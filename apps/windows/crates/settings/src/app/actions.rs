@@ -3,6 +3,7 @@
 //! 部品の操作(page::Event)を，設定の読み書きとエンジンへの頼みにする．
 //! モーダルの窓(知らせ・ファイルを選ぶ窓)は状態を借りている間に出さず，After にして手続きの外で出す
 
+use super::ffi::os::WM_APP;
 use super::ffi::{self, Window};
 use super::page::{DictionaryAction, Event, ThemeAction};
 use super::window::{with_app, App};
@@ -24,7 +25,6 @@ use ipc::{
 };
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
-use windows::Win32::UI::WindowsAndMessaging::WM_APP;
 
 /// 辞書を取り込み終えた知らせ(別のスレッドから窓に送る)
 pub(super) const WM_DICTIONARY_IMPORTED: u32 = WM_APP + 40;

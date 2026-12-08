@@ -40,61 +40,7 @@ use windows_core::{
     PCWSTR,
 };
 
-/// 要素の役割
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    Button,
-    CheckBox,
-    ComboBox,
-    ListItem,
-    List,
-    Document,
-    /// 打つ欄．中身と操作は標準の EDIT が受け持つ(Node::host)
-    Edit,
-    /// スライダー(値は Node::value の文字．矢印のキーで変える)
-    Slider,
-    /// 選ぶ印(選んでいるかは Node::selected)
-    RadioButton,
-}
-
-/// 要素(窓が今の状態から作る)
-#[derive(Debug, Clone, PartialEq)]
-pub struct Node {
-    /// 窓の中で要素を見分ける番号
-    pub id: i32,
-    pub role: Role,
-    pub name: String,
-    /// 画面の中の位置(ピクセル．左・上・幅・高さ)
-    pub rect: (i32, i32, i32, i32),
-    pub enabled: bool,
-    pub focused: bool,
-    pub toggled: Option<bool>,
-    pub expanded: Option<bool>,
-    pub value: Option<String>,
-    pub selected: Option<bool>,
-    /// 要素の元になる標準の窓(打つ欄の EDIT)．値の読み書きなどはその窓が答える
-    pub host: Option<HWND>,
-    /// 親の要素の番号(表の List の行など)．None なら窓の直下
-    pub parent: Option<i32>,
-}
-
-/// 読み上げの側から頼まれる操作
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Act {
-    Invoke,
-    Toggle,
-    Expand,
-    Collapse,
-    Select,
-    Focus,
-}
-
-/// 窓に要素を聞く・操作を頼む口(窓が入れる)
-#[derive(Clone, Copy)]
-pub struct Hooks {
-    pub nodes: fn() -> Vec<Node>,
-    pub act: fn(i32, Act),
-}
+pub use crate::app::accessibility::{Act, Hooks, Node, Role};
 
 thread_local! {
     static HOOKS: Cell<Option<Hooks>> = const { Cell::new(None) };

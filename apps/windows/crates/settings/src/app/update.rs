@@ -8,6 +8,7 @@
 //! 署名するようになったら WinVerifyTrust で発行元も確かめる．
 //! スレッドは結果を受け箱に置いて窓に WM_UPDATE を送り，窓の手続きが受け取って画面と確かめる窓を出す
 
+use super::ffi::os::WM_APP;
 use super::ffi::{self, hash::Sha256, net, Window};
 use super::window::{with_app, App};
 use crate::catalog::Catalog;
@@ -17,7 +18,6 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use windows::Win32::UI::WindowsAndMessaging::WM_APP;
 
 /// 受け箱に結果が届いた知らせ
 pub(super) const WM_UPDATE: u32 = WM_APP + 25;

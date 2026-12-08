@@ -2,6 +2,6 @@
 #![forbid(unsafe_code)]
 
 fn main() {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     settings::app::run();
 }

@@ -75,9 +75,17 @@ pub fn colorref(color: tokens::Rgb) -> COLORREF {
     COLORREF(u32::from(color.red) | (u32::from(color.green) << 8) | (u32::from(color.blue) << 16))
 }
 
-pub fn set_dpi_aware() {
+fn set_dpi_aware() {
     // SAFETY: プロセスの最初に一度だけ呼ぶ．失敗しても既定の扱いのまま動く
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+}
+
+/// 画面を使う準備をする．プロセスの最初に画面のスレッドで一度だけ呼ぶ(Linux は GTK を使えるようにし，画面につなげなければ false)
+pub fn prepare_ui() -> bool {
+    set_dpi_aware();
+    // ファイルを選ぶ窓(IFileDialog)は COM を使う
+    initialize_com();
+    true
 }
 
 pub fn dpi(window: HWND) -> u32 {
@@ -568,7 +576,7 @@ pub fn focused() -> Option<HWND> {
 }
 
 /// この(画面の)スレッドで COM を使えるようにする．失敗したらファイルを選ぶ窓が出ないだけで，ほかは動く
-pub fn initialize_com() {
+fn initialize_com() {
     // SAFETY: プロセスの最初に画面のスレッドで一度だけ呼ぶ
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
 }

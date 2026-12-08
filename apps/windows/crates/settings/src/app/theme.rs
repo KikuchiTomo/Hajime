@@ -4,11 +4,11 @@
 //! 色は design/tokens の settings-windows，高コントラストのときは OS の色を使う
 
 use super::ffi;
-use tokens::{settings_windows, Rgb, SettingsPalette};
-use windows::Win32::Graphics::Gdi::{
+use super::ffi::os::{
     COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT,
     COLOR_HOTLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT,
 };
+use tokens::{settings_windows, Rgb, SettingsPalette};
 
 /// 描くときの色(0〜1 の成分と濃さ)
 #[derive(Debug, Clone, Copy, PartialEq)]

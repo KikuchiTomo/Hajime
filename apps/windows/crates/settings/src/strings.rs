@@ -1389,6 +1389,39 @@ pub mod windows {
         "変換エンジンを起動しています。接続できない場合は、サインインし直してください";
 }
 
+/// Linux の画面だけの文言．Windows と言い方が違うもの(OS の名前，ログインのし直し，入力メソッドの加え方，更新のしかた)だけを置く
+pub mod linux {
+    /// バージョンの表示(ADR 0008．「v0.1.0 (Linux)」の形)
+    pub fn version(version: &str) -> String {
+        format!("v{version} (Linux)")
+    }
+    /// 変換エンジンにつながらないときの案内(設定の画面がエンジンを起動し，つながるまでつなぎ直す)
+    pub const ENGINE_UNAVAILABLE_DETAIL: &str =
+        "変換エンジンを起動しています。接続できない場合は、ログインし直してください";
+    /// 初期設定の最後のページの案内．入力メソッドの一覧は Fcitx 5 が持つので，加え方を伝える
+    /// (Windows は入力方式に自動で加え，タスクバーから設定を開けることを伝える)
+    pub const INPUT_METHOD_NOTE: &str =
+        "Hajime IME を使うには、Fcitx 5 の設定で入力メソッドに「Hajime IME」を追加してください。";
+    /// 「更新を確認」を押したときの問い．Linux 版はパッケージで更新するので，アプリの中では取り込まず，リリースのページを開く
+    pub fn update_by_package(current: &str) -> String {
+        format!(
+            "現在のバージョン: v{current}\nLinux 版は、パッケージを入れ直して更新します。\n最新のリリースのページを開きますか？"
+        )
+    }
+}
+
+/// OS ごとに言い方が違う文言の出し分け．Linux は linux，ほかは windows・windows_wizard の文言を出す
+pub mod platform {
+    #[cfg(target_os = "linux")]
+    pub use super::linux::{
+        version, ENGINE_UNAVAILABLE_DETAIL, INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE,
+    };
+    #[cfg(not(target_os = "linux"))]
+    pub use super::windows::{version, ENGINE_UNAVAILABLE_DETAIL};
+    #[cfg(not(target_os = "linux"))]
+    pub use super::windows_wizard::TASKBAR_NOTE as SETUP_FINISHED_NOTE;
+}
+
 /// UIStrings.Onboarding(初期設定．macOS と同じ文言)
 pub mod wizard {
     pub const WINDOW_TITLE: &str = "Hajime IME へようこそ";

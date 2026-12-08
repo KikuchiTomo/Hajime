@@ -69,7 +69,7 @@ jobs:
           path: core/.build
           key: core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
 
-  # 候補ウィンドウ(apps/windows の Rust のワークスペースを Linux 向けにビルドする．描く層は cairo・pango・GTK 3)
+  # 候補ウィンドウと設定の画面(apps/windows の Rust のワークスペースを Linux 向けにビルドする．描く層は cairo・pango・GTK 3)
   rust-linux:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-24.04
@@ -82,7 +82,7 @@ jobs:
         with:
           persist-credentials: false
       # 見本を描くための書体(日本語と色の絵文字)も入れる
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libgtk-3-dev fonts-noto-cjk fonts-noto-color-emoji
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libgtk-3-dev xvfb xauth fonts-noto-cjk fonts-noto-color-emoji
       - id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -96,8 +96,7 @@ jobs:
       - run: rustup toolchain install
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      # 設定の画面(settings)は Linux 向けにまだ作っていないので，Linux で動かす crate だけを試す
-      - run: cargo test --locked -p ipc -p tokens -p linux-ui -p candidate-ui
+      - run: cargo test --locked
       # 候補ウィンドウの見本を PNG に書き出す．macOS・Windows の見本(design/mockups)と見比べる．配布物と同じく，書体は実行ファイルの隣の fonts/ から読む
       - run: |
           mkdir -p target/debug/fonts
@@ -107,6 +106,14 @@ jobs:
         with:
           name: candidate-ui-snapshots-linux
           path: apps/windows/target/snapshots
+          if-no-files-found: error
+      # 設定の画面の全ページを明るい・暗い見た目で PNG に書き出す(見本のエンジンで開く)．GTK を使うので仮想の画面で動かす
+      - run: xvfb-run -a cargo run --locked -p settings --bin hajime-settings -- --render-snapshots target/settings-snapshots
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-snapshots-linux
+          path: apps/windows/target/settings-snapshots
           if-no-files-found: error
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

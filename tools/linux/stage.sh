@@ -1,7 +1,7 @@
 #!/bin/sh
 # Linux 版の配布物の中身を 1 つのフォルダに集める(Windows の tools/windows/stage.ps1 と同じ役)．
 # エンジンは，実行ファイルと同じフォルダから Zenzai のモデル・辞書・llama.cpp のライブラリを読む．
-# 先に core(swift build -c release)と apps/windows の候補ウィンドウ(cargo build --release)をビルドしておく．
+# 先に core(swift build -c release)と apps/windows の候補ウィンドウ・設定の画面(cargo build --release)をビルドしておく．
 #
 # 使い方: tools/linux/stage.sh <出力の場所>
 #   LLAMA_DIR   tools/linux/build_llama.sh の出力(既定: build/linux/llama)
@@ -27,6 +27,8 @@ cp "$swift/hajime-engine-host" "$output/"
 # 同梱の辞書(azooKey の辞書と絵文字の辞書)は SwiftPM のリソースのフォルダに入っている
 find "$swift" -maxdepth 1 -type d -name '*.resources' -exec cp -R {} "$output/" \;
 cp "$rust/release/hajime-candidate-ui" "$output/"
+# 設定の画面．エンジンと同じフォルダに置く(設定の画面はそこからエンジンを起動し，謝辞の THIRD_PARTY_NOTICES.md を読む)
+cp "$rust/release/hajime-settings" "$output/"
 
 # Zenzai が使う llama.cpp のライブラリ．エンジンは実行ファイルと同じフォルダから探し(rpath の $ORIGIN)，
 # CPU の命令ごとの libggml-cpu-*.so は libllama.so と同じ場所から合うものを選んで読む

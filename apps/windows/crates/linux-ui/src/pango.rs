@@ -139,6 +139,14 @@ impl From<sys::PangoRectangle> for Extent {
     }
 }
 
+/// 行の寄せ方
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alignment {
+    Leading,
+    Center,
+    Trailing,
+}
+
 /// 並べた文字
 pub struct Layout {
     raw: NonNull<sys::PangoLayout>,
@@ -166,6 +174,28 @@ impl Layout {
         unsafe {
             sys::pango_layout_set_width(self.raw.as_ptr(), (f64::from(width) * UNITS) as i32);
             sys::pango_layout_set_ellipsize(self.raw.as_ptr(), sys::PANGO_ELLIPSIZE_END);
+        }
+    }
+
+    /// 改行で行を分ける(作ったばかりの配置は，改行も 1 行の中の字として並べる)
+    pub fn break_paragraphs(&self) {
+        // SAFETY: raw は生きている配置
+        unsafe { sys::pango_layout_set_single_paragraph_mode(self.raw.as_ptr(), 0) };
+    }
+
+    /// 行を幅 width の中で左・真ん中・右に寄せる(折り返さない)
+    pub fn align(&self, width: f32, alignment: Alignment) {
+        // SAFETY: raw は生きている配置
+        unsafe {
+            sys::pango_layout_set_width(self.raw.as_ptr(), (f64::from(width) * UNITS) as i32);
+            sys::pango_layout_set_alignment(
+                self.raw.as_ptr(),
+                match alignment {
+                    Alignment::Leading => sys::PANGO_ALIGN_LEFT,
+                    Alignment::Center => sys::PANGO_ALIGN_CENTER,
+                    Alignment::Trailing => sys::PANGO_ALIGN_RIGHT,
+                },
+            );
         }
     }
 

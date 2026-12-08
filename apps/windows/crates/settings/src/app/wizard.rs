@@ -7,6 +7,14 @@
 //! 値は「はじめる」でまとめてエンジンに書く．済んだことは HKCU に書く(ffi::set_setup_completed)
 
 use super::ffi::d2d::{self, Graphics, Layer, LayerLook, PreviewPixels, Surface};
+use super::ffi::os::{
+    w, CW_USEDEFAULT, HWND, LPARAM, LRESULT, PCWSTR, VK_DOWN, VK_END, VK_ESCAPE, VK_F4, VK_HOME,
+    VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP, WHEEL_DELTA, WINDOW_EX_STYLE, WM_APP,
+    WM_CAPTURECHANGED, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETOBJECT, WM_KEYDOWN,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
+    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WM_TIMER, WPARAM, WS_CAPTION,
+    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
+};
 use super::ffi::uia;
 use super::ffi::{self, Window};
 use super::paint::{self, ButtonKind, Canvas, Measure, State, TextLayout, TextStyle};
@@ -31,19 +39,6 @@ use tokens::opacity::onboarding as shade;
 use tokens::size::onboarding as board;
 use tokens::size::settings_windows as size;
 use tokens::size::{part, space};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_DOWN, VK_END, VK_ESCAPE, VK_F4, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB,
-    VK_UP,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, WHEEL_DELTA, WINDOW_EX_STYLE, WM_APP, WM_CAPTURECHANGED, WM_DESTROY,
-    WM_DPICHANGED, WM_ERASEBKGND, WM_GETOBJECT, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
-    WM_TIMER, WS_CAPTION, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
-};
-use windows_core::{w, PCWSTR};
 
 pub const CLASS: PCWSTR = w!("hajime.setup");
 /// 実演の次のコマを待つ時計
@@ -1149,7 +1144,11 @@ impl Wizard {
                         y += gap;
                         let inner = width - size::CHEVRON_SIZE - space::INLINE;
                         let note = measure
-                            .wrapped_height(notes::TASKBAR_NOTE, TextStyle::Caption, inner)
+                            .wrapped_height(
+                                crate::strings::platform::SETUP_FINISHED_NOTE,
+                                TextStyle::Caption,
+                                inner,
+                            )
                             .max(size::NOTE_LINE_HEIGHT);
                         parts.push(Part {
                             kind: PartKind::TaskbarNote,
@@ -2703,9 +2702,13 @@ fn paint_page(
                 index,
                 spot,
             ),
-            PartKind::TaskbarNote => {
-                paint_note(canvas, theme, rect, INFO_GLYPH, notes::TASKBAR_NOTE)
-            }
+            PartKind::TaskbarNote => paint_note(
+                canvas,
+                theme,
+                rect,
+                INFO_GLYPH,
+                crate::strings::platform::SETUP_FINISHED_NOTE,
+            ),
         }
         canvas.set_opacity(alpha);
     }

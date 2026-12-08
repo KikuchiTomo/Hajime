@@ -25,6 +25,8 @@ apps/windows/
 
 候補ウィンドウ(`candidate-ui`)は Linux 版でも使う(ADR 0012)．配置・色・アニメーション(`scene`・`app/mod.rs`)は OS によらず，窓と描く層だけを OS ごとのモジュールで差し替える(Windows は `app/window.rs`・`app/render.rs`，Linux は `app/linux/`)．Linux の GTK 3・cairo・pango の C の関数は `crates/linux-ui` から呼ぶ．この crate は全体が OS の口で，`unsafe` はこの中(`sys` と，それを包む型のモジュール)に置き，ほかの crate には安全な型だけを見せる．Windows 向けのコードを変えたら `cargo clippy --target x86_64-pc-windows-msvc`，Linux 向けは `tools/linux/dev.sh` の中で確かめる．
 
+設定の画面(`settings`)も Linux 版で使う．ページ・配置・部品の状態と，窓の手続き(`app/window.rs`・`app/wizard.rs`．Win32 のメッセージの形で書いてある)は OS によらず，OS の呼び出しだけを差し替える．Windows は `app/ffi/`，Linux は `app/linux/`(`ffi` の名前で読み込む)で，同じ名前のモジュールと関数を置く．窓の手続きが使う型とメッセージの番号は `ffi::os` から読み，`windows` の crate を直接は使わない．Linux では `app/linux/win32.rs` が GTK の合図を Win32 のメッセージにして同じ手続きに渡し，`app/linux/draw.rs` が cairo と pango で描く．絵の書体(Segoe Fluent Icons)は Linux に無いので，同じ番号の字を `app/linux/icons.rs` の線画で描く(字を足したら線画も足す)．`app/linux/` のモジュールにも `#![forbid(unsafe_code)]` を置く．
+
 ## TSF の DLL
 
 - 公開する COM のオブジェクトは `ITfTextInputProcessorEx`，`ITfKeyEventSink`，`ITfThreadMgrEventSink`，`ITfCompositionSink`，`ITfDisplayAttributeProvider`

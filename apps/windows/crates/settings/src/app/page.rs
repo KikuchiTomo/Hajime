@@ -722,7 +722,7 @@ impl RowState {
             _ => Vec::new(),
         };
         let text = match &row.control {
-            Control::Version => text::version(env!("CARGO_PKG_VERSION")),
+            Control::Version => crate::strings::platform::version(env!("CARGO_PKG_VERSION")),
             _ => String::new(),
         };
         let command_states = match &row.control {
@@ -2073,9 +2073,9 @@ impl PageView {
     pub fn set_version_status(&mut self, status: Option<String>) {
         for row in &mut self.rows {
             if row.row.control == Control::Version {
-                row.text = status
-                    .clone()
-                    .unwrap_or_else(|| text::version(env!("CARGO_PKG_VERSION")));
+                row.text = status.clone().unwrap_or_else(|| {
+                    crate::strings::platform::version(env!("CARGO_PKG_VERSION"))
+                });
             }
         }
     }
@@ -6330,7 +6330,7 @@ pub fn paint_status(
             );
             canvas.text(
                 message,
-                text::ENGINE_UNAVAILABLE_DETAIL,
+                crate::strings::platform::ENGINE_UNAVAILABLE_DETAIL,
                 TextStyle::Body,
                 Color::from(palette.text_secondary),
                 TextLayout {

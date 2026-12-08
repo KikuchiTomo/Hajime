@@ -109,6 +109,7 @@ version = "0.4.4"
 dependencies = [
  "candidate-ui",
  "ipc",
+ "linux-ui",
  "serde",
  "serde_json",
  "thiserror",

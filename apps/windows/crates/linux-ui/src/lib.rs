@@ -5,7 +5,10 @@
 #![deny(unsafe_code)]
 
 pub mod cairo;
+pub mod dialog;
 pub mod fontconfig;
 pub mod gtk;
 pub mod pango;
+pub mod runtime;
 mod sys;
+pub mod toplevel;

@@ -260,9 +260,14 @@ pub fn appearance() -> Appearance {
     };
     // GNOME などの「ダーク」は color-scheme．それの無いデスクトップは，GTK のテーマの名前で見分ける
     let scheme = gsettings_string(INTERFACE_SCHEMA, c"color-scheme");
+    // GTK_THEME(テーマを環境変数で決める GTK の仕組み．「Adwaita:dark」のように暗い見た目を選べる)は，設定のテーマの名前に出ない
+    let forced_theme = std::env::var("GTK_THEME")
+        .unwrap_or_default()
+        .to_lowercase();
     let dark = scheme.as_deref() == Some("prefer-dark")
         || prefers_dark != 0
-        || theme_name.contains("dark");
+        || theme_name.contains("dark")
+        || forced_theme.contains("dark");
     let accent = gsettings_string(INTERFACE_SCHEMA, c"accent-color");
     Appearance {
         dark,

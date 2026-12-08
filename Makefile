@@ -70,11 +70,11 @@ test-zenzai-linux:
 	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
 	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" swift test --package-path core -c release $(LINUX_SWIFT_FLAGS) --filter HajimeEngineTests
 
-# エンジン・候補ウィンドウ・Fcitx 5 のアドオンを Release でビルドする
+# エンジン・候補ウィンドウ・設定の画面・Fcitx 5 のアドオンを Release でビルドする
 LINUX_BUILD ?= $(CURDIR)/build/linux
 build-linux:
 	swift build --package-path core -c release $(LINUX_SWIFT_FLAGS)
-	cd apps/windows && cargo build --locked --release -p candidate-ui
+	cd apps/windows && cargo build --locked --release -p candidate-ui -p settings
 	cmake -S apps/linux/fcitx5 -B "$(LINUX_BUILD)/fcitx5" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 	cmake --build "$(LINUX_BUILD)/fcitx5"
 
