@@ -34,8 +34,13 @@ const JSON: FileFilter = FileFilter {
 /// アプリの実行ファイル(除外設定のアプリを選んで足す)
 pub const APP_FILTER: FileFilter = FileFilter {
     name: windows::APP_FILES,
-    pattern: "*.exe",
+    pattern: APP_PATTERN,
 };
+#[cfg(not(target_os = "linux"))]
+const APP_PATTERN: &str = "*.exe";
+/// Linux の実行ファイルには決まった拡張子が無いので，すべてのファイルから選ぶ
+#[cfg(target_os = "linux")]
+const APP_PATTERN: &str = "*";
 
 /// 辞書と一覧のテキストのファイル
 pub const TEXT_FILTER: FileFilter = TEXT;

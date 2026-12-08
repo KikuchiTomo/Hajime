@@ -326,6 +326,8 @@ mod tests {
         assert_eq!(without_app(Some(&imported()), 0, 0), None);
     }
 
+    // 場所の区切りは OS の決まりで読むので，Windows の場所は Windows でだけ確かめる
+    #[cfg(windows)]
     #[test]
     fn 実行ファイルの場所をアプリの名前にする() {
         assert_eq!(
@@ -338,6 +340,19 @@ mod tests {
         );
         assert_eq!(app_name("C:\\x\\メモ帳.exe"), None);
         assert_eq!(app_name("C:\\x\\a b.exe"), None);
+        assert_eq!(app_name(""), None);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn 実行ファイルの場所をアプリの名前にする() {
+        assert_eq!(app_name("/usr/bin/code"), Some("code".to_string()));
+        assert_eq!(
+            app_name("/opt/x/My-App_1.AppImage"),
+            Some("my-app_1.appimage".to_string())
+        );
+        assert_eq!(app_name("/usr/bin/メモ帳"), None);
+        assert_eq!(app_name("/usr/bin/a b"), None);
         assert_eq!(app_name(""), None);
     }
 
