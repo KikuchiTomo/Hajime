@@ -7,6 +7,7 @@
 # 使い方: tools/linux/e2e/run-gnome.sh <画面を書き出すフォルダ>
 #   HAJIME_E2E_ENABLE_BY_ENGINE  空でなければ，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
 #   HAJIME_E2E_SCALE  画面の拡大率(既定は 1)
+#   HAJIME_E2E_EDITOR  入力欄の種類(gtk か qt．既定は gtk)．qt は PyQt6 が要り，マウスで選ぶ手順は確かめない
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 shots=$1
@@ -54,6 +55,7 @@ fail() {
     --method org.gnome.Shell.Extensions.GetExtensionInfo hajime-ime-legacy@haji.men >&2 || true
   tail -5 "$work/engine.log" >&2 || true
   cat "$work/ibus.log" >&2 || true
+  tail -5 "$work/editor.log" >&2 || true
   ls -la "$XDG_CONFIG_HOME/ibus/bus" >&2 || true
   env -u WAYLAND_DISPLAY ibus engine >&2 || true
   pgrep -a -u "$(id -u)" "ibus|hajime" >&2 || true
@@ -116,7 +118,13 @@ done
 gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
   'Main.overview.hide()' >/dev/null 2>&1 || true
 
-GDK_BACKEND=wayland GTK_IM_MODULE=wayland python3 "$here/editor.py" "$work/text" 2>"$work/editor.log" &
+editor=${HAJIME_E2E_EDITOR:-gtk}
+if [ "$editor" = qt ]; then
+  # Qt は，Wayland の入力の口(text-input)でコンポジターの入力メソッドと話す
+  QT_QPA_PLATFORM=wayland python3 "$here/editor_qt.py" "$work/text" 2>"$work/editor.log" &
+else
+  GDK_BACKEND=wayland GTK_IM_MODULE=wayland python3 "$here/editor.py" "$work/text" 2>"$work/editor.log" &
+fi
 started
 sleep 3
 # キーボードをつなぐ(つなぐと入力欄にフォーカスが入り，IBus が Hajime IME を入力先にする)
@@ -145,6 +153,11 @@ sleep 1
 shot 04-committed
 [ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
 differs 03-candidates 04-committed || fail "確定しても候補ウィンドウが消えない"
+
+if [ "$editor" = qt ]; then
+  echo "GNOME の通しの試験が通りました(Qt): $(text | tr '\n' ' ')"
+  exit 0
+fi
 
 # 候補ウィンドウをマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
 # 絵は入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(入力欄の中の位置)と，GNOME Shell に聞いた窓の位置から，押す場所を求める
