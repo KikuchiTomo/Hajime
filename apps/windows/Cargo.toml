@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ipc", "crates/tsf", "crates/tokens", "crates/candidate-ui", "crates/settings"]
+members = ["crates/ipc", "crates/tsf", "crates/tokens", "crates/candidate-ui", "crates/settings", "crates/linux-ui"]
 
 [workspace.package]
 # Windows 版のバージョン(docs/dev/adr/0008-versioning.md)．ここだけに書き，インストーラーと設定の画面はこの値を使う．

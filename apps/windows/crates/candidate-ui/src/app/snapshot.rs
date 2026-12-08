@@ -3,6 +3,7 @@
 //!
 //! 使い方: hajime-candidate-ui.exe --render-snapshots <書き出し先のディレクトリ>
 
+use super::png;
 use super::render::Renderer;
 use crate::palette::{
     self,
@@ -16,27 +17,15 @@ use ipc::{
     MeaningPlacement, PartOfSpeech,
 };
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::GENERIC_WRITE;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::D2D1_RENDER_TARGET_PROPERTIES;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppPBGRA, IWICBitmap,
-    IWICImagingFactory, WICBitmapCacheOnLoad, WICBitmapEncoderNoCache,
-};
-use windows::Win32::System::Com::StructuredStorage::IPropertyBag2;
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
-};
-use windows_core::{Result, HSTRING};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const ARGUMENT: &str = "--render-snapshots";
-const BASE_DPI: f32 = 96.0;
 
+#[cfg(windows)]
 const SHOW_HANDWRITING: &str = "--show-handwriting";
 
+#[cfg(windows)]
 /// 引数が --show-handwriting <x> <y> <秒> <light|dark> なら，エンジンにつながずに手書きの窓を (x, y)(画面のピクセル)の
 /// 下に出し，秒だけ動かして終わる(本物の窓の枠線・影・DPI・フォーカスを奪わないことを確かめる．書いた線は認識するが，選んだ文字はどこにも入らない)
 fn show_handwriting(arguments: &[String]) -> bool {
@@ -86,6 +75,7 @@ fn show_handwriting(arguments: &[String]) -> bool {
 /// 引数に --render-snapshots があれば書き出して true を返す(--show-handwriting なら手書きの窓を出す)
 pub fn run_if_requested() -> bool {
     let arguments: Vec<String> = std::env::args().collect();
+    #[cfg(windows)]
     if show_handwriting(&arguments) {
         return true;
     }
@@ -140,12 +130,8 @@ const LOOKS: [(&str, &str, bool); 12] = [
 ];
 
 fn render_all(output: &Path) -> Result<()> {
-    std::fs::create_dir_all(output).map_err(|_| windows_core::Error::from_thread())?;
-    // SAFETY: このスレッドで COM を使う前に 1 度だけ呼ぶ
-    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    // SAFETY: WIC の工場を作る
-    let imaging: IWICImagingFactory =
-        unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
+    std::fs::create_dir_all(output)?;
+    let writer = png::Writer::new()?;
     let renderer = Renderer::new()?;
     let custom = sample_theme();
     for (name, theme_name, dark) in LOOKS {
@@ -347,7 +333,7 @@ fn render_all(output: &Path) -> Result<()> {
         for (kind, scene) in scenes {
             let scene = scene::surround(scene, &theme, Surround::Snapshot { dark });
             let path = output.join(format!("{kind}-{name}.png"));
-            write_png(&imaging, &renderer, &scene, &measure, &path)?;
+            writer.write(&renderer, &scene, &measure, &path)?;
         }
         // 絵文字と記号のパレット(R-26)．macOS の palette-emoji・palette-search・palette-flag・palette-long・palette-reduced・palette-symbol・palette-kaomoji と同じ見本
         for (kind, panel) in [
@@ -371,7 +357,7 @@ fn render_all(output: &Path) -> Result<()> {
             );
             let scene = scene::surround(scene, &theme, Surround::Snapshot { dark });
             let path = output.join(format!("{kind}-{name}.png"));
-            write_png(&imaging, &renderer, &scene, &measure, &path)?;
+            writer.write(&renderer, &scene, &measure, &path)?;
         }
         // 動きの途中のコマ(macOS の palette-motion-*)．選択の枠とタブの印が滑る・種類を切り替えて中身を送る・肌の色の帯が浮かび上がる
         for (step, (from, to, milliseconds)) in
@@ -389,15 +375,17 @@ fn render_all(output: &Path) -> Result<()> {
             let scene = palette::scene::palette(&to, &layout, &look, &measure, tween);
             let scene = scene::surround(scene, &theme, Surround::Snapshot { dark });
             let path = output.join(format!("palette-motion-{}-{name}.png", step + 1));
-            write_png(&imaging, &renderer, &scene, &measure, &path)?;
+            writer.write(&renderer, &scene, &measure, &path)?;
         }
     }
-    render_handwriting(&imaging, output)?;
+    #[cfg(windows)]
+    render_handwriting(&writer, output)?;
     Ok(())
 }
 
 /// 手書きの窓(macOS の handwriting-*)．ライトとダーク，既定のテーマとカスタムテーマ
-fn render_handwriting(imaging: &IWICImagingFactory, output: &Path) -> Result<()> {
+#[cfg(windows)]
+fn render_handwriting(writer: &png::Writer, output: &Path) -> Result<()> {
     use crate::handwriting::ffi::snapshot::{Snapshot, SAMPLES};
     let snapshot = Snapshot::new()?;
     let custom = sample_theme();
@@ -421,98 +409,13 @@ fn render_handwriting(imaging: &IWICImagingFactory, output: &Path) -> Result<()>
         for (sample_name, sample) in SAMPLES {
             let path = output.join(format!("handwriting-{sample_name}-{look_name}.png"));
             let target_factory = snapshot.factory();
-            write_bitmap(imaging, pixels, &path, |bitmap, properties| {
+            writer.write_bitmap(pixels, &path, |bitmap, properties| {
                 // SAFETY: bitmap は作ったばかりの WIC のビットマップ
                 let target =
                     unsafe { target_factory.CreateWicBitmapRenderTarget(bitmap, properties)? };
                 snapshot.paint(&target, scale, sample, &theme, dark)
             })?;
         }
-    }
-    Ok(())
-}
-
-/// pixels の大きさの WIC のビットマップに draw で描き，PNG に書き出す
-fn write_bitmap(
-    imaging: &IWICImagingFactory,
-    pixels: (u32, u32),
-    path: &Path,
-    draw: impl FnOnce(&IWICBitmap, &D2D1_RENDER_TARGET_PROPERTIES) -> Result<()>,
-) -> Result<()> {
-    let scale = tokens::size::snapshot::SCALE;
-    let (width, height) = pixels;
-    // SAFETY: 大きさと形式は定まった値
-    let bitmap: IWICBitmap = unsafe {
-        imaging.CreateBitmap(
-            width,
-            height,
-            &GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapCacheOnLoad,
-        )?
-    };
-    let properties = D2D1_RENDER_TARGET_PROPERTIES {
-        pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-        },
-        dpiX: BASE_DPI * scale,
-        dpiY: BASE_DPI * scale,
-        ..Default::default()
-    };
-    draw(&bitmap, &properties)?;
-    encode_png(imaging, &bitmap, pixels, path)
-}
-
-fn write_png(
-    imaging: &IWICImagingFactory,
-    renderer: &Renderer,
-    scene: &Scene,
-    measure: &super::render::TextMeasure,
-    path: &Path,
-) -> Result<()> {
-    // 2 倍で描き，1 ドットの線がデバイスのピクセルにそろうかを確かめられるようにする
-    let scale = tokens::size::snapshot::SCALE;
-    let width = (scene.width * scale).ceil() as u32;
-    let height = (scene.height * scale).ceil() as u32;
-    write_bitmap(imaging, (width, height), path, |bitmap, properties| {
-        // SAFETY: bitmap は作ったばかりの WIC のビットマップ
-        let target = unsafe {
-            renderer
-                .factory()
-                .CreateWicBitmapRenderTarget(bitmap, properties)?
-        };
-        // SAFETY: BeginDraw と EndDraw を対にする
-        unsafe { target.BeginDraw() };
-        let painted = renderer.paint(&target, scene, measure, scale, 1.0);
-        // SAFETY: 同上
-        unsafe { target.EndDraw(None, None)? };
-        painted
-    })
-}
-
-fn encode_png(
-    imaging: &IWICImagingFactory,
-    bitmap: &IWICBitmap,
-    (width, height): (u32, u32),
-    path: &Path,
-) -> Result<()> {
-    // SAFETY: WIC の部品を順に作って書く．どれも呼び出しのあいだ有効
-    unsafe {
-        let stream = imaging.CreateStream()?;
-        stream.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
-        let encoder = imaging.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
-        encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
-        let mut frame = None;
-        let mut options: Option<IPropertyBag2> = None;
-        encoder.CreateNewFrame(&mut frame, &mut options)?;
-        let frame = frame.ok_or_else(windows_core::Error::empty)?;
-        frame.Initialize(options.as_ref())?;
-        frame.SetSize(width, height)?;
-        let mut format = GUID_WICPixelFormat32bppPBGRA;
-        frame.SetPixelFormat(&mut format)?;
-        frame.WriteSource(bitmap, std::ptr::null())?;
-        frame.Commit()?;
-        encoder.Commit()?;
     }
     Ok(())
 }

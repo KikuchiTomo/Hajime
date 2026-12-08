@@ -15,6 +15,9 @@ path = "src/main.rs"
 ipc = { path = "../ipc" }
 tokens = { path = "../tokens" }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+linux-ui = { path = "../linux-ui" }
+
 [target.'cfg(windows)'.dependencies]
 windows-core.workspace = true
 windows-collections.workspace = true

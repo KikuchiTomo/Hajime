@@ -1,15 +1,41 @@
 #![allow(unsafe_code)]
 
-#[cfg(test)]
+// OS の窓と描く層は OS ごとのモジュール(Windows は Direct2D と Win32，Linux は cairo と GTK 3)に置き，同じ名前と同じ関数で差し替える．
+// このモジュールに書く，候補の指示の扱い・配置・アニメーションは OS によらない
+#[cfg(all(test, windows))]
 mod bench;
+#[cfg(windows)]
+pub mod fonts;
+#[cfg(target_os = "linux")]
+#[path = "linux/fonts.rs"]
 pub mod fonts;
 mod hold;
+#[cfg(windows)]
+mod link;
+#[cfg(target_os = "linux")]
+#[path = "linux/link.rs"]
+mod link;
+mod placement;
+#[cfg(all(debug_assertions, windows))]
+mod png;
+#[cfg(all(debug_assertions, target_os = "linux"))]
+#[path = "linux/png.rs"]
+mod png;
+#[cfg(windows)]
 pub mod preview;
+#[cfg(windows)]
+pub(crate) mod render;
+#[cfg(target_os = "linux")]
+#[path = "linux/render.rs"]
 pub(crate) mod render;
 #[cfg(debug_assertions)]
 mod snapshot;
 mod steady;
 pub(crate) mod system;
+#[cfg(windows)]
+mod window;
+#[cfg(target_os = "linux")]
+#[path = "linux/window.rs"]
 mod window;
 
 use crate::announce::{self, Announcer};
@@ -18,19 +44,14 @@ use crate::scene::{self, Look, Scene, Surround};
 use crate::strings;
 use crate::theme::ResolvedTheme;
 use ipc::framing::read_message;
-use ipc::windows::{pipe_name, EngineClient};
 use ipc::{Presentation, Rect, RequestBody, UiCommand, PROTOCOL_VERSION};
 use render::Renderer;
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::fs::OpenOptions;
-use std::os::windows::fs::OpenOptionsExt;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use window::{Timer, Window};
-use windows_core::w;
 
-const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 const ANCHOR_GAP: i32 = 2;
 /// フェードの 1 コマの長さ(60 コマ毎秒)
@@ -82,7 +103,7 @@ struct App {
     /// 描いている窓が glass か
     on_glass: bool,
     /// 押した候補をエンジンに知らせる口．初めて押したときにつなぐ
-    engine: Option<EngineClient>,
+    engine: Option<link::EngineClient>,
     /// エンジンに最後に知らせた，分岐図の候補と先の枝を左へ出しているか(BranchLayout)
     reported_mirrored: bool,
     /// 押し続けて出すキーの案内と，修飾キーを読む時計が動いているか
@@ -136,14 +157,19 @@ pub fn run() {
     let Some(_instance) = window::single_instance() else {
         return;
     };
+    // Linux は窓を作る前に GTK を使えるようにする(X11 の画面が無ければ終わる)
+    #[cfg(target_os = "linux")]
+    if !window::start() {
+        return;
+    }
     window::make_dpi_aware();
     window::set_callbacks(on_inbox, on_timer, on_paint, on_click, on_settings_changed);
     let (Ok(plain), Ok(glass), Ok(prediction_plain), Ok(prediction_glass), Ok(bubble)) = (
-        Window::create(w!("hajime.candidate"), false),
-        Window::create(w!("hajime.candidate.glass"), true),
-        Window::create(w!("hajime.prediction"), false),
-        Window::create(w!("hajime.prediction.glass"), true),
-        Window::create(w!("hajime.meaning"), false),
+        Window::create(window::class::CANDIDATE, false),
+        Window::create(window::class::CANDIDATE_GLASS, true),
+        Window::create(window::class::PREDICTION, false),
+        Window::create(window::class::PREDICTION_GLASS, true),
+        Window::create(window::class::MEANING, false),
     ) else {
         return;
     };
@@ -220,14 +246,7 @@ pub fn run() {
 
 fn read_commands(inbox: &Inbox, notifier: &window::Notifier) {
     loop {
-        if let Some(mut pipe) = pipe_name("ui").ok().and_then(|name| {
-            OpenOptions::new()
-                .read(true)
-                .write(true)
-                .security_qos_flags(SECURITY_IDENTIFICATION)
-                .open(name)
-                .ok()
-        }) {
+        if let Some(mut pipe) = link::commands() {
             while let Ok(command) = read_message::<_, UiCommand>(&mut pipe) {
                 if let Ok(mut queue) = inbox.lock() {
                     queue.push_back(command);
@@ -299,9 +318,7 @@ impl App {
     /// エンジンに知らせる．初めて知らせるときにつなぐ
     fn send(&mut self, body: RequestBody) {
         if self.engine.is_none() {
-            self.engine = pipe_name("engine")
-                .ok()
-                .and_then(|name| EngineClient::start(name).ok());
+            self.engine = link::engine();
         }
         if let Some(engine) = &self.engine {
             let _ = engine.send(body);
@@ -731,7 +748,7 @@ impl App {
             pixel_scale: scale,
             ..Look::new(&theme, font_size)
         };
-        let dips = |rect: &windows::Win32::Foundation::RECT| {
+        let dips = |rect: &placement::Edges| {
             scene::Frame::new(
                 rect.left as f32 / scale,
                 rect.top as f32 / scale,
