@@ -1,5 +1,5 @@
 #!/bin/sh
-# macOS と Windows のバージョンの PATCH か MINOR をそろえて 1 つ上げ，ビルド番号も 1 つ上げる(docs/dev/adr/0008-versioning.md)．
+# macOS と Windows(Linux も同じ値を使う)のバージョンの PATCH か MINOR をそろえて 1 つ上げ，ビルド番号も 1 つ上げる(docs/dev/adr/0008-versioning.md)．
 # MINOR を上げるときは PATCH を 0 に戻す．両方のバージョンは同じでなければならない．
 # CHANGELOG.md の「未リリース」に書いた変更点は，新しいバージョンの節に移す(空なら上げない)
 # 使い方: tools/release/bump_version.sh [patch|minor]
@@ -36,7 +36,13 @@ build=$(sed -n '/^\[workspace.metadata.hajime\]/,/^\[/s/^build = \([0-9]*\)/\1/p
 case "$build" in *[!0-9]*|"") echo "Windows のビルド番号が読めません: $build" >&2; exit 1 ;; esac
 sed -i '' "/^\[workspace.package\]/,/^\[/s/^version = \"$version\"/version = \"$next\"/; /^\[workspace.metadata.hajime\]/,/^\[/s/^build = $build/build = $((build + 1))/" "$file"
 # Cargo.lock の自分の crate のバージョンも合わせる(CI は --locked でビルドする)
-for crate in candidate-ui ipc settings tokens tsf; do
+for crate in candidate-ui ipc linux-ui settings tokens tsf; do
+  sed -i '' "/^name = \"$crate\"$/{n;s/^version = \"$version\"/version = \"$next\"/;}" "$lock"
+done
+# Linux の Fcitx 5 の橋渡しは，このワークスペースの ipc と tsf を使う．そのロックファイルも合わせる
+# (合わせないと，橋渡しを --locked でビルドできなくなる)
+lock="$root/apps/linux/fcitx5/bridge/Cargo.lock"
+for crate in ipc tsf; do
   sed -i '' "/^name = \"$crate\"$/{n;s/^version = \"$version\"/version = \"$next\"/;}" "$lock"
 done
 
