@@ -1,0 +1,40 @@
+#pragma once
+
+// デスクトップの外観の設定(ライト・ダーク，コントラストを上げる設定，アニメーション効果)を，デスクトップの入り口
+// (xdg-desktop-portal の Settings)から読む．Wayland の入力位置の窓の絵を，候補ウィンドウと同じく外観に合わせるのに使う．
+// 入り口が無いデスクトップでは，何も知らせない(既定の外観のまま)
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <fcitx-utils/dbus/bus.h>
+#include <fcitx-utils/dbus/variant.h>
+
+namespace hajime {
+
+struct DesktopAppearance {
+    bool dark = false;
+    bool highContrast = false;
+    // アニメーション効果がオフ
+    bool reduceMotion = false;
+};
+
+class PortalAppearance {
+public:
+    // changed は，設定を読めたときと，設定が変わったときに呼ばれる
+    PortalAppearance(fcitx::dbus::Bus *bus, std::function<void(const DesktopAppearance &)> changed);
+
+private:
+    void read(const char *group, const char *key);
+    void apply(const std::string &group, const std::string &key, fcitx::dbus::Variant value);
+
+    fcitx::dbus::Bus *bus_;
+    std::function<void(const DesktopAppearance &)> changed_;
+    DesktopAppearance appearance_;
+    std::vector<std::unique_ptr<fcitx::dbus::Slot>> calls_;
+    std::unique_ptr<fcitx::dbus::Slot> match_;
+};
+
+} // namespace hajime
