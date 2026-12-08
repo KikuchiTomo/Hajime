@@ -454,7 +454,7 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 
 - X11 の入力欄(Wayland のセッションの XWayland のアプリを含む)
 - 入力メソッドの窓を持つ Wayland のコンポジター(KDE Plasma・Sway・Hyprland など)の入力欄(Fcitx 5)
-- GNOME の Wayland の入力欄(IBus．GNOME Shell 42 以降．Hajime IME の GNOME Shell の拡張が出す．確かめているのは 42・43・46〜51．GTK と Qt 6 のアプリ)
+- GNOME の Wayland の入力欄(IBus．GNOME Shell 42 以降．Hajime IME の GNOME Shell の拡張が出す．確かめているのは 42〜44・46〜51．GTK と Qt 6 のアプリ)
 
 そのほかの Wayland の入力欄(GNOME Shell の拡張を無効にしたときなど)では，入力の枠組みの候補の一覧に出す(分岐図・語の意味・予測の窓は出ない)．
 GNOME の Wayland では，窓の大きさが変わるときの動きと，絵の上でのマウスの動き(ホバー)への反応は出さない．
