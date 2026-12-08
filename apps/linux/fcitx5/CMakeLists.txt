@@ -106,6 +106,14 @@ if(HAJIME_WAYLAND_POPUP_ENABLED)
     target_sources(hajime PRIVATE src/waylandpopup.cpp "${HAJIME_PROTOCOL_CODE}" "${HAJIME_PROTOCOL_HEADER}")
     target_include_directories(hajime PRIVATE "${HAJIME_PROTOCOL_DIR}")
     target_compile_definitions(hajime PRIVATE HAJIME_WAYLAND_POPUP=1)
+    # デスクトップの外観(ライト・ダーク，コントラスト，アニメーション効果)は，Fcitx 5 の D-Bus のモジュールの接続で
+    # デスクトップの入り口(xdg-desktop-portal)から読む(src/appearance.cpp)．モジュールのヘッダーが無ければ，既定の外観のまま描く
+    find_package(Fcitx5Module QUIET COMPONENTS DBus)
+    if(TARGET Fcitx5::Module::DBus)
+        target_sources(hajime PRIVATE src/appearance.cpp)
+        target_compile_definitions(hajime PRIVATE HAJIME_PORTAL_APPEARANCE=1)
+        target_link_libraries(hajime PRIVATE Fcitx5::Module::DBus)
+    endif()
     # 候補ウィンドウと同じ絵を描く Rust の静的ライブラリが，cairo・pango・fontconfig を使う
     target_link_libraries(hajime PRIVATE Fcitx5::Module::Wayland PkgConfig::HAJIME_WAYLAND_CLIENT PkgConfig::HAJIME_DRAWING)
 endif()

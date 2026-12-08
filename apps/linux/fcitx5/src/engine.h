@@ -21,6 +21,9 @@
 
 #include "hajime_bridge.h"
 
+#ifdef HAJIME_PORTAL_APPEARANCE
+#include "appearance.h"
+#endif
 #ifdef HAJIME_WAYLAND_POPUP
 #include "waylandpopup.h"
 #endif
@@ -89,6 +92,10 @@ private:
 #ifdef HAJIME_WAYLAND_POPUP
     // Wayland の入力欄に出す入力位置の窓
     std::unique_ptr<WaylandPopup> popup_;
+#ifdef HAJIME_PORTAL_APPEARANCE
+    // デスクトップの外観(ライト・ダーク，コントラスト，アニメーション効果)を，入力位置の窓の絵に伝える
+    std::unique_ptr<PortalAppearance> appearance_;
+#endif
 #endif
 };
 

@@ -1,5 +1,9 @@
 #include "engine.h"
 
+#ifdef HAJIME_PORTAL_APPEARANCE
+#include "dbus_public.h"
+#endif
+
 #include <algorithm>
 #include <ctime>
 #include <optional>
@@ -261,6 +265,19 @@ Engine::Engine(fcitx::Instance *instance) : instance_(instance) {
     }
 #ifdef HAJIME_WAYLAND_POPUP
     popup_ = std::make_unique<WaylandPopup>(instance_, bridge_, [this](fcitx::InputContext *inputContext) { chosenInPopup(inputContext); });
+#ifdef HAJIME_PORTAL_APPEARANCE
+    if (auto *dbus = instance_->addonManager().addon("dbus", true)) {
+        appearance_ = std::make_unique<PortalAppearance>(dbus->call<fcitx::IDBusModule::bus>(), [this](const DesktopAppearance &appearance) {
+            hajime_bridge_popup_set_appearance(bridge_, appearance.dark ? 1 : 0, appearance.highContrast ? 1 : 0, 0, 0);
+            hajime_bridge_popup_set_reduce_motion(bridge_, appearance.reduceMotion ? 1 : 0);
+            // 出している絵を，新しい外観で描き直す
+            auto *inputContext = target_.get();
+            if (inputContext != nullptr && targetDisplay_ == HAJIME_DISPLAY_POPUP) {
+                presentPopup(inputContext);
+            }
+        });
+    }
+#endif
 #endif
     // 入力メニューの項目．Fcitx 5 には名前を付けて登録しておき，入力先に入るたびに今の設定に合わせて並べ直す
     for (size_t index = 0; index < MAXIMUM_MENU_ITEMS; ++index) {
@@ -289,6 +306,9 @@ Engine::~Engine() {
     wakeEvent_.reset();
 #ifdef HAJIME_WAYLAND_POPUP
     // 窓は橋渡しの絵を使うので，橋渡しより先に片付ける
+#ifdef HAJIME_PORTAL_APPEARANCE
+    appearance_.reset();
+#endif
     popup_.reset();
 #endif
     hajime_bridge_free(bridge_);
