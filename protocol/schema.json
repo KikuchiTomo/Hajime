@@ -1479,6 +1479,15 @@
               "type": "bool"
             }
           ]
+        },
+        {
+          "name": "announce",
+          "fields": [
+            {
+              "name": "text",
+              "type": "string"
+            }
+          ]
         }
       ]
     },
@@ -2988,6 +2997,15 @@
         },
         {
           "name": "hide"
+        },
+        {
+          "name": "announce",
+          "fields": [
+            {
+              "name": "text",
+              "type": "string"
+            }
+          ]
         }
       ]
     }

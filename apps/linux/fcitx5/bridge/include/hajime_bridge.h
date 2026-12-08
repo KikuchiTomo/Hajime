@@ -202,6 +202,9 @@ uint32_t hajime_bridge_popup_wake_after(HajimeBridge *bridge);
 /* 今の中身をスクリーンリーダーに読み上げてもらう文(候補ウィンドウと同じ文)．前に返した文と同じか，読み上げるものが無ければ NULL．
  * 返した文字列は，次にこの関数を呼ぶまで有効．スクリーンリーダーを使う設定のときだけ呼ぶ */
 const char *hajime_bridge_popup_announcement(HajimeBridge *bridge);
+/* 今の中身を読み上げてもらう文があれば(前と変わっていれば)，エンジンを通して候補ウィンドウに読み上げてもらう．
+ * 自分では読み上げの口を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ(hajime_bridge_popup_announcement とは併せて使わない) */
+void hajime_bridge_popup_announce(HajimeBridge *bridge);
 /* 最後に描いた絵の (x, y)(論理ピクセル)を押した．候補に当たってエンジンに知らせられたら 1．
  * エンジンは次の wake で，押した候補をキーで選んだのと同じに処理する */
 int hajime_bridge_popup_choose(HajimeBridge *bridge, double x, double y);
