@@ -5,6 +5,7 @@
 # システムの D-Bus と logind の代役を先に動かしておく(tools/linux/verify_gnome.sh)．
 #
 # 使い方: tools/linux/e2e/run-gnome.sh <画面を書き出すフォルダ>
+#   HAJIME_E2E_ENABLE_BY_ENGINE  空でなければ，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 shots=$1
@@ -60,7 +61,12 @@ keys() { echo "$*" > "$work/keys"; read -r _ < "$work/keys.done"; }
 # 入力ソースを Hajime IME だけにし，拡張を有効にする
 gsettings set org.gnome.desktop.input-sources sources "[('ibus', 'hajime')]"
 gsettings set org.gnome.shell disable-user-extensions false
-gsettings set org.gnome.shell enabled-extensions "['hajime-ime@haji.men', 'hajime-e2e@haji.men']"
+# HAJIME_E2E_ENABLE_BY_ENGINE が空でなければ，Hajime IME の拡張は有効にしないでおき，IBus のエンジンが有効にするのを確かめる
+if [ -n "${HAJIME_E2E_ENABLE_BY_ENGINE:-}" ]; then
+  gsettings set org.gnome.shell enabled-extensions "['hajime-e2e@haji.men']"
+else
+  gsettings set org.gnome.shell enabled-extensions "['hajime-ime@haji.men', 'hajime-e2e@haji.men']"
+fi
 gsettings set org.gnome.shell welcome-dialog-last-shown-version "999" 2>/dev/null || true
 
 # エンジンは，IBus のエンジンが起こす．ここでは先に起こして，モデルを読み終えるのを待つ
@@ -86,7 +92,7 @@ if ! pgrep -u "$(id -u)" ibus-daemon >/dev/null; then
 fi
 # 拡張が D-Bus の名前を取るまで待つ
 owned=
-for _ in $(seq 50); do
+for _ in $(seq 100); do
   if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
       --method org.freedesktop.DBus.NameHasOwner men.haji.IME.Shell 2>/dev/null | grep -q true; then
     owned=1
