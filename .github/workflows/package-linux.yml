@@ -97,7 +97,7 @@ jobs:
       fail-fast: false
       matrix:
         # GNOME Shell 42・43(古い作りの拡張)，46，48(絵の貼り方が変わる．拡張を IBus のエンジンに有効にさせる)，50(置き方の指定が変わる)，
-        # Fedora(.rpm)，Qt のアプリ
+        # Fedora(.rpm)，Qt のアプリ．46 と 50 では，候補の読み上げの知らせが届くことも確かめる
         include:
           - image: "ubuntu:22.04"
             by_engine: ""
@@ -108,12 +108,14 @@ jobs:
           - image: "ubuntu:24.04"
             by_engine: ""
             editor: "gtk"
+            announce: "1"
           - image: "debian:13"
             by_engine: "1"
             editor: "gtk"
           - image: "ubuntu:26.04"
             by_engine: ""
             editor: "gtk"
+            announce: "1"
           - image: "ubuntu:26.04"
             by_engine: ""
             editor: "qt"
@@ -134,6 +136,7 @@ jobs:
           HAJIME_GNOME_IMAGE: ${{ matrix.image }}
           HAJIME_E2E_ENABLE_BY_ENGINE: ${{ matrix.by_engine }}
           HAJIME_E2E_EDITOR: ${{ matrix.editor }}
+          HAJIME_E2E_ANNOUNCE: ${{ matrix.announce }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

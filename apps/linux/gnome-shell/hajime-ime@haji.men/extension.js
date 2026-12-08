@@ -27,6 +27,9 @@ const INTERFACE = `
       <arg type="b" name="follows" direction="in"/>
     </method>
     <method name="Begin"/>
+    <method name="Announce">
+      <arg type="s" name="text" direction="in"/>
+    </method>
     <method name="Hide"/>
     <property name="Scale" type="i" access="read"/>
     <signal name="Pressed">
@@ -46,6 +49,8 @@ const MAXIMUM_SCALE = 4;
 const GAP_ABOVE = 2;
 // マウスの左のボタン
 const PRIMARY_BUTTON = 1;
+// 読み上げの知らせの強さ(AtkLive の ATK_LIVE_ASSERTIVE)．前の読み上げを打ち切って読む
+const LIVE_ASSERTIVE = 2;
 
 export default class HajimeExtension extends Extension {
     enable() {
@@ -144,6 +149,16 @@ export default class HajimeExtension extends Extension {
         this._picture.set_size(this._shown.width, this._shown.height);
         this._place();
         this._picture.show();
+    }
+
+    // スクリーンリーダーに text を読み上げてもらう(GNOME Shell が，ログインの画面などで使っているのと同じ知らせ)．
+    // この知らせを持たない版の GNOME Shell では何もしない
+    Announce(text) {
+        try {
+            this._picture.get_accessible()?.emit('notification', text, LIVE_ASSERTIVE);
+        } catch (_error) {
+            // 読み上げの知らせが無い
+        }
     }
 
     Hide() {

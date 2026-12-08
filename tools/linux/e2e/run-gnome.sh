@@ -7,6 +7,7 @@
 # 使い方: tools/linux/e2e/run-gnome.sh <画面を書き出すフォルダ>
 #   HAJIME_E2E_ENABLE_BY_ENGINE  空でなければ，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
 #   HAJIME_E2E_SCALE  画面の拡大率(既定は 1)
+#   HAJIME_E2E_ANNOUNCE  空でなければ，候補の読み上げの知らせ(AT-SPI)が届くことも確かめる(python3 の Atspi が要る)
 #   HAJIME_E2E_EDITOR  入力欄の種類(gtk か qt．既定は gtk)．qt は PyQt6 が要り，マウスで選ぶ手順は確かめない
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -92,7 +93,13 @@ ibus-daemon --panel disable --daemonize >"$work/ibus.log" 2>&1
 # エンジンは，IBus のエンジンが起こす．ここでは先に起こして，モデルを読み終えるのを待つ
 /usr/lib/hajime-ime/hajime-engine-host 2>"$work/engine.log" &
 started
-gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # スクリーンリーダーを使う設定にして，GNOME Shell を読み上げの口(AT-SPI)につながせる
+  gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true
+  env -u NO_AT_BRIDGE gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
+else
+  gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
+fi
 started
 ready=
 for _ in $(seq 100); do
@@ -129,6 +136,13 @@ else
   GDK_BACKEND=wayland GTK_IM_MODULE=wayland python3 "$here/editor.py" "$work/text" 2>"$work/editor.log" &
 fi
 started
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # スクリーンリーダーの代わりに，読み上げの知らせを聞く
+  python3 "$here/announcements.py" "$work/announcements" 2>"$work/announcements.log" &
+  started
+  for _ in $(seq 50); do [ -e "$work/announcements" ] && break; sleep 0.1; done
+  [ -e "$work/announcements" ] || { cat "$work/announcements.log" >&2; fail "読み上げの知らせを聞けません"; }
+fi
 sleep 3
 # キーボードをつなぐ(つなぐと入力欄にフォーカスが入り，IBus が Hajime IME を入力先にする)
 mkfifo "$work/keys" "$work/keys.done"
@@ -156,6 +170,11 @@ sleep 1
 shot 04-committed
 [ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
 differs 03-candidates 04-committed || fail "確定しても候補ウィンドウが消えない"
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # 変換して候補を出したので，選んでいる候補の読み上げが届いている
+  grep -q "今日" "$work/announcements" || fail "候補の読み上げの知らせが届かない: $(tr '\n' '/' < "$work/announcements")"
+  echo "読み上げの知らせ: $(wc -l < "$work/announcements") 件"
+fi
 
 if [ "$editor" = qt ]; then
   echo "GNOME の通しの試験が通りました(Qt): $(text | tr '\n' ' ')"

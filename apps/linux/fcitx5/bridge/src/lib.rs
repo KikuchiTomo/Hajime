@@ -57,6 +57,8 @@ pub struct Bridge {
     candidates: Vec<(CString, CString)>,
     note: CString,
     hints: CString,
+    /// 入力位置の窓の中身を読み上げてもらう文(popup_announcement が返すあいだ持つ)
+    announcement: CString,
     /// 候補ウィンドウが動いているかを最後に確かめた時刻と，その結果
     window_checked: Option<(Instant, bool)>,
     menu: Vec<MenuItem>,
@@ -107,6 +109,7 @@ impl Bridge {
             candidates: Vec::new(),
             note: CString::default(),
             hints: CString::default(),
+            announcement: CString::default(),
             window_checked: None,
             menu: Vec::new(),
         })
@@ -332,6 +335,14 @@ impl Bridge {
     /// 最後に描いた入力位置の窓の絵
     pub fn popup_picture(&self) -> &popup::Picture {
         self.popup.picture()
+    }
+
+    /// 入力位置の窓の中身をスクリーンリーダーに読み上げてもらう文．前に返した文と同じか，読み上げるものが無ければ None．
+    /// 返した文は，次に呼ぶまで有効
+    pub fn popup_announcement(&mut self) -> Option<&std::ffi::CStr> {
+        let text = self.popup.announcement()?;
+        self.announcement = CString::new(text).ok()?;
+        Some(&self.announcement)
     }
 
     /// モード表示を消すまでの時間(ミリ秒)．出していなければ None

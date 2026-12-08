@@ -745,6 +745,16 @@ pub unsafe extern "C" fn hajime_bridge_popup_wake_after(bridge: *mut Bridge) -> 
 }
 
 /// # Safety
+/// bridge は生きている橋渡し．返した文字列は，次にこの関数を呼ぶまで有効
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_announcement(bridge: *mut Bridge) -> *const c_char {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .and_then(Bridge::popup_announcement)
+        .map_or(ptr::null(), |text| text.as_ptr())
+}
+
+/// # Safety
 /// bridge は生きている橋渡し
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_choose(bridge: *mut Bridge, x: f64, y: f64) -> c_int {
