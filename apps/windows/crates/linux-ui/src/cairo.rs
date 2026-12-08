@@ -327,6 +327,98 @@ impl Context {
     }
 }
 
+impl Context {
+    /// 今の形を，(x, y) を中心に半径 radius まで inner の色から透明へ変わる塗りで塗る(色は red・green・blue・alpha)
+    pub fn fill_radial(&self, x: f64, y: f64, radius: f64, inner: (f64, f64, f64, f64)) {
+        let (red, green, blue, alpha) = inner;
+        // SAFETY: raw は生きている cairo_t．作った塗りは cairo が参照を持つので，渡したあと destroy する
+        self.with(|cr| unsafe {
+            let pattern = sys::cairo_pattern_create_radial(x, y, 0.0, x, y, radius);
+            sys::cairo_pattern_add_color_stop_rgba(pattern, 0.0, red, green, blue, alpha);
+            sys::cairo_pattern_add_color_stop_rgba(pattern, 1.0, red, green, blue, 0.0);
+            sys::cairo_set_source(cr, pattern);
+            sys::cairo_pattern_destroy(pattern);
+            sys::cairo_fill(cr);
+        });
+    }
+}
+
+/// PNG のバイト列を読む位置(cairo の読む関数に渡す)
+struct PngReader<'a> {
+    bytes: &'a [u8],
+    position: usize,
+}
+
+impl ImageSurface {
+    /// 行ごとに並んだ画素(1 画素は B・G・R・A の 4 バイト．乗算済みのアルファ．pixels の写し方と同じ)から作る．
+    /// 長さが width × height × 4 に足りなければ失敗する
+    pub fn from_pixels(width: u32, height: u32, pixels: &[u8]) -> Result<Self, Error> {
+        let surface = Self::new(width, height)?;
+        let (columns, rows) = (width as usize, height as usize);
+        if pixels.len() < columns * rows * 4 {
+            return Err(Error);
+        }
+        // SAFETY: flush のあと，data は stride × height バイトの書き込める領域．行ごとに width × 4 バイトだけ書く
+        unsafe {
+            sys::cairo_surface_flush(surface.raw.as_ptr());
+            let data = sys::cairo_image_surface_get_data(surface.raw.as_ptr());
+            let stride = sys::cairo_image_surface_get_stride(surface.raw.as_ptr()).max(0) as usize;
+            if data.is_null() || stride < columns * 4 {
+                return Err(Error);
+            }
+            for row in 0..rows {
+                std::ptr::copy_nonoverlapping(
+                    pixels.as_ptr().add(row * columns * 4),
+                    data.add(row * stride),
+                    columns * 4,
+                );
+            }
+            sys::cairo_surface_mark_dirty(surface.raw.as_ptr());
+        }
+        Ok(surface)
+    }
+
+    /// PNG のバイト列から作る
+    pub fn from_png(bytes: &[u8]) -> Result<Self, Error> {
+        unsafe extern "C" fn read(
+            closure: *mut std::ffi::c_void,
+            data: *mut std::ffi::c_uchar,
+            length: std::ffi::c_uint,
+        ) -> std::ffi::c_int {
+            // SAFETY: closure は from_png が渡した PngReader で，呼び出しのあいだ有効．data は length バイトの書き込める領域
+            unsafe {
+                let reader = &mut *(closure as *mut PngReader);
+                let length = length as usize;
+                let Some(end) = reader.position.checked_add(length) else {
+                    return sys::CAIRO_STATUS_READ_ERROR;
+                };
+                let Some(chunk) = reader.bytes.get(reader.position..end) else {
+                    return sys::CAIRO_STATUS_READ_ERROR;
+                };
+                std::ptr::copy_nonoverlapping(chunk.as_ptr(), data, length);
+                reader.position = end;
+            }
+            sys::CAIRO_STATUS_SUCCESS
+        }
+        let mut reader = PngReader { bytes, position: 0 };
+        // SAFETY: read は reader を呼び出しのあいだだけ使う．返った描き先は，失敗していてもこの型が destroy する
+        let raw = unsafe {
+            sys::cairo_image_surface_create_from_png_stream(
+                read,
+                (&raw mut reader).cast::<std::ffi::c_void>(),
+            )
+        };
+        let surface = Self {
+            raw: NonNull::new(raw).ok_or(Error)?,
+        };
+        // SAFETY: raw は生きている描き先
+        if unsafe { sys::cairo_surface_status(surface.raw.as_ptr()) } != sys::CAIRO_STATUS_SUCCESS {
+            return Err(Error);
+        }
+        Ok(surface)
+    }
+}
+
 impl Drop for Context {
     fn drop(&mut self) {
         // SAFETY: raw はこの型が持つ参照

@@ -485,3 +485,326 @@ extern "C" {
     pub fn gtk_widget_shape_combine_region(widget: *mut GtkWidget, region: *mut cairo_region_t);
     pub fn gtk_settings_get_default() -> *mut GtkSettings;
 }
+
+// MARK: - 設定の画面が使うもの(窓・打つ欄・標準の窓・メニュー・絵の読み込み)
+
+#[repr(C)]
+pub struct cairo_pattern_t {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct GtkCssProvider {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct GtkStyleContext {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct GtkFileFilter {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct GDateTime {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct GSList {
+    pub data: gpointer,
+    pub next: *mut GSList,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GdkRGBA {
+    pub red: c_double,
+    pub green: c_double,
+    pub blue: c_double,
+    pub alpha: c_double,
+}
+/// 窓の大きさの決まり(gdk/gdkwindow.h の GdkGeometry)
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GdkGeometry {
+    pub min_width: c_int,
+    pub min_height: c_int,
+    pub max_width: c_int,
+    pub max_height: c_int,
+    pub base_width: c_int,
+    pub base_height: c_int,
+    pub width_inc: c_int,
+    pub height_inc: c_int,
+    pub min_aspect: c_double,
+    pub max_aspect: c_double,
+    pub win_gravity: c_int,
+}
+
+/// cairo_image_surface_create_from_png_stream に渡す読む関数(closure・書き込み先・長さ)．戻り値は cairo_status_t
+pub type cairo_read_func_t =
+    unsafe extern "C" fn(closure: *mut c_void, data: *mut c_uchar, length: c_uint) -> c_int;
+
+pub const CAIRO_STATUS_READ_ERROR: c_int = 10;
+pub const PANGO_ALIGN_LEFT: c_int = 0;
+pub const PANGO_ALIGN_CENTER: c_int = 1;
+pub const PANGO_ALIGN_RIGHT: c_int = 2;
+
+pub const G_PRIORITY_DEFAULT_IDLE: c_int = 200;
+pub const G_CONNECT_AFTER: c_int = 1;
+
+pub const GTK_WINDOW_TOPLEVEL: c_int = 0;
+pub const GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: c_uint = 600;
+pub const GTK_DIALOG_MODAL: c_int = 1;
+pub const GTK_MESSAGE_INFO: c_int = 0;
+pub const GTK_MESSAGE_WARNING: c_int = 1;
+pub const GTK_MESSAGE_QUESTION: c_int = 2;
+pub const GTK_BUTTONS_OK: c_int = 1;
+pub const GTK_BUTTONS_YES_NO: c_int = 4;
+pub const GTK_BUTTONS_OK_CANCEL: c_int = 5;
+pub const GTK_RESPONSE_ACCEPT: c_int = -3;
+pub const GTK_RESPONSE_OK: c_int = -5;
+pub const GTK_RESPONSE_YES: c_int = -8;
+pub const GTK_FILE_CHOOSER_ACTION_OPEN: c_int = 0;
+pub const GTK_FILE_CHOOSER_ACTION_SAVE: c_int = 1;
+pub const GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER: c_int = 2;
+
+pub const GDK_POINTER_MOTION_MASK: c_int = 1 << 2;
+pub const GDK_BUTTON_RELEASE_MASK: c_int = 1 << 9;
+pub const GDK_KEY_PRESS_MASK: c_int = 1 << 10;
+pub const GDK_LEAVE_NOTIFY_MASK: c_int = 1 << 13;
+pub const GDK_FOCUS_CHANGE_MASK: c_int = 1 << 14;
+pub const GDK_SCROLL_MASK: c_int = 1 << 21;
+pub const GDK_BUTTON_PRESS: c_int = 4;
+pub const GDK_SCROLL_UP: c_int = 0;
+pub const GDK_SCROLL_DOWN: c_int = 1;
+pub const GDK_SCROLL_SMOOTH: c_int = 4;
+pub const GDK_HINT_MIN_SIZE: c_int = 1 << 1;
+pub const GDK_GRAVITY_NORTH_WEST: c_int = 1;
+pub const GDK_WINDOW_TYPE_HINT_COMBO: c_int = 12;
+
+#[link(name = "cairo")]
+extern "C" {
+    pub fn cairo_image_surface_create_from_png_stream(
+        read: cairo_read_func_t,
+        closure: *mut c_void,
+    ) -> *mut cairo_surface_t;
+    pub fn cairo_surface_mark_dirty(surface: *mut cairo_surface_t);
+    pub fn cairo_pattern_create_radial(
+        cx0: c_double,
+        cy0: c_double,
+        radius0: c_double,
+        cx1: c_double,
+        cy1: c_double,
+        radius1: c_double,
+    ) -> *mut cairo_pattern_t;
+    pub fn cairo_pattern_add_color_stop_rgba(
+        pattern: *mut cairo_pattern_t,
+        offset: c_double,
+        red: c_double,
+        green: c_double,
+        blue: c_double,
+        alpha: c_double,
+    );
+    pub fn cairo_pattern_destroy(pattern: *mut cairo_pattern_t);
+    pub fn cairo_set_source(cr: *mut cairo_t, source: *mut cairo_pattern_t);
+}
+
+#[link(name = "pango-1.0")]
+extern "C" {
+    pub fn pango_layout_set_alignment(layout: *mut PangoLayout, alignment: c_int);
+}
+
+#[link(name = "glib-2.0")]
+extern "C" {
+    pub fn g_slist_free(list: *mut GSList);
+    pub fn g_date_time_new_utc(
+        year: c_int,
+        month: c_int,
+        day: c_int,
+        hour: c_int,
+        minute: c_int,
+        seconds: c_double,
+    ) -> *mut GDateTime;
+    pub fn g_date_time_to_local(datetime: *mut GDateTime) -> *mut GDateTime;
+    pub fn g_date_time_unref(datetime: *mut GDateTime);
+    pub fn g_date_time_get_year(datetime: *mut GDateTime) -> c_int;
+    pub fn g_date_time_get_month(datetime: *mut GDateTime) -> c_int;
+    pub fn g_date_time_get_day_of_month(datetime: *mut GDateTime) -> c_int;
+    pub fn g_date_time_get_hour(datetime: *mut GDateTime) -> c_int;
+    pub fn g_date_time_get_minute(datetime: *mut GDateTime) -> c_int;
+    pub fn g_date_time_get_second(datetime: *mut GDateTime) -> c_int;
+    pub fn g_set_prgname(prgname: *const c_char);
+}
+
+#[link(name = "gobject-2.0")]
+extern "C" {
+    pub fn g_object_set_data_full(
+        object: gpointer,
+        key: *const c_char,
+        data: gpointer,
+        destroy: Option<GDestroyNotify>,
+    );
+    pub fn g_object_get_data(object: gpointer, key: *const c_char) -> gpointer;
+}
+
+#[link(name = "gdk-3")]
+extern "C" {
+    pub fn gdk_event_get_root_coords(
+        event: *const GdkEvent,
+        x_root: *mut c_double,
+        y_root: *mut c_double,
+    ) -> gboolean;
+    pub fn gdk_event_get_event_type(event: *const GdkEvent) -> c_int;
+    pub fn gdk_event_get_time(event: *const GdkEvent) -> c_uint;
+    pub fn gdk_event_get_state(event: *const GdkEvent, state: *mut c_uint) -> gboolean;
+    pub fn gdk_event_get_keyval(event: *const GdkEvent, keyval: *mut c_uint) -> gboolean;
+    pub fn gdk_event_get_keycode(event: *const GdkEvent, keycode: *mut u16) -> gboolean;
+    pub fn gdk_event_get_scroll_direction(
+        event: *const GdkEvent,
+        direction: *mut c_int,
+    ) -> gboolean;
+    pub fn gdk_event_get_scroll_deltas(
+        event: *const GdkEvent,
+        delta_x: *mut c_double,
+        delta_y: *mut c_double,
+    ) -> gboolean;
+    pub fn gdk_keyval_to_unicode(keyval: c_uint) -> c_uint;
+    pub fn gdk_window_get_origin(window: *mut GdkWindow, x: *mut c_int, y: *mut c_int) -> c_int;
+    pub fn gdk_display_get_monitor_at_window(
+        display: *mut GdkDisplay,
+        window: *mut GdkWindow,
+    ) -> *mut GdkMonitor;
+}
+
+#[link(name = "gtk-3")]
+extern "C" {
+    pub fn gtk_widget_destroy(widget: *mut GtkWidget);
+    pub fn gtk_widget_set_size_request(widget: *mut GtkWidget, width: c_int, height: c_int);
+    pub fn gtk_widget_get_allocated_width(widget: *mut GtkWidget) -> c_int;
+    pub fn gtk_widget_get_allocated_height(widget: *mut GtkWidget) -> c_int;
+    pub fn gtk_widget_set_sensitive(widget: *mut GtkWidget, sensitive: gboolean);
+    pub fn gtk_widget_grab_focus(widget: *mut GtkWidget);
+    pub fn gtk_widget_has_focus(widget: *mut GtkWidget) -> gboolean;
+    pub fn gtk_widget_get_style_context(widget: *mut GtkWidget) -> *mut GtkStyleContext;
+    pub fn gtk_style_context_add_class(context: *mut GtkStyleContext, class_name: *const c_char);
+    pub fn gtk_style_context_lookup_color(
+        context: *mut GtkStyleContext,
+        color_name: *const c_char,
+        color: *mut GdkRGBA,
+    ) -> gboolean;
+    pub fn gtk_style_context_add_provider_for_screen(
+        screen: *mut GdkScreen,
+        provider: *mut GtkCssProvider,
+        priority: c_uint,
+    );
+    pub fn gtk_css_provider_new() -> *mut GtkCssProvider;
+    pub fn gtk_css_provider_load_from_data(
+        provider: *mut GtkCssProvider,
+        data: *const c_char,
+        length: isize,
+        error: *mut gpointer,
+    ) -> gboolean;
+
+    pub fn gtk_window_set_title(window: *mut GtkWidget, title: *const c_char);
+    pub fn gtk_window_set_default_size(window: *mut GtkWidget, width: c_int, height: c_int);
+    pub fn gtk_window_set_resizable(window: *mut GtkWidget, resizable: gboolean);
+    pub fn gtk_window_set_transient_for(window: *mut GtkWidget, parent: *mut GtkWidget);
+    pub fn gtk_window_set_type_hint(window: *mut GtkWidget, hint: c_int);
+    pub fn gtk_window_set_geometry_hints(
+        window: *mut GtkWidget,
+        geometry_widget: *mut GtkWidget,
+        geometry: *const GdkGeometry,
+        geometry_mask: c_int,
+    );
+    pub fn gtk_window_set_focus(window: *mut GtkWidget, focus: *mut GtkWidget);
+    pub fn gtk_window_get_focus(window: *mut GtkWidget) -> *mut GtkWidget;
+    pub fn gtk_window_is_active(window: *mut GtkWidget) -> gboolean;
+    pub fn gtk_container_add(container: *mut GtkWidget, widget: *mut GtkWidget);
+
+    pub fn gtk_layout_new(hadjustment: gpointer, vadjustment: gpointer) -> *mut GtkWidget;
+    pub fn gtk_layout_put(layout: *mut GtkWidget, child: *mut GtkWidget, x: c_int, y: c_int);
+    pub fn gtk_layout_move(layout: *mut GtkWidget, child: *mut GtkWidget, x: c_int, y: c_int);
+
+    pub fn gtk_entry_new() -> *mut GtkWidget;
+    pub fn gtk_entry_set_text(entry: *mut GtkWidget, text: *const c_char);
+    pub fn gtk_entry_get_text(entry: *mut GtkWidget) -> *const c_char;
+    pub fn gtk_entry_set_placeholder_text(entry: *mut GtkWidget, text: *const c_char);
+    pub fn gtk_entry_set_has_frame(entry: *mut GtkWidget, setting: gboolean);
+    pub fn gtk_entry_set_width_chars(entry: *mut GtkWidget, n_chars: c_int);
+    pub fn gtk_editable_get_selection_bounds(
+        editable: *mut GtkWidget,
+        start: *mut c_int,
+        end: *mut c_int,
+    ) -> gboolean;
+    pub fn gtk_editable_get_position(editable: *mut GtkWidget) -> c_int;
+    pub fn gtk_editable_set_position(editable: *mut GtkWidget, position: c_int);
+    pub fn gtk_editable_delete_text(editable: *mut GtkWidget, start: c_int, end: c_int);
+    pub fn gtk_editable_insert_text(
+        editable: *mut GtkWidget,
+        text: *const c_char,
+        length: c_int,
+        position: *mut c_int,
+    );
+
+    pub fn gtk_message_dialog_new(
+        parent: *mut GtkWidget,
+        flags: c_int,
+        message_type: c_int,
+        buttons: c_int,
+        format: *const c_char,
+        ...
+    ) -> *mut GtkWidget;
+    pub fn gtk_dialog_run(dialog: *mut GtkWidget) -> c_int;
+    pub fn gtk_file_chooser_native_new(
+        title: *const c_char,
+        parent: *mut GtkWidget,
+        action: c_int,
+        accept_label: *const c_char,
+        cancel_label: *const c_char,
+    ) -> gpointer;
+    pub fn gtk_native_dialog_run(dialog: gpointer) -> c_int;
+    pub fn gtk_file_chooser_set_select_multiple(chooser: gpointer, select_multiple: gboolean);
+    pub fn gtk_file_chooser_set_do_overwrite_confirmation(chooser: gpointer, setting: gboolean);
+    pub fn gtk_file_chooser_set_current_name(chooser: gpointer, name: *const c_char);
+    pub fn gtk_file_chooser_set_current_folder(
+        chooser: gpointer,
+        filename: *const c_char,
+    ) -> gboolean;
+    pub fn gtk_file_chooser_add_filter(chooser: gpointer, filter: *mut GtkFileFilter);
+    pub fn gtk_file_chooser_get_filenames(chooser: gpointer) -> *mut GSList;
+    pub fn gtk_file_filter_new() -> *mut GtkFileFilter;
+    pub fn gtk_file_filter_set_name(filter: *mut GtkFileFilter, name: *const c_char);
+    pub fn gtk_file_filter_add_pattern(filter: *mut GtkFileFilter, pattern: *const c_char);
+    pub fn gtk_color_chooser_dialog_new(
+        title: *const c_char,
+        parent: *mut GtkWidget,
+    ) -> *mut GtkWidget;
+    pub fn gtk_color_chooser_set_rgba(chooser: *mut GtkWidget, color: *const GdkRGBA);
+    pub fn gtk_color_chooser_get_rgba(chooser: *mut GtkWidget, color: *mut GdkRGBA);
+    pub fn gtk_color_chooser_set_use_alpha(chooser: *mut GtkWidget, use_alpha: gboolean);
+
+    pub fn gtk_menu_new() -> *mut GtkWidget;
+    pub fn gtk_menu_item_new_with_label(label: *const c_char) -> *mut GtkWidget;
+    pub fn gtk_menu_shell_append(menu_shell: *mut GtkWidget, child: *mut GtkWidget);
+    pub fn gtk_menu_popup_at_pointer(menu: *mut GtkWidget, trigger_event: *const GdkEvent);
+    pub fn gtk_menu_popup_at_rect(
+        menu: *mut GtkWidget,
+        rect_window: *mut GdkWindow,
+        rect: *const GdkRectangle,
+        rect_anchor: c_int,
+        menu_anchor: c_int,
+        trigger_event: *const GdkEvent,
+    );
+    pub fn gtk_menu_attach_to_widget(
+        menu: *mut GtkWidget,
+        attach_widget: *mut GtkWidget,
+        detacher: gpointer,
+    );
+    pub fn gtk_widget_get_toplevel(widget: *mut GtkWidget) -> *mut GtkWidget;
+    pub fn gtk_entry_grab_focus_without_selecting(entry: *mut GtkWidget);
+    pub fn gtk_widget_get_visible(widget: *mut GtkWidget) -> gboolean;
+    pub fn gtk_widget_show_all(widget: *mut GtkWidget);
+}
+
+#[link(name = "gobject-2.0")]
+extern "C" {
+    pub fn g_object_ref_sink(object: gpointer) -> gpointer;
+}
