@@ -385,6 +385,14 @@ public final class EngineService {
                 return .error(code: .malformed)
             }
             return .done
+        case .announce(let text):
+            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置の窓)は，スクリーンリーダーの口を持たない．
+            // 読み上げてもらう文を，そのセッションを開いた接続から受けて，読み上げの口を持つ候補ウィンドウに渡す
+            guard connection.sessions.contains(where: { sessions[$0]?.drawsWindowInClient == true }) else {
+                return .error(code: .malformed)
+            }
+            ui(.announce(text: text))
+            return .done
         case .chooseCandidate(let target):
             // 候補ウィンドウで候補を押した．押したときに候補を出していたセッションの次の wake で，キーで選んだのと同じに処理する
             // 候補を手元側で出すセッションでは，そのセッションを開いた接続(Fcitx 5 の候補の一覧で押した)から受ける

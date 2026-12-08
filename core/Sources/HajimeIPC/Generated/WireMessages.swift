@@ -1032,6 +1032,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case openWordRegistration(text: String, reading: String?)
     case takeWordRegistration
     case branchLayout(mirrored: Bool)
+    case announce(text: String)
 
     private enum CodingKeys: String, CodingKey {
         case type, protocolVersion, drawsWindow, session, input, context, mode, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, replacing, id, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entry, entries, mirrored
@@ -1161,6 +1162,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = .takeWordRegistration
         case "branchLayout":
             self = try .branchLayout(mirrored: container.decode(Bool.self, forKey: .mirrored))
+        case "announce":
+            self = try .announce(text: container.decode(String.self, forKey: .text))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -1369,6 +1372,9 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case .branchLayout(let mirrored):
             try container.encode("branchLayout", forKey: .type)
             try container.encode(mirrored, forKey: .mirrored)
+        case .announce(let text):
+            try container.encode("announce", forKey: .type)
+            try container.encode(text, forKey: .text)
         }
     }
 }
@@ -1436,6 +1442,7 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .openWordRegistration: "WireRequestBody.openWordRegistration"
         case .takeWordRegistration: "WireRequestBody.takeWordRegistration"
         case .branchLayout: "WireRequestBody.branchLayout"
+        case .announce: "WireRequestBody.announce"
         }
     }
     public var debugDescription: String { description }
@@ -2575,9 +2582,10 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
     case hidePalette
     case move(anchor: WireRect, composition: WireRect?)
     case hide
+    case announce(text: String)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, presentation, list, anchor, map, note, prediction, mode, label, recognitionDelayMilliseconds, recognitionTimeoutMilliseconds, panel, composition
+        case type, protocolVersion, presentation, list, anchor, map, note, prediction, mode, label, recognitionDelayMilliseconds, recognitionTimeoutMilliseconds, panel, composition, text
     }
 
     public init(from decoder: any Decoder) throws {
@@ -2610,6 +2618,8 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
             self = try .move(anchor: container.decode(WireRect.self, forKey: .anchor), composition: container.decodeIfPresent(WireRect.self, forKey: .composition))
         case "hide":
             self = .hide
+        case "announce":
+            self = try .announce(text: container.decode(String.self, forKey: .text))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -2664,6 +2674,9 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
             try container.encodeIfPresent(composition, forKey: .composition)
         case .hide:
             try container.encode("hide", forKey: .type)
+        case .announce(let text):
+            try container.encode("announce", forKey: .type)
+            try container.encode(text, forKey: .text)
         }
     }
 }
@@ -2684,6 +2697,7 @@ extension WireUiCommand: CustomStringConvertible, CustomDebugStringConvertible {
         case .hidePalette: "WireUiCommand.hidePalette"
         case .move: "WireUiCommand.move"
         case .hide: "WireUiCommand.hide"
+        case .announce: "WireUiCommand.announce"
         }
     }
     public var debugDescription: String { description }

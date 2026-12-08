@@ -770,6 +770,16 @@ pub unsafe extern "C" fn hajime_bridge_popup_announcement(bridge: *mut Bridge) -
 /// # Safety
 /// bridge は生きている橋渡し
 #[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_announce(bridge: *mut Bridge) {
+    // SAFETY: 呼ぶ側の約束どおり
+    if let Some(bridge) = unsafe { self::bridge(bridge) } {
+        bridge.announce_popup();
+    }
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_choose(bridge: *mut Bridge, x: f64, y: f64) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
     unsafe { self::bridge(bridge) }.map_or(0, |bridge| {

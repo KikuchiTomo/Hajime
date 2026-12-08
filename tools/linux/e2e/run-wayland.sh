@@ -7,6 +7,7 @@
 # 使い方: tools/linux/e2e/run-wayland.sh <配布物を集めたフォルダ(stage.sh の出力)> <アドオンを入れたフォルダ(DESTDIR)> <画面を書き出すフォルダ>
 #         tools/linux/e2e/run-wayland.sh --installed <画面を書き出すフォルダ>   パッケージで入れたものを確かめる
 #   HAJIME_E2E_SCALE  画面の拡大率(既定は 1)
+#   HAJIME_E2E_ANNOUNCE  空でなければ，候補の読み上げの知らせ(AT-SPI)が届くことも確かめる(XWayland と python3 の Atspi が要る)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$1" = "--installed" ]; then
@@ -105,7 +106,23 @@ export WAYLAND_DISPLAY SWAYSOCK
 
 eval "$(dbus-launch --sh-syntax)"
 # エンジンは，アドオンが起こす(HAJIME_ENGINE_PATH)．ここでは先に起こして，モデルを読み終えるのを待つ
-"$stage/hajime-engine-host" 2>"$work/engine.log" &
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # スクリーンリーダーの代わりに，読み上げの知らせを聞く．Fcitx 5 は読み上げの口を持たないので，アドオンは読み上げを
+  # 候補ウィンドウのプロセス(エンジンが起こす．XWayland につなぐ)に頼む．そのプロセスだけ，読み上げの口(AT-SPI)につながせる
+  python3 "$here/announcements.py" "$work/announcements" 2>"$work/announcements.log" &
+  started
+  for _ in $(seq 50); do [ -e "$work/announcements" ] && break; sleep 0.1; done
+  [ -e "$work/announcements" ] || { cat "$work/announcements.log" >&2; echo "読み上げの知らせを聞けません" >&2; exit 1; }
+  # 読み上げるのは，スクリーンリーダーを使う設定のときだけ．設定は，この試験のフォルダーのファイルに置く(GSETTINGS_BACKEND=keyfile)
+  GSETTINGS_BACKEND=keyfile gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true \
+    || { echo "スクリーンリーダーを使う設定にできません" >&2; exit 1; }
+  # sway が XWayland のために開けた画面の名前
+  x11=$(find /tmp/.X11-unix -maxdepth 1 -name 'X*' -user "$(id -u)" 2>/dev/null | head -n 1)
+  [ -n "$x11" ] || { echo "XWayland の画面がありません" >&2; exit 1; }
+  env -u NO_AT_BRIDGE GSETTINGS_BACKEND=keyfile DISPLAY=":${x11##*/X}" "$stage/hajime-engine-host" 2>"$work/engine.log" &
+else
+  "$stage/hajime-engine-host" 2>"$work/engine.log" &
+fi
 started
 fcitx5 --disable=xcb,xim -D >"$work/fcitx.log" 2>&1 &
 started
@@ -139,6 +156,11 @@ sleep 0.5
 shot 04-committed
 [ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
 differs 03-candidates 04-committed || fail "確定しても候補の窓が消えない"
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # 変換して候補を出したので，選んでいる候補の読み上げが届いている
+  grep -q "今日" "$work/announcements" || fail "候補の読み上げの知らせが届かない: $(tr '\n' '/' < "$work/announcements")"
+  echo "読み上げの知らせ: $(wc -l < "$work/announcements") 件"
+fi
 
 # 2. 候補の窓をマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
 # 窓は入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(窓の中の位置．窓は画面いっぱいなので画面の上の位置と同じ)から，

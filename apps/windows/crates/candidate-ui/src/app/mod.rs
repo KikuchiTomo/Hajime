@@ -486,6 +486,12 @@ impl App {
                 self.prediction_anchor = Some(composition.unwrap_or_else(|| anchor.clone()));
                 self.anchor = Some(self.steady.anchor(anchor));
             }
+            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置の窓)の中身を，代わりに読み上げる
+            UiCommand::Announce { text } => {
+                if system::screen_reader() {
+                    self.window().announce(&text);
+                }
+            }
             // 候補と知らせを消す．モード表示は残し，出しておく時間が過ぎたら消す(macOS と同じくタグは別に扱う．
             // 同じアプリの中で欄を移ったときや，前のアプリの遅れた deactivate でタグが消えないように)
             UiCommand::Hide => {

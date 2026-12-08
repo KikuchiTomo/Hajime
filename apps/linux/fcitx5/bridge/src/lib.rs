@@ -350,6 +350,14 @@ impl Bridge {
         Some(&self.announcement)
     }
 
+    /// 入力位置の窓の中身を読み上げてもらう文があれば，エンジンを通して候補ウィンドウ(読み上げの口を持つ)に渡す．
+    /// 読み上げの口を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ．返事は待たない
+    pub fn announce_popup(&mut self) {
+        if let Some(text) = self.popup.announcement() {
+            let _ = self.client.send(RequestBody::Announce { text });
+        }
+    }
+
     /// モード表示を消すまでの時間(ミリ秒)．出していなければ None
     pub fn popup_expires_after(&mut self) -> Option<u32> {
         self.popup.expires_after()

@@ -1028,6 +1028,9 @@ pub enum RequestBody {
     BranchLayout {
         mirrored: bool,
     },
+    Announce {
+        text: String,
+    },
 }
 
 impl fmt::Debug for RequestBody {
@@ -1272,6 +1275,10 @@ impl fmt::Debug for RequestBody {
             Self::BranchLayout { mirrored, .. } => f
                 .debug_struct("BranchLayout")
                 .field("mirrored", mirrored)
+                .finish(),
+            Self::Announce { .. } => f
+                .debug_struct("Announce")
+                .field("text", &REDACTED)
                 .finish(),
         }
     }
@@ -2553,6 +2560,9 @@ pub enum UiCommand {
         composition: Option<Rect>,
     },
     Hide,
+    Announce {
+        text: String,
+    },
 }
 
 impl fmt::Debug for UiCommand {
@@ -2611,6 +2621,10 @@ impl fmt::Debug for UiCommand {
                 .field("composition", composition)
                 .finish(),
             Self::Hide => f.write_str("Hide"),
+            Self::Announce { .. } => f
+                .debug_struct("Announce")
+                .field("text", &REDACTED)
+                .finish(),
         }
     }
 }
