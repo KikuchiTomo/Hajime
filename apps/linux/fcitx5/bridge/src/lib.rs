@@ -16,10 +16,13 @@ use std::io::Read;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ui::{Panel, Receiver};
 
 pub use session::Display;
+
+/// 候補ウィンドウが動いているかを確かめ直す間隔
+const WINDOW_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 /// 入力メニューの操作の返事を待つ時間
 const MENU_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_MILLISECONDS);
@@ -39,6 +42,8 @@ pub struct Bridge {
     candidates: Vec<(CString, CString)>,
     note: CString,
     hints: CString,
+    /// 候補ウィンドウが動いているかを最後に確かめた時刻と，その結果
+    window_checked: Option<(Instant, bool)>,
 }
 
 impl Bridge {
@@ -70,6 +75,7 @@ impl Bridge {
             candidates: Vec::new(),
             note: CString::default(),
             hints: CString::default(),
+            window_checked: None,
         })
     }
 
@@ -81,11 +87,20 @@ impl Bridge {
     }
 
     /// 候補ウィンドウ(hajime-candidate-ui)が動いているか．動いていなければ，どの入力欄でも Fcitx 5 の候補の一覧に出す．
-    /// 候補ウィンドウは，1 つだけ動かすための印として candidate-ui.sock で待ち受けている
-    pub fn window_available() -> bool {
-        ipc::unix::socket_path("candidate-ui")
+    /// 候補ウィンドウは，1 つだけ動かすための印として candidate-ui.sock で待ち受けている．
+    /// キーのたびに呼ばれるので，確かめた結果を WINDOW_CHECK_INTERVAL のあいだ覚える
+    pub fn window_available(&mut self) -> bool {
+        let now = Instant::now();
+        if let Some((checked, available)) = self.window_checked {
+            if now.duration_since(checked) < WINDOW_CHECK_INTERVAL {
+                return available;
+            }
+        }
+        let available = ipc::unix::socket_path("candidate-ui")
             .and_then(|path| ipc::unix::connect(&path))
-            .is_ok()
+            .is_ok();
+        self.window_checked = Some((now, available));
+        available
     }
 
     pub fn key(

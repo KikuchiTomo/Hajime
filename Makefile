@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.5.3/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -87,6 +87,15 @@ stage-linux: build-linux
 # 仮想の画面(Xvfb)で Fcitx 5・エンジン・候補ウィンドウ・GTK の入力欄を動かし，打鍵から確定までを通しで確かめる．画面は $(LINUX_BUILD)/e2e に書き出す
 e2e-linux: stage-linux
 	tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e"
+
+# 配布物(.deb・.rpm・Arch 向けの tar と PKGBUILD)を，ビルド用の環境(Ubuntu 22.04 の Docker)の中で作る．出力は build/linux-package/dist
+package-linux:
+	tools/linux/package-in-docker.sh "$(CURDIR)/build/linux-package/dist"
+
+# 作った配布物を distro のコンテナに入れて，通しの試験を動かす．DISTRO=ubuntu-22.04|ubuntu-24.04|debian-12|fedora|archlinux
+DISTRO ?= ubuntu-24.04
+verify-linux:
+	tools/linux/verify_package.sh "$(DISTRO)" "$(CURDIR)/build/linux-package/dist" "$(CURDIR)/build/linux-package/shots-$(DISTRO)"
 
 # 公式サイト(apps/docs-site)．出力先は make site SITE_OUT=<ディレクトリ> で変えられる
 SITE_OUT ?= $(CURDIR)/apps/docs-site/public

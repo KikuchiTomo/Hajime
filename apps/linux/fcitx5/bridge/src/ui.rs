@@ -10,6 +10,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+/// Fcitx 5 の候補の一覧に出すキーの案内の数
+const MAXIMUM_HINTS: usize = 3;
+
 /// 一覧の 1 行
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -52,9 +55,11 @@ impl Panel {
         }
     }
 
+    /// キーの案内．Fcitx 5 の案内は 1 行の文字なので，先頭の MAXIMUM_HINTS 個だけを出す(全部を並べると窓が画面の幅ほどになる)
     fn hints(hints: &[ipc::KeyHint]) -> String {
         hints
             .iter()
+            .take(MAXIMUM_HINTS)
             .map(|hint| format!("{} {}", hint.keys, hint.label))
             .collect::<Vec<_>>()
             .join("　")

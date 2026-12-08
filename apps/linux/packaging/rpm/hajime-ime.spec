@@ -1,0 +1,43 @@
+# Hajime IME の .rpm．tools/linux/package.sh が，作り終えた中身(hajime_root)とバージョン(hajime_version)を渡す．
+# ここではビルドせず，中身をそのまま入れる(.deb・Arch のパッケージと同じ実行ファイルを入れるため)
+Name:           hajime-ime
+Version:        %{hajime_version}
+Release:        1
+Summary:        Japanese input method Hajime IME (Fcitx 5)
+License:        MIT AND Apache-2.0 AND CC-BY-SA-4.0 AND OFL-1.1
+URL:            https://haji.men/
+Requires:       fcitx5
+Recommends:     fcitx5-gtk
+Recommends:     fcitx5-qt
+Recommends:     fcitx5-configtool
+Recommends:     google-noto-sans-cjk-fonts
+Recommends:     google-noto-color-emoji-fonts
+
+# 同梱の llama.cpp のライブラリは Hajime IME だけが使う．ほかのパッケージに見せず，自分の求めにも数えない
+%global __provides_exclude_from ^/usr/lib/hajime-ime/.*$
+%global __requires_exclude ^lib(llama|ggml).*$
+# 作り終えた実行ファイルをそのまま入れる(配り直しの加工をしない)
+%global debug_package %{nil}
+%global __strip /bin/true
+%global __brp_strip %{nil}
+%global __os_install_post %{nil}
+
+%description
+Hajime IME is a Japanese input method based on azooKey.
+It converts kana to kanji with the neural model Zenzai, corrects typos,
+and shows the candidates for each phrase as a branch map.
+This package contains the Fcitx 5 addon, the conversion engine and
+the candidate window.
+
+%install
+mkdir -p %{buildroot}
+cp -a %{hajime_root}/. %{buildroot}/
+
+%files
+%license /usr/share/licenses/hajime-ime/LICENSE
+%license /usr/share/licenses/hajime-ime/THIRD_PARTY_NOTICES.md
+/usr/lib/hajime-ime
+/usr/lib64/fcitx5/hajime.so
+/usr/share/fcitx5/addon/hajime.conf
+/usr/share/fcitx5/inputmethod/hajime.conf
+/usr/share/icons/hicolor/*/apps/hajime-ime.png

@@ -3,11 +3,18 @@
 # キーを打って，確定した文字と画面を確かめる．tools/linux/dev.sh の中で動かす．
 #
 # 使い方: tools/linux/e2e/run.sh <配布物を集めたフォルダ(stage.sh の出力)> <アドオンを入れたフォルダ(DESTDIR)> <画面を書き出すフォルダ>
+#         tools/linux/e2e/run.sh --installed <画面を書き出すフォルダ>   パッケージで入れたものを確かめる
 set -eu
-stage=$(cd "$1" && pwd)
-addon=$(cd "$2" && pwd)
-shots=$3
 here=$(cd "$(dirname "$0")" && pwd)
+if [ "$1" = "--installed" ]; then
+  stage=/usr/lib/hajime-ime
+  addon=
+  shots=$2
+else
+  stage=$(cd "$1" && pwd)
+  addon=$(cd "$2" && pwd)
+  shots=$3
+fi
 mkdir -p "$shots"
 shots=$(cd "$shots" && pwd)
 
@@ -30,14 +37,18 @@ Layout=
 0=Default
 PROFILE
 
-libdir=$(dirname "$(find "$addon" -name hajime.so)")
-export FCITX_ADDON_DIRS="$libdir:$(pkg-config --variable=libdir Fcitx5Core)/fcitx5"
-export XDG_DATA_DIRS="$addon/usr/share:/usr/local/share:/usr/share"
+# 入れていないアドオンを確かめるときは，Fcitx 5 にその場所も探させる
+if [ -n "$addon" ]; then
+  libdir=$(dirname "$(find "$addon" -name hajime.so)")
+  export FCITX_ADDON_DIRS="$libdir:$(pkg-config --variable=libdir Fcitx5Core)/fcitx5"
+  export XDG_DATA_DIRS="$addon/usr/share:/usr/local/share:/usr/share"
+fi
 export DISPLAY=:99 GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx NO_AT_BRIDGE=1
 
 cleanup() {
   kill $(jobs -p) 2>/dev/null || true
-  rm -rf "$work"
+  # 終わりかけの Fcitx 5 が設定を書くことがあるので，消せなくても試験の結果は変えない
+  rm -rf "$work" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -60,6 +71,9 @@ fail() {
   echo "失敗: $1" >&2
   shot failure
   tail -20 "$work/fcitx.log" >&2
+  # エンジンの記録は llama.cpp の読み込みの行が多いので，それを除いて出す(入力の中身は書かれない)
+  grep -v '^llama\|^ggml\|^load\|^print_info\|^init\|^llm_\|^sched\|^graph\|^common\|^create_tensor\|^done_get\|^set_abort\|^\.' "$work/engine.log" | tail -10 >&2
+  pgrep -a hajime >&2 || true
   exit 1
 }
 
@@ -89,7 +103,7 @@ xdotool key Zenkaku_Hankaku
 sleep 0.3
 
 # 3. 候補ウィンドウをマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
-# 窓は入力位置の下に出る．行の頭から打てば，画面の上の場所は決まっている(仮想の画面と入力欄の大きさを固定してある)
+# 押す場所は，出ている候補ウィンドウの左上からの位置で決める(入力欄の書体は distro で違うが，候補ウィンドウの書体は配布物に入れたものなので同じ)
 xdotool key Return
 sleep 0.3
 xdotool type --delay 40 "kisha"
@@ -98,7 +112,15 @@ sleep 0.5
 xdotool key space
 sleep 1
 shot 04-click-before
-xdotool mousemove 232 191 click 1
+panel=
+for window in $(xdotool search --onlyvisible --class hajime-candidate-ui 2>/dev/null); do
+  eval "$(xdotool getwindowgeometry --shell "$window")"
+  # 候補の窓(分岐図)は，いっしょに出る吹き出しなどの窓より幅が広い
+  if [ "$WIDTH" -gt 300 ]; then panel="$X $Y"; fi
+done
+[ -n "$panel" ] || fail "候補ウィンドウが出ていない"
+set -- $panel
+xdotool mousemove $(($1 + 131)) $(($2 + 33)) click 1
 sleep 1
 shot 05-click-after
 xdotool key Return
