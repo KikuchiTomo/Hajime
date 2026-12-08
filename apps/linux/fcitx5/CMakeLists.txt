@@ -32,7 +32,8 @@ set(HAJIME_BRIDGE_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/bridge")
 set(HAJIME_BRIDGE_LIBRARY "${HAJIME_BRIDGE_TARGET_DIR}/release/libhajime_fcitx5_bridge.a")
 file(GLOB_RECURSE HAJIME_BRIDGE_SOURCES CONFIGURE_DEPENDS
     "${HAJIME_BRIDGE_DIR}/src/*.rs"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/ipc/src/*.rs")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/ipc/src/*.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tsf/src/*.rs")
 add_custom_command(
     OUTPUT "${HAJIME_BRIDGE_LIBRARY}"
     COMMAND cargo build --release --locked --manifest-path "${HAJIME_BRIDGE_DIR}/Cargo.toml" --target-dir "${HAJIME_BRIDGE_TARGET_DIR}"

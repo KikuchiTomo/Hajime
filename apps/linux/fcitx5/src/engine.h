@@ -6,10 +6,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <fcitx-utils/event.h>
 #include <fcitx-utils/handlertable.h>
 #include <fcitx-utils/trackableobject.h>
+#include <fcitx/action.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/event.h>
@@ -47,7 +49,12 @@ private:
     void showPanel(fcitx::InputContext *inputContext);
     // エンジンが求めた時間のあとに wake を送る
     void scheduleWake(fcitx::InputContext *inputContext, uint32_t display);
+    void cancelWake();
     void finish(fcitx::InputContext *inputContext);
+    // 入力メニュー(状態の表示の右クリックのメニュー)の項目を，今の設定に合わせて並べ直す
+    void updateMenu(fcitx::InputContext *inputContext);
+    // 入力メニューの項目を選んだ
+    void selectMenu(fcitx::InputContext *inputContext, uint32_t id);
 
     fcitx::Instance *instance_;
     HajimeBridge *bridge_ = nullptr;
@@ -66,6 +73,9 @@ private:
     std::optional<HajimeRect> sentComposition_;
     // 入力モードの表示を出し直すために，最後に出したモードを覚える
     int shownDirect_ = -1;
+    // 入力メニューの項目(項目の数の上限まで先に作っておき，名前と印を入れ替えて使う)と，それぞれの項目の番号
+    std::vector<std::unique_ptr<fcitx::SimpleAction>> menuActions_;
+    std::vector<uint32_t> menuIds_;
 };
 
 class EngineFactory : public fcitx::AddonFactory {

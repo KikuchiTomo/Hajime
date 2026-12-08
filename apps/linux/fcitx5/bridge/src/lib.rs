@@ -8,6 +8,7 @@ pub mod ui;
 
 mod ffi;
 
+use hajime_tsf::menu::Selection;
 use ipc::client::EngineClient;
 use ipc::{FieldContext, InputMode, Key, KeyInput, Modifiers, Rect, RequestBody, ResponseBody};
 use session::{Output, Preedit, Session};
@@ -17,7 +18,6 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use tsf::menu::Selection;
 use ui::{Panel, Receiver};
 
 pub use session::Display;
@@ -181,20 +181,20 @@ impl Bridge {
             Some(ResponseBody::Settings { settings }) => Some(settings),
             _ => None,
         };
-        self.menu = tsf::menu::items(settings.as_ref())
+        self.menu = hajime_tsf::menu::items(settings.as_ref())
             .into_iter()
             .filter_map(|item| match item {
-                tsf::menu::Item::Separator => Some(MenuItem {
+                hajime_tsf::menu::Item::Separator => Some(MenuItem {
                     id: 0,
                     label: CString::default(),
                     checked: false,
                 }),
-                tsf::menu::Item::Command { id, .. }
-                    if tsf::menu::selection(id) == Some(Selection::CheckForUpdates) =>
+                hajime_tsf::menu::Item::Command { id, .. }
+                    if hajime_tsf::menu::selection(id) == Some(Selection::CheckForUpdates) =>
                 {
                     None
                 }
-                tsf::menu::Item::Command { id, label, checked } => Some(MenuItem {
+                hajime_tsf::menu::Item::Command { id, label, checked } => Some(MenuItem {
                     id,
                     label: c_string(label),
                     checked,
@@ -211,7 +211,7 @@ impl Bridge {
         selected: Option<String>,
         context: FieldContext,
     ) {
-        match tsf::menu::selection(id) {
+        match hajime_tsf::menu::selection(id) {
             Some(Selection::Command(command)) => {
                 let _ = self
                     .client
@@ -243,7 +243,7 @@ impl Bridge {
             Display::Window => self.window.keyboard_layout(),
             Display::Client => self.panel_session.keyboard_layout(),
         }?;
-        tsf::layout::character(layout, scan, shift, caps_lock)
+        hajime_tsf::layout::character(layout, scan, shift, caps_lock)
     }
 
     /// 入力先で選んでいる文字を，単語の登録に渡す(エンジンが設定の画面を開く)
