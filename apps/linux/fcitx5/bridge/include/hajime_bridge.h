@@ -61,13 +61,6 @@ enum HajimeDisplay {
     HAJIME_DISPLAY_CLIENT = 1,
 };
 
-/* 入力メニューの操作．Rust の ffi.rs と同じ値 */
-enum HajimeMenuCommand {
-    HAJIME_MENU_TOGGLE_LIVE_CONVERSION = 0,
-    HAJIME_MENU_OPEN_SETTINGS = 1,
-    HAJIME_MENU_OPEN_USER_DICTIONARY = 2,
-};
-
 /* 画面の上の長方形(画面のピクセル) */
 typedef struct HajimeRect {
     int32_t x;
@@ -116,8 +109,16 @@ void hajime_bridge_open_handwriting(HajimeBridge *bridge, uint32_t display, cons
 void hajime_bridge_open_palette(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 候補の窓を置く基準(rect)と，入力中の文字全体の位置(composition．分からなければ NULL)を知らせる */
 void hajime_bridge_caret(HajimeBridge *bridge, uint32_t display, const HajimeRect *rect, const HajimeRect *composition);
-/* 入力メニューで選んだ操作(HajimeMenuCommand) */
-void hajime_bridge_menu(HajimeBridge *bridge, uint32_t command);
+/* 入力メニューの項目を今の設定に合わせて作り直し，項目の数を返す(Windows の入力メニューと同じ項目) */
+size_t hajime_bridge_load_menu(HajimeBridge *bridge);
+/* 項目の番号(0 なら区切りの線)・名前・印が付いているか */
+uint32_t hajime_bridge_menu_id(HajimeBridge *bridge, size_t index);
+const char *hajime_bridge_menu_label(HajimeBridge *bridge, size_t index);
+int hajime_bridge_menu_checked(HajimeBridge *bridge, size_t index);
+/* 選んだ項目(番号)を行う．selected は入力先で選んでいる文字(無ければ NULL．単語の登録に使う)．結果は key と同じに読む */
+void hajime_bridge_menu_select(HajimeBridge *bridge, uint32_t display, uint32_t id, const char *selected, const HajimeContext *context);
+/* 設定の「キー配列」で，キーの位置(scan．US 配列の位置．X11 のキーの番号 − 8)から打つ文字の符号位置．OS の配列のまま打つときは 0 */
+uint32_t hajime_bridge_layout_character(HajimeBridge *bridge, uint32_t display, uint32_t scan, int shift, int caps_lock);
 /* 入力先で選んでいる文字を単語の登録に渡す(hajime_bridge_registration_length が 0 でないとき．入力メニューからも呼ぶ) */
 void hajime_bridge_register_word(HajimeBridge *bridge, const char *text);
 /* Fcitx 5 の候補の一覧で押した候補(取り込んだ一覧の位置)を知らせる．知らせられたら 1．続けて hajime_bridge_wake を呼ぶと選ばれる */

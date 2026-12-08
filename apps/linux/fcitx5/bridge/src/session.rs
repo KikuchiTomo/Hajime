@@ -94,6 +94,8 @@ pub struct Session {
     mode: InputMode,
     /// エンジンが読みたい，入力位置の前の文字の数
     preceding_text_length: u32,
+    /// 設定の「キー配列」(ABC・US・Dvorak・Colemak)．None なら OS の配列のまま打つ
+    keyboard_layout: Option<String>,
     /// 返事の届いていない要求(送った順)
     late: VecDeque<Pending>,
 }
@@ -107,6 +109,7 @@ impl Session {
             is_composing: false,
             mode: InputMode::Japanese,
             preceding_text_length: 0,
+            keyboard_layout: None,
             late: VecDeque::new(),
         }
     }
@@ -121,6 +124,10 @@ impl Session {
 
     pub fn preceding_text_length(&self) -> u32 {
         self.preceding_text_length
+    }
+
+    pub fn keyboard_layout(&self) -> Option<&str> {
+        self.keyboard_layout.as_deref()
     }
 
     pub fn key(&mut self, input: KeyInput, context: FieldContext) -> Output {
@@ -301,6 +308,7 @@ impl Session {
                 self.is_composing = state.is_composing;
                 self.mode = state.mode;
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
+                self.keyboard_layout = state.keyboard_layout;
                 self.session = Some(session);
                 self.late.clear();
             }
@@ -318,6 +326,7 @@ impl Session {
                 self.is_composing = state.is_composing;
                 self.mode = state.mode;
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
+                self.keyboard_layout = state.keyboard_layout;
                 output.handled = handled;
                 output.wake_after = state.wake_after_milliseconds;
                 merge(operations, output);

@@ -12,6 +12,8 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 ipc = { path = "../../../windows/crates/ipc" }
+# 入力メニューの項目と「キー配列」の表は Windows の TSF の DLL と同じものを使う(OS によらない部分)
+tsf = { path = "../../../windows/crates/tsf" }
 
 [dev-dependencies]
 # 試験で指示を JSON から作る．版は apps/windows の Cargo.toml と同じ

@@ -126,4 +126,19 @@ shot 05-click-after
 xdotool key Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "キシャ" ] || fail "マウスで選んだ候補が違う: $(text | tail -n 1)"
+# 4. 設定の「キー配列」を Dvorak にすると，キーの位置で打つ(QWERTY の v・a・l・a の位置は，Dvorak の k・a・n・a)．
+# エンジンは設定のファイルの変化を数秒おきに見ている
+xdotool key Return
+mkdir -p "$XDG_CONFIG_HOME/haji.men/IME"
+printf '{"keyboardLayout":"dvorak"}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+sleep 4
+# アドオンは，エンジンの返事で今の配列を知る．配列を変えてから最初のキーは前の配列で打たれるので，何もしないキーを先に送る
+xdotool key Escape
+sleep 0.3
+xdotool type --delay 40 "vala"
+sleep 0.5
+xdotool key Return
+sleep 0.5
+[ "$(text | tail -n 1)" = "かな" ] || fail "キー配列(Dvorak)で打った文字が違う: $(text | tail -n 1)"
+
 echo "通しの試験が通りました: $(text)"
