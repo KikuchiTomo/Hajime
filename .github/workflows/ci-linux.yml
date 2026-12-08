@@ -69,6 +69,53 @@ jobs:
           path: core/.build
           key: core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
 
+  # 候補ウィンドウ(apps/windows の Rust のワークスペースを Linux 向けにビルドする．描く層は cairo・pango・GTK 3)
+  rust-linux:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 見本を描くための書体(日本語と色の絵文字)も入れる
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libgtk-3-dev fonts-noto-cjk fonts-noto-color-emoji
+      - id: cargo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/windows/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      # 候補ウィンドウの見本を PNG に書き出す．macOS・Windows の見本(design/mockups)と見比べる．配布物と同じく，書体は実行ファイルの隣の fonts/ から読む
+      - run: |
+          mkdir -p target/debug/fonts
+          cp ../../data/fonts/*.ttf target/debug/fonts/
+          cargo run --locked -p candidate-ui -- --render-snapshots target/snapshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-ui-snapshots-linux
+          path: apps/windows/target/snapshots
+          if-no-files-found: error
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/windows/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
+
   # Fcitx 5 のアドオン(apps/linux/fcitx5)．Rust の橋渡しのテストと，Fcitx 5 の開発用ファイルでのビルド・配置を確かめる
   fcitx5-linux:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner

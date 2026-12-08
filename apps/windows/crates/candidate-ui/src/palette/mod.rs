@@ -11,3 +11,6 @@ pub mod scene;
 
 #[cfg(windows)]
 pub mod ffi;
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+pub mod ffi;

@@ -1,0 +1,518 @@
+//! GTK 3 の窓と事象の輪(Windows の Win32 の窓とメッセージの輪に当たる)．どの関数も，init を呼んだスレッド(UI のスレッド)から呼ぶ．
+//! ほかのスレッドから呼べるのは Notifier::notify だけ．
+//! 窓は X11 で出す(Wayland のセッションでも XWayland で出す)．Wayland の窓は画面の上の位置を自分で決められず，入力位置に置けないため
+#![allow(unsafe_code)]
+
+use crate::cairo::{Context, ImageSurface};
+use crate::sys;
+use std::cell::{Cell, RefCell};
+use std::ffi::{c_int, c_void, CStr};
+
+/// GTK の設定の文字の DPI(gtk-xft-dpi)の単位(1024 分の 1)と，基準の DPI
+const XFT_UNITS: f32 = 1024.0;
+const BASE_DPI: f32 = 96.0;
+
+/// GTK を使えるようにする．画面につなげなければ false
+pub fn init() -> bool {
+    // SAFETY: 引数は定数と NULL．GTK を使う前に 1 度だけ呼ぶ
+    unsafe {
+        sys::gdk_set_allowed_backends(c"x11".as_ptr());
+        sys::gtk_init_check(std::ptr::null_mut(), std::ptr::null_mut()) != 0
+    }
+}
+
+/// 事象の輪を回す．quit を呼ぶまで戻らない
+pub fn run() {
+    // SAFETY: init のあとに UI のスレッドで呼ぶ
+    unsafe { sys::gtk_main() };
+}
+
+pub fn quit() {
+    // SAFETY: 事象の輪の中から呼ぶ
+    unsafe { sys::gtk_main_quit() };
+}
+
+/// GTK から呼ばれる関数の中で起きた panic を外(C の呼び出し元)へ出さない
+fn guarded<T>(fallback: T, action: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(action)).unwrap_or(fallback)
+}
+
+/// ほかのスレッドから UI のスレッドを起こす口．起こすと，UI のスレッドで callback が呼ばれる
+#[derive(Clone, Copy)]
+pub struct Notifier {
+    callback: fn(),
+}
+
+impl Notifier {
+    pub fn new(callback: fn()) -> Self {
+        Self { callback }
+    }
+
+    pub fn notify(&self) {
+        unsafe extern "C" fn run(data: sys::gpointer) -> sys::gboolean {
+            // SAFETY: data は notify が渡した fn() のポインタ
+            let callback: fn() = unsafe { std::mem::transmute::<*mut c_void, fn()>(data) };
+            guarded((), callback);
+            0
+        }
+        // SAFETY: g_idle_add_full はどのスレッドからも呼べる．data は関数のポインタで，解放は要らない
+        unsafe {
+            sys::g_idle_add_full(
+                sys::G_PRIORITY_DEFAULT,
+                run,
+                self.callback as *mut c_void,
+                None,
+            );
+        }
+    }
+}
+
+/// 繰り返す時計．drop で止める
+pub struct Timeout {
+    id: u32,
+}
+
+impl Timeout {
+    /// milliseconds ごとに callback を呼ぶ
+    pub fn start(milliseconds: u32, callback: impl FnMut() + 'static) -> Self {
+        unsafe extern "C" fn run(data: sys::gpointer) -> sys::gboolean {
+            // SAFETY: data は start が渡した Box<Box<dyn FnMut()>>．時計が生きているあいだ有効
+            let callback = unsafe { &mut *(data as *mut Box<dyn FnMut()>) };
+            guarded((), callback);
+            1
+        }
+        unsafe extern "C" fn free(data: sys::gpointer) {
+            // SAFETY: data は start が Box::into_raw で渡したもの．GLib が時計を消すときに 1 度だけ呼ぶ
+            drop(unsafe { Box::from_raw(data as *mut Box<dyn FnMut()>) });
+        }
+        let callback: Box<Box<dyn FnMut()>> = Box::new(Box::new(callback));
+        // SAFETY: data は free で解放する
+        let id = unsafe {
+            sys::g_timeout_add_full(
+                sys::G_PRIORITY_DEFAULT,
+                milliseconds.max(1),
+                run,
+                Box::into_raw(callback).cast(),
+                Some(free),
+            )
+        };
+        Self { id }
+    }
+}
+
+impl Drop for Timeout {
+    fn drop(&mut self) {
+        // SAFETY: id はこの型が作った時計
+        unsafe { sys::g_source_remove(self.id) };
+    }
+}
+
+/// 画面の上の長方形(デバイスのピクセル)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// (x, y)(デバイスのピクセル)のある画面の，パネルを除いた広さ．分からなければ None
+pub fn work_area_at(x: i32, y: i32) -> Option<ScreenRect> {
+    // SAFETY: init のあとに UI のスレッドで呼ぶ．返った画面は GDK が持つ
+    unsafe {
+        let display = sys::gdk_display_get_default();
+        if display.is_null() {
+            return None;
+        }
+        // GDK の座標はアプリのピクセル(デバイスのピクセル ÷ 画面の倍率)．倍率は画面ごとに決まるので，まず 1 倍として画面を引く
+        let mut monitor = sys::gdk_display_get_monitor_at_point(display, x, y);
+        if monitor.is_null() {
+            return None;
+        }
+        let factor = sys::gdk_monitor_get_scale_factor(monitor).max(1);
+        if factor > 1 {
+            let scaled = sys::gdk_display_get_monitor_at_point(display, x / factor, y / factor);
+            if !scaled.is_null() {
+                monitor = scaled;
+            }
+        }
+        let factor = sys::gdk_monitor_get_scale_factor(monitor).max(1);
+        let mut area = sys::GdkRectangle::default();
+        sys::gdk_monitor_get_workarea(monitor, &mut area);
+        Some(ScreenRect {
+            x: area.x * factor,
+            y: area.y * factor,
+            width: area.width * factor,
+            height: area.height * factor,
+        })
+    }
+}
+
+/// 押している修飾キー(Shift・Ctrl・Alt)
+pub fn held_modifiers() -> (bool, bool, bool) {
+    // SAFETY: init のあとに UI のスレッドで呼ぶ
+    let state = unsafe {
+        let display = sys::gdk_display_get_default();
+        if display.is_null() {
+            return (false, false, false);
+        }
+        sys::gdk_keymap_get_modifier_state(sys::gdk_keymap_get_for_display(display))
+    };
+    (
+        state & sys::GDK_SHIFT_MASK != 0,
+        state & sys::GDK_CONTROL_MASK != 0,
+        state & sys::GDK_MOD1_MASK != 0,
+    )
+}
+
+/// デスクトップの外観の設定
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Appearance {
+    pub dark: bool,
+    pub high_contrast: bool,
+    /// アニメーションを出すか
+    pub animations: bool,
+    /// アクセントカラーの名前(GNOME の accent-color．blue・teal など)．決まっていなければ None
+    pub accent: Option<String>,
+    /// スクリーンリーダーが動いているか
+    pub screen_reader: bool,
+    /// 文字の倍率(1 が標準)．デスクトップの拡大の設定(整数倍でないもの)は，ここに出る
+    pub text_scale: f32,
+}
+
+const INTERFACE_SCHEMA: &CStr = c"org.gnome.desktop.interface";
+const ACCESSIBILITY_SCHEMA: &CStr = c"org.gnome.desktop.a11y.applications";
+
+/// GSettings の schema の key を読む口．schema か key が無ければ None(無い schema を開くとプロセスが止まるので，先に確かめる)
+fn gsettings(schema: &CStr, key: &CStr) -> Option<*mut sys::GSettings> {
+    // SAFETY: 文字列は NUL で終わる定数．schema は確かめたら unref する
+    unsafe {
+        let source = sys::g_settings_schema_source_get_default();
+        if source.is_null() {
+            return None;
+        }
+        let found = sys::g_settings_schema_source_lookup(source, schema.as_ptr(), 1);
+        if found.is_null() {
+            return None;
+        }
+        let has = sys::g_settings_schema_has_key(found, key.as_ptr()) != 0;
+        sys::g_settings_schema_unref(found);
+        if !has {
+            return None;
+        }
+        let settings = sys::g_settings_new(schema.as_ptr());
+        (!settings.is_null()).then_some(settings)
+    }
+}
+
+fn gsettings_string(schema: &CStr, key: &CStr) -> Option<String> {
+    let settings = gsettings(schema, key)?;
+    // SAFETY: settings は開いたばかりの口．返った文字列は写してから g_free する
+    unsafe {
+        let value = sys::g_settings_get_string(settings, key.as_ptr());
+        let text = (!value.is_null()).then(|| CStr::from_ptr(value).to_string_lossy().into_owned());
+        sys::g_free(value.cast());
+        sys::g_object_unref(settings.cast());
+        text
+    }
+}
+
+fn gsettings_boolean(schema: &CStr, key: &CStr) -> Option<bool> {
+    let settings = gsettings(schema, key)?;
+    // SAFETY: settings は開いたばかりの口
+    unsafe {
+        let value = sys::g_settings_get_boolean(settings, key.as_ptr()) != 0;
+        sys::g_object_unref(settings.cast());
+        Some(value)
+    }
+}
+
+/// デスクトップの外観の設定を読む
+pub fn appearance() -> Appearance {
+    let mut theme: *mut std::ffi::c_char = std::ptr::null_mut();
+    let mut prefers_dark: sys::gboolean = 0;
+    let mut animations: sys::gboolean = 1;
+    let mut xft_dpi: c_int = -1;
+    // SAFETY: init のあとに UI のスレッドで呼ぶ．g_object_get は名前と書き込み先の組を NULL で終える．theme は写してから g_free する
+    let theme_name = unsafe {
+        let settings = sys::gtk_settings_get_default();
+        if !settings.is_null() {
+            sys::g_object_get(
+                settings.cast(),
+                c"gtk-theme-name".as_ptr(),
+                &mut theme as *mut *mut std::ffi::c_char,
+                c"gtk-application-prefer-dark-theme".as_ptr(),
+                &mut prefers_dark as *mut sys::gboolean,
+                c"gtk-enable-animations".as_ptr(),
+                &mut animations as *mut sys::gboolean,
+                c"gtk-xft-dpi".as_ptr(),
+                &mut xft_dpi as *mut c_int,
+                std::ptr::null::<std::ffi::c_char>(),
+            );
+        }
+        let name = if theme.is_null() {
+            String::new()
+        } else {
+            CStr::from_ptr(theme).to_string_lossy().into_owned()
+        };
+        sys::g_free(theme.cast());
+        name.to_lowercase()
+    };
+    // GNOME などの「ダーク」は color-scheme．それの無いデスクトップは，GTK のテーマの名前で見分ける
+    let scheme = gsettings_string(INTERFACE_SCHEMA, c"color-scheme");
+    let dark = scheme.as_deref() == Some("prefer-dark")
+        || prefers_dark != 0
+        || theme_name.contains("dark");
+    let accent = gsettings_string(INTERFACE_SCHEMA, c"accent-color");
+    Appearance {
+        dark,
+        high_contrast: theme_name.contains("highcontrast") || theme_name.contains("high-contrast"),
+        animations: animations != 0,
+        accent,
+        screen_reader: gsettings_boolean(ACCESSIBILITY_SCHEMA, c"screen-reader-enabled")
+            .unwrap_or(false),
+        text_scale: if xft_dpi > 0 {
+            xft_dpi as f32 / XFT_UNITS / BASE_DPI
+        } else {
+            1.0
+        },
+    }
+}
+
+/// デスクトップの外観の設定が変わったら callback を呼ぶ(GTK のテーマ・ダークの好み・アニメーション・文字の DPI)
+pub fn on_appearance_changed(callback: fn()) {
+    unsafe extern "C" fn changed(
+        _object: sys::gpointer,
+        _spec: sys::gpointer,
+        data: sys::gpointer,
+    ) {
+        // SAFETY: data は on_appearance_changed が渡した fn() のポインタ
+        let callback: fn() = unsafe { std::mem::transmute::<*mut c_void, fn()>(data) };
+        guarded((), callback);
+    }
+    // SAFETY: init のあとに UI のスレッドで呼ぶ．合図の関数の形は notify の合図(対象・項目・data)に合わせてある
+    unsafe {
+        let settings = sys::gtk_settings_get_default();
+        if settings.is_null() {
+            return;
+        }
+        let handler = std::mem::transmute::<
+            unsafe extern "C" fn(sys::gpointer, sys::gpointer, sys::gpointer),
+            sys::GCallback,
+        >(changed);
+        for signal in [
+            c"notify::gtk-theme-name",
+            c"notify::gtk-application-prefer-dark-theme",
+            c"notify::gtk-enable-animations",
+            c"notify::gtk-xft-dpi",
+        ] {
+            sys::g_signal_connect_data(
+                settings.cast(),
+                signal.as_ptr(),
+                handler,
+                callback as *mut c_void,
+                None,
+                0,
+            );
+        }
+    }
+}
+
+/// 窓の中を押したときに呼ぶ関数(窓の中のデバイスのピクセル)
+type Press = Box<dyn Fn(i32, i32)>;
+
+/// 窓が持つ，描いた絵と押したときに呼ぶ関数．窓と同じだけ生きる(窓はプロセスが終わるまで持つので，解放しない)
+struct PopupState {
+    /// 最後に描いた絵(デバイスのピクセル)
+    picture: RefCell<Option<ImageSurface>>,
+    /// 窓の中を押した(窓の中のデバイスのピクセル)
+    press: RefCell<Option<Press>>,
+    /// 合成(透ける窓)の無い画面では，絵の透けたところを窓の形から抜く
+    shaped: Cell<bool>,
+}
+
+/// 枠の無い，フォーカスを奪わない，背景の透ける窓(候補の窓・吹き出し・予測の窓)．
+/// 位置と大きさはデバイスのピクセルで受け取る
+pub struct Popup {
+    widget: *mut sys::GtkWidget,
+    state: &'static PopupState,
+}
+
+impl Popup {
+    pub fn new() -> Option<Self> {
+        unsafe extern "C" fn draw(
+            widget: *mut sys::GtkWidget,
+            cr: *mut sys::cairo_t,
+            data: sys::gpointer,
+        ) -> sys::gboolean {
+            guarded(0, || {
+                // SAFETY: data は new が渡した PopupState(解放しない)．cr は GTK が描くあいだ有効
+                let state = unsafe { &*(data as *const PopupState) };
+                let Some(context) = (unsafe { Context::borrow(cr) }) else {
+                    return 0;
+                };
+                context.clear();
+                if let Some(picture) = state.picture.borrow().as_ref() {
+                    // SAFETY: widget は合図を出した窓
+                    let factor =
+                        f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
+                    // GTK の描き先はアプリのピクセル．絵はデバイスのピクセルなので，倍率で割って重ねる
+                    context.scale(1.0 / factor, 1.0 / factor);
+                    context.draw_surface(picture, 0.0, 0.0, 1.0);
+                }
+                1
+            })
+        }
+        unsafe extern "C" fn press(
+            widget: *mut sys::GtkWidget,
+            event: *mut sys::GdkEvent,
+            data: sys::gpointer,
+        ) -> sys::gboolean {
+            guarded(0, || {
+                // SAFETY: data は new が渡した PopupState．event は合図のあいだ有効
+                let state = unsafe { &*(data as *const PopupState) };
+                let (mut x, mut y, mut button) = (0.0, 0.0, 0);
+                // SAFETY: 書き込み先はこの関数の変数
+                let read = unsafe {
+                    sys::gdk_event_get_coords(event, &mut x, &mut y) != 0
+                        && sys::gdk_event_get_button(event, &mut button) != 0
+                };
+                // 左のボタンだけを受ける
+                if !read || button != 1 {
+                    return 0;
+                }
+                // SAFETY: widget は合図を出した窓
+                let factor = f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
+                if let Some(callback) = state.press.borrow().as_ref() {
+                    callback((x * factor).round() as i32, (y * factor).round() as i32);
+                }
+                1
+            })
+        }
+        let state: &'static PopupState = Box::leak(Box::new(PopupState {
+            picture: RefCell::new(None),
+            press: RefCell::new(None),
+            shaped: Cell::new(false),
+        }));
+        // SAFETY: init のあとに UI のスレッドで呼ぶ．作った窓は GTK が持ち，プロセスが終わるまで消さない．
+        // 合図の関数の形は draw(窓・cairo_t・data)と button-press-event(窓・事象・data)に合わせてある
+        unsafe {
+            let widget = sys::gtk_window_new(sys::GTK_WINDOW_POPUP);
+            if widget.is_null() {
+                return None;
+            }
+            sys::gtk_window_set_accept_focus(widget, 0);
+            sys::gtk_window_set_focus_on_map(widget, 0);
+            sys::gtk_window_set_keep_above(widget, 1);
+            sys::gtk_widget_set_app_paintable(widget, 1);
+            let screen = sys::gdk_screen_get_default();
+            if !screen.is_null() {
+                let visual = sys::gdk_screen_get_rgba_visual(screen);
+                if !visual.is_null() {
+                    sys::gtk_widget_set_visual(widget, visual);
+                }
+                state.shaped.set(sys::gdk_screen_is_composited(screen) == 0);
+            }
+            sys::gtk_widget_add_events(widget, sys::GDK_BUTTON_PRESS_MASK);
+            let data = state as *const PopupState as sys::gpointer;
+            sys::g_signal_connect_data(
+                widget.cast(),
+                c"draw".as_ptr(),
+                std::mem::transmute::<
+                    unsafe extern "C" fn(
+                        *mut sys::GtkWidget,
+                        *mut sys::cairo_t,
+                        sys::gpointer,
+                    ) -> sys::gboolean,
+                    sys::GCallback,
+                >(draw),
+                data,
+                None,
+                0,
+            );
+            sys::g_signal_connect_data(
+                widget.cast(),
+                c"button-press-event".as_ptr(),
+                std::mem::transmute::<
+                    unsafe extern "C" fn(
+                        *mut sys::GtkWidget,
+                        *mut sys::GdkEvent,
+                        sys::gpointer,
+                    ) -> sys::gboolean,
+                    sys::GCallback,
+                >(press),
+                data,
+                None,
+                0,
+            );
+            sys::gtk_widget_realize(widget);
+            Some(Self { widget, state })
+        }
+    }
+
+    /// 窓の中を押したときに呼ぶ関数(窓の中のデバイスのピクセル)
+    pub fn on_press(&self, callback: impl Fn(i32, i32) + 'static) {
+        *self.state.press.borrow_mut() = Some(Box::new(callback));
+    }
+
+    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す
+    pub fn pass_clicks_through(&self) {
+        // SAFETY: widget はこの窓．空の範囲は渡したあと destroy する(GTK が写して持つ)
+        unsafe {
+            let region = sys::cairo_region_create();
+            sys::gtk_widget_input_shape_combine_region(self.widget, region);
+            sys::cairo_region_destroy(region);
+        }
+    }
+
+    /// 画面の倍率(整数)
+    pub fn scale_factor(&self) -> i32 {
+        // SAFETY: widget はこの窓
+        unsafe { sys::gtk_widget_get_scale_factor(self.widget) }.max(1)
+    }
+
+    /// 窓を rect(デバイスのピクセル)に出す
+    pub fn show_at(&self, rect: ScreenRect) {
+        let factor = self.scale_factor();
+        // SAFETY: widget はこの窓
+        unsafe {
+            sys::gtk_window_move(self.widget, rect.x / factor, rect.y / factor);
+            sys::gtk_window_resize(
+                self.widget,
+                (rect.width + factor - 1) / factor,
+                (rect.height + factor - 1) / factor,
+            );
+            sys::gtk_widget_show(self.widget);
+        }
+    }
+
+    pub fn hide(&self) {
+        // SAFETY: widget はこの窓
+        unsafe { sys::gtk_widget_hide(self.widget) };
+    }
+
+    /// 出している窓を最前面に付け直す
+    pub fn raise(&self) {
+        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある
+        unsafe {
+            let window = sys::gtk_widget_get_window(self.widget);
+            if !window.is_null() {
+                sys::gdk_window_raise(window);
+            }
+        }
+    }
+
+    /// 窓の中身を picture(デバイスのピクセル)に替える
+    pub fn present(&self, picture: ImageSurface) {
+        // SAFETY: widget はこの窓．作った範囲は渡したあと destroy する
+        unsafe {
+            if self.state.shaped.get() && self.scale_factor() == 1 {
+                let region = sys::gdk_cairo_region_create_from_surface(picture.as_ptr());
+                sys::gtk_widget_shape_combine_region(self.widget, region);
+                sys::cairo_region_destroy(region);
+            }
+            *self.state.picture.borrow_mut() = Some(picture);
+            sys::gtk_widget_queue_draw(self.widget);
+        }
+    }
+}

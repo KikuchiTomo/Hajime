@@ -23,6 +23,8 @@ apps/windows/
 
 `tsf` は `ipc` と `tokens` 以外に依存しない．入力先のアプリに読み込まれるコードを小さく保つため．
 
+候補ウィンドウ(`candidate-ui`)は Linux 版でも使う(ADR 0012)．配置・色・アニメーション(`scene`・`app/mod.rs`)は OS によらず，窓と描く層だけを OS ごとのモジュールで差し替える(Windows は `app/window.rs`・`app/render.rs`，Linux は `app/linux/`)．Linux の GTK 3・cairo・pango の C の関数は `crates/linux-ui` から呼ぶ．この crate は全体が OS の口で，`unsafe` はこの中(`sys` と，それを包む型のモジュール)に置き，ほかの crate には安全な型だけを見せる．Windows 向けのコードを変えたら `cargo clippy --target x86_64-pc-windows-msvc`，Linux 向けは `tools/linux/dev.sh` の中で確かめる．
+
 ## TSF の DLL
 
 - 公開する COM のオブジェクトは `ITfTextInputProcessorEx`，`ITfKeyEventSink`，`ITfThreadMgrEventSink`，`ITfCompositionSink`，`ITfDisplayAttributeProvider`

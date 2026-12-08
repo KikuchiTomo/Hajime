@@ -12,5 +12,5 @@ pub mod scene;
 pub mod strings;
 pub mod theme;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod app;
