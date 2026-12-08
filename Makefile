@@ -88,7 +88,7 @@ stage-linux: build-linux
 
 # 仮想の画面(Xvfb)で Fcitx 5(続けて IBus)・エンジン・候補ウィンドウ・GTK の入力欄を動かし，打鍵から確定までを通しで確かめる．画面は $(LINUX_BUILD)/e2e と e2e-ibus に書き出す
 e2e-linux: stage-linux
-	tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e"
+	HAJIME_E2E_ANNOUNCE=1 tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e"
 	HAJIME_E2E_FRAMEWORK=ibus HAJIME_IBUS_ENGINE="$(LINUX_BUILD)/ibus/ibus-engine-hajime" tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e-ibus"
 
 # 配布物(.deb・.rpm・Arch 向けの tar と PKGBUILD)を，ビルド用の環境(Ubuntu 22.04 の Docker)の中で作る．出力は build/linux-package/dist

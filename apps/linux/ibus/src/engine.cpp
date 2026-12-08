@@ -175,6 +175,8 @@ struct HajimeEngine {
     guint panelSource;
     // 入力メニューの項目の番号(項目の名前の番号から引く)
     std::vector<uint32_t> *menuIds;
+    // 入力先のアプリの名前(IBus 1.5.27 からの focus-in-id で知る．知らなければ空)
+    std::string *application;
 };
 
 struct HajimeEngineClass {
@@ -245,8 +247,7 @@ struct Field {
 
     Field(HajimeEngine *self, uint32_t precedingLength, std::optional<HajimeRect> anchor)
         : preceding(precedingText(self, precedingLength)), caret(anchor) {
-        // IBus は入力先のアプリの名前を知らせない
-        context.application_id = nullptr;
+        context.application_id = self->application->empty() ? nullptr : self->application->c_str();
         context.secure = self->secure ? 1 : 0;
         context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
         context.caret = caret ? &*caret : nullptr;
@@ -492,8 +493,8 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     return handled != 0 ? TRUE : FALSE;
 }
 
-void focusIn(IBusEngine *engine) {
-    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+// 入力先になった
+void enter(HajimeEngine *self) {
     if (bridge == nullptr) {
         return;
     }
@@ -505,7 +506,36 @@ void focusIn(IBusEngine *engine) {
     hajime_bridge_activate(bridge, display, &field.context);
     apply(self, display);
     registerProperties(self, display);
+}
+
+// 入力先になった(アプリの名前の知らせなし．古い IBus と，IBus がこのエンジンの口を確かめ終える前の最初の 1 度)
+void focusIn(IBusEngine *engine) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    self->application->clear();
+    enter(self);
     IBUS_ENGINE_CLASS(hajime_engine_parent_class)->focus_in(engine);
+}
+
+// IBus が知らせる入力先の名前(「gtk3-im:gedit」のように，つなぎ方とアプリの名前を : でつないだもの)から，アプリの名前を取り出す．
+// アプリの名前が無いもの(「xim」「gnome-shell」など，: が無い)は空にする
+std::string applicationOf(const gchar *client) {
+    if (client == nullptr) {
+        return {};
+    }
+    const std::string_view name(client);
+    const size_t separator = name.find(':');
+    if (separator == std::string_view::npos) {
+        return {};
+    }
+    return std::string(name.substr(separator + 1));
+}
+
+// 入力先になった(IBus 1.5.27 から．入力先のアプリの名前が付く)．アプリごとの辞書と入力モードの記憶に使う．
+// IBus は，エンジンがこの口を持つかを起動のあとに 1 度だけ確かめる．確かめ終える前の最初の 1 度は，名前の無い focusIn で届く
+void focusInId(IBusEngine *engine, const gchar *, const gchar *client, gpointer) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    *self->application = applicationOf(client);
+    enter(self);
 }
 
 // 入力先から外れたら，組み立て中の文字の扱いをエンジンに任せる．出ている入力中の文字は IBus が確定するので，ここでは確定を送らない
@@ -526,6 +556,39 @@ void focusOut(IBusEngine *engine) {
     reinterpret_cast<HajimeEngine *>(engine)->focused = FALSE;
     finish(reinterpret_cast<HajimeEngine *>(engine));
     IBUS_ENGINE_CLASS(hajime_engine_parent_class)->focus_out(engine);
+}
+
+void focusOutId(IBusEngine *engine, const gchar *, gpointer) {
+    reinterpret_cast<HajimeEngine *>(engine)->focused = FALSE;
+    finish(reinterpret_cast<HajimeEngine *>(engine));
+}
+
+// 入力先のアプリの名前を知らせてもらう口(has-focus-id・focus-in-id・focus-out-id)が，動いている IBus にあるか．
+// ビルドする IBus(Ubuntu 22.04 の 1.5.26)のヘッダーには無いので，名前で探す
+bool hasFocusId() {
+    auto *klass = static_cast<GObjectClass *>(g_type_class_ref(IBUS_TYPE_ENGINE));
+    const bool found = g_object_class_find_property(klass, "has-focus-id") != nullptr &&
+                       g_signal_lookup("focus-in-id", IBUS_TYPE_ENGINE) != 0 &&
+                       g_signal_lookup("focus-out-id", IBUS_TYPE_ENGINE) != 0;
+    g_type_class_unref(klass);
+    return found;
+}
+
+// エンジンを作る(IBus が入力欄ごとに頼む)．アプリの名前を知らせてもらえる IBus なら，そう頼んで作る．
+// そうでなければ nullptr を返して，IBus の決まりの作り方(名前の知らせなし)に任せる
+IBusEngine *createEngine(IBusFactory *factory, const gchar *name, gpointer) {
+    static guint count = 0;
+    if (g_strcmp0(name, ENGINE_NAME) != 0 || !hasFocusId()) {
+        return nullptr;
+    }
+    count += 1;
+    g_autofree gchar *path = g_strdup_printf("/org/freedesktop/IBus/Engine/%u", count);
+    auto *engine = static_cast<IBusEngine *>(
+        g_object_new(hajime_engine_get_type(), "engine-name", name, "object-path", path, "connection",
+                     ibus_service_get_connection(IBUS_SERVICE(factory)), "has-focus-id", TRUE, nullptr));
+    g_signal_connect(engine, "focus-in-id", G_CALLBACK(focusInId), nullptr);
+    g_signal_connect(engine, "focus-out-id", G_CALLBACK(focusOutId), nullptr);
+    return engine;
 }
 
 void reset(IBusEngine *engine) {
@@ -621,6 +684,7 @@ void finalize(GObject *object) {
     delete self->sentAnchor;
     delete self->sentComposition;
     delete self->menuIds;
+    delete self->application;
     G_OBJECT_CLASS(hajime_engine_parent_class)->finalize(object);
 }
 
@@ -645,6 +709,7 @@ static void hajime_engine_init(HajimeEngine *self) {
     self->sentAnchor = new std::optional<HajimeRect>();
     self->sentComposition = new std::optional<HajimeRect>();
     self->menuIds = new std::vector<uint32_t>();
+    self->application = new std::string();
     self->cursor = HajimeRect{0, 0, 1, 1};
     self->followsCursor = FALSE;
     self->secure = FALSE;
@@ -675,6 +740,7 @@ int main(int argc, char **argv) {
     g_signal_connect(bus, "disconnected", G_CALLBACK(ibus_quit), nullptr);
     IBusFactory *factory = ibus_factory_new(ibus_bus_get_connection(bus));
     ibus_factory_add_engine(factory, ENGINE_NAME, hajime_engine_get_type());
+    g_signal_connect(factory, "create-engine", G_CALLBACK(createEngine), nullptr);
     // IBus が起動したとき(--ibus)は名前を取るだけでよい．手で起動したとき(試すとき)は，エンジンの説明も IBus に登録する
     const bool startedByIBus = argc > 1 && std::string_view(argv[1]) == "--ibus";
     if (startedByIBus) {

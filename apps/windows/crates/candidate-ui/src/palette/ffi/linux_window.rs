@@ -161,6 +161,8 @@ impl Window {
         Ok(())
     }
 
-    /// スクリーンリーダーに読み上げてもらう口は，Linux ではまだ無い
-    pub fn announce(&self, _text: &str) {}
+    /// スクリーンリーダーに text を読み上げてもらう．前の読み上げを打ち切り，今の選択を読む
+    pub fn announce(&self, text: &str) {
+        self.popup.announce(text);
+    }
 }

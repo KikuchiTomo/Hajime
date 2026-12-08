@@ -6,11 +6,13 @@
 use crate::cairo::{Context, ImageSurface};
 use crate::sys;
 use std::cell::{Cell, RefCell};
-use std::ffi::{c_int, c_void, CStr};
+use std::ffi::{c_int, c_void, CStr, CString};
 
 /// GTK の設定の文字の DPI(gtk-xft-dpi)の単位(1024 分の 1)と，基準の DPI
 const XFT_UNITS: f32 = 1024.0;
 const BASE_DPI: f32 = 96.0;
+/// 読み上げの知らせの強さ(AtkLive の ATK_LIVE_ASSERTIVE)．前の読み上げを打ち切って読む
+const ATK_LIVE_ASSERTIVE: c_int = 2;
 
 /// GTK を使えるようにする．画面につなげなければ false
 pub fn init() -> bool {
@@ -396,6 +398,35 @@ struct PopupState {
     shaped: Cell<bool>,
 }
 
+/// スクリーンリーダー(Orca など)に text を読み上げてもらう．前の読み上げを打ち切って，今の中身を読ませる．
+/// AT-SPI の「知らせ」(object:announcement)として送る．ATK 2.50 からの notification(割り込む強さを付けられる)があればそれを，
+/// 無ければ 2.46 からの announcement を使う．どちらも無い古い ATK(Ubuntu 22.04 の 2.36)では何もしない．
+/// 読み上げを聞いているものがいなければ，ATK は何も送らない
+pub(crate) fn announce(widget: *mut sys::GtkWidget, text: &str) {
+    let Ok(text) = CString::new(text) else {
+        return;
+    };
+    // SAFETY: widget は呼び出し側が持つ生きている窓．返る要素は GTK の持ち物で，窓と同じだけ生きる．
+    // 知らせの名前と引数の並びは ATK の決まりどおり(notification は文字列と強さ，announcement は文字列)．text は呼び出しのあいだ有効
+    unsafe {
+        let accessible = sys::gtk_widget_get_accessible(widget);
+        if accessible.is_null() {
+            return;
+        }
+        let kind = sys::atk_object_get_type();
+        if sys::g_signal_lookup(c"notification".as_ptr(), kind) != 0 {
+            sys::g_signal_emit_by_name(
+                accessible.cast(),
+                c"notification".as_ptr(),
+                text.as_ptr(),
+                ATK_LIVE_ASSERTIVE,
+            );
+        } else if sys::g_signal_lookup(c"announcement".as_ptr(), kind) != 0 {
+            sys::g_signal_emit_by_name(accessible.cast(), c"announcement".as_ptr(), text.as_ptr());
+        }
+    }
+}
+
 /// 枠の無い，フォーカスを奪わない，背景の透ける窓(候補の窓・吹き出し・予測の窓)．
 /// 位置と大きさはデバイスのピクセルで受け取る
 pub struct Popup {
@@ -728,6 +759,11 @@ impl Popup {
             sys::gtk_widget_input_shape_combine_region(self.widget, region);
             sys::cairo_region_destroy(region);
         }
+    }
+
+    /// スクリーンリーダーに text を読み上げてもらう(announce)
+    pub fn announce(&self, text: &str) {
+        announce(self.widget, text);
     }
 
     /// 画面の倍率(整数)
