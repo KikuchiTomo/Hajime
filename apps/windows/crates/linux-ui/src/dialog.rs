@@ -21,6 +21,15 @@ pub enum Message {
     OkCancel,
 }
 
+/// 窓の題．空なら NULL にして，GTK の既定の題(「開く」「色を選択」など．デスクトップの言語で出る)に任せる
+fn title_pointer(title: &CStr) -> *const std::ffi::c_char {
+    if title.is_empty() {
+        std::ptr::null()
+    } else {
+        title.as_ptr()
+    }
+}
+
 fn parent_widget(parent: Option<&Window>) -> *mut sys::GtkWidget {
     parent.map_or(std::ptr::null_mut(), Window::widget)
 }
@@ -98,7 +107,7 @@ pub fn choose_files(
     // 作った窓は閉じたあと unref する．返った場所の一覧と文字列は，写してから放す
     unsafe {
         let dialog = sys::gtk_file_chooser_native_new(
-            title.as_ptr(),
+            title_pointer(&title),
             parent_widget(parent),
             action,
             std::ptr::null(),
@@ -163,7 +172,8 @@ pub fn choose_color(
     let title = CString::new(title).ok()?;
     // SAFETY: init のあとに UI のスレッドで呼ぶ．色はこの関数の変数．作った窓は閉じたあと destroy する
     unsafe {
-        let dialog = sys::gtk_color_chooser_dialog_new(title.as_ptr(), parent_widget(parent));
+        let dialog =
+            sys::gtk_color_chooser_dialog_new(title_pointer(&title), parent_widget(parent));
         if dialog.is_null() {
             return None;
         }
