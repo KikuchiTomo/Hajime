@@ -40,7 +40,7 @@ enum HostPaths {
     }
 }
 
-/// 英単語の辞書が無いときの代わり．英単語の綴りの補正だけを止め，入力は続ける(Linux の辞書はまだ用意していない)
+/// 英単語の辞書が無いときの代わり．英単語の綴りの補正だけを止め，入力は続ける(Linux の口を macOS で試すとき)
 final class UnavailableEnglishLexicon: EnglishLexicon {
     func isWord(_ text: String) -> Bool { false }
     func suggestions(for text: String) -> [String] { [] }
@@ -198,6 +198,12 @@ func run() -> Int32 {
         // 英単語の綴りの補正だけを止めて，入力は続ける(英語の語の辞書の語は補正する)
         FileHandle.standardError.write(Data("英語のスペルチェッカーを使えません(\(spellChecker.openStatus))．英単語の綴りの補正をしません\n".utf8))
     }
+    #elseif os(Linux)
+    // Linux は Hunspell と英語の辞書(distro のパッケージ)を使う
+    let spellChecker = HunspellLexicon()
+    if !spellChecker.isAvailable {
+        FileHandle.standardError.write(Data("Hunspell か英語の辞書(en_US)を使えません．英単語の綴りの補正をしません\n".utf8))
+    }
     #else
     let spellChecker = UnavailableEnglishLexicon()
     #endif
@@ -297,9 +303,11 @@ func run() -> Int32 {
             setAsideSettingsFile: settings.setAsideFile?.lastPathComponent
         ),
         runCommand: { command in
-            // 読みで呼び出すコマンド(R-22)．Windows だけで動かす(Linux はまだ設定の画面が無く，コマンドを登録できない)
+            // 読みで呼び出すコマンド(R-22)．エンジンのプロセスで動かす
             #if os(Windows)
             WindowsCommandLauncher.run(command)
+            #elseif os(Linux)
+            LinuxCommandLauncher.run(command)
             #else
             _ = command
             #endif

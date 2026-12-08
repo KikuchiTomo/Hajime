@@ -8,7 +8,8 @@ arch=('x86_64')
 url="https://haji.men/"
 license=('MIT' 'Apache-2.0' 'CC-BY-SA-4.0' 'OFL-1.1')
 depends=('fcitx5' 'gtk3' 'fontconfig' 'gcc-libs' 'glibc')
-optdepends=('fcitx5-gtk: GTK のアプリで入力する'
+optdepends=('hunspell-en_us: 英単語の綴りを補正する'
+            'fcitx5-gtk: GTK のアプリで入力する'
             'fcitx5-qt: Qt のアプリで入力する'
             'fcitx5-configtool: 入力メソッドに Hajime IME を足す'
             'noto-fonts-cjk: 候補ウィンドウの日本語の書体'

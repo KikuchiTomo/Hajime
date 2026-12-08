@@ -9,7 +9,7 @@ pub mod ui;
 mod ffi;
 
 use ipc::client::EngineClient;
-use ipc::{FieldContext, InputMode, Key, KeyInput, MenuCommand, Modifiers, Rect, RequestBody};
+use ipc::{FieldContext, InputMode, Key, KeyInput, Modifiers, Rect, RequestBody, ResponseBody};
 use session::{Output, Preedit, Session};
 use std::ffi::CString;
 use std::io::Read;
@@ -17,6 +17,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use tsf::menu::Selection;
 use ui::{Panel, Receiver};
 
 pub use session::Display;
@@ -26,6 +27,13 @@ const WINDOW_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 /// 入力メニューの操作の返事を待つ時間
 const MENU_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_MILLISECONDS);
+
+/// 入力メニューの 1 項目．id が 0 なら区切りの線
+pub struct MenuItem {
+    pub id: u32,
+    pub label: CString,
+    pub checked: bool,
+}
 
 /// エンジンの実行ファイルを起こし，エンジンと候補の指示の両方につなぐ
 pub struct Bridge {
@@ -44,6 +52,7 @@ pub struct Bridge {
     hints: CString,
     /// 候補ウィンドウが動いているかを最後に確かめた時刻と，その結果
     window_checked: Option<(Instant, bool)>,
+    menu: Vec<MenuItem>,
 }
 
 impl Bridge {
@@ -76,6 +85,7 @@ impl Bridge {
             note: CString::default(),
             hints: CString::default(),
             window_checked: None,
+            menu: Vec::new(),
         })
     }
 
@@ -160,12 +170,80 @@ impl Bridge {
         self.session(display).caret(rect, composition);
     }
 
-    /// 入力メニューで選んだ操作
-    pub fn menu(&mut self, command: MenuCommand) {
-        let _ = self
+    /// 入力メニューの項目を，今の設定に合わせて作り直す(Windows の入力メニューと同じ項目．tsf::menu)．
+    /// 「更新を確認」は出さない(Linux の配布物は distro のパッケージの仕組みで更新する)
+    pub fn load_menu(&mut self) {
+        let settings = match self
             .client
-            .send(RequestBody::Menu { command })
-            .wait(MENU_TIMEOUT);
+            .send(RequestBody::ReadSettings)
+            .wait(MENU_TIMEOUT)
+        {
+            Some(ResponseBody::Settings { settings }) => Some(settings),
+            _ => None,
+        };
+        self.menu = tsf::menu::items(settings.as_ref())
+            .into_iter()
+            .filter_map(|item| match item {
+                tsf::menu::Item::Separator => Some(MenuItem {
+                    id: 0,
+                    label: CString::default(),
+                    checked: false,
+                }),
+                tsf::menu::Item::Command { id, .. }
+                    if tsf::menu::selection(id) == Some(Selection::CheckForUpdates) =>
+                {
+                    None
+                }
+                tsf::menu::Item::Command { id, label, checked } => Some(MenuItem {
+                    id,
+                    label: c_string(label),
+                    checked,
+                }),
+            })
+            .collect();
+    }
+
+    /// 入力メニューで選んだ項目(load_menu で作った項目の番号)を行う．selected は入力先で選んでいる文字(単語の登録に使う)
+    pub fn select_menu(
+        &mut self,
+        display: Display,
+        id: u32,
+        selected: Option<String>,
+        context: FieldContext,
+    ) {
+        match tsf::menu::selection(id) {
+            Some(Selection::Command(command)) => {
+                let _ = self
+                    .client
+                    .send(RequestBody::Menu { command })
+                    .wait(MENU_TIMEOUT);
+                self.store(Output::default());
+            }
+            Some(Selection::Handwriting) => self.open_handwriting(display, context),
+            Some(Selection::Palette) => self.open_palette(display, context),
+            Some(Selection::RegisterWord) => {
+                self.register_word(selected.unwrap_or_default());
+                self.store(Output::default());
+            }
+            Some(Selection::CheckForUpdates) | None => {
+                self.store(Output::default());
+            }
+        }
+    }
+
+    /// 設定の「キー配列」で，キーの位置(scan．US 配列の位置)から打つ文字．OS の配列のまま打つときは None
+    pub fn layout_character(
+        &self,
+        display: Display,
+        scan: u16,
+        shift: bool,
+        caps_lock: bool,
+    ) -> Option<char> {
+        let layout = match display {
+            Display::Window => self.window.keyboard_layout(),
+            Display::Client => self.panel_session.keyboard_layout(),
+        }?;
+        tsf::layout::character(layout, scan, shift, caps_lock)
     }
 
     /// 入力先で選んでいる文字を，単語の登録に渡す(エンジンが設定の画面を開く)

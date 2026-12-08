@@ -7,6 +7,9 @@ Summary:        Japanese input method Hajime IME (Fcitx 5)
 License:        MIT AND Apache-2.0 AND CC-BY-SA-4.0 AND OFL-1.1
 URL:            https://haji.men/
 Requires:       fcitx5
+# 英単語の綴りの補正に使う(無ければ，その補正だけが効かない)
+Recommends:     hunspell
+Recommends:     hunspell-en-US
 Recommends:     fcitx5-gtk
 Recommends:     fcitx5-qt
 Recommends:     fcitx5-configtool

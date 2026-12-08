@@ -4,7 +4,7 @@
 #![allow(unsafe_code)]
 
 use crate::{Bridge, Display};
-use ipc::{FieldContext, InputMode, Key, MenuCommand, Modifiers, Rect, TextStyle};
+use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextStyle};
 use std::ffi::{c_char, c_int, CStr};
 use std::os::fd::AsRawFd;
 use std::path::Path;
@@ -327,22 +327,89 @@ pub unsafe extern "C" fn hajime_bridge_caret(
     bridge.caret(self::display(display), Rect::from(*rect), composition);
 }
 
-/// hajime_bridge.h の HajimeMenuCommand と同じ値
 /// # Safety
 /// bridge は生きている橋渡し
 #[no_mangle]
-pub unsafe extern "C" fn hajime_bridge_menu(bridge: *mut Bridge, command: u32) {
+pub unsafe extern "C" fn hajime_bridge_load_menu(bridge: *mut Bridge) -> usize {
     // SAFETY: 呼ぶ側の約束どおり
-    let Some(bridge) = (unsafe { self::bridge(bridge) }) else {
-        return;
-    };
-    let command = match command {
-        0 => MenuCommand::ToggleLiveConversion,
-        1 => MenuCommand::OpenSettings,
-        2 => MenuCommand::OpenUserDictionary,
-        _ => return,
-    };
-    bridge.menu(command);
+    unsafe { self::bridge(bridge) }.map_or(0, |bridge| {
+        bridge.load_menu();
+        bridge.menu.len()
+    })
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_menu_id(bridge: *mut Bridge, index: usize) -> u32 {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .and_then(|bridge| bridge.menu.get(index))
+        .map_or(0, |item| item.id)
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_menu_label(
+    bridge: *mut Bridge,
+    index: usize,
+) -> *const c_char {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .and_then(|bridge| bridge.menu.get(index))
+        .map_or(ptr::null(), |item| item.label.as_ptr())
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_menu_checked(bridge: *mut Bridge, index: usize) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .and_then(|bridge| bridge.menu.get(index))
+        .map_or(0, |item| c_int::from(item.checked))
+}
+
+/// # Safety
+/// bridge は生きている橋渡し．selected は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_menu_select(
+    bridge: *mut Bridge,
+    display: u32,
+    id: u32,
+    selected: *const c_char,
+    field: *const HajimeContext,
+) {
+    // SAFETY: 呼ぶ側の約束どおり
+    if let Some(bridge) = unsafe { self::bridge(bridge) } {
+        // SAFETY: 呼ぶ側の約束どおり
+        let selected = unsafe { string(selected) };
+        // SAFETY: 呼ぶ側の約束どおり
+        bridge.select_menu(self::display(display), id, selected, unsafe {
+            context(field)
+        });
+    }
+}
+
+/// キーの位置(scan)で打つ文字の符号位置．OS の配列のまま打つときは 0
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_layout_character(
+    bridge: *mut Bridge,
+    display: u32,
+    scan: u32,
+    shift: c_int,
+    caps_lock: c_int,
+) -> u32 {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .zip(u16::try_from(scan).ok())
+        .and_then(|(bridge, scan)| {
+            bridge.layout_character(self::display(display), scan, shift != 0, caps_lock != 0)
+        })
+        .map_or(0, u32::from)
 }
 
 /// # Safety
