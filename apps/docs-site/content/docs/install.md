@@ -93,8 +93,11 @@ macOS・Windows と同じ候補ウィンドウは，次の環境で表示され�
 
 - X11 のアプリ(Wayland セッションで XWayland を使用するアプリを含む)
 - Wayland のアプリ(Fcitx 5 を使用し，KDE Plasma・Sway・Hyprland など，入力メソッドのウィンドウに対応したデスクトップ環境の場合)
+- GNOME の Wayland セッションのアプリ(IBus を使用し，GNOME 45 以降の場合)
 
-GNOME の Wayland セッションなど，上記以外の環境の Wayland のアプリでは，Fcitx 5 や IBus の標準の候補一覧に表示されます．
+GNOME の Wayland セッションでは，Hajime IME に同梱の GNOME Shell 拡張機能「Hajime IME」が候補ウィンドウを表示します．拡張機能は，インストール後にログインし直して Hajime IME を使い始めると，自動的に有効になります．無効にした場合は，「拡張機能」アプリから再度有効にできます．
+
+上記以外の Wayland のアプリ(GNOME 44 以前など)では，Fcitx 5 や IBus の標準の候補一覧に表示されます．
 
 ### 英単語の補正と手書き入力 {#linux-optional}
 
