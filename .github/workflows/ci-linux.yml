@@ -133,7 +133,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cmake g++ pkg-config libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev libibus-1.0-dev
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cmake g++ pkg-config libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libwayland-dev libwayland-bin libcairo2-dev libpango1.0-dev libfontconfig-dev libibus-1.0-dev
       # Rust の版は bridge/rust-toolchain.toml で決まる(rustup が入れる)
       - working-directory: apps/linux/fcitx5/bridge
         run: |

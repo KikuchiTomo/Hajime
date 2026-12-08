@@ -65,3 +65,25 @@ jobs:
           name: e2e-${{ matrix.distro }}
           path: shots
           if-no-files-found: ignore
+
+  # Wayland の入力欄に，候補ウィンドウと同じ絵の入力位置の窓が出ることを確かめる(Debian 13 の sway)
+  verify-wayland-linux:
+    needs: package-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-linux
+          path: dist
+      - run: tools/linux/verify_wayland.sh dist shots
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-wayland
+          path: shots
+          if-no-files-found: ignore
