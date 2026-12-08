@@ -1,0 +1,98 @@
+#!/bin/sh
+# Linux 版の配布物(.deb・.rpm・Arch 向けの tar)を作る．apps/linux/packaging/Dockerfile の環境の中で動かす
+# (tools/linux/package-in-docker.sh が，その環境を作って中でこれを動かす)．
+# 作る実行ファイルは 1 組で，distro ごとのパッケージには同じものを入れる．違うのは Fcitx 5 のアドオンの置き場所だけ:
+#   Debian 系  /usr/lib/x86_64-linux-gnu/fcitx5   RedHat 系  /usr/lib64/fcitx5   Arch  /usr/lib/fcitx5
+#
+# 使い方: tools/linux/package.sh <出力の場所>
+#   MODELS_DIR  Zenzai のモデルと辞書の置き場所(無ければ取得する．既定: リポジトリの 1 つ上の models/)
+#   WORK_DIR    ビルドの作業の場所(既定: build/linux-package)
+set -eu
+output=${1:?"使い方: tools/linux/package.sh <出力の場所>"}
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work=${WORK_DIR:-"$root/build/linux-package"}
+models=${MODELS_DIR:-"$root/../models"}
+version=$("$root/tools/release/version.sh" linux)
+packaging=$root/apps/linux/packaging
+# 入れる先．エンジン・候補ウィンドウ・llama.cpp のライブラリ・モデル・辞書をまとめて置く
+prefix=/usr/lib/hajime-ime
+mkdir -p "$output" "$work"
+output=$(cd "$output" && pwd)
+
+case "$(uname -m)" in
+  x86_64) deb_arch=amd64 rpm_arch=x86_64 multiarch=x86_64-linux-gnu ;;
+  *) echo "この CPU の配布物はまだ作れません: $(uname -m)" >&2; exit 1 ;;
+esac
+
+# 1. llama.cpp とモデルと辞書
+if [ ! -e "$work/llama/libllama.so" ]; then
+  "$root/tools/linux/build_llama.sh" "$work/llama"
+fi
+"$root/tools/models/fetch_zenzai.sh" "$models"
+"$root/tools/dictionary/fetch_dictionary.sh" "$models"
+
+# 2. エンジン．Swift のランタイムは実行ファイルに入れ，入れた先に Swift が無くても動くようにする
+# C++ との相互運用のライブラリ(libswiftCxx.a・libswiftCxxStdlib.a)は，静的なライブラリの場所ではなく，ふつうのライブラリの場所にだけある．
+# その場所も探させる(ほかのライブラリは，先に探す静的なライブラリの場所で見つかる)
+swift_lib=$(dirname "$(dirname "$(command -v swift)")")/lib/swift/linux
+swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --static-swift-stdlib \
+  --product hajime-engine-host -Xlinker "-L$work/llama" -Xlinker "-L$swift_lib"
+swift_bin=$(swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --show-bin-path)
+
+# 3. 候補ウィンドウと Fcitx 5 のアドオン
+(cd "$root/apps/windows" && CARGO_TARGET_DIR="$work/target" cargo build --locked --release -p candidate-ui)
+cmake -S "$root/apps/linux/fcitx5" -B "$work/fcitx5" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+  -DHAJIME_ENGINE_PATH="$prefix/hajime-engine-host" -DHAJIME_VERSION="$version"
+cmake --build "$work/fcitx5"
+
+# 4. 配布物の中身を集める
+LLAMA_DIR="$work/llama" MODELS_DIR="$models" RUST_TARGET_DIR="$work/target" SWIFT_BIN_DIR="$swift_bin" \
+  "$root/tools/linux/stage.sh" "$work/stage"
+strip --strip-unneeded "$work/stage/hajime-candidate-ui" "$work/stage/hajime-engine-host"
+addon=$work/fcitx5/hajime.so
+strip --strip-unneeded "$addon"
+
+# distro ごとの置き場所に並べる．$1 は並べる先，$2 は Fcitx 5 のアドオンの置き場所，$3 はライセンスの置き場所
+layout() {
+  tree=$1 addon_dir=$2 license_dir=$3
+  rm -rf "$tree"
+  mkdir -p "$tree$prefix" "$tree$addon_dir" "$tree/usr/share/fcitx5/addon" "$tree/usr/share/fcitx5/inputmethod" "$tree$license_dir"
+  cp -R "$work/stage/." "$tree$prefix/"
+  # ライセンスの表示は distro の決まった場所に置く
+  mv "$tree$prefix/LICENSE.txt" "$tree$license_dir/LICENSE"
+  mv "$tree$prefix/THIRD_PARTY_NOTICES.md" "$tree$license_dir/"
+  install -m 644 "$addon" "$tree$addon_dir/hajime.so"
+  sed "s/@VERSION@/$version/" "$root/apps/linux/fcitx5/conf/addon.conf" > "$tree/usr/share/fcitx5/addon/hajime.conf"
+  install -m 644 "$root/apps/linux/fcitx5/conf/inputmethod.conf" "$tree/usr/share/fcitx5/inputmethod/hajime.conf"
+  for size in 48 128 256; do
+    install -D -m 644 "$root/apps/linux/icons/hajime-ime-$size.png" "$tree/usr/share/icons/hicolor/${size}x${size}/apps/hajime-ime.png"
+  done
+  # SwiftPM のリソースには書き込めないファイルがある．パッケージの中身は持ち主が書き込める権限にそろえる
+  chmod -R u+w,go-w "$tree"
+  find "$tree" -type d -exec chmod 755 {} +
+}
+
+# 5. .deb
+deb=$work/deb
+layout "$deb" "/usr/lib/$multiarch/fcitx5" /usr/share/doc/hajime-ime
+mkdir -p "$deb/DEBIAN"
+size=$(du -sk "$deb" | cut -f1)
+sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$deb_arch/" -e "s/@SIZE@/$size/" "$packaging/deb/control" > "$deb/DEBIAN/control"
+dpkg-deb --root-owner-group --build "$deb" "$output/hajime-ime_${version}_${deb_arch}.deb" >/dev/null
+
+# 6. .rpm(作った中身をそのまま入れる)
+rpm=$work/rpm
+layout "$rpm/root" /usr/lib64/fcitx5 /usr/share/licenses/hajime-ime
+rpmbuild -bb --quiet --define "_topdir $rpm/build" --define "hajime_version $version" --define "hajime_root $rpm/root" \
+  --define "_rpmdir $rpm/out" --target "$rpm_arch" "$packaging/rpm/hajime-ime.spec"
+cp "$rpm/out/$rpm_arch"/hajime-ime-*.rpm "$output/"
+
+# 7. Arch 向けの中身(tar)．PKGBUILD(apps/linux/packaging/arch)がこれを取ってきてパッケージにする
+arch=$work/arch
+layout "$arch" /usr/lib/fcitx5 /usr/share/licenses/hajime-ime
+tar --zstd --owner=0 --group=0 --numeric-owner -C "$arch" -cf "$output/hajime-ime-${version}-linux-x86_64.tar.zst" usr
+sum=$(sha256sum "$output/hajime-ime-${version}-linux-x86_64.tar.zst" | cut -d' ' -f1)
+sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sum/" "$packaging/arch/PKGBUILD.in" > "$output/PKGBUILD"
+
+echo "作りました: $output"
+ls -l "$output"

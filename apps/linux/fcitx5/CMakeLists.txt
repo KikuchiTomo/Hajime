@@ -10,8 +10,13 @@ include(GNUInstallDirs)
 
 find_package(Fcitx5Core 5.0 REQUIRED)
 
-# エンジン(hajime-engine-host)を置く場所．アドオンは，エンジンが動いていなければここから起こす
-set(HAJIME_ENGINE_PATH "${CMAKE_INSTALL_FULL_LIBEXECDIR}/haji.men/hajime-engine-host" CACHE FILEPATH "エンジンの実行ファイル")
+# エンジン(hajime-engine-host)を置く場所．アドオンは，エンジンが動いていなければここから起こす．
+# 配布物では，エンジン・候補ウィンドウ・モデル・辞書を /usr/lib/hajime-ime にまとめて置く(tools/linux/package.sh)
+set(HAJIME_ENGINE_PATH "${CMAKE_INSTALL_PREFIX}/lib/hajime-ime/hajime-engine-host" CACHE FILEPATH "エンジンの実行ファイル")
+# アドオンの設定に書くバージョン．配布物では tools/release/version.sh linux の値を渡す
+set(HAJIME_VERSION "0.0.0" CACHE STRING "アドオンのバージョン")
+set(VERSION "${HAJIME_VERSION}")
+configure_file(conf/addon.conf "${CMAKE_CURRENT_BINARY_DIR}/addon.conf" @ONLY)
 
 # Fcitx 5 の決まった置き場所．古い Fcitx 5 の CMake の設定に無いときは，distro の標準の場所にする
 if(NOT DEFINED FCITX_INSTALL_ADDONDIR)
@@ -50,5 +55,5 @@ target_compile_options(hajime PRIVATE -Wall -Wextra)
 target_link_libraries(hajime PRIVATE Fcitx5::Core hajime-bridge Threads::Threads ${CMAKE_DL_LIBS} m)
 
 install(TARGETS hajime DESTINATION "${FCITX_INSTALL_ADDONDIR}")
-install(FILES conf/addon.conf RENAME hajime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/addon")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/addon.conf" RENAME hajime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/addon")
 install(FILES conf/inputmethod.conf RENAME hajime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod")

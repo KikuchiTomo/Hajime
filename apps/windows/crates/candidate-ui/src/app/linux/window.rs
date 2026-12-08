@@ -124,15 +124,29 @@ pub fn make_dpi_aware() {}
 /// すでにほかの候補ウィンドウが動いていれば None(このプロセスは終わる)．返した印はプロセスが終わるまで持つ
 pub fn single_instance() -> Option<UnixListener> {
     let path = ipc::unix::socket_path("candidate-ui").ok()?;
-    if let Ok(listener) = UnixListener::bind(&path) {
-        return Some(listener);
-    }
-    // 前の候補ウィンドウが残したソケット(つないでも誰も受けない)なら，消して作り直す
-    if UnixStream::connect(&path).is_ok() {
-        return None;
-    }
-    std::fs::remove_file(&path).ok()?;
-    UnixListener::bind(&path).ok()
+    let listener = match UnixListener::bind(&path) {
+        Ok(listener) => listener,
+        Err(_) => {
+            // 前の候補ウィンドウが残したソケット(つないでも誰も受けない)なら，消して作り直す
+            if UnixStream::connect(&path).is_ok() {
+                return None;
+            }
+            std::fs::remove_file(&path).ok()?;
+            UnixListener::bind(&path).ok()?
+        }
+    };
+    // Fcitx 5 のアドオンは，候補ウィンドウが動いているかをこのソケットにつないで確かめる．
+    // つないできた接続はすぐ閉じる(受けずに置くと，待ちの列が埋まってつなげなくなる)
+    let acceptor = listener.try_clone().ok()?;
+    std::thread::Builder::new()
+        .name("hajime-candidate-ui-alive".into())
+        .spawn(move || {
+            for stream in acceptor.incoming() {
+                drop(stream);
+            }
+        })
+        .ok()?;
+    Some(listener)
 }
 
 /// GTK を使えるようにする．画面(X11)につなげなければ false．窓を作る前に呼ぶ

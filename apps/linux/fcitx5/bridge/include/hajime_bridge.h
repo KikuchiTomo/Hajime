@@ -93,7 +93,7 @@ HajimeBridge *hajime_bridge_new(const char *engine_path);
 void hajime_bridge_free(HajimeBridge *bridge);
 
 /* 候補ウィンドウ(hajime-candidate-ui)が動いていれば 1．動いていなければ，どの入力欄でも HAJIME_DISPLAY_CLIENT を使う */
-int hajime_bridge_window_available(void);
+int hajime_bridge_window_available(HajimeBridge *bridge);
 
 /* Fcitx 5 の候補の一覧に出す候補が変わると読めるようになる記述子．読めたら hajime_bridge_load_panel を呼ぶ */
 int hajime_bridge_notify_fd(HajimeBridge *bridge);

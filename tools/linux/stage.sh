@@ -7,13 +7,14 @@
 #   LLAMA_DIR   tools/linux/build_llama.sh の出力(既定: build/linux/llama)
 #   MODELS_DIR  make fetch-models の置き場所(既定: リポジトリの 1 つ上の models/)
 #   RUST_TARGET_DIR  apps/windows のビルドの出力(既定: apps/windows/target)
+#   SWIFT_BIN_DIR    core のビルドの出力(既定: swift build -c release の出力)
 set -eu
 output=${1:?"使い方: tools/linux/stage.sh <出力の場所>"}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 llama=${LLAMA_DIR:-"$root/build/linux/llama"}
 models=${MODELS_DIR:-"$root/../models"}
 rust=${RUST_TARGET_DIR:-"$root/apps/windows/target"}
-swift=$(swift build --package-path "$root/core" -c release --show-bin-path)
+swift=${SWIFT_BIN_DIR:-$(swift build --package-path "$root/core" -c release --show-bin-path)}
 dictionary=$models/hajime-dictionary-0.5.3
 
 # 作り直すときは前の中身を消す．SwiftPM のリソースには書き込めないファイルがあるので，先に書き込めるようにする

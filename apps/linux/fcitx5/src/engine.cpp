@@ -265,12 +265,13 @@ Engine::~Engine() {
 }
 
 // 候補ウィンドウは，画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む)でだけ使える．
-// Wayland の入力欄は窓の中の位置しか知らせないので，Fcitx 5 の候補の一覧に出す
+// Wayland の入力欄は窓の中の位置しか知らせないので，Fcitx 5 の候補の一覧に出す．
+// 古い Fcitx 5(5.0 系)は X11 の入力欄の画面の種類を知らせないことがあるので，Wayland と分かるときだけ一覧にする．
+// ClientSideInputPanel(アプリの側で候補を描ける)は，古い GTK の口が X11 でも立てるので，Wayland の印には使わない
 uint32_t Engine::display(fcitx::InputContext *inputContext) const {
     const auto flags = inputContext->capabilityFlags();
-    const bool positioned = std::string_view(inputContext->display()).substr(0, 3) == "x11" && !flags.test(fcitx::CapabilityFlag::RelativeRect) &&
-                            !flags.test(fcitx::CapabilityFlag::ClientSideInputPanel);
-    return positioned && hajime_bridge_window_available() != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
+    const bool wayland = std::string_view(inputContext->display()).substr(0, 7) == "wayland" || flags.test(fcitx::CapabilityFlag::RelativeRect);
+    return !wayland && hajime_bridge_window_available(bridge_) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
 }
 
 void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent) {
