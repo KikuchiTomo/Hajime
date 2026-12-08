@@ -25,6 +25,11 @@ constexpr uint32_t HIGH_CONTRAST = 1;
 constexpr uint64_t TIMEOUT = 1000000;
 // 値を包む入れ物を開ける回数の上限(Read は値を二重に包んで返す)
 constexpr int MAXIMUM_NESTING = 4;
+// D-Bus の型の印(入れ物)と，型の書き方(入れ物，符号なし 32 ビットの数，真偽)
+constexpr char VARIANT_TYPE = 'v';
+constexpr const char *VARIANT_SIGNATURE = "v";
+constexpr const char *UINT32_SIGNATURE = "u";
+constexpr const char *BOOLEAN_SIGNATURE = "b";
 
 } // namespace
 
@@ -40,9 +45,8 @@ PortalAppearance::PortalAppearance(fcitx::dbus::Bus *bus, std::function<void(con
                                 }
                                 std::string group;
                                 std::string key;
-                                fcitx::dbus::Variant value;
-                                message >> group >> key >> value;
-                                apply(group, key, std::move(value));
+                                message >> group >> key;
+                                apply(group, key, message);
                                 return true;
                             });
     read(APPEARANCE_GROUP, COLOR_SCHEME_KEY);
@@ -58,23 +62,42 @@ void PortalAppearance::read(const char *group, const char *key) {
         if (reply.isError() || reply.signature() != "v") {
             return true;
         }
-        fcitx::dbus::Variant value;
-        reply >> value;
-        apply(group, key, std::move(value));
+        apply(group, key, reply);
         return true;
     }));
 }
 
-void PortalAppearance::apply(const std::string &group, const std::string &key, fcitx::dbus::Variant value) {
-    for (int depth = 0; depth < MAXIMUM_NESTING && value.signature() == "v"; ++depth) {
-        value = fcitx::dbus::Variant(value.dataAs<fcitx::dbus::Variant>());
+void PortalAppearance::apply(const std::string &group, const std::string &key, fcitx::dbus::Message &value) {
+    // 値を包んだ入れ物を開けていく(Read は二重に包んで返す)．入れ物を扱う型(Variant)のヘッダーは，Fcitx 5 の開発用パッケージに
+    // 入っていない版がある(Ubuntu 22.04)ので，知らせを直に読む．
+    // 型を覗く peekType は，入れ物でない値では落ちる(中身の型が無い)．呼ぶのは次が入れ物と分かっているときだけにして，
+    // 値の型は，それを包む入れ物の中身の型で知る
+    std::string type;
+    for (int depth = 0; depth < MAXIMUM_NESTING; ++depth) {
+        const auto container = value.peekType();
+        if (container.first != VARIANT_TYPE) {
+            return;
+        }
+        if (!(value >> fcitx::dbus::Container(fcitx::dbus::Container::Type::Variant, fcitx::dbus::Signature(container.second)))) {
+            return;
+        }
+        if (container.second != VARIANT_SIGNATURE) {
+            type = container.second;
+            break;
+        }
     }
-    if (group == APPEARANCE_GROUP && key == COLOR_SCHEME_KEY && value.signature() == "u") {
-        appearance_.dark = value.dataAs<uint32_t>() == PREFER_DARK;
-    } else if (group == APPEARANCE_GROUP && key == CONTRAST_KEY && value.signature() == "u") {
-        appearance_.highContrast = value.dataAs<uint32_t>() == HIGH_CONTRAST;
-    } else if (group == INTERFACE_GROUP && key == ANIMATIONS_KEY && value.signature() == "b") {
-        appearance_.reduceMotion = !value.dataAs<bool>();
+    if (group == APPEARANCE_GROUP && key == COLOR_SCHEME_KEY && type == UINT32_SIGNATURE) {
+        uint32_t scheme = 0;
+        value >> scheme;
+        appearance_.dark = scheme == PREFER_DARK;
+    } else if (group == APPEARANCE_GROUP && key == CONTRAST_KEY && type == UINT32_SIGNATURE) {
+        uint32_t contrast = 0;
+        value >> contrast;
+        appearance_.highContrast = contrast == HIGH_CONTRAST;
+    } else if (group == INTERFACE_GROUP && key == ANIMATIONS_KEY && type == BOOLEAN_SIGNATURE) {
+        bool animations = true;
+        value >> animations;
+        appearance_.reduceMotion = !animations;
     } else {
         return;
     }

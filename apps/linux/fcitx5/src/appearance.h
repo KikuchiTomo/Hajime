@@ -10,7 +10,7 @@
 #include <vector>
 
 #include <fcitx-utils/dbus/bus.h>
-#include <fcitx-utils/dbus/variant.h>
+#include <fcitx-utils/dbus/message.h>
 
 namespace hajime {
 
@@ -28,7 +28,8 @@ public:
 
 private:
     void read(const char *group, const char *key);
-    void apply(const std::string &group, const std::string &key, fcitx::dbus::Variant value);
+    // value は，値を包んだ入れ物(variant)の手前まで読んだ知らせ・返事
+    void apply(const std::string &group, const std::string &key, fcitx::dbus::Message &value);
 
     fcitx::dbus::Bus *bus_;
     std::function<void(const DesktopAppearance &)> changed_;
