@@ -87,6 +87,9 @@ pub struct Popup {
     /// 選んでいるものが同じまま中身が変わった(あとから届いた候補)．次に描くときに，前の絵の上に重ねて濃くしていく
     arrived: bool,
     crossfade: Option<(Scene, Instant)>,
+    /// 語の意味の吹き出しの場所(場面の座標)と，選んでいる候補に付いて滑っている途中
+    bubble_at: Option<(f32, f32)>,
+    bubble_glide: Option<motion::Resize>,
 }
 
 impl Popup {
@@ -112,6 +115,8 @@ impl Popup {
             shown_size: None,
             arrived: false,
             crossfade: None,
+            bubble_at: None,
+            bubble_glide: None,
         })
     }
 
@@ -144,6 +149,7 @@ impl Popup {
         self.resize = None;
         self.arrived = false;
         self.crossfade = None;
+        self.bubble_glide = None;
     }
 
     /// 動いている途中か(描き直しを続けてもらう)
@@ -152,6 +158,7 @@ impl Popup {
             || self.resize.is_some()
             || self.arrived
             || self.crossfade.is_some()
+            || self.bubble_glide.is_some()
             || matches!(&self.content, Content::Mode(_, until) if now >= *until)
     }
 
@@ -206,9 +213,12 @@ impl Popup {
         if !matches!(self.content, Content::BranchMap(_)) {
             self.steady.reset();
         }
-        // 動かすのは候補の一覧だけ．分岐図は，大きさも中身もその瞬間に替える(動いているあいだは候補を読めないため)
+        // 窓を動かすのは候補の一覧だけ．分岐図は，大きさも中身もその瞬間に替える(動いているあいだは候補を読めないため)．
+        // 語の意味の吹き出しは，どちらでも選んでいる候補に付いて滑らせる
         if !matches!(self.content, Content::Candidates(_)) {
+            let glide = self.bubble_glide;
             self.stop_motion();
+            self.bubble_glide = glide;
             self.shown_size = None;
         }
     }
@@ -221,6 +231,7 @@ impl Popup {
         self.announcer.reset();
         self.stop_motion();
         self.shown_size = None;
+        self.bubble_at = None;
     }
 
     /// 今の中身をスクリーンリーダーに読み上げてもらう文(候補ウィンドウと同じ文: 選んでいる候補・注目している文節・案内・予測)．
@@ -297,6 +308,7 @@ impl Popup {
             self.drawn = None;
             self.stop_motion();
             self.shown_size = None;
+            self.bubble_at = None;
             return Shown::Hidden;
         };
         // あとから届いた中身は，前の絵の上に重ねて濃くしていく
@@ -419,19 +431,60 @@ impl Popup {
         // 余白を隙間の分だけ残して切り詰める(影の上の端は絵の外になる)
         let margin = window.body.y;
         let window = raised(window, (margin - ANCHOR_GAP).max(0.0));
-        Some(match bubble {
-            Some((note, others, row)) => {
-                // 影を足した分だけ，行の位置をずらす
-                let row = row.offset(window.body.x - origin.x, window.body.y - origin.y);
-                // 吹き出しの幅の下限と，動いている途中の大きさは，候補の窓のものなので使わない
-                let look = Look {
-                    min_width: 0.0,
-                    size: None,
-                    ..look
-                };
-                scene::bubble::attach(window, &note, others, row, &look, &measure)
+        let Some((note, others, row)) = bubble else {
+            self.bubble_at = None;
+            self.bubble_glide = None;
+            return Some(window);
+        };
+        // 影を足した分だけ，行の位置をずらす
+        let row = row.offset(window.body.x - origin.x, window.body.y - origin.y);
+        // 吹き出しの幅の下限と，動いている途中の大きさは，候補の窓のものなので使わない
+        let look = Look {
+            min_width: 0.0,
+            size: None,
+            ..look
+        };
+        let (settled, target) = scene::bubble::attach(
+            window.clone(),
+            &note,
+            others.clone(),
+            row,
+            &look,
+            &measure,
+            None,
+        );
+        // 選んでいる候補が変わったら，吹き出しを前の場所から滑らせる(候補ウィンドウと同じ決まり．アニメーション効果がオフならすぐ移す)
+        let moving = self.bubble_glide.map(|glide| glide.to);
+        if moving != Some(target)
+            && motion::glides_bubble(self.bubble_at, target, false, self.reduce_motion)
+        {
+            let from = self
+                .bubble_glide
+                .map_or(self.bubble_at.unwrap_or(target), |glide| glide.size_at(now));
+            self.bubble_glide = Some(motion::Resize {
+                from,
+                to: target,
+                start: now,
+            });
+        }
+        if self.bubble_glide.is_some_and(|glide| glide.is_done(now)) {
+            self.bubble_glide = None;
+        }
+        self.bubble_at = Some(target);
+        Some(match self.bubble_glide {
+            Some(glide) => {
+                scene::bubble::attach(
+                    window,
+                    &note,
+                    others,
+                    row,
+                    &look,
+                    &measure,
+                    Some(glide.size_at(now)),
+                )
+                .0
             }
-            None => window,
+            None => settled,
         })
     }
 
@@ -779,5 +832,45 @@ mod tests {
         assert!(large.height > small.height);
         assert_eq!(popup.expires_after(now), None);
         assert_eq!(popup.render(1, false, now), Shown::Unchanged);
+    }
+
+    #[test]
+    fn 語の意味の吹き出しは_選んでいる候補に付いて滑る() {
+        let mut popup = popup();
+        let now = Instant::now();
+        let chosen = |alternative: u32| {
+            let mut map = sample::branch();
+            let column = map
+                .columns
+                .iter_mut()
+                .find(|column| column.is_focused)
+                .unwrap();
+            column.selected_alternative = Some(alternative);
+            column.homophone = Some(ipc::HomophoneNote {
+                word: "撮る".into(),
+                part_of_speech: Some(ipc::PartOfSpeech::Verb),
+                senses: vec![ipc::HomophoneSense {
+                    meaning: "写真や動画を写す".into(),
+                    example: Some("記念写真を撮った".into()),
+                }],
+                others: vec![],
+            });
+            map.meaning_placement = Some(ipc::MeaningPlacement::Side);
+            UiCommand::ShowBranchMap { map, anchor: None }
+        };
+        popup.apply(chosen(0), now);
+        picture(popup.render(1, false, now));
+        // 出し始めは滑らせない
+        assert_eq!(popup.expires_after(now), None);
+        popup.apply(chosen(1), now);
+        picture(popup.render(1, false, now));
+        let middle = now + Duration::from_millis(30);
+        let gliding = picture(popup.render(1, false, middle));
+        assert_eq!(popup.expires_after(middle), Some(FRAME));
+        let done = now + Duration::from_secs(1);
+        let settled = picture(popup.render(1, false, done));
+        assert_ne!(gliding, settled);
+        assert_eq!(popup.expires_after(done), None);
+        assert_eq!(popup.render(1, false, done), Shown::Unchanged);
     }
 }

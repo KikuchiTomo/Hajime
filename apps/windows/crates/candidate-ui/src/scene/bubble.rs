@@ -385,7 +385,7 @@ pub fn beside(
     look: &Look,
     measure: &dyn Measure,
 ) -> Scene {
-    let scene = attach(window, note, others, row, look, measure);
+    let (scene, _) = attach(window, note, others, row, look, measure, None);
     Scene {
         body: Frame::new(0.0, 0.0, scene.width, scene.height),
         hits: Vec::new(),
@@ -397,7 +397,9 @@ pub fn beside(
 }
 
 /// beside と同じ絵で，候補の窓の本体(body)・押せる範囲・枝の向きを残した場面．
-/// 吹き出しを別の窓に出せないとき(Wayland の入力位置の窓)に，候補の窓と吹き出しを 1 枚の絵にして出すのに使う
+/// 吹き出しを別の窓に出せないとき(Wayland の入力位置の窓)に，候補の窓と吹き出しを 1 枚の絵にして出すのに使う．
+/// at があれば，吹き出しを決まりの場所ではなくそこ(window の場面の座標)に置く(選んでいる候補に付いて滑らせる途中)．
+/// 返すのは場面と，吹き出しの決まりの場所
 pub fn attach(
     window: Scene,
     note: &HomophoneNote,
@@ -405,7 +407,8 @@ pub fn attach(
     row: Frame,
     look: &Look,
     measure: &dyn Measure,
-) -> Scene {
+    at: Option<(f32, f32)>,
+) -> (Scene, (f32, f32)) {
     let shown = bubble(note, others, look, measure);
     let placement = place(
         row,
@@ -417,8 +420,10 @@ pub fn attach(
         &Metrics::tokens(look.theme.is_rounded()),
     );
     let drawn = bubble_scene(&shown, &placement, look, measure);
-    let x = placement.window.x - drawn.body.x;
-    let y = placement.window.y - drawn.body.y;
+    let target = (placement.window.x, placement.window.y);
+    let (left, top) = at.unwrap_or(target);
+    let x = left - drawn.body.x;
+    let y = top - drawn.body.y;
     // 吹き出しが窓の上にはみ出すときは，全体を下へずらす
     let shift = (-y).max(0.0);
     let mut draws: Vec<Draw> = window
@@ -434,7 +439,7 @@ pub fn attach(
     );
     let width = window.width.max(x + drawn.width);
     let height = (window.height + shift).max(y + shift + drawn.height);
-    Scene {
+    let scene = Scene {
         width,
         height,
         body: window.body.offset(0.0, shift),
@@ -454,7 +459,8 @@ pub fn attach(
             .collect(),
         inside: window.inside.map(|inside| inside.offset(0.0, shift)),
         mirrored: window.mirrored,
-    }
+    };
+    (scene, target)
 }
 
 #[cfg(test)]
