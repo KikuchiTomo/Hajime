@@ -125,6 +125,19 @@ struct EngineClientDisplayTests {
         #expect(service.handle(WireRequest(id: 5, body: .chooseCandidate(target: .alternative(index: 0))), from: id).body == .done)
     }
 
+    @Test("読み上げてもらう文は，候補ウィンドウと同じ絵を描くセッションを開いた接続からだけ受けて，候補ウィンドウに渡す")
+    func announcesThroughCandidateWindow() throws {
+        let list = greeted()
+        _ = try open(.openClientSession(drawsWindow: nil), from: list)
+        #expect(service.handle(WireRequest(id: 5, body: .announce(text: "仮名")), from: list).body == .error(code: .malformed))
+        #expect(!window.value.contains(.announce(text: "仮名")))
+        let drawing = greeted()
+        _ = try open(.openClientSession(drawsWindow: true), from: drawing)
+        #expect(service.handle(WireRequest(id: 6, body: .announce(text: "仮名")), from: drawing).body == .done)
+        #expect(window.value.last == .announce(text: "仮名"))
+        #expect(!client.value.contains(.announce(text: "仮名")))
+    }
+
     @Test("先の枝を左へ出しているかは，候補ウィンドウと同じ絵を描くセッションを開いた接続からだけ受ける")
     func branchLayoutFromDrawingClient() throws {
         let list = greeted()

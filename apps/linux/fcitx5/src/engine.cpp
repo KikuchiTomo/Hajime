@@ -335,6 +335,8 @@ bool Engine::popupAvailable(fcitx::InputContext *inputContext) { return popup_ &
 void Engine::presentPopup(fcitx::InputContext *inputContext) {
     if (popup_) {
         popup_->present(inputContext);
+        // Fcitx 5 はスクリーンリーダーの口を持たないので，読み上げは候補ウィンドウのプロセスに頼む
+        hajime_bridge_popup_announce(bridge_);
     }
 }
 

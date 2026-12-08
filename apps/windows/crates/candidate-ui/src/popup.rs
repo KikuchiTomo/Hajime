@@ -208,6 +208,7 @@ impl Popup {
             | UiCommand::HideHandwriting
             | UiCommand::ShowPalette { .. }
             | UiCommand::HidePalette
+            | UiCommand::Announce { .. }
             | UiCommand::Move { .. } => {}
         }
         if !matches!(self.content, Content::BranchMap(_)) {
