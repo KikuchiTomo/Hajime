@@ -974,6 +974,7 @@ extension WireDictionaryAddResult: CustomStringConvertible, CustomDebugStringCon
 public enum WireRequestBody: Sendable, Equatable, Codable {
     case hello(protocolVersion: UInt32)
     case openSession
+    case openClientSession
     case closeSession(session: UInt32)
     case key(session: UInt32, input: WireKeyInput, context: WireFieldContext)
     case setMode(session: UInt32, mode: WireInputMode)
@@ -1044,6 +1045,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .hello(protocolVersion: container.decode(UInt32.self, forKey: .protocolVersion))
         case "openSession":
             self = .openSession
+        case "openClientSession":
+            self = .openClientSession
         case "closeSession":
             self = try .closeSession(session: container.decode(UInt32.self, forKey: .session))
         case "key":
@@ -1171,6 +1174,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode(protocolVersion, forKey: .protocolVersion)
         case .openSession:
             try container.encode("openSession", forKey: .type)
+        case .openClientSession:
+            try container.encode("openClientSession", forKey: .type)
         case .closeSession(let session):
             try container.encode("closeSession", forKey: .type)
             try container.encode(session, forKey: .session)
@@ -1372,6 +1377,7 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         switch self {
         case .hello: "WireRequestBody.hello"
         case .openSession: "WireRequestBody.openSession"
+        case .openClientSession: "WireRequestBody.openClientSession"
         case .closeSession: "WireRequestBody.closeSession"
         case .key: "WireRequestBody.key"
         case .setMode: "WireRequestBody.setMode"

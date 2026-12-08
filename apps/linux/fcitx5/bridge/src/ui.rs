@@ -1,20 +1,30 @@
-//! エンジンが候補ウィンドウへ送る指示(UiCommand)を受け取り，Fcitx 5 の候補の一覧に出せる形にして持つ．
-//! Windows では別のプロセスの候補ウィンドウが受け取る指示を，Linux ではアドオンが受け取って Fcitx 5 に描かせる(ADR 0012)
+//! エンジンが，候補を手元側で出すセッション(openClientSession)に送る指示(UiCommand)を受け取り，Fcitx 5 の候補の一覧に出せる形にして持つ．
+//! 候補ウィンドウ(hajime-candidate-ui)を入力位置に置けない入力欄(Wayland)で使う(ADR 0012)
 
 use ipc::framing::read_message;
 use ipc::timing::RECONNECT_MILLISECONDS;
-use ipc::{BranchMap, CandidateList, UiCommand};
+use ipc::{BranchMap, CandidateList, PointerTarget, UiCommand};
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+/// 一覧の 1 行
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub text: String,
+    /// 候補の横に添える説明(「入力のまま」・絵文字の名前・ユーザー辞書の語のコメントなど)．無ければ空
+    pub comment: String,
+    /// 押したときにエンジンに知らせる対象
+    pub target: PointerTarget,
+}
+
 /// Fcitx 5 に出す候補の一覧と案内
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Panel {
-    pub candidates: Vec<String>,
-    /// 選んでいる候補(candidates の位置)
+    pub entries: Vec<Entry>,
+    /// 選んでいる候補(entries の位置)
     pub selected: Option<usize>,
     /// 候補の上に出す案内(注釈・誤用の注意など)
     pub note: String,
@@ -31,18 +41,42 @@ impl Panel {
             UiCommand::ShowCandidates { list, .. } => *self = Self::from_list(list),
             UiCommand::ShowBranchMap { map, .. } => *self = Self::from_map(map),
             UiCommand::Hide => *self = Self::default(),
-            // Fcitx5 の案内は文字の行なので，部品を 1 行の文にしたものを出す
-            UiCommand::ShowNote { note, .. } => self.note = note.text,
+            // Fcitx 5 の案内は文字の行なので，部品を 1 行の文にしたものを出す
+            UiCommand::ShowNote { note, .. } => {
+                *self = Self {
+                    note: note.text,
+                    ..Self::default()
+                }
+            }
             _ => {}
         }
     }
 
+    fn hints(hints: &[ipc::KeyHint]) -> String {
+        hints
+            .iter()
+            .map(|hint| format!("{} {}", hint.keys, hint.label))
+            .collect::<Vec<_>>()
+            .join("　")
+    }
+
     fn from_list(list: CandidateList) -> Self {
         Self {
-            candidates: list.entries.into_iter().map(|entry| entry.text).collect(),
+            entries: list
+                .entries
+                .into_iter()
+                .enumerate()
+                .map(|(index, entry)| Entry {
+                    text: entry.text,
+                    comment: entry.annotation.or(entry.detail).unwrap_or_default(),
+                    target: PointerTarget::Entry {
+                        index: index as u32,
+                    },
+                })
+                .collect(),
             selected: list.selected_entry.map(|index| index as usize),
             note: list.note.map(|note| note.text).unwrap_or_default(),
-            hints: String::new(),
+            hints: list.hints.as_deref().map(Self::hints).unwrap_or_default(),
             position: Some((list.position, list.total)),
         }
     }
@@ -61,21 +95,46 @@ impl Panel {
             .usage_note
             .or(map.note.map(|note| note.text))
             .unwrap_or_default();
-        let hints = map
-            .hints
-            .iter()
-            .map(|hint| format!("{} {}", hint.keys, hint.label))
-            .collect::<Vec<_>>()
-            .join("　");
+        let notes = column.alternative_notes;
+        let details = column.alternative_details.unwrap_or_default();
+        let comment = |index: usize| {
+            notes
+                .get(index)
+                .cloned()
+                .flatten()
+                .or_else(|| details.get(index).cloned().flatten())
+                .unwrap_or_default()
+        };
+        let entries = column
+            .alternatives
+            .into_iter()
+            .enumerate()
+            .map(|(index, text)| Entry {
+                text,
+                comment: comment(index),
+                target: PointerTarget::Alternative {
+                    index: index as u32,
+                },
+            })
+            .chain(
+                column
+                    .variants
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, text)| Entry {
+                        text,
+                        comment: String::new(),
+                        target: PointerTarget::Variant {
+                            index: index as u32,
+                        },
+                    }),
+            )
+            .collect();
         Self {
-            candidates: column
-                .alternatives
-                .into_iter()
-                .chain(column.variants)
-                .collect(),
+            entries,
             selected,
             note,
-            hints,
+            hints: Self::hints(&map.hints),
             position: Some((map.position, map.total)),
         }
     }
@@ -158,7 +217,17 @@ mod tests {
                 "hints": [{"keys": "⇧←→", "label": "区切り調整"}],
             },
         })));
-        assert_eq!(panel.candidates, ["天気", "転機", "テンキ"]);
+        let texts: Vec<&str> = panel
+            .entries
+            .iter()
+            .map(|entry| entry.text.as_str())
+            .collect();
+        assert_eq!(texts, ["天気", "転機", "テンキ"]);
+        assert_eq!(
+            panel.entries[1].target,
+            PointerTarget::Alternative { index: 1 }
+        );
+        assert_eq!(panel.entries[2].target, PointerTarget::Variant { index: 0 });
         assert_eq!(panel.selected, Some(1));
         assert_eq!(panel.note, "案内");
         assert_eq!(panel.hints, "⇧←→ 区切り調整");
@@ -172,14 +241,16 @@ mod tests {
             "type": "showCandidates",
             "list": {
                 "variants": [],
-                "entries": [{"text": "→"}],
+                "entries": [{"text": "→"}, {"text": "へんかん", "annotation": "入力のまま"}],
                 "selectedEntry": 0,
                 "focus": "candidate",
                 "position": 1,
                 "total": 1,
             },
         })));
-        assert_eq!(panel.candidates, ["→"]);
+        assert_eq!(panel.entries[0].text, "→");
+        assert_eq!(panel.entries[1].comment, "入力のまま");
+        assert_eq!(panel.entries[1].target, PointerTarget::Entry { index: 1 });
         panel.apply(command(serde_json::json!({"type": "hide"})));
         assert_eq!(panel, Panel::default());
     }

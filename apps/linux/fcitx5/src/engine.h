@@ -4,12 +4,15 @@
 #define HAJIME_FCITX5_ENGINE_H
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <fcitx-utils/event.h>
+#include <fcitx-utils/handlertable.h>
 #include <fcitx-utils/trackableobject.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addonmanager.h>
+#include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputmethodengine.h>
 #include <fcitx/instance.h>
@@ -18,7 +21,7 @@
 
 namespace hajime {
 
-class Engine : public fcitx::InputMethodEngine {
+class Engine : public fcitx::InputMethodEngineV2 {
 public:
     explicit Engine(fcitx::Instance *instance);
     ~Engine() override;
@@ -27,22 +30,42 @@ public:
     void activate(const fcitx::InputMethodEntry &entry, fcitx::InputContextEvent &event) override;
     void deactivate(const fcitx::InputMethodEntry &entry, fcitx::InputContextEvent &event) override;
     void reset(const fcitx::InputMethodEntry &entry, fcitx::InputContextEvent &event) override;
+    // 入力モード(あ・A)を，入力メソッドの名前の横に出す
+    std::string subModeLabelImpl(const fcitx::InputMethodEntry &entry, fcitx::InputContext &inputContext) override;
+
+    // Fcitx 5 の候補の一覧で候補を押した
+    void choose(fcitx::InputContext *inputContext, size_t index);
 
 private:
-    // 直前の key・wake・deactivate の結果(確定と入力中の文字)を出す
-    void render(fcitx::InputContext *inputContext);
-    // 候補の一覧を出し直す
+    // 候補を候補ウィンドウに出すか，Fcitx 5 の候補の一覧に出すか
+    uint32_t display(fcitx::InputContext *inputContext) const;
+    // 直前の要求の結果(確定・入力中の文字・再変換の求め)を入力欄に反映し，続きの wake を予約する
+    void apply(fcitx::InputContext *inputContext, uint32_t display);
+    // 候補の窓を置く基準をエンジンに知らせる
+    void reportCaret(fcitx::InputContext *inputContext, uint32_t display);
+    // Fcitx 5 の候補の一覧を出し直す
     void showPanel(fcitx::InputContext *inputContext);
     // エンジンが求めた時間のあとに wake を送る
-    void scheduleWake(fcitx::InputContext *inputContext);
+    void scheduleWake(fcitx::InputContext *inputContext, uint32_t display);
     void finish(fcitx::InputContext *inputContext);
 
     fcitx::Instance *instance_;
     HajimeBridge *bridge_ = nullptr;
-    // 候補の一覧と wake の結果を出す先(最後にキーを受け取った入力欄)
+    // 候補の一覧と wake の結果を出す先(最後にキーを受け取った入力欄)と，その候補の出し方
     fcitx::TrackableObjectReference<fcitx::InputContext> target_;
+    uint32_t targetDisplay_ = HAJIME_DISPLAY_WINDOW;
     std::unique_ptr<fcitx::EventSourceIO> panelEvent_;
     std::unique_ptr<fcitx::EventSourceTime> wakeEvent_;
+    std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> cursorEvent_;
+    // 組み立てを始めたときの入力位置(入力中の文字の頭)．候補の窓はここにそろえる
+    std::optional<HajimeRect> start_;
+    // 候補の窓を，入力中の文字の頭ではなくカーソルの位置(選んでいる文節)にそろえるか
+    bool followsCursor_ = false;
+    // 最後にエンジンに知らせた基準と，入力中の文字全体の位置
+    std::optional<HajimeRect> sentAnchor_;
+    std::optional<HajimeRect> sentComposition_;
+    // 入力モードの表示を出し直すために，最後に出したモードを覚える
+    int shownDirect_ = -1;
 };
 
 class EngineFactory : public fcitx::AddonFactory {

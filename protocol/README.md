@@ -42,6 +42,7 @@ TSF の DLL ──Request──→ hajime-engine-host ──UiCommand──→ �
 - DLL はキーを `key` で送り，返った `edit` の `operations` を入力欄に反映する．`state` は OnTestKeyDown に答えるための写し
 - 候補・分岐図・案内・モードの札はエンジンが候補ウィンドウに直接送る．DLL は入力位置(`caret`)だけを知らせる
 - 候補の札がユーザー辞書の語のコメントのときは，一覧の行に `hasComment`，分岐図の枝に `alternativeComments` を付ける．候補ウィンドウは札を押せるようにし，押したら `chooseCandidate` の `comment` で返す．エンジンは候補の代わりにコメントを入れる
+- Linux の Fcitx 5 のアドオンは，候補の窓を入力位置に置けない入力欄(Wayland)のために，`openClientSession` で「候補を手元側が出す」セッションを開く．エンジンはこのセッションの候補の指示(`UiCommand`)を候補ウィンドウではなくアドオンの口(`candidate-panel`)に送り，アドオンが Fcitx 5 の候補の一覧に出す．一覧で押した候補は，このセッションを開いた接続から `chooseCandidate` で返す
 - 単語の登録(R-21)は，エンジンが edit の `requestWordRegistration` で頼み，DLL が入力先で選んでいる文字(と読み)を `openWordRegistration` で送る．エンジンは語と読みを持っておき，設定の画面を `--page dictionary --register-word` で起動する．設定の画面は `takeWordRegistration` で一度だけ受け取る(語と読みは起動の引数に入れない)．入力メニューのキーは edit の `showMenu` で，DLL が入力位置に入力メニューを出す．どちらも `FieldContext` の `canRequestWordRegistration`・`canShowMenu` で扱えると知らせた DLL にだけ送る
 - 絵文字と記号のパレット(R-26)も，エンジンが `showPalette`・`hidePalette` で候補ウィンドウに出す．候補ウィンドウでマウスで操作した対象は `choosePalette` で返し，エンジンは DLL の次の `wake` でキーと同じに処理する．パレットを開いているあいだは，状態の `isComposing` を真にして DLL にすべてのキーを送ってもらう．入力メニューの「絵文字と記号」は，DLL が `openPalette` で頼む(手書き入力の `openHandwriting` と同じく edit で返り，前に見ていた種類で開く．メニューに出すかは設定の `palette`)
 - 設定の画面(`hajime-settings.exe`)は `readSettingsFields`・`writeSettingsFields` で，設定の項目を設定のファイル(`settings.json`)と同じ名前と JSON の形で読み書きする．値は文字列に入れた JSON のオブジェクトで，項目を足しても定義は変えない．キー設定のひな形は `readKeymapPreset`，表の知らせ(使われない行・文字を打てなくなる行・キーの無い確定と取り消し)は `checkKeymap` で頼む

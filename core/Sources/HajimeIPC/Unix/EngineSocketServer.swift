@@ -36,9 +36,10 @@ public enum EngineSocketServer {
     }
 }
 extension CandidateWindowLink {
-    /// Unix ドメインソケットで候補ウィンドウ(Linux は Fcitx 5 のアドオン)を待ち受ける．同じユーザーのプロセスだけを相手にする．
-    /// アドオンは Fcitx 5 のプロセスの中で動くので，Windows のように実行ファイルでは確かめられない
-    public func start(listener: UnixSocketListener, greeting: @escaping @Sendable () -> [WireUiCommand]) {
+    /// Unix ドメインソケットで，候補の指示の送り先(候補ウィンドウか，候補を自分で出す Fcitx 5 のアドオン)を待ち受ける．
+    /// 同じユーザーのプロセスだけを相手にする．expectedExecutable を渡すと，その実行ファイルのプロセスだけを相手にする(候補ウィンドウ)．
+    /// アドオンは Fcitx 5 のプロセスの中で動くので，実行ファイルでは確かめられない
+    public func start(listener: UnixSocketListener, expectedExecutable: String? = nil, greeting: @escaping @Sendable () -> [WireUiCommand]) {
         let thread = Thread { [self] in
             while true {
                 guard let connection = try? listener.accept() else {
@@ -46,6 +47,10 @@ extension CandidateWindowLink {
                     continue
                 }
                 guard let user = try? connection.peerUserID(), user == getuid() else {
+                    connection.close()
+                    continue
+                }
+                if let expectedExecutable, connection.peerProcessID().flatMap(UnixSocketPeer.executablePath(processID:)) != expectedExecutable {
                     connection.close()
                     continue
                 }

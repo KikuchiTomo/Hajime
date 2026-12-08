@@ -41,6 +41,8 @@ public final class EngineService {
     private struct Session {
         let owner: ConnectionID
         let input: InputSession
+        /// 候補を手元側(Linux の Fcitx 5 のアドオン)が出すセッションか(openClientSession で開いた)
+        var presentsInClient = false
         var hasSettled = false
         /// 打鍵が止まった時刻．見直すのは，ここから correctionDelay たったとき
         var stoppedAt: ContinuousClock.Instant?
@@ -82,9 +84,25 @@ public final class EngineService {
     /// DLL からエンジンへは要求と応答しか無いので，DLL のタイマーの wake で結果を渡す
     public static let correctionPollMilliseconds: UInt32 = 30
 
+    /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
+    /// Linux の Fcitx 5 のアドオンが，候補の窓を入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)
+    public struct ClientDisplay {
+        let makeSession: () -> InputSession
+        let ui: (WireUiCommand) -> Void
+
+        public init(makeSession: @escaping () -> InputSession, ui: @escaping (WireUiCommand) -> Void) {
+            self.makeSession = makeSession
+            self.ui = ui
+        }
+    }
+
     private let makeSession: () -> InputSession
     private let settings: any SettingsStoring
     private let ui: (WireUiCommand) -> Void
+    /// 無ければ openClientSession を断る(Windows)
+    private let clientDisplay: ClientDisplay?
+    /// 最後に編集を返したセッションが，候補を手元側で出すものか．セッションを指さない指示(入力方式を切り替えた知らせ)の送り先に使う
+    private var lastPresentsInClient = false
     /// 打ち間違いの見直しの結果の記録(CorrectionReport の文．入力の中身は含めない)．Windows はデバッグ出力に流す
     private let log: (String) -> Void
     /// 設定の画面を開く．引数は開くページなどの指示(settingsDictionaryArguments など)．空なら最初のページ
@@ -143,7 +161,9 @@ public final class EngineService {
                 typoService: (any TypoCorrecting)? = nil, now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
                 sync: (any SyncControlling)? = nil, files: (any SettingsFileHandling)? = nil,
                 services: SettingsServices = SettingsServices(), runCommand: @escaping (LauncherCommand) -> Void = { _ in },
-                flushLearning: @escaping () -> Void = {}, log: @escaping (String) -> Void = { _ in }, defersConversion: Bool = false) {
+                flushLearning: @escaping () -> Void = {}, log: @escaping (String) -> Void = { _ in }, defersConversion: Bool = false,
+                clientDisplay: ClientDisplay? = nil) {
+        self.clientDisplay = clientDisplay
         self.defersConversion = defersConversion
         self.runCommand = runCommand
         self.flushLearning = flushLearning
@@ -171,15 +191,18 @@ public final class EngineService {
 
     public func disconnect(_ id: ConnectionID) {
         guard let connection = connections.removeValue(forKey: id) else { return }
+        var closedDisplays: Set<Bool> = []
         for session in connection.sessions {
             let removed = sessions.removeValue(forKey: session)
             removed?.correction?.task.cancel()
             removed?.prefetch?.cancel()
+            let presentsInClient = removed?.presentsInClient ?? false
+            closedDisplays.insert(presentsInClient)
             closeHandwriting(ofSession: session)
             closePalette(ofSession: session)
-            closeWindows(ofSession: session)
+            closeWindows(ofSession: session, presentsInClient: presentsInClient)
         }
-        if !connection.sessions.isEmpty { ui(.hide) }
+        for presentsInClient in closedDisplays { display(presentsInClient: presentsInClient)(.hide) }
     }
 
     public var sessionCount: Int { sessions.count }
@@ -236,18 +259,22 @@ public final class EngineService {
         switch request {
         case .hello:
             return .error(code: .malformed)
-        case .openSession:
+        case .openSession, .openClientSession:
             guard connection.sessions.count < Self.maximumSessionsPerConnection, sessions.count < Self.maximumSessions else {
                 return .error(code: .tooManySessions)
             }
             let session = nextSession
             nextSession &+= 1
             if nextSession == 0 { nextSession = 1 }
-            let input = makeSession()
+            var presentsInClient = false
+            if case .openClientSession = request { presentsInClient = true }
+            // 候補を手元側で出すセッションは，その口を持つ作り(Linux)でだけ開ける
+            if presentsInClient, clientDisplay == nil { return .error(code: .malformed) }
+            let input = (presentsInClient ? clientDisplay?.makeSession : nil)?() ?? makeSession()
             if defersConversion {
                 input.setConversionArrivalHandler { [weak self] in self?.sessions[session]?.conversionArrived = true }
             }
-            sessions[session] = Session(owner: id, input: input)
+            sessions[session] = Session(owner: id, input: input, presentsInClient: presentsInClient)
             connection.sessions.insert(session)
             connections[id] = connection
             return .sessionOpened(session: session, state: state(of: input, wakeAfter: nil))
@@ -260,7 +287,7 @@ public final class EngineService {
             connections[id] = connection
             closeHandwriting(ofSession: session)
             closePalette(ofSession: session)
-            closeWindows(ofSession: session)
+            closeWindows(ofSession: session, presentsInClient: removed?.presentsInClient ?? false)
             return .done
         case .key(let session, let input, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -295,7 +322,7 @@ public final class EngineService {
             cancelCorrections(of: session)
             rememberMode(of: current)
             let actions = current.input.deactivate()
-            ui(.hide)
+            display(of: session)(.hide)
             // 手書きの窓は閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
             // ここで閉じると開いた直後に消える．入れる先はそのままにし，ほかのアプリに移ったら activate で移す
             // 入力欄から外れたら，学んだことと使い方の記録をファイルに書き出す(macOS の入力コントローラの deactivateServer と同じ)
@@ -325,7 +352,7 @@ public final class EngineService {
             guard owned(session, by: id) != nil else { return .error(code: .unknownSession) }
             lastAnchor = rect
             lastComposition = composition
-            ui(.move(anchor: rect, composition: composition))
+            display(of: session)(.move(anchor: rect, composition: composition))
             return .done
         case .handwritingChosen(let text):
             guard connection.isCandidateWindow, Self.isValidHandwritingText(text) else { return .error(code: .malformed) }
@@ -339,7 +366,10 @@ public final class EngineService {
             return .done
         case .chooseCandidate(let target):
             // 候補ウィンドウで候補を押した．押したときに候補を出していたセッションの次の wake で，キーで選んだのと同じに処理する
-            guard connection.isCandidateWindow, let session = shownCandidates else { return .error(code: .malformed) }
+            // 候補を手元側で出すセッションでは，そのセッションを開いた接続(Fcitx 5 の候補の一覧で押した)から受ける
+            guard let session = shownCandidates else { return .error(code: .malformed) }
+            let fromOwner = sessions[session]?.presentsInClient == true && connection.sessions.contains(session)
+            guard connection.isCandidateWindow || fromOwner else { return .error(code: .malformed) }
             chosen = (session, target)
             return .done
         case .choosePalette(let target):
@@ -713,7 +743,8 @@ public final class EngineService {
         let routed = RoutedActions(actions, anchor: anchor, composition: lastComposition, hints: { [hints] in hints($0, current) },
                                    listHints: { [listHints] in listHints($0, current) }, placedHints: { [placedHints] in placedHints($0, current) },
                                    paletteCellSize: current.paletteCellSize, paletteScale: current.paletteScale)
-        routed.ui.forEach(ui)
+        lastPresentsInClient = sessions[session]?.presentsInClient ?? false
+        routed.ui.forEach(display(of: session))
         for command in routed.ui {
             switch command {
             case .showCandidates, .showBranchMap: shownCandidates = session
@@ -831,16 +862,27 @@ public final class EngineService {
 
     /// セッションが無くなったら，そのセッションが出していた候補の窓と予測の窓を消す．DLL は入力欄から外れるときに deactivate を送るが，
     /// 送らずに(または答えを待てずに)セッションを閉じることがあり，消す指示が無いと窓が残る(InputSession ごと無くなるので，あとから消す操作も出ない)
-    private func closeWindows(ofSession session: UInt32) {
+    private func closeWindows(ofSession session: UInt32, presentsInClient: Bool) {
+        let display = display(presentsInClient: presentsInClient)
         if shownCandidates == session {
             shownCandidates = nil
             chosen = nil
-            ui(.hide)
+            display(.hide)
         }
         if shownPrediction == session {
             shownPrediction = nil
-            ui(.showPrediction(prediction: nil, anchor: nil))
+            display(.showPrediction(prediction: nil, anchor: nil))
         }
+    }
+
+    /// 候補の指示の送り先．候補を手元側で出すセッションなら手元側の口，ほかは候補ウィンドウ．
+    /// 手書きの窓とパレットは入力位置に置かなくても使える別の窓なので，どのセッションでも候補ウィンドウに送る(ui を直接呼ぶ)
+    private func display(presentsInClient: Bool) -> (WireUiCommand) -> Void {
+        presentsInClient ? (clientDisplay?.ui ?? ui) : ui
+    }
+
+    private func display(of session: UInt32) -> (WireUiCommand) -> Void {
+        display(presentsInClient: sessions[session]?.presentsInClient ?? false)
     }
 
     /// セッションが無くなったら，そのセッションが出していたパレットを閉じる
@@ -899,7 +941,7 @@ public final class EngineService {
             try? settings.update { $0.inputStyle = style }
             // 切り替えたことを入力位置の近くに出す(macOS の ClientActionPresenter と同じ)
             if settings.current.showsModeIndicator {
-                ui(.showMode(mode: .japanese, anchor: lastAnchor, label: IndicatorLabels.label(for: style)))
+                display(presentsInClient: lastPresentsInClient)(.showMode(mode: .japanese, anchor: lastAnchor, label: IndicatorLabels.label(for: style)))
             }
         case .toggleLiveConversion:
             try? settings.update { $0.liveConversion.toggle() }
