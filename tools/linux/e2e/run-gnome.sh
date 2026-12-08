@@ -1,0 +1,169 @@
+#!/bin/sh
+# Linux 版の GNOME(Wayland)の通しの試験．画面の無い GNOME Shell で IBus・エンジン・GNOME Shell の拡張・GTK の入力欄を動かし，
+# キーを打って，確定した文字と，入力位置に出る候補ウィンドウ(拡張が貼る，候補ウィンドウと同じ絵)を確かめる．
+# Hajime IME は入れてあること(パッケージ．拡張は /usr/share/gnome-shell/extensions)．GNOME Shell は logind を使うので，
+# システムの D-Bus と logind の代役を先に動かしておく(tools/linux/verify_gnome.sh)．
+#
+# 使い方: tools/linux/e2e/run-gnome.sh <画面を書き出すフォルダ>
+#   HAJIME_E2E_ENABLE_BY_ENGINE  空でなければ，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+shots=$1
+mkdir -p "$shots"
+shots=$(cd "$shots" && pwd)
+
+# セッションの D-Bus の中で続きを動かす(このスクリプトを，印を付けて呼び直す)
+if [ -z "${HAJIME_E2E_WORK:-}" ]; then
+  work=$(mktemp -d)
+  export HAJIME_E2E_WORK=$work
+  export HOME=$work/home XDG_RUNTIME_DIR=$work/run XDG_CONFIG_HOME=$work/config XDG_DATA_HOME=$work/data XDG_CACHE_HOME=$work/cache
+  mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/gnome-shell/extensions" "$XDG_CACHE_HOME"
+  mkdir -m 700 "$XDG_RUNTIME_DIR"
+  export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
+  unset DISPLAY GTK_IM_MODULE QT_IM_MODULE XMODIFIERS WAYLAND_DISPLAY
+  # 画面を撮れるようにする試験用の拡張は，この試験の利用者のフォルダーにだけ置く
+  cp -r "$here/gnome/hajime-e2e@haji.men" "$XDG_DATA_HOME/gnome-shell/extensions/"
+  exec dbus-run-session -- "$0" "$shots"
+fi
+work=$HAJIME_E2E_WORK
+
+pids=
+started() { pids="$pids $!"; }
+cleanup() {
+  kill $pids 2>/dev/null || true
+  pkill -u "$(id -u)" -f "/usr/lib/hajime-ime/hajime-" 2>/dev/null || true
+  pkill -u "$(id -u)" ibus-daemon 2>/dev/null || true
+  sleep 1
+  rm -rf "$work" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+shot() {
+  gdbus call --session --dest org.gnome.Shell.Screenshot --object-path /org/gnome/Shell/Screenshot \
+    --method org.gnome.Shell.Screenshot.Screenshot false false "$shots/$1.png" >/dev/null
+}
+text() { cat "$work/text" 2>/dev/null || true; }
+fail() {
+  echo "失敗: $1" >&2
+  shot failure || true
+  gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+    --method org.gnome.Shell.Extensions.GetExtensionInfo hajime-ime@haji.men >&2 || true
+  tail -5 "$work/engine.log" >&2 || true
+  ibus engine >&2 || true
+  pgrep -a -u "$(id -u)" "ibus|hajime" >&2 || true
+  grep -v "dbus-daemon\|^$" "$work/shell.log" | grep -i -A6 "hajime\|JS ERROR" | tail -30 >&2 || true
+  exit 1
+}
+differs() { [ "$(compare -metric AE "$shots/$1.png" "$shots/$2.png" null: 2>&1 || true)" != 0 ]; }
+# キーを送る(gnome/keys.py が開いたままにしている口に頼み，済むまで待つ)
+keys() { echo "$*" > "$work/keys"; read -r _ < "$work/keys.done"; }
+
+# 入力ソースを Hajime IME だけにし，拡張を有効にする
+gsettings set org.gnome.desktop.input-sources sources "[('ibus', 'hajime')]"
+gsettings set org.gnome.shell disable-user-extensions false
+# HAJIME_E2E_ENABLE_BY_ENGINE が空でなければ，Hajime IME の拡張は有効にしないでおき，IBus のエンジンが有効にするのを確かめる
+if [ -n "${HAJIME_E2E_ENABLE_BY_ENGINE:-}" ]; then
+  gsettings set org.gnome.shell enabled-extensions "['hajime-e2e@haji.men']"
+else
+  gsettings set org.gnome.shell enabled-extensions "['hajime-ime@haji.men', 'hajime-e2e@haji.men']"
+fi
+gsettings set org.gnome.shell welcome-dialog-last-shown-version "999" 2>/dev/null || true
+
+# エンジンは，IBus のエンジンが起こす．ここでは先に起こして，モデルを読み終えるのを待つ
+/usr/lib/hajime-ime/hajime-engine-host 2>"$work/engine.log" &
+started
+gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800 >"$work/shell.log" 2>&1 &
+started
+ready=
+for _ in $(seq 100); do
+  if gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+      --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  sleep 0.3
+done
+[ -n "$ready" ] || { echo "GNOME Shell を起動できません" >&2; tail -20 "$work/shell.log" >&2; exit 1; }
+socket=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-*' ! -name '*.lock' | head -n 1)
+export WAYLAND_DISPLAY=$(basename "$socket")
+# GNOME Shell は IBus を systemd のユニットで起動する．systemd の無いここでは手で起動する(候補の一覧は GNOME Shell が受け持つ)
+if ! pgrep -u "$(id -u)" ibus-daemon >/dev/null; then
+  ibus-daemon --panel disable --daemonize >"$work/ibus.log" 2>&1
+fi
+# 拡張が D-Bus の名前を取るまで待つ
+owned=
+for _ in $(seq 100); do
+  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+      --method org.freedesktop.DBus.NameHasOwner men.haji.IME.Shell 2>/dev/null | grep -q true; then
+    owned=1
+    break
+  fi
+  sleep 0.3
+done
+[ -n "$owned" ] || fail "GNOME Shell の拡張(hajime-ime@haji.men)が動いていない"
+# 起動のあとの「アクティビティ」の画面を閉じる(入力欄にキーを届ける)
+gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
+  'Main.overview.hide()' >/dev/null 2>&1 || true
+
+GDK_BACKEND=wayland GTK_IM_MODULE=wayland python3 "$here/editor.py" "$work/text" 2>"$work/editor.log" &
+started
+sleep 3
+# キーボードをつなぐ(つなぐと入力欄にフォーカスが入り，IBus が Hajime IME を入力先にする)
+mkfifo "$work/keys" "$work/keys.done"
+python3 "$here/gnome/keys.py" "$work/keys" 2>"$work/keys.log" &
+started
+sleep 3
+shot 00-empty
+
+# ローマ字を打つと入力中の文字が出て，Space で変換すると入力位置に分岐図が出る．Space で候補が替わり，Enter で確定する
+keys key:Escape text:kyouhaiitenkidesune
+sleep 1.5
+shot 01-typing
+keys key:space
+sleep 2
+shot 02-converted
+differs 01-typing 02-converted || fail "変換しても画面が変わらない"
+keys key:space
+sleep 1
+shot 03-candidates
+differs 02-converted 03-candidates || fail "Space で候補が替わらない"
+keys key:Escape
+sleep 0.3
+keys key:Return
+sleep 1
+shot 04-committed
+[ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
+differs 03-candidates 04-committed || fail "確定しても候補ウィンドウが消えない"
+
+# 候補ウィンドウをマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
+# 絵は入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(入力欄の中の位置)と，GNOME Shell に聞いた窓の位置から，押す場所を求める
+keys key:Return
+# 改行のあとの入力位置がエンジンに届くのを待つ(届く前に打ち始めると，前の行の位置が入力中の文字の頭になる)
+sleep 0.5
+keys text:kisha key:space
+sleep 0.5
+keys key:space
+sleep 1
+shot 05-click-before
+read -r caret_x caret_y _ caret_height < "$work/text.caret" || fail "入力欄が入力位置を書き出していない"
+# 入力欄の中身の左上の，画面の上の位置．窓の枠(タイトルバーを含む)の下の端から，中身の高さ(editor.py が決める 240)だけ上
+origin=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
+  'const r = global.display.focus_window.get_frame_rect(); `${r.x} ${r.y + r.height - 240}`' | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
+[ -n "$origin" ] || fail "窓の位置が分からない"
+set -- $origin
+target_x=$(($1 + caret_x + 131))
+target_y=$(($2 + caret_y + caret_height + 23))
+# ポインタは今の位置からの差で動かす(画面の隅に寄せると，GNOME の「アクティビティ」が開く)
+pointer=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
+  'const [x, y] = global.get_pointer(); `${Math.round(x)} ${Math.round(y)}`' | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
+[ -n "$pointer" ] || fail "ポインタの位置が分からない"
+set -- $pointer
+keys "click:$((target_x - $1)),$((target_y - $2))"
+sleep 1
+shot 06-click-after
+differs 05-click-before 06-click-after || fail "候補ウィンドウを押しても画面が変わらない"
+keys key:Return
+sleep 0.5
+[ "$(text | tail -n 1)" = "キシャ" ] || fail "マウスで選んだ候補が違う: $(text | tail -n 1)"
+
+echo "GNOME の通しの試験が通りました: $(text | tr '\n' ' ')"
