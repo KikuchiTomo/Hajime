@@ -18,7 +18,10 @@ case "$image" in
     install="dnf install -y -q /dist/hajime-ime-*.rpm gnome-shell ibus dbus-x11 dbus-daemon glib2 dconf gsettings-desktop-schemas python3-gobject gtk3 python3-pyqt6 python3-dbusmock ImageMagick procps-ng google-noto-sans-cjk-fonts >/dev/null"
     ;;
   *)
-    install="export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/hajime-ime_*.deb gnome-shell ibus dbus-x11 dbus-daemon libglib2.0-bin dconf-service dconf-gsettings-backend gsettings-desktop-schemas python3-gi gir1.2-gtk-3.0 \$(apt-cache show python3-pyqt6 >/dev/null 2>&1 && echo python3-pyqt6 qt6-wayland) python3-dbusmock imagemagick procps fonts-noto-cjk >/dev/null"
+    # Ubuntu の security の配信元は，パッケージの一覧と中身が食い違う時間がある(取りに行くと 404)．同じパッケージは本体の配信元にも
+    # あるので，そちらから取る．それでも取れなければ，少し待って一覧を取り直してもう一度試す
+    mirror="sed -i 's|http://security.ubuntu.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true"
+    install="export DEBIAN_FRONTEND=noninteractive; $mirror; fetch() { apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/hajime-ime_*.deb gnome-shell ibus dbus-x11 dbus-daemon libglib2.0-bin dconf-service dconf-gsettings-backend gsettings-desktop-schemas python3-gi gir1.2-gtk-3.0 \$(apt-cache show python3-pyqt6 >/dev/null 2>&1 && echo python3-pyqt6 qt6-wayland) python3-dbusmock imagemagick procps fonts-noto-cjk >/dev/null; }; fetch || { sleep 60; fetch; }"
     ;;
 esac
 # GNOME Shell は logind を使う．コンテナには無いので，システムの D-Bus と logind の代役(python-dbusmock)を動かしてから，
