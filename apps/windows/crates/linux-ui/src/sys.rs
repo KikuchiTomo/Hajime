@@ -839,3 +839,28 @@ extern "C" {
         height: *mut c_int,
     );
 }
+
+// MARK: - ポインタの位置(パレットと手書きの窓)
+
+#[repr(C)]
+pub struct GdkSeat {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct GdkDevice {
+    _private: [u8; 0],
+}
+
+pub const GDK_SMOOTH_SCROLL_MASK: c_int = 1 << 23;
+
+#[link(name = "gdk-3")]
+extern "C" {
+    pub fn gdk_display_get_default_seat(display: *mut GdkDisplay) -> *mut GdkSeat;
+    pub fn gdk_seat_get_pointer(seat: *mut GdkSeat) -> *mut GdkDevice;
+    pub fn gdk_device_get_position(
+        device: *mut GdkDevice,
+        screen: *mut *mut GdkScreen,
+        x: *mut c_int,
+        y: *mut c_int,
+    );
+}

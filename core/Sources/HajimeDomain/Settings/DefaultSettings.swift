@@ -556,6 +556,9 @@ public enum DefaultSettings {
         (22621, EmojiVersion(major: 15, minor: 0)),
         (26100, EmojiVersion(major: 16, minor: 0)),
     ]
+    /// Linux でパレットに出す絵文字のバージョン．絵文字の書体(Noto Color Emoji)は distro の版で描ける絵文字が違い，
+    /// エンジンのプロセスは書体を確かめられないので，対応する distro のうち古いもの(Ubuntu 22.04)の書体が描けるバージョンにそろえる
+    public static let linuxEmojiVersion = EmojiVersion(major: 14, minor: 0)
     /// Windows でパレットを出しているあいだ，候補ウィンドウでマウスで操作した対象をためておく数の上限．
     /// DLL が取りに来る(wake)までのあいだのポインタの動きとホイールを落とさずに渡す．超えたら古いものから捨てる
     public static let maximumPendingPaletteTargets = 32

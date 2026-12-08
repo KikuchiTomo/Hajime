@@ -241,24 +241,20 @@ func run() -> Int32 {
     let rejections = SettingsCorrectionRejections(settings: settings)
     // 予測に出した語句を設定の「予測に表示しない語句」に入れる(macOS の CompositionRoot と同じ)
     let predictionHiding = SettingsPredictionHiding(settings: settings)
-    // 絵文字と記号のパレット(R-26)．描くのは Windows の候補ウィンドウだけ(Linux のアドオンはパレットを描かないので渡さない)．
-    // エンジンのプロセスは書体を確かめられないので，Windows のビルド番号から描ける絵文字のバージョンを決める
+    // 絵文字と記号のパレット(R-26)．描くのは候補ウィンドウ．エンジンのプロセスは書体を確かめられないので，
+    // 描ける絵文字のバージョンは，Windows はビルド番号から，Linux は決めた値(DefaultSettings.linuxEmojiVersion)にする
     #if os(Windows)
-    let paletteCatalog = PaletteCatalogFile(
-        url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledPaletteFileName),
-        maximumVersion: .supportedOnWindows(build: ProcessInfo.processInfo.operatingSystemVersion.patchVersion))
-    // 絵文字に変換するときも同じ表から引く(このビルドの書体が描ける絵文字だけを出すため)
+    let emojiVersion = EmojiVersion.supportedOnWindows(build: ProcessInfo.processInfo.operatingSystemVersion.patchVersion)
+    #else
+    let emojiVersion = DefaultSettings.linuxEmojiVersion
+    #endif
+    let paletteCatalog = PaletteCatalogFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledPaletteFileName), maximumVersion: emojiVersion)
+    // 絵文字に変換するときも同じ表から引く(描ける絵文字だけを出すため)
     if settings.current.palette || settings.current.emojiConversion { paletteCatalog.preload() }
     let paletteUsage = FilePaletteUsageStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.paletteUsageFileName))
     let palette: PaletteServices? = PaletteServices(catalog: paletteCatalog, usage: paletteUsage, now: { Date() }, showsSelectionInClient: false)
     let resetPaletteHistory: () -> Void = { paletteUsage.update { $0.clearHistory() } }
     let emoji = PaletteEmojiLookup(catalog: paletteCatalog, usage: paletteUsage, settings: settings, now: { Date() })
-    #else
-    let palette: PaletteServices? = nil
-    // Linux はパレットの表を持たないので，azooKey の絵文字の辞書から引く
-    let emoji = engine
-    let resetPaletteHistory: () -> Void = {}
-    #endif
     // 長い文のまとまりと先の枝の丸を描けるのは候補ウィンドウだけ．Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウの窓なので渡さない
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
