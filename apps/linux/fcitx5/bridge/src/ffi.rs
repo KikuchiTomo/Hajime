@@ -165,13 +165,6 @@ pub unsafe extern "C" fn hajime_bridge_window_available(bridge: *mut Bridge) -> 
 /// # Safety
 /// bridge は生きている橋渡し
 #[no_mangle]
-pub extern "C" fn hajime_bridge_window_available() -> c_int {
-    c_int::from(Bridge::window_available())
-}
-
-/// # Safety
-/// bridge は生きている橋渡し
-#[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_notify_fd(bridge: *mut Bridge) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
     unsafe { self::bridge(bridge) }.map_or(-1, |bridge| bridge.notify.as_raw_fd())
