@@ -5,10 +5,10 @@
 [![Website](https://img.shields.io/badge/%E5%85%AC%E5%BC%8F%E3%82%B5%E3%82%A4%E3%83%88-haji.men-f2240f.svg)](https://haji.men)
 [![Release](https://img.shields.io/github/v/release/KikuchiTomo/Hajime?filter=v*&sort=semver&label=release)](https://github.com/KikuchiTomo/Hajime/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Windows%2010%2B%20%7C%20Linux%20(WIP)-lightgrey.svg)
+![Platform](https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-lightgrey.svg)
 [![Engine](https://img.shields.io/badge/engine-azooKey%20%2B%20Zenzai-6b4fbb.svg)](https://github.com/azooKey/AzooKeyKanaKanjiConverter)
 
-macOS・Windows 向けの日本語入力システムです．
+macOS・Windows・Linux 向けの日本語入力システムです．
 かな漢字変換には [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) のエンジンと，ニューラル言語モデルの Zenzai を使用しています．
 
 ## 機能
@@ -34,7 +34,7 @@ macOS・Windows 向けの日本語入力システムです．
 |---|---|---|
 | macOS | macOS 14 以降 | [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest) |
 | Windows | Windows 10 22H2 以降(64 ビット) | [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest) |
-| Linux (WIP) | | 準備中 |
+| Linux | Ubuntu 22.04 以降，Debian 12 以降，Fedora，Arch Linux(x86_64．Fcitx 5 か IBus) | [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest) |
 
 インストール後には，お使いの PC の再起動を推奨します．
 
