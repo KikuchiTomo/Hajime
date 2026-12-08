@@ -11,6 +11,9 @@ Requires:       (fcitx5 or ibus)
 # 英単語の綴りの補正に使う(無ければ，その補正だけが効かない)
 Recommends:     hunspell
 Recommends:     hunspell-en-US
+# 手書き入力の認識に使う(無ければ，手書きの窓に案内が出る)
+Recommends:     zinnia
+Recommends:     zinnia-tomoe-ja
 Recommends:     fcitx5-gtk
 Recommends:     fcitx5-qt
 Recommends:     fcitx5-configtool

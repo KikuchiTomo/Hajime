@@ -864,3 +864,37 @@ extern "C" {
         y: *mut c_int,
     );
 }
+
+// MARK: - 手書きの窓(候補の行の端を薄れさせる塗り・枠をつかむときのポインタの形)と，手書き認識(Zinnia)を実行時に読み込む口
+
+#[repr(C)]
+pub struct GdkCursor {
+    _private: [u8; 0],
+}
+
+pub const RTLD_NOW: c_int = 2;
+
+#[link(name = "cairo")]
+extern "C" {
+    pub fn cairo_pattern_create_linear(
+        x0: c_double,
+        y0: c_double,
+        x1: c_double,
+        y1: c_double,
+    ) -> *mut cairo_pattern_t;
+}
+
+#[link(name = "gdk-3")]
+extern "C" {
+    pub fn gdk_cursor_new_from_name(
+        display: *mut GdkDisplay,
+        name: *const c_char,
+    ) -> *mut GdkCursor;
+    pub fn gdk_window_set_cursor(window: *mut GdkWindow, cursor: *mut GdkCursor);
+}
+
+// dlfcn.h．Rust の標準ライブラリが libc(と古い glibc の libdl)をつないでいるので，つなぐ先は書かない
+extern "C" {
+    pub fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+    pub fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}

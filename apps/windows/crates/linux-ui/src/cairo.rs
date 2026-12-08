@@ -341,6 +341,27 @@ impl Context {
             sys::cairo_fill(cr);
         });
     }
+
+    /// 今の形を，from の点から to の点へ，色(red・green・blue)の濃さが from_alpha から to_alpha へ変わる塗りで塗る
+    pub fn fill_linear(
+        &self,
+        from: (f64, f64),
+        to: (f64, f64),
+        color: (f64, f64, f64),
+        from_alpha: f64,
+        to_alpha: f64,
+    ) {
+        let (red, green, blue) = color;
+        // SAFETY: raw は生きている cairo_t．作った塗りは cairo が参照を持つので，渡したあと destroy する
+        self.with(|cr| unsafe {
+            let pattern = sys::cairo_pattern_create_linear(from.0, from.1, to.0, to.1);
+            sys::cairo_pattern_add_color_stop_rgba(pattern, 0.0, red, green, blue, from_alpha);
+            sys::cairo_pattern_add_color_stop_rgba(pattern, 1.0, red, green, blue, to_alpha);
+            sys::cairo_set_source(cr, pattern);
+            sys::cairo_pattern_destroy(pattern);
+            sys::cairo_fill(cr);
+        });
+    }
 }
 
 /// PNG のバイト列を読む位置(cairo の読む関数に渡す)

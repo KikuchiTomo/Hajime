@@ -110,6 +110,10 @@ text() { cat "$work/text" 2>/dev/null || true; }
 fail() {
   echo "失敗: $1" >&2
   shot failure
+  # 少し待ってからもう一度撮る(反映が遅れただけか，届いていないのかを見分ける)
+  sleep 2
+  shot failure-later
+  echo "2 秒後の文字: $(text | tail -n 1)" >&2
   tail -20 "$work/fcitx.log" >&2
   # エンジンの記録は llama.cpp の読み込みの行が多いので，それを除いて出す(入力の中身は書かれない)
   grep -v '^llama\|^ggml\|^load\|^print_info\|^init\|^llm_\|^sched\|^graph\|^common\|^create_tensor\|^done_get\|^set_abort\|^\.' "$work/engine.log" | tail -10 >&2

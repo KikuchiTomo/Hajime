@@ -4,7 +4,7 @@
 
 use super::render::{Renderer, Result, TextMeasure};
 use crate::scene::Scene;
-use linux_ui::cairo::ImageSurface;
+use linux_ui::cairo::{Context, ImageSurface};
 use std::path::Path;
 
 pub struct Writer;
@@ -29,6 +29,18 @@ impl Writer {
             (scene.height * scale).ceil() as u32,
         )?;
         renderer.paint(&surface.context()?, scene, measure, scale, 1.0)?;
+        surface.write_png(path)
+    }
+
+    /// pixels(幅と高さ)の絵に paint で描いて PNG に書き出す(scene を使わずに描く手書きの窓の見本)
+    pub fn write_picture(
+        &self,
+        pixels: (u32, u32),
+        path: &Path,
+        paint: impl FnOnce(&Context) -> Result<()>,
+    ) -> Result<()> {
+        let surface = ImageSurface::new(pixels.0, pixels.1)?;
+        paint(&surface.context()?)?;
         surface.write_png(path)
     }
 }

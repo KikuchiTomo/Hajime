@@ -11,6 +11,7 @@ depends=('gtk3' 'fontconfig' 'gcc-libs' 'glibc')
 optdepends=('fcitx5: 入力の枠組み(Fcitx 5 か IBus のどちらかが要る)'
             'ibus: 入力の枠組み(Fcitx 5 か IBus のどちらかが要る)'
             'hunspell-en_us: 英単語の綴りを補正する'
+            'zinnia: 手書き入力の認識(日本語のモデル zinnia-tomoe も要る)'
             'fcitx5-gtk: GTK のアプリで入力する'
             'fcitx5-qt: Qt のアプリで入力する'
             'fcitx5-configtool: 入力メソッドに Hajime IME を足す'

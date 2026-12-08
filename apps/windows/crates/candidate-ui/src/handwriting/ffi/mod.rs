@@ -1,25 +1,48 @@
-#![allow(unsafe_code)]
+#![cfg_attr(windows, allow(unsafe_code))]
+#![cfg_attr(not(windows), forbid(unsafe_code))]
 
 //! 手書きの窓を出し入れし，選んだ文字をエンジンに送る(macOS の HandwritingController)．窓はプロセスで 1 つだけ使い回す．
 //! 窓はキーボードの入力を受けず，入力先のアプリを前面のまま残す．書く・選ぶ・動かす・広げるのはすべてマウス
 
+// 窓・描画・認識だけを OS ごとに差し替える(Windows は Win32 の窓・Direct2D・Windows の手書き認識，
+// Linux は GTK の窓・cairo・Zinnia)．線と候補の扱い，押した部品の扱い，エンジンへの知らせは OS によらない
+#[cfg(target_os = "linux")]
+#[path = "linux_recognizer.rs"]
 mod recognizer;
+#[cfg(windows)]
+mod recognizer;
+#[cfg(target_os = "linux")]
+#[path = "linux_render.rs"]
 mod render;
+#[cfg(windows)]
+mod render;
+#[cfg(target_os = "linux")]
+#[path = "linux_window.rs"]
+mod window;
+#[cfg(windows)]
 mod window;
 
 use super::ink::{Ink, Point};
 use super::layout::{minimum_size, Control, Hit, Layout};
 use super::strings;
+use crate::app::link::{self, EngineClient};
 use crate::geometry::{origin, Bounds};
 use crate::theme::ResolvedTheme;
-use ipc::windows::{pipe_name, EngineClient};
 use ipc::{Rect, RequestBody};
-use recognizer::{Outcome, Recognizer};
+use recognizer::Recognizer;
 use render::{Chrome, Fonts, Renderer, State};
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use window::{Event, Handlers, Window};
+
+/// 認識の結果
+pub enum Outcome {
+    /// よさそうな順の文字列
+    Candidates(Vec<String>),
+    /// 日本語の手書き認識が入っていない
+    Unavailable,
+}
 
 type Results = Arc<Mutex<Option<(u64, Outcome)>>>;
 
@@ -326,9 +349,13 @@ impl Controller {
             return;
         }
         if let Some(recognizer) = &self.recognizer {
+            let canvas = self.layout.as_ref().map_or((0.0, 0.0), |layout| {
+                (layout.canvas.width, layout.canvas.height)
+            });
             recognizer.recognize(
                 self.ink.generation(),
                 self.ink.strokes().to_vec(),
+                canvas,
                 self.timeout,
             );
         } else {
@@ -357,9 +384,7 @@ impl Controller {
     /// 選んだ文字と閉じたことはエンジンに送る．エンジンが入力先の入力欄に入れる
     fn send(&mut self, body: RequestBody) {
         if self.engine.is_none() {
-            self.engine = pipe_name("engine")
-                .ok()
-                .and_then(|name| EngineClient::start(name).ok());
+            self.engine = link::engine();
         }
         if let Some(engine) = &self.engine {
             let _ = engine.send(body);
@@ -443,7 +468,7 @@ impl Controller {
             note: self.unavailable.then_some(strings::NO_RECOGNIZER),
         };
         let _ = self.renderer.draw(
-            self.window.hwnd(),
+            self.window.surface(),
             self.window.scale(),
             layout,
             &self.ink,
@@ -458,14 +483,13 @@ impl Controller {
 /// 見本の PNG(デバッグビルドの --render-snapshots)．macOS の見本と見比べられるよう，空の窓・書いた窓・候補を送った窓を描く
 #[cfg(debug_assertions)]
 pub mod snapshot {
-    use super::render::{Chrome, Renderer, State};
+    use super::render::{Chrome, Renderer, Result, State, Target};
     use crate::handwriting::ink::{Ink, Point};
     use crate::handwriting::layout::{minimum_size, Control, Layout};
     use crate::handwriting::strings;
     use crate::theme::ResolvedTheme;
+    #[cfg(windows)]
     use windows::Win32::Graphics::Direct2D::ID2D1Factory;
-    use windows::Win32::Graphics::Direct2D::ID2D1RenderTarget;
-    use windows_core::Result;
 
     /// 見本の種類
     #[derive(Debug, Clone, Copy)]
@@ -498,6 +522,7 @@ pub mod snapshot {
             })
         }
 
+        #[cfg(windows)]
         pub fn factory(&self) -> &ID2D1Factory {
             self.renderer.factory()
         }
@@ -509,7 +534,7 @@ pub mod snapshot {
 
         pub fn paint(
             &self,
-            target: &ID2D1RenderTarget,
+            target: &Target,
             scale: f32,
             sample: Sample,
             theme: &ResolvedTheme,
