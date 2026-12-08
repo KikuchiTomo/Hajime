@@ -1,0 +1,229 @@
+// Hajime IME の候補ウィンドウを，GNOME Shell の中で入力位置に出す拡張．
+// Wayland では，ほかのアプリの入力位置に自分の窓を置けるのは GNOME Shell だけなので，IBus のエンジン(ibus-engine-hajime)が
+// 描いた候補ウィンドウの絵を D-Bus で受け取り，GNOME Shell が知っている入力位置の下に貼る．押した位置はエンジンに知らせる．
+// 絵は覚えない・書き出さない(貼っているあいだだけ持つ)．通信はセッションの D-Bus の中だけ
+
+import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import St from 'gi://St';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {getIBusManager} from 'resource:///org/gnome/shell/misc/ibusManager.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+const BUS_NAME = 'men.haji.IME.Shell';
+const OBJECT_PATH = '/men/haji/IME/Shell';
+const INTERFACE = `
+<node>
+  <interface name="men.haji.IME.Shell">
+    <method name="Show">
+      <arg type="ay" name="pixels" direction="in"/>
+      <arg type="i" name="width" direction="in"/>
+      <arg type="i" name="height" direction="in"/>
+      <arg type="i" name="scale" direction="in"/>
+      <arg type="(iiii)" name="body" direction="in"/>
+      <arg type="b" name="follows" direction="in"/>
+    </method>
+    <method name="Begin"/>
+    <method name="Hide"/>
+    <property name="Scale" type="i" access="read"/>
+    <signal name="Pressed">
+      <arg type="d" name="x"/>
+      <arg type="d" name="y"/>
+    </signal>
+  </interface>
+</node>`;
+
+// 絵の 1 画素のバイト数(B・G・R・A．乗算済みのアルファ)
+const BYTES_PER_PIXEL = 4;
+// 受け取る絵の辺の上限(画素)．橋渡しが描く絵の上限と同じ
+const MAXIMUM_SIDE = 4096;
+// 受け取る拡大率の上限
+const MAXIMUM_SCALE = 4;
+// 入力位置の上に出すときの，行とのすき間(論理ピクセル)．下に出すときのすき間は絵の上の余白に入っている
+const GAP_ABOVE = 2;
+// マウスの左のボタン
+const PRIMARY_BUTTON = 1;
+
+export default class HajimeExtension extends Extension {
+    enable() {
+        // 絵を貼る板．板の上のマウスの操作は GNOME Shell が受ける(下の窓には渡らない)．押した場所が候補かどうかはエンジンが決める
+        this._picture = new St.Widget({visible: false, reactive: true});
+        this._picture.connect('button-press-event', (_actor, event) => this._pressed(event));
+        Main.layoutManager.addTopChrome(this._picture, {affectsInputRegion: true});
+        this._shown = null;
+        // 入力中の文字の頭．組み立てを始めてから入力位置が通った，その行のいちばん左の場所
+        this._anchor = null;
+
+        this._context = St.ThemeContext.get_for_stage(global.stage);
+        this._scaleChanged = this._context.connect('notify::scale-factor', () => this._announceScale());
+        this._monitorsChanged = Main.layoutManager.connect('monitors-changed', () => this._announceScale());
+
+        // GNOME Shell は，IBus が知らせる入力位置に，見えない目印(候補の一覧を置く基準)を置く．目印が動くのを見て入力位置を知る
+        this._cursorActor = getIBusManager()?._candidatePopup?._dummyCursor ?? null;
+        this._cursorMoved = ['notify::x', 'notify::y'].map(signal =>
+            this._cursorActor?.connect(signal, () => this._cursorChanged()) ?? 0);
+
+        this._exported = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
+        this._exported.export(Gio.DBus.session, OBJECT_PATH);
+        this._name = Gio.bus_own_name_on_connection(
+            Gio.DBus.session, BUS_NAME, Gio.BusNameOwnerFlags.NONE, null, null);
+    }
+
+    disable() {
+        Gio.bus_unown_name(this._name);
+        this._exported.unexport();
+        this._exported = null;
+        for (const handler of this._cursorMoved) {
+            if (handler)
+                this._cursorActor.disconnect(handler);
+        }
+        this._cursorActor = null;
+        Main.layoutManager.disconnect(this._monitorsChanged);
+        this._context.disconnect(this._scaleChanged);
+        this._context = null;
+        Main.layoutManager.removeChrome(this._picture);
+        this._picture.destroy();
+        this._picture = null;
+        this._shown = null;
+    }
+
+    // 舞台の 1 論理ピクセルの長さ(拡大率を舞台の単位に掛ける設定では 2 など)
+    get _unit() {
+        return this._context.scale_factor;
+    }
+
+    // 絵を描いてもらう拡大率(1 論理ピクセルの画素の数)．画面ごとに拡大する設定では，いちばん大きい画面に合わせる
+    get Scale() {
+        let scale = this._unit;
+        const monitors = global.display.get_n_monitors();
+        for (let index = 0; index < monitors; index++)
+            scale = Math.max(scale, Math.ceil(global.display.get_monitor_scale(index)));
+        return Math.min(scale, MAXIMUM_SCALE);
+    }
+
+    _announceScale() {
+        this._exported?.emit_property_changed('Scale', new GLib.Variant('i', this.Scale));
+    }
+
+    // 文字の組み立てを始める．入力中の文字の頭を覚え直す
+    Begin() {
+        this._anchor = null;
+    }
+
+    // エンジンが描いた絵を入力位置に出す．width・height は画素の数，scale は絵の拡大率，body は本体の枠(論理ピクセル)．
+    // follows なら入力位置(カーソル．変換中は選んでいる文節)に付いていく．そうでなければ入力中の文字の頭に置く
+    Show(pixels, width, height, scale, body, follows) {
+        const valid = width > 0 && height > 0 && width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE &&
+            scale >= 1 && scale <= MAXIMUM_SCALE &&
+            pixels.length === width * height * BYTES_PER_PIXEL;
+        if (!valid) {
+            this.Hide();
+            return;
+        }
+        const stride = width * BYTES_PER_PIXEL;
+        const bytes = new GLib.Bytes(pixels);
+        try {
+            this._picture.set_content(this._content(bytes, width, height, stride));
+        } catch (error) {
+            console.error(`Hajime IME: 候補ウィンドウの絵を貼れません: ${error.message}`);
+            this.Hide();
+            return;
+        }
+        const unit = this._unit;
+        const [x, y, bodyWidth, bodyHeight] = body;
+        this._shown = {
+            follows,
+            width: width / scale * unit,
+            height: height / scale * unit,
+            body: {x: x * unit, y: y * unit, width: bodyWidth * unit, height: bodyHeight * unit},
+        };
+        this._picture.set_size(this._shown.width, this._shown.height);
+        this._place();
+        this._picture.show();
+    }
+
+    Hide() {
+        this._shown = null;
+        this._picture.hide();
+        this._picture.set_content(null);
+    }
+
+    // 画素から，板に貼る中身を作る．Clutter.Image は GNOME 48 で無くなり，St.ImageContent が画素を受け取るようになった
+    _content(bytes, width, height, stride) {
+        const format = Cogl.PixelFormat.BGRA_8888_PRE;
+        if (Clutter.Image) {
+            const image = new Clutter.Image();
+            image.set_bytes(bytes, format, width, height, stride);
+            return image;
+        }
+        const image = St.ImageContent.new_with_preferred_size(width, height);
+        const context = global.stage.context.get_backend().get_cogl_context();
+        image.set_bytes(context, bytes, format, width, height, stride);
+        return image;
+    }
+
+    // 入力位置が動いた．入力中の文字の頭を覚える: アプリは入力位置を 1 つ遅れて知らせることがあり，組み立てを始めたときの
+    // 入力位置は当てにならないので，組み立てのあいだに入力位置が通った，その行のいちばん左の場所を頭とみなす
+    // (打っているあいだは右へ進み，変換すると先頭の文節に戻る)
+    _cursorChanged() {
+        const cursor = this._cursor();
+        if (!cursor)
+            return;
+        const moved = !this._anchor || cursor.y !== this._anchor.y || cursor.x < this._anchor.x;
+        if (moved)
+            this._anchor = cursor;
+        if (this._shown && (this._shown.follows || moved))
+            this._place();
+    }
+
+    // GNOME Shell が覚えている入力位置(舞台の上の枠)．分からなければ null
+    _cursor() {
+        const cursor = this._cursorActor;
+        if (!cursor)
+            return null;
+        const [x, y] = cursor.get_transformed_position();
+        const [width, height] = cursor.get_transformed_size();
+        return {x, y, width, height};
+    }
+
+    // 絵を基準の位置(入力位置か，入力中の文字の頭)の行のすぐ下に置く(本体の左の端を基準にそろえる)．下に入らなければ上に，右にはみ出すなら左へ寄せる
+    _place() {
+        if (!this._shown)
+            return;
+        const cursor = this._shown.follows ? this._cursor() : this._anchor ?? this._cursor();
+        if (!cursor)
+            return;
+        const {body} = this._shown;
+        const monitor = Main.layoutManager.monitors.find(candidate =>
+            cursor.x >= candidate.x && cursor.x < candidate.x + candidate.width &&
+            cursor.y >= candidate.y && cursor.y < candidate.y + candidate.height) ??
+            Main.layoutManager.primaryMonitor;
+        let x = cursor.x - body.x;
+        let y = cursor.y + cursor.height;
+        if (monitor) {
+            const right = monitor.x + monitor.width;
+            const bottom = monitor.y + monitor.height;
+            if (y + body.y + body.height > bottom)
+                y = cursor.y - GAP_ABOVE * this._unit - body.y - body.height;
+            x = Math.max(monitor.x - body.x, Math.min(x, right - body.x - body.width));
+            y = Math.max(monitor.y - body.y, y);
+        }
+        this._picture.set_position(Math.round(x), Math.round(y));
+    }
+
+    // 絵を押した．絵の中の位置(論理ピクセル)をエンジンに知らせる
+    _pressed(event) {
+        if (event.get_button() !== PRIMARY_BUTTON || !this._shown)
+            return Clutter.EVENT_PROPAGATE;
+        const [stageX, stageY] = event.get_coords();
+        const [ok, x, y] = this._picture.transform_stage_point(stageX, stageY);
+        if (ok) {
+            const unit = this._unit;
+            this._exported.emit_signal('Pressed', new GLib.Variant('(dd)', [x / unit, y / unit]));
+        }
+        return Clutter.EVENT_STOP;
+    }
+}

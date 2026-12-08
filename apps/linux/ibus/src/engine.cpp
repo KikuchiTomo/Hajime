@@ -13,6 +13,9 @@
 #include <ibus.h>
 
 #include "hajime_bridge.h"
+#ifdef HAJIME_SHELL_POPUP
+#include "shellpopup.h"
+#endif
 
 #ifndef HAJIME_ENGINE_PATH
 #error "HAJIME_ENGINE_PATH(エンジンの実行ファイルの場所)を CMake で渡してください"
@@ -187,8 +190,94 @@ G_DEFINE_TYPE(HajimeEngine, hajime_engine, IBUS_TYPE_ENGINE)
 
 namespace {
 
+// いま入力先になっているエンジン(GNOME Shell の拡張で押した候補を，このエンジンの入力欄に入れる)
+HajimeEngine *focusedEngine = nullptr;
+
+#ifdef HAJIME_SHELL_POPUP
+// GNOME Shell の拡張に絵を渡す口と，絵を出しているか，モード表示を消すための予約
+hajime::ShellPopup *shell = nullptr;
+bool shellShown = false;
+guint shellSource = 0;
+
+bool shellAvailable() {
+    return shell != nullptr && shell->available() && hajime_bridge_popup_supported(bridge) != 0;
+}
+
+void presentShell();
+
+gboolean onShellWake(gpointer) {
+    shellSource = 0;
+    presentShell();
+    return G_SOURCE_REMOVE;
+}
+
+// 今の中身を GNOME Shell の拡張に出してもらう．出すものが無ければ隠す
+void presentShell() {
+    if (shell == nullptr) {
+        return;
+    }
+    if (shellSource != 0) {
+        g_source_remove(shellSource);
+        shellSource = 0;
+    }
+    const uint32_t scale = shell->scale();
+    HajimePicture picture{};
+    // 隠したあとに出し直すときは，前と同じ絵でも描く(拡張は隠すときに絵を捨てる)
+    const uint32_t result = hajime_bridge_popup_render(bridge, scale, shellShown ? 0 : 1, &picture);
+    if (result == HAJIME_POPUP_HIDDEN) {
+        if (shellShown) {
+            shell->hide();
+            shellShown = false;
+        }
+        return;
+    }
+    if (result == HAJIME_POPUP_PICTURE) {
+        // 候補ウィンドウと同じく，入力中の文字の頭にそろえる．変換して文節を選んでいるあいだは，カーソルを選んでいる文節に
+        // 置いてあるので，入力位置に付いていかせる．頭の場所は拡張が覚える(アプリが知らせる入力位置は遅れることがあり，
+        // 組み立てを始めたときにここで覚えた入力位置は当てにならない)
+        const HajimeEngine *self = focusedEngine;
+        shell->show(picture, scale, self == nullptr || self->followsCursor != FALSE);
+        shellShown = true;
+    }
+    // モード表示は，出しておく時間が過ぎたら消す
+    const uint32_t wake = hajime_bridge_popup_wake_after(bridge);
+    if (wake != 0) {
+        shellSource = g_timeout_add(wake, onShellWake, nullptr);
+    }
+}
+
+// 文字の組み立てを始める
+void beginShell() {
+    if (shell != nullptr) {
+        shell->begin();
+    }
+}
+
+void hideShell() {
+    if (shellSource != 0) {
+        g_source_remove(shellSource);
+        shellSource = 0;
+    }
+    if (shell != nullptr && shellShown) {
+        shell->hide();
+        shellShown = false;
+    }
+}
+#else
+// 絵を描く層(cairo・pango・fontconfig)を入れないビルド
+bool shellAvailable() { return false; }
+void presentShell() {}
+void beginShell() {}
+void hideShell() {}
+#endif
+
+// 候補の出し先．X11 のセッションは候補ウィンドウ(hajime-candidate-ui)．Wayland のセッションは，GNOME Shell の拡張が動いていれば
+// 拡張に候補ウィンドウと同じ絵を出してもらい，動いていなければ IBus の候補の一覧に出す
 uint32_t displayOf(HajimeEngine *) {
-    return !waylandSession() && hajime_bridge_window_available(bridge) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
+    if (waylandSession()) {
+        return shellAvailable() ? HAJIME_DISPLAY_POPUP : HAJIME_DISPLAY_CLIENT;
+    }
+    return hajime_bridge_window_available(bridge) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
 }
 
 // 入力位置の前の文字(最後の length 字)．読めない欄・パスワードなどの欄では空
@@ -449,6 +538,9 @@ void apply(HajimeEngine *self, uint32_t display) {
     if (display == HAJIME_DISPLAY_WINDOW) {
         reportCaret(self, display);
     }
+    if (display == HAJIME_DISPLAY_POPUP) {
+        presentShell();
+    }
     cancelWake(self);
     if (wake != 0) {
         self->wakeSource = g_timeout_add(wake, onWake, self);
@@ -485,6 +577,9 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     if (hajime_bridge_is_composing(bridge, display) == 0 || !*self->start) {
         *self->start = self->cursor;
         self->followsCursor = FALSE;
+        if (display == HAJIME_DISPLAY_POPUP) {
+            beginShell();
+        }
     }
     const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
     const int handled = hajime_bridge_key(bridge, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
@@ -499,6 +594,7 @@ void enter(HajimeEngine *self) {
         return;
     }
     self->focused = TRUE;
+    focusedEngine = self;
     const uint32_t display = displayOf(self);
     resetAnchors(self);
     *self->start = self->cursor;
@@ -545,7 +641,13 @@ void finish(HajimeEngine *self) {
     }
     auto *engine = IBUS_ENGINE(self);
     cancelWake(self);
-    hajime_bridge_deactivate(bridge, displayOf(self));
+    const uint32_t display = displayOf(self);
+    hajime_bridge_deactivate(bridge, display);
+    if (focusedEngine == self) {
+        focusedEngine = nullptr;
+        // エンジンの消す指示を待たずに消す
+        hideShell();
+    }
     resetAnchors(self);
     ibus_engine_hide_preedit_text(engine);
     ibus_engine_hide_lookup_table(engine);
@@ -666,7 +768,13 @@ void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
 // 橋渡しが，IBus の候補の一覧に出す候補が変わったと知らせた
 gboolean onPanel(gint, GIOCondition, gpointer data) {
     auto *self = static_cast<HajimeEngine *>(data);
-    if (displayOf(self) == HAJIME_DISPLAY_CLIENT && self->focused) {
+    const uint32_t display = displayOf(self);
+    if (display == HAJIME_DISPLAY_POPUP) {
+        // 入力欄ごとのエンジンがそれぞれこの知らせを受ける．入力先のエンジンだけが出す
+        if (self->focused) {
+            presentShell();
+        }
+    } else if (display == HAJIME_DISPLAY_CLIENT && self->focused) {
         showPanel(self);
     } else {
         hajime_bridge_load_panel(bridge);
@@ -674,9 +782,114 @@ gboolean onPanel(gint, GIOCondition, gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
+#ifdef HAJIME_SHELL_POPUP
+// GNOME Shell の拡張で，絵の (x, y)(論理ピクセル)を押した．候補に当たっていれば，エンジンがキーで選んだのと同じに処理する
+void pressedInShell(double x, double y) {
+    HajimeEngine *self = focusedEngine;
+    if (self == nullptr || displayOf(self) != HAJIME_DISPLAY_POPUP || hajime_bridge_popup_choose(bridge, x, y) == 0) {
+        return;
+    }
+    const Field field(self, 0, std::nullopt);
+    hajime_bridge_wake(bridge, HAJIME_DISPLAY_POPUP, &field.context);
+    apply(self, HAJIME_DISPLAY_POPUP);
+}
+
+constexpr const char *INTERFACE_SCHEMA = "org.gnome.desktop.interface";
+constexpr const char *ACCESSIBILITY_SCHEMA = "org.gnome.desktop.a11y.interface";
+
+// schema が入っていて key を持つなら，その設定を開く．無ければ nullptr(g_settings_new は，無い schema で止まる)
+GSettings *settingsWith(const char *schema, const char *key) {
+    GSettingsSchemaSource *source = g_settings_schema_source_get_default();
+    if (source == nullptr) {
+        return nullptr;
+    }
+    g_autoptr(GSettingsSchema) found = g_settings_schema_source_lookup(source, schema, TRUE);
+    if (found == nullptr || !g_settings_schema_has_key(found, key)) {
+        return nullptr;
+    }
+    return g_settings_new(schema);
+}
+
+GSettings *interfaceSettings = nullptr;
+GSettings *accessibilitySettings = nullptr;
+
+// デスクトップの外観(ダーク，コントラストを上げる設定)を，絵を描く層に伝える
+void applyAppearance() {
+    bool dark = false;
+    bool contrast = false;
+    if (interfaceSettings != nullptr) {
+        g_autofree gchar *scheme = g_settings_get_string(interfaceSettings, "color-scheme");
+        dark = g_strcmp0(scheme, "prefer-dark") == 0;
+    }
+    if (accessibilitySettings != nullptr) {
+        contrast = g_settings_get_boolean(accessibilitySettings, "high-contrast") != FALSE;
+    }
+    hajime_bridge_popup_set_appearance(bridge, dark ? 1 : 0, contrast ? 1 : 0, 0, 0);
+    if (focusedEngine != nullptr && shellShown) {
+        presentShell();
+    }
+}
+
+constexpr const char *EXTENSION_UUID = "hajime-ime@haji.men";
+// 拡張を有効にしたことを覚えるファイル(利用者が無効にしたあとで，また有効にしないため)．利用者ごとの状態の置き場所からの道
+constexpr const char *EXTENSION_MARKER = "haji.men/IME/gnome-shell-extension-enabled";
+
+// GNOME Shell が拡張を有効にした返事．有効にできたら(入れた直後で GNOME Shell がまだ拡張を知らないときは，できない)覚える
+void extensionEnabled(GObject *source, GAsyncResult *result, gpointer) {
+    g_autoptr(GVariant) reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, nullptr);
+    gboolean enabled = FALSE;
+    if (reply == nullptr || !g_variant_is_of_type(reply, G_VARIANT_TYPE("(b)"))) {
+        return;
+    }
+    g_variant_get(reply, "(b)", &enabled);
+    if (enabled == FALSE) {
+        return;
+    }
+    g_autofree gchar *marker = g_build_filename(g_get_user_state_dir(), EXTENSION_MARKER, nullptr);
+    g_autofree gchar *folder = g_path_get_dirname(marker);
+    if (g_mkdir_with_parents(folder, 0700) == 0) {
+        g_file_set_contents(marker, "", 0, nullptr);
+    }
+}
+
+// GNOME の Wayland で初めて使うときに，候補ウィンドウを出す GNOME Shell の拡張を有効にする(1 度だけ．利用者があとで無効にしたら，
+// そのままにする)．GNOME でなければ，返事が無いだけで何も起きない
+void enableExtensionOnce() {
+    if (!waylandSession()) {
+        return;
+    }
+    g_autofree gchar *marker = g_build_filename(g_get_user_state_dir(), EXTENSION_MARKER, nullptr);
+    if (g_file_test(marker, G_FILE_TEST_EXISTS)) {
+        return;
+    }
+    g_autoptr(GDBusConnection) session = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    if (session == nullptr) {
+        return;
+    }
+    g_dbus_connection_call(session, "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
+                           g_variant_new("(s)", EXTENSION_UUID), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, nullptr,
+                           extensionEnabled, nullptr);
+}
+
+void watchAppearance() {
+    interfaceSettings = settingsWith(INTERFACE_SCHEMA, "color-scheme");
+    accessibilitySettings = settingsWith(ACCESSIBILITY_SCHEMA, "high-contrast");
+    if (interfaceSettings != nullptr) {
+        g_signal_connect(interfaceSettings, "changed::color-scheme", G_CALLBACK(+[](GSettings *, gchar *, gpointer) { applyAppearance(); }), nullptr);
+    }
+    if (accessibilitySettings != nullptr) {
+        g_signal_connect(accessibilitySettings, "changed::high-contrast", G_CALLBACK(+[](GSettings *, gchar *, gpointer) { applyAppearance(); }), nullptr);
+    }
+    applyAppearance();
+}
+#endif
+
 void finalize(GObject *object) {
     auto *self = reinterpret_cast<HajimeEngine *>(object);
     cancelWake(self);
+    if (focusedEngine == self) {
+        focusedEngine = nullptr;
+    }
     if (self->panelSource != 0) {
         g_source_remove(self->panelSource);
     }
@@ -737,6 +950,11 @@ int main(int argc, char **argv) {
         g_printerr("Hajime IME: エンジンへの橋渡しを作れません\n");
         return 1;
     }
+#ifdef HAJIME_SHELL_POPUP
+    watchAppearance();
+    shell = new hajime::ShellPopup(pressedInShell);
+    enableExtensionOnce();
+#endif
     g_signal_connect(bus, "disconnected", G_CALLBACK(ibus_quit), nullptr);
     IBusFactory *factory = ibus_factory_new(ibus_bus_get_connection(bus));
     ibus_factory_add_engine(factory, ENGINE_NAME, hajime_engine_get_type());
