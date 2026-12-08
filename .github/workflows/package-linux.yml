@@ -96,9 +96,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GNOME Shell 43(古い作りの拡張)，46，48(絵の貼り方が変わる．拡張を IBus のエンジンに有効にさせる)，50(置き方の指定が変わる)，
+        # GNOME Shell 42・43(古い作りの拡張)，46，48(絵の貼り方が変わる．拡張を IBus のエンジンに有効にさせる)，50(置き方の指定が変わる)，
         # Fedora(.rpm)，Qt のアプリ
         include:
+          - image: "ubuntu:22.04"
+            by_engine: ""
+            editor: "gtk"
           - image: "debian:12"
             by_engine: ""
             editor: "gtk"
