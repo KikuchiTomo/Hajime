@@ -1,6 +1,6 @@
 name: Release
 
-# タグ vX.Y.Z を push すると，macOS と Windows の配布物を作り，GitHub の 1 つのリリースと Cloudflare R2(https://haji.men/download/)に置く．
+# タグ vX.Y.Z を push すると，macOS・Windows・Linux の配布物を作り，GitHub の 1 つのリリースと Cloudflare R2(https://haji.men/download/)に置く．
 # タグは tools/release/bump_version.sh で両方のバージョンを上げてマージしたあとに付ける．手で動かすときはタグを指定する:
 #   gh workflow run release.yml -f tag=v0.1.1
 on:
@@ -66,9 +66,16 @@ jobs:
       CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
       CERTUM_OTPAUTH: ${{ secrets.CERTUM_OTPAUTH }}
 
+  package-linux:
+    # .deb・.rpm・Arch 向けの tar を作り，distro ごとに入れて通しの試験を動かす
+    needs: prepare
+    uses: ./.github/workflows/package-linux.yml
+    with:
+      ref: ${{ needs.prepare.outputs.tag }}
+
   publish:
-    # 両方の OS の配布物と SHA-256 の一覧を 1 つのリリースに置く．書き込みの権限はこの仕事にだけ渡す
-    needs: [prepare, package-macos, package-windows]
+    # すべての OS の配布物と SHA-256 の一覧を 1 つのリリースに置く．書き込みの権限はこの仕事にだけ渡す
+    needs: [prepare, package-macos, package-windows, package-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

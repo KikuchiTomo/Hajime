@@ -1,5 +1,5 @@
 #!/bin/sh
-# 作った macOS と Windows の配布物を，GitHub の 1 つのリリースに置く．配布物の SHA-256 の一覧(SHA256SUMS.txt)も一緒に置く．
+# 作った macOS・Windows・Linux の配布物を，GitHub の 1 つのリリースに置く．配布物の SHA-256 の一覧(SHA256SUMS.txt)も一緒に置く．
 # 説明は，CHANGELOG.md のそのバージョンの節(変更点)，前のリリースのタグからマージした PR の一覧(GitHub が作る What's Changed．畳んでおく)，
 # コントリビューター(その間のコミットの作者．ボットを除く)をメンションした一覧にする．
 # 使い方: tools/release/publish.sh <タグ> <バージョン> <配布物の置き場所>
@@ -10,7 +10,8 @@ version=$2
 dist=$3
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 "$(dirname "$0")/checksums.sh" "$dist"
-files=$(find "$dist" -maxdepth 1 -type f \( -name '*.pkg' -o -name '*.msi' \) | sort)
+# Linux は .deb・.rpm と，Arch 向けの tar とそれを入れる PKGBUILD
+files=$(find "$dist" -maxdepth 1 -type f \( -name '*.pkg' -o -name '*.msi' -o -name '*.deb' -o -name '*.rpm' -o -name '*.tar.zst' -o -name 'PKGBUILD' \) | sort)
 repository=${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}
 previous=$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's|.*refs/tags/||' | sort -V | awk -v tag="$tag" '$0 == tag { print last; exit } { last = $0 }')
 if [ -n "$previous" ]; then
