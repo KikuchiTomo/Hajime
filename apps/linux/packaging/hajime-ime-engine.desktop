@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hajime IME
+Comment=Starts the conversion engine of Hajime IME at login so that the first key is not delayed
+Comment[ja]=最初のキーを待たせないよう，ログイン時に Hajime IME の変換エンジンを起動します
+Exec=/usr/lib/hajime-ime/hajime-engine-host
+Icon=hajime-ime
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
