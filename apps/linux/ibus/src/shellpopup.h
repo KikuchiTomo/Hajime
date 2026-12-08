@@ -30,6 +30,8 @@ public:
     // 絵を出す．scale は絵を描いた拡大率．follows なら入力位置(カーソル)に付いていかせ，そうでなければ入力中の文字の頭に置かせる
     void show(const HajimePicture &picture, uint32_t scale, bool follows);
     void hide();
+    // スクリーンリーダーに text を読み上げてもらう(GNOME Shell が読み上げの口に知らせる)
+    void announce(const char *text);
 
 private:
     static void created(GObject *source, GAsyncResult *result, gpointer data);

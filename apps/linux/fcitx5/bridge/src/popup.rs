@@ -219,6 +219,19 @@ impl Panel {
         })
     }
 
+    /// 今の中身をスクリーンリーダーに読み上げてもらう文．前に返した文と同じか，読み上げるものが無ければ None
+    pub fn announcement(&mut self) -> Option<String> {
+        self.guard(None, |panel| {
+            #[cfg(feature = "popup")]
+            if let State::Ready(popup) = &mut panel.state {
+                return popup.announcement();
+            }
+            #[cfg(not(feature = "popup"))]
+            let _ = panel;
+            None
+        })
+    }
+
     /// モード表示を消すまでの時間(ミリ秒)．その時間のあとに render を呼び直してもらう．出していなければ None
     pub fn expires_after(&mut self) -> Option<u32> {
         self.guard(None, |panel| {

@@ -204,6 +204,7 @@ bool shellAvailable() {
 }
 
 void presentShell();
+bool screenReader();
 
 gboolean onShellWake(gpointer) {
     shellSource = 0;
@@ -238,6 +239,10 @@ void presentShell() {
         const HajimeEngine *self = focusedEngine;
         shell->show(picture, scale, self == nullptr || self->followsCursor != FALSE);
         shellShown = true;
+    }
+    // スクリーンリーダーを使う設定のときは，選んでいる候補などを読み上げてもらう(候補ウィンドウと同じ文．変わったときだけ)
+    if (screenReader()) {
+        shell->announce(hajime_bridge_popup_announcement(bridge));
     }
     // モード表示は，出しておく時間が過ぎたら消す
     const uint32_t wake = hajime_bridge_popup_wake_after(bridge);
@@ -796,6 +801,7 @@ void pressedInShell(double x, double y) {
 
 constexpr const char *INTERFACE_SCHEMA = "org.gnome.desktop.interface";
 constexpr const char *ACCESSIBILITY_SCHEMA = "org.gnome.desktop.a11y.interface";
+constexpr const char *READER_SCHEMA = "org.gnome.desktop.a11y.applications";
 
 // schema が入っていて key を持つなら，その設定を開く．無ければ nullptr(g_settings_new は，無い schema で止まる)
 GSettings *settingsWith(const char *schema, const char *key) {
@@ -812,6 +818,12 @@ GSettings *settingsWith(const char *schema, const char *key) {
 
 GSettings *interfaceSettings = nullptr;
 GSettings *accessibilitySettings = nullptr;
+GSettings *readerSettings = nullptr;
+
+// スクリーンリーダーを使う設定か(GNOME の screen-reader-enabled)
+bool screenReader() {
+    return readerSettings != nullptr && g_settings_get_boolean(readerSettings, "screen-reader-enabled") != FALSE;
+}
 
 // デスクトップの外観(ダーク，コントラストを上げる設定)を，絵を描く層に伝える
 void applyAppearance() {
@@ -877,6 +889,7 @@ void enableExtensionOnce() {
 void watchAppearance() {
     interfaceSettings = settingsWith(INTERFACE_SCHEMA, "color-scheme");
     accessibilitySettings = settingsWith(ACCESSIBILITY_SCHEMA, "high-contrast");
+    readerSettings = settingsWith(READER_SCHEMA, "screen-reader-enabled");
     if (interfaceSettings != nullptr) {
         g_signal_connect(interfaceSettings, "changed::color-scheme", G_CALLBACK(+[](GSettings *, gchar *, gpointer) { applyAppearance(); }), nullptr);
     }

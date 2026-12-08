@@ -97,6 +97,13 @@ void ShellPopup::begin() {
     g_dbus_proxy_call(proxy_, "Begin", nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, nullptr, nullptr, nullptr);
 }
 
+void ShellPopup::announce(const char *text) {
+    if (proxy_ == nullptr || text == nullptr || text[0] == '\0') {
+        return;
+    }
+    g_dbus_proxy_call(proxy_, "Announce", g_variant_new("(s)", text), G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, nullptr, nullptr, nullptr);
+}
+
 void ShellPopup::hide() {
     if (proxy_ == nullptr) {
         return;

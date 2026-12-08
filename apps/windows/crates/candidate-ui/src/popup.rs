@@ -11,6 +11,7 @@
 //! - 出し始めのフェード・窓の大きさの動き・重ね変わりはしない(キーのたびに 1 回だけ描く)
 //! - 続く語句の予測の窓と，修飾キーを押し続けて出す案内は出さない
 
+use crate::announce::{self, Announcer};
 use crate::app::render::Renderer;
 use crate::app::steady::Steady;
 use crate::scene::{self, Look, Scene, Surround};
@@ -71,6 +72,8 @@ pub struct Popup {
     look: SystemLook,
     /// 最後に描いた場面と拡大率．同じものは描き直さない
     drawn: Option<(Scene, u32)>,
+    /// 同じ文を続けて読み上げさせない
+    announcer: Announcer,
 }
 
 impl Popup {
@@ -89,6 +92,7 @@ impl Popup {
             steady: Steady::default(),
             look: SystemLook::default(),
             drawn: None,
+            announcer: Announcer::default(),
         })
     }
 
@@ -157,6 +161,30 @@ impl Popup {
         self.content = Content::Hidden;
         self.prediction = None;
         self.steady.reset();
+        self.announcer.reset();
+    }
+
+    /// 今の中身をスクリーンリーダーに読み上げてもらう文(候補ウィンドウと同じ文: 選んでいる候補・注目している文節・案内・予測)．
+    /// 前に返した文と同じか，読み上げるものが無ければ None．何も出していなければ，次に同じ文でも読み上げ直す
+    pub fn announcement(&mut self) -> Option<String> {
+        let text = match &self.content {
+            Content::Candidates(list) => announce::candidates(list),
+            Content::BranchMap(map) => announce::branch_map(map),
+            Content::Note(note) => Some(note.text.clone()),
+            Content::Mode(..) => None,
+            Content::Hidden => match &self.prediction {
+                Some(prediction) => Some(strings::prediction(&format!(
+                    "{}{}",
+                    prediction.typed, prediction.completion
+                ))),
+                None => {
+                    self.announcer.reset();
+                    None
+                }
+            },
+        };
+        text.as_ref()?;
+        self.announcer.next(text)
     }
 
     /// モード表示を出しているとき，消すまでの残りの時間．その時間のあとに render を呼び直してもらう
@@ -497,5 +525,24 @@ mod tests {
         picture(popup.render(1, false, now));
         popup.clear();
         assert_eq!(popup.render(1, false, now), Shown::Hidden);
+    }
+
+    #[test]
+    fn 読み上げる文は_変わったときだけ返し_消したあとは読み上げ直す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        assert_eq!(popup.announcement(), None);
+        let show = || UiCommand::ShowBranchMap {
+            map: sample::branch(),
+            anchor: None,
+        };
+        popup.apply(show(), now);
+        let first = popup.announcement();
+        assert!(first.is_some());
+        assert_eq!(popup.announcement(), None);
+        popup.apply(UiCommand::Hide, now);
+        assert_eq!(popup.announcement(), None);
+        popup.apply(show(), now);
+        assert_eq!(popup.announcement(), first);
     }
 }
