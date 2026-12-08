@@ -148,6 +148,35 @@ pub fn work_area_at(x: i32, y: i32) -> Option<ScreenRect> {
     }
 }
 
+/// ポインタの今の位置(画面の上のデバイスのピクセル)．分からなければ None
+pub fn pointer_position() -> Option<(i32, i32)> {
+    // SAFETY: init のあとに UI のスレッドで呼ぶ．返った席とポインタは GDK が持つ．書き込み先はこの関数の変数
+    unsafe {
+        let display = sys::gdk_display_get_default();
+        if display.is_null() {
+            return None;
+        }
+        let seat = sys::gdk_display_get_default_seat(display);
+        if seat.is_null() {
+            return None;
+        }
+        let device = sys::gdk_seat_get_pointer(seat);
+        if device.is_null() {
+            return None;
+        }
+        let (mut x, mut y) = (0, 0);
+        sys::gdk_device_get_position(device, std::ptr::null_mut(), &mut x, &mut y);
+        // GDK の座標はアプリのピクセル．ポインタのある画面の倍率を掛けてデバイスのピクセルにする
+        let monitor = sys::gdk_display_get_monitor_at_point(display, x, y);
+        let factor = if monitor.is_null() {
+            1
+        } else {
+            sys::gdk_monitor_get_scale_factor(monitor).max(1)
+        };
+        Some((x * factor, y * factor))
+    }
+}
+
 /// 押している修飾キー(Shift・Ctrl・Alt)
 pub fn held_modifiers() -> (bool, bool, bool) {
     // SAFETY: init のあとに UI のスレッドで呼ぶ
@@ -326,12 +355,43 @@ pub fn on_appearance_changed(callback: fn()) {
 /// 窓の中を押したときに呼ぶ関数(窓の中のデバイスのピクセル)
 type Press = Box<dyn Fn(i32, i32)>;
 
+/// ポインタの動き
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PointerEvent {
+    /// 窓の中で動いた(窓の中のデバイスのピクセル)
+    Move(i32, i32),
+    /// 窓の外に出た
+    Leave,
+    /// ホイールを回した目盛りの数(奥へ回すと正．細かく回せるホイールやタッチパッドは端数になる)
+    Wheel(f32),
+}
+
+type Pointer = Box<dyn Fn(PointerEvent)>;
+
+/// 窓の上でのポインタの形(手書きの窓の枠をつかんで大きさを変えられることを示す)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cursor {
+    Default,
+    /// 左右に広げる
+    ResizeHorizontal,
+    /// 上下に広げる
+    ResizeVertical,
+    /// 左上と右下の角
+    ResizeDiagonalDown,
+    /// 右上と左下の角
+    ResizeDiagonalUp,
+}
+
 /// 窓が持つ，描いた絵と押したときに呼ぶ関数．窓と同じだけ生きる(窓はプロセスが終わるまで持つので，解放しない)
 struct PopupState {
     /// 最後に描いた絵(デバイスのピクセル)
     picture: RefCell<Option<ImageSurface>>,
     /// 窓の中を押した(窓の中のデバイスのピクセル)
     press: RefCell<Option<Press>>,
+    /// 押していた左のボタンを離した(手書きの窓が使う)．押したまま窓の外へ出て離しても届く(窓の外の位置は負や窓より大きい値になる)
+    release: RefCell<Option<Press>>,
+    /// ポインタが窓の中で動いた・窓の外に出た・ホイールを回した(パレットと手書きの窓が使う)
+    pointer: RefCell<Option<Pointer>>,
     /// 合成(透ける窓)の無い画面では，絵の透けたところを窓の形から抜く
     shaped: Cell<bool>,
 }
@@ -386,6 +446,12 @@ impl Popup {
                 if !read || button != 1 {
                     return 0;
                 }
+                // 続けて素早く押すと，GDK は押した知らせのほかに「2 度押した」「3 度押した」の知らせも同じ合図で送る．
+                // 押した回数より多く呼ばないよう，押した知らせだけを受ける(手書きの点や短い線を続けて書いても，線を余分に始めない)
+                // SAFETY: event は合図のあいだ有効
+                if unsafe { sys::gdk_event_get_event_type(event) } != sys::GDK_BUTTON_PRESS {
+                    return 1;
+                }
                 // SAFETY: widget は合図を出した窓
                 let factor = f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
                 if let Some(callback) = state.press.borrow().as_ref() {
@@ -394,9 +460,106 @@ impl Popup {
                 1
             })
         }
+        unsafe extern "C" fn release(
+            widget: *mut sys::GtkWidget,
+            event: *mut sys::GdkEvent,
+            data: sys::gpointer,
+        ) -> sys::gboolean {
+            guarded(0, || {
+                // SAFETY: data は new が渡した PopupState．event は合図のあいだ有効
+                let state = unsafe { &*(data as *const PopupState) };
+                let (mut x, mut y, mut button) = (0.0, 0.0, 0);
+                // SAFETY: 書き込み先はこの関数の変数
+                let read = unsafe {
+                    sys::gdk_event_get_coords(event, &mut x, &mut y) != 0
+                        && sys::gdk_event_get_button(event, &mut button) != 0
+                };
+                if !read || button != 1 {
+                    return 0;
+                }
+                // SAFETY: widget は合図を出した窓
+                let factor = f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
+                if let Some(callback) = state.release.borrow().as_ref() {
+                    callback((x * factor).round() as i32, (y * factor).round() as i32);
+                }
+                1
+            })
+        }
+        unsafe extern "C" fn pointer(
+            widget: *mut sys::GtkWidget,
+            event: *mut sys::GdkEvent,
+            data: sys::gpointer,
+        ) -> sys::gboolean {
+            guarded(0, || {
+                // SAFETY: data は new が渡した PopupState．event は合図のあいだ有効
+                let state = unsafe { &*(data as *const PopupState) };
+                let (mut x, mut y) = (0.0, 0.0);
+                // SAFETY: 書き込み先はこの関数の変数
+                if unsafe { sys::gdk_event_get_coords(event, &mut x, &mut y) } == 0 {
+                    return 0;
+                }
+                // SAFETY: widget は合図を出した窓
+                let factor = f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
+                if let Some(callback) = state.pointer.borrow().as_ref() {
+                    callback(PointerEvent::Move(
+                        (x * factor).round() as i32,
+                        (y * factor).round() as i32,
+                    ));
+                }
+                0
+            })
+        }
+        unsafe extern "C" fn leave(
+            _widget: *mut sys::GtkWidget,
+            _event: *mut sys::GdkEvent,
+            data: sys::gpointer,
+        ) -> sys::gboolean {
+            guarded(0, || {
+                // SAFETY: data は new が渡した PopupState
+                let state = unsafe { &*(data as *const PopupState) };
+                if let Some(callback) = state.pointer.borrow().as_ref() {
+                    callback(PointerEvent::Leave);
+                }
+                0
+            })
+        }
+        unsafe extern "C" fn scroll(
+            _widget: *mut sys::GtkWidget,
+            event: *mut sys::GdkEvent,
+            data: sys::gpointer,
+        ) -> sys::gboolean {
+            guarded(0, || {
+                // SAFETY: data は new が渡した PopupState．event は合図のあいだ有効
+                let state = unsafe { &*(data as *const PopupState) };
+                let (mut dx, mut dy, mut direction) = (0.0, 0.0, 0);
+                // 細かく回せるホイールとタッチパッドは回した量，ふつうのホイールは向きで届く．下へ回すと正なので，奥(上)を正にする
+                // SAFETY: 書き込み先はこの関数の変数
+                let notches = unsafe {
+                    if sys::gdk_event_get_scroll_deltas(event, &mut dx, &mut dy) != 0 {
+                        -dy as f32
+                    } else if sys::gdk_event_get_scroll_direction(event, &mut direction) != 0 {
+                        match direction {
+                            sys::GDK_SCROLL_UP => 1.0,
+                            sys::GDK_SCROLL_DOWN => -1.0,
+                            _ => 0.0,
+                        }
+                    } else {
+                        0.0
+                    }
+                };
+                if notches != 0.0 {
+                    if let Some(callback) = state.pointer.borrow().as_ref() {
+                        callback(PointerEvent::Wheel(notches));
+                    }
+                }
+                1
+            })
+        }
         let state: &'static PopupState = Box::leak(Box::new(PopupState {
             picture: RefCell::new(None),
             press: RefCell::new(None),
+            release: RefCell::new(None),
+            pointer: RefCell::new(None),
             shaped: Cell::new(false),
         }));
         // SAFETY: init のあとに UI のスレッドで呼ぶ．作った窓は GTK が持ち，プロセスが終わるまで消さない．
@@ -418,7 +581,15 @@ impl Popup {
                 }
                 state.shaped.set(sys::gdk_screen_is_composited(screen) == 0);
             }
-            sys::gtk_widget_add_events(widget, sys::GDK_BUTTON_PRESS_MASK);
+            sys::gtk_widget_add_events(
+                widget,
+                sys::GDK_BUTTON_PRESS_MASK
+                    | sys::GDK_BUTTON_RELEASE_MASK
+                    | sys::GDK_POINTER_MOTION_MASK
+                    | sys::GDK_LEAVE_NOTIFY_MASK
+                    | sys::GDK_SCROLL_MASK
+                    | sys::GDK_SMOOTH_SCROLL_MASK,
+            );
             let data = state as *const PopupState as sys::gpointer;
             sys::g_signal_connect_data(
                 widget.cast(),
@@ -450,6 +621,27 @@ impl Popup {
                 None,
                 0,
             );
+            type EventHandler = unsafe extern "C" fn(
+                *mut sys::GtkWidget,
+                *mut sys::GdkEvent,
+                sys::gpointer,
+            ) -> sys::gboolean;
+            let handlers: [(&CStr, EventHandler); 4] = [
+                (c"button-release-event", release),
+                (c"motion-notify-event", pointer),
+                (c"leave-notify-event", leave),
+                (c"scroll-event", scroll),
+            ];
+            for (signal, handler) in handlers {
+                sys::g_signal_connect_data(
+                    widget.cast(),
+                    signal.as_ptr(),
+                    std::mem::transmute::<EventHandler, sys::GCallback>(handler),
+                    data,
+                    None,
+                    0,
+                );
+            }
             sys::gtk_widget_realize(widget);
             Some(Self { widget, state })
         }
@@ -458,6 +650,74 @@ impl Popup {
     /// 窓の中を押したときに呼ぶ関数(窓の中のデバイスのピクセル)
     pub fn on_press(&self, callback: impl Fn(i32, i32) + 'static) {
         *self.state.press.borrow_mut() = Some(Box::new(callback));
+    }
+
+    /// 押していた左のボタンを離したときに呼ぶ関数(窓の中のデバイスのピクセル．窓の外で離すと，窓の外の位置になる)．
+    /// X は，窓の中で押したボタンを離すまで，ポインタの動きと離した知らせをその窓に届ける
+    pub fn on_release(&self, callback: impl Fn(i32, i32) + 'static) {
+        *self.state.release.borrow_mut() = Some(Box::new(callback));
+    }
+
+    /// 窓の上でのポインタの形を変える
+    pub fn set_cursor(&self, cursor: Cursor) {
+        // CSS の cursor の名前(GDK が X のカーソルに引き当てる)
+        let name = match cursor {
+            Cursor::Default => c"default",
+            Cursor::ResizeHorizontal => c"ew-resize",
+            Cursor::ResizeVertical => c"ns-resize",
+            Cursor::ResizeDiagonalDown => c"nwse-resize",
+            Cursor::ResizeDiagonalUp => c"nesw-resize",
+        };
+        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある．作ったカーソルは窓が参照を持つので，渡したあと unref する
+        unsafe {
+            let window = sys::gtk_widget_get_window(self.widget);
+            let display = sys::gdk_display_get_default();
+            if window.is_null() || display.is_null() {
+                return;
+            }
+            let cursor = sys::gdk_cursor_new_from_name(display, name.as_ptr());
+            // 名前のカーソルがテーマに無ければ NULL(窓の既定のカーソルに戻る)
+            sys::gdk_window_set_cursor(window, cursor);
+            if !cursor.is_null() {
+                sys::g_object_unref(cursor.cast());
+            }
+        }
+    }
+
+    /// 窓の左上(画面の上のデバイスのピクセル)．分からなければ None
+    pub fn origin(&self) -> Option<(i32, i32)> {
+        let (mut left, mut top) = (0, 0);
+        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある．書き込み先はこの関数の変数
+        unsafe {
+            let window = sys::gtk_widget_get_window(self.widget);
+            if window.is_null() {
+                return None;
+            }
+            sys::gdk_window_get_origin(window, &mut left, &mut top);
+        }
+        let factor = self.scale_factor();
+        Some((left * factor, top * factor))
+    }
+
+    /// ポインタが窓の中で動いた・外に出た・ホイールを回したときに呼ぶ関数
+    pub fn on_pointer(&self, callback: impl Fn(PointerEvent) + 'static) {
+        *self.state.pointer.borrow_mut() = Some(Box::new(callback));
+    }
+
+    /// ポインタの今の位置(窓の中のデバイスのピクセル)．分からなければ None
+    pub fn pointer_position(&self) -> Option<(i32, i32)> {
+        let (x, y) = pointer_position()?;
+        let (mut left, mut top) = (0, 0);
+        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある．書き込み先はこの関数の変数
+        unsafe {
+            let window = sys::gtk_widget_get_window(self.widget);
+            if window.is_null() {
+                return None;
+            }
+            sys::gdk_window_get_origin(window, &mut left, &mut top);
+        }
+        let factor = self.scale_factor();
+        Some((x - left * factor, y - top * factor))
     }
 
     /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す

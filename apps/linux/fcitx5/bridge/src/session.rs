@@ -144,17 +144,15 @@ impl Session {
     }
 
     pub fn wake(&mut self, context: FieldContext) -> Output {
-        // 遅れた返事を待っているだけなら，エンジンに尋ねずに届いた分を反映する
+        // 遅れた返事を待っているあいだは，エンジンに尋ねずに届いた分だけを反映して返す．
+        // 続けて wake を送ると，その結果で，いま反映した確定や入力中の文字を取りこぼす
         if !self.late.is_empty() {
             let mut output = Output::default();
             self.apply_late(&mut output, Duration::ZERO);
             if !self.late.is_empty() {
                 output.wake_after = Some(LATE_POLL_MILLISECONDS);
-                return output;
             }
-            if output.wake_after.is_some() {
-                return output;
-            }
+            return output;
         }
         self.request(RESPONSE_TIMEOUT, |session| RequestBody::Wake {
             session,
@@ -426,5 +424,106 @@ mod tests {
         assert_eq!(preedit.cursor_bytes(), "今日は𠮷".len());
         preedit.caret = Some(100);
         assert_eq!(preedit.cursor_bytes(), preedit.text().len());
+    }
+
+    /// 決まった返事を返すエンジンの代わり．キーの返事だけ delay 遅らせ，確定の文字を返す
+    fn late_engine(delay: Duration) -> Rc<EngineClient> {
+        use ipc::framing::{read_message, write_message};
+        use ipc::{Request, Response, SessionState, PROTOCOL_VERSION};
+        let (client, mut server) = std::os::unix::net::UnixStream::pair().unwrap();
+        std::thread::spawn(move || {
+            let state = || SessionState {
+                mode: InputMode::Japanese,
+                is_composing: false,
+                consumed_keys: Vec::new(),
+                wake_after_milliseconds: None,
+                preceding_text_length: None,
+                keyboard_layout: None,
+            };
+            while let Ok(request) = read_message::<_, Request>(&mut server) {
+                let body = match request.body {
+                    RequestBody::Hello { .. } => ResponseBody::Hello {
+                        protocol_version: PROTOCOL_VERSION,
+                    },
+                    RequestBody::OpenSession => ResponseBody::SessionOpened {
+                        session: 1,
+                        state: state(),
+                    },
+                    RequestBody::Key { .. } => {
+                        std::thread::sleep(delay);
+                        ResponseBody::Edit {
+                            handled: true,
+                            operations: vec![EditOperation::Commit {
+                                text: "かな".into(),
+                            }],
+                            state: state(),
+                        }
+                    }
+                    _ => ResponseBody::Edit {
+                        handled: true,
+                        operations: Vec::new(),
+                        state: state(),
+                    },
+                };
+                let response = Response {
+                    id: request.id,
+                    body,
+                };
+                if write_message(&mut server, &response).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut stream = Some(client);
+        Rc::new(
+            EngineClient::start_with(move || {
+                stream
+                    .take()
+                    .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotConnected))
+            })
+            .unwrap(),
+        )
+    }
+
+    fn context() -> FieldContext {
+        FieldContext {
+            application_id: None,
+            is_secure: false,
+            preceding_text: None,
+            caret: None,
+            can_replace_preceding_text: None,
+            can_show_menu: None,
+            can_request_word_registration: None,
+        }
+    }
+
+    #[test]
+    fn 遅れて届いた返事の確定は_次の_wake_で取りこぼさずに返す() {
+        // キーの返事を待つ時間(50ms)より遅い返事
+        let mut session = Session::new(late_engine(Duration::from_millis(200)), Display::Window);
+        let input = KeyInput {
+            key: Key::Enter,
+            modifiers: ipc::Modifiers {
+                shift: false,
+                control: false,
+                alt: false,
+            },
+            key_label: None,
+            is_keypad: false,
+        };
+        let output = session.key(input, context());
+        // 間に合わなかったキーは受け取ったことにして，あとで見に来てもらう
+        assert!(output.handled);
+        assert!(output.commit.is_empty());
+        assert_eq!(output.wake_after, Some(LATE_POLL_MILLISECONDS));
+        // 届く前の wake は，まだ待つ
+        let early = session.wake(context());
+        assert!(early.commit.is_empty());
+        assert_eq!(early.wake_after, Some(LATE_POLL_MILLISECONDS));
+        std::thread::sleep(Duration::from_millis(400));
+        // 届いたあとの wake で，確定の文字が返る(続けてエンジンに尋ねた結果で上書きしない)
+        let late = session.wake(context());
+        assert_eq!(late.commit, "かな");
+        assert_eq!(late.wake_after, None);
     }
 }

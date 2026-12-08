@@ -60,11 +60,19 @@ impl Bridge {
     pub fn new(engine: Option<&Path>) -> std::io::Result<Self> {
         if let Some(engine) = engine {
             // 起こせなくても入力は続ける(あとでつながれば使う)
-            let _ = std::process::Command::new(engine)
+            if let Ok(mut child) = std::process::Command::new(engine)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
-                .spawn();
+                .spawn()
+            {
+                // 終わったエンジン(もう動いていて，すぐ終わったものを含む)を引き取る．引き取らないと，終わったプロセスが残り続ける
+                let _ = std::thread::Builder::new()
+                    .name("hajime-engine-wait".into())
+                    .spawn(move || {
+                        let _ = child.wait();
+                    });
+            }
         }
         let client = Rc::new(EngineClient::start_unix(ipc::unix::socket_path("engine")?)?);
         let (notify, sender) = UnixStream::pair()?;

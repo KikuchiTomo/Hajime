@@ -4,6 +4,8 @@
 #
 # 使い方: tools/linux/e2e/run.sh <配布物を集めたフォルダ(stage.sh の出力)> <アドオンを入れたフォルダ(DESTDIR)> <画面を書き出すフォルダ>
 #         tools/linux/e2e/run.sh --installed <画面を書き出すフォルダ>   パッケージで入れたものを確かめる
+#   HAJIME_E2E_FRAMEWORK  入力の枠組み(fcitx5 か ibus．既定は fcitx5)
+#   HAJIME_IBUS_ENGINE    入れていない IBus のエンジン(ibus-engine-hajime)の場所．IBus で確かめるときに渡す
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$1" = "--installed" ]; then
@@ -17,6 +19,7 @@ else
 fi
 mkdir -p "$shots"
 shots=$(cd "$shots" && pwd)
+framework=${HAJIME_E2E_FRAMEWORK:-fcitx5}
 
 work=$(mktemp -d)
 export HOME=$work/home XDG_RUNTIME_DIR=$work/run XDG_CONFIG_HOME=$work/config XDG_DATA_HOME=$work/data XDG_CACHE_HOME=$work/cache
@@ -43,33 +46,74 @@ if [ -n "$addon" ]; then
   export FCITX_ADDON_DIRS="$libdir:$(pkg-config --variable=libdir Fcitx5Core)/fcitx5"
   export XDG_DATA_DIRS="$addon/usr/share:/usr/local/share:/usr/share"
 fi
-export DISPLAY=:99 GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx NO_AT_BRIDGE=1
+export DISPLAY=:99 NO_AT_BRIDGE=1
+if [ "$framework" = ibus ]; then
+  export GTK_IM_MODULE=ibus XMODIFIERS=@im=ibus
+else
+  export GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
+fi
 
+# 起動したプロセスは番号を覚えておいて止める(シェルによっては，終わるときに jobs -p が何も返さない)．
+# 止め残すと，続けて動かす次の試験(IBus)が前の試験の入力欄と混ざる
+pids=
+started() { pids="$pids $!"; }
 cleanup() {
-  kill $(jobs -p) 2>/dev/null || true
+  if [ "$framework" = ibus ]; then ibus exit >/dev/null 2>&1 || true; fi
+  # エンジンは Fcitx 5 のアドオンや IBus のエンジンが起動し直すことがあるので，枠組みを止めてから名前でも止める
+  kill $pids 2>/dev/null || true
+  pkill -u "$(id -u)" -f "$stage/hajime-" 2>/dev/null || true
+  if [ -n "${DBUS_SESSION_BUS_PID:-}" ]; then kill "$DBUS_SESSION_BUS_PID" 2>/dev/null || true; fi
+  sleep 1
   # 終わりかけの Fcitx 5 が設定を書くことがあるので，消せなくても試験の結果は変えない
   rm -rf "$work" 2>/dev/null || true
 }
 trap cleanup EXIT
 
 Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &
+started
 sleep 1
 eval "$(dbus-launch --sh-syntax)"
 openbox >/dev/null 2>&1 &
+started
 # エンジンは，アドオンが起こす(HAJIME_ENGINE_PATH)．ここでは先に起こして，モデルを読み終えるのを待つ
 "$stage/hajime-engine-host" 2>"$work/engine.log" &
-fcitx5 --disable=wayland,waylandim -D >"$work/fcitx.log" 2>&1 &
-sleep 3
+started
+if [ "$framework" = ibus ]; then
+  ibus-daemon --daemonize --replace --panel disable >"$work/fcitx.log" 2>&1
+  sleep 2
+  # 入れていないエンジンは，手で起動して IBus に登録する(入れてあれば，IBus が起動する)
+  if [ -n "${HAJIME_IBUS_ENGINE:-}" ]; then
+    "$HAJIME_IBUS_ENGINE" >>"$work/fcitx.log" 2>&1 &
+    started
+    sleep 1
+  fi
+else
+  fcitx5 --disable=wayland,waylandim -D >"$work/fcitx.log" 2>&1 &
+  started
+  sleep 3
+fi
 python3 "$here/editor.py" "$work/text" &
+started
 sleep 2
 xdotool search --name hajime-e2e windowactivate --sync
-fcitx5-remote -o
+if [ "$framework" = ibus ]; then
+  # 切り替えられても 0 でない値で終わることがあるので，切り替わったかは今のエンジンの名前で確かめる
+  ibus engine hajime >/dev/null 2>&1 || true
+  sleep 1
+  [ "$(ibus engine 2>/dev/null)" = hajime ] || { echo "IBus のエンジンを Hajime IME に切り替えられません" >&2; exit 1; }
+else
+  fcitx5-remote -o
+fi
 
 shot() { import -window root "$shots/$1.png"; }
 text() { cat "$work/text" 2>/dev/null || true; }
 fail() {
   echo "失敗: $1" >&2
   shot failure
+  # 少し待ってからもう一度撮る(反映が遅れただけか，届いていないのかを見分ける)
+  sleep 2
+  shot failure-later
+  echo "2 秒後の文字: $(text | tail -n 1)" >&2
   tail -20 "$work/fcitx.log" >&2
   # エンジンの記録は llama.cpp の読み込みの行が多いので，それを除いて出す(入力の中身は書かれない)
   grep -v '^llama\|^ggml\|^load\|^print_info\|^init\|^llm_\|^sched\|^graph\|^common\|^create_tensor\|^done_get\|^set_abort\|^\.' "$work/engine.log" | tail -10 >&2

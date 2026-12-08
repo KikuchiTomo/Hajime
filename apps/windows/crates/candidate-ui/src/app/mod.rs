@@ -11,10 +11,10 @@ pub mod fonts;
 pub mod fonts;
 mod hold;
 #[cfg(windows)]
-mod link;
+pub(crate) mod link;
 #[cfg(target_os = "linux")]
 #[path = "linux/link.rs"]
-mod link;
+pub(crate) mod link;
 mod placement;
 #[cfg(all(debug_assertions, windows))]
 mod png;

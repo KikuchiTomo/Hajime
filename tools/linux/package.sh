@@ -39,18 +39,23 @@ swift build --package-path "$root/core" --scratch-path "$work/swift" -c release 
   --product hajime-engine-host -Xlinker "-L$work/llama" -Xlinker "-L$swift_lib"
 swift_bin=$(swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --show-bin-path)
 
-# 3. 候補ウィンドウ・設定の画面と Fcitx 5 のアドオン
+# 3. 候補ウィンドウ・設定の画面と，Fcitx 5 のアドオン・IBus のエンジン
 (cd "$root/apps/windows" && CARGO_TARGET_DIR="$work/target" cargo build --locked --release -p candidate-ui -p settings)
 cmake -S "$root/apps/linux/fcitx5" -B "$work/fcitx5" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
   -DHAJIME_ENGINE_PATH="$prefix/hajime-engine-host" -DHAJIME_VERSION="$version"
 cmake --build "$work/fcitx5"
+# IBus のエンジン(GNOME など，IBus を入力の枠組みにしているデスクトップで使う)
+cmake -S "$root/apps/linux/ibus" -B "$work/ibus" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+  -DHAJIME_PREFIX="$prefix" -DHAJIME_VERSION="$version"
+cmake --build "$work/ibus"
 
 # 4. 配布物の中身を集める
 LLAMA_DIR="$work/llama" MODELS_DIR="$models" RUST_TARGET_DIR="$work/target" SWIFT_BIN_DIR="$swift_bin" \
   "$root/tools/linux/stage.sh" "$work/stage"
 strip --strip-unneeded "$work/stage/hajime-candidate-ui" "$work/stage/hajime-settings" "$work/stage/hajime-engine-host"
 addon=$work/fcitx5/hajime.so
-strip --strip-unneeded "$addon"
+ibus=$work/ibus/ibus-engine-hajime
+strip --strip-unneeded "$addon" "$ibus"
 
 # distro ごとの置き場所に並べる．$1 は並べる先，$2 は Fcitx 5 のアドオンの置き場所，$3 はライセンスの置き場所
 layout() {
@@ -64,6 +69,8 @@ layout() {
   install -m 644 "$addon" "$tree$addon_dir/hajime.so"
   sed "s/@VERSION@/$version/" "$root/apps/linux/fcitx5/conf/addon.conf" > "$tree/usr/share/fcitx5/addon/hajime.conf"
   install -m 644 "$root/apps/linux/fcitx5/conf/inputmethod.conf" "$tree/usr/share/fcitx5/inputmethod/hajime.conf"
+  install -m 755 "$ibus" "$tree$prefix/ibus-engine-hajime"
+  install -D -m 644 "$work/ibus/hajime.xml" "$tree/usr/share/ibus/component/hajime.xml"
   # アプリの一覧から設定の画面を開けるようにする
   install -D -m 644 "$packaging/hajime-ime-settings.desktop" "$tree/usr/share/applications/hajime-ime-settings.desktop"
   for size in 48 128 256; do

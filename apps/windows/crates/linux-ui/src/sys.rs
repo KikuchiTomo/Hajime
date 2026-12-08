@@ -839,3 +839,62 @@ extern "C" {
         height: *mut c_int,
     );
 }
+
+// MARK: - ポインタの位置(パレットと手書きの窓)
+
+#[repr(C)]
+pub struct GdkSeat {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct GdkDevice {
+    _private: [u8; 0],
+}
+
+pub const GDK_SMOOTH_SCROLL_MASK: c_int = 1 << 23;
+
+#[link(name = "gdk-3")]
+extern "C" {
+    pub fn gdk_display_get_default_seat(display: *mut GdkDisplay) -> *mut GdkSeat;
+    pub fn gdk_seat_get_pointer(seat: *mut GdkSeat) -> *mut GdkDevice;
+    pub fn gdk_device_get_position(
+        device: *mut GdkDevice,
+        screen: *mut *mut GdkScreen,
+        x: *mut c_int,
+        y: *mut c_int,
+    );
+}
+
+// MARK: - 手書きの窓(候補の行の端を薄れさせる塗り・枠をつかむときのポインタの形)と，手書き認識(Zinnia)を実行時に読み込む口
+
+#[repr(C)]
+pub struct GdkCursor {
+    _private: [u8; 0],
+}
+
+pub const RTLD_NOW: c_int = 2;
+
+#[link(name = "cairo")]
+extern "C" {
+    pub fn cairo_pattern_create_linear(
+        x0: c_double,
+        y0: c_double,
+        x1: c_double,
+        y1: c_double,
+    ) -> *mut cairo_pattern_t;
+}
+
+#[link(name = "gdk-3")]
+extern "C" {
+    pub fn gdk_cursor_new_from_name(
+        display: *mut GdkDisplay,
+        name: *const c_char,
+    ) -> *mut GdkCursor;
+    pub fn gdk_window_set_cursor(window: *mut GdkWindow, cursor: *mut GdkCursor);
+}
+
+// dlfcn.h．Rust の標準ライブラリが libc(と古い glibc の libdl)をつないでいるので，つなぐ先は書かない
+extern "C" {
+    pub fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+    pub fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}

@@ -17,8 +17,8 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
         dpkg-dev fakeroot rpm lintian \
     && rm -rf /var/lib/apt/lists/*
 
-# 候補ウィンドウと設定の画面(GTK 3)の開発用ファイル
-RUN apt-get update && apt-get install --yes --no-install-recommends libgtk-3-dev at-spi2-core \
+# 候補ウィンドウと設定の画面(GTK 3)の開発用ファイルと，IBus のエンジンの開発用ファイル(通しの試験のために IBus そのものも入れる)
+RUN apt-get update && apt-get install --yes --no-install-recommends libgtk-3-dev at-spi2-core libibus-1.0-dev ibus ibus-gtk3 \
     && rm -rf /var/lib/apt/lists/*
 
 # Rust は利用者ごとの場所ではなく共通の場所に入れ，どの利用者の番号で動かしても使えるようにする

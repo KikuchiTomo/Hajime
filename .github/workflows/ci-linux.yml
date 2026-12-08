@@ -124,7 +124,7 @@ jobs:
             apps/windows/target
           key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
 
-  # Fcitx 5 のアドオン(apps/linux/fcitx5)．Rust の橋渡しのテストと，Fcitx 5 の開発用ファイルでのビルド・配置を確かめる
+  # Fcitx 5 のアドオン(apps/linux/fcitx5)と IBus のエンジン(apps/linux/ibus)．Rust の橋渡しのテストと，開発用ファイルでのビルド・配置を確かめる
   fcitx5-linux:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-24.04
@@ -133,7 +133,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cmake g++ libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cmake g++ pkg-config libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev libibus-1.0-dev
       # Rust の版は bridge/rust-toolchain.toml で決まる(rustup が入れる)
       - working-directory: apps/linux/fcitx5/bridge
         run: |
@@ -151,3 +151,11 @@ jobs:
           test -n "$(find build/stage -path '*/fcitx5/inputmethod/hajime.conf')"
           # Fcitx 5 が呼ぶ入り口があり，橋渡しの関数が中に入っていること
           nm -D --defined-only "$(find build/stage -path '*/fcitx5/hajime.so')" | grep -q fcitx_addon_factory_instance
+      # IBus のエンジン(apps/linux/ibus)．同じ橋渡しを使う
+      - run: cmake -S apps/linux/ibus -B build/ibus -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+      - run: cmake --build build/ibus
+      - name: IBus のエンジンを決まった場所に配置できる
+        run: |
+          DESTDIR="$PWD/build/stage-ibus" cmake --install build/ibus
+          test -x build/stage-ibus/usr/lib/hajime-ime/ibus-engine-hajime
+          grep -q '<name>hajime</name>' build/stage-ibus/usr/share/ibus/component/hajime.xml
