@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.5.3/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -69,6 +69,33 @@ test-zenzai-linux:
 	@dictionary=; if [ -d "$(BUNDLED_DICTIONARY)" ]; then dictionary="HAJIME_BUNDLED_DICTIONARY=$(abspath $(BUNDLED_DICTIONARY))"; fi; \
 	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
 	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" swift test --package-path core -c release $(LINUX_SWIFT_FLAGS) --filter HajimeEngineTests
+
+# エンジン・候補ウィンドウ・Fcitx 5 のアドオンを Release でビルドする
+LINUX_BUILD ?= $(CURDIR)/build/linux
+build-linux:
+	swift build --package-path core -c release $(LINUX_SWIFT_FLAGS)
+	cd apps/windows && cargo build --locked --release -p candidate-ui
+	cmake -S apps/linux/fcitx5 -B "$(LINUX_BUILD)/fcitx5" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+	cmake --build "$(LINUX_BUILD)/fcitx5"
+
+# 配布物の中身を集める．エンジンと候補ウィンドウとモデルは $(LINUX_BUILD)/stage，Fcitx 5 のアドオンは $(LINUX_BUILD)/root(/usr の下の配置)
+stage-linux: build-linux
+	LLAMA_DIR="$(LLAMA_DIR)" MODELS_DIR="$(MODELS_DIR)" tools/linux/stage.sh "$(LINUX_BUILD)/stage"
+	rm -rf "$(LINUX_BUILD)/root"
+	DESTDIR="$(LINUX_BUILD)/root" cmake --install "$(LINUX_BUILD)/fcitx5"
+
+# 仮想の画面(Xvfb)で Fcitx 5・エンジン・候補ウィンドウ・GTK の入力欄を動かし，打鍵から確定までを通しで確かめる．画面は $(LINUX_BUILD)/e2e に書き出す
+e2e-linux: stage-linux
+	tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e"
+
+# 配布物(.deb・.rpm・Arch 向けの tar と PKGBUILD)を，ビルド用の環境(Ubuntu 22.04 の Docker)の中で作る．出力は build/linux-package/dist
+package-linux:
+	tools/linux/package-in-docker.sh "$(CURDIR)/build/linux-package/dist"
+
+# 作った配布物を distro のコンテナに入れて，通しの試験を動かす．DISTRO=ubuntu-22.04|ubuntu-24.04|debian-12|fedora|archlinux
+DISTRO ?= ubuntu-24.04
+verify-linux:
+	tools/linux/verify_package.sh "$(DISTRO)" "$(CURDIR)/build/linux-package/dist" "$(CURDIR)/build/linux-package/shots-$(DISTRO)"
 
 # 公式サイト(apps/docs-site)．出力先は make site SITE_OUT=<ディレクトリ> で変えられる
 SITE_OUT ?= $(CURDIR)/apps/docs-site/public

@@ -1,16 +1,22 @@
 #include "engine.h"
 
+#include <algorithm>
 #include <ctime>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 #include <fcitx-utils/key.h>
 #include <fcitx-utils/keysym.h>
 #include <fcitx-utils/log.h>
+#include <fcitx-utils/utf8.h>
 #include <fcitx/candidatelist.h>
 #include <fcitx/inputpanel.h>
+#include <fcitx/statusarea.h>
+#include <fcitx/surroundingtext.h>
 #include <fcitx/text.h>
 #include <fcitx/userinterface.h>
+#include <fcitx/userinterfacemanager.h>
 
 #ifndef HAJIME_ENGINE_PATH
 #error "HAJIME_ENGINE_PATH(エンジンの実行ファイルの場所)を CMake で渡してください"
@@ -28,9 +34,16 @@ struct KeyCode {
 
 bool isKeypad(fcitx::KeySym sym) { return sym >= FcitxKey_KP_Space && sym <= FcitxKey_KP_9; }
 
+// JIS 配列の ¥ キーのキーの番号(evdev の KEY_YEN に X11 の 8 を足したもの)．このキーは，日本語の配列では「\」の字を出す
+constexpr int JIS_YEN_KEYCODE = 132;
+
 // Fcitx 5 のキーを，エンジンのキー(hajime_bridge.h の HajimeKeyKind)にする．エンジンが扱わないキー(修飾キーだけなど)は nullopt
 std::optional<KeyCode> keyCode(const fcitx::Key &key) {
     const fcitx::KeySym sym = key.sym();
+    // ¥ キーは，出す字(\・|)ではなくキーの位置で見分ける(R-04．「ろ」のキーも「\」を出すため)
+    if (key.code() == JIS_YEN_KEYCODE && (sym == FcitxKey_backslash || sym == FcitxKey_bar || sym == FcitxKey_yen)) {
+        return KeyCode{HAJIME_KEY_YEN, {}};
+    }
     switch (sym) {
     case FcitxKey_space:
     case FcitxKey_KP_Space:
@@ -118,10 +131,70 @@ uint32_t modifiers(const fcitx::Key &key) {
 }
 
 // パスワードなどの欄では，エンジンは前の文字列を読まず，学習もしない
-int isSecure(fcitx::InputContext *inputContext) {
+bool isSecure(fcitx::InputContext *inputContext) {
     const auto flags = inputContext->capabilityFlags();
-    return flags.test(fcitx::CapabilityFlag::Password) || flags.test(fcitx::CapabilityFlag::Sensitive) ? 1 : 0;
+    return flags.test(fcitx::CapabilityFlag::Password) || flags.test(fcitx::CapabilityFlag::Sensitive);
 }
+
+HajimeRect toRect(const fcitx::Rect &rect) {
+    return HajimeRect{rect.left(), rect.top(), std::max(rect.width(), 1), std::max(rect.height(), 1)};
+}
+
+bool sameRect(const std::optional<HajimeRect> &left, const HajimeRect &right) {
+    return left && left->x == right.x && left->y == right.y && left->width == right.width && left->height == right.height;
+}
+
+// 入力位置の前の文字(最後の length 字)．読めない欄・パスワードなどの欄では空
+std::string precedingText(fcitx::InputContext *inputContext, uint32_t length) {
+    if (length == 0 || isSecure(inputContext) || !inputContext->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) {
+        return {};
+    }
+    const auto &surrounding = inputContext->surroundingText();
+    if (!surrounding.isValid()) {
+        return {};
+    }
+    const std::string &text = surrounding.text();
+    // 選んでいる範囲があれば，その頭までを前の文字とする
+    const size_t end = std::min<size_t>(std::min(surrounding.cursor(), surrounding.anchor()), fcitx::utf8::length(text));
+    const size_t start = end > length ? end - length : 0;
+    const auto from = fcitx::utf8::nextNChar(text.begin(), start);
+    const auto to = fcitx::utf8::nextNChar(text.begin(), end);
+    return std::string(from, to);
+}
+
+// 入力先で選んでいる文字(最大 maximum 字)．選んでいない・読めない・長すぎるなら空
+std::string selectedText(fcitx::InputContext *inputContext, uint32_t maximum) {
+    if (isSecure(inputContext) || !inputContext->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) {
+        return {};
+    }
+    const auto &surrounding = inputContext->surroundingText();
+    if (!surrounding.isValid()) {
+        return {};
+    }
+    std::string selected = surrounding.selectedText();
+    if (selected.empty() || fcitx::utf8::length(selected) > maximum) {
+        return {};
+    }
+    return selected;
+}
+
+// エンジンに渡す入力欄のようす．文字列と入力位置は，この値が生きているあいだ有効
+struct Field {
+    std::string program;
+    std::string preceding;
+    std::optional<HajimeRect> caret;
+    HajimeContext context{};
+
+    Field(fcitx::InputContext *inputContext, uint32_t precedingLength, std::optional<HajimeRect> anchor)
+        : program(inputContext->program()), preceding(precedingText(inputContext, precedingLength)), caret(anchor) {
+        context.application_id = program.c_str();
+        context.secure = isSecure(inputContext) ? 1 : 0;
+        context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
+        context.caret = caret ? &*caret : nullptr;
+    }
+    Field(const Field &) = delete;
+    Field &operator=(const Field &) = delete;
+};
 
 fcitx::TextFormatFlags format(uint32_t style) {
     switch (style) {
@@ -134,12 +207,29 @@ fcitx::TextFormatFlags format(uint32_t style) {
     }
 }
 
-// 候補はキーで選ぶ(エンジンが選んだ位置を受け取って出す)．マウスで押したときの選び方はまだ無い(ADR 0012)
+// Fcitx 5 の候補の一覧の 1 行．押すと，エンジンがキーで選んだのと同じに処理する
 class Candidate : public fcitx::CandidateWord {
 public:
-    explicit Candidate(const std::string &text) : fcitx::CandidateWord(fcitx::Text(text)) {}
-    void select(fcitx::InputContext *) const override {}
+    Candidate(Engine *engine, size_t index, const std::string &text, const std::string &comment) : engine_(engine), index_(index) {
+        fcitx::Text label(text);
+        if (!comment.empty()) {
+            label.append("  " + comment);
+        }
+        setText(std::move(label));
+    }
+    void select(fcitx::InputContext *inputContext) const override { engine_->choose(inputContext, index_); }
+
+private:
+    Engine *engine_;
+    size_t index_;
 };
+
+// 入力メニューの「単語の登録…」で，入力先で選んでいる文字として読む字数の上限(これより長ければ，語を入れずに登録の画面を開く)
+constexpr uint32_t MAXIMUM_REGISTRATION_LENGTH = 64;
+// 入力メニューの項目の数の上限(Windows の入力メニューの項目と区切りの線)
+constexpr size_t MAXIMUM_MENU_ITEMS = 12;
+// Caps Lock が効いているか
+bool capsLock(const fcitx::Key &key) { return key.states().test(fcitx::KeyState::CapsLock); }
 
 uint64_t after(uint32_t milliseconds) {
     return fcitx::now(CLOCK_MONOTONIC) + static_cast<uint64_t>(milliseconds) * 1000;
@@ -157,7 +247,8 @@ Engine::Engine(fcitx::Instance *instance) : instance_(instance) {
     if (fd >= 0) {
         panelEvent_ = instance_->eventLoop().addIOEvent(
             fd, fcitx::IOEventFlag::In, [this](fcitx::EventSourceIO *, int, fcitx::IOEventFlags) {
-                if (auto *inputContext = target_.get()) {
+                auto *inputContext = target_.get();
+                if (inputContext != nullptr && targetDisplay_ == HAJIME_DISPLAY_CLIENT) {
                     showPanel(inputContext);
                 } else {
                     hajime_bridge_load_panel(bridge_);
@@ -165,36 +256,143 @@ Engine::Engine(fcitx::Instance *instance) : instance_(instance) {
                 return true;
             });
     }
+    // 入力メニューの項目．Fcitx 5 には名前を付けて登録しておき，入力先に入るたびに今の設定に合わせて並べ直す
+    for (size_t index = 0; index < MAXIMUM_MENU_ITEMS; ++index) {
+        auto action = std::make_unique<fcitx::SimpleAction>();
+        action->connect<fcitx::SimpleAction::Activated>([this, index](fcitx::InputContext *inputContext) {
+            if (index < menuIds_.size() && inputContext != nullptr) {
+                selectMenu(inputContext, menuIds_[index]);
+            }
+        });
+        instance_->userInterfaceManager().registerAction("hajime-menu-" + std::to_string(index), action.get());
+        menuActions_.push_back(std::move(action));
+    }
+    // アプリがカーソルの位置を知らせ直したら，候補の窓を置く基準を知らせ直す(入力中の文字を書き換えたあと，位置はあとから届く)
+    cursorEvent_ = instance_->watchEvent(fcitx::EventType::InputContextCursorRectChanged, fcitx::EventWatcherPhase::Default,
+                                         [this](fcitx::Event &event) {
+                                             auto *inputContext = static_cast<fcitx::InputContextEvent &>(event).inputContext();
+                                             if (bridge_ != nullptr && inputContext == target_.get() && targetDisplay_ == HAJIME_DISPLAY_WINDOW) {
+                                                 reportCaret(inputContext, targetDisplay_);
+                                             }
+                                         });
 }
 
 Engine::~Engine() {
+    cursorEvent_.reset();
     panelEvent_.reset();
     wakeEvent_.reset();
     hajime_bridge_free(bridge_);
+}
+
+// 候補ウィンドウは，画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む)でだけ使える．
+// Wayland の入力欄は窓の中の位置しか知らせないので，Fcitx 5 の候補の一覧に出す．
+// 古い Fcitx 5(5.0 系)は X11 の入力欄の画面の種類を知らせないことがあるので，Wayland と分かるときだけ一覧にする．
+// ClientSideInputPanel(アプリの側で候補を描ける)は，古い GTK の口が X11 でも立てるので，Wayland の印には使わない
+uint32_t Engine::display(fcitx::InputContext *inputContext) const {
+    const auto flags = inputContext->capabilityFlags();
+    const bool wayland = std::string_view(inputContext->display()).substr(0, 7) == "wayland" || flags.test(fcitx::CapabilityFlag::RelativeRect);
+    return !wayland && hajime_bridge_window_available(bridge_) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
 }
 
 void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent) {
     if (bridge_ == nullptr || keyEvent.isRelease()) {
         return;
     }
-    const auto code = keyCode(keyEvent.key());
+    auto *inputContext = keyEvent.inputContext();
+    const uint32_t display = this->display(inputContext);
+    auto code = keyCode(keyEvent.rawKey().code() == JIS_YEN_KEYCODE ? keyEvent.rawKey() : keyEvent.key());
+    // 設定の「キー配列」(US・Dvorak・Colemak)を選んでいれば，OS の配列ではなくキーの位置から文字を決める(Windows と同じ表)．
+    // Ctrl・Alt を押したショートカットは OS の配列のままにする
+    const auto &raw = keyEvent.rawKey();
+    const auto states = raw.states();
+    if (!states.test(fcitx::KeyState::Ctrl) && !states.test(fcitx::KeyState::Alt) && !states.test(fcitx::KeyState::Super) && raw.code() > 8) {
+        const uint32_t character = hajime_bridge_layout_character(bridge_, display, static_cast<uint32_t>(raw.code() - 8),
+                                                                 states.test(fcitx::KeyState::Shift) ? 1 : 0, capsLock(raw) ? 1 : 0);
+        if (character != 0) {
+            code = KeyCode{HAJIME_KEY_CHARACTER, fcitx::utf8::UCS4ToUTF8(character)};
+        }
+    }
     if (!code) {
         return;
     }
-    auto *inputContext = keyEvent.inputContext();
+    if (target_.get() != inputContext || targetDisplay_ != display) {
+        start_.reset();
+        sentAnchor_.reset();
+        sentComposition_.reset();
+    }
     target_ = inputContext->watch();
-    const std::string program = inputContext->program();
-    const int handled = hajime_bridge_key(bridge_, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
-                                       modifiers(keyEvent.key()), code->keypad ? 1 : 0, program.c_str(), isSecure(inputContext));
-    render(inputContext);
-    scheduleWake(inputContext);
+    targetDisplay_ = display;
+    // 組み立てていないときは今の入力位置を使う(前の組み立ての位置は，ほかの欄やほかのアプリのことがある)．
+    // 組み立てている途中は，組み立てを始めたときの位置(入力中の文字の頭)を使う
+    if (hajime_bridge_is_composing(bridge_, display) == 0 || !start_) {
+        start_ = toRect(inputContext->cursorRect());
+        followsCursor_ = false;
+    }
+    const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display),
+                      display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+    const int handled = hajime_bridge_key(bridge_, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
+                                          modifiers(keyEvent.rawKey()), code->keypad ? 1 : 0, &field.context);
+    apply(inputContext, display);
     if (handled != 0) {
         keyEvent.filterAndAccept();
     }
 }
 
 void Engine::activate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) {
-    target_ = event.inputContext()->watch();
+    if (bridge_ == nullptr) {
+        return;
+    }
+    auto *inputContext = event.inputContext();
+    const uint32_t display = this->display(inputContext);
+    target_ = inputContext->watch();
+    targetDisplay_ = display;
+    start_ = toRect(inputContext->cursorRect());
+    followsCursor_ = false;
+    sentAnchor_.reset();
+    sentComposition_.reset();
+    // エンジンは，アプリごとに決めたモード(除外設定)か，最後に使ったモードにそろえる
+    const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+    hajime_bridge_activate(bridge_, display, &field.context);
+    apply(inputContext, display);
+    updateMenu(inputContext);
+}
+
+void Engine::updateMenu(fcitx::InputContext *inputContext) {
+    auto &statusArea = inputContext->statusArea();
+    statusArea.clearGroup(fcitx::StatusGroup::InputMethod);
+    const size_t count = std::min(hajime_bridge_load_menu(bridge_), menuActions_.size());
+    menuIds_.assign(count, 0);
+    for (size_t index = 0; index < count; ++index) {
+        auto &action = *menuActions_[index];
+        const uint32_t id = hajime_bridge_menu_id(bridge_, index);
+        const char *label = hajime_bridge_menu_label(bridge_, index);
+        const bool checked = hajime_bridge_menu_checked(bridge_, index) != 0;
+        menuIds_[index] = id;
+        action.setSeparator(id == 0);
+        action.setShortText(label != nullptr ? label : "");
+        action.setCheckable(checked);
+        action.setChecked(checked);
+        statusArea.addAction(fcitx::StatusGroup::InputMethod, &action);
+    }
+}
+
+void Engine::selectMenu(fcitx::InputContext *inputContext, uint32_t id) {
+    if (bridge_ == nullptr || id == 0) {
+        return;
+    }
+    const uint32_t display = this->display(inputContext);
+    target_ = inputContext->watch();
+    targetDisplay_ = display;
+    // 単語の登録に渡す，入力先で選んでいる文字(無ければ，語を入れずに登録の画面を開く)
+    const std::string selected = selectedText(inputContext, MAXIMUM_REGISTRATION_LENGTH);
+    if (!start_) {
+        start_ = toRect(inputContext->cursorRect());
+    }
+    const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+    hajime_bridge_menu_select(bridge_, display, id, selected.empty() ? nullptr : selected.c_str(), &field.context);
+    apply(inputContext, display);
+    // 「ライブ変換」の印を付け直す
+    updateMenu(inputContext);
 }
 
 void Engine::deactivate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) {
@@ -205,50 +403,134 @@ void Engine::reset(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &ev
     finish(event.inputContext());
 }
 
+std::string Engine::subModeLabelImpl(const fcitx::InputMethodEntry &, fcitx::InputContext &inputContext) {
+    if (bridge_ == nullptr) {
+        return {};
+    }
+    return hajime_bridge_is_direct(bridge_, display(&inputContext)) != 0 ? "A" : "あ";
+}
+
 // 入力先から外れたら，組み立て中の文字の扱いをエンジンに任せ(確定するなら確定する)，候補を消す
 void Engine::finish(fcitx::InputContext *inputContext) {
     if (bridge_ == nullptr) {
         return;
     }
-    wakeEvent_.reset();
-    hajime_bridge_deactivate(bridge_);
-    render(inputContext);
+    const uint32_t display = target_.get() == inputContext ? targetDisplay_ : this->display(inputContext);
+    cancelWake();
+    hajime_bridge_deactivate(bridge_, display);
+    apply(inputContext, display);
+    start_.reset();
+    sentAnchor_.reset();
+    sentComposition_.reset();
     inputContext->inputPanel().reset();
     inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
 }
 
-void Engine::render(fcitx::InputContext *inputContext) {
+void Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
+    // 入力中の予測を確定した直後に戻すとき，入力位置の前の文字を消してから入力中の文字にする
+    const uint32_t replaced = hajime_bridge_replaced_length(bridge_);
+    if (replaced > 0 && inputContext->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) {
+        inputContext->deleteSurroundingText(-static_cast<int>(replaced), replaced);
+    }
     const char *commit = hajime_bridge_commit(bridge_);
     if (commit != nullptr && commit[0] != '\0') {
         inputContext->commitString(commit);
     }
-    fcitx::Text preedit;
-    const size_t count = hajime_bridge_preedit_count(bridge_);
-    for (size_t index = 0; index < count; ++index) {
-        uint32_t style = HAJIME_STYLE_READING;
-        const char *text = hajime_bridge_preedit_text(bridge_, index, &style);
-        if (text != nullptr) {
-            preedit.append(text, format(style));
+    if (hajime_bridge_has_preedit(bridge_) != 0) {
+        fcitx::Text preedit;
+        const size_t count = hajime_bridge_preedit_count(bridge_);
+        for (size_t index = 0; index < count; ++index) {
+            uint32_t style = HAJIME_STYLE_READING;
+            const char *text = hajime_bridge_preedit_text(bridge_, index, &style);
+            if (text != nullptr) {
+                preedit.append(text, format(style));
+            }
+        }
+        preedit.setCursor(static_cast<int>(hajime_bridge_preedit_cursor(bridge_)));
+        followsCursor_ = hajime_bridge_follows_cursor(bridge_) != 0;
+        auto &panel = inputContext->inputPanel();
+        if (inputContext->capabilityFlags().test(fcitx::CapabilityFlag::Preedit)) {
+            panel.setClientPreedit(preedit);
+        } else {
+            panel.setPreedit(preedit);
+        }
+        inputContext->updatePreedit();
+        inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+    }
+    const int direct = hajime_bridge_is_direct(bridge_, display);
+    if (direct != shownDirect_) {
+        shownDirect_ = direct;
+        inputContext->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
+    }
+    // 再変換と単語の登録は，入力先で選んでいる文字を読んでエンジンに渡す
+    const uint32_t reconversion = hajime_bridge_reconversion_length(bridge_);
+    const uint32_t registration = hajime_bridge_registration_length(bridge_);
+    const uint32_t wake = hajime_bridge_wake_after(bridge_);
+    if (registration > 0) {
+        const std::string selected = selectedText(inputContext, registration);
+        if (!selected.empty()) {
+            hajime_bridge_register_word(bridge_, selected.c_str());
         }
     }
-    preedit.setCursor(static_cast<int>(preedit.textLength()));
-    auto &panel = inputContext->inputPanel();
-    if (inputContext->capabilityFlags().test(fcitx::CapabilityFlag::Preedit)) {
-        panel.setClientPreedit(preedit);
-    } else {
-        panel.setPreedit(preedit);
+    if (reconversion > 0) {
+        const std::string selected = selectedText(inputContext, reconversion);
+        if (!selected.empty()) {
+            const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+            hajime_bridge_reconvert(bridge_, display, selected.c_str(), &field.context);
+            apply(inputContext, display);
+            return;
+        }
     }
-    inputContext->updatePreedit();
-    inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+    if (display == HAJIME_DISPLAY_WINDOW) {
+        reportCaret(inputContext, display);
+    }
+    if (wake == 0) {
+        cancelWake();
+    } else {
+        scheduleWake(inputContext, display);
+    }
+}
+
+// 候補の窓は，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，
+// カーソルを選んでいる文節に置いてあるので，アプリが知らせるカーソルの位置にそろえる．
+// 入力中の文字全体の位置(予測の窓を右に置く基準)は，頭から今のカーソルまで(同じ行のときだけ)
+void Engine::reportCaret(fcitx::InputContext *inputContext, uint32_t display) {
+    if (hajime_bridge_is_composing(bridge_, display) == 0 || !start_) {
+        return;
+    }
+    const HajimeRect cursor = toRect(inputContext->cursorRect());
+    const HajimeRect anchor = followsCursor_ ? cursor : *start_;
+    std::optional<HajimeRect> composition;
+    if (cursor.y == start_->y && cursor.x >= start_->x) {
+        composition = HajimeRect{start_->x, start_->y, std::max(cursor.x - start_->x, 1), start_->height};
+    }
+    const bool sameComposition = composition ? sameRect(sentComposition_, *composition) : !sentComposition_;
+    if (sameRect(sentAnchor_, anchor) && sameComposition) {
+        return;
+    }
+    sentAnchor_ = anchor;
+    sentComposition_ = composition;
+    hajime_bridge_caret(bridge_, display, &anchor, composition ? &*composition : nullptr);
+}
+
+void Engine::choose(fcitx::InputContext *inputContext, size_t index) {
+    if (bridge_ == nullptr || hajime_bridge_choose(bridge_, index) == 0) {
+        return;
+    }
+    // エンジンは次の wake で，押した候補をキーで選んだのと同じに処理する
+    const Field field(inputContext, 0, std::nullopt);
+    hajime_bridge_wake(bridge_, HAJIME_DISPLAY_CLIENT, &field.context);
+    apply(inputContext, HAJIME_DISPLAY_CLIENT);
 }
 
 void Engine::showPanel(fcitx::InputContext *inputContext) {
     hajime_bridge_load_panel(bridge_);
     auto &panel = inputContext->inputPanel();
     const size_t count = hajime_bridge_candidate_count(bridge_);
+    const char *note = hajime_bridge_note(bridge_);
+    panel.setAuxUp(fcitx::Text(note != nullptr ? note : ""));
     if (count == 0) {
         panel.setCandidateList(nullptr);
-        panel.setAuxUp(fcitx::Text());
         panel.setAuxDown(fcitx::Text());
     } else {
         // エンジンが 1 ページ分の候補を送るので，すべてを 1 ページに出す
@@ -257,49 +539,53 @@ void Engine::showPanel(fcitx::InputContext *inputContext) {
         list->setLayoutHint(fcitx::CandidateLayoutHint::Vertical);
         for (size_t index = 0; index < count; ++index) {
             const char *text = hajime_bridge_candidate(bridge_, index);
-            list->append<Candidate>(text != nullptr ? text : "");
+            const char *comment = hajime_bridge_candidate_comment(bridge_, index);
+            list->append<Candidate>(this, index, text != nullptr ? text : "", comment != nullptr ? comment : "");
         }
         const int32_t selected = hajime_bridge_selected(bridge_);
         if (selected >= 0 && static_cast<size_t>(selected) < count) {
             list->setGlobalCursorIndex(selected);
         }
         panel.setCandidateList(std::move(list));
-        const char *note = hajime_bridge_note(bridge_);
-        panel.setAuxUp(fcitx::Text(note != nullptr ? note : ""));
         const char *hints = hajime_bridge_hints(bridge_);
         panel.setAuxDown(fcitx::Text(hints != nullptr ? hints : ""));
     }
     inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
 }
 
-void Engine::scheduleWake(fcitx::InputContext *inputContext) {
+// 予約した wake を取り消す．時計の事象は消さずに止めるだけにする(wake の処理の中から呼ばれることがあり，
+// 動いている事象を消すと，その後の wake が届かなくなる．遅れた返事の反映も wake に頼っている)
+void Engine::cancelWake() {
+    if (wakeEvent_) {
+        wakeEvent_->setEnabled(false);
+    }
+}
+
+void Engine::scheduleWake(fcitx::InputContext *inputContext, uint32_t display) {
     const uint32_t milliseconds = hajime_bridge_wake_after(bridge_);
-    if (milliseconds == 0) {
-        wakeEvent_.reset();
+    target_ = inputContext->watch();
+    targetDisplay_ = display;
+    // 時計の事象は 1 つだけ作り，時刻を進めて使い回す
+    if (wakeEvent_) {
+        wakeEvent_->setTime(after(milliseconds));
+        wakeEvent_->setOneShot();
         return;
     }
-    target_ = inputContext->watch();
-    // 時計の事象の中で事象そのものを作り直すと，動いている事象を消してしまう．
-    // 続けて wake が要るときは，同じ事象の時刻を進めて使い回す
-    wakeEvent_ = instance_->eventLoop().addTimeEvent(
-        CLOCK_MONOTONIC, after(milliseconds), 0, [this](fcitx::EventSourceTime *source, uint64_t) {
-            auto *inputContext = target_.get();
-            if (inputContext == nullptr) {
-                source->setEnabled(false);
-                return true;
-            }
-            const std::string program = inputContext->program();
-            hajime_bridge_wake(bridge_, program.c_str(), isSecure(inputContext));
-            render(inputContext);
-            const uint32_t next = hajime_bridge_wake_after(bridge_);
-            if (next == 0) {
-                source->setEnabled(false);
-            } else {
-                source->setTime(after(next));
-                source->setOneShot();
-            }
+    wakeEvent_ = instance_->eventLoop().addTimeEvent(CLOCK_MONOTONIC, after(milliseconds), 0, [this](fcitx::EventSourceTime *source, uint64_t) {
+        auto *inputContext = target_.get();
+        if (inputContext == nullptr) {
+            source->setEnabled(false);
             return true;
-        });
+        }
+        const uint32_t display = targetDisplay_;
+        const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display),
+                          display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+        hajime_bridge_wake(bridge_, display, &field.context);
+        // apply が続きの wake を同じ事象に予約する．要らなければ止める
+        source->setEnabled(false);
+        apply(inputContext, display);
+        return true;
+    });
 }
 
 fcitx::AddonInstance *EngineFactory::create(fcitx::AddonManager *manager) { return new Engine(manager->instance()); }

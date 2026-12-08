@@ -41,3 +41,6 @@ apps/docs-site/.wrangler/
 
 # 手元のビルドの出力(Linux の開発用の環境・指標の比較)
 /build/
+
+# Claude Code の作業ツリー
+.claude/worktrees/

@@ -32,6 +32,8 @@ public struct UnixSocketError: Error, Equatable, CustomStringConvertible {
 public enum UnixSocketPath {
     public static func engine() throws(UnixSocketError) -> String { try path(role: "engine") }
     public static func candidateWindow() throws(UnixSocketError) -> String { try path(role: "candidate-window") }
+    /// 候補を自分で出す手元側(Fcitx 5 のアドオン)に，候補の指示を送る口
+    public static func candidatePanel() throws(UnixSocketError) -> String { try path(role: "candidate-panel") }
 
     static func path(role: String) throws(UnixSocketError) -> String {
         let directory = try preparedDirectory()

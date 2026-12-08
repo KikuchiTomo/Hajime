@@ -1,0 +1,16 @@
+Package: hajime-ime
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Tomoo Kikuchi <48982211+KikuchiTomo@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: fcitx5, libc6 (>= 2.35), libstdc++6, libgtk-3-0, libfontconfig1
+Recommends: hunspell-en-us, libhunspell-1.7-0, fcitx5-frontend-gtk3, fcitx5-frontend-gtk4, fcitx5-frontend-qt5, fcitx5-config-qt, im-config, fonts-noto-cjk, fonts-noto-color-emoji
+Section: utils
+Priority: optional
+Homepage: https://haji.men/
+Description: Japanese input method Hajime IME (Fcitx 5)
+ Hajime IME is a Japanese input method based on azooKey.
+ It converts kana to kanji with the neural model Zenzai, corrects typos,
+ and shows the candidates for each phrase as a branch map.
+ This package contains the Fcitx 5 addon, the conversion engine and
+ the candidate window.

@@ -53,33 +53,107 @@ enum HajimeStyle {
     HAJIME_STYLE_CORRECTION,
 };
 
+/* 候補をどこに出すセッションか．Rust の session.rs の Display と同じ値 */
+enum HajimeDisplay {
+    /* 候補ウィンドウ(hajime-candidate-ui)．入力位置を画面の上の位置で知らせられる入力欄(X11) */
+    HAJIME_DISPLAY_WINDOW = 0,
+    /* Fcitx 5 の候補の一覧．候補の窓を入力位置に置けない入力欄(Wayland) */
+    HAJIME_DISPLAY_CLIENT = 1,
+};
+
+/* 画面の上の長方形(画面のピクセル) */
+typedef struct HajimeRect {
+    int32_t x;
+    int32_t y;
+    int32_t width;
+    int32_t height;
+} HajimeRect;
+
+/* 入力欄のようす．文字列は NULL でもよい */
+typedef struct HajimeContext {
+    /* 入力先のアプリの名前 */
+    const char *application_id;
+    /* パスワードなどの欄なら 1 */
+    int secure;
+    /* 入力位置の前の文字(読めなければ NULL)．長さは hajime_bridge_preceding_text_length まで */
+    const char *preceding_text;
+    /* 入力位置の画面の上の位置(分からなければ NULL) */
+    const HajimeRect *caret;
+} HajimeContext;
+
 /* engine_path はエンジンの実行ファイル(NULL なら起こさない)．つなげなくても作れる(あとでつなぐ)．失敗すれば NULL */
 HajimeBridge *hajime_bridge_new(const char *engine_path);
 void hajime_bridge_free(HajimeBridge *bridge);
 
-/* 候補の一覧が変わると読めるようになる記述子．読めたら hajime_bridge_load_panel を呼ぶ */
+/* 候補ウィンドウ(hajime-candidate-ui)が動いていれば 1．動いていなければ，どの入力欄でも HAJIME_DISPLAY_CLIENT を使う */
+int hajime_bridge_window_available(HajimeBridge *bridge);
+
+/* Fcitx 5 の候補の一覧に出す候補が変わると読めるようになる記述子．読めたら hajime_bridge_load_panel を呼ぶ */
 int hajime_bridge_notify_fd(HajimeBridge *bridge);
 
 /* キーを送る．受け取ったら 1(アプリに渡さない)．text は HAJIME_KEY_CHARACTER のときの文字，number は HAJIME_KEY_FUNCTION の番号 */
-int hajime_bridge_key(HajimeBridge *bridge, uint32_t kind, const char *text, uint32_t number, uint32_t modifiers, int keypad,
-                   const char *application_id, int secure);
-/* hajime_bridge_wake_after の時間が過ぎたら呼ぶ(裏で求めた訂正などを受け取る) */
-void hajime_bridge_wake(HajimeBridge *bridge, const char *application_id, int secure);
+int hajime_bridge_key(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t number, uint32_t modifiers,
+                      int keypad, const HajimeContext *context);
+/* hajime_bridge_wake_after の時間が過ぎたら呼ぶ(裏で求めた変換・訂正や，遅れた返事を受け取る) */
+void hajime_bridge_wake(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
+/* 入力先になった */
+void hajime_bridge_activate(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 入力先から外れた */
-void hajime_bridge_deactivate(HajimeBridge *bridge);
+void hajime_bridge_deactivate(HajimeBridge *bridge, uint32_t display);
+/* 入力モードを変える(direct が 1 なら英数) */
+void hajime_bridge_set_mode(HajimeBridge *bridge, uint32_t display, int direct);
+/* 入力先で選んでいる文字を再変換する(hajime_bridge_reconversion_length が 0 でないときに，選んでいる文字を渡す) */
+void hajime_bridge_reconvert(HajimeBridge *bridge, uint32_t display, const char *text, const HajimeContext *context);
+/* 入力メニューの「手書き入力」「絵文字と記号」 */
+void hajime_bridge_open_handwriting(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
+void hajime_bridge_open_palette(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
+/* 候補の窓を置く基準(rect)と，入力中の文字全体の位置(composition．分からなければ NULL)を知らせる */
+void hajime_bridge_caret(HajimeBridge *bridge, uint32_t display, const HajimeRect *rect, const HajimeRect *composition);
+/* 入力メニューの項目を今の設定に合わせて作り直し，項目の数を返す(Windows の入力メニューと同じ項目) */
+size_t hajime_bridge_load_menu(HajimeBridge *bridge);
+/* 項目の番号(0 なら区切りの線)・名前・印が付いているか */
+uint32_t hajime_bridge_menu_id(HajimeBridge *bridge, size_t index);
+const char *hajime_bridge_menu_label(HajimeBridge *bridge, size_t index);
+int hajime_bridge_menu_checked(HajimeBridge *bridge, size_t index);
+/* 選んだ項目(番号)を行う．selected は入力先で選んでいる文字(無ければ NULL．単語の登録に使う)．結果は key と同じに読む */
+void hajime_bridge_menu_select(HajimeBridge *bridge, uint32_t display, uint32_t id, const char *selected, const HajimeContext *context);
+/* 設定の「キー配列」で，キーの位置(scan．US 配列の位置．X11 のキーの番号 − 8)から打つ文字の符号位置．OS の配列のまま打つときは 0 */
+uint32_t hajime_bridge_layout_character(HajimeBridge *bridge, uint32_t display, uint32_t scan, int shift, int caps_lock);
+/* 入力先で選んでいる文字を単語の登録に渡す(hajime_bridge_registration_length が 0 でないとき．入力メニューからも呼ぶ) */
+void hajime_bridge_register_word(HajimeBridge *bridge, const char *text);
+/* Fcitx 5 の候補の一覧で押した候補(取り込んだ一覧の位置)を知らせる．知らせられたら 1．続けて hajime_bridge_wake を呼ぶと選ばれる */
+int hajime_bridge_choose(HajimeBridge *bridge, size_t index);
 
-/* 直前の key・wake・deactivate の結果 */
+/* 直前の key・wake・activate・deactivate・set_mode・reconvert・open_* の結果 */
 const char *hajime_bridge_commit(HajimeBridge *bridge);
+/* 入力中の文字が変わっていれば 1(0 なら前のまま) */
+int hajime_bridge_has_preedit(HajimeBridge *bridge);
 size_t hajime_bridge_preedit_count(HajimeBridge *bridge);
 const char *hajime_bridge_preedit_text(HajimeBridge *bridge, size_t index, uint32_t *style);
-int hajime_bridge_is_composing(HajimeBridge *bridge);
+/* カーソルの位置(入力中の文字の頭からのバイト数) */
+size_t hajime_bridge_preedit_cursor(HajimeBridge *bridge);
+/* 1 なら，候補の窓をカーソルの位置(選んでいる文節)にそろえる．0 なら入力中の文字の頭にそろえる */
+int hajime_bridge_follows_cursor(HajimeBridge *bridge);
+/* 入力中の文字を出す前に，入力位置の前から消す字数 */
+uint32_t hajime_bridge_replaced_length(HajimeBridge *bridge);
+/* 0 でなければ，入力先で選んでいる文字(この字数まで)の再変換・単語の登録を頼まれた */
+uint32_t hajime_bridge_reconversion_length(HajimeBridge *bridge);
+uint32_t hajime_bridge_registration_length(HajimeBridge *bridge);
 /* 0 なら wake は要らない(ミリ秒) */
 uint32_t hajime_bridge_wake_after(HajimeBridge *bridge);
 
-/* 候補の一覧を取り込む．以下の関数は取り込んだ一覧を返す */
+/* セッションの今の状態 */
+int hajime_bridge_is_composing(HajimeBridge *bridge, uint32_t display);
+int hajime_bridge_is_direct(HajimeBridge *bridge, uint32_t display);
+/* エンジンが読みたい，入力位置の前の文字の数 */
+uint32_t hajime_bridge_preceding_text_length(HajimeBridge *bridge, uint32_t display);
+
+/* Fcitx 5 の候補の一覧に出す候補を取り込む．以下の関数は取り込んだ一覧を返す */
 void hajime_bridge_load_panel(HajimeBridge *bridge);
 size_t hajime_bridge_candidate_count(HajimeBridge *bridge);
 const char *hajime_bridge_candidate(HajimeBridge *bridge, size_t index);
+/* 候補の横に添える説明(無ければ空) */
+const char *hajime_bridge_candidate_comment(HajimeBridge *bridge, size_t index);
 /* 選んでいる候補の位置．無ければ -1 */
 int32_t hajime_bridge_selected(HajimeBridge *bridge);
 const char *hajime_bridge_note(HajimeBridge *bridge);
