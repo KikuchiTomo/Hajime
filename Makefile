@@ -70,13 +70,15 @@ test-zenzai-linux:
 	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
 	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" swift test --package-path core -c release $(LINUX_SWIFT_FLAGS) --filter HajimeEngineTests
 
-# エンジン・候補ウィンドウ・設定の画面・Fcitx 5 のアドオンを Release でビルドする
+# エンジン・候補ウィンドウ・設定の画面・Fcitx 5 のアドオン・IBus のエンジンを Release でビルドする
 LINUX_BUILD ?= $(CURDIR)/build/linux
 build-linux:
 	swift build --package-path core -c release $(LINUX_SWIFT_FLAGS)
 	cd apps/windows && cargo build --locked --release -p candidate-ui -p settings
 	cmake -S apps/linux/fcitx5 -B "$(LINUX_BUILD)/fcitx5" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 	cmake --build "$(LINUX_BUILD)/fcitx5"
+	cmake -S apps/linux/ibus -B "$(LINUX_BUILD)/ibus" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DHAJIME_PREFIX="$(LINUX_BUILD)/stage"
+	cmake --build "$(LINUX_BUILD)/ibus"
 
 # 配布物の中身を集める．エンジンと候補ウィンドウとモデルは $(LINUX_BUILD)/stage，Fcitx 5 のアドオンは $(LINUX_BUILD)/root(/usr の下の配置)
 stage-linux: build-linux
@@ -84,9 +86,10 @@ stage-linux: build-linux
 	rm -rf "$(LINUX_BUILD)/root"
 	DESTDIR="$(LINUX_BUILD)/root" cmake --install "$(LINUX_BUILD)/fcitx5"
 
-# 仮想の画面(Xvfb)で Fcitx 5・エンジン・候補ウィンドウ・GTK の入力欄を動かし，打鍵から確定までを通しで確かめる．画面は $(LINUX_BUILD)/e2e に書き出す
+# 仮想の画面(Xvfb)で Fcitx 5(続けて IBus)・エンジン・候補ウィンドウ・GTK の入力欄を動かし，打鍵から確定までを通しで確かめる．画面は $(LINUX_BUILD)/e2e と e2e-ibus に書き出す
 e2e-linux: stage-linux
 	tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e"
+	HAJIME_E2E_FRAMEWORK=ibus HAJIME_IBUS_ENGINE="$(LINUX_BUILD)/ibus/ibus-engine-hajime" tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e-ibus"
 
 # 配布物(.deb・.rpm・Arch 向けの tar と PKGBUILD)を，ビルド用の環境(Ubuntu 22.04 の Docker)の中で作る．出力は build/linux-package/dist
 package-linux:
