@@ -89,8 +89,12 @@ VALORANT や League of Legends など Riot Vanguard を使用するゲームで�
 
 ### 候補ウィンドウの表示 {#linux-candidate-window}
 
-X11 のアプリ(Wayland セッションで XWayland を使用するアプリを含む)では，macOS・Windows と同じ候補ウィンドウが表示されます．
-Wayland のアプリでは，入力位置にウィンドウを配置する方法がデスクトップ環境に依存するため，Fcitx 5 や IBus の標準の候補一覧に表示される場合があります．
+macOS・Windows と同じ候補ウィンドウは，次の環境で表示されます．
+
+- X11 のアプリ(Wayland セッションで XWayland を使用するアプリを含む)
+- Wayland のアプリ(Fcitx 5 を使用し，KDE Plasma・Sway・Hyprland など，入力メソッドのウィンドウに対応したデスクトップ環境の場合)
+
+GNOME の Wayland セッションなど，上記以外の環境の Wayland のアプリでは，Fcitx 5 や IBus の標準の候補一覧に表示されます．
 
 ### 英単語の補正と手書き入力 {#linux-optional}
 
