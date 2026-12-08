@@ -30,11 +30,12 @@ Linux 版の，入力の枠組みの口と配布物の定義を置く．変換�
 |---|---|
 | 画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む) | 候補ウィンドウ(`hajime-candidate-ui`．Windows と同じ見た目) |
 | Wayland の入力欄で，コンポジターが入力メソッドの窓(`zwp_input_method_v2`)を持つとき(KDE Plasma・Sway・Hyprland など．Fcitx 5 だけ) | Fcitx 5 のアドオンが，候補ウィンドウと同じ絵を入力位置の窓に描く(`fcitx5/src/waylandpopup.cpp`・`bridge/src/popup.rs`) |
-| GNOME の Wayland の入力欄(IBus．GNOME Shell 45 以降) | IBus のエンジンが描いた候補ウィンドウと同じ絵を，GNOME Shell の拡張が入力位置に貼る(`gnome-shell/`・`ibus/src/shellpopup.cpp`) |
-| そのほかの Wayland の入力欄(GNOME Shell 44 以前，拡張を無効にしたとき，GTK・Qt の口がアプリの側で候補を描くとき) | 入力の枠組みの候補の一覧 |
+| GNOME の Wayland の入力欄(IBus．GNOME Shell 42 以降) | IBus のエンジンが描いた候補ウィンドウと同じ絵を，GNOME Shell の拡張が入力位置に貼る(`gnome-shell/`・`ibus/src/shellpopup.cpp`) |
+| そのほかの Wayland の入力欄(GNOME Shell の拡張を無効にしたとき，GTK・Qt の口がアプリの側で候補を描くとき) | 入力の枠組みの候補の一覧 |
 
 Wayland では，ほかのアプリの入力位置に自分の窓を置けない．置けるのは入力メソッド(Fcitx 5)が作る入力位置の窓だけなので，アドオンの中で描く．
 GNOME のコンポジター(GNOME Shell)は入力メソッドの窓の口を持たず，入力位置に絵を置けるのは GNOME Shell の中だけなので，拡張(`hajime-ime@haji.men`)を入れる．
+GNOME Shell 45 で拡張の作りが変わったので，42〜44 には，同じ中身を古い作りに直した拡張(`hajime-ime-legacy@haji.men`．配布物を作るときに `tools/linux/legacy_extension.py` が作る)を入れる．GNOME Shell は自分の版に合うほうだけを動かす．
 拡張は絵を貼る場所を決めて，押した位置を知らせるだけで，絵は IBus のエンジンがセッションの D-Bus で渡す(`men.haji.IME.Shell`．絵は貼っているあいだだけ持ち，書き出さない)．
 拡張は，IBus のエンジンが GNOME の Wayland で初めて動いたときに 1 度だけ有効にする(パッケージを入れた直後は，GNOME Shell が拡張を見つけるようにログインし直す)．利用者が無効にしたら，そのままにする．
 入力位置の窓では，候補の一覧・分岐図・語の意味・案内・モード表示・予測を出す．窓は 1 つで，置く場所はコンポジターが決めるので，予測は候補を出していないあいだだけ，入力位置の下に出す(候補ウィンドウは入力中の文字の右に出す)．窓の大きさが変わるときの動きは出さない．パレットと手書きの窓は，どの入力欄でも `hajime-candidate-ui` が出す．

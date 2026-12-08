@@ -7,7 +7,8 @@
   頼みの 1 行は，空白で区切った次の並び
   text:<文字>   文字を 1 つずつ打つ(ASCII)
   key:<名前>    キーを 1 つ押す(space・Return・Escape など，X11 の keysym の名前)
-  click:<dx>,<dy> ポインタを今の位置から (dx, dy) だけ動かして，左のボタンを押す
+  move:<dx>,<dy> ポインタを今の位置から (dx, dy) だけ動かす
+  click:         左のボタンを押す
 """
 import sys
 import time
@@ -52,10 +53,11 @@ def perform(argument):
         if keysym == Gdk.KEY_VoidSymbol:
             sys.exit(f"知らないキー: {value}")
         press(keysym)
-    elif kind == "click":
+    elif kind == "move":
         dx, dy = (float(part) for part in value.split(","))
         call(session, BUS + ".Session", "NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
         time.sleep(INTERVAL)
+    elif kind == "click":
         for state in (True, False):
             call(session, BUS + ".Session", "NotifyPointerButton", GLib.Variant("(ib)", (LEFT_BUTTON, state)))
             time.sleep(PRESS)

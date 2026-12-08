@@ -52,7 +52,8 @@ export default class HajimeExtension extends Extension {
         // 絵を貼る板．板の上のマウスの操作は GNOME Shell が受ける(下の窓には渡らない)．押した場所が候補かどうかはエンジンが決める
         this._picture = new St.Widget({visible: false, reactive: true});
         this._picture.connect('button-press-event', (_actor, event) => this._pressed(event));
-        Main.layoutManager.addTopChrome(this._picture, {affectsInputRegion: true});
+        // 置き方の指定は渡さない(GNOME Shell 50 で，X11 のための指定 affectsInputRegion が無くなった．既定のままでよい)
+        Main.layoutManager.addTopChrome(this._picture);
         this._shown = null;
         // 入力中の文字の頭．組み立てを始めてから入力位置が通った，その行のいちばん左の場所
         this._anchor = null;
