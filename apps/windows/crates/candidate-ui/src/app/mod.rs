@@ -23,6 +23,10 @@ mod png;
 mod png;
 #[cfg(windows)]
 pub mod preview;
+#[cfg(target_os = "linux")]
+#[path = "linux/preview.rs"]
+pub mod preview;
+mod preview_plan;
 #[cfg(windows)]
 pub(crate) mod render;
 #[cfg(target_os = "linux")]
