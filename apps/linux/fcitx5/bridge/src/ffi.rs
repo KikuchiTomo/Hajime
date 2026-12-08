@@ -72,6 +72,8 @@ unsafe fn context(application_id: *const c_char, secure: c_int) -> FieldContext 
         preceding_text: None,
         caret: None,
         can_replace_preceding_text: None,
+        can_show_menu: None,
+        can_request_word_registration: None,
     }
 }
 
@@ -215,7 +217,10 @@ pub unsafe extern "C" fn hajime_bridge_candidate_count(bridge: *mut Bridge) -> u
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn hajime_bridge_candidate(bridge: *mut Bridge, index: usize) -> *const c_char {
+pub unsafe extern "C" fn hajime_bridge_candidate(
+    bridge: *mut Bridge,
+    index: usize,
+) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
     unsafe { self::bridge(bridge) }
         .and_then(|bridge| bridge.candidates.get(index))

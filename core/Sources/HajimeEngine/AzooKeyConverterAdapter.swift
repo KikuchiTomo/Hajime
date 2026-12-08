@@ -349,9 +349,9 @@ public final class AzooKeyConverterEngine {
         return Double(value.components.seconds) + Double(value.components.attoseconds) / 1e18
     }
 
-    /// 言語モデルを CPU で推論する環境か(Windows の llama.cpp は CPU の DLL だけを入れている)
+    /// 言語モデルを CPU で推論する環境か(Windows と Linux の llama.cpp は CPU のライブラリだけを入れている)
     static var infersOnCPU: Bool {
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         true
         #else
         false
@@ -372,7 +372,7 @@ public final class AzooKeyConverterEngine {
     var prefersPrecomputedFusion: Bool {
         // 評価の道具でトークンの数を決めているときは，結果を負荷で変えないよう遅いとみなさない(prefersPrecomputedScores と同じ)
         guard !waitsForModels, fixedCandidateTreeTokenLimit == nil else { return false }
-        // CPU で推論する環境(Windows)では，Space で合議を待たない
+        // CPU で推論する環境(Windows・Linux)では，Space で合議を待たない
         if Self.infersOnCPU { return true }
         guard (fusionCost ?? 0) > DefaultSettings.fusionSlowStepThreshold else { return false }
         guard let lastFusionTime else { return true }

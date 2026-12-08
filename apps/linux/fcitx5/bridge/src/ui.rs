@@ -126,55 +126,38 @@ fn receive(path: &std::path::Path, panel: &Mutex<Panel>, mut notify: UnixStream)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ipc::{BranchColumn, CandidateEntry, CandidateFocus, KeyHint};
 
-    fn column(focused: bool) -> BranchColumn {
-        BranchColumn {
-            text: "天気".into(),
-            alternatives: vec!["天気".into(), "転機".into()],
-            selected_alternative: Some(1),
-            variants: vec!["テンキ".into()],
-            selected_variant: None,
-            is_focused: focused,
-            is_uncertain: false,
-            is_decided: false,
-            is_corrected: None,
-            preview: None,
-            shorter: None,
-            longer: None,
-            usage_note: None,
-            alternative_notes: vec![None, None],
-            source_name: None,
-            split: None,
-        }
+    // 指示は JSON から作る．型に省ける項目が足されても，この試験を書き換えずに済む
+    fn command(json: serde_json::Value) -> UiCommand {
+        serde_json::from_value(json).unwrap()
+    }
+
+    fn column(focused: bool) -> serde_json::Value {
+        serde_json::json!({
+            "text": "天気",
+            "alternatives": ["天気", "転機"],
+            "selectedAlternative": 1,
+            "variants": ["テンキ"],
+            "isFocused": focused,
+            "isUncertain": false,
+            "isDecided": false,
+            "alternativeNotes": [null, null],
+        })
     }
 
     #[test]
     fn 分岐図は選んでいる文節の候補と種類を一覧にする() {
         let mut panel = Panel::default();
-        panel.apply(UiCommand::ShowBranchMap {
-            map: BranchMap {
-                columns: vec![column(false), column(true)],
-                position: 2,
-                total: 3,
-                note: Some(ipc::Note {
-                    tone: ipc::NoteTone::Info,
-                    title: "案内".into(),
-                    subject: None,
-                    key: None,
-                    key_action: None,
-                    text: "案内".into(),
-                }),
-                hints: vec![KeyHint {
-                    keys: "⇧←→".into(),
-                    label: "区切り調整".into(),
-                }],
-                association: None,
-                association_hint: None,
-                association_key: None,
+        panel.apply(command(serde_json::json!({
+            "type": "showBranchMap",
+            "map": {
+                "columns": [column(false), column(true)],
+                "position": 2,
+                "total": 3,
+                "note": {"tone": "info", "title": "案内", "text": "案内"},
+                "hints": [{"keys": "⇧←→", "label": "区切り調整"}],
             },
-            anchor: None,
-        });
+        })));
         assert_eq!(panel.candidates, ["天気", "転機", "テンキ"]);
         assert_eq!(panel.selected, Some(1));
         assert_eq!(panel.note, "案内");
@@ -185,30 +168,19 @@ mod tests {
     #[test]
     fn 一覧の候補を出し_隠すと消す() {
         let mut panel = Panel::default();
-        panel.apply(UiCommand::ShowCandidates {
-            list: CandidateList {
-                variants: vec![],
-                selected_variant: None,
-                entries: vec![CandidateEntry {
-                    text: "→".into(),
-                    annotation: None,
-                    corrected_start: None,
-                    corrected_length: None,
-                }],
-                selected_entry: Some(0),
-                focus: CandidateFocus::Candidate,
-                position: 1,
-                total: 1,
-                note: None,
-                hints: None,
-                association: None,
-                association_hint: None,
-                association_key: None,
+        panel.apply(command(serde_json::json!({
+            "type": "showCandidates",
+            "list": {
+                "variants": [],
+                "entries": [{"text": "→"}],
+                "selectedEntry": 0,
+                "focus": "candidate",
+                "position": 1,
+                "total": 1,
             },
-            anchor: None,
-        });
+        })));
         assert_eq!(panel.candidates, ["→"]);
-        panel.apply(UiCommand::Hide);
+        panel.apply(command(serde_json::json!({"type": "hide"})));
         assert_eq!(panel, Panel::default());
     }
 }

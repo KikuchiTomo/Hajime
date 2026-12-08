@@ -1,8 +1,8 @@
 //! 本物のエンジン(hajime-engine-host)と確かめる．エンジンを動かし，同じ XDG_RUNTIME_DIR を渡して
 //! `cargo test -- --ignored` で動かす(CI ではエンジンを動かさないので飛ばす)
 
-use ipc::{FieldContext, Key, Modifiers};
 use hajime_fcitx5_bridge::Bridge;
+use ipc::{FieldContext, Key, Modifiers};
 use std::time::{Duration, Instant};
 
 fn context() -> FieldContext {
@@ -12,6 +12,8 @@ fn context() -> FieldContext {
         preceding_text: None,
         caret: None,
         can_replace_preceding_text: None,
+        can_show_menu: None,
+        can_request_word_registration: None,
     }
 }
 

@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.5.3/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -52,6 +52,23 @@ test-zenzai:
 	@dictionary=; if [ -d "$(BUNDLED_DICTIONARY)" ]; then dictionary="HAJIME_BUNDLED_DICTIONARY=$(abspath $(BUNDLED_DICTIONARY))"; fi; \
 	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
 	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen swift test --package-path core -c release --filter HajimeEngineTests
+
+# Linux 版(docs/dev/adr/0012-linux.md)．Linux の機械か，tools/linux/dev.sh の中で動かす．
+# Zenzai が使う llama.cpp は tools/linux/build_llama.sh でビルドし，リンクと実行のときにその場所を探させる
+LLAMA_DIR ?= $(CURDIR)/build/linux/llama
+LINUX_SWIFT_FLAGS = -Xlinker -L$(abspath $(LLAMA_DIR))
+
+llama-linux:
+	tools/linux/build_llama.sh "$(LLAMA_DIR)"
+
+test-debug-linux:
+	env -u HAJIME_ZENZAI_MODEL LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" swift test --package-path core $(LINUX_SWIFT_FLAGS)
+
+test-zenzai-linux:
+	@test -f "$(ZENZAI_MODEL)" || { echo "Zenzai モデルがありません: $(ZENZAI_MODEL)．make fetch-models で取得してください" >&2; exit 1; }
+	@dictionary=; if [ -d "$(BUNDLED_DICTIONARY)" ]; then dictionary="HAJIME_BUNDLED_DICTIONARY=$(abspath $(BUNDLED_DICTIONARY))"; fi; \
+	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
+	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" swift test --package-path core -c release $(LINUX_SWIFT_FLAGS) --filter HajimeEngineTests
 
 # 公式サイト(apps/docs-site)．出力先は make site SITE_OUT=<ディレクトリ> で変えられる
 SITE_OUT ?= $(CURDIR)/apps/docs-site/public
