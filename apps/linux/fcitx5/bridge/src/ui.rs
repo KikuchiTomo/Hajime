@@ -1,5 +1,6 @@
 //! エンジンが，候補を手元側で出すセッション(openClientSession)に送る指示(UiCommand)を受け取り，Fcitx 5 の候補の一覧に出せる形にして持つ．
-//! 候補ウィンドウ(hajime-candidate-ui)を入力位置に置けない入力欄(Wayland)で使う(ADR 0012)
+//! 候補ウィンドウ(hajime-candidate-ui)を入力位置に置けない入力欄(Wayland)で使う(ADR 0012)．
+//! 入力位置の窓に候補ウィンドウと同じ絵を描くとき(popup)のために，届いた指示そのものも順に溜めておく
 
 use ipc::framing::read_message;
 use ipc::timing::RECONNECT_MILLISECONDS;
@@ -12,6 +13,9 @@ use std::time::Duration;
 
 /// Fcitx 5 の候補の一覧に出すキーの案内の数
 const MAXIMUM_HINTS: usize = 3;
+/// 溜めておく指示の数の上限．アドオンは知らせのたびに取り出すので，ふつうは数個しか溜まらない．
+/// 取り出されないまま超えたら，古い指示を捨てて候補を消す指示に置き換える(中身のつじつまが合わなくなるため)
+const MAXIMUM_PENDING: usize = 256;
 
 /// 一覧の 1 行
 #[derive(Clone, Debug, PartialEq)]
@@ -145,42 +149,95 @@ impl Panel {
     }
 }
 
+/// 入力位置の窓に描く側(popup)に渡す，届いた順の知らせ
+#[derive(Clone, Debug, PartialEq)]
+pub enum Arrival {
+    Command(Box<UiCommand>),
+    /// エンジンとの接続が切れた(出しているものを消す)
+    Disconnected,
+}
+
+#[derive(Default)]
+struct Shared {
+    panel: Panel,
+    /// まだ取り出していない知らせ(keeps_arrivals のときだけ溜める)
+    arrivals: Vec<Arrival>,
+}
+
+impl Shared {
+    fn push(&mut self, arrival: Arrival) {
+        if self.arrivals.len() >= MAXIMUM_PENDING {
+            self.arrivals.clear();
+            self.arrivals
+                .push(Arrival::Command(Box::new(UiCommand::Hide)));
+        }
+        self.arrivals.push(arrival);
+    }
+}
+
 /// 候補の一覧を受け取り続ける．変わったら notify に 1 バイト書く(アドオンはその読み口を Fcitx 5 の事象の輪で見る)
 pub struct Receiver {
-    panel: Arc<Mutex<Panel>>,
+    shared: Arc<Mutex<Shared>>,
 }
 
 impl Receiver {
-    pub fn start(path: PathBuf, notify: UnixStream) -> std::io::Result<Self> {
-        let panel = Arc::new(Mutex::new(Panel::default()));
-        let shared = Arc::clone(&panel);
+    /// keeps_arrivals なら，届いた指示そのものも溜めておく(take_arrivals で取り出す)
+    pub fn start(path: PathBuf, notify: UnixStream, keeps_arrivals: bool) -> std::io::Result<Self> {
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let thread_shared = Arc::clone(&shared);
         std::thread::Builder::new()
             .name("hajime-candidate-receiver".into())
-            .spawn(move || receive(&path, &shared, notify))?;
-        Ok(Self { panel })
+            .spawn(move || receive(&path, &thread_shared, notify, keeps_arrivals))?;
+        Ok(Self { shared })
     }
 
     pub fn panel(&self) -> Panel {
-        self.panel
+        self.shared
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+            .panel
             .clone()
+    }
+
+    /// 前に取り出してから届いた知らせ(届いた順)
+    pub fn take_arrivals(&self) -> Vec<Arrival> {
+        std::mem::take(
+            &mut self
+                .shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .arrivals,
+        )
     }
 }
 
-fn receive(path: &std::path::Path, panel: &Mutex<Panel>, mut notify: UnixStream) {
+fn receive(
+    path: &std::path::Path,
+    shared: &Mutex<Shared>,
+    mut notify: UnixStream,
+    keeps_arrivals: bool,
+) {
     loop {
         if let Ok(mut stream) = ipc::unix::connect(path) {
             while let Ok(command) = read_message::<_, UiCommand>(&mut stream) {
-                panel
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .apply(command);
+                {
+                    let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    if keeps_arrivals {
+                        shared.push(Arrival::Command(Box::new(command.clone())));
+                    }
+                    shared.panel.apply(command);
+                }
                 // 知らせが溜まっていても 1 回読めば足りるので，書けなくてもよい
                 let _ = notify.write(&[1]);
             }
             // 切れたら候補を消す(エンジンが止まった)
-            *panel.lock().unwrap_or_else(PoisonError::into_inner) = Panel::default();
+            {
+                let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                shared.panel = Panel::default();
+                if keeps_arrivals {
+                    shared.push(Arrival::Disconnected);
+                }
+            }
             let _ = notify.write(&[1]);
         }
         std::thread::sleep(Duration::from_millis(RECONNECT_MILLISECONDS));
@@ -237,6 +294,23 @@ mod tests {
         assert_eq!(panel.note, "案内");
         assert_eq!(panel.hints, "⇧←→ 区切り調整");
         assert_eq!(panel.position, Some((2, 3)));
+    }
+
+    #[test]
+    fn 溜めた知らせが上限を超えたら_古いものを捨てて候補を消す指示に置き換える() {
+        let mut shared = Shared::default();
+        for _ in 0..MAXIMUM_PENDING {
+            shared.push(Arrival::Disconnected);
+        }
+        assert_eq!(shared.arrivals.len(), MAXIMUM_PENDING);
+        shared.push(Arrival::Disconnected);
+        assert_eq!(
+            shared.arrivals,
+            [
+                Arrival::Command(Box::new(UiCommand::Hide)),
+                Arrival::Disconnected
+            ]
+        );
     }
 
     #[test]

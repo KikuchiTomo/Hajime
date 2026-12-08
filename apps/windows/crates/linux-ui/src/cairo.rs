@@ -125,6 +125,7 @@ impl Context {
     ///
     /// # Safety
     /// raw は生きている cairo_t
+    #[cfg(feature = "gtk")]
     pub(crate) unsafe fn borrow(raw: *mut sys::cairo_t) -> Option<Self> {
         // SAFETY: 呼ぶ側の約束どおり
         NonNull::new(unsafe { sys::cairo_reference(raw) }).map(|raw| Self { raw })

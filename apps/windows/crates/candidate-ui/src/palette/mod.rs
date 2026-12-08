@@ -9,5 +9,5 @@ pub mod preview;
 pub mod sample;
 pub mod scene;
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(all(any(windows, target_os = "linux"), feature = "window"))]
 pub mod ffi;

@@ -3,6 +3,7 @@
     { "id": 1, "body": { "type": "hello", "protocolVersion": 1 } },
     { "id": 2, "body": { "type": "openSession" } },
     { "id": 2, "body": { "type": "openClientSession" } },
+    { "id": 2, "body": { "type": "openClientSession", "drawsWindow": true } },
     { "id": 3, "body": { "type": "closeSession", "session": 4 } },
     {
       "id": 4,

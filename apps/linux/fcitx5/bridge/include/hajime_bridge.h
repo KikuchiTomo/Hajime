@@ -59,6 +59,8 @@ enum HajimeDisplay {
     HAJIME_DISPLAY_WINDOW = 0,
     /* Fcitx 5 の候補の一覧．候補の窓を入力位置に置けない入力欄(Wayland) */
     HAJIME_DISPLAY_CLIENT = 1,
+    /* アドオンが候補ウィンドウと同じ絵を描く，入力位置の窓．Wayland の入力メソッドの口(zwp_input_method_v2)を使える入力欄 */
+    HAJIME_DISPLAY_POPUP = 2,
 };
 
 /* 画面の上の長方形(画面のピクセル) */
@@ -158,6 +160,45 @@ const char *hajime_bridge_candidate_comment(HajimeBridge *bridge, size_t index);
 int32_t hajime_bridge_selected(HajimeBridge *bridge);
 const char *hajime_bridge_note(HajimeBridge *bridge);
 const char *hajime_bridge_hints(HajimeBridge *bridge);
+
+/* 入力位置の窓(HAJIME_DISPLAY_POPUP)に貼る，候補ウィンドウと同じ絵．
+ * 描く途中で失敗したら，橋渡しはこの口を止める(hajime_bridge_popup_supported が 0 になる)．Fcitx 5 は落とさない */
+
+/* hajime_bridge_popup_render の結果．Rust の popup.rs の Rendered と同じ値 */
+enum HajimePopupResult {
+    /* 出すものが無い(窓を隠す) */
+    HAJIME_POPUP_HIDDEN = 0,
+    /* 前に描いた絵と同じ(貼り直さない) */
+    HAJIME_POPUP_UNCHANGED = 1,
+    /* 描いた */
+    HAJIME_POPUP_PICTURE = 2,
+};
+
+/* 描いた絵．画素は 1 つが 4 バイト(B・G・R・A．乗算済みのアルファ)で，Wayland の WL_SHM_FORMAT_ARGB8888 と同じ並び */
+typedef struct HajimePicture {
+    /* 次に hajime_bridge_popup_render を呼ぶまで有効 */
+    const uint8_t *pixels;
+    /* 画素の数．論理ピクセルの大きさに拡大率を掛けたもの(拡大率で割り切れる) */
+    uint32_t width;
+    uint32_t height;
+    /* 1 行のバイト数 */
+    uint32_t stride;
+    /* 候補の窓の本体(影と吹き出しを除いた部分)．論理ピクセル．押せる範囲にする */
+    HajimeRect body;
+} HajimePicture;
+
+/* 入力位置の窓に描けるなら 1(描く層を使える作りで，失敗していない) */
+int hajime_bridge_popup_supported(HajimeBridge *bridge);
+/* デスクトップの外観．accent は 0xRRGGBB(has_accent が 0 なら見ない) */
+void hajime_bridge_popup_set_appearance(HajimeBridge *bridge, int dark, int high_contrast, int has_accent, uint32_t accent);
+/* 届いた候補の指示を取り込み，今の中身を scale 倍(画面の拡大率)の画素に描く．force が 1 なら前と同じ絵でも描く．
+ * HAJIME_POPUP_PICTURE を返したときだけ picture に書く */
+uint32_t hajime_bridge_popup_render(HajimeBridge *bridge, uint32_t scale, int force, HajimePicture *picture);
+/* モード表示を消すまでの時間(ミリ秒)．その時間のあとに hajime_bridge_popup_render を呼び直す．0 なら要らない */
+uint32_t hajime_bridge_popup_wake_after(HajimeBridge *bridge);
+/* 最後に描いた絵の (x, y)(論理ピクセル)を押した．候補に当たってエンジンに知らせられたら 1．
+ * エンジンは次の wake で，押した候補をキーで選んだのと同じに処理する */
+int hajime_bridge_popup_choose(HajimeBridge *bridge, double x, double y);
 
 #ifdef __cplusplus
 }

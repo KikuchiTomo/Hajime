@@ -24,6 +24,8 @@ pub enum Display {
     Window,
     /// Fcitx 5 の候補の一覧(候補の窓を入力位置に置けない入力欄．Wayland)
     Client,
+    /// アドオンが候補ウィンドウと同じ絵を描く，入力位置の窓(Wayland の入力メソッドの口 zwp_input_method_v2 を使える入力欄)
+    Popup,
 }
 
 /// 入力中の文字
@@ -52,6 +54,23 @@ impl Preedit {
             Some(units) => byte_offset(&text, units),
             None => text.len(),
         }
+    }
+}
+
+impl Preedit {
+    /// アドオンが描く入力位置の窓(Display::Popup)を出す入力欄で，Fcitx 5 に知らせるカーソルの位置(バイト数)．
+    /// 窓を置く場所はコンポジターがカーソルの位置に合わせて決めるので，カーソルを窓をそろえたい字に置く．
+    /// 候補の窓をそろえる字があればその字．無くても，変換して文節を選んでいるあいだは入力中の文字の頭
+    /// (候補ウィンドウが分岐図を入力中の文字の頭にそろえるのと同じ)．打っているあいだは入力位置
+    pub fn popup_cursor_bytes(&self) -> usize {
+        let converting = self
+            .segments
+            .iter()
+            .any(|(_, style)| *style == TextStyle::Focused);
+        if self.panel_anchor.is_none() && converting {
+            return 0;
+        }
+        self.cursor_bytes()
     }
 }
 
@@ -298,7 +317,10 @@ impl Session {
         if self.session.is_none() {
             let body = match self.display {
                 Display::Window => RequestBody::OpenSession,
-                Display::Client => RequestBody::OpenClientSession,
+                Display::Client => RequestBody::OpenClientSession { draws_window: None },
+                Display::Popup => RequestBody::OpenClientSession {
+                    draws_window: Some(true),
+                },
             };
             if let Some(ResponseBody::SessionOpened { session, state }) =
                 self.client.send(body).wait(RESPONSE_TIMEOUT)
@@ -424,6 +446,30 @@ mod tests {
         assert_eq!(preedit.cursor_bytes(), "今日は𠮷".len());
         preedit.caret = Some(100);
         assert_eq!(preedit.cursor_bytes(), preedit.text().len());
+    }
+
+    #[test]
+    fn 入力位置の窓を出す入力欄では_変換しているあいだカーソルを頭に置く() {
+        let mut preedit = Preedit {
+            segments: vec![
+                ("今日は".into(), TextStyle::Focused),
+                ("いい天気".into(), TextStyle::Converted),
+            ],
+            caret: None,
+            panel_anchor: None,
+        };
+        assert_eq!(preedit.cursor_bytes(), preedit.text().len());
+        assert_eq!(preedit.popup_cursor_bytes(), 0);
+        // 候補の窓をそろえる字があれば，その字に置く
+        preedit.panel_anchor = Some(3);
+        assert_eq!(preedit.popup_cursor_bytes(), "今日は".len());
+        // 打っているあいだ(選んでいる文節が無い)は，入力位置のまま
+        let typing = Preedit {
+            segments: vec![("きょうは".into(), TextStyle::Reading)],
+            caret: None,
+            panel_anchor: None,
+        };
+        assert_eq!(typing.popup_cursor_bytes(), typing.text().len());
     }
 
     /// 決まった返事を返すエンジンの代わり．キーの返事だけ delay 遅らせ，確定の文字を返す

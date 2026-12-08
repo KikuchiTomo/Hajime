@@ -2,6 +2,6 @@
 #![forbid(unsafe_code)]
 
 fn main() {
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "window"))]
     candidate_ui::app::run();
 }
