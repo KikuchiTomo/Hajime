@@ -959,6 +959,8 @@ struct EntryState {
     capture: Cell<bool>,
     /// 空のときに出す案内の文字．GTK はフォーカスのある欄に案内を出さないので，そのときは自分で描く
     placeholder: RefCell<CString>,
+    /// 決めた位置と大きさ(入れ物の中のアプリのピクセル)
+    rect: Cell<sys::GdkRectangle>,
 }
 
 /// widget が打つ欄なら，その状態
@@ -1123,6 +1125,7 @@ impl Entry {
                 handler: Box::new(handler),
                 capture: Cell::new(false),
                 placeholder: RefCell::new(CString::default()),
+                rect: Cell::new(sys::GdkRectangle::default()),
             }));
             let data: sys::gpointer = state.cast();
             sys::g_object_set_data_full(
@@ -1243,15 +1246,35 @@ impl Entry {
 
     /// 窓の中の位置と大きさ(デバイスのピクセル)
     pub fn place(&self, x: i32, y: i32, width: i32, height: i32) {
+        // SAFETY: widget はこの欄
+        let factor = unsafe { factor(self.widget) };
+        let rect = sys::GdkRectangle {
+            x: x / factor,
+            y: y / factor,
+            width: (width / factor).max(1),
+            height: (height / factor).max(1),
+        };
+        if self.state().rect.replace(rect) == rect {
+            return;
+        }
         // SAFETY: widget はこの欄，layout はその入れ物
         unsafe {
-            let factor = factor(self.widget);
-            sys::gtk_layout_move(self.layout, self.widget, x / factor, y / factor);
-            sys::gtk_widget_set_size_request(
-                self.widget,
-                (width / factor).max(1),
-                (height / factor).max(1),
-            );
+            sys::gtk_layout_move(self.layout, self.widget, rect.x, rect.y);
+            sys::gtk_widget_set_size_request(self.widget, rect.width, rect.height);
+        }
+        self.allocate();
+    }
+
+    /// 見えている欄を，決めた位置と大きさに置く．
+    /// 入れ物(GtkLayout)は，窓を見せたあとに見せた欄や動かした欄を置き直さないことがあるので，自分で置く
+    /// (入れ物があとで置き直しても，同じ位置と大きさになる)
+    fn allocate(&self) {
+        let rect = self.state().rect.get();
+        // SAFETY: widget はこの欄．rect は呼び出しのあいだ有効
+        unsafe {
+            if sys::gtk_widget_get_visible(self.widget) != 0 && rect.width > 0 {
+                sys::gtk_widget_size_allocate(self.widget, &rect);
+            }
         }
     }
 
@@ -1259,7 +1282,10 @@ impl Entry {
         // SAFETY: widget はこの欄
         unsafe {
             if visible {
-                sys::gtk_widget_show(self.widget);
+                if sys::gtk_widget_get_visible(self.widget) == 0 {
+                    sys::gtk_widget_show(self.widget);
+                    self.allocate();
+                }
             } else {
                 sys::gtk_widget_hide(self.widget);
             }

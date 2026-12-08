@@ -357,7 +357,7 @@ pub struct cairo_region_t {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct GdkRectangle {
     pub x: c_int,
     pub y: c_int,
@@ -802,6 +802,7 @@ extern "C" {
     pub fn gtk_entry_grab_focus_without_selecting(entry: *mut GtkWidget);
     pub fn gtk_widget_get_visible(widget: *mut GtkWidget) -> gboolean;
     pub fn gtk_widget_show_all(widget: *mut GtkWidget);
+    pub fn gtk_widget_size_allocate(widget: *mut GtkWidget, allocation: *const GdkRectangle);
 }
 
 #[link(name = "gobject-2.0")]
