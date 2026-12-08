@@ -43,4 +43,5 @@ cp -a %{hajime_root}/. %{buildroot}/
 /usr/lib64/fcitx5/hajime.so
 /usr/share/fcitx5/addon/hajime.conf
 /usr/share/fcitx5/inputmethod/hajime.conf
+/usr/share/applications/hajime-ime-settings.desktop
 /usr/share/icons/hicolor/*/apps/hajime-ime.png

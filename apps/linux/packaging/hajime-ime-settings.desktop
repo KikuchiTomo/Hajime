@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Hajime IME Settings
+Name[ja]=Hajime IME の設定
+Comment=Settings of the Japanese input method Hajime IME
+Comment[ja]=日本語入力 Hajime IME の設定
+Exec=/usr/lib/hajime-ime/hajime-settings
+Icon=hajime-ime
+Categories=Settings;Utility;
+Keywords=input method;IME;Japanese;日本語入力;
+StartupNotify=true

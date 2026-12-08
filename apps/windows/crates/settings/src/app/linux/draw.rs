@@ -19,6 +19,9 @@ use std::rc::Rc;
 use tokens::size::part;
 use tokens::size::settings_windows as size;
 
+/// 4 分の 1 回りの角度(度)．上が 0 の角度を，右が 0 の cairo の角度に直すのに使う
+const QUARTER_TURN: f32 = 90.0;
+
 pub use linux_ui::cairo::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -565,8 +568,8 @@ impl Canvas for CairoCanvas<'_> {
             width,
         } = arc;
         // 角度は上が 0 の時計回り．cairo は右が 0 の時計回りなので，4 分の 1 回り戻す
-        let from = (start - 90.0).to_radians();
-        let to = (start + sweep.clamp(1.0, 359.0) - 90.0).to_radians();
+        let from = (start - QUARTER_TURN).to_radians();
+        let to = (start + sweep.clamp(1.0, 359.0) - QUARTER_TURN).to_radians();
         self.source(color);
         self.context
             .set_line(f64::from(width), Cap::Round, Join::Round, 1.0, &[]);
