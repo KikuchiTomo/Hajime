@@ -3,18 +3,23 @@
 //! パレットの窓を出し入れし，押した対象をエンジンに送る(macOS の PaletteController)．窓はプロセスで 1 つだけ使い回す．
 //! 窓は開いたときの入力位置の近くに置き，開いているあいだは動かさない(マス目の位置を覚えて選べるように)
 
+// 窓だけを OS ごとに差し替える(Windows は Direct2D の窓，Linux は GTK の窓)．出し入れ・動き・押した対象の扱いは OS によらない
+#[cfg(target_os = "linux")]
+#[path = "linux_window.rs"]
+mod window;
+#[cfg(windows)]
 mod window;
 
 use super::layout::{cell_size, zoom, Fonts, Layout, Wheel};
 use super::motion::{ease_out, progress, Motion};
 use super::scene;
 use crate::announce::{self, Announcer};
+use crate::app::link::{self, EngineClient};
 use crate::app::render::{Renderer, TextMeasure};
 use crate::app::{system, FRAME_MILLISECONDS};
 use crate::geometry::{origin, Bounds};
 use crate::scene::{surround, Draw, Look, Scene, Surround};
 use crate::theme::ResolvedTheme;
-use ipc::windows::{pipe_name, EngineClient};
 use ipc::{PalettePanel, PaletteTarget, Rect, RequestBody};
 use std::cell::RefCell;
 use std::time::Instant;
@@ -319,9 +324,7 @@ impl Controller {
     /// 押した対象をエンジンに送る．エンジンはパレットを出しているセッションの次の wake で，キーと同じに処理する
     fn send(&mut self, target: PaletteTarget) {
         if self.engine.is_none() {
-            self.engine = pipe_name("engine")
-                .ok()
-                .and_then(|name| EngineClient::start(name).ok());
+            self.engine = link::engine();
         }
         if let Some(engine) = &self.engine {
             let _ = engine.send(RequestBody::ChoosePalette { target });

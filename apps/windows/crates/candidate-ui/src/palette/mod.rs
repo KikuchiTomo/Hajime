@@ -9,8 +9,5 @@ pub mod preview;
 pub mod sample;
 pub mod scene;
 
-#[cfg(windows)]
-pub mod ffi;
-#[cfg(target_os = "linux")]
-#[path = "linux.rs"]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod ffi;
