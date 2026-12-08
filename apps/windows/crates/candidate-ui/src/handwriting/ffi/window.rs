@@ -126,7 +126,8 @@ impl Window {
         Ok(window)
     }
 
-    pub fn hwnd(&self) -> HWND {
+    /// 描く層に渡す描き先
+    pub fn surface(&self) -> HWND {
         self.hwnd
     }
 

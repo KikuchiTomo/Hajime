@@ -12,3 +12,4 @@ pub mod pango;
 pub mod runtime;
 mod sys;
 pub mod toplevel;
+pub mod zinnia;

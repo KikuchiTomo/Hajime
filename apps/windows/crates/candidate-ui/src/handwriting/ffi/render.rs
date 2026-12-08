@@ -1,13 +1,14 @@
 //! 手書きの窓を Direct2D で描く．枠(見出しの帯・ボタン・背景)は Windows 11 の色(settings-windows)で，
 //! 書く欄は macOS と同じく候補ウィンドウのテーマの色で描く．1 ドットの線と部品の枠線はデバイスのピクセルにそろえる
 
+use crate::handwriting::chrome::Look;
+pub use crate::handwriting::chrome::{Chrome, State};
 use crate::handwriting::ink::Ink;
 use crate::handwriting::layout::{Control, Layout, TextWidth};
 use crate::handwriting::strings;
 use crate::scene::Frame;
 use crate::theme::{Color, ResolvedTheme};
 use tokens::size::handwriting as size;
-use tokens::{handwriting_windows, settings_windows, SettingsPalette};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN,
@@ -30,8 +31,12 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_WORD_WRAPPING_WRAP,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows_core::{Result, BOOL, HSTRING};
+pub use windows_core::Result;
+use windows_core::{BOOL, HSTRING};
 use windows_numerics::Vector2;
+
+/// 描き先(窓と，見本の PNG)．Linux では cairo の描き先
+pub type Target = ID2D1RenderTarget;
 
 /// 日本語の UI の書体(Windows 11 の設定アプリと同じ)
 const TEXT_FAMILY: &str = "Yu Gothic UI";
@@ -41,52 +46,8 @@ const ICON_FAMILIES: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 const CLOSE_GLYPH: &str = "\u{E8BB}";
 const UNDO_GLYPH: &str = "\u{E7A7}";
 const LOCALE: &str = "ja-JP";
-/// 書く欄の背景がこれより透けていれば，欄の背景を Windows の入力欄の色にする(macOS の textBackgroundColor と同じ扱い)
-const OPAQUE_ENOUGH: f32 = 0.5;
 /// 字の幅を測るときの枠の大きさ．f32::MAX にすると，中央にそろえる書式では幅を求められない
 const MEASURE_EXTENT: f32 = 4096.0;
-
-/// 窓の枠の色．Windows 11 の色(ライトかダーク)と，閉じるボタンの赤
-#[derive(Debug, Clone, Copy)]
-pub struct Chrome {
-    pub palette: SettingsPalette,
-    pub close_hover: Color,
-    pub close_pressed: Color,
-    pub close_text: Color,
-}
-
-impl Chrome {
-    pub fn new(dark: bool) -> Self {
-        if dark {
-            Self {
-                palette: settings_windows::DARK,
-                close_hover: Color::rgb(handwriting_windows::dark::CLOSE_HOVER),
-                close_pressed: Color::rgb(handwriting_windows::dark::CLOSE_PRESSED),
-                close_text: Color::rgb(handwriting_windows::dark::CLOSE_TEXT),
-            }
-        } else {
-            Self {
-                palette: settings_windows::LIGHT,
-                close_hover: Color::rgb(handwriting_windows::light::CLOSE_HOVER),
-                close_pressed: Color::rgb(handwriting_windows::light::CLOSE_PRESSED),
-                close_text: Color::rgb(handwriting_windows::light::CLOSE_TEXT),
-            }
-        }
-    }
-
-    fn color(rgb: tokens::Rgb) -> Color {
-        Color::rgb(rgb)
-    }
-}
-
-/// 描くときの部品の様子(ポインタを置いた・押している部品，書く欄の案内)
-#[derive(Debug, Clone, Copy, Default)]
-pub struct State<'a> {
-    pub hovered: Option<Control>,
-    pub pressed: Option<Control>,
-    /// 候補の行に出す案内(認識できないとき)
-    pub note: Option<&'a str>,
-}
 
 /// 書体．見出しの題・ボタンの字・候補・アイコン
 pub struct Fonts {
@@ -368,29 +329,10 @@ struct Painter<'a> {
     fonts: &'a Fonts,
 }
 
-/// ボタンの様子
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Look {
-    Rest,
-    Hover,
-    Pressed,
-    Disabled,
-}
-
 impl Painter<'_> {
     fn paint(&self, layout: &Layout, ink: &Ink, state: State<'_>) {
         let palette = &self.chrome.palette;
-        let look = |control: Control, enabled: bool| {
-            if !enabled {
-                Look::Disabled
-            } else if state.pressed == Some(control) && state.hovered == Some(control) {
-                Look::Pressed
-            } else if state.hovered == Some(control) && state.pressed.is_none() {
-                Look::Hover
-            } else {
-                Look::Rest
-            }
-        };
+        let look = |control: Control, enabled: bool| state.look(control, enabled);
         // 見出しの帯: 題と閉じるボタン(Windows 11 のツールの窓のタイトルバー)
         let title = Frame::new(
             size::CANVAS_PADDING,
@@ -450,11 +392,7 @@ impl Painter<'_> {
 
     /// 書く欄の背景．macOS と同じくテーマの背景を使い，透ける背景(すりガラス)なら Windows の入力欄の色にする
     fn canvas_ground(&self) -> Color {
-        if self.theme.surface.alpha < OPAQUE_ENOUGH {
-            Chrome::color(self.chrome.palette.control)
-        } else {
-            self.theme.surface.with_alpha(1.0)
-        }
+        self.chrome.canvas_ground(self.theme)
     }
 
     /// 書いていないときの案内．十字の線の上に背景を敷いて読めるようにする(macOS と同じ)
