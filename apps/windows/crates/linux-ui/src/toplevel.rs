@@ -38,7 +38,7 @@ pub struct Key {
     pub keyval: u32,
     /// キーの位置(X11 のキーコード)
     pub keycode: u16,
-    /// そのキーで打てる文字(無ければ None)
+    /// 修飾キーを押していないときにそのキーで打てる文字(無ければ None)
     pub character: Option<char>,
     pub shift: bool,
     pub control: bool,
@@ -251,9 +251,28 @@ unsafe fn key(event: *const sys::GdkEvent) -> Key {
         sys::gdk_event_get_keycode(event, &mut keycode);
         sys::gdk_event_get_state(event, &mut state);
     }
+    // Shift などを押していないときにそのキーで打てる文字(Shift+1 でも「1」)．キーの書き方は修飾キーとキーを分けて書くため
+    // SAFETY: init のあとに UI のスレッドで呼ぶ．引く鍵はこの関数の変数
+    let base = unsafe {
+        let display = sys::gdk_display_get_default();
+        if display.is_null() {
+            0
+        } else {
+            sys::gdk_keymap_lookup_key(
+                sys::gdk_keymap_get_for_display(display),
+                &sys::GdkKeymapKey {
+                    keycode: u32::from(keycode),
+                    group: 0,
+                    level: 0,
+                },
+            )
+        }
+    };
     // SAFETY: 引数は値だけ
-    let character = char::from_u32(unsafe { sys::gdk_keyval_to_unicode(keyval) })
-        .filter(|character| *character != '\0');
+    let character = char::from_u32(unsafe {
+        sys::gdk_keyval_to_unicode(if base == 0 { keyval } else { base })
+    })
+    .filter(|character| *character != '\0');
     Key {
         keyval,
         keycode,
@@ -938,6 +957,8 @@ struct EntryState {
     handler: FieldHandler,
     /// キーを記録している(押したキーを欄と入力メソッドに渡さず，handler に渡す)
     capture: Cell<bool>,
+    /// 空のときに出す案内の文字．GTK はフォーカスのある欄に案内を出さないので，そのときは自分で描く
+    placeholder: RefCell<CString>,
 }
 
 /// widget が打つ欄なら，その状態
@@ -1015,6 +1036,52 @@ mod entry_signals {
         })
     }
 
+    /// フォーカスのある空の欄に案内の文字を描く(欄が自分を描いたあとに呼ばれる)．
+    /// GTK はフォーカスの無い欄にだけ案内を出す．Windows の欄と同じく，打ち始めるまで出しておく
+    pub unsafe extern "C" fn draw(
+        widget: *mut sys::GtkWidget,
+        cr: *mut sys::cairo_t,
+        data: sys::gpointer,
+    ) -> sys::gboolean {
+        guarded(0, || {
+            // SAFETY: data は欄の状態．widget は合図を出した欄，cr は GTK が描くあいだ有効．
+            // 作った配置は描いたあと unref する．欄の文字列は欄が持つので，読むだけにする
+            unsafe {
+                let state = state(data);
+                let placeholder = state.placeholder.borrow();
+                let text = sys::gtk_entry_get_text(widget);
+                let empty = text.is_null() || *text == 0;
+                if !empty
+                    || placeholder.as_bytes().is_empty()
+                    || sys::gtk_widget_has_focus(widget) == 0
+                {
+                    return 0;
+                }
+                let mut color = sys::GdkRGBA::default();
+                if sys::gtk_style_context_lookup_color(
+                    sys::gtk_widget_get_style_context(widget),
+                    c"placeholder_text_color".as_ptr(),
+                    &mut color,
+                ) == 0
+                {
+                    return 0;
+                }
+                let layout = sys::gtk_widget_create_pango_layout(widget, placeholder.as_ptr());
+                if layout.is_null() {
+                    return 0;
+                }
+                let (mut width, mut height) = (0, 0);
+                sys::pango_layout_get_pixel_size(layout, &mut width, &mut height);
+                let top = (sys::gtk_widget_get_allocated_height(widget) - height) / 2;
+                sys::cairo_set_source_rgba(cr, color.red, color.green, color.blue, color.alpha);
+                sys::cairo_move_to(cr, 0.0, f64::from(top));
+                sys::pango_cairo_show_layout(cr, layout);
+                sys::g_object_unref(layout.cast());
+            }
+            0
+        })
+    }
+
     /// 欄の上のポインターの動きを，窓(の絵)に回さない
     pub unsafe extern "C" fn motion(
         _widget: *mut sys::GtkWidget,
@@ -1055,6 +1122,7 @@ impl Entry {
             let state = Box::into_raw(Box::new(EntryState {
                 handler: Box::new(handler),
                 capture: Cell::new(false),
+                placeholder: RefCell::new(CString::default()),
             }));
             let data: sys::gpointer = state.cast();
             sys::g_object_set_data_full(
@@ -1105,6 +1173,20 @@ impl Entry {
                 data,
                 false,
             );
+            connect(
+                widget,
+                c"draw",
+                std::mem::transmute::<
+                    unsafe extern "C" fn(
+                        *mut sys::GtkWidget,
+                        *mut sys::cairo_t,
+                        sys::gpointer,
+                    ) -> sys::gboolean,
+                    sys::GCallback,
+                >(entry_signals::draw),
+                data,
+                true,
+            );
             // 欄が自分で使ったあと(文字を選ぶなど)に呼ばれるよう，あとにつなぐ
             connect_event(
                 widget,
@@ -1152,7 +1234,11 @@ impl Entry {
     pub fn set_placeholder(&self, text: &str) {
         let Ok(text) = CString::new(text) else { return };
         // SAFETY: widget はこの欄．text は呼び出しのあいだ有効(欄が写して持つ)
-        unsafe { sys::gtk_entry_set_placeholder_text(self.widget, text.as_ptr()) };
+        unsafe {
+            sys::gtk_entry_set_placeholder_text(self.widget, text.as_ptr());
+            sys::gtk_widget_queue_draw(self.widget);
+        }
+        *self.state().placeholder.borrow_mut() = text;
     }
 
     /// 窓の中の位置と大きさ(デバイスのピクセル)

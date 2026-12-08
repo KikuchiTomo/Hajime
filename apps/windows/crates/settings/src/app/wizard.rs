@@ -1144,7 +1144,11 @@ impl Wizard {
                         y += gap;
                         let inner = width - size::CHEVRON_SIZE - space::INLINE;
                         let note = measure
-                            .wrapped_height(notes::TASKBAR_NOTE, TextStyle::Caption, inner)
+                            .wrapped_height(
+                                crate::strings::platform::SETUP_FINISHED_NOTE,
+                                TextStyle::Caption,
+                                inner,
+                            )
                             .max(size::NOTE_LINE_HEIGHT);
                         parts.push(Part {
                             kind: PartKind::TaskbarNote,
@@ -2698,9 +2702,13 @@ fn paint_page(
                 index,
                 spot,
             ),
-            PartKind::TaskbarNote => {
-                paint_note(canvas, theme, rect, INFO_GLYPH, notes::TASKBAR_NOTE)
-            }
+            PartKind::TaskbarNote => paint_note(
+                canvas,
+                theme,
+                rect,
+                INFO_GLYPH,
+                crate::strings::platform::SETUP_FINISHED_NOTE,
+            ),
         }
         canvas.set_opacity(alpha);
     }

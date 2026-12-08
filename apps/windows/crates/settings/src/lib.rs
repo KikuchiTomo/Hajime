@@ -24,5 +24,5 @@ pub mod update;
 pub mod usage;
 pub mod wizard;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod app;

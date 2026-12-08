@@ -1,13 +1,29 @@
 //! 設定の画面のアプリ．エンジンへの接続と窓をここで組み立てる(composition root)
 
+// OS の呼び出し(ffi)・エンジンとのつなぎ方(link)・更新の流れ(update)は OS ごとのモジュールに置き，同じ名前と同じ関数で差し替える
+// (Windows は Win32 と Direct2D，Linux は linux/ の GTK 3 と cairo)．ほかのモジュールは OS によらない
+mod accessibility;
 mod actions;
 mod editor;
+#[cfg(windows)]
+mod ffi;
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
 mod ffi;
 mod import_sheet;
+#[cfg(windows)]
+mod link;
+#[cfg(target_os = "linux")]
+#[path = "linux/link.rs"]
+mod link;
 mod page;
 mod paint;
 mod sheet;
 mod theme;
+#[cfg(windows)]
+mod update;
+#[cfg(target_os = "linux")]
+#[path = "linux/update.rs"]
 mod update;
 mod window;
 mod wizard;
@@ -15,20 +31,14 @@ mod wizard;
 use crate::catalog::{Catalog, Timing};
 use crate::engine::{Done, Engine, EngineStore};
 use crate::sample::SampleEngine;
-use ipc::windows::{pipe_name, EngineClient};
 use ipc::{RequestBody, ResponseBody};
-use std::os::windows::process::CommandExt;
+use link::EngineClient;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// 設定の画面と同じフォルダに置いたエンジン
-const ENGINE_FILE: &str = "hajime-engine-host.exe";
-/// エンジンはコンソールのアプリなので，窓を出さずに起動する
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-/// 名前付きパイプでエンジンに頼む口
+/// エンジンに頼む口(Windows は名前付きパイプ，Linux は Unix ドメインソケット)
 pub struct Pipe {
     client: EngineClient,
     /// 応答を待つ時間(DefaultSettings.settingsAppResponseTimeout)
@@ -114,8 +124,7 @@ impl Engine for Link {
 type Store = EngineStore<Link>;
 
 fn connect(timing: &Timing) -> Option<Store> {
-    let name = pipe_name("engine").ok()?;
-    let client = EngineClient::start(name).ok()?;
+    let client = link::engine()?;
     Some(EngineStore::new(Link::Pipe(Pipe {
         client,
         timeout: timing.response_timeout(),
@@ -127,25 +136,6 @@ fn connect(timing: &Timing) -> Option<Store> {
 /// エンジンにつながず，見本の値で開く(--offline．画面の確かめと見本の撮影)
 fn connect_sample(_: &Timing) -> Option<Store> {
     Some(EngineStore::new(Link::Sample(Box::default())))
-}
-
-/// エンジンが落ちていても設定の画面を開けば戻るよう，同じフォルダのエンジンを起動する．
-/// すでに動いていれば，起動したほうはパイプを作れずにすぐ終わる．つながるまでは窓がつなぎ直す
-fn start_engine() {
-    let Some(engine) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join(ENGINE_FILE)))
-    else {
-        return;
-    };
-    if engine.is_file() {
-        let _ = Command::new(engine)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
-    }
 }
 
 /// 起動の引数．--measure <ファイル> で窓を出すまで・中身を出すまで・ページを開く・送る時間を測って書き，終える．
@@ -284,11 +274,12 @@ pub fn run() {
     if !offline {
         let _ = std::thread::Builder::new()
             .name("engine-start".into())
-            .spawn(start_engine);
+            .spawn(link::start_engine);
     }
-    ffi::set_dpi_aware();
-    // ファイルを選ぶ窓(IFileDialog)は COM を使う
-    ffi::initialize_com();
+    // 画面を使う準備(Windows は DPI の扱いと COM，Linux は GTK)．画面につなげなければ終える
+    if !ffi::prepare_ui() {
+        return;
+    }
     let Ok(catalog) = Catalog::load() else {
         return;
     };

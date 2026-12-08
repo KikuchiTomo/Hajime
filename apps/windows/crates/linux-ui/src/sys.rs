@@ -808,3 +808,33 @@ extern "C" {
 extern "C" {
     pub fn g_object_ref_sink(object: gpointer) -> gpointer;
 }
+
+/// キーの位置と，配列の組と段(gdk/gdkkeys.h の GdkKeymapKey)
+#[repr(C)]
+pub struct GdkKeymapKey {
+    pub keycode: c_uint,
+    pub group: c_int,
+    pub level: c_int,
+}
+
+#[link(name = "gdk-3")]
+extern "C" {
+    pub fn gdk_keymap_lookup_key(keymap: *mut GdkKeymap, key: *const GdkKeymapKey) -> c_uint;
+}
+
+#[link(name = "gtk-3")]
+extern "C" {
+    pub fn gtk_widget_create_pango_layout(
+        widget: *mut GtkWidget,
+        text: *const c_char,
+    ) -> *mut PangoLayout;
+}
+
+#[link(name = "pango-1.0")]
+extern "C" {
+    pub fn pango_layout_get_pixel_size(
+        layout: *mut PangoLayout,
+        width: *mut c_int,
+        height: *mut c_int,
+    );
+}
