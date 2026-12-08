@@ -17,6 +17,9 @@ mod render;
 #[cfg(windows)]
 mod render;
 #[cfg(target_os = "linux")]
+#[path = "linux_segment.rs"]
+mod segment;
+#[cfg(target_os = "linux")]
 #[path = "linux_window.rs"]
 mod window;
 #[cfg(windows)]
