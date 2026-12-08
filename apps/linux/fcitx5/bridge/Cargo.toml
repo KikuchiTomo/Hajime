@@ -13,6 +13,10 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 ipc = { path = "../../../windows/crates/ipc" }
 
+[dev-dependencies]
+# 試験で指示を JSON から作る．版は apps/windows の Cargo.toml と同じ
+serde_json = "=1.0.154"
+
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

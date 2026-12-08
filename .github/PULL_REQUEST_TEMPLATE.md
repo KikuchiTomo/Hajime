@@ -2,7 +2,7 @@
 タイトルは「種類(スコープ): 内容」の形で，日本語で 1 行に書く(例: feat(core): ¥ キーに割り当てる文字を変える)．
 スカッシュマージで，タイトルがそのまま main のコミットになる．
 種類: feat fix docs refactor perf test build ci chore revert
-スコープ: core macos windows protocol design docs adr skills ci repo deps
+スコープ: core macos windows linux protocol design docs adr skills ci repo deps
 -->
 
 ## 概要

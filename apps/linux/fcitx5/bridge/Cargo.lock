@@ -7,11 +7,12 @@ name = "hajime-fcitx5-bridge"
 version = "0.0.1"
 dependencies = [
  "ipc",
+ "serde_json",
 ]
 
 [[package]]
 name = "ipc"
-version = "0.1.7"
+version = "0.4.4"
 dependencies = [
  "serde",
  "serde_json",

@@ -164,6 +164,8 @@ mod tests {
                     style: TextStyle::Reading,
                 }],
                 caret: None,
+                panel_anchor: None,
+                replaced_length: None,
             },
         ];
         let output = Session::output(true, operations, true, Some(300));

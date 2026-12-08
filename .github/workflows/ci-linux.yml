@@ -1,9 +1,18 @@
 name: CI Linux
 
-# Linux 版の準備(docs/dev/adr/0012-linux.md)．core を Linux でビルドしてテストする．
-# Zenzai(llama.cpp)はまだ Linux 向けに用意していないので，Zenzai の trait を外して動かす．
-# 費用を抑えるため，今は手で動かす: gh workflow run ci-linux.yml --ref <ブランチ>
+# Linux 版(docs/dev/adr/0012-linux.md)．core を Zenzai 入りで Linux でビルドしてテストし，Fcitx 5 のアドオンをビルドする．
+# Linux に関わるファイルが変わった PR でだけ動かす(持ち主の PR では動かさない)．
+# まとめて確かめるときは手で動かす: gh workflow run ci-linux.yml --ref <ブランチ>
 on:
+  pull_request:
+    paths:
+      - "apps/linux/**"
+      - "apps/windows/crates/**"
+      - "core/**"
+      - "protocol/**"
+      - "design/tokens/**"
+      - "tools/linux/**"
+      - ".github/workflows/ci-linux.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,14 +25,21 @@ concurrency:
 # 仕事の名前は ci.yml と同じ決まり(何を-どこで)
 jobs:
   core-linux:
+    # 持ち主の PR は結果を待たずにマージするので動かさない．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     # Windows と同じ Swift の版．イメージはダイジェストで固定する
     container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
+    env:
+      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
+      MODELS_DIR: ${{ github.workspace }}/../models
+      LLAMA_DIR: ${{ github.workspace }}/../llama
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: apt-get update && apt-get install --yes --no-install-recommends cmake ninja-build curl make git perl
       - id: corebuild
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -31,8 +47,22 @@ jobs:
           key: core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
           restore-keys: |
             core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-
-      - run: swift build --package-path core --disable-default-traits
-      - run: swift test --package-path core --disable-default-traits
+      # llama.cpp はソースからビルドする．ビルドの手順が変わらなければ前のビルドを使う
+      - id: llama
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../llama
+          key: llama-linux-${{ hashFiles('tools/linux/build_llama.sh') }}
+      - if: steps.llama.outputs.cache-hit != 'true'
+        run: tools/linux/build_llama.sh "$LLAMA_DIR"
+      # モデルは毎回取らずにキャッシュする．キャッシュから戻したときも SHA-256 を確かめる
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../models
+          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/dictionary/fetch_dictionary.sh') }}
+      - run: make fetch-models
+      - run: make test-debug-linux
+      - run: make test-zenzai-linux
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -41,6 +71,7 @@ jobs:
 
   # Fcitx 5 のアドオン(apps/linux/fcitx5)．Rust の橋渡しのテストと，Fcitx 5 の開発用ファイルでのビルド・配置を確かめる
   fcitx5-linux:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

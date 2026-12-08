@@ -65,7 +65,7 @@ fix(macos): ターミナルで候補ウィンドウが入力位置からずれ�
 docs(adr): Windows で変換を別のプロセスで行う判断を記録する
 ```
 
-スコープ: `core`，`macos`，`windows`，`protocol`，`design`，`docs`，`adr`，`skills`，`ci`，`repo`，`deps`
+スコープ: `core`，`macos`，`windows`，`linux`，`protocol`，`design`，`docs`，`adr`，`skills`，`ci`，`repo`，`deps`
 
 PR の中のコミットは main に残りませんが，同じ形で書いておくとレビューしやすくなります．
 

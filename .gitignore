@@ -38,3 +38,6 @@ apps/docs-site/resources/
 apps/docs-site/.hugo_build.lock
 apps/docs-site/node_modules/
 apps/docs-site/.wrangler/
+
+# 手元のビルドの出力(Linux の開発用の環境・指標の比較)
+/build/
