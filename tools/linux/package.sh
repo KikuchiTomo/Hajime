@@ -73,6 +73,10 @@ layout() {
   install -D -m 644 "$work/ibus/hajime.xml" "$tree/usr/share/ibus/component/hajime.xml"
   # アプリの一覧から設定の画面を開けるようにする
   install -D -m 644 "$packaging/hajime-ime-settings.desktop" "$tree/usr/share/applications/hajime-ime-settings.desktop"
+  # ログインのたびにエンジンを起動しておき(最初のキーでモデルを読み込むのを待たせない)，初期設定が済んでいなければウィザードを出す
+  # (Windows の HKLM の Run と同じ役．ADR 0015)．エンジンはもう動いていればすぐ終わり，ウィザードは済んでいれば窓を出さずに終わる
+  install -D -m 644 "$packaging/hajime-ime-engine.desktop" "$tree/etc/xdg/autostart/hajime-ime-engine.desktop"
+  install -D -m 644 "$packaging/hajime-ime-setup.desktop" "$tree/etc/xdg/autostart/hajime-ime-setup.desktop"
   for size in 48 128 256; do
     install -D -m 644 "$root/apps/linux/icons/hajime-ime-$size.png" "$tree/usr/share/icons/hicolor/${size}x${size}/apps/hajime-ime.png"
   done
@@ -85,6 +89,8 @@ layout() {
 deb=$work/deb
 layout "$deb" "/usr/lib/$multiarch/fcitx5" /usr/share/doc/hajime-ime
 mkdir -p "$deb/DEBIAN"
+# /etc の下のファイルは，管理者が書き換えたものを更新で上書きしない
+(cd "$deb" && find etc -type f | sed 's|^|/|' | sort) > "$deb/DEBIAN/conffiles"
 size=$(du -sk "$deb" | cut -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$deb_arch/" -e "s/@SIZE@/$size/" "$packaging/deb/control" > "$deb/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$deb" "$output/hajime-ime_${version}_${deb_arch}.deb" >/dev/null
@@ -99,7 +105,7 @@ cp "$rpm/out/$rpm_arch"/hajime-ime-*.rpm "$output/"
 # 7. Arch 向けの中身(tar)．PKGBUILD(apps/linux/packaging/arch)がこれを取ってきてパッケージにする
 arch=$work/arch
 layout "$arch" /usr/lib/fcitx5 /usr/share/licenses/hajime-ime
-tar --zstd --owner=0 --group=0 --numeric-owner -C "$arch" -cf "$output/hajime-ime-${version}-linux-x86_64.tar.zst" usr
+tar --zstd --owner=0 --group=0 --numeric-owner -C "$arch" -cf "$output/hajime-ime-${version}-linux-x86_64.tar.zst" usr etc
 sum=$(sha256sum "$output/hajime-ime-${version}-linux-x86_64.tar.zst" | cut -d' ' -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sum/" "$packaging/arch/PKGBUILD.in" > "$output/PKGBUILD"
 

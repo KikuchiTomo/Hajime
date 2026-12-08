@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hajime IME Setup
+Name[ja]=Hajime IME の初期設定
+Comment=Shows the setup wizard of Hajime IME once after installation
+Comment[ja]=インストール後に 1 度だけ，Hajime IME の初期設定を表示します
+Exec=/usr/lib/hajime-ime/hajime-settings --setup-if-needed
+Icon=hajime-ime
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
