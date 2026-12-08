@@ -1,5 +1,6 @@
 //! cairo・pango・fontconfig・GLib の C の関数の宣言．使うものだけを書く．
 //! 型と引数は各ライブラリのヘッダー(cairo.h・pango/*.h・fontconfig/fontconfig.h・glib-object.h)のとおり
+//! GIO・GDK・GTK の関数は，機能 gtk を外すと宣言もつなぐ先も無くなる(窓を持たずに絵だけを描く Fcitx 5 のアドオンに GTK を読み込ませないため)
 #![allow(unsafe_code, non_camel_case_types, dead_code)]
 
 use std::ffi::{c_char, c_double, c_int, c_uchar, c_uint, c_void};
@@ -414,6 +415,7 @@ extern "C" {
     pub fn g_object_get(object: gpointer, first_property_name: *const c_char, ...);
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gio-2.0")]
 extern "C" {
     pub fn g_settings_schema_source_get_default() -> *mut GSettingsSchemaSource;
@@ -430,6 +432,7 @@ extern "C" {
     pub fn g_settings_get_boolean(settings: *mut GSettings, key: *const c_char) -> gboolean;
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_set_allowed_backends(backends: *const c_char);
@@ -458,6 +461,7 @@ extern "C" {
     ) -> *mut cairo_region_t;
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gtk-3")]
 extern "C" {
     pub fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> gboolean;
@@ -645,6 +649,7 @@ extern "C" {
     pub fn g_object_get_data(object: gpointer, key: *const c_char) -> gpointer;
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_event_get_root_coords(
@@ -674,6 +679,7 @@ extern "C" {
     ) -> *mut GdkMonitor;
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gtk-3")]
 extern "C" {
     pub fn gtk_widget_destroy(widget: *mut GtkWidget);
@@ -818,11 +824,13 @@ pub struct GdkKeymapKey {
     pub level: c_int,
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_keymap_lookup_key(keymap: *mut GdkKeymap, key: *const GdkKeymapKey) -> c_uint;
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gtk-3")]
 extern "C" {
     pub fn gtk_widget_create_pango_layout(
@@ -853,6 +861,7 @@ pub struct GdkDevice {
 
 pub const GDK_SMOOTH_SCROLL_MASK: c_int = 1 << 23;
 
+#[cfg(feature = "gtk")]
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_display_get_default_seat(display: *mut GdkDisplay) -> *mut GdkSeat;
@@ -884,6 +893,7 @@ extern "C" {
     ) -> *mut cairo_pattern_t;
 }
 
+#[cfg(feature = "gtk")]
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_cursor_new_from_name(

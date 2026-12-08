@@ -829,7 +829,11 @@ pub enum RequestBody {
         protocol_version: u32,
     },
     OpenSession,
-    OpenClientSession,
+    OpenClientSession {
+        #[serde(rename = "drawsWindow")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        draws_window: Option<bool>,
+    },
     CloseSession {
         session: u32,
     },
@@ -1034,7 +1038,10 @@ impl fmt::Debug for RequestBody {
                 .field("protocolVersion", protocol_version)
                 .finish(),
             Self::OpenSession => f.write_str("OpenSession"),
-            Self::OpenClientSession => f.write_str("OpenClientSession"),
+            Self::OpenClientSession { draws_window, .. } => f
+                .debug_struct("OpenClientSession")
+                .field("drawsWindow", draws_window)
+                .finish(),
             Self::CloseSession { session, .. } => f
                 .debug_struct("CloseSession")
                 .field("session", session)

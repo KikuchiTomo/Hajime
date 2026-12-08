@@ -11,6 +11,7 @@ use linux_ui::cairo::{Cap, Context, Join};
 use linux_ui::pango::{FontDescription, Layout, TextContext};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 
 pub use linux_ui::cairo::Error;
@@ -66,6 +67,7 @@ fn weight(weight: Weight) -> u32 {
 }
 
 /// 配布物に入れた書体を，このプロセスだけで使えるようにする．書体を使う層を作るときに呼ぶ(手書きの窓の描く層も呼ぶ)
+#[cfg_attr(not(feature = "window"), allow(dead_code))]
 pub(crate) fn add_bundled_fonts() {
     let Some(directory) = std::env::current_exe().ok().and_then(|path| {
         path.parent()
@@ -73,6 +75,11 @@ pub(crate) fn add_bundled_fonts() {
     }) else {
         return;
     };
+    add_fonts_in(&directory);
+}
+
+/// directory にある配布物の書体を，このプロセスだけで使えるようにする
+fn add_fonts_in(directory: &Path) {
     for file in BUNDLED_FONT_FILES {
         let path = directory.join(file);
         if path.is_file() {
@@ -198,8 +205,20 @@ impl Measure for TextMeasure {
 }
 
 impl Renderer {
+    #[cfg_attr(not(feature = "window"), allow(dead_code))]
     pub fn new() -> Result<Self> {
         add_bundled_fonts();
+        Self::with_installed_fonts()
+    }
+
+    /// 配布物の書体を fonts(配布物の fonts のフォルダ)から読む．実行ファイルが候補ウィンドウでないプロセス
+    /// (Fcitx 5 のアドオン)では，実行ファイルの隣を探しても配布物の書体は無い
+    pub fn with_fonts(fonts: &Path) -> Result<Self> {
+        add_fonts_in(fonts);
+        Self::with_installed_fonts()
+    }
+
+    fn with_installed_fonts() -> Result<Self> {
         Ok(Self {
             context: Rc::new(TextContext::new().ok_or(Error)?),
             faces: OnceCell::new(),

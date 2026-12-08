@@ -1,8 +1,11 @@
 //! C の関数(include/hajime_bridge.h)．ポインタを受け取るところだけが unsafe で，中身は Bridge の安全な関数に渡す．
-//! panic は C++ をまたがせない(Cargo.toml の panic = "abort")
+//! panic は C++ をまたがせない．extern "C" の関数から外へ出ようとした panic は，Rust がプロセスを止める．
+//! 候補ウィンドウの絵を描く口(hajime_bridge_popup_*)は中身が大きいので，Bridge の側(popup::Panel)で panic を受け止めて
+//! その口だけを止め，Fcitx 5 は動かし続ける(そのために Cargo.toml の panic は unwind にしてある)
 
 #![allow(unsafe_code)]
 
+use crate::popup::{Appearance, Rendered};
 use crate::{Bridge, Display};
 use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextStyle};
 use std::ffi::{c_char, c_int, CStr};
@@ -83,10 +86,29 @@ fn style(style: TextStyle) -> u32 {
 
 /// hajime_bridge.h の HajimeDisplay と同じ値
 fn display(display: u32) -> Display {
-    if display == 1 {
-        Display::Client
-    } else {
-        Display::Window
+    match display {
+        1 => Display::Client,
+        2 => Display::Popup,
+        _ => Display::Window,
+    }
+}
+
+/// hajime_bridge.h の HajimePicture と同じ並び
+#[repr(C)]
+pub struct HajimePicture {
+    pixels: *const u8,
+    width: u32,
+    height: u32,
+    stride: u32,
+    body: HajimeRect,
+}
+
+/// hajime_bridge.h の HajimePopupResult と同じ値
+fn popup_result(rendered: Rendered) -> u32 {
+    match rendered {
+        Rendered::Hidden => 0,
+        Rendered::Unchanged => 1,
+        Rendered::Picture => 2,
     }
 }
 
@@ -126,6 +148,20 @@ unsafe fn context(context: *const HajimeContext) -> FieldContext {
     }
 }
 
+/// panic の知らせには，起きた場所だけを書く．Rust の既定の知らせは panic の文も書き，文字列の切り出しの失敗などでは
+/// その文に入力中の文字が入るので，Fcitx 5 の記録に残さない
+fn quiet_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        if let Some(location) = info.location() {
+            eprintln!(
+                "Hajime IME: 橋渡しの中で失敗しました({}:{})",
+                location.file(),
+                location.line()
+            );
+        }
+    }));
+}
+
 /// SAFETY: bridge は hajime_bridge_new が返し，まだ hajime_bridge_free していないもの
 unsafe fn bridge<'a>(bridge: *mut Bridge) -> Option<&'a mut Bridge> {
     // SAFETY: 呼ぶ側の約束どおり．Fcitx 5 は 1 本のスレッドで呼ぶので，同時に借りない
@@ -136,6 +172,7 @@ unsafe fn bridge<'a>(bridge: *mut Bridge) -> Option<&'a mut Bridge> {
 /// engine_path は NULL か，NUL で終わる文字列
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_new(engine_path: *const c_char) -> *mut Bridge {
+    quiet_panics();
     // SAFETY: 呼ぶ側の約束どおり
     let engine = unsafe { string(engine_path) };
     match Bridge::new(engine.as_deref().map(Path::new)) {
@@ -473,9 +510,7 @@ pub unsafe extern "C" fn hajime_bridge_preedit_text(
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_preedit_cursor(bridge: *mut Bridge) -> usize {
     // SAFETY: 呼ぶ側の約束どおり
-    unsafe { self::bridge(bridge) }
-        .and_then(|bridge| bridge.output.preedit.as_ref())
-        .map_or(0, crate::session::Preedit::cursor_bytes)
+    unsafe { self::bridge(bridge) }.map_or(0, |bridge| bridge.preedit_cursor())
 }
 
 /// # Safety
@@ -628,4 +663,93 @@ pub unsafe extern "C" fn hajime_bridge_note(bridge: *mut Bridge) -> *const c_cha
 pub unsafe extern "C" fn hajime_bridge_hints(bridge: *mut Bridge) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
     unsafe { self::bridge(bridge) }.map_or(ptr::null(), |bridge| bridge.hints.as_ptr())
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_supported(bridge: *mut Bridge) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }.map_or(0, |bridge| c_int::from(bridge.popup_supported()))
+}
+
+/// accent は 0xRRGGBB(has_accent が 0 なら見ない)
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_set_appearance(
+    bridge: *mut Bridge,
+    dark: c_int,
+    high_contrast: c_int,
+    has_accent: c_int,
+    accent: u32,
+) {
+    // SAFETY: 呼ぶ側の約束どおり
+    if let Some(bridge) = unsafe { self::bridge(bridge) } {
+        bridge.set_popup_appearance(Appearance {
+            dark: dark != 0,
+            high_contrast: high_contrast != 0,
+            accent: (has_accent != 0).then_some((
+                (accent >> 16) as u8,
+                (accent >> 8) as u8,
+                accent as u8,
+            )),
+        });
+    }
+}
+
+/// # Safety
+/// bridge は生きている橋渡し．picture は NULL か，書き込める HajimePicture
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_render(
+    bridge: *mut Bridge,
+    scale: u32,
+    force: c_int,
+    picture: *mut HajimePicture,
+) -> u32 {
+    // SAFETY: 呼ぶ側の約束どおり
+    let Some(bridge) = (unsafe { self::bridge(bridge) }) else {
+        return popup_result(Rendered::Hidden);
+    };
+    let rendered = bridge.render_popup(scale, force != 0);
+    if rendered == Rendered::Picture && !picture.is_null() {
+        let drawn = bridge.popup_picture();
+        let (x, y, width, height) = drawn.body;
+        // SAFETY: 呼ぶ側の約束どおり．画素は橋渡しが持ち，次に描くまで動かさない
+        unsafe {
+            *picture = HajimePicture {
+                pixels: drawn.pixels.as_ptr(),
+                width: drawn.width,
+                height: drawn.height,
+                stride: drawn.width.saturating_mul(4),
+                body: HajimeRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            };
+        }
+    }
+    popup_result(rendered)
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_wake_after(bridge: *mut Bridge) -> u32 {
+    // SAFETY: 呼ぶ側の約束どおり．0 は「出していない」なので，すぐに消す(0)は 1 にする
+    unsafe { self::bridge(bridge) }
+        .and_then(Bridge::popup_expires_after)
+        .map_or(0, |milliseconds| milliseconds.max(1))
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_choose(bridge: *mut Bridge, x: f64, y: f64) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }.map_or(0, |bridge| {
+        c_int::from(bridge.choose_popup(x as f32, y as f32))
+    })
 }

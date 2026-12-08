@@ -33,10 +33,39 @@ set(HAJIME_BRIDGE_LIBRARY "${HAJIME_BRIDGE_TARGET_DIR}/release/libhajime_fcitx5_
 file(GLOB_RECURSE HAJIME_BRIDGE_SOURCES CONFIGURE_DEPENDS
     "${HAJIME_BRIDGE_DIR}/src/*.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/ipc/src/*.rs"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tsf/src/*.rs")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tsf/src/*.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/candidate-ui/src/*.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/linux-ui/src/*.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tokens/src/*.rs")
+
+# Wayland の入力欄に，候補ウィンドウと同じ絵を描いた入力位置の窓(zwp_input_popup_surface_v2)を出す(src/waylandpopup.cpp)．
+# 要るもの: Fcitx 5 の wayland のモジュールのヘッダー(fcitx5-modules-dev など)，wayland-client と wayland-scanner，
+# 絵を描く cairo・pango・fontconfig．どれかが無ければ，この口を外してビルドする(Wayland の入力欄は Fcitx 5 の候補の一覧に出す)
+option(HAJIME_WAYLAND_POPUP "Wayland の入力欄に，候補ウィンドウと同じ絵の入力位置の窓を出す(要るものが無ければ外す)" ON)
+set(HAJIME_WAYLAND_POPUP_ENABLED OFF)
+if(HAJIME_WAYLAND_POPUP)
+    find_package(Fcitx5Module QUIET COMPONENTS Wayland)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(HAJIME_WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
+        pkg_check_modules(HAJIME_DRAWING QUIET IMPORTED_TARGET cairo pangocairo fontconfig)
+    endif()
+    find_program(HAJIME_WAYLAND_SCANNER wayland-scanner)
+    if(TARGET Fcitx5::Module::Wayland AND HAJIME_WAYLAND_CLIENT_FOUND AND HAJIME_DRAWING_FOUND AND HAJIME_WAYLAND_SCANNER)
+        set(HAJIME_WAYLAND_POPUP_ENABLED ON)
+    endif()
+endif()
+if(HAJIME_WAYLAND_POPUP_ENABLED)
+    message(STATUS "Hajime IME: Wayland の入力位置の窓を入れる")
+    set(HAJIME_BRIDGE_FEATURES "")
+else()
+    message(STATUS "Hajime IME: Wayland の入力位置の窓を入れない(Fcitx 5 の wayland のモジュールのヘッダー・wayland-client・wayland-scanner・cairo・pango・fontconfig のどれかが無い)")
+    set(HAJIME_BRIDGE_FEATURES "--no-default-features")
+endif()
+
 add_custom_command(
     OUTPUT "${HAJIME_BRIDGE_LIBRARY}"
-    COMMAND cargo build --release --locked --manifest-path "${HAJIME_BRIDGE_DIR}/Cargo.toml" --target-dir "${HAJIME_BRIDGE_TARGET_DIR}"
+    COMMAND cargo build --release --locked ${HAJIME_BRIDGE_FEATURES} --manifest-path "${HAJIME_BRIDGE_DIR}/Cargo.toml" --target-dir "${HAJIME_BRIDGE_TARGET_DIR}"
     WORKING_DIRECTORY "${HAJIME_BRIDGE_DIR}"
     DEPENDS ${HAJIME_BRIDGE_SOURCES} "${HAJIME_BRIDGE_DIR}/Cargo.toml" "${HAJIME_BRIDGE_DIR}/Cargo.lock"
     COMMENT "Rust の橋渡しをビルドする"
@@ -54,6 +83,32 @@ target_compile_definitions(hajime PRIVATE HAJIME_ENGINE_PATH="${HAJIME_ENGINE_PA
 target_compile_options(hajime PRIVATE -Wall -Wextra)
 # Rust の静的ライブラリが使う C の標準ライブラリの部品
 target_link_libraries(hajime PRIVATE Fcitx5::Core hajime-bridge Threads::Threads ${CMAKE_DL_LIBS} m)
+
+if(HAJIME_WAYLAND_POPUP_ENABLED)
+    # 入力メソッドの口の決まり(protocols/input-method-unstable-v2.xml)から，C の口を作る
+    enable_language(C)
+    set(HAJIME_PROTOCOL_XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml")
+    set(HAJIME_PROTOCOL_DIR "${CMAKE_CURRENT_BINARY_DIR}/protocols")
+    set(HAJIME_PROTOCOL_HEADER "${HAJIME_PROTOCOL_DIR}/input-method-unstable-v2-client-protocol.h")
+    set(HAJIME_PROTOCOL_CODE "${HAJIME_PROTOCOL_DIR}/input-method-unstable-v2-protocol.c")
+    file(MAKE_DIRECTORY "${HAJIME_PROTOCOL_DIR}")
+    add_custom_command(
+        OUTPUT "${HAJIME_PROTOCOL_HEADER}"
+        COMMAND "${HAJIME_WAYLAND_SCANNER}" client-header "${HAJIME_PROTOCOL_XML}" "${HAJIME_PROTOCOL_HEADER}"
+        DEPENDS "${HAJIME_PROTOCOL_XML}"
+        VERBATIM)
+    # private-code にして，口の表を外に見せない(Fcitx 5 が持つ同じ名前の表と混ざらないように)
+    add_custom_command(
+        OUTPUT "${HAJIME_PROTOCOL_CODE}"
+        COMMAND "${HAJIME_WAYLAND_SCANNER}" private-code "${HAJIME_PROTOCOL_XML}" "${HAJIME_PROTOCOL_CODE}"
+        DEPENDS "${HAJIME_PROTOCOL_XML}"
+        VERBATIM)
+    target_sources(hajime PRIVATE src/waylandpopup.cpp "${HAJIME_PROTOCOL_CODE}" "${HAJIME_PROTOCOL_HEADER}")
+    target_include_directories(hajime PRIVATE "${HAJIME_PROTOCOL_DIR}")
+    target_compile_definitions(hajime PRIVATE HAJIME_WAYLAND_POPUP=1)
+    # 候補ウィンドウと同じ絵を描く Rust の静的ライブラリが，cairo・pango・fontconfig を使う
+    target_link_libraries(hajime PRIVATE Fcitx5::Module::Wayland PkgConfig::HAJIME_WAYLAND_CLIENT PkgConfig::HAJIME_DRAWING)
+endif()
 
 install(TARGETS hajime DESTINATION "${FCITX_INSTALL_ADDONDIR}")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/addon.conf" RENAME hajime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/addon")

@@ -7,7 +7,8 @@ ARG RUST_VERSION=1.90.0
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install --yes --no-install-recommends \
         ca-certificates curl git make cmake ninja-build g++ pkg-config python3 perl file xz-utils zstd \
-        libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev libgtk-3-dev libibus-1.0-dev \
+        libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libwayland-dev \
+        libgtk-3-dev libibus-1.0-dev \
         dpkg-dev fakeroot rpm \
     && rm -rf /var/lib/apt/lists/*
 

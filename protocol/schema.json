@@ -892,7 +892,14 @@
           "name": "openSession"
         },
         {
-          "name": "openClientSession"
+          "name": "openClientSession",
+          "fields": [
+            {
+              "name": "drawsWindow",
+              "type": "bool?",
+              "doc": "手元側が候補ウィンドウと同じ絵(分岐図・先の枝・長い文のまとまり)を自分で描くか．省くと，候補を 1 列の一覧に出すものとして扱う"
+            }
+          ]
         },
         {
           "name": "closeSession",

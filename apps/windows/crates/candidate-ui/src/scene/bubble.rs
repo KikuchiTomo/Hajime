@@ -385,6 +385,27 @@ pub fn beside(
     look: &Look,
     measure: &dyn Measure,
 ) -> Scene {
+    let scene = attach(window, note, others, row, look, measure);
+    Scene {
+        body: Frame::new(0.0, 0.0, scene.width, scene.height),
+        hits: Vec::new(),
+        keep_clear: Vec::new(),
+        inside: None,
+        mirrored: false,
+        ..scene
+    }
+}
+
+/// beside と同じ絵で，候補の窓の本体(body)・押せる範囲・枝の向きを残した場面．
+/// 吹き出しを別の窓に出せないとき(Wayland の入力位置の窓)に，候補の窓と吹き出しを 1 枚の絵にして出すのに使う
+pub fn attach(
+    window: Scene,
+    note: &HomophoneNote,
+    others: Vec<String>,
+    row: Frame,
+    look: &Look,
+    measure: &dyn Measure,
+) -> Scene {
     let shown = bubble(note, others, look, measure);
     let placement = place(
         row,
@@ -416,12 +437,23 @@ pub fn beside(
     Scene {
         width,
         height,
-        body: Frame::new(0.0, 0.0, width, height),
+        body: window.body.offset(0.0, shift),
         draws,
-        hits: Vec::new(),
-        keep_clear: Vec::new(),
-        inside: None,
-        mirrored: false,
+        hits: window
+            .hits
+            .into_iter()
+            .map(|hit| super::Hit {
+                frame: hit.frame.offset(0.0, shift),
+                target: hit.target,
+            })
+            .collect(),
+        keep_clear: window
+            .keep_clear
+            .into_iter()
+            .map(|frame| frame.offset(0.0, shift))
+            .collect(),
+        inside: window.inside.map(|inside| inside.offset(0.0, shift)),
+        mirrored: window.mirrored,
     }
 }
 

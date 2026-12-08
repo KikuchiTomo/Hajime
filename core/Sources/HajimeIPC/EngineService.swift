@@ -43,6 +43,9 @@ public final class EngineService {
         let input: InputSession
         /// 候補を手元側(Linux の Fcitx 5 のアドオン)が出すセッションか(openClientSession で開いた)
         var presentsInClient = false
+        /// 手元側が候補ウィンドウと同じ絵を自分で描くセッションか(openClientSession の drawsWindow)．
+        /// 先の枝を左へ出しているかは，候補ウィンドウではなく手元側が知らせる
+        var drawsWindowInClient = false
         var hasSettled = false
         /// 打鍵が止まった時刻．見直すのは，ここから correctionDelay たったとき
         var stoppedAt: ContinuousClock.Instant?
@@ -85,13 +88,18 @@ public final class EngineService {
     public static let correctionPollMilliseconds: UInt32 = 30
 
     /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
-    /// Linux の Fcitx 5 のアドオンが，候補の窓を入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)
+    /// Linux の Fcitx 5 のアドオンが，候補の窓を入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)．
+    /// 手元側の出し方は 2 つある．1 列の一覧(Fcitx 5 の候補の一覧)に出すセッションは makeSession で作り，
+    /// 候補ウィンドウと同じ絵を手元側が描くセッション(drawsWindow．Wayland の入力位置の窓)は makeWindowSession で作る．
+    /// makeWindowSession が無ければ，どちらも makeSession で作る
     public struct ClientDisplay {
         let makeSession: () -> InputSession
+        let makeWindowSession: (() -> InputSession)?
         let ui: (WireUiCommand) -> Void
 
-        public init(makeSession: @escaping () -> InputSession, ui: @escaping (WireUiCommand) -> Void) {
+        public init(makeSession: @escaping () -> InputSession, makeWindowSession: (() -> InputSession)? = nil, ui: @escaping (WireUiCommand) -> Void) {
             self.makeSession = makeSession
+            self.makeWindowSession = makeWindowSession
             self.ui = ui
         }
     }
@@ -118,6 +126,8 @@ public final class EngineService {
     private let placedHints: (LatticePanel, Settings) -> WireBranchHints?
     /// 候補ウィンドウが先の枝を左へ出しているか(branchLayout)．キーを渡す前に InputSession.branchMirrored に入れる
     private var branchMirrored = false
+    /// 候補ウィンドウと同じ絵を描く手元側が，先の枝を左へ出しているか(そのセッションを開いた接続からの branchLayout)
+    private var clientBranchMirrored = false
     /// 打ち間違いの訂正を別に求めるもの(Zenzai があるとき)．nil なら InputSession が変換器で求める
     private let typoService: (any TypoCorrecting)?
     private let now: () -> ContinuousClock.Instant
@@ -267,14 +277,19 @@ public final class EngineService {
             nextSession &+= 1
             if nextSession == 0 { nextSession = 1 }
             var presentsInClient = false
-            if case .openClientSession = request { presentsInClient = true }
+            var drawsWindowInClient = false
+            if case .openClientSession(let drawsWindow) = request {
+                presentsInClient = true
+                drawsWindowInClient = drawsWindow == true && clientDisplay?.makeWindowSession != nil
+            }
             // 候補を手元側で出すセッションは，その口を持つ作り(Linux)でだけ開ける
             if presentsInClient, clientDisplay == nil { return .error(code: .malformed) }
-            let input = (presentsInClient ? clientDisplay?.makeSession : nil)?() ?? makeSession()
+            let make = drawsWindowInClient ? clientDisplay?.makeWindowSession : clientDisplay?.makeSession
+            let input = (presentsInClient ? make : nil)?() ?? makeSession()
             if defersConversion {
                 input.setConversionArrivalHandler { [weak self] in self?.sessions[session]?.conversionArrived = true }
             }
-            sessions[session] = Session(owner: id, input: input, presentsInClient: presentsInClient)
+            sessions[session] = Session(owner: id, input: input, presentsInClient: presentsInClient, drawsWindowInClient: drawsWindowInClient)
             connection.sessions.insert(session)
             connections[id] = connection
             return .sessionOpened(session: session, state: state(of: input, wakeAfter: nil))
@@ -361,8 +376,14 @@ public final class EngineService {
         case .branchLayout(let mirrored):
             // 候補ウィンドウが，先の枝を左へ出しているか(窓の右に入らないときは左右に反転する)を知らせた．
             // 矢印キーを表示の向きに効かせるために，次のキーから InputSession に渡す(知らせない前の版の候補ウィンドウでは false のまま)
-            guard connection.isCandidateWindow else { return .error(code: .malformed) }
-            branchMirrored = mirrored
+            // 候補ウィンドウと同じ絵を手元側が描くセッションでは，そのセッションを開いた接続から受ける
+            if connection.isCandidateWindow {
+                branchMirrored = mirrored
+            } else if connection.sessions.contains(where: { sessions[$0]?.drawsWindowInClient == true }) {
+                clientBranchMirrored = mirrored
+            } else {
+                return .error(code: .malformed)
+            }
             return .done
         case .chooseCandidate(let target):
             // 候補ウィンドウで候補を押した．押したときに候補を出していたセッションの次の wake で，キーで選んだのと同じに処理する
@@ -594,7 +615,7 @@ public final class EngineService {
         cancelCorrections(of: session)
         sessions[session]?.prefetch?.cancel()
         sessions[session]?.prefetch = nil
-        current.input.branchMirrored = branchMirrored
+        current.input.branchMirrored = current.drawsWindowInClient ? clientBranchMirrored : branchMirrored
         let result = current.input.handle(event, context: context)
         rememberMode(of: current)
         // 入力を終えたら，次の入力は短い読みから始まるので，合間の変換をまた試す
