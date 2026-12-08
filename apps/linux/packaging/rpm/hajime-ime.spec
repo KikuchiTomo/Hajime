@@ -3,10 +3,11 @@
 Name:           hajime-ime
 Version:        %{hajime_version}
 Release:        1
-Summary:        Japanese input method Hajime IME (Fcitx 5)
+Summary:        Japanese input method Hajime IME (Fcitx 5 and IBus)
 License:        MIT AND Apache-2.0 AND CC-BY-SA-4.0 AND OFL-1.1
 URL:            https://haji.men/
-Requires:       fcitx5
+# 入力の枠組みは Fcitx 5 か IBus．アドオンとエンジンが使うライブラリ(fcitx5-libs・ibus-libs)は，実行ファイルから自動で求められる
+Requires:       (fcitx5 or ibus)
 # 英単語の綴りの補正に使う(無ければ，その補正だけが効かない)
 Recommends:     hunspell
 Recommends:     hunspell-en-US
@@ -32,8 +33,8 @@ Recommends:     google-noto-color-emoji-fonts
 Hajime IME is a Japanese input method based on azooKey.
 It converts kana to kanji with the neural model Zenzai, corrects typos,
 and shows the candidates for each phrase as a branch map.
-This package contains the Fcitx 5 addon, the conversion engine and
-the candidate window.
+This package contains the Fcitx 5 addon, the IBus engine, the conversion
+engine, the candidate window and the settings app.
 
 %install
 mkdir -p %{buildroot}
@@ -46,5 +47,6 @@ cp -a %{hajime_root}/. %{buildroot}/
 /usr/lib64/fcitx5/hajime.so
 /usr/share/fcitx5/addon/hajime.conf
 /usr/share/fcitx5/inputmethod/hajime.conf
+/usr/share/ibus/component/hajime.xml
 /usr/share/applications/hajime-ime-settings.desktop
 /usr/share/icons/hicolor/*/apps/hajime-ime.png

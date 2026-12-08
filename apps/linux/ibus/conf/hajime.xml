@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IBus に Hajime IME を知らせる．IBus は exec のプログラムを起動する(置き場所とバージョンは CMake か tools/linux/package.sh が入れる) -->
+<component>
+  <name>men.haji.IBus.Hajime</name>
+  <description>Hajime IME</description>
+  <exec>@EXEC@ --ibus</exec>
+  <version>@VERSION@</version>
+  <author>Hajime IME</author>
+  <license>MIT</license>
+  <homepage>https://haji.men/</homepage>
+  <textdomain>hajime-ime</textdomain>
+  <engines>
+    <engine>
+      <name>hajime</name>
+      <language>ja</language>
+      <license>MIT</license>
+      <author>Hajime IME</author>
+      <icon>hajime-ime</icon>
+      <layout>default</layout>
+      <longname>Hajime IME</longname>
+      <description>Hajime IME</description>
+      <symbol>&#x3042;</symbol>
+      <rank>80</rank>
+    </engine>
+  </engines>
+</component>

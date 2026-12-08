@@ -1,0 +1,691 @@
+// Hajime IME の IBus のエンジン．キーを Rust の橋渡し(../fcitx5/bridge)に渡し，返ってきた入力中の文字・確定・候補の一覧を IBus に出す．
+// 入力の状態・候補・補正はすべてエンジン(hajime-engine-host)が決める(docs/dev/adr/0012-linux.md)．
+// Fcitx 5 のアドオン(../fcitx5/src/engine.cpp)と同じ役で，入力の枠組みとのやりとりだけが違う
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <glib-unix.h>
+#include <ibus.h>
+
+#include "hajime_bridge.h"
+
+#ifndef HAJIME_ENGINE_PATH
+#error "HAJIME_ENGINE_PATH(エンジンの実行ファイルの場所)を CMake で渡してください"
+#endif
+
+namespace {
+
+// IBus に知らせる名前(conf/hajime.xml と同じ)
+constexpr const char *COMPONENT_NAME = "men.haji.IBus.Hajime";
+constexpr const char *ENGINE_NAME = "hajime";
+// 入力モードの表示(パネルの「あ」「A」)と，入力メニューの項目の名前の頭
+constexpr const char *MODE_PROPERTY = "InputMode";
+constexpr const char *MENU_PROPERTY = "HajimeMenu";
+constexpr const char *MENU_ITEM_PREFIX = "HajimeMenu.";
+// JIS 配列の ¥ キーのキーの番号(evdev の KEY_YEN)．このキーは，日本語の配列では「\」の字を出す
+constexpr guint JIS_YEN_KEYCODE = 124;
+// 入力メニューの「単語の登録…」で，入力先で選んでいる文字として読む字数の上限(これより長ければ，語を入れずに登録の画面を開く)
+constexpr glong MAXIMUM_REGISTRATION_LENGTH = 64;
+// 選んでいる文節の背景と文字の色(IBus は入力中の文字の色を枠組みの側で決めないので，読みやすい組を渡す)
+constexpr guint FOCUSED_BACKGROUND = 0x00C8D8F0;
+constexpr guint FOCUSED_FOREGROUND = 0x00000000;
+
+struct KeyCode {
+    uint32_t kind;
+    std::string text;
+    uint32_t number = 0;
+    bool keypad = false;
+};
+
+std::string utf8(gunichar character) {
+    char buffer[8] = {0};
+    const gint length = g_unichar_to_utf8(character, buffer);
+    return std::string(buffer, static_cast<size_t>(length));
+}
+
+// IBus のキーを，エンジンのキー(hajime_bridge.h の HajimeKeyKind)にする．エンジンが扱わないキー(修飾キーだけなど)は nullopt
+std::optional<KeyCode> keyCode(guint keyval, guint keycode) {
+    // ¥ キーは，出す字(\・|)ではなくキーの位置で見分ける(R-04．「ろ」のキーも「\」を出すため)
+    if (keycode == JIS_YEN_KEYCODE && (keyval == IBUS_KEY_backslash || keyval == IBUS_KEY_bar || keyval == IBUS_KEY_yen)) {
+        return KeyCode{HAJIME_KEY_YEN, {}};
+    }
+    switch (keyval) {
+    case IBUS_KEY_space:
+    case IBUS_KEY_KP_Space:
+        return KeyCode{HAJIME_KEY_SPACE, {}};
+    case IBUS_KEY_Return:
+    case IBUS_KEY_KP_Enter:
+        return KeyCode{HAJIME_KEY_ENTER, {}};
+    case IBUS_KEY_BackSpace:
+        return KeyCode{HAJIME_KEY_BACKSPACE, {}};
+    case IBUS_KEY_Delete:
+    case IBUS_KEY_KP_Delete:
+        return KeyCode{HAJIME_KEY_DELETE, {}};
+    case IBUS_KEY_Escape:
+        return KeyCode{HAJIME_KEY_ESCAPE, {}};
+    case IBUS_KEY_Tab:
+    case IBUS_KEY_ISO_Left_Tab:
+        return KeyCode{HAJIME_KEY_TAB, {}};
+    case IBUS_KEY_Up:
+    case IBUS_KEY_KP_Up:
+        return KeyCode{HAJIME_KEY_UP, {}};
+    case IBUS_KEY_Down:
+    case IBUS_KEY_KP_Down:
+        return KeyCode{HAJIME_KEY_DOWN, {}};
+    case IBUS_KEY_Left:
+    case IBUS_KEY_KP_Left:
+        return KeyCode{HAJIME_KEY_LEFT, {}};
+    case IBUS_KEY_Right:
+    case IBUS_KEY_KP_Right:
+        return KeyCode{HAJIME_KEY_RIGHT, {}};
+    case IBUS_KEY_Home:
+    case IBUS_KEY_KP_Home:
+        return KeyCode{HAJIME_KEY_HOME, {}};
+    case IBUS_KEY_End:
+    case IBUS_KEY_KP_End:
+        return KeyCode{HAJIME_KEY_END, {}};
+    case IBUS_KEY_Page_Up:
+    case IBUS_KEY_KP_Page_Up:
+        return KeyCode{HAJIME_KEY_PAGE_UP, {}};
+    case IBUS_KEY_Page_Down:
+    case IBUS_KEY_KP_Page_Down:
+        return KeyCode{HAJIME_KEY_PAGE_DOWN, {}};
+    case IBUS_KEY_Eisu_toggle:
+    case IBUS_KEY_Eisu_Shift:
+        return KeyCode{HAJIME_KEY_EISU, {}};
+    case IBUS_KEY_Hiragana_Katakana:
+    case IBUS_KEY_Hiragana:
+    case IBUS_KEY_Katakana:
+        return KeyCode{HAJIME_KEY_KANA, {}};
+    case IBUS_KEY_yen:
+        return KeyCode{HAJIME_KEY_YEN, {}};
+    case IBUS_KEY_Zenkaku_Hankaku:
+    case IBUS_KEY_Zenkaku:
+    case IBUS_KEY_Hankaku:
+        return KeyCode{HAJIME_KEY_HANKAKU_ZENKAKU, {}};
+    case IBUS_KEY_Henkan_Mode:
+        return KeyCode{HAJIME_KEY_HENKAN, {}};
+    case IBUS_KEY_Muhenkan:
+        return KeyCode{HAJIME_KEY_MUHENKAN, {}};
+    default:
+        break;
+    }
+    if (keyval >= IBUS_KEY_F1 && keyval <= IBUS_KEY_F24) {
+        return KeyCode{HAJIME_KEY_FUNCTION, {}, keyval - IBUS_KEY_F1 + 1};
+    }
+    const gunichar character = ibus_keyval_to_unicode(keyval);
+    if (character == 0 || g_unichar_iscntrl(character)) {
+        return std::nullopt;
+    }
+    return KeyCode{HAJIME_KEY_CHARACTER, utf8(character), 0, keyval >= IBUS_KEY_KP_Space && keyval <= IBUS_KEY_KP_9};
+}
+
+uint32_t modifiers(guint state) {
+    uint32_t result = 0;
+    if ((state & IBUS_SHIFT_MASK) != 0) {
+        result |= HAJIME_MODIFIER_SHIFT;
+    }
+    if ((state & IBUS_CONTROL_MASK) != 0) {
+        result |= HAJIME_MODIFIER_CONTROL;
+    }
+    if ((state & IBUS_MOD1_MASK) != 0) {
+        result |= HAJIME_MODIFIER_ALT;
+    }
+    return result;
+}
+
+bool sameRect(const std::optional<HajimeRect> &left, const HajimeRect &right) {
+    return left && left->x == right.x && left->y == right.y && left->width == right.width && left->height == right.height;
+}
+
+// Wayland のセッションでは，入力位置を画面の上の位置で受け取れない(GNOME は窓の中の位置を知らせる)．候補は IBus の候補の一覧に出す
+bool waylandSession() {
+    const char *type = g_getenv("XDG_SESSION_TYPE");
+    return (type != nullptr && std::string_view(type) == "wayland") || g_getenv("WAYLAND_DISPLAY") != nullptr;
+}
+
+// 橋渡しは，IBus が起動するこのプロセスに 1 つだけ作る(入力欄ごとのエンジンが共有する)
+HajimeBridge *bridge = nullptr;
+
+} // namespace
+
+struct HajimeEngine {
+    IBusEngine parent;
+    // 組み立てを始めたときの入力位置(入力中の文字の頭)．候補の窓はここにそろえる
+    std::optional<HajimeRect> *start;
+    // アプリが最後に知らせたカーソルの位置
+    HajimeRect cursor;
+    // 候補の窓を，入力中の文字の頭ではなくカーソルの位置(選んでいる文節)にそろえるか
+    gboolean followsCursor;
+    // 最後にエンジンに知らせた基準と，入力中の文字全体の位置
+    std::optional<HajimeRect> *sentAnchor;
+    std::optional<HajimeRect> *sentComposition;
+    // パスワードなどの欄か(set-content-type で知る)
+    gboolean secure;
+    // この入力欄が入力先か(入力先でないときは，候補の一覧を出さない)
+    gboolean focused;
+    // 入力モードの表示を出し直すために，最後に出したモードを覚える
+    gint shownDirect;
+    guint wakeSource;
+    guint panelSource;
+    // 入力メニューの項目の番号(項目の名前の番号から引く)
+    std::vector<uint32_t> *menuIds;
+};
+
+struct HajimeEngineClass {
+    IBusEngineClass parent;
+};
+
+G_DEFINE_TYPE(HajimeEngine, hajime_engine, IBUS_TYPE_ENGINE)
+
+namespace {
+
+uint32_t displayOf(HajimeEngine *) {
+    return !waylandSession() && hajime_bridge_window_available(bridge) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
+}
+
+// 入力位置の前の文字(最後の length 字)．読めない欄・パスワードなどの欄では空
+std::string precedingText(HajimeEngine *self, uint32_t length) {
+    auto *engine = IBUS_ENGINE(self);
+    if (length == 0 || self->secure || (engine->client_capabilities & IBUS_CAP_SURROUNDING_TEXT) == 0) {
+        return {};
+    }
+    IBusText *text = nullptr;
+    guint cursor = 0;
+    guint anchor = 0;
+    ibus_engine_get_surrounding_text(engine, &text, &cursor, &anchor);
+    if (text == nullptr) {
+        return {};
+    }
+    const gchar *content = ibus_text_get_text(text);
+    const glong total = g_utf8_strlen(content, -1);
+    // 選んでいる範囲があれば，その頭までを前の文字とする
+    const glong end = std::min<glong>(std::min(cursor, anchor), total);
+    const glong begin = end > static_cast<glong>(length) ? end - static_cast<glong>(length) : 0;
+    const gchar *from = g_utf8_offset_to_pointer(content, begin);
+    const gchar *to = g_utf8_offset_to_pointer(content, end);
+    return std::string(from, static_cast<size_t>(to - from));
+}
+
+// 入力先で選んでいる文字(最大 maximum 字)．選んでいない・読めない・長すぎるなら空
+std::string selectedText(HajimeEngine *self, glong maximum) {
+    auto *engine = IBUS_ENGINE(self);
+    if (self->secure || (engine->client_capabilities & IBUS_CAP_SURROUNDING_TEXT) == 0) {
+        return {};
+    }
+    IBusText *text = nullptr;
+    guint cursor = 0;
+    guint anchor = 0;
+    ibus_engine_get_surrounding_text(engine, &text, &cursor, &anchor);
+    if (text == nullptr || cursor == anchor) {
+        return {};
+    }
+    const gchar *content = ibus_text_get_text(text);
+    const glong total = g_utf8_strlen(content, -1);
+    const glong begin = std::min<glong>(std::min(cursor, anchor), total);
+    const glong end = std::min<glong>(std::max(cursor, anchor), total);
+    if (end - begin > maximum) {
+        return {};
+    }
+    const gchar *from = g_utf8_offset_to_pointer(content, begin);
+    const gchar *to = g_utf8_offset_to_pointer(content, end);
+    return std::string(from, static_cast<size_t>(to - from));
+}
+
+// エンジンに渡す入力欄のようす．文字列と入力位置は，この値が生きているあいだ有効
+struct Field {
+    std::string preceding;
+    std::optional<HajimeRect> caret;
+    HajimeContext context{};
+
+    Field(HajimeEngine *self, uint32_t precedingLength, std::optional<HajimeRect> anchor)
+        : preceding(precedingText(self, precedingLength)), caret(anchor) {
+        // IBus は入力先のアプリの名前を知らせない
+        context.application_id = nullptr;
+        context.secure = self->secure ? 1 : 0;
+        context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
+        context.caret = caret ? &*caret : nullptr;
+    }
+    Field(const Field &) = delete;
+    Field &operator=(const Field &) = delete;
+};
+
+std::optional<HajimeRect> anchorFor(HajimeEngine *self, uint32_t display) {
+    return display == HAJIME_DISPLAY_WINDOW ? *self->start : std::nullopt;
+}
+
+void apply(HajimeEngine *self, uint32_t display);
+
+// 候補の窓は，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，
+// カーソルを選んでいる文節に置いてあるので，アプリが知らせるカーソルの位置にそろえる
+void reportCaret(HajimeEngine *self, uint32_t display) {
+    if (hajime_bridge_is_composing(bridge, display) == 0 || !*self->start) {
+        return;
+    }
+    const HajimeRect &begin = **self->start;
+    const HajimeRect anchor = self->followsCursor ? self->cursor : begin;
+    std::optional<HajimeRect> composition;
+    if (self->cursor.y == begin.y && self->cursor.x >= begin.x) {
+        composition = HajimeRect{begin.x, begin.y, std::max(self->cursor.x - begin.x, 1), begin.height};
+    }
+    const bool sameComposition = composition ? sameRect(*self->sentComposition, *composition) : !*self->sentComposition;
+    if (sameRect(*self->sentAnchor, anchor) && sameComposition) {
+        return;
+    }
+    *self->sentAnchor = anchor;
+    *self->sentComposition = composition;
+    hajime_bridge_caret(bridge, display, &anchor, composition ? &*composition : nullptr);
+}
+
+void updateModeProperty(HajimeEngine *self, uint32_t display) {
+    const gint direct = hajime_bridge_is_direct(bridge, display);
+    if (direct == self->shownDirect) {
+        return;
+    }
+    self->shownDirect = direct;
+    const char *symbol = direct != 0 ? "A" : "あ";
+    IBusProperty *property = ibus_property_new(MODE_PROPERTY, PROP_TYPE_NORMAL, ibus_text_new_from_string("入力モード"), nullptr,
+                                               ibus_text_new_from_string("入力モード"), TRUE, TRUE, PROP_STATE_UNCHECKED, nullptr);
+    ibus_property_set_symbol(property, ibus_text_new_from_string(symbol));
+    ibus_engine_update_property(IBUS_ENGINE(self), property);
+}
+
+// 入力モードの表示と入力メニュー(Windows の入力メニューと同じ項目)を，今の設定に合わせて登録し直す
+void registerProperties(HajimeEngine *self, uint32_t display) {
+    IBusPropList *list = ibus_prop_list_new();
+    const gint direct = hajime_bridge_is_direct(bridge, display);
+    self->shownDirect = direct;
+    IBusProperty *mode = ibus_property_new(MODE_PROPERTY, PROP_TYPE_NORMAL, ibus_text_new_from_string("入力モード"), nullptr,
+                                           ibus_text_new_from_string("入力モード"), TRUE, TRUE, PROP_STATE_UNCHECKED, nullptr);
+    ibus_property_set_symbol(mode, ibus_text_new_from_string(direct != 0 ? "A" : "あ"));
+    ibus_prop_list_append(list, mode);
+
+    IBusPropList *items = ibus_prop_list_new();
+    const size_t count = hajime_bridge_load_menu(bridge);
+    self->menuIds->assign(count, 0);
+    for (size_t index = 0; index < count; ++index) {
+        const uint32_t id = hajime_bridge_menu_id(bridge, index);
+        const char *label = hajime_bridge_menu_label(bridge, index);
+        const bool checked = hajime_bridge_menu_checked(bridge, index) != 0;
+        (*self->menuIds)[index] = id;
+        const std::string name = MENU_ITEM_PREFIX + std::to_string(index);
+        IBusProperty *item = ibus_property_new(name.c_str(), id == 0 ? PROP_TYPE_SEPARATOR : (checked ? PROP_TYPE_TOGGLE : PROP_TYPE_NORMAL),
+                                               ibus_text_new_from_string(label != nullptr ? label : ""), nullptr, nullptr, TRUE, TRUE,
+                                               checked ? PROP_STATE_CHECKED : PROP_STATE_UNCHECKED, nullptr);
+        ibus_prop_list_append(items, item);
+    }
+    IBusProperty *menu = ibus_property_new(MENU_PROPERTY, PROP_TYPE_MENU, ibus_text_new_from_string("Hajime IME"), nullptr, nullptr, TRUE, TRUE,
+                                           PROP_STATE_UNCHECKED, items);
+    ibus_prop_list_append(list, menu);
+    ibus_engine_register_properties(IBUS_ENGINE(self), list);
+}
+
+// IBus の候補の一覧を出し直す(候補の窓を入力位置に置けないとき)
+void showPanel(HajimeEngine *self) {
+    auto *engine = IBUS_ENGINE(self);
+    hajime_bridge_load_panel(bridge);
+    const size_t count = hajime_bridge_candidate_count(bridge);
+    const char *note = hajime_bridge_note(bridge);
+    const char *hints = hajime_bridge_hints(bridge);
+    std::string auxiliary = note != nullptr ? note : "";
+    if (hints != nullptr && hints[0] != '\0') {
+        auxiliary += auxiliary.empty() ? "" : "　";
+        auxiliary += hints;
+    }
+    ibus_engine_update_auxiliary_text(engine, ibus_text_new_from_string(auxiliary.c_str()), auxiliary.empty() ? FALSE : TRUE);
+    if (count == 0) {
+        ibus_engine_hide_lookup_table(engine);
+        return;
+    }
+    const int32_t selected = hajime_bridge_selected(bridge);
+    // エンジンが 1 ページ分の候補を送るので，すべてを 1 ページに出す
+    IBusLookupTable *table = ibus_lookup_table_new(static_cast<guint>(count), selected >= 0 ? static_cast<guint>(selected) : 0,
+                                                   selected >= 0 ? TRUE : FALSE, FALSE);
+    ibus_lookup_table_set_orientation(table, IBUS_ORIENTATION_VERTICAL);
+    for (size_t index = 0; index < count; ++index) {
+        const char *text = hajime_bridge_candidate(bridge, index);
+        const char *comment = hajime_bridge_candidate_comment(bridge, index);
+        std::string label = text != nullptr ? text : "";
+        if (comment != nullptr && comment[0] != '\0') {
+            label += "  ";
+            label += comment;
+        }
+        ibus_lookup_table_append_candidate(table, ibus_text_new_from_string(label.c_str()));
+    }
+    ibus_engine_update_lookup_table(engine, table, TRUE);
+}
+
+gboolean onWake(gpointer data) {
+    auto *self = static_cast<HajimeEngine *>(data);
+    self->wakeSource = 0;
+    const uint32_t display = displayOf(self);
+    const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
+    hajime_bridge_wake(bridge, display, &field.context);
+    apply(self, display);
+    return G_SOURCE_REMOVE;
+}
+
+void cancelWake(HajimeEngine *self) {
+    if (self->wakeSource != 0) {
+        g_source_remove(self->wakeSource);
+        self->wakeSource = 0;
+    }
+}
+
+// 直前の要求の結果(確定・入力中の文字・再変換の求め)を入力欄に反映し，続きの wake を予約する
+void apply(HajimeEngine *self, uint32_t display) {
+    auto *engine = IBUS_ENGINE(self);
+    // 入力中の予測を確定した直後に戻すとき，入力位置の前の文字を消してから入力中の文字にする
+    const uint32_t replaced = hajime_bridge_replaced_length(bridge);
+    if (replaced > 0 && (engine->client_capabilities & IBUS_CAP_SURROUNDING_TEXT) != 0) {
+        ibus_engine_delete_surrounding_text(engine, -static_cast<gint>(replaced), replaced);
+    }
+    const char *commit = hajime_bridge_commit(bridge);
+    if (commit != nullptr && commit[0] != '\0') {
+        ibus_engine_commit_text(engine, ibus_text_new_from_string(commit));
+    }
+    if (hajime_bridge_has_preedit(bridge) != 0) {
+        std::string whole;
+        struct Span {
+            guint begin;
+            guint end;
+            uint32_t style;
+        };
+        std::vector<Span> spans;
+        guint position = 0;
+        const size_t count = hajime_bridge_preedit_count(bridge);
+        for (size_t index = 0; index < count; ++index) {
+            uint32_t style = HAJIME_STYLE_READING;
+            const char *text = hajime_bridge_preedit_text(bridge, index, &style);
+            if (text == nullptr) {
+                continue;
+            }
+            const guint length = static_cast<guint>(g_utf8_strlen(text, -1));
+            spans.push_back(Span{position, position + length, style});
+            position += length;
+            whole += text;
+        }
+        IBusText *preedit = ibus_text_new_from_string(whole.c_str());
+        for (const Span &span : spans) {
+            ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_UNDERLINE, IBUS_ATTR_UNDERLINE_SINGLE, span.begin, static_cast<gint>(span.end));
+            if (span.style == HAJIME_STYLE_FOCUSED) {
+                ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_BACKGROUND, FOCUSED_BACKGROUND, span.begin, static_cast<gint>(span.end));
+                ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_FOREGROUND, FOCUSED_FOREGROUND, span.begin, static_cast<gint>(span.end));
+            }
+        }
+        // カーソルの位置は字の数で渡す(橋渡しはバイト数で返す)
+        const size_t bytes = std::min(hajime_bridge_preedit_cursor(bridge), whole.size());
+        const glong cursor = g_utf8_pointer_to_offset(whole.c_str(), whole.c_str() + bytes);
+        self->followsCursor = hajime_bridge_follows_cursor(bridge) != 0;
+        // 入力先から外れたときは，出ている入力中の文字を IBus が確定する(IBUS_ENGINE_PREEDIT_COMMIT)
+        ibus_engine_update_preedit_text_with_mode(engine, preedit, static_cast<guint>(cursor), whole.empty() ? FALSE : TRUE, IBUS_ENGINE_PREEDIT_COMMIT);
+    }
+    updateModeProperty(self, display);
+    // 再変換と単語の登録は，入力先で選んでいる文字を読んでエンジンに渡す
+    const uint32_t reconversion = hajime_bridge_reconversion_length(bridge);
+    const uint32_t registration = hajime_bridge_registration_length(bridge);
+    const uint32_t wake = hajime_bridge_wake_after(bridge);
+    if (registration > 0) {
+        const std::string selected = selectedText(self, registration);
+        if (!selected.empty()) {
+            hajime_bridge_register_word(bridge, selected.c_str());
+        }
+    }
+    if (reconversion > 0) {
+        const std::string selected = selectedText(self, reconversion);
+        if (!selected.empty()) {
+            const Field field(self, 0, anchorFor(self, display));
+            hajime_bridge_reconvert(bridge, display, selected.c_str(), &field.context);
+            apply(self, display);
+            return;
+        }
+    }
+    if (display == HAJIME_DISPLAY_WINDOW) {
+        reportCaret(self, display);
+    }
+    cancelWake(self);
+    if (wake != 0) {
+        self->wakeSource = g_timeout_add(wake, onWake, self);
+    }
+}
+
+void resetAnchors(HajimeEngine *self) {
+    self->start->reset();
+    self->sentAnchor->reset();
+    self->sentComposition->reset();
+    self->followsCursor = FALSE;
+}
+
+gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint state) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    if (bridge == nullptr || (state & IBUS_RELEASE_MASK) != 0) {
+        return FALSE;
+    }
+    const uint32_t display = displayOf(self);
+    auto code = keyCode(keyval, keycode);
+    // 設定の「キー配列」(US・Dvorak・Colemak)を選んでいれば，OS の配列ではなくキーの位置から文字を決める(Windows と同じ表)．
+    // Ctrl・Alt を押したショートカットは OS の配列のままにする
+    if ((state & (IBUS_CONTROL_MASK | IBUS_MOD1_MASK | IBUS_SUPER_MASK | IBUS_MOD4_MASK)) == 0) {
+        const uint32_t character =
+            hajime_bridge_layout_character(bridge, display, keycode, (state & IBUS_SHIFT_MASK) != 0 ? 1 : 0, (state & IBUS_LOCK_MASK) != 0 ? 1 : 0);
+        if (character != 0) {
+            code = KeyCode{HAJIME_KEY_CHARACTER, utf8(character)};
+        }
+    }
+    if (!code) {
+        return FALSE;
+    }
+    // 組み立てていないときは今の入力位置を使う．組み立てている途中は，組み立てを始めたときの位置(入力中の文字の頭)を使う
+    if (hajime_bridge_is_composing(bridge, display) == 0 || !*self->start) {
+        *self->start = self->cursor;
+        self->followsCursor = FALSE;
+    }
+    const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
+    const int handled = hajime_bridge_key(bridge, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
+                                          modifiers(state), code->keypad ? 1 : 0, &field.context);
+    apply(self, display);
+    return handled != 0 ? TRUE : FALSE;
+}
+
+void focusIn(IBusEngine *engine) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    if (bridge == nullptr) {
+        return;
+    }
+    self->focused = TRUE;
+    const uint32_t display = displayOf(self);
+    resetAnchors(self);
+    *self->start = self->cursor;
+    const Field field(self, 0, anchorFor(self, display));
+    hajime_bridge_activate(bridge, display, &field.context);
+    apply(self, display);
+    registerProperties(self, display);
+    IBUS_ENGINE_CLASS(hajime_engine_parent_class)->focus_in(engine);
+}
+
+// 入力先から外れたら，組み立て中の文字の扱いをエンジンに任せる．出ている入力中の文字は IBus が確定するので，ここでは確定を送らない
+void finish(HajimeEngine *self) {
+    if (bridge == nullptr) {
+        return;
+    }
+    auto *engine = IBUS_ENGINE(self);
+    cancelWake(self);
+    hajime_bridge_deactivate(bridge, displayOf(self));
+    resetAnchors(self);
+    ibus_engine_hide_preedit_text(engine);
+    ibus_engine_hide_lookup_table(engine);
+    ibus_engine_hide_auxiliary_text(engine);
+}
+
+void focusOut(IBusEngine *engine) {
+    reinterpret_cast<HajimeEngine *>(engine)->focused = FALSE;
+    finish(reinterpret_cast<HajimeEngine *>(engine));
+    IBUS_ENGINE_CLASS(hajime_engine_parent_class)->focus_out(engine);
+}
+
+void reset(IBusEngine *engine) {
+    finish(reinterpret_cast<HajimeEngine *>(engine));
+    IBUS_ENGINE_CLASS(hajime_engine_parent_class)->reset(engine);
+}
+
+void disable(IBusEngine *engine) {
+    finish(reinterpret_cast<HajimeEngine *>(engine));
+    IBUS_ENGINE_CLASS(hajime_engine_parent_class)->disable(engine);
+}
+
+void setCursorLocation(IBusEngine *engine, gint x, gint y, gint width, gint height) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    self->cursor = HajimeRect{x, y, std::max(width, 1), std::max(height, 1)};
+    if (bridge != nullptr) {
+        const uint32_t display = displayOf(self);
+        if (display == HAJIME_DISPLAY_WINDOW) {
+            reportCaret(self, display);
+        }
+    }
+    IBUS_ENGINE_CLASS(hajime_engine_parent_class)->set_cursor_location(engine, x, y, width, height);
+}
+
+// パスワードなどの欄では，エンジンは前の文字列を読まず，学習もしない
+void setContentType(IBusEngine *engine, guint purpose, guint) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    self->secure = purpose == IBUS_INPUT_PURPOSE_PASSWORD || purpose == IBUS_INPUT_PURPOSE_PIN;
+}
+
+// IBus の候補の一覧で候補を押した．エンジンは次の wake で，キーで選んだのと同じに処理する
+void candidateClicked(IBusEngine *engine, guint index, guint, guint) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    if (bridge == nullptr || hajime_bridge_choose(bridge, index) == 0) {
+        return;
+    }
+    const Field field(self, 0, std::nullopt);
+    hajime_bridge_wake(bridge, HAJIME_DISPLAY_CLIENT, &field.context);
+    apply(self, HAJIME_DISPLAY_CLIENT);
+}
+
+void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    if (bridge == nullptr || name == nullptr) {
+        return;
+    }
+    const uint32_t display = displayOf(self);
+    const std::string_view property(name);
+    if (property == MODE_PROPERTY) {
+        // 入力モードの表示を押すと，日本語と英数を切り替える
+        hajime_bridge_set_mode(bridge, display, hajime_bridge_is_direct(bridge, display) != 0 ? 0 : 1);
+        apply(self, display);
+        return;
+    }
+    const std::string_view prefix(MENU_ITEM_PREFIX);
+    if (property.substr(0, prefix.size()) != prefix) {
+        return;
+    }
+    const size_t index = static_cast<size_t>(std::strtoul(name + prefix.size(), nullptr, 10));
+    if (index >= self->menuIds->size() || (*self->menuIds)[index] == 0) {
+        return;
+    }
+    if (!*self->start) {
+        *self->start = self->cursor;
+    }
+    // 単語の登録に渡す，入力先で選んでいる文字(無ければ，語を入れずに登録の画面を開く)
+    const std::string selected = selectedText(self, MAXIMUM_REGISTRATION_LENGTH);
+    const Field field(self, 0, anchorFor(self, display));
+    hajime_bridge_menu_select(bridge, display, (*self->menuIds)[index], selected.empty() ? nullptr : selected.c_str(), &field.context);
+    apply(self, display);
+    // 「ライブ変換」の印を付け直す
+    registerProperties(self, display);
+}
+
+// 橋渡しが，IBus の候補の一覧に出す候補が変わったと知らせた
+gboolean onPanel(gint, GIOCondition, gpointer data) {
+    auto *self = static_cast<HajimeEngine *>(data);
+    if (displayOf(self) == HAJIME_DISPLAY_CLIENT && self->focused) {
+        showPanel(self);
+    } else {
+        hajime_bridge_load_panel(bridge);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+void finalize(GObject *object) {
+    auto *self = reinterpret_cast<HajimeEngine *>(object);
+    cancelWake(self);
+    if (self->panelSource != 0) {
+        g_source_remove(self->panelSource);
+    }
+    delete self->start;
+    delete self->sentAnchor;
+    delete self->sentComposition;
+    delete self->menuIds;
+    G_OBJECT_CLASS(hajime_engine_parent_class)->finalize(object);
+}
+
+} // namespace
+
+static void hajime_engine_class_init(HajimeEngineClass *klass) {
+    G_OBJECT_CLASS(klass)->finalize = finalize;
+    auto *engine = IBUS_ENGINE_CLASS(klass);
+    engine->process_key_event = processKeyEvent;
+    engine->focus_in = focusIn;
+    engine->focus_out = focusOut;
+    engine->reset = reset;
+    engine->disable = disable;
+    engine->set_cursor_location = setCursorLocation;
+    engine->set_content_type = setContentType;
+    engine->candidate_clicked = candidateClicked;
+    engine->property_activate = propertyActivate;
+}
+
+static void hajime_engine_init(HajimeEngine *self) {
+    self->start = new std::optional<HajimeRect>();
+    self->sentAnchor = new std::optional<HajimeRect>();
+    self->sentComposition = new std::optional<HajimeRect>();
+    self->menuIds = new std::vector<uint32_t>();
+    self->cursor = HajimeRect{0, 0, 1, 1};
+    self->followsCursor = FALSE;
+    self->secure = FALSE;
+    self->focused = FALSE;
+    self->shownDirect = -1;
+    self->wakeSource = 0;
+    self->panelSource = 0;
+    if (bridge != nullptr) {
+        const int fd = hajime_bridge_notify_fd(bridge);
+        if (fd >= 0) {
+            self->panelSource = g_unix_fd_add(fd, G_IO_IN, onPanel, self);
+        }
+    }
+}
+
+int main(int argc, char **argv) {
+    ibus_init();
+    IBusBus *bus = ibus_bus_new();
+    if (!ibus_bus_is_connected(bus)) {
+        g_printerr("Hajime IME: IBus につながりません\n");
+        return 1;
+    }
+    bridge = hajime_bridge_new(HAJIME_ENGINE_PATH);
+    if (bridge == nullptr) {
+        g_printerr("Hajime IME: エンジンへの橋渡しを作れません\n");
+        return 1;
+    }
+    g_signal_connect(bus, "disconnected", G_CALLBACK(ibus_quit), nullptr);
+    IBusFactory *factory = ibus_factory_new(ibus_bus_get_connection(bus));
+    ibus_factory_add_engine(factory, ENGINE_NAME, hajime_engine_get_type());
+    // IBus が起動したとき(--ibus)は名前を取るだけでよい．手で起動したとき(試すとき)は，エンジンの説明も IBus に登録する
+    const bool startedByIBus = argc > 1 && std::string_view(argv[1]) == "--ibus";
+    if (startedByIBus) {
+        ibus_bus_request_name(bus, COMPONENT_NAME, 0);
+    } else {
+        IBusComponent *component =
+            ibus_component_new(COMPONENT_NAME, "Hajime IME", "0", "MIT", "Hajime IME", "https://haji.men/", "", "hajime-ime");
+        ibus_component_add_engine(component, ibus_engine_desc_new(ENGINE_NAME, "Hajime IME", "Hajime IME", "ja", "MIT", "Hajime IME", "hajime-ime", "default"));
+        ibus_bus_register_component(bus, component);
+    }
+    ibus_main();
+    hajime_bridge_free(bridge);
+    return 0;
+}
