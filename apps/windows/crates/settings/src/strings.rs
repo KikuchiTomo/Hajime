@@ -1391,6 +1391,27 @@ pub mod windows {
 
 /// Linux の画面だけの文言．Windows と言い方が違うもの(OS の名前，ログインのし直し，入力メソッドの加え方，更新のしかた)だけを置く
 pub mod linux {
+    /// スクリーンリーダーに読み上げてもらう，部品の種類と状態の言い方(app/linux/uia.rs)
+    pub mod spoken {
+        pub const SEPARATOR: &str = "、";
+        pub const BUTTON: &str = "ボタン";
+        pub const CHECK_BOX: &str = "チェックボックス";
+        pub const COMBO_BOX: &str = "コンボボックス";
+        pub const LIST_ITEM: &str = "項目";
+        pub const LIST: &str = "一覧";
+        pub const DOCUMENT: &str = "";
+        pub const EDIT: &str = "入力欄";
+        pub const SLIDER: &str = "スライダー";
+        pub const RADIO_BUTTON: &str = "ラジオボタン";
+        pub const ON: &str = "オン";
+        pub const OFF: &str = "オフ";
+        pub const SELECTED: &str = "選択";
+        pub const NOT_SELECTED: &str = "未選択";
+        pub const EXPANDED: &str = "展開";
+        pub const COLLAPSED: &str = "折りたたみ";
+        pub const DISABLED: &str = "使用不可";
+    }
+
     /// バージョンの表示(ADR 0008．「v0.1.0 (Linux)」の形)
     pub fn version(version: &str) -> String {
         format!("v{version} (Linux)")

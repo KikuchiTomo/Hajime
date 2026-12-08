@@ -23,8 +23,16 @@ Linux 版の，入力の枠組みの口と配布物の定義を置く．変換�
 
 ## 候補の出し方
 
-- 画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む): 候補ウィンドウ(Windows と同じ見た目)
-- 窓の中の位置しか知らせない入力欄(Wayland): Fcitx 5 の候補の一覧．Wayland では，ほかのアプリの入力位置に自分の窓を置けないため
+入力欄によって，3 つの出し方を使い分ける．
+
+| 入力欄 | 出し方 |
+|---|---|
+| 画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む) | 候補ウィンドウ(`hajime-candidate-ui`．Windows と同じ見た目) |
+| Wayland の入力欄で，コンポジターが入力メソッドの窓(`zwp_input_method_v2`)を持つとき(KDE Plasma・Sway・Hyprland など．Fcitx 5 だけ) | Fcitx 5 のアドオンが，候補ウィンドウと同じ絵を入力位置の窓に描く(`fcitx5/src/waylandpopup.cpp`・`bridge/src/popup.rs`) |
+| そのほかの Wayland の入力欄(GNOME，GTK・Qt の口がアプリの側で候補を描くとき，IBus) | 入力の枠組みの候補の一覧 |
+
+Wayland では，ほかのアプリの入力位置に自分の窓を置けない．置けるのは入力メソッド(Fcitx 5)が作る入力位置の窓だけなので，アドオンの中で描く．
+入力位置の窓では，候補の一覧・分岐図・語の意味・案内・モード表示・予測を出す．窓は 1 つで，置く場所はコンポジターが決めるので，予測は候補を出していないあいだだけ，入力位置の下に出す(候補ウィンドウは入力中の文字の右に出す)．窓の大きさが変わるときの動きは出さない．パレットと手書きの窓は，どの入力欄でも `hajime-candidate-ui` が出す．
 
 ## 確かめる
 
@@ -46,6 +54,7 @@ Windows 向けのコードを変えたら `cargo clippy --target x86_64-pc-windo
 ```sh
 make package-linux                      # build/linux-package/dist に .deb・.rpm・Arch 向けの tar と PKGBUILD を作る
 make verify-linux DISTRO=ubuntu-22.04   # 配布物を distro のコンテナに入れて，通しの試験を動かす
+make verify-wayland-linux               # .deb を Debian 13 に入れて，Wayland(sway)の通しの試験を動かす
 ```
 
 いちばん古い glibc と Fcitx 5 を持つ Ubuntu 22.04 でビルドし，同じ実行ファイルを 3 つの配布物に入れる．

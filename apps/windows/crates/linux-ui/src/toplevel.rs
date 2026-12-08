@@ -904,6 +904,11 @@ impl Window {
         unsafe { sys::gtk_window_is_active(self.widget) != 0 }
     }
 
+    /// スクリーンリーダーに text を読み上げてもらう(gtk::announce)
+    pub fn announce(&self, text: &str) {
+        crate::gtk::announce(self.widget, text);
+    }
+
     /// キーを窓で受ける(打つ欄からフォーカスを外す)
     pub fn take_focus(&self) {
         // SAFETY: widget はこの窓

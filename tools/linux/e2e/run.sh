@@ -5,6 +5,7 @@
 # 使い方: tools/linux/e2e/run.sh <配布物を集めたフォルダ(stage.sh の出力)> <アドオンを入れたフォルダ(DESTDIR)> <画面を書き出すフォルダ>
 #         tools/linux/e2e/run.sh --installed <画面を書き出すフォルダ>   パッケージで入れたものを確かめる
 #   HAJIME_E2E_FRAMEWORK  入力の枠組み(fcitx5 か ibus．既定は fcitx5)
+#   HAJIME_E2E_ANNOUNCE   空でなければ，候補の読み上げの知らせ(AT-SPI)が届くことも確かめる(python3 の Atspi と gsettings が要る)
 #   HAJIME_IBUS_ENGINE    入れていない IBus のエンジン(ibus-engine-hajime)の場所．IBus で確かめるときに渡す
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -76,7 +77,19 @@ eval "$(dbus-launch --sh-syntax)"
 openbox >/dev/null 2>&1 &
 started
 # エンジンは，アドオンが起こす(HAJIME_ENGINE_PATH)．ここでは先に起こして，モデルを読み終えるのを待つ
-"$stage/hajime-engine-host" 2>"$work/engine.log" &
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # スクリーンリーダーの代わりに，読み上げの知らせを聞く．エンジンが起こす候補ウィンドウだけ，読み上げの口(AT-SPI)につながせる
+  python3 "$here/announcements.py" "$work/announcements" 2>"$work/announcements.log" &
+  started
+  for _ in $(seq 50); do [ -e "$work/announcements" ] && break; sleep 0.1; done
+  [ -e "$work/announcements" ] || { cat "$work/announcements.log" >&2; echo "読み上げの知らせを聞けません" >&2; exit 1; }
+  # 読み上げるのは，スクリーンリーダーを使う設定のときだけ．設定は，この試験のフォルダーのファイルに置く(GSETTINGS_BACKEND=keyfile)
+  GSETTINGS_BACKEND=keyfile gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true \
+    || { echo "スクリーンリーダーを使う設定にできません" >&2; exit 1; }
+  env -u NO_AT_BRIDGE GSETTINGS_BACKEND=keyfile "$stage/hajime-engine-host" 2>"$work/engine.log" &
+else
+  "$stage/hajime-engine-host" 2>"$work/engine.log" &
+fi
 started
 if [ "$framework" = ibus ]; then
   ibus-daemon --daemonize --replace --panel disable >"$work/fcitx.log" 2>&1
@@ -136,6 +149,11 @@ sleep 0.3
 xdotool key Return
 sleep 0.5
 [ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # 変換して候補を出したので，選んでいる候補の読み上げが届いている
+  grep -q "今日" "$work/announcements" || fail "候補の読み上げの知らせが届かない: $(tr '\n' '/' < "$work/announcements")"
+  echo "読み上げの知らせ: $(wc -l < "$work/announcements") 件"
+fi
 
 # 2. 英数に切り替えると，打った字がそのまま入る(半角/全角キー)
 xdotool key Zenkaku_Hankaku

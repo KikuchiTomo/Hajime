@@ -29,7 +29,8 @@ file(GLOB_RECURSE HAJIME_BRIDGE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tsf/src/*.rs")
 add_custom_command(
     OUTPUT "${HAJIME_BRIDGE_LIBRARY}"
-    COMMAND cargo build --release --locked --manifest-path "${HAJIME_BRIDGE_DIR}/Cargo.toml" --target-dir "${HAJIME_BRIDGE_TARGET_DIR}"
+    # Wayland の入力位置の窓(橋渡しの popup．Fcitx 5 のアドオンだけが使う)は外す．入れると cairo・pango・fontconfig が要る
+    COMMAND cargo build --release --locked --no-default-features --manifest-path "${HAJIME_BRIDGE_DIR}/Cargo.toml" --target-dir "${HAJIME_BRIDGE_TARGET_DIR}"
     WORKING_DIRECTORY "${HAJIME_BRIDGE_DIR}"
     DEPENDS ${HAJIME_BRIDGE_SOURCES} "${HAJIME_BRIDGE_DIR}/Cargo.toml" "${HAJIME_BRIDGE_DIR}/Cargo.lock"
     COMMENT "Rust の橋渡しをビルドする"

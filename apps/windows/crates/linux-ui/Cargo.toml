@@ -7,5 +7,10 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["gtk"]
+# GTK 3 の窓と事象の輪(候補ウィンドウと設定の画面)．外すと cairo・pango・fontconfig で絵を描く部分だけになる
+gtk = []
+
 [lints]
 workspace = true

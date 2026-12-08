@@ -6,5 +6,5 @@ pub mod ink;
 pub mod layout;
 pub mod strings;
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(all(any(windows, target_os = "linux"), feature = "window"))]
 pub mod ffi;

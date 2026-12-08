@@ -34,7 +34,7 @@ pub(crate) mod render;
 pub(crate) mod render;
 #[cfg(debug_assertions)]
 mod snapshot;
-mod steady;
+pub(crate) mod steady;
 pub(crate) mod system;
 #[cfg(windows)]
 mod window;

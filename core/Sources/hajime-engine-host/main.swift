@@ -211,7 +211,7 @@ func run() -> Int32 {
     // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(Zenzai があるときだけ．macOS の CompositionRoot と同じ)
     let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
     // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補の窓を入力位置に置けない入力欄(Wayland)の
-    // セッションの指示を，Fcitx 5 のアドオン(panel)が受け取って Fcitx 5 の候補の一覧に出す
+    // セッションの指示を，Fcitx 5 のアドオン(panel)が受け取って，入力位置の窓に自分で描くか，Fcitx 5 の候補の一覧に出す
     let window = CandidateWindowLink()
     let sendToWindow: (WireUiCommand) -> Void = { window.send($0) }
     #if !os(Windows)
@@ -255,7 +255,8 @@ func run() -> Int32 {
     let palette: PaletteServices? = PaletteServices(catalog: paletteCatalog, usage: paletteUsage, now: { Date() }, showsSelectionInClient: false)
     let resetPaletteHistory: () -> Void = { paletteUsage.update { $0.clearHistory() } }
     let emoji = PaletteEmojiLookup(catalog: paletteCatalog, usage: paletteUsage, settings: settings, now: { Date() })
-    // 長い文のまとまりと先の枝の丸を描けるのは候補ウィンドウだけ．Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
+    // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ絵を描く Fcitx 5 のアドオンの窓(Wayland の入力位置の窓)だけ．
+    // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウの窓なので渡さない
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
@@ -269,7 +270,10 @@ func run() -> Int32 {
     #if os(Windows)
     let clientDisplay: EngineService.ClientDisplay? = nil
     #else
-    let clientDisplay: EngineService.ClientDisplay? = EngineService.ClientDisplay(makeSession: { makeInputSession(false) }, ui: { panel.send($0) })
+    // アドオンが候補ウィンドウと同じ絵を描くセッション(drawsWindow)は，候補ウィンドウに出すセッションと同じ中身にする．
+    // パレットと手書きの窓は，このセッションでも候補ウィンドウのプロセスが別の窓に出す
+    let clientDisplay: EngineService.ClientDisplay? = EngineService.ClientDisplay(makeSession: { makeInputSession(false) },
+                                                                                  makeWindowSession: { makeInputSession(true) }, ui: { panel.send($0) })
     #endif
     let service = EngineService(
         makeSession: { makeInputSession(true) },

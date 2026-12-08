@@ -974,7 +974,7 @@ extension WireDictionaryAddResult: CustomStringConvertible, CustomDebugStringCon
 public enum WireRequestBody: Sendable, Equatable, Codable {
     case hello(protocolVersion: UInt32)
     case openSession
-    case openClientSession
+    case openClientSession(drawsWindow: Bool?)
     case closeSession(session: UInt32)
     case key(session: UInt32, input: WireKeyInput, context: WireFieldContext)
     case setMode(session: UInt32, mode: WireInputMode)
@@ -1034,7 +1034,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case branchLayout(mirrored: Bool)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, session, input, context, mode, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, replacing, id, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entry, entries, mirrored
+        case type, protocolVersion, drawsWindow, session, input, context, mode, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, replacing, id, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entry, entries, mirrored
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1046,7 +1046,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case "openSession":
             self = .openSession
         case "openClientSession":
-            self = .openClientSession
+            self = try .openClientSession(drawsWindow: container.decodeIfPresent(Bool.self, forKey: .drawsWindow))
         case "closeSession":
             self = try .closeSession(session: container.decode(UInt32.self, forKey: .session))
         case "key":
@@ -1174,8 +1174,9 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode(protocolVersion, forKey: .protocolVersion)
         case .openSession:
             try container.encode("openSession", forKey: .type)
-        case .openClientSession:
+        case .openClientSession(let drawsWindow):
             try container.encode("openClientSession", forKey: .type)
+            try container.encodeIfPresent(drawsWindow, forKey: .drawsWindow)
         case .closeSession(let session):
             try container.encode("closeSession", forKey: .type)
             try container.encode(session, forKey: .session)

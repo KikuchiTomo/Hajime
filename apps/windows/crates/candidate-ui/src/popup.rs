@@ -1,0 +1,501 @@
+#![forbid(unsafe_code)]
+
+//! 候補ウィンドウと同じ絵(候補の一覧・分岐図・案内・モード表示)を，窓を持たずに画素に描く．
+//!
+//! Wayland では，ほかのアプリの入力位置に自分の窓を置けるのは入力メソッドだけなので，候補ウィンドウのプロセスは窓を出せない．
+//! Fcitx 5 のアドオンが，入力メソッドの口で作った入力位置の窓(zwp_input_popup_surface_v2)にこの絵を貼る(ADR 0012)．
+//! 置く場所はコンポジターが決めるので，ここは中身(場面)と画素だけを作る．
+//!
+//! 候補ウィンドウのプロセス(app)と違うところ:
+//! - 語の意味の吹き出しは別の窓にできないので，候補の窓と 1 枚の絵にする(見本の画像と同じ並べ方)
+//! - 出し始めのフェード・窓の大きさの動き・重ね変わりはしない(キーのたびに 1 回だけ描く)
+//! - 続く語句の予測の窓と，修飾キーを押し続けて出す案内は出さない
+
+use crate::app::render::Renderer;
+use crate::app::steady::Steady;
+use crate::scene::{self, Look, Scene, Surround};
+use crate::strings;
+use crate::theme::{ResolvedTheme, SystemLook};
+use ipc::{PointerTarget, Presentation, UiCommand, PROTOCOL_VERSION};
+use linux_ui::cairo::ImageSurface;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+/// 描く絵の画素の数の上限(幅 × 高さ)．中身が壊れていて場面が極端に大きくなっても，この大きさを超える絵は作らない
+const MAXIMUM_PIXELS: u64 = 4096 * 4096;
+/// 画面の拡大率の上限(整数倍)
+const MAXIMUM_SCALE: u32 = 4;
+/// 入力位置の行と候補の窓の本体のあいだに空ける隙間(候補ウィンドウのプロセスが窓を置くときと同じ)
+const ANCHOR_GAP: f32 = 2.0;
+
+enum Content {
+    Hidden,
+    /// 一覧と分岐図は大きいので箱に入れる
+    Candidates(Box<ipc::CandidateList>),
+    BranchMap(Box<ipc::BranchMap>),
+    Note(ipc::Note),
+    /// モード表示の文字と，出しておく期限
+    Mode(String, Instant),
+}
+
+/// 描いた絵．画素は 1 行が width × 4 バイト(B・G・R・A．乗算済みのアルファ)で，Wayland の ARGB8888 と同じ並び
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picture {
+    /// 画素の数(論理ピクセルの大きさに scale を掛けたもの)
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+    /// 候補の窓の本体(影と吹き出しを除いた部分)．論理ピクセルの (x, y, 幅, 高さ)．押せる範囲にする
+    pub body: (i32, i32, i32, i32),
+}
+
+/// render の結果
+#[derive(Debug, Clone, PartialEq)]
+pub enum Shown {
+    /// 出すものが無い(窓を隠す)
+    Hidden,
+    /// 前に描いた絵と同じ(貼り直さない)
+    Unchanged,
+    Picture(Picture),
+}
+
+pub struct Popup {
+    renderer: Renderer,
+    presentation: Presentation,
+    content: Content,
+    /// 打っているあいだの続く語句の予測．候補・知らせ・モード表示を出していないあいだだけ，この窓に出す
+    /// (候補ウィンドウは別の窓を入力中の文字の右に出すが，入力位置の窓は 1 つで，置く場所はコンポジターが決める)
+    prediction: Option<ipc::Prediction>,
+    /// 分岐図で同じ文節を選んでいるあいだ，窓の幅を狭めない
+    steady: Steady,
+    look: SystemLook,
+    /// 最後に描いた場面と拡大率．同じものは描き直さない
+    drawn: Option<(Scene, u32)>,
+}
+
+impl Popup {
+    /// fonts は配布物の書体のフォルダ(/usr/lib/hajime-ime/fonts)
+    pub fn new(fonts: &Path) -> Option<Self> {
+        Some(Self {
+            renderer: Renderer::with_fonts(fonts).ok()?,
+            presentation: Presentation {
+                theme: String::new(),
+                font_size: f64::from(tokens::size::candidate::FONT_SIZE),
+                mode_indicator_milliseconds: tokens::motion::mode_indicator::VISIBLE as u32,
+                custom_theme: None,
+            },
+            content: Content::Hidden,
+            prediction: None,
+            steady: Steady::default(),
+            look: SystemLook::default(),
+            drawn: None,
+        })
+    }
+
+    /// デスクトップの外観(ライト・ダーク，コントラストを上げる設定，アクセントカラーの赤・緑・青)．
+    /// すりガラスの背景は使えない(背景は自分で塗る)
+    pub fn set_appearance(
+        &mut self,
+        dark: bool,
+        increase_contrast: bool,
+        accent: Option<(u8, u8, u8)>,
+    ) {
+        self.look = SystemLook {
+            dark,
+            accent: accent.map(|(red, green, blue)| tokens::Rgb { red, green, blue }),
+            increase_contrast,
+            backdrop: false,
+        };
+    }
+
+    /// エンジンの指示を当てる(app の App::apply と同じ扱い)．窓の位置(anchor・Move)はコンポジターが決めるので見ない．
+    /// 手書き・パレットは，この窓には出さない(hajime-candidate-ui の窓が出す)
+    pub fn apply(&mut self, command: UiCommand, now: Instant) {
+        match command {
+            UiCommand::Hello { protocol_version } => {
+                if protocol_version != PROTOCOL_VERSION {
+                    self.content = Content::Hidden;
+                }
+            }
+            UiCommand::SetPresentation { presentation } => self.presentation = presentation,
+            UiCommand::ShowCandidates { list, .. } => {
+                self.content = Content::Candidates(Box::new(list));
+            }
+            UiCommand::ShowBranchMap { map, .. } => {
+                self.steady.show(&map);
+                self.content = Content::BranchMap(Box::new(map));
+            }
+            UiCommand::ShowNote { note, .. } => self.content = Content::Note(note),
+            UiCommand::ShowMode { mode, label, .. } => {
+                let visible =
+                    Duration::from_millis(u64::from(self.presentation.mode_indicator_milliseconds));
+                self.content = Content::Mode(
+                    label.unwrap_or_else(|| strings::mode(mode).to_string()),
+                    now + visible,
+                );
+            }
+            // 候補と知らせを消す．モード表示は残し，出しておく時間が過ぎたら消す(app と同じ)
+            UiCommand::Hide => {
+                if !matches!(self.content, Content::Mode(..)) {
+                    self.content = Content::Hidden;
+                }
+            }
+            UiCommand::ShowPrediction { prediction, .. } => self.prediction = prediction,
+            UiCommand::ShowHandwriting { .. }
+            | UiCommand::HideHandwriting
+            | UiCommand::ShowPalette { .. }
+            | UiCommand::HidePalette
+            | UiCommand::Move { .. } => {}
+        }
+        if !matches!(self.content, Content::BranchMap(_)) {
+            self.steady.reset();
+        }
+    }
+
+    /// エンジンとの接続が切れた．出しているものを消す
+    pub fn clear(&mut self) {
+        self.content = Content::Hidden;
+        self.prediction = None;
+        self.steady.reset();
+    }
+
+    /// モード表示を出しているとき，消すまでの残りの時間．その時間のあとに render を呼び直してもらう
+    pub fn expires_after(&self, now: Instant) -> Option<Duration> {
+        match &self.content {
+            Content::Mode(_, until) => Some(until.saturating_duration_since(now)),
+            _ => None,
+        }
+    }
+
+    /// 最後に描いた分岐図が，候補と先の枝を左へ出しているか(エンジンに知らせて，矢印キーを表示の向きに効かせる)
+    pub fn mirrored(&self) -> bool {
+        matches!(self.content, Content::BranchMap(_))
+            && self.drawn.as_ref().is_some_and(|(scene, _)| scene.mirrored)
+    }
+
+    /// 最後に描いた絵の (x, y)(論理ピクセル)を押したときの対象
+    pub fn target_at(&self, x: f32, y: f32) -> Option<PointerTarget> {
+        self.drawn.as_ref()?.0.target_at(x, y)
+    }
+
+    /// 今の中身を scale 倍(画面の拡大率)の画素に描く．force なら，前と同じ絵でも描き直す(窓を隠したあとに出し直すとき)
+    pub fn render(&mut self, scale: u32, force: bool, now: Instant) -> Shown {
+        if matches!(&self.content, Content::Mode(_, until) if now >= *until) {
+            self.content = Content::Hidden;
+        }
+        let scale = scale.clamp(1, MAXIMUM_SCALE);
+        let Some(scene) = self.scene(scale) else {
+            self.drawn = None;
+            return Shown::Hidden;
+        };
+        if !force && self.drawn.as_ref() == Some(&(scene.clone(), scale)) {
+            return Shown::Unchanged;
+        }
+        match self.paint(&scene, scale) {
+            Some(picture) => {
+                self.drawn = Some((scene, scale));
+                Shown::Picture(picture)
+            }
+            None => {
+                self.drawn = None;
+                Shown::Hidden
+            }
+        }
+    }
+
+    fn theme(&self) -> ResolvedTheme {
+        ResolvedTheme::resolve(
+            &self.presentation.theme,
+            self.presentation.custom_theme.as_ref(),
+            &self.look,
+        )
+    }
+
+    /// 今の中身の場面(影と，語の意味の吹き出しを含む)．出すものが無ければ None
+    fn scene(&mut self, scale: u32) -> Option<Scene> {
+        let theme = self.theme();
+        let font_size = self.presentation.font_size as f32;
+        let measure = self.renderer.measure(&theme, font_size).ok()?;
+        let look = Look {
+            pixel_scale: scale as f32,
+            min_width: self.steady.min_width(),
+            ..Look::new(&theme, font_size)
+        };
+        let bare = match &self.content {
+            Content::Hidden => {
+                let prediction = self.prediction.as_ref()?;
+                // 予測の窓は，候補の窓の幅の下限を使わない(候補ウィンドウの予測の窓と同じ)
+                let look = Look::new(&theme, font_size);
+                scene::prediction(prediction, &look, &measure)
+            }
+            Content::Candidates(list) => scene::candidate_list(list, &look, &measure),
+            Content::BranchMap(map) => scene::branch_map(map, &look, &measure),
+            Content::Note(note) => scene::note(note, &look, &measure),
+            Content::Mode(label, _) => scene::mode(label, &look, &measure),
+        };
+        if matches!(self.content, Content::BranchMap(_)) {
+            self.steady.shown(bare.width);
+        }
+        // 吹き出しの三角で指す行は，影を足す前の場面(本体が原点)の座標で探す
+        let bubble = match &self.content {
+            Content::Candidates(list) => scene::bubble::for_list(list, &bare),
+            Content::BranchMap(map) => scene::bubble::for_branch(map, &bare),
+            _ => None,
+        }
+        .map(|(note, others, row)| (note.clone(), others, row));
+        let origin = bare.body;
+        let window = scene::surround(bare, &theme, Surround::Shadow);
+        // コンポジターは絵の左上を入力位置の行のすぐ下に置く．影のための上の余白がそのまま行との隙間になるので，
+        // 余白を隙間の分だけ残して切り詰める(影の上の端は絵の外になる)
+        let margin = window.body.y;
+        let window = raised(window, (margin - ANCHOR_GAP).max(0.0));
+        Some(match bubble {
+            Some((note, others, row)) => {
+                // 影を足した分だけ，行の位置をずらす
+                let row = row.offset(window.body.x - origin.x, window.body.y - origin.y);
+                // 吹き出しの幅の下限は候補の窓のものなので使わない
+                let look = Look {
+                    min_width: 0.0,
+                    ..look
+                };
+                scene::bubble::attach(window, &note, others, row, &look, &measure)
+            }
+            None => window,
+        })
+    }
+
+    fn paint(&self, scene: &Scene, scale: u32) -> Option<Picture> {
+        // 窓の大きさは論理ピクセルの整数にする(Wayland の窓は，画素の数を拡大率で割り切れる大きさにする)
+        let width = (scene.width.ceil().max(1.0) as u32).checked_mul(scale)?;
+        let height = (scene.height.ceil().max(1.0) as u32).checked_mul(scale)?;
+        if u64::from(width) * u64::from(height) > MAXIMUM_PIXELS {
+            return None;
+        }
+        let theme = self.theme();
+        let measure = self
+            .renderer
+            .measure(&theme, self.presentation.font_size as f32)
+            .ok()?;
+        let surface = ImageSurface::new(width, height).ok()?;
+        self.renderer
+            .paint(&surface.context().ok()?, scene, &measure, scale as f32, 1.0)
+            .ok()?;
+        let pixels = surface.pixels();
+        if pixels.len() != width as usize * height as usize * 4 {
+            return None;
+        }
+        let body = scene.body;
+        Some(Picture {
+            width,
+            height,
+            pixels,
+            body: (
+                body.x.floor() as i32,
+                body.y.floor() as i32,
+                body.width.ceil() as i32,
+                body.height.ceil() as i32,
+            ),
+        })
+    }
+}
+
+/// 場面を by だけ上へずらし，そのぶん高さを縮める(上の端からはみ出た部品は，絵の外になって描かれない)
+fn raised(scene: Scene, by: f32) -> Scene {
+    if by <= 0.0 {
+        return scene;
+    }
+    Scene {
+        width: scene.width,
+        height: scene.height - by,
+        body: scene.body.offset(0.0, -by),
+        draws: scene
+            .draws
+            .into_iter()
+            .map(|draw| draw.offset(0.0, -by))
+            .collect(),
+        hits: scene
+            .hits
+            .into_iter()
+            .map(|hit| scene::Hit {
+                frame: hit.frame.offset(0.0, -by),
+                target: hit.target,
+            })
+            .collect(),
+        keep_clear: scene
+            .keep_clear
+            .into_iter()
+            .map(|frame| frame.offset(0.0, -by))
+            .collect(),
+        inside: scene.inside.map(|inside| inside.offset(0.0, -by)),
+        mirrored: scene.mirrored,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::sample;
+
+    fn popup() -> Popup {
+        // 配布物の書体が無くても，OS の書体で描ける
+        Popup::new(Path::new("/nonexistent")).unwrap()
+    }
+
+    fn picture(shown: Shown) -> Picture {
+        match shown {
+            Shown::Picture(picture) => picture,
+            other => panic!("絵が無い: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn 分岐図を画素に描き_同じ中身は描き直さず_隠すと消す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        assert_eq!(popup.render(1, false, now), Shown::Hidden);
+        popup.apply(
+            UiCommand::ShowBranchMap {
+                map: sample::branch(),
+                anchor: None,
+            },
+            now,
+        );
+        let first = picture(popup.render(1, false, now));
+        assert_eq!(
+            first.pixels.len(),
+            first.width as usize * first.height as usize * 4
+        );
+        // 何かが描かれている(すべて透明ではない)
+        assert!(first.pixels.chunks(4).any(|pixel| pixel[3] != 0));
+        assert!(first.body.2 > 0 && first.body.3 > 0);
+        // 本体は，入力位置の行とのあいだに隙間だけを空けて置く(影のための上の余白は切り詰める)
+        assert_eq!(first.body.1, ANCHOR_GAP as i32);
+        assert_eq!(popup.render(1, false, now), Shown::Unchanged);
+        // 隠したあとに出し直すときは，同じ絵でも描く
+        assert_eq!(picture(popup.render(1, true, now)), first);
+        // 拡大率を変えると，画素の数が倍になる
+        let doubled = picture(popup.render(2, false, now));
+        assert_eq!(
+            (doubled.width, doubled.height),
+            (first.width * 2, first.height * 2)
+        );
+        assert_eq!(doubled.body, first.body);
+        popup.apply(UiCommand::Hide, now);
+        assert_eq!(popup.render(2, false, now), Shown::Hidden);
+    }
+
+    #[test]
+    fn 描いた絵の押した位置から対象を返す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(
+            UiCommand::ShowBranchMap {
+                map: sample::branch(),
+                anchor: None,
+            },
+            now,
+        );
+        assert_eq!(popup.target_at(1.0, 1.0), None);
+        picture(popup.render(1, false, now));
+        let (scene, _) = popup.drawn.as_ref().unwrap();
+        let hit = scene.hits.first().unwrap().clone();
+        assert_eq!(
+            popup.target_at(hit.frame.mid_x(), hit.frame.mid_y()),
+            Some(hit.target)
+        );
+        // 影のところは押せない
+        assert_eq!(popup.target_at(0.5, 0.5), None);
+    }
+
+    #[test]
+    fn モード表示は出しておく時間が過ぎたら消し_候補を消す指示では消さない() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(
+            UiCommand::ShowMode {
+                mode: ipc::InputMode::Japanese,
+                anchor: None,
+                label: None,
+            },
+            now,
+        );
+        popup.apply(UiCommand::Hide, now);
+        let visible = popup.expires_after(now).unwrap();
+        assert!(visible > Duration::ZERO);
+        picture(popup.render(1, false, now));
+        assert_eq!(popup.render(1, false, now + visible), Shown::Hidden);
+        assert_eq!(popup.expires_after(now + visible), None);
+    }
+
+    #[test]
+    fn 入力位置の知らせと空の予測では中身を変えない() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(
+            UiCommand::ShowBranchMap {
+                map: sample::branch(),
+                anchor: None,
+            },
+            now,
+        );
+        picture(popup.render(1, false, now));
+        popup.apply(
+            UiCommand::ShowPrediction {
+                prediction: None,
+                anchor: None,
+            },
+            now,
+        );
+        assert_eq!(popup.render(1, false, now), Shown::Unchanged);
+    }
+
+    fn prediction() -> UiCommand {
+        UiCommand::ShowPrediction {
+            prediction: Some(ipc::Prediction {
+                typed: "よろしく".into(),
+                completion: "お願いします".into(),
+                key: Some("Tab".into()),
+            }),
+            anchor: None,
+        }
+    }
+
+    #[test]
+    fn 予測は_候補を出していないあいだだけ出す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(prediction(), now);
+        let predicted = picture(popup.render(1, false, now));
+        // 候補を出しているあいだは候補の絵
+        popup.apply(
+            UiCommand::ShowBranchMap {
+                map: sample::branch(),
+                anchor: None,
+            },
+            now,
+        );
+        let candidates = picture(popup.render(1, false, now));
+        assert_ne!(predicted, candidates);
+        // 候補を消すと予測に戻り，予測を消すと窓を隠す
+        popup.apply(UiCommand::Hide, now);
+        assert_eq!(picture(popup.render(1, false, now)), predicted);
+        popup.apply(
+            UiCommand::ShowPrediction {
+                prediction: None,
+                anchor: None,
+            },
+            now,
+        );
+        assert_eq!(popup.render(1, false, now), Shown::Hidden);
+    }
+
+    #[test]
+    fn 接続が切れたら予測も消す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(prediction(), now);
+        picture(popup.render(1, false, now));
+        popup.clear();
+        assert_eq!(popup.render(1, false, now), Shown::Hidden);
+    }
+}

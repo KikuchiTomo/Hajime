@@ -4,6 +4,7 @@
 //! Linux には OS の手書き認識が無いので，distro のパッケージにある Zinnia と日本語のモデル(tomoe の字形)を，入っていれば使う．
 //! 入っていなければ，入れるものを窓に案内する(Outcome::Unavailable)
 
+use super::segment;
 use super::Outcome;
 use crate::handwriting::ink::Point;
 use linux_ui::zinnia;
@@ -26,6 +27,8 @@ const MODELS: [&str; 4] = [
 
 /// 並べる候補の数．候補の行を横に送って見られる数にとどめる
 const CANDIDATE_COUNT: usize = 10;
+/// 字を切り分けて読んだときに，ぜんぶを 1 字として読んだ候補を後ろに足す数
+const WHOLE_COUNT: usize = 2;
 
 struct Job {
     generation: u64,
@@ -87,11 +90,50 @@ fn run(jobs: &Receiver<Job>, done: &dyn Fn(u64, Outcome)) {
     }
 }
 
-/// 線を 1 字として読んだ候補．Zinnia は読んでいる途中でやめられないので，timeout を過ぎて読み終えたら候補を捨てる
+/// 線を読んだ候補．横に並べて書いた字は，字ごとに切り分けて(segment)1 字ずつ読み，つないだ文字列を候補にする．
+/// Zinnia は読んでいる途中でやめられないので，timeout を過ぎて読み終えたら候補を捨てる
 /// (Windows の認識器が timeout で読むのをやめたときと同じく，候補は空になる)
 fn read(recognizer: &zinnia::Recognizer, job: &Job) -> Vec<String> {
-    let strokes: Vec<Vec<(i32, i32)>> = job
-        .strokes
+    let start = Instant::now();
+    let characters = segment::split(&job.strokes, job.canvas.1);
+    // Zinnia は，線の位置を欄の幅と高さに対する割合で見る．書く欄は横に長いので，字のまわりの正方形の枠(segment::frame)を欄として渡す
+    let read_as_one = |character: &[usize], count: usize| {
+        let (side, strokes) = segment::frame(&job.strokes, character, job.canvas.1);
+        classify(recognizer, (side, side), &strokes, count)
+    };
+    let candidates = match characters.as_slice() {
+        [] => return Vec::new(),
+        [character] => read_as_one(character, CANDIDATE_COUNT),
+        _ => {
+            let each: Vec<Vec<String>> = characters
+                .iter()
+                .map(|character| read_as_one(character, CANDIDATE_COUNT))
+                .collect();
+            let mut combined = segment::combine(&each, CANDIDATE_COUNT);
+            // 切り分けが違っていたとき(幅の広い 1 字を書いたとき)のために，ぜんぶを 1 字として読んだ候補も後ろに足す
+            let all: Vec<usize> = (0..job.strokes.len()).collect();
+            for whole in read_as_one(&all, WHOLE_COUNT) {
+                if combined.len() < CANDIDATE_COUNT && !combined.contains(&whole) {
+                    combined.push(whole);
+                }
+            }
+            combined
+        }
+    };
+    if start.elapsed() > job.timeout {
+        return Vec::new();
+    }
+    candidates
+}
+
+/// canvas(幅と高さ)の欄に書いた線を 1 字として読み，よさそうな順に count 個までの字を返す
+fn classify(
+    recognizer: &zinnia::Recognizer,
+    canvas: (f32, f32),
+    strokes: &[Vec<Point>],
+    count: usize,
+) -> Vec<String> {
+    let strokes: Vec<Vec<(i32, i32)>> = strokes
         .iter()
         .filter(|stroke| !stroke.is_empty())
         .map(|stroke| {
@@ -101,15 +143,64 @@ fn read(recognizer: &zinnia::Recognizer, job: &Job) -> Vec<String> {
                 .collect()
         })
         .collect();
-    let width = job.canvas.0.round().max(1.0) as usize;
-    let height = job.canvas.1.round().max(1.0) as usize;
     if strokes.is_empty() {
         return Vec::new();
     }
-    let start = Instant::now();
-    let candidates = recognizer.classify(width, height, &strokes, CANDIDATE_COUNT);
-    if start.elapsed() > job.timeout {
-        return Vec::new();
+    let width = canvas.0.round().max(1.0) as usize;
+    let height = canvas.1.round().max(1.0) as usize;
+    recognizer.classify(width, height, &strokes, count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(from: (f32, f32), to: (f32, f32)) -> Vec<Point> {
+        // Zinnia は線の向きと曲がりを手がかりにするので，途中の点も入れる
+        const STEPS: usize = 8;
+        (0..=STEPS)
+            .map(|step| {
+                let t = step as f32 / STEPS as f32;
+                Point {
+                    x: from.0 + (to.0 - from.0) * t,
+                    y: from.1 + (to.1 - from.1) * t,
+                }
+            })
+            .collect()
     }
-    candidates
+
+    fn job(strokes: Vec<Vec<Point>>) -> Job {
+        Job {
+            generation: 0,
+            strokes,
+            canvas: (400.0, 100.0),
+            timeout: Duration::from_secs(60),
+        }
+    }
+
+    /// Zinnia と日本語のモデルが入っていれば，横に並べて書いた字を 1 字ずつ読んでつなぐことを確かめる(入っていない機械では確かめない)
+    #[test]
+    fn 並べて書いた字を続けて読む() {
+        let models = MODELS.map(Path::new);
+        let Ok(recognizer) = zinnia::Recognizer::open(&LIBRARIES, &models) else {
+            return;
+        };
+        // 「十」(横，縦)
+        let ten = vec![
+            line((10.0, 50.0), (90.0, 50.0)),
+            line((50.0, 10.0), (50.0, 90.0)),
+        ];
+        assert_eq!(
+            read(&recognizer, &job(ten.clone()))
+                .first()
+                .map(String::as_str),
+            Some("十")
+        );
+        // 「十」の右に「二」(短い横，長い横)
+        let mut strokes = ten;
+        strokes.push(line((150.0, 30.0), (210.0, 30.0)));
+        strokes.push(line((135.0, 75.0), (225.0, 75.0)));
+        let candidates = read(&recognizer, &job(strokes));
+        assert_eq!(candidates.first().map(String::as_str), Some("十二"));
+    }
 }

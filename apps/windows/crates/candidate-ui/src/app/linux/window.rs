@@ -312,8 +312,10 @@ impl Window {
         )
     }
 
-    /// スクリーンリーダーに text を読み上げてもらう口は，Linux ではまだ無い(候補の読み上げは入力の枠組みに任せる)
-    pub fn announce(&self, _text: &str) {}
+    /// スクリーンリーダーに text を読み上げてもらう．前の読み上げを打ち切り，今の選択を読む
+    pub fn announce(&self, text: &str) {
+        self.popup.announce(text);
+    }
 
     /// 最後に置いた本体の枠と，それがある画面の使える範囲(どちらも画面のピクセル)．出していなければ None
     pub fn body_and_work_area(&self) -> Option<(Edges, Edges)> {

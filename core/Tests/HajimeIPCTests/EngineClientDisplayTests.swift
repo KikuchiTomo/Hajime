@@ -15,6 +15,8 @@ struct EngineClientDisplayTests {
 
     private let window = Box<[WireUiCommand]>([])
     private let client = Box<[WireUiCommand]>([])
+    /// 手元側が候補ウィンドウと同じ絵を描くセッション(drawsWindow)を作った回数
+    private let windowSessions = Box(0)
     private let service: EngineService
 
     init() {
@@ -24,9 +26,14 @@ struct EngineClientDisplayTests {
         let converter = FakeConverter(["かな": [("仮名", nil), ("かな", nil)]])
         let window = window
         let client = client
+        let windowSessions = windowSessions
         let make = { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings) }
+        let makeWindow = {
+            windowSessions.value += 1
+            return make()
+        }
         service = EngineService(makeSession: make, settings: settings, ui: { window.value.append($0) }, openSettings: { _ in },
-                                clientDisplay: EngineService.ClientDisplay(makeSession: make, ui: { client.value.append($0) }))
+                                clientDisplay: EngineService.ClientDisplay(makeSession: make, makeWindowSession: makeWindow, ui: { client.value.append($0) }))
     }
 
     private static let plain = WireModifiers(shift: false, control: false, alt: false)
@@ -68,7 +75,7 @@ struct EngineClientDisplayTests {
     @Test("候補の指示は，手元側が出すセッションでは手元側の口に，ほかのセッションでは候補ウィンドウに送る")
     func routesByDisplay() throws {
         let id = greeted()
-        let clientSession = try open(.openClientSession, from: id)
+        let clientSession = try open(.openClientSession(drawsWindow: nil), from: id)
         convert(session: clientSession, from: id)
         #expect(Self.showsCandidates(client.value))
         #expect(!Self.showsCandidates(window.value))
@@ -86,7 +93,7 @@ struct EngineClientDisplayTests {
     @Test("手元側が出すセッションの候補は，そのセッションを開いた接続から押して選べる．ほかの接続からは選べない")
     func choosesFromOwner() throws {
         let id = greeted()
-        let session = try open(.openClientSession, from: id)
+        let session = try open(.openClientSession(drawsWindow: nil), from: id)
         convert(session: session, from: id)
         let other = greeted()
         #expect(service.handle(WireRequest(id: 5, body: .chooseCandidate(target: .alternative(index: 0))), from: other).body == .error(code: .malformed))
@@ -103,6 +110,46 @@ struct EngineClientDisplayTests {
         #expect(service.handle(WireRequest(id: 6, body: .chooseCandidate(target: .alternative(index: 0))), from: candidateWindow).body == .done)
     }
 
+    @Test("手元側が候補ウィンドウと同じ絵を描くセッションは，そのための作り方で作り，候補の指示を手元側の口に送る")
+    func drawsWindowInClient() throws {
+        let id = greeted()
+        _ = try open(.openClientSession(drawsWindow: nil), from: id)
+        _ = try open(.openClientSession(drawsWindow: false), from: id)
+        #expect(windowSessions.value == 0)
+        let session = try open(.openClientSession(drawsWindow: true), from: id)
+        #expect(windowSessions.value == 1)
+        convert(session: session, from: id)
+        #expect(Self.showsCandidates(client.value))
+        #expect(!Self.showsCandidates(window.value))
+        // 押した候補も，1 列の一覧に出すセッションと同じく，開いた接続から受ける
+        #expect(service.handle(WireRequest(id: 5, body: .chooseCandidate(target: .alternative(index: 0))), from: id).body == .done)
+    }
+
+    @Test("先の枝を左へ出しているかは，候補ウィンドウと同じ絵を描くセッションを開いた接続からだけ受ける")
+    func branchLayoutFromDrawingClient() throws {
+        let list = greeted()
+        _ = try open(.openClientSession(drawsWindow: nil), from: list)
+        #expect(service.handle(WireRequest(id: 5, body: .branchLayout(mirrored: true)), from: list).body == .error(code: .malformed))
+        let drawing = greeted()
+        _ = try open(.openClientSession(drawsWindow: true), from: drawing)
+        #expect(service.handle(WireRequest(id: 6, body: .branchLayout(mirrored: true)), from: drawing).body == .done)
+    }
+
+    @Test("候補ウィンドウと同じ絵を描くセッションの作り方が無ければ，1 列の一覧に出すセッションとして開く")
+    func drawsWindowFallsBackToList() throws {
+        let settings = FakeSettings(DefaultSettings.settings)
+        let make = { InputSession(converter: FakeConverter([:]), lexicon: FakeLexicon(), settings: settings) }
+        let listOnly = EngineService(makeSession: make, settings: settings, ui: { _ in }, openSettings: { _ in },
+                                     clientDisplay: EngineService.ClientDisplay(makeSession: make, ui: { _ in }))
+        let id = listOnly.connect()
+        _ = listOnly.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
+        guard case .sessionOpened = listOnly.handle(WireRequest(id: 2, body: .openClientSession(drawsWindow: true)), from: id).body else {
+            Issue.record("セッションを作れない")
+            return
+        }
+        #expect(listOnly.handle(WireRequest(id: 3, body: .branchLayout(mirrored: true)), from: id).body == .error(code: .malformed))
+    }
+
     @Test("手元側の口を持たない作り(Windows)では，手元側が出すセッションを開けない")
     func refusesWithoutClientDisplay() {
         let settings = FakeSettings(DefaultSettings.settings)
@@ -110,6 +157,6 @@ struct EngineClientDisplayTests {
                                   settings: settings, ui: { _ in }, openSettings: { _ in })
         let id = plain.connect()
         _ = plain.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
-        #expect(plain.handle(WireRequest(id: 2, body: .openClientSession), from: id).body == .error(code: .malformed))
+        #expect(plain.handle(WireRequest(id: 2, body: .openClientSession(drawsWindow: nil)), from: id).body == .error(code: .malformed))
     }
 }

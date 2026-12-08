@@ -3,6 +3,7 @@
 //!
 //! 文字列はすべて UTF-8．橋渡しが返す文字列は，次に同じ橋渡しを呼ぶまで有効
 
+pub mod popup;
 pub mod session;
 pub mod ui;
 
@@ -38,12 +39,18 @@ pub struct MenuItem {
 /// エンジンの実行ファイルを起こし，エンジンと候補の指示の両方につなぐ
 pub struct Bridge {
     client: Rc<EngineClient>,
-    /// 候補ウィンドウに候補を出すセッションと，Fcitx 5 の候補の一覧に出すセッション
+    /// 候補ウィンドウに候補を出すセッションと，Fcitx 5 の候補の一覧に出すセッションと，
+    /// アドオンが入力位置の窓に候補ウィンドウと同じ絵を描くセッション
     window: Session,
     panel_session: Session,
+    popup_session: Session,
+    /// 入力位置の窓の中身
+    popup: popup::Panel,
     receiver: Receiver,
     notify: UnixStream,
     output: Output,
+    /// 直前の結果を返したセッションの候補の出し方(Fcitx 5 に知らせるカーソルの位置の決め方が違う)
+    output_display: Display,
     commit: CString,
     preedit: Vec<(CString, ipc::TextStyle)>,
     panel: Panel,
@@ -78,14 +85,22 @@ impl Bridge {
         let (notify, sender) = UnixStream::pair()?;
         notify.set_nonblocking(true)?;
         sender.set_nonblocking(true)?;
-        let receiver = Receiver::start(ipc::unix::socket_path("candidate-panel")?, sender)?;
+        // 入力位置の窓に描く作り(機能 popup)でだけ，届いた指示そのものを溜めておく
+        let receiver = Receiver::start(
+            ipc::unix::socket_path("candidate-panel")?,
+            sender,
+            cfg!(feature = "popup"),
+        )?;
         Ok(Self {
             window: Session::new(client.clone(), Display::Window),
             panel_session: Session::new(client.clone(), Display::Client),
+            popup_session: Session::new(client.clone(), Display::Popup),
+            popup: popup::Panel::new(engine),
             client,
             receiver,
             notify,
             output: Output::default(),
+            output_display: Display::Window,
             commit: CString::default(),
             preedit: Vec::new(),
             panel: Panel::default(),
@@ -101,6 +116,15 @@ impl Bridge {
         match display {
             Display::Window => &mut self.window,
             Display::Client => &mut self.panel_session,
+            Display::Popup => &mut self.popup_session,
+        }
+    }
+
+    fn session_ref(&self, display: Display) -> &Session {
+        match display {
+            Display::Window => &self.window,
+            Display::Client => &self.panel_session,
+            Display::Popup => &self.popup_session,
         }
     }
 
@@ -136,41 +160,49 @@ impl Bridge {
             is_keypad,
         };
         let output = self.session(display).key(input, context);
+        self.output_display = display;
         self.store(output)
     }
 
     pub fn wake(&mut self, display: Display, context: FieldContext) {
         let output = self.session(display).wake(context);
+        self.output_display = display;
         self.store(output);
     }
 
     pub fn activate(&mut self, display: Display, context: FieldContext) {
         let output = self.session(display).activate(context);
+        self.output_display = display;
         self.store(output);
     }
 
     pub fn deactivate(&mut self, display: Display) {
         let output = self.session(display).deactivate();
+        self.output_display = display;
         self.store(output);
     }
 
     pub fn set_mode(&mut self, display: Display, mode: InputMode) {
         let output = self.session(display).set_mode(mode);
+        self.output_display = display;
         self.store(output);
     }
 
     pub fn reconvert(&mut self, display: Display, text: String, context: FieldContext) {
         let output = self.session(display).reconvert(text, context);
+        self.output_display = display;
         self.store(output);
     }
 
     pub fn open_handwriting(&mut self, display: Display, context: FieldContext) {
         let output = self.session(display).open_handwriting(context);
+        self.output_display = display;
         self.store(output);
     }
 
     pub fn open_palette(&mut self, display: Display, context: FieldContext) {
         let output = self.session(display).open_palette(context);
+        self.output_display = display;
         self.store(output);
     }
 
@@ -247,10 +279,7 @@ impl Bridge {
         shift: bool,
         caps_lock: bool,
     ) -> Option<char> {
-        let layout = match display {
-            Display::Window => self.window.keyboard_layout(),
-            Display::Client => self.panel_session.keyboard_layout(),
-        }?;
+        let layout = self.session_ref(display).keyboard_layout()?;
         hajime_tsf::layout::character(layout, scan, shift, caps_lock)
     }
 
@@ -278,25 +307,60 @@ impl Bridge {
             .is_some()
     }
 
-    pub fn is_composing(&self, display: Display) -> bool {
-        match display {
-            Display::Window => self.window.is_composing(),
-            Display::Client => self.panel_session.is_composing(),
+    /// 入力位置の窓に候補ウィンドウと同じ絵を描けるか(描く層を使える作りで，失敗していない)
+    pub fn popup_supported(&mut self) -> bool {
+        self.popup.supported()
+    }
+
+    /// デスクトップの外観を，入力位置の窓の絵に伝える
+    pub fn set_popup_appearance(&mut self, appearance: popup::Appearance) {
+        self.popup.set_appearance(appearance);
+    }
+
+    /// 入力位置の窓の今の中身を，scale 倍(画面の拡大率)の画素に描く．force なら前と同じ絵でも描き直す．
+    /// 分岐図の向きが変わったら，エンジンに知らせる(矢印キーを表示の向きに効かせるため)
+    pub fn render_popup(&mut self, scale: u32, force: bool) -> popup::Rendered {
+        self.load_panel();
+        let rendered = self.popup.render(scale, force);
+        if let Some(mirrored) = self.popup.take_mirrored_change() {
+            // 返事は待たない(次のキーまでに届けば足りる)
+            let _ = self.client.send(RequestBody::BranchLayout { mirrored });
         }
+        rendered
+    }
+
+    /// 最後に描いた入力位置の窓の絵
+    pub fn popup_picture(&self) -> &popup::Picture {
+        self.popup.picture()
+    }
+
+    /// モード表示を消すまでの時間(ミリ秒)．出していなければ None
+    pub fn popup_expires_after(&mut self) -> Option<u32> {
+        self.popup.expires_after()
+    }
+
+    /// 入力位置の窓の (x, y)(論理ピクセル)を押した．候補に当たっていればエンジンに知らせる．
+    /// エンジンは次の wake で，キーで選んだのと同じに処理する
+    pub fn choose_popup(&mut self, x: f32, y: f32) -> bool {
+        let Some(target) = self.popup.target_at(x, y) else {
+            return false;
+        };
+        self.client
+            .send(RequestBody::ChooseCandidate { target })
+            .wait(MENU_TIMEOUT)
+            .is_some()
+    }
+
+    pub fn is_composing(&self, display: Display) -> bool {
+        self.session_ref(display).is_composing()
     }
 
     pub fn mode(&self, display: Display) -> InputMode {
-        match display {
-            Display::Window => self.window.mode(),
-            Display::Client => self.panel_session.mode(),
-        }
+        self.session_ref(display).mode()
     }
 
     pub fn preceding_text_length(&self, display: Display) -> u32 {
-        match display {
-            Display::Window => self.window.preceding_text_length(),
-            Display::Client => self.panel_session.preceding_text_length(),
-        }
+        self.session_ref(display).preceding_text_length()
     }
 
     fn store(&mut self, output: Output) -> bool {
@@ -317,6 +381,7 @@ impl Bridge {
     pub fn load_panel(&mut self) {
         let mut buffer = [0u8; 64];
         while matches!(self.notify.read(&mut buffer), Ok(count) if count > 0) {}
+        self.popup.apply(self.receiver.take_arrivals());
         self.panel = self.receiver.panel();
         self.candidates = self
             .panel
@@ -326,6 +391,15 @@ impl Bridge {
             .collect();
         self.note = c_string(&self.panel.note);
         self.hints = c_string(&self.panel.hints);
+    }
+
+    /// 直前の結果の入力中の文字で，Fcitx 5 に知らせるカーソルの位置(頭からのバイト数)
+    pub fn preedit_cursor(&self) -> usize {
+        match (&self.output.preedit, self.output_display) {
+            (Some(preedit), Display::Popup) => preedit.popup_cursor_bytes(),
+            (Some(preedit), _) => preedit.cursor_bytes(),
+            (None, _) => 0,
+        }
     }
 
     /// 直前の結果の確定した文字(試すため)

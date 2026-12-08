@@ -12,5 +12,12 @@ pub mod scene;
 pub mod strings;
 pub mod theme;
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(all(any(windows, target_os = "linux"), feature = "window"))]
 pub mod app;
+// 窓を持たない作り(機能 window を外したとき)は，描く層と，窓に依らない覚え書きだけを app の名前で読み込む
+#[cfg(all(target_os = "linux", not(feature = "window")))]
+#[path = "app/headless.rs"]
+pub mod app;
+
+#[cfg(target_os = "linux")]
+pub mod popup;

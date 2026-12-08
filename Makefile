@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.5.3/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -88,7 +88,7 @@ stage-linux: build-linux
 
 # 仮想の画面(Xvfb)で Fcitx 5(続けて IBus)・エンジン・候補ウィンドウ・GTK の入力欄を動かし，打鍵から確定までを通しで確かめる．画面は $(LINUX_BUILD)/e2e と e2e-ibus に書き出す
 e2e-linux: stage-linux
-	tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e"
+	HAJIME_E2E_ANNOUNCE=1 tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e"
 	HAJIME_E2E_FRAMEWORK=ibus HAJIME_IBUS_ENGINE="$(LINUX_BUILD)/ibus/ibus-engine-hajime" tools/linux/e2e/run.sh "$(LINUX_BUILD)/stage" "$(LINUX_BUILD)/root" "$(LINUX_BUILD)/e2e-ibus"
 
 # 配布物(.deb・.rpm・Arch 向けの tar と PKGBUILD)を，ビルド用の環境(Ubuntu 22.04 の Docker)の中で作る．出力は build/linux-package/dist
@@ -99,6 +99,10 @@ package-linux:
 DISTRO ?= ubuntu-24.04
 verify-linux:
 	tools/linux/verify_package.sh "$(DISTRO)" "$(CURDIR)/build/linux-package/dist" "$(CURDIR)/build/linux-package/shots-$(DISTRO)"
+
+# 作った .deb を Debian 13 のコンテナに入れて，Wayland(sway)の通しの試験を動かす(入力位置の窓を出せる sway 1.10 以降が要る)
+verify-wayland-linux:
+	tools/linux/verify_wayland.sh "$(CURDIR)/build/linux-package/dist" "$(CURDIR)/build/linux-package/shots-wayland"
 
 # 公式サイト(apps/docs-site)．出力先は make site SITE_OUT=<ディレクトリ> で変えられる
 SITE_OUT ?= $(CURDIR)/apps/docs-site/public

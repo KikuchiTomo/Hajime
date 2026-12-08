@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 読み上げ(スクリーンリーダー)に見せる要素の形．自分で描いた部品を，名前・役割・状態を持つ要素として窓が作る．
-//! OS の読み上げの口に渡すのは ffi::uia(Windows は UI Automation．Linux はまだ渡していない)
+//! OS の読み上げの口に渡すのは ffi::uia(Windows は UI Automation．Linux はフォーカスのある部品を読み上げの知らせにする)
 
 use super::ffi::os::HWND;
 
