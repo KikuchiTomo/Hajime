@@ -830,7 +830,8 @@ void applyAppearance() {
     }
 }
 
-constexpr const char *EXTENSION_UUID = "hajime-ime@haji.men";
+// GNOME Shell 45 以降の作りの拡張と，42〜44 の作りの拡張．GNOME Shell は自分の版に合うほうだけを動かすので，両方を有効にする
+constexpr const char *EXTENSION_UUIDS[] = {"hajime-ime@haji.men", "hajime-ime-legacy@haji.men"};
 // 拡張を有効にしたことを覚えるファイル(利用者が無効にしたあとで，また有効にしないため)．利用者ごとの状態の置き場所からの道
 constexpr const char *EXTENSION_MARKER = "haji.men/IME/gnome-shell-extension-enabled";
 
@@ -866,9 +867,11 @@ void enableExtensionOnce() {
     if (session == nullptr) {
         return;
     }
-    g_dbus_connection_call(session, "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
-                           g_variant_new("(s)", EXTENSION_UUID), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, nullptr,
-                           extensionEnabled, nullptr);
+    for (const char *uuid : EXTENSION_UUIDS) {
+        g_dbus_connection_call(session, "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
+                               g_variant_new("(s)", uuid), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, nullptr,
+                               extensionEnabled, nullptr);
+    }
 }
 
 void watchAppearance() {

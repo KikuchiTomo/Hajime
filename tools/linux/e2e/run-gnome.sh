@@ -6,6 +6,7 @@
 #
 # 使い方: tools/linux/e2e/run-gnome.sh <画面を書き出すフォルダ>
 #   HAJIME_E2E_ENABLE_BY_ENGINE  空でなければ，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
+#   HAJIME_E2E_SCALE  画面の拡大率(既定は 1)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 shots=$1
@@ -22,7 +23,8 @@ if [ -z "${HAJIME_E2E_WORK:-}" ]; then
   export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
   unset DISPLAY GTK_IM_MODULE QT_IM_MODULE XMODIFIERS WAYLAND_DISPLAY
   # 画面を撮れるようにする試験用の拡張は，この試験の利用者のフォルダーにだけ置く
-  cp -r "$here/gnome/hajime-e2e@haji.men" "$XDG_DATA_HOME/gnome-shell/extensions/"
+  # (GNOME Shell 45 以降の作りのものと，42〜44 の作りのもの．GNOME Shell は自分の版に合うほうだけを動かす)
+  cp -r "$here/gnome/hajime-e2e@haji.men" "$here/gnome/hajime-e2e-legacy@haji.men" "$XDG_DATA_HOME/gnome-shell/extensions/"
   exec dbus-run-session -- "$0" "$shots"
 fi
 work=$HAJIME_E2E_WORK
@@ -48,8 +50,12 @@ fail() {
   shot failure || true
   gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
     --method org.gnome.Shell.Extensions.GetExtensionInfo hajime-ime@haji.men >&2 || true
+  gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+    --method org.gnome.Shell.Extensions.GetExtensionInfo hajime-ime-legacy@haji.men >&2 || true
   tail -5 "$work/engine.log" >&2 || true
-  ibus engine >&2 || true
+  cat "$work/ibus.log" >&2 || true
+  ls -la "$XDG_CONFIG_HOME/ibus/bus" >&2 || true
+  env -u WAYLAND_DISPLAY ibus engine >&2 || true
   pgrep -a -u "$(id -u)" "ibus|hajime" >&2 || true
   grep -v "dbus-daemon\|^$" "$work/shell.log" | grep -i -A6 "hajime\|JS ERROR" | tail -30 >&2 || true
   exit 1
@@ -60,19 +66,28 @@ keys() { echo "$*" > "$work/keys"; read -r _ < "$work/keys.done"; }
 
 # 入力ソースを Hajime IME だけにし，拡張を有効にする
 gsettings set org.gnome.desktop.input-sources sources "[('ibus', 'hajime')]"
+# 画面の拡大率(1 論理ピクセルの画素の数)．画面は，論理ピクセルで 1280x800 になる大きさにする
+scale=${HAJIME_E2E_SCALE:-1}
+gsettings set org.gnome.desktop.interface scaling-factor "$scale"
+# ポインタが画面の隅に行っても「アクティビティ」を開かせない
+gsettings set org.gnome.desktop.interface enable-hot-corners false
 gsettings set org.gnome.shell disable-user-extensions false
 # HAJIME_E2E_ENABLE_BY_ENGINE が空でなければ，Hajime IME の拡張は有効にしないでおき，IBus のエンジンが有効にするのを確かめる
 if [ -n "${HAJIME_E2E_ENABLE_BY_ENGINE:-}" ]; then
-  gsettings set org.gnome.shell enabled-extensions "['hajime-e2e@haji.men']"
+  gsettings set org.gnome.shell enabled-extensions "['hajime-e2e@haji.men', 'hajime-e2e-legacy@haji.men']"
 else
-  gsettings set org.gnome.shell enabled-extensions "['hajime-ime@haji.men', 'hajime-e2e@haji.men']"
+  gsettings set org.gnome.shell enabled-extensions "['hajime-ime@haji.men', 'hajime-ime-legacy@haji.men', 'hajime-e2e@haji.men', 'hajime-e2e-legacy@haji.men']"
 fi
 gsettings set org.gnome.shell welcome-dialog-last-shown-version "999" 2>/dev/null || true
 
+# GNOME Shell は IBus を systemd のユニットで起動する．systemd の無いここでは，GNOME Shell より先に手で起動しておく
+# (候補の一覧は GNOME Shell が受け持つ)．GNOME Shell と同じ環境(WAYLAND_DISPLAY なし)で起動する: IBus は，つなぐ先を書いた
+# ファイルの名前を画面の名前から決めるので，違う環境で起動すると GNOME Shell が IBus を見つけられない
+ibus-daemon --panel disable --daemonize >"$work/ibus.log" 2>&1
 # エンジンは，IBus のエンジンが起こす．ここでは先に起こして，モデルを読み終えるのを待つ
 /usr/lib/hajime-ime/hajime-engine-host 2>"$work/engine.log" &
 started
-gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800 >"$work/shell.log" 2>&1 &
+gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
 started
 ready=
 for _ in $(seq 100); do
@@ -86,10 +101,6 @@ done
 [ -n "$ready" ] || { echo "GNOME Shell を起動できません" >&2; tail -20 "$work/shell.log" >&2; exit 1; }
 socket=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-*' ! -name '*.lock' | head -n 1)
 export WAYLAND_DISPLAY=$(basename "$socket")
-# GNOME Shell は IBus を systemd のユニットで起動する．systemd の無いここでは手で起動する(候補の一覧は GNOME Shell が受け持つ)
-if ! pgrep -u "$(id -u)" ibus-daemon >/dev/null; then
-  ibus-daemon --panel disable --daemonize >"$work/ibus.log" 2>&1
-fi
 # 拡張が D-Bus の名前を取るまで待つ
 owned=
 for _ in $(seq 100); do
@@ -100,7 +111,7 @@ for _ in $(seq 100); do
   fi
   sleep 0.3
 done
-[ -n "$owned" ] || fail "GNOME Shell の拡張(hajime-ime@haji.men)が動いていない"
+[ -n "$owned" ] || fail "GNOME Shell の拡張(hajime-ime@haji.men か hajime-ime-legacy@haji.men)が動いていない"
 # 起動のあとの「アクティビティ」の画面を閉じる(入力欄にキーを届ける)
 gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
   'Main.overview.hide()' >/dev/null 2>&1 || true
@@ -146,19 +157,34 @@ keys key:space
 sleep 1
 shot 05-click-before
 read -r caret_x caret_y _ caret_height < "$work/text.caret" || fail "入力欄が入力位置を書き出していない"
-# 入力欄の中身の左上の，画面の上の位置．窓の枠(タイトルバーを含む)の下の端から，中身の高さ(editor.py が決める 240)だけ上
+# 入力欄の中身の左上の，画面の上の位置(画素)．窓の枠(タイトルバーを含む)の下の端から，中身の高さ(editor.py が決める 240)だけ上
 origin=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
-  'const r = global.display.focus_window.get_frame_rect(); `${r.x} ${r.y + r.height - 240}`' | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
+  "const r = global.display.focus_window.get_frame_rect(); \`\${r.x} \${r.y + r.height - 240 * $scale}\`" | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
 [ -n "$origin" ] || fail "窓の位置が分からない"
 set -- $origin
-target_x=$(($1 + caret_x + 131))
-target_y=$(($2 + caret_y + caret_height + 23))
-# ポインタは今の位置からの差で動かす(画面の隅に寄せると，GNOME の「アクティビティ」が開く)
-pointer=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
-  'const [x, y] = global.get_pointer(); `${Math.round(x)} ${Math.round(y)}`' | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
-[ -n "$pointer" ] || fail "ポインタの位置が分からない"
-set -- $pointer
-keys "click:$((target_x - $1)),$((target_y - $2))"
+# 窓の位置は画素，入力欄の中の位置と絵の中の位置は論理ピクセル
+target_x=$(($1 + (caret_x + 131) * scale))
+target_y=$(($2 + (caret_y + caret_height + 23) * scale))
+# ポインタは今の位置からの差で動かす．動く量は GNOME の版と設定で変わることがあるので，着いた位置を見て寄せ直す
+pointer() {
+  gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
+    'const [x, y] = global.get_pointer(); `${Math.round(x)} ${Math.round(y)}`' | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p"
+}
+near_x=1
+near_y=1
+for _ in 1 2 3 4 5; do
+  at=$(pointer)
+  [ -n "$at" ] || fail "ポインタの位置が分からない"
+  set -- $at
+  near_x=$(((target_x - $1) / scale))
+  near_y=$(((target_y - $2) / scale))
+  if [ "$near_x" = 0 ] && [ "$near_y" = 0 ]; then break; fi
+  # 動かす量は論理ピクセルで頼む(割り切れない分は，次の回で寄せる)
+  keys "move:$(((target_x - $1) / scale)),$(((target_y - $2) / scale))"
+  sleep 0.2
+done
+[ "$near_x" = 0 ] && [ "$near_y" = 0 ] || fail "ポインタを動かせない: $(pointer)(行き先は $target_x $target_y)"
+keys click:
 sleep 1
 shot 06-click-after
 differs 05-click-before 06-click-after || fail "候補ウィンドウを押しても画面が変わらない"

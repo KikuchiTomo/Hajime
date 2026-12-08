@@ -454,9 +454,9 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 
 - X11 の入力欄(Wayland のセッションの XWayland のアプリを含む)
 - 入力メソッドの窓を持つ Wayland のコンポジター(KDE Plasma・Sway・Hyprland など)の入力欄(Fcitx 5)
-- GNOME の Wayland の入力欄(IBus．GNOME Shell 45 以降．Hajime IME の GNOME Shell の拡張が出す)
+- GNOME の Wayland の入力欄(IBus．GNOME Shell 42 以降．Hajime IME の GNOME Shell の拡張が出す．確かめているのは 43・46・48〜51)
 
-そのほかの Wayland の入力欄(GNOME Shell 44 以前など)では，入力の枠組みの候補の一覧に出す(分岐図・語の意味・予測の窓は出ない)．
+そのほかの Wayland の入力欄(GNOME Shell の拡張を無効にしたときなど)では，入力の枠組みの候補の一覧に出す(分岐図・語の意味・予測の窓は出ない)．
 GNOME の Wayland では，窓の大きさが変わるときの動きと，絵の上でのマウスの動き(ホバー)への反応は出さない．
 
 スクリーンリーダー向けの読み上げは，スクリーンリーダーを使う設定(GNOME の `screen-reader-enabled`)のときに，AT-SPI の知らせ(`object:announcement`)として出す．候補ウィンドウとパレットは，選んでいる候補・文節・案内を読み上げる(Windows と同じ文)．設定の画面は，フォーカスのある部品の名前・種類・状態を読み上げる(スクリーンリーダーの側から部品をたどる・操作することはできない)．ATK 2.46 より前(Ubuntu 22.04)と，Wayland の入力位置の窓では読み上げない．
