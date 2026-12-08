@@ -68,6 +68,9 @@ pub struct Panel {
     fonts: PathBuf,
     state: State,
     appearance: Appearance,
+    /// デスクトップのアニメーション効果がオフか
+    #[cfg_attr(not(feature = "popup"), allow(dead_code))]
+    reduce_motion: bool,
     picture: Picture,
     /// 最後に描いた分岐図が，候補と先の枝を左へ出しているか．エンジンに知らせたものと違えば知らせる
     mirrored: bool,
@@ -84,6 +87,7 @@ impl Panel {
                 .unwrap_or_else(|| PathBuf::from(FONT_DIRECTORY)),
             state: State::Idle,
             appearance: Appearance::default(),
+            reduce_motion: false,
             picture: Picture::default(),
             mirrored: false,
             reported_mirrored: false,
@@ -126,6 +130,7 @@ impl Panel {
                     self.appearance.high_contrast,
                     self.appearance.accent,
                 );
+                popup.set_reduce_motion(self.reduce_motion);
                 State::Ready(Box::new(popup))
             }
             None => State::Failed,
@@ -143,6 +148,19 @@ impl Panel {
             #[cfg(feature = "popup")]
             if let State::Ready(popup) = &mut panel.state {
                 popup.set_appearance(appearance.dark, appearance.high_contrast, appearance.accent);
+            }
+            #[cfg(not(feature = "popup"))]
+            let _ = panel;
+        });
+    }
+
+    /// デスクトップのアニメーション効果がオフなら，窓の動き(大きさの変化・重ね変わり・フェード)を出さない
+    pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
+        self.reduce_motion = reduce_motion;
+        self.guard((), |panel| {
+            #[cfg(feature = "popup")]
+            if let State::Ready(popup) = &mut panel.state {
+                popup.set_reduce_motion(reduce_motion);
             }
             #[cfg(not(feature = "popup"))]
             let _ = panel;
@@ -232,7 +250,7 @@ impl Panel {
         })
     }
 
-    /// モード表示を消すまでの時間(ミリ秒)．その時間のあとに render を呼び直してもらう．出していなければ None
+    /// 次に render を呼び直してもらうまでの時間(ミリ秒)．動いている途中なら 1 コマ，モード表示なら消し始めるまで．要らなければ None
     pub fn expires_after(&mut self) -> Option<u32> {
         self.guard(None, |panel| {
             #[cfg(feature = "popup")]
@@ -284,6 +302,8 @@ mod tests {
     fn 候補の一覧を画素に描き_押した位置の候補を返し_消すと隠す() {
         let mut panel = Panel::new(None);
         assert!(panel.supported());
+        // 動き(一覧を出した瞬間のフェード)があると，同じ中身でも描き直す．ここでは止めておく
+        panel.set_reduce_motion(true);
         assert_eq!(panel.render(1, false), Rendered::Hidden);
         panel.apply(vec![candidates()]);
         assert_eq!(panel.render(1, false), Rendered::Picture);

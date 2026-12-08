@@ -699,6 +699,19 @@ pub unsafe extern "C" fn hajime_bridge_popup_set_appearance(
 }
 
 /// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_popup_set_reduce_motion(
+    bridge: *mut Bridge,
+    reduce_motion: c_int,
+) {
+    // SAFETY: 呼ぶ側の約束どおり
+    if let Some(bridge) = unsafe { self::bridge(bridge) } {
+        bridge.set_popup_reduce_motion(reduce_motion != 0);
+    }
+}
+
+/// # Safety
 /// bridge は生きている橋渡し．picture は NULL か，書き込める HajimePicture
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_render(

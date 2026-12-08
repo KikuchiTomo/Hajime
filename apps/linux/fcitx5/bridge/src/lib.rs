@@ -320,6 +320,11 @@ impl Bridge {
         self.popup.set_appearance(appearance);
     }
 
+    /// デスクトップのアニメーション効果がオフかを，入力位置の窓の絵に伝える
+    pub fn set_popup_reduce_motion(&mut self, reduce_motion: bool) {
+        self.popup.set_reduce_motion(reduce_motion);
+    }
+
     /// 入力位置の窓の今の中身を，scale 倍(画面の拡大率)の画素に描く．force なら前と同じ絵でも描き直す．
     /// 分岐図の向きが変わったら，エンジンに知らせる(矢印キーを表示の向きに効かせるため)
     pub fn render_popup(&mut self, scale: u32, force: bool) -> popup::Rendered {

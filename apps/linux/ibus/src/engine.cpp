@@ -837,6 +837,8 @@ void applyAppearance() {
         contrast = g_settings_get_boolean(accessibilitySettings, "high-contrast") != FALSE;
     }
     hajime_bridge_popup_set_appearance(bridge, dark ? 1 : 0, contrast ? 1 : 0, 0, 0);
+    hajime_bridge_popup_set_reduce_motion(
+        bridge, interfaceSettings != nullptr && g_settings_get_boolean(interfaceSettings, "enable-animations") == FALSE ? 1 : 0);
     if (focusedEngine != nullptr && shellShown) {
         presentShell();
     }
@@ -892,6 +894,7 @@ void watchAppearance() {
     readerSettings = settingsWith(READER_SCHEMA, "screen-reader-enabled");
     if (interfaceSettings != nullptr) {
         g_signal_connect(interfaceSettings, "changed::color-scheme", G_CALLBACK(+[](GSettings *, gchar *, gpointer) { applyAppearance(); }), nullptr);
+        g_signal_connect(interfaceSettings, "changed::enable-animations", G_CALLBACK(+[](GSettings *, gchar *, gpointer) { applyAppearance(); }), nullptr);
     }
     if (accessibilitySettings != nullptr) {
         g_signal_connect(accessibilitySettings, "changed::high-contrast", G_CALLBACK(+[](GSettings *, gchar *, gpointer) { applyAppearance(); }), nullptr);
