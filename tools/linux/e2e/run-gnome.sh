@@ -6,6 +6,7 @@
 #
 # 使い方: tools/linux/e2e/run-gnome.sh <画面を書き出すフォルダ>
 #   HAJIME_E2E_ENABLE_BY_ENGINE  空でなければ，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
+#   HAJIME_E2E_SCALE  画面の拡大率(既定は 1)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 shots=$1
@@ -65,6 +66,9 @@ keys() { echo "$*" > "$work/keys"; read -r _ < "$work/keys.done"; }
 
 # 入力ソースを Hajime IME だけにし，拡張を有効にする
 gsettings set org.gnome.desktop.input-sources sources "[('ibus', 'hajime')]"
+# 画面の拡大率(1 論理ピクセルの画素の数)．画面は，論理ピクセルで 1280x800 になる大きさにする
+scale=${HAJIME_E2E_SCALE:-1}
+gsettings set org.gnome.desktop.interface scaling-factor "$scale"
 # ポインタが画面の隅に行っても「アクティビティ」を開かせない
 gsettings set org.gnome.desktop.interface enable-hot-corners false
 gsettings set org.gnome.shell disable-user-extensions false
@@ -83,7 +87,7 @@ ibus-daemon --panel disable --daemonize >"$work/ibus.log" 2>&1
 # エンジンは，IBus のエンジンが起こす．ここでは先に起こして，モデルを読み終えるのを待つ
 /usr/lib/hajime-ime/hajime-engine-host 2>"$work/engine.log" &
 started
-gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800 >"$work/shell.log" 2>&1 &
+gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
 started
 ready=
 for _ in $(seq 100); do
@@ -153,27 +157,33 @@ keys key:space
 sleep 1
 shot 05-click-before
 read -r caret_x caret_y _ caret_height < "$work/text.caret" || fail "入力欄が入力位置を書き出していない"
-# 入力欄の中身の左上の，画面の上の位置．窓の枠(タイトルバーを含む)の下の端から，中身の高さ(editor.py が決める 240)だけ上
+# 入力欄の中身の左上の，画面の上の位置(画素)．窓の枠(タイトルバーを含む)の下の端から，中身の高さ(editor.py が決める 240)だけ上
 origin=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
-  'const r = global.display.focus_window.get_frame_rect(); `${r.x} ${r.y + r.height - 240}`' | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
+  "const r = global.display.focus_window.get_frame_rect(); \`\${r.x} \${r.y + r.height - 240 * $scale}\`" | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
 [ -n "$origin" ] || fail "窓の位置が分からない"
 set -- $origin
-target_x=$(($1 + caret_x + 131))
-target_y=$(($2 + caret_y + caret_height + 23))
+# 窓の位置は画素，入力欄の中の位置と絵の中の位置は論理ピクセル
+target_x=$(($1 + (caret_x + 131) * scale))
+target_y=$(($2 + (caret_y + caret_height + 23) * scale))
 # ポインタは今の位置からの差で動かす．動く量は GNOME の版と設定で変わることがあるので，着いた位置を見て寄せ直す
 pointer() {
   gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
     'const [x, y] = global.get_pointer(); `${Math.round(x)} ${Math.round(y)}`' | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p"
 }
+near_x=1
+near_y=1
 for _ in 1 2 3 4 5; do
   at=$(pointer)
   [ -n "$at" ] || fail "ポインタの位置が分からない"
   set -- $at
-  if [ "$1" = "$target_x" ] && [ "$2" = "$target_y" ]; then break; fi
-  keys "move:$((target_x - $1)),$((target_y - $2))"
+  near_x=$(((target_x - $1) / scale))
+  near_y=$(((target_y - $2) / scale))
+  if [ "$near_x" = 0 ] && [ "$near_y" = 0 ]; then break; fi
+  # 動かす量は論理ピクセルで頼む(割り切れない分は，次の回で寄せる)
+  keys "move:$(((target_x - $1) / scale)),$(((target_y - $2) / scale))"
   sleep 0.2
 done
-[ "$(pointer)" = "$target_x $target_y" ] || fail "ポインタを動かせない: $(pointer)(行き先は $target_x $target_y)"
+[ "$near_x" = 0 ] && [ "$near_y" = 0 ] || fail "ポインタを動かせない: $(pointer)(行き先は $target_x $target_y)"
 keys click:
 sleep 1
 shot 06-click-after
