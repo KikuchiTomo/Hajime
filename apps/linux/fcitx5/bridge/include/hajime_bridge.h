@@ -191,10 +191,13 @@ typedef struct HajimePicture {
 int hajime_bridge_popup_supported(HajimeBridge *bridge);
 /* デスクトップの外観．accent は 0xRRGGBB(has_accent が 0 なら見ない) */
 void hajime_bridge_popup_set_appearance(HajimeBridge *bridge, int dark, int high_contrast, int has_accent, uint32_t accent);
+/* デスクトップのアニメーション効果がオフ(1)なら，窓の動き(一覧の大きさの変化・重ね変わり・フェード)を出さない */
+void hajime_bridge_popup_set_reduce_motion(HajimeBridge *bridge, int reduce_motion);
 /* 届いた候補の指示を取り込み，今の中身を scale 倍(画面の拡大率)の画素に描く．force が 1 なら前と同じ絵でも描く．
  * HAJIME_POPUP_PICTURE を返したときだけ picture に書く */
 uint32_t hajime_bridge_popup_render(HajimeBridge *bridge, uint32_t scale, int force, HajimePicture *picture);
-/* モード表示を消すまでの時間(ミリ秒)．その時間のあとに hajime_bridge_popup_render を呼び直す．0 なら要らない */
+/* 次に hajime_bridge_popup_render を呼び直すまでの時間(ミリ秒)．窓が動いている途中なら 1 コマ，モード表示なら消し始めるまで．
+ * 0 なら要らない */
 uint32_t hajime_bridge_popup_wake_after(HajimeBridge *bridge);
 /* 今の中身をスクリーンリーダーに読み上げてもらう文(候補ウィンドウと同じ文)．前に返した文と同じか，読み上げるものが無ければ NULL．
  * 返した文字列は，次にこの関数を呼ぶまで有効．スクリーンリーダーを使う設定のときだけ呼ぶ */
