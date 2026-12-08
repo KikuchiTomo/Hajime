@@ -1,148 +1,367 @@
-//! エンジンの 1 つのセッションにキーを送り，返ってきた編集の操作を Fcitx 5 に渡せる形にまとめる
+//! エンジンの 1 つのセッションにキーを送り，返ってきた編集の操作を Fcitx 5 に渡せる形にまとめる(Windows の TSF の DLL の text_service と同じ役)
 
-use ipc::client::EngineClient;
-use ipc::timing::ENGINE_STALL_MILLISECONDS;
-use ipc::{EditOperation, ErrorCode, FieldContext, KeyInput, RequestBody, ResponseBody, TextStyle};
-use std::time::Duration;
+use ipc::client::{EngineClient, Outcome, Pending};
+use ipc::timing::{CONVERSION_RESPONSE_MILLISECONDS, KEY_RESPONSE_MILLISECONDS, MAXIMUM_LATE_KEYS};
+use ipc::{
+    EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyInput, Rect, RequestBody,
+    ResponseBody, TextStyle,
+};
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-/// エンジンの返事を待つ時間の上限．Fcitx 5 のキーの処理は返事を待ってから受け取るかを決める(mozc の Fcitx 5 版と同じ)
-const RESPONSE_TIMEOUT: Duration = Duration::from_millis(ENGINE_STALL_MILLISECONDS);
+/// キーの返事を待つ時間．間に合わなければ，あとで(次のキーか wake で)反映する
+const RESPONSE_TIMEOUT: Duration = Duration::from_millis(KEY_RESPONSE_MILLISECONDS);
+/// 変換のキー(Space・変換)の返事を待つ時間．文全体を変換し直すので長く待つ
+const CONVERSION_TIMEOUT: Duration = Duration::from_millis(CONVERSION_RESPONSE_MILLISECONDS);
+/// 遅れた返事があるあいだ，届いたかを見に来てもらう間隔(ミリ秒)
+const LATE_POLL_MILLISECONDS: u32 = 10;
 
-/// 1 回のキー(または wake)の結果
+/// 候補をどこに出すセッションか
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Display {
+    /// 候補ウィンドウ(入力位置を画面の上の位置で知らせられる入力欄．X11)
+    Window,
+    /// Fcitx 5 の候補の一覧(候補の窓を入力位置に置けない入力欄．Wayland)
+    Client,
+}
+
+/// 入力中の文字
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Preedit {
+    pub segments: Vec<(String, TextStyle)>,
+    /// 入力位置(入力中の文字の頭からの UTF-16 の位置)．None なら末尾
+    pub caret: Option<u32>,
+    /// 候補の窓をそろえる字(入力中の文字の頭からの UTF-16 の位置)．None なら頭
+    pub panel_anchor: Option<u32>,
+}
+
+impl Preedit {
+    pub fn text(&self) -> String {
+        self.segments
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect()
+    }
+
+    /// Fcitx 5 に知らせるカーソルの位置(入力中の文字の頭からのバイト数)．候補の窓をそろえる字があればその字，無ければ入力位置．
+    /// アプリはカーソルの画面の上の位置を知らせるので，候補の窓をその字にそろえられる(mozc と同じ)
+    pub fn cursor_bytes(&self) -> usize {
+        let text = self.text();
+        match self.panel_anchor.or(self.caret) {
+            Some(units) => byte_offset(&text, units),
+            None => text.len(),
+        }
+    }
+}
+
+/// text の頭から UTF-16 で units 進んだ位置のバイト数(字の途中なら次の字の頭．末尾を超えたら末尾)
+pub fn byte_offset(text: &str, units: u32) -> usize {
+    let mut passed = 0u32;
+    for (index, character) in text.char_indices() {
+        if passed >= units {
+            return index;
+        }
+        passed += character.len_utf16() as u32;
+    }
+    text.len()
+}
+
+/// 1 回のキー(または wake など)の結果．遅れて届いた前のキーの返事も，送った順にまとめてある
 #[derive(Debug, Default, PartialEq)]
 pub struct Output {
     /// キーをこちらで受け取ったか(false ならアプリに渡す)
     pub handled: bool,
     /// 確定する文字(複数の確定はつなげる)
     pub commit: String,
-    /// 入力中の文字．preedit が None なら前のまま
-    pub preedit: Option<Vec<(String, TextStyle)>>,
+    /// 入力中の文字．None なら前のまま
+    pub preedit: Option<Preedit>,
+    /// 入力中の文字を出す前に，入力位置の前から消す字数(入力中の予測を確定した直後に戻すとき)
+    pub replaced_length: u32,
     /// この時間(ミリ秒)のあとに wake を送る．None なら送らない
     pub wake_after: Option<u32>,
-    /// 組み立て中か
-    pub is_composing: bool,
+    /// 選んでいる文字の再変換を頼まれた(読める字数の上限)
+    pub reconversion: Option<u32>,
+    /// 選んでいる文字の単語の登録を頼まれた(読める字数の上限)
+    pub registration: Option<u32>,
 }
 
 pub struct Session {
-    client: EngineClient,
+    client: Rc<EngineClient>,
+    display: Display,
     session: Option<u32>,
     is_composing: bool,
+    mode: InputMode,
+    /// エンジンが読みたい，入力位置の前の文字の数
+    preceding_text_length: u32,
+    /// 返事の届いていない要求(送った順)
+    late: VecDeque<Pending>,
 }
 
 impl Session {
-    pub fn new(client: EngineClient) -> Self {
+    pub fn new(client: Rc<EngineClient>, display: Display) -> Self {
         Self {
             client,
+            display,
             session: None,
             is_composing: false,
+            mode: InputMode::Japanese,
+            preceding_text_length: 0,
+            late: VecDeque::new(),
         }
+    }
+
+    pub fn is_composing(&self) -> bool {
+        self.is_composing
+    }
+
+    pub fn mode(&self) -> InputMode {
+        self.mode
+    }
+
+    pub fn preceding_text_length(&self) -> u32 {
+        self.preceding_text_length
     }
 
     pub fn key(&mut self, input: KeyInput, context: FieldContext) -> Output {
-        let output = self.request(|session| RequestBody::Key {
+        let timeout = if matches!(input.key, Key::Space | Key::Henkan) {
+            CONVERSION_TIMEOUT
+        } else {
+            RESPONSE_TIMEOUT
+        };
+        self.request(timeout, |session| RequestBody::Key {
             session,
             input: input.clone(),
             context: context.clone(),
-        });
-        match output {
-            Some(output) => output,
-            // エンジンが返事をしないとき，組み立て中ならキーをアプリに渡さない(読みの途中に文字が入るのを防ぐ)
-            None => Output {
-                handled: self.is_composing,
-                is_composing: self.is_composing,
-                ..Output::default()
-            },
-        }
+        })
     }
 
     pub fn wake(&mut self, context: FieldContext) -> Output {
-        self.request(|session| RequestBody::Wake {
+        // 遅れた返事を待っているだけなら，エンジンに尋ねずに届いた分を反映する
+        if !self.late.is_empty() {
+            let mut output = Output::default();
+            self.apply_late(&mut output, Duration::ZERO);
+            if !self.late.is_empty() {
+                output.wake_after = Some(LATE_POLL_MILLISECONDS);
+                return output;
+            }
+            if output.wake_after.is_some() {
+                return output;
+            }
+        }
+        self.request(RESPONSE_TIMEOUT, |session| RequestBody::Wake {
             session,
             context: context.clone(),
         })
-        .unwrap_or_default()
+    }
+
+    pub fn activate(&mut self, context: FieldContext) -> Output {
+        self.request(RESPONSE_TIMEOUT, |session| RequestBody::Activate {
+            session,
+            context: context.clone(),
+        })
     }
 
     /// 入力先から外れた．組み立て中の文字の扱いはエンジンが決め，確定する文字があれば返す
     pub fn deactivate(&mut self) -> Output {
-        let output = self
-            .request(|session| RequestBody::Deactivate { session })
-            .unwrap_or_default();
+        if self.session.is_none() {
+            return Output::default();
+        }
+        let output = self.request(RESPONSE_TIMEOUT, |session| RequestBody::Deactivate {
+            session,
+        });
         self.is_composing = false;
         output
     }
 
-    /// セッションが無ければ開いて送る．エンジンが作り直されてセッションを知らないときは，開き直して 1 回だけ送り直す
-    fn request(&mut self, body: impl Fn(u32) -> RequestBody) -> Option<Output> {
+    pub fn set_mode(&mut self, mode: InputMode) -> Output {
+        self.request(RESPONSE_TIMEOUT, |session| RequestBody::SetMode {
+            session,
+            mode,
+        })
+    }
+
+    /// 入力先で選んでいる文字を再変換する
+    pub fn reconvert(&mut self, text: String, context: FieldContext) -> Output {
+        self.request(CONVERSION_TIMEOUT, |session| RequestBody::Reconvert {
+            session,
+            text: text.clone(),
+            reading: None,
+            context: context.clone(),
+        })
+    }
+
+    pub fn open_handwriting(&mut self, context: FieldContext) -> Output {
+        self.request(RESPONSE_TIMEOUT, |session| RequestBody::OpenHandwriting {
+            session,
+            context: context.clone(),
+        })
+    }
+
+    pub fn open_palette(&mut self, context: FieldContext) -> Output {
+        self.request(RESPONSE_TIMEOUT, |session| RequestBody::OpenPalette {
+            session,
+            context: context.clone(),
+        })
+    }
+
+    /// 候補の窓を置く基準(rect)と，入力中の文字全体の位置(composition)を知らせる．返事は待たない
+    pub fn caret(&mut self, rect: Rect, composition: Option<Rect>) {
+        if let Some(session) = self.session {
+            let _ = self.client.send(RequestBody::Caret {
+                session,
+                rect,
+                composition,
+            });
+        }
+    }
+
+    /// 遅れた前の返事を反映してから要求を送り，返事をまとめる．
+    /// エンジンが作り直されてセッションを知らないときは，開き直して 1 回だけ送り直す
+    fn request(&mut self, timeout: Duration, body: impl Fn(u32) -> RequestBody) -> Output {
+        let mut output = Output::default();
+        // 前のキーの返事が遅れていたら，少し待って送った順に反映してから，この要求を送る
+        self.apply_late(&mut output, RESPONSE_TIMEOUT);
         for _ in 0..2 {
-            let session = self.open()?;
-            match self.client.send(body(session)).wait(RESPONSE_TIMEOUT)? {
-                ResponseBody::Edit {
-                    handled,
-                    operations,
-                    state,
-                } => {
-                    self.is_composing = state.is_composing;
-                    return Some(Self::output(
-                        handled,
-                        operations,
-                        state.is_composing,
-                        state.wake_after_milliseconds,
-                    ));
-                }
-                ResponseBody::Done => return Some(Output::default()),
-                ResponseBody::Error {
+            let Some(session) = self.open() else {
+                // エンジンにつながらないとき，組み立て中ならキーをアプリに渡さない(読みの途中に文字が入るのを防ぐ)
+                output.handled = self.is_composing;
+                return output;
+            };
+            let pending = self.client.send(body(session));
+            if !self.late.is_empty() {
+                // 前の返事がまだ届いていない．この返事を先に反映すると順が入れ替わるので，前の返事のあとに反映する
+                output.handled = self.defer(pending);
+                output.wake_after = Some(LATE_POLL_MILLISECONDS);
+                return output;
+            }
+            match pending.outcome(timeout) {
+                Outcome::Reply(ResponseBody::Error {
                     code: ErrorCode::UnknownSession,
-                } => self.session = None,
-                _ => return None,
+                }) => self.session = None,
+                Outcome::Reply(reply) => {
+                    self.apply(reply, &mut output);
+                    return output;
+                }
+                Outcome::TimedOut => {
+                    // エンジンが固まっていたら，キーを奪わずアプリに渡す(入力が消えないように)
+                    output.handled = self.defer(pending);
+                    if output.handled {
+                        output.wake_after = Some(LATE_POLL_MILLISECONDS);
+                    }
+                    return output;
+                }
+                Outcome::Unavailable => {
+                    self.session = None;
+                    self.is_composing = false;
+                    return output;
+                }
             }
         }
-        None
+        output
+    }
+
+    /// 遅れた返事として覚える．覚えきれなければ false
+    fn defer(&mut self, pending: Pending) -> bool {
+        if self.late.len() >= MAXIMUM_LATE_KEYS {
+            return false;
+        }
+        self.late.push_back(pending);
+        true
+    }
+
+    /// 遅れた返事を送った順に反映する．まだ届いていない返事があれば，それとそのあとの返事は残す(順を入れ替えない)．
+    /// 先頭から wait の時間まで待つ(Duration::ZERO なら待たない)
+    fn apply_late(&mut self, output: &mut Output, wait: Duration) {
+        let deadline = Instant::now() + wait;
+        while let Some(pending) = self.late.front() {
+            match pending.outcome(deadline.saturating_duration_since(Instant::now())) {
+                Outcome::Reply(reply) => {
+                    self.late.pop_front();
+                    self.apply(reply, output);
+                }
+                // エンジンとの接続が切れた返事は捨てる
+                Outcome::Unavailable => {
+                    self.late.pop_front();
+                }
+                Outcome::TimedOut => break,
+            }
+        }
     }
 
     fn open(&mut self) -> Option<u32> {
         if self.session.is_none() {
-            if let ResponseBody::SessionOpened { session, state } = self
-                .client
-                .send(RequestBody::OpenSession)
-                .wait(RESPONSE_TIMEOUT)?
+            let body = match self.display {
+                Display::Window => RequestBody::OpenSession,
+                Display::Client => RequestBody::OpenClientSession,
+            };
+            if let Some(ResponseBody::SessionOpened { session, state }) =
+                self.client.send(body).wait(RESPONSE_TIMEOUT)
             {
                 self.is_composing = state.is_composing;
+                self.mode = state.mode;
+                self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
                 self.session = Some(session);
+                self.late.clear();
             }
         }
         self.session
     }
 
-    fn output(
-        handled: bool,
-        operations: Vec<EditOperation>,
-        is_composing: bool,
-        wake_after: Option<u32>,
-    ) -> Output {
-        let mut output = Output {
-            handled,
-            wake_after,
-            is_composing,
-            ..Output::default()
-        };
-        for operation in operations {
-            match operation {
-                EditOperation::Commit { text } => output.commit.push_str(&text),
-                // 入力位置(caret)は Linux ではまだ扱わない(入力中の文字の末尾に置く)
-                EditOperation::SetComposition { segments, .. } => {
-                    output.preedit = Some(
-                        segments
-                            .into_iter()
-                            .map(|segment| (segment.text, segment.style))
-                            .collect(),
-                    );
-                }
-                // 入力の切り替えは状態(mode)で，再変換は Linux ではまだ扱わない(ADR 0012)
-                _ => {}
+    fn apply(&mut self, reply: ResponseBody, output: &mut Output) {
+        match reply {
+            ResponseBody::Edit {
+                handled,
+                operations,
+                state,
+            } => {
+                self.is_composing = state.is_composing;
+                self.mode = state.mode;
+                self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
+                output.handled = handled;
+                output.wake_after = state.wake_after_milliseconds;
+                merge(operations, output);
             }
+            ResponseBody::Error {
+                code: ErrorCode::UnknownSession,
+            } => {
+                self.session = None;
+                self.is_composing = false;
+            }
+            _ => {}
         }
-        output
+    }
+}
+
+fn merge(operations: Vec<EditOperation>, output: &mut Output) {
+    for operation in operations {
+        match operation {
+            EditOperation::Commit { text } => output.commit.push_str(&text),
+            EditOperation::SetComposition {
+                segments,
+                caret,
+                panel_anchor,
+                replaced_length,
+            } => {
+                output.replaced_length += replaced_length.unwrap_or(0);
+                output.preedit = Some(Preedit {
+                    segments: segments
+                        .into_iter()
+                        .map(|segment| (segment.text, segment.style))
+                        .collect(),
+                    caret,
+                    panel_anchor,
+                });
+            }
+            EditOperation::RequestReconversion { maximum_length } => {
+                output.reconversion = Some(maximum_length);
+            }
+            EditOperation::RequestWordRegistration { maximum_length } => {
+                output.registration = Some(maximum_length);
+            }
+            // モードは状態(SessionState の mode)で受け取る．入力メニューは Fcitx 5 のものを使うので，エンジンには出せないと知らせてある
+            EditOperation::SelectMode { .. } | EditOperation::ShowMenu => {}
+        }
     }
 }
 
@@ -165,16 +384,38 @@ mod tests {
                 }],
                 caret: None,
                 panel_anchor: None,
-                replaced_length: None,
+                replaced_length: Some(2),
             },
         ];
-        let output = Session::output(true, operations, true, Some(300));
+        let mut output = Output::default();
+        merge(operations, &mut output);
         assert_eq!(output.commit, "今日は");
+        assert_eq!(output.replaced_length, 2);
+        let preedit = output.preedit.unwrap();
         assert_eq!(
-            output.preedit,
-            Some(vec![("てんき".to_string(), TextStyle::Reading)])
+            preedit.segments,
+            vec![("てんき".to_string(), TextStyle::Reading)]
         );
-        assert_eq!(output.wake_after, Some(300));
-        assert!(output.handled && output.is_composing);
+        assert_eq!(preedit.cursor_bytes(), "てんき".len());
+    }
+
+    #[test]
+    fn カーソルは候補の窓をそろえる字に置き_無ければ入力位置に置く() {
+        let mut preedit = Preedit {
+            segments: vec![
+                ("今日は".into(), TextStyle::Converted),
+                ("𠮷野家".into(), TextStyle::Focused),
+            ],
+            caret: Some(1),
+            panel_anchor: Some(3),
+        };
+        assert_eq!(preedit.cursor_bytes(), "今日は".len());
+        preedit.panel_anchor = None;
+        assert_eq!(preedit.cursor_bytes(), "今".len());
+        // 「𠮷」は UTF-16 で 2 つ．その途中を指されたら次の字の頭にする
+        preedit.caret = Some(4);
+        assert_eq!(preedit.cursor_bytes(), "今日は𠮷".len());
+        preedit.caret = Some(100);
+        assert_eq!(preedit.cursor_bytes(), preedit.text().len());
     }
 }

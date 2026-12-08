@@ -829,6 +829,7 @@ pub enum RequestBody {
         protocol_version: u32,
     },
     OpenSession,
+    OpenClientSession,
     CloseSession {
         session: u32,
     },
@@ -1033,6 +1034,7 @@ impl fmt::Debug for RequestBody {
                 .field("protocolVersion", protocol_version)
                 .finish(),
             Self::OpenSession => f.write_str("OpenSession"),
+            Self::OpenClientSession => f.write_str("OpenClientSession"),
             Self::CloseSession { session, .. } => f
                 .debug_struct("CloseSession")
                 .field("session", session)

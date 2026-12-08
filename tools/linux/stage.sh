@@ -16,6 +16,11 @@ rust=${RUST_TARGET_DIR:-"$root/apps/windows/target"}
 swift=$(swift build --package-path "$root/core" -c release --show-bin-path)
 dictionary=$models/hajime-dictionary-0.5.3
 
+# 作り直すときは前の中身を消す．SwiftPM のリソースには書き込めないファイルがあるので，先に書き込めるようにする
+if [ -d "$output" ]; then
+  chmod -R u+w "$output"
+  rm -rf "$output"
+fi
 mkdir -p "$output"
 cp "$swift/hajime-engine-host" "$output/"
 # 同梱の辞書(azooKey の辞書と絵文字の辞書)は SwiftPM のリソースのフォルダに入っている
@@ -31,14 +36,12 @@ mkdir -p "$output/Zenzai" "$output/Jinen"
 cp "$models/zenz-v3.2-small-Q5_K_M.gguf" "$models/zenz-v3.2-xsmall-Q5_K_M.gguf" "$output/Zenzai/"
 cp "$models/jinen-v2-small-Q5_K_M.gguf" "$models/jinen-v2-xsmall-Q5_K_M.gguf" "$output/Jinen/"
 # かな漢字変換の辞書(エンジンは Dictionary/ から読み，ファイルごとのハッシュを確かめ直す)
-rm -rf "$output/Dictionary"
 cp -R "$dictionary/Dictionary" "$output/Dictionary"
 
 cp "$root/data/postal/postal-codes.tsv" "$root/data/thesaurus/wordnet-ja.tsv" "$output/"
 cp "$root/data/usage/usage_dict.txt" "$root/data/usage/usage_dict_extra.tsv" "$root/data/usage/usage_dict_words.tsv" "$output/"
 cp "$root/data/english/english-terms.txt" "$root/data/palette/palette.tsv" "$root/data/palette/emoji-synonyms.tsv" "$output/"
 # 候補ウィンドウの既定の書体(Kiwi Maru．SIL OFL 1.1)．候補ウィンドウが fonts/ から読む
-rm -rf "$output/fonts"
 cp -R "$root/data/fonts" "$output/fonts"
 cp "$root/LICENSE" "$output/LICENSE.txt"
 cp "$root/THIRD_PARTY_NOTICES.md" "$output/"

@@ -128,28 +128,33 @@ func run() -> Int32 {
         return 1
     }
     EngineProcess.requestFullExecutionSpeed()
-    // 候補ウィンドウは，辞書とモデルを読み込むあいだに起動しておく(起動してすぐの候補を早く出すため)．
-    // パイプはもうあるので候補ウィンドウはすぐにつなぎ，エンジンが受け付けて挨拶を送るまで待つ
     let candidateWindow = HostPaths.installation.appendingPathComponent("hajime-candidate-ui.exe")
-    var candidateProcess: Process?
-    if FileManager.default.fileExists(atPath: candidateWindow.path) {
-        let process = Process()
-        process.executableURL = candidateWindow
-        if (try? process.run()) != nil { candidateProcess = process }
-    }
     #else
     let engineListener: UnixSocketListener
     let windowListener: UnixSocketListener
+    let panelListener: UnixSocketListener
     do {
         engineListener = try UnixSocketListener(path: UnixSocketPath.engine())
         windowListener = try UnixSocketListener(path: UnixSocketPath.candidateWindow())
+        panelListener = try UnixSocketListener(path: UnixSocketPath.candidatePanel())
     } catch where error.isAlreadyRunning {
         return 0
     } catch {
         FileHandle.standardError.write(Data("ソケットを作れません: \(error)\n".utf8))
         return 1
     }
+    let candidateWindow = HostPaths.installation.appendingPathComponent("hajime-candidate-ui")
     #endif
+    // 候補ウィンドウは，辞書とモデルを読み込むあいだに起動しておく(起動してすぐの候補を早く出すため)．
+    // 待ち受けの口はもうあるので候補ウィンドウはすぐにつなぎ，エンジンが受け付けて挨拶を送るまで待つ．
+    // Linux では，窓を出せる画面(X11．Wayland のセッションでは XWayland)が無ければ候補ウィンドウはすぐ終わり，
+    // 候補は Fcitx 5 のアドオンが Fcitx 5 の候補の一覧に出す
+    var candidateProcess: Process?
+    if FileManager.default.fileExists(atPath: candidateWindow.path) {
+        let process = Process()
+        process.executableURL = candidateWindow
+        if (try? process.run()) != nil { candidateProcess = process }
+    }
 
     let settings = FileSettingsStore(fileURL: HostPaths.roaming.appendingPathComponent("settings.json"))
     let memory = HostPaths.local.appendingPathComponent("memory", isDirectory: true)
@@ -162,10 +167,8 @@ func run() -> Int32 {
                                             dictionaryDirectory: resources.dictionary?.url)
     } catch {
         FileHandle.standardError.write(Data("変換エンジンを用意できません: \(error)\n".utf8))
-        #if os(Windows)
         // 先に起動した候補ウィンドウは，つなぐ相手が無いまま残らないよう終える
         candidateProcess?.terminate()
-        #endif
         return 1
     }
     engine.apply(settings.current)
@@ -201,9 +204,13 @@ func run() -> Int32 {
     let lexicon = EnglishTermLexicon(spellChecker, terms: englishTerms)
     // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(Zenzai があるときだけ．macOS の CompositionRoot と同じ)
     let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
-    // 候補の指示は，Windows は候補ウィンドウ(hajime-candidate-ui.exe)，Linux は Fcitx 5 のアドオンが受け取る
+    // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補の窓を入力位置に置けない入力欄(Wayland)の
+    // セッションの指示を，Fcitx 5 のアドオン(panel)が受け取って Fcitx 5 の候補の一覧に出す
     let window = CandidateWindowLink()
     let sendToWindow: (WireUiCommand) -> Void = { window.send($0) }
+    #if !os(Windows)
+    let panel = CandidateWindowLink()
+    #endif
     #if os(Windows)
     let settingsApp = HostPaths.installation.appendingPathComponent("hajime-settings.exe")
     #else
@@ -246,25 +253,24 @@ func run() -> Int32 {
     let emoji = engine
     let resetPaletteHistory: () -> Void = {}
     #endif
-    // 長い文のまとまりと先の枝の丸を描けるのは Windows の候補ウィンドウだけ(Linux のアドオンはどちらも描かないので，
-    // 区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．macOS でホストを動かすとき(テスト)も false のまま
+    // 長い文のまとまりと先の枝の丸を描けるのは候補ウィンドウだけ．Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
+    // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウの窓なので渡さない
+    let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
+        // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
+        let engineSession = engine.makeSession()
+        return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
+                                                             terms: terms, emoji: emoji, lexicon: lexicon, englishTerms: englishTerms),
+                            lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
+                            keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
+                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession)
+    }
     #if os(Windows)
-    let groupsBranchSegments = true
-    let branchStations = true
+    let clientDisplay: EngineService.ClientDisplay? = nil
     #else
-    let groupsBranchSegments = false
-    let branchStations = false
+    let clientDisplay: EngineService.ClientDisplay? = EngineService.ClientDisplay(makeSession: { makeInputSession(false) }, ui: { panel.send($0) })
     #endif
     let service = EngineService(
-        makeSession: {
-            // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
-            let engineSession = engine.makeSession()
-            return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
-                                                                 terms: terms, emoji: emoji, lexicon: lexicon, englishTerms: englishTerms),
-                                lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
-                                keyNames: .windows, branchStations: branchStations, groupsBranchSegments: groupsBranchSegments, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
-                                palette: palette, calendar: calendar, scorer: engineSession, fusing: engineSession)
-        },
+        makeSession: { makeInputSession(true) },
         settings: settings,
         ui: sendToWindow,
         openSettings: { arguments in
@@ -310,11 +316,15 @@ func run() -> Int32 {
             #endif
         },
         // 打っているあいだの変換は裏で求め，キーへの応答では待たない(届いた変換は DLL の次の wake で渡す)
-        defersConversion: true
+        defersConversion: true,
+        clientDisplay: clientDisplay
     )
     settings.observe { [weak engine] in
         engine?.apply($0)
         sendToWindow(.setPresentation(presentation: service.presentation))
+        #if !os(Windows)
+        panel.send(.setPresentation(presentation: service.presentation))
+        #endif
     }
     engine.warmUp()
     sync.start()
@@ -328,12 +338,19 @@ func run() -> Int32 {
     EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path)
     #else
     let presentation = service.presentation
-    window.start(listener: windowListener) {
+    window.start(listener: windowListener, expectedExecutable: candidateWindow.path) {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
-    EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: nil)
+    panel.start(listener: panelListener) {
+        [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
+    }
+    EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path)
     #endif
+    #if os(Windows)
     withExtendedLifetime((watcher, engineListener, windowListener)) { dispatchMain() }
+    #else
+    withExtendedLifetime((watcher, engineListener, windowListener, panelListener)) { dispatchMain() }
+    #endif
 }
 
 exit(MainActor.assumeIsolated { run() })
