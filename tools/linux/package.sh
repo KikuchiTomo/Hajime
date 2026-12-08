@@ -71,10 +71,13 @@ layout() {
   install -m 644 "$root/apps/linux/fcitx5/conf/inputmethod.conf" "$tree/usr/share/fcitx5/inputmethod/hajime.conf"
   install -m 755 "$ibus" "$tree$prefix/ibus-engine-hajime"
   install -D -m 644 "$work/ibus/hajime.xml" "$tree/usr/share/ibus/component/hajime.xml"
-  # GNOME の Wayland で候補ウィンドウを出す GNOME Shell の拡張(IBus のエンジンが，初めて使うときに有効にする)
+  # GNOME の Wayland で候補ウィンドウを出す GNOME Shell の拡張(IBus のエンジンが，初めて使うときに有効にする)．GNOME Shell 45 以降の作り
   mkdir -p "$tree/usr/share/gnome-shell/extensions"
   cp -r "$root/apps/linux/gnome-shell/hajime-ime@haji.men" "$tree/usr/share/gnome-shell/extensions/"
-  chmod -R u=rwX,go=rX "$tree/usr/share/gnome-shell/extensions/hajime-ime@haji.men"
+  # GNOME Shell 42〜44 は拡張の作りが違うので，同じ中身を古い作りに直したものも入れる(GNOME Shell は自分の版に合うほうだけを動かす)
+  python3 "$root/tools/linux/legacy_extension.py" "$root/apps/linux/gnome-shell/hajime-ime@haji.men" \
+    "$tree/usr/share/gnome-shell/extensions/hajime-ime-legacy@haji.men"
+  chmod -R u=rwX,go=rX "$tree/usr/share/gnome-shell/extensions"
   # アプリの一覧から設定の画面を開けるようにする
   install -D -m 644 "$packaging/hajime-ime-settings.desktop" "$tree/usr/share/applications/hajime-ime-settings.desktop"
   # ログインのたびにエンジンを起動しておき(最初のキーでモデルを読み込むのを待たせない)，初期設定が済んでいなければウィザードを出す

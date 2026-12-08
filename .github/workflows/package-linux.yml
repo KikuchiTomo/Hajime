@@ -96,12 +96,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GNOME Shell 46 と 48(絵の貼り方が 48 で変わる)．48 では，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
+        # GNOME Shell 43(古い作りの拡張)，46，48(絵の貼り方が変わる．拡張を IBus のエンジンに有効にさせる)，50(置き方の指定が変わる)
         include:
+          - image: "debian:12"
+            by_engine: ""
           - image: "ubuntu:24.04"
             by_engine: ""
           - image: "debian:13"
             by_engine: "1"
+          - image: "ubuntu:26.04"
+            by_engine: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
