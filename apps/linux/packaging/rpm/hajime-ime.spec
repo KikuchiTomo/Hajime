@@ -48,5 +48,7 @@ cp -a %{hajime_root}/. %{buildroot}/
 /usr/share/fcitx5/addon/hajime.conf
 /usr/share/fcitx5/inputmethod/hajime.conf
 /usr/share/ibus/component/hajime.xml
+%config(noreplace) /etc/xdg/autostart/hajime-ime-engine.desktop
+%config(noreplace) /etc/xdg/autostart/hajime-ime-setup.desktop
 /usr/share/applications/hajime-ime-settings.desktop
 /usr/share/icons/hicolor/*/apps/hajime-ime.png

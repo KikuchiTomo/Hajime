@@ -21,9 +21,10 @@ provides=('hajime-ime')
 conflicts=('hajime-ime')
 # 作り終えた実行ファイルをそのまま入れる
 options=('!strip' '!debug')
+backup=('etc/xdg/autostart/hajime-ime-engine.desktop' 'etc/xdg/autostart/hajime-ime-setup.desktop')
 source=("hajime-ime-${pkgver}-linux-x86_64.tar.zst::https://github.com/KikuchiTomo/Hajime/releases/download/v${pkgver}/hajime-ime-${pkgver}-linux-x86_64.tar.zst")
 sha256sums=('@SHA256@')
 
 package() {
-  cp -a "${srcdir}/usr" "${pkgdir}/"
+  cp -a "${srcdir}/usr" "${srcdir}/etc" "${pkgdir}/"
 }
