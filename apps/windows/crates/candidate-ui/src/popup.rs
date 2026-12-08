@@ -63,6 +63,9 @@ pub struct Popup {
     renderer: Renderer,
     presentation: Presentation,
     content: Content,
+    /// 打っているあいだの続く語句の予測．候補・知らせ・モード表示を出していないあいだだけ，この窓に出す
+    /// (候補ウィンドウは別の窓を入力中の文字の右に出すが，入力位置の窓は 1 つで，置く場所はコンポジターが決める)
+    prediction: Option<ipc::Prediction>,
     /// 分岐図で同じ文節を選んでいるあいだ，窓の幅を狭めない
     steady: Steady,
     look: SystemLook,
@@ -82,6 +85,7 @@ impl Popup {
                 custom_theme: None,
             },
             content: Content::Hidden,
+            prediction: None,
             steady: Steady::default(),
             look: SystemLook::default(),
             drawn: None,
@@ -105,7 +109,7 @@ impl Popup {
     }
 
     /// エンジンの指示を当てる(app の App::apply と同じ扱い)．窓の位置(anchor・Move)はコンポジターが決めるので見ない．
-    /// 予測・手書き・パレットは，この窓には出さない
+    /// 手書き・パレットは，この窓には出さない(hajime-candidate-ui の窓が出す)
     pub fn apply(&mut self, command: UiCommand, now: Instant) {
         match command {
             UiCommand::Hello { protocol_version } => {
@@ -136,8 +140,8 @@ impl Popup {
                     self.content = Content::Hidden;
                 }
             }
-            UiCommand::ShowPrediction { .. }
-            | UiCommand::ShowHandwriting { .. }
+            UiCommand::ShowPrediction { prediction, .. } => self.prediction = prediction,
+            UiCommand::ShowHandwriting { .. }
             | UiCommand::HideHandwriting
             | UiCommand::ShowPalette { .. }
             | UiCommand::HidePalette
@@ -151,6 +155,7 @@ impl Popup {
     /// エンジンとの接続が切れた．出しているものを消す
     pub fn clear(&mut self) {
         self.content = Content::Hidden;
+        self.prediction = None;
         self.steady.reset();
     }
 
@@ -217,7 +222,12 @@ impl Popup {
             ..Look::new(&theme, font_size)
         };
         let bare = match &self.content {
-            Content::Hidden => return None,
+            Content::Hidden => {
+                let prediction = self.prediction.as_ref()?;
+                // 予測の窓は，候補の窓の幅の下限を使わない(候補ウィンドウの予測の窓と同じ)
+                let look = Look::new(&theme, font_size);
+                scene::prediction(prediction, &look, &measure)
+            }
             Content::Candidates(list) => scene::candidate_list(list, &look, &measure),
             Content::BranchMap(map) => scene::branch_map(map, &look, &measure),
             Content::Note(note) => scene::note(note, &look, &measure),
@@ -418,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn 予測や入力位置の知らせでは中身を変えない() {
+    fn 入力位置の知らせと空の予測では中身を変えない() {
         let mut popup = popup();
         let now = Instant::now();
         popup.apply(
@@ -437,5 +447,55 @@ mod tests {
             now,
         );
         assert_eq!(popup.render(1, false, now), Shown::Unchanged);
+    }
+
+    fn prediction() -> UiCommand {
+        UiCommand::ShowPrediction {
+            prediction: Some(ipc::Prediction {
+                typed: "よろしく".into(),
+                completion: "お願いします".into(),
+                key: Some("Tab".into()),
+            }),
+            anchor: None,
+        }
+    }
+
+    #[test]
+    fn 予測は_候補を出していないあいだだけ出す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(prediction(), now);
+        let predicted = picture(popup.render(1, false, now));
+        // 候補を出しているあいだは候補の絵
+        popup.apply(
+            UiCommand::ShowBranchMap {
+                map: sample::branch(),
+                anchor: None,
+            },
+            now,
+        );
+        let candidates = picture(popup.render(1, false, now));
+        assert_ne!(predicted, candidates);
+        // 候補を消すと予測に戻り，予測を消すと窓を隠す
+        popup.apply(UiCommand::Hide, now);
+        assert_eq!(picture(popup.render(1, false, now)), predicted);
+        popup.apply(
+            UiCommand::ShowPrediction {
+                prediction: None,
+                anchor: None,
+            },
+            now,
+        );
+        assert_eq!(popup.render(1, false, now), Shown::Hidden);
+    }
+
+    #[test]
+    fn 接続が切れたら予測も消す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(prediction(), now);
+        picture(popup.render(1, false, now));
+        popup.clear();
+        assert_eq!(popup.render(1, false, now), Shown::Hidden);
     }
 }
