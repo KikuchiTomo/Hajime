@@ -7,6 +7,8 @@
 # 使い方: tools/linux/e2e/run-gnome.sh <画面を書き出すフォルダ>
 #   HAJIME_E2E_ENABLE_BY_ENGINE  空でなければ，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
 #   HAJIME_E2E_SCALE  画面の拡大率(既定は 1)
+#   HAJIME_E2E_ANNOUNCE  空でなければ，候補の読み上げの知らせ(AT-SPI)が届くことも確かめる(python3 の Atspi が要る)
+#   HAJIME_E2E_EDITOR  入力欄の種類(gtk か qt．既定は gtk)．qt は PyQt6 が要り，マウスで選ぶ手順は確かめない
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 shots=$1
@@ -17,7 +19,10 @@ shots=$(cd "$shots" && pwd)
 if [ -z "${HAJIME_E2E_WORK:-}" ]; then
   work=$(mktemp -d)
   export HAJIME_E2E_WORK=$work
-  export HOME=$work/home XDG_RUNTIME_DIR=$work/run XDG_CONFIG_HOME=$work/config XDG_DATA_HOME=$work/data XDG_CACHE_HOME=$work/cache
+  # 設定などのフォルダーは，HOME から決まる既定の場所にする．古い GNOME Shell(42)は IBus を HOME だけ渡して起動するので，
+  # 別の場所を指すと，GNOME Shell と IBus が互いのつなぐ先(設定のフォルダーに書く)を見つけられない
+  export HOME=$work/home XDG_RUNTIME_DIR=$work/run
+  export XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share XDG_CACHE_HOME=$HOME/.cache
   mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/gnome-shell/extensions" "$XDG_CACHE_HOME"
   mkdir -m 700 "$XDG_RUNTIME_DIR"
   export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
@@ -54,6 +59,7 @@ fail() {
     --method org.gnome.Shell.Extensions.GetExtensionInfo hajime-ime-legacy@haji.men >&2 || true
   tail -5 "$work/engine.log" >&2 || true
   cat "$work/ibus.log" >&2 || true
+  tail -5 "$work/editor.log" >&2 || true
   ls -la "$XDG_CONFIG_HOME/ibus/bus" >&2 || true
   env -u WAYLAND_DISPLAY ibus engine >&2 || true
   pgrep -a -u "$(id -u)" "ibus|hajime" >&2 || true
@@ -87,7 +93,13 @@ ibus-daemon --panel disable --daemonize >"$work/ibus.log" 2>&1
 # エンジンは，IBus のエンジンが起こす．ここでは先に起こして，モデルを読み終えるのを待つ
 /usr/lib/hajime-ime/hajime-engine-host 2>"$work/engine.log" &
 started
-gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # スクリーンリーダーを使う設定にして，GNOME Shell を読み上げの口(AT-SPI)につながせる
+  gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true
+  env -u NO_AT_BRIDGE gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
+else
+  gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
+fi
 started
 ready=
 for _ in $(seq 100); do
@@ -116,8 +128,21 @@ done
 gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
   'Main.overview.hide()' >/dev/null 2>&1 || true
 
-GDK_BACKEND=wayland GTK_IM_MODULE=wayland python3 "$here/editor.py" "$work/text" 2>"$work/editor.log" &
+editor=${HAJIME_E2E_EDITOR:-gtk}
+if [ "$editor" = qt ]; then
+  # Qt は，Wayland の入力の口(text-input)でコンポジターの入力メソッドと話す
+  QT_QPA_PLATFORM=wayland python3 "$here/editor_qt.py" "$work/text" 2>"$work/editor.log" &
+else
+  GDK_BACKEND=wayland GTK_IM_MODULE=wayland python3 "$here/editor.py" "$work/text" 2>"$work/editor.log" &
+fi
 started
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # スクリーンリーダーの代わりに，読み上げの知らせを聞く
+  python3 "$here/announcements.py" "$work/announcements" 2>"$work/announcements.log" &
+  started
+  for _ in $(seq 50); do [ -e "$work/announcements" ] && break; sleep 0.1; done
+  [ -e "$work/announcements" ] || { cat "$work/announcements.log" >&2; fail "読み上げの知らせを聞けません"; }
+fi
 sleep 3
 # キーボードをつなぐ(つなぐと入力欄にフォーカスが入り，IBus が Hajime IME を入力先にする)
 mkfifo "$work/keys" "$work/keys.done"
@@ -145,6 +170,16 @@ sleep 1
 shot 04-committed
 [ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
 differs 03-candidates 04-committed || fail "確定しても候補ウィンドウが消えない"
+if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
+  # 変換して候補を出したので，選んでいる候補の読み上げが届いている
+  grep -q "今日" "$work/announcements" || fail "候補の読み上げの知らせが届かない: $(tr '\n' '/' < "$work/announcements")"
+  echo "読み上げの知らせ: $(wc -l < "$work/announcements") 件"
+fi
+
+if [ "$editor" = qt ]; then
+  echo "GNOME の通しの試験が通りました(Qt): $(text | tr '\n' ' ')"
+  exit 0
+fi
 
 # 候補ウィンドウをマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
 # 絵は入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(入力欄の中の位置)と，GNOME Shell に聞いた窓の位置から，押す場所を求める
