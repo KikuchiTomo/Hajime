@@ -432,6 +432,28 @@ extern "C" {
     pub fn g_settings_get_boolean(settings: *mut GSettings, key: *const c_char) -> gboolean;
 }
 
+/// 読み上げ(スクリーンリーダー)に渡す要素(ATK)
+#[cfg(feature = "gtk")]
+#[repr(C)]
+pub struct AtkObject {
+    _private: [u8; 0],
+}
+
+// ATK は GTK 3 がいつも連れてくる(GTK 3 の読み上げの口)
+#[cfg(feature = "gtk")]
+#[link(name = "atk-1.0")]
+extern "C" {
+    pub fn atk_object_get_type() -> usize;
+}
+
+#[cfg(feature = "gtk")]
+#[link(name = "gobject-2.0")]
+extern "C" {
+    /// 型 itype に名前 name の知らせ(シグナル)があれば，その番号．無ければ 0
+    pub fn g_signal_lookup(name: *const c_char, itype: usize) -> c_uint;
+    pub fn g_signal_emit_by_name(instance: gpointer, detailed_signal: *const c_char, ...);
+}
+
 #[cfg(feature = "gtk")]
 #[link(name = "gdk-3")]
 extern "C" {
@@ -465,6 +487,7 @@ extern "C" {
 #[link(name = "gtk-3")]
 extern "C" {
     pub fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> gboolean;
+    pub fn gtk_widget_get_accessible(widget: *mut GtkWidget) -> *mut AtkObject;
     pub fn gtk_main();
     pub fn gtk_main_quit();
     pub fn gtk_window_new(window_type: c_int) -> *mut GtkWidget;
