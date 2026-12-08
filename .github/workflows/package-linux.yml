@@ -87,3 +87,37 @@ jobs:
           name: e2e-wayland
           path: shots
           if-no-files-found: ignore
+
+  # GNOME の Wayland で，GNOME Shell の拡張が入力位置に候補ウィンドウを出すことを確かめる(Ubuntu 24.04 の GNOME Shell)
+  verify-gnome-linux:
+    needs: package-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # GNOME Shell 46 と 48(絵の貼り方が 48 で変わる)．48 では，拡張を IBus のエンジンに有効にさせる(初めて使うときの動き)
+        include:
+          - image: "ubuntu:24.04"
+            by_engine: ""
+          - image: "debian:13"
+            by_engine: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-linux
+          path: dist
+      - run: tools/linux/verify_gnome.sh dist shots
+        env:
+          HAJIME_GNOME_IMAGE: ${{ matrix.image }}
+          HAJIME_E2E_ENABLE_BY_ENGINE: ${{ matrix.by_engine }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-gnome-${{ strategy.job-index }}
+          path: shots
+          if-no-files-found: ignore

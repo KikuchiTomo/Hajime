@@ -19,6 +19,24 @@ set(VERSION "${HAJIME_VERSION}")
 set(EXEC "${HAJIME_PREFIX}/ibus-engine-hajime")
 configure_file(conf/hajime.xml "${CMAKE_CURRENT_BINARY_DIR}/hajime.xml" @ONLY)
 
+# GNOME の Wayland では，GNOME Shell の拡張(../gnome-shell)に候補ウィンドウと同じ絵を出してもらう(src/shellpopup.cpp)．
+# 絵は橋渡しの popup が cairo・pango・fontconfig で描く．どれかが無ければ，この口を外してビルドする(IBus の候補の一覧に出す)
+option(HAJIME_SHELL_POPUP "GNOME Shell の拡張に，候補ウィンドウと同じ絵を出してもらう(要るものが無ければ外す)" ON)
+set(HAJIME_SHELL_POPUP_ENABLED OFF)
+if(HAJIME_SHELL_POPUP)
+    pkg_check_modules(HAJIME_DRAWING QUIET IMPORTED_TARGET cairo pangocairo fontconfig)
+    if(HAJIME_DRAWING_FOUND)
+        set(HAJIME_SHELL_POPUP_ENABLED ON)
+    endif()
+endif()
+if(HAJIME_SHELL_POPUP_ENABLED)
+    message(STATUS "Hajime IME: GNOME Shell の拡張に絵を渡す口を入れる")
+    set(HAJIME_BRIDGE_FEATURES "")
+else()
+    message(STATUS "Hajime IME: GNOME Shell の拡張に絵を渡す口を入れない(cairo・pango・fontconfig のどれかが無い)")
+    set(HAJIME_BRIDGE_FEATURES "--no-default-features")
+endif()
+
 # Rust の橋渡し(Fcitx 5 のアドオンと同じ crate)．版は rust-toolchain.toml，依存は Cargo.lock で固定する
 set(HAJIME_BRIDGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../fcitx5/bridge")
 set(HAJIME_BRIDGE_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/bridge")
@@ -26,11 +44,13 @@ set(HAJIME_BRIDGE_LIBRARY "${HAJIME_BRIDGE_TARGET_DIR}/release/libhajime_fcitx5_
 file(GLOB_RECURSE HAJIME_BRIDGE_SOURCES CONFIGURE_DEPENDS
     "${HAJIME_BRIDGE_DIR}/src/*.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/ipc/src/*.rs"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tsf/src/*.rs")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tsf/src/*.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/candidate-ui/src/*.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/linux-ui/src/*.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tokens/src/*.rs")
 add_custom_command(
     OUTPUT "${HAJIME_BRIDGE_LIBRARY}"
-    # Wayland の入力位置の窓(橋渡しの popup．Fcitx 5 のアドオンだけが使う)は外す．入れると cairo・pango・fontconfig が要る
-    COMMAND cargo build --release --locked --no-default-features --manifest-path "${HAJIME_BRIDGE_DIR}/Cargo.toml" --target-dir "${HAJIME_BRIDGE_TARGET_DIR}"
+    COMMAND cargo build --release --locked ${HAJIME_BRIDGE_FEATURES} --manifest-path "${HAJIME_BRIDGE_DIR}/Cargo.toml" --target-dir "${HAJIME_BRIDGE_TARGET_DIR}"
     WORKING_DIRECTORY "${HAJIME_BRIDGE_DIR}"
     DEPENDS ${HAJIME_BRIDGE_SOURCES} "${HAJIME_BRIDGE_DIR}/Cargo.toml" "${HAJIME_BRIDGE_DIR}/Cargo.lock"
     COMMENT "Rust の橋渡しをビルドする"
@@ -47,5 +67,14 @@ target_compile_definitions(ibus-engine-hajime PRIVATE HAJIME_ENGINE_PATH="${HAJI
 target_compile_options(ibus-engine-hajime PRIVATE -Wall -Wextra)
 target_link_libraries(ibus-engine-hajime PRIVATE PkgConfig::IBUS hajime-bridge Threads::Threads ${CMAKE_DL_LIBS} m)
 
+if(HAJIME_SHELL_POPUP_ENABLED)
+    target_sources(ibus-engine-hajime PRIVATE src/shellpopup.cpp)
+    target_compile_definitions(ibus-engine-hajime PRIVATE HAJIME_SHELL_POPUP=1)
+    target_link_libraries(ibus-engine-hajime PRIVATE PkgConfig::HAJIME_DRAWING)
+endif()
+
 install(TARGETS ibus-engine-hajime DESTINATION "${HAJIME_PREFIX}")
+# GNOME Shell の拡張．どの利用者でも有効にできる場所に置く(有効にするのは利用者: gnome-extensions enable hajime-ime@haji.men)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../gnome-shell/hajime-ime@haji.men"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/hajime.xml" DESTINATION "${CMAKE_INSTALL_DATADIR}/ibus/component")

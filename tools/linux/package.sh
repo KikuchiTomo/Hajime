@@ -71,6 +71,10 @@ layout() {
   install -m 644 "$root/apps/linux/fcitx5/conf/inputmethod.conf" "$tree/usr/share/fcitx5/inputmethod/hajime.conf"
   install -m 755 "$ibus" "$tree$prefix/ibus-engine-hajime"
   install -D -m 644 "$work/ibus/hajime.xml" "$tree/usr/share/ibus/component/hajime.xml"
+  # GNOME の Wayland で候補ウィンドウを出す GNOME Shell の拡張(IBus のエンジンが，初めて使うときに有効にする)
+  mkdir -p "$tree/usr/share/gnome-shell/extensions"
+  cp -r "$root/apps/linux/gnome-shell/hajime-ime@haji.men" "$tree/usr/share/gnome-shell/extensions/"
+  chmod -R u=rwX,go=rX "$tree/usr/share/gnome-shell/extensions/hajime-ime@haji.men"
   # アプリの一覧から設定の画面を開けるようにする
   install -D -m 644 "$packaging/hajime-ime-settings.desktop" "$tree/usr/share/applications/hajime-ime-settings.desktop"
   # ログインのたびにエンジンを起動しておき(最初のキーでモデルを読み込むのを待たせない)，初期設定が済んでいなければウィザードを出す

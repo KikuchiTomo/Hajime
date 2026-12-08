@@ -1,0 +1,7 @@
+{
+  "uuid": "hajime-ime@haji.men",
+  "name": "Hajime IME",
+  "description": "Hajime IME の候補ウィンドウを，入力位置に表示します。",
+  "url": "https://haji.men",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"]
+}
