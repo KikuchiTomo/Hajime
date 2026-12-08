@@ -19,7 +19,10 @@ shots=$(cd "$shots" && pwd)
 if [ -z "${HAJIME_E2E_WORK:-}" ]; then
   work=$(mktemp -d)
   export HAJIME_E2E_WORK=$work
-  export HOME=$work/home XDG_RUNTIME_DIR=$work/run XDG_CONFIG_HOME=$work/config XDG_DATA_HOME=$work/data XDG_CACHE_HOME=$work/cache
+  # 設定などのフォルダーは，HOME から決まる既定の場所にする．古い GNOME Shell(42)は IBus を HOME だけ渡して起動するので，
+  # 別の場所を指すと，GNOME Shell と IBus が互いのつなぐ先(設定のフォルダーに書く)を見つけられない
+  export HOME=$work/home XDG_RUNTIME_DIR=$work/run
+  export XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share XDG_CACHE_HOME=$HOME/.cache
   mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/gnome-shell/extensions" "$XDG_CACHE_HOME"
   mkdir -m 700 "$XDG_RUNTIME_DIR"
   export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
