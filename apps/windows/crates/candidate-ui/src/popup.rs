@@ -14,6 +14,7 @@
 use crate::announce::{self, Announcer};
 use crate::app::render::Renderer;
 use crate::app::steady::Steady;
+use crate::motion;
 use crate::scene::{self, Look, Scene, Surround};
 use crate::strings;
 use crate::theme::{ResolvedTheme, SystemLook};
@@ -28,6 +29,8 @@ const MAXIMUM_PIXELS: u64 = 4096 * 4096;
 const MAXIMUM_SCALE: u32 = 4;
 /// 入力位置の行と候補の窓の本体のあいだに空ける隙間(候補ウィンドウのプロセスが窓を置くときと同じ)
 const ANCHOR_GAP: f32 = 2.0;
+/// 動いているあいだに描き直してもらう間隔(60 コマ毎秒．候補ウィンドウの FRAME_MILLISECONDS と同じ)
+const FRAME: Duration = Duration::from_millis(16);
 
 enum Content {
     Hidden,
@@ -74,6 +77,16 @@ pub struct Popup {
     drawn: Option<(Scene, u32)>,
     /// 同じ文を続けて読み上げさせない
     announcer: Announcer,
+    /// 動き(候補ウィンドウの App と同じ決まり．motion.rs)．アニメーション効果がオフなら動かさない
+    reduce_motion: bool,
+    /// 候補の一覧を出した瞬間は第 1 候補と選んでいる候補だけを濃く描き，残りを濃くしていく．その始まり
+    rest: Option<Instant>,
+    /// 一覧の大きさが変わる途中と，最後に出した一覧の大きさ(影を足す前)
+    resize: Option<motion::Resize>,
+    shown_size: Option<(f32, f32)>,
+    /// 選んでいるものが同じまま中身が変わった(あとから届いた候補)．次に描くときに，前の絵の上に重ねて濃くしていく
+    arrived: bool,
+    crossfade: Option<(Scene, Instant)>,
 }
 
 impl Popup {
@@ -93,6 +106,12 @@ impl Popup {
             look: SystemLook::default(),
             drawn: None,
             announcer: Announcer::default(),
+            reduce_motion: false,
+            rest: None,
+            resize: None,
+            shown_size: None,
+            arrived: false,
+            crossfade: None,
         })
     }
 
@@ -112,6 +131,30 @@ impl Popup {
         };
     }
 
+    /// デスクトップのアニメーション効果がオフか．オフなら，大きさも中身もすぐ替える
+    pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
+        self.reduce_motion = reduce_motion;
+        if reduce_motion {
+            self.stop_motion();
+        }
+    }
+
+    fn stop_motion(&mut self) {
+        self.rest = None;
+        self.resize = None;
+        self.arrived = false;
+        self.crossfade = None;
+    }
+
+    /// 動いている途中か(描き直しを続けてもらう)
+    fn animating(&self, now: Instant) -> bool {
+        self.rest.is_some()
+            || self.resize.is_some()
+            || self.arrived
+            || self.crossfade.is_some()
+            || matches!(&self.content, Content::Mode(_, until) if now >= *until)
+    }
+
     /// エンジンの指示を当てる(app の App::apply と同じ扱い)．窓の位置(anchor・Move)はコンポジターが決めるので見ない．
     /// 手書き・パレットは，この窓には出さない(hajime-candidate-ui の窓が出す)
     pub fn apply(&mut self, command: UiCommand, now: Instant) {
@@ -123,6 +166,15 @@ impl Popup {
             }
             UiCommand::SetPresentation { presentation } => self.presentation = presentation,
             UiCommand::ShowCandidates { list, .. } => {
+                let was_list =
+                    matches!(self.content, Content::Candidates(_) | Content::BranchMap(_));
+                if !self.reduce_motion {
+                    self.arrived = matches!(&self.content, Content::Candidates(shown) if motion::arrived_list(shown, &list));
+                    // 一覧を出した瞬間は，残りの候補を薄くしておいて濃くしていく
+                    if !was_list {
+                        self.rest = Some(now);
+                    }
+                }
                 self.content = Content::Candidates(Box::new(list));
             }
             UiCommand::ShowBranchMap { map, .. } => {
@@ -154,6 +206,11 @@ impl Popup {
         if !matches!(self.content, Content::BranchMap(_)) {
             self.steady.reset();
         }
+        // 動かすのは候補の一覧だけ．分岐図は，大きさも中身もその瞬間に替える(動いているあいだは候補を読めないため)
+        if !matches!(self.content, Content::Candidates(_)) {
+            self.stop_motion();
+            self.shown_size = None;
+        }
     }
 
     /// エンジンとの接続が切れた．出しているものを消す
@@ -162,6 +219,8 @@ impl Popup {
         self.prediction = None;
         self.steady.reset();
         self.announcer.reset();
+        self.stop_motion();
+        self.shown_size = None;
     }
 
     /// 今の中身をスクリーンリーダーに読み上げてもらう文(候補ウィンドウと同じ文: 選んでいる候補・注目している文節・案内・予測)．
@@ -187,12 +246,29 @@ impl Popup {
         self.announcer.next(text)
     }
 
-    /// モード表示を出しているとき，消すまでの残りの時間．その時間のあとに render を呼び直してもらう
+    /// 次に render を呼び直してもらうまでの時間．動いている途中なら 1 コマ，モード表示を出しているなら消し始めるまで
     pub fn expires_after(&self, now: Instant) -> Option<Duration> {
+        if self.animating(now) {
+            return Some(FRAME);
+        }
         match &self.content {
             Content::Mode(_, until) => Some(until.saturating_duration_since(now)),
             _ => None,
         }
+    }
+
+    /// モード表示の濃さ．出しておく時間が過ぎたら薄くしていき，消えたら None
+    fn mode_opacity(&self, until: Instant, now: Instant) -> Option<f32> {
+        if now < until {
+            return Some(1.0);
+        }
+        if self.reduce_motion {
+            return None;
+        }
+        let total = Duration::from_secs_f32(tokens::motion::mode_indicator::FADE / 1000.0);
+        let done = now.duration_since(until).as_secs_f32() / total.as_secs_f32();
+        // ease-out で薄くする
+        (done < 1.0).then(|| (1.0 - done).powi(2))
     }
 
     /// 最後に描いた分岐図が，候補と先の枝を左へ出しているか(エンジンに知らせて，矢印キーを表示の向きに効かせる)
@@ -208,20 +284,45 @@ impl Popup {
 
     /// 今の中身を scale 倍(画面の拡大率)の画素に描く．force なら，前と同じ絵でも描き直す(窓を隠したあとに出し直すとき)
     pub fn render(&mut self, scale: u32, force: bool, now: Instant) -> Shown {
-        if matches!(&self.content, Content::Mode(_, until) if now >= *until) {
+        let opacity = match &self.content {
+            Content::Mode(_, until) => self.mode_opacity(*until, now),
+            _ => Some(1.0),
+        };
+        let Some(opacity) = opacity else {
             self.content = Content::Hidden;
-        }
+            return self.render(scale, force, now);
+        };
         let scale = scale.clamp(1, MAXIMUM_SCALE);
-        let Some(scene) = self.scene(scale) else {
+        let Some(scene) = self.scene(scale, now) else {
             self.drawn = None;
+            self.stop_motion();
+            self.shown_size = None;
             return Shown::Hidden;
         };
-        if !force && self.drawn.as_ref() == Some(&(scene.clone(), scale)) {
+        // あとから届いた中身は，前の絵の上に重ねて濃くしていく
+        if std::mem::take(&mut self.arrived) {
+            self.crossfade = self.drawn.as_ref().map(|(shown, _)| (shown.clone(), now));
+        }
+        if self
+            .crossfade
+            .as_ref()
+            .is_some_and(|(_, start)| now.duration_since(*start) >= motion::crossfade_duration())
+        {
+            self.crossfade = None;
+        }
+        let below = self
+            .crossfade
+            .as_ref()
+            .map(|(shown, start)| (shown.clone(), motion::crossfade_opacity(*start, now)));
+        let steady = below.is_none() && opacity >= 1.0;
+        if !force && steady && self.drawn.as_ref() == Some(&(scene.clone(), scale)) {
             return Shown::Unchanged;
         }
-        match self.paint(&scene, scale) {
+        match self.paint(&scene, scale, below.as_ref(), opacity) {
             Some(picture) => {
-                self.drawn = Some((scene, scale));
+                // 重ね変わりの途中と薄くしている途中の絵は，次のコマで描き直すので「同じ絵」の見分けには使わない．
+                // 押した場所の対象と分岐図の向きは，いつも今の場面で答える
+                self.drawn = Some((scene, if steady { scale } else { 0 }));
                 Shown::Picture(picture)
             }
             None => {
@@ -240,15 +341,56 @@ impl Popup {
     }
 
     /// 今の中身の場面(影と，語の意味の吹き出しを含む)．出すものが無ければ None
-    fn scene(&mut self, scale: u32) -> Option<Scene> {
+    fn scene(&mut self, scale: u32, now: Instant) -> Option<Scene> {
         let theme = self.theme();
         let font_size = self.presentation.font_size as f32;
         let measure = self.renderer.measure(&theme, font_size).ok()?;
-        let look = Look {
+        // 一覧の残りの候補の濃さ
+        let rest_opacity = match self.rest {
+            Some(start) => {
+                let total =
+                    Duration::from_secs_f32(tokens::motion::candidate_rest::FADE_IN / 1000.0);
+                let done = now.duration_since(start).as_secs_f32() / total.as_secs_f32();
+                if done >= 1.0 {
+                    self.rest = None;
+                }
+                done.min(1.0)
+            }
+            None => 1.0,
+        };
+        let mut look = Look {
             pixel_scale: scale as f32,
             min_width: self.steady.min_width(),
+            rest_opacity,
             ..Look::new(&theme, font_size)
         };
+        // 選んでいる一覧は，大きさが変わるときに枠線を滑らかに動かす(背景と枠線は途中の大きさで描き，中身は新しい配置のまま)．
+        // 打っているあいだの一覧(どれも選んでいない)は打つたびに変わるので，すぐ替える
+        if let Content::Candidates(list) = &self.content {
+            let natural = scene::candidate_list(list, &look, &measure);
+            let natural = (natural.width, natural.height);
+            if list.selected_entry.is_none() || self.reduce_motion {
+                self.resize = None;
+                self.shown_size = Some(natural);
+            } else {
+                if let Some(shown) = self.shown_size {
+                    if self.resize.map(|resize| resize.to) != Some(natural) && shown != natural {
+                        let from = self.resize.map_or(shown, |resize| resize.size_at(now));
+                        self.resize = Some(motion::Resize {
+                            from,
+                            to: natural,
+                            start: now,
+                        });
+                    }
+                }
+                if self.resize.is_some_and(|resize| resize.is_done(now)) {
+                    self.resize = None;
+                }
+                let size = self.resize.map(|resize| resize.size_at(now));
+                look.size = size;
+                self.shown_size = Some(size.unwrap_or(natural));
+            }
+        }
         let bare = match &self.content {
             Content::Hidden => {
                 let prediction = self.prediction.as_ref()?;
@@ -281,9 +423,10 @@ impl Popup {
             Some((note, others, row)) => {
                 // 影を足した分だけ，行の位置をずらす
                 let row = row.offset(window.body.x - origin.x, window.body.y - origin.y);
-                // 吹き出しの幅の下限は候補の窓のものなので使わない
+                // 吹き出しの幅の下限と，動いている途中の大きさは，候補の窓のものなので使わない
                 let look = Look {
                     min_width: 0.0,
+                    size: None,
                     ..look
                 };
                 scene::bubble::attach(window, &note, others, row, &look, &measure)
@@ -292,7 +435,14 @@ impl Popup {
         })
     }
 
-    fn paint(&self, scene: &Scene, scale: u32) -> Option<Picture> {
+    /// scene を opacity の濃さで描く．below があれば，その場面を先に描いて，上に scene を below の濃さで重ねる(重ね変わり)
+    fn paint(
+        &self,
+        scene: &Scene,
+        scale: u32,
+        below: Option<&(Scene, f32)>,
+        opacity: f32,
+    ) -> Option<Picture> {
         // 窓の大きさは論理ピクセルの整数にする(Wayland の窓は，画素の数を拡大率で割り切れる大きさにする)
         let width = (scene.width.ceil().max(1.0) as u32).checked_mul(scale)?;
         let height = (scene.height.ceil().max(1.0) as u32).checked_mul(scale)?;
@@ -305,9 +455,21 @@ impl Popup {
             .measure(&theme, self.presentation.font_size as f32)
             .ok()?;
         let surface = ImageSurface::new(width, height).ok()?;
-        self.renderer
-            .paint(&surface.context().ok()?, scene, &measure, scale as f32, 1.0)
-            .ok()?;
+        let context = surface.context().ok()?;
+        match below {
+            Some((shown, arriving)) => {
+                self.renderer
+                    .paint(&context, shown, &measure, scale as f32, opacity)
+                    .ok()?;
+                self.renderer
+                    .paint_over(&context, scene, &measure, scale as f32, opacity * arriving)
+                    .ok()?;
+            }
+            None => self
+                .renderer
+                .paint(&context, scene, &measure, scale as f32, opacity)
+                .ok()?,
+        }
         let pixels = surface.pixels();
         if pixels.len() != width as usize * height as usize * 4 {
             return None;
@@ -451,8 +613,14 @@ mod tests {
         let visible = popup.expires_after(now).unwrap();
         assert!(visible > Duration::ZERO);
         picture(popup.render(1, false, now));
-        assert_eq!(popup.render(1, false, now + visible), Shown::Hidden);
-        assert_eq!(popup.expires_after(now + visible), None);
+        // 出しておく時間が過ぎたら，薄くしていって(描き直しを続けてもらう)消す
+        let fading = now + visible + Duration::from_millis(10);
+        picture(popup.render(1, false, fading));
+        assert_eq!(popup.expires_after(fading), Some(FRAME));
+        let gone =
+            now + visible + Duration::from_secs_f32(tokens::motion::mode_indicator::FADE / 1000.0);
+        assert_eq!(popup.render(1, false, gone), Shown::Hidden);
+        assert_eq!(popup.expires_after(gone), None);
     }
 
     #[test]
@@ -544,5 +712,72 @@ mod tests {
         assert_eq!(popup.announcement(), None);
         popup.apply(show(), now);
         assert_eq!(popup.announcement(), first);
+    }
+
+    /// 絵文字を count 個はさんだ「ねこ」の一覧(count が多いほど行が増える)．selected なら第 1 候補を選んでいる
+    fn list(count: usize, selected: bool) -> UiCommand {
+        let mut list = sample::emoji_placement(sample::EmojiSettings {
+            whole: true,
+            position: 2,
+            count,
+            names: false,
+            per_page: 9,
+        });
+        list.selected_entry = selected.then_some(0);
+        UiCommand::ShowCandidates { list, anchor: None }
+    }
+
+    #[test]
+    fn 一覧は出した瞬間から残りの候補を濃くしていき_終わったら描き直しを求めない() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(list(1, true), now);
+        let first = picture(popup.render(1, false, now));
+        assert_eq!(popup.expires_after(now), Some(FRAME));
+        // 途中のコマは，出した瞬間とも，終わったあととも違う絵
+        let middle = now + Duration::from_millis(100);
+        let fading = picture(popup.render(1, false, middle));
+        assert_ne!(first, fading);
+        let done = now + Duration::from_secs_f32(tokens::motion::candidate_rest::FADE_IN / 1000.0);
+        let settled = picture(popup.render(1, false, done));
+        assert_ne!(fading, settled);
+        assert_eq!(popup.expires_after(done), None);
+        assert_eq!(popup.render(1, false, done), Shown::Unchanged);
+    }
+
+    #[test]
+    fn 選んでいる一覧の大きさが変わるときは_途中の大きさを通る() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(list(0, true), now);
+        let settled = now + Duration::from_secs(1);
+        let small = picture(popup.render(1, false, settled));
+        popup.apply(list(3, true), settled);
+        // 動き始めのコマは前の大きさ．そこから新しい大きさへ動く
+        picture(popup.render(1, false, settled));
+        let moving = picture(popup.render(1, false, settled + Duration::from_millis(30)));
+        assert_eq!(
+            popup.expires_after(settled + Duration::from_millis(30)),
+            Some(FRAME)
+        );
+        let large = picture(popup.render(1, false, settled + Duration::from_secs(1)));
+        assert!(large.height > small.height);
+        assert!(moving.height > small.height && moving.height < large.height);
+        assert_eq!(popup.expires_after(settled + Duration::from_secs(1)), None);
+    }
+
+    #[test]
+    fn アニメーション効果がオフなら_すぐ替える() {
+        let mut popup = popup();
+        popup.set_reduce_motion(true);
+        let now = Instant::now();
+        popup.apply(list(0, true), now);
+        let small = picture(popup.render(1, false, now));
+        assert_eq!(popup.expires_after(now), None);
+        popup.apply(list(3, true), now);
+        let large = picture(popup.render(1, false, now));
+        assert!(large.height > small.height);
+        assert_eq!(popup.expires_after(now), None);
+        assert_eq!(popup.render(1, false, now), Shown::Unchanged);
     }
 }
