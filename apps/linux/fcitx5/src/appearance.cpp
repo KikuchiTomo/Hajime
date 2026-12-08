@@ -1,6 +1,7 @@
 #include "appearance.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <utility>
 
 #include <fcitx-utils/dbus/matchrule.h>
@@ -18,11 +19,14 @@ constexpr const char *COLOR_SCHEME_KEY = "color-scheme";
 constexpr const char *CONTRAST_KEY = "contrast";
 constexpr const char *INTERFACE_GROUP = "org.gnome.desktop.interface";
 constexpr const char *ANIMATIONS_KEY = "enable-animations";
+// KDE のアニメーションの速さ(文字で書いた数．0 ならアニメーション効果がオフ)．KDE の入り口は enable-animations を答えない
+constexpr const char *KDE_GROUP = "org.kde.kdeglobals.KDE";
+constexpr const char *KDE_ANIMATION_KEY = "AnimationDurationFactor";
 // color-scheme の「ダークを好む」と，contrast の「コントラストを上げる」
 constexpr uint32_t PREFER_DARK = 1;
 constexpr uint32_t HIGH_CONTRAST = 1;
-// 返事を待つ時間(マイクロ秒)
-constexpr uint64_t TIMEOUT = 1000000;
+// 返事を待つ時間(マイクロ秒)．ログインの直後は，入り口のプログラムが起動し終えるまで時間がかかる(待つあいだも Fcitx 5 は止まらない)
+constexpr uint64_t TIMEOUT = 30000000;
 // 値を包む入れ物を開ける回数の上限(Read は値を二重に包んで返す)
 constexpr int MAXIMUM_NESTING = 4;
 // D-Bus の型の印(入れ物)と，型の書き方(入れ物，符号なし 32 ビットの数，真偽)
@@ -30,6 +34,7 @@ constexpr char VARIANT_TYPE = 'v';
 constexpr const char *VARIANT_SIGNATURE = "v";
 constexpr const char *UINT32_SIGNATURE = "u";
 constexpr const char *BOOLEAN_SIGNATURE = "b";
+constexpr const char *STRING_SIGNATURE = "s";
 
 } // namespace
 
@@ -52,6 +57,7 @@ PortalAppearance::PortalAppearance(fcitx::dbus::Bus *bus, std::function<void(con
     read(APPEARANCE_GROUP, COLOR_SCHEME_KEY);
     read(APPEARANCE_GROUP, CONTRAST_KEY);
     read(INTERFACE_GROUP, ANIMATIONS_KEY);
+    read(KDE_GROUP, KDE_ANIMATION_KEY);
 }
 
 void PortalAppearance::read(const char *group, const char *key) {
@@ -97,10 +103,18 @@ void PortalAppearance::apply(const std::string &group, const std::string &key, f
     } else if (group == INTERFACE_GROUP && key == ANIMATIONS_KEY && type == BOOLEAN_SIGNATURE) {
         bool animations = true;
         value >> animations;
-        appearance_.reduceMotion = !animations;
+        animationsOff_ = !animations;
+    } else if (group == KDE_GROUP && key == KDE_ANIMATION_KEY && type == STRING_SIGNATURE) {
+        std::string factor;
+        value >> factor;
+        char *end = nullptr;
+        const double number = std::strtod(factor.c_str(), &end);
+        // 数として読めたときだけ見る
+        durationZero_ = end != factor.c_str() && number == 0.0;
     } else {
         return;
     }
+    appearance_.reduceMotion = animationsOff_ || durationZero_;
     if (changed_) {
         changed_(appearance_);
     }

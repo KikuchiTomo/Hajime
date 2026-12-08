@@ -34,6 +34,9 @@ private:
     fcitx::dbus::Bus *bus_;
     std::function<void(const DesktopAppearance &)> changed_;
     DesktopAppearance appearance_;
+    // アニメーション効果がオフという設定(GNOME の enable-animations と，KDE の速さ 0)．どちらかがオフなら動かさない
+    bool animationsOff_ = false;
+    bool durationZero_ = false;
     std::vector<std::unique_ptr<fcitx::dbus::Slot>> calls_;
     std::unique_ptr<fcitx::dbus::Slot> match_;
 };
