@@ -1,3 +1,4 @@
+use super::Outcome;
 use crate::handwriting::ink::{merge_segments, Point};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -7,14 +8,6 @@ use windows::UI::Input::Inking::{InkManager, InkRecognitionTarget, InkStrokeBuil
 use windows_collections::IIterable;
 use windows_core::Result;
 use windows_future::AsyncStatus;
-
-/// 認識の結果
-pub enum Outcome {
-    /// よさそうな順の文字列
-    Candidates(Vec<String>),
-    /// 日本語の手書き認識が入っていない
-    Unavailable,
-}
 
 struct Job {
     generation: u64,
@@ -41,8 +34,15 @@ impl Recognizer {
         Ok(Self { jobs })
     }
 
-    /// timeout を過ぎても読み終わらなければ，読むのをやめて候補を空にする
-    pub fn recognize(&self, generation: u64, strokes: Vec<Vec<Point>>, timeout: Duration) {
+    /// timeout を過ぎても読み終わらなければ，読むのをやめて候補を空にする．
+    /// 書く欄の大きさ(_canvas)は，Windows の認識器は線の位置から自分で字の大きさを決めるので使わない(Linux の認識器が使う)
+    pub fn recognize(
+        &self,
+        generation: u64,
+        strokes: Vec<Vec<Point>>,
+        _canvas: (f32, f32),
+        timeout: Duration,
+    ) {
         let _ = self.jobs.send(Job {
             generation,
             strokes,

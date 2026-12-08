@@ -22,10 +22,8 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const ARGUMENT: &str = "--render-snapshots";
 
-#[cfg(windows)]
 const SHOW_HANDWRITING: &str = "--show-handwriting";
 
-#[cfg(windows)]
 /// 引数が --show-handwriting <x> <y> <秒> <light|dark> なら，エンジンにつながずに手書きの窓を (x, y)(画面のピクセル)の
 /// 下に出し，秒だけ動かして終わる(本物の窓の枠線・影・DPI・フォーカスを奪わないことを確かめる．書いた線は認識するが，選んだ文字はどこにも入らない)
 fn show_handwriting(arguments: &[String]) -> bool {
@@ -46,6 +44,11 @@ fn show_handwriting(arguments: &[String]) -> bool {
     let dark = arguments
         .get(index + 4)
         .is_some_and(|value| value == "dark");
+    // Linux は窓を作る前に GTK を使えるようにする(X11 の画面が無ければ終わる)
+    #[cfg(target_os = "linux")]
+    if !super::window::start() {
+        return true;
+    }
     super::window::make_dpi_aware();
     let theme = ResolvedTheme::resolve(
         "automatic",
@@ -75,7 +78,6 @@ fn show_handwriting(arguments: &[String]) -> bool {
 /// 引数に --render-snapshots があれば書き出して true を返す(--show-handwriting なら手書きの窓を出す)
 pub fn run_if_requested() -> bool {
     let arguments: Vec<String> = std::env::args().collect();
-    #[cfg(windows)]
     if show_handwriting(&arguments) {
         return true;
     }
@@ -378,13 +380,11 @@ fn render_all(output: &Path) -> Result<()> {
             writer.write(&renderer, &scene, &measure, &path)?;
         }
     }
-    #[cfg(windows)]
     render_handwriting(&writer, output)?;
     Ok(())
 }
 
 /// 手書きの窓(macOS の handwriting-*)．ライトとダーク，既定のテーマとカスタムテーマ
-#[cfg(windows)]
 fn render_handwriting(writer: &png::Writer, output: &Path) -> Result<()> {
     use crate::handwriting::ffi::snapshot::{Snapshot, SAMPLES};
     let snapshot = Snapshot::new()?;
@@ -408,12 +408,19 @@ fn render_handwriting(writer: &png::Writer, output: &Path) -> Result<()> {
         let theme = ResolvedTheme::resolve(theme_name, custom, &system);
         for (sample_name, sample) in SAMPLES {
             let path = output.join(format!("handwriting-{sample_name}-{look_name}.png"));
-            let target_factory = snapshot.factory();
-            writer.write_bitmap(pixels, &path, |bitmap, properties| {
-                // SAFETY: bitmap は作ったばかりの WIC のビットマップ
-                let target =
-                    unsafe { target_factory.CreateWicBitmapRenderTarget(bitmap, properties)? };
-                snapshot.paint(&target, scale, sample, &theme, dark)
+            #[cfg(windows)]
+            {
+                let target_factory = snapshot.factory();
+                writer.write_bitmap(pixels, &path, |bitmap, properties| {
+                    // SAFETY: bitmap は作ったばかりの WIC のビットマップ
+                    let target =
+                        unsafe { target_factory.CreateWicBitmapRenderTarget(bitmap, properties)? };
+                    snapshot.paint(&target, scale, sample, &theme, dark)
+                })?;
+            }
+            #[cfg(target_os = "linux")]
+            writer.write_picture(pixels, &path, |target| {
+                snapshot.paint(target, scale, sample, &theme, dark)
             })?;
         }
     }

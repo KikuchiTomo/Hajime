@@ -37,7 +37,7 @@ const BUNDLED_FONT_FILES: &[&str] = &["KiwiMaru-Regular.ttf", "KiwiMaru-Medium.t
 /// 書体の系統ごとの Linux の書体(docs/dev/DESIGN-SYSTEM.md の「書体」)．前から順に，入っている最初のものを使う
 /// (無い字は fontconfig が代わりの書体で描く)．日本語の UI の書体と丸みのある書体は，配布物に入れた Kiwi Maru を先に使う．
 /// distro に入っていることの多い Noto と，その別名(Source Han)・IPA・VL ゴシックを並べ，最後は fontconfig の総称に任せる
-fn families(face: &Face) -> &'static str {
+pub(crate) fn families(face: &Face) -> &'static str {
     match face {
         Face::System | Face::Rounded | Face::SystemReadable => {
             "Kiwi Maru, Noto Sans CJK JP, Source Han Sans JP, IPAexGothic, VL PGothic, sans-serif"
@@ -65,8 +65,8 @@ fn weight(weight: Weight) -> u32 {
     }
 }
 
-/// 配布物に入れた書体を，このプロセスだけで使えるようにする．書体を初めて使う前に 1 度だけ呼ぶ
-fn add_bundled_fonts() {
+/// 配布物に入れた書体を，このプロセスだけで使えるようにする．書体を使う層を作るときに呼ぶ(手書きの窓の描く層も呼ぶ)
+pub(crate) fn add_bundled_fonts() {
     let Some(directory) = std::env::current_exe().ok().and_then(|path| {
         path.parent()
             .map(|parent| parent.join(BUNDLED_FONT_DIRECTORY))
