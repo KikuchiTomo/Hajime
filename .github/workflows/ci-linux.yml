@@ -96,7 +96,8 @@ jobs:
       - run: rustup toolchain install
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      # 設定の画面(settings)は Linux 向けにまだ作っていないので，Linux で動かす crate だけを試す
+      - run: cargo test --locked -p ipc -p tokens -p linux-ui -p candidate-ui
       # 候補ウィンドウの見本を PNG に書き出す．macOS・Windows の見本(design/mockups)と見比べる．配布物と同じく，書体は実行ファイルの隣の fonts/ から読む
       - run: |
           mkdir -p target/debug/fonts
