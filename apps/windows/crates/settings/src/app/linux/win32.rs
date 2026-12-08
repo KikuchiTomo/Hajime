@@ -482,8 +482,20 @@ pub fn invalidate(window: HWND) {
         .is_some()
         {
             send(window, WM_PAINT, 0, 0);
+            // 描き終えた今の状態を，スクリーンリーダーに読み上げてもらう(フォーカスや状態が変わっていれば)
+            super::uia::painted(window);
         }
     });
+}
+
+/// スクリーンリーダーを使う設定か
+pub(super) fn screen_reader() -> bool {
+    gtk::appearance().screen_reader
+}
+
+/// window(枠のある窓か開いた一覧の窓)から，スクリーンリーダーに text を読み上げてもらう
+pub(super) fn announce(window: HWND, text: &str) {
+    with_top(window, |top| top.window.announce(text));
 }
 
 /// 描き直しの求めを済んだことにする(Win32 の決まり)．求めは invalidate が渡す前に下ろしているので，することは無い
