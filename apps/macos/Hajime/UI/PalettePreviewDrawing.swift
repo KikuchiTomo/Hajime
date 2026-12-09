@@ -12,6 +12,7 @@ enum PalettePreviewDrawing {
 
     static let labels = PalettePreviewLayout.Labels(
         unicode: UIStrings.Palette.unicodeNameLabel, english: UIStrings.Palette.englishNameLabel, readings: UIStrings.Palette.readingsLabel,
+        onReadings: UIStrings.Palette.onReadingsLabel, kunReadings: UIStrings.Palette.kunReadingsLabel,
         shortcodes: UIStrings.Palette.shortcodesLabel, codePoints: UIStrings.Palette.codePointsLabel, more: { UIStrings.Candidate.more($0) })
 
     /// 欄の高さ．その種類で出る行の分だけで決め，選んでいる文字では変えない
@@ -24,6 +25,11 @@ enum PalettePreviewDrawing {
         let midY = PalettePreviewLayout.headingMidY(top: rect.minY, metrics: metrics)
         let side = Size.controlHeight
         return NSRect(x: rect.maxX - side, y: (midY - side / 2).rounded(), width: side, height: side)
+    }
+
+    /// 窓の高さを見込む欄の高さ．種類のうちいちばん高いもの(これより低い種類は，その分をマス目の行に回す)
+    nonisolated static func windowHeight(for fields: PalettePanel.PreviewFields) -> Double {
+        PalettePreviewLayout.windowHeight(fields: fields, tileHeight: Size.tileSize, metrics: .tokens)
     }
 
     /// 名前・項目名・値・タグを描く．kind は今の種類(顔文字は項目名の列を読みだけで決める)

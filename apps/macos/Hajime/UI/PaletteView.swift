@@ -9,6 +9,7 @@ import HajimePersistence
 /// 部品の位置と余白は core の PaletteWindowLayout が決める(余白は間隔の段階 size.space だけを使う)．
 /// 窓の大きさは列数・行数・マスの大きさ・説明の項目と種類で決め，中身(探した結果の数や選んでいる文字)では変えない．
 /// 顔文字はマス目の幅を 1 行のマスの数(cellsPerRow)で割った広いマスに，テーマの文字の書体で描く．
+/// 漢字と，漢字の索引のマス(部首の字・画数の数字)は，記号と同じく四角いマスにテーマの文字の書体で描く．
 ///
 /// core が添えた動き(PalettePanel.Motion)があれば，選択の枠・種類の切り替えとタブの印を滑らせ，マス目の中身を送り，
 /// 肌の色の帯とピンを弾ませる(PaletteMotionState)．動いているあいだは画面のリフレッシュ(CADisplayLink)ごとに，
@@ -163,7 +164,8 @@ final class PaletteView: NSView {
         if let index = layout.tabs.firstIndex(where: { $0.contains(point) }) { return .tab(panel.tabs[index].section) }
         if let index = layout.modes.firstIndex(where: { $0.contains(point) }) { return .mode(panel.modes[index].kind) }
         if layout.skinToneButton.contains(point) { return .skinToneButton }
-        if let preview = layout.preview, panel.preview != nil, PalettePreviewDrawing.pinRect(in: preview).contains(point) { return .pin }
+        // 漢字の索引のマスは入れる文字ではないので，ピン留めのボタンを出さず，押しても何もしない
+        if let preview = layout.preview, panel.preview?.canPin == true, PalettePreviewDrawing.pinRect(in: preview).contains(point) { return .pin }
         return nil
     }
 
@@ -590,6 +592,7 @@ final class PaletteView: NSView {
             }
         }
         PalettePreviewDrawing.draw(preview, fields: panel.previewFields, kind: kind, area: rect, tile: tile, theme: theme)
+        guard preview.canPin else { return }
         let pin = PalettePreviewDrawing.pinRect(in: rect)
         if let image = SymbolImageCache.image(preview.isPinned ? "pin.fill" : "pin", pointSize: Size.tabIconSize, weight: .regular,
                                               color: preview.isPinned ? theme.selection : theme.textMuted) {
@@ -666,15 +669,17 @@ final class PaletteView: NSView {
         GlassDrawing.drawCentered(TextFitting.truncated(text, attributes: attributes, width: rect.width), attributes: attributes, in: rect)
     }
 
-    /// 絵文字の書体で描く文字か．絵文字の表示を持つ文字(U+FE0F を含むものを含む)と，組み合わせの絵文字
+    /// 絵文字の書体で描く文字か．絵文字の表示を持つ文字(U+FE0F を含むものを含む)と，組み合わせの絵文字．
+    /// 英数字だけの文字(漢字の索引の画数「12」)は，数字が絵文字にもなる字でも絵文字にしない
     static func isEmoji(_ text: String) -> Bool {
         guard let first = text.unicodeScalars.first else { return false }
-        return first.properties.isEmojiPresentation || text.unicodeScalars.contains("\u{FE0F}") || text.unicodeScalars.count > 1 && first.properties.isEmoji
+        if first.properties.isEmojiPresentation || text.unicodeScalars.contains("\u{FE0F}") { return true }
+        return text.unicodeScalars.count > 1 && first.properties.isEmoji && !text.unicodeScalars.allSatisfy(\.isASCII)
     }
 }
 
 /// パレットのタブのアイコンと絵文字の書体．絵文字のまとまりは SF Symbols のアイコンで描き(テーマの文字の色に合わせる)，
-/// 記号のまとまりは代表の文字で描く
+/// 記号と顔文字のまとまりと漢字の索引(部首・画数)は代表の文字で描く
 enum PaletteIcons {
     static let emojiFontName = EmojiGlyphProbe.fontName
 
@@ -696,6 +701,7 @@ enum PaletteIcons {
             case .flags: "flag"
             case .punctuation, .brackets, .arrows, .math, .letters, .units, .enclosed, .shapes, .lines, .misc: nil
             case .joy, .sorrow, .sweat, .anger, .surprise, .greeting, .animals, .otherFaces: nil
+            case .radicals, .strokeCounts: nil
             }
         }
     }

@@ -4,12 +4,14 @@ import HajimeDomain
 /// 開いているパレットの状態(R-26)．キーとマウスの操作を受け，窓に出す内容(PalettePanel)と入れる文字を決める．
 ///
 /// - 文字のキーは探す欄に入る．ローマ字はかなにして，打ったままの英数字とかなの両方で探す(漢字には変換しない)
-/// - 矢印でマス目を動き，Tab と ⇧Tab でまとまりを移り，⌃Tab で絵文字・記号・顔文字を順に切り替える(PaletteKeymap)
+/// - 矢印でマス目を動き，Tab と ⇧Tab でまとまりを移り，⌃Tab で絵文字・記号・顔文字・漢字を順に切り替える(PaletteKeymap)
 /// - Enter で選んでいる文字を入れる．⇧Enter は閉じずに続けて入れる．⌥Enter で肌の色の帯を開く
 /// - Esc は肌の色の帯を閉じ，探す語を消し，最後にパレットを閉じる
 /// - マス目の並びは表の順で変えない．ピン留めとよく使う文字はその上に写しとして出し，よく使う文字は開いたときだけ作り直す
 ///   (開いているあいだに並びが変わると，覚えた位置で選べなくなるため)
-/// - 顔文字は広いマスに並べる．ピン留め・よく使う文字・探した結果には，今の種類とマスの形が同じ種類だけを出す
+/// - 顔文字は広いマスに並べる．ピン留め・よく使う文字・探した結果には，今の種類と同じ仲間(PaletteFamily)の種類だけを出す
+/// - 漢字は，探す欄が空なら部首と画数の索引を出す．索引のマスを Enter か押して選ぶと，その部首・画数の漢字のマス目へ進む．
+///   Esc(探す語が無いとき)と ⌫ で索引へ戻り，進む前に選んでいた索引のマスを選び直す．探す欄に読みを打つと，音読みと訓読みで漢字を探す
 @MainActor
 final class PaletteSession {
     /// 操作の結果
@@ -48,9 +50,11 @@ final class PaletteSession {
     private var keys: [TypedKey] = []
     private var query = PaletteSearch.Query(typed: "")
     private var display = ""
-    private var pinnedItems: [PaletteItem] = []
-    /// マスの形ごとのよく使う文字
-    private var frequentItems: [PaletteCellShape: [PaletteItem]] = [:]
+    /// 種類の仲間ごとの，ピン留めした文字とよく使う文字
+    private var pinnedItems: [PaletteFamily: [PaletteItem]] = [:]
+    private var frequentItems: [PaletteFamily: [PaletteItem]] = [:]
+    /// 漢字のパレットで見ている場所
+    private var kanjiLocation = KanjiLocation.index
     private var sections: [PaletteSection] = []
     private var rows: [Row] = []
     private var selection: PalettePanel.Position?
@@ -62,6 +66,7 @@ final class PaletteSession {
 
     private struct Shown {
         var kind: PaletteItem.Kind
+        var location: KanjiLocation
         var query: String
         var rowCount: Int
         var firstRow: Int
@@ -90,13 +95,15 @@ final class PaletteSession {
     private var visibleRows: Int {
         let rows = settings.current.paletteRows
         guard settings.current.paletteShowsPreview else { return rows }
-        let height = { (kind: PaletteItem.Kind) in
-            PalettePreviewLayout.height(fields: self.previewFields, kind: kind, tileHeight: LayoutTokens.Palette.tileSize, metrics: .tokens)
-        }
-        return rows + PaletteWindowLayout.extraRows(previewHeight: height(kind), windowPreviewHeight: height(.emoji),
-                                                          cellSize: settings.current.paletteCellSize)
+        let tile = LayoutTokens.Palette.tileSize
+        let height = PalettePreviewLayout.height(fields: previewFields, kind: kind, tileHeight: tile, metrics: .tokens)
+        let windowHeight = PalettePreviewLayout.windowHeight(fields: previewFields, tileHeight: tile, metrics: .tokens)
+        return rows + PaletteWindowLayout.extraRows(previewHeight: height, windowPreviewHeight: windowHeight, cellSize: settings.current.paletteCellSize)
     }
     private var shape: PaletteCellShape { kind.cellShape }
+    private var family: PaletteFamily { kind.family }
+    /// 漢字の索引から進んだ先(部首・画数の漢字)を見ているか．探しているあいだは探した結果を見ている
+    private var isInsideKanjiIndex: Bool { kind == .kanji && kanjiLocation != .index && query.isEmpty }
     private var cellsPerRow: Int { cellsPerRow(for: shape) }
 
     /// 1 行のマスの数．広いマスは列の数を DefaultSettings.paletteWideCellSpan で割った数
@@ -169,8 +176,8 @@ final class PaletteSession {
         }
         switch command {
         case .insert, .insertAndContinue:
-            guard let item = selectedItem else { return .none }
-            return insert(item, keepsOpen: command == .insertAndContinue)
+            guard let entry = selectedEntry else { return .none }
+            return choose(entry, keepsOpen: command == .insertAndContinue)
         case .moveUp: return move { position in self.vertical(from: position, by: -1) }
         case .moveDown: return move { position in self.vertical(from: position, by: 1) }
         case .moveLeft: return move(horizontal(-1))
@@ -197,7 +204,7 @@ final class PaletteSession {
             togglePin()
             return .render
         case .deleteBackward:
-            guard !keys.isEmpty else { return .none }
+            guard !keys.isEmpty else { return leaveKanjiLocation() ? .render : .none }
             keys.removeLast()
             updateQuery()
             rebuild()
@@ -209,7 +216,7 @@ final class PaletteSession {
                 rebuild()
                 return .render
             }
-            return .close
+            return leaveKanjiLocation() ? .render : .close
         }
     }
 
@@ -218,15 +225,20 @@ final class PaletteSession {
     func perform(_ target: PaletteTarget) -> Outcome {
         switch target {
         case .cell(let position):
-            guard let item = item(at: position) else { return .none }
+            guard let entry = entry(at: position) else { return .none }
             selection = position
             picker = nil
-            return insert(item, keepsOpen: false)
+            return choose(entry, keepsOpen: false)
         case .hover(let position):
-            guard item(at: position) != nil, selection != position else { return .none }
+            guard entry(at: position) != nil, selection != position else { return .none }
             selection = position
             return .render
         case .tab(let section):
+            // 部首・画数の漢字を見ているときのタブは索引のタブなので，索引へ戻ってから移る
+            if isInsideKanjiIndex, tabKinds.contains(section) {
+                kanjiLocation = .index
+                rebuild()
+            }
             guard let target = sections.firstIndex(where: { $0.kind == section }) else { return .none }
             return moveToSection(target)
         case .mode(let kind):
@@ -253,6 +265,31 @@ final class PaletteSession {
     }
 
     // MARK: - 入れる
+
+    /// マスを選んだ．入れる文字のマスなら入れ，漢字の索引のマスならその部首・画数の漢字へ進む
+    private func choose(_ entry: PaletteEntry, keepsOpen: Bool) -> Outcome {
+        if let item = entry.item { return insert(item, keepsOpen: keepsOpen) }
+        guard let destination = PaletteKanjiBrowser.destination(of: entry) else { return .none }
+        kanjiLocation = destination
+        picker = nil
+        rebuild()
+        return .render
+    }
+
+    /// 部首・画数の漢字を見ているなら索引へ戻り，進む前に選んでいた索引のマスを選び直す．索引にいれば何もせず false
+    private func leaveKanjiLocation() -> Bool {
+        guard isInsideKanjiIndex, let table = index?.kanji else { return false }
+        let entry = PaletteKanjiBrowser(table: table).entry(for: kanjiLocation)
+        kanjiLocation = .index
+        picker = nil
+        rebuild()
+        if let entry, let position = position(where: { $0 == entry }) {
+            selection = position
+            // 索引の中ほどのマスへ戻っても，そのまとまりが見えるよう，選んだ行を窓の中に入れる
+            ensureVisible()
+        }
+        return true
+    }
 
     private func insert(_ item: PaletteItem, keepsOpen: Bool, tone: SkinTone? = nil) -> Outcome {
         let tone = tone ?? services.usage.usage.effectiveSkinTone(for: item.text)
@@ -302,20 +339,22 @@ final class PaletteSession {
 
     // MARK: - 中身
 
-    private var selectedItem: PaletteItem? { selection.flatMap(item(at:)) }
+    private var selectedEntry: PaletteEntry? { selection.flatMap(entry(at:)) }
+    private var selectedItem: PaletteItem? { selectedEntry?.item }
 
     /// 入力先に組み立て中の文字として出す文字(PaletteServices.showsSelectionInClient)．Enter で入れる文字と同じにする．
+    /// 漢字の索引のマスを選んでいるあいだはマスの文字(部首・画数)を出す(組み立て中の文字が無いと，入力先のアプリにもキーが効く)．
     /// 選べる文字が無ければ(探しても見つからない)探す欄の文字
     var clientText: String {
-        guard let item = selectedItem else { return display }
+        guard let item = selectedItem else { return selectedEntry.map(Self.cellText) ?? display }
         if let picker, !picker.forDefault { return item.text(skinTone: SkinTone.allCases[picker.selected]) }
         return item.text(skinTone: services.usage.usage.effectiveSkinTone(for: item.text))
     }
 
-    private func item(at position: PalettePanel.Position) -> PaletteItem? {
+    private func entry(at position: PalettePanel.Position) -> PaletteEntry? {
         guard rows.indices.contains(position.row), position.column >= 0, position.column < rows[position.row].count else { return nil }
         let row = rows[position.row]
-        return sections[row.section].items[row.start + position.column]
+        return sections[row.section].entries[row.start + position.column]
     }
 
     private func switchKind(to kind: PaletteItem.Kind) {
@@ -324,24 +363,31 @@ final class PaletteSession {
         rebuild()
     }
 
-    /// ピン留めとよく使う文字を作る．よく使う文字は開いたときだけ，マスの形ごとに作り直す
+    /// ピン留めとよく使う文字を作る．よく使う文字は開いたときだけ，種類の仲間ごとに作り直す
     private func refreshShortcuts(refreshingFrequent: Bool = true) {
-        guard let catalog = index?.catalog else { return }
+        guard let index else { return }
         let usage = services.usage.usage
-        pinnedItems = usage.pinned.compactMap(catalog.item(for:))
+        // 文字を，その仲間の項目にする．漢字は漢字の表から，ほかは絵文字と記号と顔文字の表から引く(仲間の違う文字は nil)
+        let item: (String, PaletteFamily) -> PaletteItem? = { text, family in
+            if family == .kanji { return index.kanji.kanji(for: text).map(PaletteKanjiBrowser.item) }
+            return index.catalog.item(for: text).flatMap { $0.kind.family == family ? $0 : nil }
+        }
+        for family in PaletteFamily.allCases {
+            pinnedItems[family] = usage.pinned.compactMap { item($0, family) }
+        }
         guard refreshingFrequent else { return }
         frequentItems = [:]
         guard settings.current.paletteRecordsHistory else { return }
         let now = services.now()
         let pinned = Set(usage.pinned)
-        for shape in PaletteCellShape.allCases {
-            let count = settings.current.paletteFrequentRows * cellsPerRow(for: shape)
+        for family in PaletteFamily.allCases {
+            let count = settings.current.paletteFrequentRows * cellsPerRow(for: family.cellShape)
             guard count > 0 else { continue }
             var row: [String] = []
             services.usage.update {
-                row = $0.refreshFrequentRow(count: count, at: now, excluding: pinned, shape: shape) { catalog.item(for: $0)?.kind.cellShape == shape }
+                row = $0.refreshFrequentRow(count: count, at: now, excluding: pinned, family: family) { item($0, family) != nil }
             }
-            frequentItems[shape] = row.compactMap(catalog.item(for:))
+            frequentItems[family] = row.compactMap { item($0, family) }
         }
     }
 
@@ -375,9 +421,17 @@ final class PaletteSession {
             selectedItem.map { (sections[rows[position.row].section].kind, $0.text, position.row) }
         } : nil
         if let index {
-            if query.isEmpty {
-                sections = [PaletteSection(kind: .pinned, items: pinnedItems.filter { $0.kind.cellShape == shape }),
-                            PaletteSection(kind: .frequent, items: frequentItems[shape] ?? [])]
+            let shortcuts = [PaletteSection(kind: .pinned, items: pinnedItems[family] ?? []), PaletteSection(kind: .frequent, items: frequentItems[family] ?? [])]
+            if kind == .kanji {
+                // 漢字は索引(部首・画数)か，索引から進んだ先の漢字．探しているあいだは読みで探した漢字
+                let browser = PaletteKanjiBrowser(table: index.kanji)
+                if !query.isEmpty {
+                    sections = [PaletteSection(kind: .results, items: index.kanji.search(query).map(PaletteKanjiBrowser.item))]
+                } else {
+                    sections = (kanjiLocation == .index ? shortcuts : []) + browser.sections(at: kanjiLocation)
+                }
+            } else if query.isEmpty {
+                sections = shortcuts
                     + index.catalog.categories.filter { $0.kind == kind }.map { PaletteSection(kind: .category($0), items: index.catalog.items(in: $0)) }
             } else {
                 let usage = services.usage.usage
@@ -387,15 +441,15 @@ final class PaletteSession {
                     pinned: Set(usage.pinned), preferredKind: kind)
                 sections = [PaletteSection(kind: .results, items: index.search.search(query, ranking: ranking, shape: shape))]
             }
-            sections.removeAll { $0.items.isEmpty }
+            sections.removeAll { $0.entries.isEmpty }
         } else {
             sections = []
         }
         rows = []
         let perRow = cellsPerRow
         for (sectionIndex, section) in sections.enumerated() {
-            for start in stride(from: 0, to: section.items.count, by: perRow) {
-                rows.append(Row(section: sectionIndex, start: start, count: min(perRow, section.items.count - start)))
+            for start in stride(from: 0, to: section.entries.count, by: perRow) {
+                rows.append(Row(section: sectionIndex, start: start, count: min(perRow, section.entries.count - start)))
             }
         }
         if let previous, let position = position(of: previous.text, preferring: previous.section) {
@@ -411,11 +465,16 @@ final class PaletteSession {
 
     /// 文字のマスの位置．prefer のまとまりにあればそこを，無ければ最初に出てくるところを返す
     private func position(of text: String, preferring preferred: PaletteSection.Kind) -> PalettePanel.Position? {
+        position(where: { $0.item?.text == text }, preferring: preferred)
+    }
+
+    /// matches に当たるマスの位置．preferred の種類のまとまりにあればそこを，無ければ最初に出てくるところを返す
+    private func position(where matches: (PaletteEntry) -> Bool, preferring preferred: PaletteSection.Kind? = nil) -> PalettePanel.Position? {
         var fallback: PalettePanel.Position?
         for (rowIndex, row) in rows.enumerated() {
-            guard let column = sections[row.section].items[row.start..<(row.start + row.count)].firstIndex(where: { $0.text == text }) else { continue }
+            guard let column = sections[row.section].entries[row.start..<(row.start + row.count)].firstIndex(where: matches) else { continue }
             let position = PalettePanel.Position(row: rowIndex, column: column - row.start)
-            if sections[row.section].kind == preferred { return position }
+            if preferred == nil || sections[row.section].kind == preferred { return position }
             if fallback == nil { fallback = position }
         }
         return fallback
@@ -484,30 +543,33 @@ final class PaletteSession {
         let panelRows = visible.map { index in
             let row = rows[index]
             let section = sections[row.section]
-            let cells = section.items[row.start..<(row.start + row.count)].map {
-                PalettePanel.Cell(text: cellText($0), name: Self.spokenName(of: $0), isPinned: pinned.contains($0.text))
+            let cells = section.entries[row.start..<(row.start + row.count)].map { entry -> PalettePanel.Cell in
+                if let item = entry.item { return PalettePanel.Cell(text: cellText(item), name: Self.spokenName(of: item), isPinned: pinned.contains(item.text)) }
+                return PalettePanel.Cell(text: Self.cellText(entry), name: Self.spokenName(of: entry))
             }
-            return PalettePanel.Row(index: index, cells: cells, startsSection: row.start == 0, sectionTitle: section.title)
+            return PalettePanel.Row(index: index, cells: cells, startsSection: row.start == 0, sectionTitle: self.heading(of: section))
         }
         let currentSection = selection.map { rows[$0.row].section } ?? (rows.indices.contains(firstRow) ? rows[firstRow].section : nil)
-        let tabs = query.isEmpty ? sections.enumerated().map { offset, section in
-            PalettePanel.Tab(section: section.kind, title: section.title, symbol: Self.symbol(of: section.kind), isSelected: offset == currentSection)
-        } : []
+        // 部首・画数の漢字を見ているあいだは，その索引のタブを選んだ形にする
+        let currentTab = isInsideKanjiIndex ? PaletteKanjiBrowser.category(of: kanjiLocation).map(PaletteSection.Kind.category)
+            : currentSection.map { sections[$0].kind }
+        let tabs = tabKinds.map { PalettePanel.Tab(section: $0, title: $0.title, symbol: Self.symbol(of: $0), isSelected: $0 == currentTab) }
         let heading: String
         if !query.isEmpty {
-            heading = PaletteStrings.results + "　" + PaletteStrings.resultCount(sections.first?.items.count ?? 0)
+            heading = PaletteStrings.results + "　" + PaletteStrings.resultCount(sections.first?.entries.count ?? 0)
         } else {
-            heading = rows.indices.contains(firstRow) ? sections[rows[firstRow].section].title : ""
+            heading = rows.indices.contains(firstRow) ? self.heading(of: sections[rows[firstRow].section]) : ""
         }
         let message: String? = index == nil ? PaletteStrings.loading : (rows.isEmpty && !query.isEmpty ? PaletteStrings.notFound : nil)
         let selected = selectedItem
+        let shownPreview = settings.current.paletteShowsPreview ? selectedEntry.flatMap { self.preview(of: $0, text: cellText, pinned: pinned) } : nil
         var panel = PalettePanel(
             modes: PaletteItem.Kind.allCases.map { PalettePanel.Mode(kind: $0, title: PaletteStrings.title(of: $0), isSelected: $0 == kind) },
             query: display,
             placeholder: PaletteStrings.placeholder(of: kind),
             tabs: tabs, heading: heading, rows: panelRows, rowCount: rows.count, firstRow: firstRow,
             columns: columns, visibleRows: visibleRows, cellsPerRow: cellsPerRow, selection: selection,
-            preview: settings.current.paletteShowsPreview ? selected.map { preview(of: $0, text: cellText($0), pinned: pinned.contains($0.text)) } : nil,
+            preview: shownPreview,
             showsPreview: settings.current.paletteShowsPreview,
             previewFields: previewFields,
             skinTone: usage.defaultSkinTone,
@@ -518,8 +580,8 @@ final class PaletteSession {
                 }, selected: current.selected)
             },
             message: message,
-            hints: hints(for: selected))
-        let next = Shown(kind: kind, query: display, rowCount: rows.count, firstRow: firstRow, selection: selection, tabs: tabs.map(\.section),
+            hints: hints(for: selectedEntry))
+        let next = Shown(kind: kind, location: kind == .kanji ? kanjiLocation : .index, query: display, rowCount: rows.count, firstRow: firstRow, selection: selection, tabs: tabs.map(\.section),
                          selectedTab: tabs.first { $0.isSelected }?.section, hasPicker: picker != nil,
                          preview: selected.map { ($0.text, pinned.contains($0.text)) })
         panel.motion = shown.map { Self.motion(from: $0, to: next) } ?? PalettePanel.Motion()
@@ -530,7 +592,7 @@ final class PaletteSession {
     /// 前に出した内容から今の内容への動き．同じ内容を出し直したときは動かない
     private static func motion(from old: Shown, to new: Shown) -> PalettePanel.Motion {
         var motion = PalettePanel.Motion()
-        let sameContent = old.kind == new.kind && old.query == new.query && old.rowCount == new.rowCount
+        let sameContent = old.kind == new.kind && old.location == new.location && old.query == new.query && old.rowCount == new.rowCount
         if sameContent, old.firstRow == new.firstRow, let from = old.selection, from != new.selection {
             motion.selectionFrom = from
         }
@@ -538,6 +600,9 @@ final class PaletteSession {
             motion.modeFrom = old.kind
             let kinds = PaletteItem.Kind.allCases
             motion.content = (kinds.firstIndex(of: new.kind) ?? 0) > (kinds.firstIndex(of: old.kind) ?? 0) ? .next : .previous
+        } else if old.location != new.location, old.query == new.query {
+            // 漢字の索引から部首・画数の漢字へ進んだら中身を左へ，索引へ戻ったら右へ送る
+            motion.content = new.location == .index ? .previous : .next
         } else if sameContent, abs(new.firstRow - old.firstRow) >= DefaultSettings.paletteJumpRows {
             // 何行も飛んだ(まとまりのタブ・Tab・Home・End)ときだけ中身を送る．1 行ずつのスクロールでは送らない
             motion.content = new.firstRow > old.firstRow ? .down : .up
@@ -558,24 +623,88 @@ final class PaletteSession {
                                           shortcodes: current.paletteShowsShortcodes, codePoints: current.paletteShowsCodePoints)
     }
 
-    private func preview(of item: PaletteItem, text: String, pinned: Bool) -> PalettePanel.Preview {
-        PalettePanel.Preview(item: item, text: text, fields: previewFields, isPinned: pinned)
+    /// 選んでいるマスの説明．漢字は漢字の表から部首・画数・読みを引き，索引のマスは部首の名前か画数を出す
+    private func preview(of entry: PaletteEntry, text: (PaletteItem) -> String, pinned: Set<String>) -> PalettePanel.Preview? {
+        let table = index?.kanji
+        switch entry {
+        case .item(let item):
+            if item.kind == .kanji, let table, let kanji = table.kanji(for: item.text) {
+                return PalettePanel.Preview(kanji: kanji, radical: table.radical(kanji.radical), fields: previewFields, isPinned: pinned.contains(item.text))
+            }
+            return PalettePanel.Preview(item: item, text: text(item), fields: previewFields, isPinned: pinned.contains(item.text))
+        case .radical(let radical):
+            return PalettePanel.Preview(radical: radical, fields: previewFields)
+        case .strokeCount(let strokes):
+            return PalettePanel.Preview(strokeCount: strokes, kanjiCount: table?.kanji(withStrokes: strokes).count ?? 0)
+        }
     }
 
-    private func hints(for selected: PaletteItem?) -> [PalettePanel.Hint] {
-        var commands: [(PaletteCommand, String)] = [(.insert, PaletteStrings.insert), (.nextSection, PaletteStrings.category),
-                                                    (.switchKind, PaletteStrings.switchKind), (.insertAndContinue, PaletteStrings.insertAndContinue)]
-        if selected?.hasSkinTones == true { commands.append((.skinTone, PaletteStrings.skinTone)) }
-        commands += [(.pin, PaletteStrings.pin), (.cancel, PaletteStrings.close)]
+    /// タブにするまとまりの種類(並びの順)．探しているあいだはタブを出さない．
+    /// 漢字の索引から進んだ先でも索引のタブを出しておき，タブで索引へ戻れるようにする
+    private var tabKinds: [PaletteSection.Kind] {
+        guard query.isEmpty, !sections.isEmpty else { return [] }
+        if isInsideKanjiIndex {
+            let shortcuts: [(PaletteSection.Kind, Bool)] = [(.pinned, pinnedItems[family]?.isEmpty == false), (.frequent, frequentItems[family]?.isEmpty == false)]
+            return shortcuts.filter(\.1).map(\.0) + [.category(.radicals), .category(.strokeCounts)]
+        }
+        var kinds: [PaletteSection.Kind] = []
+        for section in sections where !kinds.contains(section.kind) { kinds.append(section.kind) }
+        return kinds
+    }
+
+    /// まとまりの見出し．漢字は，見ている場所(「魚部」「12 画」)か索引の種類(「部首」)に，まとまりの名前を続ける
+    private func heading(of section: PaletteSection) -> String {
+        guard let label = section.label else { return section.title }
+        let place = isInsideKanjiIndex ? index.flatMap { PaletteKanjiBrowser(table: $0.kanji).title(of: kanjiLocation) } : section.kind.title
+        return place.map { PaletteStrings.heading($0, label) } ?? label
+    }
+
+    private func hints(for selected: PaletteEntry?) -> [PalettePanel.Hint] {
+        let item = selected?.item
+        // 漢字の索引のマスは入れる文字ではないので，進むキーだけを案内する
+        let isIndexCell = selected != nil && item == nil
+        var commands: [(PaletteCommand, String)] = [(.insert, isIndexCell ? PaletteStrings.open : PaletteStrings.insert), (.nextSection, PaletteStrings.category),
+                                                    (.switchKind, PaletteStrings.switchKind)]
+        if !isIndexCell { commands.append((.insertAndContinue, PaletteStrings.insertAndContinue)) }
+        if item?.hasSkinTones == true { commands.append((.skinTone, PaletteStrings.skinTone)) }
+        if !isIndexCell { commands.append((.pin, PaletteStrings.pin)) }
+        if isInsideKanjiIndex {
+            // 索引へ戻るキーは，案内が足元に収まらなくても見えるよう，入れるキーのすぐ後ろに出す
+            commands.insert((.cancel, PaletteStrings.back), at: 1)
+        } else {
+            commands.append((.cancel, PaletteStrings.close))
+        }
         if !query.isEmpty { commands.removeAll { $0.0 == .nextSection } }
         return commands.compactMap { command, action in
             PaletteKeymap.stroke(for: command).map { PalettePanel.Hint(key: $0.label(style: keyNames), action: action) }
         }
     }
 
-    /// 読み上げに使う名前．日本語の名前が無ければ英語の名前，それも無ければ文字そのもの
+    /// 読み上げに使う名前．日本語の名前が無ければ英語の名前，それも無ければ文字そのもの．漢字は字に読みを続ける
     private static func spokenName(of item: PaletteItem) -> String {
-        [item.japaneseName, item.englishName].first { !$0.isEmpty } ?? item.text
+        if item.kind == .kanji {
+            let readings = item.readings.prefix(DefaultSettings.palettePreviewReadings).joined(separator: PaletteStrings.readingSeparator)
+            return readings.isEmpty ? item.text : item.text + " " + readings
+        }
+        return [item.japaneseName, item.englishName].first { !$0.isEmpty } ?? item.text
+    }
+
+    /// 漢字の索引のマスの読み上げに使う名前(「魚部」「12 画」)
+    private static func spokenName(of entry: PaletteEntry) -> String {
+        switch entry {
+        case .item(let item): spokenName(of: item)
+        case .radical(let radical): PaletteStrings.radical(radical.text)
+        case .strokeCount(let strokes): PaletteStrings.strokes(strokes)
+        }
+    }
+
+    /// 漢字の索引のマスに描く文字(部首の字・画数の数字)
+    private static func cellText(_ entry: PaletteEntry) -> String {
+        switch entry {
+        case .item(let item): item.text
+        case .radical(let radical): radical.text
+        case .strokeCount(let strokes): String(strokes)
+        }
     }
 
     private static func symbol(of section: PaletteSection.Kind) -> String {

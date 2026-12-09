@@ -13,13 +13,17 @@ struct PaletteWindowLayoutTests {
     static let previewMetrics = PalettePreviewLayout.Metrics(tileGap: 8, labelGap: 8, sourceGap: 8, rowGap: 4, chipPaddingX: 4, chipPaddingY: 2,
                                                              chipGap: 4, unicodeNameLines: 2, headingHeight: 20, rowHeight: 16)
 
+    /// 種類の切り替え(絵文字・記号・顔文字・漢字)の幅．12pt の字に左右 8 の余白
+    static let modeWidths = [52.0, 40, 52, 40]
+
     func layout(kind: PaletteItem.Kind, fields: PalettePanel.PreviewFields? = .init(), metrics: Layout.Metrics = metrics, cellSize: Double = 36,
-                rows: Int = 6) -> Layout {
+                rows: Int = 6, columns: Int = 9) -> Layout {
         let height = { (kind: PaletteItem.Kind) in
             fields.map { PalettePreviewLayout.height(fields: $0, kind: kind, tileHeight: 48, metrics: Self.previewMetrics) }
         }
-        let extra = Layout.extraRows(previewHeight: height(kind), windowPreviewHeight: height(.emoji), cellSize: cellSize)
-        return Layout(columns: 9, visibleRows: rows + extra, cellSize: cellSize, tabCount: 10, modeWidths: [52, 40, 52], previewHeight: height(kind),
+        let windowHeight = fields.map { PalettePreviewLayout.windowHeight(fields: $0, tileHeight: 48, metrics: Self.previewMetrics) }
+        let extra = Layout.extraRows(previewHeight: height(kind), windowPreviewHeight: windowHeight, cellSize: cellSize)
+        return Layout(columns: columns, visibleRows: rows + extra, cellSize: cellSize, tabCount: 10, modeWidths: Self.modeWidths, previewHeight: height(kind),
                       metrics: metrics)
     }
 
@@ -35,7 +39,7 @@ struct PaletteWindowLayoutTests {
             let bottom = layout.body.maxY - layout.footer.maxY
             #expect(Set([top, left, right, bottom]) == [12 + border])
             #expect(layout.width == layout.body.width + border)
-            let rights = [layout.modes.last?.maxX, layout.search.maxX + 8 + 144, layout.scrollbar.maxX, layout.skinToneButton.maxX,
+            let rights = [layout.modes.last?.maxX, layout.search.maxX + 8 + Self.modeWidths.reduce(0, +), layout.scrollbar.maxX, layout.skinToneButton.maxX,
                           layout.preview?.maxX, layout.footer.maxX]
             #expect(Set(rights.compactMap { $0 }) == [layout.content.maxX])
         }
@@ -73,6 +77,40 @@ struct PaletteWindowLayoutTests {
         // 記号は 20 低いので行は回さず，20 だけ窓を低くする
         #expect(symbol.grid.height == emoji.grid.height)
         #expect(emoji.height - symbol.height == 20)
+        // 漢字は見出し・音読み・訓読み・コードポイントで 36 低い．ちょうど 1 行をマス目に回し，窓の高さは絵文字と同じ
+        let kanji = layout(kind: .kanji)
+        #expect(kanji.width == emoji.width)
+        #expect(kanji.grid.height == emoji.grid.height + 36)
+        #expect(kanji.height == emoji.height)
+    }
+
+    @Test("R-26: 読みとコードポイントだけを出す設定では，読みが 2 行の漢字の説明の欄がいちばん高い．絵文字はその分だけ窓を低くする")
+    func kanjiIsTallest() {
+        let fields = PalettePanel.PreviewFields(unicodeName: false, readings: true, shortcodes: false, codePoints: true)
+        let emoji = layout(kind: .emoji, fields: fields)
+        let kanji = layout(kind: .kanji, fields: fields)
+        #expect(kanji.preview?.height == 80.0)
+        #expect(kanji.grid.height == emoji.grid.height)
+        #expect(kanji.height - emoji.height == 20)
+        #expect(PalettePreviewLayout.windowHeight(fields: fields, tileHeight: 48, metrics: Self.previewMetrics) == kanji.preview?.height)
+    }
+
+    @Test("R-26: 列の数とマスがいちばん小さい設定でも，4 つの種類の切り替えを中身の幅に収め，探す欄に虫めがねの幅を残す")
+    func modesFitNarrowWindow() throws {
+        let narrow = layout(kind: .kanji, cellSize: DefaultSettings.paletteCellSizeRange.lowerBound, columns: DefaultSettings.paletteColumnsRange.lowerBound)
+        #expect(narrow.modes.count == 4)
+        #expect(narrow.search.width >= Self.metrics.controlHeight)
+        let first = try #require(narrow.modes.first)
+        let last = try #require(narrow.modes.last)
+        #expect(narrow.search.maxX + Self.metrics.groupGap <= first.x)
+        #expect(last.maxX == narrow.content.maxX)
+        for (mode, width) in zip(narrow.modes, Self.modeWidths) {
+            // 詰めても，字(左右の余白 8 を除いた幅)は切れない
+            #expect(mode.width >= width - 16)
+            #expect(mode.width <= width)
+        }
+        // 幅に余裕があれば詰めない
+        #expect(layout(kind: .kanji).modes.map(\.width) == Self.modeWidths)
     }
 
     @Test("R-26: 足元のキーキャップと肌の色のボタンは同じ高さと縦の中心で，上下の余白が等しい")

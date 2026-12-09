@@ -72,6 +72,33 @@ const SYMBOL_SECTIONS: [(&str, &str, &str); 10] = [
     ("misc", "その他の記号", "♪"),
 ];
 
+/// 漢字の索引の部首(部首の画数が 1 画・2 画・3 画のまとまり)．同梱の表(data/palette/kanji.tsv)の部首の行のとおり
+const RADICAL_ROWS: [&[&str]; 8] = [
+    &["一", "丨", "丶", "丿", "乙", "亅"],
+    &["二", "亠", "人", "儿", "入", "八", "冂", "冖", "冫"],
+    &["几", "凵", "刀", "力", "勹", "匕", "匚", "匸", "十"],
+    &["卜", "卩", "厂", "厶", "又"],
+    &["口", "囗", "土", "士", "夂", "夊", "夕", "大", "女"],
+    &["子", "宀", "寸", "小", "尢", "尸", "屮", "山", "川"],
+    &["工", "己", "巾", "干", "幺", "广", "廴", "廾", "弋"],
+    &["弓", "彑", "彡", "彳"],
+];
+
+/// 魚部の漢字のうち，部首を除いた画数が 6 画・7 画・8 画のまとまり(同梱の表の漢字の行のとおり)
+const FISH_ROWS: [&[&str]; 8] = [
+    &["鮞", "鮟", "鮠", "鮦", "鮧", "鮨", "鮪", "鮫", "鮬"],
+    &["鮭", "鮮", "鮱", "鮲", "鮴"],
+    &["鮸", "鮹", "鮾", "鯀", "鯁", "鯆", "鯇", "鯉", "鯊"],
+    &["鯎", "鯏", "鯑", "鯒"],
+    &["鯔", "鯖", "鯘", "鯛", "鯝", "鯡", "鯢", "鯣", "鯤"],
+    &["鯥", "鯧", "鯨", "鯪", "鯫", "鯮", "鯯", "鯰", "鯱"],
+    &["鯲", "鯳", "鯵", "鰙"],
+    &["鯷", "鯸", "鯺", "鯽", "鰀", "鰄", "鰆", "鰈", "鰉"],
+];
+
+/// 漢字の索引のタブ
+const KANJI_SECTIONS: [(&str, &str, &str); 1] = [("strokeCounts", "画数", "画")];
+
 const KAOMOJI_SECTIONS: [(&str, &str, &str); 8] = [
     ("joy", "笑顔", "^^"),
     ("sorrow", "悲しみ", "T_T"),
@@ -110,6 +137,7 @@ fn modes(kind: PaletteKind) -> Vec<PaletteMode> {
         (PaletteKind::Emoji, "絵文字"),
         (PaletteKind::Symbol, "記号"),
         (PaletteKind::Kaomoji, "顔文字"),
+        (PaletteKind::Kanji, "漢字"),
     ]
     .into_iter()
     .map(|(mode, title)| PaletteMode {
@@ -185,6 +213,9 @@ fn preview(
         is_pinned,
         name_source: name_source.map(Into::into),
         english_name_source: unicode_name_source.map(Into::into),
+        on_readings: None,
+        kun_readings: None,
+        can_pin: None,
     }
 }
 
@@ -562,6 +593,136 @@ pub fn kaomoji() -> PalettePanel {
         motion: None,
         preview_fields: None,
         scale: None,
+    }
+}
+
+/// 漢字のパレットの行の数．説明の欄が低い分(見出し・音読み・訓読み・コードポイント)をマス目の行に回す(core の PaletteSession と同じ決め方)
+fn kanji_visible_rows() -> u32 {
+    let fields = super::preview::fields(None);
+    VISIBLE_ROWS
+        + super::layout::extra_rows(
+            super::preview::height(&fields, PaletteKind::Kanji),
+            super::preview::window_height(&fields),
+            CELL_SIZE as f32,
+        )
+}
+
+fn kanji_hints(hints: &[(&str, &str)]) -> Vec<KeyHint> {
+    hints
+        .iter()
+        .map(|(keys, label)| KeyHint {
+            keys: (*keys).into(),
+            label: (*label).into(),
+        })
+        .collect()
+}
+
+/// 漢字のパレットを開いたところ(macOS の SamplePalettes.kanjiIndex)．部首を部首の画数ごとのまとまりに並べた索引で，人部を選んでいる．
+/// 索引のマスは入れる文字ではないので，説明にピン留めのボタンを出さない
+pub fn kanji_index() -> PalettePanel {
+    let titles = [
+        "部首　1 画",
+        "部首　2 画",
+        "部首　2 画",
+        "部首　2 画",
+        "部首　3 画",
+        "部首　3 画",
+        "部首　3 画",
+        "部首　3 画",
+    ];
+    let visible_rows = kanji_visible_rows();
+    PalettePanel {
+        modes: modes(PaletteKind::Kanji),
+        query: String::new(),
+        placeholder: "読みで検索".into(),
+        tabs: tabs(tab("radicals", "部首", "部", true), &KANJI_SECTIONS, ""),
+        heading: "部首　1 画".into(),
+        rows: rows(&RADICAL_ROWS[..visible_rows as usize], &titles, &[0, 1, 4]),
+        row_count: 37,
+        first_row: 0,
+        columns: COLUMNS,
+        visible_rows,
+        selection: Some(PalettePosition { row: 1, column: 2 }),
+        preview: Some(PalettePreview {
+            can_pin: Some(false),
+            ..preview(
+                "人",
+                ("人部 亻", Some("2 画")),
+                ("", None),
+                &[],
+                &["ひと", "にんべん", "ひとやね"],
+                "",
+                false,
+            )
+        }),
+        shows_preview: true,
+        skin_tone: SkinTone::None,
+        skin_tone_picker: None,
+        message: None,
+        hints: kanji_hints(&[
+            ("Enter", "開く"),
+            ("Tab", "分類"),
+            ("Ctrl+Tab", "種類"),
+            ("Esc", "閉じる"),
+        ]),
+        cell_size: CELL_SIZE,
+        cells_per_row: None,
+        motion: None,
+        preview_fields: None,
+        scale: None,
+    }
+}
+
+/// 漢字の索引で魚部を選んで進み，鯖を選んだところ(macOS の SamplePalettes.kanji)．部首を除いた画数ごとのまとまりに並べ，
+/// 説明に部首と画数・音読み・訓読み・コードポイントを出す
+pub fn kanji() -> PalettePanel {
+    let titles = [
+        "魚部　部首内 6 画",
+        "魚部　部首内 6 画",
+        "魚部　部首内 7 画",
+        "魚部　部首内 7 画",
+        "魚部　部首内 8 画",
+        "魚部　部首内 8 画",
+        "魚部　部首内 8 画",
+        "魚部　部首内 9 画",
+    ];
+    let visible_rows = kanji_visible_rows();
+    let first_row = 6;
+    let mut shown = rows(&FISH_ROWS[..visible_rows as usize], &titles, &[0, 2, 4, 7]);
+    for row in &mut shown {
+        row.index += first_row;
+    }
+    PalettePanel {
+        heading: "魚部　部首内 6 画".into(),
+        rows: shown,
+        row_count: 28,
+        first_row,
+        selection: Some(PalettePosition {
+            row: first_row + 4,
+            column: 1,
+        }),
+        preview: Some(PalettePreview {
+            on_readings: Some(strings(&["セイ", "ショウ", "エイ", "ヨウ"])),
+            kun_readings: Some(strings(&["さば"])),
+            ..preview(
+                "鯖",
+                ("魚部 8 画", Some("総画 19 画")),
+                ("", None),
+                &[],
+                &[],
+                "U+9BD6",
+                false,
+            )
+        }),
+        hints: kanji_hints(&[
+            ("Enter", "入力"),
+            ("Esc", "戻る"),
+            ("Tab", "分類"),
+            ("Ctrl+Tab", "種類"),
+            ("Shift+Enter", "連続入力"),
+            ("Ctrl+D", "ピン留め"),
+        ]),
+        ..kanji_index()
     }
 }
 

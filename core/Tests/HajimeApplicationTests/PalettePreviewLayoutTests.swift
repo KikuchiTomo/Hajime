@@ -22,8 +22,8 @@ struct PalettePreviewLayoutTests {
 
     static let metrics = Layout.Metrics(tileGap: 8, labelGap: 8, sourceGap: 8, rowGap: 4, chipPaddingX: 4, chipPaddingY: 2, chipGap: 4, unicodeNameLines: 2,
                                         headingHeight: 20, rowHeight: 16)
-    static let labels = Layout.Labels(unicode: "Unicode", english: "英語", readings: "読み", shortcodes: "ショートコード", codePoints: "コードポイント",
-                                      more: { "+\($0)" })
+    static let labels = Layout.Labels(unicode: "Unicode", english: "英語", readings: "読み", onReadings: "音読み", kunReadings: "訓読み",
+                                      shortcodes: "ショートコード", codePoints: "コードポイント", more: { "+\($0)" })
     static let pinWidth = 28.0
     static let pinIconSize = 14.0
 

@@ -4,12 +4,17 @@ import Testing
 
 @Suite("利用者が変えた表の変換中の → を候補の先の枝へ移るキーに替える設定の引き上げ(バージョン 20 → 21)")
 struct BranchKeyCustomUpgradeTests {
-    /// そのバージョンで保存した表を読み込んだときの表
+    /// そのバージョンで保存した表を読み込んだときの表．あとのバージョン(22)で足す漢字のパレットのキーは，渡した表に無ければ除いて返す
+    /// (ここではバージョン 21 までの引き上げを確かめる)
     private func upgraded(_ keymap: Keymap, from version: Int = 20) throws -> Keymap {
         var object = try SettingsCoding.object(of: Settings())
         object["keymap"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(keymap))
         object[SettingsSchema.versionKey] = .number(Double(version))
-        return try SettingsCoding.decode(JSONEncoder().encode(JSONValue.object(object))).keymap
+        var result = try SettingsCoding.decode(JSONEncoder().encode(JSONValue.object(object))).keymap
+        if !keymap.entries.contains(where: { $0.command == .kanjiPalette }) {
+            result.entries.removeAll { $0.command == .kanjiPalette }
+        }
+        return result
     }
 
     /// バージョン 8 までに読み込んだひな形の表．あとからひな形に足した行(変換中の Esc・F6〜F8，文節へ移るキー)が無く，→ は次の文節

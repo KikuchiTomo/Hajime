@@ -1025,7 +1025,7 @@ public final class InputSession {
     private func handlePalette(_ event: KeyEvent, palette: PaletteSession, context: InputContext) -> KeyResult {
         if let command = lookUp(event) {
             switch command {
-            case .emojiPalette, .symbolPalette, .kaomojiPalette:
+            case .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette:
                 // 開いている種類のキーで閉じ，ほかの種類のキーで切り替える
                 guard let kind = command.paletteKind, palette.kind != kind else { return KeyResult(handled: true, actions: closePalette()) }
                 return KeyResult(handled: true, actions: paletteActions(palette.perform(.mode(kind)), palette: palette))
@@ -1104,6 +1104,7 @@ public final class InputSession {
         case .emojiPalette: return KeyResult(handled: true, actions: openPalette(.emoji))
         case .symbolPalette: return KeyResult(handled: true, actions: openPalette(.symbol))
         case .kaomojiPalette: return KeyResult(handled: true, actions: openPalette(.kaomoji))
+        case .kanjiPalette: return KeyResult(handled: true, actions: openPalette(.kanji))
         case .registerWord:
             // 入力中なら見えている語と読みを登録の欄に移す(組み立て中の文字は入れずに消す)．入力していなければ入力先で選んでいる文字を使う
             guard !composition.isEmpty else {

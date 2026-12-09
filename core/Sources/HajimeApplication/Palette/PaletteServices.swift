@@ -1,14 +1,17 @@
 import Foundation
 import HajimeDomain
 
-/// パレットの表と，表から作った検索の仕組み．synonyms はかな漢字変換の候補に足す絵文字の，同じ意味の語の一覧
+/// パレットの表と，表から作った検索の仕組み．synonyms はかな漢字変換の候補に足す絵文字の，同じ意味の語の一覧．
+/// kanji は漢字のパレットの表(無ければ空で，漢字のパレットには何も並ばない)
 public struct PaletteIndex: Sendable {
     public let catalog: PaletteCatalog
     public let search: PaletteSearch
+    public let kanji: KanjiTable
 
-    public init(catalog: PaletteCatalog, synonyms: EmojiSynonyms = EmojiSynonyms()) {
+    public init(catalog: PaletteCatalog, synonyms: EmojiSynonyms = EmojiSynonyms(), kanji: KanjiTable = KanjiTable()) {
         self.catalog = catalog
         self.search = PaletteSearch(catalog: catalog, synonyms: synonyms)
+        self.kanji = kanji
     }
 }
 

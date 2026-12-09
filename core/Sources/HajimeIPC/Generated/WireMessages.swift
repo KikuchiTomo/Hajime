@@ -2146,6 +2146,7 @@ public enum WirePaletteKind: String, Sendable, Equatable, Codable, CaseIterable 
     case emoji
     case symbol
     case kaomoji
+    case kanji
 }
 
 extension WirePaletteKind: CustomStringConvertible, CustomDebugStringConvertible {
@@ -2264,8 +2265,11 @@ public struct WirePalettePreview: Sendable, Equatable, Codable {
     public var isPinned: Bool
     public var nameSource: String?
     public var englishNameSource: String?
+    public var onReadings: [String]?
+    public var kunReadings: [String]?
+    public var canPin: Bool?
 
-    public init(text: String, japaneseName: String, englishName: String, shortcodes: [String], readings: [String], codePoints: String, isPinned: Bool, nameSource: String? = nil, englishNameSource: String? = nil) {
+    public init(text: String, japaneseName: String, englishName: String, shortcodes: [String], readings: [String], codePoints: String, isPinned: Bool, nameSource: String? = nil, englishNameSource: String? = nil, onReadings: [String]? = nil, kunReadings: [String]? = nil, canPin: Bool? = nil) {
         self.text = text
         self.japaneseName = japaneseName
         self.englishName = englishName
@@ -2275,6 +2279,9 @@ public struct WirePalettePreview: Sendable, Equatable, Codable {
         self.isPinned = isPinned
         self.nameSource = nameSource
         self.englishNameSource = englishNameSource
+        self.onReadings = onReadings
+        self.kunReadings = kunReadings
+        self.canPin = canPin
     }
 }
 

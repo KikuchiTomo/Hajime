@@ -308,8 +308,9 @@ public final class FakeEmoji: EmojiLooking {
 public final class FakePaletteCatalog: PaletteCatalogProviding {
     public var index: PaletteIndex?
 
-    public init(_ text: String) {
-        self.index = PaletteIndex(catalog: PaletteCatalog(text: text))
+    /// kanji は漢字のパレットの表(data/palette/kanji.tsv の形)
+    public init(_ text: String, kanji: String = "") {
+        self.index = PaletteIndex(catalog: PaletteCatalog(text: text), kanji: KanjiTable(text: kanji))
     }
 }
 

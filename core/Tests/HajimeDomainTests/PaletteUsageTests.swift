@@ -131,25 +131,33 @@ struct PaletteUsageTests {
         #expect(usage.frequentRows.values.joined().isEmpty)
     }
 
-    @Test("よく使う行はマスの形ごとに持ち，その形の文字だけを入れる．前の形の行も読める")
-    func frequentRowsByShape() throws {
+    @Test("よく使う行は種類の仲間ごとに持ち，その仲間の文字だけを入れる．前の形の行も読める")
+    func frequentRowsByFamily() throws {
         var usage = PaletteUsage()
         usage.record("👍", at: start)
         usage.record("(^o^)", at: start)
         usage.record("(^o^)", at: start)
         let isKaomoji: (String) -> Bool = { $0.hasPrefix("(") }
         #expect(usage.refreshFrequentRow(count: 3, at: start, accepting: { !isKaomoji($0) }) == ["👍"])
-        #expect(usage.refreshFrequentRow(count: 3, at: start, shape: .wide, accepting: isKaomoji) == ["(^o^)"])
-        #expect(usage.frequentRows == [.square: ["👍"], .wide: ["(^o^)"]])
+        #expect(usage.refreshFrequentRow(count: 3, at: start, family: .kaomoji, accepting: isKaomoji) == ["(^o^)"])
+        #expect(usage.frequentRows == [.pictograph: ["👍"], .kaomoji: ["(^o^)"]])
+        // 漢字は絵文字と同じ四角いマスでも，別の行に持つ
+        usage.record("鯖", at: start)
+        #expect(usage.refreshFrequentRow(count: 3, at: start, family: .kanji, accepting: { $0 == "鯖" }) == ["鯖"])
+        #expect(usage.frequentRows == [.pictograph: ["👍"], .kaomoji: ["(^o^)"], .kanji: ["鯖"]])
         let data = try JSONEncoder().encode(usage)
         #expect(try JSONDecoder().decode(PaletteUsage.self, from: data) == usage)
         usage.forget("(^o^)")
-        #expect(usage.frequentRows == [.square: ["👍"]])
+        usage.forget("鯖")
+        #expect(usage.frequentRows == [.pictograph: ["👍"]])
 
-        // 顔文字を足す前の履歴(四角いマスの行だけ)も読める
+        // 顔文字と漢字を足す前の履歴(絵文字と記号の行だけ)も読める
         let old = try JSONDecoder().decode(PaletteUsage.self, from: Data(#"{"frequentRow": ["👍"], "lastKind": "kaomoji"}"#.utf8))
-        #expect(old.frequentRows == [.square: ["👍"]])
+        #expect(old.frequentRows == [.pictograph: ["👍"]])
         #expect(old.lastKind == .kaomoji)
+        let kanji = try JSONDecoder().decode(PaletteUsage.self, from: Data(#"{"kanjiFrequentRow": ["鯖"], "lastKind": "kanji"}"#.utf8))
+        #expect(kanji.frequentRows == [.kanji: ["鯖"]])
+        #expect(kanji.lastKind == .kanji)
     }
 
     @Test("覚える文字の数を上限に収め，度合いの低いものから捨てる")

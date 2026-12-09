@@ -191,7 +191,8 @@ struct BundledPaletteTests {
     @Test("絵文字・記号・顔文字のすべてのまとまりを読む")
     func everyCategory() {
         #expect(Self.catalog.items.count > 3000)
-        #expect(Self.catalog.categories == PaletteCategory.allCases)
+        // 漢字の索引(部首・画数)は漢字の表(kanji.tsv)から作るので，この表には無い
+        #expect(Self.catalog.categories == PaletteCategory.allCases.filter { $0.kind != .kanji })
         // 顔文字は 4 文字を超えるものも読む．どれにも名前と読みがある
         let kaomoji = Self.catalog.items.filter { $0.kind == .kaomoji }
         #expect(kaomoji.count > 400)
