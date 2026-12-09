@@ -75,6 +75,14 @@ public enum DefaultSettings {
     public static let minimumWordReadAsRomajiLength = 3
     /// ローマ字として読めてしまう英単語を探す最長の長さ．打鍵が止まるたびに英単語の辞書を引くので抑える
     public static let maximumWordReadAsRomajiLength = 12
+    /// 打ちかけの子音で終わる英単語(「meeting」→ めえちん + g)を，打鍵が止まったときや文の途中で英単語にする最短の長さ．
+    /// 短い語は，日本語を打っている途中(「handan」の「hand」)と偶然一致しやすい
+    public static let minimumPendingWordLength = 5
+    /// 読み全体が英語の辞書の語(「home」)のとき，日本語として変換した一覧に打ったままの英単語を置く位置(0 から数える)．
+    /// 日本語の上位 2 つのあと
+    public static let typedEnglishWordOffset = 2
+    /// 1 回の見分けで，読みの中から英単語にする語の数の上限(「filewosaveshita」の file と save)
+    public static let maximumWordsReadAsRomaji = 4
     /// ローマ字として読めてしまう英単語を英単語とみなすときに，日本語として読んだときと比べる手間(対数尤度)．
     /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
     /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする

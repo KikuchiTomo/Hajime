@@ -262,6 +262,21 @@ public struct Composition: Sendable, Equatable {
         if englishKanaEnd > ambiguity.kanaIndex { englishKanaEnd += delta }
     }
 
+    /// 読みのうち，英単語として確定させた部分の終わり(ここより後ろが，これから英単語を探す部分)
+    public var frozenReadingEnd: Int { min(frozenKanaEnd, kana.count) }
+
+    /// 最後に確定させた英単語(打ったとおりの綴りのもの)の始まりから，読みの末尾までの部分．
+    /// 英単語のすぐ後ろに続けて英字を打ったとき，合わせて長い英単語(「down」+「load」)になるかを調べるのに使う．
+    /// 確定させた英単語が無い，その後ろに別の確定させた部分がある，後ろに何も打っていないときは nil
+    public var tailFromLastFrozenWord: Tail? {
+        guard let rawKeys, let word = frozenWords.last, word.kanaEnd == frozenKanaEnd, word.rawStart + word.word.count < rawKeys.count else { return nil }
+        let resolved = Array(kana)
+        guard word.kanaEnd <= resolved.count else { return nil }
+        return Tail(keys: String(rawKeys.dropFirst(word.rawStart)), rawStart: word.rawStart, kanaStart: word.kanaStart,
+                    containsInvalidRomaji: resolved[word.kanaEnd...].contains(where: Self.isASCIILetter),
+                    startsWithUnconvertible: true, startsFreeRegion: false)
+    }
+
     /// 区切りから末尾までの部分を，長いもの(前の区切り)から順に返す．打ったキーと読みの対応が外れていたら空
     /// - Parameters:
     ///   - maximumKeyCount: 打ったキーがこの数より多い部分は返さない(nil ならすべて)

@@ -184,6 +184,7 @@ public struct WordLanguageJudge: Sendable {
     /// 3a. 読みが短い語(設定の英単語にしない文字数以下．「make」→ まけ)は，前が英語でなければ日本語．
     ///     ローマ字入力では，2 文字以下の語と，英字の語のあとによく続く日本語の語(「から」「まで」)は前が英語でも日本語
     /// 4. 英語の辞書にない語は，英字入力(自動)では日本語らしければ日本語(読みのもっともらしさ)，ローマ字入力では日本語
+    /// 4a. ローマ字入力では，英語の辞書にあって読みが日本語らしくない語(「file」→ ふぃぇ)は英語
     /// 5. 英語にも日本語にも読める語(「make」「shine」)は，前の語で見分ける(設定)．前が英語なら英語，前が日本語なら日本語
     /// 6. 手がかりが無ければ，不適切な語(「しね」)は英語にし，ほかは入力方式の主な言語にする
     public func decide(_ evidence: Evidence, context: WordLanguageContext) -> WordLanguage {
@@ -212,6 +213,10 @@ public struct WordLanguageJudge: Sendable {
                 return plausibility >= DefaultSettings.minimumJapanesePlausibilityPerCharacter ? .japanese : .english
             }
         }
+        // ローマ字入力でも，英語の辞書にあって，読みが日本語として読めない語(「file」→ ふぃぇ，「hello」→ へっぉ)は英語にする．
+        // 日本語として読める語(「make」→ まけ)は下で前の語から見分ける
+        if mode == .japaneseFirst, let plausibility = evidence.plausibilityPerCharacter,
+           plausibility < DefaultSettings.minimumJapanesePlausibilityPerCharacter { return .english }
         if settings.usesContext {
             switch context {
             case .afterEnglish: return .english

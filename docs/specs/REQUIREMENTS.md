@@ -45,6 +45,13 @@ Hajime IME が満たす要件の一覧です．機能の仕様書(`docs/specs/<i
 - 英語の混ざる読み
   - 打ったとおりの英単語(「python」)と Shift で打った英字(「IME」)は，日本語の打ち間違いの見直しに含めない．見直すのは最後の英単語より後ろの日本語だけ(`Composition.boundaryAfterEnglish`)．英単語の綴りは英単語の補正(`EnglishWordCorrector`)の受け持ち．綴りを直した英単語(「sride」→「bride」)は日本語の打ち間違いを取り違えたことがあるので，見直しで読み直せるようにしておく
   - ローマ字として読めてしまう英単語(「gitwotukau」の「git」)は，英単語の終わりがローマ字の綴りの途中にかかり，後ろが助詞や「する」「です」で始まり，後ろだけを日本語として読んだもっともらしさから `DefaultSettings.wordReadAsRomajiCost` を引いても全体を日本語として読むより高いときに英単語にする(`TypoCorrectionRule.readsAsEnglish`)．「kitto」(きっと)・「kite」(来て)は日本語のまま．辞書を引く回数を抑えるため，ローマ字として読める部分は打鍵が止まったときと変換・確定の前にだけ調べ，読めない並びを含む部分(「react」+「wo」)は打鍵ごとに調べる．打鍵が止まったところが語の終わりとは限らない(「めちゃくちゃ」の `metyaku` で止まると「met」+「やく」に見える)ので，止まったときに英単語にした語は，続きを打ったあと(次に止まったときか変換・確定の前)に，英単語にする前の読みに続きを足して 1 回だけ見分け直し，英単語と見分けなければ日本語に戻す(`EnglishWordCorrector.freezeWordReadAsRomaji`)
+  - 英単語の綴りをそのまま打ったとき(`EnglishWordCorrector`)
+    - 子音で終わる英単語(「window」「meeting」「email」)は，最後のキーが打ちかけのローマ字として残る(うぃんど + w)．打っているあいだは英単語か日本語の途中かを決められないので，変換・確定の前と打鍵が止まったときに，打ちかけまで含めた並びが英語の辞書の語なら英単語にする．日本語を打っている途中で止まっただけのこと(「handan」の「hand」)もあるので，読みの先頭から始まる語は変換・確定の前なら `DefaultSettings.minimumWordReadAsRomajiLength` 文字から，ローマ字として読めない並びを含む語(「test」)は `minimumCorrectionLength` 文字から，打鍵が止まっただけのときと文の途中の語は `minimumPendingWordLength` 文字からにする．止まったときに英単語にした語は，続きを打って日本語になったら戻す(「sugar」+「u」→ すがる)
+    - ローマ字として読めても日本語として読めない英単語(「file」→ ふぃぇ，「hello」→ へっぉ，「save」→ さヴぇ)は，英語の辞書にあって，読みのもっともらしさが 1 文字あたり `DefaultSettings.minimumJapanesePlausibilityPerCharacter` に届かなければ，打鍵が止まったときと変換・確定の前に英単語にする(前が日本語でも)．文の途中の語(「filewosaveshita」→ fileをsaveした)も，後ろが助詞などで始まれば英単語にし，1 文にいくつあっても前から順に英単語にする(`DefaultSettings.maximumWordsReadAsRomaji` 個まで)．日本語として読める語(「make」→ まけ，「home」→ ほめ)は今までどおり日本語にし，変換の一覧の 3 番目(`typedEnglishWordOffset`)に打ったままの英単語を出す
+    - 文の途中から末尾までがローマ字として読めない英単語になっているとき(「kyouhagoogle」)は，英単語の始まりを，その前の読みがいちばん日本語らしくなるところにする(きょうは + google．きょうはご + ogle にしない．「konotable」は この + table)
+    - 英単語は続きがかなになったところで確定させるので，長い英単語の頭が先に英単語になることがある．続けて打った英字まで合わせて英語の辞書の語になれば，長い英単語にする(「down」+「load」，「intern」+「et」)．綴りの誤りとして直したのが長い英単語の途中だったとき(「sche」→ ache)も，打ち終えた英単語(schedule)に替える
+    - 英単語に続けた打ちかけの子音は，英単語の続きとして延ばす(「python」+「s」)が，その子音が日本語の頭だったら(「google」+「de」)延ばす前に戻す．英単語に続けた「n」(「windows」+「no」)は助詞の打ちかけとみなし，綴りの誤り(windowsn → windows)にしない
+    - 2026-12-09 の確認(Linux，英語の辞書は Hunspell，`hajime-playground`): 「window」「meeting」「schedule」「file」「email」「download」「hello」「okay」「internet」「test」「monitor」「keyboard」が英単語になり(直す前は computer・apple・update・google・server だけ)，「kyouhagoogledekensaku」→ 今日はGoogleで検索，「kyouhagithubnipushshita」→ 今日はGitHubにpushした，「ashitanomeetingwotsuika」→ 明日のmeetingを追加，「windowsnoupdate」→ Windowsのupdate．`--evaluate-typo` と文の変換の指標(conversion-basic 28/29・everyday 130/142・terms 80/88)は直す前と同じ
   - 分岐図では英数字の続く並びを 1 つの文節にする(`ClauseSplitter`．エンジンは英字を 1 文字ずつの語にする)．「pythonが｜すごい」「この｜IMEは」「AAAまで」
   - 評価の文に英語の混ざる文 9 文と，その打ち間違い 2 文を足した．2026-10-26 の結果: 英語の混ざる 9 文はすべて直さずに英単語のまま見せた(前は「pythongasugoi」を「ぴょんがすごい」，「gitwotukau」を「必要」に直していた)．打ち間違いの 2 文は 1 文を直し，1 文は直せなかった．もとの 83 文の結果は変わらない(誤って直した 0・正しく直した 22・示した 3)
 - 受け入れ条件
@@ -52,6 +59,7 @@ Hajime IME が満たす要件の一覧です．機能の仕様書(`docs/specs/<i
   - 英単語の補正の直後に Space を押すと，打ったままの文字列に戻る．一覧の表示では打ったままの文字列を 2 番目に出す
   - 補正の辞書と判定は端末の中だけで行う．入力した文字列を外部に送らない(`docs/dev/SECURITY-MODEL.md`)
   - 補正の強さ(オフ・英単語のみ・英単語と日本語)を設定できる
+  - 「window」と打って Enter を押すと window を確定する．「file」と打って止まると file になる．「home」を変換すると，一覧の 3 番目に home が出る
 
   - 補正は種類ごとに切れる(英単語・日本語の打ち間違い・同じキーの重なり)．直さない語句と，打った英字を決まった語句にする置き換えの決まりを設定で足せる
   - よくある読み違い(「ふいんき」→ 雰囲気)は直さず，正しい語を候補に足して「もしかして」で示す．Tab で正しい読みにする
