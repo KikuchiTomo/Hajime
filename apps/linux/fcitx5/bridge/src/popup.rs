@@ -325,6 +325,41 @@ mod tests {
     }
 
     #[test]
+    fn 入力中の読みは_候補の上に帯として描き_候補の押せる位置を下げる() {
+        let mut panel = Panel::new(None);
+        assert!(panel.supported());
+        panel.set_reduce_motion(true);
+        panel.apply(vec![candidates()]);
+        assert_eq!(panel.render(1, false), Rendered::Picture);
+        let (x, y, width, height) = panel.picture().body;
+        let middle = x as f32 + width as f32 / 2.0;
+        let first = |panel: &mut Panel, top: i32, height: i32| {
+            (0..height)
+                .find(|offset| panel.target_at(middle, (top + offset) as f32).is_some())
+                .unwrap()
+        };
+        let alone = first(&mut panel, y, height);
+        let picture_height = panel.picture().height;
+        panel.apply(vec![command(serde_json::json!({
+            "type": "showReading",
+            "reading": "かな",
+        }))]);
+        assert_eq!(panel.render(1, false), Rendered::Picture);
+        let (_, top, _, taller) = panel.picture().body;
+        // 本体は帯と候補の窓を合わせた範囲．1 つ目の候補は帯の分だけ下にある
+        assert_eq!(top, y);
+        assert!(taller > height);
+        assert!(panel.picture().height > picture_height);
+        let moved = first(&mut panel, top, taller);
+        assert_eq!(moved - alone, taller - height);
+        // 候補を消しても読みの帯は残り，読みを消すと隠す
+        panel.apply(vec![command(serde_json::json!({"type": "hide"}))]);
+        assert_eq!(panel.render(1, false), Rendered::Picture);
+        panel.apply(vec![command(serde_json::json!({"type": "showReading"}))]);
+        assert_eq!(panel.render(1, false), Rendered::Hidden);
+    }
+
+    #[test]
     fn panic_が起きたら受け止めて_この口を止める() {
         let mut panel = Panel::new(None);
         assert!(panel.supported());
