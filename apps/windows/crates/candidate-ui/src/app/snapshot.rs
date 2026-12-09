@@ -346,7 +346,8 @@ fn render_all(output: &Path) -> Result<()> {
             let path = output.join(format!("{kind}-{name}.png"));
             writer.write(&renderer, &scene, &measure, &path)?;
         }
-        // 絵文字と記号のパレット(R-26)．macOS の palette-emoji・palette-search・palette-flag・palette-long・palette-reduced・palette-symbol・palette-kaomoji と同じ見本
+        // 絵文字と記号のパレット(R-26)．macOS の palette-emoji・palette-search・palette-flag・palette-long・palette-reduced・palette-symbol・palette-kaomoji・
+        // palette-kanji-index・palette-kanji と同じ見本
         for (kind, panel) in [
             ("palette-emoji", palette::sample::emoji()),
             ("palette-search", palette::sample::search()),
@@ -355,6 +356,8 @@ fn render_all(output: &Path) -> Result<()> {
             ("palette-reduced", palette::sample::reduced()),
             ("palette-symbol", palette::sample::symbol()),
             ("palette-kaomoji", palette::sample::kaomoji()),
+            ("palette-kanji-index", palette::sample::kanji_index()),
+            ("palette-kanji", palette::sample::kanji()),
         ] {
             let fonts = Fonts::new(cell_size(&panel));
             let measure = renderer.measure_with(&theme, font_size, &fonts.all())?;

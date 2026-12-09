@@ -94,3 +94,53 @@ struct KaomojiKeyUpgradeTests {
         }
     }
 }
+
+@Suite("漢字のパレットを開くキーを足す設定の引き上げ(バージョン 21 → 22)")
+struct KanjiKeyUpgradeTests {
+    /// version で保存した表を読み込んだときの表
+    private func upgraded(_ keymap: Keymap, from version: Int = 21) throws -> Keymap {
+        var object = try SettingsCoding.object(of: Settings())
+        object["keymap"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(keymap))
+        object[SettingsSchema.versionKey] = .number(Double(version))
+        return try SettingsCoding.decode(JSONEncoder().encode(JSONValue.object(object))).keymap
+    }
+
+    private let kanji = KeyStroke(.character("j"), control: true, option: true)
+
+    @Test("R-26: ひな形のまま保存した表は，今のそのひな形の表にする(⌃⌥J で漢字のパレットを開く)")
+    func presets() throws {
+        for preset in KeymapPreset.allCases {
+            let previous = KanjiKeyUpgrade.previous(preset)
+            #expect(!previous.entries.contains { $0.command == .kanjiPalette })
+            #expect(previous.entries.count == preset.keymap.entries.count - 1)
+            let result = try upgraded(previous)
+            #expect(result == preset.keymap)
+            #expect(KeymapPreset.matching(result) == preset)
+            #expect(result.command(for: kanji, in: .idle) == .kanjiPalette)
+            #expect(result.command(for: kanji, in: .direct) == .kanjiPalette)
+            // ほかのコマンドのキーと重ならない
+            for state in KeymapState.concrete {
+                #expect(previous.command(for: kanji, in: state) == nil)
+            }
+        }
+    }
+
+    @Test("R-26: 変えた表には，キーが空いていれば足す．どこかの状態でキーを使っていれば変えない")
+    func custom() throws {
+        var custom = KanjiKeyUpgrade.previous(.standard)
+        custom.entries.append(KeymapEntry(.idle, KeyStroke(.henkan), .directMode))
+        #expect(try upgraded(custom).command(for: kanji, in: .composing) == .kanjiPalette)
+        var taken = KanjiKeyUpgrade.previous(.standard)
+        taken.entries.append(KeymapEntry(.converting, kanji, .backToReading))
+        let result = try upgraded(taken)
+        #expect(result.command(for: kanji, in: .converting) == .backToReading)
+        #expect(!result.entries.contains { $0.command == .kanjiPalette })
+    }
+
+    @Test("R-26: 前のバージョンのひな形の表も，今のひな形の表(漢字のキーと，変換中の → で先の枝へ移るキーを含む)になる")
+    func fromOlderVersions() throws {
+        #expect(try upgraded(BranchKeyUpgrade.previous(.standard), from: 19) == KeymapPreset.standard.keymap)
+        #expect(try upgraded(BranchKeyUpgrade.previous(.windows), from: 19) == KeymapPreset.windows.keymap)
+        #expect(try upgraded(KaomojiKeyUpgrade.previousStandard, from: 10) == KeymapPreset.standard.keymap)
+    }
+}

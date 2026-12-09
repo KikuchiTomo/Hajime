@@ -119,6 +119,9 @@ public final class InputSession {
     /// 読みの先頭の「:」から打ったキー(「:bow」)．「:」で閉じたショートコードを絵文字にするのに使う(R-26)．
     /// 打ったキーと読みが対応しなくなったら(文字のキー以外を押したら)nil にする
     private var typedShortcode: String?
+    /// 読みの先頭から打ったキー(アドレスに使う文字が続いているあいだ)．メールアドレスや URL の形になったら，打ったとおりの文字を読みにする(R-28)．
+    /// 打ったキーと読みが対応しなくなったら(文字のキー以外を押したら)nil にする
+    private var typedAddress: String?
     /// Space で変換したときに，まだ求め終わっていなかった訂正のキーの並びと左の文脈．
     /// 訂正が届いたら applyLateCorrections で変換を直す．次のキーが来たら捨てる
     private var lateCorrection: (keys: [String], leftContext: String?)?
@@ -942,7 +945,10 @@ public final class InputSession {
     private func routeJapanese(_ event: KeyEvent, command: KeymapCommand?, context: InputContext) -> KeyResult {
         // 文字のキー以外(⌫ など)を押したら，打ったキーと読みが対応しなくなるので，ショートコードを追うのをやめる
         let typesCharacter = if case .character = event.key { command == nil } else { false }
-        if !typesCharacter { typedShortcode = nil }
+        if !typesCharacter {
+            typedShortcode = nil
+            typedAddress = nil
+        }
         if context.profile == .terminal, settings.current.terminalCommands, let result = applyTerminal(event) {
             return result
         }
@@ -1049,7 +1055,7 @@ public final class InputSession {
     private func handlePalette(_ event: KeyEvent, palette: PaletteSession, context: InputContext) -> KeyResult {
         if let command = lookUp(event) {
             switch command {
-            case .emojiPalette, .symbolPalette, .kaomojiPalette:
+            case .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette:
                 // 開いている種類のキーで閉じ，ほかの種類のキーで切り替える
                 guard let kind = command.paletteKind, palette.kind != kind else { return KeyResult(handled: true, actions: closePalette()) }
                 return KeyResult(handled: true, actions: paletteActions(palette.perform(.mode(kind)), palette: palette))
@@ -1128,6 +1134,7 @@ public final class InputSession {
         case .emojiPalette: return KeyResult(handled: true, actions: openPalette(.emoji))
         case .symbolPalette: return KeyResult(handled: true, actions: openPalette(.symbol))
         case .kaomojiPalette: return KeyResult(handled: true, actions: openPalette(.kaomoji))
+        case .kanjiPalette: return KeyResult(handled: true, actions: openPalette(.kanji))
         case .registerWord:
             // 入力中なら見えている語と読みを登録の欄に移す(組み立て中の文字は入れずに消す)．入力していなければ入力先で選んでいる文字を使う
             guard !composition.isEmpty else {
@@ -1452,14 +1459,34 @@ public final class InputSession {
             return KeyResult(handled: true, actions: reset() + [.commit(emoji)])
         }
         let startsShortcode = character == ":" && !isComposing && shortcodeInputAvailable
+        let address = phase == .composing && addressInputAvailable && TypedAddress.isAddressCharacter(character)
+            ? (isComposing ? typedAddress : "").map { $0 + String(character) } : nil
+        typedAddress = nil
         let result = insertComposedCharacter(character, context: context)
         guard isComposing, phase == .composing else { return result }
+        typedAddress = address
+        if let address, TypedAddress.isAddress(address) {
+            // メールアドレスや URL の形になった．かなにせず，打ったとおりの文字を読みにする
+            composition = newComposition()
+            composition.insertLiteral(address, rawKey: nil)
+            // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する
+            heldReading = composition
+            corrector.reset()
+            readingCorrector.forgetReview()
+            alphabetRun = false
+            return KeyResult(handled: true, actions: render(context: context))
+        }
         if startsShortcode {
             typedShortcode = ":"
         } else if let tracked, PaletteSearch.Query.isShortcodeCharacter(character) {
             typedShortcode = tracked + String(character)
         }
         return result
+    }
+
+    /// 打っているキーをメールアドレスや URL として見分けるか．ローマ字入力のときだけ(かな入力のキーはかな，EN 入力は英字をそのまま入れる)
+    private var addressInputAvailable: Bool {
+        settings.current.inputStyle == .romaji && mode == .japanese
     }
 
     /// 打っているショートコードを絵文字にできるか．パレットを使う設定で，ローマ字入力のときだけ
@@ -1540,6 +1567,10 @@ public final class InputSession {
             // 読みの先頭の「-」に数字を続けたら，長音を符号にする(「-3」)
             if let digit = text.first, let sign = SymbolTable.sign(before: digit, settings: settings.current) {
                 composition.replaceLeadingLongVowel(with: sign)
+            }
+            // 数字のあいだの「/」「:」は，日付・時刻・分数の区切りにする(「2026/09/30」「12:30」)
+            if character.isNumber, let separator = SymbolTable.separatorBetweenDigits(tail: Array(composition.kana.suffix(2)), settings: settings.current) {
+                composition.replaceLastCharacter(with: separator)
             }
             composition.insertLiteral(text, rawKey: character)
         } else if let separator = SymbolTable.numberSeparator(for: character, after: previous, settings: settings.current) {
@@ -1765,7 +1796,14 @@ public final class InputSession {
             frozen = .wholeReading
         } else {
             switch corrector.freezeWordReadAsRomaji(in: &composition, tentatively: tentatively) {
-            case .frozen: frozen = .wordInReading
+            case .frozen:
+                frozen = .wordInReading
+                // 1 文に英単語がいくつもあるとき(「filewosaveshita」)は，残りも続けて探す
+                var count = 1
+                while count < DefaultSettings.maximumWordsReadAsRomaji,
+                      corrector.freezeWordReadAsRomaji(in: &composition, tentatively: tentatively) == .frozen {
+                    count += 1
+                }
             case .restored:
                 // 英単語にした語を日本語に戻した．読みが変わったので見直し直す
                 readingCorrector.forgetReview()
@@ -2053,6 +2091,7 @@ public final class InputSession {
         conversionHistory.clear()
         expandedCandidates = false
         typedShortcode = nil
+        typedAddress = nil
         heldReading = nil
         convertedFromEnglish = nil
         typedBeforeEnglishWord = nil
@@ -2196,6 +2235,13 @@ public final class InputSession {
             let index = offset < DefaultSettings.typedAlternativeCount ? min(1 + offset, candidates.count) : candidates.count
             candidates.insert(candidate, at: index)
             annotations.insert(PanelBuilder.asTypedNote, at: index)
+        }
+        // 読み全体が英語にも日本語にも読める語(「home」→ ほめ)を日本語として変換したときも，打ったままの英単語を選べるようにする．
+        // 第 1 候補は変えず，日本語の上位の候補のあとに置く
+        if corrector.active == nil, let word = corrector.typedEnglishWord(in: composition), !candidates.contains(where: { $0.text == word }) {
+            let index = min(DefaultSettings.typedEnglishWordOffset, candidates.count)
+            candidates.insert(Candidate(text: word, readingCount: whole, origin: .asTyped), at: index)
+            annotations.insert(nil, at: index)
         }
         // 英単語にした語(「demo」)を，打ったキーをローマ字として読んだかな(でも)でも変換して後ろに並べる．
         // 前の語から英語と見分けても，日本語のつもりで打ったときに選び直せるようにするため

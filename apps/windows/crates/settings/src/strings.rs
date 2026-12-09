@@ -72,6 +72,7 @@ pub mod settings {
     pub const LATEX_CONVERSION: &str = "LaTeX のコマンドに変換";
     pub const NUMBER_FORMS: &str = "数字の表記";
     pub const NUMBER_FORM_CONVERSION: &str = "数字を丸数字などに変換";
+    pub const NUMBER_FORM_GROUPED: &str = "3 桁区切り";
     pub const NUMBER_FORM_CIRCLED: &str = "丸数字";
     pub const NUMBER_FORM_PARENTHESIZED: &str = "括弧付きとピリオド付きの数字";
     pub const NUMBER_FORM_KANJI: &str = "漢数字";
@@ -899,6 +900,7 @@ pub mod keys {
         ("emojiPalette", "絵文字のパレット"),
         ("symbolPalette", "記号のパレット"),
         ("kaomojiPalette", "顔文字のパレット"),
+        ("kanjiPalette", "漢字のパレット"),
         ("registerWord", "単語の登録"),
         ("openUserDictionary", "ユーザー辞書を開く"),
         ("openMenu", "入力メニューを開く"),
@@ -982,6 +984,10 @@ pub mod keys {
         ),
         (
             "kaomojiPalette",
+            "「絵文字と記号のパレット」がオンのときに使用可能です",
+        ),
+        (
+            "kanjiPalette",
             "「絵文字と記号のパレット」がオンのときに使用可能です",
         ),
         ("reconvert", "確定した文字を再変換します"),
@@ -1119,6 +1125,7 @@ pub mod palette {
     pub const EMOJI_KEY: &str = "絵文字のパレットを開くキー";
     pub const SYMBOL_KEY: &str = "記号のパレットを開くキー";
     pub const KAOMOJI_KEY: &str = "顔文字のパレットを開くキー";
+    pub const KANJI_KEY: &str = "漢字のパレットを開くキー";
     pub const NO_KEY: &str = "なし";
     pub const CLEAR_HISTORY_NOTE: &str = "ピン留めと肌の色の設定は残ります";
     pub const OPEN_KEYS: &str = "キー設定を開く";
@@ -1263,6 +1270,7 @@ pub mod sync {
         ("showsEmojiNames", "絵文字の名前を表示"),
         ("latexConversion", "LaTeX のコマンドに変換"),
         ("numberFormConversion", "数字を丸数字などに変換"),
+        ("numberFormGrouped", "3 桁区切り"),
         ("numberFormCircled", "丸数字"),
         ("numberFormParenthesized", "括弧付きとピリオド付きの数字"),
         ("numberFormKanji", "漢数字"),

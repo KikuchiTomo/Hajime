@@ -75,6 +75,20 @@ public enum DefaultSettings {
     public static let minimumWordReadAsRomajiLength = 3
     /// ローマ字として読めてしまう英単語を探す最長の長さ．打鍵が止まるたびに英単語の辞書を引くので抑える
     public static let maximumWordReadAsRomajiLength = 12
+    /// 打ちかけの子音で終わる英単語(「meeting」→ めえちん + g)を，打鍵が止まったときや文の途中で英単語にする最短の長さ．
+    /// 短い語は，日本語を打っている途中(「handan」の「hand」)と偶然一致しやすい
+    public static let minimumPendingWordLength = 5
+    /// 読み全体が英語の辞書の語(「home」)のとき，日本語として変換した一覧に打ったままの英単語を置く位置(0 から数える)．
+    /// 日本語の上位 2 つのあと
+    public static let typedEnglishWordOffset = 2
+    /// 英語の辞書の語を，読みが日本語らしくないことから英語と見分ける読みの最短の長さ(文字)．
+    /// 1 文字の読み(「chi」→ ち)は，もっともらしさが日本語の語でも低く出るので見分けない
+    public static let minimumUnlikeJapaneseReadingLength = 2
+    /// 打ったとおりに入れるメールアドレスや URL(TypedAddress)の長さの上限と，ドメインの最後の部分(「.jp」の jp)の最短の長さ
+    public static let maximumTypedAddressLength = 200
+    public static let minimumTopLevelDomainLength = 2
+    /// 1 回の見分けで，読みの中から英単語にする語の数の上限(「filewosaveshita」の file と save)
+    public static let maximumWordsReadAsRomaji = 4
     /// ローマ字として読めてしまう英単語を英単語とみなすときに，日本語として読んだときと比べる手間(対数尤度)．
     /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
     /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする
@@ -226,6 +240,8 @@ public enum DefaultSettings {
     public static let symbolCandidateOffset = 3
     /// 丸数字・漢数字などに書き換える数の桁数の上限(NumberForms)．位付きの漢数字は「兆」の位(16 桁)まで書ける
     public static let maximumNumberFormDigits = 16
+    /// 数字を区切る桁数(NumberForms の 3 桁区切り)
+    public static let numberGroupSize = 3
     /// 読みで引いた絵文字の候補を出す位置(1 から数えた何番目か)と数(EmojiPlacement)．
     /// 分岐図の見えている枝(latticeCandidatesPerSegment)と一覧の 1 ページ目に入り，第 1 候補にはならない位置にする．
     /// 決めた根拠は操作の数の評価(R-25)．位置は 2 から，数は 1 から選べる
@@ -579,7 +595,9 @@ public enum DefaultSettings {
     public static let bundledPaletteFileName = "palette.tsv"
     /// 同梱の絵文字の同じ意味の語の一覧のファイルの名前(パレットの表と同じ場所に置く)
     public static let bundledEmojiSynonymsFileName = "emoji-synonyms.tsv"
-    /// パレットの表のファイルの大きさの上限．同梱の表は 700KB ほど．壊れた大きなファイルを読み込まないため
+    /// 同梱の漢字のパレットの表のファイルの名前(パレットの表と同じ場所に置く)
+    public static let bundledKanjiFileName = "kanji.tsv"
+    /// パレットの表のファイルの大きさの上限．同梱の表は 700KB ほど(漢字の表は 400KB ほど)．壊れた大きなファイルを読み込まないため
     public static let maximumPaletteFileBytes = 4 * 1024 * 1024
     /// パレットの表の 1 つの文字の長さの上限(Character の数)．絵文字の組み合わせも 1 文字に数える
     public static let maximumPaletteTextLength = 4

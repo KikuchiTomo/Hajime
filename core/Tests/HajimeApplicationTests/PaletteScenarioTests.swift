@@ -294,7 +294,7 @@ struct PaletteScenarioTests {
         harness.press(.tab, .control)
         harness.press(.tab, .control)
         let panel = try #require(harness.palette)
-        #expect(panel.modes.map(\.kind) == [.emoji, .symbol, .kaomoji])
+        #expect(panel.modes.map(\.kind) == [.emoji, .symbol, .kaomoji, .kanji])
         #expect(panel.modes.first { $0.isSelected }?.kind == .kaomoji)
         // 窓の幅(列の数)は変えず，1 行に 6 / 3 = 2 個の広いマスを並べる
         #expect(panel.columns == 6)
@@ -314,10 +314,12 @@ struct PaletteScenarioTests {
         #expect(harness.palette?.selection == PalettePanel.Position(row: 1, column: 0))
         harness.press(.enter)
         #expect(harness.committed == "＼(^o^)／")
-        // 前に見ていた顔文字で開き，⌃Tab で絵文字に戻る
+        // ⌃Tab で顔文字と漢字を通って絵文字に戻る
         harness.press(.character("e"), [.control, .option])
         harness.press(.tab, .control)
         harness.press(.tab, .control)
+        harness.press(.tab, .control)
+        #expect(harness.palette?.modes.first { $0.isSelected }?.kind == .kanji)
         harness.press(.tab, .control)
         #expect(harness.palette?.modes.first { $0.isSelected }?.kind == .emoji)
         #expect(harness.palette?.cellsPerRow == 6)

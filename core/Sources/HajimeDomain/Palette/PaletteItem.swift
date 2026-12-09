@@ -1,13 +1,24 @@
-/// 絵文字と記号のパレットに並べる 1 つの文字(同梱の表 data/palette/palette.tsv の 1 行)
+/// 絵文字と記号のパレットに並べる 1 つの文字(同梱の表 data/palette/palette.tsv の 1 行)．
+/// 漢字のパレットの漢字(KanjiTable)も，マス目に並べるときはこの形にする(読みは音読みと訓読み)
 public struct PaletteItem: Sendable, Equatable, Hashable {
     /// 種類．並びはパレットの種類の切り替えの順
     public enum Kind: String, Sendable, Hashable, CaseIterable {
         case emoji
         case symbol
         case kaomoji
+        case kanji
 
         /// マス目のマスの形
         public var cellShape: PaletteCellShape { self == .kaomoji ? .wide : .square }
+
+        /// ピン留め・よく使う文字・探した結果を分ける仲間
+        public var family: PaletteFamily {
+            switch self {
+            case .emoji, .symbol: .pictograph
+            case .kaomoji: .kaomoji
+            case .kanji: .kanji
+            }
+        }
     }
 
     /// 日本語の名前を定めたところ(表の「名前の出どころ」の列)
@@ -66,11 +77,20 @@ public struct PaletteItem: Sendable, Equatable, Hashable {
     public var hasSkinTones: Bool { !skinTones.isEmpty }
 }
 
-/// パレットのマスの形．顔文字は横に長いので，四角いマスをいくつかつなげた広いマスに並べる．
-/// 形の違う種類は，ピン留め・よく使う文字・探した結果でも同じマス目に混ぜない
+/// パレットのマスの形．顔文字は横に長いので，四角いマスをいくつかつなげた広いマスに並べる
 public enum PaletteCellShape: String, Sendable, Hashable, CaseIterable {
     case square
     case wide
+}
+
+/// パレットの種類の仲間．仲間の違う種類は，ピン留め・よく使う文字・探した結果でも同じマス目に混ぜない．
+/// 絵文字と記号は同じ仲間で，顔文字(マスの形が違う)と漢字(字を探す道具で，絵文字や記号とは使い方が違う)は別の仲間
+public enum PaletteFamily: String, Sendable, Hashable, CaseIterable {
+    case pictograph
+    case kaomoji
+    case kanji
+
+    public var cellShape: PaletteCellShape { self == .kaomoji ? .wide : .square }
 }
 
 /// Unicode の絵文字のバージョン(「15.1」)
@@ -112,7 +132,7 @@ public enum SkinTone: String, Sendable, Hashable, Codable, CaseIterable {
 }
 
 /// パレットのまとまり．絵文字は Unicode の絵文字のまとまり，記号は tools/palette/symbols.txt のまとまり，
-/// 顔文字は Mozc の顔文字のまとまりと読みから tools/palette/build.py が決めたまとまり．並びはパレットのタブの順
+/// 顔文字は Mozc の顔文字のまとまりと読みから tools/palette/build.py が決めたまとまり．漢字は索引の引き方(部首・画数)．並びはパレットのタブの順
 public enum PaletteCategory: String, Sendable, Hashable, Codable, CaseIterable {
     case smileys
     case people
@@ -141,12 +161,15 @@ public enum PaletteCategory: String, Sendable, Hashable, Codable, CaseIterable {
     case greeting
     case animals
     case otherFaces
+    case radicals
+    case strokeCounts
 
     public var kind: PaletteItem.Kind {
         switch self {
         case .smileys, .people, .nature, .food, .travel, .activities, .objects, .symbols, .flags: .emoji
         case .punctuation, .brackets, .arrows, .math, .letters, .units, .enclosed, .shapes, .lines, .misc: .symbol
         case .joy, .sorrow, .sweat, .anger, .surprise, .greeting, .animals, .otherFaces: .kaomoji
+        case .radicals, .strokeCounts: .kanji
         }
     }
 
@@ -180,6 +203,8 @@ public enum PaletteCategory: String, Sendable, Hashable, Codable, CaseIterable {
         case .greeting: "挨拶と動作"
         case .animals: "動物"
         case .otherFaces: "その他の顔文字"
+        case .radicals: "部首"
+        case .strokeCounts: "画数"
         }
     }
 
@@ -213,6 +238,8 @@ public enum PaletteCategory: String, Sendable, Hashable, Codable, CaseIterable {
         case .greeting: "ﾉｼ"
         case .animals: "ΦωΦ"
         case .otherFaces: "☆彡"
+        case .radicals: "部"
+        case .strokeCounts: "画"
         }
     }
 }

@@ -68,6 +68,7 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
         anywhere\tCtrl Option e\temojiPalette
         anywhere\tCtrl Option k\tsymbolPalette
         anywhere\tCtrl Option f\tkaomojiPalette
+        anywhere\tCtrl Option j\tkanjiPalette
         anywhere\tCtrl F7\tregisterWord
         anywhere\tCtrl F10\topenMenu
         anywhere\tCtrl Henkan\topenMenu

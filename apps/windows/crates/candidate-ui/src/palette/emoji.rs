@@ -37,14 +37,15 @@ pub fn with_skin_tone(base: char, tone: SkinTone) -> String {
     std::iter::once(base).chain(modifier).collect()
 }
 
-/// 絵文字の書体で描く文字か．絵文字の表示を持つ文字(U+FE0F を含むものを含む)と，組み合わせの絵文字(macOS と同じ決まり)
+/// 絵文字の書体で描く文字か．絵文字の表示を持つ文字(U+FE0F を含むものを含む)と，組み合わせの絵文字(macOS と同じ決まり)．
+/// 英数字だけの文字(漢字の索引の画数「12」)は，数字が絵文字にもなる字でも絵文字にしない
 pub fn is_emoji(text: &str) -> bool {
     let Some(first) = text.chars().next() else {
         return false;
     };
     presents_as_emoji(first)
         || text.contains(EMOJI_VARIATION)
-        || text.chars().nth(1).is_some() && is_emoji_character(first)
+        || text.chars().nth(1).is_some() && is_emoji_character(first) && !text.is_ascii()
 }
 
 /// 既定で絵文字として表示する字(Unicode の Emoji_Presentation)
@@ -205,7 +206,9 @@ mod tests {
 
     #[test]
     fn 記号は候補の書体で描く() {
-        for text in ["→", "★", "※", "℃", "①", "⇒", "〒", "↔", "", "あ"] {
+        for text in [
+            "→", "★", "※", "℃", "①", "⇒", "〒", "↔", "", "あ", "鯖", "7", "12",
+        ] {
             assert!(!is_emoji(text), "{text}");
         }
     }

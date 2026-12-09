@@ -51,3 +51,28 @@ extension PalettePanel.Preview {
         return Array(unique.prefix(DefaultSettings.palettePreviewReadings))
     }
 }
+
+extension PalettePanel.Preview {
+    /// 選んでいる漢字の説明．見出しに部首と部首を除いた画数(「魚部 8 画」)を出して総画数を添え，表に音読み(カタカナ)・訓読み・コードポイントを出す．
+    /// 読みは設定の「読み」，コードポイントは設定の「コードポイント」に従う
+    public init(kanji: Kanji, radical: KanjiRadical?, fields: PalettePanel.PreviewFields, isPinned: Bool) {
+        let place = [radical.map { PaletteStrings.radical($0.text) }, PaletteStrings.strokes(kanji.residualStrokes)].compactMap { $0 }
+        self.init(
+            text: kanji.text, name: place.joined(separator: " "), nameSource: PaletteStrings.totalStrokes(kanji.strokes),
+            codePoints: fields.codePoints ? kanji.text.unicodeScalars.map { "U+" + String($0.value, radix: 16, uppercase: true) } : [],
+            onReadings: fields.readings ? kanji.onReadings.map(KanaWidth.katakana(from:)) : [],
+            kunReadings: fields.readings ? kanji.kunReadings : [],
+            isPinned: isPinned)
+    }
+
+    /// 選んでいる索引のマス(部首)の説明．見出しに部首の名前(「水部」)と別の形(氵)を出して部首の画数を添え，表に名前の読みを出す
+    public init(radical: KanjiRadical, fields: PalettePanel.PreviewFields) {
+        self.init(text: radical.text, name: ([PaletteStrings.radical(radical.text)] + radical.variants).joined(separator: " "),
+                  nameSource: PaletteStrings.strokes(radical.strokes), readings: fields.readings ? radical.names : [], canPin: false)
+    }
+
+    /// 選んでいる索引のマス(総画数)の説明．見出しに画数を出し，その画数の漢字の数を添える
+    public init(strokeCount: Int, kanjiCount: Int) {
+        self.init(text: String(strokeCount), name: PaletteStrings.strokes(strokeCount), nameSource: PaletteStrings.kanjiCount(kanjiCount), canPin: false)
+    }
+}

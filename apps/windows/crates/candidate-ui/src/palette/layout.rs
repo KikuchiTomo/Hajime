@@ -10,9 +10,12 @@
 //! - まとまりのあいだ(探す欄と種類の切り替え，タブとマスの見出し，マス目とスクロールの位置の線)は group-gap，
 //!   まとまりの中(マスの見出しとマス目)は item-gap
 //! - 中身の右の端は 1 か所(探す欄・種類の切り替え・区切りの線・スクロールの位置の線・肌の色のボタンの右の端)
+//! - 種類の切り替えが広くて探す欄が入らないとき(列の数とマスの小さい設定)は，探す欄に部品の高さ(control-height)の幅を残し，
+//!   切り替えのそれぞれを同じ割合で詰める(fitting_modes)
 //!
 //! 窓の大きさは列数・行数・マスの大きさ・説明に出す項目の設定と種類で決め，選んでいる文字では変えない．
-//! 説明の欄は種類ごとに出る行の分の高さにし，いちばん高い種類(絵文字)との差は，core がマス目の行に回す(visible_rows に足してある)．
+//! 説明の欄は種類ごとに出る行の分の高さにし，いちばん高い種類(preview::window_height．ふつうは絵文字)との差は，core がマス目の行に回す
+//! (visible_rows に足してある)．
 //! 回しきれない端の高さは余白に回さず，窓をその分だけ低くする．区切りの線の上と下はどの種類でも同じ
 
 use super::emoji::SKIN_TONES;
@@ -197,6 +200,15 @@ pub fn visible_selection(panel: &PalettePanel) -> Option<&PalettePosition> {
     })
 }
 
+/// 選んでいる文字をピン留めできるか．説明が無いときと，漢字の索引のマス(入れる文字ではない)は留められないので，
+/// ピン留めのボタンを出さず，押しても何もしない
+pub fn can_pin(panel: &PalettePanel) -> bool {
+    panel
+        .preview
+        .as_ref()
+        .is_some_and(|preview| preview.can_pin != Some(false))
+}
+
 /// 今の種類(選んでいる種類の切り替え．無ければ絵文字)
 pub fn kind(panel: &PalettePanel) -> PaletteKind {
     panel
@@ -206,7 +218,20 @@ pub fn kind(panel: &PalettePanel) -> PaletteKind {
         .map_or(PaletteKind::Emoji, |mode| mode.kind)
 }
 
-/// 今の種類のマス目に回す行の数．説明の欄がいちばん高い種類(絵文字)より低い分を，マスの一辺で割って切り捨てる
+/// 種類の切り替えのそれぞれの幅．合わせた幅が available を超えるなら，同じ割合で詰める(文字の左右の余白が狭くなる．
+/// core の PaletteWindowLayout.fittingModes)
+pub fn fitting_modes(widths: Vec<f32>, available: f32) -> Vec<f32> {
+    let total: f32 = widths.iter().sum();
+    if total <= available || total <= 0.0 {
+        return widths;
+    }
+    widths
+        .into_iter()
+        .map(|width| (width * available.max(0.0) / total).floor())
+        .collect()
+}
+
+/// 今の種類のマス目に回す行の数．説明の欄がいちばん高い種類(ふつうは絵文字)より低い分を，マスの一辺で割って切り捨てる
 /// (core の PaletteWindowLayout.extraRows．core が visible_rows に足して送る．見本を作るときに使う)
 pub fn extra_rows(preview_height: f32, window_preview_height: f32, cell: f32) -> u32 {
     if cell <= 0.0 {
@@ -305,6 +330,7 @@ impl Layout {
                 (measure.width(&mode.title, fonts.mode) + palette::CONTROL_PADDING_X * 2.0).ceil()
             })
             .collect();
+        let mode_widths = fitting_modes(mode_widths, content_width - palette::GROUP_GAP - control);
         let modes_width: f32 = mode_widths.iter().sum();
         let mut x = content.max_x() - modes_width;
         let modes = mode_widths
@@ -474,7 +500,7 @@ impl Layout {
             return Some(PaletteTarget::SkinToneButton);
         }
         match self.preview {
-            Some(preview) if panel.preview.is_some() && contains(&self.pin(preview), x, y) => {
+            Some(preview) if can_pin(panel) && contains(&self.pin(preview), x, y) => {
                 Some(PaletteTarget::Pin)
             }
             _ => None,
@@ -657,9 +683,94 @@ mod tests {
     }
 
     #[test]
+    fn 漢字は四角いマスに並べ_説明の欄が低い分の_1_行をマス目に回す() {
+        for name in ["automatic", "platinum", "desk"] {
+            let emoji = layout(&sample::emoji(), name);
+            for panel in [sample::kanji_index(), sample::kanji()] {
+                let kanji = layout(&panel, name);
+                assert_eq!(kanji.kind, PaletteKind::Kanji, "{name}");
+                assert!(!kanji.wide, "{name}");
+                assert_eq!(kanji.cell_width, kanji.cell, "{name}");
+                assert_eq!(kanji.modes.len(), 4, "{name}");
+                // 説明の欄(見出し・音読み・訓読み・コードポイント)は絵文字より 36 低い．ちょうど 1 行をマス目に回し，窓の大きさは絵文字と同じ
+                assert_eq!(kanji.grid.height, emoji.grid.height + 36.0, "{name}");
+                assert_eq!(
+                    (kanji.width, kanji.height),
+                    (emoji.width, emoji.height),
+                    "{name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn 漢字の索引のマスはピン留めのボタンを押せない() {
+        let index = sample::kanji_index();
+        let placed = layout(&index, "automatic");
+        let pin = placed.pin(placed.preview.unwrap());
+        assert!(!can_pin(&index));
+        assert_eq!(placed.target(&index, pin.mid_x(), pin.mid_y(), false), None);
+        // 索引のマスを押すと，マスの位置を返す(その部首の漢字へ進むのは core)
+        let cell = placed.cell_frame(1, 2);
+        assert_eq!(
+            placed.target(&index, cell.mid_x(), cell.mid_y(), false),
+            Some(PaletteTarget::Cell { row: 1, column: 2 })
+        );
+        // 漢字はピン留めできる
+        let kanji = sample::kanji();
+        let placed = layout(&kanji, "automatic");
+        let pin = placed.pin(placed.preview.unwrap());
+        assert!(can_pin(&kanji));
+        assert_eq!(
+            placed.target(&kanji, pin.mid_x(), pin.mid_y(), false),
+            Some(PaletteTarget::Pin)
+        );
+    }
+
+    #[test]
+    fn 列の数とマスがいちばん小さい設定でも_4_つの種類の切り替えを中身の幅に収める() {
+        // 設定で選べるいちばん小さい窓(core の DefaultSettings.paletteColumnsRange と paletteCellSizeRange の下限)
+        let narrow = PalettePanel {
+            columns: 6,
+            cell_size: 28.0,
+            ..sample::kanji_index()
+        };
+        let placed = layout(&narrow, "automatic");
+        assert_eq!(placed.modes.len(), 4);
+        // 探す欄に虫めがねの幅(部品の高さ)を残し，切り替えは探す欄と重ならず，右の端は中身の右の端
+        assert!(placed.search.width >= palette::CONTROL_HEIGHT);
+        assert!(placed.search.max_x() + palette::GROUP_GAP <= placed.modes[0].x);
+        assert_eq!(placed.modes.last().unwrap().max_x(), placed.content.max_x());
+        for (mode, frame) in narrow.modes.iter().zip(&placed.modes) {
+            // 詰めるのは左右の余白だけで，字は切れない
+            let text = Fixed.width(&mode.title, placed.fonts.mode);
+            assert!(frame.width >= text, "{}", mode.title);
+            assert!(frame.width < text + palette::CONTROL_PADDING_X * 2.0);
+        }
+        // 幅に余裕があれば詰めない
+        let panel = sample::kanji_index();
+        let placed = layout(&panel, "automatic");
+        for (mode, frame) in panel.modes.iter().zip(&placed.modes) {
+            assert_eq!(
+                frame.width,
+                Fixed.width(&mode.title, placed.fonts.mode) + palette::CONTROL_PADDING_X * 2.0
+            );
+        }
+        assert_eq!(fitting_modes(vec![52.0, 40.0], 92.0), [52.0, 40.0]);
+        assert_eq!(fitting_modes(vec![50.0, 50.0], 61.0), [30.0, 30.0]);
+        assert_eq!(fitting_modes(vec![50.0, 50.0], -4.0), [0.0, 0.0]);
+    }
+
+    #[test]
     fn 窓の内側の余白は上下左右とも同じで_中身の右の端は_1_か所にそろう() {
         for name in ["automatic", "platinum", "desk"] {
-            for panel in [sample::emoji(), sample::symbol(), sample::kaomoji()] {
+            for panel in [
+                sample::emoji(),
+                sample::symbol(),
+                sample::kaomoji(),
+                sample::kanji_index(),
+                sample::kanji(),
+            ] {
                 let layout = layout(&panel, name);
                 let top = layout.search.y - layout.body.y;
                 let left = layout.content.x - layout.body.x;
@@ -683,7 +794,13 @@ mod tests {
     #[test]
     fn 区切りの線の上と下の間隔は同じ() {
         for name in ["automatic", "platinum", "desk"] {
-            for panel in [sample::emoji(), sample::symbol(), sample::kaomoji()] {
+            for panel in [
+                sample::emoji(),
+                sample::symbol(),
+                sample::kaomoji(),
+                sample::kanji_index(),
+                sample::kanji(),
+            ] {
                 let layout = layout(&panel, name);
                 let preview = layout.preview.unwrap();
                 let line = candidate::FRAME_WIDTH;

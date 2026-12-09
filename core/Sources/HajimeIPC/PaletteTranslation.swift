@@ -33,6 +33,7 @@ extension WirePaletteKind {
         case .emoji: self = .emoji
         case .symbol: self = .symbol
         case .kaomoji: self = .kaomoji
+        case .kanji: self = .kanji
         }
     }
 }
@@ -43,6 +44,7 @@ extension PaletteItem.Kind {
         case .emoji: self = .emoji
         case .symbol: self = .symbol
         case .kaomoji: self = .kaomoji
+        case .kanji: self = .kanji
         }
     }
 }
@@ -97,7 +99,10 @@ extension WirePalettePanel {
             preview: panel.preview.map {
                 WirePalettePreview(text: $0.text, japaneseName: $0.name, englishName: $0.unicodeName, shortcodes: $0.shortcodes,
                                    readings: $0.readings, codePoints: $0.codePoints.joined(separator: " "), isPinned: $0.isPinned,
-                                   nameSource: $0.nameSource, englishNameSource: $0.unicodeNameSource)
+                                   nameSource: $0.nameSource, englishNameSource: $0.unicodeNameSource,
+                                   // 漢字の読みと，ピン留めできないマスの印は，あるときだけ送る
+                                   onReadings: $0.onReadings.isEmpty ? nil : $0.onReadings, kunReadings: $0.kunReadings.isEmpty ? nil : $0.kunReadings,
+                                   canPin: $0.canPin ? nil : false)
             },
             showsPreview: panel.showsPreview,
             skinTone: WireSkinTone(panel.skinTone),

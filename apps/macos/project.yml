@@ -64,6 +64,9 @@ targets:
       # 変換の候補に足す絵文字の，同じ意味の語の一覧(R-26)．手で書く．パレットの表と同じ場所から読む
       - path: ../../data/palette/emoji-synonyms.tsv
         buildPhase: resources
+      # 漢字のパレットの表(R-26)．tools/palette/update-kanji.sh が Unicode の Unihan から作る．パレットの表と同じ場所から読む
+      - path: ../../data/palette/kanji.tsv
+        buildPhase: resources
     postBuildScripts:
       - name: 入力ソースの表示名を書く
         path: ../../tools/macos/write_input_source_names.sh

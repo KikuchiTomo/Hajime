@@ -1707,6 +1707,8 @@ fn conversion() -> Vec<Section> {
             settings::NUMBER_FORMS,
             vec![
                 Row::toggle(settings::NUMBER_FORM_CONVERSION, "numberFormConversion"),
+                Row::toggle(settings::NUMBER_FORM_GROUPED, "numberFormGrouped")
+                    .enabled_when(On("numberFormConversion")),
                 Row::toggle(settings::NUMBER_FORM_CIRCLED, "numberFormCircled")
                     .enabled_when(On("numberFormConversion")),
                 Row::toggle(
@@ -2317,6 +2319,12 @@ fn palette_page() -> Vec<Section> {
                     palette::KAOMOJI_KEY,
                     "",
                     Control::Info(Info::PaletteKeys("kaomojiPalette")),
+                )
+                .enabled_when(On("palette")),
+                Row::new(
+                    palette::KANJI_KEY,
+                    "",
+                    Control::Info(Info::PaletteKeys("kanjiPalette")),
                 )
                 .enabled_when(On("palette")),
                 Row::action(palette::OPEN_KEYS, Action::OpenKeys).enabled_when(On("palette")),

@@ -262,11 +262,31 @@ public struct Composition: Sendable, Equatable {
         if englishKanaEnd > ambiguity.kanaIndex { englishKanaEnd += delta }
     }
 
+    /// 読みのうち，英単語として確定させた部分の終わり(ここより後ろが，これから英単語を探す部分)
+    public var frozenReadingEnd: Int { min(frozenKanaEnd, kana.count) }
+
+    /// 最後に確定させた英単語(打ったとおりの綴りのもの)の始まりから，読みの末尾までの部分．
+    /// 英単語のすぐ後ろに続けて英字を打ったとき，合わせて長い英単語(「down」+「load」)になるかを調べるのに使う．
+    /// 確定させた英単語が無い，その後ろに別の確定させた部分がある，後ろに何も打っていないときは nil
+    public var tailFromLastFrozenWord: Tail? {
+        guard let rawKeys, let word = frozenWords.last, word.kanaEnd == frozenKanaEnd, word.rawStart + word.word.count < rawKeys.count else { return nil }
+        let resolved = Array(kana)
+        guard word.kanaEnd <= resolved.count else { return nil }
+        return Tail(keys: String(rawKeys.dropFirst(word.rawStart)), rawStart: word.rawStart, kanaStart: word.kanaStart,
+                    containsInvalidRomaji: resolved[word.kanaEnd...].contains(where: Self.isASCIILetter),
+                    startsWithUnconvertible: true, startsFreeRegion: false)
+    }
+
+    /// 最後に確定させた英単語の文字数(tailFromLastFrozenWord の先頭の何文字がその語か)．無ければ nil
+    public var lastFrozenWordLength: Int? {
+        tailFromLastFrozenWord == nil ? nil : frozenWords.last?.word.count
+    }
+
     /// 区切りから末尾までの部分を，長いもの(前の区切り)から順に返す．打ったキーと読みの対応が外れていたら空
     /// - Parameters:
     ///   - maximumKeyCount: 打ったキーがこの数より多い部分は返さない(nil ならすべて)
     ///   - requiresInvalidRomaji: ローマ字として読めない並びを含む部分だけを返す
-    ///   - requiresLowercaseLetters: 打ったキーが英小文字だけの部分だけを返す
+    ///   - requiresLowercaseLetters: 打ったキーが英小文字だけの部分と，先頭だけが大文字で残りが英小文字の部分(「Android」)だけを返す
     ///
     /// 絞り込みは，使う側が返ってきた部分をあとから同じ条件で選ぶのと同じ結果になる．長い読みでは区切りが多く，
     /// 区切りごとに末尾までのキーを文字列にすると読みの長さの 2 乗の手間になるので，要らない部分は文字列を作る前に除く
@@ -294,7 +314,8 @@ public struct Composition: Sendable, Equatable {
             if let maximumKeyCount, keys.count - boundary.rawCount > maximumKeyCount { return nil }
             let containsInvalidRomaji = invalidFrom[boundary.kanaCount]
             if requiresInvalidRomaji, !containsInvalidRomaji { return nil }
-            if requiresLowercaseLetters, !lowercaseFrom[boundary.rawCount] { return nil }
+            if requiresLowercaseLetters, !lowercaseFrom[boundary.rawCount],
+               !(Self.isASCIILetter(keys[boundary.rawCount]) && lowercaseFrom[boundary.rawCount + 1]) { return nil }
             return Tail(
                 keys: String(keys[boundary.rawCount...]),
                 rawStart: boundary.rawCount,
@@ -426,6 +447,16 @@ public struct Composition: Sendable, Equatable {
     public mutating func replaceLeadingLongVowel(with text: String) -> Bool {
         guard kana == "ー", pending.isEmpty, rawKeys == "-" else { return false }
         kana = text
+        return true
+    }
+
+    /// 読みの末尾の 1 文字(記号)を text に置き換える．数字のあいだの「/」「:」を，続く数字を打ったときに置き換えるのに使う(SymbolTable.separatorBetweenDigits)．
+    /// 打ちかけのローマ字があるとき，text が 1 文字でないときは置き換えない．置き換えたら true
+    @discardableResult
+    public mutating func replaceLastCharacter(with text: String) -> Bool {
+        guard pending.isEmpty, !kana.isEmpty, text.count == 1 else { return false }
+        kana.removeLast()
+        kana += text
         return true
     }
 

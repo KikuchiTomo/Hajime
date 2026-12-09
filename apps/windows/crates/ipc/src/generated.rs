@@ -2067,6 +2067,7 @@ pub enum PaletteKind {
     Emoji,
     Symbol,
     Kaomoji,
+    Kanji,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -2191,6 +2192,15 @@ pub struct PalettePreview {
     #[serde(rename = "englishNameSource")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub english_name_source: Option<String>,
+    #[serde(rename = "onReadings")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_readings: Option<Vec<String>>,
+    #[serde(rename = "kunReadings")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kun_readings: Option<Vec<String>>,
+    #[serde(rename = "canPin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_pin: Option<bool>,
 }
 
 impl fmt::Debug for PalettePreview {
@@ -2205,6 +2215,9 @@ impl fmt::Debug for PalettePreview {
             .field("isPinned", &self.is_pinned)
             .field("nameSource", &REDACTED)
             .field("englishNameSource", &REDACTED)
+            .field("onReadings", &REDACTED)
+            .field("kunReadings", &REDACTED)
+            .field("canPin", &self.can_pin)
             .finish()
     }
 }

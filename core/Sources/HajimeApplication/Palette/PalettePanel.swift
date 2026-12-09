@@ -2,9 +2,10 @@ import HajimeDomain
 
 /// パレットの窓に出す内容(R-26)．描く側はこれをそのまま描き，判断はしない．
 ///
-/// 窓は上から，探す欄・種類の切り替え(絵文字・記号・顔文字)・まとまりのタブ・見出し・文字のマス目・選んでいる文字の説明・キーの案内．
+/// 窓は上から，探す欄・種類の切り替え(絵文字・記号・顔文字・漢字)・まとまりのタブ・見出し・文字のマス目・選んでいる文字の説明・キーの案内．
 /// マス目は見えている行だけを渡す．全体の行の数と先頭の行の位置で，描く側はスクロールバーを描く．
-/// 顔文字は横に長いので，1 行に cellsPerRow 個の広いマスを，マス目の幅(columns 個の四角いマスの幅)に等しく並べる
+/// 顔文字は横に長いので，1 行に cellsPerRow 個の広いマスを，マス目の幅(columns 個の四角いマスの幅)に等しく並べる．
+/// 漢字は，探す欄が空のあいだは部首と画数の索引のマスを並べ，索引のマスを選ぶとその部首・画数の漢字のマス目に替える(PaletteKanjiBrowser)
 public struct PalettePanel: Sendable, Equatable {
     /// 種類の切り替えの 1 つ
     public struct Mode: Sendable, Equatable {
@@ -96,10 +97,16 @@ public struct PalettePanel: Sendable, Equatable {
         public var shortcodes: [String]
         /// 「U+1F647」の形を 1 つの符号位置ごとに．顔文字は並べても長いだけなので空
         public var codePoints: [String]
+        /// 漢字の音読み(カタカナ)と訓読み(ひらがな)．漢字のほかは空
+        public var onReadings: [String]
+        public var kunReadings: [String]
         public var isPinned: Bool
+        /// ピン留めできるか．漢字の索引のマス(部首・画数)は入れる文字ではないので留められない．描く側はピン留めのボタンを出さない
+        public var canPin: Bool
 
         public init(text: String, name: String, nameSource: String? = nil, unicodeName: String = "", unicodeNameSource: String? = nil,
-                    readings: [String] = [], shortcodes: [String] = [], codePoints: [String] = [], isPinned: Bool = false) {
+                    readings: [String] = [], shortcodes: [String] = [], codePoints: [String] = [], onReadings: [String] = [],
+                    kunReadings: [String] = [], isPinned: Bool = false, canPin: Bool = true) {
             self.text = text
             self.name = name
             self.nameSource = nameSource
@@ -108,7 +115,10 @@ public struct PalettePanel: Sendable, Equatable {
             self.readings = readings
             self.shortcodes = shortcodes
             self.codePoints = codePoints
+            self.onReadings = onReadings
+            self.kunReadings = kunReadings
             self.isPinned = isPinned
+            self.canPin = canPin
         }
     }
 
@@ -269,31 +279,57 @@ extension PalettePanel: CustomStringConvertible, CustomDebugStringConvertible {
     public var debugDescription: String { description }
 }
 
+/// パレットのマスに置くもの
+public enum PaletteEntry: Sendable, Equatable {
+    /// 入れる文字
+    case item(PaletteItem)
+    /// 漢字の索引のマス．選ぶとその部首の漢字のマス目へ進む
+    case radical(KanjiRadical)
+    /// 漢字の索引のマス．選ぶとその総画数の漢字のマス目へ進む
+    case strokeCount(Int)
+
+    /// 入れる文字．索引のマスは nil
+    public var item: PaletteItem? {
+        if case .item(let item) = self { return item }
+        return nil
+    }
+}
+
 /// パレットのマス目のまとまり．ピン留め・よく使う文字・表のまとまり・探した結果
 public struct PaletteSection: Sendable, Equatable {
+    /// まとまりの種類．タブはこの種類ごとに 1 つ．漢字は 1 つの種類(部首・画数)の中に，画数や部首ごとのまとまりがいくつも並ぶ
     public enum Kind: Sendable, Hashable {
         case pinned
         case frequent
         case category(PaletteCategory)
         case results
+
+        public var title: String {
+            switch self {
+            case .pinned: PaletteStrings.pinned
+            case .frequent: PaletteStrings.frequent
+            case .category(let category): category.title
+            case .results: PaletteStrings.results
+            }
+        }
     }
 
     public var kind: Kind
-    public var items: [PaletteItem]
+    public var entries: [PaletteEntry]
+    /// 同じ種類の中のまとまりの名前(「3 画」「魚部」)．種類に 1 つだけのまとまりは nil
+    public var label: String?
+
+    public init(kind: Kind, entries: [PaletteEntry], label: String? = nil) {
+        self.kind = kind
+        self.entries = entries
+        self.label = label
+    }
 
     public init(kind: Kind, items: [PaletteItem]) {
-        self.kind = kind
-        self.items = items
+        self.init(kind: kind, entries: items.map(PaletteEntry.item))
     }
 
-    public var title: String {
-        switch kind {
-        case .pinned: PaletteStrings.pinned
-        case .frequent: PaletteStrings.frequent
-        case .category(let category): category.title
-        case .results: PaletteStrings.results
-        }
-    }
+    public var title: String { label ?? kind.title }
 }
 
 /// パレットの窓をマウスで押した対象．窓の描き方を知るアプリ側が押した位置から決め，InputSession.palette に渡す
@@ -321,12 +357,14 @@ public enum PaletteStrings {
     public static let emoji = "絵文字"
     public static let symbol = "記号"
     public static let kaomoji = "顔文字"
+    public static let kanji = "漢字"
     public static let pinned = "ピン留め"
     public static let frequent = "よく使う項目"
     public static let results = "検索結果"
     public static let emojiPlaceholder = "絵文字を検索"
     public static let symbolPlaceholder = "記号を検索"
     public static let kaomojiPlaceholder = "顔文字を検索"
+    public static let kanjiPlaceholder = "読みで検索"
     public static let notFound = "見つかりません"
     public static let loading = "読み込み中…"
     public static let insert = "入力"
@@ -336,6 +374,9 @@ public enum PaletteStrings {
     public static let skinTone = "肌の色"
     public static let pin = "ピン留め"
     public static let close = "閉じる"
+    /// 漢字の索引のマスを選ぶキーの案内と，索引へ戻るキーの案内
+    public static let open = "開く"
+    public static let back = "戻る"
     /// 説明の欄で，名前を定めたところ(見出しに添える・Unicode の名前の行を見分ける)
     public static let unicodeSource = "Unicode"
     public static let cldrSource = "CLDR"
@@ -355,6 +396,7 @@ public enum PaletteStrings {
         case .emoji: emoji
         case .symbol: symbol
         case .kaomoji: kaomoji
+        case .kanji: kanji
         }
     }
 
@@ -364,8 +406,22 @@ public enum PaletteStrings {
         case .emoji: emojiPlaceholder
         case .symbol: symbolPlaceholder
         case .kaomoji: kaomojiPlaceholder
+        case .kanji: kanjiPlaceholder
         }
     }
 
     public static func resultCount(_ count: Int) -> String { "\(count) 件" }
+
+    /// 画数(「12 画」)．漢字の索引のまとまりと，総画数のマスの読み上げに使う
+    public static func strokes(_ count: Int) -> String { "\(count) 画" }
+    /// 部首の名前(「魚部」)
+    public static func radical(_ text: String) -> String { "\(text)部" }
+    /// 部首を除いた画数(「部首内 8 画」)．部首の漢字のマス目のまとまりに使う
+    public static func residualStrokes(_ count: Int) -> String { "部首内 \(count) 画" }
+    /// 説明の欄の見出しに添える総画数(「総画 19 画」)
+    public static func totalStrokes(_ count: Int) -> String { "総画 \(count) 画" }
+    /// 説明の欄の見出しに添える，その画数の漢字の数(「731 字」)
+    public static func kanjiCount(_ count: Int) -> String { "\(count) 字" }
+    /// 見出しで，場所とまとまりの名前をつなぐ(「魚部　部首内 8 画」)
+    public static func heading(_ place: String, _ section: String) -> String { place + "　" + section }
 }

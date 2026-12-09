@@ -628,6 +628,10 @@ impl Drawing<'_> {
         for part in placed.parts {
             self.preview_part(part);
         }
+        // 漢字の索引のマスは入れる文字ではないので，ピン留めのボタンを出さない
+        if shown.can_pin == Some(false) {
+            return;
+        }
         let (glyph, color) = if shown.is_pinned {
             (glyph::PIN_FILL, theme.selection)
         } else {
@@ -1306,6 +1310,34 @@ mod tests {
         assert!(
             texts(&pinned).contains(&(glyph::PIN_FILL.to_string(), theme("automatic").selection))
         );
+    }
+
+    #[test]
+    fn 漢字は候補の書体で描き_索引の説明にはピン留めのボタンを出さない() {
+        let (layout, scene) = draw(&sample::kanji(), "automatic", &WithIcons);
+        let fonts = fonts_of(&scene);
+        assert!(fonts.contains(&("鮪".into(), layout.fonts.cell_symbol)));
+        assert!(fonts.contains(&("鯖".into(), layout.fonts.preview_symbol)));
+        assert!(fonts.contains(&("音読み".into(), layout.fonts.label)));
+        assert!(fonts.contains(&("魚部 8 画".into(), layout.fonts.name)));
+        // タブはアイコンの無いまとまりなので，代表の文字(部・画)で描く
+        assert!(fonts.contains(&("部".into(), layout.fonts.tab_symbol)));
+        assert!(fonts.contains(&("画".into(), layout.fonts.tab_symbol)));
+        let pin = |scene: &Scene| {
+            fonts_of(scene)
+                .iter()
+                .any(|(text, _)| *text == glyph::PIN.to_string())
+        };
+        assert!(pin(&scene));
+        // 索引のマス(部首)は入れる文字ではないので，ピン留めのボタンを出さない．画数の数字も絵文字の書体にしない
+        let mut index = sample::kanji_index();
+        index.rows[0].cells[0].text = "12".into();
+        let (layout, scene) = draw(&index, "automatic", &WithIcons);
+        let fonts = fonts_of(&scene);
+        assert!(!pin(&scene));
+        assert!(fonts.contains(&("人".into(), layout.fonts.cell_symbol)));
+        assert!(fonts.contains(&("12".into(), layout.fonts.cell_symbol)));
+        assert!(fonts.contains(&("人部 亻".into(), layout.fonts.name)));
     }
 
     #[test]

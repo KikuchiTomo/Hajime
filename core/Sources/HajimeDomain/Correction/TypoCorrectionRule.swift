@@ -26,8 +26,9 @@ public struct TypoCorrectionRule: Sendable {
                 && tail.keys.count >= DefaultSettings.minimumCorrectionLength
                 && tail.keys.count <= DefaultSettings.maximumCorrectionLength
                 && tail.keys.allSatisfy { $0.isASCII && $0.isLetter }
-                // Shift を押して打った大文字は，英字として打ったもの(「konoIMEha」の IME)．綴りを直さず打ったままにする
-                && !tail.keys.contains(where: \.isUppercase)
+                // Shift を押して打った大文字は，英字として打ったもの(「konoIMEha」の IME)．綴りを直さず打ったままにする．
+                // 先頭だけを大文字にした語(「Android」)は，英語の辞書の語かどうかを調べる(綴りは直さない．EnglishWordCorrector)
+                && !tail.keys.dropFirst().contains(where: \.isUppercase)
         }
     }
 
@@ -75,6 +76,11 @@ public struct TypoCorrectionRule: Sendable {
     /// 読みが，文の中の英単語のすぐあとによく続く語で始まるか
     public static func startsLikeFollowingEnglish(_ reading: String) -> Bool {
         wordsAfterEnglish.contains(where: reading.hasPrefix)
+    }
+
+    /// 読みが，文の中の英単語のすぐあとによく続く語で始まるか，その語の頭まで打ったところか(「され」の「さ」)
+    public static func startsFollowingEnglish(_ reading: String) -> Bool {
+        !reading.isEmpty && wordsAfterEnglish.contains { reading.hasPrefix($0) || $0.hasPrefix(reading) }
     }
 
     /// 読みが，文の中の英単語のすぐあとによく続く語そのものか(「から」「まで」)

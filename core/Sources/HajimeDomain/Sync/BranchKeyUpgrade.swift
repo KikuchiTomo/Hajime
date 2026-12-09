@@ -18,8 +18,8 @@ enum BranchKeyUpgrade {
         return current
     }
 
-    /// バージョン 19 のひな形の表．今のひな形の表の，先の枝へ移るキーを次の文節に戻したもの
+    /// バージョン 19 のひな形の表．バージョン 21 のひな形の表(KanjiKeyUpgrade)の，先の枝へ移るキーを次の文節に戻したもの
     static func previous(_ preset: KeymapPreset) -> Keymap {
-        Keymap(preset.keymap.entries.map { $0.command == .enterBranch ? KeymapEntry($0.state, $0.stroke, .nextSegment) : $0 })
+        Keymap(KanjiKeyUpgrade.previous(preset).entries.map { $0.command == .enterBranch ? KeymapEntry($0.state, $0.stroke, .nextSegment) : $0 })
     }
 }

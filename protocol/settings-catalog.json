@@ -82,6 +82,7 @@
     "modeIndicatorDuration",
     "numberFormCircled",
     "numberFormConversion",
+    "numberFormGrouped",
     "numberFormKanji",
     "numberFormParenthesized",
     "numberFormRoman",
@@ -297,6 +298,12 @@
       "converting"
     ],
     "kanaStyle" : [
+      "idle",
+      "composing",
+      "converting",
+      "direct"
+    ],
+    "kanjiPalette" : [
       "idle",
       "composing",
       "converting",

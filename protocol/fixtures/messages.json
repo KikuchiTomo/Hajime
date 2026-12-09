@@ -65,6 +65,8 @@
     { "id": 36, "body": { "type": "choosePalette", "target": { "type": "skinTone", "tone": "mediumDark" } } },
     { "id": 37, "body": { "type": "choosePalette", "target": { "type": "mode", "kind": "symbol" } } },
     { "id": 39, "body": { "type": "choosePalette", "target": { "type": "mode", "kind": "kaomoji" } } },
+    { "id": 40, "body": { "type": "choosePalette", "target": { "type": "mode", "kind": "kanji" } } },
+    { "id": 41, "body": { "type": "choosePalette", "target": { "type": "tab", "section": "strokeCounts" } } },
     { "id": 38, "body": { "type": "choosePalette", "target": { "type": "close" } } },
     { "id": 21, "body": { "type": "readSync" } },
     { "id": 22, "body": { "type": "setSyncFolder", "path": "C:\\Users\\a\\OneDrive\\hajime" } },
@@ -288,6 +290,50 @@
         "cellSize": 36.5,
         "cellsPerRow": 3,
         "motion": { "selectionFrom": { "row": 0, "column": 0 }, "modeFrom": "symbol", "tabFrom": "joy", "content": "next", "opensPicker": false, "togglesPin": true }
+      },
+      "anchor": { "x": 1, "y": 2, "width": 3, "height": 4 }
+    },
+    {
+      "type": "showPalette",
+      "panel": {
+        "modes": [{ "kind": "emoji", "title": "絵文字", "isSelected": false }, { "kind": "symbol", "title": "記号", "isSelected": false }, { "kind": "kaomoji", "title": "顔文字", "isSelected": false }, { "kind": "kanji", "title": "漢字", "isSelected": true }],
+        "query": "",
+        "placeholder": "読みで検索",
+        "tabs": [{ "section": "radicals", "title": "部首", "symbol": "部", "isSelected": true }, { "section": "strokeCounts", "title": "画数", "symbol": "画", "isSelected": false }],
+        "heading": "魚部　部首内 8 画",
+        "rows": [{ "index": 0, "cells": [{ "text": "鯖", "name": "鯖 せい、さば", "isPinned": false }, { "text": "鯛", "name": "鯛 ちょう、たい", "isPinned": false }], "startsSection": true, "sectionTitle": "魚部　部首内 8 画" }],
+        "rowCount": 1,
+        "firstRow": 0,
+        "columns": 9,
+        "visibleRows": 7,
+        "selection": { "row": 0, "column": 0 },
+        "preview": { "text": "鯖", "japaneseName": "魚部 8 画", "englishName": "", "shortcodes": [], "readings": [], "codePoints": "U+9BD6", "isPinned": false, "nameSource": "総画 19 画", "onReadings": ["セイ"], "kunReadings": ["さば"] },
+        "showsPreview": true,
+        "skinTone": "none",
+        "hints": [],
+        "cellSize": 36.5,
+        "motion": { "content": "next", "opensPicker": false, "togglesPin": false }
+      },
+      "anchor": { "x": 1, "y": 2, "width": 3, "height": 4 }
+    },
+    {
+      "type": "showPalette",
+      "panel": {
+        "modes": [{ "kind": "kanji", "title": "漢字", "isSelected": true }],
+        "query": "",
+        "placeholder": "読みで検索",
+        "tabs": [],
+        "heading": "部首　11 画",
+        "rows": [{ "index": 0, "cells": [{ "text": "魚", "name": "魚部", "isPinned": false }], "startsSection": true, "sectionTitle": "部首　11 画" }],
+        "rowCount": 1,
+        "firstRow": 0,
+        "columns": 9,
+        "visibleRows": 7,
+        "preview": { "text": "魚", "japaneseName": "魚部", "englishName": "", "shortcodes": [], "readings": ["うお", "うおへん"], "codePoints": "", "isPinned": false, "nameSource": "11 画", "canPin": false },
+        "showsPreview": true,
+        "skinTone": "none",
+        "hints": [],
+        "cellSize": 28.5
       },
       "anchor": { "x": 1, "y": 2, "width": 3, "height": 4 }
     },

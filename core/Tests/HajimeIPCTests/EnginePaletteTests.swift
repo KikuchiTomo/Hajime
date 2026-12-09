@@ -26,6 +26,13 @@ struct EnginePaletteTests {
         ["kaomoji", "greeting", "m(_ _)m", "", "ぺこり", "ぺこり", "", "ぺこり|おじぎ", "", "", ""],
     ].map { $0.joined(separator: "\t") }.joined(separator: "\n")
 
+    /// 漢字のパレットの表．部首は魚だけで，漢字は 魚 と 鯖
+    private static let kanji = [
+        ["radical", "195", "11", "魚", "", "うお|うおへん"],
+        ["魚", "195", "0", "11", "ぎょ", "うお|さかな"],
+        ["鯖", "195", "8", "19", "せい", "さば"],
+    ].map { $0.joined(separator: "\t") }.joined(separator: "\n")
+
     init() {
         var initial = DefaultSettings.settings
         initial.liveConversion = false
@@ -33,7 +40,7 @@ struct EnginePaletteTests {
         initial.paletteScale = 1.2
         let settings = FakeSettings(initial)
         let sent = Box<[WireUiCommand]>([])
-        let catalog = FakePaletteCatalog(Self.table)
+        let catalog = FakePaletteCatalog(Self.table, kanji: Self.kanji)
         let usage = FakePaletteUsageStore()
         let palette = PaletteServices(catalog: catalog, usage: usage, now: { Date(timeIntervalSince1970: 1_800_000_000) }, showsSelectionInClient: false)
         self.settings = settings
@@ -233,7 +240,7 @@ struct EnginePaletteTests {
         #expect(shownPanel?.cellsPerRow == nil)
         // 開いたときは動くものが無いので送らない
         #expect(shownPanel?.motion == nil)
-        #expect(shownPanel?.modes.map(\.kind) == [.emoji, .symbol, .kaomoji])
+        #expect(shownPanel?.modes.map(\.kind) == [.emoji, .symbol, .kaomoji, .kanji])
         #expect(service.handle(WireRequest(id: 10, body: .choosePalette(target: .mode(kind: .kaomoji))), from: window).body == .done)
         _ = service.handle(WireRequest(id: 11, body: .wake(session: session, context: Self.field)), from: id)
         let panel = try #require(shownPanel)
@@ -242,6 +249,45 @@ struct EnginePaletteTests {
         #expect(panel.columns == UInt32(DefaultSettings.paletteColumns))
         #expect(panel.cellsPerRow == UInt32(DefaultSettings.paletteColumns / DefaultSettings.paletteWideCellSpan))
         #expect(panel.rows.first?.cells.map(\.text) == ["m(_ _)m"])
+    }
+
+    @Test("R-26: 漢字に切り替えると索引を送り，索引のマスを押すとその部首の漢字と，音読み・訓読みを添えた説明を送る")
+    func kanji() throws {
+        let id = connect()
+        let session = try open(id)
+        let window = connect(isCandidateWindow: true)
+        _ = openPalette(session: session, from: id)
+        #expect(service.handle(WireRequest(id: 10, body: .choosePalette(target: .mode(kind: .kanji))), from: window).body == .done)
+        _ = service.handle(WireRequest(id: 11, body: .wake(session: session, context: Self.field)), from: id)
+        let index = try #require(shownPanel)
+        #expect(index.modes.first { $0.isSelected }?.kind == .kanji)
+        #expect(index.tabs.map(\.section) == ["radicals", "strokeCounts"])
+        #expect(index.rows.map { $0.cells.map(\.text) } == [["魚"], ["11", "19"]])
+        #expect(index.rows.first?.cells.first?.name == "魚部")
+        // 四角いマスなので 1 行のマスの数は省く．索引のマスはピン留めできないことを添える
+        #expect(index.cellsPerRow == nil)
+        #expect(index.preview?.japaneseName == "魚部")
+        #expect(index.preview?.nameSource == "11 画")
+        #expect(index.preview?.readings == ["うお", "うおへん"])
+        #expect(index.preview?.canPin == false)
+        #expect(index.preview?.onReadings == nil)
+        #expect(service.handle(WireRequest(id: 12, body: .choosePalette(target: .cell(row: 0, column: 0))), from: window).body == .done)
+        _ = service.handle(WireRequest(id: 13, body: .wake(session: session, context: Self.field)), from: id)
+        #expect(shownPanel?.motion?.content == .next)
+        #expect(service.handle(WireRequest(id: 14, body: .choosePalette(target: .hover(row: 1, column: 0))), from: window).body == .done)
+        _ = service.handle(WireRequest(id: 15, body: .wake(session: session, context: Self.field)), from: id)
+        let panel = try #require(shownPanel)
+        #expect(panel.heading == "魚部　部首内 0 画")
+        #expect(panel.rows.map { $0.cells.map(\.text) } == [["魚"], ["鯖"]])
+        let preview = try #require(panel.preview)
+        #expect(preview.text == "鯖")
+        #expect(preview.japaneseName == "魚部 8 画")
+        #expect(preview.nameSource == "総画 19 画")
+        #expect(preview.onReadings == ["セイ"])
+        #expect(preview.kunReadings == ["さば"])
+        #expect(preview.codePoints == "U+9BD6")
+        // ピン留めできる文字には印を添えない(印を知らない候補ウィンドウにも同じ形で送る)
+        #expect(preview.canPin == nil)
     }
 
     @Test("R-26: セッションを閉じたら，そのセッションが出していたパレットを閉じる")

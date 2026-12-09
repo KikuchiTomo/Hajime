@@ -242,7 +242,7 @@ enum SamplePalettes {
     private static func extraRows(_ kind: PaletteItem.Kind) -> Int {
         let fields = PalettePanel.PreviewFields()
         return PaletteWindowLayout.extraRows(previewHeight: PalettePreviewDrawing.height(for: fields, kind: kind),
-                                             windowPreviewHeight: PalettePreviewDrawing.height(for: fields, kind: .emoji),
+                                             windowPreviewHeight: PalettePreviewDrawing.windowHeight(for: fields),
                                              cellSize: DefaultSettings.paletteCellSize)
     }
 
@@ -363,6 +363,59 @@ enum SamplePalettes {
             selection: .init(row: 0, column: 2),
             preview: preview(shobon),
             showsPreview: true, skinTone: .none, skinTonePicker: nil, message: nil, hints: hints)
+    }()
+
+    /// 漢字の索引のタブ(部首・画数)
+    private static func kanjiTabs(selected: PaletteCategory) -> [PalettePanel.Tab] {
+        [PaletteCategory.radicals, .strokeCounts].map { .init(section: .category($0), title: $0.title, symbol: $0.symbol, isSelected: $0 == selected) }
+    }
+
+    /// 漢字のパレットを開いたところ．部首を部首の画数ごとのまとまりに並べた索引で，人部を選んでいる．
+    /// 索引のマスは入れる文字ではないので，説明にピン留めのボタンを出さない．部首は同梱の表(data/palette/kanji.tsv)の部首の行のとおり
+    static let kanjiIndex: PalettePanel = {
+        let texts = [["一", "丨", "丶", "丿", "乙", "亅"], ["二", "亠", "人", "儿", "入", "八", "冂", "冖", "冫"], ["几", "凵", "刀", "力", "勹", "匕", "匚", "匸", "十"],
+                     ["卜", "卩", "厂", "厶", "又"], ["口", "囗", "土", "士", "夂", "夊", "夕", "大", "女"], ["子", "宀", "寸", "小", "尢", "尸", "屮", "山", "川"],
+                     ["工", "己", "巾", "干", "幺", "广", "廴", "廾", "弋"], ["弓", "彑", "彡", "彳"]]
+        // 説明の欄が低い分(見出し・音読み・訓読み・コードポイント)をマス目の行に回す(core の PaletteSession と同じ決め方)
+        let visibleRows = 6 + extraRows(.kanji)
+        let strokes = [1, 2, 2, 2, 3, 3, 3, 3]
+        let titles = strokes.map { PaletteStrings.heading(PaletteCategory.radicals.title, PaletteStrings.strokes($0)) }
+        let person = KanjiRadical(number: 9, strokes: 2, text: "人", variants: ["亻"], names: ["ひと", "にんべん", "ひとやね"])
+        return PalettePanel(
+            modes: modes(.kanji), query: "", placeholder: PaletteStrings.kanjiPlaceholder, tabs: kanjiTabs(selected: .radicals), heading: titles[0],
+            rows: rows(Array(texts.prefix(visibleRows)), titles: titles, starts: [0, 1, 4]), rowCount: 37, firstRow: 0, columns: 9, visibleRows: visibleRows,
+            selection: .init(row: 1, column: 2),
+            preview: PalettePanel.Preview(radical: person, fields: .init()),
+            showsPreview: true, skinTone: .none, skinTonePicker: nil, message: nil,
+            hints: [.init(key: "Enter", action: PaletteStrings.open), .init(key: "Tab", action: PaletteStrings.category),
+                    .init(key: "⌃Tab", action: PaletteStrings.switchKind), .init(key: "Esc", action: PaletteStrings.close)])
+    }()
+
+    /// 漢字の索引で魚部を選んで進み，鯖を選んだところ．部首を除いた画数ごとのまとまりに並べ，説明に部首と画数・音読み・訓読み・コードポイントを出す．
+    /// 漢字は同梱の表(data/palette/kanji.tsv)の漢字の行のとおり
+    static let kanji: PalettePanel = {
+        let texts = [["鮞", "鮟", "鮠", "鮦", "鮧", "鮨", "鮪", "鮫", "鮬"], ["鮭", "鮮", "鮱", "鮲", "鮴"], ["鮸", "鮹", "鮾", "鯀", "鯁", "鯆", "鯇", "鯉", "鯊"],
+                     ["鯎", "鯏", "鯑", "鯒"], ["鯔", "鯖", "鯘", "鯛", "鯝", "鯡", "鯢", "鯣", "鯤"], ["鯥", "鯧", "鯨", "鯪", "鯫", "鯮", "鯯", "鯰", "鯱"],
+                     ["鯲", "鯳", "鯵", "鰙"], ["鯷", "鯸", "鯺", "鯽", "鰀", "鰄", "鰆", "鰈", "鰉"]]
+        let visibleRows = 6 + extraRows(.kanji)
+        let firstRow = 6
+        let fish = KanjiRadical(number: 195, strokes: 11, text: "魚", names: ["うお", "うおへん", "さかなへん"])
+        let place = PaletteStrings.radical(fish.text)
+        let residuals = [6, 6, 7, 7, 8, 8, 8, 9]
+        let titles = residuals.map { PaletteStrings.heading(place, PaletteStrings.residualStrokes($0)) }
+        let mackerel = Kanji(text: "鯖", radical: fish.number, residualStrokes: 8, strokes: 19, onReadings: ["せい", "しょう", "えい", "よう"], kunReadings: ["さば"])
+        let shown = rows(Array(texts.prefix(visibleRows)), titles: titles, starts: [0, 2, 4, 7]).map {
+            PalettePanel.Row(index: $0.index + firstRow, cells: $0.cells, startsSection: $0.startsSection, sectionTitle: $0.sectionTitle)
+        }
+        return PalettePanel(
+            modes: modes(.kanji), query: "", placeholder: PaletteStrings.kanjiPlaceholder, tabs: kanjiTabs(selected: .radicals), heading: titles[0],
+            rows: shown, rowCount: 28, firstRow: firstRow, columns: 9, visibleRows: visibleRows,
+            selection: .init(row: firstRow + 4, column: 1),
+            preview: PalettePanel.Preview(kanji: mackerel, radical: fish, fields: .init(), isPinned: false),
+            showsPreview: true, skinTone: .none, skinTonePicker: nil, message: nil,
+            hints: [.init(key: "Enter", action: PaletteStrings.insert), .init(key: "Esc", action: PaletteStrings.back),
+                    .init(key: "Tab", action: PaletteStrings.category), .init(key: "⌃Tab", action: PaletteStrings.switchKind),
+                    .init(key: "⇧Enter", action: PaletteStrings.insertAndContinue), .init(key: "⌃D", action: PaletteStrings.pin)])
     }()
 
     /// 記号のパレット．ピン留めの行の下に矢印のまとまり
