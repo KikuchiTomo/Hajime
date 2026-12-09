@@ -84,6 +84,9 @@ public enum DefaultSettings {
     /// 英語の辞書の語を，読みが日本語らしくないことから英語と見分ける読みの最短の長さ(文字)．
     /// 1 文字の読み(「chi」→ ち)は，もっともらしさが日本語の語でも低く出るので見分けない
     public static let minimumUnlikeJapaneseReadingLength = 2
+    /// 打ったとおりに入れるメールアドレスや URL(TypedAddress)の長さの上限と，ドメインの最後の部分(「.jp」の jp)の最短の長さ
+    public static let maximumTypedAddressLength = 200
+    public static let minimumTopLevelDomainLength = 2
     /// 1 回の見分けで，読みの中から英単語にする語の数の上限(「filewosaveshita」の file と save)
     public static let maximumWordsReadAsRomaji = 4
     /// ローマ字として読めてしまう英単語を英単語とみなすときに，日本語として読んだときと比べる手間(対数尤度)．

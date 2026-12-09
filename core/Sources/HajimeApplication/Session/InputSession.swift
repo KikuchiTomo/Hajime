@@ -115,6 +115,9 @@ public final class InputSession {
     /// 読みの先頭の「:」から打ったキー(「:bow」)．「:」で閉じたショートコードを絵文字にするのに使う(R-26)．
     /// 打ったキーと読みが対応しなくなったら(文字のキー以外を押したら)nil にする
     private var typedShortcode: String?
+    /// 読みの先頭から打ったキー(アドレスに使う文字が続いているあいだ)．メールアドレスや URL の形になったら，打ったとおりの文字を読みにする(R-28)．
+    /// 打ったキーと読みが対応しなくなったら(文字のキー以外を押したら)nil にする
+    private var typedAddress: String?
     /// Space で変換したときに，まだ求め終わっていなかった訂正のキーの並びと左の文脈．
     /// 訂正が届いたら applyLateCorrections で変換を直す．次のキーが来たら捨てる
     private var lateCorrection: (keys: [String], leftContext: String?)?
@@ -918,7 +921,10 @@ public final class InputSession {
     private func routeJapanese(_ event: KeyEvent, command: KeymapCommand?, context: InputContext) -> KeyResult {
         // 文字のキー以外(⌫ など)を押したら，打ったキーと読みが対応しなくなるので，ショートコードを追うのをやめる
         let typesCharacter = if case .character = event.key { command == nil } else { false }
-        if !typesCharacter { typedShortcode = nil }
+        if !typesCharacter {
+            typedShortcode = nil
+            typedAddress = nil
+        }
         if context.profile == .terminal, settings.current.terminalCommands, let result = applyTerminal(event) {
             return result
         }
@@ -1422,14 +1428,34 @@ public final class InputSession {
             return KeyResult(handled: true, actions: reset() + [.commit(emoji)])
         }
         let startsShortcode = character == ":" && !isComposing && shortcodeInputAvailable
+        let address = phase == .composing && addressInputAvailable && TypedAddress.isAddressCharacter(character)
+            ? (isComposing ? typedAddress : "").map { $0 + String(character) } : nil
+        typedAddress = nil
         let result = insertComposedCharacter(character, context: context)
         guard isComposing, phase == .composing else { return result }
+        typedAddress = address
+        if let address, TypedAddress.isAddress(address) {
+            // メールアドレスや URL の形になった．かなにせず，打ったとおりの文字を読みにする
+            composition = newComposition()
+            composition.insertLiteral(address, rawKey: nil)
+            // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する
+            heldReading = composition
+            corrector.reset()
+            readingCorrector.forgetReview()
+            alphabetRun = false
+            return KeyResult(handled: true, actions: render(context: context))
+        }
         if startsShortcode {
             typedShortcode = ":"
         } else if let tracked, PaletteSearch.Query.isShortcodeCharacter(character) {
             typedShortcode = tracked + String(character)
         }
         return result
+    }
+
+    /// 打っているキーをメールアドレスや URL として見分けるか．ローマ字入力のときだけ(かな入力のキーはかな，EN 入力は英字をそのまま入れる)
+    private var addressInputAvailable: Bool {
+        settings.current.inputStyle == .romaji && mode == .japanese
     }
 
     /// 打っているショートコードを絵文字にできるか．パレットを使う設定で，ローマ字入力のときだけ
@@ -2032,6 +2058,7 @@ public final class InputSession {
         conversionHistory.clear()
         expandedCandidates = false
         typedShortcode = nil
+        typedAddress = nil
         heldReading = nil
         convertedFromEnglish = nil
         typedBeforeEnglishWord = nil
