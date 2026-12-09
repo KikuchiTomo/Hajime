@@ -301,16 +301,34 @@ final class EnglishWordCorrector {
                     let spelling = englishWord(word), !customization.isException(keys: word, reading: ""), !readsAsShortJapanese(word) else { continue }
                 // 終わりがかなの区切りに合う語(「kite」→ きて)は日本語として打ったものとみなす．
                 // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)は英単語として調べる
-                if aligned.contains(end), !readsUnlikeJapanese(word) || startsMidWord(word) { continue }
+                let isAligned = aligned.contains(end)
+                if isAligned, startsMidWord(word) { continue }
                 let score = converter.plausibility(of: following.conversionReading)
                 let whole = japanese ?? converter.plausibility(of: String(kana[tail.kanaStart...]))
                 japanese = whole
                 guard rule.readsAsEnglish(endsOnBoundary: false, japanese: whole, following: score, followingReading: following.conversionReading) else { continue }
-                let gain = score - whole
+                // 文の全体で比べる．英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，全体を日本語として読んだもっともらしさを
+                // どれだけ上回るか．英単語のところで切った読み(「あつ」+ iot +「や」)が不自然なら，全体(あついおちゃ)の方がもっともらしい
+                let before = String(kana[composition.frozenReadingEnd..<tail.kanaStart])
+                // 英単語にしたときの文のもっともらしさ(英単語の前と後ろ)
+                let english = (before.isEmpty ? 0 : converter.plausibility(of: before)) + score
+                var sentenceGain = Double.infinity
+                if !before.isEmpty || isAligned {
+                    let entire = before.isEmpty ? whole : converter.plausibility(of: String(kana[composition.frozenReadingEnd...]))
+                    sentenceGain = english - entire
+                    if !sentenceGain.isFinite { sentenceGain = -.infinity }
+                }
+                guard sentenceGain > 0 else { continue }
+                // 終わりがかなの区切りに合う語(「kite」→ きて)は日本語として打ったものとみなす．
+                // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)と，文の全体で比べて英単語の方がはっきりもっともらしい語
+                // (「kyouhamessagegaarimasu」の message)は英単語として調べる
+                if isAligned, !readsUnlikeJapanese(word), sentenceGain <= DefaultSettings.wordReadAsRomajiCost { continue }
+                // 英単語にしたときの文がいちばんもっともらしいものを選ぶ(「reviewga」は review + が．れ + view + が にしない)
+                let gain = english.isFinite ? english : score - whole
                 found.append((gain, Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: word, word: spelling)))
             }
         }
-        // 日本語として読むより英単語にした方がもっともらしくなる度合いがいちばん大きいものを選ぶ．同じなら先に見つけた方(長い部分)
+        // 同じなら先に見つけた方(長い部分)
         guard var chosen = found.enumerated().max(by: { ($0.element.gain, -$0.offset) < ($1.element.gain, -$1.offset) })?.element.correction else {
             // 後ろに日本語の続かない英単語．英単語の始まりは，その前の読みがいちばん日本語らしくなるところにする
             // (「konotable」は この + table．こ + notable にしない．「kyouhagoogle」は きょうは + google．きょうはご + ogle にしない)
@@ -366,8 +384,22 @@ final class EnglishWordCorrector {
               includingPending || composition.pending.isEmpty || composition.pending == "n",
               let tail = composition.tailFromLastFrozenWord, tail.kanaStart != dismissedKanaStart,
               tail.keys.count <= DefaultSettings.maximumCorrectionLength, tail.keys.allSatisfy({ $0.isASCII && $0.isLetter && $0.isLowercase }),
-              !settings.current.correction.isException(keys: tail.keys, reading: ""), let word = englishWord(tail.keys) else { return nil }
-        return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)
+              !settings.current.correction.isException(keys: tail.keys, reading: "") else { return nil }
+        if let word = englishWord(tail.keys) {
+            return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)
+        }
+        // 長い英単語のあとに日本語が続いているとき(「down」+「loadwo」→ download + を)．後ろは英単語に続く語で始まる，かなになり切る並び
+        guard let frozen = composition.lastFrozenWordLength, composition.pending.isEmpty || composition.pending == "n" else { return nil }
+        let keys = Array(tail.keys)
+        for length in stride(from: keys.count - 1, to: frozen, by: -1) {
+            var following = Composition()
+            for key in keys[length...] { following.insertRomaji(key) }
+            guard !following.containsInvalidRomaji, following.pending.isEmpty || following.pending == "n",
+                  TypoCorrectionRule.startsLikeFollowingEnglish(following.conversionReading),
+                  let word = englishWord(String(keys[..<length])) else { continue }
+            return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: String(keys[..<length]), word: word)
+        }
+        return nil
     }
 
     /// ローマ字として読んだ読みが，日本語の語の途中にしか来ないかな(ん・っ・ー)で始まるか．
