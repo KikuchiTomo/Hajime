@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Hajime IME は azooKey をもとにした macOS / Windows 向けの日本語入力システム．
+Hajime IME は azooKey をもとにした macOS / Windows / Linux 向けの日本語入力システム．
 
 作業の前に `docs/dev/ARCHITECTURE.md` と `docs/dev/GUIDELINES.md` を読み，配置・命名・層の決まりに従うこと．
 要件は `docs/specs/REQUIREMENTS.md`(R-xx)．設計の判断は `docs/dev/adr/`．
@@ -14,7 +14,7 @@ Hajime IME は azooKey をもとにした macOS / Windows 向けの日本語入�
 | 型・ファイル・モジュールを作る，移す，分ける | `hajime-architecture` |
 | 入力内容・ログ・保存・通信・IPC・unsafe・依存・CI に触れる | `hajime-security` |
 | Swift を書く | `hajime-swift` |
-| Rust / TSF / Windows を書く | `hajime-windows` |
+| Rust / TSF / Windows を書く(Linux 版の候補ウィンドウ・設定の画面・Fcitx 5 と IBus の口も) | `hajime-windows` |
 | 見た目・色・寸法・UI | `hajime-design`(Web の画面は `frontend-design` も) |
 | 文書・ADR・仕様・コメント | `hajime-docs` |
 | コミットや PR の前 | `hajime-review` |

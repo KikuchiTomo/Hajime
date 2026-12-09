@@ -1,7 +1,8 @@
 // 配布物(/download/ の下)を R2 から配る．ほかのページは静的アセットのまま Worker を通らない(wrangler.jsonc の run_worker_first)．
 //
 //   /download/v0.1.13/Hajime-0.1.13.msi  そのバージョンの配布物．あとから中身を変えない(Microsoft Store はこの URL を登録する)
-//   /download/macos・/download/windows   最新のバージョンの配布物へ転送する．R2 にまだ無ければ DOWNLOADS_FALLBACK(wrangler.jsonc)へ転送する
+//   /download/macos・/download/windows・/download/linux-deb・/download/linux-rpm・/download/linux-tar
+//                                       最新のバージョンの配布物へ転送する．R2 にまだ無ければ DOWNLOADS_FALLBACK(wrangler.jsonc)へ転送する
 //   /download/latest.json               最新のバージョン．アプリの「更新を確認」が読む．覚えさせない
 //
 // R2 には tools/release/upload_downloads.sh が置く．最新のバージョンは latest.json に書く:
