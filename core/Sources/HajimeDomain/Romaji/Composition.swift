@@ -277,6 +277,11 @@ public struct Composition: Sendable, Equatable {
                     startsWithUnconvertible: true, startsFreeRegion: false)
     }
 
+    /// 最後に確定させた英単語の文字数(tailFromLastFrozenWord の先頭の何文字がその語か)．無ければ nil
+    public var lastFrozenWordLength: Int? {
+        tailFromLastFrozenWord == nil ? nil : frozenWords.last?.word.count
+    }
+
     /// 区切りから末尾までの部分を，長いもの(前の区切り)から順に返す．打ったキーと読みの対応が外れていたら空
     /// - Parameters:
     ///   - maximumKeyCount: 打ったキーがこの数より多い部分は返さない(nil ならすべて)

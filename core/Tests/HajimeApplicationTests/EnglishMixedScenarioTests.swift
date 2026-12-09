@@ -124,7 +124,7 @@ struct EnglishMixedScenarioTests {
     @Test("R-02: ローマ字として読めても日本語として読めない英単語(「file」→ ふぃぇ)は，打鍵が止まったときに英単語にする．文の途中でも，いくつあっても")
     func wordUnlikeJapaneseBecomesEnglish() {
         let converter = FakeConverter(["まけ": [("負け", nil)]])
-        converter.scores = ["ふぃぇ": -34, "さゔぇ": -48, "まけ": -11, "をさゔぇした": -60, "した": -5, "ふぃぇをさゔぇした": -120, "さゔぇした": -60]
+        converter.scores = ["ふぃぇ": -34, "さゔぇ": -48, "まけ": -11, "をさゔぇした": -60, "した": -5, "を": -8, "ふぃぇをさゔぇした": -120, "さゔぇした": -60]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["file", "save", "make"]))
         harness.type("file")
         harness.settle()
