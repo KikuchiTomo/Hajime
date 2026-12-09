@@ -1,10 +1,13 @@
-/// 読みが数字だけのときに候補に出す，数字の別の書き方(丸数字・括弧付き・漢数字・ローマ数字)．
+/// 読みが数字だけのときに候補に出す，数字の別の書き方(3 桁区切り・丸数字・括弧付き・漢数字・ローマ数字)．
 ///
 /// 読みは半角か全角の数字だけ．0 で始まる 2 桁以上(電話番号や郵便番号の一部)・小数・符号の付いた数は書き換えない．
+/// 3 桁区切りだけは，小数(「1234567.89」)も整数の部分を区切る．
 /// 書き方ごとに書ける範囲があり，範囲の外の数ではその書き方を出さない(丸数字は 0〜50 など)
 public enum NumberForms {
     /// 書き方の種類．設定で種類ごとに出すかを選ぶ
     public enum Kind: String, Sendable, CaseIterable {
+        /// 3 桁区切り(1,234,567 と，全角の １，２３４，５６７)
+        case grouped
         /// 白丸(⓪〜㊿)と黒丸(⓿〜⓴)
         case circled
         /// 括弧付き(⑴〜⒇)とピリオド付き(⒈〜⒛)
@@ -17,8 +20,9 @@ public enum NumberForms {
 
     /// 読みを書き換えた候補．kinds の順(Kind.allCases の順)に並べる．書き換えられなければ空
     public static func candidates(for reading: String, kinds: Set<Kind>) -> [String] {
-        guard !kinds.isEmpty, let digits = digits(of: reading) else { return [] }
-        var result: [String] = []
+        guard !kinds.isEmpty else { return [] }
+        var result = kinds.contains(.grouped) ? grouped(reading) : []
+        guard let digits = digits(of: reading) else { return result }
         for kind in Kind.allCases where kinds.contains(kind) {
             for text in forms(of: digits, kind: kind) where !result.contains(text) {
                 result.append(text)
@@ -44,11 +48,56 @@ public enum NumberForms {
     private static func forms(of digits: [Int], kind: Kind) -> [String] {
         let value = digits.reduce(0) { $0 * 10 + $1 }
         switch kind {
+        case .grouped: return []
         case .circled: return [whiteCircled(value), blackCircled(value)].compactMap { $0 }
         case .parenthesized: return [parenthesized(value), withFullStop(value)].compactMap { $0 }
         case .kanji: return [positional(digits), withUnits(digits, numerals: plainNumerals), formal(digits)].compactMap { $0 }
         case .roman: return [roman(value, uppercase: true), roman(value, uppercase: false)].compactMap { $0 }
         }
+    }
+
+    // MARK: - 3 桁区切り
+
+    /// 整数の部分を 3 桁ごとに区切った書き方(1234567 → 1,234,567)．打った幅(半角・全角)の書き方を先に，もう一方の幅を後に並べる．
+    /// 整数の部分が 4 桁より短い・0 で始まる・長すぎる数と，数字と小数点 1 つのほかを含む読みは書き換えない
+    static func grouped(_ reading: String) -> [String] {
+        var whole: [Int] = []
+        var fraction: [Int]?
+        var fullwidth = false
+        for scalar in reading.unicodeScalars {
+            let digit: Int
+            switch scalar.value {
+            case 0x30...0x39: digit = Int(scalar.value - 0x30)
+            case 0xFF10...0xFF19:
+                digit = Int(scalar.value - 0xFF10)
+                fullwidth = true
+            case 0x2E, 0xFF0E:
+                guard fraction == nil else { return [] }
+                fraction = []
+                continue
+            default: return []
+            }
+            if fraction == nil { whole.append(digit) } else { fraction?.append(digit) }
+        }
+        guard whole.count > DefaultSettings.numberGroupSize, whole.count <= DefaultSettings.maximumNumberFormDigits, whole[0] != 0,
+              fraction?.isEmpty != true else { return [] }
+        let forms = [false, true].map { grouped(whole: whole, fraction: fraction, fullwidth: $0) }
+        return fullwidth ? forms.reversed() : forms
+    }
+
+    private static func grouped(whole: [Int], fraction: [Int]?, fullwidth: Bool) -> String {
+        let zero: UInt32 = fullwidth ? 0xFF10 : 0x30
+        func text(_ digit: Int) -> String { scalar(Int(zero) + digit) ?? "" }
+        var result = ""
+        for (index, digit) in whole.enumerated() {
+            if index > 0, (whole.count - index) % DefaultSettings.numberGroupSize == 0 { result += fullwidth ? "，" : "," }
+            result += text(digit)
+        }
+        if let fraction {
+            result += fullwidth ? "．" : "."
+            result += fraction.map(text).joined()
+        }
+        return result
     }
 
     // MARK: - 丸数字と括弧付き

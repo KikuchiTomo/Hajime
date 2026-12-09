@@ -44,6 +44,20 @@ struct NumberFormsTests {
         #expect(NumberForms.candidates(for: reading, kinds: [.roman]) == expected)
     }
 
+    @Test("3 桁区切りは整数の部分が 4 桁からで，打った幅の書き方を先に並べる．小数は整数の部分だけを区切る", arguments: [
+        ("999", [String]()), ("1000", ["1,000", "１，０００"]), ("1234567", ["1,234,567", "１，２３４，５６７"]),
+        ("１０００", ["１，０００", "1,000"]), ("1234567.89", ["1,234,567.89", "１，２３４，５６７．８９"]),
+        ("1234.", []), ("0123", []), ("1.2.3", []), ("1,000", []),
+    ])
+    func grouped(reading: String, expected: [String]) {
+        #expect(NumberForms.candidates(for: reading, kinds: [.grouped]) == expected)
+    }
+
+    @Test("3 桁区切りはほかの書き方より先に並べる")
+    func groupedComesFirst() {
+        #expect(NumberForms.candidates(for: "1000", kinds: [.kanji, .grouped]) == ["1,000", "１，０００", "一〇〇〇", "千", "壱千"])
+    }
+
     @Test("全角の数字も半角と同じに書き換える")
     func fullwidthDigits() {
         #expect(NumberForms.candidates(for: "２１", kinds: all) == NumberForms.candidates(for: "21", kinds: all))
