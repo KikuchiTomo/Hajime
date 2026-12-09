@@ -61,4 +61,66 @@ VALORANT や League of Legends など Riot Vanguard を使用するゲームで�
 
 ## Linux
 
-準備中です．
+次のディストリビューション(x86_64)に対応しています．入力メソッドフレームワークは Fcitx 5 か IBus を使用します．
+
+| ディストリビューション | 配布物 |
+|---|---|
+| Ubuntu 22.04 以降，Debian 12 以降 | `.deb` |
+| Fedora | `.rpm` |
+| Arch Linux | `PKGBUILD` |
+
+1. [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest)から，お使いのディストリビューションの配布物をダウンロードし，インストールします．
+
+   ```sh
+   # Ubuntu・Debian
+   sudo apt install ./hajime-ime_<バージョン>_amd64.deb
+   # Fedora
+   sudo dnf install ./hajime-ime-<バージョン>-1.x86_64.rpm
+   # Arch Linux(PKGBUILD をダウンロードしたフォルダーで実行します)
+   makepkg -si
+   ```
+
+2. ログアウトして，再度ログインします．初回のログイン時に初期設定の画面が表示されます．
+3. 入力メソッドに「Hajime IME」を追加します．
+   - Fcitx 5: 「Fcitx 5 の設定」の入力メソッドの一覧に「Hajime IME」を追加します．Fcitx 5 を入力メソッドフレームワークとして使用していない場合は，先に切り替えてください(Ubuntu では `im-config -n fcitx5` を実行して，再度ログインします)．
+   - IBus(GNOME): 設定 > キーボード > 入力ソース の「+」から「日本語」を選択し，「日本語(Hajime IME)」を追加します．
+
+設定の画面は，アプリの一覧の「Hajime IME の設定」か，入力メニューの「設定を開く…」から開けます．
+
+### 候補ウィンドウの表示 {#linux-candidate-window}
+
+macOS・Windows と同じ候補ウィンドウは，次の環境で表示されます．
+
+- X11 のアプリ(Wayland セッションで XWayland を使用するアプリを含む)
+- Wayland のアプリ(Fcitx 5 を使用し，KDE Plasma・Sway・Hyprland など，入力メソッドのウィンドウに対応したデスクトップ環境の場合)
+- GNOME の Wayland セッションのアプリ(IBus を使用する場合)
+
+GNOME の Wayland セッションでは，Hajime IME に同梱の GNOME Shell 拡張機能「Hajime IME」が候補ウィンドウを表示します．拡張機能は，インストール後にログインし直して Hajime IME を使い始めると，自動的に有効になります．無効にした場合は，「拡張機能」アプリから再度有効にできます．
+
+上記以外の Wayland のアプリでは，Fcitx 5 や IBus の標準の候補一覧に表示されます．
+
+### 英単語の補正と手書き入力 {#linux-optional}
+
+次の機能は，ディストリビューションのパッケージを使用します．インストールされていない場合は，その機能だけが動作しません．
+
+| 機能 | 必要なパッケージ(Ubuntu・Debian の例) |
+|---|---|
+| 英単語のつづりの自動補正 | `hunspell-en-us` |
+| 手書き入力の認識 | `libzinnia0`，`tegaki-zinnia-japanese` |
+
+### アップデート {#linux-update}
+
+新しいバージョンの配布物を，インストールと同じ手順でインストールします．設定の「情報」にある「更新を確認」から，最新のリリースのページを開けます．
+
+### アンインストール {#linux-uninstall}
+
+入力メソッドの一覧から「Hajime IME」を削除後，パッケージを削除します．
+
+```sh
+# Ubuntu・Debian
+sudo apt remove hajime-ime
+# Fedora
+sudo dnf remove hajime-ime
+# Arch Linux
+sudo pacman -R hajime-ime-bin
+```

@@ -29,7 +29,10 @@ put() {
 "$root/tools/release/checksums.sh" "$dist"
 pkg=$(find "$dist" -maxdepth 1 -type f -name '*.pkg')
 msi=$(find "$dist" -maxdepth 1 -type f -name '*.msi')
-for file in "$pkg" "$msi" "$dist/SHA256SUMS.txt"; do
+deb=$(find "$dist" -maxdepth 1 -type f -name '*.deb')
+rpm=$(find "$dist" -maxdepth 1 -type f -name '*.rpm')
+tar=$(find "$dist" -maxdepth 1 -type f -name '*.tar.zst')
+for file in "$pkg" "$msi" "$deb" "$rpm" "$tar" "$dist/PKGBUILD" "$dist/SHA256SUMS.txt"; do
   if [ ! -f "$file" ] || [ "$(printf '%s\n' "$file" | wc -l | tr -d ' ')" -ne 1 ]; then
     echo "配布物がそろっていません: $dist" >&2
     exit 1
@@ -38,6 +41,10 @@ done
 folder="v$version"
 put "$folder/$(basename "$pkg")" "$pkg" application/octet-stream
 put "$folder/$(basename "$msi")" "$msi" application/x-msi
+put "$folder/$(basename "$deb")" "$deb" application/vnd.debian.binary-package
+put "$folder/$(basename "$rpm")" "$rpm" application/x-rpm
+put "$folder/$(basename "$tar")" "$tar" application/zstd
+put "$folder/PKGBUILD" "$dist/PKGBUILD" "text/plain; charset=utf-8"
 put "$folder/SHA256SUMS.txt" "$dist/SHA256SUMS.txt" "text/plain; charset=utf-8"
 
 # 配布物をすべて置いてから最新のバージョンを切り替える(途中で失敗しても，前のバージョンへの転送が残る)
@@ -46,9 +53,14 @@ digest() { (cd "$dist" && sha256sum "$(basename "$1")" | cut -d ' ' -f 1); }
 releases=$(python3 -I "$root/tools/release/changelog.py" recent "$version" "$recent_releases")
 jq -n --arg version "$version" \
   --arg macos "$folder/$(basename "$pkg")" --arg windows "$folder/$(basename "$msi")" \
+  --arg deb "$folder/$(basename "$deb")" --arg rpm "$folder/$(basename "$rpm")" --arg tar "$folder/$(basename "$tar")" \
   --arg macos_sha256 "$(digest "$pkg")" --arg windows_sha256 "$(digest "$msi")" \
+  --arg deb_sha256 "$(digest "$deb")" --arg rpm_sha256 "$(digest "$rpm")" --arg tar_sha256 "$(digest "$tar")" \
   --argjson releases "$releases" \
-  '{version: $version, files: {macos: $macos, windows: $windows}, sha256: {macos: $macos_sha256, windows: $windows_sha256}, releases: $releases}' \
+  '{version: $version,
+    files: {macos: $macos, windows: $windows, "linux-deb": $deb, "linux-rpm": $rpm, "linux-tar": $tar},
+    sha256: {macos: $macos_sha256, windows: $windows_sha256, "linux-deb": $deb_sha256, "linux-rpm": $rpm_sha256, "linux-tar": $tar_sha256},
+    releases: $releases}' \
   > "$latest"
 put latest.json "$latest" application/json
 echo "置きました: https://haji.men/download/$folder/"
