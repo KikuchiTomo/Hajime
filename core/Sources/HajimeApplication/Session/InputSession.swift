@@ -1511,6 +1511,10 @@ public final class InputSession {
             if let digit = text.first, let sign = SymbolTable.sign(before: digit, settings: settings.current) {
                 composition.replaceLeadingLongVowel(with: sign)
             }
+            // 数字のあいだの「/」「:」は，日付・時刻・分数の区切りにする(「2026/09/30」「12:30」)
+            if character.isNumber, let separator = SymbolTable.separatorBetweenDigits(tail: Array(composition.kana.suffix(2)), settings: settings.current) {
+                composition.replaceLastCharacter(with: separator)
+            }
             composition.insertLiteral(text, rawKey: character)
         } else if let separator = SymbolTable.numberSeparator(for: character, after: previous, settings: settings.current) {
             // 数字のあとの「.」「,」は小数点と桁区切り(「3.14」「1,000」．設定)．句読点ではないので，句読点で確定しない
