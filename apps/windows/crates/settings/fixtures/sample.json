@@ -87,6 +87,16 @@
       },
       {
         "state": "anywhere",
+        "key": "Ctrl Option f",
+        "command": "kaomojiPalette"
+      },
+      {
+        "state": "anywhere",
+        "key": "Ctrl Option j",
+        "command": "kanjiPalette"
+      },
+      {
+        "state": "anywhere",
         "key": "Eisu",
         "command": "directMode"
       },

@@ -111,6 +111,9 @@ enum SnapshotRenderer {
                 render(paletteView(SamplePalettes.reduced, theme: look.theme, appearance: appearance), name: "palette-reduced-\(look.name)", to: output, appearance: appearance)
                 render(paletteView(SamplePalettes.symbol, theme: look.theme, appearance: appearance), name: "palette-symbol-\(look.name)", to: output, appearance: appearance)
                 render(paletteView(SamplePalettes.kaomoji, theme: look.theme, appearance: appearance), name: "palette-kaomoji-\(look.name)", to: output, appearance: appearance)
+                render(paletteView(SamplePalettes.kanjiIndex, theme: look.theme, appearance: appearance), name: "palette-kanji-index-\(look.name)", to: output,
+                       appearance: appearance)
+                render(paletteView(SamplePalettes.kanji, theme: look.theme, appearance: appearance), name: "palette-kanji-\(look.name)", to: output, appearance: appearance)
                 // スクロールして選んでいる文字の行が見えなくなったところと，選択の枠が滑っている途中でスクロールしたところ
                 render(paletteView(SamplePalettes.scrolledUp, theme: look.theme, appearance: appearance), name: "palette-scrolled-up-\(look.name)", to: output,
                        appearance: appearance)

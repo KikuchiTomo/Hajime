@@ -320,6 +320,14 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
+## Unihan(Unicode の漢字のデータベース．漢字のパレットの表)
+
+https://www.unicode.org/reports/tr38/
+https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip
+漢字のパレットの表(data/palette/kanji.tsv)は，Unicode 18.0.0 の Unihan の部首・画数・読み・JIS の符号の対応から作ったもの(tools/palette/kanji.py)
+Copyright © 1991-2026 Unicode, Inc.
+UNICODE LICENSE V3(全文は azooKey_emoji_dictionary_storage(Unicode の絵文字データと CLDR)の節)
+
 ## emoji-data
 
 https://github.com/iamcal/emoji-data

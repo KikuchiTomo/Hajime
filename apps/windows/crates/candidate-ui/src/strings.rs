@@ -54,6 +54,9 @@ pub const ASSOCIATION_PREFIX: &str = "連想";
 pub const PALETTE_UNICODE_NAME: &str = "Unicode";
 pub const PALETTE_ENGLISH_NAME: &str = "英語名";
 pub const PALETTE_READINGS: &str = "読み";
+/// 漢字の音読みと訓読み
+pub const PALETTE_ON_READINGS: &str = "音読み";
+pub const PALETTE_KUN_READINGS: &str = "訓読み";
 pub const PALETTE_SHORTCODES: &str = "ショートコード";
 pub const PALETTE_CODE_POINTS: &str = "コードポイント";
 /// 読みの区切り(core の PaletteStrings.readingSeparator)

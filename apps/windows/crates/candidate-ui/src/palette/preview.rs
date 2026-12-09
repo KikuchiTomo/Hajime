@@ -7,6 +7,7 @@
 //! - 見出しの行: 名前を大きく出し，名前を定めたところ(CLDR)を同じベースラインに小さく添える．ピン留めのボタンは見出しの行の縦の中心に置く
 //! - 表: 項目名はいちばん長い項目名の幅の列に置き，値はどの行も同じ x から書き出す．折り返した値の 2 行目以降も値の x にそろえる
 //! - 項目名と値は文字のベースラインで合わせる．ショートコードとコードポイントのチップも，中の文字のベースラインを項目名に合わせる
+//! - 漢字は，読みの行の代わりに音読みの行と訓読みの行を出す(索引の部首のマスは，名前の読みを読みの行に出す)
 //! - 行の高さはトークンで決める(見出しの行は preview-heading-height，表の行は text-row-height)．文字は行の縦の真ん中に置く．
 //!   行の間は間隔の段階の item-gap 1 つ，見本と情報の列・項目名と値・名前と出どころのあいだは group-gap
 //!
@@ -107,7 +108,7 @@ pub fn fields(sent: Option<&PalettePreviewFields>) -> PalettePreviewFields {
     })
 }
 
-/// その種類で出しうる項目．顔文字は読みだけ，記号にはショートコードが無い(core の PalettePreviewLayout.shownFields)
+/// その種類で出しうる項目．顔文字は読みだけ，記号にはショートコードが無く，漢字は読みとコードポイント(core の PalettePreviewLayout.shownFields)
 pub fn shown_fields(fields: &PalettePreviewFields, kind: PaletteKind) -> PalettePreviewFields {
     match kind {
         PaletteKind::Emoji => fields.clone(),
@@ -121,7 +122,39 @@ pub fn shown_fields(fields: &PalettePreviewFields, kind: PaletteKind) -> Palette
             shortcodes: false,
             code_points: false,
         },
+        PaletteKind::Kanji => PalettePreviewFields {
+            unicode_name: false,
+            readings: fields.readings,
+            shortcodes: false,
+            code_points: fields.code_points,
+        },
     }
+}
+
+/// 読みの行の数．漢字は音読みと訓読みの 2 行
+fn reading_rows(kind: PaletteKind) -> usize {
+    if kind == PaletteKind::Kanji {
+        2
+    } else {
+        1
+    }
+}
+
+/// 種類の一覧(種類の切り替えの順)
+const KINDS: [PaletteKind; 4] = [
+    PaletteKind::Emoji,
+    PaletteKind::Symbol,
+    PaletteKind::Kaomoji,
+    PaletteKind::Kanji,
+];
+
+/// 窓の高さを見込む説明の欄の高さ．種類のうちいちばん高いもの(core の PalettePreviewLayout.windowHeight．
+/// core はこれより低い種類の分をマス目の行に回して送る．見本を作るときに使う)
+pub fn window_height(fields: &PalettePreviewFields) -> f32 {
+    KINDS
+        .iter()
+        .map(|kind| height(fields, *kind))
+        .fold(palette::TILE_SIZE, f32::max)
 }
 
 /// 欄の高さ．見本の高さと，その種類で設定により出る行がすべて出たときの高さの大きいほう．
@@ -133,7 +166,10 @@ pub fn height(fields: &PalettePreviewFields, kind: PaletteKind) -> f32 {
     if fields.unicode_name {
         height += palette::ITEM_GAP + palette::TEXT_ROW_HEIGHT * palette::PREVIEW_NAME_LINES;
     }
-    for shown in [fields.readings, fields.shortcodes, fields.code_points] {
+    if fields.readings {
+        height += row * reading_rows(kind) as f32;
+    }
+    for shown in [fields.shortcodes, fields.code_points] {
         if shown {
             height += row;
         }
@@ -178,6 +214,7 @@ pub fn place(
     let planner = Planner {
         shown,
         fields: &fields,
+        kind,
         area,
         rows: Rows::new(&metrics),
         metrics,
@@ -317,6 +354,7 @@ impl Rows {
 struct Planner<'a> {
     shown: &'a PalettePreview,
     fields: &'a PalettePreviewFields,
+    kind: PaletteKind,
     area: &'a Area,
     rows: Rows,
     metrics: Metrics<'a>,
@@ -336,6 +374,9 @@ impl Planner<'_> {
         }
         if self.fields.readings {
             labels.push(strings::PALETTE_READINGS);
+            if self.kind == PaletteKind::Kanji {
+                labels.extend([strings::PALETTE_ON_READINGS, strings::PALETTE_KUN_READINGS]);
+            }
         }
         if self.fields.shortcodes {
             labels.push(strings::PALETTE_SHORTCODES);
@@ -432,17 +473,26 @@ impl Planner<'_> {
             }
             y += rows.table.height(lines.len());
         }
-        // 読み．入る数だけ「、」でつなぎ，残りの数を添える
-        if options.readings && self.fields.readings && !self.shown.readings.is_empty() {
+        // 読み(漢字は音読みと訓読みも)．入る数だけ「、」でつなぎ，残りの数を添える
+        let none = Vec::new();
+        for (label, readings) in [
+            (strings::PALETTE_READINGS, &self.shown.readings),
+            (
+                strings::PALETTE_ON_READINGS,
+                self.shown.on_readings.as_ref().unwrap_or(&none),
+            ),
+            (
+                strings::PALETTE_KUN_READINGS,
+                self.shown.kun_readings.as_ref().unwrap_or(&none),
+            ),
+        ] {
+            if !(options.readings && self.fields.readings) || readings.is_empty() {
+                continue;
+            }
             y += gap;
             let baseline = y + rows.table.ascent;
-            parts.push(self.text(
-                strings::PALETTE_READINGS.to_string(),
-                Role::Label,
-                left,
-                baseline,
-            ));
-            let (text, rest) = self.fitting_readings(value_width);
+            parts.push(self.text(label.to_string(), Role::Label, left, baseline));
+            let (text, rest) = self.fitting_readings(readings, value_width);
             let width = self.metrics.width(&text, Role::Value);
             parts.push(self.text(text, Role::Value, value_x, baseline));
             if rest > 0 {
@@ -590,8 +640,7 @@ impl Planner<'_> {
     }
 
     /// 幅に入る数の読み(「、」でつなぐ)と，入らなかった読みの数．1 つ目も入らなければ末尾を省く
-    fn fitting_readings(&self, width: f32) -> (String, usize) {
-        let readings = &self.shown.readings;
+    fn fitting_readings(&self, readings: &[String], width: f32) -> (String, usize) {
         let more = |rest: usize| {
             if rest > 0 {
                 palette::ITEM_GAP + self.metrics.width(&strings::more(rest), Role::More)
@@ -915,6 +964,78 @@ mod tests {
         assert_eq!(symbol, emoji - 20.0);
         // 顔文字は見出しと読みだけなので，見本の高さ
         assert_eq!(kaomoji, palette::TILE_SIZE);
+        // 漢字は見出しと，音読み・訓読み・コードポイント
+        let kanji = height(&all, PaletteKind::Kanji);
+        assert_eq!(kanji, 20.0 + 20.0 * 3.0);
+        assert_eq!(window_height(&all), emoji);
+        // 読みとコードポイントだけを出す設定では，読みが 2 行の漢字がいちばん高い
+        let fewer = PalettePreviewFields {
+            unicode_name: false,
+            shortcodes: false,
+            ..all
+        };
+        assert_eq!(height(&fewer, PaletteKind::Emoji), 20.0 + 20.0 * 2.0);
+        assert_eq!(height(&fewer, PaletteKind::Kanji), kanji);
+        assert_eq!(window_height(&fewer), kanji);
+    }
+
+    #[test]
+    fn 漢字は音読みと訓読みとコードポイントを出し_索引の部首は名前の読みを出す() {
+        let labels = |placed: &Placed| -> Vec<String> {
+            texts(placed, Role::Label)
+                .into_iter()
+                .map(|(text, _, _)| text)
+                .collect()
+        };
+        let values = |placed: &Placed| -> Vec<String> {
+            texts(placed, Role::Value)
+                .into_iter()
+                .map(|(text, _, _)| text)
+                .collect()
+        };
+        let panel = sample::kanji();
+        let kanji = setup(
+            panel.preview.as_ref().unwrap(),
+            &fields(None),
+            PaletteKind::Kanji,
+            palette::TILE_SIZE,
+        );
+        assert_aligned(&kanji);
+        assert_eq!(texts(&kanji.placed, Role::Heading)[0].0, "魚部 8 画");
+        assert_eq!(texts(&kanji.placed, Role::Source)[0].0, "総画 19 画");
+        assert_eq!(
+            labels(&kanji.placed),
+            ["音読み", "訓読み", "コードポイント"]
+        );
+        assert_eq!(values(&kanji.placed), ["セイ、ショウ、エイ、ヨウ", "さば"]);
+        assert_eq!(chips(&kanji.placed)[0].0, ["U+9BD6"]);
+        // 3 行で欄の下の端まで埋まる
+        assert_eq!(kanji.placed.rows_bottom, kanji.area.content.max_y());
+        // 索引の部首のマスは，名前の読みを読みの行に出す．値の x は漢字のときと同じ(項目名の列の幅を種類で決める)
+        let panel = sample::kanji_index();
+        let index = setup(
+            panel.preview.as_ref().unwrap(),
+            &fields(None),
+            PaletteKind::Kanji,
+            palette::TILE_SIZE,
+        );
+        assert_aligned(&index);
+        assert_eq!(labels(&index.placed), ["読み"]);
+        assert_eq!(values(&index.placed), ["ひと、にんべん、ひとやね"]);
+        assert_eq!(index.placed.value_x, kanji.placed.value_x);
+        // 読みを出さない設定なら，音読みと訓読みも出さない
+        let hidden = PalettePreviewFields {
+            readings: false,
+            ..fields(None)
+        };
+        let panel = sample::kanji();
+        let reduced = setup(
+            panel.preview.as_ref().unwrap(),
+            &hidden,
+            PaletteKind::Kanji,
+            palette::TILE_SIZE,
+        );
+        assert_eq!(labels(&reduced.placed), ["コードポイント"]);
     }
 
     #[test]

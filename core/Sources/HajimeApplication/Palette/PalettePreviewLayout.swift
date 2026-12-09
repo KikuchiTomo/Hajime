@@ -7,6 +7,7 @@ import HajimeDomain
 /// - 表: 項目名はいちばん長い項目名の幅の列に置き，値はどの行も同じ x から書き出す．折り返した値の 2 行目以降も値の x にそろえる
 /// - 項目名と値は文字のベースラインで合わせる．ショートコードとコードポイントのチップも，中の文字のベースラインを項目名に合わせる
 /// - 行の間は metrics.rowGap 1 つ
+/// - 漢字は，読みの行の代わりに音読みの行と訓読みの行を出す(索引の部首のマスは，名前の読みを読みの行に出す)
 ///
 /// 欄の高さ(height)は，設定で出る行がすべて出たときの高さ(Unicode の名前は metrics.unicodeNameLines 行)にし，選んでいる文字では変えない．
 /// Unicode の名前がその行数に入らなければ末尾を「…」で省く(読み上げでは全体を伝える)．中身が欄に入りきらなければ
@@ -81,15 +82,21 @@ public struct PalettePreviewLayout: Sendable, Equatable {
         /// UCD の名前の無い並びで，代わりに出す英語の名前
         public var english: String
         public var readings: String
+        /// 漢字の音読みと訓読み
+        public var onReadings: String
+        public var kunReadings: String
         public var shortcodes: String
         public var codePoints: String
         /// 入らなかった読みやタグの数
         public var more: @Sendable (Int) -> String
 
-        public init(unicode: String, english: String, readings: String, shortcodes: String, codePoints: String, more: @escaping @Sendable (Int) -> String) {
+        public init(unicode: String, english: String, readings: String, onReadings: String, kunReadings: String, shortcodes: String, codePoints: String,
+                    more: @escaping @Sendable (Int) -> String) {
             self.unicode = unicode
             self.english = english
             self.readings = readings
+            self.onReadings = onReadings
+            self.kunReadings = kunReadings
             self.shortcodes = shortcodes
             self.codePoints = codePoints
             self.more = more
@@ -154,18 +161,29 @@ public struct PalettePreviewLayout: Sendable, Equatable {
         let fields = shownFields(fields, kind: kind)
         var height = metrics.headingHeight
         if fields.unicodeName { height += metrics.rowGap + metrics.rowHeight * Double(metrics.unicodeNameLines) }
-        for shown in [fields.readings, fields.shortcodes, fields.codePoints] where shown {
-            height += metrics.rowGap + metrics.rowHeight
-        }
+        let rows = (fields.readings ? readingRows(of: kind) : 0) + [fields.shortcodes, fields.codePoints].filter { $0 }.count
+        height += (metrics.rowGap + metrics.rowHeight) * Double(rows)
         return max(tileHeight, height)
     }
 
-    /// その種類で出しうる項目．顔文字は読みだけ，記号にはショートコードが無い
+    /// 窓の高さを見込む説明の欄の高さ．種類のうちいちばん高いもの(絵文字．読みとコードポイントだけを出す設定では，読みが 2 行の漢字)．
+    /// これより低い種類は，その分をマス目の行に回す(PaletteWindowLayout.extraRows)
+    public static func windowHeight(fields: PalettePanel.PreviewFields, tileHeight: Double, metrics: Metrics) -> Double {
+        PaletteItem.Kind.allCases.map { height(fields: fields, kind: $0, tileHeight: tileHeight, metrics: metrics) }.max() ?? tileHeight
+    }
+
+    /// 読みの行の数．漢字は音読みと訓読みの 2 行
+    static func readingRows(of kind: PaletteItem.Kind) -> Int {
+        kind == .kanji ? 2 : 1
+    }
+
+    /// その種類で出しうる項目．顔文字は読みだけ，記号にはショートコードが無く，漢字は読みとコードポイント
     public static func shownFields(_ fields: PalettePanel.PreviewFields, kind: PaletteItem.Kind) -> PalettePanel.PreviewFields {
         switch kind {
         case .emoji: fields
         case .symbol: PalettePanel.PreviewFields(unicodeName: fields.unicodeName, readings: fields.readings, shortcodes: false, codePoints: fields.codePoints)
         case .kaomoji: PalettePanel.PreviewFields(unicodeName: false, readings: fields.readings, shortcodes: false, codePoints: false)
+        case .kanji: PalettePanel.PreviewFields(unicodeName: false, readings: fields.readings, shortcodes: false, codePoints: fields.codePoints)
         }
     }
 
@@ -183,8 +201,8 @@ public struct PalettePreviewLayout: Sendable, Equatable {
     ///   - kind: 今の種類．項目名の列の幅は，この種類で出しうる項目名で決める(顔文字は読みだけ)
     public init(preview: PalettePanel.Preview, fields: PalettePanel.PreviewFields, kind: PaletteItem.Kind, area: Box, tile: Box, pinWidth: Double,
                 labels: Labels, measuring: some PalettePreviewMeasuring, metrics: Metrics) {
-        let plan = Planner(preview: preview, fields: Self.shownFields(fields, kind: kind), area: area, tile: tile, pinWidth: pinWidth, labels: labels,
-                           measuring: measuring, metrics: metrics)
+        let plan = Planner(preview: preview, fields: Self.shownFields(fields, kind: kind), kind: kind, area: area, tile: tile, pinWidth: pinWidth,
+                           labels: labels, measuring: measuring, metrics: metrics)
         var options = PlanOptions(unicodeLines: metrics.unicodeNameLines)
         var layout = plan.layout(options)
         // 入りきらなければ，読みを省き，Unicode の名前を 1 行にし，Unicode の名前を省く(求められた Unicode の名前をなるべく残す)
@@ -276,6 +294,7 @@ private struct PlanOptions {
 private struct Planner<Measuring: PalettePreviewMeasuring> {
     let preview: PalettePanel.Preview
     let fields: PalettePanel.PreviewFields
+    let kind: PaletteItem.Kind
     let area: PalettePreviewLayout.Box
     let tile: PalettePreviewLayout.Box
     let pinWidth: Double
@@ -284,10 +303,12 @@ private struct Planner<Measuring: PalettePreviewMeasuring> {
     let metrics: PalettePreviewLayout.Metrics
     let rows: Rows
 
-    init(preview: PalettePanel.Preview, fields: PalettePanel.PreviewFields, area: PalettePreviewLayout.Box, tile: PalettePreviewLayout.Box,
-         pinWidth: Double, labels: PalettePreviewLayout.Labels, measuring: Measuring, metrics: PalettePreviewLayout.Metrics) {
+    init(preview: PalettePanel.Preview, fields: PalettePanel.PreviewFields, kind: PaletteItem.Kind, area: PalettePreviewLayout.Box,
+         tile: PalettePreviewLayout.Box, pinWidth: Double, labels: PalettePreviewLayout.Labels, measuring: Measuring,
+         metrics: PalettePreviewLayout.Metrics) {
         self.preview = preview
         self.fields = fields
+        self.kind = kind
         self.area = area
         self.tile = tile
         self.pinWidth = pinWidth
@@ -305,6 +326,7 @@ private struct Planner<Measuring: PalettePreviewMeasuring> {
         var candidates: [String] = []
         if fields.unicodeName { candidates += [labels.unicode, labels.english] }
         if fields.readings { candidates.append(labels.readings) }
+        if fields.readings, kind == .kanji { candidates += [labels.onReadings, labels.kunReadings] }
         if fields.shortcodes { candidates.append(labels.shortcodes) }
         if fields.codePoints { candidates.append(labels.codePoints) }
         return candidates.map { measuring.width($0, .label) }.max() ?? 0
@@ -345,12 +367,13 @@ private struct Planner<Measuring: PalettePreviewMeasuring> {
             }
             y += rows.text.height(lines: lines.count)
         }
-        // 読み．入る数だけ「、」でつなぎ，残りの数を添える
-        if options.readings, fields.readings, !preview.readings.isEmpty {
+        // 読み(漢字は音読みと訓読みも)．入る数だけ「、」でつなぎ，残りの数を添える
+        for (label, readings) in [(labels.readings, preview.readings), (labels.onReadings, preview.onReadings), (labels.kunReadings, preview.kunReadings)]
+            where options.readings && fields.readings && !readings.isEmpty {
             y += metrics.rowGap
             let baseline = y + rows.text.ascent
-            texts.append(labelText(labels.readings, baseline: baseline))
-            let (shown, rest) = fittingReadings(width: valueWidth)
+            texts.append(labelText(label, baseline: baseline))
+            let (shown, rest) = fitting(readings, width: valueWidth)
             let width = measuring.width(shown, .value)
             texts.append(.init(text: shown, role: .value, x: valueX, baseline: baseline, width: width))
             if rest > 0 {
@@ -437,8 +460,7 @@ private struct Planner<Measuring: PalettePreviewMeasuring> {
     }
 
     /// 幅に入る数の読み(「、」でつなぐ)と，入らなかった読みの数．1 つ目も入らなければ末尾を省く
-    private func fittingReadings(width: Double) -> (String, Int) {
-        let readings = preview.readings
+    private func fitting(_ readings: [String], width: Double) -> (String, Int) {
         func moreWidth(_ rest: Int) -> Double { rest > 0 ? metrics.chipGap + measuring.width(labels.more(rest), .more) : 0 }
         for count in stride(from: readings.count, through: 1, by: -1) {
             let text = readings.prefix(count).joined(separator: PaletteStrings.readingSeparator)

@@ -25,6 +25,39 @@ struct PaletteCatalogFileTests {
         #expect(file.index != nil)
     }
 
+    @Test("R-26: 同じ場所の漢字のパレットの表を読む．部首の魚から鮪を，読みの「さば」から鯖を引ける")
+    func readsKanji() async throws {
+        let index = try #require(await PaletteCatalogFile(url: bundledFile, canRender: { _ in true }).waitForLoad())
+        let table = index.kanji
+        // 康熙字典の 214 の部首のどれにも漢字がある
+        #expect(table.radicals.count == 214)
+        #expect(table.radicals.map(\.number) == Array(1...214))
+        let fish = try #require(table.radicals.first { $0.text == "魚" })
+        #expect(fish.strokes == 11)
+        #expect(fish.names.contains("うおへん"))
+        #expect(table.kanji(inRadical: fish.number).contains { $0.text == "鮪" })
+        // 読みが「さば」の漢字(鮄・鯖)を，画数の少ない順に先頭に出す
+        #expect(table.search(PaletteSearch.Query(typed: "saba", kana: "さば")).prefix(2).map(\.text) == ["鮄", "鯖"])
+        let mackerel = try #require(table.kanji(for: "鯖"))
+        #expect((mackerel.radical, mackerel.residualStrokes, mackerel.strokes) == (fish.number, 8, 19))
+        // 画数は日本の字の形で数える(辶 は 3 画)
+        #expect(table.kanji(for: "近")?.strokes == 7)
+        #expect(table.kanji(withStrokes: 19).contains(mackerel))
+        // 部首の字と別の形は，どれも表の漢字(日本語の書体で描ける)
+        for radical in table.radicals {
+            for shape in [radical.text] + radical.variants { #expect(table.kanji(for: shape) != nil, "\(shape)") }
+        }
+        // 表が無ければ，絵文字と記号だけで始める
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let copy = directory.appendingPathComponent(DefaultSettings.bundledPaletteFileName)
+        try FileManager.default.copyItem(at: bundledFile, to: copy)
+        let alone = try #require(await PaletteCatalogFile(url: copy, canRender: { _ in true }).waitForLoad())
+        #expect(alone.kanji.isEmpty)
+        #expect(!alone.catalog.items.isEmpty)
+    }
+
     @Test("R-26: 記号に，読みから引く記号の辞書の読みを足す")
     func addsSymbolReadings() async throws {
         let index = try #require(await PaletteCatalogFile(url: bundledFile, canRender: { _ in true }).waitForLoad())

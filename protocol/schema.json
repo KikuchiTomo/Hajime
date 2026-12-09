@@ -2365,7 +2365,8 @@
       "cases": [
         "emoji",
         "symbol",
-        "kaomoji"
+        "kaomoji",
+        "kanji"
       ]
     },
     {
@@ -2513,6 +2514,18 @@
         {
           "name": "englishNameSource",
           "type": "string?"
+        },
+        {
+          "name": "onReadings",
+          "type": "[string]?"
+        },
+        {
+          "name": "kunReadings",
+          "type": "[string]?"
+        },
+        {
+          "name": "canPin",
+          "type": "bool?"
         }
       ]
     },

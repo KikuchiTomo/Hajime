@@ -301,6 +301,12 @@
       "converting",
       "direct"
     ],
+    "kanjiPalette" : [
+      "idle",
+      "composing",
+      "converting",
+      "direct"
+    ],
     "kaomojiPalette" : [
       "idle",
       "composing",

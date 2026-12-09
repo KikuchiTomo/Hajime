@@ -2318,6 +2318,12 @@ fn palette_page() -> Vec<Section> {
                     Control::Info(Info::PaletteKeys("kaomojiPalette")),
                 )
                 .enabled_when(On("palette")),
+                Row::new(
+                    palette::KANJI_KEY,
+                    "",
+                    Control::Info(Info::PaletteKeys("kanjiPalette")),
+                )
+                .enabled_when(On("palette")),
                 Row::action(palette::OPEN_KEYS, Action::OpenKeys).enabled_when(On("palette")),
                 Row::toggle(palette::CLOSES_AFTER_INSERT, "paletteClosesAfterInsert")
                     .enabled_when(On("palette")),

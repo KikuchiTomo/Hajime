@@ -29,6 +29,7 @@ struct PalettePage: View {
                     PaletteKeyRow(model: model, title: UIStrings.Palette.emojiKey, command: .emojiPalette)
                     PaletteKeyRow(model: model, title: UIStrings.Palette.symbolKey, command: .symbolPalette)
                     PaletteKeyRow(model: model, title: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
                     if let navigation {
                         Button(UIStrings.Palette.openKeys) { navigation.page = .keys }
                     }
