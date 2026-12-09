@@ -9,13 +9,15 @@
 //! 候補ウィンドウのプロセス(app)と違うところ:
 //! - 語の意味の吹き出しは別の窓にできないので，候補の窓と 1 枚の絵にする(見本の画像と同じ並べ方)
 //! - 出し始めのフェード・窓の大きさの動き・重ね変わりはしない(キーのたびに 1 回だけ描く)
-//! - 続く語句の予測の窓と，修飾キーを押し続けて出す案内は出さない
+//! - 修飾キーを押し続けて出す案内は出さない．続く語句の予測は，候補を出していないあいだだけこの窓に出す
+//! - 入力中の読み(R-31)は別の窓にできないので，絵のいちばん上に帯として描く(下の候補・予測とは隙間を空け，重ねない)．
+//!   コンポジターは絵を入力位置の行の下に置くので，読みの帯も行の下に出る．出す・消すときの濃さの動きはしない
 
 use crate::announce::{self, Announcer};
 use crate::app::render::Renderer;
 use crate::app::steady::Steady;
 use crate::motion;
-use crate::scene::{self, Look, Scene, Surround};
+use crate::scene::{self, Frame, Look, Scene, Surround};
 use crate::strings;
 use crate::theme::{ResolvedTheme, SystemLook};
 use ipc::{PointerTarget, Presentation, UiCommand, PROTOCOL_VERSION};
@@ -70,6 +72,8 @@ pub struct Popup {
     /// 打っているあいだの続く語句の予測．候補・知らせ・モード表示を出していないあいだだけ，この窓に出す
     /// (候補ウィンドウは別の窓を入力中の文字の右に出すが，入力位置の窓は 1 つで，置く場所はコンポジターが決める)
     prediction: Option<ipc::Prediction>,
+    /// 入力中の読み(R-31)．絵のいちばん上に帯として描く．候補を消す指示では消えず，showReading で出し入れする
+    reading: Option<String>,
     /// 分岐図で同じ文節を選んでいるあいだ，窓の幅を狭めない
     steady: Steady,
     look: SystemLook,
@@ -105,6 +109,7 @@ impl Popup {
             },
             content: Content::Hidden,
             prediction: None,
+            reading: None,
             steady: Steady::default(),
             look: SystemLook::default(),
             drawn: None,
@@ -204,6 +209,14 @@ impl Popup {
                 }
             }
             UiCommand::ShowPrediction { prediction, .. } => self.prediction = prediction,
+            UiCommand::ShowReading { reading, .. } => {
+                // モード表示は消すときに絵の全体を薄くする．読みの帯を一緒に薄くしないよう，読みを出すときはモード表示を先に消す
+                // (読みが出るのは打ち始めたあとで，モードを切り替えた知らせの役目は済んでいる)
+                if reading.is_some() && matches!(self.content, Content::Mode(..)) {
+                    self.content = Content::Hidden;
+                }
+                self.reading = reading;
+            }
             UiCommand::ShowHandwriting { .. }
             | UiCommand::HideHandwriting
             | UiCommand::ShowPalette { .. }
@@ -228,6 +241,7 @@ impl Popup {
     pub fn clear(&mut self) {
         self.content = Content::Hidden;
         self.prediction = None;
+        self.reading = None;
         self.steady.reset();
         self.announcer.reset();
         self.stop_motion();
@@ -353,8 +367,36 @@ impl Popup {
         )
     }
 
-    /// 今の中身の場面(影と，語の意味の吹き出しを含む)．出すものが無ければ None
+    /// 今の中身の場面．入力中の読みを出しているなら，その帯をいちばん上に置き，下に候補・予測などの場面を隙間を空けて置く
+    /// (読みだけなら帯だけ)．出すものが無ければ None
     fn scene(&mut self, scale: u32, now: Instant) -> Option<Scene> {
+        let content = self.content_scene(scale, now);
+        let Some(reading) = &self.reading else {
+            return content;
+        };
+        let theme = self.theme();
+        let font_size = self.presentation.font_size as f32;
+        let measure = self.renderer.measure(&theme, font_size).ok()?;
+        let look = Look {
+            pixel_scale: scale as f32,
+            ..Look::new(&theme, font_size)
+        };
+        let strip = scene::surround(
+            scene::reading(reading, &look, &measure),
+            &theme,
+            Surround::Shadow,
+        );
+        // 候補の窓と同じく，影のための上の余白は入力位置の行との隙間の分だけ残す
+        let margin = strip.body.y;
+        let strip = raised(strip, (margin - ANCHOR_GAP).max(0.0));
+        Some(match content {
+            Some(content) => stacked(strip, content, tokens::size::reading::GAP),
+            None => strip,
+        })
+    }
+
+    /// 候補・分岐図・案内・モード表示・予測の場面(影と，語の意味の吹き出しを含む)．出すものが無ければ None
+    fn content_scene(&mut self, scale: u32, now: Instant) -> Option<Scene> {
         let theme = self.theme();
         let font_size = self.presentation.font_size as f32;
         let measure = self.renderer.measure(&theme, font_size).ok()?;
@@ -548,30 +590,77 @@ fn raised(scene: Scene, by: f32) -> Scene {
     if by <= 0.0 {
         return scene;
     }
+    shifted(scene, 0.0, -by)
+}
+
+/// 場面を (dx, dy) だけずらし，そのぶん大きさを変える(押せる範囲も一緒にずらす)
+fn shifted(scene: Scene, dx: f32, dy: f32) -> Scene {
     Scene {
-        width: scene.width,
-        height: scene.height - by,
-        body: scene.body.offset(0.0, -by),
+        width: scene.width + dx,
+        height: scene.height + dy,
+        body: scene.body.offset(dx, dy),
         draws: scene
             .draws
             .into_iter()
-            .map(|draw| draw.offset(0.0, -by))
+            .map(|draw| draw.offset(dx, dy))
             .collect(),
         hits: scene
             .hits
             .into_iter()
             .map(|hit| scene::Hit {
-                frame: hit.frame.offset(0.0, -by),
+                frame: hit.frame.offset(dx, dy),
                 target: hit.target,
             })
             .collect(),
         keep_clear: scene
             .keep_clear
             .into_iter()
-            .map(|frame| frame.offset(0.0, -by))
+            .map(|frame| frame.offset(dx, dy))
             .collect(),
-        inside: scene.inside.map(|inside| inside.offset(0.0, -by)),
+        inside: scene.inside.map(|inside| inside.offset(dx, dy)),
         mirrored: scene.mirrored,
+    }
+}
+
+/// 読みの帯 strip をいちばん上に置き，その本体の下に gap 空けて content(候補などの場面)を置いた 1 枚の場面．
+/// 2 つの本体の左をそろえる．content の本体より上にあるのは影のための余白(入力位置の行との隙間の分)だけなので，
+/// その余白を除いた所から gap を測る(語の意味の吹き出しが本体より上に出ていても，帯には重ならない)．
+/// 本体は 2 つを合わせた範囲にする: 置く場所を決める側(GNOME Shell の拡張)は本体の上の端を行の下にそろえるので，
+/// 帯を本体の外にすると，帯が組み立て中の文字に重なる．押したときの対象は content のものだけ(帯を押しても何も起きない)
+fn stacked(strip: Scene, content: Scene, gap: f32) -> Scene {
+    let left = strip.body.x.max(content.body.x);
+    let strip = {
+        let dx = left - strip.body.x;
+        shifted(strip, dx, 0.0)
+    };
+    let top = strip.body.max_y() + gap - content.body.y.min(ANCHOR_GAP);
+    let content = {
+        let dx = left - content.body.x;
+        shifted(content, dx, top)
+    };
+    let body = {
+        let (first, second) = (strip.body, content.body);
+        let x = first.x.min(second.x);
+        let y = first.y.min(second.y);
+        Frame::new(
+            x,
+            y,
+            first.max_x().max(second.max_x()) - x,
+            first.max_y().max(second.max_y()) - y,
+        )
+    };
+    // 候補の窓を先に描き，帯をその上に描く(候補の窓の影で帯の字を暗くしない)
+    let mut draws = content.draws;
+    draws.extend(strip.draws);
+    Scene {
+        width: strip.width.max(content.width),
+        height: strip.height.max(content.height),
+        body,
+        draws,
+        hits: content.hits,
+        keep_clear: content.keep_clear,
+        inside: content.inside,
+        mirrored: content.mirrored,
     }
 }
 
@@ -766,6 +855,137 @@ mod tests {
         assert_eq!(popup.announcement(), None);
         popup.apply(show(), now);
         assert_eq!(popup.announcement(), first);
+    }
+
+    fn reading(text: Option<&str>) -> UiCommand {
+        UiCommand::ShowReading {
+            reading: text.map(str::to_string),
+            anchor: None,
+        }
+    }
+
+    #[test]
+    fn 読みだけのときは_読みの帯だけを行のすぐ下に描き_押せる対象は無い() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(reading(Some("きょうはいいてんき")), now);
+        let strip = picture(popup.render(1, false, now));
+        assert!(strip.pixels.chunks(4).any(|pixel| pixel[3] != 0));
+        assert!(strip.body.2 > 0 && strip.body.3 > 0);
+        assert!(strip.body.1 <= ANCHOR_GAP as i32);
+        let (x, y, width, height) = strip.body;
+        for offset in 0..height {
+            assert_eq!(
+                popup.target_at(x as f32 + width as f32 / 2.0, (y + offset) as f32),
+                None
+            );
+        }
+        // 読み上げる文は無い(打つたびに変わるので読み上げない)
+        assert_eq!(popup.announcement(), None);
+        assert_eq!(popup.expires_after(now), None);
+        assert_eq!(popup.render(1, false, now), Shown::Unchanged);
+        // 読みを消すと窓を隠す
+        popup.apply(reading(None), now);
+        assert_eq!(popup.render(1, false, now), Shown::Hidden);
+    }
+
+    #[test]
+    fn 読みの帯は候補の上に隙間を空けて置き_候補の押せる範囲を帯の分だけ下げる() {
+        let mut popup = popup();
+        let now = Instant::now();
+        let show = || UiCommand::ShowBranchMap {
+            map: sample::branch(),
+            anchor: None,
+        };
+        popup.apply(show(), now);
+        let alone = popup.scene(1, now).unwrap();
+        popup.apply(reading(Some("きょうはいいてんき")), now);
+        let both = popup.scene(1, now).unwrap();
+        popup.apply(UiCommand::Hide, now);
+        // 候補を消す指示では読みは消えない
+        let strip = popup.scene(1, now).unwrap();
+        popup.apply(show(), now);
+
+        let gap = tokens::size::reading::GAP;
+        let shift = strip.body.max_y() + gap - alone.body.y;
+        // 本体は帯と候補の窓を合わせた範囲．帯の下の端と候補の窓の上の端のあいだは gap(重ならない)
+        assert_eq!(both.body.y, strip.body.y);
+        assert_eq!(both.body.max_y(), alone.body.max_y() + shift);
+        assert_eq!(both.body.x, alone.body.x.min(strip.body.x));
+        assert_eq!(both.height, alone.height + shift);
+        assert!(both.width >= alone.width);
+        // 候補の押せる範囲は，帯と隙間の分だけ下がる(帯の下の端より上には無い)
+        assert_eq!(both.hits.len(), alone.hits.len());
+        for (moved, original) in both.hits.iter().zip(&alone.hits) {
+            assert_eq!(moved.frame, original.frame.offset(0.0, shift));
+            assert_eq!(moved.target, original.target);
+            assert!(moved.frame.y >= strip.body.max_y() + gap);
+        }
+        // 描いた絵でも，押した位置から同じ対象を返し，帯のところは押せない
+        let drawn = picture(popup.render(1, false, now));
+        assert_eq!(drawn.body.3, both.body.height.ceil() as i32);
+        let hit = both.hits.first().unwrap().clone();
+        assert_eq!(
+            popup.target_at(hit.frame.mid_x(), hit.frame.mid_y()),
+            Some(hit.target)
+        );
+        assert_eq!(
+            popup.target_at(strip.body.mid_x(), strip.body.mid_y()),
+            None
+        );
+        assert_eq!(popup.mirrored(), alone.mirrored);
+    }
+
+    #[test]
+    fn 読みの帯は予測の上にも置き_読みを消すと元の絵に戻る() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(prediction(), now);
+        let predicted = picture(popup.render(1, false, now));
+        popup.apply(reading(Some("よろしく")), now);
+        let both = picture(popup.render(1, false, now));
+        assert!(both.height > predicted.height);
+        assert!(both.body.3 > predicted.body.3);
+        // 読みが変わったら描き直す
+        popup.apply(reading(Some("よろしくお")), now);
+        assert_ne!(picture(popup.render(1, false, now)), both);
+        popup.apply(reading(None), now);
+        assert_eq!(picture(popup.render(1, false, now)), predicted);
+    }
+
+    #[test]
+    fn 読みを出しているあいだも_一覧の動きは続き_終わったら描き直しを求めない() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(reading(Some("ねこ")), now);
+        popup.apply(list(1, true), now);
+        let first = picture(popup.render(1, false, now));
+        assert_eq!(popup.expires_after(now), Some(FRAME));
+        let done = now + Duration::from_secs(1);
+        let settled = picture(popup.render(1, false, done));
+        assert_ne!(first, settled);
+        assert_eq!(popup.expires_after(done), None);
+        assert_eq!(popup.render(1, false, done), Shown::Unchanged);
+    }
+
+    #[test]
+    fn 読みを出すときはモード表示を消し_接続が切れたら読みも消す() {
+        let mut popup = popup();
+        let now = Instant::now();
+        popup.apply(
+            UiCommand::ShowMode {
+                mode: ipc::InputMode::Japanese,
+                anchor: None,
+                label: None,
+            },
+            now,
+        );
+        popup.apply(reading(Some("かな")), now);
+        picture(popup.render(1, false, now));
+        // モード表示の期限を待たない(読みの帯だけの絵)
+        assert_eq!(popup.expires_after(now), None);
+        popup.clear();
+        assert_eq!(popup.render(1, false, now), Shown::Hidden);
     }
 
     /// 絵文字を count 個はさんだ「ねこ」の一覧(count が多いほど行が増える)．selected なら第 1 候補を選んでいる

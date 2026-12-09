@@ -47,6 +47,10 @@ fn hint(keys: &str, label: &str) -> KeyHint {
     }
 }
 
+/// 入力中の読みの窓(R-31)の見本の長い読み．幅の上限を超えるので，頭を省いて終わりの側を見せる
+pub const LONG_READING: &str =
+    "きょうはあさからてんきがよかったのでこうえんまでさんぽにでかけてからとしょかんでほんをかりてきました";
+
 /// 標準のキー設定の表で，文節へ移るキー(1〜8 番目)
 pub const JUMP_KEYS: [&str; 8] = [
     "Alt+A", "Alt+S", "Alt+D", "Alt+F", "Alt+J", "Alt+K", "Alt+L", "Alt+;",

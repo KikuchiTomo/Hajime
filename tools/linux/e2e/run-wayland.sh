@@ -182,4 +182,36 @@ wtype -k Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "キシャ" ] || fail "マウスで選んだ候補が違う: $(text | tail -n 1)"
 
+# 3. 設定の「入力中の読みを表示」をオンにすると，変換して見せている文字の読みが，入力位置の窓のいちばん上に帯として出る(R-31)．
+# 入力位置の窓は行のすぐ下に出るので，打つ前と打ったあとで，行のすぐ下の帯の高さの範囲を見比べる
+# (設定がオフのあいだは，打っているだけでは行の下に何も出ない)．エンジンは設定のファイルの変化を数秒おきに見ている
+wtype -k Return
+mkdir -p "$XDG_CONFIG_HOME/haji.men/IME"
+printf '{"showsReadingWindow":true}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+sleep 4
+wtype -k Escape
+sleep 0.5
+read -r caret_x caret_y caret_width caret_height < "$work/text.caret" || fail "入力欄が入力位置を書き出していない"
+# 行のすぐ下の範囲(画素)を切り出す
+below() {
+  convert "$shots/$1.png" -crop "${pixels_x}x$((20 * scale))+0+$(((caret_y + caret_height + 3) * scale))" +repage "$shots/$1-below.png"
+}
+shot 07-reading-before
+wtype -d 40 "kyouhaiitenkidesune"
+sleep 1
+shot 08-reading
+below 07-reading-before
+below 08-reading
+differs 07-reading-before-below 08-reading-below || fail "読みの帯が入力位置の行の下に出ていない"
+wtype -k space
+sleep 2
+shot 09-reading-converted
+differs 08-reading 09-reading-converted || fail "読みの帯を出したまま変換しても画面が変わらない"
+wtype -k Return
+sleep 1
+shot 10-reading-committed
+below 10-reading-committed
+differs 08-reading-below 10-reading-committed-below || fail "確定しても読みの帯が消えない"
+[ "$(text | tail -n 1)" = "今日はいい天気ですね" ] || fail "読みの帯を出して確定した文字が違う: $(text | tail -n 1)"
+
 echo "Wayland の通しの試験が通りました: $(text | tr '\n' ' ')"

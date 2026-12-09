@@ -4,6 +4,11 @@ import HajimeDomain
 
 /// 見本の分岐図と候補の一覧．設定の画面の外観のプレビューと，見本の画像(SnapshotRenderer)で使う
 enum SamplePanels {
+    /// 入力中の読みの窓(R-31)の読み
+    static let reading = "きょうはいいてんきですね"
+    /// 幅の上限を超える長い読み．頭を省いて終わりの側を見せる
+    static let longReading = "きょうはあさからてんきがよかったのでこうえんまでさんぽにでかけてからとしょかんでほんをかりてきました"
+
     static let list = CandidatePanel(
         variants: ScriptVariant.allCases.map { .init(label: $0.label, isAvailable: true) },
         selectedVariant: nil,

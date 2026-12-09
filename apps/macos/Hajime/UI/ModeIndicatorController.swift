@@ -14,6 +14,9 @@ final class ModeIndicatorController {
         window = FloatingPanel.make(contentView: view)
     }
 
+    /// 出している表示の長方形(画面の座標)．出していなければ nil．読みの窓を重ねずに置くのに使う
+    var frame: NSRect? { window.isVisible ? window.frame : nil }
+
     /// - Parameter duration: 出しておく時間(秒．設定の modeIndicatorDuration)
     func show(_ mode: InputMode, caret: NSRect, theme: ThemeChoice, duration: Double) {
         show(label: UIStrings.ModeIndicator.label(for: mode), caret: caret, theme: theme, duration: duration)

@@ -404,6 +404,12 @@ enum DesignTokens {
             static let paddingY: CGFloat = 4
             static let keyGap: CGFloat = 8
         }
+        enum Reading {
+            static let gap: CGFloat = 4
+            static let paddingX: CGFloat = 8
+            static let paddingY: CGFloat = 2
+            static let maxWidth: CGFloat = 320
+        }
         enum Palette {
             static let padding: CGFloat = 12
             static let sectionGap: CGFloat = 12
@@ -620,6 +626,9 @@ enum DesignTokens {
     enum Motion {
         enum ModeIndicator {
             static let visible: Double = 800
+            static let fade: Double = 120
+        }
+        enum Reading {
             static let fade: Double = 120
         }
         enum CorrectionUnderline {

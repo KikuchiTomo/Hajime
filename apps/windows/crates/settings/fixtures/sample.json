@@ -703,6 +703,7 @@
     "showsKeyHints": true,
     "showsModeIndicator": true,
     "showsPartOfSpeech": true,
+    "showsReadingWindow": false,
     "showsSuggestions": true,
     "showsUsageExamples": true,
     "showsVariantRow": true,

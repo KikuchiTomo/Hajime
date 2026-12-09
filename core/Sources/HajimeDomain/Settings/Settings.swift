@@ -143,6 +143,8 @@ public struct Settings: Sendable, Equatable {
     public var showsVariantRow = true
     /// 候補ウィンドウの足元にキーの案内を出す(分岐図の候補・文節・文節の長さ・区切り，一覧の文字種，入力中の候補の窓の選び始めるキー)
     public var showsKeyHints = true
+    /// 変換して見せている文字の読みを，入力位置の近くの小さな窓にひらがなで出す(R-31)
+    public var showsReadingWindow = DefaultSettings.showsReadingWindow
     /// 分岐図のキーの案内を常に出す．オフ(既定)なら，修飾キーを押し続けているあいだだけ，その修飾キーを使うキーの案内を出す．
     /// showsKeyHints がオフなら，どちらの出し方でも出さない
     public var alwaysShowsBranchHints = false
@@ -443,7 +445,7 @@ extension Settings: Codable {
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
-        case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
+        case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case numberFormConversion, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
@@ -541,6 +543,7 @@ extension Settings: Codable {
         readList(.hiddenPredictions, into: \.hiddenPredictions)
         read(.showsVariantRow, into: \.showsVariantRow)
         read(.showsKeyHints, into: \.showsKeyHints)
+        read(.showsReadingWindow, into: \.showsReadingWindow)
         read(.showsFewerItems, into: \.showsFewerItems)
         read(.branchSegmentsPerGroup, into: \.branchSegmentsPerGroup)
         read(.branchWindowWidth, into: \.branchWindowWidth)
@@ -690,6 +693,7 @@ extension Settings: Codable {
         try container.encode(hiddenPredictions, forKey: .hiddenPredictions)
         try container.encode(showsVariantRow, forKey: .showsVariantRow)
         try container.encode(showsKeyHints, forKey: .showsKeyHints)
+        try container.encode(showsReadingWindow, forKey: .showsReadingWindow)
         try container.encode(showsFewerItems, forKey: .showsFewerItems)
         try container.encode(branchSegmentsPerGroup, forKey: .branchSegmentsPerGroup)
         try container.encode(branchWindowWidth, forKey: .branchWindowWidth)

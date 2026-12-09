@@ -19,6 +19,9 @@ final class MeaningBubbleController {
         window = FloatingPanel.make(contentView: view)
     }
 
+    /// 出している吹き出しの長方形(画面の座標)．出していなければ nil．読みの窓を重ねずに置くのに使う
+    var frame: NSRect? { window.isVisible ? window.frame : nil }
+
     /// note を，選んでいる候補の行 row のすぐ横(行の右の端から inline)に出し，三角で行の縦の真ん中を指す．
     /// 候補の窓 anchor の空いている所に重ねてよいが，obstacles(ほかの候補・幹の文節・足元の案内・入力中の文字)は覆わない．
     /// 座標はどれも画面の座標．others は同音語のタグに出す語，screen は画面の使える範囲

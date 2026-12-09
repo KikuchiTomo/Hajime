@@ -25,6 +25,7 @@ final class CompositionRoot {
     let modeIndicator: ModeIndicatorController
     let note: NoteController
     let prediction: PredictionController
+    let reading: ReadingController
     let contextProvider: InputContextProvider
     let calendar = SystemCalendar(clock: { Date() })
     let sync: SyncCoordinator
@@ -64,6 +65,7 @@ final class CompositionRoot {
         self.modeIndicator = ModeIndicatorController()
         self.note = NoteController()
         self.prediction = PredictionController()
+        self.reading = ReadingController()
         self.contextProvider = InputContextProvider(settings: settings)
     }
 
@@ -214,7 +216,7 @@ final class CompositionRoot {
 
     func makePresenter(session: InputSession) -> ClientActionPresenter {
         ClientActionPresenter(session: session, candidatePanel: candidatePanel, modeIndicator: modeIndicator, note: note, prediction: prediction,
-                              windows: windowOwnership, settings: settings,
+                              reading: reading, windows: windowOwnership, settings: settings,
                               openSettings: { [unowned self] in self.settingsWindow.show() },
                               openWordRegistration: { [unowned self] in self.settingsWindow.showUserDictionary(word: $0, reading: $1) },
                               readingOf: { [transcriber] in transcriber.reading(of: $0) }, handwriting: handwriting, palette: palette,

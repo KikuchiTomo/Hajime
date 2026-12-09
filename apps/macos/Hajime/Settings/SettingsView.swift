@@ -206,6 +206,7 @@ private struct ConversionTab: View {
                     .disabled(model, when: \.predictionDisplay, is: .off)
                 ResettableToggle(model: model, title: UIStrings.Choice.predictionFromCorrection, keyPath: \.predictionFromCorrection)
                     .disabled(model, when: \.predictionDisplay, is: .off)
+                ResettableToggle(model: model, title: UIStrings.Choice.readingWindow, keyPath: \.showsReadingWindow)
                 BuiltLater(stage: 1) {
                     ResettableToggle(model: model, title: UIStrings.Choice.variantRow, keyPath: \.showsVariantRow)
                     ResettableToggle(model: model, title: UIStrings.Choice.keyHints, keyPath: \.showsKeyHints)

@@ -3,7 +3,7 @@
 //! 候補の窓(Windows の app/window.rs と同じ役)．GTK 3 の，枠の無い・フォーカスを奪わない・背景の透ける窓に cairo で描く．
 //! 位置と大きさは画面のピクセルで扱う(Fcitx 5 が知らせる入力位置と同じ単位)
 
-use super::placement::{beside, position, Edges, Placed, Side};
+use super::placement::{beside, clear_of, position, Edges, Placed, Side};
 use super::render::{Renderer, Result, TextMeasure};
 use crate::scene::Scene;
 use crate::theme::Color;
@@ -25,9 +25,11 @@ pub enum Timer {
     Motion = 2,
     /// 押し続けて出すキーの案内のために，修飾キーの状態を読む 1 コマ(案内を押し続けて出す分岐図を出しているあいだだけ)
     Hold = 3,
+    /// 入力中の読みの窓を出す・消すときの濃さの 1 コマ
+    Reading = 4,
 }
 
-const TIMERS: usize = 4;
+const TIMERS: usize = 5;
 
 /// 押している修飾キー(Shift・Ctrl・Alt)を読む．押し続けて出すキーの案内に使う．
 /// 読むのはこの 3 つだけ(案内の出し分けに要るのは修飾キーだけで，文字のキーを読むと入力の内容が分かってしまうため)．
@@ -83,6 +85,8 @@ pub mod class {
     pub const PREDICTION: &str = "hajime.prediction";
     pub const PREDICTION_GLASS: &str = "hajime.prediction.glass";
     pub const MEANING: &str = "hajime.meaning";
+    pub const READING: &str = "hajime.reading";
+    pub const READING_GLASS: &str = "hajime.reading.glass";
 }
 
 pub struct Window {
@@ -92,7 +96,7 @@ pub struct Window {
     side: Cell<Option<Side>>,
     /// 候補を選んでいるときに置いた窓．続けて選んでいるあいだは，候補が並び始める辺をこの窓から動かさない
     held: Cell<Option<Placed>>,
-    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補の窓の横に置くのに使う
+    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補の窓の横に置くのと，読みの窓をほかの窓に重ねずに置くのに使う
     body: Cell<Option<Edges>>,
     /// 最後に出した窓の位置と大きさ(画面のピクセル)．隠したら None．同じ位置と大きさで出しているあいだは置き直さない
     shown: Cell<Option<ScreenRect>>,
@@ -228,7 +232,7 @@ impl Window {
         drop(previous);
     }
 
-    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す．予測の窓に使う(押した位置を候補の窓のものと取り違えないため)
+    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す．予測の窓と読みの窓に使う(押した位置を候補の窓のものと取り違えないため)
     pub fn pass_clicks_through(&self) {
         self.popup.pass_clicks_through();
     }
@@ -265,12 +269,57 @@ impl Window {
             },
             candidate_gap,
         );
+        self.body.set(Some(Edges {
+            left: x,
+            top: y,
+            right: x + pixels(scene.body.width),
+            bottom: y + pixels(scene.body.height),
+        }));
         self.show_at(
             x - pixels(scene.body.x),
             y - pixels(scene.body.y),
             (scene.width * scale).ceil() as i32,
             (scene.height * scale).ceil() as i32,
         );
+    }
+
+    /// 本体(scene.body)を line(組み立て中の文字の行)のすぐ上に，左をそろえて置く．入力中の読みの窓に使う．
+    /// gap は行やほかの窓とのあいだ(論理ピクセル)．occupied は出しているほかの窓の本体(画面のピクセル)で，それらと行には重ねない．
+    /// 上がふさがっていれば下など，空いている所に置く(clear_of)．どこにも置けなければ窓を隠して false を返す
+    pub fn place_clear(&self, line: &Rect, scene: &Scene, gap: f32, occupied: &[Edges]) -> bool {
+        let scale = self.scale();
+        let line_rect = Edges::of_anchor(line);
+        let work = work_area(&line_rect);
+        let pixels = |value: f32| (value * scale).round() as i32;
+        let Some((x, y)) = clear_of(
+            &line_rect,
+            &work,
+            pixels(scene.body.width),
+            pixels(scene.body.height),
+            pixels(gap),
+            occupied,
+        ) else {
+            self.hide();
+            return false;
+        };
+        self.body.set(Some(Edges {
+            left: x,
+            top: y,
+            right: x + pixels(scene.body.width),
+            bottom: y + pixels(scene.body.height),
+        }));
+        self.show_at(
+            x - pixels(scene.body.x),
+            y - pixels(scene.body.y),
+            (scene.width * scale).ceil() as i32,
+            (scene.height * scale).ceil() as i32,
+        );
+        true
+    }
+
+    /// 最後に置いた本体の枠(画面のピクセル)．出していなければ None．読みの窓をほかの窓に重ねずに置くのに使う
+    pub fn body(&self) -> Option<Edges> {
+        self.body.get()
     }
 
     /// 本体(scene.body)を入力位置の下(入らなければ上)に置く．影や余白はそのまわりにはみ出す．
@@ -327,6 +376,12 @@ impl Window {
     /// scale は (x, y) を決めた拡大率(候補の窓の拡大率)
     pub fn place_at(&self, x: i32, y: i32, scene: &Scene, scale: f32) {
         let pixels = |value: f32| (value * scale).round() as i32;
+        self.body.set(Some(Edges {
+            left: x,
+            top: y,
+            right: x + pixels(scene.body.width),
+            bottom: y + pixels(scene.body.height),
+        }));
         self.show_at(
             x - pixels(scene.body.x),
             y - pixels(scene.body.y),

@@ -179,7 +179,7 @@ fn render_all(output: &Path) -> Result<()> {
                 None => window,
             }
         };
-        let scenes: [(&str, Scene); 33] = [
+        let scenes: [(&str, Scene); 35] = [
             ("list", scene::candidate_list(&list(), &look, &measure)),
             (
                 "list-grid",
@@ -316,6 +316,15 @@ fn render_all(output: &Path) -> Result<()> {
                 scene::branch_map(&scene::sample::long_branch(13), &look, &measure),
             ),
             ("mode", scene::mode("あ", &look, &measure)),
+            // 入力中の読みの窓(R-31)．macOS の reading・reading-long と同じ見本
+            (
+                "reading",
+                scene::reading("きょうはいいてんきですね", &look, &measure),
+            ),
+            (
+                "reading-long",
+                scene::reading(scene::sample::LONG_READING, &look, &measure),
+            ),
             (
                 "note",
                 scene::note(

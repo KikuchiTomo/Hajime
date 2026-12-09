@@ -1,11 +1,11 @@
 #![forbid(unsafe_code)]
 
-//! 入力位置の下の案内(macOS の NoteView)，モード表示(ModeIndicatorView)，続く語句の予測の窓(PredictionView)
+//! 入力位置の下の案内(macOS の NoteView)，モード表示(ModeIndicatorView)，続く語句の予測の窓(PredictionView)，入力中の読みの窓(ReadingView)
 
 use super::paint::Painter;
-use super::{Frame, Look, Measure, Scene};
+use super::{fitting, Draw, Frame, Look, Measure, Scene};
 use crate::theme::Font;
-use tokens::size::{candidate, glass, mode_indicator, prediction as spacing};
+use tokens::size::{candidate, glass, mode_indicator, prediction as spacing, reading as ruby};
 
 /// 枠線(角丸)，外枠とベベル(platinum と desk)の太さ．小さな窓の余白はこの内側から測る
 fn edge(look: &Look) -> f32 {
@@ -71,6 +71,37 @@ pub fn prediction(prediction: &ipc::Prediction, look: &Look, measure: &dyn Measu
     painter.finish(width, height)
 }
 
+/// 入力中の読み(R-31)．変換して見せている組み立て中の文字の読みを，行の上に添える小さな 1 行の窓．
+/// 案内と同じ小さな字で，1 行に収める．幅の上限(size.reading.max-width)を超える読みは，頭を「…」で省いて打ったばかりの終わりの側を見せる．
+/// 低い窓なので，角の丸みは高さの半分までにする
+pub fn reading(text: &str, look: &Look, measure: &dyn Measure) -> Scene {
+    let mut painter = Painter::new(look, measure);
+    let theme = look.theme;
+    let inset = edge(look);
+    let margin = ruby::PADDING_X + inset;
+    let shown = fitting::truncated_head(text, ruby::MAX_WIDTH - margin * 2.0, &|text| {
+        measure.width(text, Font::Label).ceil()
+    });
+    let width = (painter.width(&shown, Font::Label) + margin * 2.0).ceil();
+    let height = (measure.height(Font::Label).ceil() + (ruby::PADDING_Y + inset) * 2.0).ceil();
+    let body = Frame::new(0.0, 0.0, width, height);
+    if theme.is_rounded() {
+        // すりガラスの背景なら，面と枠線と角の丸みは OS が描く
+        if !theme.backdrop {
+            painter.draws.push(Draw::RoundRect {
+                frame: body.inset(0.5, 0.5),
+                radius: theme.corner_radius.min(height / 2.0),
+                fill: Some(theme.surface),
+                stroke: Some((theme.frame, candidate::FRAME_WIDTH)),
+            });
+        }
+    } else {
+        painter.panel(body);
+    }
+    painter.text(&shown, Font::Label, theme.text, margin, body);
+    painter.finish(width, height)
+}
+
 /// モード表示(入力モードの「あ」「A」や，切り替えた入力方式)．角丸のテーマは角丸の正方形(文字が長いときは横に伸ばす)，platinum と desk は文字に合わせた四角
 pub fn mode(label: &str, look: &Look, measure: &dyn Measure) -> Scene {
     let mut painter = Painter::new(look, measure);
@@ -99,7 +130,6 @@ pub fn mode(label: &str, look: &Look, measure: &dyn Measure) -> Scene {
 #[cfg(test)]
 mod tests {
     use super::super::testing::*;
-    use super::super::Draw;
     use super::*;
 
     #[test]
@@ -124,6 +154,80 @@ mod tests {
             );
             assert!(plain.width < scene.width);
         }
+    }
+
+    #[test]
+    fn 読みは小さな字の_1_行の窓にし_テーマの面と文字の色で描く() {
+        for name in ["automatic", "washi", "platinum", "desk"] {
+            let theme = theme(name);
+            let look = Look::new(&theme, 15.0);
+            let scene = reading("きょうはいいてんき", &look, &Fixed);
+            assert_eq!(
+                texts(&scene),
+                vec![("きょうはいいてんき".to_string(), theme.text)],
+                "{name}"
+            );
+            let inset = edge(&look);
+            assert_eq!(
+                scene.width,
+                90.0 + (ruby::PADDING_X + inset) * 2.0,
+                "{name}"
+            );
+            assert_eq!(
+                scene.height,
+                12.0 + (ruby::PADDING_Y + inset) * 2.0,
+                "{name}"
+            );
+            // 予測の窓より低い(組み立て中の文字に添える小さな窓)
+            let prediction = prediction(
+                &ipc::Prediction {
+                    typed: "あ".into(),
+                    completion: "い".into(),
+                    key: None,
+                },
+                &look,
+                &Fixed,
+            );
+            assert!(scene.height < prediction.height, "{name}");
+            // 押せる所は無い
+            assert!(scene.hits.is_empty(), "{name}");
+        }
+    }
+
+    #[test]
+    fn 読みの窓の角の丸みは高さの半分まで() {
+        let theme = theme("washi");
+        let scene = reading("かな", &Look::new(&theme, 15.0), &Fixed);
+        assert!(scene.draws.iter().any(|draw| matches!(draw,
+            Draw::RoundRect { radius, fill: Some(fill), .. }
+                if *radius <= scene.height / 2.0 && *fill == theme.surface)));
+    }
+
+    #[test]
+    fn 長い読みは幅の上限に収め_頭を省いて終わりの側を見せる() {
+        let theme = theme("washi");
+        let long = "あ".repeat(60) + "おわり";
+        let scene = reading(&long, &Look::new(&theme, 15.0), &Fixed);
+        assert!(scene.width <= ruby::MAX_WIDTH);
+        let drawn = texts(&scene);
+        assert_eq!(drawn.len(), 1);
+        assert!(drawn[0].0.starts_with('…'));
+        assert!(drawn[0].0.ends_with("おわり"));
+        // 上限いっぱいまで見せる(あと 1 字足すと上限を超える)
+        assert!(scene.width + 10.0 > ruby::MAX_WIDTH);
+    }
+
+    #[test]
+    fn すりガラスの背景では面を塗らない() {
+        let theme = crate::theme::ResolvedTheme {
+            backdrop: true,
+            ..theme("nordic")
+        };
+        let scene = reading("かな", &Look::new(&theme, 15.0), &Fixed);
+        assert!(!scene
+            .draws
+            .iter()
+            .any(|draw| matches!(draw, Draw::RoundRect { .. })));
     }
 
     #[test]

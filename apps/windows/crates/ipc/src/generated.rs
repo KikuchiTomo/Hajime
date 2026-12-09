@@ -2532,6 +2532,12 @@ pub enum UiCommand {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<Rect>,
     },
+    ShowReading {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reading: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        anchor: Option<Rect>,
+    },
     ShowMode {
         mode: InputMode,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2594,6 +2600,11 @@ impl fmt::Debug for UiCommand {
             Self::ShowPrediction { prediction, anchor, .. } => f
                 .debug_struct("ShowPrediction")
                 .field("prediction", prediction)
+                .field("anchor", anchor)
+                .finish(),
+            Self::ShowReading { anchor, .. } => f
+                .debug_struct("ShowReading")
+                .field("reading", &REDACTED)
                 .field("anchor", anchor)
                 .finish(),
             Self::ShowMode { mode, anchor, .. } => f

@@ -127,6 +127,7 @@
     "showsKeyHints",
     "showsModeIndicator",
     "showsPartOfSpeech",
+    "showsReadingWindow",
     "showsSuggestions",
     "showsUsageExamples",
     "showsVariantRow",

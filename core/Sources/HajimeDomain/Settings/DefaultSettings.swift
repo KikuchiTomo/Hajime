@@ -358,6 +358,8 @@ public enum DefaultSettings {
     public static let predictionDelay = 0.5
     public static let predictionDelayRange = 0.1...2.0
     public static let modeIndicatorDurationRange = 0.3...3.0
+    /// 変換して見せている文字の読みを入力位置の近くに出すか(Settings.showsReadingWindow．R-31)
+    public static let showsReadingWindow = false
     /// 候補の文字の大きさ(pt)を選べる範囲
     public static let candidateFontSizeRange = 12.0...24.0
     /// 秒の項目(待ち時間・表示時間)を選ぶ刻み(秒)．macOS の SecondsSlider と Windows の設定の画面で使う

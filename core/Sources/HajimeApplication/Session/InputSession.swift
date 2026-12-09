@@ -91,6 +91,10 @@ public final class InputSession {
     private var renderedNote: Note?
     /// 最後に出した組み立て中の文字
     private var renderedMarkedText: MarkedText?
+    /// 入力先に見えている組み立て中の文字(どの経路で出したものも．読みの窓を出すかを決めるのに使う)
+    private var displayedText = ""
+    /// 読みの窓(R-31)に出している読み．出していなければ nil
+    private var shownReading: String?
 
     private struct ResizePreviewKey: Hashable {
         var reading: String
@@ -267,10 +271,12 @@ public final class InputSession {
     /// 裏で求めていた変換が届いた．打っている途中なら，届いた変換で表示を出し直す(変わらなければ何も返さない)．
     /// 呼んだあとは followUps も呼び直す(変換を待っていて求められなかった予測を求める)
     public func conversionDidArrive(context: InputContext) -> [ClientAction] {
-        guard defersLiveConversion, phase == .composing, !composition.isEmpty else { return [] }
-        if nasalPending { resolveNasalReading(waits: false) }
-        if correctionPending { updateCorrection(waits: false) }
-        return rerender(context: context)
+        withReading {
+            guard defersLiveConversion, phase == .composing, !composition.isEmpty else { return [] }
+            if nasalPending { resolveNasalReading(waits: false) }
+            if correctionPending { updateCorrection(waits: false) }
+            return rerender(context: context)
+        }
     }
 
     /// 変換が届いたあとに，followUps を呼び直すものがあるか(変換を待っていて求められなかった予測)
@@ -340,8 +346,9 @@ public final class InputSession {
         if let palette {
             // パレットを開いているあいだのキーはパレットが受ける
             profile = context.profile
-            let result = handlePalette(event, palette: palette, context: context)
+            var result = handlePalette(event, palette: palette, context: context)
             if context.profile == .terminal { terminal.didHandle(event, result: result) }
+            result.actions = withReading { result.actions }
             return result
         }
         showsCorrectionNote = false
@@ -364,6 +371,7 @@ public final class InputSession {
         if hidesNote { result.actions.insert(.hideCandidates, at: 0) }
         // ターミナルの行には，どの経路で確定した文字もアプリに渡ったキーも，ここで 1 か所で数える
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
+        result.actions = withReading { result.actions }
         return result
     }
 
@@ -419,30 +427,36 @@ public final class InputSession {
 
     /// OS の入力メニューなどでモードが変わった
     public func setMode(_ newMode: InputMode) -> [ClientAction] {
-        guard newMode != mode else { return [] }
-        let actions = commitAll()
-        undoableCommit = nil
-        mode = newMode
-        // 英数にしたあとは行の頭の判断と関係なくなるので行を終える(キーで英数にしたときは TerminalLine.didHandle が終える)
-        if newMode == .direct { terminal.endLine() }
-        return actions
+        withReading {
+            guard newMode != mode else { return [] }
+            let actions = commitAll()
+            undoableCommit = nil
+            mode = newMode
+            // 英数にしたあとは行の頭の判断と関係なくなるので行を終える(キーで英数にしたときは TerminalLine.didHandle が終える)
+            if newMode == .direct { terminal.endLine() }
+            return actions
+        }
     }
 
     /// 入力欄からフォーカスが外れた．組み立て中の文字は確定する
     /// OS が commitComposition と deactivateServer の両方で呼ぶことがあるので，何度呼んでも同じ結果になるようにする
     public func deactivate() -> [ClientAction] {
-        let actions = closePalette() + commitAll()
-        // 入力欄を離れて確定したものは取り消さない(戻ったときに入力位置の前が同じとは限らない)
-        undoableCommit = nil
-        terminal.didLeave(committing: actions)
-        return actions
+        withReading {
+            let actions = closePalette() + commitAll()
+            // 入力欄を離れて確定したものは取り消さない(戻ったときに入力位置の前が同じとは限らない)
+            undoableCommit = nil
+            terminal.didLeave(committing: actions)
+            return actions
+        }
     }
 
     /// キーの外で選んだ文字(手書きの窓の候補)を入れる．組み立て中の文字があれば先に確定し，選んだ文字で置き換えない
     public func insert(_ text: String) -> [ClientAction] {
-        let actions = commitAll()
-        undoableCommit = nil
-        return actions + [.commit(text)]
+        withReading {
+            let actions = commitAll()
+            undoableCommit = nil
+            return actions + [.commit(text)]
+        }
     }
 
     /// 読みを組み立てていて，打鍵が止まるのを待っているか．待っていれば，止まったときに settle を呼ぶ．
@@ -485,6 +499,10 @@ public final class InputSession {
     /// 入力中の候補の窓の予測．入力メソッドは次のキーに譲りながら 1 つずつ動かし，返した表示を出す．次のキーが来たら残りはやめる．
     /// 求めるあいだに状態が変わっていたら(次のキーで変換を変えたなど)何もせず空を返す
     public func followUps(context: InputContext) -> [@MainActor () -> [ClientAction]] {
+        followUpSteps(context: context).map { step in { [self] in withReading { step() } } }
+    }
+
+    private func followUpSteps(context: InputContext) -> [@MainActor () -> [ClientAction]] {
         if phase == .composing, defersLiveConversion, !isSettled, predictionsShown {
             // 予測する読み(最後の文節)は変換から決める．変換がまだ届いていなければ待たず，届いたあとに呼び直してもらう
             converter.setDeferring(true)
@@ -732,14 +750,16 @@ public final class InputSession {
 
     /// 打鍵が止まった(DefaultSettings.liveConversionSettleDelay)．かなのまま見せていた語も変換して見せる
     public func settle(context: InputContext) -> [ClientAction] {
-        if let english = settlingEnglishInput { return english.settle() }
-        guard awaitsSettle else { return [] }
-        settleDeferredLookups()
-        isSettled = true
-        let typed = composition
-        if freezeWordsReadAsRomaji(tentatively: true) == .wholeReading { typedBeforeEnglishWord = typed }
-        refreshRevealedPredictions()
-        return render(context: context)
+        withReading {
+            if let english = settlingEnglishInput { return english.settle() }
+            guard awaitsSettle else { return [] }
+            settleDeferredLookups()
+            isSettled = true
+            let typed = composition
+            if freezeWordsReadAsRomaji(tentatively: true) == .wholeReading { typedBeforeEnglishWord = typed }
+            refreshRevealedPredictions()
+            return render(context: context)
+        }
     }
 
     /// 打鍵が止まってから予測を出す設定(predictionDisplay が afterPause)で，読みを打っていて，予測をまだ出していないか．
@@ -753,10 +773,12 @@ public final class InputSession {
     /// 打鍵が設定の時間(predictionDelay)止まった．続く語句の予測を求めて予測の窓に出す．
     /// 待っていなければ(次のキーが来た・確定した・変換を始めた)何もしない
     public func revealPrediction(context: InputContext) -> [ClientAction] {
-        guard awaitsPrediction else { return [] }
-        predictionPauseElapsed = true
-        refreshRevealedPredictions()
-        return rerender(context: context)
+        withReading {
+            guard awaitsPrediction else { return [] }
+            predictionPauseElapsed = true
+            refreshRevealedPredictions()
+            return rerender(context: context)
+        }
     }
 
     /// 打鍵が止まってから予測を出す設定で，もう出しているときに，今の読みの予測を求めておく(打鍵が止まって表示が変わると，予測する読みも変わることがある)．
@@ -859,11 +881,13 @@ public final class InputSession {
     /// 打鍵が長く止まった(DefaultSettings.liveCorrectionDelay)．打ち間違いを見直し，直すか「もしかして」と示す．
     /// ターミナルの行の頭ではコマンドの名前を打っているかもしれないので見直さない(直すとコマンドとして流せなくなる．R-07)
     public func review(context: InputContext) -> [ClientAction] {
-        guard awaitsReview, !(context.profile == .terminal && terminal.state.region == .lineStart) else { return [] }
-        reviewReading()
-        showsCorrectionNote = true
-        refreshRevealedPredictions()
-        return render(context: context)
+        withReading {
+            guard awaitsReview, !(context.profile == .terminal && terminal.state.region == .lineStart) else { return [] }
+            reviewReading()
+            showsCorrectionNote = true
+            refreshRevealedPredictions()
+            return render(context: context)
+        }
     }
 
     // MARK: - 英数モード
@@ -989,8 +1013,10 @@ public final class InputSession {
     /// 入力メニューから手書き入力を開く．キーの「手書き入力」と同じく，組み立て中の文字を確定してから窓を開く．
     /// 手書き入力を使わない設定なら何もしない
     public func openHandwriting() -> [ClientAction] {
-        guard settings.current.handwriting else { return [] }
-        return commitAll() + [.showHandwriting]
+        withReading {
+            guard settings.current.handwriting else { return [] }
+            return commitAll() + [.showHandwriting]
+        }
     }
 
     // MARK: - 絵文字と記号のパレット(R-26)
@@ -1001,19 +1027,23 @@ public final class InputSession {
     /// パレットを開く(入力メニューから開くときは kind を nil にし，前に見ていた種類で開く)．組み立て中の文字は確定する．
     /// パレットを使わない設定か，アプリがパレットを描けないなら何もしない
     public func openPalette(_ kind: PaletteItem.Kind? = nil) -> [ClientAction] {
-        guard settings.current.palette, let paletteServices else { return [] }
-        let actions = commitAll()
-        let session = PaletteSession(kind: kind ?? paletteServices.usage.usage.lastKind ?? .emoji, inputMode: mode, services: paletteServices,
-                                     settings: settings, keyNames: keyNames, makeComposition: { [unowned self] in newComposition() })
-        palette = session
-        return actions + [.hideCandidates] + showPalette(session)
+        withReading {
+            guard settings.current.palette, let paletteServices else { return [] }
+            let actions = commitAll()
+            let session = PaletteSession(kind: kind ?? paletteServices.usage.usage.lastKind ?? .emoji, inputMode: mode, services: paletteServices,
+                                         settings: settings, keyNames: keyNames, makeComposition: { [unowned self] in newComposition() })
+            palette = session
+            return actions + [.hideCandidates] + showPalette(session)
+        }
     }
 
     /// パレットの窓をマウスで操作した
     public func palette(_ target: PaletteTarget, context: InputContext) -> [ClientAction] {
-        undoableCommit = nil
-        guard let palette else { return [] }
-        return paletteActions(palette.perform(target), palette: palette)
+        withReading {
+            undoableCommit = nil
+            guard let palette else { return [] }
+            return paletteActions(palette.perform(target), palette: palette)
+        }
     }
 
     private func handlePalette(_ event: KeyEvent, palette: PaletteSession, context: InputContext) -> KeyResult {
@@ -1629,21 +1659,23 @@ public final class InputSession {
     /// Space で変換したあとに届いた訂正で，変換を直す(直した候補を選ぶか「もしかして」と示す)．
     /// 変換したあとにキーを押していたら(候補を選び直したなど)何もしない．訂正で何も変わらなければ何もしない
     public func applyLateCorrections(_ corrections: [String: [ReadingCorrection]], context: InputContext) -> [ClientAction] {
-        guard lateCorrection != nil else { return [] }
-        lateCorrection = nil
-        switch phase {
-        case .lattice, .selecting: break
-        default: return []
+        withReading {
+            guard lateCorrection != nil else { return [] }
+            lateCorrection = nil
+            switch phase {
+            case .lattice, .selecting: break
+            default: return []
+            }
+            let saved = phase
+            readingCorrector.provide(corrections)
+            phase = .composing
+            enterConversion(recordsUsage: false)
+            guard readingCorrector.isApplied || readingCorrector.suggestion != nil else {
+                phase = saved
+                return []
+            }
+            return render(context: context)
         }
-        let saved = phase
-        readingCorrector.provide(corrections)
-        phase = .composing
-        enterConversion(recordsUsage: false)
-        guard readingCorrector.isApplied || readingCorrector.suggestion != nil else {
-            phase = saved
-            return []
-        }
-        return render(context: context)
     }
 
     /// ひらがな → 全角カタカナ → 半角カタカナ → ひらがな の順の次の字種．かなの字種を選んでいなければ全角カタカナ
@@ -2549,6 +2581,38 @@ public final class InputSession {
         let prefix = String(composition.kana.prefix(kanaStart))
         guard settings.current.liveConverts(readingLength: composition.kana.count) else { return prefix }
         return bestWholeCandidate(for: prefix)?.text ?? prefix
+    }
+
+    // MARK: - 読みの窓(R-31)
+
+    /// 外から呼ばれる操作の結果に，読みの窓を今の表示に合わせる操作を足す．出しているものと同じなら足さない(打つたびに窓を出し直さない)
+    private func withReading(_ body: () -> [ClientAction]) -> [ClientAction] {
+        var actions = body()
+        for case .setMarkedText(let marked) in actions { displayedText = marked.text }
+        let next = readingToShow()
+        if next != shownReading {
+            shownReading = next
+            actions.append(.showReading(next))
+        }
+        return actions
+    }
+
+    /// 読みの窓に出す読み．出すのは，設定がオンで，日本語のモードで読みを組み立てていて，見えている文字が読みと違うとき
+    /// (ライブ変換で変換して見せているとき，予測で補った語句を見せているとき，Space のあとの分岐図・一覧・表)．
+    /// 打っているあいだは見えているとおりの読み(かなになっていないローマ字も含む)，変換しているあいだは変換した読みを出す．
+    /// 打ち間違いを直して見せているとき(R-02)は，直したあとの読み(変換に使っている読み)を出す．直す前の読みは案内に出ている．
+    /// 英単語に直して見せているとき・連想の一覧・文節をその場で打ち直しているとき・パレットを開いているときは出さない
+    /// (見えている文字が，その読みを変換したものではないため)
+    private func readingToShow() -> String? {
+        guard settings.current.showsReadingWindow, mode == .japanese, palette == nil, !composition.isEmpty,
+              corrector.active == nil, inlineEdit == nil else { return nil }
+        let reading: String
+        switch phase {
+        case .composing: reading = composition.displayReading
+        case .selecting, .lattice: reading = composition.conversionReading
+        case .association: return nil
+        }
+        return displayedText.isEmpty || displayedText == reading ? nil : reading
     }
 
     // MARK: - 表示
@@ -3834,29 +3898,33 @@ public final class InputSession {
     /// 読みが求められない・長すぎる・組み立て中なら何もしない．Esc で元の文字に戻す(reconverting)
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
-        undoableCommit = nil
-        guard !isComposing, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
-        let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
-        guard !reading.isEmpty, reading.count <= DefaultSettings.maximumReconversionLength,
-              reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0 == "ー" }) else { return [] }
-        composition = newComposition()
-        composition.insertKana(reading)
-        let result = convert(withoutLearning: false, context: context)
-        // 変換に入れなかった(読みのまま)ときも，Esc で元の文字に戻せるようにする
-        reconverting = text
-        return result.actions
+        withReading {
+            undoableCommit = nil
+            guard !isComposing, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
+            let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
+            guard !reading.isEmpty, reading.count <= DefaultSettings.maximumReconversionLength,
+                  reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0 == "ー" }) else { return [] }
+            composition = newComposition()
+            composition.insertKana(reading)
+            let result = convert(withoutLearning: false, context: context)
+            // 変換に入れなかった(読みのまま)ときも，Esc で元の文字に戻せるようにする
+            reconverting = text
+            return result.actions
+        }
     }
 
     /// 候補の窓をマウスで押した．キーで同じことをしたときと同じに動く:
     /// 分岐図の幹は文節を選び(←→)，枝は番号キーで選んだのと同じ(迷う文節へ進むか確定)，一覧の行は選んで確定する(番号 → Enter)．
     /// 押した対象が今の状態に無ければ何もしない
     public func choose(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
-        undoableCommit = nil
-        branchStation = nil
-        trunkLevel = false
-        let baseline = editBaseline(command: nil)
-        defer { trackConversionEdit(from: baseline) }
-        return pick(target, context: context)
+        withReading {
+            undoableCommit = nil
+            branchStation = nil
+            trunkLevel = false
+            let baseline = editBaseline(command: nil)
+            defer { trackConversionEdit(from: baseline) }
+            return pick(target, context: context)
+        }
     }
 
     private func pick(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
