@@ -505,6 +505,7 @@
     "modeIndicatorDuration": 0.8,
     "numberFormCircled": true,
     "numberFormConversion": true,
+    "numberFormGrouped": true,
     "numberFormKanji": true,
     "numberFormParenthesized": true,
     "numberFormRoman": true,

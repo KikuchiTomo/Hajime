@@ -1706,6 +1706,8 @@ fn conversion() -> Vec<Section> {
             settings::NUMBER_FORMS,
             vec![
                 Row::toggle(settings::NUMBER_FORM_CONVERSION, "numberFormConversion"),
+                Row::toggle(settings::NUMBER_FORM_GROUPED, "numberFormGrouped")
+                    .enabled_when(On("numberFormConversion")),
                 Row::toggle(settings::NUMBER_FORM_CIRCLED, "numberFormCircled")
                     .enabled_when(On("numberFormConversion")),
                 Row::toggle(

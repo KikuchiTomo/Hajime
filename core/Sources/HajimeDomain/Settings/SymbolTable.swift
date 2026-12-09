@@ -48,6 +48,22 @@ public enum SymbolTable {
         return width == .fullwidth ? KanaWidth.fullwidthASCII(from: String(character)) : String(character)
     }
 
+    /// 数字のあいだの「/」「:」(日付・時刻・分数．「2026/09/30」「12:30」「1/2」)．数字のあとに打った「/」「:」は，続く文字が決まるまで
+    /// いつもの記号(・や：)にしておき，続けて数字を打ったら，前の数字と同じ幅の「/」「:」に置き換える(数字が続かなければそのまま)．
+    /// - Parameter tail: 読みの末尾の 2 文字(数字と，そのあとに打った記号)
+    /// - Returns: 記号の代わりに置く文字．置き換えないとき(設定がオフ・数字のあとでない・もう同じ文字)は nil
+    public static func separatorBetweenDigits(tail: [Character], settings: Settings) -> String? {
+        guard settings.numberSeparators, tail.count == 2, let width = digitWidth(tail[0]) else { return nil }
+        let mark: Character
+        switch String(tail[1]) {
+        case settings.slash.text, "/", "／": mark = "/"
+        case standardOnly[":"], ":": mark = ":"
+        default: return nil
+        }
+        let text = width == .fullwidth ? KanaWidth.fullwidthASCII(from: String(mark)) : String(mark)
+        return text == String(tail[1]) ? nil : text
+    }
+
     /// 英数字のあとの「-」(ハイフン．「A-1」「3-4」)．設定(alphanumericHyphen)がオンで直前の文字が英数字なら，
     /// その文字と同じ幅の「-」(全角なら「－」)．そうでなければ nil で，長音にする
     public static func hyphen(after previous: Character?, settings: Settings) -> String? {

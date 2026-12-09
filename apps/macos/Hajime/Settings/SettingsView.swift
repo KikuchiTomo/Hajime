@@ -295,6 +295,7 @@ private struct ConversionTab: View {
                 Section(UIStrings.Settings.numberForms) {
                     ResettableToggle(model: model, title: UIStrings.Settings.numberFormConversion, keyPath: \.numberFormConversion)
                     Group {
+                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormGrouped, keyPath: \.numberFormGrouped)
                         ResettableToggle(model: model, title: UIStrings.Settings.numberFormCircled, keyPath: \.numberFormCircled)
                         ResettableToggle(model: model, title: UIStrings.Settings.numberFormParenthesized, keyPath: \.numberFormParenthesized)
                         ResettableToggle(model: model, title: UIStrings.Settings.numberFormKanji, keyPath: \.numberFormKanji)
