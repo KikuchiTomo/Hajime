@@ -39,13 +39,19 @@ struct CompositionTailsTests {
         }
     }
 
-    @Test("英小文字だけの部分で絞っても，あとから選んだときと同じ", arguments: samples + ["konoAPIwotukau", "userNamewotukau", "v2nisuru"])
+    @Test("英小文字だけの部分(先頭だけは大文字でもよい)で絞っても，あとから選んだときと同じ",
+          arguments: samples + ["konoAPIwotukau", "userNamewotukau", "v2nisuru", "Androidha", "konoAndroidha"])
     func lowercaseLetters(keys: String) {
+        // 英小文字だけか，先頭だけが英大文字で残りが英小文字(「Android」)
+        func matches(_ keys: String) -> Bool {
+            guard let first = keys.first, first.isASCII, first.isLetter else { return false }
+            return keys.dropFirst().allSatisfy(Self.isLowercaseLetter)
+        }
         eachStep(keys) { composition in
             let all = composition.tails()
-            #expect(composition.tails(requiresLowercaseLetters: true) == all.filter { $0.keys.allSatisfy(Self.isLowercaseLetter) })
+            #expect(composition.tails(requiresLowercaseLetters: true) == all.filter { matches($0.keys) })
             #expect(composition.tails(requiresInvalidRomaji: true, requiresLowercaseLetters: true)
-                == all.filter { $0.containsInvalidRomaji && $0.keys.allSatisfy(Self.isLowercaseLetter) })
+                == all.filter { $0.containsInvalidRomaji && matches($0.keys) })
         }
     }
 

@@ -150,6 +150,92 @@ struct EnglishMixedScenarioTests {
         #expect(harness.panel?.entries.map(\.text) == ["褒め", "ほめ", "home", "誉め"])
     }
 
+    @Test("R-02: 先頭だけを大文字にして打った英単語(「Android」)は，続きの小文字をかなにせず英単語にする．後ろの助詞は日本語にする")
+    func capitalizedWord() {
+        let converter = FakeConverter()
+        converter.scores = ["は": -8]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["android"]))
+        harness.type("Android")
+        harness.press(.enter)
+        #expect(harness.committed == "Android")
+        harness.type("Androidha")
+        #expect(harness.marked.text == "Androidは")
+        harness.press(.enter)
+        // 辞書に無い語(人名など)は今までどおり．綴りも直さない
+        let unknown = Harness(lexicon: FakeLexicon(words: ["python"], suggestions: ["Pyhton": ["Python"]]))
+        unknown.type("Pyhton")
+        #expect(!unknown.marked.segments.contains { $0.style == .correction })
+    }
+
+    @Test("R-02: 読みが短くても，日本語として読めない英単語(「midi」→ みぢ)は英単語にする．1 文字の読み(「chi」→ ち)は日本語のまま")
+    func shortWordUnlikeJapanese() {
+        let converter = FakeConverter(["いちにち": [("一日", nil)]])
+        converter.scores = ["みぢ": -24, "を": -8, "みぢを": -40, "ち": -11, "にち": -9, "いちにち": -12]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["midi", "chi"]))
+        harness.type("midi")
+        harness.settle()
+        #expect(harness.marked.text == "midi")
+        harness.press(.enter)
+        harness.type("midiwo")
+        harness.settle()
+        #expect(harness.marked.text == "midiを")
+        harness.press(.enter)
+        harness.type("ichinichi")
+        harness.settle()
+        harness.press(.enter)
+        #expect(harness.committed == "midimidiを一日")
+    }
+
+    @Test("R-02: 日本語の語の途中(「ganbatte」の「nba」)を英単語にしない")
+    func wordInsideJapaneseStaysJapanese() {
+        let converter = FakeConverter(["がんばって": [("頑張って", nil)]])
+        converter.scores = ["んば": -30, "って": -6, "んばって": -40, "がんばって": -10]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["nba"]))
+        harness.type("ganbatte")
+        harness.settle()
+        harness.press(.enter)
+        #expect(harness.committed == "頑張って")
+    }
+
+    @Test("R-02: 英単語に続けた打ちかけの子音が，続く語の頭(「する」の「す」)になったら，延ばした語(googles)にしない")
+    func pendingConsonantStartsFollowingWord() {
+        let harness = Harness(lexicon: FakeLexicon(words: ["google", "googles"]))
+        harness.type("googlesuru")
+        #expect(harness.marked.text == "googleする")
+    }
+
+    @Test("R-02: 綴りの誤りとして直した語(「clau」→ clay)のあとが助詞のように読めても(「de」)，打ち終えた英単語(claude)を先にする")
+    func exactWordBeatsMisspellingBeforeParticle() {
+        let harness = Harness(lexicon: FakeLexicon(words: ["claude", "clay"], suggestions: ["clau": ["clay"]]))
+        harness.type("clau")
+        #expect(harness.marked.text == "clay")
+        harness.type("de")
+        #expect(harness.marked.text == "claude")
+    }
+
+    /// 大文字と小文字を区別する英単語の辞書(スペルチェッカーと同じ．FakeLexicon は区別しない)
+    private final class CaseSensitiveLexicon: EnglishLexicon {
+        let words: Set<String>
+        init(_ words: Set<String>) { self.words = words }
+        func isWord(_ text: String) -> Bool { words.contains(text) }
+        func suggestions(for text: String) -> [String] { [] }
+    }
+
+    @Test("R-02: 小文字で打った固有名詞(「microsoft」)は，先頭を大文字にした形が辞書にあればその形にする．ローマ字として読める語(「osaka」)はしない")
+    func lowercaseProperNoun() {
+        let converter = FakeConverter(["おさか": [("大阪", nil)]])
+        let session = InputSession(converter: converter, lexicon: CaseSensitiveLexicon(["Microsoft", "Osaka"]), settings: FakeSettings())
+        func commit(_ text: String) -> String {
+            for character in text { _ = session.handle(KeyEvent(.character(character)), context: InputContext()) }
+            return session.handle(KeyEvent(.enter), context: InputContext()).actions.compactMap { action -> String? in
+                if case .commit(let value) = action { return value }
+                return nil
+            }.joined()
+        }
+        #expect(commit("microsoft") == "Microsoft")
+        #expect(commit("osaka") == "大阪")
+    }
+
     private func demoConverter() -> FakeConverter {
         FakeConverter(["でも": [("でも", nil), ("デモ", nil), ("手も", nil)], "demo": [("demo", nil)]])
     }

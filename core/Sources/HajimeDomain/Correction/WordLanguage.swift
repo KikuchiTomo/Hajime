@@ -181,10 +181,10 @@ public struct WordLanguageJudge: Sendable {
     /// 1. 利用者が足した「いつも英語」「いつも日本語」の語(英字入力のライブ変換では 3 のあと，英語の辞書の語は英語)
     /// 2. 利用者が足した見分け方の決まり(語と前の手がかり)
     /// 3. ローマ字として読めなければ英語
+    /// 3z. ローマ字入力では，英語の辞書にあって読みが日本語らしくない語(「file」→ ふぃぇ)は英語
     /// 3a. 読みが短い語(設定の英単語にしない文字数以下．「make」→ まけ)は，前が英語でなければ日本語．
     ///     ローマ字入力では，2 文字以下の語と，英字の語のあとによく続く日本語の語(「から」「まで」)は前が英語でも日本語
     /// 4. 英語の辞書にない語は，英字入力(自動)では日本語らしければ日本語(読みのもっともらしさ)，ローマ字入力では日本語
-    /// 4a. ローマ字入力では，英語の辞書にあって読みが日本語らしくない語(「file」→ ふぃぇ)は英語
     /// 5. 英語にも日本語にも読める語(「make」「shine」)は，前の語で見分ける(設定)．前が英語なら英語，前が日本語なら日本語
     /// 6. 手がかりが無ければ，不適切な語(「しね」)は英語にし，ほかは入力方式の主な言語にする
     public func decide(_ evidence: Evidence, context: WordLanguageContext) -> WordLanguage {
@@ -201,6 +201,11 @@ public struct WordLanguageJudge: Sendable {
         if mode == .japaneseFirst, let reading = evidence.reading, TypoCorrectionRule.isWordAfterEnglish(reading), !evidence.isOffensive {
             return .japanese
         }
+        // ローマ字入力でも，英語の辞書にあって，読みが日本語として読めない語(「file」→ ふぃぇ，「hello」→ へっぉ，「midi」→ みぢ)は英語にする．
+        // 読みが短くても同じ．日本語として読める語(「make」→ まけ)は下で読みの長さと前の語から見分ける
+        if mode == .japaneseFirst, evidence.isEnglishWord, let plausibility = evidence.plausibilityPerCharacter,
+           (evidence.reading?.count ?? 0) >= DefaultSettings.minimumUnlikeJapaneseReadingLength,
+           plausibility < DefaultSettings.minimumJapanesePlausibilityPerCharacter { return .english }
         // 読みが短い語(「make」→ まけ)は，前が英語でなければ日本語にする(設定)．前が英語なら下の前の語の見分けに任せる
         if let reading = evidence.reading, reading.count <= japaneseReadingLength, !evidence.isOffensive,
            !(settings.usesContext && context == .afterEnglish) { return .japanese }
@@ -213,10 +218,6 @@ public struct WordLanguageJudge: Sendable {
                 return plausibility >= DefaultSettings.minimumJapanesePlausibilityPerCharacter ? .japanese : .english
             }
         }
-        // ローマ字入力でも，英語の辞書にあって，読みが日本語として読めない語(「file」→ ふぃぇ，「hello」→ へっぉ)は英語にする．
-        // 日本語として読める語(「make」→ まけ)は下で前の語から見分ける
-        if mode == .japaneseFirst, let plausibility = evidence.plausibilityPerCharacter,
-           plausibility < DefaultSettings.minimumJapanesePlausibilityPerCharacter { return .english }
         if settings.usesContext {
             switch context {
             case .afterEnglish: return .english
