@@ -21,6 +21,30 @@ struct NumberSymbolScenarioTests {
         #expect(harness.marked.text == reading)
     }
 
+    @Test("R-28: メールアドレスや URL の形になったら，かなにせず打ったとおりに入れる", arguments: [
+        "tanaka@example.com", "yamada.taro@example.co.jp", "taro+news@example.com", "https://example.com/a?b=1", "www.example.com",
+    ])
+    func typedAddress(keys: String) {
+        let harness = harness()
+        harness.type(keys)
+        #expect(harness.marked.text == keys)
+        harness.press(.enter)
+        #expect(harness.committed == keys)
+    }
+
+    @Test("R-28: アドレスの形になるまでは日本語のまま．「名前@場所」や，途中で消した並びはアドレスにしない")
+    func typedAddressStaysJapanese() {
+        let harness = harness()
+        harness.type("tanaka@toukyou")
+        #expect(harness.marked.text == "たなか＠とうきょう")
+        harness.press(.escape)
+        harness.press(.escape)
+        harness.type("tanaka@example.x")
+        harness.press(.delete)
+        harness.type("com")
+        #expect(harness.marked.text != "tanaka@example.com")
+    }
+
     @Test("R-28: 数字が全角なら，ピリオドとカンマも全角")
     func fullwidthSeparators() {
         let harness = harness { $0.numberWidth = .fullwidth }
