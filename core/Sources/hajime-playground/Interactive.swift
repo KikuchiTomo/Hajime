@@ -8,7 +8,7 @@ import HajimePersistence
 @MainActor
 enum Interactive {
     static func run(engine: AzooKeyConverterEngine, emoji: any EmojiLooking) {
-        let lexicon = WordListLexicon()
+        let spellChecker = languageEvaluationLexicon()
         func session(_ presentation: CandidatePresentation) -> InputSession {
             var settings = DefaultSettings.settings
             settings.candidatePresentation = presentation
@@ -17,7 +17,7 @@ enum Interactive {
             let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
             return InputSession(converter: SupplementedConverter(engine.makeSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
                                                                  englishTerms: terms),
-                                lexicon: lexicon, settings: store)
+                                lexicon: EnglishTermLexicon(spellChecker, terms: terms), settings: store)
         }
 
         print("ローマ字を打って Enter．空の行で終わります．例: kyouhaiitenkidesune / pthon / konnnitiha")

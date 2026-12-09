@@ -1733,7 +1733,14 @@ public final class InputSession {
             frozen = .wholeReading
         } else {
             switch corrector.freezeWordReadAsRomaji(in: &composition, tentatively: tentatively) {
-            case .frozen: frozen = .wordInReading
+            case .frozen:
+                frozen = .wordInReading
+                // 1 文に英単語がいくつもあるとき(「filewosaveshita」)は，残りも続けて探す
+                var count = 1
+                while count < DefaultSettings.maximumWordsReadAsRomaji,
+                      corrector.freezeWordReadAsRomaji(in: &composition, tentatively: tentatively) == .frozen {
+                    count += 1
+                }
             case .restored:
                 // 英単語にした語を日本語に戻した．読みが変わったので見直し直す
                 readingCorrector.forgetReview()
@@ -2164,6 +2171,13 @@ public final class InputSession {
             let index = offset < DefaultSettings.typedAlternativeCount ? min(1 + offset, candidates.count) : candidates.count
             candidates.insert(candidate, at: index)
             annotations.insert(PanelBuilder.asTypedNote, at: index)
+        }
+        // 読み全体が英語にも日本語にも読める語(「home」→ ほめ)を日本語として変換したときも，打ったままの英単語を選べるようにする．
+        // 第 1 候補は変えず，日本語の上位の候補のあとに置く
+        if corrector.active == nil, let word = corrector.typedEnglishWord(in: composition), !candidates.contains(where: { $0.text == word }) {
+            let index = min(DefaultSettings.typedEnglishWordOffset, candidates.count)
+            candidates.insert(Candidate(text: word, readingCount: whole, origin: .asTyped), at: index)
+            annotations.insert(nil, at: index)
         }
         // 英単語にした語(「demo」)を，打ったキーをローマ字として読んだかな(でも)でも変換して後ろに並べる．
         // 前の語から英語と見分けても，日本語のつもりで打ったときに選び直せるようにするため

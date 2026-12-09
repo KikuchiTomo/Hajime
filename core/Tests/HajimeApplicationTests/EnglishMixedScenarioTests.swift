@@ -29,6 +29,127 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "pythonがすごい")
     }
 
+    // MARK: - 英単語の綴りをそのまま打ったとき
+
+    @Test("R-02: 子音で終わる英単語(「window」)は最後のキーが打ちかけで残るが，確定するときに英単語にする")
+    func wordEndingWithConsonantOnCommit() {
+        let harness = Harness(lexicon: FakeLexicon(words: ["window", "and"]))
+        harness.type("window")
+        #expect(harness.marked.text == "うぃんどw")
+        harness.press(.enter)
+        #expect(harness.committed == "window")
+        // 読みの先頭から始まる語は，確定するときなら 3 文字から
+        harness.type("and")
+        harness.press(.enter)
+        #expect(harness.committed == "windowand")
+    }
+
+    @Test("R-02: 子音で終わる英単語は，打鍵が止まったときは 5 文字から英単語にする．続きを打って日本語になったら戻す")
+    func wordEndingWithConsonantOnPause() {
+        let converter = FakeConverter(["はんだん": [("判断", nil)], "すがる": [("縋る", nil)]])
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["hand", "sugar", "meeting"]))
+        harness.type("hand")
+        harness.settle()
+        #expect(harness.marked.text == "はんd")
+        harness.type("an")
+        harness.press(.enter)
+        #expect(harness.committed == "判断")
+        harness.type("sugar")
+        harness.settle()
+        #expect(harness.marked.text == "sugar")
+        harness.type("u")
+        harness.settle()
+        harness.press(.enter)
+        #expect(harness.committed == "判断縋る")
+        harness.type("meeting")
+        harness.settle()
+        #expect(harness.marked.text == "meeting")
+    }
+
+    @Test("R-02: 文の途中の子音で終わる英単語(「きょうは」+「meeting」)も，変換・確定の前に英単語にする(5 文字から)")
+    func wordEndingWithConsonantInSentence() {
+        let converter = FakeConverter(["きょうは": [("今日は", nil)], "おもいます": [("思います", nil)]])
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["meeting", "mast"]))
+        harness.type("kyouhameeting")
+        harness.press(.enter)
+        #expect(harness.committed.hasSuffix("meeting"))
+        #expect(!harness.committed.contains("め"))
+        // 短い語は，日本語の打ち間違い(「omoimast」)と取り違えやすいので英単語にしない
+        harness.type("omoimast")
+        harness.press(.enter)
+        #expect(!harness.committed.hasSuffix("mast"))
+    }
+
+    @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「sche」→ ache)，打ち終えた英単語(schedule)に替える")
+    func longerWordReplacesEarlierMisspelling() {
+        let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "ache"], suggestions: ["sche": ["ache"]]))
+        harness.type("sche")
+        #expect(harness.marked.text == "ache")
+        harness.type("dule")
+        #expect(harness.marked.text == "schedule")
+        harness.press(.enter)
+        #expect(harness.committed == "schedule")
+    }
+
+    @Test("R-02: 英単語に続けて打った英字まで合わせると長い英単語になるとき(「down」+「load」)は，長い英単語にする")
+    func frozenWordExtendsToLongerWord() {
+        let harness = Harness(lexicon: FakeLexicon(words: ["down", "download"]))
+        harness.type("download")
+        harness.press(.enter)
+        #expect(harness.committed == "download")
+    }
+
+    @Test("R-02: 英単語に続けた打ちかけの子音が日本語の頭だったら(「google」+「de」)，延ばした語(googled)にしない")
+    func pendingConsonantAfterWordStartsJapanese() {
+        let converter = FakeConverter(["きょうは": [("今日は", nil)]])
+        converter.scores = ["きょうは": -10, "きょうはご": -20]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["google", "googled", "ogle"]))
+        harness.type("kyouhagoogle")
+        // 英単語の始まりは，前の読みがいちばん日本語らしくなるところ(きょうは + google．きょうはご + ogle にしない)
+        #expect(harness.marked.text.hasSuffix("google"))
+        #expect(!harness.marked.text.contains("ご"))
+        harness.type("de")
+        #expect(harness.marked.text.hasSuffix("googleで"))
+    }
+
+    @Test("R-02: 英単語に続けて打った「n」は助詞の打ちかけ(「windows」+「no」)．綴りの誤り(windowsn → windows)にしない")
+    func nasalAfterWordIsNotMisspelling() {
+        let converter = FakeConverter()
+        converter.scores = ["の": -8, "うぃんどwsの": -54]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["windows"], suggestions: ["windowsn": ["windows"]]))
+        harness.type("windowsno")
+        #expect(harness.marked.text == "windowsの")
+    }
+
+    @Test("R-02: ローマ字として読めても日本語として読めない英単語(「file」→ ふぃぇ)は，打鍵が止まったときに英単語にする．文の途中でも，いくつあっても")
+    func wordUnlikeJapaneseBecomesEnglish() {
+        let converter = FakeConverter(["まけ": [("負け", nil)]])
+        converter.scores = ["ふぃぇ": -34, "さゔぇ": -48, "まけ": -11, "をさゔぇした": -60, "した": -5, "ふぃぇをさゔぇした": -120, "さゔぇした": -60]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["file", "save", "make"]))
+        harness.type("file")
+        harness.settle()
+        #expect(harness.marked.text == "file")
+        harness.press(.enter)
+        // 日本語として読める語(「make」→ まけ)は日本語のまま
+        harness.type("make")
+        harness.settle()
+        #expect(harness.marked.text != "make")
+        harness.press(.escape)
+        harness.press(.escape)
+        harness.type("filewosaveshita")
+        harness.settle()
+        #expect(harness.marked.text.hasPrefix("fileをsave"))
+    }
+
+    @Test("R-02: 読み全体が英語にも日本語にも読める語(「home」)を日本語として変換したときも，打ったままの英単語を一覧の 3 番目に出す")
+    func typedEnglishWordIsListed() {
+        let converter = FakeConverter(["ほめ": [("褒め", nil), ("ほめ", nil), ("誉め", nil)]])
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["home"]), settings: .listPresentation)
+        harness.type("home")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["褒め", "ほめ", "home", "誉め"])
+    }
+
     private func demoConverter() -> FakeConverter {
         FakeConverter(["でも": [("でも", nil), ("デモ", nil), ("手も", nil)], "demo": [("demo", nil)]])
     }

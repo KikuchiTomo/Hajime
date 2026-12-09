@@ -26,6 +26,13 @@ struct WordLanguageTests {
         #expect(judge.decide(evidence("kathio", english: false, plausibility: -12), context: .afterEnglish) == .japanese)
         #expect(judge.decide(evidence("make", english: true), context: .sentenceStart) == .japanese)
         #expect(judge.decide(evidence("make", english: true), context: .afterEnglish) == .english)
+        // 英語の辞書にあって，読みが日本語として読めない語(「file」→ ふぃぇ)は，前が日本語でも英語．利用者が日本語に決めた語は日本語
+        #expect(judge.decide(evidence("file", english: true, reading: "ふぃぇ", plausibility: -11), context: .afterJapanese) == .english)
+        #expect(judge.decide(evidence("file", english: false, reading: "ふぃぇ", plausibility: -11), context: .afterJapanese) == .japanese)
+        var japanese = WordLanguageSettings()
+        japanese.japaneseWords = ["file"]
+        #expect(WordLanguageJudge(settings: japanese, mode: .japaneseFirst)
+            .decide(evidence("file", english: true, reading: "ふぃぇ", plausibility: -11), context: .afterJapanese) == .japanese)
         // 短い語(「no」)は前が英語でも日本語．利用者が英語に決めた語は英語
         #expect(judge.decide(evidence("no", english: true, reading: "の"), context: .afterEnglish) == .japanese)
         var settings = WordLanguageSettings()
