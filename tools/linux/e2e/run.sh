@@ -225,27 +225,35 @@ windows() {
     fi
   done
 }
+# 変換は機械が混んでいると遅れるので，窓が出る(消える)まで少しずつ待つ
+await() {
+  for _ in $(seq 20); do
+    windows
+    if "$@"; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+shown() { eval "[ -n \"\$$1\" ]"; }
+hidden() { eval "[ -z \"\$$1\" ]"; }
 xdotool type --delay 40 "kyouhaiitenkidesune"
 sleep 1
+await shown reading || fail "読みの窓が出ていない"
 shot 06-reading
-windows
-[ -n "$reading" ] || fail "読みの窓が出ていない"
 [ -z "$panel" ] || fail "打っているあいだに候補ウィンドウが出ている"
 xdotool key space
 sleep 1
+await shown panel || fail "候補ウィンドウが出ていない"
 shot 07-reading-converted
-windows
 [ -n "$reading" ] || fail "変換したあとに読みの窓が出ていない"
-[ -n "$panel" ] || fail "候補ウィンドウが出ていない"
 set -- $reading $panel
 # 読みの窓の下の端が，候補ウィンドウの上の端より上にある(窓のまわりの影の余白は重なってよいので，窓の縦の真ん中で比べる)
 [ $((($2 + $4) / 2)) -lt "$6" ] || fail "読みの窓が候補ウィンドウより上に無い: 読み $reading 候補 $panel"
 echo "読みの窓: $reading，候補ウィンドウ: $panel"
 xdotool key Return
 sleep 1
+await hidden reading || fail "確定したあとも読みの窓が出ている"
 shot 08-reading-committed
-windows
-[ -z "$reading" ] || fail "確定したあとも読みの窓が出ている"
 [ "$(text | tail -n 1)" = "今日はいい天気ですね" ] || fail "読みの窓を出して確定した文字が違う: $(text | tail -n 1)"
 
 echo "通しの試験が通りました: $(text)"
