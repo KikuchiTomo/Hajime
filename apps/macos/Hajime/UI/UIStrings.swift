@@ -704,6 +704,7 @@ enum UIStrings {
         static let latexConversion = "LaTeX のコマンドに変換"
         static let numberForms = "数字の表記"
         static let numberFormConversion = "数字を丸数字などに変換"
+        static let numberFormGrouped = "3 桁区切り"
         static let numberFormCircled = "丸数字"
         static let numberFormParenthesized = "括弧付きとピリオド付きの数字"
         static let numberFormKanji = "漢数字"
@@ -1351,6 +1352,7 @@ extension UIStrings {
             "emojiCandidateCount": UIStrings.Settings.emojiCandidateCount, "showsEmojiNames": UIStrings.Settings.showsEmojiNames,
             "latexConversion": UIStrings.Settings.latexConversion,
             "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
+            "numberFormGrouped": UIStrings.Settings.numberFormGrouped,
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
             "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
             "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel,

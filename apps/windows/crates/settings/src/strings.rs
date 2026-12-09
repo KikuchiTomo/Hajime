@@ -72,6 +72,7 @@ pub mod settings {
     pub const LATEX_CONVERSION: &str = "LaTeX のコマンドに変換";
     pub const NUMBER_FORMS: &str = "数字の表記";
     pub const NUMBER_FORM_CONVERSION: &str = "数字を丸数字などに変換";
+    pub const NUMBER_FORM_GROUPED: &str = "3 桁区切り";
     pub const NUMBER_FORM_CIRCLED: &str = "丸数字";
     pub const NUMBER_FORM_PARENTHESIZED: &str = "括弧付きとピリオド付きの数字";
     pub const NUMBER_FORM_KANJI: &str = "漢数字";
@@ -1261,6 +1262,7 @@ pub mod sync {
         ("showsEmojiNames", "絵文字の名前を表示"),
         ("latexConversion", "LaTeX のコマンドに変換"),
         ("numberFormConversion", "数字を丸数字などに変換"),
+        ("numberFormGrouped", "3 桁区切り"),
         ("numberFormCircled", "丸数字"),
         ("numberFormParenthesized", "括弧付きとピリオド付きの数字"),
         ("numberFormKanji", "漢数字"),
