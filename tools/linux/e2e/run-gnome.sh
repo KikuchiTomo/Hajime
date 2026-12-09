@@ -232,8 +232,12 @@ sleep 0.5
 # 絵は行のすぐ下に出るので，打つ前と打ったあとで，行のすぐ下の帯の高さの範囲を見比べる(設定がオフのあいだは，打っているだけでは何も出ない)．
 # エンジンは設定のファイルの変化を数秒おきに見ている
 keys key:Return
-mkdir -p "$XDG_CONFIG_HOME/haji.men/IME"
-printf '{"showsReadingWindow":true}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+# 古い GNOME Shell(42)が起動した IBus のエンジンは HOME だけを受け取り，変換のエンジンは設定の場所を XDG_CONFIG_HOME ではなく
+# 利用者の登録のホーム(この試験の HOME とは別)から決める．どちらのエンジンにも届くよう，両方の場所に書く
+for config in "$XDG_CONFIG_HOME" "$(getent passwd "$(id -u)" | cut -d: -f6)/.config"; do
+  mkdir -p "$config/haji.men/IME"
+  printf '{"showsReadingWindow":true}' > "$config/haji.men/IME/settings.json"
+done
 sleep 4
 keys key:Escape
 sleep 0.5
