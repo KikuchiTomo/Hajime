@@ -216,6 +216,18 @@ struct FeatureScenarioTests {
         #expect(candidates.contains("五"))
     }
 
+    @Test("R-27: 4 桁以上の数は 3 桁区切りをほかの書き方より先に出し，設定で切れる")
+    func numberFormGrouping() {
+        let base = FakeConverter(["1000000": [("1000000", nil)]])
+        let candidates = SupplementedConverter(base, settings: FakeSettings(), calendar: FakeCalendar()).candidates(for: "1000000").map(\.text)
+        #expect(Array(candidates.prefix(3)) == ["1000000", "1,000,000", "１，０００，０００"])
+        var off = DefaultSettings.settings
+        off.numberFormGrouped = false
+        let without = SupplementedConverter(base, settings: FakeSettings(off), calendar: FakeCalendar()).candidates(for: "1000000").map(\.text)
+        #expect(!without.contains("1,000,000"))
+        #expect(without.contains("百万"))
+    }
+
     @Test("R-27: 0 で始まる数・小数・符号の付いた数は書き換えない", arguments: ["01", "1.5", "-3", "５０１ー"])
     func numberFormsSkipNonNumbers(reading: String) {
         let base = FakeConverter([reading: [(reading, nil)]])
