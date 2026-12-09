@@ -348,16 +348,24 @@ enum Evaluation {
 
     /// 英字入力(自動)で語ごとに英語と日本語を見分けた結果を評価する．1 行は「打ったキー<TAB>入る文<TAB>前の文字列(任意)」．
     /// 打ったキーの空白は Space を押したもの．最後に Enter を押し，入力欄に入った文字(確定した文字とアプリに渡した空白)を比べる
-    static func language(file: String, engine: AzooKeyConverterEngine) throws {
+    /// style は入力方式(既定は英字入力(自動))．ローマ字入力で英単語を見分けた結果(R-02)も同じ文で確かめられる．
+    /// asApp なら，アプリと同じく英語の語の辞書(R-24)と，候補を足す変換器(SupplementedConverter)を通す
+    static func language(file: String, engine: AzooKeyConverterEngine, style: InputStyle = .englishAuto, asApp: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         var settings = DefaultSettings.settings
-        settings.inputStyle = .englishAuto
-        let lexicon = languageEvaluationLexicon()
+        settings.inputStyle = style
+        let store = StaticSettings(settings)
+        let spellChecker = languageEvaluationLexicon()
+        let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
+        let lexicon: any EnglishLexicon = asApp ? EnglishTermLexicon(spellChecker, terms: terms) : spellChecker
         var passed = 0
         for line in lines {
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard columns.count >= 2 else { continue }
-            let session = InputSession(converter: engine.makeSession(), lexicon: lexicon, settings: StaticSettings(settings))
+            let converter: any KanaKanjiConverting = asApp
+                ? SupplementedConverter(engine.makeSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)
+                : engine.makeSession()
+            let session = InputSession(converter: converter, lexicon: lexicon, settings: store)
             var text = ""
             var precedingText = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : nil
             func press(_ key: KeyEvent.Key, _ typed: String) {

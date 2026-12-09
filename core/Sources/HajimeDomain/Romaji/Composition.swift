@@ -281,7 +281,7 @@ public struct Composition: Sendable, Equatable {
     /// - Parameters:
     ///   - maximumKeyCount: 打ったキーがこの数より多い部分は返さない(nil ならすべて)
     ///   - requiresInvalidRomaji: ローマ字として読めない並びを含む部分だけを返す
-    ///   - requiresLowercaseLetters: 打ったキーが英小文字だけの部分だけを返す
+    ///   - requiresLowercaseLetters: 打ったキーが英小文字だけの部分と，先頭だけが大文字で残りが英小文字の部分(「Android」)だけを返す
     ///
     /// 絞り込みは，使う側が返ってきた部分をあとから同じ条件で選ぶのと同じ結果になる．長い読みでは区切りが多く，
     /// 区切りごとに末尾までのキーを文字列にすると読みの長さの 2 乗の手間になるので，要らない部分は文字列を作る前に除く
@@ -309,7 +309,8 @@ public struct Composition: Sendable, Equatable {
             if let maximumKeyCount, keys.count - boundary.rawCount > maximumKeyCount { return nil }
             let containsInvalidRomaji = invalidFrom[boundary.kanaCount]
             if requiresInvalidRomaji, !containsInvalidRomaji { return nil }
-            if requiresLowercaseLetters, !lowercaseFrom[boundary.rawCount] { return nil }
+            if requiresLowercaseLetters, !lowercaseFrom[boundary.rawCount],
+               !(Self.isASCIILetter(keys[boundary.rawCount]) && lowercaseFrom[boundary.rawCount + 1]) { return nil }
             return Tail(
                 keys: String(keys[boundary.rawCount...]),
                 rawStart: boundary.rawCount,

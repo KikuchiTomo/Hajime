@@ -125,6 +125,8 @@ final class EnglishWordCorrector {
         func misspelling(startingBefore bound: Int?) -> Correction? {
             for tail in rule.misspellingTails(from: tails) where (bound.map({ tail.rawStart < $0 }) ?? true)
                 && !TypoCorrectionRule.endsWithJapaneseAfterLetters(tail.keys) {
+                // 先頭を大文字にした語(人名など)は，打ったとおりにする．綴りは直さない
+                if tail.keys.first?.isUppercase == true { continue }
                 // 英単語に続けて打った「n」は，助詞などの打ちかけ(「windows」+「no」)のことが多い．綴りの誤り(「windowsn」→ windows)にしない
                 if composition.pending == "n", tail.keys.hasSuffix("n"), lexicon.isWord(String(tail.keys.dropLast())) { continue }
                 if let word = rule.correction(for: tail.keys, isWord: false, suggestions: lexicon.suggestions(for: tail.keys)) {
@@ -135,10 +137,10 @@ final class EnglishWordCorrector {
         }
         // 1. 英単語そのものを，長い部分から探す．ただし，それより長い部分が英字の打ち始めからの綴りの誤りなら，そちらを直す．
         //    「jvascript」の「script」は英単語だが，打ったのは javascript のつもりなので，英単語全体で直す
-        if let tail = tails.first(where: { lexicon.isWord($0.keys) }),
-            let word = rule.correction(for: tail.keys, isWord: true, suggestions: []) {
+        for tail in tails {
+            guard let word = englishWord(tail.keys) else { continue }
             return misspelling(startingBefore: tail.rawStart)
-                ?? Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: lexicon.spelling(of: word) ?? word)
+                ?? Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)
         }
         // 2. 英単語の終わりが次の日本語の綴りにかかったもの(「react」+「wo」)．綴りの誤りより先に調べる
         //    (「reactwo」の「ctwo」に two を返す綴りの候補で，react を two にしないため)
@@ -181,7 +183,10 @@ final class EnglishWordCorrector {
     private func readsAsShortJapanese(_ keys: String) -> Bool {
         guard let reading = WordLanguageClassifier.reading(of: keys),
               !settings.current.wordLanguage.englishWords.contains(keys.lowercased()) else { return false }
-        return reading.count <= settings.current.englishSkipLength
+        guard reading.count <= settings.current.englishSkipLength else { return false }
+        // 短くても，日本語として読めない読み(「midi」→ みぢ，「line」→ ぃね)は日本語とみなさない．
+        // 1 文字の読み(「chi」→ ち)は，もっともらしさでは見分けられないので日本語のままにする
+        return reading.count < DefaultSettings.minimumUnlikeJapaneseReadingLength || !readsUnlikeJapanese(keys)
     }
 
     /// ローマ字として読めてしまう英単語を読みの中から探し，見つけたら英単語として確定させる(「gitwotukau」→「gitを使う」)．
@@ -270,10 +275,10 @@ final class EnglishWordCorrector {
             if tail.kanaStart > 0, Composition.isAlphanumeric(kana[tail.kanaStart - 1]) { continue }
             if tail.containsInvalidRomaji, tail.keys.count >= DefaultSettings.minimumCorrectionLength,
                tail.keys.count <= DefaultSettings.maximumWordReadAsRomajiLength, WordLanguageClassifier.reading(of: tail.keys) == nil,
-               lexicon.isWord(tail.keys), !customization.isException(keys: tail.keys, reading: "") {
+               !customization.isException(keys: tail.keys, reading: ""), let word = englishWord(tail.keys) {
                 let before = String(kana[composition.frozenReadingEnd..<tail.kanaStart])
                 endings.append((before.isEmpty ? 0 : converter.plausibility(of: before),
-                                Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: lexicon.spelling(of: tail.keys) ?? tail.keys)))
+                                Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)))
             }
             var japanese: Double?
             let longest = min(tail.keys.count - 1, DefaultSettings.maximumWordReadAsRomajiLength)
@@ -293,16 +298,16 @@ final class EnglishWordCorrector {
                 }
                 guard !following.containsInvalidRomaji, following.pending.isEmpty || following.pending == "n",
                     TypoCorrectionRule.startsLikeFollowingEnglish(following.conversionReading),
-                    lexicon.isWord(word), !customization.isException(keys: word, reading: ""), !readsAsShortJapanese(word) else { continue }
+                    let spelling = englishWord(word), !customization.isException(keys: word, reading: ""), !readsAsShortJapanese(word) else { continue }
                 // 終わりがかなの区切りに合う語(「kite」→ きて)は日本語として打ったものとみなす．
                 // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)は英単語として調べる
-                if aligned.contains(end), !readsUnlikeJapanese(word) { continue }
+                if aligned.contains(end), !readsUnlikeJapanese(word) || startsMidWord(word) { continue }
                 let score = converter.plausibility(of: following.conversionReading)
                 let whole = japanese ?? converter.plausibility(of: String(kana[tail.kanaStart...]))
                 japanese = whole
                 guard rule.readsAsEnglish(endsOnBoundary: false, japanese: whole, following: score, followingReading: following.conversionReading) else { continue }
                 let gain = score - whole
-                found.append((gain, Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: word, word: lexicon.spelling(of: word) ?? word)))
+                found.append((gain, Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: word, word: spelling)))
             }
         }
         // 日本語として読むより英単語にした方がもっともらしくなる度合いがいちばん大きいものを選ぶ．同じなら先に見つけた方(長い部分)
@@ -338,7 +343,20 @@ final class EnglishWordCorrector {
         // ローマ字として読めない語(「google」)は日本語ではない
         guard let reading = WordLanguageClassifier.reading(of: word) else { return true }
         // 見分けた結果を覚える classifier は通さない．打鍵の経路では，もっともらしさがまだ届いていないことがある(届いたら求め直す)
-        return converter.plausibility(of: reading) / Double(max(reading.count, 1)) < DefaultSettings.minimumJapanesePlausibilityPerCharacter
+        // まだ届いていないもっともらしさ(-∞)では決めない
+        let plausibility = converter.plausibility(of: reading)
+        return plausibility.isFinite && plausibility / Double(max(reading.count, 1)) < DefaultSettings.minimumJapanesePlausibilityPerCharacter
+    }
+
+    /// keys が英語の辞書の語なら，確定させる書き方(英語の語の辞書の書き方か，打ったとおり)．
+    /// 小文字で打った固有名詞(「microsoft」)は，先頭を大文字にした形が辞書にあればその形にする．
+    /// 固有名詞を調べるのは，ローマ字として読めない並びだけ(「osaka」→ おさか を Osaka にしない)
+    private func englishWord(_ keys: String) -> String? {
+        if lexicon.isWord(keys) { return lexicon.spelling(of: keys) ?? keys }
+        guard keys.count >= DefaultSettings.minimumCorrectionLength, keys.allSatisfy({ $0.isASCII && $0.isLetter && $0.isLowercase }),
+              WordLanguageClassifier.reading(of: keys) == nil else { return nil }
+        let capitalized = keys.prefix(1).uppercased() + keys.dropFirst()
+        return lexicon.isWord(capitalized) ? capitalized : nil
     }
 
     /// 確定させた英単語に続けて打った英字まで含めると，長い英単語になるもの(「down」+「load」，「intern」+「et」)．
@@ -348,8 +366,15 @@ final class EnglishWordCorrector {
               includingPending || composition.pending.isEmpty || composition.pending == "n",
               let tail = composition.tailFromLastFrozenWord, tail.kanaStart != dismissedKanaStart,
               tail.keys.count <= DefaultSettings.maximumCorrectionLength, tail.keys.allSatisfy({ $0.isASCII && $0.isLetter && $0.isLowercase }),
-              !settings.current.correction.isException(keys: tail.keys, reading: ""), lexicon.isWord(tail.keys) else { return nil }
-        return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: lexicon.spelling(of: tail.keys) ?? tail.keys)
+              !settings.current.correction.isException(keys: tail.keys, reading: ""), let word = englishWord(tail.keys) else { return nil }
+        return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)
+    }
+
+    /// ローマ字として読んだ読みが，日本語の語の途中にしか来ないかな(ん・っ・ー)で始まるか．
+    /// 「ganbatte」の「nba」(んば)のように，前の語の続きを英単語と取り違えないために調べる
+    private func startsMidWord(_ word: String) -> Bool {
+        guard let first = WordLanguageClassifier.reading(of: word)?.first else { return false }
+        return "んっー".contains(first)
     }
 
     /// 読みの末尾が打ちかけの子音で終わる英単語を探す(「window」→ うぃんど + w，「meeting」→ めえちん + g，「test」→ てs + t)．
@@ -381,8 +406,8 @@ final class EnglishWordCorrector {
             let before = tail.kanaStart > 0 ? kana[tail.kanaStart - 1] : context.precedingCharacter
             guard !(before.map(TypoCorrectionRule.continuesIdentifier) ?? false),
                   !context.correctsOnlyInJapanese || rule.isInJapaneseSentence(before: kana.prefix(tail.kanaStart), precedingCharacter: context.precedingCharacter),
-                  !customization.isException(keys: tail.keys, reading: ""), lexicon.isWord(tail.keys) else { continue }
-            return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: lexicon.spelling(of: tail.keys) ?? tail.keys)
+                  !customization.isException(keys: tail.keys, reading: ""), let word = englishWord(tail.keys) else { continue }
+            return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)
         }
         return nil
     }
@@ -393,8 +418,9 @@ final class EnglishWordCorrector {
         if let base = extendedFrom, let extended = active, extended.rawStart == base.rawStart {
             var following = Composition()
             for key in (composition.rawKeys ?? "").dropFirst(base.rawStart + base.keys.count) { following.insertRomaji(key) }
+            // 続く語(「され」)の頭まで打ったところ(「さ」)でも戻す．待つと，延ばした語(reflects)のあとの「あ」として確定してしまう
             if !following.containsInvalidRomaji, following.pending.isEmpty, !following.kana.isEmpty,
-               TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: following.conversionReading)) {
+               TypoCorrectionRule.startsFollowingEnglish(KanaWidth.hiragana(from: following.conversionReading)) {
                 active = base
             }
         }
@@ -414,13 +440,14 @@ final class EnglishWordCorrector {
         if following.pending.isEmpty, !following.kana.isEmpty {
             // 綴りを直した英単語のあとが，英単語に続く語(「が」「を」「です」)で始まらなければ確定させない．
             // 日本語の打ち間違い(tkitou → 適当)かもしれないので，打鍵が止まったときの見直し(yieldsToJapanese)で決める
-            if current.isMisspelling, !TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: following.conversionReading)) {
-                // 綴りの誤りとして直したのが，長い英単語の途中だったことがある(「sche」→ ache のあとに「dule」)．
-                // 続きまで含めた並びが英単語になったら，そちらに替える
+            if current.isMisspelling {
+                // 綴りの誤りとして直したのが，長い英単語の途中だったことがある(「sche」→ ache のあとに「dule」，「clau」→ clay のあとに「de」)．
+                // 続きまで含めた並びが英単語になったら，そちらに替える．続きが助詞のように読めても(「de」→ で)先に調べる
                 if let exact = search(in: composition, includingPending: false), !exact.isMisspelling, exact.rawStart <= current.rawStart {
                     active = exact
+                    return .waiting
                 }
-                return .waiting
+                if !TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: following.conversionReading)) { return .waiting }
             }
             commit(into: &composition)
             return .reevaluate

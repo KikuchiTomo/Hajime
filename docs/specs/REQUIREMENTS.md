@@ -51,6 +51,11 @@ Hajime IME が満たす要件の一覧です．機能の仕様書(`docs/specs/<i
     - 文の途中から末尾までがローマ字として読めない英単語になっているとき(「kyouhagoogle」)は，英単語の始まりを，その前の読みがいちばん日本語らしくなるところにする(きょうは + google．きょうはご + ogle にしない．「konotable」は この + table)
     - 英単語は続きがかなになったところで確定させるので，長い英単語の頭が先に英単語になることがある．続けて打った英字まで合わせて英語の辞書の語になれば，長い英単語にする(「down」+「load」，「intern」+「et」)．綴りの誤りとして直したのが長い英単語の途中だったとき(「sche」→ ache)も，打ち終えた英単語(schedule)に替える
     - 英単語に続けた打ちかけの子音は，英単語の続きとして延ばす(「python」+「s」)が，その子音が日本語の頭だったら(「google」+「de」)延ばす前に戻す．英単語に続けた「n」(「windows」+「no」)は助詞の打ちかけとみなし，綴りの誤り(windowsn → windows)にしない
+    - 先頭だけを大文字にして打った語(「Android」)は，続きの小文字がかなになっても(Aんdろいd)，英語の辞書の語なら打ったとおりの英単語にする．後ろの助詞は日本語にする(「Androidha」→ Androidは)．綴りは直さない(人名など，辞書に無い語は今までどおり)．大文字が 2 つ以上ある並び(「konoIMEha」の IME)は今までどおり
+    - 読みが英単語にしない文字数以下でも，日本語として読めない語(「midi」→ みぢ，「line」→ ぃね)は英単語にする．読みが `DefaultSettings.minimumUnlikeJapaneseReadingLength` 文字に満たない語(「chi」→ ち)は，もっともらしさでは見分けられないので日本語のまま．読みが日本語の語の途中にしか来ないかな(ん・っ・ー)で始まる語(「ganbatte」の「nba」)は英単語にしない
+    - 小文字で打った固有名詞(「microsoft」)は，先頭を大文字にした形が英語の辞書にあればその形にする．ローマ字として読めない並びだけ(「osaka」→ おさか を Osaka にしない)
+    - 綴りの誤りとして直した語(「clau」→ clay)は，続きが助詞のように読めても(「de」→ で)，続きまで含めた並びが英単語(claude)ならそちらにする．英単語に続けた打ちかけの子音は，続く語の頭まで打ったところ(「reflects」+「a」→ され の さ)でも，延ばす前に戻す
+    - 2026-12-10 の確認(Linux，Zenzai あり): 日本語の文 494 文(Tatoeba の読みをローマ字にしたもの．訓令式とヘボン式を半分ずつ)を打って確定し，英字が混ざった文は 0．`hajime-playground --evaluate-language <TSV> --input-style romaji --as-app` で，ローマ字入力の見分けを文の一覧で確かめられる
     - 2026-12-09 の確認(Linux，英語の辞書は Hunspell，`hajime-playground`): 「window」「meeting」「schedule」「file」「email」「download」「hello」「okay」「internet」「test」「monitor」「keyboard」が英単語になり(直す前は computer・apple・update・google・server だけ)，「kyouhagoogledekensaku」→ 今日はGoogleで検索，「kyouhagithubnipushshita」→ 今日はGitHubにpushした，「ashitanomeetingwotsuika」→ 明日のmeetingを追加，「windowsnoupdate」→ Windowsのupdate．`--evaluate-typo` と文の変換の指標(conversion-basic 28/29・everyday 130/142・terms 80/88)は直す前と同じ
   - 分岐図では英数字の続く並びを 1 つの文節にする(`ClauseSplitter`．エンジンは英字を 1 文字ずつの語にする)．「pythonが｜すごい」「この｜IMEは」「AAAまで」
   - 評価の文に英語の混ざる文 9 文と，その打ち間違い 2 文を足した．2026-10-26 の結果: 英語の混ざる 9 文はすべて直さずに英単語のまま見せた(前は「pythongasugoi」を「ぴょんがすごい」，「gitwotukau」を「必要」に直していた)．打ち間違いの 2 文は 1 文を直し，1 文は直せなかった．もとの 83 文の結果は変わらない(誤って直した 0・正しく直した 22・示した 3)
