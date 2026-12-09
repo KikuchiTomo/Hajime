@@ -445,6 +445,16 @@ public struct Composition: Sendable, Equatable {
         return true
     }
 
+    /// 読みの末尾の 1 文字(記号)を text に置き換える．数字のあいだの「/」「:」を，続く数字を打ったときに置き換えるのに使う(SymbolTable.separatorBetweenDigits)．
+    /// 打ちかけのローマ字があるとき，text が 1 文字でないときは置き換えない．置き換えたら true
+    @discardableResult
+    public mutating func replaceLastCharacter(with text: String) -> Bool {
+        guard pending.isEmpty, !kana.isEmpty, text.count == 1 else { return false }
+        kana.removeLast()
+        kana += text
+        return true
+    }
+
     /// かな入力のかなを足す(R-05)．濁点・半濁点は前のかなと合わせる．打ったキーはローマ字ではないので覚えない
     public mutating func insertKana(_ text: String) {
         flushPending()

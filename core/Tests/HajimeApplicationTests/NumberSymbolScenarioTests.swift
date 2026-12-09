@@ -21,6 +21,26 @@ struct NumberSymbolScenarioTests {
         #expect(harness.marked.text == reading)
     }
 
+    @Test("R-28: 数字のあいだの「/」「:」は日付・時刻・分数の区切り．数字が続かなければいつもの記号のまま", arguments: [
+        ("2026/09/30", "2026/09/30"), ("12:30", "12:30"), ("1/2", "1/2"), ("3/", "3・"), ("3:", "3："), ("a/3", "あ・3"), ("3/a", "3・あ"),
+        ("12:30:05", "12:30:05"),
+    ])
+    func separatorsBetweenDigits(keys: String, reading: String) {
+        let harness = harness()
+        harness.type(keys)
+        #expect(harness.marked.text == reading)
+    }
+
+    @Test("R-28: 数字が全角なら「/」「:」も全角．設定をオフにすると置き換えない")
+    func separatorsBetweenDigitsWidthAndSetting() {
+        let fullwidth = harness { $0.numberWidth = .fullwidth }
+        fullwidth.type("9/30")
+        #expect(fullwidth.marked.text == "９／３０")
+        let off = harness { $0.numberSeparators = false }
+        off.type("9/30")
+        #expect(off.marked.text == "9・30")
+    }
+
     @Test("R-28: メールアドレスや URL の形になったら，かなにせず打ったとおりに入れる", arguments: [
         "tanaka@example.com", "yamada.taro@example.co.jp", "taro+news@example.com", "https://example.com/a?b=1", "www.example.com",
     ])
