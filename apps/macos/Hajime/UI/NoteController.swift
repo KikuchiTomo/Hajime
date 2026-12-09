@@ -14,6 +14,9 @@ final class NoteController {
         window = FloatingPanel.make(contentView: view)
     }
 
+    /// 出している窓の長方形(画面の座標)．出していなければ nil．読みの窓を重ねずに置くのに使う
+    var frame: NSRect? { window.isVisible ? window.frame : nil }
+
     func show(_ note: Note, caret: NSRect, theme: ThemeChoice) {
         view.theme = ResolvedTheme.resolve(theme)
         view.note = note

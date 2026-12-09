@@ -2582,6 +2582,7 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
     case showBranchMap(map: WireBranchMap, anchor: WireRect?)
     case showNote(note: WireNote, anchor: WireRect?)
     case showPrediction(prediction: WirePrediction?, anchor: WireRect?)
+    case showReading(reading: String?, anchor: WireRect?)
     case showMode(mode: WireInputMode, anchor: WireRect?, label: String?)
     case showHandwriting(anchor: WireRect?, recognitionDelayMilliseconds: UInt32, recognitionTimeoutMilliseconds: UInt32)
     case hideHandwriting
@@ -2592,7 +2593,7 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
     case announce(text: String)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, presentation, list, anchor, map, note, prediction, mode, label, recognitionDelayMilliseconds, recognitionTimeoutMilliseconds, panel, composition, text
+        case type, protocolVersion, presentation, list, anchor, map, note, prediction, reading, mode, label, recognitionDelayMilliseconds, recognitionTimeoutMilliseconds, panel, composition, text
     }
 
     public init(from decoder: any Decoder) throws {
@@ -2611,6 +2612,8 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
             self = try .showNote(note: container.decode(WireNote.self, forKey: .note), anchor: container.decodeIfPresent(WireRect.self, forKey: .anchor))
         case "showPrediction":
             self = try .showPrediction(prediction: container.decodeIfPresent(WirePrediction.self, forKey: .prediction), anchor: container.decodeIfPresent(WireRect.self, forKey: .anchor))
+        case "showReading":
+            self = try .showReading(reading: container.decodeIfPresent(String.self, forKey: .reading), anchor: container.decodeIfPresent(WireRect.self, forKey: .anchor))
         case "showMode":
             self = try .showMode(mode: container.decode(WireInputMode.self, forKey: .mode), anchor: container.decodeIfPresent(WireRect.self, forKey: .anchor), label: container.decodeIfPresent(String.self, forKey: .label))
         case "showHandwriting":
@@ -2657,6 +2660,10 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
             try container.encode("showPrediction", forKey: .type)
             try container.encodeIfPresent(prediction, forKey: .prediction)
             try container.encodeIfPresent(anchor, forKey: .anchor)
+        case .showReading(let reading, let anchor):
+            try container.encode("showReading", forKey: .type)
+            try container.encodeIfPresent(reading, forKey: .reading)
+            try container.encodeIfPresent(anchor, forKey: .anchor)
         case .showMode(let mode, let anchor, let label):
             try container.encode("showMode", forKey: .type)
             try container.encode(mode, forKey: .mode)
@@ -2697,6 +2704,7 @@ extension WireUiCommand: CustomStringConvertible, CustomDebugStringConvertible {
         case .showBranchMap: "WireUiCommand.showBranchMap"
         case .showNote: "WireUiCommand.showNote"
         case .showPrediction: "WireUiCommand.showPrediction"
+        case .showReading: "WireUiCommand.showReading"
         case .showMode: "WireUiCommand.showMode"
         case .showHandwriting: "WireUiCommand.showHandwriting"
         case .hideHandwriting: "WireUiCommand.hideHandwriting"

@@ -944,6 +944,7 @@ enum UIStrings {
 
         static let variantRow = "候補の上に文字種の行を表示"
         static let keyHints = "キーの案内を表示"
+        static let readingWindow = "入力中の読みを表示"
         static let fewerItems = "表示項目を減らす"
         static let branchHintsAlways = "ツリー表示のキーの案内を常に表示"
         static let branchStartsOnTrunk = "変換の直後に文節を選択"
@@ -1350,7 +1351,7 @@ extension UIStrings {
             "showsPartOfSpeech": UIStrings.Settings.showsPartOfSpeech, "showsUsageExamples": UIStrings.Settings.showsUsageExamples,
             "showsHomophones": UIStrings.Settings.showsHomophones,
             "proofreading": UIStrings.Settings.proofreading, "misreadings": Features.misreadings, "prefersKatakana": Features.prefersKatakana,
-            "showsVariantRow": Choice.variantRow, "showsKeyHints": Choice.keyHints, "showsFewerItems": Choice.fewerItems, "branchStartsOnTrunk": Choice.branchStartsOnTrunk, "branchSegmentsPerGroup": Choice.branchSegments, "branchWindowWidth": Choice.branchWindowWidth, "alwaysShowsBranchHints": Choice.branchHintsAlways, "numberKeySelection": UIStrings.Settings.numberKeySelection,
+            "showsVariantRow": Choice.variantRow, "showsReadingWindow": Choice.readingWindow, "showsKeyHints": Choice.keyHints, "showsFewerItems": Choice.fewerItems, "branchStartsOnTrunk": Choice.branchStartsOnTrunk, "branchSegmentsPerGroup": Choice.branchSegments, "branchWindowWidth": Choice.branchWindowWidth, "alwaysShowsBranchHints": Choice.branchHintsAlways, "numberKeySelection": UIStrings.Settings.numberKeySelection,
             "dateConversion": UIStrings.Settings.dateConversion, "symbolConversion": UIStrings.Settings.symbolConversion,
             "emojiConversion": UIStrings.Settings.emojiConversion, "emojiWordConversion": UIStrings.Settings.emojiWordConversion,
             "emojiCandidatePosition": UIStrings.Settings.emojiCandidatePosition,

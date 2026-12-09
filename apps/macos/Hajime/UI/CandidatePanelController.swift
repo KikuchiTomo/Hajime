@@ -22,6 +22,8 @@ final class CandidatePanelController {
     private var side: PanelPlacement.Side?
     /// 窓を出していれば，入力位置の上と下のどちらに置いているか(予測の窓を，候補の窓に重ねずに置くのに使う)
     var placedSide: PanelPlacement.Side? { window.isVisible ? side : nil }
+    /// 出している候補の窓と語の意味の吹き出しの長方形(画面の座標)．読みの窓を重ねずに置くのに使う
+    var frames: [NSRect] { (window.isVisible ? [window.frame] : []) + [bubble.frame].compactMap { $0 } }
     /// 候補を選んでいるときに置いた窓．続けて選んでいるあいだは，候補が並び始める辺をこの窓から動かさない
     private var held: PanelPlacement.Placement?
     /// 窓の枠線を動かしている途中か

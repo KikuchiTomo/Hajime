@@ -1517,6 +1517,7 @@ fn conversion() -> Vec<Section> {
                     "predictionFromCorrection",
                 )
                 .enabled_when(IsNot("predictionDisplay", "off")),
+                Row::toggle(choice::READING_WINDOW, "showsReadingWindow"),
                 Row::toggle(choice::VARIANT_ROW, "showsVariantRow"),
                 Row::toggle(choice::KEY_HINTS, "showsKeyHints"),
                 Row::toggle(choice::BRANCH_HINTS_ALWAYS, "alwaysShowsBranchHints"),

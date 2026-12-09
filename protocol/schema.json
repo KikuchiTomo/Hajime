@@ -2943,6 +2943,19 @@
           ]
         },
         {
+          "name": "showReading",
+          "fields": [
+            {
+              "name": "reading",
+              "type": "string?"
+            },
+            {
+              "name": "anchor",
+              "type": "Rect?"
+            }
+          ]
+        },
+        {
           "name": "showMode",
           "fields": [
             {

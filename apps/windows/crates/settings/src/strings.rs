@@ -139,6 +139,7 @@ pub mod choice {
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
     pub const ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE: (&str, &str) = ("kyouha", "今日は");
     pub const ENGLISH_AUTO_EXAMPLE: (&str, &str) = ("zoom dekaigi", "zoom で会議");
+    pub const READING_WINDOW: &str = "入力中の読みを表示";
     pub const VARIANT_ROW: &str = "候補の上に文字種の行を表示";
     pub const KEY_HINTS: &str = "キーの案内を表示";
     pub const FEWER_ITEMS: &str = "表示項目を減らす";
@@ -1251,6 +1252,7 @@ pub mod sync {
         ("proofreading", "校正支援"),
         ("misreadings", "読み違いの候補"),
         ("prefersKatakana", "カタカナ語を優先"),
+        ("showsReadingWindow", "入力中の読みを表示"),
         ("showsVariantRow", "候補の上に文字種の行を表示"),
         ("showsKeyHints", "キーの案内を表示"),
         ("showsFewerItems", "表示項目を減らす"),

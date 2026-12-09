@@ -29,6 +29,8 @@ final class Harness {
     private(set) var palette: PalettePanel?
     /// 予測の窓に出している予測．候補の窓を消しても消えず，showPrediction(nil) で消える
     private(set) var prediction: Prediction?
+    /// 読みの窓に出している読み(R-31)．showReading(nil) で消える
+    private(set) var reading: String?
     private(set) var lastResult = KeyResult.passThrough
     /// キーのあとで，あとから求めて足す処理(InputSession.followUps)を動かすか．アプリは次のキーが来るまで動かす．
     /// false にすると，キーに反応してすぐ出した画面を確かめられる
@@ -87,6 +89,7 @@ final class Harness {
             case .setMarkedText(let text): marked = text
             case .showNote(let shown): note = shown.text
             case .showPrediction(let shown): prediction = shown
+            case .showReading(let shown): reading = shown
             case .hideCandidates: note = nil
             default: break
             }
@@ -130,6 +133,7 @@ final class Harness {
             case .showLattice(let value): lattice = value
             case .showNote(let shown): note = shown.text
             case .showPrediction(let shown): prediction = shown
+            case .showReading(let shown): reading = shown
             case .hideCandidates:
                 panel = nil
                 lattice = nil

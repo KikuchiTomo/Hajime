@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 候補の窓と予測の窓を，入力位置と画面の使える範囲から置く場所を決める(core の PanelPlacement・PredictionPlacement と同じ決まり)．
+//! 候補の窓・予測の窓・読みの窓を，入力位置と画面の使える範囲から置く場所を決める(core の PanelPlacement・PredictionPlacement・ReadingPlacement と同じ決まり)．
 //! 値から値を求めるだけで，OS の窓には触れない(Windows と Linux の窓が同じ決まりで置く)
 
 /// 画面の上の長方形(画面のピクセル)
@@ -79,6 +79,73 @@ pub fn beside(
         (right, y)
     };
     (x.max(work.left), y.min(work.bottom - height).max(work.top))
+}
+
+impl Edges {
+    /// other と，あいだを gap より空けずに重なるか
+    fn crowds(&self, other: &Self, gap: i32) -> bool {
+        self.left < other.right + gap
+            && other.left < self.right + gap
+            && self.top < other.bottom + gap
+            && other.top < self.bottom + gap
+    }
+}
+
+/// 入力中の読みの窓(R-31)の左上．line(組み立て中の文字の行．左端は組み立て中の文字の頭)のすぐ上に，左をそろえて置く．
+/// occupied(出しているほかの窓: 候補の窓・予測の窓・語の意味の吹き出し)と行には重ねない．置く場所は，次の順に探して，
+/// はじめに見つかった空いている所にする: 行のすぐ上，行のすぐ下(候補の窓を上に出しているときなど)，
+/// 行の上のふさいでいる窓のさらに上，行の下のふさいでいる窓のさらに下．左右は画面の中に収める．
+/// どこにも重ねずに置けなければ None(窓を出さない)．core の ReadingPlacement と同じ決まり
+pub fn clear_of(
+    line: &Edges,
+    work: &Edges,
+    width: i32,
+    height: i32,
+    gap: i32,
+    occupied: &[Edges],
+) -> Option<(i32, i32)> {
+    if width > work.right - work.left || height > work.bottom - work.top {
+        return None;
+    }
+    let x = line.left.min(work.right - width).max(work.left);
+    let frame = |y: i32| Edges {
+        left: x,
+        top: y,
+        right: x + width,
+        bottom: y + height,
+    };
+    let blocking = |y: i32| {
+        let frame = frame(y);
+        occupied
+            .iter()
+            .filter(move |other| frame.crowds(other, gap))
+    };
+    let fits = |y: i32| y >= work.top && y + height <= work.bottom && blocking(y).next().is_none();
+    let above = line.top - gap - height;
+    let below = line.bottom + gap;
+    if fits(above) {
+        return Some((x, above));
+    }
+    if fits(below) {
+        return Some((x, below));
+    }
+    // ふさいでいる窓があるあいだ，その先へずらす(ずらすたびに行から離れるので，窓の数だけで終わる)
+    let (mut higher, mut lower) = (above, below);
+    for _ in occupied {
+        if let Some(top) = blocking(higher).map(|other| other.top).min() {
+            higher = top - gap - height;
+        }
+        if let Some(bottom) = blocking(lower).map(|other| other.bottom).max() {
+            lower = bottom + gap;
+        }
+    }
+    if fits(higher) {
+        return Some((x, higher));
+    }
+    if fits(lower) {
+        return Some((x, lower));
+    }
+    None
 }
 
 /// 窓の左上と置いた側．下に入れば下，入らなければ上に置く．keeping の側に置いていたら，入るかぎりその側に置き続ける．
@@ -186,6 +253,103 @@ mod tests {
             beside(&rect(1700, 10, 1880, 30), &work, 120, 28, 8, Side::Below, 2),
             (1800, 0)
         );
+    }
+
+    fn overlaps(first: &Edges, second: &Edges) -> bool {
+        first.crowds(second, 0)
+    }
+
+    fn reading_at((x, y): (i32, i32)) -> Edges {
+        rect(x, y, x + 160, y + 22)
+    }
+
+    #[test]
+    fn 読みの窓は組み立て中の文字の行のすぐ上に_頭をそろえて置く() {
+        let work = rect(0, 0, 1920, 1080);
+        let line = rect(300, 400, 420, 420);
+        assert_eq!(clear_of(&line, &work, 160, 22, 4, &[]), Some((300, 374)));
+        // 候補の窓が行の下にあるときも，そのまま行の上
+        let candidates = rect(300, 422, 540, 622);
+        assert_eq!(
+            clear_of(&line, &work, 160, 22, 4, &[candidates]),
+            Some((300, 374))
+        );
+    }
+
+    #[test]
+    fn 候補の窓を行の上に出しているときは_読みの窓を空いている行の下に置く() {
+        let work = rect(0, 0, 1920, 1080);
+        let line = rect(300, 1000, 420, 1020);
+        let candidates = rect(300, 798, 540, 998);
+        let placed = clear_of(&line, &work, 160, 22, 4, &[candidates]).unwrap();
+        assert_eq!(placed, (300, 1024));
+        assert!(!overlaps(&reading_at(placed), &candidates));
+        // 行の下にも入らなければ，候補の窓のさらに上
+        let low = rect(300, 1050, 420, 1070);
+        let candidates = rect(300, 848, 540, 1048);
+        assert_eq!(
+            clear_of(&low, &work, 160, 22, 4, &[candidates]),
+            Some((300, 822))
+        );
+    }
+
+    #[test]
+    fn 読みの窓は画面の上に入らなければ行の下_下の窓があればそのさらに下に置く() {
+        let work = rect(0, 0, 1920, 1080);
+        let line = rect(300, 10, 420, 30);
+        assert_eq!(clear_of(&line, &work, 160, 22, 4, &[]), Some((300, 34)));
+        let candidates = rect(300, 32, 540, 232);
+        assert_eq!(
+            clear_of(&line, &work, 160, 22, 4, &[candidates]),
+            Some((300, 236))
+        );
+    }
+
+    #[test]
+    fn 読みの窓は画面の左右に収め_行には重ねない() {
+        let work = rect(0, 0, 1920, 1080);
+        let line = rect(1880, 400, 1910, 420);
+        assert_eq!(clear_of(&line, &work, 160, 22, 4, &[]), Some((1760, 374)));
+        let line = rect(-30, 400, 10, 420);
+        assert_eq!(clear_of(&line, &work, 160, 22, 4, &[]), Some((0, 374)));
+    }
+
+    #[test]
+    fn 読みの窓はどの置き方でもほかの窓にも行にも重ならず_画面に収まる_置けなければ出さない() {
+        let work = rect(0, 0, 1920, 1080);
+        for top in (0..=1060).step_by(20) {
+            for left in [0, 300, 1800] {
+                let line = rect(left, top, left + 90, top + 20);
+                let below = rect(left, top + 22, left + 240, top + 222);
+                let above = rect(left, top - 202, left + 240, top - 2);
+                let prediction = rect(left + 98, top - 4, left + 218, top + 24);
+                let bubble = rect(left + 244, top + 22, left + 444, top + 122);
+                let layouts: [&[Edges]; 4] = [
+                    &[],
+                    &[below, prediction],
+                    &[above, prediction],
+                    &[below, prediction, bubble],
+                ];
+                for occupied in layouts {
+                    let Some(placed) = clear_of(&line, &work, 160, 22, 4, occupied) else {
+                        continue;
+                    };
+                    let frame = reading_at(placed);
+                    assert!(!overlaps(&frame, &line));
+                    for other in occupied {
+                        assert!(!overlaps(&frame, other), "{frame:?} {other:?}");
+                    }
+                    assert!(frame.left >= work.left && frame.right <= work.right);
+                    assert!(frame.top >= work.top && frame.bottom <= work.bottom);
+                }
+            }
+        }
+        // 上も下もふさがっていて，その先も画面の外なら出さない
+        let line = rect(300, 500, 420, 520);
+        let occupied = [rect(0, 0, 1920, 498), rect(0, 522, 1920, 1080)];
+        assert_eq!(clear_of(&line, &work, 160, 22, 4, &occupied), None);
+        // 画面より大きい窓は出さない
+        assert_eq!(clear_of(&line, &work, 2000, 22, 4, &[]), None);
     }
 
     #[test]

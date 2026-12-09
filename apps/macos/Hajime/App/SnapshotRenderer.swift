@@ -130,6 +130,9 @@ enum SnapshotRenderer {
                 }
                 render(associationHintListView(theme: look.theme, appearance: appearance), name: "association-hint-list-\(look.name)", to: output, appearance: appearance)
                 render(predictionView(theme: look.theme, appearance: appearance), name: "prediction-\(look.name)", to: output, appearance: appearance)
+                render(readingView(SamplePanels.reading, theme: look.theme, appearance: appearance), name: "reading-\(look.name)", to: output, appearance: appearance)
+                render(readingView(SamplePanels.longReading, theme: look.theme, appearance: appearance), name: "reading-long-\(look.name)", to: output,
+                       appearance: appearance)
                 render(panelView(SamplePanels.emojiList, theme: look.theme, appearance: appearance), name: "emoji-list-\(look.name)", to: output, appearance: appearance)
                 render(panelView(SamplePanels.emojiSuggestion, theme: look.theme, appearance: appearance), name: "emoji-suggestion-\(look.name)", to: output,
                        appearance: appearance)
@@ -639,6 +642,16 @@ enum SnapshotRenderer {
         view.theme = ResolvedTheme.resolve(theme, appearance: appearance)
         view.fillsSurface = true
         view.prediction = Prediction(typed: "エピ", completion: "ソード", key: "Tab")
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        return backdropped(view)
+    }
+
+    /// 入力中の読みの窓(R-31)．変換して見せている文字の読みを小さな字で出す
+    private static func readingView(_ reading: String, theme: ThemeChoice, appearance: NSAppearance?) -> NSView {
+        let view = ReadingView()
+        view.theme = ResolvedTheme.resolve(theme, appearance: appearance)
+        view.fillsSurface = true
+        view.reading = reading
         view.frame = NSRect(origin: .zero, size: view.fittingSize)
         return backdropped(view)
     }

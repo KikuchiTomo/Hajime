@@ -197,6 +197,7 @@ origin=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Sh
   "const r = global.display.focus_window.get_frame_rect(); \`\${r.x} \${r.y + r.height - 240 * $scale}\`" | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
 [ -n "$origin" ] || fail "窓の位置が分からない"
 set -- $origin
+origin_y=$2
 # 窓の位置は画素，入力欄の中の位置と絵の中の位置は論理ピクセル
 target_x=$(($1 + (caret_x + 131) * scale))
 target_y=$(($2 + (caret_y + caret_height + 23) * scale))
@@ -226,5 +227,41 @@ differs 05-click-before 06-click-after || fail "候補ウィンドウを押し�
 keys key:Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "キシャ" ] || fail "マウスで選んだ候補が違う: $(text | tail -n 1)"
+
+# 設定の「入力中の読みを表示」をオンにすると，変換して見せている文字の読みが，入力位置に貼る絵のいちばん上に帯として出る(R-31)．
+# 絵は行のすぐ下に出るので，打つ前と打ったあとで，行のすぐ下の帯の高さの範囲を見比べる(設定がオフのあいだは，打っているだけでは何も出ない)．
+# エンジンは設定のファイルの変化を数秒おきに見ている
+keys key:Return
+# 古い GNOME Shell(42)が起動した IBus のエンジンは HOME だけを受け取り，変換のエンジンは設定の場所を XDG_CONFIG_HOME ではなく
+# 利用者の登録のホーム(この試験の HOME とは別)から決める．どちらのエンジンにも届くよう，両方の場所に書く
+for config in "$XDG_CONFIG_HOME" "$(getent passwd "$(id -u)" | cut -d: -f6)/.config"; do
+  mkdir -p "$config/haji.men/IME"
+  printf '{"showsReadingWindow":true}' > "$config/haji.men/IME/settings.json"
+done
+sleep 4
+keys key:Escape
+sleep 0.5
+read -r caret_x caret_y _ caret_height < "$work/text.caret" || fail "入力欄が入力位置を書き出していない"
+# 行のすぐ下の範囲(画素)を切り出す
+below() {
+  convert "$shots/$1.png" -crop "x$((20 * scale))+0+$((origin_y + (caret_y + caret_height + 3) * scale))" +repage "$shots/$1-below.png"
+}
+shot 07-reading-before
+keys text:kyouhaiitenkidesune
+sleep 1.5
+shot 08-reading
+below 07-reading-before
+below 08-reading
+differs 07-reading-before-below 08-reading-below || fail "読みの帯が入力位置の行の下に出ていない"
+keys key:space
+sleep 2
+shot 09-reading-converted
+differs 08-reading 09-reading-converted || fail "読みの帯を出したまま変換しても画面が変わらない"
+keys key:Return
+sleep 1
+shot 10-reading-committed
+below 10-reading-committed
+differs 08-reading-below 10-reading-committed-below || fail "確定しても読みの帯が消えない"
+[ "$(text | tail -n 1)" = "今日はいい天気ですね" ] || fail "読みの帯を出して確定した文字が違う: $(text | tail -n 1)"
 
 echo "GNOME の通しの試験が通りました: $(text | tr '\n' ' ')"

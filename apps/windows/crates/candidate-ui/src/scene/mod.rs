@@ -23,7 +23,7 @@ pub use crate::geometry::{Frame, Point};
 pub use crate::theme::{Color, Font, ResolvedTheme};
 pub use branch::branch_map;
 pub use list::candidate_list;
-pub use small::{mode, note, prediction};
+pub use small::{mode, note, prediction, reading};
 
 use crate::keys::Icon;
 use tokens::size;
@@ -481,7 +481,8 @@ pub fn surround(scene: Scene, theme: &ResolvedTheme, surround: Surround) -> Scen
             let offset = size::glass::SHADOW_OFFSET_Y;
             let shadow = Draw::Shadow {
                 frame: Frame::new(blur, blur + offset, scene.body.width, scene.body.height),
-                radius: theme.corner_radius,
+                // 低い窓(入力中の読みの窓)は，角の丸みを高さの半分までにしている
+                radius: theme.corner_radius.min(scene.body.height / 2.0),
                 blur,
                 color: Color::rgb(tokens::GLASS_SHADOW).with_alpha(tokens::opacity::shadow::WINDOW),
             };

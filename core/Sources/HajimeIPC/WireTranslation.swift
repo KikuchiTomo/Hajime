@@ -438,6 +438,9 @@ public struct RoutedActions: Sendable, Equatable {
             case .showPrediction(let prediction):
                 // 予測の窓は組み立て中の文字の右に置く．組み立て中の文字の位置を知らせない古い DLL では，候補の窓と同じ基準を使う
                 ui.append(.showPrediction(prediction: prediction.map(WirePrediction.init), anchor: composition ?? anchor))
+            case .showReading(let reading):
+                // 読みの窓は組み立て中の文字の行の上に，頭をそろえて置く．組み立て中の文字の位置を知らせない DLL では，候補の窓と同じ基準を使う
+                ui.append(.showReading(reading: reading, anchor: composition ?? anchor))
             case .selectInputStyle(let style):
                 host.append(.selectInputStyle(style))
             case .awaitCorrections:

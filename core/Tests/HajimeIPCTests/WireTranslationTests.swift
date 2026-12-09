@@ -83,6 +83,19 @@ struct WireTranslationTests {
         #expect(RoutedActions([.showPrediction(nil)], anchor: anchor).ui == [.showPrediction(prediction: nil, anchor: anchor)])
     }
 
+    @Test("読みの窓は組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補の窓と同じ基準にする．nil は窓を消す")
+    func reading() {
+        let anchor = WireRect(x: 1, y: 2, width: 3, height: 4)
+        let composition = WireRect(x: 1, y: 2, width: 40, height: 4)
+        #expect(RoutedActions([.showReading("きょうは")], anchor: anchor, composition: composition).ui
+            == [.showReading(reading: "きょうは", anchor: composition)])
+        #expect(RoutedActions([.showReading("きょうは")], anchor: anchor).ui == [.showReading(reading: "きょうは", anchor: anchor)])
+        let hidden = RoutedActions([.showReading(nil)], anchor: anchor)
+        #expect(hidden.ui == [.showReading(reading: nil, anchor: anchor)])
+        // 入力先(DLL)には何も送らない
+        #expect(hidden.edits.isEmpty && hidden.host.isEmpty)
+    }
+
     @Test("候補の窓を文節にそろえる位置は，組み立て中の文字の書き換えに添えて DLL に送る")
     func panelAnchor() {
         var panel = CandidatePanel(variants: [], selectedVariant: nil, entries: [.init(text: "仮名", annotation: nil)], selectedEntry: nil,

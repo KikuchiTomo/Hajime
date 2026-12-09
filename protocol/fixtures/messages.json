@@ -343,6 +343,8 @@
     { "type": "showPrediction", "prediction": { "typed": "エピ", "completion": "ソード", "key": "Tab" }, "anchor": { "x": 1, "y": 6, "width": 40, "height": 8 } },
     { "type": "showPrediction", "prediction": { "typed": "", "completion": "教室" } },
     { "type": "showPrediction" },
+    { "type": "showReading", "reading": "きょうはいいてんき", "anchor": { "x": 1, "y": 6, "width": 40, "height": 8 } },
+    { "type": "showReading" },
     { "type": "hide" }
   ]
 }

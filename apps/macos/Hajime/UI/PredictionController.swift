@@ -11,6 +11,8 @@ final class PredictionController {
     private let backdrop = GlassBackdrop()
     private let window: NSPanel
     private(set) var isVisible = false
+    /// 出している窓の長方形(画面の座標)．出していなければ nil．読みの窓を重ねずに置くのに使う
+    var frame: NSRect? { isVisible ? window.frame : nil }
 
     init() {
         window = FloatingPanel.make(contentView: view)

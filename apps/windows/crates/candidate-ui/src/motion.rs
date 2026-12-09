@@ -45,6 +45,31 @@ impl Resize {
     }
 }
 
+/// 入力中の読みの窓(R-31)を出す・消すときの濃さの動き．from の濃さから to の濃さ(出すなら 1，消すなら 0)へ，
+/// motion.reading.fade の時間で変える．読みが変わるだけのときは動かさない
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fade {
+    pub from: f32,
+    pub to: f32,
+    pub start: Instant,
+}
+
+impl Fade {
+    pub fn duration() -> Duration {
+        Duration::from_secs_f32(tokens::motion::reading::FADE / 1000.0)
+    }
+
+    pub fn is_done(&self, now: Instant) -> bool {
+        now.duration_since(self.start) >= Self::duration()
+    }
+
+    /// now の時点の濃さ(ease-out)
+    pub fn opacity_at(&self, now: Instant) -> f32 {
+        let t = ease_out(progress(self.start, now, Self::duration()));
+        lerp(self.from, self.to, t).clamp(0.0, 1.0)
+    }
+}
+
 /// 語の意味の吹き出しを今の位置 shown から target へ滑らせて動かすか．
 /// 候補の窓を置き直した(入力位置が変わった・画面や拡大率が変わった)ときは，前の場所から画面を横切らないように
 /// 窓に付けてすぐ移す．滑らせるのは，同じ場所の窓の中で選んでいる候補が変わったときだけ
@@ -81,6 +106,30 @@ fn lerp(from: f32, to: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 読みの窓の濃さは_途中の濃さから始めて目当ての濃さで終わる() {
+        let start = Instant::now();
+        let appearing = Fade {
+            from: 0.0,
+            to: 1.0,
+            start,
+        };
+        assert_eq!(appearing.opacity_at(start), 0.0);
+        let middle = appearing.opacity_at(start + Fade::duration() / 2);
+        assert!(middle > 0.0 && middle < 1.0);
+        assert!(!appearing.is_done(start + Fade::duration() / 2));
+        assert_eq!(appearing.opacity_at(start + Fade::duration()), 1.0);
+        assert!(appearing.is_done(start + Fade::duration()));
+        // 出している途中で消すときは，その濃さから薄くする
+        let hiding = Fade {
+            from: middle,
+            to: 0.0,
+            start,
+        };
+        assert_eq!(hiding.opacity_at(start), middle);
+        assert_eq!(hiding.opacity_at(start + Fade::duration()), 0.0);
+    }
 
     #[test]
     fn 大きさは_ease_out_で動き_時間が過ぎたら着く() {

@@ -52,6 +52,21 @@ enum TextFitting {
         return "…" + String(characters[low...])
     }
 
+    /// 幅に収まるよう頭を「…」で省く(終わりの側を見せる)．入力中の読みの窓で，打ったばかりの字を見せるのに使う．
+    /// 「…」と終わりの 1 字も入らなければ空にする
+    static func truncatedHead(_ text: String, attributes: [NSAttributedString.Key: Any], width: CGFloat) -> String {
+        guard text.size(withAttributes: attributes).width > width else { return text }
+        let characters = Array(text)
+        func fits(_ start: Int) -> Bool { ("…" + String(characters[start...])).size(withAttributes: attributes).width <= width }
+        // 省く字数をなるべく少なくする(start が大きいほど短い)
+        var low = 1, high = characters.count
+        while low < high {
+            let middle = (low + high) / 2
+            if fits(middle) { high = middle } else { low = middle + 1 }
+        }
+        return low >= characters.count ? "" : "…" + String(characters[low...])
+    }
+
     /// ほかの候補と頭から同じ字数(いちばん長く一致する候補との)．一覧で，候補ごとに違うところを見せるのに使う
     static func sharedPrefixLength(of text: String, among others: [String]) -> Int {
         let characters = Array(text)

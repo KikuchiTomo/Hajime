@@ -154,6 +154,8 @@ public final class EngineService {
     private var chosen: (session: UInt32, target: WirePointerTarget)?
     /// 予測の窓を出しているセッション．予測の窓は候補の窓を消す指示(hide)では消えないので，セッションが無くなったときに消す
     private var shownPrediction: UInt32?
+    /// 読みの窓(R-31)を出しているセッション．セッションが無くなったら消す
+    private var shownReading: UInt32?
     /// パレット(R-26)を出しているセッション．候補ウィンドウでパレットを操作した対象は，このセッションの次の wake で行う
     private var shownPalette: UInt32?
     /// 候補ウィンドウでパレットを操作した対象(届いた順)．ポインタを動かした・ホイールを回したものも順に渡す
@@ -786,6 +788,12 @@ public final class EngineService {
                 } else if shownPrediction == session {
                     shownPrediction = nil
                 }
+            case .showReading(let reading, _):
+                if reading != nil {
+                    shownReading = session
+                } else if shownReading == session {
+                    shownReading = nil
+                }
             case .showPalette: shownPalette = session
             case .hidePalette where shownPalette == session:
                 shownPalette = nil
@@ -889,7 +897,7 @@ public final class EngineService {
                             recognitionTimeoutMilliseconds: Self.milliseconds(DefaultSettings.handwritingRecognitionTimeout)))
     }
 
-    /// セッションが無くなったら，そのセッションが出していた候補の窓と予測の窓を消す．DLL は入力欄から外れるときに deactivate を送るが，
+    /// セッションが無くなったら，そのセッションが出していた候補の窓と予測の窓と読みの窓を消す．DLL は入力欄から外れるときに deactivate を送るが，
     /// 送らずに(または答えを待てずに)セッションを閉じることがあり，消す指示が無いと窓が残る(InputSession ごと無くなるので，あとから消す操作も出ない)
     private func closeWindows(ofSession session: UInt32, presentsInClient: Bool) {
         let display = display(presentsInClient: presentsInClient)
@@ -901,6 +909,10 @@ public final class EngineService {
         if shownPrediction == session {
             shownPrediction = nil
             display(.showPrediction(prediction: nil, anchor: nil))
+        }
+        if shownReading == session {
+            shownReading = nil
+            display(.showReading(reading: nil, anchor: nil))
         }
     }
 

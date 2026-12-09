@@ -261,6 +261,12 @@ public enum LayoutTokens {
         public static let paddingY: Double = 4
         public static let keyGap: Double = 8
     }
+    public enum Reading {
+        public static let gap: Double = 4
+        public static let paddingX: Double = 8
+        public static let paddingY: Double = 2
+        public static let maxWidth: Double = 320
+    }
     public enum Palette {
         public static let padding: Double = 12
         public static let sectionGap: Double = 12

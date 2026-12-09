@@ -99,6 +99,19 @@ struct App {
     prediction_scene: Option<Scene>,
     /// 予測が変わった(次に描いたときに読み上げる)
     prediction_changed: bool,
+    /// 入力中の読みの窓(R-31．色で塗る窓とすりガラスの窓)．組み立て中の文字の行の上に，ほかの窓に重ねずに出す．押しても受けない
+    reading_plain: Window,
+    reading_glass: Window,
+    /// 出している読み．候補の窓を消しても消さず，showReading で出し入れする
+    reading: Option<String>,
+    /// 読みの窓を置く基準(組み立て中の文字全体の位置)
+    reading_anchor: Option<Rect>,
+    reading_on_glass: bool,
+    /// 読みの窓に出している場面．消している途中(濃さを薄くしているあいだ)は，消す前の場面を持つ
+    reading_scene: Option<Scene>,
+    /// 読みの窓の濃さと，出す・消す途中の動き
+    reading_opacity: f32,
+    reading_fade: Option<motion::Fade>,
     backdrop: bool,
     inbox: Inbox,
     presentation: Presentation,
@@ -168,19 +181,32 @@ pub fn run() {
     }
     window::make_dpi_aware();
     window::set_callbacks(on_inbox, on_timer, on_paint, on_click, on_settings_changed);
-    let (Ok(plain), Ok(glass), Ok(prediction_plain), Ok(prediction_glass), Ok(bubble)) = (
+    let (
+        Ok(plain),
+        Ok(glass),
+        Ok(prediction_plain),
+        Ok(prediction_glass),
+        Ok(bubble),
+        Ok(reading_plain),
+        Ok(reading_glass),
+    ) = (
         Window::create(window::class::CANDIDATE, false),
         Window::create(window::class::CANDIDATE_GLASS, true),
         Window::create(window::class::PREDICTION, false),
         Window::create(window::class::PREDICTION_GLASS, true),
         Window::create(window::class::MEANING, false),
-    ) else {
+        Window::create(window::class::READING, false),
+        Window::create(window::class::READING_GLASS, true),
+    )
+    else {
         return;
     };
-    // 予測の窓と吹き出しを押した位置を，候補の窓を押したものと取り違えないよう，押しても受けない
+    // 予測の窓・吹き出し・読みの窓を押した位置を，候補の窓を押したものと取り違えないよう，押しても受けない
     prediction_plain.pass_clicks_through();
     prediction_glass.pass_clicks_through();
     bubble.pass_clicks_through();
+    reading_plain.pass_clicks_through();
+    reading_glass.pass_clicks_through();
     let Ok(renderer) = Renderer::new() else {
         return;
     };
@@ -212,6 +238,14 @@ pub fn run() {
             prediction_on_glass: false,
             prediction_scene: None,
             prediction_changed: false,
+            reading_plain,
+            reading_glass,
+            reading: None,
+            reading_anchor: None,
+            reading_on_glass: false,
+            reading_scene: None,
+            reading_opacity: 1.0,
+            reading_fade: None,
             backdrop,
             inbox,
             presentation,
@@ -266,6 +300,11 @@ fn read_commands(inbox: &Inbox, notifier: &window::Notifier) {
                     prediction: None,
                     anchor: None,
                 });
+                // 読みの窓も Hide では消えない
+                queue.push_back(UiCommand::ShowReading {
+                    reading: None,
+                    anchor: None,
+                });
             }
             notifier.notify();
         }
@@ -305,6 +344,7 @@ fn on_timer(timer: Timer) {
         Timer::Fade => app.step_fade(),
         Timer::Motion => app.step_motion(),
         Timer::Hold => app.step_hold(),
+        Timer::Reading => app.step_reading(),
     });
 }
 
@@ -362,11 +402,12 @@ impl App {
         self.raise_windows();
     }
 
-    /// 出している窓を最前面に付け直す．候補の窓・予測の窓・吹き出しの順(吹き出しを候補の窓の上に)
+    /// 出している窓を最前面に付け直す．候補の窓・予測の窓・吹き出し・読みの窓の順(吹き出しを候補の窓の上に)
     fn raise_windows(&self) {
         self.window().raise();
         self.prediction_window().raise();
         self.bubble.raise();
+        self.reading_window().raise();
     }
 
     /// OS の外観(ライト・ダーク・アクセントカラー・ハイコントラスト)が変わった．次のキーを待たずに今の外観で描き直す．
@@ -377,7 +418,7 @@ impl App {
             return;
         }
         self.settings_generation = generation;
-        if self.scene.is_some() || self.prediction_scene.is_some() {
+        if self.scene.is_some() || self.prediction_scene.is_some() || self.reading_scene.is_some() {
             self.refresh();
         }
     }
@@ -389,9 +430,10 @@ impl App {
                 anchor,
                 composition,
             } => {
+                let composition = Some(composition.as_ref().unwrap_or(anchor));
                 self.anchor.as_ref() == Some(anchor)
-                    && self.prediction_anchor.as_ref()
-                        == Some(composition.as_ref().unwrap_or(anchor))
+                    && self.prediction_anchor.as_ref() == composition
+                    && self.reading_anchor.as_ref() == composition
             }
             _ => false,
         }
@@ -432,6 +474,14 @@ impl App {
                 self.prediction_changed = prediction.is_some() && prediction != self.prediction;
                 self.prediction = prediction;
                 self.prediction_anchor = anchor.or(self.prediction_anchor.take());
+            }
+            UiCommand::ShowReading { reading, anchor } => {
+                // 出し始めと消し始めだけ濃さを動かす．読みが変わるだけ(打つたび)なら動かさない
+                if reading.is_some() != self.reading.is_some() {
+                    self.start_reading_fade(reading.is_some());
+                }
+                self.reading = reading;
+                self.reading_anchor = anchor.or(self.reading_anchor.take());
             }
             UiCommand::ShowMode {
                 mode,
@@ -482,8 +532,10 @@ impl App {
                 anchor,
                 composition,
             } => {
-                // 予測の窓は組み立て中の文字全体の右に置く．全体の位置を知らせない DLL では候補の窓と同じ基準にする
-                self.prediction_anchor = Some(composition.unwrap_or_else(|| anchor.clone()));
+                // 予測の窓は組み立て中の文字全体の右に，読みの窓は上に置く．全体の位置を知らせない DLL では候補の窓と同じ基準にする
+                let composition = composition.unwrap_or_else(|| anchor.clone());
+                self.reading_anchor = Some(composition.clone());
+                self.prediction_anchor = Some(composition);
                 self.anchor = Some(self.steady.anchor(anchor));
             }
             // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置の窓)の中身を，代わりに読み上げる
@@ -652,6 +704,143 @@ impl App {
             let scale = self.bubble.scale();
             let painted = self.bubble.draw(&self.renderer, &scene, &measure, opacity);
             self.bubble_drawn = painted.is_ok().then_some((scene, opacity, scale));
+        }
+        if let Some(scene) = self.reading_scene.clone() {
+            let opacity = self.reading_opacity;
+            let window = if self.reading_on_glass {
+                &mut self.reading_glass
+            } else {
+                &mut self.reading_plain
+            };
+            let _ = window.draw(&self.renderer, &scene, &measure, opacity);
+        }
+    }
+
+    fn reading_window(&self) -> &Window {
+        if self.reading_on_glass {
+            &self.reading_glass
+        } else {
+            &self.reading_plain
+        }
+    }
+
+    /// 読みの窓を出し始める(appearing)・消し始める．今の濃さから動かす(出している途中で消すときも飛ばない)．
+    /// アニメーション効果がオフなら，すぐ切り替える．時計は色で塗る候補の窓に持たせる(隠れていても動く)
+    fn start_reading_fade(&mut self, appearing: bool) {
+        let to = if appearing { 1.0 } else { 0.0 };
+        if self.system.reduce_motion() {
+            self.reading_fade = None;
+            self.reading_opacity = to;
+            self.plain.stop_timer(Timer::Reading);
+            return;
+        }
+        // 隠れている窓を出すときは，透明から始める
+        let from = if self.reading_scene.is_some() {
+            self.reading_opacity
+        } else {
+            0.0
+        };
+        self.reading_opacity = from;
+        self.reading_fade = Some(motion::Fade {
+            from,
+            to,
+            start: Instant::now(),
+        });
+        self.plain.start_timer(Timer::Reading, FRAME_MILLISECONDS);
+    }
+
+    /// 読みの窓の濃さの 1 コマ．終わったら時計を止め，消し終えたら窓を隠す
+    fn step_reading(&mut self) {
+        let Some(fade) = self.reading_fade else {
+            self.plain.stop_timer(Timer::Reading);
+            return;
+        };
+        let now = Instant::now();
+        self.reading_opacity = fade.opacity_at(now);
+        if fade.is_done(now) {
+            self.reading_fade = None;
+            self.reading_opacity = fade.to;
+            self.plain.stop_timer(Timer::Reading);
+            if self.reading.is_none() {
+                self.hide_reading();
+                return;
+            }
+        }
+        let (Some(scene), Some(theme)) = (self.reading_scene.clone(), self.theme.clone()) else {
+            return;
+        };
+        let Ok(measure) = self
+            .renderer
+            .measure(&theme, self.presentation.font_size as f32)
+        else {
+            return;
+        };
+        let opacity = self.reading_opacity;
+        let window = if self.reading_on_glass {
+            &mut self.reading_glass
+        } else {
+            &mut self.reading_plain
+        };
+        let _ = window.draw(&self.renderer, &scene, &measure, opacity);
+    }
+
+    fn hide_reading(&mut self) {
+        self.reading_window().hide();
+        self.reading_scene = None;
+        self.reading_fade = None;
+        self.reading_opacity = 1.0;
+        self.plain.stop_timer(Timer::Reading);
+    }
+
+    /// 読みの窓を描き直す．候補の窓・予測の窓・吹き出しを置いたあとに呼び，組み立て中の文字の行の上の，それらに重ならない所に置く
+    /// (上がふさがっていれば下など．どこにも置けなければ出さない)．消している途中は，消す前の場面を薄くしていく．
+    /// 読み上げはしない(打つたびに変わるので)
+    fn refresh_reading(
+        &mut self,
+        theme: &ResolvedTheme,
+        dark: bool,
+        measure: &render::TextMeasure,
+    ) {
+        if theme.backdrop != self.reading_on_glass {
+            self.reading_window().hide();
+            self.reading_on_glass = theme.backdrop;
+        }
+        let style = Look::new(theme, self.presentation.font_size as f32);
+        let scene = match &self.reading {
+            Some(reading) => Some(scene::surround(
+                scene::reading(reading, &style, measure),
+                theme,
+                Surround::Shadow,
+            )),
+            // 消している途中
+            None if self.reading_fade.is_some() => self.reading_scene.clone(),
+            None => None,
+        };
+        let (Some(scene), Some(anchor)) = (scene, self.reading_anchor.clone()) else {
+            self.hide_reading();
+            return;
+        };
+        let occupied: Vec<placement::Edges> = [
+            self.window().body(),
+            self.prediction_window().body(),
+            self.bubble.body(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let opacity = self.reading_opacity;
+        let window = if self.reading_on_glass {
+            &mut self.reading_glass
+        } else {
+            &mut self.reading_plain
+        };
+        window.set_chrome(theme.backdrop, dark, theme.frame);
+        if window.place_clear(&anchor, &scene, tokens::size::reading::GAP, &occupied) {
+            let _ = window.draw(&self.renderer, &scene, measure, opacity);
+            self.reading_scene = Some(scene);
+        } else {
+            // 置く所が無い．次に置けるようになったら(窓が動いたら)出す
+            self.reading_scene = None;
         }
     }
 
@@ -998,6 +1187,7 @@ impl App {
                     self.prediction_window().raise();
                     self.bubble.raise();
                 }
+                self.refresh_reading(&theme, look.dark, &measure);
             }
             _ => {
                 self.hide_bubble();
@@ -1011,6 +1201,7 @@ impl App {
                 self.announcer.reset();
                 // 次に出すときに OS の外観を読み直す(設定の変化の知らせが届かなかったときにも，出し直せば今の外観にする)
                 self.system.forget();
+                self.refresh_reading(&theme, look.dark, &measure);
             }
         }
         self.announce();

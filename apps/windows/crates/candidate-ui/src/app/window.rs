@@ -1,4 +1,4 @@
-use super::placement::{beside, position, Edges, Placed, Side};
+use super::placement::{beside, clear_of, position, Edges, Placed, Side};
 use super::render::{Renderer, TextMeasure};
 use crate::scene::Scene;
 use crate::theme::Color;
@@ -63,6 +63,8 @@ pub enum Timer {
     Motion = 3,
     /// 押し続けて出すキーの案内のために，修飾キーの状態を読む 1 コマ(案内を押し続けて出す分岐図を出しているあいだだけ)
     Hold = 4,
+    /// 入力中の読みの窓を出す・消すときの濃さの 1 コマ
+    Reading = 5,
 }
 
 /// 押している修飾キー(Shift・Ctrl・Alt)を読む．押し続けて出すキーの案内に使う．
@@ -120,6 +122,8 @@ pub mod class {
     pub const PREDICTION: PCWSTR = w!("hajime.prediction");
     pub const PREDICTION_GLASS: PCWSTR = w!("hajime.prediction.glass");
     pub const MEANING: PCWSTR = w!("hajime.meaning");
+    pub const READING: PCWSTR = w!("hajime.reading");
+    pub const READING_GLASS: PCWSTR = w!("hajime.reading.glass");
 }
 
 pub struct Window {
@@ -133,7 +137,7 @@ pub struct Window {
     /// 最後に DWM に書いた背景と角と枠線(backdrop・dark・枠線の色)と，書いたときの OS の設定の世代．
     /// どれも同じなら書き直さない(OS の設定が変わったら書き直す)
     chrome: std::cell::Cell<Option<(bool, bool, COLORREF, u64)>>,
-    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補の窓の横に置くのに使う
+    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補の窓の横に置くのと，読みの窓をほかの窓に重ねずに置くのに使う
     body: std::cell::Cell<Option<Edges>>,
     /// 最後に SetWindowPos で出した窓の位置と大きさ(画面のピクセル)．隠したら None．
     /// 同じ位置と大きさで出しているあいだは置き直さない(置き直すたびに DWM が窓を合成し直し，ちらつくため)
@@ -344,7 +348,7 @@ impl Window {
         let _ = unsafe { KillTimer(Some(self.hwnd), timer as usize) };
     }
 
-    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す．予測の窓に使う(押した位置を候補の窓のものと取り違えないため)
+    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す．予測の窓と読みの窓に使う(押した位置を候補の窓のものと取り違えないため)
     pub fn pass_clicks_through(&self) {
         // SAFETY: hwnd はこの窓．窓の利用者用の値に印を書くだけ
         unsafe { SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, CLICK_THROUGH) };
@@ -383,12 +387,57 @@ impl Window {
             },
             candidate_gap,
         );
+        self.body.set(Some(Edges {
+            left: x,
+            top: y,
+            right: x + pixels(scene.body.width),
+            bottom: y + pixels(scene.body.height),
+        }));
         self.show_at(
             x - pixels(scene.body.x),
             y - pixels(scene.body.y),
             (scene.width * scale).ceil() as i32,
             (scene.height * scale).ceil() as i32,
         );
+    }
+
+    /// 本体(scene.body)を line(組み立て中の文字の行)のすぐ上に，左をそろえて置く．入力中の読みの窓に使う．
+    /// gap は行やほかの窓とのあいだ(論理ピクセル)．occupied は出しているほかの窓の本体(画面のピクセル)で，それらと行には重ねない．
+    /// 上がふさがっていれば下など，空いている所に置く(clear_of)．どこにも置けなければ窓を隠して false を返す
+    pub fn place_clear(&self, line: &Rect, scene: &Scene, gap: f32, occupied: &[Edges]) -> bool {
+        let scale = self.scale();
+        let line_rect = Edges::of_anchor(line);
+        let work = work_area(&line_rect);
+        let pixels = |value: f32| (value * scale).round() as i32;
+        let Some((x, y)) = clear_of(
+            &line_rect,
+            &work,
+            pixels(scene.body.width),
+            pixels(scene.body.height),
+            pixels(gap),
+            occupied,
+        ) else {
+            self.hide();
+            return false;
+        };
+        self.body.set(Some(Edges {
+            left: x,
+            top: y,
+            right: x + pixels(scene.body.width),
+            bottom: y + pixels(scene.body.height),
+        }));
+        self.show_at(
+            x - pixels(scene.body.x),
+            y - pixels(scene.body.y),
+            (scene.width * scale).ceil() as i32,
+            (scene.height * scale).ceil() as i32,
+        );
+        true
+    }
+
+    /// 最後に置いた本体の枠(画面のピクセル)．出していなければ None．読みの窓をほかの窓に重ねずに置くのに使う
+    pub fn body(&self) -> Option<Edges> {
+        self.body.get()
     }
 
     /// 本体(scene.body)を入力位置の下(入らなければ上)に置く．影や余白はそのまわりにはみ出す．
@@ -458,6 +507,12 @@ impl Window {
     /// scale は (x, y) を決めた拡大率(候補の窓の拡大率)．この窓の拡大率は，隠れているあいだ前にいた画面のままのことがあるので使わない
     pub fn place_at(&self, x: i32, y: i32, scene: &Scene, scale: f32) {
         let pixels = |value: f32| (value * scale).round() as i32;
+        self.body.set(Some(Edges {
+            left: x,
+            top: y,
+            right: x + pixels(scene.body.width),
+            bottom: y + pixels(scene.body.height),
+        }));
         self.show_at(
             x - pixels(scene.body.x),
             y - pixels(scene.body.y),
@@ -652,6 +707,7 @@ unsafe extern "system" fn procedure(
                 id if id == Timer::Fade as usize => Some(Timer::Fade),
                 id if id == Timer::Motion as usize => Some(Timer::Motion),
                 id if id == Timer::Hold as usize => Some(Timer::Hold),
+                id if id == Timer::Reading as usize => Some(Timer::Reading),
                 _ => None,
             };
             let callbacks = CALLBACKS.get();

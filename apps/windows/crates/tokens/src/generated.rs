@@ -542,6 +542,12 @@ pub mod size {
         pub const PADDING_Y: f32 = 4.0;
         pub const KEY_GAP: f32 = 8.0;
     }
+    pub mod reading {
+        pub const GAP: f32 = 4.0;
+        pub const PADDING_X: f32 = 8.0;
+        pub const PADDING_Y: f32 = 2.0;
+        pub const MAX_WIDTH: f32 = 320.0;
+    }
     pub mod palette {
         pub const PADDING: f32 = 12.0;
         pub const SECTION_GAP: f32 = 12.0;
@@ -759,6 +765,9 @@ pub mod size {
 pub mod motion {
     pub mod mode_indicator {
         pub const VISIBLE: f32 = 800.0;
+        pub const FADE: f32 = 120.0;
+    }
+    pub mod reading {
         pub const FADE: f32 = 120.0;
     }
     pub mod correction_underline {

@@ -28,6 +28,33 @@ pub fn truncated(text: &str, width: f32, measure: &dyn Fn(&str) -> f32) -> Strin
     }
 }
 
+/// 幅に収まるよう頭を「…」で省く(終わりの側を見せる)．入力中の読みの窓で，打ったばかりの字を見せるのに使う．
+/// 「…」と終わりの 1 字も入らなければ空にする
+pub fn truncated_head(text: &str, width: f32, measure: &dyn Fn(&str) -> f32) -> String {
+    if measure(text) <= width {
+        return text.to_string();
+    }
+    let characters: Vec<char> = text.chars().collect();
+    let from = |start: usize| -> String {
+        ELLIPSIS.to_string() + &characters[start..].iter().collect::<String>()
+    };
+    // 省く字数をなるべく少なくする(start が大きいほど短い)
+    let (mut low, mut high) = (1, characters.len());
+    while low < high {
+        let middle = (low + high) / 2;
+        if measure(&from(middle)) <= width {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    if low >= characters.len() {
+        String::new()
+    } else {
+        from(low)
+    }
+}
+
 /// 幅に収まるよう省く．keeping より後ろの字(ほかの候補と違うところ)をなるべく見せるため，先に頭を「…」で省き，
 /// それでも入らなければ末尾も省く．keeping が 0 なら末尾だけを省く
 pub fn truncated_keeping(
@@ -157,6 +184,14 @@ mod tests {
         assert_eq!(truncated("あいうえお", 10.0, &count), "あいうえお");
         assert_eq!(truncated("あいうえお", 3.0, &count), "あい…");
         assert_eq!(truncated("あいうえお", 0.5, &count), "");
+    }
+
+    #[test]
+    fn 入らなければ頭を省いて終わりの側を見せる() {
+        assert_eq!(truncated_head("あいうえお", 10.0, &count), "あいうえお");
+        assert_eq!(truncated_head("あいうえお", 3.0, &count), "…えお");
+        assert_eq!(truncated_head("あいうえお", 2.0, &count), "…お");
+        assert_eq!(truncated_head("あいうえお", 1.5, &count), "");
     }
 
     #[test]
