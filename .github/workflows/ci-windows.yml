@@ -37,7 +37,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # キャッシュは失敗・取り消しでも残す(restore と save を分ける)．鍵は実行ごとに変え，前の実行のものから戻す
+      # キャッシュは失敗しても残す(restore と save を分ける)．鍵は実行ごとに変え，前の実行のものから戻す．
+      # 取り消された実行では残さない．クレートを取り出している途中で取り消されると，ファイルの欠けた registry が残り，
+      # 次の実行がそれを戻してビルドに失敗する(2026-12-10．windows と memchr のソースが欠けた)
       - id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -70,7 +72,7 @@ jobs:
       - run: cargo build --locked --release -p tsf
       - run: ../../tools/windows/check_exports.ps1 -Dll target/release/hajime_tsf.dll
         shell: pwsh
-      - if: always()
+      - if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
