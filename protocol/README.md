@@ -1,50 +1,94 @@
 # protocol
 
 Windows の TSF の DLL・候補ウィンドウと `hajime-engine-host` のあいだのメッセージの定義を置く．
-形式は長さ付きの JSON(ADR [0010](../docs/dev/adr/0010-ipc-message-format.md))．安全の決まりは [docs/dev/SECURITY-MODEL.md](../docs/dev/SECURITY-MODEL.md) の「Windows のプロセス間通信」．
+形式は長さプレフィックス付きの JSON(ADR 0010)．
 
 | ファイル | 中身 |
 |---|---|
 | `schema.json` | メッセージの型の定義 |
-| `fixtures/messages.json` | 見本．Swift と Rust の両方のテストが読み，読み戻して同じ JSON になることを確かめる |
+| `fixtures/messages.json` | メッセージのサンプル．Swift と Rust の両方のテストが読み込み，デコードして再びエンコードした結果が同じ JSON になることを確認する |
 
-## 型を変える
+## 型を変更する
 
-1. `schema.json` を変える
-2. `make protocol` で Swift と Rust の型を作り直す
-   - Swift: `core/Sources/HajimeIPC/Generated/WireMessages.swift`(名前の前に `Wire` を付ける．core の `KeyEvent` などとぶつけないため)
+1. `schema.json` を変更する
+2. `make protocol` で Swift と Rust の型を再生成する
+   - Swift: `core/Sources/HajimeIPC/Generated/WireMessages.swift`．core の `KeyEvent` などとの名前の衝突を避けるため，名前の前に `Wire` を付ける
    - Rust: `apps/windows/crates/ipc/src/generated.rs`
-3. 足した型や種類を `fixtures/messages.json` に足す
-4. 互換のない変更(名前を変える・必須の項目を足す)では `version` を 1 つ上げる．DLL とエンジンのバージョンが違えば接続を断る
+3. 追加した型やケースを `fixtures/messages.json` に追加する
+4. 互換性のない変更(名前の変更，必須フィールドの追加)では `version` を 1 つ上げる．DLL とエンジンのバージョンが違えば接続を拒否する
 
-生成物は手で直さない．`make check` が定義と合っているかを確かめる．
+生成されたファイルは手で編集しない．定義と一致しているかは `make check` が確認する．
 
 ## 定義の書き方
 
-`types` に型を並べる．種類(`kind`)は 3 つ．
+`types` に型を並べる．`kind` は次の 3 種類．
 
 | kind | 意味 | JSON の形 |
 |---|---|---|
-| `struct` | 項目(`fields`)の組 | `{"name": 値, ...}` |
+| `struct` | フィールド(`fields`)の組 | `{"name": 値, ...}` |
 | `enum` | 文字列の値のどれか(`cases`) | `"japanese"` |
-| `union` | 種類ごとに違う項目を持つ(`cases`) | `{"<tag>": "種類", "項目": 値, ...}` |
+| `union` | ケースごとに異なるフィールドを持つ(`cases`) | `{"<tag>": "ケース名", "フィールド名": 値, ...}` |
 
-項目の型は `bool`・`string`・`u8`・`u32`・`i32`・`f64` と定義した型の名前．`[T]` は列，末尾の `?` は省ける値．
-名前は型が PascalCase，項目と種類が camelCase．
+フィールドの型は `bool`・`string`・`u8`・`u32`・`i32`・`f64` と，定義した型の名前．`[T]` は配列，末尾の `?` は省略可能な値を表す．
+名前は，型を PascalCase，フィールドとケースを camelCase で書く．
 
-## 流れ
+## メッセージの流れ
 
 ```
 TSF の DLL ──Request──→ hajime-engine-host ──UiCommand──→ 候補ウィンドウ
            ←─Response──
 ```
 
-- DLL はキーを `key` で送り，返った `edit` の `operations` を入力欄に反映する．`state` は OnTestKeyDown に答えるための写し
-- 候補・分岐図・案内・モードの札はエンジンが候補ウィンドウに直接送る．DLL は入力位置(`caret`)だけを知らせる
-- 候補の札がユーザー辞書の語のコメントのときは，一覧の行に `hasComment`，分岐図の枝に `alternativeComments` を付ける．候補ウィンドウは札を押せるようにし，押したら `chooseCandidate` の `comment` で返す．エンジンは候補の代わりにコメントを入れる
-- Linux の Fcitx 5 のアドオンは，候補の窓を入力位置に置けない入力欄(Wayland)のために，`openClientSession` で「候補を手元側が出す」セッションを開く．エンジンはこのセッションの候補の指示(`UiCommand`)を候補ウィンドウではなくアドオンの口(`candidate-panel`)に送り，アドオンが Fcitx 5 の候補の一覧に出す．一覧で押した候補は，このセッションを開いた接続から `chooseCandidate` で返す．`drawsWindow` を真にして開くと，エンジンは候補ウィンドウに出すセッションと同じ中身(分岐図の先の枝と長い文のまとまりを含む)の指示を送る．アドオンが，入力メソッドだけが作れる入力位置の窓(Wayland の `zwp_input_popup_surface_v2`)に，候補ウィンドウと同じ絵を自分で描くときに使う．先の枝を左へ出しているかは，このセッションを開いた接続から `branchLayout` で知らせる．アドオンはスクリーンリーダーの口を持たないので，読み上げてもらう文は，このセッションを開いた接続から `announce` で渡す．エンジンはそれを候補ウィンドウに `UiCommand` の `announce` で送り，候補ウィンドウが読み上げの口に出す(候補ウィンドウが自分の中身を読み上げるのと同じ口)
-- 入力中の読みの表示(R-31)は，エンジンが `showReading` で候補ウィンドウに出す(`reading` を省くと消す)．`anchor` は組み立て中の文字全体の位置で，候補ウィンドウはその行の上(候補や予測の窓と重ならない側)に読みの窓を置く．候補を手元側が描くセッション(`drawsWindow`)にも同じ指示を送り，アドオンは入力位置の窓の絵のいちばん上に読みの帯を描く．候補の指示(`hide`)では消えない
-- 単語の登録(R-21)は，エンジンが edit の `requestWordRegistration` で頼み，DLL が入力先で選んでいる文字(と読み)を `openWordRegistration` で送る．エンジンは語と読みを持っておき，設定の画面を `--page dictionary --register-word` で起動する．設定の画面は `takeWordRegistration` で一度だけ受け取る(語と読みは起動の引数に入れない)．入力メニューのキーは edit の `showMenu` で，DLL が入力位置に入力メニューを出す．どちらも `FieldContext` の `canRequestWordRegistration`・`canShowMenu` で扱えると知らせた DLL にだけ送る
-- 絵文字と記号のパレット(R-26)も，エンジンが `showPalette`・`hidePalette` で候補ウィンドウに出す．候補ウィンドウでマウスで操作した対象は `choosePalette` で返し，エンジンは DLL の次の `wake` でキーと同じに処理する．パレットを開いているあいだは，状態の `isComposing` を真にして DLL にすべてのキーを送ってもらう．入力メニューの「絵文字と記号」は，DLL が `openPalette` で頼む(手書き入力の `openHandwriting` と同じく edit で返り，前に見ていた種類で開く．メニューに出すかは設定の `palette`)
-- 設定の画面(`hajime-settings.exe`)は `readSettingsFields`・`writeSettingsFields` で，設定の項目を設定のファイル(`settings.json`)と同じ名前と JSON の形で読み書きする．値は文字列に入れた JSON のオブジェクトで，項目を足しても定義は変えない．キー設定のひな形は `readKeymapPreset`，表の知らせ(使われない行・文字を打てなくなる行・キーの無い確定と取り消し)は `checkKeymap` で頼む
-- 設定のファイルの外にあるものは別の要求で頼む．学習を消す `resetLearning`，使い方の記録 `readUsage`・`resetUsage`，英語と日本語の「試す」`previewLanguage`，ユーザー辞書 `readUserDictionary`(ページごと．1 回 500 語まで)・`addUserDictionaryEntry`・`removeUserDictionaryEntry`・`mergeUserDictionary`(取り込み)．ユーザー辞書は大きくなるので `readSettingsFields` では読まない．語の品詞 `wordClass` とコメント `comment` は省ける(品詞を省いた語は名詞として登録する)．同じ読みと語を別の品詞で足すと品詞を書き換え，消すときは品詞を問わない
+### キーと候補
+
+- DLL はキーを `key` で送り，返ってきた `edit` の `operations` を入力欄に反映する．`state` は OnTestKeyDown に応答するためのコピー
+- 候補・分岐図・案内・モード表示は，エンジンが候補ウィンドウに直接送る．DLL は入力位置(`caret`)だけを通知する
+- 候補のタグがユーザー辞書の語のコメントのときは，一覧の行に `hasComment`，分岐図の枝に `alternativeComments` を付ける．候補ウィンドウはタグを押せるようにし，押されたら `chooseCandidate` の `comment` で返す．エンジンは候補の代わりにコメントを入力する
+
+### Linux の Fcitx 5 のアドオン
+
+Wayland には，候補ウィンドウを入力位置に配置できない入力欄がある．アドオンはこの入力欄のために，`openClientSession` でクライアント側が候補を表示するセッションを開く．
+
+- エンジンはこのセッションの候補の指示(`UiCommand`)を，候補ウィンドウではなくアドオンのソケット(`candidate-panel`)に送る．アドオンはそれを Fcitx 5 の候補の一覧に表示する
+- 一覧で押された候補は，セッションを開いた接続から `chooseCandidate` で返す
+- `drawsWindow` を真にして開くと，エンジンは候補ウィンドウ向けのセッションと同じ内容の指示を送る．分岐図の先の枝と長い文のまとまりも含む．アドオンが，入力位置のポップアップ(Wayland の `zwp_input_popup_surface_v2`)に候補ウィンドウと同じ内容を自分で描画するときに使う．このポップアップを作れるのはインプットメソッドだけである
+- 先の枝を左側に表示しているかは，セッションを開いた接続から `branchLayout` で通知する
+- アドオンはスクリーンリーダー向けの API を持たないので，読み上げる文はセッションを開いた接続から `announce` で渡す．エンジンはそれを `UiCommand` の `announce` で候補ウィンドウに送り，候補ウィンドウがスクリーンリーダーに出力する．候補ウィンドウが自分の内容を読み上げるときと同じ経路を使う
+
+### 入力中の読み
+
+入力中の読みの表示(R-31)は，エンジンが `showReading` で候補ウィンドウに指示する．`reading` を省略すると非表示になる．候補を隠す指示(`hide`)では消えない．
+
+- `anchor` は入力中の文字全体の位置．候補ウィンドウは，その行の上に読みのウィンドウを配置する．行の上は，候補や予測のウィンドウと重ならない側である
+- クライアント側が候補を描画するセッション(`drawsWindow`)にも同じ指示を送る．アドオンは入力位置のポップアップの最上部に読みの帯を描画する
+
+### 単語の登録と入力メニュー
+
+- 単語の登録(R-21)は，エンジンが edit の `requestWordRegistration` で要求する．DLL は入力先で選択中の文字と読みを `openWordRegistration` で送る
+- エンジンは語と読みを保持し，設定画面を `--page dictionary --register-word` で起動する．設定画面は `takeWordRegistration` で 1 度だけ受け取る．語と読みは起動引数に含めない
+- 入力メニューのキーが押されると，エンジンは edit の `showMenu` を返し，DLL が入力位置に入力メニューを表示する
+- `requestWordRegistration` と `showMenu` は，`FieldContext` の `canRequestWordRegistration`・`canShowMenu` で対応を通知した DLL にだけ送る
+
+### パレット
+
+- 絵文字と記号のパレット(R-26)も，エンジンが `showPalette`・`hidePalette` で候補ウィンドウに指示する
+- 候補ウィンドウでマウス操作した対象は `choosePalette` で返す．エンジンは DLL の次の `wake` で，キー入力と同じように処理する
+- パレットを開いているあいだは，状態の `isComposing` を真にして，DLL にすべてのキーを送らせる
+- 入力メニューの「絵文字と記号」は，DLL が `openPalette` で要求する．手書き入力の `openHandwriting` と同じく edit で返り，前回表示していた種類で開く．メニューに表示するかは設定の `palette` で決まる
+
+### 設定画面
+
+- 設定画面(`hajime-settings.exe`)は，`readSettingsFields`・`writeSettingsFields` で設定の項目を読み書きする．名前と JSON の形は設定ファイル(`settings.json`)と同じ．値は JSON のオブジェクトを文字列にしたもので，項目を追加しても定義は変更しない
+- キー設定のプリセットは `readKeymapPreset` で要求する．キー設定の表の検査は `checkKeymap` で要求し，使われない行，文字を入力できなくなる行，キーのない確定と取り消しが返る
+- 設定ファイルの外にあるものは，別のリクエストで扱う
+
+| 対象 | リクエスト |
+|---|---|
+| 学習のリセット | `resetLearning` |
+| 使い方の記録 | `readUsage`・`resetUsage` |
+| 英語と日本語の「試す」 | `previewLanguage` |
+| ユーザー辞書 | `readUserDictionary`・`addUserDictionaryEntry`・`removeUserDictionaryEntry`・`mergeUserDictionary` |
+
+ユーザー辞書は大きくなるので `readSettingsFields` では読まない．`readUserDictionary` はページ単位で読み，1 回に 500 語まで返す．`mergeUserDictionary` はインポートに使う．
+語の品詞 `wordClass` とコメント `comment` は省略できる．品詞を省略した語は名詞として登録する．
+同じ読みと語を別の品詞で追加すると品詞を上書きする．削除するときは品詞を区別しない．
