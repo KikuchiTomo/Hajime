@@ -1764,7 +1764,7 @@ public final class InputSession {
             lattice = builder.addingTyped(lattice, typedReading: typed.conversionReading, reading: composition.conversionReading)
             lattice.focusedIndex = lattice.initialFocus(focus)
         }
-        if corrector.active == nil, let english = corrector.englishAlternative(in: composition) {
+        if corrector.active == nil, !readingCorrector.isApplied, let english = corrector.englishAlternative(in: composition) {
             // 読みの頭が英単語でもあるとき(「time」+「で」)は，その文節に英単語にした候補を入れる(日本語か英語かを決めつけない)
             lattice = builder.addingEnglishWord(lattice, englishReading: english.reading, reading: composition.conversionReading, offset: english.offset)
             lattice.focusedIndex = lattice.initialFocus(focus)
@@ -2268,7 +2268,9 @@ public final class InputSession {
         // 第 1 候補は変えず，日本語の上位の候補のあとに置く
         // 読みの頭が英単語で助詞が続くとき(「time」+「で」→ ちめで)も，英単語にした文(timeで)を並べる．
         // 日本語か英語かを決めつけない．日本語の語らしくない読みなら 2 番目，日本語として読める語なら 3 番目に置く
-        if corrector.active == nil, let english = corrector.englishAlternative(in: composition) {
+        // 打ち間違いを直した読み(「image」→ まげ)ではなく，打ったままの読みから探す(「mageを」ではなく「imageを」)
+        if corrector.active == nil,
+           let english = corrector.englishAlternative(in: readingCorrector.isApplied ? readingCorrector.typedComposition(from: composition) ?? composition : composition) {
             let following = english.following.isEmpty ? "" : (bestWholeCandidate(for: english.following)?.text ?? english.following)
             let prefix = english.prefix.isEmpty ? "" : (bestWholeCandidate(for: english.prefix)?.text ?? english.prefix)
             let text = prefix + english.word + following

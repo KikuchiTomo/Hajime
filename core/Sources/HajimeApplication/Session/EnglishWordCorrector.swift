@@ -328,6 +328,8 @@ final class EnglishWordCorrector {
                 guard !following.containsInvalidRomaji, following.pending.isEmpty || following.pending == "n",
                     TypoCorrectionRule.startsLikeFollowingEnglish(following.conversionReading),
                     let spelling = englishWord(word), !customization.isException(keys: word, reading: ""), !readsAsShortJapanese(word) else { continue }
+                // よく使う英単語の後ろの部分(「machine」の「chine」)は英単語にしない
+                if endsCommonWord(keys: keys, start: tail.rawStart, end: end, in: composition) { continue }
                 // 終わりがかなの区切りに合う語(「kite」→ きて)は日本語として打ったものとみなす．
                 // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)は英単語として調べる
                 let isAligned = aligned.contains(end)
@@ -398,8 +400,9 @@ final class EnglishWordCorrector {
     }
 
     /// 文の途中の英単語(「この」+「game」+「で」)を英単語にした候補．語は区切りに合い，後ろは無いか助詞などで始まる．
-    /// 日本語の文の中でもよく使う英単語(EnglishLexicon.isCommonWord)だけ．英語の辞書の語すべてを調べると，
-    /// 日本語の文の 7% に要らない候補が出た(「調べてみrune」「おsakeを」「座ったmamaだった」)．
+    /// 日本語の文の中でもよく使う英単語(EnglishLexicon.isCommonWord)は 2 番目に，英語の辞書のほかの語は後ろ
+    /// (DefaultSettings.rareEnglishWordOffset)に並べる．辞書の語すべてを 2 番目に並べると，
+    /// 日本語の文の 7% で要らない候補が目に付いた(「調べてみrune」「おsakeを」「座ったmamaだった」)．
     /// 英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，全体を日本語として読んだもっともらしさを上回るものだけ
     /// (「ながめを」の「game」は，「な」+「を」より「眺めを」の方がもっともらしいので並べない)．上回る度合いがいちばん大きいものを返す．
     /// 英単語と決める(wordReadAsRomaji)には度合いが足りない語を，決めつけずに候補として並べる
@@ -412,15 +415,17 @@ final class EnglishWordCorrector {
         let boundaries = composition.boundaries.filter { $0.rawCount <= keys.count && $0.kanaCount <= reading.count }
         guard reading.count <= DefaultSettings.maximumEnglishAlternativeReadingLength else { return nil }
         var entire: Double?
-        var best: (gain: Double, alternative: EnglishAlternative)?
+        // よく使う英単語(common)と，英語の辞書のほかの語(other)で，上回る度合いがいちばん大きいもの
+        var best: (common: (gain: Double, alternative: EnglishAlternative)?, other: (gain: Double, alternative: EnglishAlternative)?)
         for start in boundaries where start.kanaCount > 0 {
             for end in boundaries where end.rawCount - start.rawCount >= DefaultSettings.minimumInnerEnglishWordLength
                 && end.rawCount - start.rawCount <= DefaultSettings.maximumWordReadAsRomajiLength {
                 let word = String(keys[start.rawCount..<end.rawCount])
                 let following = String(reading[end.kanaCount...])
                 guard following.isEmpty || TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: following)),
-                      !startsMidWord(word), !settings.current.correction.isException(keys: word, reading: ""),
-                      lexicon.isCommonWord(word) else { continue }
+                      !startsMidWord(word), !settings.current.correction.isException(keys: word, reading: "") else { continue }
+                let isCommon = lexicon.isCommonWord(word)
+                guard isCommon || (word.count >= DefaultSettings.minimumRareInnerEnglishWordLength && lexicon.isWord(word)) else { continue }
                 let wordPlausibility = converter.plausibility(of: String(reading[start.kanaCount..<end.kanaCount]))
                 guard wordPlausibility.isFinite, wordPlausibility < DefaultSettings.commonJapaneseWordPlausibility else { continue }
                 let whole = entire ?? converter.plausibility(of: String(reading))
@@ -428,13 +433,14 @@ final class EnglishWordCorrector {
                 let prefix = String(reading[..<start.kanaCount])
                 let english = converter.plausibility(of: prefix) + (following.isEmpty ? 0 : converter.plausibility(of: following))
                 let gain = english - whole
-                guard gain.isFinite, gain > 0, gain > best?.gain ?? 0 else { continue }
-                best = (gain, EnglishAlternative(prefix: prefix, word: lexicon.spelling(of: word) ?? word,
-                                                 wordReadingCount: end.kanaCount - start.kanaCount, following: following,
-                                                 offset: DefaultSettings.likelyEnglishWordOffset))
+                guard gain.isFinite, gain > 0, gain > (isCommon ? best.common : best.other)?.gain ?? 0 else { continue }
+                let found = (gain, EnglishAlternative(prefix: prefix, word: lexicon.spelling(of: word) ?? word,
+                                                      wordReadingCount: end.kanaCount - start.kanaCount, following: following,
+                                                      offset: isCommon ? DefaultSettings.likelyEnglishWordOffset : DefaultSettings.rareEnglishWordOffset))
+                if isCommon { best.common = found } else { best.other = found }
             }
         }
-        return best?.alternative
+        return (best.common ?? best.other)?.alternative
     }
 
     private func leadingEnglishAlternative(in composition: Composition) -> EnglishAlternative? {
@@ -514,6 +520,16 @@ final class EnglishWordCorrector {
             return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: String(keys[..<length]), word: word)
         }
         return nil
+    }
+
+    /// keys の start..<end の語が，日本語の文の中でもよく使う英単語(EnglishLexicon.isCommonWord)の後ろの部分に当たるか
+    /// (「konomachinede」の「chine」は「machine」の後ろ)．語そのものがよく使う英単語なら当たらない(「これ」+「move」は「remove」にしない)．
+    /// 英語の辞書にはめったに使わない語(chine)も載っているので，よく使う語の途中を英単語と取り違えないために調べる
+    private func endsCommonWord(keys: [Character], start: Int, end: Int, in composition: Composition) -> Bool {
+        guard start > 0, !lexicon.isCommonWord(String(keys[start..<end])) else { return false }
+        var starts = composition.boundaries.filter { $0.rawCount < start && $0.kanaCount >= composition.frozenReadingEnd }.map(\.rawCount)
+        if composition.frozenReadingEnd == 0 { starts.append(0) }
+        return starts.contains { end - $0 <= DefaultSettings.maximumWordReadAsRomajiLength && lexicon.isCommonWord(String(keys[$0..<end])) }
     }
 
     /// ローマ字として読んだ読みが，日本語の語の途中にしか来ないかな(ん・っ・ー)で始まるか．

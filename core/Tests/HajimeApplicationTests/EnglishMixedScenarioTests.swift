@@ -249,15 +249,15 @@ struct EnglishMixedScenarioTests {
         #expect(column?.alternatives.dropFirst().first?.hasPrefix("time") == true)
     }
 
-    @Test("R-02: 文の途中のよく使う英単語(「この」+「game」+「で」)も，日本語を先にして英単語にした文を 2 番目に並べる．日本語の語の途中(眺めを)と，よく使う語でない英単語には並べない")
+    @Test("R-02: 文の途中のよく使う英単語(「この」+「game」+「で」)も，日本語を先にして英単語にした文を 2 番目に並べる．よく使う語でない英単語は後ろに並べる．日本語の語の途中(眺めを)には並べない")
     func englishAlternativeInSentence() {
         let converter = FakeConverter([
             "このがめで": [("この瓶で", nil), ("このがめで", nil)], "この": [("この", nil)], "で": [("で", nil)],
-            "ながめを": [("眺めを", nil), ("ながめを", nil)], "このるねで": [("このルネで", nil), ("このるねで", nil)],
+            "ながめを": [("眺めを", nil), ("ながめを", nil)], "このるねで": [("このルネで", nil), ("このるねで", nil)], "このせなてで": [("このセナテで", nil), ("このせなてで", nil)],
         ])
         converter.scores = ["がめ": -13.8, "この": -8, "で": -10, "このがめで": -25, "な": -10, "を": -9.4, "ながめを": -12,
-                            "るね": -13, "このるねで": -26]
-        let lexicon = FakeLexicon(words: ["game", "rune"])
+                            "るね": -13, "このるねで": -26, "せなて": -14, "このせなてで": -27]
+        let lexicon = FakeLexicon(words: ["game", "rune", "senate"])
         lexicon.commonWords = ["game"]
         let harness = Harness(converter: converter, lexicon: lexicon, settings: .listPresentation)
         harness.type("konogamede")
@@ -271,16 +271,37 @@ struct EnglishMixedScenarioTests {
         #expect(harness.panel?.entries.map(\.text) == ["眺めを", "ながめを"])
         harness.press(.escape)
         harness.press(.escape)
-        // 英語の辞書にあっても，よく使う語でなければ並べない
+        // 英語の辞書にあっても，よく使う語でなければ日本語の候補の後ろに並べる．4 文字の語は並べない
         harness.type("konorunede")
         harness.press(.space)
         #expect(harness.panel?.entries.map(\.text) == ["このルネで", "このるねで"])
+        harness.press(.escape)
+        harness.press(.escape)
+        harness.type("konosenatede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["このセナテで", "このせなてで", "このsenateで"])
         // ツリー表示では，その語を含む文節に入れる
         let tree = Harness(converter: converter, lexicon: lexicon)
         tree.type("konogamede")
         tree.press(.space)
         #expect(tree.lattice?.columns.contains { $0.alternatives.contains { $0.contains("game") } } == true)
         #expect(tree.marked.text.contains("game") == false)
+    }
+
+    @Test("R-02: よく使う英単語の後ろの部分(「machine」の「chine」)は，英語の辞書の語でも英単語にしない")
+    func tailOfCommonWord() {
+        func committed(common: Set<String>) -> String {
+            let converter = FakeConverter(["このまちねで": [("このマチネで", nil)]])
+            converter.scores = ["で": -10, "ちねで": -40, "このま": -12, "このまちねで": -60, "まちね": -9, "この": -55, "ちね": -30]
+            let lexicon = FakeLexicon(words: ["chine", "machine"])
+            lexicon.commonWords = common
+            let harness = Harness(converter: converter, lexicon: lexicon)
+            harness.type("konomachinede")
+            harness.press(.enter)
+            return harness.committed
+        }
+        #expect(committed(common: []) == "このまchineで")
+        #expect(committed(common: ["machine"]) == "このマチネで")
     }
 
     @Test("R-02: 設定「英単語も候補に表示」をオフにすると，英単語にした候補を並べない")
