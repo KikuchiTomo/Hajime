@@ -37,13 +37,14 @@ fn キーを打つと入力中の文字が返り_変換すると候補の一覧�
             },
             PLAIN,
             false,
+            None,
             context()
         ));
     }
     assert!(bridge
         .preedit()
         .is_some_and(|preedit| !preedit.text().is_empty()));
-    assert!(bridge.key(display, Key::Space, PLAIN, false, context()));
+    assert!(bridge.key(display, Key::Space, PLAIN, false, None, context()));
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut candidates = Vec::new();
     while candidates.is_empty() && Instant::now() < deadline {
@@ -51,6 +52,6 @@ fn キーを打つと入力中の文字が返り_変換すると候補の一覧�
         candidates = bridge.load_panel_now();
     }
     assert!(!candidates.is_empty());
-    assert!(bridge.key(display, Key::Enter, PLAIN, false, context()));
+    assert!(bridge.key(display, Key::Enter, PLAIN, false, None, context()));
     assert_eq!(bridge.commit_text(), "今日はいい天気です");
 }

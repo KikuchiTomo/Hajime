@@ -401,7 +401,8 @@ void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent
     const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display),
                       display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
     const int handled = hajime_bridge_key(bridge_, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
-                                          modifiers(keyEvent.rawKey()), code->keypad ? 1 : 0, &field.context);
+                                          modifiers(keyEvent.rawKey()), code->keypad ? 1 : 0,
+                                          raw.code() > 8 ? static_cast<uint32_t>(raw.code() - 8) : 0, &field.context);
     apply(inputContext, display);
     if (handled != 0) {
         keyEvent.filterAndAccept();

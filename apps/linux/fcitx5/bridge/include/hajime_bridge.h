@@ -93,9 +93,10 @@ int hajime_bridge_window_available(HajimeBridge *bridge);
 /* Fcitx 5 の候補の一覧に出す候補が変わると読めるようになる記述子．読めたら hajime_bridge_load_panel を呼ぶ */
 int hajime_bridge_notify_fd(HajimeBridge *bridge);
 
-/* キーを送る．受け取ったら 1(アプリに渡さない)．text は HAJIME_KEY_CHARACTER のときの文字，number は HAJIME_KEY_FUNCTION の番号 */
+/* キーを送る．受け取ったら 1(アプリに渡さない)．text は HAJIME_KEY_CHARACTER のときの文字，number は HAJIME_KEY_FUNCTION の番号．
+   scan はキーの位置(evdev のキーコード．分からなければ 0)．かな入力で，キーの位置からかなを決めるのに使う */
 int hajime_bridge_key(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t number, uint32_t modifiers,
-                      int keypad, const HajimeContext *context);
+                      int keypad, uint32_t scan, const HajimeContext *context);
 /* hajime_bridge_wake_after の時間が過ぎたら呼ぶ(裏で求めた変換・訂正や，遅れた返事を受け取る) */
 void hajime_bridge_wake(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 入力先になった */
