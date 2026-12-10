@@ -1,74 +1,111 @@
-# 開発に参加する
+# コントリビューションガイド
 
-## はじめに読むもの
+Hajime IME への Issue と Pull Request を歓迎します．
 
-1. [docs/dev/ARCHITECTURE.md](docs/dev/ARCHITECTURE.md): 構成と層
-2. [docs/dev/GUIDELINES.md](docs/dev/GUIDELINES.md): 置き場所・名前・書き方
-3. [docs/dev/SECURITY-MODEL.md](docs/dev/SECURITY-MODEL.md): 入力内容の扱い
-4. [docs/specs/REQUIREMENTS.md](docs/specs/REQUIREMENTS.md): 要件
+## 最初に読むドキュメント
 
-## 手順
+| ドキュメント | 内容 |
+|---|---|
+| [docs/specs/REQUIREMENTS.md](docs/specs/REQUIREMENTS.md) | 要件と受け入れ条件 |
+| [apps/linux/README.md](apps/linux/README.md) | Linux 版の構成とビルド |
+| [apps/windows/README.md](apps/windows/README.md) | Windows 版の構成とビルド |
+| [protocol/README.md](protocol/README.md) | エンジンとフロントエンドの通信 |
+| `.claude/skills/hajime-*/SKILL.md` | アーキテクチャ，セキュリティ，Swift，Rust，デザイン，ドキュメントのルール |
 
-1. Issue で何をするかを相談する(小さな修正は不要)．Issue はテンプレートから作る
-2. ブランチを切る．名前は `<種類>/<内容>`(例: `feat/yen-key-policy`)
-3. `make fetch-models` で Zenzai モデルを取得し，`make check` と `make test` を通す(モデルが無いと本物の Zenzai のテストを飛ばす)
-4. 利用者から見える変更なら，[CHANGELOG.md](CHANGELOG.md) の「未リリース」に 1 行で書く(リリースノートとアプリの「更新を確認」の変更点になる)．節の中は「追加」「変更」「修正」の見出しで分け，macOS と Windows の片方だけの変更は行の頭に「macOS:」「Windows:」を付ける．句読点は「，」「．」で，行の終わりにも「．」を付ける(「！」や絵文字で終わる行は除く)．PR 番号は書かない(GitHub のリリースノートには，マージした PR の一覧が別に付く)．バージョンを上げると `tools/release/bump_version.sh` が「未リリース」を新しいバージョンの節に移す．バージョンを上げる PR(タイトルが `chore(release)`)では，CI(`.github/workflows/metrics.yml`)が前のリリースと比べたかな漢字変換の指標(AJIMEE-Bench・Tatoeba などの正解率．R-25)を PR にコメントする．手元では `make release-metrics` で同じ表を作れる．書きぶりは `.claude/skills/hajime-docs` の「文体」に従う
-5. PR のテンプレートに沿って説明を書き，`type:` のラベルを付ける
-6. 検査が通ったらスカッシュマージする
+## 開発の流れ
 
-main には直接 push できません．決まりの詳細は [docs/dev/REPOSITORY.md](docs/dev/REPOSITORY.md) にあります．
+1. Issue を作成して，変更の内容を相談します．小さな修正では省略できます．
+2. ブランチを作成します．名前は `<種類>/<内容>` の形式です．例: `feat/yen-key-policy`
+3. 変更したら `make check` と `make test` を実行します．
+4. ユーザーに見える変更は [CHANGELOG.md](CHANGELOG.md) に追記します．
+5. PR を作成し，テンプレートに沿って説明を書いて `type:` ラベルを付けます．
+6. CI が通ったらスカッシュマージします．
 
-## 手元で試す
+main には直接 push できません．
 
-変換に Zenzai を使うには，先に `make fetch-models` でモデルを取得します(約 70MB．リポジトリの外の `../models/` に置かれます)．取得しなくてもビルドはでき，その場合は Zenzai なしで動きます．
+## PR のタイトル
 
-目的に合わせて 3 つの方法があります．
-
-| 方法 | コマンド | 向いている場面 |
-|---|---|---|
-| 入れずに試す | `make try` | 変換・補正・文節格子の結果だけを見たい．ターミナルでローマ字を打つと結果が出る |
-| 開発版を入れる | `make dev-macos` | 実際のアプリで打ち心地を試したい．本番と並べて使える |
-| 本番を入れる | `make install-macos` | 普段使いにする |
-
-開発版は「Hajime IME Dev」という別の入力ソースです．本番とはバンドル ID・学習データ・設定が分かれていて，メニューバーのアイコンは点線の枠になります．
-
-- 入れる先は `/Library/Input Methods` なので，管理者のパスワードを聞かれます
-- 初めて入れたときだけ，一度ログアウトしてログインし直し，システム設定 > キーボード > 入力ソース の「+」から足す
-- 2 回目からは `make dev-macos` で入れ直すだけでよい．古いプロセスは止まり，次にキーを打ったときに新しいバージョンが動く
-- 試し終わったら `make uninstall-dev-macos` で消す．学習データと設定も消すときは `make uninstall-dev-macos PURGE=--purge`
-
-署名の証明書は，すでに入っているバージョンと同じチームのものを選びます．macOS はアプリのデータの置き場所(コンテナ，`~/Library/Containers/<バンドル ID>`)を最初に作ったアプリの署名のチームに結び付けていて，違うチームで署名したバージョンを入れると起動の途中で止まり，入力できなくなるためです．
-
-- 入っているバージョンが証明書で署名されていれば，それと同じチームの証明書を使う．キーチェーンに無ければ入れるのをやめる
-- アプリだけ消して置き場所が残っているときは，置き場所を作った署名が分からないので入れるのをやめる
-- アドホック署名のバージョンが入っていて置き場所があるときは，証明書で署名すると止まるおそれがあるので入れるのをやめる．アドホック署名のまま入れ直すときは `HAJIME_SIGN_IDENTITY=-` を付ける
-- 入っているバージョンが証明書で署名されておらず，置き場所も無いとき(初めて入れるときなど)は，Apple Development の最初の証明書を使う(`security find-identity -v -p codesigning` で確かめられる)．証明書が 1 つも無ければアドホック署名になり，入力ソースとして選べないことがある
-- 別の証明書を使うときは `HAJIME_SIGN_IDENTITY="Apple Development: 名前 (ID)" make dev-macos` のように選ぶ
-
-止まったときに学習データと設定を消してよければ，先にアプリを消し(`make uninstall-macos` か `make uninstall-dev-macos`)，Finder で置き場所をゴミ箱に入れてから入れ直します．
-
-見た目だけを確かめるときは，Debug でビルドした「Hajime Debug」(`apps/macos/build/Build/Products/Debug/`)を `--render-snapshots` 付きで起動すると，候補ウィンドウと設定の画面の画像を書き出します(`design/mockups/` の画像はこれで作っています)．Debug は開発版と別のバンドル ID なので，入れた開発版のデータには触れません．
-
-設定の画面のすべての項目が使えるかは，Debug でビルドした「Hajime Debug」を `python3 -I tools/macos/check_settings_ui.py` で操作して確かめます(手で動かす道具で，CI では動かしません)．スイッチ・選択肢・ステッパー・スライダーを順に操作し，設定のファイルの項目が変わるか，範囲の端で止まるか，ほかの項目が使える・使えないに切り替わるか，「既定に戻す」で戻るかを表にします．Debug の設定の置き場所はほかの Debug と共有なので，始める前に丸ごと控えを取り，終わったら元に戻します．操作には，ターミナルに「アクセシビリティ」の許可が要ります．
-
-設定の項目を足したら，macOS と Windows の両方の設定の画面に部品を置き，core のテストで値を変えて動きを確かめます．`make check` の `tools/check/check_settings_fields.py` が，部品かテストの無い項目を知らせます．
-
-開発版のバンドル ID は 2026-10-26 に `men.haji.inputmethod.dev` から `.develop` に変えました．前の開発版を入れていた場合は，システム設定 > キーボード > 入力ソース で前の「Hajime Dev」を外し，新しく足し直してください．前の開発版の学習データと設定(`~/Library/Containers/men.haji.inputmethod.dev`)は使わないので，Finder で消してかまいません．
-
-## PR のタイトルとコミット
-
-スカッシュマージなので，**PR のタイトルがそのまま main のコミットになります**．Conventional Commits の形で，日本語で 1 行に書きます．スコープは必ず付けます．形が違うと検査(`pr-title`)が通りません．
+スカッシュマージでは，PR のタイトルがそのまま main のコミットメッセージになります．Conventional Commits の形式で，スコープを付けて日本語 1 行で書いてください．形式が違うと CI の `pr-title` が失敗します．
 
 ```
 feat(core): ¥ キーに割り当てる文字をプロファイルごとに決める
 fix(macos): ターミナルで候補ウィンドウが入力位置からずれる
-docs(adr): Windows で変換を別のプロセスで行う判断を記録する
+docs(repo): コントリビューションガイドを書き直す
 ```
 
-スコープ: `core`，`macos`，`windows`，`linux`，`protocol`，`design`，`docs`，`adr`，`skills`，`ci`，`repo`，`deps`
+- 種類: `feat`，`fix`，`docs`，`refactor`，`perf`，`test`，`build`，`ci`，`chore`，`revert`
+- スコープ: `core`，`macos`，`windows`，`linux`，`protocol`，`design`，`docs`，`adr`，`skills`，`ci`，`repo`，`deps`
 
-PR の中のコミットは main に残りませんが，同じ形で書いておくとレビューしやすくなります．
+PR 内のコミットは main に残りません．同じ形式で書くとレビューしやすくなります．
 
-## Claude Code を使う場合
+## CHANGELOG
 
-`.claude/skills/` にこのリポジトリ用のスキルがあります．`CLAUDE.md` の表のとおりに使われます．スキルを直すときは `skill-creator` を使い，`python3 -I tools/check/check_skills.py` を通してください．`skill-creator`・`frontend-design`・`webapp-testing` は [anthropics/skills](https://github.com/anthropics/skills) のもので，Apache License 2.0 です(各ディレクトリの `LICENSE.txt`)．
+「未リリース」のセクションに 1 行で追記します．この内容がリリースノートと，アプリの「更新を確認」に表示されます．
+
+- 「追加」「変更」「修正」の見出しに分けます．
+- 1 つの OS だけの変更には，行頭に `macOS:`，`Windows:`，`Linux:` を付けます．
+- 句読点は「，」「．」を使い，行末にも「．」を付けます．
+- PR 番号は書きません．GitHub のリリースノートにマージした PR の一覧が付きます．
+
+リリース時には `tools/release/bump_version.sh` が「未リリース」を新しいバージョンのセクションに移します．リリースの PR では，CI がかな漢字変換の正解率を前のリリースと比較してコメントします．同じ表は `make release-metrics` でも作成できます．
+
+## ローカルで動かす
+
+Zenzai を使う場合は，先に `make fetch-models` でモデルをダウンロードします．サイズは約 70MB で，リポジトリの外の `../models/` に保存されます．モデルがなくてもビルドでき，Zenzai なしで動作します．このとき，Zenzai を使うテストはスキップされます．
+
+### macOS
+
+| コマンド | 用途 |
+|---|---|
+| `make try` | インストールせずに，ターミナルで変換結果を確認する |
+| `make dev-macos` | 開発版をインストールして，実際のアプリで試す |
+| `make install-macos` | リリース版と同じものをインストールする |
+
+開発版は Hajime IME Dev という別の入力ソースです．バンドル ID，学習データ，設定がリリース版と分かれているため，両方を同時に使えます．メニューバーのアイコンは点線の枠で表示されます．
+
+- インストール先は `/Library/Input Methods` です．管理者パスワードが必要です．
+- 初回だけ，ログアウトしてログインし直し，システム設定 > キーボード > 入力ソースから追加します．
+- 2 回目以降は `make dev-macos` を実行するだけで更新できます．
+- アンインストールは `make uninstall-dev-macos` です．`PURGE=--purge` を付けると学習データと設定も削除します．
+
+### Linux と Windows
+
+Linux は Docker のコンテナでビルドとテストを行います．手順は [apps/linux/README.md](apps/linux/README.md) にあります．Windows は [apps/windows/README.md](apps/windows/README.md) を参照してください．
+
+### macOS のコード署名
+
+署名には，インストール済みのバージョンと同じチームの証明書を使います．macOS はアプリのコンテナ `~/Library/Containers/<バンドル ID>` を，最初に作成したアプリの署名チームに関連付けます．別のチームで署名したバージョンをインストールすると，起動の途中で停止して入力できなくなります．
+
+`make dev-macos` と `make install-macos` は，次のルールで証明書を選びます．
+
+| 状態 | 動作 |
+|---|---|
+| インストール済みのバージョンが証明書で署名されている | 同じチームの証明書を使う．キーチェーンになければ中止する |
+| アプリは削除済みで，コンテナだけ残っている | コンテナを作成した署名がわからないため中止する |
+| アドホック署名のバージョンとコンテナがある | 中止する．アドホック署名のまま更新するには `HAJIME_SIGN_IDENTITY=-` を付ける |
+| 未インストールでコンテナもない | Apple Development の最初の証明書を使う．証明書がなければアドホック署名になり，入力ソースとして選択できないことがある |
+
+証明書を指定するには `HAJIME_SIGN_IDENTITY="Apple Development: 名前 (ID)" make dev-macos` のように実行します．使用できる証明書は `security find-identity -v -p codesigning` で確認できます．
+
+起動しなくなった場合は，アプリをアンインストールし，Finder でコンテナを削除してからインストールし直します．学習データと設定は失われます．
+
+### UI の確認
+
+Debug ビルドの Hajime Debug は `apps/macos/build/Build/Products/Debug/` に出力されます．開発版とはバンドル ID が異なるため，開発版のデータには影響しません．
+
+- `--render-snapshots` を付けて起動すると，候補ウィンドウと設定画面のスクリーンショットを書き出します．`design/mockups/` の画像はこの方法で作成しています．
+- `python3 -I tools/macos/check_settings_ui.py` は，設定画面のすべてのコントロールを操作して，設定ファイルへの反映，範囲の上限と下限，有効と無効の切り替え，「既定に戻す」を表にまとめます．実行前に設定をバックアップし，終了後に復元します．ターミナルにアクセシビリティの許可が必要です．CI では実行しません．
+
+### 設定項目の追加
+
+設定項目を追加するときは，macOS と，Windows と Linux で共通の設定画面の両方にコントロールを配置し，core のテストで値を変えたときの動作を確認します．コントロールかテストが不足している項目は，`make check` の `tools/check/check_settings_fields.py` が検出します．
+
+### 以前の開発版からの移行
+
+開発版のバンドル ID は 2026-10-26 に `men.haji.inputmethod.dev` から `men.haji.inputmethod.develop` に変わりました．以前の開発版を使っていた場合は，入力ソースから Hajime Dev を削除して追加し直してください．`~/Library/Containers/men.haji.inputmethod.dev` は不要なので削除できます．
+
+## Claude Code
+
+`.claude/skills/` にこのリポジトリ用のスキルがあり，`CLAUDE.md` の表に従って使われます．スキルを変更するときは `skill-creator` を使い，`python3 -I tools/check/check_skills.py` を実行してください．
+
+`skill-creator`，`frontend-design`，`webapp-testing` は [anthropics/skills](https://github.com/anthropics/skills) から取り込んだもので，ライセンスは Apache License 2.0 です．各ディレクトリの `LICENSE.txt` に記載しています．

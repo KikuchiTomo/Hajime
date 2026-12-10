@@ -1,71 +1,112 @@
 # apps/linux
 
-Linux 版の，入力の枠組みの口と配布物の定義を置く．変換は `core/` の `hajime-engine-host` が別のプロセスで行い(ADR 0012)，
-候補ウィンドウと設定の画面は Windows と同じ Rust のコード(`apps/windows/crates/candidate-ui`・`settings`)を，描く層だけ差し替えて使う．
+Linux 版の，インプットメソッドフレームワーク向けのフロントエンドとパッケージの定義を置く．以降，インプットメソッドフレームワークは IM フレームワークと書く．
+変換は `core/` の `hajime-engine-host` が別プロセスで行う(ADR 0012)．
+候補ウィンドウと設定画面は Windows と同じ Rust のコード(`apps/windows/crates/candidate-ui`・`settings`)を使い，描画レイヤーだけを差し替える．
 
 | 場所 | 中身 |
 |---|---|
-| `fcitx5/src` | Fcitx 5 のアドオン(C++)．キーを橋渡しに渡し，返った確定・入力中の文字・候補を Fcitx 5 に出す |
-| `fcitx5/bridge` | エンジンと話す Rust の橋渡し(静的ライブラリ)．通信は Windows と同じ `ipc`，入力メニューとキー配列の表は `tsf` を使う |
-| `packaging` | 配布物の定義(.deb の control，.rpm の spec，Arch の PKGBUILD，ビルド用の Dockerfile) |
-| `gnome-shell` | GNOME の Wayland で，入力位置に候補ウィンドウを出す GNOME Shell の拡張 |
-| `icons` | アプリの一覧と入力メソッドの一覧に出すアイコン |
+| `fcitx5/src` | Fcitx 5 のアドオン(C++)．キーをブリッジに渡し，返ってきた確定文字列・入力中の文字・候補を Fcitx 5 に出力する |
+| `fcitx5/bridge` | エンジンと通信する Rust のブリッジ(静的ライブラリ)．通信には Windows と同じ `ipc` を，入力メニューとキー配列の表には `tsf` を使う |
+| `packaging` | パッケージの定義(.deb の control，.rpm の spec，Arch の PKGBUILD，ビルド用の Dockerfile) |
+| `gnome-shell` | GNOME の Wayland で，入力位置に候補ウィンドウを表示する GNOME Shell 拡張 |
+| `icons` | アプリ一覧とインプットメソッド一覧に表示するアイコン |
 
 ## プロセス
 
 | プロセス | 役割 |
 |---|---|
-| Fcitx 5 のアドオン(`hajime.so`) | Fcitx 5 のプロセスの中で動く．重い処理を持たない |
-| `hajime-engine-host` | core を動かす．アドオンが起動し，ログインしているあいだ 1 つ動く |
-| `hajime-candidate-ui` | 候補の一覧・分岐図・案内・モード表示・パレットを描く．エンジンが起動する |
-| `hajime-settings` | 設定の画面と初期設定ウィザード |
+| Fcitx 5 のアドオン(`hajime.so`) | Fcitx 5 のプロセス内で動く．重い処理は持たない |
+| `hajime-engine-host` | core を動かす．アドオンが起動し，ログイン中に 1 つ動く |
+| `hajime-candidate-ui` | 候補の一覧・分岐図・案内・モード表示・パレットを描画する．エンジンが起動する |
+| `hajime-settings` | 設定画面と初期設定ウィザード |
 
-通信は Unix ドメインソケット(`$XDG_RUNTIME_DIR/haji.men/`)．設定は `$XDG_CONFIG_HOME/haji.men/IME`，学習データは `$XDG_DATA_HOME/haji.men/IME` に置く．
+通信には Unix ドメインソケット(`$XDG_RUNTIME_DIR/haji.men/`)を使う．設定は `$XDG_CONFIG_HOME/haji.men/IME`，学習データは `$XDG_DATA_HOME/haji.men/IME` に保存する．
 
-## 候補の出し方
+## 候補の表示方法
 
-入力欄によって，3 つの出し方を使い分ける．
+入力欄によって表示方法を使い分ける．
 
-| 入力欄 | 出し方 |
+| 入力欄 | 表示方法 |
 |---|---|
-| 画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む) | 候補ウィンドウ(`hajime-candidate-ui`．Windows と同じ見た目) |
-| Wayland の入力欄で，コンポジターが入力メソッドの窓(`zwp_input_method_v2`)を持つとき(KDE Plasma・Sway・Hyprland など．Fcitx 5 だけ) | Fcitx 5 のアドオンが，候補ウィンドウと同じ絵を入力位置の窓に描く(`fcitx5/src/waylandpopup.cpp`・`bridge/src/popup.rs`) |
-| GNOME の Wayland の入力欄(IBus．GNOME Shell 42 以降) | IBus のエンジンが描いた候補ウィンドウと同じ絵を，GNOME Shell の拡張が入力位置に貼る(`gnome-shell/`・`ibus/src/shellpopup.cpp`) |
-| そのほかの Wayland の入力欄(GNOME Shell の拡張を無効にしたとき，GTK・Qt の口がアプリの側で候補を描くとき) | 入力の枠組みの候補の一覧 |
+| 画面上の座標で入力位置を通知する入力欄(X11．Wayland セッションの XWayland アプリを含む) | 候補ウィンドウ(`hajime-candidate-ui`．Windows と同じ見た目) |
+| Wayland の入力欄で，コンポジターが `zwp_input_method_v2` のポップアップに対応しているとき(KDE Plasma・Sway・Hyprland など．Fcitx 5 のみ) | Fcitx 5 のアドオンが，候補ウィンドウと同じ内容を入力位置のポップアップに描画する(`fcitx5/src/waylandpopup.cpp`・`bridge/src/popup.rs`) |
+| GNOME の Wayland の入力欄(IBus．GNOME Shell 42 以降) | IBus のエンジンが候補ウィンドウと同じ内容を描画し，その画像を GNOME Shell 拡張が入力位置に表示する(`gnome-shell/`・`ibus/src/shellpopup.cpp`) |
+| そのほかの Wayland の入力欄(GNOME Shell 拡張を無効にしたとき，GTK・Qt の IM モジュールがアプリ側で候補を描画するとき) | IM フレームワークが表示する候補の一覧 |
 
-Wayland では，ほかのアプリの入力位置に自分の窓を置けない．置けるのは入力メソッド(Fcitx 5)が作る入力位置の窓だけなので，アドオンの中で描く．
-GNOME のコンポジター(GNOME Shell)は入力メソッドの窓の口を持たず，入力位置に絵を置けるのは GNOME Shell の中だけなので，拡張(`hajime-ime@haji.men`)を入れる．
-GNOME Shell 45 で拡張の作りが変わったので，42〜44 には，同じ中身を古い作りに直した拡張(`hajime-ime-legacy@haji.men`．配布物を作るときに `tools/linux/legacy_extension.py` が作る)を入れる．GNOME Shell は自分の版に合うほうだけを動かす．
-拡張は絵を貼る場所を決めて，押した位置を知らせるだけで，絵は IBus のエンジンがセッションの D-Bus で渡す(`men.haji.IME.Shell`．絵は貼っているあいだだけ持ち，書き出さない)．
-拡張は，IBus のエンジンが GNOME の Wayland で初めて動いたときに 1 度だけ有効にする(パッケージを入れた直後は，GNOME Shell が拡張を見つけるようにログインし直す)．利用者が無効にしたら，そのままにする．
-入力位置の窓では，候補の一覧・分岐図・語の意味・案内・モード表示・予測・入力中の読みを出す．
-入力中の読み(R-31．設定「入力中の読みを表示」)は，候補ウィンドウ(`hajime-candidate-ui`)では別の窓にして入力位置の行の上に置く．入力位置の窓は 1 つで，置く場所はコンポジター(GNOME では拡張)が決めるので，同じ絵のいちばん上に帯として描き，候補・予測はその下に隙間を空けて置く(読みだけなら帯だけを出す．`candidate-ui` の `popup.rs`)．絵は行の下に出るので，読みの帯も行のすぐ下に出る．帯と候補の窓を合わせた範囲を本体として渡し，帯を押しても何も起きない．出すときと消すときの濃さの動きは出さない．入力の枠組みの候補の一覧に出す入力欄(アドオンの `HAJIME_DISPLAY_CLIENT`)では，読みは出ない．スクリーンリーダー向けの読み上げは，Fcitx 5 が読み上げの口を持たないので，読み上げる文をエンジンを通して候補ウィンドウのプロセス(`hajime-candidate-ui`)に渡して出す．窓は 1 つで，置く場所はコンポジターが決めるので，予測は候補を出していないあいだだけ，入力位置の下に出す(候補ウィンドウは入力中の文字の右に出す)．窓の動き(選んでいる一覧の大きさの変化，あとから届いた候補の重ね変わり，一覧を出した瞬間とモード表示を消すときのフェード，語の意味の吹き出しの移動)は，候補ウィンドウと同じ決まり(`candidate-ui` の `motion.rs`)で出す．動いているあいだは 1 コマごとに絵を描き直す．デスクトップのアニメーション効果がオフなら出さない．外観(ライト・ダーク，コントラストを上げる設定)とアニメーション効果の設定は，IBus のエンジンは GNOME の設定から，Fcitx 5 のアドオンはデスクトップの入り口(xdg-desktop-portal の Settings．`fcitx5/src/appearance.cpp`)から読む．アニメーション効果は，GNOME の `enable-animations` と，KDE の `AnimationDurationFactor`(0 ならオフ)の両方を見る．入り口の無いデスクトップでは既定の外観で描き，動きはいつも出す．語の意味の吹き出しは同じ絵の中に描き，選んでいる候補に付いて滑らせる．パレットと手書きの窓は，どの入力欄でも `hajime-candidate-ui` が出す．
+### Wayland での制約
 
-## 確かめる
+Wayland では，ほかのアプリの入力位置に自前のウィンドウを配置できない．
+配置できるのはインプットメソッド(Fcitx 5)が作る入力位置のポップアップだけなので，アドオンの中で描画する．
 
-Swift と Fcitx 5 の開発用ファイルの入った環境(`tools/linux/Dockerfile`)の中で動かす．`tools/linux/dev.sh <コマンド>` が，このリポジトリを見せてコマンドを動かす．
+GNOME のコンポジターである GNOME Shell は，インプットメソッド用のポップアップのプロトコルを持たない．
+入力位置に画像を表示できるのは GNOME Shell の内部だけなので，拡張 `hajime-ime@haji.men` をインストールする．
+
+### GNOME Shell 拡張
+
+- GNOME Shell 45 で拡張の形式が変わったため，42〜44 には同じ内容を古い形式に書き換えた拡張 `hajime-ime-legacy@haji.men` をインストールする．この拡張は，パッケージの作成時に `tools/linux/legacy_extension.py` が生成する．GNOME Shell は自分のバージョンに合うほうだけを動かす
+- 拡張が行うのは，画像を表示する位置の決定と，押された位置の通知だけである．画像は IBus のエンジンがセッションの D-Bus(`men.haji.IME.Shell`)で渡す．拡張は画像を表示中だけ保持し，保存しない
+- 拡張は，IBus のエンジンが GNOME の Wayland で初めて動いたときに 1 度だけ有効にする．利用者が無効にした場合は，そのままにする
+- パッケージのインストール直後は，GNOME Shell に拡張を認識させるためにログインし直す
+
+### 入力位置のポップアップに表示するもの
+
+入力位置のポップアップには，候補の一覧・分岐図・語の意味・案内・モード表示・予測・入力中の読みを表示する．
+パレットと手書きのウィンドウは，どの入力欄でも `hajime-candidate-ui` が表示する．
+
+ポップアップは 1 つで，位置はコンポジター(GNOME では拡張)が決める．このため，次の点が候補ウィンドウと異なる．
+
+- 入力中の読み(R-31．設定「入力中の読みを表示」)は，候補ウィンドウでは別のウィンドウにして入力位置の行の上に配置する．ポップアップでは同じ画像の最上部に帯として描画し，候補と予測はその下に間隔を空けて配置する．読みだけのときは帯だけを表示する(`candidate-ui` の `popup.rs`)
+- ポップアップは行の下に表示されるので，読みの帯も行のすぐ下になる
+- 帯と候補の部分を合わせた範囲を本体として渡す．帯を押しても何も起きない
+- 読みの表示と非表示を切り替えるときの，不透明度のアニメーションは行わない
+- 予測は，候補を表示していないあいだだけ入力位置の下に表示する．候補ウィンドウでは入力中の文字の右に表示する
+- 語の意味の吹き出しは同じ画像の中に描画し，選択中の候補に合わせてスライドさせる
+
+IM フレームワークの候補の一覧を使う入力欄(アドオンの `HAJIME_DISPLAY_CLIENT`)では，読みを表示しない．
+
+Fcitx 5 にはスクリーンリーダー向けの API がない．読み上げる文は，エンジンを経由して `hajime-candidate-ui` のプロセスに渡し，そこから出力する．
+
+### アニメーションと外観
+
+ポップアップのアニメーションは，候補ウィンドウと同じルール(`candidate-ui` の `motion.rs`)に従う．対象は次の 4 つ．
+
+- 選択中の一覧のサイズ変化
+- あとから届いた候補へのクロスフェード
+- 一覧を表示した瞬間と，モード表示を消すときのフェード
+- 語の意味の吹き出しの移動
+
+アニメーション中は 1 フレームごとに再描画する．デスクトップのアニメーション効果がオフなら行わない．
+
+外観(ライト・ダーク，ハイコントラスト)とアニメーション効果の設定は，IBus のエンジンは GNOME の設定から読む．Fcitx 5 のアドオンは xdg-desktop-portal の Settings ポータルから読む(`fcitx5/src/appearance.cpp`)．
+アニメーション効果は，GNOME の `enable-animations` と KDE の `AnimationDurationFactor` の両方を参照し，後者は 0 ならオフとして扱う．
+ポータルのないデスクトップでは既定の外観で描画し，アニメーションは常に行う．
+
+## ビルドとテスト
+
+Swift と Fcitx 5 の開発用ファイルを含む環境(`tools/linux/Dockerfile`)の中で実行する．`tools/linux/dev.sh <コマンド>` は，このリポジトリをマウントしたコンテナでコマンドを実行する．
 
 ```sh
-tools/linux/dev.sh make llama-linux        # Zenzai が使う llama.cpp をビルドする(初めの 1 回)
+tools/linux/dev.sh make llama-linux        # Zenzai が使う llama.cpp をビルドする(初回のみ)
 tools/linux/dev.sh make fetch-models       # Zenzai のモデルと辞書を取得する
 tools/linux/dev.sh make test-debug-linux   # core のテスト
 tools/linux/dev.sh make test-zenzai-linux  # 本物の Zenzai を使うテスト
-tools/linux/dev.sh make e2e-linux          # 仮想の画面で Fcitx 5 から打って，確定までを通しで確かめる
+tools/linux/dev.sh make e2e-linux          # 仮想ディスプレイ上で Fcitx 5 からキーを入力し，確定までの E2E テストを実行する
 ```
 
-Rust は `apps/windows` のワークスペース(候補ウィンドウ・設定の画面)と `fcitx5/bridge` のそれぞれで，`cargo fmt --check`・`cargo clippy --all-targets --locked -- -D warnings`・`cargo test --locked` を通す．
-Windows 向けのコードを変えたら `cargo clippy --target x86_64-pc-windows-msvc` も通す．
+Rust は `apps/windows` のワークスペース(候補ウィンドウ・設定画面)と `fcitx5/bridge` のそれぞれで，`cargo fmt --check`・`cargo clippy --all-targets --locked -- -D warnings`・`cargo test --locked` を通す．
+Windows 向けのコードを変更したら `cargo clippy --target x86_64-pc-windows-msvc` も通す．
 
-## 配布物
+## パッケージ
 
 ```sh
-make package-linux                      # build/linux-package/dist に .deb・.rpm・Arch 向けの tar と PKGBUILD を作る
-make verify-linux DISTRO=ubuntu-22.04   # 配布物を distro のコンテナに入れて，通しの試験を動かす
-make verify-wayland-linux               # .deb を Debian 13 に入れて，Wayland(sway)の通しの試験を動かす
-make verify-gnome-linux                 # .deb を Ubuntu 24.04 に入れて，GNOME(Wayland．画面の無い GNOME Shell)の通しの試験を動かす
+make package-linux                      # build/linux-package/dist に .deb・.rpm・Arch 向けの tar と PKGBUILD を作成する
+make verify-linux DISTRO=ubuntu-22.04   # パッケージをディストリビューションのコンテナにインストールし，E2E テストを実行する
+make verify-wayland-linux               # .deb を Debian 13 にインストールし，Wayland(sway)の E2E テストを実行する
+make verify-gnome-linux                 # .deb を Ubuntu 24.04 にインストールし，GNOME(Wayland．ヘッドレスの GNOME Shell)の E2E テストを実行する
 ```
 
-いちばん古い glibc と Fcitx 5 を持つ Ubuntu 22.04 でビルドし，同じ実行ファイルを 3 つの配布物に入れる．
-確かめている distro は Ubuntu 22.04・24.04，Debian 12，Fedora，Arch Linux(x86_64)．
+glibc と Fcitx 5 のバージョンが最も古い Ubuntu 22.04 でビルドし，同じ実行ファイルを 3 種類のパッケージに入れる．
+テスト対象のディストリビューションは Ubuntu 22.04・24.04，Debian 12，Fedora，Arch Linux(x86_64)．
 
-入れたあとは，Fcitx 5 を入力メソッドの枠組みにして(Ubuntu は `im-config -n fcitx5`)ログインし直し，Fcitx 5 の設定で入力メソッドに「Hajime IME」を足す．
+インストール後は，Fcitx 5 を IM フレームワークに設定して(Ubuntu では `im-config -n fcitx5`)ログインし直し，Fcitx 5 の設定でインプットメソッドに「Hajime IME」を追加する．
