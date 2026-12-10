@@ -86,9 +86,12 @@ struct PlaygroundEngine {
         let fastZenzai = try fastZenzaiPath.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
         let jinen = try jinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: jinenVariant) }
         usesFusion = jinen != nil
+        // --ngram <ファイル>: 文字 n-gram の言語モデルの表(tools/language-model/build.py で作る)
+        let languageModelPath = Arguments().value(of: "--ngram")
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
                                             jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : nil,
-                                            dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) })
+                                            dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
+                                            languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) })
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)
         if zenzaiChoice != nil || jinen != nil {
             var settings = DefaultSettings.settings
