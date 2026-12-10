@@ -43,7 +43,7 @@ cp -R "$dictionary/Dictionary" "$output/Dictionary"
 
 cp "$root/data/postal/postal-codes.tsv" "$root/data/thesaurus/wordnet-ja.tsv" "$output/"
 cp "$root/data/usage/usage_dict.txt" "$root/data/usage/usage_dict_extra.tsv" "$root/data/usage/usage_dict_words.tsv" "$output/"
-cp "$root/data/english/english-terms.txt" "$root/data/english/english-words.txt" "$root/data/palette/palette.tsv" "$root/data/palette/emoji-synonyms.tsv" "$root/data/palette/kanji.tsv" "$output/"
+cp "$root/data/english/english-terms.txt" "$root/data/english/english-words.txt" "$root/data/english/common-words.txt" "$root/data/palette/palette.tsv" "$root/data/palette/emoji-synonyms.tsv" "$root/data/palette/kanji.tsv" "$output/"
 # 候補ウィンドウの既定の書体(Kiwi Maru．SIL OFL 1.1)．候補ウィンドウが fonts/ から読む
 cp -R "$root/data/fonts" "$output/fonts"
 cp "$root/LICENSE" "$output/LICENSE.txt"

@@ -23,6 +23,14 @@ struct EnglishWordListLexiconTests {
         #expect(lexicon.suggestions(for: "pthon") == ["python"])
     }
 
+    @Test("R-02: よく使う英単語かどうかは，よく使う英単語の表で答える．表が無ければどの語もよく使う語ではない")
+    func commonWords() {
+        let lexicon = EnglishWordListLexicon(FakeLexicon(), words: Words(["game", "rune"]), commonWords: Words(["game"]))
+        #expect(lexicon.isCommonWord("game"))
+        #expect(!lexicon.isCommonWord("rune"))
+        #expect(!EnglishWordListLexicon(FakeLexicon(), words: Words(["game"])).isCommonWord("game"))
+    }
+
     @Test("R-24: 同梱の表を読めなければ，OS のスペルチェッカーだけで答える")
     func withoutList() {
         let lexicon = EnglishWordListLexicon(FakeLexicon(words: ["python"]), words: Words(nil))

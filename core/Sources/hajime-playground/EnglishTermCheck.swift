@@ -10,6 +10,8 @@ import HajimePersistence
 enum EnglishTermCheck {
     /// リポジトリの頭から見た同梱の辞書
     static let bundledURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishTermFileName)
+    /// 日本語の文の中でもよく使う英単語の表
+    static let bundledCommonWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)
     /// 同梱の英単語の表
     static let bundledWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)
 

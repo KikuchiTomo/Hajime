@@ -2270,7 +2270,8 @@ public final class InputSession {
         // 日本語か英語かを決めつけない．日本語の語らしくない読みなら 2 番目，日本語として読める語なら 3 番目に置く
         if corrector.active == nil, let english = corrector.englishAlternative(in: composition) {
             let following = english.following.isEmpty ? "" : (bestWholeCandidate(for: english.following)?.text ?? english.following)
-            let text = english.word + following
+            let prefix = english.prefix.isEmpty ? "" : (bestWholeCandidate(for: english.prefix)?.text ?? english.prefix)
+            let text = prefix + english.word + following
             if !candidates.contains(where: { $0.text == text }) {
                 let index = min(english.offset, candidates.count)
                 candidates.insert(Candidate(text: text, readingCount: whole, origin: .asTyped), at: index)

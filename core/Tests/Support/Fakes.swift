@@ -213,11 +213,15 @@ public final class FakeConverter: KanaKanjiConverting {
 public final class FakeLexicon: EnglishLexicon {
     public var words: Set<String>
     public var suggestionTable: [String: [String]]
+    /// 日本語の文の中でもよく使う英単語
+    public var commonWords: Set<String> = []
 
     public init(words: Set<String> = [], suggestions: [String: [String]] = [:]) {
         self.words = words
         self.suggestionTable = suggestions
     }
+
+    public func isCommonWord(_ word: String) -> Bool { commonWords.contains(word) }
 
     public func isWord(_ text: String) -> Bool { words.contains(text.lowercased()) }
     public func suggestions(for text: String) -> [String] { suggestionTable[text] ?? [] }
