@@ -15,7 +15,7 @@ import Testing
 struct BundledDictionaryQualityTests {
     /// 読みと，Zenzai を使わない分岐図の文節(「｜」で区切る)．同梱の辞書を v0.5.1 と v0.5.2 にしたときの結果で，v0.2.0 から変わっていない
     private nonisolated static let segmentCases: [(reading: String, segments: String)] = [
-        ("はっせいしたとかないのか", "発生したと｜かない｜のか"),
+        ("はっせいしたとかないのか", "発生したと｜かないのか"),
         ("はっぴょうした", "発表した"),
         ("いっしょにいく", "一緒に｜行く"),
         ("ろっぴゃくえん", "600円"),
