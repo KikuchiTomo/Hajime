@@ -94,6 +94,10 @@ struct RuleListEditor: View {
         /// 空でもよい添え書きの欄(ユーザー辞書のコメント)．nil なら出さない．入力欄の下の行に置き，表の右の列に出す
         var note: String?
         var notePrompt: String?
+        /// 添え書きの欄を，下の行でなく右の欄のすぐ後ろに並べるか(ローマ字の「次の入力」)
+        var noteIsInline = false
+        /// 右の欄を空のままでも足せるか(ローマ字の出力．「次の入力」だけの行がある)
+        var valueIsOptional = false
     }
 
     let labels: Labels
@@ -121,6 +125,8 @@ struct RuleListEditor: View {
     var draftResult: ((_ key: String, _ value: String) -> RuleResult?)?
     /// 一覧の行を入れたときの結果．左の列の右の「結果」の列に出す(変換マクロの形)．無ければ nil
     var itemResult: ((RuleItem) -> String?)?
+    /// 添え書きの欄も合わせて確かめる決まり(ローマ字の行は「次の入力」で形の決まりが変わる)．あれば problem の代わりに使う
+    var rowProblem: ((_ key: String, _ value: String, _ note: String) -> String?)?
 
     @State private var key = ""
     @State private var value = ""
@@ -204,12 +210,17 @@ struct RuleListEditor: View {
     private var trimmedValue: String { value.trimmingCharacters(in: .whitespaces) }
     private var trimmedNote: String { note.trimmingCharacters(in: .whitespaces) }
     private var hasNote: Bool { labels.value != nil && labels.note != nil }
-    private var isFilled: Bool { !trimmedKey.isEmpty && (!hasValue || !trimmedValue.isEmpty) }
+    /// 種類を選ばず，添え書きの列を値の列のすぐ右に出す一覧か(ローマ字の「次の入力」)
+    private var hasTrailingNote: Bool { hasNote && kinds == nil }
+    /// 値の列の右にもう 1 つ列があるか．あれば値の列の幅を決めて，右の列の左の端を見出しとそろえる
+    private var valueIsLast: Bool { kinds == nil && !hasNote }
+    private var isFilled: Bool { !trimmedKey.isEmpty && (!hasValue || labels.valueIsOptional || !trimmedValue.isEmpty) }
 
     /// 入力欄の下に出す文．形が合わなければ理由，同じ入力の行があれば上書きすること
     private var message: (text: String, isProblem: Bool)? {
         guard isFilled else { return nil }
-        if let problem = problem(trimmedKey, trimmedValue) { return (problem, true) }
+        let found = if let rowProblem { rowProblem(trimmedKey, trimmedValue, trimmedNote) } else { problem(trimmedKey, trimmedValue) }
+        if let found { return (found, true) }
         let others = items.filter { $0.id != editing?.id }
         if keysAreUnique {
             if others.contains(where: { $0.key == trimmedKey }) { return (UIStrings.RuleList.overwrites(trimmedKey), false) }
@@ -274,7 +285,7 @@ struct RuleListEditor: View {
                 .padding(.vertical, DesignTokens.Size.Space.section - DesignTokens.Size.Settings.ruleNoteFieldGap)
                 .transition(.opacity)
             }
-            if hasNote, let noteLabel = labels.note {
+            if hasNote, !labels.noteIsInline, let noteLabel = labels.note {
                 TextField(noteLabel, text: $note, prompt: Text(labels.notePrompt ?? noteLabel))
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
@@ -307,7 +318,7 @@ struct RuleListEditor: View {
             columns.append(.init(title: UIStrings.RuleList.result))
         }
         if let valueLabel = labels.value {
-            columns.append(.init(title: valueLabel, width: kinds == nil ? nil : DesignTokens.Size.Settings.ruleValueColumnWidth,
+            columns.append(.init(title: valueLabel, width: valueIsLast ? nil : DesignTokens.Size.Settings.ruleValueColumnWidth,
                                  sort: { toggleSort(\.value) }, ascending: sortDirection(\.value)))
         }
         if let kinds {
@@ -352,6 +363,13 @@ struct RuleListEditor: View {
                     .focused($focusedField, equals: .value)
                     .onSubmit(commit)
                 if templateAssist?.target == .value { templateButton }
+            }
+            if hasNote, labels.noteIsInline, let noteLabel = labels.note {
+                TextField(noteLabel, text: $note, prompt: Text(labels.notePrompt ?? noteLabel))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: DesignTokens.Size.Settings.ruleKindColumnWidth)
+                    .focused($focusedField, equals: .note)
+                    .onSubmit(commit)
             }
             if let kinds {
                 Picker(kinds.label, selection: $kind) {
@@ -424,6 +442,12 @@ struct RuleListEditor: View {
                 valueColumn
                 kindColumn
             })
+        } else if hasTrailingNote {
+            decorated(Table(shownItems, selection: $selection, sortOrder: $sortOrder) {
+                keyColumn
+                valueColumn
+                noteColumn
+            })
         } else if hasValue {
             decorated(Table(shownItems, selection: $selection, sortOrder: $sortOrder) {
                 keyColumn
@@ -476,9 +500,9 @@ struct RuleListEditor: View {
         }
         // 最後の列は表の幅いっぱいに広がるので，小さめにしておく(大きいと右にはみ出す)．
         // 右に種類の列があるときは，表の外の見出し(FormTableHeader)とそろえるため幅を決める
-        .width(min: kinds == nil ? 120 : DesignTokens.Size.Settings.ruleValueColumnWidth,
-               ideal: kinds == nil ? 240 : DesignTokens.Size.Settings.ruleValueColumnWidth,
-               max: kinds == nil ? .infinity : DesignTokens.Size.Settings.ruleValueColumnWidth)
+        .width(min: valueIsLast ? 120 : DesignTokens.Size.Settings.ruleValueColumnWidth,
+               ideal: valueIsLast ? 240 : DesignTokens.Size.Settings.ruleValueColumnWidth,
+               max: valueIsLast ? .infinity : DesignTokens.Size.Settings.ruleValueColumnWidth)
     }
 
     private var kindColumn: some TableColumnContent<RuleItem, KeyPathComparator<RuleItem>> {

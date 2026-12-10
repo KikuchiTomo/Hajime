@@ -123,6 +123,39 @@ pub mod settings {
     pub const DICTIONARY_EMPTY: &str = "登録した単語はありません";
     pub const ROMAJI_KANA: &str = "出力";
     pub const ROMAJI_EMPTY: &str = "追加したローマ字はありません";
+    pub const ROMAJI_TABLE: &str = "ローマ字テーブル";
+    pub const CUSTOM_ROMAJI_TABLE: &str = "カスタムのローマ字テーブル";
+    pub const ROMAJI_NEXT: &str = "次の入力";
+    pub const ROMAJI_TABLE_STANDARD_NOTE: &str =
+        "標準のテーブルに、下の一覧のルールを追加して使います";
+    pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です";
+    pub const ROMAJI_TABLE_EMPTY: &str =
+        "テーブルに行がありません。行を追加するまでは標準のテーブルを使います";
+    pub const ROMAJI_TABLE_USE_STANDARD: &str = "標準に戻す";
+    pub const ROMAJI_TABLE_CAUTION: &str = "句読点・括弧・記号のキーの行がテーブルにあると、「句読点」「括弧」「記号」の設定より優先されます。英単語の自動判別と入力ミスの補正は、カスタムのテーブルでは働きません";
+    pub const ROMAJI_TABLE_IMPORT_EMPTY: &str =
+        "読み込める行がないため、テーブルは変更していません";
+
+    /// UIStrings.Settings.romajiTableImported(読み込んだ行と，形式が合わずに飛ばした行の数)
+    pub fn romaji_table_imported(added: u32, skipped: u32) -> String {
+        let added = super::thousands(added);
+        if skipped == 0 {
+            format!("{added} 行を読み込みました")
+        } else {
+            format!(
+                "{added} 行を読み込みました({} 行は形式が合わないためスキップ)",
+                super::thousands(skipped)
+            )
+        }
+    }
+
+    /// UIStrings.Settings.ruleListTooLarge(一覧のファイルの大きさの上限を MB で入れる)
+    pub fn rule_list_too_large(limits: &crate::catalog::Limits) -> String {
+        format!(
+            "ファイルが大きすぎます(上限 {} MB)",
+            limits.rule_list_file_bytes / (1024 * 1024)
+        )
+    }
     pub const REMOVE: &str = "削除";
 }
 
@@ -1191,8 +1224,8 @@ pub mod sync {
     pub const FIELD_LABELS: &[(&str, &str)] = &[
         ("inputStyle", "入力方式"),
         ("customRomaji", "ローマ字"),
-        ("romajiTable", "使用するローマ字の表"),
-        ("romajiTableRows", "カスタムのローマ字の表"),
+        ("romajiTable", "ローマ字テーブル"),
+        ("romajiTableRows", "カスタムのローマ字テーブル"),
         ("liveConversion", "ライブ変換"),
         ("englishInputLiveConversion", "英字入力のライブ変換"),
         ("wordLanguage", "英語と日本語"),
@@ -1625,6 +1658,14 @@ pub mod limited {
         )
     }
 
+    /// UIStrings.Settings.invalidRomajiRow(「次の入力」のある行とカスタムのテーブルの行)
+    pub fn invalid_romaji_row(limits: &Limits) -> String {
+        format!(
+            "入力と次の入力は英小文字・数字・記号で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
+            limits.romaji_input_length, limits.romaji_next_length, limits.romaji_output_length
+        )
+    }
+
     pub fn invalid_word(limits: &Limits) -> String {
         format!(
             "単語は {} 文字までの英字にしてください",
@@ -1689,6 +1730,7 @@ pub enum Text {
 pub enum LimitedText {
     Entry,
     Romaji,
+    RomajiRow,
     Word,
     Rule,
     Exception,
@@ -1704,6 +1746,7 @@ impl Text {
             Text::Fixed(text) => return text.into(),
             Text::Limited(LimitedText::Entry) => limited::invalid_entry,
             Text::Limited(LimitedText::Romaji) => limited::invalid_romaji,
+            Text::Limited(LimitedText::RomajiRow) => limited::invalid_romaji_row,
             Text::Limited(LimitedText::Word) => limited::invalid_word,
             Text::Limited(LimitedText::Rule) => limited::invalid_rule,
             Text::Limited(LimitedText::Exception) => limited::invalid_exception,
@@ -1732,6 +1775,10 @@ mod limits {
                 limits.romaji_keys_length, limits.romaji_kana_length
             )
         );
+        assert!(limited::invalid_romaji_row(&limits).contains(&format!(
+            "入力は {} 文字、次の入力は {} 文字、出力は {} 文字まで",
+            limits.romaji_input_length, limits.romaji_next_length, limits.romaji_output_length
+        )));
         assert!(limited::invalid_rule(&limits).starts_with(&format!(
             "入力した英字は {}〜{} 文字",
             limits.correction_rule_typed_minimum, limits.correction_rule_typed_maximum

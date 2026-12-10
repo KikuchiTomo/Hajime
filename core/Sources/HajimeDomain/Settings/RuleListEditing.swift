@@ -37,7 +37,7 @@ public enum RuleListEditing {
         RomajiRule(keys: keys.trimmed.lowercased(), kana: kana.trimmed, next: next.trimmed.lowercased())
     }
 
-    /// 「次の入力」の無い行(設定画面の 2 列の一覧が，関数の参照として渡す)
+    /// 「次の入力」の無い行
     public static func romajiRule(keys: String, kana: String) -> RomajiRule {
         romajiRule(keys: keys, kana: kana, next: "")
     }

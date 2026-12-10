@@ -5,7 +5,8 @@
 
 use crate::catalog::Catalog;
 use crate::strings::{more, settings, windows};
-use ipc::{RequestBody, RuleList};
+use ipc::{FileFailure, RequestBody, RuleList};
+use std::borrow::Cow;
 
 /// ファイルとやり取りする操作
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,10 +100,13 @@ impl FileTask {
         }
     }
 
-    /// 読み込めた件数の知らせ
-    pub fn imported(self, added: u32) -> String {
+    /// 読み込めた件数の知らせ．ローマ字テーブルは置き換えるので，読み込んだ行と飛ばした行(skipped)の数を知らせる
+    pub fn imported(self, added: u32, skipped: u32) -> String {
         match self {
             FileTask::ImportUserDictionary => settings::imported(added),
+            FileTask::ImportRuleList(RuleList::RomajiTable) => {
+                settings::romaji_table_imported(added, skipped)
+            }
             _ => more::imported_rules(added),
         }
     }
@@ -114,6 +118,19 @@ impl FileTask {
             // 書き出せたことが分かるよう知らせる(macOS の exportSettings と同じ)
             FileTask::ExportSettings => Some(more::SETTINGS_EXPORTED),
             _ => None,
+        }
+    }
+
+    /// できなかった理由ごとの知らせ．ローマ字テーブルの読み込みは，読み込める行が無い・大きすぎるを分けて知らせる
+    pub fn failed_because(self, reason: FileFailure, catalog: &Catalog) -> Cow<'static, str> {
+        match (self, reason) {
+            (FileTask::ImportRuleList(RuleList::RomajiTable), FileFailure::Empty) => {
+                settings::ROMAJI_TABLE_IMPORT_EMPTY.into()
+            }
+            (FileTask::ImportRuleList(RuleList::RomajiTable), FileFailure::TooLarge) => {
+                settings::rule_list_too_large(&catalog.limits).into()
+            }
+            _ => self.failed().into(),
         }
     }
 
@@ -188,12 +205,43 @@ mod tests {
             settings::IMPORT_FAILED
         );
         assert_eq!(
-            FileTask::ImportUserDictionary.imported(3),
+            FileTask::ImportUserDictionary.imported(3, 0),
             "3 単語を追加しました"
         );
         assert_eq!(
-            FileTask::ImportProfileRules.imported(2),
+            FileTask::ImportProfileRules.imported(2, 1),
             "2 件を追加しました"
+        );
+    }
+
+    #[test]
+    fn ローマ字テーブルの読み込みは行の数と理由を知らせる() {
+        let catalog = Catalog::load().unwrap();
+        let task = FileTask::ImportRuleList(RuleList::RomajiTable);
+        assert_eq!(task.imported(1200, 0), "1,200 行を読み込みました");
+        assert_eq!(
+            task.imported(3, 2),
+            "3 行を読み込みました(2 行は形式が合わないためスキップ)"
+        );
+        assert_eq!(
+            task.failed_because(FileFailure::Empty, &catalog),
+            settings::ROMAJI_TABLE_IMPORT_EMPTY
+        );
+        assert_eq!(
+            task.failed_because(FileFailure::TooLarge, &catalog),
+            format!(
+                "ファイルが大きすぎます(上限 {} MB)",
+                catalog.limits.rule_list_file_bytes / (1024 * 1024)
+            )
+        );
+        // ほかの理由と，ほかの一覧はいつもの知らせ
+        assert_eq!(
+            task.failed_because(FileFailure::Unreadable, &catalog),
+            settings::IMPORT_FAILED
+        );
+        assert_eq!(
+            FileTask::ImportRuleList(RuleList::Romaji).failed_because(FileFailure::Empty, &catalog),
+            settings::IMPORT_FAILED
         );
     }
 }

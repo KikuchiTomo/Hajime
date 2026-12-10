@@ -43,6 +43,7 @@ OPTION_TABLES = {
     "SYNC_GROUPS": ("Sync", "SyncGroup"),
     "BRANCH_STYLES": ("More", "CustomTheme.BranchStyle"),
     "WORD_CLASSES": ("Settings", "WordClass"),
+    "ROMAJI_TABLES": ("Settings", "RomajiTableChoice"),
 }
 # Windows で名前を変える選択肢(macOS の Command のキーを Windows では Ctrl のキーにし，OS の設定のアプリの名前「システム設定」を Windows では「システムの設定」にする)
 WINDOWS_ONLY_OPTIONS = {("KEYBOARD_LAYOUTS", "dvorakQwertyCommand"), ("KEYBOARD_LAYOUTS", "system"), ("SYNC_SCOPES", "local")}

@@ -50,12 +50,9 @@ WINDOWS_CONTROLS = {
 }
 
 # 画面に部品を置かない項目と理由．OS ごとに書く
-# ローマ字の表の選択とカスタムの表は，いまはファイルの取り込み(RuleList.romajiTable)と設定のファイルだけで変えられる．
-# 画面の部品は次の PR で足す．足すとこの検査が「HIDDEN から外してください」と知らせる
-ROMAJI_TABLE_UI_PENDING = "画面の部品は次の PR で足す(いまは core とファイルの取り込みだけ)"
 HIDDEN: dict[str, dict[str, str]] = {
-    "macos": {"romajiTable": ROMAJI_TABLE_UI_PENDING, "romajiTableRows": ROMAJI_TABLE_UI_PENDING},
-    "windows": {"romajiTable": ROMAJI_TABLE_UI_PENDING, "romajiTableRows": ROMAJI_TABLE_UI_PENDING},
+    "macos": {},
+    "windows": {},
 }
 
 # core のテストで動きを確かめられない項目と理由

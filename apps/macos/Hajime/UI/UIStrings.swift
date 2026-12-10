@@ -637,6 +637,28 @@ enum UIStrings {
         static let romajiKeys = "入力"
         static let romajiKana = "出力"
         static let romajiEmpty = "追加したローマ字はありません"
+        static let romajiTable = "ローマ字テーブル"
+        /// 項目ごとの同期の一覧に出す，カスタムのテーブルの行の名前
+        static let customRomajiTable = "カスタムのローマ字テーブル"
+        static func label(for choice: RomajiTableChoice) -> String {
+            switch choice {
+            case .standard: "標準"
+            case .custom: "カスタム"
+            }
+        }
+        static let romajiNext = "次の入力"
+        static let romajiTableStandardNote = "標準のテーブルに、下の一覧のルールを追加して使います"
+        static let romajiTableCustomNote = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です"
+        static let romajiTableEmpty = "テーブルに行がありません。行を追加するまでは標準のテーブルを使います"
+        static let romajiTableUseStandard = "標準に戻す"
+        static let romajiTableCaution = "句読点・括弧・記号のキーの行がテーブルにあると、「句読点」「括弧」「記号」の設定より優先されます。英単語の自動判別と入力ミスの補正は、カスタムのテーブルでは働きません"
+        static let romajiTableImportEmpty = "読み込める行がないため、テーブルは変更していません"
+        static func romajiTableImported(_ added: Int, skipped: Int) -> String {
+            skipped == 0 ? "\(added.formatted()) 行を読み込みました" : "\(added.formatted()) 行を読み込みました(\(skipped.formatted()) 行は形式が合わないためスキップ)"
+        }
+        /// 一覧のファイルの大きさの上限を MB で入れる
+        static let ruleListTooLarge = "ファイルが大きすぎます(上限 \(DefaultSettings.maximumRuleListFileBytes / (1024 * 1024)) MB)"
+        static let invalidRomajiRow = "入力と次の入力は英小文字・数字・記号で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
         static let dictionaryEmpty = "登録した単語はありません"
         static let invalidRomaji = "入力は英小文字・「-」・「'」で \(DefaultSettings.maximumRomajiKeysLength) 文字まで、出力は \(DefaultSettings.maximumRomajiKanaLength) 文字までにしてください"
         static let escapeSwitchesToDirect = "Esc で英数に切り替え"
@@ -1329,8 +1351,7 @@ extension UIStrings {
         /// 設定の画面の項目と同じ名前にする
         private static let fieldLabels: [String: String] = [
             "inputStyle": Choice.inputStyle, "customRomaji": Settings.romajiTab, "liveConversion": Menu.liveConversion,
-            // ローマ字の表の選択とカスタムの表．設定の画面の部品は次の PR で足すので，名前はここに書く
-            "romajiTable": "使用するローマ字の表", "romajiTableRows": "カスタムのローマ字の表",
+            "romajiTable": Settings.romajiTable, "romajiTableRows": Settings.customRomajiTable,
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
             "spaceWidth": UIStrings.Settings.spaceWidth, "numberWidth": UIStrings.Settings.numberWidth,

@@ -58,6 +58,9 @@ pub const WORD_CLASS_GROUPS: &[ChoiceGroup] = &[
     },
 ];
 
+/// 使うローマ字テーブル(RomajiTableChoice)
+pub const ROMAJI_TABLES: &[Choice] = &[("standard", "標準"), ("custom", "カスタム")];
+
 pub const INPUT_STYLES: &[Choice] = &[
     ("romaji", "ローマ字入力"),
     ("kana", "かな入力"),

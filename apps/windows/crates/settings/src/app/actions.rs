@@ -634,6 +634,11 @@ impl App {
             Event::Action(Action::RestoreDefaults) => model.restore_defaults(),
             Event::Action(Action::RestoreKeymap) => load_preset(model, STANDARD_PRESET),
             Event::Action(Action::AddMissingKeys) => add_missing_keys(model),
+            // 行は消さない．カスタムを選び直せば同じテーブルに戻る
+            Event::Action(Action::UseStandardRomajiTable) => model.set(
+                crate::pages::ROMAJI_TABLE,
+                serde_json::Value::String(crate::pages::ROMAJI_TABLE_STANDARD.into()),
+            ),
             Event::LoadPreset(preset) => load_preset(model, preset),
             Event::Action(Action::ResetLearning) => {
                 if let Err(error) = model.store().reset_learning() {
@@ -906,7 +911,7 @@ impl App {
             DictionaryList::Association => association::IMPORT_FAILED,
         };
         match outcome {
-            FileOutcome::Imported(count) => Some(After::Notice(match list {
+            FileOutcome::Imported { added: count, .. } => Some(After::Notice(match list {
                 DictionaryList::Imported => dictionaries::imported(count),
                 DictionaryList::Association => association::imported(count),
             })),
@@ -1200,9 +1205,11 @@ impl App {
                 text: text.into(),
                 warning: false,
             }),
-            FileOutcome::Imported(added) => Some(After::Notice(task.imported(added))),
-            FileOutcome::Failed(_) => Some(After::Message {
-                text: task.failed().into(),
+            FileOutcome::Imported { added, skipped } => {
+                Some(After::Notice(task.imported(added, skipped)))
+            }
+            FileOutcome::Failed(reason) => Some(After::Message {
+                text: task.failed_because(reason, &self.catalog),
                 warning: true,
             }),
         }
