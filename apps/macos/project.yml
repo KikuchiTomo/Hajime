@@ -99,6 +99,13 @@ targets:
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-small-Q5_K_M.gguf
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-xsmall-Q5_K_M.gguf
+      - name: 言語モデルの表を入れる
+        path: ../../tools/macos/copy_language_model.sh
+        inputFiles:
+          - $(SRCROOT)/../../tools/macos/copy_language_model.sh
+          - $(SRCROOT)/../../../models/hajime-language-model-0.1.0.bin
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LanguageModel/hajime-language-model-0.1.0.bin
       - name: かな漢字変換の辞書を入れる
         path: ../../tools/macos/copy_dictionary.sh
         inputFiles:

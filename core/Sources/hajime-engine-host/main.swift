@@ -46,10 +46,12 @@ final class UnavailableEnglishLexicon: EnglishLexicon {
     func suggestions(for text: String) -> [String] { [] }
 }
 
-/// インストール先に置いた Zenzai モデルと Jinen モデル(Zenzai\・Jinen\)とかな漢字変換の辞書(Dictionary\)を，同時に確かめて読む．
-/// 無いか，大きさとハッシュが合わないものは使わずに動く(モデルが無ければ Zenzai なし・合議なし，辞書が無ければ azooKey に同梱の辞書)
+/// インストール先に置いた Zenzai モデルと Jinen モデル(Zenzai\・Jinen\)とかな漢字変換の辞書(Dictionary\)と言語モデルの表(LanguageModel\)を，同時に確かめて読む．
+/// 無いか，大きさとハッシュが合わないものは使わずに動く(モデルが無ければ Zenzai なし・合議なし，辞書が無ければ azooKey に同梱の辞書，表が無ければ並べ直しなし)
 @MainActor
-func loadStartupResources() -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?) {
+func loadStartupResources()
+    -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
+        languageModel: CharacterNGramModel?) {
     let models = HostPaths.installation.appendingPathComponent("Zenzai", isDirectory: true)
     let jinen = HostPaths.installation.appendingPathComponent("Jinen", isDirectory: true)
     // 前回確かめて合ったファイルが変わっていなければ，ハッシュを求め直さない(ADR 0017)．記録はこの PC の本人だけの場所に置く．
@@ -62,11 +64,13 @@ func loadStartupResources() -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, 
         jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
         fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
         dictionary: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
+        languageModel: HostPaths.installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
+            .appendingPathComponent(LanguageModelFile.fileName),
         records: version.map { _ in FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName)) },
         appVersion: version ?? "")
     return (accepted(resources.zenzai, name: "Zenzai(small)"), accepted(resources.fastZenzai, name: "Zenzai(xsmall)"),
             accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
-            accepted(resources.dictionary, name: "同梱の辞書"))
+            accepted(resources.dictionary, name: "同梱の辞書"), accepted(resources.languageModel, name: "言語モデルの表"))
 }
 
 /// 確かめた結果を使うものにする．合わなければ理由を書いて使わない(中身は書かない．ファイルの種類と理由だけ)
@@ -164,7 +168,7 @@ func run() -> Int32 {
     do {
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: HostPaths.versionString, zenzai: zenzai,
                                             fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
-                                            dictionaryDirectory: resources.dictionary?.url)
+                                            dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel)
     } catch {
         FileHandle.standardError.write(Data("変換エンジンを用意できません: \(error)\n".utf8))
         // 先に起動した候補ウィンドウは，つなぐ相手が無いまま残らないよう終える

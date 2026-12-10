@@ -2,7 +2,7 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// 起動のときに確かめてから使うファイル(Zenzai モデル 2 つ，Jinen モデル 2 つと同梱の辞書)を確かめた結果．
+/// 起動のときに確かめてから使うファイル(Zenzai モデル 2 つ，Jinen モデル 2 つ，同梱の辞書と文字 n-gram の言語モデルの表)を確かめた結果．
 ///
 /// どれも外から取得するファイルなので，それぞれの verified がハッシュを確かめ終えたものだけを使う(docs/dev/SECURITY-MODEL.md)．
 /// どれも互いに関係しないので同時に確かめ，すべて終わってから返す(起動から最初の変換までの時間を縮めるため)．
@@ -15,18 +15,21 @@ public struct StartupResources: Sendable {
     public private(set) var jinen: Result<JinenModel, ZenzaiModel.VerificationError>?
     public private(set) var fastJinen: Result<JinenModel, ZenzaiModel.VerificationError>?
     public private(set) var dictionary: Result<BundledDictionary, BundledDictionary.VerificationError>?
+    /// Zenzai を使わない変換を並べ直す文字 n-gram の言語モデル(R-25)．確かめて合った表は，ここで読み終えている
+    public private(set) var languageModel: Result<CharacterNGramModel, LanguageModelFile.LoadError>?
 
     private init() {}
 
     /// 場所を渡さなかったものは確かめずに nil にする．
     /// records を渡すと，前回の記録(appVersion が同じものだけ)と同じファイルはハッシュを求めずに使い，確かめて合ったものを記録し直す
     public static func verified(zenzai: URL?, fastZenzai: URL?, jinen: URL? = nil, fastJinen: URL? = nil, dictionary: URL?,
+                                languageModel: URL? = nil,
                                 records: (any VerificationRecordStoring)? = nil, appVersion: String = "") -> StartupResources {
         let loaded = records?.load()
         let previous = loaded?.entries(for: appVersion) ?? [:]
         let recording = records != nil && !appVersion.isEmpty
         let jobs = [zenzai.map(Job.zenzai), fastZenzai.map(Job.fastZenzai), jinen.map(Job.jinen), fastJinen.map(Job.fastJinen),
-                    dictionary.map(Job.dictionary)].compactMap { $0 }
+                    dictionary.map(Job.dictionary), languageModel.map(Job.languageModel)].compactMap { $0 }
         var resources = StartupResources()
         var record = VerificationRecord(appVersion: appVersion)
         for (job, (outcome, entry)) in zip(jobs, ConcurrentWork.map(jobs, { $0.run(previous: previous[$0.key], recording: recording) })) {
@@ -37,6 +40,7 @@ public struct StartupResources: Sendable {
             case .jinen(let result): resources.jinen = result
             case .fastJinen(let result): resources.fastJinen = result
             case .dictionary(let result): resources.dictionary = result
+            case .languageModel(let result): resources.languageModel = result
             }
         }
         if let records, recording, record != loaded { records.save(record) }
@@ -55,6 +59,7 @@ public struct StartupResources: Sendable {
         case jinen(URL)
         case fastJinen(URL)
         case dictionary(URL)
+        case languageModel(URL)
 
         /// 記録(VerificationRecord.entries)の名前
         var key: String {
@@ -64,6 +69,7 @@ public struct StartupResources: Sendable {
             case .jinen: "jinen.small"
             case .fastJinen: "jinen.xsmall"
             case .dictionary: "dictionary"
+            case .languageModel: "languageModel"
             }
         }
 
@@ -87,6 +93,9 @@ public struct StartupResources: Sendable {
                     try BundledDictionary.verified(at: url, previous: previous, recording: recording)
                 }
                 return (.dictionary(result.map(\.dictionary)), recording ? (try? result.get())?.record : nil)
+            case .languageModel(let url):
+                let result = Result { () throws(LanguageModelFile.LoadError) in try LanguageModelFile.verified(at: url, previous: previous) }
+                return (.languageModel(result.map(\.model)), recording ? (try? result.get())?.record : nil)
             }
         }
     }
@@ -97,5 +106,6 @@ public struct StartupResources: Sendable {
         case jinen(Result<JinenModel, ZenzaiModel.VerificationError>)
         case fastJinen(Result<JinenModel, ZenzaiModel.VerificationError>)
         case dictionary(Result<BundledDictionary, BundledDictionary.VerificationError>)
+        case languageModel(Result<CharacterNGramModel, LanguageModelFile.LoadError>)
     }
 }

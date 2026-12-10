@@ -11,8 +11,9 @@ public struct CharacterNGramModel: Sendable {
     public enum FormatError: Error { case invalid }
 
     public let order: Int
-    private let keys: [UInt64]
-    private let values: [Float]
+    /// ファイルの中身．配列に写さず，マップしたまま引く(73MB の表を起動のたびに読み直さない．メモリも OS のページキャッシュと共有する)
+    private let data: Data
+    private let count: Int
     private let unknown: Float
     private let backoff: Float
 
@@ -30,10 +31,18 @@ public struct CharacterNGramModel: Sendable {
         self.order = order
         unknown = Float(bitPattern: UInt32(littleEndian: read(16, as: UInt32.self)))
         backoff = Float(bitPattern: UInt32(littleEndian: read(20, as: UInt32.self)))
-        keys = (0..<count).map { UInt64(littleEndian: read(Self.headerSize + $0 * 8, as: UInt64.self)) }
-        let valueStart = Self.headerSize + count * 8
-        values = (0..<count).map { Float(bitPattern: UInt32(littleEndian: read(valueStart + $0 * 4, as: UInt32.self))) }
-        guard zip(keys, keys.dropFirst()).allSatisfy({ $0 < $1 }) else { throw FormatError.invalid }
+        self.data = data
+        self.count = count
+        var sorted = true
+        data.withUnsafeBytes { bytes in
+            var previous: UInt64 = 0
+            for index in 0..<count {
+                let key = UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: Self.headerSize + index * 8, as: UInt64.self))
+                if index > 0, key <= previous { sorted = false; break }
+                previous = key
+            }
+        }
+        guard sorted else { throw FormatError.invalid }
     }
 
     /// 文のもっともらしさ(自然対数)．長い並びが表に無ければ，短い並びに下げて点を引く
@@ -42,29 +51,35 @@ public struct CharacterNGramModel: Sendable {
         scalars.append(contentsOf: text.unicodeScalars)
         scalars.append(Self.end)
         var total: Float = 0
-        for position in (order - 1)..<scalars.count {
-            var penalty: Float = 0
-            var found = false
-            for length in stride(from: order, through: 1, by: -1) {
-                if let value = value(for: Self.hash(scalars[(position - length + 1)...position])) {
-                    total += value + penalty
-                    found = true
-                    break
+        data.withUnsafeBytes { bytes in
+            for position in (order - 1)..<scalars.count {
+                var penalty: Float = 0
+                var found = false
+                for length in stride(from: order, through: 1, by: -1) {
+                    if let value = value(for: Self.hash(scalars[(position - length + 1)...position]), in: bytes) {
+                        total += value + penalty
+                        found = true
+                        break
+                    }
+                    penalty += backoff
                 }
-                penalty += backoff
+                if !found { total += unknown + penalty }
             }
-            if !found { total += unknown + penalty }
         }
         return total
     }
 
-    private func value(for key: UInt64) -> Float? {
-        var low = 0, high = keys.count
+    /// 昇順のキーを二分探索で引く
+    private func value(for key: UInt64, in bytes: UnsafeRawBufferPointer) -> Float? {
+        var low = 0, high = count
         while low < high {
             let middle = (low + high) / 2
-            if keys[middle] < key { low = middle + 1 } else { high = middle }
+            let candidate = UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: Self.headerSize + middle * 8, as: UInt64.self))
+            if candidate < key { low = middle + 1 } else { high = middle }
         }
-        return low < keys.count && keys[low] == key ? values[low] : nil
+        guard low < count,
+              UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: Self.headerSize + low * 8, as: UInt64.self)) == key else { return nil }
+        return Float(bitPattern: UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: Self.headerSize + count * 8 + low * 4, as: UInt32.self)))
     }
 
     /// 並びの長さと UTF-8 のバイト列の FNV-1a(64 ビット)．表を作る道具(tools/language-model)と同じ計算にする

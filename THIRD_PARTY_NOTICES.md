@@ -609,6 +609,16 @@ https://creativecommons.org/licenses/by-sa/4.0/legalcode
 国立国会図書館が作成・提供・保証するものではありません。
 ```
 
+## 文字 n-gram の言語モデルの表(hajime-language-model)
+
+https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/language-model-v0.1.0
+作成: Tomoo Kikuchi．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
+
+次の文の統計から作った表です．表にあるのは文字の並びごとの確率の対数だけで，元の文は含みません
+
+- 日本語版 Wikipedia(https://ja.wikipedia.org/)の 2023 年 11 月 1 日のダンプの 1,000,000 文．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
+- Tatoeba(https://tatoeba.org/)の日本語の 80,772 文．Tatoeba の投稿者．CC BY 2.0 FR(https://creativecommons.org/licenses/by/2.0/fr/)
+
 ## llama.cpp
 
 https://github.com/ggml-org/llama.cpp

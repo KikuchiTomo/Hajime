@@ -38,6 +38,9 @@ find "$llama" -maxdepth 1 \( -type f -o -type l \) -name '*.so*' -exec cp -P {} 
 mkdir -p "$output/Zenzai" "$output/Jinen"
 cp "$models/zenz-v3.2-small-Q5_K_M.gguf" "$models/zenz-v3.2-xsmall-Q5_K_M.gguf" "$output/Zenzai/"
 cp "$models/jinen-v2-small-Q5_K_M.gguf" "$models/jinen-v2-xsmall-Q5_K_M.gguf" "$output/Jinen/"
+# 文字 n-gram の言語モデルの表(エンジンは LanguageModel/ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
+mkdir -p "$output/LanguageModel"
+cp "$models/hajime-language-model-0.1.0.bin" "$output/LanguageModel/"
 # かな漢字変換の辞書(エンジンは Dictionary/ から読み，ファイルごとのハッシュを確かめ直す)
 cp -R "$dictionary/Dictionary" "$output/Dictionary"
 

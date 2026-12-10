@@ -1,5 +1,5 @@
-﻿# Zenzai モデルと Jinen モデル(それぞれ small と xsmall)を取得し，SHA-256 を確かめる(tools/models/fetch_zenzai.sh の Windows 版)．
-# 取得元とハッシュは fetch_zenzai.sh・core/Sources/HajimeEngine/ZenzaiModel.swift・JinenModel.swift と同じ値にする．
+﻿# Zenzai モデルと Jinen モデル(それぞれ small と xsmall)と文字 n-gram の言語モデルの表を取得し，SHA-256 を確かめる(tools/models/fetch_zenzai.sh の Windows 版)．
+# 取得元とハッシュは fetch_zenzai.sh・core/Sources/HajimeEngine/ZenzaiModel.swift・JinenModel.swift・LanguageModelFile.swift と同じ値にする．
 #
 # 使い方: tools/windows/fetch_zenzai.ps1 -Output <置く場所>
 param(
@@ -9,7 +9,8 @@ param(
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
 
-# 1 つのモデルを取って確かめる．Hugging Face(コミットを固定)から取れないときは，同じファイルを置いた GitHub の Releases から取る
+# 1 つのモデルを取って確かめる．Hugging Face(コミットを固定)から取れないときは，同じファイルを置いた GitHub の Releases から取る．
+# 予備の取得元が空なら，取れなかった時点で終わる
 function Get-Model([string]$File, [string]$Url, [string]$Mirror, [string]$Expected) {
     $destination = Join-Path $Output $File
     if (-not (Test-Path $destination)) {
@@ -17,6 +18,7 @@ function Get-Model([string]$File, [string]$Url, [string]$Mirror, [string]$Expect
         try {
             Invoke-WebRequest -Uri $Url -OutFile $download
         } catch {
+            if (-not $Mirror) { throw }
             Write-Host "Hugging Face から取れなかったので，予備の取得元から取ります: $File"
             Invoke-WebRequest -Uri $Mirror -OutFile $download
         }
@@ -50,3 +52,9 @@ Get-Model 'jinen-v2-xsmall-Q5_K_M.gguf' `
     'https://huggingface.co/togatogah/jinen-v2-xsmall.gguf/resolve/3910fd01bf4ba86eca89617f18db9b0c1c5b2283/jinen-v2-xsmall-Q5_K_M.gguf' `
     'https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fjinen-v2-xsmall-3910fd0/jinen-v2-xsmall-Q5_K_M.gguf' `
     '24ff3af5db712fbbb4aa9254ee28ec4d731207134471ab68b06c1828726284c2'
+# 文字 n-gram の言語モデルの表(CC BY-SA 4.0．日本語版 Wikipedia と Tatoeba の文の統計から作った．THIRD_PARTY_NOTICES.md)．
+# Zenzai を使わない変換の並べ直しに使う(R-25)．KikuchiTomo/hajime-dictionary の Releases にだけ置いてあるので，予備の取得元は無い
+Get-Model 'hajime-language-model-0.1.0.bin' `
+    'https://github.com/KikuchiTomo/hajime-dictionary/releases/download/language-model-v0.1.0/hajime-language-model-0.1.0.bin' `
+    '' `
+    '4e0aca9402bd88ca9b0df4e1c4bbeaa72197327eb8018f68ac04a1ca9e0e9874'

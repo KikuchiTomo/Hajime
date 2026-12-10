@@ -358,7 +358,8 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 - 文字 n-gram の言語モデル(`CharacterNGramModel`)．古典的な変換(Zenzai を使わない変換)は，辞書の語のコストと品詞のつながりだけで文を選ぶので，同音の語を取り違えやすい(「学校に送れる」「大阪で雪が振った」)．文字のつながりの統計で，文全体の候補を選び直す
   - 表は `tools/language-model/build.py` で文のテキストから作る(長さ 1〜4 の文字の並びごとの条件付き確率の対数．HJLM1 形式)．評価に使う文は学習から除く
   - エンジンの fork の口(`ConvertRequestOptions.candidateRescorer`)から，辞書のコストの上位 `DefaultSettings.languageModelCandidateCount` 件に 重み × 言語モデルの点数 を足して並べ直す．使うのは文全体の変換と語の区切り(`segmentationWords`)だけ．文節や語だけの変換と，読みのもっともらしさ(`plausibility`．辞書のコストの目盛りで境目を決めてある)には使わない
-  - 表のファイルが無ければ，これまでどおりに変換する．アプリへの同梱(ファイルの配布とハッシュの確認)は，表の配布のしかたを決めてから行う．それまでは `hajime-playground --ngram <ファイル>` で試す
+  - 表は macOS・Windows・Linux のアプリに同梱する(`hajime-language-model-0.1.0.bin`．CC BY-SA 4.0．`THIRD_PARTY_NOTICES.md`)．KikuchiTomo/hajime-dictionary の Releases から `tools/models/fetch_zenzai.sh` で取得し，インストール先の `LanguageModel/` に置く．起動のときに Zenzai モデルと同じく大きさと SHA-256 を確かめ(`LanguageModelFile.verified`，`StartupResources`)，合ったものだけを読む．前回確かめたファイルと変わっていなければハッシュを求め直さない
+  - 表のファイルが無いか，確かめて合わなければ，これまでどおりに変換する．試しに作った表は `hajime-playground --ngram <ファイル>` で試す(ハッシュは確かめない)
   - 2026-12-11 の計測(Linux，Zenzai なし，表記の違いを許した正解率．かなと漢字，カタカナと漢字，数字と漢数字の違いは誤変換に数えない)．表は Tatoeba の評価に使わない 8 万文と Wikipedia の 100 万文から作った 4-gram(73MB)．Tatoeba 1,959 文は 87.3% → 93.0%(誤変換 249 文 → 137 文)，AJIMEE-Bench 200 文は 51.5% → 67.0%(97 文 → 66 文)．同音で書き分けのある漢字のまとまり(Tatoeba の人が付けたふりがなから集めた 708 種類の読み)2,592 個の取り違えは 7.6% → 5.0%．変換の時間の中央値は 13.5 ミリ秒のまま
   - Zenzai と jinen を使う変換の第 1 候補には，まだ使っていない(Tatoeba 97.2%，AJIMEE-Bench 90.0%)．食い違ったときに言語モデルの点差で古典的な変換の結果に切り替える方式は，Tatoeba で 96.5% → 96.8%，AJIMEE-Bench で 90.5% → 90.0% で，採らなかった
 
