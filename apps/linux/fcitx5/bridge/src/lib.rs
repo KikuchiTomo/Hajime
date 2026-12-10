@@ -154,12 +154,13 @@ impl Bridge {
         key: Key,
         modifiers: Modifiers,
         is_keypad: bool,
+        scan: Option<u16>,
         context: FieldContext,
     ) -> bool {
         let input = KeyInput {
             key,
             modifiers,
-            key_label: None,
+            key_label: scan.filter(|_| !is_keypad).and_then(key_label),
             is_keypad,
         };
         let output = self.session(display).key(input, context);
@@ -450,4 +451,35 @@ impl Bridge {
 /// C に渡す文字列．途中に NUL のある文字列は C では表せないので空にする
 fn c_string(text: &str) -> CString {
     CString::new(text).unwrap_or_default()
+}
+/// キーの位置(evdev のキーコード)から，JIS キーボードの刻印を引く．かな入力はこの刻印からかなを決める(Windows と同じ表)．
+/// evdev のキーコードは，主な文字のキーでは PC のスキャンコードと同じ．「ろ」のキーは番号が違い，「¥」のキーは表に無いので別に引く
+fn key_label(scan: u16) -> Option<String> {
+    const EVDEV_RO: u16 = 89;
+    const EVDEV_YEN: u16 = 124;
+    const SCAN_RO: u16 = 0x73;
+    match scan {
+        EVDEV_YEN => Some("¥".into()),
+        EVDEV_RO => hajime_tsf::key::jis_label(SCAN_RO, false).map(String::from),
+        scan => hajime_tsf::key::jis_label(scan, false).map(String::from),
+    }
+}
+
+#[cfg(test)]
+mod key_label_tests {
+    use super::key_label;
+
+    #[test]
+    fn evdev_keycodes_map_to_jis_labels() {
+        // KEY_Q，KEY_1，KEY_LEFTBRACE(JIS の @)，KEY_APOSTROPHE(JIS の :)
+        assert_eq!(key_label(16).as_deref(), Some("q"));
+        assert_eq!(key_label(2).as_deref(), Some("1"));
+        assert_eq!(key_label(26).as_deref(), Some("@"));
+        assert_eq!(key_label(40).as_deref(), Some(":"));
+        // 「ろ」と「¥」のキーは，evdev のキーコードが PC のスキャンコードと違う
+        assert_eq!(key_label(89).as_deref(), Some("_"));
+        assert_eq!(key_label(124).as_deref(), Some("¥"));
+        // 文字のキーでないもの(KEY_ESC)
+        assert_eq!(key_label(1), None);
+    }
 }

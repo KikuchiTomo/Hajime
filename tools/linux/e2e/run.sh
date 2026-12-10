@@ -256,4 +256,16 @@ await hidden reading || fail "確定したあとも読みの窓が出ている"
 shot 08-reading-committed
 [ "$(text | tail -n 1)" = "今日はいい天気ですね" ] || fail "読みの窓を出して確定した文字が違う: $(text | tail -n 1)"
 
+# 6. 設定の「入力方式」をかな入力にすると，キーの位置で JIS かな配列のかなが入る(QWERTY の t・u の位置は「か」「な」)
+xdotool key Return
+printf '{"inputStyle":"kana"}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+sleep 4
+xdotool key Escape
+sleep 0.3
+xdotool type --delay 40 "tu"
+sleep 0.5
+xdotool key Return
+sleep 0.5
+[ "$(text | tail -n 1)" = "かな" ] || fail "かな入力で打った文字が違う: $(text | tail -n 1)"
+
 echo "通しの試験が通りました: $(text)"

@@ -588,7 +588,7 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     }
     const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
     const int handled = hajime_bridge_key(bridge, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
-                                          modifiers(state), code->keypad ? 1 : 0, &field.context);
+                                          modifiers(state), code->keypad ? 1 : 0, keycode, &field.context);
     apply(self, display);
     return handled != 0 ? TRUE : FALSE;
 }
