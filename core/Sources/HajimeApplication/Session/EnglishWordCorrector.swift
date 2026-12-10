@@ -522,7 +522,7 @@ final class EnglishWordCorrector {
         commit(into: &composition)
     }
 
-    /// 補正の直後の Space で，打ったままに戻す(Q-01)．戻したら true
+    /// 補正の直後の Esc で，打ったままに戻す(Q-01)．戻したら true
     func dismiss() -> Bool {
         guard let current = active else { return false }
         dismissedKanaStart = current.kanaStart
