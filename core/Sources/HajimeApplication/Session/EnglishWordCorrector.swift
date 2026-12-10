@@ -195,7 +195,7 @@ final class EnglishWordCorrector {
     private func wholeReadingKeys(of composition: Composition) -> String? {
         guard active == nil, !isSuspended, settings.current.correction.english, settings.current.typoCorrection != .off,
             let keys = composition.rawKeys, !keys.isEmpty, keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }),
-            composition.pending.isEmpty || composition.pending == "n",
+            composition.isSettled,
             WordLanguageClassifier.reading(of: keys) != nil else { return nil }
         return keys
     }
@@ -261,7 +261,7 @@ final class EnglishWordCorrector {
     /// ほかに読みが変わっていない(別の英単語の補正・打ち間違いの訂正・消した文字が無い)ときだけ返す
     private func typedBeforeTentativeWord(_ word: TentativeWord, in composition: Composition) -> Composition? {
         guard let keys = composition.rawKeys, let frozenKeys = word.frozen.rawKeys, keys.count > frozenKeys.count, keys.hasPrefix(frozenKeys),
-            composition.pending.isEmpty || composition.pending == "n" else { return nil }
+            composition.isSettled else { return nil }
         let following = keys.dropFirst(frozenKeys.count)
         guard following.allSatisfy({ ($0.isASCII && $0.isLetter && $0.isLowercase) || $0 == "-" }),
             replaying(following, onto: word.frozen).conversionReading == composition.conversionReading else { return nil }
@@ -289,7 +289,7 @@ final class EnglishWordCorrector {
         let rule = TypoCorrectionRule(level: settings.current.typoCorrection)
         let customization = settings.current.correction
         guard customization.english, rule.level != .off,
-            composition.pending.isEmpty || composition.pending == "n", let raw = composition.rawKeys else { return nil }
+            composition.isSettled, let raw = composition.rawKeys else { return nil }
         let aligned = Set(composition.boundaries.map(\.rawCount))
         let keys = Array(raw)
         let kana = Array(composition.conversionReading)
@@ -325,7 +325,7 @@ final class EnglishWordCorrector {
                     followings[end] = made
                     following = made
                 }
-                guard !following.containsInvalidRomaji, following.pending.isEmpty || following.pending == "n",
+                guard !following.containsInvalidRomaji, following.isSettled,
                     TypoCorrectionRule.startsLikeFollowingEnglish(following.conversionReading),
                     let spelling = englishWord(word), !customization.isException(keys: word, reading: ""), !readsAsShortJapanese(word) else { continue }
                 // よく使う英単語の後ろの部分(「machine」の「chine」)は英単語にしない
@@ -447,7 +447,7 @@ final class EnglishWordCorrector {
         guard settings.current.englishWordCandidates, settings.current.correction.english, settings.current.typoCorrection != .off,
               composition.tailFromLastFrozenWord == nil,
               composition.conversionReadingWithFrozenWordsAsKana == nil, composition.frozenReadingEnd == 0,
-              composition.pending.isEmpty || composition.pending == "n",
+              composition.isSettled,
               let keys = composition.rawKeys, keys.allSatisfy({ $0.isASCII && $0.isLetter && $0.isLowercase }) else { return nil }
         let reading = Array(composition.conversionReading)
         for boundary in composition.boundaries.reversed() where boundary.rawCount <= keys.count && boundary.kanaCount <= reading.count {
@@ -501,7 +501,7 @@ final class EnglishWordCorrector {
     /// 英単語は，続きがかなになったところで確定させる(handleFollowingRomaji)ので，長い英単語の頭が先に確定していることがある
     private func extendedFrozenWord(in composition: Composition, includingPending: Bool) -> Correction? {
         guard settings.current.correction.english, settings.current.typoCorrection != .off,
-              includingPending || composition.pending.isEmpty || composition.pending == "n",
+              includingPending || composition.isSettled,
               let tail = composition.tailFromLastFrozenWord, tail.kanaStart != dismissedKanaStart,
               tail.keys.count <= DefaultSettings.maximumCorrectionLength, tail.keys.allSatisfy({ $0.isASCII && $0.isLetter && $0.isLowercase }),
               !settings.current.correction.isException(keys: tail.keys, reading: "") else { return nil }
@@ -509,12 +509,12 @@ final class EnglishWordCorrector {
             return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)
         }
         // 長い英単語のあとに日本語が続いているとき(「down」+「loadwo」→ download + を)．後ろは英単語に続く語で始まる，かなになり切る並び
-        guard let frozen = composition.lastFrozenWordLength, composition.pending.isEmpty || composition.pending == "n" else { return nil }
+        guard let frozen = composition.lastFrozenWordLength, composition.isSettled else { return nil }
         let keys = Array(tail.keys)
         for length in stride(from: keys.count - 1, to: frozen, by: -1) {
             var following = Composition()
             for key in keys[length...] { following.insertRomaji(key) }
-            guard !following.containsInvalidRomaji, following.pending.isEmpty || following.pending == "n",
+            guard !following.containsInvalidRomaji, following.isSettled,
                   TypoCorrectionRule.startsLikeFollowingEnglish(following.conversionReading),
                   let word = englishWord(String(keys[..<length])) else { continue }
             return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: String(keys[..<length]), word: word)
@@ -551,7 +551,7 @@ final class EnglishWordCorrector {
     private func wordEndingWithPendingConsonant(in composition: Composition, tentatively: Bool) -> Correction? {
         let rule = TypoCorrectionRule(level: settings.current.typoCorrection)
         let customization = settings.current.correction
-        guard customization.english, rule.level != .off, !composition.pending.isEmpty, composition.pending != "n" else { return nil }
+        guard customization.english, rule.level != .off, !composition.isSettled else { return nil }
         if let extended = extendedFrozenWord(in: composition, includingPending: true) { return extended }
         let kana = Array(composition.kana)
         for tail in composition.tails(maximumKeyCount: DefaultSettings.maximumCorrectionLength, requiresLowercaseLetters: true)

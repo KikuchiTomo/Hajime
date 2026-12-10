@@ -37,7 +37,14 @@ public struct Composition: Sendable, Equatable {
     private struct Reopenable: Sendable, Equatable {
         var kana: String
         var keys: String
+        /// 打ちかけが空になるのを待たず，消したらすぐ keys を打ちかけに戻すか．
+        /// 打ったキーに無い「次の入力」が打ちかけに入ったとき(表だけで決める表)に使う
+        var restoresPending = false
     }
+
+    /// 打ちかけの頭のうち，打ったキーに無い文字の数．表の行の「次の入力」が，その行の入力の末尾と違うときに入る
+    /// (表だけで決める表でだけ使う)．これがあるあいだは，打ちかけの文字数から打ったキーの位置を求められない
+    private var syntheticPendingCount = 0
 
     /// 「nn」のあとの母音 1 つぶん．kanaIndex は読みの中の位置
     public struct NasalAmbiguity: Sendable, Equatable {
@@ -114,7 +121,24 @@ public struct Composition: Sendable, Equatable {
     public var displayReading: String { kana + pending }
 
     /// 変換エンジンに渡す読み．末尾の「n」は「ん」として扱う
-    public var conversionReading: String { kana + Self.finalize(pending) }
+    public var conversionReading: String { kana + finalizedPending }
+
+    /// 読みが決まっているか．打ちかけのローマ字が無いか，あっても打ち切ればすべてかなになる(末尾の「n」)．
+    /// 打ちかけの子音(「ky」)が残っているあいだは false
+    public var isSettled: Bool {
+        switch table.resolution {
+        case .legacy: pending.isEmpty || pending == "n"
+        case .tableDriven: pending.isEmpty || table.finalized(pending).isWhollyRead
+        }
+    }
+
+    /// 打ちかけを打ち切ったときの読み
+    private var finalizedPending: String {
+        switch table.resolution {
+        case .legacy: Self.finalize(pending)
+        case .tableDriven: table.finalized(pending).reading
+        }
+    }
 
     /// 変換エンジンに渡す読みの，確定させた英単語をローマ字として読んだかなに置き換えたもの(「demo」+「は」→「でもは」)．
     /// 英単語が綴りの途中で終わるとき(「met」+「やくちゃ」)は，後ろのかなも合わせて読み直す(「めちゃくちゃ」)．
@@ -161,7 +185,7 @@ public struct Composition: Sendable, Equatable {
         if let word = frozenWords.first(where: { $0.kanaStart <= index && index <= $0.kanaEnd }) {
             return word.rawStart + (index - word.kanaStart)
         }
-        if index == kana.count + Self.finalize(pending).count { return rawKeys?.count }
+        if index == kana.count + finalizedPending.count { return rawKeys?.count }
         return boundaries.first { $0.kanaCount == index }?.rawCount
     }
 
@@ -169,7 +193,7 @@ public struct Composition: Sendable, Equatable {
     private static func romajiReading(of keys: String, table: RomajiTable) -> String? {
         var composition = Composition(table: table)
         for key in keys { composition.insertRomaji(key) }
-        guard !composition.containsInvalidRomaji, composition.pending.isEmpty || composition.pending == "n" else { return nil }
+        guard !composition.containsInvalidRomaji, composition.isSettled else { return nil }
         let reading = composition.conversionReading
         return reading.isEmpty ? nil : reading
     }
@@ -178,6 +202,10 @@ public struct Composition: Sendable, Equatable {
 
     /// ローマ字として組み立てる文字(英字の小文字・「-」・「'」)を足す
     public mutating func insertRomaji(_ character: Character) {
+        if table.resolution == .tableDriven {
+            insertRomajiByTable(character)
+            return
+        }
         rawKeys?.append(character)
         let lowered = Character(character.lowercased())
         // 「nn」は必ず「ん」にする．次の文字と組ませない．
@@ -388,6 +416,9 @@ public struct Composition: Sendable, Equatable {
     /// 打ち間違いの訂正は，キーの並びを表の読み(「nn」のあとはあ行)で読んで打ったままの読みと比べるので，読みをそろえるのに使う．
     /// キーと読みの対応が外れていたら nil
     public func spelledKeys(from rawStart: Int) -> String? {
+        // 表だけで決める表では，打ったキーを標準の綴りとして読み直せない(綴りが標準と違ってよい)ので，綴り直さない．
+        // 打ち間違いの見直し(ReadingCorrector)は，これが nil のときは見直さない
+        guard table.resolution == .legacy else { return nil }
         guard let rawKeys else { return nil }
         var keys = Array(rawKeys)
         for ambiguity in nasalAmbiguities.reversed() where ambiguity.usesNaRow {
@@ -479,7 +510,11 @@ public struct Composition: Sendable, Equatable {
         nasalWatchIndex = nil
         let resolved = resolvedByLastKey
         resolvedByLastKey = nil
-        if !pending.isEmpty {
+        if !pending.isEmpty, let resolved, resolved.restoresPending, kana.hasSuffix(resolved.kana) {
+            // 最後のキーで，打ったキーに無い「次の入力」が打ちかけに入った．打ちかけの 1 文字ではなく，そのキーを打つ前に戻す
+            kana.removeLast(resolved.kana.count)
+            pending = resolved.keys
+        } else if !pending.isEmpty {
             pending.removeLast()
             // 最後のキーを消したので，そのキーで決まったかなや英字を打ちかけに戻す(「tt」→「っt」を消すと「t」)
             if pending.isEmpty, let resolved, kana.hasSuffix(resolved.kana) {
@@ -507,7 +542,6 @@ public struct Composition: Sendable, Equatable {
 
     /// 変換で先頭の readingCount 文字ぶんを確定したとき，残りの読みだけにする
     public mutating func dropReadingPrefix(_ readingCount: Int) {
-        let finalizedPending = Self.finalize(pending)
         let whole = kana + finalizedPending
         guard readingCount < whole.count else {
             self = Composition(table: table)
@@ -574,6 +608,74 @@ public struct Composition: Sendable, Equatable {
         }
     }
 
+    // MARK: - 表だけでの解決(RomajiTable.Resolution.tableDriven)
+
+    /// 表だけで決める表でローマ字を足す．促音や「ん」も表の行で決まるので，ここには綴りの決まりを書かない
+    private mutating func insertRomajiByTable(_ character: Character) {
+        rawKeys?.append(character)
+        let lowered = Character(character.lowercased())
+        // 「nn」のあとの母音の読み分け(nasalAmbiguities)は標準の綴りを前提にするので，記録しない
+        nasalWatchIndex = nil
+        if pending.isEmpty { syntheticPendingCount = 0 }
+        let before = pending
+        pending.append(lowered)
+        let keys = pending
+        let kanaCount = kana.count
+        let addedSynthetic = resolvePendingByTable()
+        if pending.isEmpty {
+            resolvedByLastKey = nil
+        } else if addedSynthetic {
+            resolvedByLastKey = Reopenable(kana: String(kana.dropFirst(kanaCount)), keys: before, restoresPending: true)
+        } else {
+            resolvedByLastKey = kana.count > kanaCount
+                ? Reopenable(kana: String(kana.dropFirst(kanaCount)), keys: String(keys.dropLast(pending.count))) : nil
+        }
+        mergeSymbolSequence()
+        if pending.isEmpty { recordBoundary() }
+    }
+
+    /// 打ちかけを表で解決する．時間切れは使わず，打ったキーだけで決める．
+    /// 1. 打ちかけが綴りそのもので，もっと長い綴りの途中でなければ，かなにして「次の入力」を打ちかけにする
+    /// 2. どれかの綴りの途中なら，次のキーを待つ
+    /// 3. どちらでもなければ，打ちかけの頭に当たるいちばん長い綴りをかなにし，「次の入力」と残りのキーを打ちかけにする
+    /// 4. 頭に当たる綴りも無ければ，先頭の文字を英字のまま残す
+    /// - Returns: 打ったキーに無い「次の入力」を打ちかけに入れたか
+    private mutating func resolvePendingByTable() -> Bool {
+        var addedSynthetic = false
+        while !pending.isEmpty {
+            let match: (length: Int, output: String)?
+            if table.isPrefix(pending) {
+                return addedSynthetic
+            } else if let output = table.entries[pending] {
+                match = (pending.count, output)
+            } else {
+                match = table.longestMatch(atHeadOf: pending, excludingWhole: true)
+            }
+            guard let match else {
+                kana.append(pending.removeFirst())
+                containsInvalidRomaji = true
+                syntheticPendingCount = max(0, syntheticPendingCount - 1)
+                continue
+            }
+            let consumed = String(pending.prefix(match.length))
+            let next = table.nexts[consumed] ?? ""
+            kana.append(match.output)
+            // 「次の入力」が打ったキーの末尾(「tt」の 2 つめの t)なら，打ちかけは打ったキーのまま．違えば打ったキーに無い文字が入る
+            let nextIsTyped = syntheticPendingCount == 0 && consumed.hasSuffix(next)
+            if !nextIsTyped {
+                syntheticPendingCount = next.count + max(0, syntheticPendingCount - match.length)
+                if !next.isEmpty { addedSynthetic = true }
+            }
+            pending = next + pending.dropFirst(match.length)
+            // 行がキーを使い切って，後ろに打ったキーだけが残ったところはかなの区切り(「n」+「k」の「ん」のあと)．
+            // 「次の入力」に残したキー(「っ」のあとの t)は次のかなと分けられないので，そこは区切りにしない
+            if next.isEmpty, syntheticPendingCount == 0, !pending.isEmpty, let rawKeys {
+                recordBoundary(at: Boundary(rawCount: rawKeys.count - pending.count, kanaCount: kana.count))
+            }
+        }
+        return addedSynthetic
+    }
+
     /// 読めずに英字のまま残した末尾の文字を，打ちかけのローマ字に戻す．
     /// 「sk」の k を消したあとに「ya」と打ったら「sや」ではなく「しゃ」にするため．
     /// 英字は，次のキーと綴りにならなかったので残したものなので，そのキーを消したら打ちかけに戻すのが打った順と合う．
@@ -587,6 +689,13 @@ public struct Composition: Sendable, Equatable {
     }
 
     private mutating func flushPending() {
+        if table.resolution == .tableDriven {
+            let finalized = table.finalized(pending)
+            kana.append(finalized.reading)
+            if !finalized.isWhollyRead { containsInvalidRomaji = true }
+            pending = ""
+            return
+        }
         kana.append(Self.finalize(pending))
         if !pending.isEmpty, Self.finalize(pending) == pending {
             containsInvalidRomaji = true

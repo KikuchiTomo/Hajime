@@ -18,7 +18,7 @@ public struct TypoCorrectionRule: Sendable {
     ///   includingPending なら打ちかけも英単語に含めて返す．補正している英単語を，続けて打ったキーまで延ばすときに使う
     ///   (「scrip」+「t」．子音で終わる英単語は，最後のキーが打ちかけとして残る)
     public func tails(in composition: Composition, includingPending: Bool = false) -> [Composition.Tail] {
-        guard level != .off, includingPending || composition.pending.isEmpty || composition.pending == "n" else { return [] }
+        guard level != .off, includingPending || composition.isSettled else { return [] }
         // 条件に合わない部分は，文字列を作る前に除く(長い読みで打鍵ごとに全部を作らない)．下の条件は同じものを含む
         return composition.tails(maximumKeyCount: DefaultSettings.maximumCorrectionLength, requiresInvalidRomaji: true).filter { tail in
             tail.containsInvalidRomaji

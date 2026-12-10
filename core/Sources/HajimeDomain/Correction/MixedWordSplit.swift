@@ -38,7 +38,7 @@ public enum MixedWordSplit {
                 guard (character.isASCII && character.isLetter && character.isLowercase) || character == "-" else { break }
                 composition.insertRomaji(character)
                 if composition.containsInvalidRomaji { break }
-                readable[start].append(composition.pending.isEmpty || composition.pending == "n")
+                readable[start].append(composition.isSettled)
             }
         }
         func isReadable(_ start: Int, _ end: Int) -> Bool {

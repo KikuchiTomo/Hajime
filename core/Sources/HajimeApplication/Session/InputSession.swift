@@ -2188,7 +2188,7 @@ public final class InputSession {
             // Enter は区切りなので，かなのまま見せていた語も変換して確定する．
             // ただしエディタとターミナルで英数字を打っている途中なら，見せているとおり読みのまま確定する(R-06)
             if settings.current.liveConverts(readingLength: composition.kana.count), !(codeRestraintApplies && readingEndsWithAlphanumeric),
-                composition.pending.isEmpty || composition.pending == "n",
+                composition.isSettled,
                 let live = liveCandidate() {
                 return live
             }
@@ -2346,7 +2346,7 @@ public final class InputSession {
     private var readingIsLongEnough: Bool { composition.conversionReading.count >= DefaultSettings.minimumSuggestionReading }
 
     /// 打ちかけのローマ字(「ky」)が無いか．あるあいだは候補も予測も求めない(かなになってから求める)
-    private var readingIsSettled: Bool { composition.pending.isEmpty || composition.pending == "n" }
+    private var readingIsSettled: Bool { composition.isSettled }
 
     /// 打っているあいだに候補の窓を出す設定で，読みが出すのに足りる長さか
     private var suggestionsEnabled: Bool { showsSuggestions && readingIsLongEnough }
