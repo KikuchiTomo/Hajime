@@ -207,6 +207,56 @@ struct EnglishMixedScenarioTests {
         #expect(harness.panel?.entries.map(\.text) == ["褒め", "ほめ", "home", "誉め"])
     }
 
+    private func timeConverter() -> FakeConverter {
+        let converter = FakeConverter([
+            "ちめで": [("血目で", nil), ("ちめで", nil), ("地目で", nil)], "まけで": [("負けで", nil), ("まけで", nil), ("巻けで", nil)],
+            "それで": [("それで", nil), ("其れで", nil)], "で": [("で", nil)], "ちめ": [("血目", nil), ("ちめ", nil)],
+        ])
+        converter.scores = ["ちめ": -15, "まけ": -11.4, "それ": -7.3]
+        return converter
+    }
+
+    @Test("R-02: 英単語に助詞を続けた読み(「time」+「で」)は日本語を先にし，英単語にした文を，日本語の語らしくない読みなら 2 番目，日本語として読める語なら 3 番目に並べる．よく使う日本語(それで)には並べない")
+    func englishAlternativeIsListed() {
+        let lexicon = FakeLexicon(words: ["time", "make", "sore"])
+        let harness = Harness(converter: timeConverter(), lexicon: lexicon, settings: .listPresentation)
+        harness.type("timede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["血目で", "timeで", "ちめで", "地目で"])
+        // 2 番目を選ぶと，英単語にした文を確定する
+        harness.type("2")
+        #expect(harness.committed == "timeで")
+        harness.type("makede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["負けで", "まけで", "makeで", "巻けで"])
+        harness.press(.escape)
+        harness.press(.escape)
+        harness.type("sorede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["それで", "其れで"])
+    }
+
+    @Test("R-02: ツリー表示でも，英単語に助詞を続けた読みの文節に，英単語にした候補を並べる．第 1 候補は日本語のまま")
+    func englishAlternativeIsInLattice() {
+        let harness = Harness(converter: timeConverter(), lexicon: FakeLexicon(words: ["time"]))
+        harness.type("timede")
+        harness.press(.space)
+        let column = harness.lattice?.columns.first
+        #expect(column?.text.hasPrefix("血目") == true)
+        #expect(column?.alternatives.dropFirst().first?.hasPrefix("time") == true)
+    }
+
+    @Test("R-02: 設定「英単語も候補に表示」をオフにすると，英単語にした候補を並べない")
+    func englishAlternativeSetting() {
+        var settings = Settings.listPresentation
+        settings.englishWordCandidates = false
+        let harness = Harness(converter: timeConverter(), lexicon: FakeLexicon(words: ["time", "home"]), settings: settings)
+        harness.type("timede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["血目で", "ちめで", "地目で"])
+        #expect(Settings().englishWordCandidates)
+    }
+
     @Test("R-02: 先頭だけを大文字にして打った英単語(「Android」)は，続きの小文字をかなにせず英単語にする．後ろの助詞は日本語にする")
     func capitalizedWord() {
         let converter = FakeConverter()

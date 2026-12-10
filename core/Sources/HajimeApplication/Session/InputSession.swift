@@ -1764,6 +1764,11 @@ public final class InputSession {
             lattice = builder.addingTyped(lattice, typedReading: typed.conversionReading, reading: composition.conversionReading)
             lattice.focusedIndex = lattice.initialFocus(focus)
         }
+        if corrector.active == nil, let english = corrector.englishAlternative(in: composition) {
+            // 読みの頭が英単語でもあるとき(「time」+「で」)は，その文節に英単語にした候補を入れる(日本語か英語かを決めつけない)
+            lattice = builder.addingEnglishWord(lattice, englishReading: english.reading, reading: composition.conversionReading, offset: english.offset)
+            lattice.focusedIndex = lattice.initialFocus(focus)
+        }
         if let romaji = composition.conversionReadingWithFrozenWordsAsKana {
             // 英単語にした語(「demo」)の文節に，ローマ字として読んだかな(でも)の候補を入れる
             lattice = builder.addingRomajiReading(lattice, romajiReading: romaji, reading: composition.conversionReading)
@@ -2261,10 +2266,16 @@ public final class InputSession {
         }
         // 読み全体が英語にも日本語にも読める語(「home」→ ほめ)を日本語として変換したときも，打ったままの英単語を選べるようにする．
         // 第 1 候補は変えず，日本語の上位の候補のあとに置く
-        if corrector.active == nil, let word = corrector.typedEnglishWord(in: composition), !candidates.contains(where: { $0.text == word }) {
-            let index = min(DefaultSettings.typedEnglishWordOffset, candidates.count)
-            candidates.insert(Candidate(text: word, readingCount: whole, origin: .asTyped), at: index)
-            annotations.insert(nil, at: index)
+        // 読みの頭が英単語で助詞が続くとき(「time」+「で」→ ちめで)も，英単語にした文(timeで)を並べる．
+        // 日本語か英語かを決めつけない．日本語の語らしくない読みなら 2 番目，日本語として読める語なら 3 番目に置く
+        if corrector.active == nil, let english = corrector.englishAlternative(in: composition) {
+            let following = english.following.isEmpty ? "" : (bestWholeCandidate(for: english.following)?.text ?? english.following)
+            let text = english.word + following
+            if !candidates.contains(where: { $0.text == text }) {
+                let index = min(english.offset, candidates.count)
+                candidates.insert(Candidate(text: text, readingCount: whole, origin: .asTyped), at: index)
+                annotations.insert(nil, at: index)
+            }
         }
         // 英単語にした語(「demo」)を，打ったキーをローマ字として読んだかな(でも)でも変換して後ろに並べる．
         // 前の語から英語と見分けても，日本語のつもりで打ったときに選び直せるようにするため

@@ -49,6 +49,7 @@
     "englishSkipLength",
     "englishTermCandidates",
     "englishTerms",
+    "englishWordCandidates",
     "escapeSwitchesToDirect",
     "expandsGridOnPaging",
     "handShiftCorrection",

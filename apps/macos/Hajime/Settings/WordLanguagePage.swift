@@ -91,6 +91,7 @@ struct WordLanguagePage: View {
                 Section {
                     ExampleToggle(model: model, title: UIStrings.Extras.englishTermCandidates, keyPath: \.englishTermCandidates,
                                   example: UIStrings.Extras.englishTermCandidatesExample)
+                    ResettableToggle(model: model, title: UIStrings.Extras.englishWordCandidates, keyPath: \.englishWordCandidates)
                 } header: {
                     Text(UIStrings.Extras.englishTermsSection)
                 }

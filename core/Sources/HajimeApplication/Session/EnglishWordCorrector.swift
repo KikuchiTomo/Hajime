@@ -372,16 +372,60 @@ final class EnglishWordCorrector {
         return chosen
     }
 
-    /// 読み全体が英語の辞書の語(「home」)なら，その語(辞書の書き方)．日本語として読んで変換するとき(ほめ → 褒め)にも，
-    /// 打ったままの英単語を候補に並べるのに使う．英単語を含む読み・打ちかけのある読み・短い読みでは nil
-    func typedEnglishWord(in composition: Composition) -> String? {
-        guard settings.current.correction.english, settings.current.typoCorrection != .off, composition.tailFromLastFrozenWord == nil,
-              composition.conversionReadingWithFrozenWordsAsKana == nil, composition.pending.isEmpty || composition.pending == "n",
-              let keys = composition.rawKeys, keys.count >= DefaultSettings.minimumWordReadAsRomajiLength,
-              keys.count <= DefaultSettings.maximumCorrectionLength, keys.allSatisfy({ $0.isASCII && $0.isLetter && $0.isLowercase }),
+    /// 日本語として変換する読みの頭を，英単語にした候補(「home」→ home，「timede」→ time + で)．
+    /// 日本語か英語かを決めつけず，日本語を先に見せて，英単語にした文を候補の 2 番目か 3 番目に並べるのに使う
+    struct EnglishAlternative: Equatable {
+        /// 英単語(辞書の書き方)
+        var word: String
+        /// 英単語をローマ字として読んだ読みの長さ(文字)
+        var wordReadingCount: Int
+        /// 英単語のあとの読み(「で」「をつかう」)．読み全体が英単語なら空
+        var following: String
+        /// 候補を並べる位置(0 が第 1 候補)
+        var offset: Int
+
+        /// 読みの頭を英単語に置き換えた読み(「timeで」)
+        var reading: String { word + following }
+    }
+
+    /// 読みの頭が英語の辞書の語で，読み全体がその語か(「home」)，後ろが助詞などで始まる(「time」+「で」)とき，英単語にした候補．
+    /// 読み全体が語のものを先に探し，無ければ長い語から探す．英単語を含む読み・打ちかけのある読み・短い語では nil．
+    /// よく使う日本語(「それ」+「で」)には並べない(DefaultSettings.commonJapaneseWordPlausibility)
+    func englishAlternative(in composition: Composition) -> EnglishAlternative? {
+        guard settings.current.englishWordCandidates, settings.current.correction.english, settings.current.typoCorrection != .off,
+              composition.tailFromLastFrozenWord == nil,
+              composition.conversionReadingWithFrozenWordsAsKana == nil, composition.frozenReadingEnd == 0,
+              composition.pending.isEmpty || composition.pending == "n",
+              let keys = composition.rawKeys, keys.allSatisfy({ $0.isASCII && $0.isLetter && $0.isLowercase }) else { return nil }
+        let reading = Array(composition.conversionReading)
+        for boundary in composition.boundaries.reversed() where boundary.rawCount <= keys.count && boundary.kanaCount <= reading.count {
+            let word = String(keys.prefix(boundary.rawCount))
+            let isWhole = boundary.rawCount == keys.count
+            // 打ちかけの「n」を「ん」にした読み全体は，区切りに載らないので下で別に調べる
+            guard word.count >= DefaultSettings.minimumWordReadAsRomajiLength, word.count <= DefaultSettings.maximumCorrectionLength,
+                  boundary.kanaCount > 0 else { continue }
+            let following = String(reading[boundary.kanaCount...])
+            guard isWhole ? following.isEmpty : TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: following)),
+                  !settings.current.correction.isException(keys: word, reading: ""), classifier.isEnglishWord(word) else { continue }
+            let plausibility = converter.plausibility(of: String(reading[..<boundary.kanaCount]))
+            let offset: Int
+            if plausibility.isFinite, plausibility < DefaultSettings.likelyEnglishWordPlausibility {
+                offset = DefaultSettings.likelyEnglishWordOffset
+            } else if isWhole || (plausibility.isFinite && plausibility < DefaultSettings.commonJapaneseWordPlausibility) {
+                offset = DefaultSettings.typedEnglishWordOffset
+            } else {
+                continue
+            }
+            return EnglishAlternative(word: lexicon.spelling(of: word) ?? word, wordReadingCount: boundary.kanaCount, following: following, offset: offset)
+        }
+        // 「n」で終わる語(「token」→ とけん)は，最後の n が打ちかけで残り，区切りに載らない
+        guard composition.pending == "n", keys.count >= DefaultSettings.minimumWordReadAsRomajiLength, keys.count <= DefaultSettings.maximumCorrectionLength,
               WordLanguageClassifier.reading(of: keys) != nil, !settings.current.correction.isException(keys: keys, reading: ""),
               classifier.isEnglishWord(keys) else { return nil }
-        return lexicon.spelling(of: keys) ?? keys
+        let plausibility = converter.plausibility(of: String(reading))
+        let likely = plausibility.isFinite && plausibility < DefaultSettings.likelyEnglishWordPlausibility
+        return EnglishAlternative(word: lexicon.spelling(of: keys) ?? keys, wordReadingCount: reading.count, following: "",
+                                  offset: likely ? DefaultSettings.likelyEnglishWordOffset : DefaultSettings.typedEnglishWordOffset)
     }
 
     /// 英語の辞書にある語(word)をローマ字として読んだ読みが，日本語として読めないか(「file」→ ふぃぇ，「save」→ さヴぇ)．
