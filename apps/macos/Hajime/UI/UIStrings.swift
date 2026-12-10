@@ -62,6 +62,7 @@ enum UIStrings {
         static let phoneticSpelling = "発音どおりに綴った英単語の候補"
         static let phoneticSpellingNote = "「\(phoneticSpellingExample.reading)」から「\(phoneticSpellingExample.candidate)」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。"
         static let englishTermCandidates = "英単語辞書を使用"
+        static let englishWordCandidates = "英単語も候補に表示"
         static let englishTerms = "追加した単語"
         static let englishTermsSection = "英単語辞書"
         static let englishTermPlaceholder = "表記どおりの単語"
@@ -1375,7 +1376,7 @@ extension UIStrings {
             "dynamicDictionary": Extras.dynamicDictionary, "conversionMacros": Extras.conversionMacros, "macros": Extras.macrosSection,
             "macroSkipsSameReading": Extras.macroSkipsSameReading,
             "launcherCommands": Extras.launcherCommands, "commands": Extras.commandsPage,
-            "englishTermCandidates": Extras.englishTermCandidates, "englishTerms": Extras.englishTerms,
+            "englishTermCandidates": Extras.englishTermCandidates, "englishWordCandidates": Extras.englishWordCandidates, "englishTerms": Extras.englishTerms,
             "palette": Palette.enabled, "paletteClosesAfterInsert": Palette.closesAfterInsert, "paletteRecordsHistory": Palette.recordsHistory,
             "paletteColumns": Palette.columns, "paletteRows": Palette.rows, "paletteCellSize": Palette.cellSize, "paletteScale": Palette.scale,
             "paletteShowsPreview": Palette.showsPreview, "paletteFrequentRows": Palette.frequentRows,

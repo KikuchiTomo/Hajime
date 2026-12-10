@@ -125,6 +125,8 @@ public struct Settings: Sendable, Equatable {
     public var phoneticSpelling = true
     /// 英語の語の辞書(R-24)の語を，決まった書き方(api → API，openai → OpenAI)で候補に出す
     public var englishTermCandidates = true
+    /// 日本語として変換した読みの頭が英単語でもあるとき(「time」+「で」)，英単語にした候補(timeで)も並べるか(R-02)
+    public var englishWordCandidates = true
     /// 利用者が足した英語の語(同梱の辞書に無い語)．決まった書き方で書く
     public var englishTerms: [String] = []
     /// ユーザー辞書の語の `{datetime:...}` などを，入れるときの値に置き換える(TextTemplate)
@@ -455,7 +457,7 @@ extension Settings: Codable {
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
-        case englishTermCandidates, englishTerms
+        case englishTermCandidates, englishTerms, englishWordCandidates
         case palette, paletteClosesAfterInsert, paletteRecordsHistory, paletteColumns, paletteRows, paletteCellSize, paletteShowsPreview, paletteFrequentRows
         case paletteShowsUnicodeName, paletteShowsReadings, paletteShowsShortcodes, paletteShowsCodePoints
         case paletteScale
@@ -607,6 +609,7 @@ extension Settings: Codable {
         read(.launcherCommands, into: \.launcherCommands)
         readList(.commands, into: \.commands)
         read(.englishTermCandidates, into: \.englishTermCandidates)
+        read(.englishWordCandidates, into: \.englishWordCandidates)
         readList(.englishTerms, into: \.englishTerms)
         read(.palette, into: \.palette)
         read(.paletteClosesAfterInsert, into: \.paletteClosesAfterInsert)
@@ -756,6 +759,7 @@ extension Settings: Codable {
         try container.encode(launcherCommands, forKey: .launcherCommands)
         try container.encode(commands, forKey: .commands)
         try container.encode(englishTermCandidates, forKey: .englishTermCandidates)
+        try container.encode(englishWordCandidates, forKey: .englishWordCandidates)
         try container.encode(englishTerms, forKey: .englishTerms)
         try container.encode(palette, forKey: .palette)
         try container.encode(paletteClosesAfterInsert, forKey: .paletteClosesAfterInsert)

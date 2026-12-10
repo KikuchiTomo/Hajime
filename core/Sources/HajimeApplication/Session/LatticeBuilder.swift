@@ -357,9 +357,18 @@ struct LatticeBuilder {
     /// 違う部分は別の読みの語の区切りまで広げ(「うぶんと」の「と」を直す前の「うぶんつ」全体)，複数の文節にまたがるときは 1 つにまとめる．
     /// 別の読みの候補は，上から count 個を 2 番目から入れ，残りは末尾に並べる．どちらの読みにするかは利用者が選ぶので，候補を絞らない．
     /// includesKana なら別の読みのかなそのものも入れる．onlyJapanese なら，別の読みの違う部分が日本語として読めるときだけ入れる
+    /// 読みの頭が英語の辞書の語でもあるとき(「time」+「で」→ ちめで)，その語を含む文節の offset 番目に，英単語にした候補(time)を入れる．
+    /// 日本語か英語かを決めつけず，日本語を先に見せたまま英単語も選べるようにするため．
+    /// 入れるのは英単語にした読みそのものだけ(その読みを変換した候補は並べない)
+    func addingEnglishWord(_ lattice: SegmentLattice, englishReading: String, reading: String, offset: Int) -> SegmentLattice {
+        addingAlternatives(lattice, otherReading: englishReading, reading: reading, origin: .asTyped, count: 0, offset: offset, appendsRest: false,
+                           keepsConfidence: true)
+    }
+
     private func addingAlternatives(_ lattice: SegmentLattice, otherReading: String, reading: String, origin: CandidateOrigin,
                                     count: Int = DefaultSettings.typedAlternativeCount, includesKana: Bool = true,
-                                    onlyJapanese: Bool = false) -> SegmentLattice {
+                                    onlyJapanese: Bool = false, offset: Int = 1, appendsRest: Bool = true,
+                                    keepsConfidence: Bool = false) -> SegmentLattice {
         let typed = Array(otherReading), corrected = Array(reading)
         guard let changed = CorrectedSpan.changedRange(from: otherReading, to: reading) else { return lattice }
         let delta = typed.count - corrected.count
@@ -391,14 +400,18 @@ struct LatticeBuilder {
             let variantTexts = Set(segment.variants.map(\.text))
             additions.removeAll { variantTexts.contains($0.text) }
         }
-        for (offset, candidate) in additions.enumerated() where !segment.candidates.contains(where: { $0.text == candidate.text }) {
-            segment.candidates.insert(candidate, at: min(1 + offset, segment.candidates.count))
+        for (index, candidate) in additions.enumerated() where !segment.candidates.contains(where: { $0.text == candidate.text }) {
+            segment.candidates.insert(candidate, at: min(offset + index, segment.candidates.count))
         }
-        for candidate in pool.dropFirst(count) where !segment.candidates.contains(where: { $0.text == candidate.text }) {
-            segment.candidates.append(candidate)
+        if appendsRest {
+            for candidate in pool.dropFirst(count) where !segment.candidates.contains(where: { $0.text == candidate.text }) {
+                segment.candidates.append(candidate)
+            }
         }
-        segment.isConfident = false
-        segment.confidenceGap = -.infinity
+        if !keepsConfidence {
+            segment.isConfident = false
+            segment.confidenceGap = -.infinity
+        }
         result.segments[first] = placingEmoji(segment)
         return result
     }

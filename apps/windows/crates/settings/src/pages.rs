@@ -1962,6 +1962,7 @@ fn language() -> Vec<Section> {
             rows: vec![
                 Row::toggle(extras::ENGLISH_TERM_CANDIDATES, "englishTermCandidates")
                     .with_example(extras::ENGLISH_TERM_CANDIDATES_EXAMPLE),
+                Row::toggle(extras::ENGLISH_WORD_CANDIDATES, "englishWordCandidates"),
             ],
             footer: None,
             footer_variants: &[],

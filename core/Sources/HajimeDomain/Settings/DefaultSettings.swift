@@ -81,6 +81,15 @@ public enum DefaultSettings {
     /// 読み全体が英語の辞書の語(「home」)のとき，日本語として変換した一覧に打ったままの英単語を置く位置(0 から数える)．
     /// 日本語の上位 2 つのあと
     public static let typedEnglishWordOffset = 2
+    /// 日本語として変換した読みの頭が英語の辞書の語でもあるとき(「time」+「で」→ ちめで)に，英単語にした候補(timeで)を並べる位置．
+    /// 英単語をローマ字として読んだ読みの，日本語としてのもっともらしさ(対数尤度)で決める．日本語か英語かを決めつけず，
+    /// 第 1 候補は日本語のままにする．
+    /// - likelyEnglishWordPlausibility より低い(ちめ -15.0，のて -15.4，がめ -13.8，なめ -13.7，ほめ -13.1): 日本語の語らしくないので 2 番目
+    /// - それ以上(まけ -11.4，して -12.0，まで -12.3): 3 番目(typedEnglishWordOffset)
+    /// - commonJapaneseWordPlausibility 以上(それ -7.3，だれ -8.8，あれ -9.9，ため -10.3): よく使う日本語なので，助詞の続く読みには並べない
+    public static let likelyEnglishWordOffset = 1
+    public static let likelyEnglishWordPlausibility = -13.0
+    public static let commonJapaneseWordPlausibility = -10.5
     /// 英語の辞書の語を，読みが日本語らしくないことから英語と見分ける読みの最短の長さ(文字)．
     /// 1 文字の読み(「chi」→ ち)は，もっともらしさが日本語の語でも低く出るので見分けない
     public static let minimumUnlikeJapaneseReadingLength = 2

@@ -243,6 +243,7 @@ pub mod extras {
     pub const PHONETIC_SPELLING_NOTE: &str =
         "「ここあ」から「cocoa」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。";
     pub const ENGLISH_TERM_CANDIDATES: &str = "英単語辞書を使用";
+    pub const ENGLISH_WORD_CANDIDATES: &str = "英単語も候補に表示";
     pub const ENGLISH_TERMS: &str = "追加した単語";
     pub const ENGLISH_TERMS_SECTION: &str = "英単語辞書";
     pub const ENGLISH_TERM_PLACEHOLDER: &str = "表記どおりの単語";
@@ -1306,6 +1307,7 @@ pub mod sync {
         ("termFields", "専門用語辞書の分野"),
         ("macroSkipsSameReading", "かなの単語は読み付きを省略"),
         ("englishTermCandidates", "英単語辞書を使用"),
+        ("englishWordCandidates", "英単語も候補に表示"),
         ("englishTerms", "追加した単語"),
         ("palette", "絵文字と記号のパレット"),
         ("paletteClosesAfterInsert", "入力後にパレットを閉じる"),
