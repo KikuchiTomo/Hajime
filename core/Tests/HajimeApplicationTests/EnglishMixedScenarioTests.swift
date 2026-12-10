@@ -80,6 +80,34 @@ struct EnglishMixedScenarioTests {
         #expect(!harness.committed.hasSuffix("mast"))
     }
 
+    @Test("R-02: 長い英単語の途中を別の語に直して確定させていても(「astronomy」の「stro」→ strew)，打ち終えた全体が英単語ならその英単語にする")
+    func wholeTypedWordReplacesFrozenMisspelling() {
+        let harness = Harness(lexicon: FakeLexicon(words: ["astronomy", "strew"], suggestions: ["stro": ["strew"]]))
+        harness.type("astronomy")
+        #expect(harness.marked.text != "astronomy")
+        harness.press(.enter)
+        #expect(harness.committed == "astronomy")
+        // 変換でも同じ
+        harness.type("astronomy")
+        harness.press(.space)
+        harness.press(.enter)
+        #expect(harness.committed == "astronomyastronomy")
+    }
+
+    @Test("R-02: かなに読める長い英単語(「donation」→ どなちおん)は，1 文字あたりでは日本語に見えても，読み全体が日本語らしくなければ英単語にする")
+    func longWordUnlikeJapaneseBecomesEnglish() {
+        let converter = FakeConverter(["ありがと": [("ありがと", nil)]])
+        converter.scores = ["どなちおん": -37, "ありがと": -9]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["donation", "arigato"]))
+        harness.type("donation")
+        harness.press(.enter)
+        #expect(harness.committed == "donation")
+        // 日本語として読める語は日本語のまま
+        harness.type("arigato")
+        harness.press(.enter)
+        #expect(harness.committed == "donationありがと")
+    }
+
     @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「sche」→ ache)，打ち終えた英単語(schedule)に替える")
     func longerWordReplacesEarlierMisspelling() {
         let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "ache"], suggestions: ["sche": ["ache"]]))

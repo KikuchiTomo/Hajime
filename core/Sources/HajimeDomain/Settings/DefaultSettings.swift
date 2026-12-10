@@ -96,6 +96,10 @@ public enum DefaultSettings {
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
     /// 日本語の語は -2.7(きょう)〜 -7.1(きて)，ローマ字として読めても日本語でない並びは -8.8(て)〜 -14 だった
     public static let minimumJapanesePlausibilityPerCharacter = -7.5
+    /// 英語の辞書の語の読みを日本語として読めるとみなす，読み全体のもっともらしさ(対数尤度)の下限．
+    /// 1 文字あたりの下限だけでは，長い読みほど日本語に倒れる(「donation」→ どなちおん は全体 -37.1，1 文字あたり -7.4)．
+    /// 日本語の語は長さによらず -8(ありがとう)〜 -16(あてんしょん)，英単語をローマ字として読んだ読みは -24(おゔぇん)〜 -58(ぷりふぃかちおん)だった
+    public static let minimumJapaneseWordPlausibility = -22.0
     /// 英語か日本語かを決めておく語と決まりの数の上限と，語の長さの上限
     public static let maximumWordLanguageEntries = 2_000
     public static let maximumWordLanguageWordLength = 32

@@ -1789,7 +1789,7 @@ public final class InputSession {
         // 英語にも日本語にも読める語(「make」)は，前が英語のときや利用者が決めた語なら英語にする
         let context = WordLanguageContext.of(precedingText: compositionLeftContext)
         let frozen: FrozenEnglish
-        if corrector.freezeEnglishWord(in: &composition, context: context) {
+        if corrector.freezeWholeTypedWord(in: &composition) || corrector.freezeEnglishWord(in: &composition, context: context) {
             frozen = .wholeReading
         } else {
             switch corrector.freezeWordReadAsRomaji(in: &composition, tentatively: tentatively) {

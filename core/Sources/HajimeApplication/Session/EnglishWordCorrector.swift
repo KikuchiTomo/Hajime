@@ -162,6 +162,23 @@ final class EnglishWordCorrector {
         return true
     }
 
+    /// 打ったキーの全体が 1 つの英単語で，ローマ字として読めない(日本語ではない)のに，読みがその英単語になっていなければ，
+    /// 全体をその英単語として確定させる．長い英単語は，途中まで打ったところが別の語の綴りの誤りに見えて直され
+    /// (「astro」→ strew)，続きがかなになって確定してしまうことがある(「astronomy」→ あstrewのmy)．
+    /// 打鍵が止まったときと変換・確定の前に呼ぶ．確定させたら true
+    func freezeWholeTypedWord(in composition: inout Composition) -> Bool {
+        guard settings.current.correction.english, settings.current.typoCorrection != .off,
+            let keys = composition.rawKeys, keys.count >= DefaultSettings.minimumCorrectionLength, keys.count <= DefaultSettings.maximumCorrectionLength,
+            keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }), WordLanguageClassifier.reading(of: keys) == nil,
+            !settings.current.correction.isException(keys: keys, reading: ""), let word = englishWord(keys),
+            // 途中を英単語として直したか確定させたときだけ．まだ何も直していない読み(「hand」)は，今までどおりの決まりで見分ける
+            active != nil || (composition.frozenReadingEnd > 0 && composition.kana != word) else { return false }
+        if let current = active, current.rawStart == 0, current.keys == keys, current.word == word { return false }
+        active = Correction(rawStart: 0, kanaStart: 0, keys: keys, word: word)
+        commit(into: &composition)
+        return true
+    }
+
     /// freezeEnglishWord が英語か日本語かを見分けるキーの並び(読み全体が小文字の英字で，ローマ字として読める)．見分けないときは nil
     private func wholeReadingKeys(of composition: Composition) -> String? {
         guard active == nil, settings.current.correction.english, settings.current.typoCorrection != .off,
@@ -363,7 +380,8 @@ final class EnglishWordCorrector {
         // 見分けた結果を覚える classifier は通さない．打鍵の経路では，もっともらしさがまだ届いていないことがある(届いたら求め直す)
         // まだ届いていないもっともらしさ(-∞)では決めない
         let plausibility = converter.plausibility(of: reading)
-        return plausibility.isFinite && plausibility / Double(max(reading.count, 1)) < DefaultSettings.minimumJapanesePlausibilityPerCharacter
+        return plausibility.isFinite
+            && WordLanguageJudge.readsUnlikeJapanese(plausibilityPerCharacter: plausibility / Double(max(reading.count, 1)), readingCount: reading.count)
     }
 
     /// keys が英語の辞書の語なら，確定させる書き方(英語の語の辞書の書き方か，打ったとおり)．

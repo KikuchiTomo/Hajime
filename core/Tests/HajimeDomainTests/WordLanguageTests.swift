@@ -29,6 +29,11 @@ struct WordLanguageTests {
         // 英語の辞書にあって，読みが日本語として読めない語(「file」→ ふぃぇ)は，前が日本語でも英語．利用者が日本語に決めた語は日本語
         #expect(judge.decide(evidence("file", english: true, reading: "ふぃぇ", plausibility: -11), context: .afterJapanese) == .english)
         #expect(judge.decide(evidence("file", english: false, reading: "ふぃぇ", plausibility: -11), context: .afterJapanese) == .japanese)
+        // 長い読みは 1 文字あたりでは日本語に見える(「donation」→ どなちおん は -7.4)．読み全体のもっともらしさでも比べる
+        #expect(judge.decide(evidence("donation", english: true, reading: "どなちおん", plausibility: -7.4), context: .afterJapanese) == .english)
+        #expect(WordLanguageJudge.readsUnlikeJapanese(plausibilityPerCharacter: -7.4, readingCount: 5))
+        #expect(!WordLanguageJudge.readsUnlikeJapanese(plausibilityPerCharacter: -7.4, readingCount: 2))
+        #expect(!WordLanguageJudge.readsUnlikeJapanese(plausibilityPerCharacter: -3.2, readingCount: 6))
         var japanese = WordLanguageSettings()
         japanese.japaneseWords = ["file"]
         #expect(WordLanguageJudge(settings: japanese, mode: .japaneseFirst)

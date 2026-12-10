@@ -205,7 +205,7 @@ public struct WordLanguageJudge: Sendable {
         // 読みが短くても同じ．日本語として読める語(「make」→ まけ)は下で読みの長さと前の語から見分ける
         if mode == .japaneseFirst, evidence.isEnglishWord, let plausibility = evidence.plausibilityPerCharacter,
            (evidence.reading?.count ?? 0) >= DefaultSettings.minimumUnlikeJapaneseReadingLength,
-           plausibility < DefaultSettings.minimumJapanesePlausibilityPerCharacter { return .english }
+           Self.readsUnlikeJapanese(plausibilityPerCharacter: plausibility, readingCount: evidence.reading?.count ?? 0) { return .english }
         // 読みが短い語(「make」→ まけ)は，前が英語でなければ日本語にする(設定)．前が英語なら下の前の語の見分けに任せる
         if let reading = evidence.reading, reading.count <= japaneseReadingLength, !evidence.isOffensive,
            !(settings.usesContext && context == .afterEnglish) { return .japanese }
@@ -227,6 +227,13 @@ public struct WordLanguageJudge: Sendable {
         }
         if settings.avoidsOffensive, evidence.isOffensive { return .english }
         return mode == .englishFirst ? .english : .japanese
+    }
+
+    /// 英語の辞書の語の読みが，日本語として読めないか．1 文字あたりのもっともらしさか，読み全体のもっともらしさが下限に届かないもの．
+    /// 全体でも比べるのは，長い読みが 1 文字あたりでは日本語に見えるため(「donation」→ どなちおん)
+    public static func readsUnlikeJapanese(plausibilityPerCharacter: Double, readingCount: Int) -> Bool {
+        plausibilityPerCharacter < DefaultSettings.minimumJapanesePlausibilityPerCharacter
+            || plausibilityPerCharacter * Double(readingCount) < DefaultSettings.minimumJapaneseWordPlausibility
     }
 
     /// かな・漢字か(日本語の文の手がかり)
