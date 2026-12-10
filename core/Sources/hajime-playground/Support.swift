@@ -82,7 +82,12 @@ struct PlaygroundEngine {
     init(zenzaiPath: String?, zenzaiVariant: ZenzaiModel.Variant = .small, fastZenzaiPath: String? = nil, zenzaiChoice: ZenzaiModelChoice? = nil,
          jinenPath: String? = nil, jinenVariant: JinenModel.Variant = .small, dictionaryPath: String?, usesTerms: Bool = true) throws {
         memory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-playground-\(UUID().uuidString)")
-        let zenzai = try zenzaiPath.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0), variant: zenzaiVariant) }
+        // --zenzai-sha256 <ハッシュ>: 追加学習したモデルを試すとき，リポジトリに書いた値の代わりにこの SHA-256 で確かめる
+        let experimentalSHA256 = Arguments().value(of: "--zenzai-sha256")
+        let zenzai = try zenzaiPath.map { path in
+            try experimentalSHA256.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: path), experimentalSHA256: $0) }
+                ?? ZenzaiModel.verified(at: URL(fileURLWithPath: path), variant: zenzaiVariant)
+        }
         let fastZenzai = try fastZenzaiPath.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
         let jinen = try jinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: jinenVariant) }
         usesFusion = jinen != nil
