@@ -1659,14 +1659,11 @@ public final class InputSession {
         return KeyResult(handled: true, actions: actions + [.commit(fullwidth ? Self.fullwidthSpace : " ")])
     }
 
-    /// 変換する．英単語を直した直後は，直す前に戻す(R-02，Q-01)
+    /// 変換する．英単語にした語は英単語のまま，まわりの日本語を今までどおり変換する(R-02，Q-01)．
+    /// 打ったままの読みは候補から選べる
     private func convert(withoutLearning: Bool, context: InputContext) -> KeyResult {
         // Space で英字のまま入れるところを終える
         alphabetRun = false
-        if !withoutLearning, corrector.dismiss() {
-            usage?.record(.englishCorrectionUndone)
-            return KeyResult(handled: true, actions: render(context: context))
-        }
         if withoutLearning { converter.suspendLearningUntilEnd() }
         // 打ち間違いの訂正を別のところで求めていて，まだ求め終わっていなければ，変換はすぐに出し，訂正は裏で求め続けてもらう．
         // 訂正を待ってから変換すると候補が出るのが遅れ，待ちきれずにやめると直すことも「もしかして」と示すこともできない
@@ -1917,6 +1914,11 @@ public final class InputSession {
                 actions.append(.showNote(PanelBuilder.correctionRememberedNote(phrase)))
             }
             return KeyResult(handled: true, actions: actions)
+        }
+        if !wasConverting, corrector.dismiss() {
+            // 英単語にしていたら，打ったままに戻す(R-02，Q-01)．同じ位置では直し直さない
+            usage?.record(.englishCorrectionUndone)
+            return KeyResult(handled: true, actions: render(context: context))
         }
         if wasConverting || readingCorrector.dismissSuggestion(for: composition) {
             return KeyResult(handled: true, actions: render(context: context))

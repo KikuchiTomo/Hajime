@@ -622,16 +622,31 @@ struct InputSessionScenarioTests {
         #expect(harness.committed == "スシ")
     }
 
-    @Test("R-02: ローマ字のまま打った英単語を補正し，Space で打ったままに戻す")
+    @Test("R-02: ローマ字のまま打った英単語を補正し，Esc で打ったままに戻す")
     func correctEnglishWord() {
         let harness = Harness(lexicon: FakeLexicon(words: ["python"]))
         harness.type("python")
         #expect(harness.marked.segments == [.init("python", style: .correction)])
-        harness.press(.space)
+        harness.press(.escape)
         #expect(harness.marked.text == "pyてょn")
         // 取り消したあとは補正し直さない
         harness.type("s")
         #expect(!harness.marked.segments.contains { $0.style == .correction })
+    }
+
+    @Test("R-02: 英単語にしたあとの Space は，英単語をそのままにして変換する．打ったままの読みは 2 番目に出す")
+    func spaceKeepsEnglishWord() {
+        let list = Harness(lexicon: FakeLexicon(words: ["python"]), settings: .listPresentation)
+        list.type("python")
+        list.press(.space)
+        #expect(list.marked.text == "python")
+        #expect(list.panel?.entries.prefix(2).map(\.text) == ["python", "pyてょn"])
+        let converter = FakeConverter(["をつかう": [("を使う", nil)], "pythonをつかう": [("pythonを使う", nil)]])
+        let tree = Harness(converter: converter, lexicon: FakeLexicon(words: ["python"]))
+        tree.type("pythonwotukau")
+        tree.press(.space)
+        tree.press(.enter)
+        #expect(tree.committed == "pythonを使う")
     }
 
     @Test("R-02: 文の途中に打った英単語も補正する")
