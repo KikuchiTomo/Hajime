@@ -2,7 +2,7 @@
     [Parameter(Mandatory = $true)][string]$Output,
     # tools/windows/build_llama.ps1 でビルドした llama.cpp の場所
     [Parameter(Mandatory = $true)][string]$Llama,
-    # tools/windows/fetch_zenzai.ps1 でモデル(Zenzai と jinen)を置いた場所
+    # tools/windows/fetch_zenzai.ps1 でモデル(Zenzai と jinen)と言語モデルの表を置いた場所
     [Parameter(Mandatory = $true)][string]$Zenzai,
     # tools/dictionary/fetch_dictionary.ps1 で展開した hajime-dictionary-<版> の場所
     [Parameter(Mandatory = $true)][string]$Dictionary
@@ -42,6 +42,9 @@ Copy-Item (Join-Path $Zenzai 'zenz-v3.2-xsmall-Q5_K_M.gguf') (Join-Path $Output 
 New-Item -ItemType Directory -Force -Path (Join-Path $Output 'Jinen') | Out-Null
 Copy-Item (Join-Path $Zenzai 'jinen-v2-small-Q5_K_M.gguf') (Join-Path $Output 'Jinen')
 Copy-Item (Join-Path $Zenzai 'jinen-v2-xsmall-Q5_K_M.gguf') (Join-Path $Output 'Jinen')
+# 文字 n-gram の言語モデルの表(エンジンは LanguageModel\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
+New-Item -ItemType Directory -Force -Path (Join-Path $Output 'LanguageModel') | Out-Null
+Copy-Item (Join-Path $Zenzai 'hajime-language-model-0.1.0.bin') (Join-Path $Output 'LanguageModel')
 
 # かな漢字変換の辞書(エンジンは Dictionary\ から読み，ファイルごとのハッシュを確かめ直す)と，辞書のライセンスの表示
 # 辞書には [0022].louds のように角かっこを含む名前のファイルがあるので，ワイルドカードとして読まない -LiteralPath で写す
@@ -69,7 +72,7 @@ Copy-Item (Join-Path $Dictionary 'LICENSES\*') (Join-Path $Output 'LICENSES\haji
 
 $required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime-engine-host.exe', 'hajime-candidate-ui.exe', 'hajime-settings.exe', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv', 'english-terms.txt', 'english-words.txt', 'common-words.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',
     'llama.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-haswell.dll', 'Zenzai\zenz-v3.2-small-Q5_K_M.gguf', 'Zenzai\zenz-v3.2-xsmall-Q5_K_M.gguf',
-    'Jinen\jinen-v2-small-Q5_K_M.gguf', 'Jinen\jinen-v2-xsmall-Q5_K_M.gguf', 'LICENSES\Apache-2.0.txt',
+    'Jinen\jinen-v2-small-Q5_K_M.gguf', 'Jinen\jinen-v2-xsmall-Q5_K_M.gguf', 'LanguageModel\hajime-language-model-0.1.0.bin', 'LICENSES\Apache-2.0.txt',
     'Dictionary\SHA256SUMS', 'Dictionary\louds\charID.chid', 'LICENSES\hajime-dictionary\NOTICE.md', 'LICENSES\hajime-dictionary\Mozc-LICENSE.txt', 'LICENSES\hajime-dictionary\mozcdic-ut-LICENSE.txt',
     'fonts\KiwiMaru-Regular.ttf', 'fonts\KiwiMaru-Medium.ttf', 'LICENSES\OFL-1.1-KiwiMaru.txt')
 foreach ($file in $required) {

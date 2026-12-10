@@ -1,4 +1,4 @@
-/// 起動のときに同梱のファイル(Zenzai モデル・jinen モデル・同梱の辞書)を確かめて合った結果の記録(ADR 0017)．
+/// 起動のときに同梱のファイル(Zenzai モデル・jinen モデル・同梱の辞書・言語モデルの表)を確かめて合った結果の記録(ADR 0017)．
 ///
 /// 次の起動で，ファイルの大きさ・更新日時・ファイル ID とアプリのバージョンが前回と同じなら，ハッシュを求め直さずにこの結果を使う．
 /// 中身は確かめた結果だけで，入力した文字は含まない．合わなかったものは記録しない(次の起動でもう一度確かめる)
@@ -9,7 +9,7 @@ public struct VerificationRecord: Codable, Sendable, Equatable {
     public var format: Int
     /// 記録を書いたアプリのバージョン．変われば(入れ直したら)すべて確かめ直す
     public var appVersion: String
-    /// 確かめたもの(StartupResources の Zenzai・jinen・辞書)ごとの記録
+    /// 確かめたもの(StartupResources の Zenzai・jinen・辞書・言語モデルの表)ごとの記録
     public var entries: [String: Entry]
 
     public init(appVersion: String, entries: [String: Entry] = [:]) {
