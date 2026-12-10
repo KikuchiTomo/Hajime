@@ -64,6 +64,13 @@ public struct ZenzaiModel: Sendable, Equatable {
         try verified(at: url, expectedSize: variant.expectedSize, expectedSHA256: variant.expectedSHA256)
     }
 
+    /// 追加学習したモデルを評価するために，リポジトリに書いていないファイルを読む(hajime-playground --zenzai-sha256)．
+    /// 確かめずには読まない．呼ぶ側が渡した SHA-256 と一致したものだけを使う(大きさは今のファイルの大きさ)．アプリは variant を渡す形だけを使う
+    public static func verified(at url: URL, experimentalSHA256: String) throws(VerificationError) -> ZenzaiModel {
+        guard let stamp = FileDigest.stamp(at: url) else { throw .fileNotFound }
+        return try verified(at: url, expectedSize: Int(stamp.size), expectedSHA256: experimentalSHA256.lowercased())
+    }
+
     /// 確かめる値を渡せる形．テストで小さなファイルを使って確かめるため
     static func verified(at url: URL, expectedSize: Int, expectedSHA256: String) throws(VerificationError) -> ZenzaiModel {
         _ = try check(url, expectedSize: expectedSize, expectedSHA256: expectedSHA256, previous: nil)

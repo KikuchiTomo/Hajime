@@ -21,6 +21,19 @@ struct ZenzaiModelTests {
         #expect(try ZenzaiModel.verified(at: url, expectedSize: 3, expectedSHA256: abcSHA256).url == url)
     }
 
+    @Test("評価用に渡した SHA-256 でも，一致したファイルだけを使う(大文字で渡してもよい)")
+    func experimental() throws {
+        let url = try write("abc")
+        #expect(try ZenzaiModel.verified(at: url, experimentalSHA256: abcSHA256.uppercased()).url == url)
+        #expect(throws: ZenzaiModel.VerificationError.hashMismatch) {
+            try ZenzaiModel.verified(at: try write("abd"), experimentalSHA256: abcSHA256)
+        }
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-none-\(UUID().uuidString)")
+        #expect(throws: ZenzaiModel.VerificationError.fileNotFound) {
+            try ZenzaiModel.verified(at: missing, experimentalSHA256: abcSHA256)
+        }
+    }
+
     @Test("ファイルが無ければ使わない")
     func missing() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-none-\(UUID().uuidString)")
