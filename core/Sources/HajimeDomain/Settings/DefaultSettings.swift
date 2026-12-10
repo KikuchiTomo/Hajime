@@ -51,6 +51,15 @@ public enum DefaultSettings {
     public static let candidateGridColumns = 4
     /// エンジンに求める候補の数
     public static let engineCandidateCount = 20
+    /// 文字 n-gram の言語モデル(CharacterNGramModel)の点数に掛ける重みと，並べ直す文全体の候補の数．
+    /// Zenzai を使わない変換で，辞書のコスト(対数)の上位の候補に 重み × 言語モデルの点数(対数) を足して並べ直す．
+    /// 2026-12-11 の計測(Linux，Tatoeba 8 万文と Wikipedia 100 万文から作った 4-gram の表，表記の違いを許した正解率)．
+    /// Tatoeba 1,959 文は重み 0 で 87.3%，0.3 で 91.2%，0.6 で 92.2%，1.0 で 92.8%．AJIMEE-Bench 200 文は 0 で 51.5%，0.6 で 63.5%，1.0 で 62.5%
+    /// (ここまで Wikipedia 30 万文の表)．100 万文の表では重み 1.0 で 93.0% と 67.0%．変換の時間の中央値は変わらない(13.5 ミリ秒)
+    public static let languageModelWeight: Float = 1.0
+    public static let languageModelCandidateCount = 64
+    /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
+    public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
     public static let suggestionCount = 5
     /// 文節の候補のうち，前後の語とのつながりで先頭へ集める数(SegmentContextRanker)
