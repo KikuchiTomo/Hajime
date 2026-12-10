@@ -1915,8 +1915,18 @@ public final class InputSession {
             }
             return KeyResult(handled: true, actions: actions)
         }
+        if !wasConverting, let typed = typedWithoutEnglishWords() {
+            // 英単語にした語があれば，読みを消さずに，打ったキーをローマ字として読んだ読みに戻す(R-02，Q-01)．
+            // 補正中の語も，読みの中に確定させた語も同じに戻す．この読みのあいだは英単語にし直さない．もう一度 Esc で読みを消す
+            composition = typed
+            corrector.suspend()
+            typedBeforeEnglishWord = nil
+            readingCorrector.forgetReview()
+            usage?.record(.englishCorrectionUndone)
+            return KeyResult(handled: true, actions: render(context: context))
+        }
         if !wasConverting, corrector.dismiss() {
-            // 英単語にしていたら，打ったままに戻す(R-02，Q-01)．同じ位置では直し直さない
+            // 記号や数字の混ざる読みは打ち直せないので，補正中の語だけを打ったままに戻す
             usage?.record(.englishCorrectionUndone)
             return KeyResult(handled: true, actions: render(context: context))
         }
@@ -1924,6 +1934,17 @@ public final class InputSession {
             return KeyResult(handled: true, actions: render(context: context))
         }
         return KeyResult(handled: true, actions: reset())
+    }
+
+    /// 英単語にした語を，打ったキーをローマ字として読んだ読みに戻したもの．英単語にした語が無いか，
+    /// 打ったキーがローマ字だけでない(記号・数字・Shift で打った英字が混ざる)ときは nil
+    private func typedWithoutEnglishWords() -> Composition? {
+        guard !corrector.isSuspended, corrector.active != nil || composition.frozenReadingEnd > 0,
+            let keys = composition.rawKeys, !keys.isEmpty,
+            keys.allSatisfy({ ($0.isASCII && $0.isLetter && $0.isLowercase) || $0 == "-" }) else { return nil }
+        var typed = newComposition()
+        for key in keys { typed.insertRomaji(key) }
+        return typed
     }
 
     /// 番号キーで候補を選ぶ．候補を選んでいるときだけ使う
