@@ -33,8 +33,13 @@ public enum RuleListEditing {
     }
 
     /// ローマ字の行の形をそろえる(入力と「次の入力」は，打つときと同じく小文字で照らし合わせる)
-    public static func romajiRule(keys: String, kana: String, next: String = "") -> RomajiRule {
+    public static func romajiRule(keys: String, kana: String, next: String) -> RomajiRule {
         RomajiRule(keys: keys.trimmed.lowercased(), kana: kana.trimmed, next: next.trimmed.lowercased())
+    }
+
+    /// 「次の入力」の無い行(設定画面の 2 列の一覧が，関数の参照として渡す)
+    public static func romajiRule(keys: String, kana: String) -> RomajiRule {
+        romajiRule(keys: keys, kana: kana, next: "")
     }
 
     /// 直さない語は空でなく 64 文字まで
