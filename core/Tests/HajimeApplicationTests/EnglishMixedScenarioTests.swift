@@ -80,6 +80,35 @@ struct EnglishMixedScenarioTests {
         #expect(!harness.committed.hasSuffix("mast"))
     }
 
+    @Test("R-02: Esc は読みを消さずに，英単語にした語を打ったままの読みに戻す．確定させた語も，いくつあっても．もう一度 Esc で読みを消す")
+    func escapeRestoresTypedReading() {
+        let converter = FakeConverter(["まけ": [("負け", nil)]])
+        converter.scores = ["ふぃぇ": -34, "さゔぇ": -48, "をさゔぇした": -60, "した": -5, "を": -8, "ふぃぇをさゔぇした": -120, "さゔぇした": -60]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["file", "save"]))
+        harness.type("file")
+        harness.settle()
+        #expect(harness.marked.text == "file")
+        harness.press(.escape)
+        #expect(harness.marked.text == "ふぃぇ")
+        // 戻したあとは，止まっても，打ち足しても，確定しても英単語にし直さない
+        harness.settle()
+        #expect(harness.marked.text == "ふぃぇ")
+        harness.type("wo")
+        harness.settle()
+        #expect(harness.marked.text == "ふぃぇを")
+        harness.press(.enter)
+        #expect(harness.committed == "ふぃぇを")
+        // 次の読みでは，また英単語にする
+        harness.type("filewosaveshita")
+        harness.settle()
+        #expect(harness.marked.text.hasPrefix("fileをsave"))
+        harness.press(.escape)
+        #expect(harness.marked.text == "ふぃぇをさゔぇした")
+        // もう一度 Esc で読みを消す
+        harness.press(.escape)
+        #expect(harness.marked.text.isEmpty)
+    }
+
     @Test("R-02: 長い英単語の途中を別の語に直して確定させていても(「astronomy」の「stro」→ strew)，打ち終えた全体が英単語ならその英単語にする")
     func wholeTypedWordReplacesFrozenMisspelling() {
         let harness = Harness(lexicon: FakeLexicon(words: ["astronomy", "strew"], suggestions: ["stro": ["strew"]]))

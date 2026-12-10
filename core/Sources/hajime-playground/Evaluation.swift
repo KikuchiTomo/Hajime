@@ -370,20 +370,35 @@ enum Evaluation {
             let session = InputSession(converter: converter, lexicon: lexicon, settings: store)
             var text = ""
             var precedingText = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : nil
+            // Enter の前に見えていた文字(--shows-marked で出す)
+            var marked = ""
             func press(_ key: KeyEvent.Key, _ typed: String) {
                 let context = InputContext(precedingText: session.isComposing ? nil : (precedingText ?? "") + text)
                 let result = session.handle(KeyEvent(key), context: context)
-                for action in result.actions { if case .commit(let value) = action { text += value } }
+                for action in result.actions {
+                    if case .commit(let value) = action { text += value }
+                    if case .setMarkedText(let value) = action { marked = value.text }
+                }
                 if !result.handled { text += typed }
             }
+            // 「⎋」は Esc，「⌫」は Backspace，「…」は打鍵が止まったとき
             for character in columns[0] {
-                press(character == " " ? .space : .character(character), String(character))
+                switch character {
+                case " ": press(.space, " ")
+                case "⎋": press(.escape, "")
+                case "⌫": press(.delete, "")
+                case "…":
+                    for action in session.settle(context: InputContext()) { if case .setMarkedText(let value) = action { marked = value.text } }
+                default: press(.character(character), String(character))
+                }
             }
+            let shown = marked
             press(.enter, "")
             precedingText = nil
             let ok = text == columns[1]
             if ok { passed += 1 }
-            print("\(ok ? "○" : "×")  \(columns[0]) → \(text)\(ok ? "" : "   期待: \(columns[1])")")
+            let before = CommandLine.arguments.contains("--shows-marked") ? "   Enter の前: \(shown)" : ""
+            print("\(ok ? "○" : "×")  \(columns[0]) → \(text)\(ok ? "" : "   期待: \(columns[1])")\(before)")
         }
         print("正解: \(passed) / \(lines.count)")
     }

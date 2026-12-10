@@ -94,9 +94,21 @@ final class EnglishWordCorrector {
         active = nil
     }
 
+    /// 英単語にするのをやめているか．Esc で打ったままに戻したあと，その読みを確定させるか消すまで(suspend)
+    private(set) var isSuspended = false
+
+    /// この読みのあいだ，英単語にするのをやめる．Esc で英単語を打ったままに戻したときに呼ぶ．
+    /// 戻したあとに打ち足しても，変換・確定しても，英単語にし直さない(reset で戻る)
+    func suspend() {
+        active = nil
+        extendedFrom = nil
+        tentative = nil
+        isSuspended = true
+    }
+
     func update(for composition: Composition, context: Context = Context()) {
         self.context = context
-        guard settings.current.correction.english else {
+        guard settings.current.correction.english, !isSuspended else {
             active = nil
             return
         }
@@ -167,7 +179,7 @@ final class EnglishWordCorrector {
     /// (「astro」→ strew)，続きがかなになって確定してしまうことがある(「astronomy」→ あstrewのmy)．
     /// 打鍵が止まったときと変換・確定の前に呼ぶ．確定させたら true
     func freezeWholeTypedWord(in composition: inout Composition) -> Bool {
-        guard settings.current.correction.english, settings.current.typoCorrection != .off,
+        guard !isSuspended, settings.current.correction.english, settings.current.typoCorrection != .off,
             let keys = composition.rawKeys, keys.count >= DefaultSettings.minimumCorrectionLength, keys.count <= DefaultSettings.maximumCorrectionLength,
             keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }), WordLanguageClassifier.reading(of: keys) == nil,
             !settings.current.correction.isException(keys: keys, reading: ""), let word = englishWord(keys),
@@ -181,7 +193,7 @@ final class EnglishWordCorrector {
 
     /// freezeEnglishWord が英語か日本語かを見分けるキーの並び(読み全体が小文字の英字で，ローマ字として読める)．見分けないときは nil
     private func wholeReadingKeys(of composition: Composition) -> String? {
-        guard active == nil, settings.current.correction.english, settings.current.typoCorrection != .off,
+        guard active == nil, !isSuspended, settings.current.correction.english, settings.current.typoCorrection != .off,
             let keys = composition.rawKeys, !keys.isEmpty, keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }),
             composition.pending.isEmpty || composition.pending == "n",
             WordLanguageClassifier.reading(of: keys) != nil else { return nil }
@@ -213,7 +225,7 @@ final class EnglishWordCorrector {
     /// 同じ語を英単語と見分ければそのままにし，見分けなければ日本語に戻す(「metyaku」で止まり「tya」と続けた「めちゃくちゃ」)．
     /// 見分け直すのは 1 回だけ(続きを打って確かめた語は，それ以上は戻さない)
     func freezeWordReadAsRomaji(in composition: inout Composition, tentatively: Bool = false) -> RomajiWordOutcome {
-        guard active == nil else { return .unchanged }
+        guard active == nil, !isSuspended else { return .unchanged }
         var base = composition
         var found: Correction?
         var restored = false
@@ -553,6 +565,7 @@ final class EnglishWordCorrector {
         extendedFrom = nil
         dismissedKanaStart = nil
         tentative = nil
+        isSuspended = false
         context = Context()
     }
 
