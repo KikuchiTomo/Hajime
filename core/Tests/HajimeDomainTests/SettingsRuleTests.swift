@@ -426,6 +426,57 @@ struct ClauseSplitterTests {
         #expect(clauses == [.init(text: "非常な", readingCount: 5), .init(text: "人だ", readingCount: 3)])
     }
 
+    @Test("用言のあとの「の」は前の文節に付け，続きから新しい文節を始める(「話すのを｜やめた」「証明するのは｜難しい」)．名詞の「のり」は分けない")
+    func attachesNominalizer() {
+        let quit = ClauseSplitter.clauses(of: [
+            Word(text: "話す", readingCount: 3, startsWithPredicate: true), Word(text: "のをやめ", readingCount: 4, startsWithNoun: true),
+            Word(text: "た", readingCount: 1),
+        ])
+        #expect(quit == [.init(text: "話すのを", readingCount: 5), .init(text: "やめた", readingCount: 3)])
+        let hard = ClauseSplitter.clauses(of: [
+            Word(text: "証明する", readingCount: 7, startsWithPredicate: true), Word(text: "のは難しい", readingCount: 7, startsWithNoun: true),
+        ])
+        #expect(hard == [.init(text: "証明するのは", readingCount: 9), .init(text: "難しい", readingCount: 5)])
+        let copula = ClauseSplitter.clauses(of: [
+            Word(text: "いい", readingCount: 2, startsWithPredicate: true), Word(text: "のでしょうか", readingCount: 6, startsWithNoun: true),
+        ])
+        #expect(copula.map(\.text) == ["いいのでしょうか"])
+        // 助動詞のあと(「なかったのだろうと」)でも付ける
+        let guess = ClauseSplitter.clauses(of: [
+            Word(text: "なかった", readingCount: 4), Word(text: "のだろうと", readingCount: 5, startsWithNoun: true),
+        ])
+        #expect(guess.map(\.text) == ["なかったのだろうと"])
+        // 名詞の「のり」は，新しい文節を始める
+        let seaweed = ClauseSplitter.clauses(of: [
+            Word(text: "焼く", readingCount: 2, startsWithPredicate: true), Word(text: "のり", readingCount: 2, startsWithNoun: true),
+        ])
+        #expect(seaweed.map(\.text) == ["焼く", "のり"])
+    }
+
+    @Test("動詞の連用形に続く補助動詞と接尾辞「方」は前の文節に付ける(「降り始めた」「読み終わって」「笑い方が」)．連用形でない語のあとでは分ける")
+    func attachesCompoundVerb() {
+        let rain = ClauseSplitter.clauses(of: [
+            Word(text: "降り", readingCount: 2, startsWithPredicate: true), Word(text: "始めた", readingCount: 4, startsWithPredicate: true),
+        ])
+        #expect(rain == [.init(text: "降り始めた", readingCount: 6)])
+        let way = ClauseSplitter.clauses(of: [
+            Word(text: "笑い", readingCount: 3, startsWithNoun: true), Word(text: "方", readingCount: 2, startsWithNoun: true),
+            Word(text: "が好きだ", readingCount: 4, startsWithParticle: true),
+        ])
+        #expect(way.map(\.text) == ["笑い方が", "好きだ"])
+        // 名詞のあと(「この方」)と，連用形でない動詞のあと(「走る 方」)では分ける
+        let person = ClauseSplitter.clauses(of: [Word(text: "仕事", readingCount: 3, startsWithNoun: true), Word(text: "始めた", readingCount: 4, startsWithPredicate: true)])
+        #expect(person.map(\.text) == ["仕事", "始めた"])
+        // 助詞のあとの「方法」は別の語
+        let method = ClauseSplitter.clauses(of: [
+            Word(text: "彼女", readingCount: 4, startsWithNoun: true), Word(text: "に", readingCount: 1, startsWithParticle: true, endsWithParticle: true, isFunctionWord: true),
+            Word(text: "方法", readingCount: 4, startsWithNoun: true),
+        ])
+        #expect(method.map(\.text) == ["彼女に", "方法"])
+        let run = ClauseSplitter.clauses(of: [Word(text: "走る", readingCount: 3, startsWithPredicate: true), Word(text: "方", readingCount: 2, startsWithNoun: true)])
+        #expect(run.map(\.text) == ["走る", "方"])
+    }
+
     @Test("「お茶」「ご飯」の接頭辞は分けない")
     func keepsHonorificPrefix() {
         let clauses = ClauseSplitter.clauses(of: [
