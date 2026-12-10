@@ -132,6 +132,19 @@ public struct Composition: Sendable, Equatable {
         }
     }
 
+    /// 行だけで作ったローマ字の表(RomajiTable.isCustom)で組み立てているか
+    public var usesCustomRomajiTable: Bool { table.isCustom }
+
+    /// 表だけで決める表で，character(数字や記号)をローマ字の続きとして読むか．打ちかけに character を続けた並びか，
+    /// character だけの並びが，どれかの行の入力かその途中になるときに読む．
+    /// character だけでも見るのは，打ちかけ(「n」)が続きにならないときも，その行(「;」→「っ」)を使えるようにするため
+    /// (打ちかけは表で打ち切られ，character から次の綴りが始まる)．これまでの標準の表(legacy)では常に false
+    public func readsAsRomajiByTable(_ character: Character) -> Bool {
+        guard table.resolution == .tableDriven else { return false }
+        let key = character.lowercased()
+        return table.startsEntry(pending + key) || table.startsEntry(key)
+    }
+
     /// 打ちかけを打ち切ったときの読み
     private var finalizedPending: String {
         switch table.resolution {

@@ -67,6 +67,7 @@ struct SettingsCatalogTests {
                 "romajiKeysLength": limit(DefaultSettings.maximumRomajiKeysLength),
                 "romajiKanaLength": limit(DefaultSettings.maximumRomajiKanaLength),
                 "romajiRules": limit(DefaultSettings.maximumRomajiRules),
+                "romajiTableRows": limit(DefaultSettings.maximumRomajiTableRows),
                 "symbolRules": limit(DefaultSettings.maximumSymbolRules),
                 "correctionRules": limit(DefaultSettings.maximumCorrectionRules),
                 "exceptionLength": limit(DefaultSettings.maximumExceptionLength),

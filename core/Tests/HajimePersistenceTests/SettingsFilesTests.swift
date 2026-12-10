@@ -140,6 +140,51 @@ struct SettingsFilesTests {
         #expect(try String(contentsOf: exported, encoding: .utf8) == "teh\tthe\nadn\tand\n")
     }
 
+    @Test("R-05: ローマ字の表を読み込むと表を置き換えてカスタムにし，入れなかった行を数える．書き出すと同じ表が読める")
+    func romajiTable() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try settings.update { $0.romajiTableRows = [RomajiRule(keys: "zz", kana: "古")] }
+        // BOM と CRLF のあるファイル．形の合わない行(かなの入力)と，当たり続ける行(q)は入れない
+        let path = try file("table.tsv", "\u{FEFF}# 表\r\na\tあ\r\ntt\tっ\tt\r\n;\tっ\r\nあ\ta\r\nq\tく\tq\r\n")
+        let counts = try await files.importRuleList(.romajiTable, from: path)
+        #expect(counts.added == 3)
+        #expect(counts.skipped == 2)
+        #expect(settings.current.romajiTable == .custom)
+        #expect(settings.current.romajiTableRows == [
+            RomajiRule(keys: "a", kana: "あ"), RomajiRule(keys: "tt", kana: "っ", next: "t"), RomajiRule(keys: ";", kana: "っ"),
+        ])
+        let exported = root.appendingPathComponent("out.tsv")
+        try await files.exportRuleList(.romajiTable, to: exported.path)
+        #expect(try String(contentsOf: exported, encoding: .utf8) == "a\tあ\ntt\tっ\tt\n;\tっ\n")
+    }
+
+    @Test("R-05: 使える行の無いローマ字の表と大きすぎるファイルは断り，今の表と選択を残す")
+    func romajiTableFailures() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rows = [RomajiRule(keys: "zz", kana: "古")]
+        try settings.update { $0.romajiTableRows = rows }
+        let empty = try file("empty.tsv", "# 行が無い\nあ\ta\nq\tく\tq\n")
+        await #expect(throws: SettingsFileFailure.empty) { try await files.importRuleList(.romajiTable, from: empty) }
+        let large = root.appendingPathComponent("large.tsv")
+        try Data(repeating: UInt8(ascii: "a"), count: DefaultSettings.maximumRuleListFileBytes + 1).write(to: large)
+        await #expect(throws: SettingsFileFailure.tooLarge) { try await files.importRuleList(.romajiTable, from: large.path) }
+        #expect(settings.current.romajiTable == .standard)
+        #expect(settings.current.romajiTableRows == rows)
+    }
+
+    @Test("R-05: ローマ字の綴りの追加は 3 列目(次の入力)も読み込み，あるときだけ書き出す")
+    func romajiAdditionsWithNext() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = try file("romaji.tsv", "wyi\tゐ\nvv\tっ\tk\n")
+        let counts = try await files.importRuleList(.romaji, from: path)
+        #expect(counts.added == 2)
+        #expect(settings.current.customRomaji == [RomajiRule(keys: "wyi", kana: "ゐ"), RomajiRule(keys: "vv", kana: "っ", next: "k")])
+        #expect(settings.current.romajiTable == .standard)
+        let exported = root.appendingPathComponent("out.tsv")
+        try await files.exportRuleList(.romaji, to: exported.path)
+        #expect(try String(contentsOf: exported, encoding: .utf8) == "wyi\tゐ\nvv\tっ\tk\n")
+    }
+
     @Test("ユーザー辞書を取り込み，すでにある語は足さず，形の誤った行を数える．書き出すと同じ語が読める")
     func userDictionary() async throws {
         defer { try? FileManager.default.removeItem(at: root) }

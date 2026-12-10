@@ -1,11 +1,14 @@
-/// 決まりの一覧のファイルの 1 行．左は打つもの(打った英字・入力・読み)，右は出すもの．1 列だけの一覧は右が空
+/// 決まりの一覧のファイルの 1 行．左は打つもの(打った英字・入力・読み)，右は出すもの．1 列だけの一覧は右が空．
+/// next はローマ字の表の 3 列目(「次の入力」)．ほかの一覧では空
 public struct RuleListRow: Sendable, Equatable {
     public var key: String
     public var value: String
+    public var next: String
 
-    public init(key: String, value: String) {
+    public init(key: String, value: String, next: String = "") {
         self.key = key
         self.value = value
+        self.next = next
     }
 }
 
@@ -22,6 +25,9 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
     case japaneseWords
     /// ローマ字の綴りの追加
     case romaji
+    /// ローマ字の表の全体(カスタムの表)．「入力<タブ>出力<タブ>次の入力」の行で，Mozc のローマ字テーブルと同じ形．
+    /// 読み込むと足すのではなく表を置き換え，使う表をカスタムにする
+    case romajiTable
     /// 続けて打った記号
     case symbolSequences
     /// 読みから引く記号
@@ -39,12 +45,16 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
         case .englishWords: "english-words.txt"
         case .japaneseWords: "japanese-words.txt"
         case .romaji: "romaji.tsv"
+        case .romajiTable: "romaji-table.tsv"
         case .symbolSequences: "symbol-sequences.tsv"
         case .symbolReadings: "symbol-readings.tsv"
         case .englishTerms: "english-terms.txt"
         case .hiddenPredictions: "hidden-predictions.txt"
         }
     }
+
+    /// 3 列目(「次の入力」)を読み書きする一覧か
+    public var hasNextColumn: Bool { self == .romaji || self == .romajiTable }
 
     /// 書き出す行．記号は既定の決まりに利用者の決まりを重ね，有効なものだけ
     public func rows(in settings: Settings) -> [RuleListRow] {
@@ -53,7 +63,8 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
         case .exceptions: settings.correction.exceptions.map { RuleListRow(key: $0, value: "") }
         case .englishWords: settings.wordLanguage.englishWords.map { RuleListRow(key: $0, value: "") }
         case .japaneseWords: settings.wordLanguage.japaneseWords.map { RuleListRow(key: $0, value: "") }
-        case .romaji: settings.customRomaji.map { RuleListRow(key: $0.keys, value: $0.kana) }
+        case .romaji: settings.customRomaji.map { RuleListRow(key: $0.keys, value: $0.kana, next: $0.next) }
+        case .romajiTable: settings.romajiTableRows.map { RuleListRow(key: $0.keys, value: $0.kana, next: $0.next) }
         case .symbolSequences, .symbolReadings:
             SymbolRuleEditing.items(symbolKind, rules: settings.symbolRules).filter(\.isEnabled).map { RuleListRow(key: $0.input, value: $0.output) }
         case .englishTerms: settings.englishTerms.map { RuleListRow(key: $0, value: "") }
@@ -71,7 +82,27 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
         return count
     }
 
-    /// 読み込んだ行を一覧に足す．同じ左の決まりは上書きし，形の誤った行と上限を超えた行は足さない．足した(上書きを含む)数を返す
+    /// 読み込んだ行から作る，ローマ字の表(カスタムの表)の行．形の誤った行・上限を超えた行・新しいキーを打たずに当たり続ける行は除き，
+    /// 同じ入力の行は後ろのものを残す．使える行が無ければ空
+    public static func romajiTableRows(from rows: [RuleListRow]) -> [RomajiRule] {
+        var seen = Set<String>()
+        let shaped = rows.map { RuleListEditing.romajiRule(keys: $0.key, kana: $0.value, next: $0.next) }.filter(\.isValidRow)
+        let unique = Array(shaped.reversed().filter { seen.insert($0.keys).inserted }.reversed().prefix(DefaultSettings.maximumRomajiTableRows))
+        // 当たり続ける行は表を作るときに外れる(RomajiTable.rejectedRowCount)．表に入った行だけを設定に残す
+        let table = RomajiTable(rows: unique)
+        return unique.filter { table.entries[$0.keys] != nil }
+    }
+
+    private static func replaceRomajiTable(with rows: [RuleListRow], in settings: inout Settings) -> Int {
+        let table = romajiTableRows(from: rows)
+        guard !table.isEmpty else { return 0 }
+        settings.romajiTableRows = table
+        settings.romajiTable = .custom
+        return table.count
+    }
+
+    /// 読み込んだ行を一覧に足す．同じ左の決まりは上書きし，形の誤った行と上限を超えた行は足さない．足した(上書きを含む)数を返す．
+    /// ローマ字の表(romajiTable)だけは足さずに置き換え，使う表をカスタムにする．使える行が 1 つも無ければ何も変えずに 0 を返す
     public func merge(_ rows: [RuleListRow], into settings: inout Settings) -> Int {
         switch self {
         case .correctionRules:
@@ -85,8 +116,10 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
         case .japaneseWords:
             Self.mergeLanguageWords(rows, into: &settings.wordLanguage, language: .japanese)
         case .romaji:
-            RuleListEditing.merge(rows.map { RuleListEditing.romajiRule(keys: $0.key, kana: $0.value) }, key: \.keys, isValid: \.isValid,
-                                  limit: DefaultSettings.maximumRomajiRules, into: &settings.customRomaji)
+            RuleListEditing.merge(rows.map { RuleListEditing.romajiRule(keys: $0.key, kana: $0.value, next: $0.next) }, key: \.keys,
+                                  isValid: \.isValid, limit: DefaultSettings.maximumRomajiRules, into: &settings.customRomaji)
+        case .romajiTable:
+            Self.replaceRomajiTable(with: rows, in: &settings)
         case .symbolSequences, .symbolReadings:
             rows.reduce(0) { count, row in
                 SymbolRuleEditing.save(SymbolRule(kind: symbolKind, input: row.key, output: row.value), in: &settings.symbolRules) ? count + 1 : count

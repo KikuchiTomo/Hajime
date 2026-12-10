@@ -91,7 +91,8 @@
     { "id": 91, "body": { "type": "removeSymbolRules", "kind": "sequence", "inputs": ["->"] } },
     { "id": 37, "body": { "type": "importUserDictionary", "path": "C:\\user-dictionary.txt" } },
     { "id": 38, "body": { "type": "exportUserDictionary", "path": "C:\\user-dictionary.txt" } },
-    { "id": 39, "body": { "type": "importRuleList", "list": "englishTerms", "path": "C:\\english-terms.txt" } }
+    { "id": 39, "body": { "type": "importRuleList", "list": "englishTerms", "path": "C:\\english-terms.txt" } },
+    { "id": 95, "body": { "type": "importRuleList", "list": "romajiTable", "path": "C:\\romaji-table.tsv" } }
   ],
   "responses": [
     { "id": 1, "body": { "type": "hello", "protocolVersion": 1 } },

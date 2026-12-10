@@ -157,6 +157,8 @@ struct SettingsFileRequestTests {
         #expect(files.calls.contains("exportRuleList romaji /d/r.tsv"))
         #expect(await answer(.importRuleList(list: .englishTerms, path: "/d/e.txt"), from: id) == .imported(added: 5, skipped: 0))
         #expect(files.calls.contains("importRuleList englishTerms /d/e.txt"))
+        #expect(await answer(.importRuleList(list: .romajiTable, path: "/d/t.tsv"), from: id) == .imported(added: 5, skipped: 0))
+        #expect(files.calls.contains("importRuleList romajiTable /d/t.tsv"))
     }
 
     @Test("挨拶の前のファイルの要求は断り，読み書きはしない")

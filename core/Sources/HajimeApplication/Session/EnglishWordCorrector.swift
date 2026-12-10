@@ -106,9 +106,17 @@ final class EnglishWordCorrector {
         isSuspended = true
     }
 
+    /// 英単語を探せる読みか．英単語の見分けは，打ったキーを標準の綴りのローマ字として読み直して決める
+    /// (WordLanguageClassifier.reading・TypoCorrectionRule)．カスタムのローマ字の表では同じキーが別のかなになり，
+    /// 読み直した結果が打った読みと合わないので，探さない(英単語は Shift や英字入力で打つ)
+    static func isAvailable(for composition: Composition) -> Bool {
+        !composition.usesCustomRomajiTable
+    }
+
     func update(for composition: Composition, context: Context = Context()) {
         self.context = context
-        guard settings.current.correction.english, !isSuspended else {
+        // カスタムのローマ字の表では英単語を探さない(isAvailable)
+        guard settings.current.correction.english, !isSuspended, Self.isAvailable(for: composition) else {
             active = nil
             return
         }
@@ -179,7 +187,7 @@ final class EnglishWordCorrector {
     /// (「astro」→ strew)，続きがかなになって確定してしまうことがある(「astronomy」→ あstrewのmy)．
     /// 打鍵が止まったときと変換・確定の前に呼ぶ．確定させたら true
     func freezeWholeTypedWord(in composition: inout Composition) -> Bool {
-        guard !isSuspended, settings.current.correction.english, settings.current.typoCorrection != .off,
+        guard !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english, settings.current.typoCorrection != .off,
             let keys = composition.rawKeys, keys.count >= DefaultSettings.minimumCorrectionLength, keys.count <= DefaultSettings.maximumCorrectionLength,
             keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }), WordLanguageClassifier.reading(of: keys) == nil,
             !settings.current.correction.isException(keys: keys, reading: ""), let word = englishWord(keys),
@@ -193,7 +201,7 @@ final class EnglishWordCorrector {
 
     /// freezeEnglishWord が英語か日本語かを見分けるキーの並び(読み全体が小文字の英字で，ローマ字として読める)．見分けないときは nil
     private func wholeReadingKeys(of composition: Composition) -> String? {
-        guard active == nil, !isSuspended, settings.current.correction.english, settings.current.typoCorrection != .off,
+        guard active == nil, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english, settings.current.typoCorrection != .off,
             let keys = composition.rawKeys, !keys.isEmpty, keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }),
             composition.isSettled,
             WordLanguageClassifier.reading(of: keys) != nil else { return nil }
@@ -225,7 +233,7 @@ final class EnglishWordCorrector {
     /// 同じ語を英単語と見分ければそのままにし，見分けなければ日本語に戻す(「metyaku」で止まり「tya」と続けた「めちゃくちゃ」)．
     /// 見分け直すのは 1 回だけ(続きを打って確かめた語は，それ以上は戻さない)
     func freezeWordReadAsRomaji(in composition: inout Composition, tentatively: Bool = false) -> RomajiWordOutcome {
-        guard active == nil, !isSuspended else { return .unchanged }
+        guard active == nil, !isSuspended, Self.isAvailable(for: composition) else { return .unchanged }
         var base = composition
         var found: Correction?
         var restored = false
@@ -396,7 +404,8 @@ final class EnglishWordCorrector {
     /// 読み全体が語のものを先に探し，無ければ長い語から探す．英単語を含む読み・打ちかけのある読み・短い語では nil．
     /// よく使う日本語(「それ」+「で」)には並べない(DefaultSettings.commonJapaneseWordPlausibility)
     func englishAlternative(in composition: Composition) -> EnglishAlternative? {
-        leadingEnglishAlternative(in: composition) ?? innerEnglishAlternative(in: composition)
+        guard Self.isAvailable(for: composition) else { return nil }
+        return leadingEnglishAlternative(in: composition) ?? innerEnglishAlternative(in: composition)
     }
 
     /// 文の途中の英単語(「この」+「game」+「で」)を英単語にした候補．語は区切りに合い，後ろは無いか助詞などで始まる．

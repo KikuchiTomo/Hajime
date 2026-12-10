@@ -468,6 +468,7 @@
         "englishWords",
         "japaneseWords",
         "romaji",
+        "romajiTable",
         "symbolSequences",
         "symbolReadings",
         "englishTerms",
