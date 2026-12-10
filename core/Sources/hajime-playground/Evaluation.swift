@@ -354,11 +354,14 @@ enum Evaluation {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         var settings = DefaultSettings.settings
         settings.inputStyle = style
+        if CommandLine.arguments.contains("--list") { settings.candidatePresentation = .list }
+        if CommandLine.arguments.contains("--no-english-candidates") { settings.englishWordCandidates = false }
         let store = StaticSettings(settings)
         let spellChecker = languageEvaluationLexicon()
         let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
         let lexicon: any EnglishLexicon = asApp
-            ? EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL)), terms: terms)
+            ? EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
+                                                         commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: terms)
             : spellChecker
         var passed = 0
         for line in lines {
@@ -372,12 +375,15 @@ enum Evaluation {
             var precedingText = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : nil
             // Enter の前に見えていた文字(--shows-marked で出す)
             var marked = ""
+            // 最後に出た一覧の上位 3 件(--shows-candidates で出す．--list で一覧表示にする)
+            var listed: [String] = []
             func press(_ key: KeyEvent.Key, _ typed: String) {
                 let context = InputContext(precedingText: session.isComposing ? nil : (precedingText ?? "") + text)
                 let result = session.handle(KeyEvent(key), context: context)
                 for action in result.actions {
                     if case .commit(let value) = action { text += value }
                     if case .setMarkedText(let value) = action { marked = value.text }
+                    if case .showCandidates(let panel) = action { listed = panel.entries.prefix(3).map(\.text) }
                 }
                 if !result.handled { text += typed }
             }
@@ -398,7 +404,8 @@ enum Evaluation {
             let ok = text == columns[1]
             if ok { passed += 1 }
             let before = CommandLine.arguments.contains("--shows-marked") ? "   Enter の前: \(shown)" : ""
-            print("\(ok ? "○" : "×")  \(columns[0]) → \(text)\(ok ? "" : "   期待: \(columns[1])")\(before)")
+            let candidates = CommandLine.arguments.contains("--shows-candidates") ? "   候補: \(listed.joined(separator: " / "))" : ""
+            print("\(ok ? "○" : "×")  \(columns[0]) → \(text)\(ok ? "" : "   期待: \(columns[1])")\(before)\(candidates)")
         }
         print("正解: \(passed) / \(lines.count)")
     }

@@ -216,9 +216,10 @@ struct EnglishMixedScenarioTests {
         return converter
     }
 
-    @Test("R-02: 英単語に助詞を続けた読み(「time」+「で」)は日本語を先にし，英単語にした文を，日本語の語らしくない読みなら 2 番目，日本語として読める語なら 3 番目に並べる．よく使う日本語(それで)には並べない")
+    @Test("R-02: 英単語に助詞を続けた読み(「time」+「で」)は日本語を先にし，英単語にした文を，よく使う英単語なら 2 番目，ほかの語なら 3 番目に並べる．よく使う日本語(それで)には並べない")
     func englishAlternativeIsListed() {
         let lexicon = FakeLexicon(words: ["time", "make", "sore"])
+        lexicon.commonWords = ["time"]
         let harness = Harness(converter: timeConverter(), lexicon: lexicon, settings: .listPresentation)
         harness.type("timede")
         harness.press(.space)
@@ -238,12 +239,48 @@ struct EnglishMixedScenarioTests {
 
     @Test("R-02: ツリー表示でも，英単語に助詞を続けた読みの文節に，英単語にした候補を並べる．第 1 候補は日本語のまま")
     func englishAlternativeIsInLattice() {
-        let harness = Harness(converter: timeConverter(), lexicon: FakeLexicon(words: ["time"]))
+        let lexicon = FakeLexicon(words: ["time"])
+        lexicon.commonWords = ["time"]
+        let harness = Harness(converter: timeConverter(), lexicon: lexicon)
         harness.type("timede")
         harness.press(.space)
         let column = harness.lattice?.columns.first
         #expect(column?.text.hasPrefix("血目") == true)
         #expect(column?.alternatives.dropFirst().first?.hasPrefix("time") == true)
+    }
+
+    @Test("R-02: 文の途中のよく使う英単語(「この」+「game」+「で」)も，日本語を先にして英単語にした文を 2 番目に並べる．日本語の語の途中(眺めを)と，よく使う語でない英単語には並べない")
+    func englishAlternativeInSentence() {
+        let converter = FakeConverter([
+            "このがめで": [("この瓶で", nil), ("このがめで", nil)], "この": [("この", nil)], "で": [("で", nil)],
+            "ながめを": [("眺めを", nil), ("ながめを", nil)], "このるねで": [("このルネで", nil), ("このるねで", nil)],
+        ])
+        converter.scores = ["がめ": -13.8, "この": -8, "で": -10, "このがめで": -25, "な": -10, "を": -9.4, "ながめを": -12,
+                            "るね": -13, "このるねで": -26]
+        let lexicon = FakeLexicon(words: ["game", "rune"])
+        lexicon.commonWords = ["game"]
+        let harness = Harness(converter: converter, lexicon: lexicon, settings: .listPresentation)
+        harness.type("konogamede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["この瓶で", "このgameで", "このがめで"])
+        harness.press(.escape)
+        harness.press(.escape)
+        // 英単語の前と後ろに分けた読み(な + を)より，全体(眺めを)の方がもっともらしい
+        harness.type("nagamewo")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["眺めを", "ながめを"])
+        harness.press(.escape)
+        harness.press(.escape)
+        // 英語の辞書にあっても，よく使う語でなければ並べない
+        harness.type("konorunede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.map(\.text) == ["このルネで", "このるねで"])
+        // ツリー表示では，その語を含む文節に入れる
+        let tree = Harness(converter: converter, lexicon: lexicon)
+        tree.type("konogamede")
+        tree.press(.space)
+        #expect(tree.lattice?.columns.contains { $0.alternatives.contains { $0.contains("game") } } == true)
+        #expect(tree.marked.text.contains("game") == false)
     }
 
     @Test("R-02: 設定「英単語も候補に表示」をオフにすると，英単語にした候補を並べない")

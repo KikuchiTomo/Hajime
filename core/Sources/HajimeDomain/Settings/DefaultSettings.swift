@@ -81,15 +81,18 @@ public enum DefaultSettings {
     /// 読み全体が英語の辞書の語(「home」)のとき，日本語として変換した一覧に打ったままの英単語を置く位置(0 から数える)．
     /// 日本語の上位 2 つのあと
     public static let typedEnglishWordOffset = 2
-    /// 日本語として変換した読みの頭が英語の辞書の語でもあるとき(「time」+「で」→ ちめで)に，英単語にした候補(timeで)を並べる位置．
-    /// 英単語をローマ字として読んだ読みの，日本語としてのもっともらしさ(対数尤度)で決める．日本語か英語かを決めつけず，
-    /// 第 1 候補は日本語のままにする．
-    /// - likelyEnglishWordPlausibility より低い(ちめ -15.0，のて -15.4，がめ -13.8，なめ -13.7，ほめ -13.1): 日本語の語らしくないので 2 番目
-    /// - それ以上(まけ -11.4，して -12.0，まで -12.3): 3 番目(typedEnglishWordOffset)
-    /// - commonJapaneseWordPlausibility 以上(それ -7.3，だれ -8.8，あれ -9.9，ため -10.3): よく使う日本語なので，助詞の続く読みには並べない
+    /// 日本語として変換した読みが英語の辞書の語を含むとき(「time」+「で」→ ちめで)に，英単語にした候補(timeで)を並べる位置．
+    /// 日本語か英語かを決めつけず，第 1 候補は日本語のままにする．
+    /// 日本語の文の中でもよく使う英単語(data/english/common-words.txt．time・game)は 2 番目(likelyEnglishWordOffset)，
+    /// ほかの語は 3 番目(typedEnglishWordOffset)．英単語をローマ字として読んだ読みの，日本語としてのもっともらしさ(対数尤度)が
+    /// commonJapaneseWordPlausibility 以上(それ -7.3，だれ -8.8，あれ -9.9，ため -10.3)ならよく使う日本語なので，
+    /// 助詞の続く読みには並べない．もっともらしさだけでは位置を決めない(てつや -14.1 と がめ -13.8 を分けられない)
     public static let likelyEnglishWordOffset = 1
-    public static let likelyEnglishWordPlausibility = -13.0
     public static let commonJapaneseWordPlausibility = -10.5
+    /// 文の途中の英単語(「この」+「game」+「で」)を候補に並べるときの，語の最短の長さ(英字)と，調べる読みの長さの上限(文字)．
+    /// 短い語(「are」「one」)は日本語の中にたまたま現れやすい．長い読みは区切りの組み合わせが増えるので調べない
+    public static let minimumInnerEnglishWordLength = 4
+    public static let maximumEnglishAlternativeReadingLength = 40
     /// 英語の辞書の語を，読みが日本語らしくないことから英語と見分ける読みの最短の長さ(文字)．
     /// 1 文字の読み(「chi」→ ち)は，もっともらしさが日本語の語でも低く出るので見分けない
     public static let minimumUnlikeJapaneseReadingLength = 2
@@ -680,6 +683,8 @@ public enum DefaultSettings {
     /// 同梱の英単語の表のファイルの名前(アプリの中・インストール先に置く)と，大きさの上限
     public static let bundledEnglishWordFileName = "english-words.txt"
     public static let maximumEnglishWordFileBytes = 4 * 1024 * 1024
+    /// 日本語の文の中でもよく使う英単語の表のファイルの名前(このリポジトリで書いた一覧．英単語の表と同じ形)
+    public static let bundledCommonEnglishWordFileName = "common-words.txt"
     /// 設定の画面で項目名の横に出す，その設定で出る候補の見本(打った文字と候補)．説明の文の代わりに見本で違いを見せる．
     /// どれも本物のエンジンで実際にその候補が出ることを SettingsExampleTests で確かめる(Windows の strings.rs の同じ名前の見本も同じ値．make check で比べる)
     public static let emojiConversionExample = (reading: "びーる", candidate: "🍺")

@@ -195,10 +195,13 @@ public protocol EnglishLexicon: AnyObject {
     func suggestions(for text: String) -> [String]
     /// 小文字で打った単語の決まった書き方(「openai」→ OpenAI．R-24)．決まっていなければ nil(打ったとおりにする)
     func spelling(of word: String) -> String?
+    /// 日本語の文の中でもよく使う英単語か(「game」「time」)．文の途中の語を，英単語にした候補として並べるかどうかに使う(R-02)
+    func isCommonWord(_ word: String) -> Bool
 }
 
 extension EnglishLexicon {
     public func spelling(of word: String) -> String? { nil }
+    public func isCommonWord(_ word: String) -> Bool { false }
 }
 
 @MainActor

@@ -62,7 +62,8 @@ final class CompositionRoot {
         self.englishTerms = englishTerms
         // 英単語かどうかは，同梱の英単語の表でも答える(OS や入っている辞書によらず同じ語を英単語にする)
         let spellChecker: any EnglishLexicon = Bundle.main.resourceURL.map {
-            EnglishWordListLexicon(SpellCheckerLexicon(), words: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)))
+            EnglishWordListLexicon(SpellCheckerLexicon(), words: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)),
+                                   commonWords: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)))
         } ?? SpellCheckerLexicon()
         self.lexicon = EnglishTermLexicon(spellChecker, terms: englishTerms)
         self.candidatePanel = CandidatePanelController()

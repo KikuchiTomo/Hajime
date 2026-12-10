@@ -209,7 +209,8 @@ func run() -> Int32 {
     #endif
     // 英単語かどうかは，同梱の英単語の表でも答える(OS や入っている辞書によらず同じ語を英単語にする)
     let englishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName))
-    let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords), terms: englishTerms)
+    let commonEnglishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName))
+    let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, commonWords: commonEnglishWords), terms: englishTerms)
     // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(Zenzai があるときだけ．macOS の CompositionRoot と同じ)
     let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
     // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補の窓を入力位置に置けない入力欄(Wayland)の

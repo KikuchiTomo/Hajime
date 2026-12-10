@@ -54,6 +54,7 @@ Copy-Item (Join-Path $root 'data\usage\usage_dict_extra.tsv') $Output
 Copy-Item (Join-Path $root 'data\usage\usage_dict_words.tsv') $Output
 Copy-Item (Join-Path $root 'data\english\english-terms.txt') $Output
 Copy-Item (Join-Path $root 'data\english\english-words.txt') $Output
+Copy-Item (Join-Path $root 'data\english\common-words.txt') $Output
 Copy-Item (Join-Path $root 'data\palette\palette.tsv') $Output
 Copy-Item (Join-Path $root 'data\palette\emoji-synonyms.tsv') $Output
 Copy-Item (Join-Path $root 'data\palette\kanji.tsv') $Output
@@ -66,7 +67,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Output 'LICENSES\hajime-di
 Copy-Item (Join-Path $Dictionary 'NOTICE.md') (Join-Path $Output 'LICENSES\hajime-dictionary')
 Copy-Item (Join-Path $Dictionary 'LICENSES\*') (Join-Path $Output 'LICENSES\hajime-dictionary')
 
-$required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime-engine-host.exe', 'hajime-candidate-ui.exe', 'hajime-settings.exe', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv', 'english-terms.txt', 'english-words.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',
+$required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime-engine-host.exe', 'hajime-candidate-ui.exe', 'hajime-settings.exe', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv', 'english-terms.txt', 'english-words.txt', 'common-words.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',
     'llama.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-haswell.dll', 'Zenzai\zenz-v3.2-small-Q5_K_M.gguf', 'Zenzai\zenz-v3.2-xsmall-Q5_K_M.gguf',
     'Jinen\jinen-v2-small-Q5_K_M.gguf', 'Jinen\jinen-v2-xsmall-Q5_K_M.gguf', 'LICENSES\Apache-2.0.txt',
     'Dictionary\SHA256SUMS', 'Dictionary\louds\charID.chid', 'LICENSES\hajime-dictionary\NOTICE.md', 'LICENSES\hajime-dictionary\Mozc-LICENSE.txt', 'LICENSES\hajime-dictionary\mozcdic-ut-LICENSE.txt',
