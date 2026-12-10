@@ -17,7 +17,7 @@ enum Interactive {
             let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
             return InputSession(converter: SupplementedConverter(engine.makeSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
                                                                  englishTerms: terms),
-                                lexicon: EnglishTermLexicon(spellChecker, terms: terms), settings: store)
+                                lexicon: EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL)), terms: terms), settings: store)
         }
 
         print("ローマ字を打って Enter．空の行で終わります．例: kyouhaiitenkidesune / pthon / konnnitiha")

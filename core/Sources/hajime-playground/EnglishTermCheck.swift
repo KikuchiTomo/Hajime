@@ -10,6 +10,8 @@ import HajimePersistence
 enum EnglishTermCheck {
     /// リポジトリの頭から見た同梱の辞書
     static let bundledURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishTermFileName)
+    /// 同梱の英単語の表
+    static let bundledWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)
 
     /// 1 行に「語・読み・語の並び・もっともらしさ・候補の先頭 3 つ・英語の語が第 1 候補か」をタブで区切って出す
     static func run(file: String, engine: AzooKeyConverterEngine) throws {

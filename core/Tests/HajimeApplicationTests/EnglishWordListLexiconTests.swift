@@ -1,0 +1,41 @@
+import HajimeApplication
+import HajimeDomain
+import HajimeTestSupport
+import Testing
+
+@MainActor
+@Suite("同梱の英単語の表を足した英単語の辞書")
+struct EnglishWordListLexiconTests {
+    private final class Words: EnglishWordProviding {
+        var englishWords: EnglishWordList?
+        init(_ words: [String]?) {
+            englishWords = words.map { EnglishWordList(bytes: Array($0.sorted().joined(separator: "\n").utf8)) }
+        }
+    }
+
+    @Test("R-24: OS のスペルチェッカーが知らない語も，同梱の表にあれば英単語にする．綴りの誤りに近い語は OS のスペルチェッカーに聞く")
+    func union() {
+        let base = FakeLexicon(words: ["python"], suggestions: ["pthon": ["python"]])
+        let lexicon = EnglishWordListLexicon(base, words: Words(["colour"]))
+        #expect(lexicon.isWord("colour"))
+        #expect(lexicon.isWord("python"))
+        #expect(!lexicon.isWord("colr"))
+        #expect(lexicon.suggestions(for: "pthon") == ["python"])
+    }
+
+    @Test("R-24: 同梱の表を読めなければ，OS のスペルチェッカーだけで答える")
+    func withoutList() {
+        let lexicon = EnglishWordListLexicon(FakeLexicon(words: ["python"]), words: Words(nil))
+        #expect(lexicon.isWord("python"))
+        #expect(!lexicon.isWord("colour"))
+    }
+
+    @Test("R-02: OS のスペルチェッカーが使えなくても，同梱の表の語(「window」)を英単語にする")
+    func sessionUsesList() {
+        let words = Words(["window"])
+        let harness = Harness(wrapLexicon: { lexicon, _ in EnglishWordListLexicon(lexicon, words: words) })
+        harness.type("window")
+        harness.press(.enter)
+        #expect(harness.committed == "window")
+    }
+}

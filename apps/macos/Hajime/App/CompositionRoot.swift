@@ -60,7 +60,11 @@ final class CompositionRoot {
         let englishTerms = EnglishTerms(bundled: Bundle.main.resourceURL.map { EnglishTermFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishTermFileName)) },
                                         settings: settings)
         self.englishTerms = englishTerms
-        self.lexicon = EnglishTermLexicon(SpellCheckerLexicon(), terms: englishTerms)
+        // 英単語かどうかは，同梱の英単語の表でも答える(OS や入っている辞書によらず同じ語を英単語にする)
+        let spellChecker: any EnglishLexicon = Bundle.main.resourceURL.map {
+            EnglishWordListLexicon(SpellCheckerLexicon(), words: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)))
+        } ?? SpellCheckerLexicon()
+        self.lexicon = EnglishTermLexicon(spellChecker, terms: englishTerms)
         self.candidatePanel = CandidatePanelController()
         self.modeIndicator = ModeIndicatorController()
         self.note = NoteController()

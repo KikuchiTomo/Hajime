@@ -313,6 +313,8 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
   - 打ったままの候補(あぴ・アピ)は消さない．ユーザー辞書と取り込んだ辞書の語(他の IME から取り込んだものを含む)より前には出さない．カタカナを先に出す並べ替えのあとに並べる
 - 英単語として英字のまま確定させた語(「githubを使う」)は，辞書の書き方にした候補(「GitHubを使う」)を先に出す．大文字を含めて打った語は打ったとおりにする
 - 英単語の補正(R-02)でも辞書の語を英単語とみなし，補正した語を辞書の書き方にする(`EnglishTermLexicon`)．スペルチェッカーが知らない語(「claude」→ Claude)や，文の中の語(「chatgptwotukau」→ ChatGPTを使う)も英語にできる
+- 英単語かどうかは，OS のスペルチェッカー(macOS は NSSpellChecker，Windows は OS のスペルチェッカー，Linux は Hunspell)に加えて，同梱の英単語の表 `data/english/english-words.txt` でも答える(`EnglishWordListLexicon`)．OS のスペルチェッカーは OS と入っている辞書で知っている語が違い，Linux は Hunspell の辞書が入っていなければ 1 語も知らず，アメリカの辞書はイギリスの綴り(colour・organise)を知らないため．表は SCOWL の size 60(Hunspell の標準の英語の辞書と同じ大きさ)のアメリカとイギリスの綴りの，英字だけの約 9.3 万語(`tools/english/update-words.sh`)．バイトの順に並べ，語ごとの文字列を作らずに二分探索で引く(`EnglishWordList`)．大文字と小文字は Hunspell と同じに扱う(window は Window・WINDOW でも引け，Google は google では引けない)．綴りの誤りに近い語は，今までどおり OS のスペルチェッカーに聞く
+  - 2026-12-10 の確認(Linux，Zenzai small，Hunspell あり)．SCOWL の size 35 の小文字の語から無作為に選んだ 1500 語を打って Enter で確定し，打ったとおりの英単語になったのは，表を入れる前が 1401 語，入れたあとが 1446 語．日本語の 494 文で英字が混ざった文は 0 のまま．AJIMEE-Bench・Tatoeba・conversion-everyday・英単語を混ぜた文の結果は 1 行も変わらない
 - 同梱の辞書は `data/english/english-terms.txt`(1 行に 1 語)．利用者は設定で語を足せ，足した語は同梱の語より先に出す．足した語は同じ形のファイルに書き出し・読み込みできる(`RuleList.englishTerms`)
 - 設定: 「英語の語の辞書を使う」．既定はオン
 - 受け入れ条件: 「openai」と打つと OpenAI を見せ，一覧にはオペ内・オペないも並ぶ．「sora」の第 1 候補は空のままで，Sora が 2 番目に出る．オフにすると出ない
