@@ -3,6 +3,13 @@ extension RomajiTable {
     /// 促音(子音の重ね打ち)と「n」「nn」の扱いは Composition が行うので，ここには書かない．
     public static let standard = RomajiTable(entries: makeStandardEntries())
 
+    /// 表だけで決める表(Resolution.tableDriven)で，標準の表に足す行．Composition が標準の表で行っている扱いを行にしたもの．
+    /// - 子音の重ね打ちと「tc」は促音．重ねた子音は次のかなの頭として残す
+    /// - 「nn」は「ん」．「n」は，続くキーが「な行」「にゃ行」の綴りにならなければ「ん」(打ち切ったときも「ん」)
+    static let standardResolutionRows: [RomajiRule] =
+        "bcdfghjklmpqrstvwxyz".map { RomajiRule(keys: "\($0)\($0)", kana: "っ", next: String($0)) }
+        + [RomajiRule(keys: "tc", kana: "っ", next: "c"), RomajiRule(keys: "nn", kana: "ん"), RomajiRule(keys: "n", kana: "ん")]
+
     private static func makeStandardEntries() -> [String: String] {
         var table: [String: String] = [:]
         let vowels = ["a", "i", "u", "e", "o"]

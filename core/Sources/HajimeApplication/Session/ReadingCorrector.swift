@@ -72,9 +72,11 @@ final class ReadingCorrector {
     /// 打ち終えたとき(final)は，それも打ち間違いとして見直す
     private func reviewableRegion(of typed: Composition, final: Bool = false) -> Region? {
         guard let all = typed.rawKeys, let boundary = typed.boundaryAfterEnglish,
-            final || typed.pending.isEmpty || typed.pending == "n",
+            final || typed.isSettled,
             !(dismissedKeys.map(all.hasPrefix) ?? false) else { return nil }
-        // 「nn」のあとをな行で読んだところは綴り直す．訂正は打ったままの読みと比べるので，読みがそろっていないと直せない
+        // 「nn」のあとをな行で読んだところは綴り直す．訂正は打ったままの読みと比べるので，読みがそろっていないと直せない．
+        // 表だけで決めるローマ字の表(RomajiTable.Resolution.tableDriven)では綴り直せず nil になるので，見直さない
+        // (訂正は標準の綴りでキーを読むので，標準と違う綴りの表では打ったままの読みと比べられない)
         guard let keys = typed.spelledKeys(from: boundary.rawCount) else { return nil }
         // 読みはキーから作る．綴りを直した英単語を見せているとき(gakusri → がくscri)も，日本語として打った読みと比べるため
         let reading = KeyEditSearch.rawReading(of: keys)

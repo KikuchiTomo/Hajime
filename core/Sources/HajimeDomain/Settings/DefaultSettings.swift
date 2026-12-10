@@ -251,6 +251,15 @@ public enum DefaultSettings {
     /// 利用者が足すローマ字の綴りとかなの長さの上限と，足せる数
     public static let maximumRomajiKeysLength = 4
     public static let maximumRomajiKanaLength = 6
+    /// 「次の入力」を持つローマ字の表の行(入力・出力・次の入力)の長さの上限．
+    /// 入力は記号を組み合わせる綴りも書けるよう，利用者が足す綴り(maximumRomajiKeysLength)より長くする．
+    /// 出力は空でもよい(次の入力だけを持つ行)が，出力と次の入力の両方を空にはできない
+    public static let maximumRomajiInputLength = 8
+    public static let maximumRomajiOutputLength = 16
+    public static let maximumRomajiNextLength = 8
+    /// ローマ字の表の行が，新しいキーを打たずに続けて当たってよい回数の上限．
+    /// 「次の入力」がまた別の行に当たる連なりがこの回数で終わらない行は，終わらない繰り返しとみなして表に入れない
+    public static let maximumRomajiNextChainSteps = 64
     public static let maximumRomajiRules = 500
     /// キー設定の表の行の上限(R-17)．ひな形はどれも 150 行ほど
     public static let maximumKeymapEntries = 500

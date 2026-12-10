@@ -59,7 +59,7 @@ final class WordLanguageClassifier {
         guard !keys.isEmpty, keys.allSatisfy({ ($0.isASCII && $0.isLetter && $0.isLowercase) || $0 == "-" }) else { return nil }
         var composition = Composition()
         for key in keys { composition.insertRomaji(key) }
-        guard !composition.containsInvalidRomaji, composition.pending.isEmpty || composition.pending == "n" else { return nil }
+        guard !composition.containsInvalidRomaji, composition.isSettled else { return nil }
         return composition.conversionReading
     }
 
