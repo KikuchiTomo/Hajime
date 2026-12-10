@@ -72,8 +72,12 @@ public final class AzooKeyConverterEngine {
     ///   - dictionaryDirectory: かな漢字変換の辞書(louds/・cb/・p/・mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
+    /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
+    private let languageModel: CharacterNGramModel?
+
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
-                jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil) throws {
+                jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
+                languageModel: CharacterNGramModel? = nil) throws {
         // 辞書の場所を誤ると，エンジンは何も言わずに語の無い状態で動き，変換がほぼすべて読みのままになる．作る前に止める
         if let dictionaryDirectory {
             let charID = dictionaryDirectory.appendingPathComponent("louds/charID.chid", isDirectory: false)
@@ -85,6 +89,7 @@ public final class AzooKeyConverterEngine {
             attributes: [.posixPermissions: 0o700]
         )
         self.memoryDirectory = memoryDirectory
+        self.languageModel = languageModel
         self.versionString = versionString
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
@@ -562,9 +567,11 @@ public final class AzooKeyConverterEngine {
 
     /// - Parameter usesTypingModel: 打っている間の表示を求めるとき true．併用なら xsmall で求める
     /// - Parameter rightContext: 読みの後ろにある文字．検証木で文節を採点するときだけ渡す(変換には使わない)
+    /// - Parameter rescores: 文全体の候補を言語モデルで並べ直すか．文を変換するときだけ true にする．
+    ///   文節や語だけの変換は前後の文字が無く，もっともらしさ(plausibility)は辞書のコストの目盛りで境目を決めてあるので使わない
     fileprivate func options(leftContext: String?, rightContext: String? = nil, usesZenzai: Bool = true, usesTypingModel: Bool = false,
-                             candidateCount: Int = DefaultSettings.engineCandidateCount) -> ConvertRequestOptions {
-        ConvertRequestOptions(
+                             candidateCount: Int = DefaultSettings.engineCandidateCount, rescores: Bool = false) -> ConvertRequestOptions {
+        var options = ConvertRequestOptions(
             N_best: candidateCount,
             requireJapanesePrediction: .disabled,
             requireEnglishPrediction: .disabled,
@@ -582,6 +589,11 @@ public final class AzooKeyConverterEngine {
             zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
             metadata: .init(versionString: versionString)
         )
+        if rescores, let languageModel {
+            options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
+            options.candidateRescorer = { texts in texts.map { DefaultSettings.languageModelWeight * languageModel.logProbability(of: $0) } }
+        }
+        return options
     }
 }
 
@@ -735,7 +747,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var stages: [BackgroundConversion.Stage] = []
         // 併用のときと Zenzai が遅い環境では，先に速い変換を求めて出し，そのあとで Zenzai の変換を求める
         if !settledOnly, skipsZenzai || usesTypingModel {
-            var options = engine.options(leftContext: leftContext, usesZenzai: !skipsZenzai, usesTypingModel: usesTypingModel)
+            var options = engine.options(leftContext: leftContext, usesZenzai: !skipsZenzai, usesTypingModel: usesTypingModel, rescores: true)
             if learningSuspended { options.learningType = .nothing }
             stages.append(.init(stream: .typing, session: typingSessionID, options: options, key: Self.typingCacheKey(reading), usesZenzai: false,
                                 onlyIfLatest: false))
@@ -968,7 +980,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
         // 語の区切りだけを使うので，Zenzai・絵文字・特別な候補・打ち間違いの補正を使わない(plausibility と同じ軽い変換)
-        var options = engine.options(leftContext: nil, usesZenzai: false, candidateCount: 1)
+        var options = engine.options(leftContext: nil, usesZenzai: false, candidateCount: 1, rescores: true)
         options.textReplacer = .empty
         options.specialCandidateProviders = []
         options.typoCorrectionMode = .disabled
@@ -1452,7 +1464,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         if let cached = cache[reading] ?? cache[key] { return cached }
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        var options = engine.options(leftContext: leftContext, usesZenzai: !skipsZenzai, usesTypingModel: usesTypingModel)
+        var options = engine.options(leftContext: leftContext, usesZenzai: !skipsZenzai, usesTypingModel: usesTypingModel, rescores: true)
         if learningSuspended { options.learningType = .nothing }
         // azooKey は前に求めた読みからの差分で変換を進める．前の読みの続きでない読み(文節ごとの残りの読みなど)を
         // そのまま渡すと前の結果が混ざる(「ひとだ」→「非とだ」)ので，続きでなければ状態を捨ててから求める
