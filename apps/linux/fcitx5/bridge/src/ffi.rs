@@ -218,6 +218,7 @@ pub unsafe extern "C" fn hajime_bridge_key(
     number: u32,
     modifiers: u32,
     keypad: c_int,
+    scan: u32,
     field: *const HajimeContext,
 ) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -234,7 +235,14 @@ pub unsafe extern "C" fn hajime_bridge_key(
     };
     // SAFETY: 呼ぶ側の約束どおり
     let field = unsafe { context(field) };
-    c_int::from(bridge.key(self::display(display), key, modifiers, keypad != 0, field))
+    c_int::from(bridge.key(
+        self::display(display),
+        key,
+        modifiers,
+        keypad != 0,
+        u16::try_from(scan).ok().filter(|scan| *scan != 0),
+        field,
+    ))
 }
 
 /// # Safety
