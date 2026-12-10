@@ -2,7 +2,7 @@ import HajimeDomain
 import HajimePersistence
 import SwiftUI
 
-/// 左が重ならない決まりの一覧(補正の置き換え・直さない語・ローマ字)の扱い．RuleListEditor に設定の一覧をつなぐ
+/// 左が重ならない決まりの一覧(補正の置き換え・直さない語など)の扱い．ローマ字は 3 列なので RomajiPage で組み立てる．RuleListEditor に設定の一覧をつなぐ
 struct RuleListSpec<Rule> {
     let list: WritableKeyPath<HajimeDomain.Settings, [Rule]>
     let key: (Rule) -> String
@@ -52,12 +52,6 @@ struct RuleListSpec<Rule> {
             list: \.hiddenPredictions, key: { $0 }, value: { _ in "" }, make: { key, _ in key.trimmingCharacters(in: .whitespaces) },
             isValid: RuleListEditing.isValidHiddenPrediction, limit: DefaultSettings.maximumHiddenPredictions,
             invalidMessage: UIStrings.Choice.invalidHiddenPrediction, file: .hiddenPredictions)
-    }
-
-    static var romaji: RuleListSpec<RomajiRule> {
-        RuleListSpec<RomajiRule>(
-            list: \.customRomaji, key: \.keys, value: \.kana, make: RuleListEditing.romajiRule(keys:kana:), isValid: \.isValid,
-            limit: DefaultSettings.maximumRomajiRules, invalidMessage: UIStrings.Settings.invalidRomaji, file: .romaji)
     }
 }
 

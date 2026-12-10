@@ -787,6 +787,34 @@
       {
         "keys": "lla",
         "kana": "ゃあ"
+      },
+      {
+        "keys": "kk",
+        "kana": "っ",
+        "next": "k"
+      }
+    ],
+    "romajiTableRows": [
+      {
+        "keys": "a",
+        "kana": "あ"
+      },
+      {
+        "keys": "ka",
+        "kana": "か"
+      },
+      {
+        "keys": ";",
+        "kana": "っ"
+      },
+      {
+        "keys": "tt",
+        "kana": "っ",
+        "next": "t"
+      },
+      {
+        "keys": "nn",
+        "kana": "ん"
       }
     ],
     "correction": {

@@ -191,11 +191,12 @@ impl ListSpec {
         self.fields
             .iter()
             .map(|field| {
-                field
-                    .name
-                    .and_then(|name| element.get(name))
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
+                let value = field.name.and_then(|name| element.get(name));
+                match value {
+                    // 空でもよい欄は，空のとき設定のファイルに書かれない(ローマ字の「次の入力」)
+                    None if field.optional => Some(String::new()),
+                    value => value.and_then(Value::as_str).map(str::to_string),
+                }
             })
             .collect()
     }
@@ -558,6 +559,42 @@ impl ListSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 空でもよい欄は設定のファイルに無くても行にし_書き換えても落とさない() {
+        const FIELDS: &[Field] = &[
+            Field::named("keys", "入力", true),
+            Field::named("kana", "出力", false).optional(),
+            Field::named("next", "次の入力", false).optional(),
+        ];
+        let spec = ListSpec {
+            path: "customRomaji",
+            fields: FIELDS,
+            empty: "",
+            invalid: crate::strings::Text::Fixed(""),
+            lowercase: false,
+            exclusive_with: None,
+        };
+        let list = serde_json::json!([
+            {"keys": "wyi", "kana": "ゐ"},
+            {"keys": "tt", "kana": "っ", "next": "t"},
+        ]);
+        let items = spec.items(Some(&list));
+        assert_eq!(items[0], vec!["wyi", "ゐ", ""]);
+        assert_eq!(items[1], vec!["tt", "っ", "t"]);
+        // 出力だけを書き換えても「次の入力」は残る
+        let edited = spec
+            .replace_at(Some(&list), 1, &vec!["tt".into(), "ッ".into(), "t".into()])
+            .unwrap();
+        assert_eq!(
+            edited[1],
+            serde_json::json!({"keys": "tt", "kana": "ッ", "next": "t"})
+        );
+        // 名前の無い欄(必ず要る欄)が欠けた要素は行にしない
+        assert!(spec
+            .items(Some(&serde_json::json!([{"kana": "ゐ"}])))
+            .is_empty());
+    }
     use serde_json::json;
 
     const RULE_FIELDS: &[Field] = &[

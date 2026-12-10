@@ -211,14 +211,19 @@ final class SettingsModel: ObservableObject {
         return changed
     }
 
-    /// 決まりの一覧をファイル(「左<タブ>右」の行)から読み込む．一覧の決まりで設定に足し，足した数を知らせる
+    /// 決まりの一覧をファイル(「左<タブ>右」の行)から読み込む．一覧の決まりで設定に足し，足した数を知らせる．
+    /// ローマ字テーブルは置き換えるので，読み込んだ行と飛ばした行の数を知らせ，読み込めなかった理由も分けて知らせる
     func importRuleList(_ list: RuleList) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.plainText, .tabSeparatedText]
         panel.allowsMultipleSelection = false
         FilePanel.chooseOne(panel) { [self] url in
-            runFileTask(failure: UIStrings.Settings.importFailed, importsIntoSettings: true) { files throws(SettingsFileFailure) in
-                UIStrings.More.importedRules(try await files.importRuleList(list, from: url.path).added)
+            let isTable = list == .romajiTable
+            let reasons: [SettingsFileFailure: String] = isTable
+                ? [.empty: UIStrings.Settings.romajiTableImportEmpty, .tooLarge: UIStrings.Settings.ruleListTooLarge] : [:]
+            runFileTask(failure: UIStrings.Settings.importFailed, importsIntoSettings: true, reasons: reasons) { files throws(SettingsFileFailure) in
+                let counts = try await files.importRuleList(list, from: url.path)
+                return isTable ? UIStrings.Settings.romajiTableImported(counts.added, skipped: counts.skipped) : UIStrings.More.importedRules(counts.added)
             }
         }
     }
@@ -235,8 +240,9 @@ final class SettingsModel: ObservableObject {
     }
 
     /// ファイルの読み書きを頼み，終わったら結果を知らせる．
-    /// 読み込み(importsIntoSettings)で，読めたのに設定を保存できなかったときは，保存の失敗として知らせる
-    func runFileTask(failure: String, importsIntoSettings: Bool = false,
+    /// 読み込み(importsIntoSettings)で，読めたのに設定を保存できなかったときは，保存の失敗として知らせる．
+    /// reasons にある理由は，failure の代わりにその文で知らせる
+    func runFileTask(failure: String, importsIntoSettings: Bool = false, reasons: [SettingsFileFailure: String] = [:],
                      _ work: @escaping @MainActor (any SettingsFileHandling) async throws(SettingsFileFailure) -> String?) {
         guard let files else { return }
         Task {
@@ -244,7 +250,7 @@ final class SettingsModel: ObservableObject {
                 if let done = try await work(files) { message = done }
             } catch {
                 logger.error("ファイルを読み書きできませんでした: \(String(describing: error), privacy: .public)")
-                message = importsIntoSettings && error == .writeFailed ? UIStrings.Settings.saveFailed : failure
+                message = importsIntoSettings && error == .writeFailed ? UIStrings.Settings.saveFailed : reasons[error] ?? failure
             }
         }
     }

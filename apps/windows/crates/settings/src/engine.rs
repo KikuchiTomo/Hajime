@@ -53,8 +53,11 @@ impl std::fmt::Debug for WordRegistration {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileOutcome {
     Done,
-    /// 読み込んで足した件数
-    Imported(u32),
+    /// 読み込んで足した件数と，形が合わずに飛ばした件数(数えない読み込みでは 0)
+    Imported {
+        added: u32,
+        skipped: u32,
+    },
     Failed(FileFailure),
 }
 
@@ -97,7 +100,9 @@ impl<E: Engine> EngineStore<E> {
         match self.engine.request_file(task.request(path)) {
             None => Err(StoreError::Unavailable),
             Some(ResponseBody::Done) => Ok(FileOutcome::Done),
-            Some(ResponseBody::Imported { added, .. }) => Ok(FileOutcome::Imported(added)),
+            Some(ResponseBody::Imported { added, skipped }) => {
+                Ok(FileOutcome::Imported { added, skipped })
+            }
             Some(ResponseBody::FileFailed { reason }) => Ok(FileOutcome::Failed(reason)),
             Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
             Some(_) => Err(StoreError::Malformed),
@@ -450,12 +455,14 @@ fn import_request(list: DictionaryList, path: String, replacing: Option<String>)
 fn import_outcome(response: Option<ResponseBody>) -> Result<FileOutcome, StoreError> {
     match response {
         None => Err(StoreError::Unavailable),
-        Some(ResponseBody::DictionaryImported { dictionary }) => {
-            Ok(FileOutcome::Imported(dictionary.word_count))
-        }
-        Some(ResponseBody::AssociationImported { dictionary }) => {
-            Ok(FileOutcome::Imported(dictionary.group_count))
-        }
+        Some(ResponseBody::DictionaryImported { dictionary }) => Ok(FileOutcome::Imported {
+            added: dictionary.word_count,
+            skipped: 0,
+        }),
+        Some(ResponseBody::AssociationImported { dictionary }) => Ok(FileOutcome::Imported {
+            added: dictionary.group_count,
+            skipped: 0,
+        }),
         Some(ResponseBody::FileFailed { reason }) => Ok(FileOutcome::Failed(reason)),
         Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
         Some(_) => Err(StoreError::Malformed),
@@ -536,7 +543,10 @@ mod tests {
         let store = EngineStore::new(&engine);
         assert_eq!(
             store.run_file(task, "C:\\r.tsv".into()),
-            Ok(FileOutcome::Imported(3))
+            Ok(FileOutcome::Imported {
+                added: 3,
+                skipped: 1
+            })
         );
         assert_eq!(
             engine.requests.borrow()[0],
@@ -595,7 +605,10 @@ mod tests {
         let store = EngineStore::new(&engine);
         assert_eq!(
             store.import_dictionary(DictionaryList::Association, "C:\\a.txt".into(), None),
-            Ok(FileOutcome::Imported(7))
+            Ok(FileOutcome::Imported {
+                added: 7,
+                skipped: 0
+            })
         );
         assert_eq!(
             engine.requests.borrow()[0],
@@ -620,7 +633,13 @@ mod tests {
                 replacing: Some("b".into())
             }
         );
-        assert_eq!(*later.lock().unwrap(), Some(Ok(FileOutcome::Imported(7))));
+        assert_eq!(
+            *later.lock().unwrap(),
+            Some(Ok(FileOutcome::Imported {
+                added: 7,
+                skipped: 0
+            }))
+        );
         let engine = scripted(None);
         assert_eq!(
             EngineStore::new(&engine).import_dictionary(

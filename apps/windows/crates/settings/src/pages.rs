@@ -248,7 +248,8 @@ impl Page {
             ],
             Page::Appearance => vec![more::THEME, more::CUSTOM_THEMES, more::FONT],
             Page::Sync => vec![sync::FOLDER, sync::SCOPES, settings::DICTIONARY_TAB],
-            Page::Romaji | Page::Apps | Page::Usage | Page::Backup | Page::About => vec![],
+            Page::Romaji => vec![settings::ROMAJI_TABLE, settings::ROMAJI_NEXT],
+            Page::Apps | Page::Usage | Page::Backup | Page::About => vec![],
         }
     }
 
@@ -430,6 +431,7 @@ pub enum TryKind {
 pub enum LimitKind {
     CorrectionRules,
     RomajiRules,
+    RomajiTableRows,
     WordLanguageEntries,
     ProfileRules,
     UserDictionaryEntries,
@@ -445,6 +447,7 @@ impl LimitKind {
         match self {
             LimitKind::CorrectionRules => catalog.limits.correction_rules,
             LimitKind::RomajiRules => catalog.limits.romaji_rules,
+            LimitKind::RomajiTableRows => catalog.limits.romaji_table_rows,
             LimitKind::WordLanguageEntries => catalog.limits.word_language_entries,
             LimitKind::ProfileRules => catalog.limits.profile_rules,
             LimitKind::UserDictionaryEntries => catalog.limits.user_dictionary_entries,
@@ -487,6 +490,8 @@ pub enum Action {
     AddMissingKeys,
     /// キー設定のページを開く(パレットを開くキーを変えるとき)
     OpenKeys,
+    /// 使うローマ字テーブルを標準に戻す(カスタムのテーブルの行は残す)
+    UseStandardRomajiTable,
 }
 
 impl Action {
@@ -656,6 +661,7 @@ fn list_files(control: &Control) -> Option<ListFiles> {
     Some(match control {
         Control::List(spec, _) => match spec.path {
             "customRomaji" => ListFiles::rule_list(RuleList::Romaji),
+            ROMAJI_TABLE_ROWS => ListFiles::rule_list(RuleList::RomajiTable),
             "correction.rules" => ListFiles::rule_list(RuleList::CorrectionRules),
             "correction.exceptions" => ListFiles::rule_list(RuleList::Exceptions),
             "wordLanguage.englishWords" => ListFiles::rule_list(RuleList::EnglishWords),
@@ -1783,9 +1789,11 @@ const CORRECTION_RULE_FIELDS: &[Field] = &[
 ];
 const EXCEPTION_FIELDS: &[Field] = &[Field::text(features::EXCEPTION_PLACEHOLDER)];
 const HIDDEN_PREDICTION_FIELDS: &[Field] = &[Field::text(choice::HIDDEN_PREDICTION_PLACEHOLDER)];
+/// ローマ字の行(追加するルールとカスタムのテーブルで同じ)．「次の入力」だけの行があるので，出力は空でもよい
 const ROMAJI_FIELDS: &[Field] = &[
     Field::named("keys", settings::ROMAJI_KEYS, true),
-    Field::named("kana", settings::ROMAJI_KANA, false),
+    Field::named("kana", settings::ROMAJI_KANA, false).optional(),
+    Field::named("next", settings::ROMAJI_NEXT, false).optional(),
 ];
 const WORD_FIELDS: &[Field] = &[Field::text(features::WORD_PLACEHOLDER)];
 const ENGLISH_TERM_FIELDS: &[Field] =
@@ -2428,22 +2436,67 @@ fn files_inline(list: Row, _file: RuleList) -> Vec<Row> {
     vec![list]
 }
 
-/// ローマ字のページ(macOS の RomajiPage)．標準の表に重ねる綴り
+/// 使うローマ字テーブルの項目と値(RomajiTableChoice)，カスタムのテーブルの行の項目
+pub const ROMAJI_TABLE: &str = "romajiTable";
+pub const ROMAJI_TABLE_STANDARD: &str = "standard";
+const ROMAJI_TABLE_CUSTOM: &str = "custom";
+const ROMAJI_TABLE_ROWS: &str = "romajiTableRows";
+
+/// カスタムのテーブルの下のボタン(macOS の RomajiPage)
+const ROMAJI_TABLE_BUTTONS: &[(&str, Action)] = &[(
+    settings::ROMAJI_TABLE_USE_STANDARD,
+    Action::UseStandardRomajiTable,
+)];
+
+/// ローマ字のページ(macOS の RomajiPage)．使うテーブルを選び，標準なら追加するルール，カスタムならテーブルの行を編集する．
+/// どちらの一覧も 入力・出力・次の入力 の 3 列で，一覧の下の帯でファイルをインポート・エクスポートする
 fn romaji() -> Vec<Section> {
-    vec![Section::untitled(files_inline(
+    use crate::strings::{LimitedText, Text};
+    use Condition::Is;
+    let standard = || Is(ROMAJI_TABLE, ROMAJI_TABLE_STANDARD);
+    let custom = || Is(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM);
+    let list = |path, empty, invalid, limit| {
         Row::list(
             ListSpec {
-                path: "customRomaji",
+                path,
                 fields: ROMAJI_FIELDS,
-                empty: settings::ROMAJI_EMPTY,
-                invalid: crate::strings::Text::Limited(crate::strings::LimitedText::Romaji),
+                empty,
+                invalid: Text::Limited(invalid),
                 lowercase: false,
                 exclusive_with: None,
             },
-            LimitKind::RomajiRules,
-        ),
-        RuleList::Romaji,
-    ))]
+            limit,
+        )
+    };
+    vec![
+        Section::untitled(vec![
+            Row::choice(settings::ROMAJI_TABLE, ROMAJI_TABLE, options::ROMAJI_TABLES),
+            Row::note(settings::ROMAJI_TABLE_STANDARD_NOTE).visible_when(standard()),
+            Row::note(settings::ROMAJI_TABLE_CUSTOM_NOTE).visible_when(custom()),
+            // 注記は前の行の説明として出すので，カスタムの注意も選ぶ行に添える(ボタンの行には添えられない)
+            Row::note(settings::ROMAJI_TABLE_CAUTION).visible_when(custom()),
+        ]),
+        Section::untitled(files_inline(
+            list(
+                "customRomaji",
+                settings::ROMAJI_EMPTY,
+                LimitedText::Romaji,
+                LimitKind::RomajiRules,
+            )
+            .visible_when(standard()),
+            RuleList::Romaji,
+        )),
+        Section::untitled(vec![
+            list(
+                ROMAJI_TABLE_ROWS,
+                settings::ROMAJI_TABLE_EMPTY,
+                LimitedText::RomajiRow,
+                LimitKind::RomajiTableRows,
+            )
+            .visible_when(custom()),
+            Row::new("", "", Control::Buttons(ROMAJI_TABLE_BUTTONS)).visible_when(custom()),
+        ]),
+    ]
 }
 
 /// カスタムテーマの一覧の下のボタン(macOS の AppearancePage の HStack)
@@ -3006,7 +3059,7 @@ mod tests {
 
     #[test]
     fn 一覧のファイルのボタンは表の下の帯に置く() {
-        let romaji = &sections(Page::Romaji).unwrap()[0].rows;
+        let romaji = &sections(Page::Romaji).unwrap()[1].rows;
         assert_eq!(romaji.len(), 1);
         let buttons = romaji[0].control.list_buttons().unwrap();
         assert_eq!(
@@ -3017,6 +3070,57 @@ mod tests {
                 settings::EXPORT_DICTIONARY
             ]
         );
+    }
+
+    #[test]
+    fn ローマ字のページは選んだテーブルの一覧だけを出す() {
+        let page = sections(Page::Romaji).unwrap();
+        let choice = &page[0].rows[0];
+        assert_eq!(choice.path, ROMAJI_TABLE);
+        assert_eq!(choice.control, Control::Choice(options::ROMAJI_TABLES));
+        let shown = |row: &Row, table: &str| {
+            row.visible
+                .is_none_or(|condition| holds(condition, |_| table.to_string(), |_| false))
+        };
+        let lists = |table: &str| -> Vec<&'static str> {
+            page.iter()
+                .flat_map(|section| &section.rows)
+                .filter(|row| shown(row, table))
+                .filter_map(|row| row.control.list_spec().map(|spec| spec.path))
+                .collect()
+        };
+        assert_eq!(lists(ROMAJI_TABLE_STANDARD), vec!["customRomaji"]);
+        assert_eq!(lists(ROMAJI_TABLE_CUSTOM), vec![ROMAJI_TABLE_ROWS]);
+        // カスタムのテーブルは 入力・出力・次の入力 の 3 列で，テーブルのファイルを読み書きし，上限はテーブルの行の数
+        let table = &page[2].rows[0];
+        let Control::List(spec, limit) = &table.control else {
+            panic!("カスタムのテーブルは一覧");
+        };
+        assert_eq!(
+            table.control.table_columns(),
+            vec![
+                settings::ROMAJI_KEYS,
+                settings::ROMAJI_KANA,
+                settings::ROMAJI_NEXT
+            ]
+        );
+        assert_eq!(*limit, LimitKind::RomajiTableRows);
+        assert_eq!(
+            table.control.list_buttons().unwrap().files,
+            Some(ListFiles::rule_list(RuleList::RomajiTable))
+        );
+        // 出力と次の入力は空でも足せる(どちらも空の行はエンジンが断る)
+        assert!(spec.is_filled(&["tt".into(), String::new(), "t".into()]));
+        assert!(!spec.is_filled(&[String::new(), "っ".into(), String::new()]));
+        // 標準に戻すボタンと注意はカスタムのときだけ
+        let button = &page[2].rows[1];
+        assert_eq!(button.control, Control::Buttons(ROMAJI_TABLE_BUTTONS));
+        let caution = page[0].rows.last().unwrap();
+        assert_eq!(caution.title, settings::ROMAJI_TABLE_CAUTION);
+        for row in [button, caution] {
+            assert!(!shown(row, ROMAJI_TABLE_STANDARD));
+            assert!(shown(row, ROMAJI_TABLE_CUSTOM));
+        }
     }
 
     #[test]
