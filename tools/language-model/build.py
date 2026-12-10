@@ -1,7 +1,7 @@
 """文字 n-gram の言語モデルの表(core の CharacterNGramModel が読む HJLM1 形式)を作る．
 
 使い方:
-    python3 -I tools/language-model/build.py <出力> <文のファイル>… [--order 4] [--minimum-count 2] [--exclude <TSV>…]
+    python3 -I tools/language-model/build.py <出力> <文のファイル>… [--order 4] [--minimum-count 2] [--exclude <TSV>…] [--prune-every <文の数>]
 
 - 文のファイルは 1 行 1 文のテキスト(UTF-8)．「読み<TAB>文」の TSV なら 2 列目を使う
 - --exclude の TSV(読み<TAB>期待する変換．「|」区切りで複数)は評価に使う文．期待する変換と同じ文と，
@@ -9,6 +9,9 @@
 - 表には，長さ 1 から次数までの文字の並びごとに，条件付き確率の対数 log(回数 / 前の並びの回数) を入れる．
   長さ 3 以上の並びは --minimum-count 回より少ないものを捨てる．並びが表に無いときは，読む側が短い並びに下げて点を引く(stupid backoff)
 - 並びのキーは，並びの長さと UTF-8 のバイト列の FNV-1a(64 ビット)．core の CharacterNGramModel.hash と同じ計算
+
+- --prune-every を付けると，その数の文を読むごとに，1 回しか出ていない長さ 3 以上の並びを捨てる(メモリを抑える．
+  あとでもう一度出た並びは 1 から数え直すので，回数は少し小さくなる)
 
 学習に使う文はライセンスを確かめたものだけにし，表を配布するときは出典を THIRD_PARTY_NOTICES.md に書く．
 文の中身はどこにも送らない(このスクリプトは通信しない)．
@@ -48,6 +51,7 @@ def main():
     parser.add_argument("--order", type=int, default=4)
     parser.add_argument("--minimum-count", type=int, default=2)
     parser.add_argument("--exclude", nargs="*", default=[])
+    parser.add_argument("--prune-every", type=int, default=0)
     arguments = parser.parse_args()
     order = arguments.order
     if not 1 <= order <= 8:
@@ -76,6 +80,9 @@ def main():
             for length in range(1, order + 1):
                 counts[length][padded[position - length + 1:position + 1]] += 1
                 contexts[length][padded[position - length + 1:position]] += 1
+        if arguments.prune_every and sentence_count % arguments.prune_every == 0:
+            for length in range(3, order + 1):
+                counts[length] = collections.Counter({sequence: count for sequence, count in counts[length].items() if count > 1})
 
     total = sum(counts[1].values())
     table = {}
