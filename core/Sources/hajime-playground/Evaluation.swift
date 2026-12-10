@@ -357,7 +357,9 @@ enum Evaluation {
         let store = StaticSettings(settings)
         let spellChecker = languageEvaluationLexicon()
         let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
-        let lexicon: any EnglishLexicon = asApp ? EnglishTermLexicon(spellChecker, terms: terms) : spellChecker
+        let lexicon: any EnglishLexicon = asApp
+            ? EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL)), terms: terms)
+            : spellChecker
         var passed = 0
         for line in lines {
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)

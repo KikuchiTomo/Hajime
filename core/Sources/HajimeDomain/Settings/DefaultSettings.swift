@@ -664,6 +664,9 @@ public enum DefaultSettings {
     public static let bundledEnglishTermFileName = "english-terms.txt"
     /// 同梱の英語の語の辞書のファイルの大きさの上限．壊れた大きなファイルを読み込まないため
     public static let maximumEnglishTermFileBytes = 1024 * 1024
+    /// 同梱の英単語の表のファイルの名前(アプリの中・インストール先に置く)と，大きさの上限
+    public static let bundledEnglishWordFileName = "english-words.txt"
+    public static let maximumEnglishWordFileBytes = 4 * 1024 * 1024
     /// 設定の画面で項目名の横に出す，その設定で出る候補の見本(打った文字と候補)．説明の文の代わりに見本で違いを見せる．
     /// どれも本物のエンジンで実際にその候補が出ることを SettingsExampleTests で確かめる(Windows の strings.rs の同じ名前の見本も同じ値．make check で比べる)
     public static let emojiConversionExample = (reading: "びーる", candidate: "🍺")

@@ -273,6 +273,13 @@ public protocol EnglishTermProviding: AnyObject {
     var englishTerms: EnglishTermDictionary? { get }
 }
 
+/// 同梱の英単語の表を渡すポート(R-24)．表は端末の中にあり，通信しない
+@MainActor
+public protocol EnglishWordProviding: AnyObject {
+    /// 同梱の英単語の表．読めなければ nil(OS のスペルチェッカーだけを使う)
+    var englishWords: EnglishWordList? { get }
+}
+
 /// 読みから絵文字を引くポート(「なく」→ 😢)．表は端末の中にあり，通信しない
 @MainActor
 public protocol EmojiLooking: AnyObject {

@@ -1,0 +1,39 @@
+import HajimeDomain
+import Testing
+
+@Suite("同梱の英単語の表")
+struct EnglishWordListTests {
+    private let list = EnglishWordList(bytes: Array("# 注記\nGoogle\nNASA\ncolour\nwindow\nwindows\n".utf8))
+
+    @Test("R-24: 表の語を引ける．表に無い語と，語の途中までは引けない")
+    func contains() {
+        #expect(list.count == 5)
+        #expect(list.contains("window"))
+        #expect(list.contains("windows"))
+        #expect(list.contains("colour"))
+        #expect(!list.contains("windo"))
+        #expect(!list.contains("windowsx"))
+        #expect(!list.contains("注記"))
+        #expect(!list.contains(""))
+    }
+
+    @Test("R-24: 小文字の語は先頭を大文字にしても，すべて大文字でも引ける．固有名詞は小文字では引けない")
+    func letterCase() {
+        #expect(list.contains("Window"))
+        #expect(list.contains("WINDOW"))
+        #expect(!list.contains("wINDOW"))
+        #expect(list.contains("Google"))
+        #expect(list.contains("GOOGLE"))
+        #expect(!list.contains("google"))
+        #expect(list.contains("NASA"))
+        #expect(!list.contains("Nasa"))
+        #expect(!list.contains("nasa"))
+    }
+
+    @Test("R-24: 空の表と，末尾に改行の無い表")
+    func edges() {
+        #expect(EnglishWordList(bytes: []).isEmpty)
+        #expect(EnglishWordList(bytes: Array("# 注記だけ\n".utf8)).isEmpty)
+        #expect(EnglishWordList(bytes: Array("apple\nbanana".utf8)).contains("banana"))
+    }
+}
