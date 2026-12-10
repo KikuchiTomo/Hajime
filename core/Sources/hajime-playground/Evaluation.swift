@@ -383,7 +383,7 @@ enum Evaluation {
                 for action in result.actions {
                     if case .commit(let value) = action { text += value }
                     if case .setMarkedText(let value) = action { marked = value.text }
-                    if case .showCandidates(let panel) = action { listed = panel.entries.prefix(3).map(\.text) }
+                    if case .showCandidates(let panel) = action { listed = panel.entries.prefix(CommandLine.arguments.contains("--shows-more") ? 6 : 3).map(\.text) }
                 }
                 if !result.handled { text += typed }
             }
