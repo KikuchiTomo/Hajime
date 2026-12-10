@@ -1191,6 +1191,8 @@ pub mod sync {
     pub const FIELD_LABELS: &[(&str, &str)] = &[
         ("inputStyle", "入力方式"),
         ("customRomaji", "ローマ字"),
+        ("romajiTable", "使用するローマ字の表"),
+        ("romajiTableRows", "カスタムのローマ字の表"),
         ("liveConversion", "ライブ変換"),
         ("englishInputLiveConversion", "英字入力のライブ変換"),
         ("wordLanguage", "英語と日本語"),

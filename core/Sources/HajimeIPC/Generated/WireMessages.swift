@@ -567,6 +567,7 @@ public enum WireRuleList: String, Sendable, Equatable, Codable, CaseIterable {
     case englishWords
     case japaneseWords
     case romaji
+    case romajiTable
     case symbolSequences
     case symbolReadings
     case englishTerms

@@ -29,6 +29,30 @@ struct RuleListFileTests {
         #expect(try RuleListFile.read(from: url) == [.init(key: "teh", value: "the"), .init(key: "python", value: ""), .init(key: "a b", value: "c d")])
     }
 
+    @Test("ローマ字の表は 3 列目(次の入力)も読む．出力が空で次の入力だけの行，BOM，CRLF も読める")
+    func parseNextColumn() {
+        let text = "\u{FEFF}# 入力\t出力\t次の入力\r\ntt\tっ\tt\r\n;\tっ\r\nq\t\tk\tメモ\r\n\r\n# 終わり\r\n"
+        #expect(RuleListFile.parse(text, readsNext: true) == [
+            RuleListFile.Row(key: "tt", value: "っ", next: "t"),
+            RuleListFile.Row(key: ";", value: "っ"),
+            RuleListFile.Row(key: "q", value: "", next: "k"),
+        ])
+        // 3 列目を読まない一覧では，これまでどおり 2 列だけ
+        #expect(RuleListFile.parse(text).map(\.next) == ["", "", ""])
+        #expect(RuleListFile.parse(text).map(\.key) == ["tt", ";", "q"])
+    }
+
+    @Test("次の入力は，あるときだけ 3 列目に書く．読み戻すと同じになる")
+    func roundTripNextColumn() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-rules-\(UUID().uuidString).tsv")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let rows: [RuleListFile.Row] = [.init(key: "tt", value: "っ", next: "t"), .init(key: ";", value: "っ"), .init(key: "q", value: "", next: "k")]
+        try RuleListFile.write(rows, to: url)
+        #expect(try String(contentsOf: url, encoding: .utf8) == "tt\tっ\tt\n;\tっ\nq\t\tk\n")
+        #expect(try RuleListFile.read(from: url, readsNext: true) == rows)
+        #expect(try RuleListFile.read(from: url).map(\.next) == ["", "", ""])
+    }
+
     @Test("大きすぎるファイルは読まない")
     func tooLarge() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-rules-\(UUID().uuidString).tsv")

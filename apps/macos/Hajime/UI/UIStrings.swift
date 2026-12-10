@@ -1329,6 +1329,8 @@ extension UIStrings {
         /// 設定の画面の項目と同じ名前にする
         private static let fieldLabels: [String: String] = [
             "inputStyle": Choice.inputStyle, "customRomaji": Settings.romajiTab, "liveConversion": Menu.liveConversion,
+            // ローマ字の表の選択とカスタムの表．設定の画面の部品は次の PR で足すので，名前はここに書く
+            "romajiTable": "使用するローマ字の表", "romajiTableRows": "カスタムのローマ字の表",
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
             "spaceWidth": UIStrings.Settings.spaceWidth, "numberWidth": UIStrings.Settings.numberWidth,

@@ -439,6 +439,7 @@ pub enum RuleList {
     EnglishWords,
     JapaneseWords,
     Romaji,
+    RomajiTable,
     SymbolSequences,
     SymbolReadings,
     EnglishTerms,

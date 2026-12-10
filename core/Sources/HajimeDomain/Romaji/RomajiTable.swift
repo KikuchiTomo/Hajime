@@ -14,24 +14,40 @@ public struct RomajiTable: Sendable {
     public let resolution: Resolution
     /// 形が合わない，または新しいキーを打たずに当たり続けるために表に入れなかった行の数
     public let rejectedRowCount: Int
+    /// 行だけで作った表か(RomajiTable(rows:))．標準の綴りが入っていないので，打ったキーを標準の綴りとして読み直す機能
+    /// (英単語の見分けなど)は，この表では働かせない
+    public let isCustom: Bool
     /// どれかのキーの途中になっている並び(「ky」「ts」など)
     let prefixes: Set<String>
     let longestKey: Int
 
     public init(entries: [String: String]) {
-        self.init(entries: entries, nexts: [:], resolution: .legacy, rejectedRowCount: 0)
+        self.init(entries: entries, nexts: [:], resolution: .legacy, rejectedRowCount: 0, isCustom: false)
     }
 
     /// 行だけで作る表．標準の綴りは入らない．同じ入力の行は後ろのものを使う
     public init(rows: [RomajiRule]) {
-        self = RomajiTable.tableDriven(base: [], rows: rows, isValid: \.isValidRow)
+        self = RomajiTable.tableDriven(base: [], rows: rows, isValid: \.isValidRow, isCustom: true)
     }
 
-    private init(entries: [String: String], nexts: [String: String], resolution: Resolution, rejectedRowCount: Int) {
+    /// 設定で選んだ表．標準(standard)は，標準の表に利用者が足した綴り(additions)を重ねる．
+    /// カスタム(custom)は rows だけで作り，additions は使わない．使える行が 1 つも無ければ標準の表にする(何も打てなくなるため)
+    public static func selected(_ choice: RomajiTableChoice, rows: [RomajiRule], additions: [RomajiRule]) -> RomajiTable {
+        switch choice {
+        case .standard:
+            return standard(adding: additions)
+        case .custom:
+            let table = RomajiTable(rows: rows)
+            return table.entries.isEmpty ? standard(adding: additions) : table
+        }
+    }
+
+    private init(entries: [String: String], nexts: [String: String], resolution: Resolution, rejectedRowCount: Int, isCustom: Bool) {
         self.entries = entries
         self.nexts = nexts
         self.resolution = resolution
         self.rejectedRowCount = rejectedRowCount
+        self.isCustom = isCustom
         var prefixes = Set<String>()
         for key in entries.keys {
             var prefix = ""
@@ -55,11 +71,11 @@ public struct RomajiTable: Sendable {
             return RomajiTable(entries: entries)
         }
         let base = RomajiTable.standard.entries.map { RomajiRule(keys: $0.key, kana: $0.value) } + standardResolutionRows
-        return tableDriven(base: base, rows: rules, isValid: \.isValid)
+        return tableDriven(base: base, rows: rules, isValid: \.isValid, isCustom: false)
     }
 
     /// base(確かめ済みの行)に rows を重ねた，表だけで決める表．形が合わない行と，当たり続ける行は入れずに数える
-    private static func tableDriven(base: [RomajiRule], rows: [RomajiRule], isValid: (RomajiRule) -> Bool) -> RomajiTable {
+    private static func tableDriven(base: [RomajiRule], rows: [RomajiRule], isValid: (RomajiRule) -> Bool, isCustom: Bool) -> RomajiTable {
         var accepted = rows.filter(isValid)
         var rejected = rows.count - accepted.count
         while true {
@@ -80,7 +96,7 @@ public struct RomajiTable: Sendable {
                 kept.remove(at: last)
             }
             guard kept.count < accepted.count else {
-                return RomajiTable(entries: entries, nexts: nexts, resolution: .tableDriven, rejectedRowCount: rejected)
+                return RomajiTable(entries: entries, nexts: nexts, resolution: .tableDriven, rejectedRowCount: rejected, isCustom: isCustom)
             }
             rejected += accepted.count - kept.count
             accepted = kept
@@ -121,6 +137,11 @@ public struct RomajiTable: Sendable {
         prefixes.contains(sequence)
     }
 
+    /// sequence が，どれかの行の入力そのものか，その途中か
+    func startsEntry(_ sequence: String) -> Bool {
+        entries[sequence] != nil || prefixes.contains(sequence)
+    }
+
     /// sequence の頭に当たる綴りのうち，いちばん長いものの長さとかな．excludingWhole なら sequence 全体に当たる綴りは除く
     func longestMatch(atHeadOf sequence: String, excludingWhole: Bool) -> (length: Int, output: String)? {
         Self.longestMatch(atHeadOf: sequence, in: entries, longestKey: longestKey, excludingWhole: excludingWhole)
@@ -143,6 +164,14 @@ public struct RomajiTable: Sendable {
         }
         return (reading, isWhollyRead)
     }
+}
+
+/// 使うローマ字の表(設定)．値は設定のファイルに書く名前．あとから用意した表(プリセット)を case として足せる
+public enum RomajiTableChoice: String, Sendable, Equatable, Codable, CaseIterable {
+    /// 標準の表に，利用者が足した綴り(Settings.customRomaji)を重ねる
+    case standard
+    /// 利用者が取り込んだ表(Settings.romajiTableRows)だけを使う
+    case custom
 }
 
 /// ローマ字の表の 1 行．利用者が足したローマ字の綴り(「wyi」→「ゐ」など)と，取り込んだ表の行に使う．

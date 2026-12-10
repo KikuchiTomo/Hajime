@@ -190,6 +190,7 @@ extension RuleList {
         case .englishWords: self = .englishWords
         case .japaneseWords: self = .japaneseWords
         case .romaji: self = .romaji
+        case .romajiTable: self = .romajiTable
         case .symbolSequences: self = .symbolSequences
         case .symbolReadings: self = .symbolReadings
         case .englishTerms: self = .englishTerms

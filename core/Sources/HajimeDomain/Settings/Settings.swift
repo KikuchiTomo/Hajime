@@ -8,6 +8,10 @@ public struct Settings: Sendable, Equatable {
     public var keyboardLayout = KeyboardLayout.system
     /// 利用者が足したローマ字の綴り．標準の表に重ねる
     public var customRomaji: [RomajiRule] = []
+    /// 使うローマ字の表．カスタムを選んでも，romajiTableRows に使える行が無ければ標準の表を使う(RomajiTable.selected)
+    public var romajiTable = RomajiTableChoice.standard
+    /// 利用者が取り込んだローマ字の表(カスタムの表)の行．標準を選んでいるあいだも残す
+    public var romajiTableRows: [RomajiRule] = []
     /// ライブ変換(R-01)
     public var liveConversion = true
     /// 英字入力で，ローマ字として読める語を日本語にして見せる(英字入力のライブ変換．R-05)
@@ -357,6 +361,7 @@ public struct Settings: Sendable, Equatable {
         commands = Array(commands.filter { $0.isValid && commandIDs.insert($0.id).inserted }.prefix(DefaultSettings.maximumCommands))
         var terms = Set<String>()
         englishTerms = Array(englishTerms.filter { EnglishTermDictionary.isValidTerm($0) && terms.insert($0).inserted }.prefix(DefaultSettings.maximumEnglishTerms))
+        romajiTableRows = Array(romajiTableRows.filter(\.isValidRow).prefix(DefaultSettings.maximumRomajiTableRows))
         keymap.clampToValidRanges()
         wordLanguage.clampToValidRanges()
     }
@@ -444,7 +449,7 @@ extension Settings: Codable {
     public static var fieldNames: Set<String> { Set(CodingKeys.allCases.map(\.rawValue)) }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
+        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
@@ -488,6 +493,8 @@ extension Settings: Codable {
         read(.inputStyle, into: \.inputStyle)
         read(.keyboardLayout, into: \.keyboardLayout)
         readList(.customRomaji, into: \.customRomaji)
+        read(.romajiTable, into: \.romajiTable)
+        readList(.romajiTableRows, into: \.romajiTableRows)
         read(.liveConversion, into: \.liveConversion)
         read(.englishInputLiveConversion, into: \.englishInputLiveConversion)
         read(.wordLanguage, into: \.wordLanguage)
@@ -642,6 +649,8 @@ extension Settings: Codable {
         try container.encode(inputStyle, forKey: .inputStyle)
         try container.encode(keyboardLayout, forKey: .keyboardLayout)
         try container.encode(customRomaji, forKey: .customRomaji)
+        try container.encode(romajiTable, forKey: .romajiTable)
+        try container.encode(romajiTableRows, forKey: .romajiTableRows)
         try container.encode(liveConversion, forKey: .liveConversion)
         try container.encode(englishInputLiveConversion, forKey: .englishInputLiveConversion)
         try container.encode(wordLanguage, forKey: .wordLanguage)

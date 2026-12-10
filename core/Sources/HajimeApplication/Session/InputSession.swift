@@ -35,8 +35,8 @@ public final class InputSession {
     /// 今の入力先のプロファイル(最後に受けたキーの文脈)．表示の決まり(R-06 のライブ変換を控えめにする)に使う
     private var profile = AppProfile.standard
     private var composition = Composition()
-    /// ローマ字の表．利用者が足した綴りが変わったときだけ作り直す
-    private var romajiTable: (rules: [RomajiRule], table: RomajiTable) = ([], .standard)
+    /// ローマ字の表．使う表の選択・カスタムの表の行・利用者が足した綴りが変わったときだけ作り直す
+    private var romajiTable: (choice: RomajiTableChoice, rows: [RomajiRule], rules: [RomajiRule], table: RomajiTable) = (.standard, [], [], .standard)
     /// 記号をまとめる決まり．利用者の変えた決まりが変わったときだけ作り直す
     private var symbolSequences: (rules: [SymbolRule], set: SymbolSequenceSet) = ([], .standard)
     private var phase: Phase = .composing
@@ -1394,7 +1394,7 @@ public final class InputSession {
                 setLeftContext(context.precedingText)
                 converter.setApplication(context.applicationID)
             }
-            composition = newComposition()
+            composition = newCompositionForEnglishInput()
             let resolver = NasalReadingResolver(converter: converter)
             for key in keys {
                 composition.insertRomaji(key)
@@ -1507,6 +1507,16 @@ public final class InputSession {
         return item.text(skinTone: usage.usage.effectiveSkinTone(for: item.text))
     }
 
+    /// 数字と記号(英大文字を除く ASCII の図形文字)を，表だけで決めるローマ字の表の行として読むか．
+    /// 打ちかけにそのキーを続けた並びか，そのキーだけの並びが，表の行の入力かその途中になるときに読む(Composition.readsAsRomajiByTable)．
+    /// 表の行は句読点・記号・数字の幅の設定より先に使うが，前の文字で意味が決まるもの(英数字のあとのハイフン，数字のあとの小数点と桁区切り)は
+    /// 設定のままにする(「3.14」の「.」を表の「。」にしない)．これまでの標準の表では常に false
+    private func readsAsRomajiByTable(_ character: Character, hyphen: String?, after previous: Character?) -> Bool {
+        guard let value = character.asciiValue, (0x21...0x7E).contains(value), !character.isLetter, hyphen == nil,
+              composition.readsAsRomajiByTable(character) else { return false }
+        return SymbolTable.numberSeparator(for: character, after: previous, settings: settings.current) == nil
+    }
+
     private func insertComposedCharacter(_ character: Character, context: InputContext) -> KeyResult {
         var actions: [ClientAction] = []
         if case .selecting = phase, let number = numberKey(character) {
@@ -1545,18 +1555,25 @@ public final class InputSession {
                 || (character == "-" && hyphen == nil)
                 || (character == "'" && composition.pending == "n")
                 // 「z.」→「…」，「z[」→「『」など，z と組み合わせる記号
-                || (composition.pending == "z" && Self.zSymbolKeys.contains(character)))
+                || (composition.pending == "z" && Self.zSymbolKeys.contains(character))
+                || readsAsRomajiByTable(character, hyphen: hyphen, after: previous))
         if isRomaji {
             if let typed = typedBeforeEnglishWord {
                 // 打鍵が止まったときに英単語にした読みは，語がまだ続いていたので打ったままに戻す
                 composition = typed
                 readingCorrector.forgetReview()
             }
+            let kanaCount = composition.kana.count
             composition.insertRomaji(character)
             resolveNasalReading(waits: false)
             readingCorrector.didType(character)
             if corrector.active != nil, corrector.handleFollowingRomaji(in: &composition) == .waiting {
                 return KeyResult(handled: true, actions: actions + render(context: context))
+            }
+            // カスタムの表の行で句読点が入ったときも，句読点まで確定する設定に従う(標準の表では，句読点はローマ字として打たない)
+            if composition.usesCustomRomajiTable, composition.pending.isEmpty, composition.kana.count > kanaCount,
+               let last = composition.kana.last, SymbolTable.commitsComposition(after: String(last), settings: settings.current) {
+                return KeyResult(handled: true, actions: actions + commitAll())
             }
         } else if character.isASCII && (character.isLetter || character.isNumber || (alphabetRun && character == "-")) || hyphen != nil {
             // 英単語に続けて打った大文字と数字は識別子の続き(「userName」「v2」)なので，綴りを直さず打ったとおりにする(R-06)
@@ -2106,13 +2123,26 @@ public final class InputSession {
         return CandidateReranking.reranked(candidates, adding: additions, readingCount: reading.count) { table[$0] ?? nil }
     }
 
-    /// 空の読み．利用者が足したローマ字の綴りを使う
+    /// 空の読み．設定で選んだローマ字の表(標準の表に利用者が足した綴りを重ねたものか，カスタムの表)を使う
     private func newComposition() -> Composition {
-        let rules = settings.current.customRomaji
-        if rules != romajiTable.rules { romajiTable = (rules, RomajiTable.standard(adding: rules)) }
-        let symbolRules = settings.current.symbolRules
+        let current = settings.current
+        // 使っていない側の一覧は比べない(標準を選んでいるあいだ，カスタムの表の行は読みに関わらない)
+        let rows = current.romajiTable == .custom ? current.romajiTableRows : []
+        if current.romajiTable != romajiTable.choice || rows != romajiTable.rows || current.customRomaji != romajiTable.rules {
+            romajiTable = (current.romajiTable, rows, current.customRomaji,
+                           RomajiTable.selected(current.romajiTable, rows: rows, additions: current.customRomaji))
+        }
+        let symbolRules = current.symbolRules
         if symbolRules != symbolSequences.rules { symbolSequences = (symbolRules, SymbolSequenceSet(rules: symbolRules)) }
         return Composition(table: romajiTable.table, symbolSequences: symbolSequences.set)
+    }
+
+    /// 英字入力で打った英字を日本語の読みにするときの，空の読み．英字入力は打った英字を標準の綴りで読んで日本語かを見分ける
+    /// (WordLanguageClassifier)ので，カスタムの表を使っているときも，読みにするときは標準の表で読む．見分けた読みと変換する読みをそろえるため
+    private func newCompositionForEnglishInput() -> Composition {
+        let composition = newComposition()
+        guard composition.usesCustomRomajiTable else { return composition }
+        return Composition(table: RomajiTable.standard(adding: settings.current.customRomaji), symbolSequences: symbolSequences.set)
     }
 
     private func reset() -> [ClientAction] {

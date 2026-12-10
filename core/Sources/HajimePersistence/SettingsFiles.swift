@@ -166,7 +166,9 @@ public final class SettingsFiles: SettingsFileHandling {
 
     public func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int) {
         let source = try Self.url(path)
-        let rows = try await Self.read { try RuleListFile.read(from: source) }
+        let rows = try await Self.read { try RuleListFile.read(from: source, readsNext: list.hasNextColumn) }
+        // ローマ字の表は置き換えるので，使える行が 1 つも無いファイルでは今の表を残して断る
+        if list == .romajiTable, RuleList.romajiTableRows(from: rows).isEmpty { throw .empty }
         var added = 0
         try apply { added = list.merge(rows, into: &$0) }
         return (added, rows.count - added)
