@@ -619,6 +619,12 @@ https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/language-model-v0.
 - 日本語版 Wikipedia(https://ja.wikipedia.org/)の 2023 年 11 月 1 日のダンプの 1,000,000 文．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 - Tatoeba(https://tatoeba.org/)の日本語の 80,772 文．Tatoeba の投稿者．CC BY 2.0 FR(https://creativecommons.org/licenses/by/2.0/fr/)
 
+## AZIK(拡張ローマ字入力．ローマ字テーブルのプリセット)
+
+考案: 木村 清
+http://hp.vector.co.jp/authors/VA002116/azik/azikinfo.htm
+ローマ字テーブルの「AZIK」の表(core/Sources/HajimeDomain/Romaji/RomajiTable+AZIK.swift)は，作者が公開している「拡張ローマ字入力 AZIK 総合解説書」の仕様を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
 ## llama.cpp
 
 https://github.com/ggml-org/llama.cpp

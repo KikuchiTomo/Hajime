@@ -48,6 +48,13 @@ public enum SymbolTable {
         return width == .fullwidth ? KanaWidth.fullwidthASCII(from: String(character)) : String(character)
     }
 
+    /// 数字のあとに打った「/」「:」か(設定 numberSeparators がオンのとき)．続けて数字を打つと日付・時刻の区切りになる
+    /// (separatorBetweenDigits)ので，ローマ字の表に同じキーの行(AZIK の「:」→「ー」)があっても，表より先にこちらを使う
+    public static func mayJoinDigits(_ character: Character, after previous: Character?, settings: Settings) -> Bool {
+        guard settings.numberSeparators, character == "/" || character == ":", let previous else { return false }
+        return digitWidth(previous) != nil
+    }
+
     /// 数字のあいだの「/」「:」(日付・時刻・分数．「2026/09/30」「12:30」「1/2」)．数字のあとに打った「/」「:」は，続く文字が決まるまで
     /// いつもの記号(・や：)にしておき，続けて数字を打ったら，前の数字と同じ幅の「/」「:」に置き換える(数字が続かなければそのまま)．
     /// - Parameter tail: 読みの末尾の 2 文字(数字と，そのあとに打った記号)

@@ -1,18 +1,26 @@
 import HajimeDomain
 import SwiftUI
 
-/// ローマ字テーブル(R-05)．標準のテーブルに追加するルールか，インポートしたカスタムのテーブルを編集する
+/// ローマ字テーブル(R-05)．標準か AZIK のテーブルに追加するルールか，インポートしたカスタムのテーブルを編集する
 struct RomajiPage: View {
     @ObservedObject var model: SettingsModel
 
     private var isCustom: Bool { model.settings.romajiTable == .custom }
+
+    private var note: String {
+        switch model.settings.romajiTable {
+        case .standard: UIStrings.Settings.romajiTableStandardNote
+        case .azik: UIStrings.Settings.romajiTableAZIKNote
+        case .custom: UIStrings.Settings.romajiTableCustomNote
+        }
+    }
 
     var body: some View {
         Form {
             Section {
                 ResettablePicker(model: model, title: UIStrings.Settings.romajiTable, keyPath: \.romajiTable, label: UIStrings.Settings.label(for:))
             } footer: {
-                Text(isCustom ? UIStrings.Settings.romajiTableCustomNote : UIStrings.Settings.romajiTableStandardNote)
+                Text(note)
                     .font(.caption).foregroundStyle(.secondary)
             }
             // 入力欄の書きかけを 2 つの一覧で混ぜないよう，一覧ごとに別の部品にする

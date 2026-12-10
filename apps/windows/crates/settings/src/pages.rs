@@ -2439,6 +2439,7 @@ fn files_inline(list: Row, _file: RuleList) -> Vec<Row> {
 /// 使うローマ字テーブルの項目と値(RomajiTableChoice)，カスタムのテーブルの行の項目
 pub const ROMAJI_TABLE: &str = "romajiTable";
 pub const ROMAJI_TABLE_STANDARD: &str = "standard";
+const ROMAJI_TABLE_AZIK: &str = "azik";
 const ROMAJI_TABLE_CUSTOM: &str = "custom";
 const ROMAJI_TABLE_ROWS: &str = "romajiTableRows";
 
@@ -2448,12 +2449,13 @@ const ROMAJI_TABLE_BUTTONS: &[(&str, Action)] = &[(
     Action::UseStandardRomajiTable,
 )];
 
-/// ローマ字のページ(macOS の RomajiPage)．使うテーブルを選び，標準なら追加するルール，カスタムならテーブルの行を編集する．
+/// ローマ字のページ(macOS の RomajiPage)．使うテーブルを選び，標準と AZIK なら追加するルール，カスタムならテーブルの行を編集する．
 /// どちらの一覧も 入力・出力・次の入力 の 3 列で，一覧の下の帯でファイルをインポート・エクスポートする
 fn romaji() -> Vec<Section> {
     use crate::strings::{LimitedText, Text};
     use Condition::Is;
     let standard = || Is(ROMAJI_TABLE, ROMAJI_TABLE_STANDARD);
+    let azik = || Is(ROMAJI_TABLE, ROMAJI_TABLE_AZIK);
     let custom = || Is(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM);
     let list = |path, empty, invalid, limit| {
         Row::list(
@@ -2472,6 +2474,7 @@ fn romaji() -> Vec<Section> {
         Section::untitled(vec![
             Row::choice(settings::ROMAJI_TABLE, ROMAJI_TABLE, options::ROMAJI_TABLES),
             Row::note(settings::ROMAJI_TABLE_STANDARD_NOTE).visible_when(standard()),
+            Row::note(settings::ROMAJI_TABLE_AZIK_NOTE).visible_when(azik()),
             Row::note(settings::ROMAJI_TABLE_CUSTOM_NOTE).visible_when(custom()),
             // 注記は前の行の説明として出すので，カスタムの注意も選ぶ行に添える(ボタンの行には添えられない)
             Row::note(settings::ROMAJI_TABLE_CAUTION).visible_when(custom()),
@@ -2483,7 +2486,8 @@ fn romaji() -> Vec<Section> {
                 LimitedText::Romaji,
                 LimitKind::RomajiRules,
             )
-            .visible_when(standard()),
+            // 追加するルールは標準と AZIK のどちらにも重ねる
+            .visible_when(Condition::IsNot(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM)),
             RuleList::Romaji,
         )),
         Section::untitled(vec![
@@ -3090,7 +3094,24 @@ mod tests {
                 .collect()
         };
         assert_eq!(lists(ROMAJI_TABLE_STANDARD), vec!["customRomaji"]);
+        assert_eq!(lists(ROMAJI_TABLE_AZIK), vec!["customRomaji"]);
         assert_eq!(lists(ROMAJI_TABLE_CUSTOM), vec![ROMAJI_TABLE_ROWS]);
+        // 説明は選んだテーブルのものだけ
+        let notes = |table: &str| -> Vec<&'static str> {
+            page[0].rows[1..]
+                .iter()
+                .filter(|row| shown(row, table))
+                .map(|row| row.title)
+                .collect()
+        };
+        assert_eq!(
+            notes(ROMAJI_TABLE_STANDARD),
+            vec![settings::ROMAJI_TABLE_STANDARD_NOTE]
+        );
+        assert_eq!(
+            notes(ROMAJI_TABLE_AZIK),
+            vec![settings::ROMAJI_TABLE_AZIK_NOTE]
+        );
         // カスタムのテーブルは 入力・出力・次の入力 の 3 列で，テーブルのファイルを読み書きし，上限はテーブルの行の数
         let table = &page[2].rows[0];
         let Control::List(spec, limit) = &table.control else {

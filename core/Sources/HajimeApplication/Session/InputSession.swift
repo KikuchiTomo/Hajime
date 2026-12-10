@@ -1509,12 +1509,13 @@ public final class InputSession {
 
     /// 数字と記号(英大文字を除く ASCII の図形文字)を，表だけで決めるローマ字の表の行として読むか．
     /// 打ちかけにそのキーを続けた並びか，そのキーだけの並びが，表の行の入力かその途中になるときに読む(Composition.readsAsRomajiByTable)．
-    /// 表の行は句読点・記号・数字の幅の設定より先に使うが，前の文字で意味が決まるもの(英数字のあとのハイフン，数字のあとの小数点と桁区切り)は
-    /// 設定のままにする(「3.14」の「.」を表の「。」にしない)．これまでの標準の表では常に false
+    /// 表の行は句読点・記号・数字の幅の設定より先に使うが，前の文字で意味が決まるもの(英数字のあとのハイフン，数字のあとの小数点と桁区切り，
+    /// 数字のあとの「/」「:」)は設定のままにする(「3.14」の「.」を表の「。」に，「12:30」の「:」を AZIK の「ー」にしない)．これまでの標準の表では常に false
     private func readsAsRomajiByTable(_ character: Character, hyphen: String?, after previous: Character?) -> Bool {
         guard let value = character.asciiValue, (0x21...0x7E).contains(value), !character.isLetter, hyphen == nil,
               composition.readsAsRomajiByTable(character) else { return false }
         return SymbolTable.numberSeparator(for: character, after: previous, settings: settings.current) == nil
+            && !SymbolTable.mayJoinDigits(character, after: previous, settings: settings.current)
     }
 
     private func insertComposedCharacter(_ character: Character, context: InputContext) -> KeyResult {
@@ -2123,7 +2124,7 @@ public final class InputSession {
         return CandidateReranking.reranked(candidates, adding: additions, readingCount: reading.count) { table[$0] ?? nil }
     }
 
-    /// 空の読み．設定で選んだローマ字の表(標準の表に利用者が足した綴りを重ねたものか，カスタムの表)を使う
+    /// 空の読み．設定で選んだローマ字の表(標準か AZIK の表に利用者が足した綴りを重ねたものか，カスタムの表)を使う
     private func newComposition() -> Composition {
         let current = settings.current
         // 使っていない側の一覧は比べない(標準を選んでいるあいだ，カスタムの表の行は読みに関わらない)

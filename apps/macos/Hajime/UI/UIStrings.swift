@@ -643,11 +643,13 @@ enum UIStrings {
         static func label(for choice: RomajiTableChoice) -> String {
             switch choice {
             case .standard: "標準"
+            case .azik: "AZIK"
             case .custom: "カスタム"
             }
         }
         static let romajiNext = "次の入力"
         static let romajiTableStandardNote = "標準のテーブルに、下の一覧のルールを追加して使います"
+        static let romajiTableAZIKNote = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません"
         static let romajiTableCustomNote = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です"
         static let romajiTableEmpty = "テーブルに行がありません。行を追加するまでは標準のテーブルを使います"
         static let romajiTableUseStandard = "標準に戻す"

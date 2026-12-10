@@ -14,8 +14,8 @@ public struct RomajiTable: Sendable {
     public let resolution: Resolution
     /// 形が合わない，または新しいキーを打たずに当たり続けるために表に入れなかった行の数
     public let rejectedRowCount: Int
-    /// 行だけで作った表か(RomajiTable(rows:))．標準の綴りが入っていないので，打ったキーを標準の綴りとして読み直す機能
-    /// (英単語の見分けなど)は，この表では働かせない
+    /// 標準の綴りどおりには読めない表か．行だけで作った表(RomajiTable(rows:))と AZIK の表．同じキーが標準の綴りとは別のかなに
+    /// なるので，打ったキーを標準の綴りとして読み直す機能(英単語の見分けなど)は，この表では働かせない
     public let isCustom: Bool
     /// どれかのキーの途中になっている並び(「ky」「ts」など)
     let prefixes: Set<String>
@@ -31,11 +31,14 @@ public struct RomajiTable: Sendable {
     }
 
     /// 設定で選んだ表．標準(standard)は，標準の表に利用者が足した綴り(additions)を重ねる．
+    /// AZIK(azik)は，AZIK の表に additions を重ねる．
     /// カスタム(custom)は rows だけで作り，additions は使わない．使える行が 1 つも無ければ標準の表にする(何も打てなくなるため)
     public static func selected(_ choice: RomajiTableChoice, rows: [RomajiRule], additions: [RomajiRule]) -> RomajiTable {
         switch choice {
         case .standard:
             return standard(adding: additions)
+        case .azik:
+            return azik(adding: additions)
         case .custom:
             let table = RomajiTable(rows: rows)
             return table.entries.isEmpty ? standard(adding: additions) : table
@@ -75,7 +78,7 @@ public struct RomajiTable: Sendable {
     }
 
     /// base(確かめ済みの行)に rows を重ねた，表だけで決める表．形が合わない行と，当たり続ける行は入れずに数える
-    private static func tableDriven(base: [RomajiRule], rows: [RomajiRule], isValid: (RomajiRule) -> Bool, isCustom: Bool) -> RomajiTable {
+    static func tableDriven(base: [RomajiRule], rows: [RomajiRule], isValid: (RomajiRule) -> Bool, isCustom: Bool) -> RomajiTable {
         var accepted = rows.filter(isValid)
         var rejected = rows.count - accepted.count
         while true {
@@ -170,6 +173,8 @@ public struct RomajiTable: Sendable {
 public enum RomajiTableChoice: String, Sendable, Equatable, Codable, CaseIterable {
     /// 標準の表に，利用者が足した綴り(Settings.customRomaji)を重ねる
     case standard
+    /// 拡張ローマ字入力「AZIK」の表(RomajiTable.azik)に，利用者が足した綴りを重ねる
+    case azik
     /// 利用者が取り込んだ表(Settings.romajiTableRows)だけを使う
     case custom
 }
