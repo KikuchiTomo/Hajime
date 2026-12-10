@@ -9,16 +9,19 @@ struct DeadlineTests {
         func mark() { cancelled = true }
     }
 
-    @Test("上限を過ぎたら nil を返し，仕事に取り消しを伝える(CPU を使い続けない)")
+    /// 仕事が取り消しを受けるまで待つ．回数を決めて待つと，ほかのテストで混んでいるときに間に合わない
+    @Test("上限を過ぎたら nil を返し，仕事に取り消しを伝える(CPU を使い続けない)", .timeLimit(.minutes(1)))
     func timeoutCancelsWork() async {
         let probe = Probe()
+        let (marked, signal) = AsyncStream<Void>.makeStream()
         let value = await Deadline.run(seconds: 0.05) { () async -> Int in
             while !Task.isCancelled { await Task.yield() }
             await probe.mark()
+            signal.finish()
             return 1
         }
         #expect(value == nil)
-        for _ in 0..<1000 where !(await probe.cancelled) { await Task.yield() }
+        for await _ in marked {}
         #expect(await probe.cancelled)
     }
 
