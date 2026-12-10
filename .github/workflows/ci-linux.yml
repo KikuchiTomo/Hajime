@@ -115,7 +115,8 @@ jobs:
           name: settings-snapshots-linux
           path: apps/windows/target/settings-snapshots
           if-no-files-found: error
-      - if: always()
+      # 取り消された実行では残さない(取り出している途中の，ファイルの欠けた registry を残さない．ci-windows.yml と同じ)
+      - if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
