@@ -19,7 +19,7 @@ struct ReadingCorrectionTests {
         #expect(marked.contains(expected))
     }
 
-    @Test("正しく打った語は直さない", arguments: ["konnichiha", "henkann", "nihongonyuuryoku"])
+    @Test("正しく打った語は直さない", arguments: ["konnnichiha", "henkann", "nihongonyuuryoku"])
     func keeps(keys: String) throws {
         let session = try makeSession()
         let before = live(session, keys)
