@@ -131,6 +131,13 @@ public struct Settings: Sendable, Equatable {
     public var englishTermCandidates = true
     /// 日本語として変換した読みの頭が英単語でもあるとき(「time」+「で」)，英単語にした候補(timeで)も並べるか(R-02)
     public var englishWordCandidates = true
+    /// 日本語の文の中でもよく使う英単語(time・game)を英単語にした候補を並べる位置(1 から数えた何番目か)．第 1 候補にはしないので 2 から
+    public var commonEnglishWordPosition = DefaultSettings.commonEnglishWordPosition
+    /// 文の途中の，英語の辞書のほかの語を英単語にした候補を並べる位置(1 から数えた何番目か)．
+    /// DefaultSettings.hiddenEnglishWordPosition は「表示しない」
+    public var otherEnglishWordPosition = DefaultSettings.otherEnglishWordPosition
+    /// 文の途中の，英語の辞書のほかの語を候補に並べる最短の長さ(英字)
+    public var otherEnglishWordMinimumLength = DefaultSettings.otherEnglishWordMinimumLength
     /// 利用者が足した英語の語(同梱の辞書に無い語)．決まった書き方で書く
     public var englishTerms: [String] = []
     /// ユーザー辞書の語の `{datetime:...}` などを，入れるときの値に置き換える(TextTemplate)
@@ -300,6 +307,14 @@ public struct Settings: Sendable, Equatable {
         emojiConversion || emojiWordConversion ? EmojiPlacement(index: emojiCandidatePosition - 1, count: emojiCandidateCount) : nil
     }
 
+    /// よく使う英単語を英単語にした候補を並べる位置(0 が第 1 候補)
+    public var commonEnglishWordOffset: Int { commonEnglishWordPosition - 1 }
+
+    /// 文の途中の，英語の辞書のほかの語を英単語にした候補を並べる位置(0 が第 1 候補)．「表示しない」なら nil
+    public var otherEnglishWordOffset: Int? {
+        otherEnglishWordPosition < DefaultSettings.hiddenEnglishWordPosition ? otherEnglishWordPosition - 1 : nil
+    }
+
     /// この長さの読みをライブ変換するか(ライブ変換がオンで，ライブ変換しない長さより長い)
     public func liveConverts(readingLength: Int) -> Bool {
         liveConversion && readingLength > liveConversionSkipLength
@@ -317,6 +332,9 @@ public struct Settings: Sendable, Equatable {
         branchSegmentsPerGroup = clamp(branchSegmentsPerGroup, DefaultSettings.branchSegmentsPerGroupRange)
         emojiCandidatePosition = clamp(emojiCandidatePosition, DefaultSettings.emojiCandidatePositionRange)
         emojiCandidateCount = clamp(emojiCandidateCount, DefaultSettings.emojiCandidateCountRange)
+        commonEnglishWordPosition = clamp(commonEnglishWordPosition, DefaultSettings.englishWordPositionRange)
+        otherEnglishWordPosition = clamp(otherEnglishWordPosition, DefaultSettings.otherEnglishWordPositionRange)
+        otherEnglishWordMinimumLength = clamp(otherEnglishWordMinimumLength, DefaultSettings.otherEnglishWordMinimumLengthRange)
         var associationIDs = Set<String>()
         associationDictionaries = associationDictionaries.filter { $0.hasValidIdentity && associationIDs.insert($0.id).inserted }
             // 同梱の辞書は 1 つだけで，一覧から外れていたら先頭に戻す(消せない．使わないときはオフにする)
@@ -462,7 +480,7 @@ extension Settings: Codable {
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
-        case englishTermCandidates, englishTerms, englishWordCandidates
+        case englishTermCandidates, englishTerms, englishWordCandidates, commonEnglishWordPosition, otherEnglishWordPosition, otherEnglishWordMinimumLength
         case palette, paletteClosesAfterInsert, paletteRecordsHistory, paletteColumns, paletteRows, paletteCellSize, paletteShowsPreview, paletteFrequentRows
         case paletteShowsUnicodeName, paletteShowsReadings, paletteShowsShortcodes, paletteShowsCodePoints
         case paletteScale
@@ -617,6 +635,9 @@ extension Settings: Codable {
         readList(.commands, into: \.commands)
         read(.englishTermCandidates, into: \.englishTermCandidates)
         read(.englishWordCandidates, into: \.englishWordCandidates)
+        read(.commonEnglishWordPosition, into: \.commonEnglishWordPosition)
+        read(.otherEnglishWordPosition, into: \.otherEnglishWordPosition)
+        read(.otherEnglishWordMinimumLength, into: \.otherEnglishWordMinimumLength)
         readList(.englishTerms, into: \.englishTerms)
         read(.palette, into: \.palette)
         read(.paletteClosesAfterInsert, into: \.paletteClosesAfterInsert)
@@ -769,6 +790,9 @@ extension Settings: Codable {
         try container.encode(commands, forKey: .commands)
         try container.encode(englishTermCandidates, forKey: .englishTermCandidates)
         try container.encode(englishWordCandidates, forKey: .englishWordCandidates)
+        try container.encode(commonEnglishWordPosition, forKey: .commonEnglishWordPosition)
+        try container.encode(otherEnglishWordPosition, forKey: .otherEnglishWordPosition)
+        try container.encode(otherEnglishWordMinimumLength, forKey: .otherEnglishWordMinimumLength)
         try container.encode(englishTerms, forKey: .englishTerms)
         try container.encode(palette, forKey: .palette)
         try container.encode(paletteClosesAfterInsert, forKey: .paletteClosesAfterInsert)

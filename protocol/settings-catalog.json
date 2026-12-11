@@ -31,6 +31,7 @@
     "candidatePresentation",
     "candidateReranking",
     "commands",
+    "commonEnglishWordPosition",
     "contextualSegmentCandidates",
     "conversionMacros",
     "correction",
@@ -92,6 +93,8 @@
     "numberSeparators",
     "numberWidth",
     "okuriganaStyle",
+    "otherEnglishWordMinimumLength",
+    "otherEnglishWordPosition",
     "palette",
     "paletteCellSize",
     "paletteClosesAfterInsert",
@@ -530,6 +533,10 @@
       3,
       9
     ],
+    "commonEnglishWordPosition" : [
+      2,
+      9
+    ],
     "correctionDelay" : [
       0.4,
       3
@@ -569,6 +576,14 @@
     "modeIndicatorDuration" : [
       0.3,
       3
+    ],
+    "otherEnglishWordMinimumLength" : [
+      4,
+      8
+    ],
+    "otherEnglishWordPosition" : [
+      2,
+      10
     ],
     "paletteCellSize" : [
       28,

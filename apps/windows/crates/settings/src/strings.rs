@@ -278,6 +278,25 @@ pub mod extras {
         "「ここあ」から「cocoa」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。";
     pub const ENGLISH_TERM_CANDIDATES: &str = "英単語辞書を使用";
     pub const ENGLISH_WORD_CANDIDATES: &str = "英単語も候補に表示";
+    pub const COMMON_ENGLISH_WORD_POSITION: &str = "よく使う英単語の位置";
+    pub const OTHER_ENGLISH_WORD_POSITION: &str = "そのほかの英単語の位置";
+    pub const OTHER_ENGLISH_WORD_MINIMUM_LENGTH: &str = "そのほかの英単語の文字数";
+    pub const ENGLISH_WORD_HIDDEN: &str = "表示しない";
+
+    /// 英単語の位置の値(macOS の UIStrings.Extras.englishWordPositionValue)．
+    /// そのほかの英単語の範囲の上の端(hidden)は「表示しない」
+    pub fn english_word_position(value: f64, hidden: bool) -> String {
+        if hidden {
+            ENGLISH_WORD_HIDDEN.to_string()
+        } else {
+            format!("{value} 番目")
+        }
+    }
+
+    /// そのほかの英単語の文字数の値(macOS の UIStrings.Extras.englishWordLengthValue)
+    pub fn english_word_length(value: f64) -> String {
+        format!("{value} 文字以上")
+    }
     pub const ENGLISH_TERMS: &str = "追加した単語";
     pub const ENGLISH_TERMS_SECTION: &str = "英単語辞書";
     pub const ENGLISH_TERM_PLACEHOLDER: &str = "表記どおりの単語";
@@ -1408,6 +1427,9 @@ pub mod sync {
         ("macroSkipsSameReading", "かなの単語は読み付きを省略"),
         ("englishTermCandidates", "英単語辞書を使用"),
         ("englishWordCandidates", "英単語も候補に表示"),
+        ("commonEnglishWordPosition", "よく使う英単語の位置"),
+        ("otherEnglishWordPosition", "そのほかの英単語の位置"),
+        ("otherEnglishWordMinimumLength", "そのほかの英単語の文字数"),
         ("englishTerms", "追加した単語"),
         ("palette", "絵文字と記号のパレット"),
         ("paletteClosesAfterInsert", "入力後にパレットを閉じる"),

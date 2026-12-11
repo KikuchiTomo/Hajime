@@ -63,6 +63,16 @@ enum UIStrings {
         static let phoneticSpellingNote = "「\(phoneticSpellingExample.reading)」から「\(phoneticSpellingExample.candidate)」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。"
         static let englishTermCandidates = "英単語辞書を使用"
         static let englishWordCandidates = "英単語も候補に表示"
+        static let commonEnglishWordPosition = "よく使う英単語の位置"
+        static let otherEnglishWordPosition = "そのほかの英単語の位置"
+        static let otherEnglishWordMinimumLength = "そのほかの英単語の文字数"
+        static let englishWordHidden = "表示しない"
+        /// 英単語の位置の値(「2 番目」)．そのほかの英単語の範囲の上の端は「表示しない」
+        static func englishWordPositionValue(_ position: Int) -> String {
+            position < DefaultSettings.hiddenEnglishWordPosition ? "\(position) 番目" : englishWordHidden
+        }
+        /// そのほかの英単語の文字数の値(「5 文字以上」)
+        static func englishWordLengthValue(_ length: Int) -> String { "\(length) 文字以上" }
         static let englishTerms = "追加した単語"
         static let englishTermsSection = "英単語辞書"
         static let englishTermPlaceholder = "表記どおりの単語"
@@ -1459,6 +1469,8 @@ extension UIStrings {
             "macroSkipsSameReading": Extras.macroSkipsSameReading,
             "launcherCommands": Extras.launcherCommands, "commands": Extras.commandsPage,
             "englishTermCandidates": Extras.englishTermCandidates, "englishWordCandidates": Extras.englishWordCandidates, "englishTerms": Extras.englishTerms,
+            "commonEnglishWordPosition": Extras.commonEnglishWordPosition, "otherEnglishWordPosition": Extras.otherEnglishWordPosition,
+            "otherEnglishWordMinimumLength": Extras.otherEnglishWordMinimumLength,
             "palette": Palette.enabled, "paletteClosesAfterInsert": Palette.closesAfterInsert, "paletteRecordsHistory": Palette.recordsHistory,
             "paletteColumns": Palette.columns, "paletteRows": Palette.rows, "paletteCellSize": Palette.cellSize, "paletteScale": Palette.scale,
             "paletteShowsPreview": Palette.showsPreview, "paletteFrequentRows": Palette.frequentRows,

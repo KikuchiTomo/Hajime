@@ -1209,6 +1209,9 @@ pub enum RangeKind {
     BranchSegmentsPerGroup,
     EmojiCandidatePosition,
     EmojiCandidateCount,
+    CommonEnglishWordPosition,
+    OtherEnglishWordPosition,
+    OtherEnglishWordMinimumLength,
     PaletteColumns,
     PaletteRows,
     PaletteCellSize,
@@ -1238,6 +1241,9 @@ impl RangeKind {
             RangeKind::BranchSegmentsPerGroup => ranges.branch_segments_per_group,
             RangeKind::EmojiCandidatePosition => ranges.emoji_candidate_position,
             RangeKind::EmojiCandidateCount => ranges.emoji_candidate_count,
+            RangeKind::CommonEnglishWordPosition => ranges.common_english_word_position,
+            RangeKind::OtherEnglishWordPosition => ranges.other_english_word_position,
+            RangeKind::OtherEnglishWordMinimumLength => ranges.other_english_word_minimum_length,
             RangeKind::PaletteColumns => ranges.palette_columns,
             RangeKind::PaletteRows => ranges.palette_rows,
             RangeKind::PaletteCellSize => ranges.palette_cell_size,
@@ -2006,6 +2012,24 @@ fn language() -> Vec<Section> {
                 Row::toggle(extras::ENGLISH_TERM_CANDIDATES, "englishTermCandidates")
                     .with_example(extras::ENGLISH_TERM_CANDIDATES_EXAMPLE),
                 Row::toggle(extras::ENGLISH_WORD_CANDIDATES, "englishWordCandidates"),
+                Row::stepper(
+                    extras::COMMON_ENGLISH_WORD_POSITION,
+                    "commonEnglishWordPosition",
+                    RangeKind::CommonEnglishWordPosition,
+                )
+                .enabled_when(Condition::On("englishWordCandidates")),
+                Row::stepper(
+                    extras::OTHER_ENGLISH_WORD_POSITION,
+                    "otherEnglishWordPosition",
+                    RangeKind::OtherEnglishWordPosition,
+                )
+                .enabled_when(Condition::On("englishWordCandidates")),
+                Row::stepper(
+                    extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
+                    "otherEnglishWordMinimumLength",
+                    RangeKind::OtherEnglishWordMinimumLength,
+                )
+                .enabled_when(Condition::On("englishWordCandidates")),
             ],
             footer: None,
             footer_variants: &[],
