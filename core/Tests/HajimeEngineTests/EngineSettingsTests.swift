@@ -22,6 +22,16 @@ struct EngineSettingsTests {
         #expect(texts.contains { $0.hasPrefix("hajime株式会社") })
     }
 
+    @Test("リンクした辞書の単語を，ユーザー辞書の語と同じく文の中でも候補に出す．設定を入れ直しても残り，空にすると出なくなる")
+    func linkedDictionary() throws {
+        let engine = try makeEngine()
+        engine.setLinkedDictionaryEntries([UserDictionaryEntry(reading: "かいしゃ", word: "hajime株式会社")])
+        engine.apply(Settings())
+        #expect(engine.makeSession().candidates(for: "かいしゃにいく").contains { $0.text.hasPrefix("hajime株式会社") })
+        engine.setLinkedDictionaryEntries([])
+        #expect(!engine.makeSession().candidates(for: "かいしゃにいく").contains { $0.text.contains("hajime株式会社") })
+    }
+
     @Test("短縮よみの語は，文の中では候補に出さない(読み全体の一致は SupplementedConverter が受け持つ)")
     func abbreviation() throws {
         let engine = try makeEngine()

@@ -4,6 +4,7 @@ import HajimeDomain
 /// 変換エンジンの候補に，エンジンが出さない候補を足す．
 ///
 /// - ユーザー辞書の語: 読みが一致すれば先頭に置く．登録した語は選びたい語なので．
+///   リンクした辞書(LinkedDictionary)の単語も同じに扱い，ユーザー辞書の語のあとに並べる．
 ///   エンジンにもユーザー辞書を渡している(文の中の語として使うため)が，エンジンは辞書の語の続きになる読みしか
 ///   たどらないので，辞書に無い読みの語は出ない．読み全体が一致する語はここで確実に出す(同じ語は重ねない)
 /// - 記号(SymbolDictionary): 「やじるし」→「→」など
@@ -58,8 +59,10 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private var learningSuspended = false
     /// 入力位置の前に文字があるか(左の文脈)．無ければ 1 語の名詞の第 1 候補を漢字にする(ContextlessNoun)
     private var hasLeftContext = false
-    /// ユーザー辞書を読みで引く表．設定のユーザー辞書が変わったときだけ作り直す
-    private var dictionaryIndex: (source: [UserDictionaryEntry], words: [String: [(word: String, comment: String)]]) = ([], [:])
+    /// ユーザー辞書とリンクした辞書を読みで引く表．どちらかの単語が変わったときだけ作り直す
+    private var dictionaryIndex: (source: [UserDictionaryEntry], linked: [UserDictionaryEntry], words: [String: [(word: String, comment: String)]]) = ([], [], [:])
+    /// リンクした辞書の単語を返すもの．無ければリンクした辞書は使わない
+    private let linkedDictionaries: (any LinkedDictionaryReading)?
     /// 取り込んだ辞書を引くもの．無ければ取り込んだ辞書は使わない
     private let lookup: (any DictionaryLookup)?
     /// 専門用語の辞書を引くもの．無ければ専門用語の辞書は使わない
@@ -100,8 +103,10 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     public init(_ base: any KanaKanjiConverting, settings: any SettingsReading, calendar: any CalendarReading,
                 postalCodes: (any PostalCodeLooking)? = nil, dictionaries: (any DictionaryLookup)? = nil, terms: (any TermDictionaryLookup)? = nil,
-                emoji: (any EmojiLooking)? = nil, lexicon: (any EnglishLexicon)? = nil, englishTerms: EnglishTerms? = nil) {
+                emoji: (any EmojiLooking)? = nil, lexicon: (any EnglishLexicon)? = nil, englishTerms: EnglishTerms? = nil,
+                linkedDictionaries: (any LinkedDictionaryReading)? = nil) {
         self.base = base
+        self.linkedDictionaries = linkedDictionaries
         self.terms = terms
         self.lexicon = lexicon
         self.englishTerms = englishTerms
@@ -297,7 +302,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         // 左の文脈が無いと Zenzai は 1 語の名詞をかなのまま写しがちなので，Zenzai を使わない変換の名詞を先にする(ContextlessNoun)
         let ordered = hasLeftContext ? candidates : ContextlessNoun.reordered(candidates, reading: reading) { base.segmentCandidates(for: reading).first }
         var result = BrokenSpellings.cleaned(Okurigana.reorder(ordered.filter { !Self.isEngineEmoji($0) }, style: current.okuriganaStyle))
-        var userWords = userDictionaryWords(for: reading, in: current.userDictionary)
+        var userWords = userDictionaryWords(for: reading, in: current.userDictionary, linked: linkedDictionaries?.entries ?? [])
         if current.dynamicDictionary, userWords.contains(where: { TextTemplate.containsPlaceholder($0.word) }) {
             let values = templateValues()
             userWords = userWords.map { (TextTemplate.expand($0.word, values: values), $0.comment) }
@@ -600,12 +605,15 @@ public final class SupplementedConverter: KanaKanjiConverting {
         }
     }
 
-    private func userDictionaryWords(for reading: String, in entries: [UserDictionaryEntry]) -> [(word: String, comment: String)] {
+    /// linked はリンクした辞書の単語．ユーザー辞書の単語のあとに並べ，同じ読みと単語はユーザー辞書の方を使う(LinkedDictionaryMerging)
+    private func userDictionaryWords(for reading: String, in entries: [UserDictionaryEntry],
+                                     linked: [UserDictionaryEntry]) -> [(word: String, comment: String)] {
         // 設定を写しても配列の中身は共有されるので，変わっていなければ比べるのはすぐ済む
-        if dictionaryIndex.source != entries {
+        if dictionaryIndex.source != entries || dictionaryIndex.linked != linked {
             // ローマ字の読み(「gh」「toyota」)は，打ったときと同じ読みにそろえて引く(ReadingNormalization)
-            let valid = entries.compactMap { entry in entry.isValid ? entry.lookupReading.map { ($0, entry) } : nil }
-            dictionaryIndex = (entries, Dictionary(grouping: valid, by: \.0).mapValues { $0.map { (word: $0.1.word, comment: $0.1.comment) } })
+            let valid = LinkedDictionaryMerging.merged(user: entries, linked: linked)
+                .compactMap { entry in entry.isValid ? entry.lookupReading.map { ($0, entry) } : nil }
+            dictionaryIndex = (entries, linked, Dictionary(grouping: valid, by: \.0).mapValues { $0.map { (word: $0.1.word, comment: $0.1.comment) } })
         }
         return dictionaryIndex.words[reading] ?? []
     }
