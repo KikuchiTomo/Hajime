@@ -1,6 +1,7 @@
 import Foundation
 import HajimeDomain
 import HajimeEngine
+import HajimeTestSupport
 import KanaKanjiConverterModule
 import Testing
 
@@ -30,21 +31,6 @@ struct SearchLanguageModelEngineTests {
         return try CharacterNGramModel(data: data)
     }
 
-    private func table(_ counts: [String: UInt32], total: UInt64) throws -> VariableNGramTable {
-        let entries = counts.map { (fnv($0.key.utf8), $0.value) }.sorted { $0.0 < $1.0 }
-        var data = Data("HJVT2".utf8 + [0, 0, 0])
-        append(UInt64(entries.count), to: &data)
-        append(total, to: &data)
-        append(UInt64(1), to: &data)
-        append(UInt32(0), to: &data)
-        append(UInt32(entries.count), to: &data)
-        for entry in entries {
-            append(entry.0, to: &data)
-            append(entry.1, to: &data)
-        }
-        return try VariableNGramTable(data: data)
-    }
-
     private func candidates(for reading: String, searchModel: SearchLanguageModel?) throws -> [String] {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-search-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -59,13 +45,13 @@ struct SearchLanguageModelEngineTests {
         let plain = try candidates(for: reading, searchModel: nil)
         // 今は 1 番目でない候補を 1 つ選び，その文字の並びだけを持つ表を作る
         let target = try #require(plain.dropFirst().first { $0 != reading && $0.count >= 4 })
-        var counts: [String: UInt32] = ["^": 1000]
+        var values: [UInt64: Double] = [:]
         let characters = ["^"] + target.map(String.init)
         for index in 1..<characters.count {
-            counts[characters[index]] = 1000
-            counts[characters[index - 1] + characters[index]] = 900
+            values[FingerprintTableWriter.key(characters[index])] = -5
+            values[FingerprintTableWriter.key(characters[index - 1] + characters[index])] = -0.1
         }
-        let model = SearchLanguageModel(table: try table(counts, total: 100_000))
+        let model = try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: values, total: 100_000)))
         let searched = try candidates(for: reading, searchModel: model)
         #expect(searched.first == target)
         #expect(try candidates(for: reading, searchModel: nil) == plain)

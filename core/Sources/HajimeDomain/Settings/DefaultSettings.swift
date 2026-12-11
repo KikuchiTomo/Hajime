@@ -75,14 +75,7 @@ public enum DefaultSettings {
     /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
     public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
     /// 探索の中で言語モデルの点を足す変換(試作．表を渡したときだけ働く)の設定．
-    /// 可変長の表は searchTableOrder 字までの並びを見る．searchTableLongLength 字以上の並びは回数が searchTableLongMinimumCount 以上のものだけ使い，
-    /// 無ければ 1 字短い並びに下げて log(searchTableBackoff) を足す．どの長さにも無い文字は 1 / (全体の字数 + searchTableVocabulary) として扱う
-    public static let searchTableOrder = 6
-    public static let searchTableLongLength = 3
-    public static let searchTableLongMinimumCount = 3
-    public static let searchTableBackoff = 0.4
-    public static let searchTableVocabulary = 8000.0
-    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の表)と，ラティスのノードごとに残す経路の数(表記の違う経路)
+    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の並びの表)と，ラティスのノードごとに残す経路の数(表記の違う経路)
     public static let searchBundledWeight: Float = 1.0
     public static let searchTableWeight: Float = 1.0
     public static let searchPathCount = 16

@@ -637,7 +637,9 @@ extension AzooKeyConverterEngine {
     /// 探索の中で言語モデルの点を足す変換の指定を入れる(試作)
     private func searchOptions(_ options: inout ConvertRequestOptions, leftContext: String, languageModel: CharacterNGramModel,
                                searchModel: SearchLanguageModel) {
-        let historyCount = DefaultSettings.searchTableOrder - 1
+        // 履歴は，並びの表の次数と同梱の表の次数の長い方に合わせる(経路が持つ文字の数まで)
+        let historyCount = min(ConvertRequestOptions.PathHistory.capacity - 1, max(searchModel.sequences.order, languageModel.order) - 1)
+        let olderMask: UInt64 = historyCount >= 3 ? (1 << UInt64(21 * (historyCount - 3))) - 1 : 0
         let context = Array(leftContext.unicodeScalars.suffix(historyCount))
         // 文頭に届いた経路はカーソルの前の文字を履歴に足すので，覚えておく点のキーにもカーソルの前の文字を混ぜる
         var contextKey: UInt64 = 0xcbf2_9ce4_8422_2325
@@ -655,7 +657,7 @@ extension AzooKeyConverterEngine {
                 // 履歴に入りきっている経路(文頭からの全部が入っている)か．入りきっていなければ，いちばん古い 1 字は使わない
                 let isWhole = history.scalar(fromEnd: historyCount) == nil
                 var key = wordKey ^ (isWhole ? wholeKey : 0)
-                key = (key ^ (isWhole ? history.older : history.older & ((1 << 42) - 1))) &* 0x0000_0100_0000_01b3
+                key = (key ^ (isWhole ? history.older : history.older & olderMask)) &* 0x0000_0100_0000_01b3
                 key = (key ^ history.newer) &* 0x0000_0100_0000_01b3
                 return key ^ (key >> 29)
             } compute: { index in
@@ -668,13 +670,13 @@ extension AzooKeyConverterEngine {
                 }
                 // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
                 let bundled = languageModel.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil)
-                let table = searchModel.table.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
+                let table = searchModel.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
                 return DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
             }
         }
-        if let pairs = searchModel.pairs {
+        if searchModel.pairs != nil {
             options.candidateRescoreCount = DefaultSettings.pairCandidateCount
-            options.candidateRescorer = { texts in texts.map { DefaultSettings.pairWeight * pairs.score(of: $0) } }
+            options.candidateRescorer = { texts in texts.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0) } }
         }
     }
 }
