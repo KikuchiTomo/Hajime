@@ -337,6 +337,7 @@ final class HajimeInputController: IMKInputController {
         // 手書きの窓は開いたときの入力先に文字を入れるので，入力先から外れたら閉じる
         presenter.closeHandwriting()
         root.engine.flushLearning()
+        root.corrections.flush()
         root.usage.flush()
         super.deactivateServer(sender)
     }

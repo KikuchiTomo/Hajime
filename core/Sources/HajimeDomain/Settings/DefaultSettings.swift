@@ -830,6 +830,16 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000016", pattern: "{text|daiji}", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),
     ]
+    /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
+    public static let maximumCorrectionRecords = 1000
+    /// 直した変換の記録に残す，前の文節の表記の長さ(末尾からの字数)
+    public static let correctionPreviousClauseLength = 8
+    /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い文節の直しは記録しない
+    public static let maximumCorrectionTextLength = 40
+    /// 直した変換の記録のファイルの大きさの上限．壊れた大きなファイルを読み込まないため
+    public static let maximumCorrectionLedgerFileBytes = 1024 * 1024
+    /// 直した変換の記録のファイルの名前．学習データと同じフォルダに置き，同期しない
+    public static let correctionLedgerFileName = "corrections.tsv"
     /// 設定の画面で変換マクロを試す見本の語と読み(語を打たなかったとき)
     public static let macroSampleText = "東京"
     public static let macroSampleReading = "とうきょう"

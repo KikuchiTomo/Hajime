@@ -17,6 +17,8 @@ final class CompositionRoot {
     let settings: FileSettingsStore
     let engine: AzooKeyConverterEngine
     let usage: FileUsageStore
+    /// 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
+    let corrections: FileCorrectionLedgerStore
     /// 英語の語の辞書(R-24)．同梱の辞書と設定で足した語をまとめて引く．変換の候補と英単語の補正で共有する
     let englishTerms: EnglishTerms
     /// 英単語の辞書．macOS のスペルチェッカーに英語の語の辞書を重ねる
@@ -55,7 +57,8 @@ final class CompositionRoot {
     /// 入力ソースから外れたときに登録し直す．入力欄ごとのコントローラーで共有し，確かめる間隔を空ける
     let inputSourceRegistration = InputSourceRegistration()
 
-    private init(settings: FileSettingsStore, engine: AzooKeyConverterEngine, usage: FileUsageStore, typoService: ZenzaiTypoService?, sync: SyncCoordinator,
+    private init(settings: FileSettingsStore, engine: AzooKeyConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore,
+                 typoService: ZenzaiTypoService?, sync: SyncCoordinator,
                  dictionaries: ImportedDictionaryStore, terms: TermDictionaryStore?, associations: AssociationDictionaryStore,
                  linkedDictionaries: LinkedDictionaries, linkedDictionaryBookmarks: LinkedDictionaryBookmarks) {
         self.linkedDictionaries = linkedDictionaries
@@ -68,6 +71,7 @@ final class CompositionRoot {
         self.settings = settings
         self.engine = engine
         self.usage = usage
+        self.corrections = corrections
         self.sync = sync
         self.dictionaries = dictionaries
         self.associations = associations
@@ -114,6 +118,7 @@ final class CompositionRoot {
             files: BookmarkedLinkedDictionaryFile(files: LinkedDictionaryFile(), bookmarks: linkedDictionaryBookmarks), now: { Date() })
         linkedDictionaries.observe { [weak engine] in engine?.setLinkedDictionaryEntries($0) }
         let usage = FileUsageStore(fileURL: support.appendingPathComponent("usage.json"), settings: settings)
+        let corrections = FileCorrectionLedgerStore(fileURL: memory.appendingPathComponent(DefaultSettings.correctionLedgerFileName), settings: settings)
         // 同期(R-15)．この Mac の同期の設定は settings.json と別のファイルに置く
         let synchronizer = SettingsSynchronizer(settings: settings, stateStore: FileSyncStateStore(fileURL: support.appendingPathComponent("sync-state.json")))
         let dictionaries = ImportedDictionaryStore(directory: support.appendingPathComponent("dictionaries", isDirectory: true))
@@ -126,7 +131,8 @@ final class CompositionRoot {
             bundledSource: Bundle.main.resourceURL?.appendingPathComponent(DefaultSettings.bundledAssociationFileName), settings: settings)
         associations.preloadBundled()
         let terms = resources.dictionary?.termDictionaryURL.map { TermDictionaryStore(url: $0) }
-        let root = CompositionRoot(settings: settings, engine: engine, usage: usage, typoService: typoService, sync: sync, dictionaries: dictionaries,
+        let root = CompositionRoot(settings: settings, engine: engine, usage: usage, corrections: corrections, typoService: typoService, sync: sync,
+                                   dictionaries: dictionaries,
                                    terms: terms, associations: associations,
                                    linkedDictionaries: linkedDictionaries, linkedDictionaryBookmarks: linkedDictionaryBookmarks)
         // 語の意味の辞書も，注釈を出す設定なら起動したら裏で読み始める(初めての変換で意味が出ないことを減らす)
@@ -202,7 +208,10 @@ final class CompositionRoot {
         let macroPreview = ConversionMacroPreview(settings: settings, calendar: calendar)
         let controller = SettingsWindowController(settings: settings, usage: usage, sync: sync, files: SettingsFiles(settings: settings, dictionaries: dictionaries, associations: associations), associations: associations,
                                                   commandBookmarks: commandBookmarks,
-                                                  resetLearning: { [engine] in engine.resetLearning() },
+                                                  resetLearning: { [engine, corrections] in
+                                                      engine.resetLearning()
+                                                      corrections.removeAll()
+                                                  },
                                                   previewLanguage: { preview.preview($0, precedingText: $1) },
                                                   previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) })
         controller.noteSetAsideFile(settings.setAsideFile)
