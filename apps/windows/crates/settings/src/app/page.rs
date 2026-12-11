@@ -303,9 +303,10 @@ impl<S: SettingsStore> Values for SettingsModel<S> {
     }
 }
 
-/// 設定のファイルの項目でない値の道筋か(同期の状態「sync.」，編集しているカスタムテーマ「customTheme.」，画面の中だけの値「page.」)
+/// 設定のファイルの項目でない値の道筋か(同期の状態「sync.」，リンクしたファイル「linked.」，編集しているカスタムテーマ「customTheme.」，画面の中だけの値「page.」)
 pub fn is_extra_path(path: &str) -> bool {
     crate::sync::is_sync_path(path)
+        || crate::linked::is_linked_path(path)
         || crate::themes::is_theme_path(path)
         || pages::is_view_path(path)
 }
@@ -362,6 +363,10 @@ pub struct Extras {
     pub last_synced: String,
     /// 項目ごとの同期の表(項目・範囲)
     pub sync_fields: Vec<Vec<String>>,
+    /// リンクしたファイルの名前・フォルダ・状態の文(一覧と同じ並び)
+    pub linked_files: Vec<String>,
+    pub linked_folders: Vec<String>,
+    pub linked_status: Vec<String>,
     /// キー設定の表の問題の文(無ければ空)
     pub keymap_report: String,
     /// keymap_report の先頭のうち，キーの無い確定・取り消しの行の数(注意の印と色で出す．macOS の KeymapPage の missingWarning)
@@ -1979,9 +1984,13 @@ impl PageView {
         availability: Availability,
     ) -> Self {
         let sections = match availability {
-            Availability::Ready => pages::with_custom_theme_rows(
-                pages::sections(page).unwrap_or_default(),
-                catalog.limits.custom_themes,
+            Availability::Ready => pages::with_linked_dictionary_rows(
+                pages::with_custom_theme_rows(
+                    pages::sections(page).unwrap_or_default(),
+                    catalog.limits.custom_themes,
+                ),
+                catalog.limits.linked_dictionaries,
+                catalog.timing.linked_dictionary_check_interval(),
             ),
             Availability::Loading | Availability::Unavailable => Vec::new(),
         };
@@ -2198,6 +2207,26 @@ impl PageView {
                 Control::Info(Info::PaletteKeys(command))
                 | Control::InfoAction(Info::PaletteKeys(command), ..) => {
                     row.text = crate::keys::assigned(values.value("keymap"), command)
+                }
+                Control::Info(Info::LinkedFile(index))
+                | Control::InfoAction(Info::LinkedFile(index), ..) => {
+                    row.text = extras.linked_files.get(*index).cloned().unwrap_or_default()
+                }
+                Control::Info(Info::LinkedFolder(index))
+                | Control::InfoAction(Info::LinkedFolder(index), ..) => {
+                    row.text = extras
+                        .linked_folders
+                        .get(*index)
+                        .cloned()
+                        .unwrap_or_default()
+                }
+                Control::Info(Info::LinkedStatus(index))
+                | Control::InfoAction(Info::LinkedStatus(index), ..) => {
+                    row.text = extras
+                        .linked_status
+                        .get(*index)
+                        .cloned()
+                        .unwrap_or_default()
                 }
                 Control::KeymapReport => {
                     row.text = extras.keymap_report.clone();
@@ -4490,9 +4519,10 @@ impl PageView {
                 }
             }
             Control::InfoAction(..) => {
+                let value = shown_value(&*canvas, row, card.control.width);
                 canvas.text(
                     card.control,
-                    &row.text,
+                    &value,
                     TextStyle::Body,
                     Color::from(palette.text_secondary),
                     value_layout(card),
@@ -4585,9 +4615,10 @@ impl PageView {
                 } else {
                     palette.text_disabled
                 };
+                let value = shown_value(&*canvas, row, card.control.width);
                 canvas.text(
                     card.control,
-                    &row.text,
+                    &value,
                     TextStyle::Body,
                     Color::from(color),
                     value_layout(card),
@@ -6351,6 +6382,20 @@ pub fn paint_status(
             );
         }
         Availability::Ready => {}
+    }
+}
+
+/// 読むだけの値を，幅 width の欄に出す形にする．リンクしたファイルの名前とフォルダは，収まらなければ真ん中を「…」にして
+/// 両端を残す(拡張子と，ファイルに近い側のフォルダが読める．表のパスの欄と同じ)．ほかの値は，欄からはみ出した末尾を描く側が省く
+fn shown_value<'a>(
+    measure: &(impl paint::Measure + ?Sized),
+    row: &'a RowState,
+    width: f32,
+) -> std::borrow::Cow<'a, str> {
+    if row.row.control.has_path_value() {
+        paint::truncate_middle(measure, &row.text, TextStyle::Body, width).into()
+    } else {
+        row.text.as_str().into()
     }
 }
 
