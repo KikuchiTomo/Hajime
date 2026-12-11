@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 文字を決まった幅に収める(macOS の TextFitting)．候補の窓の幅には上限があるので(size.candidate.max-width)，
+//! 文字を決まった幅に収める(macOS の TextFitting)．候補のウィンドウの幅には上限があるので(size.candidate.max-width)，
 //! 長い文の候補は「…」で省く
 
 const ELLIPSIS: &str = "…";
@@ -28,7 +28,7 @@ pub fn truncated(text: &str, width: f32, measure: &dyn Fn(&str) -> f32) -> Strin
     }
 }
 
-/// 幅に収まるよう頭を「…」で省く(終わりの側を見せる)．入力中の読みの窓で，打ったばかりの字を見せるのに使う．
+/// 幅に収まるよう頭を「…」で省く(終わりの側を見せる)．入力中の読みのウィンドウで，打ったばかりの字を見せるのに使う．
 /// 「…」と終わりの 1 字も入らなければ空にする
 pub fn truncated_head(text: &str, width: f32, measure: &dyn Fn(&str) -> f32) -> String {
     if measure(text) <= width {

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 初期設定の実演の台本(macOS の DemoScripts と同じ)．入力欄の文字(確定した文字と組み立て中の文字)と，その下に出す
-//! 候補の窓(分岐図・一覧・案内)とモード表示を，時間で切り替わるコマの並びにする．選んでいる値で中身を変える．
+//! 候補のウィンドウ(分岐図・一覧・案内)とモード表示を，時間で切り替わるコマの並びにする．選んでいる値で中身を変える．
 //! 打っている途中の読みは，打ちかけのローマ字を含めて 1 キーずつ見せる．OS に依らない(描くのは app::wizard)．
 //! 実演の文字は台本に書いた見本だけで，利用者の入力は使わない
 
@@ -33,7 +33,7 @@ pub struct Segment {
     pub style: Style,
 }
 
-/// 入力欄の下に出す窓
+/// 入力欄の下に出すウィンドウ
 #[derive(Debug, Clone, PartialEq)]
 pub enum Panel {
     /// 分岐図と一覧は大きいので箱に入れる
@@ -1090,7 +1090,7 @@ mod tests {
             .clone()
     }
 
-    /// 最後に窓を出したコマの窓
+    /// 最後にウィンドウを出したコマのウィンドウ
     fn last_panel(step: Step, choices: &Choices) -> Panel {
         frames(&script(step, choices, None, Mark::Direct, TODAY))
             .into_iter()

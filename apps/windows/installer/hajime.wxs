@@ -2,9 +2,9 @@
   <Package Name="Hajime IME" Manufacturer="haji.men" Version="$(Version)" UpgradeCode="08481E5D-EF2E-4129-9B02-0DB3228DF9D5" Scope="perMachine" Language="1041" Codepage="932">
     <!-- 同じ版でも上書きできるようにする(試しに入れた版の上から入れ直すとき) -->
     <!-- 古い版は，新しい版を入れ終えてから消す(afterInstallExecute)．古い版を消すとき，Windows Installer は古い版の DLL(tsf\<前のバージョン>\)を
-         消そうとし，ほぼすべてのアプリが読み込んでいるので「アプリを終了する必要があります」の窓が出る．それを避けるため，新しい版を入れた直後
+         消そうとし，ほぼすべてのアプリが読み込んでいるので「アプリを終了する必要があります」のウィンドウが出る．それを避けるため，新しい版を入れた直後
          (古い版を消す前)に RetireOldVersions が古い版のフォルダを消し，消せない DLL は同じドライブの tsf\.old へ退けて再起動で消えるよう頼む．
-         古い版を消す Windows Installer はそのファイルを見つけないので窓を出さない．
+         古い版を消す Windows Installer はそのファイルを見つけないのでウィンドウを出さない．
          この順では，同じ版の番号のファイル(exe・DLL の版は apps/windows/Cargo.toml の版)は上書きされない．リリースでは版を上げる -->
     <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallExecute" DowngradeErrorMessage="新しいバージョンの Hajime IME がインストール済みです。" />
     <MediaTemplate EmbedCab="yes" />

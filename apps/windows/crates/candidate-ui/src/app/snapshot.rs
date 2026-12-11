@@ -24,8 +24,8 @@ const ARGUMENT: &str = "--render-snapshots";
 
 const SHOW_HANDWRITING: &str = "--show-handwriting";
 
-/// 引数が --show-handwriting <x> <y> <秒> <light|dark> なら，エンジンにつながずに手書きの窓を (x, y)(画面のピクセル)の
-/// 下に出し，秒だけ動かして終わる(本物の窓の枠線・影・DPI・フォーカスを奪わないことを確かめる．書いた線は認識するが，選んだ文字はどこにも入らない)
+/// 引数が --show-handwriting <x> <y> <秒> <light|dark> なら，エンジンにつながずに手書きのウィンドウを (x, y)(画面のピクセル)の
+/// 下に出し，秒だけ動かして終わる(本物のウィンドウの枠線・影・DPI・フォーカスを奪わないことを確かめる．書いた線は認識するが，選んだ文字はどこにも入らない)
 fn show_handwriting(arguments: &[String]) -> bool {
     let Some(index) = arguments
         .iter()
@@ -44,7 +44,7 @@ fn show_handwriting(arguments: &[String]) -> bool {
     let dark = arguments
         .get(index + 4)
         .is_some_and(|value| value == "dark");
-    // Linux は窓を作る前に GTK を使えるようにする(X11 の画面が無ければ終わる)
+    // Linux はウィンドウを作る前に GTK を使えるようにする(X11 の画面が無ければ終わる)
     #[cfg(target_os = "linux")]
     if !super::window::start() {
         return true;
@@ -75,7 +75,7 @@ fn show_handwriting(arguments: &[String]) -> bool {
     true
 }
 
-/// 引数に --render-snapshots があれば書き出して true を返す(--show-handwriting なら手書きの窓を出す)
+/// 引数に --render-snapshots があれば書き出して true を返す(--show-handwriting なら手書きのウィンドウを出す)
 pub fn run_if_requested() -> bool {
     let arguments: Vec<String> = std::env::args().collect();
     if show_handwriting(&arguments) {
@@ -156,7 +156,7 @@ fn render_all(output: &Path) -> Result<()> {
             hint_opacity: 1.0,
             ..look
         };
-        // 候補の右(吹き出し)に出す設定の語の意味は，候補の窓の横の吹き出しに並べて写す(描く層は別の窓に出す)
+        // 候補の右(吹き出し)に出す設定の語の意味は，候補のウィンドウの横の吹き出しに並べて写す(描く層は別のウィンドウに出す)
         let with_list_bubble = |list: &ipc::CandidateList| {
             let window = scene::candidate_list(list, &look, &measure);
             match scene::bubble::for_list(list, &window)
@@ -316,7 +316,7 @@ fn render_all(output: &Path) -> Result<()> {
                 scene::branch_map(&scene::sample::long_branch(13), &look, &measure),
             ),
             ("mode", scene::mode("あ", &look, &measure)),
-            // 入力中の読みの窓(R-31)．macOS の reading・reading-long と同じ見本
+            // 入力中の読みのウィンドウ(R-31)．macOS の reading・reading-long と同じ見本
             (
                 "reading",
                 scene::reading("きょうはいいてんきですね", &look, &measure),
@@ -396,7 +396,7 @@ fn render_all(output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 手書きの窓(macOS の handwriting-*)．ライトとダーク，既定のテーマとカスタムテーマ
+/// 手書きのウィンドウ(macOS の handwriting-*)．ライトとダーク，既定のテーマとカスタムテーマ
 fn render_handwriting(writer: &png::Writer, output: &Path) -> Result<()> {
     use crate::handwriting::ffi::snapshot::{Snapshot, SAMPLES};
     let snapshot = Snapshot::new()?;
@@ -580,7 +580,7 @@ fn meaning_list() -> CandidateList {
 }
 
 /// 意味のある候補から意味の無い候補(ひらがな)に移ったところ(macOS の meaningEmptyListView)．
-/// カードの場所は空けたままにし，窓の大きさを変えない
+/// カードの場所は空けたままにし，ウィンドウの大きさを変えない
 fn meaning_empty_list() -> CandidateList {
     CandidateList {
         homophone: None,
@@ -593,7 +593,7 @@ fn meaning_empty_list() -> CandidateList {
 
 /// 同音異義語の使い分けを分岐図で出したところ(macOS の homophoneBranchView)．既定では選んでいる候補の先に線を伸ばしてカードをつなぐ．
 /// 同音語のタグには枝に出ていない語だけを出す．selected を意味の無い候補(2)にすると，カードの場所を空けたままにする
-/// 文の終わりの文節を選んでいて，先の枝が窓の右に入らず左右に反転して左へ出している分岐図(連想の丸の上)
+/// 文の終わりの文節を選んでいて，先の枝がウィンドウの右に入らず左右に反転して左へ出している分岐図(連想の丸の上)
 fn mirrored_station_branch() -> BranchMap {
     let mut map = station_branch(Some(1), false);
     let before = ["今日は", "公園で", "友達と", "一緒に", "記念の"].map(column);
@@ -789,7 +789,7 @@ fn emoji_list() -> CandidateList {
     }
 }
 
-/// 打っているあいだの候補の窓(macOS の emoji-suggestion)．絵文字は変換したときの候補にだけ出すので，ここには出さない
+/// 打っているあいだの候補のウィンドウ(macOS の emoji-suggestion)．絵文字は変換したときの候補にだけ出すので，ここには出さない
 fn emoji_suggestion() -> CandidateList {
     CandidateList {
         variants: vec![],

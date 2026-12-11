@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
 RUN apt-get update && apt-get install --yes --no-install-recommends libgtk-3-dev at-spi2-core libibus-1.0-dev ibus ibus-gtk3 libzinnia0 tegaki-zinnia-japanese \
     && rm -rf /var/lib/apt/lists/*
 
-# Wayland の入力欄に候補の窓を出す口(apps/linux/fcitx5/src/waylandpopup.cpp)の開発用ファイル(Fcitx 5 の wayland のモジュールのヘッダー)と，
+# Wayland の入力欄に候補のウィンドウを出す機能(apps/linux/fcitx5/src/waylandpopup.cpp)の開発用ファイル(Fcitx 5 の wayland のモジュールのヘッダー)と，
 # 画面の無い機械で Wayland の通しの試験(tools/linux/e2e/run-wayland.sh)を動かす道具(sway・画面を撮る grim・キーを打つ wtype)
 RUN apt-get update && apt-get install --yes --no-install-recommends fcitx5-modules-dev sway grim wtype \
     && rm -rf /var/lib/apt/lists/*

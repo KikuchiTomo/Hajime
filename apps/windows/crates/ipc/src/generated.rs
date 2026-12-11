@@ -162,6 +162,42 @@ impl fmt::Debug for Rect {
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct TargetInfo {
+    #[serde(rename = "windowClass")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_class: Option<String>,
+    #[serde(rename = "hasContext")]
+    pub has_context: bool,
+    #[serde(rename = "keyboardDisabled")]
+    pub keyboard_disabled: bool,
+    #[serde(rename = "emptyContext")]
+    pub empty_context: bool,
+    #[serde(rename = "dynamicFlags")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dynamic_flags: Option<u32>,
+    #[serde(rename = "staticFlags")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub static_flags: Option<u32>,
+    #[serde(rename = "activeFlags")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_flags: Option<u32>,
+}
+
+impl fmt::Debug for TargetInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TargetInfo")
+            .field("windowClass", &REDACTED)
+            .field("hasContext", &self.has_context)
+            .field("keyboardDisabled", &self.keyboard_disabled)
+            .field("emptyContext", &self.empty_context)
+            .field("dynamicFlags", &self.dynamic_flags)
+            .field("staticFlags", &self.static_flags)
+            .field("activeFlags", &self.active_flags)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct FieldContext {
     #[serde(rename = "applicationId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -182,6 +218,8 @@ pub struct FieldContext {
     #[serde(rename = "canRequestWordRegistration")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_request_word_registration: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<TargetInfo>,
 }
 
 impl fmt::Debug for FieldContext {
@@ -194,6 +232,7 @@ impl fmt::Debug for FieldContext {
             .field("canReplacePrecedingText", &self.can_replace_preceding_text)
             .field("canShowMenu", &self.can_show_menu)
             .field("canRequestWordRegistration", &self.can_request_word_registration)
+            .field("target", &self.target)
             .finish()
     }
 }

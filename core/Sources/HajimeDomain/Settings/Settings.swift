@@ -59,21 +59,21 @@ public struct Settings: Sendable, Equatable {
     public var candidatePresentation = CandidatePresentation.automatic
     /// Space で変換したときに最初に選ぶ文節
     public var initialFocus = InitialFocus.start
-    /// 打っているあいだに，読みを変換した候補の窓を出すか
+    /// 打っているあいだに，読みを変換した候補のウィンドウを出すか
     public var suggestionDisplay = SuggestionDisplay.whenLiveConversionOff
-    /// 打っているあいだに，打っている語句に続く予測を，変換の候補とは別の小さな窓に出すか
+    /// 打っているあいだに，打っている語句に続く予測を，変換の候補とは別の小さなウィンドウに出すか
     public var predictionDisplay = PredictionDisplay.whenLiveConversionOff
     /// 入力中の予測を，打鍵が止まってから出すまでの時間(秒)．predictionDisplay が afterPause のときだけ使う
     public var predictionDelay = DefaultSettings.predictionDelay
     /// 予測を選ぶキー(Tab)で，予測の語句を確定せず，読みを予測の読みに補って入力を続けるか．オフなら予測の語句を確定する
     public var predictionKeepsComposing = true
-    /// 入力中の候補がこの件数以下なら窓を出さない．0 なら候補があれば出す
+    /// 入力中の候補がこの件数以下ならウィンドウを出さない．0 なら候補があれば出す
     public var suggestionSkipCount = 0
     /// 入力中の予測で，確定した履歴(学習)にある語句を先に出すか
     public var predictionPrefersHistory = true
     /// 打ち間違いを直した読み(直して見せている読みと「もしかして」と示した読み)からも予測するか．オフなら直しているあいだは予測を出さない
     public var predictionFromCorrection = true
-    /// 予測に表示しない語句．入力中の予測の窓に出した語句をキー(キー設定の表の「予測に表示しない」)で足し，設定の画面で消せる
+    /// 予測に表示しない語句．入力中の予測のウィンドウに出した語句をキー(キー設定の表の「予測に表示しない」)で足し，設定の画面で消せる
     public var hiddenPredictions: [String] = []
     /// 一覧の 1 ページの候補の数
     public var listCandidatesPerPage = DefaultSettings.candidatesPerPage
@@ -111,7 +111,7 @@ public struct Settings: Sendable, Equatable {
     public var calculation = true
     /// 郵便番号(「100-0001」)から住所を候補に出す
     public var postalCodeConversion = true
-    /// 手書きで文字を探す窓を使う(キー操作の「手書き」で開く)
+    /// 手書きで文字を探すウィンドウを使う(キー操作の「手書き」で開く)
     public var handwriting = false
     /// 絵文字と記号のパレットを使う(キー操作の「絵文字のパレット」「記号のパレット」で開く．R-26)
     public var palette = true
@@ -154,9 +154,9 @@ public struct Settings: Sendable, Equatable {
     public var prefersKatakana = true
     /// 一覧の上に字種の行を出す(R-03)
     public var showsVariantRow = true
-    /// 候補ウィンドウの足元にキーの案内を出す(分岐図の候補・文節・文節の長さ・区切り，一覧の文字種，入力中の候補の窓の選び始めるキー)
+    /// 候補ウィンドウの足元にキーの案内を出す(分岐図の候補・文節・文節の長さ・区切り，一覧の文字種，入力中の候補のウィンドウの選び始めるキー)
     public var showsKeyHints = true
-    /// 変換して見せている文字の読みを，入力位置の近くの小さな窓にひらがなで出す(R-31)
+    /// 変換して見せている文字の読みを，入力位置の近くの小さなウィンドウにひらがなで出す(R-31)
     public var showsReadingWindow = DefaultSettings.showsReadingWindow
     /// 分岐図のキーの案内を常に出す．オフ(既定)なら，修飾キーを押し続けているあいだだけ，その修飾キーを使うキーの案内を出す．
     /// showsKeyHints がオフなら，どちらの出し方でも出さない
@@ -166,7 +166,7 @@ public struct Settings: Sendable, Equatable {
     public var showsFewerItems = false
     /// 分岐図で，長い文を区切って 1 つずつ出すときの，1 つのまとまりの文節の数の上限．0 なら区切らず，文の全体を 1 本の幹に並べる
     public var branchSegmentsPerGroup = DefaultSettings.branchSegmentsPerGroup
-    /// 分岐図の窓の幅の決め方
+    /// 分岐図のウィンドウの幅の決め方
     public var branchWindowWidth = BranchWindowWidth.fit
     /// 変換して分岐図を出した直後に，幹の上(文節)を選んだ状態にする．← → でそのまま文節を移れる．オフなら先頭の候補を選んだ状態で始まる．
     /// 矢印キーで木をたどれるキー設定のときだけ効く
@@ -175,7 +175,7 @@ public struct Settings: Sendable, Equatable {
     public var numberKeySelection = true
     /// 「きょう」「いま」などを日付や時刻に変換する候補を出す
     public var dateConversion = true
-    /// 語の意味と同音異義語の使い分けを候補の窓に添える(R-08)
+    /// 語の意味と同音異義語の使い分けを候補のウィンドウに添える(R-08)
     public var homophoneNotes = true
     /// 語の意味を候補の右に出すか，下に出すか
     public var meaningPlacement = MeaningPlacement.side
@@ -221,12 +221,12 @@ public struct Settings: Sendable, Equatable {
     public var association = true
     /// 連想の一覧に出す語の数
     public var associationLimit = DefaultSettings.associationLimit
-    /// 選んでいる候補に連想があるとき，候補の窓の足元に知らせる
+    /// 選んでいる候補に連想があるとき，候補のウィンドウの足元に知らせる
     public var showsAssociationHint = true
 
     /// かな漢字変換に使う Zenzai モデル
     public var zenzaiModel = ZenzaiModelChoice.accurate
-    /// 分岐図・文節ごとの一覧・入力中の候補の窓で，文節の候補を前後の語とのつながりで並べ替える(「を」のあとの「かこう」なら「書こう」を先に)
+    /// 分岐図・文節ごとの一覧・入力中の候補のウィンドウで，文節の候補を前後の語とのつながりで並べ替える(「を」のあとの「かこう」なら「書こう」を先に)
     public var contextualSegmentCandidates = true
     /// 文全体の候補の一覧に，分岐図の文節を 1 か所だけほかの候補に替えた文を入れる
     public var listSegmentAlternatives = true
@@ -265,7 +265,7 @@ public struct Settings: Sendable, Equatable {
     public var paletteRows = DefaultSettings.paletteRows
     /// パレットのマスの一辺(pt)．文字の大きさはこれに合わせる
     public var paletteCellSize = DefaultSettings.paletteCellSize
-    /// パレット全体に掛ける倍率(1 が等倍)．マスの大きさ・列数・行数で決めた窓にそのまま掛ける
+    /// パレット全体に掛ける倍率(1 が等倍)．マスの大きさ・列数・行数で決めたウィンドウにそのまま掛ける
     public var paletteScale = DefaultSettings.paletteScale
     /// パレットの下に，選んでいる文字の名前・読み・ショートコードを出す
     public var paletteShowsPreview = DefaultSettings.paletteShowsPreview
@@ -291,6 +291,8 @@ public struct Settings: Sendable, Equatable {
     public var terminalCommands = true
     /// エディタとターミナルでライブ変換を控えめにする(R-06)．打鍵が止まるまで読みのまま見せ，英数字を打っているあいだは変換しない
     public var restrainsLiveConversionInCode = true
+    /// ゲームを見分けて，入力先を移したときに英数のモードにする(GameDetector)．オフなら見分けない
+    public var autoDirectModeInGames = DefaultSettings.autoDirectModeInGames
     /// アプリの識別子(macOS はバンドル ID)の前方一致からプロファイルを決める規則．先にあるものを優先する
     public var profileRules: [ProfileRule] = DefaultSettings.terminalRules + DefaultSettings.programmingRules
 
@@ -432,9 +434,14 @@ public struct Settings: Sendable, Equatable {
         rule(forApplication: identifier) { !$0.setsModeOnFocus }?.profile ?? .standard
     }
 
-    /// 入力先をアプリに移したときのモードの扱い(IME をオフ・オン・オンオフを記憶)．決まりが無ければ標準(切り替えない)
+    /// 入力先をアプリに移したときのモードの扱い(IME をオフ・オン・オンオフを記憶)．決まりが無ければ標準(切り替えない)．
+    /// 除外設定に決まり(入力の扱いも含む)が 1 つも無いアプリは，ゲームと見分けたら IME をオフと同じに扱う．
+    /// ゲームを見分けるのは設定(autoDirectModeInGames)がオンのときだけ
     public func modeProfile(forApplication identifier: String?) -> AppProfile {
-        rule(forApplication: identifier) { $0.setsModeOnFocus }?.profile ?? .standard
+        if let profile = rule(forApplication: identifier, where: { $0.setsModeOnFocus })?.profile { return profile }
+        guard autoDirectModeInGames, rule(forApplication: identifier, where: { _ in true }) == nil,
+              GameDetector().reason(forApplication: identifier) != nil else { return .standard }
+        return .imeOff
     }
 
     /// アプリに合う決まりのうち，いちばん上のもの．
@@ -482,7 +489,7 @@ extension Settings: Codable {
              jinenModel
         case learning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
         case theme, candidateFontSize, showsModeIndicator
-        case escapeSwitchesToDirect, restrainsLiveConversionInCode, profileRules
+        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
         case englishTermCandidates, englishTerms, englishWordCandidates, commonEnglishWordPosition, otherEnglishWordPosition, otherEnglishWordMinimumLength
         case palette, paletteClosesAfterInsert, paletteRecordsHistory, paletteColumns, paletteRows, paletteCellSize, paletteShowsPreview, paletteFrequentRows
@@ -565,7 +572,7 @@ extension Settings: Codable {
         read(.candidatePresentation, into: \.candidatePresentation)
         read(.initialFocus, into: \.initialFocus)
         read(.suggestionDisplay, into: \.suggestionDisplay)
-        // 予測を別の窓に分ける前の設定のファイルには無い．それまでは入力中の候補の窓に予測を混ぜていたので，同じ設定にする
+        // 予測を別のウィンドウに分ける前の設定のファイルには無い．それまでは入力中の候補のウィンドウに予測を混ぜていたので，同じ設定にする
         settings.predictionDisplay = PredictionDisplay(settings.suggestionDisplay)
         read(.predictionDisplay, into: \.predictionDisplay)
         read(.predictionDelay, into: \.predictionDelay)
@@ -627,6 +634,7 @@ extension Settings: Codable {
         read(.showsModeIndicator, into: \.showsModeIndicator)
         read(.escapeSwitchesToDirect, into: \.escapeSwitchesToDirect)
         read(.restrainsLiveConversionInCode, into: \.restrainsLiveConversionInCode)
+        read(.autoDirectModeInGames, into: \.autoDirectModeInGames)
         readList(.profileRules, into: \.profileRules)
         read(.handShiftCorrection, into: \.handShiftCorrection)
         read(.looseReadings, into: \.looseReadings)
@@ -782,6 +790,7 @@ extension Settings: Codable {
         try container.encode(showsModeIndicator, forKey: .showsModeIndicator)
         try container.encode(escapeSwitchesToDirect, forKey: .escapeSwitchesToDirect)
         try container.encode(restrainsLiveConversionInCode, forKey: .restrainsLiveConversionInCode)
+        try container.encode(autoDirectModeInGames, forKey: .autoDirectModeInGames)
         try container.encode(profileRules, forKey: .profileRules)
         try container.encode(handShiftCorrection, forKey: .handShiftCorrection)
         try container.encode(looseReadings, forKey: .looseReadings)

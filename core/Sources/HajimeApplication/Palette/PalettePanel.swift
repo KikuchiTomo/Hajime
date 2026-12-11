@@ -1,8 +1,8 @@
 import HajimeDomain
 
-/// パレットの窓に出す内容(R-26)．描く側はこれをそのまま描き，判断はしない．
+/// パレットのウィンドウに出す内容(R-26)．描く側はこれをそのまま描き，判断はしない．
 ///
-/// 窓は上から，探す欄・種類の切り替え(絵文字・記号・顔文字・漢字)・まとまりのタブ・見出し・文字のマス目・選んでいる文字の説明・キーの案内．
+/// ウィンドウは上から，探す欄・種類の切り替え(絵文字・記号・顔文字・漢字)・まとまりのタブ・見出し・文字のマス目・選んでいる文字の説明・キーの案内．
 /// マス目は見えている行だけを渡す．全体の行の数と先頭の行の位置で，描く側はスクロールバーを描く．
 /// 顔文字は横に長いので，1 行に cellsPerRow 個の広いマスを，マス目の幅(columns 個の四角いマスの幅)に等しく並べる．
 /// 漢字は，探す欄が空のあいだは部首と画数の索引のマスを並べ，索引のマスを選ぶとその部首・画数の漢字のマス目に替える(PaletteKanjiBrowser)
@@ -122,7 +122,7 @@ public struct PalettePanel: Sendable, Equatable {
         }
     }
 
-    /// 説明の欄に出す項目(設定)．描く側は，選んでいる文字によらずこれで欄の高さを決める(窓の大きさを中身で変えない)
+    /// 説明の欄に出す項目(設定)．描く側は，選んでいる文字によらずこれで欄の高さを決める(ウィンドウの大きさを中身で変えない)
     public struct PreviewFields: Sendable, Equatable {
         public var unicodeName: Bool
         public var readings: Bool
@@ -224,7 +224,7 @@ public struct PalettePanel: Sendable, Equatable {
     public var selection: Position?
     /// 選んでいる文字の説明．出さない設定のときと，選んでいる文字が無いときは nil
     public var preview: Preview?
-    /// 説明の欄を出すか(設定)．出すなら，選んでいる文字が無いときも欄の場所を空けておく(窓の大きさを中身で変えない)
+    /// 説明の欄を出すか(設定)．出すなら，選んでいる文字が無いときも欄の場所を空けておく(ウィンドウの大きさを中身で変えない)
     public var showsPreview: Bool
     /// 説明の欄に出す項目(設定)
     public var previewFields: PreviewFields
@@ -332,7 +332,7 @@ public struct PaletteSection: Sendable, Equatable {
     public var title: String { label ?? kind.title }
 }
 
-/// パレットの窓をマウスで押した対象．窓の描き方を知るアプリ側が押した位置から決め，InputSession.palette に渡す
+/// パレットのウィンドウをマウスで押した対象．ウィンドウの描き方を知るアプリ側が押した位置から決め，InputSession.palette に渡す
 public enum PaletteTarget: Sendable, Hashable {
     /// マスを押した(文字を入れる)
     case cell(PalettePanel.Position)
@@ -348,11 +348,11 @@ public enum PaletteTarget: Sendable, Hashable {
     case skinToneButton
     /// 説明のピン留めのボタンを押した
     case pin
-    /// 窓を閉じた
+    /// ウィンドウを閉じた
     case close
 }
 
-/// パレットの窓に出す言葉．macOS と Windows で同じものを出す
+/// パレットのウィンドウに出す言葉．macOS と Windows で同じものを出す
 public enum PaletteStrings {
     public static let emoji = "絵文字"
     public static let symbol = "記号"

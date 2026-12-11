@@ -242,6 +242,28 @@ public final class FakeSettings: SettingsStoring {
     public func update(_ change: (inout Settings) -> Void) throws { change(&current) }
 }
 
+/// メモリの中だけに持つ直した変換の記録．本物(FileCorrectionLedgerStore)と同じく，学習が無効なら空を返し，有効でなければ書かない
+@MainActor
+public final class FakeCorrectionLedgerStore: CorrectionLedgerStoring {
+    private let settings: any SettingsReading
+    private var stored = CorrectionLedger()
+    public private(set) var flushCount = 0
+
+    public init(settings: any SettingsReading) {
+        self.settings = settings
+    }
+
+    public var ledger: CorrectionLedger { settings.current.learning == .disabled ? CorrectionLedger() : stored }
+
+    public func update(_ change: (inout CorrectionLedger) -> Void) {
+        guard settings.current.learning == .enabled else { return }
+        change(&stored)
+    }
+
+    public func flush() { flushCount += 1 }
+    public func removeAll() { stored = CorrectionLedger() }
+}
+
 /// 決まった日付を返す暦．2026 年 10 月 26 日(月) 14:05 を今日とし，ずらした日は日だけを足す(月をまたがない範囲で使う)
 @MainActor
 public final class FakeCalendar: CalendarReading {
@@ -381,6 +403,9 @@ public final class FakeCandidateFuser: CandidateFusing {
     /// prepareFusion で一度に求めた読み
     public private(set) var prepared: [String] = []
     private var finished: Set<String> = []
+    /// 読み → 合議の点数の差(fusionOutcome の margin)．無い読みは nil(採点できなかった)
+    public var margins: [String: Double] = [:]
+    private var outcomes: [String: FusionOutcome] = [:]
 
     public init(converter: FakeConverter, results: [String: (text: String, first: Bool)], stepsToFinish: Int = 3) {
         self.converter = converter
@@ -405,9 +430,21 @@ public final class FakeCandidateFuser: CandidateFusing {
         finished.contains(reading)
     }
 
+    /// 求め終えていない読みは nil，結果を持たない読みは一致，持つ読みは違った(第 1 候補にしたかは results の first)
+    public func fusionOutcome(for reading: String) -> FusionOutcome? {
+        finished.contains(reading) ? outcomes[reading] ?? .agreed : nil
+    }
+
     private func finish(_ reading: String) {
         finished.insert(reading)
         guard let result = results[reading] else { return }
+        // converter.candidates(for:) は求めた読みを記録するので，表を直に引く
+        if let entry = converter.table[reading]?.first(where: { ($0.readingCount ?? reading.count) == reading.count }) {
+            let current = Candidate(text: entry.text, readingCount: reading.count, origin: .engine(id: 0), words: converter.candidateWords[entry.text] ?? [])
+            let challenger = Candidate(text: result.text, readingCount: reading.count, origin: .engine(id: 3000),
+                                       words: converter.candidateWords[result.text] ?? [])
+            outcomes[reading] = .differs(challenger: challenger, current: current, adopted: result.first, margin: margins[reading])
+        }
         var entries = (converter.table[reading] ?? []).filter { $0.text != result.text }
         entries.insert((result.text, nil), at: result.first ? 0 : min(1, entries.count))
         converter.table[reading] = entries
@@ -432,8 +469,8 @@ public final class FakeLinkedDictionaryListStore: LinkedDictionaryListStoring {
     }
 }
 
-/// メモリの中にファイルを持つ，リンクした辞書のファイルの読み手．パスごとに内容か失敗を置き，読んだ回数を数える．
-/// 本物の読み手と同じく，メインスレッドを使わずに答える(ほかのテストがメインスレッドを長く使っていても，待つ時間の上限を過ぎない)．
+/// メモリの中にファイルを持つ，リンクした辞書のファイルを読むフェイク．パスごとに内容か失敗を置き，読んだ回数を数える．
+/// 本物の実装と同じく，メインスレッドを使わずに答える(ほかのテストがメインスレッドを長く使っていても，待つ時間の上限を過ぎない)．
 /// hold したパスの確認は release するまで返らない(応えないボリュームのファイルと，確認しているあいだの一覧の変更を試すのに使う)
 public actor FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
     private struct File {

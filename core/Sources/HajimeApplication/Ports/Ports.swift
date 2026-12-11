@@ -115,7 +115,7 @@ extension KanaKanjiConverting {
     public func forget(_ candidate: Candidate, readingRange range: Range<Int>) { forget(candidate) }
 }
 
-/// 読みと文脈のもとで，候補の表記を同じ物差しで採点するポート(検証木．ADR 0016)．
+/// 読みと文脈のもとで，候補の表記を同じ基準で採点するポート(検証木．ADR 0016)．
 /// どの方法で作った候補も，文脈を見る言語モデル(Zenzai)の対数確率 log P(表記 | 読み, 文脈) で比べる
 @MainActor
 public protocol CandidateScoring: AnyObject {
@@ -144,6 +144,8 @@ public protocol CandidateFusing: AnyObject {
     func advanceFusion(for reading: String) -> Bool
     /// prepareFusion で求めた結果があるか(求めても重ねる候補が無かったときも true)．推論はしない
     func hasFusion(for reading: String) -> Bool
+    /// prepareFusion か advanceFusion で求めた結果の種類．求め終えていなければ nil．推論はしない
+    func fusionOutcome(for reading: String) -> FusionOutcome?
     /// 別のモデルの推論が遅い環境か．遅ければ，打鍵の合間に前もって求めた結果だけを使い，Space では待たない
     var prefersPrecomputedFusion: Bool { get }
 }
@@ -222,7 +224,7 @@ public protocol CorrectionRejectionRecording: AnyObject {
     func recordRejected(phrase: String) -> Bool
 }
 
-/// 入力中の予測の窓に出した語句を，次から予測に出さないようにするポート(設定の「予測に表示しない語句」に入れる)
+/// 入力中の予測のウィンドウに出した語句を，次から予測に出さないようにするポート(設定の「予測に表示しない語句」に入れる)
 @MainActor
 public protocol PredictionHiding: AnyObject {
     /// 入れたら true(すでに入っている・入れられないときは false)
@@ -301,6 +303,20 @@ public protocol PaletteUsageStoring: AnyObject {
     var usage: PaletteUsage { get }
     /// 使い方を変えて保存する．保存に失敗しても，変えた使い方はこのプロセスの中では使い続ける
     func update(_ change: (inout PaletteUsage) -> Void)
+}
+
+/// 直した変換の記録(CorrectionLedger．文脈学習．R-33)を読み書きするポート．端末の中にだけ保存し，同期しない．
+/// 設定の「学習」が無効なら読まず，読むだけなら書かない
+@MainActor
+public protocol CorrectionLedgerStoring: AnyObject {
+    /// 今の記録．学習が無効なら空
+    var ledger: CorrectionLedger { get }
+    /// 記録を変える．ファイルには flush で書く．学習が有効でなければ何もしない
+    func update(_ change: (inout CorrectionLedger) -> Void)
+    /// 変えた記録をファイルに書き出す．入力欄からフォーカスが外れたときなどに呼ぶ
+    func flush()
+    /// 記録をすべて消す(「学習結果を消去」)．学習の設定によらず消す
+    func removeAll()
 }
 
 /// 手書きの線から文字を探すポート(R-14)．端末の中だけで認識し，通信しない

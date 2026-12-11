@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 手書きの窓の文言．macOS の UIStrings.Features(handwritingTitle・handwritingClear・handwritingPrompt)と同じ
+//! 手書きのウィンドウの文言．macOS の UIStrings.Features(handwritingTitle・handwritingClear・handwritingPrompt)と同じ
 
 pub const TITLE: &str = "手書き入力";
 pub const CLEAR: &str = "消去";

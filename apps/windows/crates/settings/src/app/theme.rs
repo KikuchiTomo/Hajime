@@ -152,12 +152,12 @@ impl Theme {
         }
     }
 
-    /// 96dpi の値を窓の DPI のピクセルにする
+    /// 96dpi の値をウィンドウの DPI のピクセルにする
     pub fn px(&self, value: f32) -> i32 {
         ffi::scale(value, self.dpi)
     }
 
-    /// 窓の DPI のピクセルを 96dpi の値にする
+    /// ウィンドウの DPI のピクセルを 96dpi の値にする
     pub fn dip(&self, pixels: i32) -> f32 {
         pixels as f32 * ffi::BASE_DPI as f32 / self.dpi as f32
     }
@@ -204,7 +204,7 @@ fn system_palette() -> SettingsPalette {
         nav_pressed: window,
         nav_selected: highlight,
         scrollbar: text,
-        // シートの後ろは窓の背景の色で薄める(高コントラストでは黒を重ねない)
+        // シートの後ろはウィンドウの背景の色で薄める(高コントラストでは黒を重ねない)
         smoke: window,
         switch_off: gray,
         text,

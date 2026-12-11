@@ -10,33 +10,36 @@ public final class EngineService {
 
     public static let maximumSessionsPerConnection = 64
     public static let maximumSessions = 1024
-    /// 手書きの窓を開いているあいだ，DLL が選んだ文字を取りに来る(wake)間隔
+    /// 手書きのウィンドウを開いているあいだ，DLL が選んだ文字を取りに来る(wake)間隔
     public static let handwritingPollMilliseconds = milliseconds(DefaultSettings.handwritingPollInterval)
     public static let latticeWarmingPollMilliseconds = milliseconds(DefaultSettings.latticeWarmingPollInterval)
     /// 入力中の表示で済ませなかった Zenzai の変換を，打鍵の合間に求めるために DLL に来てもらう間隔
     public static let deferredConversionPollMilliseconds = milliseconds(DefaultSettings.deferredConversionPollInterval)
     /// キーのあとで求めて足す処理(InputSession.followUps)を続けて動かすために，DLL に来てもらう間隔
     public static let followUpPollMilliseconds = milliseconds(DefaultSettings.followUpPollInterval)
-    /// 候補の窓を出しているあいだ，DLL がマウスで押した候補を取りに来る間隔
+    /// 候補のウィンドウを出しているあいだ，DLL がマウスで押した候補を取りに来る間隔
     public static let candidateClickPollMilliseconds = milliseconds(DefaultSettings.candidateClickPollInterval)
 
     private struct Connection {
         var hasGreeted = false
         var sessions: Set<UInt32> = []
-        /// 候補ウィンドウのプロセスからの接続か(実行ファイルを EnginePipeServer が確かめる)．手書きの窓で選んだ文字はこの接続からだけ受ける
+        /// 候補ウィンドウのプロセスからの接続か(実行ファイルを EnginePipeServer が確かめる)．手書きのウィンドウで選んだ文字はこの接続からだけ受ける
         var isCandidateWindow = false
         /// 設定の画面のプロセスからの接続か(実行ファイルを EnginePipeServer が確かめる)．コマンドはこの接続からだけ書き換える
         var isSettingsApp = false
     }
 
-    /// 開いている手書きの窓(R-14)．選んだ文字は入れる先のセッションに預け，DLL の wake・activate・次のキーで入れる
+    /// 開いている手書きのウィンドウ(R-14)．選んだ文字は入れる先のセッションに預け，DLL の wake・activate・次のキーで入れる
     /// (DLL は要求にしか答えられないので，エンジンから入力欄に押し込めない)．
-    /// 入れる先は窓を開いたセッションで，ほかのアプリ(セッション)に入力先が移ったらそちらに移す(Windows の手書きの
+    /// 入れる先はウィンドウを開いたセッションで，ほかのアプリ(セッション)に入力先が移ったらそちらに移す(Windows の手書きの
     /// パネルと同じく，今の入力先に入れる)．DLL は入力欄の中で注目が動くたびに deactivate を送るので，deactivate では閉じない
     private struct Handwriting {
         var session: UInt32
         var chosen: String?
     }
+
+    /// 直近の入力先の種類(Windows の DLL が activate で知らせる)．不具合の報告のために設定の画面から読めるようにする
+    public private(set) var targetLog = TargetLog()
 
     private struct Session {
         let owner: ConnectionID
@@ -88,9 +91,9 @@ public final class EngineService {
     public static let correctionPollMilliseconds: UInt32 = 30
 
     /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
-    /// Linux の Fcitx 5 のアドオンが，候補の窓を入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)．
+    /// Linux の Fcitx 5 のアドオンが，候補のウィンドウを入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)．
     /// 手元側の出し方は 2 つある．1 列の一覧(Fcitx 5 の候補の一覧)に出すセッションは makeSession で作り，
-    /// 候補ウィンドウと同じ絵を手元側が描くセッション(drawsWindow．Wayland の入力位置の窓)は makeWindowSession で作る．
+    /// 候補ウィンドウと同じ絵を手元側が描くセッション(drawsWindow．Wayland の入力位置のウィンドウ)は makeWindowSession で作る．
     /// makeWindowSession が無ければ，どちらも makeSession で作る
     public struct ClientDisplay {
         let makeSession: () -> InputSession
@@ -149,16 +152,16 @@ public final class EngineService {
     /// アプリごとに最後に使ったモード．セッション(DLL を読み込んだアプリ)をまたいでモードを揃えるのにも使う
     private var modeMemory = AppModeMemory()
     private var lastAnchor: WireRect?
-    /// 組み立て中の文字全体の位置(DLL が caret で知らせる)．予測の窓を組み立て中の文字の右に置くのに使う．知らせない古い DLL では nil
+    /// 組み立て中の文字全体の位置(DLL が caret で知らせる)．予測のウィンドウを組み立て中の文字の右に置くのに使う．知らせない古い DLL では nil
     private var lastComposition: WireRect?
     private var handwriting: Handwriting?
-    /// 候補の窓を出しているセッション．候補ウィンドウで押した候補は，このセッションの次の wake で選ぶ
+    /// 候補のウィンドウを出しているセッション．候補ウィンドウで押した候補は，このセッションの次の wake で選ぶ
     private var shownCandidates: UInt32?
     /// 候補ウィンドウでマウスで押した候補(押したときに出ていたセッションと対象)
     private var chosen: (session: UInt32, target: WirePointerTarget)?
-    /// 予測の窓を出しているセッション．予測の窓は候補の窓を消す指示(hide)では消えないので，セッションが無くなったときに消す
+    /// 予測のウィンドウを出しているセッション．予測のウィンドウは候補のウィンドウを消す指示(hide)では消えないので，セッションが無くなったときに消す
     private var shownPrediction: UInt32?
-    /// 読みの窓(R-31)を出しているセッション．セッションが無くなったら消す
+    /// 読みのウィンドウ(R-31)を出しているセッション．セッションが無くなったら消す
     private var shownReading: UInt32?
     /// パレット(R-26)を出しているセッション．候補ウィンドウでパレットを操作した対象は，このセッションの次の wake で行う
     private var shownPalette: UInt32?
@@ -304,7 +307,7 @@ public final class EngineService {
                 presentsInClient = true
                 drawsWindowInClient = drawsWindow == true && clientDisplay?.makeWindowSession != nil
             }
-            // 候補を手元側で出すセッションは，その口を持つ作り(Linux)でだけ開ける
+            // 候補を手元側で出すセッションは，その接続を持つ作り(Linux)でだけ開ける
             if presentsInClient, clientDisplay == nil { return .error(code: .malformed) }
             let make = drawsWindowInClient ? clientDisplay?.makeWindowSession : clientDisplay?.makeSession
             let input = (presentsInClient ? make : nil)?() ?? makeSession()
@@ -314,7 +317,7 @@ public final class EngineService {
             sessions[session] = Session(owner: id, input: input, presentsInClient: presentsInClient, drawsWindowInClient: drawsWindowInClient)
             connection.sessions.insert(session)
             connections[id] = connection
-            return .sessionOpened(session: session, state: state(of: input, wakeAfter: nil))
+            return .sessionOpened(session: session, state: state(of: input, application: nil, wakeAfter: nil))
         case .closeSession(let session):
             guard owned(session, by: id) != nil else { return .error(code: .unknownSession) }
             let removed = sessions.removeValue(forKey: session)
@@ -340,6 +343,7 @@ public final class EngineService {
             cancelCorrections(of: session)
             current.application = wire.applicationId
             sessions[session]?.application = wire.applicationId
+            if let target = wire.target { targetLog.record(TargetRecord(target, application: wire.applicationId)) }
             // 除外設定で決めたモードにする．決めていなければ，どのアプリでも最後に使ったモードにそろえる
             // (macOS は OS がモードを 1 つだけ持つ．Windows はアプリごとにセッションがあるので，ここでそろえる)．
             // DLL はアプリ(スレッド)に入力先が移ったときだけ送るので，macOS と違って同じアプリの中の移動は除かなくてよい
@@ -351,7 +355,7 @@ public final class EngineService {
             }
             // 移ったアプリのモードを先に覚える．前のアプリの deactivate より先に届いても，次のアプリがこのモードにそろう
             rememberMode(of: current)
-            // 手書きの窓を開いているあいだに入力先が移ったら，選んだ文字はこちらに入れる．もう選んでいれば今入れる
+            // 手書きのウィンドウを開いているあいだに入力先が移ったら，選んだ文字はこちらに入れる．もう選んでいれば今入れる
             actions += retargetHandwriting(to: session, current: current)
             return edit(actions, handled: true, session: session, anchor: wire.caret ?? lastAnchor)
         case .deactivate(let session):
@@ -360,11 +364,11 @@ public final class EngineService {
             rememberMode(of: current)
             let actions = current.input.deactivate()
             display(of: session)(.hide)
-            // 手書きの窓は閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
+            // 手書きのウィンドウは閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
             // ここで閉じると開いた直後に消える．入れる先はそのままにし，ほかのアプリに移ったら activate で移す
             // 入力欄から外れたら，学んだことと使い方の記録をファイルに書き出す(macOS の入力コントローラの deactivateServer と同じ)
             flushLearning()
-            // 来てもらうのは手書きの窓の文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
+            // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
             return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
         case .wake(let session, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -376,7 +380,7 @@ public final class EngineService {
             let actions = current.input.reconvert(text, reading: reading, context: InputContext(context, settings: settings.current))
             return edit(actions, handled: true, session: session, anchor: context.caret ?? lastAnchor)
         case .openHandwriting(let session, let context):
-            // 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してから窓を開く
+            // 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             if let caret = context.caret { lastAnchor = caret }
             return edit(current.input.openHandwriting(), handled: true, session: session, anchor: context.caret ?? lastAnchor)
@@ -396,7 +400,7 @@ public final class EngineService {
             handwriting?.chosen = text
             return .done
         case .branchLayout(let mirrored):
-            // 候補ウィンドウが，先の枝を左へ出しているか(窓の右に入らないときは左右に反転する)を知らせた．
+            // 候補ウィンドウが，先の枝を左へ出しているか(ウィンドウの右に入らないときは左右に反転する)を知らせた．
             // 矢印キーを表示の向きに効かせるために，次のキーから InputSession に渡す(知らせない前の版の候補ウィンドウでは false のまま)
             // 候補ウィンドウと同じ絵を手元側が描くセッションでは，そのセッションを開いた接続から受ける
             if connection.isCandidateWindow {
@@ -408,8 +412,8 @@ public final class EngineService {
             }
             return .done
         case .announce(let text):
-            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置の窓)は，スクリーンリーダーの口を持たない．
-            // 読み上げてもらう文を，そのセッションを開いた接続から受けて，読み上げの口を持つ候補ウィンドウに渡す
+            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置のウィンドウ)は，スクリーンリーダーの API を持たない．
+            // 読み上げてもらう文を，そのセッションを開いた接続から受けて，読み上げの API を持つ候補ウィンドウに渡す
             guard connection.sessions.contains(where: { sessions[$0]?.drawsWindowInClient == true }) else {
                 return .error(code: .malformed)
             }
@@ -640,7 +644,7 @@ public final class EngineService {
         let context = InputContext(wire, settings: settings.current)
         if let caret = wire.caret { lastAnchor = caret }
         guard let event = KeyEvent(input) else {
-            return .edit(handled: false, operations: [], state: state(of: current.input, wakeAfter: nil))
+            return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, wakeAfter: nil))
         }
         // 次のキーが来たら，前のキーの並びの訂正は要らない(待たせていた変換も InputSession がやめる)．
         // 前もって求めていた分も途中でやめる(途中までの探索は訂正を求めるものが覚えていて，次に使う)
@@ -691,7 +695,7 @@ public final class EngineService {
             sessions[session]?.followUps.removeFirst()
             actions += step()
         } else if current.input.awaitsPrediction, predictionDelay(of: current) == 0 {
-            // 打鍵が設定の時間止まったので，予測を出す(打鍵が止まってから出す設定)．訂正や分岐図の下見より先に出す
+            // 打鍵が設定の時間止まったので，予測を出す(打鍵が止まってから出す設定)．訂正や分岐図の先読みより先に出す
             actions += current.input.revealPrediction(context: context)
         } else if let work = current.correction {
             switch work.purpose {
@@ -790,7 +794,7 @@ public final class EngineService {
         }
     }
 
-    /// wakeOnlyForHandwriting なら，手書きの窓の文字を取りに来るときだけ来てもらう(入力欄から外れた deactivate の答え)
+    /// wakeOnlyForHandwriting なら，手書きのウィンドウの文字を取りに来るときだけ来てもらう(入力欄から外れた deactivate の答え)
     private func edit(_ actions: [ClientAction], handled: Bool, session: UInt32, anchor: WireRect?, wakeOnlyForHandwriting: Bool = false) -> WireResponseBody {
         let current = settings.current
         let routed = RoutedActions(actions, anchor: anchor, composition: lastComposition, hints: { [hints] in hints($0, current) },
@@ -835,7 +839,7 @@ public final class EngineService {
                                                                                                   keyboardLayout: WireSessionState.keyboardLayout(for: current)))
         }
         let wake = wakeOnlyForHandwriting ? (handwriting?.session == session ? Self.handwritingPollMilliseconds : nil) : wakeAfter(session)
-        return .edit(handled: handled, operations: routed.edits, state: state(of: input, wakeAfter: wake))
+        return .edit(handled: handled, operations: routed.edits, state: state(of: input, application: sessions[session]?.application, wakeAfter: wake))
     }
 
     private func wakeAfter(_ session: UInt32) -> UInt32? {
@@ -919,8 +923,8 @@ public final class EngineService {
                             recognitionTimeoutMilliseconds: Self.milliseconds(DefaultSettings.handwritingRecognitionTimeout)))
     }
 
-    /// セッションが無くなったら，そのセッションが出していた候補の窓と予測の窓と読みの窓を消す．DLL は入力欄から外れるときに deactivate を送るが，
-    /// 送らずに(または答えを待てずに)セッションを閉じることがあり，消す指示が無いと窓が残る(InputSession ごと無くなるので，あとから消す操作も出ない)
+    /// セッションが無くなったら，そのセッションが出していた候補のウィンドウと予測のウィンドウと読みのウィンドウを消す．DLL は入力欄から外れるときに deactivate を送るが，
+    /// 送らずに(または答えを待てずに)セッションを閉じることがあり，消す指示が無いとウィンドウが残る(InputSession ごと無くなるので，あとから消す操作も出ない)
     private func closeWindows(ofSession session: UInt32, presentsInClient: Bool) {
         let display = display(presentsInClient: presentsInClient)
         if shownCandidates == session {
@@ -938,8 +942,8 @@ public final class EngineService {
         }
     }
 
-    /// 候補の指示の送り先．候補を手元側で出すセッションなら手元側の口，ほかは候補ウィンドウ．
-    /// 手書きの窓とパレットは入力位置に置かなくても使える別の窓なので，どのセッションでも候補ウィンドウに送る(ui を直接呼ぶ)
+    /// 候補の指示の送り先．候補を手元側で出すセッションなら手元側の接続，ほかは候補ウィンドウ．
+    /// 手書きのウィンドウとパレットは入力位置に置かなくても使える別のウィンドウなので，どのセッションでも候補ウィンドウに送る(ui を直接呼ぶ)
     private func display(presentsInClient: Bool) -> (WireUiCommand) -> Void {
         presentsInClient ? (clientDisplay?.ui ?? ui) : ui
     }
@@ -956,14 +960,14 @@ public final class EngineService {
         ui(.hidePalette)
     }
 
-    /// 手書きの窓で選んだ文字を，入れる先が session なら取り出して入れる
+    /// 手書きのウィンドウで選んだ文字を，入れる先が session なら取り出して入れる
     private func takeHandwriting(for session: UInt32, current: Session) -> [ClientAction] {
         guard handwriting?.session == session, let text = handwriting?.chosen else { return [] }
         handwriting = nil
         return current.input.insert(text)
     }
 
-    /// 手書きの窓を開いているあいだに入力先が session(ほかのアプリ)に移ったら，選んだ文字の入れる先をそちらに移す．
+    /// 手書きのウィンドウを開いているあいだに入力先が session(ほかのアプリ)に移ったら，選んだ文字の入れる先をそちらに移す．
     /// もう選んでいれば，移った先に今入れる
     private func retargetHandwriting(to session: UInt32, current: Session) -> [ClientAction] {
         guard handwriting != nil else { return [] }
@@ -977,7 +981,7 @@ public final class EngineService {
         ui(.hideHandwriting)
     }
 
-    /// 手書きの窓の候補として受け取ってよい文字列か．空・長すぎる・制御文字を含むものは断る
+    /// 手書きのウィンドウの候補として受け取ってよい文字列か．空・長すぎる・制御文字を含むものは断る
     static func isValidHandwritingText(_ text: String) -> Bool {
         !text.isEmpty && text.count <= DefaultSettings.maximumHandwritingTextLength
             && !text.unicodeScalars.contains { $0.properties.generalCategory == .control || $0.properties.generalCategory == .format }
@@ -991,11 +995,14 @@ public final class EngineService {
         UInt32(clamping: Int((max(seconds, 0) * 1000).rounded()))
     }
 
-    private func state(of input: InputSession, wakeAfter: UInt32?) -> WireSessionState {
+    /// application は入力先のアプリ(activate で受け取ったもの)．除外設定で IME を使わないアプリなら，DLL が文字のキーを受け取ると答えない状態を返す
+    private func state(of input: InputSession, application: String?, wakeAfter: UInt32?) -> WireSessionState {
         // パレットを開いているあいだは，DLL にすべてのキーを送ってもらう(探す欄に打つ文字・矢印・Esc をアプリに渡さない)
         WireSessionState(mode: input.mode, isComposing: input.isComposing || input.isPaletteOpen, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
                          keyboardLayout: WireSessionState.keyboardLayout(for: settings.current),
-                         undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit)
+                         undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
+                         profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
+                         typesLetters: settings.current.inputStyle.typesLetters)
     }
 
     private func perform(_ action: HostAction) {

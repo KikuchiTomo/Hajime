@@ -582,7 +582,7 @@ struct KeyCapture: NSViewRepresentable {
             onCapture?(stroke)
         }
 
-        /// ⌘ の組み合わせはメニューのショートカットより先に受け取る(⌘W で窓を閉じずに記録する)
+        /// ⌘ の組み合わせはメニューのショートカットより先に受け取る(⌘W でウィンドウを閉じずに記録する)
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             guard window?.firstResponder === self, event.type == .keyDown else { return false }
             keyDown(with: event)

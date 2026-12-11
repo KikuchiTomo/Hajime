@@ -291,7 +291,7 @@ enum BranchMapDrawing {
 
     // MARK: - はみ出した幹
 
-    /// body を描き，left・right の側を端へ向けて透かす．幹が窓からはみ出していることを見せる
+    /// body を描き，left・right の側を端へ向けて透かす．幹がウィンドウからはみ出していることを見せる
     static func fading(left: Bool, right: Bool, in bounds: NSRect, body: () -> Void) {
         guard left || right, let context = NSGraphicsContext.current?.cgContext else {
             body()

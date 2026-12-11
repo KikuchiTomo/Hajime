@@ -11,14 +11,14 @@ pub use ipc::client::EngineClient;
 /// 設定の画面と同じフォルダに置いたエンジン
 const ENGINE_FILE: &str = "hajime-engine-host";
 
-/// エンジンに頼む口．ソケットの場所を決められなければ None(つながるのは初めて頼んだとき)
+/// エンジンに頼む接続．ソケットの場所を決められなければ None(つながるのは初めて頼んだとき)
 pub fn engine() -> Option<EngineClient> {
     let path = ipc::unix::socket_path("engine").ok()?;
     EngineClient::start_unix(path).ok()
 }
 
 /// エンジンが落ちていても設定の画面を開けば戻るよう，同じフォルダのエンジンを起動する．
-/// すでに動いていれば，起動したほうはソケットを作れずにすぐ終わる．つながるまでは窓がつなぎ直す
+/// すでに動いていれば，起動したほうはソケットを作れずにすぐ終わる．つながるまではウィンドウがつなぎ直す
 pub fn start_engine() {
     let Some(engine) = std::env::current_exe()
         .ok()

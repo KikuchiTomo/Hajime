@@ -87,7 +87,7 @@ enum SnapshotRenderer {
                 render(homophoneListView(theme: look.theme, appearance: appearance, nearRightEdge: true), name: "homophone-list-left-\(look.name)",
                        to: output, appearance: appearance)
                 render(homophoneBranchView(theme: look.theme, appearance: appearance), name: "homophone-branch-\(look.name)", to: output, appearance: appearance)
-                // 1 番目といちばん下を選んだところ(吹き出しの上の端は窓の上の端にそろえ，三角だけが動く)
+                // 1 番目といちばん下を選んだところ(吹き出しの上の端はウィンドウの上の端にそろえ，三角だけが動く)
                 render(homophoneListView(theme: look.theme, appearance: appearance, selected: 3), name: "homophone-list-lower-\(look.name)",
                        to: output, appearance: appearance)
                 render(homophoneBranchView(theme: look.theme, appearance: appearance, selected: 0, note: took),
@@ -141,7 +141,7 @@ enum SnapshotRenderer {
                 render(associationHintBranchView(theme: look.theme, appearance: appearance), name: "association-hint-branch-\(look.name)", to: output, appearance: appearance)
             }
         }
-        // 長い文: 窓は幅の上限に収め，一覧は末尾を省き，分岐図は注目している文節が見えるように幹をずらす
+        // 長い文: ウィンドウは幅の上限に収め，一覧は末尾を省き，分岐図は注目している文節が見えるように幹をずらす
         for look in looks where ["glass-dark", "platinum"].contains(look.name) {
             let appearance = NSAppearance(named: look.appearance)
             (appearance ?? NSAppearance(named: .aqua)!).performAsCurrentDrawingAppearance {
@@ -151,7 +151,7 @@ enum SnapshotRenderer {
                     render(groupLatticeView(theme: look.theme, appearance: appearance, focus: focus), name: "branch-group-\(focus)-\(look.name)", to: output,
                            appearance: appearance)
                 }
-                // 窓の幅を固定する設定．最後の文節の枝が右に入らないので，左右に反転して左へ出す
+                // ウィンドウの幅を固定する設定．最後の文節の枝が右に入らないので，左右に反転して左へ出す
                 var fixed = SamplePanels.withKeys(SamplePanels.lattice)
                 fixed.keepsWidth = true
                 render(latticeView(fixed, theme: look.theme, appearance: appearance), name: "branch-fixed-\(look.name)", to: output, appearance: appearance)
@@ -165,7 +165,7 @@ enum SnapshotRenderer {
                 render(keymapView(edited: false, appearance: look), name: "keymap-\(name)", to: output, appearance: look)
                 render(keymapView(edited: true, appearance: look), name: "keymap-warnings-\(name)", to: output, appearance: look)
                 render(handwritingView(appearance: look), name: "handwriting-\(name)", to: output, appearance: look)
-                // 窓を横に広げても，書く欄は正方形のまま真ん中に置く
+                // ウィンドウを横に広げても，書く欄は正方形のまま真ん中に置く
                 render(handwritingView(appearance: look, size: NSSize(width: DesignTokens.Size.Handwriting.width * 1.6, height: DesignTokens.Size.Handwriting.height)),
                        name: "handwriting-wide-\(name)", to: output, appearance: look)
             }
@@ -197,7 +197,7 @@ enum SnapshotRenderer {
     }
 
     /// 設定の画面の各ページ(ライトとダーク)と，カスタムテーマの編集の画面．設定は一時ディレクトリに置き，利用者の設定に触れない．
-    /// 窓の枠(見出しと検索欄のあるツールバー)ごと写し，ページの中身がツールバーの下から始まるかも確かめられるようにする
+    /// ウィンドウの枠(見出しと検索欄のあるツールバー)ごと写し，ページの中身がツールバーの下から始まるかも確かめられるようにする
     private static func renderSettings(to output: URL) {
         _ = NSApplication.shared
         let fixture = SettingsFixture.make(name: "snapshot")
@@ -334,12 +334,12 @@ enum SnapshotRenderer {
             }
             window.close()
         }
-        // 単語と変換マクロの書き方のチップ(R-21・R-22)．縦に長い窓でページを開き，欄・欄の下の結果・チップをまとめて写す．
-        // 前に開いた窓の欄が単語の下書きを受け取らないよう，別の設定で開く
+        // 単語と変換マクロの書き方のチップ(R-21・R-22)．縦に長いウィンドウでページを開き，欄・欄の下の結果・チップをまとめて写す．
+        // 前に開いたウィンドウの欄が単語の下書きを受け取らないよう，別の設定で開く
         let templateFixture = SettingsFixture.make(name: "templates")
         // 変換マクロの一覧の結果の列と形の欄の下の結果を写すため，「試す」の仕組みを持たせた設定にする
         let macroPreview = ConversionMacroPreview(settings: templateFixture.store, calendar: SystemCalendar(clock: Date.init))
-        // 単語の下書きは開いているすべての窓の欄が受け取るので，窓ごとに別の SettingsModel を作る(設定の入れ物は同じ)
+        // 単語の下書きは開いているすべてのウィンドウの欄が受け取るので，ウィンドウごとに別の SettingsModel を作る(設定の入れ物は同じ)
         let makeTemplateModel = {
             SettingsModel(store: templateFixture.store, usage: nil, resetLearning: {},
                           previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) })
@@ -361,7 +361,7 @@ enum SnapshotRenderer {
             makeTemplateModel().update { $0.dynamicDictionary = dynamic }
             storage.set(open, forKey: "settings.templates.dictionary.open")
             storage.set(open, forKey: "settings.templates.macros.open")
-            // ダークの外観では，表の中を写すために窓を作り直す(外観を変えたあとの表の行が描き直されないことがある)
+            // ダークの外観では，表の中を写すためにウィンドウを作り直す(外観を変えたあとの表の行が描き直されないことがある)
             for (appearance, suffix) in [(NSAppearance.Name.aqua, ""), (.darkAqua, "-dark")] {
                 NSApp.appearance = NSAppearance(named: appearance)
                 let templateModel = makeTemplateModel()
@@ -387,7 +387,7 @@ enum SnapshotRenderer {
         }
         storage.removePersistentDomain(forName: storageName)
         NSApp.appearance = NSAppearance(named: .aqua)
-        // 左の一覧は窓の中では写らない(背景のぼかしの層を写せない)ので，一覧だけを別に描く
+        // 左の一覧はウィンドウの中では写らない(背景のぼかしの層を写せない)ので，一覧だけを別に描く
         let sidebar = NSHostingView(rootView: SettingsSidebar(query: "", selection: .constant(.correction)).listStyle(.inset))
         let sidebarWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: DesignTokens.Size.Settings.sidebarWidth, height: SettingsView.size.height),
                                      styleMask: [.borderless], backing: .buffered, defer: false)
@@ -396,7 +396,7 @@ enum SnapshotRenderer {
         SettingsFixture.settle(sidebarWindow)
         render(sidebar, name: "settings-sidebar", to: output, appearance: NSAppearance(named: .aqua))
         sidebarWindow.close()
-        // 辞書のページの「専門用語」の中身(R-29．タブは窓の外から切り替えられないので中身だけを描く)．1 つの分野を切り，既定に戻すボタンも写す
+        // 辞書のページの「専門用語」の中身(R-29．タブはウィンドウの外から切り替えられないので中身だけを描く)．1 つの分野を切り，既定に戻すボタンも写す
         fixture.model.update { $0.termFields.religion = false }
         for (appearance, suffix) in [(NSAppearance.Name.aqua, ""), (.darkAqua, "-dark")] {
             NSApp.appearance = NSAppearance(named: appearance)
@@ -435,7 +435,7 @@ enum SnapshotRenderer {
             let pending = PendingImport(kind: kind, path: "/tmp/\(file)", preview: preview, replacing: nil)
             for (appearance, suffix) in [(NSAppearance.Name.aqua, ""), (.darkAqua, "-dark")] {
                 NSApp.appearance = NSAppearance(named: appearance)
-                // 写す窓は前に出ていないので，既定のボタンが灰色になる．前に出ている窓と同じに描く
+                // 写すウィンドウは前に出ていないので，既定のボタンが灰色になる．前に出ているウィンドウと同じに描く
                 let sheet = NSHostingView(rootView: ImportPreviewSheet(pending: pending, commit: {}, cancel: {}).background(.background)
                     .environment(\.controlActiveState, .key))
                 let sheetWindow = NSWindow(contentRect: NSRect(origin: .zero, size: sheet.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -515,7 +515,7 @@ enum SnapshotRenderer {
         let size = NSSize(width: SettingsView.size.width - DesignTokens.Size.Settings.sidebarWidth, height: SettingsView.size.height)
         let view = NSHostingView(rootView: KeymapPage(model: SettingsModel(store: store, usage: nil, resetLearning: {})).frame(width: size.width, height: size.height))
         view.frame = NSRect(origin: .zero, size: size)
-        // 表の行は窓に載って描かれるまで作られないので，画面の外の窓に載せてから描く
+        // 表の行はウィンドウに載って描かれるまで作られないので，画面の外のウィンドウに載せてから描く
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10_000, y: -10_000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = appearance
         window.contentView = view
@@ -526,7 +526,7 @@ enum SnapshotRenderer {
         return view
     }
 
-    /// 手書きの窓(R-14)．「田」の線を書き，Vision で読んだ候補が並ぶまで待ってから描く
+    /// 手書きのウィンドウ(R-14)．「田」の線を書き，Vision で読んだ候補が並ぶまで待ってから描く
     private static func handwritingView(appearance: NSAppearance?,
                                         size: NSSize = NSSize(width: DesignTokens.Size.Handwriting.width, height: DesignTokens.Size.Handwriting.height)) -> NSView {
         let model = HandwritingModel(recognizer: VisionHandwritingRecognizer())
@@ -573,9 +573,9 @@ enum SnapshotRenderer {
     }
 
     /// glass の背景のぼかしは画像に写らないので，書き出すときだけ面を塗り，影の代わりに余白を付けて背景の上に置く
-    /// 候補の窓と，その横に出す語の意味の吹き出しを並べる(吹き出しは MeaningBubbleController と同じ置き方．画面は十分に広いとみなす)．
-    /// row は選んでいる候補の行(候補の窓の座標．上が y の小さい側)
-    /// nearRightEdge なら，候補の窓が画面の右の端にあるとみなす(吹き出しは左に出る)
+    /// 候補のウィンドウと，その横に出す語の意味の吹き出しを並べる(吹き出しは MeaningBubbleController と同じ置き方．画面は十分に広いとみなす)．
+    /// row は選んでいる候補の行(候補のウィンドウの座標．上が y の小さい側)
+    /// nearRightEdge なら，候補のウィンドウが画面の右の端にあるとみなす(吹き出しは左に出る)
     private static func withBubble(_ view: NSView, note: HomophoneNote, others: [String], row: NSRect?, obstacles: [NSRect], theme: ResolvedTheme,
                                    nearRightEdge: Bool = false) -> NSView {
         guard let row else { return backdropped(view) }
@@ -625,7 +625,7 @@ enum SnapshotRenderer {
         return backdropped(view)
     }
 
-    /// 打っているあいだの候補の窓．選び始めるキーをキーごとのキーキャップで足元に出す
+    /// 打っているあいだの候補のウィンドウ．選び始めるキーをキーごとのキーキャップで足元に出す
     private static func suggestionView(theme: ThemeChoice, appearance: NSAppearance?) -> NSView {
         let view = CandidateView()
         view.theme = ResolvedTheme.resolve(theme, appearance: appearance)
@@ -636,7 +636,7 @@ enum SnapshotRenderer {
         return backdropped(view)
     }
 
-    /// 打っているあいだの続く語句の予測の窓．打った部分(エピ)はふつうの色，補う部分(ソード)は薄い色で，確定のキーを添える
+    /// 打っているあいだの続く語句の予測のウィンドウ．打った部分(エピ)はふつうの色，補う部分(ソード)は薄い色で，確定のキーを添える
     private static func predictionView(theme: ThemeChoice, appearance: NSAppearance?) -> NSView {
         let view = PredictionView()
         view.theme = ResolvedTheme.resolve(theme, appearance: appearance)
@@ -646,7 +646,7 @@ enum SnapshotRenderer {
         return backdropped(view)
     }
 
-    /// 入力中の読みの窓(R-31)．変換して見せている文字の読みを小さな字で出す
+    /// 入力中の読みのウィンドウ(R-31)．変換して見せている文字の読みを小さな字で出す
     private static func readingView(_ reading: String, theme: ThemeChoice, appearance: NSAppearance?) -> NSView {
         let view = ReadingView()
         view.theme = ResolvedTheme.resolve(theme, appearance: appearance)
@@ -712,7 +712,7 @@ enum SnapshotRenderer {
         return backdropped(view)
     }
 
-    /// 入力位置の下に出す案内の窓．tone は直したときと「もしかして」と示すとき
+    /// 入力位置の下に出す案内のウィンドウ．tone は直したときと「もしかして」と示すとき
     /// 絵文字と記号のパレット(R-26)
     private static func paletteView(_ panel: PalettePanel, theme: ThemeChoice, appearance: NSAppearance?) -> NSView {
         let view = PaletteView()
@@ -764,7 +764,7 @@ enum SnapshotRenderer {
         return backdropped(view)
     }
 
-    /// 押した位置から対象を求める処理(候補をマウスで選ぶ)を確かめる．窓を細かく区切って押してみて，
+    /// 押した位置から対象を求める処理(候補をマウスで選ぶ)を確かめる．ウィンドウを細かく区切って押してみて，
     /// 見えている幹・枝・行・字種・コメントのタグがどれも押せることと，上から下への並びが候補の順と合うことを確かめ，合わなければ知らせる．
     /// コメントのタグは，タグの中を押すとコメントに，タグの外の行を押すと候補になることも確かめる
     private static func checkPointerTargets() {
@@ -869,7 +869,7 @@ enum SnapshotRenderer {
         return latticeView(panel, theme: theme, appearance: appearance)
     }
 
-    /// 候補を表に広げた一覧．窓の幅は表の上限まで広げる
+    /// 候補を表に広げた一覧．ウィンドウの幅は表の上限まで広げる
     private static func gridView(_ panel: CandidatePanel, theme: ThemeChoice, appearance: NSAppearance?) -> NSView {
         let view = CandidateView()
         view.theme = ResolvedTheme.resolve(theme, appearance: appearance)
@@ -1071,7 +1071,7 @@ enum SnapshotRenderer {
     private static let adopted = HomophoneNote(word: "採る", partOfSpeech: .verb, senses: [.init(meaning: "選んで用いる", example: "新人を採る")],
                                                others: ["執る", "捕る"])
 
-    /// 同音異義語の使い分け(R-08)を一覧で出したところ．既定では候補の窓の横の吹き出しにし，三角で選んでいる候補を指す
+    /// 同音異義語の使い分け(R-08)を一覧で出したところ．既定では候補のウィンドウの横の吹き出しにし，三角で選んでいる候補を指す
     private static func homophoneListView(theme: ThemeChoice, appearance: NSAppearance?, placement: MeaningPlacement = .side,
                                           nearRightEdge: Bool = false, selected: Int = 0) -> NSView {
         let view = CandidateView()
@@ -1105,7 +1105,7 @@ enum SnapshotRenderer {
                           row: view.selectedRowRect(size: view.frame.size), obstacles: view.bubbleObstacles(size: view.frame.size), theme: view.theme)
     }
 
-    /// 意味のある候補から意味の無い候補(ひらがな)に移ったところ．吹き出しを出さず，候補の窓の大きさは変えない
+    /// 意味のある候補から意味の無い候補(ひらがな)に移ったところ．吹き出しを出さず，候補のウィンドウの大きさは変えない
     private static func meaningEmptyListView(theme: ThemeChoice, appearance: NSAppearance?) -> NSView {
         let view = CandidateView()
         view.theme = ResolvedTheme.resolve(theme, appearance: appearance)

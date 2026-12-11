@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!-- 対応する Windows の宣言．子の窓の WS_EX_LAYERED(Mica の上の入力欄)は Windows 8 からで，この宣言が無いと使えない -->
+<!-- 対応する Windows の宣言．子のウィンドウの WS_EX_LAYERED(Mica の上の入力欄)は Windows 8 からで，この宣言が無いと使えない -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>

@@ -1,11 +1,11 @@
 #![forbid(unsafe_code)]
 
-//! パレットの窓の部品の位置(DIP)と，押した位置の対象(macOS の PaletteView と core の PaletteWindowLayout と同じ決め方)．
+//! パレットのウィンドウの部品の位置(DIP)と，押した位置の対象(macOS の PaletteView と core の PaletteWindowLayout と同じ決め方)．
 //! 描く側(palette::scene)と押した位置を調べる側が同じ計算を使う．
 //! 顔文字は，マス目の幅を 1 行のマスの数(cells_per_row)で割った広いマスに並べる．
 //!
 //! 余白は間隔の段階(design/tokens の size.space)だけで決める．
-//! - 窓の内側の余白は上下左右とも padding(窓の枠線の内側から．角丸のテーマは枠線，platinum と desk はベベル)
+//! - ウィンドウの内側の余白は上下左右とも padding(ウィンドウの枠線の内側から．角丸のテーマは枠線，platinum と desk はベベル)
 //! - 区画(探す欄 → タブ → マス目 → 区切り → 説明 → 区切り → 足元)のあいだは section-gap．区切りの線の上と下も同じ
 //! - まとまりのあいだ(探す欄と種類の切り替え，タブとマスの見出し，マス目とスクロールの位置の線)は group-gap，
 //!   まとまりの中(マスの見出しとマス目)は item-gap
@@ -13,10 +13,10 @@
 //! - 種類の切り替えが広くて探す欄が入らないとき(列の数とマスの小さい設定)は，探す欄に部品の高さ(control-height)の幅を残し，
 //!   切り替えのそれぞれを同じ割合で詰める(fitting_modes)
 //!
-//! 窓の大きさは列数・行数・マスの大きさ・説明に出す項目の設定と種類で決め，選んでいる文字では変えない．
+//! ウィンドウの大きさは列数・行数・マスの大きさ・説明に出す項目の設定と種類で決め，選んでいる文字では変えない．
 //! 説明の欄は種類ごとに出る行の分の高さにし，いちばん高い種類(preview::window_height．ふつうは絵文字)との差は，core がマス目の行に回す
 //! (visible_rows に足してある)．
-//! 回しきれない端の高さは余白に回さず，窓をその分だけ低くする．区切りの線の上と下はどの種類でも同じ
+//! 回しきれない端の高さは余白に回さず，ウィンドウをその分だけ低くする．区切りの線の上と下はどの種類でも同じ
 
 use super::emoji::SKIN_TONES;
 use super::preview;
@@ -242,15 +242,15 @@ pub fn extra_rows(preview_height: f32, window_preview_height: f32, cell: f32) ->
         .max(0.0) as u32
 }
 
-/// パレットの窓の部品の位置．上から 探す欄と種類の切り替え・まとまりのタブ・見出し・マス目・説明・足元
+/// パレットのウィンドウの部品の位置．上から 探す欄と種類の切り替え・まとまりのタブ・見出し・マス目・説明・足元
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
-    /// 窓の大きさ(desk の影を含む)
+    /// ウィンドウの大きさ(desk の影を含む)
     pub width: f32,
     pub height: f32,
     /// 枠の中(desk の影を除く)
     pub body: Frame,
-    /// 窓の内側の余白の内側
+    /// ウィンドウの内側の余白の内側
     pub content: Frame,
     pub search: Frame,
     pub modes: Vec<Frame>,
@@ -278,7 +278,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// 窓の大きさは列数・行数・マスの大きさ・説明を出すかと説明に出す項目と種類で決まり，中身(探した結果の数や選んでいる文字)では変えない
+    /// ウィンドウの大きさは列数・行数・マスの大きさ・説明を出すかと説明に出す項目と種類で決まり，中身(探した結果の数や選んでいる文字)では変えない
     pub fn new(panel: &PalettePanel, theme: &ResolvedTheme, measure: &dyn Measure) -> Self {
         let cell = cell_size(panel);
         let fonts = Fonts::new(cell);
@@ -287,7 +287,7 @@ impl Layout {
         } else {
             0.0
         };
-        // 窓の枠線の太さ(角丸のテーマは枠線，platinum と desk は外枠とベベル)．内側の余白はこの内側から測る
+        // ウィンドウの枠線の太さ(角丸のテーマは枠線，platinum と desk は外枠とベベル)．内側の余白はこの内側から測る
         let border = if theme.is_rounded() {
             candidate::FRAME_WIDTH
         } else {
@@ -351,7 +351,7 @@ impl Layout {
         let tab_width = if panel.tabs.is_empty() {
             0.0
         } else {
-            // 探す欄と同じ高さの正方形にまとまりのあいだの間隔を足した幅で並べ，窓の幅に収まらなければ詰める
+            // 探す欄と同じ高さの正方形にまとまりのあいだの間隔を足した幅で並べ，ウィンドウの幅に収まらなければ詰める
             (control + palette::GROUP_GAP)
                 .min(content.width / panel.tabs.len() as f32)
                 .floor()
@@ -454,7 +454,7 @@ impl Layout {
         )
     }
 
-    /// (x, y)(窓の本体の座標)を押したときの対象．hovering ならポインタを置いただけで，マスの上のときだけ返す
+    /// (x, y)(ウィンドウの本体の座標)を押したときの対象．hovering ならポインタを置いただけで，マスの上のときだけ返す
     pub fn target(
         &self,
         panel: &PalettePanel,
@@ -616,7 +616,7 @@ mod tests {
         );
         assert_eq!(washi.grid.width, 9.0 * cell);
         assert_eq!(washi.grid.height, 6.0 * cell);
-        // 探した結果が 3 つでも，窓の大きさは同じ
+        // 探した結果が 3 つでも，ウィンドウの大きさは同じ
         let search = layout(&sample::search(), "washi");
         assert_eq!((search.width, search.height), (washi.width, washi.height));
         // 説明を出さなければ，説明の欄と区切り 1 本と上下の間隔の分だけ低い
@@ -664,10 +664,10 @@ mod tests {
             for other in [&symbol, &kaomoji] {
                 assert_eq!(other.width, emoji.width, "{name}");
             }
-            // 顔文字は説明の欄が 68 低い．1 行(36)をマス目に回し，残りの 32 だけ窓を低くする
+            // 顔文字は説明の欄が 68 低い．1 行(36)をマス目に回し，残りの 32 だけウィンドウを低くする
             assert_eq!(kaomoji.grid.height, emoji.grid.height + 36.0, "{name}");
             assert_eq!(emoji.height - kaomoji.height, 32.0, "{name}");
-            // 記号は 20 低いので行は回さず，20 だけ窓を低くする
+            // 記号は 20 低いので行は回さず，20 だけウィンドウを低くする
             assert_eq!(symbol.grid.height, emoji.grid.height, "{name}");
             assert_eq!(emoji.height - symbol.height, 20.0, "{name}");
             let fields = preview::fields(None);
@@ -692,7 +692,7 @@ mod tests {
                 assert!(!kanji.wide, "{name}");
                 assert_eq!(kanji.cell_width, kanji.cell, "{name}");
                 assert_eq!(kanji.modes.len(), 4, "{name}");
-                // 説明の欄(見出し・音読み・訓読み・コードポイント)は絵文字より 36 低い．ちょうど 1 行をマス目に回し，窓の大きさは絵文字と同じ
+                // 説明の欄(見出し・音読み・訓読み・コードポイント)は絵文字より 36 低い．ちょうど 1 行をマス目に回し，ウィンドウの大きさは絵文字と同じ
                 assert_eq!(kanji.grid.height, emoji.grid.height + 36.0, "{name}");
                 assert_eq!(
                     (kanji.width, kanji.height),
@@ -729,7 +729,7 @@ mod tests {
 
     #[test]
     fn 列の数とマスがいちばん小さい設定でも_4_つの種類の切り替えを中身の幅に収める() {
-        // 設定で選べるいちばん小さい窓(core の DefaultSettings.paletteColumnsRange と paletteCellSizeRange の下限)
+        // 設定で選べるいちばん小さいウィンドウ(core の DefaultSettings.paletteColumnsRange と paletteCellSizeRange の下限)
         let narrow = PalettePanel {
             columns: 6,
             cell_size: 28.0,
@@ -850,7 +850,7 @@ mod tests {
             assert_eq!(button.height, glass::KEYCAP_HEIGHT);
             assert_eq!(button.width, button.height);
             assert_eq!(button.mid_y(), layout.footer.mid_y());
-            // 下の余白は窓の枠線(platinum と desk はベベルの内側)から測る
+            // 下の余白はウィンドウの枠線(platinum と desk はベベルの内側)から測る
             let border = layout.content.x - layout.body.x - palette::PADDING;
             let above = layout.footer.y - (layout.separators[1] + candidate::FRAME_WIDTH);
             let below = layout.body.max_y() - border - layout.footer.max_y();

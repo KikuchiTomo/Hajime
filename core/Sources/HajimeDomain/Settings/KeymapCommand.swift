@@ -131,7 +131,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case resumeEditing
     /// 変換中に，直前に変えた候補の選択(表記)や文節の区切りを 1 段ずつ取り消す．取り消すものが無ければ全文を読みに戻す(cancel と同じ)
     case undoConversionEdit
-    /// 予測の窓の予測を確定した直後に，確定した語句を消して補う前の読み(組み立て中の文字)に戻す．確定した語句の学習も取り消す．
+    /// 予測のウィンドウの予測を確定した直後に，確定した語句を消して補う前の読み(組み立て中の文字)に戻す．確定した語句の学習も取り消す．
     /// 直後でなければ(取り消すものが無い・入力位置の前が確定した語句でない)キーをアプリに渡す
     case undoPrediction
     /// 確定した直後に，確定した文字を消して確定する前に戻す．変換は文節の区切りと選んだ候補まで戻し，読みは読みに，予測は補う前の読みに戻す．
@@ -143,14 +143,14 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case forgetCandidate
     /// 最後に確定した語の学習を取り消す
     case forgetLastCommit
-    /// 入力中の予測の窓に出している語句を「予測に表示しない語句」(設定)に入れ，次から予測に出さない
+    /// 入力中の予測のウィンドウに出している語句を「予測に表示しない語句」(設定)に入れ，次から予測に出さない
     case hidePrediction
 
     // ツール
     /// 設定の画面を開く．入力メニューの操作を IME に取り次がないアプリ(cmux など)でも開けるようにする
     case openSettings
     case toggleLiveConversion
-    /// 手書きで文字を探す窓を開く(設定の「手書き入力」がオンのときだけ．R-14)
+    /// 手書きで文字を探すウィンドウを開く(設定の「手書き入力」がオンのときだけ．R-14)
     case handwriting
     /// 絵文字のパレットを開く．開いているときは閉じる(設定の「絵文字と記号のパレット」がオンのときだけ．R-26)
     case emojiPalette
@@ -256,6 +256,25 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
         case .kanjiPalette: .kanji
         default: nil
         }
+    }
+
+    /// 空白を入れるコマンドなら，入れる空白が全角か．空白を入れるコマンドでなければ nil．
+    /// 設定(スペース幅)に従う空白とその逆の幅の空白は，記号を半角にするアプリでは常に半角にする
+    public func insertsFullwidthSpace(setting: CharacterWidth, profile: AppProfile) -> Bool? {
+        switch self {
+        case .insertSpace: setting == .fullwidth && !profile.prefersHalfwidthSymbols
+        case .insertAlternateSpace: setting != .fullwidth && !profile.prefersHalfwidthSymbols
+        case .insertHalfwidthSpace: false
+        case .insertFullwidthSpace: true
+        default: nil
+        }
+    }
+
+    /// stroke でこのコマンドを呼ぶと，文字を入れずにキーそのものをアプリに渡すか．
+    /// 半角の空白を Space(Shift+Space)で入れるときは，Space そのものをアプリに渡す(アプリの補完などを妨げない)
+    public func passesSpaceKey(_ stroke: KeyStroke, spaceWidth: CharacterWidth, profile: AppProfile) -> Bool {
+        insertsFullwidthSpace(setting: spaceWidth, profile: profile) == false
+            && stroke.key == .space && !stroke.control && !stroke.option && !stroke.command
     }
 
     /// 入力モードを変えるコマンド．アプリごとの設定で IME を使わないアプリでは効かない

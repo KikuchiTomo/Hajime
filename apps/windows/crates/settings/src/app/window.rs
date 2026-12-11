@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! 設定の窓．左に検索と一覧(見出しごとのページ)，右に開いているページを置く(macOS の SettingsView と同じ並び)．
-//! 窓は 1 枚で，Direct2D で描く．動きのあいだだけ描き直しを続け(画面の更新に合わせる)，止まっているときは描かない．
-//! 状態は UI スレッドの thread_local に持ち，窓の手続きはそこから借りる．借りている間に届いたメッセージは既定の扱いにする
+//! 設定のウィンドウ．左に検索と一覧(見出しごとのページ)，右に開いているページを置く(macOS の SettingsView と同じ並び)．
+//! ウィンドウは 1 枚で，Direct2D で描く．動きのあいだだけ描き直しを続け(画面の更新に合わせる)，止まっているときは描かない．
+//! 状態は UI スレッドの thread_local に持ち，ウィンドウの手続きはそこから借りる．借りている間に届いたメッセージは既定の扱いにする
 
 use super::actions::After;
 use super::ffi::d2d::{self, Graphics, PreviewPixels, Surface};
@@ -203,7 +203,7 @@ const WARM_FIELDS: usize = 8;
 /// 入力欄の書体(本文と同じ書体を GDI で)
 const FIELD_FACE: &str = "Yu Gothic UI";
 
-/// 左の一覧の幅(窓が狭いときは窓の半分)
+/// 左の一覧の幅(ウィンドウが狭いときはウィンドウの半分)
 pub(super) fn nav_width(width: f32) -> f32 {
     size::NAV_WIDTH.min(width / 2.0)
 }
@@ -231,7 +231,7 @@ enum Target {
     ThemeSheet(EditorAction),
 }
 
-/// ページを送る場所(窓の中のタイトルバーの下の上端・下端，DIP)と，ページの中の座標を窓の中の座標にずらす量
+/// ページを送る場所(ウィンドウの中のタイトルバーの下の上端・下端，DIP)と，ページの中の座標をウィンドウの中の座標にずらす量
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct PageFrame {
     top: f32,
@@ -265,9 +265,9 @@ pub struct App {
     pub(super) graphics: Graphics,
     surface: Surface,
     pub(super) theme: Theme,
-    /// 窓の背景を Mica にしているか(Windows 11 22H2 から．高コントラストでは使わない)
+    /// ウィンドウの背景を Mica にしているか(Windows 11 22H2 から．高コントラストでは使わない)
     mica: bool,
-    /// 窓を描いたあとに検索欄を描き直したか．検索欄は自分の面を持つ窓で，窓が出る前に描いた絵は画面に出ない
+    /// ウィンドウを描いたあとに検索欄を描き直したか．検索欄は自分の面を持つウィンドウで，ウィンドウが出る前に描いた絵は画面に出ない
     search_painted: bool,
     /// --theme で決めた見た目(OS の設定を読まない)
     forced_theme: Option<ForcedTheme>,
@@ -294,7 +294,7 @@ pub struct App {
     pub(super) linked_values: crate::store::Fields,
     /// リンクしたファイルの頼みの結果の受け箱(応答は別のスレッドで待ち，届いたら WM_LINKED_DICTIONARIES を送る)
     pub(super) linked_reply: super::actions::LinkedInbox,
-    /// リンクしたファイルの頼みの応答を待っているあいだに窓が前面に来て，設定の読み直しを後に回した
+    /// リンクしたファイルの頼みの応答を待っているあいだにウィンドウが前面に来て，設定の読み直しを後に回した
     pub(super) reload_deferred: bool,
     /// 画面の中だけの値(「page.」の道筋．ユーザー辞書のページで出している一覧など)
     pub(super) view_values: crate::store::Fields,
@@ -309,7 +309,7 @@ pub struct App {
     preview_generation: u64,
     /// タイトルバーのアイコンの画像(DPI ごとに作り直す)
     title_icon: Option<(u32, PreviewPixels)>,
-    /// 窓が前にあるか(タイトルバーの題の色を変える．WinUI の TitleBar と同じ)
+    /// ウィンドウが前にあるか(タイトルバーの題の色を変える．WinUI の TitleBar と同じ)
     active: bool,
     /// 記号の決まり(表の行と同じ並び．外す・切り替えるときに引く)
     pub(super) sequences: Vec<SymbolItem>,
@@ -369,7 +369,7 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 
-/// 窓を作って見せる．メッセージの繰り返しは呼ぶ側が回す
+/// ウィンドウを作って見せる．メッセージの繰り返しは呼ぶ側が回す
 pub fn open(
     catalog: Catalog,
     connect: fn(&Timing) -> Option<Store>,
@@ -512,7 +512,7 @@ pub fn open(
     // 起動した側が決めた見せ方(前に出さないなど)に従う
     ffi::show_default(window);
     if options.check_for_updates {
-        // 確かめる窓はこの窓を持ち主にして出すので，窓を出してから始める
+        // 確かめるウィンドウはこのウィンドウを持ち主にして出すので，ウィンドウを出してから始める
         with_app(super::update::start_check);
     }
     Some(window)
@@ -552,7 +552,7 @@ pub struct Options {
     pub offline: bool,
     /// 単語の登録で開いた(--register-word)．ユーザー辞書のページの登録の欄に，エンジンが持っている語と読みを入れる
     pub register_word: bool,
-    /// 入力メニューの「更新を確認」で開いた(--check-for-updates)．窓を出したら，情報のページの「更新を確認」を
+    /// 入力メニューの「更新を確認」で開いた(--check-for-updates)．ウィンドウを出したら，情報のページの「更新を確認」を
     /// 押したときと同じ確認を始める
     pub check_for_updates: bool,
 }
@@ -578,7 +578,7 @@ impl App {
         }
     }
 
-    /// タイトルバーの下の大きさ(DIP)．ページと左の一覧はタイトルバーの下を窓の中として扱う
+    /// タイトルバーの下の大きさ(DIP)．ページと左の一覧はタイトルバーの下をウィンドウの中として扱う
     pub(super) fn size(&self) -> (f32, f32) {
         let (width, height) = ffi::client_size(self.window);
         (
@@ -587,12 +587,12 @@ impl App {
         )
     }
 
-    /// 窓の中に入れたタイトルバーの高さ(DIP)．OS の枠のままなら 0
+    /// ウィンドウの中に入れたタイトルバーの高さ(DIP)．OS の枠のままなら 0
     fn title_bar(&self) -> f32 {
         self.theme.dip(ffi::frame::title_bar(self.window))
     }
 
-    /// タイトルバーの下の位置(DIP)を窓の中のピクセルにする
+    /// タイトルバーの下の位置(DIP)をウィンドウの中のピクセルにする
     fn client_px(&self, x: f32, y: f32) -> (i32, i32) {
         (self.theme.px(x), self.theme.px(y + self.title_bar()))
     }
@@ -601,14 +601,14 @@ impl App {
         ffi::set_dark_title_bar(self.window, self.theme.dark);
         // 高コントラストのときは OS の色で塗るので Mica にしない
         self.mica = ffi::set_mica(self.window, !self.theme.high_contrast);
-        // Mica のときはタイトルバーを窓の中に入れ，本文と同じ背景に描く(設定アプリと同じ)．Mica でなければ OS の枠のまま
+        // Mica のときはタイトルバーをウィンドウの中に入れ，本文と同じ背景に描く(設定アプリと同じ)．Mica でなければ OS の枠のまま
         let title_bar = if self.mica {
             self.theme.px(size::TITLE_BAR_HEIGHT)
         } else {
             0
         };
         ffi::frame::set_title_bar(self.window, title_bar);
-        // 先に作った検索欄は，背景を変えたあとに描き直す(自分の面を持つ窓なので，前の絵が残る)
+        // 先に作った検索欄は，背景を変えたあとに描き直す(自分の面を持つウィンドウなので，前の絵が残る)
         self.search_painted = false;
         edit::set_placeholder_color(self.theme.palette.text_placeholder);
         self.field_brush = edit::Brush::new(self.theme.palette.control);
@@ -639,7 +639,7 @@ impl App {
 
     // MARK: - 読み込み
 
-    /// エンジンへの接続と設定の読み込みを別のスレッドで始める(窓は先に出しておく)
+    /// エンジンへの接続と設定の読み込みを別のスレッドで始める(ウィンドウは先に出しておく)
     fn start_loading(&mut self) {
         if self.loading {
             return;
@@ -889,7 +889,7 @@ impl App {
         }
     }
 
-    /// ページを送る場所．ふだんは上に留めた題の下から窓の下まで．編集の画面では見本の帯の下からボタンの帯の上まで送り，
+    /// ページを送る場所．ふだんは上に留めた題の下からウィンドウの下まで．編集の画面では見本の帯の下からボタンの帯の上まで送り，
     /// ページの題の場所(layout の title)を見本の帯の下に隠す
     fn page_frame(&self) -> PageFrame {
         let (_, height) = self.size();
@@ -911,7 +911,7 @@ impl App {
         }
     }
 
-    /// 窓の中の y(DIP)をページの中の y にする
+    /// ウィンドウの中の y(DIP)をページの中の y にする
     fn page_y(&self, y: f32, now: f64) -> f32 {
         y + self.scroll.offset(now) - self.page_frame().shift
     }
@@ -1015,7 +1015,7 @@ impl App {
         self.arrange();
     }
 
-    /// 窓の大きさに合わせて置き直す
+    /// ウィンドウの大きさに合わせて置き直す
     pub(super) fn arrange(&mut self) {
         let (width, height) = self.size();
         let nav_width = nav_width(width);
@@ -1061,7 +1061,7 @@ impl App {
         let (left, top) = self.client_px(x, y);
         let (right, bottom) = self.client_px(x + width, y + line);
         ffi::place(self.search, left, top, right - left, bottom - top);
-        // シートを出しているあいだは窓の中身の打つ欄を隠す(欄は窓なので暗くした背景の上に出てしまう)
+        // シートを出しているあいだはウィンドウの中身の打つ欄を隠す(欄はウィンドウなので暗くした背景の上に出てしまう)
         ffi::show(self.search, !self.modal_open());
     }
 
@@ -1071,7 +1071,7 @@ impl App {
         let now = self.now();
         let entering = self.enter.running(now);
         let frame = self.page_frame();
-        // 下に留めた帯はカスタムテーマの編集の画面だけ(ほかのページは窓の下の端で欄が切れる)
+        // 下に留めた帯はカスタムテーマの編集の画面だけ(ほかのページはウィンドウの下の端で欄が切れる)
         let bottom = if self.editor.is_some() {
             frame.bottom - frame.shift
         } else {
@@ -1237,7 +1237,7 @@ impl App {
         }
     }
 
-    /// kind の見本に今の設定で描くもの(テーマ・文字の大きさ・候補の窓)．つながっていなければ None
+    /// kind の見本に今の設定で描くもの(テーマ・文字の大きさ・候補のウィンドウ)．つながっていなければ None
     fn preview_source(&self, kind: page::PreviewKind) -> Option<PreviewSource> {
         let model = self.model.as_ref()?;
         let entries = crate::themes::entries(model.value(crate::themes::THEMES));
@@ -1465,7 +1465,7 @@ impl App {
     }
 
     /// 情報のページのアイコン(実行ファイルのリソースの 1 番)の画像を作る．カードの背景の上に描く
-    /// タイトルバーのアイコンの画像を窓の DPI で作っておく
+    /// タイトルバーのアイコンの画像をウィンドウの DPI で作っておく
     fn update_title_icon(&mut self) {
         let dpi = self.theme.dpi;
         if self
@@ -1520,7 +1520,7 @@ impl App {
 
     // MARK: - ポインター
 
-    /// 窓の中の点(DIP)にあるもの
+    /// ウィンドウの中の点(DIP)にあるもの
     fn target_at(&mut self, x: f32, y: f32) -> Option<Target> {
         let (width, height) = self.size();
         let nav_width = nav_width(width);
@@ -2277,13 +2277,13 @@ impl App {
         true
     }
 
-    /// 頼みを行い，あとのこと(知らせ・ファイルを選ぶ窓)をする
+    /// 頼みを行い，あとのこと(知らせ・ファイルを選ぶウィンドウ)をする
     pub(super) fn dispatch(&mut self, event: Option<Event>) {
         let Some(event) = event else {
             ffi::invalidate(self.window);
             return;
         };
-        // 確かめる操作は，窓の外(手続きを返してから)で確かめる
+        // 確かめる操作は，ウィンドウの外(手続きを返してから)で確かめる
         let window = self.window;
         if super::actions::confirmation(&event).is_some() {
             PENDING.with(|pending| *pending.borrow_mut() = Some(event));
@@ -2316,7 +2316,7 @@ impl App {
         }
     }
 
-    /// 窓の中の DIP の四角を画面のピクセルの四角(左・上・幅・高さ)にする
+    /// ウィンドウの中の DIP の四角を画面のピクセルの四角(左・上・幅・高さ)にする
     fn screen_rect(&self, rect: Rect) -> (i32, i32, i32, i32) {
         let (left, top) = self.client_px(rect.x, rect.y);
         let (right, bottom) = self.client_px(rect.max_x(), rect.max_y());
@@ -2567,7 +2567,7 @@ impl App {
         Some(ffi::to_screen(self.window, x, y))
     }
 
-    /// ページの中の点を窓の中の点(DIP)にする
+    /// ページの中の点をウィンドウの中の点(DIP)にする
     fn window_point(&self, x: f32, y: f32) -> (f32, f32) {
         let (width, _) = self.size();
         (
@@ -2576,7 +2576,7 @@ impl App {
         )
     }
 
-    /// 表の行のメニューを (x, y)(窓の中の DIP)に出す(macOS の表の contextMenu)
+    /// 表の行のメニューを (x, y)(ウィンドウの中の DIP)に出す(macOS の表の contextMenu)
     fn open_row_menu(&mut self, row: usize, x: f32, y: f32) {
         let element = Element {
             row,
@@ -2609,7 +2609,7 @@ impl App {
         (layout, width, height)
     }
 
-    /// 一覧を出す．anchor(窓の中の DIP)があればその下に，無ければ部品の下に出す．下に収まらなければ上に出す
+    /// 一覧を出す．anchor(ウィンドウの中の DIP)があればその下に，無ければ部品の下に出す．下に収まらなければ上に出す
     fn open_flyout_at(&mut self, element: Element, anchor: Option<Rect>) {
         let now = self.now();
         let groups = if element == SHEET_KIND {
@@ -2618,7 +2618,7 @@ impl App {
             self.view.dropdown_groups(element)
         };
         let (items, selected, left, top, rect) = if element == SHEET_KIND {
-            // シートの動作(窓の中の位置)
+            // シートの動作(ウィンドウの中の位置)
             let Some((sheet, layout)) = self.sheet.as_ref().zip(self.sheet_layout()) else {
                 return;
             };
@@ -2635,7 +2635,7 @@ impl App {
             let Some(rect) = self.view.menu_rect(element) else {
                 return;
             };
-            // ページの中の位置を窓の中の位置にする
+            // ページの中の位置をウィンドウの中の位置にする
             let (left, top) = self.window_point(rect.x, rect.y);
             (items, selected, left, top, rect)
         };
@@ -2775,8 +2775,8 @@ impl App {
         true
     }
 
-    /// ドロップダウンの一覧の窓の中のポインターの位置(DIP)．一覧の窓にはタイトルバーが無いので，
-    /// 設定の窓の point と違ってタイトルバーの高さを引かない(引くと 1 項目上を選んでしまう)
+    /// ドロップダウンの一覧のウィンドウの中のポインターの位置(DIP)．一覧のウィンドウにはタイトルバーが無いので，
+    /// 設定のウィンドウの point と違ってタイトルバーの高さを引かない(引くと 1 項目上を選んでしまう)
     fn flyout_local(&self, lparam: LPARAM) -> (f32, f32) {
         let x = (lparam.0 & 0xffff) as i16 as i32;
         let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
@@ -3009,7 +3009,7 @@ impl App {
         let Some(window) = self.view.insert_template(row, item) else {
             return;
         };
-        // 窓の処理の中で書き換えたので，欄の知らせ(EN_CHANGE)の代わりにここで映す
+        // ウィンドウの処理の中で書き換えたので，欄の知らせ(EN_CHANGE)の代わりにここで映す
         self.field_changed(window);
         if item.is_some() {
             ffi::focus(window);
@@ -3032,7 +3032,7 @@ impl App {
 
     // MARK: - 見本の書き出し(--render-snapshots)
 
-    /// 残りの 1 枚を書き出して，次を頼む．終わったら窓を閉じる(プロセスを終える)．
+    /// 残りの 1 枚を書き出して，次を頼む．終わったらウィンドウを閉じる(プロセスを終える)．
     /// ページは中身の高さまで伸ばして 1 枚にし(送らずに全体を写す)，打つ欄の文字は自分で描く(EDIT は写らない)
     fn snapshot_step(&mut self) {
         let Some((directory, mut jobs)) = self.snapshots.take() else {
@@ -3100,7 +3100,7 @@ impl App {
         let dpi = self.theme.dpi;
         self.reload_theme(dpi);
         self.open_page(page);
-        // 打ちかけの書き方で絞り込んだ状態: 単語の欄に「締切 {da」を打ったことにする(窓の処理の中なので知らせを自分で映す)
+        // 打ちかけの書き方で絞り込んだ状態: 単語の欄に「締切 {da」を打ったことにする(ウィンドウの処理の中なので知らせを自分で映す)
         if shot == Shot::Typing {
             if let Some(field) = self.view.first_template_field() {
                 ffi::edit::replace(field, 0..0, "締切 {da");
@@ -3136,13 +3136,13 @@ impl App {
             let pixel = |value: f32| (value * scale).round().max(0.0) as u32;
             self.render_preview_pixels(&source, pixel(rect.width), pixel(rect.height), scale)
         });
-        // シートは窓の真ん中に出すので，窓の大きさで写す
+        // シートはウィンドウの真ん中に出すので，ウィンドウの大きさで写す
         let total = if self.import_sheet.is_some() {
             height
         } else {
             content.max(height)
         };
-        // 組に分けた一覧: 一覧は別の窓に描くものなので，同じ描き方でページの上に重ねて写す
+        // 組に分けた一覧: 一覧は別のウィンドウに描くものなので，同じ描き方でページの上に重ねて写す
         let menu = (shot == Shot::GroupedMenu)
             .then(|| self.view.grouped_dropdown())
             .flatten()
@@ -3354,7 +3354,7 @@ impl App {
         ffi::invalidate(self.window);
     }
 
-    /// シート(コマンドか，取り込む前の中身)を出しているか．出しているあいだは窓の中身の打つ欄を隠す
+    /// シート(コマンドか，取り込む前の中身)を出しているか．出しているあいだはウィンドウの中身の打つ欄を隠す
     fn modal_open(&self) -> bool {
         self.sheet.is_some() || self.import_sheet.is_some()
     }
@@ -3656,7 +3656,7 @@ impl App {
         }
     }
 
-    /// シートの部品にフォーカスを移す(打つ欄なら欄に，ほかは窓に)
+    /// シートの部品にフォーカスを移す(打つ欄なら欄に，ほかはウィンドウに)
     fn sheet_focus(&mut self, part: SheetPart) {
         let Some(sheet) = self.sheet.as_mut() else {
             return;
@@ -3696,7 +3696,7 @@ impl App {
         }
     }
 
-    /// シートでキーを押した(窓にフォーカスがあるとき．打つ欄の Tab・Enter・Esc は欄から届く)
+    /// シートでキーを押した(ウィンドウにフォーカスがあるとき．打つ欄の Tab・Enter・Esc は欄から届く)
     fn sheet_key(&mut self, key: u16, shift: bool) -> bool {
         let Some(focus) = self.sheet.as_ref().map(|sheet| sheet.focus) else {
             return false;
@@ -3817,7 +3817,7 @@ impl App {
         ffi::invalidate(self.window);
     }
 
-    /// 選ぶ窓で選んだアプリかファイルを行き先にする(名前が空ならファイルの名前を入れる)
+    /// 選ぶウィンドウで選んだアプリかファイルを行き先にする(名前が空ならファイルの名前を入れる)
     pub(super) fn sheet_choose(&mut self, path: &str) {
         let Some(sheet) = self.sheet.as_mut() else {
             return;
@@ -4007,7 +4007,7 @@ impl PreviewSource {
     fn shown(&self) -> candidate_ui::app::preview::Shown<'_> {
         match (&self.palette, &self.emoji) {
             (Some(panel), _) => candidate_ui::app::preview::Shown::Palette(panel),
-            // 絵文字の見本は足元の行を出さない小さな窓にする
+            // 絵文字の見本は足元の行を出さない小さなウィンドウにする
             (None, Some(list)) => candidate_ui::app::preview::Shown::CompactList(list),
             (None, None) => candidate_ui::app::preview::Shown::Sample,
         }
@@ -4376,9 +4376,9 @@ fn paint_flyout_items(
     page::scrollbar(canvas, theme, body, scroll, now);
 }
 
-/// 説明の吹き出し．ポインターの右下に出し，窓からはみ出さないよう詰める
+/// 説明の吹き出し．ポインターの右下に出し，ウィンドウからはみ出さないよう詰める
 /// タイトルバー(WinUI 3 の TitleBar)．背景は描かず Mica を見せる．閉じるボタンなどは DWM が描く．
-/// 窓が後ろにあるときは題を薄くする
+/// ウィンドウが後ろにあるときは題を薄くする
 fn paint_title_bar(canvas: &mut dyn Canvas, theme: &Theme, width: f32, height: f32, active: bool) {
     let icon = size::TITLE_BAR_ICON_SIZE;
     let padding = size::TITLE_BAR_PADDING_X;
@@ -4435,7 +4435,7 @@ fn paint_tooltip(
     );
 }
 
-// MARK: - 窓の手続き
+// MARK: - ウィンドウの手続き
 
 /// ページの部品の読み上げの番号の始まり(左の一覧の項目と分ける)
 const NODE_PAGE: i32 = 1000;
@@ -4471,7 +4471,7 @@ fn accessibility_act(id: i32, act: uia::Act) {
     with_app(|app| app.accessibility_act(id, act));
 }
 
-/// 確かめる操作を待たせる(確かめる窓は手続きを返してから出す)
+/// 確かめる操作を待たせる(確かめるウィンドウは手続きを返してから出す)
 const WM_CONFIRM: u32 = WM_APP + 22;
 /// あとのことを手続きの外で行う
 const WM_AFTER: u32 = WM_APP + 23;
@@ -4503,7 +4503,7 @@ extern "system" fn main_procedure(
 }
 
 fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
-    // タイトルバーを窓の中に入れているときの枠(閉じるボタン・動かす・大きさを変える)
+    // タイトルバーをウィンドウの中に入れているときの枠(閉じるボタン・動かす・大きさを変える)
     if let Some(result) = ffi::frame::message(window, message, wparam, lparam) {
         return Some(result);
     }
@@ -4727,7 +4727,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
                 return Some(LRESULT(0));
             };
             if let Some((title, text)) = super::actions::confirmation(&event) {
-                // 窓の題は設定の画面の名前にし，尋ねる文と説明を本文に並べる(Windows の確かめる窓の書き方)
+                // ウィンドウの題は設定の画面の名前にし，尋ねる文と説明を本文に並べる(Windows の確かめるウィンドウの書き方)
                 let body = if title == settings::WINDOW_TITLE {
                     text
                 } else {
@@ -4820,7 +4820,7 @@ fn flyout_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) ->
             with_app(App::paint_flyout);
             Some(LRESULT(0))
         }
-        // 押しても前に出さない(フォーカスは設定の窓に残す)
+        // 押しても前に出さない(フォーカスは設定のウィンドウに残す)
         WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
         WM_NCHITTEST => None,
         WM_MOUSEMOVE => {
@@ -4848,10 +4848,10 @@ fn flyout_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) ->
 /// 1 ページの測った値(開く時間，初めて描く時間，2 回目に描く時間，開く時間の内わけ)
 type PageMeasure = (Page, f64, f64, f64, (f64, f64, f64));
 
-/// --measure で測る手順と結果．窓を出してから中身が出るまで，ページを開く時間，送るときの 1 フレームの間隔を測る
+/// --measure で測る手順と結果．ウィンドウを出してから中身が出るまで，ページを開く時間，送るときの 1 フレームの間隔を測る
 struct Measurement {
     path: std::path::PathBuf,
-    /// 窓を描き終えた時刻(起動からのミリ秒)
+    /// ウィンドウを描き終えた時刻(起動からのミリ秒)
     shown: Option<f64>,
     /// 中身(設定)を出せるようになった時刻
     content: Option<f64>,

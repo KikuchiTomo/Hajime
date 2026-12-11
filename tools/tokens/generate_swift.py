@@ -3,7 +3,7 @@
 使い方: python3 -I tools/tokens/generate_swift.py [--check]
 生成先(手で編集しない)
 - apps/macos/Hajime/UI/Generated/DesignTokens.swift: macOS のアプリの色・寸法・動き・不透明度
-- core/Sources/HajimeApplication/Generated/LayoutTokens.swift: core が窓の配置を決めるのに使う寸法(size)．
+- core/Sources/HajimeApplication/Generated/LayoutTokens.swift: core がウィンドウの配置を決めるのに使う寸法(size)．
   パレットの説明の欄の高さとマス目の行の数を，Windows のエンジンのプロセスでも同じに決めるため
 """
 

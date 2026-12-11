@@ -1,6 +1,6 @@
-//! GTK 3 の窓と事象の輪(Windows の Win32 の窓とメッセージの輪に当たる)．どの関数も，init を呼んだスレッド(UI のスレッド)から呼ぶ．
+//! GTK 3 のウィンドウと事象の輪(Windows の Win32 のウィンドウとメッセージの輪に当たる)．どの関数も，init を呼んだスレッド(UI のスレッド)から呼ぶ．
 //! ほかのスレッドから呼べるのは Notifier::notify だけ．
-//! 窓は X11 で出す(Wayland のセッションでも XWayland で出す)．Wayland の窓は画面の上の位置を自分で決められず，入力位置に置けないため
+//! ウィンドウは X11 で出す(Wayland のセッションでも XWayland で出す)．Wayland のウィンドウは画面の上の位置を自分で決められず，入力位置に置けないため
 #![allow(unsafe_code)]
 
 use crate::cairo::{Context, ImageSurface};
@@ -39,7 +39,7 @@ fn guarded<T>(fallback: T, action: impl FnOnce() -> T) -> T {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(action)).unwrap_or(fallback)
 }
 
-/// ほかのスレッドから UI のスレッドを起こす口．起こすと，UI のスレッドで callback が呼ばれる
+/// ほかのスレッドから UI のスレッドを起こす仕組み．起こすと，UI のスレッドで callback が呼ばれる
 #[derive(Clone, Copy)]
 pub struct Notifier {
     callback: fn(),
@@ -214,7 +214,7 @@ pub struct Appearance {
 const INTERFACE_SCHEMA: &CStr = c"org.gnome.desktop.interface";
 const ACCESSIBILITY_SCHEMA: &CStr = c"org.gnome.desktop.a11y.applications";
 
-/// GSettings の schema の key を読む口．schema か key が無ければ None(無い schema を開くとプロセスが止まるので，先に確かめる)
+/// GSettings の schema の key を読むラッパー．schema か key が無ければ None(無い schema を開くとプロセスが止まるので，先に確かめる)
 fn gsettings(schema: &CStr, key: &CStr) -> Option<*mut sys::GSettings> {
     // SAFETY: 文字列は NUL で終わる定数．schema は確かめたら unref する
     unsafe {
@@ -238,7 +238,7 @@ fn gsettings(schema: &CStr, key: &CStr) -> Option<*mut sys::GSettings> {
 
 fn gsettings_string(schema: &CStr, key: &CStr) -> Option<String> {
     let settings = gsettings(schema, key)?;
-    // SAFETY: settings は開いたばかりの口．返った文字列は写してから g_free する
+    // SAFETY: settings は開いたばかりのオブジェクト．返った文字列は写してから g_free する
     unsafe {
         let value = sys::g_settings_get_string(settings, key.as_ptr());
         let text = (!value.is_null()).then(|| CStr::from_ptr(value).to_string_lossy().into_owned());
@@ -250,7 +250,7 @@ fn gsettings_string(schema: &CStr, key: &CStr) -> Option<String> {
 
 fn gsettings_boolean(schema: &CStr, key: &CStr) -> Option<bool> {
     let settings = gsettings(schema, key)?;
-    // SAFETY: settings は開いたばかりの口
+    // SAFETY: settings は開いたばかりのオブジェクト
     unsafe {
         let value = sys::g_settings_get_boolean(settings, key.as_ptr()) != 0;
         sys::g_object_unref(settings.cast());
@@ -354,15 +354,15 @@ pub fn on_appearance_changed(callback: fn()) {
     }
 }
 
-/// 窓の中を押したときに呼ぶ関数(窓の中のデバイスのピクセル)
+/// ウィンドウの中を押したときに呼ぶ関数(ウィンドウの中のデバイスのピクセル)
 type Press = Box<dyn Fn(i32, i32)>;
 
 /// ポインタの動き
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PointerEvent {
-    /// 窓の中で動いた(窓の中のデバイスのピクセル)
+    /// ウィンドウの中で動いた(ウィンドウの中のデバイスのピクセル)
     Move(i32, i32),
-    /// 窓の外に出た
+    /// ウィンドウの外に出た
     Leave,
     /// ホイールを回した目盛りの数(奥へ回すと正．細かく回せるホイールやタッチパッドは端数になる)
     Wheel(f32),
@@ -370,7 +370,7 @@ pub enum PointerEvent {
 
 type Pointer = Box<dyn Fn(PointerEvent)>;
 
-/// 窓の上でのポインタの形(手書きの窓の枠をつかんで大きさを変えられることを示す)
+/// ウィンドウの上でのポインタの形(手書きのウィンドウの枠をつかんで大きさを変えられることを示す)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cursor {
     Default,
@@ -384,17 +384,17 @@ pub enum Cursor {
     ResizeDiagonalUp,
 }
 
-/// 窓が持つ，描いた絵と押したときに呼ぶ関数．窓と同じだけ生きる(窓はプロセスが終わるまで持つので，解放しない)
+/// ウィンドウが持つ，描いた絵と押したときに呼ぶ関数．ウィンドウと同じだけ生きる(ウィンドウはプロセスが終わるまで持つので，解放しない)
 struct PopupState {
     /// 最後に描いた絵(デバイスのピクセル)
     picture: RefCell<Option<ImageSurface>>,
-    /// 窓の中を押した(窓の中のデバイスのピクセル)
+    /// ウィンドウの中を押した(ウィンドウの中のデバイスのピクセル)
     press: RefCell<Option<Press>>,
-    /// 押していた左のボタンを離した(手書きの窓が使う)．押したまま窓の外へ出て離しても届く(窓の外の位置は負や窓より大きい値になる)
+    /// 押していた左のボタンを離した(手書きのウィンドウが使う)．押したままウィンドウの外へ出て離しても届く(ウィンドウの外の位置は負やウィンドウより大きい値になる)
     release: RefCell<Option<Press>>,
-    /// ポインタが窓の中で動いた・窓の外に出た・ホイールを回した(パレットと手書きの窓が使う)
+    /// ポインタがウィンドウの中で動いた・ウィンドウの外に出た・ホイールを回した(パレットと手書きのウィンドウが使う)
     pointer: RefCell<Option<Pointer>>,
-    /// 合成(透ける窓)の無い画面では，絵の透けたところを窓の形から抜く
+    /// 合成(透けるウィンドウ)の無い画面では，絵の透けたところをウィンドウの形から抜く
     shaped: Cell<bool>,
 }
 
@@ -406,7 +406,7 @@ pub(crate) fn announce(widget: *mut sys::GtkWidget, text: &str) {
     let Ok(text) = CString::new(text) else {
         return;
     };
-    // SAFETY: widget は呼び出し側が持つ生きている窓．返る要素は GTK の持ち物で，窓と同じだけ生きる．
+    // SAFETY: widget は呼び出し側が持つ生きているウィンドウ．返る要素は GTK の持ち物で，ウィンドウと同じだけ生きる．
     // 知らせの名前と引数の並びは ATK の決まりどおり(notification は文字列と強さ，announcement は文字列)．text は呼び出しのあいだ有効
     unsafe {
         let accessible = sys::gtk_widget_get_accessible(widget);
@@ -427,7 +427,7 @@ pub(crate) fn announce(widget: *mut sys::GtkWidget, text: &str) {
     }
 }
 
-/// 枠の無い，フォーカスを奪わない，背景の透ける窓(候補の窓・吹き出し・予測の窓)．
+/// 枠の無い，フォーカスを奪わない，背景の透けるウィンドウ(候補のウィンドウ・吹き出し・予測のウィンドウ)．
 /// 位置と大きさはデバイスのピクセルで受け取る
 pub struct Popup {
     widget: *mut sys::GtkWidget,
@@ -449,7 +449,7 @@ impl Popup {
                 };
                 context.clear();
                 if let Some(picture) = state.picture.borrow().as_ref() {
-                    // SAFETY: widget は合図を出した窓
+                    // SAFETY: widget は合図を出したウィンドウ
                     let factor =
                         f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
                     // GTK の描き先はアプリのピクセル．絵はデバイスのピクセルなので，倍率で割って重ねる
@@ -483,7 +483,7 @@ impl Popup {
                 if unsafe { sys::gdk_event_get_event_type(event) } != sys::GDK_BUTTON_PRESS {
                     return 1;
                 }
-                // SAFETY: widget は合図を出した窓
+                // SAFETY: widget は合図を出したウィンドウ
                 let factor = f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
                 if let Some(callback) = state.press.borrow().as_ref() {
                     callback((x * factor).round() as i32, (y * factor).round() as i32);
@@ -508,7 +508,7 @@ impl Popup {
                 if !read || button != 1 {
                     return 0;
                 }
-                // SAFETY: widget は合図を出した窓
+                // SAFETY: widget は合図を出したウィンドウ
                 let factor = f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
                 if let Some(callback) = state.release.borrow().as_ref() {
                     callback((x * factor).round() as i32, (y * factor).round() as i32);
@@ -529,7 +529,7 @@ impl Popup {
                 if unsafe { sys::gdk_event_get_coords(event, &mut x, &mut y) } == 0 {
                     return 0;
                 }
-                // SAFETY: widget は合図を出した窓
+                // SAFETY: widget は合図を出したウィンドウ
                 let factor = f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
                 if let Some(callback) = state.pointer.borrow().as_ref() {
                     callback(PointerEvent::Move(
@@ -593,8 +593,8 @@ impl Popup {
             pointer: RefCell::new(None),
             shaped: Cell::new(false),
         }));
-        // SAFETY: init のあとに UI のスレッドで呼ぶ．作った窓は GTK が持ち，プロセスが終わるまで消さない．
-        // 合図の関数の形は draw(窓・cairo_t・data)と button-press-event(窓・事象・data)に合わせてある
+        // SAFETY: init のあとに UI のスレッドで呼ぶ．作ったウィンドウは GTK が持ち，プロセスが終わるまで消さない．
+        // 合図の関数の形は draw(ウィンドウ・cairo_t・data)と button-press-event(ウィンドウ・事象・data)に合わせてある
         unsafe {
             let widget = sys::gtk_window_new(sys::GTK_WINDOW_POPUP);
             if widget.is_null() {
@@ -678,18 +678,18 @@ impl Popup {
         }
     }
 
-    /// 窓の中を押したときに呼ぶ関数(窓の中のデバイスのピクセル)
+    /// ウィンドウの中を押したときに呼ぶ関数(ウィンドウの中のデバイスのピクセル)
     pub fn on_press(&self, callback: impl Fn(i32, i32) + 'static) {
         *self.state.press.borrow_mut() = Some(Box::new(callback));
     }
 
-    /// 押していた左のボタンを離したときに呼ぶ関数(窓の中のデバイスのピクセル．窓の外で離すと，窓の外の位置になる)．
-    /// X は，窓の中で押したボタンを離すまで，ポインタの動きと離した知らせをその窓に届ける
+    /// 押していた左のボタンを離したときに呼ぶ関数(ウィンドウの中のデバイスのピクセル．ウィンドウの外で離すと，ウィンドウの外の位置になる)．
+    /// X は，ウィンドウの中で押したボタンを離すまで，ポインタの動きと離した知らせをそのウィンドウに届ける
     pub fn on_release(&self, callback: impl Fn(i32, i32) + 'static) {
         *self.state.release.borrow_mut() = Some(Box::new(callback));
     }
 
-    /// 窓の上でのポインタの形を変える
+    /// ウィンドウの上でのポインタの形を変える
     pub fn set_cursor(&self, cursor: Cursor) {
         // CSS の cursor の名前(GDK が X のカーソルに引き当てる)
         let name = match cursor {
@@ -699,7 +699,7 @@ impl Popup {
             Cursor::ResizeDiagonalDown => c"nwse-resize",
             Cursor::ResizeDiagonalUp => c"nesw-resize",
         };
-        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある．作ったカーソルは窓が参照を持つので，渡したあと unref する
+        // SAFETY: widget はこのウィンドウ．realize してあるので GDK のウィンドウがある．作ったカーソルはウィンドウが参照を持つので，渡したあと unref する
         unsafe {
             let window = sys::gtk_widget_get_window(self.widget);
             let display = sys::gdk_display_get_default();
@@ -707,7 +707,7 @@ impl Popup {
                 return;
             }
             let cursor = sys::gdk_cursor_new_from_name(display, name.as_ptr());
-            // 名前のカーソルがテーマに無ければ NULL(窓の既定のカーソルに戻る)
+            // 名前のカーソルがテーマに無ければ NULL(ウィンドウの既定のカーソルに戻る)
             sys::gdk_window_set_cursor(window, cursor);
             if !cursor.is_null() {
                 sys::g_object_unref(cursor.cast());
@@ -715,10 +715,10 @@ impl Popup {
         }
     }
 
-    /// 窓の左上(画面の上のデバイスのピクセル)．分からなければ None
+    /// ウィンドウの左上(画面の上のデバイスのピクセル)．分からなければ None
     pub fn origin(&self) -> Option<(i32, i32)> {
         let (mut left, mut top) = (0, 0);
-        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある．書き込み先はこの関数の変数
+        // SAFETY: widget はこのウィンドウ．realize してあるので GDK のウィンドウがある．書き込み先はこの関数の変数
         unsafe {
             let window = sys::gtk_widget_get_window(self.widget);
             if window.is_null() {
@@ -730,16 +730,16 @@ impl Popup {
         Some((left * factor, top * factor))
     }
 
-    /// ポインタが窓の中で動いた・外に出た・ホイールを回したときに呼ぶ関数
+    /// ポインタがウィンドウの中で動いた・外に出た・ホイールを回したときに呼ぶ関数
     pub fn on_pointer(&self, callback: impl Fn(PointerEvent) + 'static) {
         *self.state.pointer.borrow_mut() = Some(Box::new(callback));
     }
 
-    /// ポインタの今の位置(窓の中のデバイスのピクセル)．分からなければ None
+    /// ポインタの今の位置(ウィンドウの中のデバイスのピクセル)．分からなければ None
     pub fn pointer_position(&self) -> Option<(i32, i32)> {
         let (x, y) = pointer_position()?;
         let (mut left, mut top) = (0, 0);
-        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある．書き込み先はこの関数の変数
+        // SAFETY: widget はこのウィンドウ．realize してあるので GDK のウィンドウがある．書き込み先はこの関数の変数
         unsafe {
             let window = sys::gtk_widget_get_window(self.widget);
             if window.is_null() {
@@ -751,9 +751,9 @@ impl Popup {
         Some((x - left * factor, y - top * factor))
     }
 
-    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す
+    /// このウィンドウを押しても受けず，下のウィンドウ(入力先のアプリ)に通す
     pub fn pass_clicks_through(&self) {
-        // SAFETY: widget はこの窓．空の範囲は渡したあと destroy する(GTK が写して持つ)
+        // SAFETY: widget はこのウィンドウ．空の範囲は渡したあと destroy する(GTK が写して持つ)
         unsafe {
             let region = sys::cairo_region_create();
             sys::gtk_widget_input_shape_combine_region(self.widget, region);
@@ -768,14 +768,14 @@ impl Popup {
 
     /// 画面の倍率(整数)
     pub fn scale_factor(&self) -> i32 {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_widget_get_scale_factor(self.widget) }.max(1)
     }
 
-    /// 窓を rect(デバイスのピクセル)に出す
+    /// ウィンドウを rect(デバイスのピクセル)に出す
     pub fn show_at(&self, rect: ScreenRect) {
         let factor = self.scale_factor();
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe {
             sys::gtk_window_move(self.widget, rect.x / factor, rect.y / factor);
             sys::gtk_window_resize(
@@ -788,13 +788,13 @@ impl Popup {
     }
 
     pub fn hide(&self) {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_widget_hide(self.widget) };
     }
 
-    /// 出している窓を最前面に付け直す
+    /// 出しているウィンドウを最前面に付け直す
     pub fn raise(&self) {
-        // SAFETY: widget はこの窓．realize してあるので GDK の窓がある
+        // SAFETY: widget はこのウィンドウ．realize してあるので GDK のウィンドウがある
         unsafe {
             let window = sys::gtk_widget_get_window(self.widget);
             if !window.is_null() {
@@ -803,9 +803,9 @@ impl Popup {
         }
     }
 
-    /// 窓の中身を picture(デバイスのピクセル)に替える
+    /// ウィンドウの中身を picture(デバイスのピクセル)に替える
     pub fn present(&self, picture: ImageSurface) {
-        // SAFETY: widget はこの窓．作った範囲は渡したあと destroy する
+        // SAFETY: widget はこのウィンドウ．作った範囲は渡したあと destroy する
         unsafe {
             if self.state.shaped.get() && self.scale_factor() == 1 {
                 let region = sys::gdk_cairo_region_create_from_surface(picture.as_ptr());

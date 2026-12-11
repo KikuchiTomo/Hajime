@@ -71,7 +71,7 @@ struct WireTranslationTests {
         #expect(hidden.ui == [.hide, .showMode(mode: .direct, anchor: nil, label: nil)])
     }
 
-    @Test("予測の窓は組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補の窓と同じ基準にする．nil は窓を消す")
+    @Test("予測のウィンドウは組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補のウィンドウと同じ基準にする．nil はウィンドウを消す")
     func prediction() {
         let anchor = WireRect(x: 1, y: 2, width: 3, height: 4)
         let composition = WireRect(x: 1, y: 2, width: 40, height: 4)
@@ -83,7 +83,7 @@ struct WireTranslationTests {
         #expect(RoutedActions([.showPrediction(nil)], anchor: anchor).ui == [.showPrediction(prediction: nil, anchor: anchor)])
     }
 
-    @Test("読みの窓は組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補の窓と同じ基準にする．nil は窓を消す")
+    @Test("読みのウィンドウは組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補のウィンドウと同じ基準にする．nil はウィンドウを消す")
     func reading() {
         let anchor = WireRect(x: 1, y: 2, width: 3, height: 4)
         let composition = WireRect(x: 1, y: 2, width: 40, height: 4)
@@ -96,7 +96,7 @@ struct WireTranslationTests {
         #expect(hidden.edits.isEmpty && hidden.host.isEmpty)
     }
 
-    @Test("候補の窓を文節にそろえる位置は，組み立て中の文字の書き換えに添えて DLL に送る")
+    @Test("候補のウィンドウを文節にそろえる位置は，組み立て中の文字の書き換えに添えて DLL に送る")
     func panelAnchor() {
         var panel = CandidatePanel(variants: [], selectedVariant: nil, entries: [.init(text: "仮名", annotation: nil)], selectedEntry: nil,
                                    focus: .candidate, position: 0, total: 1, note: nil)
@@ -177,11 +177,78 @@ struct WireTranslationTests {
         #expect(direct.consumedKeys.contains(WireKeyChord(key: .kana, modifiers: noModifiers)))
         #expect(direct.consumedKeys.contains(WireKeyChord(key: .yen, modifiers: noModifiers)))
         #expect(!direct.consumedKeys.contains(WireKeyChord(key: .space, modifiers: noModifiers)))
-        let idle = WireSessionState(mode: .japanese, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil)
+        let idle = WireSessionState(mode: .japanese, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, spaceWidth: .fullwidth)
         #expect(idle.consumedKeys.contains(WireKeyChord(key: .space, modifiers: noModifiers)))
         let composing = WireSessionState(mode: .japanese, isComposing: true, keymap: keymap, wakeAfterMilliseconds: 300)
         #expect(composing.consumedKeys.isEmpty)
         #expect(composing.wakeAfterMilliseconds == 300)
+    }
+
+    @Test("IME を使わないアプリ(除外設定)では，モードを英数と伝え，受け取るキーを IME の機能を呼ぶキーだけにする", arguments: KeymapPreset.allCases)
+    func consumedKeysInDirectProfile(preset: KeymapPreset) {
+        let keymap = preset.keymap
+        let tools = keymap.entries.filter { $0.command.isTool }.compactMap { WireKeyChord($0.stroke) }
+        for mode in InputMode.allCases {
+            let state = WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil,
+                                         undoablePrediction: true, undoableCommit: true, profile: .direct)
+            // DLL は日本語のモードで文字のキーを受け取るので，英数と伝える
+            #expect(state.mode == .direct)
+            #expect(!state.consumedKeys.isEmpty)
+            #expect(state.consumedKeys.allSatisfy { tools.contains($0) })
+        }
+        // パレットや手書きで組み立て中の扱いのあいだは，ほかのアプリと同じくすべてのキーを受け取る
+        let composing = WireSessionState(mode: .japanese, isComposing: true, keymap: keymap, wakeAfterMilliseconds: nil, profile: .direct)
+        #expect(composing.mode == .japanese)
+        #expect(composing.isComposing)
+    }
+
+    @Test("IME を使わない のほかの扱いのアプリでは，受け取るキーは変わらない", arguments: [AppProfile.programming, .terminal, .imeOff, .imeOn, .remembersMode])
+    func consumedKeysInOtherProfiles(profile: AppProfile) {
+        let keymap = KeymapPreset.standard.keymap
+        for mode in InputMode.allCases {
+            // スペース幅が全角のときで比べる(半角の空白をアプリに渡すかは，アプリの扱いで変わる．idleSpace で確かめる)
+            var state = WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, profile: profile, spaceWidth: .fullwidth)
+            var standard = WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, spaceWidth: .fullwidth)
+            state.consumedKeys.removeAll { $0.key == .space }
+            standard.consumedKeys.removeAll { $0.key == .space }
+            #expect(state == standard)
+        }
+    }
+
+    @Test("入力していないときの Space は，全角の空白を入れるときだけ受け取る．半角の空白は Space そのものをアプリに渡すので受け取らない",
+          arguments: KeymapPreset.allCases)
+    func idleSpace(preset: KeymapPreset) {
+        let keymap = preset.keymap
+        let space = WireKeyChord(key: .space, modifiers: noModifiers)
+        let shiftSpace = WireKeyChord(key: .space, modifiers: WireModifiers(shift: true, control: false, alt: false))
+        func keys(_ width: CharacterWidth, _ profile: AppProfile = .standard) -> [WireKeyChord] {
+            WireSessionState(mode: .japanese, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, profile: profile, spaceWidth: width).consumedKeys
+        }
+        // 表に Space と Shift+Space の行があるひな形で確かめる(どのひな形にもある)
+        #expect(keymap.command(for: KeyEvent(.space), in: .idle) == .insertSpace)
+        #expect(!keys(.halfwidth).contains(space))
+        #expect(keys(.fullwidth).contains(space))
+        if keymap.command(for: KeyEvent(.space, modifiers: .shift), in: .idle) == .insertAlternateSpace {
+            #expect(keys(.halfwidth).contains(shiftSpace))
+            #expect(!keys(.fullwidth).contains(shiftSpace))
+        }
+        // 記号を半角にするアプリでは，設定が全角でも半角の空白になる
+        #expect(!keys(.fullwidth, .programming).contains(space))
+        // ターミナルでは行の中身を数えるので，これまでどおり受け取る
+        #expect(keys(.halfwidth, .terminal).contains(space))
+    }
+
+    @Test("英字入力では，入力していないときに受け取るキーは入力モードの切り替えと IME の機能のキーだけ")
+    func idleKeysWhenTypingLetters() {
+        let keymap = KeymapPreset.standard.keymap
+        let state = WireSessionState(mode: .japanese, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil,
+                                     undoablePrediction: true, undoableCommit: true, spaceWidth: .fullwidth, typesLetters: true)
+        #expect(!state.consumedKeys.contains(WireKeyChord(key: .space, modifiers: noModifiers)))
+        #expect(!state.consumedKeys.contains(WireKeyChord(key: .backspace, modifiers: noModifiers)))
+        #expect(!state.consumedKeys.contains(WireKeyChord(key: .henkan, modifiers: noModifiers)))
+        #expect(state.consumedKeys.contains(WireKeyChord(key: .hankakuZenkaku, modifiers: noModifiers)))
+        #expect(state.consumedKeys.contains(WireKeyChord(key: .character(text: ","), modifiers: WireModifiers(shift: false, control: true, alt: true))))
+        #expect(state.consumedKeys.contains(WireKeyChord(key: .yen, modifiers: noModifiers)))
     }
 
     @Test("予測の確定を取り消すキー(入力文字なしの Backspace)は，取り消せるときだけ受け取る")

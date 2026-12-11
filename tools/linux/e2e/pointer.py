@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wayland の通しの試験で，画面の上の位置をマウスの左ボタンで押す．
 
-コンポジター(wlroots)の仮のポインタの口(zwlr_virtual_pointer_manager_v1)を使う．画面の無い機械にはマウスが無く，
+コンポジター(wlroots)の仮のポインタのプロトコル(zwlr_virtual_pointer_manager_v1)を使う．画面の無い機械にはマウスが無く，
 コンポジターは仮のポインタがつながっているあいだだけ，アプリにポインタがあると知らせる．アプリがポインタを使い始めるのを
 待ってから動かして押すために，つないだまま間を空ける(1 回ごとにつなぎ直す道具では，押した知らせが届く前に切れる)．
 Wayland のライブラリを入れずに済むよう，決まり(wayland.xml と wlr-virtual-pointer-unstable-v1.xml)のとおりにバイト列を組み立てて送る．
@@ -14,7 +14,7 @@ import struct
 import sys
 import time
 
-# 口の番号．1 は wl_display(決まり)．ほかは，作る順に 2 から詰めて付ける(飛ばすとコンポジターが断る)
+# オブジェクトの番号．1 は wl_display(決まり)．ほかは，作る順に 2 から詰めて付ける(飛ばすとコンポジターが断る)
 DISPLAY = 1
 REGISTRY = 2
 # 要求と知らせの番号(決まりの中での並びの順)
@@ -59,7 +59,7 @@ class Connection:
         self.socket.sendall(struct.pack("<II", target, (8 + len(payload)) << 16 | opcode) + payload)
 
     def events(self):
-        """届いた知らせを 1 つずつ返す(口の番号，知らせの番号，中身)"""
+        """届いた知らせを 1 つずつ返す(オブジェクトの番号，知らせの番号，中身)"""
         while True:
             while len(self.buffer) >= 8:
                 target, word = struct.unpack_from("<II", self.buffer)
@@ -74,13 +74,13 @@ class Connection:
             self.buffer += received
 
     def roundtrip(self):
-        """ここまでの要求をコンポジターが処理し終えるのを待つ．途中で届いた，口の一覧(番号 → 名前)を返す"""
+        """ここまでの要求をコンポジターが処理し終えるのを待つ．途中で届いた，インターフェースの一覧(番号 → 名前)を返す"""
         callback = self.new_id()
         self.send(DISPLAY, DISPLAY_SYNC, struct.pack("<I", callback))
         found = {}
         for target, opcode, payload in self.events():
             if target == DISPLAY and opcode == DISPLAY_ERROR:
-                # 中身は，断られた口の番号・理由の番号・コンポジターの説明
+                # 中身は，断られたオブジェクトの番号・理由の番号・コンポジターの説明
                 length = struct.unpack_from("<I", payload, 8)[0]
                 raise SystemExit("コンポジターが要求を断った: " + payload[12 : 12 + length - 1].decode(errors="replace"))
             if target == REGISTRY and opcode == REGISTRY_GLOBAL:
@@ -96,7 +96,7 @@ def main():
     connection.send(DISPLAY, DISPLAY_GET_REGISTRY, struct.pack("<I", REGISTRY))
     found = connection.roundtrip()
     if MANAGER_INTERFACE not in found:
-        raise SystemExit("コンポジターに仮のポインタの口が無い")
+        raise SystemExit("コンポジターに仮のポインタのプロトコルが無い")
     manager = connection.new_id()
     connection.send(REGISTRY, REGISTRY_BIND, struct.pack("<I", found[MANAGER_INTERFACE]) + text(MANAGER_INTERFACE) + struct.pack("<II", 1, manager))
     # 座席は決めない(コンポジターが既定の座席に付ける)

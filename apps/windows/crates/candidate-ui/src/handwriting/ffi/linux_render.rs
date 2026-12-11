@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! 手書きの窓を cairo と pango で描く(Windows の handwriting/ffi/render.rs と同じ役)．配置(layout)と色(chrome・テーマ)は Windows と同じで，
+//! 手書きのウィンドウを cairo と pango で描く(Windows の handwriting/ffi/render.rs と同じ役)．配置(layout)と色(chrome・テーマ)は Windows と同じで，
 //! 枠(見出しの帯・ボタン・背景)は設定の画面と同じ色，書く欄は候補ウィンドウのテーマの色で描く．
-//! Windows では OS(DWM)が描く窓の角丸と枠線も，Linux の窓には無いのでここで描く．
+//! Windows では OS(DWM)が描くウィンドウの角丸と枠線も，Linux のウィンドウには無いのでここで描く．
 //! アイコンの書体(Segoe Fluent Icons)は Linux に無いので，閉じると 1 画戻すは線画で描く
 
 use crate::app::render::{add_bundled_fonts, families};
@@ -22,7 +22,7 @@ use tokens::size::handwriting as size;
 pub use linux_ui::cairo::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// 描き先(窓に出す絵と，見本の PNG)．Windows では Direct2D の描き先
+/// 描き先(ウィンドウに出す絵と，見本の PNG)．Windows では Direct2D の描き先
 pub type Target = Context;
 
 /// 字の太さと幅(標準)
@@ -104,7 +104,7 @@ impl Renderer {
         })
     }
 
-    /// 窓の中身を描いて窓に出す．scale は論理ピクセルあたりのデバイスのピクセル
+    /// ウィンドウの中身を描いてウィンドウに出す．scale は論理ピクセルあたりのデバイスのピクセル
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
@@ -135,7 +135,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// target に描く(窓と，見本の PNG の両方で使う)
+    /// target に描く(ウィンドウと，見本の PNG の両方で使う)
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
         &self,
@@ -183,7 +183,7 @@ impl Painter<'_> {
     fn paint(&self, layout: &Layout, ink: &Ink, state: State<'_>) {
         let palette = &self.chrome.palette;
         let look = |control: Control, enabled: bool| state.look(control, enabled);
-        // 窓の形(角丸)．中身はこの形の中だけに描く(閉じるボタンの赤い背景も角で切る)
+        // ウィンドウの形(角丸)．中身はこの形の中だけに描く(閉じるボタンの赤い背景も角で切る)
         let window = Frame::new(0.0, 0.0, layout.width, layout.height);
         let radius = tokens::size::settings_windows::FLYOUT_RADIUS;
         self.context.save();
@@ -221,7 +221,7 @@ impl Painter<'_> {
             Align::Center,
         );
         self.context.restore();
-        // 窓の枠線(Windows では DWM が描く)
+        // ウィンドウの枠線(Windows では DWM が描く)
         self.outline_rounded(&window, radius, Chrome::color(palette.flyout_stroke));
     }
 

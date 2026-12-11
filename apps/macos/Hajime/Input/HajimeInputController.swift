@@ -88,7 +88,7 @@ final class HajimeInputController: IMKInputController {
         followUpTask = nil
         predictionTask?.cancel()
         predictionTask = nil
-        // キーを受けた入力先が，候補・予測・案内の窓を使う(ほかの入力先の遅れた処理では出させない)
+        // キーを受けた入力先が，候補・予測・案内のウィンドウを使う(ほかの入力先の遅れた処理では出させない)
         presenter.claimWindows()
         let context = root.contextProvider.context(for: client, includePrecedingText: !session.isComposing)
         // 矢印キーは表示の向きに効かせる．今出している分岐図が先の枝を左へ出しているかを，キーを渡す前に知らせる
@@ -133,7 +133,7 @@ final class HajimeInputController: IMKInputController {
     }
 
     /// 打鍵のあとで動かす処理(打鍵が止まったときの表示・見直し・あとから求めて足す処理・予測)をすべてやめる．
-    /// 入力を終えたあとに，古い内容で窓を出し直さないため
+    /// 入力を終えたあとに，古い内容でウィンドウを出し直さないため
     @MainActor
     private func cancelPendingWork() {
         settleTask?.cancel()
@@ -260,7 +260,7 @@ final class HajimeInputController: IMKInputController {
         correctionLogger.notice("\(label, privacy: .public): \(outcome, privacy: .public)．並び \(corrections.count, privacy: .public) 件・候補 \(candidates, privacy: .public) 件・\(milliseconds, privacy: .public) ms")
     }
 
-    /// 画面を出したあとで，分岐図の文節の候補や入力中の候補の窓の予測を 1 つずつ求めて足す．
+    /// 画面を出したあとで，分岐図の文節の候補や入力中の候補のウィンドウの予測を 1 つずつ求めて足す．
     /// 1 つごとにほかの処理(次のキー)に譲り，次のキーが来たらやめる(まず反応し，求まったものから出す)
     @MainActor
     private func runFollowUps(client: any IMKTextInput, context: InputContext) {
@@ -297,7 +297,7 @@ final class HajimeInputController: IMKInputController {
     /// 分岐図の候補を 1 文節ずつ前もって求める．文節ごとにほかの処理(次のキー)に譲り，取り消されたらやめる
     @MainActor
     private func warmLattice() async {
-        // 下見に使う読み全体の変換も，裏で求め終えてから始める
+        // 先読みに使う読み全体の変換も，裏で求め終えてから始める
         guard await waitUntilPrepared({ self.session.prepareWarming() }) else { return }
         for step in session.latticeWarmingSteps {
             await Task.yield()
@@ -309,7 +309,7 @@ final class HajimeInputController: IMKInputController {
     @MainActor
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
-        // 入力先になったので，候補・予測・案内の窓はこの入力先が使う(前の入力先の遅れた処理では出させない)
+        // 入力先になったので，候補・予測・案内のウィンドウはこの入力先が使う(前の入力先の遅れた処理では出させない)
         presenter.claimWindows()
         root.inputSourceRegistration.repairIfNeeded()
         if let client = sender as? any IMKTextInput {
@@ -334,9 +334,10 @@ final class HajimeInputController: IMKInputController {
             root.modeMemory.record(session.mode, application: client.bundleIdentifier())
         }
         presenter.hideWindows()
-        // 手書きの窓は開いたときの入力先に文字を入れるので，入力先から外れたら閉じる
+        // 手書きのウィンドウは開いたときの入力先に文字を入れるので，入力先から外れたら閉じる
         presenter.closeHandwriting()
         root.engine.flushLearning()
+        root.corrections.flush()
         root.usage.flush()
         super.deactivateServer(sender)
     }
@@ -409,7 +410,7 @@ final class HajimeInputController: IMKInputController {
         return true
     }
 
-    /// 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してから窓を開く
+    /// 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く
     @MainActor @objc func openHandwriting(_ sender: Any) {
         guard let client = client() else { return }
         presenter.claimWindows()

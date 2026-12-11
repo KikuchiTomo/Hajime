@@ -1,8 +1,8 @@
-//! 入力位置の窓(Wayland の zwp_input_popup_surface_v2)に貼る，候補ウィンドウと同じ絵を作る．
-//! 場面と描く層は候補ウィンドウ(candidate-ui)のものをそのまま使い，窓はアドオンの C++(src/waylandpopup.cpp)が持つ(ADR 0012)．
+//! 入力位置のウィンドウ(Wayland の zwp_input_popup_surface_v2)に貼る，候補ウィンドウと同じ絵を作る．
+//! 場面と描く層は候補ウィンドウ(candidate-ui)のものをそのまま使い，ウィンドウはアドオンの C++(src/waylandpopup.cpp)が持つ(ADR 0012)．
 //!
 //! ここは Fcitx 5 のプロセスの中で動く．描く層で panic が起きても Fcitx 5 を落とさないよう，
-//! 呼び出しはすべて guard で受け止め，起きたらこの口を止める(アドオンは Fcitx 5 の候補の一覧に出す)
+//! 呼び出しはすべて guard で受け止め，起きたらこの機能を止める(アドオンは Fcitx 5 の候補の一覧に出す)
 
 #![forbid(unsafe_code)]
 
@@ -27,7 +27,7 @@ pub struct Picture {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
-    /// 候補の窓の本体(論理ピクセルの x・y・幅・高さ)
+    /// 候補のウィンドウの本体(論理ピクセルの x・y・幅・高さ)
     pub body: (i32, i32, i32, i32),
 }
 
@@ -62,7 +62,7 @@ enum State {
     Failed,
 }
 
-/// 入力位置の窓の中身
+/// 入力位置のウィンドウの中身
 pub struct Panel {
     #[cfg_attr(not(feature = "popup"), allow(dead_code))]
     fonts: PathBuf,
@@ -94,7 +94,7 @@ impl Panel {
         }
     }
 
-    /// action を動かす．panic が起きたら受け止めてこの口を止め，fallback を返す
+    /// action を動かす．panic が起きたら受け止めてこの機能を止め，fallback を返す
     fn guard<T>(&mut self, fallback: T, action: impl FnOnce(&mut Self) -> T) -> T {
         match catch_unwind(AssertUnwindSafe(|| action(self))) {
             Ok(value) => value,
@@ -105,13 +105,13 @@ impl Panel {
         }
     }
 
-    /// この口を止める．途中まで変えた描く層は，片付けの途中でまた panic が起きないよう，片付けずに手放す
+    /// この機能を止める．途中まで変えた描く層は，片付けの途中でまた panic が起きないよう，片付けずに手放す
     fn fail(&mut self) {
         let _ = std::mem::ManuallyDrop::new(std::mem::replace(&mut self.state, State::Failed));
         self.picture = Picture::default();
     }
 
-    /// 入力位置の窓に描けるか(描く層を作れて，失敗していない)．初めて呼んだときに描く層を作る
+    /// 入力位置のウィンドウに描けるか(描く層を作れて，失敗していない)．初めて呼んだときに描く層を作る
     pub fn supported(&mut self) -> bool {
         self.guard(false, |panel| {
             if matches!(panel.state, State::Idle) {
@@ -154,7 +154,7 @@ impl Panel {
         });
     }
 
-    /// デスクトップのアニメーション効果がオフなら，窓の動き(大きさの変化・重ね変わり・フェード)を出さない
+    /// デスクトップのアニメーション効果がオフなら，ウィンドウの動き(大きさの変化・重ね変わり・フェード)を出さない
     pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
         self.reduce_motion = reduce_motion;
         self.guard((), |panel| {
@@ -346,7 +346,7 @@ mod tests {
         }))]);
         assert_eq!(panel.render(1, false), Rendered::Picture);
         let (_, top, _, taller) = panel.picture().body;
-        // 本体は帯と候補の窓を合わせた範囲．1 つ目の候補は帯の分だけ下にある
+        // 本体は帯と候補のウィンドウを合わせた範囲．1 つ目の候補は帯の分だけ下にある
         assert_eq!(top, y);
         assert!(taller > height);
         assert!(panel.picture().height > picture_height);

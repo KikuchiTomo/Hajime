@@ -131,7 +131,7 @@ pub(super) fn branch_others(note: &HomophoneNote, column: &BranchColumn) -> Vec<
         .collect()
 }
 
-/// 候補の下に出す語の意味の中身と置き方．候補の右に出す設定では，窓の外の吹き出し(bubble)に出す
+/// 候補の下に出す語の意味の中身と置き方．候補の右に出す設定では，ウィンドウの外の吹き出し(bubble)に出す
 pub(super) struct Slot {
     pub card: Card,
     /// 場所の大きさ(platinum と desk は下の余白を含む)

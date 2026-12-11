@@ -1,5 +1,5 @@
 // Hajime IME の候補ウィンドウを，GNOME Shell の中で入力位置に出す拡張．
-// Wayland では，ほかのアプリの入力位置に自分の窓を置けるのは GNOME Shell だけなので，IBus のエンジン(ibus-engine-hajime)が
+// Wayland では，ほかのアプリの入力位置に自分のウィンドウを置けるのは GNOME Shell だけなので，IBus のエンジン(ibus-engine-hajime)が
 // 描いた候補ウィンドウの絵を D-Bus で受け取り，GNOME Shell が知っている入力位置の下に貼る．押した位置はエンジンに知らせる．
 // 絵は覚えない・書き出さない(貼っているあいだだけ持つ)．通信はセッションの D-Bus の中だけ
 
@@ -54,7 +54,7 @@ const LIVE_ASSERTIVE = 2;
 
 export default class HajimeExtension extends Extension {
     enable() {
-        // 絵を貼る板．板の上のマウスの操作は GNOME Shell が受ける(下の窓には渡らない)．押した場所が候補かどうかはエンジンが決める
+        // 絵を貼る板．板の上のマウスの操作は GNOME Shell が受ける(下のウィンドウには渡らない)．押した場所が候補かどうかはエンジンが決める
         this._picture = new St.Widget({visible: false, reactive: true});
         this._picture.connect('button-press-event', (_actor, event) => this._pressed(event));
         // 置き方の指定は渡さない(GNOME Shell 50 で，X11 のための指定 affectsInputRegion が無くなった．既定のままでよい)

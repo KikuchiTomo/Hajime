@@ -19,7 +19,7 @@
 #include "input-method-unstable-v2-client-protocol.h"
 #include "wayland_public.h"
 
-// waylandim が，入力欄の入力メソッドの口を返す関数(Fcitx 5 の src/frontend/waylandim/waylandim_public.h と同じ宣言)．
+// waylandim が，入力欄の入力メソッドのインターフェースを返す関数(Fcitx 5 の src/frontend/waylandim/waylandim_public.h と同じ宣言)．
 // このヘッダーは Fcitx 5 が入れない(どの distro の開発用パッケージにも無い)ので，同じ宣言をここに書く．
 // 関数は名前で探すので，無い版の Fcitx 5 では呼び出しが例外を投げる(inputMethod で受け止める)
 namespace fcitx::wayland {
@@ -32,9 +32,9 @@ namespace {
 
 // マウスの左のボタン(linux/input-event-codes.h の BTN_LEFT)
 constexpr uint32_t LEFT_BUTTON = 0x110;
-// zwp_input_method_v2 の版．Fcitx 5 が口を作るときの版で，これと違えば借りない
+// zwp_input_method_v2 の版．Fcitx 5 がオブジェクトを作るときの版で，これと違えば借りない
 constexpr uint32_t INPUT_METHOD_VERSION = 1;
-// つなぐ口の版の上限．wl_surface の set_buffer_scale は 3 から，damage_buffer は 4 から，preferred_buffer_scale の知らせは 6 から．
+// つなぐインターフェースの版の上限．wl_surface の set_buffer_scale は 3 から，damage_buffer は 4 から，preferred_buffer_scale の知らせは 6 から．
 // wl_seat は 1 にして，ポインタの知らせを最初の 5 つ(enter・leave・motion・button・axis)だけにする
 constexpr uint32_t COMPOSITOR_VERSION = 6;
 constexpr uint32_t SEAT_VERSION = 1;
@@ -45,11 +45,11 @@ constexpr uint32_t DAMAGE_BUFFER_SINCE = 4;
 constexpr size_t BYTES_PER_PIXEL = 4;
 // 使い回す絵の置き場の数の上限．コンポジターが前の絵を返すまでのあいだ，もう 1 枚に描く
 constexpr size_t MAXIMUM_BUFFERS = 3;
-// 前のコマを出し終えた知らせを待つ時間(マイクロ秒)．窓が見えていないとコンポジターは知らせないので，過ぎたら待たずに貼る
+// 前のコマを出し終えた知らせを待つ時間(マイクロ秒)．ウィンドウが見えていないとコンポジターは知らせないので，過ぎたら待たずに貼る
 constexpr uint64_t FRAME_TIMEOUT = 100 * 1000;
-// 窓を出したあとに，窓を置き直させる時刻(出してからのマイクロ秒)．wlroots のコンポジター(sway)は，窓の中身を出し直したときにだけ
-// 窓を入力位置に置き直す．入力中の文字を書き換えた直後は，アプリがまだ新しい入力位置を知らせていないことがあり，
-// そのあとアプリが知らせても窓は前の位置に残る．入力メソッドは入力位置の変化を知らされないので，少し待って出し直す
+// ウィンドウを出したあとに，ウィンドウを置き直させる時刻(出してからのマイクロ秒)．wlroots のコンポジター(sway)は，ウィンドウの中身を出し直したときにだけ
+// ウィンドウを入力位置に置き直す．入力中の文字を書き換えた直後は，アプリがまだ新しい入力位置を知らせていないことがあり，
+// そのあとアプリが知らせてもウィンドウは前の位置に残る．入力メソッドは入力位置の変化を知らされないので，少し待って出し直す
 constexpr uint64_t SETTLE_TIMES[] = {40 * 1000, 120 * 1000, 300 * 1000};
 constexpr size_t SETTLE_STEPS = sizeof(SETTLE_TIMES) / sizeof(SETTLE_TIMES[0]);
 // 画面との接続の名前の前に付く，入力欄の画面の名前の頭(Fcitx 5 の wayland のモジュール)
@@ -58,9 +58,9 @@ constexpr std::string_view POPUP_FRONTEND = "wayland_v2";
 // Fcitx 5 に読ませる空の領域の大きさ(SurfaceTag)．Fcitx 5 が自分の型として読む範囲(数十バイト)より十分に大きくする
 constexpr size_t DECOY_SIZE = 1024;
 
-// Fcitx 5 が持つ入力メソッドの口の型(fcitx::wayland::ZwpInputMethodV2．src/lib/fcitx-wayland/input-method-v2/zwp_input_method_v2.h)と
-// 同じ並び．この型のヘッダーは Fcitx 5 が入れないので，生の口(zwp_input_method_v2)を取り出すために並びを写してある．
-// 並びは 5.0.14 から 5.1.19 まで同じ．違う並びの版では version と口の種類の確かめ(rawInputMethod)で外れ，借りない
+// Fcitx 5 が持つ入力メソッドのインターフェースの型(fcitx::wayland::ZwpInputMethodV2．src/lib/fcitx-wayland/input-method-v2/zwp_input_method_v2.h)と
+// 同じ並び．この型のヘッダーは Fcitx 5 が入れないので，生のオブジェクト(zwp_input_method_v2)を取り出すために並びを写してある．
+// 並びは 5.0.14 から 5.1.19 まで同じ．違う並びの版では version とインターフェースの種類の確かめ(rawInputMethod)で外れ，借りない
 struct InputMethodMirror {
     InputMethodMirror() = delete;
     fcitx::Signal<void()> activate;
@@ -173,7 +173,7 @@ class WaylandPopup::Connection {
 public:
     Connection(WaylandPopup *parent, wl_display *display) : parent_(parent), display_(display) {
         tag_.owner = this;
-        // 口は Fcitx 5 の画面との接続の既定の列に作る(classicui と同じ)．知らせは，Fcitx 5 の wayland のモジュールが
+        // オブジェクトは Fcitx 5 の画面との接続の既定の列に作る(classicui と同じ)．知らせは，Fcitx 5 の wayland のモジュールが
         // 事象の輪の中でこの列を配るときに届く．こちらでは列を読まず，待たない
         registry_ = wl_display_get_registry(display_);
         if (registry_ != nullptr) {
@@ -205,11 +205,11 @@ public:
         wl_display_flush(display_);
     }
 
-    // 窓を作って絵を貼るための口がそろっているか
+    // ウィンドウを作って絵を貼るためのインターフェースがそろっているか
     bool ready() const { return compositor_ != nullptr && shm_ != nullptr; }
     bool shown() const { return surface_ != nullptr; }
 
-    // 今の中身を inputMethod の入力位置の窓に出す．出すものが無ければ隠す．force なら前と同じ絵でも貼り直す
+    // 今の中身を inputMethod の入力位置のウィンドウに出す．出すものが無ければ隠す．force なら前と同じ絵でも貼り直す
     void present(zwp_input_method_v2 *inputMethod, bool force) {
         if (!ready() || inputMethod == nullptr) {
             destroySurface();
@@ -258,7 +258,7 @@ public:
         if (surfaceVersion_ >= BUFFER_SCALE_SINCE) {
             wl_surface_set_buffer_scale(surface_, scale);
         }
-        // 押せるのは候補の窓の本体だけにする(まわりの影と吹き出しは，下のアプリに押させる)
+        // 押せるのは候補のウィンドウの本体だけにする(まわりの影と吹き出しは，下のアプリに押させる)
         if (wl_region *region = wl_compositor_create_region(compositor_)) {
             wl_region_add(region, picture.body.x, picture.body.y, picture.body.width, picture.body.height);
             wl_surface_set_input_region(surface_, region);
@@ -283,7 +283,7 @@ public:
         wl_display_flush(display_);
     }
 
-    // 中身を変えずに出し直して，コンポジターに窓を今の入力位置に置き直させる
+    // 中身を変えずに出し直して，コンポジターにウィンドウを今の入力位置に置き直させる
     void settle() {
         if (surface_ != nullptr) {
             wl_surface_commit(surface_);
@@ -291,7 +291,7 @@ public:
         }
     }
 
-    // 窓を消す．入力メソッドの口は入力欄ごとに違うことがあるので，窓ごと作り直す(classicui と同じ)
+    // ウィンドウを消す．入力メソッドのインターフェースは入力欄ごとに違うことがあるので，ウィンドウごと作り直す(classicui と同じ)
     void destroySurface() {
         if (frame_ != nullptr) {
             wl_callback_destroy(frame_);
@@ -314,10 +314,10 @@ public:
 
 private:
     // wl_surface の知らせに付けておく値．先頭を 0 で埋めた領域にする．
-    // このプロセスには Fcitx 5 の窓(classicui)もあり，Fcitx 5 は，ポインタやタッチが入った面(wl_surface)に付いている値を
-    // 自分の型(fcitx::wayland::WlSurface)として読んで，その中の「この面の窓」を取り出す．こちらの面に入ったという知らせも
+    // このプロセスには Fcitx 5 のウィンドウ(classicui)もあり，Fcitx 5 は，ポインタやタッチが入った面(wl_surface)に付いている値を
+    // 自分の型(fcitx::wayland::WlSurface)として読んで，その中の「この面のウィンドウ」を取り出す．こちらの面に入ったという知らせも
     // Fcitx 5 に届くので，こちらの型をそのまま付けると，Fcitx 5 が中身を取り違えて落ちる．0 で埋めておけば，
-    // Fcitx 5 は「窓の無い面」として読み飛ばす(5.0.14 から 5.1.19 までの classicui の waylandpointer.cpp で確かめた)
+    // Fcitx 5 は「ウィンドウの無い面」として読み飛ばす(5.0.14 から 5.1.19 までの classicui の waylandpointer.cpp で確かめた)
     struct SurfaceTag {
         unsigned char decoy[DECOY_SIZE] = {};
         Connection *owner = nullptr;
@@ -332,7 +332,7 @@ private:
         surfaceVersion_ = wl_proxy_get_version(reinterpret_cast<wl_proxy *>(surface_));
         wl_proxy_add_listener(reinterpret_cast<wl_proxy *>(surface_),
                               reinterpret_cast<void (**)(void)>(const_cast<SurfaceListener *>(&SURFACE_LISTENER)), &tag_);
-        // 作ったばかりの面(役割をまだ持たない)にだけ，入力位置の窓の役割を付ける
+        // 作ったばかりの面(役割をまだ持たない)にだけ，入力位置のウィンドウの役割を付ける
         popupSurface_ = zwp_input_method_v2_get_input_popup_surface(inputMethod, surface_);
         if (popupSurface_ == nullptr) {
             destroySurface();
@@ -402,7 +402,7 @@ private:
         wl_display_flush(self->display_);
     }
 
-    // ポインタの知らせは，このプロセスのどの窓のものも届く(Fcitx 5 の標準の候補の窓のものも)．自分の窓のものだけを見る．
+    // ポインタの知らせは，このプロセスのどのウィンドウのものも届く(Fcitx 5 の標準の候補のウィンドウのものも)．自分のウィンドウのものだけを見る．
     // 面は番地で見分けるだけで，中身は読まない
     static void pointerEnter(void *data, wl_pointer *, uint32_t, wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
         auto *self = static_cast<Connection *>(data);
@@ -424,12 +424,12 @@ private:
     }
     static void pointerAxis(void *, wl_pointer *, uint32_t, uint32_t, wl_fixed_t) {}
 
-    // 窓が載った画面の知らせ．届く画面の口は Fcitx 5 が作ったものなので，触らない．拡大率は preferred_buffer_scale で受け取る
+    // ウィンドウが載った画面の知らせ．届く画面のオブジェクトは Fcitx 5 が作ったものなので，触らない．拡大率は preferred_buffer_scale で受け取る
     static void surfaceEnter(void *, wl_surface *, wl_output *) {}
     static void surfaceLeave(void *, wl_surface *, wl_output *) {}
     static void surfaceScale(void *data, wl_surface *, int32_t factor) {
         auto *self = static_cast<SurfaceTag *>(data)->owner;
-        // 次に出す窓も，はじめからこの拡大率で描く
+        // 次に出すウィンドウも，はじめからこの拡大率で描く
         self->scale_ = std::max(factor, 1);
         if (self->surface_ != nullptr && self->shownScale_ != 0 && self->scale_ != self->shownScale_) {
             self->parent_->redraw();
@@ -437,7 +437,7 @@ private:
     }
     static void surfaceTransform(void *, wl_surface *, uint32_t) {}
 
-    // 入力位置(窓から見た位置)の知らせ．置く場所はコンポジターが決めるので使わない
+    // 入力位置(ウィンドウから見た位置)の知らせ．置く場所はコンポジターが決めるので使わない
     static void popupRectangle(void *, zwp_input_popup_surface_v2 *, int32_t, int32_t, int32_t, int32_t) {}
 
     static void frameDone(void *data, wl_callback *callback, uint32_t) {
@@ -467,7 +467,7 @@ private:
     wl_shm *shm_ = nullptr;
     wl_seat *seat_ = nullptr;
     wl_pointer *pointer_ = nullptr;
-    // 窓と，その役割(入力位置の窓)と，窓を作った入力メソッドの口
+    // ウィンドウと，その役割(入力位置のウィンドウ)と，ウィンドウを作った入力メソッドのインターフェース
     wl_surface *surface_ = nullptr;
     uint32_t surfaceVersion_ = 1;
     zwp_input_popup_surface_v2 *popupSurface_ = nullptr;
@@ -530,7 +530,7 @@ WaylandPopup::~WaylandPopup() {
     settleEvent_.reset();
     createdCallback_.reset();
     closedCallback_.reset();
-    // 画面との接続が生きているうちに，作った口を返す(アドオンの設定で，wayland のモジュールより先に片付けられるようにしてある)
+    // 画面との接続が生きているうちに，作ったオブジェクトを返す(アドオンの設定で，wayland のモジュールより先に片付けられるようにしてある)
     connections_.clear();
 }
 
@@ -561,11 +561,11 @@ void WaylandPopup::connectModules() {
                 shownOn_ = nullptr;
                 shownFor_.unwatch();
             }
-            // 接続が閉じられる前に，作った口を返す
+            // 接続が閉じられる前に，作ったオブジェクトを返す
             connections_.erase(found);
         });
     } catch (const std::exception &) {
-        // この関数を持たない版の wayland のモジュール．入力位置の窓は使わない
+        // この関数を持たない版の wayland のモジュール．入力位置のウィンドウは使わない
         createdCallback_.reset();
         closedCallback_.reset();
         disabled_ = true;
@@ -583,7 +583,7 @@ WaylandPopup::Connection *WaylandPopup::connection(fcitx::InputContext *inputCon
 
 namespace {
 
-// 入力欄の入力メソッドの口．借りられなければ nullptr
+// 入力欄の入力メソッドのインターフェース．借りられなければ nullptr
 zwp_input_method_v2 *inputMethod(fcitx::AddonInstance *waylandim, fcitx::InputContext *inputContext) {
     if (waylandim == nullptr || std::string_view(inputContext->frontend()) != POPUP_FRONTEND) {
         return nullptr;
@@ -647,7 +647,7 @@ void WaylandPopup::scheduleSettle(size_t step) {
         return;
     }
     settleStep_ = step;
-    // 予約は，窓を出した時刻からではなく前の予約からの間隔で数える
+    // 予約は，ウィンドウを出した時刻からではなく前の予約からの間隔で数える
     const uint64_t time = fcitx::now(CLOCK_MONOTONIC) + SETTLE_TIMES[step] - (step == 0 ? 0 : SETTLE_TIMES[step - 1]);
     if (settleEvent_) {
         settleEvent_->setTime(time);
@@ -698,7 +698,7 @@ void WaylandPopup::scheduleExpiry() {
     }
     expiryEvent_ = instance_->eventLoop().addTimeEvent(CLOCK_MONOTONIC, time, 0, [this](fcitx::EventSourceTime *source, uint64_t) {
         source->setEnabled(false);
-        // 出しておく時間が過ぎていれば，描く層が「出すものが無い」と答えて窓が消える
+        // 出しておく時間が過ぎていれば，描く層が「出すものが無い」と答えてウィンドウが消える
         redraw();
         return true;
     });

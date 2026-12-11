@@ -9,7 +9,7 @@ mkdir -p "$3"
 shots=$(cd "$3" && pwd)
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
-# 通しの試験に要るもの(仮想の画面・窓の管理・キーを打つ道具・GTK の入力欄)と，パッケージの入れ方
+# 通しの試験に要るもの(仮想の画面・ウィンドウの管理・キーを打つ道具・GTK の入力欄)と，パッケージの入れ方
 apt_tools="xvfb xauth xdotool openbox dbus-x11 imagemagick python3-gi gir1.2-gtk-3.0 fcitx5 fcitx5-frontend-gtk3 ibus ibus-gtk3 fonts-noto-cjk fonts-noto-color-emoji procps"
 case "$distro" in
   ubuntu-22.04) image=ubuntu:22.04 ;;

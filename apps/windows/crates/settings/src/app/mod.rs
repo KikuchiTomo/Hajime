@@ -1,4 +1,4 @@
-//! 設定の画面のアプリ．エンジンへの接続と窓をここで組み立てる(composition root)
+//! 設定の画面のアプリ．エンジンへの接続とウィンドウをここで組み立てる(composition root)
 
 // OS の呼び出し(ffi)・エンジンとのつなぎ方(link)・更新の流れ(update)は OS ごとのモジュールに置き，同じ名前と同じ関数で差し替える
 // (Windows は Win32 と Direct2D，Linux は linux/ の GTK 3 と cairo)．ほかのモジュールは OS によらない
@@ -39,7 +39,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// エンジンに頼む口(Windows は名前付きパイプ，Linux は Unix ドメインソケット)
+/// エンジンに頼む接続(Windows は名前付きパイプ，Linux は Unix ドメインソケット)
 pub struct Pipe {
     client: EngineClient,
     /// 応答を待つ時間(DefaultSettings.settingsAppResponseTimeout)
@@ -160,7 +160,7 @@ fn connect_sample(_: &Timing) -> Option<Store> {
     Some(EngineStore::new(Link::Sample(Box::default())))
 }
 
-/// 起動の引数．--measure <ファイル> で窓を出すまで・中身を出すまで・ページを開く・送る時間を測って書き，終える．
+/// 起動の引数．--measure <ファイル> でウィンドウを出すまで・中身を出すまで・ページを開く・送る時間を測って書き，終える．
 /// --theme light|dark で OS の設定によらず明暗を決め，--page <名前> で初めに開くページを決める(見本の撮影．
 /// エンジンが入力メニューの「ユーザー辞書…」で --page dictionary を渡す)．
 /// --offline ならエンジンにつながず，見本の値で開く．--register-word なら単語の登録の語と読みをエンジンから受け取る．
@@ -292,7 +292,7 @@ pub fn run() {
     // 見本の書き出し(--render-snapshots)も見本の値で開く．エンジンを起動せず，つなぎにも行かない
     let options = options(started);
     let offline = options.offline;
-    // エンジンの起動は窓を出すのを待たせない(見本の値で開くときは起動しない)
+    // エンジンの起動はウィンドウを出すのを待たせない(見本の値で開くときは起動しない)
     if !offline {
         let _ = std::thread::Builder::new()
             .name("engine-start".into())

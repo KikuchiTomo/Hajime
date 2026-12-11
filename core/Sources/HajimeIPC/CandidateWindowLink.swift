@@ -2,7 +2,7 @@ import Dispatch
 import Foundation
 import HajimeDomain
 
-/// 候補ウィンドウ(Windows は別のプロセスの窓，Linux は Fcitx 5 のアドオン)への指示を送る口．送り方によらない部分．
+/// 候補ウィンドウ(Windows は別のプロセスのウィンドウ，Linux は Fcitx 5 のアドオン)への指示を送るインターフェース．送り方によらない部分．
 /// つないできた相手を確かめて attach するのは，送り方ごとの待ち受け(EnginePipeServer・EngineSocketServer)の役．
 /// 相手は 1 つだけ．新しい相手がつながれば前の相手は閉じる
 public final class CandidateWindowLink: @unchecked Sendable {

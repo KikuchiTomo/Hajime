@@ -1,18 +1,18 @@
 #![forbid(unsafe_code)]
 
-//! 手書きの窓の部品の位置(DIP)．macOS の HandwritingView と同じ並び: 上に見出しの帯(題と閉じる)，
+//! 手書きのウィンドウの部品の位置(DIP)．macOS の HandwritingView と同じ並び: 上に見出しの帯(題と閉じる)，
 //! その下の場所の真ん中に正方形の書く欄，いちばん下に横に送れる候補の行と，1 画戻す・消去のボタン．
-//! 窓を広げると書く欄も大きくなる(正方形のまま真ん中に置く)
+//! ウィンドウを広げると書く欄も大きくなる(正方形のまま真ん中に置く)
 
 use crate::scene::Frame;
 use tokens::size::handwriting as size;
 
-/// 窓のいちばん小さい大きさ(DIP)．macOS の contentMinSize に見出しの帯を足したもの
+/// ウィンドウのいちばん小さい大きさ(DIP)．macOS の contentMinSize に見出しの帯を足したもの
 pub fn minimum_size() -> (f32, f32) {
     (size::WIDTH, size::TITLE_HEIGHT + size::HEIGHT)
 }
 
-/// 窓の枠線のうち，押して大きさを変える辺
+/// ウィンドウの枠線のうち，押して大きさを変える辺
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
     Left,
@@ -36,9 +36,9 @@ pub enum Control {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hit {
-    /// 枠線．押したまま動かすと窓の大きさを変える
+    /// 枠線．押したまま動かすとウィンドウの大きさを変える
     Edge(Edge),
-    /// 見出しの帯．押したまま動かすと窓を動かす
+    /// 見出しの帯．押したまま動かすとウィンドウを動かす
     Title,
     Canvas,
     Control(Control),
@@ -72,7 +72,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// width と height は窓の大きさ(DIP)．小さすぎれば minimum_size に広げる．scroll は候補の行を送った量
+    /// width と height はウィンドウの大きさ(DIP)．小さすぎれば minimum_size に広げる．scroll は候補の行を送った量
     pub fn new(
         width: f32,
         height: f32,
@@ -151,7 +151,7 @@ impl Layout {
         }
     }
 
-    /// 窓の中の点(DIP)にある部品．枠線は見出しの帯や部品より先に見る(Windows 11 の窓と同じく，枠線は窓のどこでもつかめる)
+    /// ウィンドウの中の点(DIP)にある部品．枠線は見出しの帯や部品より先に見る(Windows 11 のウィンドウと同じく，枠線はウィンドウのどこでもつかめる)
     pub fn hit(&self, x: f32, y: f32) -> Hit {
         if let Some(edge) = self.edge(x, y) {
             return Hit::Edge(edge);

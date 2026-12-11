@@ -3,10 +3,10 @@ import HajimeApplication
 import HajimeDomain
 import SwiftUI
 
-/// 手書きで文字を探す窓(R-14)．書いた線を少し待ってから認識し，候補を選ぶと入力先に入れて閉じる．
+/// 手書きで文字を探すウィンドウ(R-14)．書いた線を少し待ってから認識し，候補を選ぶと入力先に入れて閉じる．
 ///
-/// 窓はキーボードの入力を受けず，入力先のアプリを前面のまま残す(候補の窓と同じくフォーカスを奪わない)．
-/// 以前は窓を前に出すために入力メソッドを前面のアプリにしていたが，macOS 14 からはほかのアプリが前面を譲らない限り前に出られず，
+/// ウィンドウはキーボードの入力を受けず，入力先のアプリを前面のまま残す(候補のウィンドウと同じくフォーカスを奪わない)．
+/// 以前はウィンドウを前に出すために入力メソッドを前面のアプリにしていたが，macOS 14 からはほかのアプリが前面を譲らない限り前に出られず，
 /// 前に出られたときは入力先のアプリが入力メソッドから外れるので，選んだ文字を入れる先が無くなっていた．
 /// 書くのも候補を選ぶのもマウスなので，キーボードの入力を受ける必要は無い
 @MainActor
@@ -14,7 +14,7 @@ final class HandwritingController {
     private let model: HandwritingModel
     private let settings: any SettingsStoring
     private var window: NSPanel?
-    /// 窓を開いた入力先(の presenter)．入力先は入力欄ごとにあるので，開いた入力先から外れたときだけ閉じる
+    /// ウィンドウを開いた入力先(の presenter)．入力先は入力欄ごとにあるので，開いた入力先から外れたときだけ閉じる
     private weak var owner: AnyObject?
 
     init(recognizer: any HandwritingRecognizing, settings: any SettingsStoring) {
@@ -34,7 +34,7 @@ final class HandwritingController {
         let window = window ?? makeWindow()
         self.window = window
         let size = NSSize(width: DesignTokens.Size.Handwriting.width, height: DesignTokens.Size.Handwriting.height)
-        // 中身の大きさを窓の大きさにする(枠の見出しの分だけ窓を高くする)
+        // 中身の大きさをウィンドウの大きさにする(枠の見出しの分だけウィンドウを高くする)
         let frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
         window.setFrame(NSRect(origin: FloatingPanel.origin(for: frame.size, caret: caret), size: frame.size), display: true)
         window.orderFrontRegardless()
@@ -45,7 +45,7 @@ final class HandwritingController {
         window?.close()
     }
 
-    /// owner が開いた窓なら閉じる
+    /// owner が開いたウィンドウなら閉じる
     func close(openedBy owner: AnyObject) {
         if self.owner === owner { close() }
     }
@@ -68,19 +68,19 @@ final class HandwritingController {
     }
 }
 
-/// キーボードの入力を受けない窓．押しても入力先のアプリからフォーカスを移さない
+/// キーボードの入力を受けないウィンドウ．押しても入力先のアプリからフォーカスを移さない
 private final class HandwritingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
 
-/// 前面でないアプリの窓でも，最初のクリックから書ける・押せるようにする
-/// (ふつうの窓では最初のクリックは窓を前に出すだけで，中身に届かない)
+/// 前面でないアプリのウィンドウでも，最初のクリックから書ける・押せるようにする
+/// (ふつうのウィンドウでは最初のクリックはウィンドウを前に出すだけで，中身に届かない)
 private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// 手書きの窓の状態．線を足すたびに少し待ってから認識する
+/// 手書きのウィンドウの状態．線を足すたびに少し待ってから認識する
 @MainActor
 final class HandwritingModel: ObservableObject {
     @Published private(set) var strokes: [[CGPoint]] = []
@@ -139,7 +139,7 @@ struct HandwritingView: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
-                // 窓の大きさが変わっても，書く欄は正方形のまま真ん中に置く
+                // ウィンドウの大きさが変わっても，書く欄は正方形のまま真ん中に置く
                 let side = max(min(geometry.size.width, geometry.size.height) - DesignTokens.Size.Handwriting.canvasPadding * 2, 0)
                 HandwritingCanvas(model: model, side: side)
                     .position(x: geometry.size.width / 2, y: geometry.size.height / 2)

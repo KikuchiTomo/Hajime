@@ -84,6 +84,7 @@ struct ExclusionsPage: View {
                 ResettableToggle(model: model, title: UIStrings.More.terminalCommands, keyPath: \.terminalCommands)
                 ResettableToggle(model: model, title: UIStrings.Settings.escapeSwitchesToDirect, keyPath: \.escapeSwitchesToDirect)
                 ResettableToggle(model: model, title: UIStrings.More.restrainsLiveConversionInCode, keyPath: \.restrainsLiveConversionInCode)
+                ResettableToggle(model: model, title: UIStrings.More.autoDirectModeInGames, keyPath: \.autoDirectModeInGames)
             }
         }
         .formStyle(.grouped)

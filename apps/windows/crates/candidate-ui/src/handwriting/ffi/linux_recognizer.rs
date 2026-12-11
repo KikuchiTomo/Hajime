@@ -2,7 +2,7 @@
 
 //! 書いた線を Zinnia(libzinnia)で読む(Windows の handwriting/ffi/recognizer.rs と同じ役)．端末の中だけで読み，通信しない．
 //! Linux には OS の手書き認識が無いので，distro のパッケージにある Zinnia と日本語のモデル(tomoe の字形)を，入っていれば使う．
-//! 入っていなければ，入れるものを窓に案内する(Outcome::Unavailable)
+//! 入っていなければ，入れるものをウィンドウに案内する(Outcome::Unavailable)
 
 use super::segment;
 use super::Outcome;
@@ -37,7 +37,7 @@ struct Job {
     timeout: Duration,
 }
 
-/// 認識は別のスレッドで行う．モデルを開くのに時間がかかることがあり，窓のスレッドを止めないため
+/// 認識は別のスレッドで行う．モデルを開くのに時間がかかることがあり，ウィンドウのスレッドを止めないため
 pub struct Recognizer {
     jobs: Sender<Job>,
 }

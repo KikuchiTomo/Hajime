@@ -6,7 +6,7 @@ import Testing
 @MainActor
 @Suite("入力メニューの手書き入力")
 struct HandwritingMenuTests {
-    @Test("使う設定のときだけ，組み立て中の文字を確定して窓を開く")
+    @Test("使う設定のときだけ，組み立て中の文字を確定してウィンドウを開く")
     func opensFromMenu() {
         var settings = DefaultSettings.settings
         settings.handwriting = true

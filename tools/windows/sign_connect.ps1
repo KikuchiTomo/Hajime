@@ -3,7 +3,7 @@
 #
 # certum: Certum の「Open Source Code Signing in the Cloud」の証明書．鍵は Certum のクラウド(SimplySign)にあり，
 #         Certum の SimplySign Desktop にワンタイムコードでログインしているあいだだけ使える．
-#         Certum は CI からのログインの方法を案内していないので，SimplySign Desktop の /autologin を使い，だめならログインの窓に入力する．
+#         Certum は CI からのログインの方法を案内していないので，SimplySign Desktop の /autologin を使い，だめならログインのウィンドウに入力する．
 #         SimplySign Desktop の更新で通らなくなったら，下のバージョンとハッシュ，ログインの手順を見直す．
 #         資格情報は環境変数で渡す(GitHub の Secrets)．どれも表示しない
 #           CERTUM_EMAIL       SimplySign のアカウントのメールアドレス
@@ -73,7 +73,7 @@ function Install-SimplySign {
     if (-not (Test-Path -LiteralPath $simplySignExe)) { throw "SimplySign Desktop がありません: $simplySignExe" }
 
     # 人のいない PC 向けの設定(資格情報は書かない)．
-    # signtool が鍵を求めたときにログインの窓を出さない(セッションが切れたら，待ち続けずに失敗させる)．
+    # signtool が鍵を求めたときにログインのウィンドウを出さない(セッションが切れたら，待ち続けずに失敗させる)．
     # 切ったら証明書をストアから外す．PIN はつないでいるあいだだけ覚える
     New-Item -Path $simplySignSettings -Force | Out-Null
     $settings = [ordered]@{
@@ -160,9 +160,9 @@ function Connect-Certum {
         Start-Process -FilePath $simplySignExe -ArgumentList @('/autologin', $email, $code) | Out-Null
         $certificate = Wait-CertumCertificate $expected
     }
-    # 2) だめなら，ログインの窓にメールアドレスとコードを入力する
+    # 2) だめなら，ログインのウィンドウにメールアドレスとコードを入力する
     if (-not $certificate) {
-        Write-Host 'ログインの窓への入力に切り替えます'
+        Write-Host 'ログインのウィンドウへの入力に切り替えます'
         Stop-SimplySign
         New-ItemProperty -Path $simplySignSettings -Name ShowLoginDialogOnStart -Value 1 -PropertyType DWord -Force | Out-Null
         $shell = New-Object -ComObject WScript.Shell
@@ -175,7 +175,7 @@ function Connect-Certum {
                 $active = $shell.AppActivate($process.Id)
             }
             if (-not $active) {
-                Write-Host 'ログインの窓が見つかりません'
+                Write-Host 'ログインのウィンドウが見つかりません'
                 continue
             }
             $code = & $nextCode
@@ -209,7 +209,7 @@ function Connect-Test {
     if ($env:GITHUB_ACTIONS -ne 'true') { throw 'test の証明書は GitHub Actions のランナーでだけ作れます' }
     $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject $testSubject -CertStoreLocation 'Cert:\CurrentUser\My' `
         -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddDays(2)
-    # 署名の検証が通るよう，公開の部分だけをこの PC の信頼するルートに足す(LocalMachine は確認の窓が出ない)
+    # 署名の検証が通るよう，公開の部分だけをこの PC の信頼するルートに足す(LocalMachine は確認のウィンドウが出ない)
     $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
     $store.Open('ReadWrite')
     try {

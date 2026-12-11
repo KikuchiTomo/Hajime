@@ -1,5 +1,5 @@
-/// 候補の一覧の窓の区画の配置．上から，文字種の行(連想の一覧では見出しの行)・候補・候補の下の語の意味・足元．
-/// 候補の右(吹き出し)に出す設定の語の意味は窓の外の吹き出し(MeaningBubbleLayout)に出すので，ここには入らない
+/// 候補の一覧のウィンドウの区画の配置．上から，文字種の行(連想の一覧では見出しの行)・候補・候補の下の語の意味・足元．
+/// 候補の右(吹き出し)に出す設定の語の意味はウィンドウの外の吹き出し(MeaningBubbleLayout)に出すので，ここには入らない
 ///
 /// 角丸のテーマ(rounded)
 /// - 枠線の内側に，上下左右とも metrics.padding の余白を空ける．候補の行の背景・区切りの線・語の意味の左右の端は余白の内側の端にそろう
@@ -9,7 +9,7 @@
 /// - 候補の行はベベルの内側いっぱいに置く(余白を空けない)．区画と区画は 1 ドットの線で区切る
 /// - 候補の下の語の意味は区画にし，一覧とのあいだに横の線を引く
 ///
-/// 座標は窓の左上が原点で，下が y の正．macOS の CandidateView がこの配置を描き，
+/// 座標はウィンドウの左上が原点で，下が y の正．macOS の CandidateView がこの配置を描き，
 /// Windows の候補ウィンドウ(scene::list)は同じ決め方を Rust で持つ
 public struct CandidateListLayout: Sendable, Equatable {
     public typealias Box = MeaningCardLayout.Box
@@ -23,7 +23,7 @@ public struct CandidateListLayout: Sendable, Equatable {
 
     /// 候補の下に出す語の意味
     public enum Card: Sendable, Equatable {
-        /// width は窓の中身の幅の下限(belowCardWidth)で，語の意味は窓の中身の幅いっぱいに置く
+        /// width はウィンドウの中身の幅の下限(belowCardWidth)で，語の意味はウィンドウの中身の幅いっぱいに置く
         case below(width: Double, height: Double)
     }
 
@@ -75,10 +75,10 @@ public struct CandidateListLayout: Sendable, Equatable {
         }
     }
 
-    /// 窓の大きさ(desk の影を含む)
+    /// ウィンドウの大きさ(desk の影を含む)
     public var width: Double
     public var height: Double
-    /// 窓の枠(影を除く)
+    /// ウィンドウの枠(影を除く)
     public var body: Box
     /// 枠線と余白の内側
     public var content: Box
@@ -96,7 +96,7 @@ public struct CandidateListLayout: Sendable, Equatable {
     public var footerSeparator: Box
     public var footer: Box
 
-    /// 候補の下のカードの幅(窓の中身の幅)．listWidth は候補の列，footerWidth は足元の中身，minimum はカードの幅の下限
+    /// 候補の下のカードの幅(ウィンドウの中身の幅)．listWidth は候補の列，footerWidth は足元の中身，minimum はカードの幅の下限
     public static func belowCardWidth(listWidth: Double, footerWidth: Double, minimum: Double) -> Double {
         max(listWidth, footerWidth, minimum)
     }
@@ -104,8 +104,8 @@ public struct CandidateListLayout: Sendable, Equatable {
     /// - Parameters:
     ///   - listWidth: 候補の列(行の背景)の幅
     ///   - footerWidth: 足元の中身の幅
-    ///   - maximumWidth: 窓の幅の上限．超えるときは候補の列を狭める(長い候補は描く側が末尾を省く)
-    ///   - size: 窓の大きさ(影を含む)を外から決めるとき(窓の大きさを変える動きの途中)．幅は候補の列で吸収し，区画は上から積む
+    ///   - maximumWidth: ウィンドウの幅の上限．超えるときは候補の列を狭める(長い候補は描く側が末尾を省く)
+    ///   - size: ウィンドウの大きさ(影を含む)を外から決めるとき(ウィンドウの大きさを変える動きの途中)．幅は候補の列で吸収し，区画は上から積む
     ///   - hasFooter: 足元の行(案内と位置)を出すか．設定の画面の見本では出さない
     public init(style: Style, listWidth: Double, footerWidth: Double, hasHeader: Bool, rowCount: Int, card: Card?, maximumWidth: Double,
                 metrics: Metrics, size: (width: Double, height: Double)? = nil, hasFooter: Bool = true) {

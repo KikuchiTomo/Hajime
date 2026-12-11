@@ -4,8 +4,8 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-/// 打っているあいだの，続く語句の予測の窓．変換の候補とは体験が違うので，候補の窓に混ぜず別の窓に出す
-@Suite("予測の窓")
+/// 打っているあいだの，続く語句の予測のウィンドウ．変換の候補とは体験が違うので，候補のウィンドウに混ぜず別のウィンドウに出す
+@Suite("予測のウィンドウ")
 @MainActor
 struct PredictionWindowScenarioTests {
     private static func settings(_ change: (inout Settings) -> Void = { _ in }) -> Settings {
@@ -26,11 +26,11 @@ struct PredictionWindowScenarioTests {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.type("epi")
         #expect(harness.prediction == Prediction(typed: "エピ", completion: "ソード", key: "Tab"))
-        // 変換の候補の窓は出さない設定(既定ではライブ変換がオンのとき出さない)
+        // 変換の候補のウィンドウは出さない設定(既定ではライブ変換がオンのとき出さない)
         #expect(harness.panel == nil)
     }
 
-    @Test("Tab で予測を確定し，確定したら予測の窓を消す")
+    @Test("Tab で予測を確定し，確定したら予測のウィンドウを消す")
     func tabCommitsPrediction() {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.type("epi")
@@ -56,7 +56,7 @@ struct PredictionWindowScenarioTests {
         #expect(harness.committed == "今日は雨具")
     }
 
-    @Test("Space で分岐図を出したら予測の窓を消し，分岐図にも予測を入れない")
+    @Test("Space で分岐図を出したら予測のウィンドウを消し，分岐図にも予測を入れない")
     func hidesOnConversion() {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.type("epi")
@@ -66,7 +66,7 @@ struct PredictionWindowScenarioTests {
         #expect(harness.lattice?.columns.first?.alternatives.contains("エピソード") == false)
     }
 
-    @Test("Esc で打った文字を消したら予測の窓も消す")
+    @Test("Esc で打った文字を消したら予測のウィンドウも消す")
     func hidesOnCancel() {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.type("epi")
@@ -93,7 +93,7 @@ struct PredictionWindowScenarioTests {
         #expect(off.prediction?.completion == "ソード")
     }
 
-    @Test("キーの案内を出さない設定では予測の窓にキーを添えないが，Tab では確定できる")
+    @Test("キーの案内を出さない設定では予測のウィンドウにキーを添えないが，Tab では確定できる")
     func withoutKeyHints() {
         let harness = Harness(converter: Self.converter(), settings: Self.settings { $0.showsKeyHints = false })
         harness.type("epi")
@@ -102,7 +102,7 @@ struct PredictionWindowScenarioTests {
         #expect(harness.committed == "エピソード")
     }
 
-    @Test("予測を確定するキーはキー設定の表の「もしかして・予測を確定」で変えられ，割り当てが無ければ予測の窓を出さない")
+    @Test("予測を確定するキーはキー設定の表の「もしかして・予測を確定」で変えられ，割り当てが無ければ予測のウィンドウを出さない")
     func customKey() {
         let custom = Self.settings {
             $0.keymap.entries.removeAll { $0.command == .acceptSuggestion }
@@ -133,7 +133,7 @@ struct PredictionWindowScenarioTests {
     }
 }
 
-/// 予測の窓に出す予測の選び方(履歴にある語句を先にするか，打ち間違いを直した読みからも予測するか)
+/// 予測のウィンドウに出す予測の選び方(履歴にある語句を先にするか，打ち間違いを直した読みからも予測するか)
 @Suite("予測の出どころ")
 @MainActor
 struct PredictionSourceScenarioTests {
@@ -216,7 +216,7 @@ struct HiddenPredictionScenarioTests {
         return converter
     }
 
-    @Test("入力中の ⌃⌫ で予測の窓の語句を設定の「予測に表示しない語句」に入れ，次の予測に替えて案内を出す")
+    @Test("入力中の ⌃⌫ で予測のウィンドウの語句を設定の「予測に表示しない語句」に入れ，次の予測に替えて案内を出す")
     func hidesShownPrediction() {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.type("epi")
@@ -239,7 +239,7 @@ struct HiddenPredictionScenarioTests {
         #expect(restored.prediction?.completion == "ソード")
     }
 
-    @Test("予測の窓を出していないときは何もしない．キーはキー設定の表で変えられる")
+    @Test("予測のウィンドウを出していないときは何もしない．キーはキー設定の表で変えられる")
     func keyAndNoPrediction() {
         let none = Harness(converter: FakeConverter(["えぴ": [("エピ", nil)]]), settings: Self.settings())
         none.type("epi")
@@ -342,11 +342,11 @@ struct PredictionUndoScenarioTests {
     }
 }
 
-/// 入力中の候補(変換の候補の窓)を出す件数
+/// 入力中の候補(変換の候補のウィンドウ)を出す件数
 @Suite("入力中の候補の件数")
 @MainActor
 struct SuggestionSkipCountScenarioTests {
-    @Test("候補が設定の件数以下なら入力中の候補の窓を出さず，↓ は変換を始める．既定の 0 なら候補があれば出す")
+    @Test("候補が設定の件数以下なら入力中の候補のウィンドウを出さず，↓ は変換を始める．既定の 0 なら候補があれば出す")
     func skipsFewCandidates() {
         let converter = FakeConverter(["あぴ": [("あぴ", nil), ("アピ", nil)]])
         var settings = DefaultSettings.settings
@@ -375,10 +375,10 @@ struct SuggestionSkipCountScenarioTests {
     }
 }
 
-/// 予測の窓の設定を，予測を候補の窓に混ぜていたころの設定のファイルから読む
+/// 予測のウィンドウの設定を，予測を候補のウィンドウに混ぜていたころの設定のファイルから読む
 @Suite("入力中の予測の設定")
 struct PredictionSettingTests {
-    @Test("入力中の予測の項目が無い設定のファイルは，入力中の候補と同じ設定で読む(それまでは同じ窓に出していたため)")
+    @Test("入力中の予測の項目が無い設定のファイルは，入力中の候補と同じ設定で読む(それまでは同じウィンドウに出していたため)")
     func migratesFromSuggestionDisplay() throws {
         let old = try JSONDecoder().decode(Settings.self, from: Data(#"{"suggestionDisplay": "always"}"#.utf8))
         #expect(old.predictionDisplay == .always)
@@ -668,9 +668,9 @@ struct PredictionCompletionScenarioTests {
     }
 }
 
-/// 入力中の候補の窓と予測の窓を，確定・入力先の切り替え・Esc・英数への切り替えのあとに残さない．
-/// あとから求めて出し直す処理(followUps)やタイマー(settle・review・訂正・予測)が遅れて届いても，古い内容で窓を出し直さない
-@Suite("入力中の窓を残さない")
+/// 入力中の候補のウィンドウと予測のウィンドウを，確定・入力先の切り替え・Esc・英数への切り替えのあとに残さない．
+/// あとから求めて出し直す処理(followUps)やタイマー(settle・review・訂正・予測)が遅れて届いても，古い内容でウィンドウを出し直さない
+@Suite("入力中のウィンドウを残さない")
 @MainActor
 struct SuggestionWindowClosingScenarioTests {
     private static func settings(_ change: (inout Settings) -> Void = { _ in }) -> Settings {
@@ -687,7 +687,7 @@ struct SuggestionWindowClosingScenarioTests {
         return converter
     }
 
-    /// 窓を出す操作(候補・分岐図・案内・予測)
+    /// ウィンドウを出す操作(候補・分岐図・案内・予測)
     private static func shows(_ actions: [ClientAction]) -> Bool {
         actions.contains { action in
             switch action {
@@ -698,7 +698,7 @@ struct SuggestionWindowClosingScenarioTests {
         }
     }
 
-    /// 入力を終える操作．どれも候補の窓と予測の窓を消す
+    /// 入力を終える操作．どれも候補のウィンドウと予測のウィンドウを消す
     enum Ending: String, CaseIterable, Sendable {
         case 入力先を離れる, OSのメニューで英数にする, 手書きの窓で選んだ文字を入れる, Enter, Esc, 英数キー, アプリのショートカット
 
@@ -716,7 +716,7 @@ struct SuggestionWindowClosingScenarioTests {
         }
     }
 
-    @Test("入力を終えると候補の窓と予測の窓を消し，遅れて届いた処理では出し直さない", arguments: Ending.allCases)
+    @Test("入力を終えると候補のウィンドウと予測のウィンドウを消し，遅れて届いた処理では出し直さない", arguments: Ending.allCases)
     func closesAndStaysClosed(ending: Ending) {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.runsFollowUps = false
@@ -738,7 +738,7 @@ struct SuggestionWindowClosingScenarioTests {
         #expect(harness.session.followUps(context: harness.context).isEmpty)
     }
 
-    @Test("予測を出していたら，入力を終えるときに予測の窓も消す", arguments: Ending.allCases)
+    @Test("予測を出していたら，入力を終えるときに予測のウィンドウも消す", arguments: Ending.allCases)
     func closesPrediction(ending: Ending) {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.type("epi")
@@ -746,7 +746,7 @@ struct SuggestionWindowClosingScenarioTests {
         #expect(ending.end(harness).contains(.showPrediction(nil)), "\(ending.rawValue)")
     }
 
-    @Test("同じ読みを打ち直しても，前の入力のあとの処理では窓を出し直さない(次のキーで前の処理を捨てなくても)")
+    @Test("同じ読みを打ち直しても，前の入力のあとの処理ではウィンドウを出し直さない(次のキーで前の処理を捨てなくても)")
     func staleFollowUpAfterRetyping() {
         let harness = Harness(converter: Self.converter(), settings: Self.settings())
         harness.runsFollowUps = false

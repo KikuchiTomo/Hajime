@@ -11,7 +11,7 @@ struct MeaningBubbleLayoutTests {
     static let screen = Box(x: 0, y: 0, width: 1200, height: 800)
     static let size = (width: 288.0, height: 160.0)
 
-    /// 一覧の窓(幅 300)．行の背景は窓の左右の余白 12 の内側で，行の右の端は窓の右の端の 12 手前
+    /// 一覧のウィンドウ(幅 300)．行の背景はウィンドウの左右の余白 12 の内側で，行の右の端はウィンドウの右の端の 12 手前
     static func list(x: Double, y: Double, selected: Int) -> (window: Box, row: Box, obstacles: [Box]) {
         let window = Box(x: x, y: y, width: 300, height: 200)
         let rows = (0..<4).map { Box(x: x + 12, y: y + 12 + 28 * Double($0), width: 276, height: 24) }
@@ -20,7 +20,7 @@ struct MeaningBubbleLayoutTests {
         return (window, rows[selected], others + [footer])
     }
 
-    /// 足元の案内が長くて横に広い分岐図の窓(幅 800)．枝の行は左に寄り，足元は窓の幅いっぱい
+    /// 足元の案内が長くて横に広い分岐図のウィンドウ(幅 800)．枝の行は左に寄り，足元はウィンドウの幅いっぱい
     static func wideBranch(selected: Int) -> (window: Box, row: Box, obstacles: [Box]) {
         let window = Box(x: 100, y: 100, width: 800, height: 220)
         let trunk = [Box(x: 112, y: 112, width: 60, height: 24), Box(x: 180, y: 112, width: 60, height: 24)]
@@ -36,7 +36,7 @@ struct MeaningBubbleLayoutTests {
                metrics: metrics)
     }
 
-    /// 窓(画面の座標)の本体の枠
+    /// ウィンドウ(画面の座標)の本体の枠
     static func bodyBox(_ layout: Layout) -> Box {
         Box(x: layout.window.x + layout.body.x, y: layout.window.y, width: layout.body.width, height: layout.body.height)
     }
@@ -56,7 +56,7 @@ struct MeaningBubbleLayoutTests {
         #expect(layout.window.y == setup.window.y)
     }
 
-    @Test("広い窓でも三角は選んでいる行のすぐ横で，ほかの候補・幹の文節・足元を覆わない", arguments: [0, 1, 2, 3])
+    @Test("広いウィンドウでも三角は選んでいる行のすぐ横で，ほかの候補・幹の文節・足元を覆わない", arguments: [0, 1, 2, 3])
     func wideWindow(selected: Int) {
         let setup = Self.wideBranch(selected: selected)
         let layout = Self.place(setup, size: (288, 110))
@@ -77,9 +77,9 @@ struct MeaningBubbleLayoutTests {
         #expect(Self.tip(layout).y == setup.row.midY)
     }
 
-    @Test("行の横に入らなければ候補の窓の外の右，それも画面に入らなければ左に出す")
+    @Test("行の横に入らなければ候補のウィンドウの外の右，それも画面に入らなければ左に出す")
     func fallsBack() {
-        // 窓の中の行の横だと足元と幹にはさまれて入らない高さ
+        // ウィンドウの中の行の横だと足元と幹にはさまれて入らない高さ
         let tall = Self.place(Self.wideBranch(selected: 1), size: (288, 400), screen: Box(x: 0, y: 0, width: 1400, height: 800))
         #expect(tall.side == .right)
         #expect(tall.window.x == 100 + 800 + Self.metrics.gap)
@@ -92,7 +92,7 @@ struct MeaningBubbleLayoutTests {
 
     @Test("画面の下に入らなければ上へ寄せ，画面の端とのあいだを空け，三角は行を指し続ける")
     func bottom() {
-        // 窓の上の端にそろえると画面の下に入らない
+        // ウィンドウの上の端にそろえると画面の下に入らない
         let setup = Self.list(x: 100, y: 650, selected: 3)
         let layout = Self.place(setup)
         #expect(layout.window.maxY <= Self.screen.maxY - Self.metrics.screenMargin)
@@ -100,7 +100,7 @@ struct MeaningBubbleLayoutTests {
         #expect(layout.pointerY <= 160 - Self.metrics.radius - Self.metrics.pointerWidth / 2)
     }
 
-    @Test("吹き出しの上の端は候補の窓の上の端にそろえ，候補を移っても三角だけが動く", arguments: [0, 1, 2, 3])
+    @Test("吹き出しの上の端は候補のウィンドウの上の端にそろえ，候補を移っても三角だけが動く", arguments: [0, 1, 2, 3])
     func alignsWithWindowTop(selected: Int) {
         let setup = Self.list(x: 100, y: 100, selected: selected)
         let layout = Self.place(setup)
@@ -108,17 +108,17 @@ struct MeaningBubbleLayoutTests {
         #expect(Self.tip(layout).y == setup.row.midY)
     }
 
-    @Test("入力中の文字の行が窓のすぐ上(gap より近く)にあっても，吹き出しの上の端は窓の上の端にそろう")
+    @Test("入力中の文字の行がウィンドウのすぐ上(gap より近く)にあっても，吹き出しの上の端はウィンドウの上の端にそろう")
     func caretJustAbove() {
         var setup = Self.list(x: 100, y: 100, selected: 1)
-        // Windows は入力位置と候補の窓のあいだが 2(gap の 4 より狭い)
+        // Windows は入力位置と候補のウィンドウのあいだが 2(gap の 4 より狭い)
         setup.obstacles.append(Box(x: 0, y: 80, width: 1200, height: 18))
         let layout = Self.place(setup)
         #expect(layout.window.y == setup.window.y)
         #expect(Self.tip(layout).y == setup.row.midY)
     }
 
-    @Test("負の座標の画面(主の画面の左上に置いた 2 枚目)でも，画面の中に置き，右の端では左に出す")
+    @Test("負の座標の画面(メインの画面の左上に置いた 2 枚目)でも，画面の中に置き，右の端では左に出す")
     func negativeScreen() {
         let screen = Box(x: -1920, y: -300, width: 1920, height: 1080)
         let inside = { (layout: Layout) in
@@ -139,10 +139,10 @@ struct MeaningBubbleLayoutTests {
         #expect(inside(left))
     }
 
-    @Test("窓が入力位置の上にあって吹き出しが窓より高いときは，入力中の文字を覆わないように窓の上の端より上へ寄せる")
+    @Test("ウィンドウが入力位置の上にあって吹き出しがウィンドウより高いときは，入力中の文字を覆わないようにウィンドウの上の端より上へ寄せる")
     func aboveCaret() {
         var setup = Self.list(x: 100, y: 500, selected: 1)
-        // 入力中の文字の行は窓の下(あいだ 2)
+        // 入力中の文字の行はウィンドウの下(あいだ 2)
         let caret = Box(x: 0, y: 702, width: 1200, height: 18)
         setup.obstacles.append(caret)
         let layout = Self.place(setup, size: (288, 260))
@@ -151,7 +151,7 @@ struct MeaningBubbleLayoutTests {
         #expect(!Self.bodyBox(layout).intersects(caret))
     }
 
-    @Test("窓の右にも左にも入らない幅の広い窓では，窓の中の行の文字のすぐ右に置き，ほかの候補の文字と足元を覆わない")
+    @Test("ウィンドウの右にも左にも入らない幅の広いウィンドウでは，ウィンドウの中の行の文字のすぐ右に置き，ほかの候補の文字と足元を覆わない")
     func insideNextToText() {
         // 縦長の画面(x 1920〜3000)の右に寄った幅の広い一覧(Windows の PC で見た場面)
         let screen = Box(x: 1920, y: -383, width: 1080, height: 1920)
@@ -171,7 +171,7 @@ struct MeaningBubbleLayoutTests {
         for obstacle in inside.obstacles {
             #expect(!body.intersects(obstacle), "\(obstacle)")
         }
-        // 窓の中に入らない設定(分岐図など)では，今までどおり画面の中へ寄せる
+        // ウィンドウの中に入らない設定(分岐図など)では，今までどおり画面の中へ寄せる
         let fallback = Layout(row: rows[selected], window: window, size: (288, 100), screen: screen, obstacles: obstacles, metrics: Self.metrics)
         #expect(fallback.window.maxX == screen.maxX - Self.metrics.screenMargin)
     }
@@ -185,7 +185,7 @@ struct MeaningBubbleLayoutTests {
         #expect(Self.tip(short).y == setup.row.midY)
     }
 
-    @Test("候補の窓より高い吹き出しも，窓の上の端にそろえる")
+    @Test("候補のウィンドウより高い吹き出しも，ウィンドウの上の端にそろえる")
     func tallerThanWindow() {
         let setup = Self.list(x: 100, y: 100, selected: 1)
         let layout = Self.place(setup, size: (288, 260))
@@ -205,7 +205,7 @@ struct MeaningBubbleLayoutTests {
         }
         let last = try #require(points.last)
         #expect(last == (outline.startX, outline.startY))
-        // 三角の頂点は窓の端(線の太さの半分だけ内側)
+        // 三角の頂点はウィンドウの端(線の太さの半分だけ内側)
         let tipX = layout.side == .right ? 0.5 : layout.window.width - 0.5
         #expect(points.contains { $0 == (tipX, layout.pointerY) })
     }

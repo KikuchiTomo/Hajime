@@ -184,7 +184,7 @@ struct ThemePreview: NSViewRepresentable {
     }
 }
 
-/// 候補の窓の見本を描いた大きさのまま持ち，枠が狭ければ座標の比(bounds)で縮めて描く
+/// 候補のウィンドウの見本を描いた大きさのまま持ち，枠が狭ければ座標の比(bounds)で縮めて描く
 @MainActor
 final class ScaledPreview<Content: NSView>: NSView {
     let content: Content

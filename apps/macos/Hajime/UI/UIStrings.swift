@@ -3,7 +3,7 @@ import HajimeDomain
 
 /// 画面に出す文言の置き場所．多言語にするときは Localizable.xcstrings に移す
 enum UIStrings {
-    /// 打っているあいだの続く語句の予測の窓
+    /// 打っているあいだの続く語句の予測のウィンドウ
     enum Prediction {
         /// VoiceOver で読み上げる文
         static func announcement(_ text: String) -> String { "予測 \(text)" }
@@ -1319,6 +1319,7 @@ enum UIStrings {
         static let exportCSVFileName = "hajime-exclusions.csv"
         static let terminalCommands = "ターミナルでコマンドを英字で入力"
         static let restrainsLiveConversionInCode = "エディタとターミナルでライブ変換を控える"
+        static let autoDirectModeInGames = "ゲームでは自動で英数入力に切り替え"
         static let behavior = "動作"
         static let apps = "アプリ"
         static func importedRules(_ count: Int) -> String { "\(count) 件を追加しました" }
@@ -1460,6 +1461,7 @@ extension UIStrings {
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
             "escapeSwitchesToDirect": UIStrings.Settings.escapeSwitchesToDirect, "terminalCommands": More.terminalCommands,
             "profileRules": UIStrings.Settings.appsTab, "restrainsLiveConversionInCode": More.restrainsLiveConversionInCode,
+            "autoDirectModeInGames": More.autoDirectModeInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
             "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,

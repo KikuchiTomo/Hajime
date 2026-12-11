@@ -235,7 +235,7 @@ public struct MeaningCardLayout: Sendable, Equatable {
     public var headword: Text
     public var partOfSpeech: Chip?
     public var senses: [Sense]
-    /// 同音語の行の上の区切りの線．場所の幅いっぱい(窓のほかの区切りの線と端をそろえる)．同音語が無ければ nil
+    /// 同音語の行の上の区切りの線．場所の幅いっぱい(ウィンドウのほかの区切りの線と端をそろえる)．同音語が無ければ nil
     public var separator: Box?
     public var earIcon: Box?
     public var tags: [Chip]

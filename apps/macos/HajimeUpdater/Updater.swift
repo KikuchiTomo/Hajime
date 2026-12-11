@@ -139,7 +139,7 @@ final class Updater {
         textView?.textContainerInset = NSSize(width: NSFont.smallSystemFontSize / 2, height: NSFont.smallSystemFontSize / 2)
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        // 警告の窓の文の幅に合わせ，十数行が見える高さにする
+        // 警告のウィンドウの文の幅に合わせ，十数行が見える高さにする
         let lineHeight = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize).boundingRectForFont.height
         scroll.frame = NSRect(x: 0, y: 0, width: lineHeight * 20, height: lineHeight * 12)
         return scroll
