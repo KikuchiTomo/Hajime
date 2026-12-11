@@ -47,6 +47,7 @@ struct LearningCase {
 ///
 /// 組ごとに，学習を消してから組のすべての文を変換し(学習なしの第 1 候補)，teach の文をアプリと同じ InputSession で
 /// 直して確定し(Space，誤った文節に移る，正解の候補を選ぶ，Enter)，新しいセッションですべての文をもう一度変換する．
+/// teach の見る語が学習なしで合っている組は，same に誤った文があればその文を teach にする(直す場面を増やすため)．
 /// 学習の置き場所は一時ディレクトリ(PlaygroundEngine)で，利用者の学習データには触れない．
 /// 言語モデルの結果は必ず待って測るので(waitsForModels)，採点を待たずに出す遅い環境の動きとは違う
 @MainActor
@@ -119,10 +120,15 @@ enum LearningEvaluation {
         }
     }
 
+    /// 1 行を出す．長くかかるので，ファイルに書き出すときも進み具合が見えるよう，ためずにすぐ書く
+    private static func emit(_ line: String) {
+        FileHandle.standardOutput.write(Data((line + "\n").utf8))
+    }
+
     static func run(cases: [LearningCase], engine: AzooKeyConverterEngine, condition: Condition, fusion: Bool, flushes: Bool, emoji: any EmojiLooking) {
         // 結果を負荷で変えないよう，言語モデルの結果を必ず待つ
         engine.waitsForModels = true
-        print("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
+        emit("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
         let lexicon = WordListLexicon()
         var order: [String] = []
         var groups: [String: [LearningCase]] = [:]
@@ -150,11 +156,21 @@ enum LearningEvaluation {
         var keyPrevious = 0
 
         for name in order {
-            guard let items = groups[name], let teach = items.first(where: { $0.role == .teach }) else { continue }
+            guard var items = groups[name], let declared = items.firstIndex(where: { $0.role == .teach }) else { continue }
             engine.resetLearning()
             for item in items where baselines[item.reading] == nil {
                 baselines[item.reading] = convert(item.reading, engine: engine, fusion: fusion)
             }
+            // 直す場面を増やすため，teach の見る語が学習なしで合っていて，same に誤った文があれば，その文を teach にする
+            func isRight(_ item: LearningCase) -> Bool {
+                guard let text = baselines[item.reading]?.text else { return false }
+                return item.focus.map(text.contains) ?? item.expected.contains(text)
+            }
+            if isRight(items[declared]), let wrong = items.firstIndex(where: { $0.role == .same && !isRight($0) }) {
+                items[declared].role = .same
+                items[wrong].role = .teach
+            }
+            let teach = items.first { $0.role == .teach } ?? items[declared]
             let teaching = condition == .none ? Teaching.skipped
                 : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji)
             if flushes, condition != .none { engine.flushLearning() }
@@ -178,7 +194,7 @@ enum LearningEvaluation {
             margins += fixes.compactMap(\.margin)
             fixesWithoutMargin += fixes.filter { $0.margin == nil }.count
             let bucket = marginBucket(fixes.compactMap(\.margin).min())
-            print("== 組 \(name)  \(kind)" + fixes.map { "  \($0.rejected) → \($0.chosen)" + ($0.margin.map { String(format: "(点差 %.2f)", $0) } ?? "") }.joined())
+            emit("== 組 \(name)  \(kind)" + fixes.map { "  \($0.rejected) → \($0.chosen)" + ($0.margin.map { String(format: "(点差 %.2f)", $0) } ?? "") }.joined())
             for item in items {
                 guard let before = baselines[item.reading] else { continue }
                 let after = convert(item.reading, engine: engine, fusion: fusion)
@@ -206,21 +222,21 @@ enum LearningEvaluation {
                     }
                 }
                 let mark = focusAfter ? (focusBefore ? "○" : "◎") : (focusBefore ? "✕" : "×")
-                print("\(mark)  \(item.role.rawValue)  \(item.reading)  → \(after.text)" + (changed ? "   前: \(before.text)" : "")
+                emit("\(mark)  \(item.role.rawValue)  \(item.reading)  → \(after.text)" + (changed ? "   前: \(before.text)" : "")
                       + (strictAfter ? "" : "   期待: \(item.expected.joined(separator: " か "))"))
             }
         }
 
-        print("== まとめ(条件: \(condition.rawValue))")
-        print("組: \(order.count)  直した: \(fixedGroups)  そのまま確定: \(confirmedGroups)  直せない: \(unreachableGroups)  確定なし: \(skippedGroups)")
-        print("印: ○ 合ったまま  ◎ 誤りから合った  ✕ 合っていたのに誤った  × 誤ったまま(見る語で比べる)")
+        emit("== まとめ(条件: \(condition.rawValue))")
+        emit("組: \(order.count)  直した: \(fixedGroups)  そのまま確定: \(confirmedGroups)  直せない: \(unreachableGroups)  確定なし: \(skippedGroups)")
+        emit("印: ○ 合ったまま  ◎ 誤りから合った  ✕ 合っていたのに誤った  × 誤ったまま(見る語で比べる)")
         if fixedGroups > 0 {
-            print("再現(直した teach の見る語が 2 回目に合った): \(reproduced) / \(fixedGroups) (\(percent(reproduced, fixedGroups)))")
+            emit("再現(直した teach の見る語が 2 回目に合った): \(reproduced) / \(fixedGroups) (\(percent(reproduced, fixedGroups)))")
         }
         for (title, table) in [("見る語", focused), ("文全体", strict)] {
             for key in table.keys.sorted() {
                 guard let tally = table[key] else { continue }
-                print("[\(title)] \(key): 文 \(tally.total)  第 1 候補が変わった \(tally.changed) (\(percent(tally.changed, tally.total)))"
+                emit("[\(title)] \(key): 文 \(tally.total)  第 1 候補が変わった \(tally.changed) (\(percent(tally.changed, tally.total)))"
                       + "  直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
                       + "  巻き添え \(tally.broken) / \(tally.rightBefore) (\(percent(tally.broken, tally.rightBefore)))")
             }
@@ -229,22 +245,22 @@ enum LearningEvaluation {
             var tally = Tally()
             for role in [LearningCase.Role.same, .other] { tally.add(focused["\(role.rawValue)・\(kind)"] ?? Tally()) }
             guard tally.total > 0 else { continue }
-            print("[見る語] same と other・\(kind): 直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
+            emit("[見る語] same と other・\(kind): 直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
                   + "  巻き添え \(tally.broken) / \(tally.rightBefore) (\(percent(tally.broken, tally.rightBefore)))")
         }
         if keyTotal > 0 {
-            print("鍵(直した組の same と other \(keyTotal) 文): 同じ読みの文節がある \(keyReading) (\(percent(keyReading, keyTotal)))"
+            emit("鍵(直した組の same と other \(keyTotal) 文): 同じ読みの文節がある \(keyReading) (\(percent(keyReading, keyTotal)))"
                   + "  うち表記も退けた表記 \(keyRejected) (\(percent(keyRejected, keyTotal)))  うち前の文節も同じ \(keyPrevious) (\(percent(keyPrevious, keyTotal)))")
         }
         if !margins.isEmpty {
             let sorted = margins.sorted()
             let strong = sorted.filter { $0 < strongRejectionMargin }.count
-            print(String(format: "直したときの点差(選んだ表記 − 退けた表記．%d 件，求められず %d 件): 中央値 %.2f  小さい側の 10%% %.2f  大きい側の 10%% %.2f  %.1f 未満 %d 件 (%@)",
+            emit(String(format: "直したときの点差(選んだ表記 − 退けた表記．%d 件，求められず %d 件): 中央値 %.2f  小さい側の 10%% %.2f  大きい側の 10%% %.2f  %.1f 未満 %d 件 (%@)",
                          sorted.count, fixesWithoutMargin, sorted[sorted.count / 2], sorted[sorted.count / 10], sorted[min(sorted.count - 1, sorted.count * 9 / 10)],
                          strongRejectionMargin, strong, percent(strong, sorted.count)))
             for bucket in collateralByMargin.keys.sorted() {
                 guard let tally = collateralByMargin[bucket] else { continue }
-                print("  点差 \(bucket): 直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
+                emit("  点差 \(bucket): 直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
                       + "  巻き添え \(tally.broken) / \(tally.rightBefore) (\(percent(tally.broken, tally.rightBefore)))")
             }
         }
