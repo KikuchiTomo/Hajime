@@ -346,12 +346,18 @@ enum Evaluation {
         }
     }
 
-    /// 英字入力(自動)で語ごとに英語と日本語を見分けた結果を評価する．1 行は「打ったキー<TAB>入る文<TAB>前の文字列(任意)」．
+    /// 英字入力(自動)で語ごとに英語と日本語を見分けた結果を評価する．1 行は「打ったキー<TAB>入る文<TAB>前の文字列(任意)<TAB>種別(任意)」．
     /// 打ったキーの空白は Space を押したもの．最後に Enter を押し，入力欄に入った文字(確定した文字とアプリに渡した空白)を比べる
     /// style は入力方式(既定は英字入力(自動))．ローマ字入力で英単語を見分けた結果(R-02)も同じ文で確かめられる．
-    /// asApp なら，アプリと同じく英語の語の辞書(R-24)と，候補を足す変換器(SupplementedConverter)を通す
-    static func language(file: String, engine: AzooKeyConverterEngine, style: InputStyle = .englishAuto, asApp: Bool = false) throws {
+    /// asApp なら，アプリと同じく英語の語の辞書(R-24)と，候補を足す変換器(SupplementedConverter)を通す．
+    /// 打ったキーの「…」は打鍵が止まったとき(InputSession.settle)まで，「‥」はさらに止まって打ち間違いを見直す(InputSession.review)ところまで進める．
+    /// 「‥」はアプリと同じ道筋(打鍵の合間の処理 → 止まったとき → 訂正を求める → 見直す)を通る．reviewsAtPause なら「…」も「‥」として扱う．
+    /// 4 列目に種別の印があれば，種別ごとの正解の数も出す
+    static func language(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService? = nil, style: InputStyle = .englishAuto,
+                         asApp: Bool = false, reviewsAtPause: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
+        // 見直しまで進める行が無ければ，訂正を別のところで求める口を渡さない(これまでの TSV の結果を変えないため)
+        let reviews = reviewsAtPause || lines.contains { $0.prefix { $0 != "\t" }.contains("‥") }
         var settings = DefaultSettings.settings
         settings.inputStyle = style
         if CommandLine.arguments.contains("--list") { settings.candidatePresentation = .list }
@@ -364,13 +370,15 @@ enum Evaluation {
                                                          commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: terms)
             : spellChecker
         var passed = 0
+        // 種別(4 列目)ごとの正解の数と行の数．出てきた順に並べる
+        var categories: [(name: String, passed: Int, total: Int)] = []
         for line in lines {
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard columns.count >= 2 else { continue }
             let converter: any KanaKanjiConverting = asApp
                 ? SupplementedConverter(engine.makeSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)
                 : engine.makeSession()
-            let session = InputSession(converter: converter, lexicon: lexicon, settings: store)
+            let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: reviews ? service : nil)
             var text = ""
             var precedingText = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : nil
             // Enter の前に見えていた文字(--shows-marked で出す)
@@ -387,14 +395,30 @@ enum Evaluation {
                 }
                 if !result.handled { text += typed }
             }
-            // 「⎋」は Esc，「⌫」は Backspace，「…」は打鍵が止まったとき
+            /// 打鍵が止まった．reviews なら，打鍵の合間の処理を済ませてから止まったときの処理を行い，訂正を求めて見直すところまで進める
+            func pause(reviews: Bool) {
+                var steps = 0
+                while reviews, session.awaitsDeferredConversion, steps < DefaultSettings.maximumMixedWordKeys * 2 {
+                    session.performDeferredConversion()
+                    steps += 1
+                }
+                var actions = session.settle(context: InputContext())
+                if reviews {
+                    if let service, let request = session.correctionRequest {
+                        session.provideCorrections(waitFor { await service.corrections(forKeys: request.keys, leftContext: request.leftContext) })
+                    }
+                    actions += session.review(context: InputContext())
+                }
+                for action in actions { if case .setMarkedText(let value) = action { marked = value.text } }
+            }
+            // 「⎋」は Esc，「⌫」は Backspace，「…」は打鍵が止まったとき，「‥」はさらに止まって打ち間違いを見直すとき
             for character in columns[0] {
                 switch character {
                 case " ": press(.space, " ")
                 case "⎋": press(.escape, "")
                 case "⌫": press(.delete, "")
-                case "…":
-                    for action in session.settle(context: InputContext()) { if case .setMarkedText(let value) = action { marked = value.text } }
+                case "…": pause(reviews: reviewsAtPause)
+                case "‥": pause(reviews: true)
                 default: press(.character(character), String(character))
                 }
             }
@@ -403,10 +427,17 @@ enum Evaluation {
             precedingText = nil
             let ok = text == columns[1]
             if ok { passed += 1 }
+            if columns.count >= 4, !columns[3].isEmpty {
+                let index = categories.firstIndex { $0.name == columns[3] } ?? categories.endIndex
+                if index == categories.endIndex { categories.append((columns[3], 0, 0)) }
+                categories[index].total += 1
+                if ok { categories[index].passed += 1 }
+            }
             let before = CommandLine.arguments.contains("--shows-marked") ? "   Enter の前: \(shown)" : ""
             let candidates = CommandLine.arguments.contains("--shows-candidates") ? "   候補: \(listed.joined(separator: " / "))" : ""
             print("\(ok ? "○" : "×")  \(columns[0]) → \(text)\(ok ? "" : "   期待: \(columns[1])")\(before)\(candidates)")
         }
+        for category in categories { print("種別 \(category.name): \(category.passed) / \(category.total)") }
         print("正解: \(passed) / \(lines.count)")
     }
 
