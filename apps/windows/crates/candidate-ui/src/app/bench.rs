@@ -1,4 +1,4 @@
-//! 候補の窓の 1 回の描き直し(refresh)にかかる時間を測る．ふだんのテストでは動かさない．
+//! 候補のウィンドウの 1 回の描き直し(refresh)にかかる時間を測る．ふだんのテストでは動かさない．
 //!
 //! 使い方: cargo test --release -p candidate-ui --lib bench -- --ignored --nocapture
 
@@ -124,7 +124,7 @@ fn bench_refresh() {
     }
     .unwrap();
     let font_size = tokens::size::candidate::FONT_SIZE;
-    // 候補の窓(App)と同じく，読んだ OS の外観を覚えておく
+    // 候補のウィンドウ(App)と同じく，読んだ OS の外観を覚えておく
     let mut cache = system::SystemCache::default();
     for step in 0..rounds as usize {
         let start = Instant::now();
@@ -163,7 +163,7 @@ fn bench_refresh() {
 #[test]
 #[ignore = "時間を測るだけ(--ignored で動かす)"]
 fn bench_chrome() {
-    // 出さない窓に，refresh のたびと同じ背景と角と枠線を書く
+    // 出さないウィンドウに，refresh のたびと同じ背景と角と枠線を書く
     let window = super::window::Window::create(windows_core::w!("hajime.bench"), false).unwrap();
     let border = crate::theme::Color {
         red: 0.5,
@@ -185,7 +185,7 @@ fn bench_chrome() {
 #[test]
 #[ignore = "時間を測るだけ(--ignored で動かす)"]
 fn bench_startup() {
-    // 起動したての候補ウィンドウが描けるようになるまで(描く部品と 4 つの窓を作る)．窓は出さない
+    // 起動したての候補ウィンドウが描けるようになるまで(描く部品と 4 つのウィンドウを作る)．ウィンドウは出さない
     let start = Instant::now();
     let renderer = Renderer::new().unwrap();
     let windows: Vec<_> = [

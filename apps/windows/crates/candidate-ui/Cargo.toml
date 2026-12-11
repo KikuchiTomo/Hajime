@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [features]
 default = ["window"]
-# 窓を持つ候補ウィンドウのプロセス(app・パレット・手書きの窓)．外すと，場面を画素に描く部分(popup)だけになり，GTK を使わない．
+# ウィンドウを持つ候補ウィンドウのプロセス(app・パレット・手書きのウィンドウ)．外すと，場面を画素に描く部分(popup)だけになり，GTK を使わない．
 # Fcitx 5 のアドオン(apps/linux/fcitx5/bridge)が，Fcitx 5 のプロセスの中で候補ウィンドウと同じ絵を描くために外して使う
 window = ["linux-ui/gtk"]
 

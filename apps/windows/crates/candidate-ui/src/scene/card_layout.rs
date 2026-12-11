@@ -122,7 +122,7 @@ pub(super) struct CardLayout {
     pub headword: Text,
     pub part_of_speech: Option<Chip>,
     pub senses: Vec<Sense>,
-    /// 同音語の行の上の区切りの線．場所の幅いっぱい(窓のほかの区切りの線と端をそろえる)．同音語が無ければ None
+    /// 同音語の行の上の区切りの線．場所の幅いっぱい(ウィンドウのほかの区切りの線と端をそろえる)．同音語が無ければ None
     pub separator: Option<Frame>,
     pub ear_icon: Option<Frame>,
     pub tags: Vec<Chip>,

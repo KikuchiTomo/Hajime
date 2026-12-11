@@ -1,4 +1,4 @@
-//! 手書き認識の Zinnia(libzinnia．tegaki や tomoe が使う，端末の中だけで読む認識器)を呼ぶ口(Windows の Windows.UI.Input.Inking に当たる)．
+//! 手書き認識の Zinnia(libzinnia．tegaki や tomoe が使う，端末の中だけで読む認識器)を呼ぶラッパー(Windows の Windows.UI.Input.Inking に当たる)．
 //! 入れていない利用者も多いので，ビルドのときにはつながず，使うときに dlopen で読み込む．無ければ読み込めなかったことを返すだけにする．
 //! 関数の型は zinnia.h のとおり
 #![allow(unsafe_code)]

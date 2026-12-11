@@ -12,13 +12,13 @@ crate-type = ["staticlib", "rlib"]
 
 [features]
 default = ["popup"]
-# 候補ウィンドウと同じ絵を，入力位置の窓(Wayland の zwp_input_popup_surface_v2)に描く．cairo・pango・fontconfig をつなぐ．
-# アドオンの C++ の側で入力位置の窓を作れないビルド(CMakeLists.txt の HAJIME_WAYLAND_POPUP が無効)では外す
+# 候補ウィンドウと同じ絵を，入力位置のウィンドウ(Wayland の zwp_input_popup_surface_v2)に描く．cairo・pango・fontconfig をつなぐ．
+# アドオンの C++ の側で入力位置のウィンドウを作れないビルド(CMakeLists.txt の HAJIME_WAYLAND_POPUP が無効)では外す
 popup = ["dep:candidate-ui"]
 
 [dependencies]
 ipc = { path = "../../../windows/crates/ipc" }
-# 場面と描く層は候補ウィンドウのものを使う．窓(GTK)は入れない
+# 場面と描く層は候補ウィンドウのものを使う．ウィンドウ(GTK)は入れない
 candidate-ui = { path = "../../../windows/crates/candidate-ui", default-features = false, optional = true }
 # 入力メニューの項目と「キー配列」の表は Windows の TSF の DLL と同じものを使う(OS によらない部分)
 tsf = { path = "../../../windows/crates/tsf" }
@@ -32,6 +32,6 @@ unwrap_used = "deny"
 expect_used = "deny"
 
 [profile.release]
-# 候補ウィンドウの絵を描く口(src/popup.rs)で起きた panic を受け止めて，Fcitx 5 を動かし続けるために unwind にする．
-# ほかの口(src/ffi.rs の extern "C" の関数)から外へ出ようとした panic は，これまでどおりプロセスを止める
+# 候補ウィンドウの絵を描く関数(src/popup.rs)で起きた panic を受け止めて，Fcitx 5 を動かし続けるために unwind にする．
+# ほかの関数(src/ffi.rs の extern "C" の関数)から外へ出ようとした panic は，これまでどおりプロセスを止める
 panic = "unwind"

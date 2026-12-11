@@ -19,7 +19,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// 角丸のテーマの影をぼかすときに重ねる層の数(1 ドットに 1 層)
 const SHADOW_LAYERS_PER_DOT: f32 = 1.0;
-/// 作った書体の組を覚えておく数．候補の窓・予測の窓・パレットなどが別の書体の組を使っても作り直さないように
+/// 作った書体の組を覚えておく数．候補のウィンドウ・予測のウィンドウ・パレットなどが別の書体の組を使っても作り直さないように
 const MEASURE_CACHE: usize = 4;
 /// 書体の組ごとに覚えておく文字の幅の数．超えたら忘れて測り直す(打った文字が増え続けても覚える量を抑える)
 const WIDTH_CACHE: usize = 4096;
@@ -66,7 +66,7 @@ fn weight(weight: Weight) -> u32 {
     }
 }
 
-/// 配布物に入れた書体を，このプロセスだけで使えるようにする．書体を使う層を作るときに呼ぶ(手書きの窓の描く層も呼ぶ)
+/// 配布物に入れた書体を，このプロセスだけで使えるようにする．書体を使う層を作るときに呼ぶ(手書きのウィンドウの描く層も呼ぶ)
 #[cfg_attr(not(feature = "window"), allow(dead_code))]
 pub(crate) fn add_bundled_fonts() {
     let Some(directory) = std::env::current_exe().ok().and_then(|path| {

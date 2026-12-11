@@ -1,7 +1,7 @@
 #!/bin/sh
 # Linux 版の Wayland の通しの試験．画面の無い Wayland のコンポジター(sway)で Fcitx 5・エンジン・GTK の入力欄(text-input-v3)を動かし，
-# キーを打って，確定した文字と，入力位置に出る候補の窓(アドオンが描く，候補ウィンドウと同じ絵)を確かめる．
-# 入力位置の窓を出せる sway は 1.10 から(1.9 までは入力メソッドの窓を出さない)．Ubuntu 24.04 の sway は 1.9 なので，
+# キーを打って，確定した文字と，入力位置に出る候補のウィンドウ(アドオンが描く，候補ウィンドウと同じ絵)を確かめる．
+# 入力位置のウィンドウを出せる sway は 1.10 から(1.9 までは入力メソッドのウィンドウを出さない)．Ubuntu 24.04 の sway は 1.9 なので，
 # tools/linux/Dockerfile の環境ではなく，新しい sway のある distro のコンテナで動かす(tools/linux/verify_wayland.sh)．
 #
 # 使い方: tools/linux/e2e/run-wayland.sh <配布物を集めたフォルダ(stage.sh の出力)> <アドオンを入れたフォルダ(DESTDIR)> <画面を書き出すフォルダ>
@@ -55,7 +55,7 @@ if [ -n "$addon" ]; then
   export XDG_DATA_DIRS="$addon/usr/share:/usr/local/share:/usr/share"
 fi
 export NO_AT_BRIDGE=1
-# X11 の画面と入力の口(GTK_IM_MODULE)は使わない．GTK は Wayland の text-input-v3 でコンポジターの入力メソッドと話す
+# X11 の画面と入力モジュール(GTK_IM_MODULE)は使わない．GTK は Wayland の text-input-v3 でコンポジターの入力メソッドと話す
 unset DISPLAY GTK_IM_MODULE QT_IM_MODULE XMODIFIERS WAYLAND_DISPLAY SWAYSOCK
 
 # 起動したプロセスは番号を覚えておいて止める
@@ -80,10 +80,10 @@ fail() {
   tail -5 "$work/sway.log" >&2
   exit 1
 }
-# 前に撮った画面と違うか(候補の窓が出た・変わった・消えたことを確かめる)
+# 前に撮った画面と違うか(候補のウィンドウが出た・変わった・消えたことを確かめる)
 differs() { [ "$(compare -metric AE "$shots/$1.png" "$shots/$2.png" null: 2>&1 || true)" != 0 ]; }
 
-# 窓は枠なしで画面いっぱいに置く(入力欄の中の位置が，そのまま画面の上の位置になる)
+# ウィンドウは枠なしで画面いっぱいに置く(入力欄の中の位置が，そのまま画面の上の位置になる)
 cat > "$work/sway.conf" <<CONFIG
 output HEADLESS-1 resolution ${pixels_x}x${pixels_y} scale $scale
 output * bg #808080 solid_color
@@ -107,8 +107,8 @@ export WAYLAND_DISPLAY SWAYSOCK
 eval "$(dbus-launch --sh-syntax)"
 # エンジンは，アドオンが起こす(HAJIME_ENGINE_PATH)．ここでは先に起こして，モデルを読み終えるのを待つ
 if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
-  # スクリーンリーダーの代わりに，読み上げの知らせを聞く．Fcitx 5 は読み上げの口を持たないので，アドオンは読み上げを
-  # 候補ウィンドウのプロセス(エンジンが起こす．XWayland につなぐ)に頼む．そのプロセスだけ，読み上げの口(AT-SPI)につながせる
+  # スクリーンリーダーの代わりに，読み上げの知らせを聞く．Fcitx 5 は読み上げの API を持たないので，アドオンは読み上げを
+  # 候補ウィンドウのプロセス(エンジンが起こす．XWayland につなぐ)に頼む．そのプロセスだけ，読み上げの API(AT-SPI)につながせる
   python3 "$here/announcements.py" "$work/announcements" 2>"$work/announcements.log" &
   started
   for _ in $(seq 50); do [ -e "$work/announcements" ] && break; sleep 0.1; done
@@ -155,16 +155,16 @@ wtype -k Return
 sleep 0.5
 shot 04-committed
 [ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
-differs 03-candidates 04-committed || fail "確定しても候補の窓が消えない"
+differs 03-candidates 04-committed || fail "確定しても候補のウィンドウが消えない"
 if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
   # 変換して候補を出したので，選んでいる候補の読み上げが届いている
   grep -q "今日" "$work/announcements" || fail "候補の読み上げの知らせが届かない: $(tr '\n' '/' < "$work/announcements")"
   echo "読み上げの知らせ: $(wc -l < "$work/announcements") 件"
 fi
 
-# 2. 候補の窓をマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
-# 窓は入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(窓の中の位置．窓は画面いっぱいなので画面の上の位置と同じ)から，
-# 窓の左上を求める．窓の中での「カタカナ」の位置は，候補の窓の書体が配布物に入れたものなので distro によらない
+# 2. 候補のウィンドウをマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
+# ウィンドウは入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(ウィンドウの中の位置．ウィンドウは画面いっぱいなので画面の上の位置と同じ)から，
+# ウィンドウの左上を求める．ウィンドウの中での「カタカナ」の位置は，候補のウィンドウの書体が配布物に入れたものなので distro によらない
 wtype -k Return
 sleep 0.3
 wtype -d 40 "kisha"
@@ -177,13 +177,13 @@ read -r caret_x caret_y caret_width caret_height < "$work/text.caret" || fail "�
 python3 "$here/pointer.py" $((caret_x + 131)) $((caret_y + caret_height + 23)) "$width" "$height" || fail "マウスを動かせない"
 sleep 1
 shot 06-click-after
-differs 05-click-before 06-click-after || fail "候補の窓を押しても画面が変わらない"
+differs 05-click-before 06-click-after || fail "候補のウィンドウを押しても画面が変わらない"
 wtype -k Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "キシャ" ] || fail "マウスで選んだ候補が違う: $(text | tail -n 1)"
 
-# 3. 設定の「入力中の読みを表示」をオンにすると，変換して見せている文字の読みが，入力位置の窓のいちばん上に帯として出る(R-31)．
-# 入力位置の窓は行のすぐ下に出るので，打つ前と打ったあとで，行のすぐ下の帯の高さの範囲を見比べる
+# 3. 設定の「入力中の読みを表示」をオンにすると，変換して見せている文字の読みが，入力位置のウィンドウのいちばん上に帯として出る(R-31)．
+# 入力位置のウィンドウは行のすぐ下に出るので，打つ前と打ったあとで，行のすぐ下の帯の高さの範囲を見比べる
 # (設定がオフのあいだは，打っているだけでは行の下に何も出ない)．エンジンは設定のファイルの変化を数秒おきに見ている
 wtype -k Return
 mkdir -p "$XDG_CONFIG_HOME/haji.men/IME"

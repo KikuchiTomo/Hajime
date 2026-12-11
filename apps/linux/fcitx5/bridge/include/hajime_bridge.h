@@ -57,9 +57,9 @@ enum HajimeStyle {
 enum HajimeDisplay {
     /* 候補ウィンドウ(hajime-candidate-ui)．入力位置を画面の上の位置で知らせられる入力欄(X11) */
     HAJIME_DISPLAY_WINDOW = 0,
-    /* Fcitx 5 の候補の一覧．候補の窓を入力位置に置けない入力欄(Wayland) */
+    /* Fcitx 5 の候補の一覧．候補のウィンドウを入力位置に置けない入力欄(Wayland) */
     HAJIME_DISPLAY_CLIENT = 1,
-    /* アドオンが候補ウィンドウと同じ絵を描く，入力位置の窓．Wayland の入力メソッドの口(zwp_input_method_v2)を使える入力欄 */
+    /* アドオンが候補ウィンドウと同じ絵を描く，入力位置のウィンドウ．Wayland の入力メソッドのインターフェース(zwp_input_method_v2)を使える入力欄 */
     HAJIME_DISPLAY_POPUP = 2,
 };
 
@@ -110,7 +110,7 @@ void hajime_bridge_reconvert(HajimeBridge *bridge, uint32_t display, const char 
 /* 入力メニューの「手書き入力」「絵文字と記号」 */
 void hajime_bridge_open_handwriting(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 void hajime_bridge_open_palette(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
-/* 候補の窓を置く基準(rect)と，入力中の文字全体の位置(composition．分からなければ NULL)を知らせる */
+/* 候補のウィンドウを置く基準(rect)と，入力中の文字全体の位置(composition．分からなければ NULL)を知らせる */
 void hajime_bridge_caret(HajimeBridge *bridge, uint32_t display, const HajimeRect *rect, const HajimeRect *composition);
 /* 入力メニューの項目を今の設定に合わせて作り直し，項目の数を返す(Windows の入力メニューと同じ項目) */
 size_t hajime_bridge_load_menu(HajimeBridge *bridge);
@@ -135,7 +135,7 @@ size_t hajime_bridge_preedit_count(HajimeBridge *bridge);
 const char *hajime_bridge_preedit_text(HajimeBridge *bridge, size_t index, uint32_t *style);
 /* カーソルの位置(入力中の文字の頭からのバイト数) */
 size_t hajime_bridge_preedit_cursor(HajimeBridge *bridge);
-/* 1 なら，候補の窓をカーソルの位置(選んでいる文節)にそろえる．0 なら入力中の文字の頭にそろえる */
+/* 1 なら，候補のウィンドウをカーソルの位置(選んでいる文節)にそろえる．0 なら入力中の文字の頭にそろえる */
 int hajime_bridge_follows_cursor(HajimeBridge *bridge);
 /* 入力中の文字を出す前に，入力位置の前から消す字数 */
 uint32_t hajime_bridge_replaced_length(HajimeBridge *bridge);
@@ -162,12 +162,12 @@ int32_t hajime_bridge_selected(HajimeBridge *bridge);
 const char *hajime_bridge_note(HajimeBridge *bridge);
 const char *hajime_bridge_hints(HajimeBridge *bridge);
 
-/* 入力位置の窓(HAJIME_DISPLAY_POPUP)に貼る，候補ウィンドウと同じ絵．
- * 描く途中で失敗したら，橋渡しはこの口を止める(hajime_bridge_popup_supported が 0 になる)．Fcitx 5 は落とさない */
+/* 入力位置のウィンドウ(HAJIME_DISPLAY_POPUP)に貼る，候補ウィンドウと同じ絵．
+ * 描く途中で失敗したら，橋渡しはこの機能を止める(hajime_bridge_popup_supported が 0 になる)．Fcitx 5 は落とさない */
 
 /* hajime_bridge_popup_render の結果．Rust の popup.rs の Rendered と同じ値 */
 enum HajimePopupResult {
-    /* 出すものが無い(窓を隠す) */
+    /* 出すものが無い(ウィンドウを隠す) */
     HAJIME_POPUP_HIDDEN = 0,
     /* 前に描いた絵と同じ(貼り直さない) */
     HAJIME_POPUP_UNCHANGED = 1,
@@ -184,27 +184,27 @@ typedef struct HajimePicture {
     uint32_t height;
     /* 1 行のバイト数 */
     uint32_t stride;
-    /* 候補の窓の本体(影と吹き出しを除いた部分)．論理ピクセル．押せる範囲にする */
+    /* 候補のウィンドウの本体(影と吹き出しを除いた部分)．論理ピクセル．押せる範囲にする */
     HajimeRect body;
 } HajimePicture;
 
-/* 入力位置の窓に描けるなら 1(描く層を使える作りで，失敗していない) */
+/* 入力位置のウィンドウに描けるなら 1(描く層を使える作りで，失敗していない) */
 int hajime_bridge_popup_supported(HajimeBridge *bridge);
 /* デスクトップの外観．accent は 0xRRGGBB(has_accent が 0 なら見ない) */
 void hajime_bridge_popup_set_appearance(HajimeBridge *bridge, int dark, int high_contrast, int has_accent, uint32_t accent);
-/* デスクトップのアニメーション効果がオフ(1)なら，窓の動き(一覧の大きさの変化・重ね変わり・フェード)を出さない */
+/* デスクトップのアニメーション効果がオフ(1)なら，ウィンドウの動き(一覧の大きさの変化・重ね変わり・フェード)を出さない */
 void hajime_bridge_popup_set_reduce_motion(HajimeBridge *bridge, int reduce_motion);
 /* 届いた候補の指示を取り込み，今の中身を scale 倍(画面の拡大率)の画素に描く．force が 1 なら前と同じ絵でも描く．
  * HAJIME_POPUP_PICTURE を返したときだけ picture に書く */
 uint32_t hajime_bridge_popup_render(HajimeBridge *bridge, uint32_t scale, int force, HajimePicture *picture);
-/* 次に hajime_bridge_popup_render を呼び直すまでの時間(ミリ秒)．窓が動いている途中なら 1 コマ，モード表示なら消し始めるまで．
+/* 次に hajime_bridge_popup_render を呼び直すまでの時間(ミリ秒)．ウィンドウが動いている途中なら 1 コマ，モード表示なら消し始めるまで．
  * 0 なら要らない */
 uint32_t hajime_bridge_popup_wake_after(HajimeBridge *bridge);
 /* 今の中身をスクリーンリーダーに読み上げてもらう文(候補ウィンドウと同じ文)．前に返した文と同じか，読み上げるものが無ければ NULL．
  * 返した文字列は，次にこの関数を呼ぶまで有効．スクリーンリーダーを使う設定のときだけ呼ぶ */
 const char *hajime_bridge_popup_announcement(HajimeBridge *bridge);
 /* 今の中身を読み上げてもらう文があれば(前と変わっていれば)，エンジンを通して候補ウィンドウに読み上げてもらう．
- * 自分では読み上げの口を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ(hajime_bridge_popup_announcement とは併せて使わない) */
+ * 自分では読み上げの API を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ(hajime_bridge_popup_announcement とは併せて使わない) */
 void hajime_bridge_popup_announce(HajimeBridge *bridge);
 /* 最後に描いた絵の (x, y)(論理ピクセル)を押した．候補に当たってエンジンに知らせられたら 1．
  * エンジンは次の wake で，押した候補をキーで選んだのと同じに処理する */

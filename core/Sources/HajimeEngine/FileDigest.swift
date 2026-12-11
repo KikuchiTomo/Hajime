@@ -97,7 +97,7 @@ enum FileDigest {
         return result == 0 ? found.values : nil
     }
 
-    /// C の口から呼ばれる visitor が見つけたファイルをためる入れ物(呼ぶスレッドの中だけで使う)
+    /// C のラッパーから呼ばれる visitor が見つけたファイルをためる入れ物(呼ぶスレッドの中だけで使う)
     private final class DirectoryStamps {
         var values: [String: FileStamp] = [:]
     }

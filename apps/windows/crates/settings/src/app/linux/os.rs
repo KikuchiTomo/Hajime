@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-//! 窓の手続き(window.rs・wizard.rs など)が使う Win32 の型・メッセージ・キーの番号と同じ名前のもの(Windows は ffi::os)．
-//! 窓の手続きは Win32 のメッセージの形で書いてあるので，Linux では GTK の合図をこの形のメッセージにして同じ手続きに渡す
+//! ウィンドウの手続き(window.rs・wizard.rs など)が使う Win32 の型・メッセージ・キーの番号と同じ名前のもの(Windows は ffi::os)．
+//! ウィンドウの手続きは Win32 のメッセージの形で書いてあるので，Linux では GTK の合図をこの形のメッセージにして同じ手続きに渡す
 //! (win32.rs)．番号は Win32 と同じ値にしてあるが，このプロセスの中だけで使う(OS には渡さない)
 
 // Win32 の名前のまま使う
@@ -9,7 +9,7 @@
 
 use std::ffi::c_void;
 
-/// 窓か打つ欄を指す番号．Win32 の HWND と同じ形(ポインタ)にしてあるが，中身は win32.rs の表を引く番号で，指す先は無い
+/// ウィンドウか打つ欄を指す番号．Win32 の HWND と同じ形(ポインタ)にしてあるが，中身は win32.rs の表を引く番号で，指す先は無い
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(transparent)]
 pub struct HWND(pub *mut c_void);
@@ -32,14 +32,14 @@ pub struct LPARAM(pub isize);
 #[repr(transparent)]
 pub struct LRESULT(pub isize);
 
-/// 窓の手続き
+/// ウィンドウの手続き
 pub type WNDPROC = Option<extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT>;
 
-/// 窓の種類の名前(Win32 は UTF-16 の文字列．ここでは手続きを引く名前としてだけ使う)
+/// ウィンドウの種類の名前(Win32 は UTF-16 の文字列．ここでは手続きを引く名前としてだけ使う)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PCWSTR(pub &'static str);
 
-/// 窓の種類の名前を作る(windows の crate の w! と同じ書き方)
+/// ウィンドウの種類の名前を作る(windows の crate の w! と同じ書き方)
 macro_rules! w {
     ($name:literal) => {
         $crate::app::ffi::os::PCWSTR($name)
@@ -66,7 +66,7 @@ pub const VK_DOWN: VIRTUAL_KEY = VIRTUAL_KEY(0x28);
 pub const VK_DELETE: VIRTUAL_KEY = VIRTUAL_KEY(0x2E);
 pub const VK_F4: VIRTUAL_KEY = VIRTUAL_KEY(0x73);
 
-/// 窓の作り方
+/// ウィンドウの作り方
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WINDOW_STYLE(pub u32);
 

@@ -7,7 +7,7 @@ enum GlassDrawing {
     private typealias Glass = DesignTokens.Size.Glass
 
     /// 角丸の枠線．fillsSurface が true なら面も塗る(ぼかしの無い画像に書き出すとき)．
-    /// glass のほかの角丸のテーマは，ぼかしの背景(GlassBackdrop)の上を色で塗りつぶす(角丸の形と窓の影は背景の側が受け持つ)
+    /// glass のほかの角丸のテーマは，ぼかしの背景(GlassBackdrop)の上を色で塗りつぶす(角丸の形とウィンドウの影は背景の側が受け持つ)
     static func drawFrame(in rect: NSRect, theme: ResolvedTheme, fillsSurface: Bool) {
         let path = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: theme.cornerRadius, yRadius: theme.cornerRadius)
         if fillsSurface || !theme.usesBackdrop {
@@ -84,7 +84,7 @@ enum GlassDrawing {
         return hints.map { hintWidth($0, theme: theme) }.reduce(0, +) + Glass.hintGap * CGFloat(hints.count - 1)
     }
 
-    /// 幅に収まるだけの案内(先頭から)．窓の幅に上限があるので(長い文)，入らない案内は後ろから省く
+    /// 幅に収まるだけの案内(先頭から)．ウィンドウの幅に上限があるので(長い文)，入らない案内は後ろから省く
     static func hints(_ hints: [KeyHint], fitting width: CGFloat, theme: ResolvedTheme) -> [KeyHint] {
         var used: CGFloat = 0
         var result: [KeyHint] = []
@@ -121,7 +121,7 @@ enum GlassDrawing {
         }
     }
 
-    /// キーキャップだけ(説明なし)の幅．予測の窓の確定のキーに使う
+    /// キーキャップだけ(説明なし)の幅．予測のウィンドウの確定のキーに使う
     static func keysWidth(_ key: String, theme: ResolvedTheme) -> CGFloat {
         keycapsWidth(KeyHint(key: key, label: ""), theme: theme)
     }

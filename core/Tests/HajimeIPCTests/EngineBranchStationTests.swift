@@ -66,7 +66,7 @@ struct EngineBranchStationTests {
         #expect(detail.stations.map(\.kind) == [.association, .macro])
         #expect(detail.current == nil)
 
-        // 入力欄の側(候補ウィンドウでない口)からの知らせは受けない
+        // 入力欄の側(候補ウィンドウでない接続)からの知らせは受けない
         #expect(service.handle(WireRequest(id: 4, body: .branchLayout(mirrored: true)), from: id).body == .error(code: .malformed))
         #expect(service.handle(WireRequest(id: 5, body: .branchLayout(mirrored: true)), from: window).body == .done)
         press(.left)

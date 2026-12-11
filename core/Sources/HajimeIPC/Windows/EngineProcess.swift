@@ -3,7 +3,7 @@ import WinSDK
 
 /// エンジンのプロセスの扱い(Windows)
 public enum EngineProcess {
-    /// 変換は打鍵ごとに CPU を使い，Zenzai は何本ものスレッドで推論してそろうのを待つ．窓の無いプロセスは Windows に
+    /// 変換は打鍵ごとに CPU を使い，Zenzai は何本ものスレッドで推論してそろうのを待つ．ウィンドウの無いプロセスは Windows に
     /// 省電力(EcoQoS)の扱いを受けやすく，速さの違うコアを混ぜた CPU では遅いコアに回されて 1 キーが延びる．
     /// 省電力の扱いから外し，速さを優先してもらう
     public static func requestFullExecutionSpeed() {

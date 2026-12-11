@@ -57,7 +57,7 @@ ALLOWED_TOKENS: dict[str, tuple[str, ...]] = {
     "macOS の Form(grouped)が中身のまわりに取る余白にそろえる(Form を使わない画面の端をほかのページとそろえる)": (
         "settings.form-margin",
     ),
-    "窓の外の距離(画面の端・入力位置から窓まで，見本の画像の余白)．窓の中の余白ではない": (
+    "ウィンドウの外の距離(画面の端・入力位置からウィンドウまで，見本の画像の余白)．ウィンドウの中の余白ではない": (
         "candidate.screen-margin", "handwriting.anchor-gap", "prediction.gap", "snapshot.margin",
     ),
     "枝の曲線を曲げる幅．余白ではなく線の形": (

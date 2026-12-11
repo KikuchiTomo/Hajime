@@ -199,7 +199,7 @@ targets:
       - path: HajimeUpdater
         excludes:
           - "Info.plist"
-      # 更新の窓に Hajime IME のアイコンを出す(tools/icons/make_app_icon.sh)
+      # 更新のウィンドウに Hajime IME のアイコンを出す(tools/icons/make_app_icon.sh)
       - path: Hajime/Resources/Hajime.icns
         buildPhase: resources
     dependencies:

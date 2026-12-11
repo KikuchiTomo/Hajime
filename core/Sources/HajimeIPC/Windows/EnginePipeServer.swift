@@ -4,7 +4,7 @@ import Foundation
 import HajimeDomain
 
 public enum EnginePipeServer {
-    /// candidateWindowPath は候補ウィンドウの実行ファイル．その接続からだけ手書きの窓で選んだ文字を受ける．
+    /// candidateWindowPath は候補ウィンドウの実行ファイル．その接続からだけ手書きのウィンドウで選んだ文字を受ける．
     /// settingsAppPath は設定の画面の実行ファイル．その接続からだけコマンド(LauncherCommand)の書き換えを受ける
     public static func start(listener: NamedPipeListener, service: EngineService, candidateWindowPath: String, settingsAppPath: String = "") {
         let thread = Thread {

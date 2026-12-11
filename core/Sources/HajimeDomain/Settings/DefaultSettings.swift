@@ -45,6 +45,11 @@ public enum DefaultSettings {
         "sublime_text.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
 
+    /// 入力先の種類の記録(TargetLog)に残す数．新しいものから数える
+    public static let maximumTargetRecords = 8
+    /// 入力先のウィンドウのクラス名として受け取る長さの上限(Windows のクラス名の上限と同じ)
+    public static let maximumWindowClassLength = 256
+
     /// ゲームを見分けて，入力先を移したときに英数のモードにするか(Settings.autoDirectModeInGames)
     public static let autoDirectModeInGames = true
     /// 既知のゲームの実行ファイルの名前(小文字)．入力欄の無いあいだも IME を切らない版があるもの(GameDetector)．
@@ -401,7 +406,7 @@ public enum DefaultSettings {
     public static let settingsFileTaskTimeout = 300.0
     /// 使い方の記録のファイルの大きさの上限．回数だけなので小さい
     public static let maximumUsageFileBytes = 16 * 1024
-    /// 語の意味の注釈(R-08)に出す意味の数(既定)と，選べる範囲．辞書の順に出す．多いと候補の窓が縦に長くなる
+    /// 語の意味の注釈(R-08)に出す意味の数(既定)と，選べる範囲．辞書の順に出す．多いと候補のウィンドウが縦に長くなる
     /// 分岐図で，1 つのまとまりに出す文節の数の上限．文節へ移るキーが 8 つなので，キーがいつも足りる数にする．0 は区切らない
     public static let branchSegmentsPerGroup = 8
     public static let branchSegmentsPerGroupRange = 0...8
@@ -438,7 +443,7 @@ public enum DefaultSettings {
     public static let liveConversionDelayRange = 0.1...1.5
     /// ライブ変換しない読みの長さを選べる範囲(文字)．0 はすべてライブ変換する
     public static let liveConversionSkipLengthRange = 0...10
-    /// 入力中の候補を出さない件数(この件数以下なら窓を出さない)の範囲．0 なら候補があれば出す．上は出せる候補の数の 1 つ手前まで
+    /// 入力中の候補を出さない件数(この件数以下ならウィンドウを出さない)の範囲．0 なら候補があれば出す．上は出せる候補の数の 1 つ手前まで
     public static let suggestionSkipCountRange = 0...(suggestionCount - 1)
     /// 英単語にしない読みの長さを選べる範囲(文字)．0 は長さで区別しない
     public static let englishSkipLengthRange = 0...10
@@ -457,7 +462,7 @@ public enum DefaultSettings {
     public static let correctionTimeoutStep = 1.0
     public static let maximumUserDictionaryReadingLength = 32
     public static let maximumUserDictionaryWordLength = 64
-    /// ユーザー辞書の語のコメントの長さの上限．候補の窓では先頭の userDictionaryCommentShownLength 文字だけを出す
+    /// ユーザー辞書の語のコメントの長さの上限．候補のウィンドウでは先頭の userDictionaryCommentShownLength 文字だけを出す
     public static let maximumUserDictionaryCommentLength = 128
     public static let userDictionaryCommentShownLength = 24
     /// 取り込むユーザー辞書のファイルの大きさの上限
@@ -582,15 +587,15 @@ public enum DefaultSettings {
     public static let handwritingRecognitionDelay = 0.6
     /// 手書きの認識を待つ時間の上限(秒)．超えたら候補を出さずに次の線を待つ
     public static let handwritingRecognitionTimeout = 3.0
-    /// Windows で候補の窓を出しているあいだ，DLL がマウスで押した候補を取りに来る(wake)間隔(秒)
+    /// Windows で候補のウィンドウを出しているあいだ，DLL がマウスで押した候補を取りに来る(wake)間隔(秒)
     public static let candidateClickPollInterval = 0.1
-    /// Windows で手書きの窓を開いているあいだ，DLL が選んだ文字を取りに来る(wake)間隔(秒)
+    /// Windows で手書きのウィンドウを開いているあいだ，DLL が選んだ文字を取りに来る(wake)間隔(秒)
     public static let handwritingPollInterval = 0.15
     /// Windows で打鍵が止まったあと，分岐図の候補を 1 文節ずつ前もって求めるために DLL に来てもらう(wake)間隔(秒)
     public static let latticeWarmingPollInterval = 0.01
     /// 入力中の表示を Zenzai なしで求めたとき，打鍵の合間に Zenzai の変換を求めるまでの間(秒)．Windows では DLL に来てもらう(wake)間隔
     public static let deferredConversionPollInterval = 0.005
-    /// 打鍵が止まったあとの処理(止まったときの表示・分岐図の下見)に使う変換を裏で求めているあいだ，届いたかを確かめる間隔(秒)．
+    /// 打鍵が止まったあとの処理(止まったときの表示・分岐図の先読み)に使う変換を裏で求めているあいだ，届いたかを確かめる間隔(秒)．
     /// 待つあいだメインスレッドは空いていて，次のキーが来ればそちらを先に処理する
     public static let idlePreparationPollInterval = 0.002
     /// 打鍵の合間の Zenzai の変換にかけてよい時間(秒．Windows)．これより長くかかったら，その入力のあいだは打鍵の合間に求めず，
@@ -605,7 +610,7 @@ public enum DefaultSettings {
     /// 入れた入力メソッドが OS の入力ソースから外れていないかを確かめる間隔の下限(秒)．確かめるたびに補助のアプリを起動するので，
     /// 入力先が変わるたびには確かめない
     public static let inputSourceCheckInterval = 60.0
-    /// 手書きの窓から受け取る文字の長さの上限
+    /// 手書きのウィンドウから受け取る文字の長さの上限
     public static let maximumHandwritingTextLength = 16
     /// 最新のリリースのページ．自動で更新できないとき(署名の無い開発版，確かめられない配布物，通信の失敗)にブラウザで開く．
     /// macOS と Windows の配布物は同じリリースに置く
@@ -629,7 +634,7 @@ public enum DefaultSettings {
     public static let updateVerificationTimeout = 120.0
     /// インストールを終えるまでの待ち時間の上限(秒)．管理者のパスワードの入力を待つ時間を含む(macOS)
     public static let updateInstallTimeout = 1800.0
-    /// 更新を勧めるときに出す変更点の長さの上限(文字数)．長いと確かめる窓が画面に収まらない
+    /// 更新を勧めるときに出す変更点の長さの上限(文字数)．長いと確かめるウィンドウが画面に収まらない
     public static let maximumUpdateNotesLength = 1200
 
     // MARK: 絵文字と記号のパレット
@@ -645,7 +650,7 @@ public enum DefaultSettings {
     public static let paletteCellSizeRange = 28.0...64.0
     /// 設定の画面でパレットのマスの大きさを変える刻み(pt)
     public static let paletteCellSizeStep = 2.0
-    /// パレット全体(マス・文字・探す欄・見出し・説明・余白・角丸)に掛ける倍率と，選べる範囲．マスの大きさ・列数・行数で決めた窓にそのまま掛ける
+    /// パレット全体(マス・文字・探す欄・見出し・説明・余白・角丸)に掛ける倍率と，選べる範囲．マスの大きさ・列数・行数で決めたウィンドウにそのまま掛ける
     public static let paletteScale = 1.0
     public static let paletteScaleRange = 0.5...1.5
     /// 設定の画面でパレットの倍率を変える刻み

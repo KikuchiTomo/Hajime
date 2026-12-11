@@ -312,7 +312,7 @@ pub fn hex(red: f32, green: f32, blue: f32) -> String {
     )
 }
 
-/// 赤・緑・青を「#RRGGBB」にする(色を選ぶ窓で選んだ色を書く値)
+/// 赤・緑・青を「#RRGGBB」にする(色を選ぶウィンドウで選んだ色を書く値)
 pub fn hex_of((red, green, blue): (u8, u8, u8)) -> String {
     format!("#{red:02X}{green:02X}{blue:02X}")
 }
@@ -493,7 +493,7 @@ mod tests {
         catalog.fields = vec![THEMES.to_string(), ACTIVE.to_string()];
         let mut model = SettingsModel::load(store, &catalog).unwrap();
 
-        // 色を選ぶ窓で #336699 を選ぶ(actions.rs の After::ChooseColor と同じ値)．保存するまでは書かない
+        // 色を選ぶウィンドウで #336699 を選ぶ(actions.rs の After::ChooseColor と同じ値)．保存するまでは書かない
         let mut draft = entries(model.value(THEMES))[0].value.clone();
         let chosen = Value::String(hex_of(from_colorref(colorref((0x33, 0x66, 0x99)))));
         edit(&mut draft, "customTheme.text", &chosen).unwrap();

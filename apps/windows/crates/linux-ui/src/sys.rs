@@ -1,6 +1,6 @@
 //! cairo・pango・fontconfig・GLib の C の関数の宣言．使うものだけを書く．
 //! 型と引数は各ライブラリのヘッダー(cairo.h・pango/*.h・fontconfig/fontconfig.h・glib-object.h)のとおり
-//! GIO・GDK・GTK の関数は，機能 gtk を外すと宣言もつなぐ先も無くなる(窓を持たずに絵だけを描く Fcitx 5 のアドオンに GTK を読み込ませないため)
+//! GIO・GDK・GTK の関数は，機能 gtk を外すと宣言もつなぐ先も無くなる(ウィンドウを持たずに絵だけを描く Fcitx 5 のアドオンに GTK を読み込ませないため)
 #![allow(unsafe_code, non_camel_case_types, dead_code)]
 
 use std::ffi::{c_char, c_double, c_int, c_uchar, c_uint, c_void};
@@ -439,7 +439,7 @@ pub struct AtkObject {
     _private: [u8; 0],
 }
 
-// ATK は GTK 3 がいつも連れてくる(GTK 3 の読み上げの口)
+// ATK は GTK 3 がいつも連れてくる(GTK 3 の読み上げの API)
 #[cfg(feature = "gtk")]
 #[link(name = "atk-1.0")]
 extern "C" {
@@ -513,7 +513,7 @@ extern "C" {
     pub fn gtk_settings_get_default() -> *mut GtkSettings;
 }
 
-// MARK: - 設定の画面が使うもの(窓・打つ欄・標準の窓・メニュー・絵の読み込み)
+// MARK: - 設定の画面が使うもの(ウィンドウ・打つ欄・標準のウィンドウ・メニュー・絵の読み込み)
 
 #[repr(C)]
 pub struct cairo_pattern_t {
@@ -548,7 +548,7 @@ pub struct GdkRGBA {
     pub blue: c_double,
     pub alpha: c_double,
 }
-/// 窓の大きさの決まり(gdk/gdkwindow.h の GdkGeometry)
+/// ウィンドウの大きさの決まり(gdk/gdkwindow.h の GdkGeometry)
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct GdkGeometry {
@@ -871,7 +871,7 @@ extern "C" {
     );
 }
 
-// MARK: - ポインタの位置(パレットと手書きの窓)
+// MARK: - ポインタの位置(パレットと手書きのウィンドウ)
 
 #[repr(C)]
 pub struct GdkSeat {
@@ -897,7 +897,7 @@ extern "C" {
     );
 }
 
-// MARK: - 手書きの窓(候補の行の端を薄れさせる塗り・枠をつかむときのポインタの形)と，手書き認識(Zinnia)を実行時に読み込む口
+// MARK: - 手書きのウィンドウ(候補の行の端を薄れさせる塗り・枠をつかむときのポインタの形)と，手書き認識(Zinnia)を実行時に読み込む関数
 
 #[repr(C)]
 pub struct GdkCursor {

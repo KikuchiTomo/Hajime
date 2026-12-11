@@ -198,9 +198,9 @@ struct PanelPlacementTests {
         #expect(origin.x == 800)
     }
 
-    @Test("一度上に移ったら，窓が低くなって下に入るようになっても上のまま")
+    @Test("一度上に移ったら，ウィンドウが低くなって下に入るようになっても上のまま")
     func staysAbove() {
-        // 下に 100 しか空いていないので，高さ 150 の窓は上に置く．高さ 80 なら下に入るが，上のまま
+        // 下に 100 しか空いていないので，高さ 150 のウィンドウは上に置く．高さ 80 なら下に入るが，上のまま
         let caret = Rect(x: 100, y: 100, width: 2, height: 20)
         let tall = PanelPlacement.place(caret: caret, size: size, screen: screen, keeping: .below)
         #expect(tall.side == .above)
@@ -217,11 +217,11 @@ struct PanelPlacementTests {
         #expect(PanelPlacement.place(caret: caret, size: Rect(x: 0, y: 0, width: 200, height: 400), screen: screen, keeping: first.side).side == .below)
     }
 
-    @Test("候補を選んでいるあいだは，入力位置の行が数ポイント高くなっても窓を動かさない．1 行ぶん動いたら置き直す")
+    @Test("候補を選んでいるあいだは，入力位置の行が数ポイント高くなってもウィンドウを動かさない．1 行ぶん動いたら置き直す")
     func ignoresSmallLineChange() {
         let caret = Rect(x: 100, y: 500, width: 2, height: 20)
         let first = PanelPlacement.place(caret: caret, size: size, screen: screen, keeping: nil)
-        // 組み立て中の文字が絵文字になり，行の長方形が下へ 5 伸びた: 窓は動かず，覚えている行も前のまま
+        // 組み立て中の文字が絵文字になり，行の長方形が下へ 5 伸びた: ウィンドウは動かず，覚えている行も前のまま
         let taller = Rect(x: 100, y: 495, width: 2, height: 25)
         let second = PanelPlacement.place(caret: taller, size: size, screen: screen, keeping: first.side, holding: first)
         #expect(second.frame == first.frame && second.caret == caret)
@@ -231,7 +231,7 @@ struct PanelPlacementTests {
         let next = Rect(x: 100, y: 480, width: 2, height: 20)
         let third = PanelPlacement.place(caret: next, size: size, screen: screen, keeping: second.side, holding: second)
         #expect(third.frame.y == first.frame.y - 20 && third.caret == next)
-        // 前の窓を渡さなければ，数ポイントの変化でも置き直す
+        // 前のウィンドウを渡さなければ，数ポイントの変化でも置き直す
         #expect(PanelPlacement.place(caret: taller, size: size, screen: screen, keeping: first.side).frame.y == first.frame.y - 5)
     }
 
@@ -241,14 +241,14 @@ struct PanelPlacementTests {
         #expect(PanelPlacement.place(caret: caret, size: size, screen: screen, keeping: .above).side == .below)
     }
 
-    @Test("候補を選んでいるあいだは，上に置いた窓の上の辺を保つ")
+    @Test("候補を選んでいるあいだは，上に置いたウィンドウの上の辺を保つ")
     func holdsTopEdgeAbove() {
-        // 下に 100 しか空いていないので上に置く．窓の上の辺は 120 + 4 + 150 = 274
+        // 下に 100 しか空いていないので上に置く．ウィンドウの上の辺は 120 + 4 + 150 = 274
         let caret = Rect(x: 100, y: 100, width: 2, height: 20)
         let first = PanelPlacement.place(caret: caret, size: size, screen: screen, keeping: nil)
         #expect(first.side == .above)
         #expect(first.frame.maxY == 274)
-        // 低くなっても上の辺は動かず，候補の行は同じ位置に並ぶ(窓の下と入力位置の行のあいだが空く)
+        // 低くなっても上の辺は動かず，候補の行は同じ位置に並ぶ(ウィンドウの下と入力位置の行のあいだが空く)
         let short = PanelPlacement.place(caret: caret, size: Rect(x: 0, y: 0, width: 200, height: 80), screen: screen, keeping: first.side, holding: first)
         #expect(short.frame.maxY == 274)
         #expect(short.frame.y == 194)
@@ -271,7 +271,7 @@ struct PanelPlacementTests {
         #expect(PanelPlacement.place(caret: moved, size: short, screen: screen, keeping: first.side, holding: first).frame.y == moved.maxY + PanelPlacement.gap)
     }
 
-    @Test("下に置いた窓は，保っても保たなくても上の辺が入力位置の行の下にある")
+    @Test("下に置いたウィンドウは，保っても保たなくても上の辺が入力位置の行の下にある")
     func holdingBelowKeepsTopEdge() {
         let caret = Rect(x: 100, y: 500, width: 2, height: 20)
         let first = PanelPlacement.place(caret: caret, size: size, screen: screen, keeping: nil)
@@ -281,7 +281,7 @@ struct PanelPlacementTests {
         #expect(short.frame.maxY == caret.y - PanelPlacement.gap)
     }
 
-    @Test("候補を選んでいるあいだは，右端に寄せた窓の左の辺を保つ")
+    @Test("候補を選んでいるあいだは，右端に寄せたウィンドウの左の辺を保つ")
     func holdsLeftEdgeAtRightEdge() {
         // 右端に寄せて左の辺は 800
         let caret = Rect(x: 950, y: 500, width: 2, height: 20)

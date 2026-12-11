@@ -1,4 +1,4 @@
-//! 手書きの窓を Direct2D で描く．枠(見出しの帯・ボタン・背景)は Windows 11 の色(settings-windows)で，
+//! 手書きのウィンドウを Direct2D で描く．枠(見出しの帯・ボタン・背景)は Windows 11 の色(settings-windows)で，
 //! 書く欄は macOS と同じく候補ウィンドウのテーマの色で描く．1 ドットの線と部品の枠線はデバイスのピクセルにそろえる
 
 use crate::handwriting::chrome::Look;
@@ -35,7 +35,7 @@ pub use windows_core::Result;
 use windows_core::{BOOL, HSTRING};
 use windows_numerics::Vector2;
 
-/// 描き先(窓と，見本の PNG)．Linux では cairo の描き先
+/// 描き先(ウィンドウと，見本の PNG)．Linux では cairo の描き先
 pub type Target = ID2D1RenderTarget;
 
 /// 日本語の UI の書体(Windows 11 の設定アプリと同じ)
@@ -230,7 +230,7 @@ impl Renderer {
     fn target(&mut self, hwnd: HWND, width: u32, height: u32) -> Result<ID2D1HwndRenderTarget> {
         let size = D2D_SIZE_U { width, height };
         if let Some(target) = &self.target {
-            // SAFETY: 描画先は窓と同じだけ生きている
+            // SAFETY: 描画先はウィンドウと同じだけ生きている
             unsafe { target.Resize(&size)? };
             return Ok(target.clone());
         }
@@ -241,7 +241,7 @@ impl Renderer {
             },
             ..Default::default()
         };
-        // SAFETY: hwnd はこの手書きの窓で，描画先より長く生きる
+        // SAFETY: hwnd はこの手書きのウィンドウで，描画先より長く生きる
         let target = unsafe {
             self.d2d.CreateHwndRenderTarget(
                 &properties,
@@ -256,7 +256,7 @@ impl Renderer {
         Ok(target)
     }
 
-    /// 窓の中身を描く．scale は DIP あたりのデバイスのピクセル
+    /// ウィンドウの中身を描く．scale は DIP あたりのデバイスのピクセル
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -281,7 +281,7 @@ impl Renderer {
         result
     }
 
-    /// target に描く(窓と，見本の PNG の両方で使う)．BeginDraw から EndDraw まで行う
+    /// target に描く(ウィンドウと，見本の PNG の両方で使う)．BeginDraw から EndDraw まで行う
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
         &self,
@@ -333,7 +333,7 @@ impl Painter<'_> {
     fn paint(&self, layout: &Layout, ink: &Ink, state: State<'_>) {
         let palette = &self.chrome.palette;
         let look = |control: Control, enabled: bool| state.look(control, enabled);
-        // 見出しの帯: 題と閉じるボタン(Windows 11 のツールの窓のタイトルバー)
+        // 見出しの帯: 題と閉じるボタン(Windows 11 のツールのウィンドウのタイトルバー)
         let title = Frame::new(
             size::CANVAS_PADDING,
             0.0,

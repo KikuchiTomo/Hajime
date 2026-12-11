@@ -1,6 +1,6 @@
 import AppKit
 
-/// 確認・ダウンロード・検証・インストールのあいだに出す小さな窓．文と進み具合と，取りやめのボタン
+/// 確認・ダウンロード・検証・インストールのあいだに出す小さなウィンドウ．文と進み具合と，取りやめのボタン
 @MainActor
 final class ProgressWindow {
     private let window: NSPanel

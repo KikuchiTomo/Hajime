@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! カスタムテーマを編集する画面(macOS の CustomThemeEditor のシート)．設定の窓のページの場所に重ねて開く．
+//! カスタムテーマを編集する画面(macOS の CustomThemeEditor のシート)．設定のウィンドウのページの場所に重ねて開く．
 //! 分岐図の見本を上に留め，名前・読みやすさ・色・形をその下で送り(pages::theme_editor の行をページと同じ部品で描く)，
 //! 複製・キャンセル・保存のボタンを下に留める．開いているあいだは左の一覧と検索を使えなくする(ほかのページに移らない)．
 //! 値はテーマの下書きに書き，「保存」を押したときだけ設定のファイルに書く(キャンセルすれば元のまま)
@@ -29,7 +29,7 @@ pub struct ThemeEditor {
     pub return_scroll: f32,
 }
 
-/// 編集の画面の置き場所(窓の中のタイトルバーの下の座標，DIP)
+/// 編集の画面の置き場所(ウィンドウの中のタイトルバーの下の座標，DIP)
 #[derive(Debug, Clone, PartialEq)]
 pub struct SheetLayout {
     /// 上に留める見本の帯
@@ -65,7 +65,7 @@ impl Metrics for Widths<'_> {
 }
 
 impl SheetLayout {
-    /// left・width はページの場所，height は窓の高さ(タイトルバーの下)．natural は見本を描いた大きさ
+    /// left・width はページの場所，height はウィンドウの高さ(タイトルバーの下)．natural は見本を描いた大きさ
     pub fn new(
         (left, width, height): (f32, f32, f32),
         natural: Option<(f32, f32)>,
@@ -75,7 +75,7 @@ impl SheetLayout {
         let padding = size_settings::PREVIEW_PADDING;
         let inner = (width - padding * 2.0).max(0.0);
         // 見本は描いた大きさで置き，幅が足りなければ縮める(外観のページの見本と同じ)．
-        // 窓が低くて見本が窓の半分より高くなるときは，見本ごと縮めて下の欄を残す
+        // ウィンドウが低くて見本がウィンドウの半分より高くなるときは，見本ごと縮めて下の欄を残す
         let shown = natural.map_or(0.0, |natural| layout::preview_height(natural, inner));
         let limit = (height / 2.0 - padding * 2.0).max(0.0);
         let preview_height = shown.min(limit);

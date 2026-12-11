@@ -148,8 +148,8 @@ enum OperationEvaluation {
     }
 
     /// 読みを打つキー．かなはローマ字に，記号はその記号になるキー(「（」は「(」，「…」は「z.」)に，ほかの字はそのまま打つ．
-    /// 「ん」は「xn」で打つ(「nn」のあとの母音は「んな」行にも読まれるため)．ローマ字で打てない並びがあれば nil
-    static func typingKeys(for reading: String) -> [KeyEvent]? {
+    /// 「ん」は「xn」で打つ(「nn」のあとの母音は「んな」行にも読まれるため)．nasal に「nn」を渡すと「nn」で打つ．ローマ字で打てない並びがあれば nil
+    static func typingKeys(for reading: String, nasal: String = "xn") -> [KeyEvent]? {
         var keys: [KeyEvent] = []
         var run = ""
         func flush() -> Bool {
@@ -165,7 +165,7 @@ enum OperationEvaluation {
                 continue
             }
             guard flush() else { return nil }
-            let typed = character == "ん" ? "xn" : symbolKeys[character] ?? String(character)
+            let typed = character == "ん" ? nasal : symbolKeys[character] ?? String(character)
             keys += typed.map { KeyEvent(.character($0)) }
         }
         return flush() ? keys : nil
@@ -195,7 +195,7 @@ enum OperationEvaluation {
             settings.candidateReranking = reranking
             // 打つたびに変換すると遅いので，ライブ変換を切って打つ．Space の変換は読み全体から求めるので結果は変わらない
             settings.liveConversion = live
-            // 打っている間の変換(入力中の候補の窓)も出さない．打っている間に Zenzai を使うかはそのときの処理の速さで決まり，
+            // 打っている間の変換(入力中の候補のウィンドウ)も出さない．打っている間に Zenzai を使うかはそのときの処理の速さで決まり，
             // それによって Space の変換の結果まで変わるので，マシンの負荷で数が揺れる
             settings.suggestionDisplay = .off
             let store = StaticSettings(settings)
@@ -206,6 +206,14 @@ enum OperationEvaluation {
                                                   englishTerms: terms)
             session = InputSession(converter: converter, lexicon: lexicon, settings: store, scorer: engineSession, fusing: engineSession)
             context = InputContext(precedingText: leftContext)
+        }
+
+        /// 打ち終えたセッションの続きを押す(--evaluate-typing)．marked はそのセッションで今出ている組み立て中の文字
+        init(session: InputSession, converter: SupplementedConverter, marked: MarkedText) {
+            self.session = session
+            self.converter = converter
+            self.marked = marked
+            context = InputContext()
         }
 
         /// - Parameter follows: キーのあとに続く処理(候補を求める・並べ替える)も済ませるか．済ませなければ，キーを押した直後に見えるもの

@@ -1,7 +1,7 @@
-//! エンジンに来てもらう(wake)・遅れた返事を反映するための時計．入力先のアプリのスレッドごとに，見えないメッセージ専用の窓を 1 つ持ち，
-//! その窓に時計を付ける．同じ窓で，キーの処理を終えてから行うこと(入力メニューを出す)も受け持つ．
+//! エンジンに来てもらう(wake)・遅れた返事を反映するための時計．入力先のアプリのスレッドごとに，見えないメッセージ専用のウィンドウを 1 つ持ち，
+//! そのウィンドウに時計を付ける．同じウィンドウで，キーの処理を終えてから行うこと(入力メニューを出す)も受け持つ．
 //!
-//! 窓の無い時計(SetTimer(None, …))の知らせは宛先の窓を持たないので，アプリのメッセージの処理によっては配られない
+//! ウィンドウの無い時計(SetTimer(None, …))の知らせは宛先のウィンドウを持たないので，アプリのメッセージの処理によっては配られない
 //! (WinUI などのアプリ)．配られないと，Space の変換の遅れた返事・打鍵が止まったときの変換・打ち間違いの見直しが画面に出ない
 
 use super::ids::SERVICE_NAME;
@@ -15,11 +15,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows_core::{w, PCWSTR};
 
 const CLASS: PCWSTR = w!("hajime.tsf.timer");
-/// 時計の番号(窓ごとに 1 つだけ使う)
+/// 時計の番号(ウィンドウごとに 1 つだけ使う)
 const TIMER_ID: usize = 1;
 /// GetModuleHandleExW の FROM_ADDRESS | UNCHANGED_REFCOUNT
 const FROM_ADDRESS: u32 = 0x4 | 0x2;
-/// 今の知らせ(キーの処理)を終えてから行うことの知らせ(この窓だけが受ける)
+/// 今の知らせ(キーの処理)を終えてから行うことの知らせ(このウィンドウだけが受ける)
 const WM_DEFERRED: u32 = WM_APP + 1;
 
 thread_local! {
@@ -34,7 +34,7 @@ thread_local! {
 pub fn schedule(milliseconds: u32, handler: fn()) {
     let Some(window) = window() else { return };
     HANDLER.with(|cell| cell.set(Some(handler)));
-    // SAFETY: このスレッドで作った窓に付ける．同じ番号で頼み直すと前の時計を置き換える
+    // SAFETY: このスレッドで作ったウィンドウに付ける．同じ番号で頼み直すと前の時計を置き換える
     unsafe { SetTimer(Some(window), TIMER_ID, milliseconds.max(1), None) };
 }
 
@@ -43,28 +43,28 @@ pub fn schedule(milliseconds: u32, handler: fn()) {
 pub fn defer(handler: fn()) {
     let Some(window) = window() else { return };
     DEFERRED.with(|cell| cell.set(Some(handler)));
-    // SAFETY: このスレッドで作った窓に，この窓だけが使う知らせを置く(引数は使わない)
+    // SAFETY: このスレッドで作ったウィンドウに，このウィンドウだけが使う知らせを置く(引数は使わない)
     let _ = unsafe { PostMessageW(Some(window), WM_DEFERRED, WPARAM(0), LPARAM(0)) };
 }
 
 pub fn cancel() {
     if let Some(window) = WINDOW.with(Cell::get) {
-        // SAFETY: このスレッドで作った窓
+        // SAFETY: このスレッドで作ったウィンドウ
         let _ = unsafe { KillTimer(Some(window), TIMER_ID) };
     }
 }
 
-/// 窓を消す(文字入力のサービスがこのスレッドで止まるとき)
+/// ウィンドウを消す(文字入力のサービスがこのスレッドで止まるとき)
 pub fn close() {
     if let Some(window) = WINDOW.with(Cell::take) {
-        // SAFETY: このスレッドで作った窓．時計も一緒に消える
+        // SAFETY: このスレッドで作ったウィンドウ．時計も一緒に消える
         let _ = unsafe { DestroyWindow(window) };
     }
     HANDLER.with(|cell| cell.set(None));
     DEFERRED.with(|cell| cell.set(None));
 }
 
-/// このスレッドの窓．無ければ作る
+/// このスレッドのウィンドウ．無ければ作る
 fn window() -> Option<HWND> {
     if let Some(window) = WINDOW.with(Cell::get) {
         return Some(window);
@@ -82,7 +82,7 @@ fn window() -> Option<HWND> {
     };
     // SAFETY: class はこの呼び出しのあいだ生きている．登録済みなら失敗するだけで，作るのには使える
     unsafe { RegisterClassExW(&class) };
-    // SAFETY: 登録した種類で，メッセージ専用の窓(見えない・前に出ない)を作る
+    // SAFETY: 登録した種類で，メッセージ専用のウィンドウ(見えない・前に出ない)を作る
     let window = unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE::default(),
@@ -112,7 +112,7 @@ unsafe extern "system" fn procedure(
 ) -> LRESULT {
     if message == WM_TIMER && wparam.0 == TIMER_ID {
         let _ = std::panic::catch_unwind(|| {
-            // SAFETY: このスレッドの窓の時計．一度だけ鳴らす
+            // SAFETY: このスレッドのウィンドウの時計．一度だけ鳴らす
             let _ = unsafe { KillTimer(Some(window), TIMER_ID) };
             if let Some(handler) = HANDLER.with(Cell::get) {
                 handler();

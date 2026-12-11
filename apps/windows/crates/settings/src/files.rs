@@ -21,7 +21,7 @@ pub enum FileTask {
     ExportRuleList(RuleList),
 }
 
-/// ファイルを選ぶ窓に出す種類(名前と，「;」で区切った拡張子の型)
+/// ファイルを選ぶウィンドウに出す種類(名前と，「;」で区切った拡張子の型)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileFilter {
     pub name: &'static str,
@@ -56,7 +56,7 @@ const CSV: FileFilter = FileFilter {
 };
 
 impl FileTask {
-    /// 読み込む(開く窓)なら true，書き出す(保存の窓)なら false
+    /// 読み込む(開くウィンドウ)なら true，書き出す(保存のウィンドウ)なら false
     pub fn is_import(self) -> bool {
         matches!(
             self,

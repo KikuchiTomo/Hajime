@@ -478,7 +478,7 @@ struct KeymapScenarioTests {
         #expect(harness.panel?.note?.text == "修正　⌃N 元に戻す")
     }
 
-    @Test("R-17: 入力中の候補の窓の案内は，選び始めるキーを表で変えるとそのキーを出し，キーの案内を出さない設定では出さない")
+    @Test("R-17: 入力中の候補のウィンドウの案内は，選び始めるキーを表で変えるとそのキーを出し，キーの案内を出さない設定では出さない")
     func suggestionNoteFollowsKeymap() {
         let converter = FakeConverter(["あぴ": [("あぴ", nil), ("アピ", nil)]])
         converter.predictionTexts["あぴ"] = ["アピール"]

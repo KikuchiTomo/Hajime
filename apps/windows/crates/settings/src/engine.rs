@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! エンジン(hajime-engine-host)への頼みを，設定の読み書きの口(SettingsStore)と操作(学習の消去・統計)にする．
+//! エンジン(hajime-engine-host)への頼みを，設定の読み書きのインターフェース(SettingsStore)と操作(学習の消去・統計)にする．
 //! パイプでの受け渡しは Engine の実装(app)が受け持ち，ここは要求と応答の形だけを扱う
 
 use crate::files::FileTask;
@@ -40,7 +40,7 @@ pub enum NoReply {
     Closed,
 }
 
-/// 要求を 1 つ送って応答を待つ口．応答が無い(つながらない・時間切れ)ときは None
+/// 要求を 1 つ送って応答を待つインターフェース．応答が無い(つながらない・時間切れ)ときは None
 pub trait Engine {
     fn request(&self, body: RequestBody) -> Option<ResponseBody>;
 
@@ -128,7 +128,7 @@ impl<E: Engine> EngineStore<E> {
         }
     }
 
-    /// ファイルを読み込む・書き出す(path は利用者が窓で選んだ場所)
+    /// ファイルを読み込む・書き出す(path は利用者がウィンドウで選んだ場所)
     pub fn run_file(&self, task: FileTask, path: String) -> Result<FileOutcome, StoreError> {
         match self.engine.request_file(task.request(path)) {
             None => Err(StoreError::Unavailable),

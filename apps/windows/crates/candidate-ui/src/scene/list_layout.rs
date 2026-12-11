@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 候補の一覧の窓の区画の配置(core の CandidateListLayout と同じ決め方)．
+//! 候補の一覧のウィンドウの区画の配置(core の CandidateListLayout と同じ決め方)．
 //! 上から，文字種の行(連想の一覧では見出しの行)・候補・語の意味のカード・足元．
 //!
 //! 角丸のテーマ(Rounded)
@@ -12,7 +12,7 @@
 //! - 候補の行はベベルの内側いっぱいに置く(余白を空けない)．区画と区画は 1 ドットの線で区切る
 //! - カードは枠を描かない区画にし，一覧とのあいだに線を引く(候補の右は縦の線，候補の下は横の線)．中の余白はカードの側が持つ
 //!
-//! 座標は窓の左上が原点で，下が y の正
+//! 座標はウィンドウの左上が原点で，下が y の正
 
 use super::Frame;
 use tokens::size::{candidate, glass};
@@ -25,10 +25,10 @@ pub(super) enum Style {
     Bevel,
 }
 
-/// 候補の下に出す語の意味(候補の右に出す設定では窓の外の吹き出しに出すので，窓の区画には入らない)
+/// 候補の下に出す語の意味(候補の右に出す設定ではウィンドウの外の吹き出しに出すので，ウィンドウの区画には入らない)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Card {
-    /// 幅は窓の中身の幅の下限(below_card_width)で，語の意味は窓の中身の幅いっぱいに置く
+    /// 幅はウィンドウの中身の幅の下限(below_card_width)で，語の意味はウィンドウの中身の幅いっぱいに置く
     Below { width: f32, height: f32 },
 }
 
@@ -93,10 +93,10 @@ impl Metrics {
 /// 置いた区画
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ListLayout {
-    /// 窓の大きさ(desk の影を含む)
+    /// ウィンドウの大きさ(desk の影を含む)
     pub width: f32,
     pub height: f32,
-    /// 窓の枠(影を除く)
+    /// ウィンドウの枠(影を除く)
     pub body: Frame,
     /// 枠線と余白の内側
     pub content: Frame,
@@ -114,14 +114,14 @@ pub(super) struct ListLayout {
     pub footer: Frame,
 }
 
-/// 候補の下のカードの幅(窓の中身の幅)．list_width は候補の列，footer_width は足元の中身，minimum はカードの幅の下限
+/// 候補の下のカードの幅(ウィンドウの中身の幅)．list_width は候補の列，footer_width は足元の中身，minimum はカードの幅の下限
 pub(super) fn below_card_width(list_width: f32, footer_width: f32, minimum: f32) -> f32 {
     list_width.max(footer_width).max(minimum)
 }
 
 /// list_width は候補の列(行の背景)の幅，footer_width は足元の中身の幅．
-/// maximum_width は窓の幅の上限で，超えるときは候補の列を狭める(長い候補は描く側が末尾を省く)．
-/// size は窓の大きさ(影を含む)を外から決めるとき(Look::size)．幅は候補の列で吸収し，区画は上から積む．
+/// maximum_width はウィンドウの幅の上限で，超えるときは候補の列を狭める(長い候補は描く側が末尾を省く)．
+/// size はウィンドウの大きさ(影を含む)を外から決めるとき(Look::size)．幅は候補の列で吸収し，区画は上から積む．
 /// has_footer が偽なら足元の行と区切りの線を置かない(設定の画面の見本．区画は候補の列の下の端の高さ 0)
 #[allow(clippy::too_many_arguments)]
 pub(super) fn place(

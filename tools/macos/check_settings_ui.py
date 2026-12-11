@@ -64,7 +64,7 @@ class UIError(Exception):
     pass
 
 
-# 操作する開発版のプロセスの番号．ほかの人が同時に開発版を動かしても，そちらの窓を操作しない
+# 操作する開発版のプロセスの番号．ほかの人が同時に開発版を動かしても，そちらのウィンドウを操作しない
 TARGET_PID: int | None = None
 
 
@@ -77,7 +77,7 @@ def ui(*arguments: str, timeout: float = 120) -> str:
             raise UIError(f"System Events の操作({arguments[0]})が {timeout:.0f} 秒で終わらない") from None
         if result.returncode == 0:
             return result.stdout.rstrip("\n")
-        # 窓や部品を引く途中で画面が描き直されると，参照が一時的に使えなくなる(-1728・-1719)．部品を探す段階の誤りなので 1 回だけやり直す
+        # ウィンドウや部品を引く途中で画面が描き直されると，参照が一時的に使えなくなる(-1728・-1719)．部品を探す段階の誤りなので 1 回だけやり直す
         if attempt == 1 and ("(-1728)" in result.stderr or "(-1719)" in result.stderr):
             time.sleep(1)
             continue

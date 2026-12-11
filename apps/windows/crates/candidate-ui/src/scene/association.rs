@@ -59,7 +59,7 @@ pub fn draw(painter: &mut Painter, heading: &AssociationHeading, row: Frame) {
     }
 }
 
-/// 窓の幅を決めるほど長い説明の見出しと，その説明の右の端から位置の左の端までの空き(一覧と分岐図のテスト)
+/// ウィンドウの幅を決めるほど長い説明の見出しと，その説明の右の端から位置の左の端までの空き(一覧と分岐図のテスト)
 #[cfg(test)]
 pub(super) mod testing {
     use super::super::Scene;

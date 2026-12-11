@@ -2,7 +2,7 @@ import AppKit
 import HajimeApplication
 import SwiftUI
 
-/// 初期設定の窓．まだ済んでいなければ起動したときに 1 回だけ開き，設定の画面の「情報」からも開き直せる
+/// 初期設定のウィンドウ．まだ済んでいなければ起動したときに 1 回だけ開き，設定の画面の「情報」からも開き直せる
 @MainActor
 final class OnboardingWindowController {
     /// 済んだかどうかを記録するキー(利用者ごとの UserDefaults)
@@ -41,14 +41,14 @@ final class OnboardingWindowController {
         window?.close()
     }
 
-    /// 窓の中身．窓の大きさは変えない(画面の中身の大きさに合わせて窓が伸びないようにする)
+    /// ウィンドウの中身．ウィンドウの大きさは変えない(画面の中身の大きさに合わせてウィンドウが伸びないようにする)
     static func makeContent(model: OnboardingModel) -> NSView {
         let hosting = NSHostingView(rootView: OnboardingView(model: model))
         hosting.sizingOptions = []
         return hosting
     }
 
-    /// 初期設定の窓を作る．書き出し(デバッグビルド)でも同じ窓を使う
+    /// 初期設定のウィンドウを作る．書き出し(デバッグビルド)でも同じウィンドウを使う
     static func makeWindow() -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: OnboardingView.size),

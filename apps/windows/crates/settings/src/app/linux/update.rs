@@ -9,12 +9,12 @@ use super::ffi::{self, Window};
 use super::window::{with_app, App};
 use crate::strings::{linux, update as text};
 
-/// 尋ねる窓を，窓の手続きを返してから出すための知らせ
+/// 尋ねるウィンドウを，ウィンドウの手続きを返してから出すための知らせ
 pub(super) const WM_UPDATE: u32 = WM_APP + 25;
 
 #[derive(Default)]
 pub struct Updater {
-    /// 尋ねる窓を出している(続けて押しても，窓を重ねない)
+    /// 尋ねるウィンドウを出している(続けて押しても，ウィンドウを重ねない)
     asking: bool,
 }
 
@@ -25,7 +25,7 @@ impl Updater {
     }
 }
 
-/// 「更新を確認」を押した．尋ねる窓は状態を借りずに出すので，知らせを置いて手続きを返す
+/// 「更新を確認」を押した．尋ねるウィンドウは状態を借りずに出すので，知らせを置いて手続きを返す
 pub(super) fn start_check(app: &mut App) {
     if std::mem::replace(&mut app.update.asking, true) {
         return;

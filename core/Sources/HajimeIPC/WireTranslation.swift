@@ -54,6 +54,15 @@ extension InputContext {
     }
 }
 
+extension TargetRecord {
+    /// DLL が知らせた入力先の種類．受け取れないクラス名(長すぎる・制御文字を含む)は捨てる
+    public init(_ wire: WireTargetInfo, application: String?) {
+        self.init(application: application, windowClass: wire.windowClass.flatMap { TargetRecord.isValidWindowClass($0) ? $0 : nil },
+                  hasContext: wire.hasContext, keyboardDisabled: wire.keyboardDisabled, emptyContext: wire.emptyContext,
+                  dynamicFlags: wire.dynamicFlags, staticFlags: wire.staticFlags, activeFlags: wire.activeFlags)
+    }
+}
+
 extension WireCustomTheme {
     /// 保存したカスタムテーマを候補ウィンドウに渡す形にする．元のテーマは名前(ThemePreference の値)で渡す
     public init(_ theme: CustomTheme) {
@@ -419,7 +428,7 @@ public struct RoutedActions: Sendable, Equatable {
         self.host = host
     }
 
-    /// composition は組み立て中の文字全体の位置(予測の窓を置く基準)．知らせない DLL では nil．
+    /// composition は組み立て中の文字全体の位置(予測のウィンドウを置く基準)．知らせない DLL では nil．
     /// hints と listHints は分岐図と一覧の足元のキーの案内(FooterHints)．paletteCellSize は設定のパレットのマスの大きさ，paletteScale は倍率(パレットを出すときに添える)
     public init(_ actions: [ClientAction], anchor: WireRect?, composition: WireRect? = nil, hints: (LatticePanel) -> [WireKeyHint] = { _ in [] },
                 listHints: (CandidatePanel) -> [WireKeyHint] = { _ in [] }, placedHints: (LatticePanel) -> WireBranchHints? = { _ in nil },
@@ -450,10 +459,10 @@ public struct RoutedActions: Sendable, Equatable {
             case .showNote(let note):
                 ui.append(.showNote(note: WireNote(note), anchor: anchor))
             case .showPrediction(let prediction):
-                // 予測の窓は組み立て中の文字の右に置く．組み立て中の文字の位置を知らせない古い DLL では，候補の窓と同じ基準を使う
+                // 予測のウィンドウは組み立て中の文字の右に置く．組み立て中の文字の位置を知らせない古い DLL では，候補のウィンドウと同じ基準を使う
                 ui.append(.showPrediction(prediction: prediction.map(WirePrediction.init), anchor: composition ?? anchor))
             case .showReading(let reading):
-                // 読みの窓は組み立て中の文字の行の上に，頭をそろえて置く．組み立て中の文字の位置を知らせない DLL では，候補の窓と同じ基準を使う
+                // 読みのウィンドウは組み立て中の文字の行の上に，頭をそろえて置く．組み立て中の文字の位置を知らせない DLL では，候補のウィンドウと同じ基準を使う
                 ui.append(.showReading(reading: reading, anchor: composition ?? anchor))
             case .selectInputStyle(let style):
                 host.append(.selectInputStyle(style))
@@ -488,8 +497,8 @@ public struct RoutedActions: Sendable, Equatable {
                 host.append(.runCommand(command))
             }
         }
-        // 候補の窓は 1 つで，モードの表示は一覧や分岐図と同じ窓に出す．一覧か分岐図を出したままモードを切り替えたとき
-        // (文節を打ち直しているあいだの かな・英数 の切り替え)は，モードの表示で一覧や分岐図を消さない(macOS はモードの表示が別の窓)
+        // 候補のウィンドウは 1 つで，モードの表示は一覧や分岐図と同じウィンドウに出す．一覧か分岐図を出したままモードを切り替えたとき
+        // (文節を打ち直しているあいだの かな・英数 の切り替え)は，モードの表示で一覧や分岐図を消さない(macOS はモードの表示が別のウィンドウ)
         var panelShown = false
         ui = ui.filter { command in
             switch command {
@@ -500,7 +509,7 @@ public struct RoutedActions: Sendable, Equatable {
             }
             return true
         }
-        // 候補の窓を組み立て中の文字の途中(今打っている文節・選んでいる文節)にそろえるときは，その位置を組み立て中の文字の
+        // 候補のウィンドウを組み立て中の文字の途中(今打っている文節・選んでいる文節)にそろえるときは，その位置を組み立て中の文字の
         // 書き換えに添える．画面の上の位置は入力先のアプリにしか分からないので，DLL がその字の位置を求めて送り直す(macOS は panelAnchor)
         let panelAnchor = actions.lazy.compactMap { action -> Int? in
             if case .showCandidates(let panel) = action { return panel.anchor }

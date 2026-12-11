@@ -5,7 +5,7 @@ import HajimeTestSupport
 import Testing
 
 /// 読みで引いた絵文字を変換したときの候補に足す(設定の「文節を絵文字に変換」「語を絵文字に変換」)．第 1 候補にはせず，
-/// 分岐図の見えている枝と一覧の 1 ページ目に入る位置にまとめて置く(EmojiPlacement)．打っているあいだの表示と入力中の候補の窓には出さない
+/// 分岐図の見えている枝と一覧の 1 ページ目に入る位置にまとめて置く(EmojiPlacement)．打っているあいだの表示と入力中の候補のウィンドウには出さない
 @MainActor
 @Suite("絵文字の候補")
 struct EmojiCandidateScenarioTests {
@@ -102,7 +102,7 @@ struct EmojiCandidateScenarioTests {
         #expect(!entries.contains("😸"))
     }
 
-    @Test("入力中の候補の窓には出さず，Space で変換したあとの候補には 4 番目から出す")
+    @Test("入力中の候補のウィンドウには出さず，Space で変換したあとの候補には 4 番目から出す")
     func suggestionWindowHasNoEmoji() {
         let harness = harness(settings { $0.liveConversion = false; $0.emojiCandidatePosition = DefaultSettings.emojiCandidatePosition })
         harness.type("neko")
@@ -112,7 +112,7 @@ struct EmojiCandidateScenarioTests {
         #expect(harness.focusedAlternatives?.firstIndex(of: "🐈") == DefaultSettings.emojiCandidatePosition - 1)
     }
 
-    @Test("最後の文節の入力中の候補の窓にも，語を絵文字にした候補を出さない")
+    @Test("最後の文節の入力中の候補のウィンドウにも，語を絵文字にした候補を出さない")
     func suggestionWindowForLastClause() {
         let harness = harness(settings { $0.liveConversion = false }, converter: sentenceConverter())
         harness.type("shiroinekoga")
@@ -157,7 +157,7 @@ struct EmojiCandidateScenarioTests {
         #expect(selected?.homophone == nil)
     }
 
-    @Test("一覧と入力中の候補の窓でも，絵文字の候補の横に名前を添える", arguments: [CandidatePresentation.segmentList, .list])
+    @Test("一覧と入力中の候補のウィンドウでも，絵文字の候補の横に名前を添える", arguments: [CandidatePresentation.segmentList, .list])
     func namesInLists(presentation: CandidatePresentation) {
         let harness = harness(settings { $0.candidatePresentation = presentation })
         harness.type("neko")

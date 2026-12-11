@@ -1,10 +1,10 @@
 import AppKit
 import HajimeApplication
 
-/// パレットの窓の動き(R-26)．core が添えた PalettePanel.Motion から，滑る印・送る中身・弾む部品の動きを作り，
+/// パレットのウィンドウの動き(R-26)．core が添えた PalettePanel.Motion から，滑る印・送る中身・弾む部品の動きを作り，
 /// 時刻ごとの途中の位置と濃さを返す．時刻は CACurrentMediaTime の秒．
 ///
-/// 動いているあいだは PaletteView が画面のリフレッシュごとに，動いている部品の範囲だけを描き直す(窓全体は描き直さない)
+/// 動いているあいだは PaletteView が画面のリフレッシュごとに，動いている部品の範囲だけを描き直す(ウィンドウ全体は描き直さない)
 struct PaletteMotionState {
     /// 印が from から今の位置へ滑る動き
     struct Slide {

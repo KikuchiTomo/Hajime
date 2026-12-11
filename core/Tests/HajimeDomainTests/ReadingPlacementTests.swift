@@ -1,7 +1,7 @@
 import HajimeDomain
 import Testing
 
-@Suite("読みの窓の位置")
+@Suite("読みのウィンドウの位置")
 struct ReadingPlacementTests {
     private static let screen = Rect(x: 0, y: 0, width: 1000, height: 800)
     private static let size = Rect(x: 0, y: 0, width: 160, height: 22)
@@ -27,7 +27,7 @@ struct ReadingPlacementTests {
         #expect(origin.y == line.maxY + Self.gap)
     }
 
-    @Test("候補の窓が行の下にあるときは，そのまま行の上に置く")
+    @Test("候補のウィンドウが行の下にあるときは，そのまま行の上に置く")
     func candidatesBelow() throws {
         let line = Rect(x: 300, y: 400, width: 120, height: 20)
         let candidates = Rect(x: 300, y: 196, width: 240, height: 200)
@@ -35,7 +35,7 @@ struct ReadingPlacementTests {
         #expect(origin.y == line.maxY + Self.gap)
     }
 
-    @Test("候補の窓を行の上に出しているときは，空いている行の下に置く")
+    @Test("候補のウィンドウを行の上に出しているときは，空いている行の下に置く")
     func candidatesAbove() throws {
         let line = Rect(x: 300, y: 60, width: 120, height: 20)
         let candidates = Rect(x: 300, y: 84, width: 240, height: 200)
@@ -44,7 +44,7 @@ struct ReadingPlacementTests {
         #expect(!Self.overlaps(try #require(Self.frame(origin)), candidates))
     }
 
-    @Test("行の上にモード表示があり，行の下に候補の窓があるときは，モード表示のさらに上に置く")
+    @Test("行の上にモード表示があり，行の下に候補のウィンドウがあるときは，モード表示のさらに上に置く")
     func stacksAboveIndicator() throws {
         let line = Rect(x: 300, y: 400, width: 120, height: 20)
         let indicator = Rect(x: 300, y: 424, width: 32, height: 32)
@@ -53,7 +53,7 @@ struct ReadingPlacementTests {
         #expect(origin.y == indicator.maxY + Self.gap)
     }
 
-    @Test("画面の上に入らないときは行の下に置き，下の窓があればそのさらに下に置く")
+    @Test("画面の上に入らないときは行の下に置き，下のウィンドウがあればそのさらに下に置く")
     func noRoomAbove() throws {
         let line = Rect(x: 300, y: 780, width: 120, height: 20)
         #expect(try #require(Self.origin(line: line)).y == line.y - Self.gap - Self.size.height)
@@ -72,7 +72,7 @@ struct ReadingPlacementTests {
         #expect(left.x == Self.screen.x)
     }
 
-    @Test("どの置き方でも，ほかの窓にも行にも重ならず，画面の中に収まる．置けなければ出さない")
+    @Test("どの置き方でも，ほかのウィンドウにも行にも重ならず，画面の中に収まる．置けなければ出さない")
     func neverOverlaps() throws {
         for lineY in stride(from: 0.0, through: 780.0, by: 20.0) {
             for lineX in [0.0, 300.0, 900.0] {
@@ -97,7 +97,7 @@ struct ReadingPlacementTests {
         let line = Rect(x: 300, y: 390, width: 120, height: 20)
         let occupied = [Rect(x: 0, y: 414, width: 1000, height: 386), Rect(x: 0, y: 0, width: 1000, height: 386)]
         #expect(Self.origin(line: line, occupied: occupied) == nil)
-        // 画面より大きい窓は出さない
+        // 画面より大きいウィンドウは出さない
         #expect(Self.origin(line: line, size: Rect(x: 0, y: 0, width: 1200, height: 22)) == nil)
     }
 }

@@ -27,20 +27,20 @@ public enum ClientAction: Sendable, Equatable {
     case openMenu
     /// ライブ変換を切り替える(設定に保存する)
     case toggleLiveConversion
-    /// 手書きで文字を探す窓を出す(R-14)．選んだ文字は commit と同じく入力先に入れる
+    /// 手書きで文字を探すウィンドウを出す(R-14)．選んだ文字は commit と同じく入力先に入れる
     case showHandwriting
-    /// 絵文字と記号のパレットを出す(出していれば中身を替える．R-26)．窓はフォーカスを奪わず，キーは InputSession が受ける
+    /// 絵文字と記号のパレットを出す(出していれば中身を替える．R-26)．ウィンドウはフォーカスを奪わず，キーは InputSession が受ける
     case showPalette(PalettePanel)
     /// パレットを閉じる
     case hidePalette
     /// 入力位置の近くに短い案内を出す(打ち間違いを直したこと・「もしかして」)．hideCandidates で一緒に消える
     case showNote(Note)
-    /// 組み立て中の文字のすぐ右に，打っている語句に続く予測を出す．変換の候補の窓とは別の小さな窓．nil なら消す．
-    /// 候補の窓を出す・消す操作(showCandidates・showLattice・hideCandidates)では消えない．InputSession は予測が変わったときだけ送り，
+    /// 組み立て中の文字のすぐ右に，打っている語句に続く予測を出す．変換の候補のウィンドウとは別の小さなウィンドウ．nil なら消す．
+    /// 候補のウィンドウを出す・消す操作(showCandidates・showLattice・hideCandidates)では消えない．InputSession は予測が変わったときだけ送り，
     /// 打ち終わったときと分岐図・一覧で選び始めたときに nil を送る
     case showPrediction(Prediction?)
-    /// 組み立て中の文字の読みを，入力位置の近くの小さな窓にひらがなで出す(R-31)．nil なら消す．
-    /// 候補の窓を出す・消す操作(showCandidates・showLattice・hideCandidates)では消えない．InputSession は読みが変わったときだけ送り，
+    /// 組み立て中の文字の読みを，入力位置の近くの小さなウィンドウにひらがなで出す(R-31)．nil なら消す．
+    /// 候補のウィンドウを出す・消す操作(showCandidates・showLattice・hideCandidates)では消えない．InputSession は読みが変わったときだけ送り，
     /// 見えている文字が読みそのものになったとき・確定したとき・入力先から外れたときに nil を送る
     case showReading(String?)
     /// 次に出す組み立て中の文字で，入力位置の前の確定済みの文字(UTF-16 で数えた長さ)を置き換える．
@@ -168,14 +168,14 @@ public struct CandidatePanel: Sendable, Equatable {
     public var association: AssociationHeading?
     /// 選んでいる候補に連想があるときの知らせ(「⌃Tab 連想」)．無ければ nil
     public var associationHint: AssociationHint?
-    /// 窓の左端をそろえる，組み立て中の文字の位置(UTF-16 の数)．nil なら組み立て中の文字の頭．
+    /// ウィンドウの左端をそろえる，組み立て中の文字の位置(UTF-16 の数)．nil なら組み立て中の文字の頭．
     /// 打っているあいだに最後の文節だけの候補を出すときは，その文節の頭にそろえる
     public var anchor: Int?
     /// 選んでいる候補の語の意味と同音異義語の使い分け(R-08)
     public var homophone: HomophoneNote?
     /// 語の意味を候補の右に出すか，下に出すか(設定)
     public var meaningPlacement = MeaningPlacement.side
-    /// 候補に番号を振るか．番号キーで選べない窓(選び始める前の入力中の候補の窓など)では振らない．
+    /// 候補に番号を振るか．番号キーで選べないウィンドウ(選び始める前の入力中の候補のウィンドウなど)では振らない．
     /// 番号キーはそのまま文字になるので，振ると選べるように見えてしまう
     public var showsNumbers = true
     /// 候補を表に広げたとき(KeymapCommand.expandCandidates)の 1 列の候補の数．entries を上から下へ詰め，列を左から右へ並べる．
@@ -198,7 +198,7 @@ public struct CandidatePanel: Sendable, Equatable {
     }
 
     /// entries の index 番目の候補の番号の列に出す番号(1 から)と，番号キーで選べるか．
-    /// 番号の列はどの候補でも取るので，選べない番号(表のほかの列，選び始める前の入力中の候補の窓)も出して列を空に見せない．
+    /// 番号の列はどの候補でも取るので，選べない番号(表のほかの列，選び始める前の入力中の候補のウィンドウ)も出して列を空に見せない．
     /// 選べないことは描く側が薄さで示す
     public func displayedNumber(ofEntry index: Int) -> (number: Int, selectable: Bool)? {
         guard entries.indices.contains(index) else { return nil }
@@ -317,10 +317,10 @@ public struct LatticePanel: Sendable, Equatable {
     /// 幹に出す文節の範囲．長い文をまとまりに区切って 1 つずつ出すとき，選んでいる文節が入っているまとまり．nil なら全部を出す．
     /// columns は文の全体のまま(押した文節の位置などは文の全体で数える)．描く側は shownGroup() で範囲だけにして描く
     public var group: Range<Int>?
-    /// 出している範囲の前と後ろに，文節が続いているか(shownGroup() が入れる)．描く側は幹の線を窓の端まで伸ばし，山形を付ける
+    /// 出している範囲の前と後ろに，文節が続いているか(shownGroup() が入れる)．描く側は幹の線をウィンドウの端まで伸ばし，山形を付ける
     public var continuesBefore = false
     public var continuesAfter = false
-    /// 窓の幅を幹の幅のまま変えないか(設定の「ツリー表示のウィンドウ幅」が固定)．枝が右に入らなければ，左右に反転して左へ出す
+    /// ウィンドウの幅を幹の幅のまま変えないか(設定の「ツリー表示のウィンドウ幅」が固定)．枝が右に入らなければ，左右に反転して左へ出す
     public var keepsWidth = false
     /// 矢印キーで木をたどっていて，今いる所が幹の上(文節)か．描く側は，文節を強い選択にし，選んでいる候補を控えめにする
     public var trunkFocused = false
@@ -413,7 +413,7 @@ extension BranchDetail: CustomStringConvertible, CustomDebugStringConvertible {
     public var debugDescription: String { description }
 }
 
-/// 打っているあいだに，打っている語句に続くと予測した語句．変換の候補とは体験が違うので，候補の窓に混ぜず別の窓に出す．
+/// 打っているあいだに，打っている語句に続くと予測した語句．変換の候補とは体験が違うので，候補のウィンドウに混ぜず別のウィンドウに出す．
 /// 打った部分(typed)はふつうの文字の色，予測で補う部分(completion)は薄い色で描き，確定のキーをキーキャップで添える
 public struct Prediction: Sendable, Equatable {
     /// 予測した語句のうち，打った(組み立て中の文字に見えている)部分．見えている字と頭が重ならなければ空
@@ -470,7 +470,7 @@ extension AssociationHeading: CustomStringConvertible, CustomDebugStringConverti
     public var debugDescription: String { description }
 }
 
-/// 候補の窓の足元や入力位置の下に出す案内．見た目を作り込めるよう，部品に分けて渡す
+/// 候補のウィンドウの足元や入力位置の下に出す案内．見た目を作り込めるよう，部品に分けて渡す
 /// (「修正」と打ったままの字と戻すキーを，色・取り消し線・キーキャップで描き分ける)
 public struct Note: Sendable, Equatable {
     public enum Tone: String, Sendable, Equatable {

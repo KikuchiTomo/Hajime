@@ -7,7 +7,7 @@ import HajimePersistence
 /// 決まった間隔でキーが届いたときの，キーが届いてから処理し終えるまでの時間を測る．
 ///
 /// 1 キーの処理だけを測る道具(LatencyProbeTests)では，打鍵の合間にメインスレッドで進める処理(あとから足す候補・
-/// 入力中に済ませなかった変換・分岐図の下見)が次のキーを待たせる時間が見えない．ここではアプリの入力コントローラ
+/// 入力中に済ませなかった変換・分岐図の先読み)が次のキーを待たせる時間が見えない．ここではアプリの入力コントローラ
 /// (HajimeInputController)と同じ段取りで合間の処理を動かし，キーは別のスレッドから決まった時刻にメインスレッドへ届ける．
 /// 届いた時刻から処理し終えた時刻までが，利用者が感じる遅れになる(画面に出す時間は含まない)
 @MainActor
@@ -34,7 +34,13 @@ final class TypingLatencyProbe {
     fileprivate var displayOrigin: ContinuousClock.Instant?
     var tracesDisplay = false
 
+    /// 入力先に出す操作を，出すたびに受け取るもの(--evaluate-typing が組み立て中の文字の移り変わりを数える)
+    var observer: (([ClientAction]) -> Void)?
+    /// 打ち始める前に入力位置の前にある文字(評価用の文の左の文脈)
+    var leftContext = ""
+
     private func record(_ actions: [ClientAction], source: String) {
+        observer?(actions)
         guard tracesDisplay else { return }
         for action in actions {
             if case .setMarkedText(let marked) = action {
@@ -84,7 +90,7 @@ final class TypingLatencyProbe {
         followUpTask?.cancel()
         followUpTask = nil
         // アプリと同じく，入力位置の前の文字は決まった長さまでしか渡さない(InputContextProvider)
-        let context = InputContext(precedingText: session.isComposing ? nil : String(committed.suffix(DefaultSettings.maximumLeftContextLength)))
+        let context = InputContext(precedingText: session.isComposing ? nil : String((leftContext + committed).suffix(DefaultSettings.maximumLeftContextLength)))
         let start = clock.now
         let result = session.handle(KeyEvent(key), context: context)
         let elapsed = Self.milliseconds(clock.now - start)
@@ -128,7 +134,7 @@ final class TypingLatencyProbe {
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }
-            measure("下見") { step() }
+            measure("先読み") { step() }
         }
     }
 
@@ -182,6 +188,34 @@ final class TypingLatencyProbe {
             self.record(self.measure("見直し") { self.session.review(context: context) }, source: "見")
             await self.warmLattice()
         }
+    }
+
+    /// 裏で求めている変換が届き，打鍵の合間の変換も済むまで待つ．limit(ミリ秒)たっても済まなければ戻る．
+    /// 打鍵の間隔より速く済む処理を待つ時間を省いて，決まった間隔で打ったときと同じ順に進めるために使う(--evaluate-typing)
+    func waitUntilQuiet(limit: Double) async {
+        let end = clock.now + .milliseconds(Int(limit))
+        await followUpTask?.value
+        while session.awaitsConversion || session.awaitsDeferredConversion, clock.now < end {
+            try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+        }
+        await followUpTask?.value
+    }
+
+    /// 打ち終えたあとの処理(打鍵が止まったときの表示．reviews なら打ち間違いの見直しも)を，設定の待ち時間を置かずに順に済ませる．
+    /// 訂正は時間を切らずに待つ(負荷で結果を変えないため)
+    func finishPause(reviews: Bool) async {
+        stop()
+        let context = lastContext
+        if session.awaitsDeferredConversion { measure("追いかける変換") { session.performDeferredConversion() } }
+        if session.awaitsSettle {
+            _ = await waitUntil { session.prepareSettle() }
+            record(measure("止まったとき") { session.settle(context: context) }, source: "止")
+        }
+        guard reviews, session.awaitsReview else { return }
+        if let request = session.correctionRequest, let service {
+            session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+        }
+        record(measure("見直し") { session.review(context: context) }, source: "見")
     }
 
     /// 前に呼んでから確定した文字

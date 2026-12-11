@@ -6,7 +6,7 @@ import Testing
 
 /// 入力中の読みの表示(R-31)を，エンジンが候補ウィンドウに送る
 @MainActor
-@Suite("読みの窓を候補ウィンドウに送る")
+@Suite("読みのウィンドウを候補ウィンドウに送る")
 struct EngineReadingWindowTests {
     final class Box<Value> {
         var value: Value
@@ -56,7 +56,7 @@ struct EngineReadingWindowTests {
         }
     }
 
-    @Test("変換して見せているあいだは読みを送り，セッションを閉じたら消す(読みの窓は候補の窓を消す指示では消えない)")
+    @Test("変換して見せているあいだは読みを送り，セッションを閉じたら消す(読みのウィンドウは候補のウィンドウを消す指示では消えない)")
     func sendsAndHidesOnClose() throws {
         let (id, session) = try open()
         type("henkann", session: session, from: id)
@@ -66,7 +66,7 @@ struct EngineReadingWindowTests {
         #expect(sent.value.contains(.showReading(reading: nil, anchor: nil)))
     }
 
-    @Test("アプリが落ちて接続が切れたときも，出していた読みの窓を消す")
+    @Test("アプリが落ちて接続が切れたときも，出していた読みのウィンドウを消す")
     func disconnectHides() throws {
         let (id, session) = try open()
         type("henkann", session: session, from: id)

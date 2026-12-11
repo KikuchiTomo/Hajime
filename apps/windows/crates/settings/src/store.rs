@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 設定の読み書きの口．設定のファイルはエンジンが持つので，画面は項目の名前と JSON の値で読み書きを頼む
+//! 設定の読み書きのインターフェース．設定のファイルはエンジンが持つので，画面は項目の名前と JSON の値で読み書きを頼む
 //! (readSettingsFields・writeSettingsFields)．テストでは別の実装に差し替える
 
 use serde_json::{Map, Value};
@@ -78,7 +78,7 @@ pub(crate) mod fake {
     use super::*;
     use std::cell::RefCell;
 
-    /// 覚えた値を返すだけの口．大きな項目を含む頼みは断る(応答の上限の代わり)
+    /// 覚えた値を返すだけの実装．大きな項目を含む頼みは断る(応答の上限の代わり)
     #[derive(Default)]
     pub struct FakeStore {
         pub current: RefCell<Fields>,

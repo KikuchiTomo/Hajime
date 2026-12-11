@@ -3,7 +3,7 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-/// 打鍵が止まったあとの処理(止まったときの表示・分岐図の下見)に使う変換を，メインスレッドで待たずに裏で求めておく
+/// 打鍵が止まったあとの処理(止まったときの表示・分岐図の先読み)に使う変換を，メインスレッドで待たずに裏で求めておく
 /// (InputSession.prepareSettle・prepareWarming)．求めているあいだに来たキーを待たせないための作りで，見せる文と確定する文は変えない
 @Suite("打鍵が止まったあとの処理に使う変換を裏で求める")
 @MainActor
@@ -139,7 +139,7 @@ struct IdlePreparationScenarioTests {
         #expect(harness.converter.prefetched.isEmpty)
     }
 
-    @Test("下見に使う読み全体の変換は，届くまで裏で求める．末尾の「n」は「ん」として求める")
+    @Test("先読みに使う読み全体の変換は，届くまで裏で求める．末尾の「n」は「ん」として求める")
     func warmingConversionIsPrefetched() {
         let harness = Harness(converter: converter())
         harness.deferConversions()
@@ -155,7 +155,7 @@ struct IdlePreparationScenarioTests {
         #expect(!harness.session.latticeWarmingSteps.isEmpty)
     }
 
-    @Test("ローマ字を打ちかけている読みの下見に使う変換も，今までと同じ読みを裏で求める")
+    @Test("ローマ字を打ちかけている読みの先読みに使う変換も，今までと同じ読みを裏で求める")
     func prefetchesPendingRomajiReading() {
         let harness = Harness(converter: converter())
         harness.deferConversions()
@@ -172,7 +172,7 @@ struct IdlePreparationScenarioTests {
         #expect(!harness.session.latticeWarmingSteps.isEmpty)
     }
 
-    @Test("裏で求め終えてから下見をしても，待って求めて下見をしたときと同じ候補を出す", arguments: ["kyouhaame", "kyouhak", "kyoun"])
+    @Test("裏で求め終えてから先読みをしても，待って求めて先読みをしたときと同じ候補を出す", arguments: ["kyouhaame", "kyouhak", "kyoun"])
     func warmingAfterPreparationMatchesBlocking(keys: String) {
         func make() -> Harness {
             let converter = converter()

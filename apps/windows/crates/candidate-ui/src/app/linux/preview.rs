@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 設定の画面の外観の見本(Windows の app/preview.rs と同じ役)．候補ウィンドウと同じ描き方で，見本の候補の窓を cairo の描き先に描く
+//! 設定の画面の外観の見本(Windows の app/preview.rs と同じ役)．候補ウィンドウと同じ描き方で，見本の候補のウィンドウを cairo の描き先に描く
 
 use super::preview_plan::{self, Plan};
 use super::render::{Renderer, Result, TextMeasure};
@@ -20,7 +20,7 @@ impl Preview {
         })
     }
 
-    /// shown を測る書体(パレットはマスの大きさに合わせた書体．パレットの窓と同じ)
+    /// shown を測る書体(パレットはマスの大きさに合わせた書体．パレットのウィンドウと同じ)
     fn measure_for(
         &self,
         shown: Shown,
@@ -45,7 +45,7 @@ impl Preview {
         Ok((scene.width * zoom, scene.height * zoom))
     }
 
-    /// context の rect(左・上・右・下．デバイスのピクセル)に，候補の窓 shown を描く．scale は画面の DPI の倍率．
+    /// context の rect(左・上・右・下．デバイスのピクセル)に，候補のウィンドウ shown を描く．scale は画面の DPI の倍率．
     /// 見本が rect より大きければ見本ごと縮める(macOS の ScaledPreview と同じ)
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
@@ -61,7 +61,7 @@ impl Preview {
     ) -> Result<()> {
         let measure = self.measure_for(shown, theme, font_size)?;
         let scene = preview_plan::scene(shown, theme, font_size, &*measure);
-        // パレットは設定の倍率を DPI の倍率に掛けて，全体をまとめて拡大・縮小する(パレットの窓と同じ)
+        // パレットは設定の倍率を DPI の倍率に掛けて，全体をまとめて拡大・縮小する(パレットのウィンドウと同じ)
         let scale = scale * preview_plan::zoom(shown);
         let Some(Plan {
             scene,

@@ -23,7 +23,7 @@ final class CandidateView: NSView {
     var restOpacity: CGFloat = 1 { didSet { needsDisplay = true } }
     /// glass の面を自分で塗るか．ぼかしの背景(GlassBackdrop)の無いところ(画像への書き出し)で使う
     var fillsSurface = false { didSet { needsDisplay = true } }
-    /// 窓の幅の上限．長い文の候補は末尾を「…」で省いてこの幅に収める(CandidatePanelController が画面の幅から決める)
+    /// ウィンドウの幅の上限．長い文の候補は末尾を「…」で省いてこの幅に収める(CandidatePanelController が画面の幅から決める)
     var maximumWidth = DesignTokens.Size.Candidate.maxWidth { didSet { needsDisplay = true } }
 
     override var isFlipped: Bool { true }
@@ -51,7 +51,7 @@ final class CandidateView: NSView {
 
     // MARK: - 語の意味
 
-    /// 候補の下に出す語の意味(R-08)の配置と中身．候補の右に出す設定では，窓の外の吹き出し(MeaningBubbleController)に出す
+    /// 候補の下に出す語の意味(R-08)の配置と中身．候補の右に出す設定では，ウィンドウの外の吹き出し(MeaningBubbleController)に出す
     private struct MeaningSlot {
         var layout: MeaningCardDrawing.Layout
         /// 目印の列の左の端と見出しの行の縦の真ん中
@@ -91,7 +91,7 @@ final class CandidateView: NSView {
     }
 
     /// 候補 1 つの行の背景の幅．左の余白・番号・文字・添え書き・右の余白(文字の右は番号の左より広く空ける)．
-    /// 表ではすべての列を同じ幅にそろえ，窓が幅の上限に収まらなければ列を狭めて，収まらない候補は末尾を省く
+    /// 表ではすべての列を同じ幅にそろえ，ウィンドウが幅の上限に収まらなければ列を狭めて，収まらない候補は末尾を省く
     private func cellWidth(for panel: CandidatePanel) -> CGFloat {
         let textAttributes: [NSAttributedString.Key: Any] = [.font: candidateFont]
         let entryWidth = panel.entries.map { entry in
@@ -119,7 +119,7 @@ final class CandidateView: NSView {
         return (hintsWidth(footer) + footer.position.size(withAttributes: [.font: labelFont]).width + rowPaddingX * 2 + Glass.hintGap).rounded(.up)
     }
 
-    /// 区画の配置と，そこに出すカード．size は窓の大きさを外から決めるとき(描くときと押した位置を調べるときは今の大きさ)
+    /// 区画の配置と，そこに出すカード．size はウィンドウの大きさを外から決めるとき(描くときと押した位置を調べるときは今の大きさ)
     private func placement(for panel: CandidatePanel, size: NSSize? = nil) -> (layout: CandidateListLayout, slot: MeaningSlot?) {
         let list = listWidth(for: panel)
         let footer = footerWidth(for: panel)
@@ -130,7 +130,7 @@ final class CandidateView: NSView {
         var slot: MeaningSlot?
         var card: CandidateListLayout.Card?
         if panel.meaningPlacement == .below, panel.homophone != nil {
-            // 下のカードは窓の中身の幅いっぱい．窓の幅の上限を超えるなら上限に収める
+            // 下のカードはウィンドウの中身の幅いっぱい．ウィンドウの幅の上限を超えるなら上限に収める
             let outer = (metrics.edge + metrics.padding) * 2 + metrics.shadow
             let width = min(CandidateListLayout.belowCardWidth(listWidth: list, footerWidth: footer, minimum: Meaning.listWidth), limit - outer).rounded(.down)
             slot = belowSlot(for: panel, width: width)
@@ -149,7 +149,7 @@ final class CandidateView: NSView {
 
     // MARK: - 押した位置
 
-    /// 押した対象を知らせる先(候補の窓をマウスで押したとき)
+    /// 押した対象を知らせる先(候補のウィンドウをマウスで押したとき)
     var onChoose: ((PointerTarget) -> Void)?
 
     /// 候補ごとの行の背景と押せる範囲，表の列のあいだの縦の線
@@ -203,7 +203,7 @@ final class CandidateView: NSView {
 
     /// point(この view の座標)にある押せる対象．無ければ nil．
     /// コメントのタグは行の中にあるので，行より先に調べる(タグを押すと候補の代わりにコメントを入れる)
-    /// 選んでいる候補の行の背景(この view の座標)．大きさ size の窓で置いたとき．候補を選んでいなければ nil．
+    /// 選んでいる候補の行の背景(この view の座標)．大きさ size のウィンドウで置いたとき．候補を選んでいなければ nil．
     /// 語の意味の吹き出しの三角はこの行の縦の真ん中を指す
     func selectedRowRect(size: NSSize) -> NSRect? {
         guard let panel, panel.focus == .candidate, let selected = panel.selectedEntry else { return nil }
@@ -243,7 +243,7 @@ final class CandidateView: NSView {
         onChoose?(target)
     }
 
-    // 窓が前に出ていなくても 1 回目の押下で選ぶ(入力先のアプリからフォーカスを移さない)
+    // ウィンドウが前に出ていなくても 1 回目の押下で選ぶ(入力先のアプリからフォーカスを移さない)
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     // MARK: - 描画
@@ -321,7 +321,7 @@ final class CandidateView: NSView {
         let opacity: CGFloat = panel.isEditing ? DesignTokens.Opacity.Candidate.editingStale : (isSelected || index == 0) ? 1 : restOpacity
         let textColor = (isSelected ? theme.selectionText : theme.text).withAlphaComponent(opacity)
         let mutedColor = (isSelected ? theme.selectionText : theme.textMuted).withAlphaComponent(opacity)
-        // 表では選んでいる列の番号だけを番号キーで選べる．ほかの列と，選び始める前の入力中の候補の窓の番号は薄く出し，
+        // 表では選んでいる列の番号だけを番号キーで選べる．ほかの列と，選び始める前の入力中の候補のウィンドウの番号は薄く出し，
         // どの列も番号の列から始まるように見せる(列を移っても，選び始めても文字は動かない)
         let numberX = rect.minX + rowPaddingX
         var textX = numberX + lead
@@ -381,7 +381,7 @@ final class CandidateView: NSView {
         var associationHint: String?
     }
 
-    /// 何番目の候補か．まだ選んでいない(入力中の候補の窓で選び始める前の)ときは出さない
+    /// 何番目の候補か．まだ選んでいない(入力中の候補のウィンドウで選び始める前の)ときは出さない
     private func position(of panel: CandidatePanel) -> String {
         panel.position == 0 ? "" : UIStrings.Candidate.position(panel.position, panel.total)
     }

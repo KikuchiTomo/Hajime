@@ -12,6 +12,13 @@ import HajimeEngine
 //                                                                --score を付けると，Zenzai を使わない変換の候補も合わせて検証木で採点した点数も出す
 //   hajime-playground --bench-scoring <TSV> --zenzai <モデル> [--repeat 5] 検証木の採点 1 回の時間(文ごとに繰り返した最小と中央値)
 //   hajime-playground --bench-jinen <TSV> --zenzai <モデル> --jinen <Jinen モデル> [--jinen-variant xsmall] jinen だけで 1 文を変換した時間と正解の数
+//   hajime-playground --evaluate-typing <TSV> [--space] [--interval <ミリ秒>] [--pause <ミリ秒>] [--real-time] [--candidates <数>]
+//                                                                読みをローマ字で 1 キーずつ打ち(「ん」は nn)，アプリと同じ段取りでライブ変換を進め，
+//                                                                打ち終えて --pause(既定 1000)止まったあと，Space を押さずに Enter で確定した文の正解の割合と，
+//                                                                打っているあいだに前に出ていた漢字やカタカナを書き換えた回数を出す．
+//                                                                --space を付けると，Enter の代わりに Space を 1 回押し，第 1 候補が押す前の表示と同じか，
+//                                                                期待する文が文全体の一覧の何番目か，文節ごとの期待する表記が候補の何番目かを出す．
+//                                                                既定では処理を待つだけで進め，--real-time で --interval(既定 100)ごとに実際に打つ
 //   hajime-playground --evaluate-live <TSV> [--zenzai <モデル>]   打っている途中の表示の誤り
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
@@ -38,7 +45,7 @@ import HajimeEngine
 //   hajime-playground --correction-features <TSV> [--zenzai <モデル>] 訂正の候補ごとの材料(重みと境目を決めるため)
 //   hajime-playground --split <読み,読み,…>                      文節を区切るときに区切れる位置
 //   hajime-playground --plausibility <読み,読み,…>               読みの変換のもっともらしさと時間
-//   hajime-playground --panels <読み,読み,…> [--zenzai <モデル>] 読みを打ったときに候補の窓(入力中の候補の窓・分岐図・文節ごとの一覧・文全体の一覧)に出る候補．
+//   hajime-playground --panels <読み,読み,…> [--zenzai <モデル>] 読みを打ったときに候補のウィンドウ(入力中の候補のウィンドウ・分岐図・文節ごとの一覧・文全体の一覧)に出る候補．
 //                                                                絵文字に印を付け，1 ページに見える数で区切る．--no-reranking で検証木の並べ替えを，
 //                                                                --no-context で文節の候補の前後の文脈での並べ替えを切る
 //   hajime-playground --words <読み,読み,…>                      読みを変換したときの語の並び
@@ -116,6 +123,14 @@ MainActor.assumeIsolated {
             let margins = (arguments.value(of: "--score-margins") ?? "0,1,2,3,4,6,inf").split(separator: ",")
                 .compactMap { $0 == "inf" ? Double.infinity : Double($0) }
             RereadingEvaluation.run(cases: cases, engine: playground.engine, terms: playground.terms, fusion: playground.usesFusion, margins: margins)
+        } else if let file = arguments.value(of: "--evaluate-typing") {
+            TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+                                 terms: playground.terms, usesFusion: playground.usesFusion,
+                                 options: .init(interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 100,
+                                                pause: arguments.value(of: "--pause").flatMap(Double.init) ?? 1000,
+                                                realTime: CommandLine.arguments.contains("--real-time"),
+                                                space: CommandLine.arguments.contains("--space"),
+                                                candidateLimit: arguments.value(of: "--candidates").flatMap(Int.init) ?? 20))
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
             // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．

@@ -1,12 +1,12 @@
 //! 「更新を確認」(R-19)の流れ．利用者が押したときだけ通信する(SECURITY-MODEL.md の通信)．
 //!
 //! 1. 別のスレッドで latest.json を取り，今のバージョンより新しい配布物があるかを決める(crate::update)
-//! 2. あれば確かめる窓で変更点を見せて尋ね，はいなら別のスレッドで MSI を %LOCALAPPDATA%\haji.men\IME\updates に取る
+//! 2. あれば確かめるウィンドウで変更点を見せて尋ね，はいなら別のスレッドで MSI を %LOCALAPPDATA%\haji.men\IME\updates に取る
 //! 3. latest.json の SHA-256 と同じなら msiexec で入れる(/passive /promptrestart．UAC は msiexec が出し，終わったら再起動を尋ねる)
 //!
 //! MSI にはまだ署名していないので，確かめられるのは HTTPS で取った latest.json の SHA-256 と同じかだけ．
 //! 署名するようになったら WinVerifyTrust で発行元も確かめる．
-//! スレッドは結果を受け箱に置いて窓に WM_UPDATE を送り，窓の手続きが受け取って画面と確かめる窓を出す
+//! スレッドは結果を受け箱に置いてウィンドウに WM_UPDATE を送り，ウィンドウの手続きが受け取って画面と確かめるウィンドウを出す
 
 use super::ffi::os::WM_APP;
 use super::ffi::{self, hash::Sha256, net, Window};
@@ -78,7 +78,7 @@ fn agent() -> String {
     format!("Hajime/{} (Windows)", env!("CARGO_PKG_VERSION"))
 }
 
-/// 受け箱に置いて窓に知らせる(別のスレッドから呼ぶ)
+/// 受け箱に置いてウィンドウに知らせる(別のスレッドから呼ぶ)
 fn deliver(inbox: &Mutex<VecDeque<Message>>, window: isize, message: Message) {
     if let Ok(mut queue) = inbox.lock() {
         queue.push_back(message);
@@ -237,7 +237,7 @@ fn set_stage(app: &mut App, stage: Stage) {
     ffi::invalidate(app.window);
 }
 
-/// WM_UPDATE を受けた．確かめる窓は状態を借りずに出す(窓が開いているあいだも手続きが呼ばれるため)
+/// WM_UPDATE を受けた．確かめるウィンドウは状態を借りずに出す(ウィンドウが開いているあいだも手続きが呼ばれるため)
 pub(super) fn receive(window: Window) {
     loop {
         let Some(Some(message)) = with_app(|app| {
