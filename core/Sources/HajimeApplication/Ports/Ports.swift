@@ -144,6 +144,8 @@ public protocol CandidateFusing: AnyObject {
     func advanceFusion(for reading: String) -> Bool
     /// prepareFusion で求めた結果があるか(求めても重ねる候補が無かったときも true)．推論はしない
     func hasFusion(for reading: String) -> Bool
+    /// prepareFusion か advanceFusion で求めた結果の種類．求め終えていなければ nil．推論はしない
+    func fusionOutcome(for reading: String) -> FusionOutcome?
     /// 別のモデルの推論が遅い環境か．遅ければ，打鍵の合間に前もって求めた結果だけを使い，Space では待たない
     var prefersPrecomputedFusion: Bool { get }
 }

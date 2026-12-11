@@ -375,6 +375,8 @@ public enum DefaultSettings {
     /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．どれも仮の値で，評価(hajime-playground --evaluate-rereading)で決め直す．
     /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる
     public static let rereadingScoreMargin = 3.0
+    /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
+    public static let rereadingFusionMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
     public static let rereadingTagLimit = 2
     /// 割れ 1 つに添える別の候補の数の上限

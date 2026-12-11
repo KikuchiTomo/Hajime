@@ -204,7 +204,7 @@ final class TypingLatencyProbe {
     }
 
     /// file の各行(ローマ字)を，intervals の間隔(ミリ秒)ごとに打ち，届いてから処理し終えるまでの時間をまとめて出す．
-    /// 行の中の空白は Space(変換)，行の終わりで Enter を押す
+    /// 行の中の空白は Space(変換)，「⎋」は Esc，「⌫」は Backspace，行の終わりで Enter を押す
     static func run(file: String, intervals: [Double], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
                     tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true) throws {
@@ -232,7 +232,16 @@ final class TypingLatencyProbe {
             var latency: [Double] = []
             for line in lines {
                 // 「|」は打鍵の止まり(止まったあとの処理が動くあいだ待ってから，次のキーを打つ)
-                let keys: [KeyEvent.Key?] = line.map { $0 == "|" ? nil : $0 == " " ? KeyEvent.Key.space : KeyEvent.Key.character($0) } + [KeyEvent.Key.enter]
+                // 「⎋」は Esc，「⌫」は Backspace(止まったあとに打ち足す・取り消す・消す流れを，アプリと同じ段取りで確かめるため)
+                let keys: [KeyEvent.Key?] = line.map { character -> KeyEvent.Key? in
+                    switch character {
+                    case "|": nil
+                    case " ": .space
+                    case "⎋": .escape
+                    case "⌫": .delete
+                    default: .character(character)
+                    }
+                } + [KeyEvent.Key.enter]
                 let results: [Sample] = waitFor { await deliver(keys, every: interval, pause: pause, to: probe) }
                 handle += results.map(\.handle)
                 latency += results.map(\.latency)

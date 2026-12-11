@@ -162,6 +162,36 @@ struct CandidateFusionTests {
         session.endComposition()
     }
 
+    @Test("合議の結果の種類を取り出せる．求める前は nil で，1 歩ずつ進めても一度に求めても同じ種類になる", .enabled(if: hasModels),
+          arguments: ["しらぬい", "きしゃのきしゃがきしゃできしゃした", "いとうさんはらいげつからかいはつちーむにいどうします。", "きょうはいいてんきですね"])
+    func fusionOutcome(reading: String) throws {
+        let engine = try makeEngine()
+        let atOnce = engine.makeSession()
+        #expect(atOnce.fusionOutcome(for: reading) == nil)
+        atOnce.prepareFusion(for: reading)
+        let outcome = try #require(atOnce.fusionOutcome(for: reading))
+        if case .differs(let challenger, let current, let adopted, _) = outcome {
+            // 読みにそろえた候補の語の並びは読み全体を覆う
+            #expect(challenger.words.reduce(0) { $0 + $1.readingCount } == reading.count)
+            #expect(challenger.text != current.text)
+            // 第 1 候補にしたかは，候補の並びと合う
+            let first = atOnce.candidates(for: reading).first { $0.readingCount == reading.count }
+            #expect(first?.text == (adopted ? challenger.text : current.text))
+        }
+        let stepwise = engine.makeSession()
+        while !stepwise.advanceFusion(for: reading) { #expect(stepwise.fusionOutcome(for: reading) == nil) }
+        let stepped = try #require(stepwise.fusionOutcome(for: reading))
+        switch (outcome, stepped) {
+        case (.agreed, .agreed), (.unaligned, .unaligned), (.failed, .failed): break
+        case (.differs(let a, _, let adoptedA, _), .differs(let b, _, let adoptedB, _)):
+            #expect(a.text == b.text)
+            #expect(adoptedA == adoptedB)
+        default: Issue.record("1 歩ずつ進めたときと，一度に求めたときで合議の結果の種類が違う")
+        }
+        atOnce.endComposition()
+        stepwise.endComposition()
+    }
+
     @Test("打鍵の合間に 1 歩ずつ進めても，一度に求めたのと同じ結果になる", .enabled(if: hasModels))
     func stepwiseMatchesAtOnce() throws {
         let engine = try makeEngine()

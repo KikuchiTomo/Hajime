@@ -16,9 +16,11 @@ import HajimeEngine
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
 //                                                                --no-reranking を付けると候補を検証木の点数で並べ替えない(設定の candidateReranking を切る)
-//   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--score-margins 0,1,2,3,4,6,inf] [--limit <数>]
-//                                                                打鍵が止まったあとの読み直し．見えている文と Zenzai を使わない変換を文節ごとに比べ，
-//                                                                チップが出る割合(過剰表示率)とチップで直せる割合(救済率)を，検証木の点数の差のしきい値ごとに出す
+//   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--limit <数>]
+//                                                [--readers classic,otherModel] [--score-margins off,0,1,2,3,4,6,inf] [--fusion-margins off,0,1,2,3,4,inf]
+//                                                                打鍵が止まったあとの読み直し．見えている文を，Zenzai を使わない変換と合議の相手のモデルの文と
+//                                                                文節ごとに比べ，チップが出る割合(過剰表示率)とチップで直せる割合(救済率)を，しきい値の組ごとに出す．
+//                                                                S は検証木の点数の差，F は合議の点数の差のしきい値(off は見せない，inf は絞らない)
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
 //                                                                打ち間違いの補正(直した・示した・直さなかった)．
 //                                                                --typing-interval を付けると，その間隔で打ったときのように打鍵の合間に訂正を前もって求める
@@ -98,12 +100,18 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--evaluate-rereading") {
             var cases = try EvaluationCase.load(from: file)
             if let limit = arguments.value(of: "--limit").flatMap(Int.init) { cases = Array(cases.prefix(limit)) }
-            let margins = (arguments.value(of: "--score-margins") ?? "0,1,2,3,4,6,inf").split(separator: ",")
-                .compactMap { $0 == "inf" ? Double.infinity : Double($0) }
-            RereadingEvaluation.run(cases: cases, engine: playground.engine, terms: playground.terms, fusion: playground.usesFusion, margins: margins)
+            // しきい値の「off」はその変換器の候補を見せない，「inf」は絞らない
+            func margins(_ name: String, default text: String) -> [Double] {
+                (arguments.value(of: name) ?? text).split(separator: ",").compactMap { $0 == "inf" ? Double.infinity : $0 == "off" ? -Double.infinity : Double($0) }
+            }
+            var readers = Set((arguments.value(of: "--readers") ?? "classic,otherModel").split(separator: ",").compactMap { RereadingReader(rawValue: String($0)) })
+            if readers.contains(.otherModel) { readers.insert(.replacedMain) }
+            RereadingEvaluation.run(cases: cases, engine: playground.engine, terms: playground.terms, fusion: playground.usesFusion, readers: readers,
+                                    scoreMargins: margins("--score-margins", default: "off,0,1,2,3,4,6,inf"),
+                                    fusionMargins: margins("--fusion-margins", default: "off,0,1,2,3,4,inf"))
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
-            // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
+            // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
             // --no-prepare を付けると，打鍵が止まったあとの処理に使う変換も，その処理の中で待つ．--settle-delay と --correction-delay(秒)で
             // 設定の「ライブ変換で漢字にするまで」「打ち間違いを見直すまで」を変える．--trace-display で，組み立て中の文字を出し直した時刻ときっかけを出す
             let intervals = (arguments.value(of: "--intervals") ?? "40,80,120,180").split(separator: ",").compactMap { Double($0) }

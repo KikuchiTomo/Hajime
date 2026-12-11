@@ -44,8 +44,25 @@ enum RereadingEvaluation {
         var tags = 0
     }
 
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?, fusion: Bool, margins: [Double]) {
+    /// 合議の結果の種類ごとの文の数
+    private struct FusionTally {
+        var agreed = 0
+        var differs = 0
+        var adopted = 0
+        /// 相手のモデルの文が，比べた第 1 候補と表記の違いだけでなく違う
+        var substantial = 0
+        var unaligned = 0
+        var failed = 0
+    }
+
+    /// - Parameters:
+    ///   - readers: 比べる変換器(replacedMain は otherModel と一緒に扱う)
+    ///   - scoreMargins: 検証木の点数の差のしきい値(古典的な変換の結果)．-∞ は「見せない」
+    ///   - fusionMargins: 合議の点数の差のしきい値(相手のモデルの結果)．-∞ は「見せない」
+    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?, fusion: Bool,
+                    readers: Set<RereadingReader>, scoreMargins: [Double], fusionMargins: [Double]) {
         let clock = ContinuousClock()
+        var fusionTally = FusionTally()
         var sentences: [Sentence] = []
         var dropped = ClauseDisagreement.Dropped()
         var unscored = 0
@@ -61,14 +78,28 @@ enum RereadingEvaluation {
             if fusion { base.prepareFusion(for: item.reading) }
             let main = session.candidates(for: item.reading).first { $0.readingCount == item.reading.count }?.text ?? item.reading
             var sentence = Sentence(item: item, main: main, isCorrect: isCorrect(main, item.expected))
-            let judge = RereadingJudge(converter: session, scorer: base)
-            var vote: ClauseDisagreement.Vote?
-            voteTimes.append(milliseconds(clock.measure { vote = judge.classicVote(for: item.reading) }))
+            let judge = RereadingJudge(converter: session, scorer: base, fuser: fusion ? base : nil)
+            if fusion {
+                switch base.fusionOutcome(for: item.reading) {
+                case .agreed?: fusionTally.agreed += 1
+                case .differs(let challenger, let current, let adopted, _)?:
+                    fusionTally.differs += 1
+                    if adopted { fusionTally.adopted += 1 }
+                    if !NotationEquivalence.isSame(challenger.text, current.text) { fusionTally.substantial += 1 }
+                case .unaligned?: fusionTally.unaligned += 1
+                case .failed?, nil: fusionTally.failed += 1
+                }
+            }
+            var votes: [ClauseDisagreement.Vote] = []
+            if readers.contains(.otherModel), let vote = judge.fusionVote(for: item.reading) { votes.append(vote) }
+            voteTimes.append(milliseconds(clock.measure {
+                if readers.contains(.classic), let vote = judge.classicVote(for: item.reading) { votes.append(vote) }
+            }))
             clauseTimes.append(milliseconds(clock.measure { sentence.clauses = judge.clauses(of: item.reading) }))
             if let clauses = sentence.clauses {
                 var marks: [ClauseDisagreement.Mark] = []
                 compareTimes.append(milliseconds(clock.measure {
-                    let compared = ClauseDisagreement.marks(clauses: clauses, votes: vote.map { [$0] } ?? [], reading: item.reading)
+                    let compared = ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: item.reading)
                     marks = compared.marks
                     dropped.misaligned += compared.dropped.misaligned
                     dropped.alphanumeric += compared.dropped.alphanumeric
@@ -79,19 +110,21 @@ enum RereadingEvaluation {
                         marks = judge.scored(marks, clauses: clauses, reading: item.reading, limit: DefaultSettings.rereadingScoringLimit)
                     }))
                 }
-                unscored += marks.reduce(0) { $0 + $1.alternatives.filter { $0.scoreGap == nil }.count }
+                unscored += marks.reduce(0) { $0 + $1.alternatives.filter { $0.scoreGap == nil && $0.readers.contains(.classic) }.count }
                 sentence.marks = marks
             }
             sentences.append(sentence)
         }
 
         // 文ごとの行は，既定のしきい値での結果を出す
-        let shown = thresholds(scoreMargin: DefaultSettings.rereadingScoreMargin)
+        let shown = thresholds(scoreMargin: DefaultSettings.rereadingScoreMargin, fusionMargin: DefaultSettings.rereadingFusionMargin)
         for sentence in sentences {
             let tags = gated(sentence, shown)
             let notes = tags.map { tag in
                 tag.clause.text + "→" + tag.alternatives.map { alternative in
-                    "\(alternative.text)(\(alternative.readers.map(\.rawValue).joined(separator: "+")) \(alternative.scoreGap.map { String(format: "%.2f", $0) } ?? "-"))"
+                    let gap = alternative.scoreGap.map { String(format: " g%.2f", $0) } ?? ""
+                    let margin = alternative.fusionMargin.map { String(format: " m%.2f", $0) } ?? ""
+                    return "\(alternative.text)(\(alternative.readers.map(\.rawValue).joined(separator: "+"))\(gap)\(margin))"
                 }.joined(separator: "/")
             }.joined(separator: " ")
             let context = sentence.item.leftContext.map { "(文脈: \($0))" } ?? ""
@@ -102,27 +135,49 @@ enum RereadingEvaluation {
         let wrong = sentences.count - correct
         let compared = sentences.filter { $0.clauses != nil }.count
         print("== 読み直しの評価: 文 \(sentences.count)，見えている文が正解 \(correct)，見えている文が誤変換 \(wrong)，文節ごとに比べた文 \(compared)，比べなかった文 \(sentences.count - compared)")
-        print("しきい値\t過剰表示率\t救済率(全部)\t救済率(一部)\tチップの精度\tチップが出た文\tチップの数(平均)")
-        for margin in margins {
-            var tally = Tally()
-            for sentence in sentences {
-                let tags = gated(sentence, thresholds(scoreMargin: margin))
-                if !tags.isEmpty {
-                    tally.tagged += 1
-                    tally.tags += tags.count
-                }
-                switch outcome(sentence, tags) {
-                case .excessive: tally.excessive += 1
-                case .rescued: tally.rescued += 1
-                case .partial: tally.partial += 1
-                case .useless: tally.useless += 1
-                case .none: break
+        if fusion {
+            print("合議の結果: 一致 \(fusionTally.agreed)，違った \(fusionTally.differs)(うち第 1 候補にした \(fusionTally.adopted)，表記の違いだけでない \(fusionTally.substantial))，"
+                  + "読みにそろえられない \(fusionTally.unaligned)，変換できない \(fusionTally.failed)")
+        }
+        /// しきい値の組ごとの行を出す．only で変換器を絞る(nil なら絞らない)
+        func table(_ title: String, only: Set<RereadingReader>?, scoreMargins: [Double], fusionMargins: [Double]) {
+            print("-- \(title)")
+            print("F\tS\t過剰表示率\t救済率(全部)\t救済率(一部)\tチップの精度\tチップが出た文\tチップの数(平均)")
+            let restricted = only.map { only in sentences.map { restricting($0, to: only) } } ?? sentences
+            for fusionMargin in fusionMargins {
+                for scoreMargin in scoreMargins {
+                    var tally = Tally()
+                    for sentence in restricted {
+                        let tags = gated(sentence, thresholds(scoreMargin: scoreMargin, fusionMargin: fusionMargin))
+                        if !tags.isEmpty {
+                            tally.tagged += 1
+                            tally.tags += tags.count
+                        }
+                        switch outcome(sentence, tags) {
+                        case .excessive: tally.excessive += 1
+                        case .rescued: tally.rescued += 1
+                        case .partial: tally.partial += 1
+                        case .useless: tally.useless += 1
+                        case .none: break
+                        }
+                    }
+                    let helped = tally.rescued + tally.partial
+                    print([label(fusionMargin), label(scoreMargin),
+                           ratio(tally.excessive, correct), ratio(tally.rescued, wrong), ratio(helped, wrong), ratio(helped, tally.tagged),
+                           "\(tally.tagged)", tally.tagged == 0 ? "-" : String(format: "%.2f", Double(tally.tags) / Double(tally.tagged))].joined(separator: "\t"))
                 }
             }
-            let helped = tally.rescued + tally.partial
-            print([margin.isFinite ? String(format: "%g", margin) : "inf",
-                   ratio(tally.excessive, correct), ratio(tally.rescued, wrong), ratio(helped, wrong), ratio(helped, tally.tagged),
-                   "\(tally.tagged)", tally.tagged == 0 ? "-" : String(format: "%.2f", Double(tally.tags) / Double(tally.tagged))].joined(separator: "\t"))
+        }
+        let usesOther = fusion && readers.contains(.otherModel)
+        if usesOther, readers.contains(.classic) {
+            table("すべての変換器(F: 合議の点数の差のしきい値，S: 検証木の点数の差のしきい値)", only: nil, scoreMargins: scoreMargins, fusionMargins: fusionMargins)
+        }
+        if readers.contains(.classic) {
+            table("古典的な変換の結果だけ", only: usesOther ? [.classic] : nil, scoreMargins: scoreMargins, fusionMargins: [-.infinity])
+        }
+        if usesOther {
+            table("合議の結果だけ(相手のモデルと，入れ替える前の第 1 候補)", only: readers.contains(.classic) ? [.otherModel, .replacedMain] : nil,
+                  scoreMargins: [-.infinity], fusionMargins: fusionMargins)
         }
         let raw = sentences.reduce(0) { $0 + $1.marks.count }
         let overRatio = sentences.filter { sentence in
@@ -133,8 +188,28 @@ enum RereadingEvaluation {
         print("時間(1 文): 古典の票 \(summary(voteTimes))  文節の区切り \(summary(clauseTimes))  比較 \(summary(compareTimes))  採点(割れのある文) \(summary(scoringTimes))")
     }
 
-    private static func thresholds(scoreMargin: Double) -> ClauseDisagreement.Thresholds {
-        ClauseDisagreement.Thresholds(scoreMargin: scoreMargin, tagLimit: DefaultSettings.rereadingTagLimit,
+    private static func label(_ margin: Double) -> String {
+        margin.isFinite ? String(format: "%g", margin) : margin < 0 ? "off" : "inf"
+    }
+
+    /// only の変換器の結果だけにした文．ほかの変換器だけが出した候補と，候補が無くなった食い違いを除く
+    private static func restricting(_ sentence: Sentence, to only: Set<RereadingReader>) -> Sentence {
+        var result = sentence
+        result.marks = sentence.marks.compactMap { mark in
+            var mark = mark
+            mark.alternatives = mark.alternatives.compactMap { alternative in
+                var alternative = alternative
+                alternative.readers = alternative.readers.filter(only.contains)
+                if !only.contains(.otherModel) { alternative.fusionMargin = nil }
+                return alternative.readers.isEmpty ? nil : alternative
+            }
+            return mark.alternatives.isEmpty ? nil : mark
+        }
+        return result
+    }
+
+    private static func thresholds(scoreMargin: Double, fusionMargin: Double) -> ClauseDisagreement.Thresholds {
+        ClauseDisagreement.Thresholds(scoreMargin: scoreMargin, fusionMargin: fusionMargin, tagLimit: DefaultSettings.rereadingTagLimit,
                                       alternativeLimit: DefaultSettings.rereadingAlternativeLimit, ratioLimit: DefaultSettings.rereadingMarkRatioLimit)
     }
 
