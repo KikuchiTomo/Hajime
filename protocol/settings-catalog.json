@@ -606,6 +606,7 @@
   "secondsStep" : 0.1,
   "timing" : {
     "fileTimeout" : 60,
+    "linkedDictionaryCheckInterval" : 60,
     "reconnectInterval" : 3,
     "responseTimeout" : 2
   },

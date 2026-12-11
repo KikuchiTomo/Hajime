@@ -1151,8 +1151,25 @@ pub mod linked {
     pub const TOO_MANY_ENTRIES: &str = "単語が多すぎます";
     pub const INVALID_PATH: &str = "このファイルはリンクできません";
     pub const ALREADY_LINKED: &str = "このファイルはすでにリンクしています";
-    pub const NOTE: &str =
-        "ファイルは Hajime IME からは書き換えません。ファイルの更新は約 1 分ごとに確認します。形式はユーザー辞書のインポートと同じです";
+
+    /// 一覧の下の説明．確認の間隔は目録の値(DefaultSettings.linkedDictionaryCheckInterval の写し)から作る．
+    /// macOS の UIStrings.LinkedDictionaries.note も同じ文に DefaultSettings の値を差し込む
+    pub fn note(check_interval: std::time::Duration) -> String {
+        format!(
+            "ファイルは Hajime IME からは書き換えません。ファイルの更新は{}ごとに確認します。形式はユーザー辞書のインポートと同じです",
+            interval(check_interval)
+        )
+    }
+
+    /// 確認の間隔の言い方．分で割り切れる長さは分，ほかは秒で言う(UIStrings.LinkedDictionaries.interval と同じ決まり)
+    pub fn interval(interval: std::time::Duration) -> String {
+        let seconds = interval.as_secs();
+        if seconds >= 60 && seconds.is_multiple_of(60) {
+            format!("約 {} 分", seconds / 60)
+        } else {
+            format!("約 {seconds} 秒")
+        }
+    }
 
     pub fn too_many(limit: usize) -> String {
         format!("リンクできるファイルは {limit} 個までです")
@@ -1449,10 +1466,20 @@ pub mod windows {
     pub const TOGGLE_SYNC_SCOPE: &str = "範囲の切り替え";
     /// 記号の一覧の状態の列(macOS は行ごとのオン・オフと印で出す)
     pub const SYMBOL_STATE: &str = "状態";
-    /// リンクしたファイルの行の名前(macOS は 1 行にファイルの名前・パス・状態をまとめて出す)
+    /// リンクしたファイルの行の名前(macOS は 1 行にファイルの名前・フォルダ・状態をまとめて出す)
     pub const LINKED_FILE: &str = "ファイル";
+    pub const LINKED_FOLDER: &str = "フォルダ";
     pub const LINKED_ENABLED: &str = "このファイルを使う";
     pub const LINKED_STATUS: &str = "状態";
+    /// エンジンがリンクしたファイルを読んでいるあいだ，一覧の下に出す(macOS は同じプロセスで読むので輪を回すだけ)
+    pub const LINKED_READING: &str = "ファイルを読み込んでいます…";
+    /// エンジンがほかのリンクしたファイルを読んでいて，頼みを受けられなかったとき
+    pub const LINKED_BUSY: &str =
+        "ファイルの読み込みに時間がかかっています。しばらくしてからもう一度お試しください";
+    /// 動いている変換エンジンが，リンクしたファイルの要求を知らない前のバージョンのとき
+    /// (更新のあと，エンジンが前のバージョンのまま動いている)．追加と読み直しのボタンの代わりに出す
+    pub const LINKED_NEEDS_ENGINE_UPDATE: &str =
+        "この機能を使うには、変換エンジンの更新が必要です。サインインし直してください";
     /// コマンドの行き先のファイルを選ぶ窓の種類の名前
     pub const ALL_FILES: &str = "すべてのファイル";
     /// 除外設定のアプリの打つ欄の案内(macOS はアプリを選んで足すだけ．Windows は実行ファイルの名前でも足せる)
@@ -1518,6 +1545,10 @@ pub mod linux {
     /// 変換エンジンにつながらないときの案内(設定の画面がエンジンを起動し，つながるまでつなぎ直す)
     pub const ENGINE_UNAVAILABLE_DETAIL: &str =
         "変換エンジンを起動しています。接続できない場合は、ログインし直してください";
+    /// 動いている変換エンジンが，リンクしたファイルの要求を知らない前のバージョンのとき
+    /// (パッケージを更新したあと，ログインし直すまでは前のバージョンのエンジンが動いている)
+    pub const LINKED_NEEDS_ENGINE_UPDATE: &str =
+        "この機能を使うには、変換エンジンの更新が必要です。ログインし直してください";
     /// 初期設定の最後のページの案内．入力メソッドの一覧は Fcitx 5 が持つので，加え方を伝える
     /// (Windows は入力方式に自動で加え，タスクバーから設定を開けることを伝える)
     pub const INPUT_METHOD_NOTE: &str =
@@ -1535,9 +1566,10 @@ pub mod platform {
     #[cfg(target_os = "linux")]
     pub use super::linux::{
         version, ENGINE_UNAVAILABLE_DETAIL, INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE,
+        LINKED_NEEDS_ENGINE_UPDATE,
     };
     #[cfg(not(target_os = "linux"))]
-    pub use super::windows::{version, ENGINE_UNAVAILABLE_DETAIL};
+    pub use super::windows::{version, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE};
     #[cfg(not(target_os = "linux"))]
     pub use super::windows_wizard::TASKBAR_NOTE as SETUP_FINISHED_NOTE;
 }
@@ -1839,6 +1871,39 @@ mod limits {
             "{} 文字まで、単語は {} 文字まで",
             limits.user_dictionary_reading_length, limits.user_dictionary_word_length
         )));
+    }
+}
+
+#[cfg(test)]
+mod linked_note {
+    use super::linked;
+    use crate::catalog::Catalog;
+    use std::time::Duration;
+
+    /// 確認の間隔を文言に書き写さず，目録の値(DefaultSettings.linkedDictionaryCheckInterval の写し)から作る
+    #[test]
+    fn リンクしたファイルの説明に目録の確認の間隔を入れる() {
+        let interval = Catalog::load()
+            .unwrap()
+            .timing
+            .linked_dictionary_check_interval();
+        assert!(!interval.is_zero());
+        assert_eq!(
+            linked::note(interval),
+            format!(
+                "ファイルは Hajime IME からは書き換えません。ファイルの更新は{}ごとに確認します。形式はユーザー辞書のインポートと同じです",
+                linked::interval(interval)
+            )
+        );
+    }
+
+    #[test]
+    fn 確認の間隔は分で割り切れれば分_ほかは秒で言う() {
+        assert_eq!(linked::interval(Duration::from_secs(60)), "約 1 分");
+        assert_eq!(linked::interval(Duration::from_secs(300)), "約 5 分");
+        assert_eq!(linked::interval(Duration::from_secs(30)), "約 30 秒");
+        assert_eq!(linked::interval(Duration::from_secs(90)), "約 90 秒");
+        assert_eq!(linked::interval(Duration::from_secs(0)), "約 0 秒");
     }
 }
 

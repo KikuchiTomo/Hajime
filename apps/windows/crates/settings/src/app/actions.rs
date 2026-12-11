@@ -6,9 +6,9 @@
 use super::ffi::os::WM_APP;
 use super::ffi::{self, Window};
 use super::page::{DictionaryAction, Event, ThemeAction};
-use super::window::{with_app, App};
+use super::window::{with_app, App, LINKED_TIMER};
 use super::Store;
-use crate::engine::FileOutcome;
+use crate::engine::{FileOutcome, LinkedOutcome};
 use crate::files::FileTask;
 use crate::list::{Item, ListSpec};
 use crate::model::SettingsModel;
@@ -45,6 +45,12 @@ pub(super) type PreviewInbox = Arc<
         )>,
     >,
 >;
+
+/// リンクしたファイルの頼み(追加・オンとオフの切り替え・読み直し)の応答が届いた知らせ(別のスレッドから窓に送る)
+pub(super) const WM_LINKED_DICTIONARIES: u32 = WM_APP + 42;
+
+/// リンクしたファイルの頼みの結果の受け箱
+pub(super) type LinkedInbox = Arc<Mutex<Option<Result<LinkedOutcome, StoreError>>>>;
 
 /// 窓の外に出してから行うこと(借りている間にモーダルの窓を出さない)
 pub enum After {
@@ -314,16 +320,86 @@ impl App {
                         .collect();
                     self.dictionary = entries;
                 }
-                // リンクしたファイルの一覧と状態．古いエンジンは断るので，そのときは一覧を出さない
-                if let Ok(crate::engine::LinkedOutcome::List {
-                    dictionaries,
-                    limit,
-                }) = model.store().read_linked_dictionaries()
-                {
-                    self.show_linked(dictionaries, limit);
-                }
+                self.read_linked();
             }
             _ => {}
+        }
+        self.watch_linked();
+    }
+
+    /// リンクしたファイルの一覧を出しているか(ユーザー辞書のページで，切り替えがリンクしたファイル)
+    fn shows_linked(&self) -> bool {
+        self.view.page == Page::Dictionary
+            && self
+                .view_values
+                .get(crate::pages::DICTIONARY_TAB)
+                .and_then(serde_json::Value::as_str)
+                == Some(crate::pages::DICTIONARY_TAB_LINKED)
+    }
+
+    /// リンクしたファイルの一覧を出しているあいだだけ，状態を読み直すタイマーを動かす．
+    /// エンジンは同じ間隔でファイルの更新を確認するので，その結果(単語の数・読んだ時刻・読めなかった理由)が画面に届く
+    /// (macOS の watchLinkedDictionaries)．前のバージョンのエンジンには読みに行かない(聞くたびに接続が切れる)
+    pub(super) fn watch_linked(&mut self) {
+        let watches = self.shows_linked()
+            && self.model.is_some()
+            && self.linked_activity != crate::linked::Activity::Unsupported;
+        if watches {
+            let interval = self
+                .catalog
+                .timing
+                .linked_dictionary_check_interval()
+                .as_millis();
+            ffi::set_timer(
+                self.window,
+                LINKED_TIMER,
+                u32::try_from(interval).unwrap_or(u32::MAX),
+            );
+        } else {
+            ffi::kill_timer(self.window, LINKED_TIMER);
+        }
+    }
+
+    /// 状態を読み直すタイマーが来た(LINKED_TIMER)
+    pub(super) fn poll_linked(&mut self) {
+        if !self.shows_linked() || self.model.is_none() {
+            ffi::kill_timer(self.window, LINKED_TIMER);
+            return;
+        }
+        // ファイルの読み書きの応答を待っているあいだは読まない(エンジンは要求を順に受けるので，読み終えるまで画面が止まる)
+        if self.extras.importing_dictionary {
+            return;
+        }
+        self.read_linked();
+        // 前のバージョンのエンジンだと分かったら，読み直すのをやめる
+        self.watch_linked();
+        self.refresh();
+        ffi::invalidate(self.window);
+    }
+
+    /// リンクしたファイルの一覧と状態を読んで画面の値にする．
+    /// 読めなかったときは前の一覧のままにする．つながらないときは，ほかの頼みがつなぎ直しに回すので，ここでは切れた扱いにしない
+    fn read_linked(&mut self) {
+        // 応答を待っている頼みがあれば，届いた応答が一覧を持っている
+        if self.linked_activity == crate::linked::Activity::Reading {
+            return;
+        }
+        let Some(model) = &self.model else { return };
+        match model.store().read_linked_dictionaries() {
+            Ok(LinkedOutcome::List {
+                dictionaries,
+                limit,
+            }) => {
+                // 前のバージョンのエンジンが新しいものに替わった
+                self.linked_activity = crate::linked::Activity::Ready;
+                self.show_linked(dictionaries, limit);
+            }
+            // リンクしたファイルの要求を知らない前のバージョンのエンジン．一覧と操作のボタンを出さず，更新が要ることを出す
+            Ok(LinkedOutcome::Unsupported) => {
+                self.linked_activity = crate::linked::Activity::Unsupported;
+                self.show_linked(Vec::new(), 0);
+            }
+            Ok(LinkedOutcome::Failed(_) | LinkedOutcome::Busy) | Err(_) => {}
         }
     }
 
@@ -410,6 +486,13 @@ impl App {
             // 画面の中だけの値(開いている一覧など)は書かずに覚える
             if crate::pages::is_view_path(path) {
                 self.view_values.insert((*path).to_string(), value.clone());
+                // リンクしたファイルの一覧に切り替えたら，状態を読み直す(エンジンが確認した結果を映す)
+                if *path == crate::pages::DICTIONARY_TAB {
+                    if self.shows_linked() {
+                        self.read_linked();
+                    }
+                    self.watch_linked();
+                }
                 self.refresh();
                 return None;
             }
@@ -1129,30 +1212,107 @@ impl App {
         self.extras.sync_fields = crate::sync::field_table(&self.sync_rows);
     }
 
-    /// リンクしたファイルの一覧と状態を画面の値にする
+    /// リンクしたファイルの一覧と状態を画面の値にする．ファイルの名前とフォルダは別の行に出すので，パスを分けておく
     fn show_linked(&mut self, dictionaries: Vec<ipc::LinkedDictionaryInfo>, limit: usize) {
-        self.linked_values = crate::linked::values(
-            &dictionaries,
-            limit,
-            self.catalog.limits.linked_dictionaries,
-        );
-        self.extras.linked_paths = dictionaries
+        let (folders, files): (Vec<String>, Vec<String>) = dictionaries
             .iter()
-            .map(|dictionary| dictionary.path.clone())
-            .collect();
+            .map(|dictionary| {
+                let (folder, file) = crate::linked::split_path(&dictionary.path);
+                (folder.to_string(), file.to_string())
+            })
+            .unzip();
+        self.extras.linked_files = files;
+        self.extras.linked_folders = folders;
         self.extras.linked_status = dictionaries
             .iter()
             .map(|dictionary| crate::linked::status(dictionary, ffi::local_time))
             .collect();
         self.linked = dictionaries;
+        self.linked_limit = limit;
+        self.update_linked_values();
     }
 
-    /// リンクしたファイルの要求をエンジンに頼み，返った一覧を画面に出す．変えられなかったときは理由を知らせる
+    /// 一覧と頼みの様子(応答を待っているか)から，部品が読む値を作り直す
+    fn update_linked_values(&mut self) {
+        self.linked_values = crate::linked::values(
+            &self.linked,
+            self.linked_limit,
+            self.catalog.limits.linked_dictionaries,
+            self.linked_activity,
+        );
+    }
+
+    /// リンクしたファイルの要求をエンジンに頼み，返った一覧を画面に出す．変えられなかったときは理由を知らせる．
+    /// エンジンがファイルを読んでから答える要求(追加・オンとオフの切り替え・読み直し)は，応答を別のスレッドで待つ．
+    /// つながらないネットワークドライブなどでは応答まで時間がかかるので，画面を止めず，エンジンが切れた扱いにもしない
     pub(super) fn request_linked(&mut self, body: RequestBody) -> Option<After> {
-        let result = self.model.as_ref()?.store().linked(body);
-        match result {
+        // 応答を待っているあいだは次の頼みを受けない(ボタンとスイッチも使えなくしている)
+        if self.model.is_none() || self.linked_activity != crate::linked::Activity::Ready {
+            return None;
+        }
+        if !crate::linked::reads_file(&body) {
+            let result = self.model.as_ref()?.store().linked(body);
+            return self.show_linked_outcome(result);
+        }
+        self.linked_activity = crate::linked::Activity::Reading;
+        self.update_linked_values();
+        self.refresh();
+        let inbox = Arc::clone(&self.linked_reply);
+        let window = self.window.0 as isize;
+        self.model.as_ref()?.store().linked_later(
+            body,
+            Box::new(move |outcome| {
+                if let Ok(mut slot) = inbox.lock() {
+                    *slot = Some(outcome);
+                }
+                ffi::post(Window(window as *mut _), WM_LINKED_DICTIONARIES, 0, 0);
+            }),
+        );
+        None
+    }
+
+    /// リンクしたファイルの頼みの応答が届いた(WM_LINKED_DICTIONARIES)．一覧を映し，変えられなかったときは理由を知らせる
+    pub(super) fn finish_linked(&mut self) -> Option<After> {
+        let outcome = self.linked_reply.lock().ok()?.take()?;
+        if self.linked_activity == crate::linked::Activity::Reading {
+            self.linked_activity = crate::linked::Activity::Ready;
+        }
+        self.update_linked_values();
+        let after = match outcome {
+            // 待つ時間のうちに応答が無かった．エンジンが一覧を答えるなら，ファイルを読むのに時間がかかっているだけなので，
+            // つながらない扱いにせず，時間がかかっていることを知らせる
+            Err(StoreError::Unavailable) => {
+                let listed = self
+                    .model
+                    .as_ref()
+                    .map(|model| model.store().read_linked_dictionaries());
+                match listed {
+                    Some(Ok(LinkedOutcome::List {
+                        dictionaries,
+                        limit,
+                    })) => {
+                        self.show_linked(dictionaries, limit);
+                        Some(linked_busy())
+                    }
+                    _ => self.failure(StoreError::Unavailable),
+                }
+            }
+            outcome => self.show_linked_outcome(outcome),
+        };
+        // 待っているあいだに後に回した設定の読み直し(窓が前面に来たとき)を行う
+        if std::mem::take(&mut self.reload_deferred) && self.model.is_some() {
+            self.reload();
+        } else {
+            self.refresh();
+        }
+        after
+    }
+
+    /// リンクしたファイルの頼みの結果を画面に出す．変えられなかったときは理由を知らせる
+    fn show_linked_outcome(&mut self, outcome: Result<LinkedOutcome, StoreError>) -> Option<After> {
+        match outcome {
             Err(error) => self.failure(error),
-            Ok(crate::engine::LinkedOutcome::List {
+            Ok(LinkedOutcome::List {
                 dictionaries,
                 limit,
             }) => {
@@ -1160,9 +1320,18 @@ impl App {
                 self.refresh();
                 None
             }
-            Ok(crate::engine::LinkedOutcome::Failed(reason)) => Some(After::Notice(
-                crate::linked::failed(reason, self.catalog.limits.linked_dictionaries),
-            )),
+            Ok(LinkedOutcome::Failed(reason)) => Some(After::Notice(crate::linked::failed(
+                reason,
+                self.catalog.limits.linked_dictionaries,
+            ))),
+            // エンジンがファイルを読んでいる途中．頼んだ操作は行われていないかもしれないので，今の一覧を読み直して映す
+            Ok(LinkedOutcome::Busy) => {
+                self.read_linked();
+                self.refresh();
+                Some(linked_busy())
+            }
+            // 一覧を読むとき(read_linked)にだけ返る
+            Ok(LinkedOutcome::Unsupported) => None,
         }
     }
 
@@ -1795,6 +1964,14 @@ fn symbol_invalid(kind: SymbolKind, limits: &crate::catalog::Limits) -> String {
 fn failed() -> After {
     After::Message {
         text: settings::SAVE_FAILED.into(),
+        warning: true,
+    }
+}
+
+/// エンジンがリンクしたファイルを読むのに時間がかかっていて，頼みを受けられなかった知らせ
+fn linked_busy() -> After {
+    After::Message {
+        text: text::LINKED_BUSY.into(),
         warning: true,
     }
 }

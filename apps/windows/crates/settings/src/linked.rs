@@ -2,7 +2,11 @@
 
 //! リンクしたファイル(macOS の LinkedDictionariesView)．利用者が管理する辞書のファイルを，エンジンが読み取り専用で参照する．
 //! 一覧と状態は設定のファイルの項目ではないので，「linked.」で始まる道筋の値にして，ほかのページと同じ部品
-//! (オン・オフ，読むだけの値，注記)で出す．変えたときは道筋から要求を作ってエンジンに頼む
+//! (オン・オフ，読むだけの値，注記)で出す．変えたときは道筋から要求を作ってエンジンに頼む．
+//!
+//! 追加・オンとオフの切り替え・読み直しは，エンジンがファイルを読み終えるまで応答が返らない．
+//! つながらないネットワークドライブなどでは時間がかかるので，ファイルの読み書きと同じ時間だけ別のスレッドで待ち，
+//! 待つあいだは一覧の操作を止める(Activity::Reading)
 
 use crate::store::Fields;
 use crate::strings::linked;
@@ -18,6 +22,36 @@ pub const EMPTY: &str = "linked.empty";
 pub const HAS_ROOM: &str = "linked.hasRoom";
 /// 読み直すファイルがある
 pub const HAS_FILES: &str = "linked.hasFiles";
+/// エンジンとのやり取りの様子(Activity の値．一覧をまだ読めていなければ空)
+pub const STATE: &str = "linked.state";
+/// 頼みを受けられる(オン・オフと削除を使える)
+pub const STATE_READY: &str = "ready";
+/// ファイルを読む頼みの応答を待っている
+pub const STATE_READING: &str = "reading";
+/// 動いているエンジンがリンクしたファイルの要求を知らない
+pub const STATE_UNSUPPORTED: &str = "unsupported";
+
+/// エンジンとのやり取りの様子
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Activity {
+    /// 頼みを受けられる
+    #[default]
+    Ready,
+    /// 追加・オンとオフの切り替え・読み直しの応答を待っている．待つあいだは一覧を変えさせない
+    Reading,
+    /// 動いているエンジンが，リンクしたファイルの要求を知らない前のバージョン．一覧も操作のボタンも出さない
+    Unsupported,
+}
+
+impl Activity {
+    fn value(self) -> &'static str {
+        match self {
+            Activity::Ready => STATE_READY,
+            Activity::Reading => STATE_READING,
+            Activity::Unsupported => STATE_UNSUPPORTED,
+        }
+    }
+}
 
 /// 読めなかった理由の値(failure_path の値)と，画面に出す文．リンクできたファイルの状態なので，使えないパスは無い
 pub const FAILURES: &[(&str, &str)] = &[
@@ -57,12 +91,62 @@ fn failure_value(failure: LinkedDictionaryFailure) -> &'static str {
     }
 }
 
+/// エンジンがファイルを読んでから答える要求か(追加・オンとオフの切り替え・読み直し)．ファイルの読み書きと同じ時間だけ待つ．
+/// オフへの切り替えはファイルを読まないが，エンジンは同じ経路で受ける(ほかのファイルを読んでいるあいだは busy を返す)ので同じに扱う．
+/// 一覧を読む・リンクを外す要求は，エンジンがすぐに答える(protocol/README.md)
+pub fn reads_file(body: &RequestBody) -> bool {
+    matches!(
+        body,
+        RequestBody::AddLinkedDictionary { .. }
+            | RequestBody::ReloadLinkedDictionaries
+            | RequestBody::SetLinkedDictionaryEnabled { .. }
+    )
+}
+
+/// パスをフォルダとファイルの名前に分ける．「/」で始まる Linux のパスは「/」だけで区切り(ファイルの名前に「\」を使える)，
+/// Windows のパスは「\」と「/」のどちらでも区切る．ドライブやルートの直下のファイルは，フォルダに区切りを残す(「C:\」「/」)
+pub fn split_path(path: &str) -> (&str, &str) {
+    let separator = if path.starts_with('/') {
+        path.rfind('/')
+    } else {
+        path.rfind(['\\', '/'])
+    };
+    let Some(index) = separator else {
+        return ("", path);
+    };
+    // 区切りは ASCII なので，次のバイトは文字の境目
+    let name = &path[index + 1..];
+    let folder = &path[..index];
+    if folder.is_empty() || folder.ends_with(':') {
+        (&path[..=index], name)
+    } else {
+        (folder, name)
+    }
+}
+
 /// 一覧と状態を，画面の部品が読む値にする．rows は画面に並べた行の数(上限の数)で，ファイルの無い行の値も入れる
-pub fn values(dictionaries: &[LinkedDictionaryInfo], limit: usize, rows: usize) -> Fields {
+pub fn values(
+    dictionaries: &[LinkedDictionaryInfo],
+    limit: usize,
+    rows: usize,
+    activity: Activity,
+) -> Fields {
+    let ready = activity == Activity::Ready;
     let mut values = Fields::new();
-    values.insert(EMPTY.into(), Value::Bool(dictionaries.is_empty()));
-    values.insert(HAS_FILES.into(), Value::Bool(!dictionaries.is_empty()));
-    values.insert(HAS_ROOM.into(), Value::Bool(dictionaries.len() < limit));
+    values.insert(STATE.into(), Value::String(activity.value().into()));
+    // エンジンが要求を知らないときは一覧を読めていないので，「ファイルはありません」とは出さない
+    values.insert(
+        EMPTY.into(),
+        Value::Bool(activity != Activity::Unsupported && dictionaries.is_empty()),
+    );
+    values.insert(
+        HAS_FILES.into(),
+        Value::Bool(ready && !dictionaries.is_empty()),
+    );
+    values.insert(
+        HAS_ROOM.into(),
+        Value::Bool(ready && dictionaries.len() < limit),
+    );
     for index in 0..rows {
         let dictionary = dictionaries.get(index);
         values.insert(exists_path(index), Value::Bool(dictionary.is_some()));
@@ -121,7 +205,7 @@ pub fn status(
     linked::summary(dictionary.entry_count, dictionary.skipped_line_count, &time)
 }
 
-/// 一覧を変えられなかったときの知らせ
+/// 一覧を変えられなかったときの知らせ．使えないパスは，Windows のネットワーク上の場所(「\\」で始まるパス)と長すぎるパス
 pub fn failed(reason: LinkedDictionaryEditFailure, limit: usize) -> String {
     match reason {
         LinkedDictionaryEditFailure::InvalidPath
@@ -170,7 +254,8 @@ mod tests {
 
     #[test]
     fn 一覧を部品の値にする() {
-        let values = values(&list(), 4, 4);
+        let values = values(&list(), 4, 4, Activity::Ready);
+        assert_eq!(values[STATE], json!(STATE_READY));
         assert_eq!(values[EMPTY], json!(false));
         assert_eq!(values[HAS_FILES], json!(true));
         assert_eq!(values[HAS_ROOM], json!(true));
@@ -187,12 +272,89 @@ mod tests {
 
     #[test]
     fn 上限までリンクしたら追加できない() {
-        let values = values(&list(), 3, 3);
+        let values = values(&list(), 3, 3, Activity::Ready);
         assert_eq!(values[HAS_ROOM], json!(false));
-        let empty = super::values(&[], 4, 4);
+        let empty = super::values(&[], 4, 4, Activity::Ready);
         assert_eq!(empty[EMPTY], json!(true));
         assert_eq!(empty[HAS_FILES], json!(false));
         assert_eq!(empty[HAS_ROOM], json!(true));
+    }
+
+    #[test]
+    fn 応答を待っているあいだは追加も読み直しもできない() {
+        let values = values(&list(), 4, 4, Activity::Reading);
+        assert_eq!(values[STATE], json!(STATE_READING));
+        assert_eq!(values[HAS_ROOM], json!(false));
+        assert_eq!(values[HAS_FILES], json!(false));
+        // 一覧はそのまま出す
+        assert_eq!(values[EMPTY], json!(false));
+        assert_eq!(values[&exists_path(0)], json!(true));
+        assert_eq!(values[&enabled_path(0)], json!(true));
+        assert_eq!(values[&failure_path(1)], json!("missing"));
+    }
+
+    #[test]
+    fn 要求を知らないエンジンでは一覧もファイルが無いことも出さない() {
+        let values = values(&[], 0, 4, Activity::Unsupported);
+        assert_eq!(values[STATE], json!(STATE_UNSUPPORTED));
+        assert_eq!(values[EMPTY], json!(false));
+        assert_eq!(values[HAS_ROOM], json!(false));
+        assert_eq!(values[HAS_FILES], json!(false));
+        assert_eq!(values[&exists_path(0)], json!(false));
+    }
+
+    #[test]
+    fn ファイルを読んでから答える要求を見分ける() {
+        let id = || "a".to_string();
+        for body in [
+            RequestBody::AddLinkedDictionary {
+                path: "C:\\a.tsv".into(),
+            },
+            RequestBody::ReloadLinkedDictionaries,
+            RequestBody::SetLinkedDictionaryEnabled {
+                id: id(),
+                enabled: true,
+            },
+            // オフへの切り替えも，エンジンは同じ経路で受ける
+            RequestBody::SetLinkedDictionaryEnabled {
+                id: id(),
+                enabled: false,
+            },
+        ] {
+            assert!(reads_file(&body));
+        }
+        for body in [
+            RequestBody::ReadLinkedDictionaries,
+            RequestBody::RemoveLinkedDictionary { id: id() },
+            RequestBody::ReadSync,
+        ] {
+            assert!(!reads_file(&body));
+        }
+    }
+
+    #[test]
+    fn パスをフォルダとファイルの名前に分ける() {
+        assert_eq!(
+            split_path("C:\\Users\\a\\OneDrive\\ドキュメント\\用語集\\project-terms.tsv"),
+            (
+                "C:\\Users\\a\\OneDrive\\ドキュメント\\用語集",
+                "project-terms.tsv"
+            )
+        );
+        assert_eq!(
+            split_path("/home/a/用語集/terms.tsv"),
+            ("/home/a/用語集", "terms.tsv")
+        );
+        // ドライブやルートの直下は，フォルダに区切りを残す
+        assert_eq!(split_path("C:\\terms.tsv"), ("C:\\", "terms.tsv"));
+        assert_eq!(split_path("/terms.tsv"), ("/", "terms.tsv"));
+        // Windows のパスは「/」でも区切る
+        assert_eq!(split_path("C:/words/terms.tsv"), ("C:/words", "terms.tsv"));
+        // Linux のファイルの名前には「\」を使える
+        assert_eq!(split_path("/home/a/b\\c.tsv"), ("/home/a", "b\\c.tsv"));
+        // 区切りが無ければ，全体をファイルの名前にする
+        assert_eq!(split_path("terms.tsv"), ("", "terms.tsv"));
+        assert_eq!(split_path(""), ("", ""));
     }
 
     #[test]
@@ -281,6 +443,15 @@ mod tests {
         assert_eq!(
             failed(LinkedDictionaryEditFailure::InvalidPath, 4),
             linked::INVALID_PATH
+        );
+        // 一覧に無いファイル(ほかで外した)も，リンクできないファイルとして知らせる
+        assert_eq!(
+            failed(LinkedDictionaryEditFailure::UnknownDictionary, 4),
+            linked::INVALID_PATH
+        );
+        assert_eq!(
+            failed(LinkedDictionaryEditFailure::WriteFailed, 4),
+            crate::strings::settings::SAVE_FAILED
         );
     }
 }

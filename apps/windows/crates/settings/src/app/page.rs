@@ -363,8 +363,9 @@ pub struct Extras {
     pub last_synced: String,
     /// 項目ごとの同期の表(項目・範囲)
     pub sync_fields: Vec<Vec<String>>,
-    /// リンクしたファイルのパスと状態の文(一覧と同じ並び)
-    pub linked_paths: Vec<String>,
+    /// リンクしたファイルの名前・フォルダ・状態の文(一覧と同じ並び)
+    pub linked_files: Vec<String>,
+    pub linked_folders: Vec<String>,
     pub linked_status: Vec<String>,
     /// キー設定の表の問題の文(無ければ空)
     pub keymap_report: String,
@@ -1979,6 +1980,7 @@ impl PageView {
                     catalog.limits.custom_themes,
                 ),
                 catalog.limits.linked_dictionaries,
+                catalog.timing.linked_dictionary_check_interval(),
             ),
             Availability::Loading | Availability::Unavailable => Vec::new(),
         };
@@ -2196,9 +2198,17 @@ impl PageView {
                 | Control::InfoAction(Info::PaletteKeys(command), ..) => {
                     row.text = crate::keys::assigned(values.value("keymap"), command)
                 }
-                Control::Info(Info::LinkedPath(index))
-                | Control::InfoAction(Info::LinkedPath(index), ..) => {
-                    row.text = extras.linked_paths.get(*index).cloned().unwrap_or_default()
+                Control::Info(Info::LinkedFile(index))
+                | Control::InfoAction(Info::LinkedFile(index), ..) => {
+                    row.text = extras.linked_files.get(*index).cloned().unwrap_or_default()
+                }
+                Control::Info(Info::LinkedFolder(index))
+                | Control::InfoAction(Info::LinkedFolder(index), ..) => {
+                    row.text = extras
+                        .linked_folders
+                        .get(*index)
+                        .cloned()
+                        .unwrap_or_default()
                 }
                 Control::Info(Info::LinkedStatus(index))
                 | Control::InfoAction(Info::LinkedStatus(index), ..) => {
@@ -4499,9 +4509,10 @@ impl PageView {
                 }
             }
             Control::InfoAction(..) => {
+                let value = shown_value(&*canvas, row, card.control.width);
                 canvas.text(
                     card.control,
-                    &row.text,
+                    &value,
                     TextStyle::Body,
                     Color::from(palette.text_secondary),
                     value_layout(card),
@@ -4594,9 +4605,10 @@ impl PageView {
                 } else {
                     palette.text_disabled
                 };
+                let value = shown_value(&*canvas, row, card.control.width);
                 canvas.text(
                     card.control,
-                    &row.text,
+                    &value,
                     TextStyle::Body,
                     Color::from(color),
                     value_layout(card),
@@ -6360,6 +6372,20 @@ pub fn paint_status(
             );
         }
         Availability::Ready => {}
+    }
+}
+
+/// 読むだけの値を，幅 width の欄に出す形にする．リンクしたファイルの名前とフォルダは，収まらなければ真ん中を「…」にして
+/// 両端を残す(拡張子と，ファイルに近い側のフォルダが読める．表のパスの欄と同じ)．ほかの値は，欄からはみ出した末尾を描く側が省く
+fn shown_value<'a>(
+    measure: &(impl paint::Measure + ?Sized),
+    row: &'a RowState,
+    width: f32,
+) -> std::borrow::Cow<'a, str> {
+    if row.row.control.has_path_value() {
+        paint::truncate_middle(measure, &row.text, TextStyle::Body, width).into()
+    } else {
+        row.text.as_str().into()
     }
 }
 

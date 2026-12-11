@@ -339,9 +339,15 @@ enum UIStrings {
         static let tooManyEntries = "単語が多すぎます"
         static let invalidPath = "このファイルはリンクできません"
         static let alreadyLinked = "このファイルはすでにリンクしています"
-        // 「約 1 分」は DefaultSettings.linkedDictionaryCheckInterval に合わせる
-        static let note = "ファイルは Hajime IME からは書き換えません。ファイルの更新は約 1 分ごとに確認します。形式はユーザー辞書のインポートと同じです"
+        /// 一覧の下の説明．確認の間隔は書き写さず，DefaultSettings の値から作る(Windows と Linux は目録の同じ値から作る．strings.rs の linked::note)
+        static let note = "ファイルは Hajime IME からは書き換えません。ファイルの更新は\(interval(DefaultSettings.linkedDictionaryCheckInterval))ごとに確認します。形式はユーザー辞書のインポートと同じです"
         static let tooMany = "リンクできるファイルは \(DefaultSettings.maximumLinkedDictionaries) 個までです"
+
+        /// 確認の間隔(秒)の言い方．分で割り切れる長さは分，ほかは秒で言う(strings.rs の linked::interval と同じ決まり)
+        static func interval(_ seconds: Double) -> String {
+            let seconds = Int(seconds)
+            return seconds >= 60 && seconds.isMultiple(of: 60) ? "約 \(seconds / 60) 分" : "約 \(seconds) 秒"
+        }
 
         /// 一覧の行に添える状態(単語の数・読み飛ばした行の数・最後に読んだ時刻)．
         /// 読めなかったときは，読み込んだとは書かず，確認した時刻と使い続けている前回の単語の数を出す

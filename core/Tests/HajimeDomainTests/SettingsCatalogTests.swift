@@ -105,6 +105,7 @@ struct SettingsCatalogTests {
                 "responseTimeout": .number(DefaultSettings.settingsAppResponseTimeout),
                 "reconnectInterval": .number(DefaultSettings.settingsAppReconnectInterval),
                 "fileTimeout": .number(DefaultSettings.settingsAppFileTimeout),
+                "linkedDictionaryCheckInterval": .number(DefaultSettings.linkedDictionaryCheckInterval),
             ]),
             // 自動で更新できないときに開く最新のリリースのページ
             "latestReleaseURL": .string(DefaultSettings.latestReleaseURL),

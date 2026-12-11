@@ -525,11 +525,12 @@ fn place_labeled(
     let room = right - reset_space - size::CONTROL_GAP - left;
     // 名前の欄が狭すぎるときは，部品を名前の下に置く(Windows 11 の設定アプリの狭い窓と同じ)
     let stacked = room - narrow < size::LABEL_MIN_WIDTH;
-    // 長い値(リンクしたファイルのパスと状態)は，名前の欄を最小の幅にして残りを値に使う(途中で切れにくくする)
-    let trailing = if !stacked && row.control.has_long_value() {
-        room - size::LABEL_MIN_WIDTH
-    } else {
-        narrow
+    // 長い値(リンクしたファイルの名前・フォルダ・状態)は，名前の欄を最小の幅にして残りを値に使う(途中で切れにくくする)．
+    // 名前の下に置く狭い窓では，カードの幅いっぱいを値に使う
+    let trailing = match (row.control.has_long_value(), stacked) {
+        (true, false) => room - size::LABEL_MIN_WIDTH,
+        (true, true) => (frame.inner_width() - reset_space).max(0.0),
+        _ => narrow,
     };
     let beside = room - trailing;
     let label_width = if stacked { frame.inner_width() } else { beside };
@@ -773,7 +774,8 @@ fn place_buttons(
     card
 }
 
-/// 一覧を切り替える部品．カードに入れず，真ん中に置く
+/// 一覧を切り替える部品．カードに入れず，真ん中に置く．
+/// 欄を横に並べて幅に収まらない狭い窓では，段に分けて並べる(はみ出した欄は窓の外になり，押せなくなる)
 fn place_segments(
     position: usize,
     choices: &[crate::options::Choice],
@@ -786,18 +788,76 @@ fn place_segments(
             (metrics.width(label, TextKind::Body) + size::BUTTON_PADDING_X * 2.0)
                 .ceil()
                 .max(size::SEGMENT_MIN_WIDTH)
+                .min(frame.width)
         })
         .collect();
-    let total: f32 = widths.iter().sum();
-    let mut card = empty(frame.card(size::CONTROL_HEIGHT), position);
-    let mut x = frame.x + ((frame.width - total) / 2.0).max(0.0);
-    card.control = Rect::new(x, frame.y, total.min(frame.width), size::CONTROL_HEIGHT);
-    for width in widths {
-        card.parts
-            .push(Rect::new(x, frame.y, width, size::CONTROL_HEIGHT));
-        x += width;
+    let rows = segment_rows(&widths, frame.width);
+    // 溝の幅はいちばん長い段に合わせ，短い段は欄を同じだけ広げて端をそろえる
+    let mut starts = Vec::with_capacity(rows.len());
+    let mut start = 0;
+    for count in &rows {
+        starts.push(start);
+        start += count;
+    }
+    let row_width = |index: usize| -> f32 {
+        widths[starts[index]..starts[index] + rows[index]]
+            .iter()
+            .sum()
+    };
+    let total = (0..rows.len()).map(row_width).fold(0.0, f32::max);
+    let height = rows.len().max(1) as f32 * size::CONTROL_HEIGHT;
+    let mut card = empty(frame.card(height), position);
+    let left = frame.x + ((frame.width - total) / 2.0).max(0.0);
+    card.control = Rect::new(left, frame.y, total, height);
+    for (index, count) in rows.iter().enumerate() {
+        let extra = (total - row_width(index)) / *count as f32;
+        let top = frame.y + index as f32 * size::CONTROL_HEIGHT;
+        let mut x = left;
+        for width in &widths[starts[index]..starts[index] + count] {
+            let width = width + extra;
+            card.parts
+                .push(Rect::new(x, top, width, size::CONTROL_HEIGHT));
+            x += width;
+        }
     }
     card
+}
+
+/// 切り替えの欄を，並びを変えずに段に分ける(段ごとの欄の数)．幅 limit に収まるいちばん少ない段の数にし，
+/// その中で，いちばん長い段がいちばん短くなる分け方を選ぶ(4 つを 3 つと 1 つではなく 2 つずつに分ける)
+fn segment_rows(widths: &[f32], limit: f32) -> Vec<usize> {
+    // 幅 capacity に収まるだけ順に詰める．1 つで capacity を超える欄は，それだけで 1 段にする
+    let pack = |capacity: f32| -> Vec<usize> {
+        let mut rows: Vec<usize> = Vec::new();
+        let mut used = 0.0;
+        for width in widths {
+            match rows.last_mut() {
+                Some(count) if used + width <= capacity => {
+                    *count += 1;
+                    used += width;
+                }
+                _ => {
+                    rows.push(1);
+                    used = *width;
+                }
+            }
+        }
+        rows
+    };
+    let fewest = pack(limit);
+    // 段の幅になりうるのは，続いた欄の幅の和だけ．狭いものから試し，段の数が増えない最初の幅を選ぶ
+    let mut capacities: Vec<f32> = (0..widths.len())
+        .flat_map(|start| {
+            (start + 1..=widths.len()).map(move |end| widths[start..end].iter().sum::<f32>())
+        })
+        .filter(|capacity| *capacity <= limit)
+        .collect();
+    capacities.sort_by(f32::total_cmp);
+    capacities
+        .into_iter()
+        .map(pack)
+        .find(|rows| rows.len() == fewest.len())
+        .unwrap_or(fewest)
 }
 
 /// 情報のページの見出し(アイコン・製品名・バージョン・更新を確かめるボタン．macOS の AboutPage)
@@ -1397,21 +1457,157 @@ mod tests {
                 .collect()
         };
         let wide = cards(900.0);
-        // パス(削除のボタン付き)と状態
-        assert_eq!(wide.len(), 2);
+        // ファイルの名前(削除のボタン付き)，フォルダ，状態
+        assert_eq!(wide.len(), 3);
         for (control, card) in &wide {
             assert!((card.label.width - size::LABEL_MIN_WIDTH).abs() < 0.01);
             assert!(card.label.max_x() <= card.control.x);
             assert!(card.control.width > size::CONTROL_WIDTH);
-            if let Control::InfoAction(Info::LinkedPath(_), ..) = control {
+            if let Control::InfoAction(Info::LinkedFile(_), ..) = control {
                 // 削除のボタンは右の端に残す
                 assert!(card.parts[0].x >= card.control.max_x());
             }
         }
-        // 狭い窓では，ほかの行と同じく値を名前の下に置く
-        for (_, card) in cards(360.0) {
-            assert!(card.control.y >= card.label.max_y());
+        // 狭い窓では，ほかの行と同じく値を名前の下に置く．値にはカードの幅いっぱいを使う
+        // (既定の幅の部品のままだと，カードが余っていても長いフォルダが切れる)
+        let stacked = |card: &CardLayout| card.control.y >= card.label.max_y();
+        let narrow = cards(360.0);
+        assert_eq!(narrow.len(), 3);
+        let (left, content) = content_frame(360.0);
+        let inner_left = left + size::CARD_PADDING_X;
+        let inner_right = left + content - size::CARD_PADDING_X;
+        // 既定に戻すボタンの場所は，ほかの行と同じく空けておく
+        let edge = inner_right - size::RESET_SIZE - size::CONTROL_GAP;
+        for (control, card) in &narrow {
+            assert!(stacked(card));
+            assert!((card.control.x - inner_left).abs() < 0.01);
+            match control {
+                // 削除のボタンは右の端に残し，残りをファイルの名前に使う
+                Control::InfoAction(..) => {
+                    assert!((card.parts[0].max_x() - edge).abs() < 0.01);
+                    assert!(card.control.max_x() <= card.parts[0].x);
+                }
+                _ => assert!((card.control.max_x() - edge).abs() < 0.01),
+            }
         }
+        // ボタンのある行だけを名前の下に置く幅でも，その行の値は既定の幅の部品より広い
+        let (control, card) = cards(600.0)
+            .into_iter()
+            .find(|(control, _)| matches!(control, Control::InfoAction(..)))
+            .unwrap();
+        assert!(matches!(
+            control,
+            Control::InfoAction(Info::LinkedFile(_), ..)
+        ));
+        assert!(stacked(&card));
+        assert!(card.control.width > size::CONTROL_WIDTH);
+    }
+
+    /// ユーザー辞書のページの切り替え(登録した単語・インポートした辞書・リンクしたファイル・専門用語)のカード
+    fn dictionary_tabs(page_width: f32) -> CardLayout {
+        use crate::pages::Control;
+        let page = sections(Page::Dictionary).unwrap();
+        let placed = layout(&page, page_width, |_| true, |_| true, &Estimate);
+        page.iter()
+            .zip(&placed.sections)
+            .flat_map(|(section, placed)| {
+                placed
+                    .cards
+                    .iter()
+                    .filter(|card| matches!(section.rows[card.row].control, Control::Segmented(_)))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .next()
+            .unwrap()
+    }
+
+    #[test]
+    fn 切り替えの欄は最小の窓の幅でもすべて欄の中に収める() {
+        // 窓の最小の幅から左の一覧を引いた幅のページ(app::window の nav_width と同じ)
+        let narrowest = size::WINDOW_MIN_WIDTH - size::NAV_WIDTH.min(size::WINDOW_MIN_WIDTH / 2.0);
+        for page_width in [narrowest, 400.0, 480.0, 560.0, 720.0, 1000.0] {
+            let card = dictionary_tabs(page_width);
+            let (left, width) = content_frame(page_width);
+            assert_eq!(card.parts.len(), 4);
+            for (index, part) in card.parts.iter().enumerate() {
+                // どの欄も中身の欄の中にあり(窓の外に出ない)，名前が入る幅がある
+                assert!(part.x >= left - 0.01, "{page_width}: {index}");
+                assert!(part.max_x() <= left + width + 0.01, "{page_width}: {index}");
+                assert!(part.width >= size::SEGMENT_MIN_WIDTH - 0.01);
+                assert!((part.height - size::CONTROL_HEIGHT).abs() < 0.01);
+                // 溝の中にある
+                assert!(
+                    part.x >= card.control.x - 0.01 && part.max_x() <= card.control.max_x() + 0.01
+                );
+                assert!(
+                    part.y >= card.control.y - 0.01 && part.max_y() <= card.control.max_y() + 0.01
+                );
+                // ほかの欄と重ならない
+                for other in &card.parts[index + 1..] {
+                    let apart = part.max_x() <= other.x + 0.01
+                        || other.max_x() <= part.x + 0.01
+                        || part.max_y() <= other.y + 0.01
+                        || other.max_y() <= part.y + 0.01;
+                    assert!(apart, "{page_width}: {index}");
+                }
+            }
+            // 溝はカードの高さいっぱいで，次の行はその下から始まる
+            assert!((card.control.height - card.card.height).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn 切り替えの欄は収まれば_1_段_収まらなければ_2_つずつの段にする() {
+        // 広い窓では今までどおり 1 段を真ん中に置く
+        let wide = dictionary_tabs(1000.0);
+        assert!((wide.card.height - size::CONTROL_HEIGHT).abs() < 0.01);
+        assert!(wide
+            .parts
+            .iter()
+            .all(|part| (part.y - wide.parts[0].y).abs() < 0.01));
+        let (left, width) = content_frame(1000.0);
+        let center = wide.control.x + wide.control.width / 2.0;
+        assert!((center - (left + width / 2.0)).abs() < 0.01);
+        // 最小の窓の幅では 2 段．3 つと 1 つではなく 2 つずつに分け，段の端をそろえる
+        let narrowest = size::WINDOW_MIN_WIDTH - size::NAV_WIDTH;
+        let narrow = dictionary_tabs(narrowest);
+        assert!((narrow.card.height - size::CONTROL_HEIGHT * 2.0).abs() < 0.01);
+        let top = narrow.parts[0].y;
+        let rows: Vec<usize> = narrow
+            .parts
+            .iter()
+            .map(|part| ((part.y - top) / size::CONTROL_HEIGHT).round() as usize)
+            .collect();
+        assert_eq!(rows, vec![0, 0, 1, 1]);
+        assert!((narrow.parts[0].x - narrow.parts[2].x).abs() < 0.01);
+        assert!((narrow.parts[1].max_x() - narrow.parts[3].max_x()).abs() < 0.01);
+        assert!((narrow.parts[1].max_x() - narrow.control.max_x()).abs() < 0.01);
+    }
+
+    #[test]
+    fn 切り替えの欄を段に分ける() {
+        // 収まれば 1 段
+        assert_eq!(segment_rows(&[120.0, 150.0, 150.0, 120.0], 600.0), vec![4]);
+        // 3 つまで入る幅でも，段の数が同じなら 2 つずつに分ける
+        assert_eq!(
+            segment_rows(&[120.0, 150.0, 150.0, 120.0], 430.0),
+            vec![2, 2]
+        );
+        assert_eq!(
+            segment_rows(&[120.0, 150.0, 150.0, 120.0], 288.0),
+            vec![2, 2]
+        );
+        // 2 つ入らない幅では 1 つずつ
+        assert_eq!(
+            segment_rows(&[120.0, 150.0, 150.0, 120.0], 200.0),
+            vec![1, 1, 1, 1]
+        );
+        // 欄より狭くても，欄を落とさない
+        assert_eq!(segment_rows(&[120.0, 150.0], 100.0), vec![1, 1]);
+        assert_eq!(segment_rows(&[], 100.0), Vec::<usize>::new());
+        // 3 つの欄(リンクしたファイルを足す前の並び)
+        assert_eq!(segment_rows(&[120.0, 150.0, 120.0], 288.0), vec![2, 1]);
     }
 
     #[test]
