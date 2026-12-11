@@ -57,6 +57,35 @@ struct SearchLanguageModelEngineTests {
         #expect(try candidates(for: reading, searchModel: nil) == plain)
     }
 
+    @Test("文節を確定した直後の変換では，確定した文字に続く並びとして残りを採点する(Space で前の文節だけを確定して，残りを変換し直す流れ)")
+    func continuesAfterCommittedClause() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-search-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let reading = "きしゃのきしゃ"
+        let rest = "きしゃ"
+        // 残りの読みの候補のうち，今は 1 番目でないものを選ぶ．表には「確定した文節の終わりの字 → その候補の最初の字」の並びだけを入れる
+        let plain = try candidates(for: rest, searchModel: nil)
+        let target = try #require(plain.dropFirst().first { $0 != rest && $0.count == 2 })
+        var values: [UInt64: Double] = [:]
+        for character in Set((plain.joined() + "の^").map(String.init)) { values[FingerprintTableWriter.key(character)] = -5 }
+        values[FingerprintTableWriter.key("の" + String(target.prefix(1)))] = -0.1
+        let model = try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: values, total: 100_000)))
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "search", languageModel: flatLanguageModel(), searchModel: model)
+        var settings = Settings()
+        settings.learning = .disabled
+        engine.apply(settings)
+        // 前に何も無ければ，表はこの候補を上げない
+        #expect(engine.makeSession().candidates(for: rest).first?.text != target)
+        // 全体を変換し，「の」で終わる前の文節だけを確定してから，残りを変換する
+        let session = engine.makeSession()
+        let head = try #require(session.candidates(for: reading).first { $0.readingCount == 4 && $0.text.hasSuffix("の") })
+        session.didCommit(head)
+        #expect(session.candidates(for: rest).first?.text == target)
+        // 入力を取り消して(Esc)，新しい入力で同じ読みを変換すると，前の確定は続かない
+        session.endComposition()
+        #expect(session.candidates(for: rest).first?.text != target)
+    }
+
     @Test("経路の終わりの文字は，語の区切りに関係なく新しい方から 6 字まで残る")
     func keepsTrailingCharacters() {
         typealias History = ConvertRequestOptions.PathHistory

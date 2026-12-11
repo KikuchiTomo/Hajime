@@ -173,6 +173,8 @@ public struct SearchLanguageModel: Sendable {
     /// 文全体の候補の再ランキングに使う，まとまりの組の表と，まとまりの表．nil なら再ランキングしない
     public let pairs: FingerprintTable?
     public let runs: FingerprintTable?
+    /// 読みの文脈の表．前後の読みから，同じ読みの語のどれが出やすいかの点を出す．nil なら足さない
+    public let readingContext: FingerprintTable?
     /// 文の終わりの点を，どの候補にも足すか．false なら句点などで終わる候補にだけ足す(DefaultSettings.languageModelSentenceEnds)
     public var alwaysCountsEnd: Bool
     private static let start = UInt8(ascii: "^")
@@ -181,12 +183,14 @@ public struct SearchLanguageModel: Sendable {
     private static let reservedBytes = 64
 
     public init(sequences: FingerprintTable, pairs: FingerprintTable? = nil, runs: FingerprintTable? = nil,
-                alwaysCountsEnd: Bool = false) throws(FormatError) {
+                readingContext: FingerprintTable? = nil, alwaysCountsEnd: Bool = false) throws(FormatError) {
         guard sequences.kind == .sequences, sequences.order >= 1, (pairs == nil) == (runs == nil),
-              pairs.map({ $0.kind == .pairs }) ?? true, runs.map({ $0.kind == .runs }) ?? true else { throw .wrongKind }
+              pairs.map({ $0.kind == .pairs }) ?? true, runs.map({ $0.kind == .runs }) ?? true,
+              readingContext.map({ $0.kind == .readingContext }) ?? true else { throw .wrongKind }
         self.sequences = sequences
         self.pairs = pairs
         self.runs = runs
+        self.readingContext = readingContext
         self.alwaysCountsEnd = alwaysCountsEnd
     }
 
@@ -231,6 +235,45 @@ public struct SearchLanguageModel: Sendable {
             }
         }
         return Float(total)
+    }
+
+    /// 読み(reading)の range の位置にある語(word)の点: 重み × 文脈の点 + 重み × 読みごとの表記の出やすさの点．表が無ければ 0．
+    /// 表のキーは「種類の 1 字，読み(カタカナ)，表記，特徴」をタブでつないだ文字列．表記が 1 つしか無い読みは表に無く，0 点
+    public func readingScore(of word: String, reading: [Character], range: Range<Int>) -> Float {
+        guard let readingContext, !range.isEmpty, range.lowerBound >= 0, range.upperBound <= reading.count else { return 0 }
+        func katakana(_ range: Range<Int>) -> String {
+            var result = String.UnicodeScalarView()
+            for character in reading[range] {
+                for scalar in character.unicodeScalars {
+                    result.append((0x3041...0x3096).contains(scalar.value) ? Unicode.Scalar(scalar.value + 0x60) ?? scalar : scalar)
+                }
+            }
+            return String(result)
+        }
+        return readingContext.withBytes { raw in
+            func value(_ key: String) -> Double? { readingContext.value(for: FingerprintTable.key(key.utf8), in: raw) }
+            let ruby = katakana(range)
+            guard let unseen = value("R\t\(ruby)") else { return 0 }
+            let entry = "\(ruby)\t\(word)"
+            // 表記の項目は「出やすさ」と「特徴が合わないときの点」の両方があるときだけ使う(片方だけなら指紋の取り違え)
+            guard let prior = value("P\t\(entry)"), let absent = value("A\t\(entry)") else {
+                return Float(DefaultSettings.readingPriorWeight * unseen)
+            }
+            let start = range.lowerBound, end = range.upperBound, count = reading.count
+            let reach = DefaultSettings.readingContextReach
+            var features: [String] = []
+            for length in 1...3 where start >= length { features.append("l\(length)\(katakana((start - length)..<start))") }
+            for length in 1...3 where end + length <= count { features.append("r\(length)\(katakana(end..<(end + length)))") }
+            if start == 0 { features.append("l^") }
+            if end == count { features.append("r$") }
+            for index in max(0, start - reach - 2)..<max(max(0, start - reach - 2), start - 3) { features.append("L\(katakana(index..<(index + 2)))") }
+            for index in (end + 2)..<max(end + 2, min(count - 1, end + reach + 2)) { features.append("R\(katakana(index..<(index + 2)))") }
+            var context = 0.0
+            for feature in features where value("F\t\(ruby)\t\(feature)") != nil {
+                context += value("X\t\(entry)\t\(feature)") ?? absent
+            }
+            return Float(DefaultSettings.readingContextWeight * context + DefaultSettings.readingPriorWeight * prior)
+        }
     }
 
     private enum Kind {

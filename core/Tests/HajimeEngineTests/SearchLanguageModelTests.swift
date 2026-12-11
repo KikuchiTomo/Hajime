@@ -72,4 +72,26 @@ struct SearchLanguageModelTests {
         #expect(model.pairScore(of: "東京に行く") == 0)
         #expect(try SearchLanguageModel(sequences: sequences(["学": -1])).pairScore(of: "東京のラーメン") == 0)
     }
+
+    @Test("読みの文脈の点は，前後の読みの特徴が合う表記を高くする．表に無い読みは 0 点，表に無い表記は読みの点だけ")
+    func scoresReadingContext() throws {
+        func key(_ parts: String...) -> UInt64 { Writer.key(parts.joined(separator: "\t")) }
+        let values: [UInt64: Double] = [
+            key("R", "カミ"): -5, key("P", "カミ", "紙"): -1, key("A", "カミ", "紙"): -2, key("P", "カミ", "髪"): -1.5, key("A", "カミ", "髪"): -2.5,
+            key("F", "カミ", "r1ヲ"): 0, key("F", "カミ", "r2ヲキ"): 0, key("X", "カミ", "髪", "r2ヲキ"): 2,
+        ]
+        let table = try FingerprintTable(data: Writer.data(kind: 4, values: values, base: -6, step: 9.0 / 255, fingerprintBits: 24))
+        let model = try SearchLanguageModel(sequences: sequences(["学": -1]), readingContext: table)
+        let reading = Array("かみをきる")
+        let tolerance = Float(4 * 9.0 / 255)
+        // 髪: 特徴「をき」は表にあり +2，「を」は読みにはあるがこの表記とは出ていないので −2.5．紙: どちらも −2
+        let hair = Float(DefaultSettings.readingContextWeight * (2 - 2.5) + DefaultSettings.readingPriorWeight * -1.5)
+        let paper = Float(DefaultSettings.readingContextWeight * (-2 - 2) + DefaultSettings.readingPriorWeight * -1)
+        #expect(abs(model.readingScore(of: "髪", reading: reading, range: 0..<2) - hair) <= tolerance)
+        #expect(abs(model.readingScore(of: "紙", reading: reading, range: 0..<2) - paper) <= tolerance)
+        #expect(abs(model.readingScore(of: "神", reading: reading, range: 0..<2) - Float(DefaultSettings.readingPriorWeight * -5)) <= tolerance)
+        #expect(model.readingScore(of: "切る", reading: reading, range: 3..<5) == 0)
+        #expect(model.readingScore(of: "髪", reading: reading, range: 4..<9) == 0)
+        #expect(try SearchLanguageModel(sequences: sequences(["学": -1])).readingScore(of: "髪", reading: reading, range: 0..<2) == 0)
+    }
 }

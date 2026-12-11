@@ -597,7 +597,8 @@ public final class AzooKeyConverterEngine {
     /// - Parameter rescores: 文全体の候補を言語モデルで並べ直すか．文を変換するときだけ true にする．
     ///   文節や語だけの変換は前後の文字が無く，もっともらしさ(plausibility)は辞書のコストの目盛りで境目を決めてあるので使わない
     fileprivate func options(leftContext: String?, rightContext: String? = nil, usesZenzai: Bool = true, usesTypingModel: Bool = false,
-                             candidateCount: Int = DefaultSettings.engineCandidateCount, rescores: Bool = false) -> ConvertRequestOptions {
+                             candidateCount: Int = DefaultSettings.engineCandidateCount, rescores: Bool = false,
+                             committedText: String = "") -> ConvertRequestOptions {
         var options = ConvertRequestOptions(
             N_best: candidateCount,
             requireJapanesePrediction: .disabled,
@@ -617,7 +618,8 @@ public final class AzooKeyConverterEngine {
             metadata: .init(versionString: versionString)
         )
         if rescores, !usesZenzai || (usesTypingModel ? typingZenzai ?? zenzai : zenzai) == nil, let languageModel, let searchModel {
-            searchOptions(&options, leftContext: leftContext ?? "", languageModel: languageModel, searchModel: searchModel)
+            // 同じ入力の中で先に確定した文節は，残りの読みの前の文字として扱う
+            searchOptions(&options, leftContext: (leftContext ?? "") + committedText, languageModel: languageModel, searchModel: searchModel)
         } else if rescores, let languageModel {
             options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
             // 左の文脈は並びの履歴に使う．文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
@@ -634,6 +636,9 @@ public final class AzooKeyConverterEngine {
 }
 
 extension AzooKeyConverterEngine {
+    /// 辞書の品詞の番号のうち，助詞・助動詞・記号でない語の範囲
+    private static let contentWordClasses: [ClosedRange<Int>] = [1...3, 10...146, 555...1315]
+
     /// 探索の中で言語モデルの点を足す変換の指定を入れる(試作)
     private func searchOptions(_ options: inout ConvertRequestOptions, leftContext: String, languageModel: CharacterNGramModel,
                                searchModel: SearchLanguageModel) {
@@ -649,7 +654,16 @@ extension AzooKeyConverterEngine {
         // 文の変換だけに効かせる(候補を 1 件だけ求める採点用の変換は，経路の数をそのままにする)
         if options.N_best > DefaultSettings.searchPathCount { options.N_best = DefaultSettings.searchPathCount }
         options.mergesSameSurfacePaths = true
-        options.pathScorer = .init { histories, word in
+        // 読みの文脈の点は，助詞・助動詞・記号でない語にだけ足す(辞書の品詞の番号: 1〜3 と 10〜146，555 から名詞の終わりまで)
+        var wordScore: (@Sendable (String, [Character], Range<Int>, Int) -> Float)?
+        if searchModel.readingContext != nil {
+            let classes = Self.contentWordClasses
+            wordScore = { (word: String, reading: [Character], range: Range<Int>, lcid: Int) -> Float in
+                guard classes.contains(where: { $0.contains(lcid) }) else { return 0 }
+                return searchModel.readingScore(of: word, reading: reading, range: range)
+            }
+        }
+        options.pathScorer = .init(score: { histories, word in
             var wordKey: UInt64 = word == nil ? 0x9e37_79b9_7f4a_7c15 : 0x2545_f491_4f6c_dd1d
             for scalar in (word ?? "").unicodeScalars { wordKey = (wordKey ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
             return cache.values(count: histories.count) { index in
@@ -673,7 +687,7 @@ extension AzooKeyConverterEngine {
                 let table = searchModel.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
                 return DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
             }
-        }
+        }, wordScore: wordScore)
         if searchModel.pairs != nil {
             options.candidateRescoreCount = DefaultSettings.pairCandidateCount
             options.candidateRescorer = { texts in texts.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0) } }
@@ -776,6 +790,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var lastCommitted: [KanaKanjiConverterModule.Candidate] = []
     /// 今の入力で確定を伝えられたか(学ばなかったときも)．入力を終えたら，この入力を最後の確定にする
     private var committedAnyInComposition = false
+    /// 今の入力の中で確定した文節の表記(確定した順)．探索の中で言語モデルの点を足す変換が，残りの読みの前の文字として使う
+    private var committedText = ""
     /// 最後に終えた入力で返した候補(engineCandidates)．確定を取り消したときに戻し，同じ候補のまま確定し直せるようにする
     private var lastEngineCandidates: [Int: KanaKanjiConverterModule.Candidate] = [:]
 
@@ -1443,6 +1459,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func didCommit(_ candidate: HajimeDomain.Candidate) {
         committedAnyInComposition = true
+        committedText += candidate.text
         guard case .engine(let id) = candidate.origin, let engineCandidate = engineCandidates[id] else {
             // つないだ候補は，元の語(エンジンの候補)を学ぶ
             learn(candidate.learnedParts.compactMap { part in
@@ -1538,6 +1555,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func endComposition() {
         settleBackground()
+        committedText = ""
         generation += 1
         failedPrefetches = []
         plausibilityPending = []
@@ -1586,7 +1604,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         if let cached = cache[reading] ?? cache[key] { return cached }
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        var options = engine.options(leftContext: leftContext, usesZenzai: !skipsZenzai, usesTypingModel: usesTypingModel, rescores: true)
+        var options = engine.options(leftContext: leftContext, usesZenzai: !skipsZenzai, usesTypingModel: usesTypingModel, rescores: true,
+                                     committedText: committedText)
         if learningSuspended { options.learningType = .nothing }
         // azooKey は前に求めた読みからの差分で変換を進める．前の読みの続きでない読み(文節ごとの残りの読みなど)を
         // そのまま渡すと前の結果が混ざる(「ひとだ」→「非とだ」)ので，続きでなければ状態を捨ててから求める

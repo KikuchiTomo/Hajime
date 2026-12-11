@@ -86,6 +86,11 @@ public enum DefaultSettings {
     /// 共起の点の式で回数に足す値と，1 組の点の上限と下限(絶対値)
     public static let pairSmoothing = 0.5
     public static let pairScoreLimit = 3.0
+    /// 読みの文脈の表の点(前後の読みから同じ読みの語を選ぶ点)の重みと，読みごとの表記の出やすさの点の重み
+    public static let readingContextWeight = 0.25
+    public static let readingPriorWeight = 0.5
+    /// 読みの文脈の特徴に使う，隣の 2 字より外の読みの範囲(字数)
+    public static let readingContextReach = 6
     /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
     public static let searchScoreCacheCount = 400_000
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
