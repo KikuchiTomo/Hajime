@@ -303,6 +303,20 @@ public protocol PaletteUsageStoring: AnyObject {
     func update(_ change: (inout PaletteUsage) -> Void)
 }
 
+/// 直した変換の記録(CorrectionLedger．文脈学習．R-33)を読み書きするポート．端末の中にだけ保存し，同期しない．
+/// 設定の「学習」が無効なら読まず，読むだけなら書かない
+@MainActor
+public protocol CorrectionLedgerStoring: AnyObject {
+    /// 今の記録．学習が無効なら空
+    var ledger: CorrectionLedger { get }
+    /// 記録を変える．ファイルには flush で書く．学習が有効でなければ何もしない
+    func update(_ change: (inout CorrectionLedger) -> Void)
+    /// 変えた記録をファイルに書き出す．入力欄からフォーカスが外れたときなどに呼ぶ
+    func flush()
+    /// 記録をすべて消す(「学習結果を消去」)．学習の設定によらず消す
+    func removeAll()
+}
+
 /// 手書きの線から文字を探すポート(R-14)．端末の中だけで認識し，通信しない
 public protocol HandwritingRecognizing: Sendable {
     /// 線(点の並び．左上が原点)を認識して，よさそうな順に文字列を返す
