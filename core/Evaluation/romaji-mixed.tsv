@@ -51,6 +51,39 @@ hostnamewokaeru…	hostnameを変える		英字と日本語
 mkdirdetukuru…	mkdirで作る		英字と日本語
 venvwotukurinaosu…	venvを作り直す		英字と日本語
 dotfileswoseirisuru…	dotfilesを整理する		英字と日本語
+# 辞書に無い英字(英語の語の辞書にも英単語の表にも無い語．辞書に足さずに，打ったままにできるかを見る)
+zoxide…	zoxide		辞書に無い英字
+lazygit…	lazygit		辞書に無い英字
+neofetch…	neofetch		辞書に無い英字
+btop…	btop		辞書に無い英字
+tldr…	tldr		辞書に無い英字
+direnv…	direnv		辞書に無い英字
+chezmoi…	chezmoi		辞書に無い英字
+nushell…	nushell		辞書に無い英字
+atuin…	atuin		辞書に無い英字
+pgcli…	pgcli		辞書に無い英字
+httpie…	httpie		辞書に無い英字
+duckdb…	duckdb		辞書に無い英字
+pydantic…	pydantic		辞書に無い英字
+uvicorn…	uvicorn		辞書に無い英字
+gunicorn…	gunicorn		辞書に無い英字
+htmx…	htmx		辞書に無い英字
+trpc…	trpc		辞書に無い英字
+zustand…	zustand		辞書に無い英字
+turbopack…	turbopack		辞書に無い英字
+oxlint…	oxlint		辞書に無い英字
+typst…	typst		辞書に無い英字
+zellij…	zellij		辞書に無い英字
+zoxidedeidousuru…	zoxideで移動する		辞書に無い英字
+lazygitdekomittosuru…	lazygitでコミットする		辞書に無い英字
+direnvwoireru…	direnvを入れる		辞書に無い英字
+duckdbdesyuukeisuru…	duckdbで集計する		辞書に無い英字
+pydanticdekensyousuru…	pydanticで検証する		辞書に無い英字
+uvicorndekidousuru…	uvicornで起動する		辞書に無い英字
+htmxwotamesu…	htmxを試す		辞書に無い英字
+typstdekaku…	typstで書く		辞書に無い英字
+zellijnikaeru…	zellijに変える		辞書に無い英字
+btopwomiru…	btopを見る		辞書に無い英字
 # 短い英字
 usbmemoriwosasu…	USBメモリを挿す		短い英字
 sdkwoireru…	SDKを入れる		短い英字
@@ -140,13 +173,13 @@ nihon…	日本		末尾のn
 gohan	ご飯		末尾のn
 gohan…	ご飯		末尾のn
 kazan…	火山		末尾のn
-jiten…	辞典		末尾のn
+nedan…	値段		末尾のn
 mikan…	みかん		末尾のn
 kiken…	危険		末尾のn
 hoken…	保険		末尾のn
 kiban…	基盤		末尾のn
 sihon…	資本		末尾のn
-kagen…	加減		末尾のn
+kiben…	詭弁		末尾のn
 # n1つ
 kinyoubi‥	金曜日		n1つ
 kinitu‥	均一		n1つ
