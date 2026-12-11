@@ -76,7 +76,7 @@ enum OperationEvaluation {
     }
 
     /// 期待する文になるまで押した数．着かなければ nil
-    private static func reach(_ driver: Driver, expected: [String]) -> Int? {
+    static func reach(_ driver: Driver, expected: [String]) -> Int? {
         var operations = 0
         // 同じ文節を何度も直そうとして回り続けないよう，直す回数を文節の数で抑える
         var attempts = 0
