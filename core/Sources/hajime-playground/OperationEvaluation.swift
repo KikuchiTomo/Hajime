@@ -148,7 +148,7 @@ enum OperationEvaluation {
     }
 
     /// 読みを打つキー．かなはローマ字に，記号はその記号になるキー(「（」は「(」，「…」は「z.」)に，ほかの字はそのまま打つ．
-    /// 「ん」は「xn」で打つ(「nn」のあとの母音は「んな」行にも読まれるため)．nasal に「nn」を渡すと「nn」で打つ．ローマ字で打てない並びがあれば nil
+    /// 「ん」は「xn」で打つ．nasal に「nn」を渡すと「nn」で打つ．ローマ字で打てない並びがあれば nil
     static func typingKeys(for reading: String, nasal: String = "xn") -> [KeyEvent]? {
         var keys: [KeyEvent] = []
         var run = ""

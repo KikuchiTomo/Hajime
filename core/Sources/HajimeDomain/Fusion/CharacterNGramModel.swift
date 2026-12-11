@@ -91,13 +91,17 @@ public struct CharacterNGramModel: Sendable {
     }
 
     /// 文のもっともらしさ(自然対数)．長い並びが表に無ければ，短い並びに下げて点を引く
-    public func logProbability(of text: String) -> Float {
+    /// - Parameter leftContext: 文の前にある文字．並びの履歴にだけ使い，点は数えない(末尾の「次数 − 1」文字まで)．空なら文の始まりとして扱う
+    /// - Parameter countsEnd: 文の終わりの点を足すか．打っている途中の文は続きがあるので，足さない
+    public func logProbability(of text: String, after leftContext: String = "", countsEnd: Bool = true) -> Float {
         var scalars = Array(repeating: Self.start, count: order - 1)
+        scalars.append(contentsOf: leftContext.unicodeScalars.suffix(order - 1))
+        let first = scalars.count
         scalars.append(contentsOf: text.unicodeScalars)
-        scalars.append(Self.end)
+        if countsEnd { scalars.append(Self.end) }
         var total: Float = 0
         data.withUnsafeBytes { bytes in
-            for position in (order - 1)..<scalars.count {
+            for position in first..<scalars.count {
                 var penalty: Float = 0
                 var found = false
                 for length in stride(from: order, through: 1, by: -1) {

@@ -382,6 +382,84 @@ struct EnglishMixedScenarioTests {
         #expect(!unknown.marked.segments.contains { $0.style == .correction })
     }
 
+    private func mixedCaseLexicon() -> FakeLexicon {
+        let lexicon = FakeLexicon(words: ["iphone", "phon", "phoned", "github", "macos", "ios", "typescript", "type", "script", "go", "memo", "me", "aha"])
+        lexicon.spellings = ["iphone": "iPhone", "github": "GitHub", "macos": "macOS", "ios": "iOS", "typescript": "TypeScript"]
+        return lexicon
+    }
+
+    @Test("R-02: 大文字と小文字の混ざる辞書の語(「iPhone」)は，打ったとおりの英単語にする．後ろの日本語はかなにする", arguments: [
+        ("iPhone", "iPhone"), ("iPhonedetoru", "iPhoneでとる"), ("macOSwo", "macOSを"), ("iOSno", "iOSの"),
+        ("kyouhaiPhone", "きょうはiPhone"), ("TypeScriptni", "TypeScriptに"), ("GitHubnioku", "GitHubにおく"),
+    ])
+    func mixedCaseTerm(typed: String, expected: String) {
+        let harness = Harness(lexicon: mixedCaseLexicon())
+        harness.type(typed)
+        #expect(harness.marked.text == expected)
+        harness.press(.enter)
+        #expect(harness.committed == expected)
+    }
+
+    @Test("R-02: 子音で終わる大文字の混ざる語(「GitHub」)は，打鍵が止まったときと確定の前に英単語にする．Esc で打ったままに戻せる")
+    func mixedCaseTermEndingWithConsonant() {
+        let harness = Harness(lexicon: mixedCaseLexicon())
+        harness.type("GitHub")
+        #expect(harness.marked.text == "GいtHうb")
+        harness.settle()
+        #expect(harness.marked.text == "GitHub")
+        harness.press(.enter)
+        #expect(harness.committed == "GitHub")
+        harness.type("GitHub")
+        harness.press(.enter)
+        #expect(harness.committed == "GitHubGitHub")
+        harness.type("iPhone")
+        #expect(harness.marked.text == "iPhone")
+        harness.press(.escape)
+        #expect(harness.marked.text == "いPほね")
+        // 戻したあとは英単語にし直さない．見えているとおりに確定する
+        harness.press(.enter)
+        #expect(harness.committed == "GitHubGitHubいPほね")
+        // 打鍵が止まって英単語にした語も，読みを消さずに戻す
+        harness.type("GitHub")
+        harness.settle()
+        harness.press(.escape)
+        #expect(harness.marked.text == "GいtHうb")
+        harness.press(.enter)
+        #expect(harness.committed == "GitHubGitHubいPほねGいtHうb")
+    }
+
+    @Test("R-02: 先頭だけが大文字の 2 文字の辞書の語(「Go」)は，助詞が続いたときと確定の前に英単語にする")
+    func capitalizedShortWord() {
+        let harness = Harness(lexicon: mixedCaseLexicon())
+        harness.type("Go")
+        #expect(harness.marked.text == "Gお")
+        harness.type("wokaku")
+        #expect(harness.marked.text == "Goをかく")
+        harness.press(.enter)
+        harness.type("Go")
+        harness.press(.enter)
+        #expect(harness.committed == "GoをかくGo")
+        // もっと長い英単語の頭(「Memo」の Me)は，その語のままにする
+        let longer = Harness(lexicon: mixedCaseLexicon())
+        longer.type("Memowo")
+        #expect(longer.marked.text == "Memoを")
+    }
+
+    @Test("R-02: 大文字 1 つで周りを英単語にしない(「A は」「A と B」)．辞書の書き方と違う並びも打ったまま", arguments: [
+        ("Aha", "Aは"), ("AtoB", "AとB"), ("Tsyatu", "Tしゃつ"), ("Tsyatuwo", "Tしゃつを"), ("atarasiiOS", "あたらしいOS"), ("konoIMEha", "このIMEは"), ("IPhone", "IPほね"),
+    ])
+    func uppercaseAmongJapaneseStays(typed: String, expected: String) {
+        let lexicon = mixedCaseLexicon()
+        lexicon.words.formUnion(["atob", "ime", "ts"])
+        // 語の頭の小文字が前の日本語の続きに読めるとき(「あたらしい」+ OS)は，日本語のまま
+        let converter = FakeConverter()
+        converter.scores = ["あたらし": -12.4, "あたらしい": -11]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type(typed)
+        harness.settle()
+        #expect(harness.marked.text == expected)
+    }
+
     @Test("R-02: 読みが短くても，日本語として読めない英単語(「midi」→ みぢ)は英単語にする．1 文字の読み(「chi」→ ち)は日本語のまま")
     func shortWordUnlikeJapanese() {
         let converter = FakeConverter(["いちにち": [("一日", nil)]])

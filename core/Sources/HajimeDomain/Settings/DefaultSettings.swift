@@ -72,6 +72,8 @@ public enum DefaultSettings {
     /// (ここまで Wikipedia 30 万文の表)．100 万文の表では重み 1.0 で 93.0% と 67.0%．変換の時間の中央値は変わらない(13.5 ミリ秒)
     public static let languageModelWeight: Float = 1.0
     public static let languageModelCandidateCount = 64
+    /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
+    public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
@@ -96,6 +98,14 @@ public enum DefaultSettings {
     public static let maximumCorrectionLength = 24
     /// ローマ字として読めてしまう英単語(「gitwotukau」の「git」)を見つける最短の長さ
     public static let minimumWordReadAsRomajiLength = 3
+    /// 先頭を大文字にして打った英語の辞書の語(「Go」)を英単語にする最短の長さ．Shift で打った大文字は英字として打ったものなので，
+    /// 小文字の語(minimumWordReadAsRomajiLength)より短くてよい
+    public static let minimumCapitalizedWordLength = 2
+    /// 大文字の混ざる語の頭の小文字(「iOS」の i)を，前の日本語の続きとして読むときに比べる手間(対数尤度)．
+    /// 頭を付けた読みのもっともらしさが，付けない読みからこれを引いた値より大きければ日本語の続きとみなす．
+    /// 形容詞の終わり(あたらし -12.4 に対し あたらしい -11.0，ふる -12.3 に対し ふるい -12.5)は続きとみなし，
+    /// 助詞のあと(きょうは -10.5 に対し きょうはい -19.9，この -7.1 に対し このま -13.8)は英単語にする
+    public static let capitalizedWordHeadCost = 5.0
     /// ローマ字として読めてしまう英単語を探す最長の長さ．打鍵が止まるたびに英単語の辞書を引くので抑える
     public static let maximumWordReadAsRomajiLength = 12
     /// 打ちかけの子音で終わる英単語(「meeting」→ めえちん + g)を，打鍵が止まったときや文の途中で英単語にする最短の長さ．
@@ -321,17 +331,6 @@ public enum DefaultSettings {
     public static let resizeResegmentedSegments = 2
     /// 文節格子の列ごとに見せる候補の数
     public static let latticeCandidatesPerSegment = 5
-    /// 「nn」のあとの母音の読みを選び直す数．1 キーごとに変換にかけるので小さく保つ
-    public static let maximumNasalAmbiguities = 2
-    /// 「nn」のあとの母音の読みを比べるときに見る，前後の文字数
-    public static let nasalContextLength = 3
-    /// 打ち終えた読み(打鍵が止まったときと，変換・確定の前)で「nn」のあとの母音の読みを選び直すときに見る，前後の文字数．
-    /// 打っているあいだ(nasalContextLength)より広く見て，その先で決まる読み(「こうしんおねがいします」の「します」)を取り違えない．
-    /// 文(Tatoeba 1,959 文と AJIMEE-Bench 200 文)の「ん+あ行」を nn で打った 65 か所は，3 文字で 57，6 文字で 60，10 文字で 61 か所が打ったとおりになり，
-    /// 「ん+な行」を n 1 つで打った 225 か所は 205・221・223 か所が な行 になった．読み全体を見ても 10 文字と変わらなかった
-    public static let nasalSettledContextLength = 10
-    /// 「nn」のあとの母音の読みを比べ直す時点(母音のあとの文字数)．比べるたびに変換を 2 回するので少なく保つ
-    public static let nasalEvaluationPoints: Set<Int> = [0, 1, 2, 3]
     /// Zenzai が 1 回の変換で推論する回数の上限．小さいほど速く，大きいほど精度がよい(azooKey の既定は 10)
     public static let zenzaiInferenceLimit = 10
     /// 入力中の表示(ライブ変換)で Zenzai を使ってよい 1 回の時間の目安(秒)．Zenzai の変換の時間の移動平均がこれを超える環境では，
@@ -377,9 +376,13 @@ public enum DefaultSettings {
     public static let fusionExtraSteps = 12
     /// 合議の 1 歩(推論 1 回など)の時間の移動平均がこれを超えたら(秒)，打鍵の合間に前もって求めた結果だけを使い，Space では求めない
     public static let fusionSlowStepThreshold = 0.008
-    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．どれも仮の値で，評価(hajime-playground --evaluate-rereading)で決め直す．
-    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる
-    public static let rereadingScoreMargin = 3.0
+    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．
+    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる．
+    /// 評価用の文(hajime-playground --evaluate-rereading)で，正解の文に別の候補が出る割合を Tatoeba で 2% 以下，AJIMEE-Bench で 8% 以下に
+    /// 保てる組のうち，誤変換を直せる割合がいちばん高かった値を rereadingFusionMargin と組で選んだ
+    public static let rereadingScoreMargin = 0.0
+    /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
+    public static let rereadingFusionMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
     public static let rereadingTagLimit = 2
     /// 割れ 1 つに添える別の候補の数の上限

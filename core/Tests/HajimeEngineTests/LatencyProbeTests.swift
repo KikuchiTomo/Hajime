@@ -31,7 +31,7 @@ struct LatencyProbeTests {
         // 辞書を読み込ませるための 1 回目は数えない
         _ = session.handle(KeyEvent(.character("a")), context: InputContext())
         _ = session.handle(KeyEvent(.escape), context: InputContext())
-        // nn のあとの母音を含む語(反映・皆・女)も入れ，読みを選ぶための変換の手間も測る
+        // nn を含む語(皆・反映)も入れる
         let keys = Array("watashihaashitatoukyoudekaigininisshusekishimasuminnnanoikenwohanneisuru")
         let clock = ContinuousClock()
         var passP95s: [Duration] = []

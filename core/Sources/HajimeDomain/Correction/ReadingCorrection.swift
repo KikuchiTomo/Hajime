@@ -38,7 +38,9 @@ public struct ReadingCorrection: Sendable, Equatable {
 /// 直した読みが，打ったままの読みより十分にもっともらしいときだけ直す(差が DefaultSettings.readingCorrectionMargin 以上)．
 /// 差がそれより小さくても DefaultSettings.readingSuggestionMargin 以上なら，直さずに示すだけにする(打ち間違いと決めつけない)．
 /// 打ったままの読みが候補に無いときは，候補の最後より下にあるとみなして比べる．
-/// 打ったままの読みがこちらの読みと違うとき(「nn」の読み方の違いなど)は，比べる相手が違うので直さない
+/// 打ったままの読みがこちらの読みと違うときは，比べる相手が違うので直さない．
+/// 「nn」のあとの母音を「ん+な行」や「な行」に読み替える候補(kannei → かんねい，minna → みな)は，どれほどもっともらしくても直さず，示すだけにする．
+/// 「nn」は必ず「ん」で，標準のローマ字のとおりに打った読み(かんえい)を勝手に差し替えないため
 public struct ReadingCorrectionRule: Sendable {
     /// 直すか，示すだけか
     public enum Decision: Sendable, Equatable {
@@ -65,15 +67,20 @@ public struct ReadingCorrectionRule: Sendable {
     }
 
     /// 直すならその候補を返す．reading はこちらで組み立てた読み(ひらがな)
-    public func correction(among candidates: [ReadingCorrection], reading: String) -> ReadingCorrection? {
-        guard case .apply(let correction) = decision(among: candidates, reading: reading) else { return nil }
+    public func correction(among candidates: [ReadingCorrection], reading: String, typedKeys: String? = nil) -> ReadingCorrection? {
+        guard case .apply(let correction) = decision(among: candidates, reading: reading, typedKeys: typedKeys) else { return nil }
         return correction
     }
 
-    /// 直すか，示すだけか，何もしないか．比べるのは rank(言語モデル・変換のもっともらしさ・手間)
-    public func decision(among candidates: [ReadingCorrection], reading: String) -> Decision? {
+    /// 直すか，示すだけか，何もしないか．比べるのは rank(言語モデル・変換のもっともらしさ・手間)．
+    /// typedKeys は打ったままのキー．無ければ候補の中の打ったままの並びを使う
+    public func decision(among candidates: [ReadingCorrection], reading: String, typedKeys: String? = nil) -> Decision? {
         guard level == .standard, let last = candidates.min(by: { $0.rank < $1.rank }) else { return nil }
         let typed = candidates.first(where: \.isUnchanged)
+        let typedKeys = typedKeys ?? typed?.keys
+        func rereadsNasal(_ candidate: ReadingCorrection) -> Bool {
+            typedKeys.map { KeyEditSearch.rereadsNasal(typed: $0, corrected: candidate.keys) } ?? false
+        }
         if let typed, typed.reading != KanaWidth.katakana(from: reading) { return nil }
         let baseRank = typed?.rank ?? last.rank
         let baseScore = typed?.score ?? last.score
@@ -85,7 +92,8 @@ public struct ReadingCorrectionRule: Sendable {
         // 片方だけにすると，もう片方で拾えていた文を落とす(性能を落とさない)
         func isSmall(_ candidate: ReadingCorrection) -> Bool { candidate.cost <= DefaultSettings.singleEditCost }
         func applies(_ candidate: ReadingCorrection) -> Bool {
-            candidate.rank - baseRank >= margins.apply
+            guard !rereadsNasal(candidate) else { return false }
+            return candidate.rank - baseRank >= margins.apply
                 || (isSmall(candidate) && candidate.score - baseScore >= DefaultSettings.readingCorrectionScoreMargin + offset)
         }
         let sound = KeyEditSearch.pronunciation(of: KanaWidth.hiragana(from: reading))
@@ -102,7 +110,7 @@ public struct ReadingCorrectionRule: Sendable {
         if suggests, let chosen = changed.filter(suggestsCandidate).max(by: { strength($0) < strength($1) }) { return .suggest(chosen) }
         // 4. 左の文脈を使うと直さないが，使わなければ直すか示すもの．前の行に直らないまま確定した同じ誤りに引きずられていることがあるので，
         // 自動では直さず「もしかして」で示す(わざとそう書いているなら，そのまま打ち続けられる)
-        if suggests, let contextFree = contextFreeDecision(among: candidates, reading: reading),
+        if suggests, let contextFree = contextFreeDecision(among: candidates, reading: reading, typedKeys: typedKeys),
             let original = candidates.first(where: { $0.keys == contextFree.correction.keys }) {
             return .suggest(original)
         }
@@ -110,7 +118,7 @@ public struct ReadingCorrectionRule: Sendable {
     }
 
     /// 左の文脈を使わない点数(contextFreeScore)で決め直したもの．その点数が無い候補は除く
-    private func contextFreeDecision(among candidates: [ReadingCorrection], reading: String) -> Decision? {
+    private func contextFreeDecision(among candidates: [ReadingCorrection], reading: String, typedKeys: String?) -> Decision? {
         let free = candidates.compactMap { candidate -> ReadingCorrection? in
             guard let score = candidate.contextFreeScore else { return nil }
             var copy = candidate
@@ -119,7 +127,7 @@ public struct ReadingCorrectionRule: Sendable {
             return copy
         }
         guard free.contains(where: \.isUnchanged), free.contains(where: { !$0.isUnchanged }) else { return nil }
-        return decision(among: free, reading: reading)
+        return decision(among: free, reading: reading, typedKeys: typedKeys)
     }
 
     /// 同じキーを続けて打った箇所を 1 回にしたキーの並び．母音の重なり(「oo」)と，3 回以上の重なりだけを試す．

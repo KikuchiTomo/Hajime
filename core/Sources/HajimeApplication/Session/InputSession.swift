@@ -108,8 +108,6 @@ public final class InputSession {
     private var defersLiveConversion = false
     /// 今の表示を作るあいだに，待たずに裏へ回した変換があったか
     private var renderAwaitsConversion = false
-    /// 「nn」のあとの母音の読みを，点数を待たずに裏で求めているか．届いたときか，次のキーの前に決める
-    private var nasalPending = false
     /// 英単語の補正を，読みのもっともらしさを待たずに裏で求めているか．届いたときか，次のキーの前に決める
     private var correctionPending = false
     /// 最後にライブ変換で見せた文と，その読み．変換を待つあいだの表示の土台にする
@@ -142,8 +140,6 @@ public final class InputSession {
     /// 打鍵が止まったときに読み全体を英単語として確定させる前の読み．止まったところが語の終わりとは限らないので，
     /// 続けてローマ字を打ったら(「san」で止まって「ntannsi」と続けたら)この読みに戻してから足す．次のキーを処理したら捨てる
     private var typedBeforeEnglishWord: Composition?
-    /// 最後に「nn」のあとの母音の読みを選び直したときの読み(resolveSettledNasalReadings)
-    private var nasalSettledReading: String?
     /// 見直した直後の表示か．打ち間違いの案内は見直した直後だけ出し，次のキーで消す
     /// (打つたびに直す前の文も変換すると，1 キーの処理が重くなるため)
     private var showsCorrectionNote = false
@@ -284,7 +280,6 @@ public final class InputSession {
     public func conversionDidArrive(context: InputContext) -> [ClientAction] {
         withReading {
             guard defersLiveConversion, phase == .composing, !composition.isEmpty else { return [] }
-            if nasalPending { resolveNasalReading(waits: false) }
             if correctionPending { updateCorrection(waits: false) }
             return rerender(context: context)
         }
@@ -301,18 +296,10 @@ public final class InputSession {
         return suggestionPredictions?.reading != predictionTarget().reading
     }
 
-    /// 「nn」のあとの母音の読みを決める．waits が false なら，まだ求めていない点数は待たずに裏で求め，届いてから決める
-    private func resolveNasalReading(waits: Bool) {
-        converter.setDeferring(!waits && defersLiveConversion)
-        defer { converter.setDeferring(false) }
-        nasalPending = NasalReadingResolver(converter: converter).resolve(&composition)
-    }
-
-    /// 前のキーで待たずに裏へ回した調べもの(「nn」のあとの読み・英単語の補正)を，待って済ませる．
+    /// 前のキーで待たずに裏へ回した調べもの(英単語の補正)を，待って済ませる．
     /// 次のキーは前のキーまでの結果を前提に進めるので，キーを処理する前に必ず呼ぶ(結果は待って求めたときと同じになる)．
     /// 調べものは軽い変換で，ふつうは次のキーの前に届いている．届いていないときだけ，ここで待つ
     private func settleDeferredLookups() {
-        if nasalPending { resolveNasalReading(waits: true) }
         if correctionPending { updateCorrection(waits: true) }
     }
 
@@ -721,20 +708,15 @@ public final class InputSession {
     public func prepareSettle() -> Bool {
         // 前のキーで裏へ回した調べものがまだ届いていないときは，settle がそれを待って済ませてから進める(settleDeferredLookups)．
         // その結果で読みが変わるので，ここでは先を求めない
-        guard defersLiveConversion, awaitsSettle, settlingEnglishInput == nil, !nasalPending, !correctionPending else { return true }
+        guard defersLiveConversion, awaitsSettle, settlingEnglishInput == nil, !correctionPending else { return true }
         converter.setDeferring(true)
         _ = converter.consumeDeferredMiss()
         defer {
             converter.setDeferring(false)
             _ = converter.consumeDeferredMiss()
         }
-        var settled = composition
+        let settled = composition
         if !readingCorrector.isApplied {
-            // 「nn」のあとの母音の読みを選び直す(resolveSettledNasalReadings)ための，読みのもっともらしさ
-            if !composition.nasalAmbiguities.isEmpty, composition.conversionReading != nasalSettledReading {
-                guard let resolved = NasalReadingResolver(converter: converter).settledIfPrepared(composition) else { return false }
-                settled = resolved
-            }
             // 読み全体が英語にも日本語にも読める語かを見分ける(freezeEnglishWord)ための，読みのもっともらしさと変換．
             // 見分ける読みは変換する読み(末尾の「n」を「ん」にしたもの)なので，表示の読みと違うときはこちらだけを求める
             // (2 つの読みを交互に求めると，取り込んだ辞書の語が読みごとに入れ替わり，求めた変換を捨て合うことがある)
@@ -1413,11 +1395,7 @@ public final class InputSession {
                 converter.setApplication(context.applicationID)
             }
             composition = newCompositionForEnglishInput()
-            let resolver = NasalReadingResolver(converter: converter)
-            for key in keys {
-                composition.insertRomaji(key)
-                resolver.resolve(&composition)
-            }
+            for key in keys { composition.insertRomaji(key) }
             convertedFromEnglish = keys
             enterConversion()
             actions += [.hideCandidates] + render(context: context)
@@ -1584,7 +1562,6 @@ public final class InputSession {
             }
             let kanaCount = composition.kana.count
             composition.insertRomaji(character)
-            resolveNasalReading(waits: false)
             readingCorrector.didType(character)
             if corrector.active != nil, corrector.handleFollowingRomaji(in: &composition) == .waiting {
                 return KeyResult(handled: true, actions: actions + render(context: context))
@@ -1814,7 +1791,6 @@ public final class InputSession {
     @discardableResult
     private func freezeWordsReadAsRomaji(tentatively: Bool = false) -> FrozenEnglish? {
         guard phase == .composing, !readingCorrector.isApplied else { return nil }
-        resolveSettledNasalReadings()
         // 英語にも日本語にも読める語(「make」)は，前が英語のときや利用者が決めた語なら英語にする
         let context = WordLanguageContext.of(precedingText: compositionLeftContext)
         let frozen: FrozenEnglish
@@ -1840,15 +1816,6 @@ public final class InputSession {
         readingCorrector.forgetReview()
         usage?.record(.englishCorrected)
         return frozen
-    }
-
-    /// 「nn」のあとの母音の読み(ん+あ行 か ん+な行 か)を，打ち終えた読みで選び直す(打鍵が止まったときと，変換・確定の前)．
-    /// 打っているあいだは母音のすぐあとの数文字しか見ないので，その先で決まる読みを取り違える(「更新お願いします」が「更新の願いします」になる)．
-    /// 同じ読みでは選び直さない
-    private func resolveSettledNasalReadings() {
-        guard !composition.nasalAmbiguities.isEmpty, composition.conversionReading != nasalSettledReading else { return }
-        if NasalReadingResolver(converter: converter).resolveSettled(&composition) { readingCorrector.forgetReview() }
-        nasalSettledReading = composition.conversionReading
     }
 
     /// 日本語の打ち間違いを見直す(「ようですね」→「よいですね」)．英単語を直しているときは見直さない
@@ -1905,7 +1872,6 @@ public final class InputSession {
         }
         // Shift で始めた英字を消し切ったら，英字の続きを終える(続けて打つキーはローマ字にする)
         if alphabetRun, !(composition.conversionReading.last.map { $0.isASCII && $0.isLetter } ?? false) { alphabetRun = false }
-        resolveNasalReading(waits: false)
         forcedBoundaries.removeAll { $0 >= composition.kana.count }
         readingCorrector.didEdit(composition)
         updateCorrection(waits: false)
@@ -1952,11 +1918,14 @@ public final class InputSession {
             typedBeforeEnglishWord = nil
             readingCorrector.forgetReview()
             usage?.record(.englishCorrectionUndone)
+            // 戻した読みは，打鍵が止まったときの表示で見せる．すぐ Enter を押しても，見えているとおりに確定する
+            isSettled = true
             return KeyResult(handled: true, actions: render(context: context))
         }
         if !wasConverting, corrector.dismiss() {
             // 記号や数字の混ざる読みは打ち直せないので，補正中の語だけを打ったままに戻す
             usage?.record(.englishCorrectionUndone)
+            isSettled = true
             return KeyResult(handled: true, actions: render(context: context))
         }
         if wasConverting || readingCorrector.dismissSuggestion(for: composition) {
@@ -1966,13 +1935,22 @@ public final class InputSession {
     }
 
     /// 英単語にした語を，打ったキーをローマ字として読んだ読みに戻したもの．英単語にした語が無いか，
-    /// 打ったキーがローマ字だけでない(記号・数字・Shift で打った英字が混ざる)ときは nil
+    /// 打ったキーが英字だけでない(記号・数字が混ざる)ときは nil．Shift で打った大文字は，打ったときと同じに英字のまま入れる
+    /// (「iPhone」→ いPほね)．大文字の入れ方が変わる設定(全角の英字，大文字のあとを英字にする)では，大文字の混ざる読みは戻さない
     private func typedWithoutEnglishWords() -> Composition? {
         guard !corrector.isSuspended, corrector.active != nil || composition.frozenReadingEnd > 0,
             let keys = composition.rawKeys, !keys.isEmpty,
-            keys.allSatisfy({ ($0.isASCII && $0.isLetter && $0.isLowercase) || $0 == "-" }) else { return nil }
+            keys.allSatisfy({ ($0.isASCII && $0.isLetter) || $0 == "-" }) else { return nil }
+        let replaysUppercase = settings.current.alphabetWidth == .halfwidth && !settings.current.shiftStartsAlphabet
+        guard replaysUppercase || !keys.contains(where: \.isUppercase) else { return nil }
         var typed = newComposition()
-        for key in keys { typed.insertRomaji(key) }
+        for key in keys {
+            if key.isUppercase {
+                typed.insertLiteral(String(key), rawKey: key)
+            } else {
+                typed.insertRomaji(key)
+            }
+        }
         return typed
     }
 
@@ -2171,7 +2149,6 @@ public final class InputSession {
         inlineEdit = nil
         settledLive = nil
         lastLive = nil
-        nasalPending = false
         correctionPending = false
         lexicon.forget()
         resizePreviews = [:]

@@ -24,14 +24,21 @@ public enum FirstCandidateArbitration {
         }
     }
 
+    /// もう一方のモデルの候補が，今の第 1 候補をどれだけ上回るか(2 つのモデルの点数の重み付きの和の差)．点数が数でなければ nil
+    /// - Parameter weight: もう一方のモデルの点数にかける重み
+    public static func margin(_ scores: Scores, weight: Double) -> Double? {
+        let challenger = scores.challengerByMain + weight * scores.challengerByOther
+        let current = scores.currentByMain + weight * scores.currentByOther
+        guard challenger.isFinite, current.isFinite else { return nil }
+        return challenger - current
+    }
+
     /// もう一方のモデルの候補を第 1 候補にするか
     /// - Parameters:
     ///   - weight: もう一方のモデルの点数にかける重み
     ///   - margin: もう一方のモデルの候補が上回らなければならない差
     public static func prefersChallenger(_ scores: Scores, weight: Double, margin: Double) -> Bool {
-        let challenger = scores.challengerByMain + weight * scores.challengerByOther
-        let current = scores.currentByMain + weight * scores.currentByOther
-        guard challenger.isFinite, current.isFinite else { return false }
-        return challenger - current > margin
+        guard let difference = Self.margin(scores, weight: weight) else { return false }
+        return difference > margin
     }
 }
