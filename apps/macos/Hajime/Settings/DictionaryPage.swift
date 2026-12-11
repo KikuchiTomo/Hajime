@@ -1,19 +1,21 @@
+import HajimeApplication
 import HajimeDomain
 import HajimePersistence
 import SwiftUI
 
-/// 辞書のページ．登録した単語と，取り込んだ辞書(R-16)と，専門用語の辞書(R-29)を切り替えて出す
+/// 辞書のページ．登録した単語と，取り込んだ辞書(R-16)と，リンクしたファイル(R-32)と，専門用語の辞書(R-29)を切り替えて出す
 struct DictionaryPage: View {
     @ObservedObject var model: SettingsModel
     @State private var tab = Tab.userWords
 
     private enum Tab: CaseIterable {
-        case userWords, imported, terms
+        case userWords, imported, linked, terms
 
         var title: String {
             switch self {
             case .userWords: UIStrings.Dictionaries.userWords
             case .imported: UIStrings.Dictionaries.imported
+            case .linked: UIStrings.LinkedDictionaries.title
             case .terms: UIStrings.Dictionaries.terms
             }
         }
@@ -22,7 +24,7 @@ struct DictionaryPage: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(tabs, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -34,6 +36,7 @@ struct DictionaryPage: View {
                 switch tab {
                 case .userWords: UserWordsView(model: model)
                 case .imported: ImportedDictionariesView(model: model)
+                case .linked: LinkedDictionariesView(model: model)
                 case .terms: TermDictionaryView(model: model)
                 }
             }
@@ -42,6 +45,11 @@ struct DictionaryPage: View {
         // 単語の登録とユーザー辞書を開く操作では，登録した単語を出す
         .onAppear(perform: showUserWordsIfAsked)
         .onChange(of: model.showsUserWords) { _, _ in showUserWordsIfAsked() }
+    }
+
+    /// リンクした辞書を渡されていなければ(見本の画像など)，リンクしたファイルは出さない
+    private var tabs: [Tab] {
+        Tab.allCases.filter { $0 != .linked || model.linkedDictionaries != nil }
     }
 
     private func showUserWordsIfAsked() {

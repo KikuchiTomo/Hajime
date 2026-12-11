@@ -29,8 +29,9 @@ mod window;
 mod wizard;
 
 use crate::catalog::{Catalog, Timing};
-use crate::engine::{Done, Engine, EngineStore};
+use crate::engine::{Done, Engine, EngineStore, NoReply};
 use crate::sample::SampleEngine;
+use ipc::client::Outcome;
 use ipc::{RequestBody, ResponseBody};
 use link::EngineClient;
 use std::process::{Command, Stdio};
@@ -49,16 +50,30 @@ pub struct Pipe {
     waiting: Arc<AtomicUsize>,
 }
 
-impl Engine for Pipe {
-    fn request(&self, body: RequestBody) -> Option<ResponseBody> {
+impl Pipe {
+    /// ふつうの要求の応答を待つ時間
+    fn response_timeout(&self) -> Duration {
         // エンジンは要求を順に受けるので，ファイルを読んでいるあいだの要求はその後になる．
         // 読み終えるまで待つよう，ファイルの読み書きと同じだけ待つ
-        let timeout = if self.waiting.load(Ordering::Acquire) > 0 {
+        if self.waiting.load(Ordering::Acquire) > 0 {
             self.file_timeout + self.timeout
         } else {
             self.timeout
-        };
-        self.client.send(body).wait(timeout)
+        }
+    }
+}
+
+impl Engine for Pipe {
+    fn request(&self, body: RequestBody) -> Option<ResponseBody> {
+        self.client.send(body).wait(self.response_timeout())
+    }
+
+    fn request_added(&self, body: RequestBody) -> Result<ResponseBody, NoReply> {
+        match self.client.send(body).outcome(self.response_timeout()) {
+            Outcome::Reply(response) => Ok(response),
+            Outcome::TimedOut => Err(NoReply::TimedOut),
+            Outcome::Unavailable => Err(NoReply::Closed),
+        }
     }
 
     fn request_file(&self, body: RequestBody) -> Option<ResponseBody> {
@@ -103,6 +118,13 @@ impl Engine for Link {
         match self {
             Link::Pipe(pipe) => pipe.request(body),
             Link::Sample(sample) => sample.request(body),
+        }
+    }
+
+    fn request_added(&self, body: RequestBody) -> Result<ResponseBody, NoReply> {
+        match self {
+            Link::Pipe(pipe) => pipe.request_added(body),
+            Link::Sample(sample) => sample.request_added(body),
         }
     }
 

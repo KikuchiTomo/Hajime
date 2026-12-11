@@ -438,7 +438,8 @@ public enum DefaultSettings {
     public static let userDictionaryCommentShownLength = 24
     /// 取り込むユーザー辞書のファイルの大きさの上限
     public static let maximumUserDictionaryFileBytes = 4 * 1024 * 1024
-    /// リンクした辞書(LinkedDictionary)のファイルが更新されたかを確認する間隔(秒)
+    /// リンクした辞書(LinkedDictionary)のファイルが更新されたかを確認する間隔(秒)．
+    /// 設定画面の説明(UIStrings.LinkedDictionaries.note と，目録を通した strings.rs の linked::note)はこの値から作る．変えるときは文書も合わせる
     public static let linkedDictionaryCheckInterval = 60.0
     /// リンクした辞書のファイルの確認と読み込みを待つ上限(秒)．つながらないネットワークドライブや，クラウドのフォルダで手元に無いファイルは
     /// 返るまで時間がかかるため(syncFileTimeout と同じ考え方)．過ぎたら読めない扱いにして前回の内容を残し，次の確認でやり直す

@@ -228,6 +228,7 @@ impl Page {
                 settings::READING,
                 settings::WORD,
                 dictionaries::IMPORTED,
+                crate::strings::linked::TITLE,
                 extras::DYNAMIC_DICTIONARY,
                 dictionaries::TERMS,
                 crate::strings::terms::ENABLED,
@@ -492,6 +493,12 @@ pub enum Action {
     OpenKeys,
     /// 使うローマ字テーブルを標準に戻す(カスタムのテーブルの行は残す)
     UseStandardRomajiTable,
+    /// 辞書のファイルを選んでリンクする
+    AddLinkedDictionary,
+    /// リンクしたファイルを，更新されていなくても今すぐ読み直す
+    ReloadLinkedDictionaries,
+    /// リンクを外す(一覧の番号．ファイルは削除しない)
+    RemoveLinkedDictionary(usize),
 }
 
 impl Action {
@@ -817,6 +824,28 @@ impl Control {
         matches!(self, Control::List(spec, _) if spec.path == PROFILE_RULES)
     }
 
+    /// 読むだけの値が長くなる行か(リンクしたファイルの名前・フォルダ・状態)．名前の欄を狭くして，値に幅を回す
+    pub fn has_long_value(&self) -> bool {
+        matches!(
+            self,
+            Control::Info(Info::LinkedFile(_) | Info::LinkedFolder(_) | Info::LinkedStatus(_))
+                | Control::InfoAction(
+                    Info::LinkedFile(_) | Info::LinkedFolder(_) | Info::LinkedStatus(_),
+                    ..
+                )
+        )
+    }
+
+    /// 読むだけの値がパスの一部か(リンクしたファイルの名前とフォルダ)．収まらないときは末尾ではなく真ん中を省いて，
+    /// 拡張子と，ファイルに近い側のフォルダを残す(表のパスの欄と同じ)
+    pub fn has_path_value(&self) -> bool {
+        matches!(
+            self,
+            Control::Info(Info::LinkedFile(_) | Info::LinkedFolder(_))
+                | Control::InfoAction(Info::LinkedFile(_) | Info::LinkedFolder(_), ..)
+        )
+    }
+
     /// 一覧の入力欄の決まり．一覧でなければ None
     pub fn list_spec(&self) -> Option<&ListSpec> {
         match self {
@@ -1140,6 +1169,12 @@ pub enum Info {
     LastSynced,
     /// パレットを開くキー(キー設定の表から引く．値はコマンドの名前)
     PaletteKeys(&'static str),
+    /// リンクしたファイルの名前(一覧の番号)．同じフォルダのファイルを見分けられるよう，フォルダとは別の行に出す
+    LinkedFile(usize),
+    /// リンクしたファイルのあるフォルダ(一覧の番号)
+    LinkedFolder(usize),
+    /// リンクしたファイルの状態(単語の数と最後に読んだ時刻．一覧の番号)
+    LinkedStatus(usize),
 }
 
 /// 使い方の記録の値の種類
@@ -2202,14 +2237,155 @@ fn commands() -> Vec<Section> {
     ]
 }
 
-/// ユーザー辞書のページ(macOS の DictionaryPage)．登録した単語(同じ読みに別の単語を登録できる)と取り込んだ辞書を切り替えて出す
+/// リンクしたファイルの 1 つ分の行が使う道筋と条件
+#[derive(Clone, Copy)]
+struct LinkedSlot {
+    /// このファイルを使うか(オン・オフ)の道筋
+    enabled: &'static str,
+    /// リンクしたファイルの一覧を出していて，この番号のファイルがある
+    shown: Condition,
+    /// 読めなかった理由(crate::linked::FAILURES と同じ並び)ごとの，注記を出す条件
+    failures: &'static [Condition],
+}
+
+/// index 番目のファイルの道筋と条件．ページの行は &'static の値を持つので，番号ごとに一度だけ作って残す(scope_path と同じ)
+fn linked_slot(index: usize) -> LinkedSlot {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static SLOTS: OnceLock<Mutex<HashMap<usize, LinkedSlot>>> = OnceLock::new();
+    let mut slots = SLOTS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *slots.entry(index).or_insert_with(|| {
+        let path = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+        let all = |conditions: Vec<Condition>| {
+            let conditions: &'static [Condition] = Box::leak(conditions.into_boxed_slice());
+            Condition::All(conditions)
+        };
+        let tab = Condition::Is(DICTIONARY_TAB, DICTIONARY_TAB_LINKED);
+        let failure = path(crate::linked::failure_path(index));
+        let failures: Vec<Condition> = crate::linked::FAILURES
+            .iter()
+            .map(|(value, _)| all(vec![tab, Condition::Is(failure, value)]))
+            .collect();
+        LinkedSlot {
+            enabled: path(crate::linked::enabled_path(index)),
+            shown: all(vec![
+                tab,
+                Condition::On(path(crate::linked::exists_path(index))),
+            ]),
+            failures: Box::leak(failures.into_boxed_slice()),
+        }
+    })
+}
+
+/// エンジンが頼みを受けられる(応答を待っている頼みが無い)ときだけ，一覧を変える部品を使えるようにする
+const LINKED_READY: Condition = Condition::Is(crate::linked::STATE, crate::linked::STATE_READY);
+
+/// リンクしたファイルの 1 つ分のカード(macOS の LinkedDictionariesView の 1 行)．ファイルの名前と削除，フォルダ，オン・オフ，
+/// 状態を並べ，読めなかった理由を状態の行の説明に赤い文字で出す．
+/// パスを 1 行に出すと長いパスでファイルの名前が切れるので，名前とフォルダを分ける(macOS も名前を主，パスを従に出す)
+fn linked_section(index: usize) -> Section {
+    use crate::strings::windows;
+    let slot = linked_slot(index);
+    let mut rows = vec![
+        Row::new(
+            windows::LINKED_FILE,
+            "",
+            Control::InfoAction(
+                Info::LinkedFile(index),
+                Action::RemoveLinkedDictionary(index),
+                settings::REMOVE,
+            ),
+        )
+        .visible_when(slot.shown)
+        .enabled_when(LINKED_READY),
+        Row::new(
+            windows::LINKED_FOLDER,
+            "",
+            Control::Info(Info::LinkedFolder(index)),
+        )
+        .visible_when(slot.shown),
+        Row::toggle(windows::LINKED_ENABLED, slot.enabled)
+            .visible_when(slot.shown)
+            .enabled_when(LINKED_READY),
+        Row::new(
+            windows::LINKED_STATUS,
+            "",
+            Control::Info(Info::LinkedStatus(index)),
+        )
+        .visible_when(slot.shown),
+    ];
+    rows.extend(
+        crate::linked::FAILURES
+            .iter()
+            .zip(slot.failures)
+            .map(|((_, text), condition)| Row::note(text).danger().visible_when(*condition)),
+    );
+    Section::untitled(rows)
+}
+
+/// リンクしたファイルのカード(linked_section(0))を上限 limit の数だけ並べる．出すのは今あるファイルの数だけ(crate::linked::values)．
+/// 一覧の下の説明には，エンジンがファイルの更新を確認する間隔 check_interval(目録の値)を入れる
+pub fn with_linked_dictionary_rows(
+    mut sections: Vec<Section>,
+    limit: usize,
+    check_interval: std::time::Duration,
+) -> Vec<Section> {
+    let first = sections.iter().position(|section| {
+        section
+            .rows
+            .first()
+            .is_some_and(|row| matches!(row.control, Control::InfoAction(Info::LinkedFile(0), ..)))
+    });
+    if let Some(position) = first {
+        sections.splice(position + 1..position + 1, (1..limit).map(linked_section));
+    }
+    for section in &mut sections {
+        let adds = section
+            .rows
+            .iter()
+            .any(|row| row.control == Control::Action(Action::AddLinkedDictionary));
+        if adds {
+            section.footer = Some(linked_note(check_interval));
+        }
+    }
+    sections
+}
+
+/// リンクしたファイルの一覧の下の説明．まとまりの注記は &'static str を持つので，間隔ごとに一度だけ作って残す(scope_path と同じ)
+fn linked_note(check_interval: std::time::Duration) -> &'static str {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static NOTES: OnceLock<Mutex<HashMap<std::time::Duration, &'static str>>> = OnceLock::new();
+    let mut notes = NOTES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    notes
+        .entry(check_interval)
+        .or_insert_with(|| Box::leak(crate::strings::linked::note(check_interval).into_boxed_str()))
+}
+
+/// ユーザー辞書のページ(macOS の DictionaryPage)．登録した単語(同じ読みに別の単語を登録できる)，取り込んだ辞書，
+/// リンクしたファイル，専門用語の辞書を切り替えて出す
 fn dictionary() -> Vec<Section> {
+    use crate::strings::linked;
     use Condition::*;
     let imported = || Is(DICTIONARY_TAB, DICTIONARY_TAB_IMPORTED);
     let terms = || Is(DICTIONARY_TAB, DICTIONARY_TAB_TERMS);
+    // 追加と読み直しのボタンは，リンクしたファイルの要求を知るエンジンにつないでいるときだけ出す
+    let linked_actions = || {
+        All(&[
+            Is(DICTIONARY_TAB, DICTIONARY_TAB_LINKED),
+            IsNot(crate::linked::STATE, crate::linked::STATE_UNSUPPORTED),
+        ])
+    };
     let words = || {
         All(&[
             IsNot(DICTIONARY_TAB, DICTIONARY_TAB_IMPORTED),
+            IsNot(DICTIONARY_TAB, DICTIONARY_TAB_LINKED),
             IsNot(DICTIONARY_TAB, DICTIONARY_TAB_TERMS),
         ])
     };
@@ -2253,6 +2429,47 @@ fn dictionary() -> Vec<Section> {
                     .visible_when(imported()),
             ],
             footer: Some(dictionaries::NOTE),
+            footer_variants: &[],
+        },
+        // リンクしたファイル(R-32)．ファイルごとのカードは上限の数だけ並べる(with_linked_dictionary_rows)
+        linked_section(0),
+        Section {
+            title: None,
+            rows: vec![
+                Row::new(linked::EMPTY, "", Control::Placeholder).visible_when(All(&[
+                    Is(DICTIONARY_TAB, DICTIONARY_TAB_LINKED),
+                    On(crate::linked::EMPTY),
+                ])),
+                // エンジンがファイルを読み終えるのを待っているあいだ(追加・オンとオフの切り替え・読み直し)
+                Row::new(
+                    crate::strings::windows::LINKED_READING,
+                    "",
+                    Control::Placeholder,
+                )
+                .visible_when(All(&[
+                    Is(DICTIONARY_TAB, DICTIONARY_TAB_LINKED),
+                    Is(crate::linked::STATE, crate::linked::STATE_READING),
+                ])),
+                // 前のバージョンのエンジンにつないだときは，使えないボタンを並べずに，更新が要ることを出す
+                Row::new(
+                    crate::strings::platform::LINKED_NEEDS_ENGINE_UPDATE,
+                    "",
+                    Control::Placeholder,
+                )
+                .visible_when(All(&[
+                    Is(DICTIONARY_TAB, DICTIONARY_TAB_LINKED),
+                    Is(crate::linked::STATE, crate::linked::STATE_UNSUPPORTED),
+                ])),
+                // 上限までリンクしたら追加できない(macOS と同じくボタンを使えなくする)
+                Row::action(linked::ADD_FILE, Action::AddLinkedDictionary)
+                    .visible_when(linked_actions())
+                    .enabled_when(On(crate::linked::HAS_ROOM)),
+                Row::action(linked::RELOAD, Action::ReloadLinkedDictionaries)
+                    .visible_when(linked_actions())
+                    .enabled_when(On(crate::linked::HAS_FILES)),
+            ],
+            // 説明は確認の間隔を入れて with_linked_dictionary_rows が置く
+            footer: Some(""),
             footer_variants: &[],
         },
         // 専門用語の辞書(R-29)．使うかと，分野ごとのオン・オフ(macOS の TermDictionaryView)
@@ -2316,9 +2533,11 @@ pub const DICTIONARY_TAB_IMPORTED: &str = "imported";
 /// 登録した単語の一覧(単語の登録で開くときに出す)
 pub const DICTIONARY_TAB_WORDS: &str = "words";
 pub const DICTIONARY_TAB_TERMS: &str = "terms";
+pub const DICTIONARY_TAB_LINKED: &str = "linked";
 const DICTIONARY_TABS: &[Choice] = &[
     (DICTIONARY_TAB_WORDS, dictionaries::USER_WORDS),
     (DICTIONARY_TAB_IMPORTED, dictionaries::IMPORTED),
+    (DICTIONARY_TAB_LINKED, crate::strings::linked::TITLE),
     (DICTIONARY_TAB_TERMS, dictionaries::TERMS),
 ];
 
@@ -2867,6 +3086,11 @@ mod tests {
         assert_eq!(found, vec![(Group::Input, vec![Page::Conversion])]);
         let found = sidebar(&Page::ALL, "全角空白");
         assert_eq!(found, vec![(Group::Input, vec![Page::Keys])]);
+        // ユーザー辞書のページの切り替えの名前でも見つける
+        for query in ["リンクしたファイル", "リンク"] {
+            let found = sidebar(&Page::ALL, query);
+            assert_eq!(found, vec![(Group::Dictionary, vec![Page::Dictionary])]);
+        }
     }
 
     #[test]
@@ -2952,9 +3176,11 @@ mod tests {
                     .iter()
                     .filter(|row| row.has_value())
                     .chain(lists)
-                    // 同期の値と編集しているカスタムテーマの値は設定のファイルの項目ではない(crate::sync・crate::themes)
+                    // 同期の値・リンクしたファイルの値・編集しているカスタムテーマの値は設定のファイルの項目ではない
+                    // (crate::sync・crate::linked・crate::themes)
                     .filter(|row| {
                         !crate::sync::is_sync_path(row.path)
+                            && !crate::linked::is_linked_path(row.path)
                             && !crate::themes::is_theme_path(row.path)
                     })
                 {
@@ -3231,6 +3457,208 @@ mod tests {
         let titles: Vec<_> = page.iter().map(|section| section.title).collect();
         assert_eq!(titles, vec![Some("入力方式"), Some("文字"), Some("動作")]);
         assert_eq!(page[1].rows.len(), 12);
+    }
+
+    /// 見本の確認の間隔
+    const CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+
+    #[test]
+    fn リンクしたファイルのカードは上限の数だけ並べる() {
+        let page =
+            with_linked_dictionary_rows(sections(Page::Dictionary).unwrap(), 4, CHECK_INTERVAL);
+        let cards: Vec<&Section> = page
+            .iter()
+            .filter(|section| {
+                section.rows.first().is_some_and(|row| {
+                    matches!(row.control, Control::InfoAction(Info::LinkedFile(_), ..))
+                })
+            })
+            .collect();
+        assert_eq!(cards.len(), 4);
+        let ready = Condition::Is(crate::linked::STATE, crate::linked::STATE_READY);
+        for (index, card) in cards.iter().enumerate() {
+            // ファイルの名前と削除，フォルダ，オン・オフ，状態の順
+            assert_eq!(
+                card.rows[0].control,
+                Control::InfoAction(
+                    Info::LinkedFile(index),
+                    Action::RemoveLinkedDictionary(index),
+                    settings::REMOVE
+                )
+            );
+            assert_eq!(
+                card.rows[1].control,
+                Control::Info(Info::LinkedFolder(index))
+            );
+            assert_eq!(card.rows[2].control, Control::Toggle);
+            assert_eq!(card.rows[2].path, crate::linked::enabled_path(index));
+            assert_eq!(
+                card.rows[3].control,
+                Control::Info(Info::LinkedStatus(index))
+            );
+            // 応答を待っているあいだは，削除とオン・オフを使えなくする(読むだけの行はそのまま出す)
+            assert_eq!(card.rows[0].enabled, Some(ready));
+            assert_eq!(card.rows[1].enabled, None);
+            assert_eq!(card.rows[2].enabled, Some(ready));
+            assert_eq!(card.rows[3].enabled, None);
+            // 読めなかった理由は，状態の行の説明に赤い文字で出す
+            let notes = &card.rows[4..];
+            assert_eq!(notes.len(), crate::linked::FAILURES.len());
+            for (note, (value, text)) in notes.iter().zip(crate::linked::FAILURES) {
+                assert_eq!(note.control, Control::Note);
+                assert!(note.danger);
+                assert_eq!(note.title, *text);
+                let failure = crate::linked::failure_path(index);
+                assert!(matches!(
+                    note.visible,
+                    Some(Condition::All([
+                        Condition::Is(DICTIONARY_TAB, DICTIONARY_TAB_LINKED),
+                        Condition::Is(path, shown)
+                    ])) if *path == failure && *shown == *value
+                ));
+            }
+            // ファイルのある番号だけ，リンクしたファイルの一覧で出す
+            let exists = crate::linked::exists_path(index);
+            for row in &card.rows[..4] {
+                assert!(matches!(
+                    row.visible,
+                    Some(Condition::All([
+                        Condition::Is(DICTIONARY_TAB, DICTIONARY_TAB_LINKED),
+                        Condition::On(path)
+                    ])) if *path == exists
+                ));
+            }
+        }
+        // 上限が 1 つでも，ほかのページでも崩れない
+        assert_eq!(
+            with_linked_dictionary_rows(sections(Page::Dictionary).unwrap(), 1, CHECK_INTERVAL)
+                .len(),
+            sections(Page::Dictionary).unwrap().len()
+        );
+        assert_eq!(
+            with_linked_dictionary_rows(sections(Page::Sync).unwrap(), 4, CHECK_INTERVAL),
+            sections(Page::Sync).unwrap()
+        );
+    }
+
+    /// 今の値で条件を確かめる(オン・オフの値は無いものとして扱う)
+    fn holds_with(condition: Option<Condition>, values: &[(&str, &str)]) -> bool {
+        condition.is_none_or(|condition| {
+            holds(
+                condition,
+                |path| {
+                    values
+                        .iter()
+                        .find(|(name, _)| *name == path)
+                        .map_or(String::new(), |(_, value)| (*value).to_string())
+                },
+                |_| false,
+            )
+        })
+    }
+
+    #[test]
+    fn リンクしたファイルの追加は上限まで_読み直しはファイルがあるとき() {
+        let page =
+            with_linked_dictionary_rows(sections(Page::Dictionary).unwrap(), 4, CHECK_INTERVAL);
+        let row = |action: Action| {
+            page.iter()
+                .flat_map(|section| &section.rows)
+                .find(|row| row.control == Control::Action(action))
+                .unwrap()
+        };
+        let tab = (DICTIONARY_TAB, DICTIONARY_TAB_LINKED);
+        let add = row(Action::AddLinkedDictionary);
+        assert_eq!(add.enabled, Some(Condition::On(crate::linked::HAS_ROOM)));
+        let reload = row(Action::ReloadLinkedDictionaries);
+        assert_eq!(
+            reload.enabled,
+            Some(Condition::On(crate::linked::HAS_FILES))
+        );
+        // ボタンはリンクしたファイルの一覧で出す．一覧をまだ読めていないあいだ(値が無い)も出しておく
+        for button in [add, reload] {
+            assert!(holds_with(button.visible, &[tab]));
+            assert!(holds_with(
+                button.visible,
+                &[tab, (crate::linked::STATE, crate::linked::STATE_READING)]
+            ));
+            assert!(!holds_with(button.visible, &[]));
+        }
+        // 説明は追加のボタンのまとまりの下に出し，確認の間隔を入れる
+        let section = page
+            .iter()
+            .find(|section| section.rows.iter().any(|row| row.control == add.control))
+            .unwrap();
+        assert_eq!(
+            section.footer,
+            Some(crate::strings::linked::note(CHECK_INTERVAL).as_str())
+        );
+        assert!(section.footer.unwrap().contains("約 1 分ごと"));
+        let other = with_linked_dictionary_rows(
+            sections(Page::Dictionary).unwrap(),
+            4,
+            std::time::Duration::from_secs(30),
+        );
+        assert!(other.iter().any(|section| section
+            .footer
+            .is_some_and(|note| note.contains("約 30 秒ごと"))));
+        // 登録した単語の一覧は，リンクしたファイルの一覧では出さない
+        let words = page
+            .iter()
+            .flat_map(|section| &section.rows)
+            .find(|row| matches!(row.control, Control::Dictionary(_)))
+            .unwrap();
+        assert!(matches!(
+            words.visible,
+            Some(Condition::All(conditions))
+                if conditions.contains(&Condition::IsNot(DICTIONARY_TAB, DICTIONARY_TAB_LINKED))
+        ));
+    }
+
+    #[test]
+    fn 前のバージョンのエンジンではボタンを出さず_更新が要ることを出す() {
+        let page =
+            with_linked_dictionary_rows(sections(Page::Dictionary).unwrap(), 4, CHECK_INTERVAL);
+        let rows: Vec<&Row> = page.iter().flat_map(|section| &section.rows).collect();
+        let tab = (DICTIONARY_TAB, DICTIONARY_TAB_LINKED);
+        let unsupported = [
+            tab,
+            (crate::linked::STATE, crate::linked::STATE_UNSUPPORTED),
+        ];
+        let notice = rows
+            .iter()
+            .find(|row| row.title == crate::strings::platform::LINKED_NEEDS_ENGINE_UPDATE)
+            .unwrap();
+        assert_eq!(notice.control, Control::Placeholder);
+        assert!(holds_with(notice.visible, &unsupported));
+        assert!(!holds_with(notice.visible, &[tab]));
+        assert!(!holds_with(
+            notice.visible,
+            &[tab, (crate::linked::STATE, crate::linked::STATE_READY)]
+        ));
+        for action in [
+            Action::AddLinkedDictionary,
+            Action::ReloadLinkedDictionaries,
+        ] {
+            let button = rows
+                .iter()
+                .find(|row| row.control == Control::Action(action))
+                .unwrap();
+            assert!(!holds_with(button.visible, &unsupported));
+        }
+        // 応答を待っているあいだは，読み込んでいることを出す
+        let reading = rows
+            .iter()
+            .find(|row| row.title == crate::strings::windows::LINKED_READING)
+            .unwrap();
+        assert!(holds_with(
+            reading.visible,
+            &[tab, (crate::linked::STATE, crate::linked::STATE_READING)]
+        ));
+        assert!(!holds_with(
+            reading.visible,
+            &[tab, (crate::linked::STATE, crate::linked::STATE_READY)]
+        ));
     }
 
     #[test]

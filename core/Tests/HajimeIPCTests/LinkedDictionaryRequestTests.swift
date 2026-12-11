@@ -17,7 +17,8 @@ struct LinkedDictionaryRequestTests {
     private let service: EngineService
 
     init() {
-        linked = LinkedDictionaries(store: store, files: files, now: { Self.readAt })
+        // ファイルを待つ時間の上限は，機械が混んでいても過ぎない長さにする(上限の動きは LinkedDictionaryScenarioTests で確かめる)
+        linked = LinkedDictionaries(store: store, files: files, now: { Self.readAt }, fileTimeout: 3600)
         service = Self.makeService(linkedDictionaries: linked)
     }
 

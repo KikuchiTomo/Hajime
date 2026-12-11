@@ -19,8 +19,9 @@ struct LinkedDictionariesTests {
         var time = Date(timeIntervalSince1970: 1_800_000_000)
     }
 
+    /// ファイルを待つ時間の上限は，機械が混んでいても過ぎない長さにする(上限の動きは makeImpatient で確かめる)
     private func make() -> LinkedDictionaries {
-        LinkedDictionaries(store: store, files: files, now: { [clock] in clock.time })
+        LinkedDictionaries(store: store, files: files, now: { [clock] in clock.time }, fileTimeout: 3600)
     }
 
     /// ファイルを待つ時間の上限を短くしたもの．hold したファイルは必ず上限を過ぎる．
