@@ -429,16 +429,20 @@ public final class FakeLinkedDictionaryListStore: LinkedDictionaryListStoring {
     }
 }
 
-/// メモリの中にファイルを持つ，リンクした辞書のファイルの読み手．パスごとに内容か失敗を置き，読んだ回数を数える
-@MainActor
-public final class FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
-    public struct File {
-        public var stamp: LinkedDictionaryFileStamp
-        public var result: Result<LinkedDictionaryContent, LinkedDictionaryFailure>
+/// メモリの中にファイルを持つ，リンクした辞書のファイルの読み手．パスごとに内容か失敗を置き，読んだ回数を数える．
+/// 本物の読み手と同じく，メインスレッドを使わずに答える(ほかのテストがメインスレッドを長く使っていても，待つ時間の上限を過ぎない)．
+/// hold したパスの確認は release するまで返らない(応えないボリュームのファイルと，確認しているあいだの一覧の変更を試すのに使う)
+public actor FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
+    private struct File {
+        var stamp: LinkedDictionaryFileStamp
+        var result: Result<LinkedDictionaryContent, LinkedDictionaryFailure>
     }
 
-    public var files: [String: File] = [:]
+    private var files: [String: File] = [:]
     public private(set) var readCount = 0
+    private var stampCounts: [String: Int] = [:]
+    private var held: Set<String> = []
+    private var gates: [String: [CheckedContinuation<Void, Never>]] = [:]
 
     public init() {}
 
@@ -453,7 +457,44 @@ public final class FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
         files[path] = File(stamp: LinkedDictionaryFileStamp(modifiedAt: Date(timeIntervalSince1970: modifiedAt), size: 0), result: .failure(failure))
     }
 
-    public func stamp(ofPath path: String) -> LinkedDictionaryFileStamp? { files[path]?.stamp }
+    /// 読むと失敗するファイルを，更新時刻もサイズも変えずに読めるようにする(権限を直したとき)
+    public func makeReadable(_ path: String, _ entries: [UserDictionaryEntry]) {
+        files[path]?.result = .success(LinkedDictionaryContent(entries: entries))
+    }
+
+    /// ファイルを削除する
+    public func remove(_ path: String) {
+        files[path] = nil
+    }
+
+    /// このパスの確認を，release するまで返さない
+    public func hold(_ path: String) {
+        held.insert(path)
+    }
+
+    /// 止めていた確認を返す．返すのは release したときのファイルの値
+    public func release(_ path: String) {
+        held.remove(path)
+        for gate in gates.removeValue(forKey: path) ?? [] { gate.resume() }
+    }
+
+    /// hold したパスの確認が始まり，返らずに止まっているか
+    public func isHolding(_ path: String) -> Bool {
+        gates[path]?.isEmpty == false
+    }
+
+    /// このパスの確認を始めた回数
+    public func stampCount(of path: String) -> Int {
+        stampCounts[path, default: 0]
+    }
+
+    public func stamp(ofPath path: String) async -> LinkedDictionaryFileStamp? {
+        stampCounts[path, default: 0] += 1
+        if held.contains(path) {
+            await withCheckedContinuation { gates[path, default: []].append($0) }
+        }
+        return files[path]?.stamp
+    }
 
     public func read(path: String) throws(LinkedDictionaryFailure) -> LinkedDictionaryContent {
         readCount += 1

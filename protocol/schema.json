@@ -541,6 +541,62 @@
       ]
     },
     {
+      "name": "LinkedDictionaryFailure",
+      "kind": "enum",
+      "cases": [
+        "invalidPath",
+        "missing",
+        "unreadable",
+        "tooLarge",
+        "tooManyEntries"
+      ]
+    },
+    {
+      "name": "LinkedDictionaryEditFailure",
+      "kind": "enum",
+      "cases": [
+        "invalidPath",
+        "alreadyLinked",
+        "tooMany",
+        "unknownDictionary",
+        "writeFailed"
+      ]
+    },
+    {
+      "name": "LinkedDictionaryInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "string"
+        },
+        {
+          "name": "isEnabled",
+          "type": "bool"
+        },
+        {
+          "name": "entryCount",
+          "type": "u32"
+        },
+        {
+          "name": "skippedLineCount",
+          "type": "u32"
+        },
+        {
+          "name": "lastReadAt",
+          "type": "string?"
+        },
+        {
+          "name": "failure",
+          "type": "LinkedDictionaryFailure?"
+        }
+      ]
+    },
+    {
       "name": "ImportKind",
       "kind": "enum",
       "cases": [
@@ -1112,6 +1168,43 @@
           "name": "syncNow"
         },
         {
+          "name": "readLinkedDictionaries"
+        },
+        {
+          "name": "addLinkedDictionary",
+          "fields": [
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "removeLinkedDictionary",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "setLinkedDictionaryEnabled",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ]
+        },
+        {
+          "name": "reloadLinkedDictionaries"
+        },
+        {
           "name": "importDictionary",
           "fields": [
             {
@@ -1568,6 +1661,28 @@
             {
               "name": "status",
               "type": "SyncStatus"
+            }
+          ]
+        },
+        {
+          "name": "linkedDictionaries",
+          "fields": [
+            {
+              "name": "dictionaries",
+              "type": "[LinkedDictionaryInfo]"
+            },
+            {
+              "name": "limit",
+              "type": "u32"
+            }
+          ]
+        },
+        {
+          "name": "linkedDictionaryFailed",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "LinkedDictionaryEditFailure"
             }
           ]
         },

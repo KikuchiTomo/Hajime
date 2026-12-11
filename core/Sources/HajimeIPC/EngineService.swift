@@ -134,9 +134,13 @@ public final class EngineService {
     private var nextCorrection: UInt64 = 1
     /// 同期の操作(Windows の設定の画面から頼まれる)．無ければ同期の要求に malformed を返す
     let sync: (any SyncControlling)?
+    /// リンクした辞書(設定の画面から頼まれる)．無ければリンクした辞書の要求に malformed を返す
+    let linkedDictionaries: LinkedDictionaries?
     /// 設定に関わるファイルの読み書き．無ければファイルの要求に malformed を返す
     private let files: (any SettingsFileHandling)?
     private var isRunningFileWork = false
+    /// リンクした辞書のファイルを読む要求を動かしているか．ファイルの読み書きとは別に，同時に 1 つだけ動かす
+    private var isRunningLinkedDictionaryWork = false
     private var services: SettingsServices
     private var connections: [ConnectionID: Connection] = [:]
     private var sessions: [UInt32: Session] = [:]
@@ -174,8 +178,9 @@ public final class EngineService {
                 sync: (any SyncControlling)? = nil, files: (any SettingsFileHandling)? = nil,
                 services: SettingsServices = SettingsServices(), runCommand: @escaping (LauncherCommand) -> Void = { _ in },
                 flushLearning: @escaping () -> Void = {}, log: @escaping (String) -> Void = { _ in }, defersConversion: Bool = false,
-                clientDisplay: ClientDisplay? = nil) {
+                clientDisplay: ClientDisplay? = nil, linkedDictionaries: LinkedDictionaries? = nil) {
         self.clientDisplay = clientDisplay
+        self.linkedDictionaries = linkedDictionaries
         self.defersConversion = defersConversion
         self.runCommand = runCommand
         self.flushLearning = flushLearning
@@ -220,15 +225,20 @@ public final class EngineService {
     public var sessionCount: Int { sessions.count }
 
     public func handle(_ request: WireRequest, from id: ConnectionID) -> WireResponse {
-        let response = WireResponse(id: request.id, body: body(for: request.body, from: id))
-        // 設定の項目は大きくなりうる(ユーザー辞書など)．送れない大きさなら，項目を分けて頼んでもらう
+        Self.fitted(WireResponse(id: request.id, body: body(for: request.body, from: id)))
+    }
+
+    /// 送れる大きさの応答はそのまま返し，送れない大きさなら tooLarge に替える(送れない応答を書くと接続が切れるため)
+    private static func fitted(_ response: WireResponse) -> WireResponse {
+        // 設定の項目は大きくなりうる(ユーザー辞書など)．送れない大きさなら，項目を分けて頼んでもらう．
+        // リンクした辞書の一覧はパスの長さと数に上限があるので収まるが，念のため同じに扱う
         switch response.body {
-        case .settingsFields, .userDictionary, .languagePreview, .macroPreview:
-            if Self.fits(response) { return response }
+        case .settingsFields, .userDictionary, .languagePreview, .macroPreview, .linkedDictionaries:
+            if fits(response) { return response }
         default:
             return response
         }
-        return WireResponse(id: request.id, body: .error(code: .tooLarge))
+        return WireResponse(id: response.id, body: .error(code: .tooLarge))
     }
 
     private static func fits(_ response: WireResponse) -> Bool {
@@ -243,9 +253,19 @@ public final class EngineService {
         case later(@MainActor @Sendable () async -> WireResponse)
     }
 
-    /// 名前付きパイプから来た要求に答える．ファイルの読み書きは .later，ほかは handle と同じ
+    /// 名前付きパイプから来た要求に答える．ファイルの読み書きと，リンクした辞書のファイルを読む要求は .later，ほかは handle と同じ
     public func reply(to request: WireRequest, from id: ConnectionID) -> Reply {
-        guard connections[id]?.hasGreeted == true, let work = fileWork(for: request.body) else { return .now(handle(request, from: id)) }
+        guard connections[id]?.hasGreeted == true else { return .now(handle(request, from: id)) }
+        if let work = linkedDictionaryWork(for: request.body) {
+            guard let linkedDictionaries else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
+            guard !isRunningLinkedDictionaryWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
+            isRunningLinkedDictionaryWork = true
+            return .later { [self] in
+                defer { isRunningLinkedDictionaryWork = false }
+                return Self.fitted(WireResponse(id: request.id, body: await work(linkedDictionaries)))
+            }
+        }
+        guard let work = fileWork(for: request.body) else { return .now(handle(request, from: id)) }
         guard let files else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
         guard !isRunningFileWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
         isRunningFileWork = true
@@ -553,6 +573,8 @@ public final class EngineService {
             return .done
         case .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
             return syncResponse(for: request) ?? .error(code: .malformed)
+        case .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries:
+            return linkedDictionaryResponse(for: request) ?? .error(code: .malformed)
         case .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
              .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList:
             // ファイルの読み書きは reply で受ける(時間がかかるので，答えるのを待つ形にする)
