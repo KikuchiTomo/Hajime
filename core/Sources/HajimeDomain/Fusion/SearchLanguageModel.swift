@@ -229,7 +229,7 @@ public struct SearchLanguageModel: Sendable {
     /// 文の終わりの点を，どの候補にも足すか．false なら句点などで終わる候補にだけ足す(DefaultSettings.languageModelSentenceEnds)
     public var alwaysCountsEnd: Bool
 
-    public init(table: VariableNGramTable, pairs: RunPairTable? = nil, alwaysCountsEnd: Bool = true) {
+    public init(table: VariableNGramTable, pairs: RunPairTable? = nil, alwaysCountsEnd: Bool = false) {
         self.table = table
         self.pairs = pairs
         self.alwaysCountsEnd = alwaysCountsEnd

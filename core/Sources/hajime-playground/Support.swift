@@ -94,14 +94,14 @@ struct PlaygroundEngine {
         // --ngram <ファイル>: 文字 n-gram の言語モデルの表(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
         // --search-table <ファイル>: 探索の中で使う可変長の並びの表(試作)．--pair-table <ファイル>: 上位の候補を並べ直す共起の表．
-        // --search-end punctuation: 文の終わりの点を，句点などで終わる候補にだけ足す(既定はどの候補にも足す)
+        // --search-end always: 文の終わりの点を，どの候補にも足す(既定は句点などで終わる候補にだけ足す)
         let searchModel = try Arguments().value(of: "--search-table").map { path in
             SearchLanguageModel(
                 table: try VariableNGramTable(data: try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped)),
                 pairs: try Arguments().value(of: "--pair-table").map {
                     try RunPairTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped))
                 },
-                alwaysCountsEnd: Arguments().value(of: "--search-end") != "punctuation"
+                alwaysCountsEnd: Arguments().value(of: "--search-end") == "always"
             )
         }
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
