@@ -110,6 +110,95 @@ struct SyncMergeTests {
         #expect(exported.document.groups[.input]?.values["punctuationCommits"] == .bool(false))
     }
 
+    @Test("古いバージョンの Mac が書いた，項目の足りないまとまりを取り込んでも，この Mac の値を既定値に戻さない")
+    func keepsFieldsMissingFromOlderVersion() throws {
+        let newFields = ["commonEnglishWordPosition", "otherEnglishWordPosition", "otherEnglishWordMinimumLength"]
+        // 古いバージョンは，知らない 3 項目を書かずに，変えた項目(calculation)だけを新しい時刻で書く
+        var values = SyncMerge.values(of: .conversion, in: try object { $0.calculation = false })
+        for name in newFields { values[name] = nil }
+        var remote = SyncDocument()
+        remote.groups[.conversion] = .init(modifiedAt: t2, values: values)
+        var ledger = SyncLedger()
+        ledger.groupModifiedAt[.conversion] = t1
+        let local = try object {
+            $0.otherEnglishWordPosition = DefaultSettings.hiddenEnglishWordPosition
+            $0.commonEnglishWordPosition = DefaultSettings.englishWordPositionRange.upperBound
+            $0.otherEnglishWordMinimumLength = DefaultSettings.otherEnglishWordMinimumLengthRange.upperBound
+        }
+        let imported = SyncMerge.merge(local: local, ledger: ledger, remote: remote, scopes: [:], now: t2)
+        let merged = try SettingsCoding.settings(from: imported.settings)
+        #expect(merged.calculation == false)
+        #expect(merged.otherEnglishWordPosition == DefaultSettings.hiddenEnglishWordPosition)
+        #expect(merged.commonEnglishWordPosition == DefaultSettings.englishWordPositionRange.upperBound)
+        #expect(merged.otherEnglishWordMinimumLength == DefaultSettings.otherEnglishWordMinimumLengthRange.upperBound)
+        #expect(imported.ledger.groupModifiedAt[.conversion] == t2)
+        // 次の同期で，残した値を同期のファイルに書き戻す(時刻は変えない)
+        let exported = SyncMerge.merge(local: imported.settings, ledger: imported.ledger, remote: remote, scopes: [:], now: t2)
+        #expect(exported.changedRemote && !exported.changedLocal)
+        #expect(exported.document.groups[.conversion]?.modifiedAt == t2)
+        for name in newFields { #expect(exported.document.groups[.conversion]?.values[name] == local[name]) }
+    }
+
+    @Test("新しいバージョンの Mac が書いた，このバージョンの知らない項目は，まとまりを書き出しても残す")
+    func keepsUnknownFieldsOfNewerVersion() throws {
+        let future = JSONValue.object(["enabled": .bool(true), "level": .number(3)])
+        var values = SyncMerge.values(of: .conversion, in: try object())
+        values["futureOption"] = future
+        var remote = SyncDocument()
+        remote.groups[.conversion] = .init(modifiedAt: t0, values: values)
+        var ledger = SyncLedger()
+        ledger.groupModifiedAt[.conversion] = t1
+        // 書き出し: この Mac の方が新しい
+        let exported = SyncMerge.merge(local: try object { $0.calculation = false }, ledger: ledger, remote: remote, scopes: [:], now: t2)
+        #expect(exported.document.groups[.conversion]?.values["calculation"] == .bool(false))
+        #expect(exported.document.groups[.conversion]?.values["futureOption"] == future)
+        // 取り込み: 同期のファイルの方が新しいときは，まとまりを書き直さないので残る．この Mac の設定には入れない
+        ledger.groupModifiedAt[.conversion] = .distantPast
+        let imported = SyncMerge.merge(local: try object(), ledger: ledger, remote: remote, scopes: [:], now: t2)
+        #expect(imported.document.groups[.conversion]?.values["futureOption"] == future)
+        #expect(imported.settings["futureOption"] == nil)
+        // 時刻が同じ(取り込んだあと)で中身も同じなら，同期のファイルを書き直さない
+        let settled = SyncMerge.merge(local: imported.settings, ledger: imported.ledger, remote: imported.document, scopes: [:], now: t2)
+        #expect(!settled.changedRemote && !settled.changedLocal)
+    }
+
+    @Test("古いキーの項目は，まとまりを書き出すときに残さない")
+    func dropsLegacyFieldsOnExport() throws {
+        var values = SyncMerge.values(of: .keys, in: try object())
+        values[LegacyKeySettings.conversionKeysField] = .object(["commands": .object([:])])
+        var remote = SyncDocument()
+        remote.groups[.keys] = .init(modifiedAt: t0, values: values)
+        var ledger = SyncLedger()
+        ledger.groupModifiedAt[.keys] = t1
+        let exported = SyncMerge.merge(local: try object(), ledger: ledger, remote: remote, scopes: [:], now: t2)
+        #expect(exported.document.groups[.keys]?.values[LegacyKeySettings.conversionKeysField] == nil)
+    }
+
+    @Test("値が無いときに書かない項目(カスタムテーマの選択)は，取り込むまとまりに無ければ消す")
+    func importsAbsentCustomTheme() throws {
+        // nil のときに書かない項目は，この一覧にあるものだけ
+        #expect(Settings.fieldNames.subtracting(try object().keys) == Settings.fieldNamesOmittedWhenNil)
+        let black = try #require(HexColor("#000000"))
+        let white = try #require(HexColor("#FFFFFF"))
+        let theme = CustomTheme(id: "t", name: "夕焼け", base: .automatic, surface: white, text: black, textMuted: black, selection: black,
+                                selectionText: white, correction: black, line: black)
+        let local = try object {
+            $0.customThemes = [theme]
+            $0.customThemeID = theme.id
+        }
+        #expect(local["customThemeID"] == .string(theme.id))
+        // ほかの Mac が，カスタムテーマを選ばない状態にした
+        var remote = SyncDocument()
+        remote.groups[.appearance] = .init(modifiedAt: t2, values: SyncMerge.values(of: .appearance, in: try object { $0.customThemes = [theme] }))
+        var ledger = SyncLedger()
+        ledger.groupModifiedAt[.appearance] = t1
+        let result = SyncMerge.merge(local: local, ledger: ledger, remote: remote, scopes: [.appearance: .synced], now: t2)
+        #expect(result.settings["customThemeID"] == nil)
+        let merged = try SettingsCoding.settings(from: result.settings)
+        #expect(merged.customThemeID == nil)
+        #expect(merged.customThemes == [theme])
+    }
+
     @Test("この Mac だけの項目だけを変えたときは，まとまりを変えたことにしない")
     func localFieldChange() throws {
         var ledger = SyncLedger()
