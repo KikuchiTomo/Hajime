@@ -11,6 +11,7 @@ use crate::filter;
 use crate::key::{self, RawKey};
 use crate::plan::{CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
+use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyChord, Rect, RequestBody,
@@ -42,7 +43,7 @@ use windows::Win32::UI::TextServices::{
     TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
     TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE, TF_ST_CORRECTION,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO};
+use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GetWindowRect, GUITHREADINFO};
 use windows_core::{implement, ComObject, IUnknownImpl, Interface, Ref, Result, BOOL, GUID};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_MILLISECONDS);
@@ -581,6 +582,8 @@ impl TextService_Impl {
         let current = target
             .as_ref()
             .and_then(|target| read_field(target, client_id, 0, true).caret);
+        // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
+        let fallback = target.as_ref().and_then(window_fallback);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
         let context = {
             let mut inner = self.inner.borrow_mut();
@@ -591,7 +594,7 @@ impl TextService_Impl {
                 application_id: inner.application_id.clone(),
                 is_secure: false,
                 preceding_text: None,
-                caret: inner.caret.clone(),
+                caret: inner.caret.clone().or(fallback),
                 can_replace_preceding_text: Some(true),
                 can_show_menu: Some(true),
                 can_request_word_registration: Some(true),
@@ -646,7 +649,9 @@ impl TextService_Impl {
                 self.inner.borrow_mut().caret = Some(current.clone());
                 Some(current)
             }
-            _ => caret,
+            // 入力位置を知らせないアプリ(ゲームなど)で，一度も位置を読めていなければ，入力先のウィンドウの中を基準にする
+            // (送らないと，エンジンは前に使った別のアプリの位置に候補ウィンドウを出す)
+            _ => caret.or_else(|| window_fallback(context)),
         };
         FieldContext {
             application_id,
@@ -1721,6 +1726,24 @@ fn system_caret() -> Option<Rect> {
         y: corners[0].y,
         width: corners[1].x - corners[0].x,
         height: corners[1].y - corners[0].y,
+    })
+}
+
+/// 入力位置を読めないときの基準．入力先のウィンドウの矩形から作る(window_anchor)．ウィンドウが無ければ None
+fn window_fallback(context: &ITfContext) -> Option<Rect> {
+    // SAFETY: context は TSF が渡した生きている文脈．GetWnd は入力先のウィンドウ(無ければ空)を返すだけ
+    let window = unsafe { context.GetActiveView().and_then(|view| view.GetWnd()) }.ok()?;
+    if window.is_invalid() {
+        return None;
+    }
+    let mut bounds = RECT::default();
+    // SAFETY: window は上で確かめたウィンドウ，bounds はこの呼び出しのあいだ生きている
+    unsafe { GetWindowRect(window, &mut bounds) }.ok()?;
+    window_anchor::fallback(&Rect {
+        x: bounds.left,
+        y: bounds.top,
+        width: bounds.right - bounds.left,
+        height: bounds.bottom - bounds.top,
     })
 }
 
