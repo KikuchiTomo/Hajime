@@ -1,7 +1,7 @@
 import HajimeDomain
 import Testing
 
-@Suite("予測の窓の位置")
+@Suite("予測のウィンドウの位置")
 struct PredictionPlacementTests {
     private static let screen = Rect(x: 0, y: 0, width: 1000, height: 800)
     private static let size = Rect(x: 0, y: 0, width: 120, height: 28)
@@ -19,18 +19,18 @@ struct PredictionPlacementTests {
         #expect(origin.y == 406)
     }
 
-    @Test("行より高い窓は，候補の窓の側へは行と候補の窓のあいだまでしか出さない(入力中の候補の窓に重ねない)")
+    @Test("行より高いウィンドウは，候補のウィンドウの側へは行と候補のウィンドウのあいだまでしか出さない(入力中の候補のウィンドウに重ねない)")
     func keepsClearOfCandidates() {
         let tail = Rect(x: 300, y: 400, width: 14, height: 16)
-        // 候補の窓が下: 候補の窓の上の辺(行の下からあいだを空けた所)より下へ出さない
+        // 候補のウィンドウが下: 候補のウィンドウの上の辺(行の下からあいだを空けた所)より下へ出さない
         let below = Self.origin(tail: tail, candidates: .below)
         #expect(below.y == tail.y - PanelPlacement.gap)
-        // 候補の窓が上: 候補の窓の下の辺より上へ出さない
+        // 候補のウィンドウが上: 候補のウィンドウの下の辺より上へ出さない
         let above = Self.origin(tail: tail, candidates: .above)
         #expect(above.y + Self.size.height == tail.maxY + PanelPlacement.gap)
     }
 
-    @Test("画面の右に入らないときは，左へ寄せて組み立て中の文字に重ねず，画面の右端にそろえて候補の窓と反対の側の行の外に置く")
+    @Test("画面の右に入らないときは，左へ寄せて組み立て中の文字に重ねず，画面の右端にそろえて候補のウィンドウと反対の側の行の外に置く")
     func wrapsAtRightEdge() {
         let tail = Rect(x: 940, y: 400, width: 16, height: 20)
         let below = Self.origin(tail: tail, candidates: .below)

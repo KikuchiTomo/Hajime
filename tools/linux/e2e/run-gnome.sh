@@ -67,7 +67,7 @@ fail() {
   exit 1
 }
 differs() { [ "$(compare -metric AE "$shots/$1.png" "$shots/$2.png" null: 2>&1 || true)" != 0 ]; }
-# キーを送る(gnome/keys.py が開いたままにしている口に頼み，済むまで待つ)
+# キーを送る(gnome/keys.py が開いたままにしているセッションに頼み，済むまで待つ)
 keys() { echo "$*" > "$work/keys"; read -r _ < "$work/keys.done"; }
 
 # 入力ソースを Hajime IME だけにし，拡張を有効にする
@@ -94,7 +94,7 @@ ibus-daemon --panel disable --daemonize >"$work/ibus.log" 2>&1
 /usr/lib/hajime-ime/hajime-engine-host 2>"$work/engine.log" &
 started
 if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
-  # スクリーンリーダーを使う設定にして，GNOME Shell を読み上げの口(AT-SPI)につながせる
+  # スクリーンリーダーを使う設定にして，GNOME Shell を読み上げの API(AT-SPI)につながせる
   gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true
   env -u NO_AT_BRIDGE gnome-shell --headless --wayland --no-x11 --virtual-monitor "$((1280 * scale))x$((800 * scale))" >"$work/shell.log" 2>&1 &
 else
@@ -130,7 +130,7 @@ gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --met
 
 editor=${HAJIME_E2E_EDITOR:-gtk}
 if [ "$editor" = qt ]; then
-  # Qt は，Wayland の入力の口(text-input)でコンポジターの入力メソッドと話す
+  # Qt は，Wayland の入力のプロトコル(text-input)でコンポジターの入力メソッドと話す
   QT_QPA_PLATFORM=wayland python3 "$here/editor_qt.py" "$work/text" 2>"$work/editor.log" &
 else
   GDK_BACKEND=wayland GTK_IM_MODULE=wayland python3 "$here/editor.py" "$work/text" 2>"$work/editor.log" &
@@ -182,7 +182,7 @@ if [ "$editor" = qt ]; then
 fi
 
 # 候補ウィンドウをマウスで押して選ぶ．候補の並びは文脈で変わるので，いつも同じ場所に同じ字が出る「種類」の行のカタカナを押す．
-# 絵は入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(入力欄の中の位置)と，GNOME Shell に聞いた窓の位置から，押す場所を求める
+# 絵は入力中の文字の頭のすぐ下に出る．入力欄が書き出す入力位置(入力欄の中の位置)と，GNOME Shell に聞いたウィンドウの位置から，押す場所を求める
 keys key:Return
 # 改行のあとの入力位置がエンジンに届くのを待つ(届く前に打ち始めると，前の行の位置が入力中の文字の頭になる)
 sleep 0.5
@@ -192,13 +192,13 @@ keys key:space
 sleep 1
 shot 05-click-before
 read -r caret_x caret_y _ caret_height < "$work/text.caret" || fail "入力欄が入力位置を書き出していない"
-# 入力欄の中身の左上の，画面の上の位置(画素)．窓の枠(タイトルバーを含む)の下の端から，中身の高さ(editor.py が決める 240)だけ上
+# 入力欄の中身の左上の，画面の上の位置(画素)．ウィンドウの枠(タイトルバーを含む)の下の端から，中身の高さ(editor.py が決める 240)だけ上
 origin=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
   "const r = global.display.focus_window.get_frame_rect(); \`\${r.x} \${r.y + r.height - 240 * $scale}\`" | sed -n "s/.*'\"\([0-9-]*\) \([0-9-]*\)\"'.*/\1 \2/p")
-[ -n "$origin" ] || fail "窓の位置が分からない"
+[ -n "$origin" ] || fail "ウィンドウの位置が分からない"
 set -- $origin
 origin_y=$2
-# 窓の位置は画素，入力欄の中の位置と絵の中の位置は論理ピクセル
+# ウィンドウの位置は画素，入力欄の中の位置と絵の中の位置は論理ピクセル
 target_x=$(($1 + (caret_x + 131) * scale))
 target_y=$(($2 + (caret_y + caret_height + 23) * scale))
 # ポインタは今の位置からの差で動かす．動く量は GNOME の版と設定で変わることがあるので，着いた位置を見て寄せ直す

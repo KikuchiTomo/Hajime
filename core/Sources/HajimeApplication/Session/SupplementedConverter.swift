@@ -22,7 +22,7 @@ import HajimeDomain
 ///   文節の先頭の語を絵文字にして付属語を付けたもの(「ねこが」→ 🐈が)．設定の位置(EmojiPlacement)にまとめて置く．
 ///   エンジンの辞書から来る絵文字を含む候補は，どこでも除く(位置が定まらず，学習で第 1 候補になり，OS が描けない絵文字も混じるため)．
 ///   確定した絵文字は，その読みで選んだことを覚える(EmojiLooking.didCommit)
-/// - コマンド(LauncherCommand): 読みが一致すれば 2 番目に「▶ 名前」を置く．候補の窓では印の代わりにアイコンとタグで見せる．選んで確定したときだけ動く(R-22)
+/// - コマンド(LauncherCommand): 読みが一致すれば 2 番目に「▶ 名前」を置く．候補のウィンドウでは印の代わりにアイコンとタグで見せる．選んで確定したときだけ動く(R-22)
 /// - うろ覚えの語(LooseReadings): 「しゅみれーしょん」→「シミュレーション」
 /// - 発音どおりに綴った英単語(PhoneticSpelling): 「ふぉと」→「photo」
 ///
@@ -344,7 +344,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         // カタカナを先に出す並べ替え(かなで打った外来語のため)のあとに足す．ローマ字で打った「api」の「アピ」を「API」より先にしない
         if let dictionary = englishTerms?.dictionary { addEnglishTerms(from: dictionary, to: &result, reading: reading, settings: current) }
         if forList { addListExtras(to: &result, reading: reading, settings: current) }
-        // 絵文字は変換したときの候補(一覧と分岐図の文節)にだけ出す．打っているあいだの表示と入力中の候補の窓には出さない
+        // 絵文字は変換したときの候補(一覧と分岐図の文節)にだけ出す．打っているあいだの表示と入力中の候補のウィンドウには出さない
         if forList, let placement = current.emojiPlacement { addEmoji(to: &result, reading: reading, placement: placement, settings: current) }
         return result
     }

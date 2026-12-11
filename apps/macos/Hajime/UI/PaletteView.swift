@@ -7,7 +7,7 @@ import HajimePersistence
 ///
 /// 何を出すかは core(PaletteSession)が決めた PalettePanel のとおりにし，ここでは描くことと，押した位置を PaletteTarget にすることだけをする．
 /// 部品の位置と余白は core の PaletteWindowLayout が決める(余白は間隔の段階 size.space だけを使う)．
-/// 窓の大きさは列数・行数・マスの大きさ・説明の項目と種類で決め，中身(探した結果の数や選んでいる文字)では変えない．
+/// ウィンドウの大きさは列数・行数・マスの大きさ・説明の項目と種類で決め，中身(探した結果の数や選んでいる文字)では変えない．
 /// 顔文字はマス目の幅を 1 行のマスの数(cellsPerRow)で割った広いマスに，テーマの文字の書体で描く．
 /// 漢字と，漢字の索引のマス(部首の字・画数の数字)は，記号と同じく四角いマスにテーマの文字の書体で描く．
 ///
@@ -42,7 +42,7 @@ final class PaletteView: NSView {
     var onTarget: ((PaletteTarget) -> Void)?
     /// 動きの時刻(秒)．画像への書き出しで動きの途中のコマを描くときに差し替える
     var clock: () -> CFTimeInterval = CACurrentMediaTime
-    /// 窓に出ていなくても動きを付けるか(画像への書き出しで動きの途中のコマを描くとき)
+    /// ウィンドウに出ていなくても動きを付けるか(画像への書き出しで動きの途中のコマを描くとき)
     var forcesMotion = false
 
     private var motion = PaletteMotionState()
@@ -55,7 +55,7 @@ final class PaletteView: NSView {
     override var isFlipped: Bool { true }
 
     private var dropShadowOffset: CGFloat { theme.hasDropShadow ? DesignTokens.Size.Candidate.shadowOffset : 0 }
-    /// 窓の枠線の太さ(角丸のテーマは枠線，platinum と desk は外枠とベベル)．内側の余白はこの内側から測る
+    /// ウィンドウの枠線の太さ(角丸のテーマは枠線，platinum と desk は外枠とベベル)．内側の余白はこの内側から測る
     private var border: CGFloat {
         DesignTokens.Size.Candidate.frameWidth + (theme.isRounded ? 0 : DesignTokens.Size.Candidate.bevelWidth)
     }
@@ -65,7 +65,7 @@ final class PaletteView: NSView {
 
     // MARK: - 大きさと位置
 
-    /// 窓の大きさ．列数・行数・マスの大きさ・説明の項目と種類で決めた大きさに倍率を掛ける．選んでいる文字では変えない
+    /// ウィンドウの大きさ．列数・行数・マスの大きさ・説明の項目と種類で決めた大きさに倍率を掛ける．選んでいる文字では変えない
     func fittingSize(for panel: PalettePanel) -> NSSize {
         let layout = windowLayout(for: panel)
         return NSSize(width: (CGFloat(layout.width) * scale).rounded(.up), height: (CGFloat(layout.height) * scale).rounded(.up))
@@ -197,7 +197,7 @@ final class PaletteView: NSView {
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
     }
 
-    // 窓が前に出ていなくても 1 回目の押下で選ぶ(入力先のアプリからフォーカスを移さない)
+    // ウィンドウが前に出ていなくても 1 回目の押下で選ぶ(入力先のアプリからフォーカスを移さない)
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     // MARK: - 描画
@@ -234,9 +234,9 @@ final class PaletteView: NSView {
     // MARK: - 動き
 
     /// core が添えた動き(PalettePanel.Motion)から，滑る印・送る中身・弾む部品の動きを始める．
-    /// 窓に出ていないとき・前の内容が無いとき・「視差効果を減らす」が有効なときは動かさない
+    /// ウィンドウに出ていないとき・前の内容が無いとき・「視差効果を減らす」が有効なときは動かさない
     private func startMotion(from old: PalettePanel?) {
-        // 大きさが決まる前(窓に入れる前)は，部品の位置が求められないので動かさない
+        // 大きさが決まる前(ウィンドウに入れる前)は，部品の位置が求められないので動かさない
         guard let panel, let old, !bounds.isEmpty, forcesMotion || (window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) else {
             stopMotion()
             return

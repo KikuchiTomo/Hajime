@@ -1,4 +1,4 @@
-//! Direct2D と DirectWrite で描く．座標は DIP(96dpi の 1 ピクセルを 1)で，描き先の DPI を窓の DPI にする．
+//! Direct2D と DirectWrite で描く．座標は DIP(96dpi の 1 ピクセルを 1)で，描き先の DPI をウィンドウの DPI にする．
 //! 文字はグレースケールで滑らかにする(Windows 11 の XAML と同じ．ClearType の色ずれを出さない)．
 //! 書体は英数字に Segoe UI Variable，日本語に Yu Gothic UI を使う(Windows 11 の設定アプリと同じ組み合わせ)
 
@@ -71,7 +71,7 @@ macro_rules! vector {
     }};
 }
 
-/// 描く道具の工場と書体．窓と開いた一覧で共有する
+/// 描く道具の工場と書体．ウィンドウと開いた一覧で共有する
 pub struct Graphics {
     d2d: ID2D1Factory,
     dwrite: IDWriteFactory2,
@@ -372,7 +372,7 @@ fn contains(collection: Option<&IDWriteFontCollection>, family: &str) -> bool {
     found && exists.as_bool()
 }
 
-/// 1 つの窓の描き先．窓の大きさ・DPI が変わったら合わせ，描き先を失ったら作り直す
+/// 1 つのウィンドウの描き先．ウィンドウの大きさ・DPI が変わったら合わせ，描き先を失ったら作り直す
 pub struct Surface {
     window: HWND,
     target: Option<ID2D1HwndRenderTarget>,
@@ -380,7 +380,7 @@ pub struct Surface {
     preview: Vec<Option<(u64, ID2D1Bitmap)>>,
 }
 
-/// 外観の見本の画像(窓の DPI のピクセル．アルファを掛けた BGRA．不透明な画像はアルファを 255 にする)．
+/// 外観の見本の画像(ウィンドウの DPI のピクセル．アルファを掛けた BGRA．不透明な画像はアルファを 255 にする)．
 /// generation が変わったら描き先の画像を作り直す
 pub struct PreviewPixels {
     pub generation: u64,
@@ -434,7 +434,7 @@ impl Surface {
             pixelSize: size,
             presentOptions: D2D1_PRESENT_OPTIONS_NONE,
         };
-        // SAFETY: properties と hwnd_properties は呼び出しのあいだ有効．window はこのスレッドの窓
+        // SAFETY: properties と hwnd_properties は呼び出しのあいだ有効．window はこのスレッドのウィンドウ
         let target = unsafe {
             graphics
                 .d2d
@@ -969,12 +969,12 @@ pub struct PreviewRequest<'a> {
     pub scale: f32,
     /// 見本の外の背景
     pub background: tokens::Rgb,
-    /// 描く候補の窓と置き方
+    /// 描く候補のウィンドウと置き方
     pub shown: candidate_ui::app::preview::Shown<'a>,
     pub placement: candidate_ui::app::preview::Placement,
 }
 
-/// 外観の見本を，窓の DPI のピクセルで width × height の画像にする(GDI の DC に描く Preview を使う)
+/// 外観の見本を，ウィンドウの DPI のピクセルで width × height の画像にする(GDI の DC に描く Preview を使う)
 pub fn render_preview(
     preview: &candidate_ui::app::preview::Preview,
     width: u32,
@@ -1049,13 +1049,13 @@ pub fn render_preview(
     }
 }
 
-/// 透明な背景に重ねる候補の窓の部品(初期設定の実演)．rect はデバイスのピクセル(左・上・幅・高さ)
+/// 透明な背景に重ねる候補のウィンドウの部品(初期設定の実演)．rect はデバイスのピクセル(左・上・幅・高さ)
 pub struct Layer<'a> {
     pub shown: candidate_ui::app::preview::Shown<'a>,
     pub rect: (i32, i32, i32, i32),
 }
 
-/// 候補の窓の描き方と見た目(初期設定の実演)
+/// 候補のウィンドウの描き方と見た目(初期設定の実演)
 pub struct LayerLook<'a> {
     pub theme: &'a candidate_ui::theme::ResolvedTheme,
     pub font_size: f32,
@@ -1065,7 +1065,7 @@ pub struct LayerLook<'a> {
 }
 
 /// layers を透明な背景に描いた画像(アルファを掛けた BGRA)．黒い背景と白い背景に描いて比べ，背景の透け具合を求める
-/// (候補の窓の描き方は不透明な描き先に描くので，角の丸みや枠線のなめらかさを残したまま舞台の背景に重ねるため)
+/// (候補のウィンドウの描き方は不透明な描き先に描くので，角の丸みや枠線のなめらかさを残したまま舞台の背景に重ねるため)
 pub fn render_layers(
     preview: &candidate_ui::app::preview::Preview,
     width: u32,
@@ -1174,7 +1174,7 @@ fn render_on(
     }
 }
 
-/// 実行ファイルのアイコン(リソースの 1 番)を，窓の DPI のピクセルで width × height の画像にする(情報のページ・タイトルバー)．
+/// 実行ファイルのアイコン(リソースの 1 番)を，ウィンドウの DPI のピクセルで width × height の画像にする(情報のページ・タイトルバー)．
 /// 透けるところは background の色にする．None なら透けたまま(アルファを掛けた BGRA)にする
 pub fn render_icon(width: u32, height: u32, background: Option<tokens::Rgb>) -> Option<Vec<u8>> {
     if let Some(background) = background {

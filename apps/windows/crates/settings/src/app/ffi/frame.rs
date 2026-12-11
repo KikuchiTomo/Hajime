@@ -1,7 +1,7 @@
-//! 窓の枠．Windows 11 の設定アプリと同じく，タイトルバーを窓の中に入れて本文と同じ背景(Mica)に描く．
+//! ウィンドウの枠．Windows 11 の設定アプリと同じく，タイトルバーをウィンドウの中に入れて本文と同じ背景(Mica)に描く．
 //! 最小化・最大化・閉じるのボタンは DWM が描き，押す・ポインターを載せるも DWM に任せる(DwmDefWindowProc)．
 //! OS の「タイトルバーにアクセントカラーを表示する」がオンでも，タイトルバーだけ色が変わらない．
-//! タイトルバーの高さ(ピクセル)は窓の属性に持つ．窓の手続きは App を借りている最中にも呼ばれる(SetWindowPos から
+//! タイトルバーの高さ(ピクセル)はウィンドウの属性に持つ．ウィンドウの手続きは App を借りている最中にも呼ばれる(SetWindowPos から
 //! WM_NCCALCSIZE が来る)ので，App の外に置く．0 なら OS の枠のまま(Mica を使えない・高コントラスト)
 
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -18,17 +18,17 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows_core::w;
 
-/// タイトルバーの高さを持つ窓の属性の名前
+/// タイトルバーの高さを持つウィンドウの属性の名前
 const TITLE_BAR: windows_core::PCWSTR = w!("Hajime.TitleBar");
 
 /// タイトルバーの高さ(ピクセル)．0 なら OS の枠のまま
 pub fn title_bar(window: HWND) -> i32 {
-    // SAFETY: このスレッドの窓の属性を読むだけ
+    // SAFETY: このスレッドのウィンドウの属性を読むだけ
     let value = unsafe { GetPropW(window, TITLE_BAR) };
     i32::try_from(value.0 as isize).unwrap_or(0)
 }
 
-/// タイトルバーを窓の中に入れる(height はピクセル．0 なら OS の枠に戻す)．閉じるボタンより低くはしない
+/// タイトルバーをウィンドウの中に入れる(height はピクセル．0 なら OS の枠に戻す)．閉じるボタンより低くはしない
 pub fn set_title_bar(window: HWND, height: i32) {
     let height = if height > 0 {
         height.max(caption_button_bottom(window))
@@ -38,7 +38,7 @@ pub fn set_title_bar(window: HWND, height: i32) {
     if height == title_bar(window) {
         return;
     }
-    // SAFETY: このスレッドの窓の属性．値はポインタとして使わない
+    // SAFETY: このスレッドのウィンドウの属性．値はポインタとして使わない
     unsafe {
         if height > 0 {
             let _ = SetPropW(window, TITLE_BAR, Some(HANDLE(height as isize as *mut _)));
@@ -47,7 +47,7 @@ pub fn set_title_bar(window: HWND, height: i32) {
         }
     }
     // 枠の大きさを測り直させる(WM_NCCALCSIZE)
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe {
         SetWindowPos(
             window,
@@ -61,13 +61,13 @@ pub fn set_title_bar(window: HWND, height: i32) {
     };
 }
 
-/// 窓を消す前に属性を外す
+/// ウィンドウを消す前に属性を外す
 pub fn remove_title_bar(window: HWND) {
-    // SAFETY: このスレッドの窓の属性
+    // SAFETY: このスレッドのウィンドウの属性
     let _ = unsafe { RemovePropW(window, TITLE_BAR) };
 }
 
-/// DWM の閉じるボタンなどの下端(窓の上端からのピクセル．窓の中の上端から測る)
+/// DWM の閉じるボタンなどの下端(ウィンドウの上端からのピクセル．ウィンドウの中の上端から測る)
 fn caption_button_bottom(window: HWND) -> i32 {
     let mut bounds = RECT::default();
     // SAFETY: bounds はこの関数の中の値で，大きさを正しく渡す
@@ -88,7 +88,7 @@ fn caption_button_bottom(window: HWND) -> i32 {
 
 /// 最大化したときに画面の外へはみ出す枠の太さ(ピクセル)
 fn resize_border(window: HWND) -> i32 {
-    // SAFETY: このスレッドの窓の DPI と，定数の番号の値を読むだけ
+    // SAFETY: このスレッドのウィンドウの DPI と，定数の番号の値を読むだけ
     unsafe {
         let dpi = GetDpiForWindow(window);
         GetSystemMetricsForDpi(SM_CYFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
@@ -96,11 +96,11 @@ fn resize_border(window: HWND) -> i32 {
 }
 
 fn maximized(window: HWND) -> bool {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     unsafe { IsZoomed(window) }.as_bool()
 }
 
-/// タイトルバーを窓の中に入れているときの枠のメッセージ．処理しないものは None
+/// タイトルバーをウィンドウの中に入れているときの枠のメッセージ．処理しないものは None
 pub fn message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
     let height = title_bar(window);
     if height == 0 {
@@ -108,21 +108,21 @@ pub fn message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Op
     }
     // 閉じるボタンなどは DWM が処理する
     let mut result = LRESULT(0);
-    // SAFETY: 窓の手続きが受けたものをそのまま渡す．result はこの関数の中の値
+    // SAFETY: ウィンドウの手続きが受けたものをそのまま渡す．result はこの関数の中の値
     if unsafe { DwmDefWindowProc(window, message, wparam, lparam, &mut result) }.as_bool() {
         return Some(result);
     }
     match message {
         WM_NCCALCSIZE if wparam.0 != 0 => {
-            // 左・右・下の枠は OS のまま残し，上の枠(タイトルバー)だけを窓の中に入れる
+            // 左・右・下の枠は OS のまま残し，上の枠(タイトルバー)だけをウィンドウの中に入れる
             // SAFETY: wparam が真のとき lparam は NCCALCSIZE_PARAMS を指す(Win32 の約束)
             let params = unsafe { &mut *(lparam.0 as *mut NCCALCSIZE_PARAMS) };
             let top = params.rgrc[0].top;
-            // SAFETY: 窓の手続きが受けたものをそのまま渡す
+            // SAFETY: ウィンドウの手続きが受けたものをそのまま渡す
             unsafe { DefWindowProcW(window, message, wparam, lparam) };
             // SAFETY: 上と同じ
             let params = unsafe { &mut *(lparam.0 as *mut NCCALCSIZE_PARAMS) };
-            // 最大化した窓は枠の分だけ画面の外へはみ出すので，その分を下げる
+            // 最大化したウィンドウは枠の分だけ画面の外へはみ出すので，その分を下げる
             params.rgrc[0].top = top
                 + if maximized(window) {
                     resize_border(window)
@@ -132,7 +132,7 @@ pub fn message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Op
             Some(LRESULT(0))
         }
         WM_NCHITTEST => {
-            // SAFETY: 窓の手続きが受けたものをそのまま渡す
+            // SAFETY: ウィンドウの手続きが受けたものをそのまま渡す
             let hit = unsafe { DefWindowProcW(window, message, wparam, lparam) };
             if hit.0 != HTCLIENT as isize {
                 return Some(hit);
@@ -145,7 +145,7 @@ pub fn message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Op
             let _ = unsafe { ScreenToClient(window, &mut point) };
             let border = resize_border(window);
             let hit = if !maximized(window) && point.y < border {
-                // 上の枠は窓の中に入れたので，大きさを変えるところを自分で決める
+                // 上の枠はウィンドウの中に入れたので，大きさを変えるところを自分で決める
                 if point.x < border {
                     HTTOPLEFT
                 } else if point.x >= client_width(window) - border {

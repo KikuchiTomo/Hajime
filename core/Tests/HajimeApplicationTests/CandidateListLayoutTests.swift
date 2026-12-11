@@ -1,8 +1,8 @@
 import HajimeApplication
 import Testing
 
-/// 候補の一覧の窓の区画の配置．枠線の内側の余白，区切りの線の上と下の間隔，語の意味のカードの揃いを確かめる
-@Suite("候補の一覧の窓の配置")
+/// 候補の一覧のウィンドウの区画の配置．枠線の内側の余白，区切りの線の上と下の間隔，語の意味のカードの揃いを確かめる
+@Suite("候補の一覧のウィンドウの配置")
 struct CandidateListLayoutTests {
     typealias Layout = CandidateListLayout
 
@@ -42,7 +42,7 @@ struct CandidateListLayoutTests {
         #expect(layout.width == layout.body.width + sample.metrics.shadow)
     }
 
-    @Test("足元を出さない窓(設定の画面の見本)は，最後の候補の行の下に縁の内側の余白だけを置く", arguments: [Layout.Style.rounded, .bevel])
+    @Test("足元を出さないウィンドウ(設定の画面の見本)は，最後の候補の行の下に縁の内側の余白だけを置く", arguments: [Layout.Style.rounded, .bevel])
     func withoutFooter(style: Layout.Style) throws {
         let metrics = style == .rounded ? Self.rounded : Self.bevel
         let layout = Layout(style: style, listWidth: 180, footerWidth: 0, hasHeader: false, rowCount: 6, card: nil, maximumWidth: 720,
@@ -115,7 +115,7 @@ struct CandidateListLayoutTests {
         }
     }
 
-    @Test("窓の幅の上限を超えるときは候補の列を狭め，候補の行と区切りの線の右の端はそろえたまま")
+    @Test("ウィンドウの幅の上限を超えるときは候補の列を狭め，候補の行と区切りの線の右の端はそろえたまま")
     func maximumWidth() throws {
         let wide = Layout(style: .rounded, listWidth: 800, footerWidth: 160, hasHeader: false, rowCount: 3, card: nil, maximumWidth: 720,
                           metrics: Self.rounded)

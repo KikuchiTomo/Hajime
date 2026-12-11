@@ -142,7 +142,7 @@ final class DemoStageView: NSView {
     // MARK: - 配置
 
     private var fieldRect: NSRect {
-        // タイトルバーの下から，舞台の上 1/4 ほどに置く(下に候補の窓を広げる場所を空ける)
+        // タイトルバーの下から，舞台の上 1/4 ほどに置く(下に候補のウィンドウを広げる場所を空ける)
         NSRect(x: Size.stagePadding, y: Size.fieldTop, width: bounds.width - Size.stagePadding * 2, height: Size.fieldHeight)
     }
 
@@ -278,7 +278,7 @@ final class DemoStageView: NSView {
         label.draw(at: NSPoint(x: (bubble.midX - text.width / 2).rounded(), y: bubble.minY + DesignTokens.Size.Part.tagPaddingY), withAttributes: attributes)
     }
 
-    /// 入力欄の上に，入力先のアプリの名前を窓の見出しのように出す
+    /// 入力欄の上に，入力先のアプリの名前をウィンドウの見出しのように出す
     private func drawApplicationTab(_ name: String, above field: NSRect) {
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: Size.applicationTabFontSize, weight: .semibold),
                                                          .foregroundColor: NSColor.secondaryLabelColor]

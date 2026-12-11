@@ -356,7 +356,7 @@ enum Evaluation {
     static func language(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService? = nil, style: InputStyle = .englishAuto,
                          asApp: Bool = false, reviewsAtPause: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
-        // 見直しまで進める行が無ければ，訂正を別のところで求める口を渡さない(これまでの TSV の結果を変えないため)
+        // 見直しまで進める行が無ければ，訂正を別のところで求める関数を渡さない(これまでの TSV の結果を変えないため)
         let reviews = reviewsAtPause || lines.contains { $0.prefix { $0 != "\t" }.contains("‥") }
         var settings = DefaultSettings.settings
         settings.inputStyle = style

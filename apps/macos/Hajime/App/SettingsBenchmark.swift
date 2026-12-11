@@ -6,13 +6,13 @@ import HajimeDomain
 import HajimePersistence
 
 /// 設定の画面でページを切り替えたときにかかる時間を測る(デバッグビルドだけ)．
-/// 実際の窓(ツールバー付き)を出し，ページを切り替えて，描き終わるまでの時間をページごとに出す．
+/// 実際のウィンドウ(ツールバー付き)を出し，ページを切り替えて，描き終わるまでの時間をページごとに出す．
 ///
 /// 使い方: Debug でビルドした "Hajime Debug.app/Contents/MacOS/Hajime Debug" --measure-settings
 /// 設定はサンドボックスの一時ディレクトリに置き，利用者の設定に触れない．
 /// 環境変数 HAJIME_MEASURE_PAGES・HAJIME_MEASURE_ROUNDS・HAJIME_MEASURE_CHANGES で，測るページ・回数・設定を変える回数を選べる(docs/dev/DESIGN-SYSTEM.md)．
 /// HAJIME_MEASURE_INTERACTIONS=1 を付けると，ページの中の操作(スクロール・設定の変更・文字の入力・表の行の選択)の時間もページごとに出す．
-/// HAJIME_MEASURE_OPENS に回数を渡すと，ページを初めて開く時間を新しい窓でその回数ずつ測る．
+/// HAJIME_MEASURE_OPENS に回数を渡すと，ページを初めて開く時間を新しいウィンドウでその回数ずつ測る．
 /// HAJIME_MEASURE_CLOCK=cpu を付けると，経った時間の代わりにメインスレッドが使った CPU の時間を出す(ほかの処理で混んでいても比べられる)
 @MainActor
 enum SettingsBenchmark {
@@ -106,7 +106,7 @@ extension SettingsBenchmark {
     static func measureInteractions(pages: [SettingsView.Page]) {
         print("ページ\tスクロール中央値(ms)\tスクロール最大(ms)\tページの設定の変更(ms)\tほかの設定の変更(ms)\t入力中央値(ms)\t入力最大(ms)\t行を選ぶ(ms)")
         for page in pages {
-            // そのページだけを開いた窓で測る(ほかのページの描き直しを混ぜない)
+            // そのページだけを開いたウィンドウで測る(ほかのページの描き直しを混ぜない)
             let fixture = SettingsFixture.make(name: "benchmark-page")
             let window = SettingsWindowController.makeWindow(model: fixture.model, sync: fixture.sync, navigation: SettingsNavigation(page: page))
             window.isReleasedWhenClosed = false
@@ -128,13 +128,13 @@ extension SettingsBenchmark {
         }
     }
 
-    /// ページを初めて開く時間を，新しい窓で count 回ずつ測る(1 つの窓では 1 回しか測れないため)
+    /// ページを初めて開く時間を，新しいウィンドウで count 回ずつ測る(1 つのウィンドウでは 1 回しか測れないため)
     @inline(never)
     static func measureFirstOpens(pages: [SettingsView.Page], count: Int) {
         print("ページ\t最初の表示まで中央値(ms)\t最大(ms)\t組み立て終わるまで中央値(ms)\t最大(ms)")
         for page in pages {
             let times = (0..<count).map { _ in
-                // いちばん軽いページを開いた窓から切り替える
+                // いちばん軽いページを開いたウィンドウから切り替える
                 let fixture = SettingsFixture.make(name: "benchmark-open")
                 let navigation = SettingsNavigation(page: page == .backup ? .usage : .backup)
                 let window = SettingsWindowController.makeWindow(model: fixture.model, sync: fixture.sync, navigation: navigation)
@@ -309,7 +309,7 @@ struct SettingsFixture {
         CATransaction.flush()
     }
 
-    /// 窓の中の，ページを並べる部品
+    /// ウィンドウの中の，ページを並べる部品
     static func pageStack(in window: NSWindow) -> SettingsPageStack.PageStackView? {
         var stack: [NSView] = window.contentView.map { [$0] } ?? []
         while let view = stack.popLast() {

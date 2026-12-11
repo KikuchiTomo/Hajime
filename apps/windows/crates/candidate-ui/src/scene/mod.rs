@@ -293,7 +293,7 @@ pub struct Scene {
     pub draws: Vec<Draw>,
     pub hits: Vec<Hit>,
     pub keep_clear: Vec<Frame>,
-    /// 語の意味の吹き出しを窓の中の行の文字のすぐ右に置くときの範囲(一覧だけ．場面の座標)
+    /// 語の意味の吹き出しをウィンドウの中の行の文字のすぐ右に置くときの範囲(一覧だけ．場面の座標)
     pub inside: Option<bubble::Inside>,
     /// 分岐図で，候補と先の枝を左右に反転して左へ出しているか．矢印キーを表示の向きに効かせるため，エンジンに知らせる
     pub mirrored: bool,
@@ -396,8 +396,8 @@ pub struct Look<'a> {
     pub font_size: f32,
     /// 第 1 候補と選んでいる候補以外の濃さ(0〜1)．出した直後は薄くし，すぐに濃くする
     pub rest_opacity: f32,
-    /// 窓の大きさ(影の分を含む)を外から決める．窓の大きさが変わる途中に，背景と枠線をその大きさで描く．
-    /// 中身は中身に合わせた配置のまま描き，はみ出した分は窓で切れる．None なら中身に合わせる
+    /// ウィンドウの大きさ(影の分を含む)を外から決める．ウィンドウの大きさが変わる途中に，背景と枠線をその大きさで描く．
+    /// 中身は中身に合わせた配置のまま描き，はみ出した分はウィンドウで切れる．None なら中身に合わせる
     pub size: Option<(f32, f32)>,
     /// 1 ドットあたりのデバイスのピクセル数(画面の DPI の倍率)．枝の線の端をデバイスのピクセルの境にそろえるのに使う
     pub pixel_scale: f32,
@@ -407,7 +407,7 @@ pub struct Look<'a> {
     pub held: Held,
     /// 押し続けて出す案内の濃さ(出し始めに 0 から 1 へ)
     pub hint_opacity: f32,
-    /// 分岐図の窓の幅の下限(影の分を含む)．同じ文節を選んでいるあいだ，候補を移っても窓を狭めないために使う．
+    /// 分岐図のウィンドウの幅の下限(影の分を含む)．同じ文節を選んでいるあいだ，候補を移ってもウィンドウを狭めないために使う．
     /// 幅を固定する設定(BranchMap.keeps_width)では使わない
     pub min_width: f32,
 }
@@ -454,7 +454,7 @@ impl<'a> Look<'a> {
         }
     }
 
-    /// 中身に合わせた窓の大きさ(width, height)を，外から決めた大きさがあればそれにする
+    /// 中身に合わせたウィンドウの大きさ(width, height)を，外から決めた大きさがあればそれにする
     pub(super) fn sized(&self, width: f32, height: f32) -> (f32, f32) {
         self.size.unwrap_or((width, height))
     }
@@ -465,7 +465,7 @@ impl<'a> Look<'a> {
 pub enum Surround {
     /// 何も付けない(背景のすりガラスと影を OS が描くとき)
     Bare,
-    /// 角丸のテーマに，ぼかした窓の影を付ける
+    /// 角丸のテーマに，ぼかしたウィンドウの影を付ける
     Shadow,
     /// 見本の画像．影の代わりに余白を付けて下地の上に置く(macOS の SnapshotRenderer と同じ)
     Snapshot { dark: bool },
@@ -481,7 +481,7 @@ pub fn surround(scene: Scene, theme: &ResolvedTheme, surround: Surround) -> Scen
             let offset = size::glass::SHADOW_OFFSET_Y;
             let shadow = Draw::Shadow {
                 frame: Frame::new(blur, blur + offset, scene.body.width, scene.body.height),
-                // 低い窓(入力中の読みの窓)は，角の丸みを高さの半分までにしている
+                // 低いウィンドウ(入力中の読みのウィンドウ)は，角の丸みを高さの半分までにしている
                 radius: theme.corner_radius.min(scene.body.height / 2.0),
                 blur,
                 color: Color::rgb(tokens::GLASS_SHADOW).with_alpha(tokens::opacity::shadow::WINDOW),

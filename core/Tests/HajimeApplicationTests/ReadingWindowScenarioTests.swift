@@ -4,8 +4,8 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-/// 入力中の読みの表示(R-31)．変換して見せている文字の読みを，入力位置の近くの小さな窓にひらがなで出す
-@Suite("読みの窓")
+/// 入力中の読みの表示(R-31)．変換して見せている文字の読みを，入力位置の近くの小さなウィンドウにひらがなで出す
+@Suite("読みのウィンドウ")
 @MainActor
 struct ReadingWindowScenarioTests {
     private static func settings(_ change: (inout Settings) -> Void = { _ in }) -> Settings {

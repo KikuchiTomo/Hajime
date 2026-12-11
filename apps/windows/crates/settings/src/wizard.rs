@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 初期設定のページと選ぶ値(macOS の OnboardingPage・OnboardingSpotlight・OnboardingModel)．OS に依らない
-//! (窓は app::wizard，実演の台本は demo)．
+//! (ウィンドウは app::wizard，実演の台本は demo)．
 //! 開いたときは今の設定に推奨の値を重ね，「はじめる」で初期設定が受け持つ項目だけをまとめて書く(macOS と同じ)．
 //! キー設定の表と補正の強さは，1 つの選択を複数の値に写す
 
@@ -439,7 +439,7 @@ pub struct Choices {
     font_size: Option<f64>,
 }
 
-/// 設定の値を読む口(SettingsModel を渡す．テストでは表を渡す)
+/// 設定の値を読むインターフェース(SettingsModel を渡す．テストでは表を渡す)
 pub trait Read {
     fn value(&self, path: &str) -> Option<&Value>;
 }
@@ -510,7 +510,7 @@ impl Choices {
         !self.custom_theme && self.value(THEME) == name
     }
 
-    /// 候補の窓を描くテーマ(以前の値と知らない値は標準)
+    /// 候補のウィンドウを描くテーマ(以前の値と知らない値は標準)
     pub fn theme(&self) -> &str {
         match self.value(THEME) {
             name if THEME_ORDER.contains(&name) => name,
@@ -563,7 +563,7 @@ impl Choices {
         self.correction_delay
     }
 
-    /// 候補の文字の大きさ(実演の候補の窓)
+    /// 候補の文字の大きさ(実演の候補のウィンドウ)
     pub fn font_size(&self) -> Option<f64> {
         self.font_size
     }

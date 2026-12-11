@@ -40,11 +40,11 @@ pub struct MenuItem {
 pub struct Bridge {
     client: Rc<EngineClient>,
     /// 候補ウィンドウに候補を出すセッションと，Fcitx 5 の候補の一覧に出すセッションと，
-    /// アドオンが入力位置の窓に候補ウィンドウと同じ絵を描くセッション
+    /// アドオンが入力位置のウィンドウに候補ウィンドウと同じ絵を描くセッション
     window: Session,
     panel_session: Session,
     popup_session: Session,
-    /// 入力位置の窓の中身
+    /// 入力位置のウィンドウの中身
     popup: popup::Panel,
     receiver: Receiver,
     notify: UnixStream,
@@ -57,7 +57,7 @@ pub struct Bridge {
     candidates: Vec<(CString, CString)>,
     note: CString,
     hints: CString,
-    /// 入力位置の窓の中身を読み上げてもらう文(popup_announcement が返すあいだ持つ)
+    /// 入力位置のウィンドウの中身を読み上げてもらう文(popup_announcement が返すあいだ持つ)
     announcement: CString,
     /// 候補ウィンドウが動いているかを最後に確かめた時刻と，その結果
     window_checked: Option<(Instant, bool)>,
@@ -87,7 +87,7 @@ impl Bridge {
         let (notify, sender) = UnixStream::pair()?;
         notify.set_nonblocking(true)?;
         sender.set_nonblocking(true)?;
-        // 入力位置の窓に描く作り(機能 popup)でだけ，届いた指示そのものを溜めておく
+        // 入力位置のウィンドウに描く作り(機能 popup)でだけ，届いた指示そのものを溜めておく
         let receiver = Receiver::start(
             ipc::unix::socket_path("candidate-panel")?,
             sender,
@@ -311,22 +311,22 @@ impl Bridge {
             .is_some()
     }
 
-    /// 入力位置の窓に候補ウィンドウと同じ絵を描けるか(描く層を使える作りで，失敗していない)
+    /// 入力位置のウィンドウに候補ウィンドウと同じ絵を描けるか(描く層を使える作りで，失敗していない)
     pub fn popup_supported(&mut self) -> bool {
         self.popup.supported()
     }
 
-    /// デスクトップの外観を，入力位置の窓の絵に伝える
+    /// デスクトップの外観を，入力位置のウィンドウの絵に伝える
     pub fn set_popup_appearance(&mut self, appearance: popup::Appearance) {
         self.popup.set_appearance(appearance);
     }
 
-    /// デスクトップのアニメーション効果がオフかを，入力位置の窓の絵に伝える
+    /// デスクトップのアニメーション効果がオフかを，入力位置のウィンドウの絵に伝える
     pub fn set_popup_reduce_motion(&mut self, reduce_motion: bool) {
         self.popup.set_reduce_motion(reduce_motion);
     }
 
-    /// 入力位置の窓の今の中身を，scale 倍(画面の拡大率)の画素に描く．force なら前と同じ絵でも描き直す．
+    /// 入力位置のウィンドウの今の中身を，scale 倍(画面の拡大率)の画素に描く．force なら前と同じ絵でも描き直す．
     /// 分岐図の向きが変わったら，エンジンに知らせる(矢印キーを表示の向きに効かせるため)
     pub fn render_popup(&mut self, scale: u32, force: bool) -> popup::Rendered {
         self.load_panel();
@@ -338,12 +338,12 @@ impl Bridge {
         rendered
     }
 
-    /// 最後に描いた入力位置の窓の絵
+    /// 最後に描いた入力位置のウィンドウの絵
     pub fn popup_picture(&self) -> &popup::Picture {
         self.popup.picture()
     }
 
-    /// 入力位置の窓の中身をスクリーンリーダーに読み上げてもらう文．前に返した文と同じか，読み上げるものが無ければ None．
+    /// 入力位置のウィンドウの中身をスクリーンリーダーに読み上げてもらう文．前に返した文と同じか，読み上げるものが無ければ None．
     /// 返した文は，次に呼ぶまで有効
     pub fn popup_announcement(&mut self) -> Option<&std::ffi::CStr> {
         let text = self.popup.announcement()?;
@@ -351,8 +351,8 @@ impl Bridge {
         Some(&self.announcement)
     }
 
-    /// 入力位置の窓の中身を読み上げてもらう文があれば，エンジンを通して候補ウィンドウ(読み上げの口を持つ)に渡す．
-    /// 読み上げの口を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ．返事は待たない
+    /// 入力位置のウィンドウの中身を読み上げてもらう文があれば，エンジンを通して候補ウィンドウ(読み上げの API を持つ)に渡す．
+    /// 読み上げの API を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ．返事は待たない
     pub fn announce_popup(&mut self) {
         if let Some(text) = self.popup.announcement() {
             let _ = self.client.send(RequestBody::Announce { text });
@@ -364,7 +364,7 @@ impl Bridge {
         self.popup.expires_after()
     }
 
-    /// 入力位置の窓の (x, y)(論理ピクセル)を押した．候補に当たっていればエンジンに知らせる．
+    /// 入力位置のウィンドウの (x, y)(論理ピクセル)を押した．候補に当たっていればエンジンに知らせる．
     /// エンジンは次の wake で，キーで選んだのと同じに処理する
     pub fn choose_popup(&mut self, x: f32, y: f32) -> bool {
         let Some(target) = self.popup.target_at(x, y) else {

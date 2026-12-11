@@ -6,7 +6,7 @@ struct SettingsView: View {
     static let size = NSSize(width: DesignTokens.Size.Settings.windowWidth, height: DesignTokens.Size.Settings.windowHeight)
     @ObservedObject var model: SettingsModel
     let sync: SyncCoordinator
-    /// 開いているページ．窓の外(計測など)からも切り替えられるように持ち出す
+    /// 開いているページ．ウィンドウの外(計測など)からも切り替えられるように持ち出す
     @Bindable var navigation: SettingsNavigation
     private var page: Page? { navigation.page }
 

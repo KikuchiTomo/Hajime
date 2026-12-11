@@ -1,4 +1,4 @@
-//! GTK の標準の窓(知らせ・ファイル・フォルダ・色)と，項目を選ぶメニュー(Windows の MessageBox・IFileDialog・ChooseColor・
+//! GTK の標準のウィンドウ(知らせ・ファイル・フォルダ・色)と，項目を選ぶメニュー(Windows の MessageBox・IFileDialog・ChooseColor・
 //! TrackPopupMenu に当たる)．どれも選び終えるまで戻らない(そのあいだも GTK の事象の輪は回る)．
 //! どの関数も，gtk::init を呼んだスレッド(UI のスレッド)から呼ぶ
 #![allow(unsafe_code)]
@@ -8,7 +8,7 @@ use crate::toplevel::Window;
 use std::cell::Cell;
 use std::ffi::{c_int, CStr, CString};
 
-/// 知らせの窓の種類
+/// 知らせのウィンドウの種類
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Message {
     /// 知らせる(OK だけ)
@@ -21,7 +21,7 @@ pub enum Message {
     OkCancel,
 }
 
-/// 窓の題．空なら NULL にして，GTK の既定の題(「開く」「色を選択」など．デスクトップの言語で出る)に任せる
+/// ウィンドウの題．空なら NULL にして，GTK の既定の題(「開く」「色を選択」など．デスクトップの言語で出る)に任せる
 fn title_pointer(title: &CStr) -> *const std::ffi::c_char {
     if title.is_empty() {
         std::ptr::null()
@@ -34,7 +34,7 @@ fn parent_widget(parent: Option<&Window>) -> *mut sys::GtkWidget {
     parent.map_or(std::ptr::null_mut(), Window::widget)
 }
 
-/// 知らせの窓を出す．「はい」か「OK」で閉じたら true
+/// 知らせのウィンドウを出す．「はい」か「OK」で閉じたら true
 pub fn message(parent: Option<&Window>, title: &str, text: &str, kind: Message) -> bool {
     let (Ok(title), Ok(text)) = (CString::new(title), CString::new(text)) else {
         return false;
@@ -46,7 +46,7 @@ pub fn message(parent: Option<&Window>, title: &str, text: &str, kind: Message) 
         Message::OkCancel => (sys::GTK_MESSAGE_QUESTION, sys::GTK_BUTTONS_OK_CANCEL),
     };
     // SAFETY: init のあとに UI のスレッドで呼ぶ．書式は "%s" で，続く引数は NUL で終わる文字列 1 つ．
-    // 作った窓は閉じたあと destroy する
+    // 作ったウィンドウは閉じたあと destroy する
     let response = unsafe {
         let dialog = sys::gtk_message_dialog_new(
             parent_widget(parent),
@@ -67,7 +67,7 @@ pub fn message(parent: Option<&Window>, title: &str, text: &str, kind: Message) 
     response == sys::GTK_RESPONSE_YES || response == sys::GTK_RESPONSE_OK
 }
 
-/// ファイルを選ぶ窓の出し方
+/// ファイルを選ぶウィンドウの出し方
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choose {
     /// 開くファイルを 1 つ
@@ -79,13 +79,13 @@ pub enum Choose {
     Folder,
 }
 
-/// ファイルを選ぶ窓に出す種類(名前と，「*.json」のようなパターン)
+/// ファイルを選ぶウィンドウに出す種類(名前と，「*.json」のようなパターン)
 pub struct Filter<'a> {
     pub name: &'a str,
     pub patterns: &'a [&'a str],
 }
 
-/// ファイルかフォルダを選ぶ窓を出し，選んだ場所を返す．キャンセルしたら空．
+/// ファイルかフォルダを選ぶウィンドウを出し，選んだ場所を返す．キャンセルしたら空．
 /// name は保存するときの初めの名前，folder は初めに開くフォルダ
 pub fn choose_files(
     parent: Option<&Window>,
@@ -104,7 +104,7 @@ pub fn choose_files(
         Choose::Folder => sys::GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
     };
     // SAFETY: init のあとに UI のスレッドで呼ぶ．文字列は呼び出しのあいだ有効(GTK が写して持つ)．
-    // 作った窓は閉じたあと unref する．返った場所の一覧と文字列は，写してから放す
+    // 作ったウィンドウは閉じたあと unref する．返った場所の一覧と文字列は，写してから放す
     unsafe {
         let dialog = sys::gtk_file_chooser_native_new(
             title_pointer(&title),
@@ -132,7 +132,7 @@ pub fn choose_files(
             sys::gtk_file_chooser_set_current_folder(dialog, folder.as_ptr());
         }
         if let Some(filter) = filter {
-            // 種類は窓が参照を持つ(作ったばかりの種類は，渡すと窓のものになる)
+            // 種類はウィンドウが参照を持つ(作ったばかりの種類は，渡すとウィンドウのものになる)
             let entry = sys::gtk_file_filter_new();
             if let Ok(name) = CString::new(filter.name) {
                 sys::gtk_file_filter_set_name(entry, name.as_ptr());
@@ -163,14 +163,14 @@ pub fn choose_files(
     }
 }
 
-/// 色を選ぶ窓を出し，選んだ色(赤・緑・青)を返す．キャンセルしたら None
+/// 色を選ぶウィンドウを出し，選んだ色(赤・緑・青)を返す．キャンセルしたら None
 pub fn choose_color(
     parent: Option<&Window>,
     title: &str,
     current: Option<(u8, u8, u8)>,
 ) -> Option<(u8, u8, u8)> {
     let title = CString::new(title).ok()?;
-    // SAFETY: init のあとに UI のスレッドで呼ぶ．色はこの関数の変数．作った窓は閉じたあと destroy する
+    // SAFETY: init のあとに UI のスレッドで呼ぶ．色はこの関数の変数．作ったウィンドウは閉じたあと destroy する
     unsafe {
         let dialog =
             sys::gtk_color_chooser_dialog_new(title_pointer(&title), parent_widget(parent));

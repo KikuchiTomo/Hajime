@@ -126,7 +126,7 @@ public enum IndicatorLabels {
 
     /// 一覧の足元の案内．連想の一覧は連想の案内，文字種の行にいれば字種を選ぶ案内，表に広げていれば列を移る案内と戻す案内，
     /// 候補にいれば文字種の行へ移る案内と表に広げる案内．
-    /// 文字種の行が無い一覧(文字種の行を出さない設定，入力中の候補の窓)では，文字種の案内を出さない
+    /// 文字種の行が無い一覧(文字種の行を出さない設定，入力中の候補のウィンドウ)では，文字種の案内を出さない
     public static func listHints(for panel: CandidatePanel) -> [Hint] {
         if panel.association != nil { return associationHints }
         if panel.focus == .variants { return variantHints }

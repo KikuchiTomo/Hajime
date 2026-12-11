@@ -41,10 +41,10 @@ public enum InitialFocus: String, Sendable, Equatable, Codable, CaseIterable {
     case automatic
 }
 
-/// 語の意味(R-08)を候補の窓のどこに出すか
-/// 分岐図の窓の幅の決め方
+/// 語の意味(R-08)を候補のウィンドウのどこに出すか
+/// 分岐図のウィンドウの幅の決め方
 public enum BranchWindowWidth: String, Sendable, Equatable, Codable, CaseIterable {
-    /// 中身に合わせる．枝が右に入らなければ窓を広げる(枝の向きはいつも同じ)
+    /// 中身に合わせる．枝が右に入らなければウィンドウを広げる(枝の向きはいつも同じ)
     case fit
     /// 幹の幅のまま変えない．枝が右に入らなければ，左右に反転して左へ出す
     case fixed
@@ -57,7 +57,7 @@ public enum MeaningPlacement: String, Sendable, Equatable, Codable, CaseIterable
     case below
 }
 
-/// 打っているあいだに窓(入力中の候補・入力中の予測)を出すか
+/// 打っているあいだにウィンドウ(入力中の候補・入力中の予測)を出すか
 public enum SuggestionDisplay: String, Sendable, Equatable, Codable, CaseIterable {
     case off
     /// ライブ変換がオフのときだけ出す(ライブ変換で文が見えているときは要らない)
@@ -65,7 +65,7 @@ public enum SuggestionDisplay: String, Sendable, Equatable, Codable, CaseIterabl
     case always
 }
 
-/// 打っているあいだに予測の窓(入力中の予測)を出すか
+/// 打っているあいだに予測のウィンドウ(入力中の予測)を出すか
 public enum PredictionDisplay: String, Sendable, Equatable, Codable, CaseIterable {
     case off
     /// ライブ変換がオフのときだけ出す
@@ -74,7 +74,7 @@ public enum PredictionDisplay: String, Sendable, Equatable, Codable, CaseIterabl
     /// 打鍵が設定の時間(Settings.predictionDelay)止まったら出す．打ち続けているあいだは出さない
     case afterPause
 
-    /// 予測を別の窓に分ける前の設定(入力中の候補の窓に予測を混ぜていた)から決める
+    /// 予測を別のウィンドウに分ける前の設定(入力中の候補のウィンドウに予測を混ぜていた)から決める
     public init(_ display: SuggestionDisplay) {
         switch display {
         case .off: self = .off
@@ -193,7 +193,7 @@ public struct UserDictionaryEntry: Sendable, Equatable, Codable, Hashable {
     public var reading: String
     public var word: String
     public var wordClass: WordClass
-    /// 利用者が付けたコメント(空なら無し)．候補の窓で語の横に出し，押すとコメントそのものを入れる(住所など)
+    /// 利用者が付けたコメント(空なら無し)．候補のウィンドウで語の横に出し，押すとコメントそのものを入れる(住所など)
     public var comment: String
 
     public init(reading: String, word: String, wordClass: WordClass = DefaultSettings.userWordClass, comment: String = "") {

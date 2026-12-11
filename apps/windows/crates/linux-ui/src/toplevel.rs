@@ -1,6 +1,6 @@
-//! 設定の画面の窓と，その中の打つ欄(Windows の Win32 の窓と，枠の無い EDIT に当たる)．
-//! 窓は最後に描いた絵を持ち，GTK が描き直しを求めたらその絵を出す．ポインター・キー・大きさの変化は Event にして，
-//! 窓を作ったときに受け取った関数に渡す．位置と大きさはデバイスのピクセル(GTK のアプリのピクセル × 画面の倍率)で扱う．
+//! 設定の画面のウィンドウと，その中の打つ欄(Windows の Win32 のウィンドウと，枠の無い EDIT に当たる)．
+//! ウィンドウは最後に描いた絵を持ち，GTK が描き直しを求めたらその絵を出す．ポインター・キー・大きさの変化は Event にして，
+//! ウィンドウを作ったときに受け取った関数に渡す．位置と大きさはデバイスのピクセル(GTK のアプリのピクセル × 画面の倍率)で扱う．
 //! どの関数も，gtk::init を呼んだスレッド(UI のスレッド)から呼ぶ
 #![allow(unsafe_code)]
 
@@ -10,7 +10,7 @@ use crate::sys;
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_int, CStr, CString};
 
-/// 窓と欄の状態を GObject に結び付ける名前(GObject を消すときに一緒に放す)
+/// ウィンドウと欄の状態を GObject に結び付ける名前(GObject を消すときに一緒に放す)
 const WINDOW_DATA: &CStr = c"hajime-window";
 const ENTRY_DATA: &CStr = c"hajime-entry";
 /// 打つ欄に付ける CSS のクラス(gtk::set_stylesheet で見た目を決める)
@@ -45,16 +45,16 @@ pub struct Key {
     pub alt: bool,
 }
 
-/// 窓に起きたこと．座標は窓の中のデバイスのピクセル
+/// ウィンドウに起きたこと．座標はウィンドウの中のデバイスのピクセル
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Event {
-    /// 窓の大きさが変わった
+    /// ウィンドウの大きさが変わった
     Resized,
     Motion {
         x: i32,
         y: i32,
     },
-    /// ポインターが窓(か，窓の中の打つ欄でないところ)から出た
+    /// ポインターがウィンドウ(か，ウィンドウの中の打つ欄でないところ)から出た
     Leave,
     /// ボタン(1 が左，3 が右)を押した．double は続けて 2 回目に押したとき
     Press {
@@ -76,7 +76,7 @@ pub enum Event {
     },
     /// 打つ欄にフォーカスが無いときに押したキー
     Key(Key),
-    /// 窓が前に出た・後ろに回った
+    /// ウィンドウが前に出た・後ろに回った
     Active(bool),
     /// 閉じるボタンを押した
     Close,
@@ -97,24 +97,24 @@ struct LastPress {
     doubled: bool,
 }
 
-/// 窓が持つもの．GObject に結び付け，窓を消すときに放す
+/// ウィンドウが持つもの．GObject に結び付け，ウィンドウを消すときに放す
 struct WindowState {
     handler: Handler,
     /// 最後に描いた絵(デバイスのピクセル)
     picture: RefCell<Option<ImageSurface>>,
-    /// 打つ欄を置く入れ物(開いた一覧の窓には無い)
+    /// 打つ欄を置く入れ物(開いた一覧のウィンドウには無い)
     layout: *mut sys::GtkWidget,
     last_press: Cell<LastPress>,
     /// 最後に知らせた大きさ(アプリのピクセル)
     size: Cell<(c_int, c_int)>,
 }
 
-/// 窓の種類
+/// ウィンドウの種類
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// 枠のあるふつうの窓．resizable なら大きさを変えられる
+    /// 枠のあるふつうのウィンドウ．resizable なら大きさを変えられる
     Normal { resizable: bool },
-    /// 枠の無い，フォーカスを奪わない窓(開いた一覧)
+    /// 枠の無い，フォーカスを奪わないウィンドウ(開いた一覧)
     Popup,
 }
 
@@ -174,7 +174,7 @@ unsafe fn connect_event(
     }
 }
 
-/// 窓の倍率(整数)
+/// ウィンドウの倍率(整数)
 ///
 /// # Safety
 /// widget は生きている部品
@@ -183,10 +183,10 @@ unsafe fn factor(widget: *mut sys::GtkWidget) -> c_int {
     unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1)
 }
 
-/// 窓の中の左上の，画面の上の位置(アプリのピクセル)
+/// ウィンドウの中の左上の，画面の上の位置(アプリのピクセル)
 ///
 /// # Safety
-/// toplevel は生きている窓
+/// toplevel は生きているウィンドウ
 unsafe fn origin(toplevel: *mut sys::GtkWidget) -> (c_int, c_int) {
     let (mut x, mut y) = (0, 0);
     // SAFETY: 呼ぶ側の約束どおり．書き込み先はこの関数の変数
@@ -200,10 +200,10 @@ unsafe fn origin(toplevel: *mut sys::GtkWidget) -> (c_int, c_int) {
 }
 
 /// 事象の起きた位置を，toplevel の中のデバイスのピクセルにする．
-/// 事象は窓の中の部品(入れ物・打つ欄)の座標で届くことがあるので，画面の上の位置から求める
+/// 事象はウィンドウの中の部品(入れ物・打つ欄)の座標で届くことがあるので，画面の上の位置から求める
 ///
 /// # Safety
-/// toplevel は生きている窓，event は合図のあいだ有効な事象
+/// toplevel は生きているウィンドウ，event は合図のあいだ有効な事象
 unsafe fn point(toplevel: *mut sys::GtkWidget, event: *const sys::GdkEvent) -> Option<(i32, i32)> {
     let (mut x, mut y) = (0.0, 0.0);
     // SAFETY: 呼ぶ側の約束どおり
@@ -301,14 +301,14 @@ fn double_click_time() -> u32 {
     u32::try_from(time).unwrap_or(DOUBLE_CLICK_TIME)
 }
 
-/// 窓の合図を受ける関数．data は WindowState(窓が生きているあいだ有効)
+/// ウィンドウの合図を受ける関数．data は WindowState(ウィンドウが生きているあいだ有効)
 mod window_signals {
     use super::*;
 
     /// # Safety
     /// data は Window::new が渡した WindowState
     unsafe fn state<'a>(data: sys::gpointer) -> &'a WindowState {
-        // SAFETY: 呼ぶ側の約束どおり．状態は窓を消すまで放さない
+        // SAFETY: 呼ぶ側の約束どおり．状態はウィンドウを消すまで放さない
         unsafe { &*(data as *const WindowState) }
     }
 
@@ -318,7 +318,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態．cr は GTK が描くあいだ有効．widget は合図を出した部品
+            // SAFETY: data はウィンドウの状態．cr は GTK が描くあいだ有効．widget は合図を出した部品
             unsafe {
                 let state = state(data);
                 let Some(context) = Context::borrow(cr) else {
@@ -333,7 +333,7 @@ mod window_signals {
                     context.restore();
                 }
             }
-            // 窓の中の打つ欄は，このあと GTK が絵の上に描く
+            // ウィンドウの中の打つ欄は，このあと GTK が絵の上に描く
             0
         })
     }
@@ -344,7 +344,7 @@ mod window_signals {
         data: sys::gpointer,
     ) {
         guarded((), || {
-            // SAFETY: data は窓の状態．widget は合図を出した部品
+            // SAFETY: data はウィンドウの状態．widget は合図を出した部品
             unsafe {
                 let state = state(data);
                 let size = (
@@ -364,7 +364,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態．widget は合図を出した窓，event は合図のあいだ有効
+            // SAFETY: data はウィンドウの状態．widget は合図を出したウィンドウ，event は合図のあいだ有効
             unsafe {
                 if let Some((x, y)) = point(widget, event) {
                     (state(data).handler)(&Event::Motion { x, y });
@@ -380,7 +380,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態
+            // SAFETY: data はウィンドウの状態
             unsafe { (state(data).handler)(&Event::Leave) };
             0
         })
@@ -392,7 +392,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態．widget は合図を出した窓，event は合図のあいだ有効
+            // SAFETY: data はウィンドウの状態．widget は合図を出したウィンドウ，event は合図のあいだ有効
             unsafe {
                 let state = state(data);
                 // GDK は 2 回目の押しのあとに「2 回押した」の事象も送る．押した回数は自分で数えるので，それは捨てる
@@ -440,7 +440,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態．widget は合図を出した窓，event は合図のあいだ有効
+            // SAFETY: data はウィンドウの状態．widget は合図を出したウィンドウ，event は合図のあいだ有効
             unsafe {
                 let mut button = 0;
                 if sys::gdk_event_get_button(event, &mut button) == 0 {
@@ -460,7 +460,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態．widget は合図を出した窓，event は合図のあいだ有効
+            // SAFETY: data はウィンドウの状態．widget は合図を出したウィンドウ，event は合図のあいだ有効
             unsafe {
                 let mut direction = 0;
                 let (mut delta_x, mut delta_y) = (0.0, 0.0);
@@ -488,14 +488,14 @@ mod window_signals {
         })
     }
 
-    /// 窓のキーの合図．GTK がフォーカスのある部品に渡す前に呼ばれる
+    /// ウィンドウのキーの合図．GTK がフォーカスのある部品に渡す前に呼ばれる
     pub unsafe extern "C" fn key_press(
         widget: *mut sys::GtkWidget,
         event: *mut sys::GdkEvent,
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態．widget は合図を出した窓，event は合図のあいだ有効
+            // SAFETY: data はウィンドウの状態．widget は合図を出したウィンドウ，event は合図のあいだ有効
             unsafe {
                 let focus = sys::gtk_window_get_focus(widget);
                 if let Some(entry) = entry_state(focus) {
@@ -514,7 +514,7 @@ mod window_signals {
         })
     }
 
-    /// 打つ欄が使わなかったキー(窓の中の入れ物に回ってくる)
+    /// 打つ欄が使わなかったキー(ウィンドウの中の入れ物に回ってくる)
     pub unsafe extern "C" fn unused_key(
         widget: *mut sys::GtkWidget,
         event: *mut sys::GdkEvent,
@@ -551,7 +551,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態
+            // SAFETY: data はウィンドウの状態
             unsafe { (state(data).handler)(&Event::Active(true)) };
             0
         })
@@ -563,7 +563,7 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(0, || {
-            // SAFETY: data は窓の状態
+            // SAFETY: data はウィンドウの状態
             unsafe { (state(data).handler)(&Event::Active(false)) };
             0
         })
@@ -575,9 +575,9 @@ mod window_signals {
         data: sys::gpointer,
     ) -> sys::gboolean {
         guarded(1, || {
-            // SAFETY: data は窓の状態
+            // SAFETY: data はウィンドウの状態
             unsafe { (state(data).handler)(&Event::Close) };
-            // 窓を消すのは受け取った側(Window を drop する)．GTK の既定の扱いでは消さない
+            // ウィンドウを消すのは受け取った側(Window を drop する)．GTK の既定の扱いでは消さない
             1
         })
     }
@@ -588,7 +588,7 @@ mod window_signals {
         data: sys::gpointer,
     ) {
         guarded((), || {
-            // SAFETY: data は窓の状態
+            // SAFETY: data はウィンドウの状態
             unsafe { (state(data).handler)(&Event::ScaleChanged) };
         });
     }
@@ -600,7 +600,7 @@ mod window_signals {
 }
 
 impl Window {
-    /// 窓を作る(見せるのは show)．parent は開いた一覧の持ち主の窓．handler は窓に起きたことを受け取り，扱ったら true を返す
+    /// ウィンドウを作る(見せるのは show)．parent は開いた一覧の持ち主のウィンドウ．handler はウィンドウに起きたことを受け取り，扱ったら true を返す
     pub fn new(
         kind: Kind,
         title: &str,
@@ -609,8 +609,8 @@ impl Window {
     ) -> Option<Self> {
         let title = CString::new(title).ok()?;
         let popup = kind == Kind::Popup;
-        // SAFETY: init のあとに UI のスレッドで呼ぶ．作った窓は Window が参照を持ち，drop で消す．
-        // 状態は窓に結び付け，窓を消すときに放す．合図の関数の形は，それぞれの合図の引数に合わせてある
+        // SAFETY: init のあとに UI のスレッドで呼ぶ．作ったウィンドウは Window が参照を持ち，drop で消す．
+        // 状態はウィンドウに結び付け，ウィンドウを消すときに放す．合図の関数の形は，それぞれの合図の引数に合わせてある
         unsafe {
             let widget = sys::gtk_window_new(if popup {
                 sys::GTK_WINDOW_POPUP
@@ -775,20 +775,20 @@ impl Window {
     }
 
     fn state(&self) -> &WindowState {
-        // SAFETY: 状態は窓に結び付けてあり，この型が窓の参照を持つあいだ放されない
+        // SAFETY: 状態はウィンドウに結び付けてあり，この型がウィンドウの参照を持つあいだ放されない
         unsafe { &*self.state }
     }
 
     /// 画面の倍率(整数)
     pub fn scale_factor(&self) -> i32 {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { factor(self.widget) }
     }
 
-    /// 窓の中の大きさ(デバイスのピクセル)
+    /// ウィンドウの中の大きさ(デバイスのピクセル)
     pub fn size(&self) -> (i32, i32) {
         let factor = self.scale_factor();
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe {
             (
                 sys::gtk_widget_get_allocated_width(self.widget) * factor,
@@ -797,18 +797,18 @@ impl Window {
         }
     }
 
-    /// 窓の中の大きさ(デバイスのピクセル)を決める．大きさを変えられない窓は，この大きさのままになる
+    /// ウィンドウの中の大きさ(デバイスのピクセル)を決める．大きさを変えられないウィンドウは，この大きさのままになる
     pub fn resize(&self, width: i32, height: i32) {
         let factor = self.scale_factor();
         let (width, height) = (
             ((width + factor - 1) / factor).max(1),
             ((height + factor - 1) / factor).max(1),
         );
-        // SAFETY: widget はこの窓．layout はこの窓の入れ物(無ければ NULL)
+        // SAFETY: widget はこのウィンドウ．layout はこのウィンドウの入れ物(無ければ NULL)
         unsafe {
             let layout = self.state().layout;
             if !layout.is_null() && self.kind == (Kind::Normal { resizable: false }) {
-                // 大きさを変えられない窓は中身の求める大きさになるので，入れ物に大きさを求めさせる
+                // 大きさを変えられないウィンドウは中身の求める大きさになるので，入れ物に大きさを求めさせる
                 sys::gtk_widget_set_size_request(layout, width, height);
             }
             sys::gtk_window_set_default_size(self.widget, width, height);
@@ -816,7 +816,7 @@ impl Window {
         }
     }
 
-    /// 窓の中の大きさの下限(デバイスのピクセル)
+    /// ウィンドウの中の大きさの下限(デバイスのピクセル)
     pub fn set_min_size(&self, width: i32, height: i32) {
         let factor = self.scale_factor();
         let geometry = sys::GdkGeometry {
@@ -824,7 +824,7 @@ impl Window {
             min_height: height / factor,
             ..Default::default()
         };
-        // SAFETY: widget はこの窓．geometry は呼び出しのあいだ有効(GTK が写して持つ)
+        // SAFETY: widget はこのウィンドウ．geometry は呼び出しのあいだ有効(GTK が写して持つ)
         unsafe {
             sys::gtk_window_set_geometry_hints(
                 self.widget,
@@ -835,47 +835,47 @@ impl Window {
         }
     }
 
-    /// 窓を画面の上の (x, y)(デバイスのピクセル)に動かす
+    /// ウィンドウを画面の上の (x, y)(デバイスのピクセル)に動かす
     pub fn move_to(&self, x: i32, y: i32) {
         let factor = self.scale_factor();
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_window_move(self.widget, x / factor, y / factor) };
     }
 
     pub fn show(&self) {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe {
             sys::gtk_widget_show(self.widget);
             if self.kind != Kind::Popup {
-                // GTK は窓を見せるときに初めの打つ欄へフォーカスを入れる．フォーカスの移り方は自分で持つので外す
+                // GTK はウィンドウを見せるときに初めの打つ欄へフォーカスを入れる．フォーカスの移り方は自分で持つので外す
                 sys::gtk_window_set_focus(self.widget, std::ptr::null_mut());
             }
         }
     }
 
     pub fn hide(&self) {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_widget_hide(self.widget) };
     }
 
-    /// 窓の中身を picture(デバイスのピクセル)に替える
+    /// ウィンドウの中身を picture(デバイスのピクセル)に替える
     pub fn present(&self, picture: ImageSurface) {
         *self.state().picture.borrow_mut() = Some(picture);
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_widget_queue_draw(self.widget) };
     }
 
-    /// 窓の中の左上の，画面の上の位置(デバイスのピクセル)
+    /// ウィンドウの中の左上の，画面の上の位置(デバイスのピクセル)
     pub fn origin(&self) -> (i32, i32) {
         let factor = self.scale_factor();
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         let (x, y) = unsafe { origin(self.widget) };
         (x * factor, y * factor)
     }
 
-    /// 窓のある画面の，パネルを除いた広さ(デバイスのピクセル)．分からなければ None
+    /// ウィンドウのある画面の，パネルを除いた広さ(デバイスのピクセル)．分からなければ None
     pub fn work_area(&self) -> Option<ScreenRect> {
-        // SAFETY: init のあとに UI のスレッドで呼ぶ．widget はこの窓．返った画面は GDK が持つ
+        // SAFETY: init のあとに UI のスレッドで呼ぶ．widget はこのウィンドウ．返った画面は GDK が持つ
         unsafe {
             let display = sys::gdk_display_get_default();
             let window = sys::gtk_widget_get_window(self.widget);
@@ -898,9 +898,9 @@ impl Window {
         }
     }
 
-    /// 窓が前に出ているか
+    /// ウィンドウが前に出ているか
     pub fn is_active(&self) -> bool {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_window_is_active(self.widget) != 0 }
     }
 
@@ -909,15 +909,15 @@ impl Window {
         crate::gtk::announce(self.widget, text);
     }
 
-    /// キーを窓で受ける(打つ欄からフォーカスを外す)
+    /// キーをウィンドウで受ける(打つ欄からフォーカスを外す)
     pub fn take_focus(&self) {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_window_set_focus(self.widget, std::ptr::null_mut()) };
     }
 
-    /// キーを窓で受けているか(どの打つ欄にもフォーカスが無い)
+    /// キーをウィンドウで受けているか(どの打つ欄にもフォーカスが無い)
     pub fn has_focus(&self) -> bool {
-        // SAFETY: widget はこの窓
+        // SAFETY: widget はこのウィンドウ
         unsafe { sys::gtk_window_get_focus(self.widget).is_null() }
     }
 
@@ -928,7 +928,7 @@ impl Window {
 
 impl Drop for Window {
     fn drop(&mut self) {
-        // SAFETY: widget はこの型が参照を持つ窓．消してから参照を返す(合図の途中で消しても，GTK が合図の終わりまで窓を持つ)
+        // SAFETY: widget はこの型が参照を持つウィンドウ．消してから参照を返す(合図の途中で消しても，GTK が合図の終わりまでウィンドウを持つ)
         unsafe {
             sys::gtk_widget_destroy(self.widget);
             sys::g_object_unref(self.widget.cast());
@@ -1089,7 +1089,7 @@ mod entry_signals {
         })
     }
 
-    /// 欄の上のポインターの動きを，窓(の絵)に回さない
+    /// 欄の上のポインターの動きを，ウィンドウ(の絵)に回さない
     pub unsafe extern "C" fn motion(
         _widget: *mut sys::GtkWidget,
         _event: *mut sys::GdkEvent,
@@ -1104,7 +1104,7 @@ mod entry_signals {
     }
 }
 
-/// 枠の無い打つ欄．窓の絵の上に重ねて置く(枠と背景は窓の絵が描く)．
+/// 枠の無い打つ欄．ウィンドウの絵の上に重ねて置く(枠と背景はウィンドウの絵が描く)．
 /// 入力メソッド・クリップボード・取り消しは GTK の欄が受け持つ
 pub struct Entry {
     widget: *mut sys::GtkWidget,
@@ -1249,7 +1249,7 @@ impl Entry {
         *self.state().placeholder.borrow_mut() = text;
     }
 
-    /// 窓の中の位置と大きさ(デバイスのピクセル)
+    /// ウィンドウの中の位置と大きさ(デバイスのピクセル)
     pub fn place(&self, x: i32, y: i32, width: i32, height: i32) {
         // SAFETY: widget はこの欄
         let factor = unsafe { factor(self.widget) };
@@ -1271,7 +1271,7 @@ impl Entry {
     }
 
     /// 見えている欄を，決めた位置と大きさに置く．
-    /// 入れ物(GtkLayout)は，窓を見せたあとに見せた欄や動かした欄を置き直さないことがあるので，自分で置く
+    /// 入れ物(GtkLayout)は，ウィンドウを見せたあとに見せた欄や動かした欄を置き直さないことがあるので，自分で置く
     /// (入れ物があとで置き直しても，同じ位置と大きさになる)
     fn allocate(&self) {
         let rect = self.state().rect.get();

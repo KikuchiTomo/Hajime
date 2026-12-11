@@ -3,7 +3,7 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-/// 入力中の候補の窓で，今打っている文節の候補を文全体の候補で並べ替える(設定の contextualSegmentCandidates)
+/// 入力中の候補のウィンドウで，今打っている文節の候補を文全体の候補で並べ替える(設定の contextualSegmentCandidates)
 @Suite("入力中の候補を文の流れで並べる")
 @MainActor
 struct SuggestionContextScenarioTests {

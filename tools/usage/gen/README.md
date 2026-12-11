@@ -62,7 +62,7 @@ ruby build_tsv.rb --from work/meaning_verified.jsonl --keep-single -o out/usage_
 
 ## 品詞
 
-候補の窓で意味の見出しに添える品詞(5 列目)は，Mozc の dictionary_oss の同じ読みと表記の語から付けます．
+候補のウィンドウで意味の見出しに添える品詞(5 列目)は，Mozc の dictionary_oss の同じ読みと表記の語から付けます．
 3 つのファイルを作り直したり行を足したりしたら，最後に付け直します．
 
 ```sh

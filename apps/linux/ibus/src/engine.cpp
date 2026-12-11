@@ -146,7 +146,7 @@ bool sameRect(const std::optional<HajimeRect> &left, const HajimeRect &right) {
     return left && left->x == right.x && left->y == right.y && left->width == right.width && left->height == right.height;
 }
 
-// Wayland のセッションでは，入力位置を画面の上の位置で受け取れない(GNOME は窓の中の位置を知らせる)．候補は IBus の候補の一覧に出す
+// Wayland のセッションでは，入力位置を画面の上の位置で受け取れない(GNOME はウィンドウの中の位置を知らせる)．候補は IBus の候補の一覧に出す
 bool waylandSession() {
     const char *type = g_getenv("XDG_SESSION_TYPE");
     return (type != nullptr && std::string_view(type) == "wayland") || g_getenv("WAYLAND_DISPLAY") != nullptr;
@@ -159,11 +159,11 @@ HajimeBridge *bridge = nullptr;
 
 struct HajimeEngine {
     IBusEngine parent;
-    // 組み立てを始めたときの入力位置(入力中の文字の頭)．候補の窓はここにそろえる
+    // 組み立てを始めたときの入力位置(入力中の文字の頭)．候補のウィンドウはここにそろえる
     std::optional<HajimeRect> *start;
     // アプリが最後に知らせたカーソルの位置
     HajimeRect cursor;
-    // 候補の窓を，入力中の文字の頭ではなくカーソルの位置(選んでいる文節)にそろえるか
+    // 候補のウィンドウを，入力中の文字の頭ではなくカーソルの位置(選んでいる文節)にそろえるか
     gboolean followsCursor;
     // 最後にエンジンに知らせた基準と，入力中の文字全体の位置
     std::optional<HajimeRect> *sentAnchor;
@@ -194,7 +194,7 @@ namespace {
 HajimeEngine *focusedEngine = nullptr;
 
 #ifdef HAJIME_SHELL_POPUP
-// GNOME Shell の拡張に絵を渡す口と，絵を出しているか，モード表示を消すための予約
+// GNOME Shell の拡張に絵を渡す接続と，絵を出しているか，モード表示を消すための予約
 hajime::ShellPopup *shell = nullptr;
 bool shellShown = false;
 guint shellSource = 0;
@@ -356,7 +356,7 @@ std::optional<HajimeRect> anchorFor(HajimeEngine *self, uint32_t display) {
 
 void apply(HajimeEngine *self, uint32_t display);
 
-// 候補の窓は，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，
+// 候補のウィンドウは，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，
 // カーソルを選んでいる文節に置いてあるので，アプリが知らせるカーソルの位置にそろえる
 void reportCaret(HajimeEngine *self, uint32_t display) {
     if (hajime_bridge_is_composing(bridge, display) == 0 || !*self->start) {
@@ -420,7 +420,7 @@ void registerProperties(HajimeEngine *self, uint32_t display) {
     ibus_engine_register_properties(IBUS_ENGINE(self), list);
 }
 
-// IBus の候補の一覧を出し直す(候補の窓を入力位置に置けないとき)
+// IBus の候補の一覧を出し直す(候補のウィンドウを入力位置に置けないとき)
 void showPanel(HajimeEngine *self) {
     auto *engine = IBUS_ENGINE(self);
     hajime_bridge_load_panel(bridge);
@@ -609,7 +609,7 @@ void enter(HajimeEngine *self) {
     registerProperties(self, display);
 }
 
-// 入力先になった(アプリの名前の知らせなし．古い IBus と，IBus がこのエンジンの口を確かめ終える前の最初の 1 度)
+// 入力先になった(アプリの名前の知らせなし．古い IBus と，IBus がこのエンジンのシグナルを確かめ終える前の最初の 1 度)
 void focusIn(IBusEngine *engine) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
     self->application->clear();
@@ -632,7 +632,7 @@ std::string applicationOf(const gchar *client) {
 }
 
 // 入力先になった(IBus 1.5.27 から．入力先のアプリの名前が付く)．アプリごとの辞書と入力モードの記憶に使う．
-// IBus は，エンジンがこの口を持つかを起動のあとに 1 度だけ確かめる．確かめ終える前の最初の 1 度は，名前の無い focusIn で届く
+// IBus は，エンジンがこのシグナルを持つかを起動のあとに 1 度だけ確かめる．確かめ終える前の最初の 1 度は，名前の無い focusIn で届く
 void focusInId(IBusEngine *engine, const gchar *, const gchar *client, gpointer) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
     *self->application = applicationOf(client);
@@ -670,7 +670,7 @@ void focusOutId(IBusEngine *engine, const gchar *, gpointer) {
     finish(reinterpret_cast<HajimeEngine *>(engine));
 }
 
-// 入力先のアプリの名前を知らせてもらう口(has-focus-id・focus-in-id・focus-out-id)が，動いている IBus にあるか．
+// 入力先のアプリの名前を知らせてもらうシグナル(has-focus-id・focus-in-id・focus-out-id)が，動いている IBus にあるか．
 // ビルドする IBus(Ubuntu 22.04 の 1.5.26)のヘッダーには無いので，名前で探す
 bool hasFocusId() {
     auto *klass = static_cast<GObjectClass *>(g_type_class_ref(IBUS_TYPE_ENGINE));

@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
 //! コマンドを足す・書き換えるシート(macOS の CommandsPage の CommandEditor)．Windows 11 の設定アプリの
-//! ContentDialog と同じく，窓の中身を暗くして真ん中に出す．読み・名前・動作・行き先と，種類ごとの選ぶボタン，
-//! 形が誤っているときの文，キャンセル・保存を置く．打つ欄は標準の EDIT(設定の窓の子)で，枠と残りは Direct2D で描く．
-//! 置き場所は窓の中の座標(タイトルバーの下の DIP)
+//! ContentDialog と同じく，ウィンドウの中身を暗くして真ん中に出す．読み・名前・動作・行き先と，種類ごとの選ぶボタン，
+//! 形が誤っているときの文，キャンセル・保存を置く．打つ欄は標準の EDIT(設定のウィンドウの子)で，枠と残りは Direct2D で描く．
+//! 置き場所はウィンドウの中の座標(タイトルバーの下の DIP)
 
 use super::ffi::Window;
 use super::paint::{self, ButtonKind, Canvas, Measure, State, TextLayout, TextStyle};
@@ -62,7 +62,7 @@ pub struct CommandSheet {
     pub rejected: bool,
 }
 
-/// シートの置き場所(窓の中の座標)
+/// シートの置き場所(ウィンドウの中の座標)
 #[derive(Debug, Clone, PartialEq)]
 pub struct SheetLayout {
     pub dialog: Rect,
@@ -88,7 +88,7 @@ fn button_width(label: &str, measure: &dyn Measure) -> f32 {
 }
 
 impl SheetLayout {
-    /// 窓の大きさ(タイトルバーの下)に合わせて真ん中に置く
+    /// ウィンドウの大きさ(タイトルバーの下)に合わせて真ん中に置く
     pub fn new(window: (f32, f32), draft: &CommandDraft, measure: &dyn Measure) -> Self {
         let (window_width, window_height) = window;
         let padding = space::PAGE;
@@ -207,7 +207,7 @@ impl CommandSheet {
         }
     }
 
-    /// 打つ欄の窓の部品
+    /// 打つ欄のウィンドウの部品
     pub fn part_of(&self, window: Window) -> Option<SheetPart> {
         self.fields
             .iter()
@@ -215,7 +215,7 @@ impl CommandSheet {
             .map(|index| SheetPart::FIELDS[index])
     }
 
-    /// 部品の打つ欄の窓
+    /// 部品の打つ欄のウィンドウ
     pub fn window(&self, part: SheetPart) -> Option<Window> {
         part.field()
             .and_then(|index| self.fields.get(index).copied())
@@ -267,17 +267,17 @@ impl CommandSheet {
     }
 }
 
-/// 描くときに窓から渡すもの
+/// 描くときにウィンドウから渡すもの
 pub struct SheetFrame<'a> {
     pub theme: &'a Theme,
-    /// 窓の中身の大きさ(タイトルバーの下)
+    /// ウィンドウの中身の大きさ(タイトルバーの下)
     pub size: (f32, f32),
     pub focused_edit: Option<Window>,
     /// ポインターを載せている部品の動き(0〜1)
     pub hover: f32,
 }
 
-/// 窓の中身を暗くし，シートを描く
+/// ウィンドウの中身を暗くし，シートを描く
 pub fn paint(
     canvas: &mut dyn Canvas,
     sheet: &CommandSheet,
@@ -294,7 +294,7 @@ pub fn paint(
     let radius = size::DIALOG_RADIUS;
     let dialog = layout.dialog;
     canvas.fill_round(dialog, radius, Color::from(palette.card));
-    // 下の帯は窓の背景の色(WinUI の ContentDialog の CommandSpace)．角の丸みは帯の外を切って残す
+    // 下の帯はウィンドウの背景の色(WinUI の ContentDialog の CommandSpace)．角の丸みは帯の外を切って残す
     canvas.push_clip(layout.footer);
     canvas.fill_round(dialog, radius, Color::from(palette.background));
     canvas.pop_clip();

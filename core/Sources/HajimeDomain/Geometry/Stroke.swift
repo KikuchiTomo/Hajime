@@ -9,7 +9,7 @@ public struct Point: Sendable, Equatable {
     }
 }
 
-/// 手書きの窓の大きさ
+/// 手書きのウィンドウの大きさ
 public struct Size: Sendable, Equatable {
     public var width: Double
     public var height: Double

@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 手書きの窓の枠の色と，描くときの部品の様子．描く層(Windows は Direct2D，Linux は cairo)が同じものを使う
+//! 手書きのウィンドウの枠の色と，描くときの部品の様子．描く層(Windows は Direct2D，Linux は cairo)が同じものを使う
 
 use super::layout::Control;
 use crate::theme::{Color, ResolvedTheme};
@@ -9,7 +9,7 @@ use tokens::{handwriting_windows, settings_windows, SettingsPalette};
 /// 書く欄の背景がこれより透けていれば，欄の背景を入力欄の色にする(macOS の textBackgroundColor と同じ扱い)
 const OPAQUE_ENOUGH: f32 = 0.5;
 
-/// 窓の枠の色．Windows 11 の色(ライトかダーク)と，閉じるボタンの赤
+/// ウィンドウの枠の色．Windows 11 の色(ライトかダーク)と，閉じるボタンの赤
 #[derive(Debug, Clone, Copy)]
 pub struct Chrome {
     pub palette: SettingsPalette,

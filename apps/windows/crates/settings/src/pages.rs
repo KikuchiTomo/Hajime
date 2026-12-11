@@ -369,13 +369,13 @@ pub enum Control {
     CustomTheme(usize),
     /// 薄い字で出す知らせ(一覧が空のとき．macOS の secondary の Text)
     Placeholder,
-    /// 色を選ぶボタン(「#RRGGBB」の値．押すと色を選ぶ窓を出す)
+    /// 色を選ぶボタン(「#RRGGBB」の値．押すと色を選ぶウィンドウを出す)
     Color,
     /// 外観の見本(候補ウィンドウと同じ描き方の分岐図)
     ThemePreview,
-    /// パレットの見本(パレットの窓と同じ描き方．列数・行数・マスの大きさは設定のとおり)
+    /// パレットの見本(パレットのウィンドウと同じ描き方．列数・行数・マスの大きさは設定のとおり)
     PalettePreview,
-    /// 絵文字の候補の見本(候補の窓と同じ描き方の一覧．絵文字の位置・数・名前は設定のとおり)
+    /// 絵文字の候補の見本(候補のウィンドウと同じ描き方の一覧．絵文字の位置・数・名前は設定のとおり)
     EmojiPreview,
     /// カスタムテーマの読みにくい組み合わせの 1 つ(知らせの番号)．注意の印と文を並べる．無ければ出さない
     /// (macOS の CustomThemeEditor の Label)
@@ -507,7 +507,7 @@ pub enum Action {
 
 impl Action {
     /// 消す・戻す操作か(ボタンを危険の色で描く．macOS の role: .destructive)．
-    /// パレットで使った文字の記録を消すボタンは，macOS と同じく普通のボタンにし，確かめる窓だけで知らせる
+    /// パレットで使った文字の記録を消すボタンは，macOS と同じく普通のボタンにし，確かめるウィンドウだけで知らせる
     pub fn is_destructive(self) -> bool {
         matches!(
             self,
@@ -708,7 +708,7 @@ impl Control {
                 &[settings::REMOVE, keys::DUPLICATE, keys::RESTORE],
             ),
             // 除外設定は macOS の ExclusionsPage と同じく，表の下に [動作][アプリを追加…] … [∧][∨][削除] を置く．
-            // Windows は選ぶ窓に出ないアプリ(実行ファイルの名前の先頭)も書けるよう，上に名前の欄と追加を残す
+            // Windows は選ぶウィンドウに出ないアプリ(実行ファイルの名前の先頭)も書けるよう，上に名前の欄と追加を残す
             Control::List(spec, _) if spec.path == PROFILE_RULES => (
                 &[settings::ADD],
                 &[

@@ -192,7 +192,7 @@ enum OperationEvaluation {
             settings.candidateReranking = reranking
             // 打つたびに変換すると遅いので，ライブ変換を切って打つ．Space の変換は読み全体から求めるので結果は変わらない
             settings.liveConversion = false
-            // 打っている間の変換(入力中の候補の窓)も出さない．打っている間に Zenzai を使うかはそのときの処理の速さで決まり，
+            // 打っている間の変換(入力中の候補のウィンドウ)も出さない．打っている間に Zenzai を使うかはそのときの処理の速さで決まり，
             // それによって Space の変換の結果まで変わるので，マシンの負荷で数が揺れる
             settings.suggestionDisplay = .off
             let store = StaticSettings(settings)

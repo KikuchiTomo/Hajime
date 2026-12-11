@@ -1,4 +1,4 @@
-//! 設定の画面の見本(app/preview.rs・app/linux/preview.rs)に描く候補の窓と，その置き方．
+//! 設定の画面の見本(app/preview.rs・app/linux/preview.rs)に描く候補のウィンドウと，その置き方．
 //! 何をどの大きさでどこに置くかは OS によらないのでここで決め，描く層(Direct2D・cairo)だけを OS ごとに持つ
 
 use crate::geometry::Frame;
@@ -8,7 +8,7 @@ use crate::theme::{Color, ResolvedTheme};
 /// 下地を描き先の外へ広げて塗る量(1 ドット)．余白ではなく，ピクセルへの切り上げで端が塗り残らないようにする
 const BLEED: f32 = 1.0;
 
-/// 見本に描く候補の窓
+/// 見本に描く候補のウィンドウ
 #[derive(Debug, Clone, Copy)]
 pub enum Shown<'a> {
     /// 外観の見本の分岐図(sample::branch)
@@ -71,7 +71,7 @@ pub(super) fn scene(
     }
 }
 
-/// パレットの全体の倍率(設定のパレットの倍率)．ほかの窓は等倍
+/// パレットの全体の倍率(設定のパレットの倍率)．ほかのウィンドウは等倍
 pub(super) fn zoom(shown: Shown) -> f32 {
     match shown {
         Shown::Palette(panel) => crate::palette::layout::zoom(panel),

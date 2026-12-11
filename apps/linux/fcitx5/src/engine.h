@@ -46,17 +46,17 @@ public:
     void choose(fcitx::InputContext *inputContext, size_t index);
 
 private:
-    // 候補を候補ウィンドウに出すか，アドオンが描く入力位置の窓に出すか，Fcitx 5 の候補の一覧に出すか
+    // 候補を候補ウィンドウに出すか，アドオンが描く入力位置のウィンドウに出すか，Fcitx 5 の候補の一覧に出すか
     uint32_t display(fcitx::InputContext *inputContext);
-    // アドオンが描く入力位置の窓(Wayland)．使えない作り・使えない入力欄では何もしない
+    // アドオンが描く入力位置のウィンドウ(Wayland)．使えない作り・使えない入力欄では何もしない
     bool popupAvailable(fcitx::InputContext *inputContext);
     void presentPopup(fcitx::InputContext *inputContext);
     void hidePopup();
-    // 入力位置の窓で候補を押した(エンジンには知らせ終えている)
+    // 入力位置のウィンドウで候補を押した(エンジンには知らせ終えている)
     void chosenInPopup(fcitx::InputContext *inputContext);
     // 直前の要求の結果(確定・入力中の文字・再変換の求め)を入力欄に反映し，続きの wake を予約する
     void apply(fcitx::InputContext *inputContext, uint32_t display);
-    // 候補の窓を置く基準をエンジンに知らせる
+    // 候補のウィンドウを置く基準をエンジンに知らせる
     void reportCaret(fcitx::InputContext *inputContext, uint32_t display);
     // Fcitx 5 の候補の一覧を出し直す
     void showPanel(fcitx::InputContext *inputContext);
@@ -77,9 +77,9 @@ private:
     std::unique_ptr<fcitx::EventSourceIO> panelEvent_;
     std::unique_ptr<fcitx::EventSourceTime> wakeEvent_;
     std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> cursorEvent_;
-    // 組み立てを始めたときの入力位置(入力中の文字の頭)．候補の窓はここにそろえる
+    // 組み立てを始めたときの入力位置(入力中の文字の頭)．候補のウィンドウはここにそろえる
     std::optional<HajimeRect> start_;
-    // 候補の窓を，入力中の文字の頭ではなくカーソルの位置(選んでいる文節)にそろえるか
+    // 候補のウィンドウを，入力中の文字の頭ではなくカーソルの位置(選んでいる文節)にそろえるか
     bool followsCursor_ = false;
     // 最後にエンジンに知らせた基準と，入力中の文字全体の位置
     std::optional<HajimeRect> sentAnchor_;
@@ -90,10 +90,10 @@ private:
     std::vector<std::unique_ptr<fcitx::SimpleAction>> menuActions_;
     std::vector<uint32_t> menuIds_;
 #ifdef HAJIME_WAYLAND_POPUP
-    // Wayland の入力欄に出す入力位置の窓
+    // Wayland の入力欄に出す入力位置のウィンドウ
     std::unique_ptr<WaylandPopup> popup_;
 #ifdef HAJIME_PORTAL_APPEARANCE
-    // デスクトップの外観(ライト・ダーク，コントラスト，アニメーション効果)を，入力位置の窓の絵に伝える
+    // デスクトップの外観(ライト・ダーク，コントラスト，アニメーション効果)を，入力位置のウィンドウの絵に伝える
     std::unique_ptr<PortalAppearance> appearance_;
 #endif
 #endif

@@ -26,13 +26,13 @@ struct OnboardingView: View {
                         .padding(.vertical, Space.inset)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                // 窓が低くて入らないときは，スクロールできることが分かるようにする
+                // ウィンドウが低くて入らないときは，スクロールできることが分かるようにする
                 .scrollIndicators(.automatic)
                 footer
             }
             .padding(Size.padding)
         }
-        // タイトルバーの下まで広げる(窓の大きさは OnboardingWindowController が決める)
+        // タイトルバーの下まで広げる(ウィンドウの大きさは OnboardingWindowController が決める)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .animation(.easeInOut(duration: DesignTokens.Motion.Onboarding.page / 1000), value: model.page)

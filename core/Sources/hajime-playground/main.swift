@@ -33,7 +33,7 @@ import HajimeEngine
 //   hajime-playground --correction-features <TSV> [--zenzai <モデル>] 訂正の候補ごとの材料(重みと境目を決めるため)
 //   hajime-playground --split <読み,読み,…>                      文節を区切るときに区切れる位置
 //   hajime-playground --plausibility <読み,読み,…>               読みの変換のもっともらしさと時間
-//   hajime-playground --panels <読み,読み,…> [--zenzai <モデル>] 読みを打ったときに候補の窓(入力中の候補の窓・分岐図・文節ごとの一覧・文全体の一覧)に出る候補．
+//   hajime-playground --panels <読み,読み,…> [--zenzai <モデル>] 読みを打ったときに候補のウィンドウ(入力中の候補のウィンドウ・分岐図・文節ごとの一覧・文全体の一覧)に出る候補．
 //                                                                絵文字に印を付け，1 ページに見える数で区切る．--no-reranking で検証木の並べ替えを，
 //                                                                --no-context で文節の候補の前後の文脈での並べ替えを切る
 //   hajime-playground --words <読み,読み,…>                      読みを変換したときの語の並び

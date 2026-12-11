@@ -1,6 +1,6 @@
 #!/bin/sh
 # 作った .deb を Debian 13 のコンテナに入れ，Wayland の通しの試験(tools/linux/e2e/run-wayland.sh)を動かす．
-# 入力位置に入力メソッドの窓を出せる sway は 1.10 からなので，それを持つ distro で確かめる(Ubuntu 24.04 の sway は 1.9)．
+# 入力位置に入力メソッドのウィンドウを出せる sway は 1.10 からなので，それを持つ distro で確かめる(Ubuntu 24.04 の sway は 1.9)．
 # 使い方: tools/linux/verify_wayland.sh <配布物の置き場所> <画面を書き出すフォルダ>
 #   HAJIME_E2E_SCALE  画面の拡大率(既定は 1)
 #   HAJIME_E2E_ANNOUNCE  空でなければ，候補の読み上げの知らせが届くことも確かめる

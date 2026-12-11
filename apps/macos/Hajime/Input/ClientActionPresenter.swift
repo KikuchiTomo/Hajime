@@ -7,15 +7,15 @@ import HajimeDomain
 /// ClientAction を InputMethodKit の操作に置き換える．判断はしない(docs/dev/ARCHITECTURE.md)．
 @MainActor
 final class ClientActionPresenter {
-    /// 手書きの窓で選んだ文字を，組み立て中の文字と合わせて入れるのに使う
+    /// 手書きのウィンドウで選んだ文字を，組み立て中の文字と合わせて入れるのに使う
     private let session: InputSession
     private let candidatePanel: CandidatePanelController
     private let modeIndicator: ModeIndicatorController
     private let note: NoteController
     private let prediction: PredictionController
-    /// 入力中の読みの窓(R-31)
+    /// 入力中の読みのウィンドウ(R-31)
     private let reading: ReadingController
-    /// 候補・予測・読み・案内の窓(アプリで 1 組)を今使っている入力先
+    /// 候補・予測・読み・案内のウィンドウ(アプリで 1 組)を今使っている入力先
     private let windows: WindowOwnership
     private let openSettings: () -> Void
     /// 設定のユーザー辞書の画面を開き，語と読みを登録の欄に入れる(空なら入れない)
@@ -50,8 +50,8 @@ final class ClientActionPresenter {
         self.settings = settings
     }
 
-    /// この入力先が候補・予測・案内の窓を使う(キーを受けたとき・入力先になったとき)．
-    /// ほかの入力先が出したままの窓があれば消す(その入力先は離れたことを知らされていないか，知らせが遅れている)
+    /// この入力先が候補・予測・案内のウィンドウを使う(キーを受けたとき・入力先になったとき)．
+    /// ほかの入力先が出したままのウィンドウがあれば消す(その入力先は離れたことを知らされていないか，知らせが遅れている)
     func claimWindows() {
         guard windows.claim(self) else { return }
         shownCandidates = nil
@@ -74,7 +74,7 @@ final class ClientActionPresenter {
             guard let self, let client = client as? any IMKTextInput else { return }
             self.apply(self.session.choose(target, context: self.context), to: client)
         }
-        // 同じ操作の列の中で，消したあとに出し直す窓(InputSession は案内を消すときなどに hideCandidates を前に足す)．
+        // 同じ操作の列の中で，消したあとに出し直すウィンドウ(InputSession は案内を消すときなどに hideCandidates を前に足す)．
         // 置く場所はキーを返したあとに決めるので，ここで消すと 1 コマ消えてから出る．出し直すなら消さずに中身を変える
         let showsCandidatesLater = actions.indices.map { index in
             actions[(index + 1)...].contains { if case .showCandidates = $0 { true } else if case .showLattice = $0 { true } else { false } }
@@ -85,7 +85,7 @@ final class ClientActionPresenter {
         let showsReadingLater = actions.indices.map { index in
             actions[(index + 1)...].contains { if case .showReading(let shown) = $0 { shown != nil } else { false } }
         }
-        // ほかの入力先が窓を使っているあいだ(この入力先の遅れた処理)は，窓を出さない．文字の確定や組み立て中の文字はそのまま反映する
+        // ほかの入力先がウィンドウを使っているあいだ(この入力先の遅れた処理)は，ウィンドウを出さない．文字の確定や組み立て中の文字はそのまま反映する
         let ownsWindows = windows.isOwned(by: self)
         for (index, action) in actions.enumerated() {
             if !ownsWindows, Self.showsSharedWindow(action) { continue }
@@ -97,7 +97,7 @@ final class ClientActionPresenter {
                 markedLength = (marked.text as NSString).length
                 markedTail = marked.text.last.map(String.init) ?? ""
                 client.setMarkedText(attributed, selectionRange: NSRange(location: (marked.textBeforeCaret as NSString).length, length: 0), replacementRange: takeReplacement())
-                // 予測の窓・候補の窓・読みの窓は組み立て中の文字に付いていく(置き直すのはキーを返したあと)
+                // 予測のウィンドウ・候補のウィンドウ・読みのウィンドウは組み立て中の文字に付いていく(置き直すのはキーを返したあと)
                 if prediction.isVisible || candidatePanel.isVisible || reading.isVisible { placesWindows = true }
             case .showCandidates(let panel):
                 note.hide()
@@ -138,13 +138,13 @@ final class ClientActionPresenter {
                 guard settings.current.launcherCommands, settings.current.commands.contains(command) else { break }
                 runCommand(command)
             case .showHandwriting:
-                // 窓はフォーカスを奪わないので，選んだときも入力先は開いたときのまま(入力先から外れたら窓を閉じる)
+                // ウィンドウはフォーカスを奪わないので，選んだときも入力先は開いたときのまま(入力先から外れたらウィンドウを閉じる)
                 handwriting.show(caret: caretRect(of: client), owner: self) { [weak self] text in
                     guard let self else { return }
                     self.apply(self.session.insert(text), to: client)
                 }
             case .showPalette(let shown):
-                // パレットの窓はアプリで 1 つなので，マウスの操作は今キーを受けている入力先のセッションに渡す
+                // パレットのウィンドウはアプリで 1 つなので，マウスの操作は今キーを受けている入力先のセッションに渡す
                 palette.onTarget = { [weak self, weak client = client as AnyObject] target in
                     guard let self, let client = client as? any IMKTextInput else { return }
                     self.apply(self.session.palette(target, context: self.context), to: client)
@@ -161,10 +161,10 @@ final class ClientActionPresenter {
                 }
             case .showNote(let shown):
                 note.show(shown, caret: caretRect(of: client), theme: ThemeChoice(settings.current))
-                // 読みの窓を出していれば，案内に重ならないよう置き直す
+                // 読みのウィンドウを出していれば，案内に重ならないよう置き直す
                 if shownReading != nil { placesWindows = true }
             case .showPrediction(let shown):
-                // 候補の窓を出す・消す操作では触らず，これだけで出し入れする
+                // 候補のウィンドウを出す・消す操作では触らず，これだけで出し入れする
                 if let shown {
                     showPrediction(shown)
                 } else if !showsPredictionLater[index] {
@@ -172,7 +172,7 @@ final class ClientActionPresenter {
                     prediction.hide()
                 }
             case .showReading(let shown):
-                // 候補の窓を出す・消す操作では触らず，これだけで出し入れする
+                // 候補のウィンドウを出す・消す操作では触らず，これだけで出し入れする
                 if let shown {
                     showReading(shown)
                 } else if !showsReadingLater[index] {
@@ -181,7 +181,7 @@ final class ClientActionPresenter {
                 }
             case .showModeIndicator(let mode):
                 modeIndicator.show(mode, caret: caretRect(of: client), theme: ThemeChoice(settings.current), duration: settings.current.modeIndicatorDuration)
-                // 読みの窓を出していれば，モード表示に重ならないよう置き直す
+                // 読みのウィンドウを出していれば，モード表示に重ならないよう置き直す
                 if shownReading != nil { placesWindows = true }
             case .selectMode(let mode):
                 client.selectMode(mode == .japanese ? AppIdentity.japaneseModeID : AppIdentity.directModeID)
@@ -203,7 +203,7 @@ final class ClientActionPresenter {
         }
     }
 
-    /// 候補・予測・読み・案内の窓(入力先のあいだで共有する窓)を出す操作か
+    /// 候補・予測・読み・案内のウィンドウ(入力先のあいだで共有するウィンドウ)を出す操作か
     private static func showsSharedWindow(_ action: ClientAction) -> Bool {
         switch action {
         case .showCandidates, .showLattice, .showNote: true
@@ -213,27 +213,27 @@ final class ClientActionPresenter {
         }
     }
 
-    /// 出している(出す)候補の窓の中身
+    /// 出している(出す)候補のウィンドウの中身
     private enum ShownCandidates {
         case list(CandidatePanel)
         case lattice(LatticePanel)
     }
 
-    /// 出している(出す)候補の窓と予測の窓の中身．置く場所が決まったときに出す・置き直すのに使う
+    /// 出している(出す)候補のウィンドウと予測のウィンドウの中身．置く場所が決まったときに出す・置き直すのに使う
     private var shownCandidates: ShownCandidates?
     private var shownPrediction: Prediction?
-    /// 出している(出す)読みの窓の読み
+    /// 出している(出す)読みのウィンドウの読み
     private var shownReading: String?
-    /// 今の apply で，キーを返したあとに窓を置く場所を問い合わせるか
+    /// 今の apply で，キーを返したあとにウィンドウを置く場所を問い合わせるか
     private var placesWindows = false
     /// 置く場所の問い合わせの世代．続けて打ったときは最後の 1 回だけ問い合わせ，古い結果で置き直さない
     private var placementGeneration = 0
-    /// 最後に候補の窓・予測の窓を置いた場所(次の場所が決まるまで，出ている窓の中身はここで変える)
+    /// 最後に候補のウィンドウ・予測のウィンドウを置いた場所(次の場所が決まるまで，出ているウィンドウの中身はここで変える)
     private var candidateCaret: NSRect?
     private var predictionTail: NSRect?
     private var readingLine: NSRect?
 
-    /// 候補の窓の中身を変える．出ていれば前の場所ですぐ変え，場所はキーを返したあとに問い合わせて置き直す．
+    /// 候補のウィンドウの中身を変える．出ていれば前の場所ですぐ変え，場所はキーを返したあとに問い合わせて置き直す．
     /// 出ていなければ，場所が決まるまで出さない(見当違いの場所に一瞬出ないように)
     private func showCandidates(_ shown: ShownCandidates) {
         shownCandidates = shown
@@ -241,7 +241,7 @@ final class ClientActionPresenter {
         placesWindows = true
     }
 
-    /// 予測の窓の中身を変える．出し方は候補の窓と同じ
+    /// 予測のウィンドウの中身を変える．出し方は候補のウィンドウと同じ
     private func showPrediction(_ shown: Prediction) {
         shownPrediction = shown
         if prediction.isVisible, let predictionTail {
@@ -251,7 +251,7 @@ final class ClientActionPresenter {
         placesWindows = true
     }
 
-    /// 読みの窓の中身を変える．出し方は候補の窓と同じ(出ていれば前の場所ですぐ変え，場所はキーを返したあとに決める)
+    /// 読みのウィンドウの中身を変える．出し方は候補のウィンドウと同じ(出ていれば前の場所ですぐ変え，場所はキーを返したあとに決める)
     private func showReading(_ shown: String) {
         shownReading = shown
         if reading.isVisible, let readingLine {
@@ -260,13 +260,13 @@ final class ClientActionPresenter {
         placesWindows = true
     }
 
-    /// 出しているほかの窓(候補の窓・語の意味の吹き出し・予測の窓・案内・モード表示)の長方形．読みの窓をこれらに重ねずに置く
+    /// 出しているほかのウィンドウ(候補のウィンドウ・語の意味の吹き出し・予測のウィンドウ・案内・モード表示)の長方形．読みのウィンドウをこれらに重ねずに置く
     private var occupiedFrames: [NSRect] {
         candidatePanel.frames + [prediction.frame, note.frame, modeIndicator.frame].compactMap { $0 }
     }
 
     /// 組み立て中の文字の行の長方形．左端は組み立て中の文字の頭，上下は頭の行の上から最後の行の下まで
-    /// (何行かに折り返していても，読みの窓を組み立て中の文字に重ねない)．アプリが位置を教えなければ .zero
+    /// (何行かに折り返していても，読みのウィンドウを組み立て中の文字に重ねない)．アプリが位置を教えなければ .zero
     private static func compositionLine(start: NSRect, end: NSRect) -> NSRect {
         guard start != .zero else { return .zero }
         let lines = [start, end].filter { $0 != .zero }
@@ -286,7 +286,7 @@ final class ClientActionPresenter {
         }
     }
 
-    /// 窓を置く場所を，キーを返したあと(入力先のアプリが組み立て中の文字を受け取ったあと)に 1 回だけ問い合わせる．
+    /// ウィンドウを置く場所を，キーを返したあと(入力先のアプリが組み立て中の文字を受け取ったあと)に 1 回だけ問い合わせる．
     /// 入力先への問い合わせは，アプリが組み立て中の文字を並べ終えるまで返らないので，キーの処理の中では待たない
     private func schedulePlacement(for client: any IMKTextInput) {
         placementGeneration &+= 1
@@ -300,10 +300,10 @@ final class ClientActionPresenter {
         }
     }
 
-    /// 組み立て中の文字の位置を問い合わせ，候補の窓・予測の窓・読みの窓を置く(同じ問い合わせの結果をどれにも使う)
+    /// 組み立て中の文字の位置を問い合わせ，候補のウィンドウ・予測のウィンドウ・読みのウィンドウを置く(同じ問い合わせの結果をどれにも使う)
     private func placeWindows(in client: any IMKTextInput) {
         guard shownCandidates != nil || shownPrediction != nil || shownReading != nil else { return }
-        // 入力先への問い合わせを先にすべて済ませる．問い合わせのあいだに窓を消す操作が届いても，古い中身で出し直さないよう，
+        // 入力先への問い合わせを先にすべて済ませる．問い合わせのあいだにウィンドウを消す操作が届いても，古い中身で出し直さないよう，
         // 出す中身は問い合わせを終えてから読む
         let start = lineRect(of: client, at: 0)
         var endAttributes: [AnyHashable: Any]?
@@ -319,7 +319,7 @@ final class ClientActionPresenter {
             candidateCaret = caret
         }
         if let shown = shownPrediction {
-            // 候補の窓を先に置き，その側(下か上)に重ならないように置く
+            // 候補のウィンドウを先に置き，その側(下か上)に重ならないように置く
             let side = candidatePanel.placedSide
             if prediction.isVisible {
                 prediction.move(tail: tail, candidates: side)
@@ -329,16 +329,16 @@ final class ClientActionPresenter {
             predictionTail = tail
         }
         if let shown = shownReading {
-            // 候補の窓と予測の窓を置いたあとに，それらに重ならない所(ふつうは行の上)に置く
+            // 候補のウィンドウと予測のウィンドウを置いたあとに，それらに重ならない所(ふつうは行の上)に置く
             let line = Self.compositionLine(start: start, end: end)
             reading.show(shown, line: line, occupied: occupiedFrames, theme: ThemeChoice(settings.current))
             readingLine = line
         }
     }
 
-    /// 組み立て中の文字の最後の字の長方形(横は字の幅，縦は行の高さ)．予測の窓をこの右に置く．
+    /// 組み立て中の文字の最後の字の長方形(横は字の幅，縦は行の高さ)．予測のウィンドウをこの右に置く．
     /// 行の長方形(lineRect)は，字の先頭に立つ幅 1 の長方形(IMKTextInput の決まり)で，その右端は最後の字の左端にあたる．
-    /// そのまま右に予測の窓を置くと最後の字に重なるので，字の長方形を入力先に問い合わせる．
+    /// そのまま右に予測のウィンドウを置くと最後の字に重なるので，字の長方形を入力先に問い合わせる．
     /// 教えないアプリでは，入力先の書体(無ければ行の高さ)から字の幅を見積もる
     private func tailRect(of client: any IMKTextInput, line: NSRect, attributes: [AnyHashable: Any]?) -> NSRect {
         guard line != .zero, !markedTail.isEmpty else { return line }
@@ -353,7 +353,7 @@ final class ClientActionPresenter {
             // 字の長方形を教えるアプリだけ使う(行から離れた答えは使わない)
             let reach = max(line.width, line.height)
             if rect.width > 1, rect.height > 1, rect.insetBy(dx: -reach, dy: -reach).intersects(line) {
-                // 縦は候補の窓と同じ行の長方形にそろえる(候補の窓とのあいだを同じ基準で測る)
+                // 縦は候補のウィンドウと同じ行の長方形にそろえる(候補のウィンドウとのあいだを同じ基準で測る)
                 return isVertical ? rect : NSRect(x: rect.minX, y: line.minY, width: rect.width, height: line.height)
             }
         }
@@ -375,7 +375,7 @@ final class ClientActionPresenter {
         shownCandidates = nil
         shownPrediction = nil
         shownReading = nil
-        // ほかの入力先が使っている窓は消さない(前の入力先の遅れた deactivateServer で，今の入力先の窓を消さない)
+        // ほかの入力先が使っているウィンドウは消さない(前の入力先の遅れた deactivateServer で，今の入力先のウィンドウを消さない)
         guard windows.isOwned(by: self) else { return }
         candidatePanel.hide()
         note.hide()
@@ -383,7 +383,7 @@ final class ClientActionPresenter {
         reading.hide()
     }
 
-    /// この入力先で開いた手書きの窓を閉じる
+    /// この入力先で開いた手書きのウィンドウを閉じる
     func closeHandwriting() {
         handwriting.close(openedBy: self)
     }
@@ -414,11 +414,11 @@ final class ClientActionPresenter {
 
     /// 最後に出した組み立て中の文字の長さ(UTF-16)
     private var markedLength = 0
-    /// 最後に出した組み立て中の文字の最後の字．予測の窓を置くときに，字の長方形を問い合わせる範囲と幅の見積もりに使う
+    /// 最後に出した組み立て中の文字の最後の字．予測のウィンドウを置くときに，字の長方形を問い合わせる範囲と幅の見積もりに使う
     private var markedTail = ""
 
-    /// 候補の窓を置く基準．左端は anchor の字(left．無ければ組み立て中の文字の頭)，上の辺は頭の行の上，下の辺は最後の行の下．
-    /// 組み立て中の文字が何行かに折り返しても，窓を文字に重ねない(下に置くときは最後の行の下，上に置くときは頭の行の上)
+    /// 候補のウィンドウを置く基準．左端は anchor の字(left．無ければ組み立て中の文字の頭)，上の辺は頭の行の上，下の辺は最後の行の下．
+    /// 組み立て中の文字が何行かに折り返しても，ウィンドウを文字に重ねない(下に置くときは最後の行の下，上に置くときは頭の行の上)
     private static func panelAnchor(start: NSRect, end: NSRect, left: NSRect?, markedLength: Int) -> NSRect {
         guard start != .zero, markedLength > 1 else { return start }
         let left = left ?? start

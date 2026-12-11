@@ -14,7 +14,7 @@ mod os;
 pub use os::{look, reduce_motion, screen_reader};
 
 /// 読んだ OS の外観とアニメーション効果の設定を覚えておく．打つたびやアニメーションのコマごとにレジストリを読まないように．
-/// OS が設定の変化を知らせたとき(WM_SETTINGCHANGE など)と，候補の窓を消したときに忘れ，次に要るときに読み直す
+/// OS が設定の変化を知らせたとき(WM_SETTINGCHANGE など)と，候補のウィンドウを消したときに忘れ，次に要るときに読み直す
 #[derive(Debug, Default)]
 pub struct SystemCache {
     /// 読んだ値と，読んだときの設定の世代(settings_generation)
@@ -24,7 +24,7 @@ pub struct SystemCache {
 /// OS が設定の変化を知らせた回数．覚えた値は，読んだときからこれが進んでいたら読み直す
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-/// OS が設定の変化を知らせた(窓の手続きが WM_SETTINGCHANGE などで呼ぶ)
+/// OS が設定の変化を知らせた(ウィンドウの手続きが WM_SETTINGCHANGE などで呼ぶ)
 pub fn settings_changed() {
     GENERATION.fetch_add(1, Ordering::Relaxed);
 }

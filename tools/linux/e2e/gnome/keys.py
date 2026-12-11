@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""通しの試験で，画面の無い GNOME Shell にキーを送る(Mutter の RemoteDesktop の口)．
-キーボードは，この口のセッションを開いているあいだだけ在る(閉じると入力欄からフォーカスが外れる)ので，
+"""通しの試験で，画面の無い GNOME Shell にキーを送る(Mutter の RemoteDesktop の API)．
+キーボードは，この API のセッションを開いているあいだだけ在る(閉じると入力欄からフォーカスが外れる)ので，
 開いたまま <頼みを受け取る FIFO> から 1 行ずつ頼みを読み，済んだら <FIFO>.done に 1 行書く．
 
 使い方: keys.py <頼みを受け取る FIFO>

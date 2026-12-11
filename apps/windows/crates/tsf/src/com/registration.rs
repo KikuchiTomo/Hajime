@@ -130,7 +130,7 @@ fn is_text_service(value: &str) -> bool {
 
 /// 前の版の DLL を置いたフォルダ(インストール先\tsf\<前のバージョン>)を消す．動いているアプリが読み込んでいて消せないファイルは，
 /// 次の再起動で消えるよう頼む(MoveFileEx の MOVEFILE_DELAY_UNTIL_REBOOT．管理者の権限で呼ぶ)．
-/// 上書きで古い版の DLL を Windows Installer に消させると，ほぼすべてのアプリが読み込んでいるので「アプリを終了する必要があります」の窓が出る．
+/// 上書きで古い版の DLL を Windows Installer に消させると，ほぼすべてのアプリが読み込んでいるので「アプリを終了する必要があります」のウィンドウが出る．
 /// それを避けるため，古い版の DLL は Windows Installer の消す対象から外し(hajime.wxs)，ここで消す．消すのはこの DLL と同じ tsf の下だけ
 pub fn remove_old_versions() -> Result<()> {
     let module = std::path::PathBuf::from(module_path()?);
@@ -162,7 +162,7 @@ pub fn remove_old_versions() -> Result<()> {
 
 /// folder の中のファイルとフォルダを，消せるものは今消し，消せないもの(アプリが読み込んでいる DLL)は次の再起動で消えるよう頼む(中から順に)．
 /// 消せないファイルは retired(同じドライブ)へ名前を変えて退けてから頼む(退けられなければその場で頼む)．読み込まれている DLL でも名前は変えられる．
-/// 退けておくと，このあと古い版を消す Windows Installer(RemoveExistingProducts)がそのファイルを見つけず，「アプリを終了する必要があります」の窓を出さない．
+/// 退けておくと，このあと古い版を消す Windows Installer(RemoveExistingProducts)がそのファイルを見つけず，「アプリを終了する必要があります」のウィンドウを出さない．
 /// ファイルを retired へ退けたら true
 fn remove_at_reboot(folder: &std::path::Path, retired: &std::path::Path) -> bool {
     let Ok(entries) = std::fs::read_dir(folder) else {

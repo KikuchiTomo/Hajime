@@ -72,7 +72,7 @@ struct EngineClientDisplayTests {
         }
     }
 
-    @Test("候補の指示は，手元側が出すセッションでは手元側の口に，ほかのセッションでは候補ウィンドウに送る")
+    @Test("候補の指示は，手元側が出すセッションでは手元側の接続に，ほかのセッションでは候補ウィンドウに送る")
     func routesByDisplay() throws {
         let id = greeted()
         let clientSession = try open(.openClientSession(drawsWindow: nil), from: id)
@@ -110,7 +110,7 @@ struct EngineClientDisplayTests {
         #expect(service.handle(WireRequest(id: 6, body: .chooseCandidate(target: .alternative(index: 0))), from: candidateWindow).body == .done)
     }
 
-    @Test("手元側が候補ウィンドウと同じ絵を描くセッションは，そのための作り方で作り，候補の指示を手元側の口に送る")
+    @Test("手元側が候補ウィンドウと同じ絵を描くセッションは，そのための作り方で作り，候補の指示を手元側の接続に送る")
     func drawsWindowInClient() throws {
         let id = greeted()
         _ = try open(.openClientSession(drawsWindow: nil), from: id)
@@ -163,7 +163,7 @@ struct EngineClientDisplayTests {
         #expect(listOnly.handle(WireRequest(id: 3, body: .branchLayout(mirrored: true)), from: id).body == .error(code: .malformed))
     }
 
-    @Test("手元側の口を持たない作り(Windows)では，手元側が出すセッションを開けない")
+    @Test("手元側の接続を持たない作り(Windows)では，手元側が出すセッションを開けない")
     func refusesWithoutClientDisplay() {
         let settings = FakeSettings(DefaultSettings.settings)
         let plain = EngineService(makeSession: { InputSession(converter: FakeConverter([:]), lexicon: FakeLexicon(), settings: settings) },

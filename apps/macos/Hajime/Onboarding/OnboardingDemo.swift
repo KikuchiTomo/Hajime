@@ -2,7 +2,7 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// 初期設定の実演の 1 コマ．入力欄の文字(確定した文字と組み立て中の文字)と，その下に出す窓
+/// 初期設定の実演の 1 コマ．入力欄の文字(確定した文字と組み立て中の文字)と，その下に出すウィンドウ
 struct DemoFrame: Equatable {
     enum Panel: Equatable {
         case lattice(LatticePanel)

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 部品の操作(page::Event)を，設定の読み書きとエンジンへの頼みにする．
-//! モーダルの窓(知らせ・ファイルを選ぶ窓)は状態を借りている間に出さず，After にして手続きの外で出す
+//! モーダルのウィンドウ(知らせ・ファイルを選ぶウィンドウ)は状態を借りている間に出さず，After にして手続きの外で出す
 
 use super::ffi::os::WM_APP;
 use super::ffi::{self, Window};
@@ -26,13 +26,13 @@ use ipc::{
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
-/// 辞書を取り込み終えた知らせ(別のスレッドから窓に送る)
+/// 辞書を取り込み終えた知らせ(別のスレッドからウィンドウに送る)
 pub(super) const WM_DICTIONARY_IMPORTED: u32 = WM_APP + 40;
 
 /// 辞書を取り込んだ結果の受け箱(一覧と結果)
 pub(super) type ImportInbox = Arc<Mutex<Option<(DictionaryList, Result<FileOutcome, StoreError>)>>>;
 
-/// 取り込む前に中身を読み終えた知らせ(別のスレッドから窓に送る)
+/// 取り込む前に中身を読み終えた知らせ(別のスレッドからウィンドウに送る)
 pub(super) const WM_IMPORT_PREVIEWED: u32 = WM_APP + 41;
 
 /// 取り込む前に読んだ結果の受け箱(取り込み・ファイル・結果)
@@ -46,13 +46,13 @@ pub(super) type PreviewInbox = Arc<
     >,
 >;
 
-/// リンクしたファイルの頼み(追加・オンとオフの切り替え・読み直し)の応答が届いた知らせ(別のスレッドから窓に送る)
+/// リンクしたファイルの頼み(追加・オンとオフの切り替え・読み直し)の応答が届いた知らせ(別のスレッドからウィンドウに送る)
 pub(super) const WM_LINKED_DICTIONARIES: u32 = WM_APP + 42;
 
 /// リンクしたファイルの頼みの結果の受け箱
 pub(super) type LinkedInbox = Arc<Mutex<Option<Result<LinkedOutcome, StoreError>>>>;
 
-/// 窓の外に出してから行うこと(借りている間にモーダルの窓を出さない)
+/// ウィンドウの外に出してから行うこと(借りている間にモーダルのウィンドウを出さない)
 pub enum After {
     Message {
         text: Cow<'static, str>,
@@ -60,7 +60,7 @@ pub enum After {
     },
     /// 件数などを含む知らせ
     Notice(String),
-    /// コマンドのシートの行き先を選ぶ窓を出す(application ならアプリの実行ファイルだけを出す)
+    /// コマンドのシートの行き先を選ぶウィンドウを出す(application ならアプリの実行ファイルだけを出す)
     ChooseCommandTarget {
         application: bool,
     },
@@ -69,11 +69,11 @@ pub enum After {
     OpenSetup,
     /// URL を既定のブラウザで開く
     OpenUrl(String),
-    /// ファイルを選ぶ窓を出してから，読み込む・書き出す
+    /// ファイルを選ぶウィンドウを出してから，読み込む・書き出す
     File(FileTask),
-    /// フォルダを選ぶ窓を出してから，同期のフォルダにする
+    /// フォルダを選ぶウィンドウを出してから，同期のフォルダにする
     ChooseSyncFolder,
-    /// 辞書のファイルを選ぶ窓を出してから，リンクする
+    /// 辞書のファイルを選ぶウィンドウを出してから，リンクする
     ChooseLinkedDictionary,
     /// 試した語をどちらの一覧に足すかを選ぶメニューを出してから，その一覧に足す．
     /// anchor はメニューの左上(画面の座標．キーボードで開いたときのタグの左下)．None ならポインターの位置に出す
@@ -81,21 +81,21 @@ pub enum After {
         word: String,
         anchor: Option<(i32, i32)>,
     },
-    /// 色を選ぶ窓を出してから，path の色を変える
+    /// 色を選ぶウィンドウを出してから，path の色を変える
     ChooseColor {
         path: &'static str,
         current: String,
     },
-    /// アプリの実行ファイルを選ぶ窓を出してから(いくつも選べる)，一覧に足す
+    /// アプリの実行ファイルを選ぶウィンドウを出してから(いくつも選べる)，一覧に足す
     ChooseApp {
         path: &'static str,
     },
-    /// ファイルを選ぶ窓を出してから，辞書を取り込む
+    /// ファイルを選ぶウィンドウを出してから，辞書を取り込む
     ImportDictionary {
         list: DictionaryList,
         replacing: Option<String>,
     },
-    /// アプリの実行ファイルを選ぶ窓(いくつでも選べる)を出してから，辞書(id)の選んだアプリに足す
+    /// アプリの実行ファイルを選ぶウィンドウ(いくつでも選べる)を出してから，辞書(id)の選んだアプリに足す
     ChooseDictionaryApps {
         list: DictionaryList,
         id: String,
@@ -1299,7 +1299,7 @@ impl App {
             }
             outcome => self.show_linked_outcome(outcome),
         };
-        // 待っているあいだに後に回した設定の読み直し(窓が前面に来たとき)を行う
+        // 待っているあいだに後に回した設定の読み直し(ウィンドウが前面に来たとき)を行う
         if std::mem::take(&mut self.reload_deferred) && self.model.is_some() {
             self.reload();
         } else {

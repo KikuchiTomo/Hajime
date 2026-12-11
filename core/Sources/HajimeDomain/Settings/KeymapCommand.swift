@@ -131,7 +131,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case resumeEditing
     /// 変換中に，直前に変えた候補の選択(表記)や文節の区切りを 1 段ずつ取り消す．取り消すものが無ければ全文を読みに戻す(cancel と同じ)
     case undoConversionEdit
-    /// 予測の窓の予測を確定した直後に，確定した語句を消して補う前の読み(組み立て中の文字)に戻す．確定した語句の学習も取り消す．
+    /// 予測のウィンドウの予測を確定した直後に，確定した語句を消して補う前の読み(組み立て中の文字)に戻す．確定した語句の学習も取り消す．
     /// 直後でなければ(取り消すものが無い・入力位置の前が確定した語句でない)キーをアプリに渡す
     case undoPrediction
     /// 確定した直後に，確定した文字を消して確定する前に戻す．変換は文節の区切りと選んだ候補まで戻し，読みは読みに，予測は補う前の読みに戻す．
@@ -143,14 +143,14 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case forgetCandidate
     /// 最後に確定した語の学習を取り消す
     case forgetLastCommit
-    /// 入力中の予測の窓に出している語句を「予測に表示しない語句」(設定)に入れ，次から予測に出さない
+    /// 入力中の予測のウィンドウに出している語句を「予測に表示しない語句」(設定)に入れ，次から予測に出さない
     case hidePrediction
 
     // ツール
     /// 設定の画面を開く．入力メニューの操作を IME に取り次がないアプリ(cmux など)でも開けるようにする
     case openSettings
     case toggleLiveConversion
-    /// 手書きで文字を探す窓を開く(設定の「手書き入力」がオンのときだけ．R-14)
+    /// 手書きで文字を探すウィンドウを開く(設定の「手書き入力」がオンのときだけ．R-14)
     case handwriting
     /// 絵文字のパレットを開く．開いているときは閉じる(設定の「絵文字と記号のパレット」がオンのときだけ．R-26)
     case emojiPalette
