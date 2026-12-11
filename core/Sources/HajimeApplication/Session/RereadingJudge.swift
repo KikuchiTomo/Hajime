@@ -1,6 +1,6 @@
 import HajimeDomain
 
-/// 打鍵が止まったあとの読み直しで，見えている文の文節・ほかの読み手の票・割れた文節の点数を求める．
+/// 打鍵が止まったあとの読み直しで，見えている文の文節・ほかの変換器の票・割れた文節の点数を求める．
 ///
 /// 評価の道具(hajime-playground --evaluate-rereading)と入力の手順が同じ求め方を使うための型．状態は持たない
 @MainActor
@@ -13,7 +13,7 @@ public struct RereadingJudge {
         self.scorer = scorer
     }
 
-    /// 主の文(読み全体の第 1 候補)の文節．文節が 1 つ，字をつないで主の文にならない，読みが上限を超えるときは nil
+    /// 見えている文(読み全体の第 1 候補)の文節．文節が 1 つ，字をつないでも見えている文にならない，読みが上限を超えるときは nil
     public func clauses(of reading: String) -> [ClauseDisagreement.Clause]? {
         guard reading.count <= DefaultSettings.rereadingMaximumReadingLength,
               let sentence = converter.candidates(for: reading).first(where: { $0.readingCount == reading.count }),

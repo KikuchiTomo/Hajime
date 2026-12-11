@@ -362,7 +362,7 @@ public enum DefaultSettings {
     public static let fusionOtherModelWeight = 0.5
     /// 合議で，別のモデルの候補が今の第 1 候補を上回らなければならない差(対数確率)
     public static let fusionMargin = 2.0
-    /// 合議で 2 つの表記を主のモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
+    /// 合議で 2 つの表記をメインのモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
     public static let fusionScoringTokenLimit = 256
     /// Jinen モデルを「自動」にしたとき，起動のあとに測った合議の 1 歩の p95 が，Zenzai だけの 1 歩の p95 にこれ(秒)を足した値以下なら，その大きさを使う．
     /// 打鍵が止まったあとに次のキーが待つのは 1 歩ぶんなので，1 歩で決める．small から試し，超えれば xsmall，それも超えれば使わない．
@@ -381,7 +381,7 @@ public enum DefaultSettings {
     public static let rereadingAlternativeLimit = 2
     /// 1 回の読み直しで検証木の採点にかける文節の数の上限
     public static let rereadingScoringLimit = 3
-    /// 割れた文節が文節の数のこの割合を超えたら，読み手のどれかが崩れているとみなして 1 つも見せない
+    /// 割れた文節が文節の数のこの割合を超えたら，変換器のどれかが崩れているとみなして 1 つも見せない
     public static let rereadingMarkRatioLimit = 0.5
     /// 読み直す読みの長さの上限(文字数)．長い読みは変換も採点の文脈も長くなる
     public static let rereadingMaximumReadingLength = 60
@@ -839,6 +839,16 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000016", pattern: "{text|daiji}", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),
     ]
+    /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
+    public static let maximumCorrectionRecords = 1000
+    /// 直した変換の記録に残す，前の文節の表記の長さ(末尾からの字数)
+    public static let correctionPreviousClauseLength = 8
+    /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い文節の直しは記録しない
+    public static let maximumCorrectionTextLength = 40
+    /// 直した変換の記録のファイルの大きさの上限．壊れた大きなファイルを読み込まないため
+    public static let maximumCorrectionLedgerFileBytes = 1024 * 1024
+    /// 直した変換の記録のファイルの名前．学習データと同じフォルダに置き，同期しない
+    public static let correctionLedgerFileName = "corrections.tsv"
     /// 設定の画面で変換マクロを試す見本の語と読み(語を打たなかったとき)
     public static let macroSampleText = "東京"
     public static let macroSampleReading = "とうきょう"

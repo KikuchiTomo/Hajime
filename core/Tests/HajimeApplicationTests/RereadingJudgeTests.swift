@@ -12,7 +12,7 @@ struct RereadingJudgeTests {
         pairs.map { Candidate.Word(text: $0.0, readingCount: $0.1) }
     }
 
-    /// 主の文は「伊藤さんは移動します」，Zenzai を使わない変換は「伊東さんは異動します」
+    /// 見えている文は「伊藤さんは移動します」，Zenzai を使わない変換は「伊東さんは異動します」
     private func converter() -> FakeConverter {
         let converter = FakeConverter([reading: [("伊藤さんは移動します", nil)]])
         converter.candidateWords["伊藤さんは移動します"] = words([("伊藤", 3), ("さん", 2), ("は", 1), ("移動", 3), ("します", 3)])
@@ -20,7 +20,7 @@ struct RereadingJudgeTests {
         return converter
     }
 
-    @Test("主の文の文節と，Zenzai を使わない変換の票から割れを求め，点数の差を入れる")
+    @Test("見えている文の文節と，Zenzai を使わない変換の票から割れを求め，点数の差を入れる")
     func clausesVoteAndScores() throws {
         let scorer = FakeCandidateScorer(["伊藤さんは": -1, "伊東さんは": -3.5, "移動します": -2, "異動します": -1])
         let judge = RereadingJudge(converter: converter(), scorer: scorer)

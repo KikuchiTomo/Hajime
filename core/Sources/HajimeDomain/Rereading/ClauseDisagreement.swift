@@ -1,14 +1,14 @@
-/// 同じ読みを変換する変換器(読み手)の種類
+/// 同じ読みを変換する変換器の種類
 public enum RereadingReader: String, Sendable, CaseIterable {
     /// 古典的な変換と文字 n-gram の並べ直し
     case classic
 }
 
-/// 見えている文(主の文)と，ほかの読み手が出した文を文節ごとに比べ，食い違う文節(割れ)を求める．
+/// 見えている文と，ほかの変換器が出した文を文節ごとに比べ，食い違う文節(割れ)を求める．
 ///
-/// 境目は主の文の文節にそろえる．表記の違いだけの差(NotationEquivalence)は割れに数えない
+/// 境目は見えている文の文節にそろえる．表記の違いだけの差(NotationEquivalence)は割れに数えない
 public enum ClauseDisagreement {
-    /// 主の文の文節．start と count は読みの中の位置と長さ
+    /// 見えている文の文節．start と count は読みの中の位置と長さ
     public struct Clause: Sendable, Equatable {
         public var start: Int
         public var count: Int
@@ -21,7 +21,7 @@ public enum ClauseDisagreement {
         }
     }
 
-    /// 読み手 1 つの結果．words は読み全体を覆う語の並び
+    /// 変換器 1 つの結果．words は読み全体を覆う語の並び
     public struct Vote: Sendable, Equatable {
         public var reader: RereadingReader
         public var words: [Candidate.Word]
@@ -36,7 +36,7 @@ public enum ClauseDisagreement {
     public struct Alternative: Sendable, Equatable {
         /// 文節全体の別の表記
         public var text: String
-        /// この表記を出した読み手
+        /// この表記を出した変換器
         public var readers: [RereadingReader]
         /// 検証木の点数の差(見えている表記 − この表記)．小さいほど別の表記が有力．採点していなければ nil
         public var scoreGap: Double?
@@ -66,7 +66,7 @@ public enum ClauseDisagreement {
 
     /// 比べられずに落とした数
     public struct Dropped: Sendable, Equatable {
-        /// 読み手の語が文節の境目をまたいでいて比べられず，隣の文節とつなぐと表記が違っていた所
+        /// 変換器の語が文節の境目をまたいでいて比べられず，隣の文節とつなぐと表記が違っていた所
         public var misaligned: Int
         /// 英数字を含むので比べなかった文節のうち，表記が違っていたもの
         public var alphanumeric: Int
@@ -150,7 +150,7 @@ public enum ClauseDisagreement {
             .prefix(thresholds.tagLimit).map(\.element.mark).sorted { $0.clauseIndex < $1.clauseIndex }
     }
 
-    /// 切り出せなかった文節の続きごとに，隣の文節とつないで切り出し，主の文と表記が違う続きの数を返す(落とした割れの数)
+    /// 切り出せなかった文節の続きごとに，隣の文節とつないで切り出し，見えている文と表記が違う続きの数を返す(落とした割れの数)
     private static func differingRuns(_ indices: [Int], clauses: [Clause], sentence: Candidate, reading: String) -> Int {
         var count = 0
         var position = 0
