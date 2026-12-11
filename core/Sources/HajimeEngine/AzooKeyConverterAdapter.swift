@@ -667,9 +667,7 @@ extension AzooKeyConverterEngine {
                     return 0
                 }
                 // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
-                var view = String.UnicodeScalarView()
-                view.append(contentsOf: scalars)
-                let bundled = languageModel.logProbability(of: word ?? "", after: String(view), countsEnd: word == nil)
+                let bundled = languageModel.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil)
                 let table = searchModel.table.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
                 return DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
             }

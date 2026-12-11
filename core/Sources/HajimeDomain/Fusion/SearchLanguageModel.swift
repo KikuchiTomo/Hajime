@@ -19,6 +19,8 @@ public struct VariableNGramTable: Sendable {
     private static let entrySize = 12
     private static let start = UInt8(ascii: "^")
     private static let end = "$"
+    /// 1 回の計算で並べる文字のバイト数の目安(足りなければ伸びる)
+    private static let reservedBytes = 64
 
     public init(data: Data) throws(FormatError) {
         guard data.count >= Self.headerSize, Array(data.prefix(Self.magic.count)) == Self.magic else { throw .invalid }
@@ -61,18 +63,20 @@ public struct VariableNGramTable: Sendable {
         let order = DefaultSettings.searchTableOrder
         var bytes: [UInt8] = []
         var offsets: [Int] = []
+        bytes.reserveCapacity(Self.reservedBytes)
+        offsets.reserveCapacity(Self.reservedBytes)
         if startsSentence, history.count < order - 1 {
             offsets.append(0)
             bytes.append(Self.start)
         }
         for scalar in history.suffix(order - 1) {
             offsets.append(bytes.count)
-            bytes.append(contentsOf: String(scalar).utf8)
+            UTF8.encode(scalar) { bytes.append($0) }
         }
         let first = offsets.count
         for scalar in (word ?? Self.end).unicodeScalars {
             offsets.append(bytes.count)
-            bytes.append(contentsOf: String(scalar).utf8)
+            UTF8.encode(scalar) { bytes.append($0) }
         }
         offsets.append(bytes.count)
         let backoff = log(DefaultSettings.searchTableBackoff)
