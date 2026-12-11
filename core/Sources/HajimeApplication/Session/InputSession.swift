@@ -1946,11 +1946,14 @@ public final class InputSession {
             typedBeforeEnglishWord = nil
             readingCorrector.forgetReview()
             usage?.record(.englishCorrectionUndone)
+            // 戻した読みは，打鍵が止まったときの表示で見せる．すぐ Enter を押しても，見えているとおりに確定する
+            isSettled = true
             return KeyResult(handled: true, actions: render(context: context))
         }
         if !wasConverting, corrector.dismiss() {
             // 記号や数字の混ざる読みは打ち直せないので，補正中の語だけを打ったままに戻す
             usage?.record(.englishCorrectionUndone)
+            isSettled = true
             return KeyResult(handled: true, actions: render(context: context))
         }
         if wasConverting || readingCorrector.dismissSuggestion(for: composition) {
