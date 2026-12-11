@@ -91,7 +91,7 @@ final class BookmarkedLinkedDictionaryFile: LinkedDictionaryFileReading {
                                                     _ body: @Sendable () async -> Value) async -> (value: Value, renewed: Data?) {
         guard let bookmark else { return (await body(), nil) }
         var isStale = false
-        // 外れているボリュームをマウントしようとして待ったり，接続や認証の窓を出したりしない．
+        // 外れているボリュームをマウントしようとして待ったり，接続や認証のウィンドウを出したりしない．
         // マウントされていなければ解決できず，パスにファイルが無いのと同じく「見つからない」になる(つなぎ直せば次の確認で読む)
         let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI, .withoutMounting], relativeTo: nil,
                            bookmarkDataIsStale: &isStale)

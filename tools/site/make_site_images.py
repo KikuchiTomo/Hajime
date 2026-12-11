@@ -115,7 +115,7 @@ class Builder:
         run("swiftc", "-O", "-o", self.renderer, ROOT / "tools/site/render_html.swift")
 
     def cutout(self, name: str, keep_background: bool = False) -> pathlib.Path:
-        """窓の外の背景(四隅とつながった同じ色)を透明にした画像．大きさ(CSS のピクセル)も覚える"""
+        """ウィンドウの外の背景(四隅とつながった同じ色)を透明にした画像．大きさ(CSS のピクセル)も覚える"""
         output = self.work / f"{name}.png"
         if not output.exists():
             source = self.snapshots / f"{name}.png"

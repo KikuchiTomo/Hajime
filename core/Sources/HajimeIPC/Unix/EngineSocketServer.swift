@@ -9,7 +9,7 @@ import Foundation
 /// Unix ドメインソケットで待ち受けるエンジンのサーバー(Linux．macOS では試すときだけ使う)．
 /// つないできたのが同じユーザーのプロセスのときだけ話す(Windows の「同じセッション」に当たる．docs/dev/SECURITY-MODEL.md)
 public enum EngineSocketServer {
-    /// candidateWindowPath は候補ウィンドウの実行ファイル．その接続からだけ手書きの窓で選んだ文字を受ける
+    /// candidateWindowPath は候補ウィンドウの実行ファイル．その接続からだけ手書きのウィンドウで選んだ文字を受ける
     public static func start(listener: UnixSocketListener, service: EngineService, candidateWindowPath: String?) {
         let thread = Thread {
             while true {

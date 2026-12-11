@@ -49,7 +49,7 @@ const WM_INBOX: u32 = WM_APP + 1;
 const BASE_DPI: f32 = 96.0;
 /// 読み上げの種類の名前．同じ名前の読み上げは新しいものが前のものを置き換える
 const ANNOUNCEMENT_ID: &str = "hajime.candidate";
-/// 押しても受けず，下の窓に通す窓の印(GWLP_USERDATA)
+/// 押しても受けず，下のウィンドウに通すウィンドウの印(GWLP_USERDATA)
 const CLICK_THROUGH: isize = 1;
 
 /// 時計の種類
@@ -59,11 +59,11 @@ pub enum Timer {
     Mode = 1,
     /// フェード(出し始めの濃さ・モード表示を消す)の 1 コマ
     Fade = 2,
-    /// 窓の大きさの動きと，あとから届いた中身の重ね変わりの 1 コマ
+    /// ウィンドウの大きさの動きと，あとから届いた中身の重ね変わりの 1 コマ
     Motion = 3,
     /// 押し続けて出すキーの案内のために，修飾キーの状態を読む 1 コマ(案内を押し続けて出す分岐図を出しているあいだだけ)
     Hold = 4,
-    /// 入力中の読みの窓を出す・消すときの濃さの 1 コマ
+    /// 入力中の読みのウィンドウを出す・消すときの濃さの 1 コマ
     Reading = 5,
 }
 
@@ -87,7 +87,7 @@ struct Callbacks {
     inbox: fn(),
     timer: fn(Timer),
     paint: fn(),
-    /// 窓の中を押した(窓の中のピクセルの座標)
+    /// ウィンドウの中を押した(ウィンドウの中のピクセルの座標)
     click: fn(i32, i32),
     /// OS の外観やアニメーション効果の設定が変わった
     settings: fn(),
@@ -111,7 +111,7 @@ pub fn set_callbacks(
     });
 }
 
-/// 窓の種類の名前(ウィンドウクラス)
+/// ウィンドウの種類の名前(ウィンドウクラス)
 pub type Class = PCWSTR;
 
 pub mod class {
@@ -129,18 +129,18 @@ pub mod class {
 pub struct Window {
     hwnd: HWND,
     target: Option<ID2D1HwndRenderTarget>,
-    /// 出している窓を入力位置の上と下のどちらに置いたか．出しているあいだは同じ側に置き続ける
-    /// (打つたびに窓が上下に跳ねないように．macOS の PanelPlacement と同じ)
+    /// 出しているウィンドウを入力位置の上と下のどちらに置いたか．出しているあいだは同じ側に置き続ける
+    /// (打つたびにウィンドウが上下に跳ねないように．macOS の PanelPlacement と同じ)
     side: std::cell::Cell<Option<Side>>,
-    /// 候補を選んでいるときに置いた窓．続けて選んでいるあいだは，候補が並び始める辺をこの窓から動かさない
+    /// 候補を選んでいるときに置いたウィンドウ．続けて選んでいるあいだは，候補が並び始める辺をこのウィンドウから動かさない
     held: std::cell::Cell<Option<Placed>>,
     /// 最後に DWM に書いた背景と角と枠線(backdrop・dark・枠線の色)と，書いたときの OS の設定の世代．
     /// どれも同じなら書き直さない(OS の設定が変わったら書き直す)
     chrome: std::cell::Cell<Option<(bool, bool, COLORREF, u64)>>,
-    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補の窓の横に置くのと，読みの窓をほかの窓に重ねずに置くのに使う
+    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補のウィンドウの横に置くのと，読みのウィンドウをほかのウィンドウに重ねずに置くのに使う
     body: std::cell::Cell<Option<Edges>>,
-    /// 最後に SetWindowPos で出した窓の位置と大きさ(画面のピクセル)．隠したら None．
-    /// 同じ位置と大きさで出しているあいだは置き直さない(置き直すたびに DWM が窓を合成し直し，ちらつくため)
+    /// 最後に SetWindowPos で出したウィンドウの位置と大きさ(画面のピクセル)．隠したら None．
+    /// 同じ位置と大きさで出しているあいだは置き直さない(置き直すたびに DWM がウィンドウを合成し直し，ちらつくため)
     shown: std::cell::Cell<Option<RECT>>,
 }
 
@@ -150,7 +150,7 @@ pub struct Notifier {
 
 impl Notifier {
     pub fn notify(&self) {
-        // SAFETY: 窓が無くなっていれば PostMessageW が失敗を返すだけ
+        // SAFETY: ウィンドウが無くなっていれば PostMessageW が失敗を返すだけ
         let _ = unsafe {
             PostMessageW(
                 Some(HWND(self.hwnd as *mut _)),
@@ -215,7 +215,7 @@ fn colorref(color: Color) -> COLORREF {
 }
 
 impl Window {
-    /// class は窓の種類の名前．shadow なら OS が窓の影を付ける(すりガラスの背景の窓)
+    /// class はウィンドウの種類の名前．shadow なら OS がウィンドウの影を付ける(すりガラスの背景のウィンドウ)
     pub fn create(class: Class, shadow: bool) -> Result<Self> {
         // SAFETY: 自分のプロセスのモジュール
         let instance = unsafe { GetModuleHandleW(None)? };
@@ -229,14 +229,14 @@ impl Window {
             lpfnWndProc: Some(procedure),
             hInstance: instance.into(),
             lpszClassName: class,
-            // 矢印にする．決めないと窓の上で前のカーソル(読み込み中の形など)が残る
+            // 矢印にする．決めないとウィンドウの上で前のカーソル(読み込み中の形など)が残る
             // SAFETY: OS の標準のカーソルを読むだけ
             hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
             ..Default::default()
         };
         // SAFETY: description は有効な WNDCLASSEXW
         unsafe { RegisterClassExW(&description) };
-        // SAFETY: 登録した窓の種類で作る
+        // SAFETY: 登録したウィンドウの種類で作る
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
@@ -253,14 +253,14 @@ impl Window {
                 None,
             )?
         };
-        // 窓の全体を DWM の合成に任せ，描かなかったところ(角丸の外・影の外)を透けさせる
+        // ウィンドウの全体を DWM の合成に任せ，描かなかったところ(角丸の外・影の外)を透けさせる
         let margins = MARGINS {
             cxLeftWidth: -1,
             cxRightWidth: -1,
             cyTopHeight: -1,
             cyBottomHeight: -1,
         };
-        // SAFETY: hwnd は作ったばかりの窓
+        // SAFETY: hwnd は作ったばかりのウィンドウ
         let _ = unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) };
         Ok(Self {
             hwnd,
@@ -280,7 +280,7 @@ impl Window {
     }
 
     pub fn scale(&self) -> f32 {
-        // SAFETY: hwnd はこの窓
+        // SAFETY: hwnd はこのウィンドウ
         let dpi = unsafe { GetDpiForWindow(self.hwnd) };
         if dpi == 0 {
             1.0
@@ -300,7 +300,7 @@ impl Window {
         supported
     }
 
-    /// 窓の背景と角と枠線．backdrop なら背景をすりガラスにして角を OS の丸みで丸め，枠線を border の色で OS に描かせる．
+    /// ウィンドウの背景と角と枠線．backdrop なら背景をすりガラスにして角を OS の丸みで丸め，枠線を border の色で OS に描かせる．
     /// そうでなければ OS は何も描かず，角丸の形も影も中身の側(scene)が描く
     pub fn set_chrome(&self, backdrop: bool, dark: bool, border: Color) {
         // 打つたびやアニメーションのコマごとに同じ値を DWM に書き直さない
@@ -336,7 +336,7 @@ impl Window {
     }
 
     pub fn start_timer(&self, timer: Timer, milliseconds: u32) {
-        // SAFETY: hwnd はこの窓
+        // SAFETY: hwnd はこのウィンドウ
         unsafe {
             let _ = KillTimer(Some(self.hwnd), timer as usize);
             SetTimer(Some(self.hwnd), timer as usize, milliseconds.max(1), None);
@@ -344,24 +344,24 @@ impl Window {
     }
 
     pub fn stop_timer(&self, timer: Timer) {
-        // SAFETY: hwnd はこの窓
+        // SAFETY: hwnd はこのウィンドウ
         let _ = unsafe { KillTimer(Some(self.hwnd), timer as usize) };
     }
 
-    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す．予測の窓と読みの窓に使う(押した位置を候補の窓のものと取り違えないため)
+    /// このウィンドウを押しても受けず，下のウィンドウ(入力先のアプリ)に通す．予測のウィンドウと読みのウィンドウに使う(押した位置を候補のウィンドウのものと取り違えないため)
     pub fn pass_clicks_through(&self) {
-        // SAFETY: hwnd はこの窓．窓の利用者用の値に印を書くだけ
+        // SAFETY: hwnd はこのウィンドウ．ウィンドウの利用者用の値に印を書くだけ
         unsafe { SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, CLICK_THROUGH) };
     }
 
-    /// 窓を入力位置の上に置いているか(出していない・下に置いているなら false)．予測の窓を候補の窓に重ねずに置くのに使う
+    /// ウィンドウを入力位置の上に置いているか(出していない・下に置いているなら false)．予測のウィンドウを候補のウィンドウに重ねずに置くのに使う
     pub fn is_placed_above(&self) -> bool {
         self.side.get() == Some(Side::Above)
     }
 
-    /// 本体(scene.body)を anchor(組み立て中の文字)の右端のすぐ右に，縦の中央をそろえて置く．予測の窓に使う．
-    /// gap は組み立て中の文字とのあいだ(論理ピクセル)．候補の窓の側(candidates_above なら上，ほかは下)へは，
-    /// 行と候補の窓のあいだ(candidate_gap)までしか出さない．画面の右に入らなければ，組み立て中の文字に重ねず行の外に置く(beside)
+    /// 本体(scene.body)を anchor(組み立て中の文字)の右端のすぐ右に，縦の中央をそろえて置く．予測のウィンドウに使う．
+    /// gap は組み立て中の文字とのあいだ(論理ピクセル)．候補のウィンドウの側(candidates_above なら上，ほかは下)へは，
+    /// 行と候補のウィンドウのあいだ(candidate_gap)までしか出さない．画面の右に入らなければ，組み立て中の文字に重ねず行の外に置く(beside)
     pub fn place_beside(
         &self,
         anchor: &Rect,
@@ -401,9 +401,9 @@ impl Window {
         );
     }
 
-    /// 本体(scene.body)を line(組み立て中の文字の行)のすぐ上に，左をそろえて置く．入力中の読みの窓に使う．
-    /// gap は行やほかの窓とのあいだ(論理ピクセル)．occupied は出しているほかの窓の本体(画面のピクセル)で，それらと行には重ねない．
-    /// 上がふさがっていれば下など，空いている所に置く(clear_of)．どこにも置けなければ窓を隠して false を返す
+    /// 本体(scene.body)を line(組み立て中の文字の行)のすぐ上に，左をそろえて置く．入力中の読みのウィンドウに使う．
+    /// gap は行やほかのウィンドウとのあいだ(論理ピクセル)．occupied は出しているほかのウィンドウの本体(画面のピクセル)で，それらと行には重ねない．
+    /// 上がふさがっていれば下など，空いている所に置く(clear_of)．どこにも置けなければウィンドウを隠して false を返す
     pub fn place_clear(&self, line: &Rect, scene: &Scene, gap: f32, occupied: &[Edges]) -> bool {
         let scale = self.scale();
         let line_rect = Edges::of_anchor(line);
@@ -435,14 +435,14 @@ impl Window {
         true
     }
 
-    /// 最後に置いた本体の枠(画面のピクセル)．出していなければ None．読みの窓をほかの窓に重ねずに置くのに使う
+    /// 最後に置いた本体の枠(画面のピクセル)．出していなければ None．読みのウィンドウをほかのウィンドウに重ねずに置くのに使う
     pub fn body(&self) -> Option<Edges> {
         self.body.get()
     }
 
     /// 本体(scene.body)を入力位置の下(入らなければ上)に置く．影や余白はそのまわりにはみ出す．
-    /// holds なら，前も選んでいたときに置いた窓から候補が並び始める辺(上と左)を動かさない(position)．
-    /// 窓を置き直した(一番手前に出し直した)なら true
+    /// holds なら，前も選んでいたときに置いたウィンドウから候補が並び始める辺(上と左)を動かさない(position)．
+    /// ウィンドウを置き直した(一番手前に出し直した)なら true
     pub fn place(&self, anchor: &Rect, scene: &Scene, gap: i32, holds: bool) -> bool {
         let scale = self.scale();
         let anchor_rect = Edges::of_anchor(anchor);
@@ -481,7 +481,7 @@ impl Window {
 
     /// ナレーターに text を読み上げてもらう．前の読み上げを打ち切り，今の選択を読む
     pub fn announce(&self, text: &str) {
-        // SAFETY: hwnd はこの窓．OS が窓に対応する UI オートメーションの要素を返す
+        // SAFETY: hwnd はこのウィンドウ．OS がウィンドウに対応する UI オートメーションの要素を返す
         let Ok(provider) = (unsafe { UiaHostProviderFromHwnd(self.hwnd) }) else {
             return;
         };
@@ -504,7 +504,7 @@ impl Window {
     }
 
     /// 本体(scene.body)の左上を画面の (x, y)(ピクセル)に置いて出す．語の意味の吹き出しに使う．
-    /// scale は (x, y) を決めた拡大率(候補の窓の拡大率)．この窓の拡大率は，隠れているあいだ前にいた画面のままのことがあるので使わない
+    /// scale は (x, y) を決めた拡大率(候補のウィンドウの拡大率)．このウィンドウの拡大率は，隠れているあいだ前にいた画面のままのことがあるので使わない
     pub fn place_at(&self, x: i32, y: i32, scene: &Scene, scale: f32) {
         let pixels = |value: f32| (value * scale).round() as i32;
         self.body.set(Some(Edges {
@@ -521,12 +521,12 @@ impl Window {
         );
     }
 
-    /// 出している窓を最前面に付け直す．位置・大きさ・中身は変えず，描き直さない(隠している窓は出さない)
+    /// 出しているウィンドウを最前面に付け直す．位置・大きさ・中身は変えず，描き直さない(隠しているウィンドウは出さない)
     pub fn raise(&self) {
         if self.shown.get().is_none() {
             return;
         }
-        // SAFETY: hwnd はこの窓
+        // SAFETY: hwnd はこのウィンドウ
         let _ = unsafe {
             SetWindowPos(
                 self.hwnd,
@@ -540,7 +540,7 @@ impl Window {
         };
     }
 
-    /// 窓を (x, y) に width × height で出す(画面のピクセル)．前と同じ位置と大きさで出していれば何もしない．
+    /// ウィンドウを (x, y) に width × height で出す(画面のピクセル)．前と同じ位置と大きさで出していれば何もしない．
     /// 置き直した(SetWindowPos で一番手前に出した)なら true
     fn show_at(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
         let rect = RECT {
@@ -553,7 +553,7 @@ impl Window {
             return false;
         }
         self.shown.set(Some(rect));
-        // SAFETY: hwnd はこの窓
+        // SAFETY: hwnd はこのウィンドウ
         let _ = unsafe {
             SetWindowPos(
                 self.hwnd,
@@ -573,7 +573,7 @@ impl Window {
         self.held.set(None);
         self.body.set(None);
         self.shown.set(None);
-        // SAFETY: hwnd はこの窓
+        // SAFETY: hwnd はこのウィンドウ
         let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
     }
 
@@ -585,7 +585,7 @@ impl Window {
     ) -> Result<ID2D1HwndRenderTarget> {
         let size = D2D_SIZE_U { width, height };
         if let Some(target) = &self.target {
-            // SAFETY: target はこの窓の描き先
+            // SAFETY: target はこのウィンドウの描き先
             unsafe { target.Resize(&size)? };
             return Ok(target.clone());
         }
@@ -603,8 +603,8 @@ impl Window {
                 &D2D1_HWND_RENDER_TARGET_PROPERTIES {
                     hwnd: self.hwnd,
                     pixelSize: size,
-                    // 画面の更新を待たずに EndDraw から戻る(打つたびに窓のスレッドが 1 フレーム止まらないように)．
-                    // 窓は DWM が合成するので，待たなくても絵が裂けることはない
+                    // 画面の更新を待たずに EndDraw から戻る(打つたびにウィンドウのスレッドが 1 フレーム止まらないように)．
+                    // ウィンドウは DWM が合成するので，待たなくても絵が裂けることはない
                     presentOptions: D2D1_PRESENT_OPTIONS_IMMEDIATELY,
                 },
             )?
@@ -613,7 +613,7 @@ impl Window {
         Ok(target)
     }
 
-    /// scene をこの窓に描く．opacity は全体の濃さ
+    /// scene をこのウィンドウに描く．opacity は全体の濃さ
     pub fn draw(
         &mut self,
         renderer: &Renderer,
@@ -638,7 +638,7 @@ impl Window {
         let width = ((scene.width * scale).ceil() as u32).max(1);
         let height = ((scene.height * scale).ceil() as u32).max(1);
         let target = self.target(renderer, width, height)?;
-        // SAFETY: target はこの窓の描き先
+        // SAFETY: target はこのウィンドウの描き先
         unsafe {
             target.SetDpi(BASE_DPI * scale, BASE_DPI * scale);
             target.BeginDraw();
@@ -741,12 +741,12 @@ unsafe extern "system" fn procedure(
             None
         }
         WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
-        // 押しても受けない窓(予測の窓)は，押した位置を下の窓に通す
-        // SAFETY: hwnd はこの手続きを持つ窓
+        // 押しても受けないウィンドウ(予測のウィンドウ)は，押した位置を下のウィンドウに通す
+        // SAFETY: hwnd はこの手続きを持つウィンドウ
         WM_NCHITTEST if unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } == CLICK_THROUGH => {
             Some(LRESULT(HTTRANSPARENT as isize))
         }
-        // 候補を押して選ぶ．窓は前に出ない(WM_MOUSEACTIVATE で MA_NOACTIVATE)ので，入力先のアプリはフォーカスを持ったまま
+        // 候補を押して選ぶ．ウィンドウは前に出ない(WM_MOUSEACTIVATE で MA_NOACTIVATE)ので，入力先のアプリはフォーカスを持ったまま
         WM_LBUTTONDOWN => {
             let x = (lparam.0 & 0xFFFF) as u16 as i16 as i32;
             let y = ((lparam.0 >> 16) & 0xFFFF) as u16 as i16 as i32;

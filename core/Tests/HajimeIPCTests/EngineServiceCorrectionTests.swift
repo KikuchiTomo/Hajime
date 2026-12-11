@@ -115,7 +115,7 @@ struct EngineServiceCorrectionTests {
         let (id, session) = try open()
         type("youdesu", session, id)
         let space = press(.space, session, id)
-        // 訂正を待たずに変換を出す(候補が遅れて出ない)．文節の長さの下見などは，すぐ来てもらう wake で足す
+        // 訂正を待たずに変換を出す(候補が遅れて出ない)．文節の長さの先読みなどは，すぐ来てもらう wake で足す
         #expect(Self.composition(space) == "様です")
         #expect(Self.wakeAfter(space) == EngineService.followUpPollMilliseconds)
         var followed = wake(session, id)
@@ -133,7 +133,7 @@ struct EngineServiceCorrectionTests {
         let (id, session) = try test.open()
         test.type("youdesu", session, id)
         #expect(Self.composition(test.press(.space, session, id)) == "様です")
-        // 変換を出したあとの並べ替えや下見(followUps)を先に済ませる
+        // 変換を出したあとの並べ替えや先読み(followUps)を先に済ませる
         var early = test.wake(session, id)
         while Self.wakeAfter(early) == EngineService.followUpPollMilliseconds { early = test.wake(session, id) }
         #expect(Self.composition(early) == nil)
@@ -154,7 +154,7 @@ struct EngineServiceCorrectionTests {
         let (id, session) = try test.open()
         test.type("youdesu", session, id)
         _ = test.press(.space, session, id)
-        // 変換を出したあとの並べ替えや下見などを先に済ませる(その wake では期限を見ない)
+        // 変換を出したあとの並べ替えや先読みなどを先に済ませる(その wake では期限を見ない)
         var followed = test.wake(session, id)
         while Self.wakeAfter(followed) == EngineService.followUpPollMilliseconds { followed = test.wake(session, id) }
         #expect(Self.wakeAfter(followed) == EngineService.correctionPollMilliseconds)

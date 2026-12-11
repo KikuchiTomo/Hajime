@@ -66,7 +66,7 @@ jobs:
           path: shots
           if-no-files-found: ignore
 
-  # Wayland の入力欄に，候補ウィンドウと同じ絵の入力位置の窓が出ることを確かめる(Debian 13 の sway)
+  # Wayland の入力欄に，候補ウィンドウと同じ絵の入力位置のウィンドウが出ることを確かめる(Debian 13 の sway)
   verify-wayland-linux:
     needs: package-linux
     runs-on: ubuntu-24.04

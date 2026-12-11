@@ -1472,7 +1472,7 @@ pub mod windows {
     pub const PROBLEM_MARK: &str = "⚠ ";
     /// Jinen モデルを「自動」にしたときに，エンジンが決めた結果を添える名前の頭(「自動(small)」．macOS の UIStrings.Settings.label(for:automaticResult:))
     pub const JINEN_AUTOMATIC_WITH: &str = "自動";
-    /// パレットで使った文字の記録を消したときの知らせ(macOS は消す前に確かめる窓を出す)
+    /// パレットで使った文字の記録を消したときの知らせ(macOS は消す前に確かめるウィンドウを出す)
     pub const PALETTE_HISTORY_CLEARED: &str = "使用履歴を消去しました";
     /// 製品の名前(情報のページの見出し．macOS は Bundle の名前を出す)
     pub const APP_NAME: &str = "Hajime IME";
@@ -1508,13 +1508,13 @@ pub mod windows {
     /// (更新のあと，エンジンが前のバージョンのまま動いている)．追加と読み直しのボタンの代わりに出す
     pub const LINKED_NEEDS_ENGINE_UPDATE: &str =
         "この機能を使うには、変換エンジンの更新が必要です。サインインし直してください";
-    /// コマンドの行き先のファイルを選ぶ窓の種類の名前
+    /// コマンドの行き先のファイルを選ぶウィンドウの種類の名前
     pub const ALL_FILES: &str = "すべてのファイル";
     /// 除外設定のアプリの打つ欄の案内(macOS はアプリを選んで足すだけ．Windows は実行ファイルの名前でも足せる)
     pub const APP_EXECUTABLE_PROMPT: &str = "実行ファイル名";
     /// 選んだ記号の決まりを有効・無効にするボタン(macOS は行ごとのオン・オフ)
     pub const TOGGLE_ENABLED: &str = "有効・無効の切り替え";
-    /// ファイルを選ぶ窓の種類の名前(macOS は種類を名前で出さない)
+    /// ファイルを選ぶウィンドウの種類の名前(macOS は種類を名前で出さない)
     pub const JSON_FILES: &str = "JSON ファイル";
     pub const TEXT_FILES: &str = "テキストファイル";
     pub const CSV_FILES: &str = "CSV ファイル";

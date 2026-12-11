@@ -63,7 +63,7 @@ pub fn after(milliseconds: u32, action: impl FnOnce() + 'static) {
 }
 
 thread_local! {
-    /// set_stylesheet の CSS を持つ口(初めて呼んだときに作り，画面に結び付ける)
+    /// set_stylesheet の CSS を持つオブジェクト(初めて呼んだときに作り，画面に結び付ける)
     static PROVIDER: Cell<*mut sys::GtkCssProvider> = const { Cell::new(std::ptr::null_mut()) };
 }
 
@@ -72,7 +72,7 @@ pub fn set_stylesheet(css: &str) {
     let Ok(length) = isize::try_from(css.len()) else {
         return;
     };
-    // SAFETY: init のあとに UI のスレッドで呼ぶ．作った口は画面が参照を持ち，プロセスが終わるまで使う．
+    // SAFETY: init のあとに UI のスレッドで呼ぶ．作ったオブジェクトは画面が参照を持ち，プロセスが終わるまで使う．
     // css は長さを渡すので NUL で終わらなくてよい．誤りの知らせは受け取らない(NULL)
     unsafe {
         let mut provider = PROVIDER.with(Cell::get);
@@ -166,7 +166,7 @@ pub fn local_time([year, month, day, hour, minute, second]: [u16; 6]) -> Option<
     }
 }
 
-/// プログラムの名前(X11 の窓の種類の名前になる．デスクトップがアイコンと結び付ける)．gtk::init の前に呼ぶ
+/// プログラムの名前(X11 のウィンドウの種類の名前になる．デスクトップがアイコンと結び付ける)．gtk::init の前に呼ぶ
 pub fn set_program_name(name: &str) {
     let Ok(name) = CString::new(name) else { return };
     // SAFETY: name は呼び出しのあいだ有効(GLib が写して持つ)

@@ -140,7 +140,7 @@ struct FeatureScenarioTests {
         #expect(SupplementedConverter(FakeConverter(), settings: FakeSettings(off), calendar: FakeCalendar()).candidates(for: "1＋2＝").isEmpty)
     }
 
-    @Test("R-14: 手書きのキーは設定がオンのときだけ窓を出す")
+    @Test("R-14: 手書きのキーは設定がオンのときだけウィンドウを出す")
     func handwritingKey() {
         let key = KeyEvent(.character("h"), modifiers: [.control, .option])
         let off = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
@@ -154,7 +154,7 @@ struct FeatureScenarioTests {
         #expect(on.handle(key, context: InputContext()).actions == [.showHandwriting])
     }
 
-    @Test("R-14: 手書きの窓で選んだ文字は，組み立て中の読みを先に確定してから入れる")
+    @Test("R-14: 手書きのウィンドウで選んだ文字は，組み立て中の読みを先に確定してから入れる")
     func handwritingInsert() {
         let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
         for character in "ka" { _ = session.handle(KeyEvent(.character(character)), context: InputContext()) }

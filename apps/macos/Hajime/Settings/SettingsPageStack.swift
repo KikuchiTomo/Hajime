@@ -7,7 +7,7 @@ import SwiftUI
 /// macOS の Form(.grouped)は行を必要になるまで作らずに済ませる仕組み(Lazy)を持たない．切り替えのたびにすべての行の部品
 /// (ポップアップやスイッチは AppKit の部品)を作り直し，1 回に 40〜470 ms，記号のページは 1.8 秒かかっていた(最適化したビルドで測った値)．
 /// ページごとに別の NSHostingView に入れ，見せないページは isHidden にする．同じ SwiftUI の木に並べると，見せないページも
-/// 切り替えのたびに組み直され(13 ページで 1 回 60〜140 ms)，窓から外すと戻すときに部品を付け直す(1 回 30〜60 ms)ため．
+/// 切り替えのたびに組み直され(13 ページで 1 回 60〜140 ms)，ウィンドウから外すと戻すときに部品を付け直す(1 回 30〜60 ms)ため．
 /// 初めて開くページは，先に「読み込み中」を出してから，次の描画の区切りで組み立てる(押したことがすぐ画面に出るように)．
 /// 組み立ては，上の部分を先に出し，続きを描画の区切りごとに足す(PageBuild)．
 /// 残したページは，そのページに出している設定が変わったときだけ描き直す(ObservedSettings)．ほかのページの設定を変えても描き直さないので，
@@ -74,10 +74,10 @@ struct SettingsPageStack: NSViewRepresentable {
 
         private func build(_ page: SettingsView.Page) {
             guard pages[page] == nil, let makePage else { return }
-            // 窓に見えている範囲までを先に組み立てて出し，見えていない下の部分は描画の区切りごとに足す(PageBuild)
+            // ウィンドウに見えている範囲までを先に組み立てて出し，見えていない下の部分は描画の区切りごとに足す(PageBuild)
             let progress = PageBuild()
             let view = NSHostingView(rootView: makePage(page).environment(progress))
-            // ページの大きさで窓の大きさを変えない
+            // ページの大きさでウィンドウの大きさを変えない
             view.sizingOptions = []
             add(view)
             pages[page] = view
@@ -88,7 +88,7 @@ struct SettingsPageStack: NSViewRepresentable {
             buildRest(progress)
         }
 
-        /// 窓に見えている範囲が埋まるまで，段を続けて組み立てる(見えている所に，行があとから出てこないように)．
+        /// ウィンドウに見えている範囲が埋まるまで，段を続けて組み立てる(見えている所に，行があとから出てこないように)．
         /// ページを送る部品の中身の高さが，見えている高さとページの下の余白を超えたら埋まったとみなす．
         /// 送る部品の無いページ(キー設定)は段に分けていないので，何もしない
         private func fillVisibleArea(of view: NSView, _ progress: PageBuild) {
@@ -142,7 +142,7 @@ struct SettingsPageStack: NSViewRepresentable {
 /// 初めて開くページの組み立ての進み．
 ///
 /// Form(.grouped)は行を見えるまで作らずに済ませる仕組みを持たず，1 行(スイッチやポップアップは AppKit の部品)に 7〜10 ms かかる．
-/// 80 行ある変換のページは，開くのに 0.6 秒かかっていた．ページを 8 行ほどの段(BuiltLater)に分け，窓に見えている範囲を埋める段までを
+/// 80 行ある変換のページは，開くのに 0.6 秒かかっていた．ページを 8 行ほどの段(BuiltLater)に分け，ウィンドウに見えている範囲を埋める段までを
 /// 一度に組み立てて出し(PageStackView.fillVisibleArea)，見えていない下の段は描画の区切りごとに 1 段ずつ足す．
 /// 見えている所の行があとから出てくることはなく，足している間も操作を待たせない．組み立て終えたページは残すので，2 回目からは分けない
 @MainActor @Observable

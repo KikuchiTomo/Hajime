@@ -31,7 +31,7 @@ final class UpdaterDelegate: NSObject, NSApplicationDelegate {
 
 MainActor.assumeIsolated {
     let application = NSApplication.shared
-    // Dock に出さない．窓と警告だけを出す
+    // Dock に出さない．ウィンドウと警告だけを出す
     application.setActivationPolicy(.accessory)
     let updater = Updater(installedVersion: ReleaseVersion(UpdaterIdentity.version), client: UpdateClient(version: UpdaterIdentity.version),
                           verifier: PackageVerifier(), installer: PackageInstaller())

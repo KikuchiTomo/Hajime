@@ -12,8 +12,8 @@
 //! - 表示項目を減らす設定では，畳んだ枝に端へ向けて透かした短い線を出す
 //! - 文節を区切っているとき(⇧↓)は，幹を意味のある切れ目(「問題｜が｜ある」)で分け，切れ目に番号を挟む．枝は出さない
 //!
-//! 窓の幅に上限があるので，枝が右に入らないときは枝を左右に反転して左へ出す．どちらにも入らないときは，入る位置まで寄せて，角を曲げた線で文節とつなぐ．
-//! 幹が窓より長いときは，選んでいる文節が見える位置まで幹を送り，はみ出した側を端へ向けて透かす．
+//! ウィンドウの幅に上限があるので，枝が右に入らないときは枝を左右に反転して左へ出す．どちらにも入らないときは，入る位置まで寄せて，角を曲げた線で文節とつなぐ．
+//! 幹がウィンドウより長いときは，選んでいる文節が見える位置まで幹を送り，はみ出した側を端へ向けて透かす．
 //! 角丸のテーマは丸と丸い角の線，platinum と desk は四角と 1 ドットの線で描く(route)
 
 use super::card_layout::{self, Placement};
@@ -33,7 +33,7 @@ use tokens::size::{branch, branch_map as map, candidate, glass, part, space};
 
 /// テーマごとの寸法
 struct Metrics {
-    /// 窓の端から中身まで
+    /// ウィンドウの端から中身まで
     inset: f32,
     row_height: f32,
     /// 候補の行の背景の上下を縮める量(角丸のテーマ)
@@ -49,7 +49,7 @@ struct Metrics {
     font_size: f32,
     /// 1 ドットあたりのデバイスのピクセル数
     pixel_scale: f32,
-    /// 窓の幅の下限(影を除く)
+    /// ウィンドウの幅の下限(影を除く)
     min_width: f32,
 }
 
@@ -212,7 +212,7 @@ fn below_position(painter: &Painter) -> Placement {
     }
 }
 
-/// 注目している文節で，候補の下に出す幅 width(窓の中身の幅)の語の意味．区切っているあいだと，吹き出しに出す設定では None
+/// 注目している文節で，候補の下に出す幅 width(ウィンドウの中身の幅)の語の意味．区切っているあいだと，吹き出しに出す設定では None
 fn meaning_slot(map: &BranchMap, painter: &Painter, width: f32) -> Option<Slot> {
     let (_, column) = focused(map)?;
     if column.split.is_some() || map.meaning_placement != Some(MeaningPlacement::Below) {
@@ -512,7 +512,7 @@ struct Layout {
     rail_y: f32,
     rail_start: f32,
     rail_end: f32,
-    /// 幹が窓からはみ出している側
+    /// 幹がウィンドウからはみ出している側
     fades_left: bool,
     fades_right: bool,
     focus: Option<usize>,
@@ -583,7 +583,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
     let continues_before = map.continues_before == Some(true);
     let continues_after = map.continues_after == Some(true);
     let more_lead = map::MORE_SIZE * 2.0 + space::GROUP;
-    // 最初の文節の丸に重ねる文節へ移るキーが，丸より左へはみ出す分だけ，幹の始まりを右へ寄せる(前のまとまりへの山形や窓の端に
+    // 最初の文節の丸に重ねる文節へ移るキーが，丸より左へはみ出す分だけ，幹の始まりを右へ寄せる(前のまとまりへの山形やウィンドウの端に
     // キーが詰まらないように)．キーを出していないあいだも同じだけ寄せ，案内を出したときに幹を動かさない
     let key_overhang = map
         .columns
@@ -817,7 +817,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
             }
     };
 
-    // 窓の幅．上限を超える文は，幹を送る
+    // ウィンドウの幅．上限を超える文は，幹を送る
     let focus_center = focus.map_or(metrics.inset, |index| node_x[index] + metrics.stop_offset());
     let boundary_width = painter.placed_hints_width(&hints.boundary);
     let below = map.meaning_placement == Some(MeaningPlacement::Below)
@@ -844,7 +844,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
         });
     // 境目の案内は，文節から上へ伸びる線の右に置く
     let boundary_start = BADGE_OFFSET;
-    // 窓の幅．中身に合わせる設定では，枝が右に入るように広げる．固定の設定(keepsWidth)では幹の幅のままにし(枝そのものが入る幅は取る)，
+    // ウィンドウの幅．中身に合わせる設定では，枝が右に入るように広げる．固定の設定(keepsWidth)では幹の幅のままにし(枝そのものが入る幅は取る)，
     // 右に入らない枝は下で左右に反転する
     let branch_reach = reach.max(kinds_reach).max(boundary_start + boundary_width);
     let branch_width = if map.keeps_width == Some(true) {
@@ -857,7 +857,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
         .max(branch_width)
         .max(notes_width + metrics.inset * 2.0)
         .max(heading_width);
-    // 同じ文節を選んでいるあいだは，候補を移っても窓を狭めない(幅を固定する設定は幹の幅のまま)
+    // 同じ文節を選んでいるあいだは，候補を移ってもウィンドウを狭めない(幅を固定する設定は幹の幅のまま)
     if map.keeps_width != Some(true) {
         width = width.max(metrics.min_width);
     }
@@ -867,7 +867,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
     if width > limit {
         width = limit;
         overflows = true;
-        // 選んでいる文節(とその右の境目のつまみ)が窓の内側に入るだけ送る
+        // 選んでいる文節(とその右の境目のつまみ)がウィンドウの内側に入るだけ送る
         if let Some(index) = focus {
             let (low, high) = (node_x[index], node_x[index] + node_widths[index] + node_gap);
             let visible = limit - metrics.inset * 2.0;
@@ -901,7 +901,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
         focus_x.max(left + reach).min(right - edge)
     }
     .round();
-    // 文字種の枝の向き．右に入れば右，入らなければ左．どちらにも入らなければ，窓の右の端にそろえて置き，文節から上へ伸びる線と T 字でつなぐ
+    // 文字種の枝の向き．右に入れば右，入らなければ左．どちらにも入らなければ，ウィンドウの右の端にそろえて置き，文節から上へ伸びる線と T 字でつなぐ
     // (文字種の並びは，どの向きでも左から右のまま)
     let twig_fits_right = focus_x + kinds_reach <= right;
     let twig_fits_left = focus_x - kinds_reach >= left;
@@ -1129,7 +1129,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
             ));
         }
     }
-    // 候補の下の語の意味: 窓の中身の幅いっぱい
+    // 候補の下の語の意味: ウィンドウの中身の幅いっぱい
     if focus.is_some() {
         if let Some(slot) = meaning_slot(map, painter, right - left) {
             let frame = Frame::new(left, bottom + GAP, slot.width, slot.height);
@@ -1156,7 +1156,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
     result.fades_left = overflows && shift > 0.0;
     result.fades_right = overflows && trunk_right - shift > right;
     let stop_x = |node: &Frame| node.x + metrics.stop_offset();
-    // 前後のまとまりへ続く側は，幹の線を窓の端まで伸ばして山形を付ける
+    // 前後のまとまりへ続く側は，幹の線をウィンドウの端まで伸ばして山形を付ける
     result.rail_start = if result.fades_left || continues_before {
         0.0
     } else {
@@ -1395,7 +1395,7 @@ pub fn branch_map(whole: &BranchMap, look: &Look, measure: &dyn Measure) -> Scen
         avoided.push(trunk_stops[index]);
     }
 
-    // 幹．窓からはみ出す側は，端へ向けて透かす
+    // 幹．ウィンドウからはみ出す側は，端へ向けて透かす
     let start = painter.draws.len();
     {
         let mut solid = Vec::new();
@@ -2518,7 +2518,7 @@ mod tests {
             let shown = meaning_map(ipc::MeaningPlacement::Side);
             let scene = branch_map(&shown, &look, &Fixed);
             assert!(text_frame(&scene, "写真や動画を写す").is_none(), "{name}");
-            // 意味の無い枝の窓と同じ大きさ
+            // 意味の無い枝のウィンドウと同じ大きさ
             let mut plain = shown.clone();
             plain.columns[1].homophone = None;
             let bare = branch_map(&plain, &look, &Fixed);
@@ -3035,7 +3035,7 @@ mod tests {
         assert!(!has(&none, "区切り") && !has(&none, "表形式"));
         assert!(has(&shift, "区切り") && has(&shift, "再入力") && !has(&shift, "表形式"));
         assert!(has(&alt, "表形式") && !has(&alt, "区切り"));
-        // 出しても消しても窓の大きさと候補の位置は変わらない
+        // 出しても消してもウィンドウの大きさと候補の位置は変わらない
         assert_eq!((none.width, none.height), (shift.width, shift.height));
         assert_eq!(
             text_frame(&none, "那珂のです"),

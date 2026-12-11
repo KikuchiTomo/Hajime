@@ -2,11 +2,11 @@
 
 //! 語の意味の吹き出し(R-08．macOS の MeaningBubble と同じ決め方)．
 //!
-//! 候補の窓の外に出す小さな窓で，三角で選んでいる候補の行の縦の真ん中を指す．
-//! - 候補の窓の右に出す．画面の右の端に入らなければ左に出す
-//! - 縦は，吹き出しの上の端を候補の窓の上の端にそろえ，三角だけを動かして行を指す(候補を移っても吹き出しは動かない)．
+//! 候補のウィンドウの外に出す小さなウィンドウで，三角で選んでいる候補の行の縦の真ん中を指す．
+//! - 候補のウィンドウの右に出す．画面の右の端に入らなければ左に出す
+//! - 縦は，吹き出しの上の端を候補のウィンドウの上の端にそろえ，三角だけを動かして行を指す(候補を移っても吹き出しは動かない)．
 //!   三角が行に届かないときだけ，届くところまで下げる．画面の上下の端からはみ出さないように寄せる
-//! - 背景・枠線・角の丸みは候補の窓と同じ決まりにし，枠線は三角まで途切れずにつなぐ
+//! - 背景・枠線・角の丸みは候補のウィンドウと同じ決まりにし，枠線は三角まで途切れずにつなぐ
 //! - 中身は語の意味の配置(card_layout)をそのまま使う．アクセントの色は使わない
 //!
 //! 座標は下が y の正
@@ -18,7 +18,7 @@ use super::{Color, Draw, Figure, Frame, Look, Measure, Point, Scene, Segment};
 use ipc::HomophoneNote;
 use tokens::size::{bubble, glass, part};
 
-/// 吹き出しを候補の窓のどちら側に出すか
+/// 吹き出しを候補のウィンドウのどちら側に出すか
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Right,
@@ -34,7 +34,7 @@ pub struct Metrics {
     pub radius: f32,
     pub pointer_length: f32,
     pub pointer_width: f32,
-    /// 候補の窓の枠線と三角の頂点のあいだ
+    /// 候補のウィンドウの枠線と三角の頂点のあいだ
     pub gap: f32,
     /// 画面の端に寄せたときの，吹き出しの端と画面の端のあいだ
     pub screen_margin: f32,
@@ -55,24 +55,24 @@ impl Metrics {
     }
 }
 
-/// 吹き出しの窓の置き方
+/// 吹き出しのウィンドウの置き方
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placement {
     pub side: Side,
-    /// 窓(本体と三角)の枠．画面の座標
+    /// ウィンドウ(本体と三角)の枠．画面の座標
     pub window: Frame,
-    /// 本体の枠．窓の中の座標
+    /// 本体の枠．ウィンドウの中の座標
     pub body: Frame,
-    /// 三角の頂点の y．窓の中の座標
+    /// 三角の頂点の y．ウィンドウの中の座標
     pub pointer_y: f32,
 }
 
-/// 吹き出しの窓の置き方を決める(core の MeaningBubbleLayout と同じ決め方)．
+/// 吹き出しのウィンドウの置き方を決める(core の MeaningBubbleLayout と同じ決め方)．
 /// 三角の頂点は選んでいる行 row の右の端から gap(inline)の所に置き，行の縦の真ん中を指す．
-/// 候補の窓 window の空いている所に重ねてよいが，obstacles(ほかの候補・幹の文節・足元の案内・入力中の文字)は覆わない．
-/// 覆ってしまう物があれば上か下へ寄せ，行の横に置けなければ候補の窓の右の外，それも無理なら窓の左の外に置く．
-/// 上の端は候補の窓の上の端にそろえ，三角が行に届かないときだけ下げる．
-/// どれにも入らなければ(画面の端の近くの幅の広い窓など)，inside があれば窓の中の，選んでいる行の文字のすぐ右に置く．
+/// 候補のウィンドウ window の空いている所に重ねてよいが，obstacles(ほかの候補・幹の文節・足元の案内・入力中の文字)は覆わない．
+/// 覆ってしまう物があれば上か下へ寄せ，行の横に置けなければ候補のウィンドウの右の外，それも無理ならウィンドウの左の外に置く．
+/// 上の端は候補のウィンドウの上の端にそろえ，三角が行に届かないときだけ下げる．
+/// どれにも入らなければ(画面の端の近くの幅の広いウィンドウなど)，inside があればウィンドウの中の，選んでいる行の文字のすぐ右に置く．
 /// このときは行の背景ではなく文字の範囲で覆わない物を見る(Inside)．
 /// size は本体の大きさ，screen は画面の使える範囲(どれも画面の座標)
 pub fn place(
@@ -91,9 +91,9 @@ pub fn place(
     let target = row.mid_y();
     let half = metrics.pointer_width / 2.0;
     let (lowest, highest) = (metrics.radius + half, height - metrics.radius - half);
-    // 上の端は候補の窓の上の端．三角が行に届かなければ，届くところまで下げる
+    // 上の端は候補のウィンドウの上の端．三角が行に届かなければ，届くところまで下げる
     let preferred_y = window.y.max(target - highest);
-    // 窓の左の端を x に置いたときの縦の位置と三角の位置．覆う物があれば上か下へ寄せる．置けなければ None．
+    // ウィンドウの左の端を x に置いたときの縦の位置と三角の位置．覆う物があれば上か下へ寄せる．置けなければ None．
     // 吹き出しの上の端は floor より上に出さない
     let vertical = |x: f32, floor: f32, obstacles: &[Frame]| -> Option<(f32, f32)> {
         if x < screen.x || x + window_width > screen.max_x() {
@@ -101,7 +101,7 @@ pub fn place(
         }
         let (mut top, mut bottom) = (screen.y.max(floor), screen.max_y());
         // floor より上にある物(入力中の文字の行など)は，floor で止めるだけで覆わないので見ない．
-        // 見ると，窓と入力中の文字のあいだが gap より狭いときに，吹き出しだけが窓の上の端より下がる
+        // 見ると，ウィンドウと入力中の文字のあいだが gap より狭いときに，吹き出しだけがウィンドウの上の端より下がる
         for obstacle in obstacles.iter().filter(|obstacle| {
             obstacle.x < x + window_width && x < obstacle.max_x() && obstacle.max_y() > floor
         }) {
@@ -125,9 +125,9 @@ pub fn place(
     let beside_row = (Side::Right, row.max_x() + metrics.gap);
     let outside_right = (Side::Right, window.max_x() + metrics.gap);
     let outside_left = (Side::Left, window.x - metrics.gap - window_width);
-    // まず窓の上の端より上に出さない置き方を探し，無ければ(窓が入力位置の上にあって吹き出しが窓より高いときなど)
-    // 入力中の文字やほかの候補を覆わないように，窓の上の端より上に出してよい置き方を探す
-    // 窓の外に置けなければ，窓の中の行の文字のすぐ右(文字の範囲で覆わない物を見る)
+    // まずウィンドウの上の端より上に出さない置き方を探し，無ければ(ウィンドウが入力位置の上にあって吹き出しがウィンドウより高いときなど)
+    // 入力中の文字やほかの候補を覆わないように，ウィンドウの上の端より上に出してよい置き方を探す
+    // ウィンドウの外に置けなければ，ウィンドウの中の行の文字のすぐ右(文字の範囲で覆わない物を見る)
     let mut choices = vec![
         (beside_row.0, beside_row.1, obstacles),
         (outside_right.0, outside_right.1, obstacles),
@@ -145,7 +145,7 @@ pub fn place(
             vertical(x, floor, obstacles).map(|(y, pointer)| (side, x, y, pointer))
         })
     });
-    // どこにも置けなければ，候補の窓の右の外に置いて画面の中へ寄せる(三角は角の丸みにかけない範囲で行を指す)
+    // どこにも置けなければ，候補のウィンドウの右の外に置いて画面の中へ寄せる(三角は角の丸みにかけない範囲で行を指す)
     let (side, x, y, pointer) = found.unwrap_or_else(|| {
         let x = outside_right
             .1
@@ -166,7 +166,7 @@ pub fn place(
     }
 }
 
-/// 窓の中に置くときに使う，選んでいる行の文字の範囲と，文字の範囲で見た覆わない物(どれも画面の座標)
+/// ウィンドウの中に置くときに使う，選んでいる行の文字の範囲と，文字の範囲で見た覆わない物(どれも画面の座標)
 #[derive(Debug, Clone, PartialEq)]
 pub struct Inside {
     /// 選んでいる候補の行の，番号から文字の終わりまで
@@ -272,7 +272,7 @@ pub fn bubble(
     }
 }
 
-/// 一覧で吹き出しに出す語の意味と同音語のタグの語，三角で指す行(候補の窓の場面の座標)．
+/// 一覧で吹き出しに出す語の意味と同音語のタグの語，三角で指す行(候補のウィンドウの場面の座標)．
 /// 候補の右(吹き出し)に出す設定で，候補を選んでいて意味があるときだけ
 pub fn for_list<'a>(
     list: &'a ipc::CandidateList,
@@ -320,9 +320,9 @@ fn target_row(scene: &Scene, target: &ipc::PointerTarget) -> Option<Frame> {
         .map(|hit| hit.frame)
 }
 
-/// 置き方の決まった吹き出しの窓を描く．背景と枠線は候補の窓と同じ色で，三角まで 1 本の線で枠線を引く．
-/// 角丸のテーマは，候補の窓(scene::surround)と同じぼかした影を本体の下に付け，そのぶん窓のまわりを空ける．
-/// 返す場面の body が吹き出し(本体と三角)の枠なので，窓は placement.window の左上から body の分だけずらして置く
+/// 置き方の決まった吹き出しのウィンドウを描く．背景と枠線は候補のウィンドウと同じ色で，三角まで 1 本の線で枠線を引く．
+/// 角丸のテーマは，候補のウィンドウ(scene::surround)と同じぼかした影を本体の下に付け，そのぶんウィンドウのまわりを空ける．
+/// 返す場面の body が吹き出し(本体と三角)の枠なので，ウィンドウは placement.window の左上から body の分だけずらして置く
 pub fn bubble_scene(
     bubble: &Bubble,
     placement: &Placement,
@@ -375,7 +375,7 @@ pub fn bubble_scene(
     scene
 }
 
-/// 候補の窓の場面 window の横に，row(window の座標)を指す吹き出しを並べた 1 つの場面(画像への書き出しに使う．
+/// 候補のウィンドウの場面 window の横に，row(window の座標)を指す吹き出しを並べた 1 つの場面(画像への書き出しに使う．
 /// 画面は十分に広いとみなして右に出す)
 pub fn beside(
     window: Scene,
@@ -396,8 +396,8 @@ pub fn beside(
     }
 }
 
-/// beside と同じ絵で，候補の窓の本体(body)・押せる範囲・枝の向きを残した場面．
-/// 吹き出しを別の窓に出せないとき(Wayland の入力位置の窓)に，候補の窓と吹き出しを 1 枚の絵にして出すのに使う．
+/// beside と同じ絵で，候補のウィンドウの本体(body)・押せる範囲・枝の向きを残した場面．
+/// 吹き出しを別のウィンドウに出せないとき(Wayland の入力位置のウィンドウ)に，候補のウィンドウと吹き出しを 1 枚の絵にして出すのに使う．
 /// at があれば，吹き出しを決まりの場所ではなくそこ(window の場面の座標)に置く(選んでいる候補に付いて滑らせる途中)．
 /// 返すのは場面と，吹き出しの決まりの場所
 pub fn attach(
@@ -424,7 +424,7 @@ pub fn attach(
     let (left, top) = at.unwrap_or(target);
     let x = left - drawn.body.x;
     let y = top - drawn.body.y;
-    // 吹き出しが窓の上にはみ出すときは，全体を下へずらす
+    // 吹き出しがウィンドウの上にはみ出すときは，全体を下へずらす
     let shift = (-y).max(0.0);
     let mut draws: Vec<Draw> = window
         .draws
@@ -483,10 +483,10 @@ mod tests {
         height: 800.0,
     };
 
-    /// 窓・選んでいる行・覆わない物
+    /// ウィンドウ・選んでいる行・覆わない物
     type Setup = (Frame, Frame, Vec<Frame>);
 
-    /// 一覧の窓(幅 300)．行の背景は窓の左右の余白 12 の内側
+    /// 一覧のウィンドウ(幅 300)．行の背景はウィンドウの左右の余白 12 の内側
     fn list(x: f32, y: f32, selected: usize) -> Setup {
         let window = Frame::new(x, y, 300.0, 200.0);
         let rows: Vec<Frame> = (0..4)
@@ -501,7 +501,7 @@ mod tests {
         (window, rows[selected], obstacles)
     }
 
-    /// 足元の案内が長くて横に広い分岐図の窓(幅 800)．枝の行は左に寄り，足元は窓の幅いっぱい
+    /// 足元の案内が長くて横に広い分岐図のウィンドウ(幅 800)．枝の行は左に寄り，足元はウィンドウの幅いっぱい
     fn wide_branch(selected: usize) -> Setup {
         let window = Frame::new(100.0, 100.0, 800.0, 220.0);
         let rows: Vec<Frame> = (0..4)
@@ -621,7 +621,7 @@ mod tests {
         for obstacle in &inside.obstacles {
             assert!(!intersects(body(&placement), *obstacle), "{obstacle:?}");
         }
-        // 窓の中に置かない場面(分岐図など)では，今までどおり画面の中へ寄せる
+        // ウィンドウの中に置かない場面(分岐図など)では，今までどおり画面の中へ寄せる
         let fallback = place(
             rows[selected],
             window,
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn 画面の下に入らなければ上へ寄せ_画面の端とのあいだを空ける() {
-        // 窓の上の端にそろえると画面の下に入らない
+        // ウィンドウの上の端にそろえると画面の下に入らない
         let setup = list(100.0, 650.0, 3);
         let placement = placed(&setup, (288.0, 160.0), SCREEN);
         assert!(placement.window.max_y() <= SCREEN.max_y() - METRICS.screen_margin);
@@ -682,7 +682,7 @@ mod tests {
 
     #[test]
     fn 入力中の文字の行が窓のすぐ上にあっても吹き出しの上の端は窓の上の端にそろう() {
-        // 入力位置と候補の窓のあいだは ANCHOR_GAP の 2(gap の 4 より狭い)
+        // 入力位置と候補のウィンドウのあいだは ANCHOR_GAP の 2(gap の 4 より狭い)
         let mut setup = list(100.0, 100.0, 1);
         setup.2.push(Frame::new(0.0, 80.0, 1200.0, 18.0));
         let placement = placed(&setup, (288.0, 160.0), SCREEN);
@@ -718,7 +718,7 @@ mod tests {
     #[test]
     fn 窓が入力位置の上にあって吹き出しが窓より高いときは入力中の文字を覆わない() {
         let mut setup = list(100.0, 500.0, 1);
-        // 入力中の文字の行は窓の下(あいだ 2)
+        // 入力中の文字の行はウィンドウの下(あいだ 2)
         let caret = Frame::new(0.0, 702.0, 1200.0, 18.0);
         setup.2.push(caret);
         let placement = placed(&setup, (288.0, 260.0), SCREEN);

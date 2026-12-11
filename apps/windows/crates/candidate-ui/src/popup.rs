@@ -1,16 +1,16 @@
 #![forbid(unsafe_code)]
 
-//! 候補ウィンドウと同じ絵(候補の一覧・分岐図・案内・モード表示)を，窓を持たずに画素に描く．
+//! 候補ウィンドウと同じ絵(候補の一覧・分岐図・案内・モード表示)を，ウィンドウを持たずに画素に描く．
 //!
-//! Wayland では，ほかのアプリの入力位置に自分の窓を置けるのは入力メソッドだけなので，候補ウィンドウのプロセスは窓を出せない．
-//! Fcitx 5 のアドオンが，入力メソッドの口で作った入力位置の窓(zwp_input_popup_surface_v2)にこの絵を貼る(ADR 0012)．
+//! Wayland では，ほかのアプリの入力位置に自分のウィンドウを置けるのは入力メソッドだけなので，候補ウィンドウのプロセスはウィンドウを出せない．
+//! Fcitx 5 のアドオンが，入力メソッドのインターフェースで作った入力位置のウィンドウ(zwp_input_popup_surface_v2)にこの絵を貼る(ADR 0012)．
 //! 置く場所はコンポジターが決めるので，ここは中身(場面)と画素だけを作る．
 //!
 //! 候補ウィンドウのプロセス(app)と違うところ:
-//! - 語の意味の吹き出しは別の窓にできないので，候補の窓と 1 枚の絵にする(見本の画像と同じ並べ方)
-//! - 出し始めのフェード・窓の大きさの動き・重ね変わりはしない(キーのたびに 1 回だけ描く)
-//! - 修飾キーを押し続けて出す案内は出さない．続く語句の予測は，候補を出していないあいだだけこの窓に出す
-//! - 入力中の読み(R-31)は別の窓にできないので，絵のいちばん上に帯として描く(下の候補・予測とは隙間を空け，重ねない)．
+//! - 語の意味の吹き出しは別のウィンドウにできないので，候補のウィンドウと 1 枚の絵にする(見本の画像と同じ並べ方)
+//! - 出し始めのフェード・ウィンドウの大きさの動き・重ね変わりはしない(キーのたびに 1 回だけ描く)
+//! - 修飾キーを押し続けて出す案内は出さない．続く語句の予測は，候補を出していないあいだだけこのウィンドウに出す
+//! - 入力中の読み(R-31)は別のウィンドウにできないので，絵のいちばん上に帯として描く(下の候補・予測とは隙間を空け，重ねない)．
 //!   コンポジターは絵を入力位置の行の下に置くので，読みの帯も行の下に出る．出す・消すときの濃さの動きはしない
 
 use crate::announce::{self, Announcer};
@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 const MAXIMUM_PIXELS: u64 = 4096 * 4096;
 /// 画面の拡大率の上限(整数倍)
 const MAXIMUM_SCALE: u32 = 4;
-/// 入力位置の行と候補の窓の本体のあいだに空ける隙間(候補ウィンドウのプロセスが窓を置くときと同じ)
+/// 入力位置の行と候補のウィンドウの本体のあいだに空ける隙間(候補ウィンドウのプロセスがウィンドウを置くときと同じ)
 const ANCHOR_GAP: f32 = 2.0;
 /// 動いているあいだに描き直してもらう間隔(60 コマ毎秒．候補ウィンドウの FRAME_MILLISECONDS と同じ)
 const FRAME: Duration = Duration::from_millis(16);
@@ -51,14 +51,14 @@ pub struct Picture {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
-    /// 候補の窓の本体(影と吹き出しを除いた部分)．論理ピクセルの (x, y, 幅, 高さ)．押せる範囲にする
+    /// 候補のウィンドウの本体(影と吹き出しを除いた部分)．論理ピクセルの (x, y, 幅, 高さ)．押せる範囲にする
     pub body: (i32, i32, i32, i32),
 }
 
 /// render の結果
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shown {
-    /// 出すものが無い(窓を隠す)
+    /// 出すものが無い(ウィンドウを隠す)
     Hidden,
     /// 前に描いた絵と同じ(貼り直さない)
     Unchanged,
@@ -69,12 +69,12 @@ pub struct Popup {
     renderer: Renderer,
     presentation: Presentation,
     content: Content,
-    /// 打っているあいだの続く語句の予測．候補・知らせ・モード表示を出していないあいだだけ，この窓に出す
-    /// (候補ウィンドウは別の窓を入力中の文字の右に出すが，入力位置の窓は 1 つで，置く場所はコンポジターが決める)
+    /// 打っているあいだの続く語句の予測．候補・知らせ・モード表示を出していないあいだだけ，このウィンドウに出す
+    /// (候補ウィンドウは別のウィンドウを入力中の文字の右に出すが，入力位置のウィンドウは 1 つで，置く場所はコンポジターが決める)
     prediction: Option<ipc::Prediction>,
     /// 入力中の読み(R-31)．絵のいちばん上に帯として描く．候補を消す指示では消えず，showReading で出し入れする
     reading: Option<String>,
-    /// 分岐図で同じ文節を選んでいるあいだ，窓の幅を狭めない
+    /// 分岐図で同じ文節を選んでいるあいだ，ウィンドウの幅を狭めない
     steady: Steady,
     look: SystemLook,
     /// 最後に描いた場面と拡大率．同じものは描き直さない
@@ -167,8 +167,8 @@ impl Popup {
             || matches!(&self.content, Content::Mode(_, until) if now >= *until)
     }
 
-    /// エンジンの指示を当てる(app の App::apply と同じ扱い)．窓の位置(anchor・Move)はコンポジターが決めるので見ない．
-    /// 手書き・パレットは，この窓には出さない(hajime-candidate-ui の窓が出す)
+    /// エンジンの指示を当てる(app の App::apply と同じ扱い)．ウィンドウの位置(anchor・Move)はコンポジターが決めるので見ない．
+    /// 手書き・パレットは，このウィンドウには出さない(hajime-candidate-ui のウィンドウが出す)
     pub fn apply(&mut self, command: UiCommand, now: Instant) {
         match command {
             UiCommand::Hello { protocol_version } => {
@@ -227,7 +227,7 @@ impl Popup {
         if !matches!(self.content, Content::BranchMap(_)) {
             self.steady.reset();
         }
-        // 窓を動かすのは候補の一覧だけ．分岐図は，大きさも中身もその瞬間に替える(動いているあいだは候補を読めないため)．
+        // ウィンドウを動かすのは候補の一覧だけ．分岐図は，大きさも中身もその瞬間に替える(動いているあいだは候補を読めないため)．
         // 語の意味の吹き出しは，どちらでも選んでいる候補に付いて滑らせる
         if !matches!(self.content, Content::Candidates(_)) {
             let glide = self.bubble_glide;
@@ -308,7 +308,7 @@ impl Popup {
         self.drawn.as_ref()?.0.target_at(x, y)
     }
 
-    /// 今の中身を scale 倍(画面の拡大率)の画素に描く．force なら，前と同じ絵でも描き直す(窓を隠したあとに出し直すとき)
+    /// 今の中身を scale 倍(画面の拡大率)の画素に描く．force なら，前と同じ絵でも描き直す(ウィンドウを隠したあとに出し直すとき)
     pub fn render(&mut self, scale: u32, force: bool, now: Instant) -> Shown {
         let opacity = match &self.content {
             Content::Mode(_, until) => self.mode_opacity(*until, now),
@@ -386,7 +386,7 @@ impl Popup {
             &theme,
             Surround::Shadow,
         );
-        // 候補の窓と同じく，影のための上の余白は入力位置の行との隙間の分だけ残す
+        // 候補のウィンドウと同じく，影のための上の余白は入力位置の行との隙間の分だけ残す
         let margin = strip.body.y;
         let strip = raised(strip, (margin - ANCHOR_GAP).max(0.0));
         Some(match content {
@@ -449,7 +449,7 @@ impl Popup {
         let bare = match &self.content {
             Content::Hidden => {
                 let prediction = self.prediction.as_ref()?;
-                // 予測の窓は，候補の窓の幅の下限を使わない(候補ウィンドウの予測の窓と同じ)
+                // 予測のウィンドウは，候補のウィンドウの幅の下限を使わない(候補ウィンドウの予測のウィンドウと同じ)
                 let look = Look::new(&theme, font_size);
                 scene::prediction(prediction, &look, &measure)
             }
@@ -481,7 +481,7 @@ impl Popup {
         };
         // 影を足した分だけ，行の位置をずらす
         let row = row.offset(window.body.x - origin.x, window.body.y - origin.y);
-        // 吹き出しの幅の下限と，動いている途中の大きさは，候補の窓のものなので使わない
+        // 吹き出しの幅の下限と，動いている途中の大きさは，候補のウィンドウのものなので使わない
         let look = Look {
             min_width: 0.0,
             size: None,
@@ -539,7 +539,7 @@ impl Popup {
         below: Option<&(Scene, f32)>,
         opacity: f32,
     ) -> Option<Picture> {
-        // 窓の大きさは論理ピクセルの整数にする(Wayland の窓は，画素の数を拡大率で割り切れる大きさにする)
+        // ウィンドウの大きさは論理ピクセルの整数にする(Wayland のウィンドウは，画素の数を拡大率で割り切れる大きさにする)
         let width = (scene.width.ceil().max(1.0) as u32).checked_mul(scale)?;
         let height = (scene.height.ceil().max(1.0) as u32).checked_mul(scale)?;
         if u64::from(width) * u64::from(height) > MAXIMUM_PIXELS {
@@ -649,7 +649,7 @@ fn stacked(strip: Scene, content: Scene, gap: f32) -> Scene {
             first.max_y().max(second.max_y()) - y,
         )
     };
-    // 候補の窓を先に描き，帯をその上に描く(候補の窓の影で帯の字を暗くしない)
+    // 候補のウィンドウを先に描き，帯をその上に描く(候補のウィンドウの影で帯の字を暗くしない)
     let mut draws = content.draws;
     draws.extend(strip.draws);
     Scene {
@@ -815,7 +815,7 @@ mod tests {
         );
         let candidates = picture(popup.render(1, false, now));
         assert_ne!(predicted, candidates);
-        // 候補を消すと予測に戻り，予測を消すと窓を隠す
+        // 候補を消すと予測に戻り，予測を消すとウィンドウを隠す
         popup.apply(UiCommand::Hide, now);
         assert_eq!(picture(popup.render(1, false, now)), predicted);
         popup.apply(
@@ -884,7 +884,7 @@ mod tests {
         assert_eq!(popup.announcement(), None);
         assert_eq!(popup.expires_after(now), None);
         assert_eq!(popup.render(1, false, now), Shown::Unchanged);
-        // 読みを消すと窓を隠す
+        // 読みを消すとウィンドウを隠す
         popup.apply(reading(None), now);
         assert_eq!(popup.render(1, false, now), Shown::Hidden);
     }
@@ -908,7 +908,7 @@ mod tests {
 
         let gap = tokens::size::reading::GAP;
         let shift = strip.body.max_y() + gap - alone.body.y;
-        // 本体は帯と候補の窓を合わせた範囲．帯の下の端と候補の窓の上の端のあいだは gap(重ならない)
+        // 本体は帯と候補のウィンドウを合わせた範囲．帯の下の端と候補のウィンドウの上の端のあいだは gap(重ならない)
         assert_eq!(both.body.y, strip.body.y);
         assert_eq!(both.body.max_y(), alone.body.max_y() + shift);
         assert_eq!(both.body.x, alone.body.x.min(strip.body.x));

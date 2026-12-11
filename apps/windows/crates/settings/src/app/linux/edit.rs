@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 文字を打つ欄(Windows は ffi/edit.rs の枠の無い EDIT)．入力メソッド・クリップボード・取り消しのために GTK の欄を枠なしで使い，
-//! 枠は親の窓の絵が描く．親への知らせ(WM_COMMAND の EN_CHANGE と WM_FIELD_*)は Windows と同じメッセージにして渡す
+//! 枠は親のウィンドウの絵が描く．親への知らせ(WM_COMMAND の EN_CHANGE と WM_FIELD_*)は Windows と同じメッセージにして渡す
 
 use super::draw::UI_FAMILY;
 use super::os::{EN_CHANGE, HWND, WM_APP, WM_COMMAND};
@@ -37,7 +37,7 @@ thread_local! {
     static PLACEHOLDER: Cell<Option<tokens::Rgb>> = const { Cell::new(None) };
     /// 欄の書体の大きさ(デバイスのピクセル)
     static FONT_HEIGHT: Cell<i32> = const { Cell::new(0) };
-    /// 親の窓の手続きが答えた欄の色(color_field)
+    /// 親のウィンドウの手続きが答えた欄の色(color_field)
     static COLORS: Cell<Option<FieldColors>> = const { Cell::new(None) };
     /// 欄の見た目(CSS)を作り直すよう頼んである
     static RESTYLE: Cell<bool> = const { Cell::new(false) };
@@ -57,7 +57,7 @@ pub(super) fn take_colors() -> Option<FieldColors> {
     COLORS.with(Cell::take)
 }
 
-/// 親の窓の手続きが，欄の文字と背景の色を答える(Win32 は描いている途中の DC に色を付ける)
+/// 親のウィンドウの手続きが，欄の文字と背景の色を答える(Win32 は描いている途中の DC に色を付ける)
 pub fn color_field(_hdc: usize, text: tokens::Rgb, background: tokens::Rgb) {
     COLORS.with(|cell| cell.set(Some((text, background))));
 }
@@ -66,7 +66,7 @@ fn css_color(color: tokens::Rgb) -> String {
     format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue)
 }
 
-/// 欄の見た目(色と書体)を作り直すよう頼む．色は親の窓の手続きに聞くので，手続きを返してから(次の輪で)作る
+/// 欄の見た目(色と書体)を作り直すよう頼む．色は親のウィンドウの手続きに聞くので，手続きを返してから(次の輪で)作る
 pub(super) fn restyle() {
     if RESTYLE.with(|cell| cell.replace(true)) {
         return;
@@ -78,7 +78,7 @@ pub(super) fn restyle() {
         };
         let placeholder = PLACEHOLDER.with(Cell::get).unwrap_or(disabled);
         let height = FONT_HEIGHT.with(Cell::get).max(1);
-        // 枠・背景・余白を消し，窓の絵に描いた枠の中に文字だけを重ねる．
+        // 枠・背景・余白を消し，ウィンドウの絵に描いた枠の中に文字だけを重ねる．
         // 欄の大きさは GTK のアプリのピクセルなので，書体の大きさもデバイスのピクセルを画面の倍率で割った値にする
         let scale = win32::field_scale().max(1);
         let css = format!(
@@ -187,7 +187,7 @@ pub fn create(parent: HWND, id: u16, placeholder: &str, _font: &Font) -> Option<
     Some(window)
 }
 
-/// 文字の数で数えた位置を UTF-16 の位置にする(窓の手続きは Win32 と同じ UTF-16 の位置で扱う)
+/// 文字の数で数えた位置を UTF-16 の位置にする(ウィンドウの手続きは Win32 と同じ UTF-16 の位置で扱う)
 fn to_utf16(text: &str, position: usize) -> usize {
     text.chars().take(position).map(char::len_utf16).sum()
 }
@@ -305,7 +305,7 @@ pub fn set_record_on_click(window: HWND, prompt: Option<&str>) {
     });
 }
 
-/// 入力欄の背景の塗り(Win32 は WM_CTLCOLOREDIT で返す)．GTK の欄は背景を描かず，窓の絵が見える
+/// 入力欄の背景の塗り(Win32 は WM_CTLCOLOREDIT で返す)．GTK の欄は背景を描かず，ウィンドウの絵が見える
 pub struct Brush;
 
 impl Brush {
@@ -315,7 +315,7 @@ impl Brush {
         Self
     }
 
-    /// 窓の手続きが WM_CTLCOLOREDIT に答えたことを示す値(0 でなければよい)
+    /// ウィンドウの手続きが WM_CTLCOLOREDIT に答えたことを示す値(0 でなければよい)
     pub fn handle(&self) -> isize {
         1
     }

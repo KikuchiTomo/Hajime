@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 読み上げ(スクリーンリーダー)の口(Windows は ffi/uia.rs の UI Automation)．
+//! 読み上げ(スクリーンリーダー)への橋渡し(Windows は ffi/uia.rs の UI Automation)．
 //! Linux では，要素の木を読み上げ(AT-SPI)に渡す代わりに，フォーカスのある部品の名前・種類・状態を「知らせ」として読み上げてもらう
 //! (フォーカスが動いたときと，その部品の状態が変わったとき)．スクリーンリーダーの側から部品をたどる・操作することはできない．
 //! 打つ欄は GTK の欄なので，欄の中身は GTK が読み上げに渡す
@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 pub use crate::app::accessibility::{Act, Hooks, Node, Role};
 
 thread_local! {
-    /// 窓が入れた，要素を聞く・操作を頼む口
+    /// ウィンドウが入れた，要素を聞く・操作を頼む関数
     static HOOKS: Cell<Option<Hooks>> = const { Cell::new(None) };
     /// 最後に読み上げてもらった文(同じ文を続けて読ませない)
     static SPOKEN: RefCell<Option<String>> = const { RefCell::new(None) };
@@ -63,7 +63,7 @@ fn describe(node: &Node) -> String {
     parts.join(spoken::SEPARATOR)
 }
 
-/// 窓を描き終えた知らせ(win32::invalidate)．スクリーンリーダーを使う設定のとき，フォーカスのある部品を読み上げてもらう．
+/// ウィンドウを描き終えた知らせ(win32::invalidate)．スクリーンリーダーを使う設定のとき，フォーカスのある部品を読み上げてもらう．
 /// 前に読ませた文と同じなら何もしない(フォーカスも状態も変わっていない)
 pub fn painted(window: HWND) {
     if !super::win32::screen_reader() {
@@ -94,11 +94,11 @@ pub fn get_object(_window: HWND, _wparam: WPARAM, _lparam: LPARAM) -> Option<LRE
     None
 }
 
-/// 窓を消すときに，口を外す
+/// ウィンドウを消すときに，関数を外す
 pub fn disconnect(_window: HWND) {
     HOOKS.with(|cell| cell.set(None));
     SPOKEN.with(|spoken| spoken.borrow_mut().take());
 }
 
-/// フォーカスが動いた知らせ．読み上げは，窓を描き終えたとき(painted)に今の状態から作る(ここでは窓の状態を借りている途中なので聞けない)
+/// フォーカスが動いた知らせ．読み上げは，ウィンドウを描き終えたとき(painted)に今の状態から作る(ここではウィンドウの状態を借りている途中なので聞けない)
 pub fn focus_changed(_window: HWND, _id: i32) {}

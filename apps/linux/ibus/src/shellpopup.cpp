@@ -35,7 +35,7 @@ void ShellPopup::created(GObject *, GAsyncResult *result, gpointer data) {
     g_autoptr(GError) error = nullptr;
     GDBusProxy *proxy = g_dbus_proxy_new_for_bus_finish(result, &error);
     if (proxy == nullptr) {
-        // 取りやめたとき(この口を壊したあと)は data が指す先が無いので，触らない
+        // 取りやめたとき(この接続を壊したあと)は data が指す先が無いので，触らない
         return;
     }
     auto *self = static_cast<ShellPopup *>(data);

@@ -3,7 +3,7 @@ import HajimeDomain
 
 /// 画面に出す文言の置き場所．多言語にするときは Localizable.xcstrings に移す
 enum UIStrings {
-    /// 打っているあいだの続く語句の予測の窓
+    /// 打っているあいだの続く語句の予測のウィンドウ
     enum Prediction {
         /// VoiceOver で読み上げる文
         static func announcement(_ text: String) -> String { "予測 \(text)" }

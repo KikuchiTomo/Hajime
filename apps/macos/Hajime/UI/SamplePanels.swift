@@ -4,7 +4,7 @@ import HajimeDomain
 
 /// 見本の分岐図と候補の一覧．設定の画面の外観のプレビューと，見本の画像(SnapshotRenderer)で使う
 enum SamplePanels {
-    /// 入力中の読みの窓(R-31)の読み
+    /// 入力中の読みのウィンドウ(R-31)の読み
     static let reading = "きょうはいいてんきですね"
     /// 幅の上限を超える長い読み．頭を省いて終わりの側を見せる
     static let longReading = "きょうはあさからてんきがよかったのでこうえんまでさんぽにでかけてからとしょかんでほんをかりてきました"
@@ -30,8 +30,8 @@ enum SamplePanels {
         return panel
     }()
 
-    /// 打っているあいだの候補の窓．読みの変換の候補だけを並べ(続く語句の予測は別の窓)，選び始めるまで番号を振らず，
-    /// 足元に選び始めるキーを出す．予測の窓を出していないときは Tab でも選び始める
+    /// 打っているあいだの候補のウィンドウ．読みの変換の候補だけを並べ(続く語句の予測は別のウィンドウ)，選び始めるまで番号を振らず，
+    /// 足元に選び始めるキーを出す．予測のウィンドウを出していないときは Tab でも選び始める
     static let suggestion: CandidatePanel = {
         var panel = CandidatePanel(
             variants: [], selectedVariant: nil,
@@ -128,7 +128,7 @@ enum SamplePanels {
         selectedEntry: 3, focus: .candidate, position: 4, total: 11, note: nil
     )
 
-    /// 打っているあいだの候補の窓．絵文字は変換したときの候補にだけ出すので，ここには出さない(候補は --panels で求めたもの)
+    /// 打っているあいだの候補のウィンドウ．絵文字は変換したときの候補にだけ出すので，ここには出さない(候補は --panels で求めたもの)
     static let emojiSuggestion: CandidatePanel = {
         var panel = CandidatePanel(
             variants: [], selectedVariant: nil,

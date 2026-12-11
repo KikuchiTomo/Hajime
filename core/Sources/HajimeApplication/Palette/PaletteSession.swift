@@ -1,7 +1,7 @@
 import Foundation
 import HajimeDomain
 
-/// 開いているパレットの状態(R-26)．キーとマウスの操作を受け，窓に出す内容(PalettePanel)と入れる文字を決める．
+/// 開いているパレットの状態(R-26)．キーとマウスの操作を受け，ウィンドウに出す内容(PalettePanel)と入れる文字を決める．
 ///
 /// - 文字のキーは探す欄に入る．ローマ字はかなにして，打ったままの英数字とかなの両方で探す(漢字には変換しない)
 /// - 矢印でマス目を動き，Tab と ⇧Tab でまとまりを移り，⌃Tab で絵文字・記号・顔文字・漢字を順に切り替える(PaletteKeymap)
@@ -285,7 +285,7 @@ final class PaletteSession {
         rebuild()
         if let entry, let position = position(where: { $0 == entry }) {
             selection = position
-            // 索引の中ほどのマスへ戻っても，そのまとまりが見えるよう，選んだ行を窓の中に入れる
+            // 索引の中ほどのマスへ戻っても，そのまとまりが見えるよう，選んだ行をウィンドウの中に入れる
             ensureVisible()
         }
         return true
@@ -517,7 +517,7 @@ final class PaletteSession {
         return moveToSection((current + offset + sections.count) % sections.count)
     }
 
-    /// まとまりの先頭のマスを選び，まとまりが窓の上から始まるようにスクロールする
+    /// まとまりの先頭のマスを選び，まとまりがウィンドウの上から始まるようにスクロールする
     private func moveToSection(_ sectionIndex: Int) -> Outcome {
         guard let row = rows.firstIndex(where: { $0.section == sectionIndex }) else { return .none }
         selection = PalettePanel.Position(row: row, column: 0)

@@ -296,7 +296,7 @@ struct PaletteScenarioTests {
         let panel = try #require(harness.palette)
         #expect(panel.modes.map(\.kind) == [.emoji, .symbol, .kaomoji, .kanji])
         #expect(panel.modes.first { $0.isSelected }?.kind == .kaomoji)
-        // 窓の幅(列の数)は変えず，1 行に 6 / 3 = 2 個の広いマスを並べる
+        // ウィンドウの幅(列の数)は変えず，1 行に 6 / 3 = 2 個の広いマスを並べる
         #expect(panel.columns == 6)
         #expect(panel.cellsPerRow == 2)
         #expect(texts(panel) == [["(^o^)", "(*^^*)"], ["＼(^o^)／"], ["(T_T)"], ["m(_ _)m"]])
@@ -590,7 +590,7 @@ struct PaletteScenarioTests {
         let harness = harness()
         harness.type("kana")
         openEmoji(harness)
-        // 打っていた文字を確定し，窓を出してから，選んでいる文字を出す(窓を置く場所は出す前の入力位置で決める)
+        // 打っていた文字を確定し，ウィンドウを出してから，選んでいる文字を出す(ウィンドウを置く場所は出す前の入力位置で決める)
         #expect(harness.committed == "かな")
         #expect(harness.marked == MarkedText([.init("😀", style: .converted)]))
         let opening = harness.lastResult.actions

@@ -3,7 +3,7 @@
 //! 項目の並び(pages::Section)を，ページの中の位置に置く．寸法は 96dpi の 1 ピクセルを 1 とし，app が DPI に合わせて拡大する．
 //! Windows 11 の設定アプリと同じく，1 行ずつを角の丸い背景(カード)に入れ，名前を左，部品を右に置く．
 //! 部品は右の端にそろえ，既定に戻すボタンは部品の右の決まった場所に置く(macOS の ResettableRow と同じ並び)．
-//! 注記は前の行のカードの中に，名前の下の説明として入れる．窓が狭く名前の欄が足りないときは，部品を名前の下に置く
+//! 注記は前の行のカードの中に，名前の下の説明として入れる．ウィンドウが狭く名前の欄が足りないときは，部品を名前の下に置く
 
 use crate::pages::{Control, ListButtons, Row, Section, TryKind};
 use crate::strings::more;
@@ -45,7 +45,7 @@ pub enum TextKind {
     Caption,
 }
 
-/// 文字を測る口(app は DirectWrite で測る)
+/// 文字を測るインターフェース(app は DirectWrite で測る)
 pub trait Metrics {
     /// text を width で折り返したときの行の数(1 以上)
     fn lines(&self, text: &str, kind: TextKind, width: f32) -> usize;
@@ -113,7 +113,7 @@ pub struct SectionLayout {
 pub struct PageLayout {
     pub title: Rect,
     pub sections: Vec<SectionLayout>,
-    /// ページの中身の高さ(これより窓が低ければスクロールする)
+    /// ページの中身の高さ(これよりウィンドウが低ければスクロールする)
     pub height: f32,
 }
 
@@ -147,7 +147,7 @@ fn trailing_width(control: &Control, metrics: &dyn Metrics) -> f32 {
     }
 }
 
-/// 行の中身の左端と幅(窓を広げても行が伸びすぎないよう，幅に上限を設ける)
+/// 行の中身の左端と幅(ウィンドウを広げても行が伸びすぎないよう，幅に上限を設ける)
 pub fn content_frame(page_width: f32) -> (f32, f32) {
     let width = (page_width - size::PAGE_PADDING_X * 2.0).clamp(0.0, size::CONTENT_MAX_WIDTH);
     (size::PAGE_PADDING_X, width)
@@ -523,10 +523,10 @@ fn place_labeled(
     let narrow = trailing_width(&row.control, metrics);
     // 名前の欄と部品に分ける幅
     let room = right - reset_space - size::CONTROL_GAP - left;
-    // 名前の欄が狭すぎるときは，部品を名前の下に置く(Windows 11 の設定アプリの狭い窓と同じ)
+    // 名前の欄が狭すぎるときは，部品を名前の下に置く(Windows 11 の設定アプリの狭いウィンドウと同じ)
     let stacked = room - narrow < size::LABEL_MIN_WIDTH;
     // 長い値(リンクしたファイルの名前・フォルダ・状態)は，名前の欄を最小の幅にして残りを値に使う(途中で切れにくくする)．
-    // 名前の下に置く狭い窓では，カードの幅いっぱいを値に使う
+    // 名前の下に置く狭いウィンドウでは，カードの幅いっぱいを値に使う
     let trailing = match (row.control.has_long_value(), stacked) {
         (true, false) => room - size::LABEL_MIN_WIDTH,
         (true, true) => (frame.inner_width() - reset_space).max(0.0),
@@ -585,7 +585,7 @@ fn place_labeled(
             right - trailing,
         )
     };
-    // 狭い窓で部品の幅が足りなければ縮める
+    // 狭いウィンドウで部品の幅が足りなければ縮める
     let trailing = trailing.min((frame.inner_width() - reset_space).max(0.0));
     let label = Rect::new(left, text_top, label_width.max(0.0), label_height);
     // タグは名前の 1 行目と同じ大きさの文字を，行の真ん中にそろえて書く(ベースラインがそろう)
@@ -610,7 +610,7 @@ fn place_labeled(
         })
         .collect();
     let reset_x = if stacked {
-        // 名前の下に部品を置く狭い窓では，部品の右に置く
+        // 名前の下に部品を置く狭いウィンドウでは，部品の右に置く
         trailing_x + trailing + size::CONTROL_GAP
     } else {
         trailing_x - size::CONTROL_GAP - size::RESET_SIZE
@@ -775,7 +775,7 @@ fn place_buttons(
 }
 
 /// 一覧を切り替える部品．カードに入れず，真ん中に置く．
-/// 欄を横に並べて幅に収まらない狭い窓では，段に分けて並べる(はみ出した欄は窓の外になり，押せなくなる)
+/// 欄を横に並べて幅に収まらない狭いウィンドウでは，段に分けて並べる(はみ出した欄はウィンドウの外になり，押せなくなる)
 fn place_segments(
     position: usize,
     choices: &[crate::options::Choice],
@@ -870,7 +870,7 @@ fn place_about(position: usize, title: &str, frame: Frame, metrics: &dyn Metrics
     let title_height = size::TITLE_HEIGHT - size::BODY_LINE_HEIGHT;
     let text_height = title_height + size::BODY_LINE_HEIGHT;
     let beside = right - button - size::CONTROL_GAP - text_left;
-    // 狭い窓では，ボタンを名前の下に置く
+    // 狭いウィンドウでは，ボタンを名前の下に置く
     let stacked = beside < size::LABEL_MIN_WIDTH
         || metrics.width(title, TextKind::Body) > beside.max(0.0) * 2.0;
     let header = icon_size + size::CARD_PADDING_Y * 2.0;
@@ -1468,7 +1468,7 @@ mod tests {
                 assert!(card.parts[0].x >= card.control.max_x());
             }
         }
-        // 狭い窓では，ほかの行と同じく値を名前の下に置く．値にはカードの幅いっぱいを使う
+        // 狭いウィンドウでは，ほかの行と同じく値を名前の下に置く．値にはカードの幅いっぱいを使う
         // (既定の幅の部品のままだと，カードが余っていても長いフォルダが切れる)
         let stacked = |card: &CardLayout| card.control.y >= card.label.max_y();
         let narrow = cards(360.0);
@@ -1524,14 +1524,14 @@ mod tests {
 
     #[test]
     fn 切り替えの欄は最小の窓の幅でもすべて欄の中に収める() {
-        // 窓の最小の幅から左の一覧を引いた幅のページ(app::window の nav_width と同じ)
+        // ウィンドウの最小の幅から左の一覧を引いた幅のページ(app::window の nav_width と同じ)
         let narrowest = size::WINDOW_MIN_WIDTH - size::NAV_WIDTH.min(size::WINDOW_MIN_WIDTH / 2.0);
         for page_width in [narrowest, 400.0, 480.0, 560.0, 720.0, 1000.0] {
             let card = dictionary_tabs(page_width);
             let (left, width) = content_frame(page_width);
             assert_eq!(card.parts.len(), 4);
             for (index, part) in card.parts.iter().enumerate() {
-                // どの欄も中身の欄の中にあり(窓の外に出ない)，名前が入る幅がある
+                // どの欄も中身の欄の中にあり(ウィンドウの外に出ない)，名前が入る幅がある
                 assert!(part.x >= left - 0.01, "{page_width}: {index}");
                 assert!(part.max_x() <= left + width + 0.01, "{page_width}: {index}");
                 assert!(part.width >= size::SEGMENT_MIN_WIDTH - 0.01);
@@ -1559,7 +1559,7 @@ mod tests {
 
     #[test]
     fn 切り替えの欄は収まれば_1_段_収まらなければ_2_つずつの段にする() {
-        // 広い窓では今までどおり 1 段を真ん中に置く
+        // 広いウィンドウでは今までどおり 1 段を真ん中に置く
         let wide = dictionary_tabs(1000.0);
         assert!((wide.card.height - size::CONTROL_HEIGHT).abs() < 0.01);
         assert!(wide
@@ -1569,7 +1569,7 @@ mod tests {
         let (left, width) = content_frame(1000.0);
         let center = wide.control.x + wide.control.width / 2.0;
         assert!((center - (left + width / 2.0)).abs() < 0.01);
-        // 最小の窓の幅では 2 段．3 つと 1 つではなく 2 つずつに分け，段の端をそろえる
+        // 最小のウィンドウの幅では 2 段．3 つと 1 つではなく 2 つずつに分け，段の端をそろえる
         let narrowest = size::WINDOW_MIN_WIDTH - size::NAV_WIDTH;
         let narrow = dictionary_tabs(narrowest);
         assert!((narrow.card.height - size::CONTROL_HEIGHT * 2.0).abs() < 0.01);
@@ -2236,13 +2236,13 @@ mod tests {
         assert_eq!(preview_height((400.0, 200.0), 200.0), 100.0);
         let page = sections(Page::Appearance).unwrap();
         let padding = size_settings::PREVIEW_PADDING;
-        // 広い窓: 見本は描いた高さのまま，まわりに見本の余白をとる
+        // 広いウィンドウ: 見本は描いた高さのまま，まわりに見本の余白をとる
         let wide = layout(&page, 1000.0, |_| true, |_| true, &Previewed(400.0, 200.0));
         let card = &wide.sections[0].cards[0];
         assert_eq!(card.control.height, 200.0);
         assert_eq!(card.card.height, 200.0 + padding * 2.0);
         assert_eq!(card.control.x - card.card.x, padding);
-        // 狭い窓: 幅に合わせて同じ比で縮める
+        // 狭いウィンドウ: 幅に合わせて同じ比で縮める
         let narrow = layout(&page, 300.0, |_| true, |_| true, &Previewed(400.0, 200.0));
         let card = &narrow.sections[0].cards[0];
         assert!(card.control.height < 200.0);

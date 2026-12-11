@@ -33,27 +33,27 @@ const WM_RECOGNIZED: u32 = WM_APP + 2;
 const RECOGNIZE_TIMER: usize = 1;
 const BASE_DPI: f32 = 96.0;
 
-/// 窓に届いたことのうち，手書きの窓が扱うもの．座標は窓の中の DIP
+/// ウィンドウに届いたことのうち，手書きのウィンドウが扱うもの．座標はウィンドウの中の DIP
 pub enum Event {
     Press(f32, f32),
     Move(f32, f32),
     Release(f32, f32),
-    /// ポインタが窓の外に出た
+    /// ポインタがウィンドウの外に出た
     Leave,
-    /// 押したまま窓の外で離したなど，押していた状態が切れた
+    /// 押したままウィンドウの外で離したなど，押していた状態が切れた
     CaptureLost,
     /// ホイールを回した(上に回すと正．縦のホイールでも横のホイールでも候補の行を横に送る)
     Wheel {
         delta: f32,
     },
-    /// 窓の大きさが変わった(DPI が変わったときも)
+    /// ウィンドウの大きさが変わった(DPI が変わったときも)
     Resized,
     RecognizeNow,
     Recognized,
     Paint,
 }
 
-/// 窓の手続きから呼ぶ口．窓のどこを押したかを尋ねる口と，起きたことを知らせる口
+/// ウィンドウの手続きから呼ぶ関数．ウィンドウのどこを押したかを尋ねる関数と，起きたことを知らせる関数
 pub struct Handlers {
     pub hit: fn(f32, f32) -> Hit,
     pub event: fn(&Event),
@@ -61,13 +61,13 @@ pub struct Handlers {
 
 static HANDLERS: std::sync::OnceLock<Handlers> = std::sync::OnceLock::new();
 
-/// フォーカスを奪わない手書きの窓．書いても押しても動かしても大きさを変えても，入力先のアプリからフォーカスを移さない．
+/// フォーカスを奪わない手書きのウィンドウ．書いても押しても動かしても大きさを変えても，入力先のアプリからフォーカスを移さない．
 /// 枠(WS_THICKFRAME)は持つが中身で覆い，Windows 11 の枠線・影・角丸は DWM に描かせる
 pub struct Window {
     hwnd: HWND,
 }
 
-/// 認識のスレッドから窓に知らせる口
+/// 認識のスレッドからウィンドウに知らせる仕組み
 #[derive(Clone, Copy)]
 pub struct Notifier {
     hwnd: isize,
@@ -75,7 +75,7 @@ pub struct Notifier {
 
 impl Notifier {
     pub fn recognized(&self) {
-        // SAFETY: 窓の識別子を送るだけ．窓が無くなっていれば何も起きない
+        // SAFETY: ウィンドウの識別子を送るだけ．ウィンドウが無くなっていれば何も起きない
         let _ = unsafe {
             PostMessageW(
                 Some(HWND(self.hwnd as *mut _)),
@@ -103,7 +103,7 @@ impl Window {
         };
         // SAFETY: class はこの呼び出しのあいだ生きている
         unsafe { RegisterClassExW(&class) };
-        // SAFETY: 登録した窓のクラスで，親を持たない窓を作る
+        // SAFETY: 登録したウィンドウのクラスで，親を持たないウィンドウを作る
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
@@ -121,7 +121,7 @@ impl Window {
             )?
         };
         let window = Self { hwnd };
-        // Windows 11 の角丸(ポップアップの窓は既定で角を丸めない)
+        // Windows 11 の角丸(ポップアップのウィンドウは既定で角を丸めない)
         window.set_attribute(DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND);
         Ok(window)
     }
@@ -158,7 +158,7 @@ impl Window {
         scale(self.hwnd)
     }
 
-    /// 窓の中の大きさ(DIP)
+    /// ウィンドウの中の大きさ(DIP)
     pub fn size(&self) -> (f32, f32) {
         let mut rect = RECT::default();
         // SAFETY: rect は書き込める場所を指す
@@ -217,12 +217,12 @@ impl Window {
 
     /// 置く前に，置く先の画面の DPI に合わせるため，いったん見せずにそこへ動かす
     pub fn move_to(&self, x: i32, y: i32) {
-        // SAFETY: 自分の窓を動かすだけ．見せない・前面のアプリは変えない
+        // SAFETY: 自分のウィンドウを動かすだけ．見せない・前面のアプリは変えない
         let _ = unsafe { SetWindowPos(self.hwnd, None, x, y, 1, 1, SWP_NOACTIVATE | SWP_NOZORDER) };
     }
 
     pub fn show_at(&self, x: i32, y: i32, width: i32, height: i32) {
-        // SAFETY: 自分の窓を動かして出す．前面のアプリは変えない
+        // SAFETY: 自分のウィンドウを動かして出す．前面のアプリは変えない
         let _ = unsafe {
             SetWindowPos(
                 self.hwnd,
@@ -238,24 +238,24 @@ impl Window {
 
     pub fn hide(&self) {
         self.stop_timer();
-        // SAFETY: 自分の窓を隠すだけ
+        // SAFETY: 自分のウィンドウを隠すだけ
         let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
     }
 
     pub fn start_timer(&self, milliseconds: u32) {
-        // SAFETY: 自分の窓のタイマー
+        // SAFETY: 自分のウィンドウのタイマー
         unsafe {
             SetTimer(Some(self.hwnd), RECOGNIZE_TIMER, milliseconds.max(1), None);
         }
     }
 
     pub fn stop_timer(&self) {
-        // SAFETY: 自分の窓のタイマー
+        // SAFETY: 自分のウィンドウのタイマー
         let _ = unsafe { KillTimer(Some(self.hwnd), RECOGNIZE_TIMER) };
     }
 
     pub fn capture(&self) {
-        // SAFETY: 自分の窓でマウスを受け続ける
+        // SAFETY: 自分のウィンドウでマウスを受け続ける
         unsafe { SetCapture(self.hwnd) };
     }
 
@@ -266,7 +266,7 @@ impl Window {
 }
 
 fn scale(hwnd: HWND) -> f32 {
-    // SAFETY: 自分の窓の DPI を尋ねるだけ
+    // SAFETY: 自分のウィンドウの DPI を尋ねるだけ
     let dpi = unsafe { GetDpiForWindow(hwnd) };
     if dpi == 0 {
         1.0
@@ -282,13 +282,13 @@ fn coordinates(lparam: LPARAM) -> (i32, i32) {
     (x, y)
 }
 
-/// 窓の中のピクセルを DIP にする
+/// ウィンドウの中のピクセルを DIP にする
 fn dip(hwnd: HWND, x: i32, y: i32) -> (f32, f32) {
     let scale = scale(hwnd);
     (x as f32 / scale, y as f32 / scale)
 }
 
-/// 画面の座標(lparam)を窓の中の DIP にする
+/// 画面の座標(lparam)をウィンドウの中の DIP にする
 fn screen_dip(hwnd: HWND, lparam: LPARAM) -> (f32, f32) {
     let (x, y) = coordinates(lparam);
     let mut point = POINT { x, y };
@@ -309,7 +309,7 @@ fn hit(x: f32, y: f32) -> Hit {
         .map_or(Hit::Nothing, |handlers| (handlers.hit)(x, y))
 }
 
-/// 窓の外に出たことを 1 度知らせてもらう
+/// ウィンドウの外に出たことを 1 度知らせてもらう
 fn track_leave(hwnd: HWND) {
     let mut track = TRACKMOUSEEVENT {
         cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
@@ -343,7 +343,7 @@ unsafe extern "system" fn procedure(
     let handled = std::panic::catch_unwind(|| match message {
         // 押しても前に出ない(入力先のアプリからフォーカスを移さない)
         WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
-        // 枠の分を取らず，窓の全体を中身にする(枠線と影は DWM が描く)
+        // 枠の分を取らず，ウィンドウの全体を中身にする(枠線と影は DWM が描く)
         WM_NCCALCSIZE if wparam.0 != 0 => Some(LRESULT(0)),
         WM_NCHITTEST => {
             let (x, y) = screen_dip(hwnd, lparam);
@@ -368,7 +368,7 @@ unsafe extern "system" fn procedure(
             // 画面をまたいだら，OS が勧める大きさと位置にする(DIP の大きさを保つ)
             // SAFETY: WM_DPICHANGED の lparam は勧める位置の RECT を指す
             if let Some(rect) = unsafe { (lparam.0 as *const RECT).as_ref() } {
-                // SAFETY: 自分の窓を動かすだけ
+                // SAFETY: 自分のウィンドウを動かすだけ
                 let _ = unsafe {
                     SetWindowPos(
                         hwnd,
@@ -428,7 +428,7 @@ unsafe extern "system" fn procedure(
             Some(LRESULT(0))
         }
         WM_TIMER if wparam.0 == RECOGNIZE_TIMER => {
-            // SAFETY: 自分の窓のタイマー
+            // SAFETY: 自分のウィンドウのタイマー
             let _ = unsafe { KillTimer(Some(hwnd), RECOGNIZE_TIMER) };
             send(&Event::RecognizeNow);
             Some(LRESULT(0))

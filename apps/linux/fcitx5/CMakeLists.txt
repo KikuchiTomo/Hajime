@@ -1,5 +1,5 @@
 # Hajime IME の Fcitx 5 のアドオン(docs/dev/adr/0012-linux.md)．
-# C++ の薄い口(src/)と，エンジンと話す Rust の橋渡し(bridge/．静的ライブラリ)を 1 つのモジュールにする．
+# C++ の薄いラッパー(src/)と，エンジンと話す Rust の橋渡し(bridge/．静的ライブラリ)を 1 つのモジュールにする．
 #   cmake -S apps/linux/fcitx5 -B build && cmake --build build && cmake --install build
 cmake_minimum_required(VERSION 3.16)
 project(hajime-fcitx5 VERSION 0.0.1 LANGUAGES CXX)
@@ -38,10 +38,10 @@ file(GLOB_RECURSE HAJIME_BRIDGE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/linux-ui/src/*.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tokens/src/*.rs")
 
-# Wayland の入力欄に，候補ウィンドウと同じ絵を描いた入力位置の窓(zwp_input_popup_surface_v2)を出す(src/waylandpopup.cpp)．
+# Wayland の入力欄に，候補ウィンドウと同じ絵を描いた入力位置のウィンドウ(zwp_input_popup_surface_v2)を出す(src/waylandpopup.cpp)．
 # 要るもの: Fcitx 5 の wayland のモジュールのヘッダー(fcitx5-modules-dev など)，wayland-client と wayland-scanner，
-# 絵を描く cairo・pango・fontconfig．どれかが無ければ，この口を外してビルドする(Wayland の入力欄は Fcitx 5 の候補の一覧に出す)
-option(HAJIME_WAYLAND_POPUP "Wayland の入力欄に，候補ウィンドウと同じ絵の入力位置の窓を出す(要るものが無ければ外す)" ON)
+# 絵を描く cairo・pango・fontconfig．どれかが無ければ，この機能を外してビルドする(Wayland の入力欄は Fcitx 5 の候補の一覧に出す)
+option(HAJIME_WAYLAND_POPUP "Wayland の入力欄に，候補ウィンドウと同じ絵の入力位置のウィンドウを出す(要るものが無ければ外す)" ON)
 set(HAJIME_WAYLAND_POPUP_ENABLED OFF)
 if(HAJIME_WAYLAND_POPUP)
     find_package(Fcitx5Module QUIET COMPONENTS Wayland)
@@ -56,10 +56,10 @@ if(HAJIME_WAYLAND_POPUP)
     endif()
 endif()
 if(HAJIME_WAYLAND_POPUP_ENABLED)
-    message(STATUS "Hajime IME: Wayland の入力位置の窓を入れる")
+    message(STATUS "Hajime IME: Wayland の入力位置のウィンドウを入れる")
     set(HAJIME_BRIDGE_FEATURES "")
 else()
-    message(STATUS "Hajime IME: Wayland の入力位置の窓を入れない(Fcitx 5 の wayland のモジュールのヘッダー・wayland-client・wayland-scanner・cairo・pango・fontconfig のどれかが無い)")
+    message(STATUS "Hajime IME: Wayland の入力位置のウィンドウを入れない(Fcitx 5 の wayland のモジュールのヘッダー・wayland-client・wayland-scanner・cairo・pango・fontconfig のどれかが無い)")
     set(HAJIME_BRIDGE_FEATURES "--no-default-features")
 endif()
 
@@ -85,7 +85,7 @@ target_compile_options(hajime PRIVATE -Wall -Wextra)
 target_link_libraries(hajime PRIVATE Fcitx5::Core hajime-bridge Threads::Threads ${CMAKE_DL_LIBS} m)
 
 if(HAJIME_WAYLAND_POPUP_ENABLED)
-    # 入力メソッドの口の決まり(protocols/input-method-unstable-v2.xml)から，C の口を作る
+    # 入力メソッドのプロトコルの定義(protocols/input-method-unstable-v2.xml)から，C のコードを作る
     enable_language(C)
     set(HAJIME_PROTOCOL_XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml")
     set(HAJIME_PROTOCOL_DIR "${CMAKE_CURRENT_BINARY_DIR}/protocols")
@@ -97,7 +97,7 @@ if(HAJIME_WAYLAND_POPUP_ENABLED)
         COMMAND "${HAJIME_WAYLAND_SCANNER}" client-header "${HAJIME_PROTOCOL_XML}" "${HAJIME_PROTOCOL_HEADER}"
         DEPENDS "${HAJIME_PROTOCOL_XML}"
         VERBATIM)
-    # private-code にして，口の表を外に見せない(Fcitx 5 が持つ同じ名前の表と混ざらないように)
+    # private-code にして，インターフェースの表を外に見せない(Fcitx 5 が持つ同じ名前の表と混ざらないように)
     add_custom_command(
         OUTPUT "${HAJIME_PROTOCOL_CODE}"
         COMMAND "${HAJIME_WAYLAND_SCANNER}" private-code "${HAJIME_PROTOCOL_XML}" "${HAJIME_PROTOCOL_CODE}"
@@ -107,7 +107,7 @@ if(HAJIME_WAYLAND_POPUP_ENABLED)
     target_include_directories(hajime PRIVATE "${HAJIME_PROTOCOL_DIR}")
     target_compile_definitions(hajime PRIVATE HAJIME_WAYLAND_POPUP=1)
     # デスクトップの外観(ライト・ダーク，コントラスト，アニメーション効果)は，Fcitx 5 の D-Bus のモジュールの接続で
-    # デスクトップの入り口(xdg-desktop-portal)から読む(src/appearance.cpp)．モジュールのヘッダーが無ければ，既定の外観のまま描く
+    # デスクトップのポータル(xdg-desktop-portal)から読む(src/appearance.cpp)．モジュールのヘッダーが無ければ，既定の外観のまま描く
     find_package(Fcitx5Module QUIET COMPONENTS DBus)
     if(TARGET Fcitx5::Module::DBus)
         target_sources(hajime PRIVATE src/appearance.cpp)

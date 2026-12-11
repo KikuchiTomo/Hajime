@@ -3,11 +3,11 @@
 ///
 /// - 同音異義語: 同じ読みで意味の違う語の使い分け(「撮る」写真や動画を写す，など)．同音異義語の無い語も辞書にあれば意味を出す．既定で出す
 /// - 誤用: 本来とは違う形で広まっている言い回し(「汚名挽回」→「汚名返上」「名誉挽回」)．既定では出さない
-/// 語の品詞．意味の辞書の 5 列目に書いた名前(「名詞」)から読み，候補の窓で意味の見出しに添える
+/// 語の品詞．意味の辞書の 5 列目に書いた名前(「名詞」)から読み，候補のウィンドウで意味の見出しに添える
 public enum PartOfSpeech: String, Sendable, Equatable, CaseIterable {
     case noun, verb, adjective, adjectivalNoun, adverb, prenominal, conjunction, interjection, pronoun, prefix, suffix
 
-    /// 品詞の名前(「名詞」「形容動詞」)．辞書の列と候補の窓で同じ名前を使う
+    /// 品詞の名前(「名詞」「形容動詞」)．辞書の列と候補のウィンドウで同じ名前を使う
     public var name: String {
         switch self {
         case .noun: "名詞"
@@ -31,7 +31,7 @@ public enum PartOfSpeech: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// 語の意味と同音異義語の使い分けの注釈．候補の窓は語・品詞・意味・使い方の例・ほかの語を描き分ける．
+/// 語の意味と同音異義語の使い分けの注釈．候補のウィンドウは語・品詞・意味・使い方の例・ほかの語を描き分ける．
 /// 同じ読みのほかの語が無い語(「動く」)にも，意味だけを出す
 public struct HomophoneNote: Sendable, Equatable {
     /// 語の 1 つの意味と，その使い方の例

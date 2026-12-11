@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! cairo と pango で描く(Windows は ffi/d2d.rs の Direct2D と DirectWrite)．座標は 96dpi の 1 ピクセルを 1 とし，
-//! 描き先には窓の DPI の倍率を掛ける．窓には，描き終えた絵を渡す(GTK が描き直しを求めたら，窓がその絵を出す)．
+//! 描き先にはウィンドウの DPI の倍率を掛ける．ウィンドウには，描き終えた絵を渡す(GTK が描き直しを求めたら，ウィンドウがその絵を出す)．
 //! 書体は英数字に Noto Sans，日本語に Noto Sans CJK JP を使う(無ければ fontconfig が代わりの書体を選ぶ)．
 //! 絵の書体(Segoe Fluent Icons)は Linux に無いので，同じ番号の字を線画で描く(icons.rs)
 
@@ -84,7 +84,7 @@ fn is_icon(text: &str) -> bool {
     !text.is_empty() && text.chars().all(icons::is_glyph)
 }
 
-/// 描く道具と書体．窓と開いた一覧で共有する
+/// 描く道具と書体．ウィンドウと開いた一覧で共有する
 pub struct Graphics {
     context: TextContext,
     formats: RefCell<HashMap<TextStyle, Rc<FontDescription>>>,
@@ -193,14 +193,14 @@ impl Measure for Graphics {
     }
 }
 
-/// 1 つの窓の描き先．描くたびに窓の大きさの絵を作り，描き終えたら窓に渡す
+/// 1 つのウィンドウの描き先．描くたびにウィンドウの大きさの絵を作り，描き終えたらウィンドウに渡す
 pub struct Surface {
     window: HWND,
     /// 見本の画像(generation と)．画像の置き場所(Canvas::preview_at の slot)ごと
     preview: Vec<Option<(u64, Rc<ImageSurface>)>>,
 }
 
-/// 外観の見本の画像(窓の DPI のピクセル．アルファを掛けた BGRA．不透明な画像はアルファを 255 にする)．
+/// 外観の見本の画像(ウィンドウの DPI のピクセル．アルファを掛けた BGRA．不透明な画像はアルファを 255 にする)．
 /// generation が変わったら描き先の画像を作り直す
 pub struct PreviewPixels {
     pub generation: u64,
@@ -223,7 +223,7 @@ impl Surface {
         }
     }
 
-    /// 描く．draw に Canvas を渡し，描き終えたら窓に出す
+    /// 描く．draw に Canvas を渡し，描き終えたらウィンドウに出す
     pub fn draw(
         &mut self,
         graphics: &Graphics,
@@ -697,7 +697,7 @@ pub struct PreviewRequest<'a> {
     pub scale: f32,
     /// 見本の外の背景
     pub background: tokens::Rgb,
-    /// 描く候補の窓と置き方
+    /// 描く候補のウィンドウと置き方
     pub shown: candidate_ui::app::preview::Shown<'a>,
     pub placement: candidate_ui::app::preview::Placement,
 }
@@ -732,7 +732,7 @@ fn render_on(
     Some(picture.pixels())
 }
 
-/// 外観の見本を，窓の DPI のピクセルで width × height の画像にする
+/// 外観の見本を，ウィンドウの DPI のピクセルで width × height の画像にする
 pub fn render_preview(
     preview: &candidate_ui::app::preview::Preview,
     width: u32,
@@ -761,13 +761,13 @@ pub fn render_preview(
     })
 }
 
-/// 透明な背景に重ねる候補の窓の部品(初期設定の実演)．rect はデバイスのピクセル(左・上・幅・高さ)
+/// 透明な背景に重ねる候補のウィンドウの部品(初期設定の実演)．rect はデバイスのピクセル(左・上・幅・高さ)
 pub struct Layer<'a> {
     pub shown: candidate_ui::app::preview::Shown<'a>,
     pub rect: (i32, i32, i32, i32),
 }
 
-/// 候補の窓の描き方と見た目(初期設定の実演)
+/// 候補のウィンドウの描き方と見た目(初期設定の実演)
 pub struct LayerLook<'a> {
     pub theme: &'a candidate_ui::theme::ResolvedTheme,
     pub font_size: f32,
@@ -777,7 +777,7 @@ pub struct LayerLook<'a> {
 }
 
 /// layers を透明な背景に描いた画像(アルファを掛けた BGRA)．黒い背景と白い背景に描いて比べ，背景の透け具合を求める
-/// (候補の窓の見本は背景を塗って描くので，角の丸みや枠線のなめらかさを残したまま舞台の背景に重ねるため．Windows と同じ求め方)
+/// (候補のウィンドウの見本は背景を塗って描くので，角の丸みや枠線のなめらかさを残したまま舞台の背景に重ねるため．Windows と同じ求め方)
 pub fn render_layers(
     preview: &candidate_ui::app::preview::Preview,
     width: u32,
@@ -852,7 +852,7 @@ fn icon_images(ico: &[u8]) -> Vec<(u32, &[u8])> {
         .collect()
 }
 
-/// アプリのアイコンを，窓の DPI のピクセルで width × height の画像にする(情報のページ・タイトルバー)．
+/// アプリのアイコンを，ウィンドウの DPI のピクセルで width × height の画像にする(情報のページ・タイトルバー)．
 /// 透けるところは background の色にする．None なら透けたまま(アルファを掛けた BGRA)にする
 pub fn render_icon(width: u32, height: u32, background: Option<tokens::Rgb>) -> Option<Vec<u8>> {
     if width == 0 || height == 0 {

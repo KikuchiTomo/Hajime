@@ -69,7 +69,7 @@ struct FieldData {
 
 /// 枠の無い欄を作る(見えない状態で作る．置くときに見せる)
 pub fn create(parent: HWND, id: u16, placeholder: &str, font: &Font) -> Option<HWND> {
-    // 親の窓の背景が Mica(透明)でも GDI で描いた欄が透けないよう，自分の面を持つ窓(子の WS_EX_LAYERED．
+    // 親のウィンドウの背景が Mica(透明)でも GDI で描いた欄が透けないよう，自分の面を持つウィンドウ(子の WS_EX_LAYERED．
     // Windows 8 からで，マニフェストの宣言が要る．build.rs)にして，不透明に重ねる
     let window = super::win32::create(
         WS_EX_LAYERED,
@@ -80,7 +80,7 @@ pub fn create(parent: HWND, id: u16, placeholder: &str, font: &Font) -> Option<H
         Some(parent),
         id,
     )?;
-    // SAFETY: window はこのスレッドの窓
+    // SAFETY: window はこのスレッドのウィンドウ
     let _ = unsafe { SetLayeredWindowAttributes(window, COLORREF(0), u8::MAX, LWA_ALPHA) };
     super::win32::set_font(window, font);
     let data = Box::new(FieldData {
@@ -92,7 +92,7 @@ pub fn create(parent: HWND, id: u16, placeholder: &str, font: &Font) -> Option<H
         captured: None,
         swallow_char: false,
     });
-    // SAFETY: window はこのスレッドの窓．data は WM_NCDESTROY で Box に戻して放す
+    // SAFETY: window はこのスレッドのウィンドウ．data は WM_NCDESTROY で Box に戻して放す
     unsafe {
         let _ = SetWindowSubclass(
             window,
@@ -215,7 +215,7 @@ pub fn set_record_on_click(window: HWND, prompt: Option<&str>) {
 /// 欄で IME を使うか(記録しているあいだだけ使わない)
 fn set_ime(window: HWND, enabled: bool) {
     let flags = if enabled { IACE_DEFAULT } else { IACE_CHILDREN };
-    // SAFETY: このスレッドの窓．使わないときは入力のコンテキストを外し，使うときは既定のものに戻す
+    // SAFETY: このスレッドのウィンドウ．使わないときは入力のコンテキストを外し，使うときは既定のものに戻す
     let _ = unsafe { ImmAssociateContextEx(window, HIMC::default(), flags) };
 }
 
@@ -265,7 +265,7 @@ pub fn color_field(hdc: usize, text: tokens::Rgb, background: tokens::Rgb) {
 }
 
 fn notify_parent(window: HWND, message: u32, wparam: usize) {
-    // SAFETY: このスレッドの窓の親に知らせを置くだけ
+    // SAFETY: このスレッドのウィンドウの親に知らせを置くだけ
     unsafe {
         if let Ok(parent) = GetParent(window) {
             let _ = PostMessageW(
@@ -294,7 +294,7 @@ extern "system" fn procedure(
     let result = std::panic::catch_unwind(|| handle(window, message, wparam, lparam, data));
     match result {
         Ok(Some(result)) => result,
-        // SAFETY: Windows が渡した窓と引数をそのまま既定の手続きに渡す
+        // SAFETY: Windows が渡したウィンドウと引数をそのまま既定の手続きに渡す
         _ => unsafe { DefSubclassProc(window, message, wparam, lparam) },
     }
 }
@@ -364,7 +364,7 @@ fn handle(
             super::win32::set_text(window, "");
             super::win32::invalidate(window);
             notify_parent(window, WM_FIELD_RECORDING, 1);
-            // SAFETY: 窓の手続きが受けたものをそのまま渡す(フォーカスを入れる)
+            // SAFETY: ウィンドウの手続きが受けたものをそのまま渡す(フォーカスを入れる)
             Some(unsafe { DefSubclassProc(window, message, wparam, lparam) })
         }
         WM_KEYDOWN if wparam.0 == usize::from(VK_TAB.0) => {
@@ -393,7 +393,7 @@ fn handle(
         }
         WM_MOUSEWHEEL => {
             // 欄の上でもページを送る
-            // SAFETY: このスレッドの窓の親にそのまま渡す
+            // SAFETY: このスレッドのウィンドウの親にそのまま渡す
             unsafe {
                 if let Ok(parent) = GetParent(window) {
                     SendMessageW(parent, message, Some(wparam), Some(lparam));
@@ -402,12 +402,12 @@ fn handle(
             Some(LRESULT(0))
         }
         WM_PAINT => {
-            // SAFETY: このスレッドの窓．空でなければ既定の描き方に任せる
+            // SAFETY: このスレッドのウィンドウ．空でなければ既定の描き方に任せる
             if unsafe { GetWindowTextLengthW(window) } != 0 {
                 return Some(unsafe { DefSubclassProc(window, message, wparam, lparam) });
             }
             // 空なら，既定の描き方(WM_PRINTCLIENT)と案内の文字を同じ描画の中で描く．
-            // 欄は自分の面を持つ窓なので，描画を終えたあとに DC を借りて重ねた分は画面に出ない
+            // 欄は自分の面を持つウィンドウなので，描画を終えたあとに DC を借りて重ねた分は画面に出ない
             let text = field
                 .recording
                 .as_ref()

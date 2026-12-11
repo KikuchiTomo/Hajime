@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! 候補の窓の動き(macOS の CandidatePanelController と同じ決まり)．OS に依らない部分
+//! 候補のウィンドウの動き(macOS の CandidatePanelController と同じ決まり)．OS に依らない部分
 //!
-//! - 出ている窓の大きさが変わるときは，枠線を motion.candidate-window.resize の時間で滑らかに動かす(ease-out)
+//! - 出ているウィンドウの大きさが変わるときは，枠線を motion.candidate-window.resize の時間で滑らかに動かす(ease-out)
 //! - 選んでいるものが同じまま中身が変わったとき(あとから届いた候補)は，motion.candidate-window.update の時間で重ねて変える
 //! - アニメーション効果がオフなら，大きさはすぐ変え，重ね変わりだけにする
 //! - 分岐図は動かさず，大きさも中身もその瞬間に替える(macOS #566 と同じ．動いているあいだは候補を読めないため)
@@ -18,7 +18,7 @@ pub fn arrived_list(shown: &CandidateList, next: &CandidateList) -> bool {
         && shown.selected_variant == next.selected_variant
 }
 
-/// 窓の大きさが from から to へ変わる途中
+/// ウィンドウの大きさが from から to へ変わる途中
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Resize {
     pub from: (f32, f32),
@@ -45,7 +45,7 @@ impl Resize {
     }
 }
 
-/// 入力中の読みの窓(R-31)を出す・消すときの濃さの動き．from の濃さから to の濃さ(出すなら 1，消すなら 0)へ，
+/// 入力中の読みのウィンドウ(R-31)を出す・消すときの濃さの動き．from の濃さから to の濃さ(出すなら 1，消すなら 0)へ，
 /// motion.reading.fade の時間で変える．読みが変わるだけのときは動かさない
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fade {
@@ -71,8 +71,8 @@ impl Fade {
 }
 
 /// 語の意味の吹き出しを今の位置 shown から target へ滑らせて動かすか．
-/// 候補の窓を置き直した(入力位置が変わった・画面や拡大率が変わった)ときは，前の場所から画面を横切らないように
-/// 窓に付けてすぐ移す．滑らせるのは，同じ場所の窓の中で選んでいる候補が変わったときだけ
+/// 候補のウィンドウを置き直した(入力位置が変わった・画面や拡大率が変わった)ときは，前の場所から画面を横切らないように
+/// ウィンドウに付けてすぐ移す．滑らせるのは，同じ場所のウィンドウの中で選んでいる候補が変わったときだけ
 pub fn glides_bubble(
     shown: Option<(f32, f32)>,
     target: (f32, f32),
@@ -152,7 +152,7 @@ mod tests {
     fn 吹き出しは同じ場所の窓の中で選び直したときだけ滑らせる() {
         let (shown, target) = ((100.0, 200.0), (100.0, 260.0));
         assert!(glides_bubble(Some(shown), target, false, false));
-        // 候補の窓を置き直したとき(入力位置が変わった・別の画面に移った)は，すぐ移す
+        // 候補のウィンドウを置き直したとき(入力位置が変わった・別の画面に移った)は，すぐ移す
         assert!(!glides_bubble(Some(shown), target, true, false));
         // 初めて出すとき・同じ位置のとき・アニメーション効果がオフのとき
         assert!(!glides_bubble(None, target, false, false));

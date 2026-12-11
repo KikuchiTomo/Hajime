@@ -13,8 +13,8 @@ import HajimeDomain
 /// - 文節を区切っているとき(⇧↓)は，幹を意味のある切れ目(「問題｜が｜ある」)で分け，切れ目に番号を挟む．枝は出さない(core の PanelBuilder.splitting)
 /// - 連想の一覧(R-18)では，いちばん上に見出しの行を出し，下の枝に連想の語を並べる
 ///
-/// 幹の文節の位置は文字の幅だけで決め，選ぶ文節を移しても動かさない．窓の幅に上限があるので，枝が右に入らないときは枝を左右に反転して左へ出す．
-/// 左右のどちらにも入らないときは，入る位置まで寄せて，角を曲げた線で文節とつなぐ．幹が窓より長いときは，選んでいる文節が見える位置まで幹を送り，
+/// 幹の文節の位置は文字の幅だけで決め，選ぶ文節を移しても動かさない．ウィンドウの幅に上限があるので，枝が右に入らないときは枝を左右に反転して左へ出す．
+/// 左右のどちらにも入らないときは，入る位置まで寄せて，角を曲げた線で文節とつなぐ．幹がウィンドウより長いときは，選んでいる文節が見える位置まで幹を送り，
 /// はみ出した側を端へ向けて透かす．
 /// 角丸のテーマは丸と丸い角の線，platinum と desk は四角と 1 ドットの線で描く(BranchMapDrawing)
 final class BranchView: NSView {
@@ -36,7 +36,7 @@ final class BranchView: NSView {
             let shown = panel?.shownGroup()
             panel = shown?.panel
             columnOffset = shown?.offset ?? 0
-            // 同じ文節を選んでいるあいだは，窓の幅を狭めない(候補を移るたびに右の辺が動かないように)．文節を移ったら決め直す
+            // 同じ文節を選んでいるあいだは，ウィンドウの幅を狭めない(候補を移るたびに右の辺が動かないように)．文節を移ったら決め直す
             let place = shown.map { Place(columns: $0.panel.columns.count, focus: $0.panel.columns.firstIndex(where: \.isFocused), offset: $0.offset) }
             if place != shownPlace { widthFloor = 0 }
             shownPlace = place
@@ -47,16 +47,16 @@ final class BranchView: NSView {
     }
     /// 出している最初の文節が，文の全体で何番目か(押した文節を文の全体の位置で知らせる)
     private var columnOffset = 0
-    /// 選んでいる文節の場所．変わったら，窓の幅の下限を決め直す
+    /// 選んでいる文節の場所．変わったら，ウィンドウの幅の下限を決め直す
     private struct Place: Equatable {
         var columns: Int
         var focus: Int?
         var offset: Int
     }
     private var shownPlace: Place?
-    /// 窓の幅の下限．同じ文節を選んでいるあいだに出した一番広い幅(内容に合わせる設定のとき)
+    /// ウィンドウの幅の下限．同じ文節を選んでいるあいだに出した一番広い幅(内容に合わせる設定のとき)
     private var widthFloor: CGFloat = 0
-    /// 窓の幅の上限(CandidatePanelController が画面の幅から決める)．幹がこれより長い文では，幹を横に送って選んでいる文節を見せる
+    /// ウィンドウの幅の上限(CandidatePanelController が画面の幅から決める)．幹がこれより長い文では，幹を横に送って選んでいる文節を見せる
     var maximumWidth = DesignTokens.Size.Candidate.maxWidth {
         didSet {
             cache = nil
@@ -64,7 +64,7 @@ final class BranchView: NSView {
             needsDisplay = true
         }
     }
-    /// 幹が窓に収まらないときに，幹を左へ送る量．選んでいる文節が窓から出るときだけ，出ない分だけ送る
+    /// 幹がウィンドウに収まらないときに，幹を左へ送る量．選んでいる文節がウィンドウから出るときだけ，出ない分だけ送る
     /// (文節を移るたびに幹が動かないよう，入る限り前の量を保つ)
     private var trunkOffset: CGFloat = 0 { didSet { cache = nil } }
     /// 案内に出すキーの割り当て
@@ -95,7 +95,7 @@ final class BranchView: NSView {
 
     /// テーマごとの寸法
     private struct Metrics {
-        /// 窓の端から中身まで
+        /// ウィンドウの端から中身まで
         var inset: CGFloat
         var rowHeight: CGFloat
         /// 候補の行の背景の上下を縮める量(角丸のテーマ)
@@ -248,7 +248,7 @@ final class BranchView: NSView {
         return MeaningText(tag: tag, senses: senses, width: width, height: height)
     }
 
-    /// 候補の下に出す語の意味(設定の「意味の位置」が候補の下のとき)．窓の中身の幅いっぱいのカード
+    /// 候補の下に出す語の意味(設定の「意味の位置」が候補の下のとき)．ウィンドウの中身の幅いっぱいのカード
     private struct MeaningSlot {
         var layout: MeaningCardDrawing.Layout
         var size: NSSize
@@ -307,7 +307,7 @@ final class BranchView: NSView {
         /// 前後にまとまりが続く側の山形の先の x．続かなければ nil
         var moreBeforeX: CGFloat?
         var moreAfterX: CGFloat?
-        /// 幹が窓からはみ出している側
+        /// 幹がウィンドウからはみ出している側
         var fadesLeft = false
         var fadesRight = false
         var focus: Int?
@@ -364,7 +364,7 @@ final class BranchView: NSView {
         /// 幹の右端(送る前)と，選んでいる文節の左右の端(送る前)
         var trunkRight: CGFloat = 0
         var focusSpan: ClosedRange<CGFloat>?
-        /// 幹が窓の幅の上限を超えているか
+        /// 幹がウィンドウの幅の上限を超えているか
         var overflows = false
     }
 
@@ -560,7 +560,7 @@ final class BranchView: NSView {
                 + (variantHintWidth > 0 ? Space.group + variantHintWidth : 0)
         }
 
-        // 窓の幅．上限を超える文は，幹を送る
+        // ウィンドウの幅．上限を超える文は，幹を送る
         let focusCenter = focus.map { nodeX[$0] + stopOffset } ?? metrics.inset
         let boundaryWidth = BranchMapDrawing.hintsWidth(hints.boundary, theme: theme)
         let notesWidth = [column?.usageNote.map { textWidth($0, font: labelFont) }, panel.note.map { NoteDrawing.width($0, theme: theme) },
@@ -570,7 +570,7 @@ final class BranchView: NSView {
         let headingWidth = showsHeading ? panel.association.map { AssociationHeadingDrawing.width($0, font: labelFont, emphasis: labelFont) + textInset * 2 } ?? 0 : 0
         // 境目の案内は，文節から上へ伸びる線の右に置く
         let boundaryStart = badgeOffset
-        // 窓の幅．中身に合わせる設定では，枝が右に入るように広げる．固定の設定では幹の幅のままにし(枝そのものが入る幅は取る)，
+        // ウィンドウの幅．中身に合わせる設定では，枝が右に入るように広げる．固定の設定では幹の幅のままにし(枝そのものが入る幅は取る)，
         // 右に入らない枝は下で左右に反転する
         let branchWidth = panel.keepsWidth
             ? max(reach, kindsReach, boundaryStart + boundaryWidth) + metrics.inset * 2
@@ -596,7 +596,7 @@ final class BranchView: NSView {
         if focusX + reach > right { direction = focusX - reach >= left || focusX > width / 2 ? -1 : 1 }
         let edge = Map.stopSizeSelected / 2
         let stemX = (direction > 0 ? max(min(focusX, right - reach), left + edge) : min(max(focusX, left + reach), right - edge)).rounded()
-        // 文字種の枝の向き．右に入れば右，入らなければ左．どちらにも入らなければ，窓の右の端にそろえて置き，文節から上へ伸びる線と T 字でつなぐ
+        // 文字種の枝の向き．右に入れば右，入らなければ左．どちらにも入らなければ，ウィンドウの右の端にそろえて置き，文節から上へ伸びる線と T 字でつなぐ
         // (文字種の並びは，どの向きでも左から右のまま)
         let twigFitsRight = focusX + kindsReach <= right
         let twigFitsLeft = focusX - kindsReach >= left
@@ -715,7 +715,7 @@ final class BranchView: NSView {
                 bottom = max(bottom, itemY)
             }
         }
-        // 候補の下の語の意味: 窓の中身の幅いっぱい
+        // 候補の下の語の意味: ウィンドウの中身の幅いっぱい
         if focus != nil, let below = meaningSlot(for: panel, width: right - left) {
             let frame = NSRect(x: left, y: bottom + gap, width: below.size.width, height: below.size.height)
             result.slot = below
@@ -729,7 +729,7 @@ final class BranchView: NSView {
         result.nodes = panel.columns.indices.map { NSRect(x: (nodeX[$0] - shift).rounded(), y: nodeTop, width: nodeWidths[$0], height: metrics.rowHeight) }
         result.fadesLeft = result.overflows && shift > 0
         result.fadesRight = result.overflows && trunkRight - shift > right
-        // 前後にまとまりが続く側は，幹の線を窓の端まで伸ばして山形を付ける(続きは線で示す．位置を数字で出さない)
+        // 前後にまとまりが続く側は，幹の線をウィンドウの端まで伸ばして山形を付ける(続きは線で示す．位置を数字で出さない)
         result.stops = result.nodes.map { $0.minX + stopOffset }
         result.railStart = result.fadesLeft || panel.continuesBefore ? 0 : (result.stops.first ?? left)
         result.railEnd = result.fadesRight || panel.continuesAfter ? width : (result.stops.last ?? left)
@@ -751,7 +751,7 @@ final class BranchView: NSView {
         return result
     }
 
-    /// 選んでいる文節が窓の内側に入るよう，幹を送る量を決め直す．入っていれば前の量のまま
+    /// 選んでいる文節がウィンドウの内側に入るよう，幹を送る量を決め直す．入っていれば前の量のまま
     private func updateTrunkOffset() {
         guard let panel else {
             trunkOffset = 0
@@ -765,7 +765,7 @@ final class BranchView: NSView {
         let inset = metrics.inset
         let visible = max(maximumWidth, Size.minWidth) - inset * 2
         var offset = trunkOffset
-        // 左に出たら左端に，右に出たら右端にそろえる．文節が窓より広いときは左端を優先する
+        // 左に出たら左端に，右に出たら右端にそろえる．文節がウィンドウより広いときは左端を優先する
         if span.upperBound - offset > inset + visible { offset = span.upperBound - inset - visible }
         if span.lowerBound - offset < inset { offset = span.lowerBound - inset }
         trunkOffset = max(offset, 0)
@@ -795,7 +795,7 @@ final class BranchView: NSView {
 
     // MARK: - 押した位置
 
-    /// 押した対象を知らせる先(候補の窓をマウスで押したとき)
+    /// 押した対象を知らせる先(候補のウィンドウをマウスで押したとき)
     var onChoose: ((PointerTarget) -> Void)?
 
     /// point(この view の座標)にある押せる対象．幹の文節と，選んでいる文節の候補・文字種．無ければ nil
@@ -852,7 +852,7 @@ final class BranchView: NSView {
         onChoose?(target)
     }
 
-    // 窓が前に出ていなくても 1 回目の押下で選ぶ(入力先のアプリからフォーカスを移さない)
+    // ウィンドウが前に出ていなくても 1 回目の押下で選ぶ(入力先のアプリからフォーカスを移さない)
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     // MARK: - 描画
@@ -924,7 +924,7 @@ final class BranchView: NSView {
         let focusStops = layout.focus.map { [trunkStops[$0]] } ?? []
         let avoided = branchStops + senseStops + focusStops
 
-        // 幹．窓からはみ出す側は，端へ向けて透かす
+        // 幹．ウィンドウからはみ出す側は，端へ向けて透かす
         BranchMapDrawing.fading(left: layout.fadesLeft, right: layout.fadesRight, in: body) {
             var solid: [Line] = []
             var dotted: [Line] = []

@@ -14,7 +14,7 @@ final class ModeIndicatorController {
         window = FloatingPanel.make(contentView: view)
     }
 
-    /// 出している表示の長方形(画面の座標)．出していなければ nil．読みの窓を重ねずに置くのに使う
+    /// 出している表示の長方形(画面の座標)．出していなければ nil．読みのウィンドウを重ねずに置くのに使う
     var frame: NSRect? { window.isVisible ? window.frame : nil }
 
     /// - Parameter duration: 出しておく時間(秒．設定の modeIndicatorDuration)

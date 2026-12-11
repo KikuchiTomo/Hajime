@@ -47,7 +47,7 @@ fn hint(keys: &str, label: &str) -> KeyHint {
     }
 }
 
-/// 入力中の読みの窓(R-31)の見本の長い読み．幅の上限を超えるので，頭を省いて終わりの側を見せる
+/// 入力中の読みのウィンドウ(R-31)の見本の長い読み．幅の上限を超えるので，頭を省いて終わりの側を見せる
 pub const LONG_READING: &str =
     "きょうはあさからてんきがよかったのでこうえんまでさんぽにでかけてからとしょかんでほんをかりてきました";
 
@@ -175,7 +175,7 @@ pub fn fewer_branch() -> BranchMap {
     with_keys(map)
 }
 
-/// 窓の幅の上限を超える長い文の分岐図．focus の文節に注目する(macOS の longLatticeView)
+/// ウィンドウの幅の上限を超える長い文の分岐図．focus の文節に注目する(macOS の longLatticeView)
 pub fn long_branch(focus: usize) -> BranchMap {
     const SENTENCE: [&str; 14] = [
         "今日は",

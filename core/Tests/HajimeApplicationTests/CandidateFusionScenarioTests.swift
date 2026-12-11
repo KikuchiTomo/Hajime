@@ -76,7 +76,7 @@ struct CandidateFusionScenarioTests {
         #expect(warmed.lattice?.columns.map(\.text) == ["飴"])
     }
 
-    @Test("打鍵の合間の手順は，合議を分岐図の下見より先に 1 歩ずつ進める")
+    @Test("打鍵の合間の手順は，合議を分岐図の先読みより先に 1 歩ずつ進める")
     func warmingAdvancesFusionFirst() {
         let fake = converter()
         let fuser = FakeCandidateFuser(converter: fake, results: [:], stepsToFinish: 2)

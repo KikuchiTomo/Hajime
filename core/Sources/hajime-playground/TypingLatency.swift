@@ -7,7 +7,7 @@ import HajimePersistence
 /// 決まった間隔でキーが届いたときの，キーが届いてから処理し終えるまでの時間を測る．
 ///
 /// 1 キーの処理だけを測る道具(LatencyProbeTests)では，打鍵の合間にメインスレッドで進める処理(あとから足す候補・
-/// 入力中に済ませなかった変換・分岐図の下見)が次のキーを待たせる時間が見えない．ここではアプリの入力コントローラ
+/// 入力中に済ませなかった変換・分岐図の先読み)が次のキーを待たせる時間が見えない．ここではアプリの入力コントローラ
 /// (HajimeInputController)と同じ段取りで合間の処理を動かし，キーは別のスレッドから決まった時刻にメインスレッドへ届ける．
 /// 届いた時刻から処理し終えた時刻までが，利用者が感じる遅れになる(画面に出す時間は含まない)
 @MainActor
@@ -128,7 +128,7 @@ final class TypingLatencyProbe {
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }
-            measure("下見") { step() }
+            measure("先読み") { step() }
         }
     }
 

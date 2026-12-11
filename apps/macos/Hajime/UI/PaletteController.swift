@@ -4,10 +4,10 @@ import HajimeApplication
 import HajimeDomain
 import HajimePersistence
 
-/// 絵文字と記号のパレットの窓を出し入れする(R-26)．窓はアプリ全体で 1 つだけ使い回す．
+/// 絵文字と記号のパレットのウィンドウを出し入れする(R-26)．ウィンドウはアプリ全体で 1 つだけ使い回す．
 ///
-/// 窓は候補の窓と同じくキーボードの入力を受けず，入力先のアプリを前面のまま残す．キーは入力メソッドが受けて InputSession に渡す．
-/// 窓は開いたときの入力位置の近くに置き，開いているあいだは動かさない(マス目の位置を覚えて選べるように)
+/// ウィンドウは候補のウィンドウと同じくキーボードの入力を受けず，入力先のアプリを前面のまま残す．キーは入力メソッドが受けて InputSession に渡す．
+/// ウィンドウは開いたときの入力位置の近くに置き，開いているあいだは動かさない(マス目の位置を覚えて選べるように)
 @MainActor
 final class PaletteController {
     private let window: NSPanel
@@ -15,7 +15,7 @@ final class PaletteController {
     private let backdrop = GlassBackdrop()
     private var lastAnnounced: String?
 
-    /// 窓をマウスで操作したときに知らせる先
+    /// ウィンドウをマウスで操作したときに知らせる先
     var onTarget: ((PaletteTarget) -> Void)? {
         didSet { view.onTarget = onTarget }
     }
@@ -54,7 +54,7 @@ final class PaletteController {
                 window.invalidateShadow()
                 window.orderFrontRegardless()
             } else {
-                // 少し下から浮かび上がりながら濃くなる．動かすのは窓の位置と濃さだけで，中身は描き直さない
+                // 少し下から浮かび上がりながら濃くなる．動かすのはウィンドウの位置と濃さだけで，中身は描き直さない
                 window.alphaValue = 0
                 window.setFrame(frame.offsetBy(dx: 0, dy: -DesignTokens.Size.Palette.openRise), display: true)
                 window.invalidateShadow()

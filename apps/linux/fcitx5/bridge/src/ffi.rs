@@ -1,7 +1,7 @@
 //! C の関数(include/hajime_bridge.h)．ポインタを受け取るところだけが unsafe で，中身は Bridge の安全な関数に渡す．
 //! panic は C++ をまたがせない．extern "C" の関数から外へ出ようとした panic は，Rust がプロセスを止める．
-//! 候補ウィンドウの絵を描く口(hajime_bridge_popup_*)は中身が大きいので，Bridge の側(popup::Panel)で panic を受け止めて
-//! その口だけを止め，Fcitx 5 は動かし続ける(そのために Cargo.toml の panic は unwind にしてある)
+//! 候補ウィンドウの絵を描く関数(hajime_bridge_popup_*)は中身が大きいので，Bridge の側(popup::Panel)で panic を受け止めて
+//! その機能だけを止め，Fcitx 5 は動かし続ける(そのために Cargo.toml の panic は unwind にしてある)
 
 #![allow(unsafe_code)]
 

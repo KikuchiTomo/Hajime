@@ -27,7 +27,7 @@ enum PalettePreviewDrawing {
         return NSRect(x: rect.maxX - side, y: (midY - side / 2).rounded(), width: side, height: side)
     }
 
-    /// 窓の高さを見込む欄の高さ．種類のうちいちばん高いもの(これより低い種類は，その分をマス目の行に回す)
+    /// ウィンドウの高さを見込む欄の高さ．種類のうちいちばん高いもの(これより低い種類は，その分をマス目の行に回す)
     nonisolated static func windowHeight(for fields: PalettePanel.PreviewFields) -> Double {
         PalettePreviewLayout.windowHeight(fields: fields, tileHeight: Size.tileSize, metrics: .tokens)
     }

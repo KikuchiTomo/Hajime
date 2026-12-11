@@ -33,7 +33,7 @@ on run argv
 	error "知らない命令: " & command
 end run
 
--- 設定の画面の窓(初期設定の窓などを除く)
+-- 設定の画面のウィンドウ(初期設定のウィンドウなどを除く)
 on settingsWindow()
 	tell application "System Events"
 		tell my targetProcess()

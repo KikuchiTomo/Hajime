@@ -1,13 +1,13 @@
 #![forbid(unsafe_code)]
 
-//! 入力位置の下の案内(macOS の NoteView)，モード表示(ModeIndicatorView)，続く語句の予測の窓(PredictionView)，入力中の読みの窓(ReadingView)
+//! 入力位置の下の案内(macOS の NoteView)，モード表示(ModeIndicatorView)，続く語句の予測のウィンドウ(PredictionView)，入力中の読みのウィンドウ(ReadingView)
 
 use super::paint::Painter;
 use super::{fitting, Draw, Frame, Look, Measure, Scene};
 use crate::theme::Font;
 use tokens::size::{candidate, glass, mode_indicator, prediction as spacing, reading as ruby};
 
-/// 枠線(角丸)，外枠とベベル(platinum と desk)の太さ．小さな窓の余白はこの内側から測る
+/// 枠線(角丸)，外枠とベベル(platinum と desk)の太さ．小さなウィンドウの余白はこの内側から測る
 fn edge(look: &Look) -> f32 {
     if look.theme.is_rounded() {
         candidate::FRAME_WIDTH
@@ -20,7 +20,7 @@ fn edge(look: &Look) -> f32 {
 pub fn note(note: &ipc::Note, look: &Look, measure: &dyn Measure) -> Scene {
     let mut painter = Painter::new(look, measure);
     let inset = edge(look);
-    // 1 行だけの小さな窓の余白(予測の窓・モード表示と同じ)．中身の高さは足元の行と同じ決め方
+    // 1 行だけの小さなウィンドウの余白(予測のウィンドウ・モード表示と同じ)．中身の高さは足元の行と同じ決め方
     let width = (painter.note_width(note) + (glass::COMPACT_PADDING_X + inset) * 2.0).ceil();
     let content = glass::NOTE_ICON_SIZE
         .max(glass::KEYCAP_HEIGHT)
@@ -32,7 +32,7 @@ pub fn note(note: &ipc::Note, look: &Look, measure: &dyn Measure) -> Scene {
     painter.finish(width, height)
 }
 
-/// 打っているあいだの続く語句の予測．変換の候補の窓とは別の窓で，組み立て中の文字の右に出す．
+/// 打っているあいだの続く語句の予測．変換の候補のウィンドウとは別のウィンドウで，組み立て中の文字の右に出す．
 /// 打った部分はふつうの文字の色，補う部分は薄い色で描き，確定のキーをキーキャップで添える
 pub fn prediction(prediction: &ipc::Prediction, look: &Look, measure: &dyn Measure) -> Scene {
     let mut painter = Painter::new(look, measure);
@@ -71,9 +71,9 @@ pub fn prediction(prediction: &ipc::Prediction, look: &Look, measure: &dyn Measu
     painter.finish(width, height)
 }
 
-/// 入力中の読み(R-31)．変換して見せている組み立て中の文字の読みを，行の上に添える小さな 1 行の窓．
+/// 入力中の読み(R-31)．変換して見せている組み立て中の文字の読みを，行の上に添える小さな 1 行のウィンドウ．
 /// 案内と同じ小さな字で，1 行に収める．幅の上限(size.reading.max-width)を超える読みは，頭を「…」で省いて打ったばかりの終わりの側を見せる．
-/// 低い窓なので，角の丸みは高さの半分までにする
+/// 低いウィンドウなので，角の丸みは高さの半分までにする
 pub fn reading(text: &str, look: &Look, measure: &dyn Measure) -> Scene {
     let mut painter = Painter::new(look, measure);
     let theme = look.theme;
@@ -178,7 +178,7 @@ mod tests {
                 12.0 + (ruby::PADDING_Y + inset) * 2.0,
                 "{name}"
             );
-            // 予測の窓より低い(組み立て中の文字に添える小さな窓)
+            // 予測のウィンドウより低い(組み立て中の文字に添える小さなウィンドウ)
             let prediction = prediction(
                 &ipc::Prediction {
                     typed: "あ".into(),

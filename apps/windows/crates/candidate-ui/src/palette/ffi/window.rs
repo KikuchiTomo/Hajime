@@ -1,5 +1,5 @@
-//! パレットの窓(Win32)．候補の窓と同じく入力先のアプリからフォーカスを奪わず，いちばん上に出す．
-//! 押した・ポインタを動かした・ホイールを回したことを，窓の中の DIP の座標で Controller に知らせる
+//! パレットのウィンドウ(Win32)．候補のウィンドウと同じく入力先のアプリからフォーカスを奪わず，いちばん上に出す．
+//! 押した・ポインタを動かした・ホイールを回したことを，ウィンドウの中の DIP の座標で Controller に知らせる
 
 use crate::app::render::{Renderer, TextMeasure};
 use crate::geometry::Bounds;
@@ -45,12 +45,12 @@ const ANNOUNCEMENT_ID: &str = "hajime.palette";
 /// 動きの 1 コマを描く時計の番号
 const MOTION_TIMER: usize = 1;
 
-/// 窓に届いたことのうち，パレットが扱うもの．座標は窓の中の DIP
+/// ウィンドウに届いたことのうち，パレットが扱うもの．座標はウィンドウの中の DIP
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Event {
     Press(f32, f32),
     Move(f32, f32),
-    /// ポインタが窓の外に出た
+    /// ポインタがウィンドウの外に出た
     Leave,
     /// ホイールを回した目盛りの数(奥へ回すと正．細かく回せるホイールは端数になる)
     Wheel(f32),
@@ -63,8 +63,8 @@ pub type Handler = fn(Event);
 
 static HANDLER: std::sync::OnceLock<Handler> = std::sync::OnceLock::new();
 
-/// 全体の倍率(設定のパレットの倍率．f32 のビット列)．DPI の倍率に掛けて，窓の大きさ・描く細かさ・押した位置をまとめて変える．
-/// 窓はプロセスに 1 つで，窓の手続き(押した位置を DIP にするところ)からも読むので，窓の外に置く
+/// 全体の倍率(設定のパレットの倍率．f32 のビット列)．DPI の倍率に掛けて，ウィンドウの大きさ・描く細かさ・押した位置をまとめて変える．
+/// ウィンドウはプロセスに 1 つで，ウィンドウの手続き(押した位置を DIP にするところ)からも読むので，ウィンドウの外に置く
 static ZOOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3F80_0000);
 
 pub struct Window {
@@ -101,7 +101,7 @@ impl Window {
         };
         // SAFETY: class はこの呼び出しのあいだ生きている
         unsafe { RegisterClassExW(&class) };
-        // SAFETY: 登録した窓のクラスで，親を持たない窓を作る．押しても前に出ない(WS_EX_NOACTIVATE)
+        // SAFETY: 登録したウィンドウのクラスで，親を持たないウィンドウを作る．押しても前に出ない(WS_EX_NOACTIVATE)
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
@@ -118,14 +118,14 @@ impl Window {
                 None,
             )?
         };
-        // 窓の全体を DWM の合成に任せ，描かなかったところ(角丸の外・影の外)を透けさせる(候補の窓と同じ)
+        // ウィンドウの全体を DWM の合成に任せ，描かなかったところ(角丸の外・影の外)を透けさせる(候補のウィンドウと同じ)
         let margins = MARGINS {
             cxLeftWidth: -1,
             cxRightWidth: -1,
             cyTopHeight: -1,
             cyBottomHeight: -1,
         };
-        // SAFETY: hwnd は作ったばかりの窓
+        // SAFETY: hwnd は作ったばかりのウィンドウ
         let _ = unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) };
         // 角の丸みと枠線は中身の側(scene)が描く
         set_attribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_DONOTROUND);
@@ -175,7 +175,7 @@ impl Window {
         }
     }
 
-    /// マウスの位置(入力位置が分からないときに窓を置く目安)
+    /// マウスの位置(入力位置が分からないときにウィンドウを置く目安)
     pub fn cursor() -> Bounds {
         let mut point = POINT::default();
         // SAFETY: point は書き込める場所を指す
@@ -188,10 +188,10 @@ impl Window {
         }
     }
 
-    /// 今のポインタの位置(窓の中の DIP)
+    /// 今のポインタの位置(ウィンドウの中の DIP)
     pub fn pointer(&self) -> (f32, f32) {
         let mut point = POINT::default();
-        // SAFETY: point は書き込める場所を指し，hwnd はこの窓
+        // SAFETY: point は書き込める場所を指し，hwnd はこのウィンドウ
         unsafe {
             let _ = GetCursorPos(&mut point);
             let _ = ScreenToClient(self.hwnd, &mut point);
@@ -200,9 +200,9 @@ impl Window {
         (point.x as f32 / scale, point.y as f32 / scale)
     }
 
-    /// 窓を (x, y)(画面のピクセル)に width × height で出す．前面のアプリは変えない
+    /// ウィンドウを (x, y)(画面のピクセル)に width × height で出す．前面のアプリは変えない
     pub fn show_at(&self, x: i32, y: i32, width: i32, height: i32) {
-        // SAFETY: 自分の窓を動かして出す
+        // SAFETY: 自分のウィンドウを動かして出す
         let _ = unsafe {
             SetWindowPos(
                 self.hwnd,
@@ -218,18 +218,18 @@ impl Window {
 
     pub fn hide(&self) {
         self.stop_motion_timer();
-        // SAFETY: 自分の窓を隠すだけ
+        // SAFETY: 自分のウィンドウを隠すだけ
         let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
     }
 
     /// milliseconds ごとに Event::Tick を送る時計を動かす(動いているあいだだけ)
     pub fn start_motion_timer(&self, milliseconds: u32) {
-        // SAFETY: 自分の窓の時計を動かすだけ
+        // SAFETY: 自分のウィンドウの時計を動かすだけ
         unsafe { SetTimer(Some(self.hwnd), MOTION_TIMER, milliseconds.max(1), None) };
     }
 
     pub fn stop_motion_timer(&self) {
-        // SAFETY: 自分の窓の時計を止めるだけ(動いていなくてもよい)
+        // SAFETY: 自分のウィンドウの時計を止めるだけ(動いていなくてもよい)
         let _ = unsafe { KillTimer(Some(self.hwnd), MOTION_TIMER) };
     }
 
@@ -241,7 +241,7 @@ impl Window {
     ) -> Result<ID2D1HwndRenderTarget> {
         let size = D2D_SIZE_U { width, height };
         if let Some(target) = &self.target {
-            // SAFETY: target はこの窓の描き先
+            // SAFETY: target はこのウィンドウの描き先
             unsafe { target.Resize(&size)? };
             return Ok(target.clone());
         }
@@ -252,7 +252,7 @@ impl Window {
             },
             ..Default::default()
         };
-        // SAFETY: properties は呼び出しのあいだ有効．hwnd はこの窓で，描き先より長く生きる
+        // SAFETY: properties は呼び出しのあいだ有効．hwnd はこのウィンドウで，描き先より長く生きる
         let target = unsafe {
             renderer.factory().CreateHwndRenderTarget(
                 &properties,
@@ -267,7 +267,7 @@ impl Window {
         Ok(target)
     }
 
-    /// scene をこの窓に描く
+    /// scene をこのウィンドウに描く
     pub fn draw(
         &mut self,
         renderer: &Renderer,
@@ -278,7 +278,7 @@ impl Window {
         let width = ((scene.width * scale).ceil() as u32).max(1);
         let height = ((scene.height * scale).ceil() as u32).max(1);
         let target = self.target(renderer, width, height)?;
-        // SAFETY: target はこの窓の描き先．BeginDraw と EndDraw を対にする
+        // SAFETY: target はこのウィンドウの描き先．BeginDraw と EndDraw を対にする
         unsafe {
             target.SetDpi(BASE_DPI * scale, BASE_DPI * scale);
             target.BeginDraw();
@@ -295,7 +295,7 @@ impl Window {
 
     /// ナレーターに text を読み上げてもらう．前の読み上げを打ち切り，今の選択を読む
     pub fn announce(&self, text: &str) {
-        // SAFETY: hwnd はこの窓．OS が窓に対応する UI オートメーションの要素を返す
+        // SAFETY: hwnd はこのウィンドウ．OS がウィンドウに対応する UI オートメーションの要素を返す
         let Ok(provider) = (unsafe { UiaHostProviderFromHwnd(self.hwnd) }) else {
             return;
         };
@@ -313,7 +313,7 @@ impl Window {
 }
 
 fn scale_of(hwnd: HWND) -> f32 {
-    // SAFETY: 窓の DPI を尋ねるだけ
+    // SAFETY: ウィンドウの DPI を尋ねるだけ
     let dpi = unsafe { GetDpiForWindow(hwnd) };
     let zoom = f32::from_bits(ZOOM.load(std::sync::atomic::Ordering::Relaxed));
     if dpi == 0 {
@@ -323,7 +323,7 @@ fn scale_of(hwnd: HWND) -> f32 {
     }
 }
 
-/// lparam に入っている窓の中の座標(下位が x，上位が y．符号付き)を DIP にする
+/// lparam に入っているウィンドウの中の座標(下位が x，上位が y．符号付き)を DIP にする
 fn dip(hwnd: HWND, lparam: LPARAM) -> (f32, f32) {
     let x = (lparam.0 & 0xFFFF) as u16 as i16 as f32;
     let y = ((lparam.0 >> 16) & 0xFFFF) as u16 as i16 as f32;
@@ -337,7 +337,7 @@ fn notches(wparam: WPARAM) -> f32 {
     f32::from(delta) / WHEEL_DELTA as f32
 }
 
-/// ポインタが窓の外に出たら WM_MOUSELEAVE を受け取る
+/// ポインタがウィンドウの外に出たら WM_MOUSELEAVE を受け取る
 fn track_leave(hwnd: HWND) {
     let mut track = TRACKMOUSEEVENT {
         cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,

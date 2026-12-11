@@ -19,13 +19,13 @@ constexpr const char *COLOR_SCHEME_KEY = "color-scheme";
 constexpr const char *CONTRAST_KEY = "contrast";
 constexpr const char *INTERFACE_GROUP = "org.gnome.desktop.interface";
 constexpr const char *ANIMATIONS_KEY = "enable-animations";
-// KDE のアニメーションの速さ(文字で書いた数．0 ならアニメーション効果がオフ)．KDE の入り口は enable-animations を答えない
+// KDE のアニメーションの速さ(文字で書いた数．0 ならアニメーション効果がオフ)．KDE のポータルは enable-animations を答えない
 constexpr const char *KDE_GROUP = "org.kde.kdeglobals.KDE";
 constexpr const char *KDE_ANIMATION_KEY = "AnimationDurationFactor";
 // color-scheme の「ダークを好む」と，contrast の「コントラストを上げる」
 constexpr uint32_t PREFER_DARK = 1;
 constexpr uint32_t HIGH_CONTRAST = 1;
-// 返事を待つ時間(マイクロ秒)．ログインの直後は，入り口のプログラムが起動し終えるまで時間がかかる(待つあいだも Fcitx 5 は止まらない)
+// 返事を待つ時間(マイクロ秒)．ログインの直後は，ポータルのプログラムが起動し終えるまで時間がかかる(待つあいだも Fcitx 5 は止まらない)
 constexpr uint64_t TIMEOUT = 30000000;
 // 値を包む入れ物を開ける回数の上限(Read は値を二重に包んで返す)
 constexpr int MAXIMUM_NESTING = 4;
@@ -64,7 +64,7 @@ void PortalAppearance::read(const char *group, const char *key) {
     auto call = bus_->createMethodCall(PORTAL_SERVICE, PORTAL_PATH, SETTINGS_INTERFACE, "Read");
     call << group << key;
     calls_.push_back(call.callAsync(TIMEOUT, [this, group = std::string(group), key = std::string(key)](fcitx::dbus::Message &reply) {
-        // 入り口が無い・その設定を持たないデスクトップでは，誤りが返る．既定のままにする
+        // ポータルが無い・その設定を持たないデスクトップでは，誤りが返る．既定のままにする
         if (reply.isError() || reply.signature() != "v") {
             return true;
         }

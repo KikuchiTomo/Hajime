@@ -100,7 +100,7 @@ DISTRO ?= ubuntu-24.04
 verify-linux:
 	tools/linux/verify_package.sh "$(DISTRO)" "$(CURDIR)/build/linux-package/dist" "$(CURDIR)/build/linux-package/shots-$(DISTRO)"
 
-# 作った .deb を Debian 13 のコンテナに入れて，Wayland(sway)の通しの試験を動かす(入力位置の窓を出せる sway 1.10 以降が要る)
+# 作った .deb を Debian 13 のコンテナに入れて，Wayland(sway)の通しの試験を動かす(入力位置のウィンドウを出せる sway 1.10 以降が要る)
 verify-wayland-linux:
 	tools/linux/verify_wayland.sh "$(CURDIR)/build/linux-package/dist" "$(CURDIR)/build/linux-package/shots-wayland"
 

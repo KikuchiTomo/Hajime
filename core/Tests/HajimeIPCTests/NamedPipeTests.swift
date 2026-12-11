@@ -137,7 +137,7 @@ struct NamedPipeTests {
         try connection.write([UInt8(length & 0xff), UInt8((length >> 8) & 0xff), UInt8((length >> 16) & 0xff), UInt8(length >> 24)])
         #expect(try connection.read().isEmpty)
     }
-    @Test("手書きの窓で選んだ文字は，候補ウィンドウの実行ファイルからの接続だけが送れる")
+    @Test("手書きのウィンドウで選んだ文字は，候補ウィンドウの実行ファイルからの接続だけが送れる")
     func handwritingFromCandidateWindow() async throws {
         let ownPath = try #require(NamedPipePeer.imagePath(processID: GetCurrentProcessId()))
         for (path, expected) in [(ownPath, WireResponseBody.done), ("C:\\other.exe", .error(code: .malformed))] {

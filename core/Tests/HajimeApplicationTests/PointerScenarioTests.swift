@@ -3,7 +3,7 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-@Suite("候補の窓をマウスで押す")
+@Suite("候補のウィンドウをマウスで押す")
 @MainActor
 struct PointerScenarioTests {
     /// 「きょうは」「いい」の 2 文節になる変換器

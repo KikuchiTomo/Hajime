@@ -17,7 +17,7 @@ struct RespondFirstScenarioTests {
         return converter
     }
 
-    @Test("Space ではすぐ分岐図を出し，選んでいる文節の候補だけを先に求める．ほかの文節の候補と下見はあとから足す")
+    @Test("Space ではすぐ分岐図を出し，選んでいる文節の候補だけを先に求める．ほかの文節の候補と先読みはあとから足す")
     func latticeFillsLater() {
         var settings = DefaultSettings.settings
         settings.initialFocus = .start
@@ -51,7 +51,7 @@ struct RespondFirstScenarioTests {
         #expect(harness.committed == "今日は雨")
     }
 
-    @Test("入力中の候補の窓は読みの変換をすぐに出し，続く語の予測はあとから求めて予測の窓に出す(候補の窓には足さない)")
+    @Test("入力中の候補のウィンドウは読みの変換をすぐに出し，続く語の予測はあとから求めて予測のウィンドウに出す(候補のウィンドウには足さない)")
     func suggestionPredictionsLater() {
         let converter = FakeConverter(["きょう": [("今日", nil), ("京", nil)]])
         converter.predictionTexts["きょう"] = ["今日は", "教室"]
@@ -68,7 +68,7 @@ struct RespondFirstScenarioTests {
         #expect(harness.prediction == Prediction(typed: "今日", completion: "は", key: "Tab"))
     }
 
-    @Test("入力中の候補の窓は，ローマ字を打ちかけているあいだも消さずに出しておく")
+    @Test("入力中の候補のウィンドウは，ローマ字を打ちかけているあいだも消さずに出しておく")
     func suggestionPanelStaysWhilePending() {
         let converter = FakeConverter(["きょう": [("今日", nil)]])
         var settings = DefaultSettings.settings

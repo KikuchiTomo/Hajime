@@ -1,4 +1,4 @@
-// Windows のスペルチェッカー(ISpellChecker．Windows 8 以降の OS の機能)を Swift から呼ぶための薄い口．
+// Windows のスペルチェッカー(ISpellChecker．Windows 8 以降の OS の機能)を Swift から呼ぶための薄いラッパー．
 // 英単語の綴りの補正(R-02)の英単語の辞書に使う．Windows のほかでは何もせず，使えないと答える
 #ifndef HAJIME_SPELLCHECK_H
 #define HAJIME_SPELLCHECK_H
