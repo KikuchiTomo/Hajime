@@ -363,6 +363,19 @@ public enum DefaultSettings {
     public static let fusionExtraSteps = 12
     /// 合議の 1 歩(推論 1 回など)の時間の移動平均がこれを超えたら(秒)，打鍵の合間に前もって求めた結果だけを使い，Space では求めない
     public static let fusionSlowStepThreshold = 0.008
+    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．どれも仮の値で，評価(hajime-playground --evaluate-rereading)で決め直す．
+    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる
+    public static let rereadingScoreMargin = 3.0
+    /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
+    public static let rereadingTagLimit = 2
+    /// 割れ 1 つに添える別の候補の数の上限
+    public static let rereadingAlternativeLimit = 2
+    /// 1 回の読み直しで検証木の採点にかける文節の数の上限
+    public static let rereadingScoringLimit = 3
+    /// 割れた文節が文節の数のこの割合を超えたら，読み手のどれかが崩れているとみなして 1 つも見せない
+    public static let rereadingMarkRatioLimit = 0.5
+    /// 読み直す読みの長さの上限(文字数)．長い読みは変換も採点の文脈も長くなる
+    public static let rereadingMaximumReadingLength = 60
     /// 設定のファイルの大きさの上限(docs/dev/SECURITY-MODEL.md の「外から来るファイル」)．ユーザー辞書を上限いっぱい(10,000 語，読み 32 字，語 64 字)に登録しても，
     /// ふつうの文字なら 1 語 450 バイトほどで約 4.5MB に収まるので，余裕を見て倍にした．
     /// 結合文字を重ねた語のように 1 字が何バイトにもなる場合は超えうるが，書く前に大きさを確かめて断るので，ファイルは壊れない
