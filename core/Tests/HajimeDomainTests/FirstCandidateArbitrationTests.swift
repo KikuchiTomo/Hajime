@@ -22,6 +22,15 @@ struct FirstCandidateArbitrationTests {
         #expect(FirstCandidateArbitration.prefersChallenger(scores(-3, -1, -9, -9), weight: 0, margin: 1))
     }
 
+    @Test("点数の差は，別のモデルの点数を重み付きで足した和の差(別のモデルの候補 − 今の第 1 候補)")
+    func marginValue() {
+        // Zenzai: -1 と -3．別のモデル: -10 と -1．重み 0.5 で -6 と -3.5
+        #expect(FirstCandidateArbitration.margin(scores(-1, -3, -10, -1), weight: 0.5) == 2.5)
+        #expect(FirstCandidateArbitration.margin(scores(-1, -3, -1, -1), weight: 0.5) == -2)
+        #expect(FirstCandidateArbitration.margin(scores(-.infinity, -1, -1, -1), weight: 0.5) == nil)
+        #expect(FirstCandidateArbitration.margin(scores(-1, .nan, -1, -1), weight: 0.5) == nil)
+    }
+
     @Test("点数が数でなければ選ばない")
     func nonFinite() {
         #expect(!FirstCandidateArbitration.prefersChallenger(scores(-.infinity, -1, -1, -1), weight: 0.5, margin: 0))

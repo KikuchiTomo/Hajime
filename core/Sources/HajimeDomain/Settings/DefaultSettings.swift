@@ -96,6 +96,14 @@ public enum DefaultSettings {
     public static let maximumCorrectionLength = 24
     /// ローマ字として読めてしまう英単語(「gitwotukau」の「git」)を見つける最短の長さ
     public static let minimumWordReadAsRomajiLength = 3
+    /// 先頭を大文字にして打った英語の辞書の語(「Go」)を英単語にする最短の長さ．Shift で打った大文字は英字として打ったものなので，
+    /// 小文字の語(minimumWordReadAsRomajiLength)より短くてよい
+    public static let minimumCapitalizedWordLength = 2
+    /// 大文字の混ざる語の頭の小文字(「iOS」の i)を，前の日本語の続きとして読むときに比べる手間(対数尤度)．
+    /// 頭を付けた読みのもっともらしさが，付けない読みからこれを引いた値より大きければ日本語の続きとみなす．
+    /// 形容詞の終わり(あたらし -12.4 に対し あたらしい -11.0，ふる -12.3 に対し ふるい -12.5)は続きとみなし，
+    /// 助詞のあと(きょうは -10.5 に対し きょうはい -19.9，この -7.1 に対し このま -13.8)は英単語にする
+    public static let capitalizedWordHeadCost = 5.0
     /// ローマ字として読めてしまう英単語を探す最長の長さ．打鍵が止まるたびに英単語の辞書を引くので抑える
     public static let maximumWordReadAsRomajiLength = 12
     /// 打ちかけの子音で終わる英単語(「meeting」→ めえちん + g)を，打鍵が止まったときや文の途中で英単語にする最短の長さ．
@@ -366,9 +374,13 @@ public enum DefaultSettings {
     public static let fusionExtraSteps = 12
     /// 合議の 1 歩(推論 1 回など)の時間の移動平均がこれを超えたら(秒)，打鍵の合間に前もって求めた結果だけを使い，Space では求めない
     public static let fusionSlowStepThreshold = 0.008
-    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．どれも仮の値で，評価(hajime-playground --evaluate-rereading)で決め直す．
-    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる
-    public static let rereadingScoreMargin = 3.0
+    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．
+    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる．
+    /// 評価用の文(hajime-playground --evaluate-rereading)で，正解の文に別の候補が出る割合を Tatoeba で 2% 以下，AJIMEE-Bench で 8% 以下に
+    /// 保てる組のうち，誤変換を直せる割合がいちばん高かった値を rereadingFusionMargin と組で選んだ
+    public static let rereadingScoreMargin = 0.0
+    /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
+    public static let rereadingFusionMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
     public static let rereadingTagLimit = 2
     /// 割れ 1 つに添える別の候補の数の上限

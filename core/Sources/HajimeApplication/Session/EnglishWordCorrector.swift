@@ -136,6 +136,7 @@ final class EnglishWordCorrector {
                 return !(before.map(TypoCorrectionRule.continuesIdentifier) ?? false)
                     && (!context.correctsOnlyInJapanese || rule.isInJapaneseSentence(before: kana.prefix(tail.kanaStart), precedingCharacter: context.precedingCharacter))
             }
+        if let capitalized = capitalizedWord(in: composition, includingPending: includingPending, atRest: false) { return capitalized }
         if let extended = extendedFrozenWord(in: composition, includingPending: includingPending) { return extended }
         // 0. 利用者が足した置き換えの決まり(「teh」→「the」)を，長い部分から探す
         if let tail = tails.first(where: { customization.rule(for: $0.keys) != nil }), let custom = customization.rule(for: tail.keys) {
@@ -238,7 +239,8 @@ final class EnglishWordCorrector {
         var found: Correction?
         var restored = false
         func word(in composition: Composition) -> Correction? {
-            wordReadAsRomaji(in: composition, onlyUnreadable: false) ?? wordEndingWithPendingConsonant(in: composition, tentatively: tentatively)
+            capitalizedWord(in: composition, includingPending: true, atRest: true)
+                ?? wordReadAsRomaji(in: composition, onlyUnreadable: false) ?? wordEndingWithPendingConsonant(in: composition, tentatively: tentatively)
         }
         if let previous = tentative, let typed = typedBeforeTentativeWord(previous, in: composition) {
             tentative = nil
@@ -505,6 +507,105 @@ final class EnglishWordCorrector {
         return lexicon.isWord(capitalized) ? capitalized : nil
     }
 
+    /// Shift で打った大文字を含む英語の辞書の語(「iPhone」「GitHub」「macOS」「Go」)．大文字は英字のまま読みに入り，
+    /// 前後の小文字はローマ字として読まれるので(「いPほね」)，打ったキーの並びで辞書を引いて英単語にする．
+    /// 語のあとには，かなになり切る日本語が続いてよい(「iPhone」+「de」)．綴りは直さない．
+    ///
+    /// 大文字 1 つで周りを英字にはしない(「A と B」「T シャツ」)．英単語にするのは次の 2 つだけ
+    /// - 先頭のほかに大文字があり，小文字も含む語で，英語の語の辞書の書き方と打ったとおりに合うもの(「iphone」の書き方が iPhone)
+    /// - 先頭だけが大文字の短い辞書の語(DefaultSettings.minimumCapitalizedWordLength 文字から．「Go」)で，
+    ///   後ろが英単語に続く語(「を」「で」)で始まるもの．打鍵が止まったときと変換・確定の前(atRest)は，後ろに何も無くてもよい．
+    ///   これより長い語(「Python」)は，ほかの英単語と同じ決まりで見つける．3 文字の語は，大文字 + かな(「A は」の Aha)と重なるので広げない
+    private func capitalizedWord(in composition: Composition, includingPending: Bool, atRest: Bool) -> Correction? {
+        let customization = settings.current.correction
+        guard customization.english, settings.current.typoCorrection != .off, includingPending || composition.isSettled,
+              let raw = composition.rawKeys else { return nil }
+        let keys = Array(raw)
+        guard let lastUppercase = keys.lastIndex(where: { $0.isASCII && $0.isUppercase }) else { return nil }
+        let kana = Array(composition.kana)
+        let rule = TypoCorrectionRule(level: settings.current.typoCorrection)
+        // 語の始まり．確定させた英単語の後ろの区切りと，最後に確定させた英単語の始まり(「Type」+「Script」)
+        var starts = composition.boundaries
+            .filter { $0.rawCount <= lastUppercase && $0.kanaCount >= composition.frozenReadingEnd && $0.kanaCount <= kana.count }
+            .map { (raw: $0.rawCount, kana: $0.kanaCount, frozenEnd: Int?.none) }
+        // 確定させた英単語から始まる語は，その英単語より長いものだけ
+        if let frozen = composition.tailFromLastFrozenWord, let length = composition.lastFrozenWordLength, frozen.rawStart <= lastUppercase {
+            starts.insert((frozen.rawStart, frozen.kanaStart, frozen.rawStart + length), at: 0)
+        }
+        // 語の後ろは，小文字で打った日本語だけ
+        var followingStart = keys.count
+        while followingStart > lastUppercase + 1, keys[followingStart - 1].isASCII, keys[followingStart - 1].isLowercase || keys[followingStart - 1] == "-" {
+            followingStart -= 1
+        }
+        guard followingStart == lastUppercase + 1 else { return nil }
+        var followings: [Int: String?] = [:]
+        // 語の後ろ(end から末尾まで)を日本語として読んだ読み．かなになり切らなければ nil．何も無ければ空
+        func following(from end: Int) -> String? {
+            if let made = followings[end] { return made }
+            var made: String?
+            if end == keys.count {
+                made = ""
+            } else if !settings.current.shiftStartsAlphabet {
+                // 大文字のあとを英字のまま入れる設定では，後ろの小文字は日本語として打ったものではない
+                var composition = Composition()
+                for key in keys[end...] { composition.insertRomaji(key) }
+                if !composition.containsInvalidRomaji, composition.isSettled, !composition.kana.isEmpty { made = composition.conversionReading }
+            }
+            followings[end] = made
+            return made
+        }
+        for start in starts where start.kana != dismissedKanaStart && keys.count - start.raw >= DefaultSettings.minimumCapitalizedWordLength {
+            let before = start.kana > 0 ? kana[start.kana - 1] : context.precedingCharacter
+            guard keys[start.raw...lastUppercase].allSatisfy({ $0.isASCII && $0.isLetter }),
+                  !(before.map(TypoCorrectionRule.continuesIdentifier) ?? false),
+                  !context.correctsOnlyInJapanese || rule.isInJapaneseSentence(before: kana.prefix(start.kana), precedingCharacter: context.precedingCharacter)
+            else { continue }
+            let longest = min(keys.count, start.raw + DefaultSettings.maximumCorrectionLength)
+            if start.raw < lastUppercase {
+                // 先頭のほかに大文字がある語．長い方から，辞書の書き方と合うものを探す
+                guard longest > lastUppercase else { continue }
+                for end in stride(from: longest, to: max(lastUppercase, start.frozenEnd ?? 0), by: -1) {
+                    let word = String(keys[start.raw..<end])
+                    guard word.count >= DefaultSettings.minimumWordReadAsRomajiLength, word.contains(where: \.isLowercase),
+                          word.allSatisfy({ $0.isASCII && $0.isLetter }),
+                          lexicon.spelling(of: word.lowercased()) == word, !customization.isException(keys: word, reading: ""),
+                          following(from: end) != nil else { continue }
+                    // 語の頭の小文字が前の日本語の続きに読めるなら(「あたらしい」+ OS)，日本語のままにする
+                    if start.frozenEnd == nil, continuesJapanese(headOf: start, in: composition, keys: keys, kana: kana) { break }
+                    return Correction(rawStart: start.raw, kanaStart: start.kana, keys: word, word: word)
+                }
+            } else if start.frozenEnd == nil {
+                // 先頭だけが大文字の短い語(「Go」)．もっと長い英単語の頭(「Memo」の Me)は，その語として見つける
+                let end = start.raw + DefaultSettings.minimumCapitalizedWordLength
+                let word = String(keys[start.raw..<end])
+                // 語の終わりは，かなの区切りに合うところだけ(「T」+「しゃつ」の Ts を語にしない)
+                guard end == keys.count || composition.boundaries.contains(where: { $0.rawCount == end }),
+                      word.allSatisfy({ $0.isASCII && $0.isLetter }), let reading = following(from: end),
+                      reading.isEmpty ? atRest : TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: reading)),
+                      lexicon.isWord(word), !customization.isException(keys: word, reading: ""),
+                      !(end + 1...max(end + 1, longest)).contains(where: { $0 <= longest && lexicon.isWord(String(keys[start.raw..<$0])) })
+                else { continue }
+                return Correction(rawStart: start.raw, kanaStart: start.kana, keys: word, word: lexicon.spelling(of: word) ?? word)
+            }
+        }
+        return nil
+    }
+
+    /// 大文字の混ざる語の頭の小文字(「iOS」の i)がかなになっていて，前の日本語に付けて読んだ方がもっともらしいか
+    /// (「あたらし」+ iOS より「あたらしい」+ OS)．前に日本語が無いとき，頭がかなになり切っていないとき(「まc」+ OS)は false．
+    /// 助詞のあとの語(「きょうは」+ iPad)は，頭を付けた読み(きょうはい)がずっともっともらしくないので英単語にする
+    private func continuesJapanese(headOf start: (raw: Int, kana: Int, frozenEnd: Int?), in composition: Composition, keys: [Character], kana: [Character]) -> Bool {
+        guard start.kana > composition.frozenReadingEnd,
+              let uppercase = keys[start.raw...].firstIndex(where: { $0.isASCII && $0.isUppercase }), uppercase > start.raw,
+              let boundary = composition.boundaries.first(where: { $0.rawCount == uppercase + 1 }), boundary.kanaCount - 1 > start.kana,
+              boundary.kanaCount - 1 <= kana.count else { return false }
+        let head = kana[start.kana..<boundary.kanaCount - 1]
+        guard !head.contains(where: { $0.isASCII }) else { return false }
+        let before = String(kana[composition.frozenReadingEnd..<start.kana])
+        let apart = converter.plausibility(of: before), joined = converter.plausibility(of: before + String(head))
+        return apart.isFinite && joined.isFinite && joined > apart - DefaultSettings.capitalizedWordHeadCost
+    }
+
     /// 確定させた英単語に続けて打った英字まで含めると，長い英単語になるもの(「down」+「load」，「intern」+「et」)．
     /// 英単語は，続きがかなになったところで確定させる(handleFollowingRomaji)ので，長い英単語の頭が先に確定していることがある
     private func extendedFrozenWord(in composition: Composition, includingPending: Bool) -> Correction? {
@@ -596,6 +697,12 @@ final class EnglishWordCorrector {
         }
         extendedFrom = nil
         guard let current = active else { return .reevaluate }
+        // 直している語を含む，大文字の混ざる辞書の語になった(「Phon」+「e」で iPhone)．短い方を確定させる前に替える
+        if let longer = capitalizedWord(in: composition, includingPending: true, atRest: false), longer.rawStart <= current.rawStart,
+           longer.rawStart + longer.keys.count > current.rawStart + current.keys.count {
+            active = longer
+            return .waiting
+        }
         let following = followingReading(in: composition)
         if following.kana.contains(where: { $0.isASCII && $0.isLetter }) {
             // 英字のまま残った．「pythons」のように別の英単語になるかもしれない．
