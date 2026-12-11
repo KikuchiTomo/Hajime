@@ -42,6 +42,39 @@ struct NasalSuggestionScenarioTests {
         #expect(harness.committed == "こんにちは元気")
     }
 
+    @Test("Tab で採用した読みは，続けて打って止まっても Space で変換しても，打ったとおりに戻らない．Esc では戻せる")
+    func acceptedSurvivesReview() {
+        let paused = Harness(converter: converter())
+        paused.type("konnichiha")
+        paused.settle()
+        paused.press(.tab)
+        paused.type("genki")
+        paused.settle()
+        #expect(paused.marked.text == "こんにちは元気")
+        paused.press(.space)
+        #expect(paused.marked.text == "こんにちは元気")
+        paused.press(.enter)
+        #expect(paused.committed == "こんにちは元気")
+        let converted = Harness(converter: converter())
+        converted.type("konnichiha")
+        converted.settle()
+        converted.press(.tab)
+        converted.settle()
+        #expect(converted.marked.text == "こんにちは")
+        converted.press(.space)
+        #expect(converted.marked.text == "こんにちは")
+        converted.press(.enter)
+        #expect(converted.committed == "こんにちは")
+        let reverted = Harness(converter: converter())
+        reverted.type("konnichiha")
+        reverted.settle()
+        reverted.press(.tab)
+        reverted.type("genki")
+        reverted.settle()
+        reverted.press(.escape)
+        #expect(reverted.marked.text == "今イチは元気")
+    }
+
     @Test("採用したあと Esc で打ったとおりに戻せる．採用せずに Esc を押すと取り下げ，同じ入力では示し直さない")
     func escape() {
         let accepted = Harness(converter: converter())
@@ -183,6 +216,29 @@ struct NasalSuggestionScenarioTests {
         corrected.type("konnichiha")
         corrected.settle()
         #expect(corrected.marked.text == "紺地は")
+    }
+
+    @Test("Tab で採用した読みを，言語モデルの訂正が採用する前の読みに直し戻さない")
+    func acceptedIsNotCorrectedBack() {
+        let fake = converter()
+        // 言語モデルは，採用した読みの「n」を余分な 1 打とみなして，打ったとおりの読みに直そうとする
+        fake.corrections["konnnichiha"] = [
+            ReadingCorrection(keys: "konnichiha", reading: "コンイチハ", score: 40, cost: 1),
+            ReadingCorrection(keys: "konnnichiha", reading: "コンニチハ", score: -9, cost: 0),
+        ]
+        let harness = Harness(converter: fake)
+        harness.type("konnichiha")
+        harness.settle()
+        harness.press(.tab)
+        harness.settle()
+        #expect(harness.marked.text == "こんにちは")
+        harness.press(.space)
+        #expect(harness.marked.text == "こんにちは")
+        // 採用していなければ，この訂正は効く(テストの前提)
+        let typed = Harness(converter: fake)
+        typed.type("konnnichiha")
+        typed.settle()
+        #expect(typed.marked.text == "今イチは")
     }
 
     @Test("短い語(minna)も見直す．読み替えるところの無い短い語は，今までどおり見直さない")

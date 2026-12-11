@@ -16,6 +16,8 @@ final class ReadingCorrector {
         var typed: Composition
         /// 直した読みのキーの数．これより後ろのキーは，直したあとに打ったもの
         var correctedKeyCount: Int
+        /// 利用者が「もしかして」から選んだ直しか(Tab)．選んだ直しは，あとの見直しで打ったままに戻さない(戻すのは Esc)
+        var accepted = false
     }
 
     private let converter: any KanaKanjiConverting
@@ -44,7 +46,7 @@ final class ReadingCorrector {
     /// 見直しに要るのに，まだ求めていないキーの並び(打ったままのキー・重なりを 1 回にした並び)．要らなければ nil
     /// final は打ち終えたとき(Space で変換する)．かなになり切っていない末尾のローマ字(「…ましょうak」の k)も見直す
     func pendingKeys(for composition: Composition, final: Bool = false) -> [String]? {
-        guard usesProvidedCorrections, let region = reviewableRegion(of: typedComposition(from: composition) ?? composition, final: final),
+        guard usesProvidedCorrections, let region = reviewableRegion(of: reviewedComposition(from: composition), final: final),
             final || !isShortForTypos(region) else { return nil }
         let all = requiredKeys(for: region)
         let missing = all.filter { provided[$0] == nil }
@@ -105,7 +107,7 @@ final class ReadingCorrector {
 
     /// 見直さない前の部分(英単語まで)の読み．訂正を別のところで求めるとき，左の文脈に足す
     func unreviewedPrefix(of composition: Composition) -> String? {
-        reviewableRegion(of: typedComposition(from: composition) ?? composition)?.prefix?.displayReading
+        reviewableRegion(of: reviewedComposition(from: composition))?.prefix?.displayReading
     }
 
     /// 直した読みを見せているか
@@ -113,14 +115,25 @@ final class ReadingCorrector {
 
     /// 今の読みを，直さずに見直し済みにする(訂正が時間内に求まらなかったとき)
     func markReviewed(_ composition: Composition) {
-        let typed = typedComposition(from: composition) ?? composition
+        let typed = reviewedComposition(from: composition)
         lastReview = (typed.rawKeys ?? "", nil)
     }
 
     /// この読みは見直し済みか(打ったキーが前に見直したときと同じか)
     func isReviewed(_ composition: Composition) -> Bool {
-        let typed = typedComposition(from: composition) ?? composition
+        let typed = reviewedComposition(from: composition)
         return lastReview?.keys == typed.rawKeys
+    }
+
+    /// 利用者が選んだ直し(Tab)を見せているか
+    private func showsAccepted(_ composition: Composition) -> Bool {
+        applied?.accepted == true && typedComposition(from: composition) != nil
+    }
+
+    /// 見直す読み．自動で直したものは，打ったままの読みに戻して見直す．
+    /// 利用者が選んだ直し(Tab)は，選んだ読みをそのまま見直す(続けて打ったあとや変換するときに，選んだ読みを打ったままに戻さない)
+    private func reviewedComposition(from composition: Composition) -> Composition {
+        showsAccepted(composition) ? composition : typedComposition(from: composition) ?? composition
     }
 
     /// 打ったままの読み．直したあとに打ったキーも入れる．直していなければ nil
@@ -140,12 +153,14 @@ final class ReadingCorrector {
         if pendingKeys(for: composition, final: final) != nil { return }
         suggestion = nil
         suggestsMisreading = false
-        let typed = typedComposition(from: composition) ?? composition
+        // 利用者が選んだ直し(Tab)は，このあと何を見直しても打ったままに戻さない(戻すのは Esc)
+        let accepted = showsAccepted(composition)
+        let typed = reviewedComposition(from: composition)
         guard let region = reviewableRegion(of: typed, final: final) else {
             // 打ちかけのローマ字があって見直さなかったときは，見直し済みにしない(打ち終えたときに見直す)
             if final || reviewableRegion(of: typed, final: true) == nil { lastReview = (typed.rawKeys ?? "", nil) }
             // 読み全体が英単語になった入力(donna)も，な行への読み替え(どんな)を示す
-            if applied == nil { suggestNasalRereading(for: typed, final: final, makeComposition: makeComposition) }
+            if applied == nil || accepted { suggestNasalRereading(for: typed, final: final, makeComposition: makeComposition) }
             return
         }
         let current = settings.current
@@ -162,13 +177,15 @@ final class ReadingCorrector {
             decision = checksTypos && !skippedTypoReview ? self.decision(for: region) : nil
             lastReview = (reviewedKeys, decision)
         }
-        if decision == nil, current.misreadings, applied == nil, let suggested = misreadingSuggestion(for: typed, makeComposition: makeComposition) {
+        if decision == nil, current.misreadings, applied == nil || accepted, let suggested = misreadingSuggestion(for: typed, makeComposition: makeComposition) {
             // よくある読み違い(「ふいんき」)は，打ち間違いではないので直さず，「もしかして」と示すだけにする
             suggestion = suggested
             suggestsMisreading = true
             return
         }
         let base = { region.prefix ?? makeComposition() }
+        // 利用者が選んだ直し(Tab)を，選ぶ前の読みには直し戻さない・示し直さない
+        let rejectedReading = accepted ? typedComposition(from: composition)?.conversionReading : nil
         // 「nn」のあとの母音を な行に読み替えた読みのほうが，訂正の読みよりもっともらしいときは，訂正を使わずに読み替えを示す
         // (gomennasai を「ごめんさい」に直さず，「ごめんなさい」を示す)
         let chosen = prefersNasalRereading(over: decision, in: region) ? nil : decision
@@ -176,24 +193,31 @@ final class ReadingCorrector {
         // 綴りを直して確定させた英単語があるときは，それより大きく変える日本語の直しで英単語を消さない(jvascriptdekaku を 以下せっかく にしない)
         case .apply(let correction) where typed.correctedWordKeyEdits.map { winsOverEnglish(correction, in: region, englishKeyEdits: $0) } ?? true:
             guard let corrected = compose(correction.keys, onto: base),
-                corrected.conversionReading != typed.conversionReading else {
-                if applied != nil { composition = typed }
-                applied = nil
+                corrected.conversionReading != typed.conversionReading, corrected.conversionReading != rejectedReading else {
+                if !accepted {
+                    if applied != nil { composition = typed }
+                    applied = nil
+                }
                 return
             }
             applied = Applied(typed: typed, correctedKeyCount: corrected.rawKeys?.count ?? 0)
             composition = corrected
         case .suggest(let correction):
-            if applied != nil { composition = typed }
-            applied = nil
+            if !accepted {
+                if applied != nil { composition = typed }
+                applied = nil
+            }
             suggestion = compose(correction.keys, onto: base)
+            if suggestion?.conversionReading == rejectedReading { suggestion = nil }
         case .apply, nil:
-            if applied != nil { composition = typed }
-            applied = nil
+            if !accepted {
+                if applied != nil { composition = typed }
+                applied = nil
+            }
         }
         // 打ち間違いとして直すものも示すものも無いときは，「nn」のあとの母音を な行に読み替えた読みを示す(konnichiha → こんにちは)．
         // 言語モデルを使わずに求めるので，Zenzai が無くても出る．自動では直さない(「nn」は必ず「ん」)
-        if chosen == nil, suggestion == nil, applied == nil {
+        if chosen == nil, suggestion == nil, applied == nil || accepted {
             suggestNasalRereading(for: typed, final: final, makeComposition: makeComposition)
         }
     }
@@ -290,7 +314,7 @@ final class ReadingCorrector {
             applied = nil
             return true
         }
-        applied = Applied(typed: composition, correctedKeyCount: suggested.rawKeys?.count ?? 0)
+        applied = Applied(typed: composition, correctedKeyCount: suggested.rawKeys?.count ?? 0, accepted: true)
         composition = suggested
         suggestion = nil
         return true

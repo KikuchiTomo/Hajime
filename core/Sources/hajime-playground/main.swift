@@ -40,7 +40,7 @@ import HajimeEngine
 //                                                                英字入力(自動)で英語と日本語を見分けた結果．
 //                                                                --input-style romaji でローマ字入力，--as-app で英語の語の辞書(R-24)なども通す．
 //                                                                打ったキーの「…」は打鍵が止まったとき，「‥」は打ち間違いの見直しまで進める．
-//                                                                「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab，「↓」は ↓
+//                                                                「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab，「↓」は ↓，「⏎」は途中の Enter
 //                                                                (--review-at-pause で「…」も見直しまで)．4 列目に種別を書くと種別ごとの正解の数も出す
 //   hajime-playground --language-key-times <TSV> [--line <行>] [--idle] [--settle] [--zenzai <モデル>] 英字入力(自動)で 1 行を 1 キーずつ打った時間．
 //                                                                --idle でキーごとに打鍵の合間の処理，--settle で打鍵が止まったときの処理の時間も出す(打った文字は出さない)
