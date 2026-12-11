@@ -446,12 +446,15 @@ struct EnglishMixedScenarioTests {
     }
 
     @Test("R-02: 大文字 1 つで周りを英単語にしない(「A は」「A と B」)．辞書の書き方と違う並びも打ったまま", arguments: [
-        ("Aha", "Aは"), ("AtoB", "AとB"), ("Tsyatu", "Tしゃつ"), ("konoIMEha", "このIMEは"), ("IPhone", "IPほね"),
+        ("Aha", "Aは"), ("AtoB", "AとB"), ("Tsyatu", "Tしゃつ"), ("Tsyatuwo", "Tしゃつを"), ("atarasiiOS", "あたらしいOS"), ("konoIMEha", "このIMEは"), ("IPhone", "IPほね"),
     ])
     func uppercaseAmongJapaneseStays(typed: String, expected: String) {
         let lexicon = mixedCaseLexicon()
-        lexicon.words.formUnion(["atob", "ime"])
-        let harness = Harness(lexicon: lexicon)
+        lexicon.words.formUnion(["atob", "ime", "ts"])
+        // 語の頭の小文字が前の日本語の続きに読めるとき(「あたらしい」+ OS)は，日本語のまま
+        let converter = FakeConverter()
+        converter.scores = ["あたらし": -12.4, "あたらしい": -11]
+        let harness = Harness(converter: converter, lexicon: lexicon)
         harness.type(typed)
         harness.settle()
         #expect(harness.marked.text == expected)

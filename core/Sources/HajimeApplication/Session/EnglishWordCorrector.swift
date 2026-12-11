@@ -576,13 +576,17 @@ final class EnglishWordCorrector {
                           word.allSatisfy({ $0.isASCII && $0.isLetter }),
                           lexicon.spelling(of: word.lowercased()) == word, !customization.isException(keys: word, reading: ""),
                           following(from: end) != nil else { continue }
+                    // 語の頭の小文字が前の日本語の続きに読めるなら(「あたらしい」+ OS)，日本語のままにする
+                    if start.frozenEnd == nil, continuesJapanese(headOf: start, in: composition, keys: keys, kana: kana) { break }
                     return Correction(rawStart: start.raw, kanaStart: start.kana, keys: word, word: word)
                 }
             } else if start.frozenEnd == nil {
                 // 先頭だけが大文字の短い語(「Go」)．もっと長い英単語の頭(「Memo」の Me)は，その語として見つける
                 let end = start.raw + DefaultSettings.minimumCapitalizedWordLength
                 let word = String(keys[start.raw..<end])
-                guard word.allSatisfy({ $0.isASCII && $0.isLetter }), let reading = following(from: end),
+                // 語の終わりは，かなの区切りに合うところだけ(「T」+「しゃつ」の Ts を語にしない)
+                guard end == keys.count || composition.boundaries.contains(where: { $0.rawCount == end }),
+                      word.allSatisfy({ $0.isASCII && $0.isLetter }), let reading = following(from: end),
                       reading.isEmpty ? atRest : TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: reading)),
                       lexicon.isWord(word), !customization.isException(keys: word, reading: ""),
                       !(end + 1...max(end + 1, longest)).contains(where: { $0 <= longest && lexicon.isWord(String(keys[start.raw..<$0])) })
@@ -591,6 +595,21 @@ final class EnglishWordCorrector {
             }
         }
         return nil
+    }
+
+    /// 大文字の混ざる語の頭の小文字(「iOS」の i)がかなになっていて，前の日本語に付けて読んだ方がもっともらしいか
+    /// (「あたらし」+ iOS より「あたらしい」+ OS)．前に日本語が無いとき，頭がかなになり切っていないとき(「まc」+ OS)は false．
+    /// 助詞のあとの語(「きょうは」+ iPad)は，頭を付けた読み(きょうはい)がずっともっともらしくないので英単語にする
+    private func continuesJapanese(headOf start: (raw: Int, kana: Int, frozenEnd: Int?), in composition: Composition, keys: [Character], kana: [Character]) -> Bool {
+        guard start.kana > composition.frozenReadingEnd,
+              let uppercase = keys[start.raw...].firstIndex(where: { $0.isASCII && $0.isUppercase }), uppercase > start.raw,
+              let boundary = composition.boundaries.first(where: { $0.rawCount == uppercase + 1 }), boundary.kanaCount - 1 > start.kana,
+              boundary.kanaCount - 1 <= kana.count else { return false }
+        let head = kana[start.kana..<boundary.kanaCount - 1]
+        guard !head.contains(where: { $0.isASCII }) else { return false }
+        let before = String(kana[composition.frozenReadingEnd..<start.kana])
+        let apart = converter.plausibility(of: before), joined = converter.plausibility(of: before + String(head))
+        return apart.isFinite && joined.isFinite && joined > apart - DefaultSettings.capitalizedWordHeadCost
     }
 
     /// 確定させた英単語に続けて打った英字まで含めると，長い英単語になるもの(「down」+「load」，「intern」+「et」)．

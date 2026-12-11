@@ -704,7 +704,8 @@ struct InputSessionScenarioTests {
         harness.type("python")
         #expect(harness.marked.segments == [.init("python", style: .correction)])
         harness.press(.escape)
-        #expect(harness.marked.text == "pyてょn")
+        // 戻した読みは，打鍵が止まったときの表示で見せる(末尾の n は ん)
+        #expect(harness.marked.text == "pyてょん")
         // 取り消したあとは補正し直さない
         harness.type("s")
         #expect(!harness.marked.segments.contains { $0.style == .correction })

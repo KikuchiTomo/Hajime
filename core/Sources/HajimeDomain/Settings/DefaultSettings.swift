@@ -85,6 +85,11 @@ public enum DefaultSettings {
     /// 先頭を大文字にして打った英語の辞書の語(「Go」)を英単語にする最短の長さ．Shift で打った大文字は英字として打ったものなので，
     /// 小文字の語(minimumWordReadAsRomajiLength)より短くてよい
     public static let minimumCapitalizedWordLength = 2
+    /// 大文字の混ざる語の頭の小文字(「iOS」の i)を，前の日本語の続きとして読むときに比べる手間(対数尤度)．
+    /// 頭を付けた読みのもっともらしさが，付けない読みからこれを引いた値より大きければ日本語の続きとみなす．
+    /// 形容詞の終わり(あたらし -12.4 に対し あたらしい -11.0，ふる -12.3 に対し ふるい -12.5)は続きとみなし，
+    /// 助詞のあと(きょうは -10.5 に対し きょうはい -19.9，この -7.1 に対し このま -13.8)は英単語にする
+    public static let capitalizedWordHeadCost = 5.0
     /// ローマ字として読めてしまう英単語を探す最長の長さ．打鍵が止まるたびに英単語の辞書を引くので抑える
     public static let maximumWordReadAsRomajiLength = 12
     /// 打ちかけの子音で終わる英単語(「meeting」→ めえちん + g)を，打鍵が止まったときや文の途中で英単語にする最短の長さ．
