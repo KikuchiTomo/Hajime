@@ -288,6 +288,56 @@ struct EnglishMixedScenarioTests {
         #expect(tree.marked.text.contains("game") == false)
     }
 
+    /// 文の途中の英単語を含む読みを一覧で変換したときの候補．日本語の候補は 6 つ
+    private func innerEnglishEntries(_ keys: String, _ change: (inout Settings) -> Void) -> [String]? {
+        func japanese(_ texts: [String]) -> [(text: String, readingCount: Int?)] { texts.map { (text: $0, readingCount: nil) } }
+        let converter = FakeConverter([
+            "このがめで": japanese(["この瓶で", "このがめで", "この亀で", "此の瓶で", "コノガメデ", "このガメで"]),
+            "このせなてで": japanese(["このセナテで", "このせなてで", "此のセナテで", "コノセナテデ", "この背なてで", "この瀬なてで"]),
+            "このるねで": japanese(["このルネで", "このるねで"]), "この": [("この", nil)], "で": [("で", nil)],
+        ])
+        converter.scores = ["がめ": -13.8, "この": -8, "で": -10, "このがめで": -25, "るね": -13, "このるねで": -26, "せなて": -14, "このせなてで": -27]
+        let lexicon = FakeLexicon(words: ["game", "rune", "senate"])
+        lexicon.commonWords = ["game"]
+        var settings = Settings.listPresentation
+        change(&settings)
+        let harness = Harness(converter: converter, lexicon: lexicon, settings: settings)
+        harness.type(keys)
+        harness.press(.space)
+        return harness.panel?.entries.map(\.text)
+    }
+
+    @Test("R-02: 文の途中の英単語を並べる位置は，既定ではよく使う英単語が 2 番目，ほかの語が 5 番目．設定で変えられる")
+    func englishAlternativePositionSetting() {
+        #expect(innerEnglishEntries("konogamede") { _ in }?.firstIndex(of: "このgameで") == 1)
+        #expect(innerEnglishEntries("konosenatede") { _ in }?.firstIndex(of: "このsenateで") == 4)
+        #expect(innerEnglishEntries("konogamede") { $0.commonEnglishWordPosition = 4 }?.firstIndex(of: "このgameで") == 3)
+        #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordPosition = 3 }?.firstIndex(of: "このsenateで") == 2)
+        // よく使う英単語の位置は，ほかの語の位置を変えても変わらない(逆も)
+        #expect(innerEnglishEntries("konogamede") { $0.otherEnglishWordPosition = 3 }?.firstIndex(of: "このgameで") == 1)
+        #expect(innerEnglishEntries("konosenatede") { $0.commonEnglishWordPosition = 4 }?.firstIndex(of: "このsenateで") == 4)
+        // 第 1 候補は日本語のまま
+        #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordPosition = DefaultSettings.otherEnglishWordPositionRange.lowerBound }?.first == "このセナテで")
+    }
+
+    @Test("R-02: そのほかの英単語を「表示しない」にすると，よく使う英単語だけを並べる")
+    func hiddenOtherEnglishWord() {
+        let hide: (inout Settings) -> Void = { $0.otherEnglishWordPosition = DefaultSettings.hiddenEnglishWordPosition }
+        #expect(innerEnglishEntries("konosenatede", hide)?.contains("このsenateで") == false)
+        #expect(innerEnglishEntries("konosenatede", hide)?.count == 6)
+        #expect(innerEnglishEntries("konogamede", hide)?.firstIndex(of: "このgameで") == 1)
+    }
+
+    @Test("R-02: そのほかの英単語は，設定の文字数以上の語だけを並べる(既定は 5 文字)")
+    func otherEnglishWordMinimumLength() {
+        #expect(innerEnglishEntries("konorunede") { _ in } == ["このルネで", "このるねで"])
+        #expect(innerEnglishEntries("konorunede") { $0.otherEnglishWordMinimumLength = 4 } == ["このルネで", "このるねで", "このruneで"])
+        #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordMinimumLength = 7 }?.contains("このsenateで") == false)
+        #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordMinimumLength = 6 }?.contains("このsenateで") == true)
+        // よく使う英単語は文字数によらない
+        #expect(innerEnglishEntries("konogamede") { $0.otherEnglishWordMinimumLength = 8 }?.firstIndex(of: "このgameで") == 1)
+    }
+
     @Test("R-02: よく使う英単語の後ろの部分(「machine」の「chine」)は，英語の辞書の語でも英単語にしない")
     func tailOfCommonWord() {
         func committed(common: Set<String>) -> String {

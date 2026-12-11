@@ -92,6 +92,15 @@ struct WordLanguagePage: View {
                     ExampleToggle(model: model, title: UIStrings.Extras.englishTermCandidates, keyPath: \.englishTermCandidates,
                                   example: UIStrings.Extras.englishTermCandidatesExample)
                     ResettableToggle(model: model, title: UIStrings.Extras.englishWordCandidates, keyPath: \.englishWordCandidates)
+                    Group {
+                        ResettableStepper(model: model, title: UIStrings.Extras.commonEnglishWordPosition, keyPath: \.commonEnglishWordPosition,
+                                          range: DefaultSettings.englishWordPositionRange, value: UIStrings.Extras.englishWordPositionValue)
+                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordPosition, keyPath: \.otherEnglishWordPosition,
+                                          range: DefaultSettings.otherEnglishWordPositionRange, value: UIStrings.Extras.englishWordPositionValue)
+                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordMinimumLength, keyPath: \.otherEnglishWordMinimumLength,
+                                          range: DefaultSettings.otherEnglishWordMinimumLengthRange, value: UIStrings.Extras.englishWordLengthValue)
+                    }
+                    .disabled(model, unless: \.englishWordCandidates)
                 } header: {
                     Text(UIStrings.Extras.englishTermsSection)
                 }

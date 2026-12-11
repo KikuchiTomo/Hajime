@@ -843,6 +843,16 @@ impl RowState {
             Control::Stepper(RangeKind::EmojiCandidatePosition) => {
                 settings::emoji_candidate_position(value)
             }
+            Control::Stepper(RangeKind::CommonEnglishWordPosition) => {
+                extras::english_word_position(value, false)
+            }
+            // 範囲の上の端は「表示しない」(DefaultSettings.hiddenEnglishWordPosition)
+            Control::Stepper(RangeKind::OtherEnglishWordPosition) => {
+                extras::english_word_position(value, self.numbers.last() == Some(&value))
+            }
+            Control::Stepper(RangeKind::OtherEnglishWordMinimumLength) => {
+                extras::english_word_length(value)
+            }
             // 表に広げたときの大きさ(一覧の候補数の行 × 列数．行の数は値を映すときに text に入れておく)
             Control::Stepper(RangeKind::CandidateGridColumns) => {
                 more::grid_size(self.text.parse().unwrap_or(0.0), value)
