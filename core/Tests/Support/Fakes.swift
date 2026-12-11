@@ -1,3 +1,4 @@
+import Foundation
 import HajimeApplication
 import HajimeDomain
 
@@ -407,5 +408,57 @@ public final class FakeCandidateFuser: CandidateFusing {
         var entries = (converter.table[reading] ?? []).filter { $0.text != result.text }
         entries.insert((result.text, nil), at: result.first ? 0 : min(1, entries.count))
         converter.table[reading] = entries
+    }
+}
+
+/// メモリの中に一覧を持つ，リンクした辞書の一覧の保存先．failsToSave を立てると保存に失敗する
+@MainActor
+public final class FakeLinkedDictionaryListStore: LinkedDictionaryListStoring {
+    public struct SaveFailed: Error {}
+    public var list: [LinkedDictionary]
+    public var failsToSave = false
+
+    public init(_ list: [LinkedDictionary] = []) {
+        self.list = list
+    }
+
+    public func load() -> [LinkedDictionary] { list }
+    public func save(_ list: [LinkedDictionary]) throws {
+        if failsToSave { throw SaveFailed() }
+        self.list = list
+    }
+}
+
+/// メモリの中にファイルを持つ，リンクした辞書のファイルの読み手．パスごとに内容か失敗を置き，読んだ回数を数える
+@MainActor
+public final class FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
+    public struct File {
+        public var stamp: LinkedDictionaryFileStamp
+        public var result: Result<LinkedDictionaryContent, LinkedDictionaryFailure>
+    }
+
+    public var files: [String: File] = [:]
+    public private(set) var readCount = 0
+
+    public init() {}
+
+    /// ファイルを置く(書き換える)．modifiedAt は更新時刻(秒)
+    public func put(_ path: String, _ entries: [UserDictionaryEntry], modifiedAt: TimeInterval, size: Int? = nil) {
+        files[path] = File(stamp: LinkedDictionaryFileStamp(modifiedAt: Date(timeIntervalSince1970: modifiedAt), size: size ?? entries.count),
+                           result: .success(LinkedDictionaryContent(entries: entries)))
+    }
+
+    /// 読むと失敗するファイルを置く
+    public func putFailure(_ path: String, _ failure: LinkedDictionaryFailure, modifiedAt: TimeInterval) {
+        files[path] = File(stamp: LinkedDictionaryFileStamp(modifiedAt: Date(timeIntervalSince1970: modifiedAt), size: 0), result: .failure(failure))
+    }
+
+    public func stamp(ofPath path: String) -> LinkedDictionaryFileStamp? { files[path]?.stamp }
+
+    public func read(path: String) throws(LinkedDictionaryFailure) -> LinkedDictionaryContent {
+        readCount += 1
+        guard path.hasPrefix("/") else { throw .invalidPath }
+        guard let file = files[path] else { throw .missing }
+        return try file.result.get()
     }
 }

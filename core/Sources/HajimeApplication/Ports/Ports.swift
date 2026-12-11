@@ -451,3 +451,39 @@ public protocol VerificationRecordStoring: Sendable {
     func load() -> VerificationRecord?
     func save(_ record: VerificationRecord)
 }
+
+/// リンクした辞書(LinkedDictionary)の単語を返すポート．変換器がユーザー辞書の単語と合わせて使う
+@MainActor
+public protocol LinkedDictionaryReading: AnyObject {
+    /// 有効な辞書の単語を，一覧の順に並べたもの
+    var entries: [UserDictionaryEntry] { get }
+}
+
+/// リンクした辞書の一覧を保存するポート．パスは端末ごとに違うので，同期する設定とは別に保存する
+@MainActor
+public protocol LinkedDictionaryListStoring: AnyObject {
+    /// 保存した一覧．無い・読めないときは空
+    func load() -> [LinkedDictionary]
+    func save(_ list: [LinkedDictionary]) throws
+}
+
+/// リンクした辞書のファイルから読んだ内容
+public struct LinkedDictionaryContent: Sendable, Equatable {
+    public var entries: [UserDictionaryEntry]
+    /// 形式の誤りで読み飛ばした行の数
+    public var skippedLineCount: Int
+
+    public init(entries: [UserDictionaryEntry], skippedLineCount: Int = 0) {
+        self.entries = entries
+        self.skippedLineCount = skippedLineCount
+    }
+}
+
+/// リンクした辞書のファイルを読むポート．ファイルは読むだけで，書き換えない
+@MainActor
+public protocol LinkedDictionaryFileReading: AnyObject {
+    /// 更新を見分ける値(更新時刻とサイズ)．ファイルが無い・パスが使えないときは nil
+    func stamp(ofPath path: String) -> LinkedDictionaryFileStamp?
+    /// ユーザー辞書のインポートと同じ形式で読む
+    func read(path: String) throws(LinkedDictionaryFailure) -> LinkedDictionaryContent
+}

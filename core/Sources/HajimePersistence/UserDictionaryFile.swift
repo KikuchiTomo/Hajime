@@ -18,9 +18,14 @@ public enum UserDictionaryFile {
 
     /// 読めた語と，形の誤った行(コメントと空の行を除く)の数
     public static func readCounting(from url: URL) throws -> (entries: [UserDictionaryEntry], skipped: Int) {
+        try readCounting(from: url, maximumBytes: DefaultSettings.maximumUserDictionaryFileBytes)
+    }
+
+    /// サイズの上限を指定して読む．リンクした辞書(LinkedDictionaryFile)はインポートより小さい上限で読む
+    static func readCounting(from url: URL, maximumBytes: Int) throws -> (entries: [UserDictionaryEntry], skipped: Int) {
         let data: Data
         do {
-            data = try ProtectedFile.read(from: url, maximumBytes: DefaultSettings.maximumUserDictionaryFileBytes)
+            data = try ProtectedFile.read(from: url, maximumBytes: maximumBytes)
         } catch let error as ProtectedFile.TooLarge {
             throw FileError.fileTooLarge(maximumBytes: error.maximumBytes)
         }
