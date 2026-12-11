@@ -431,7 +431,8 @@ public enum DefaultSettings {
     public static let userDictionaryCommentShownLength = 24
     /// 取り込むユーザー辞書のファイルの大きさの上限
     public static let maximumUserDictionaryFileBytes = 4 * 1024 * 1024
-    /// リンクした辞書(LinkedDictionary)のファイルが更新されたかを確認する間隔(秒)
+    /// リンクした辞書(LinkedDictionary)のファイルが更新されたかを確認する間隔(秒)．
+    /// 変えるときは，設定画面の説明(UIStrings.LinkedDictionaries.note の「約 1 分」)と文書も合わせる
     public static let linkedDictionaryCheckInterval = 60.0
     /// リンクできる辞書の数の上限
     public static let maximumLinkedDictionaries = 4

@@ -1026,6 +1026,25 @@
       },
       "firstCandidateRate": 0.874
     },
+    "linkedDictionaries": [
+      {
+        "id": "L0000000-0000-0000-0000-000000000001",
+        "path": "C:\\Users\\hajime\\Documents\\terms.tsv",
+        "isEnabled": true,
+        "entryCount": 128,
+        "skippedLineCount": 0,
+        "lastReadAt": "2026-11-12T03:04:05Z"
+      },
+      {
+        "id": "L0000000-0000-0000-0000-000000000002",
+        "path": "D:\\projects\\glossary\\names.tsv",
+        "isEnabled": true,
+        "entryCount": 0,
+        "skippedLineCount": 0,
+        "lastReadAt": "2026-11-12T03:04:05Z",
+        "failure": "missing"
+      }
+    ],
     "sync": {
       "isEnabled": true,
       "isSyncing": false,

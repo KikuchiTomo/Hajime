@@ -520,10 +520,18 @@ fn place_labeled(
     } else {
         0.0
     };
-    let trailing = trailing_width(&row.control, metrics);
-    let beside = right - reset_space - trailing - size::CONTROL_GAP - left;
+    let narrow = trailing_width(&row.control, metrics);
+    // 名前の欄と部品に分ける幅
+    let room = right - reset_space - size::CONTROL_GAP - left;
     // 名前の欄が狭すぎるときは，部品を名前の下に置く(Windows 11 の設定アプリの狭い窓と同じ)
-    let stacked = beside < size::LABEL_MIN_WIDTH;
+    let stacked = room - narrow < size::LABEL_MIN_WIDTH;
+    // 長い値(リンクしたファイルのパスと状態)は，名前の欄を最小の幅にして残りを値に使う(途中で切れにくくする)
+    let trailing = if !stacked && row.control.has_long_value() {
+        room - size::LABEL_MIN_WIDTH
+    } else {
+        narrow
+    };
+    let beside = room - trailing;
     let label_width = if stacked { frame.inner_width() } else { beside };
     let label_lines = if row.title.is_empty() {
         0
@@ -1368,6 +1376,42 @@ mod tests {
         // 単語の欄・(間)・「直前」・(間)・直前の欄(macOS の WordLanguagePage の HStack と同じ並び)
         let between = card.parts[1].x - card.parts[0].max_x();
         assert!((between - (size::CONTROL_GAP + caption + size::CONTROL_GAP)).abs() < 0.01);
+    }
+
+    #[test]
+    fn リンクしたファイルのパスと状態は名前の欄を狭くして値に幅を回す() {
+        use crate::pages::{Control, Info};
+        let page = sections(Page::Dictionary).unwrap();
+        let cards = |width: f32| -> Vec<(Control, CardLayout)> {
+            let placed = layout(&page, width, |_| true, |_| true, &Estimate);
+            page.iter()
+                .zip(&placed.sections)
+                .flat_map(|(section, placed)| {
+                    placed
+                        .cards
+                        .iter()
+                        .map(|card| (section.rows[card.row].control.clone(), card.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .filter(|(control, _)| control.has_long_value())
+                .collect()
+        };
+        let wide = cards(900.0);
+        // パス(削除のボタン付き)と状態
+        assert_eq!(wide.len(), 2);
+        for (control, card) in &wide {
+            assert!((card.label.width - size::LABEL_MIN_WIDTH).abs() < 0.01);
+            assert!(card.label.max_x() <= card.control.x);
+            assert!(card.control.width > size::CONTROL_WIDTH);
+            if let Control::InfoAction(Info::LinkedPath(_), ..) = control {
+                // 削除のボタンは右の端に残す
+                assert!(card.parts[0].x >= card.control.max_x());
+            }
+        }
+        // 狭い窓では，ほかの行と同じく値を名前の下に置く
+        for (_, card) in cards(360.0) {
+            assert!(card.control.y >= card.label.max_y());
+        }
     }
 
     #[test]

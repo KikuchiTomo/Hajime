@@ -83,6 +83,7 @@ pub struct Limits {
     pub custom_themes: usize,
     pub theme_name_length: usize,
     pub imported_dictionaries: usize,
+    pub linked_dictionaries: usize,
     pub association_dictionaries: usize,
     pub keymap_entries: usize,
     pub correction_rule_typed_minimum: usize,

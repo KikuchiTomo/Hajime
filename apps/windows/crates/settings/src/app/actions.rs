@@ -67,6 +67,8 @@ pub enum After {
     File(FileTask),
     /// フォルダを選ぶ窓を出してから，同期のフォルダにする
     ChooseSyncFolder,
+    /// 辞書のファイルを選ぶ窓を出してから，リンクする
+    ChooseLinkedDictionary,
     /// 試した語をどちらの一覧に足すかを選ぶメニューを出してから，その一覧に足す．
     /// anchor はメニューの左上(画面の座標．キーボードで開いたときのタグの左下)．None ならポインターの位置に出す
     ChooseWordList {
@@ -221,6 +223,16 @@ pub fn run_after(window: Window, after: Option<After>) {
                 with_app(|app| app.request_sync(RequestBody::SetSyncFolder { path })).flatten();
             run_after(window, after);
         }
+        Some(After::ChooseLinkedDictionary) => {
+            let filter = crate::files::TEXT_FILTER;
+            let Some(path) = ffi::choose_file(window, true, "", filter.name, filter.pattern) else {
+                return;
+            };
+            let after =
+                with_app(|app| app.request_linked(RequestBody::AddLinkedDictionary { path }))
+                    .flatten();
+            run_after(window, after);
+        }
         Some(After::File(task)) => {
             let Some(name) = with_app(|app| task.default_name(&app.catalog)) else {
                 return;
@@ -301,6 +313,14 @@ impl App {
                         })
                         .collect();
                     self.dictionary = entries;
+                }
+                // リンクしたファイルの一覧と状態．古いエンジンは断るので，そのときは一覧を出さない
+                if let Ok(crate::engine::LinkedOutcome::List {
+                    dictionaries,
+                    limit,
+                }) = model.store().read_linked_dictionaries()
+                {
+                    self.show_linked(dictionaries, limit);
                 }
             }
             _ => {}
@@ -397,6 +417,11 @@ impl App {
                 let body = crate::sync::request(path, value)?;
                 return self.request_sync(body);
             }
+            // リンクしたファイルのオン・オフも設定のファイルの項目ではないので，エンジンに頼む
+            if crate::linked::is_linked_path(path) {
+                let body = crate::linked::request(path, value, &self.linked)?;
+                return self.request_linked(body);
+            }
             // カスタムテーマの名前・色・形・書体は編集の画面の下書きに書く(保存するまで設定のファイルに書かない)
             if crate::themes::is_theme_path(path) {
                 return self.edit_draft(path, value);
@@ -437,6 +462,17 @@ impl App {
         match &event {
             Event::Action(Action::SyncNow) => return self.request_sync(RequestBody::SyncNow),
             Event::Action(Action::ChooseSyncFolder) => return Some(After::ChooseSyncFolder),
+            Event::Action(Action::AddLinkedDictionary) => {
+                return Some(After::ChooseLinkedDictionary)
+            }
+            Event::Action(Action::ReloadLinkedDictionaries) => {
+                return self.request_linked(RequestBody::ReloadLinkedDictionaries)
+            }
+            Event::Action(Action::RemoveLinkedDictionary(index)) => {
+                // リンクを外すだけで，ファイルは削除しない
+                let id = self.linked.get(*index)?.id.clone();
+                return self.request_linked(RequestBody::RemoveLinkedDictionary { id });
+            }
             Event::Action(Action::OpenSetup) => return Some(After::OpenSetup),
             Event::Action(Action::CheckForUpdates) => {
                 super::update::start_check(self);
@@ -510,7 +546,10 @@ impl App {
                 | Action::CheckForUpdates
                 | Action::CreateTheme
                 | Action::DuplicateCurrentTheme
-                | Action::OpenKeys,
+                | Action::OpenKeys
+                | Action::AddLinkedDictionary
+                | Action::ReloadLinkedDictionaries
+                | Action::RemoveLinkedDictionary(_),
             ) => return None,
             Event::DictionaryAdd { item, replacing } => {
                 let entry = DictionaryEntry {
@@ -1088,6 +1127,43 @@ impl App {
             .unwrap_or_else(|| NO_TIME.to_string());
         self.sync_rows = crate::sync::field_rows(status);
         self.extras.sync_fields = crate::sync::field_table(&self.sync_rows);
+    }
+
+    /// リンクしたファイルの一覧と状態を画面の値にする
+    fn show_linked(&mut self, dictionaries: Vec<ipc::LinkedDictionaryInfo>, limit: usize) {
+        self.linked_values = crate::linked::values(
+            &dictionaries,
+            limit,
+            self.catalog.limits.linked_dictionaries,
+        );
+        self.extras.linked_paths = dictionaries
+            .iter()
+            .map(|dictionary| dictionary.path.clone())
+            .collect();
+        self.extras.linked_status = dictionaries
+            .iter()
+            .map(|dictionary| crate::linked::status(dictionary, ffi::local_time))
+            .collect();
+        self.linked = dictionaries;
+    }
+
+    /// リンクしたファイルの要求をエンジンに頼み，返った一覧を画面に出す．変えられなかったときは理由を知らせる
+    pub(super) fn request_linked(&mut self, body: RequestBody) -> Option<After> {
+        let result = self.model.as_ref()?.store().linked(body);
+        match result {
+            Err(error) => self.failure(error),
+            Ok(crate::engine::LinkedOutcome::List {
+                dictionaries,
+                limit,
+            }) => {
+                self.show_linked(dictionaries, limit);
+                self.refresh();
+                None
+            }
+            Ok(crate::engine::LinkedOutcome::Failed(reason)) => Some(After::Notice(
+                crate::linked::failed(reason, self.catalog.limits.linked_dictionaries),
+            )),
+        }
     }
 
     /// 同期の要求をエンジンに頼み，返った状態を画面に出す

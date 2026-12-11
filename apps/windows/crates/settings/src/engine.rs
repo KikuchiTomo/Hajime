@@ -10,9 +10,21 @@ use crate::store::{Fields, SettingsStore, StoreError};
 use crate::usage::Usage;
 use ipc::{
     ContrastIssue, DictionaryAddResult, DictionaryEntry, ErrorCode, FileFailure, ImportKind,
-    ImportPreview, KeymapReport, PreviewWord, RequestBody, ResponseBody, SymbolItem, SymbolKind,
-    SymbolSaveResult, SyncStatus,
+    ImportPreview, KeymapReport, LinkedDictionaryEditFailure, LinkedDictionaryInfo, PreviewWord,
+    RequestBody, ResponseBody, SymbolItem, SymbolKind, SymbolSaveResult, SyncStatus,
 };
+
+/// リンクしたファイルの要求の結果
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinkedOutcome {
+    /// 一覧と状態，リンクできる数の上限
+    List {
+        dictionaries: Vec<LinkedDictionaryInfo>,
+        limit: usize,
+    },
+    /// 一覧を変えられなかった(同じファイルをリンク済み，上限に達している，など)
+    Failed(LinkedDictionaryEditFailure),
+}
 
 /// 要求を 1 つ送って応答を待つ口．応答が無い(つながらない・時間切れ)ときは None
 pub trait Engine {
@@ -316,6 +328,26 @@ impl<E: Engine> EngineStore<E> {
     pub fn sync(&self, body: RequestBody) -> Result<SyncStatus, StoreError> {
         match self.send(body)? {
             ResponseBody::SyncStatus { status } => Ok(status),
+            _ => Err(StoreError::Malformed),
+        }
+    }
+
+    /// リンクしたファイルの一覧と状態を読む
+    pub fn read_linked_dictionaries(&self) -> Result<LinkedOutcome, StoreError> {
+        self.linked(RequestBody::ReadLinkedDictionaries)
+    }
+
+    /// リンクしたファイルを足す・外す・オンとオフを切り替える・読み直す．変えたあとの一覧か，変えられなかった理由を返す
+    pub fn linked(&self, body: RequestBody) -> Result<LinkedOutcome, StoreError> {
+        match self.send(body)? {
+            ResponseBody::LinkedDictionaries {
+                dictionaries,
+                limit,
+            } => Ok(LinkedOutcome::List {
+                dictionaries,
+                limit: usize::try_from(limit).unwrap_or(usize::MAX),
+            }),
+            ResponseBody::LinkedDictionaryFailed { reason } => Ok(LinkedOutcome::Failed(reason)),
             _ => Err(StoreError::Malformed),
         }
     }

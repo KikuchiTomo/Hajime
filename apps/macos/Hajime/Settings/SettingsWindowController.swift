@@ -44,6 +44,12 @@ final class SettingsWindowController {
         model.automaticJinenModel = read
     }
 
+    /// リンクした辞書と，そのファイルのブックマークを渡す．渡さなければ辞書のページに「リンクしたファイル」を出さない
+    func setLinkedDictionaries(_ dictionaries: LinkedDictionaries, bookmarks: LinkedDictionaryBookmarks) {
+        model.linkedDictionaries = dictionaries
+        model.linkedDictionaryBookmarks = bookmarks
+    }
+
     /// 起動したときに読めず脇に置いた設定のファイルがあれば，最初に画面を開いたときに一度だけ知らせる
     func noteSetAsideFile(_ url: URL?) {
         guard let url else { return }
@@ -134,6 +140,12 @@ final class SettingsModel: ObservableObject {
     let associations: AssociationDictionaryStore?
     /// 「ファイルを開く」コマンドのファイルのブックマーク(R-22)．無ければファイルのコマンドを足せない
     var commandBookmarks: CommandBookmarks?
+    /// リンクした辞書．無ければ辞書のページに「リンクしたファイル」を出さない
+    var linkedDictionaries: LinkedDictionaries?
+    /// リンクした辞書のファイルのブックマーク．サンドボックスの外のファイルを次の起動からも読むのに使う
+    var linkedDictionaryBookmarks: LinkedDictionaryBookmarks?
+    /// リンクした辞書の一覧と状態の写し(showLinkedDictionaries で写す)
+    @Published var linkedDictionaryRows: [LinkedDictionaryRow] = []
     /// 英字入力(自動)で打った文を語ごとに見分けた結果(「試す」)．無ければ「試す」を出さない
     let previewLanguage: ((String, String?) -> [WordLanguagePreview.Word])?
     /// 見本の語(語・読み・書いている途中の形)に変換マクロを当てた結果(「変換マクロを試す」．ConversionMacroPreview)．無ければ出さない

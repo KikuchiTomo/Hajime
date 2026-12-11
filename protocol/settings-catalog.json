@@ -481,6 +481,7 @@
     "hiddenPredictions" : 2000,
     "importedDictionaries" : 32,
     "keymapEntries" : 500,
+    "linkedDictionaries" : 4,
     "macros" : 100,
     "profileRuleFileBytes" : 262144,
     "profileRules" : 1000,

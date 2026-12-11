@@ -87,6 +87,7 @@ struct SettingsCatalogTests {
                 "themeNameLength": limit(DefaultSettings.maximumThemeNameLength),
                 "importedDictionaries": limit(DefaultSettings.maximumImportedDictionaries),
                 "associationDictionaries": limit(DefaultSettings.maximumAssociationDictionaries),
+                "linkedDictionaries": limit(DefaultSettings.maximumLinkedDictionaries),
                 "keymapEntries": limit(DefaultSettings.maximumKeymapEntries),
                 "correctionRuleTypedMinimum": limit(DefaultSettings.correctionRuleTypedLength.lowerBound),
                 "correctionRuleTypedMaximum": limit(DefaultSettings.correctionRuleTypedLength.upperBound),

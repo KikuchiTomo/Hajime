@@ -303,9 +303,10 @@ impl<S: SettingsStore> Values for SettingsModel<S> {
     }
 }
 
-/// 設定のファイルの項目でない値の道筋か(同期の状態「sync.」，編集しているカスタムテーマ「customTheme.」，画面の中だけの値「page.」)
+/// 設定のファイルの項目でない値の道筋か(同期の状態「sync.」，リンクしたファイル「linked.」，編集しているカスタムテーマ「customTheme.」，画面の中だけの値「page.」)
 pub fn is_extra_path(path: &str) -> bool {
     crate::sync::is_sync_path(path)
+        || crate::linked::is_linked_path(path)
         || crate::themes::is_theme_path(path)
         || pages::is_view_path(path)
 }
@@ -362,6 +363,9 @@ pub struct Extras {
     pub last_synced: String,
     /// 項目ごとの同期の表(項目・範囲)
     pub sync_fields: Vec<Vec<String>>,
+    /// リンクしたファイルのパスと状態の文(一覧と同じ並び)
+    pub linked_paths: Vec<String>,
+    pub linked_status: Vec<String>,
     /// キー設定の表の問題の文(無ければ空)
     pub keymap_report: String,
     /// keymap_report の先頭のうち，キーの無い確定・取り消しの行の数(注意の印と色で出す．macOS の KeymapPage の missingWarning)
@@ -1969,9 +1973,12 @@ impl PageView {
         availability: Availability,
     ) -> Self {
         let sections = match availability {
-            Availability::Ready => pages::with_custom_theme_rows(
-                pages::sections(page).unwrap_or_default(),
-                catalog.limits.custom_themes,
+            Availability::Ready => pages::with_linked_dictionary_rows(
+                pages::with_custom_theme_rows(
+                    pages::sections(page).unwrap_or_default(),
+                    catalog.limits.custom_themes,
+                ),
+                catalog.limits.linked_dictionaries,
             ),
             Availability::Loading | Availability::Unavailable => Vec::new(),
         };
@@ -2188,6 +2195,18 @@ impl PageView {
                 Control::Info(Info::PaletteKeys(command))
                 | Control::InfoAction(Info::PaletteKeys(command), ..) => {
                     row.text = crate::keys::assigned(values.value("keymap"), command)
+                }
+                Control::Info(Info::LinkedPath(index))
+                | Control::InfoAction(Info::LinkedPath(index), ..) => {
+                    row.text = extras.linked_paths.get(*index).cloned().unwrap_or_default()
+                }
+                Control::Info(Info::LinkedStatus(index))
+                | Control::InfoAction(Info::LinkedStatus(index), ..) => {
+                    row.text = extras
+                        .linked_status
+                        .get(*index)
+                        .cloned()
+                        .unwrap_or_default()
                 }
                 Control::KeymapReport => {
                     row.text = extras.keymap_report.clone();

@@ -90,11 +90,13 @@ enum Shot {
     KeyDraft,
     /// キー設定の新しい行のキーを記録しているところ(案内と「記録を停止」)
     KeyRecording,
+    /// ユーザー辞書のページのリンクしたファイルの一覧
+    LinkedFiles,
 }
 
 impl Shot {
     /// ふつうの 1 枚のほかに写すページと状態
-    const TEMPLATES: [(Page, Shot); 9] = [
+    const TEMPLATES: [(Page, Shot); 10] = [
         (Page::Dictionary, Shot::Open),
         (Page::Dictionary, Shot::Typing),
         (Page::Dictionary, Shot::DynamicOff),
@@ -104,6 +106,7 @@ impl Shot {
         (Page::Dictionary, Shot::GroupedMenu),
         (Page::Keys, Shot::KeyDraft),
         (Page::Keys, Shot::KeyRecording),
+        (Page::Dictionary, Shot::LinkedFiles),
     ];
 
     fn suffix(self) -> &'static str {
@@ -117,6 +120,7 @@ impl Shot {
             Shot::GroupedMenu => "-word-classes-open",
             Shot::KeyDraft => "-key-draft",
             Shot::KeyRecording => "-key-recording",
+            Shot::LinkedFiles => "-linked-files",
         }
     }
 }
@@ -277,6 +281,10 @@ pub struct App {
     pub(super) sync_rows: Vec<crate::sync::FieldRow>,
     /// 同期の状態の値(「sync.」の道筋)
     pub(super) sync_values: crate::store::Fields,
+    /// リンクしたファイルの一覧(画面と同じ並び．切り替える・外すときに id を引く)
+    pub(super) linked: Vec<ipc::LinkedDictionaryInfo>,
+    /// リンクしたファイルの値(「linked.」の道筋)
+    pub(super) linked_values: crate::store::Fields,
     /// 画面の中だけの値(「page.」の道筋．ユーザー辞書のページで出している一覧など)
     pub(super) view_values: crate::store::Fields,
     /// 開いているカスタムテーマの編集の画面(ページの場所に重ねる)
@@ -407,6 +415,8 @@ pub fn open(
         dictionary: Vec::new(),
         sync_rows: Vec::new(),
         sync_values: crate::store::Fields::new(),
+        linked: Vec::new(),
+        linked_values: crate::store::Fields::new(),
         view_values: crate::store::Fields::new(),
         editor: None,
         preview: None,
@@ -933,6 +943,7 @@ impl App {
             // 同期の状態と，カスタムテーマの一覧と編集しているテーマの下書きの値を重ねる
             let entries = crate::themes::entries(model.value(crate::themes::THEMES));
             let mut extra = self.sync_values.clone();
+            extra.extend(self.linked_values.clone());
             extra.extend(self.view_values.clone());
             if let Some(editor) = &self.editor {
                 extra.extend(crate::themes::draft_values(&editor.draft));
@@ -3019,6 +3030,7 @@ impl App {
                 | Shot::GroupedMenu
                 | Shot::KeyDraft
                 | Shot::KeyRecording
+                | Shot::LinkedFiles
         ) {
             std::collections::HashSet::new()
         } else {
@@ -3031,6 +3043,15 @@ impl App {
                     serde_json::Value::Bool(shot != Shot::DynamicOff),
                 );
             }
+        }
+        // リンクしたファイルの一覧: ユーザー辞書のページの切り替えをリンクしたファイルにして写す(ほかの 1 枚は初めの一覧)
+        if shot == Shot::LinkedFiles {
+            self.view_values.insert(
+                pages::DICTIONARY_TAB.to_string(),
+                serde_json::Value::String(pages::DICTIONARY_TAB_LINKED.to_string()),
+            );
+        } else {
+            self.view_values.remove(pages::DICTIONARY_TAB);
         }
         // キーの無い知らせ: キー設定の表から確定の行を消して写し，写したら元の表に戻す
         let mut restored_keymap = None;

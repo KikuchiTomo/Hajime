@@ -8,8 +8,8 @@ use crate::engine::Engine;
 use crate::store::Fields;
 use ipc::{
     ContrastIssue, ContrastPair, DictionaryAddResult, DictionaryEntry, FileFailure, KeymapReport,
-    PreviewWord, RequestBody, ResponseBody, SymbolItem, SymbolKind, SymbolOrigin, SymbolSaveResult,
-    SyncGroupState, SyncStatus, WordClass,
+    LinkedDictionaryEditFailure, LinkedDictionaryInfo, PreviewWord, RequestBody, ResponseBody,
+    SymbolItem, SymbolKind, SymbolOrigin, SymbolSaveResult, SyncGroupState, SyncStatus, WordClass,
 };
 use serde_json::Value;
 use std::sync::Mutex;
@@ -25,6 +25,9 @@ struct State {
     usage: Fields,
     first_candidate_rate: Option<f64>,
     sync: SyncStatus,
+    /// リンクしたファイルの一覧と，リンクできる数の上限(目録の値)
+    linked: Vec<LinkedDictionaryInfo>,
+    linked_limit: usize,
 }
 
 pub struct SampleEngine {
@@ -73,6 +76,10 @@ impl SampleEngine {
                 usage: object(&extras["usage"]["values"]),
                 first_candidate_rate: extras["usage"]["firstCandidateRate"].as_f64(),
                 sync,
+                linked: serde_json::from_value(extras["linkedDictionaries"].clone())
+                    .unwrap_or_default(),
+                linked_limit: crate::catalog::Catalog::load()
+                    .map_or(0, |catalog| catalog.limits.linked_dictionaries),
             }),
         }
     }
@@ -261,6 +268,46 @@ impl Engine for SampleEngine {
             RequestBody::ReadSync | RequestBody::SyncNow => ResponseBody::SyncStatus {
                 status: state.sync.clone(),
             },
+            RequestBody::ReadLinkedDictionaries | RequestBody::ReloadLinkedDictionaries => {
+                linked(state)
+            }
+            // 見本ではファイルを読まない(まだ読んでいないファイルとして一覧に足す)
+            RequestBody::AddLinkedDictionary { path } => {
+                if state.linked.iter().any(|entry| entry.path == path) {
+                    linked_failed(LinkedDictionaryEditFailure::AlreadyLinked)
+                } else if state.linked.len() >= state.linked_limit {
+                    linked_failed(LinkedDictionaryEditFailure::TooMany)
+                } else {
+                    let id = format!("sample-{path}");
+                    state.linked.push(LinkedDictionaryInfo {
+                        id,
+                        path,
+                        is_enabled: true,
+                        entry_count: 0,
+                        skipped_line_count: 0,
+                        last_read_at: None,
+                        failure: None,
+                    });
+                    linked(state)
+                }
+            }
+            RequestBody::RemoveLinkedDictionary { id } => {
+                if state.linked.iter().any(|entry| entry.id == id) {
+                    state.linked.retain(|entry| entry.id != id);
+                    linked(state)
+                } else {
+                    linked_failed(LinkedDictionaryEditFailure::UnknownDictionary)
+                }
+            }
+            RequestBody::SetLinkedDictionaryEnabled { id, enabled } => {
+                match state.linked.iter_mut().find(|entry| entry.id == id) {
+                    Some(entry) => {
+                        entry.is_enabled = enabled;
+                        linked(state)
+                    }
+                    None => linked_failed(LinkedDictionaryEditFailure::UnknownDictionary),
+                }
+            }
             RequestBody::SetSyncEnabled { enabled } => {
                 state.sync.is_enabled = enabled;
                 ResponseBody::SyncStatus {
@@ -326,6 +373,18 @@ impl Engine for SampleEngine {
             _ => ResponseBody::Done,
         })
     }
+}
+
+/// 見本のリンクしたファイルの一覧
+fn linked(state: &State) -> ResponseBody {
+    ResponseBody::LinkedDictionaries {
+        dictionaries: state.linked.clone(),
+        limit: u32::try_from(state.linked_limit).unwrap_or(u32::MAX),
+    }
+}
+
+fn linked_failed(reason: LinkedDictionaryEditFailure) -> ResponseBody {
+    ResponseBody::LinkedDictionaryFailed { reason }
 }
 
 /// 見本の辞書の一覧(path)から id の辞書を外す
@@ -504,6 +563,66 @@ mod tests {
             .read_symbol_items(SymbolKind::Reading)
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn 見本のリンクしたファイルを足して切り替えて外す() {
+        use crate::engine::LinkedOutcome;
+        let store = EngineStore::new(SampleEngine::new());
+        let list = |outcome: Result<LinkedOutcome, _>| match outcome {
+            Ok(LinkedOutcome::List {
+                dictionaries,
+                limit,
+            }) => (dictionaries, limit),
+            other => panic!("一覧が返らない: {other:?}"),
+        };
+        let (before, limit) = list(store.read_linked_dictionaries());
+        assert_eq!(before.len(), 2);
+        assert_eq!(
+            limit,
+            crate::catalog::Catalog::load()
+                .unwrap()
+                .limits
+                .linked_dictionaries
+        );
+        let path = "C:\\words\\new.tsv".to_string();
+        let (added, _) =
+            list(store.linked(RequestBody::AddLinkedDictionary { path: path.clone() }));
+        assert_eq!(added.len(), 3);
+        assert_eq!(added[2].path, path);
+        assert_eq!(
+            store.linked(RequestBody::AddLinkedDictionary { path }),
+            Ok(LinkedOutcome::Failed(
+                LinkedDictionaryEditFailure::AlreadyLinked
+            ))
+        );
+        let id = added[2].id.clone();
+        let (disabled, _) = list(store.linked(RequestBody::SetLinkedDictionaryEnabled {
+            id: id.clone(),
+            enabled: false,
+        }));
+        assert!(!disabled[2].is_enabled);
+        let (removed, _) =
+            list(store.linked(RequestBody::RemoveLinkedDictionary { id: id.clone() }));
+        assert_eq!(removed, before);
+        assert_eq!(
+            store.linked(RequestBody::RemoveLinkedDictionary { id }),
+            Ok(LinkedOutcome::Failed(
+                LinkedDictionaryEditFailure::UnknownDictionary
+            ))
+        );
+        // 上限までリンクしたら断る
+        for index in before.len()..limit {
+            list(store.linked(RequestBody::AddLinkedDictionary {
+                path: format!("C:\\words\\{index}.tsv"),
+            }));
+        }
+        assert_eq!(
+            store.linked(RequestBody::AddLinkedDictionary {
+                path: "C:\\words\\over.tsv".into()
+            }),
+            Ok(LinkedOutcome::Failed(LinkedDictionaryEditFailure::TooMany))
+        );
     }
 
     #[test]

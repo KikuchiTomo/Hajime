@@ -1137,6 +1137,53 @@ pub mod dictionaries {
     }
 }
 
+/// UIStrings.LinkedDictionaries(リンクしたファイル．利用者が管理する辞書のファイルを読み取り専用で参照する．R-32)
+pub mod linked {
+    pub const TITLE: &str = "リンクしたファイル";
+    pub const EMPTY: &str = "リンクしたファイルはありません";
+    pub const ADD_FILE: &str = "ファイルを追加…";
+    pub const RELOAD: &str = "今すぐ読み直す";
+    pub const DISABLED: &str = "無効";
+    pub const NOT_READ: &str = "まだ読み込んでいません";
+    pub const MISSING: &str = "ファイルが見つかりません";
+    pub const UNREADABLE: &str = "ファイルを読み込めません";
+    pub const TOO_LARGE: &str = "ファイルが大きすぎます";
+    pub const TOO_MANY_ENTRIES: &str = "単語が多すぎます";
+    pub const INVALID_PATH: &str = "このファイルはリンクできません";
+    pub const ALREADY_LINKED: &str = "このファイルはすでにリンクしています";
+    pub const NOTE: &str =
+        "ファイルは Hajime IME からは書き換えません。ファイルの更新は約 1 分ごとに確認します。形式はユーザー辞書のインポートと同じです";
+
+    pub fn too_many(limit: usize) -> String {
+        format!("リンクできるファイルは {limit} 個までです")
+    }
+
+    /// 状態の行に出す文(単語の数・読み飛ばした行の数・最後に読んだ時刻)．UIStrings.LinkedDictionaries.summary と同じ形
+    pub fn summary(words: u32, skipped: u32, read_at: &str) -> String {
+        let skipped = if skipped > 0 {
+            format!("・{} 行をスキップ", super::thousands(skipped))
+        } else {
+            String::new()
+        };
+        format!(
+            "{} 単語{skipped}・{read_at} に読み込み",
+            super::thousands(words)
+        )
+    }
+
+    /// 読めなかったときに状態の行に出す文(確認した時刻と，使い続けている前回の単語の数)．UIStrings.LinkedDictionaries.summary と同じ形
+    pub fn checked(words: u32, checked_at: &str) -> String {
+        if words > 0 {
+            format!(
+                "{checked_at} に確認・前回の {} 単語を使用中",
+                super::thousands(words)
+            )
+        } else {
+            format!("{checked_at} に確認")
+        }
+    }
+}
+
 /// UIStrings.Palette(絵文字と記号のパレット．R-26)
 pub mod palette {
     pub const PAGE: &str = "絵文字と記号";
@@ -1402,6 +1449,10 @@ pub mod windows {
     pub const TOGGLE_SYNC_SCOPE: &str = "範囲の切り替え";
     /// 記号の一覧の状態の列(macOS は行ごとのオン・オフと印で出す)
     pub const SYMBOL_STATE: &str = "状態";
+    /// リンクしたファイルの行の名前(macOS は 1 行にファイルの名前・パス・状態をまとめて出す)
+    pub const LINKED_FILE: &str = "ファイル";
+    pub const LINKED_ENABLED: &str = "このファイルを使う";
+    pub const LINKED_STATUS: &str = "状態";
     /// コマンドの行き先のファイルを選ぶ窓の種類の名前
     pub const ALL_FILES: &str = "すべてのファイル";
     /// 除外設定のアプリの打つ欄の案内(macOS はアプリを選んで足すだけ．Windows は実行ファイルの名前でも足せる)
