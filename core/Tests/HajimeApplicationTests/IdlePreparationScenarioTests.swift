@@ -30,7 +30,7 @@ struct IdlePreparationScenarioTests {
         #expect(harness.session.prepareSettle())
     }
 
-    @Test("裏で求め終えてから止まったときの表示を出しても，待って求めたときと同じ文になる", arguments: ["kyouhaame", "kyou", "make", "kan", "kyoun"])
+    @Test("裏で求め終えてから止まったときの表示を出しても，待って求めたときと同じ文になる", arguments: ["kyouhaame", "kyou", "make", "kan", "kyoun", "nihon"])
     func settleAfterPreparationMatchesBlocking(keys: String) {
         func make() -> Harness { Harness(converter: converter(), lexicon: FakeLexicon(words: ["make", "can"])) }
         let prepared = make()
@@ -145,12 +145,13 @@ struct IdlePreparationScenarioTests {
         harness.deferConversions()
         harness.type("kyoun")
         harness.deliverConversions()
-        harness.settle()
+        // 打っているあいだの表示は「きょう」の変換 + n なので，「きょうん」の変換はまだ求めていない
         let before = harness.converter.prefetched.count
         #expect(!harness.session.prepareWarming())
         #expect(harness.converter.prefetched.dropFirst(before) == ["きょうん"])
         harness.deliverConversions()
         #expect(harness.session.prepareWarming())
+        harness.settle()
         #expect(!harness.session.latticeWarmingSteps.isEmpty)
     }
 

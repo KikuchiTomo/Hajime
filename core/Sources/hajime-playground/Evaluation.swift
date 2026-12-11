@@ -416,7 +416,7 @@ enum Evaluation {
                 switch character {
                 case " ": press(.space, " ")
                 case "⎋": press(.escape, "")
-                case "⌫": press(.delete, "")
+                case "⌫": press(.backspace, "")
                 case "…": pause(reviews: reviewsAtPause)
                 case "‥": pause(reviews: true)
                 default: press(.character(character), String(character))
