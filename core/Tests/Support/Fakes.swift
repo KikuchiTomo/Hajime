@@ -400,6 +400,9 @@ public final class FakeCandidateFuser: CandidateFusing {
     /// prepareFusion で一度に求めた読み
     public private(set) var prepared: [String] = []
     private var finished: Set<String> = []
+    /// 読み → 合議の点数の差(fusionOutcome の margin)．無い読みは nil(採点できなかった)
+    public var margins: [String: Double] = [:]
+    private var outcomes: [String: FusionOutcome] = [:]
 
     public init(converter: FakeConverter, results: [String: (text: String, first: Bool)], stepsToFinish: Int = 3) {
         self.converter = converter
@@ -424,9 +427,21 @@ public final class FakeCandidateFuser: CandidateFusing {
         finished.contains(reading)
     }
 
+    /// 求め終えていない読みは nil，結果を持たない読みは一致，持つ読みは違った(第 1 候補にしたかは results の first)
+    public func fusionOutcome(for reading: String) -> FusionOutcome? {
+        finished.contains(reading) ? outcomes[reading] ?? .agreed : nil
+    }
+
     private func finish(_ reading: String) {
         finished.insert(reading)
         guard let result = results[reading] else { return }
+        // converter.candidates(for:) は求めた読みを記録するので，表を直に引く
+        if let entry = converter.table[reading]?.first(where: { ($0.readingCount ?? reading.count) == reading.count }) {
+            let current = Candidate(text: entry.text, readingCount: reading.count, origin: .engine(id: 0), words: converter.candidateWords[entry.text] ?? [])
+            let challenger = Candidate(text: result.text, readingCount: reading.count, origin: .engine(id: 3000),
+                                       words: converter.candidateWords[result.text] ?? [])
+            outcomes[reading] = .differs(challenger: challenger, current: current, adopted: result.first, margin: margins[reading])
+        }
         var entries = (converter.table[reading] ?? []).filter { $0.text != result.text }
         entries.insert((result.text, nil), at: result.first ? 0 : min(1, entries.count))
         converter.table[reading] = entries

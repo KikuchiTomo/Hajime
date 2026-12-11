@@ -71,6 +71,64 @@ struct RereadingJudgeTests {
         #expect(RereadingJudge(converter: many, scorer: nil).clauses(of: long) == nil)
     }
 
+    @Test("合議が第 1 候補にしなかった相手のモデルの文は，相手のモデルの結果として比べる")
+    func fusionVoteNotAdopted() throws {
+        let converter = converter()
+        converter.candidateWords["伊藤さんは異動します"] = words([("伊藤", 3), ("さん", 2), ("は", 1), ("異動", 3), ("します", 3)])
+        let fuser = FakeCandidateFuser(converter: converter, results: [reading: ("伊藤さんは異動します", false)])
+        fuser.margins[reading] = -1.5
+        let judge = RereadingJudge(converter: converter, scorer: nil, fuser: fuser)
+        // 求め終えるまでは比べる結果が無い
+        #expect(judge.fusionVote(for: reading) == nil)
+        fuser.prepareFusion(for: reading)
+        let vote = try #require(judge.fusionVote(for: reading))
+        #expect(vote.reader == .otherModel)
+        #expect(vote.fusionMargin == -1.5)
+        let clauses = try #require(judge.clauses(of: reading))
+        let marks = ClauseDisagreement.marks(clauses: clauses, votes: [vote], reading: reading).marks
+        #expect(marks.map(\.clauseIndex) == [1])
+        #expect(marks.first?.alternatives == [.init(text: "異動します", readers: [.otherModel], fusionMargin: -1.5)])
+    }
+
+    @Test("合議が第 1 候補を入れ替えたときは，入れ替える前の第 1 候補の結果として比べる")
+    func fusionVoteAdopted() throws {
+        let converter = converter()
+        converter.candidateWords["伊藤さんは異動します"] = words([("伊藤", 3), ("さん", 2), ("は", 1), ("異動", 3), ("します", 3)])
+        let fuser = FakeCandidateFuser(converter: converter, results: [reading: ("伊藤さんは異動します", true)])
+        fuser.margins[reading] = 2.5
+        fuser.prepareFusion(for: reading)
+        let judge = RereadingJudge(converter: converter, scorer: nil, fuser: fuser)
+        let vote = try #require(judge.fusionVote(for: reading))
+        #expect(vote.reader == .replacedMain)
+        // 見えている文は相手のモデルの文になっている
+        let clauses = try #require(judge.clauses(of: reading))
+        #expect(clauses.map(\.text) == ["伊藤さんは", "異動します"])
+        let marks = ClauseDisagreement.marks(clauses: clauses, votes: [vote], reading: reading).marks
+        #expect(marks.first?.alternatives.map(\.text) == ["移動します"])
+        #expect(marks.first?.alternatives.first?.readers == [.replacedMain])
+    }
+
+    @Test("合議が一致したとき，合議するものが無いときは比べる結果が無い")
+    func noFusionVote() {
+        let converter = converter()
+        let fuser = FakeCandidateFuser(converter: converter, results: [:])
+        fuser.prepareFusion(for: reading)
+        #expect(fuser.fusionOutcome(for: reading) == .agreed)
+        #expect(RereadingJudge(converter: converter, scorer: nil, fuser: fuser).fusionVote(for: reading) == nil)
+        #expect(RereadingJudge(converter: converter, scorer: nil).fusionVote(for: reading) == nil)
+    }
+
+    @Test("合議の結果だけの文節は採点しない")
+    func scoresOnlyClassic() throws {
+        let scorer = FakeCandidateScorer(["移動します": -2, "異動します": -1])
+        let judge = RereadingJudge(converter: converter(), scorer: scorer)
+        let clauses = try #require(judge.clauses(of: reading))
+        let marks = [ClauseDisagreement.Mark(clauseIndex: 1, clause: clauses[1],
+                                             alternatives: [.init(text: "異動します", readers: [.otherModel], fusionMargin: 0)], differingRange: 0..<1)]
+        #expect(judge.scored(marks, clauses: clauses, reading: reading, limit: 3) == marks)
+        #expect(scorer.requests.isEmpty)
+    }
+
     @Test("Zenzai を使わない変換の語が無ければ票は無い")
     func noVote() {
         #expect(RereadingJudge(converter: FakeConverter(), scorer: nil).classicVote(for: reading) == nil)
