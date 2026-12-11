@@ -45,6 +45,15 @@ public enum DefaultSettings {
         "sublime_text.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
 
+    /// ゲームを見分けて，入力先を移したときに英数のモードにするか(Settings.autoDirectModeInGames)
+    public static let autoDirectModeInGames = true
+    /// 既知のゲームの実行ファイルの名前(小文字)．入力欄の無いあいだも IME を切らない版があるもの(GameDetector)．
+    /// 除外設定の決まり(Settings.profileRules)とは別に持つので，保存済みの設定にも届く
+    public static let knownGameApplications: [String] = [
+        "minecraft.windows.exe",
+        "robloxplayerbeta.exe",
+    ]
+
     /// 候補一覧に一度に出す数．番号キーの 1〜9 に対応させる
     public static let candidatesPerPage = 9
     /// 候補を表に広げたとき(KeymapCommand.expandCandidates)の列の数．1 列の行の数は一覧の候補の数(9 なら 9 行 × 4 列で 36 件)
