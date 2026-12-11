@@ -242,4 +242,19 @@ struct EngineKeyAgreementTests {
         let played = try play(Self.characters("kana") + [.space, .enter], application: game)
         #expect(played.committed == "仮名")
     }
+
+    @Test("activate で DLL が知らせた入力先の種類を覚える．知らせない DLL(古い版・Linux)では覚えない．受け取れないクラス名は捨てる")
+    func recordsTargetInfo() throws {
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { return }
+        _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "old.exe", isSecure: false))), from: id)
+        #expect(service.targetLog.records.isEmpty)
+        let target = WireTargetInfo(windowClass: "GameWindow", hasContext: true, keyboardDisabled: false, emptyContext: true, dynamicFlags: 1, staticFlags: 4, activeFlags: 2)
+        _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "game.exe", isSecure: false, target: target))), from: id)
+        #expect(service.targetLog.records == [TargetRecord(application: "game.exe", windowClass: "GameWindow", hasContext: true, keyboardDisabled: false,
+                                                           emptyContext: true, dynamicFlags: 1, staticFlags: 4, activeFlags: 2)])
+        let invalid = WireTargetInfo(windowClass: "a\u{0}b", hasContext: false, keyboardDisabled: false, emptyContext: false)
+        _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "odd.exe", isSecure: false, target: invalid))), from: id)
+        #expect(service.targetLog.records.last?.windowClass == nil)
+        #expect(service.targetLog.records.last?.application == "odd.exe")
+    }
 }

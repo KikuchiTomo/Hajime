@@ -252,6 +252,31 @@ extension WireRect: CustomStringConvertible, CustomDebugStringConvertible {
     public var debugDescription: String { description }
 }
 
+public struct WireTargetInfo: Sendable, Equatable, Codable {
+    public var windowClass: String?
+    public var hasContext: Bool
+    public var keyboardDisabled: Bool
+    public var emptyContext: Bool
+    public var dynamicFlags: UInt32?
+    public var staticFlags: UInt32?
+    public var activeFlags: UInt32?
+
+    public init(windowClass: String? = nil, hasContext: Bool, keyboardDisabled: Bool, emptyContext: Bool, dynamicFlags: UInt32? = nil, staticFlags: UInt32? = nil, activeFlags: UInt32? = nil) {
+        self.windowClass = windowClass
+        self.hasContext = hasContext
+        self.keyboardDisabled = keyboardDisabled
+        self.emptyContext = emptyContext
+        self.dynamicFlags = dynamicFlags
+        self.staticFlags = staticFlags
+        self.activeFlags = activeFlags
+    }
+}
+
+extension WireTargetInfo: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireTargetInfo" }
+    public var debugDescription: String { description }
+}
+
 public struct WireFieldContext: Sendable, Equatable, Codable {
     public var applicationId: String?
     public var isSecure: Bool
@@ -260,8 +285,9 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
     public var canReplacePrecedingText: Bool?
     public var canShowMenu: Bool?
     public var canRequestWordRegistration: Bool?
+    public var target: WireTargetInfo?
 
-    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil) {
+    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil) {
         self.applicationId = applicationId
         self.isSecure = isSecure
         self.precedingText = precedingText
@@ -269,6 +295,7 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
         self.canReplacePrecedingText = canReplacePrecedingText
         self.canShowMenu = canShowMenu
         self.canRequestWordRegistration = canRequestWordRegistration
+        self.target = target
     }
 }
 
