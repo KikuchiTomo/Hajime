@@ -79,7 +79,7 @@ public enum DefaultSettings {
     public static let searchBundledWeight: Float = 1.0
     public static let searchTableWeight: Float = 1.0
     public static let searchPathCount = 16
-    /// 共起の表での再ランキング: 上位の何件を並べ直すか，点の重み，組にするまとまりの間隔の上限
+    /// 共起の表での再ランキング: 上位の何件を再ランキングするか，点の重み，組にするまとまりの間隔の上限
     public static let pairCandidateCount = 16
     public static let pairWeight: Float = 1.0
     public static let pairReach = 8
