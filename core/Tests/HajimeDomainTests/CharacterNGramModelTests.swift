@@ -21,22 +21,22 @@ struct CharacterNGramModelTests {
 
     /// 同じ並びと点から，小さい形(HJLM2)のファイルの中身を作る．tools/language-model/build.py の write_hjlm2 と同じ詰め方
     private func compactData(order: UInt32 = 3, _ entries: [String: Float], unknown: Float = -12, backoff: Float = -1, bucketCount: UInt32 = 2,
-                             fingerprintBits: UInt32 = 20) -> Data {
+                             fingerprintBits: UInt64 = 28) -> Data {
         let minimum = entries.values.min() ?? 0
-        let levels = Float((1 << (32 - fingerprintBits)) - 1)
+        let levels = Float((1 << (40 - fingerprintBits)) - 1)
         let step = ((entries.values.max() ?? 0) - minimum) / levels
-        var buckets = Array(repeating: [UInt32](), count: Int(bucketCount))
+        var buckets = Array(repeating: [UInt64](), count: Int(bucketCount))
         for (sequence, value) in entries {
             let key = CharacterNGramModel.hash(Array(sequence.unicodeScalars)[...])
-            let quantized = step > 0 ? UInt32(((value - minimum) / step).rounded()) : 0
+            let quantized = step > 0 ? UInt64(((value - minimum) / step).rounded()) : 0
             buckets[Int(((key >> 32) * UInt64(bucketCount)) >> 32)]
-                .append((UInt32(truncatingIfNeeded: key) & ((1 << fingerprintBits) - 1)) << (32 - fingerprintBits) | quantized)
+                .append((key & ((1 << fingerprintBits) - 1)) << (40 - fingerprintBits) | quantized)
         }
         var data = Data(Array("HJLM2".utf8) + [0, 0, 0])
         func append<T>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
         for value in [order, UInt32(entries.count)] { append(value.littleEndian) }
         for value in [unknown, backoff] { append(value.bitPattern.littleEndian) }
-        for value in [bucketCount, fingerprintBits] { append(value.littleEndian) }
+        for value in [bucketCount, UInt32(fingerprintBits)] { append(value.littleEndian) }
         for value in [minimum, step] { append(value.bitPattern.littleEndian) }
         var offset: UInt32 = 0
         append(offset.littleEndian)
@@ -44,7 +44,7 @@ struct CharacterNGramModelTests {
             offset += UInt32(bucket.count)
             append(offset.littleEndian)
         }
-        for bucket in buckets { for entry in bucket.sorted() { append(entry.littleEndian) } }
+        for bucket in buckets { for entry in bucket.sorted() { withUnsafeBytes(of: entry.littleEndian) { data.append(contentsOf: $0.prefix(5)) } } }
         return data
     }
 
@@ -68,8 +68,8 @@ struct CharacterNGramModelTests {
 
     @Test("R-25: 表を作る道具(tools/language-model/build.py)が書いた HJLM2 の表を読める")
     func readsToolOutput() throws {
-        // build.py の write_hjlm2 で，次数 2，^あ -1，あ -3，あ$ -0.5，$ -2，い -4，知らない文字 -10，下がるときの点 -1 から作った 68 バイト
-        let hex = "484a4c4d320000000200000005000000000020c1000080bf0100000014000000000080c0010e603a0000000005000000ffff7628b65d8e692489f984000065a2922408a3"
+        // build.py の write_hjlm2 で，次数 2，^あ -1，あ -3，あ$ -0.5，$ -2，い -4，知らない文字 -10，下がるときの点 -1 から作った 73 バイト
+        let hex = "484a4c4d320000000200000005000000000020c1000080bf010000001c000000000080c0010e603a0000000005000000ffff76281a2489f9844e000065a25d922408a35db65d8e6965"
         var bytes: [UInt8] = []
         var rest = Substring(hex)
         while let byte = UInt8(rest.prefix(2), radix: 16) {
@@ -96,7 +96,7 @@ struct CharacterNGramModelTests {
         #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: valid.prefix(30)) }
         // 区画の数が 0，指紋のビット数が範囲の外
         #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: broken { write(0, at: 24, in: &$0) }) }
-        #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: broken { write(32, at: 28, in: &$0) }) }
+        #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: broken { write(33, at: 28, in: &$0) }) }
         // 区画の先頭位置が 0 から始まらない，項目の数で終わらない，途中で減る
         #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: broken { write(1, at: 40, in: &$0) }) }
         #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: broken { write(2, at: 48, in: &$0) }) }

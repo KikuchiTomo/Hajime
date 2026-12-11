@@ -14,7 +14,7 @@
 - --prune-every を付けると，その数の文を読むごとに，1 回しか出ていない長さ 3 以上の並びを捨てる(メモリを抑える．
   あとでもう一度出た並びは 1 から数え直すので，回数は少し小さくなる)
 
-- HJLM2(既定)は 1 項目 4 バイトの小さい形．キーの上位 32 ビットで区画に分け，区画の中に「キーの下位 20 ビットの指紋 + 12 ビットに丸めた点」を
+- HJLM2(既定)は 1 項目 5 バイトの小さい形．キーの上位 32 ビットで区画に分け，区画の中に「キーの下位 28 ビットの指紋 + 12 ビットに丸めた点」を
   昇順に並べる．同じ区画で指紋が重なった並びは，点の大きい方だけを残す．表に無い並びでも，区画の中に同じ指紋があればその点が付く
   (区画あたり平均 8 項目なら，1 回の参照で約 13 万分の 1)．--format 1 は 1 項目 12 バイトの HJLM1(キーと点をそのまま持つ)
 - --convert は，HJLM1 の表を同じ中身の HJLM2 に書き直す(文から作り直さずに済む)
@@ -31,8 +31,9 @@ import struct
 BACKOFF = 0.4
 MAGIC = b"HJLM1\0\0\0"
 MAGIC2 = b"HJLM2\0\0\0"
-FINGERPRINT_BITS = 20
-VALUE_BITS = 32 - FINGERPRINT_BITS
+FINGERPRINT_BITS = 28
+ENTRY_BYTES = 5
+VALUE_BITS = ENTRY_BYTES * 8 - FINGERPRINT_BITS
 ENTRIES_PER_BUCKET = 8
 MINIMUM_FRAGMENT = 8
 
@@ -65,7 +66,7 @@ def write_hjlm1(path, order, unknown, backoff, table):
 
 def write_hjlm2(path, order, unknown, backoff, table):
     """印 8 バイト，次数・項目の数・知らない文字の点・下がるときの点・区画の数・指紋のビット数・点の最小値・点の刻み幅(各 4 バイト)，
-    区画の先頭位置 UInt32 ×(区画の数 + 1)，項目 UInt32(指紋 << 12 | 丸めた点．区画の中で昇順)× 項目の数"""
+    区画の先頭位置 UInt32 ×(区画の数 + 1)，項目 5 バイト(指紋 << 12 | 丸めた点．区画の中で昇順)× 項目の数"""
     bucket_count = max(1, len(table) // ENTRIES_PER_BUCKET)
     minimum = min(table.values(), default=0.0)
     levels = (1 << VALUE_BITS) - 1
@@ -85,8 +86,8 @@ def write_hjlm2(path, order, unknown, backoff, table):
     with open(path, "wb") as file:
         file.write(MAGIC2 + struct.pack("<IIffIIff", order, len(packed), unknown, backoff, bucket_count, FINGERPRINT_BITS, minimum, step))
         file.write(struct.pack(f"<{len(offsets)}I", *offsets))
-        file.write(struct.pack(f"<{len(packed)}I", *packed))
-    return len(packed), 40 + 4 * len(offsets) + 4 * len(packed)
+        file.write(b"".join(entry.to_bytes(ENTRY_BYTES, "little") for entry in packed))
+    return len(packed), 40 + 4 * len(offsets) + ENTRY_BYTES * len(packed)
 
 
 def read_hjlm1(path):

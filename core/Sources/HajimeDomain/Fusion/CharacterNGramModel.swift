@@ -9,8 +9,8 @@ import Foundation
 /// - HJLM1: 印 8 バイト「HJLM1」，次数 UInt32，項目の数 UInt32，知らない文字の点 Float32，短い並びに下がるときの点 Float32，
 ///   並びのハッシュ(FNV-1a 64 ビット．昇順)UInt64 × 項目の数，条件付き確率の対数 Float32 × 項目の数
 /// - HJLM2: 印 8 バイト「HJLM2」，次数，項目の数，知らない文字の点，下がるときの点，区画の数 UInt32，指紋のビット数 UInt32，
-///   点の最小値 Float32，点の刻み幅 Float32，区画の先頭位置 UInt32 ×(区画の数 + 1)，項目 UInt32 × 項目の数．
-///   区画はハッシュの上位 32 ビットで決め，項目は「ハッシュの下位のビット(指紋)，丸めた点」を詰めた値を区画の中で昇順に並べる．
+///   点の最小値 Float32，点の刻み幅 Float32，区画の先頭位置 UInt32 ×(区画の数 + 1)，項目 5 バイト × 項目の数．
+///   区画はハッシュの上位 32 ビットで決め，項目は「ハッシュの下位のビット(指紋)，丸めた点」を 40 ビットに詰めた値を区画の中で昇順に並べる．
 ///   ハッシュそのものは持たないので，表に無い並びでも，同じ区画に同じ指紋があればその点が付く(まれ)
 public struct CharacterNGramModel: Sendable {
     public enum FormatError: Error { case invalid }
@@ -31,7 +31,9 @@ public struct CharacterNGramModel: Sendable {
     private static let compactMagic: [UInt8] = Array("HJLM2".utf8) + [0, 0, 0]
     private static let headerSize = 24
     private static let compactHeaderSize = 40
-    private static let fingerprintBitsRange = 8...24
+    private static let fingerprintBitsRange = 16...32
+    private static let entrySize = 5
+    private static let entryBits = 40
     private static let start: Unicode.Scalar = "^"
     private static let end: Unicode.Scalar = "$"
 
@@ -52,7 +54,7 @@ public struct CharacterNGramModel: Sendable {
             guard data.count >= Self.compactHeaderSize else { throw FormatError.invalid }
             let bucketCount = number(24), fingerprintBits = number(28)
             guard bucketCount >= 1, Self.fingerprintBitsRange.contains(fingerprintBits),
-                  data.count == Self.compactHeaderSize + (bucketCount + 1 + count) * 4 else { throw FormatError.invalid }
+                  data.count == Self.compactHeaderSize + (bucketCount + 1) * 4 + count * Self.entrySize else { throw FormatError.invalid }
             self.bucketCount = bucketCount
             self.fingerprintBits = fingerprintBits
             minimum = float(32)
@@ -123,10 +125,11 @@ public struct CharacterNGramModel: Sendable {
         let low = Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offsets, as: UInt32.self)))
         let high = Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offsets + 4, as: UInt32.self)))
         let entries = Self.compactHeaderSize + (bucketCount + 1) * 4
-        let valueBits = UInt32(32 - fingerprintBits)
-        let fingerprint = UInt32(truncatingIfNeeded: key) & ((1 << UInt32(fingerprintBits)) - 1)
+        let valueBits = UInt64(Self.entryBits - fingerprintBits)
+        let fingerprint = key & ((1 << UInt64(fingerprintBits)) - 1)
         for index in low..<high {
-            let entry = UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: entries + index * 4, as: UInt32.self))
+            let offset = entries + index * Self.entrySize
+            let entry = UInt64(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self))) | UInt64(bytes[offset + 4]) << 32
             let found = entry >> valueBits
             if found == fingerprint { return minimum + step * Float(entry & ((1 << valueBits) - 1)) }
             if found > fingerprint { break }
