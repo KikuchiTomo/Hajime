@@ -1,6 +1,6 @@
 import Foundation
 import HajimeApplication
-import HajimeDomain
+@testable import HajimeDomain
 import HajimeEngine
 import HajimeTestSupport
 import Testing
@@ -179,5 +179,72 @@ extension BackgroundConversionTests {
         let (engine, directory) = try makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         #expect(engine.makeSession().prefetchCandidates(for: ""))
+    }
+}
+
+/// 文字 n-gram の言語モデルでの並べ直し(R-25)は，裏で求めた変換にも効く
+extension BackgroundConversionTests {
+    private static let rescoredReading = "がっこうにおくれる"
+    /// 表が無いときの 1 番目(学校に遅れる)とは別の文．表の効き目を見分けるために，あえてこちらの文字だけを表に入れる
+    private static let rescoredText = "学校に送れる"
+
+    /// text の文字だけを知っている表を持つエンジン(ほかの文字のある候補は点が大きく下がる)
+    private func makeEngine(knowing text: String) throws -> (engine: AzooKeyConverterEngine, directory: URL) {
+        let keys = Set(text.unicodeScalars.map { CharacterNGramModel.hash([$0]) }).sorted()
+        var data = Data(Array("HJLM1".utf8) + [0, 0, 0])
+        func append<T>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
+        append(UInt32(1).littleEndian)
+        append(UInt32(keys.count).littleEndian)
+        append(Float(-30).bitPattern.littleEndian)
+        append(Float(-1).bitPattern.littleEndian)
+        for key in keys { append(key.littleEndian) }
+        for _ in keys { append(Float(-0.1).bitPattern.littleEndian) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-background-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "background", languageModel: CharacterNGramModel(data: data))
+        return (engine, directory)
+    }
+
+    @Test("R-25: 言語モデルの表が無いと，この読みの 1 番目は別の文になる(下の 2 つのテストの前提)")
+    func plainConversionDiffers() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let session = engine.makeSession()
+        let first = session.candidates(for: Self.rescoredReading).first?.text
+        #expect(first != nil && first != Self.rescoredText)
+        session.endComposition()
+    }
+
+    @Test("R-25: 打っているあいだに裏で求めた変換も，言語モデルの表で並べ直す(待って求めた変換と同じ候補になる)")
+    func typingConversionIsRescored() async throws {
+        let (engine, directory) = try makeEngine(knowing: Self.rescoredText)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let session = engine.makeSession()
+        let box = Box()
+        session.setArrivalObserver { box.value.arrivals += 1 }
+        session.setTyping(true)
+        session.setDeferring(true)
+        #expect(session.candidates(for: Self.rescoredReading).isEmpty)
+        for _ in 0..<2000 where box.value.arrivals == 0 { try await Task.sleep(for: .milliseconds(2)) }
+        let arrived = session.candidates(for: Self.rescoredReading).map(\.text)
+        #expect(arrived.first == Self.rescoredText)
+        let blocking = engine.makeSession()
+        #expect(arrived == blocking.candidates(for: Self.rescoredReading).map(\.text))
+        session.endComposition()
+        blocking.endComposition()
+    }
+
+    @Test("R-25: 打鍵が止まったあとに使う変換を裏で求めても，言語モデルの表で並べ直す")
+    func prefetchedConversionIsRescored() async throws {
+        let (engine, directory) = try makeEngine(knowing: Self.rescoredText)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let session = engine.makeSession()
+        #expect(!session.prefetchCandidates(for: Self.rescoredReading))
+        for _ in 0..<2000 where !session.prefetchCandidates(for: Self.rescoredReading) { try await Task.sleep(for: .milliseconds(2)) }
+        let arrived = session.candidates(for: Self.rescoredReading).map(\.text)
+        #expect(arrived.first == Self.rescoredText)
+        let blocking = engine.makeSession()
+        #expect(arrived == blocking.candidates(for: Self.rescoredReading).map(\.text))
+        session.endComposition()
+        blocking.endComposition()
     }
 }
