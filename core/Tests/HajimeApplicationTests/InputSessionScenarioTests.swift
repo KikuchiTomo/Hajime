@@ -407,6 +407,82 @@ struct InputSessionScenarioTests {
         #expect(harness.committed == "nかnかん")
     }
 
+    @Test("ライブ変換するかを決める読みの長さに，末尾の打ちかけの n も数える．nihon は 3 文字なので，止まらずに Enter を押しても変換して確定する")
+    func pendingNasalCountsTowardLiveLength() {
+        let converter = FakeConverter(["にほん": [("日本", nil)], "にほ": [("二歩", nil)], "ほん": [("本", nil)]])
+        let harness = Harness(converter: converter)
+        harness.type("nihon")
+        // 打っているあいだは続きで読みが変わるので，n のまま見せる
+        #expect(harness.marked.text == "にほn")
+        harness.press(.enter)
+        #expect(harness.committed == "日本")
+        // 「ん」にしても 2 文字の読みは，ライブ変換しない長さのまま．見えているとおり n のまま確定する
+        harness.type("hon")
+        harness.settle()
+        #expect(harness.marked.text == "ほn")
+        harness.press(.enter)
+        #expect(harness.committed == "日本ほn")
+    }
+
+    @Test("打鍵が止まったら，末尾の打ちかけの n も「ん」として変換して見せる．Enter で確定する文と同じになる")
+    func settledDisplayConvertsPendingNasal() {
+        let converter = FakeConverter([
+            "にほん": [("日本", nil)], "にほ": [("二歩", nil)], "にほんご": [("日本語", nil)], "にほな": [("二穂菜", nil)],
+            "しんかんせん": [("新幹線", nil)], "しんかんせ": [("新幹背", nil)],
+        ])
+        let harness = Harness(converter: converter)
+        harness.type("nihon")
+        harness.settle()
+        #expect(harness.marked.segments == [.init("日本", style: .converted)])
+        // 続きを打てば，打ったとおりの読みに戻る
+        harness.type("go")
+        harness.settle()
+        #expect(harness.marked.text == "日本語")
+        harness.press(.enter)
+        #expect(harness.committed == "日本語")
+        harness.type("nihon")
+        harness.settle()
+        harness.type("a")
+        harness.settle()
+        #expect(harness.marked.text == "二穂菜")
+        harness.press(.escape)
+        harness.press(.escape)
+        // 長い読みも同じ．止まる前は n のまま，止まると変換して見せる
+        harness.type("sinkansen")
+        #expect(harness.marked.text.hasSuffix("n"))
+        harness.settle()
+        #expect(harness.marked.text == "新幹線")
+        harness.press(.enter)
+        #expect(harness.committed == "日本語新幹線")
+    }
+
+    @Test("エディタでも，末尾の打ちかけの n を数える．打っているあいだは読みのまま見せ，止まると変換して見せる(R-06)")
+    func pendingNasalInEditor() {
+        let harness = Harness(converter: FakeConverter(["にほん": [("日本", nil)], "にほ": [("二歩", nil)]]))
+        harness.context = InputContext(profile: .programming)
+        harness.type("nihon")
+        #expect(harness.marked.text == "にほn")
+        harness.settle()
+        #expect(harness.marked.text == "日本")
+        harness.press(.backspace)
+        #expect(harness.marked.text == "にほ")
+        harness.type("n")
+        harness.press(.enter)
+        #expect(harness.committed == "日本")
+    }
+
+    @Test("ライブ変換がオフなら，末尾の打ちかけの n は止まっても Enter でも n のまま")
+    func pendingNasalStaysWithoutLiveConversion() {
+        var settings = DefaultSettings.settings
+        settings.liveConversion = false
+        let harness = Harness(converter: FakeConverter(["にほん": [("日本", nil)]]), settings: settings)
+        harness.type("nihon")
+        harness.settle()
+        #expect(harness.marked.text == "にほn")
+        harness.press(.enter)
+        #expect(harness.committed == "にほn")
+    }
+
     @Test("ライブ変換しない文字数を 0 にすると，短い読みもライブ変換する")
     func liveConversionSkipLengthOff() {
         var settings = DefaultSettings.settings
