@@ -372,9 +372,11 @@ public enum DefaultSettings {
     public static let fusionExtraSteps = 12
     /// 合議の 1 歩(推論 1 回など)の時間の移動平均がこれを超えたら(秒)，打鍵の合間に前もって求めた結果だけを使い，Space では求めない
     public static let fusionSlowStepThreshold = 0.008
-    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．どれも仮の値で，評価(hajime-playground --evaluate-rereading)で決め直す．
-    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる
-    public static let rereadingScoreMargin = 3.0
+    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．
+    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる．
+    /// 評価用の文(hajime-playground --evaluate-rereading)で，正解の文に別の候補が出る割合を Tatoeba で 2% 以下，AJIMEE-Bench で 8% 以下に
+    /// 保てる組のうち，誤変換を直せる割合がいちばん高かった値を rereadingFusionMargin と組で選んだ
+    public static let rereadingScoreMargin = 0.0
     /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
     public static let rereadingFusionMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
