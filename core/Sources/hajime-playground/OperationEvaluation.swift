@@ -148,8 +148,8 @@ enum OperationEvaluation {
     }
 
     /// 読みを打つキー．かなはローマ字に，記号はその記号になるキー(「（」は「(」，「…」は「z.」)に，ほかの字はそのまま打つ．
-    /// 「ん」は「xn」で打つ(「nn」のあとの母音は「んな」行にも読まれるため)．ローマ字で打てない並びがあれば nil
-    static func typingKeys(for reading: String) -> [KeyEvent]? {
+    /// 「ん」は「xn」で打つ(「nn」のあとの母音は「んな」行にも読まれるため)．nasal に「nn」を渡すと「nn」で打つ．ローマ字で打てない並びがあれば nil
+    static func typingKeys(for reading: String, nasal: String = "xn") -> [KeyEvent]? {
         var keys: [KeyEvent] = []
         var run = ""
         func flush() -> Bool {
@@ -165,7 +165,7 @@ enum OperationEvaluation {
                 continue
             }
             guard flush() else { return nil }
-            let typed = character == "ん" ? "xn" : symbolKeys[character] ?? String(character)
+            let typed = character == "ん" ? nasal : symbolKeys[character] ?? String(character)
             keys += typed.map { KeyEvent(.character($0)) }
         }
         return flush() ? keys : nil
@@ -203,6 +203,13 @@ enum OperationEvaluation {
                                                   englishTerms: terms)
             session = InputSession(converter: converter, lexicon: lexicon, settings: store, scorer: engineSession, fusing: engineSession)
             context = InputContext(precedingText: leftContext)
+        }
+
+        /// 打ち終えたセッションの続きを押す(--evaluate-typing)．marked はそのセッションで今出ている組み立て中の文字
+        init(session: InputSession, marked: MarkedText) {
+            self.session = session
+            self.marked = marked
+            context = InputContext()
         }
 
         func press(_ event: KeyEvent) {
