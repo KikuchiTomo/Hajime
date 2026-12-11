@@ -116,7 +116,7 @@ struct CorrectionLedgerTests {
         ledger.record(correction(), day: 10)
         ledger.record(correction(), day: 11)
         ledger.record(CorrectionRecord(source: .afterUndo, reading: "たぶ", rejected: "タブ", chosen: "a\tb\\n\nc\r", previous: .sentenceStart, margin: -3.25), day: 12)
-        ledger.record(CorrectionRecord(source: .card, reading: "すたーと", rejected: "スタート", chosen: "start", previous: .clause("start"),
+        ledger.record(CorrectionRecord(source: .rereading, reading: "すたーと", rejected: "スタート", chosen: "start", previous: .clause("start"),
                                        revertedCount: 2, stage: CorrectionRecord.wordStage), day: 13)
         let text = ledger.encoded()
         #expect(text.split(separator: "\n").count == 4)
@@ -160,6 +160,13 @@ struct CorrectionLedgerTests {
         let lines = (0...DefaultSettings.maximumCorrectionRecords).map { "correction\treselected\tよみ\($0)\t機会\t機械\tstart\t\t1\t0\t1\t1\t\t1" }
         let decoded = CorrectionLedger(decoding: (["hajime-corrections\t1"] + lines).joined(separator: "\n"))
         #expect(decoded.records.count == DefaultSettings.maximumCorrectionRecords)
+    }
+
+    @Test("日の番号は 1970 年 1 月 1 日からの日数", arguments: [
+        (1970, 1, 1, 0), (1969, 12, 31, -1), (2000, 2, 29, 11016), (2000, 3, 1, 11017), (2026, 10, 26, 20752), (2026, 12, 11, 20798),
+    ])
+    func dayNumber(year: Int, month: Int, day: Int, expected: Int) {
+        #expect(CalendarDate(year: year, month: month, day: day, weekday: 1).dayNumber == expected)
     }
 
     @Test("説明の文字列に読みや表記を出さない")

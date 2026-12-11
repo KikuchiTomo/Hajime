@@ -18,6 +18,8 @@ final class Harness {
     let converter: FakeConverter
     let lexicon: FakeLexicon
     let settings: FakeSettings
+    /// 直した変換の記録(R-33)．calendar を渡したときだけ書かれる
+    let corrections: FakeCorrectionLedgerStore
     let session: InputSession
     var context = InputContext()
     private(set) var committed = ""
@@ -54,6 +56,8 @@ final class Harness {
         self.lexicon = lexicon
         let store = FakeSettings(settings)
         self.settings = store
+        let corrections = FakeCorrectionLedgerStore(settings: store)
+        self.corrections = corrections
         self.session = InputSession(converter: wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store,
                                     associations: associations, keyNames: keyNames, branchStations: branchStations,
                                     // 指定しなければ，先の枝の丸と同じ(macOS はどちらも true)
@@ -61,7 +65,7 @@ final class Harness {
                                     rejections: remembersRejections ? SettingsCorrectionRejections(settings: store) : nil,
                                     predictionHiding: hidesPredictions ? SettingsPredictionHiding(settings: store) : nil,
                                     usageDictionary: usageDictionary.map(FakeUsageDictionaryProvider.init), palette: palette?(store),
-                                    calendar: calendar, scorer: scorer, fusing: fusing)
+                                    calendar: calendar, scorer: scorer, fusing: fusing, corrections: corrections)
     }
 
     func type(_ text: String) {

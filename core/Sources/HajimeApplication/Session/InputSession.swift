@@ -202,6 +202,12 @@ public final class InputSession {
 
     /// 使い方の記録(回数だけ)．記録しないときは nil
     private let usage: (any UsageRecording)?
+    /// 直した変換の記録(文脈学習．R-33)に書くもの．記録しないときは nil
+    private let correctionRecorder: CorrectionRecorder?
+    /// 今の入力を，学習を使わずに変換しているか(「学習を使わずに変換」)．入力を終えるまで，直した変換も記録しない
+    private var learningSuspended = false
+    /// 今の入力が，確定を取り消して戻したものか．確定し直したときの直しを，取り消したあとの選び直しとして記録する
+    private var reopenedCommit = false
     /// 戻した補正を覚えるところ．無ければ覚えない
     private let rejections: (any CorrectionRejectionRecording)?
     private let predictionHiding: (any PredictionHiding)?
@@ -231,12 +237,14 @@ public final class InputSession {
     ///   - calendar: 変換マクロの日時(`{date}` など．R-22)．nil なら日時の名前は置き換えない
     ///   - scorer: 候補の 2 番目から後ろを文脈で並べ替えるもの(検証木．ADR 0016)．nil か設定の candidateReranking がオフなら並べ替えない
     ///   - fusing: 別のモデルでも変換して合わせるもの(合議．ADR 0016 の案 2)．nil か設定の jinenModel が「使わない」なら合わせない
+    ///   - corrections: 直した変換の記録(文脈学習．R-33)．nil か calendar が nil なら記録しない
     public init(converter: any KanaKanjiConverting, lexicon: any EnglishLexicon, settings: any SettingsReading, usage: (any UsageRecording)? = nil,
                 typoService: (any TypoCorrecting)? = nil, associations: (any AssociationLookup)? = nil, keyNames: KeyNameStyle = .mac,
                 branchStations: Bool = false, groupsBranchSegments: Bool = false,
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
-                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil) {
+                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
+        self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
         self.paletteServices = palette
@@ -1289,7 +1297,9 @@ public final class InputSession {
             }
             return KeyResult(handled: true, actions: render(context: context) + [.showNote(PanelBuilder.predictionHiddenNote(shown.prediction.text))])
         case .forgetLastCommit:
-            guard converter.forgetLastCommit() else { return KeyResult(handled: true) }
+            // 最後の確定で記録した直した変換も戻す
+            let undone = correctionRecorder?.undoLastCommit() ?? false
+            guard converter.forgetLastCommit() || undone else { return KeyResult(handled: true) }
             showsTransientNote = true
             return KeyResult(handled: true, actions: [.showNote(PanelBuilder.lastCommitForgottenNote)])
         }
@@ -1302,6 +1312,9 @@ public final class InputSession {
     /// 無ければ文全体の候補のうち，その文節の読みに当たる語だけを消す(ほかの文節の語の学習は残す)
     private func forget(_ lattice: SegmentLattice) -> Bool {
         let segment = lattice.focused, selected = segment.selected
+        // 直した変換の記録からも，この読みでこの表記を選んだ行を消す
+        let segmentReading = String(composition.conversionReading.dropFirst(segment.readingStart).prefix(segment.readingLength))
+        let forgotten = correctionRecorder?.forget(reading: segmentReading, chosen: selected.text) ?? false
         if let candidate = selected.isFromEngine ? selected : segment.candidates.first(where: { $0.isFromEngine && $0.text == selected.text }) {
             converter.forget(candidate)
             return true
@@ -1309,7 +1322,7 @@ public final class InputSession {
         let reading = composition.conversionReading
         let sentence = lattice.segments.map(\.selected.text).joined()
         guard let whole = converter.candidates(for: reading).first(where: { $0.isFromEngine && $0.readingCount == reading.count && $0.text == sentence })
-        else { return false }
+        else { return forgotten }
         converter.forget(whole, readingRange: segment.readingStart..<(segment.readingStart + segment.readingLength))
         return true
     }
@@ -1665,7 +1678,10 @@ public final class InputSession {
     private func convert(withoutLearning: Bool, context: InputContext) -> KeyResult {
         // Space で英字のまま入れるところを終える
         alphabetRun = false
-        if withoutLearning { converter.suspendLearningUntilEnd() }
+        if withoutLearning {
+            converter.suspendLearningUntilEnd()
+            learningSuspended = true
+        }
         // 打ち間違いの訂正を別のところで求めていて，まだ求め終わっていなければ，変換はすぐに出し，訂正は裏で求め続けてもらう．
         // 訂正を待ってから変換すると候補が出るのが遅れ，待ちきれずにやめると直すことも「もしかして」と示すこともできない
         let pending = conversionCorrectionRequest
@@ -1996,10 +2012,15 @@ public final class InputSession {
         resolveAssociation()
         // 候補を求めていない文節は，学習に使うエンジンの候補にするため求めてから確定する
         fillPendingSegments()
+        correctionRecorder?.beginCommit()
         if case .lattice(let lattice) = phase {
             // 読み全体で 1 つの文節にしたコマンドの候補を選んでいれば，文字を入れずにコマンドを動かす
             if lattice.segments.count == 1, let id = lattice.segments[0].selected.commandID {
                 return commandActions(id: id)
+            }
+            // 最初に出た表記と違う表記を選んだ文節を，直した変換として記録する(学習を使わずに変換しているあいだは記録しない)
+            if !learningSuspended {
+                correctionRecorder?.record(lattice, reading: composition.conversionReading, afterUndo: reopenedCommit)
             }
             for segment in lattice.segments where segment.selected.isLearnable {
                 converter.didCommit(segment.selected)
@@ -2159,6 +2180,8 @@ public final class InputSession {
         phase = .composing
         corrector.reset()
         converter.endComposition()
+        learningSuspended = false
+        reopenedCommit = false
         listWarmedSegments = []
         listSubstitutionPending = nil
         listContextReading = nil
@@ -2583,8 +2606,11 @@ public final class InputSession {
         case (.composition(let snapshot), .conversion), (.composition(let snapshot), .any):
             if snapshot.learned { _ = converter.forgetLastCommit() }
             converter.reopenLastCommit()
+            // 取り消した確定で記録した直しも戻す
+            correctionRecorder?.undoLastCommit()
             setLeftContext(String(preceding.dropLast(undo.committed.count)))
             restore(snapshot)
+            reopenedCommit = true
             if phase == .composing, target == .conversion {
                 // 再変換のキーは変換のキーでもあるので，読みのまま確定したものは変換して出す
                 return KeyResult(handled: true, actions: [replacement] + convert(withoutLearning: false, context: context).actions)

@@ -9,8 +9,8 @@ public struct CorrectionRecord: Sendable, Equatable {
         case reselected
         /// 確定を取り消して，別の表記で確定し直した
         case afterUndo
-        /// 読み直しの札で入れ替えた
-        case card
+        /// 読み直しの候補の表示から入れ替えた
+        case rereading
     }
 
     /// 直した文節の前にあったもの
