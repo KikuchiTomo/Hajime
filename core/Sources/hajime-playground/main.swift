@@ -19,8 +19,11 @@ import HajimeEngine
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
 //                                                                打ち間違いの補正(直した・示した・直さなかった)．
 //                                                                --typing-interval を付けると，その間隔で打ったときのように打鍵の合間に訂正を前もって求める
-//   hajime-playground --evaluate-language <TSV> [--input-style romaji] [--as-app] [--zenzai <モデル>] 英字入力(自動)で英語と日本語を見分けた結果．
-//                                                                --input-style romaji でローマ字入力，--as-app で英語の語の辞書(R-24)なども通す
+//   hajime-playground --evaluate-language <TSV> [--input-style romaji] [--as-app] [--review-at-pause] [--zenzai <モデル>]
+//                                                                英字入力(自動)で英語と日本語を見分けた結果．
+//                                                                --input-style romaji でローマ字入力，--as-app で英語の語の辞書(R-24)なども通す．
+//                                                                打ったキーの「…」は打鍵が止まったとき，「‥」は打ち間違いの見直しまで進める
+//                                                                (--review-at-pause で「…」も見直しまで)．4 列目に種別を書くと種別ごとの正解の数も出す
 //   hajime-playground --language-key-times <TSV> [--line <行>] [--idle] [--settle] [--zenzai <モデル>] 英字入力(自動)で 1 行を 1 キーずつ打った時間．
 //                                                                --idle でキーごとに打鍵の合間の処理，--settle で打鍵が止まったときの処理の時間も出す(打った文字は出さない)
 //   hajime-playground --typo-candidates <キー> [--zenzai <モデル>] 打ったキーの訂正の候補と点数
@@ -135,9 +138,11 @@ MainActor.assumeIsolated {
                                             engine: playground.engine)
         } else if let file = arguments.value(of: "--evaluate-language") {
             // --input-style romaji でローマ字入力，--as-app でアプリと同じ辞書と変換器(英語の語の辞書を含む)にする
-            try Evaluation.language(file: file, engine: playground.engine,
+            // 打ったキーの「‥」で打ち間違いの見直しまで進める．--review-at-pause を付けると「…」でも見直しまで進める
+            try Evaluation.language(file: file, engine: playground.engine, service: playground.typoService,
                                     style: arguments.value(of: "--input-style").flatMap(InputStyle.init(rawValue:)) ?? .englishAuto,
-                                    asApp: CommandLine.arguments.contains("--as-app"))
+                                    asApp: CommandLine.arguments.contains("--as-app"),
+                                    reviewsAtPause: CommandLine.arguments.contains("--review-at-pause"))
         } else if let file = arguments.value(of: "--correction-features") {
             try Evaluation.correctionFeatures(file: file, engine: playground.engine, service: playground.typoService)
         } else if let file = arguments.value(of: "--english-terms") {
