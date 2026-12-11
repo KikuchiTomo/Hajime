@@ -97,18 +97,51 @@ struct EndToEndInputTests {
         print("HAJIME_LATTICE", columns.map { "\($0.text)[\($0.alternatives.prefix(3).joined(separator: ","))]" }.joined(separator: " | "))
     }
 
-    @Test("nn のあとの母音は，語によって読みを選ぶ", arguments: [
-        ("onna", "女"),
+    @Test("nn は必ず ん．あとの母音・や行は そのまま読む(標準のローマ字)．Enter でも Space のあとでも同じ読みから変換する", arguments: [
+        ("kannei", "寛永"),
+        ("kinnenn", "禁煙|近縁"),
+        ("sinnai", "親愛"),
         ("hannei", "反映"),
         ("hunniki", "雰囲気"),
-        ("konnichiha", "こんにちは"),
+        ("honnya", "本屋"),
+        ("sennen", "1000円|千円"),
+        ("kannnei", "甘寧|かんねい"),
+        ("kinnnenn", "近年"),
+        ("konnnichiha", "こんにちは"),
         ("konnnitiha", "こんにちは"),
-        ("tannin", "担任"),
-        ("sennen", "1000円|千円|専念|千年"),
+        ("onnna", "女"),
+        ("nihon", "日本"),
+        ("kanji", "漢字|感じ|幹事"),
     ])
-    func nasalReading(keys: String, expected: String) throws {
-        let committed = try run(keys).committed
-        print("HAJIME_NASAL \(keys) → \(committed)")
-        #expect(expected.split(separator: "|").contains { String($0) == committed })
+    func doubleNIsNasal(keys: String, expected: String) throws {
+        let accepted = expected.split(separator: "|").map(String.init)
+        let entered = try run(keys)
+        let converted = try run(keys, then: [.space, .enter])
+        #expect(accepted.contains(entered.committed))
+        #expect(accepted.contains(converted.committed))
+    }
+
+    @Test("nn のあとの母音の読みは，Space のあと Esc で戻って続けて打っても変わらない(kannei → 寛永)")
+    func doubleNStaysAfterEscape() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-e2e-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "e2e")
+        let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings())
+        var committed = ""
+        var marked = ""
+        func press(_ key: KeyEvent.Key) {
+            for action in session.handle(KeyEvent(key), context: InputContext()).actions {
+                if case .commit(let text) = action { committed += text }
+                if case .setMarkedText(let text) = action { marked = text.text }
+            }
+        }
+        for key in "kannei" { press(.character(key)) }
+        #expect(marked == "寛永")
+        press(.space)
+        #expect(marked == "寛永")
+        press(.escape)
+        #expect(marked == "かんえい")
+        for key in "no" { press(.character(key)) }
+        press(.enter)
+        #expect(committed == "寛永の")
     }
 }

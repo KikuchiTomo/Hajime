@@ -1,6 +1,6 @@
 [package]
 name = "linux-ui"
-description = "Linux の候補ウィンドウと設定の画面が使う，GTK 3・cairo・pango を呼ぶ口．unsafe はこの crate の sys と，それを包む型の中だけに置く"
+description = "Linux の候補ウィンドウと設定の画面が使う，GTK 3・cairo・pango を呼ぶラッパー．unsafe はこの crate の sys と，それを包む型の中だけに置く"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [features]
 default = ["gtk"]
-# GTK 3 の窓と事象の輪(候補ウィンドウと設定の画面)．外すと cairo・pango・fontconfig で絵を描く部分だけになる
+# GTK 3 のウィンドウと事象の輪(候補ウィンドウと設定の画面)．外すと cairo・pango・fontconfig で絵を描く部分だけになる
 gtk = []
 
 [lints]

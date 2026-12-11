@@ -19,7 +19,7 @@ struct Job {
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 /// 書いた線を Windows の手書き認識(Windows.UI.Input.Inking)で読む．端末の中だけで読み，通信しない．
-/// 認識は待つことがあるので，窓のスレッドを止めないよう別のスレッドで行う
+/// 認識は待つことがあるので，ウィンドウのスレッドを止めないよう別のスレッドで行う
 pub struct Recognizer {
     jobs: Sender<Job>,
 }

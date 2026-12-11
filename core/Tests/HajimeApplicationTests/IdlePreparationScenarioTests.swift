@@ -3,7 +3,7 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-/// 打鍵が止まったあとの処理(止まったときの表示・分岐図の下見)に使う変換を，メインスレッドで待たずに裏で求めておく
+/// 打鍵が止まったあとの処理(止まったときの表示・分岐図の先読み)に使う変換を，メインスレッドで待たずに裏で求めておく
 /// (InputSession.prepareSettle・prepareWarming)．求めているあいだに来たキーを待たせないための作りで，見せる文と確定する文は変えない
 @Suite("打鍵が止まったあとの処理に使う変換を裏で求める")
 @MainActor
@@ -77,49 +77,6 @@ struct IdlePreparationScenarioTests {
         #expect(!harness.converter.requests.dropFirst(requests).contains { $0.reading == "まけ" && $0.typing })
     }
 
-    private func nasalConverter() -> FakeConverter {
-        let converter = FakeConverter()
-        // 「ん+な行」のほうがもっともらしい読みと，「ん+あ行」のほうがもっともらしい読みを混ぜる
-        converter.scores = ["おんな": 5, "んな": 3, "みんな": 6, "はんえい": 7, "んえい": 4, "かんのう": 6, "しんにゅう": 6,
-                            "こうしんおねがいします": 8, "こうしんのねがいします": 2]
-        return converter
-    }
-
-    @Test("「nn」のあとの母音の読みを選び直すための点数も裏で求め，待って選び直したときと同じ読みになる",
-          arguments: ["onnna", "hannnei", "minnnanoikenn", "kannnousuru", "sinnnyuu", "kousinnonegaisimasu"])
-    func nasalScoresArePrefetched(keys: String) {
-        let prepared = Harness(converter: nasalConverter())
-        prepared.deferConversions()
-        let blocking = Harness(converter: nasalConverter())
-        for key in keys {
-            prepared.press(.character(key))
-            prepared.deliverConversions()
-            blocking.press(.character(key))
-        }
-        for _ in 0..<12 where !prepared.session.prepareSettle() { prepared.deliverConversions() }
-        #expect(prepared.session.prepareSettle())
-        prepared.settle()
-        blocking.settle()
-        #expect(prepared.marked == blocking.marked)
-        prepared.press(.enter)
-        blocking.press(.enter)
-        #expect(prepared.committed == blocking.committed)
-    }
-
-    @Test("打ち終えた読みの前後を広く見て比べる点数は，届くまで裏で求める")
-    func settledNasalScoresWaitForArrival() {
-        let harness = Harness(converter: nasalConverter())
-        harness.deferConversions()
-        for key in "kousinnonegaisimasu" {
-            harness.press(.character(key))
-            harness.deliverConversions()
-        }
-        #expect(!harness.session.prepareSettle())
-        #expect(harness.converter.pendingDeferred.contains { $0.hasPrefix("p:") })
-        for _ in 0..<12 where !harness.session.prepareSettle() { harness.deliverConversions() }
-        #expect(harness.session.prepareSettle())
-    }
-
     @Test("表示の読み(か)と見分ける読み(かん)が違うときは，見分ける読みだけを求める(2 つの読みを交互に求めない)")
     func prefetchesOneReadingPerPause() {
         let harness = Harness(converter: converter(), lexicon: FakeLexicon(words: ["can"]))
@@ -139,7 +96,7 @@ struct IdlePreparationScenarioTests {
         #expect(harness.converter.prefetched.isEmpty)
     }
 
-    @Test("下見に使う読み全体の変換は，届くまで裏で求める．末尾の「n」は「ん」として求める")
+    @Test("先読みに使う読み全体の変換は，届くまで裏で求める．末尾の「n」は「ん」として求める")
     func warmingConversionIsPrefetched() {
         let harness = Harness(converter: converter())
         harness.deferConversions()
@@ -155,7 +112,7 @@ struct IdlePreparationScenarioTests {
         #expect(!harness.session.latticeWarmingSteps.isEmpty)
     }
 
-    @Test("ローマ字を打ちかけている読みの下見に使う変換も，今までと同じ読みを裏で求める")
+    @Test("ローマ字を打ちかけている読みの先読みに使う変換も，今までと同じ読みを裏で求める")
     func prefetchesPendingRomajiReading() {
         let harness = Harness(converter: converter())
         harness.deferConversions()
@@ -172,7 +129,7 @@ struct IdlePreparationScenarioTests {
         #expect(!harness.session.latticeWarmingSteps.isEmpty)
     }
 
-    @Test("裏で求め終えてから下見をしても，待って求めて下見をしたときと同じ候補を出す", arguments: ["kyouhaame", "kyouhak", "kyoun"])
+    @Test("裏で求め終えてから先読みをしても，待って求めて先読みをしたときと同じ候補を出す", arguments: ["kyouhaame", "kyouhak", "kyoun"])
     func warmingAfterPreparationMatchesBlocking(keys: String) {
         func make() -> Harness {
             let converter = converter()

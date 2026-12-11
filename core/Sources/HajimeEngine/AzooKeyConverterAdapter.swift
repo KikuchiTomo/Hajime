@@ -1145,6 +1145,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private struct Fusion {
         var candidate: HajimeDomain.Candidate?
         var first: Bool
+        /// 結果の種類(読み直しが，別のモデルの文と点数の差を受け取る)
+        var outcome: FusionOutcome
     }
 
     /// 途中まで進めた合議．読みが変わったら捨てて始め直す
@@ -1209,11 +1211,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case .finished(let conversion?):
                 job.stage = .aligning(conversion.text)
             case .finished(nil), .failed:
-                return finishFusion(reading, Fusion(candidate: nil, first: false))
+                return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             }
         case .aligning(let text):
-            guard let challenger = align(text, reading: reading), challenger.text != job.current.text else {
-                return finishFusion(reading, Fusion(candidate: nil, first: false))
+            guard let challenger = align(text, reading: reading) else {
+                return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .unaligned))
+            }
+            guard challenger.text != job.current.text else {
+                return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .agreed))
             }
             job.stage = .scoringMain(challenger)
         case .scoringMain(let challenger):
@@ -1229,12 +1234,15 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let texts = [job.current.text, challenger.text]
             let other = jinen.score(texts, reading: reading, leftContext: left, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
             var first = false
+            var margin: Double?
             if let currentByMain = main[0], let challengerByMain = main[1], let currentByOther = other[0], let challengerByOther = other[1] {
                 let scores = FirstCandidateArbitration.Scores(currentByMain: currentByMain, challengerByMain: challengerByMain,
                                                               currentByOther: Double(currentByOther), challengerByOther: Double(challengerByOther))
                 first = FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
+                margin = FirstCandidateArbitration.margin(scores, weight: DefaultSettings.fusionOtherModelWeight)
             }
-            return finishFusion(reading, Fusion(candidate: challenger, first: first))
+            let outcome = FusionOutcome.differs(challenger: challenger, current: job.current, adopted: first, margin: margin)
+            return finishFusion(reading, Fusion(candidate: challenger, first: first, outcome: outcome))
         }
         fusionJob = job
         return false
@@ -1248,7 +1256,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
               let progress = jinen.beginConversion(reading: reading, leftContext: leftContext ?? "",
                                                    maximumLeftContextLength: DefaultSettings.maximumLeftContextLength) else {
-            _ = finishFusion(reading, Fusion(candidate: nil, first: false))
+            _ = finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             return nil
         }
         return FusionJob(reading: reading, current: current, stage: .generating(progress), generation: engine.jinenGeneration)
@@ -1300,6 +1308,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func hasFusion(for reading: String) -> Bool {
         fusionCache[reading] != nil
+    }
+
+    func fusionOutcome(for reading: String) -> FusionOutcome? {
+        fusionCache[reading]?.outcome
     }
 
     var prefersPrecomputedFusion: Bool { engine.prefersPrecomputedFusion }

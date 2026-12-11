@@ -212,4 +212,49 @@ struct EngineKeyAgreementTests {
         let played = try play(keys, application: "notepad.exe", mode: .japanese)
         #expect(played.destinations.suffix(2) == [.application, .application])
     }
+
+    @Test("既知のゲームに入力先を移すと英数のモードになり，操作のキーをアプリに渡す．半角/全角で日本語のモードに戻して入力できる")
+    func knownGameStartsInDirectMode() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        // ほかのアプリで日本語のモードを使っていても，ゲームに移ると英数になる
+        _ = try play([], application: "notepad.exe", mode: .japanese)
+        let keys = Self.gameKeys + [.hankakuZenkaku] + Self.characters("kana") + [.space, .enter]
+        let played = try play(keys, application: game)
+        #expect(played.destinations == Array(repeating: .application, count: Self.gameKeys.count) + Array(repeating: .engine, count: 7))
+        #expect(played.committed == "仮名")
+    }
+
+    @Test("ゲームを自動で英数にする設定をオフにすると，既知のゲームでもモードを変えない")
+    func knownGameKeepsModeWhenDisabled() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        try settings.update { $0.autoDirectModeInGames = false }
+        _ = try play([], application: "notepad.exe", mode: .japanese)
+        let played = try play(Self.characters("kana") + [.space, .enter], application: game)
+        #expect(played.destinations == Array(repeating: .engine, count: 6))
+        #expect(played.committed == "仮名")
+    }
+
+    @Test("除外設定で IME をオンにしたゲームでは，決まりに従って日本語のモードにする")
+    func knownGameFollowsUserRule() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: game, profile: .imeOn)] }
+        _ = try play([], application: "notepad.exe", mode: .direct)
+        let played = try play(Self.characters("kana") + [.space, .enter], application: game)
+        #expect(played.committed == "仮名")
+    }
+
+    @Test("activate で DLL が知らせた入力先の種類を覚える．知らせない DLL(古い版・Linux)では覚えない．受け取れないクラス名は捨てる")
+    func recordsTargetInfo() throws {
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { return }
+        _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "old.exe", isSecure: false))), from: id)
+        #expect(service.targetLog.records.isEmpty)
+        let target = WireTargetInfo(windowClass: "GameWindow", hasContext: true, keyboardDisabled: false, emptyContext: true, dynamicFlags: 1, staticFlags: 4, activeFlags: 2)
+        _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "game.exe", isSecure: false, target: target))), from: id)
+        #expect(service.targetLog.records == [TargetRecord(application: "game.exe", windowClass: "GameWindow", hasContext: true, keyboardDisabled: false,
+                                                           emptyContext: true, dynamicFlags: 1, staticFlags: 4, activeFlags: 2)])
+        let invalid = WireTargetInfo(windowClass: "a\u{0}b", hasContext: false, keyboardDisabled: false, emptyContext: false)
+        _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "odd.exe", isSecure: false, target: invalid))), from: id)
+        #expect(service.targetLog.records.last?.windowClass == nil)
+        #expect(service.targetLog.records.last?.application == "odd.exe")
+    }
 }

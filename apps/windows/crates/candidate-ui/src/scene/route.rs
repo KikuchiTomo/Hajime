@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 分岐図の部品を描く(macOS の BranchMapDrawing)．線の上の丸，丸を避けて引く線，文節の境目のつまみ，続きがある印の線，
-//! 窓からはみ出した幹を端へ向けて透かす描き方．
+//! ウィンドウからはみ出した幹を端へ向けて透かす描き方．
 //!
 //! 角丸のテーマは丸と丸い角の線，platinum と desk は四角と 1 ドットの線(デバイスのピクセルにそろえる)で描く
 
@@ -490,7 +490,7 @@ pub fn grip(painter: &mut Painter, x: f32, mid_y: f32, height: f32) {
     });
 }
 
-/// draws(幹)を，left・right の側を端へ向けて透かして重ねる．幹が窓からはみ出していることを見せる．
+/// draws(幹)を，left・right の側を端へ向けて透かして重ねる．幹がウィンドウからはみ出していることを見せる．
 /// 細い帯ごとに濃さを変えたまとまりにして描く
 pub fn fading(draws: Vec<Draw>, left: bool, right: bool, bounds: Frame) -> Vec<Draw> {
     if !left && !right {

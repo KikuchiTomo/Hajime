@@ -151,7 +151,7 @@ pub fn normalized_digest(digest: &str) -> Option<String> {
 }
 
 /// 今のバージョンより新しいバージョンの変更点を，新しい順に「v0.2.7 (2026-11-11)」の見出しを付けて並べる．
-/// Markdown の見出しの「###」と箇条書きの「-」は，確かめる窓で読みやすい形にする．長ければ limit 文字で切る
+/// Markdown の見出しの「###」と箇条書きの「-」は，確かめるウィンドウで読みやすい形にする．長ければ limit 文字で切る
 fn notes(releases: &[Release], current: Version, limit: usize) -> String {
     let mut newer: Vec<(Version, &Release)> = releases
         .iter()

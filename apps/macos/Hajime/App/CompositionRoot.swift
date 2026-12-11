@@ -191,7 +191,7 @@ final class CompositionRoot {
                                                              linkedDictionaries: linkedDictionaries),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations, branchStations: true, groupsBranchSegments: true,
                             rejections: correctionRejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary, palette: paletteServices,
-                            calendar: calendar, scorer: engineSession, fusing: engineSession)
+                            calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
     }
 
     /// 戻した補正を設定の「直さない語句」に覚える(入力欄ごとのセッションで共有する)
@@ -223,7 +223,7 @@ final class CompositionRoot {
         return controller
     }()
 
-    /// 初期設定の窓．開くたびに作らず使い回す
+    /// 初期設定のウィンドウ．開くたびに作らず使い回す
     private(set) lazy var onboarding = OnboardingWindowController(settings: settings)
 
     /// 入力メニュー．入力欄ごとのコントローラで 1 つを共有する(InputMenuBuilder の説明)
@@ -265,7 +265,7 @@ final class CompositionRoot {
                               runCommand: { [unowned self] in self.commandLauncher.run($0) })
     }
 
-    /// 候補・予測・案内の窓を今使っている入力先(入力先ごとの ClientActionPresenter で共有する)
+    /// 候補・予測・案内のウィンドウを今使っている入力先(入力先ごとの ClientActionPresenter で共有する)
     private let windowOwnership = WindowOwnership()
 
     /// 「ファイルを開く」コマンドのファイルのブックマーク(この Mac だけ)
@@ -284,7 +284,7 @@ final class CompositionRoot {
         return urls.isEmpty ? nil : UsageDictionaryFile(urls: urls)
     }()
 
-    /// 手書きの窓(R-14)．開くたびに作らず使い回す
+    /// 手書きのウィンドウ(R-14)．開くたびに作らず使い回す
     private(set) lazy var handwriting = HandwritingController(recognizer: VisionHandwritingRecognizer(), settings: settings)
 
     /// 絵文字と記号のパレットの表(R-26)．同梱の表を裏で読み，OS の絵文字の書体で描けない新しい絵文字を除く
@@ -300,7 +300,7 @@ final class CompositionRoot {
         guard let paletteCatalog, let paletteUsage else { return nil }
         return PaletteServices(catalog: paletteCatalog, usage: paletteUsage, now: Date.init, showsSelectionInClient: true)
     }()
-    /// パレットの窓．開くたびに作らず使い回す
+    /// パレットのウィンドウ．開くたびに作らず使い回す
     private(set) lazy var palette = PaletteController()
     /// 変換の候補に足す絵文字を引くもの．パレットと同じ表から引き，OS が描けない絵文字を除き，選んだ肌の色と選んだ記録を使う．
     /// 表か使い方の置き場所が無ければ azooKey の絵文字の辞書から引く

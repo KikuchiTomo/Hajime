@@ -12,7 +12,7 @@ public final class PaletteEmojiLookup: EmojiLooking {
     private let usage: any PaletteUsageStoring
     private let settings: any SettingsReading
     private let now: () -> Date
-    /// 引いた名前(名前の無い絵文字は nil)．名前は候補の窓を描くたびに引くので，表を頭から探し直さないよう覚える．
+    /// 引いた名前(名前の無い絵文字は nil)．名前は候補のウィンドウを描くたびに引くので，表を頭から探し直さないよう覚える．
     /// 覚えるのは表の絵文字の数まで
     private var names: [String: String?] = [:]
 

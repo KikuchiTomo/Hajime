@@ -7,8 +7,8 @@ import HajimeEngine
 import HajimeIPC
 import HajimePersistence
 
-/// 変換のエンジンのプロセス．Windows は名前付きパイプ，Linux は Unix ドメインソケットで枠組みの口とつなぐ(ADR 0003・0012)．
-/// macOS では入力メソッドが core を直接使うので，ここは Linux の口を macOS で試すときだけ使う
+/// 変換のエンジンのプロセス．Windows は名前付きパイプ，Linux は Unix ドメインソケットで枠組みのフロントエンドとつなぐ(ADR 0003・0012)．
+/// macOS では入力メソッドが core を直接使うので，ここは Linux 向けの接続を macOS で試すときだけ使う
 enum HostPaths {
     #if os(Windows)
     /// 設定(移動プロファイルで運ぶ)
@@ -40,7 +40,7 @@ enum HostPaths {
     }
 }
 
-/// 英単語の辞書が無いときの代わり．英単語の綴りの補正だけを止め，入力は続ける(Linux の口を macOS で試すとき)
+/// 英単語の辞書が無いときの代わり．英単語の綴りの補正だけを止め，入力は続ける(Linux 向けの接続を macOS で試すとき)
 final class UnavailableEnglishLexicon: EnglishLexicon {
     func isWord(_ text: String) -> Bool { false }
     func suggestions(for text: String) -> [String] { [] }
@@ -166,8 +166,8 @@ func run() -> Int32 {
     let candidateWindow = HostPaths.installation.appendingPathComponent("hajime-candidate-ui")
     #endif
     // 候補ウィンドウは，辞書とモデルを読み込むあいだに起動しておく(起動してすぐの候補を早く出すため)．
-    // 待ち受けの口はもうあるので候補ウィンドウはすぐにつなぎ，エンジンが受け付けて挨拶を送るまで待つ．
-    // Linux では，窓を出せる画面(X11．Wayland のセッションでは XWayland)が無ければ候補ウィンドウはすぐ終わり，
+    // 待ち受けのソケットはもうあるので候補ウィンドウはすぐにつなぎ，エンジンが受け付けて挨拶を送るまで待つ．
+    // Linux では，ウィンドウを出せる画面(X11．Wayland のセッションでは XWayland)が無ければ候補ウィンドウはすぐ終わり，
     // 候補は Fcitx 5 のアドオンが Fcitx 5 の候補の一覧に出す
     var candidateProcess: Process?
     if FileManager.default.fileExists(atPath: candidateWindow.path) {
@@ -241,8 +241,8 @@ func run() -> Int32 {
     let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
     // 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
     let corrections = FileCorrectionLedgerStore(fileURL: memory.appendingPathComponent(DefaultSettings.correctionLedgerFileName), settings: settings)
-    // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補の窓を入力位置に置けない入力欄(Wayland)の
-    // セッションの指示を，Fcitx 5 のアドオン(panel)が受け取って，入力位置の窓に自分で描くか，Fcitx 5 の候補の一覧に出す
+    // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補のウィンドウを入力位置に置けない入力欄(Wayland)の
+    // セッションの指示を，Fcitx 5 のアドオン(panel)が受け取って，入力位置のウィンドウに自分で描くか，Fcitx 5 の候補の一覧に出す
     let window = CandidateWindowLink()
     let sendToWindow: (WireUiCommand) -> Void = { window.send($0) }
     #if !os(Windows)
@@ -286,9 +286,9 @@ func run() -> Int32 {
     let palette: PaletteServices? = PaletteServices(catalog: paletteCatalog, usage: paletteUsage, now: { Date() }, showsSelectionInClient: false)
     let resetPaletteHistory: () -> Void = { paletteUsage.update { $0.clearHistory() } }
     let emoji = PaletteEmojiLookup(catalog: paletteCatalog, usage: paletteUsage, settings: settings, now: { Date() })
-    // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ絵を描く Fcitx 5 のアドオンの窓(Wayland の入力位置の窓)だけ．
+    // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ絵を描く Fcitx 5 のアドオンのウィンドウ(Wayland の入力位置のウィンドウ)だけ．
     // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
-    // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウの窓なので渡さない
+    // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウのウィンドウなので渡さない
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
         let engineSession = engine.makeSession()
@@ -297,13 +297,13 @@ func run() -> Int32 {
                                                              linkedDictionaries: linkedDictionaries),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
                             keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
-                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession)
+                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
     }
     #if os(Windows)
     let clientDisplay: EngineService.ClientDisplay? = nil
     #else
     // アドオンが候補ウィンドウと同じ絵を描くセッション(drawsWindow)は，候補ウィンドウに出すセッションと同じ中身にする．
-    // パレットと手書きの窓は，このセッションでも候補ウィンドウのプロセスが別の窓に出す
+    // パレットと手書きのウィンドウは，このセッションでも候補ウィンドウのプロセスが別のウィンドウに出す
     let clientDisplay: EngineService.ClientDisplay? = EngineService.ClientDisplay(makeSession: { makeInputSession(false) },
                                                                                   makeWindowSession: { makeInputSession(true) }, ui: { panel.send($0) })
     #endif

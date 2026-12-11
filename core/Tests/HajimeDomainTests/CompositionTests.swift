@@ -68,6 +68,30 @@ struct CompositionTests {
         #expect(compose("hunniki").displayReading == "ふんいき")
     }
 
+    @Test("標準のローマ字のとおりに読む．nn のあとの母音・や行は あ行・や行 のまま，ん+な行 は nnn で打つ", arguments: [
+        ("kannei", "かんえい"),
+        ("kannnei", "かんねい"),
+        ("kinnenn", "きんえん"),
+        ("kinnnenn", "きんねん"),
+        ("sinnai", "しんあい"),
+        ("onna", "おんあ"),
+        ("onnna", "おんな"),
+        ("konnnichiha", "こんにちは"),
+        ("honnya", "ほんや"),
+        ("hon'ya", "ほんや"),
+        ("honnnya", "ほんにゃ"),
+        ("konnyaku", "こんやく"),
+        ("kousinnonegaisimasu", "こうしんおねがいします"),
+        ("nihon", "にほん"),
+        ("kanji", "かんじ"),
+        ("kannji", "かんじ"),
+        ("kana", "かな"),
+        ("konya", "こにゃ"),
+    ])
+    func standardNasalSpelling(keys: String, expected: String) {
+        #expect(compose(keys).conversionReading == expected)
+    }
+
     @Test("末尾の n は表示では n のまま，変換では ん")
     func trailingN() {
         let composition = compose("henkan")
@@ -123,39 +147,20 @@ struct CompositionTests {
     }
 }
 
-@Suite("nn のあとの母音の読み")
-struct NasalAmbiguityTests {
+@Suite("確定させた英単語")
+struct FrozenWordTests {
     private func compose(_ keys: String) -> Composition {
         var composition = Composition()
         for key in keys { composition.insertRomaji(key) }
         return composition
     }
 
-    @Test("nn のあとの母音の位置を記録する")
-    func records() {
-        let composition = compose("onna")
-        #expect(composition.nasalAmbiguities.map(\.kanaIndex) == [2])
-        #expect(composition.conversionReading == "おんあ")
-    }
-
-    @Test("ん+な行 に切り替えられる")
-    func switchToNaRow() {
-        var composition = compose("onna")
-        composition.setNasalReading(at: 0, usesNaRow: true)
-        #expect(composition.conversionReading == "おんな")
-        composition.setNasalReading(at: 0, usesNaRow: false)
-        #expect(composition.conversionReading == "おんあ")
-    }
-
-    @Test("今の読みになるようにキーを綴り直す(nn のあとをな行で読むところは n を足す)")
-    func spelledKeys() {
-        var composition = compose("honnoyonnde")
-        #expect(composition.spelledKeys(from: 0) == "honnoyonnde")
-        composition.setNasalReading(at: 0, usesNaRow: true)
-        #expect(composition.conversionReading == "ほんのよんで")
-        #expect(composition.spelledKeys(from: 0) == "honnnoyonnde")
-        #expect(composition.spelledKeys(from: 3) == "nnoyonnde")
-        #expect(composition.spelledKeys(from: 4) == "oyonnde")
+    @Test("打ち間違いの見直しに渡すキーは，打ったままの並び")
+    func standardKeys() {
+        let composition = compose("honnoyonnde")
+        #expect(composition.conversionReading == "ほんおよんで")
+        #expect(composition.standardKeys(from: 0) == "honnoyonnde")
+        #expect(composition.standardKeys(from: 3) == "noyonnde")
     }
 
     @Test("綴りを直して確定させた英単語は，変えたキーの数を覚える．打ったとおりの英単語は覚えない")
@@ -231,37 +236,6 @@ struct NasalAmbiguityTests {
         #expect(composition.conversionReadingWithFrozenWordsAsKana == "でも")
     }
 
-    @Test("nny は や と にゃ を切り替え，後ろの位置をずらす")
-    func yRow() {
-        var composition = compose("konnyakuminna")
-        #expect(composition.nasalAmbiguities.map(\.kanaIndex) == [2, 6])
-        composition.setNasalReading(at: 0, usesNaRow: true)
-        #expect(composition.conversionReading == "こんにゃくみんあ")
-        #expect(composition.nasalAmbiguities.map(\.kanaIndex) == [2, 7])
-        composition.setNasalReading(at: 1, usesNaRow: true)
-        #expect(composition.conversionReading == "こんにゃくみんな")
-    }
-
-    @Test("nnn は に が確かなので記録しない")
-    func tripleN() {
-        #expect(compose("konnnitiha").nasalAmbiguities.isEmpty)
-    }
-
-    @Test("n のあとの子音は記録しない")
-    func consonant() {
-        #expect(compose("kannji").nasalAmbiguities.isEmpty)
-    }
-
-    @Test("消したり確定したりすると，位置を外すかずらす")
-    func deleteAndDrop() {
-        var composition = compose("hannei")
-        composition.deleteBackward()
-        composition.deleteBackward()
-        #expect(composition.nasalAmbiguities.isEmpty)
-        var dropped = compose("kyouhaonna")
-        dropped.dropReadingPrefix(4)
-        #expect(dropped.nasalAmbiguities.map(\.kanaIndex) == [2])
-    }
 }
 
 @Suite("文字の種類")

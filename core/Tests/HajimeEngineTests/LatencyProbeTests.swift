@@ -31,7 +31,7 @@ struct LatencyProbeTests {
         // 辞書を読み込ませるための 1 回目は数えない
         _ = session.handle(KeyEvent(.character("a")), context: InputContext())
         _ = session.handle(KeyEvent(.escape), context: InputContext())
-        // nn のあとの母音を含む語(反映・皆・女)も入れ，読みを選ぶための変換の手間も測る
+        // nn を含む語(皆・反映)も入れる
         let keys = Array("watashihaashitatoukyoudekaigininisshusekishimasuminnnanoikenwohanneisuru")
         let clock = ContinuousClock()
         var passP95s: [Duration] = []
@@ -173,7 +173,7 @@ struct LatencyProbeTests {
             rescored = min(rescored, clock.measure {
                 for step in session.followUps(context: InputContext()) where !step().isEmpty { break }
             })
-            // 変換中の文節の移動と，文節の長さを変える操作(区切り直しと下見)
+            // 変換中の文節の移動と，文節の長さを変える操作(区切り直しと先読み)
             right = min(right, clock.measure { _ = session.handle(KeyEvent(.right), context: InputContext()) })
             resize = min(resize, clock.measure { _ = session.handle(KeyEvent(.right, modifiers: [.shift]), context: InputContext()) })
             _ = session.handle(KeyEvent(.enter), context: InputContext())

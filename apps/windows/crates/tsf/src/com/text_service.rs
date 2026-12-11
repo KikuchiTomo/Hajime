@@ -11,10 +11,11 @@ use crate::filter;
 use crate::key::{self, RawKey};
 use crate::plan::{CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
+use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyChord, Rect, RequestBody,
-    ResponseBody, SessionState, TextStyle,
+    ResponseBody, SessionState, TargetInfo, TextStyle,
 };
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
@@ -34,7 +35,7 @@ use windows::Win32::UI::TextServices::{
     ITfKeystrokeMgr, ITfRange, ITfSource, ITfTextInputProcessor, ITfTextInputProcessorEx,
     ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl, ITfThreadFocusSink,
     ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
-    GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
+    ITfThreadMgrEx, GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
     GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
     GUID_PROP_ATTRIBUTE, GUID_PROP_INPUTSCOPE, INSERT_TEXT_AT_SELECTION_FLAGS, IS_NUMERIC_PASSWORD,
     IS_NUMERIC_PIN, IS_PASSWORD, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START,
@@ -42,7 +43,9 @@ use windows::Win32::UI::TextServices::{
     TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
     TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE, TF_ST_CORRECTION,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect, GUITHREADINFO,
+};
 use windows_core::{implement, ComObject, IUnknownImpl, Interface, Ref, Result, BOOL, GUID};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_MILLISECONDS);
@@ -97,7 +100,7 @@ struct Inner {
     late_since: Option<Instant>,
     atoms: Vec<(TextStyle, u32)>,
     caret: Option<Rect>,
-    /// 候補の窓をそろえる字．そろえる字を添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる
+    /// 候補のウィンドウをそろえる字．そろえる字を添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる
     panel_anchor: PanelAnchor,
     timer: usize,
     application_id: Option<String>,
@@ -226,22 +229,63 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
 /// それでも日本語の入力でキーを受け取ると，移動の WASD などがゲームに届かず遊べなくなる
 fn key_target<'a>(pic: &'a Ref<ITfContext>) -> Option<&'a ITfContext> {
     let context = pic.as_ref()?;
+    let (keyboard_disabled, empty) = context_switches(context);
+    (!keyboard_disabled && !empty).then_some(context)
+}
+
+/// 文脈が IME を切っているか．(キーボードが無効か，空の文脈か)
+fn context_switches(context: &ITfContext) -> (bool, bool) {
     let Ok(compartments) = context.cast::<ITfCompartmentMgr>() else {
-        return Some(context);
+        return (false, false);
     };
-    let disabled = [
-        GUID_COMPARTMENT_KEYBOARD_DISABLED,
-        GUID_COMPARTMENT_EMPTYCONTEXT,
-    ]
-    .iter()
-    .any(|guid| {
+    let is_set = |guid: &GUID| {
         // SAFETY: guid は呼び出しのあいだ生きている．compartment は無ければ空の値で作られるだけで，入力先は変わらない
         unsafe { compartments.GetCompartment(guid) }
             .ok()
             .and_then(|compartment| compartment_i32(&compartment))
             .is_some_and(|value| value != 0)
-    });
-    (!disabled).then_some(context)
+    };
+    (
+        is_set(&GUID_COMPARTMENT_KEYBOARD_DISABLED),
+        is_set(&GUID_COMPARTMENT_EMPTYCONTEXT),
+    )
+}
+
+/// 入力先の種類を読む．前面のウィンドウのクラス名，文脈の状態，スレッドを有効にしたときの旗．どれも入力内容ではない
+fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) -> TargetInfo {
+    let (keyboard_disabled, empty_context) = context.map_or((false, false), context_switches);
+    // SAFETY: context は TSF が返した生きている文脈．GetStatus は状態を返すだけ
+    let status = context.and_then(|context| unsafe { context.GetStatus() }.ok());
+    // SAFETY: thread_mgr は Activate で受け取った生きているスレッドマネージャー．GetActiveFlags は旗を返すだけ
+    let active_flags = thread_mgr
+        .and_then(|manager| manager.cast::<ITfThreadMgrEx>().ok())
+        .and_then(|manager| unsafe { manager.GetActiveFlags() }.ok());
+    TargetInfo {
+        window_class: foreground_window_class(),
+        has_context: context.is_some(),
+        keyboard_disabled,
+        empty_context,
+        dynamic_flags: status.as_ref().map(|status| status.dwDynamicFlags),
+        static_flags: status.as_ref().map(|status| status.dwStaticFlags),
+        active_flags,
+    }
+}
+
+/// ウィンドウのクラス名の長さの上限(WNDCLASS の決まり)
+const MAXIMUM_CLASS_NAME: usize = 256;
+
+/// 前面のウィンドウのクラス名．前面のウィンドウが無い・読めないときは None
+fn foreground_window_class() -> Option<String> {
+    // SAFETY: 前面のウィンドウのハンドルを返すだけ(無ければ空)
+    let window = unsafe { GetForegroundWindow() };
+    if window.is_invalid() {
+        return None;
+    }
+    let mut name = [0u16; MAXIMUM_CLASS_NAME + 1];
+    // SAFETY: name はこの呼び出しのあいだ生きている．書き込むのは name の長さまで
+    let length = unsafe { GetClassNameW(window, &mut name) };
+    let length = usize::try_from(length).ok().filter(|length| *length > 0)?;
+    Some(String::from_utf16_lossy(name.get(..length)?))
 }
 
 /// compartment の値(VT_I4 のときだけ)
@@ -355,7 +399,7 @@ impl TextService_Impl {
     /// キーをエンジンに送り，返事を反映する．受け取った(アプリに渡さない)なら true
     fn send_key(&self, context: &ITfContext, input: ipc::KeyInput) -> Result<BOOL> {
         {
-            // コマンドの候補を確定すると，エンジンがアプリやページを開く．エンジンは裏のプロセスで窓を前に出せないので，
+            // コマンドの候補を確定すると，エンジンがアプリやページを開く．エンジンは裏のプロセスでウィンドウを前に出せないので，
             // 前にいる入力先のアプリから，つないでいるエンジンにだけ前に出ることを許す(許さないと開いたアプリが後ろに出る)
             if input.key == Key::Enter {
                 self.allow_engine_foreground();
@@ -566,12 +610,15 @@ impl TextService_Impl {
         let (Some(engine), Some(session)) = (engine, session) else {
             return;
         };
-        let target = thread_mgr.and_then(|manager| unsafe {
+        let target = thread_mgr.as_ref().and_then(|manager| unsafe {
             manager
                 .GetFocus()
                 .and_then(|focus: ITfDocumentMgr| focus.GetTop())
                 .ok()
         });
+        // 入力先の種類(ウィンドウのクラス名・文脈の状態)．入力内容は含まない．エンジンがゲームを見分けるのと，
+        // 利用者が不具合を報告するときに写すのに使う．入力先が移ったときに一度だけ読む(キーごとには読まない)
+        let info = target_info(thread_mgr.as_ref(), target.as_ref());
         // 前のキーの返事が遅れていたら，先に反映する(あとから古い返事がモードを戻さないように)
         if let Some(target) = &target {
             self.apply_late(target, RESPONSE_TIMEOUT);
@@ -581,6 +628,8 @@ impl TextService_Impl {
         let current = target
             .as_ref()
             .and_then(|target| read_field(target, client_id, 0, true).caret);
+        // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
+        let fallback = target.as_ref().and_then(window_fallback);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
         let context = {
             let mut inner = self.inner.borrow_mut();
@@ -591,10 +640,11 @@ impl TextService_Impl {
                 application_id: inner.application_id.clone(),
                 is_secure: false,
                 preceding_text: None,
-                caret: inner.caret.clone(),
+                caret: inner.caret.clone().or(fallback),
                 can_replace_preceding_text: Some(true),
                 can_show_menu: Some(true),
                 can_request_word_registration: Some(true),
+                target: Some(info),
             }
         };
         let pending = engine.send(RequestBody::Activate { session, context });
@@ -640,13 +690,15 @@ impl TextService_Impl {
             field.caret = system_caret();
         }
         // 組み立てていないときは今の入力位置を使う(前の組み立ての位置は，ほかの欄やほかのアプリのことがある．
-        // モード表示や最初の候補の窓がそこに出てしまう)
+        // モード表示や最初の候補のウィンドウがそこに出てしまう)
         let caret = match (composing, field.caret) {
             (false, Some(current)) => {
                 self.inner.borrow_mut().caret = Some(current.clone());
                 Some(current)
             }
-            _ => caret,
+            // 入力位置を知らせないアプリ(ゲームなど)で，一度も位置を読めていなければ，入力先のウィンドウの中を基準にする
+            // (送らないと，エンジンは前に使った別のアプリの位置に候補ウィンドウを出す)
+            _ => caret.or_else(|| window_fallback(context)),
         };
         FieldContext {
             application_id,
@@ -658,6 +710,7 @@ impl TextService_Impl {
             // 入力メニューを入力位置に出せる(ShowMenu)．選んでいる文字を読んで単語の登録に渡せる(RequestWordRegistration)
             can_show_menu: Some(true),
             can_request_word_registration: Some(true),
+            target: None,
         }
     }
 
@@ -762,7 +815,7 @@ impl TextService_Impl {
                     (inner.composition.clone(), inner.atoms.clone())
                 };
                 let mut result = Ok(());
-                // 候補の窓をそろえる字(組み立て中の文字の頭からの UTF-16 の位置)．無ければ頭にそろえる
+                // 候補のウィンドウをそろえる字(組み立て中の文字の頭からの UTF-16 の位置)．無ければ頭にそろえる
                 let mut panel_anchor = None;
                 // この返事で書き換えた組み立て中の文字(そろえる字を前の返事から引き継ぐかを決める)
                 let mut written = None;
@@ -803,7 +856,7 @@ impl TextService_Impl {
                         break;
                     }
                 }
-                // 添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる(基準が行き来して窓が動き続けないように)
+                // 添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる(基準が行き来してウィンドウが動き続けないように)
                 let panel_anchor = {
                     let mut inner = service.inner.borrow_mut();
                     if composition.is_none() {
@@ -813,7 +866,7 @@ impl TextService_Impl {
                         inner.panel_anchor.resolve(written.as_deref(), panel_anchor)
                     }
                 };
-                // 候補の窓を置く基準(そろえる字があればその字)と，組み立て中の文字全体の位置(予測の窓を右に置く基準)
+                // 候補のウィンドウを置く基準(そろえる字があればその字)と，組み立て中の文字全体の位置(予測のウィンドウを右に置く基準)
                 let rects = composition.as_ref().and_then(|current| {
                     let whole = text_rect(ec, &target, current).ok()?;
                     let caret = panel_anchor
@@ -1026,7 +1079,7 @@ impl TextService_Impl {
         });
     }
 
-    /// 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してから窓を開く(エンジンが edit で返す)
+    /// 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く(エンジンが edit で返す)
     fn open_handwriting(&self) {
         self.send_menu_edit(|session, context| RequestBody::OpenHandwriting { session, context });
     }
@@ -1106,7 +1159,7 @@ impl TextService_Impl {
 
     /// 設定の画面を開く要求をエンジンに送る．エンジンが動いていない・受けなかった(古いエンジン)ときは，設定の画面を arguments で
     /// 直接開く(設定の画面がエンジンを起動し直す)．返事が間に合わないだけなら，エンジンが開いている途中とみなして直接は開かない
-    /// (開くと窓が 2 つ出る)．開いた窓が入力先のアプリの後ろに出ないよう，エンジンに前に出ることを許す
+    /// (開くとウィンドウが 2 つ出る)．開いたウィンドウが入力先のアプリの後ろに出ないよう，エンジンに前に出ることを許す
     fn open_settings(&self, body: RequestBody, arguments: &str) {
         self.allow_engine_foreground();
         let engine = self.inner.borrow().engine.clone();
@@ -1121,7 +1174,7 @@ impl TextService_Impl {
         }
     }
 
-    /// つないでいるエンジンにだけ，窓を前に出すことを許す．エンジンは裏のプロセスで窓を前に出せないので，
+    /// つないでいるエンジンにだけ，ウィンドウを前に出すことを許す．エンジンは裏のプロセスでウィンドウを前に出せないので，
     /// エンジンが開くアプリ(コマンド・設定の画面)が後ろに出る．前にいる入力先のアプリから許す
     fn allow_engine_foreground(&self) {
         let engine = self.inner.borrow().engine.clone();
@@ -1296,7 +1349,7 @@ impl langbar::Actions for MenuActions {
     }
 }
 
-/// キーで頼まれた入力メニューを，キーの処理を終えてから出す(timer の窓の手続きが panic を受け止める)
+/// キーで頼まれた入力メニューを，キーの処理を終えてから出す(timer のウィンドウの手続きが panic を受け止める)
 fn on_menu() {
     let service = ACTIVE.with(|active| active.borrow().clone());
     if let Some(service) = service {
@@ -1304,7 +1357,7 @@ fn on_menu() {
     }
 }
 
-/// 時計が鳴った(timer の窓の手続きが panic を受け止める)
+/// 時計が鳴った(timer のウィンドウの手続きが panic を受け止める)
 fn on_timer() {
     let service = ACTIVE.with(|active| active.borrow().clone());
     if let Some(service) = service {
@@ -1333,7 +1386,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
             // 断られたままエンジンが組み立て中なら，下の finish_composition がやめさせる
             self.inner.borrow_mut().refusal.focus_changed();
             self.finish_composition(None);
-            // 手書きの窓を開いているあいだは，選んだ文字を取りに来続ける．エンジンは deactivate の答えで，そのときだけ
+            // 手書きのウィンドウを開いているあいだは，選んだ文字を取りに来続ける．エンジンは deactivate の答えで，そのときだけ
             // 来るよう頼む(入力メニューを出し入れするなど，同じアプリの中で注目が動いても，選んだ文字を入れられるように)
             let wake = self
                 .inner
@@ -1616,8 +1669,8 @@ fn text_rect(ec: u32, context: &ITfContext, composition: &ITfComposition) -> Res
     range_rect(ec, context, &range)
 }
 
-/// 候補の窓を置く基準(macOS の ClientActionPresenter.panelAnchor)．左端は組み立て中の文字の offset の字，上下は
-/// 組み立て中の文字の全体(折り返していても窓を文字に重ねない)．字の位置を読めなければ None
+/// 候補のウィンドウを置く基準(macOS の ClientActionPresenter.panelAnchor)．左端は組み立て中の文字の offset の字，上下は
+/// 組み立て中の文字の全体(折り返していてもウィンドウを文字に重ねない)．字の位置を読めなければ None
 fn anchored_rect(
     ec: u32,
     context: &ITfContext,
@@ -1647,7 +1700,7 @@ fn anchored_rect(
     Some(anchored(whole, &character))
 }
 
-/// 組み立て中の文字の全体の位置と，そろえる字の位置から，候補の窓を置く基準を作る
+/// 組み立て中の文字の全体の位置と，そろえる字の位置から，候補のウィンドウを置く基準を作る
 fn anchored(whole: &Rect, character: &Rect) -> Rect {
     Rect {
         x: character.x,
@@ -1711,7 +1764,7 @@ fn system_caret() -> Option<Rect> {
         },
     ];
     for corner in &mut corners {
-        // SAFETY: hwndCaret はキャレットを持つ窓，corner はこの呼び出しのあいだ生きている
+        // SAFETY: hwndCaret はキャレットを持つウィンドウ，corner はこの呼び出しのあいだ生きている
         unsafe { ClientToScreen(info.hwndCaret, corner) }
             .ok()
             .ok()?;
@@ -1721,6 +1774,24 @@ fn system_caret() -> Option<Rect> {
         y: corners[0].y,
         width: corners[1].x - corners[0].x,
         height: corners[1].y - corners[0].y,
+    })
+}
+
+/// 入力位置を読めないときの基準．入力先のウィンドウの矩形から作る(window_anchor)．ウィンドウが無ければ None
+fn window_fallback(context: &ITfContext) -> Option<Rect> {
+    // SAFETY: context は TSF が渡した生きている文脈．GetWnd は入力先のウィンドウ(無ければ空)を返すだけ
+    let window = unsafe { context.GetActiveView().and_then(|view| view.GetWnd()) }.ok()?;
+    if window.is_invalid() {
+        return None;
+    }
+    let mut bounds = RECT::default();
+    // SAFETY: window は上で確かめたウィンドウ，bounds はこの呼び出しのあいだ生きている
+    unsafe { GetWindowRect(window, &mut bounds) }.ok()?;
+    window_anchor::fallback(&Rect {
+        x: bounds.left,
+        y: bounds.top,
+        width: bounds.right - bounds.left,
+        height: bounds.bottom - bounds.top,
     })
 }
 

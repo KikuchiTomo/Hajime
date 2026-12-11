@@ -9,7 +9,7 @@ pub use ipc::windows::EngineClient;
 
 const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
 
-/// エンジンが候補の指示を送ってくる口につなぐ．エンジンが動いていなければ None
+/// エンジンが候補の指示を送ってくる接続につなぐ．エンジンが動いていなければ None
 pub fn commands() -> Option<File> {
     let name = pipe_name("ui").ok()?;
     OpenOptions::new()
@@ -20,7 +20,7 @@ pub fn commands() -> Option<File> {
         .ok()
 }
 
-/// エンジンに知らせる口
+/// エンジンに知らせる接続
 pub fn engine() -> Option<EngineClient> {
     pipe_name("engine")
         .ok()

@@ -81,7 +81,7 @@ pub struct Bounds {
     pub bottom: i32,
 }
 
-/// 窓を置く位置(手書きの窓とパレットの窓)．入力位置の下に置き，画面の下にはみ出すなら上に置く．作業領域の外には出さない
+/// ウィンドウを置く位置(手書きのウィンドウとパレットのウィンドウ)．入力位置の下に置き，画面の下にはみ出すなら上に置く．作業領域の外には出さない
 pub fn origin(caret: Bounds, work: Bounds, width: i32, height: i32, gap: i32) -> (i32, i32) {
     let below = caret.bottom + gap;
     let y = if below + height > work.bottom && caret.top - gap - height >= work.top {

@@ -4,10 +4,10 @@ import HajimeDomain
 import HajimeEngine
 import HajimePersistence
 
-/// 読みを打ったときに候補の窓へ出る候補を，出し方ごとに出す(足した候補がどの位置に見えるかを確かめるため)．
+/// 読みを打ったときに候補のウィンドウへ出る候補を，出し方ごとに出す(足した候補がどの位置に見えるかを確かめるため)．
 ///
 /// アプリと同じ InputSession に読みのキーを打ち，次を出す．どれも既定の設定に adjust を当てた設定(出し方だけを変える)で求める
-/// - 入力中の候補の窓: 打ち終えたときに出ている候補．既定の設定ではライブ変換をオフにしたときだけ出るので，ライブ変換をオフにして打つ
+/// - 入力中の候補のウィンドウ: 打ち終えたときに出ている候補．既定の設定ではライブ変換をオフにしたときだけ出るので，ライブ変換をオフにして打つ
 /// - 分岐図・文節ごとの一覧: Space のあと，文節ごとに注目を移し，↓ で末尾まで選んだ候補．1 ページに見える数で「|」を入れる
 /// - 文全体の一覧: Space のあと ↓ で末尾まで選んだ候補
 /// 絵文字の候補には「*」を付ける
@@ -31,7 +31,7 @@ enum PanelDump {
             }
             let typing = Driver(engine: engine, lexicon: lexicon, settings: settings(.automatic, liveConversion: false), emoji: emoji)
             for key in keys { typing.press(key) }
-            print("  入力中の候補の窓: \(format(typing.suggestions, perPage: nil))")
+            print("  入力中の候補のウィンドウ: \(format(typing.suggestions, perPage: nil))")
             for presentation in CandidatePresentation.allCases {
                 let driver = Driver(engine: engine, lexicon: lexicon, settings: settings(presentation), emoji: emoji)
                 for key in keys { driver.press(key) }
@@ -102,7 +102,7 @@ enum PanelDump {
                 case .setMarkedText(let text): marked = text
                 case .showCandidates(let panel):
                     list = panel
-                    // 番号を振らない窓は入力中の候補の窓
+                    // 番号を振らないウィンドウは入力中の候補のウィンドウ
                     if !panel.showsNumbers { suggestions = panel.entries.map(\.text) }
                 case .showLattice(let panel): lattice = panel
                 case .hideCandidates:

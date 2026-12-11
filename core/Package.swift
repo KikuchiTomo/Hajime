@@ -20,7 +20,7 @@ let package = Package(
         // fork を revision で固定する(docs/dev/UPSTREAM.md)．
         .package(
             url: "https://github.com/KikuchiTomo/AzooKeyKanaKanjiConverter",
-            revision: "72bf1d24162d053dc2e10d729a30ae5901bb9191",
+            revision: "a08a9c9a9bf722b94ba5d21d3ba86ac8eb4abb4b",
             traits: [.trait(name: "Zenzai", condition: .when(traits: ["Zenzai"]))]
         ),
     ],
@@ -38,9 +38,9 @@ let package = Package(
             // Zenzai は llama.cpp(C++)を使うので，エンジンを読み込むターゲットは C++ との相互運用を有効にする
             swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
         ),
-        // Windows の CNG(BCrypt)で SHA-256 を求め，ファイルの属性を読む C の口(同梱の辞書とモデルの確認と，その記録．ADR 0017)．Windows のほかでは何もしない
+        // Windows の CNG(BCrypt)で SHA-256 を求め，ファイルの属性を読む C のラッパー(同梱の辞書とモデルの確認と，その記録．ADR 0017)．Windows のほかでは何もしない
         .target(name: "CWindowsHash", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
-        // Windows のスペルチェッカー(ISpellChecker)を呼ぶ C の口．Windows のほかでは何もしない
+        // Windows のスペルチェッカー(ISpellChecker)を呼ぶ C のラッパー．Windows のほかでは何もしない
         .target(name: "CWindowsSpellCheck", linkerSettings: [.linkedLibrary("ole32", .when(platforms: [.windows]))]),
         .target(name: "HajimePersistence", dependencies: [
             "HajimeDomain", "HajimeApplication",
@@ -51,8 +51,8 @@ let package = Package(
             name: "hajime-engine-host",
             dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeIPC"],
             swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))],
-            // Windows では窓を持たないプログラムにする．コンソールのプログラムだと，インストーラーやサインインのときの起動で
-            // 黒いコンソールの窓が出る(main.swift を使うので入り口は C ランタイムの mainCRTStartup のまま)
+            // Windows ではウィンドウを持たないプログラムにする．コンソールのプログラムだと，インストーラーやサインインのときの起動で
+            // 黒いコンソールのウィンドウが出る(main.swift を使うので入り口は C ランタイムの mainCRTStartup のまま)
             linkerSettings: [.unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"], .when(platforms: [.windows]))]
         ),
         // 入れずに変換を試す道具(make try)

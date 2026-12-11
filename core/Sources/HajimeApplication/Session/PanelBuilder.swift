@@ -38,7 +38,7 @@ enum PanelBuilder {
         Note(tone: .correction, title: correctedTitle, key: key, keyAction: key.map { _ in revertAction })
     }
 
-    /// 打っているあいだの候補の窓の案内．keys は候補を選び始めるキー(無いものは除いてある)．
+    /// 打っているあいだの候補のウィンドウの案内．keys は候補を選び始めるキー(無いものは除いてある)．
     /// キーは文字で書かず，描く側でキーごとのキーキャップにする
     static func suggestionNote(keys: [String]) -> Note? {
         keys.isEmpty ? nil : Note(tone: .info, title: "", key: keys.joined(separator: IndicatorLabels.keySeparator), keyAction: selectAction)
@@ -125,7 +125,7 @@ enum PanelBuilder {
         )
     }
 
-    /// 候補の窓のタグに出すコメント．長いコメント(住所など)は先頭だけを出し，押したときはすべてを入れる
+    /// 候補のウィンドウのタグに出すコメント．長いコメント(住所など)は先頭だけを出し，押したときはすべてを入れる
     static func commentTag(_ comment: String) -> String {
         comment.count <= DefaultSettings.userDictionaryCommentShownLength ? comment : String(comment.prefix(DefaultSettings.userDictionaryCommentShownLength)) + "…"
     }

@@ -179,6 +179,40 @@
       ]
     },
     {
+      "name": "TargetInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "windowClass",
+          "type": "string?"
+        },
+        {
+          "name": "hasContext",
+          "type": "bool"
+        },
+        {
+          "name": "keyboardDisabled",
+          "type": "bool"
+        },
+        {
+          "name": "emptyContext",
+          "type": "bool"
+        },
+        {
+          "name": "dynamicFlags",
+          "type": "u32?"
+        },
+        {
+          "name": "staticFlags",
+          "type": "u32?"
+        },
+        {
+          "name": "activeFlags",
+          "type": "u32?"
+        }
+      ]
+    },
+    {
       "name": "FieldContext",
       "kind": "struct",
       "fields": [
@@ -209,6 +243,10 @@
         {
           "name": "canRequestWordRegistration",
           "type": "bool?"
+        },
+        {
+          "name": "target",
+          "type": "TargetInfo?"
         }
       ]
     },

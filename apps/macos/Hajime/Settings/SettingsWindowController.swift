@@ -24,7 +24,7 @@ final class SettingsWindowController {
         self.sync = sync
     }
 
-    /// 「初期設定をやり直す」で開く窓を渡す
+    /// 「初期設定をやり直す」で開くウィンドウを渡す
     func setOpenOnboarding(_ open: @escaping () -> Void) {
         model.openOnboarding = open
     }
@@ -83,7 +83,7 @@ final class SettingsWindowController {
         show()
     }
 
-    /// 設定の画面の窓を作る．計測と書き出し(デバッグビルド)でも同じ窓を使う
+    /// 設定の画面のウィンドウを作る．計測と書き出し(デバッグビルド)でも同じウィンドウを使う
     static func makeWindow(model: SettingsModel, sync: SyncCoordinator, navigation: SettingsNavigation) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: SettingsView.size),
@@ -94,7 +94,7 @@ final class SettingsWindowController {
         )
         window.title = UIStrings.Settings.windowTitle
         // タイトルバーを透明にすると，スクロールした中身が見出しの下に透けて重なる．
-        // 窓にツールバーを持たせ，SwiftUI の見出しと検索欄をそこに出して，OS にタイトルバーの背景を塗らせる
+        // ウィンドウにツールバーを持たせ，SwiftUI の見出しと検索欄をそこに出して，OS にタイトルバーの背景を塗らせる
         window.toolbar = NSToolbar(identifier: "settings")
         window.toolbarStyle = .unified
         let hosting = NSHostingView(rootView: SettingsView(model: model, sync: sync, navigation: navigation))
@@ -121,7 +121,7 @@ final class SettingsModel: ObservableObject {
     private let store: any SettingsStoring & SettingsObserving
     private let usage: (any UsageReading)?
     private let resetLearningAction: () -> Void
-    /// 「初期設定をやり直す」で初期設定の窓を開く．無ければ情報のページにボタンを出さない
+    /// 「初期設定をやり直す」で初期設定のウィンドウを開く．無ければ情報のページにボタンを出さない
     var openOnboarding: (() -> Void)?
     /// 「更新を確認」で更新用のアプリを起動する(R-19)．無ければ情報のページにボタンを出さない
     var checkForUpdates: (() -> Void)?

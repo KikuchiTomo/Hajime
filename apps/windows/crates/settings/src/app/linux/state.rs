@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-//! 利用者ごとの印(初期設定ウィザードを済ませたか，書き方のチップを開いているかなど)と，窓を二重に開かないための印．
-//! Windows はレジストリ(HKCU の Software\haji.men\IME)と窓の種類の名前で持つ．Linux は，印を
+//! 利用者ごとの印(初期設定ウィザードを済ませたか，書き方のチップを開いているかなど)と，ウィンドウを二重に開かないための印．
+//! Windows はレジストリ(HKCU の Software\haji.men\IME)とウィンドウの種類の名前で持つ．Linux は，印を
 //! `$XDG_STATE_HOME/haji.men/IME/settings-app.state`(無ければ `~/.local/state` の下)の小さいファイルに，
 //! 「名前=0 か 1」の行で持つ．エンジンの設定のファイル(`$XDG_CONFIG_HOME`)には書かない(同期の対象にしない)．
 //! ファイルとフォルダは本人だけが読み書きできるようにし，書き込みは一時ファイルからの置き換えで行う
@@ -144,11 +144,11 @@ pub fn set_user_switch(name: &str, on: bool) {
 }
 
 thread_local! {
-    /// 開いている窓の印(待ち受けるだけのソケット)．プロセスが終わるまで持つ
+    /// 開いているウィンドウの印(待ち受けるだけのソケット)．プロセスが終わるまで持つ
     static OPEN: RefCell<Vec<UnixListener>> = const { RefCell::new(Vec::new()) };
 }
 
-/// この利用者の画面に class の窓がもうあるか(二重に開かない)．無ければ，このプロセスが開いた印を置く．
+/// この利用者の画面に class のウィンドウがもうあるか(二重に開かない)．無ければ，このプロセスが開いた印を置く．
 /// 印は，エンジンのソケットと同じフォルダ(`$XDG_RUNTIME_DIR/haji.men`．本人だけが読み書きできる)に作る，待ち受けるだけのソケット
 /// (候補ウィンドウが 1 つだけ動くための印と同じ作り)
 pub fn window_exists(class: PCWSTR) -> bool {
@@ -165,7 +165,7 @@ pub fn window_exists(class: PCWSTR) -> bool {
     let listener = match UnixListener::bind(&path) {
         Ok(listener) => listener,
         Err(_) => {
-            // つながれば，ほかのプロセスが窓を開いている．つながらなければ前のプロセスが残したソケットなので，消して作り直す
+            // つながれば，ほかのプロセスがウィンドウを開いている．つながらなければ前のプロセスが残したソケットなので，消して作り直す
             if UnixStream::connect(&path).is_ok() {
                 return true;
             }

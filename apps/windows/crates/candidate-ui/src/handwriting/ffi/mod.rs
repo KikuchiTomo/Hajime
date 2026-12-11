@@ -1,11 +1,11 @@
 #![cfg_attr(windows, allow(unsafe_code))]
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 
-//! 手書きの窓を出し入れし，選んだ文字をエンジンに送る(macOS の HandwritingController)．窓はプロセスで 1 つだけ使い回す．
-//! 窓はキーボードの入力を受けず，入力先のアプリを前面のまま残す．書く・選ぶ・動かす・広げるのはすべてマウス
+//! 手書きのウィンドウを出し入れし，選んだ文字をエンジンに送る(macOS の HandwritingController)．ウィンドウはプロセスで 1 つだけ使い回す．
+//! ウィンドウはキーボードの入力を受けず，入力先のアプリを前面のまま残す．書く・選ぶ・動かす・広げるのはすべてマウス
 
-// 窓・描画・認識だけを OS ごとに差し替える(Windows は Win32 の窓・Direct2D・Windows の手書き認識，
-// Linux は GTK の窓・cairo・Zinnia)．線と候補の扱い，押した部品の扱い，エンジンへの知らせは OS によらない
+// ウィンドウ・描画・認識だけを OS ごとに差し替える(Windows は Win32 のウィンドウ・Direct2D・Windows の手書き認識，
+// Linux は GTK のウィンドウ・cairo・Zinnia)．線と候補の扱い，押した部品の扱い，エンジンへの知らせは OS によらない
 #[cfg(target_os = "linux")]
 #[path = "linux_recognizer.rs"]
 mod recognizer;
@@ -58,7 +58,7 @@ enum Pressing {
     Control(Control),
 }
 
-/// 手書きの窓の状態．候補ウィンドウのプロセスの窓のスレッドだけで触る
+/// 手書きのウィンドウの状態．候補ウィンドウのプロセスのウィンドウのスレッドだけで触る
 struct Controller {
     window: Window,
     renderer: Renderer,
@@ -84,7 +84,7 @@ thread_local! {
     static CONTROLLER: RefCell<Option<Controller>> = const { RefCell::new(None) };
 }
 
-/// 窓を入力位置の近くに出す．anchor が無ければマウスの位置の近くに出す．dark は OS がダークモードか
+/// ウィンドウを入力位置の近くに出す．anchor が無ければマウスの位置の近くに出す．dark は OS がダークモードか
 pub fn show(
     anchor: Option<Rect>,
     recognition_delay_milliseconds: u32,
@@ -121,7 +121,7 @@ pub fn hide() {
     });
 }
 
-/// 窓が無ければ作ってから body を呼ぶ
+/// ウィンドウが無ければ作ってから body を呼ぶ
 fn with_controller(body: impl FnOnce(&mut Controller)) {
     CONTROLLER.with(|cell| {
         let Ok(mut slot) = cell.try_borrow_mut() else {
@@ -431,7 +431,7 @@ impl Controller {
             right: anchor.x + anchor.width.max(1),
             bottom: anchor.y + anchor.height.max(1),
         });
-        // 置く先の画面の DPI で大きさを決めるため，先にその画面へ動かす(窓はまだ見せない)
+        // 置く先の画面の DPI で大きさを決めるため，先にその画面へ動かす(ウィンドウはまだ見せない)
         if !self.visible {
             self.window.move_to(caret.left, caret.bottom);
         }
@@ -483,7 +483,7 @@ impl Controller {
     }
 }
 
-/// 見本の PNG(デバッグビルドの --render-snapshots)．macOS の見本と見比べられるよう，空の窓・書いた窓・候補を送った窓を描く
+/// 見本の PNG(デバッグビルドの --render-snapshots)．macOS の見本と見比べられるよう，空のウィンドウ・書いたウィンドウ・候補を送ったウィンドウを描く
 #[cfg(debug_assertions)]
 pub mod snapshot {
     use super::render::{Chrome, Renderer, Result, State, Target};
@@ -530,7 +530,7 @@ pub mod snapshot {
             self.renderer.factory()
         }
 
-        /// 見本の窓の大きさ(DIP)
+        /// 見本のウィンドウの大きさ(DIP)
         pub fn size() -> (f32, f32) {
             minimum_size()
         }

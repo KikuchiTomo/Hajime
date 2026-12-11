@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 描く順の部品(Draw)を SVG にする(テストだけ)．Windows でなくても窓の見た目を画像にして見比べるのに使う．
+//! 描く順の部品(Draw)を SVG にする(テストだけ)．Windows でなくてもウィンドウの見た目を画像にして見比べるのに使う．
 //! 文字の幅は書体の大きさから見積もる(日本語の字は 1 字が書体の大きさ，英数字は 0.6 倍)．本物の描画は app::render
 
 use super::{Draw, Figure, Frame, Measure, Scene, Segment};
@@ -62,7 +62,7 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// 窓の見た目を SVG にする．背景のすりガラスは写せないので，角丸のテーマは窓の背景と枠線も描く．margin は窓のまわりの空き
+/// ウィンドウの見た目を SVG にする．背景のすりガラスは写せないので，角丸のテーマはウィンドウの背景と枠線も描く．margin はウィンドウのまわりの空き
 pub fn scene(
     scene: &Scene,
     theme: &ResolvedTheme,
@@ -104,8 +104,8 @@ pub fn scene(
     out
 }
 
-/// いくつかの窓を，画面に見立てた背景の上の (x, y) に並べて 1 枚の SVG にする．
-/// backdrop が真の窓は，背景のすりガラスの代わりに窓の背景と枠線を描く(吹き出しのように自分で背景を描く窓は偽)
+/// いくつかのウィンドウを，画面に見立てた背景の上の (x, y) に並べて 1 枚の SVG にする．
+/// backdrop が真のウィンドウは，背景のすりガラスの代わりにウィンドウの背景と枠線を描く(吹き出しのように自分で背景を描くウィンドウは偽)
 pub fn composite(
     width: f32,
     height: f32,
@@ -504,7 +504,7 @@ mod tests {
                 meaning_placement: Some(MeaningPlacement::Below),
                 ..branch()
             };
-            // 意味の無い候補を選んだところ(吹き出しを出さず，窓の大きさは変えない)
+            // 意味の無い候補を選んだところ(吹き出しを出さず，ウィンドウの大きさは変えない)
             let empty = CandidateList {
                 homophone: None,
                 meaning_placement: None,
@@ -565,7 +565,7 @@ mod tests {
             ];
             for (kind, drawn, shown) in scenes {
                 let svg = match shown {
-                    // 吹き出しは画面が十分に広いとみなして候補の窓の右に置く
+                    // 吹き出しは画面が十分に広いとみなして候補のウィンドウの右に置く
                     Some((note, others, row)) => {
                         let margin = 16.0;
                         let shown = super::super::bubble::bubble(&note, others, &look, &measure);
@@ -651,7 +651,7 @@ mod tests {
                     alpha: 1.0,
                 }
             };
-            // 候補の窓には語の意味を入れない(吹き出しに出す)
+            // 候補のウィンドウには語の意味を入れない(吹き出しに出す)
             let plain_list = CandidateList {
                 homophone: None,
                 meaning_placement: None,
@@ -717,7 +717,7 @@ mod tests {
             let first_branch_bubble = bubble::bubble(&took, took.others.clone(), &look, &measure);
             let lower_branch_bubble =
                 bubble::bubble(&adopted, adopted.others.clone(), &look, &measure);
-            // (名前，候補の窓，選んでいる行，吹き出し，画面の大きさ，候補の窓の位置)
+            // (名前，候補のウィンドウ，選んでいる行，吹き出し，画面の大きさ，候補のウィンドウの位置)
             let cases = [
                 (
                     "list-right",
@@ -828,7 +828,7 @@ mod tests {
         }
     }
 
-    /// 候補の窓の見本(分岐図・文字種の行のある一覧・入力中の候補・予測・モード表示・案内)を，標準のテーマと platinum で SVG に書き出す．
+    /// 候補のウィンドウの見本(分岐図・文字種の行のある一覧・入力中の候補・予測・モード表示・案内)を，標準のテーマと platinum で SVG に書き出す．
     /// HAJIME_SCENE_SVG=<ディレクトリ> cargo test -p candidate-ui --lib scene::svg -- --ignored
     #[test]
     #[ignore = "見本を書き出すときだけ動かす"]
@@ -884,7 +884,7 @@ mod tests {
                 key_action: Some("元に戻す".into()),
                 text: "修正「オン外します」　Esc 元に戻す".into(),
             };
-            // 文字種の行が先頭の一覧(候補の窓の上の余白と足元の並びを見る)
+            // 文字種の行が先頭の一覧(候補のウィンドウの上の余白と足元の並びを見る)
             let variants = CandidateList {
                 homophone: None,
                 meaning_placement: None,

@@ -1,4 +1,4 @@
-//! Win32 の呼び出し(窓・メッセージ・OS の設定・標準の窓(ファイル・色・知らせ))．
+//! Win32 の呼び出し(ウィンドウ・メッセージ・OS の設定・標準のウィンドウ(ファイル・色・知らせ))．
 //! ここで扱う HWND は，すべてこのプロセスの UI スレッドで作ったもの
 
 use windows::Win32::Foundation::{
@@ -83,13 +83,13 @@ fn set_dpi_aware() {
 /// 画面を使う準備をする．プロセスの最初に画面のスレッドで一度だけ呼ぶ(Linux は GTK を使えるようにし，画面につなげなければ false)
 pub fn prepare_ui() -> bool {
     set_dpi_aware();
-    // ファイルを選ぶ窓(IFileDialog)は COM を使う
+    // ファイルを選ぶウィンドウ(IFileDialog)は COM を使う
     initialize_com();
     true
 }
 
 pub fn dpi(window: HWND) -> u32 {
-    // SAFETY: このスレッドで作った窓
+    // SAFETY: このスレッドで作ったウィンドウ
     let dpi = unsafe { GetDpiForWindow(window) };
     if dpi == 0 {
         BASE_DPI
@@ -98,13 +98,13 @@ pub fn dpi(window: HWND) -> u32 {
     }
 }
 
-/// 96dpi の値を窓の DPI の値にする
+/// 96dpi の値をウィンドウの DPI の値にする
 pub fn scale(value: f32, dpi: u32) -> i32 {
     (value * dpi as f32 / BASE_DPI as f32).round() as i32
 }
 
-/// 窓の種類を登録する．同じ名前を二度登録したときの失敗は無視する(窓を作るときに分かる)．
-/// アイコンは実行ファイルのリソースの 1 番(無ければ既定)．shadow は影を落とす窓(開いた一覧)
+/// ウィンドウの種類を登録する．同じ名前を二度登録したときの失敗は無視する(ウィンドウを作るときに分かる)．
+/// アイコンは実行ファイルのリソースの 1 番(無ければ既定)．shadow は影を落とすウィンドウ(開いた一覧)
 pub fn register_class(name: PCWSTR, procedure: WNDPROC, shadow: bool) {
     // SAFETY: 名前は静的な文字列，手続きは extern "system" の関数
     unsafe {
@@ -148,7 +148,7 @@ pub fn create(
 ) -> Option<HWND> {
     let (x, y, width, height) = rect;
     let child = style.contains(windows::Win32::UI::WindowsAndMessaging::WS_CHILD);
-    // SAFETY: class は登録済みか標準の部品の名前．親はこのスレッドの窓．id は子の窓だけに使う
+    // SAFETY: class は登録済みか標準の部品の名前．親はこのスレッドのウィンドウ．id は子のウィンドウだけに使う
     unsafe {
         let instance = GetModuleHandleW(None).ok()?;
         CreateWindowExW(
@@ -174,14 +174,14 @@ pub fn send(window: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
     unsafe { SendMessageW(window, message, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
 }
 
-/// 自分の窓にメッセージを置く(手続きの外で処理させる)
+/// 自分のウィンドウにメッセージを置く(手続きの外で処理させる)
 pub fn post(window: HWND, message: u32, wparam: usize, lparam: isize) {
     // SAFETY: 送る値はポインタを含まない
     let _ = unsafe { PostMessageW(Some(window), message, WPARAM(wparam), LPARAM(lparam)) };
 }
 
 pub fn default_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    // SAFETY: 窓の手続きが受けたものをそのまま渡す
+    // SAFETY: ウィンドウの手続きが受けたものをそのまま渡す
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
@@ -190,12 +190,12 @@ pub fn set_font(window: HWND, font: &Font) {
 }
 
 pub fn set_text(window: HWND, text: &str) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe { SetWindowTextW(window, &HSTRING::from(text)) };
 }
 
 pub fn window_text(window: HWND) -> String {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let length = unsafe { GetWindowTextLengthW(window) };
     let mut buffer = vec![0u16; usize::try_from(length).unwrap_or(0) + 1];
     // SAFETY: buffer はこの関数の中の値で，長さを渡す
@@ -204,7 +204,7 @@ pub fn window_text(window: HWND) -> String {
 }
 
 pub fn place(window: HWND, x: i32, y: i32, width: i32, height: i32) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe {
         SetWindowPos(
             window,
@@ -220,7 +220,7 @@ pub fn place(window: HWND, x: i32, y: i32, width: i32, height: i32) {
 
 /// 位置を変えずに大きさだけを変える
 pub fn resize(window: HWND, width: i32, height: i32) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe {
         SetWindowPos(
             window,
@@ -235,13 +235,13 @@ pub fn resize(window: HWND, width: i32, height: i32) {
 }
 
 pub fn show(window: HWND, visible: bool) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe { ShowWindow(window, if visible { SW_SHOW } else { SW_HIDE }) };
 }
 
 /// 起動した側が決めた見せ方で見せる(最初に見せるとき)
 pub fn show_default(window: HWND) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe {
         ShowWindow(
             window,
@@ -252,28 +252,28 @@ pub fn show_default(window: HWND) {
 
 /// 前に出さずに見せる(開いた一覧)
 pub fn show_inactive(window: HWND) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe { ShowWindow(window, SW_SHOWNA) };
 }
 
 pub fn enable(window: HWND, enabled: bool) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe { EnableWindow(window, enabled) };
 }
 
 pub fn destroy(window: HWND) {
-    // SAFETY: このスレッドの窓．子の窓も一緒に消える
+    // SAFETY: このスレッドのウィンドウ．子のウィンドウも一緒に消える
     let _ = unsafe { DestroyWindow(window) };
 }
 
 pub fn invalidate(window: HWND) {
-    // SAFETY: このスレッドの窓．背景は自分で塗るので消さない
+    // SAFETY: このスレッドのウィンドウ．背景は自分で塗るので消さない
     let _ = unsafe { InvalidateRect(Some(window), None, false) };
 }
 
 /// 描き直しの求めを済んだことにする(WM_PAINT の中で自分で描いたあと)
 pub fn validate(window: HWND) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe { windows::Win32::Graphics::Gdi::ValidateRect(Some(window), None) };
 }
 
@@ -284,7 +284,7 @@ pub fn client_size(window: HWND) -> (i32, i32) {
     (rect.right - rect.left, rect.bottom - rect.top)
 }
 
-/// 窓の中の点を画面の点にする
+/// ウィンドウの中の点を画面の点にする
 pub fn to_screen(window: HWND, x: i32, y: i32) -> (i32, i32) {
     let mut point = POINT { x, y };
     // SAFETY: point はこの関数の中の値
@@ -292,7 +292,7 @@ pub fn to_screen(window: HWND, x: i32, y: i32) -> (i32, i32) {
     (point.x, point.y)
 }
 
-/// 画面の点を窓の中の点にする
+/// 画面の点をウィンドウの中の点にする
 pub fn to_client(window: HWND, x: i32, y: i32) -> (i32, i32) {
     let mut point = POINT { x, y };
     // SAFETY: point はこの関数の中の値
@@ -300,7 +300,7 @@ pub fn to_client(window: HWND, x: i32, y: i32) -> (i32, i32) {
     (point.x, point.y)
 }
 
-/// 窓のある画面の作業領域(左・上・右・下)
+/// ウィンドウのある画面の作業領域(左・上・右・下)
 pub fn work_area(window: HWND) -> (i32, i32, i32, i32) {
     let mut info = MONITORINFO {
         cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -328,7 +328,7 @@ pub fn set_dark_title_bar(window: HWND, dark: bool) {
     };
 }
 
-/// 窓の背景を Windows 11 の Mica にする(on が偽なら戻す)．枠を窓の中まで広げ，背景を透明で描いたところに Mica が見える．
+/// ウィンドウの背景を Windows 11 の Mica にする(on が偽なら戻す)．枠をウィンドウの中まで広げ，背景を透明で描いたところに Mica が見える．
 /// Mica を使えない Windows(22H2 より前)では偽を返し，枠も広げない
 pub fn set_mica(window: HWND, on: bool) -> bool {
     let backdrop = if on { DWMSBT_MAINWINDOW } else { DWMSBT_NONE };
@@ -355,7 +355,7 @@ pub fn set_mica(window: HWND, on: bool) -> bool {
     extend
 }
 
-/// 窓を画面に出さずに隠しておく(true)・出す(false)．出したあと最初に描くまでの白いコマを見せないため，
+/// ウィンドウを画面に出さずに隠しておく(true)・出す(false)．出したあと最初に描くまでの白いコマを見せないため，
 /// 隠したまま見せて 1 枚描いてから出す
 pub fn cloak(window: HWND, on: bool) {
     let value = windows_core::BOOL::from(on);
@@ -376,7 +376,7 @@ pub fn wait_for_compositor() {
     let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };
 }
 
-/// 窓の角を丸める(Windows 11．開いた一覧)
+/// ウィンドウの角を丸める(Windows 11．開いた一覧)
 pub fn set_round_corners(window: HWND) {
     let corner = DWMWCP_ROUND;
     // SAFETY: corner はこの関数の中の値で，大きさを正しく渡す
@@ -488,7 +488,7 @@ fn set_user_flag(name: PCWSTR) -> bool {
     result.is_ok()
 }
 
-/// この利用者の画面に class の窓がもうあるか(二重に開かない)
+/// この利用者の画面に class のウィンドウがもうあるか(二重に開かない)
 pub fn window_exists(class: PCWSTR) -> bool {
     // SAFETY: class は静的な文字列
     unsafe { FindWindowW(class, PCWSTR::null()) }.is_ok_and(|window| !window.is_invalid())
@@ -542,7 +542,7 @@ pub fn modifiers() -> (bool, bool) {
     }
 }
 
-/// ポインターが窓から出たら WM_MOUSELEAVE が届くようにする
+/// ポインターがウィンドウから出たら WM_MOUSELEAVE が届くようにする
 pub fn track_leave(window: HWND) {
     let mut track = TRACKMOUSEEVENT {
         cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
@@ -555,7 +555,7 @@ pub fn track_leave(window: HWND) {
 }
 
 pub fn capture(window: HWND) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     unsafe { SetCapture(window) };
 }
 
@@ -565,7 +565,7 @@ pub fn release_capture() {
 }
 
 pub fn focus(window: HWND) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe { SetFocus(Some(window)) };
 }
 
@@ -575,13 +575,13 @@ pub fn focused() -> Option<HWND> {
     (!window.is_invalid()).then_some(window)
 }
 
-/// この(画面の)スレッドで COM を使えるようにする．失敗したらファイルを選ぶ窓が出ないだけで，ほかは動く
+/// この(画面の)スレッドで COM を使えるようにする．失敗したらファイルを選ぶウィンドウが出ないだけで，ほかは動く
 fn initialize_com() {
     // SAFETY: プロセスの最初に画面のスレッドで一度だけ呼ぶ
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
 }
 
-/// ファイルを選ぶ窓(開く・保存)を出し，選んだファイルの場所を返す．キャンセルしたら None
+/// ファイルを選ぶウィンドウ(開く・保存)を出し，選んだファイルの場所を返す．キャンセルしたら None
 pub fn choose_file(
     owner: HWND,
     open: bool,
@@ -616,7 +616,7 @@ pub fn choose_file(
     show_dialog(&dialog, owner, FOS_FORCEFILESYSTEM)
 }
 
-/// 開くファイルをいくつも選べる窓を出し，選んだファイルの場所を返す．キャンセルしたら空
+/// 開くファイルをいくつも選べるウィンドウを出し，選んだファイルの場所を返す．キャンセルしたら空
 /// (除外設定のアプリを追加…．macOS の NSOpenPanel の allowsMultipleSelection)
 pub fn choose_files(owner: HWND, filter_name: &str, pattern: &str) -> Vec<String> {
     let filter_name = HSTRING::from(filter_name);
@@ -632,7 +632,7 @@ pub fn choose_files(owner: HWND, filter_name: &str, pattern: &str) -> Vec<String
         return Vec::new();
     };
     // SAFETY: dialog はこの関数の間生きている COM のオブジェクト．filters の文字列は呼び出しの間生きている．
-    // owner はこのスレッドの窓．返された場所の文字列は CoTaskMemFree で放す
+    // owner はこのスレッドのウィンドウ．返された場所の文字列は CoTaskMemFree で放す
     unsafe {
         let shown = dialog.SetFileTypes(&filters).and_then(|()| {
             let current = dialog.GetOptions()?;
@@ -663,7 +663,7 @@ pub fn choose_files(owner: HWND, filter_name: &str, pattern: &str) -> Vec<String
 /// (英語と日本語の試した結果のタグを押したとき．macOS は SwiftUI のボタンのメニュー)．
 /// anchor(画面の座標)があればそこを左上に，無ければポインターの位置に出す(キーボードで開いたときは部品の下に出すため)
 pub fn choose_menu(owner: HWND, items: &[&str], anchor: Option<(i32, i32)>) -> Option<usize> {
-    // SAFETY: メニューはこの関数の中で作って壊す．文字列は AppendMenuW の呼び出しのあいだ生きている．owner はこのスレッドの窓
+    // SAFETY: メニューはこの関数の中で作って壊す．文字列は AppendMenuW の呼び出しのあいだ生きている．owner はこのスレッドのウィンドウ
     unsafe {
         let menu = CreatePopupMenu().ok()?;
         for (index, item) in items.iter().enumerate() {
@@ -677,7 +677,7 @@ pub fn choose_menu(owner: HWND, items: &[&str], anchor: Option<(i32, i32)>) -> O
                 let _ = GetCursorPos(&mut point);
             }
         }
-        // 窓を前に出しておかないと，メニューの外を押しても閉じない
+        // ウィンドウを前に出しておかないと，メニューの外を押しても閉じない
         let _ = SetForegroundWindow(owner);
         let chosen = TrackPopupMenuEx(
             menu,
@@ -695,7 +695,7 @@ pub fn choose_menu(owner: HWND, items: &[&str], anchor: Option<(i32, i32)>) -> O
     }
 }
 
-/// フォルダを選ぶ窓を出し，選んだフォルダの場所を返す．キャンセルしたら None．
+/// フォルダを選ぶウィンドウを出し，選んだフォルダの場所を返す．キャンセルしたら None．
 /// start があれば，そのフォルダから開く(同期のフォルダは OneDrive から．macOS は iCloud Drive から)
 pub fn choose_folder(owner: HWND, start: Option<&str>) -> Option<String> {
     // SAFETY: 引数は定数だけ
@@ -707,20 +707,20 @@ pub fn choose_folder(owner: HWND, start: Option<&str>) -> Option<String> {
         let item: windows::core::Result<IShellItem> =
             unsafe { SHCreateItemFromParsingName(&start, None) };
         if let Ok(item) = item {
-            // SAFETY: dialog と item は生きている COM のオブジェクト．開く場所を決められなくても窓は出す
+            // SAFETY: dialog と item は生きている COM のオブジェクト．開く場所を決められなくてもウィンドウは出す
             let _ = unsafe { dialog.SetFolder(&item) };
         }
     }
     show_dialog(&dialog, owner, FOS_FORCEFILESYSTEM | FOS_PICKFOLDERS)
 }
 
-/// 窓を出して選んだ場所を返す．返された場所の文字列は CoTaskMemFree で放す
+/// ウィンドウを出して選んだ場所を返す．返された場所の文字列は CoTaskMemFree で放す
 fn show_dialog(
     dialog: &IFileDialog,
     owner: HWND,
     options: FILEOPENDIALOGOPTIONS,
 ) -> Option<String> {
-    // SAFETY: dialog はこの関数の間生きている COM のオブジェクト．owner はこのスレッドの窓
+    // SAFETY: dialog はこの関数の間生きている COM のオブジェクト．owner はこのスレッドのウィンドウ
     unsafe {
         let current = dialog.GetOptions().ok()?;
         dialog.SetOptions(current | options).ok()?;
@@ -734,13 +734,13 @@ fn show_dialog(
     }
 }
 
-/// 色を選ぶ窓を出し，選んだ色を返す．キャンセルしたら None
+/// 色を選ぶウィンドウを出し，選んだ色を返す．キャンセルしたら None
 pub fn choose_color(owner: HWND, current: Option<(u8, u8, u8)>) -> Option<(u8, u8, u8)> {
     use windows::Win32::UI::Controls::Dialogs::{
         ChooseColorW, CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW,
     };
     thread_local! {
-        /// 窓の「作成した色」(窓を開き直しても残す)
+        /// ウィンドウの「作成した色」(ウィンドウを開き直しても残す)
         static CUSTOM: std::cell::RefCell<[COLORREF; 16]> = const { std::cell::RefCell::new([COLORREF(0x00FF_FFFF); 16]) };
     }
     CUSTOM.with(|custom| {
@@ -840,11 +840,11 @@ pub fn run_installer(path: &std::path::Path) -> bool {
 }
 
 thread_local! {
-    /// 次に出す知らせの窓を真ん中に置く持ち主の窓(centered の中だけ)
+    /// 次に出す知らせのウィンドウを真ん中に置く持ち主のウィンドウ(centered の中だけ)
     static CENTER_ON: std::cell::Cell<Option<HWND>> = const { std::cell::Cell::new(None) };
 }
 
-/// 知らせの窓(MessageBox)を出すとき，持ち主の窓の見えている枠の真ん中に置く．
+/// 知らせのウィンドウ(MessageBox)を出すとき，持ち主のウィンドウの見えている枠の真ん中に置く．
 /// MessageBox は画面の作業領域の真ん中に出るので，出る直前(HCBT_ACTIVATE)に動かす．画面からはみ出す分は戻す
 fn centered<T>(owner: HWND, show: impl FnOnce() -> T) -> T {
     CENTER_ON.with(|cell| cell.set(Some(owner)));
@@ -866,7 +866,7 @@ extern "system" fn center_dialog(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             let dialog = HWND(wparam.0 as *mut _);
             let mut frame = RECT::default();
             let mut bounds = RECT::default();
-            // SAFETY: どちらもこのスレッドの窓．矩形はこの関数の中の値で，大きさを正しく渡す
+            // SAFETY: どちらもこのスレッドのウィンドウ．矩形はこの関数の中の値で，大きさを正しく渡す
             let read = unsafe {
                 DwmGetWindowAttribute(
                     owner,
@@ -900,7 +900,7 @@ extern "system" fn center_dialog(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                     x = x.clamp(work.left, (work.right - width).max(work.left));
                     y = y.clamp(work.top, (work.bottom - height).max(work.top));
                 }
-                // SAFETY: 出ようとしている知らせの窓(このスレッド)
+                // SAFETY: 出ようとしている知らせのウィンドウ(このスレッド)
                 let _ = unsafe {
                     SetWindowPos(
                         dialog,
@@ -919,9 +919,9 @@ extern "system" fn center_dialog(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
     unsafe { CallNextHookEx(None::<HHOOK>, code, wparam, lparam) }
 }
 
-/// はい・いいえで尋ねる窓．はいなら true
+/// はい・いいえで尋ねるウィンドウ．はいなら true
 pub fn ask(owner: HWND, title: &str, text: &str) -> bool {
-    // SAFETY: owner はこのスレッドの窓．文字列は呼び出しの間生きている
+    // SAFETY: owner はこのスレッドのウィンドウ．文字列は呼び出しの間生きている
     let result = centered(owner, || unsafe {
         MessageBoxW(
             Some(owner),
@@ -933,9 +933,9 @@ pub fn ask(owner: HWND, title: &str, text: &str) -> bool {
     result == IDYES
 }
 
-/// 確かめる窓(OK とキャンセル)．OK なら true
+/// 確かめるウィンドウ(OK とキャンセル)．OK なら true
 pub fn confirm(owner: HWND, title: &str, text: &str) -> bool {
-    // SAFETY: owner はこのスレッドの窓．文字列は呼び出しの間生きている
+    // SAFETY: owner はこのスレッドのウィンドウ．文字列は呼び出しの間生きている
     let result = centered(owner, || unsafe {
         MessageBoxW(
             Some(owner),
@@ -953,7 +953,7 @@ pub fn message(owner: HWND, title: &str, text: &str, warning: bool) {
     } else {
         MB_ICONINFORMATION
     };
-    // SAFETY: owner はこのスレッドの窓．文字列は呼び出しの間生きている
+    // SAFETY: owner はこのスレッドのウィンドウ．文字列は呼び出しの間生きている
     centered(owner, || unsafe {
         MessageBoxW(
             Some(owner),
@@ -975,7 +975,7 @@ pub fn set_min_size(lparam: LPARAM, width: i32, height: i32) {
     }
 }
 
-/// WM_DPICHANGED の lparam が指す，窓の新しい位置
+/// WM_DPICHANGED の lparam が指す，ウィンドウの新しい位置
 pub fn suggested_rect(lparam: LPARAM) -> Option<(i32, i32, i32, i32)> {
     // SAFETY: WM_DPICHANGED の lparam は RECT を指す
     unsafe { (lparam.0 as *const RECT).as_ref() }.map(|rect| {
@@ -999,14 +999,14 @@ pub fn run_message_loop() {
     }
 }
 
-/// 窓に時計を付ける(WM_TIMER が届く)．同じ番号なら置き換える
+/// ウィンドウに時計を付ける(WM_TIMER が届く)．同じ番号なら置き換える
 pub fn set_timer(window: HWND, id: usize, milliseconds: u32) {
-    // SAFETY: このスレッドの窓．手続きは窓のものを使う
+    // SAFETY: このスレッドのウィンドウ．手続きはウィンドウのものを使う
     unsafe { SetTimer(Some(window), id, milliseconds, None) };
 }
 
 pub fn kill_timer(window: HWND, id: usize) {
-    // SAFETY: このスレッドの窓
+    // SAFETY: このスレッドのウィンドウ
     let _ = unsafe { KillTimer(Some(window), id) };
 }
 
@@ -1040,7 +1040,7 @@ impl Font {
 
 impl Drop for Font {
     fn drop(&mut self) {
-        // SAFETY: new で作った書体．選んでいる部品は先に消える(窓を消してから書体を消す)
+        // SAFETY: new で作った書体．選んでいる部品は先に消える(ウィンドウを消してから書体を消す)
         let _ = unsafe { DeleteObject(HGDIOBJ(self.0 .0)) };
     }
 }

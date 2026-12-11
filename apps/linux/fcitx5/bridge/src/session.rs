@@ -22,9 +22,9 @@ const LATE_POLL_MILLISECONDS: u32 = 10;
 pub enum Display {
     /// 候補ウィンドウ(入力位置を画面の上の位置で知らせられる入力欄．X11)
     Window,
-    /// Fcitx 5 の候補の一覧(候補の窓を入力位置に置けない入力欄．Wayland)
+    /// Fcitx 5 の候補の一覧(候補のウィンドウを入力位置に置けない入力欄．Wayland)
     Client,
-    /// アドオンが候補ウィンドウと同じ絵を描く，入力位置の窓(Wayland の入力メソッドの口 zwp_input_method_v2 を使える入力欄)
+    /// アドオンが候補ウィンドウと同じ絵を描く，入力位置のウィンドウ(Wayland の入力メソッドのインターフェース zwp_input_method_v2 を使える入力欄)
     Popup,
 }
 
@@ -34,7 +34,7 @@ pub struct Preedit {
     pub segments: Vec<(String, TextStyle)>,
     /// 入力位置(入力中の文字の頭からの UTF-16 の位置)．None なら末尾
     pub caret: Option<u32>,
-    /// 候補の窓をそろえる字(入力中の文字の頭からの UTF-16 の位置)．None なら頭
+    /// 候補のウィンドウをそろえる字(入力中の文字の頭からの UTF-16 の位置)．None なら頭
     pub panel_anchor: Option<u32>,
 }
 
@@ -46,8 +46,8 @@ impl Preedit {
             .collect()
     }
 
-    /// Fcitx 5 に知らせるカーソルの位置(入力中の文字の頭からのバイト数)．候補の窓をそろえる字があればその字，無ければ入力位置．
-    /// アプリはカーソルの画面の上の位置を知らせるので，候補の窓をその字にそろえられる(mozc と同じ)
+    /// Fcitx 5 に知らせるカーソルの位置(入力中の文字の頭からのバイト数)．候補のウィンドウをそろえる字があればその字，無ければ入力位置．
+    /// アプリはカーソルの画面の上の位置を知らせるので，候補のウィンドウをその字にそろえられる(mozc と同じ)
     pub fn cursor_bytes(&self) -> usize {
         let text = self.text();
         match self.panel_anchor.or(self.caret) {
@@ -58,9 +58,9 @@ impl Preedit {
 }
 
 impl Preedit {
-    /// アドオンが描く入力位置の窓(Display::Popup)を出す入力欄で，Fcitx 5 に知らせるカーソルの位置(バイト数)．
-    /// 窓を置く場所はコンポジターがカーソルの位置に合わせて決めるので，カーソルを窓をそろえたい字に置く．
-    /// 候補の窓をそろえる字があればその字．無くても，変換して文節を選んでいるあいだは入力中の文字の頭
+    /// アドオンが描く入力位置のウィンドウ(Display::Popup)を出す入力欄で，Fcitx 5 に知らせるカーソルの位置(バイト数)．
+    /// ウィンドウを置く場所はコンポジターがカーソルの位置に合わせて決めるので，カーソルをウィンドウをそろえたい字に置く．
+    /// 候補のウィンドウをそろえる字があればその字．無くても，変換して文節を選んでいるあいだは入力中の文字の頭
     /// (候補ウィンドウが分岐図を入力中の文字の頭にそろえるのと同じ)．打っているあいだは入力位置
     pub fn popup_cursor_bytes(&self) -> usize {
         let converting = self
@@ -229,7 +229,7 @@ impl Session {
         })
     }
 
-    /// 候補の窓を置く基準(rect)と，入力中の文字全体の位置(composition)を知らせる．返事は待たない
+    /// 候補のウィンドウを置く基準(rect)と，入力中の文字全体の位置(composition)を知らせる．返事は待たない
     pub fn caret(&mut self, rect: Rect, composition: Option<Rect>) {
         if let Some(session) = self.session {
             let _ = self.client.send(RequestBody::Caret {
@@ -460,7 +460,7 @@ mod tests {
         };
         assert_eq!(preedit.cursor_bytes(), preedit.text().len());
         assert_eq!(preedit.popup_cursor_bytes(), 0);
-        // 候補の窓をそろえる字があれば，その字に置く
+        // 候補のウィンドウをそろえる字があれば，その字に置く
         preedit.panel_anchor = Some(3);
         assert_eq!(preedit.popup_cursor_bytes(), "今日は".len());
         // 打っているあいだ(選んでいる文節が無い)は，入力位置のまま
@@ -540,6 +540,7 @@ mod tests {
             can_replace_preceding_text: None,
             can_show_menu: None,
             can_request_word_registration: None,
+            target: None,
         }
     }
 

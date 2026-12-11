@@ -81,7 +81,7 @@ struct EngineServiceTests {
         #expect(response == WireResponse(id: 3, body: .hello(protocolVersion: WireProtocol.version)))
     }
 
-    @Test("DLL が知らせた組み立て中の文字全体の位置を，候補ウィンドウに送る(予測の窓を組み立て中の文字の右に置くため)")
+    @Test("DLL が知らせた組み立て中の文字全体の位置を，候補ウィンドウに送る(予測のウィンドウを組み立て中の文字の右に置くため)")
     func compositionRect() throws {
         let id = greeted()
         let session = try open(id)
@@ -290,7 +290,7 @@ struct EngineServiceTests {
         #expect(wait > UInt32((delay * 1000).rounded()) - 50)
     }
 
-    @Test("セッションを閉じたら，そのセッションが出していた候補の窓を消す(DLL が deactivate を送らずに閉じても残さない)")
+    @Test("セッションを閉じたら，そのセッションが出していた候補のウィンドウを消す(DLL が deactivate を送らずに閉じても残さない)")
     func closingSessionHidesCandidates() throws {
         try settings.update { $0.suggestionDisplay = .always }
         let id = greeted()
@@ -300,7 +300,7 @@ struct EngineServiceTests {
         sent.value = []
         #expect(service.handle(WireRequest(id: 5, body: .closeSession(session: session)), from: id).body == .done)
         #expect(sent.value == [.hide])
-        // 窓を出していないセッションを閉じても，ほかのセッションの窓は消さない
+        // ウィンドウを出していないセッションを閉じても，ほかのセッションのウィンドウは消さない
         let other = try open(id)
         sent.value = []
         _ = service.handle(WireRequest(id: 6, body: .closeSession(session: other)), from: id)
@@ -376,7 +376,7 @@ struct EngineServiceTests {
         #expect(settings.current.theme == .washi)
     }
 
-    @Test("設定の画面で選び始めるキーとキーの案内の表示を変えると，入力中の候補の窓の案内が変わる")
+    @Test("設定の画面で選び始めるキーとキーの案内の表示を変えると，入力中の候補のウィンドウの案内が変わる")
     func suggestionNoteFollowsWrittenSettings() throws {
         let id = greeted()
         func suggestionNote() throws -> WireNote? {
@@ -679,7 +679,7 @@ struct EngineServiceTests {
         #expect(custom.cornerRadius == 4)
         #expect(custom.straightBranches)
     }
-    @Test("Windows の設定の画面がカスタムテーマの色を書き換えた customThemes を書くと，そのテーマの色が変わり候補の窓に運ぶ")
+    @Test("Windows の設定の画面がカスタムテーマの色を書き換えた customThemes を書くと，そのテーマの色が変わり候補のウィンドウに運ぶ")
     func customThemeColorFromSettingsApp() throws {
         let id = greeted()
         // Windows の設定の画面(themes::edited)は，テーマの配列をまるごと書く
@@ -714,7 +714,7 @@ struct EngineServiceTests {
         service.handle(WireRequest(id: 31, body: .wake(session: session, context: Self.field)), from: id).body
     }
 
-    @Test("入力メニューの手書き入力は，組み立て中の文字を確定する edit を返して窓を開く．使わない設定なら開かない")
+    @Test("入力メニューの手書き入力は，組み立て中の文字を確定する edit を返してウィンドウを開く．使わない設定なら開かない")
     func handwritingFromMenu() throws {
         try settings.update { $0.handwriting = true }
         let id = greeted()
@@ -788,7 +788,7 @@ struct EngineServiceTests {
         #expect(none.isEmpty && !idle.isComposing)
     }
 
-    @Test("手書きの窓を開き，選んだ文字を開いたセッションの wake で確定する")
+    @Test("手書きのウィンドウを開き，選んだ文字を開いたセッションの wake で確定する")
     func handwriting() throws {
         try settings.update { $0.handwriting = true }
         let id = greeted()
@@ -839,7 +839,7 @@ struct EngineServiceTests {
         #expect(!operations.contains(.commit(text: "かな鬱")))
     }
 
-    @Test("設定がオフなら手書きの窓を開かない")
+    @Test("設定がオフなら手書きのウィンドウを開かない")
     func handwritingOff() throws {
         try settings.update { $0.handwriting = false }
         let id = greeted()
@@ -853,7 +853,7 @@ struct EngineServiceTests {
         #expect(state.wakeAfterMilliseconds == nil)
     }
 
-    @Test("選んだ文字は窓を開いたセッションにだけ入る")
+    @Test("選んだ文字はウィンドウを開いたセッションにだけ入る")
     func handwritingOtherSession() throws {
         try settings.update { $0.handwriting = true }
         let id = greeted()
@@ -887,7 +887,7 @@ struct EngineServiceTests {
         #expect(operations.isEmpty)
     }
 
-    @Test("入力欄の中で注目が動いた deactivate では手書きの窓を閉じず，選んだ文字を次の wake で入れる")
+    @Test("入力欄の中で注目が動いた deactivate では手書きのウィンドウを閉じず，選んだ文字を次の wake で入れる")
     func handwritingSurvivesDeactivate() throws {
         try settings.update { $0.handwriting = true }
         let id = greeted()
@@ -910,7 +910,7 @@ struct EngineServiceTests {
         #expect(after.wakeAfterMilliseconds == nil)
     }
 
-    @Test("手書きの窓を開いていないときの deactivate では，来てもらわない")
+    @Test("手書きのウィンドウを開いていないときの deactivate では，来てもらわない")
     func deactivateWithoutHandwriting() throws {
         let id = greeted()
         let session = try open(id)
@@ -944,7 +944,7 @@ struct EngineServiceTests {
         #expect(none.isEmpty)
     }
 
-    @Test("入力先のセッションが閉じたら手書きの窓を閉じる")
+    @Test("入力先のセッションが閉じたら手書きのウィンドウを閉じる")
     func handwritingClosesWithSession() throws {
         try settings.update { $0.handwriting = true }
         let id = greeted()
@@ -954,7 +954,7 @@ struct EngineServiceTests {
         #expect(sent.value.last == .hideHandwriting)
     }
 
-    @Test("窓を閉じたら取りに来るのをやめる")
+    @Test("ウィンドウを閉じたら取りに来るのをやめる")
     func handwritingClosed() throws {
         try settings.update { $0.handwriting = true }
         let id = greeted()

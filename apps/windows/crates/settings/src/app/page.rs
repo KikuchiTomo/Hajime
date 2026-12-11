@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 1 ページ分の部品．項目の並び(pages::Section)から部品の状態を作り，値を映し，押された部品を頼み(Event)にする．
-//! 部品は子の窓にせず，状態だけを持って Direct2D で描く(ページを開くたびに窓を作り直さない)．
+//! 部品は子のウィンドウにせず，状態だけを持って Direct2D で描く(ページを開くたびにウィンドウを作り直さない)．
 //! 文字を打つ欄だけは標準の EDIT にする(IME・クリップボード・読み上げのため)
 
 mod dictionary_rows;
@@ -40,7 +40,7 @@ use tokens::size::{part, space};
 const JINEN_MODEL_PATH: &str = "jinenModel";
 const AUTOMATIC_JINEN_MODEL: &str = "automaticJinenModel";
 
-/// 部品の番号の始まり(0 は使わない．窓の部品の番号と分ける)
+/// 部品の番号の始まり(0 は使わない．ウィンドウの部品の番号と分ける)
 const FIRST_ID: u16 = 100;
 
 /// 辞書の行の部品の読み上げの番号(ほかの部品の番号 行 * 100 + 部品 と重ならないよう後ろに置く)
@@ -112,7 +112,7 @@ pub enum Event {
     },
     /// カスタムテーマの編集の画面の下のボタン(名前の欄で Enter を押すと保存)
     ThemeEditor(EditorAction),
-    /// アプリの実行ファイルを選ぶ窓を出し(いくつも選べる)，path の一覧に表の下で選んでいる動作で足す
+    /// アプリの実行ファイルを選ぶウィンドウを出し(いくつも選べる)，path の一覧に表の下で選んでいる動作で足す
     ChooseApp {
         path: &'static str,
     },
@@ -122,7 +122,7 @@ pub enum Event {
         word: String,
         chip: Element,
     },
-    /// 色を選ぶ窓を出す(path の値を変える．current は今の色)
+    /// 色を選ぶウィンドウを出す(path の値を変える．current は今の色)
     ChooseColor {
         path: &'static str,
         current: String,
@@ -232,7 +232,7 @@ pub enum DictionaryAction {
     SetField(String),
     /// 使う場面(always・apps・context)を変える
     SetCondition(&'static str),
-    /// アプリの実行ファイルを選ぶ窓を出して，選んだアプリに足す
+    /// アプリの実行ファイルを選ぶウィンドウを出して，選んだアプリに足す
     ChooseApps,
     /// 選んだ実行ファイル(場所)を選んだアプリに足す
     AddApps(Vec<String>),
@@ -1038,7 +1038,7 @@ impl RowState {
         })
     }
 
-    /// キーを選ぶメニューを添える欄(キー設定のキーの欄)の窓
+    /// キーを選ぶメニューを添える欄(キー設定のキーの欄)のウィンドウ
     fn key_window(&self) -> Option<Window> {
         let field = self.row.control.list_buttons()?.key_menu?;
         self.edit(Part::Field(field))
@@ -1823,7 +1823,7 @@ impl RowState {
         }
     }
 
-    /// 打つ欄の窓
+    /// 打つ欄のウィンドウ
     fn edit(&self, part: Part) -> Option<Window> {
         match part {
             Part::Field(index) => match self.inputs.get(index) {
@@ -1891,7 +1891,7 @@ impl RowState {
             EntryPart::RemoveApp(app) => DictionaryAction::RemoveApp(app),
             EntryPart::Reimport => DictionaryAction::Reimport,
             EntryPart::Remove => DictionaryAction::Remove,
-            // 打つ欄は窓が受け取り，使う場面の欄はドロップダウンで選ぶ(choose)
+            // 打つ欄はウィンドウが受け取り，使う場面の欄はドロップダウンで選ぶ(choose)
             EntryPart::Name | EntryPart::Field | EntryPart::Condition => return None,
         };
         event(action, Some(index))
@@ -1948,7 +1948,7 @@ pub struct PageView {
     titled: bool,
 }
 
-/// 描くときに窓から渡すもの
+/// 描くときにウィンドウから渡すもの
 pub struct Frame<'a> {
     pub theme: &'a Theme,
     pub now: f64,
@@ -1959,7 +1959,7 @@ pub struct Frame<'a> {
     pub pressed: Option<Element>,
     /// 開いているドロップダウン
     pub open: Option<Element>,
-    /// フォーカスのある打つ欄の窓
+    /// フォーカスのある打つ欄のウィンドウ
     pub focused_edit: Option<Window>,
     /// 標準の EDIT を描けないとき(見本の書き出し)は，欄の文字を自分で描く
     pub draw_fields: bool,
@@ -2087,7 +2087,7 @@ impl PageView {
         self.preview_size = size;
     }
 
-    /// 標準の EDIT の窓を隠して pool に返す(次のページで使い回す)
+    /// 標準の EDIT のウィンドウを隠して pool に返す(次のページで使い回す)
     /// バージョンの行に，更新の進み具合(None ならバージョン)を出す
     pub fn set_version_status(&mut self, status: Option<String>) {
         for row in &mut self.rows {
@@ -2107,7 +2107,7 @@ impl PageView {
         }
     }
 
-    /// 標準の EDIT の窓
+    /// 標準の EDIT のウィンドウ
     pub fn windows(&self) -> Vec<Window> {
         self.rows.iter().flat_map(RowState::windows).collect()
     }
@@ -2486,7 +2486,7 @@ impl PageView {
         self.layout.height
     }
 
-    /// 打つ欄を置く．origin はページの左上の窓の中の位置(DIP)，scroll は送った量．hidden なら隠す(ページの入りの動きのあいだ)．
+    /// 打つ欄を置く．origin はページの左上のウィンドウの中の位置(DIP)，scroll は送った量．hidden なら隠す(ページの入りの動きのあいだ)．
     /// ページの上の端より上へ送った欄も隠す
     pub fn place_fields(
         &self,
@@ -2518,7 +2518,7 @@ impl PageView {
                 let line = size::BODY_LINE_HEIGHT;
                 let x = origin.0 + rect.x + size::FIELD_PADDING_X;
                 let y = origin.1 + rect.y - scroll + (rect.height - line) / 2.0;
-                // 欄は窓なので，描いた絵のようにページの枠で切れない．上に留めた題の帯(band の上端より上)や，
+                // 欄はウィンドウなので，描いた絵のようにページの枠で切れない．上に留めた題の帯(band の上端より上)や，
                 // 下に留めたボタンの帯(band の下端より下．カスタムテーマの編集の画面)へ出たら隠す
                 if y < origin.1 + band.0 || y + line > origin.1 + band.1 {
                     ffi::show(window, false);
@@ -2739,7 +2739,7 @@ impl PageView {
         }
     }
 
-    /// 打つ欄の窓
+    /// 打つ欄のウィンドウ
     pub fn edit(&self, element: Element) -> Option<Window> {
         self.rows.get(element.row)?.edit(element.part)
     }
@@ -2832,7 +2832,7 @@ impl PageView {
         i32::try_from(id).unwrap_or(i32::MAX)
     }
 
-    /// 窓から打つ欄を引く
+    /// ウィンドウから打つ欄を引く
     pub fn element_of(&self, window: Window) -> Option<Element> {
         self.rows.iter().enumerate().find_map(|(index, row)| {
             row.parts()
@@ -3333,7 +3333,7 @@ impl PageView {
             // 選んだキー・修飾キーを，記録したときと同じ書き方でキーの欄に入れる(macOS の KeyField の menu)
             (_, Part::KeyMenu) => {
                 let choice = row.key_choices().get(index)?.clone();
-                // ファンクションキーの項目は一覧を出し直す(窓が opens_key_functions を見て開く)
+                // ファンクションキーの項目は一覧を出し直す(ウィンドウが opens_key_functions を見て開く)
                 row.key_functions = choice == crate::keys::KeyChoice::FunctionKeys;
                 let window = row.key_window()?;
                 if let Some(notation) = crate::keys::chosen(&ffi::window_text(window), &choice) {
@@ -3580,7 +3580,7 @@ impl PageView {
 
     /// 書き方のチップ(並びの item 番目．None ならキーボードで選んでいるチップ)を，書き方を入れる欄の入力位置に入れる．
     /// 打ちかけの書き方は置き換える．欄の取り消し(Ctrl+Z)で戻せる．入れた欄を返す(欄の変化は呼ぶ側で映す．
-    /// 窓の処理の中で書き換えるので，欄の知らせ(EN_CHANGE)は届かない)
+    /// ウィンドウの処理の中で書き換えるので，欄の知らせ(EN_CHANGE)は届かない)
     pub fn insert_template(&mut self, row_index: usize, item: Option<usize>) -> Option<Window> {
         let row = self.rows.get(row_index)?;
         let target = row.row.control.template_target()?;
@@ -4342,7 +4342,7 @@ impl PageView {
             TextStyle::Body
         };
         if card.label.width > 0.0 && card.label.height > 0.0 {
-            // 名前が収まらなければ折り返す(狭い窓で名前を消さない)
+            // 名前が収まらなければ折り返す(狭いウィンドウで名前を消さない)
             let layout = if card.label.height > size::BODY_LINE_HEIGHT {
                 TextLayout::WRAP
             } else {
@@ -6399,7 +6399,7 @@ fn shown_value<'a>(
     }
 }
 
-/// 名前の右の値の置き方．右の端にそろえ，狭い窓で名前の下に置いたときは左に寄せる
+/// 名前の右の値の置き方．右の端にそろえ，狭いウィンドウで名前の下に置いたときは左に寄せる
 fn value_layout(card: &layout::CardLayout) -> TextLayout {
     if card.control.y >= card.label.max_y() {
         TextLayout::LINE
@@ -6564,7 +6564,7 @@ fn state_filter(index: usize) -> Option<&'static str> {
         .map(|(_, label)| *label)
 }
 
-/// 置くときに文字を測る口(layout::Metrics)．DirectWrite で測り，謝辞のカードは中身から高さを決める
+/// 置くときに文字を測るインターフェース(layout::Metrics)．DirectWrite で測り，謝辞のカードは中身から高さを決める
 /// 書き方のチップの置き場所を DirectWrite で測る．チップの書き方と値は注記と同じ大きさ(コードは等幅)，切り替えは本文
 struct TemplateMeasure<'a>(&'a dyn paint::Measure);
 

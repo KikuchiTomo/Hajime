@@ -95,7 +95,7 @@ fn footer(list: &CandidateList) -> Footer {
     Footer {
         hints,
         note: list.note.clone(),
-        // まだ選んでいない(入力中の候補の窓で選び始める前の)ときは，何番目かを出さない
+        // まだ選んでいない(入力中の候補のウィンドウで選び始める前の)ときは，何番目かを出さない
         position: if list.position == 0 {
             String::new()
         } else {
@@ -133,7 +133,7 @@ fn column_count(list: &CandidateList) -> usize {
 }
 
 /// index 番目の候補に振る番号(1 から)．表では選んでいる候補の列(字種の行にいるときは先頭の列)にだけ振る．
-/// 番号を振らない窓(選び始める前の入力中の候補の窓)なら None．core の CandidatePanel.number(ofEntry:) と同じ決まり
+/// 番号を振らないウィンドウ(選び始める前の入力中の候補のウィンドウ)なら None．core の CandidatePanel.number(ofEntry:) と同じ決まり
 fn entry_number(list: &CandidateList, index: usize) -> Option<usize> {
     if !list.shows_numbers.unwrap_or(true) {
         return None;
@@ -149,7 +149,7 @@ fn entry_number(list: &CandidateList, index: usize) -> Option<usize> {
 }
 
 /// index 番目の候補の番号の列に出す番号と，番号キーで選べるか．
-/// 番号の列を取る窓では，選べない番号(表のほかの列，選び始める前の入力中の候補の窓)も薄く出し，列を空に見せない
+/// 番号の列を取るウィンドウでは，選べない番号(表のほかの列，選び始める前の入力中の候補のウィンドウ)も薄く出し，列を空に見せない
 fn shown_number(list: &CandidateList, index: usize) -> (usize, bool) {
     match entry_number(list, index) {
         Some(number) => (number, true),
@@ -171,16 +171,16 @@ pub fn candidate_list(list: &CandidateList, look: &Look, measure: &dyn Measure) 
     let padding = candidate::PADDING_X;
     let footer = footer(list);
 
-    // 候補の右に出す設定の語の意味は，窓の外の吹き出し(bubble)に出す．窓の中に出すのは候補の下に出す設定だけ
+    // 候補の右に出す設定の語の意味は，ウィンドウの外の吹き出し(bubble)に出す．ウィンドウの中に出すのは候補の下に出す設定だけ
     let outer = (metrics.layout.edge + metrics.layout.padding) * 2.0 + metrics.layout.shadow;
 
-    // 表に広げたときは列の幅をそろえ，窓が表の幅の上限に収まるよう列を狭める(収まらない候補は末尾を省く)
+    // 表に広げたときは列の幅をそろえ，ウィンドウが表の幅の上限に収まるよう列を狭める(収まらない候補は末尾を省く)
     let grid = column_length(list);
     let columns = column_count(list) as f32;
     let cell_limit = grid.map(|_| {
         ((candidate::GRID_MAX_WIDTH - outer - column_gutter() * (columns - 1.0)) / columns).floor()
     });
-    // 長い文の候補は，窓の幅の上限に収まるよう省く．ほかの候補と違うところの少し手前から見せる
+    // 長い文の候補は，ウィンドウの幅の上限に収まるよう省く．ほかの候補と違うところの少し手前から見せる
     // (頭が同じ文が並ぶので，末尾を省くと見分けられない．macOS の CandidateView と同じ)
     let text_limit = cell_limit.unwrap_or(candidate::MAX_WIDTH - outer)
         - metrics.lead
@@ -265,7 +265,7 @@ pub fn candidate_list(list: &CandidateList, look: &Look, measure: &dyn Measure) 
     // 候補を縦に並べる行の数．表なら 1 列の候補の数(最後のページで候補が少なければその数)
     let rows = grid.map_or(list.entries.len(), |length| list.entries.len().min(length));
     let limit = candidate::MAX_WIDTH.max(candidate::MIN_WIDTH);
-    // 候補の下の語の意味は窓の中身の幅いっぱいにし，その幅で折り返す
+    // 候補の下の語の意味はウィンドウの中身の幅いっぱいにし，その幅で折り返す
     let below = (list.meaning_placement == Some(MeaningPlacement::Below))
         .then_some(list.homophone.as_ref())
         .flatten();
@@ -387,7 +387,7 @@ fn draw_list(
     for separator in &cells.separators {
         painter.rect(*separator, theme.line);
     }
-    // 行ごとの文字の範囲(番号から文字の終わりまで)と右に寄せたタグの範囲．吹き出しを窓の中に置くときに使う
+    // 行ごとの文字の範囲(番号から文字の終わりまで)と右に寄せたタグの範囲．吹き出しをウィンドウの中に置くときに使う
     let mut contents: Vec<(Frame, Option<Frame>)> = Vec::with_capacity(list.entries.len());
     for (index, entry) in list.entries.iter().enumerate() {
         let row = cells.rows[index];
@@ -440,7 +440,7 @@ fn draw_list(
             theme.text_muted
         }
         .faded(opacity);
-        // 表では選んでいる列の番号だけを番号キーで選べる．ほかの列と，選び始める前の入力中の候補の窓の番号は薄く出し，
+        // 表では選んでいる列の番号だけを番号キーで選べる．ほかの列と，選び始める前の入力中の候補のウィンドウの番号は薄く出し，
         // どの列も番号の列から始まるように見せる(列を移っても，選び始めても文字は動かない)
         let (number, selectable) = shown_number(list, index);
         let number = number.to_string();
@@ -550,7 +550,7 @@ fn draw_list(
     }
     painter.keep_clear.extend(layout.header);
     painter.keep_clear.extend(layout.card);
-    // 窓の中に置くときは，行の背景ではなく文字とタグの範囲を避ける
+    // ウィンドウの中に置くときは，行の背景ではなく文字とタグの範囲を避ける
     let mut inside = selected
         .and_then(|index| contents.get(index as usize))
         .map(|(content, _)| super::bubble::Inside {
@@ -1031,7 +1031,7 @@ mod tests {
                 .sum();
             assert!(shown < 600, "{name}: {shown}");
             assert!(texts.iter().any(|text| text.starts_with('+')));
-            // 長い候補は省き，カードを含めて窓の幅の上限に収める
+            // 長い候補は省き，カードを含めてウィンドウの幅の上限に収める
             assert!(texts
                 .iter()
                 .any(|text| text.starts_with('長') && text.ends_with('…')));
@@ -1064,7 +1064,7 @@ mod tests {
                 meaning.y > last.max_y() && meaning.max_y() < footer.y,
                 "{name}"
             );
-            // 窓の幅はカードの幅に合わせて広げる
+            // ウィンドウの幅はカードの幅に合わせて広げる
             assert!(scene.width >= card_size::LIST_WIDTH);
             let plain = candidate_list(&list(Some(0)), &look, &Fixed);
             assert!(scene.height > plain.height, "{name}");
@@ -1126,7 +1126,7 @@ mod tests {
             let texts = texts_of(&scene);
             assert!(texts.contains(&"変換".to_string()));
             assert!(!texts.contains(&"文字種".to_string()));
-            // 番号は選べる窓より薄く出す(番号の列を空に見せない)
+            // 番号は選べるウィンドウより薄く出す(番号の列を空に見せない)
             let numbered_scene = candidate_list(&list(Some(0)), &look, &Fixed);
             let number_color = |scene: &Scene| {
                 scene.draws.iter().find_map(|draw| match draw {
@@ -1217,7 +1217,7 @@ mod tests {
             assert!(title.x >= icon.max_x());
             assert!(title.x > text_frame(&scene, "変換").unwrap().x);
             assert!(texts(&scene).contains(&(strings::COMMAND.into(), theme.selection)));
-            // アイコンの幅だけ窓を広げる
+            // アイコンの幅だけウィンドウを広げる
             assert!(scene.width > plain.width);
         }
     }

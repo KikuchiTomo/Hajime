@@ -52,7 +52,7 @@ enum TextFitting {
         return "…" + String(characters[low...])
     }
 
-    /// 幅に収まるよう頭を「…」で省く(終わりの側を見せる)．入力中の読みの窓で，打ったばかりの字を見せるのに使う．
+    /// 幅に収まるよう頭を「…」で省く(終わりの側を見せる)．入力中の読みのウィンドウで，打ったばかりの字を見せるのに使う．
     /// 「…」と終わりの 1 字も入らなければ空にする
     static func truncatedHead(_ text: String, attributes: [NSAttributedString.Key: Any], width: CGFloat) -> String {
         guard text.size(withAttributes: attributes).width > width else { return text }

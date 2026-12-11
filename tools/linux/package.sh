@@ -81,7 +81,7 @@ layout() {
   # アプリの一覧から設定の画面を開けるようにする
   install -D -m 644 "$packaging/hajime-ime-settings.desktop" "$tree/usr/share/applications/hajime-ime-settings.desktop"
   # ログインのたびにエンジンを起動しておき(最初のキーでモデルを読み込むのを待たせない)，初期設定が済んでいなければウィザードを出す
-  # (Windows の HKLM の Run と同じ役．ADR 0015)．エンジンはもう動いていればすぐ終わり，ウィザードは済んでいれば窓を出さずに終わる
+  # (Windows の HKLM の Run と同じ役．ADR 0015)．エンジンはもう動いていればすぐ終わり，ウィザードは済んでいればウィンドウを出さずに終わる
   install -D -m 644 "$packaging/hajime-ime-engine.desktop" "$tree/etc/xdg/autostart/hajime-ime-engine.desktop"
   install -D -m 644 "$packaging/hajime-ime-setup.desktop" "$tree/etc/xdg/autostart/hajime-ime-setup.desktop"
   for size in 48 128 256; do

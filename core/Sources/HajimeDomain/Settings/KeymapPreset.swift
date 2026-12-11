@@ -84,7 +84,7 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
     /// 入力中の Shift+Space と，変換中の Shift+↑ で連想変換(R-18)．
     /// 変換中の F6〜F8 は選んでいる文節だけの字種(F9・F10 は全文)，Esc は直前の変更の取り消し(続けて押すと全文を読みに戻す)，
     /// Backspace は全文を読みに戻し，Delete は読みに戻して末尾から打ち続ける．
-    /// 変換中の ⌃⌫ で候補を学習から消し，入力中の ⌃⌫ で予測の窓の語句を予測に表示しない(Windows 風・Mac 風・ATOK 風は Ctrl+Delete)．
+    /// 変換中の ⌃⌫ で候補を学習から消し，入力中の ⌃⌫ で予測のウィンドウの語句を予測に表示しない(Windows 風・Mac 風・ATOK 風は Ctrl+Delete)．
     /// 予測を確定した直後の Backspace で補う前の読みに戻す(Windows 風・ATOK 風は確定の取り消しの Ctrl+Backspace で戻す)．
     /// 確定した直後の ⌃⌫ で確定する前の変換に戻す(ひな形すべて．確定した直後の変換のキーも同じ)．
     /// 変換中の ⌥↓ で候補を表に広げる(Windows 風・Mac 風・ATOK 風は Tab．標準の Tab は文節の移動)

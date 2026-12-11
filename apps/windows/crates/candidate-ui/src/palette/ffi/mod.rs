@@ -1,9 +1,9 @@
 #![allow(unsafe_code)]
 
-//! パレットの窓を出し入れし，押した対象をエンジンに送る(macOS の PaletteController)．窓はプロセスで 1 つだけ使い回す．
-//! 窓は開いたときの入力位置の近くに置き，開いているあいだは動かさない(マス目の位置を覚えて選べるように)
+//! パレットのウィンドウを出し入れし，押した対象をエンジンに送る(macOS の PaletteController)．ウィンドウはプロセスで 1 つだけ使い回す．
+//! ウィンドウは開いたときの入力位置の近くに置き，開いているあいだは動かさない(マス目の位置を覚えて選べるように)
 
-// 窓だけを OS ごとに差し替える(Windows は Direct2D の窓，Linux は GTK の窓)．出し入れ・動き・押した対象の扱いは OS によらない
+// ウィンドウだけを OS ごとに差し替える(Windows は Direct2D のウィンドウ，Linux は GTK のウィンドウ)．出し入れ・動き・押した対象の扱いは OS によらない
 #[cfg(target_os = "linux")]
 #[path = "linux_window.rs"]
 mod window;
@@ -30,16 +30,16 @@ use window::{Event, Window};
 struct Shown {
     panel: PalettePanel,
     layout: Layout,
-    /// 窓の全体(角丸のテーマは影の余白を含む)
+    /// ウィンドウの全体(角丸のテーマは影の余白を含む)
     scene: Scene,
     measure: std::rc::Rc<TextMeasure>,
     /// 動きの 1 コマごとに中身を作り直すために覚えておく
     theme: ResolvedTheme,
-    /// 窓の左上と大きさ(画面のピクセル)
+    /// ウィンドウの左上と大きさ(画面のピクセル)
     placement: (i32, i32, i32, i32),
 }
 
-/// パレットの窓の状態．候補ウィンドウのプロセスの窓のスレッドだけで触る
+/// パレットのウィンドウの状態．候補ウィンドウのプロセスのウィンドウのスレッドだけで触る
 struct Controller {
     window: Window,
     renderer: Renderer,
@@ -49,7 +49,7 @@ struct Controller {
     origin: Option<(i32, i32)>,
     /// ポインタを置いているマス(行と列)．ほかのマスに移ったときだけエンジンに知らせる
     hovered: Option<(u32, u32)>,
-    /// 最後に知ったポインタの位置(窓の中の DIP)．窓を出し直したときに OS が送る，動いていない WM_MOUSEMOVE を除く
+    /// 最後に知ったポインタの位置(ウィンドウの中の DIP)．ウィンドウを出し直したときに OS が送る，動いていない WM_MOUSEMOVE を除く
     /// (キーで開いたパレットの下にたまたまポインタがあっても，選んでいる文字を変えない)
     pointer: Option<(f32, f32)>,
     wheel: Wheel,
@@ -128,7 +128,7 @@ impl Controller {
         };
         let layout = Layout::new(&panel, theme, &measure);
         let look = Look::new(theme, font_size);
-        // 窓の大きさと位置を決めるための，止まっている中身(描くのは frame で動きの途中の形にしてから)
+        // ウィンドウの大きさと位置を決めるための，止まっている中身(描くのは frame で動きの途中の形にしてから)
         let scene = surround(
             scene::palette(
                 &panel,
@@ -218,7 +218,7 @@ impl Controller {
         self.announcer.reset();
     }
 
-    /// now の時点の動きの途中の形で中身を作り直して描く．開くあいだは窓を少し下から上げながら濃くする．
+    /// now の時点の動きの途中の形で中身を作り直して描く．開くあいだはウィンドウを少し下から上げながら濃くする．
     /// 動いているあいだは次のコマを描く時計を動かし，止まったら時計を止める
     fn frame(&mut self, now: Instant) {
         let Some(shown) = self.shown.as_mut() else {
@@ -312,7 +312,7 @@ impl Controller {
         }
     }
 
-    /// 窓の中の (x, y)(DIP)の対象．影の余白を除いた本体の座標にして調べる
+    /// ウィンドウの中の (x, y)(DIP)の対象．影の余白を除いた本体の座標にして調べる
     fn target_at(&self, x: f32, y: f32, hovering: bool) -> Option<PaletteTarget> {
         let shown = self.shown.as_ref()?;
         let body = shown.scene.body;
@@ -332,7 +332,7 @@ impl Controller {
     }
 }
 
-/// 窓の全体を opacity の濃さにした中身(開く動き)．色の絵文字も同じ濃さにするため，全体をまとまり(Draw::Group)にする
+/// ウィンドウの全体を opacity の濃さにした中身(開く動き)．色の絵文字も同じ濃さにするため，全体をまとまり(Draw::Group)にする
 fn faded(scene: Scene, opacity: f32) -> Scene {
     let whole = crate::geometry::Frame::new(0.0, 0.0, scene.width, scene.height);
     Scene {

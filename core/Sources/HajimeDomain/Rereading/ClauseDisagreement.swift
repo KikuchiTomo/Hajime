@@ -1,14 +1,18 @@
-/// 同じ読みを変換する変換器(読み手)の種類
+/// 同じ読みを変換する変換器の種類
 public enum RereadingReader: String, Sendable, CaseIterable {
     /// 古典的な変換と文字 n-gram の並べ直し
     case classic
+    /// 合議の相手のモデル
+    case otherModel
+    /// 合議が第 1 候補を入れ替える前の，Zenzai の第 1 候補
+    case replacedMain
 }
 
-/// 見えている文(主の文)と，ほかの読み手が出した文を文節ごとに比べ，食い違う文節(割れ)を求める．
+/// 見えている文と，ほかの変換器が出した文を文節ごとに比べ，食い違う文節(割れ)を求める．
 ///
-/// 境目は主の文の文節にそろえる．表記の違いだけの差(NotationEquivalence)は割れに数えない
+/// 境目は見えている文の文節にそろえる．表記の違いだけの差(NotationEquivalence)は割れに数えない
 public enum ClauseDisagreement {
-    /// 主の文の文節．start と count は読みの中の位置と長さ
+    /// 見えている文の文節．start と count は読みの中の位置と長さ
     public struct Clause: Sendable, Equatable {
         public var start: Int
         public var count: Int
@@ -21,14 +25,17 @@ public enum ClauseDisagreement {
         }
     }
 
-    /// 読み手 1 つの結果．words は読み全体を覆う語の並び
+    /// 変換器 1 つの結果．words は読み全体を覆う語の並び
     public struct Vote: Sendable, Equatable {
         public var reader: RereadingReader
         public var words: [Candidate.Word]
+        /// 合議の点数の差(相手のモデルの文 − 比べた第 1 候補．FusionOutcome の margin)．合議の結果だけが持つ
+        public var fusionMargin: Double?
 
-        public init(reader: RereadingReader, words: [Candidate.Word]) {
+        public init(reader: RereadingReader, words: [Candidate.Word], fusionMargin: Double? = nil) {
             self.reader = reader
             self.words = words
+            self.fusionMargin = fusionMargin
         }
     }
 
@@ -36,15 +43,18 @@ public enum ClauseDisagreement {
     public struct Alternative: Sendable, Equatable {
         /// 文節全体の別の表記
         public var text: String
-        /// この表記を出した読み手
+        /// この表記を出した変換器
         public var readers: [RereadingReader]
         /// 検証木の点数の差(見えている表記 − この表記)．小さいほど別の表記が有力．採点していなければ nil
         public var scoreGap: Double?
+        /// 合議の点数の差(相手のモデルの文 − 比べた第 1 候補)．大きいほど相手のモデルの文が有力．合議の結果が出した表記だけが持つ
+        public var fusionMargin: Double?
 
-        public init(text: String, readers: [RereadingReader], scoreGap: Double? = nil) {
+        public init(text: String, readers: [RereadingReader], scoreGap: Double? = nil, fusionMargin: Double? = nil) {
             self.text = text
             self.readers = readers
             self.scoreGap = scoreGap
+            self.fusionMargin = fusionMargin
         }
     }
 
@@ -66,7 +76,7 @@ public enum ClauseDisagreement {
 
     /// 比べられずに落とした数
     public struct Dropped: Sendable, Equatable {
-        /// 読み手の語が文節の境目をまたいでいて比べられず，隣の文節とつなぐと表記が違っていた所
+        /// 変換器の語が文節の境目をまたいでいて比べられず，隣の文節とつなぐと表記が違っていた所
         public var misaligned: Int
         /// 英数字を含むので比べなかった文節のうち，表記が違っていたもの
         public var alphanumeric: Int
@@ -82,8 +92,10 @@ public enum ClauseDisagreement {
 
     /// 割れを見せるかを決める値
     public struct Thresholds: Sendable, Equatable {
-        /// 検証木の点数の差がこれ以下の候補だけを見せる
+        /// 古典的な変換だけが出した候補は，検証木の点数の差がこれ以下のときだけ見せる
         public var scoreMargin: Double
+        /// 相手のモデルだけが出した候補は，合議の点数の差がこの値の符号を変えたもの以上のときだけ見せる
+        public var fusionMargin: Double
         /// 見せる割れの数の上限
         public var tagLimit: Int
         /// 割れ 1 つに添える候補の数の上限
@@ -91,8 +103,9 @@ public enum ClauseDisagreement {
         /// 割れた文節が文節の数のこの割合を超えたら，1 つも見せない
         public var ratioLimit: Double
 
-        public init(scoreMargin: Double, tagLimit: Int, alternativeLimit: Int, ratioLimit: Double) {
+        public init(scoreMargin: Double, fusionMargin: Double, tagLimit: Int, alternativeLimit: Int, ratioLimit: Double) {
             self.scoreMargin = scoreMargin
+            self.fusionMargin = fusionMargin
             self.tagLimit = tagLimit
             self.alternativeLimit = alternativeLimit
             self.ratioLimit = ratioLimit
@@ -121,8 +134,9 @@ public enum ClauseDisagreement {
                     dropped.alphanumeric += 1
                 } else if let known = alternatives[index]?.firstIndex(where: { $0.text == text }) {
                     alternatives[index]?[known].readers.append(vote.reader)
+                    if let margin = vote.fusionMargin { alternatives[index]?[known].fusionMargin = margin }
                 } else {
-                    alternatives[index, default: []].append(Alternative(text: text, readers: [vote.reader]))
+                    alternatives[index, default: []].append(Alternative(text: text, readers: [vote.reader], fusionMargin: vote.fusionMargin))
                 }
             }
             dropped.misaligned += differingRuns(unaligned, clauses: clauses, sentence: sentence, reading: reading)
@@ -135,22 +149,50 @@ public enum ClauseDisagreement {
         return (marks, dropped)
     }
 
-    /// 点数と上限で絞る．返す順は文の頭から
+    /// 点数と上限で絞る．返す順は文の頭から．見せる条件は，別の表記を出した変換器の種類で決める．
+    /// - 合議が第 1 候補を入れ替える前の表記: 必ず見せる
+    /// - 相手のモデルと古典的な変換が同じ表記: 下の 2 つの条件のどちらかを 2 倍にゆるめて満たす
+    /// - 相手のモデルだけ: 合議の点数の差 ≥ −fusionMargin
+    /// - 古典的な変換だけ: 検証木の点数の差 ≤ scoreMargin
+    /// 点数が無い条件は満たさないものとする．上限を超えたら上の行の順に選び，同じ行なら点数の差が小さいほうを選ぶ
     public static func gated(_ marks: [Mark], clauseCount: Int, thresholds: Thresholds) -> [Mark] {
         guard Double(marks.count) <= Double(clauseCount) * thresholds.ratioLimit else { return [] }
-        let passed = marks.compactMap { mark -> (mark: Mark, gap: Double)? in
+        let passed = marks.compactMap { mark -> (mark: Mark, rank: Int, gap: Double)? in
+            // 並びは保ったまま，合議の結果が出した表記を先にする
+            let ranked = mark.alternatives.compactMap { alternative in rank(alternative, thresholds).map { (alternative, $0.rank, $0.gap) } }
+            let ordered = ranked.filter { $0.1 < classicRank } + ranked.filter { $0.1 == classicRank }
+            guard let first = ordered.first, let best = ranked.min(by: { ($0.1, $0.2) < ($1.1, $1.2) }) else { return nil }
             var result = mark
-            result.alternatives = Array(mark.alternatives.filter { ($0.scoreGap ?? .infinity) <= thresholds.scoreMargin }
-                .prefix(thresholds.alternativeLimit))
-            guard let first = result.alternatives.first, let gap = result.alternatives.compactMap(\.scoreGap).min() else { return nil }
-            result.differingRange = NotationEquivalence.differingRanges(mark.clause.text, first.text).first
-            return (result, gap)
+            result.alternatives = Array(ordered.map(\.0).prefix(thresholds.alternativeLimit))
+            result.differingRange = NotationEquivalence.differingRanges(mark.clause.text, first.0.text).first
+            return (result, best.1, best.2)
         }
-        return passed.enumerated().sorted { ($0.element.gap, $0.offset) < ($1.element.gap, $1.offset) }
+        return passed.enumerated().sorted { ($0.element.rank, $0.element.gap, $0.offset) < ($1.element.rank, $1.element.gap, $1.offset) }
             .prefix(thresholds.tagLimit).map(\.element.mark).sorted { $0.clauseIndex < $1.clauseIndex }
     }
 
-    /// 切り出せなかった文節の続きごとに，隣の文節とつないで切り出し，主の文と表記が違う続きの数を返す(落とした割れの数)
+    /// 古典的な変換だけが出した候補の順位(rank の戻り値)．合議の結果が出した候補はこれより小さい
+    private static let classicRank = 3
+
+    /// 候補を見せるなら，選ぶ順位(小さいほど先)と点数の差(小さいほど別の表記が有力)．見せないなら nil
+    private static func rank(_ alternative: Alternative, _ thresholds: Thresholds) -> (rank: Int, gap: Double)? {
+        if alternative.readers.contains(.replacedMain) { return (0, 0) }
+        let fusionGap = alternative.fusionMargin.map { -$0 }
+        let scoreGap = alternative.scoreGap
+        switch (alternative.readers.contains(.otherModel), alternative.readers.contains(.classic)) {
+        case (true, true):
+            let passes = (fusionGap ?? .infinity) <= 2 * thresholds.fusionMargin || (scoreGap ?? .infinity) <= 2 * thresholds.scoreMargin
+            return passes ? (1, min(fusionGap ?? .infinity, scoreGap ?? .infinity)) : nil
+        case (true, false):
+            return fusionGap.flatMap { $0 <= thresholds.fusionMargin ? (2, $0) : nil }
+        case (false, true):
+            return scoreGap.flatMap { $0 <= thresholds.scoreMargin ? (classicRank, $0) : nil }
+        case (false, false):
+            return nil
+        }
+    }
+
+    /// 切り出せなかった文節の続きごとに，隣の文節とつないで切り出し，見えている文と表記が違う続きの数を返す(落とした割れの数)
     private static func differingRuns(_ indices: [Int], clauses: [Clause], sentence: Candidate, reading: String) -> Int {
         var count = 0
         var position = 0

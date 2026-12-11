@@ -40,7 +40,7 @@ pub(crate) struct Painter<'a> {
     pub hits: Vec<super::Hit>,
     /// 語の意味の吹き出しに覆わせない範囲
     pub keep_clear: Vec<Frame>,
-    /// 語の意味の吹き出しを窓の中の行の文字のすぐ右に置くときの範囲(一覧だけ)
+    /// 語の意味の吹き出しをウィンドウの中の行の文字のすぐ右に置くときの範囲(一覧だけ)
     pub inside: Option<super::bubble::Inside>,
     /// 案内を押し続けているあいだだけ出すときの，押している修飾キーと案内の濃さ．None ならいつも出す
     pub hold: Option<(super::Held, f32)>,
@@ -163,7 +163,7 @@ impl<'a> Painter<'a> {
 
     // MARK: - 枠
 
-    /// 窓の枠．角丸のテーマは角丸の枠線と面(すりガラスの背景なら面を塗らない)，platinum と desk はベベル
+    /// ウィンドウの枠．角丸のテーマは角丸の枠線と面(すりガラスの背景なら面を塗らない)，platinum と desk はベベル
     pub fn panel(&mut self, body: Frame) {
         if self.theme.is_rounded() {
             if self.theme.backdrop {
@@ -633,7 +633,7 @@ impl<'a> Painter<'a> {
     }
 
     /// 案内のキーキャップを並べた幅(説明を除く)
-    /// キーキャップだけ(説明なし)の幅．予測の窓の確定のキーに使う
+    /// キーキャップだけ(説明なし)の幅．予測のウィンドウの確定のキーに使う
     pub fn keys_width(&self, keys: &str) -> f32 {
         self.keycaps_width(keys)
     }

@@ -3,7 +3,7 @@ import HajimeApplication
 import HajimeDomain
 import SwiftUI
 
-/// 絵文字と記号のパレット(R-26)．使うか・開くキー・入れたあとの動き・使った文字の記録と，窓の見た目(列数・行数・マスの大きさ・
+/// 絵文字と記号のパレット(R-26)．使うか・開くキー・入れたあとの動き・使った文字の記録と，ウィンドウの見た目(列数・行数・マスの大きさ・
 /// 説明と説明に出す項目・よく使う文字の行数)を決める．見た目はテーマに合わせた見本をその場で描く
 struct PalettePage: View {
     @ObservedObject var model: SettingsModel

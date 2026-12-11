@@ -112,6 +112,30 @@ public enum KeyEditSearch {
         return variants
     }
 
+    /// corrected が，typed の「nn + 母音・y」(ん+あ行・や行)を，「nnn + 母音・y」(ん+な行．kannei → kannnei)か
+    /// 「n + 母音・y」(な行．minna → mina)に読み替えているか．
+    /// 「nn」は必ず「ん」で，あとの母音はそのまま読むので，この読み替えは打ち間違いの見直しでも自動では直さず，示すだけにする(ReadingCorrectionRule)．
+    /// n 1 つを 3 つにする直し(konitiha → konnnitiha)と，「nn」のあとの字だけの直し(honno → honwo)は「nn」を読み替えていないので当たらない
+    public static func rereadsNasal(typed: String, corrected: String) -> Bool {
+        /// n がちょうど length 個続いたあとに母音か y が来るところの数
+        func count(_ keys: String, length: Int) -> Int {
+            let characters = Array(keys)
+            var found = 0
+            var run = 0
+            for character in characters {
+                if character == "n" {
+                    run += 1
+                    continue
+                }
+                if run == length, vowels.contains(character) || character == "y" { found += 1 }
+                run = 0
+            }
+            return found
+        }
+        return count(corrected, length: 2) < count(typed, length: 2)
+            && (count(corrected, length: 3) > count(typed, length: 3) || count(corrected, length: 1) > count(typed, length: 1))
+    }
+
     /// 1 か所の打ち間違いをすべて試して，訂正の候補にする．2 段で絞る:
     /// 1. 変わったところの前後の変換のもっともらしさ(localGain)から手間を引いた値で，上位 limit 件に絞る(速い)
     /// 2. 絞った候補と打ったままの並びを，文脈を見る言語モデル(languageModel)で採点する(遅いので件数を絞ってから)

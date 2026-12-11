@@ -64,7 +64,7 @@ struct MeaningCardLayoutTests {
         let layout = Self.place(placement: .init(left: 4, headerMidY: 8))
         #expect(layout.bookIcon.x == 4)
         #expect(layout.columns.textX == 4 + Self.metrics.markerWidth + Self.metrics.markerGap)
-        // 区切りの線は場所の幅いっぱい(窓のほかの区切りの線と端をそろえる)
+        // 区切りの線は場所の幅いっぱい(ウィンドウのほかの区切りの線と端をそろえる)
         #expect(layout.separator?.x == 0)
         #expect(layout.separator?.maxX == layout.width)
     }

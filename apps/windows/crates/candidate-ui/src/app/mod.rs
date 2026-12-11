@@ -1,6 +1,6 @@
 #![allow(unsafe_code)]
 
-// OS の窓と描く層は OS ごとのモジュール(Windows は Direct2D と Win32，Linux は cairo と GTK 3)に置き，同じ名前と同じ関数で差し替える．
+// OS のウィンドウと描く層は OS ごとのモジュール(Windows は Direct2D と Win32，Linux は cairo と GTK 3)に置き，同じ名前と同じ関数で差し替える．
 // このモジュールに書く，候補の指示の扱い・配置・アニメーションは OS によらない
 #[cfg(all(test, windows))]
 mod bench;
@@ -85,31 +85,31 @@ enum Fade {
 
 struct App {
     renderer: Renderer,
-    /// 背景を色で塗る窓と，すりガラスの背景の窓(OS が影を付ける)
+    /// 背景を色で塗るウィンドウと，すりガラスの背景のウィンドウ(OS が影を付ける)
     plain: Window,
     glass: Window,
-    /// 続く語句の予測の窓(色で塗る窓とすりガラスの窓)．候補の窓とは別に，組み立て中の文字の右に出す．押しても受けない
+    /// 続く語句の予測のウィンドウ(色で塗るウィンドウとすりガラスのウィンドウ)．候補のウィンドウとは別に，組み立て中の文字の右に出す．押しても受けない
     prediction_plain: Window,
     prediction_glass: Window,
-    /// 出している予測．候補の窓を消しても消さず，showPrediction で出し入れする
+    /// 出している予測．候補のウィンドウを消しても消さず，showPrediction で出し入れする
     prediction: Option<ipc::Prediction>,
-    /// 予測の窓を置く基準(組み立て中の文字全体の位置)
+    /// 予測のウィンドウを置く基準(組み立て中の文字全体の位置)
     prediction_anchor: Option<Rect>,
     prediction_on_glass: bool,
     prediction_scene: Option<Scene>,
     /// 予測が変わった(次に描いたときに読み上げる)
     prediction_changed: bool,
-    /// 入力中の読みの窓(R-31．色で塗る窓とすりガラスの窓)．組み立て中の文字の行の上に，ほかの窓に重ねずに出す．押しても受けない
+    /// 入力中の読みのウィンドウ(R-31．色で塗るウィンドウとすりガラスのウィンドウ)．組み立て中の文字の行の上に，ほかのウィンドウに重ねずに出す．押しても受けない
     reading_plain: Window,
     reading_glass: Window,
-    /// 出している読み．候補の窓を消しても消さず，showReading で出し入れする
+    /// 出している読み．候補のウィンドウを消しても消さず，showReading で出し入れする
     reading: Option<String>,
-    /// 読みの窓を置く基準(組み立て中の文字全体の位置)
+    /// 読みのウィンドウを置く基準(組み立て中の文字全体の位置)
     reading_anchor: Option<Rect>,
     reading_on_glass: bool,
-    /// 読みの窓に出している場面．消している途中(濃さを薄くしているあいだ)は，消す前の場面を持つ
+    /// 読みのウィンドウに出している場面．消している途中(濃さを薄くしているあいだ)は，消す前の場面を持つ
     reading_scene: Option<Scene>,
-    /// 読みの窓の濃さと，出す・消す途中の動き
+    /// 読みのウィンドウの濃さと，出す・消す途中の動き
     reading_opacity: f32,
     reading_fade: Option<motion::Fade>,
     backdrop: bool,
@@ -117,15 +117,15 @@ struct App {
     presentation: Presentation,
     content: Content,
     anchor: Option<Rect>,
-    /// 描いている窓が glass か
+    /// 描いているウィンドウが glass か
     on_glass: bool,
-    /// 押した候補をエンジンに知らせる口．初めて押したときにつなぐ
+    /// 押した候補をエンジンに知らせる接続．初めて押したときにつなぐ
     engine: Option<link::EngineClient>,
     /// エンジンに最後に知らせた，分岐図の候補と先の枝を左へ出しているか(BranchLayout)
     reported_mirrored: bool,
     /// 押し続けて出すキーの案内と，修飾キーを読む時計が動いているか
     hint_hold: hold::HintHold,
-    /// 分岐図で同じ文節を選んでいるあいだの，窓の位置と幅
+    /// 分岐図で同じ文節を選んでいるあいだの，ウィンドウの位置と幅
     steady: steady::Steady,
     hold_polling: bool,
     /// 前のコマで案内を濃くしている途中だったか
@@ -136,9 +136,9 @@ struct App {
     opacity: f32,
     fade: Fade,
     announcer: Announcer,
-    /// 出している窓の大きさ(影の分を含む)と，大きさが変わる途中の動き
+    /// 出しているウィンドウの大きさ(影の分を含む)と，大きさが変わる途中の動き
     shown_size: Option<(f32, f32)>,
-    /// 候補の窓に最後に描いた場面と濃さと拡大率．同じものを描き直さない(描くたびに画面が差し替わり，ちらつくため)．
+    /// 候補のウィンドウに最後に描いた場面と濃さと拡大率．同じものを描き直さない(描くたびに画面が差し替わり，ちらつくため)．
     /// 拡大率の違う画面へ移ったときは同じ場面でも描き直す
     drawn: Option<(Scene, f32, f32)>,
     /// 語の意味の吹き出しに最後に描いた場面と濃さと拡大率
@@ -150,12 +150,12 @@ struct App {
     crossfade: Option<(Scene, Instant)>,
     /// 選んでいるものが同じまま中身が変わった(次の refresh で重ねて変える)
     arrived: bool,
-    /// 語の意味の吹き出しの窓(候補の窓の横に出す．背景は自分で塗り，押しても受けない)
+    /// 語の意味の吹き出しのウィンドウ(候補のウィンドウの横に出す．背景は自分で塗り，押しても受けない)
     bubble: Window,
     bubble_scene: Option<Scene>,
     /// 吹き出しの本体を置いた位置(論理ピクセル)と，選んでいる候補が変わって付いて動いている途中の動き
     bubble_at: Option<(f32, f32)>,
-    /// 吹き出しを置いたときの候補の窓の本体の左上(画面のピクセル)と拡大率．窓を置き直したかを見分ける
+    /// 吹き出しを置いたときの候補のウィンドウの本体の左上(画面のピクセル)と拡大率．ウィンドウを置き直したかを見分ける
     bubble_anchor: Option<(i32, i32, f32)>,
     bubble_glide: Option<motion::Resize>,
     /// 読んだ OS の外観とアニメーション効果の設定
@@ -174,7 +174,7 @@ pub fn run() {
     let Some(_instance) = window::single_instance() else {
         return;
     };
-    // Linux は窓を作る前に GTK を使えるようにする(X11 の画面が無ければ終わる)
+    // Linux はウィンドウを作る前に GTK を使えるようにする(X11 の画面が無ければ終わる)
     #[cfg(target_os = "linux")]
     if !window::start() {
         return;
@@ -201,7 +201,7 @@ pub fn run() {
     else {
         return;
     };
-    // 予測の窓・吹き出し・読みの窓を押した位置を，候補の窓を押したものと取り違えないよう，押しても受けない
+    // 予測のウィンドウ・吹き出し・読みのウィンドウを押した位置を，候補のウィンドウを押したものと取り違えないよう，押しても受けない
     prediction_plain.pass_clicks_through();
     prediction_glass.pass_clicks_through();
     bubble.pass_clicks_through();
@@ -295,12 +295,12 @@ fn read_commands(inbox: &Inbox, notifier: &window::Notifier) {
                 queue.push_back(UiCommand::Hide);
                 // パレットを出したセッションはもう無く，閉じる指示も届かないので消す
                 queue.push_back(UiCommand::HidePalette);
-                // エンジンが切れたら予測も消す(予測の窓は Hide では消えない)
+                // エンジンが切れたら予測も消す(予測のウィンドウは Hide では消えない)
                 queue.push_back(UiCommand::ShowPrediction {
                     prediction: None,
                     anchor: None,
                 });
-                // 読みの窓も Hide では消えない
+                // 読みのウィンドウも Hide では消えない
                 queue.push_back(UiCommand::ShowReading {
                     reading: None,
                     anchor: None,
@@ -349,7 +349,7 @@ fn on_timer(timer: Timer) {
 }
 
 impl App {
-    /// 候補の窓を押した．押した候補をエンジンに知らせ，エンジンは入力先のセッションの次の wake でキーで選んだのと同じに処理する
+    /// 候補のウィンドウを押した．押した候補をエンジンに知らせ，エンジンは入力先のセッションの次の wake でキーで選んだのと同じに処理する
     fn click(&mut self, x: i32, y: i32) {
         let Some(scene) = &self.scene else { return };
         let scale = self.window().scale();
@@ -397,12 +397,12 @@ impl App {
         if changed {
             self.refresh();
         }
-        // 起こしのたびに，出している窓を最前面に付け直す(あとから出た別のアプリの最前面の窓の下にもぐらないように)．
+        // 起こしのたびに，出しているウィンドウを最前面に付け直す(あとから出た別のアプリの最前面のウィンドウの下にもぐらないように)．
         // 位置・大きさ・中身は変えず，描き直さない
         self.raise_windows();
     }
 
-    /// 出している窓を最前面に付け直す．候補の窓・予測の窓・吹き出し・読みの窓の順(吹き出しを候補の窓の上に)
+    /// 出しているウィンドウを最前面に付け直す．候補のウィンドウ・予測のウィンドウ・吹き出し・読みのウィンドウの順(吹き出しを候補のウィンドウの上に)
     fn raise_windows(&self) {
         self.window().raise();
         self.prediction_window().raise();
@@ -411,7 +411,7 @@ impl App {
     }
 
     /// OS の外観(ライト・ダーク・アクセントカラー・ハイコントラスト)が変わった．次のキーを待たずに今の外観で描き直す．
-    /// 窓ごとに同じ知らせが届くので，同じ世代では 1 回だけ描き直す(同じ場面は描かないので，重ねて呼んでもちらつかない)
+    /// ウィンドウごとに同じ知らせが届くので，同じ世代では 1 回だけ描き直す(同じ場面は描かないので，重ねて呼んでもちらつかない)
     fn settings_changed(&mut self) {
         let generation = system::settings_generation();
         if generation == self.settings_generation {
@@ -459,7 +459,7 @@ impl App {
                     self.hint_hold.other_key();
                 }
                 self.arrived = false;
-                // 同じ文節を選んでいるあいだは，候補を移っても窓の位置を取り替えない
+                // 同じ文節を選んでいるあいだは，候補を移ってもウィンドウの位置を取り替えない
                 self.steady.show(&map);
                 self.content = Content::BranchMap(Box::new(map));
                 self.anchor = anchor
@@ -502,7 +502,7 @@ impl App {
                 recognition_delay_milliseconds,
                 recognition_timeout_milliseconds,
             } => {
-                // 手書きの窓はすりガラスにしない(書く欄の背景が透けないように)．枠は OS のライトとダークに合わせる
+                // 手書きのウィンドウはすりガラスにしない(書く欄の背景が透けないように)．枠は OS のライトとダークに合わせる
                 let look = self.system.look(false);
                 let theme = ResolvedTheme::resolve(
                     &self.presentation.theme,
@@ -519,7 +519,7 @@ impl App {
             }
             UiCommand::HideHandwriting => crate::handwriting::ffi::hide(),
             UiCommand::ShowPalette { panel, anchor } => {
-                // パレット(R-26)は別の窓に出す(候補・案内・モード表示に置き換わらないように)．すりガラスにはしない
+                // パレット(R-26)は別のウィンドウに出す(候補・案内・モード表示に置き換わらないように)．すりガラスにはしない
                 let theme = ResolvedTheme::resolve(
                     &self.presentation.theme,
                     self.presentation.custom_theme.as_ref(),
@@ -532,13 +532,13 @@ impl App {
                 anchor,
                 composition,
             } => {
-                // 予測の窓は組み立て中の文字全体の右に，読みの窓は上に置く．全体の位置を知らせない DLL では候補の窓と同じ基準にする
+                // 予測のウィンドウは組み立て中の文字全体の右に，読みのウィンドウは上に置く．全体の位置を知らせない DLL では候補のウィンドウと同じ基準にする
                 let composition = composition.unwrap_or_else(|| anchor.clone());
                 self.reading_anchor = Some(composition.clone());
                 self.prediction_anchor = Some(composition);
                 self.anchor = Some(self.steady.anchor(anchor));
             }
-            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置の窓)の中身を，代わりに読み上げる
+            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置のウィンドウ)の中身を，代わりに読み上げる
             UiCommand::Announce { text } => {
                 if system::screen_reader() {
                     self.window().announce(&text);
@@ -634,7 +634,7 @@ impl App {
         }
     }
 
-    /// 窓の大きさの動きと重ね変わりの 1 コマ．どちらも終わったら時計を止める
+    /// ウィンドウの大きさの動きと重ね変わりの 1 コマ．どちらも終わったら時計を止める
     fn step_motion(&mut self) {
         if self.resize.is_none() && self.crossfade.is_none() && self.bubble_glide.is_none() {
             self.window().stop_timer(Timer::Motion);
@@ -643,7 +643,7 @@ impl App {
         self.refresh();
     }
 
-    /// 窓の大きさの動き．出ている窓の大きさが変わったら，前の大きさ(動いている途中ならその大きさ)から新しい大きさへ動かす．
+    /// ウィンドウの大きさの動き．出ているウィンドウの大きさが変わったら，前の大きさ(動いている途中ならその大きさ)から新しい大きさへ動かす．
     /// 返すのは今描く大きさ(動いていなければ None)
     fn moving_size(&mut self, natural: (f32, f32), now: Instant) -> Option<(f32, f32)> {
         let animates = self.scene.is_some() && !self.system.reduce_motion();
@@ -724,8 +724,8 @@ impl App {
         }
     }
 
-    /// 読みの窓を出し始める(appearing)・消し始める．今の濃さから動かす(出している途中で消すときも飛ばない)．
-    /// アニメーション効果がオフなら，すぐ切り替える．時計は色で塗る候補の窓に持たせる(隠れていても動く)
+    /// 読みのウィンドウを出し始める(appearing)・消し始める．今の濃さから動かす(出している途中で消すときも飛ばない)．
+    /// アニメーション効果がオフなら，すぐ切り替える．時計は色で塗る候補のウィンドウに持たせる(隠れていても動く)
     fn start_reading_fade(&mut self, appearing: bool) {
         let to = if appearing { 1.0 } else { 0.0 };
         if self.system.reduce_motion() {
@@ -734,7 +734,7 @@ impl App {
             self.plain.stop_timer(Timer::Reading);
             return;
         }
-        // 隠れている窓を出すときは，透明から始める
+        // 隠れているウィンドウを出すときは，透明から始める
         let from = if self.reading_scene.is_some() {
             self.reading_opacity
         } else {
@@ -749,7 +749,7 @@ impl App {
         self.plain.start_timer(Timer::Reading, FRAME_MILLISECONDS);
     }
 
-    /// 読みの窓の濃さの 1 コマ．終わったら時計を止め，消し終えたら窓を隠す
+    /// 読みのウィンドウの濃さの 1 コマ．終わったら時計を止め，消し終えたらウィンドウを隠す
     fn step_reading(&mut self) {
         let Some(fade) = self.reading_fade else {
             self.plain.stop_timer(Timer::Reading);
@@ -792,7 +792,7 @@ impl App {
         self.plain.stop_timer(Timer::Reading);
     }
 
-    /// 読みの窓を描き直す．候補の窓・予測の窓・吹き出しを置いたあとに呼び，組み立て中の文字の行の上の，それらに重ならない所に置く
+    /// 読みのウィンドウを描き直す．候補のウィンドウ・予測のウィンドウ・吹き出しを置いたあとに呼び，組み立て中の文字の行の上の，それらに重ならない所に置く
     /// (上がふさがっていれば下など．どこにも置けなければ出さない)．消している途中は，消す前の場面を薄くしていく．
     /// 読み上げはしない(打つたびに変わるので)
     fn refresh_reading(
@@ -839,7 +839,7 @@ impl App {
             let _ = window.draw(&self.renderer, &scene, measure, opacity);
             self.reading_scene = Some(scene);
         } else {
-            // 置く所が無い．次に置けるようになったら(窓が動いたら)出す
+            // 置く所が無い．次に置けるようになったら(ウィンドウが動いたら)出す
             self.reading_scene = None;
         }
     }
@@ -852,7 +852,7 @@ impl App {
         }
     }
 
-    /// 予測の窓を描き直す．候補の窓とは別の窓で，組み立て中の文字の右に置く(候補の窓の出し入れとは関わらない)
+    /// 予測のウィンドウを描き直す．候補のウィンドウとは別のウィンドウで，組み立て中の文字の右に置く(候補のウィンドウの出し入れとは関わらない)
     fn refresh_prediction(
         &mut self,
         theme: &ResolvedTheme,
@@ -871,7 +871,7 @@ impl App {
             self.prediction_window().hide();
             self.prediction_on_glass = theme.backdrop;
         }
-        // 候補の窓を置いている側．その側へは，予測の窓を行と候補の窓のあいだまでしか出さない
+        // 候補のウィンドウを置いている側．その側へは，予測のウィンドウを行と候補のウィンドウのあいだまでしか出さない
         let candidates_above = self.window().is_placed_above();
         match (&scene, self.prediction_anchor.clone()) {
             (Some(scene), Some(anchor)) => {
@@ -918,8 +918,8 @@ impl App {
         }
     }
 
-    /// 語の意味の吹き出しを，候補の窓の横に出す・動かす・隠す．window は候補の窓の場面(影を足す前)．
-    /// 吹き出しは自分で背景を塗る窓なので，すりガラスの背景を使わない見た目(backdrop なし)で描く
+    /// 語の意味の吹き出しを，候補のウィンドウの横に出す・動かす・隠す．window は候補のウィンドウの場面(影を足す前)．
+    /// 吹き出しは自分で背景を塗るウィンドウなので，すりガラスの背景を使わない見た目(backdrop なし)で描く
     fn refresh_bubble(&mut self, window: Option<&Scene>, font_size: f32, now: Instant) {
         let shown = match (&self.content, window) {
             (Content::Candidates(list), Some(window)) => scene::bubble::for_list(list, window),
@@ -957,12 +957,12 @@ impl App {
         };
         let anchor = dips(&body);
         let screen = dips(&work);
-        // 候補の窓の場面の座標(本体が原点)を，画面の論理ピクセルに直す
+        // 候補のウィンドウの場面の座標(本体が原点)を，画面の論理ピクセルに直す
         let on_screen = |frame: &scene::Frame| frame.offset(anchor.x, anchor.y);
         let mut keep_clear: Vec<scene::Frame> = window
             .map(|window| window.keep_clear.iter().map(on_screen).collect())
             .unwrap_or_default();
-        // 窓の中の行の文字のすぐ右に置くとき(一覧だけ)は，行の背景ではなく文字とタグの範囲を避ける
+        // ウィンドウの中の行の文字のすぐ右に置くとき(一覧だけ)は，行の背景ではなく文字とタグの範囲を避ける
         let mut inside = window
             .and_then(|window| window.inside.as_ref())
             .map(|inside| inside.offset(anchor.x, anchor.y));
@@ -991,7 +991,7 @@ impl App {
         );
         let drawn = scene::bubble::bubble_scene(&bubble, &placement, &style, &measure);
         // 選んでいる候補が変わったら付いて動く(視覚効果を減らす設定ならすぐ移す)．
-        // 候補の窓を置き直したときは，前の場所から滑らせずに窓に付けてすぐ移す
+        // 候補のウィンドウを置き直したときは，前の場所から滑らせずにウィンドウに付けてすぐ移す
         let target = (placement.window.x, placement.window.y);
         let anchor_now = (body.left, body.top, scale);
         let window_moved = self.bubble_anchor.is_some_and(|shown| shown != anchor_now);
@@ -1027,7 +1027,7 @@ impl App {
         };
         self.bubble_at = Some(target);
         self.bubble.set_chrome(false, look.dark, theme.frame);
-        // 位置と大きさは候補の窓の拡大率で決める(吹き出しの窓は隠れているあいだ前の画面の拡大率のままのことがある)
+        // 位置と大きさは候補のウィンドウの拡大率で決める(吹き出しのウィンドウは隠れているあいだ前の画面の拡大率のままのことがある)
         self.bubble.place_at(
             (x * scale).round() as i32,
             (y * scale).round() as i32,
@@ -1035,7 +1035,7 @@ impl App {
             scale,
         );
         let opacity = self.opacity;
-        // 吹き出しの窓は置いたあとの画面の拡大率で描く
+        // 吹き出しのウィンドウは置いたあとの画面の拡大率で描く
         let bubble_scale = self.bubble.scale();
         if self.bubble_drawn.as_ref() != Some(&(drawn.clone(), opacity, bubble_scale)) {
             let painted = self.bubble.draw(&self.renderer, &drawn, &measure, opacity);
@@ -1071,7 +1071,7 @@ impl App {
         style.rest_opacity = self.rest_opacity;
         (style.held, style.hint_opacity) = self.hint_hold.shown(Instant::now());
         style.pixel_scale = self.window().scale();
-        // 分岐図で同じ文節を選んでいるあいだは，窓の幅を広げるだけで狭めない
+        // 分岐図で同じ文節を選んでいるあいだは，ウィンドウの幅を広げるだけで狭めない
         style.min_width = self.steady.min_width();
         let build = |content: &Content, style: &Look| match content {
             Content::Hidden => None,
@@ -1081,13 +1081,13 @@ impl App {
             Content::Mode(label) => Some(scene::mode(label, style, &measure)),
         };
         let mut scene = build(&self.content, &style);
-        // 候補の窓は，大きさが変わるときに枠線を滑らかに動かす(背景と枠線は途中の大きさで描き，中身は新しい配置のまま)
+        // 候補のウィンドウは，大きさが変わるときに枠線を滑らかに動かす(背景と枠線は途中の大きさで描き，中身は新しい配置のまま)
         let now = Instant::now();
         let is_list = matches!(self.content, Content::Candidates(_) | Content::BranchMap(_));
         // 打っているあいだの候補(どれも選んでいない一覧)は打つたびに中身が変わるので，枠線を動かさずにすぐ変える(macOS と同じ)
         let typing =
             matches!(&self.content, Content::Candidates(list) if list.selected_entry.is_none());
-        // 分岐図は，窓の大きさと中身をその瞬間に替える(動いているあいだは候補を読めないため．macOS #566 と同じ)
+        // 分岐図は，ウィンドウの大きさと中身をその瞬間に替える(動いているあいだは候補を読めないため．macOS #566 と同じ)
         let instant = typing || matches!(self.content, Content::BranchMap(_));
         let natural = scene.as_ref().map(|scene| (scene.width, scene.height));
         if let (Content::BranchMap(_), Some((width, _))) = (&self.content, natural) {
@@ -1135,7 +1135,7 @@ impl App {
         }
         let on_glass = theme.backdrop;
         if on_glass != self.on_glass {
-            // 窓を替える．動いている時計も移す
+            // ウィンドウを替える．動いている時計も移す
             self.window().hide();
             self.drawn = None;
             self.window().stop_timer(Timer::Fade);
@@ -1181,8 +1181,8 @@ impl App {
                         .then(|| (scene.clone(), opacity, scale));
                 }
                 self.refresh_bubble(bare.as_ref(), font_size, now);
-                // 候補の窓を置き直すと一番手前に来る．予測の窓と吹き出しを起こしのときと同じ順に付け直し，
-                // 吹き出しを候補の窓の上に戻す(同じ位置の吹き出しは置き直さないので，そのままだと候補の窓の後ろに隠れる)
+                // 候補のウィンドウを置き直すと一番手前に来る．予測のウィンドウと吹き出しを起こしのときと同じ順に付け直し，
+                // 吹き出しを候補のウィンドウの上に戻す(同じ位置の吹き出しは置き直さないので，そのままだと候補のウィンドウの後ろに隠れる)
                 if placed {
                     self.prediction_window().raise();
                     self.bubble.raise();

@@ -21,7 +21,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# Linux の窓と描く層(GTK 3・cairo・pango)
+# Linux のウィンドウと描く層(GTK 3・cairo・pango)
 linux-ui = { path = "../linux-ui" }
 
 [target.'cfg(windows)'.dependencies]

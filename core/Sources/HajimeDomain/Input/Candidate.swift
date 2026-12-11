@@ -24,7 +24,7 @@ public enum CandidateOrigin: Sendable, Equatable {
     /// 連想変換の一覧から選んだ語(R-18)．学習には使わない
     case association
     /// 読みで呼び出すコマンド(LauncherCommand の id と種類)．選んで確定すると文字を入れずにコマンドを動かす．第 1 候補にはしない．
-    /// 種類は候補の窓でアイコンを描き分けるのに使う
+    /// 種類は候補のウィンドウでアイコンを描き分けるのに使う
     case command(id: String, kind: LauncherCommand.Kind)
 }
 
@@ -101,7 +101,7 @@ public struct Candidate: Sendable, Equatable {
     /// 語句全体の読み(ひらがな)．続く語句の予測(KanaKanjiConverting.predictions)で，エンジンが読みを教えるときだけ入る．
     /// 予測を選んで読みを補うのに使う(打った読みより長い)．無ければ nil
     public var reading: String?
-    /// ユーザー辞書の語に利用者が付けたコメント．候補の窓で語の横に出し，押すとコメントを入れる．無ければ nil
+    /// ユーザー辞書の語に利用者が付けたコメント．候補のウィンドウで語の横に出し，押すとコメントを入れる．無ければ nil
     public var comment: String?
 
     public init(text: String, readingCount: Int, origin: CandidateOrigin, score: Double = 0, trailingWord: TrailingWord? = nil, words: [Word] = []) {

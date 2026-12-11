@@ -2,10 +2,10 @@ import AppKit
 import HajimeApplication
 import HajimeDomain
 
-/// 語の意味の吹き出し(R-08)を出し入れする．候補の窓の子の窓にし，候補の窓の外に出す．
+/// 語の意味の吹き出し(R-08)を出し入れする．候補のウィンドウの子のウィンドウにし，候補のウィンドウの外に出す．
 ///
-/// - 候補の窓の右に出し，画面の右の端に入らなければ左に出す．三角は選んでいる候補の行の縦の真ん中を指す(core の MeaningBubbleLayout)
-/// - 背景・枠線・角の丸み・影は候補の窓と同じ(角丸のテーマはすりガラスの背景を吹き出しの形に切り抜き，窓の影を付ける)
+/// - 候補のウィンドウの右に出し，画面の右の端に入らなければ左に出す．三角は選んでいる候補の行の縦の真ん中を指す(core の MeaningBubbleLayout)
+/// - 背景・枠線・角の丸み・影は候補のウィンドウと同じ(角丸のテーマはすりガラスの背景を吹き出しの形に切り抜き，ウィンドウの影を付ける)
 /// - 選んでいる候補が変わったら付いて動く．「視差効果を減らす」が有効ならすぐ移す
 /// - フォーカスを取らず，マウスは通す(押しても受けない)
 @MainActor
@@ -19,11 +19,11 @@ final class MeaningBubbleController {
         window = FloatingPanel.make(contentView: view)
     }
 
-    /// 出している吹き出しの長方形(画面の座標)．出していなければ nil．読みの窓を重ねずに置くのに使う
+    /// 出している吹き出しの長方形(画面の座標)．出していなければ nil．読みのウィンドウを重ねずに置くのに使う
     var frame: NSRect? { window.isVisible ? window.frame : nil }
 
     /// note を，選んでいる候補の行 row のすぐ横(行の右の端から inline)に出し，三角で行の縦の真ん中を指す．
-    /// 候補の窓 anchor の空いている所に重ねてよいが，obstacles(ほかの候補・幹の文節・足元の案内・入力中の文字)は覆わない．
+    /// 候補のウィンドウ anchor の空いている所に重ねてよいが，obstacles(ほかの候補・幹の文節・足元の案内・入力中の文字)は覆わない．
     /// 座標はどれも画面の座標．others は同音語のタグに出す語，screen は画面の使える範囲
     func show(_ note: HomophoneNote, others: [String], theme: ResolvedTheme, row: NSRect, anchor: NSRect, obstacles: [NSRect], screen: NSRect,
               parent: NSWindow) {
@@ -137,7 +137,7 @@ final class MeaningBubbleView: NSView {
         return path
     }
 
-    /// すりガラスの背景を吹き出しの形に切り抜く形(大きさ size の窓)
+    /// すりガラスの背景を吹き出しの形に切り抜く形(大きさ size のウィンドウ)
     func mask(size: NSSize) -> NSImage {
         NSImage(size: size, flipped: true) { [weak self] _ in
             NSColor.black.setFill()

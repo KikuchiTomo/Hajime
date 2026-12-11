@@ -410,7 +410,7 @@ pub enum Face {
     Switch,
 }
 
-/// 文字を測る口(設定の画面は DirectWrite で測る)．チップも切り替えも 1 行
+/// 文字を測るインターフェース(設定の画面は DirectWrite で測る)．チップも切り替えも 1 行
 pub trait Measure {
     /// 1 行にしたときの幅
     fn width(&self, text: &str, face: Face) -> f32;
