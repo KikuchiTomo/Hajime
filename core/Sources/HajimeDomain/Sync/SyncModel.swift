@@ -34,7 +34,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
              "misreadings", "prefersKatakana", "showsVariantRow", "showsKeyHints", "showsReadingWindow", "alwaysShowsBranchHints", "showsFewerItems", "branchSegmentsPerGroup", "branchWindowWidth", "branchStartsOnTrunk", "numberKeySelection", "dateConversion", "symbolConversion", "emojiConversion", "emojiWordConversion", "emojiCandidatePosition", "emojiCandidateCount", "showsEmojiNames", "latexConversion",
              "numberFormConversion", "numberFormGrouped", "numberFormCircled", "numberFormParenthesized", "numberFormKanji", "numberFormRoman", "learning",
              "association", "associationLimit", "showsAssociationHint", "handShiftCorrection", "looseReadings", "phoneticSpelling", "dynamicDictionary",
-             "conversionMacros", "macroSkipsSameReading", "zenzaiModel", "englishTermCandidates", "englishWordCandidates", "contextualSegmentCandidates", "listSegmentAlternatives", "candidateReranking",
+             "conversionMacros", "macroSkipsSameReading", "zenzaiModel", "englishTermCandidates", "englishWordCandidates", "commonEnglishWordPosition", "otherEnglishWordPosition", "otherEnglishWordMinimumLength", "contextualSegmentCandidates", "listSegmentAlternatives", "candidateReranking",
              "jinenModel"]
         case .correction: ["correction", "wordLanguage"]
         case .symbols: ["symbolRules", "macros", "palette", "paletteClosesAfterInsert", "paletteRecordsHistory"]
