@@ -36,6 +36,14 @@ struct EnglishWordPositionTests {
         #expect(invalid.otherEnglishWordPosition == DefaultSettings.otherEnglishWordPosition)
     }
 
+    @Test("R-02: 「表示しない」を表す値は変えない(設定のファイルに書いてある値の意味が変わるため)．選べる位置とは重ならない")
+    func hiddenValueIsFixed() {
+        #expect(DefaultSettings.hiddenEnglishWordPosition == 10)
+        #expect(!DefaultSettings.englishWordPositionRange.contains(DefaultSettings.hiddenEnglishWordPosition))
+        #expect(DefaultSettings.otherEnglishWordPositionRange.upperBound == DefaultSettings.hiddenEnglishWordPosition)
+        #expect(DefaultSettings.otherEnglishWordPositionRange.lowerBound == DefaultSettings.englishWordPositionRange.lowerBound)
+    }
+
     @Test("R-02: 範囲の上の端は「表示しない」．書き出して読み直しても変わらない")
     func hiddenRoundTrips() throws {
         var settings = Settings()

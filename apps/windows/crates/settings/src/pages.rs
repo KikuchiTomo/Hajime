@@ -199,6 +199,10 @@ impl Page {
                 options::INPUT_STYLES[3].1,
                 extras::ENGLISH_TERMS_SECTION,
                 extras::ENGLISH_TERMS,
+                extras::ENGLISH_WORD_CANDIDATES,
+                extras::COMMON_ENGLISH_WORD_POSITION,
+                extras::OTHER_ENGLISH_WORD_POSITION,
+                extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
             ],
             Page::Symbols => vec![features::SEQUENCES, features::READINGS],
             Page::Palette => vec![
@@ -1996,7 +2000,7 @@ fn language() -> Vec<Section> {
                 )
                 .enabled_when(Condition::On("englishWordCandidates")),
             ],
-            footer: None,
+            footer: Some(extras::OTHER_ENGLISH_WORD_NOTE),
             footer_variants: &[],
         },
         Section {
