@@ -129,10 +129,10 @@ struct EnglishTermScenarioTests {
         #expect(off.spelling(of: "openai") == nil)
     }
 
-    private func correctingHarness(_ table: [String: [(text: String, readingCount: Int?)]] = [:]) -> Harness {
+    private func correctingHarness(_ table: [String: [(text: String, readingCount: Int?)]] = [:], adding added: [String] = []) -> Harness {
         var settings = DefaultSettings.settings
         settings.liveConversionSkipLength = 0
-        let terms = Self.bundled + ["ChatGPT", "Claude"]
+        let terms = Self.bundled + ["ChatGPT", "Claude"] + added
         return Harness(converter: FakeConverter(table), settings: settings,
                        wrap: { SupplementedConverter($0, settings: $1, calendar: FakeCalendar(), englishTerms: EnglishTerms(bundled: FakeEnglishTermProvider(terms), settings: $1)) },
                        wrapLexicon: { EnglishTermLexicon($0, terms: EnglishTerms(bundled: FakeEnglishTermProvider(terms), settings: $1)) })
@@ -154,5 +154,33 @@ struct EnglishTermScenarioTests {
         #expect(harness.marked.text == "ChatGPTを使う")
         harness.press(.enter)
         #expect(harness.committed == "ChatGPTを使う")
+    }
+
+    @Test("R-24: 小文字で書く開発の語(tmux，adb)は，ローマ字として読めない並びでも英単語にし，打ったままの書き方で確定する")
+    func developerTerms() {
+        let table: [String: [(text: String, readingCount: Int?)]] = [
+            "を": [("を", nil)], "で": [("で", nil)], "tmuxをつかう": [("tmuxを使う", nil)], "adbでつなぐ": [("adbでつなぐ", nil)],
+        ]
+        let word = correctingHarness(table, adding: ["tmux", "adb"])
+        word.type("tmux")
+        word.settle()
+        #expect(word.marked.text == "tmux")
+        word.press(.enter)
+        #expect(word.committed == "tmux")
+        let sentence = correctingHarness(table, adding: ["tmux", "adb"])
+        sentence.type("tmuxwotukau")
+        sentence.settle()
+        #expect(sentence.marked.text == "tmuxを使う")
+        sentence.press(.enter)
+        sentence.type("adbdetunagu")
+        sentence.settle()
+        sentence.press(.enter)
+        #expect(sentence.committed == "tmuxを使うadbでつなぐ")
+        // 辞書に無ければ，読みのまま(tむx)
+        let unknown = correctingHarness(table)
+        unknown.type("tmux")
+        unknown.settle()
+        unknown.press(.enter)
+        #expect(unknown.committed == "tむx")
     }
 }
