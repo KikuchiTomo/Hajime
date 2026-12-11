@@ -245,6 +245,20 @@ public enum DefaultSettings {
     /// 音の変わらない書き誤り(見ずらい → 見づらい)は，変換のもっともらしさの差がこれ以上なら「もしかして」と示す．
     /// かなの並びを見る言語モデルは書き分けの誤りを見分けにくく，辞書の語に切れるかどうかが決め手になるため
     public static let samePronunciationSuggestionGain = 6.0
+    /// 「nn」のあとの母音・y を な行に読み替えた読み(NasalRereading．konnichiha → こんにちは)を「もしかして」と示す境目．
+    /// 読み替えた読みの変換のもっともらしさが，打ったとおりの読みよりこれ以上高いときに示す．
+    /// 評価の文(core/Evaluation/nasal-suggestion.tsv)の差の分布で決めた．な行のつもりの語は差が 4 以上に集まり(こんいちは → こんにちは は 10.8)，
+    /// 打ったとおりが正しい語は 0 より下に集まる．どちらにも読める語(きんえん・きんねん は 2.2)には示さない値にした
+    public static let nasalRereadingSuggestionGain = 3.0
+    /// 読み替えた読みを Space の候補(文節の 2 番目)に入れる境目．候補の一覧は利用者が開くものなので，「もしかして」より低くする．
+    /// 打ったとおりが正しい行(てんい → てんに は 1.3)に余計な候補を入れない値にした
+    public static let nasalRereadingCandidateGain = 1.5
+    /// 1 つの入力で読み替えを試すところの数の上限(末尾から)．組み合わせをすべて変換するので抑える
+    public static let maximumNasalRereadingPositions = 3
+    /// 求めた読み替えを覚えておく数の上限(キーの並びの数)
+    public static let maximumRememberedNasalRereadings = 8
+    /// 読み替えを試す最短のキーの数(onna)．打ち間違いの見直し(minimumKeysForLiveCorrection)より短い語も試す
+    public static let minimumKeysForNasalRereading = 4
     /// 同じキーを続けて 2 回打ってしまった誤り(「koonnichiha」)を直す手間．近くのキーを余分に打った誤りの手間(3.0)より小さくする
     public static let repeatedKeyCost = 2.0
     /// 同じキーを続けて打った箇所のうち，1 回にして試す箇所の数の上限．1 か所ごとに Zenzai に問い合わせるので抑える

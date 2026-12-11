@@ -845,7 +845,13 @@ public final class InputSession {
         phase == .composing && (corrector.active == nil || corrector.yieldsToJapanese(in: composition))
             && !readingCorrector.isReviewed(composition)
             && (settings.current.typoCorrection == .standard || settings.current.misreadings)
-            && (composition.rawKeys?.count ?? 0) >= DefaultSettings.minimumKeysForLiveCorrection
+            && (composition.rawKeys?.count ?? 0) >= minimumKeysForReview
+    }
+
+    /// 打鍵が止まったときに見直す最短のキーの数．「nn」のあとに母音が続く読み(minna)は，な行への読み替えを示すので短くても見直す
+    private var minimumKeysForReview: Int {
+        composition.rawKeys.map(NasalRereading.isPossible(in:)) == true
+            ? DefaultSettings.minimumKeysForNasalRereading : DefaultSettings.minimumKeysForLiveCorrection
     }
 
     /// 見直すために，別のところで求める訂正のキーの並びと左の文脈．求めるものが無ければ nil
@@ -1755,11 +1761,6 @@ public final class InputSession {
             lattice = builder.splitting(lattice, at: forcedBoundaries, reading: composition.conversionReading)
             lattice.focusedIndex = lattice.initialFocus(focus)
         }
-        if let suggested = readingCorrector.suggestion, readingCorrector.typedComposition(from: composition) == nil {
-            // 「もしかして」と示しているときは，その文節だけ直せるよう，直した候補を該当の文節に入れる
-            lattice = builder.addingCorrection(lattice, correctedReading: suggested.conversionReading, reading: composition.conversionReading)
-            lattice.focusedIndex = lattice.initialFocus(focus)
-        }
         if let typed = readingCorrector.typedComposition(from: composition) {
             // 打ち間違いを直した文節は，自動のときいちばん先に選ぶ(confidenceGap を最小にしてある)
             lattice = builder.addingTyped(lattice, typedReading: typed.conversionReading, reading: composition.conversionReading)
@@ -1773,6 +1774,14 @@ public final class InputSession {
         if let romaji = composition.conversionReadingWithFrozenWordsAsKana {
             // 英単語にした語(「demo」)の文節に，ローマ字として読んだかな(でも)の候補を入れる
             lattice = builder.addingRomajiReading(lattice, romajiReading: romaji, reading: composition.conversionReading)
+            lattice.focusedIndex = lattice.initialFocus(focus)
+        }
+        if let suggested = readingCorrector.suggestion ?? readingCorrector.nasalAlternative(for: composition, makeComposition: newComposition),
+            readingCorrector.typedComposition(from: composition) == nil {
+            // 「もしかして」と示しているときは，その文節だけ直せるよう，直した候補を該当の文節に入れる．
+            // 英単語の候補を入れたあとに入れる(先に入れると，英単語の候補のために文節をまとめ直したときに消える)．
+            // 「nn」のあとの母音を な行に読み替えた読み(konnichiha → こんにちは)は，示していなくても入れる
+            lattice = builder.addingCorrection(lattice, correctedReading: suggested.conversionReading, reading: composition.conversionReading)
             lattice.focusedIndex = lattice.initialFocus(focus)
         }
         return lattice
@@ -2285,6 +2294,15 @@ public final class InputSession {
             let index = offset < DefaultSettings.typedAlternativeCount ? min(1 + offset, candidates.count) : candidates.count
             candidates.insert(candidate, at: index)
             annotations.insert(PanelBuilder.asTypedNote, at: index)
+        }
+        // 「nn」のあとの母音を な行に読み替えた読み(konnichiha → こんにちは)の文を，2 番目に「修正」の印を付けて並べる．
+        // 分岐図では該当の文節に入れる(initialLattice)．一覧でも選べるようにする．1 番目は打ったとおりの読みのまま
+        if corrector.active == nil, !readingCorrector.isApplied,
+           let reread = readingCorrector.nasalAlternative(for: composition, makeComposition: newComposition),
+           let text = bestWholeCandidate(for: reread.conversionReading)?.text, !candidates.contains(where: { $0.text == text }) {
+            let index = min(1, candidates.count)
+            candidates.insert(Candidate(text: text, readingCount: whole, origin: .correction), at: index)
+            annotations.insert(PanelBuilder.correctedNote, at: index)
         }
         // 読み全体が英語にも日本語にも読める語(「home」→ ほめ)を日本語として変換したときも，打ったままの英単語を選べるようにする．
         // 第 1 候補は変えず，日本語の上位の候補のあとに置く
