@@ -15,11 +15,16 @@ public struct LinkedDictionary: Sendable, Equatable, Codable, Hashable, Identifi
         self.isEnabled = isEnabled
     }
 
-    /// 保存したファイルから読んだ一覧を使える形にする．id かパスが空のもの，id かパスが重なるものを除き，上限の数までにする
+    /// リンクできる長さのパスか(DefaultSettings.maximumLinkedDictionaryPathBytes まで)
+    public static func isLinkable(path: String) -> Bool {
+        !path.isEmpty && path.utf8.count <= DefaultSettings.maximumLinkedDictionaryPathBytes
+    }
+
+    /// 保存したファイルから読んだ一覧を使える形にする．id が空のもの，パスが空か長すぎるもの，id かパスが重なるものを除き，上限の数までにする
     public static func sanitized(_ list: [LinkedDictionary]) -> [LinkedDictionary] {
         var ids = Set<String>()
         var paths = Set<String>()
-        let valid = list.filter { !$0.id.isEmpty && !$0.path.isEmpty && ids.insert($0.id).inserted && paths.insert($0.path).inserted }
+        let valid = list.filter { !$0.id.isEmpty && isLinkable(path: $0.path) && ids.insert($0.id).inserted && paths.insert($0.path).inserted }
         return Array(valid.prefix(DefaultSettings.maximumLinkedDictionaries))
     }
 }

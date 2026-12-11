@@ -634,6 +634,57 @@ extension WireSyncStatus: CustomStringConvertible, CustomDebugStringConvertible 
     public var debugDescription: String { description }
 }
 
+public enum WireLinkedDictionaryFailure: String, Sendable, Equatable, Codable, CaseIterable {
+    case invalidPath
+    case missing
+    case unreadable
+    case tooLarge
+    case tooManyEntries
+}
+
+extension WireLinkedDictionaryFailure: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireLinkedDictionaryFailure.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
+public enum WireLinkedDictionaryEditFailure: String, Sendable, Equatable, Codable, CaseIterable {
+    case invalidPath
+    case alreadyLinked
+    case tooMany
+    case unknownDictionary
+    case writeFailed
+}
+
+extension WireLinkedDictionaryEditFailure: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireLinkedDictionaryEditFailure.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
+public struct WireLinkedDictionaryInfo: Sendable, Equatable, Codable {
+    public var id: String
+    public var path: String
+    public var isEnabled: Bool
+    public var entryCount: UInt32
+    public var skippedLineCount: UInt32
+    public var lastReadAt: String?
+    public var failure: WireLinkedDictionaryFailure?
+
+    public init(id: String, path: String, isEnabled: Bool, entryCount: UInt32, skippedLineCount: UInt32, lastReadAt: String? = nil, failure: WireLinkedDictionaryFailure? = nil) {
+        self.id = id
+        self.path = path
+        self.isEnabled = isEnabled
+        self.entryCount = entryCount
+        self.skippedLineCount = skippedLineCount
+        self.lastReadAt = lastReadAt
+        self.failure = failure
+    }
+}
+
+extension WireLinkedDictionaryInfo: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireLinkedDictionaryInfo" }
+    public var debugDescription: String { description }
+}
+
 public enum WireImportKind: String, Sendable, Equatable, Codable, CaseIterable {
     case userDictionary
     case dictionary
@@ -995,6 +1046,11 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case setSyncScope(group: String, scope: String)
     case setSyncLocalField(field: String, isLocal: Bool)
     case syncNow
+    case readLinkedDictionaries
+    case addLinkedDictionary(path: String)
+    case removeLinkedDictionary(id: String)
+    case setLinkedDictionaryEnabled(id: String, enabled: Bool)
+    case reloadLinkedDictionaries
     case importDictionary(path: String, replacing: String?)
     case removeDictionary(id: String)
     case importAssociationDictionary(path: String, replacing: String?)
@@ -1036,7 +1092,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case announce(text: String)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, drawsWindow, session, input, context, mode, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, replacing, id, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entry, entries, mirrored
+        case type, protocolVersion, drawsWindow, session, input, context, mode, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, id, replacing, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entry, entries, mirrored
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1087,6 +1143,16 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .setSyncLocalField(field: container.decode(String.self, forKey: .field), isLocal: container.decode(Bool.self, forKey: .isLocal))
         case "syncNow":
             self = .syncNow
+        case "readLinkedDictionaries":
+            self = .readLinkedDictionaries
+        case "addLinkedDictionary":
+            self = try .addLinkedDictionary(path: container.decode(String.self, forKey: .path))
+        case "removeLinkedDictionary":
+            self = try .removeLinkedDictionary(id: container.decode(String.self, forKey: .id))
+        case "setLinkedDictionaryEnabled":
+            self = try .setLinkedDictionaryEnabled(id: container.decode(String.self, forKey: .id), enabled: container.decode(Bool.self, forKey: .enabled))
+        case "reloadLinkedDictionaries":
+            self = .reloadLinkedDictionaries
         case "importDictionary":
             self = try .importDictionary(path: container.decode(String.self, forKey: .path), replacing: container.decodeIfPresent(String.self, forKey: .replacing))
         case "removeDictionary":
@@ -1249,6 +1315,20 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode(isLocal, forKey: .isLocal)
         case .syncNow:
             try container.encode("syncNow", forKey: .type)
+        case .readLinkedDictionaries:
+            try container.encode("readLinkedDictionaries", forKey: .type)
+        case .addLinkedDictionary(let path):
+            try container.encode("addLinkedDictionary", forKey: .type)
+            try container.encode(path, forKey: .path)
+        case .removeLinkedDictionary(let id):
+            try container.encode("removeLinkedDictionary", forKey: .type)
+            try container.encode(id, forKey: .id)
+        case .setLinkedDictionaryEnabled(let id, let enabled):
+            try container.encode("setLinkedDictionaryEnabled", forKey: .type)
+            try container.encode(id, forKey: .id)
+            try container.encode(enabled, forKey: .enabled)
+        case .reloadLinkedDictionaries:
+            try container.encode("reloadLinkedDictionaries", forKey: .type)
         case .importDictionary(let path, let replacing):
             try container.encode("importDictionary", forKey: .type)
             try container.encode(path, forKey: .path)
@@ -1405,6 +1485,11 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .setSyncScope: "WireRequestBody.setSyncScope"
         case .setSyncLocalField: "WireRequestBody.setSyncLocalField"
         case .syncNow: "WireRequestBody.syncNow"
+        case .readLinkedDictionaries: "WireRequestBody.readLinkedDictionaries"
+        case .addLinkedDictionary: "WireRequestBody.addLinkedDictionary"
+        case .removeLinkedDictionary: "WireRequestBody.removeLinkedDictionary"
+        case .setLinkedDictionaryEnabled: "WireRequestBody.setLinkedDictionaryEnabled"
+        case .reloadLinkedDictionaries: "WireRequestBody.reloadLinkedDictionaries"
         case .importDictionary: "WireRequestBody.importDictionary"
         case .removeDictionary: "WireRequestBody.removeDictionary"
         case .importAssociationDictionary: "WireRequestBody.importAssociationDictionary"
@@ -1471,6 +1556,8 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case done
     case settings(settings: WireSettingsSnapshot)
     case syncStatus(status: WireSyncStatus)
+    case linkedDictionaries(dictionaries: [WireLinkedDictionaryInfo], limit: UInt32)
+    case linkedDictionaryFailed(reason: WireLinkedDictionaryEditFailure)
     case dictionaryImported(dictionary: WireImportedDictionaryInfo)
     case associationImported(dictionary: WireAssociationDictionaryInfo)
     case importPreview(preview: WireImportPreview)
@@ -1491,7 +1578,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case wordRegistration(word: String?, reading: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, session, state, handled, operations, settings, status, dictionary, preview, added, skipped, reason, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
+        case type, protocolVersion, session, state, handled, operations, settings, status, dictionaries, limit, reason, dictionary, preview, added, skipped, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1510,6 +1597,10 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
             self = try .settings(settings: container.decode(WireSettingsSnapshot.self, forKey: .settings))
         case "syncStatus":
             self = try .syncStatus(status: container.decode(WireSyncStatus.self, forKey: .status))
+        case "linkedDictionaries":
+            self = try .linkedDictionaries(dictionaries: container.decode([WireLinkedDictionaryInfo].self, forKey: .dictionaries), limit: container.decode(UInt32.self, forKey: .limit))
+        case "linkedDictionaryFailed":
+            self = try .linkedDictionaryFailed(reason: container.decode(WireLinkedDictionaryEditFailure.self, forKey: .reason))
         case "dictionaryImported":
             self = try .dictionaryImported(dictionary: container.decode(WireImportedDictionaryInfo.self, forKey: .dictionary))
         case "associationImported":
@@ -1574,6 +1665,13 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
         case .syncStatus(let status):
             try container.encode("syncStatus", forKey: .type)
             try container.encode(status, forKey: .status)
+        case .linkedDictionaries(let dictionaries, let limit):
+            try container.encode("linkedDictionaries", forKey: .type)
+            try container.encode(dictionaries, forKey: .dictionaries)
+            try container.encode(limit, forKey: .limit)
+        case .linkedDictionaryFailed(let reason):
+            try container.encode("linkedDictionaryFailed", forKey: .type)
+            try container.encode(reason, forKey: .reason)
         case .dictionaryImported(let dictionary):
             try container.encode("dictionaryImported", forKey: .type)
             try container.encode(dictionary, forKey: .dictionary)
@@ -1645,6 +1743,8 @@ extension WireResponseBody: CustomStringConvertible, CustomDebugStringConvertibl
         case .done: "WireResponseBody.done"
         case .settings: "WireResponseBody.settings"
         case .syncStatus: "WireResponseBody.syncStatus"
+        case .linkedDictionaries: "WireResponseBody.linkedDictionaries"
+        case .linkedDictionaryFailed: "WireResponseBody.linkedDictionaryFailed"
         case .dictionaryImported: "WireResponseBody.dictionaryImported"
         case .associationImported: "WireResponseBody.associationImported"
         case .importPreview: "WireResponseBody.importPreview"
