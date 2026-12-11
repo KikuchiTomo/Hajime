@@ -409,8 +409,9 @@ final class EnglishWordCorrector {
     }
 
     /// 文の途中の英単語(「この」+「game」+「で」)を英単語にした候補．語は区切りに合い，後ろは無いか助詞などで始まる．
-    /// 日本語の文の中でもよく使う英単語(EnglishLexicon.isCommonWord)は 2 番目に，英語の辞書のほかの語は後ろ
-    /// (DefaultSettings.rareEnglishWordOffset)に並べる．辞書の語すべてを 2 番目に並べると，
+    /// 日本語の文の中でもよく使う英単語(EnglishLexicon.isCommonWord)と，英語の辞書のほかの語は，それぞれ設定の位置に並べる
+    /// (Settings.commonEnglishWordPosition・otherEnglishWordPosition．既定は 2 番目と 5 番目)．ほかの語は，設定の長さ
+    /// (otherEnglishWordMinimumLength)以上のものだけで，「表示しない」なら並べない．辞書の語すべてを 2 番目に並べると，
     /// 日本語の文の 7% で要らない候補が目に付いた(「調べてみrune」「おsakeを」「座ったmamaだった」)．
     /// 英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，全体を日本語として読んだもっともらしさを上回るものだけ
     /// (「ながめを」の「game」は，「な」+「を」より「眺めを」の方がもっともらしいので並べない)．上回る度合いがいちばん大きいものを返す．
@@ -423,6 +424,8 @@ final class EnglishWordCorrector {
         let keys = Array(typed), reading = Array(composition.conversionReading)
         let boundaries = composition.boundaries.filter { $0.rawCount <= keys.count && $0.kanaCount <= reading.count }
         guard reading.count <= DefaultSettings.maximumEnglishAlternativeReadingLength else { return nil }
+        let commonOffset = settings.current.commonEnglishWordOffset, otherOffset = settings.current.otherEnglishWordOffset
+        let otherMinimumLength = settings.current.otherEnglishWordMinimumLength
         var entire: Double?
         // よく使う英単語(common)と，英語の辞書のほかの語(other)で，上回る度合いがいちばん大きいもの
         var best: (common: (gain: Double, alternative: EnglishAlternative)?, other: (gain: Double, alternative: EnglishAlternative)?)
@@ -434,7 +437,9 @@ final class EnglishWordCorrector {
                 guard following.isEmpty || TypoCorrectionRule.startsLikeFollowingEnglish(KanaWidth.hiragana(from: following)),
                       !startsMidWord(word), !settings.current.correction.isException(keys: word, reading: "") else { continue }
                 let isCommon = lexicon.isCommonWord(word)
-                guard isCommon || (word.count >= DefaultSettings.minimumRareInnerEnglishWordLength && lexicon.isWord(word)) else { continue }
+                // ほかの語を「表示しない」設定(otherOffset が nil)なら，よく使う英単語だけを並べる
+                guard let offset = isCommon ? commonOffset : otherOffset,
+                      isCommon || (word.count >= otherMinimumLength && lexicon.isWord(word)) else { continue }
                 let wordPlausibility = converter.plausibility(of: String(reading[start.kanaCount..<end.kanaCount]))
                 guard wordPlausibility.isFinite, wordPlausibility < DefaultSettings.commonJapaneseWordPlausibility else { continue }
                 let whole = entire ?? converter.plausibility(of: String(reading))
@@ -445,7 +450,7 @@ final class EnglishWordCorrector {
                 guard gain.isFinite, gain > 0, gain > (isCommon ? best.common : best.other)?.gain ?? 0 else { continue }
                 let found = (gain, EnglishAlternative(prefix: prefix, word: lexicon.spelling(of: word) ?? word,
                                                       wordReadingCount: end.kanaCount - start.kanaCount, following: following,
-                                                      offset: isCommon ? DefaultSettings.likelyEnglishWordOffset : DefaultSettings.rareEnglishWordOffset))
+                                                      offset: offset))
                 if isCommon { best.common = found } else { best.other = found }
             }
         }
@@ -471,8 +476,8 @@ final class EnglishWordCorrector {
             let plausibility = converter.plausibility(of: String(reading[..<boundary.kanaCount]))
             // よく使う日本語(それ + で)に助詞が続く読みには並べない．読み全体が英単語のときは並べる
             guard isWhole || (plausibility.isFinite && plausibility < DefaultSettings.commonJapaneseWordPlausibility) else { continue }
-            // 日本語の文の中でもよく使う英単語(time・game)は 2 番目，ほかは 3 番目
-            let offset = lexicon.isCommonWord(word) ? DefaultSettings.likelyEnglishWordOffset : DefaultSettings.typedEnglishWordOffset
+            // 日本語の文の中でもよく使う英単語(time・game)は設定の位置(既定は 2 番目)，ほかは 3 番目
+            let offset = lexicon.isCommonWord(word) ? settings.current.commonEnglishWordOffset : DefaultSettings.typedEnglishWordOffset
             return EnglishAlternative(word: lexicon.spelling(of: word) ?? word, wordReadingCount: boundary.kanaCount, following: following, offset: offset)
         }
         // 「n」で終わる語(「token」→ とけん)は，最後の n が打ちかけで残り，区切りに載らない
@@ -480,7 +485,7 @@ final class EnglishWordCorrector {
               WordLanguageClassifier.reading(of: keys) != nil, !settings.current.correction.isException(keys: keys, reading: ""),
               classifier.isEnglishWord(keys) else { return nil }
         return EnglishAlternative(word: lexicon.spelling(of: keys) ?? keys, wordReadingCount: reading.count, following: "",
-                                  offset: lexicon.isCommonWord(keys) ? DefaultSettings.likelyEnglishWordOffset : DefaultSettings.typedEnglishWordOffset)
+                                  offset: lexicon.isCommonWord(keys) ? settings.current.commonEnglishWordOffset : DefaultSettings.typedEnglishWordOffset)
     }
 
     /// 英語の辞書にある語(word)をローマ字として読んだ読みが，日本語として読めないか(「file」→ ふぃぇ，「save」→ さヴぇ)．

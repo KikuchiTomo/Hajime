@@ -92,17 +92,24 @@ public enum DefaultSettings {
     public static let typedEnglishWordOffset = 2
     /// 日本語として変換した読みが英語の辞書の語を含むとき(「time」+「で」→ ちめで)に，英単語にした候補(timeで)を並べる位置．
     /// 日本語か英語かを決めつけず，第 1 候補は日本語のままにする．
-    /// 日本語の文の中でもよく使う英単語(data/english/common-words.txt．time・game)は 2 番目(likelyEnglishWordOffset)，
+    /// 日本語の文の中でもよく使う英単語(data/english/common-words.txt．time・game)は設定の位置(既定は 2 番目．commonEnglishWordPosition)，
     /// ほかの語は 3 番目(typedEnglishWordOffset)．英単語をローマ字として読んだ読みの，日本語としてのもっともらしさ(対数尤度)が
     /// commonJapaneseWordPlausibility 以上(それ -7.3，だれ -8.8，あれ -9.9，ため -10.3)ならよく使う日本語なので，
     /// 助詞の続く読みには並べない．もっともらしさだけでは位置を決めない(てつや -14.1 と がめ -13.8 を分けられない)
-    public static let likelyEnglishWordOffset = 1
-    /// 文の途中の，よく使う英単語の表に無い英語の辞書の語(「この」+「mage」+「を」)を英単語にした候補を並べる位置(5 番目)．
-    /// 日本語の語の一部が英語の辞書の語と重なることが多い(「調べてみrune」)ので，日本語の上位の候補より後ろに置く
-    public static let rareEnglishWordOffset = 4
+    /// 位置は 1 から数えた何番目か．第 1 候補にはしないので 2 から(englishWordPositionRange)
+    public static let commonEnglishWordPosition = 2
+    public static let englishWordPositionRange = 2...9
+    /// 文の途中の，よく使う英単語の表に無い英語の辞書の語(「この」+「mage」+「を」)を英単語にした候補を並べる位置(1 から数えて 5 番目)．
+    /// 日本語の語の一部が英語の辞書の語と重なることが多い(「調べてみrune」)ので，日本語の上位の候補より後ろに置く．
+    /// 範囲の上の端(hiddenEnglishWordPosition)は「表示しない」で，この語を候補に並べない
+    public static let otherEnglishWordPosition = 5
+    public static let hiddenEnglishWordPosition = englishWordPositionRange.upperBound + 1
+    public static let otherEnglishWordPositionRange = englishWordPositionRange.lowerBound...hiddenEnglishWordPosition
     /// よく使う英単語の表に無い語を文の途中で候補に並べるときの，語の最短の長さ(英字)．
-    /// 4 文字の語は日本語の語の一部と重なりやすい(rune・mono・sake・site)．日本語の 494 文で，4 文字からにすると 50 文，5 文字からにすると数文に候補が出た
-    public static let minimumRareInnerEnglishWordLength = 5
+    /// 4 文字の語は日本語の語の一部と重なりやすい(rune・mono・sake・site)．日本語の 494 文で，4 文字からにすると 50 文，5 文字からにすると数文に候補が出た．
+    /// 選べるのは，文の途中の英単語として調べる最短の長さ(minimumInnerEnglishWordLength)から
+    public static let otherEnglishWordMinimumLength = 5
+    public static let otherEnglishWordMinimumLengthRange = minimumInnerEnglishWordLength...8
     public static let commonJapaneseWordPlausibility = -10.5
     /// 文の途中の英単語(「この」+「game」+「で」)を候補に並べるときの，語の最短の長さ(英字)と，調べる読みの長さの上限(文字)．
     /// 短い語(「are」「one」)は日本語の中にたまたま現れやすい．長い読みは区切りの組み合わせが増えるので調べない
