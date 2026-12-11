@@ -103,6 +103,8 @@ struct WordLanguagePage: View {
                     .disabled(model, unless: \.englishWordCandidates)
                 } header: {
                     Text(UIStrings.Extras.englishTermsSection)
+                } footer: {
+                    Text(UIStrings.Extras.otherEnglishWordNote).font(.caption).foregroundStyle(.secondary)
                 }
                 Section {
                     RuleListEditor(model: model, spec: .englishTerms, labels: .init(

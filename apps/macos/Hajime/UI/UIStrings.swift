@@ -66,6 +66,7 @@ enum UIStrings {
         static let commonEnglishWordPosition = "よく使う英単語の位置"
         static let otherEnglishWordPosition = "そのほかの英単語の位置"
         static let otherEnglishWordMinimumLength = "そのほかの英単語の文字数"
+        static let otherEnglishWordNote = "「そのほかの英単語」の位置と文字数は、文の途中の英単語に使います。入力の先頭の英単語は、この設定にかかわらず候補に表示します。"
         static let englishWordHidden = "表示しない"
         /// 英単語の位置の値(「2 番目」)．そのほかの英単語の範囲の上の端は「表示しない」
         static func englishWordPositionValue(_ position: Int) -> String {

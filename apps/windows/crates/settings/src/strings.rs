@@ -281,6 +281,7 @@ pub mod extras {
     pub const COMMON_ENGLISH_WORD_POSITION: &str = "よく使う英単語の位置";
     pub const OTHER_ENGLISH_WORD_POSITION: &str = "そのほかの英単語の位置";
     pub const OTHER_ENGLISH_WORD_MINIMUM_LENGTH: &str = "そのほかの英単語の文字数";
+    pub const OTHER_ENGLISH_WORD_NOTE: &str = "「そのほかの英単語」の位置と文字数は、文の途中の英単語に使います。入力の先頭の英単語は、この設定にかかわらず候補に表示します。";
     pub const ENGLISH_WORD_HIDDEN: &str = "表示しない";
 
     /// 英単語の位置の値(macOS の UIStrings.Extras.englishWordPositionValue)．
