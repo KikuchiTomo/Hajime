@@ -115,7 +115,7 @@ extension KanaKanjiConverting {
     public func forget(_ candidate: Candidate, readingRange range: Range<Int>) { forget(candidate) }
 }
 
-/// 読みと文脈のもとで，候補の表記を同じ物差しで採点するポート(検証木．ADR 0016)．
+/// 読みと文脈のもとで，候補の表記を同じ基準で採点するポート(検証木．ADR 0016)．
 /// どの方法で作った候補も，文脈を見る言語モデル(Zenzai)の対数確率 log P(表記 | 読み, 文脈) で比べる
 @MainActor
 public protocol CandidateScoring: AnyObject {

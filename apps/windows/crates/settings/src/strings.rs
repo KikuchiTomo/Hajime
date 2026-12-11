@@ -672,6 +672,7 @@ pub mod more {
     pub const EXCLUSIONS_EMPTY: &str = "アプリはありません";
     pub const TERMINAL_COMMANDS: &str = "ターミナルでコマンドを英字で入力";
     pub const RESTRAINS_LIVE_CONVERSION_IN_CODE: &str = "エディタとターミナルでライブ変換を控える";
+    pub const AUTO_DIRECT_MODE_IN_GAMES: &str = "ゲームでは自動で英数入力に切り替え";
     pub const BEHAVIOR: &str = "動作";
     pub const APPS: &str = "アプリ";
     pub const BRANCH_CANDIDATES: &str = "ツリー表示の候補数";
@@ -1412,6 +1413,10 @@ pub mod sync {
         (
             "restrainsLiveConversionInCode",
             "エディタとターミナルでライブ変換を控える",
+        ),
+        (
+            "autoDirectModeInGames",
+            "ゲームでは自動で英数入力に切り替え",
         ),
         ("association", "連想変換"),
         ("associationLimit", "連想の候補数"),

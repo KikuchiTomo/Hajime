@@ -116,7 +116,7 @@ struct CorrectionLedgerTests {
         ledger.record(correction(), day: 10)
         ledger.record(correction(), day: 11)
         ledger.record(CorrectionRecord(source: .afterUndo, reading: "たぶ", rejected: "タブ", chosen: "a\tb\\n\nc\r", previous: .sentenceStart, margin: -3.25), day: 12)
-        ledger.record(CorrectionRecord(source: .rereading, reading: "すたーと", rejected: "スタート", chosen: "start", previous: .clause("start"),
+        ledger.record(CorrectionRecord(source: .card, reading: "すたーと", rejected: "スタート", chosen: "start", previous: .clause("start"),
                                        revertedCount: 2, stage: CorrectionRecord.wordStage), day: 13)
         let text = ledger.encoded()
         #expect(text.split(separator: "\n").count == 4)

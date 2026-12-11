@@ -16,9 +16,14 @@ import HajimeEngine
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
 //                                                                --no-reranking を付けると候補を検証木の点数で並べ替えない(設定の candidateReranking を切る)
+//   hajime-playground --evaluate-learning <TSV> [--learning none|current] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//                                                                直して確定したあとの変換(学習の効き目と巻き添え)．TSV は 組の番号・役割(teach・same・other)・
+//                                                                読み・正解の表記・見る部分(任意)・語の位置(任意)．組ごとに学習を消し，teach の文を直して確定してから
+//                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．
+//                                                                --no-flush は確定のあと学習データをファイルに書き出さない
 //   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--score-margins 0,1,2,3,4,6,inf] [--limit <数>]
-//                                                                打鍵が止まったあとの読み直し．主の文と Zenzai を使わない変換を文節ごとに比べ，
-//                                                                札が出る割合(過剰表示率)と札で直せる割合(救済率)を，検証木の点数の差のしきい値ごとに出す
+//                                                                打鍵が止まったあとの読み直し．見えている文と Zenzai を使わない変換を文節ごとに比べ，
+//                                                                チップが出る割合(過剰表示率)とチップで直せる割合(救済率)を，検証木の点数の差のしきい値ごとに出す
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
 //                                                                打ち間違いの補正(直した・示した・直さなかった)．
 //                                                                --typing-interval を付けると，その間隔で打ったときのように打鍵の合間に訂正を前もって求める
@@ -62,6 +67,16 @@ MainActor.assumeIsolated {
                                  languageModelPath: arguments.value(of: "--language-model"), recordPath: arguments.value(of: "--verification-record"))
         } catch {
             print("起動できませんでした: \(error)")
+            exit(1)
+        }
+        return
+    }
+    if let file = arguments.value(of: "--replay-segments") {
+        // --evaluate-segments --dump-words の出力から，変換をやり直さずに文節の区切りだけを求め直す
+        do {
+            try SegmentEvaluation.replay(file: file)
+        } catch {
+            print("読めませんでした: \(error)")
             exit(1)
         }
         return
@@ -129,6 +144,17 @@ MainActor.assumeIsolated {
                                     warmsBeforeSpace: CommandLine.arguments.contains("--warm-before-space"),
                                     reranking: !CommandLine.arguments.contains("--no-reranking"),
                                     emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments)) { PlaygroundEmoji.adjust(&$0, arguments: arguments) }
+        } else if let file = arguments.value(of: "--evaluate-learning") {
+            LearningEvaluation.run(cases: try LearningCase.load(from: file), engine: playground.engine,
+                                   condition: arguments.value(of: "--learning").flatMap(LearningEvaluation.Condition.init(rawValue:)) ?? .current,
+                                   fusion: playground.usesFusion, flushes: !CommandLine.arguments.contains("--no-flush"),
+                                   emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+        } else if let file = arguments.value(of: "--evaluate-segments") {
+            // Space の直後の文節の区切りを，読みの長さと一緒に書き出す．--settle で続く処理のあと，--resize で文節を縮めて伸ばしたあと，--live でライブ変換の表示も書き出す
+            SegmentEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+                                  resizes: CommandLine.arguments.contains("--resize"), live: CommandLine.arguments.contains("--live"),
+                                  settles: CommandLine.arguments.contains("--settle"), dumpsWords: CommandLine.arguments.contains("--dump-words"),
+                                  emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--bench-jinen") {
             Evaluation.benchJinen(cases: try EvaluationCase.load(from: file), engine: playground.engine)
         } else if let file = arguments.value(of: "--bench-scoring") {
@@ -168,7 +194,13 @@ MainActor.assumeIsolated {
             // 読みを変換したときの語の並び(文節の区切りと，先頭の語の候補を作るのに使う)
             let session = playground.engine.makeSession()
             for reading in readings.split(separator: ",").map(String.init) {
-                print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount))" }.joined(separator: " | "))
+                // 語のあとの印: 頭が 名(名詞) 用(名詞のほかの自立語) 助(助詞) 接(接続助詞)，付(付属語だけ)，終わりが 助(助詞)
+                func flags(_ word: Candidate.Word) -> String {
+                    (word.startsWithNoun ? "名" : "") + (word.startsWithPredicate ? "用" : "") + (word.startsWithParticle ? "助" : "")
+                        + (word.startsWithConjunctiveParticle ? "接" : "") + (word.isFunctionWord ? "付" : "") + (word.endsWithParticle ? "/助" : "")
+                }
+                print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount)\(flags($0)))" }.joined(separator: " | "))
+                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading)).map(\.text).joined(separator: "｜"))
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置

@@ -212,4 +212,34 @@ struct EngineKeyAgreementTests {
         let played = try play(keys, application: "notepad.exe", mode: .japanese)
         #expect(played.destinations.suffix(2) == [.application, .application])
     }
+
+    @Test("既知のゲームに入力先を移すと英数のモードになり，操作のキーをアプリに渡す．半角/全角で日本語のモードに戻して入力できる")
+    func knownGameStartsInDirectMode() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        // ほかのアプリで日本語のモードを使っていても，ゲームに移ると英数になる
+        _ = try play([], application: "notepad.exe", mode: .japanese)
+        let keys = Self.gameKeys + [.hankakuZenkaku] + Self.characters("kana") + [.space, .enter]
+        let played = try play(keys, application: game)
+        #expect(played.destinations == Array(repeating: .application, count: Self.gameKeys.count) + Array(repeating: .engine, count: 7))
+        #expect(played.committed == "仮名")
+    }
+
+    @Test("ゲームを自動で英数にする設定をオフにすると，既知のゲームでもモードを変えない")
+    func knownGameKeepsModeWhenDisabled() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        try settings.update { $0.autoDirectModeInGames = false }
+        _ = try play([], application: "notepad.exe", mode: .japanese)
+        let played = try play(Self.characters("kana") + [.space, .enter], application: game)
+        #expect(played.destinations == Array(repeating: .engine, count: 6))
+        #expect(played.committed == "仮名")
+    }
+
+    @Test("除外設定で IME をオンにしたゲームでは，決まりに従って日本語のモードにする")
+    func knownGameFollowsUserRule() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: game, profile: .imeOn)] }
+        _ = try play([], application: "notepad.exe", mode: .direct)
+        let played = try play(Self.characters("kana") + [.space, .enter], application: game)
+        #expect(played.committed == "仮名")
+    }
 }

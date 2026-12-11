@@ -692,7 +692,7 @@ mod tests {
 
     #[test]
     fn 負の座標の画面でも画面の中に置き_右の端では左に出す() {
-        // 主の画面の左上に置いた 2 枚目の画面(Windows の PC の配置)
+        // メインの画面の左上に置いた 2 枚目の画面(Windows の PC の配置)
         let screen = Frame::new(-1920.0, -300.0, 1920.0, 1080.0);
         let inside = |placement: &Placement| {
             let margin = METRICS.screen_margin;

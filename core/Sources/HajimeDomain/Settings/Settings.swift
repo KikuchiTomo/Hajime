@@ -291,6 +291,8 @@ public struct Settings: Sendable, Equatable {
     public var terminalCommands = true
     /// エディタとターミナルでライブ変換を控えめにする(R-06)．打鍵が止まるまで読みのまま見せ，英数字を打っているあいだは変換しない
     public var restrainsLiveConversionInCode = true
+    /// ゲームを見分けて，入力先を移したときに英数のモードにする(GameDetector)．オフなら見分けない
+    public var autoDirectModeInGames = DefaultSettings.autoDirectModeInGames
     /// アプリの識別子(macOS はバンドル ID)の前方一致からプロファイルを決める規則．先にあるものを優先する
     public var profileRules: [ProfileRule] = DefaultSettings.terminalRules + DefaultSettings.programmingRules
 
@@ -432,9 +434,14 @@ public struct Settings: Sendable, Equatable {
         rule(forApplication: identifier) { !$0.setsModeOnFocus }?.profile ?? .standard
     }
 
-    /// 入力先をアプリに移したときのモードの扱い(IME をオフ・オン・オンオフを記憶)．決まりが無ければ標準(切り替えない)
+    /// 入力先をアプリに移したときのモードの扱い(IME をオフ・オン・オンオフを記憶)．決まりが無ければ標準(切り替えない)．
+    /// 除外設定に決まり(入力の扱いも含む)が 1 つも無いアプリは，ゲームと見分けたら IME をオフと同じに扱う．
+    /// ゲームを見分けるのは設定(autoDirectModeInGames)がオンのときだけ
     public func modeProfile(forApplication identifier: String?) -> AppProfile {
-        rule(forApplication: identifier) { $0.setsModeOnFocus }?.profile ?? .standard
+        if let profile = rule(forApplication: identifier, where: { $0.setsModeOnFocus })?.profile { return profile }
+        guard autoDirectModeInGames, rule(forApplication: identifier, where: { _ in true }) == nil,
+              GameDetector().reason(forApplication: identifier) != nil else { return .standard }
+        return .imeOff
     }
 
     /// アプリに合う決まりのうち，いちばん上のもの．
@@ -482,7 +489,7 @@ extension Settings: Codable {
              jinenModel
         case learning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
         case theme, candidateFontSize, showsModeIndicator
-        case escapeSwitchesToDirect, restrainsLiveConversionInCode, profileRules
+        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
         case englishTermCandidates, englishTerms, englishWordCandidates, commonEnglishWordPosition, otherEnglishWordPosition, otherEnglishWordMinimumLength
         case palette, paletteClosesAfterInsert, paletteRecordsHistory, paletteColumns, paletteRows, paletteCellSize, paletteShowsPreview, paletteFrequentRows
@@ -627,6 +634,7 @@ extension Settings: Codable {
         read(.showsModeIndicator, into: \.showsModeIndicator)
         read(.escapeSwitchesToDirect, into: \.escapeSwitchesToDirect)
         read(.restrainsLiveConversionInCode, into: \.restrainsLiveConversionInCode)
+        read(.autoDirectModeInGames, into: \.autoDirectModeInGames)
         readList(.profileRules, into: \.profileRules)
         read(.handShiftCorrection, into: \.handShiftCorrection)
         read(.looseReadings, into: \.looseReadings)
@@ -782,6 +790,7 @@ extension Settings: Codable {
         try container.encode(showsModeIndicator, forKey: .showsModeIndicator)
         try container.encode(escapeSwitchesToDirect, forKey: .escapeSwitchesToDirect)
         try container.encode(restrainsLiveConversionInCode, forKey: .restrainsLiveConversionInCode)
+        try container.encode(autoDirectModeInGames, forKey: .autoDirectModeInGames)
         try container.encode(profileRules, forKey: .profileRules)
         try container.encode(handShiftCorrection, forKey: .handShiftCorrection)
         try container.encode(looseReadings, forKey: .looseReadings)
