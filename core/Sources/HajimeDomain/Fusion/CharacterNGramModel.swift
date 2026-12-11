@@ -5,8 +5,13 @@ import Foundation
 /// 辞書の語のコストと品詞のつながりだけでは選べない同音の語(「学校に遅れる」と「学校に送れる」)を，
 /// 前後の文字とのつながりで選ぶために使う．語の区切りに頼らないので，どの候補の文字列にも同じ基準で点が付く．
 ///
-/// ファイルの形(リトルエンディアン): 印 8 バイト「HJLM1」，次数 UInt32，項目の数 UInt32，知らない文字の点 Float32，
-/// 短い並びに下がるときの点 Float32，並びのハッシュ(FNV-1a 64 ビット．昇順)UInt64 × 項目の数，条件付き確率の対数 Float32 × 項目の数
+/// ファイルの形は 2 つある(どちらもリトルエンディアン)．同梱する表は小さい HJLM2 で，HJLM1 は試しに作った表を読むために残してある．
+/// - HJLM1: 印 8 バイト「HJLM1」，次数 UInt32，項目の数 UInt32，知らない文字の点 Float32，短い並びに下がるときの点 Float32，
+///   並びのハッシュ(FNV-1a 64 ビット．昇順)UInt64 × 項目の数，条件付き確率の対数 Float32 × 項目の数
+/// - HJLM2: 印 8 バイト「HJLM2」，次数，項目の数，知らない文字の点，下がるときの点，区画の数 UInt32，指紋のビット数 UInt32，
+///   点の最小値 Float32，点の刻み幅 Float32，区画の先頭位置 UInt32 ×(区画の数 + 1)，項目 5 バイト × 項目の数．
+///   区画はハッシュの上位 32 ビットで決め，項目は「ハッシュの下位のビット(指紋)，丸めた点」を 40 ビットに詰めた値を区画の中で昇順に並べる．
+///   ハッシュそのものは持たないので，表に無い並びでも，同じ区画に同じ指紋があればその点が付く(まれ)
 public struct CharacterNGramModel: Sendable {
     public enum FormatError: Error { case invalid }
 
@@ -16,23 +21,63 @@ public struct CharacterNGramModel: Sendable {
     private let count: Int
     private let unknown: Float
     private let backoff: Float
+    /// HJLM2 の区画の数．HJLM1 は 0
+    private let bucketCount: Int
+    private let fingerprintBits: Int
+    private let minimum: Float
+    private let step: Float
 
     private static let magic: [UInt8] = Array("HJLM1".utf8) + [0, 0, 0]
+    private static let compactMagic: [UInt8] = Array("HJLM2".utf8) + [0, 0, 0]
     private static let headerSize = 24
+    private static let compactHeaderSize = 40
+    private static let fingerprintBitsRange = 16...32
+    private static let entrySize = 5
+    private static let entryBits = 40
     private static let start: Unicode.Scalar = "^"
     private static let end: Unicode.Scalar = "$"
 
     public init(data: Data) throws {
-        guard data.count >= Self.headerSize, Array(data.prefix(8)) == Self.magic else { throw FormatError.invalid }
+        guard data.count >= Self.headerSize else { throw FormatError.invalid }
         func read<T>(_ offset: Int, as type: T.Type) -> T { data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: type) } }
-        let order = Int(UInt32(littleEndian: read(8, as: UInt32.self)))
-        let count = Int(UInt32(littleEndian: read(12, as: UInt32.self)))
-        guard (1...8).contains(order), data.count == Self.headerSize + count * 12 else { throw FormatError.invalid }
+        func number(_ offset: Int) -> Int { Int(UInt32(littleEndian: read(offset, as: UInt32.self))) }
+        func float(_ offset: Int) -> Float { Float(bitPattern: UInt32(littleEndian: read(offset, as: UInt32.self))) }
+        let order = number(8), count = number(12)
+        guard (1...8).contains(order) else { throw FormatError.invalid }
         self.order = order
-        unknown = Float(bitPattern: UInt32(littleEndian: read(16, as: UInt32.self)))
-        backoff = Float(bitPattern: UInt32(littleEndian: read(20, as: UInt32.self)))
-        self.data = data
         self.count = count
+        unknown = float(16)
+        backoff = float(20)
+        self.data = data
+        let magic = Array(data.prefix(8))
+        if magic == Self.compactMagic {
+            guard data.count >= Self.compactHeaderSize else { throw FormatError.invalid }
+            let bucketCount = number(24), fingerprintBits = number(28)
+            guard bucketCount >= 1, Self.fingerprintBitsRange.contains(fingerprintBits),
+                  data.count == Self.compactHeaderSize + (bucketCount + 1) * 4 + count * Self.entrySize else { throw FormatError.invalid }
+            self.bucketCount = bucketCount
+            self.fingerprintBits = fingerprintBits
+            minimum = float(32)
+            step = float(36)
+            guard minimum.isFinite, step.isFinite, step >= 0 else { throw FormatError.invalid }
+            // 区画の先頭位置は 0 から項目の数まで，減らずに並ぶ
+            var monotonic = number(Self.compactHeaderSize) == 0 && number(Self.compactHeaderSize + bucketCount * 4) == count
+            data.withUnsafeBytes { bytes in
+                var previous: UInt32 = 0
+                for index in 0...bucketCount where monotonic {
+                    let offset = UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: Self.compactHeaderSize + index * 4, as: UInt32.self))
+                    if offset < previous { monotonic = false }
+                    previous = offset
+                }
+            }
+            guard monotonic else { throw FormatError.invalid }
+            return
+        }
+        guard magic == Self.magic, data.count == Self.headerSize + count * 12 else { throw FormatError.invalid }
+        bucketCount = 0
+        fingerprintBits = 0
+        minimum = 0
+        step = 0
         var sorted = true
         data.withUnsafeBytes { bytes in
             var previous: UInt64 = 0
@@ -73,8 +118,31 @@ public struct CharacterNGramModel: Sendable {
         return total
     }
 
-    /// 昇順のキーを二分探索で引く
     private func value(for key: UInt64, in bytes: UnsafeRawBufferPointer) -> Float? {
+        bucketCount > 0 ? compactValue(for: key, in: bytes) : sortedValue(for: key, in: bytes)
+    }
+
+    /// HJLM2: ハッシュの上位 32 ビットで区画を決め，区画の中から同じ指紋の項目を探す
+    private func compactValue(for key: UInt64, in bytes: UnsafeRawBufferPointer) -> Float? {
+        let bucket = Int(((key >> 32) * UInt64(bucketCount)) >> 32)
+        let offsets = Self.compactHeaderSize + bucket * 4
+        let low = Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offsets, as: UInt32.self)))
+        let high = Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offsets + 4, as: UInt32.self)))
+        let entries = Self.compactHeaderSize + (bucketCount + 1) * 4
+        let valueBits = UInt64(Self.entryBits - fingerprintBits)
+        let fingerprint = key & ((1 << UInt64(fingerprintBits)) - 1)
+        for index in low..<high {
+            let offset = entries + index * Self.entrySize
+            let entry = UInt64(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self))) | UInt64(bytes[offset + 4]) << 32
+            let found = entry >> valueBits
+            if found == fingerprint { return minimum + step * Float(entry & ((1 << valueBits) - 1)) }
+            if found > fingerprint { break }
+        }
+        return nil
+    }
+
+    /// HJLM1: 昇順のキーを二分探索で引く
+    private func sortedValue(for key: UInt64, in bytes: UnsafeRawBufferPointer) -> Float? {
         var low = 0, high = count
         while low < high {
             let middle = (low + high) / 2
