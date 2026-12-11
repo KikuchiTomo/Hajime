@@ -997,7 +997,8 @@ public final class EngineService {
         WireSessionState(mode: input.mode, isComposing: input.isComposing || input.isPaletteOpen, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
                          keyboardLayout: WireSessionState.keyboardLayout(for: settings.current),
                          undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
-                         profile: settings.current.profile(forApplication: application))
+                         profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
+                         typesLetters: settings.current.inputStyle.typesLetters)
     }
 
     private func perform(_ action: HostAction) {

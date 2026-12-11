@@ -136,15 +136,22 @@ extension WireSessionState {
     /// profile が IME を使わない(除外設定の direct)のアプリでは，InputSession は IME の機能を呼ぶキー(設定を開くなど)しか受け取らない．
     /// DLL が同じ答えを出せるよう，モードは英数と伝え，受け取るキーの表もそのキーだけにする
     /// (受け取ると答えたキーをエンジンが受け取らないと，アプリにキーが届かないことがある)
+    /// 入力していないときの Space(Shift+Space)で半角の空白を入れるときも，InputSession は Space そのものをアプリに渡すので，表に入れない
+    /// (spaceWidth は設定のスペース幅)．ターミナルでは行の中身を数えるのに Space を使うので，これまでどおり送ってもらう．
+    /// typesLetters は英字のまま打つ入力方式(英字入力・英字入力(自動))か．入力していないときの InputSession は，
+    /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
-                undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard) {
+                undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
+                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
         if !isComposing {
             for entry in keymap.entries where (entry.state == state || entry.state == .anywhere) && entry.command.isAvailable(in: state)
                 && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit)
-                && (!passesKeysThrough || entry.command.isTool) {
+                && (!passesKeysThrough || entry.command.isTool)
+                && (profile == .terminal || !entry.command.passesSpaceKey(entry.stroke, spaceWidth: spaceWidth, profile: profile))
+                && (!typesLetters || entry.command.changesMode || entry.command.isTool) {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
