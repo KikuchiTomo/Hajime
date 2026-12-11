@@ -54,6 +54,15 @@ extension InputContext {
     }
 }
 
+extension TargetRecord {
+    /// DLL が知らせた入力先の種類．受け取れないクラス名(長すぎる・制御文字を含む)は捨てる
+    public init(_ wire: WireTargetInfo, application: String?) {
+        self.init(application: application, windowClass: wire.windowClass.flatMap { TargetRecord.isValidWindowClass($0) ? $0 : nil },
+                  hasContext: wire.hasContext, keyboardDisabled: wire.keyboardDisabled, emptyContext: wire.emptyContext,
+                  dynamicFlags: wire.dynamicFlags, staticFlags: wire.staticFlags, activeFlags: wire.activeFlags)
+    }
+}
+
 extension WireCustomTheme {
     /// 保存したカスタムテーマを候補ウィンドウに渡す形にする．元のテーマは名前(ThemePreference の値)で渡す
     public init(_ theme: CustomTheme) {

@@ -15,7 +15,7 @@ use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyChord, Rect, RequestBody,
-    ResponseBody, SessionState, TextStyle,
+    ResponseBody, SessionState, TargetInfo, TextStyle,
 };
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
@@ -35,7 +35,7 @@ use windows::Win32::UI::TextServices::{
     ITfKeystrokeMgr, ITfRange, ITfSource, ITfTextInputProcessor, ITfTextInputProcessorEx,
     ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl, ITfThreadFocusSink,
     ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
-    GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
+    ITfThreadMgrEx, GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
     GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
     GUID_PROP_ATTRIBUTE, GUID_PROP_INPUTSCOPE, INSERT_TEXT_AT_SELECTION_FLAGS, IS_NUMERIC_PASSWORD,
     IS_NUMERIC_PIN, IS_PASSWORD, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START,
@@ -43,7 +43,9 @@ use windows::Win32::UI::TextServices::{
     TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
     TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE, TF_ST_CORRECTION,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GetWindowRect, GUITHREADINFO};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect, GUITHREADINFO,
+};
 use windows_core::{implement, ComObject, IUnknownImpl, Interface, Ref, Result, BOOL, GUID};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_MILLISECONDS);
@@ -227,22 +229,63 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
 /// それでも日本語の入力でキーを受け取ると，移動の WASD などがゲームに届かず遊べなくなる
 fn key_target<'a>(pic: &'a Ref<ITfContext>) -> Option<&'a ITfContext> {
     let context = pic.as_ref()?;
+    let (keyboard_disabled, empty) = context_switches(context);
+    (!keyboard_disabled && !empty).then_some(context)
+}
+
+/// 文脈が IME を切っているか．(キーボードが無効か，空の文脈か)
+fn context_switches(context: &ITfContext) -> (bool, bool) {
     let Ok(compartments) = context.cast::<ITfCompartmentMgr>() else {
-        return Some(context);
+        return (false, false);
     };
-    let disabled = [
-        GUID_COMPARTMENT_KEYBOARD_DISABLED,
-        GUID_COMPARTMENT_EMPTYCONTEXT,
-    ]
-    .iter()
-    .any(|guid| {
+    let is_set = |guid: &GUID| {
         // SAFETY: guid は呼び出しのあいだ生きている．compartment は無ければ空の値で作られるだけで，入力先は変わらない
         unsafe { compartments.GetCompartment(guid) }
             .ok()
             .and_then(|compartment| compartment_i32(&compartment))
             .is_some_and(|value| value != 0)
-    });
-    (!disabled).then_some(context)
+    };
+    (
+        is_set(&GUID_COMPARTMENT_KEYBOARD_DISABLED),
+        is_set(&GUID_COMPARTMENT_EMPTYCONTEXT),
+    )
+}
+
+/// 入力先の種類を読む．前面のウィンドウのクラス名，文脈の状態，スレッドを有効にしたときの旗．どれも入力内容ではない
+fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) -> TargetInfo {
+    let (keyboard_disabled, empty_context) = context.map_or((false, false), context_switches);
+    // SAFETY: context は TSF が返した生きている文脈．GetStatus は状態を返すだけ
+    let status = context.and_then(|context| unsafe { context.GetStatus() }.ok());
+    // SAFETY: thread_mgr は Activate で受け取った生きているスレッドマネージャー．GetActiveFlags は旗を返すだけ
+    let active_flags = thread_mgr
+        .and_then(|manager| manager.cast::<ITfThreadMgrEx>().ok())
+        .and_then(|manager| unsafe { manager.GetActiveFlags() }.ok());
+    TargetInfo {
+        window_class: foreground_window_class(),
+        has_context: context.is_some(),
+        keyboard_disabled,
+        empty_context,
+        dynamic_flags: status.as_ref().map(|status| status.dwDynamicFlags),
+        static_flags: status.as_ref().map(|status| status.dwStaticFlags),
+        active_flags,
+    }
+}
+
+/// ウィンドウのクラス名の長さの上限(WNDCLASS の決まり)
+const MAXIMUM_CLASS_NAME: usize = 256;
+
+/// 前面のウィンドウのクラス名．前面のウィンドウが無い・読めないときは None
+fn foreground_window_class() -> Option<String> {
+    // SAFETY: 前面のウィンドウのハンドルを返すだけ(無ければ空)
+    let window = unsafe { GetForegroundWindow() };
+    if window.is_invalid() {
+        return None;
+    }
+    let mut name = [0u16; MAXIMUM_CLASS_NAME + 1];
+    // SAFETY: name はこの呼び出しのあいだ生きている．書き込むのは name の長さまで
+    let length = unsafe { GetClassNameW(window, &mut name) };
+    let length = usize::try_from(length).ok().filter(|length| *length > 0)?;
+    Some(String::from_utf16_lossy(name.get(..length)?))
 }
 
 /// compartment の値(VT_I4 のときだけ)
@@ -567,12 +610,15 @@ impl TextService_Impl {
         let (Some(engine), Some(session)) = (engine, session) else {
             return;
         };
-        let target = thread_mgr.and_then(|manager| unsafe {
+        let target = thread_mgr.as_ref().and_then(|manager| unsafe {
             manager
                 .GetFocus()
                 .and_then(|focus: ITfDocumentMgr| focus.GetTop())
                 .ok()
         });
+        // 入力先の種類(ウィンドウのクラス名・文脈の状態)．入力内容は含まない．エンジンがゲームを見分けるのと，
+        // 利用者が不具合を報告するときに写すのに使う．入力先が移ったときに一度だけ読む(キーごとには読まない)
+        let info = target_info(thread_mgr.as_ref(), target.as_ref());
         // 前のキーの返事が遅れていたら，先に反映する(あとから古い返事がモードを戻さないように)
         if let Some(target) = &target {
             self.apply_late(target, RESPONSE_TIMEOUT);
@@ -598,6 +644,7 @@ impl TextService_Impl {
                 can_replace_preceding_text: Some(true),
                 can_show_menu: Some(true),
                 can_request_word_registration: Some(true),
+                target: Some(info),
             }
         };
         let pending = engine.send(RequestBody::Activate { session, context });
@@ -663,6 +710,7 @@ impl TextService_Impl {
             // 入力メニューを入力位置に出せる(ShowMenu)．選んでいる文字を読んで単語の登録に渡せる(RequestWordRegistration)
             can_show_menu: Some(true),
             can_request_word_registration: Some(true),
+            target: None,
         }
     }
 

@@ -145,6 +145,7 @@ unsafe fn context(context: *const HajimeContext) -> FieldContext {
         // 入力メニューは Fcitx 5 のものを使うので，エンジンには入力位置に出させない
         can_show_menu: Some(false),
         can_request_word_registration: Some(true),
+        target: None,
     }
 }
 

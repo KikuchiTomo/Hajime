@@ -38,6 +38,9 @@ public final class EngineService {
         var chosen: String?
     }
 
+    /// 直近の入力先の種類(Windows の DLL が activate で知らせる)．不具合の報告のために設定の画面から読めるようにする
+    public private(set) var targetLog = TargetLog()
+
     private struct Session {
         let owner: ConnectionID
         let input: InputSession
@@ -340,6 +343,7 @@ public final class EngineService {
             cancelCorrections(of: session)
             current.application = wire.applicationId
             sessions[session]?.application = wire.applicationId
+            if let target = wire.target { targetLog.record(TargetRecord(target, application: wire.applicationId)) }
             // 除外設定で決めたモードにする．決めていなければ，どのアプリでも最後に使ったモードにそろえる
             // (macOS は OS がモードを 1 つだけ持つ．Windows はアプリごとにセッションがあるので，ここでそろえる)．
             // DLL はアプリ(スレッド)に入力先が移ったときだけ送るので，macOS と違って同じアプリの中の移動は除かなくてよい

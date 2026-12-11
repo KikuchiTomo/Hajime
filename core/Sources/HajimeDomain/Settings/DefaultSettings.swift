@@ -45,6 +45,11 @@ public enum DefaultSettings {
         "sublime_text.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
 
+    /// 入力先の種類の記録(TargetLog)に残す数．新しいものから数える
+    public static let maximumTargetRecords = 8
+    /// 入力先のウィンドウのクラス名として受け取る長さの上限(Windows のクラス名の上限と同じ)
+    public static let maximumWindowClassLength = 256
+
     /// ゲームを見分けて，入力先を移したときに英数のモードにするか(Settings.autoDirectModeInGames)
     public static let autoDirectModeInGames = true
     /// 既知のゲームの実行ファイルの名前(小文字)．入力欄の無いあいだも IME を切らない版があるもの(GameDetector)．
