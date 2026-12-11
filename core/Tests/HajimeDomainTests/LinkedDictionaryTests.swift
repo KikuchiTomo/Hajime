@@ -30,6 +30,17 @@ struct LinkedDictionaryTests {
         #expect(result == Array(many.prefix(DefaultSettings.maximumLinkedDictionaries)))
     }
 
+    @Test("パスの長さが上限ちょうどならリンクでき，1 バイト長いパスと空のパスはリンクできない．保存した一覧からも除く")
+    func pathLimit() {
+        let longest = "/" + String(repeating: "あ", count: (DefaultSettings.maximumLinkedDictionaryPathBytes - 1) / 3)
+        #expect(longest.utf8.count == DefaultSettings.maximumLinkedDictionaryPathBytes)
+        #expect(LinkedDictionary.isLinkable(path: longest))
+        #expect(!LinkedDictionary.isLinkable(path: longest + "a"))
+        #expect(!LinkedDictionary.isLinkable(path: ""))
+        let kept = LinkedDictionary(id: "a", path: longest)
+        #expect(LinkedDictionary.sanitized([LinkedDictionary(id: "b", path: longest + "a"), kept]) == [kept])
+    }
+
     @Test("ファイルが無いときは空にし，ファイルはあるのに読めないときは前回の内容を残す")
     func keepsPreviousEntries() {
         let kept = LinkedDictionaryFailure.allCases.filter(\.keepsPreviousEntries)

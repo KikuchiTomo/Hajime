@@ -479,11 +479,13 @@ public struct LinkedDictionaryContent: Sendable, Equatable {
     }
 }
 
-/// リンクした辞書のファイルを読むポート．ファイルは読むだけで，書き換えない
-@MainActor
-public protocol LinkedDictionaryFileReading: AnyObject {
+/// リンクした辞書のファイルを読むポート．ファイルは読むだけで，書き換えない．
+///
+/// つながらないネットワークドライブや，クラウドのフォルダで手元に無いファイルでは，返るまで時間がかかる．
+/// LinkedDictionaries がメインスレッドの外から呼び，時間の上限で待つのをやめるので，実装は呼ばれたスレッドでそのまま読んでよい
+public protocol LinkedDictionaryFileReading: Sendable {
     /// 更新を見分ける値(更新時刻とサイズ)．ファイルが無い・パスが使えないときは nil
-    func stamp(ofPath path: String) -> LinkedDictionaryFileStamp?
+    func stamp(ofPath path: String) async -> LinkedDictionaryFileStamp?
     /// ユーザー辞書のインポートと同じ形式で読む
-    func read(path: String) throws(LinkedDictionaryFailure) -> LinkedDictionaryContent
+    func read(path: String) async throws(LinkedDictionaryFailure) -> LinkedDictionaryContent
 }

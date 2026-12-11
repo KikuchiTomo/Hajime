@@ -117,7 +117,8 @@ final class SettingsWatcher {
     }
 }
 
-/// リンクした辞書のファイルが更新されたかを，決まった間隔で確認する
+/// リンクした辞書のファイルが更新されたかを，決まった間隔で確認する．
+/// 確認はメインスレッドの外で進み(LinkedDictionaries.refresh)，前の確認が終わっていなければ何もしない
 @MainActor
 final class LinkedDictionaryWatcher {
     private static let interval = DispatchTimeInterval.milliseconds(Int(DefaultSettings.linkedDictionaryCheckInterval * 1000))
@@ -191,11 +192,11 @@ func run() -> Int32 {
         return 1
     }
     engine.apply(settings.current)
-    // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く
+    // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く．
+    // ファイルは起動を待たせないようメインスレッドの外で読み，読めた単語が届いたら変換エンジンに渡す
     let linkedDictionaries = LinkedDictionaries(
         store: FileLinkedDictionaryListStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.linkedDictionariesFileName)),
         files: LinkedDictionaryFile(), now: { Date() })
-    engine.setLinkedDictionaryEntries(linkedDictionaries.entries)
     linkedDictionaries.observe { [weak engine] in engine?.setLinkedDictionaryEntries($0) }
     let usage = FileUsageStore(fileURL: HostPaths.local.appendingPathComponent("usage.json"), settings: settings)
     let calendar = SystemCalendar(clock: { Date() })
