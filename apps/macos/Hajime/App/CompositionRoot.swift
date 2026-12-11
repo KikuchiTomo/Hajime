@@ -191,7 +191,7 @@ final class CompositionRoot {
                                                              linkedDictionaries: linkedDictionaries),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations, branchStations: true, groupsBranchSegments: true,
                             rejections: correctionRejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary, palette: paletteServices,
-                            calendar: calendar, scorer: engineSession, fusing: engineSession)
+                            calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
     }
 
     /// 戻した補正を設定の「直さない語句」に覚える(入力欄ごとのセッションで共有する)

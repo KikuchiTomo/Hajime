@@ -297,7 +297,7 @@ func run() -> Int32 {
                                                              linkedDictionaries: linkedDictionaries),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
                             keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
-                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession)
+                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
     }
     #if os(Windows)
     let clientDisplay: EngineService.ClientDisplay? = nil

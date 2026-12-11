@@ -162,6 +162,13 @@ struct CorrectionLedgerTests {
         #expect(decoded.records.count == DefaultSettings.maximumCorrectionRecords)
     }
 
+    @Test("日の番号は 1970 年 1 月 1 日からの日数", arguments: [
+        (1970, 1, 1, 0), (1969, 12, 31, -1), (2000, 2, 29, 11016), (2000, 3, 1, 11017), (2026, 10, 26, 20752), (2026, 12, 11, 20798),
+    ])
+    func dayNumber(year: Int, month: Int, day: Int, expected: Int) {
+        #expect(CalendarDate(year: year, month: month, day: day, weekday: 1).dayNumber == expected)
+    }
+
     @Test("説明の文字列に読みや表記を出さない")
     func redactedDescription() {
         var ledger = CorrectionLedger()

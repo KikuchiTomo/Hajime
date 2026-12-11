@@ -21,6 +21,17 @@ public struct CalendarDate: Sendable, Equatable {
         self.second = second
         self.utcOffsetSeconds = utcOffsetSeconds
     }
+
+    /// 1970 年 1 月 1 日からの日数(グレゴリオ暦．その土地の日付で数える)．時刻を持たずに日だけを覚えるのに使う
+    public var dayNumber: Int {
+        // 3 月を年の初めにして，うるう日を年の終わりに置く数え方
+        let adjustedYear = month <= 2 ? year - 1 : year
+        let era = (adjustedYear >= 0 ? adjustedYear : adjustedYear - 399) / 400
+        let yearOfEra = adjustedYear - era * 400
+        let dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        return era * 146_097 + dayOfEra - 719_468
+    }
 }
 
 /// 「きょう」「あした」「いま」などの読みを，日付や時刻の候補にする
