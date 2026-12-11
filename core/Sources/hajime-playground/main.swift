@@ -17,8 +17,8 @@ import HajimeEngine
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
 //                                                                --no-reranking を付けると候補を検証木の点数で並べ替えない(設定の candidateReranking を切る)
 //   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--score-margins 0,1,2,3,4,6,inf] [--limit <数>]
-//                                                                打鍵が止まったあとの読み直し．主の文と Zenzai を使わない変換を文節ごとに比べ，
-//                                                                札が出る割合(過剰表示率)と札で直せる割合(救済率)を，検証木の点数の差のしきい値ごとに出す
+//                                                                打鍵が止まったあとの読み直し．見えている文と Zenzai を使わない変換を文節ごとに比べ，
+//                                                                チップが出る割合(過剰表示率)とチップで直せる割合(救済率)を，検証木の点数の差のしきい値ごとに出す
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
 //                                                                打ち間違いの補正(直した・示した・直さなかった)．
 //                                                                --typing-interval を付けると，その間隔で打ったときのように打鍵の合間に訂正を前もって求める

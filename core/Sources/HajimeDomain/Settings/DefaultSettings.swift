@@ -353,7 +353,7 @@ public enum DefaultSettings {
     public static let fusionOtherModelWeight = 0.5
     /// 合議で，別のモデルの候補が今の第 1 候補を上回らなければならない差(対数確率)
     public static let fusionMargin = 2.0
-    /// 合議で 2 つの表記を主のモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
+    /// 合議で 2 つの表記をメインのモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
     public static let fusionScoringTokenLimit = 256
     /// Jinen モデルを「自動」にしたとき，起動のあとに測った合議の 1 歩の p95 が，Zenzai だけの 1 歩の p95 にこれ(秒)を足した値以下なら，その大きさを使う．
     /// 打鍵が止まったあとに次のキーが待つのは 1 歩ぶんなので，1 歩で決める．small から試し，超えれば xsmall，それも超えれば使わない．
@@ -372,7 +372,7 @@ public enum DefaultSettings {
     public static let rereadingAlternativeLimit = 2
     /// 1 回の読み直しで検証木の採点にかける文節の数の上限
     public static let rereadingScoringLimit = 3
-    /// 割れた文節が文節の数のこの割合を超えたら，読み手のどれかが崩れているとみなして 1 つも見せない
+    /// 割れた文節が文節の数のこの割合を超えたら，変換器のどれかが崩れているとみなして 1 つも見せない
     public static let rereadingMarkRatioLimit = 0.5
     /// 読み直す読みの長さの上限(文字数)．長い読みは変換も採点の文脈も長くなる
     public static let rereadingMaximumReadingLength = 60

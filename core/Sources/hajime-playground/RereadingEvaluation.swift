@@ -6,7 +6,7 @@ import HajimePersistence
 
 /// 打鍵が止まったあとの読み直し(複数の変換器の結果を文節ごとに比べ，食い違う文節に別の候補を添える)を，評価用の文で測る．
 ///
-/// 主の文(読み全体の第 1 候補)が正解の文に札が出る割合(過剰表示率)と，誤変換の文を札の候補で直せる割合(救済率)を，
+/// 見えている文(読み全体の第 1 候補)が正解なのにチップが出る割合(過剰表示率)と，誤変換の文をチップの候補で直せる割合(救済率)を，
 /// しきい値ごとに出す．正解の判定は表記の揺れを許す(NotationEquivalence.Rules.evaluation)
 @MainActor
 enum RereadingEvaluation {
@@ -21,17 +21,17 @@ enum RereadingEvaluation {
         var marks: [ClauseDisagreement.Mark] = []
     }
 
-    /// 札の出方の種類
+    /// チップの出方の種類
     private enum Outcome: String {
-        /// 主が正解なのに札が出た
+        /// 見えている文が正解なのにチップが出た
         case excessive = "過剰"
-        /// 札の候補を選ぶだけで正解になる
+        /// チップの候補を選ぶだけで正解になる
         case rescued = "救済"
-        /// 札の候補を選ぶと誤りが減る
+        /// チップの候補を選ぶと誤りが減る
         case partial = "一部"
-        /// 誤変換の文に札が出たが，誤りは減らない
+        /// 誤変換の文にチップが出たが，誤りは減らない
         case useless = "無益"
-        /// 札が出ない
+        /// チップが出ない
         case none = "なし"
     }
 
@@ -101,8 +101,8 @@ enum RereadingEvaluation {
         let correct = sentences.filter(\.isCorrect).count
         let wrong = sentences.count - correct
         let compared = sentences.filter { $0.clauses != nil }.count
-        print("== 読み直しの評価: 文 \(sentences.count)，主が正解 \(correct)，主が誤変換 \(wrong)，文節ごとに比べた文 \(compared)，比べなかった文 \(sentences.count - compared)")
-        print("しきい値\t過剰表示率\t救済率(全部)\t救済率(一部)\t札の精度\t札が出た文\t札の数(平均)")
+        print("== 読み直しの評価: 文 \(sentences.count)，見えている文が正解 \(correct)，見えている文が誤変換 \(wrong)，文節ごとに比べた文 \(compared)，比べなかった文 \(sentences.count - compared)")
+        print("しきい値\t過剰表示率\t救済率(全部)\t救済率(一部)\tチップの精度\tチップが出た文\tチップの数(平均)")
         for margin in margins {
             var tally = Tally()
             for sentence in sentences {
@@ -152,7 +152,7 @@ enum RereadingEvaluation {
         expected.map { NotationEquivalence.differences(text, $0, rules: .evaluation).count }.min() ?? 0
     }
 
-    /// 札の候補の組み合わせ(札ごとに，入れ替えないか，候補のどれか)で主の文の文節を入れ替えた文．何も入れ替えない組は除く
+    /// チップの候補の組み合わせ(チップごとに，入れ替えないか，候補のどれか)で見えている文の文節を入れ替えた文．何も入れ替えない組は除く
     private static func substitutions(_ sentence: Sentence, _ tags: [ClauseDisagreement.Mark]) -> [String] {
         guard let clauses = sentence.clauses else { return [] }
         var texts: [[String]] = [clauses.map(\.text)]
