@@ -42,9 +42,14 @@ struct EnglishTermFileTests {
         #expect(dictionary.terms(forReading: "おぺない") == ["OpenAI"])
         #expect(dictionary.terms(forReading: KeyEditSearch.rawReading(of: "github")) == ["GitHub"])
         #expect(dictionary.terms(forReading: "python") == ["Python"])
+        // 小文字で書く語(コマンドの名前)は，打ったままの書き方で引ける
+        #expect(dictionary.terms(forReading: KeyEditSearch.rawReading(of: "tmux")) == ["tmux"])
+        #expect(dictionary.terms(forReading: "adb") == ["adb"])
         // ローマ字で読むとふつうの日本語の語になる語は入れない
         #expect(dictionary.terms(forReading: "ので").isEmpty)
         #expect(dictionary.terms(forReading: "めた").isEmpty)
+        #expect(dictionary.terms(forReading: "すど").isEmpty)
+        #expect(dictionary.terms(forReading: "こんだ").isEmpty)
         let lines = try String(contentsOf: url, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.map(String.init)
         #expect(lines.allSatisfy(EnglishTermDictionary.isValidTerm))
         #expect(Set(lines).count == lines.count)
