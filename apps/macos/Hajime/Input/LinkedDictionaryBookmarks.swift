@@ -26,6 +26,14 @@ final class LinkedDictionaryBookmarks {
         bookmarks()[path]
     }
 
+    /// 古くなったブックマークを，作り直したものに入れ替える．読んでいるあいだにリンクを外したパスには覚え直さない
+    func renew(_ data: Data, forPath path: String) {
+        var all = bookmarks()
+        guard all[path] != nil else { return }
+        all[path] = data
+        defaults.set(all, forKey: Self.key)
+    }
+
     /// 一覧に無いパスのブックマークを捨てる
     func prune(keeping paths: Set<String>) {
         let all = bookmarks()
@@ -57,30 +65,43 @@ final class BookmarkedLinkedDictionaryFile: LinkedDictionaryFileReading {
     }
 
     func stamp(ofPath path: String) async -> LinkedDictionaryFileStamp? {
-        await Self.withAccess(bookmarks.data(forPath: path)) { [files] in
+        let access = await Self.withAccess(bookmarks.data(forPath: path), path: path) { [files] in
             await files.stamp(ofPath: path)
         }
+        if let renewed = access.renewed { bookmarks.renew(renewed, forPath: path) }
+        return access.value
     }
 
     func read(path: String) async throws(LinkedDictionaryFailure) -> LinkedDictionaryContent {
-        let read = await Self.withAccess(bookmarks.data(forPath: path)) { [files] () async -> Result<LinkedDictionaryContent, LinkedDictionaryFailure> in
+        let access = await Self.withAccess(bookmarks.data(forPath: path), path: path) { [files] () async -> Result<LinkedDictionaryContent, LinkedDictionaryFailure> in
             do throws(LinkedDictionaryFailure) {
                 return .success(try await files.read(path: path))
             } catch {
                 return .failure(error)
             }
         }
-        return try read.get()
+        if let renewed = access.renewed { bookmarks.renew(renewed, forPath: path) }
+        return try access.value.get()
     }
 
-    /// ブックマークから読む権限を得て body を動かす．メインスレッドの外で動く
+    /// ブックマークから読む権限を得て body を動かす．メインスレッドの外で動く．
+    /// ブックマークが古くなっていたら作り直したものを renewed で返す(覚え直すのは呼んだ側．SyncCoordinator.syncNow と同じ)
     @concurrent
-    private static func withAccess<Value: Sendable>(_ bookmark: Data?, _ body: @Sendable () async -> Value) async -> Value {
-        guard let bookmark else { return await body() }
+    private static func withAccess<Value: Sendable>(_ bookmark: Data?, path: String,
+                                                    _ body: @Sendable () async -> Value) async -> (value: Value, renewed: Data?) {
+        guard let bookmark else { return (await body(), nil) }
         var isStale = false
-        let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
+        // 外れているボリュームをマウントしようとして待ったり，接続や認証の窓を出したりしない．
+        // マウントされていなければ解決できず，パスにファイルが無いのと同じく「見つからない」になる(つなぎ直せば次の確認で読む)
+        let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI, .withoutMounting], relativeTo: nil,
+                           bookmarkDataIsStale: &isStale)
         let isAccessing = url?.startAccessingSecurityScopedResource() ?? false
         defer { if isAccessing { url?.stopAccessingSecurityScopedResource() } }
-        return await body()
+        var renewed: Data?
+        // ファイルを作り直したなどでブックマークが古くなったら作り直す．移動先を追ったブックマークは，リンクしたパスのものとして覚え直さない
+        if isStale, isAccessing, let url, url.path == path {
+            renewed = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess], includingResourceValuesForKeys: nil, relativeTo: nil)
+        }
+        return (await body(), renewed)
     }
 }
