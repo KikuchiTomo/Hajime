@@ -4,7 +4,7 @@ import HajimeTestSupport
 import Testing
 
 /// 「次の入力」を持つ綴りがあると，ローマ字の表は表だけで決める表(RomajiTable.Resolution.tableDriven)になる．
-/// 標準の綴りの読みは変わらず，標準の綴りを前提にする機能(打ち間違いの見直し・nn のあとの母音の読み分け)は働かない
+/// 標準の綴りの読みは変わらず，標準の綴りを前提にする機能(打ち間違いの見直し)は働かない
 @MainActor
 @Suite("ローマ字の表の「次の入力」(入力の流れ)")
 struct RomajiTableResolutionScenarioTests {
@@ -52,7 +52,7 @@ struct RomajiTableResolutionScenarioTests {
         #expect(tableDriven.marked.text == "ありがとおう")
     }
 
-    @Test("R-02: 表だけで決める表では，nn のあとの母音を読み分けない(nn は ん，続く母音は あ行)")
+    @Test("R-02: 表だけで決める表でも，nn は ん，続く母音は あ行")
     func noNasalReading() {
         let converter = FakeConverter(["おんな": [("女", nil)], "おんあ": [("温亜", nil)]])
         converter.scores = ["おんな": -10, "おんあ": -30]

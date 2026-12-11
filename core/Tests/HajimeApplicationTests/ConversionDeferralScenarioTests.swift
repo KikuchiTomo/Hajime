@@ -125,46 +125,6 @@ struct ConversionDeferralScenarioTests {
         #expect(harness.committed == committed)
     }
 
-    @Test("「nn」のあとの母音の読みは，点数を待たずに打ち進めても，待って決めたときと同じ読みになる",
-          arguments: ["hannnei", "onnna", "minnnanoikenn", "kannnousuru", "sinnnyuu"])
-    func nasalReadingMatchesBlocking(keys: String) {
-        func make() -> Harness {
-            let converter = FakeConverter()
-            // 「ん+な行」のほうがもっともらしい読みと，「ん+あ行」のほうがもっともらしい読みを混ぜる
-            converter.scores = ["おんな": 5, "んな": 3, "みんな": 6, "はんえい": 7, "んえい": 4, "かんのう": 6, "しんにゅう": 6]
-            return Harness(converter: converter)
-        }
-        let deferred = make()
-        deferred.deferConversions()
-        let blocking = make()
-        for key in keys {
-            deferred.press(.character(key))
-            blocking.press(.character(key))
-            // 次のキーの前に届くことも，届かないこともある．届かないまま打ち進めても同じになることを確かめるので届けない
-        }
-        deferred.press(.enter)
-        blocking.press(.enter)
-        #expect(deferred.committed == blocking.committed)
-    }
-
-    @Test("読みを待って決める前でも，届けば同じ読みになる")
-    func nasalReadingAfterArrival() {
-        func make() -> Harness {
-            let converter = FakeConverter()
-            converter.scores = ["おんな": 5, "んな": 3]
-            return Harness(converter: converter)
-        }
-        let deferred = make()
-        deferred.deferConversions()
-        let blocking = make()
-        for key in "onnna" {
-            deferred.press(.character(key))
-            deferred.deliverConversions()
-            blocking.press(.character(key))
-        }
-        #expect(deferred.marked.text == blocking.marked.text)
-    }
-
     @Test("ローマ字として読める英単語の見分け(読みのもっともらしさを使う)も，待たずに打ち進めて同じ結果になる",
           arguments: ["gitwotukau", "reactwotukau", "kyouhaame", "makewotukau"])
     func englishWordMatchesBlocking(keys: String) {

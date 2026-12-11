@@ -317,7 +317,7 @@ enum Evaluation {
     }
 
     /// 訂正の候補ごとの材料を TSV で出す(重みと境目を決めるため)．アプリと同じ道筋(打つ → 止まる → 訂正を求める)で，
-    /// 見直すキー(「nn」のあとをな行で読んだところは打ち分けた並び)の候補を出す．service が無ければ表示の変換器で求める．
+    /// 見直すキーの候補を出す．service が無ければ表示の変換器で求める．
     /// 列: 文の番号, 期待(= なら直さないのが正しい), 候補のキー, 言語モデルの差(Zenzai の点数 + 手間 - 打ったままの点数), 手間,
     /// 変換のもっともらしさの差, 候補の変換, 正解か．打ったままの並びを言語モデルが読めないときは，ReadingCorrectionRule と同じく最も低い候補と比べる
     static func correctionFeatures(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?) throws {

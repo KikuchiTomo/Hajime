@@ -77,49 +77,6 @@ struct IdlePreparationScenarioTests {
         #expect(!harness.converter.requests.dropFirst(requests).contains { $0.reading == "まけ" && $0.typing })
     }
 
-    private func nasalConverter() -> FakeConverter {
-        let converter = FakeConverter()
-        // 「ん+な行」のほうがもっともらしい読みと，「ん+あ行」のほうがもっともらしい読みを混ぜる
-        converter.scores = ["おんな": 5, "んな": 3, "みんな": 6, "はんえい": 7, "んえい": 4, "かんのう": 6, "しんにゅう": 6,
-                            "こうしんおねがいします": 8, "こうしんのねがいします": 2]
-        return converter
-    }
-
-    @Test("「nn」のあとの母音の読みを選び直すための点数も裏で求め，待って選び直したときと同じ読みになる",
-          arguments: ["onnna", "hannnei", "minnnanoikenn", "kannnousuru", "sinnnyuu", "kousinnonegaisimasu"])
-    func nasalScoresArePrefetched(keys: String) {
-        let prepared = Harness(converter: nasalConverter())
-        prepared.deferConversions()
-        let blocking = Harness(converter: nasalConverter())
-        for key in keys {
-            prepared.press(.character(key))
-            prepared.deliverConversions()
-            blocking.press(.character(key))
-        }
-        for _ in 0..<12 where !prepared.session.prepareSettle() { prepared.deliverConversions() }
-        #expect(prepared.session.prepareSettle())
-        prepared.settle()
-        blocking.settle()
-        #expect(prepared.marked == blocking.marked)
-        prepared.press(.enter)
-        blocking.press(.enter)
-        #expect(prepared.committed == blocking.committed)
-    }
-
-    @Test("打ち終えた読みの前後を広く見て比べる点数は，届くまで裏で求める")
-    func settledNasalScoresWaitForArrival() {
-        let harness = Harness(converter: nasalConverter())
-        harness.deferConversions()
-        for key in "kousinnonegaisimasu" {
-            harness.press(.character(key))
-            harness.deliverConversions()
-        }
-        #expect(!harness.session.prepareSettle())
-        #expect(harness.converter.pendingDeferred.contains { $0.hasPrefix("p:") })
-        for _ in 0..<12 where !harness.session.prepareSettle() { harness.deliverConversions() }
-        #expect(harness.session.prepareSettle())
-    }
-
     @Test("表示の読み(か)と見分ける読み(かん)が違うときは，見分ける読みだけを求める(2 つの読みを交互に求めない)")
     func prefetchesOneReadingPerPause() {
         let harness = Harness(converter: converter(), lexicon: FakeLexicon(words: ["can"]))

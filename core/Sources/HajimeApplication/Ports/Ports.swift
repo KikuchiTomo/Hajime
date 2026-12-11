@@ -35,7 +35,7 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 文脈を見ない辞書の変換の候補(Zenzai を使わない)．短い読みの語を文脈なしで並べるときに使う(文節の先頭の語の選び直しなど)
     func dictionaryCandidates(for reading: String) -> [Candidate]
     /// 読みとしてのもっともらしさ(大きいほどよい)．候補を作らずに点数だけを求める軽い変換で計る．
-    /// 「nn」のあとの母音をどう読むかを比べるのに使う(NasalReadingResolver)
+    /// 英単語の見分けや打ち間違いの見直しで，読みどうしを比べるのに使う
     func plausibility(of reading: String) -> Double
     /// 読み全体を Zenzai を使わずに変換したときの語の並び．文節の区切りを決めるのに使う(ClauseSplitter)．
     /// Zenzai が書き換えた候補は語の区切りを持たないことがあるので，区切りはこちらで決める
