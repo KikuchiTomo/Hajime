@@ -1173,10 +1173,8 @@ public final class InputSession {
             terminal.endLine()
             return KeyResult(handled: true, actions: actions + [.selectMode(.direct)] + modeIndicator(.direct))
         // 文字の入力
-        case .insertSpace: return insertSpace(.setting, event: event, context: context)
-        case .insertAlternateSpace: return insertSpace(.alternate, event: event, context: context)
-        case .insertHalfwidthSpace: return insertSpace(.halfwidth, event: event, context: context)
-        case .insertFullwidthSpace: return insertSpace(.fullwidth, event: event, context: context)
+        case .insertSpace, .insertAlternateSpace, .insertHalfwidthSpace, .insertFullwidthSpace:
+            return insertSpace(command, event: event, context: context)
         // 入力中
         case .convert: return convert(withoutLearning: false, context: context)
         case .reconvert:
@@ -1647,31 +1645,16 @@ public final class InputSession {
         return KeyResult(handled: true, actions: render(context: context))
     }
 
-    /// 空白の幅の決め方
-    private enum SpaceWidth {
-        /// 設定(スペース幅)に従う
-        case setting
-        /// 設定と逆の幅
-        case alternate
-        case halfwidth
-        case fullwidth
-    }
-
     /// 空白を入れる．組み立て中の文字は確定してから入れる．
-    /// 設定に従う空白は，プログラミング用のアプリでは常に半角にする
-    private func insertSpace(_ width: SpaceWidth, event: KeyEvent, context: InputContext) -> KeyResult {
+    /// 幅はコマンドと設定で決まる(KeymapCommand.insertsFullwidthSpace)．設定に従う空白は，プログラミング用のアプリでは常に半角にする
+    private func insertSpace(_ command: KeymapCommand, event: KeyEvent, context: InputContext) -> KeyResult {
         // Space で英字のまま入れるところを終える
         alphabetRun = false
-        let halfwidthOnly = context.profile.prefersHalfwidthSymbols
-        let fullwidth = switch width {
-        case .setting: settings.current.spaceWidth == .fullwidth && !halfwidthOnly
-        case .alternate: settings.current.spaceWidth != .fullwidth && !halfwidthOnly
-        case .halfwidth: false
-        case .fullwidth: true
-        }
+        let fullwidth = command.insertsFullwidthSpace(setting: settings.current.spaceWidth, profile: context.profile) ?? false
         let actions = commitAll()
-        if !fullwidth, event.key == .space, event.modifiers.subtracting(.shift).isEmpty {
-            // 半角の空白は，Space そのものをアプリに渡す(アプリの補完などを妨げない)
+        if let stroke = KeyStroke(event), command.passesSpaceKey(stroke, spaceWidth: settings.current.spaceWidth, profile: context.profile) {
+            // 半角の空白は，Space そのものをアプリに渡す(アプリの補完などを妨げない)．
+            // 入力していないときは，Windows の DLL がこのキーをエンジンに送らずにアプリへ渡す(WireSessionState)
             return KeyResult(handled: false, actions: actions)
         }
         return KeyResult(handled: true, actions: actions + [.commit(fullwidth ? Self.fullwidthSpace : " ")])

@@ -148,4 +148,68 @@ struct EngineKeyAgreementTests {
         #expect(played.destinations == Array(repeating: .engine, count: keys.count))
         #expect(played.committed == "かな")
     }
+
+    /// 表のキー(修飾キー付き)を 1 つずつ流す
+    private func play(_ inputs: [WireKeyInput], session: UInt32, state: inout WireSessionState, context: WireFieldContext) -> [Destination] {
+        inputs.map { input in
+            guard Self.consumes(state, input) else { return .application }
+            guard case .edit(let handled, _, let next) = service.handle(
+                WireRequest(id: 5, body: .key(session: session, input: input, context: context)), from: id).body else { return .disagreed }
+            state = next
+            return handled ? .engine : .disagreed
+        }
+    }
+
+    @Test("日本語のモードで入力していないときの Space は，半角の空白ならエンジンに送らずアプリに渡す．確定のあとの Space と Enter と Esc も同じ")
+    func idleSpacePassesToApplication() throws {
+        let keys = [WireKey.space] + Self.characters("kana") + [.space, .enter, .space, .enter, .escape, .space]
+        let played = try play(keys, application: "notepad.exe", mode: .japanese)
+        #expect(played.destinations == [.application] + Array(repeating: .engine, count: 6) + Array(repeating: .application, count: 4))
+        #expect(played.committed == "仮名")
+    }
+
+    @Test("スペース幅が全角なら，入力していないときの Space をエンジンが受け取って全角の空白を入れる．記号を半角にするアプリではアプリに渡す")
+    func idleFullwidthSpace() throws {
+        try settings.update {
+            $0.spaceWidth = .fullwidth
+            $0.profileRules = [ProfileRule(applicationPrefix: "editor.exe", profile: .programming)]
+        }
+        let standard = try play([.space], application: "notepad.exe", mode: .japanese)
+        #expect(standard.destinations == [.engine])
+        #expect(standard.committed == "\u{3000}")
+        let programming = try play([.space], application: "editor.exe", mode: .japanese)
+        #expect(programming.destinations == [.application])
+    }
+
+    @Test("入力していないときの Space と Shift+Space は，どのひな形・スペース幅・入力方式でも DLL とエンジンの答えがそろう",
+          arguments: KeymapPreset.allCases)
+    func idleSpaceAgrees(preset: KeymapPreset) throws {
+        let context = WireFieldContext(applicationId: "notepad.exe", isSecure: false)
+        for style in InputStyle.allCases {
+            for width in CharacterWidth.allCases {
+                try settings.update {
+                    $0.keymap = preset.keymap
+                    $0.inputStyle = style
+                    $0.spaceWidth = width
+                }
+                for shift in [false, true] {
+                    guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body,
+                          case .edit(_, _, var state) = service.handle(WireRequest(id: 3, body: .activate(session: session, context: context)), from: id).body else {
+                        Issue.record("セッションを作れない")
+                        return
+                    }
+                    let input = WireKeyInput(key: .space, modifiers: WireModifiers(shift: shift, control: false, alt: false), isKeypad: false)
+                    #expect(play([input], session: session, state: &state, context: context) != [.disagreed], "\(style) \(width) shift: \(shift)")
+                    _ = service.handle(WireRequest(id: 6, body: .closeSession(session: session)), from: id)
+                }
+            }
+        }
+    }
+
+    @Test("予測でない確定のあとに Space をアプリに渡しても，次の Backspace はエンジンに送らない")
+    func backspaceAfterCommitAndSpace() throws {
+        let keys = Self.characters("kana") + [.space, .enter, .space, .backspace]
+        let played = try play(keys, application: "notepad.exe", mode: .japanese)
+        #expect(played.destinations.suffix(2) == [.application, .application])
+    }
 }

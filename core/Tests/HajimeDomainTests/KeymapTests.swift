@@ -307,4 +307,35 @@ struct LegacyKeySettingsTests {
         #expect(settings.keymap.command(for: KeyEvent(.tab), in: .converting) == .nextSegment)
         #expect(settings.unknownFields["conversionKeys"] == nil)
     }
+
+    @Test("空白を入れるコマンドの幅は，コマンドと設定と入力先のアプリで決まる．記号を半角にするアプリでは，設定に従う空白は半角")
+    func spaceWidthOfCommands() {
+        #expect(KeymapCommand.insertSpace.insertsFullwidthSpace(setting: .halfwidth, profile: .standard) == false)
+        #expect(KeymapCommand.insertSpace.insertsFullwidthSpace(setting: .fullwidth, profile: .standard) == true)
+        #expect(KeymapCommand.insertAlternateSpace.insertsFullwidthSpace(setting: .halfwidth, profile: .standard) == true)
+        #expect(KeymapCommand.insertAlternateSpace.insertsFullwidthSpace(setting: .fullwidth, profile: .standard) == false)
+        for profile in [AppProfile.programming, .terminal, .direct] {
+            #expect(KeymapCommand.insertSpace.insertsFullwidthSpace(setting: .fullwidth, profile: profile) == false)
+            #expect(KeymapCommand.insertAlternateSpace.insertsFullwidthSpace(setting: .halfwidth, profile: profile) == false)
+        }
+        for setting in CharacterWidth.allCases {
+            #expect(KeymapCommand.insertHalfwidthSpace.insertsFullwidthSpace(setting: setting, profile: .standard) == false)
+            #expect(KeymapCommand.insertFullwidthSpace.insertsFullwidthSpace(setting: setting, profile: .programming) == true)
+            #expect(KeymapCommand.convert.insertsFullwidthSpace(setting: setting, profile: .standard) == nil)
+        }
+    }
+
+    @Test("半角の空白を Space か Shift+Space で入れるときだけ，キーそのものをアプリに渡す")
+    func passesSpaceKey() {
+        let space = KeyStroke(.space)
+        #expect(KeymapCommand.insertSpace.passesSpaceKey(space, spaceWidth: .halfwidth, profile: .standard))
+        #expect(!KeymapCommand.insertSpace.passesSpaceKey(space, spaceWidth: .fullwidth, profile: .standard))
+        #expect(KeymapCommand.insertSpace.passesSpaceKey(space, spaceWidth: .fullwidth, profile: .programming))
+        #expect(KeymapCommand.insertAlternateSpace.passesSpaceKey(KeyStroke(.space, shift: true), spaceWidth: .fullwidth, profile: .standard))
+        #expect(!KeymapCommand.insertAlternateSpace.passesSpaceKey(KeyStroke(.space, shift: true), spaceWidth: .halfwidth, profile: .standard))
+        // Space のほかのキーや Ctrl・Option を足したキーに割り当てた半角の空白は，文字として入れる
+        #expect(!KeymapCommand.insertHalfwidthSpace.passesSpaceKey(KeyStroke(.space, control: true), spaceWidth: .halfwidth, profile: .standard))
+        #expect(!KeymapCommand.insertHalfwidthSpace.passesSpaceKey(KeyStroke(.tab), spaceWidth: .halfwidth, profile: .standard))
+        #expect(!KeymapCommand.convert.passesSpaceKey(space, spaceWidth: .halfwidth, profile: .standard))
+    }
 }
