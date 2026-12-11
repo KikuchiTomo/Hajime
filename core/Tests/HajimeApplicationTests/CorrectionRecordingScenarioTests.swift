@@ -174,6 +174,25 @@ struct CorrectionRecordingScenarioTests {
         #expect(harness.lattice?.note?.text == "学習から削除しました")
     }
 
+    @Test("記録が上限まで埋まっていても，確定のときに記録する時間は短い(打鍵ごとには何もしない)")
+    func recordingIsFastWithFullLedger() {
+        let harness = Self.harness()
+        harness.corrections.update { ledger in
+            for index in 0..<DefaultSettings.maximumCorrectionRecords {
+                ledger.record(CorrectionRecord(source: .reselected, reading: "よみ\(index)", rejected: "前", chosen: "後", previous: .sentenceStart), day: 1)
+            }
+        }
+        Self.convert(harness)
+        harness.press(.right)
+        harness.press(.space)
+        let clock = ContinuousClock()
+        let elapsed = clock.measure { harness.press(.enter) }
+        #expect(harness.corrections.ledger.records.count == DefaultSettings.maximumCorrectionRecords)
+        #expect(harness.corrections.ledger.records.contains { $0.chosen == "飴" })
+        // デバッグビルドでも 1 フレーム(16 ms)よりずっと短い
+        #expect(elapsed < .milliseconds(50))
+    }
+
     @Test("暦を渡さない入力(日を数えられない)では記録しない")
     func ignoresWithoutCalendar() {
         let harness = Harness(converter: Self.converter())
