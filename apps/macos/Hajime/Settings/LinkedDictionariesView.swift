@@ -20,7 +20,8 @@ struct LinkedDictionariesView: View {
                     Button(UIStrings.LinkedDictionaries.addFile) { model.chooseLinkedDictionary() }
                         .disabled(!model.canAddLinkedDictionary)
                     Button(UIStrings.LinkedDictionaries.reload) { model.reloadLinkedDictionaries() }
-                        .disabled(model.linkedDictionaryRows.isEmpty)
+                        .disabled(model.linkedDictionaryRows.isEmpty || model.isReadingLinkedDictionaries)
+                    if model.isReadingLinkedDictionaries { ProgressView().controlSize(.small) }
                     Spacer()
                 }
             }
@@ -42,8 +43,9 @@ private struct LinkedDictionaryRowView: View {
             // ファイルの名前と状態をスイッチのラベルにする(ラベルを隠すと VoiceOver でスイッチを切り替えられない)
             Toggle(isOn: Binding(get: { row.dictionary.isEnabled }, set: { model.setLinkedDictionary(row.dictionary, enabled: $0) })) {
                 VStack(alignment: .leading) {
-                    Text(URL(fileURLWithPath: row.dictionary.path).lastPathComponent)
-                    Text(row.dictionary.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    // ファイルの名前は 1 行目に必ず出す．フォルダは収まらなければ先頭を省き，ファイルに近い側を残す
+                    Text(file.lastPathComponent)
+                    Text(file.deletingLastPathComponent().path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                     Text(UIStrings.LinkedDictionaries.summary(row.status, isEnabled: row.dictionary.isEnabled)).font(.caption).foregroundStyle(.secondary)
                     if row.dictionary.isEnabled, let failure = row.status.failure {
                         Text(UIStrings.LinkedDictionaries.message(for: failure)).font(.caption).foregroundStyle(.red)
@@ -52,8 +54,12 @@ private struct LinkedDictionaryRowView: View {
             }
             .toggleStyle(.switch)
             .help(row.dictionary.path)
+            .disabled(model.isReadingLinkedDictionaries)
             Spacer()
             Button(UIStrings.Settings.remove, role: .destructive) { model.removeLinkedDictionary(row.dictionary) }
+                .disabled(model.isReadingLinkedDictionaries)
         }
     }
+
+    private var file: URL { URL(fileURLWithPath: row.dictionary.path) }
 }

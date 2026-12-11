@@ -102,7 +102,8 @@ extension SettingsView {
             // コマンドと状態の名前でも見つける(「全角空白」「英数」「切り替え」で キー設定 を出す)
             case .keys: [UIStrings.Keys.presetMenu] + KeymapCommand.allCases.map(UIStrings.Keys.label(for:))
                 + KeymapState.allCases.map(UIStrings.Keys.label(for:)) + KeymapPreset.allCases.map(UIStrings.Keys.label(for:))
-            case .dictionary: [UIStrings.Settings.reading, UIStrings.Settings.word, UIStrings.Dictionaries.imported, UIStrings.Extras.dynamicDictionary]
+            case .dictionary: [UIStrings.Settings.reading, UIStrings.Settings.word, UIStrings.Dictionaries.imported, UIStrings.LinkedDictionaries.title,
+                               UIStrings.Extras.dynamicDictionary]
             case .commands: [UIStrings.Extras.launcherCommands, UIStrings.Extras.macrosSection, UIStrings.Extras.conversionMacros,
                               UIStrings.Extras.macroSkipsSameReading, UIStrings.Extras.tryMacros]
             case .appearance: [UIStrings.More.theme, UIStrings.More.customThemes, UIStrings.More.font]

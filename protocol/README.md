@@ -16,6 +16,7 @@ Windows の TSF の DLL・候補ウィンドウと `hajime-engine-host` のあ�
    - Rust: `apps/windows/crates/ipc/src/generated.rs`
 3. 追加した型やケースを `fixtures/messages.json` に追加する
 4. 互換性のない変更(名前の変更，必須フィールドの追加)では `version` を 1 つ上げる．DLL とエンジンのバージョンが違えば接続を拒否する
+5. リクエストの追加だけなら `version` は上げない．追加したリクエストを知らない前のバージョンのエンジンは，リクエストをデコードできず，応答を返さずに接続を閉じる．送る側は，応答の前に接続が閉じたら未対応として扱う(設定画面の `EngineStore::read_linked_dictionaries`)
 
 生成されたファイルは手で編集しない．定義と一致しているかは `make check` が確認する．
 

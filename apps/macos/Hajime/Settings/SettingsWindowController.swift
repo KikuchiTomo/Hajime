@@ -146,6 +146,8 @@ final class SettingsModel: ObservableObject {
     var linkedDictionaryBookmarks: LinkedDictionaryBookmarks?
     /// リンクした辞書の一覧と状態の写し(showLinkedDictionaries で写す)
     @Published var linkedDictionaryRows: [LinkedDictionaryRow] = []
+    /// リンクした辞書のファイルを読む操作(リンクする・有効にする・読み直す)が終わるのを待っているあいだ true
+    @Published var isReadingLinkedDictionaries = false
     /// 英字入力(自動)で打った文を語ごとに見分けた結果(「試す」)．無ければ「試す」を出さない
     let previewLanguage: ((String, String?) -> [WordLanguagePreview.Word])?
     /// 見本の語(語・読み・書いている途中の形)に変換マクロを当てた結果(「変換マクロを試す」．ConversionMacroPreview)．無ければ出さない

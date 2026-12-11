@@ -11,11 +11,13 @@ struct LinkedDictionaryRow: Identifiable, Equatable {
 }
 
 /// リンクした辞書の追加・削除・有効と無効の切り替え・読み直し．
-/// 一覧と状態は LinkedDictionaries が持ち，画面には写し(linkedDictionaryRows)を出す
+/// 一覧と状態は LinkedDictionaries が持ち，画面には写し(linkedDictionaryRows)を出す．
+/// リンクする・有効にする・読み直す操作は，ファイルを読み終えるか時間の上限まで待つ．読むのはメインスレッドの外なので画面は止まらない．
+/// 待つあいだは一覧を変える操作を受けない(isReadingLinkedDictionaries)
 extension SettingsModel {
     /// リンクできる数の上限に達していなければ true
     var canAddLinkedDictionary: Bool {
-        linkedDictionaries != nil && linkedDictionaryRows.count < DefaultSettings.maximumLinkedDictionaries
+        linkedDictionaries != nil && !isReadingLinkedDictionaries && linkedDictionaryRows.count < DefaultSettings.maximumLinkedDictionaries
     }
 
     /// 一覧と状態を画面に写す
@@ -27,13 +29,13 @@ extension SettingsModel {
         if rows != linkedDictionaryRows { linkedDictionaryRows = rows }
     }
 
-    /// 画面を出しているあいだ，ファイルの更新を確認して結果を写す．確認の間隔は入力のときと同じ
+    /// 画面を出しているあいだ，一覧と状態を写し続ける．ファイルの更新の確認は composition root のタイマーが行うので，
+    /// ここでは確認せず，同じ間隔で結果を写すだけにする
     func watchLinkedDictionaries() async {
         showLinkedDictionaries()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(DefaultSettings.linkedDictionaryCheckInterval))
             guard !Task.isCancelled else { return }
-            linkedDictionaries?.refresh()
             showLinkedDictionaries()
         }
     }
@@ -65,13 +67,14 @@ extension SettingsModel {
             message = UIStrings.LinkedDictionaries.invalidPath
             return
         }
-        do throws(LinkedDictionaries.EditFailure) {
-            try linkedDictionaries.add(path: url.path)
-        } catch {
-            message = UIStrings.LinkedDictionaries.message(for: error)
+        readLinkedDictionaries { [self] in
+            do throws(LinkedDictionaries.EditFailure) {
+                try await linkedDictionaries.add(path: url.path)
+            } catch {
+                message = UIStrings.LinkedDictionaries.message(for: error)
+            }
+            pruneLinkedDictionaryBookmarks()
         }
-        pruneLinkedDictionaryBookmarks()
-        showLinkedDictionaries()
     }
 
     /// リンクを外す．ファイルは削除しない
@@ -87,18 +90,31 @@ extension SettingsModel {
     }
 
     func setLinkedDictionary(_ dictionary: LinkedDictionary, enabled: Bool) {
-        do throws(LinkedDictionaries.EditFailure) {
-            try linkedDictionaries?.setEnabled(enabled, id: dictionary.id)
-        } catch {
-            if error == .writeFailed { message = UIStrings.Settings.saveFailed }
+        guard let linkedDictionaries else { return }
+        readLinkedDictionaries { [self] in
+            do throws(LinkedDictionaries.EditFailure) {
+                try await linkedDictionaries.setEnabled(enabled, id: dictionary.id)
+            } catch {
+                if error == .writeFailed { message = UIStrings.Settings.saveFailed }
+            }
         }
-        showLinkedDictionaries()
     }
 
     /// 更新されていないファイルも読み直す
     func reloadLinkedDictionaries() {
-        linkedDictionaries?.reload()
-        showLinkedDictionaries()
+        guard let linkedDictionaries else { return }
+        readLinkedDictionaries { await linkedDictionaries.reload() }
+    }
+
+    /// ファイルを読む操作を行い，終わったら一覧と状態を写す．前の操作が終わるまで次の操作は受けない
+    private func readLinkedDictionaries(_ work: @escaping @MainActor () async -> Void) {
+        guard !isReadingLinkedDictionaries else { return }
+        isReadingLinkedDictionaries = true
+        Task {
+            await work()
+            isReadingLinkedDictionaries = false
+            showLinkedDictionaries()
+        }
     }
 
     /// 一覧に無いファイルのブックマークを捨てる(リンクできなかったファイルと，リンクを外したファイル)
