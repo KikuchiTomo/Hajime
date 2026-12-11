@@ -75,8 +75,9 @@ final class CorrectionRecorder {
     /// 読みの表記のひとつか(その読みをいつ変換しても同じ字になる候補か)
     private static func isNotation(_ candidate: Candidate) -> Bool {
         switch candidate.origin {
-        case .symbol, .emoji, .association, .command: false
-        case .engine, .correction, .asTyped, .romajiReading, .variant, .sentencePart, .combined, .userDictionary: true
+        // 打ち間違いを直した読みの候補(.correction)は，別の読みの表記．覚えると，次から打ったとおりの読みに別の読みの字が先に出る
+        case .symbol, .emoji, .association, .command, .correction: false
+        case .engine, .asTyped, .romajiReading, .variant, .sentencePart, .combined, .userDictionary: true
         }
     }
 }

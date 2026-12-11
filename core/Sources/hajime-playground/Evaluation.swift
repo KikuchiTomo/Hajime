@@ -411,12 +411,14 @@ enum Evaluation {
                 }
                 for action in actions { if case .setMarkedText(let value) = action { marked = value.text } }
             }
-            // 「⎋」は Esc，「⌫」は Backspace，「…」は打鍵が止まったとき，「‥」はさらに止まって打ち間違いを見直すとき
+            // 「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab，「↓」は ↓，「…」は打鍵が止まったとき，「‥」はさらに止まって打ち間違いを見直すとき
             for character in columns[0] {
                 switch character {
                 case " ": press(.space, " ")
                 case "⎋": press(.escape, "")
                 case "⌫": press(.backspace, "")
+                case "⇥": press(.tab, "")
+                case "↓": press(.down, "")
                 case "…": pause(reviews: reviewsAtPause)
                 case "‥": pause(reviews: true)
                 default: press(.character(character), String(character))
