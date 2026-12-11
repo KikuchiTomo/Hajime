@@ -36,6 +36,33 @@ struct CharacterNGramModelTests {
         #expect(abs(model.logProbability(of: "ん") - (-10 + -2 + -2 + -1)) < 0.001)
     }
 
+    @Test("R-25: 左の文脈は並びの履歴にだけ使い，点は数えない．空なら文の始まりから数える")
+    func usesLeftContextAsHistory() throws {
+        let model = try CharacterNGramModel(data: data([
+            "学校に": -0.5, "校に遅": -1, "に遅れ": -0.5, "遅れる": -0.2, "^^遅": -7, "^遅れ": -1.5,
+            "学": -4, "校": -4, "に": -2, "遅": -6, "れ": -3, "る": -3, "$": -2,
+        ]))
+        // 文脈が次数 − 1 より短くても長くても，「文脈 + 文」の点から「文脈」の点を引いた値になる
+        for context in ["に", "校に", "今日も学校に"] {
+            for countsEnd in [true, false] {
+                let whole = model.logProbability(of: context + "遅れる", countsEnd: countsEnd) - model.logProbability(of: context, countsEnd: false)
+                #expect(abs(model.logProbability(of: "遅れる", after: context, countsEnd: countsEnd) - whole) < 0.001)
+            }
+        }
+        #expect(model.logProbability(of: "遅れる", after: "学校に") > model.logProbability(of: "遅れる"))
+        #expect(model.logProbability(of: "遅れる", after: "") == model.logProbability(of: "遅れる"))
+        // ^^遅(-7) + ^遅れ(-1.5) + 遅れる(-0.2) + 文の終わり(れる$ が無いので $ に 2 回下げて -2 - 2)
+        #expect(abs(model.logProbability(of: "遅れる") - (-7 - 1.5 - 0.2 - 4)) < 0.001)
+    }
+
+    @Test("R-25: 文の終わりを数えない指定では，終わりの点の分だけ変わる")
+    func skipsEnd() throws {
+        let model = try CharacterNGramModel(data: data(order: 2, ["^あ": -1, "あ": -3, "あ$": -0.5, "$": -2], unknown: -10, backoff: -1))
+        #expect(abs(model.logProbability(of: "あ") - (-1 + -0.5)) < 0.001)
+        #expect(abs(model.logProbability(of: "あ", countsEnd: false) - (-1)) < 0.001)
+        #expect(model.logProbability(of: "", countsEnd: false) == 0)
+    }
+
     @Test("R-25: 表を作る道具(tools/language-model/build.py)と同じハッシュになる")
     func hashMatchesTool() {
         #expect(CharacterNGramModel.hash(Array("あい".unicodeScalars)[...]) == 6_735_856_467_388_687_331)
