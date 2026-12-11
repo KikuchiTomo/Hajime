@@ -429,8 +429,8 @@ public final class FakeLinkedDictionaryListStore: LinkedDictionaryListStoring {
     }
 }
 
-/// メモリの中にファイルを持つ，リンクした辞書のファイルの読み手．パスごとに内容か失敗を置き，読んだ回数を数える．
-/// 本物の読み手と同じく，メインスレッドを使わずに答える(ほかのテストがメインスレッドを長く使っていても，待つ時間の上限を過ぎない)．
+/// メモリの中にファイルを持つ，リンクした辞書のファイルを読むフェイク．パスごとに内容か失敗を置き，読んだ回数を数える．
+/// 本物の実装と同じく，メインスレッドを使わずに答える(ほかのテストがメインスレッドを長く使っていても，待つ時間の上限を過ぎない)．
 /// hold したパスの確認は release するまで返らない(応えないボリュームのファイルと，確認しているあいだの一覧の変更を試すのに使う)
 public actor FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
     private struct File {
