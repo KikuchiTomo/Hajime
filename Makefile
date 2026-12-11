@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.5.3/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed evaluate-all release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -160,6 +160,29 @@ evaluate-mixed:
 	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
 	"$$bin/hajime-playground" --evaluate-language core/Evaluation/romaji-mixed.tsv --input-style romaji --as-app --shows-marked $$options 2>/dev/null \
 		| grep -E '^(×|種別|正解)'
+
+# リポジトリにある評価セット(core/Evaluation/)と，make fetch-evaluation で取得する評価セットを，1 回のビルドで全部測る(R-25)．
+# 文と語彙の変換・日本語に混ざる英字(ローマ字入力)・英字入力(自動)・打ち間違いの補正の順に，まとめの行だけを出す．
+# Zenzai モデル・Jinen モデル・辞書があれば使い，マシンの負荷で結果が変わらないよう言語モデルの結果を必ず待つ(--wait-for-models)．
+# 取得していない評価セットは飛ばす．DICTIONARY=<ディレクトリ> で辞書を差し替えられる
+evaluate-all:
+	@flags=; if [ "$$(uname)" = Linux ]; then flags="$(LINUX_SWIFT_FLAGS)"; export LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))"; fi; \
+	swift build --package-path core -c release --product hajime-playground $$flags && \
+	options="--wait-for-models"; if [ -f "$(ZENZAI_MODEL)" ]; then options="$$options --zenzai $(abspath $(ZENZAI_MODEL))"; \
+		if [ -f "$(JINEN_MODEL)" ]; then options="$$options --jinen $(abspath $(JINEN_MODEL))"; fi; fi; \
+	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
+	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
+	for file in core/Evaluation/conversion-*.tsv "$(EVALUATION_DIR)/ajimee.tsv" "$(EVALUATION_DIR)/tatoeba.tsv" core/Evaluation/vocabulary-*.tsv; do \
+		[ -f "$$file" ] || { echo "== $$file がありません(make fetch-evaluation で取得)"; continue; }; \
+		echo "== $$file"; \
+		"$$bin/hajime-playground" --evaluate "$$file" $$options 2>/dev/null | tail -1; \
+	done; \
+	echo "== core/Evaluation/romaji-mixed.tsv"; \
+	"$$bin/hajime-playground" --evaluate-language core/Evaluation/romaji-mixed.tsv --input-style romaji --as-app $$options 2>/dev/null | grep -E '^(種別|正解)'; \
+	echo "== core/Evaluation/english-auto.tsv"; \
+	"$$bin/hajime-playground" --evaluate-language core/Evaluation/english-auto.tsv $$options 2>/dev/null | tail -1; \
+	echo "== core/Evaluation/typo-correction.tsv"; \
+	"$$bin/hajime-playground" --evaluate-typo core/Evaluation/typo-correction.tsv $$options 2>/dev/null | tail -3
 
 # AJIMEE-Bench を取得してハッシュを確かめ，評価用の TSV にする
 fetch-evaluation:

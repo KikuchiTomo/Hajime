@@ -118,7 +118,7 @@ struct MeaningBubbleLayoutTests {
         #expect(Self.tip(layout).y == setup.row.midY)
     }
 
-    @Test("負の座標の画面(主の画面の左上に置いた 2 枚目)でも，画面の中に置き，右の端では左に出す")
+    @Test("負の座標の画面(メインの画面の左上に置いた 2 枚目)でも，画面の中に置き，右の端では左に出す")
     func negativeScreen() {
         let screen = Box(x: -1920, y: -300, width: 1920, height: 1080)
         let inside = { (layout: Layout) in

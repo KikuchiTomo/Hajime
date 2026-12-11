@@ -258,6 +258,25 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
         }
     }
 
+    /// 空白を入れるコマンドなら，入れる空白が全角か．空白を入れるコマンドでなければ nil．
+    /// 設定(スペース幅)に従う空白とその逆の幅の空白は，記号を半角にするアプリでは常に半角にする
+    public func insertsFullwidthSpace(setting: CharacterWidth, profile: AppProfile) -> Bool? {
+        switch self {
+        case .insertSpace: setting == .fullwidth && !profile.prefersHalfwidthSymbols
+        case .insertAlternateSpace: setting != .fullwidth && !profile.prefersHalfwidthSymbols
+        case .insertHalfwidthSpace: false
+        case .insertFullwidthSpace: true
+        default: nil
+        }
+    }
+
+    /// stroke でこのコマンドを呼ぶと，文字を入れずにキーそのものをアプリに渡すか．
+    /// 半角の空白を Space(Shift+Space)で入れるときは，Space そのものをアプリに渡す(アプリの補完などを妨げない)
+    public func passesSpaceKey(_ stroke: KeyStroke, spaceWidth: CharacterWidth, profile: AppProfile) -> Bool {
+        insertsFullwidthSpace(setting: spaceWidth, profile: profile) == false
+            && stroke.key == .space && !stroke.control && !stroke.option && !stroke.command
+    }
+
     /// 入力モードを変えるコマンド．アプリごとの設定で IME を使わないアプリでは効かない
     public var changesMode: Bool { group == .mode && self != .cancelAndDirectMode }
 

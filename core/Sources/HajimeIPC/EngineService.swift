@@ -314,7 +314,7 @@ public final class EngineService {
             sessions[session] = Session(owner: id, input: input, presentsInClient: presentsInClient, drawsWindowInClient: drawsWindowInClient)
             connection.sessions.insert(session)
             connections[id] = connection
-            return .sessionOpened(session: session, state: state(of: input, wakeAfter: nil))
+            return .sessionOpened(session: session, state: state(of: input, application: nil, wakeAfter: nil))
         case .closeSession(let session):
             guard owned(session, by: id) != nil else { return .error(code: .unknownSession) }
             let removed = sessions.removeValue(forKey: session)
@@ -640,7 +640,7 @@ public final class EngineService {
         let context = InputContext(wire, settings: settings.current)
         if let caret = wire.caret { lastAnchor = caret }
         guard let event = KeyEvent(input) else {
-            return .edit(handled: false, operations: [], state: state(of: current.input, wakeAfter: nil))
+            return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, wakeAfter: nil))
         }
         // 次のキーが来たら，前のキーの並びの訂正は要らない(待たせていた変換も InputSession がやめる)．
         // 前もって求めていた分も途中でやめる(途中までの探索は訂正を求めるものが覚えていて，次に使う)
@@ -835,7 +835,7 @@ public final class EngineService {
                                                                                                   keyboardLayout: WireSessionState.keyboardLayout(for: current)))
         }
         let wake = wakeOnlyForHandwriting ? (handwriting?.session == session ? Self.handwritingPollMilliseconds : nil) : wakeAfter(session)
-        return .edit(handled: handled, operations: routed.edits, state: state(of: input, wakeAfter: wake))
+        return .edit(handled: handled, operations: routed.edits, state: state(of: input, application: sessions[session]?.application, wakeAfter: wake))
     }
 
     private func wakeAfter(_ session: UInt32) -> UInt32? {
@@ -991,11 +991,14 @@ public final class EngineService {
         UInt32(clamping: Int((max(seconds, 0) * 1000).rounded()))
     }
 
-    private func state(of input: InputSession, wakeAfter: UInt32?) -> WireSessionState {
+    /// application は入力先のアプリ(activate で受け取ったもの)．除外設定で IME を使わないアプリなら，DLL が文字のキーを受け取ると答えない状態を返す
+    private func state(of input: InputSession, application: String?, wakeAfter: UInt32?) -> WireSessionState {
         // パレットを開いているあいだは，DLL にすべてのキーを送ってもらう(探す欄に打つ文字・矢印・Esc をアプリに渡さない)
         WireSessionState(mode: input.mode, isComposing: input.isComposing || input.isPaletteOpen, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
                          keyboardLayout: WireSessionState.keyboardLayout(for: settings.current),
-                         undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit)
+                         undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
+                         profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
+                         typesLetters: settings.current.inputStyle.typesLetters)
     }
 
     private func perform(_ action: HostAction) {

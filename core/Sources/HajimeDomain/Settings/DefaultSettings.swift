@@ -45,6 +45,15 @@ public enum DefaultSettings {
         "sublime_text.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
 
+    /// ゲームを見分けて，入力先を移したときに英数のモードにするか(Settings.autoDirectModeInGames)
+    public static let autoDirectModeInGames = true
+    /// 既知のゲームの実行ファイルの名前(小文字)．入力欄の無いあいだも IME を切らない版があるもの(GameDetector)．
+    /// 除外設定の決まり(Settings.profileRules)とは別に持つので，保存済みの設定にも届く
+    public static let knownGameApplications: [String] = [
+        "minecraft.windows.exe",
+        "robloxplayerbeta.exe",
+    ]
+
     /// 候補一覧に一度に出す数．番号キーの 1〜9 に対応させる
     public static let candidatesPerPage = 9
     /// 候補を表に広げたとき(KeymapCommand.expandCandidates)の列の数．1 列の行の数は一覧の候補の数(9 なら 9 行 × 4 列で 36 件)
@@ -353,7 +362,7 @@ public enum DefaultSettings {
     public static let fusionOtherModelWeight = 0.5
     /// 合議で，別のモデルの候補が今の第 1 候補を上回らなければならない差(対数確率)
     public static let fusionMargin = 2.0
-    /// 合議で 2 つの表記を主のモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
+    /// 合議で 2 つの表記をメインのモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
     public static let fusionScoringTokenLimit = 256
     /// Jinen モデルを「自動」にしたとき，起動のあとに測った合議の 1 歩の p95 が，Zenzai だけの 1 歩の p95 にこれ(秒)を足した値以下なら，その大きさを使う．
     /// 打鍵が止まったあとに次のキーが待つのは 1 歩ぶんなので，1 歩で決める．small から試し，超えれば xsmall，それも超えれば使わない．
@@ -363,6 +372,19 @@ public enum DefaultSettings {
     public static let fusionExtraSteps = 12
     /// 合議の 1 歩(推論 1 回など)の時間の移動平均がこれを超えたら(秒)，打鍵の合間に前もって求めた結果だけを使い，Space では求めない
     public static let fusionSlowStepThreshold = 0.008
+    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．どれも仮の値で，評価(hajime-playground --evaluate-rereading)で決め直す．
+    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる
+    public static let rereadingScoreMargin = 3.0
+    /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
+    public static let rereadingTagLimit = 2
+    /// 割れ 1 つに添える別の候補の数の上限
+    public static let rereadingAlternativeLimit = 2
+    /// 1 回の読み直しで検証木の採点にかける文節の数の上限
+    public static let rereadingScoringLimit = 3
+    /// 割れた文節が文節の数のこの割合を超えたら，変換器のどれかが崩れているとみなして 1 つも見せない
+    public static let rereadingMarkRatioLimit = 0.5
+    /// 読み直す読みの長さの上限(文字数)．長い読みは変換も採点の文脈も長くなる
+    public static let rereadingMaximumReadingLength = 60
     /// 設定のファイルの大きさの上限(docs/dev/SECURITY-MODEL.md の「外から来るファイル」)．ユーザー辞書を上限いっぱい(10,000 語，読み 32 字，語 64 字)に登録しても，
     /// ふつうの文字なら 1 語 450 バイトほどで約 4.5MB に収まるので，余裕を見て倍にした．
     /// 結合文字を重ねた語のように 1 字が何バイトにもなる場合は超えうるが，書く前に大きさを確かめて断るので，ファイルは壊れない
@@ -817,6 +839,16 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000016", pattern: "{text|daiji}", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),
     ]
+    /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
+    public static let maximumCorrectionRecords = 1000
+    /// 直した変換の記録に残す，前の文節の表記の長さ(末尾からの字数)
+    public static let correctionPreviousClauseLength = 8
+    /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い文節の直しは記録しない
+    public static let maximumCorrectionTextLength = 40
+    /// 直した変換の記録のファイルの大きさの上限．壊れた大きなファイルを読み込まないため
+    public static let maximumCorrectionLedgerFileBytes = 1024 * 1024
+    /// 直した変換の記録のファイルの名前．学習データと同じフォルダに置き，同期しない
+    public static let correctionLedgerFileName = "corrections.tsv"
     /// 設定の画面で変換マクロを試す見本の語と読み(語を打たなかったとき)
     public static let macroSampleText = "東京"
     public static let macroSampleReading = "とうきょう"

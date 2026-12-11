@@ -2153,6 +2153,7 @@ fn apps() -> Vec<Section> {
                 more::RESTRAINS_LIVE_CONVERSION_IN_CODE,
                 "restrainsLiveConversionInCode",
             ),
+            Row::toggle(more::AUTO_DIRECT_MODE_IN_GAMES, "autoDirectModeInGames"),
         ]),
     ]
 }

@@ -239,6 +239,8 @@ func run() -> Int32 {
     let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, commonWords: commonEnglishWords), terms: englishTerms)
     // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(Zenzai があるときだけ．macOS の CompositionRoot と同じ)
     let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
+    // 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
+    let corrections = FileCorrectionLedgerStore(fileURL: memory.appendingPathComponent(DefaultSettings.correctionLedgerFileName), settings: settings)
     // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補の窓を入力位置に置けない入力欄(Wayland)の
     // セッションの指示を，Fcitx 5 のアドオン(panel)が受け取って，入力位置の窓に自分で描くか，Fcitx 5 の候補の一覧に出す
     let window = CandidateWindowLink()
@@ -324,7 +326,10 @@ func run() -> Int32 {
         sync: sync,
         files: files,
         services: SettingsServices(
-            resetLearning: { [engine] in engine.resetLearning() },
+            resetLearning: { [engine, corrections] in
+                engine.resetLearning()
+                corrections.removeAll()
+            },
             usage: usage,
             resetPaletteHistory: resetPaletteHistory,
             previewLanguage: { preview.preview($0, precedingText: $1) },
@@ -344,8 +349,9 @@ func run() -> Int32 {
         },
         // 入力欄から外れたら，学んだことと使い方の記録を書き出す(macOS の入力コントローラの deactivateServer と同じ．
         // 使い方の記録は 20 回ごとにしか保存しないので，書き出さないとエンジンが終わるときに残りを失う)
-        flushLearning: { [engine, usage] in
+        flushLearning: { [engine, usage, corrections] in
             engine.flushLearning()
+            corrections.flush()
             usage.flush()
         },
         log: { message in

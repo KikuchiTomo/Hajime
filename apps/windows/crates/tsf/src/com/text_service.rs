@@ -10,6 +10,8 @@ use super::timer;
 use crate::filter;
 use crate::key::{self, RawKey};
 use crate::plan::{CompositionPlan, PanelAnchor};
+use crate::refusal::{self, Refusal};
+use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyChord, Rect, RequestBody,
@@ -41,7 +43,7 @@ use windows::Win32::UI::TextServices::{
     TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
     TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE, TF_ST_CORRECTION,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO};
+use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GetWindowRect, GUITHREADINFO};
 use windows_core::{implement, ComObject, IUnknownImpl, Interface, Ref, Result, BOOL, GUID};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_MILLISECONDS);
@@ -107,6 +109,8 @@ struct Inner {
     preserved_echo: Option<(u16, Instant)>,
     /// 入力していないときに予約する表のキー(エンジンは組み立て中に表のキーを返さないので，組み立て中はこれを使う)
     idle_chords: Vec<KeyChord>,
+    /// 入力先が組み立てを断ったか．断られたら，注目が動くまでキーをアプリに渡す
+    refusal: Refusal,
 }
 
 impl ITfTextInputProcessor_Impl for TextService_Impl {
@@ -466,6 +470,15 @@ impl TextService_Impl {
         if self.inner.borrow().state.is_none() && self.inner.borrow().timer == 0 {
             self.schedule_timer(Some(0));
         }
+        // 入力先が組み立てを断ったら，注目が動くまでキーをアプリに渡す(エンジンだけが組み立て中になり，
+        // 何も出ないままキーを受け取り続けないように)．エンジンにやめさせるのは，ここでは通信しないので時計に任せる
+        let refusal = self.inner.borrow().refusal;
+        if refusal.passes_keys() {
+            if refusal.is_pending() && self.inner.borrow().timer == 0 {
+                self.schedule_timer(Some(0));
+            }
+            return None;
+        }
         // 返事が遅れているあいだは，入力の状態(組み立て中か)が古いので，キーをすべてエンジンに送って順を保つ
         // (古い状態で決めると，組み立て中の Enter をアプリに渡してしまう)
         let late = !self.inner.borrow().late.is_empty();
@@ -569,6 +582,8 @@ impl TextService_Impl {
         let current = target
             .as_ref()
             .and_then(|target| read_field(target, client_id, 0, true).caret);
+        // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
+        let fallback = target.as_ref().and_then(window_fallback);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
         let context = {
             let mut inner = self.inner.borrow_mut();
@@ -579,7 +594,7 @@ impl TextService_Impl {
                 application_id: inner.application_id.clone(),
                 is_secure: false,
                 preceding_text: None,
-                caret: inner.caret.clone(),
+                caret: inner.caret.clone().or(fallback),
                 can_replace_preceding_text: Some(true),
                 can_show_menu: Some(true),
                 can_request_word_registration: Some(true),
@@ -634,7 +649,9 @@ impl TextService_Impl {
                 self.inner.borrow_mut().caret = Some(current.clone());
                 Some(current)
             }
-            _ => caret,
+            // 入力位置を知らせないアプリ(ゲームなど)で，一度も位置を読めていなければ，入力先のウィンドウの中を基準にする
+            // (送らないと，エンジンは前に使った別のアプリの位置に候補ウィンドウを出す)
+            _ => caret.or_else(|| window_fallback(context)),
         };
         FieldContext {
             application_id,
@@ -662,6 +679,10 @@ impl TextService_Impl {
                 self.show_mode(mode);
                 let applied = self.apply_operations(context, operations);
                 self.schedule_timer(wake);
+                // 断られた組み立てをエンジンにやめさせる(編集がこの中で済んで断られたとき)．キーはアプリに渡す
+                if self.abandon_refused() {
+                    return false;
+                }
                 handled && applied
             }
             ResponseBody::Error {
@@ -732,7 +753,11 @@ impl TextService_Impl {
         let service = self.to_object();
         let sink: ITfCompositionSink = self.to_interface();
         let target = context.clone();
-        let _ = edit_session::request(
+        // 組み立て中の文字を出す編集か(断られたかを見分けるのに使う)
+        let starts = edits.iter().any(|edit| {
+            matches!(edit, EditOperation::SetComposition { segments, .. } if !CompositionPlan::new(segments).is_empty())
+        });
+        let requested = edit_session::request(
             context,
             client_id,
             TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
@@ -802,8 +827,13 @@ impl TextService_Impl {
                     Some((caret, whole))
                 });
                 let caret = rects.as_ref().map(|(caret, _)| caret.clone());
+                // 入力先が組み立てを始めさせなかった．あとから済んだ編集でも分かるよう，ここで覚える
+                let refused = refusal::is_refused(starts, result.is_err(), composition.is_some());
                 let (engine, session) = {
                     let mut inner = service.inner.borrow_mut();
+                    if refused {
+                        inner.refusal.refused();
+                    }
                     inner.composition = composition;
                     if caret.is_some() {
                         inner.caret = caret.clone();
@@ -818,10 +848,42 @@ impl TextService_Impl {
                         composition: Some(whole),
                     });
                 }
+                // エンジンに組み立てをやめさせるのは，編集を終えてから(時計で)行う
+                if refused {
+                    service.schedule_timer(Some(0));
+                }
                 result
             },
         );
+        // 編集そのものを断られた(読み取り専用の入力先など)ときも，組み立てを断られたものとして扱う
+        let has_composition = self.inner.borrow().composition.is_some();
+        if refusal::is_refused(starts, requested.is_err(), has_composition) {
+            self.inner.borrow_mut().refusal.refused();
+        }
         reconverted
+    }
+
+    /// 入力先に組み立てを断られていたら，エンジンに組み立てをやめさせる(断られてから一度だけ)．やめさせたら true．
+    /// エンジンは組み立て中の文字を確定しようとするが，断った入力先には書けないので操作は捨て，状態だけを写す
+    fn abandon_refused(&self) -> bool {
+        if !self.inner.borrow_mut().refusal.take_pending() {
+            return false;
+        }
+        let (engine, session) = {
+            let inner = self.inner.borrow();
+            (inner.engine.clone(), inner.session)
+        };
+        if let (Some(engine), Some(session)) = (engine, session) {
+            if let Some(ResponseBody::Edit { state, .. }) = engine
+                .send(RequestBody::Deactivate { session })
+                .wait(RESPONSE_TIMEOUT)
+            {
+                let mode = state.mode;
+                self.set_state(state);
+                self.show_mode(mode);
+            }
+        }
+        true
     }
 
     fn select_mode(&self, mode: InputMode) {
@@ -936,6 +998,8 @@ impl TextService_Impl {
             self.ensure_session();
             return;
         }
+        // あとから済んだ編集で組み立てを断られていたら，エンジンに組み立てをやめさせる
+        self.abandon_refused();
         let Some((context, engine, session)) = self.focused_context() else {
             return;
         };
@@ -1270,6 +1334,9 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
     ) -> Result<()> {
         guard(|| {
             self.cancel_timer();
+            // 注目が動いたら，前の入力先に組み立てを断られていても，次の入力先ではまた試す．
+            // 断られたままエンジンが組み立て中なら，下の finish_composition がやめさせる
+            self.inner.borrow_mut().refusal.focus_changed();
             self.finish_composition(None);
             // 手書きの窓を開いているあいだは，選んだ文字を取りに来続ける．エンジンは deactivate の答えで，そのときだけ
             // 来るよう頼む(入力メニューを出し入れするなど，同じアプリの中で注目が動いても，選んだ文字を入れられるように)
@@ -1659,6 +1726,24 @@ fn system_caret() -> Option<Rect> {
         y: corners[0].y,
         width: corners[1].x - corners[0].x,
         height: corners[1].y - corners[0].y,
+    })
+}
+
+/// 入力位置を読めないときの基準．入力先のウィンドウの矩形から作る(window_anchor)．ウィンドウが無ければ None
+fn window_fallback(context: &ITfContext) -> Option<Rect> {
+    // SAFETY: context は TSF が渡した生きている文脈．GetWnd は入力先のウィンドウ(無ければ空)を返すだけ
+    let window = unsafe { context.GetActiveView().and_then(|view| view.GetWnd()) }.ok()?;
+    if window.is_invalid() {
+        return None;
+    }
+    let mut bounds = RECT::default();
+    // SAFETY: window は上で確かめたウィンドウ，bounds はこの呼び出しのあいだ生きている
+    unsafe { GetWindowRect(window, &mut bounds) }.ok()?;
+    window_anchor::fallback(&Rect {
+        x: bounds.left,
+        y: bounds.top,
+        width: bounds.right - bounds.left,
+        height: bounds.bottom - bounds.top,
     })
 }
 

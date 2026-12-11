@@ -8,6 +8,8 @@ pub mod late;
 pub mod layout;
 pub mod menu;
 pub mod plan;
+pub mod refusal;
+pub mod window_anchor;
 
 #[cfg(windows)]
 mod com;

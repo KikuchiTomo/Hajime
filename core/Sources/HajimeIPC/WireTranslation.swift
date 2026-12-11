@@ -133,21 +133,35 @@ extension WireKeyChord {
 extension WireSessionState {
     /// undoablePrediction は予測の確定を，undoableCommit は確定(予測も含む)を取り消せるか．取り消すキー(入力文字なしの Backspace・
     /// Ctrl+Backspace など)は，取り消せるときだけ送ってもらう(いつも送ってもらうと，ふだんの Backspace もエンジンを通る)
+    /// profile が IME を使わない(除外設定の direct)のアプリでは，InputSession は IME の機能を呼ぶキー(設定を開くなど)しか受け取らない．
+    /// DLL が同じ答えを出せるよう，モードは英数と伝え，受け取るキーの表もそのキーだけにする
+    /// (受け取ると答えたキーをエンジンが受け取らないと，アプリにキーが届かないことがある)
+    /// 入力していないときの Space(Shift+Space)で半角の空白を入れるときも，InputSession は Space そのものをアプリに渡すので，表に入れない
+    /// (spaceWidth は設定のスペース幅)．ターミナルでは行の中身を数えるのに Space を使うので，これまでどおり送ってもらう．
+    /// typesLetters は英字のまま打つ入力方式(英字入力・英字入力(自動))か．入力していないときの InputSession は，
+    /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
-                undoablePrediction: Bool = false, undoableCommit: Bool = false) {
+                undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
+                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false) {
         let state: KeymapState = mode == .direct ? .direct : .idle
+        let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
         if !isComposing {
             for entry in keymap.entries where (entry.state == state || entry.state == .anywhere) && entry.command.isAvailable(in: state)
-                && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit) {
+                && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit)
+                && (!passesKeysThrough || entry.command.isTool)
+                && (profile == .terminal || !entry.command.passesSpaceKey(entry.stroke, spaceWidth: spaceWidth, profile: profile))
+                && (!typesLetters || entry.command.changesMode || entry.command.isTool) {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
-            chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
+            if !passesKeysThrough {
+                chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
+            }
         }
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
-        self.init(mode: WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
+        self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout)
     }
 
