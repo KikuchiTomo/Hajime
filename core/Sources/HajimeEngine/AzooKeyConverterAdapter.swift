@@ -80,10 +80,14 @@ public final class AzooKeyConverterEngine {
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
     private let languageModel: CharacterNGramModel?
+    /// 探索の中で使う言語モデルの表(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
+    /// 経路の表記の点を探索の中で足し，上位の候補を共起の表で並べ直す
+    private let searchModel: SearchLanguageModel?
+    private let searchScores = PathScoreCache()
 
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
-                languageModel: CharacterNGramModel? = nil) throws {
+                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil) throws {
         // 辞書の場所を誤ると，エンジンは何も言わずに語の無い状態で動き，変換がほぼすべて読みのままになる．作る前に止める
         if let dictionaryDirectory {
             let charID = dictionaryDirectory.appendingPathComponent("louds/charID.chid", isDirectory: false)
@@ -96,6 +100,7 @@ public final class AzooKeyConverterEngine {
         )
         self.memoryDirectory = memoryDirectory
         self.languageModel = languageModel
+        self.searchModel = searchModel
         self.versionString = versionString
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
@@ -611,7 +616,9 @@ public final class AzooKeyConverterEngine {
             zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
             metadata: .init(versionString: versionString)
         )
-        if rescores, let languageModel {
+        if rescores, !usesZenzai || (usesTypingModel ? typingZenzai ?? zenzai : zenzai) == nil, let languageModel, let searchModel {
+            searchOptions(&options, leftContext: leftContext ?? "", languageModel: languageModel, searchModel: searchModel)
+        } else if rescores, let languageModel {
             options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
             // 左の文脈は並びの履歴に使う．文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
             let context = leftContext ?? ""
@@ -623,6 +630,66 @@ public final class AzooKeyConverterEngine {
             }
         }
         return options
+    }
+}
+
+extension AzooKeyConverterEngine {
+    /// 探索の中で言語モデルの点を足す変換の指定を入れる(試作)
+    private func searchOptions(_ options: inout ConvertRequestOptions, leftContext: String, languageModel: CharacterNGramModel,
+                               searchModel: SearchLanguageModel) {
+        let historyCount = DefaultSettings.searchTableOrder - 1
+        let context = Array(leftContext.unicodeScalars.suffix(historyCount))
+        let cache = searchScores
+        // 文の変換だけに効かせる(候補を 1 件だけ求める採点用の変換は，経路の数をそのままにする)
+        if options.N_best > DefaultSettings.searchPathCount { options.N_best = DefaultSettings.searchPathCount }
+        options.mergesSameSurfacePaths = true
+        options.pathScorer = .init(historyCount: historyCount) { history, isWhole, word in
+            // 文頭に届いた経路は，カーソルの前の文字を履歴に足す
+            let scalars = isWhole ? Array((context + history).suffix(historyCount)) : history
+            let startsSentence = isWhole && context.isEmpty
+            if word == nil, !searchModel.alwaysCountsEnd,
+               !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
+                return 0
+            }
+            var key: UInt64 = startsSentence ? 0xcbf2_9ce4_8422_2325 : 0x9e37_79b9_7f4a_7c15
+            for scalar in scalars { key = (key ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
+            key = (key ^ 0xffff_ffff) &* 0x0000_0100_0000_01b3
+            if let word {
+                for scalar in word.unicodeScalars { key = (key ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
+            }
+            if let found = cache.value(for: key) { return found }
+            // 同梱の表は文の始まりの印を自分で補うので，文頭でない経路には履歴を次数の分だけ渡す
+            var history = String.UnicodeScalarView()
+            history.append(contentsOf: scalars)
+            let bundled = languageModel.logProbability(of: word ?? "", after: String(history), countsEnd: word == nil)
+            let table = searchModel.table.logProbability(of: word, after: scalars, startsSentence: startsSentence)
+            let total = DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
+            cache.set(total, for: key)
+            return total
+        }
+        if let pairs = searchModel.pairs {
+            options.candidateRescoreCount = DefaultSettings.pairCandidateCount
+            options.candidateRescorer = { texts in texts.map { DefaultSettings.pairWeight * pairs.score(of: $0) } }
+        }
+    }
+}
+
+/// 探索の中の点(直前の文字と語の組ごと)を覚えておく．エンジンごとに 1 つ持つ
+private final class PathScoreCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [UInt64: Float] = [:]
+
+    func value(for key: UInt64) -> Float? {
+        lock.lock()
+        defer { lock.unlock() }
+        return values[key]
+    }
+
+    func set(_ value: Float, for key: UInt64) {
+        lock.lock()
+        defer { lock.unlock() }
+        if values.count >= DefaultSettings.searchScoreCacheCount { values.removeAll(keepingCapacity: true) }
+        values[key] = value
     }
 }
 

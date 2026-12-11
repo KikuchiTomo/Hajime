@@ -93,10 +93,22 @@ struct PlaygroundEngine {
         usesFusion = jinen != nil
         // --ngram <ファイル>: 文字 n-gram の言語モデルの表(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
+        // --search-table <ファイル>: 探索の中で使う可変長の並びの表(試作)．--pair-table <ファイル>: 上位の候補を並べ直す共起の表．
+        // --search-end punctuation: 文の終わりの点を，句点などで終わる候補にだけ足す(既定はどの候補にも足す)
+        let searchModel = try Arguments().value(of: "--search-table").map { path in
+            SearchLanguageModel(
+                table: try VariableNGramTable(data: try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped)),
+                pairs: try Arguments().value(of: "--pair-table").map {
+                    try RunPairTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped))
+                },
+                alwaysCountsEnd: Arguments().value(of: "--search-end") != "punctuation"
+            )
+        }
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
                                             jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : nil,
                                             dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
-                                            languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) })
+                                            languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
+                                            searchModel: searchModel)
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)
         if zenzaiChoice != nil || jinen != nil {
             var settings = DefaultSettings.settings
