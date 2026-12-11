@@ -361,6 +361,7 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
   - 操作の平均．着かなかった文は 60 回と数える
 - 打っている途中の表示(`hajime-playground --evaluate-live`)．確定する文と食い違う漢字やカタカナを見せた途中の表示の数(R-01)
 - 打ち間違いの補正(`hajime-playground --evaluate-typo`)．直した・示した・誤って直した数(R-02)
+- ここまでの評価セットのうち，文と語彙の変換・日本語に混ざる英字(`core/Evaluation/romaji-mixed.tsv`)・英字入力(自動)(`core/Evaluation/english-auto.tsv`)・打ち間違いの補正(`core/Evaluation/typo-correction.tsv`)は，`make evaluate-all` で 1 回にまとめて測れる．マシンの負荷で結果が変わらないよう，言語モデルの結果を必ず待つ(`--wait-for-models`)．Jinen モデルがあれば合議も使うので，文の変換の数字は `make evaluate`(合議なし)と違う
 - 本物の Zenzai のテスト(`make test-zenzai`)は，conversion-basic・conversion-everyday・conversion-terms の第 1 候補の正解の数が下限を下回らないことを確かめる(ConversionAccuracyTests)．正解率を上げたら下限も上げる
 - リリースの PR(タイトルが `chore(release)`)では，前のリリースのタグと PR の版を同じ CI の中で両方作り，文の変換の指標と起動の時間を比べて PR にコメントする(`.github/workflows/metrics.yml`．手元では `make release-metrics`)
 - 1 キーの処理の時間(`core/Tests/HajimeEngineTests/LatencyProbeTests.swift`)(R-01)
