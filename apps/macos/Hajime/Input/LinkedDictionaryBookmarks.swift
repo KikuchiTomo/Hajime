@@ -21,11 +21,9 @@ final class LinkedDictionaryBookmarks {
         defaults.set(all, forKey: Self.key)
     }
 
-    /// パスを選んだときのブックマークから，読む権限の付いた URL を作る．ブックマークが無い・使えないときは nil
-    func resolve(path: String) -> URL? {
-        guard let data = bookmarks()[path] else { return nil }
-        var isStale = false
-        return try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
+    /// パスを選んだときに覚えたブックマーク．無ければ nil
+    func data(forPath path: String) -> Data? {
+        bookmarks()[path]
     }
 
     /// 一覧に無いパスのブックマークを捨てる
@@ -44,7 +42,10 @@ final class LinkedDictionaryBookmarks {
 ///
 /// 読むのはリンクしたときのパスで，ブックマークがファイルの移動を追っても移動先は読まない
 /// (ゴミ箱に入れたファイルを使い続けないため)．ほかの OS と同じく，パスにファイルが無ければ「見つからない」になる．
-/// ブックマークが無いパス(サンドボックスの中のファイルなど)は，そのまま読む
+/// ブックマークが無いパス(サンドボックスの中のファイルなど)は，そのまま読む．
+///
+/// メインスレッドではブックマークのデータを取り出すだけにする．ブックマークの解決とファイルの確認・読み込みは，
+/// 外れたボリュームなどで返るまで時間がかかることがあるので，メインスレッドの外で行う(入力の処理を止めないため)
 @MainActor
 final class BookmarkedLinkedDictionaryFile: LinkedDictionaryFileReading {
     private let files: any LinkedDictionaryFileReading
@@ -55,17 +56,31 @@ final class BookmarkedLinkedDictionaryFile: LinkedDictionaryFileReading {
         self.bookmarks = bookmarks
     }
 
-    func stamp(ofPath path: String) -> LinkedDictionaryFileStamp? {
-        let url = bookmarks.resolve(path: path)
-        let isAccessing = url?.startAccessingSecurityScopedResource() ?? false
-        defer { if isAccessing { url?.stopAccessingSecurityScopedResource() } }
-        return files.stamp(ofPath: path)
+    func stamp(ofPath path: String) async -> LinkedDictionaryFileStamp? {
+        await Self.withAccess(bookmarks.data(forPath: path)) { [files] in
+            await files.stamp(ofPath: path)
+        }
     }
 
-    func read(path: String) throws(LinkedDictionaryFailure) -> LinkedDictionaryContent {
-        let url = bookmarks.resolve(path: path)
+    func read(path: String) async throws(LinkedDictionaryFailure) -> LinkedDictionaryContent {
+        let read = await Self.withAccess(bookmarks.data(forPath: path)) { [files] () async -> Result<LinkedDictionaryContent, LinkedDictionaryFailure> in
+            do throws(LinkedDictionaryFailure) {
+                return .success(try await files.read(path: path))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try read.get()
+    }
+
+    /// ブックマークから読む権限を得て body を動かす．メインスレッドの外で動く
+    @concurrent
+    private static func withAccess<Value: Sendable>(_ bookmark: Data?, _ body: @Sendable () async -> Value) async -> Value {
+        guard let bookmark else { return await body() }
+        var isStale = false
+        let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
         let isAccessing = url?.startAccessingSecurityScopedResource() ?? false
         defer { if isAccessing { url?.stopAccessingSecurityScopedResource() } }
-        return try files.read(path: path)
+        return await body()
     }
 }

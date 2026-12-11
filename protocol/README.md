@@ -99,3 +99,8 @@ Wayland には，候補ウィンドウを入力位置に配置できない入力
 ファイルを読めなかった理由は，辞書ごとの `failure` に入る．リンクそのものは残るので，エラーの応答にはしない．
 一覧を変更できなかったとき(同じファイルをリンク済み，上限に達している，など)は `linkedDictionaryFailed` を返す．
 `lastReadAt` は最後に読んだ時刻(ISO 8601)．無効にした辞書と，まだ読んでいない辞書では省略する．
+
+- `readLinkedDictionaries` と `removeLinkedDictionary` はファイルを読まないので，すぐに応答する
+- `addLinkedDictionary`・`setLinkedDictionaryEnabled`・`reloadLinkedDictionaries` はファイルを読み終えてから応答する．ファイルのインポートと同じく，設定画面はファイルの待ち時間(`fileTimeout`)で待つ．この 3 つのうち別のリクエストを処理しているあいだと，応答が `fileTimeout` に間に合わないときは，`fileFailed` の `busy` を返す
+- ファイルの確認と読み込みは，1 つのファイルにつき `DefaultSettings.linkedDictionaryFileTimeout` で打ち切る(接続できないネットワークドライブなど)．打ち切ったファイルの `failure` は `unreadable` になり，前回の単語を使い続ける．リンクはそのまま残り，次の確認で読み直す
+- エンジンの起動直後は，ファイルを読み終えるまで `lastReadAt` が無く `entryCount` が 0 の一覧を返す

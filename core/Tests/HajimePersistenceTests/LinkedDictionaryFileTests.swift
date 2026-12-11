@@ -1,5 +1,5 @@
 import Foundation
-import HajimeApplication
+@testable import HajimeApplication
 import HajimeDomain
 @testable import HajimePersistence
 import Testing
@@ -68,23 +68,32 @@ struct LinkedDictionaryFileTests {
     }
 
     @Test("ファイルを書き換えると次の確認で読み直し，削除すると空にする．ファイルは書き換えない")
-    func followsFile() throws {
+    func followsFile() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let path = try write("words.tsv", "はじめ\tHajime IME\n", modifiedAt: 1_800_000_000)
         let store = FileLinkedDictionaryListStore(fileURL: root.appendingPathComponent("state/\(DefaultSettings.linkedDictionariesFileName)"))
         let dictionaries = LinkedDictionaries(store: store, files: files, now: { Date() })
-        let id = try dictionaries.add(path: path).id
+        let id = try await dictionaries.add(path: path).id
         #expect(dictionaries.entries.map(\.word) == ["Hajime IME"])
 
         _ = try write("words.tsv", "はじめ\tHajime IME\nりんく\tリンク\n", modifiedAt: 1_800_000_060)
         dictionaries.refresh()
+        await dictionaries.waitForCheck()
         #expect(dictionaries.entries.map(\.word) == ["Hajime IME", "リンク"])
         #expect(try String(contentsOfFile: path, encoding: .utf8) == "はじめ\tHajime IME\nりんく\tリンク\n")
 
         try FileManager.default.removeItem(atPath: path)
         dictionaries.refresh()
+        await dictionaries.waitForCheck()
         #expect(dictionaries.entries.isEmpty)
         #expect(dictionaries.status(of: id)?.failure == .missing)
+
+        // 作り直すと，保存した一覧のファイルをメインスレッドの外で読んで単語を届ける
+        _ = try write("words.tsv", "はじめ\tHajime IME\n")
+        let restarted = LinkedDictionaries(store: store, files: files, now: { Date() })
+        #expect(restarted.entries.isEmpty)
+        await restarted.waitForCheck()
+        #expect(restarted.entries.map(\.word) == ["Hajime IME"])
     }
 
     @Test("一覧を本人だけが読み書きできるファイルに保存し，読み直せる．壊れたファイルは空の一覧として読む")

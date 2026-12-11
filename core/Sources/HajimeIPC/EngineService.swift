@@ -139,6 +139,8 @@ public final class EngineService {
     /// 設定に関わるファイルの読み書き．無ければファイルの要求に malformed を返す
     private let files: (any SettingsFileHandling)?
     private var isRunningFileWork = false
+    /// リンクした辞書のファイルを読む要求を動かしているか．ファイルの読み書きとは別に，同時に 1 つだけ動かす
+    private var isRunningLinkedDictionaryWork = false
     private var services: SettingsServices
     private var connections: [ConnectionID: Connection] = [:]
     private var sessions: [UInt32: Session] = [:]
@@ -246,9 +248,19 @@ public final class EngineService {
         case later(@MainActor @Sendable () async -> WireResponse)
     }
 
-    /// 名前付きパイプから来た要求に答える．ファイルの読み書きは .later，ほかは handle と同じ
+    /// 名前付きパイプから来た要求に答える．ファイルの読み書きと，リンクした辞書のファイルを読む要求は .later，ほかは handle と同じ
     public func reply(to request: WireRequest, from id: ConnectionID) -> Reply {
-        guard connections[id]?.hasGreeted == true, let work = fileWork(for: request.body) else { return .now(handle(request, from: id)) }
+        guard connections[id]?.hasGreeted == true else { return .now(handle(request, from: id)) }
+        if let work = linkedDictionaryWork(for: request.body) {
+            guard let linkedDictionaries else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
+            guard !isRunningLinkedDictionaryWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
+            isRunningLinkedDictionaryWork = true
+            return .later { [self] in
+                defer { isRunningLinkedDictionaryWork = false }
+                return WireResponse(id: request.id, body: await work(linkedDictionaries))
+            }
+        }
+        guard let work = fileWork(for: request.body) else { return .now(handle(request, from: id)) }
         guard let files else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
         guard !isRunningFileWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
         isRunningFileWork = true
