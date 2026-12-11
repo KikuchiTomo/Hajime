@@ -133,21 +133,28 @@ extension WireKeyChord {
 extension WireSessionState {
     /// undoablePrediction は予測の確定を，undoableCommit は確定(予測も含む)を取り消せるか．取り消すキー(入力文字なしの Backspace・
     /// Ctrl+Backspace など)は，取り消せるときだけ送ってもらう(いつも送ってもらうと，ふだんの Backspace もエンジンを通る)
+    /// profile が IME を使わない(除外設定の direct)のアプリでは，InputSession は IME の機能を呼ぶキー(設定を開くなど)しか受け取らない．
+    /// DLL が同じ答えを出せるよう，モードは英数と伝え，受け取るキーの表もそのキーだけにする
+    /// (受け取ると答えたキーをエンジンが受け取らないと，アプリにキーが届かないことがある)
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
-                undoablePrediction: Bool = false, undoableCommit: Bool = false) {
+                undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard) {
         let state: KeymapState = mode == .direct ? .direct : .idle
+        let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
         if !isComposing {
             for entry in keymap.entries where (entry.state == state || entry.state == .anywhere) && entry.command.isAvailable(in: state)
-                && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit) {
+                && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit)
+                && (!passesKeysThrough || entry.command.isTool) {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
-            chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
+            if !passesKeysThrough {
+                chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
+            }
         }
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
-        self.init(mode: WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
+        self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout)
     }
 

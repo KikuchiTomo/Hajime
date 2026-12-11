@@ -184,6 +184,33 @@ struct WireTranslationTests {
         #expect(composing.wakeAfterMilliseconds == 300)
     }
 
+    @Test("IME を使わないアプリ(除外設定)では，モードを英数と伝え，受け取るキーを IME の機能を呼ぶキーだけにする", arguments: KeymapPreset.allCases)
+    func consumedKeysInDirectProfile(preset: KeymapPreset) {
+        let keymap = preset.keymap
+        let tools = keymap.entries.filter { $0.command.isTool }.compactMap { WireKeyChord($0.stroke) }
+        for mode in InputMode.allCases {
+            let state = WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil,
+                                         undoablePrediction: true, undoableCommit: true, profile: .direct)
+            // DLL は日本語のモードで文字のキーを受け取るので，英数と伝える
+            #expect(state.mode == .direct)
+            #expect(!state.consumedKeys.isEmpty)
+            #expect(state.consumedKeys.allSatisfy { tools.contains($0) })
+        }
+        // パレットや手書きで組み立て中の扱いのあいだは，ほかのアプリと同じくすべてのキーを受け取る
+        let composing = WireSessionState(mode: .japanese, isComposing: true, keymap: keymap, wakeAfterMilliseconds: nil, profile: .direct)
+        #expect(composing.mode == .japanese)
+        #expect(composing.isComposing)
+    }
+
+    @Test("IME を使わない のほかの扱いのアプリでは，受け取るキーは変わらない", arguments: [AppProfile.programming, .terminal, .imeOff, .imeOn, .remembersMode])
+    func consumedKeysInOtherProfiles(profile: AppProfile) {
+        let keymap = KeymapPreset.standard.keymap
+        for mode in InputMode.allCases {
+            #expect(WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, profile: profile)
+                == WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil))
+        }
+    }
+
     @Test("予測の確定を取り消すキー(入力文字なしの Backspace)は，取り消せるときだけ受け取る")
     func undoKeyOnlyWhenUndoable() {
         let keymap = KeymapPreset.standard.keymap
