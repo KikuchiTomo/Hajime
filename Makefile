@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.5.3/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -148,6 +148,18 @@ try:
 # 英語の語の辞書(R-24)の語ごとに，小文字で打ったときの読みと候補の先頭を出す．語を足したら，日本語の語を打った人に英語の語が先に出ないか見る
 english-terms:
 	@swift run --package-path core -c release hajime-playground --english-terms data/english/english-terms.txt 2>/dev/null
+
+# 日本語の文に混ざる英字(コマンド名・製品名・ファイル名)と「ん」の打ち方を，ローマ字入力でアプリと同じ道筋(英語の語の辞書・打鍵が止まったとき・
+# 打ち間違いの見直し)に流し，種別ごとの正解の数を出す(R-02)．× の行と Enter の前の表示も出す．Zenzai モデルと辞書があれば使う．
+# Linux では llama.cpp の場所(LLAMA_DIR)をリンクと実行のときに探させる
+evaluate-mixed:
+	@flags=; if [ "$$(uname)" = Linux ]; then flags="$(LINUX_SWIFT_FLAGS)"; export LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))"; fi; \
+	swift build --package-path core -c release --product hajime-playground $$flags && \
+	options=; if [ -f "$(ZENZAI_MODEL)" ]; then options="--zenzai $(abspath $(ZENZAI_MODEL))"; fi; \
+	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
+	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
+	"$$bin/hajime-playground" --evaluate-language core/Evaluation/romaji-mixed.tsv --input-style romaji --as-app --shows-marked $$options 2>/dev/null \
+		| grep -E '^(×|種別|正解)'
 
 # AJIMEE-Bench を取得してハッシュを確かめ，評価用の TSV にする
 fetch-evaluation:
