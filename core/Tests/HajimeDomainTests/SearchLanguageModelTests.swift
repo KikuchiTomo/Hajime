@@ -14,13 +14,19 @@ struct SearchLanguageModelTests {
         withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
     }
 
-    private func tableData(_ counts: [String: UInt32], total: UInt64) -> Data {
+    private func tableData(_ counts: [String: UInt32], total: UInt64, bucketCount: UInt64 = 3) -> Data {
         let entries = counts.map { (fnv($0.key.utf8), $0.value) }.sorted { $0.0 < $1.0 }
-        var data = Data("HJVT1".utf8 + [0, 0, 0])
+        var data = Data("HJVT2".utf8 + [0, 0, 0])
         append(UInt64(entries.count), to: &data)
         append(total, to: &data)
-        for entry in entries { append(entry.0, to: &data) }
-        for entry in entries { append(entry.1, to: &data) }
+        append(bucketCount, to: &data)
+        for bucket in 0...bucketCount {
+            append(UInt32(entries.count { $0.0.multipliedFullWidth(by: bucketCount).high < bucket }), to: &data)
+        }
+        for entry in entries {
+            append(entry.0, to: &data)
+            append(entry.1, to: &data)
+        }
         return data
     }
 
@@ -40,6 +46,10 @@ struct SearchLanguageModelTests {
 
     @Test("可変長の表は，いちばん長い並びの回数の比を使い，無ければ短い並びに下げて点を引く")
     func usesLongestSequence() throws {
+        for bucketCount: UInt64 in [1, 3, 16] {
+            let table = try VariableNGramTable(data: tableData(["学": 100, "校": 50, "学校": 40], total: 1000, bucketCount: bucketCount))
+            #expect(abs(table.logProbability(of: "校", after: ["学"], startsSentence: false) - Float(log(40.0 / 100.0) + 4 * log(DefaultSettings.searchTableBackoff))) < 0.0001)
+        }
         let table = try VariableNGramTable(data: tableData(["学": 100, "校": 50, "学校": 40, "^": 10, "^学": 5, "$": 20, "校$": 2], total: 1000))
         let backoff = Float(log(DefaultSettings.searchTableBackoff))
         let order = Float(DefaultSettings.searchTableOrder)
@@ -78,6 +88,7 @@ struct SearchLanguageModelTests {
         short.removeLast()
         #expect(throws: VariableNGramTable.FormatError.invalid) { _ = try VariableNGramTable(data: short) }
         #expect(throws: VariableNGramTable.FormatError.invalid) { _ = try VariableNGramTable(data: tableData(["学": 1], total: 0)) }
+        #expect(throws: VariableNGramTable.FormatError.invalid) { _ = try VariableNGramTable(data: tableData(["学": 1], total: 10, bucketCount: 0)) }
         #expect(throws: RunPairTable.FormatError.invalid) { _ = try RunPairTable(data: tableData(["学": 1], total: 10)) }
         var cut = pairData(runs: ["東京": 1], pairs: [:], lines: 10)
         cut.removeLast()

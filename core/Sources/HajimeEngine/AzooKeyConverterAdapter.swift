@@ -639,33 +639,40 @@ extension AzooKeyConverterEngine {
                                searchModel: SearchLanguageModel) {
         let historyCount = DefaultSettings.searchTableOrder - 1
         let context = Array(leftContext.unicodeScalars.suffix(historyCount))
+        // 文頭に届いた経路はカーソルの前の文字を履歴に足すので，覚えておく点のキーにもカーソルの前の文字を混ぜる
+        var contextKey: UInt64 = 0xcbf2_9ce4_8422_2325
+        for scalar in context { contextKey = (contextKey ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
+        let wholeKey = contextKey
         let cache = searchScores
         // 文の変換だけに効かせる(候補を 1 件だけ求める採点用の変換は，経路の数をそのままにする)
         if options.N_best > DefaultSettings.searchPathCount { options.N_best = DefaultSettings.searchPathCount }
         options.mergesSameSurfacePaths = true
-        options.pathScorer = .init(historyCount: historyCount) { history, isWhole, word in
-            // 文頭に届いた経路は，カーソルの前の文字を履歴に足す
-            let scalars = isWhole ? Array((context + history).suffix(historyCount)) : history
-            let startsSentence = isWhole && context.isEmpty
-            if word == nil, !searchModel.alwaysCountsEnd,
-               !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
-                return 0
+        options.pathScorer = .init { histories, word in
+            var wordKey: UInt64 = word == nil ? 0x9e37_79b9_7f4a_7c15 : 0x2545_f491_4f6c_dd1d
+            for scalar in (word ?? "").unicodeScalars { wordKey = (wordKey ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
+            return cache.values(count: histories.count) { index in
+                let history = histories[index]
+                // 履歴に入りきっている経路(文頭からの全部が入っている)か．入りきっていなければ，いちばん古い 1 字は使わない
+                let isWhole = history.scalar(fromEnd: historyCount) == nil
+                var key = wordKey ^ (isWhole ? wholeKey : 0)
+                key = (key ^ (isWhole ? history.older : history.older & ((1 << 42) - 1))) &* 0x0000_0100_0000_01b3
+                key = (key ^ history.newer) &* 0x0000_0100_0000_01b3
+                return key ^ (key >> 29)
+            } compute: { index in
+                let history = histories[index]
+                let isWhole = history.scalar(fromEnd: historyCount) == nil
+                let scalars = isWhole ? Array((context + history.suffix(historyCount)).suffix(historyCount)) : history.suffix(historyCount)
+                if word == nil, !searchModel.alwaysCountsEnd,
+                   !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
+                    return 0
+                }
+                // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
+                var view = String.UnicodeScalarView()
+                view.append(contentsOf: scalars)
+                let bundled = languageModel.logProbability(of: word ?? "", after: String(view), countsEnd: word == nil)
+                let table = searchModel.table.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
+                return DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
             }
-            var key: UInt64 = startsSentence ? 0xcbf2_9ce4_8422_2325 : 0x9e37_79b9_7f4a_7c15
-            for scalar in scalars { key = (key ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
-            key = (key ^ 0xffff_ffff) &* 0x0000_0100_0000_01b3
-            if let word {
-                for scalar in word.unicodeScalars { key = (key ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
-            }
-            if let found = cache.value(for: key) { return found }
-            // 同梱の表は文の始まりの印を自分で補うので，文頭でない経路には履歴を次数の分だけ渡す
-            var history = String.UnicodeScalarView()
-            history.append(contentsOf: scalars)
-            let bundled = languageModel.logProbability(of: word ?? "", after: String(history), countsEnd: word == nil)
-            let table = searchModel.table.logProbability(of: word, after: scalars, startsSentence: startsSentence)
-            let total = DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
-            cache.set(total, for: key)
-            return total
         }
         if let pairs = searchModel.pairs {
             options.candidateRescoreCount = DefaultSettings.pairCandidateCount
@@ -679,17 +686,24 @@ private final class PathScoreCache: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [UInt64: Float] = [:]
 
-    func value(for key: UInt64) -> Float? {
+    /// count 個の点を返す．覚えていればそれを，無ければ compute で求めて覚える
+    func values(count: Int, key: (Int) -> UInt64, compute: (Int) -> Float) -> [Float] {
         lock.lock()
         defer { lock.unlock() }
-        return values[key]
-    }
-
-    func set(_ value: Float, for key: UInt64) {
-        lock.lock()
-        defer { lock.unlock() }
-        if values.count >= DefaultSettings.searchScoreCacheCount { values.removeAll(keepingCapacity: true) }
-        values[key] = value
+        var result: [Float] = []
+        result.reserveCapacity(count)
+        for index in 0..<count {
+            let key = key(index)
+            if let found = values[key] {
+                result.append(found)
+                continue
+            }
+            let value = compute(index)
+            if values.count >= DefaultSettings.searchScoreCacheCount { values.removeAll(keepingCapacity: true) }
+            values[key] = value
+            result.append(value)
+        }
+        return result
     }
 }
 

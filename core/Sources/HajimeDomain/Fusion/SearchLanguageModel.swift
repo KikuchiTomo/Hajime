@@ -2,8 +2,9 @@ import Foundation
 
 /// 可変長(1 字から DefaultSettings.searchTableOrder 字まで)の文字の並びの回数の表．
 /// 変換の探索の中で，経路の表記に点を付けるのに使う(回数の比の対数．長い並びが無ければ短い並びに下げて点を引く)．
-/// ファイルの形(リトルエンディアン): 印「HJVT1」+ 0 が 3 バイト，項目の数 UInt64，数えた文の全体の字数 UInt64，
-/// 並びの UTF-8 の FNV-1a(64 ビット．昇順)UInt64 × 項目の数，回数 UInt32 × 項目の数
+/// ファイルの形(リトルエンディアン): 印「HJVT2」+ 0 が 3 バイト，項目の数 UInt64，数えた文の全体の字数 UInt64，区画の数 UInt64，
+/// 区画の先頭の項目の番号 UInt32 ×(区画の数 + 1)，項目(並びの UTF-8 の FNV-1a(64 ビット)UInt64 + 回数 UInt32)× 項目の数．
+/// 項目はキーの昇順．区画 = (キー × 区画の数) の上位 64 ビット．引くときは区画の中だけを見る
 public struct VariableNGramTable: Sendable {
     public enum FormatError: Error, Equatable {
         case invalid
@@ -11,33 +12,45 @@ public struct VariableNGramTable: Sendable {
 
     private let data: Data
     private let count: Int
+    private let bucketCount: UInt64
     private let totalCharacters: Double
-    private static let magic = Array("HJVT1".utf8) + [0, 0, 0]
-    private static let headerSize = 24
+    private static let magic = Array("HJVT2".utf8) + [0, 0, 0]
+    private static let headerSize = 32
+    private static let entrySize = 12
     private static let start = UInt8(ascii: "^")
     private static let end = "$"
 
     public init(data: Data) throws(FormatError) {
         guard data.count >= Self.headerSize, Array(data.prefix(Self.magic.count)) == Self.magic else { throw .invalid }
-        let count = data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt64.self)) }
-        let total = data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(fromByteOffset: 16, as: UInt64.self)) }
-        guard count <= UInt64(data.count / 12), data.count == Self.headerSize + Int(count) * 12, total > 0 else { throw .invalid }
+        func number(_ offset: Int) -> UInt64 { data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt64.self)) } }
+        let count = number(8)
+        let total = number(16)
+        let buckets = number(24)
+        let limit = UInt64(data.count)
+        guard total > 0, buckets > 0, count <= UInt64(UInt32.max), count <= limit, buckets <= limit,
+              data.count == Self.headerSize + (Int(buckets) + 1) * 4 + Int(count) * Self.entrySize else { throw .invalid }
         self.data = data
         self.count = Int(count)
+        self.bucketCount = buckets
         self.totalCharacters = Double(total)
     }
 
     private func occurrences(of bytes: ArraySlice<UInt8>, in raw: UnsafeRawBufferPointer) -> Double {
         var key: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in bytes { key = (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
-        var low = 0
-        var high = count
-        while low < high {
-            let middle = (low + high) / 2
-            if UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + middle * 8, as: UInt64.self)) < key { low = middle + 1 } else { high = middle }
+        let bucket = Int(key.multipliedFullWidth(by: bucketCount).high)
+        let low = Int(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + bucket * 4, as: UInt32.self)))
+        let high = Int(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + (bucket + 1) * 4, as: UInt32.self)))
+        guard low <= high, high <= count else { return 0 }
+        let entries = Self.headerSize + (Int(bucketCount) + 1) * 4
+        for index in low..<high {
+            let found = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: entries + index * Self.entrySize, as: UInt64.self))
+            if found == key {
+                return Double(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: entries + index * Self.entrySize + 8, as: UInt32.self)))
+            }
+            if found > key { break }
         }
-        guard low < count, UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + low * 8, as: UInt64.self)) == key else { return 0 }
-        return Double(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + count * 8 + low * 4, as: UInt32.self)))
+        return 0
     }
 
     /// history のあとに word を足したときの，word の各文字の点の合計(自然対数)
