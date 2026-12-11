@@ -1,0 +1,151 @@
+import Foundation
+import HajimeApplication
+import HajimeDomain
+import HajimeIPC
+import HajimeTestSupport
+import Testing
+
+/// DLL(OnTestKeyDown)が手元の状態から出す「受け取る」の答えと，エンジンがキーを処理した結果がそろうことを確かめる．
+/// 受け取ると答えたキーをエンジンが受け取らないと，アプリにキーが届かないことがある(ゲームの操作のキーなど)
+@MainActor
+@Suite("キーを受け取るかどうかの DLL とエンジンの答え")
+struct EngineKeyAgreementTests {
+    private let settings: FakeSettings
+    private let service: EngineService
+    private let id: EngineService.ConnectionID
+
+    init() {
+        var initial = DefaultSettings.settings
+        initial.liveConversion = false
+        let settings = FakeSettings(initial)
+        let converter = FakeConverter(["かな": [("仮名", nil)]])
+        self.settings = settings
+        self.service = EngineService(
+            makeSession: { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings) },
+            settings: settings,
+            ui: { _ in },
+            openSettings: { _ in }
+        )
+        self.id = service.connect()
+        _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
+    }
+
+    /// キーの行き先
+    enum Destination: Equatable {
+        /// DLL が受け取らないと答え，エンジンに送らずにアプリに渡した
+        case application
+        /// DLL が受け取ると答え，エンジンも受け取った
+        case engine
+        /// DLL が受け取ると答えたのに，エンジンは受け取らなかった(答えの食い違い)
+        case disagreed
+    }
+
+    /// DLL の filter::consumes(apps/windows/crates/tsf/src/filter.rs)と同じ判断
+    private static func consumes(_ state: WireSessionState, _ input: WireKeyInput) -> Bool {
+        if state.isComposing { return true }
+        if state.consumedKeys.contains(where: { normalized($0.key, $0.modifiers) == normalized(input.key, input.modifiers) }) { return true }
+        guard state.mode == .japanese, case .character = input.key else { return false }
+        return !input.modifiers.control && !input.modifiers.alt
+    }
+
+    private static func normalized(_ key: WireKey, _ modifiers: WireModifiers) -> WireKeyChord {
+        guard case .character(let text) = key else { return WireKeyChord(key: key, modifiers: modifiers) }
+        let isLetter = text.first?.isLetter ?? false
+        return WireKeyChord(key: .character(text: text.lowercased()),
+                            modifiers: WireModifiers(shift: modifiers.shift && isLetter, control: modifiers.control, alt: modifiers.alt))
+    }
+
+    private static let plain = WireModifiers(shift: false, control: false, alt: false)
+
+    /// アプリに入力先を移し，DLL と同じ手順でキーを順に流す．返すのはキーごとの行き先と，確定した文字列
+    private func play(_ keys: [WireKey], application: String, mode: WireInputMode? = nil) throws -> (destinations: [Destination], committed: String) {
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else {
+            Issue.record("セッションを作れない")
+            throw CancellationError()
+        }
+        let context = WireFieldContext(applicationId: application, isSecure: false)
+        guard case .edit(_, _, var state) = service.handle(WireRequest(id: 3, body: .activate(session: session, context: context)), from: id).body else {
+            Issue.record("activate に答えない")
+            throw CancellationError()
+        }
+        if let mode, case .edit(_, _, let next) = service.handle(WireRequest(id: 4, body: .setMode(session: session, mode: mode)), from: id).body {
+            state = next
+        }
+        var destinations: [Destination] = []
+        var committed = ""
+        for key in keys {
+            let input = WireKeyInput(key: key, modifiers: Self.plain, isKeypad: false)
+            guard Self.consumes(state, input) else {
+                destinations.append(.application)
+                continue
+            }
+            guard case .edit(let handled, let operations, let next) = service.handle(
+                WireRequest(id: 5, body: .key(session: session, input: input, context: context)), from: id).body else {
+                Issue.record("キーに答えない")
+                throw CancellationError()
+            }
+            state = next
+            destinations.append(handled ? .engine : .disagreed)
+            for case .commit(let text) in operations { committed += text }
+        }
+        return (destinations, committed)
+    }
+
+    private static func characters(_ text: String) -> [WireKey] {
+        text.map { .character(text: String($0)) }
+    }
+
+    /// ゲームの操作のキー．移動(WASD)とジャンプ(Space)，決定(Enter)とメニュー(Esc)
+    private static let gameKeys: [WireKey] = characters("wasd") + [.space, .enter, .escape]
+
+    @Test("IME を使わないアプリ(除外設定)では，日本語のモードでも操作のキーをすべてアプリに渡す")
+    func directProfilePassesGameKeys() throws {
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "game.exe", profile: .direct)] }
+        let played = try play(Self.gameKeys, application: "Game.exe", mode: .japanese)
+        #expect(played.destinations == Array(repeating: .application, count: Self.gameKeys.count))
+        #expect(played.committed.isEmpty)
+    }
+
+    @Test("IME を使わないアプリでも，設定を開くキーは受け取る")
+    func directProfileKeepsToolKeys() throws {
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "game.exe", profile: .direct)] }
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { return }
+        let context = WireFieldContext(applicationId: "game.exe", isSecure: false)
+        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 3, body: .activate(session: session, context: context)), from: id).body else {
+            Issue.record("activate に答えない")
+            return
+        }
+        let openSettings = WireKeyInput(key: .character(text: ","), modifiers: WireModifiers(shift: false, control: true, alt: true), isKeypad: false)
+        #expect(Self.consumes(state, openSettings))
+        guard case .edit(let handled, _, _) = service.handle(WireRequest(id: 5, body: .key(session: session, input: openSettings, context: context)), from: id).body else {
+            Issue.record("キーに答えない")
+            return
+        }
+        #expect(handled)
+        // モードを切り替えるキーは受け取らない(エンジンも IME を使わないアプリでは処理しない)
+        #expect(!Self.consumes(state, WireKeyInput(key: .hankakuZenkaku, modifiers: Self.plain, isKeypad: false)))
+    }
+
+    @Test("IME を使わないアプリからほかのアプリに移ると，文字のキーをまた受け取る")
+    func leavingDirectProfile() throws {
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "game.exe", profile: .direct)] }
+        _ = try play(Self.gameKeys, application: "game.exe", mode: .japanese)
+        let played = try play(Self.characters("kana") + [.space, .enter], application: "notepad.exe")
+        #expect(played.destinations == Array(repeating: .engine, count: 6))
+        #expect(played.committed == "仮名")
+    }
+
+    @Test("英数のモードでは，操作のキーをエンジンに送らずアプリに渡す")
+    func directModePassesGameKeys() throws {
+        let played = try play(Self.gameKeys, application: "notepad.exe", mode: .direct)
+        #expect(played.destinations == Array(repeating: .application, count: Self.gameKeys.count))
+    }
+
+    @Test("日本語のモードで文字を打ち，Space で変換し，Esc で戻し，Enter で確定するあいだは，すべてのキーをエンジンが受け取る")
+    func japaneseModeComposing() throws {
+        let keys = Self.characters("kana") + [.space, .escape, .enter]
+        let played = try play(keys, application: "notepad.exe", mode: .japanese)
+        #expect(played.destinations == Array(repeating: .engine, count: keys.count))
+        #expect(played.committed == "かな")
+    }
+}
