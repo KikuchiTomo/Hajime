@@ -438,6 +438,18 @@ public enum DefaultSettings {
     public static let userDictionaryCommentShownLength = 24
     /// 取り込むユーザー辞書のファイルの大きさの上限
     public static let maximumUserDictionaryFileBytes = 4 * 1024 * 1024
+    /// リンクした辞書(LinkedDictionary)のファイルが更新されたかを確認する間隔(秒)
+    public static let linkedDictionaryCheckInterval = 60.0
+    /// リンクできる辞書の数の上限
+    public static let maximumLinkedDictionaries = 4
+    /// リンクした辞書のファイルのサイズの上限．更新のたびに入力を処理するスレッドで読み直すので，インポートの上限より小さくする
+    public static let maximumLinkedDictionaryFileBytes = 1024 * 1024
+    /// リンクした辞書 1 つの単語の数の上限．ユーザー辞書(maximumUserDictionaryEntries)と同じ
+    public static let maximumLinkedDictionaryEntries = 10_000
+    /// リンクした辞書の一覧を保存するファイルの名前．パスは端末ごとに違うので，同期しない端末ごとの場所に置く
+    public static let linkedDictionariesFileName = "linked-dictionaries.json"
+    /// 一覧のファイルのサイズの上限．パスが数個なので小さい
+    public static let maximumLinkedDictionariesFileBytes = 1024 * 1024
     /// 読み込む決まりの一覧(置き換え・ローマ字など)のファイルの大きさの上限
     public static let maximumRuleListFileBytes = 1024 * 1024
     /// 同梱の辞書(BundledDictionary)のファイルごとの SHA-256 の一覧の大きさの上限．v0.5.3 は 8060 行で約 700KB

@@ -117,6 +117,21 @@ final class SettingsWatcher {
     }
 }
 
+/// リンクした辞書のファイルが更新されたかを，決まった間隔で確認する
+@MainActor
+final class LinkedDictionaryWatcher {
+    private static let interval = DispatchTimeInterval.milliseconds(Int(DefaultSettings.linkedDictionaryCheckInterval * 1000))
+    private let timer = DispatchSource.makeTimerSource(queue: .main)
+
+    init(dictionaries: LinkedDictionaries) {
+        timer.schedule(deadline: .now() + Self.interval, repeating: Self.interval)
+        timer.setEventHandler { [weak dictionaries] in
+            MainActor.assumeIsolated { dictionaries?.refresh() }
+        }
+        timer.resume()
+    }
+}
+
 @MainActor
 func run() -> Int32 {
     #if os(Windows)
@@ -176,6 +191,12 @@ func run() -> Int32 {
         return 1
     }
     engine.apply(settings.current)
+    // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く
+    let linkedDictionaries = LinkedDictionaries(
+        store: FileLinkedDictionaryListStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.linkedDictionariesFileName)),
+        files: LinkedDictionaryFile(), now: { Date() })
+    engine.setLinkedDictionaryEntries(linkedDictionaries.entries)
+    linkedDictionaries.observe { [weak engine] in engine?.setLinkedDictionaryEntries($0) }
     let usage = FileUsageStore(fileURL: HostPaths.local.appendingPathComponent("usage.json"), settings: settings)
     let calendar = SystemCalendar(clock: { Date() })
     let dictionaries = ImportedDictionaryStore(directory: HostPaths.local.appendingPathComponent("dictionaries", isDirectory: true))
@@ -269,7 +290,8 @@ func run() -> Int32 {
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
         let engineSession = engine.makeSession()
         return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
-                                                             terms: terms, emoji: emoji, lexicon: lexicon, englishTerms: englishTerms),
+                                                             terms: terms, emoji: emoji, lexicon: lexicon, englishTerms: englishTerms,
+                                                             linkedDictionaries: linkedDictionaries),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
                             keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
                             palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession)
@@ -344,6 +366,7 @@ func run() -> Int32 {
     engine.warmUp()
     sync.start()
     let watcher = SettingsWatcher(settings: settings, url: HostPaths.roaming.appendingPathComponent("settings.json"))
+    let linkedDictionaryWatcher = LinkedDictionaryWatcher(dictionaries: linkedDictionaries)
 
     #if os(Windows)
     let presentation = service.presentation
@@ -362,9 +385,9 @@ func run() -> Int32 {
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path)
     #endif
     #if os(Windows)
-    withExtendedLifetime((watcher, engineListener, windowListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener)) { dispatchMain() }
     #else
-    withExtendedLifetime((watcher, engineListener, windowListener, panelListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener, panelListener)) { dispatchMain() }
     #endif
 }
 

@@ -35,6 +35,12 @@ public final class AzooKeyConverterEngine {
     private lazy var emojiReplacer = TextReplacer.withDefaultEmojiDictionary()
     private var usesEmoji = true
     private var userDictionary: [UserDictionaryEntry] = []
+    /// 設定のユーザー辞書(絞り込む前)．リンクした辞書の単語が変わったときに合わせ直すために持つ
+    private var lastUserDictionary: [UserDictionaryEntry] = []
+    /// リンクした辞書の単語(setLinkedDictionaryEntries で入れ替える)．ユーザー辞書の語と合わせてエンジンに渡す
+    private var linkedDictionaryEntries: [UserDictionaryEntry] = []
+    /// 入れる時に中身を決める語(TextTemplate)を使う設定か．apply(_:) で入れ替える
+    private var expandsTemplates = DefaultSettings.settings.dynamicDictionary
     /// 取り込んだ辞書から引いた語(R-16)．ユーザー辞書と合わせて動的な辞書としてエンジンに渡す
     private var auxiliaryWords: [AuxiliaryWord] = []
     /// Zenzai を使った変換にかかった時間の移動平均(秒)．まだ測っていなければ nil
@@ -464,13 +470,29 @@ public final class AzooKeyConverterEngine {
             scoringCallCount = 0
             lastScoringTime = nil
         }
+        expandsTemplates = settings.dynamicDictionary
+        updateUserDictionary(settings.userDictionary)
+    }
+
+    /// リンクした辞書の単語を入れ替える．ファイルを読み直して単語が変わるたびに呼ぶ
+    public func setLinkedDictionaryEntries(_ entries: [UserDictionaryEntry]) {
+        guard entries != linkedDictionaryEntries else { return }
+        linkedDictionaryEntries = entries
+        updateUserDictionary(lastUserDictionary)
+    }
+
+    /// ユーザー辞書の語にリンクした辞書の単語を合わせ，変わっていればエンジンに渡す．同じ読みと単語はユーザー辞書の方を使う
+    private func updateUserDictionary(_ source: [UserDictionaryEntry]) {
+        lastUserDictionary = source
         // かなにならない読み(「gh」)と，入れる時に中身を決める語(TextTemplate)は，文の中の語として渡さない．
         // SupplementedConverter が読み全体の一致で候補に出す
-        let entries = settings.userDictionary
-            .filter { $0.isValid && $0.hasKanaReading && !(settings.dynamicDictionary && TextTemplate.containsPlaceholder($0.word)) }
-            .prefix(DefaultSettings.maximumUserDictionaryEntries)
-        if Array(entries) != userDictionary {
-            userDictionary = Array(entries)
+        let passes: (UserDictionaryEntry) -> Bool = { [expandsTemplates] in
+            $0.isValid && $0.hasKanaReading && !(expandsTemplates && TextTemplate.containsPlaceholder($0.word))
+        }
+        let user = Array(source.filter(passes).prefix(DefaultSettings.maximumUserDictionaryEntries))
+        let entries = LinkedDictionaryMerging.merged(user: user, linked: linkedDictionaryEntries.filter(passes))
+        if entries != userDictionary {
+            userDictionary = entries
             importDynamicUserDictionary()
         }
     }
