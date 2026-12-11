@@ -224,7 +224,7 @@ public protocol CorrectionRejectionRecording: AnyObject {
     func recordRejected(phrase: String) -> Bool
 }
 
-/// 入力中の予測の窓に出した語句を，次から予測に出さないようにするポート(設定の「予測に表示しない語句」に入れる)
+/// 入力中の予測のウィンドウに出した語句を，次から予測に出さないようにするポート(設定の「予測に表示しない語句」に入れる)
 @MainActor
 public protocol PredictionHiding: AnyObject {
     /// 入れたら true(すでに入っている・入れられないときは false)

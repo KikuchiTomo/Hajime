@@ -3,7 +3,7 @@ import HajimeDomain
 import os
 
 /// 確かめた配布物を OS のインストーラー(/usr/sbin/installer)で入れる．
-/// 入れる場所(/Library/Input Methods)は管理者の権限が要るので，OS の管理者のパスワードの窓を出して頼む．
+/// 入れる場所(/Library/Input Methods)は管理者の権限が要るので，OS の管理者のパスワードのウィンドウを出して頼む．
 /// 新しいバージョンはログアウトしてログインし直したあとに動く(配布物はログアウトを求める．このコマンドで入れたときは知らせの文で伝える)
 @MainActor
 struct PackageInstaller {
@@ -21,7 +21,7 @@ struct PackageInstaller {
             throw .installFailed
         }
         if outcome.status == 0, !outcome.timedOut { return }
-        // パスワードの窓でキャンセルを押した(AppleScript の -128)
+        // パスワードのウィンドウでキャンセルを押した(AppleScript の -128)
         if outcome.output.contains("(-128)") { throw .cancelled }
         logger.error("インストールに失敗しました: status=\(outcome.status, privacy: .public) timedOut=\(outcome.timedOut, privacy: .public)")
         throw .installFailed

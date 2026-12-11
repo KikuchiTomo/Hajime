@@ -2,9 +2,9 @@ import AppKit
 import HajimeApplication
 import HajimeDomain
 
-/// 入力中の読み(R-31)を，組み立て中の文字の行のすぐ上に出す小さな窓．
+/// 入力中の読み(R-31)を，組み立て中の文字の行のすぐ上に出す小さなウィンドウ．
 /// ライブ変換で変換して見せている文字の読みを，ひらがなで確かめられるようにする．
-/// 候補の窓を出す・消すときには触らず，ClientAction.showReading だけで出し入れする(確定したら InputSession が nil を送る)．
+/// 候補のウィンドウを出す・消すときには触らず，ClientAction.showReading だけで出し入れする(確定したら InputSession が nil を送る)．
 /// 押しても受けず，フォーカスも取らない(FloatingPanel)．打つたびに変わるので，VoiceOver には読み上げさせない
 @MainActor
 final class ReadingController {
@@ -12,18 +12,18 @@ final class ReadingController {
     private let backdrop = GlassBackdrop()
     private let window: NSPanel
     private(set) var isVisible = false
-    /// 出す・消すの世代．消している途中に出し直したら，前の消す動きの終わりで窓を隠さない
+    /// 出す・消すの世代．消している途中に出し直したら，前の消す動きの終わりでウィンドウを隠さない
     private var generation = 0
 
     init() {
         window = FloatingPanel.make(contentView: view)
     }
 
-    /// 出している窓の長方形(画面の座標)．出していなければ nil
+    /// 出しているウィンドウの長方形(画面の座標)．出していなければ nil
     var frame: NSRect? { isVisible ? window.frame : nil }
 
-    /// line は組み立て中の文字の行の長方形(左端は組み立て中の文字の頭)，occupied は出しているほかの窓の長方形(画面の座標)．
-    /// 行の上の，ほかの窓に重ならない所に置く(上がふさがっていれば下など．規則は core の ReadingPlacement)．置く所が無ければ出さない．
+    /// line は組み立て中の文字の行の長方形(左端は組み立て中の文字の頭)，occupied は出しているほかのウィンドウの長方形(画面の座標)．
+    /// 行の上の，ほかのウィンドウに重ならない所に置く(上がふさがっていれば下など．規則は core の ReadingPlacement)．置く所が無ければ出さない．
     /// 出し始めだけ濃さを動かし，読みが変わるだけ(打つたび)なら動かさない
     func show(_ reading: String, line: NSRect, occupied: [NSRect], theme: ThemeChoice) {
         view.theme = ResolvedTheme.resolve(theme)
@@ -83,7 +83,7 @@ final class ReadingController {
         })
     }
 
-    /// 読みの窓の左下の座標(規則は core の ReadingPlacement)．アプリが位置を教えなければマウスの位置．置く所が無ければ nil
+    /// 読みのウィンドウの左下の座標(規則は core の ReadingPlacement)．アプリが位置を教えなければマウスの位置．置く所が無ければ nil
     static func origin(for size: NSSize, line: NSRect, occupied: [NSRect]) -> NSPoint? {
         let anchor = line == .zero ? NSRect(origin: NSEvent.mouseLocation, size: .zero) : line
         let visible = FloatingPanel.visibleFrame(for: line)
@@ -99,7 +99,7 @@ final class ReadingController {
     }
 }
 
-/// 読みの窓の中身．案内と同じ小さな字で 1 行に描く．幅の上限(size.reading.max-width)を超える読みは，
+/// 読みのウィンドウの中身．案内と同じ小さな字で 1 行に描く．幅の上限(size.reading.max-width)を超える読みは，
 /// 頭を「…」で省いて，打ったばかりの終わりの側を見せる
 final class ReadingView: NSView {
     private typealias Glass = DesignTokens.Size.Glass
@@ -127,7 +127,7 @@ final class ReadingView: NSView {
                       height: (line + (Spacing.paddingY + inset) * 2).rounded(.up))
     }
 
-    /// 低い窓なので，角の丸みは高さの半分までにする(角を残して伸ばす背景の形が，窓の高さに収まるように)
+    /// 低いウィンドウなので，角の丸みは高さの半分までにする(角を残して伸ばす背景の形が，ウィンドウの高さに収まるように)
     func cornerRadius(forHeight height: CGFloat) -> CGFloat {
         min(theme.cornerRadius, ((height - 1) / 2).rounded(.down))
     }

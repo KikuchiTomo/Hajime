@@ -50,7 +50,7 @@ extension SettingsModel {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.plainText, .tabSeparatedText]
-        // 開く窓は設定の窓のシートで出す(runModal はメインスレッドを止めるため．FilePanel)
+        // 開くウィンドウは設定のウィンドウのシートで出す(runModal はメインスレッドを止めるため．FilePanel)
         FilePanel.chooseOne(panel) { [self] url in
             addLinkedDictionary(url)
         }

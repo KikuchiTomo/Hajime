@@ -56,7 +56,7 @@ fn tab_glyph(section: &str) -> Option<char> {
     })
 }
 
-/// パレットの窓の中身．窓の大きさは layout と同じ．tween は動きの途中の形(止まっていれば Tween::default())
+/// パレットのウィンドウの中身．ウィンドウの大きさは layout と同じ．tween は動きの途中の形(止まっていれば Tween::default())
 pub fn palette<'a>(
     panel: &'a PalettePanel,
     layout: &'a Layout,
@@ -1456,7 +1456,7 @@ mod tests {
     fn 絵文字は外形を余白の内側に収め_外形の中心を箱の中心に合わせる() {
         let panel = sample::search();
         let (layout, scene) = draw(&panel, "automatic", &Inked);
-        // 描いた絵文字の外形(窓の座標)と書体．肌の色の帯は浮かび上がる動きのまとまりの中に描く
+        // 描いた絵文字の外形(ウィンドウの座標)と書体．肌の色の帯は浮かび上がる動きのまとまりの中に描く
         let inks: Vec<(Frame, Font)> = flattened(&scene.draws)
             .into_iter()
             .filter_map(|draw| match draw {

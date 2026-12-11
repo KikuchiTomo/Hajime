@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! 初期設定の窓(macOS の OnboardingView)．設定の画面と同じ描き方(Direct2D・トークンの色・Mica・DPI・高コントラスト・読み上げ)で，
+//! 初期設定のウィンドウ(macOS の OnboardingView)．設定の画面と同じ描き方(Direct2D・トークンの色・Mica・DPI・高コントラスト・読み上げ)で，
 //! 左に実演の舞台，右にページ(見出し・選ぶもの・足元)を置く．大きさ・余白・動きは onboarding のトークン(macOS と同じ値)．
-//! 実演は台本(demo)を時間で進め，候補の窓とモード表示は candidate-ui の描き方で描いて舞台に重ねる．
+//! 実演は台本(demo)を時間で進め，候補のウィンドウとモード表示は candidate-ui の描き方で描いて舞台に重ねる．
 //! 止まっているコマのあいだは時計で次のコマを待ち，CPU を使わない．動きを減らす設定のときは最後のコマだけを出す．
 //! 値は「はじめる」でまとめてエンジンに書く．済んだことは HKCU に書く(ffi::set_setup_completed)
 
@@ -87,7 +87,7 @@ const THUMB: f32 = board::SLIDER_THUMB;
 const BUTTON_MIN_WIDTH: f32 = board::BUTTON_MIN_WIDTH;
 /// メニューの影のにじみの輪の数
 const MENU_SHADOW_RINGS: usize = 4;
-/// 覚えておく実演の画像の数(1 つの台本の窓が収まる数)
+/// 覚えておく実演の画像の数(1 つの台本のウィンドウが収まる数)
 const OVERLAY_CACHE: usize = 24;
 
 type Model = SettingsModel<Store>;
@@ -137,7 +137,7 @@ struct PageLayout {
     counter: Rect,
     title: Rect,
     detail: Rect,
-    /// スクロールする領域(窓の座標)
+    /// スクロールする領域(ウィンドウの座標)
     viewport: Rect,
     parts: Vec<Part>,
     content_height: f32,
@@ -185,12 +185,12 @@ struct Menu {
     item: usize,
     picker: Picker,
     highlighted: usize,
-    /// 窓の座標
+    /// ウィンドウの座標
     rect: Rect,
     opened: Tween,
 }
 
-/// 舞台に重ねる候補の窓とモード表示の画像
+/// 舞台に重ねる候補のウィンドウとモード表示の画像
 struct Overlay {
     pixels: PreviewPixels,
     /// 舞台の座標(DIP)の左上
@@ -273,7 +273,7 @@ struct Wizard {
 
 thread_local! {
     static WIZARD: RefCell<Option<Wizard>> = const { RefCell::new(None) };
-    /// 窓がまだあるか(ボタンで窓を閉じたあとに描かない)
+    /// ウィンドウがまだあるか(ボタンでウィンドウを閉じたあとに描かない)
     static WIZARD_ALIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
@@ -284,7 +284,7 @@ fn with_wizard<T>(f: impl FnOnce(&mut Wizard) -> T) -> Option<T> {
     })
 }
 
-/// ウィザードの窓を開く．すでに開いていれば開かない
+/// ウィザードのウィンドウを開く．すでに開いていれば開かない
 pub fn open(
     catalog: Catalog,
     connect: fn(&Timing) -> Option<Store>,
@@ -416,7 +416,7 @@ fn now_fields() -> [u16; 6] {
     ffi::local_time(universal).unwrap_or(universal)
 }
 
-/// 候補の窓の色を設定の画面の色にする
+/// 候補のウィンドウの色を設定の画面の色にする
 fn ui_color(color: candidate_ui::theme::Color) -> Color {
     Color {
         red: color.red,
@@ -484,12 +484,12 @@ fn inside(rect: &Rect, x: f32, y: f32) -> bool {
     x >= rect.x && x < rect.max_x() && y >= rect.y && y < rect.max_y()
 }
 
-/// 窓の座標の舞台(左)
+/// ウィンドウの座標の舞台(左)
 fn stage_rect(height: f32) -> Rect {
     Rect::new(0.0, 0.0, board::STAGE_WIDTH, height)
 }
 
-/// 入力欄の模型(舞台の上 1/4 ほど．下に候補の窓を広げる場所を空ける)
+/// 入力欄の模型(舞台の上 1/4 ほど．下に候補のウィンドウを広げる場所を空ける)
 fn field_rect() -> Rect {
     Rect::new(
         board::STAGE_PADDING,
@@ -529,7 +529,7 @@ impl Wizard {
         (self.theme.dip(width), self.theme.dip(height))
     }
 
-    /// 中の大きさがトークンの大きさ(macOS の初期設定の窓と同じ)になるよう，窓の大きさを決める
+    /// 中の大きさがトークンの大きさ(macOS の初期設定のウィンドウと同じ)になるよう，ウィンドウの大きさを決める
     fn fit_window(&self) {
         let width = self.theme.px(board::WIDTH);
         let height = self.theme.px(board::HEIGHT);
@@ -883,7 +883,7 @@ impl Wizard {
         let height =
             picker.choices.len() as f32 * size::FLYOUT_ITEM_HEIGHT + size::FLYOUT_PADDING * 2.0;
         let (_, window_height) = self.size();
-        // 選んでいる項目がボタンに重なる位置に開く(WinUI の ComboBox と同じ)．窓からははみ出さない
+        // 選んでいる項目がボタンに重なる位置に開く(WinUI の ComboBox と同じ)．ウィンドウからははみ出さない
         let top = (control.y + (control.height - size::FLYOUT_ITEM_HEIGHT) / 2.0
             - size::FLYOUT_PADDING
             - selected as f32 * size::FLYOUT_ITEM_HEIGHT)
@@ -1194,7 +1194,7 @@ impl Wizard {
         placed
     }
 
-    /// part を窓の座標にする
+    /// part をウィンドウの座標にする
     fn place(viewport: &Rect, rect: Rect, offset: f32) -> Rect {
         Rect::new(
             viewport.x + rect.x,
@@ -1287,7 +1287,7 @@ impl Wizard {
         self.script.position(now - self.demo_started)
     }
 
-    /// 候補の窓を描くテーマ
+    /// 候補のウィンドウを描くテーマ
     fn candidate_theme(&self) -> candidate_ui::theme::ResolvedTheme {
         let look = candidate_ui::theme::SystemLook {
             dark: self.theme.dark,
@@ -1304,7 +1304,7 @@ impl Wizard {
             .map_or(tokens::size::candidate::FONT_SIZE, |size| size as f32)
     }
 
-    /// 今のコマに合わせて，舞台に重ねる候補の窓とモード表示の画像を作る
+    /// 今のコマに合わせて，舞台に重ねる候補のウィンドウとモード表示の画像を作る
     fn update_overlay(&mut self, now: f64) {
         let index = self
             .demo_position(now)
@@ -1394,7 +1394,7 @@ impl Wizard {
             .unwrap_or(0);
         let width = u32::try_from(width).ok()?;
         let height = u32::try_from(height).ok()?;
-        // 窓の中身そのものを鍵にする(台本を始め直しても，同じ窓なら描き直さない)
+        // ウィンドウの中身そのものを鍵にする(台本を始め直しても，同じウィンドウなら描き直さない)
         let content = serde_json::json!({
             "panel": match &frame.panel {
                 Some(Panel::Lattice(map)) => serde_json::to_value(map).ok(),
@@ -2321,7 +2321,7 @@ fn paint_stage(canvas: &mut dyn Canvas, state: &PaintState, fade: f32, height: f
     canvas.set_opacity(1.0);
 }
 
-/// 入力欄の模型と文字，その下に重ねる候補の窓とモード表示
+/// 入力欄の模型と文字，その下に重ねる候補のウィンドウとモード表示
 fn paint_stage_frame(
     canvas: &mut dyn Canvas,
     state: &PaintState,
@@ -2335,7 +2335,7 @@ fn paint_stage_frame(
     canvas.set_opacity(alpha);
     let field = field_rect();
     if let Some(application) = frame.and_then(|frame| frame.application) {
-        // 入力欄の上に，入力先のアプリの名前を窓の見出しのように出す
+        // 入力欄の上に，入力先のアプリの名前をウィンドウの見出しのように出す
         let label = canvas.width(application, TextStyle::NavHeader);
         // タグの形(1 行の欄の左右の余白，タグの上下の余白)にし，入力欄の上に stack だけ離して置く(macOS と同じ)
         let tab_height = size::NOTE_LINE_HEIGHT + part::TAG_PADDING_Y * 2.0;

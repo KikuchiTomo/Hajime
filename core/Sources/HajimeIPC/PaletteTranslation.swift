@@ -76,7 +76,7 @@ extension SkinTone {
 }
 
 extension WirePalettePanel {
-    /// cellSize は設定のパレットのマスの大きさ，scale は設定のパレットの倍率(macOS は窓が設定を読むが，Windows の候補ウィンドウは設定を読まないので添える)
+    /// cellSize は設定のパレットのマスの大きさ，scale は設定のパレットの倍率(macOS はウィンドウが設定を読むが，Windows の候補ウィンドウは設定を読まないので添える)
     public init(_ panel: PalettePanel, cellSize: Double, scale: Double = DefaultSettings.paletteScale) {
         self.init(
             modes: panel.modes.map { WirePaletteMode(kind: WirePaletteKind($0.kind), title: $0.title, isSelected: $0.isSelected) },

@@ -71,7 +71,7 @@ struct WireTranslationTests {
         #expect(hidden.ui == [.hide, .showMode(mode: .direct, anchor: nil, label: nil)])
     }
 
-    @Test("予測の窓は組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補の窓と同じ基準にする．nil は窓を消す")
+    @Test("予測のウィンドウは組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補のウィンドウと同じ基準にする．nil はウィンドウを消す")
     func prediction() {
         let anchor = WireRect(x: 1, y: 2, width: 3, height: 4)
         let composition = WireRect(x: 1, y: 2, width: 40, height: 4)
@@ -83,7 +83,7 @@ struct WireTranslationTests {
         #expect(RoutedActions([.showPrediction(nil)], anchor: anchor).ui == [.showPrediction(prediction: nil, anchor: anchor)])
     }
 
-    @Test("読みの窓は組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補の窓と同じ基準にする．nil は窓を消す")
+    @Test("読みのウィンドウは組み立て中の文字全体の位置を基準に送り，知らせない DLL では候補のウィンドウと同じ基準にする．nil はウィンドウを消す")
     func reading() {
         let anchor = WireRect(x: 1, y: 2, width: 3, height: 4)
         let composition = WireRect(x: 1, y: 2, width: 40, height: 4)
@@ -96,7 +96,7 @@ struct WireTranslationTests {
         #expect(hidden.edits.isEmpty && hidden.host.isEmpty)
     }
 
-    @Test("候補の窓を文節にそろえる位置は，組み立て中の文字の書き換えに添えて DLL に送る")
+    @Test("候補のウィンドウを文節にそろえる位置は，組み立て中の文字の書き換えに添えて DLL に送る")
     func panelAnchor() {
         var panel = CandidatePanel(variants: [], selectedVariant: nil, entries: [.init(text: "仮名", annotation: nil)], selectedEntry: nil,
                                    focus: .candidate, position: 0, total: 1, note: nil)

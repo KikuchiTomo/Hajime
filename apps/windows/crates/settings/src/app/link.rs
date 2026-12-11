@@ -11,17 +11,17 @@ pub use ipc::windows::EngineClient;
 
 /// 設定の画面と同じフォルダに置いたエンジン
 const ENGINE_FILE: &str = "hajime-engine-host.exe";
-/// エンジンはコンソールのアプリなので，窓を出さずに起動する
+/// エンジンはコンソールのアプリなので，ウィンドウを出さずに起動する
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// エンジンに頼む口．名前を作れなければ None(つながるのは初めて頼んだとき)
+/// エンジンに頼む接続．名前を作れなければ None(つながるのは初めて頼んだとき)
 pub fn engine() -> Option<EngineClient> {
     let name = pipe_name("engine").ok()?;
     EngineClient::start(name).ok()
 }
 
 /// エンジンが落ちていても設定の画面を開けば戻るよう，同じフォルダのエンジンを起動する．
-/// すでに動いていれば，起動したほうはパイプを作れずにすぐ終わる．つながるまでは窓がつなぎ直す
+/// すでに動いていれば，起動したほうはパイプを作れずにすぐ終わる．つながるまではウィンドウがつなぎ直す
 pub fn start_engine() {
     let Some(engine) = std::env::current_exe()
         .ok()

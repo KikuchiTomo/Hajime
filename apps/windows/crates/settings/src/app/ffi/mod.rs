@@ -12,7 +12,7 @@ mod win32;
 
 pub use win32::*;
 
-/// 窓の手続き(window.rs・wizard.rs など)が使う Win32 の型・メッセージ・キーの番号．
+/// ウィンドウの手続き(window.rs・wizard.rs など)が使う Win32 の型・メッセージ・キーの番号．
 /// Linux では同じ名前のものを app/linux/os.rs が持ち，GTK の合図をこの形のメッセージにして同じ手続きに渡す．
 /// 手続きの側はここから読み，windows の crate を直接は使わない(OS ごとの差し替えをこのモジュールだけにする)
 pub mod os {

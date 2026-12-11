@@ -55,7 +55,7 @@ public enum BrokenSpellings {
             + "千百十万億"
     )
 
-    /// 候補の窓に出さない候補か．エンジンの候補だけを見る
+    /// 候補のウィンドウに出さない候補か．エンジンの候補だけを見る
     public static func isBroken(_ candidate: Candidate) -> Bool {
         guard isEngineText(candidate) else { return false }
         return hasScriptBreak(Array(candidate.text)) || hasFragment(candidate) || hasNumberBeforeNonCounter(candidate)

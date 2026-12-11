@@ -28,7 +28,7 @@ struct EnginePredictionTimingTests {
         // 予測より先に来てもらう用事(打ち間違いの見直し)を無くし，予測の時機だけを確かめる
         initial.typoCorrection = .off
         initial.misreadings = false
-        // 候補の窓を出しているあいだは押した候補を取りに短い間隔で来てもらうので，出さない
+        // 候補のウィンドウを出しているあいだは押した候補を取りに短い間隔で来てもらうので，出さない
         initial.suggestionDisplay = .off
         let settings = FakeSettings(initial)
         self.settings = settings
@@ -102,7 +102,7 @@ struct EnginePredictionTimingTests {
         #expect(shownPredictions.isEmpty)
     }
 
-    @Test("セッションを閉じたら，出していた予測の窓を消す(予測の窓は候補の窓を消す指示では消えない)")
+    @Test("セッションを閉じたら，出していた予測のウィンドウを消す(予測のウィンドウは候補のウィンドウを消す指示では消えない)")
     func closingSessionHidesPrediction() throws {
         let (id, session) = try open()
         _ = type("epi", session: session, from: id)
@@ -114,7 +114,7 @@ struct EnginePredictionTimingTests {
         #expect(sent.value.contains(.showPrediction(prediction: nil, anchor: nil)))
     }
 
-    @Test("アプリが落ちて接続が切れたときも，出していた予測の窓を消す")
+    @Test("アプリが落ちて接続が切れたときも，出していた予測のウィンドウを消す")
     func disconnectHidesPrediction() throws {
         let (id, session) = try open()
         _ = type("epi", session: session, from: id)

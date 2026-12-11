@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-//! 読み上げ(スクリーンリーダー)に見せる要素の形．自分で描いた部品を，名前・役割・状態を持つ要素として窓が作る．
-//! OS の読み上げの口に渡すのは ffi::uia(Windows は UI Automation．Linux はフォーカスのある部品を読み上げの知らせにする)
+//! 読み上げ(スクリーンリーダー)に見せる要素の形．自分で描いた部品を，名前・役割・状態を持つ要素としてウィンドウが作る．
+//! OS の読み上げの API に渡すのは ffi::uia(Windows は UI Automation．Linux はフォーカスのある部品を読み上げの知らせにする)
 
 use super::ffi::os::HWND;
 
@@ -22,10 +22,10 @@ pub enum Role {
     RadioButton,
 }
 
-/// 要素(窓が今の状態から作る)
+/// 要素(ウィンドウが今の状態から作る)
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
-    /// 窓の中で要素を見分ける番号
+    /// ウィンドウの中で要素を見分ける番号
     pub id: i32,
     pub role: Role,
     pub name: String,
@@ -37,14 +37,14 @@ pub struct Node {
     pub expanded: Option<bool>,
     pub value: Option<String>,
     pub selected: Option<bool>,
-    /// 要素の元になる標準の窓(打つ欄の EDIT)．値の読み書きなどはその窓が答える
+    /// 要素の元になる標準のウィンドウ(打つ欄の EDIT)．値の読み書きなどはそのウィンドウが答える
     pub host: Option<HWND>,
-    /// 親の要素の番号(表の List の行など)．None なら窓の直下
+    /// 親の要素の番号(表の List の行など)．None ならウィンドウの直下
     pub parent: Option<i32>,
 }
 
 /// 読み上げの側から頼まれる操作
-// Linux ではまだ読み上げの口に渡していないので，操作を作る側が無い
+// Linux ではまだ読み上げの API に渡していないので，操作を作る側が無い
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
@@ -56,8 +56,8 @@ pub enum Act {
     Focus,
 }
 
-/// 窓に要素を聞く・操作を頼む口(窓が入れる)
-// Linux ではまだ読み上げの口に渡していないので，口を呼ぶ側が無い
+/// ウィンドウに要素を聞く・操作を頼む関数(ウィンドウが入れる)
+// Linux ではまだ読み上げの API に渡していないので，関数を呼ぶ側が無い
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 #[derive(Clone, Copy)]
 pub struct Hooks {

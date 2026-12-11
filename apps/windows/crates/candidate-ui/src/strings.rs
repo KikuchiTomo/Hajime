@@ -23,7 +23,7 @@ pub fn mode(mode: InputMode) -> &'static str {
     }
 }
 
-/// 予測の窓を読み上げる文(macOS の UIStrings.Prediction.announcement)
+/// 予測のウィンドウを読み上げる文(macOS の UIStrings.Prediction.announcement)
 pub fn prediction(text: &str) -> String {
     format!("予測 {text}")
 }

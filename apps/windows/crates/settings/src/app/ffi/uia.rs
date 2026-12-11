@@ -2,7 +2,7 @@
 #![allow(non_upper_case_globals)]
 
 //! UI Automation(ナレーターなどの読み上げ)．自分で描いた部品を，名前・役割・状態を持つ要素として見せる．
-//! 要素の中身は窓(App)に毎回聞く(状態を写して持たない)．呼び出しは COM で UI スレッドに回してもらう
+//! 要素の中身はウィンドウ(App)に毎回聞く(状態を写して持たない)．呼び出しは COM で UI スレッドに回してもらう
 //! (ProviderOptions_UseComThreading)．入力した中身は名前に入れない(打つ欄は標準の EDIT が自分で読ませる)
 
 use std::cell::{Cell, RefCell};
@@ -74,14 +74,14 @@ pub fn get_object(window: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<LRESUL
             .get_or_insert_with(|| ComObject::new(Root { window }).to_interface())
             .clone()
     });
-    // SAFETY: window はこのスレッドの窓．root は生きている COM の参照
+    // SAFETY: window はこのスレッドのウィンドウ．root は生きている COM の参照
     Some(unsafe { UiaReturnRawElementProvider(window, wparam, lparam, &root) })
 }
 
-/// 窓を消すときに，読み上げの側に渡した要素を放してもらう
+/// ウィンドウを消すときに，読み上げの側に渡した要素を放してもらう
 pub fn disconnect(window: HWND) {
     ROOT.with(|cell| cell.borrow_mut().take());
-    // SAFETY: window はこのスレッドの窓．要素を渡さずに呼ぶと，渡したものを放す
+    // SAFETY: window はこのスレッドのウィンドウ．要素を渡さずに呼ぶと，渡したものを放す
     unsafe {
         UiaReturnRawElementProvider(
             window,
@@ -150,7 +150,7 @@ fn provider(window: HWND, id: i32) -> IRawElementProviderFragment {
     ComObject::new(NodeProvider { window, id }).to_interface()
 }
 
-/// 同じ親を持つ要素(親が None なら窓の直下)．並びは窓が作った順
+/// 同じ親を持つ要素(親が None ならウィンドウの直下)．並びはウィンドウが作った順
 fn children(nodes: &[Node], parent: Option<i32>) -> Vec<&Node> {
     nodes.iter().filter(|node| node.parent == parent).collect()
 }
@@ -169,7 +169,7 @@ fn position_in_set(nodes: &[Node], node: &Node) -> Option<(i32, i32)> {
     ))
 }
 
-/// 窓そのもの(要素の根)．名前などは窓から読む(UiaHostProviderFromHwnd)
+/// ウィンドウそのもの(要素の根)．名前などはウィンドウから読む(UiaHostProviderFromHwnd)
 #[implement(
     IRawElementProviderSimple,
     IRawElementProviderFragment,
@@ -193,7 +193,7 @@ impl IRawElementProviderSimple_Impl for Root_Impl {
     }
 
     fn HostRawElementProvider(&self) -> Result<IRawElementProviderSimple> {
-        // SAFETY: window はこのプロセスの窓
+        // SAFETY: window はこのプロセスのウィンドウ
         unsafe { UiaHostProviderFromHwnd(self.window) }
     }
 }
@@ -373,7 +373,7 @@ impl IRawElementProviderSimple_Impl for NodeProvider_Impl {
 
     fn HostRawElementProvider(&self) -> Result<IRawElementProviderSimple> {
         match self.node()?.host {
-            // SAFETY: host はこのスレッドの窓(打つ欄)．標準の窓の読み上げを，この要素に重ねる
+            // SAFETY: host はこのスレッドのウィンドウ(打つ欄)．標準のウィンドウの読み上げを，この要素に重ねる
             Some(host) => unsafe { UiaHostProviderFromHwnd(host) },
             None => null(),
         }
@@ -608,7 +608,7 @@ mod tests {
             .collect();
         assert_eq!(rows, vec![100_000, 100_001, 100_002]);
         assert_eq!(position_in_set(&nodes, &nodes[4]), Some((2, 3)));
-        // 窓の直下の要素は位置を答えない(UI Automation の既定に任せる)
+        // ウィンドウの直下の要素は位置を答えない(UI Automation の既定に任せる)
         assert_eq!(position_in_set(&nodes, &nodes[1]), None);
     }
 }

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-//! 手書きの窓(Windows の handwriting/ffi/window.rs と同じ役)．候補の窓と同じく，枠の無い・フォーカスを奪わない GTK の窓に描く．
-//! ウィンドウマネージャーが扱わない窓なので，見出しの帯をつかんで動かす・枠をつかんで大きさを変えるのは，ここでポインタの動きから行う
+//! 手書きのウィンドウ(Windows の handwriting/ffi/window.rs と同じ役)．候補のウィンドウと同じく，枠の無い・フォーカスを奪わない GTK のウィンドウに描く．
+//! ウィンドウマネージャーが扱わないウィンドウなので，見出しの帯をつかんで動かす・枠をつかんで大きさを変えるのは，ここでポインタの動きから行う
 //! (Windows は WM_NCHITTEST の答えで OS に任せている)
 
 use crate::geometry::Bounds;
@@ -11,30 +11,30 @@ use linux_ui::runtime;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// 窓に届いたことのうち，手書きの窓が扱うもの．座標は窓の中の論理ピクセル
+/// ウィンドウに届いたことのうち，手書きのウィンドウが扱うもの．座標はウィンドウの中の論理ピクセル
 pub enum Event {
     Press(f32, f32),
     Move(f32, f32),
     Release(f32, f32),
-    /// ポインタが窓の外に出た
+    /// ポインタがウィンドウの外に出た
     Leave,
-    /// 押していた状態が切れた．Linux では届かない(X は，押したボタンを離すまで，離した知らせをこの窓に届ける)
+    /// 押していた状態が切れた．Linux では届かない(X は，押したボタンを離すまで，離した知らせをこのウィンドウに届ける)
     #[allow(dead_code)]
     CaptureLost,
     /// ホイールを回した(奥へ回すと正．候補の行を横に送る)
     Wheel {
         delta: f32,
     },
-    /// 窓の大きさが変わった
+    /// ウィンドウの大きさが変わった
     Resized,
     RecognizeNow,
     Recognized,
-    /// 描き直しを求められた．Linux では届かない(窓は最後に描いた絵を持ち，GTK が求めたらその絵を出す)
+    /// 描き直しを求められた．Linux では届かない(ウィンドウは最後に描いた絵を持ち，GTK が求めたらその絵を出す)
     #[allow(dead_code)]
     Paint,
 }
 
-/// 窓から呼ぶ口．窓のどこを押したかを尋ねる口と，起きたことを知らせる口
+/// ウィンドウから呼ぶ関数．ウィンドウのどこを押したかを尋ねる関数と，起きたことを知らせる関数
 pub struct Handlers {
     pub hit: fn(f32, f32) -> Hit,
     pub event: fn(&Event),
@@ -58,7 +58,7 @@ fn recognized() {
     send(&Event::Recognized);
 }
 
-/// 認識のスレッドから窓に知らせる口
+/// 認識のスレッドからウィンドウに知らせる仕組み
 #[derive(Clone, Copy)]
 pub struct Notifier {
     notifier: gtk::Notifier,
@@ -70,10 +70,10 @@ impl Notifier {
     }
 }
 
-/// つかんで動かしている最中のもの．pointer はつかんだときのポインタの位置，rect はそのときの窓(どちらも画面のピクセル)
+/// つかんで動かしている最中のもの．pointer はつかんだときのポインタの位置，rect はそのときのウィンドウ(どちらも画面のピクセル)
 #[derive(Clone, Copy)]
 enum Drag {
-    /// 見出しの帯をつかんで窓を動かしている
+    /// 見出しの帯をつかんでウィンドウを動かしている
     Move {
         pointer: (i32, i32),
         rect: ScreenRect,
@@ -86,10 +86,10 @@ enum Drag {
     },
 }
 
-/// 窓と，GTK から呼ばれる関数が使う状態
+/// ウィンドウと，GTK から呼ばれる関数が使う状態
 struct Inner {
     popup: Popup,
-    /// 窓の位置と大きさ(画面のピクセル)．動かす・大きさを変えるたびに自分で覚える(GTK に尋ねると，頼んだ変更がまだ届いていないことがある)
+    /// ウィンドウの位置と大きさ(画面のピクセル)．動かす・大きさを変えるたびに自分で覚える(GTK に尋ねると，頼んだ変更がまだ届いていないことがある)
     rect: Cell<ScreenRect>,
     drag: Cell<Option<Drag>>,
     /// 認識を始める時計の番号．時計を止める・掛け直すたびに進め，古い時計が鳴っても何もしない
@@ -97,12 +97,12 @@ struct Inner {
     cursor: Cell<Cursor>,
 }
 
-/// フォーカスを奪わない手書きの窓．書いても押しても動かしても大きさを変えても，入力先のアプリからフォーカスを移さない
+/// フォーカスを奪わない手書きのウィンドウ．書いても押しても動かしても大きさを変えても，入力先のアプリからフォーカスを移さない
 pub struct Window {
     inner: Rc<Inner>,
 }
 
-/// 画面の倍率(整数)と文字の倍率(デスクトップの拡大の設定)の大きい方．候補の窓・パレットと同じ
+/// 画面の倍率(整数)と文字の倍率(デスクトップの拡大の設定)の大きい方．候補のウィンドウ・パレットと同じ
 fn scale_of(factor: i32) -> f32 {
     (factor as f32).max(gtk::appearance().text_scale)
 }
@@ -116,7 +116,7 @@ fn edge_cursor(edge: Edge) -> Cursor {
     }
 }
 
-/// edge をつかんで (dx, dy) だけ動かしたときの窓．minimum(幅と高さ)より小さくしない．つかんでいない側の辺は動かさない
+/// edge をつかんで (dx, dy) だけ動かしたときのウィンドウ．minimum(幅と高さ)より小さくしない．つかんでいない側の辺は動かさない
 fn resized(rect: ScreenRect, edge: Edge, dx: i32, dy: i32, minimum: (i32, i32)) -> ScreenRect {
     let (left, right) = match edge {
         Edge::Left | Edge::TopLeft | Edge::BottomLeft => (true, false),
@@ -149,7 +149,7 @@ impl Inner {
         scale_of(self.popup.scale_factor())
     }
 
-    /// 窓の中のデバイスのピクセルを論理ピクセルにする
+    /// ウィンドウの中のデバイスのピクセルを論理ピクセルにする
     fn logical(&self, x: i32, y: i32) -> (f32, f32) {
         let scale = self.scale();
         (x as f32 / scale, y as f32 / scale)
@@ -177,7 +177,7 @@ impl Inner {
             send(&Event::Press(x, y));
             return;
         };
-        // 動かす量は画面の上のポインタの位置から求める(窓の中の位置は，窓が動くと一緒に変わってしまう)
+        // 動かす量は画面の上のポインタの位置から求める(ウィンドウの中の位置は，ウィンドウが動くと一緒に変わってしまう)
         let Some(pointer) = gtk::pointer_position() else {
             return;
         };
@@ -258,7 +258,7 @@ impl Window {
             timer: Cell::new(0),
             cursor: Cell::new(Cursor::Default),
         });
-        // GTK から呼ばれる関数は窓(Popup)が持つ．窓を持つ Inner を強く持たせると輪になるので，弱い参照で持たせる
+        // GTK から呼ばれる関数はウィンドウ(Popup)が持つ．ウィンドウを持つ Inner を強く持たせると輪になるので，弱い参照で持たせる
         let weak = Rc::downgrade(&inner);
         inner.popup.on_press(move |x, y| {
             if let Some(inner) = weak.upgrade() {
@@ -278,7 +278,7 @@ impl Window {
             };
             match event {
                 PointerEvent::Move(x, y) => inner.moved(x, y),
-                // つかんで動かしているあいだは，ポインタが窓の外へ先に出ることがある
+                // つかんで動かしているあいだは，ポインタがウィンドウの外へ先に出ることがある
                 PointerEvent::Leave => {
                     if inner.drag.get().is_none() {
                         send(&Event::Leave);
@@ -301,14 +301,14 @@ impl Window {
         }
     }
 
-    /// Windows では枠線と影をダークかライトに合わせる．Linux の窓は枠も自分で描くので，何もしない
+    /// Windows では枠線と影をダークかライトに合わせる．Linux のウィンドウは枠も自分で描くので，何もしない
     pub fn set_dark(&self, _dark: bool) {}
 
     pub fn scale(&self) -> f32 {
         self.inner.scale()
     }
 
-    /// 窓の中の大きさ(論理ピクセル)
+    /// ウィンドウの中の大きさ(論理ピクセル)
     pub fn size(&self) -> (f32, f32) {
         let rect = self.inner.rect.get();
         let scale = self.scale();
@@ -379,7 +379,7 @@ impl Window {
         self.inner.timer.set(self.inner.timer.get().wrapping_add(1));
     }
 
-    /// Windows では押したまま窓の外へ出てもマウスを受け続けるようにする．X は押したボタンを離すまでこの窓に届けるので，何もしない
+    /// Windows では押したままウィンドウの外へ出てもマウスを受け続けるようにする．X は押したボタンを離すまでこのウィンドウに届けるので，何もしない
     pub fn capture(&self) {}
 
     pub fn release(&self) {}

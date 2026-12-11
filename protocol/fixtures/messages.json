@@ -27,6 +27,7 @@
     { "id": 7, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "hankakuZenkaku" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false }, "context": { "isSecure": false } } },
     { "id": 8, "body": { "type": "setMode", "session": 4, "mode": "direct" } },
     { "id": 9, "body": { "type": "deactivate", "session": 4 } },
+    { "id": 9, "body": { "type": "activate", "session": 4, "context": { "applicationId": "game.exe", "isSecure": false, "target": { "windowClass": "GameWindow", "hasContext": true, "keyboardDisabled": false, "emptyContext": true, "dynamicFlags": 0, "staticFlags": 4, "activeFlags": 2 } } } },
     { "id": 10, "body": { "type": "wake", "session": 4, "context": { "applicationId": "code.exe", "isSecure": false } } },
     { "id": 10, "body": { "type": "openHandwriting", "session": 4, "context": { "applicationId": "code.exe", "isSecure": false } } },
     { "id": 10, "body": { "type": "openPalette", "session": 4, "context": { "applicationId": "code.exe", "isSecure": false } } },

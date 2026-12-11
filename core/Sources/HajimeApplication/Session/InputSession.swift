@@ -56,7 +56,7 @@ public final class InputSession {
     private var isSettled = false
     /// Space で出した分岐図を，利用者がまだ動かしていないか．自動で選ぶ文節は，候補が揃ってから選び直す(動かしたあとは変えない)
     private var latticeUntouched = false
-    /// 注目している文節の長さを変えたときの下見(読みと文節の位置ごと)．分岐図を出してから求めて足す
+    /// 注目している文節の長さを変えたときの先読み(読みと文節の位置ごと)．分岐図を出してから求めて足す
     private var resizePreviews: [ResizePreviewKey: (shorter: String?, longer: String?)] = [:]
     /// 文節の長さを変えたあと，打鍵の合間に分け直す残りの文節(長さを変えた文節の位置と読み)．分け直したら nil
     private var pendingRestResegmentation: RestResegmentation?
@@ -67,9 +67,9 @@ public final class InputSession {
     private var listSubstitutionPending: String?
     /// 一覧で，文節を入れ替えた文の並べ替えに使う前後の語を含めた変換を求め終えた読み(打鍵の合間に求める)
     private var listContextReading: String?
-    /// 予測の窓に出す，続く語句の予測(読みごと)．打った文字を出してから求めて足す
+    /// 予測のウィンドウに出す，続く語句の予測(読みごと)．打った文字を出してから求めて足す
     private var suggestionPredictions: (reading: String, candidates: [Candidate])?
-    /// 予測の窓に出している予測．出していなければ nil
+    /// 予測のウィンドウに出している予測．出していなければ nil
     private var shownPrediction: ShownPrediction?
     /// 確定した直後に，確定する前に戻せる確定．次のキーまで持つ(キー設定の表の「確定の取り消し」「予測の確定を取り消し」)
     private var undoableCommit: UndoableCommit?
@@ -85,15 +85,15 @@ public final class InputSession {
     private var undoingCompletion: PredictionCompletion?
     /// 確定を取り消した予測の読みと語句．同じ読みのあいだは出し直さない
     private var declinedPrediction: (reading: String, text: String)?
-    /// 最後に出した入力中の候補の窓．ローマ字を打ちかけているあいだはこれを出しておく
+    /// 最後に出した入力中の候補のウィンドウ．ローマ字を打ちかけているあいだはこれを出しておく
     private var shownSuggestionPanel: CandidatePanel?
     /// 最後に出した案内(学習の取り消しなど)．あとから足して出し直すときにも同じ案内を出す
     private var renderedNote: Note?
     /// 最後に出した組み立て中の文字
     private var renderedMarkedText: MarkedText?
-    /// 入力先に見えている組み立て中の文字(どの経路で出したものも．読みの窓を出すかを決めるのに使う)
+    /// 入力先に見えている組み立て中の文字(どの経路で出したものも．読みのウィンドウを出すかを決めるのに使う)
     private var displayedText = ""
-    /// 読みの窓(R-31)に出している読み．出していなければ nil
+    /// 読みのウィンドウ(R-31)に出している読み．出していなければ nil
     private var shownReading: String?
 
     private struct ResizePreviewKey: Hashable {
@@ -155,7 +155,7 @@ public final class InputSession {
     private var branchDetailShown = false
     /// 先の枝の，今いる丸の位置(branchStations)．候補にいるあいだは nil．丸の中身に入っているあいだも，入った丸を覚えておく
     private var branchStation: Int?
-    /// 描く側が，候補と先の枝を左へ出しているか(窓の右に入らないときは，枝を左右に反転して出す)．
+    /// 描く側が，候補と先の枝を左へ出しているか(ウィンドウの右に入らないときは，枝を左右に反転して出す)．
     /// 矢印キーを表示の向きに効かせるために，描く側がキーを渡す前に入れる．先の枝へ入る矢印と，丸を進む矢印が左になる
     public var branchMirrored = false
     /// 矢印キーで木をたどるとき，今いる所が幹の上(文節)か．false なら候補の上にいる．
@@ -202,6 +202,12 @@ public final class InputSession {
 
     /// 使い方の記録(回数だけ)．記録しないときは nil
     private let usage: (any UsageRecording)?
+    /// 直した変換の記録(文脈学習．R-33)に書くもの．記録しないときは nil
+    private let correctionRecorder: CorrectionRecorder?
+    /// 今の入力を，学習を使わずに変換しているか(「学習を使わずに変換」)．入力を終えるまで，直した変換も記録しない
+    private var learningSuspended = false
+    /// 今の入力が，確定を取り消して戻したものか．確定し直したときの直しを，取り消したあとの選び直しとして記録する
+    private var reopenedCommit = false
     /// 戻した補正を覚えるところ．無ければ覚えない
     private let rejections: (any CorrectionRejectionRecording)?
     private let predictionHiding: (any PredictionHiding)?
@@ -210,10 +216,10 @@ public final class InputSession {
     /// 候補ウィンドウの案内と注記に出すキーの名前の書き方
     private let keyNames: KeyNameStyle
     /// 分岐図で，選んでいる候補の先の枝(語の意味・連想・変換マクロ)を別々の丸として出し，矢印キーでたどれるようにするか．
-    /// 候補の窓がその形を描けるアプリ(macOS)だけ true にする．false なら，連想変換のキーで連想と変換マクロを 1 つの一覧に出す
+    /// 候補のウィンドウがその形を描けるアプリ(macOS)だけ true にする．false なら，連想変換のキーで連想と変換マクロを 1 つの一覧に出す
     private let branchStations: Bool
     /// 分岐図で，長い文をまとまりに区切って 1 つずつ出し，文節へ移るキーを出しているまとまり(区切らないときは選んでいる文節のまわり)に付けるか．
-    /// 候補の窓がまとまりを描けるアプリ(macOS と Windows)だけ true にする．先の枝の丸(branchStations)とは別に決める
+    /// 候補のウィンドウがまとまりを描けるアプリ(macOS と Windows)だけ true にする．先の枝の丸(branchStations)とは別に決める
     private let groupsBranchSegments: Bool
     /// 絵文字と記号のパレットに使うもの(R-26)．パレットを描けないアプリでは nil で，パレットのキーは何もしない
     private let paletteServices: PaletteServices?
@@ -231,12 +237,14 @@ public final class InputSession {
     ///   - calendar: 変換マクロの日時(`{date}` など．R-22)．nil なら日時の名前は置き換えない
     ///   - scorer: 候補の 2 番目から後ろを文脈で並べ替えるもの(検証木．ADR 0016)．nil か設定の candidateReranking がオフなら並べ替えない
     ///   - fusing: 別のモデルでも変換して合わせるもの(合議．ADR 0016 の案 2)．nil か設定の jinenModel が「使わない」なら合わせない
+    ///   - corrections: 直した変換の記録(文脈学習．R-33)．nil か calendar が nil なら記録しない
     public init(converter: any KanaKanjiConverting, lexicon: any EnglishLexicon, settings: any SettingsReading, usage: (any UsageRecording)? = nil,
                 typoService: (any TypoCorrecting)? = nil, associations: (any AssociationLookup)? = nil, keyNames: KeyNameStyle = .mac,
                 branchStations: Bool = false, groupsBranchSegments: Bool = false,
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
-                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil) {
+                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
+        self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
         self.paletteServices = palette
@@ -453,7 +461,7 @@ public final class InputSession {
         }
     }
 
-    /// キーの外で選んだ文字(手書きの窓の候補)を入れる．組み立て中の文字があれば先に確定し，選んだ文字で置き換えない
+    /// キーの外で選んだ文字(手書きのウィンドウの候補)を入れる．組み立て中の文字があれば先に確定し，選んだ文字で置き換えない
     public func insert(_ text: String) -> [ClientAction] {
         withReading {
             let actions = commitAll()
@@ -498,8 +506,8 @@ public final class InputSession {
         settings.current.showsModeIndicator ? [.showModeIndicator(mode)] : []
     }
 
-    /// キーを処理して画面を出したあとに，1 つずつ求めて足すもの．分岐図の文節の候補(選んでいない文節)，文節の長さの下見，
-    /// 入力中の候補の窓の予測．入力メソッドは次のキーに譲りながら 1 つずつ動かし，返した表示を出す．次のキーが来たら残りはやめる．
+    /// キーを処理して画面を出したあとに，1 つずつ求めて足すもの．分岐図の文節の候補(選んでいない文節)，文節の長さの先読み，
+    /// 入力中の候補のウィンドウの予測．入力メソッドは次のキーに譲りながら 1 つずつ動かし，返した表示を出す．次のキーが来たら残りはやめる．
     /// 求めるあいだに状態が変わっていたら(次のキーで変換を変えたなど)何もせず空を返す
     public func followUps(context: InputContext) -> [@MainActor () -> [ClientAction]] {
         followUpSteps(context: context).map { step in { [self] in withReading { step() } } }
@@ -744,7 +752,7 @@ public final class InputSession {
         return converter.prefetchCandidates(for: Self.liveReading(of: settled))
     }
 
-    /// 下見(latticeWarmingSteps)に使う読み全体の変換を，待たずに裏で求めておく．求め終えていれば(下見するものが無いときも) true．
+    /// 先読み(latticeWarmingSteps)に使う読み全体の変換を，待たずに裏で求めておく．求め終えていれば(先読みするものが無いときも) true．
     /// 使い方は prepareSettle と同じ．true になってから latticeWarmingSteps を取り出す
     public func prepareWarming() -> Bool {
         guard defersLiveConversion, phase == .composing, !composition.isEmpty else { return true }
@@ -773,7 +781,7 @@ public final class InputSession {
             && phase == .composing && !composition.isEmpty && readingIsLongEnough
     }
 
-    /// 打鍵が設定の時間(predictionDelay)止まった．続く語句の予測を求めて予測の窓に出す．
+    /// 打鍵が設定の時間(predictionDelay)止まった．続く語句の予測を求めて予測のウィンドウに出す．
     /// 待っていなければ(次のキーが来た・確定した・変換を始めた)何もしない
     public func revealPrediction(context: InputContext) -> [ClientAction] {
         withReading {
@@ -792,6 +800,13 @@ public final class InputSession {
         if suggestionPredictions?.reading != target { suggestionPredictions = (target, converter.predictions(for: target)) }
     }
 
+    /// 変換中の文節ごとの読みの長さ．文節の区切りを読みの位置で比べる評価に使う(hajime-playground --evaluate-segments)．
+    /// 文節に分けて変換していなければ空
+    public var segmentReadingLengths: [Int] {
+        guard case .lattice(let lattice) = phase else { return [] }
+        return lattice.segments.map(\.readingLength)
+    }
+
     /// 打鍵が止まったあいだに，Space で分岐図を出すときに求める候補を前もって求める手順(LatticeBuilder.warmingSteps)．
     /// 一覧では，文節を入れ替えた文に使う文節の候補を求める手順．入力中でなければ空
     public var latticeWarmingSteps: [@MainActor () -> Void] {
@@ -799,7 +814,7 @@ public final class InputSession {
         return fusionWarmingSteps + latticePreviewSteps
     }
 
-    /// 別のモデルとの合議を，打鍵の合間に 1 歩(推論 1 回など)ずつ進める手順．Space で第 1 候補を決めるのに使うので，分岐図の下見より先に行う
+    /// 別のモデルとの合議を，打鍵の合間に 1 歩(推論 1 回など)ずつ進める手順．Space で第 1 候補を決めるのに使うので，分岐図の先読みより先に行う
     private var fusionWarmingSteps: [@MainActor () -> Void] {
         guard let fusing = activeFusing else { return [] }
         let reading = composition.conversionReading
@@ -827,7 +842,7 @@ public final class InputSession {
         }
         let builder = latticeBuilder
         let reading = composition.conversionReading
-        // 最後に，Space と同じ分岐図(文節が 1 つの文の分け方や訂正を含む)と，足元に出す文節の長さの下見(短く・長く)も，
+        // 最後に，Space と同じ分岐図(文節が 1 つの文の分け方や訂正を含む)と，足元に出す文節の長さの先読み(短く・長く)も，
         // 1 つずつ求める(1 歩を短くし，そのあいだに来たキーを待たせない)
         var lattice: SegmentLattice?
         let unchanged = { [self] in phase == .composing && composition.conversionReading == reading }
@@ -1016,7 +1031,7 @@ public final class InputSession {
     }
 
     /// 表のコマンドを行う．表は状態ごとに効くコマンドだけを返すので，ここではその状態でできることをする
-    /// 入力メニューから手書き入力を開く．キーの「手書き入力」と同じく，組み立て中の文字を確定してから窓を開く．
+    /// 入力メニューから手書き入力を開く．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く．
     /// 手書き入力を使わない設定なら何もしない
     public func openHandwriting() -> [ClientAction] {
         withReading {
@@ -1043,7 +1058,7 @@ public final class InputSession {
         }
     }
 
-    /// パレットの窓をマウスで操作した
+    /// パレットのウィンドウをマウスで操作した
     public func palette(_ target: PaletteTarget, context: InputContext) -> [ClientAction] {
         withReading {
             undoableCommit = nil
@@ -1096,7 +1111,7 @@ public final class InputSession {
 
     /// パレットを出す(出し直す)．入力先に組み立て中の文字を持たせる作りなら，選んでいる文字を組み立て中の文字として出す．
     /// 組み立て中の文字があるあいだ，入力先のアプリは ⌫ や矢印を自分では処理しない．
-    /// 窓を置く場所は組み立て中の文字を出す前の入力位置で決めるので，窓を先に出す
+    /// ウィンドウを置く場所は組み立て中の文字を出す前の入力位置で決めるので，ウィンドウを先に出す
     private func showPalette(_ palette: PaletteSession) -> [ClientAction] {
         var actions: [ClientAction] = [.showPalette(palette.panel())]
         guard paletteServices?.showsSelectionInClient == true else { return actions }
@@ -1192,8 +1207,8 @@ public final class InputSession {
             return KeyResult(handled: true, actions: render(context: context))
         case .acceptSuggestion:
             guard phase == .composing else { return KeyResult(handled: true) }
-            // 「もしかして」と示していた読みに直す．示していなければ予測の窓の予測を確定し，
-            // 予測も出していなければ，出している入力中の候補の窓から選び始める(↓ と同じ)
+            // 「もしかして」と示していた読みに直す．示していなければ予測のウィンドウの予測を確定し，
+            // 予測も出していなければ，出している入力中の候補のウィンドウから選び始める(↓ と同じ)
             guard readingCorrector.acceptSuggestion(&composition) else {
                 if let shown = shownPrediction, shown.reading == composition.conversionReading {
                     return KeyResult(handled: true, actions: acceptPrediction(shown, context: context))
@@ -1279,7 +1294,7 @@ public final class InputSession {
             }
             return KeyResult(handled: true, actions: render(context: context))
         case .hidePrediction:
-            // 予測の窓に出している語句を「予測に表示しない語句」に入れ，次の予測に替える
+            // 予測のウィンドウに出している語句を「予測に表示しない語句」に入れ，次の予測に替える
             guard phase == .composing, let shown = shownPrediction, shown.reading == composition.conversionReading,
                   predictionHiding?.hide(shown.prediction.text) == true else { return KeyResult(handled: true) }
             // 打鍵が止まってから予測を出す設定でも，次の予測は待たずに出す(予測を見て押したキーなので)
@@ -1289,7 +1304,9 @@ public final class InputSession {
             }
             return KeyResult(handled: true, actions: render(context: context) + [.showNote(PanelBuilder.predictionHiddenNote(shown.prediction.text))])
         case .forgetLastCommit:
-            guard converter.forgetLastCommit() else { return KeyResult(handled: true) }
+            // 最後の確定で記録した直した変換も戻す
+            let undone = correctionRecorder?.undoLastCommit() ?? false
+            guard converter.forgetLastCommit() || undone else { return KeyResult(handled: true) }
             showsTransientNote = true
             return KeyResult(handled: true, actions: [.showNote(PanelBuilder.lastCommitForgottenNote)])
         }
@@ -1302,6 +1319,9 @@ public final class InputSession {
     /// 無ければ文全体の候補のうち，その文節の読みに当たる語だけを消す(ほかの文節の語の学習は残す)
     private func forget(_ lattice: SegmentLattice) -> Bool {
         let segment = lattice.focused, selected = segment.selected
+        // 直した変換の記録からも，この読みでこの表記を選んだ行を消す
+        let segmentReading = String(composition.conversionReading.dropFirst(segment.readingStart).prefix(segment.readingLength))
+        let forgotten = correctionRecorder?.forget(reading: segmentReading, chosen: selected.text) ?? false
         if let candidate = selected.isFromEngine ? selected : segment.candidates.first(where: { $0.isFromEngine && $0.text == selected.text }) {
             converter.forget(candidate)
             return true
@@ -1309,7 +1329,7 @@ public final class InputSession {
         let reading = composition.conversionReading
         let sentence = lattice.segments.map(\.selected.text).joined()
         guard let whole = converter.candidates(for: reading).first(where: { $0.isFromEngine && $0.readingCount == reading.count && $0.text == sentence })
-        else { return false }
+        else { return forgotten }
         converter.forget(whole, readingRange: segment.readingStart..<(segment.readingStart + segment.readingLength))
         return true
     }
@@ -1665,7 +1685,10 @@ public final class InputSession {
     private func convert(withoutLearning: Bool, context: InputContext) -> KeyResult {
         // Space で英字のまま入れるところを終える
         alphabetRun = false
-        if withoutLearning { converter.suspendLearningUntilEnd() }
+        if withoutLearning {
+            converter.suspendLearningUntilEnd()
+            learningSuspended = true
+        }
         // 打ち間違いの訂正を別のところで求めていて，まだ求め終わっていなければ，変換はすぐに出し，訂正は裏で求め続けてもらう．
         // 訂正を待ってから変換すると候補が出るのが遅れ，待ちきれずにやめると直すことも「もしかして」と示すこともできない
         let pending = conversionCorrectionRequest
@@ -1996,10 +2019,15 @@ public final class InputSession {
         resolveAssociation()
         // 候補を求めていない文節は，学習に使うエンジンの候補にするため求めてから確定する
         fillPendingSegments()
+        correctionRecorder?.beginCommit()
         if case .lattice(let lattice) = phase {
             // 読み全体で 1 つの文節にしたコマンドの候補を選んでいれば，文字を入れずにコマンドを動かす
             if lattice.segments.count == 1, let id = lattice.segments[0].selected.commandID {
                 return commandActions(id: id)
+            }
+            // 最初に出た表記と違う表記を選んだ文節を，直した変換として記録する(学習を使わずに変換しているあいだは記録しない)
+            if !learningSuspended {
+                correctionRecorder?.record(lattice, reading: composition.conversionReading, afterUndo: reopenedCommit)
             }
             for segment in lattice.segments where segment.selected.isLearnable {
                 converter.didCommit(segment.selected)
@@ -2159,6 +2187,8 @@ public final class InputSession {
         phase = .composing
         corrector.reset()
         converter.endComposition()
+        learningSuspended = false
+        reopenedCommit = false
         listWarmedSegments = []
         listSubstitutionPending = nil
         listContextReading = nil
@@ -2327,15 +2357,15 @@ public final class InputSession {
         return latticeBuilder.readsAsJapanese(String(Array(romaji)[changed.lowerBound..<end]))
     }
 
-    /// 打っているあいだに窓を出す設定か(display は入力中の候補の設定)
+    /// 打っているあいだにウィンドウを出す設定か(display は入力中の候補の設定)
     private func shows(_ display: SuggestionDisplay) -> Bool {
         display == .always || (display == .whenLiveConversionOff && !settings.current.liveConversion)
     }
 
-    /// 打っているあいだに，読みを変換した候補の窓を出す設定か
+    /// 打っているあいだに，読みを変換した候補のウィンドウを出す設定か
     private var showsSuggestions: Bool { shows(settings.current.suggestionDisplay) }
 
-    /// 打っているあいだに，続く語句の予測の窓を出す設定か．打鍵が止まってから出す設定では，設定の時間止まったあとだけ
+    /// 打っているあいだに，続く語句の予測のウィンドウを出す設定か．打鍵が止まってから出す設定では，設定の時間止まったあとだけ
     private var showsPredictions: Bool {
         switch settings.current.predictionDisplay {
         case .off: false
@@ -2357,13 +2387,13 @@ public final class InputSession {
             .map { Candidate(text: $0.text, readingCount: readingCount, origin: .asTyped) }
     }
 
-    /// 読みが，打っているあいだの窓を出すのに足りる長さか
+    /// 読みが，打っているあいだのウィンドウを出すのに足りる長さか
     private var readingIsLongEnough: Bool { composition.conversionReading.count >= DefaultSettings.minimumSuggestionReading }
 
     /// 打ちかけのローマ字(「ky」)が無いか．あるあいだは候補も予測も求めない(かなになってから求める)
     private var readingIsSettled: Bool { composition.isSettled }
 
-    /// 打っているあいだに候補の窓を出す設定で，読みが出すのに足りる長さか
+    /// 打っているあいだに候補のウィンドウを出す設定で，読みが出すのに足りる長さか
     private var suggestionsEnabled: Bool { showsSuggestions && readingIsLongEnough }
 
     /// 今の読みで候補を求めるか
@@ -2398,20 +2428,20 @@ public final class InputSession {
     }
 
     /// 打っているあいだに出す，読みを変換した候補．出さない設定，読みが短いとき，候補が設定の件数(suggestionSkipCount)以下のときは空．
-    /// 続く語句の予測は混ぜない(変換とは体験が違うので別の窓に出す．makePrediction)．
+    /// 続く語句の予測は混ぜない(変換とは体験が違うので別のウィンドウに出す．makePrediction)．
     /// ライブ変換で文が見えているときは最後の文節の候補(suggestionTarget)
     private func suggestionCandidates() -> (candidates: [Candidate], prefix: SuggestionPrefix?) {
         guard suggestionsShown else { return ([], nil) }
         let (reading, prefix) = suggestionTarget()
         var seen = Set<String>()
-        // 絵文字は変換したときの候補にだけ出す(打っているあいだの窓には出さない．最後の文節の候補は文節の候補から求めるので，そこに入る絵文字を除く)
+        // 絵文字は変換したときの候補にだけ出す(打っているあいだのウィンドウには出さない．最後の文節の候補は文節の候補から求めるので，そこに入る絵文字を除く)
         let whole = conversionCandidates(for: reading, prefix: prefix).filter { $0.origin != .emoji }
         // 打ち間違いを直しているときは，直した第 1 候補のすぐ後ろに打ったままの読みの候補を出す(一覧と同じ)
         let typed = prefix == nil ? Array(typedReadingAlternatives(readingCount: reading.count, listing: false).prefix(DefaultSettings.typedAlternativeCount)) : []
         let candidates = (Array(whole.prefix(1)) + typed + Array(whole.dropFirst(1)))
             .filter { seen.insert($0.text).inserted }
             .prefix(DefaultSettings.suggestionCount)
-        // 候補が少ないときは窓を出さない．出さないあいだの ↓ は変換を始める(moveCandidate)
+        // 候補が少ないときはウィンドウを出さない．出さないあいだの ↓ は変換を始める(moveCandidate)
         guard candidates.count > settings.current.suggestionSkipCount else { return ([], nil) }
         return (Array(candidates), prefix)
     }
@@ -2431,7 +2461,7 @@ public final class InputSession {
         return ranker.ranked(candidates, start: prefix.readingCount, length: reading.count, reading: composition.conversionReading)
     }
 
-    /// 予測の窓に出している予測と，確定したときの候補
+    /// 予測のウィンドウに出している予測と，確定したときの候補
     private struct ShownPrediction: Equatable {
         var prediction: Prediction
         /// 求めたときの読み全体．読みが変わっていたら確定しない
@@ -2452,7 +2482,7 @@ public final class InputSession {
         var text: String
     }
 
-    /// 予測の窓に出す予測．出さない設定，読みが短いとき，英単語を直しているとき(確定のキーをそちらに使う)，
+    /// 予測のウィンドウに出す予測．出さない設定，読みが短いとき，英単語を直しているとき(確定のキーをそちらに使う)，
     /// 確定のキーが無いとき，予測をまだ求めていないときは nil．変換の候補と同じ語句は出さない(予測ではないため)．
     /// 予測した語句のうち，見えている字・ひらがなとカタカナの読み・変換の候補のどれかと頭が重なる部分を打った部分にし，残りを補う部分にする
     /// (ライブ変換がオフで「きょう」と見えているときも，「今日は」を「今日」と「は」に分ける)．
@@ -2489,15 +2519,15 @@ public final class InputSession {
         return nil
     }
 
-    /// 予測の窓を next に変える操作．出しているものと同じなら何もしない(打つたびに窓を出し直さない)
+    /// 予測のウィンドウを next に変える操作．出しているものと同じなら何もしない(打つたびにウィンドウを出し直さない)
     private func predictionUpdate(to next: ShownPrediction?) -> [ClientAction] {
         defer { shownPrediction = next }
         return next?.prediction == shownPrediction?.prediction ? [] : [.showPrediction(next?.prediction)]
     }
 
-    /// 予測の窓の予測を選ぶ．設定(predictionKeepsComposing)がオンなら，確定せずに読みを予測の読みに補い，入力を続ける
+    /// 予測のウィンドウの予測を選ぶ．設定(predictionKeepsComposing)がオンなら，確定せずに読みを予測の読みに補い，入力を続ける
     /// (続けて打つ・Space で変換する・文節を操作する・Enter で予測の語句のまま確定する)．
-    /// オフか，予測の読みが分からないときは確定する．入力中の候補の窓から選んで確定したのと同じに，読み全体の候補として確定して学ぶ．
+    /// オフか，予測の読みが分からないときは確定する．入力中の候補のウィンドウから選んで確定したのと同じに，読み全体の候補として確定して学ぶ．
     /// すぐ次のキーで取り消せるよう，入れた文字と確定する前の組み立て中の文字を覚える
     private func acceptPrediction(_ shown: ShownPrediction, context: InputContext) -> [ClientAction] {
         if settings.current.predictionKeepsComposing, let rest = shown.readingRest {
@@ -2583,8 +2613,11 @@ public final class InputSession {
         case (.composition(let snapshot), .conversion), (.composition(let snapshot), .any):
             if snapshot.learned { _ = converter.forgetLastCommit() }
             converter.reopenLastCommit()
+            // 取り消した確定で記録した直しも戻す
+            correctionRecorder?.undoLastCommit()
             setLeftContext(String(preceding.dropLast(undo.committed.count)))
             restore(snapshot)
+            reopenedCommit = true
             if phase == .composing, target == .conversion {
                 // 再変換のキーは変換のキーでもあるので，読みのまま確定したものは変換して出す
                 return KeyResult(handled: true, actions: [replacement] + convert(withoutLearning: false, context: context).actions)
@@ -2629,9 +2662,9 @@ public final class InputSession {
         if case .prediction? = undoableCommit?.restore { true } else { false }
     }
 
-    /// 打っているあいだの候補の窓．どれも選んでいない状態で出し，↓ で選び始める(予測の窓を出していなければ Tab でも．↑ は字種の行から)．
+    /// 打っているあいだの候補のウィンドウ．どれも選んでいない状態で出し，↓ で選び始める(予測のウィンドウを出していなければ Tab でも．↑ は字種の行から)．
     /// 番号キーは読みに数字を打つキーなので，選び始めるまでは番号を振らない(選び始めると一覧と同じに番号で選べる)
-    /// predicting は予測の窓を出しているか．出しているあいだの確定のキー(Tab)は予測を確定するので，選び始めるキーの案内に入れない
+    /// predicting は予測のウィンドウを出しているか．出しているあいだの確定のキー(Tab)は予測を確定するので，選び始めるキーの案内に入れない
     private func suggestionPanel(predicting: Bool) -> CandidatePanel? {
         let (suggestions, prefix) = suggestionCandidates()
         guard !suggestions.isEmpty else { return nil }
@@ -2651,7 +2684,7 @@ public final class InputSession {
                 : nil
         )
         panel.showsNumbers = false
-        // 窓を今打っている文節の下にそろえる
+        // ウィンドウを今打っている文節の下にそろえる
         panel.anchor = prefix.map { $0.text.utf16.count }
         return panel
     }
@@ -2691,9 +2724,9 @@ public final class InputSession {
         return bestWholeCandidate(for: prefix)?.text ?? prefix
     }
 
-    // MARK: - 読みの窓(R-31)
+    // MARK: - 読みのウィンドウ(R-31)
 
-    /// 外から呼ばれる操作の結果に，読みの窓を今の表示に合わせる操作を足す．出しているものと同じなら足さない(打つたびに窓を出し直さない)
+    /// 外から呼ばれる操作の結果に，読みのウィンドウを今の表示に合わせる操作を足す．出しているものと同じなら足さない(打つたびにウィンドウを出し直さない)
     private func withReading(_ body: () -> [ClientAction]) -> [ClientAction] {
         var actions = body()
         for case .setMarkedText(let marked) in actions { displayedText = marked.text }
@@ -2705,7 +2738,7 @@ public final class InputSession {
         return actions
     }
 
-    /// 読みの窓に出す読み．出すのは，設定がオンで，日本語のモードで読みを組み立てていて，見えている文字が読みと違うとき
+    /// 読みのウィンドウに出す読み．出すのは，設定がオンで，日本語のモードで読みを組み立てていて，見えている文字が読みと違うとき
     /// (ライブ変換で変換して見せているとき，予測で補った語句を見せているとき，Space のあとの分岐図・一覧・表)．
     /// 打っているあいだは見えているとおりの読み(かなになっていないローマ字も含む)，変換しているあいだは変換した読みを出す．
     /// 打ち間違いを直して見せているとき(R-02)は，直したあとの読み(変換に使っている読み)を出す．直す前の読みは案内に出ている．
@@ -2727,7 +2760,7 @@ public final class InputSession {
 
     private func render(context: InputContext) -> [ClientAction] {
         var actions = renderActions(context: context)
-        // 打っているあいだのほか(分岐図や一覧で選んでいるとき)は，予測の窓を消す
+        // 打っているあいだのほか(分岐図や一覧で選んでいるとき)は，予測のウィンドウを消す
         if phase != .composing || composition.isEmpty { actions += predictionUpdate(to: nil) }
         if let marked = actions.lazy.compactMap({ action -> MarkedText? in
             if case .setMarkedText(let marked) = action { return marked }
@@ -2759,11 +2792,11 @@ public final class InputSession {
                 converter.setDeferring(false)
             }
             let marked = composingMarkedText()
-            // 予測の窓は，ローマ字を打ちかけているあいだは前の予測を出しておく
+            // 予測のウィンドウは，ローマ字を打ちかけているあいだは前の予測を出しておく
             let keepsPrediction = showsPredictions && readingIsLongEnough && !readingIsSettled
             var nextPrediction = keepsPrediction ? shownPrediction : makePrediction(marked: marked)
             let suggested = suggestionPanel(predicting: nextPrediction != nil)
-            // 変換を待っているあいだは，前の予測と候補の窓をそのまま出しておく(届いたら出し直す)
+            // 変換を待っているあいだは，前の予測と候補のウィンドウをそのまま出しておく(届いたら出し直す)
             let awaiting = missedConversion()
             if awaiting { nextPrediction = shownPrediction }
             let panel: ClientAction
@@ -2773,7 +2806,7 @@ public final class InputSession {
                 shownSuggestionPanel = shown
                 panel = .showCandidates(shown)
             } else if suggestionsEnabled, !composition.pending.isEmpty, let shown = shownSuggestionPanel {
-                // ローマ字を打ちかけているあいだは，前の窓をそのまま出しておく(打つたびに窓が消えて出直さないように)
+                // ローマ字を打ちかけているあいだは，前のウィンドウをそのまま出しておく(打つたびにウィンドウが消えて出直さないように)
                 panel = .showCandidates(shown)
             } else {
                 shownSuggestionPanel = nil
@@ -2829,7 +2862,7 @@ public final class InputSession {
             if isSegmentList { return [.setMarkedText(marked), .showCandidates(segmentListPanel(lattice, corrected: corrected))] }
             var panel = PanelBuilder.latticePanel(for: lattice, perPage: settings.current.branchCandidatesPerPage,
                                                   showsVariants: settings.current.showsVariantRow, corrected: corrected, detail: emojiName)
-            // 文節の長さを変えたときの下見は，求めてあれば出す(無ければ followUps で求めて出し直す)
+            // 文節の長さを変えたときの先読みは，求めてあれば出す(無ければ followUps で求めて出し直す)
             let preview = resizePreviews[resizePreviewKey(lattice)] ?? (nil, nil)
             if let focused = panel.columns.firstIndex(where: \.isFocused) {
                 panel.columns[focused].shorter = preview.shorter
@@ -2867,7 +2900,7 @@ public final class InputSession {
     }
 
     /// 選んでいる文節が入っているまとまり(長い文を区切って 1 つずつ出す)．区切らない設定のとき，文節がまとまり 1 つに収まるとき，
-    /// まとまりを描けない候補の窓(groupsBranchSegments が false)では nil
+    /// まとまりを描けない候補のウィンドウ(groupsBranchSegments が false)では nil
     private func segmentGroup(of lattice: SegmentLattice) -> Range<Int>? {
         let size = settings.current.branchSegmentsPerGroup
         guard groupsBranchSegments, size > 0, lattice.segments.count > size else { return nil }
@@ -2885,7 +2918,7 @@ public final class InputSession {
         return start..<min(start + keys, lattice.segments.count)
     }
 
-    /// 幹の出し方(出すまとまりと，窓の幅の決め方)を panel に入れる
+    /// 幹の出し方(出すまとまりと，ウィンドウの幅の決め方)を panel に入れる
     private func applyTrunk(to panel: inout LatticePanel, lattice: SegmentLattice) {
         panel.group = segmentGroup(of: lattice)
         panel.keepsWidth = settings.current.branchWindowWidth == .fixed
@@ -2913,7 +2946,7 @@ public final class InputSession {
     private var gridSize: Int { gridRows * settings.current.candidateGridColumns }
 
     /// 分岐図の文節の候補を広げた表．文節ごとの一覧と同じ中身を，表の候補の数で列に分けて並べ，注目している文節の頭にそろえる．
-    /// 語の意味は表の下に出す(右に出すと窓が横に長くなりすぎる)
+    /// 語の意味は表の下に出す(右に出すとウィンドウが横に長くなりすぎる)
     private func gridPanel(_ lattice: SegmentLattice, corrected: Range<Int>?) -> CandidatePanel {
         var panel = segmentListPanel(lattice, corrected: corrected)
         panel.columnLength = gridRows
@@ -2922,7 +2955,7 @@ public final class InputSession {
         return panel
     }
 
-    /// 文節ごとの一覧の窓．分岐図の足元の案内(打ち間違い・使い分け・連想・区切る状態)も同じに出す
+    /// 文節ごとの一覧のウィンドウ．分岐図の足元の案内(打ち間違い・使い分け・連想・区切る状態)も同じに出す
     private func segmentListPanel(_ lattice: SegmentLattice, corrected: Range<Int>?) -> CandidatePanel {
         if splitMode { return PanelBuilder.splittingList(pieces: focusedSplit(lattice).pieces) }
         var panel = PanelBuilder.segmentListPanel(for: lattice, perPage: latticePerPage, showsVariants: settings.current.showsVariantRow,
@@ -3056,7 +3089,7 @@ public final class InputSession {
         case .composing:
             alphabetRun = false
             // 打っているあいだの候補を出しているときは，↓ でその候補の先頭から選ぶ．↑ は一覧の先頭からさらに上へ動かしたのと同じに，
-            // 字種の行(出さない設定なら末尾の候補)から選ぶ．窓を出していなければ変換を始める
+            // 字種の行(出さない設定なら末尾の候補)から選ぶ．ウィンドウを出していなければ変換を始める
             let (suggestions, prefix) = move == .next || move == .previous ? suggestionCandidates() : ([], nil)
             if suggestions.isEmpty {
                 enterConversion()
@@ -4021,7 +4054,7 @@ public final class InputSession {
         }
     }
 
-    /// 候補の窓をマウスで押した．キーで同じことをしたときと同じに動く:
+    /// 候補のウィンドウをマウスで押した．キーで同じことをしたときと同じに動く:
     /// 分岐図の幹は文節を選び(←→)，枝は番号キーで選んだのと同じ(迷う文節へ進むか確定)，一覧の行は選んで確定する(番号 → Enter)．
     /// 押した対象が今の状態に無ければ何もしない
     public func choose(_ target: PointerTarget, context: InputContext) -> [ClientAction] {

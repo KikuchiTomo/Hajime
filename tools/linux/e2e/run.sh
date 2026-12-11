@@ -78,7 +78,7 @@ openbox >/dev/null 2>&1 &
 started
 # エンジンは，アドオンが起こす(HAJIME_ENGINE_PATH)．ここでは先に起こして，モデルを読み終えるのを待つ
 if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
-  # スクリーンリーダーの代わりに，読み上げの知らせを聞く．エンジンが起こす候補ウィンドウだけ，読み上げの口(AT-SPI)につながせる
+  # スクリーンリーダーの代わりに，読み上げの知らせを聞く．エンジンが起こす候補ウィンドウだけ，読み上げの API(AT-SPI)につながせる
   python3 "$here/announcements.py" "$work/announcements" 2>"$work/announcements.log" &
   started
   for _ in $(seq 50); do [ -e "$work/announcements" ] && break; sleep 0.1; done
@@ -177,7 +177,7 @@ shot 04-click-before
 panel=
 for window in $(xdotool search --onlyvisible --class hajime-candidate-ui 2>/dev/null); do
   eval "$(xdotool getwindowgeometry --shell "$window")"
-  # 候補の窓(分岐図)は，いっしょに出る吹き出しなどの窓より幅が広い
+  # 候補のウィンドウ(分岐図)は，いっしょに出る吹き出しなどのウィンドウより幅が広い
   if [ "$WIDTH" -gt 300 ]; then panel="$X $Y"; fi
 done
 [ -n "$panel" ] || fail "候補ウィンドウが出ていない"
@@ -203,14 +203,14 @@ xdotool key Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "かな" ] || fail "キー配列(Dvorak)で打った文字が違う: $(text | tail -n 1)"
 
-# 5. 設定の「入力中の読みを表示」をオンにすると，変換して見せている文字の読みが，入力位置の行の上の小さな窓に出る(R-31)．
-# 変換して候補ウィンドウを出しても，読みの窓は行の上，候補ウィンドウは行の下にあって重ならない．確定すると消える
+# 5. 設定の「入力中の読みを表示」をオンにすると，変換して見せている文字の読みが，入力位置の行の上の小さなウィンドウに出る(R-31)．
+# 変換して候補ウィンドウを出しても，読みのウィンドウは行の上，候補ウィンドウは行の下にあって重ならない．確定すると消える
 xdotool key Return
 printf '{"showsReadingWindow":true}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
 sleep 4
 xdotool key Escape
 sleep 0.3
-# 出ている候補ウィンドウのプロセスの窓のうち，読みの窓(1 行だけの低い窓)と候補の窓(幅の広い窓)の「左 上 右 下」
+# 出ている候補ウィンドウのプロセスのウィンドウのうち，読みのウィンドウ(1 行だけの低いウィンドウ)と候補のウィンドウ(幅の広いウィンドウ)の「左 上 右 下」
 reading=
 panel=
 windows() {
@@ -225,7 +225,7 @@ windows() {
     fi
   done
 }
-# 変換は機械が混んでいると遅れるので，窓が出る(消える)まで少しずつ待つ
+# 変換は機械が混んでいると遅れるので，ウィンドウが出る(消える)まで少しずつ待つ
 await() {
   for _ in $(seq 20); do
     windows
@@ -238,23 +238,23 @@ shown() { eval "[ -n \"\$$1\" ]"; }
 hidden() { eval "[ -z \"\$$1\" ]"; }
 xdotool type --delay 40 "kyouhaiitenkidesune"
 sleep 1
-await shown reading || fail "読みの窓が出ていない"
+await shown reading || fail "読みのウィンドウが出ていない"
 shot 06-reading
 [ -z "$panel" ] || fail "打っているあいだに候補ウィンドウが出ている"
 xdotool key space
 sleep 1
 await shown panel || fail "候補ウィンドウが出ていない"
 shot 07-reading-converted
-[ -n "$reading" ] || fail "変換したあとに読みの窓が出ていない"
+[ -n "$reading" ] || fail "変換したあとに読みのウィンドウが出ていない"
 set -- $reading $panel
-# 読みの窓の下の端が，候補ウィンドウの上の端より上にある(窓のまわりの影の余白は重なってよいので，窓の縦の真ん中で比べる)
-[ $((($2 + $4) / 2)) -lt "$6" ] || fail "読みの窓が候補ウィンドウより上に無い: 読み $reading 候補 $panel"
-echo "読みの窓: $reading，候補ウィンドウ: $panel"
+# 読みのウィンドウの下の端が，候補ウィンドウの上の端より上にある(ウィンドウのまわりの影の余白は重なってよいので，ウィンドウの縦の真ん中で比べる)
+[ $((($2 + $4) / 2)) -lt "$6" ] || fail "読みのウィンドウが候補ウィンドウより上に無い: 読み $reading 候補 $panel"
+echo "読みのウィンドウ: $reading，候補ウィンドウ: $panel"
 xdotool key Return
 sleep 1
-await hidden reading || fail "確定したあとも読みの窓が出ている"
+await hidden reading || fail "確定したあとも読みのウィンドウが出ている"
 shot 08-reading-committed
-[ "$(text | tail -n 1)" = "今日はいい天気ですね" ] || fail "読みの窓を出して確定した文字が違う: $(text | tail -n 1)"
+[ "$(text | tail -n 1)" = "今日はいい天気ですね" ] || fail "読みのウィンドウを出して確定した文字が違う: $(text | tail -n 1)"
 
 # 6. 設定の「入力方式」をかな入力にすると，キーの位置で JIS かな配列のかなが入る(QWERTY の t・u の位置は「か」「な」)
 xdotool key Return

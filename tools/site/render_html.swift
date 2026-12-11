@@ -26,7 +26,7 @@ final class Renderer: NSObject, WKNavigationDelegate {
         self.scale = scale
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
         view = WKWebView(frame: frame, configuration: WKWebViewConfiguration())
-        // 画面の外に置いた窓に入れる(窓に入っていないと，画像の読み込みと描画が進まないことがある)
+        // 画面の外に置いたウィンドウに入れる(ウィンドウに入っていないと，画像の読み込みと描画が進まないことがある)
         window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
         window.contentView = view

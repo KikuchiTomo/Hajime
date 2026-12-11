@@ -166,7 +166,7 @@ public struct PalettePreviewLayout: Sendable, Equatable {
         return max(tileHeight, height)
     }
 
-    /// 窓の高さを見込む説明の欄の高さ．種類のうちいちばん高いもの(絵文字．読みとコードポイントだけを出す設定では，読みが 2 行の漢字)．
+    /// ウィンドウの高さを見込む説明の欄の高さ．種類のうちいちばん高いもの(絵文字．読みとコードポイントだけを出す設定では，読みが 2 行の漢字)．
     /// これより低い種類は，その分をマス目の行に回す(PaletteWindowLayout.extraRows)
     public static func windowHeight(fields: PalettePanel.PreviewFields, tileHeight: Double, metrics: Metrics) -> Double {
         PaletteItem.Kind.allCases.map { height(fields: fields, kind: $0, tileHeight: tileHeight, metrics: metrics) }.max() ?? tileHeight
@@ -353,7 +353,7 @@ private struct Planner<Measuring: PalettePreviewMeasuring> {
         var y = area.y + rows.heading.height
         let valueX = valueX
         let valueWidth = area.maxX - valueX
-        // 行は中身どおりに上から詰め(行の間はどこも rowGap)，値の無い項目の行は出さない．同じ種類の中で窓の大きさを変えないために
+        // 行は中身どおりに上から詰め(行の間はどこも rowGap)，値の無い項目の行は出さない．同じ種類の中でウィンドウの大きさを変えないために
         // 取っておく高さ(Unicode の名前が 1 行のときの 2 行目の分など)は，表の最後の行の下に残る
         // Unicode の名前(並びは英語の名前)．値の x にそろえて折り返す
         if options.unicodeName, fields.unicodeName, !preview.unicodeName.isEmpty {

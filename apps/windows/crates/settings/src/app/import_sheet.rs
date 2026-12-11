@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
 //! 辞書のファイルを取り込む前に中身を見せるシート(macOS の ImportPreviewSheet)．WinUI の ContentDialog と同じく，
-//! 窓の中身を暗くして真ん中に出す．上にファイル名と見分けた形のタグ，名詞にする行・読めない行があればその行だけを出す
+//! ウィンドウの中身を暗くして真ん中に出す．上にファイル名と見分けた形のタグ，名詞にする行・読めない行があればその行だけを出す
 //! 切り替え，列の見出しと行の表(表の中で送る)，下の帯にキャンセルと「〇語を取り込む」を置く．
-//! 「取り込む」を押すまで何も登録しない．置き場所は窓の中の座標(タイトルバーの下の DIP)
+//! 「取り込む」を押すまで何も登録しない．置き場所はウィンドウの中の座標(タイトルバーの下の DIP)
 
 use super::paint::{self, ButtonKind, Canvas, Measure, State, TextLayout, TextStyle};
 use super::sheet::SheetFrame;
@@ -228,7 +228,7 @@ impl ImportSheet {
         text::row(row.line, &values)
     }
 
-    /// 表の (y)(窓の中の座標)にある行(rows の番号)
+    /// 表の (y)(ウィンドウの中の座標)にある行(rows の番号)
     pub fn row_at(&self, layout: &ImportLayout, y: f32, now: f64) -> Option<usize> {
         if y < layout.body.y || y >= layout.body.max_y() {
             return None;
@@ -260,7 +260,7 @@ impl ImportSheet {
     }
 }
 
-/// シートの置き場所(窓の中の座標)
+/// シートの置き場所(ウィンドウの中の座標)
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportLayout {
     pub dialog: Rect,
@@ -283,7 +283,7 @@ fn button_width(label: &str, measure: &dyn Measure) -> f32 {
 }
 
 impl ImportLayout {
-    /// 窓の大きさ(タイトルバーの下)に合わせて真ん中に置く
+    /// ウィンドウの大きさ(タイトルバーの下)に合わせて真ん中に置く
     pub fn new(window: (f32, f32), sheet: &ImportSheet, measure: &dyn Measure) -> Self {
         let (window_width, window_height) = window;
         let padding = space::PAGE;
@@ -296,7 +296,7 @@ impl ImportLayout {
         } else {
             part::FIELD_HEIGHT + space::SECTION
         };
-        // 窓が低いときは表を縮める(本文と下の帯の上下の余白・ボタン・題・切り替えを除いた高さ)
+        // ウィンドウが低いときは表を縮める(本文と下の帯の上下の余白・ボタン・題・切り替えを除いた高さ)
         let around = padding * 2.0;
         let table_height = IMPORT_PREVIEW_TABLE_HEIGHT.min(
             (window_height - around - around - size::CONTROL_HEIGHT - title_height - filter_height)
@@ -517,7 +517,7 @@ pub fn distribute(natural: &[f32], minimum: &[f32], available: f32) -> Vec<f32> 
         .collect()
 }
 
-/// 窓の中身を暗くし，シートを描く
+/// ウィンドウの中身を暗くし，シートを描く
 pub fn paint(
     canvas: &mut dyn Canvas,
     sheet: &ImportSheet,
@@ -535,7 +535,7 @@ pub fn paint(
     let radius = size::DIALOG_RADIUS;
     let dialog = layout.dialog;
     canvas.fill_round(dialog, radius, Color::from(palette.card));
-    // 下の帯は窓の背景の色(WinUI の ContentDialog の CommandSpace)
+    // 下の帯はウィンドウの背景の色(WinUI の ContentDialog の CommandSpace)
     canvas.push_clip(layout.footer);
     canvas.fill_round(dialog, radius, Color::from(palette.background));
     canvas.pop_clip();
@@ -810,7 +810,7 @@ mod tests {
         let dialog = layout.dialog;
         assert_eq!(dialog.width, IMPORT_PREVIEW_WIDTH);
         assert!((dialog.x + dialog.width / 2.0 - 500.0).abs() <= 1.0);
-        // 上下も真ん中(窓の大きさはタイトルバーの下の部分)
+        // 上下も真ん中(ウィンドウの大きさはタイトルバーの下の部分)
         assert!((dialog.y - (800.0 - dialog.max_y())).abs() <= 1.0);
         for (_, rect) in &layout.parts {
             assert!(rect.x >= dialog.x && rect.max_x() <= dialog.max_x() + 0.01);

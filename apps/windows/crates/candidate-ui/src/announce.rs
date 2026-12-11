@@ -126,7 +126,7 @@ pub fn palette(panel: &PalettePanel) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("、"))
 }
 
-/// 同じ文を続けて読ませない．出したものを覚えておき，窓を消したら忘れる
+/// 同じ文を続けて読ませない．出したものを覚えておき，ウィンドウを消したら忘れる
 #[derive(Debug, Default)]
 pub struct Announcer {
     last: Option<String>,

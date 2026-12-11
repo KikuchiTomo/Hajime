@@ -239,6 +239,28 @@ public final class FakeSettings: SettingsStoring {
     public func update(_ change: (inout Settings) -> Void) throws { change(&current) }
 }
 
+/// メモリの中だけに持つ直した変換の記録．本物(FileCorrectionLedgerStore)と同じく，学習が無効なら空を返し，有効でなければ書かない
+@MainActor
+public final class FakeCorrectionLedgerStore: CorrectionLedgerStoring {
+    private let settings: any SettingsReading
+    private var stored = CorrectionLedger()
+    public private(set) var flushCount = 0
+
+    public init(settings: any SettingsReading) {
+        self.settings = settings
+    }
+
+    public var ledger: CorrectionLedger { settings.current.learning == .disabled ? CorrectionLedger() : stored }
+
+    public func update(_ change: (inout CorrectionLedger) -> Void) {
+        guard settings.current.learning == .enabled else { return }
+        change(&stored)
+    }
+
+    public func flush() { flushCount += 1 }
+    public func removeAll() { stored = CorrectionLedger() }
+}
+
 /// 決まった日付を返す暦．2026 年 10 月 26 日(月) 14:05 を今日とし，ずらした日は日だけを足す(月をまたがない範囲で使う)
 @MainActor
 public final class FakeCalendar: CalendarReading {

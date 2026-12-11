@@ -148,7 +148,7 @@ const KINDS: [PaletteKind; 4] = [
     PaletteKind::Kanji,
 ];
 
-/// 窓の高さを見込む説明の欄の高さ．種類のうちいちばん高いもの(core の PalettePreviewLayout.windowHeight．
+/// ウィンドウの高さを見込む説明の欄の高さ．種類のうちいちばん高いもの(core の PalettePreviewLayout.windowHeight．
 /// core はこれより低い種類の分をマス目の行に回して送る．見本を作るときに使う)
 pub fn window_height(fields: &PalettePreviewFields) -> f32 {
     KINDS
@@ -446,7 +446,7 @@ impl Planner<'_> {
         let value_x = self.value_x();
         let value_width = content.max_x() - value_x;
         let pitch = rows.table.pitch;
-        // 行は中身どおりに上から詰め(行の間はどこも item-gap)，値の無い項目の行は出さない．同じ種類の中で窓の大きさを変えないために
+        // 行は中身どおりに上から詰め(行の間はどこも item-gap)，値の無い項目の行は出さない．同じ種類の中でウィンドウの大きさを変えないために
         // 取っておく高さ(Unicode の名前が 1 行のときの 2 行目の分など)は，表の最後の行の下に残る
         // Unicode の名前(並びは英語の名前)．値の x にそろえて折り返す
         if options.unicode_name && self.fields.unicode_name && !self.shown.english_name.is_empty() {

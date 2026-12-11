@@ -32,7 +32,7 @@ impl Writer {
         surface.write_png(path)
     }
 
-    /// pixels(幅と高さ)の絵に paint で描いて PNG に書き出す(scene を使わずに描く手書きの窓の見本)
+    /// pixels(幅と高さ)の絵に paint で描いて PNG に書き出す(scene を使わずに描く手書きのウィンドウの見本)
     pub fn write_picture(
         &self,
         pixels: (u32, u32),

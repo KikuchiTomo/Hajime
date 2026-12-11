@@ -2,8 +2,8 @@ import HajimeApplication
 import HajimeDomain
 import Testing
 
-/// パレットの窓の部品の位置(R-26)．窓の内側の余白・区切りの上下の間隔・右の端・足元・種類で変えない窓の大きさを確かめる
-@Suite("パレットの窓の配置")
+/// パレットのウィンドウの部品の位置(R-26)．ウィンドウの内側の余白・区切りの上下の間隔・右の端・足元・種類で変えないウィンドウの大きさを確かめる
+@Suite("パレットのウィンドウの配置")
 struct PaletteWindowLayoutTests {
     typealias Layout = PaletteWindowLayout
     typealias Box = PalettePreviewLayout.Box
@@ -27,7 +27,7 @@ struct PaletteWindowLayoutTests {
                       metrics: metrics)
     }
 
-    @Test("R-26: 窓の内側の余白は上下左右とも同じで，中身の右の端は 1 か所にそろう")
+    @Test("R-26: ウィンドウの内側の余白は上下左右とも同じで，中身の右の端は 1 か所にそろう")
     func padding() {
         for border in [0.0, 2.0] {
             let layout = layout(kind: .emoji, metrics: Layout.Metrics(padding: 12, sectionGap: 12, groupGap: 8, itemGap: 4, controlHeight: 28,
@@ -63,7 +63,7 @@ struct PaletteWindowLayoutTests {
         #expect(hidden.footer.y - (hidden.separators[0] + 1) == 12)
     }
 
-    @Test("R-26: 説明の欄が低い種類は，回せる分をマス目の行に回し，回しきれない端の分だけ窓を低くする．幅は変えない")
+    @Test("R-26: 説明の欄が低い種類は，回せる分をマス目の行に回し，回しきれない端の分だけウィンドウを低くする．幅は変えない")
     func rowsByKind() {
         let emoji = layout(kind: .emoji)
         let symbol = layout(kind: .symbol)
@@ -71,20 +71,20 @@ struct PaletteWindowLayoutTests {
         for other in [symbol, kaomoji] {
             #expect(other.width == emoji.width)
         }
-        // 顔文字は説明の欄が 68 低い．1 行(36)をマス目に回し，残りの 32 だけ窓を低くする
+        // 顔文字は説明の欄が 68 低い．1 行(36)をマス目に回し，残りの 32 だけウィンドウを低くする
         #expect(kaomoji.grid.height == emoji.grid.height + 36)
         #expect(emoji.height - kaomoji.height == 32)
-        // 記号は 20 低いので行は回さず，20 だけ窓を低くする
+        // 記号は 20 低いので行は回さず，20 だけウィンドウを低くする
         #expect(symbol.grid.height == emoji.grid.height)
         #expect(emoji.height - symbol.height == 20)
-        // 漢字は見出し・音読み・訓読み・コードポイントで 36 低い．ちょうど 1 行をマス目に回し，窓の高さは絵文字と同じ
+        // 漢字は見出し・音読み・訓読み・コードポイントで 36 低い．ちょうど 1 行をマス目に回し，ウィンドウの高さは絵文字と同じ
         let kanji = layout(kind: .kanji)
         #expect(kanji.width == emoji.width)
         #expect(kanji.grid.height == emoji.grid.height + 36)
         #expect(kanji.height == emoji.height)
     }
 
-    @Test("R-26: 読みとコードポイントだけを出す設定では，読みが 2 行の漢字の説明の欄がいちばん高い．絵文字はその分だけ窓を低くする")
+    @Test("R-26: 読みとコードポイントだけを出す設定では，読みが 2 行の漢字の説明の欄がいちばん高い．絵文字はその分だけウィンドウを低くする")
     func kanjiIsTallest() {
         let fields = PalettePanel.PreviewFields(unicodeName: false, readings: true, shortcodes: false, codePoints: true)
         let emoji = layout(kind: .emoji, fields: fields)

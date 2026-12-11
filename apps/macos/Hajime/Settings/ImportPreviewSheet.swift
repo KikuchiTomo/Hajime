@@ -26,7 +26,7 @@ extension SettingsModel {
         if kind == .userDictionary {
             panel.allowedContentTypes = [.plainText, .tabSeparatedText, .commaSeparatedText, .propertyList]
         }
-        // 開く窓は設定の窓のシートで出す(runModal はメインスレッドを止めるため．FilePanel)
+        // 開くウィンドウは設定のウィンドウのシートで出す(runModal はメインスレッドを止めるため．FilePanel)
         FilePanel.chooseOne(panel) { [self] source in
             isImportingDictionary = true
             // 大きな辞書は読むのに数秒かかる．読むのはメインスレッドの外(SettingsFiles)なので，画面は止まらない

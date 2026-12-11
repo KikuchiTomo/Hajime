@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-//! 候補の窓・予測の窓・読みの窓を，入力位置と画面の使える範囲から置く場所を決める(core の PanelPlacement・PredictionPlacement・ReadingPlacement と同じ決まり)．
-//! 値から値を求めるだけで，OS の窓には触れない(Windows と Linux の窓が同じ決まりで置く)
+//! 候補のウィンドウ・予測のウィンドウ・読みのウィンドウを，入力位置と画面の使える範囲から置く場所を決める(core の PanelPlacement・PredictionPlacement・ReadingPlacement と同じ決まり)．
+//! 値から値を求めるだけで，OS のウィンドウには触れない(Windows と Linux のウィンドウが同じ決まりで置く)
 
 /// 画面の上の長方形(画面のピクセル)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,14 +32,14 @@ impl Edges {
     }
 }
 
-/// 入力位置に対して窓を置いた側
+/// 入力位置に対してウィンドウを置いた側
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Above,
     Below,
 }
 
-/// 置いた窓の本体．次に置くときに，候補が並び始める辺を保つのに使う(macOS の PanelPlacement.Placement と同じ)
+/// 置いたウィンドウの本体．次に置くときに，候補が並び始める辺を保つのに使う(macOS の PanelPlacement.Placement と同じ)
 #[derive(Debug, Clone, Copy)]
 pub struct Placed {
     /// 本体の左上
@@ -50,9 +50,9 @@ pub struct Placed {
     pub anchor: Edges,
 }
 
-/// 予測の窓の左上．anchor(組み立て中の文字)の右端から gap 空けて置き，縦は anchor の中央にそろえる．
-/// 行より高い窓は，候補の窓の側(candidates)へは行と候補の窓のあいだ(candidate_gap)までしか出さない(入力中の候補の窓に重ねない)．
-/// 画面の右に入らないときは，左へ寄せると組み立て中の文字に重なるので，画面の右端にそろえて候補の窓と反対の側の行の外に置く
+/// 予測のウィンドウの左上．anchor(組み立て中の文字)の右端から gap 空けて置き，縦は anchor の中央にそろえる．
+/// 行より高いウィンドウは，候補のウィンドウの側(candidates)へは行と候補のウィンドウのあいだ(candidate_gap)までしか出さない(入力中の候補のウィンドウに重ねない)．
+/// 画面の右に入らないときは，左へ寄せると組み立て中の文字に重なるので，画面の右端にそろえて候補のウィンドウと反対の側の行の外に置く
 /// (core の PredictionPlacement と同じ決まり)
 pub fn beside(
     anchor: &Edges,
@@ -91,11 +91,11 @@ impl Edges {
     }
 }
 
-/// 入力中の読みの窓(R-31)の左上．line(組み立て中の文字の行．左端は組み立て中の文字の頭)のすぐ上に，左をそろえて置く．
-/// occupied(出しているほかの窓: 候補の窓・予測の窓・語の意味の吹き出し)と行には重ねない．置く場所は，次の順に探して，
-/// はじめに見つかった空いている所にする: 行のすぐ上，行のすぐ下(候補の窓を上に出しているときなど)，
-/// 行の上のふさいでいる窓のさらに上，行の下のふさいでいる窓のさらに下．左右は画面の中に収める．
-/// どこにも重ねずに置けなければ None(窓を出さない)．core の ReadingPlacement と同じ決まり
+/// 入力中の読みのウィンドウ(R-31)の左上．line(組み立て中の文字の行．左端は組み立て中の文字の頭)のすぐ上に，左をそろえて置く．
+/// occupied(出しているほかのウィンドウ: 候補のウィンドウ・予測のウィンドウ・語の意味の吹き出し)と行には重ねない．置く場所は，次の順に探して，
+/// はじめに見つかった空いている所にする: 行のすぐ上，行のすぐ下(候補のウィンドウを上に出しているときなど)，
+/// 行の上のふさいでいるウィンドウのさらに上，行の下のふさいでいるウィンドウのさらに下．左右は画面の中に収める．
+/// どこにも重ねずに置けなければ None(ウィンドウを出さない)．core の ReadingPlacement と同じ決まり
 pub fn clear_of(
     line: &Edges,
     work: &Edges,
@@ -129,7 +129,7 @@ pub fn clear_of(
     if fits(below) {
         return Some((x, below));
     }
-    // ふさいでいる窓があるあいだ，その先へずらす(ずらすたびに行から離れるので，窓の数だけで終わる)
+    // ふさいでいるウィンドウがあるあいだ，その先へずらす(ずらすたびに行から離れるので，ウィンドウの数だけで終わる)
     let (mut higher, mut lower) = (above, below);
     for _ in occupied {
         if let Some(top) = blocking(higher).map(|other| other.top).min() {
@@ -148,9 +148,9 @@ pub fn clear_of(
     None
 }
 
-/// 窓の左上と置いた側．下に入れば下，入らなければ上に置く．keeping の側に置いていたら，入るかぎりその側に置き続ける．
+/// ウィンドウの左上と置いた側．下に入れば下，入らなければ上に置く．keeping の側に置いていたら，入るかぎりその側に置き続ける．
 /// どちらにも入らなければ画面の中に詰める．
-/// held に前の窓を渡すと，候補が並び始める辺(上と左)を動かさない．上に置くときは，入力位置の行が上下に動いていなければ
+/// held に前のウィンドウを渡すと，候補が並び始める辺(上と左)を動かさない．上に置くときは，入力位置の行が上下に動いていなければ
 /// 上の辺を保ち，入力位置の行に重なるほど高くなったときだけ上に伸ばす．入力位置が左右に動いていなければ左の辺を保ち，
 /// 画面の右からはみ出すときだけ左に寄せる(core の PanelPlacement と同じ決まり)
 pub fn position(
@@ -204,12 +204,12 @@ mod tests {
     #[test]
     fn 予測の窓は組み立て中の文字の右に置き_候補の窓の側へは隙間までしか出さない() {
         let work = rect(0, 0, 1920, 1080);
-        // 行より低い窓は，行の中央にそろえる
+        // 行より低いウィンドウは，行の中央にそろえる
         assert_eq!(
             beside(&rect(100, 100, 160, 140), &work, 120, 28, 8, Side::Below, 2),
             (168, 106)
         );
-        // 行より高い窓: 候補の窓が下なら下へは隙間まで，上なら上へは隙間まで
+        // 行より高いウィンドウ: 候補のウィンドウが下なら下へは隙間まで，上なら上へは隙間まで
         assert_eq!(
             beside(&rect(100, 100, 160, 116), &work, 120, 28, 8, Side::Below, 2),
             (168, 90)
@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn 予測の窓は画面の右に入らないとき_組み立て中の文字に重ねず行の外に置く() {
         let work = rect(0, 0, 1920, 1080);
-        // 候補の窓が下なら行の上，上なら行の下
+        // 候補のウィンドウが下なら行の上，上なら行の下
         assert_eq!(
             beside(
                 &rect(1700, 100, 1880, 120),
@@ -268,7 +268,7 @@ mod tests {
         let work = rect(0, 0, 1920, 1080);
         let line = rect(300, 400, 420, 420);
         assert_eq!(clear_of(&line, &work, 160, 22, 4, &[]), Some((300, 374)));
-        // 候補の窓が行の下にあるときも，そのまま行の上
+        // 候補のウィンドウが行の下にあるときも，そのまま行の上
         let candidates = rect(300, 422, 540, 622);
         assert_eq!(
             clear_of(&line, &work, 160, 22, 4, &[candidates]),
@@ -284,7 +284,7 @@ mod tests {
         let placed = clear_of(&line, &work, 160, 22, 4, &[candidates]).unwrap();
         assert_eq!(placed, (300, 1024));
         assert!(!overlaps(&reading_at(placed), &candidates));
-        // 行の下にも入らなければ，候補の窓のさらに上
+        // 行の下にも入らなければ，候補のウィンドウのさらに上
         let low = rect(300, 1050, 420, 1070);
         let candidates = rect(300, 848, 540, 1048);
         assert_eq!(
@@ -348,7 +348,7 @@ mod tests {
         let line = rect(300, 500, 420, 520);
         let occupied = [rect(0, 0, 1920, 498), rect(0, 522, 1920, 1080)];
         assert_eq!(clear_of(&line, &work, 160, 22, 4, &occupied), None);
-        // 画面より大きい窓は出さない
+        // 画面より大きいウィンドウは出さない
         assert_eq!(clear_of(&line, &work, 2000, 22, 4, &[]), None);
     }
 
@@ -409,7 +409,7 @@ mod tests {
             .2,
             Side::Below
         );
-        // どちらにも入らない(画面より高い窓)なら画面の中に詰める
+        // どちらにも入らない(画面より高いウィンドウ)なら画面の中に詰める
         let (_, y, _) = position(&rect(100, 500, 102, 520), &work, 200, 1200, 2, None, None);
         assert_eq!(y, 0);
     }
@@ -424,7 +424,7 @@ mod tests {
         let anchor = rect(100, 1000, 102, 1020);
         let first = placed(anchor, position(&anchor, &work, 200, 150, 2, None, None));
         assert_eq!((first.y, first.side), (848, Side::Above));
-        // 低くなっても上の辺は動かない(窓の下と入力位置の行のあいだが空く)
+        // 低くなっても上の辺は動かない(ウィンドウの下と入力位置の行のあいだが空く)
         let short = placed(
             anchor,
             position(&anchor, &work, 200, 80, 2, Some(first.side), Some(&first)),

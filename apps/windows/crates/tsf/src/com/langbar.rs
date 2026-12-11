@@ -40,11 +40,11 @@ use windows_core::{
 const SINK_COOKIE: u32 = 1;
 const ICON_FONT: PCWSTR = w!("Yu Gothic UI");
 
-/// 項目で選んだことを文字入力のサービスに頼む口
+/// 項目で選んだことを文字入力のサービスに頼むインターフェース
 pub trait Actions {
     fn menu_settings(&self) -> Option<ipc::SettingsSnapshot>;
     fn run(&self, command: ipc::MenuCommand);
-    /// 手書きの窓を開く(組み立て中の文字を確定してから)
+    /// 手書きのウィンドウを開く(組み立て中の文字を確定してから)
     fn open_handwriting(&self);
     /// 絵文字と記号のパレットを前に見ていた種類で開く(組み立て中の文字を確定してから)
     fn open_palette(&self);
@@ -255,7 +255,7 @@ fn popup(items: &[Item], at: Anchor) -> Result<Option<u32>> {
             }),
         ),
     };
-    // SAFETY: メニューと持ち主の窓はこの関数の中で作って消す．文字列は AppendMenuW の呼び出しのあいだ生きている．
+    // SAFETY: メニューと持ち主のウィンドウはこの関数の中で作って消す．文字列は AppendMenuW の呼び出しのあいだ生きている．
     // exclude は TrackPopupMenuEx の呼び出しのあいだ生きている
     unsafe {
         let menu = CreatePopupMenu()?;
@@ -273,7 +273,7 @@ fn popup(items: &[Item], at: Anchor) -> Result<Option<u32>> {
                 break;
             }
         }
-        // メニューの持ち主はこのスレッドの窓でなければならない．入力先のアプリの窓は使わず，見えない窓を作る．
+        // メニューの持ち主はこのスレッドのウィンドウでなければならない．入力先のアプリのウィンドウは使わず，見えないウィンドウを作る．
         // 前に出しておかないと，メニューの外をクリックしても閉じない
         let owner = match appended.and_then(|()| {
             CreateWindowExW(
@@ -306,7 +306,7 @@ fn popup(items: &[Item], at: Anchor) -> Result<Option<u32>> {
             owner,
             exclude.as_ref().map(|params| params as *const TPMPARAMS),
         );
-        // 次にメニューを出したときにすぐ閉じないよう，持ち主の窓にメッセージを送ってから消す
+        // 次にメニューを出したときにすぐ閉じないよう，持ち主のウィンドウにメッセージを送ってから消す
         let _ = PostMessageW(Some(owner), WM_NULL, Default::default(), Default::default());
         let _ = DestroyWindow(owner);
         let _ = DestroyMenu(menu);

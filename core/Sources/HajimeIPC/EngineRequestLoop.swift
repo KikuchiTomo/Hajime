@@ -2,7 +2,7 @@ import Dispatch
 import Foundation
 import HajimeDomain
 
-/// エンジンのプロセスがつないできた相手と話すための，送り方(Windows の名前付きパイプ・Unix ドメインソケット)の口
+/// エンジンのプロセスがつないできた相手と話すための，送り方(Windows の名前付きパイプ・Unix ドメインソケット)のインターフェース
 public protocol EngineByteStream: AnyObject, Sendable {
     /// 届いたバイト．相手が閉じたら空
     func readBytes() throws -> [UInt8]

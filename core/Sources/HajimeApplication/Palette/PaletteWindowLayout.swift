@@ -1,8 +1,8 @@
 import HajimeDomain
 
-/// パレットの窓の部品の位置(R-26)．余白は間隔の段階(design/tokens の size.space)だけで決める．
+/// パレットのウィンドウの部品の位置(R-26)．余白は間隔の段階(design/tokens の size.space)だけで決める．
 ///
-/// - 窓の内側の余白は上下左右とも metrics.padding(窓の枠線の内側から．角丸のテーマは枠線，platinum と desk はベベル)
+/// - ウィンドウの内側の余白は上下左右とも metrics.padding(ウィンドウの枠線の内側から．角丸のテーマは枠線，platinum と desk はベベル)
 /// - 区画(探す欄 → タブ → マス目 → 区切り → 説明 → 区切り → 足元)のあいだは metrics.sectionGap．区切りの線の上と下も同じ
 /// - まとまりのあいだ(探す欄と種類の切り替え，タブとマスの見出し，マス目とスクロールの位置の線)は metrics.groupGap，
 ///   まとまりの中(マスの見出しとマス目)は metrics.itemGap
@@ -10,10 +10,10 @@ import HajimeDomain
 /// - 種類の切り替えが広くて探す欄が入らないとき(列の数とマスの小さい設定)は，探す欄に部品の高さ(controlHeight)の幅を残し，
 ///   切り替えのそれぞれを同じ割合で詰める(fittingModes)
 ///
-/// 窓の大きさは列数・行数・マスの大きさ・説明に出す項目の設定と種類で決め，選んでいる文字では変えない．
+/// ウィンドウの大きさは列数・行数・マスの大きさ・説明に出す項目の設定と種類で決め，選んでいる文字では変えない．
 /// 説明の欄は種類ごとに出る行の分の高さにし(PalettePreviewLayout.height)，いちばん高い種類(PalettePreviewLayout.windowHeight．ふつうは絵文字)との差は，
 /// マスの行に回せる分をマス目の行に回す(extraRows．core の PaletteSession が visibleRows に足す)．
-/// 回しきれない端の高さは余白に回さず，窓をその分だけ低くする(種類を替えると窓の下の端が動く)．区切りの線の上と下はどの種類でも同じ．
+/// 回しきれない端の高さは余白に回さず，ウィンドウをその分だけ低くする(種類を替えるとウィンドウの下の端が動く)．区切りの線の上と下はどの種類でも同じ．
 /// macOS の PaletteView が使い，Windows の候補ウィンドウ(palette::layout)は同じ決め方を Rust で持つ
 public struct PaletteWindowLayout: Sendable, Equatable {
     public typealias Box = PalettePreviewLayout.Box
@@ -31,9 +31,9 @@ public struct PaletteWindowLayout: Sendable, Equatable {
         public var lineWidth: Double
         /// 足元の行の高さ(キーキャップの高さ)．肌の色のボタンもこの高さの正方形
         public var footerHeight: Double
-        /// 窓の枠線の太さ(角丸のテーマは枠線，platinum と desk は外枠とベベル)
+        /// ウィンドウの枠線の太さ(角丸のテーマは枠線，platinum と desk は外枠とベベル)
         public var border: Double
-        /// 窓の右と下に付ける影(desk)
+        /// ウィンドウの右と下に付ける影(desk)
         public var shadow: Double
 
         public init(padding: Double, sectionGap: Double, groupGap: Double, itemGap: Double, controlHeight: Double, textRowHeight: Double,
@@ -60,10 +60,10 @@ public struct PaletteWindowLayout: Sendable, Equatable {
         }
     }
 
-    /// 窓の大きさ(desk の影を含む)
+    /// ウィンドウの大きさ(desk の影を含む)
     public var width: Double
     public var height: Double
-    /// 窓の本体(影を除く)と，内側の余白の内側
+    /// ウィンドウの本体(影を除く)と，内側の余白の内側
     public var body: Box
     public var content: Box
     public var search: Box
@@ -106,7 +106,7 @@ public struct PaletteWindowLayout: Sendable, Equatable {
         }
         search = Box(x: content.x, y: y, width: content.width - modeWidths.reduce(0, +) - metrics.groupGap, height: metrics.controlHeight)
         y += metrics.controlHeight + metrics.sectionGap
-        // タブは探す欄と同じ高さの正方形にまとまりのあいだの間隔を足した幅で並べ，窓の幅に収まらなければ詰める
+        // タブは探す欄と同じ高さの正方形にまとまりのあいだの間隔を足した幅で並べ，ウィンドウの幅に収まらなければ詰める
         let tabWidth = tabCount == 0 ? 0 : min(metrics.controlHeight + metrics.groupGap, content.width / Double(tabCount)).rounded(.down)
         let tabTop = y
         tabs = (0..<tabCount).map { Box(x: content.x + Double($0) * tabWidth, y: tabTop, width: tabWidth, height: metrics.controlHeight) }

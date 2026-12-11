@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! パレットの窓(Windows の palette/ffi/window.rs と同じ役)．候補の窓と同じく，枠の無い・フォーカスを奪わない GTK の窓に描く
+//! パレットのウィンドウ(Windows の palette/ffi/window.rs と同じ役)．候補のウィンドウと同じく，枠の無い・フォーカスを奪わない GTK のウィンドウに描く
 
 use crate::app::render::{Renderer, Result, TextMeasure};
 use crate::geometry::Bounds;
@@ -9,16 +9,16 @@ use linux_ui::cairo::ImageSurface;
 use linux_ui::gtk::{self, PointerEvent, Popup, ScreenRect, Timeout};
 use std::cell::{Cell, RefCell};
 
-/// 窓に届いたことのうち，パレットが扱うもの．座標は窓の中の論理ピクセル
+/// ウィンドウに届いたことのうち，パレットが扱うもの．座標はウィンドウの中の論理ピクセル
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Event {
     Press(f32, f32),
     Move(f32, f32),
-    /// ポインタが窓の外に出た
+    /// ポインタがウィンドウの外に出た
     Leave,
     /// ホイールを回した目盛りの数(奥へ回すと正．細かく回せるホイールは端数になる)
     Wheel(f32),
-    /// 描き直しを求められた．Linux では届かない(窓は最後に描いた絵を持ち，GTK が求めたらその絵を出す)
+    /// 描き直しを求められた．Linux では届かない(ウィンドウは最後に描いた絵を持ち，GTK が求めたらその絵を出す)
     #[allow(dead_code)]
     Paint,
     /// 動きの次のコマを描く時刻になった(start_motion_timer)
@@ -28,8 +28,8 @@ pub enum Event {
 pub type Handler = fn(Event);
 
 thread_local! {
-    /// 全体の倍率(設定のパレットの倍率)．画面の倍率に掛けて，窓の大きさ・描く細かさ・押した位置をまとめて変える．
-    /// 窓はプロセスに 1 つで，GTK から呼ばれる関数(押した位置を論理ピクセルにするところ)からも読むので，窓の外に置く
+    /// 全体の倍率(設定のパレットの倍率)．画面の倍率に掛けて，ウィンドウの大きさ・描く細かさ・押した位置をまとめて変える．
+    /// ウィンドウはプロセスに 1 つで，GTK から呼ばれる関数(押した位置を論理ピクセルにするところ)からも読むので，ウィンドウの外に置く
     static ZOOM: Cell<f32> = const { Cell::new(1.0) };
 }
 
@@ -104,10 +104,10 @@ impl Window {
         }
     }
 
-    /// ポインタの今の位置(窓の中の論理ピクセル)
+    /// ポインタの今の位置(ウィンドウの中の論理ピクセル)
     pub fn pointer(&self) -> (f32, f32) {
         let scale = self.scale();
-        // 分からなければ，窓の外の位置にする(動いていない最初の知らせと取り違えない)
+        // 分からなければ，ウィンドウの外の位置にする(動いていない最初の知らせと取り違えない)
         let (x, y) = self.popup.pointer_position().unwrap_or((-1, -1));
         (x as f32 / scale, y as f32 / scale)
     }

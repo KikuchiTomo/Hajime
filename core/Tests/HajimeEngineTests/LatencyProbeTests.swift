@@ -173,7 +173,7 @@ struct LatencyProbeTests {
             rescored = min(rescored, clock.measure {
                 for step in session.followUps(context: InputContext()) where !step().isEmpty { break }
             })
-            // 変換中の文節の移動と，文節の長さを変える操作(区切り直しと下見)
+            // 変換中の文節の移動と，文節の長さを変える操作(区切り直しと先読み)
             right = min(right, clock.measure { _ = session.handle(KeyEvent(.right), context: InputContext()) })
             resize = min(resize, clock.measure { _ = session.handle(KeyEvent(.right, modifiers: [.shift]), context: InputContext()) })
             _ = session.handle(KeyEvent(.enter), context: InputContext())

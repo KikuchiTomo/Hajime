@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 候補の窓(Windows の app/window.rs と同じ役)．GTK 3 の，枠の無い・フォーカスを奪わない・背景の透ける窓に cairo で描く．
+//! 候補のウィンドウ(Windows の app/window.rs と同じ役)．GTK 3 の，枠の無い・フォーカスを奪わない・背景の透けるウィンドウに cairo で描く．
 //! 位置と大きさは画面のピクセルで扱う(Fcitx 5 が知らせる入力位置と同じ単位)
 
 use super::placement::{beside, clear_of, position, Edges, Placed, Side};
@@ -21,11 +21,11 @@ pub enum Timer {
     Mode = 0,
     /// フェード(出し始めの濃さ・モード表示を消す)の 1 コマ
     Fade = 1,
-    /// 窓の大きさの動きと，あとから届いた中身の重ね変わりの 1 コマ
+    /// ウィンドウの大きさの動きと，あとから届いた中身の重ね変わりの 1 コマ
     Motion = 2,
     /// 押し続けて出すキーの案内のために，修飾キーの状態を読む 1 コマ(案内を押し続けて出す分岐図を出しているあいだだけ)
     Hold = 3,
-    /// 入力中の読みの窓を出す・消すときの濃さの 1 コマ
+    /// 入力中の読みのウィンドウを出す・消すときの濃さの 1 コマ
     Reading = 4,
 }
 
@@ -46,7 +46,7 @@ pub fn held_modifiers() -> crate::scene::Held {
 struct Callbacks {
     inbox: fn(),
     timer: fn(Timer),
-    /// 窓の中を押した(窓の中のピクセルの座標)
+    /// ウィンドウの中を押した(ウィンドウの中のピクセルの座標)
     click: fn(i32, i32),
     /// デスクトップの外観やアニメーションの設定が変わった
     settings: fn(),
@@ -54,7 +54,7 @@ struct Callbacks {
 
 static CALLBACKS: OnceLock<Callbacks> = OnceLock::new();
 
-/// paint は使わない(窓は最後に描いた絵を持ち，GTK が描き直しを求めたらその絵を出す)
+/// paint は使わない(ウィンドウは最後に描いた絵を持ち，GTK が描き直しを求めたらその絵を出す)
 pub fn set_callbacks(
     inbox: fn(),
     timer: fn(Timer),
@@ -76,7 +76,7 @@ pub fn set_callbacks(
     });
 }
 
-/// 窓の種類の名前
+/// ウィンドウの種類の名前
 pub type Class = &'static str;
 
 pub mod class {
@@ -91,19 +91,19 @@ pub mod class {
 
 pub struct Window {
     popup: Popup,
-    /// 出している窓を入力位置の上と下のどちらに置いたか．出しているあいだは同じ側に置き続ける
-    /// (打つたびに窓が上下に跳ねないように．macOS の PanelPlacement と同じ)
+    /// 出しているウィンドウを入力位置の上と下のどちらに置いたか．出しているあいだは同じ側に置き続ける
+    /// (打つたびにウィンドウが上下に跳ねないように．macOS の PanelPlacement と同じ)
     side: Cell<Option<Side>>,
-    /// 候補を選んでいるときに置いた窓．続けて選んでいるあいだは，候補が並び始める辺をこの窓から動かさない
+    /// 候補を選んでいるときに置いたウィンドウ．続けて選んでいるあいだは，候補が並び始める辺をこのウィンドウから動かさない
     held: Cell<Option<Placed>>,
-    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補の窓の横に置くのと，読みの窓をほかの窓に重ねずに置くのに使う
+    /// 最後に置いた本体の枠(画面のピクセル)．隠したら None．語の意味の吹き出しを候補のウィンドウの横に置くのと，読みのウィンドウをほかのウィンドウに重ねずに置くのに使う
     body: Cell<Option<Edges>>,
-    /// 最後に出した窓の位置と大きさ(画面のピクセル)．隠したら None．同じ位置と大きさで出しているあいだは置き直さない
+    /// 最後に出したウィンドウの位置と大きさ(画面のピクセル)．隠したら None．同じ位置と大きさで出しているあいだは置き直さない
     shown: Cell<Option<ScreenRect>>,
     timers: RefCell<[Option<Timeout>; TIMERS]>,
 }
 
-/// 候補の指示が届いたことを，読むスレッドから窓のスレッドに知らせる口
+/// 候補の指示が届いたことを，読むスレッドからウィンドウのスレッドに知らせる仕組み
 pub struct Notifier {
     notifier: gtk::Notifier,
 }
@@ -153,7 +153,7 @@ pub fn single_instance() -> Option<UnixListener> {
     Some(listener)
 }
 
-/// GTK を使えるようにする．画面(X11)につなげなければ false．窓を作る前に呼ぶ
+/// GTK を使えるようにする．画面(X11)につなげなければ false．ウィンドウを作る前に呼ぶ
 pub fn start() -> bool {
     gtk::init()
 }
@@ -173,7 +173,7 @@ fn work_area(anchor: &Edges) -> Edges {
 }
 
 impl Window {
-    /// class は窓の種類の名前(Linux では使わない)．shadow は OS が窓の影を付けるか(Linux では付けない．影は中身の側が描く)
+    /// class はウィンドウの種類の名前(Linux では使わない)．shadow は OS がウィンドウの影を付けるか(Linux では付けない．影は中身の側が描く)
     pub fn create(_class: Class, _shadow: bool) -> Result<Self> {
         let popup = Popup::new().ok_or(super::render::Error)?;
         popup.on_press(|x, y| {
@@ -202,12 +202,12 @@ impl Window {
         (self.popup.scale_factor() as f32).max(gtk::appearance().text_scale)
     }
 
-    /// 背景をすりガラスにはできない(どのデスクトップでも使える口が無い)．glass は色で塗る
+    /// 背景をすりガラスにはできない(どのデスクトップでも使える API が無い)．glass は色で塗る
     pub fn supports_backdrop(&self) -> bool {
         false
     }
 
-    /// 窓の背景と角と枠線は，どれも中身の側(scene)が描く
+    /// ウィンドウの背景と角と枠線は，どれも中身の側(scene)が描く
     pub fn set_chrome(&self, _backdrop: bool, _dark: bool, _border: Color) {}
 
     pub fn start_timer(&self, timer: Timer, milliseconds: u32) {
@@ -232,17 +232,17 @@ impl Window {
         drop(previous);
     }
 
-    /// この窓を押しても受けず，下の窓(入力先のアプリ)に通す．予測の窓と読みの窓に使う(押した位置を候補の窓のものと取り違えないため)
+    /// このウィンドウを押しても受けず，下のウィンドウ(入力先のアプリ)に通す．予測のウィンドウと読みのウィンドウに使う(押した位置を候補のウィンドウのものと取り違えないため)
     pub fn pass_clicks_through(&self) {
         self.popup.pass_clicks_through();
     }
 
-    /// 窓を入力位置の上に置いているか(出していない・下に置いているなら false)．予測の窓を候補の窓に重ねずに置くのに使う
+    /// ウィンドウを入力位置の上に置いているか(出していない・下に置いているなら false)．予測のウィンドウを候補のウィンドウに重ねずに置くのに使う
     pub fn is_placed_above(&self) -> bool {
         self.side.get() == Some(Side::Above)
     }
 
-    /// 本体(scene.body)を anchor(組み立て中の文字)の右端のすぐ右に，縦の中央をそろえて置く．予測の窓に使う
+    /// 本体(scene.body)を anchor(組み立て中の文字)の右端のすぐ右に，縦の中央をそろえて置く．予測のウィンドウに使う
     /// (決まりは Windows の app/window.rs と同じ)
     pub fn place_beside(
         &self,
@@ -283,9 +283,9 @@ impl Window {
         );
     }
 
-    /// 本体(scene.body)を line(組み立て中の文字の行)のすぐ上に，左をそろえて置く．入力中の読みの窓に使う．
-    /// gap は行やほかの窓とのあいだ(論理ピクセル)．occupied は出しているほかの窓の本体(画面のピクセル)で，それらと行には重ねない．
-    /// 上がふさがっていれば下など，空いている所に置く(clear_of)．どこにも置けなければ窓を隠して false を返す
+    /// 本体(scene.body)を line(組み立て中の文字の行)のすぐ上に，左をそろえて置く．入力中の読みのウィンドウに使う．
+    /// gap は行やほかのウィンドウとのあいだ(論理ピクセル)．occupied は出しているほかのウィンドウの本体(画面のピクセル)で，それらと行には重ねない．
+    /// 上がふさがっていれば下など，空いている所に置く(clear_of)．どこにも置けなければウィンドウを隠して false を返す
     pub fn place_clear(&self, line: &Rect, scene: &Scene, gap: f32, occupied: &[Edges]) -> bool {
         let scale = self.scale();
         let line_rect = Edges::of_anchor(line);
@@ -317,14 +317,14 @@ impl Window {
         true
     }
 
-    /// 最後に置いた本体の枠(画面のピクセル)．出していなければ None．読みの窓をほかの窓に重ねずに置くのに使う
+    /// 最後に置いた本体の枠(画面のピクセル)．出していなければ None．読みのウィンドウをほかのウィンドウに重ねずに置くのに使う
     pub fn body(&self) -> Option<Edges> {
         self.body.get()
     }
 
     /// 本体(scene.body)を入力位置の下(入らなければ上)に置く．影や余白はそのまわりにはみ出す．
-    /// holds なら，前も選んでいたときに置いた窓から候補が並び始める辺(上と左)を動かさない(position)．
-    /// 窓を置き直した(一番手前に出し直した)なら true
+    /// holds なら，前も選んでいたときに置いたウィンドウから候補が並び始める辺(上と左)を動かさない(position)．
+    /// ウィンドウを置き直した(一番手前に出し直した)なら true
     pub fn place(&self, anchor: &Rect, scene: &Scene, gap: i32, holds: bool) -> bool {
         let scale = self.scale();
         let anchor_rect = Edges::of_anchor(anchor);
@@ -373,7 +373,7 @@ impl Window {
     }
 
     /// 本体(scene.body)の左上を画面の (x, y)(ピクセル)に置いて出す．語の意味の吹き出しに使う．
-    /// scale は (x, y) を決めた拡大率(候補の窓の拡大率)
+    /// scale は (x, y) を決めた拡大率(候補のウィンドウの拡大率)
     pub fn place_at(&self, x: i32, y: i32, scene: &Scene, scale: f32) {
         let pixels = |value: f32| (value * scale).round() as i32;
         self.body.set(Some(Edges {
@@ -390,14 +390,14 @@ impl Window {
         );
     }
 
-    /// 出している窓を最前面に付け直す．位置・大きさ・中身は変えず，描き直さない(隠している窓は出さない)
+    /// 出しているウィンドウを最前面に付け直す．位置・大きさ・中身は変えず，描き直さない(隠しているウィンドウは出さない)
     pub fn raise(&self) {
         if self.shown.get().is_some() {
             self.popup.raise();
         }
     }
 
-    /// 窓を (x, y) に width × height で出す(画面のピクセル)．前と同じ位置と大きさで出していれば何もしない．置き直したなら true
+    /// ウィンドウを (x, y) に width × height で出す(画面のピクセル)．前と同じ位置と大きさで出していれば何もしない．置き直したなら true
     fn show_at(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
         let rect = ScreenRect {
             x,
@@ -421,7 +421,7 @@ impl Window {
         self.popup.hide();
     }
 
-    /// scene をこの窓に描く．opacity は全体の濃さ
+    /// scene をこのウィンドウに描く．opacity は全体の濃さ
     pub fn draw(
         &mut self,
         renderer: &Renderer,

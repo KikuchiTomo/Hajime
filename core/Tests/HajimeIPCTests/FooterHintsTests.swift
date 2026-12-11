@@ -60,7 +60,7 @@ struct FooterHintsTests {
         list.selectedVariant = 0
         #expect(FooterHints.make(for: list, settings: settings) == [WireKeyHint(keys: "←→", label: "選択"), WireKeyHint(keys: "Space", label: "候補")])
 
-        // 文字種の行が無い一覧(入力中の候補の窓など)には文字種の案内を出さない
+        // 文字種の行が無い一覧(入力中の候補のウィンドウなど)には文字種の案内を出さない
         let plain = CandidatePanel(variants: [], selectedVariant: nil, entries: [.init(text: "変換", annotation: nil)], selectedEntry: 0,
                                    focus: .candidate, position: 1, total: 1, note: nil)
         #expect(FooterHints.make(for: plain, settings: settings).isEmpty)

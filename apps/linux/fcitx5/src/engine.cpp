@@ -290,7 +290,7 @@ Engine::Engine(fcitx::Instance *instance) : instance_(instance) {
         instance_->userInterfaceManager().registerAction("hajime-menu-" + std::to_string(index), action.get());
         menuActions_.push_back(std::move(action));
     }
-    // アプリがカーソルの位置を知らせ直したら，候補の窓を置く基準を知らせ直す(入力中の文字を書き換えたあと，位置はあとから届く)
+    // アプリがカーソルの位置を知らせ直したら，候補のウィンドウを置く基準を知らせ直す(入力中の文字を書き換えたあと，位置はあとから届く)
     cursorEvent_ = instance_->watchEvent(fcitx::EventType::InputContextCursorRectChanged, fcitx::EventWatcherPhase::Default,
                                          [this](fcitx::Event &event) {
                                              auto *inputContext = static_cast<fcitx::InputContextEvent &>(event).inputContext();
@@ -305,7 +305,7 @@ Engine::~Engine() {
     panelEvent_.reset();
     wakeEvent_.reset();
 #ifdef HAJIME_WAYLAND_POPUP
-    // 窓は橋渡しの絵を使うので，橋渡しより先に片付ける
+    // ウィンドウは橋渡しの絵を使うので，橋渡しより先に片付ける
 #ifdef HAJIME_PORTAL_APPEARANCE
     appearance_.reset();
 #endif
@@ -315,11 +315,11 @@ Engine::~Engine() {
 }
 
 // 候補ウィンドウは，画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む)でだけ使える．
-// Wayland の入力欄は窓の中の位置しか知らせないので，候補ウィンドウのプロセスは窓を置けない．入力メソッドの口(zwp_input_method_v2)を
-// 使える入力欄では，このアドオンが入力位置の窓に候補ウィンドウと同じ絵を描く．使えない入力欄(その口を持たないコンポジター，
-// アプリの側で候補を描く GTK・Qt の口)では，Fcitx 5 の候補の一覧に出す．
+// Wayland の入力欄はウィンドウの中の位置しか知らせないので，候補ウィンドウのプロセスはウィンドウを置けない．入力メソッドのインターフェース(zwp_input_method_v2)を
+// 使える入力欄では，このアドオンが入力位置のウィンドウに候補ウィンドウと同じ絵を描く．使えない入力欄(そのインターフェースを持たないコンポジター，
+// アプリの側で候補を描く GTK・Qt の入力モジュール)では，Fcitx 5 の候補の一覧に出す．
 // 古い Fcitx 5(5.0 系)は X11 の入力欄の画面の種類を知らせないことがあるので，Wayland と分かるときだけ一覧にする．
-// ClientSideInputPanel(アプリの側で候補を描ける)は，古い GTK の口が X11 でも立てるので，Wayland の印には使わない
+// ClientSideInputPanel(アプリの側で候補を描ける)は，古い GTK の入力モジュールが X11 でも立てるので，Wayland の印には使わない
 uint32_t Engine::display(fcitx::InputContext *inputContext) {
     const auto flags = inputContext->capabilityFlags();
     const bool wayland = std::string_view(inputContext->display()).substr(0, 7) == "wayland" || flags.test(fcitx::CapabilityFlag::RelativeRect);
@@ -335,7 +335,7 @@ bool Engine::popupAvailable(fcitx::InputContext *inputContext) { return popup_ &
 void Engine::presentPopup(fcitx::InputContext *inputContext) {
     if (popup_) {
         popup_->present(inputContext);
-        // Fcitx 5 はスクリーンリーダーの口を持たないので，読み上げは候補ウィンドウのプロセスに頼む
+        // Fcitx 5 はスクリーンリーダーの API を持たないので，読み上げは候補ウィンドウのプロセスに頼む
         hajime_bridge_popup_announce(bridge_);
     }
 }
@@ -346,7 +346,7 @@ void Engine::hidePopup() {
     }
 }
 #else
-// 入力位置の窓を作れないビルド(Fcitx 5 の wayland のモジュールのヘッダーなどが無い)
+// 入力位置のウィンドウを作れないビルド(Fcitx 5 の wayland のモジュールのヘッダーなどが無い)
 bool Engine::popupAvailable(fcitx::InputContext *) { return false; }
 void Engine::presentPopup(fcitx::InputContext *) {}
 void Engine::hidePopup() {}
@@ -491,7 +491,7 @@ void Engine::finish(fcitx::InputContext *inputContext) {
     hajime_bridge_deactivate(bridge_, display);
     apply(inputContext, display);
     if (display == HAJIME_DISPLAY_POPUP) {
-        // エンジンの消す指示を待たずに消す(入力欄から外れたあとは，入力メソッドの口がこの入力欄のものでなくなる)
+        // エンジンの消す指示を待たずに消す(入力欄から外れたあとは，入力メソッドのインターフェースがこの入力欄のものでなくなる)
         hidePopup();
     }
     start_.reset();
@@ -566,9 +566,9 @@ void Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
     }
 }
 
-// 候補の窓は，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，
+// 候補のウィンドウは，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，
 // カーソルを選んでいる文節に置いてあるので，アプリが知らせるカーソルの位置にそろえる．
-// 入力中の文字全体の位置(予測の窓を右に置く基準)は，頭から今のカーソルまで(同じ行のときだけ)
+// 入力中の文字全体の位置(予測のウィンドウを右に置く基準)は，頭から今のカーソルまで(同じ行のときだけ)
 void Engine::reportCaret(fcitx::InputContext *inputContext, uint32_t display) {
     if (hajime_bridge_is_composing(bridge_, display) == 0 || !start_) {
         return;

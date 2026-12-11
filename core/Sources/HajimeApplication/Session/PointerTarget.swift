@@ -1,4 +1,4 @@
-/// 候補の窓をマウスで押した対象．窓の描き方を知るアプリ側が押した位置から決め，InputSession.choose に渡す
+/// 候補のウィンドウをマウスで押した対象．ウィンドウの描き方を知るアプリ側が押した位置から決め，InputSession.choose に渡す
 public enum PointerTarget: Sendable, Hashable {
     /// 分岐図の幹の文節(左から 0)
     case segment(Int)

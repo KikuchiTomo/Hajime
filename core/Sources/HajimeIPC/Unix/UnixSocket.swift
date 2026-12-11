@@ -32,7 +32,7 @@ public struct UnixSocketError: Error, Equatable, CustomStringConvertible {
 public enum UnixSocketPath {
     public static func engine() throws(UnixSocketError) -> String { try path(role: "engine") }
     public static func candidateWindow() throws(UnixSocketError) -> String { try path(role: "candidate-window") }
-    /// 候補を自分で出す手元側(Fcitx 5 のアドオン)に，候補の指示を送る口
+    /// 候補を自分で出す手元側(Fcitx 5 のアドオン)に，候補の指示を送る接続
     public static func candidatePanel() throws(UnixSocketError) -> String { try path(role: "candidate-panel") }
 
     static func path(role: String) throws(UnixSocketError) -> String {
@@ -160,7 +160,7 @@ public final class UnixSocketConnection: EngineByteStream, @unchecked Sendable {
     public func readBytes() throws -> [UInt8] { try read() }
     public func writeBytes(_ bytes: [UInt8]) throws { try write(bytes) }
 
-    /// 待ち受けているソケットにつなぐ(枠組みの口・候補ウィンドウ・テストが使う)
+    /// 待ち受けているソケットにつなぐ(枠組みのフロントエンド・候補ウィンドウ・テストが使う)
     public static func connect(path: String) throws(UnixSocketError) -> UnixSocketConnection {
         let descriptor = try makeSocket()
         var address = try socketAddress(path)

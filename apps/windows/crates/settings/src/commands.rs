@@ -101,7 +101,7 @@ impl CommandDraft {
         }
     }
 
-    /// 選ぶ窓で選んだアプリかファイルを行き先にする．名前が空なら拡張子を除いたファイルの名前にする(macOS と同じ)
+    /// 選ぶウィンドウで選んだアプリかファイルを行き先にする．名前が空なら拡張子を除いたファイルの名前にする(macOS と同じ)
     pub fn choose(&mut self, path: &str) {
         self.target = path.to_string();
         if self.title.trim().is_empty() {
