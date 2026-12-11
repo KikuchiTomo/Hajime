@@ -510,6 +510,57 @@ impl fmt::Debug for SyncStatus {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum LinkedDictionaryFailure {
+    InvalidPath,
+    Missing,
+    Unreadable,
+    TooLarge,
+    TooManyEntries,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinkedDictionaryEditFailure {
+    InvalidPath,
+    AlreadyLinked,
+    TooMany,
+    UnknownDictionary,
+    WriteFailed,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct LinkedDictionaryInfo {
+    pub id: String,
+    pub path: String,
+    #[serde(rename = "isEnabled")]
+    pub is_enabled: bool,
+    #[serde(rename = "entryCount")]
+    pub entry_count: u32,
+    #[serde(rename = "skippedLineCount")]
+    pub skipped_line_count: u32,
+    #[serde(rename = "lastReadAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_read_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<LinkedDictionaryFailure>,
+}
+
+impl fmt::Debug for LinkedDictionaryInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LinkedDictionaryInfo")
+            .field("id", &REDACTED)
+            .field("path", &REDACTED)
+            .field("isEnabled", &self.is_enabled)
+            .field("entryCount", &self.entry_count)
+            .field("skippedLineCount", &self.skipped_line_count)
+            .field("lastReadAt", &REDACTED)
+            .field("failure", &self.failure)
+            .finish()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ImportKind {
     UserDictionary,
     Dictionary,
@@ -903,6 +954,18 @@ pub enum RequestBody {
         is_local: bool,
     },
     SyncNow,
+    ReadLinkedDictionaries,
+    AddLinkedDictionary {
+        path: String,
+    },
+    RemoveLinkedDictionary {
+        id: String,
+    },
+    SetLinkedDictionaryEnabled {
+        id: String,
+        enabled: bool,
+    },
+    ReloadLinkedDictionaries,
     ImportDictionary {
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1127,6 +1190,21 @@ impl fmt::Debug for RequestBody {
                 .field("isLocal", is_local)
                 .finish(),
             Self::SyncNow => f.write_str("SyncNow"),
+            Self::ReadLinkedDictionaries => f.write_str("ReadLinkedDictionaries"),
+            Self::AddLinkedDictionary { .. } => f
+                .debug_struct("AddLinkedDictionary")
+                .field("path", &REDACTED)
+                .finish(),
+            Self::RemoveLinkedDictionary { .. } => f
+                .debug_struct("RemoveLinkedDictionary")
+                .field("id", &REDACTED)
+                .finish(),
+            Self::SetLinkedDictionaryEnabled { enabled, .. } => f
+                .debug_struct("SetLinkedDictionaryEnabled")
+                .field("id", &REDACTED)
+                .field("enabled", enabled)
+                .finish(),
+            Self::ReloadLinkedDictionaries => f.write_str("ReloadLinkedDictionaries"),
             Self::ImportDictionary { .. } => f
                 .debug_struct("ImportDictionary")
                 .field("path", &REDACTED)
@@ -1323,6 +1401,13 @@ pub enum ResponseBody {
     SyncStatus {
         status: SyncStatus,
     },
+    LinkedDictionaries {
+        dictionaries: Vec<LinkedDictionaryInfo>,
+        limit: u32,
+    },
+    LinkedDictionaryFailed {
+        reason: LinkedDictionaryEditFailure,
+    },
     DictionaryImported {
         dictionary: ImportedDictionaryInfo,
     },
@@ -1413,6 +1498,15 @@ impl fmt::Debug for ResponseBody {
             Self::SyncStatus { status, .. } => f
                 .debug_struct("SyncStatus")
                 .field("status", status)
+                .finish(),
+            Self::LinkedDictionaries { dictionaries, limit, .. } => f
+                .debug_struct("LinkedDictionaries")
+                .field("dictionaries", dictionaries)
+                .field("limit", limit)
+                .finish(),
+            Self::LinkedDictionaryFailed { reason, .. } => f
+                .debug_struct("LinkedDictionaryFailed")
+                .field("reason", reason)
                 .finish(),
             Self::DictionaryImported { dictionary, .. } => f
                 .debug_struct("DictionaryImported")

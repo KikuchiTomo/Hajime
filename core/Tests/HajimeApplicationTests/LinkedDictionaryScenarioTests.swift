@@ -65,6 +65,27 @@ struct LinkedDictionariesTests {
         #expect(notified == [second, first])
     }
 
+    @Test("今すぐ読み直すと，更新時刻もサイズも同じファイルも読み直す．無効な辞書は読まない")
+    func reloadReadsUnchangedFiles() throws {
+        files.put(path, first, modifiedAt: 1)
+        files.put("/words/off.tsv", second, modifiedAt: 1)
+        let dictionaries = make()
+        let added = try dictionaries.add(path: path)
+        let off = try dictionaries.add(path: "/words/off.tsv")
+        try dictionaries.setEnabled(false, id: off.id)
+        let count = files.readCount
+        clock.time += 30
+        dictionaries.reload()
+        #expect(files.readCount == count + 1)
+        #expect(dictionaries.status(of: added.id)?.lastReadAt == clock.time)
+        #expect(dictionaries.entries == first)
+        // 読めなくなっていたら，確認のときと同じく前回の内容を残して理由を記録する
+        files.putFailure(path, .unreadable, modifiedAt: 1)
+        dictionaries.reload()
+        #expect(dictionaries.status(of: added.id)?.failure == .unreadable)
+        #expect(dictionaries.entries == first)
+    }
+
     @Test("ファイルが無くなったら単語を空にして理由を記録し，戻ったら読み直す")
     func missingFile() throws {
         files.put(path, first, modifiedAt: 1)

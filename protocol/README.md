@@ -88,7 +88,14 @@ Wayland には，候補ウィンドウを入力位置に配置できない入力
 | 使い方の記録 | `readUsage`・`resetUsage` |
 | 英語と日本語の「試す」 | `previewLanguage` |
 | ユーザー辞書 | `readUserDictionary`・`addUserDictionaryEntry`・`removeUserDictionaryEntry`・`mergeUserDictionary` |
+| リンクした辞書 | `readLinkedDictionaries`・`addLinkedDictionary`・`removeLinkedDictionary`・`setLinkedDictionaryEnabled`・`reloadLinkedDictionaries` |
 
 ユーザー辞書は大きくなるので `readSettingsFields` では読まない．`readUserDictionary` はページ単位で読み，1 回に 500 語まで返す．`mergeUserDictionary` はインポートに使う．
 語の品詞 `wordClass` とコメント `comment` は省略できる．品詞を省略した語は名詞として登録する．
 同じ読みと語を別の品詞で追加すると品詞を上書きする．削除するときは品詞を区別しない．
+
+リンクした辞書は，利用者が管理する辞書のファイルを読み取り専用で参照するもの．一覧はエンジンが端末ごとのファイルに保存する．
+どのリクエストも，変更後の一覧を `linkedDictionaries` で返す．`limit` はリンクできる数の上限．
+ファイルを読めなかった理由は，辞書ごとの `failure` に入る．リンクそのものは残るので，エラーの応答にはしない．
+一覧を変更できなかったとき(同じファイルをリンク済み，上限に達している，など)は `linkedDictionaryFailed` を返す．
+`lastReadAt` は最後に読んだ時刻(ISO 8601)．無効にした辞書と，まだ読んでいない辞書では省略する．

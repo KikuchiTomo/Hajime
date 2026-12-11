@@ -134,6 +134,8 @@ public final class EngineService {
     private var nextCorrection: UInt64 = 1
     /// 同期の操作(Windows の設定の画面から頼まれる)．無ければ同期の要求に malformed を返す
     let sync: (any SyncControlling)?
+    /// リンクした辞書(設定の画面から頼まれる)．無ければリンクした辞書の要求に malformed を返す
+    let linkedDictionaries: LinkedDictionaries?
     /// 設定に関わるファイルの読み書き．無ければファイルの要求に malformed を返す
     private let files: (any SettingsFileHandling)?
     private var isRunningFileWork = false
@@ -174,8 +176,9 @@ public final class EngineService {
                 sync: (any SyncControlling)? = nil, files: (any SettingsFileHandling)? = nil,
                 services: SettingsServices = SettingsServices(), runCommand: @escaping (LauncherCommand) -> Void = { _ in },
                 flushLearning: @escaping () -> Void = {}, log: @escaping (String) -> Void = { _ in }, defersConversion: Bool = false,
-                clientDisplay: ClientDisplay? = nil) {
+                clientDisplay: ClientDisplay? = nil, linkedDictionaries: LinkedDictionaries? = nil) {
         self.clientDisplay = clientDisplay
+        self.linkedDictionaries = linkedDictionaries
         self.defersConversion = defersConversion
         self.runCommand = runCommand
         self.flushLearning = flushLearning
@@ -553,6 +556,8 @@ public final class EngineService {
             return .done
         case .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
             return syncResponse(for: request) ?? .error(code: .malformed)
+        case .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries:
+            return linkedDictionaryResponse(for: request) ?? .error(code: .malformed)
         case .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
              .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList:
             // ファイルの読み書きは reply で受ける(時間がかかるので，答えるのを待つ形にする)

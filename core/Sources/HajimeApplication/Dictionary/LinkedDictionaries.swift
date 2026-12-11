@@ -78,6 +78,15 @@ public final class LinkedDictionaries: LinkedDictionaryReading {
         rebuildEntries()
     }
 
+    /// 有効な辞書のファイルを，更新されていなくても読み直す(設定の画面の「今すぐ読み直す」)．
+    /// 読めなかったときの扱いは refresh と同じで，前回の内容を残すかは失敗の理由で決まる
+    public func reload() {
+        for dictionary in dictionaries where dictionary.isEnabled {
+            loaded[dictionary.id]?.attempt = nil
+        }
+        refresh()
+    }
+
     /// ファイルをリンクする．ファイルをまだ読めなくてもリンクし，読めない理由は状態に記録する
     @discardableResult
     public func add(path: String) throws(EditFailure) -> LinkedDictionary {

@@ -354,7 +354,8 @@ func run() -> Int32 {
         },
         // 打っているあいだの変換は裏で求め，キーへの応答では待たない(届いた変換は DLL の次の wake で渡す)
         defersConversion: true,
-        clientDisplay: clientDisplay
+        clientDisplay: clientDisplay,
+        linkedDictionaries: linkedDictionaries
     )
     settings.observe { [weak engine] in
         engine?.apply($0)
