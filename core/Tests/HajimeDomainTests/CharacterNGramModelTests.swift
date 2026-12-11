@@ -62,6 +62,8 @@ struct CharacterNGramModelTests {
             for text in ["学校に遅れる", "学校に送れる", "遅れる", "知らない字", ""] {
                 let tolerance = step / 2 * Float(text.unicodeScalars.count + 1) + 0.001
                 #expect(abs(compact.logProbability(of: text) - plain.logProbability(of: text)) <= tolerance)
+                let withContext = compact.logProbability(of: text, after: "学校に", countsEnd: false)
+                #expect(abs(withContext - plain.logProbability(of: text, after: "学校に", countsEnd: false)) <= tolerance)
             }
         }
     }
