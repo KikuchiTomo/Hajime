@@ -792,6 +792,13 @@ public final class InputSession {
         if suggestionPredictions?.reading != target { suggestionPredictions = (target, converter.predictions(for: target)) }
     }
 
+    /// 変換中の文節ごとの読みの長さ．文節の区切りを読みの位置で比べる評価に使う(hajime-playground --evaluate-segments)．
+    /// 文節に分けて変換していなければ空
+    public var segmentReadingLengths: [Int] {
+        guard case .lattice(let lattice) = phase else { return [] }
+        return lattice.segments.map(\.readingLength)
+    }
+
     /// 打鍵が止まったあいだに，Space で分岐図を出すときに求める候補を前もって求める手順(LatticeBuilder.warmingSteps)．
     /// 一覧では，文節を入れ替えた文に使う文節の候補を求める手順．入力中でなければ空
     public var latticeWarmingSteps: [@MainActor () -> Void] {

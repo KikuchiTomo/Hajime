@@ -66,6 +66,16 @@ MainActor.assumeIsolated {
         }
         return
     }
+    if let file = arguments.value(of: "--replay-segments") {
+        // --evaluate-segments --dump-words の出力から，変換をやり直さずに文節の区切りだけを求め直す
+        do {
+            try SegmentEvaluation.replay(file: file)
+        } catch {
+            print("読めませんでした: \(error)")
+            exit(1)
+        }
+        return
+    }
     do {
         let playground = try PlaygroundEngine(zenzaiPath: arguments.value(of: "--zenzai"),
                                               zenzaiVariant: arguments.value(of: "--zenzai-variant").flatMap(ZenzaiModel.Variant.init(rawValue:)) ?? .small,
@@ -129,6 +139,12 @@ MainActor.assumeIsolated {
                                     warmsBeforeSpace: CommandLine.arguments.contains("--warm-before-space"),
                                     reranking: !CommandLine.arguments.contains("--no-reranking"),
                                     emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments)) { PlaygroundEmoji.adjust(&$0, arguments: arguments) }
+        } else if let file = arguments.value(of: "--evaluate-segments") {
+            // Space の直後の文節の区切りを，読みの長さと一緒に書き出す．--settle で続く処理のあと，--resize で文節を縮めて伸ばしたあと，--live でライブ変換の表示も書き出す
+            SegmentEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+                                  resizes: CommandLine.arguments.contains("--resize"), live: CommandLine.arguments.contains("--live"),
+                                  settles: CommandLine.arguments.contains("--settle"), dumpsWords: CommandLine.arguments.contains("--dump-words"),
+                                  emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--bench-jinen") {
             Evaluation.benchJinen(cases: try EvaluationCase.load(from: file), engine: playground.engine)
         } else if let file = arguments.value(of: "--bench-scoring") {
@@ -168,7 +184,13 @@ MainActor.assumeIsolated {
             // 読みを変換したときの語の並び(文節の区切りと，先頭の語の候補を作るのに使う)
             let session = playground.engine.makeSession()
             for reading in readings.split(separator: ",").map(String.init) {
-                print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount))" }.joined(separator: " | "))
+                // 語のあとの印: 頭が 名(名詞) 用(名詞のほかの自立語) 助(助詞) 接(接続助詞)，付(付属語だけ)，終わりが 助(助詞)
+                func flags(_ word: Candidate.Word) -> String {
+                    (word.startsWithNoun ? "名" : "") + (word.startsWithPredicate ? "用" : "") + (word.startsWithParticle ? "助" : "")
+                        + (word.startsWithConjunctiveParticle ? "接" : "") + (word.isFunctionWord ? "付" : "") + (word.endsWithParticle ? "/助" : "")
+                }
+                print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount)\(flags($0)))" }.joined(separator: " | "))
+                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading)).map(\.text).joined(separator: "｜"))
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置
