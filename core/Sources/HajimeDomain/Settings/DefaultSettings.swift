@@ -72,6 +72,8 @@ public enum DefaultSettings {
     /// (ここまで Wikipedia 30 万文の表)．100 万文の表では重み 1.0 で 93.0% と 67.0%．変換の時間の中央値は変わらない(13.5 ミリ秒)
     public static let languageModelWeight: Float = 1.0
     public static let languageModelCandidateCount = 64
+    /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
+    public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ

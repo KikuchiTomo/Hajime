@@ -613,7 +613,14 @@ public final class AzooKeyConverterEngine {
         )
         if rescores, let languageModel {
             options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
-            options.candidateRescorer = { texts in texts.map { DefaultSettings.languageModelWeight * languageModel.logProbability(of: $0) } }
+            // 左の文脈は並びの履歴に使う．文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
+            let context = leftContext ?? ""
+            options.candidateRescorer = { texts in
+                texts.map { text in
+                    let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
+                    return DefaultSettings.languageModelWeight * languageModel.logProbability(of: text, after: context, countsEnd: ends)
+                }
+            }
         }
         return options
     }
