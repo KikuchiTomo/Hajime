@@ -234,6 +234,19 @@ struct LatticeBuilder {
         }
     }
 
+    /// 読み全体の第 1 候補(見えている文)の文節の位置と長さと字．分岐図と同じ区切りにする(読み直しで文節ごとに比べるため)．
+    /// 文節が 1 つにしかならないか，字を割り当てられない文節があれば nil
+    func clauses(of reading: String) -> [ClauseDisagreement.Clause]? {
+        let sentence = converter.candidates(for: reading).first { $0.readingCount == reading.count }
+        guard let plan = clausePlan(of: reading, sentence: sentence) else { return nil }
+        var result: [ClauseDisagreement.Clause] = []
+        for clause in plan {
+            guard let text = clause.preferred else { return nil }
+            result.append(ClauseDisagreement.Clause(start: clause.start, count: clause.length, text: text))
+        }
+        return result
+    }
+
     /// Zenzai が書き換えた文の語の並びが，語の途中で切れているか(てんきですね → 天｜気ですね)．切れていれば，その区切りは使わず，
     /// Zenzai を使わない変換の語の並びで分ける．字だけで語の途中と見える区切り(1 字の漢字どうし)でも，
     /// Zenzai を使わない変換の語の切れ目と同じ読みの位置なら語の境とみる(にはいえでるから → 家｜出るから．
