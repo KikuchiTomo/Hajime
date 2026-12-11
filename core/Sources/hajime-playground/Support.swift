@@ -93,7 +93,7 @@ struct PlaygroundEngine {
         usesFusion = jinen != nil
         // --ngram <ファイル>: 文字 n-gram の言語モデルの表(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
-        // --search-table <ファイル>: 探索の中で使う文字の並びの表(試作)．--pair-table <ファイル> と --run-table <ファイル>: 上位の候補を並べ直す
+        // --search-table <ファイル>: 探索の中で使う文字の並びの表(試作)．--pair-table <ファイル> と --run-table <ファイル>: 上位の候補を再ランキングする
         // 共起の表(まとまりの組と，まとまり)．--reading-table <ファイル>: 読みの文脈の表．--search-end always: 文の終わりの点を，どの候補にも足す(既定は句点などで終わる候補にだけ足す)
         func table(_ name: String) throws -> FingerprintTable? {
             try Arguments().value(of: name).map { try FingerprintTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped)) }

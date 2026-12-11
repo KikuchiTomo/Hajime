@@ -81,7 +81,7 @@ public final class AzooKeyConverterEngine {
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
     private let languageModel: CharacterNGramModel?
     /// 探索の中で使う言語モデルの表(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
-    /// 経路の表記の点を探索の中で足し，上位の候補を共起の表で並べ直す
+    /// 経路の表記の点を探索の中で足し，上位の候補を共起の表で再ランキングする
     private let searchModel: SearchLanguageModel?
     private let searchScores = PathScoreCache()
 
