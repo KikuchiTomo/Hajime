@@ -1952,11 +1952,14 @@ public final class InputSession {
             typedBeforeEnglishWord = nil
             readingCorrector.forgetReview()
             usage?.record(.englishCorrectionUndone)
+            // 戻した読みは，打鍵が止まったときの表示で見せる．すぐ Enter を押しても，見えているとおりに確定する
+            isSettled = true
             return KeyResult(handled: true, actions: render(context: context))
         }
         if !wasConverting, corrector.dismiss() {
             // 記号や数字の混ざる読みは打ち直せないので，補正中の語だけを打ったままに戻す
             usage?.record(.englishCorrectionUndone)
+            isSettled = true
             return KeyResult(handled: true, actions: render(context: context))
         }
         if wasConverting || readingCorrector.dismissSuggestion(for: composition) {
@@ -1966,13 +1969,22 @@ public final class InputSession {
     }
 
     /// 英単語にした語を，打ったキーをローマ字として読んだ読みに戻したもの．英単語にした語が無いか，
-    /// 打ったキーがローマ字だけでない(記号・数字・Shift で打った英字が混ざる)ときは nil
+    /// 打ったキーが英字だけでない(記号・数字が混ざる)ときは nil．Shift で打った大文字は，打ったときと同じに英字のまま入れる
+    /// (「iPhone」→ いPほね)．大文字の入れ方が変わる設定(全角の英字，大文字のあとを英字にする)では，大文字の混ざる読みは戻さない
     private func typedWithoutEnglishWords() -> Composition? {
         guard !corrector.isSuspended, corrector.active != nil || composition.frozenReadingEnd > 0,
             let keys = composition.rawKeys, !keys.isEmpty,
-            keys.allSatisfy({ ($0.isASCII && $0.isLetter && $0.isLowercase) || $0 == "-" }) else { return nil }
+            keys.allSatisfy({ ($0.isASCII && $0.isLetter) || $0 == "-" }) else { return nil }
+        let replaysUppercase = settings.current.alphabetWidth == .halfwidth && !settings.current.shiftStartsAlphabet
+        guard replaysUppercase || !keys.contains(where: \.isUppercase) else { return nil }
         var typed = newComposition()
-        for key in keys { typed.insertRomaji(key) }
+        for key in keys {
+            if key.isUppercase {
+                typed.insertLiteral(String(key), rawKey: key)
+            } else {
+                typed.insertRomaji(key)
+            }
+        }
         return typed
     }
 
