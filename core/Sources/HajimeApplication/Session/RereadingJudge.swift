@@ -1,0 +1,54 @@
+import HajimeDomain
+
+/// 打鍵が止まったあとの読み直しで，見えている文の文節・ほかの読み手の票・割れた文節の点数を求める．
+///
+/// 評価の道具(hajime-playground --evaluate-rereading)と入力の手順が同じ求め方を使うための型．状態は持たない
+@MainActor
+public struct RereadingJudge {
+    private let converter: any KanaKanjiConverting
+    private let scorer: (any CandidateScoring)?
+
+    public init(converter: any KanaKanjiConverting, scorer: (any CandidateScoring)?) {
+        self.converter = converter
+        self.scorer = scorer
+    }
+
+    /// 主の文(読み全体の第 1 候補)の文節．文節が 1 つ，字をつないで主の文にならない，読みが上限を超えるときは nil
+    public func clauses(of reading: String) -> [ClauseDisagreement.Clause]? {
+        guard reading.count <= DefaultSettings.rereadingMaximumReadingLength,
+              let sentence = converter.candidates(for: reading).first(where: { $0.readingCount == reading.count }),
+              let clauses = LatticeBuilder(converter: converter).clauses(of: reading),
+              clauses.map(\.text).joined() == sentence.text else { return nil }
+        return clauses
+    }
+
+    /// 古典的な変換と文字 n-gram の票(Zenzai を使わない変換の語の並び)．語が無ければ nil
+    public func classicVote(for reading: String) -> ClauseDisagreement.Vote? {
+        let words = converter.segmentationWords(for: reading)
+        return words.isEmpty ? nil : ClauseDisagreement.Vote(reader: .classic, words: words)
+    }
+
+    /// 割れた文節を検証木で採点し，点数の差(見えている表記 − 別の表記)を入れる．文の頭から limit 文節まで．
+    /// 文節の読みを，前後の文節の字を文脈にして採点する(分岐図が文節の候補を並べ替えるときと同じ問い)．
+    /// 採点するものが無いか，点数が返らなければ差は nil のまま
+    public func scored(_ marks: [ClauseDisagreement.Mark], clauses: [ClauseDisagreement.Clause], reading: String, limit: Int)
+        -> [ClauseDisagreement.Mark] {
+        guard let scorer else { return marks }
+        var result = marks
+        var remaining = limit
+        for position in result.indices where remaining > 0 {
+            let mark = result[position]
+            guard clauses.indices.contains(mark.clauseIndex), mark.alternatives.contains(where: { $0.scoreGap == nil }) else { continue }
+            remaining -= 1
+            let slice = String(reading.dropFirst(mark.clause.start).prefix(mark.clause.count))
+            let before = clauses.prefix(mark.clauseIndex).map(\.text).joined()
+            let after = clauses.dropFirst(mark.clauseIndex + 1).map(\.text).joined()
+            let values = scorer.scores(of: [mark.clause.text] + mark.alternatives.map(\.text), reading: slice, before: before, after: after)
+            guard let shown = values.first ?? nil else { continue }
+            for (index, value) in values.dropFirst().enumerated() where result[position].alternatives.indices.contains(index) {
+                if let value, result[position].alternatives[index].scoreGap == nil { result[position].alternatives[index].scoreGap = shown - value }
+            }
+        }
+        return result
+    }
+}
