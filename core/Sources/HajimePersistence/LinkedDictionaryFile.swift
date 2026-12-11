@@ -4,9 +4,9 @@ import HajimeDomain
 
 /// リンクした辞書のファイルを読む．ファイルは利用者が管理するもので，Hajime IME は読むだけで書き換えない．
 /// 形式とパーサーはユーザー辞書のインポート(UserDictionaryFile)と同じ．
-/// 外から来るファイルなので，パスとサイズを確認してから読む(docs/dev/SECURITY-MODEL.md)
-@MainActor
-public final class LinkedDictionaryFile: LinkedDictionaryFileReading {
+/// 外から来るファイルなので，パスとサイズを確認してから読む(docs/dev/SECURITY-MODEL.md)．
+/// 呼ばれたスレッドでそのまま読む．メインスレッドの外から呼び，時間の上限で待つのをやめるのは LinkedDictionaries が受け持つ
+public struct LinkedDictionaryFile: LinkedDictionaryFileReading {
     public init() {}
 
     public func stamp(ofPath path: String) -> LinkedDictionaryFileStamp? {

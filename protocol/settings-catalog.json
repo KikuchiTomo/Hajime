@@ -484,6 +484,7 @@
     "hiddenPredictions" : 2000,
     "importedDictionaries" : 32,
     "keymapEntries" : 500,
+    "linkedDictionaries" : 4,
     "macros" : 100,
     "profileRuleFileBytes" : 262144,
     "profileRules" : 1000,
@@ -620,6 +621,7 @@
   "secondsStep" : 0.1,
   "timing" : {
     "fileTimeout" : 60,
+    "linkedDictionaryCheckInterval" : 60,
     "reconnectInterval" : 3,
     "responseTimeout" : 2
   },

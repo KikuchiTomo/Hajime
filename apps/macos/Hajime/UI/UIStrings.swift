@@ -336,6 +336,63 @@ enum UIStrings {
         }
     }
 
+    /// リンクしたファイル(利用者が管理する辞書のファイルを読み取り専用で参照する．R-32)
+    enum LinkedDictionaries {
+        static let title = "リンクしたファイル"
+        static let empty = "リンクしたファイルはありません"
+        static let addFile = "ファイルを追加…"
+        static let reload = "今すぐ読み直す"
+        static let disabled = "無効"
+        static let notRead = "まだ読み込んでいません"
+        static let missing = "ファイルが見つかりません"
+        static let unreadable = "ファイルを読み込めません"
+        static let tooLarge = "ファイルが大きすぎます"
+        static let tooManyEntries = "単語が多すぎます"
+        static let invalidPath = "このファイルはリンクできません"
+        static let alreadyLinked = "このファイルはすでにリンクしています"
+        /// 一覧の下の説明．確認の間隔は書き写さず，DefaultSettings の値から作る(Windows と Linux は目録の同じ値から作る．strings.rs の linked::note)
+        static let note = "ファイルは Hajime IME からは書き換えません。ファイルの更新は\(interval(DefaultSettings.linkedDictionaryCheckInterval))ごとに確認します。形式はユーザー辞書のインポートと同じです"
+        static let tooMany = "リンクできるファイルは \(DefaultSettings.maximumLinkedDictionaries) 個までです"
+
+        /// 確認の間隔(秒)の言い方．分で割り切れる長さは分，ほかは秒で言う(strings.rs の linked::interval と同じ決まり)
+        static func interval(_ seconds: Double) -> String {
+            let seconds = Int(seconds)
+            return seconds >= 60 && seconds.isMultiple(of: 60) ? "約 \(seconds / 60) 分" : "約 \(seconds) 秒"
+        }
+
+        /// 一覧の行に添える状態(単語の数・読み飛ばした行の数・最後に読んだ時刻)．
+        /// 読めなかったときは，読み込んだとは書かず，確認した時刻と使い続けている前回の単語の数を出す
+        static func summary(_ status: LinkedDictionaryStatus, isEnabled: Bool) -> String {
+            guard isEnabled else { return disabled }
+            guard let lastReadAt = status.lastReadAt else { return notRead }
+            let time = lastReadAt.formatted(date: .abbreviated, time: .shortened)
+            guard status.failure == nil else {
+                return status.entryCount > 0 ? "\(time) に確認・前回の \(status.entryCount.formatted()) 単語を使用中" : "\(time) に確認"
+            }
+            let skipped = status.skippedLineCount > 0 ? "・\(status.skippedLineCount.formatted()) 行をスキップ" : ""
+            return "\(status.entryCount.formatted()) 単語\(skipped)・\(time) に読み込み"
+        }
+
+        static func message(for failure: LinkedDictionaryFailure) -> String {
+            switch failure {
+            case .invalidPath: invalidPath
+            case .missing: missing
+            case .unreadable: unreadable
+            case .tooLarge: tooLarge
+            case .tooManyEntries: tooManyEntries
+            }
+        }
+
+        static func message(for failure: HajimeApplication.LinkedDictionaries.EditFailure) -> String {
+            switch failure {
+            case .invalidPath, .unknownDictionary: invalidPath
+            case .alreadyLinked: alreadyLinked
+            case .tooMany: tooMany
+            case .writeFailed: Settings.saveFailed
+            }
+        }
+    }
+
     enum Branch {
         /// 打ち間違いを直した文節に添えるタグ
         static let corrected = "修正"

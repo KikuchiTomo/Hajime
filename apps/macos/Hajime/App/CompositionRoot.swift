@@ -36,6 +36,14 @@ final class CompositionRoot {
     /// 連想の辞書の索引(Application Support の associations/．R-18)．入力欄ごとの変換と設定の画面で共有する
     let associations: AssociationDictionaryStore
 
+    /// リンクした辞書(利用者が管理する辞書のファイル)．入力欄ごとの変換と設定の画面で共有する
+    let linkedDictionaries: LinkedDictionaries
+    /// リンクした辞書のファイルのブックマーク(この Mac だけ)．設定の画面でファイルを選んだときに作る
+    let linkedDictionaryBookmarks: LinkedDictionaryBookmarks
+    /// リンクした辞書のファイルが更新されたかを，決まった間隔で確認する(hajime-engine-host の LinkedDictionaryWatcher と同じ)．
+    /// 確認はメインスレッドの外で進み(LinkedDictionaries.refresh)，前の確認が終わっていなければ何もしない
+    private let linkedDictionaryTimer: Timer
+
     /// 打ち間違いの訂正を別に求めるもの．Zenzai が無ければ nil
     let typoService: ZenzaiTypoService?
     /// 再変換で確定済みの文字の読みを求める(OS の日本語の解析)
@@ -48,7 +56,13 @@ final class CompositionRoot {
     let inputSourceRegistration = InputSourceRegistration()
 
     private init(settings: FileSettingsStore, engine: AzooKeyConverterEngine, usage: FileUsageStore, typoService: ZenzaiTypoService?, sync: SyncCoordinator,
-                 dictionaries: ImportedDictionaryStore, terms: TermDictionaryStore?, associations: AssociationDictionaryStore) {
+                 dictionaries: ImportedDictionaryStore, terms: TermDictionaryStore?, associations: AssociationDictionaryStore,
+                 linkedDictionaries: LinkedDictionaries, linkedDictionaryBookmarks: LinkedDictionaryBookmarks) {
+        self.linkedDictionaries = linkedDictionaries
+        self.linkedDictionaryBookmarks = linkedDictionaryBookmarks
+        self.linkedDictionaryTimer = Timer.scheduledTimer(withTimeInterval: DefaultSettings.linkedDictionaryCheckInterval, repeats: true) { [weak linkedDictionaries] _ in
+            MainActor.assumeIsolated { linkedDictionaries?.refresh() }
+        }
         self.typoService = typoService
         self.terms = terms
         self.settings = settings
@@ -91,6 +105,14 @@ final class CompositionRoot {
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく
         engine.warmUp()
+        // リンクした辞書．一覧はこの Mac だけのもの(パスは端末ごとに違う)なので，同期する設定とは別のファイルに置く．
+        // サンドボックスの外のファイルなので，選んだときに作ったブックマークで読む．
+        // ファイルは起動を待たせないようメインスレッドの外で読み，読めた単語が届いたら変換エンジンに渡す
+        let linkedDictionaryBookmarks = LinkedDictionaryBookmarks(defaults: .standard)
+        let linkedDictionaries = LinkedDictionaries(
+            store: FileLinkedDictionaryListStore(fileURL: support.appendingPathComponent(DefaultSettings.linkedDictionariesFileName)),
+            files: BookmarkedLinkedDictionaryFile(files: LinkedDictionaryFile(), bookmarks: linkedDictionaryBookmarks), now: { Date() })
+        linkedDictionaries.observe { [weak engine] in engine?.setLinkedDictionaryEntries($0) }
         let usage = FileUsageStore(fileURL: support.appendingPathComponent("usage.json"), settings: settings)
         // 同期(R-15)．この Mac の同期の設定は settings.json と別のファイルに置く
         let synchronizer = SettingsSynchronizer(settings: settings, stateStore: FileSyncStateStore(fileURL: support.appendingPathComponent("sync-state.json")))
@@ -105,7 +127,8 @@ final class CompositionRoot {
         associations.preloadBundled()
         let terms = resources.dictionary?.termDictionaryURL.map { TermDictionaryStore(url: $0) }
         let root = CompositionRoot(settings: settings, engine: engine, usage: usage, typoService: typoService, sync: sync, dictionaries: dictionaries,
-                                   terms: terms, associations: associations)
+                                   terms: terms, associations: associations,
+                                   linkedDictionaries: linkedDictionaries, linkedDictionaryBookmarks: linkedDictionaryBookmarks)
         // 語の意味の辞書も，注釈を出す設定なら起動したら裏で読み始める(初めての変換で意味が出ないことを減らす)
         if settings.current.homophoneNotes { root.usageDictionary?.preload() }
         // パレットの表も，使う設定なら起動したら裏で読み始める(初めて開いたときに待たせない．絵文字に変換するときも同じ表から引く)
@@ -158,7 +181,8 @@ final class CompositionRoot {
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ
         let engineSession = engine.makeSession()
         return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
-                                                             terms: terms, emoji: emojiLookup, lexicon: lexicon, englishTerms: englishTerms),
+                                                             terms: terms, emoji: emojiLookup, lexicon: lexicon, englishTerms: englishTerms,
+                                                             linkedDictionaries: linkedDictionaries),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations, branchStations: true, groupsBranchSegments: true,
                             rejections: correctionRejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary, palette: paletteServices,
                             calendar: calendar, scorer: engineSession, fusing: engineSession)
@@ -184,6 +208,7 @@ final class CompositionRoot {
         controller.noteSetAsideFile(settings.setAsideFile)
         controller.setOpenOnboarding { [unowned self] in self.onboarding.show() }
         controller.setCheckForUpdates(Self.checkForUpdates)
+        controller.setLinkedDictionaries(linkedDictionaries, bookmarks: linkedDictionaryBookmarks)
         controller.setClearPaletteHistory { [weak self] in self?.paletteUsage?.update { $0.clearHistory() } }
         controller.setAutomaticJinenModel { [engine] in engine.automaticJinenModel.map { UIStrings.Settings.label(for: $0, automaticResult: nil) } }
         return controller

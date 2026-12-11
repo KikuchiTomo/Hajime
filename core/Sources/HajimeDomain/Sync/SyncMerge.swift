@@ -4,6 +4,8 @@ import Foundation
 ///
 /// - まとまり(SyncGroup)ごとに，最後に変えた時刻が新しい方を採る．範囲が「この Mac だけ」のまとまりは，
 ///   この Mac の値を変えず，同期のファイルにある値(ほかの Mac のもの)も消さない
+/// - バージョンの違う Mac とも同期する．取り込むまとまりに無い項目(古いバージョンの知らない項目)はこの Mac の値を残し，
+///   同期のファイルにあるこのバージョンの知らない項目(新しいバージョンの項目)は書き出すときに残す
 /// - ユーザー辞書は語の和集合にする．消した語は墓標(消した時刻)で伝え，墓標より後に登録し直した語は残す
 /// - 墓標は `tombstoneLifetime` を過ぎたら捨てる(ファイルが大きくなり続けないように)
 public enum SyncMerge {
@@ -34,13 +36,24 @@ public enum SyncMerge {
             if let payload = remote?.groups[group], payload.modifiedAt > localTime {
                 // 古いバージョンの Mac の値(legacyFieldNames)も取り込み，設定を作るときに新しい項目へ移し替える
                 for name in group.fieldNames + group.legacyFieldNames where !localFields.contains(name) {
-                    settings[name] = payload.values[name]
+                    if let value = payload.values[name] {
+                        settings[name] = value
+                    } else if Settings.fieldNamesOmittedWhenNil.contains(name) || group.legacyFieldNames.contains(name) {
+                        settings[name] = nil
+                    }
+                    // そのほかの項目が無いのは，書いた Mac のバージョンが古くてその項目を知らないとき．この Mac の値を残す
                 }
                 ledger.groupModifiedAt[group] = payload.modifiedAt
             } else {
                 // この Mac だけの項目は，同期のファイルにある値(ほかの Mac のもの)を残す
                 for name in localFields where group.fieldNames.contains(name) {
                     localValues[name] = remote?.groups[group]?.values[name]
+                }
+                // 新しいバージョンの Mac が書いた，このバージョンの知らない項目は残す．
+                // 古いキーの項目(legacyFieldNames)は残さない．新しい時刻で書き戻すと，ほかの Mac のキー設定を古い値で上書きする
+                for (name, value) in remote?.groups[group]?.values ?? [:]
+                where !Settings.fieldNames.contains(name) && !group.legacyFieldNames.contains(name) {
+                    localValues[name] = value
                 }
                 document.groups[group] = .init(modifiedAt: localTime, values: localValues)
             }

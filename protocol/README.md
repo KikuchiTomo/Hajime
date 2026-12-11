@@ -16,6 +16,7 @@ Windows の TSF の DLL・候補ウィンドウと `hajime-engine-host` のあ�
    - Rust: `apps/windows/crates/ipc/src/generated.rs`
 3. 追加した型やケースを `fixtures/messages.json` に追加する
 4. 互換性のない変更(名前の変更，必須フィールドの追加)では `version` を 1 つ上げる．DLL とエンジンのバージョンが違えば接続を拒否する
+5. リクエストの追加だけなら `version` は上げない．追加したリクエストを知らない前のバージョンのエンジンは，リクエストをデコードできず，応答を返さずに接続を閉じる．送る側は，応答の前に接続が閉じたら未対応として扱う(設定画面の `EngineStore::read_linked_dictionaries`)
 
 生成されたファイルは手で編集しない．定義と一致しているかは `make check` が確認する．
 
@@ -88,7 +89,20 @@ Wayland には，候補ウィンドウを入力位置に配置できない入力
 | 使い方の記録 | `readUsage`・`resetUsage` |
 | 英語と日本語の「試す」 | `previewLanguage` |
 | ユーザー辞書 | `readUserDictionary`・`addUserDictionaryEntry`・`removeUserDictionaryEntry`・`mergeUserDictionary` |
+| リンクした辞書 | `readLinkedDictionaries`・`addLinkedDictionary`・`removeLinkedDictionary`・`setLinkedDictionaryEnabled`・`reloadLinkedDictionaries` |
 
 ユーザー辞書は大きくなるので `readSettingsFields` では読まない．`readUserDictionary` はページ単位で読み，1 回に 500 語まで返す．`mergeUserDictionary` はインポートに使う．
 語の品詞 `wordClass` とコメント `comment` は省略できる．品詞を省略した語は名詞として登録する．
 同じ読みと語を別の品詞で追加すると品詞を上書きする．削除するときは品詞を区別しない．
+
+リンクした辞書は，利用者が管理する辞書のファイルを読み取り専用で参照するもの．一覧はエンジンが端末ごとのファイルに保存する．
+どのリクエストも，変更後の一覧を `linkedDictionaries` で返す．`limit` はリンクできる数の上限．
+ファイルを読めなかった理由は，辞書ごとの `failure` に入る．リンクそのものは残るので，エラーの応答にはしない．
+一覧を変更できなかったとき(同じファイルをリンク済み，上限に達している，パスが長すぎる，など)は `linkedDictionaryFailed` を返す．
+
+- `lastReadAt` は最後に読み込みを試みた時刻(ISO 8601)．読めなかったときも入る．無効にした辞書と，まだ読み込みを試みていない辞書では省略する
+- `entryCount` は変換に使っている単語の数．`failure` があるときは，使い続けている前回の単語の数になる(前回の内容を残さない `missing` と，一度も読めていない辞書では 0)
+- `readLinkedDictionaries` と `removeLinkedDictionary` はファイルを読まないので，すぐに応答する
+- `addLinkedDictionary`・`setLinkedDictionaryEnabled`・`reloadLinkedDictionaries` はファイルを読み終えてから応答する．ファイルのインポートと同じく，設定画面はファイルの待ち時間(`fileTimeout`)で待つ．この 3 つのうち別のリクエストを処理しているあいだと，応答が `fileTimeout` に間に合わないときは，`fileFailed` の `busy` を返す
+- ファイルの確認と読み込みは，1 つのファイルにつき `DefaultSettings.linkedDictionaryFileTimeout` で打ち切る(接続できないネットワークドライブなど)．打ち切ったファイルの `failure` は `unreadable` になり，前回の単語を使い続ける．リンクはそのまま残り，次の確認で読み直す
+- エンジンの起動直後は，ファイルを読み終えるまで `lastReadAt` が無く `entryCount` が 0 の一覧を返す

@@ -86,6 +86,7 @@ pub struct Limits {
     pub custom_themes: usize,
     pub theme_name_length: usize,
     pub imported_dictionaries: usize,
+    pub linked_dictionaries: usize,
     pub association_dictionaries: usize,
     pub keymap_entries: usize,
     pub correction_rule_typed_minimum: usize,
@@ -111,6 +112,9 @@ pub struct Timing {
     pub reconnect_interval: f64,
     /// ファイルの読み込み・書き出しを待つ時間
     pub file_timeout: f64,
+    /// エンジンがリンクしたファイルの更新を確認する間隔(DefaultSettings.linkedDictionaryCheckInterval)．
+    /// 一覧を出しているあいだ，同じ間隔で状態を読み直す
+    pub linked_dictionary_check_interval: f64,
 }
 
 impl Timing {
@@ -124,6 +128,10 @@ impl Timing {
 
     pub fn file_timeout(&self) -> std::time::Duration {
         std::time::Duration::from_secs_f64(self.file_timeout.max(0.0))
+    }
+
+    pub fn linked_dictionary_check_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_secs_f64(self.linked_dictionary_check_interval.max(0.0))
     }
 }
 

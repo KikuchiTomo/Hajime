@@ -10,13 +10,46 @@ use crate::store::{Fields, SettingsStore, StoreError};
 use crate::usage::Usage;
 use ipc::{
     ContrastIssue, DictionaryAddResult, DictionaryEntry, ErrorCode, FileFailure, ImportKind,
-    ImportPreview, KeymapReport, PreviewWord, RequestBody, ResponseBody, SymbolItem, SymbolKind,
-    SymbolSaveResult, SyncStatus,
+    ImportPreview, KeymapReport, LinkedDictionaryEditFailure, LinkedDictionaryInfo, PreviewWord,
+    RequestBody, ResponseBody, SymbolItem, SymbolKind, SymbolSaveResult, SyncStatus,
 };
+
+/// リンクしたファイルの要求の結果
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinkedOutcome {
+    /// 一覧と状態，リンクできる数の上限
+    List {
+        dictionaries: Vec<LinkedDictionaryInfo>,
+        limit: usize,
+    },
+    /// 一覧を変えられなかった(同じファイルをリンク済み，上限に達している，など)
+    Failed(LinkedDictionaryEditFailure),
+    /// エンジンがリンクしたファイルを読んでいる途中で，頼みを受けられなかった
+    /// (ほかの頼みを処理している，または読み終える前にエンジンが待つのをやめた)．エンジンは動いている
+    Busy,
+    /// 動いているエンジンが，リンクしたファイルの要求を知らない前のバージョン
+    Unsupported,
+}
+
+/// 応答が返らなかった理由
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoReply {
+    /// 待つ時間のうちに応答が無かった
+    TimedOut,
+    /// 応答の前に接続が切れた，またはつながらなかった
+    Closed,
+}
 
 /// 要求を 1 つ送って応答を待つ口．応答が無い(つながらない・時間切れ)ときは None
 pub trait Engine {
     fn request(&self, body: RequestBody) -> Option<ResponseBody>;
+
+    /// あとのバージョンで足した要求を送る．その要求を知らない前のバージョンのエンジンは，要求を読めずに
+    /// 応答を返さないまま接続を閉じる(core の EngineRequestLoop)．つながらないのと見分けられるよう，
+    /// 応答が無いときは理由を返す．既定は理由を見分けず，時間切れとして返す
+    fn request_added(&self, body: RequestBody) -> Result<ResponseBody, NoReply> {
+        self.request(body).ok_or(NoReply::TimedOut)
+    }
 
     /// ファイルの読み書きを頼む．読み終えるまで時間がかかるので，ふつうの要求より長く待つ
     fn request_file(&self, body: RequestBody) -> Option<ResponseBody> {
@@ -320,6 +353,47 @@ impl<E: Engine> EngineStore<E> {
         }
     }
 
+    /// リンクしたファイルの一覧と状態を読む．
+    /// この要求を知らない前のバージョンのエンジンは，応答を返さずに接続を閉じる．そのあとも前からある要求に答えるなら，
+    /// エンジンは動いているので，つながらない扱いにせず Unsupported を返す(手元側は次の要求でつなぎ直す)
+    pub fn read_linked_dictionaries(&self) -> Result<LinkedOutcome, StoreError> {
+        match self
+            .engine
+            .request_added(RequestBody::ReadLinkedDictionaries)
+        {
+            Ok(response) => linked_outcome(Some(response)),
+            Err(NoReply::Closed) if self.engine.request(RequestBody::ReadSync).is_some() => {
+                Ok(LinkedOutcome::Unsupported)
+            }
+            Err(_) => Err(StoreError::Unavailable),
+        }
+    }
+
+    /// リンクしたファイルを足す・外す・オンとオフを切り替える・読み直す．変えたあとの一覧か，変えられなかった理由を返す．
+    /// エンジンがファイルを読んでから答える要求(crate::linked::reads_file)は，ファイルの読み書きと同じ時間だけ待つ
+    /// (つながらないネットワークドライブなどでは，エンジンが読むのをやめるまで応答が返らない)
+    pub fn linked(&self, body: RequestBody) -> Result<LinkedOutcome, StoreError> {
+        let response = if crate::linked::reads_file(&body) {
+            self.engine.request_file(body)
+        } else {
+            self.engine.request(body)
+        };
+        linked_outcome(response)
+    }
+
+    /// エンジンがファイルを読んでから答える要求(追加・オンとオフの切り替え・読み直し)を頼み，結果を done に渡す．
+    /// 応答は別のスレッドで待つ(待つあいだ画面を止めない)
+    pub fn linked_later(
+        &self,
+        body: RequestBody,
+        done: Box<dyn FnOnce(Result<LinkedOutcome, StoreError>) + Send>,
+    ) {
+        self.engine.request_file_later(
+            body,
+            Box::new(move |response| done(linked_outcome(response))),
+        );
+    }
+
     /// 記号の一覧(既定の決まりに利用者の決まりを重ねたもの)
     pub fn read_symbol_items(&self, kind: SymbolKind) -> Result<Vec<SymbolItem>, StoreError> {
         match self.send(RequestBody::ReadSymbolItems { kind })? {
@@ -464,6 +538,30 @@ fn import_outcome(response: Option<ResponseBody>) -> Result<FileOutcome, StoreEr
             skipped: 0,
         }),
         Some(ResponseBody::FileFailed { reason }) => Ok(FileOutcome::Failed(reason)),
+        Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
+        Some(_) => Err(StoreError::Malformed),
+    }
+}
+
+/// リンクしたファイルの要求への応答を，一覧か，変えられなかった理由にする
+fn linked_outcome(response: Option<ResponseBody>) -> Result<LinkedOutcome, StoreError> {
+    match response {
+        None => Err(StoreError::Unavailable),
+        Some(ResponseBody::LinkedDictionaries {
+            dictionaries,
+            limit,
+        }) => Ok(LinkedOutcome::List {
+            dictionaries,
+            limit: usize::try_from(limit).unwrap_or(usize::MAX),
+        }),
+        Some(ResponseBody::LinkedDictionaryFailed { reason }) => Ok(LinkedOutcome::Failed(reason)),
+        // ほかのリンクしたファイルの頼みを処理しているあいだと，読み終える前にエンジンが待つのをやめたとき(protocol/README.md)
+        Some(ResponseBody::FileFailed {
+            reason: FileFailure::Busy,
+        }) => Ok(LinkedOutcome::Busy),
+        Some(ResponseBody::Error {
+            code: ErrorCode::TooLarge,
+        }) => Err(StoreError::TooLarge),
         Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
         Some(_) => Err(StoreError::Malformed),
     }
@@ -658,6 +756,210 @@ mod tests {
             engine.requests.borrow()[0],
             RequestBody::RemoveDictionary { id: "x".into() }
         );
+    }
+
+    fn linked_list() -> ResponseBody {
+        ResponseBody::LinkedDictionaries {
+            dictionaries: vec![LinkedDictionaryInfo {
+                id: "a".into(),
+                path: "C:\\words\\terms.tsv".into(),
+                is_enabled: true,
+                entry_count: 3,
+                skipped_line_count: 0,
+                last_read_at: None,
+                failure: None,
+            }],
+            limit: 4,
+        }
+    }
+
+    /// ふつうの要求とファイルの要求のどちらで頼まれたかを覚える
+    struct Timed {
+        response: Option<ResponseBody>,
+        short: RefCell<Vec<RequestBody>>,
+        long: RefCell<Vec<RequestBody>>,
+    }
+
+    impl Engine for &Timed {
+        fn request(&self, body: RequestBody) -> Option<ResponseBody> {
+            self.short.borrow_mut().push(body);
+            self.response.clone()
+        }
+
+        fn request_file(&self, body: RequestBody) -> Option<ResponseBody> {
+            self.long.borrow_mut().push(body);
+            self.response.clone()
+        }
+    }
+
+    fn timed(response: Option<ResponseBody>) -> Timed {
+        Timed {
+            response,
+            short: RefCell::new(Vec::new()),
+            long: RefCell::new(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn リンクしたファイルを読む要求はファイルの待ち時間で待つ() {
+        let engine = timed(Some(linked_list()));
+        let store = EngineStore::new(&engine);
+        let slow = [
+            RequestBody::AddLinkedDictionary {
+                path: "C:\\words\\terms.tsv".into(),
+            },
+            RequestBody::SetLinkedDictionaryEnabled {
+                id: "a".into(),
+                enabled: true,
+            },
+            RequestBody::SetLinkedDictionaryEnabled {
+                id: "a".into(),
+                enabled: false,
+            },
+            RequestBody::ReloadLinkedDictionaries,
+        ];
+        for body in slow.clone() {
+            assert!(matches!(
+                store.linked(body),
+                Ok(LinkedOutcome::List { limit: 4, .. })
+            ));
+        }
+        assert_eq!(*engine.long.borrow(), slow);
+        assert!(engine.short.borrow().is_empty());
+        // 一覧を読む・リンクを外す要求は，エンジンがすぐに答えるので，ふつうの待ち時間で待つ
+        assert!(store.read_linked_dictionaries().is_ok());
+        assert!(store
+            .linked(RequestBody::RemoveLinkedDictionary { id: "a".into() })
+            .is_ok());
+        assert_eq!(
+            *engine.short.borrow(),
+            vec![
+                RequestBody::ReadLinkedDictionaries,
+                RequestBody::RemoveLinkedDictionary { id: "a".into() }
+            ]
+        );
+        assert_eq!(engine.long.borrow().len(), slow.len());
+        // 別のスレッドで待つ頼みも，ファイルの待ち時間で待つ
+        let later = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let slot = std::sync::Arc::clone(&later);
+        store.linked_later(
+            RequestBody::ReloadLinkedDictionaries,
+            Box::new(move |outcome| *slot.lock().unwrap() = Some(outcome)),
+        );
+        assert_eq!(engine.long.borrow().len(), slow.len() + 1);
+        assert!(matches!(
+            *later.lock().unwrap(),
+            Some(Ok(LinkedOutcome::List { limit: 4, .. }))
+        ));
+    }
+
+    #[test]
+    fn リンクしたファイルの応答を一覧か理由にする() {
+        let outcome = |response: Option<ResponseBody>| {
+            let engine = timed(response);
+            EngineStore::new(&engine).linked(RequestBody::ReloadLinkedDictionaries)
+        };
+        assert_eq!(
+            outcome(Some(ResponseBody::LinkedDictionaryFailed {
+                reason: LinkedDictionaryEditFailure::TooMany
+            })),
+            Ok(LinkedOutcome::Failed(LinkedDictionaryEditFailure::TooMany))
+        );
+        // エンジンがほかのファイルを読んでいる，または読み終える前に待つのをやめた．つながらない扱いにしない
+        assert_eq!(
+            outcome(Some(ResponseBody::FileFailed {
+                reason: FileFailure::Busy
+            })),
+            Ok(LinkedOutcome::Busy)
+        );
+        // 応答が無い(待ち時間のうちに読み終えなかった・つながらない)
+        assert_eq!(outcome(None), Err(StoreError::Unavailable));
+        assert_eq!(
+            outcome(Some(ResponseBody::Error {
+                code: ErrorCode::TooLarge
+            })),
+            Err(StoreError::TooLarge)
+        );
+        assert_eq!(
+            outcome(Some(ResponseBody::Error {
+                code: ErrorCode::Malformed
+            })),
+            Err(StoreError::Rejected)
+        );
+        assert_eq!(
+            outcome(Some(ResponseBody::Done)),
+            Err(StoreError::Malformed)
+        );
+        assert_eq!(
+            outcome(Some(ResponseBody::FileFailed {
+                reason: FileFailure::Unreadable
+            })),
+            Err(StoreError::Malformed)
+        );
+    }
+
+    /// リンクしたファイルの要求を知らない前のバージョンのエンジン．その要求には応答を返さずに接続を閉じ，
+    /// 前からある要求には答える．alive が偽なら，どの要求にも答えない(動いていない)
+    struct Older {
+        alive: bool,
+        requests: RefCell<Vec<RequestBody>>,
+    }
+
+    impl Engine for &Older {
+        fn request(&self, body: RequestBody) -> Option<ResponseBody> {
+            self.requests.borrow_mut().push(body.clone());
+            match body {
+                RequestBody::ReadLinkedDictionaries => None,
+                _ if self.alive => Some(ResponseBody::Done),
+                _ => None,
+            }
+        }
+
+        fn request_added(&self, body: RequestBody) -> Result<ResponseBody, NoReply> {
+            self.request(body).ok_or(NoReply::Closed)
+        }
+    }
+
+    #[test]
+    fn 要求を知らない前のバージョンのエンジンは_つながらない扱いにしない() {
+        let older = Older {
+            alive: true,
+            requests: RefCell::new(Vec::new()),
+        };
+        assert_eq!(
+            EngineStore::new(&older).read_linked_dictionaries(),
+            Ok(LinkedOutcome::Unsupported)
+        );
+        // 接続が切れたあと，前からある要求でエンジンが動いているかを確かめる
+        assert_eq!(
+            *older.requests.borrow(),
+            vec![RequestBody::ReadLinkedDictionaries, RequestBody::ReadSync]
+        );
+        // エンジンが動いていなければ，つながらない
+        let stopped = Older {
+            alive: false,
+            requests: RefCell::new(Vec::new()),
+        };
+        assert_eq!(
+            EngineStore::new(&stopped).read_linked_dictionaries(),
+            Err(StoreError::Unavailable)
+        );
+        // 待ち時間が切れただけ(エンジンが忙しい)のときは，前のバージョンとみなさず，確かめにも行かない
+        let busy = scripted(None);
+        assert_eq!(
+            EngineStore::new(&busy).read_linked_dictionaries(),
+            Err(StoreError::Unavailable)
+        );
+        assert_eq!(
+            *busy.requests.borrow(),
+            vec![RequestBody::ReadLinkedDictionaries]
+        );
+        // 一覧が返れば，そのまま出す
+        let engine = scripted(Some(linked_list()));
+        assert!(matches!(
+            EngineStore::new(&engine).read_linked_dictionaries(),
+            Ok(LinkedOutcome::List { limit: 4, .. })
+        ));
     }
 
     #[test]

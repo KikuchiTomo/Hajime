@@ -60,6 +60,9 @@ const TOOLTIP_TIMER: usize = 2;
 const TEMPLATE_TIMER: usize = 3;
 /// 書き方の表の今の値を読み直す間隔(ミリ秒．秒の値が変わるので 1 秒)
 const TEMPLATE_INTERVAL: u32 = 1000;
+/// リンクしたファイルの一覧を出しているあいだ，状態(単語の数・読んだ時刻・読めなかった理由)を読み直す間隔のタイマー．
+/// 間隔はエンジンがファイルを確認する間隔と同じ(目録の linkedDictionaryCheckInterval)
+pub(super) const LINKED_TIMER: usize = 4;
 /// ポインターを載せてから説明の吹き出しを出すまで(ミリ秒．OS のツールチップと同じくらい)
 const TOOLTIP_DELAY: u32 = 500;
 /// 見本の書き出しで，動き(トグルのつまみ・ページの入り・送り)が終わったとみなす時刻のずれ(ミリ秒)．
@@ -90,11 +93,13 @@ enum Shot {
     KeyDraft,
     /// キー設定の新しい行のキーを記録しているところ(案内と「記録を停止」)
     KeyRecording,
+    /// ユーザー辞書のページのリンクしたファイルの一覧
+    LinkedFiles,
 }
 
 impl Shot {
     /// ふつうの 1 枚のほかに写すページと状態
-    const TEMPLATES: [(Page, Shot); 9] = [
+    const TEMPLATES: [(Page, Shot); 10] = [
         (Page::Dictionary, Shot::Open),
         (Page::Dictionary, Shot::Typing),
         (Page::Dictionary, Shot::DynamicOff),
@@ -104,6 +109,7 @@ impl Shot {
         (Page::Dictionary, Shot::GroupedMenu),
         (Page::Keys, Shot::KeyDraft),
         (Page::Keys, Shot::KeyRecording),
+        (Page::Dictionary, Shot::LinkedFiles),
     ];
 
     fn suffix(self) -> &'static str {
@@ -117,6 +123,7 @@ impl Shot {
             Shot::GroupedMenu => "-word-classes-open",
             Shot::KeyDraft => "-key-draft",
             Shot::KeyRecording => "-key-recording",
+            Shot::LinkedFiles => "-linked-files",
         }
     }
 }
@@ -277,6 +284,18 @@ pub struct App {
     pub(super) sync_rows: Vec<crate::sync::FieldRow>,
     /// 同期の状態の値(「sync.」の道筋)
     pub(super) sync_values: crate::store::Fields,
+    /// リンクしたファイルの一覧(画面と同じ並び．切り替える・外すときに id を引く)
+    pub(super) linked: Vec<ipc::LinkedDictionaryInfo>,
+    /// リンクできる数の上限(エンジンが一覧と一緒に返した値)
+    pub(super) linked_limit: usize,
+    /// リンクしたファイルの頼みの様子(応答を待っている・エンジンが要求を知らない)
+    pub(super) linked_activity: crate::linked::Activity,
+    /// リンクしたファイルの値(「linked.」の道筋)．一覧をまだ読めていなければ空
+    pub(super) linked_values: crate::store::Fields,
+    /// リンクしたファイルの頼みの結果の受け箱(応答は別のスレッドで待ち，届いたら WM_LINKED_DICTIONARIES を送る)
+    pub(super) linked_reply: super::actions::LinkedInbox,
+    /// リンクしたファイルの頼みの応答を待っているあいだに窓が前面に来て，設定の読み直しを後に回した
+    pub(super) reload_deferred: bool,
     /// 画面の中だけの値(「page.」の道筋．ユーザー辞書のページで出している一覧など)
     pub(super) view_values: crate::store::Fields,
     /// 開いているカスタムテーマの編集の画面(ページの場所に重ねる)
@@ -407,6 +426,12 @@ pub fn open(
         dictionary: Vec::new(),
         sync_rows: Vec::new(),
         sync_values: crate::store::Fields::new(),
+        linked: Vec::new(),
+        linked_limit: 0,
+        linked_activity: crate::linked::Activity::default(),
+        linked_values: crate::store::Fields::new(),
+        linked_reply: super::actions::LinkedInbox::default(),
+        reload_deferred: false,
         view_values: crate::store::Fields::new(),
         editor: None,
         preview: None,
@@ -733,7 +758,14 @@ impl App {
     }
 
     /// エンジンが設定を変えたかもしれないので読み直す．つながっていなければつなぎ直す
-    fn reload(&mut self) {
+    pub(super) fn reload(&mut self) {
+        // リンクしたファイルの頼みの応答を待っているあいだは読み直さない．エンジンは要求を順に受けるので，
+        // ここで読むとファイルを読み終えるまで画面が止まる．応答が届いたら読み直す(finish_linked)．
+        // つながっていないときは待たずにつなぎ直す
+        if self.model.is_some() && self.linked_activity == crate::linked::Activity::Reading {
+            self.reload_deferred = true;
+            return;
+        }
         match &mut self.model {
             Some(model) => {
                 if model.reload().is_err() {
@@ -933,6 +965,7 @@ impl App {
             // 同期の状態と，カスタムテーマの一覧と編集しているテーマの下書きの値を重ねる
             let entries = crate::themes::entries(model.value(crate::themes::THEMES));
             let mut extra = self.sync_values.clone();
+            extra.extend(self.linked_values.clone());
             extra.extend(self.view_values.clone());
             if let Some(editor) = &self.editor {
                 extra.extend(crate::themes::draft_values(&editor.draft));
@@ -3019,6 +3052,7 @@ impl App {
                 | Shot::GroupedMenu
                 | Shot::KeyDraft
                 | Shot::KeyRecording
+                | Shot::LinkedFiles
         ) {
             std::collections::HashSet::new()
         } else {
@@ -3031,6 +3065,15 @@ impl App {
                     serde_json::Value::Bool(shot != Shot::DynamicOff),
                 );
             }
+        }
+        // リンクしたファイルの一覧: ユーザー辞書のページの切り替えをリンクしたファイルにして写す(ほかの 1 枚は初めの一覧)
+        if shot == Shot::LinkedFiles {
+            self.view_values.insert(
+                pages::DICTIONARY_TAB.to_string(),
+                serde_json::Value::String(pages::DICTIONARY_TAB_LINKED.to_string()),
+            );
+        } else {
+            self.view_values.remove(pages::DICTIONARY_TAB);
         }
         // キーの無い知らせ: キー設定の表から確定の行を消して写し，写したら元の表に戻す
         let mut restored_keymap = None;
@@ -4514,6 +4557,11 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
             super::actions::run_after(window, after);
             Some(LRESULT(0))
         }
+        super::actions::WM_LINKED_DICTIONARIES => {
+            let after = with_app(App::finish_linked).flatten();
+            super::actions::run_after(window, after);
+            Some(LRESULT(0))
+        }
         WM_WARM => {
             with_app(App::warm_fields);
             Some(LRESULT(0))
@@ -4535,6 +4583,10 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
                 app.refresh();
                 ffi::invalidate(app.window);
             });
+            Some(LRESULT(0))
+        }
+        WM_TIMER if wparam.0 == LINKED_TIMER => {
+            with_app(App::poll_linked);
             Some(LRESULT(0))
         }
         WM_TIMER if wparam.0 == TOOLTIP_TIMER => {
