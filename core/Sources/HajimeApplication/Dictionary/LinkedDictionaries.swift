@@ -14,7 +14,7 @@ import HajimeDomain
 public final class LinkedDictionaries: LinkedDictionaryReading {
     /// 一覧を編集できなかった理由
     public enum EditFailure: Error, Equatable {
-        /// ローカルの絶対パスでない
+        /// ローカルの絶対パスでない，または長すぎる
         case invalidPath
         /// 同じパスをすでにリンクしている
         case alreadyLinked
@@ -149,6 +149,7 @@ public final class LinkedDictionaries: LinkedDictionaryReading {
     }
 
     private func checkLinkable(_ path: String) throws(EditFailure) {
+        guard LinkedDictionary.isLinkable(path: path) else { throw .invalidPath }
         guard !dictionaries.contains(where: { $0.path == path }) else { throw .alreadyLinked }
         guard dictionaries.count < DefaultSettings.maximumLinkedDictionaries else { throw .tooMany }
     }

@@ -438,6 +438,9 @@ public enum DefaultSettings {
     public static let linkedDictionaryFileTimeout = 15.0
     /// リンクできる辞書の数の上限
     public static let maximumLinkedDictionaries = 4
+    /// リンクする辞書のファイルのパスの長さの上限(UTF-8 のバイト数．Linux の PATH_MAX と同じ)．
+    /// 一覧の応答には上限の数のパスが入るので，まとめても 1 つのメッセージ(WireProtocol.maximumMessageBytes)に収まる長さにする
+    public static let maximumLinkedDictionaryPathBytes = 4096
     /// リンクした辞書のファイルのサイズの上限．更新のたびに読み直して変換エンジンに渡すので，インポートの上限より小さくする
     public static let maximumLinkedDictionaryFileBytes = 1024 * 1024
     /// リンクした辞書 1 つの単語の数の上限．ユーザー辞書(maximumUserDictionaryEntries)と同じ

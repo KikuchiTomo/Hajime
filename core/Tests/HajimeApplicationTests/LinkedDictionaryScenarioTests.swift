@@ -184,6 +184,22 @@ struct LinkedDictionariesTests {
         #expect(restarted.status(of: id)?.failure == .tooManyEntries)
     }
 
+    @Test("単語の数が上限ちょうどのファイルは読め，1 個多いと読まない")
+    func entryLimit() async throws {
+        let limit = DefaultSettings.maximumLinkedDictionaryEntries
+        let most = (0..<limit).map { UserDictionaryEntry(reading: "あ", word: "語\($0)") }
+        await files.put(path, most, modifiedAt: 1)
+        let dictionaries = make()
+        let id = try await dictionaries.add(path: path).id
+        #expect(dictionaries.status(of: id) == LinkedDictionaryStatus(lastReadAt: clock.time, entryCount: limit))
+        #expect(dictionaries.entries.count == limit)
+
+        await files.put(path, most + [UserDictionaryEntry(reading: "あ", word: "語\(limit)")], modifiedAt: 2)
+        await refresh(dictionaries)
+        #expect(dictionaries.status(of: id)?.failure == .tooManyEntries)
+        #expect(dictionaries.entries.count == limit)
+    }
+
     @Test("開けなかったファイルは，更新時刻が変わらなくても次の確認で読み直す")
     func retriesUnreadable() async throws {
         await files.putFailure(path, .unreadable, modifiedAt: 1)
@@ -239,8 +255,28 @@ struct LinkedDictionariesTests {
         #expect(dictionaries.status(of: added.id)?.failure == .missing)
         await #expect(throws: LinkedDictionaries.EditFailure.alreadyLinked) { try await dictionaries.add(path: path) }
 
+        // 有効と無効の切り替えを保存できなければ，一覧も単語も変えない
+        await files.put(path, first, modifiedAt: 1)
+        await refresh(dictionaries)
+        store.failsToSave = true
+        await #expect(throws: LinkedDictionaries.EditFailure.writeFailed) { try await dictionaries.setEnabled(false, id: added.id) }
+        #expect(dictionaries.dictionaries == [added])
+        #expect(dictionaries.entries == first)
+        store.failsToSave = false
+
         for index in 1..<DefaultSettings.maximumLinkedDictionaries { try await dictionaries.add(path: "/words/\(index).tsv") }
         await #expect(throws: LinkedDictionaries.EditFailure.tooMany) { try await dictionaries.add(path: "/words/more.tsv") }
+    }
+
+    @Test("パスの長さが上限ちょうどならリンクでき，1 バイト長いと断る")
+    func pathLimit() async throws {
+        let limit = DefaultSettings.maximumLinkedDictionaryPathBytes
+        let longest = "/" + String(repeating: "a", count: limit - 1)
+        let dictionaries = make()
+        await #expect(throws: LinkedDictionaries.EditFailure.invalidPath) { try await dictionaries.add(path: longest + "a") }
+        #expect(dictionaries.dictionaries.isEmpty)
+        let added = try await dictionaries.add(path: longest)
+        #expect(store.list == [added])
     }
 
     @Test("前の確認が終わっていなければ，次の確認は何もしない")

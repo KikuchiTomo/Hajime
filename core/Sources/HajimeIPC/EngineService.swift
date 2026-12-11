@@ -225,15 +225,20 @@ public final class EngineService {
     public var sessionCount: Int { sessions.count }
 
     public func handle(_ request: WireRequest, from id: ConnectionID) -> WireResponse {
-        let response = WireResponse(id: request.id, body: body(for: request.body, from: id))
-        // 設定の項目は大きくなりうる(ユーザー辞書など)．送れない大きさなら，項目を分けて頼んでもらう
+        Self.fitted(WireResponse(id: request.id, body: body(for: request.body, from: id)))
+    }
+
+    /// 送れる大きさの応答はそのまま返し，送れない大きさなら tooLarge に替える(送れない応答を書くと接続が切れるため)
+    private static func fitted(_ response: WireResponse) -> WireResponse {
+        // 設定の項目は大きくなりうる(ユーザー辞書など)．送れない大きさなら，項目を分けて頼んでもらう．
+        // リンクした辞書の一覧はパスの長さと数に上限があるので収まるが，念のため同じに扱う
         switch response.body {
-        case .settingsFields, .userDictionary, .languagePreview, .macroPreview:
-            if Self.fits(response) { return response }
+        case .settingsFields, .userDictionary, .languagePreview, .macroPreview, .linkedDictionaries:
+            if fits(response) { return response }
         default:
             return response
         }
-        return WireResponse(id: request.id, body: .error(code: .tooLarge))
+        return WireResponse(id: response.id, body: .error(code: .tooLarge))
     }
 
     private static func fits(_ response: WireResponse) -> Bool {
@@ -257,7 +262,7 @@ public final class EngineService {
             isRunningLinkedDictionaryWork = true
             return .later { [self] in
                 defer { isRunningLinkedDictionaryWork = false }
-                return WireResponse(id: request.id, body: await work(linkedDictionaries))
+                return Self.fitted(WireResponse(id: request.id, body: await work(linkedDictionaries)))
             }
         }
         guard let work = fileWork(for: request.body) else { return .now(handle(request, from: id)) }

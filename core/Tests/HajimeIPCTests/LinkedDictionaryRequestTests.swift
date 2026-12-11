@@ -81,6 +81,24 @@ struct LinkedDictionaryRequestTests {
         #expect(added.first?.entryCount == 0)
     }
 
+    @Test("読めていたファイルが読めなくなったら，使い続けている前回の単語の数と，読もうとした時刻と理由を返す")
+    func failureKeepsPreviousCount() async throws {
+        await files.put(path, words, modifiedAt: 1)
+        _ = await list(.addLinkedDictionary(path: path))
+        await files.putFailure(path, .tooLarge, modifiedAt: 2)
+        let reloaded = try #require(await list(.reloadLinkedDictionaries)?.first)
+        #expect(reloaded.failure == .tooLarge)
+        #expect(reloaded.entryCount == 2)
+        #expect(reloaded.lastReadAt == ISO8601DateFormatter().string(from: Self.readAt))
+        #expect(linked.entries == words)
+        // ファイルが無くなったときは，単語を使わないので数は 0
+        await files.remove(path)
+        let missing = try #require(await list(.reloadLinkedDictionaries)?.first)
+        #expect(missing.failure == .missing)
+        #expect(missing.entryCount == 0)
+        #expect(missing.lastReadAt != nil)
+    }
+
     @Test("有効と無効を切り替え，リンクを外す")
     func toggleAndRemove() async throws {
         await files.put(path, words, modifiedAt: 1)
@@ -155,7 +173,42 @@ struct LinkedDictionaryRequestTests {
         store.failsToSave = true
         let id = try #require(linked.dictionaries.first?.id)
         #expect(await answer(.removeLinkedDictionary(id: id)) == .linkedDictionaryFailed(reason: .writeFailed))
-        #expect(linked.dictionaries.count == DefaultSettings.maximumLinkedDictionaries)
+        #expect(await answer(.setLinkedDictionaryEnabled(id: id, enabled: false)) == .linkedDictionaryFailed(reason: .writeFailed))
+        #expect(linked.dictionaries.filter(\.isEnabled).count == DefaultSettings.maximumLinkedDictionaries)
+        #expect(linked.entries == words)
+    }
+
+    @Test("リンクを保存できなかったら，一覧も単語も変えない")
+    func addWriteFailure() async throws {
+        await files.put(path, words, modifiedAt: 1)
+        store.failsToSave = true
+        #expect(await answer(.addLinkedDictionary(path: path)) == .linkedDictionaryFailed(reason: .writeFailed))
+        #expect(linked.dictionaries.isEmpty)
+        #expect(linked.entries.isEmpty)
+        store.failsToSave = false
+        #expect(await list(.readLinkedDictionaries) == [])
+    }
+
+    @Test("パスの長さが上限ちょうどならリンクでき，1 バイト長いと断る．上限の数のパスが上限の長さでも，一覧は 1 つのメッセージに収まる")
+    func pathLimit() async throws {
+        let limit = DefaultSettings.maximumLinkedDictionaryPathBytes
+        // JSON にしたときに最も長くなる文字(制御文字．1 バイトが 6 バイトになる)で試す
+        let filler = String(repeating: "\u{1}", count: limit - 2)
+        #expect(await answer(.addLinkedDictionary(path: "/" + filler + "00")) == .linkedDictionaryFailed(reason: .invalidPath))
+        #expect(linked.dictionaries.isEmpty)
+        var body = WireResponseBody.error(code: .malformed)
+        for index in 0..<DefaultSettings.maximumLinkedDictionaries {
+            body = await answer(.addLinkedDictionary(path: "/" + filler + "\(index)"))
+        }
+        guard case .linkedDictionaries(let dictionaries, _) = body else {
+            Issue.record("一覧が返らない")
+            return
+        }
+        #expect(dictionaries.count == DefaultSettings.maximumLinkedDictionaries)
+        #expect(dictionaries.allSatisfy { $0.path.utf8.count == limit })
+        let encoded = try JSONEncoder().encode(WireResponse(id: 7, body: body))
+        #expect(encoded.count <= WireProtocol.maximumMessageBytes)
+        #expect(await list(.readLinkedDictionaries) == dictionaries)
     }
 
     @Test("リンクした辞書を渡していないエンジンは malformed を返す．挨拶の前の接続にも答えない")

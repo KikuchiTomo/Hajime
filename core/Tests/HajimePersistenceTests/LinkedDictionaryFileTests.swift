@@ -53,6 +53,18 @@ struct LinkedDictionaryFileTests {
         #expect(files.stamp(ofPath: "words.tsv") == nil)
     }
 
+    @Test("サイズが上限ちょうどのファイルは読め，1 バイト大きいと読まない")
+    func sizeLimit() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let line = "はじめ\tHajime IME\n"
+        // 残りはコメントの行で埋める
+        let padding = "#" + String(repeating: "x", count: DefaultSettings.maximumLinkedDictionaryFileBytes - line.utf8.count - 2)
+        let path = try write("limit.tsv", line + padding + "\n")
+        #expect(files.stamp(ofPath: path)?.size == DefaultSettings.maximumLinkedDictionaryFileBytes)
+        #expect(try files.read(path: path) == LinkedDictionaryContent(entries: [UserDictionaryEntry(reading: "はじめ", word: "Hajime IME")]))
+        #expect(throws: LinkedDictionaryFailure.tooLarge) { try files.read(path: write("over.tsv", line + padding + "x\n")) }
+    }
+
     @Test("更新時刻とサイズを返す．シンボリックリンクはリンク先の値を返す")
     func stamp() throws {
         defer { try? FileManager.default.removeItem(at: root) }
