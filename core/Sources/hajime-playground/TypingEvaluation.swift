@@ -32,14 +32,16 @@ enum TypingEvaluation {
     @MainActor
     private final class Typed {
         let session: InputSession
+        let converter: SupplementedConverter
         let probe: TypingLatencyProbe
         var marked = MarkedText.empty
         /// 組み立て中の文字を出し直した回数と，前に出ていた漢字やカタカナを別の字に変えた回数
         var updates = 0
         var rewrites = 0
 
-        init(session: InputSession, probe: TypingLatencyProbe) {
+        init(session: InputSession, converter: SupplementedConverter, probe: TypingLatencyProbe) {
             self.session = session
+            self.converter = converter
             self.probe = probe
         }
     }
@@ -66,7 +68,7 @@ enum TypingEvaluation {
                                        groupsBranchSegments: !options.space, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: true)
             probe.leftContext = item.leftContext ?? ""
-            let typed = Typed(session: session, probe: probe)
+            let typed = Typed(session: session, converter: converter, probe: probe)
             probe.observer = { actions in
                 for action in actions {
                     guard case .setMarkedText(let marked) = action, marked.text != typed.marked.text else { continue }
@@ -93,7 +95,7 @@ enum TypingEvaluation {
             if options.space {
                 let typed = type(item, keys, presentation: .automatic)
                 let shown = typed.marked.text
-                let driver = OperationEvaluation.Driver(session: typed.session, marked: typed.marked)
+                let driver = OperationEvaluation.Driver(session: typed.session, converter: typed.converter, marked: typed.marked)
                 driver.press(KeyEvent(.space))
                 let first = driver.text
                 let ok = item.expected.contains(first)
@@ -103,7 +105,7 @@ enum TypingEvaluation {
                 print("    文節\t" + segmentRanks(driver, expected: item.expected, limit: options.candidateLimit).joined(separator: "\t"))
                 engine.resetLearning()
                 let listed = type(item, keys, presentation: .list)
-                let list = OperationEvaluation.Driver(session: listed.session, marked: listed.marked)
+                let list = OperationEvaluation.Driver(session: listed.session, converter: listed.converter, marked: listed.marked)
                 list.press(KeyEvent(.space))
                 let (rank, seen) = listRank(list, expected: item.expected, limit: options.candidateLimit)
                 print("    一覧\t\(rank.map(String.init) ?? "-")\t\(seen)")

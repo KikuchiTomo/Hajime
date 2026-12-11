@@ -76,7 +76,7 @@ enum OperationEvaluation {
     }
 
     /// 期待する文になるまで押した数．着かなければ nil
-    private static func reach(_ driver: Driver, expected: [String]) -> Int? {
+    static func reach(_ driver: Driver, expected: [String]) -> Int? {
         var operations = 0
         // 同じ文節を何度も直そうとして回り続けないよう，直す回数を文節の数で抑える
         var attempts = 0
@@ -181,17 +181,20 @@ enum OperationEvaluation {
     @MainActor
     final class Driver {
         let session: InputSession
+        /// session が使う変換器．区切りのもとになった語の並びを書き出すのに使う(SegmentEvaluation)
+        let converter: SupplementedConverter
         private var context: InputContext
         private(set) var marked = MarkedText.empty
 
+        /// - Parameter live: ライブ変換で打つか(途中の表示を見る評価だけ．打つたびに変換するので遅い)
         init(engine: AzooKeyConverterEngine, lexicon: WordListLexicon, presentation: CandidatePresentation, leftContext: String?, reranking: Bool,
-             emoji: any EmojiLooking, adjust: (inout Settings) -> Void) {
+             emoji: any EmojiLooking, live: Bool = false, adjust: (inout Settings) -> Void) {
             var settings = DefaultSettings.settings
             adjust(&settings)
             settings.candidatePresentation = presentation
             settings.candidateReranking = reranking
             // 打つたびに変換すると遅いので，ライブ変換を切って打つ．Space の変換は読み全体から求めるので結果は変わらない
-            settings.liveConversion = false
+            settings.liveConversion = live
             // 打っている間の変換(入力中の候補の窓)も出さない．打っている間に Zenzai を使うかはそのときの処理の速さで決まり，
             // それによって Space の変換の結果まで変わるので，マシンの負荷で数が揺れる
             settings.suggestionDisplay = .off
@@ -199,25 +202,32 @@ enum OperationEvaluation {
             // 英語の語の辞書(R-24)は，リポジトリの頭で動かしたときに data/ から読む(make try と同じ)
             let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
             let engineSession = engine.makeSession()
-            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
+            converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
                                                   englishTerms: terms)
             session = InputSession(converter: converter, lexicon: lexicon, settings: store, scorer: engineSession, fusing: engineSession)
             context = InputContext(precedingText: leftContext)
         }
 
         /// 打ち終えたセッションの続きを押す(--evaluate-typing)．marked はそのセッションで今出ている組み立て中の文字
-        init(session: InputSession, marked: MarkedText) {
+        init(session: InputSession, converter: SupplementedConverter, marked: MarkedText) {
             self.session = session
+            self.converter = converter
             self.marked = marked
             context = InputContext()
         }
 
-        func press(_ event: KeyEvent) {
+        /// - Parameter follows: キーのあとに続く処理(候補を求める・並べ替える)も済ませるか．済ませなければ，キーを押した直後に見えるもの
+        func press(_ event: KeyEvent, follows: Bool = true) {
             let result = session.handle(event, context: context)
             apply(result.actions)
-            for step in session.followUps(context: context) { apply(step()) }
+            if follows { for step in session.followUps(context: context) { apply(step()) } }
             // 左の文脈は打ち始めのときだけ渡す(アプリと同じ)
             context = InputContext()
+        }
+
+        /// キーのあとに続く処理を済ませる(press で follows を切ったあとに使う)
+        func follow() {
+            for step in session.followUps(context: context) { apply(step()) }
         }
 
         private func apply(_ actions: [ClientAction]) {

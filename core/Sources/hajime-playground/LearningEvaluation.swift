@@ -1,0 +1,342 @@
+import Foundation
+import HajimeApplication
+import HajimeDomain
+import HajimeEngine
+import HajimePersistence
+
+/// 学習の評価用の文 1 つ．同じ読みで正解の表記が分かれる語(同音の対)の組に属する
+struct LearningCase {
+    enum Role: String {
+        /// 誤っていれば直して確定する文
+        case teach
+        /// teach と同じ表記が正解の別の文
+        case same
+        /// teach と同じ読みで，別の表記が正解の文
+        case other
+    }
+
+    var group: String
+    var role: Role
+    var reading: String
+    var expected: [String]
+    /// 見る語とその前後の字．変換した文にこの並びがあれば，その語は合ったとみる．無ければ文全体で比べる
+    var focus: String?
+    /// 正解の表記の中での見る語の位置(字の数)
+    var focusRange: Range<Int>?
+
+    /// 組の番号<TAB>役割<TAB>読み<TAB>正解の表記(| で区切って複数)<TAB>見る部分(任意)<TAB>語の位置(任意．始め-終わり)．
+    /// # で始まる行と空の行は読み飛ばす．読める行が無ければ投げる
+    static func load(from file: String) throws -> [LearningCase] {
+        let cases = try String(contentsOfFile: file, encoding: .utf8)
+            .split(whereSeparator: \.isNewline)
+            .filter { !$0.hasPrefix("#") && !$0.isEmpty }
+            .compactMap { line -> LearningCase? in
+                let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+                guard columns.count >= 4, let role = Role(rawValue: columns[1]) else { return nil }
+                let focus = columns.count >= 5 && !columns[4].isEmpty ? columns[4] : nil
+                let bounds = columns.count >= 6 ? columns[5].split(separator: "-").compactMap { Int($0) } : []
+                return LearningCase(group: columns[0], role: role, reading: columns[2], expected: columns[3].split(separator: "|").map(String.init),
+                                    focus: focus, focusRange: bounds.count == 2 && bounds[0] < bounds[1] ? bounds[0]..<bounds[1] : nil)
+            }
+        guard !cases.isEmpty else { throw EvaluationCase.EmptyFile(file: file) }
+        return cases
+    }
+}
+
+/// 直して確定したあとの変換を測る(学習の効き目と巻き添え)．
+///
+/// 組ごとに，学習を消してから組のすべての文を変換し(学習なしの第 1 候補)，teach の文をアプリと同じ InputSession で
+/// 直して確定し(Space，誤った文節に移る，正解の候補を選ぶ，Enter)，新しいセッションですべての文をもう一度変換する．
+/// teach の見る語が学習なしで合っている組は，same に誤った文があればその文を teach にする(直す場面を増やすため)．
+/// 学習の置き場所は一時ディレクトリ(PlaygroundEngine)で，利用者の学習データには触れない．
+/// 言語モデルの結果は必ず待って測るので(waitsForModels)，採点を待たずに出す遅い環境の動きとは違う
+@MainActor
+enum LearningEvaluation {
+    enum Condition: String {
+        /// 直して確定する手順を飛ばす(学習なしの値)
+        case none
+        /// 今の学習
+        case current
+    }
+
+    /// 直したときの点差がこれより小さいと，言語モデルは選んだ表記を強く退けている(まとめに割合を出す境目)
+    static let strongRejectionMargin = -5.5
+
+    /// 第 1 候補と，その文節(読みと表記)．語の並びから文節に切れなければ clauses は nil
+    private struct Conversion {
+        var text: String
+        var clauses: [(reading: String, text: String)]?
+    }
+
+    /// 直した文節ひとつ
+    private struct Fix {
+        var reading: String
+        var rejected: String
+        var chosen: String
+        /// 前の文節の表記．文頭なら nil
+        var previous: String?
+        /// 選んだ表記と退けた表記の点数の差(言語モデルの対数確率)．求められなければ nil
+        var margin: Double?
+    }
+
+    private enum Teaching {
+        /// 見る語が誤っていて，直して確定した
+        case fixed([Fix])
+        /// 見る語は合っていて，そのまま(ほかの文節を直して)確定した
+        case confirmed
+        /// 正解にたどり着けなかった
+        case unreachable
+        /// 確定しなかった(学習なしの条件，打てない読み)
+        case skipped
+    }
+
+    private struct Tally {
+        var total = 0
+        var changed = 0
+        var wrongBefore = 0
+        var repaired = 0
+        var rightBefore = 0
+        var broken = 0
+
+        mutating func add(before: Bool, after: Bool, changed: Bool) {
+            total += 1
+            if changed { self.changed += 1 }
+            if before {
+                rightBefore += 1
+                if !after { broken += 1 }
+            } else {
+                wrongBefore += 1
+                if after { repaired += 1 }
+            }
+        }
+
+        mutating func add(_ other: Tally) {
+            total += other.total
+            changed += other.changed
+            wrongBefore += other.wrongBefore
+            repaired += other.repaired
+            rightBefore += other.rightBefore
+            broken += other.broken
+        }
+    }
+
+    /// 1 行を出す．長くかかるので，ファイルに書き出すときも進み具合が見えるよう，ためずにすぐ書く
+    private static func emit(_ line: String) {
+        FileHandle.standardOutput.write(Data((line + "\n").utf8))
+    }
+
+    static func run(cases: [LearningCase], engine: AzooKeyConverterEngine, condition: Condition, fusion: Bool, flushes: Bool, emoji: any EmojiLooking) {
+        // 結果を負荷で変えないよう，言語モデルの結果を必ず待つ
+        engine.waitsForModels = true
+        emit("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
+        let lexicon = WordListLexicon()
+        var order: [String] = []
+        var groups: [String: [LearningCase]] = [:]
+        for item in cases {
+            if groups[item.group] == nil { order.append(item.group) }
+            groups[item.group, default: []].append(item)
+        }
+        // 学習なしの変換は組をまたいで同じなので，読みごとに覚えておく
+        var baselines: [String: Conversion] = [:]
+        var fixedGroups = 0
+        var confirmedGroups = 0
+        var unreachableGroups = 0
+        var skippedGroups = 0
+        var reproduced = 0
+        // 役割と，teach をどう確定したかごとの数．strict は文全体，focus は見る語で比べる
+        var strict: [String: Tally] = [:]
+        var focused: [String: Tally] = [:]
+        var margins: [Double] = []
+        var fixesWithoutMargin = 0
+        // 点差の大きさごとの巻き添え(見る語)
+        var collateralByMargin: [String: Tally] = [:]
+        var keyTotal = 0
+        var keyReading = 0
+        var keyRejected = 0
+        var keyPrevious = 0
+
+        for name in order {
+            guard var items = groups[name], let declared = items.firstIndex(where: { $0.role == .teach }) else { continue }
+            engine.resetLearning()
+            for item in items where baselines[item.reading] == nil {
+                baselines[item.reading] = convert(item.reading, engine: engine, fusion: fusion)
+            }
+            // 直す場面を増やすため，teach の見る語が学習なしで合っていて，same に誤った文があれば，その文を teach にする
+            func isRight(_ item: LearningCase) -> Bool {
+                guard let text = baselines[item.reading]?.text else { return false }
+                return item.focus.map(text.contains) ?? item.expected.contains(text)
+            }
+            if isRight(items[declared]), let wrong = items.firstIndex(where: { $0.role == .same && !isRight($0) }) {
+                items[declared].role = .same
+                items[wrong].role = .teach
+            }
+            let teach = items.first { $0.role == .teach } ?? items[declared]
+            let teaching = condition == .none ? Teaching.skipped
+                : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji)
+            if flushes, condition != .none { engine.flushLearning() }
+            let kind: String
+            var fixes: [Fix] = []
+            switch teaching {
+            case .fixed(let found):
+                fixedGroups += 1
+                fixes = found
+                kind = "直した"
+            case .confirmed:
+                confirmedGroups += 1
+                kind = "そのまま"
+            case .unreachable:
+                unreachableGroups += 1
+                kind = "直せない"
+            case .skipped:
+                skippedGroups += 1
+                kind = "確定なし"
+            }
+            margins += fixes.compactMap(\.margin)
+            fixesWithoutMargin += fixes.filter { $0.margin == nil }.count
+            let bucket = marginBucket(fixes.compactMap(\.margin).min())
+            emit("== 組 \(name)  \(kind)" + fixes.map { "  \($0.rejected) → \($0.chosen)" + ($0.margin.map { String(format: "(点差 %.2f)", $0) } ?? "") }.joined())
+            for item in items {
+                guard let before = baselines[item.reading] else { continue }
+                let after = convert(item.reading, engine: engine, fusion: fusion)
+                let strictBefore = item.expected.contains(before.text)
+                let strictAfter = item.expected.contains(after.text)
+                let focusBefore = item.focus.map(before.text.contains) ?? strictBefore
+                let focusAfter = item.focus.map(after.text.contains) ?? strictAfter
+                let changed = before.text != after.text
+                let key = "\(item.role.rawValue)・\(kind)"
+                strict[key, default: Tally()].add(before: strictBefore, after: strictAfter, changed: changed)
+                focused[key, default: Tally()].add(before: focusBefore, after: focusAfter, changed: changed)
+                if case .fixed = teaching {
+                    if item.role == .teach {
+                        if focusAfter { reproduced += 1 }
+                    } else {
+                        collateralByMargin[bucket, default: Tally()].add(before: focusBefore, after: focusAfter, changed: changed)
+                        // 直した文節と同じ読みの文節が，学習なしの第 1 候補にあるか
+                        keyTotal += 1
+                        let clauses = before.clauses ?? []
+                        let hits = fixes.flatMap { fix in clauses.indices.filter { clauses[$0].reading == fix.reading }.map { (fix, $0) } }
+                        if !hits.isEmpty { keyReading += 1 }
+                        let rejected = hits.filter { clauses[$0.1].text == $0.0.rejected }
+                        if !rejected.isEmpty { keyRejected += 1 }
+                        if rejected.contains(where: { ($0.1 == 0 ? nil : clauses[$0.1 - 1].text) == $0.0.previous }) { keyPrevious += 1 }
+                    }
+                }
+                let mark = focusAfter ? (focusBefore ? "○" : "◎") : (focusBefore ? "✕" : "×")
+                emit("\(mark)  \(item.role.rawValue)  \(item.reading)  → \(after.text)" + (changed ? "   前: \(before.text)" : "")
+                      + (strictAfter ? "" : "   期待: \(item.expected.joined(separator: " か "))"))
+            }
+        }
+
+        emit("== まとめ(条件: \(condition.rawValue))")
+        emit("組: \(order.count)  直した: \(fixedGroups)  そのまま確定: \(confirmedGroups)  直せない: \(unreachableGroups)  確定なし: \(skippedGroups)")
+        emit("印: ○ 合ったまま  ◎ 誤りから合った  ✕ 合っていたのに誤った  × 誤ったまま(見る語で比べる)")
+        if fixedGroups > 0 {
+            emit("再現(直した teach の見る語が 2 回目に合った): \(reproduced) / \(fixedGroups) (\(percent(reproduced, fixedGroups)))")
+        }
+        for (title, table) in [("見る語", focused), ("文全体", strict)] {
+            for key in table.keys.sorted() {
+                guard let tally = table[key] else { continue }
+                emit("[\(title)] \(key): 文 \(tally.total)  第 1 候補が変わった \(tally.changed) (\(percent(tally.changed, tally.total)))"
+                      + "  直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
+                      + "  巻き添え \(tally.broken) / \(tally.rightBefore) (\(percent(tally.broken, tally.rightBefore)))")
+            }
+        }
+        for kind in ["直した", "そのまま"] {
+            var tally = Tally()
+            for role in [LearningCase.Role.same, .other] { tally.add(focused["\(role.rawValue)・\(kind)"] ?? Tally()) }
+            guard tally.total > 0 else { continue }
+            emit("[見る語] same と other・\(kind): 直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
+                  + "  巻き添え \(tally.broken) / \(tally.rightBefore) (\(percent(tally.broken, tally.rightBefore)))")
+        }
+        if keyTotal > 0 {
+            emit("鍵(直した組の same と other \(keyTotal) 文): 同じ読みの文節がある \(keyReading) (\(percent(keyReading, keyTotal)))"
+                  + "  うち表記も退けた表記 \(keyRejected) (\(percent(keyRejected, keyTotal)))  うち前の文節も同じ \(keyPrevious) (\(percent(keyPrevious, keyTotal)))")
+        }
+        if !margins.isEmpty {
+            let sorted = margins.sorted()
+            let strong = sorted.filter { $0 < strongRejectionMargin }.count
+            emit(String(format: "直したときの点差(選んだ表記 − 退けた表記．%d 件，求められず %d 件): 中央値 %.2f  小さい側の 10%% %.2f  大きい側の 10%% %.2f  %.1f 未満 %d 件 (%@)",
+                         sorted.count, fixesWithoutMargin, sorted[sorted.count / 2], sorted[sorted.count / 10], sorted[min(sorted.count - 1, sorted.count * 9 / 10)],
+                         strongRejectionMargin, strong, percent(strong, sorted.count)))
+            for bucket in collateralByMargin.keys.sorted() {
+                guard let tally = collateralByMargin[bucket] else { continue }
+                emit("  点差 \(bucket): 直った \(tally.repaired) / \(tally.wrongBefore) (\(percent(tally.repaired, tally.wrongBefore)))"
+                      + "  巻き添え \(tally.broken) / \(tally.rightBefore) (\(percent(tally.broken, tally.rightBefore)))")
+            }
+        }
+    }
+
+    private static func percent(_ count: Int, _ total: Int) -> String {
+        total > 0 ? String(format: "%.1f%%", Double(count) / Double(total) * 100) : "—"
+    }
+
+    private static func marginBucket(_ margin: Double?) -> String {
+        guard let margin else { return "なし" }
+        return margin < strongRejectionMargin ? "\(strongRejectionMargin) 未満" : margin < 0 ? "\(strongRejectionMargin) から 0" : "0 以上"
+    }
+
+    /// アプリと同じ候補(SupplementedConverter．既定の設定)で読み全体を変換した第 1 候補．文ごとに新しいセッションで求める
+    private static func convert(_ reading: String, engine: AzooKeyConverterEngine, fusion: Bool) -> Conversion {
+        let base = engine.makeSession()
+        let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }))
+        defer { session.endComposition() }
+        if fusion { base.prepareFusion(for: reading) }
+        guard let first = session.candidates(for: reading).first(where: { $0.readingCount == reading.count }) else {
+            return Conversion(text: reading, clauses: nil)
+        }
+        let clauses = ClauseSplitter.clauses(of: first.words)
+        guard clauses.map(\.text).joined() == first.text, clauses.reduce(0, { $0 + $1.readingCount }) == reading.count else {
+            return Conversion(text: first.text, clauses: nil)
+        }
+        var position = 0
+        return Conversion(text: first.text, clauses: clauses.map { clause in
+            defer { position += clause.readingCount }
+            return (String(reading.dropFirst(position).prefix(clause.readingCount)), clause.text)
+        })
+    }
+
+    /// teach の文を打ち，Space で変換し，正解になるまで直して Enter で確定する
+    private static func teach(_ item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine, lexicon: WordListLexicon,
+                              emoji: any EmojiLooking) -> Teaching {
+        guard let keys = OperationEvaluation.typingKeys(for: item.reading) else { return .skipped }
+        let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: DefaultSettings.settings.candidatePresentation,
+                                                leftContext: nil, reranking: true, emoji: emoji, adjust: { _ in })
+        for key in keys { driver.press(key) }
+        guard driver.text == item.reading else { return .skipped }
+        driver.press(KeyEvent(.space))
+        let shown = driver.segments.map(\.text)
+        let wasRight = item.focus.map(shown.joined().contains) ?? item.expected.contains(shown.joined())
+        let reached = OperationEvaluation.reach(driver, expected: item.expected) != nil
+        if !reached, !wasRight {
+            // 直せなかった文は確定しない
+            driver.press(KeyEvent(.escape))
+            driver.press(KeyEvent(.escape))
+            return .unreachable
+        }
+        let chosen = driver.segments.map(\.text)
+        driver.press(KeyEvent(.enter))
+        guard !wasRight else { return .confirmed }
+        return .fixed(fixes(shown: shown, chosen: chosen, item: item, baseline: baseline, engine: engine))
+    }
+
+    /// 直す前と後の文節を比べ，表記が変わった文節(見る語に掛かるものだけ)を取り出す．文節の切り方が変わったとき，
+    /// 学習なしの第 1 候補の文節と Space の直後の文節が違うときは，読みが分からないので空
+    private static func fixes(shown: [String], chosen: [String], item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine) -> [Fix] {
+        guard shown.count == chosen.count, let clauses = baseline?.clauses, clauses.map(\.text) == shown else { return [] }
+        let scorer = engine.makeSession()
+        defer { scorer.endComposition() }
+        var start = 0
+        var result: [Fix] = []
+        for index in chosen.indices {
+            let range = start..<(start + chosen[index].count)
+            start = range.upperBound
+            guard shown[index] != chosen[index], item.focusRange.map({ $0.overlaps(range) }) ?? true else { continue }
+            let scores = scorer.scores(of: [chosen[index], shown[index]], reading: clauses[index].reading,
+                                       before: chosen.prefix(index).joined(), after: chosen.dropFirst(index + 1).joined())
+            let margin: Double? = if let picked = scores[0], let rejected = scores[1] { picked - rejected } else { nil }
+            result.append(Fix(reading: clauses[index].reading, rejected: shown[index], chosen: chosen[index],
+                              previous: index == 0 ? nil : chosen[index - 1], margin: margin))
+        }
+        return result
+    }
+}
