@@ -169,7 +169,10 @@ final class ReadingCorrector {
             return
         }
         let base = { region.prefix ?? makeComposition() }
-        switch decision {
+        // 「nn」のあとの母音を な行に読み替えた読みのほうが，訂正の読みよりもっともらしいときは，訂正を使わずに読み替えを示す
+        // (gomennasai を「ごめんさい」に直さず，「ごめんなさい」を示す)
+        let chosen = prefersNasalRereading(over: decision, in: region) ? nil : decision
+        switch chosen {
         // 綴りを直して確定させた英単語があるときは，それより大きく変える日本語の直しで英単語を消さない(jvascriptdekaku を 以下せっかく にしない)
         case .apply(let correction) where typed.correctedWordKeyEdits.map { winsOverEnglish(correction, in: region, englishKeyEdits: $0) } ?? true:
             guard let corrected = compose(correction.keys, onto: base),
@@ -190,9 +193,17 @@ final class ReadingCorrector {
         }
         // 打ち間違いとして直すものも示すものも無いときは，「nn」のあとの母音を な行に読み替えた読みを示す(konnichiha → こんにちは)．
         // 言語モデルを使わずに求めるので，Zenzai が無くても出る．自動では直さない(「nn」は必ず「ん」)
-        if decision == nil, suggestion == nil, applied == nil {
+        if chosen == nil, suggestion == nil, applied == nil {
             suggestNasalRereading(for: typed, final: final, makeComposition: makeComposition)
         }
+    }
+
+    /// 打ち間違いの訂正(decision)より，な行への読み替えを示すほうがよいか．読み替えが「もしかして」の境目に届き，
+    /// 読み替えた読みの変換のもっともらしさが，訂正の読みより高いときだけ．「もしかして」を出さない設定では訂正のままにする
+    private func prefersNasalRereading(over decision: ReadingCorrectionRule.Decision?, in region: Region) -> Bool {
+        guard let correction = decision?.correction, settings.current.showsSuggestions, let reread = nasalRereading(keys: region.keys),
+            reread.gain >= DefaultSettings.nasalRereadingSuggestionGain, correction.keys != reread.keys else { return false }
+        return converter.plausibility(of: reread.reading) > converter.plausibility(of: KanaWidth.hiragana(from: correction.reading))
     }
 
     /// な行に読み替えた読みが「もしかして」の境目に届けば，示す

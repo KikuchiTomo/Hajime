@@ -160,6 +160,31 @@ struct NasalSuggestionScenarioTests {
         #expect(harness.marked.text == "donna")
     }
 
+    @Test("言語モデルの訂正より読み替えた読みのほうがもっともらしければ，訂正で直さずに読み替えを示す．訂正のほうがもっともらしければ訂正で直す")
+    func prefersRereadingOverLessPlausibleCorrection() {
+        let fake = converter()
+        fake.table["こんちは"] = [("紺地は", nil)]
+        fake.scores["こんちは"] = -18
+        // 言語モデルは「i」を余分な 1 打とみなして直そうとする
+        fake.corrections["konnichiha"] = [
+            ReadingCorrection(keys: "konchiha", reading: "コンチハ", score: 40, cost: 1),
+            ReadingCorrection(keys: "konnichiha", reading: "コンイチハ", score: -9, cost: 0),
+        ]
+        let harness = Harness(converter: fake)
+        harness.type("konnichiha")
+        harness.settle()
+        #expect(harness.marked.text == "今イチは")
+        #expect(harness.note?.contains("もしかして") == true)
+        harness.press(.tab)
+        #expect(harness.marked.text == "こんにちは")
+        // 訂正の読みのほうがもっともらしいときは，今までどおり訂正で直す
+        fake.scores["こんちは"] = -5
+        let corrected = Harness(converter: fake)
+        corrected.type("konnichiha")
+        corrected.settle()
+        #expect(corrected.marked.text == "紺地は")
+    }
+
     @Test("短い語(minna)も見直す．読み替えるところの無い短い語は，今までどおり見直さない")
     func shortWords() {
         let harness = Harness(converter: converter())
