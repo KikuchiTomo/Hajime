@@ -30,6 +30,39 @@ struct KeyEditSearchTests {
         #expect(KeyEditSearch.nasalVariants(of: Array("hannnei")).isEmpty)
     }
 
+    @Test("「nn」のあとの母音を「ん+な行」や「な行」に読み替える直しを見分ける．n 1 つを補う直しや，ほかの所の直しは当たらない")
+    func rereadsNasal() {
+        #expect(KeyEditSearch.rereadsNasal(typed: "kannei", corrected: "kannnei"))
+        #expect(KeyEditSearch.rereadsNasal(typed: "minnanoiken", corrected: "minanoiken"))
+        #expect(KeyEditSearch.rereadsNasal(typed: "honnoyondekudasai", corrected: "honwoyondekudasai") == false)
+        #expect(KeyEditSearch.rereadsNasal(typed: "kannji", corrected: "kanji") == false)
+        #expect(KeyEditSearch.rereadsNasal(typed: "honnya", corrected: "honnnya"))
+        #expect(KeyEditSearch.rereadsNasal(typed: "konnichuha", corrected: "konnnichiha"))
+        #expect(KeyEditSearch.rereadsNasal(typed: "konichiha", corrected: "konnnichiha") == false)
+        #expect(KeyEditSearch.rereadsNasal(typed: "kannei", corrected: "kanei"))
+        #expect(KeyEditSearch.rereadsNasal(typed: "hannei", corrected: "hannou") == false)
+        #expect(KeyEditSearch.rereadsNasal(typed: "konnnitiwa", corrected: "konnnitiha") == false)
+    }
+
+    @Test("「ん+な行」に読み替える候補は，直す基準を超えていても示すだけにする．示さない設定なら何もしない")
+    func nasalRereadingIsNeverApplied() {
+        let typed = ReadingCorrection(keys: "kannei", reading: "カンエイ", score: -9, cost: 0)
+        let reread = ReadingCorrection(keys: "kannnei", reading: "カンネイ", score: 40, cost: 1)
+        let rule = ReadingCorrectionRule(level: .standard)
+        #expect(rule.decision(among: [reread, typed], reading: "かんえい") == .suggest(reread))
+        #expect(rule.correction(among: [reread, typed], reading: "かんえい") == nil)
+        #expect(ReadingCorrectionRule(level: .standard, suggests: false).decision(among: [reread, typed], reading: "かんえい") == nil)
+        // 打ったままの並びが候補に無くても，打ったキーを渡せば同じ
+        #expect(rule.decision(among: [reread], reading: "かんえい", typedKeys: "kannei") != .apply(reread))
+        // 「な行」に読み替える候補(みんあ → みな)も同じ
+        let typedAll = ReadingCorrection(keys: "minna", reading: "ミンア", score: -9, cost: 0)
+        let dropped = ReadingCorrection(keys: "mina", reading: "ミナ", score: 40, cost: 1)
+        #expect(rule.decision(among: [dropped, typedAll], reading: "みんあ") == .suggest(dropped))
+        // 読み替えでない直しは，これまでどおり直す
+        let other = ReadingCorrection(keys: "kansei", reading: "カンセイ", score: 40, cost: 1)
+        #expect(rule.decision(among: [other, typed], reading: "かんえい") == .apply(other))
+    }
+
     @Test("余分な 1 打は，前のキーか次のキーの隣を一緒に押したものなら手間を小さくする")
     func neighborInsertion() {
         let costs = KeyEditSearch.Costs()

@@ -22,14 +22,9 @@ public struct Composition: Sendable, Equatable {
     /// 打ったとおりの綴りで確定させた英単語(「demo」「git」)．英単語にしたあとも，打ったキーをローマ字として読んだ日本語の候補を
     /// 選べるようにするため(「demo」→ でも，「met」+「やく」→ めちゃく)．綴りを直した英単語(「pthon」→「python」)は入れない
     private var frozenWords: [FrozenWord] = []
-    /// 「nn」のあとの母音の位置．語によって「ん+あ行」(hannei → はんえい)か「ん+な行」(onna → おんな)かが
-    /// 変わるので，どちらの読みにも切り替えられるようにしておく．どちらにするかは変換の点数で決める(NasalReadingResolver)
-    public private(set) var nasalAmbiguities: [NasalAmbiguity] = []
     /// 綴りを直して確定させた英単語(「pthon」→「python」)のうち，キーを最も多く変えた数．無ければ nil．
     /// 日本語の打ち間違いの見直しは，これより多くキーを変える直しで英単語を消さない
     public private(set) var correctedWordKeyEdits: Int?
-    /// 直前に「nn」を「ん」にした位置．次にかなになった文字が母音なら，そこを nasalAmbiguities に加える
-    private var nasalWatchIndex: Int?
     /// 最後のキーで，前の打ちかけのローマ字が綴りにならずにかなや英字になった分(「s」+「k」の s，「t」+「t」の っ)．
     /// そのキーを消したら，打ちかけに戻す
     private var resolvedByLastKey: Reopenable?
@@ -45,36 +40,6 @@ public struct Composition: Sendable, Equatable {
     /// 打ちかけの頭のうち，打ったキーに無い文字の数．表の行の「次の入力」が，その行の入力の末尾と違うときに入る
     /// (表だけで決める表でだけ使う)．これがあるあいだは，打ちかけの文字数から打ったキーの位置を求められない
     private var syntheticPendingCount = 0
-
-    /// 「nn」のあとの母音 1 つぶん．kanaIndex は読みの中の位置
-    public struct NasalAmbiguity: Sendable, Equatable {
-        public var kanaIndex: Int
-        /// 「ん+あ行」の形(「え」)と「ん+な行」の形(「ね」)
-        public var vowelForm: String
-        public var naRowForm: String
-        public var usesNaRow: Bool
-        /// 前に読みを比べたとき，母音のあとに何文字あったか．比べ直すかどうかを決めるのに使う
-        /// 前に比べたときの，母音のあとの文字．同じなら比べ直さない．数ではなく文字で覚えるのは，打ちかけのローマ字(「ふんにk」)が
-        /// かなになったとき(「ふんにき」)に数が変わらず，比べ直さなくなるため(hunniki → 糞に来)
-        public var evaluatedFollowingText: String?
-
-        public var currentForm: String { usesNaRow ? naRowForm : vowelForm }
-        /// 読みの中で，この母音のあとに続く文字数
-        public func followingCount(in reading: String) -> Int {
-            reading.count - kanaIndex - currentForm.count
-        }
-
-        /// 読みの中で，この母音のあとに続く文字
-        public func followingText(in reading: String) -> String {
-            String(reading.dropFirst(kanaIndex + currentForm.count))
-        }
-    }
-
-    /// あ行・や行の文字と，前に「n」を足したときの文字
-    private static let naRowForms: [(vowel: String, naRow: String)] = [
-        ("あ", "な"), ("い", "に"), ("う", "ぬ"), ("え", "ね"), ("お", "の"),
-        ("や", "にゃ"), ("ゆ", "にゅ"), ("よ", "にょ"),
-    ]
 
     /// 確定させた英単語 1 つ．kanaStart は読みの中で英単語が始まる位置，rawStart は打ったキーの中で英単語が始まる位置．
     /// romajiReading は英単語のキーだけをローマ字として読んだかな．綴りの途中で終わる英単語(「met」+「yaku」の met)は読めないので nil
@@ -221,26 +186,22 @@ public struct Composition: Sendable, Equatable {
         }
         rawKeys?.append(character)
         let lowered = Character(character.lowercased())
-        // 「nn」は必ず「ん」にする．次の文字と組ませない．
-        // 「hunniki」は「ふんいき」，「konnnitiha」は「こんにちは」になり，「おんな」は「onnna」と打つ．
-        // 多くの日本語入力と同じ決まりで，打つ人の指の癖に合わせるため
+        // 「nn」は必ず「ん」にする．次の文字と組ませない(標準のローマ字の決まり)．
+        // 「kannei」は「かんえい」，「honnya」は「ほんや」，「konnnitiha」は「こんにちは」になり，「おんな」は「onnna」と打つ．
+        // 前後の文から「ん+な行」に読み替えることはしない．その読みは打ち間違いの見直しが示すだけにする(ReadingCorrectionRule)
         if pending == "n" && lowered == "n" {
             kana.append("ん")
             pending = ""
-            nasalWatchIndex = kana.count
             resolvedByLastKey = nil
             recordBoundary()
             return
         }
-        let watch = nasalWatchIndex
-        nasalWatchIndex = nil
         pending.append(lowered)
         let keys = pending
         let kanaCount = kana.count
         resolvePending()
         resolvedByLastKey = !pending.isEmpty && kana.count > kanaCount
             ? Reopenable(kana: String(kana.dropFirst(kanaCount)), keys: String(keys.dropLast(pending.count))) : nil
-        if let watch { noteNasalAmbiguity(at: watch) }
         mergeSymbolSequence()
         if pending.isEmpty { recordBoundary() }
     }
@@ -252,55 +213,9 @@ public struct Composition: Sendable, Equatable {
         kana.append(match.symbol)
         // まとめた記号の途中を指す記録は使えないので外す
         boundaries = boundaries.filter { $0.kanaCount <= kana.count }
-        nasalAmbiguities = nasalAmbiguities.filter { $0.kanaIndex + $0.currentForm.count <= kana.count }
         frozenKanaEnd = min(frozenKanaEnd, kana.count)
         englishKanaEnd = min(englishKanaEnd, kana.count)
         frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
-    }
-
-    /// 「nn」の直後にかなになった文字が母音(や行を含む)なら，両方の読みを持てるように記録する
-    private mutating func noteNasalAmbiguity(at index: Int) {
-        let characters = Array(kana)
-        guard characters.count > index else {
-            // 「nny」の「y」のように，まだかなになっていない．次のキーまで見張る
-            if !pending.isEmpty { nasalWatchIndex = index }
-            return
-        }
-        let following = String(characters[index...])
-        guard let form = Self.naRowForms.first(where: { following.hasPrefix($0.vowel) }) else { return }
-        nasalAmbiguities.append(NasalAmbiguity(kanaIndex: index, vowelForm: form.vowel, naRowForm: form.naRow, usesNaRow: false, evaluatedFollowingText: nil))
-    }
-
-    /// 読みを比べたことを記録する
-    public mutating func markNasalEvaluated(at position: Int, followingText: String) {
-        guard nasalAmbiguities.indices.contains(position) else { return }
-        nasalAmbiguities[position].evaluatedFollowingText = followingText
-    }
-
-    /// 「nn」のあとの母音を「ん+あ行」と「ん+な行」のどちらで読むかを切り替える
-    public mutating func setNasalReading(at position: Int, usesNaRow: Bool) {
-        guard nasalAmbiguities.indices.contains(position), nasalAmbiguities[position].usesNaRow != usesNaRow else { return }
-        let ambiguity = nasalAmbiguities[position]
-        let old = ambiguity.currentForm
-        nasalAmbiguities[position].usesNaRow = usesNaRow
-        let new = nasalAmbiguities[position].currentForm
-        var characters = Array(kana)
-        characters.replaceSubrange(ambiguity.kanaIndex..<(ambiguity.kanaIndex + old.count), with: Array(new))
-        kana = String(characters)
-        // 文字数が変わる(「や」→「にゃ」)ときは，後ろの位置をずらす
-        let delta = new.count - old.count
-        guard delta != 0 else { return }
-        for i in nasalAmbiguities.indices where nasalAmbiguities[i].kanaIndex > ambiguity.kanaIndex {
-            nasalAmbiguities[i].kanaIndex += delta
-        }
-        for i in boundaries.indices where boundaries[i].kanaCount > ambiguity.kanaIndex {
-            boundaries[i].kanaCount += delta
-        }
-        if frozenKanaEnd > ambiguity.kanaIndex { frozenKanaEnd += delta }
-        for i in frozenWords.indices where frozenWords[i].kanaStart > ambiguity.kanaIndex {
-            frozenWords[i].kanaStart += delta
-        }
-        if englishKanaEnd > ambiguity.kanaIndex { englishKanaEnd += delta }
     }
 
     /// 読みのうち，英単語として確定させた部分の終わり(ここより後ろが，これから英単語を探す部分)
@@ -394,8 +309,6 @@ public struct Composition: Sendable, Equatable {
         kana = String(kana.prefix(kanaStart)) + word
         pending = ""
         rawKeys = prefixKeys + keys
-        nasalAmbiguities = nasalAmbiguities.filter { $0.kanaIndex < kanaStart }
-        nasalWatchIndex = nil
         resolvedByLastKey = nil
         frozenKanaEnd = kana.count
         frozenWords = frozenWords.filter { $0.kanaEnd <= kanaStart }
@@ -424,23 +337,11 @@ public struct Composition: Sendable, Equatable {
         return boundaries.last { $0.kanaCount == englishKanaEnd }
     }
 
-    /// 打ったキーのうち rawStart より後ろを，今の読みになるように綴り直した並び．
-    /// 「nn」のあとをな行で読んでいるところ(「honno」→「ほんの」)は n を 1 つ足す(「honnno」)．
-    /// 打ち間違いの訂正は，キーの並びを表の読み(「nn」のあとはあ行)で読んで打ったままの読みと比べるので，読みをそろえるのに使う．
-    /// キーと読みの対応が外れていたら nil
-    public func spelledKeys(from rawStart: Int) -> String? {
-        // 表だけで決める表では，打ったキーを標準の綴りとして読み直せない(綴りが標準と違ってよい)ので，綴り直さない．
-        // 打ち間違いの見直し(ReadingCorrector)は，これが nil のときは見直さない
-        guard table.resolution == .legacy else { return nil }
-        guard let rawKeys else { return nil }
-        var keys = Array(rawKeys)
-        for ambiguity in nasalAmbiguities.reversed() where ambiguity.usesNaRow {
-            // 「nn」を「ん」にしたときに，その位置(母音の前)で区切りを記録している
-            guard let boundary = boundaries.first(where: { $0.kanaCount == ambiguity.kanaIndex }), boundary.rawCount <= keys.count else { return nil }
-            guard boundary.rawCount > rawStart else { continue }
-            keys.insert("n", at: boundary.rawCount)
-        }
-        return String(keys.dropFirst(rawStart))
+    /// 打ったキーのうち rawStart より後ろ．打ち間違いの見直し(ReadingCorrector)が，標準の綴りのキーとして読み直すのに使う．
+    /// 表だけで決める表では，打ったキーを標準の綴りとして読み直せない(綴りが標準と違ってよい)ので nil．このときは見直さない
+    public func standardKeys(from rawStart: Int) -> String? {
+        guard table.resolution == .legacy, let rawKeys else { return nil }
+        return String(rawKeys.dropFirst(rawStart))
     }
 
     /// 区切り(boundary)より後ろを捨てた読み．捨てた部分を打ち直す(打ち間違いを直したキーで入れ直す)ときに使う
@@ -450,8 +351,6 @@ public struct Composition: Sendable, Equatable {
         copy.pending = ""
         copy.rawKeys = rawKeys.map { String($0.prefix(boundary.rawCount)) }
         copy.boundaries = boundaries.filter { $0.rawCount <= boundary.rawCount && $0.kanaCount <= boundary.kanaCount }
-        copy.nasalAmbiguities = nasalAmbiguities.filter { $0.kanaIndex + $0.currentForm.count <= boundary.kanaCount }
-        copy.nasalWatchIndex = nil
         copy.resolvedByLastKey = nil
         // 確定させた英単語の途中で切ったら，英単語は残らない
         if boundary.kanaCount < frozenKanaEnd { copy.correctedWordKeyEdits = nil }
@@ -473,7 +372,6 @@ public struct Composition: Sendable, Equatable {
     /// ローマ字にせずそのまま足す文字(大文字の英字・数字・記号)．組み立て中のローマ字は先に確定させる
     public mutating func insertLiteral(_ text: String, rawKey: Character? = nil) {
         flushPending()
-        nasalWatchIndex = nil
         resolvedByLastKey = nil
         kana.append(text)
         if text.contains(where: Self.isAlphanumeric) { englishKanaEnd = kana.count }
@@ -507,7 +405,6 @@ public struct Composition: Sendable, Equatable {
     /// かな入力のかなを足す(R-05)．濁点・半濁点は前のかなと合わせる．打ったキーはローマ字ではないので覚えない
     public mutating func insertKana(_ text: String) {
         flushPending()
-        nasalWatchIndex = nil
         resolvedByLastKey = nil
         rawKeys = nil
         if text.count == 1, let mark = text.first, let last = kana.last, let combined = KanaLayout.combine(last, with: mark) {
@@ -520,7 +417,6 @@ public struct Composition: Sendable, Equatable {
 
     public mutating func deleteBackward() {
         rawKeys = nil
-        nasalWatchIndex = nil
         let resolved = resolvedByLastKey
         resolvedByLastKey = nil
         if !pending.isEmpty, let resolved, resolved.restoresPending, kana.hasSuffix(resolved.kana) {
@@ -539,9 +435,6 @@ public struct Composition: Sendable, Equatable {
         }
         if pending.isEmpty { reopenTrailingLetters() }
         frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
-        // 消した文字にかかっていた「nn」の読みの記録は外す．残った分は，あとの文字が変わったので比べ直す
-        nasalAmbiguities = nasalAmbiguities.filter { $0.kanaIndex + $0.currentForm.count <= kana.count }
-        for i in nasalAmbiguities.indices { nasalAmbiguities[i].evaluatedFollowingText = nil }
         if isEmpty {
             containsInvalidRomaji = false
             rawKeys = ""
@@ -568,17 +461,10 @@ public struct Composition: Sendable, Equatable {
                 shifted.kanaStart -= readingCount
                 return shifted
             }
-            nasalAmbiguities = nasalAmbiguities.compactMap { ambiguity in
-                guard ambiguity.kanaIndex >= readingCount else { return nil }
-                var shifted = ambiguity
-                shifted.kanaIndex -= readingCount
-                return shifted
-            }
         } else {
             // 末尾の「ん」まで確定した場合は，ローマ字の残りも消える
             kana = ""
             pending = ""
-            nasalAmbiguities = []
             frozenWords = []
         }
         rawKeys = nil
@@ -627,8 +513,6 @@ public struct Composition: Sendable, Equatable {
     private mutating func insertRomajiByTable(_ character: Character) {
         rawKeys?.append(character)
         let lowered = Character(character.lowercased())
-        // 「nn」のあとの母音の読み分け(nasalAmbiguities)は標準の綴りを前提にするので，記録しない
-        nasalWatchIndex = nil
         if pending.isEmpty { syntheticPendingCount = 0 }
         let before = pending
         pending.append(lowered)
@@ -736,7 +620,6 @@ public struct Composition: Sendable, Equatable {
     public static func == (lhs: Composition, rhs: Composition) -> Bool {
         lhs.kana == rhs.kana && lhs.pending == rhs.pending && lhs.rawKeys == rhs.rawKeys
             && lhs.containsInvalidRomaji == rhs.containsInvalidRomaji && lhs.boundaries == rhs.boundaries
-            && lhs.nasalAmbiguities == rhs.nasalAmbiguities
     }
 }
 
@@ -749,10 +632,5 @@ extension Composition: CustomStringConvertible, CustomDebugStringConvertible {
 extension Composition.Tail: CustomStringConvertible, CustomDebugStringConvertible {
     // 打ったキーは入力内容なので，ログには長さと位置だけを出す
     public var description: String { "Tail(keysLength: \(keys.count), rawStart: \(rawStart), kanaStart: \(kanaStart))" }
-    public var debugDescription: String { description }
-}
-
-extension Composition.NasalAmbiguity: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "NasalAmbiguity(kanaIndex: \(kanaIndex), usesNaRow: \(usesNaRow))" }
     public var debugDescription: String { description }
 }

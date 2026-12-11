@@ -856,52 +856,108 @@ struct InputSessionScenarioTests {
         #expect(converter.leftContext == "AAA")
     }
 
-    @Test("nn のあとの母音は，変換の点数が高い読みを選ぶ(onna → 女，hannei → 反映)")
-    func nasalReading() {
+    /// 「ん+な行」の読みのほうが点数の高い語を持つ変換器．「nn」のあとの母音を読み替えないことを確かめるのに使う
+    private func nasalConverter() -> FakeConverter {
         let converter = FakeConverter([
-            "おんな": [("女", nil)], "おんあ": [("温亜", nil)],
-            "はんえい": [("反映", nil)], "はんねい": [("反寧", nil)],
-        ])
-        converter.scores = ["おんな": -10, "おんあ": -30, "はんえい": -12, "はんねい": -25]
-        let harness = Harness(converter: converter)
-        harness.type("onna")
-        #expect(harness.marked.text == "女")
-        harness.press(.enter)
-        harness.type("hannei")
-        #expect(harness.marked.text == "反映")
-    }
-
-    /// 母音のあと 3 文字まででは な行(更新の願い)が勝ち，「します」まで見ると あ行(更新お願いします)が勝つ読みの点数
-    private func requestConverter() -> FakeConverter {
-        let converter = FakeConverter([
+            "かんえい": [("寛永", nil)], "かんねい": [("甘寧", nil)],
+            "きんえん": [("禁煙", nil)], "きんねん": [("近年", nil)],
+            "しんあい": [("親愛", nil)], "しんない": [("身内", nil)],
+            "おんあ": [("温亜", nil)], "おんな": [("女", nil)],
+            "ほんや": [("本屋", nil)], "ほんにゃ": [("本にゃ", nil)],
             "こうしんおねがいします": [("更新お願いします", nil)], "こうしんのねがいします": [("更新の願いします", nil)],
         ])
         converter.scores = [
-            "うしんお": -26, "うしんの": -19, "うしんおね": -37, "うしんのね": -29, "うしんおねが": -36, "うしんのねが": -33,
-            "うしんおねがい": -29, "うしんのねがい": -28, "こうしんおねがいします": -28, "こうしんのねがいします": -39,
+            "かんえい": -30, "かんねい": -10, "きんえん": -30, "きんねん": -10, "しんあい": -30, "しんない": -10,
+            "おんあ": -30, "おんな": -10, "ほんや": -30, "ほんにゃ": -10,
+            "こうしんおねがいします": -39, "こうしんのねがいします": -28,
         ]
         return converter
     }
 
-    @Test("nn のあとの母音は，打鍵が止まったときに前後を広く見て選び直す(kousinnonegaisimasu → 更新お願いします)")
-    func nasalReadingResolvedWhenSettled() {
-        let harness = Harness(converter: requestConverter())
-        harness.type("kousinnonegaisimasu")
-        // 打っているあいだは母音のあとの 3 文字までで決める
-        #expect(harness.marked.text == "更新の願いします")
-        harness.settle()
-        #expect(harness.marked.text == "更新お願いします")
-        harness.press(.enter)
-        #expect(harness.committed == "更新お願いします")
+    @Test("nn は必ず ん．あとの母音は母音のまま読み，ライブ変換・止まったときの表示・Space の 1 番目・Enter の確定が同じ読みになる", arguments: [
+        ("kannei", "かんえい", "寛永"), ("kinnenn", "きんえん", "禁煙"), ("sinnai", "しんあい", "親愛"), ("onna", "おんあ", "温亜"),
+        ("honnya", "ほんや", "本屋"), ("kousinnonegaisimasu", "こうしんおねがいします", "更新お願いします"),
+        ("kannnei", "かんねい", "甘寧"), ("kinnnenn", "きんねん", "近年"), ("onnna", "おんな", "女"),
+    ])
+    func doubleNIsNasalThroughout(keys: String, reading: String, expected: String) {
+        // 打っている途中から
+        let live = Harness(converter: nasalConverter())
+        live.type(keys)
+        #expect(live.marked.text == expected)
+        live.press(.enter)
+        #expect(live.committed == expected)
+        // 打鍵が止まって見直したあとも
+        let settled = Harness(converter: nasalConverter())
+        settled.type(keys)
+        settled.settle()
+        #expect(settled.marked.text == expected)
+        // Space の 1 番目も．Esc で読みに戻しても，打ったとおりの読み
+        settled.press(.space)
+        #expect(settled.marked.text == expected)
+        settled.press(.escape)
+        #expect(settled.marked.text == reading)
+        settled.press(.space)
+        settled.press(.enter)
+        #expect(settled.committed == expected)
+        let list = Harness(converter: nasalConverter(), settings: .listPresentation)
+        list.type(keys)
+        list.press(.space)
+        #expect(list.panel?.entries.first?.text == expected)
+        list.press(.enter)
+        #expect(list.committed == expected)
     }
 
-    @Test("nn のあとの母音は，打鍵が止まる前に確定・変換しても，前後を広く見て選び直す", arguments: [KeyEvent.Key.enter, .space])
-    func nasalReadingResolvedBeforeCommit(key: KeyEvent.Key) {
-        let harness = Harness(converter: requestConverter())
-        harness.type("kousinnonegaisimasu")
-        harness.press(key)
-        if key == .space { harness.press(.enter) }
-        #expect(harness.committed == "更新お願いします")
+    @Test("Space のあと Esc で戻って続けて打っても，前の nn の読みは変わらない")
+    func doubleNStaysAfterEscape() {
+        let converter = nasalConverter()
+        converter.table["かんえいの"] = [("寛永の", nil)]
+        converter.scores["かんねいの"] = -5
+        let harness = Harness(converter: converter)
+        harness.type("kannei")
+        harness.press(.space)
+        harness.press(.escape)
+        harness.type("no")
+        #expect(harness.marked.text == "寛永の")
+        harness.press(.enter)
+        #expect(harness.committed == "寛永の")
+    }
+
+    @Test("R-02: 「ん+な行」に読み替える訂正は，どれほどもっともらしくても自動では直さない．「もしかして」と示し，選べばその読みになる")
+    func nasalRereadingIsOnlySuggested() {
+        let converter = nasalConverter()
+        converter.corrections["kannei"] = [
+            ReadingCorrection(keys: "kannnei", reading: "カンネイ", score: 40, cost: 1),
+            ReadingCorrection(keys: "kannei", reading: "カンエイ", score: -9, cost: 0),
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("kannei")
+        harness.settle()
+        #expect(harness.marked.text == "寛永")
+        #expect(harness.note?.contains("もしかして") == true)
+        // Space の 1 番目は打ったとおりの読み．読み替えた候補は 2 番目に「修正」の印付きで出る
+        harness.press(.space)
+        let column = harness.lattice?.columns.first(where: \.isFocused)
+        #expect(column?.text == "寛永")
+        #expect(column?.alternatives.prefix(2) == ["寛永", "甘寧"])
+        #expect(column?.alternativeNotes.prefix(2) == [nil, "修正"])
+        harness.press(.enter)
+        #expect(harness.committed == "寛永")
+        // Tab で選んだときだけ読み替える．Esc で打ったとおりに戻せる
+        let accepted = Harness(converter: converter)
+        accepted.type("kannei")
+        accepted.settle()
+        accepted.press(.tab)
+        #expect(accepted.marked.text == "甘寧")
+        accepted.press(.escape)
+        #expect(accepted.marked.text == "寛永")
+        // 「もしかして」を出さない設定では，何も出さない
+        var quiet = DefaultSettings.settings
+        quiet.showsSuggestions = false
+        let silent = Harness(converter: converter, settings: quiet)
+        silent.type("kannei")
+        silent.settle()
+        #expect(silent.marked.text == "寛永")
+        #expect(silent.note == nil)
     }
 
     @Test("Escape で組み立て中の文字を消す")
@@ -1623,9 +1679,7 @@ struct ReadingCorrectionScenarioTests {
         struct Service: TypoCorrecting {
             func corrections(forKeys keys: [String], leftContext: String?) async -> [String: [ReadingCorrection]] { [:] }
         }
-        let converter = FakeConverter(["ほんのよんでください": [("本の読んでください", nil)]])
-        // 打っているあいだ(母音のあと 3 文字まで)も，「nn」のあとを な行 で読む
-        converter.scores = ["ほんのよんで": 0]
+        let converter = FakeConverter(["ほんおよんでください": [("本お読んでください", nil)]])
         let session = InputSession(converter: converter, lexicon: FakeLexicon(), settings: FakeSettings(), typoService: Service())
         for key in "honnoyondekudasai" { _ = session.handle(KeyEvent(.character(key)), context: InputContext()) }
         #expect(session.correctionRequest == nil)

@@ -39,7 +39,7 @@ final class ReadingCorrector {
         self.usesProvidedCorrections = usesProvidedCorrections
     }
 
-    /// 見直しに要るのに，まだ求めていないキーの並び(読みに合わせて綴り直したキー・打ったままのキー・重なりを 1 回にした並び)．要らなければ nil
+    /// 見直しに要るのに，まだ求めていないキーの並び(打ったままのキー・重なりを 1 回にした並び)．要らなければ nil
     /// final は打ち終えたとき(Space で変換する)．かなになり切っていない末尾のローマ字(「…ましょうak」の k)も見直す
     func pendingKeys(for composition: Composition, final: Bool = false) -> [String]? {
         guard usesProvidedCorrections, let region = reviewableRegion(of: typedComposition(from: composition) ?? composition, final: final) else { return nil }
@@ -59,10 +59,8 @@ final class ReadingCorrector {
     private struct Region {
         /// 見直さない前の部分(英単語まで)．直したキーはこれに続けて入れ直す
         var prefix: Composition?
-        /// 見直すキー(読みに合わせて綴り直した並び)
+        /// 見直すキー(打ったまま)
         var keys: String
-        /// 打ったままのキー．直さない語句(設定)は打ったとおりの綴りでも比べる
-        var typedKeys: String
         /// 見直すキーの読み
         var reading: String
     }
@@ -74,27 +72,22 @@ final class ReadingCorrector {
         guard let all = typed.rawKeys, let boundary = typed.boundaryAfterEnglish,
             final || typed.isSettled,
             !(dismissedKeys.map(all.hasPrefix) ?? false) else { return nil }
-        // 「nn」のあとをな行で読んだところは綴り直す．訂正は打ったままの読みと比べるので，読みがそろっていないと直せない．
-        // 表だけで決めるローマ字の表(RomajiTable.Resolution.tableDriven)では綴り直せず nil になるので，見直さない
+        // 表だけで決めるローマ字の表(RomajiTable.Resolution.tableDriven)では nil になるので，見直さない
         // (訂正は標準の綴りでキーを読むので，標準と違う綴りの表では打ったままの読みと比べられない)
-        guard let keys = typed.spelledKeys(from: boundary.rawCount) else { return nil }
+        guard let keys = typed.standardKeys(from: boundary.rawCount) else { return nil }
         // 読みはキーから作る．綴りを直した英単語を見せているとき(gakusri → がくscri)も，日本語として打った読みと比べるため
         let reading = KeyEditSearch.rawReading(of: keys)
         guard !keys.isEmpty, keys.count <= DefaultSettings.maximumKeysForCorrection, keys.allSatisfy(Self.isLetterKey) else { return nil }
-        let typedKeys = String(all.dropFirst(boundary.rawCount))
-        guard boundary.rawCount > 0 else { return Region(prefix: nil, keys: keys, typedKeys: typedKeys, reading: reading) }
+        guard boundary.rawCount > 0 else { return Region(prefix: nil, keys: keys, reading: reading) }
         // 英単語の後ろが短いと，打ち間違いと見分けにくく直す意味も薄い
         guard keys.count >= DefaultSettings.minimumKeysForLiveCorrection else { return nil }
-        return Region(prefix: typed.truncated(to: boundary), keys: keys, typedKeys: typedKeys, reading: reading)
+        return Region(prefix: typed.truncated(to: boundary), keys: keys, reading: reading)
     }
 
-    /// 見直しに使う訂正を求めるキーの並び．
-    /// 綴り直したキー(「honnno」)からは打ったままの読みの点数を，打ったままのキー(「honno」)からは打った指に近い直し(「honwo」)を求める．
-    /// 綴り直すと 1 か所の打ち間違いが 2 か所に見えるので，両方から探す
+    /// 見直しに使う訂正を求めるキーの並び(打ったままのキー・重なりを 1 回にした並び・手のずれを戻した並び)
     private func requiredKeys(for region: Region) -> [String] {
         let keys = region.keys
-        let typed = region.typedKeys == keys ? [] : [region.typedKeys]
-        return [keys] + typed + (settings.current.correction.repeatedKeys ? ReadingCorrectionRule.repeatedKeyVariants(of: keys) : [])
+        return [keys] + (settings.current.correction.repeatedKeys ? ReadingCorrectionRule.repeatedKeyVariants(of: keys) : [])
             + handShiftVariants(of: keys)
     }
 
@@ -133,11 +126,7 @@ final class ReadingCorrector {
         let following = keys.dropFirst(applied.correctedKeyCount)
         guard following.allSatisfy(Self.isLetterKey) else { return nil }
         var typed = applied.typed
-        let resolver = NasalReadingResolver(converter: converter)
-        for key in following {
-            typed.insertRomaji(key)
-            resolver.resolve(&typed)
-        }
+        for key in following { typed.insertRomaji(key) }
         return typed
     }
 
@@ -158,7 +147,6 @@ final class ReadingCorrector {
         // 誤りの種類ごとのオン・オフと，直さない語(設定)
         let checksTypos = current.typoCorrection == .standard && current.correction.japanese
             && !current.correction.isException(keys: region.keys, reading: region.reading)
-            && !current.correction.isException(keys: region.typedKeys, reading: region.reading)
         let reviewedKeys = typed.rawKeys ?? ""
         let decision: ReadingCorrectionRule.Decision?
         if let lastReview, lastReview.keys == reviewedKeys {
@@ -205,9 +193,9 @@ final class ReadingCorrector {
         return !text.contains(where: KanaWidth.isKatakana)
     }
 
-    /// 直しで変えたキーの数．綴り直したキーと打ったままのキーの近い方と比べる
+    /// 直しで変えたキーの数
     private static func keyEdits(of correction: ReadingCorrection, in region: Region) -> Int {
-        min(EditDistance.damerauLevenshtein(region.keys, correction.keys), EditDistance.damerauLevenshtein(region.typedKeys, correction.keys))
+        EditDistance.damerauLevenshtein(region.keys, correction.keys)
     }
 
     /// 示していた直した読みにする(Tab)．直したら true．
@@ -351,11 +339,6 @@ final class ReadingCorrector {
             return usesProvidedCorrections ? nil : converter.typoCorrections(forKeys: keys)
         }
         guard var candidates = corrections(keys) else { return nil }
-        if region.typedKeys != keys {
-            // 打ったままのキーの読みは表示している読みと違う(「ほんお」)ので，打ったままの候補は比べる相手にしない
-            guard let found = corrections(region.typedKeys) else { return nil }
-            candidates = KeyEditSearch.merge(candidates, found.filter { !$0.isUnchanged && $0.keys != keys })
-        }
         // 文の末尾で同じキーを続けて 2 回打った誤りは Zenzai の訂正では探さないので，1 回にした並びも見直して比べる．
         // 直すと決まったあとも試す．試さないと，重なりを 1 回にした文よりもっともらしくない文に直すことがある(評価で 1 件 → 4 件)
         for variant in settings.current.correction.repeatedKeys ? ReadingCorrectionRule.repeatedKeyVariants(of: keys) : [] {
@@ -371,20 +354,15 @@ final class ReadingCorrector {
         let rule = ReadingCorrectionRule(level: settings.current.typoCorrection, sensitivity: settings.current.correctionSensitivity,
                                          suggests: settings.current.showsSuggestions)
         // キーの打ち間違いで直すか示すものがあればそれにする．無いときだけ，かなの単位の候補(言い違い・書き違い)も入れて決める
-        if let decision = rule.decision(among: candidates.filter { !$0.isReadingEdit }, reading: region.reading) { return decision }
+        if let decision = rule.decision(among: candidates.filter { !$0.isReadingEdit }, reading: region.reading, typedKeys: keys) { return decision }
         guard candidates.contains(where: \.isReadingEdit) else { return nil }
-        return rule.decision(among: candidates, reading: region.reading)
+        return rule.decision(among: candidates, reading: region.reading, typedKeys: keys)
     }
 
-    /// 打ったときと同じ順にキーを入れ直し，「nn」のあとの母音の読みも打つときと同じ決まりで選ぶ．
-    /// base は入れ直す前の読み(英単語までの部分か，空の読み)
+    /// 打ったときと同じ順にキーを入れ直す．base は入れ直す前の読み(英単語までの部分か，空の読み)
     private func compose(_ keys: String, onto base: () -> Composition) -> Composition? {
         var composition = base()
-        let resolver = NasalReadingResolver(converter: converter)
-        for key in keys {
-            composition.insertRomaji(key)
-            resolver.resolve(&composition)
-        }
+        for key in keys { composition.insertRomaji(key) }
         return composition.isEmpty ? nil : composition
     }
 

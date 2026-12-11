@@ -278,16 +278,10 @@ final class EnglishWordCorrector {
         return replaying(following, onto: word.typed)
     }
 
-    /// 打ったときと同じ順にキーを足す．「nn」のあとの母音の読みも，打つときと同じ決まりで選び，打ち終えた読みで選び直す
-    /// (呼ばれるのは打鍵が止まったときと変換・確定の前で，今の読みも選び直してある．InputSession.resolveSettledNasalReadings)
+    /// 打ったときと同じ順にキーを足す
     private func replaying(_ keys: Substring, onto base: Composition) -> Composition {
         var composition = base
-        let resolver = NasalReadingResolver(converter: converter)
-        for key in keys {
-            composition.insertRomaji(key)
-            resolver.resolve(&composition)
-        }
-        _ = resolver.resolveSettled(&composition)
+        for key in keys { composition.insertRomaji(key) }
         return composition
     }
 

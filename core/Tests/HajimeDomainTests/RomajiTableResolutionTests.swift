@@ -114,13 +114,12 @@ struct RomajiTableResolutionTests {
         #expect(composition.conversionReading == expected)
     }
 
-    @Test("R-02: 表だけで決める表では，nn のあとの母音の読み分けとキーの綴り直しをしない")
+    @Test("R-02: 表だけで決める表では，打ち間違いの見直しに渡す標準の綴りのキーが無い")
     func noStandardSpellingFeatures() {
         let composition = compose("hannei", table: tableDrivenStandard)
         #expect(composition.conversionReading == "はんえい")
-        #expect(composition.nasalAmbiguities.isEmpty)
-        #expect(composition.spelledKeys(from: 0) == nil)
-        #expect(compose("hannei", table: .standard).spelledKeys(from: 0) == "hannei")
+        #expect(composition.standardKeys(from: 0) == nil)
+        #expect(compose("hannei", table: .standard).standardKeys(from: 0) == "hannei")
     }
 
     @Test("R-05: ny のあとに母音が続かないとき，これまでの表は ny を英字で残し，表だけで決める表は ん と y にする")
