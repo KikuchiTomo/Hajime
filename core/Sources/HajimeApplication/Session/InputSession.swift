@@ -739,9 +739,9 @@ public final class InputSession {
         }
         // 読みや選んだ語句のまま見せるとき(composingMarkedText)は，変換を使わない
         guard heldReading != composition, acceptedPrediction?.composition != composition, corrector.active == nil,
-              settings.current.liveConverts(readingLength: settled.kana.count), !(codeRestraintApplies && readingEndsWithAlphanumeric),
+              settings.current.liveConverts(readingLength: Self.liveReading(of: settled).count), !(codeRestraintApplies && readingEndsWithAlphanumeric),
               forcedBoundaries.isEmpty || readingCorrector.isApplied else { return true }
-        return converter.prefetchCandidates(for: settled.kana)
+        return converter.prefetchCandidates(for: Self.liveReading(of: settled))
     }
 
     /// 下見(latticeWarmingSteps)に使う読み全体の変換を，待たずに裏で求めておく．求め終えていれば(下見するものが無いときも) true．
@@ -2218,12 +2218,13 @@ public final class InputSession {
             }
             // Enter は区切りなので，かなのまま見せていた語も変換して確定する．
             // ただしエディタとターミナルで英数字を打っている途中なら，見せているとおり読みのまま確定する(R-06)
-            if settings.current.liveConverts(readingLength: composition.kana.count), !(codeRestraintApplies && readingEndsWithAlphanumeric),
+            if settings.current.liveConverts(readingLength: liveReadingLength), !(codeRestraintApplies && readingEndsWithAlphanumeric),
                 composition.isSettled,
                 let live = liveCandidate() {
                 return live
             }
-            // かなのまま見せている読みは，見えているとおりに確定する．末尾の打ちかけの「n」を「ん」にしない(「ん」は nn で打つ)
+            // かなのまま見せている読み(ライブ変換しない長さの読み)は，見えているとおりに確定する．
+            // 末尾の打ちかけの「n」を「ん」にしない(「ん」は nn で打つ)
             return Candidate(text: composition.displayReading, readingCount: whole, origin: .variant(.hiragana))
         }
         return Candidate(text: composition.conversionReading, readingCount: whole, origin: .variant(.hiragana))
@@ -2689,6 +2690,16 @@ public final class InputSession {
         corrector.update(for: composition, context: context)
         if before == nil, corrector.active != nil { usage?.record(.englishCorrected) }
     }
+
+    /// ライブ変換で変換して見せる読み．打ち切ればすべてかなになる読み(末尾の打ちかけの「n」)は，「ん」にした読み．
+    /// 打ちかけの子音が残る読み(「ky」)は，かなになった部分だけ
+    private static func liveReading(of composition: Composition) -> String {
+        composition.isSettled ? composition.conversionReading : composition.kana
+    }
+
+    /// ライブ変換するかを決める読みの長さ(Settings.liveConverts)．末尾の打ちかけの「n」も 1 文字に数える．
+    /// 数えないと，「にほn」は 2 文字でライブ変換しない長さになり，Enter で「にほn」のまま確定してしまう
+    private var liveReadingLength: Int { Self.liveReading(of: composition).count }
 
     /// 読みの先頭から kanaStart 文字目までを，ライブ変換の設定に従って表示する文字にする
     private func livePrefix(upTo kanaStart: Int) -> String {
@@ -4157,7 +4168,7 @@ public final class InputSession {
                 .init(corrector.followingReading(in: composition).displayReading, style: .reading),
             ])
         }
-        guard settings.current.liveConverts(readingLength: composition.kana.count), !holdsLiveConversionForCode else {
+        guard settings.current.liveConverts(readingLength: liveReadingLength), !holdsLiveConversionForCode else {
             // 打ち間違いを直した読みは，直したかなだけを点線の下線にする
             if let changed = correctedRange(of: \.kana) {
                 let kana = Candidate(text: composition.kana, readingCount: composition.kana.count, origin: .variant(.hiragana))
@@ -4168,7 +4179,7 @@ public final class InputSession {
             // 続けて打った分だけを読みのまま足す(打つたびに全文がかなと漢字で入れ替わってちらつかない)．
             // 英数字を打っているあいだは，Enter で読みのまま確定するので，見せ方も読みのままにする
             if codeRestraintApplies, !readingEndsWithAlphanumeric, let settled = settledLive, !settled.reading.isEmpty, composition.kana.hasPrefix(settled.reading),
-               settings.current.liveConverts(readingLength: composition.kana.count) {
+               settings.current.liveConverts(readingLength: liveReadingLength) {
                 return MarkedText([
                     .init(settled.candidate.text, style: .converted),
                     .init(String(composition.kana.dropFirst(settled.reading.count)) + composition.pending, style: .reading),
@@ -4176,8 +4187,12 @@ public final class InputSession {
             }
             return MarkedText([.init(composition.displayReading, style: .reading)])
         }
-        // ローマ字の途中(「ky」など)は変換せず，かなになった部分だけを変換して見せる
-        let reading = composition.kana
+        // ローマ字の途中(「ky」など)は変換せず，かなになった部分だけを変換して見せる．
+        // 打鍵が止まったら，打ち切ればかなになる末尾の「n」も「ん」として変換して見せる(Enter で確定する文と同じにする．「にほn」→ 日本)．
+        // 打っているあいだは続きで読みが変わる(「にほn」+「a」→ にほな)ので，「n」のまま見せる
+        let finalizesPending = isSettled && composition.isSettled
+        let reading = finalizesPending ? composition.conversionReading : composition.kana
+        let pending = finalizesPending ? "" : composition.pending
         if !forcedBoundaries.isEmpty, !readingCorrector.isApplied {
             // 区切りを入れたところで分けて変換し，文節ごとに下線を分けて見せる
             var segments: [MarkedText.Segment] = []
@@ -4187,14 +4202,14 @@ public final class InputSession {
                 segments.append(.init(bestWholeCandidate(for: piece)?.text ?? piece, style: .converted))
                 start = end
             }
-            return MarkedText(segments + [.init(composition.pending, style: .reading)])
+            return MarkedText(segments + [.init(pending, style: .reading)])
         }
         let rule = LiveConversionRule()
         var best = bestWholeCandidate(for: reading)
         if missedConversion() {
             return MarkedText([
                 .init(pendingLiveText(for: reading), style: .converted),
-                .init(composition.pending, style: .reading),
+                .init(pending, style: .reading),
             ])
         }
         if isSettled {
@@ -4212,11 +4227,11 @@ public final class InputSession {
             let pieces = correctedRange(of: \.kana).map {
                 CorrectedSpan.aligning(CorrectedSpan.pieces(of: candidate, reading: reading, changed: $0), to: shown)
             } ?? [CorrectedSpan.Piece(shown, isCorrected: true)]
-            return MarkedText(Self.markedSegments(pieces, otherwise: .converted) + [.init(composition.pending, style: .reading)])
+            return MarkedText(Self.markedSegments(pieces, otherwise: .converted) + [.init(pending, style: .reading)])
         }
         return MarkedText([
             .init(shown, style: .converted),
-            .init(composition.pending, style: .reading),
+            .init(pending, style: .reading),
         ])
     }
 
