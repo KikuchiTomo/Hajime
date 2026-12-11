@@ -24,12 +24,17 @@ struct SearchLanguageModelTests {
         return data
     }
 
-    private func pairData(_ scores: [String: Float]) -> Data {
-        let entries = scores.map { (fnv($0.key.utf8), $0.value) }.sorted { $0.0 < $1.0 }
-        var data = Data("HJPT1".utf8 + [0, 0, 0])
-        append(UInt64(entries.count), to: &data)
-        for entry in entries { append(entry.0, to: &data) }
-        for entry in entries { append(entry.1.bitPattern, to: &data) }
+    private func pairData(runs: [String: UInt32], pairs: [[String]: UInt32], lines: UInt64) -> Data {
+        let runEntries = runs.map { (RunPairTable.runKey($0.key), $0.value) }.sorted { $0.0 < $1.0 }
+        let pairEntries = pairs.map { (RunPairTable.pairKey(RunPairTable.runKey($0.key[0]), RunPairTable.runKey($0.key[1])), $0.value) }.sorted { $0.0 < $1.0 }
+        var data = Data("HJPT2".utf8 + [0, 0, 0])
+        append(lines, to: &data)
+        append(UInt64(runEntries.count), to: &data)
+        append(UInt64(pairEntries.count), to: &data)
+        for entries in [runEntries, pairEntries] {
+            for entry in entries { append(entry.0, to: &data) }
+            for entry in entries { append(entry.1, to: &data) }
+        }
         return data
     }
 
@@ -74,13 +79,27 @@ struct SearchLanguageModelTests {
         #expect(throws: VariableNGramTable.FormatError.invalid) { _ = try VariableNGramTable(data: short) }
         #expect(throws: VariableNGramTable.FormatError.invalid) { _ = try VariableNGramTable(data: tableData(["学": 1], total: 0)) }
         #expect(throws: RunPairTable.FormatError.invalid) { _ = try RunPairTable(data: tableData(["学": 1], total: 10)) }
+        var cut = pairData(runs: ["東京": 1], pairs: [:], lines: 10)
+        cut.removeLast()
+        #expect(throws: RunPairTable.FormatError.invalid) { _ = try RunPairTable(data: cut) }
+        #expect(throws: RunPairTable.FormatError.invalid) { _ = try RunPairTable(data: pairData(runs: ["東京": 1], pairs: [:], lines: 0)) }
     }
 
-    @Test("共起の表は，漢字のまとまりと 2 字以上のカタカナのまとまりの組の点を足す")
+    @Test("共起の表は，漢字のまとまりと 2 字以上のカタカナのまとまりの組に，一緒に出る回数が多いほど高い点を付ける")
     func scoresRunPairs() throws {
         #expect(RunPairTable.runs(in: "東京でラーメンを食べたがメは無い") == ["東京", "ラーメン", "食", "無"])
-        let pairs = try RunPairTable(data: pairData(["東京\tラーメン": 1.5, "ラーメン\t食": 2, "食\t東京": -3]))
-        #expect(pairs.score(of: "東京でラーメンを食べた") == 3.5)
+        // 表を作る道具(fullcount.c)の pairkey(1, 2) と同じ値
+        #expect(RunPairTable.pairKey(1, 2) == 0x42c2_d771_c784_9bd8)
+        let pairs = try RunPairTable(data: pairData(runs: ["東京": 100, "ラーメン": 50, "食": 200], pairs: [["東京", "ラーメン"]: 20], lines: 1000))
+        let together = Float(log((20 + 0.5) / (100.0 * 50 / 1000 + 0.5)))
+        #expect(abs(pairs.score(of: "東京のラーメン") - together) < 0.0001)
+        // 表に無い組は 0 回として扱う．点は下限で止める
+        let apart = Float(max(-DefaultSettings.pairScoreLimit, log(0.5 / (50.0 * 200 / 1000 + 0.5))))
+        #expect(abs(pairs.score(of: "ラーメンを食べる") - apart) < 0.0001)
+        let both = Float(max(-DefaultSettings.pairScoreLimit, log(0.5 / (100.0 * 200 / 1000 + 0.5))))
+        #expect(abs(pairs.score(of: "東京でラーメンを食べた") - (together + apart + both)) < 0.0001)
+        // 表に無いまとまりとの組は 0 点．まとまりが 1 つ以下の文も 0 点
+        #expect(pairs.score(of: "東京の鬱") == 0)
         #expect(pairs.score(of: "東京に行く") == 0)
         #expect(pairs.score(of: "ひらがなだけ") == 0)
     }

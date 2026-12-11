@@ -90,6 +90,9 @@ public enum DefaultSettings {
     public static let pairCandidateCount = 16
     public static let pairWeight: Float = 1.0
     public static let pairReach = 8
+    /// 共起の点の式で回数に足す値と，1 組の点の上限と下限(絶対値)
+    public static let pairSmoothing = 0.5
+    public static let pairScoreLimit = 3.0
     /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
     public static let searchScoreCacheCount = 400_000
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない

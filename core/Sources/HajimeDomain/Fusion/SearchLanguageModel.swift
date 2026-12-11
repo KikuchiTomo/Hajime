@@ -85,25 +85,36 @@ public struct VariableNGramTable: Sendable {
     }
 }
 
-/// 漢字のまとまりと，2 字以上のカタカナのまとまりの，組の共起の点の表．文全体の候補の再ランキングに使う．
-/// ファイルの形(リトルエンディアン): 印「HJPT1」+ 0 が 3 バイト，項目の数 UInt64，
-/// 「前のまとまり + タブ + 後ろのまとまり」の UTF-8 の FNV-1a(64 ビット．昇順)UInt64 × 項目の数，点 Float32 × 項目の数
+/// 漢字のまとまりと，2 字以上のカタカナのまとまりの，同じ文の中での共起の回数の表．文全体の候補の再ランキングに使う．
+/// 組の点 = log((組の回数 + 0.5) / (前のまとまりの回数 × 後ろのまとまりの回数 / 行数 + 0.5))．表に無い組とまとまりは 0 回として扱う．
+/// ファイルの形(リトルエンディアン): 印「HJPT2」+ 0 が 3 バイト，数えた文の行数 UInt64，まとまりの数 UInt64，組の数 UInt64，
+/// まとまりのキー(UTF-8 の FNV-1a．昇順)UInt64 × まとまりの数，回数 UInt32 × まとまりの数，
+/// 組のキー(前後のまとまりのキーを混ぜた値．昇順)UInt64 × 組の数，回数 UInt32 × 組の数
 public struct RunPairTable: Sendable {
     public enum FormatError: Error, Equatable {
         case invalid
     }
 
     private let data: Data
-    private let count: Int
-    private static let magic = Array("HJPT1".utf8) + [0, 0, 0]
-    private static let headerSize = 16
+    private let lineCount: Double
+    private let runCount: Int
+    private let pairCount: Int
+    private static let magic = Array("HJPT2".utf8) + [0, 0, 0]
+    private static let headerSize = 32
+    private static let entrySize = 12
 
     public init(data: Data) throws(FormatError) {
         guard data.count >= Self.headerSize, Array(data.prefix(Self.magic.count)) == Self.magic else { throw .invalid }
-        let count = data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt64.self)) }
-        guard count <= UInt64(data.count / 12), data.count == Self.headerSize + Int(count) * 12 else { throw .invalid }
+        func number(_ offset: Int) -> UInt64 { data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt64.self)) } }
+        let lines = number(8)
+        let runs = number(16)
+        let pairs = number(24)
+        let limit = UInt64(data.count / Self.entrySize)
+        guard lines > 0, runs <= limit, pairs <= limit, data.count == Self.headerSize + Int(runs + pairs) * Self.entrySize else { throw .invalid }
         self.data = data
-        self.count = Int(count)
+        self.lineCount = Double(lines)
+        self.runCount = Int(runs)
+        self.pairCount = Int(pairs)
     }
 
     private enum Kind {
@@ -139,31 +150,57 @@ public struct RunPairTable: Sendable {
         return result
     }
 
-    /// 文の中のまとまりの組(DefaultSettings.pairReach 個先まで)の点の合計．表に無い組は 0
+    static func runKey(_ run: String) -> UInt64 {
+        var key: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in run.utf8 { key = (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+        return key
+    }
+
+    /// 表を作る道具と同じ混ぜ方
+    static func pairKey(_ first: UInt64, _ second: UInt64) -> UInt64 {
+        func mix(_ value: UInt64) -> UInt64 {
+            var x = value
+            x ^= x >> 33
+            x = x &* 0xff51_afd7_ed55_8ccd
+            x ^= x >> 33
+            x = x &* 0xc4ce_b9fe_1a85_ec53
+            x ^= x >> 33
+            return x
+        }
+        return mix(first ^ (mix(second) &+ 0x9e37_79b9_7f4a_7c15 &+ (first << 6) &+ (first >> 2)))
+    }
+
+    /// 昇順のキーが count 個，続けて回数が count 個並ぶ区画から，キーの回数を引く
+    private func occurrences(of key: UInt64, from start: Int, count: Int, in raw: UnsafeRawBufferPointer) -> Double {
+        var low = 0
+        var high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: start + middle * 8, as: UInt64.self)) < key { low = middle + 1 } else { high = middle }
+        }
+        guard low < count, UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: start + low * 8, as: UInt64.self)) == key else { return 0 }
+        return Double(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: start + count * 8 + low * 4, as: UInt32.self)))
+    }
+
+    /// 文の中のまとまりの組(DefaultSettings.pairReach 個先まで)の点の合計
     public func score(of text: String) -> Float {
-        let runs = Self.runs(in: text)
-        guard runs.count >= 2 else { return 0 }
-        var total: Float = 0
+        let keys = Self.runs(in: text).map(Self.runKey)
+        guard keys.count >= 2 else { return 0 }
+        let smoothing = DefaultSettings.pairSmoothing
+        let limit = DefaultSettings.pairScoreLimit
+        var total = 0.0
         data.withUnsafeBytes { raw in
-            for first in runs.indices {
-                for second in (first + 1)..<min(runs.count, first + DefaultSettings.pairReach + 1) {
-                    var key: UInt64 = 0xcbf2_9ce4_8422_2325
-                    for byte in runs[first].utf8 { key = (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
-                    key = (key ^ UInt64(UInt8(ascii: "\t"))) &* 0x0000_0100_0000_01b3
-                    for byte in runs[second].utf8 { key = (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
-                    var low = 0
-                    var high = count
-                    while low < high {
-                        let middle = (low + high) / 2
-                        if UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + middle * 8, as: UInt64.self)) < key { low = middle + 1 } else { high = middle }
-                    }
-                    if low < count, UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + low * 8, as: UInt64.self)) == key {
-                        total += Float(bitPattern: UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: Self.headerSize + count * 8 + low * 4, as: UInt32.self)))
-                    }
+            let pairStart = Self.headerSize + runCount * Self.entrySize
+            let counts = keys.map { occurrences(of: $0, from: Self.headerSize, count: runCount, in: raw) }
+            for first in keys.indices {
+                for second in (first + 1)..<min(keys.count, first + DefaultSettings.pairReach + 1) {
+                    let together = occurrences(of: Self.pairKey(keys[first], keys[second]), from: pairStart, count: pairCount, in: raw)
+                    let expected = counts[first] * counts[second] / lineCount
+                    total += min(limit, max(-limit, log((together + smoothing) / (expected + smoothing))))
                 }
             }
         }
-        return total
+        return Float(total)
     }
 }
 
