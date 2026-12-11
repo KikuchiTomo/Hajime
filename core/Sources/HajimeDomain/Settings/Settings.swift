@@ -466,6 +466,10 @@ extension Settings: Codable {
     /// 設定のファイルの項目の名前．同期の範囲(SyncGroup)もこの名前で決める
     public static var fieldNames: Set<String> { Set(CodingKeys.allCases.map(\.rawValue)) }
 
+    /// 値が nil のときに書かない項目(encodeIfPresent で書くもの)．同期で取り込むまとまりにこの項目が無ければ nil として取り込む．
+    /// ほかの項目は必ず書くので，無いのは書いた側のバージョンがその項目を知らないときに限られる(SyncMerge)
+    public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
+
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
