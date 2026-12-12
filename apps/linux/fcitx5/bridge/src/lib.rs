@@ -183,11 +183,37 @@ impl Bridge {
         self.store(output)
     }
 
-    /// キーを離した．押し続けたキーのくり返しを見分けるのに使う(エンジンには送らない)
-    pub fn key_released(&mut self, press: KeyPress) {
+    /// キーを離した．押し続けたキーのくり返しを見分けるのに使い，エンジンが頼んでいれば知らせる．
+    /// 知らせて結果が変わったかもしれなければ true(結果を読む)．key は文字にならないキーなら None
+    pub fn key_released(
+        &mut self,
+        display: Display,
+        key: Option<Key>,
+        press: KeyPress,
+        context: FieldContext,
+    ) -> bool {
         if let Some(scan) = press.scan {
             self.repeats.release(scan, press.time);
         }
+        let Some(key) = key else { return false };
+        let input = KeyInput {
+            key,
+            modifiers: Modifiers {
+                shift: false,
+                control: false,
+                alt: false,
+            },
+            key_label: press.scan.and_then(key_label),
+            is_keypad: false,
+            pressed_at: press.time,
+            is_repeat: None,
+        };
+        let Some(output) = self.session(display).key_released(input, context) else {
+            return false;
+        };
+        self.output_display = display;
+        self.store(output);
+        true
     }
 
     pub fn wake(&mut self, display: Display, context: FieldContext) {

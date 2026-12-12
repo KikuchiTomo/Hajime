@@ -7,7 +7,7 @@ extension WireRequestBody {
     /// 要求を足したら，どちらに当たるかをここで決める(default を書かない)
     var isForSettingsApp: Bool {
         switch self {
-        case .hello, .openSession, .openClientSession, .closeSession, .key, .setMode, .activate, .deactivate, .wake, .openHandwriting, .openPalette,
+        case .hello, .openSession, .openClientSession, .closeSession, .key, .keyReleased, .setMode, .activate, .deactivate, .wake, .openHandwriting, .openPalette,
              .reconvert, .caret, .readSettings, .menu, .openWordRegistration, .handwritingChosen, .handwritingClosed, .chooseCandidate, .choosePalette,
              .branchLayout, .announce:
             false

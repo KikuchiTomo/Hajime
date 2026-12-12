@@ -162,11 +162,12 @@ extension WireSessionState {
     /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする．
     /// returnsToDirect は，日本語のモードで入力していないときの Enter と Esc のあとで英数に戻すか(ゲーム)．DLL はキーをアプリに渡し，
     /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
-    /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る
+    /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
+    /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
                 spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
-                thumbKeys: [KeyEvent.Key] = []) {
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -193,7 +194,8 @@ extension WireSessionState {
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
-                  directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil)
+                  directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
+                  wantsKeyReleases: wantsKeyReleases ? true : nil)
     }
 
     private static let directAfterKeys = [WireKey.enter, .escape].map { WireKeyChord(key: $0, modifiers: WireModifiers(shift: false, control: false, alt: false)) }

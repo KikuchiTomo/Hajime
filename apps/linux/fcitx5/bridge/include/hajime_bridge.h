@@ -100,8 +100,10 @@ int hajime_bridge_notify_fd(HajimeBridge *bridge);
    time はキーを受けた時刻(ミリ秒．分からなければ 0)．親指シフト入力で，同時に打ったかを決めるのに使う */
 int hajime_bridge_key(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t number, uint32_t modifiers,
                       int keypad, uint32_t scan, uint32_t time, const HajimeContext *context);
-/* キーを離した．押し続けて OS がくり返したキーを見分けるのに使う(アプリにはこれまでどおり渡す) */
-void hajime_bridge_key_released(HajimeBridge *bridge, uint32_t scan, uint32_t time);
+/* キーを離した．押し続けて OS がくり返したキーを見分けるのに使い，エンジンが頼んでいれば(親指シフト入力)知らせる．
+   1 を返したら，結果を hajime_bridge_key と同じに読む．キーはアプリにこれまでどおり渡す */
+int hajime_bridge_key_released(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t scan, uint32_t time,
+                               const HajimeContext *context);
 /* hajime_bridge_wake_after の時間が過ぎたら呼ぶ(裏で求めた変換・訂正や，遅れた返事を受け取る) */
 void hajime_bridge_wake(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 入力先になった */

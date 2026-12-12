@@ -569,12 +569,17 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     }
     // IBus はキーの時刻を知らせないので，届いた時刻を使う
     const auto time = static_cast<uint32_t>(g_get_monotonic_time() / 1000);
-    if ((state & IBUS_RELEASE_MASK) != 0) {
-        hajime_bridge_key_released(bridge, keycode, time);
-        return FALSE;
-    }
     const uint32_t display = displayOf(self);
     auto code = keyCode(keyval, keycode);
+    if ((state & IBUS_RELEASE_MASK) != 0) {
+        const auto released = code.value_or(KeyCode{HAJIME_KEY_CHARACTER, {}});
+        const Field field(self, 0, anchorFor(self, display));
+        if (hajime_bridge_key_released(bridge, display, released.kind, released.text.empty() ? nullptr : released.text.c_str(), keycode, time,
+                                       &field.context) != 0) {
+            apply(self, display);
+        }
+        return FALSE;
+    }
     // 設定の「キー配列」(US・Dvorak・Colemak)を選んでいれば，OS の配列ではなくキーの位置から文字を決める(Windows と同じ表)．
     // Ctrl・Alt を押したショートカットは OS の配列のままにする
     if ((state & (IBUS_CONTROL_MASK | IBUS_MOD1_MASK | IBUS_SUPER_MASK | IBUS_MOD4_MASK)) == 0) {
