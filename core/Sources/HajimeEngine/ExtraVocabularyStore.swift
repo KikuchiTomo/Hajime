@@ -138,6 +138,9 @@ public enum ArchiveTool {
 
     static func run(_ arguments: [String]) throws {
         guard let tool = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else { throw ExtractionFailed() }
+        #if os(Windows)
+        guard try ChildProcess(tool, arguments: arguments).waitUntilExit() == 0 else { throw ExtractionFailed() }
+        #else
         let process = Process()
         process.executableURL = tool
         process.arguments = arguments
@@ -147,6 +150,7 @@ public enum ArchiveTool {
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw ExtractionFailed() }
+        #endif
     }
 }
 
