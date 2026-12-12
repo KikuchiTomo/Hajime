@@ -332,7 +332,7 @@ xdotool key Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "今日は" ] || fail "パスワードの入力欄から戻ったあとの文字が違う: $(text | tail -n 1)"
 
-# 9. 右の Alt の単独押しに切り替えを割り当てると，日本語と英数が入れ替わる．ほかのキーと組み合わせたときは切り替わらない(R-09)
+# 8. 右の Alt の単独押しに切り替えを割り当てると，日本語と英数が入れ替わる．ほかのキーと組み合わせたときは切り替わらない(R-09)
 xdotool key Return
 printf '{"keymap":[{"state":"anywhere","key":"RightAlt","command":"toggleMode"},{"state":"anywhere","key":"Enter","command":"commit"}]}' \
   > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
