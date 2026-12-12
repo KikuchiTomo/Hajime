@@ -173,7 +173,7 @@ final class EnglishWordCorrector {
             return found
         }
         // 3. 長い英単語のあとに日本語を続けたもの(「javascript」+「wo」，「jvascript」+「de」)
-        if allowsMisspelling, let found = longWordBeforeJapanese(tails: tails, rule: rule) { return found }
+        if let found = longWordBeforeJapanese(tails: tails, rule: rule) { return found }
         // 4. 綴りの誤り
         return misspelling(startingBefore: nil)
     }
