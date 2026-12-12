@@ -222,24 +222,23 @@ struct LatticeBuilder {
         // 文の語の並びが，読みと字の全体を覆っているか
         let coversSentence = fromSentence.count > 1 && fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count
             && fromSentence.map(\.text).joined() == sentence?.text
-        let cuts = coversSentence ? wordCuts(in: fromSentence, reading: reading) : []
         let clauses: [ClauseSplitter.Clause]
-        if coversSentence, cuts.isEmpty {
+        if coversSentence, !cutsWord(fromSentence, reading: reading) {
             clauses = fromSentence
         } else {
-            let lengths = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading)).map(\.readingCount)
-            guard lengths.count > 1, lengths.reduce(0, +) == reading.count else { return nil }
+            let plain = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading))
+            guard plain.count > 1, plain.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
             let text = sentence?.text ?? reading
-            let aligned = align(lengths, reading: reading, sentence: text)
-            if aligned.isComplete {
-                clauses = aligned.head
-            } else if coversSentence {
+            if let aligned = align(plain, reading: reading, sentence: text) {
+                clauses = aligned
+            } else if coversSentence, let sentence {
                 // Zenzai を使わない変換の区切りに，見えている文の字が合わない(言語モデルで並べ直した文や左の文脈で変わった文は，
-                // 語の切れ目の位置も違うことがある．あすはやく → 明日早く と 明日は｜約)．見えている文の語の並びで分け，
-                // 語の途中で切れている区切りだけをやめる
-                clauses = Self.joining(fromSentence, at: cuts)
+                // 語の切れ目の位置も違うことがある．あすはやく → 明日｜早く と 明日は｜約)．その区切りのまま文節ごとの第 1 候補を
+                // 見せると，Space を押したときに見えている字が変わる．文の語の並びから読みと字の位置の対応が分かるので，
+                // 文の語の並びの区切りで分ける(文節をまとめて数を減らさない)．熟語の途中の区切りだけはやめる
+                clauses = joiningSplitWords(fromSentence, pieces: ClauseSplitter.pieces(of: sentence.words), reading: reading)
             } else {
-                clauses = closing(aligned, lengths: lengths, reading: reading)
+                clauses = matching(plain, reading: reading, sentence: text)
             }
             guard clauses.count > 1 else { return nil }
         }
@@ -264,30 +263,52 @@ struct LatticeBuilder {
         return result
     }
 
-    /// Zenzai が書き換えた文の語の並びのうち，語の途中で切れている区切り(てんきですね → 天｜気ですね)．区切りの後ろの文節の番号で返す．
-    /// 1 つでもあれば，その区切りは使わず，Zenzai を使わない変換の語の並びで分ける．字だけで語の途中と見える区切り(1 字の漢字どうし)でも，
+    /// Zenzai が書き換えた文の語の並びが，語の途中で切れているか(てんきですね → 天｜気ですね)．切れていれば，その区切りは使わず，
+    /// Zenzai を使わない変換の語の並びで分ける．字だけで語の途中と見える区切り(1 字の漢字どうし)でも，
     /// Zenzai を使わない変換の語の切れ目と同じ読みの位置なら語の境とみる(にはいえでるから → 家｜出るから．
     /// 捨てると，何も変換しない Zenzai なしの語の並び「はいえ｜でるから」の長さに「家出｜るから」が当たる)
-    private func wordCuts(in clauses: [ClauseSplitter.Clause], reading: String) -> [Int] {
+    private func cutsWord(_ clauses: [ClauseSplitter.Clause], reading: String) -> Bool {
         var position = 0
-        var suspicious: [(index: Int, position: Int)] = []
-        for (index, (clause, next)) in zip(clauses, clauses.dropFirst()).enumerated() {
+        var suspicious: [Int] = []
+        for (clause, next) in zip(clauses, clauses.dropFirst()) {
             position += clause.readingCount
-            if SegmentSplitter.cutsWord(before: clause.text, after: next.text) { suspicious.append((index + 1, position)) }
+            if SegmentSplitter.cutsWord(before: clause.text, after: next.text) { suspicious.append(position) }
         }
-        guard !suspicious.isEmpty else { return [] }
+        guard !suspicious.isEmpty else { return false }
         let boundaries = Set(converter.segmentationWords(for: reading).reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1.readingCount) })
-        return suspicious.filter { !boundaries.contains($0.position) }.map(\.index)
+        return !suspicious.allSatisfy(boundaries.contains)
     }
 
-    /// cuts の文節(番号)を，その前の文節につなぐ
-    private static func joining(_ clauses: [ClauseSplitter.Clause], at cuts: [Int]) -> [ClauseSplitter.Clause] {
-        clauses.enumerated().reduce(into: []) { result, item in
-            if cuts.contains(item.offset), let last = result.popLast() {
-                result.append(ClauseSplitter.Clause(text: last.text + item.element.text, readingCount: last.readingCount + item.element.readingCount))
+    /// 見えている文の語の並びの文節(clauses)のうち，字だけで語の途中と見える区切り(SegmentSplitter.cutsWord．量子｜系との)で，
+    /// 区切りをまたぐ語句の並びが辞書に 1 語としてあるもの(量子系)を，前の文節につなぐ(熟語を 2 つの文節に分けない)．
+    /// 辞書に無い並び(明日｜早く)はつながない．pieces は文節にまとめる前の語句の並び(ClauseSplitter.pieces)
+    private func joiningSplitWords(_ clauses: [ClauseSplitter.Clause], pieces: [ClauseSplitter.Clause], reading: String) -> [ClauseSplitter.Clause] {
+        // 語句が始まる読みの位置
+        let starts = pieces.reduce(into: [0]) { $0.append(($0.last ?? 0) + $1.readingCount) }
+        var result: [ClauseSplitter.Clause] = []
+        var position = 0
+        for clause in clauses {
+            defer { position += clause.readingCount }
+            if let last = result.last, SegmentSplitter.cutsWord(before: last.text, after: clause.text),
+                let index = starts.firstIndex(of: position), splitsWord(pieces, before: index, starts: starts, reading: reading) {
+                result[result.count - 1] = Self.joined(last, clause)
             } else {
-                result.append(item.element)
+                result.append(clause)
             }
+        }
+        return result
+    }
+
+    /// index 番目の語句の前の区切りをまたぐ語句の並び(前後 1 つずつか，どちらかを 2 つ)が，辞書に 1 語としてあるか．
+    /// その並びの読みだけを変換した候補に，同じ字の 1 語の候補があるかで見る
+    private func splitsWord(_ pieces: [ClauseSplitter.Clause], before index: Int, starts: [Int], reading: String) -> Bool {
+        guard index >= 1, index < pieces.count else { return false }
+        let spans = [index - 1...index] + (index >= 2 ? [index - 2...index] : []) + (index + 1 < pieces.count ? [index - 1...index + 1] : [])
+        return spans.contains { span in
+            let text = pieces[span].map(\.text).joined()
+            let length = starts[span.upperBound + 1] - starts[span.lowerBound]
+            let slice = String(reading.dropFirst(starts[span.lowerBound]).prefix(length))
+            return converter.segmentCandidates(for: slice).contains { $0.text == text && $0.readingCount == length && $0.words.count == 1 }
         }
     }
 
@@ -307,67 +328,86 @@ struct LatticeBuilder {
         }
     }
 
-    /// 読みの長さの並びに，文の文字を先頭から割り当てた結果
-    private struct Alignment {
-        /// 先頭から字を割り当てられた文節
-        var head: [ClauseSplitter.Clause]
-        /// 割り当てていない文の残り
-        var rest: Substring
-        /// すべての文節に，文の字を余さず割り当てたか
-        var isComplete: Bool
-    }
-
-    /// 文節(読みの start から length 文字)の字になれるもの．その読みの候補と，読みのかなそのもの．
-    /// 長いものから並べる(「天気ですね」と「天気」のように前の部分が重なるとき，長いほうを先に試す)
-    private func clauseTexts(start: Int, length: Int, reading: String) -> [String] {
+    /// 文節(読みの start から length 文字)の字になれるもの．Zenzai を使わない変換がその文節に付けた字(plain)，その読みの候補，
+    /// 読みのかなそのもの．長いものから並べる(「天気ですね」と「天気」のように前の部分が重なるとき，長いほうを先に試す)
+    private func clauseTexts(start: Int, length: Int, reading: String, plain: String) -> [String] {
         let slice = String(reading.dropFirst(start).prefix(length))
-        let texts = converter.candidates(for: slice).filter { $0.readingCount == length }.map(\.text) + [slice, KanaWidth.katakana(from: slice)]
-        return texts.sorted { $0.count > $1.count }
+        let texts = [plain] + converter.candidates(for: slice).filter { $0.readingCount == length }.map(\.text) + [slice, KanaWidth.katakana(from: slice)]
+        return texts.filter { !$0.isEmpty }.sorted { $0.count > $1.count }
     }
 
-    /// 読みの長さの並びに，文(sentence)の文字を先頭から割り当てる．
-    /// 各文節の候補のうち文の続きと一致するもの，または文の続きがその読みのかなそのものなら，それを見せる文字にする．
-    /// 合うものが無くなったら，そこでやめる(残りは closing で割り当てる)
-    private func align(_ lengths: [Int], reading: String, sentence: String) -> Alignment {
+    /// Zenzai を使わない変換の文節(plain)に，文(sentence)の文字を先頭から割り当てる．
+    /// 各文節の字になれるもの(clauseTexts)のうち文の続きと一致するものを，その文節の見せる文字にする．
+    /// 合わない文節があるか，文の字が余れば nil
+    private func align(_ plain: [ClauseSplitter.Clause], reading: String, sentence: String) -> [ClauseSplitter.Clause]? {
         var rest = Substring(sentence)
         var position = 0
-        var head: [ClauseSplitter.Clause] = []
-        for length in lengths {
-            guard let match = clauseTexts(start: position, length: length, reading: reading).first(where: { rest.hasPrefix($0) }) else { break }
+        var result: [ClauseSplitter.Clause] = []
+        for clause in plain {
+            let texts = clauseTexts(start: position, length: clause.readingCount, reading: reading, plain: clause.text)
+            guard let match = texts.first(where: { rest.hasPrefix($0) }) else { return nil }
             rest = rest.dropFirst(match.count)
-            position += length
-            head.append(ClauseSplitter.Clause(text: match, readingCount: length))
+            position += clause.readingCount
+            result.append(ClauseSplitter.Clause(text: match, readingCount: clause.readingCount))
         }
-        return Alignment(head: head, rest: rest, isComplete: head.count == lengths.count && rest.isEmpty)
+        return rest.isEmpty ? result : nil
     }
 
-    /// 先頭から割り当てきれなかった文の残りを，末尾からも同じように割り当て，どちらからも合わなかった間の文節は 1 つにまとめて残った字を入れる．
-    /// 字をつなぐと必ず文になる(合わない文節を文節ごとの第 1 候補にすると，Space を押したときに見えている文と違う字になる)．
-    /// 間の文節と隣の文節の境が，字だけで語の途中と分かるとき(会社｜員が)は，隣の文節も間にまとめる
-    private func closing(_ alignment: Alignment, lengths: [Int], reading: String) -> [ClauseSplitter.Clause] {
-        var head = alignment.head, rest = alignment.rest
-        var tail: [ClauseSplitter.Clause] = []
-        var end = reading.count
-        for length in lengths.dropFirst(head.count).reversed() {
-            guard let match = clauseTexts(start: end - length, length: length, reading: reading).first(where: { rest.hasSuffix($0) }) else { break }
-            rest = rest.dropLast(match.count)
-            end -= length
-            tail.insert(ClauseSplitter.Clause(text: match, readingCount: length), at: 0)
+    /// 先頭からの割り当て(align)が合わなかった文を，合う文節がいちばん多くなるように割り当てる(合う文節は文の途中からでも探す)．
+    /// 合わない文節には，前後の合った文節のあいだに残った字を入れる(文節の数は変えない)．合わない文節が続く所だけは，
+    /// 文節どうしの境が字のどこに当たるか分からないので，1 つの文節にまとめる．字をつなぐと必ず文になる
+    /// (合わない文節を文節ごとの第 1 候補にすると，Space を押したときに見えている文と違う字になる)
+    private func matching(_ plain: [ClauseSplitter.Clause], reading: String, sentence: String) -> [ClauseSplitter.Clause] {
+        let text = Array(sentence)
+        var start = 0
+        let options: [[[Character]]] = plain.map { clause in
+            defer { start += clause.readingCount }
+            return clauseTexts(start: start, length: clause.readingCount, reading: reading, plain: clause.text).map { Array($0) }
         }
-        var middle = ClauseSplitter.Clause(text: String(rest), readingCount: end - head.reduce(0, { $0 + $1.readingCount }))
-        if middle.text.isEmpty, middle.readingCount == 0 { return head + tail }
-        func needsNeighbor(before: String, after: String) -> Bool {
-            middle.text.isEmpty || middle.readingCount == 0 || SegmentSplitter.cutsWord(before: before, after: after)
+        // cost[i][q]: 先頭の i 文節に文の先頭の q 字を割り当てたときの，合わない文節の数のいちばん小さい値．
+        // from[i][q]: そのとき i 番目の文節が始まる字の位置と，その文節が合ったかどうか
+        let unreachable = Int.max
+        var cost = Array(repeating: Array(repeating: unreachable, count: text.count + 1), count: plain.count + 1)
+        var from = Array(repeating: Array(repeating: (position: 0, matched: false), count: text.count + 1), count: plain.count + 1)
+        cost[0][0] = 0
+        for index in plain.indices {
+            for position in 0...text.count where cost[index][position] != unreachable {
+                let base = cost[index][position]
+                for option in options[index] where text[position...].starts(with: option) && base < cost[index + 1][position + option.count] {
+                    cost[index + 1][position + option.count] = base
+                    from[index + 1][position + option.count] = (position, true)
+                }
+                for end in position...text.count where base + 1 < cost[index + 1][end] {
+                    cost[index + 1][end] = base + 1
+                    from[index + 1][end] = (position, false)
+                }
+            }
         }
-        while let last = head.last, needsNeighbor(before: last.text, after: middle.text) {
-            head.removeLast()
-            middle = ClauseSplitter.Clause(text: last.text + middle.text, readingCount: last.readingCount + middle.readingCount)
+        var pieces: [(clause: ClauseSplitter.Clause, matched: Bool)] = []
+        var end = text.count
+        for index in plain.indices.reversed() {
+            let step = from[index + 1][end]
+            let clause = ClauseSplitter.Clause(text: String(text[step.position..<end]), readingCount: plain[index].readingCount)
+            // 合わない文節が続く所は 1 つにまとめる
+            if let next = pieces.first, !next.matched, !step.matched {
+                pieces[0].clause = Self.joined(clause, next.clause)
+            } else {
+                pieces.insert((clause, step.matched), at: 0)
+            }
+            end = step.position
         }
-        while let first = tail.first, needsNeighbor(before: middle.text, after: first.text) {
-            tail.removeFirst()
-            middle = ClauseSplitter.Clause(text: middle.text + first.text, readingCount: middle.readingCount + first.readingCount)
+        // 字が残らなかった文節は，見せる字が無いので隣の文節にまとめる
+        return pieces.map(\.clause).reduce(into: []) { result, clause in
+            if let last = result.last, last.text.isEmpty || clause.text.isEmpty {
+                result[result.count - 1] = Self.joined(last, clause)
+            } else {
+                result.append(clause)
+            }
         }
-        return head + [middle] + tail
+    }
+
+    private static func joined(_ first: ClauseSplitter.Clause, _ second: ClauseSplitter.Clause) -> ClauseSplitter.Clause {
+        ClauseSplitter.Clause(text: first.text + second.text, readingCount: first.readingCount + second.readingCount)
     }
 
     /// 注目している文節の長さを 1 文字短く・長くしたら，その文節が何になるか(分岐図の足元に「⇧← 入れ　⇧→ 入れると」と見せる)．

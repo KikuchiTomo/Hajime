@@ -248,11 +248,11 @@ struct InputSessionScenarioTests {
         return converter
     }
 
-    @Test("R-01: 見えている文の語の切れ目が Zenzai を使わない変換と違っても(言語モデルで並べ直した「明日｜早く」と「明日は｜約」)，Space で見えている字を変えない")
+    @Test("R-01: 見えている文の語の切れ目が Zenzai を使わない変換と違っても(言語モデルで並べ直した「明日｜早く」と「明日は｜約」)，Space で見えている字を変えず，文節もまとめない")
     func latticeKeepsShownSentence() {
         let converter = earlyRiserConverter()
-        // 1 字の漢字どうしの区切り「明日｜早く」は Zenzai を使わない変換の語の切れ目に無いので，語の途中とみて使わない．
-        // Zenzai を使わない変換の区切りにも字が合わないので，文節ごとの第 1 候補「明日は｜約」になっていた
+        // 1 字の漢字どうしの区切り「明日｜早く」は Zenzai を使わない変換の語の切れ目に無いので，語の途中とみて，Zenzai を使わない変換の区切りを試す．
+        // その区切りにも字が合わないので，文節ごとの第 1 候補「明日は｜約」になっていた．見えている文の語の並びの区切りで分ける
         converter.candidateWords["明日早く起きる"] = [
             Candidate.Word(text: "明日", readingCount: 2, startsWithNoun: true), Candidate.Word(text: "早く", readingCount: 3, startsWithPredicate: true),
             Candidate.Word(text: "起きる", readingCount: 3, startsWithPredicate: true),
@@ -261,13 +261,37 @@ struct InputSessionScenarioTests {
         harness.type("asuhayakuokiru")
         #expect(harness.marked.text == "明日早く起きる")
         harness.press(.space)
-        #expect(harness.lattice?.columns.map(\.text) == ["明日早く", "起きる"])
+        #expect(harness.lattice?.columns.map(\.text) == ["明日", "早く", "起きる"])
         #expect(harness.marked.text == "明日早く起きる")
         harness.press(.enter)
         #expect(harness.committed == "明日早く起きる")
     }
 
-    @Test("R-01: 見えている文が語の並びを持たず，Zenzai を使わない変換の区切りに字が合わないときは，合わない所だけを 1 つの文節にまとめて，見えている字を変えない")
+    @Test("R-01: 見えている文の語の並びで分けるとき，辞書に 1 語としてある並びの途中(公会｜堂で)では分けない")
+    func latticeKeepsDictionaryWord() {
+        // Zenzai を使わない変換の語の並びは「航｜海道｜で｜歌う」で，見えている文の字が合わない．
+        // 見えている文の語の並びは「公会｜堂｜で｜歌う」．「公会堂」は辞書に 1 語としてある
+        let converter = FakeConverter([
+            "こうかいどうでうたう": [("公会堂で歌う", nil)], "こう": [("航", nil)], "かいどうで": [("海道で", nil)], "うたう": [("歌う", nil)],
+            "こうかいどう": [("公会堂", nil)],
+        ])
+        let particle = Candidate.Word(text: "で", readingCount: 1, startsWithParticle: true, endsWithParticle: true)
+        let sing = Candidate.Word(text: "歌う", readingCount: 3, startsWithPredicate: true)
+        converter.candidateWords["公会堂で歌う"] = [
+            Candidate.Word(text: "公会", readingCount: 4, startsWithNoun: true), Candidate.Word(text: "堂", readingCount: 2, startsWithNoun: true), particle, sing,
+        ]
+        converter.candidateWords["公会堂"] = [Candidate.Word(text: "公会堂", readingCount: 6, startsWithNoun: true)]
+        converter.words["こうかいどうでうたう"] = [
+            Candidate.Word(text: "航", readingCount: 2, startsWithNoun: true), Candidate.Word(text: "海道", readingCount: 4, startsWithNoun: true), particle, sing,
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("koukaidoudeutau")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.map(\.text) == ["公会堂で", "歌う"])
+        #expect(harness.marked.text == "公会堂で歌う")
+    }
+
+    @Test("R-01: 見えている文が語の並びを持たず，Zenzai を使わない変換の区切りに字が合わない文節が続くときは，続く所だけを 1 つの文節にまとめて，見えている字を変えない")
     func latticeKeepsShownSentenceWithoutWords() {
         let harness = Harness(converter: earlyRiserConverter())
         harness.type("asuhayakuokiru")
@@ -277,9 +301,35 @@ struct InputSessionScenarioTests {
         #expect(harness.committed == "明日早く起きる")
     }
 
-    @Test("R-01: まとめた文節と隣の文節の境が字だけで語の途中と分かるとき(会社｜員が)は，隣の文節もまとめる")
-    func latticeDoesNotCutShownWord() {
-        // Zenzai を使わない変換の語の並びは「会社｜因｜が｜増える」．「会社」は見えている文の頭に合うが，続く「員が」は「いんが」の候補に無い
+    @Test("R-01: 見えている文の字が合わない文節が離れて 2 つあっても，文節の数は変えず，合わない文節には見えている文のその範囲の字を入れる")
+    func latticeKeepsClauseCount() {
+        // Zenzai を使わない変換の語の並びは「夜は｜箸が｜遠くに｜蜘蛛が｜見える」．「はしが」「くもが」の候補に，見えている文の字「橋が」「雲が」は無い．
+        // 合わない文節から後ろを文節ごとの第 1 候補にすると「箸が」「蜘蛛が」に変わり，あいだを 1 つにまとめると文節ごとに選び直せない
+        let converter = FakeConverter([
+            "よるははしがとおくにくもがみえる": [("夜は橋が遠くに雲が見える", nil)], "よるは": [("夜は", nil)], "はしが": [("箸が", nil)],
+            "とおくに": [("遠くに", nil)], "くもが": [("蜘蛛が", nil)], "みえる": [("見える", nil)],
+        ])
+        let particle = { (text: String) in Candidate.Word(text: text, readingCount: 1, startsWithParticle: true, endsWithParticle: true) }
+        converter.words["よるははしがとおくにくもがみえる"] = [
+            Candidate.Word(text: "夜", readingCount: 2, startsWithNoun: true), particle("は"),
+            Candidate.Word(text: "箸", readingCount: 2, startsWithNoun: true), particle("が"),
+            Candidate.Word(text: "遠くに", readingCount: 4, startsWithPredicate: true),
+            Candidate.Word(text: "蜘蛛", readingCount: 2, startsWithNoun: true), particle("が"),
+            Candidate.Word(text: "見える", readingCount: 3, startsWithPredicate: true),
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("yoruhahashigatookunikumogamieru")
+        #expect(harness.marked.text == "夜は橋が遠くに雲が見える")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.map(\.text) == ["夜は", "橋が", "遠くに", "雲が", "見える"])
+        #expect(harness.lattice?.columns[1].alternatives.contains("箸が") == true)
+        #expect(harness.marked.text == "夜は橋が遠くに雲が見える")
+    }
+
+    @Test("R-01: 見えている文の字が合わない文節が 1 つだけなら，その文節に前後の文節のあいだの字を入れる(会社｜員が)")
+    func latticeFillsUnmatchedClause() {
+        // Zenzai を使わない変換の語の並びは「会社｜因｜が｜増える」．「会社」は見えている文の頭に合うが，続く「員が」は「いんが」の候補に無い．
+        // 文節ごとの第 1 候補「因が」に変えず，文節の数も変えない
         let converter = FakeConverter([
             "かいしゃいんがふえる": [("会社員が増える", nil)], "かいしゃ": [("会社", nil)], "いんが": [("因が", nil)], "ふえる": [("増える", nil)],
         ])
@@ -291,7 +341,8 @@ struct InputSessionScenarioTests {
         let harness = Harness(converter: converter)
         harness.type("kaishaingafueru")
         harness.press(.space)
-        #expect(harness.lattice?.columns.map(\.text) == ["会社員が", "増える"])
+        #expect(harness.lattice?.columns.map(\.text) == ["会社", "員が", "増える"])
+        #expect(harness.lattice?.columns[1].alternatives.contains("因が") == true)
     }
 
     @Test("R-01: 別の読みの候補を入れるために文節をまとめても(「nn」を な行に読み替えた「こんにちは」)，Space で見えている字を変えない")
