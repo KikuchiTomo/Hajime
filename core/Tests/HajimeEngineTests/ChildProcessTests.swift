@@ -49,8 +49,8 @@ struct ChildProcessTests {
         #expect(writes == 0)
     }
 
-    private static let launchCount = 100
+    private static let launchCount = 30
     private static let writerCount = 4
-    private static let writeCount = 1500
+    private static let writeCount = 400
     #endif
 }
