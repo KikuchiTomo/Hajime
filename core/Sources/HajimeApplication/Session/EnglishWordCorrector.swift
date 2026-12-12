@@ -661,7 +661,12 @@ final class EnglishWordCorrector {
     /// よく使う日本語(「それ」+「で」)には並べない(DefaultSettings.commonJapaneseWordPlausibility)
     func englishAlternative(in composition: Composition) -> EnglishAlternative? {
         guard Self.isAvailable(for: composition) else { return nil }
-        return leadingEnglishAlternative(in: composition) ?? innerEnglishAlternative(in: composition)
+        guard composition.containsSymbols else { return leadingEnglishAlternative(in: composition) ?? innerEnglishAlternative(in: composition) }
+        // 記号のあと(「今日は、timeで」)は，最後の記号より後ろだけを調べ，前の読みはそのまま付ける
+        guard let part = composition.extractingLastRegion(),
+              var found = leadingEnglishAlternative(in: part) ?? innerEnglishAlternative(in: part) else { return nil }
+        found.prefix = composition.kana.prefix(composition.lastRegionStart.kanaCount) + found.prefix
+        return found
     }
 
     /// 文の途中の英単語(「この」+「game」+「で」)を英単語にした候補．語は区切りに合い，後ろは無いか助詞などで始まる．

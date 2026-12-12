@@ -281,6 +281,14 @@ public struct Composition: Sendable, Equatable {
         return regions
     }
 
+    /// 最後の記号より後ろだけを取り出したもの(打ちかけのローマ字も含む)．打ったキーと読みが対応していなければ nil
+    public func extractingLastRegion() -> Composition? {
+        guard let rawKeys else { return nil }
+        var part = extracting(Region(start: lastRegionStart, end: Boundary(rawCount: rawKeys.count, kanaCount: kana.count)))
+        part.pending = pending
+        return part
+    }
+
     /// 読みの region の部分だけを取り出したもの．その部分だけを打ったときと同じに，英単語を見分けるのに使う
     public func extracting(_ region: Region) -> Composition {
         var part = truncated(to: region.end)

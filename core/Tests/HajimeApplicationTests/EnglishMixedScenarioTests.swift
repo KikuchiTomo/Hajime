@@ -1041,4 +1041,17 @@ struct EnglishMixedScenarioTests {
         common.press(.enter)
         #expect(common.committed == "ほくとragaはっくつ")
     }
+
+    @Test("R-02: 記号のあとの，日本語にも英語にも読める語にも，英単語のままの候補を並べる(「今日は、timeで」)")
+    func englishAlternativeAfterSymbol() {
+        let converter = FakeConverter(["きょうは、": [("今日は、", nil)], "きょうは、ちめで": [("今日は、地目で", nil)], "で": [("で", nil)]])
+        converter.scores = ["ちめ": -14]
+        let lexicon = FakeLexicon(words: ["time"])
+        lexicon.commonWords = ["time"]
+        let harness = Harness(converter: converter, lexicon: lexicon, settings: .listPresentation)
+        harness.type("kyouha,timede")
+        harness.press(.space)
+        #expect(harness.panel?.entries.first?.text == "今日は、地目で")
+        #expect(harness.panel?.entries.map(\.text).contains("今日は、timeで") == true)
+    }
 }
