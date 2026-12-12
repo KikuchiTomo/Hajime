@@ -39,6 +39,11 @@ final class SettingsWindowController {
         model.clearPaletteHistory = clear
     }
 
+    /// 学習した内容の一覧と削除を渡す．渡さなければ一覧は空になる
+    func setLearned(_ learned: LearnedContents) {
+        model.learned = learned
+    }
+
     /// Jinen モデルを「自動」にしたときに，エンジンが起動のあとに決めた結果の名前(small・xsmall・使わない)を読む処理を渡す
     func setAutomaticJinenModel(_ read: @escaping () -> String?) {
         model.automaticJinenModel = read
@@ -127,6 +132,10 @@ final class SettingsModel: ObservableObject {
     var checkForUpdates: (() -> Void)?
     /// パレットで使った文字の記録を消す(R-26)．無ければボタンを出さない
     var clearPaletteHistory: (() -> Void)?
+    /// 学習した内容の一覧と削除
+    var learned: LearnedContents?
+    /// 「学習した内容」のページに出している一覧(ページを開いているあいだだけ持つ)
+    @Published private(set) var learnedEntries: [LearnedEntry] = []
     /// Jinen モデルを「自動」にしたときに決めた大きさ．設定の画面の選択肢に添える
     var automaticJinenModel: (() -> String?)?
     let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "settings")
@@ -200,6 +209,19 @@ final class SettingsModel: ObservableObject {
     func resetLearning() {
         resetLearningAction()
         message = UIStrings.Settings.learningReset
+    }
+
+    func refreshLearned() {
+        learnedEntries = learned?.entries() ?? []
+    }
+
+    func forgetListedLearned() {
+        learnedEntries = []
+    }
+
+    func removeLearned(_ entries: [LearnedEntry]) {
+        learned?.remove(entries)
+        refreshLearned()
     }
 
     func restoreDefaults() {

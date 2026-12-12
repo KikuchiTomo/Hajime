@@ -1145,6 +1145,18 @@ enum UIStrings {
         }
     }
 
+    /// 学習した内容のページ
+    enum Learned {
+        static let page = "学習した内容"
+        static let reading = "読み"
+        static let text = "語句"
+        static let empty = "学習した内容はありません"
+        static let note = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。削除すると、同じ表記の語句の学習がすべて消えます。"
+
+        static func correction(from rejected: String, to text: String) -> String { "\(rejected) → \(text)" }
+        static func count(_ count: Int) -> String { "\(count) 回" }
+    }
+
     /// 設定の画面で足したページと項目
     /// 足した機能の項目の名前(テンキー・記号・補正・送り仮名・計算・読み違い)
     /// 絵文字と記号のパレット(R-26)の設定の項目

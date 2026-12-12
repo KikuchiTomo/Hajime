@@ -574,6 +574,9 @@ public enum DefaultSettings {
     /// ユーザー辞書の語の点数(対数尤度)．辞書の一般的な語より少し上に出る値(azooKey-Desktop と同じ)
     public static let userDictionaryWordCost: Float = -5
 
+    /// 設定の画面の，学習した内容の一覧に出す数の上限(新しく使ったものから)
+    public static let maximumListedLearnedEntries = 5_000
+
     /// 利用者が変えられる記号の決まりの数の上限
     public static let maximumSymbolRules = 2_000
     /// 置き換えの決まりと直さない語の数の上限

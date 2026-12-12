@@ -146,6 +146,8 @@ public final class EngineService {
     /// リンクした辞書のファイルを読む要求を動かしているか．ファイルの読み書きとは別に，同時に 1 つだけ動かす
     private var isRunningLinkedDictionaryWork = false
     private var services: SettingsServices
+    /// 設定の画面に分けて返している，学習した内容の一覧
+    private var listedLearned: [LearnedEntry] = []
     private var connections: [ConnectionID: Connection] = [:]
     private var sessions: [UInt32: Session] = [:]
     private var nextConnection: UInt64 = 1
@@ -237,7 +239,7 @@ public final class EngineService {
         // 設定の項目は大きくなりうる(ユーザー辞書など)．送れない大きさなら，項目を分けて頼んでもらう．
         // リンクした辞書の一覧はパスの長さと数に上限があるので収まるが，念のため同じに扱う
         switch response.body {
-        case .settingsFields, .userDictionary, .languagePreview, .macroPreview, .linkedDictionaries:
+        case .settingsFields, .userDictionary, .learned, .languagePreview, .macroPreview, .linkedDictionaries:
             if fits(response) { return response }
         default:
             return response
@@ -496,6 +498,19 @@ public final class EngineService {
         case .resetLearning:
             services.resetLearning()
             return .done
+        case .readLearned(let offset, let limit):
+            // 一覧は頼まれるたびに作り直さず，初めのページを頼まれたときのものを分けて返す(途中で並びが変わって抜けたり重なったりしないように)
+            guard let learned = services.learned else { return .error(code: .malformed) }
+            if offset == 0 { listedLearned = learned.entries() }
+            let start = min(Int(offset), listedLearned.count)
+            let end = min(start + min(Int(limit), Self.maximumLearnedPage), listedLearned.count)
+            let page = listedLearned[start..<end].map { WireLearnedEntry($0) }
+            return .learned(entries: page, total: UInt32(clamping: listedLearned.count))
+        case .removeLearned(let entries):
+            guard let learned = services.learned else { return .error(code: .malformed) }
+            learned.remove(entries.map(\.entry))
+            listedLearned = []
+            return .done
         case .readUsage:
             return usage
         case .resetUsage:
@@ -612,6 +627,8 @@ public final class EngineService {
     /// あわせて渡すと，設定の画面が takeWordRegistration で受け取った語と読みを登録の欄に入れる
     public static let settingsRegistrationArgument = "--register-word"
     public static let maximumDictionaryPage = 500
+    /// 学習した内容を 1 回で返す数の上限．文の全体を覚えた語句もあるので，ユーザー辞書より少なくする
+    public static let maximumLearnedPage = 200
 
     private var usage: WireResponseBody {
         guard let counts = services.usage?.counts else { return .error(code: .malformed) }

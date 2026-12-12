@@ -12,7 +12,7 @@ public enum DictionaryDirectoryError: Error, Equatable {
 ///
 /// azooKey の型はこのモジュールの外に出さない(docs/dev/ARCHITECTURE.md)．
 @MainActor
-public final class AzooKeyConverterEngine {
+public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 変換器．メインスレッドと変換用のスレッド(conversionQueue)が順番に使う(ConverterGate)
     private let gate: ConverterGate
     /// 打鍵を待たせずに変換を求めるスレッド(AzooKeyConverterSession の裏の変換)．1 本ずつ流す
@@ -426,13 +426,15 @@ public final class AzooKeyConverterEngine {
     /// azooKey は学習の設定を変換器に 1 つだけ持ち，変換を求めるたびにその要求の設定で上書きする．学習を使わない要求
     /// (plausibility・語の区切り・辞書の候補)のあとに学習を書くと，「学習しない」設定のまま捨てられ，ファイルにも書き出されない
     /// (確定した語が次の変換で上に来ない)．学習を書く・忘れる・書き出す前に，今の学習の設定で 1 文字の軽い要求を通して設定を戻す
-    fileprivate func restoreLearningConfig(_ converter: KanaKanjiConverter) {
+    /// type を渡すと，今の設定の代わりにその学習の設定にする(学習を読むだけ・無効にしていても，覚えた語句を消せるように)
+    fileprivate func restoreLearningConfig(_ converter: KanaKanjiConverter, as type: LearningType? = nil) {
         var composing = ComposingText()
         composing.insertAtCursorPosition(Self.learningConfigReading, inputStyle: .direct)
         var options = options(leftContext: nil, usesZenzai: false, candidateCount: 1)
         options.textReplacer = .empty
         options.specialCandidateProviders = []
         options.typoCorrectionMode = .disabled
+        if let type { options.learningType = type }
         _ = converter.requestCandidates(composing, options: options)
     }
 
@@ -441,6 +443,27 @@ public final class AzooKeyConverterEngine {
     /// 学んだことをすべて消す
     public func resetLearning() {
         gate.use { $0.resetMemory() }
+    }
+
+    /// 学習した語句の一覧．まだ書き出していない分も入るよう，書き出してからファイルを読む
+    public func learnedPhrases() -> [LearnedEntry] {
+        flushLearning()
+        return gate.use { _ in LearnedMemoryFile(directory: memoryDirectory).entries() }
+    }
+
+    /// 選んだ語句を学習から消す．同じ表記の語句は，読みが違うものもまとめて消える(変換器が表記で探すため)
+    public func forget(_ phrases: [LearnedEntry]) {
+        guard !phrases.isEmpty else { return }
+        let data = phrases.map {
+            DicdataElement(word: $0.text, ruby: $0.reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? $0.reading, cid: 0, mid: 0, value: 0)
+        }
+        gate.use { converter in
+            restoreLearningConfig(converter, as: .inputAndOutput)
+            converter.stopComposition()
+            converter.forgetMemory(KanaKanjiConverterModule.Candidate(text: "", value: 0, composingCount: .surfaceCount(0), lastMid: 0, data: data))
+            restoreLearningConfig(converter)
+            converter.stopComposition()
+        }
     }
 
     /// 変換に効く設定を入れる．設定が変わるたびに呼ぶ

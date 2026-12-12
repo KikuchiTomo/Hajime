@@ -50,6 +50,7 @@ struct SettingsView: View {
         case .romaji: RomajiPage(model: model)
         case .apps: ExclusionsPage(model: model)
         case .appearance: AppearancePage(model: model)
+        case .learned: LearnedPage(model: model)
         case .usage: UsageTab(model: model)
         case .sync: SyncPage(sync: sync)
         case .backup: BackupPage(model: model)

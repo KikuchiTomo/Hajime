@@ -471,6 +471,32 @@ struct EngineServiceTests {
         #expect(service.handle(WireRequest(id: 21, body: mixed), from: app).body != .settingsFields(values: "{}"))
     }
 
+    @Test("学習した内容を分けて返し，選んだものを消す．設定の画面でない接続には教えない")
+    func learned() {
+        let phrases = FakeLearnedPhrases((0..<(EngineService.maximumLearnedPage + 5)).map {
+            LearnedEntry(kind: .phrase, reading: "よみ", text: "語句\($0)", count: 1, lastDay: 30_000 - $0)
+        })
+        let contents = LearnedContents(phrases: phrases, corrections: FakeCorrectionLedgerStore(settings: settings))
+        let (service, id) = serviceWith(SettingsServices(learned: contents))
+        var read: [WireLearnedEntry] = []
+        while true {
+            guard case .learned(let page, let total) = service.handle(WireRequest(id: 60, body: .readLearned(offset: UInt32(read.count), limit: .max)), from: id).body else {
+                Issue.record("一覧を読めない")
+                return
+            }
+            #expect(total == UInt32(phrases.phrases.count))
+            #expect(page.count <= EngineService.maximumLearnedPage)
+            read += page
+            if page.isEmpty || read.count >= Int(total) { break }
+        }
+        #expect(read.map(\.text) == phrases.phrases.map(\.text))
+        #expect(service.handle(WireRequest(id: 61, body: .removeLearned(entries: [read[0]])), from: id).body == .done)
+        #expect(!phrases.phrases.contains { $0.text == read[0].text })
+        let other = service.connect()
+        _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: other)
+        #expect(service.handle(WireRequest(id: 62, body: .readLearned(offset: 0, limit: 1)), from: other).body == .error(code: .malformed))
+    }
+
     @Test("学習を消す・使い方の記録を読んで消す")
     func learningAndUsage() {
         let resets = Box(0)

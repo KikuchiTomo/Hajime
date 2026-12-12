@@ -1042,6 +1042,25 @@ extension WireDictionaryEntry: CustomStringConvertible, CustomDebugStringConvert
     public var debugDescription: String { description }
 }
 
+public struct WireLearnedEntry: Sendable, Equatable, Codable {
+    public var reading: String
+    public var text: String
+    public var rejected: String?
+    public var count: UInt32
+
+    public init(reading: String, text: String, rejected: String? = nil, count: UInt32) {
+        self.reading = reading
+        self.text = text
+        self.rejected = rejected
+        self.count = count
+    }
+}
+
+extension WireLearnedEntry: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireLearnedEntry" }
+    public var debugDescription: String { description }
+}
+
 public enum WireDictionaryAddResult: String, Sendable, Equatable, Codable, CaseIterable {
     case added
     case alreadyRegistered
@@ -1113,6 +1132,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case resetPaletteHistory
     case previewLanguage(text: String, precedingText: String?)
     case previewMacros(text: String, reading: String, pattern: String?)
+    case readLearned(offset: UInt32, limit: UInt32)
+    case removeLearned(entries: [WireLearnedEntry])
     case readUserDictionary(offset: UInt32, limit: UInt32)
     case addUserDictionaryEntry(entry: WireDictionaryEntry)
     case removeUserDictionaryEntry(entry: WireDictionaryEntry)
@@ -1123,7 +1144,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case announce(text: String)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, drawsWindow, session, input, context, mode, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, id, replacing, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entry, entries, mirrored
+        case type, protocolVersion, drawsWindow, session, input, context, mode, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, id, replacing, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entries, entry, mirrored
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1246,6 +1267,10 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .previewLanguage(text: container.decode(String.self, forKey: .text), precedingText: container.decodeIfPresent(String.self, forKey: .precedingText))
         case "previewMacros":
             self = try .previewMacros(text: container.decode(String.self, forKey: .text), reading: container.decode(String.self, forKey: .reading), pattern: container.decodeIfPresent(String.self, forKey: .pattern))
+        case "readLearned":
+            self = try .readLearned(offset: container.decode(UInt32.self, forKey: .offset), limit: container.decode(UInt32.self, forKey: .limit))
+        case "removeLearned":
+            self = try .removeLearned(entries: container.decode([WireLearnedEntry].self, forKey: .entries))
         case "readUserDictionary":
             self = try .readUserDictionary(offset: container.decode(UInt32.self, forKey: .offset), limit: container.decode(UInt32.self, forKey: .limit))
         case "addUserDictionaryEntry":
@@ -1462,6 +1487,13 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode(text, forKey: .text)
             try container.encode(reading, forKey: .reading)
             try container.encodeIfPresent(pattern, forKey: .pattern)
+        case .readLearned(let offset, let limit):
+            try container.encode("readLearned", forKey: .type)
+            try container.encode(offset, forKey: .offset)
+            try container.encode(limit, forKey: .limit)
+        case .removeLearned(let entries):
+            try container.encode("removeLearned", forKey: .type)
+            try container.encode(entries, forKey: .entries)
         case .readUserDictionary(let offset, let limit):
             try container.encode("readUserDictionary", forKey: .type)
             try container.encode(offset, forKey: .offset)
@@ -1552,6 +1584,8 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .resetPaletteHistory: "WireRequestBody.resetPaletteHistory"
         case .previewLanguage: "WireRequestBody.previewLanguage"
         case .previewMacros: "WireRequestBody.previewMacros"
+        case .readLearned: "WireRequestBody.readLearned"
+        case .removeLearned: "WireRequestBody.removeLearned"
         case .readUserDictionary: "WireRequestBody.readUserDictionary"
         case .addUserDictionaryEntry: "WireRequestBody.addUserDictionaryEntry"
         case .removeUserDictionaryEntry: "WireRequestBody.removeUserDictionaryEntry"
@@ -1602,6 +1636,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case usage(values: String, firstCandidateRate: Double?)
     case languagePreview(words: [WirePreviewWord])
     case macroPreview(results: [String])
+    case learned(entries: [WireLearnedEntry], total: UInt32)
     case userDictionary(entries: [WireDictionaryEntry], total: UInt32)
     case dictionaryAdded(result: WireDictionaryAddResult)
     case dictionaryMerged(added: UInt32)
@@ -1658,6 +1693,8 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
             self = try .languagePreview(words: container.decode([WirePreviewWord].self, forKey: .words))
         case "macroPreview":
             self = try .macroPreview(results: container.decode([String].self, forKey: .results))
+        case "learned":
+            self = try .learned(entries: container.decode([WireLearnedEntry].self, forKey: .entries), total: container.decode(UInt32.self, forKey: .total))
         case "userDictionary":
             self = try .userDictionary(entries: container.decode([WireDictionaryEntry].self, forKey: .entries), total: container.decode(UInt32.self, forKey: .total))
         case "dictionaryAdded":
@@ -1744,6 +1781,10 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
         case .macroPreview(let results):
             try container.encode("macroPreview", forKey: .type)
             try container.encode(results, forKey: .results)
+        case .learned(let entries, let total):
+            try container.encode("learned", forKey: .type)
+            try container.encode(entries, forKey: .entries)
+            try container.encode(total, forKey: .total)
         case .userDictionary(let entries, let total):
             try container.encode("userDictionary", forKey: .type)
             try container.encode(entries, forKey: .entries)
@@ -1789,6 +1830,7 @@ extension WireResponseBody: CustomStringConvertible, CustomDebugStringConvertibl
         case .usage: "WireResponseBody.usage"
         case .languagePreview: "WireResponseBody.languagePreview"
         case .macroPreview: "WireResponseBody.macroPreview"
+        case .learned: "WireResponseBody.learned"
         case .userDictionary: "WireResponseBody.userDictionary"
         case .dictionaryAdded: "WireResponseBody.dictionaryAdded"
         case .dictionaryMerged: "WireResponseBody.dictionaryMerged"

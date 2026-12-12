@@ -317,6 +317,16 @@ public protocol CorrectionLedgerStoring: AnyObject {
     func flush()
     /// 記録をすべて消す(「学習結果を消去」)．学習の設定によらず消す
     func removeAll()
+    /// 合う行を消し，すぐにファイルへ書く(設定の画面の一覧から消したとき)．学習の設定によらず消す
+    func remove(where matches: (CorrectionRecord) -> Bool)
+}
+
+/// 変換器が学習した語句を一覧で読み，1 つずつ消すポート
+@MainActor
+public protocol LearnedPhraseStoring: AnyObject {
+    func learnedPhrases() -> [LearnedEntry]
+    /// 学習の設定によらず消す
+    func forget(_ phrases: [LearnedEntry])
 }
 
 /// 手書きの線から文字を探すポート(R-14)．端末の中だけで認識し，通信しない
