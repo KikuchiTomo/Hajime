@@ -19,22 +19,24 @@ struct SearchLanguageModelEngineTests {
         withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
     }
 
-    /// 文の終わりの 1 項目だけを持つ同梱の形の表(どの文字にも同じ点が付く)
-    private func flatLanguageModel() throws -> CharacterNGramModel {
+    /// 文の終わりの 1 項目だけを持つ同梱の形の表(どの文字にも同じ点が付く)．common に渡した文字には高い点を付ける
+    private func flatLanguageModel(common: String = "") throws -> CharacterNGramModel {
+        let values = [("$", Float(-2))] + Set(common).map { (String($0), Float(0)) }
+        let entries = values.map { (key: fnv([1] + Array($0.0.utf8)), value: $0.1) }.sorted { $0.key < $1.key }
         var data = Data("HJLM1".utf8 + [0, 0, 0])
         append(UInt32(3), to: &data)
-        append(UInt32(1), to: &data)
+        append(UInt32(entries.count), to: &data)
         append(Float(-12).bitPattern, to: &data)
         append(Float(-1).bitPattern, to: &data)
-        append(fnv([1] + Array("$".utf8)), to: &data)
-        append(Float(-2).bitPattern, to: &data)
+        for entry in entries { append(entry.key, to: &data) }
+        for entry in entries { append(entry.value.bitPattern, to: &data) }
         return try CharacterNGramModel(data: data)
     }
 
-    private func candidates(for reading: String, searchModel: SearchLanguageModel?) throws -> [String] {
+    private func candidates(for reading: String, searchModel: SearchLanguageModel?, common: String = "") throws -> [String] {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-search-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "search", languageModel: flatLanguageModel(),
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "search", languageModel: flatLanguageModel(common: common),
                                                 searchModel: searchModel)
         return engine.makeSession().candidates(for: reading).map(\.text)
     }
@@ -113,13 +115,15 @@ struct SearchLanguageModelEngineTests {
             return try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: [FingerprintTableWriter.key("無"): -1])),
                                            readingContext: try FingerprintTable(data: FingerprintTableWriter.data(kind: 4, values: values)))
         }
-        // 読みごとの点が何も無い表では，かなが 1 番目になる語を使う
+        // かなの文字に高い点を付けて，読みごとの点が何も無い表ではかなが 1 番目になる語を使う
         let words = [("まつ", "マツ", "待つ"), ("うつ", "ウツ", "打つ"), ("しかる", "シカル", "叱る"), ("つらい", "ツライ", "辛い")]
-        let (reading, ruby, kanji) = try #require(try words.first { try candidates(for: $0.0, searchModel: model([:], ruby: $0.1)).first == $0.0 })
-        let changed = try candidates(for: reading, searchModel: model([reading: -2, kanji: -1], ruby: ruby))
+        let (reading, ruby, kanji) = try #require(try words.first { word in
+            try candidates(for: word.0, searchModel: model([:], ruby: word.1), common: word.0).first == word.0
+        })
+        let changed = try candidates(for: reading, searchModel: model([reading: -2, kanji: -1], ruby: ruby), common: reading)
         #expect(changed.first == kanji)
         #expect(changed.dropFirst().first == reading)
-        #expect(try candidates(for: reading, searchModel: model([reading: -1, kanji: -2], ruby: ruby)).first == reading)
+        #expect(try candidates(for: reading, searchModel: model([reading: -1, kanji: -2], ruby: ruby), common: reading).first == reading)
     }
 
     @Test("経路の終わりの文字は，語の区切りに関係なく新しい方から 6 字まで残る")
