@@ -243,6 +243,14 @@ public enum UnixSocketPeer {
         nil
         #endif
     }
+
+    /// 実行ファイルの場所が同じか．expected は途中のシンボリックリンクをたどってから比べる(/proc の場所はたどったあとのもの)．
+    /// 動かしたあとにパッケージの更新で置き換わった実行ファイルは，/proc が場所の後ろに「 (deleted)」を付けるので，外して比べる
+    static func isSameExecutable(_ path: String, as expected: String) -> Bool {
+        let replaced = " (deleted)"
+        let path = path.hasSuffix(replaced) ? String(path.dropLast(replaced.count)) : path
+        return path == URL(fileURLWithPath: expected).resolvingSymlinksInPath().path
+    }
 }
 
 private func makeSocket() throws(UnixSocketError) -> Int32 {
