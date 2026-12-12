@@ -40,6 +40,8 @@ public struct LiveConversionRule: Sendable {
         // 語の並びが文と合わなければ，前の語の範囲が分からないので，末尾の語だけにする
         guard candidate.words.last?.readingCount == word.readingCount, candidate.words.last?.text == shown,
               candidate.words.map(\.text).joined() == candidate.text, candidate.words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return held }
+        // 末尾の語が助詞で始まるなら，その前の語は打ち終わっている(「受付費をき」の「費」．「をき」は 1 語になることがある)
+        guard candidate.words.last?.startsWithParticle == false else { return held }
         for previous in candidate.words.dropLast().reversed() {
             let start = reading.count - held.readingCount - previous.readingCount
             guard previous.readingCount == 1, start >= convertedLength, previous.text != String(reading.dropFirst(start).prefix(1)) else { break }

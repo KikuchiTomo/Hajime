@@ -66,6 +66,10 @@ struct LiveConversionRuleTests {
         // 直前がかなのままの語や，2 字以上の読みの語なら，その前は変換したまま
         #expect(rule.display(of: sentence([("木", 1), ("の", 1), ("名", 2)]), reading: "きのめい", settled: false) == "木のめい")
         #expect(rule.display(of: sentence([("今日", 3), ("雨", 2)]), reading: "きょうあめ", settled: false) == "今日あめ")
+        // 末尾の語が助詞で始まるなら，前の語は打ち終わっているので，かなに戻さない
+        var fee = sentence([("受付", 4), ("費", 1), ("を来", 2)])
+        fee.words[2].startsWithParticle = true
+        #expect(rule.display(of: fee, reading: "うけつけひをき", settled: false) == "受付費をき")
         // 語の並びが分からなければ，末尾の語だけをかなで見せる
         var unknown = domei
         unknown.words = []
