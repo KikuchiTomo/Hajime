@@ -75,7 +75,7 @@ layout: hextra-home
   {{< hajime/feature
     title="英単語の判別"
     subtitle="日本語入力のまま英単語を入力可能"
-    link="docs/settings/#英語と日本語"
+    link="docs/usage/#英単語の入力"
     image="images/features/english-words.webp"
   >}}
   {{< hajime/feature
@@ -162,9 +162,9 @@ layout: hextra-home
     {{< hajime/catalog-item title="補正除外と置き換え機能" image="images/catalog/exclusions.webp" link="docs/settings/#補正" >}}補正の除外と「pthon」→「Python3」のような置き換えを登録可能{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}
   {{< hajime/catalog-group title="英語と日本語" >}}
-    {{< hajime/catalog-item title="外来語の英字表記" image="images/catalog/loanwords.webp" link="docs/settings/#英語と日本語" >}}約 13 万語を収録！「れっどはっと」から Red Hat に変換可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="直前の入力単語から変換予測" image="images/catalog/previous-word.webp" link="docs/settings/#英語と日本語" >}}make/負け のように英語/日本語のどちらにも変換可能な文字を直前の単語から指定可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="英語にする単語・日本語にする単語登録" image="images/catalog/english-japanese-words.webp" link="docs/settings/#英語と日本語" >}}常に英語で入力する単語と，常に日本語に変換する単語を登録可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="外来語の英字表記" image="images/catalog/loanwords.webp" link="docs/usage/#英単語の入力" >}}約 13 万語を収録！「れっどはっと」から Red Hat に変換可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="直前の入力単語から変換予測" image="images/catalog/previous-word.webp" link="docs/usage/#英単語の入力" >}}make/負け のように英語/日本語のどちらにも変換可能な文字を直前の単語から指定可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="英語にする単語・日本語にする単語登録" image="images/catalog/english-japanese-words.webp" link="docs/usage/#英単語の入力" >}}常に英語で入力する単語と，常に日本語に変換する単語を登録可能{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}
   {{< hajime/catalog-group title="辞書・マクロ・コマンド" >}}
     {{< hajime/catalog-item title="ユーザー辞書" image="images/catalog/user-dictionary.webp" link="docs/settings/#ユーザー辞書と辞書の取り込み" >}}10,000 単語まで登録可能{{< /hajime/catalog-item >}}
