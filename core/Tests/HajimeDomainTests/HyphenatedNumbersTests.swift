@@ -21,4 +21,21 @@ struct HyphenatedNumbersTests {
         #expect(HyphenatedNumbers.restored("マイナス三度", reading: "まいなす3ど") == nil)
         #expect(HyphenatedNumbers.restored("A-1に置く", reading: "A-1におく") == nil)
     }
+
+    @Test("型番・範囲・負の数・電話番号は打ったとおりに戻す", arguments: [
+        ("3マイナス四時", "3-4じ", "3-4時"), ("2マイナス三日", "2-3にち", "2-3日"), ("Aマイナス一", "A-1", "A-1"), ("マイナス三度", "-3ど", "-3度"),
+        ("090マイナス千二百三十四マイナス五千六百七十八", "090-1234-5678", "090-1234-5678"), ("10マイナス五", "10-5", "10-5"),
+        ("マイナス3度", "-3ど", "-3度"), ("マイナス三千円", "-3せんえん", "-3千円"), ("マイナス一億円", "-100000000えん", "-100000000円"),
+    ])
+    func typedForms(text: String, reading: String, expected: String) {
+        #expect(HyphenatedNumbers.restored(text, reading: reading) == expected)
+    }
+
+    @Test("「-」と数字の並びが無い読みと，数が合わない文は変えない", arguments: [
+        ("スーパー", "すーぱー"), ("コーヒー", "こーひー"), ("3時", "3じ"), ("Wi-Fi", "Wi-Fi"), ("3-4時", "3-4じ"),
+        ("マイナス思考", "まいなすしこう"), ("マイナス四度", "-3ど"), ("マイナス三.五度", "-3.5ど"),
+    ])
+    func unchangedForms(text: String, reading: String) {
+        #expect(HyphenatedNumbers.restored(text, reading: reading) == nil)
+    }
 }
