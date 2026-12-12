@@ -124,6 +124,8 @@
     "questionExclamationCommits",
     "recordsUsage",
     "remembersRejectedCorrections",
+    "rereading",
+    "rereadingDelay",
     "restrainsLiveConversionInCode",
     "reviewCorrectionTimeout",
     "romajiTable",
@@ -609,6 +611,10 @@
     "predictionDelay" : [
       0.1,
       2
+    ],
+    "rereadingDelay" : [
+      0.5,
+      5
     ],
     "reviewCorrectionTimeout" : [
       5,

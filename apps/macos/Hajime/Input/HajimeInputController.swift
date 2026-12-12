@@ -184,7 +184,7 @@ final class HajimeInputController: IMKInputController {
         // 待ち時間は設定で変えられる(ライブ変換で漢字にするまで・打ち間違いを見直すまで)
         let settleDelay = root.settings.current.liveConversionDelay
         let correctionDelay = root.settings.current.correctionDelay
-        guard settles || session.awaitsReview else { return }
+        guard settles || session.awaitsReview || session.awaitsRereading else { return }
         settleTask = Task { @MainActor [weak self] in
             let start = ContinuousClock.now
             // Zenzai が遅い環境で入力中の表示を Zenzai なしで求めたときは，打鍵の合間に Zenzai の変換を求めておく
@@ -215,7 +215,11 @@ final class HajimeInputController: IMKInputController {
                 // 見直しを待つあいだに，Space で出す分岐図の候補を前もって求める
                 await self.warmLattice(client: client, context: context)
             }
-            guard let self, self.session.awaitsReview else { return }
+            guard let self else { return }
+            guard self.session.awaitsReview else {
+                await self.rereadAfterPause(since: start, client: client, context: context)
+                return
+            }
             // 見直すのは，打鍵が止まってから correctionDelay たったとき(前もって求めた時間を含める)
             try? await Task.sleep(until: start + .seconds(correctionDelay), clock: .continuous)
             guard !Task.isCancelled else { return }
@@ -247,7 +251,34 @@ final class HajimeInputController: IMKInputController {
             self.presenter.apply(reviewActions, to: client)
             // 見直しで読みを直したときは，直した読みの候補も前もって求める(変わらない文節はためたものを使う)
             await self.warmLattice(client: client, context: context)
+            await self.rereadAfterPause(since: start, client: client, context: context)
         }
+    }
+
+    /// 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所に別の候補を示す(設定の「rereading」がオンのとき)．
+    /// 1 歩ごとに次のキーに譲り，次のキーが来たらやめる．時間内に終わらなければ，この入力では示さない．
+    /// 出したチップは，操作しないまま rereadingChipLifetime たったら閉じる
+    @MainActor
+    private func rereadAfterPause(since start: ContinuousClock.Instant, client: any IMKTextInput, context: InputContext) async {
+        guard !Task.isCancelled, session.awaitsRereading else { return }
+        let delay = root.settings.current.rereadingDelay
+        try? await Task.sleep(until: start + .seconds(delay), clock: .continuous)
+        while !Task.isCancelled, session.awaitsRereading {
+            guard ContinuousClock.now - start <= .seconds(delay + DefaultSettings.rereadingPatience) else {
+                session.skipRereading()
+                return
+            }
+            let progress = InputSignposts.signposter.withIntervalSignpost("reread") { session.advanceRereading(context: context) }
+            switch progress {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished(let actions): presenter.apply(actions, to: client)
+            }
+        }
+        guard !Task.isCancelled, session.showsRereadingChip else { return }
+        try? await Task.sleep(for: .seconds(DefaultSettings.rereadingChipLifetime))
+        guard !Task.isCancelled else { return }
+        presenter.apply(session.closeRereadingChip(context: context), to: client)
     }
 
     /// 見直しの結果を記録する．直したか(補正の下線)・示したか(「もしかして」)・どちらでもないか，求めた並びと候補の数，かかった時間だけ

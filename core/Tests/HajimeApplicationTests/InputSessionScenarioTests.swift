@@ -108,6 +108,26 @@ final class Harness {
         }
     }
 
+    /// 打鍵が止まったあとの読み直しを，アプリと同じく 1 歩ずつ最後まで進める．出し直した回数を返す
+    @discardableResult
+    func reread() -> Int {
+        var shown = 0
+        while session.awaitsRereading {
+            if case .finished(let actions) = session.advanceRereading(context: context) {
+                if !actions.isEmpty { shown += 1 }
+                apply(actions)
+            }
+        }
+        return shown
+    }
+
+    /// 打鍵が止まってから読み直しまで(合議と先読みも)済ませる
+    func pause() {
+        settle()
+        warm()
+        reread()
+    }
+
     func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], isKeypad: Bool = false) {
         lastResult = session.handle(KeyEvent(key, modifiers: modifiers, isKeypad: isKeypad), context: context)
         apply(lastResult.actions)

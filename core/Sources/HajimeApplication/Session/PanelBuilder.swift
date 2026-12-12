@@ -30,6 +30,7 @@ enum PanelBuilder {
     private static let revertAction = "元に戻す"
     private static let applyAction = "修正"
     private static let selectAction = "選択"
+    private static let replaceAction = "入れ替え"
 
     // 案内に出すキーは，キー設定の表でそのコマンドに割り当てた最初のキー(R-17)．キーが無ければキーの部分を出さない
 
@@ -42,6 +43,21 @@ enum PanelBuilder {
     /// キーは文字で書かず，描く側でキーごとのキーキャップにする
     static func suggestionNote(keys: [String]) -> Note? {
         keys.isEmpty ? nil : Note(tone: .info, title: "", key: keys.joined(separator: IndicatorLabels.keySeparator), keyAction: selectAction)
+    }
+
+    /// 読み直しで変換が分かれた所に添える，別の候補のウィンドウ．入れ替える前は別の表記だけを，入れ替えたあとは元の表記も並べる．
+    /// 番号キーは読みに数字を打つキーなので番号を振らない．index と total は何か所目か，acceptKey は表記を入れ替えるキー
+    static func rereadingPanel(_ tag: RereadingState.Tag, anchor: Int?, index: Int, total: Int, acceptKey: String?) -> CandidatePanel {
+        let entries = tag.entries
+        var panel = CandidatePanel(
+            variants: [], selectedVariant: nil,
+            entries: entries.map { CandidatePanel.Entry(text: tag.differingText($0), annotation: nil) },
+            selectedEntry: tag.choice == 0 ? nil : entries.firstIndex(of: tag.choice), focus: .candidate, position: index + 1, total: total,
+            note: acceptKey.map { Note(tone: .info, title: "", key: $0, keyAction: replaceAction) }
+        )
+        panel.showsNumbers = false
+        panel.anchor = anchor
+        return panel
     }
 
     /// 分岐図か一覧で，打ち間違いを直したときの案内．key は取り消しのキー

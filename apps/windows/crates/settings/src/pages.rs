@@ -1202,6 +1202,7 @@ pub enum RangeKind {
     SuggestionSkipCount,
     EnglishSkipLength,
     CorrectionDelay,
+    RereadingDelay,
     PredictionDelay,
     ReviewCorrectionTimeout,
     LateCorrectionTimeout,
@@ -1234,6 +1235,7 @@ impl RangeKind {
             RangeKind::SuggestionSkipCount => ranges.suggestion_skip_count,
             RangeKind::EnglishSkipLength => ranges.english_skip_length,
             RangeKind::CorrectionDelay => ranges.correction_delay,
+            RangeKind::RereadingDelay => ranges.rereading_delay,
             RangeKind::PredictionDelay => ranges.prediction_delay,
             RangeKind::ReviewCorrectionTimeout => ranges.review_correction_timeout,
             RangeKind::LateCorrectionTimeout => ranges.late_correction_timeout,
@@ -1685,6 +1687,18 @@ fn conversion() -> Vec<Section> {
                     "remembersRejectedCorrections",
                 )
                 .enabled_when(Is("typoCorrection", "standard")),
+            ],
+        ),
+        Section::new(
+            more::REREADING_SECTION,
+            vec![
+                Row::toggle(more::REREADING, "rereading").enabled_when(On("liveConversion")),
+                Row::seconds(
+                    more::REREADING_DELAY,
+                    "rereadingDelay",
+                    RangeKind::RereadingDelay,
+                )
+                .enabled_when(On("rereading")),
             ],
         ),
         Section::new(
