@@ -20,6 +20,9 @@ struct CommitShownScenarioTests {
         for text in ["機会を生かしたい", "機会を活かしたい"] {
             converter.candidateWords[text] = words([("機会", 3), ("を", 1), (String(text.dropFirst(3)), 5)])
         }
+        for (reading, text, count) in [("きかいをいかしたいな", "な", 1), ("きかいをいかしたい。", "。", 1), ("きかいをいかしたいあめ", "飴", 2)] {
+            converter.words[reading] = words([("機会", 3), ("を", 1), ("活かしたい", 5), (text, count)])
+        }
         converter.trailingWords["機会を生かしたい雨"] = .init(readingCount: 2, textCount: 1)
         converter.trailingWords["今日は雨"] = .init(readingCount: 2, textCount: 1)
         return converter
@@ -66,6 +69,19 @@ struct CommitShownScenarioTests {
         #expect(harness.marked.text == "機会を生かしたいな")
         harness.press(.enter)
         #expect(harness.committed == "機会を生かしたいな")
+    }
+
+    @Test("見せた所の終わりが語の途中なら，読み全体を変換する(船えn → 千円)")
+    func reconvertsUnfinishedWord() {
+        let converter = FakeConverter(["せんえ": [("船絵", nil)], "せんえん": [("千円", nil)], "えん": [("塩", nil)]])
+        converter.trailingWords["船絵"] = .init(readingCount: 1, textCount: 1)
+        converter.words["せんえん"] = Self.words([("千円", 4)])
+        var settings = DefaultSettings.settings
+        settings.liveConversion = true
+        let harness = Harness(converter: converter, settings: settings)
+        harness.type("sennen")
+        harness.press(.enter)
+        #expect(harness.committed == "千円")
     }
 
     @Test("すぐ Space を押したあとの Enter は，Space のあとに見えている文を確定する")

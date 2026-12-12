@@ -2810,11 +2810,22 @@ public final class InputSession {
         }
         // 全部を変換して見せていれば，その文を確定する．止まったあとの変換は待たない
         if shown.reading == reading, shown.convertedCount == reading.count, let candidate = shown.candidate { return candidate }
-        if let live = liveCandidate().map({ applyingReplacements(to: $0, reading: reading) }), live.text.hasPrefix(shown.converted) { return live }
+        let live = liveCandidate().map { applyingReplacements(to: $0, reading: reading) }
+        if let live, live.text.hasPrefix(shown.converted) { return live }
         // かなで見せている所を含む，見せた文のもとの候補
         if shown.reading == reading, let candidate = shown.candidate { return candidate }
+        // 見せた文のあとに打った分がある．見せた所の終わりが語の途中なら(「船えn」の 船．せんえん は 千円 の 1 語)，残すと意味の無い文になるので，
+        // 読み全体を変換した文にする．かなかローマ字が残っていて，変換の途中だと見えている場面だけ
+        guard endsWord(at: shown.convertedCount, in: reading) else { return live }
         let rest = String(reading.dropFirst(shown.convertedCount))
         return Candidate(text: shown.converted + (bestWholeCandidate(for: rest)?.text ?? rest), readingCount: reading.count, origin: .combined)
+    }
+
+    /// 読みの count 文字目のあとに，語の切れ目があるか(Zenzai を使わない変換の語の並びで見る)
+    private func endsWord(at count: Int, in reading: String) -> Bool {
+        var position = 0
+        for word in converter.segmentationWords(for: reading) where position < count { position += word.readingCount }
+        return position == count
     }
 
     /// 読み全体に対応する候補のうち，いちばんよいもの．ライブ変換で見せる文字はすべてここから取る
