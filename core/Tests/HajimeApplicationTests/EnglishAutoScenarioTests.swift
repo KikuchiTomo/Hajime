@@ -371,6 +371,29 @@ struct EnglishAutoScenarioTests {
         // 英語の語の辞書の語と略語は，英字のまま
         #expect(converter.candidates(for: "あいふぉんを").first?.text == "iPhoneを")
         #expect(converter.candidates(for: "えすきゅーえるで").first?.text == "SQLで")
+        // 英語の語を候補に足さない設定でも，変換器が出した英語の語は日本語に替えない
+        var settings = DefaultSettings.settings
+        settings.englishTermCandidates = false
+        let off = FakeSettings(settings)
+        let plain = SupplementedConverter(base, settings: off, calendar: FakeCalendar(), englishTerms: EnglishTerms(bundled: FakeEnglishTermProvider(["iPhone"]), settings: off))
+        #expect(plain.candidates(for: "あいふぉんを").first?.text == "iPhoneを")
+    }
+
+    @Test("ユーザー辞書に英字で登録した語は，文の中でも英字のまま出す(「Hogeflareで」)．登録していない語は日本語を先に出す")
+    func keepsRegisteredLatinWords() {
+        let reading = "ほげふれあで"
+        let base = FakeConverter([reading: [("Hogeflareで", nil), ("保下触れ阿で", nil), ("ホゲフレアで", nil)]])
+        base.candidateWords["Hogeflareで"] = [.init(text: "Hogeflare", readingCount: 5), .init(text: "で", readingCount: 1)]
+        func first(_ dictionary: [UserDictionaryEntry]) -> String? {
+            var settings = DefaultSettings.settings
+            settings.userDictionary = dictionary
+            return SupplementedConverter(base, settings: FakeSettings(settings), calendar: FakeCalendar()).candidates(for: reading).first?.text
+        }
+        #expect(first([UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare")]) == "Hogeflareで")
+        #expect(first([UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare Workers")]) == "Hogeflareで")
+        #expect(first([]) == "ホゲフレアで")
+        // 登録した語の読みを打っていなければ，登録していないのと同じ
+        #expect(first([UserDictionaryEntry(reading: "べつのよみ", word: "Hogeflare")]) == "ホゲフレアで")
     }
 
     @Test("かなで打った外来語は，英語のつづりよりカタカナを先に出す(設定)")
