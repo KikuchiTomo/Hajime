@@ -18,7 +18,9 @@ public enum CorrectionDiff {
     /// - Parameters:
     ///   - shown: 最初に見せた文
     ///   - committed: 確定した文
-    public static func changes(from shown: [AlignedConversion.Piece], to committed: [AlignedConversion.Piece], reading: String) -> [Change] {
+    ///   - typedBefore: 入力の前に，同じ利用者が打って確定した文字．文節ごとに確定していく打ち方でも，前の語が分かるようにする．
+    ///     利用者が打っていない文字(アプリから受け取っただけの文字)は渡さない
+    public static func changes(from shown: [AlignedConversion.Piece], to committed: [AlignedConversion.Piece], reading: String, typedBefore: String = "") -> [Change] {
         guard AlignedConversion(pieces: shown, reading: reading) != nil, AlignedConversion(pieces: committed, reading: reading) != nil else { return [] }
         let characters = Array(reading)
         var changes: [Change] = []
@@ -36,7 +38,7 @@ public enum CorrectionDiff {
             let following = tail + result.text(from: range.upperBound)
             changes.append(Change(range: wordStart..<wordEnd, reading: word.reading, rejected: word.rejected, chosen: word.chosen,
                                   ending: following.first.map { CorrectionNeighbor.isHiragana($0) && wordEnd < characters.count ? String($0) : "" } ?? "",
-                                  previous: CorrectionNeighbor(before: result.text(before: range.lowerBound) + head), next: CorrectionNeighbor(after: following)))
+                                  previous: CorrectionNeighbor(before: typedBefore + result.text(before: range.lowerBound) + head), next: CorrectionNeighbor(after: following)))
         }
         return changes
     }

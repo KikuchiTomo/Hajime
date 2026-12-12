@@ -123,7 +123,36 @@ public final class InputSession {
     /// 英単語の補正を，読みのもっともらしさを待たずに裏で求めているか．届いたときか，次のキーの前に決める
     private var correctionPending = false
     /// 最後にライブ変換で見せた文と，その読み．変換を待つあいだの表示の土台にする
-    private var lastLive: (shown: String, reading: String)?
+    private var lastLive: ShownSentence?
+    /// 最後に見せた，英単語の補正の前の部分．確定するときに同じ字を使う
+    private var lastPrefix: (reading: String, text: String)?
+    /// 最後に見せた，打っている途中に入れた区切りで分けて変換した文．確定するときに同じ字を使う
+    private var lastPieces: (reading: String, boundaries: [Int], text: String)?
+
+    /// ライブ変換で見せた文
+    private struct ShownSentence {
+        /// 見せた文字．末尾の短い語はかなのことがある
+        var shown: String
+        var reading: String
+        /// 見せた文のもとの候補．無ければ読みのまま見せた
+        var candidate: Candidate?
+        /// 見せた文字のうち，変換して見せた所(末尾のかなのままの語を除く)と，その読みの長さ
+        var converted: String
+        var convertedCount: Int
+
+        init(candidate: Candidate?, shown: String, reading: String) {
+            self.candidate = candidate
+            self.shown = shown
+            self.reading = reading
+            if let candidate, candidate.text == shown {
+                (converted, convertedCount) = (shown, reading.count)
+            } else if let candidate, shown != reading, let held = candidate.trailingWord {
+                (converted, convertedCount) = (String(candidate.text.dropLast(held.textCount)), reading.count - held.readingCount)
+            } else {
+                (converted, convertedCount) = ("", 0)
+            }
+        }
+    }
     /// Shift を押して英字を打ち始め，英字のまま入れているところか(設定 shiftStartsAlphabet)
     private var alphabetRun = false
     /// 読みの先頭の「:」から打ったキー(「:bow」)．「:」で閉じたショートコードを絵文字にするのに使う(R-26)．
@@ -233,6 +262,11 @@ public final class InputSession {
     private var reopenedCommit = false
     /// Space で出した分岐図の，利用者が動かす前の形．文節の長さを変えて確定したときに，最初に見せた文と比べて直した語を求める
     private var shownLattice: SegmentLattice?
+    /// この入力欄で打って確定した文字の末尾．直した語の前の語を知るのに使い，ファイルには直した変換の記録の一部としてだけ残る．
+    /// 打った内容を記録してはいけない欄では持たない(recordsInput)
+    private var typedText = ""
+    /// 今の入力の前にある文字のうち，この入力欄で打って確定した末尾．続きでなければ空
+    private var compositionTypedBefore = ""
     /// 戻した補正を覚えるところ．無ければ覚えない
     private let rejections: (any CorrectionRejectionRecording)?
     private let predictionHiding: (any PredictionHiding)?
@@ -2440,10 +2474,7 @@ public final class InputSession {
                 rereading.replacements.contains { $0.start == segment.readingStart && $0.text == segment.selected.text }
             }.map { $0.readingStart..<($0.readingStart + $0.readingLength) }
             recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), cards: cards)
-            for segment in lattice.segments where segment.selected.isLearnable && !holdsEngineLearning(of: segment, in: lattice) {
-                converter.didCommit(segment.selected)
-                learned = true
-            }
+            if teachEngine(lattice) { learned = true }
             // 選び直した文節は，確定したときに第 1 候補でないもので数える(触って元に戻したものは数えない)
             let changed = lattice.segments.filter { $0.choice != .candidate(0) }.count
             usage?.record(.committed(changedSegments: changed, viaConversion: true))
@@ -2474,7 +2505,12 @@ public final class InputSession {
         while !composition.isEmpty {
             let candidate = currentCandidate()
             if candidate.isLearnable {
-                converter.didCommit(candidate)
+                if usesContextLearning, candidate.isFromEngine {
+                    converter.didCommitWithoutLearning(candidate)
+                    converter.learnPhrase([candidate])
+                } else {
+                    converter.didCommit(candidate)
+                }
                 learned = true
             }
             actions.append(.commit(spaced(Self.pieces(of: candidate))))
@@ -2502,7 +2538,7 @@ public final class InputSession {
                                    in range: Range<Int>? = nil) {
         guard recordsInput else { return }
         correctionRecorder?.record(shown: shown, committed: committed, reading: composition.conversionReading, usesRecords: settings.current.contextLearning,
-                                   hasLeftContext: hasLeftContext, afterUndo: reopenedCommit, cards: cards, in: range)
+                                   leading: leadingText, typedBefore: compositionTypedBefore, afterUndo: reopenedCommit, cards: cards, in: range)
     }
 
     /// 注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
@@ -2518,20 +2554,60 @@ public final class InputSession {
     /// 文の，読みの range に当たる所を，直した変換の記録から出しているか
     private func isRecalled(_ range: Range<Int>, in pieces: [AlignedConversion.Piece]) -> Bool {
         guard settings.current.contextLearning, !learningSuspended, let correctionRecorder else { return false }
-        return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, hasLeftContext: hasLeftContext)
+        return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, leading: leadingText)
     }
 
-    /// 選び直した文節と，記録から出した文節を，変換エンジンの学習に渡すのを控えるか．変換エンジンの学習は前後の語を見ないので，1 回選んだだけで
-    /// 別の場面の同じ読みまで変わる．直した変換の記録が同じ場面を受け持つので，違う場面で直しがそろうまでは渡さない
-    private func holdsEngineLearning(of segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
-        guard settings.current.contextLearning, recordsInput, let correctionRecorder else { return false }
-        return correctionRecorder.holdsEngineLearning(in: segment.readingStart..<(segment.readingStart + segment.readingLength),
-                                                      isReselected: segment.selected.text != segment.candidates.first?.text, of: Self.pieces(of: lattice),
-                                                      reading: composition.conversionReading, hasLeftContext: hasLeftContext)
+    /// 文脈学習を使っているか(設定がオンで，打った内容を記録してよいとき)
+    private var usesContextLearning: Bool { settings.current.contextLearning && recordsInput && correctionRecorder != nil }
+
+    /// 確定した分岐図を変換エンジンに学ばせる．学ばせるものがあれば true．
+    ///
+    /// 変換エンジンの学習は前後の語を見ず，覚えた語を辞書の語よりずっと選びやすくするので，1 回確定しただけで別の文の同じ読みまで変わる
+    /// (「行けません」を覚えると「しなければいけません」が「行けません」になる)．文脈学習を使うあいだは，次のように分ける
+    /// - 選び直した文節と，記録から出した文節: 違う場面で直しがそろうまで学ばせない(直した変換の記録が同じ場面を受け持つ)
+    /// - 第 1 候補のままの文節: 1 つずつは学ばせない．入力の全体が第 1 候補のままなら，全体を 1 つの語句として学ばせる(予測と，同じ語句を
+    ///   打ったときの変換に効く)．文の一部をまとまりで覚えると，長い文の中で 1 語として使われ，前後の語とのつながりで選べなくなる
+    private func teachEngine(_ lattice: SegmentLattice) -> Bool {
+        guard usesContextLearning else {
+            let learnable = lattice.segments.filter(\.selected.isLearnable)
+            learnable.forEach { converter.didCommit($0.selected) }
+            return !learnable.isEmpty
+        }
+        var teaches = false
+        var isPlain = true
+        for segment in lattice.segments {
+            guard segment.selected.isFromEngine, !isCorrection(segment, in: lattice) else {
+                isPlain = false
+                guard segment.selected.isLearnable else { continue }
+                teaches = true
+                if !segment.selected.isFromEngine || isSettledCorrection(segment, in: lattice) {
+                    converter.didCommit(segment.selected)
+                } else {
+                    converter.didCommitWithoutLearning(segment.selected)
+                }
+                continue
+            }
+            teaches = true
+            converter.didCommitWithoutLearning(segment.selected)
+        }
+        if isPlain { converter.learnPhrase(lattice.segments.map(\.selected)) }
+        return teaches
     }
 
-    /// 入力の前にアプリの文字があるか(空白だけなら無いとみる)
-    private var hasLeftContext: Bool { compositionLeftContext.map { !$0.allSatisfy(\.isWhitespace) } ?? false }
+    /// 選び直した文節か，直した変換の記録から出した文節か
+    private func isCorrection(_ segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
+        segment.selected.text != segment.candidates.first?.text
+            || isRecalled(segment.readingStart..<(segment.readingStart + segment.readingLength), in: Self.pieces(of: lattice))
+    }
+
+    /// 選び直した文節の直しが，違う場面でそろっているか．そろっていれば，変換エンジンにも語として学ばせる
+    private func isSettledCorrection(_ segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
+        correctionRecorder?.isSettled(in: segment.readingStart..<(segment.readingStart + segment.readingLength), of: Self.pieces(of: lattice),
+                                      reading: composition.conversionReading) ?? false
+    }
+
+    /// 入力の前にある文字のうち，場面を比べるのに使う末尾
+    private var leadingText: String { String((compositionLeftContext ?? "").suffix(DefaultSettings.correctionLeadingLength)) }
 
     /// 分岐図で選んでいる候補の並び
     private static func pieces(of lattice: SegmentLattice) -> [AlignedConversion.Piece] {
@@ -2571,6 +2647,7 @@ public final class InputSession {
 
     /// 文字を確定した．次に確定する文字の前にあるものとして覚える
     private func didInsert(_ text: String) {
+        typedText = recordsInput ? String((typedText + text).suffix(DefaultSettings.correctionLeadingLength)) : ""
         textBeforeCommit = String((textBeforeCommit + text).suffix(DefaultSettings.maximumLeftContextLength))
     }
 
@@ -2690,6 +2767,8 @@ public final class InputSession {
         readingCaret = nil
         settledLive = nil
         lastLive = nil
+        lastPrefix = nil
+        lastPieces = nil
         correctionPending = false
         lexicon.forget()
         resizePreviews = [:]
@@ -2748,13 +2827,19 @@ public final class InputSession {
             if let accepted = acceptedPrediction, accepted.composition == composition { return accepted.candidate }
             if let correction = corrector.active {
                 let following = corrector.followingReading(in: composition).conversionReading
-                return Candidate(text: livePrefix(upTo: correction.kanaStart) + correction.word + following, readingCount: whole, origin: .correction)
+                let reading = String(composition.kana.prefix(correction.kanaStart))
+                let prefix = lastPrefix.flatMap { $0.reading == reading ? $0.text : nil } ?? livePrefix(upTo: correction.kanaStart)
+                return Candidate(text: prefix + correction.word + following, readingCount: whole, origin: .correction)
             }
-            // Enter は区切りなので，かなのまま見せていた語も変換して確定する．
+            if !forcedBoundaries.isEmpty, !readingCorrector.isApplied, let pieces = lastPieces, pieces.reading == composition.conversionReading,
+               pieces.boundaries == forcedBoundaries {
+                return Candidate(text: pieces.text, readingCount: whole, origin: .combined)
+            }
+            // 変換して見せた所は，1 字も変えずに確定する．Enter は区切りなので，かなのまま見せていた語だけを変換する．
             // ただしエディタとターミナルで英数字を打っている途中なら，見せているとおり読みのまま確定する(R-06)
             if settings.current.liveConverts(readingLength: liveReadingLength), !(codeRestraintApplies && readingEndsWithAlphanumeric) {
                 if composition.isSettled {
-                    if let live = liveCandidate() { return applyingReplacements(to: live, reading: composition.conversionReading) }
+                    if let shown = candidateKeepingShown(reading: composition.conversionReading) { return shown }
                 } else if !codeRestraintApplies || displayedText != composition.displayReading, let live = bestWholeCandidate(for: composition.kana) {
                     // 打ちかけの子音(「きょうはk」の k)はかなにならないので，かなになった部分だけを変換して見せている文に付ける．
                     // エディタとターミナルで打鍵が止まる前なら，表示と同じく読みのまま確定する(R-06)
@@ -2773,6 +2858,51 @@ public final class InputSession {
 
     private func liveCandidate() -> Candidate? {
         bestWholeCandidate(for: composition.conversionReading)
+    }
+
+    /// 確定する文．ライブ変換で変換して見せた所はそのまま残し，まだかなで見せている所だけを変換する．
+    /// 打っているあいだの表示は速い変換で出し，止まったあとの変換(Zenzai)はそのあとで求めるので，止まる前に確定すると
+    /// 止まったあとの変換の文は見えている文と違うことがある(生かしたい と 活かしたい)．利用者は見えている文を確定したつもりなので，それを変えない
+    private func candidateKeepingShown(reading: String) -> Candidate? {
+        let settled = settledLive.map { ShownSentence(candidate: $0.candidate, shown: $0.candidate.text, reading: $0.reading) }
+        guard let shown = [lastLive, settled].compactMap({ $0 }).first(where: { reading.hasPrefix($0.reading) }), !shown.converted.isEmpty else {
+            return liveCandidate().map { applyingReplacements(to: $0, reading: reading) }
+        }
+        // 全部を変換して見せていれば，その文を確定する．止まったあとの変換は待たない
+        if shown.reading == reading, shown.convertedCount == reading.count, let candidate = shown.candidate { return candidate }
+        let live = liveCandidate().map { applyingReplacements(to: $0, reading: reading) }
+        if let live, live.text.hasPrefix(shown.converted) { return live }
+        // かなで見せている所を含む，見せた文のもとの候補
+        if shown.reading == reading, let candidate = shown.candidate { return candidate }
+        // 見せた文のあとに打った分がある．見せた所の終わりが語の途中なら(「船えn」の 船．せんえん は 千円 の 1 語)，残すと意味の無い文になるので，
+        // 打ちかけの最後の語だけを変換し直し，その前は見せたまま残す
+        let kept = wordsKept(of: shown, in: reading)
+        // ローマ字が残っていなければ，語の途中でも見えているとおりに確定する(分からな + い)．残っていれば(船えn)，見えているとおりには確定できない
+        if kept.count < shown.convertedCount, composition.pending.isEmpty {
+            return Candidate(text: shown.converted + reading.dropFirst(shown.convertedCount), readingCount: reading.count, origin: .combined)
+        }
+        guard kept.count > 0 else { return live }
+        let rest = String(reading.dropFirst(kept.count))
+        let tail = live.flatMap { CandidateSpan.text(of: $0, in: kept.count..<reading.count, reading: reading) } ?? bestWholeCandidate(for: rest)?.text ?? rest
+        return Candidate(text: kept.text + tail, readingCount: reading.count, origin: .combined)
+    }
+
+    /// 変換して見せた所のうち，読み全体の語の切れ目で終わる所までの字と，その読みの長さ．語の切れ目は Zenzai を使わない変換で見る
+    private func wordsKept(of shown: ShownSentence, in reading: String) -> (text: String, count: Int) {
+        var ends: [Int] = []
+        for word in converter.segmentationWords(for: reading) { ends.append((ends.last ?? 0) + word.readingCount) }
+        // 語の並びが読みを覆わなければ切れ目が分からないので，見せた所をすべて残す
+        guard ends.last == reading.count else { return (shown.converted, shown.convertedCount) }
+        guard let end = ends.last(where: { $0 <= shown.convertedCount }) else { return ("", 0) }
+        if end == shown.convertedCount { return (shown.converted, end) }
+        // 見せた字の終わりがかなのままなら，その分だけ落とす
+        let kana = String(Array(reading)[end..<shown.convertedCount])
+        if shown.converted.hasSuffix(kana) { return (String(shown.converted.dropLast(kana.count)), end) }
+        if let candidate = shown.candidate, let text = CandidateSpan.text(of: candidate, in: 0..<end, reading: shown.reading), shown.converted.hasPrefix(text) {
+            return (text, end)
+        }
+        // 切れ目までの字を切り出せなければ，見せた所をすべて残す
+        return (shown.converted, shown.convertedCount)
     }
 
     /// 読み全体に対応する候補のうち，いちばんよいもの．ライブ変換で見せる文字はすべてここから取る
@@ -3274,7 +3404,7 @@ public final class InputSession {
     /// 読みの先頭から kanaStart 文字目までを，ライブ変換の設定に従って表示する文字にする
     private func livePrefix(upTo kanaStart: Int) -> String {
         let prefix = String(composition.kana.prefix(kanaStart))
-        guard settings.current.liveConverts(readingLength: composition.kana.count) else { return prefix }
+        guard !prefix.isEmpty, settings.current.liveConverts(readingLength: composition.kana.count) else { return prefix }
         return bestWholeCandidate(for: prefix)?.text ?? prefix
     }
 
@@ -3627,6 +3757,9 @@ public final class InputSession {
 
     private func setLeftContext(_ text: String?) {
         if let text { textBeforeCommit = text }
+        // 入力位置の前が，打って確定した文字で終わっていなければ(カーソルを動かした，アプリが前の文字を渡さない)，続きとはみなさない
+        if !(text ?? "").hasSuffix(typedText) { typedText = "" }
+        compositionTypedBefore = typedText
         compositionLeftContext = text
         converter.setLeftContext(text)
     }
@@ -4667,10 +4800,13 @@ public final class InputSession {
         // 直した語を，後ろの語が分かるうちに記録する
         correctionRecorder?.beginCommit()
         recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), in: 0..<lattice.segments[0].readingLength)
-        let holds = holdsEngineLearning(of: lattice.segments[0], in: lattice)
+        // 次の文節が決まっていないので，まとまりでは学ばせない
+        let holds = usesContextLearning && !isSettledCorrection(lattice.segments[0], in: lattice)
         let first = lattice.segments.removeFirst()
         shownLattice = nil
-        if first.selected.isLearnable, !holds { converter.didCommit(first.selected) }
+        if first.selected.isLearnable {
+            if holds { converter.didCommitWithoutLearning(first.selected) } else { converter.didCommit(first.selected) }
+        }
         usage?.record(.committed(changedSegments: first.choice == .candidate(0) ? 0 : 1, viaConversion: true))
         composition.dropReadingPrefix(first.readingLength)
         for index in lattice.segments.indices { lattice.segments[index].readingStart -= first.readingLength }
@@ -4888,8 +5024,10 @@ public final class InputSession {
             return MarkedText([.init(accepted.candidate.text, style: .converted)])
         }
         if let correction = corrector.active {
+            let prefix = livePrefix(upTo: correction.kanaStart)
+            lastPrefix = (String(composition.kana.prefix(correction.kanaStart)), prefix)
             return MarkedText([
-                .init(livePrefix(upTo: correction.kanaStart), style: .converted),
+                .init(prefix, style: .converted),
                 .init(correction.word, style: .correction),
                 .init(corrector.followingReading(in: composition).displayReading, style: .reading),
             ])
@@ -4928,6 +5066,7 @@ public final class InputSession {
                 segments.append(.init(bestWholeCandidate(for: piece)?.text ?? piece, style: .converted))
                 start = end
             }
+            lastPieces = (reading, forcedBoundaries, segments.map(\.text).joined())
             return MarkedText(segments + [.init(pending, style: .reading)])
         }
         let rule = LiveConversionRule()
@@ -4943,12 +5082,18 @@ public final class InputSession {
             best = best.map { applyingReplacements(to: $0, reading: reading) }
             settledLive = best.map { ($0, reading) }
         } else if let candidate = best {
-            best = applyingReplacements(to: rule.stabilized(candidate, reading: reading, settled: settledLive), reading: reading)
+            var steady = rule.stabilized(candidate, reading: reading, settled: settledLive)
+            if steady.text != candidate.text {
+                // 先頭を前に見せた文に合わせた文は，エンジンが出した候補ではない(そのまま学習に渡すと，見えている文と違う語を学ぶ)
+                steady.origin = .combined
+                steady.learnedParts = []
+            }
+            best = applyingReplacements(to: steady, reading: reading)
         }
         // 前に止まったときに変換して見せた読み(今の読みの先頭)は，打ち続けてもかなに戻さない
         let converted = settledLive.flatMap { reading.hasPrefix($0.reading) ? $0.reading.count : nil } ?? 0
         let shown = best.map { rule.display(of: $0, reading: reading, settled: isSettled, convertedLength: converted) } ?? reading
-        lastLive = (shown, reading)
+        lastLive = ShownSentence(candidate: best, shown: shown, reading: reading)
         // 打ち間違いを直した読みは，直した語句だけを点線の下線にする．どこを直したかが分かるように
         if readingCorrector.isApplied {
             let candidate = best ?? Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana))
