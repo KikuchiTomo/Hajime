@@ -127,14 +127,14 @@ final class TypingLatencyProbe {
 
     private func runFollowUps(context: InputContext) {
         let steps = session.followUps(context: context)
-        guard !steps.isEmpty || session.awaitsFusionForList else { return }
+        guard !steps.isEmpty || session.awaitsWorkAfterShowing else { return }
         followUpTask = Task { @MainActor [weak self] in
             for step in steps {
                 await Task.yield()
                 guard !Task.isCancelled, let self else { return }
                 self.record(self.measure("あとから足す") { step() }, source: "足")
             }
-            if let self, self.session.awaitsFusionForList { _ = await self.fuse() }
+            if let self, self.session.awaitsWorkAfterShowing { _ = await self.fuse() }
         }
     }
 

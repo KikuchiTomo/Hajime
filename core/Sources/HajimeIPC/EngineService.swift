@@ -776,7 +776,7 @@ public final class EngineService {
         sessions[session]?.scores = false
         sessions[session]?.scoresFocused = false
         // 合議を終える前に出した一覧は，続けて求め，合議の候補を後ろに足す
-        sessions[session]?.fuses = current.input.awaitsFusionForList
+        sessions[session]?.fuses = current.input.awaitsWorkAfterShowing
         sessions[session]?.followUps = current.input.followUps(context: context)
         if actions.contains(.awaitCorrections), let request = current.input.lateCorrectionRequest {
             // 変換はもう出ている．訂正は裏で求め，届いたら次の wake で変換を直す(macOS の HajimeInputController と同じ)
@@ -819,6 +819,8 @@ public final class EngineService {
             // 画面を出したあとで求めて足す処理を，1 回の wake に 1 つずつ動かす(macOS の HajimeInputController と同じ)
             sessions[session]?.followUps.removeFirst()
             actions += step()
+            // 分岐図を出したあとの採点は，続けて裏で求める
+            if current.input.awaitsWorkAfterShowing { sessions[session]?.fuses = true }
         } else if current.input.awaitsPrediction, predictionDelay(of: current) == 0 {
             // 打鍵が設定の時間止まったので，予測を出す(打鍵が止まってから出す設定)．訂正や分岐図の先読みより先に出す
             actions += current.input.revealPrediction(context: context)
