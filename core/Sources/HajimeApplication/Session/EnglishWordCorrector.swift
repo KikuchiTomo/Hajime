@@ -348,7 +348,8 @@ final class EnglishWordCorrector {
             guard let rebuilt = composition.rebuilding(from: .init(rawCount: 0, kanaCount: 0), words: words) else { break }
             composition = rebuilt
         }
-        guard isPath, let first = composition.symbolPositions().first, first.rawIndex == 0, first.precedesEnglish else { return }
+        // 先頭の「/」は，打鍵が止まったときに「/」に替えて記号でなくなっていることがあるので，読みの 2 文字目で見る
+        guard isPath, composition.kana.dropFirst().first.map(Composition.isAlphanumeric) ?? false else { return }
         let typed = englishRanges(in: composition, keys: keys, excluding: []).map { Composition.EnglishRange(keys: $0.keys, word: String(keys[$0.keys])) }
         if let rebuilt = composition.rebuilding(from: .init(rawCount: 0, kanaCount: 0), words: typed) { composition = rebuilt }
     }
