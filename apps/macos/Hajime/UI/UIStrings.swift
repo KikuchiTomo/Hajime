@@ -476,6 +476,7 @@ enum UIStrings {
             case .kanaStyle: Choice.label(for: .kana)
             case .englishStyle: Choice.label(for: .english)
             case .englishAutoStyle: Choice.label(for: .englishAuto)
+            case .thumbShiftStyle: Choice.label(for: .thumbShift)
             case .cancelAndDirectMode: "取り消して英数入力に切り替え"
             case .insertSpace: "空白を入力"
             case .insertAlternateSpace: "逆の幅の空白を入力"
@@ -587,7 +588,7 @@ enum UIStrings {
             case .expandCandidates: "候補を表に展開します"
             case .enterBranch: "選択中の候補の意味・連想・変換マクロへ移動します"
             case .englishAutoStyle: "zoom dekaigi → zoom で会議"
-            case .romajiStyle, .kanaStyle, .englishStyle: nil
+            case .romajiStyle, .kanaStyle, .englishStyle, .thumbShiftStyle: nil
             case .japaneseMode, .directMode, .toggleMode, .cancelAndDirectMode, .insertHalfwidthSpace, .insertFullwidthSpace, .deleteBackward,
                  .toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric, .nextCandidatePage,
                  .previousCandidatePage, .firstCandidate, .lastCandidate, .nextSegment, .previousSegment, .firstSegment, .lastSegment,
@@ -1021,6 +1022,20 @@ enum UIStrings {
             case .kana: "かな入力"
             case .english: "英字入力"
             case .englishAuto: "英字入力(自動)"
+            case .thumbShift: "親指シフト入力"
+            }
+        }
+
+        static let thumbShiftKeys = "親指キー"
+        static let thumbShiftWindow = "同時打鍵の判定時間"
+        static func milliseconds(_ value: Int) -> String { "\(value) ミリ秒" }
+
+        /// 親指キーの左と右．macOS の JIS キーボードでは，無変換の位置が英数，変換の位置がかな
+        static func label(for keys: ThumbShiftKeys) -> String {
+            switch keys {
+            case .muhenkanHenkan: "英数 / かな"
+            case .spaceHenkan: "Space / かな"
+            case .muhenkanSpace: "英数 / Space"
             }
         }
 
@@ -1464,6 +1479,7 @@ extension UIStrings {
             "autoDirectModeInGames": More.autoDirectModeInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
             "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
+            "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftWindow": Choice.thumbShiftWindow,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,
             "importedDictionaries": Dictionaries.imported, "associationDictionaries": Association.dictionaries,
             "termDictionary": Terms.enabled, "termFields": "専門用語辞書の分野",

@@ -241,7 +241,7 @@ struct EnglishAutoScenarioTests {
 
     @Test("R-05: 入力方式の切り替えはローマ字 → かな → 英字 → 英字(自動)の順")
     func cycle() {
-        #expect(InputStyle.allCases == [.romaji, .kana, .english, .englishAuto])
+        #expect(InputStyle.cycled == [.romaji, .kana, .english, .englishAuto])
         #expect(InputStyle.englishAuto.typesLetters)
         #expect(!InputStyle.romaji.typesLetters)
     }

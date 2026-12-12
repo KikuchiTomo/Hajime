@@ -14,6 +14,8 @@
       }
     ],
     "associationLimit": 60,
+    "thumbShiftKeys": "muhenkanHenkan",
+    "thumbShiftWindow": 100,
     "autoDirectModeInGames": true,
     "brackets": "corner",
     "branchCandidatesPerPage": 5,

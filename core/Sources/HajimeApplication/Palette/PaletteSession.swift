@@ -126,8 +126,8 @@ final class PaletteSession {
         guard !event.modifiers.contains(.control), !event.modifiers.contains(.option) else { return .none }
         switch event.key {
         case .character(let character):
-            let typesKana = inputMode == .japanese && settings.current.inputStyle == .kana
-            return type(character, kana: typesKana ? KanaLayout.text(for: event, settings: settings.current) : nil)
+            let current = settings.current
+            return type(character, kana: inputMode == .japanese ? current.inputStyle.kana(for: event, settings: current) : nil)
         case .space:
             // 英語の名前は語を空白で区切るので，打ち始めたあとの空白は探す語に入れる
             guard !keys.isEmpty else { return .none }

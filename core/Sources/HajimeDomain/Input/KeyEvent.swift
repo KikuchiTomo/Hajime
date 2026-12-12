@@ -51,12 +51,21 @@ public struct KeyEvent: Sendable, Equatable {
     public var keyLabel: String?
     /// テンキーで打ったか(数字と + - * / . =)．テンキーの数字を半角で確定する設定に使う
     public var isKeypad: Bool
+    /// OS がキーを受けた時刻(ミリ秒．起点は OS が決め，32 ビットで一周する)．同時打鍵の判定に使い，差だけを見る．
+    /// 前のキーの処理を待たせても，届いた時刻と違って判定が変わらない．分からない OS では nil
+    public var pressedAt: UInt32?
+    /// 押し続けて OS がくり返したキーか
+    public var isRepeat: Bool
+    /// 同時打鍵の判定で決まった文字(親指シフト入力)．判定を終えたキーにだけ入り，アダプタは入れない
+    public var chordText: String?
 
-    public init(_ key: Key, modifiers: Modifiers = [], keyLabel: String? = nil, isKeypad: Bool = false) {
+    public init(_ key: Key, modifiers: Modifiers = [], keyLabel: String? = nil, isKeypad: Bool = false, pressedAt: UInt32? = nil, isRepeat: Bool = false) {
         self.key = key
         self.modifiers = modifiers
         self.keyLabel = keyLabel
         self.isKeypad = isKeypad
+        self.pressedAt = pressedAt
+        self.isRepeat = isRepeat
     }
 }
 

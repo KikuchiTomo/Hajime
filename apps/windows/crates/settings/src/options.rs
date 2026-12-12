@@ -70,6 +70,14 @@ pub const INPUT_STYLES: &[Choice] = &[
     ("kana", "かな入力"),
     ("english", "英字入力"),
     ("englishAuto", "英字入力(自動)"),
+    ("thumbShift", "親指シフト入力"),
+];
+
+/// 親指シフト入力の親指キーの左と右(ThumbShiftKeys)
+pub const THUMB_SHIFT_KEYS: &[Choice] = &[
+    ("muhenkanHenkan", "無変換 / 変換"),
+    ("spaceHenkan", "Space / 変換"),
+    ("muhenkanSpace", "無変換 / Space"),
 ];
 
 /// macOS の「Dvorak - QWERTY ⌘」は，Windows では Command の代わりに Ctrl のショートカットを QWERTY にする

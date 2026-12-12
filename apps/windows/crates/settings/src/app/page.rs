@@ -842,6 +842,7 @@ impl RowState {
                 RangeKind::LiveConversionSkipLength | RangeKind::EnglishSkipLength,
             ) => more::skip_length(value),
             Control::Stepper(RangeKind::SuggestionSkipCount) => more::skip_count(value),
+            Control::Stepper(RangeKind::ThumbShiftWindow) => more::milliseconds(value),
             Control::Stepper(RangeKind::BranchSegmentsPerGroup) => {
                 choice::branch_segment_count(value)
             }

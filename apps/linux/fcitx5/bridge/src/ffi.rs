@@ -6,7 +6,7 @@
 #![allow(unsafe_code)]
 
 use crate::popup::{Appearance, Rendered};
-use crate::{Bridge, Display};
+use crate::{Bridge, Display, KeyPress};
 use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextStyle};
 use std::ffi::{c_char, c_int, CStr};
 use std::os::fd::AsRawFd;
@@ -220,6 +220,7 @@ pub unsafe extern "C" fn hajime_bridge_key(
     modifiers: u32,
     keypad: c_int,
     scan: u32,
+    time: u32,
     field: *const HajimeContext,
 ) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -241,9 +242,27 @@ pub unsafe extern "C" fn hajime_bridge_key(
         key,
         modifiers,
         keypad != 0,
-        u16::try_from(scan).ok().filter(|scan| *scan != 0),
+        key_press(scan, time),
         field,
     ))
+}
+
+/// キーの位置と時刻．どちらも 0 なら分からない
+fn key_press(scan: u32, time: u32) -> KeyPress {
+    KeyPress {
+        scan: u16::try_from(scan).ok().filter(|scan| *scan != 0),
+        time: Some(time).filter(|time| *time != 0),
+    }
+}
+
+/// # Safety
+/// bridge は生きている橋渡し
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_key_released(bridge: *mut Bridge, scan: u32, time: u32) {
+    // SAFETY: 呼ぶ側の約束どおり
+    if let Some(bridge) = unsafe { self::bridge(bridge) } {
+        bridge.key_released(key_press(scan, time));
+    }
 }
 
 /// # Safety

@@ -557,6 +557,8 @@ mod tests {
             },
             key_label: None,
             is_keypad: false,
+            pressed_at: None,
+            is_repeat: None,
         };
         let output = session.key(input, context());
         // 間に合わなかったキーは受け取ったことにして，あとで見に来てもらう

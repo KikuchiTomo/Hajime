@@ -503,6 +503,14 @@ public enum DefaultSettings {
     /// 英単語にしない読みの長さを選べる範囲(文字)．0 は長さで区別しない
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
+    /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)と，選べる範囲・刻み(Settings.thumbShiftWindow)．
+    /// 「NICOLA配列規格書」の 5.2 は，50〜200 ミリ秒が妥当とし，例を 100 ミリ秒で示している
+    public static let thumbShiftWindow = 100
+    public static let thumbShiftWindowRange = 50...200
+    public static let thumbShiftWindowStep = 10
+    /// 文字・親指の順に押し，親指キーを押してから文字のキーを離すまでの時間のこの倍より，押した時刻のずれのほうが長ければ，
+    /// 続けて打ったキーがたまたま重なったとみなす(規格書の 5.5.2 の n．値は実装が決める)
+    public static let thumbShiftOverlapRatio = 3.0
     /// 入力中の予測を，打鍵が止まってから出すまでの時間(秒)と，選べる範囲(Settings.predictionDelay)
     public static let predictionDelay = 0.5
     public static let predictionDelayRange = 0.1...2.0
