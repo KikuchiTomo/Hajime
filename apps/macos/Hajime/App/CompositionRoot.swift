@@ -102,10 +102,11 @@ final class CompositionRoot {
             .appendingPathComponent(AppIdentity.supportDirectoryName, isDirectory: true)
         let settings = FileSettingsStore(fileURL: support.appendingPathComponent("settings.json"))
         // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
-        let vocabularyStore = ExtraVocabularyStore(root: support.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true))
+        let records = FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName))
+        let vocabularyStore = ExtraVocabularyStore(root: support.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
+                                                   records: records, appVersion: recordVersion)
         vocabularyStore.discardUnused()
-        let resources = loadStartupResources(records: FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName)),
-                                             vocabulary: vocabularyStore)
+        let resources = loadStartupResources(records: records, vocabulary: vocabularyStore)
         let zenzai = resources.zenzai
         let memory = support.appendingPathComponent("memory", isDirectory: true)
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
@@ -151,14 +152,18 @@ final class CompositionRoot {
         installed = root
     }
 
+    /// 確かめた結果の記録(ADR 0017)に使うアプリのバージョン
+    private static var recordVersion: String {
+        let info = Bundle.main.infoDictionary
+        return [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]].compactMap { $0 as? String }.joined(separator: " ")
+    }
+
     /// アプリに入れた Zenzai モデルと Jinen モデルとかな漢字変換の辞書と言語モデルの表を，同時に確かめて読む．
     /// 無いか，ハッシュが合わないものは使わずに動く(small が無ければ Zenzai なし，jinen が無ければ合議なし，辞書が無ければ azooKey に同梱の辞書，表が無ければ並べ直しなし)．
     /// 前回確かめて合ったファイルが，アプリのバージョンも含めて変わっていなければ，ハッシュを求め直さない(ADR 0017)
     private static func loadStartupResources(records: any VerificationRecordStoring, vocabulary: ExtraVocabularyStore)
         -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
             languageModel: CharacterNGramModel?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
-        let info = Bundle.main.infoDictionary
-        let version = [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]].compactMap { $0 as? String }.joined(separator: " ")
         let resources = Bundle.main.resourceURL.map { url in
             StartupResources.verified(
                 zenzai: url.appendingPathComponent("Zenzai", isDirectory: true).appendingPathComponent(ZenzaiModel.Variant.small.fileName),
@@ -167,7 +172,7 @@ final class CompositionRoot {
                 fastJinen: url.appendingPathComponent("Jinen", isDirectory: true).appendingPathComponent(JinenModel.Variant.xsmall.fileName),
                 dictionary: url.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
                 languageModel: url.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true).appendingPathComponent(LanguageModelFile.fileName),
-                extraVocabulary: vocabulary, records: records, appVersion: version)
+                extraVocabulary: vocabulary, records: records, appVersion: recordVersion)
         }
         let zenzaiLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "zenzai")
         let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")

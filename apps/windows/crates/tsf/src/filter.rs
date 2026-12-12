@@ -41,6 +41,13 @@ pub fn returns_to_direct(state: Option<&SessionState>, input: &KeyInput) -> bool
             .any(|key| normalized(&key.key, &key.modifiers) == chord)
 }
 
+/// 単独で押したら知らせるよう，エンジンが頼んだ修飾キーか(切り替えなどのキーに割り当てた左右の Alt)
+pub fn wants_solo(state: Option<&SessionState>, key: &Key) -> bool {
+    state
+        .and_then(|state| state.solo_keys.as_ref())
+        .is_some_and(|keys| keys.contains(key))
+}
+
 /// キーを離したことも，エンジンに知らせるか
 pub fn wants_release(state: Option<&SessionState>) -> bool {
     state.is_some_and(|state| state.wants_key_releases == Some(true))
@@ -161,6 +168,7 @@ mod tests {
             keyboard_layout: None,
             direct_after_keys: None,
             wants_key_releases: None,
+            solo_keys: None,
             candidates: None,
             passes_unlisted_keys: None,
             consumes_only_letters: None,

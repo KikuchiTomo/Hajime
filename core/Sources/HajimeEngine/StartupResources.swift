@@ -40,16 +40,17 @@ public struct StartupResources: Sendable {
                     dictionary.map { Job.dictionary($0, extraVocabulary) }, languageModel.map(Job.languageModel)].compactMap { $0 }
         var resources = StartupResources()
         var record = VerificationRecord(appVersion: appVersion)
-        for (job, (outcome, entry)) in zip(jobs, ConcurrentWork.map(jobs, { $0.run(previous: previous[$0.key], recording: recording) })) {
+        for (job, (outcome, entry)) in zip(jobs, ConcurrentWork.map(jobs, { $0.run(previous: previous, recording: recording) })) {
             record.entries[job.key] = entry
             switch outcome {
             case .zenzai(let result): resources.zenzai = result
             case .fastZenzai(let result): resources.fastZenzai = result
             case .jinen(let result): resources.jinen = result
             case .fastJinen(let result): resources.fastJinen = result
-            case .dictionary(let result, let extra):
+            case .dictionary(let result, let extra, let extraRecord):
                 resources.dictionary = result
                 resources.extraVocabulary = extra
+                record.entries[Self.extraVocabularyKey] = extraRecord
             case .languageModel(let result): resources.languageModel = result
             }
         }
@@ -62,6 +63,9 @@ public struct StartupResources: Sendable {
     public static func executableIdentity(at url: URL) -> String? {
         FileDigest.stamp(at: url).map { "executable:\(FileStamp.digest(of: [(name: url.lastPathComponent, stamp: $0)]))" }
     }
+
+    /// 追加の語彙の記録(VerificationRecord.entries)の名前．同梱の辞書とは別に持ち，どちらに切り替えても確かめ直さずに済むようにする
+    static let extraVocabularyKey = "dictionary.extra"
 
     private enum Job: Sendable {
         case zenzai(URL)
@@ -84,7 +88,8 @@ public struct StartupResources: Sendable {
         }
 
         /// 確かめた結果と，合ったときの記録(記録しないときと合わなかったときは nil)
-        func run(previous: VerificationRecord.Entry?, recording: Bool) -> (Outcome, VerificationRecord.Entry?) {
+        func run(previous records: [String: VerificationRecord.Entry], recording: Bool) -> (Outcome, VerificationRecord.Entry?) {
+            let previous = records[key]
             switch self {
             case .zenzai(let url):
                 let result = Result { () throws(ZenzaiModel.VerificationError) in try ZenzaiModel.verified(at: url, variant: .small, previous: previous) }
@@ -103,15 +108,16 @@ public struct StartupResources: Sendable {
                 if let extra, let directory = extra.startupDirectory() {
                     // 合えば同梱の辞書は使わないので確かめない．合わなければ同梱の辞書に戻る
                     if let found = try? BundledDictionary.verified(at: directory, expectedManifestSHA256: extra.release.manifestSHA256,
-                                                                   previous: previous, recording: recording) {
-                        return (.dictionary(.success(found.dictionary), .used), found.record)
+                                                                   previous: records[StartupResources.extraVocabularyKey], recording: recording) {
+                        // 同梱の辞書の前の記録は残す(使うときに，ファイルが変わっていないかを改めて比べる)
+                        return (.dictionary(.success(found.dictionary), .used, found.record), recording ? previous : nil)
                     }
                     outcome = .rejected
                 }
                 let result = Result { () throws(BundledDictionary.VerificationError) in
                     try BundledDictionary.verified(at: url, previous: previous, recording: recording)
                 }
-                return (.dictionary(result.map(\.dictionary), outcome), recording ? (try? result.get())?.record : nil)
+                return (.dictionary(result.map(\.dictionary), outcome, nil), recording ? (try? result.get())?.record : nil)
             case .languageModel(let url):
                 let result = Result { () throws(LanguageModelFile.LoadError) in try LanguageModelFile.verified(at: url, previous: previous) }
                 return (.languageModel(result.map(\.model)), recording ? (try? result.get())?.record : nil)
@@ -124,7 +130,7 @@ public struct StartupResources: Sendable {
         case fastZenzai(Result<ZenzaiModel, ZenzaiModel.VerificationError>)
         case jinen(Result<JinenModel, ZenzaiModel.VerificationError>)
         case fastJinen(Result<JinenModel, ZenzaiModel.VerificationError>)
-        case dictionary(Result<BundledDictionary, BundledDictionary.VerificationError>, ExtraVocabularyOutcome)
+        case dictionary(Result<BundledDictionary, BundledDictionary.VerificationError>, ExtraVocabularyOutcome, VerificationRecord.Entry?)
         case languageModel(Result<CharacterNGramModel, LanguageModelFile.LoadError>)
     }
 }

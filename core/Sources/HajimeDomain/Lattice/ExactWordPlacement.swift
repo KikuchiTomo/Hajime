@@ -2,8 +2,9 @@
 ///
 /// エンジンは，部品の語をつないだ候補(小物半・小物犯)を先に並べ，読みの全体が一致する辞書の語(菰野藩)をそのあとに並べる．
 /// 値の低い固有名詞は 10 番目より後ろになり，辞書に語があっても選べない．
-/// そこで，値が低くて文の組み立てに使われない語(rareValue 未満)だけを，値の高い順に limit 個まで，決まった数の候補のすぐ後ろへ移す．
-/// ふだん使う語(rareValue 以上)はエンジンの順のまま動かさず，移す語はその最後の語より前には置かない
+/// そこで，読みが表記の全体を表すと確かめた印のある語(値が exactWordVerifiedValue 未満)だけを，値の高い順に limit 個まで，決まった数の候補のすぐ後ろへ移す．
+/// 印の無い語は，値が低くても移さない(読みと表記の合わない行が混じるため)．
+/// ふだん使う語(exactWordRareValue 以上)はエンジンの順のまま動かさず，移す語はその最後の語より前には置かない
 /// (「こうしょう」の 校章・工廠 を，まれな人名や地名が追い越さないように)．第 1 候補と，移さない候補どうしの順は変えない．
 ///
 /// 動かさない候補の数は，読みの長さで変える．長い読みは一致する語がほかに無いことが多く，短い読みはふだんの語と重なりやすいため．
@@ -52,7 +53,8 @@ public struct ExactWordPlacement: Sendable, Equatable {
         guard let offset, offset > 0, candidates.count > offset else { return candidates }
         let exact = candidates.indices.filter { Self.isExactWord(candidates[$0], reading: reading) }
         let isRare = { (index: Int) in Self.value(candidates[index]) < DefaultSettings.exactWordRareValue }
-        let matches = exact.filter { $0 >= offset && isRare($0) }
+        let isVerified = { (index: Int) in candidates[index].dictionaryValue.map { $0 < DefaultSettings.exactWordVerifiedValue } ?? false }
+        let matches = exact.filter { $0 >= offset && isVerified($0) }
             .sorted { (Self.value(candidates[$0]), $1) > (Self.value(candidates[$1]), $0) }
             .prefix(limit)
         guard !matches.isEmpty else { return candidates }
