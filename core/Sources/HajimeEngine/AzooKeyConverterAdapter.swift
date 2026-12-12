@@ -957,7 +957,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             wanted.isAbandoned = true
             engine.converterGate.interrupt()
         }
-        engine.conversionQueue.sync {}
+        engine.converterGate.waitForBackground { engine.conversionQueue.sync {} }
         if abandoning { engine.converterGate.resume() }
         drainMailbox()
     }
@@ -1447,9 +1447,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             engine.fusionQueue.async { inference.finish(work()) }
         }
         if waitsForInference {
-            inference.wait()
-            // 推論に渡したモデルを手放すまで待つ(設定を替えたときにすぐ解放できるように)
-            engine.fusionQueue.sync {}
+            engine.converterGate.waitForBackground {
+                inference.wait()
+                // 推論に渡したモデルを手放すまで待つ(設定を替えたときにすぐ解放できるように)
+                engine.fusionQueue.sync {}
+            }
         }
         guard let output = inference.output else { return nil }
         fusionInference = nil
@@ -1988,7 +1990,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 /// 使うあいだは鍵をかける．打鍵の経路は変換器に触れない(AzooKeyConverterSession.setDeferring)ので，鍵を待つのは
 /// 変換を待ってよい操作(Space・Enter・打鍵が止まったあとの処理)だけになる
 final class ConverterGate: @unchecked Sendable {
-    private let lock = NSRecursiveLock()
+    private let lock = UrgentLock()
     private let converter: KanaKanjiConverter
 
     /// 裏で動いている Zenzai の推論を途中でやめさせる印
@@ -2001,18 +2003,28 @@ final class ConverterGate: @unchecked Sendable {
         converter.inferenceInterruption = interruption
     }
 
-    /// キーの処理を始めた・終えた．処理の中では，裏の推論の終わりを待たず，途中でやめさせて変換器を使う(やめた推論はあとで求め直す)
+    /// キーの処理を始めた・終えた．処理の中では，裏の推論の終わりを待たず，途中でやめさせて変換器を使う．
+    /// やめた推論は，キーの処理が終わってから求め直す(処理のあいだに取り直すと，キーの側に順番が回らなくなる)
     func setUrgent(_ urgent: Bool) {
         isUrgent = urgent
+        lock.setHeld(urgent)
+    }
+
+    /// キーの処理の中で，裏の計算が終わるのを待つ．待つあいだだけ，裏が変換器を使えるようにする
+    func waitForBackground(_ body: () -> Void) {
+        if isUrgent { lock.setHeld(false) }
+        body()
+        if isUrgent { lock.setHeld(true) }
     }
 
     func use<T>(_ body: (KanaKanjiConverter) throws -> T) rethrows -> T {
-        if Thread.isMainThread, isUrgent, !lock.try() {
-            interruption.request()
-            lock.lock()
-            interruption.reset()
-        } else if !(Thread.isMainThread && isUrgent) {
-            lock.lock()
+        if Thread.isMainThread {
+            // 裏の計算をやめさせるのはキーの処理の中だけ．どちらでも，裏の計算に先を越されない
+            let interrupts = isUrgent
+            lock.lockUrgently { if interrupts { interruption.request() } }
+            if interrupts { interruption.reset() }
+        } else {
+            lock.lockPatiently()
         }
         defer { lock.unlock() }
         return try body(converter)
@@ -2020,7 +2032,7 @@ final class ConverterGate: @unchecked Sendable {
 
     /// 裏での Zenzai を使う変換と採点．途中でやめさせられたら，cleanUp で状態を捨てて nil を返す
     func infer<T>(_ body: (KanaKanjiConverter) -> T, cleanUp: (KanaKanjiConverter) -> Void = { _ in }) -> T? {
-        lock.lock()
+        if Thread.isMainThread { lock.lockUrgently {} } else { lock.lockPatiently() }
         defer { lock.unlock() }
         interruption.begin()
         let value = body(converter)
