@@ -546,9 +546,10 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 |---|---|
 | macOS | Secure Input(`IsSecureEventInputEnabled`)が有効なあいだ．ほかのアプリが有効にしたままのときも含む |
 | Windows | 欄の種類(InputScope)がパスワードか PIN．キーボードを無効にした文脈と空の文脈でも，もともとキーを受けない |
-| Linux(Fcitx 5) | 入力欄の印(CapabilityFlag)が Password か Sensitive．Password の欄は，Fcitx 5 が既定で入力メソッドを外す(設定の「パスワード欄で入力メソッドを許可」で変えられる)．許可しても Hajime IME は何もしない |
+| Linux(Fcitx 5) | 入力欄の印(CapabilityFlag)が Password．この欄は，Fcitx 5 が既定で入力メソッドを外す(設定の「パスワード欄で入力メソッドを許可」で変えられる)．許可しても Hajime IME は何もしない |
 | Linux(IBus) | 欄の種類がパスワードか PIN，または文字を伏せて見せる欄の印(`IBUS_INPUT_HINT_HIDDEN_TEXT`．IBus 1.5.34 から) |
 
+- 打った内容を覚えないよう，アプリが求めている欄(ブラウザーのシークレットウィンドウや，パスワードを表示に切り替えた欄など)では，変換はふつうにできるが，確定した語の学習，直した変換の記録，戻した補正の記憶，パレットで使った文字の記録をしない(「学習を使わずに変換」と同じ扱いにする)．Windows は InputScope の `IS_PRIVATE`，Fcitx 5 は CapabilityFlag の Sensitive，IBus は `IBUS_INPUT_HINT_PRIVATE` で知る．macOS には，アプリがこれを入力メソッドに知らせる方法が無い
 - 見分けられない欄: アプリが欄の種類を知らせないもの．ターミナルで動くコマンド(`sudo` など)のパスワードの入力は，macOS のターミナルが Secure Input を有効にするとき以外は見分けられない．Linux の XIM のアプリも欄の種類を知らせない
 - 受け入れ条件: ローマ字・英字・かなのどの入力方式でも，秘密の欄ですべてのキーがアプリに渡り，何も表示せず，変換器・学習・記録を呼ばない．変換の途中で秘密の欄に変わると，見えている文字が入り，学習も記録もしない．秘密の欄を出ると，ふつうに変換できる
 
