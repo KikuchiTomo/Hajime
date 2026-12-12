@@ -377,6 +377,7 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 - 本物の Zenzai のテスト(`make test-zenzai`)は，conversion-basic・conversion-everyday・conversion-terms の第 1 候補の正解の数が下限を下回らないことを確かめる(ConversionAccuracyTests)．正解率を上げたら下限も上げる
 - リリースの PR(タイトルが `chore(release)`)では，前のリリースのタグと PR の版を同じ CI の中で両方作り，文の変換の指標と起動の時間を比べて PR にコメントする(`.github/workflows/metrics.yml`．手元では `make release-metrics`)
 - 1 キーの処理の時間(`core/Tests/HajimeEngineTests/LatencyProbeTests.swift`)(R-01)
+- 同じ読み・同じ辞書・同じ設定なら，Zenzai を使わない変換の候補とその順番は，起動し直しても変わらない．変更の前と後の出力を 1 行ずつ比べて，変わった行だけを確かめられる．値が同じ候補の順番は辞書データを取り出した順で決まり，その順はエンジンの fork で決めてある(辞書のファイルの番号の順．Swift の `Dictionary` と `Set` の並びは起動のたびに変わるので，その並びを結果に出さない)
 - 受け入れ条件: 上の指標をすべて測れて，変更の前と後の数を PR に書ける
 
 - 文字 n-gram の言語モデル(`CharacterNGramModel`)．古典的な変換(Zenzai を使わない変換)は，辞書の語のコストと品詞のつながりだけで文を選ぶので，同音の語を取り違えやすい(「学校に送れる」「大阪で雪が振った」)．文字のつながりの統計で，文全体の候補を選び直す
