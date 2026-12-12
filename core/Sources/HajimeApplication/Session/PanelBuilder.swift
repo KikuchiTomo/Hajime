@@ -31,6 +31,7 @@ enum PanelBuilder {
     private static let applyAction = "修正"
     private static let selectAction = "選択"
     private static let replaceAction = "入れ替え"
+    private static let nextPlaceAction = "次へ"
 
     // 案内に出すキーは，キー設定の表でそのコマンドに割り当てた最初のキー(R-17)．キーが無ければキーの部分を出さない
 
@@ -46,16 +47,17 @@ enum PanelBuilder {
     }
 
     /// 読み直しで変換が分かれた所に添える，別の候補のウィンドウ．入れ替える前は別の表記だけを，入れ替えたあとは元の表記も並べる．
-    /// 番号キーは読みに数字を打つキーなので番号を振らない．index と total は何か所目か，acceptKey は表記を入れ替えるキー，nextKey は次の所へ移るキー(2 か所以上あるときだけ案内に出す)
+    /// 番号キーは読みに数字を打つキーなので番号を振らない．index と total は何か所目か(2 か所以上あるときだけ足元に「1/2」と出す)，acceptKey は表記を入れ替えるキー，
+    /// nextKey は次の所へ移るキー(次の所があるときだけ案内に出す)
     static func rereadingPanel(_ tag: RereadingState.Tag, anchor: Int?, index: Int, total: Int, acceptKey: String?, nextKey: String? = nil) -> CandidatePanel {
         let entries = tag.entries
         var panel = CandidatePanel(
             variants: [], selectedVariant: nil,
             entries: entries.map { CandidatePanel.Entry(text: tag.differingText($0), annotation: nil) },
-            selectedEntry: tag.choice == 0 ? nil : entries.firstIndex(of: tag.choice), focus: .candidate, position: index + 1, total: total,
+            selectedEntry: tag.choice == 0 ? nil : entries.firstIndex(of: tag.choice), focus: .candidate, position: total > 1 ? index + 1 : 0, total: total,
             note: acceptKey.map { key in
-                let hasNext = total > 1 && nextKey != nil
-                return Note(tone: .info, title: hasNext ? "\(nextKey ?? "") \(index + 1)/\(total)" : "", key: key, keyAction: replaceAction)
+                let next = index + 1 < total ? nextKey.map { "\($0) \(nextPlaceAction)" } : nil
+                return Note(tone: .info, title: next ?? "", key: key, keyAction: replaceAction)
             }
         )
         panel.showsNumbers = false
@@ -217,9 +219,11 @@ enum PanelBuilder {
 
     /// showsVariants が false なら上の枝(字種)を出さない(設定の「候補の上に文字種の行を表示」)
     /// corrected は打ち間違いを直した読みの部分．かかる文節に補正の印を付ける(isCorrected)
+    /// recalled は注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
     /// detail は候補の文字のあとに控えめに添える説明(絵文字の名前)
     static func latticePanel(for lattice: SegmentLattice, perPage perSegment: Int = DefaultSettings.latticeCandidatesPerSegment,
-                             showsVariants: Bool = true, corrected: Range<Int>? = nil, detail: (Candidate) -> String? = { _ in nil }) -> LatticePanel {
+                             showsVariants: Bool = true, corrected: Range<Int>? = nil, recalled: Bool = false,
+                             detail: (Candidate) -> String? = { _ in nil }) -> LatticePanel {
         var position = 1
         var total = 0
         let columns = lattice.segments.enumerated().map { index, segment -> LatticePanel.Column in
@@ -260,6 +264,7 @@ enum PanelBuilder {
                 default: candidate.comment.map(commentTag)
                 }
             }
+            if recalled, pageStart == 0, column.alternativeNotes.first == .some(nil) { column.alternativeNotes[0] = CandidatePanel.recalledAnnotation }
             // コメントのある候補が無いページでは送らない
             if page.contains(where: hasComment) { column.alternativeComments = page.map(hasComment) }
             // コマンドの候補が無いページでは送らない
@@ -273,7 +278,7 @@ enum PanelBuilder {
     }
 
     /// 文節ごとの一覧．注目している文節の候補を縦に並べ，字種は上の種類の行に出す(分岐図の下の枝と上の枝にあたる)
-    static func segmentListPanel(for lattice: SegmentLattice, perPage: Int, showsVariants: Bool, corrected: Range<Int>? = nil,
+    static func segmentListPanel(for lattice: SegmentLattice, perPage: Int, showsVariants: Bool, corrected: Range<Int>? = nil, recalled: Bool = false,
                                  reading: String, detail: (Candidate) -> String? = { _ in nil }) -> CandidatePanel {
         let segment = lattice.focused
         let selectedCandidate: Int? = if case .candidate(let value) = segment.choice { value } else { nil }
@@ -296,7 +301,7 @@ enum PanelBuilder {
             let annotation: String? = switch candidate.origin {
             case .asTyped: asTypedNote
             case .correction: correctedNote
-            default: candidate.comment.map(commentTag)
+            default: candidate.comment.map(commentTag) ?? (recalled && index == 0 ? CandidatePanel.recalledAnnotation : nil)
             }
             return CandidatePanel.Entry(text: candidate.text, annotation: annotation, corrected: range, hasComment: hasComment(candidate),
                                         detail: detail(candidate))

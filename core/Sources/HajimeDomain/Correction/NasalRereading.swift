@@ -2,6 +2,8 @@
 ///
 /// 「nn」は必ず「ん」で，あとの母音は母音のまま読む(Composition)．な行のつもりなら n を 3 つ打つのが標準の綴りだが，
 /// 2 つしか打たない人は多い．打ったとおりの読みは変えず，読み替えた読みを補正の提案として示す(ReadingCorrector)．
+/// 反対に，「ん」のつもりで n を 1 つだけ打った入力(konya → こんや，genin → げんいん)も，同じように読み替えを示す．
+/// 打ったとおりの読み(こにゃ，げにん)が標準で，読み替えは提案だけにする．
 /// 読み替えるかどうかは，読みを変換したときのもっともらしさ(Zenzai を使わない軽い変換の点数)の差で決める．
 /// 言語モデル(Zenzai)が無くても求められるので，どの構成でも同じ提案が出る
 public enum NasalRereading {
@@ -12,15 +14,25 @@ public enum NasalRereading {
         public var reading: String
         /// 打ったとおりの読みより，変換のもっともらしさがいくつ上がるか
         public var gain: Double
+        /// 1 つだけの n を「ん」に読み替えたところを含むか
+        public var addsSingleNasal: Bool
 
-        public init(keys: String, reading: String, gain: Double) {
+        public init(keys: String, reading: String, gain: Double, addsSingleNasal: Bool = false) {
             self.keys = keys
             self.reading = reading
             self.gain = gain
+            self.addsSingleNasal = addsSingleNasal
+        }
+
+        /// 「もしかして」と示せるだけ，打ったとおりの読みよりもっともらしいか
+        public var isWorthSuggesting: Bool {
+            gain >= (addsSingleNasal ? DefaultSettings.singleNasalSuggestionGain : DefaultSettings.nasalRereadingSuggestionGain)
         }
     }
 
-    /// n がちょうど 2 つ続いたあとに母音か y が来るところ．返すのは母音・y の位置(n を 1 つ足す位置)
+    /// n がちょうど 2 つ続いたあとに母音か y が来るところと，母音のあとに n が 1 つだけあって母音か y が続くところ．
+    /// 返すのは母音・y の位置(n を 1 つ足す位置)．1 つだけの n のあとの母音(な行)はどの文にもあるので，短い入力
+    /// (DefaultSettings.maximumSingleNasalKeys 以下)だけにする．長い入力では y(にゃ行)だけを試す
     public static func positions(in keys: String) -> [Int] {
         let characters = Array(keys)
         var found: [Int] = []
@@ -30,7 +42,9 @@ public enum NasalRereading {
                 run += 1
                 continue
             }
-            if run == 2, KeyEditSearch.vowels.contains(character) || character == "y" { found.append(index) }
+            let followsVowel = index >= 2 && KeyEditSearch.vowels.contains(characters[index - 2])
+            let allowsSingle = followsVowel && (character == "y" || characters.count <= DefaultSettings.maximumSingleNasalKeys)
+            if run == 2 || (run == 1 && allowsSingle), KeyEditSearch.vowels.contains(character) || character == "y" { found.append(index) }
             run = 0
         }
         return found
@@ -54,6 +68,9 @@ public enum NasalRereading {
         let positions = Array(positions(in: keys).filter(isAllowed).suffix(maximumPositions))
         guard !positions.isEmpty else { return nil }
         let characters = Array(keys)
+        /// 1 つだけの n を読み替えるところか(positions の番号)．な行の語はどの文にもあるので，もっともらしさの差を大きく求める
+        func isSingle(_ bit: Int) -> Bool { positions[bit] < 2 || characters[positions[bit] - 2] != "n" }
+        func requiredGain(_ bit: Int) -> Double { isSingle(bit) ? max(minimumGain, DefaultSettings.singleNasalCandidateGain) : minimumGain }
         var scores: [Int: (keys: String, reading: String, score: Double)?] = [:]
         /// 読み替えるところの組(positions の番号のビット)の読みと点数．かなにならない並びは nil
         func variant(_ mask: Int) -> (keys: String, reading: String, score: Double)? {
@@ -79,12 +96,13 @@ public enum NasalRereading {
         while best != 0, let current = variant(best) {
             let weakest = positions.indices.filter { best & (1 << $0) != 0 }
                 .compactMap { bit in variant(best & ~(1 << bit)).map { (bit: bit, gain: current.score - $0.score) } }
-                .min { $0.gain < $1.gain }
-            guard let weakest, weakest.gain < minimumGain else { break }
+                .min { $0.gain - requiredGain($0.bit) < $1.gain - requiredGain($1.bit) }
+            guard let weakest, weakest.gain < requiredGain(weakest.bit) else { break }
             best &= ~(1 << weakest.bit)
         }
         guard best != 0, let chosen = variant(best), chosen.score - typed.score >= minimumGain else { return nil }
-        return Result(keys: chosen.keys, reading: chosen.reading, gain: chosen.score - typed.score)
+        return Result(keys: chosen.keys, reading: chosen.reading, gain: chosen.score - typed.score,
+                      addsSingleNasal: positions.indices.contains { best & (1 << $0) != 0 && isSingle($0) })
     }
 }
 

@@ -19,22 +19,24 @@ struct SearchLanguageModelEngineTests {
         withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
     }
 
-    /// 文の終わりの 1 項目だけを持つ同梱の形の表(どの文字にも同じ点が付く)
-    private func flatLanguageModel() throws -> CharacterNGramModel {
+    /// 文の終わりの 1 項目だけを持つ同梱の形の表(どの文字にも同じ点が付く)．common に渡した文字には高い点を付ける
+    private func flatLanguageModel(common: String = "") throws -> CharacterNGramModel {
+        let values = [("$", Float(-2))] + Set(common).map { (String($0), Float(0)) }
+        let entries = values.map { (key: fnv([1] + Array($0.0.utf8)), value: $0.1) }.sorted { $0.key < $1.key }
         var data = Data("HJLM1".utf8 + [0, 0, 0])
         append(UInt32(3), to: &data)
-        append(UInt32(1), to: &data)
+        append(UInt32(entries.count), to: &data)
         append(Float(-12).bitPattern, to: &data)
         append(Float(-1).bitPattern, to: &data)
-        append(fnv([1] + Array("$".utf8)), to: &data)
-        append(Float(-2).bitPattern, to: &data)
+        for entry in entries { append(entry.key, to: &data) }
+        for entry in entries { append(entry.value.bitPattern, to: &data) }
         return try CharacterNGramModel(data: data)
     }
 
-    private func candidates(for reading: String, searchModel: SearchLanguageModel?) throws -> [String] {
+    private func candidates(for reading: String, searchModel: SearchLanguageModel?, common: String = "") throws -> [String] {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-search-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "search", languageModel: flatLanguageModel(),
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "search", languageModel: flatLanguageModel(common: common),
                                                 searchModel: searchModel)
         return engine.makeSession().candidates(for: reading).map(\.text)
     }
@@ -55,6 +57,22 @@ struct SearchLanguageModelEngineTests {
         let searched = try candidates(for: reading, searchModel: model)
         #expect(searched.first == target)
         #expect(try candidates(for: reading, searchModel: nil) == plain)
+    }
+
+    @Test("学習した重みを渡すと，上位の候補を重みで選び直す．選び直す前の点と同じ重みなら，渡さないときと同じ並びのまま")
+    func ranksWithLearnedWeights() throws {
+        let reading = "きかんのこうぞう"
+        func model(dense: [Int: Float]?) throws -> SearchLanguageModel {
+            try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: [FingerprintTableWriter.key("学"): -1])),
+                                    pairs: try FingerprintTable(data: FingerprintTableWriter.data(kind: 2, values: [1: 0])),
+                                    runs: try FingerprintTable(data: FingerprintTableWriter.data(kind: 3, values: [FingerprintTableWriter.key("無"): 1])),
+                                    ranking: try dense.map { try SentenceRankingWeights(data: SentenceRankingTests.weights(dense: $0)) })
+        }
+        let plain = try candidates(for: reading, searchModel: model(dense: nil))
+        #expect(try candidates(for: reading, searchModel: model(dense: [0: 1, 1: Float(DefaultSettings.pairWeight)])) == plain)
+        // 探索の合計が低いほど高い点になる重み．上位の候補のうち，合計のいちばん低いものが 1 番目になる
+        let ranked = try candidates(for: reading, searchModel: model(dense: [0: -1]))
+        #expect(ranked.first != nil && ranked.first != plain.first)
     }
 
     @Test("文節を確定した直後の変換では，確定した文字に続く並びとして残りを採点する(Space で前の文節だけを確定して，残りを変換し直す流れ)")
@@ -84,6 +102,31 @@ struct SearchLanguageModelEngineTests {
         // 入力を取り消して(Esc)，新しい入力で同じ読みを変換すると，前の確定は続かない
         session.endComposition()
         #expect(session.candidates(for: rest).first?.text != target)
+    }
+
+    @Test("1 語だけの入力でかなが 1 番目になるとき，同じ読みの漢字の語のほうがよく書かれるなら漢字を 1 番目にする．かなのほうがよく書かれる語は替えない")
+    func prefersKanjiForSingleWord() throws {
+        func model(_ likelihoods: [String: Double], ruby: String) throws -> SearchLanguageModel {
+            var values = [FingerprintTableWriter.key("R\t\(ruby)"): -8.0]
+            for (word, likelihood) in likelihoods {
+                values[FingerprintTableWriter.key("P\t\(ruby)\t\(word)")] = likelihood
+                values[FingerprintTableWriter.key("A\t\(ruby)\t\(word)")] = -1
+            }
+            return try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: [FingerprintTableWriter.key("無"): -1])),
+                                           readingContext: try FingerprintTable(data: FingerprintTableWriter.data(kind: 4, values: values)))
+        }
+        // かなの文字に高い点を付けて，かなが 1 番目になるようにする．かなの語と漢字の語の品詞が違う読みは替えないので，同じ品詞の読みが 1 つはあることを確かめる
+        let words = [("まつ", "マツ", "待つ"), ("うつ", "ウツ", "打つ"), ("しかる", "シカル", "叱る"), ("つらい", "ツライ", "辛い"),
+                     ("なく", "ナク", "泣く"), ("ひかる", "ヒカル", "光る"), ("たす", "タス", "足す"), ("あと", "アト", "後"), ("ほか", "ホカ", "他")]
+        var changed: [String] = []
+        for (reading, ruby, kanji) in words {
+            let kept = try candidates(for: reading, searchModel: model([reading: -1, kanji: -2], ruby: ruby), common: reading)
+            let preferred = try candidates(for: reading, searchModel: model([reading: -2, kanji: -1], ruby: ruby), common: reading)
+            guard kept.first == reading, preferred != kept else { continue }
+            #expect(preferred.prefix(2) == [kanji, reading])
+            changed.append(reading)
+        }
+        #expect(!changed.isEmpty)
     }
 
     @Test("経路の終わりの文字は，語の区切りに関係なく新しい方から 6 字まで残る")

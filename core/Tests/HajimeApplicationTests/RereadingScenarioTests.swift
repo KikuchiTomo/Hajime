@@ -19,7 +19,8 @@ struct RereadingScenarioTests {
     }
 
     /// 見えている文は「伊藤さんは移動します」．相手のモデルは「伊藤さんは異動します」を僅差で退けられている
-    private static func converter() -> FakeConverter {
+    /// hasWords が false なら，見えている文は語の区切りを持たない(Zenzai が書き換えた文)
+    private static func converter(hasWords: Bool = true) -> FakeConverter {
         let head = [("伊藤", 3), ("さん", 2), ("は", 1)]
         let converter = FakeConverter(
             [reading: [(shown, nil)], "いとうさんはいどうしま": [("伊藤さんは移動しま", nil)], reading + "と": [(shown + "と", nil)]],
@@ -30,6 +31,8 @@ struct RereadingScenarioTests {
         converter.candidateWords["伊藤さんは移動しま"] = words(head + [("移動", 3), ("しま", 2)])
         converter.candidateWords[shown + "と"] = words(head + [("移動", 3), ("します", 3), ("と", 1)])
         for reading in [reading, reading + "と"] { converter.words[reading] = converter.candidateWords[converter.table[reading]?.first?.text ?? ""] }
+        if !hasWords { for text in [shown, "伊藤さんは移動しま", shown + "と"] { converter.candidateWords[text] = nil } }
+        converter.words["いとうさんはいどうしま"] = words(head + [("移動", 3), ("しま", 2)])
         return converter
     }
 
@@ -65,6 +68,8 @@ struct RereadingScenarioTests {
         #expect(harness.panel?.selectedEntry == nil)
         #expect(harness.panel?.showsNumbers == false)
         #expect(harness.panel?.anchor == 5)
+        #expect(harness.panel?.position == 0)
+        #expect(harness.panel?.note?.key == "Tab")
         #expect(harness.committed.isEmpty)
     }
 
@@ -93,9 +98,9 @@ struct RereadingScenarioTests {
         #expect(!harness.session.awaitsRereading)
     }
 
-    @Test("Tab で別の候補に替え，もう一度押すと元に戻る．Enter は見えている文を確定する", arguments: [1, 2, 3])
-    func tabCycles(presses: Int) {
-        let harness = Self.paused()
+    @Test("Tab で別の候補に替え，もう一度押すと元に戻る．Enter は見えている文を確定する．語の区切りが無い文でも同じ", arguments: [1, 2, 3], [true, false])
+    func tabCycles(presses: Int, hasWords: Bool) {
+        let harness = Self.paused(Self.harness(Self.converter(hasWords: hasWords)))
         for _ in 0..<presses { harness.press(.tab) }
         let expected = presses % 2 == 1 ? Self.replaced : Self.shown
         #expect(harness.marked.text == expected)
@@ -105,9 +110,9 @@ struct RereadingScenarioTests {
         #expect(harness.committed == expected)
     }
 
-    @Test("入れ替えた文の確定では，選んだ表記を学習に渡す．替える前の表記は渡さない")
-    func learnsReplacement() {
-        let harness = Self.paused()
+    @Test("入れ替えた文の確定では，選んだ表記を学習に渡す．替える前の表記は渡さない．候補を一覧で出す設定でも同じ", arguments: [CandidatePresentation.automatic, .list])
+    func learnsReplacement(presentation: CandidatePresentation) {
+        let harness = Self.paused(Self.harness(settings: Self.settings { $0.candidatePresentation = presentation }))
         harness.press(.tab)
         harness.press(.enter)
         let learned = harness.converter.committed.map(\.text)
@@ -115,7 +120,7 @@ struct RereadingScenarioTests {
         #expect(!learned.contains { $0.contains("移動") })
     }
 
-    @Test("R-33: 入れ替えたまま確定した文節を，直した変換として前の文節と一緒に記録する．入れ替えなければ記録しない", arguments: [true, false])
+    @Test("R-33: 入れ替えたまま確定した文節の違う語を，直した変換として記録する．入れ替えなければ記録しない", arguments: [true, false])
     func recordsReplacement(replaces: Bool) {
         let converter = Self.converter()
         let fuser = FakeCandidateFuser(converter: converter, results: [Self.reading: (Self.replaced, false)])
@@ -125,7 +130,7 @@ struct RereadingScenarioTests {
         harness.pause()
         if replaces { harness.press(.tab) }
         harness.press(.enter)
-        let expected = CorrectionRecord(source: .card, reading: "いどうします", rejected: "移動します", chosen: "異動します", previous: .clause("伊藤さんは"))
+        let expected = CorrectionRecord(source: .card, reading: "いどう", rejected: "移動", chosen: "異動", ending: "し", previous: .weak("伊藤さんは"))
         #expect(harness.corrections.ledger.records.map { [$0.source.rawValue, $0.reading, $0.rejected, $0.chosen] }
             == (replaces ? [[expected.source.rawValue, expected.reading, expected.rejected, expected.chosen]] : []))
         #expect(harness.corrections.ledger.records.allSatisfy { $0.previous == expected.previous })
@@ -145,9 +150,9 @@ struct RereadingScenarioTests {
         #expect(harness.committed.isEmpty)
     }
 
-    @Test("入れ替えたあとに打ち足しても，選んだ表記を残す．止まっても Enter でも同じ")
-    func keepsReplacementWhileTyping() {
-        let harness = Self.paused()
+    @Test("入れ替えたあとに打ち足しても，選んだ表記を残す．止まっても Enter でも同じ", arguments: [true, false])
+    func keepsReplacementWhileTyping(hasWords: Bool) {
+        let harness = Self.paused(Self.harness(Self.converter(hasWords: hasWords)))
         harness.press(.tab)
         harness.type("to")
         #expect(harness.marked.text == Self.replaced + "と")
@@ -158,9 +163,9 @@ struct RereadingScenarioTests {
         #expect(harness.committed == Self.replaced + "と")
     }
 
-    @Test("Backspace で入れ替えた所にかかる字を消したら，入れ替えを捨てる．見えている文と確定する文はそろう")
-    func backspaceDropsReplacement() {
-        let harness = Self.paused()
+    @Test("Backspace で入れ替えた所にかかる字を消したら，入れ替えを捨てる．見えている文と確定する文はそろう", arguments: [true, false])
+    func backspaceDropsReplacement(hasWords: Bool) {
+        let harness = Self.paused(Self.harness(Self.converter(hasWords: hasWords)))
         harness.press(.tab)
         harness.press(.backspace)
         #expect(harness.marked.text == "伊藤さんは移動しま")
@@ -169,9 +174,9 @@ struct RereadingScenarioTests {
         #expect(harness.committed == "伊藤さんは移動しま")
     }
 
-    @Test("Space は，示していた文節に注目した分岐図を出す．別の表記は 2 番目．入れ替えていれば選んだ形で引き継ぐ", arguments: [false, true])
-    func spaceOpensLattice(replaces: Bool) {
-        let harness = Self.paused()
+    @Test("Space は，示していた文節に注目した分岐図を出す．別の表記は 2 番目．入れ替えていれば選んだ形で引き継ぐ", arguments: [false, true], [true, false])
+    func spaceOpensLattice(replaces: Bool, hasWords: Bool) {
+        let harness = Self.paused(Self.harness(Self.converter(hasWords: hasWords)))
         if replaces { harness.press(.tab) }
         harness.press(.space)
         let column = harness.lattice?.columns.first { $0.isFocused }
@@ -202,6 +207,38 @@ struct RereadingScenarioTests {
         #expect(harness.marked.text == Self.replaced)
     }
 
+    @Test("打ち足して文節の切り方が大きくなっても，入れ替えた表記を今の文節に移し，Space でも Enter でも残す", arguments: [false, true])
+    func movesReplacementToWiderClause(converts: Bool) {
+        let converter = Self.converter(hasWords: false)
+        let reading = Self.reading + "それ", shown = Self.shown + "それ"
+        converter.table[reading] = [(shown, nil)]
+        // 打ち足した文は「伊藤さんは移動します｜それ」の 2 つに切れる
+        converter.words[reading] = Self.words([("伊藤さんは移動します", 12), ("それ", 2)])
+        let harness = Self.paused(Self.harness(converter))
+        harness.press(.tab)
+        harness.type("sore")
+        harness.pause()
+        #expect(harness.marked.text == Self.replaced + "それ")
+        if converts { harness.press(.space) }
+        #expect(harness.marked.text == Self.replaced + "それ")
+        harness.press(.enter)
+        #expect(harness.committed == Self.replaced + "それ")
+    }
+
+    @Test("同じ表記が 2 か所あるときは，入れ替えた所だけを替える")
+    func replacesOnlyChosenOccurrence() {
+        let clauses = [ClauseDisagreement.Clause(start: 0, count: 2, text: "角が"), .init(start: 2, count: 2, text: "丸い"), .init(start: 4, count: 2, text: "角が")]
+        var state = RereadingState()
+        state.finish("あああああい", clauses: clauses, marks: [
+            .init(clauseIndex: 2, clause: clauses[2], alternatives: [.init(text: "核が", readers: [.otherModel])], differingRange: 0..<1),
+        ])
+        state.cycle()
+        let sentence = Candidate(text: "角が丸い角が", readingCount: 6, origin: .engine(id: 0))
+        #expect(state.applied(to: sentence, reading: "あああああい").text == "角が丸い核が")
+        #expect(state.applied(to: sentence, reading: "あああああいう").text == "角が丸い核が")
+        #expect(state.applied(to: sentence, reading: "ああああああ").text == "角が丸い角が")
+    }
+
     @Test("読み直しの途中で次のキーが来たら，何も示さない")
     func keyCancels() {
         let harness = Self.harness()
@@ -209,7 +246,6 @@ struct RereadingScenarioTests {
         harness.type(Self.keys)
         harness.settle()
         harness.warm()
-        _ = harness.session.advanceRereading(context: harness.context)
         guard case .waiting = harness.session.advanceRereading(context: harness.context) else { return #expect(Bool(false)) }
         harness.type("to")
         #expect(!harness.session.awaitsRereading)
@@ -233,14 +269,38 @@ struct RereadingScenarioTests {
         #expect(harness.marked.segments == [.init(Self.shown, style: .converted)])
     }
 
-    @Test("合議が第 1 候補を入れ替えたときは，入れ替える前の表記を添える")
-    func showsReplacedMain() {
+    @Test("合議が第 1 候補を入れ替えたときは，入れ替える前の表記を自動では添えない(正しい文に余計に出ることが多い)")
+    func hidesReplacedMain() {
         let harness = Self.paused(Self.harness(margin: 3, adopted: true))
-        #expect(harness.marked.text == Self.replaced)
-        #expect(harness.panel?.entries.map(\.text) == ["移動"])
+        #expect(harness.marked.segments == [.init(Self.replaced, style: .converted)])
+        #expect(!harness.session.showsRereadingChip)
+    }
+
+    @Test("別の表記に替えた文が，言語モデルの表の点でずっと低ければ示さない．表が無いときも示さない", arguments: [(0.0, true), (-1.5, true), (-3.0, false), (nil, false)])
+    func gatedBySentence(score: Double?, expected: Bool) {
+        let converter = Self.converter()
+        converter.sentenceScoreTable = score.map { [Self.replaced: $0] }
+        #expect(Self.paused(Self.harness(converter)).session.showsRereadingChip == expected)
+    }
+
+    @Test("ほかの 2 つの変換方式がそろって，見えているかなを漢字にした所も示す")
+    func showsNotation() {
+        let reading = "なんのもんだい"
+        let converter = FakeConverter([reading: [("なんの問題", nil)]])
+        converter.candidateWords["なんの問題"] = Self.words([("なんの", 3), ("問題", 4)])
+        converter.candidateWords["何の問題"] = Self.words([("何の", 3), ("問題", 4)])
+        converter.words[reading] = converter.candidateWords["何の問題"]
+        // 点数はどちらも示す条件に届かない
+        converter.sentenceScoreTable = ["何の問題": -20]
+        let fuser = FakeCandidateFuser(converter: converter, results: [reading: ("何の問題", false)])
+        fuser.margins[reading] = -9
+        let harness = Harness(converter: converter, settings: Self.settings(), fusing: fuser)
+        harness.type("nannnomonndai")
+        harness.pause()
+        #expect(harness.panel?.entries.map(\.text) == ["何の"])
         harness.press(.tab)
         harness.press(.enter)
-        #expect(harness.committed == Self.shown)
+        #expect(harness.committed == "何の問題")
     }
 
     @Test("マウスで押しても入れ替わる")
@@ -300,6 +360,8 @@ struct RereadingScenarioTests {
         (["移動します", "異動します"], ["移動", "異動"]),
         (["機械を", "機会を"], ["機械", "機会"]),
         (["聞いて", "効いて"], ["聞いて", "効いて"]),
+        (["おいしく", "美味しく"], ["おいしく", "美味しく"]),
+        (["子どもが", "子供が"], ["子ども", "子供"]),
         (["お礼に", "お令に", "お例に"], ["礼に", "令に", "例に"]),
     ])
     func differingText(texts: [String], expected: [String]) {
@@ -330,11 +392,16 @@ struct RereadingScenarioTests {
         harness.pause()
         func focused() -> String? { harness.marked.segments.first { $0.style == .focused }?.text }
         #expect(focused() == "伊藤")
+        // 何か所目かと，次の所へ移るキーを足元に出す．最後の所では次の案内を出さない
+        #expect(harness.panel?.position == 1 && harness.panel?.total == 2)
+        #expect(harness.panel?.note?.title == "→ 次へ")
         harness.press(.left)
         #expect(focused() == "伊藤")
         harness.press(.right)
         #expect(focused() == "移動")
         #expect(harness.panel?.entries.map(\.text) == ["異動"])
+        #expect(harness.panel?.position == 2)
+        #expect(harness.panel?.note?.title == "")
         harness.press(.right)
         #expect(focused() == "移動")
         #expect(harness.marked.text == shownText)
@@ -367,6 +434,31 @@ struct RereadingScenarioTests {
         harness.press(.tab)
         harness.press(.enter)
         #expect(harness.committed == Self.replaced)
+    }
+
+    @Test("予測を出しているあいだは下線だけにし，Tab は予測を選ぶ．→ を押すと，予測を消して別の候補を出す", arguments: [false, true])
+    func predictionKeepsTab(moves: Bool) {
+        let converter = Self.converter()
+        for reading in [Self.reading, "いどうします"] { converter.predictionTexts[reading] = ["移動しますので"] }
+        let harness = Self.paused(Self.harness(converter, settings: Self.settings {
+            $0.predictionDisplay = .always
+            $0.predictionKeepsComposing = false
+        }))
+        #expect(harness.prediction != nil)
+        #expect(!harness.session.showsRereadingChip)
+        #expect(harness.marked.segments.map(\.style) == [.converted, .correction, .converted])
+        if moves {
+            harness.press(.right)
+            #expect(harness.session.showsRereadingChip)
+            #expect(harness.prediction == nil)
+            harness.press(.tab)
+            #expect(harness.marked.text == Self.replaced)
+            harness.press(.enter)
+            #expect(harness.committed == Self.replaced)
+        } else {
+            harness.press(.tab)
+            #expect(harness.committed.hasSuffix("移動しますので"))
+        }
     }
 
     @Test("分かれた所が無いときの → ← Shift+Tab は，今までどおり何も変えない")

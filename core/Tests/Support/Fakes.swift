@@ -135,6 +135,9 @@ public final class FakeConverter: KanaKanjiConverting {
     public var languageModelScores: [String: Double] = [:]
     public var predictionTexts: [String: [String]] = [:]
     public func segmentationWords(for reading: String) -> [Candidate.Word] { words[reading] ?? [] }
+    /// 文ごとの言語モデルの表の点．無い文は 0(どの文も同じ点)．nil なら表が無いものとして振る舞う
+    public var sentenceScoreTable: [String: Double]? = [:]
+    public func sentenceScores(of texts: [String]) -> [Double]? { sentenceScoreTable.map { table in texts.map { table[$0] ?? 0 } } }
     /// 語の区切りを裏で求める作り(prepareSegmentationWords)をまねるとき，求め終えるまでに呼び直す回数．0 なら手元にあるものとして返す
     public var segmentationPreparationDelay = 0
     public func prepareSegmentationWords(for reading: String) -> Bool {
@@ -327,6 +330,11 @@ public final class FakeEnglishTermProvider: EnglishTermProviding {
 
     public init(_ terms: [String]) {
         self.englishTerms = EnglishTermDictionary(terms: terms)
+    }
+
+    /// 語のファイルの中身から作る(かなの読みを持つ行を入れるとき)
+    public init(text: String) {
+        self.englishTerms = EnglishTermDictionary(text: text)
     }
 }
 

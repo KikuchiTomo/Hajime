@@ -74,7 +74,8 @@ final class ReadingCorrector {
     /// 打っている途中は，かなになり切っていないローマ字が末尾にあれば見直さない(打ちかけの「k」を余分な 1 打として消さない)．
     /// 打ち終えたとき(final)は，それも打ち間違いとして見直す
     private func reviewableRegion(of typed: Composition, final: Bool = false, ignoresDismissal: Bool = false) -> Region? {
-        guard let all = typed.rawKeys, let boundary = typed.boundaryAfterEnglish,
+        // 記号を含む読みは見直さない
+        guard !typed.containsSymbols, let all = typed.rawKeys, let boundary = typed.boundaryAfterEnglish,
             final || typed.isSettled,
             ignoresDismissal || !(dismissedKeys.map(all.hasPrefix) ?? false) else { return nil }
         // 表だけで決めるローマ字の表(RomajiTable.Resolution.tableDriven)では nil になるので，見直さない
@@ -226,7 +227,7 @@ final class ReadingCorrector {
     /// 読み替えた読みの変換のもっともらしさが，訂正の読みより高いときだけ．「もしかして」を出さない設定では訂正のままにする
     private func prefersNasalRereading(over decision: ReadingCorrectionRule.Decision?, in region: Region) -> Bool {
         guard let correction = decision?.correction, settings.current.showsSuggestions, let reread = nasalRereading(keys: region.keys),
-            reread.gain >= DefaultSettings.nasalRereadingSuggestionGain, correction.keys != reread.keys else { return false }
+            reread.isWorthSuggesting, correction.keys != reread.keys else { return false }
         return converter.plausibility(of: reread.reading) > converter.plausibility(of: KanaWidth.hiragana(from: correction.reading))
     }
 
@@ -234,7 +235,7 @@ final class ReadingCorrector {
     private func suggestNasalRereading(for typed: Composition, final: Bool, makeComposition: () -> Composition) {
         guard settings.current.showsSuggestions,
             let target = nasalTarget(for: typed, final: final, ignoresDismissal: false),
-            target.reread.gain >= DefaultSettings.nasalRereadingSuggestionGain else { return }
+            target.reread.isWorthSuggesting else { return }
         suggestion = compose(target.reread.keys, onto: { target.prefix ?? makeComposition() })
     }
 
@@ -366,7 +367,7 @@ final class ReadingCorrector {
         let suffix = min(zip(a.reversed(), b.reversed()).prefix { $0 == $1 }.count, min(a.count, b.count) - prefix)
         let end = max(a.count - suffix, min(prefix + 1, a.count))
         guard prefix < end else { return nil }
-        let clauses = ClauseSplitter.clauses(of: converter.segmentationWords(for: typed))
+        let clauses = ClauseSplitter.clauses(of: converter.segmentationWords(for: typed), reading: typed)
         guard clauses.reduce(0, { $0 + $1.readingCount }) == a.count else { return nil }
         var start = 0, from = 0, to = a.count
         var foundStart = false

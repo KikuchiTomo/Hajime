@@ -79,7 +79,7 @@ enum SegmentEvaluation {
                 let reading = columns[1]
                 let sentence = decode(columns[2]), plain = decode(columns[3])
                 let text = row[3].replacingOccurrences(of: "｜", with: "")
-                var clauses = ClauseSplitter.clauses(of: sentence)
+                var clauses = ClauseSplitter.clauses(of: sentence, reading: reading)
                 let boundaries = Set(plain.reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1.readingCount) })
                 var position = 0
                 var suspicious: [Int] = []
@@ -90,7 +90,7 @@ enum SegmentEvaluation {
                 let valid = clauses.count > 1 && clauses.reduce(0) { $0 + $1.readingCount } == reading.count
                     && clauses.map(\.text).joined() == text && suspicious.allSatisfy(boundaries.contains)
                 if !valid {
-                    clauses = ClauseSplitter.clauses(of: plain)
+                    clauses = ClauseSplitter.clauses(of: plain, reading: reading)
                     guard clauses.count > 1, clauses.reduce(0, { $0 + $1.readingCount }) == reading.count else {
                         print(row.joined(separator: "\t"))
                         continue

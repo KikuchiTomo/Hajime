@@ -10,6 +10,12 @@ import HajimePersistence
 enum EnglishTermCheck {
     /// リポジトリの頭から見た同梱の辞書
     static let bundledURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishTermFileName)
+    /// アプリと同じ，同梱の英語の語の辞書と設定の語をまとめたもの(R-24)．リポジトリの頭で動かしたときに data/ から読む
+    @MainActor
+    static func appTerms(settings: any SettingsReading) -> EnglishTerms {
+        EnglishTerms(bundled: EnglishTermFile(url: bundledURL), settings: settings)
+    }
+
     /// 日本語の文の中でもよく使う英単語の表
     static let bundledCommonWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)
     /// 同梱の英単語の表
@@ -19,8 +25,8 @@ enum EnglishTermCheck {
     static func run(file: String, engine: AzooKeyConverterEngine) throws {
         let store = StaticSettings(DefaultSettings.settings)
         let terms = EnglishTerms(bundled: EnglishTermFile(url: URL(fileURLWithPath: file)), settings: store)
-        let converter = SupplementedConverter(engine.makeSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)
-        let session = engine.makeSession()
+        let converter = SupplementedConverter(engine.makeEvaluationSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)
+        let session = engine.makeEvaluationSession()
         let text = try String(contentsOfFile: file, encoding: .utf8)
         for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
             let term = String(line)

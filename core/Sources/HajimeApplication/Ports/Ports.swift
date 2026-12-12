@@ -40,6 +40,9 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 読み全体を Zenzai を使わずに変換したときの語の並び．文節の区切りを決めるのに使う(ClauseSplitter)．
     /// Zenzai が書き換えた候補は語の区切りを持たないことがあるので，区切りはこちらで決める
     func segmentationWords(for reading: String) -> [Candidate.Word]
+    /// 文として自然かを，文字の並びの言語モデルの表で採点する(自然対数．大きいほどよい)．表が無ければ nil．
+    /// 読み直しで，見えている文と，文節を別の表記に替えた文を比べるのに使う
+    func sentenceScores(of texts: [String]) -> [Double]?
     /// segmentationWords の変換を，待たずに裏で求めておく．手元にあれば true．false なら裏で求めているので，true になるまで呼び直す．
     /// 裏で求められない変換器では true を返す(segmentationWords の中で求める)
     func prepareSegmentationWords(for reading: String) -> Bool
@@ -105,6 +108,7 @@ extension KanaKanjiConverting {
     public func setArrivalObserver(_ observer: (@MainActor () -> Void)?) {}
     public func prefetchCandidates(for reading: String) -> Bool { true }
     public func prepareSegmentationWords(for reading: String) -> Bool { true }
+    public func sentenceScores(of texts: [String]) -> [Double]? { nil }
     public func listCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
     public var hasDeferredConversion: Bool { false }
     public func performDeferredConversion() {}
@@ -470,6 +474,18 @@ public enum SettingsFileFailure: Error, Sendable, Equatable {
     /// 取り込み直す・消す辞書が一覧に無い
     case unknownDictionary
     case writeFailed
+    /// 追加の語彙の配布物ではない(別の版か，壊れている)
+    case notVocabulary
+}
+
+/// 追加の語彙(利用者が設定の画面から追加する大きい辞書)の操作．変えた結果は，次に起動したときから変換に使う
+@MainActor
+public protocol ExtraVocabularyManaging: AnyObject {
+    var status: ExtraVocabularyStatus { get }
+    /// 利用者が選んだ配布物のファイルを確かめて入れる．確かめに合わなければ何も変えない．通信はしない
+    func install(from path: String) async throws(SettingsFileFailure)
+    /// 次に起動したときに消す
+    func remove() throws(SettingsFileFailure)
 }
 
 /// 設定に関わるファイルの読み書き(辞書の取り込み・バックアップ・除外設定の CSV・決まりの一覧)．

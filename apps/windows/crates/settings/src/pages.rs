@@ -181,6 +181,7 @@ impl Page {
                 settings::SHOWS_EMOJI_NAMES,
                 settings::LATEX_CONVERSION,
                 settings::NUMBER_FORM_CONVERSION,
+                settings::VALUE_CONVERSION,
                 association::ENABLED,
                 association::LIMIT,
                 association::DICTIONARIES,
@@ -519,6 +520,10 @@ pub enum Action {
     ReloadLinkedDictionaries,
     /// リンクを外す(一覧の番号．ファイルは削除しない)
     RemoveLinkedDictionary(usize),
+    /// 追加の語彙のファイルを選んで入れる
+    AddExtraVocabulary,
+    /// 追加の語彙を消す(次にエンジンが起動したとき)
+    RemoveExtraVocabulary,
 }
 
 impl Action {
@@ -1806,6 +1811,7 @@ fn conversion() -> Vec<Section> {
                 Row::toggle(settings::PROOFREADING, "proofreading"),
                 Row::toggle(settings::SYMBOL_CONVERSION, "symbolConversion"),
                 Row::toggle(settings::LATEX_CONVERSION, "latexConversion"),
+                Row::toggle(settings::VALUE_CONVERSION, "valueConversion"),
             ],
         ),
         Section::new(
@@ -1899,6 +1905,8 @@ fn conversion() -> Vec<Section> {
             settings::LEARNING,
             vec![
                 Row::choice(settings::LEARNING, "learning", options::LEARNING),
+                Row::toggle(settings::CONTEXT_LEARNING, "contextLearning"),
+                Row::note(settings::CONTEXT_LEARNING_NOTE),
                 Row::action(settings::RESET_LEARNING, Action::ResetLearning),
             ],
         ),
@@ -2515,6 +2523,7 @@ fn dictionary() -> Vec<Section> {
             footer: Some(dictionaries::NOTE),
             footer_variants: &[],
         },
+        extra_vocabulary(),
         // リンクしたファイル(R-32)．ファイルごとのカードは上限の数だけ並べる(with_linked_dictionary_rows)
         linked_section(0),
         Section {
@@ -2578,6 +2587,59 @@ fn dictionary() -> Vec<Section> {
             footer_variants: &[],
         },
     ]
+}
+
+/// 追加の語彙(macOS の ExtraVocabularyView)．インポートした辞書の一覧の下に，今の状態と，入れる・消すボタンを出す．
+/// 追加の語彙の要求を知らない前のバージョンのエンジンにつないだときは出さない
+fn extra_vocabulary() -> Section {
+    use crate::strings::vocabulary as text;
+    use crate::vocabulary::{
+        STATE, STATES, STATE_ENDS_NEXT_TIME, STATE_INSTALLING, STATE_IN_USE, STATE_NOT_INSTALLED,
+        STATE_REJECTED, STATE_STARTS_NEXT_TIME,
+    };
+    use Condition::*;
+    const IMPORTED: Condition = Is(DICTIONARY_TAB, DICTIONARY_TAB_IMPORTED);
+    // 状態ごとの条件は，定数の並びとして持つ(Condition::All は 'static の並びを取る)
+    const SHOWN: &[&[Condition]] = &[
+        &[IMPORTED, Is(STATE, STATE_NOT_INSTALLED)],
+        &[IMPORTED, Is(STATE, STATE_IN_USE)],
+        &[IMPORTED, Is(STATE, STATE_STARTS_NEXT_TIME)],
+        &[IMPORTED, Is(STATE, STATE_ENDS_NEXT_TIME)],
+        &[IMPORTED, Is(STATE, STATE_REJECTED)],
+        &[IMPORTED, Is(STATE, STATE_INSTALLING)],
+    ];
+    const ADD: &[Condition] = &[
+        IMPORTED,
+        Any(&[
+            Is(STATE, STATE_NOT_INSTALLED),
+            Is(STATE, STATE_ENDS_NEXT_TIME),
+            Is(STATE, STATE_REJECTED),
+        ]),
+    ];
+    const REMOVE: &[Condition] = &[
+        IMPORTED,
+        Any(&[
+            Is(STATE, STATE_IN_USE),
+            Is(STATE, STATE_STARTS_NEXT_TIME),
+            Is(STATE, STATE_REJECTED),
+        ]),
+    ];
+    Section {
+        title: Some(text::TITLE),
+        rows: STATES
+            .iter()
+            .zip(SHOWN)
+            .map(|((_, label), shown)| {
+                Row::new(label, "", Control::Placeholder).visible_when(All(shown))
+            })
+            .chain([
+                Row::action(text::ADD, Action::AddExtraVocabulary).visible_when(All(ADD)),
+                Row::action(text::REMOVE, Action::RemoveExtraVocabulary).visible_when(All(REMOVE)),
+            ])
+            .collect(),
+        footer: Some(text::NOTE),
+        footer_variants: &[],
+    }
 }
 
 /// 専門用語の辞書の分野ごとの設定の項目(strings::terms::FIELD_NAMES と同じ並び)
@@ -2782,6 +2844,7 @@ fn files_inline(list: Row, _file: RuleList) -> Vec<Row> {
 pub const ROMAJI_TABLE: &str = "romajiTable";
 pub const ROMAJI_TABLE_STANDARD: &str = "standard";
 const ROMAJI_TABLE_AZIK: &str = "azik";
+const ROMAJI_TABLE_TSUKI: &str = "tsuki";
 const ROMAJI_TABLE_CUSTOM: &str = "custom";
 const ROMAJI_TABLE_ROWS: &str = "romajiTableRows";
 
@@ -2791,13 +2854,14 @@ const ROMAJI_TABLE_BUTTONS: &[(&str, Action)] = &[(
     Action::UseStandardRomajiTable,
 )];
 
-/// ローマ字のページ(macOS の RomajiPage)．使うテーブルを選び，標準と AZIK なら追加するルール，カスタムならテーブルの行を編集する．
+/// ローマ字のページ(macOS の RomajiPage)．使うテーブルを選び，標準と用意したテーブルなら追加するルール，カスタムならテーブルの行を編集する．
 /// どちらの一覧も 入力・出力・次の入力 の 3 列で，一覧の下の帯でファイルをインポート・エクスポートする
 fn romaji() -> Vec<Section> {
     use crate::strings::{LimitedText, Text};
     use Condition::Is;
     let standard = || Is(ROMAJI_TABLE, ROMAJI_TABLE_STANDARD);
     let azik = || Is(ROMAJI_TABLE, ROMAJI_TABLE_AZIK);
+    let tsuki = || Is(ROMAJI_TABLE, ROMAJI_TABLE_TSUKI);
     let custom = || Is(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM);
     let list = |path, empty, invalid, limit| {
         Row::list(
@@ -2817,6 +2881,7 @@ fn romaji() -> Vec<Section> {
             Row::choice(settings::ROMAJI_TABLE, ROMAJI_TABLE, options::ROMAJI_TABLES),
             Row::note(settings::ROMAJI_TABLE_STANDARD_NOTE).visible_when(standard()),
             Row::note(settings::ROMAJI_TABLE_AZIK_NOTE).visible_when(azik()),
+            Row::note(settings::ROMAJI_TABLE_TSUKI_NOTE).visible_when(tsuki()),
             Row::note(settings::ROMAJI_TABLE_CUSTOM_NOTE).visible_when(custom()),
             // 注記は前の行の説明として出すので，カスタムの注意も選ぶ行に添える(ボタンの行には添えられない)
             Row::note(settings::ROMAJI_TABLE_CAUTION).visible_when(custom()),
@@ -2828,7 +2893,7 @@ fn romaji() -> Vec<Section> {
                 LimitedText::Romaji,
                 LimitKind::RomajiRules,
             )
-            // 追加するルールは標準と AZIK のどちらにも重ねる
+            // 追加するルールは標準と用意したテーブルのどれにも重ねる
             .visible_when(Condition::IsNot(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM)),
             RuleList::Romaji,
         )),
@@ -3476,6 +3541,7 @@ mod tests {
         };
         assert_eq!(lists(ROMAJI_TABLE_STANDARD), vec!["customRomaji"]);
         assert_eq!(lists(ROMAJI_TABLE_AZIK), vec!["customRomaji"]);
+        assert_eq!(lists(ROMAJI_TABLE_TSUKI), vec!["customRomaji"]);
         assert_eq!(lists(ROMAJI_TABLE_CUSTOM), vec![ROMAJI_TABLE_ROWS]);
         // 説明は選んだテーブルのものだけ
         let notes = |table: &str| -> Vec<&'static str> {
@@ -3492,6 +3558,10 @@ mod tests {
         assert_eq!(
             notes(ROMAJI_TABLE_AZIK),
             vec![settings::ROMAJI_TABLE_AZIK_NOTE]
+        );
+        assert_eq!(
+            notes(ROMAJI_TABLE_TSUKI),
+            vec![settings::ROMAJI_TABLE_TSUKI_NOTE]
         );
         // カスタムのテーブルは 入力・出力・次の入力 の 3 列で，テーブルのファイルを読み書きし，上限はテーブルの行の数
         let table = &page[2].rows[0];

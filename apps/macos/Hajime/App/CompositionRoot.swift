@@ -42,6 +42,8 @@ final class CompositionRoot {
     let linkedDictionaries: LinkedDictionaries
     /// リンクした辞書のファイルのブックマーク(この Mac だけ)．設定の画面でファイルを選んだときに作る
     let linkedDictionaryBookmarks: LinkedDictionaryBookmarks
+    /// 追加の語彙(利用者が設定の画面から追加する大きい辞書)
+    let extraVocabulary: ExtraVocabulary
     /// リンクした辞書のファイルが更新されたかを，決まった間隔で確認する(hajime-engine-host の LinkedDictionaryWatcher と同じ)．
     /// 確認はメインスレッドの外で進み(LinkedDictionaries.refresh)，前の確認が終わっていなければ何もしない
     private let linkedDictionaryTimer: Timer
@@ -60,7 +62,9 @@ final class CompositionRoot {
     private init(settings: FileSettingsStore, engine: AzooKeyConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore,
                  typoService: ZenzaiTypoService?, sync: SyncCoordinator,
                  dictionaries: ImportedDictionaryStore, terms: TermDictionaryStore?, associations: AssociationDictionaryStore,
-                 linkedDictionaries: LinkedDictionaries, linkedDictionaryBookmarks: LinkedDictionaryBookmarks) {
+                 linkedDictionaries: LinkedDictionaries, linkedDictionaryBookmarks: LinkedDictionaryBookmarks,
+                 extraVocabulary: ExtraVocabulary) {
+        self.extraVocabulary = extraVocabulary
         self.linkedDictionaries = linkedDictionaries
         self.linkedDictionaryBookmarks = linkedDictionaryBookmarks
         self.linkedDictionaryTimer = Timer.scheduledTimer(withTimeInterval: DefaultSettings.linkedDictionaryCheckInterval, repeats: true) { [weak linkedDictionaries] _ in
@@ -97,7 +101,11 @@ final class CompositionRoot {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent(AppIdentity.supportDirectoryName, isDirectory: true)
         let settings = FileSettingsStore(fileURL: support.appendingPathComponent("settings.json"))
-        let resources = loadStartupResources(records: FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName)))
+        // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
+        let vocabularyStore = ExtraVocabularyStore(root: support.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true))
+        vocabularyStore.discardUnused()
+        let resources = loadStartupResources(records: FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName)),
+                                             vocabulary: vocabularyStore)
         let zenzai = resources.zenzai
         let memory = support.appendingPathComponent("memory", isDirectory: true)
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
@@ -134,7 +142,8 @@ final class CompositionRoot {
         let root = CompositionRoot(settings: settings, engine: engine, usage: usage, corrections: corrections, typoService: typoService, sync: sync,
                                    dictionaries: dictionaries,
                                    terms: terms, associations: associations,
-                                   linkedDictionaries: linkedDictionaries, linkedDictionaryBookmarks: linkedDictionaryBookmarks)
+                                   linkedDictionaries: linkedDictionaries, linkedDictionaryBookmarks: linkedDictionaryBookmarks,
+                                   extraVocabulary: ExtraVocabulary(store: vocabularyStore, outcome: resources.extraVocabulary, resolve: { LocalFilePath.url($0) }))
         // 語の意味の辞書も，注釈を出す設定なら起動したら裏で読み始める(初めての変換で意味が出ないことを減らす)
         if settings.current.homophoneNotes { root.usageDictionary?.preload() }
         // パレットの表も，使う設定なら起動したら裏で読み始める(初めて開いたときに待たせない．絵文字に変換するときも同じ表から引く)
@@ -145,9 +154,9 @@ final class CompositionRoot {
     /// アプリに入れた Zenzai モデルと Jinen モデルとかな漢字変換の辞書と言語モデルの表を，同時に確かめて読む．
     /// 無いか，ハッシュが合わないものは使わずに動く(small が無ければ Zenzai なし，jinen が無ければ合議なし，辞書が無ければ azooKey に同梱の辞書，表が無ければ並べ直しなし)．
     /// 前回確かめて合ったファイルが，アプリのバージョンも含めて変わっていなければ，ハッシュを求め直さない(ADR 0017)
-    private static func loadStartupResources(records: any VerificationRecordStoring)
+    private static func loadStartupResources(records: any VerificationRecordStoring, vocabulary: ExtraVocabularyStore)
         -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
-            languageModel: CharacterNGramModel?) {
+            languageModel: CharacterNGramModel?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
         let info = Bundle.main.infoDictionary
         let version = [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]].compactMap { $0 as? String }.joined(separator: " ")
         let resources = Bundle.main.resourceURL.map { url in
@@ -158,7 +167,7 @@ final class CompositionRoot {
                 fastJinen: url.appendingPathComponent("Jinen", isDirectory: true).appendingPathComponent(JinenModel.Variant.xsmall.fileName),
                 dictionary: url.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
                 languageModel: url.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true).appendingPathComponent(LanguageModelFile.fileName),
-                records: records, appVersion: version)
+                extraVocabulary: vocabulary, records: records, appVersion: version)
         }
         let zenzaiLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "zenzai")
         let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
@@ -167,7 +176,8 @@ final class CompositionRoot {
                 accepted(resources?.jinen, log: zenzaiLog, name: "jinen(small)"),
                 accepted(resources?.fastJinen, log: zenzaiLog, name: "jinen(xsmall)"),
                 accepted(resources?.dictionary, log: dictionaryLog, name: "同梱の辞書"),
-                accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデルの表"))
+                accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデルの表"),
+                resources?.extraVocabulary ?? .notInstalled)
     }
 
     /// 確かめた結果を使うものにする．合わなければ理由を記録して使わない
@@ -188,7 +198,7 @@ final class CompositionRoot {
         let engineSession = engine.makeSession()
         return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
                                                              terms: terms, emoji: emojiLookup, lexicon: lexicon, englishTerms: englishTerms,
-                                                             linkedDictionaries: linkedDictionaries),
+                                                             linkedDictionaries: linkedDictionaries, corrections: corrections),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations, branchStations: true, groupsBranchSegments: true,
                             rejections: correctionRejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary, palette: paletteServices,
                             calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
@@ -218,6 +228,7 @@ final class CompositionRoot {
         controller.setOpenOnboarding { [unowned self] in self.onboarding.show() }
         controller.setCheckForUpdates(Self.checkForUpdates)
         controller.setLinkedDictionaries(linkedDictionaries, bookmarks: linkedDictionaryBookmarks)
+        controller.setExtraVocabulary(extraVocabulary)
         controller.setClearPaletteHistory { [weak self] in self?.paletteUsage?.update { $0.clearHistory() } }
         controller.setLearned(LearnedContents(phrases: engine, corrections: corrections))
         controller.setAutomaticJinenModel { [engine] in engine.automaticJinenModel.map { UIStrings.Settings.label(for: $0, automaticResult: nil) } }

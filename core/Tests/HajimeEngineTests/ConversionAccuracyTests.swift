@@ -28,6 +28,10 @@ struct ConversionAccuracyTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Evaluation", isDirectory: true)
 
+    /// アプリと同じ，同梱の英語の語の辞書(R-24)．無いと，かなで打った「Cloudflare」をカタカナに替える
+    private static let englishTerms = EnglishTermFile(url: evaluationDirectory.deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("data/english/\(DefaultSettings.bundledEnglishTermFileName)"))
+
     private func cases(_ name: String) throws -> [Case] {
         let text = try String(contentsOf: Self.evaluationDirectory.appendingPathComponent(name), encoding: .utf8)
         return text.split(separator: "\n").compactMap { line in
@@ -54,7 +58,8 @@ struct ConversionAccuracyTests {
         for item in items {
             // 文ごとに新しいセッションにして，前の文の変換の影響を受けないようにする(hajime-playground --evaluate と同じ)
             let settings = FakeSettings()
-            let session = SupplementedConverter(engine.makeSession(), settings: settings, calendar: FakeCalendar(), terms: terms)
+            let session = SupplementedConverter(engine.makeSession(), settings: settings, calendar: FakeCalendar(), terms: terms,
+                                                englishTerms: EnglishTerms(bundled: Self.englishTerms, settings: settings))
             session.setLeftContext(item.leftContext)
             let output = session.candidates(for: item.reading).first { $0.readingCount == item.reading.count }?.text ?? item.reading
             if item.expected.contains(output) {
@@ -64,6 +69,29 @@ struct ConversionAccuracyTests {
             }
         }
         return (passed, items.count, misses)
+    }
+
+    @Test("かなで打った文の，英字で書くのがふつうの語(iPhone，Docker)と，ユーザー辞書に英字で登録した語は，カタカナに替えない")
+    func keepsLatinSpellings() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: try #require(environment["HAJIME_ZENZAI_MODEL"])))
+        let dictionary = URL(fileURLWithPath: try #require(environment["HAJIME_BUNDLED_DICTIONARY"]), isDirectory: true)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-spellings-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "spellings", zenzai: model, dictionaryDirectory: dictionary)
+        var current = DefaultSettings.settings
+        current.userDictionary = [UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare")]
+        engine.apply(current)
+        let settings = FakeSettings(current)
+        for (reading, expected) in [
+            ("くらうどふれあでとったどめいん", "Cloudflareで取ったドメイン"), ("あいふぉんをかった", "iPhoneを買った"), ("どっかーをつかう", "Dockerを使う"),
+            ("ぐーぐるでけんさく", "Googleで検索"), ("ういんどうずのせってい", "Windowsの設定"), ("ぱいそんでかく", "Pythonで書く"),
+            ("ほげふれあのせってい", "Hogeflareの設定"),
+        ] {
+            let session = SupplementedConverter(engine.makeSession(), settings: settings, calendar: FakeCalendar(),
+                                                englishTerms: EnglishTerms(bundled: Self.englishTerms, settings: settings))
+            let output = session.candidates(for: reading).first { $0.readingCount == reading.count }?.text
+            #expect(output == expected, "\(reading)")
+        }
     }
 
     @Test("評価用の文の第 1 候補が期待どおりになった数が下限を下回らない", arguments: [("conversion-basic.tsv", 26), ("conversion-everyday.tsv", 125), ("conversion-terms.tsv", 79)])

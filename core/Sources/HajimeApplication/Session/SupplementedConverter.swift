@@ -36,6 +36,9 @@ import HajimeDomain
 ///   点数は取り込んだ辞書の語より低く(DefaultSettings.termWordCost)，読みが通常の辞書の語と重なる語はさらに低くする(termOverlappingWordCost)．
 ///   同じ語が取り込んだ辞書にもあれば取り込んだ辞書の方を使う
 ///
+/// - 直した変換の記録(文脈学習．R-33．CorrectionIndex): 読み全体の第 1 候補に，前に直した語があれば選んだ表記に替えて先頭に置く．
+///   元の第 1 候補は 2 番目に残す．変換エンジンの変換(AI の補正を含む)のあとに当てるので，どちらが誤っていても利用者の直しが勝つ
+///
 /// 記号・日付・数字の書き方は上から DefaultSettings.symbolCandidateOffset 番目に差し込む．
 /// 第 1 候補(ライブ変換で見える文字)は変えず，よく使う語より前に並ばないようにする
 @MainActor
@@ -63,6 +66,10 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private var dictionaryIndex: (source: [UserDictionaryEntry], linked: [UserDictionaryEntry], words: [String: [(word: String, comment: String)]]) = ([], [], [:])
     /// リンクした辞書の単語を返すもの．無ければリンクした辞書は使わない
     private let linkedDictionaries: (any LinkedDictionaryReading)?
+    /// 直した変換の記録(文脈学習．R-33)．無ければ使わない
+    private let corrections: (any CorrectionLedgerStoring)?
+    /// 記録を文に当てる表．記録が変わったときだけ作り直す
+    private var correctionIndex: (ledger: CorrectionLedger, index: CorrectionIndex)?
     /// 取り込んだ辞書を引くもの．無ければ取り込んだ辞書は使わない
     private let lookup: (any DictionaryLookup)?
     /// 専門用語の辞書を引くもの．無ければ専門用語の辞書は使わない
@@ -104,8 +111,9 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public init(_ base: any KanaKanjiConverting, settings: any SettingsReading, calendar: any CalendarReading,
                 postalCodes: (any PostalCodeLooking)? = nil, dictionaries: (any DictionaryLookup)? = nil, terms: (any TermDictionaryLookup)? = nil,
                 emoji: (any EmojiLooking)? = nil, lexicon: (any EnglishLexicon)? = nil, englishTerms: EnglishTerms? = nil,
-                linkedDictionaries: (any LinkedDictionaryReading)? = nil) {
+                linkedDictionaries: (any LinkedDictionaryReading)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
         self.base = base
+        self.corrections = corrections
         self.linkedDictionaries = linkedDictionaries
         self.terms = terms
         self.lexicon = lexicon
@@ -119,7 +127,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     public func candidates(for reading: String) -> [Candidate] {
         prepareAuxiliaryWords(for: reading)
-        return supplement(base.candidates(for: reading), reading: reading)
+        return applyingCorrections(supplement(base.candidates(for: reading), reading: reading), reading: reading)
     }
 
     public func clauseCandidates(for reading: String) -> [Candidate] {
@@ -136,7 +144,18 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     public func listCandidates(for reading: String) -> [Candidate] {
         prepareAuxiliaryWords(for: reading)
-        return supplement(base.candidates(for: reading), reading: reading, forList: true)
+        return applyingCorrections(supplement(base.candidates(for: reading), reading: reading, forList: true), reading: reading)
+    }
+
+    /// 第 1 候補に直した変換の記録を当てたものを先頭に置く．ユーザー辞書の語など，エンジンの変換でない第 1 候補には当てない
+    private func applyingCorrections(_ candidates: [Candidate], reading: String) -> [Candidate] {
+        guard let corrections, settings.current.contextLearning, !learningSuspended, let first = candidates.first,
+              first.isFromEngine || first.origin == .combined else { return candidates }
+        let ledger = corrections.ledger
+        guard !ledger.isEmpty else { return candidates }
+        if correctionIndex?.ledger != ledger { correctionIndex = (ledger, CorrectionIndex(ledger)) }
+        guard let corrected = correctionIndex?.index.corrected(first, reading: reading, hasLeftContext: hasLeftContext) else { return candidates }
+        return [corrected] + candidates.filter { $0.text != corrected.text || $0.readingCount != corrected.readingCount }
     }
 
     public func setApplication(_ identifier: String?) {
@@ -248,6 +267,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func dictionaryCandidates(for reading: String) -> [Candidate] { base.dictionaryCandidates(for: reading) }
     public func segmentationWords(for reading: String) -> [Candidate.Word] { base.segmentationWords(for: reading) }
     public func prepareSegmentationWords(for reading: String) -> Bool { base.prepareSegmentationWords(for: reading) }
+    public func sentenceScores(of texts: [String]) -> [Double]? { base.sentenceScores(of: texts) }
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { base.typoCorrections(forKeys: keys) }
     public func setLeftContext(_ text: String?) {
         hasLeftContext = text.map { !$0.allSatisfy(\.isWhitespace) } ?? false
@@ -325,6 +345,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
             extra += DateExpressions.candidates(for: reading, now: calendar.now(), day: calendar.day(offsetFromToday:))
         }
         let numberForms = NumberForms.candidates(for: reading, kinds: current.numberFormKinds)
+            + (current.valueConversion ? UnitConversion.candidates(for: reading) + CodeValue.candidates(for: reading) : [])
         if !numberForms.isEmpty, result.isEmpty {
             // 書き換えた数字を第 1 候補にしない．エンジンが候補を出さなかったときも，打った数字を先頭に置く
             result.append(Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana)))
@@ -341,10 +362,13 @@ public final class SupplementedConverter: KanaKanjiConverting {
             insert([calculation.result, calculation.expression + "=" + calculation.result], into: &result, at: 0, reading: reading, origin: .symbol)
         }
         if current.prefersKatakana {
-            let terms = englishTerms?.dictionary
-            Self.preferJapanese(&result, reading: reading, isEnglishTerm: { !(terms?.terms(forKeys: $0).isEmpty ?? true) })
+            let terms = englishTerms?.spellings
+            Self.preferJapanese(&result, reading: reading,
+                                isEnglishTerm: { !(terms?.terms(forKeys: $0).isEmpty ?? true) || isDictionarySpelling($0, reading: reading) },
+                                isRegistered: { isRegisteredSpelling($0, reading: reading) })
         }
         if current.wordLanguage.avoidsOffensive { Self.demoteOffensive(&result, reading: reading) }
+        Self.keepTypedNumbers(&result, reading: reading)
         // カタカナを先に出す並べ替え(かなで打った外来語のため)のあとに足す．ローマ字で打った「api」の「アピ」を「API」より先にしない
         if let dictionary = englishTerms?.dictionary { addEnglishTerms(from: dictionary, to: &result, reading: reading, settings: current) }
         if forList { addListExtras(to: &result, reading: reading, settings: current) }
@@ -434,6 +458,12 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     /// 一覧と文節の候補にだけ足す候補(うろ覚えの語・発音どおりの英単語・コマンド)．どれも第 1 候補は変えない
     private func addListExtras(to result: inout [Candidate], reading: String, settings current: Settings) {
+        let names = englishTerms?.dictionary?.names(forReading: reading) ?? []
+        if !names.isEmpty {
+            // 会社やサービスの正式な英語の表記(「ちーむず」→ Teams)は，カタカナの候補の次に出す
+            if result.isEmpty { result.append(Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana))) }
+            insert(names, into: &result, at: DefaultSettings.englishNameCandidateOffset, reading: reading, origin: .symbol)
+        }
         guard current.looseReadings || current.phoneticSpelling || current.launcherCommands else { return }
         if result.isEmpty { result.append(Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana))) }
         let extras = listExtras(for: reading, settings: current)
@@ -552,11 +582,15 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// 1. ほかの字が同じで，英字のところだけが違う候補(「Live変換」→「ライブ変換」，「北斗raga発掘」→「北斗らが発掘」)があれば，それを先に出す
     /// 2. 無ければ，英字のところの読みをカタカナにした候補(「Maryより」→「メアリーより」)を作って先に出す
     ///
-    /// 英語の語の辞書の語(iPhone，Windows)と，小文字を含まない略語(SQL)・短い語(km)は，英字で書くのがふつうなので，
+    /// 利用者がユーザー辞書・リンクした辞書・取り込んだ辞書に入れた英字の語を含むときは，何も替えない．
+    /// 英語の語の辞書の語(iPhone，Windows)と，専門用語の辞書の語と，小文字を含まない略語(SQL)・短い語(km)は，英字で書くのがふつうなので，
     /// カタカナの候補があるとき(今までの決まり)だけ後ろにする
-    static func preferJapanese(_ candidates: inout [Candidate], reading: String, isEnglishTerm: (String) -> Bool) {
+    static func preferJapanese(_ candidates: inout [Candidate], reading: String, isEnglishTerm: (String) -> Bool,
+                               isRegistered: (String) -> Bool = { _ in false }) {
         guard let first = candidates.first, first.text.contains(where: Self.isLatinLetter),
               !reading.contains(where: { $0.isASCII }) else { return }
+        let spellings = first.text.split(whereSeparator: { !Self.isLatinLetter($0) }).map(String.init)
+        guard !spellings.contains(where: isRegistered) else { return }
         let pattern = Self.runs(of: first.text)
         func matched(where isReplacement: @escaping (Character) -> Bool) -> Int? {
             candidates.firstIndex {
@@ -564,13 +598,41 @@ public final class SupplementedConverter: KanaKanjiConverting {
                     && Self.matches(Array($0.text), pattern, isReplacement: isReplacement)
             }
         }
-        let keepsSpelling = first.text.split(whereSeparator: { !Self.isLatinLetter($0) }).contains { word in
-            word.count < DefaultSettings.minimumReplacedLatinWordLength || !word.contains(where: \.isLowercase) || isEnglishTerm(String(word))
+        let keepsSpelling = spellings.contains { word in
+            word.count < DefaultSettings.minimumReplacedLatinWordLength || !word.contains(where: \.isLowercase) || isEnglishTerm(word)
         }
-        if let index = matched(where: keepsSpelling ? Self.isKatakana : { _ in true }) {
+        // 外来語はカタカナの候補(「コニャ」)を，ひらがなや漢字に替えた候補(「こにゃ」「部位アール」)より先にする
+        if let index = matched(where: Self.isKatakana) ?? (keepsSpelling ? nil : matched(where: { _ in true })) {
             candidates.insert(candidates.remove(at: index), at: 0)
         } else if !keepsSpelling, let japanese = Self.replacingLatin(in: first, reading: reading) {
             candidates.insert(japanese, at: 0)
+        }
+    }
+
+    /// 語が英字のつづりを含むか(「Cloudflare Workers」は「Workers」を含む)
+    private static func spells(_ word: String, _ spelling: String) -> Bool {
+        word.split(whereSeparator: { !isLatinLetter($0) }).contains { $0 == spelling }
+    }
+
+    /// 英字のつづりが，取り込んだ辞書か専門用語の辞書の語に含まれ，その語の読みを打っているか
+    private func isDictionarySpelling(_ spelling: String, reading: String) -> Bool {
+        auxiliary.contains { Self.spells($0.word.word, spelling) && reading.contains($0.word.reading) }
+    }
+
+    /// 英字のつづりが，ユーザー辞書・リンクした辞書・取り込んだ辞書の語(「Zscalerの設定」の「Zscaler」)に含まれ，その語の読みを打っているか．
+    /// 利用者が自分で入れた英字の語を，日本語の読みに替えない
+    private func isRegisteredSpelling(_ spelling: String, reading: String) -> Bool {
+        // 専門用語の辞書の語(id が nil)は，利用者が入れたものではないので含めない
+        if auxiliary.contains(where: { auxiliarySources[$0.word]?.id != nil && Self.spells($0.word.word, spelling) && reading.contains($0.word.reading) }) {
+            return true
+        }
+        guard !dictionaryIndex.words.isEmpty else { return false }
+        // リンクした辞書は大きいことがあるので，辞書の全部の語ではなく，読みの中の部分で引く
+        let characters = Array(reading)
+        return characters.indices.contains { start in
+            (start + 1...characters.count).contains { end in
+                dictionaryIndex.words[String(characters[start..<end])]?.contains { Self.spells($0.word, spelling) } == true
+            }
         }
     }
 
@@ -586,6 +648,17 @@ public final class SupplementedConverter: KanaKanjiConverting {
             if words[index].text.contains(where: isLatinLetter) { words[index].text = KanaWidth.katakana(from: String(part)) }
         }
         return Candidate(text: words.map(\.text).joined(), readingCount: candidate.readingCount, origin: .combined, score: candidate.score, words: words)
+    }
+
+    /// 「-」と数字の並び(「A-1」「2-3にち」)が「マイナス三」になった第 1 候補を，打ったとおりの並びにする．読み上げの形は 2 番目に残す
+    private static func keepTypedNumbers(_ candidates: inout [Candidate], reading: String) {
+        guard let first = candidates.first, first.readingCount == reading.count,
+              let restored = HyphenatedNumbers.restored(first.text, reading: reading) else { return }
+        if let index = candidates.firstIndex(where: { $0.text == restored && $0.readingCount == reading.count }) {
+            candidates.insert(candidates.remove(at: index), at: 0)
+        } else {
+            candidates.insert(Candidate(text: restored, readingCount: reading.count, origin: .combined, score: first.score), at: 0)
+        }
     }
 
     private static func isLatinLetter(_ character: Character) -> Bool { character.isASCII && character.isLetter }

@@ -74,6 +74,41 @@ extension WireTargetEntry {
     }
 }
 
+extension WireTargetInfo {
+    /// アプリが候補を自分で描くと宣言してスレッドを有効にしたか(TF_TMF_UIELEMENTENABLEDONLY)
+    public var drawsCandidates: Bool { (activeFlags ?? 0) & Self.uiElementEnabledOnly != 0 }
+    private static let uiElementEnabledOnly: UInt32 = 4
+}
+
+extension WireUiCommand {
+    /// パレットのウィンドウへの指示か
+    var isForPalette: Bool {
+        switch self {
+        case .showPalette, .hidePalette: true
+        default: false
+        }
+    }
+
+    /// 候補のウィンドウへの指示から，アプリに描いてもらう候補の文字を作る．候補に関わらない指示では変えない．
+    /// 分岐図は，選んでいる文節の候補(語の候補のあとに，カタカナなどの種類)にする(Linux の Fcitx 5 の候補の一覧と同じ)
+    func updateAppCandidates(_ candidates: inout WireAppCandidates?) {
+        switch self {
+        case .showCandidates(let list, _):
+            candidates = WireAppCandidates(texts: list.entries.map(\.text), selected: list.selectedEntry)
+        case .showBranchMap(let map, _):
+            candidates = map.columns.first(where: \.isFocused).map { column in
+                WireAppCandidates(texts: column.alternatives + column.variants,
+                                  selected: column.selectedVariant.map { UInt32(column.alternatives.count) + $0 } ?? column.selectedAlternative)
+            }
+        case .hide:
+            candidates = nil
+        default:
+            break
+        }
+        if candidates?.texts.isEmpty == true { candidates = nil }
+    }
+}
+
 extension WireCustomTheme {
     /// 保存したカスタムテーマを候補ウィンドウに渡す形にする．元のテーマは名前(ThemePreference の値)で渡す
     public init(_ theme: CustomTheme) {
@@ -163,11 +198,14 @@ extension WireSessionState {
     /// returnsToDirect は，日本語のモードで入力していないときの Enter と Esc のあとで英数に戻すか(ゲーム)．DLL はキーをアプリに渡し，
     /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
     /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
-    /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか
+    /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか．
+    /// candidates は，候補を自分で描くアプリに渡す候補の文字．
+    /// offers は，今の設定で使えるコマンドか．使えないコマンドのキー(パレットをオフにしているときの Ctrl+Alt+E など)は表に入れない
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
                 spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
-                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false) {
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false, candidates: WireAppCandidates? = nil,
+                offers: (KeymapCommand) -> Bool = { _ in true }) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -176,7 +214,7 @@ extension WireSessionState {
                 && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit)
                 && (!passesKeysThrough || entry.command.isTool)
                 && (profile == .terminal || !entry.command.passesSpaceKey(entry.stroke, spaceWidth: spaceWidth, profile: profile))
-                && (!typesLetters || entry.command.changesMode || entry.command.isTool) {
+                && (!typesLetters || entry.command.changesMode || entry.command.isTool) && offers(entry.command) {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
@@ -190,12 +228,22 @@ extension WireSessionState {
                 chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
             }
         }
+        // 英字のまま打つ入力方式では，打ち始めの数字と記号はそのままアプリに渡すので，受け取らないでもらう．
+        // ターミナルでは，行の中身を数えるのに送ってもらう
+        let consumesOnlyLetters = typesLetters && mode == .japanese && !passesKeysThrough && !isComposing && profile != .terminal
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
+        // 英数のモードでは，表に無いキーはどれもアプリに渡すので，送らなくてよい(ゲームの操作のキーを待たせない)．
+        // ターミナルでは，あとで日本語に切り替えたときのために，行に打った文字をエンジンが数える．
+        // 来てもらう用事(手書きのウィンドウで選んだ文字を渡すなど)があるあいだは，次の用事を知らせるために送ってもらう
+        let passesUnlisted = (mode == .direct || passesKeysThrough) && !isComposing && profile != .terminal && wakeAfterMilliseconds == nil
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
                   directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
-                  wantsKeyReleases: wantsKeyReleases ? true : nil)
+                  wantsKeyReleases: wantsKeyReleases ? true : nil,
+                  candidates: candidates,
+                  passesUnlistedKeys: passesUnlisted ? true : nil,
+                  consumesOnlyLetters: consumesOnlyLetters ? true : nil)
     }
 
     private static let directAfterKeys = [WireKey.enter, .escape].map { WireKeyChord(key: $0, modifiers: WireModifiers(shift: false, control: false, alt: false)) }
