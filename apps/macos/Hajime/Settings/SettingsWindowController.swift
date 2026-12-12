@@ -60,6 +60,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.linkedDictionaryBookmarks = bookmarks
     }
 
+    /// 追加の語彙の操作を渡す．渡さなければ辞書のページに「追加の語彙」を出さない
+    func setExtraVocabulary(_ vocabulary: any ExtraVocabularyManaging) {
+        model.extraVocabulary = vocabulary
+        model.extraVocabularyStatus = vocabulary.status
+    }
+
     /// 起動したときに読めず脇に置いた設定のファイルがあれば，最初に画面を開いたときに一度だけ知らせる
     func noteSetAsideFile(_ url: URL?) {
         guard let url else { return }
@@ -168,6 +174,11 @@ final class SettingsModel: ObservableObject {
     @Published var linkedDictionaryRows: [LinkedDictionaryRow] = []
     /// リンクした辞書のファイルを読む操作(リンクする・有効にする・読み直す)が終わるのを待っているあいだ true
     @Published var isReadingLinkedDictionaries = false
+    /// 追加の語彙(大きい辞書)と，画面に出す状態の写し．無ければ「追加の語彙」を出さない
+    var extraVocabulary: (any ExtraVocabularyManaging)?
+    @Published var extraVocabularyStatus: ExtraVocabularyStatus?
+    /// 追加の語彙のファイルを確認して展開しているあいだ true
+    @Published var isInstallingExtraVocabulary = false
     /// 英字入力(自動)で打った文を語ごとに見分けた結果(「試す」)．無ければ「試す」を出さない
     let previewLanguage: ((String, String?) -> [WordLanguagePreview.Word])?
     /// 見本の語(語・読み・書いている途中の形)に変換マクロを当てた結果(「変換マクロを試す」．ConversionMacroPreview)．無ければ出さない

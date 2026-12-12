@@ -59,8 +59,6 @@ enum LearningEvaluation {
         case current
         /// 変換エンジンの学習と文脈学習(R-33)
         case context
-        /// 文脈学習を使い，選び直した語は変換エンジンに学ばせない
-        case contextOnly
     }
 
     /// 直したときの点差がこれより小さいと，言語モデルは選んだ表記を強く退けている(まとめに割合を出す境目)
@@ -124,6 +122,41 @@ enum LearningEvaluation {
         }
     }
 
+    /// 同じ利用者が文を上から順に打ち，誤った変換を直して確定していくとみて，Space の直後の文が期待する文と同じだった数を測る．
+    /// 学習は初めに 1 回だけ消し，あとは溜めていく．学習なし(none)では確定せずに次の文へ進む
+    static func runSequence(cases: [EvaluationCase], engine: AzooKeyConverterEngine, condition: Condition, emoji: any EmojiLooking) {
+        engine.waitsForModels = true
+        engine.resetLearning()
+        var settings = DefaultSettings.settings
+        settings.contextLearning = condition == .context
+        let corrections = FileCorrectionLedgerStore(
+            fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("hajime-learning-evaluation-\(UUID().uuidString)"), settings: StaticSettings(settings))
+        let lexicon = WordListLexicon()
+        emit("条件: \(condition.rawValue)．上から順に打ち，直して確定する")
+        var correct = 0, total = 0, unreachable = 0
+        for item in cases {
+            guard let keys = OperationEvaluation.typingKeys(for: item.reading) else { continue }
+            let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: settings.candidatePresentation, leftContext: item.leftContext,
+                                                    reranking: true, emoji: emoji, corrections: corrections, adjust: { $0.contextLearning = settings.contextLearning })
+            for key in keys { driver.press(key) }
+            guard driver.text == item.reading else { continue }
+            driver.press(KeyEvent(.space))
+            let shown = driver.text
+            let isRight = item.expected.contains(shown)
+            total += 1
+            if isRight { correct += 1 }
+            emit("\(isRight ? "○" : "×")\t\(item.reading)\t\(shown)" + (isRight ? "" : "\t\(item.expected.joined(separator: "|"))"))
+            let reached = condition != .none && (isRight || OperationEvaluation.reach(driver, expected: item.expected) != nil)
+            if condition != .none, !reached { unreachable += 1 }
+            if reached {
+                driver.press(KeyEvent(.enter))
+            } else {
+                for _ in 0..<3 { driver.press(KeyEvent(.escape)) }
+            }
+        }
+        emit("== 合った文 \(correct) / \(total) (\(percent(correct, total)))  直せなかった文 \(unreachable)  記録 \(corrections.ledger.records.count) 行")
+    }
+
     /// 1 行を出す．長くかかるので，ファイルに書き出すときも進み具合が見えるよう，ためずにすぐ書く
     private static func emit(_ line: String) {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
@@ -135,7 +168,7 @@ enum LearningEvaluation {
         emit("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
         let lexicon = WordListLexicon()
         var settings = DefaultSettings.settings
-        settings.contextLearning = condition == .context || condition == .contextOnly
+        settings.contextLearning = condition == .context
         let store = StaticSettings(settings)
         // 記録は組ごとに消す．ファイルには書き出さない
         let corrections = FileCorrectionLedgerStore(
@@ -187,8 +220,7 @@ enum LearningEvaluation {
             let teach = items.first { $0.role == .teach } ?? items[declared]
             let ordinaryBefore = ordinaryConversion(teach.reading, engine: engine)
             let teaching = condition == .none ? Teaching.skipped
-                : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning,
-                            learnsReselected: condition != .contextOnly)
+                : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning)
             if flushes, condition != .none { engine.flushLearning() }
             switch teaching {
             case .fixed, .confirmed:
@@ -258,6 +290,7 @@ enum LearningEvaluation {
         if fixedGroups > 0 {
             emit("再現(直した teach の見る語が 2 回目に合った): \(reproduced) / \(fixedGroups) (\(percent(reproduced, fixedGroups)))")
         }
+        if condition == .context { emitLookupTime(cases: cases, engine: engine) }
         if ordinaryWrong > 0 {
             emit("Zenzai を使わない変換が誤っていて，確定したあとに合った文(見る語): \(ordinaryLearned) / \(ordinaryWrong) (\(percent(ordinaryLearned, ordinaryWrong)))")
         }
@@ -324,6 +357,31 @@ enum LearningEvaluation {
         })
     }
 
+    /// 記録が上限まであるときに，1 回の変換で記録を文に当てる時間(打鍵ごとにかかる)と，表を作り直す時間(確定のあとの最初の打鍵でかかる)
+    private static func emitLookupTime(cases: [LearningCase], engine: AzooKeyConverterEngine) {
+        var ledger = CorrectionLedger()
+        // 評価の文の字を退けた表記にして，頭の字が当たる行も入れる
+        let heads = Array(Set(cases.flatMap { $0.expected.joined() })).sorted()
+        for index in 0..<DefaultSettings.maximumCorrectionRecords {
+            ledger.record(CorrectionRecord(source: .reselected, reading: "よみ", rejected: "\(heads[index % heads.count])\(index)", chosen: "字", previous: .word("前の")), day: 1)
+        }
+        let clock = ContinuousClock()
+        let build = clock.measure { _ = CorrectionIndex(ledger) }
+        let index = CorrectionIndex(ledger)
+        var times: [Duration] = []
+        for item in cases.prefix(DefaultSettings.maximumCorrectionRecords) {
+            let session = engine.makeSession()
+            defer { session.endComposition() }
+            guard let first = session.segmentCandidates(for: item.reading).first(where: { $0.readingCount == item.reading.count }) else { continue }
+            times.append(clock.measure { _ = index.corrected(first, reading: item.reading, hasLeftContext: false) })
+        }
+        guard !times.isEmpty else { return }
+        times.sort()
+        func microseconds(_ time: Duration) -> Double { Double(time.components.attoseconds) / 1e12 + Double(time.components.seconds) * 1e6 }
+        emit(String(format: "記録が %d 行のとき: 文に当てる時間 中央値 %.0f µs・95%% %.0f µs(%d 文)  表を作る時間 %.0f µs", ledger.records.count,
+                     microseconds(times[times.count / 2]), microseconds(times[times.count * 95 / 100]), times.count, microseconds(build)))
+    }
+
     /// Zenzai を使わずに読み全体を変換した第 1 候補(変換エンジンの学習は使う)
     private static func ordinaryConversion(_ reading: String, engine: AzooKeyConverterEngine) -> String {
         let session = engine.makeSession()
@@ -333,10 +391,10 @@ enum LearningEvaluation {
 
     /// teach の文を打ち，Space で変換し，正解になるまで直して Enter で確定する
     private static func teach(_ item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine, lexicon: WordListLexicon,
-                              emoji: any EmojiLooking, corrections: FileCorrectionLedgerStore, usesContext: Bool, learnsReselected: Bool) -> Teaching {
+                              emoji: any EmojiLooking, corrections: FileCorrectionLedgerStore, usesContext: Bool) -> Teaching {
         guard let keys = OperationEvaluation.typingKeys(for: item.reading) else { return .skipped }
         let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: DefaultSettings.settings.candidatePresentation,
-                                                leftContext: nil, reranking: true, emoji: emoji, corrections: corrections, learnsReselected: learnsReselected, adjust: { $0.contextLearning = usesContext })
+                                                leftContext: nil, reranking: true, emoji: emoji, corrections: corrections, adjust: { $0.contextLearning = usesContext })
         for key in keys { driver.press(key) }
         guard driver.text == item.reading else { return .skipped }
         driver.press(KeyEvent(.space))

@@ -302,7 +302,7 @@ final class TypingLatencyProbe {
                     case "|": nil
                     case " ": .space
                     case "⎋": .escape
-                    case "⌫": .delete
+                    case "⌫": .backspace
                     case "⇥": .tab
                     default: .character(character)
                     }
