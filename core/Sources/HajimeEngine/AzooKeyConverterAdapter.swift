@@ -617,19 +617,37 @@ public final class AzooKeyConverterEngine {
             zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
             metadata: .init(versionString: versionString)
         )
-        if rescores, !usesZenzai || (usesTypingModel ? typingZenzai ?? zenzai : zenzai) == nil, let languageModel, let searchModel {
-            // 同じ入力の中で先に確定した文節は，残りの読みの前の文字として扱う
-            searchOptions(&options, leftContext: (leftContext ?? "") + committedText, languageModel: languageModel, searchModel: searchModel)
-        } else if rescores, let languageModel {
-            options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
-            // 左の文脈は並びの履歴に使う．文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
-            let context = leftContext ?? ""
-            options.candidateRescorer = { texts in
-                texts.map { text in
-                    let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
-                    return DefaultSettings.languageModelWeight * languageModel.logProbability(of: text, after: context, countsEnd: ends)
-                }
+        guard rescores, let languageModel else { return options }
+        // 探索の中で言語モデルの点を足す変換(試作)を使うか．Zenzai を使う変換では使わない
+        let search = !usesZenzai || (usesTypingModel ? typingZenzai ?? zenzai : zenzai) == nil ? searchModel : nil
+        // 左の文脈は並びの履歴に使う．探索の中で点を足す変換では，同じ入力の中で先に確定した文節も，残りの読みの前の文字として扱う
+        let context = (leftContext ?? "") + (search == nil ? "" : committedText)
+        // 文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
+        let sentenceScore: @Sendable (String) -> (score: Float, ends: Bool) = { text in
+            let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
+            return (languageModel.logProbability(of: text, after: context, countsEnd: ends), ends)
+        }
+        let rescorer: @Sendable ([String]) -> [Float] = { texts in texts.map { DefaultSettings.languageModelWeight * sentenceScore($0).score } }
+        // 1 番目になる候補が辞書の 1 語だけのときは，言語モデルの点を弱め，候補のすぐあとで句が終わるもっともらしさを足して選び直す
+        // (1 語だけの入力．「つくる」が「作」に，「まなぶ」が「学」にならないように)
+        options.singleWordRescorer = { texts in
+            texts.map { text in
+                let (score, ends) = sentenceScore(text)
+                let weighted = DefaultSettings.singleWordLanguageModelWeight * score
+                // 句点などで終わる候補には文の終わりの点を足してあるので，句の終わりは足さない
+                guard !ends else { return weighted }
+                return weighted + DefaultSettings.singleWordPhraseEndWeight
+                    * languageModel.logProbability(ofAny: DefaultSettings.singleWordPhraseEnds, after: context + text)
             }
+        }
+        if let search {
+            searchOptions(&options, leftContext: context, languageModel: languageModel, searchModel: search)
+            // 経路の点は 1 語だけの入力を 2 語に分けることがあるので，1 語だけの入力かどうかは，経路の点を足さない並び(辞書の値 + 言語モデルの点)で決める．
+            // 同じ入力の中で先に確定した文節に続く残りは，確定した文字に続く並びとして経路の点で選ぶ(1 語だけの入力として扱わない)
+            if committedText.isEmpty { options.singleWordDetector = rescorer }
+        } else {
+            options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
+            options.candidateRescorer = rescorer
         }
         return options
     }

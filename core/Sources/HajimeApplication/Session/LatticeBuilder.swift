@@ -104,8 +104,9 @@ struct LatticeBuilder {
         // 利用者が候補を動かしたあとなら，選んでいる候補とそれより前は動かさない(あとから並べ替えるとき)
         var fixed = 1
         if case .candidate(let selected) = segment.choice { fixed = max(1, selected + 1) }
-        // 英単語にした語をローマ字として読んだ候補(2 番目から並べたもの)は，文脈の候補で押し下げない(日本語に戻す候補を見える所に残す)
-        fixed = max(fixed, 1 + segment.candidates.dropFirst().prefix { $0.origin == .romajiReading }.count)
+        // 英単語にした語をローマ字として読んだ候補と，打ち間違いを直した読みの候補(どちらも 2 番目から並べたもの)は，
+        // 文脈の候補で押し下げない(日本語に戻す候補・直した候補を見える所に残す)
+        fixed = max(fixed, 1 + segment.candidates.dropFirst().prefix { $0.origin == .romajiReading || $0.origin == .correction }.count)
         let ranked = contextRanker?.ranked(segment.candidates, start: segment.readingStart, length: segment.readingLength, reading: reading, fixed: fixed)
             ?? segment.candidates
         // 上の枝(字種)と同じ表記は除いてから採点する(あとから採点するときと同じ問いにし，打鍵の合間に求めた点数を使えるようにする)

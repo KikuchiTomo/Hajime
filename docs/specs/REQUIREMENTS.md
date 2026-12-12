@@ -113,7 +113,10 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 ## R-05 入力方式
 
 - ローマ字入力
-  - 「nn」は必ず「ん」と読み，あとの母音・や行と組ませない(kannei → かんえい，honnya → ほんや．「かんねい」は kannnei)．ライブ変換の表示，Space の 1 番目の候補，Enter で確定する文は，どれもこの読みから作る．前後の文から「ん+な行」や「な行」(minna → みんな・みな)に読み替えることはしない．その読みは，打ち間違いの見直し(R-02)が「もしかして」と示し，Tab で選んだときだけ使う(`ReadingCorrectionRule`．Space のあとはその文節の候補にも出す)
+  - 「nn」は必ず「ん」と読み，あとの母音・や行と組ませない(kannei → かんえい，honnya → ほんや．「かんねい」は kannnei)．ライブ変換の表示，Space の 1 番目の候補，Enter で確定する文は，どれもこの読みから作る．前後の文から「ん+な行」や「な行」(minna → みんな・みな)に読み替えることはしない．その読みは補正の提案として示し，利用者が選んだときだけ使う
+  - 「nn」のあとの母音・y を「ん+な行」に読み替えた読み(konnichiha → こんにちは，minna → みんな)は，読みを変換したときのもっともらしさが打ったとおりの読みより高いときに提案する(`NasalRereading`)．言語モデルを使わずに求めるので，Zenzai の無い構成でも出る．差が `DefaultSettings.nasalRereadingSuggestionGain` 以上なら，打鍵が止まったときに「もしかして」と示し，Tab で採用する．`DefaultSettings.nasalRereadingCandidateGain` 以上なら，Space のあとその文節の候補の 2 番目に「修正」の印を付けて出す(文全体の一覧でも 2 番目)．「もしかして」を出さない設定でも，Space の候補には出す．短い語(4 キー以上)でも提案する．英単語として読まれた語(donna)の中の「nn」も読み替える
+  - 提案の出方は `core/Evaluation/nasal-suggestion.tsv` で測る(`make evaluate-nasal`．な行のつもりの 186 行と，打ったとおりが正しい対照の 175 行)．2026-12-12 の結果(Linux，Zenzai なし): な行の行で「もしかして」が出たのは 166 行(読みはすべて正しい)，Space の候補に出たのは 175 行(すべて 2 番目)．対照の行に出た「もしかして」は 1 行，Space の候補は 2 行．出ないのは，打ったとおりの読みも語になる入力(sennen → 千円，kannen → 肝炎)
+  - 提案を採用したことは学習に使わない(次に同じキーを打っても，1 番目は打ったとおりの読み)．言語モデルの見直し(R-02)が「な行」(minna → みな)に読み替える訂正も，自動では直さず「もしかして」と示す(`ReadingCorrectionRule`)
   - ローマ字の表は，標準の表(足した綴り `customRomaji` を重ねる)と，取り込んだ行だけで読みを決めるカスタムの表から選ぶ(設定 `romajiTable`．既定は標準)．カスタムの表の行は `romajiTableRows` に持つ(上限は `DefaultSettings.maximumRomajiTableRows`)
   - `romajiTable` には用意した表(プリセット)の AZIK も選べる(`RomajiTable+AZIK.swift`．作者の解説書から起こした行)．標準の表のうち AZIK の行と同じ入力・AZIK の行の入力で始まる綴りを外して AZIK の行を重ね，`customRomaji` も重ねる．表だけで決める表で，英単語の見分けと打ち間違いの見直しはカスタムの表と同じく働かない．数字のあとの `:` と `/` は表より先に時刻・日付の区切りとして読む
   - 表のファイルは UTF-8 のテキストで，1 行が「入力<タブ>出力<タブ>次の入力」(Mozc・Google 日本語入力のローマ字テーブルと同じ形)．3 列目は省ける．`#` で始まる行はコメント．「次の入力」は，出力のあとに打ちかけとして残す並び(`tt` → っ のあとの `t`)
@@ -379,6 +382,7 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 - 文字 n-gram の言語モデル(`CharacterNGramModel`)．古典的な変換(Zenzai を使わない変換)は，辞書の語のコストと品詞のつながりだけで文を選ぶので，同音の語を取り違えやすい(「学校に送れる」「大阪で雪が振った」)．文字のつながりの統計で，文全体の候補を選び直す
   - 表は `tools/language-model/build.py` で文のテキストから作る(長さ 1〜4 の文字の並びごとの条件付き確率の対数．HJLM1 形式)．評価に使う文は学習から除く
   - エンジンの fork の API(`ConvertRequestOptions.candidateRescorer`)から，辞書のコストの上位 `DefaultSettings.languageModelCandidateCount` 件に 重み × 言語モデルの点数 を足して並べ直す．使うのは文全体の変換と語の区切り(`segmentationWords`)だけ．文節や語だけの変換と，読みのもっともらしさ(`plausibility`．辞書のコストの目盛りで境目を決めてある)には使わない
+  - 1 番目になる候補が辞書の 1 語だけのとき(1 語だけの入力)は，重みを `DefaultSettings.singleWordLanguageModelWeight` に下げ，候補のすぐあとで句が終わるもっともらしさ(次の字が `DefaultSettings.singleWordPhraseEnds` のどれかである確率の対数)を `DefaultSettings.singleWordPhraseEndWeight` の重みで足して選び直す(`ConvertRequestOptions.singleWordRescorer`)．言語モデルの点数は「その文字で始まる文」の出やすさなので，同じ重みのままだと，送り仮名の無い語(「作」「学」)やカタカナの語(「シル」)が，辞書でいちばん出やすい語(「作る」「学ぶ」「知る」)より上になる．2026-12-12 の計測(Linux，正解と完全に同じ): よく使う 4,348 の読みを 1 語ずつ変換して 91.3% → 93.9%(直った 157，壊れた 43)．文の終わりのひとまとまり 3,013 行は 85.3% → 85.8%(直った 19，壊れた 3)，文の途中までの入力 6,428 行は 直った 15，壊れた 4．2 まとまりの句 1,144 行と句点を取った文 3,465 行は変わらない
   - 表は macOS・Windows・Linux のアプリに同梱する(`hajime-language-model-0.1.0.bin`．CC BY-SA 4.0．`THIRD_PARTY_NOTICES.md`)．KikuchiTomo/hajime-dictionary の Releases から `tools/models/fetch_zenzai.sh` で取得し，インストール先の `LanguageModel/` に置く．起動のときに Zenzai モデルと同じく大きさと SHA-256 を確かめ(`LanguageModelFile.verified`，`StartupResources`)，合ったものだけを読む．前回確かめたファイルと変わっていなければハッシュを求め直さない
   - 表のファイルが無いか，確かめて合わなければ，これまでどおりに変換する．試しに作った表は `hajime-playground --ngram <ファイル>` で試す(ハッシュは確かめない)
   - 2026-12-11 の計測(Linux，Zenzai なし，表記の違いを許した正解率．かなと漢字，カタカナと漢字，数字と漢数字の違いは誤変換に数えない)．表は Tatoeba の評価に使わない 8 万文と Wikipedia の 100 万文から作った 4-gram(73MB)．Tatoeba 1,959 文は 87.3% → 93.0%(誤変換 249 文 → 137 文)，AJIMEE-Bench 200 文は 51.5% → 67.0%(97 文 → 66 文)．同音で書き分けのある漢字のまとまり(Tatoeba の人が付けたふりがなから集めた 708 種類の読み)2,592 個の取り違えは 7.6% → 5.0%．変換の時間の中央値は 13.5 ミリ秒のまま

@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.5.3/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed evaluate-all release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed evaluate-nasal evaluate-all release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -160,6 +160,16 @@ evaluate-mixed:
 	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
 	"$$bin/hajime-playground" --evaluate-language core/Evaluation/romaji-mixed.tsv --input-style romaji --as-app --shows-marked $$options 2>/dev/null \
 		| grep -E '^(×|種別|正解)'
+
+# 「nn」のあとの母音を な行のつもりで打った入力(konnichiha・minna)に，補正の提案(「もしかして」と Space の候補)が出た割合・正しい割合・
+# 候補の順位と，打ったとおりが正しい行(kannei・konnya)に余計に出た割合を測る(R-01・R-02)．Zenzai モデルと辞書があれば使う
+evaluate-nasal:
+	@flags=; if [ "$$(uname)" = Linux ]; then flags="$(LINUX_SWIFT_FLAGS)"; export LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))"; fi; \
+	swift build --package-path core -c release --product hajime-playground $$flags && \
+	options=; if [ -f "$(ZENZAI_MODEL)" ]; then options="--zenzai $(abspath $(ZENZAI_MODEL))"; fi; \
+	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
+	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
+	"$$bin/hajime-playground" --evaluate-nasal core/Evaluation/nasal-suggestion.tsv $$options 2>/dev/null | grep -E '^(==|  |見直し)'
 
 # リポジトリにある評価セット(core/Evaluation/)と，make fetch-evaluation で取得する評価セットを，1 回のビルドで全部測る(R-25)．
 # 文と語彙の変換・日本語に混ざる英字(ローマ字入力)・英字入力(自動)・打ち間違いの補正の順に，まとめの行だけを出す．

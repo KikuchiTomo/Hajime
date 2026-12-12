@@ -39,10 +39,16 @@ import HajimeEngine
 //   hajime-playground --evaluate-language <TSV> [--input-style romaji] [--as-app] [--review-at-pause] [--zenzai <モデル>]
 //                                                                英字入力(自動)で英語と日本語を見分けた結果．
 //                                                                --input-style romaji でローマ字入力，--as-app で英語の語の辞書(R-24)なども通す．
-//                                                                打ったキーの「…」は打鍵が止まったとき，「‥」は打ち間違いの見直しまで進める
+//                                                                打ったキーの「…」は打鍵が止まったとき，「‥」は打ち間違いの見直しまで進める．
+//                                                                「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab，「↓」は ↓，「⏎」は途中の Enter
 //                                                                (--review-at-pause で「…」も見直しまで)．4 列目に種別を書くと種別ごとの正解の数も出す
 //   hajime-playground --language-key-times <TSV> [--line <行>] [--idle] [--settle] [--zenzai <モデル>] 英字入力(自動)で 1 行を 1 キーずつ打った時間．
 //                                                                --idle でキーごとに打鍵の合間の処理，--settle で打鍵が止まったときの処理の時間も出す(打った文字は出さない)
+//   hajime-playground --evaluate-nasal <TSV> [--no-suggestions] [--zenzai <モデル>]
+//                                                                「nn」のあとの母音を な行のつもりで打った入力に，補正の提案(「もしかして」と Space の候補)が
+//                                                                出た割合・正しい割合・候補の順位と，打ったとおりが正しい行に余計に出た割合．
+//                                                                --no-suggestions で「もしかして」を出さない設定にする
+//   hajime-playground --nasal-gains <キー,キー,…>                な行に読み替えた読みと，変換のもっともらしさの差
 //   hajime-playground --typo-candidates <キー> [--zenzai <モデル>] 打ったキーの訂正の候補と点数
 //   hajime-playground --correction-features <TSV> [--zenzai <モデル>] 訂正の候補ごとの材料(重みと境目を決めるため)
 //   hajime-playground --split <読み,読み,…>                      文節を区切るときに区切れる位置
@@ -203,6 +209,16 @@ MainActor.assumeIsolated {
                                     style: arguments.value(of: "--input-style").flatMap(InputStyle.init(rawValue:)) ?? .englishAuto,
                                     asApp: CommandLine.arguments.contains("--as-app"),
                                     reviewsAtPause: CommandLine.arguments.contains("--review-at-pause"))
+        } else if let file = arguments.value(of: "--evaluate-nasal") {
+            try NasalEvaluation.run(file: file, engine: playground.engine, service: playground.typoService,
+                                    hidesSuggestions: CommandLine.arguments.contains("--no-suggestions"))
+        } else if let keys = arguments.value(of: "--nasal-gains") {
+            // 「nn」のあとの母音を な行に読み替えた読みと，変換のもっともらしさの差(境目を決めるため)．キーはコンマで区切る
+            let session = playground.engine.makeSession()
+            for key in keys.split(separator: ",").map(String.init) {
+                let reread = NasalRereading.reread(keys: key, minimumGain: -.infinity, plausibility: session.plausibility(of:))
+                print(key + "\t" + (reread.map { String(format: "%.2f\t%@", $0.gain, $0.reading) } ?? "-"))
+            }
         } else if let file = arguments.value(of: "--correction-features") {
             try Evaluation.correctionFeatures(file: file, engine: playground.engine, service: playground.typoService)
         } else if let file = arguments.value(of: "--english-terms") {

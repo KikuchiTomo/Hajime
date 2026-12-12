@@ -82,10 +82,10 @@ pydanticdekensyousuru…	pydanticで検証する		辞書に無い英字
 uvicorndekidousuru…	uvicornで起動する		辞書に無い英字
 htmxwotamesu…	htmxを試す		辞書に無い英字
 typstdekaku…	typstで書く		辞書に無い英字
-zellijnikaeru…	zellijに変える		辞書に無い英字
+zellijnikaeru…	zellijに変える|zellijに替える|zellijに換える		辞書に無い英字
 btopwomiru…	btopを見る		辞書に無い英字
 # 短い英字
-usbmemoriwosasu…	USBメモリを挿す		短い英字
+usbmemoriwosasu…	USBメモリを挿す|USBメモリを差す		短い英字
 sdkwoireru…	SDKを入れる		短い英字
 dnsnosettei…	DNSの設定		短い英字
 cpunoondo…	CPUの温度		短い英字
@@ -101,10 +101,10 @@ oswoirenaosu…	OSを入れ直す		短い英字
 dbwoutusu…	DBを移す		短い英字
 prworebyu-suru…	PRをレビューする		短い英字
 qrko-dowoyomu…	QRコードを読む		短い英字
-hdmidetunagu…	HDMIでつなぐ		短い英字
+hdmidetunagu…	HDMIでつなぐ|HDMIで繋ぐ		短い英字
 htmlwokaku…	HTMLを書く		短い英字
 cssgakuzureru…	CSSが崩れる		短い英字
-adbdetunagu…	adbでつなぐ		短い英字
+adbdetunagu…	adbでつなぐ|adbで繋ぐ		短い英字
 usbke-buruwokau…	USBケーブルを買う		短い英字
 ssdtakai…	SSD高い		短い英字
 gputuyoi…	GPU強い		短い英字
@@ -174,10 +174,10 @@ gohan	ご飯		末尾のn
 gohan…	ご飯		末尾のn
 kazan…	火山		末尾のn
 nedan…	値段		末尾のn
-mikan…	みかん		末尾のn
-kiken…	危険		末尾のn
-hoken…	保険		末尾のn
-kiban…	基盤		末尾のn
+mikan…	みかん|ミカン|未完		末尾のn
+kiken…	危険|棄権		末尾のn
+hoken…	保険|保健		末尾のn
+kiban…	基盤|基板		末尾のn
 sihon…	資本		末尾のn
 kiben…	詭弁		末尾のn
 # n1つ
@@ -188,7 +188,7 @@ kanyo‥	関与		n1つ
 zenya‥	前夜		n1つ
 sinyousuru‥	信用する		n1つ
 panya‥	パン屋		n1つ
-senen‥	千円		n1つ
+senen‥	千円|1000円		n1つ
 onyomi‥	音読み		n1つ
 kunyomi‥	訓読み		n1つ
 inyousuru‥	引用する		n1つ
@@ -209,7 +209,7 @@ filewohiraku…	fileを開く		対照(英語まじり)
 meetinggaaru…	meetingがある		対照(英語まじり)
 emailwokaku…	emailを書く		対照(英語まじり)
 AInokaitou…	AIの回答		対照(英語まじり)
-PCwokaikaeru…	PCを買い替える		対照(英語まじり)
+PCwokaikaeru…	PCを買い替える|PCを買い換える		対照(英語まじり)
 MTGnojikan…	MTGの時間		対照(英語まじり)
 SNSnitoukousuru…	SNSに投稿する		対照(英語まじり)
 hello…	hello		対照(英語まじり)
@@ -234,7 +234,7 @@ asitahaamerasii…	明日は雨らしい		対照(日本語)
 denwabangouwoosiete…	電話番号を教えて		対照(日本語)
 ohirugohanwotaberu…	お昼ご飯を食べる		対照(日本語)
 tosyokandehonwokariru…	図書館で本を借りる		対照(日本語)
-sengetunouriage…	先月の売上		対照(日本語)
+sengetunouriage…	先月の売上|先月の売り上げ		対照(日本語)
 ekimadearuite10pun…	駅まで歩いて10分		対照(日本語)
 kyouhahayakukaeru…	今日は早く帰る		対照(日本語)
 sukosiyasumimasyou…	少し休みましょう		対照(日本語)
@@ -244,7 +244,7 @@ syukudaigaowaranai…	宿題が終わらない		対照(日本語)
 raisyuunoyotei…	来週の予定		対照(日本語)
 osakinisitureisimasu…	お先に失礼します		対照(日本語)
 tegamiwokaku…	手紙を書く		対照(日本語)
-eigawomiru…	映画を見る		対照(日本語)
+eigawomiru…	映画を見る|映画を観る		対照(日本語)
 nekoganeteiru…	猫が寝ている		対照(日本語)
 kusuriwonomu…	薬を飲む		対照(日本語)
 kagiwowasureta…	鍵を忘れた		対照(日本語)
@@ -257,7 +257,7 @@ oyasuminasai…	おやすみなさい		対照(日本語)
 tetudattekudasai…	手伝ってください		対照(日本語)
 jikangatarinai…	時間が足りない		対照(日本語)
 kaimononiiku…	買い物に行く		対照(日本語)
-otyawoireru…	お茶を淹れる		対照(日本語)
+otyawoireru…	お茶を淹れる|お茶を入れる		対照(日本語)
 menyu-womiru…	メニューを見る		対照(日本語)
 manyuaruwoyomu…	マニュアルを読む		対照(日本語)
 nyu-suwomiru…	ニュースを見る		対照(日本語)
@@ -265,16 +265,16 @@ kinyuusuru…	記入する		対照(日本語)
 kanyuusuru…	加入する		対照(日本語)
 sinisenomise…	老舗の店		対照(日本語)
 tanosiijikan…	楽しい時間		対照(日本語)
-onakagasuita…	お腹がすいた		対照(日本語)
-kinokowotoru…	キノコを取る		対照(日本語)
+onakagasuita…	お腹が空いた		対照(日本語)
+kinokowotoru…	キノコを採る|きのこを採る		対照(日本語)
 ninkinomise…	人気の店		対照(日本語)
-anonekohakawaii…	あの猫はかわいい		対照(日本語)
+anonekohakawaii…	あの猫は可愛い		対照(日本語)
 kanasiihanasi…	悲しい話		対照(日本語)
 # 対照(壊しやすい形)
 owarimasita.tuginisusumimasu…	終わりました。次に進みます		対照(壊しやすい形)
 soudesune.demomuzukasii…	そうですね。でも難しい		対照(壊しやすい形)
 kaerimasu.otukaresamadesita…	帰ります。お疲れ様でした		対照(壊しやすい形)
-wakatta.atodeyaru…	わかった。あとでやる		対照(壊しやすい形)
+wakatta.atodeyaru…	分かった。後でやる		対照(壊しやすい形)
 iidesu.sorehayamemasu…	いいです。それはやめます		対照(壊しやすい形)
 CtoDwoirekaeru…	CとDを入れ替える		対照(壊しやすい形)
 Ssaizunohuku…	Sサイズの服		対照(壊しやすい形)
@@ -289,7 +289,7 @@ kippuwokau…	切符を買う		対照(壊しやすい形)
 zassiwoyomu…	雑誌を読む		対照(壊しやすい形)
 gakkouniiku…	学校に行く		対照(壊しやすい形)
 kekkonsikinideru…	結婚式に出る		対照(壊しやすい形)
-massugususumu…	まっすぐ進む		対照(壊しやすい形)
+massugususumu…	まっすぐ進む|真っ直ぐ進む		対照(壊しやすい形)
 3jinisyuugou…	3時に集合		対照(壊しやすい形)
 dai2syou…	第2章		対照(壊しやすい形)
 5kaimenotyousen…	5回目の挑戦		対照(壊しやすい形)

@@ -411,12 +411,15 @@ enum Evaluation {
                 }
                 for action in actions { if case .setMarkedText(let value) = action { marked = value.text } }
             }
-            // 「⎋」は Esc，「⌫」は Backspace，「…」は打鍵が止まったとき，「‥」はさらに止まって打ち間違いを見直すとき
+            // 「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab，「↓」は ↓，「⏎」は途中の Enter，「…」は打鍵が止まったとき，「‥」はさらに止まって打ち間違いを見直すとき
             for character in columns[0] {
                 switch character {
                 case " ": press(.space, " ")
                 case "⎋": press(.escape, "")
                 case "⌫": press(.backspace, "")
+                case "⇥": press(.tab, "")
+                case "↓": press(.down, "")
+                case "⏎": press(.enter, "")
                 case "…": pause(reviews: reviewsAtPause)
                 case "‥": pause(reviews: true)
                 default: press(.character(character), String(character))
@@ -425,7 +428,8 @@ enum Evaluation {
             let shown = marked
             press(.enter, "")
             precedingText = nil
-            let ok = text == columns[1]
+            // 正解が複数ある行は「|」で区切ってある
+            let ok = columns[1].split(separator: "|", omittingEmptySubsequences: false).contains { text == $0 }
             if ok { passed += 1 }
             if columns.count >= 4, !columns[3].isEmpty {
                 let index = categories.firstIndex { $0.name == columns[3] } ?? categories.endIndex

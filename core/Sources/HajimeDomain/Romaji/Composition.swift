@@ -337,6 +337,11 @@ public struct Composition: Sendable, Equatable {
         return boundaries.last { $0.kanaCount == englishKanaEnd }
     }
 
+    /// 確定させた英単語が，打ったキーの中で占める範囲．英単語の中の「nn」を な行に読み替える提案(ReadingCorrector)に使う
+    public var frozenWordKeyRanges: [Range<Int>] {
+        frozenWords.map { $0.rawStart..<($0.rawStart + $0.word.count) }
+    }
+
     /// 打ったキーのうち rawStart より後ろ．打ち間違いの見直し(ReadingCorrector)が，標準の綴りのキーとして読み直すのに使う．
     /// 表だけで決める表では，打ったキーを標準の綴りとして読み直せない(綴りが標準と違ってよい)ので nil．このときは見直さない
     public func standardKeys(from rawStart: Int) -> String? {

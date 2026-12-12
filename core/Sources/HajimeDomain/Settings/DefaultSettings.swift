@@ -72,6 +72,25 @@ public enum DefaultSettings {
     /// (ここまで Wikipedia 30 万文の表)．100 万文の表では重み 1.0 で 93.0% と 67.0%．変換の時間の中央値は変わらない(13.5 ミリ秒)
     public static let languageModelWeight: Float = 1.0
     public static let languageModelCandidateCount = 64
+    /// 1 番目になる候補が辞書の 1 語だけのときに，辞書の値に足す言語モデルの点の重み(languageModelWeight の代わりに使う)．
+    /// 1 語だけの入力には前後の語が無い．文字の並びの点は「その文字で始まる文」の出やすさなので，送り仮名の無い語(「作」)や
+    /// カタカナの語(「シル」)が，辞書でいちばん出やすい語(「作る」「知る」)より上になる．そこで，1 語の候補どうしは辞書の値を重く見て比べる．
+    /// 0 にはしない(辞書の値が高すぎる固有名詞を言語モデルが下げているので，切るとそれらが上に来る)．
+    /// 2026-12-12 の計測(Linux，よく使う 4,348 の読みを 1 語ずつ変換，正解と完全に同じ．singleWordPhraseEndWeight は 0):
+    /// 重み 1.0 で 91.3%，0.25 で 93.1%(直った 108，壊れた 31)．重み 0 は 直った 154，壊れた 91，0.5 は 直った 62，壊れた 15(候補の値からの見積もり)
+    public static let singleWordLanguageModelWeight: Float = 0.25
+    /// 1 番目になる候補が辞書の 1 語だけのときに足す，「候補のすぐあとで句が終わる」もっともらしさ
+    /// (次の字が singleWordPhraseEnds のどれかである確率の対数)の重み．
+    /// 言語モデルの点は「その文字で始まる文」の出やすさなので，続きのある語と頭の字が同じ候補(「学ぶ」に対する「学」)は，重みを下げても上に来る．
+    /// そこで句が終わるかを足して，言い切りの形を選ぶ．
+    /// 2026-12-12 の計測(Linux，同じ 4,348 の読み): 重み 0 で 93.1%，0.5 で 93.9%(直った 60，壊れた 23．重みを下げる前の 91.3% からは 直った 157，壊れた 43)．
+    /// 候補の値からの見積もりでは 0.25 で 93.7%，0.75 で 93.3%，1.0 で 92.6%．動詞 1,051 語は 88.8% → 91.6%．
+    /// 2 つを合わせた動きは，文の終わりのひとまとまり 3,013 行(「登る」「行こうよ」)が 85.3% → 85.8%(直った 19，壊れた 3)，
+    /// 文の途中までの入力 6,428 行(「、」の前まで，最初の助詞まで)が 直った 15，壊れた 4．
+    /// 2 まとまりの句 1,144 行と句点を取った文 3,465 行は変わらない(1 番目が 2 語以上の候補なら何もしない)
+    public static let singleWordPhraseEndWeight: Float = 0.5
+    /// 句の終わりとして数える字(singleWordPhraseEndWeight)
+    public static let singleWordPhraseEnds: [Character] = ["。", "、", "！", "？"]
     /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
     public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
     /// 探索の中で言語モデルの点を足す変換(試作．表を渡したときだけ働く)の設定．
@@ -264,6 +283,20 @@ public enum DefaultSettings {
     /// 音の変わらない書き誤り(見ずらい → 見づらい)は，変換のもっともらしさの差がこれ以上なら「もしかして」と示す．
     /// かなの並びを見る言語モデルは書き分けの誤りを見分けにくく，辞書の語に切れるかどうかが決め手になるため
     public static let samePronunciationSuggestionGain = 6.0
+    /// 「nn」のあとの母音・y を な行に読み替えた読み(NasalRereading．konnichiha → こんにちは)を「もしかして」と示す境目．
+    /// 読み替えた読みの変換のもっともらしさが，打ったとおりの読みよりこれ以上高いときに示す．
+    /// 評価の文(core/Evaluation/nasal-suggestion.tsv)の差の分布で決めた．な行のつもりの語は差が 4 以上に集まり(こんいちは → こんにちは は 10.8)，
+    /// 打ったとおりが正しい語は 0 より下に集まる．どちらにも読める語(きんえん・きんねん は 2.2)には示さない値にした
+    public static let nasalRereadingSuggestionGain = 3.0
+    /// 読み替えた読みを Space の候補(文節の 2 番目)に入れる境目．候補の一覧は利用者が開くものなので，「もしかして」より低くする．
+    /// 打ったとおりが正しい行(てんい → てんに は 1.3)に余計な候補を入れない値にした
+    public static let nasalRereadingCandidateGain = 1.5
+    /// 1 つの入力で読み替えを試すところの数の上限(末尾から)．組み合わせをすべて変換するので抑える
+    public static let maximumNasalRereadingPositions = 3
+    /// 求めた読み替えを覚えておく数の上限(キーの並びの数)
+    public static let maximumRememberedNasalRereadings = 8
+    /// 読み替えを試す最短のキーの数(onna)．打ち間違いの見直し(minimumKeysForLiveCorrection)より短い語も試す
+    public static let minimumKeysForNasalRereading = 4
     /// 同じキーを続けて 2 回打ってしまった誤り(「koonnichiha」)を直す手間．近くのキーを余分に打った誤りの手間(3.0)より小さくする
     public static let repeatedKeyCost = 2.0
     /// 同じキーを続けて打った箇所のうち，1 回にして試す箇所の数の上限．1 か所ごとに Zenzai に問い合わせるので抑える
