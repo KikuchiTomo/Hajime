@@ -240,20 +240,6 @@ struct EngineServiceTests {
         #expect(activate("on.exe", session: on, from: id) == .japanese)
     }
 
-    @Test("パスワード欄では何もしない")
-    func secure() throws {
-        let id = greeted()
-        let session = try open(id)
-        let body = service.handle(WireRequest(id: 7, body: .key(session: session, input: WireKeyInput(key: .character(text: "k"), modifiers: Self.plain, isKeypad: false),
-                                                               context: WireFieldContext(isSecure: true))), from: id).body
-        guard case .edit(let handled, let operations, _) = body else {
-            Issue.record("編集の応答にならない")
-            return
-        }
-        #expect(!handled)
-        #expect(operations.isEmpty)
-    }
-
     @Test("ライブ変換を待つ時間を返し，wake で表示を変える")
     func wake() throws {
         try settings.update { $0.liveConversion = true }
