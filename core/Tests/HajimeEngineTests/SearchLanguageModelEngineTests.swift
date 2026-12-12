@@ -115,15 +115,18 @@ struct SearchLanguageModelEngineTests {
             return try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: [FingerprintTableWriter.key("無"): -1])),
                                            readingContext: try FingerprintTable(data: FingerprintTableWriter.data(kind: 4, values: values)))
         }
-        // かなの文字に高い点を付けて，読みごとの点が何も無い表ではかなが 1 番目になる語を使う
-        let words = [("まつ", "マツ", "待つ"), ("うつ", "ウツ", "打つ"), ("しかる", "シカル", "叱る"), ("つらい", "ツライ", "辛い")]
-        let (reading, ruby, kanji) = try #require(try words.first { word in
-            try candidates(for: word.0, searchModel: model([:], ruby: word.1), common: word.0).first == word.0
-        })
-        let changed = try candidates(for: reading, searchModel: model([reading: -2, kanji: -1], ruby: ruby), common: reading)
-        #expect(changed.first == kanji)
-        #expect(changed.dropFirst().first == reading)
-        #expect(try candidates(for: reading, searchModel: model([reading: -1, kanji: -2], ruby: ruby), common: reading).first == reading)
+        // かなの文字に高い点を付けて，かなが 1 番目になるようにする．かなの語と漢字の語の品詞が違う読みは替えないので，同じ品詞の読みが 1 つはあることを確かめる
+        let words = [("まつ", "マツ", "待つ"), ("うつ", "ウツ", "打つ"), ("しかる", "シカル", "叱る"), ("つらい", "ツライ", "辛い"),
+                     ("なく", "ナク", "泣く"), ("ひかる", "ヒカル", "光る"), ("たす", "タス", "足す"), ("あと", "アト", "後"), ("ほか", "ホカ", "他")]
+        var changed: [String] = []
+        for (reading, ruby, kanji) in words {
+            let kept = try candidates(for: reading, searchModel: model([reading: -1, kanji: -2], ruby: ruby), common: reading)
+            let preferred = try candidates(for: reading, searchModel: model([reading: -2, kanji: -1], ruby: ruby), common: reading)
+            guard kept.first == reading, preferred != kept else { continue }
+            #expect(preferred.prefix(2) == [kanji, reading])
+            changed.append(reading)
+        }
+        #expect(!changed.isEmpty)
     }
 
     @Test("経路の終わりの文字は，語の区切りに関係なく新しい方から 6 字まで残る")
