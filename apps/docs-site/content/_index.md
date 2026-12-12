@@ -75,7 +75,7 @@ layout: hextra-home
   {{< hajime/feature
     title="英単語の判別"
     subtitle="日本語入力のまま英単語を入力可能"
-    link="docs/settings/#英語と日本語"
+    link="docs/usage/#英単語の入力"
     image="images/features/english-words.webp"
   >}}
   {{< hajime/feature
