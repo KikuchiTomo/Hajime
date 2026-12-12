@@ -63,7 +63,9 @@ struct EnglishSpanSearchTests {
     func undecidedAtPause() {
         #expect(spans("pixiv", isFinal: false).isEmpty)
         #expect(spans("usbtunaide", isFinal: false) == ["usb"])
-        #expect(spans("chezmoi", isFinal: false) == ["chezmoi"])
+        #expect(spans("chezmoi", isFinal: false).isEmpty)
+        #expect(spans("xbps", isFinal: true) == ["xbps"])
+        #expect(spans("xbpsde", isFinal: false) == ["xbps"])
     }
 
     @Test("ローマ字として読める並びは調べない")

@@ -122,7 +122,7 @@ struct CompositionTests {
         #expect(composition.rawKeys == "gitwo,kon.pyt")
         #expect(composition.containsSymbols)
         #expect(composition.finishedRegions.map(\.end.rawCount) == [5, 9])
-        #expect(composition.lastRegionStart == .init(rawCount: 10, kanaCount: composition.kana.count - 1))
+        #expect(composition.lastRegionStart == .init(rawCount: 10, kanaCount: 7))
         // 記号より前の部分は，英単語を探す部分に入れない
         #expect(composition.tails().map(\.keys) == ["pyt"])
         #expect(composition.tails().map(\.startsFreeRegion) == [true])

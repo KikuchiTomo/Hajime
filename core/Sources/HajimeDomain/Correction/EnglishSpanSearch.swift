@@ -149,7 +149,7 @@ public struct EnglishSpanSearch {
             let before = cost(ofJapanese: left..<first.key, precedesEnglish: true, isRegionStart: left == 0)
             guard before.isFinite else { continue }
             let longest = min(keys.count, first.key + DefaultSettings.maximumCorrectionLength)
-            for end in target.upperBound...max(target.upperBound, longest) where end <= right || end == keys.count {
+            for end in target.upperBound...max(target.upperBound, longest) where end <= right {
                 // known の範囲を途中で切らない
                 if known.contains(where: { $0.contains(end) && $0.lowerBound < end }) { continue }
                 let range = first.key..<end
@@ -180,7 +180,8 @@ public struct EnglishSpanSearch {
     private func kind(of range: Range<Int>) -> Kind? {
         let word = String(keys[range])
         let letters = keys[range].filter(\.isLetter).count, count = keys[range].filter { $0 != "-" }.count
-        guard letters >= 2, keys[range.lowerBound] != "-", keys[range.upperBound - 1] != "-" else { return nil }
+        // 数字から始まる並び(「125cc」)は，数字を除いて調べる
+        guard letters >= 2, keys[range.lowerBound].isLetter, keys[range.upperBound - 1] != "-" else { return nil }
         if word.allSatisfy(\.isLetter) {
             if isTerm(word.lowercased()) { return .term }
             if letters >= DefaultSettings.minimumWordReadAsRomajiLength, isWord(word) { return .word }

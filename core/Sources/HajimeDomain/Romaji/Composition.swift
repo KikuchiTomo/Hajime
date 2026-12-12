@@ -690,7 +690,8 @@ public struct Composition: Sendable, Equatable {
         let keyCount = before.pending.isEmpty ? before.keyCountAfterDeletingLastKana : before.rawKeys.map { $0.count - 1 }
         let deleted = kana.count
         if pending.isEmpty { reopenTrailingLetters() }
-        if let keyCount, table.resolution == .legacy {
+        // 表だけで決める表で，打ったキーに無い「次の入力」が打ちかけに入っていれば，キーの数を数えられない
+        if let keyCount, before.syntheticPendingCount == 0, !(before.resolvedByLastKey?.restoresPending ?? false) {
             keepRawKeys(keyCount, deletedTo: deleted)
         } else {
             dropRawKeys()

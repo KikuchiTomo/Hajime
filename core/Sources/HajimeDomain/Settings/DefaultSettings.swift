@@ -232,7 +232,7 @@ public enum DefaultSettings {
     public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, compound: 10, unlisted: 10, unlistedLetter: 3,
                                                                  uppercaseRun: 4, loneKana: 15, typo: 12)
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
-    public static let englishSpanContextKeys = 12
+    public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
     public static let maximumEnglishSpanSearchKeys = 80
     /// 辞書の語をつないだ語(「up-to-date」)の，語の数の上限

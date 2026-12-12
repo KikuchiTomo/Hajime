@@ -15,7 +15,7 @@ struct TypedFileNameTests {
         #expect(ending("jsde") == "js")
         #expect(ending("tsxwo") == "tsx")
         #expect(ending("comugiko") == nil)
-        #expect(ending("gohann") == nil)
+        #expect(ending("gomenn") == nil)
         #expect(ending("") == nil)
     }
 
