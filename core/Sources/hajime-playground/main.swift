@@ -27,12 +27,12 @@ import HajimeEngine
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
 //                                                                --no-reranking を付けると候補を検証木の点数で並べ替えない(設定の candidateReranking を切る)
-//   hajime-playground --evaluate-learning <TSV> [--learning none|current|context] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//   hajime-playground --evaluate-learning <TSV> [--learning none|current|context|contextAlone] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                直して確定したあとの変換(学習の効き目と巻き添え)．TSV は 組の番号・役割(teach・same・other)・
 //                                                                読み・正解の表記・見る部分(任意)・語の位置(任意)．組ごとに学習を消し，teach の文を直して確定してから
-//                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．current は変換エンジンの学習だけ，context は文脈学習も使う．
+//                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．current は変換エンジンの学習だけ，context は文脈学習も使う，contextAlone は文脈学習だけ．
 //                                                                --no-flush は確定のあと学習データをファイルに書き出さない
-//   hajime-playground --evaluate-learning-sequence <TSV> [--learning none|current|context] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//   hajime-playground --evaluate-learning-sequence <TSV> [--learning none|current|context|contextAlone] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                文を上から順に打ち，直して確定していく利用者のまね．Space の直後の文が期待する文と同じだった数．
 //                                                                TSV は --evaluate と同じ
 //   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--limit <数>]
@@ -42,6 +42,7 @@ import HajimeEngine
 //                                                                S は検証木の点数の差，F は合議の点数の差のしきい値(off は見せない，inf は絞らない)
 //                                                --dump で，絞る前の割れと点数を文ごとに JSON の 1 行で出す(変換をやり直さずにしきい値を調べるため)
 //                                                --middle で，正しく変換できる文を真ん中の文節の前で切って測る(文の途中で手が止まったとき)
+//                                                --interval <ミリ秒> でキーの間隔，--end enter|space|punctuation|leave で確定のしかたを決める
 //   hajime-playground --rereading-flow <ファイル> [--suffix <キー>] [--summary] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                読み直しの操作の流れ(RereadingFlow)．見えている文と確定した文が違う文を数える
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
@@ -178,7 +179,10 @@ MainActor.assumeIsolated {
                                     dumps: CommandLine.arguments.contains("--dump"), cutsMiddle: CommandLine.arguments.contains("--middle"))
         } else if let file = arguments.value(of: "--rereading-flow") {
             try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.engine, service: playground.typoService,
-                                  terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"))
+                                  terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"),
+                                  interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 0,
+                                  end: arguments.value(of: "--end").flatMap(RereadingFlow.End.init(rawValue:)) ?? .enter,
+                                  rereads: !CommandLine.arguments.contains("--no-rereading"))
         } else if let file = arguments.value(of: "--evaluate-typing") {
             TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                  terms: playground.terms, usesFusion: playground.usesFusion,

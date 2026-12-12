@@ -296,6 +296,8 @@ public enum DefaultSettings {
     public static let keyEditOverlap = 4
     /// 訂正を裏で求めるときに覚えておく，読みの変換のもっともらしさの数．超えたら捨てる(メモリを増やし続けない)
     public static let maximumPlausibilityCacheEntries = 20_000
+    /// 訂正を裏で求めるときに覚えておく，辞書の語の数．超えたら捨てる(メモリを増やし続けない．1 語におよそ 100 バイト)
+    public static let maximumCachedTypoDictionaryWords = 50_000
     /// 訂正を裏で求めるときに覚えておく，キーの並びごとの訂正の候補の数．超えたら捨てる．
     /// 打っているあいだに前もって求めた候補を，打鍵が止まって見直すときにそのまま使うため
     public static let maximumMemoizedCorrections = 256
@@ -1016,7 +1018,9 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),
     ]
     /// 直した変換の記録(文脈学習．R-33)を変換に使うか
-    public static let contextLearning = false
+    public static let contextLearning = true
+    /// 文脈学習を使うとき，確定した入力の全体を変換エンジンに覚えさせる，読みの長さの下限．短い語は，別の文の同じ読みまで変えるので覚えさせない
+    public static let minimumLearnedPhraseLength = 5
     /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
     public static let maximumCorrectionRecords = 1000
     /// 直した変換の記録に残す，前後の語の長さ(あいだのかなを含む字数．直した語に近い側を残す)
@@ -1027,8 +1031,10 @@ public enum DefaultSettings {
     public static let correctionScenesToSpread = 3
     /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
     public static let correctionSceneRounds = 6
-    /// 1 語だけの入力の直しを，入力の前にアプリの文字があるときに使うまでの，同じ直しの回数
-    public static let correctionCountWithLeftContext = 2
+    /// 1 語だけの入力の直しを，入力の前に文字があるときに使うまでの，同じ直しの回数
+    public static let correctionCountWithLeadingText = 2
+    /// 直した語の場面を見るのに使う，入力の前の文字の長さ(末尾からの字数)
+    public static let correctionLeadingLength = 16
     /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い直しは記録しない
     public static let maximumCorrectionTextLength = 40
     /// 直した変換の記録のファイルの大きさの上限．壊れた大きなファイルを読み込まないため

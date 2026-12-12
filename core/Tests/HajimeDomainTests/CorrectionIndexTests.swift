@@ -23,9 +23,9 @@ struct CorrectionIndexTests {
         }
     }
 
-    private static func convert(_ text: String, with ledger: CorrectionLedger, hasLeftContext: Bool = false) -> String {
+    private static func convert(_ text: String, with ledger: CorrectionLedger, leading: String = "") -> String {
         let (candidate, reading) = sentence(text)
-        return (CorrectionIndex(ledger).corrected(candidate, reading: reading, hasLeftContext: hasLeftContext) ?? candidate).text
+        return (CorrectionIndex(ledger).corrected(candidate, reading: reading, leading: leading) ?? candidate).text
     }
 
     @Test("文節の違う部分だけを，続くかな・前後の語と一緒に取り出す", arguments: [
@@ -103,6 +103,14 @@ struct CorrectionIndexTests {
         #expect(Self.convert("ぼん:本 に のる:乗る", with: ledger) == "本に乗る")
     }
 
+    @Test("かなの語は，語の並びの途中から始まっていても，前の語が同じなら直す")
+    func appliesInsideKana() {
+        var ledger = CorrectionLedger()
+        Self.correct(&ledger, "じかん:時間 が かかります:かかります", "じかん:時間 が かかります:掛かります")
+        #expect(Self.convert("ながい:長い じかん:時間 がかかります:がかかります", with: ledger) == "長い時間が掛かります")
+        #expect(Self.convert("おかね:お金 がかかります:がかかります", with: ledger) == "お金がかかります")
+    }
+
     @Test("文節の中の，変わっていない漢字の語は，語の並びが分かれば鍵に入れない")
     func extractsWordInsideClause() {
         var ledger = CorrectionLedger()
@@ -134,9 +142,9 @@ struct CorrectionIndexTests {
         #expect(Self.convert("かいとう:解答", with: ledger) == "回答")
         #expect(Self.convert("かいとう:解答 を", with: ledger) == "回答を")
         #expect(Self.convert("かいとう:解答 を みる:見る", with: ledger) == "解答を見る")
-        #expect(Self.convert("かいとう:解答", with: ledger, hasLeftContext: true) == "解答")
+        #expect(Self.convert("かいとう:解答", with: ledger, leading: "前の文の") == "解答")
         Self.correct(&ledger, "かいとう:解答", "かいとう:回答")
-        #expect(Self.convert("かいとう:解答", with: ledger, hasLeftContext: true) == "回答")
+        #expect(Self.convert("かいとう:解答", with: ledger, leading: "前の文の") == "回答")
     }
 
     /// 「頂く」を「いただく」に，違う 3 つの場面で直した記録
@@ -144,6 +152,26 @@ struct CorrectionIndexTests {
         var ledger = CorrectionLedger()
         for scene in ["おちゃ:お茶 を", "しょるい:書類 を", "じかん:時間 を"] { correct(&ledger, "\(scene) いただく:頂く", "\(scene) いただく:いただく") }
         return ledger
+    }
+
+    @Test("文節ごとに確定していく打ち方でも，入力の前の語が同じなら使う．アプリから受け取っただけの文字は記録に残さない")
+    func appliesAcrossCommits() {
+        let shown = Self.sentence("かいとう:解答 を"), committed = Self.sentence("かいとう:回答 を")
+        func ledger(typedBefore: String) -> CorrectionLedger {
+            var ledger = CorrectionLedger()
+            for change in CorrectionDiff.changes(from: AlignedConversion.pieces(of: shown.candidate), to: AlignedConversion.pieces(of: committed.candidate),
+                                                 reading: shown.reading, typedBefore: typedBefore) {
+                ledger.record(CorrectionRecord(change, source: .reselected), day: 1)
+            }
+            return ledger
+        }
+        let typed = ledger(typedBefore: "これは質問の")
+        #expect(typed.records.map(\.previous) == [.word("質問の")])
+        #expect(Self.convert("かいとう:解答 を", with: typed, leading: "前の質問の") == "回答を")
+        #expect(Self.convert("しつもん:質問 の かいとう:解答 を", with: typed) == "質問の回答を")
+        #expect(Self.convert("かいとう:解答 を", with: typed, leading: "試験の") == "解答を")
+        #expect(Self.convert("かいとう:解答 を", with: typed) == "解答を")
+        #expect(ledger(typedBefore: "").records.map(\.previous) == [.edge])
     }
 
     @Test("漢字とかなの書き方の直しは，違う 3 つの場面でそろえば，その語のすべての場面で使う．活用しても使う")
@@ -218,7 +246,7 @@ struct CorrectionIndexTests {
         Self.correct(&ledger, "はし:端 を わたる:渡る", "はし:橋 を わたる:渡る")
         var (candidate, reading) = Self.sentence("ながい:長い はしを:端を わたる:渡る")
         candidate.trailingWord = Candidate.TrailingWord(readingCount: 3, textCount: 2)
-        let corrected = try #require(CorrectionIndex(ledger).corrected(candidate, reading: reading, hasLeftContext: false))
+        let corrected = try #require(CorrectionIndex(ledger).corrected(candidate, reading: reading))
         #expect(corrected.text == "長い橋を渡る")
         #expect(corrected.words.map(\.text) == ["長い", "橋を", "渡る"])
         #expect(corrected.words.map(\.readingCount) == [3, 3, 3])
@@ -226,7 +254,7 @@ struct CorrectionIndexTests {
         #expect(!corrected.isLearnable)
         // 語の並びの無い候補は，読みのどこに当たるか分からないので替えない
         candidate.words = []
-        #expect(CorrectionIndex(ledger).corrected(candidate, reading: reading, hasLeftContext: false) == nil)
+        #expect(CorrectionIndex(ledger).corrected(candidate, reading: reading) == nil)
     }
 
     @Test("記録が上限まで埋まっていても，文に当てる時間は短い(打鍵ごとに行うため)")
@@ -242,7 +270,7 @@ struct CorrectionIndexTests {
         let index = CorrectionIndex(ledger)
         let (candidate, reading) = Self.sentence(Array(repeating: "ながい:長い はしを:端を わたる:渡る", count: 4).joined(separator: " "))
         let clock = ContinuousClock()
-        let elapsed = clock.measure { for _ in 0..<10 { _ = index.corrected(candidate, reading: reading, hasLeftContext: false) } }
+        let elapsed = clock.measure { for _ in 0..<10 { _ = index.corrected(candidate, reading: reading) } }
         // デバッグビルドでの上限．実際のビルドの時間は評価(--evaluate-learning)で測る
         #expect(elapsed / 10 < .milliseconds(100))
     }

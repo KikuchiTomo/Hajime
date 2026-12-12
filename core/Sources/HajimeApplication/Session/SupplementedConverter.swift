@@ -62,6 +62,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private var learningSuspended = false
     /// 入力位置の前に文字があるか(左の文脈)．無ければ 1 語の名詞の第 1 候補を漢字にする(ContextlessNoun)
     private var hasLeftContext = false
+    /// 入力位置の前の文字の末尾．直した変換の記録の場面を比べるのに使う
+    private var leadingText = ""
     /// ユーザー辞書とリンクした辞書を読みで引く表．どちらかの単語が変わったときだけ作り直す
     private var dictionaryIndex: (source: [UserDictionaryEntry], linked: [UserDictionaryEntry], words: [String: [(word: String, comment: String)]]) = ([], [], [:])
     /// リンクした辞書の単語を返すもの．無ければリンクした辞書は使わない
@@ -154,7 +156,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         let ledger = corrections.ledger
         guard !ledger.isEmpty else { return candidates }
         if correctionIndex?.ledger != ledger { correctionIndex = (ledger, CorrectionIndex(ledger)) }
-        guard let corrected = correctionIndex?.index.corrected(first, reading: reading, hasLeftContext: hasLeftContext) else { return candidates }
+        guard let corrected = correctionIndex?.index.corrected(first, reading: reading, leading: leadingText) else { return candidates }
         return [corrected] + candidates.filter { $0.text != corrected.text || $0.readingCount != corrected.readingCount }
     }
 
@@ -271,6 +273,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { base.typoCorrections(forKeys: keys) }
     public func setLeftContext(_ text: String?) {
         hasLeftContext = text.map { !$0.allSatisfy(\.isWhitespace) } ?? false
+        leadingText = String((text ?? "").suffix(DefaultSettings.correctionLeadingLength))
         base.setLeftContext(text)
     }
     public func setTyping(_ typing: Bool) { base.setTyping(typing) }
@@ -297,6 +300,11 @@ public final class SupplementedConverter: KanaKanjiConverting {
         recordDictionaryCommit(candidate)
         base.didCommit(candidate)
     }
+    public func didCommitWithoutLearning(_ candidate: Candidate) {
+        recordDictionaryCommit(candidate)
+        base.didCommitWithoutLearning(candidate)
+    }
+    public func learnPhrase(_ candidates: [Candidate]) { base.learnPhrase(candidates) }
     public func setAuxiliaryWords(_ words: [AuxiliaryWord]) { base.setAuxiliaryWords(words) }
     public func endComposition() {
         auxiliaryCache.lookups = [:]
