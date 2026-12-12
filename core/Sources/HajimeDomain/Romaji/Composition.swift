@@ -79,6 +79,11 @@ public struct Composition: Sendable, Equatable {
     public struct Boundary: Sendable, Equatable {
         public var rawCount: Int
         public var kanaCount: Int
+
+        public init(rawCount: Int, kanaCount: Int) {
+            self.rawCount = rawCount
+            self.kanaCount = kanaCount
+        }
     }
 
     /// 区切りから末尾までの部分．keys はその部分で打ったキー，rawStart と kanaStart はその部分の始まりの位置
