@@ -124,7 +124,9 @@
           "directAfterKeys": [{ "key": { "kind": "enter" }, "modifiers": { "shift": false, "control": false, "alt": false } }],
           "wantsKeyReleases": true,
           "soloKeys": [{ "kind": "rightAlt" }],
-          "candidates": { "texts": ["今日", "京"], "selected": 1 }
+          "candidates": { "texts": ["今日", "京"], "selected": 1 },
+          "passesUnlistedKeys": true,
+          "consumesOnlyLetters": true
         }
       }
     },

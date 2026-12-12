@@ -267,6 +267,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func dictionaryCandidates(for reading: String) -> [Candidate] { base.dictionaryCandidates(for: reading) }
     public func segmentationWords(for reading: String) -> [Candidate.Word] { base.segmentationWords(for: reading) }
     public func prepareSegmentationWords(for reading: String) -> Bool { base.prepareSegmentationWords(for: reading) }
+    public func sentenceScores(of texts: [String]) -> [Double]? { base.sentenceScores(of: texts) }
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { base.typoCorrections(forKeys: keys) }
     public func setLeftContext(_ text: String?) {
         hasLeftContext = text.map { !$0.allSatisfy(\.isWhitespace) } ?? false

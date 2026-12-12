@@ -63,6 +63,15 @@ public enum NotationEquivalence {
         differences(a, b, rules: rules).isEmpty
     }
 
+    /// b が a のひらがなの所を漢字にしただけの表記か(なんの → 何の，子ども → 子供)
+    public static func replacesKanaWithKanji(_ a: String, _ b: String) -> Bool {
+        let first = Array(a), second = Array(b)
+        let pairs = changes(first, second)
+        return !pairs.isEmpty && pairs.allSatisfy { pair in
+            !pair.first.isEmpty && first[pair.first].allSatisfy(isHiragana) && second[pair.second].contains(where: isKanji)
+        }
+    }
+
     /// 2 つの表記の違う部分．共通の先頭と末尾を除いた範囲
     public static func differingRanges(_ a: String, _ b: String) -> Difference {
         let first = Array(a)

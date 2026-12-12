@@ -4,7 +4,7 @@ use ipc::client::{EngineClient, Outcome, Pending};
 use ipc::timing::{CONVERSION_RESPONSE_MILLISECONDS, KEY_RESPONSE_MILLISECONDS, MAXIMUM_LATE_KEYS};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyInput, Rect, RequestBody,
-    ResponseBody, TextStyle,
+    ResponseBody, SessionState, TextStyle,
 };
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -119,6 +119,8 @@ pub struct Session {
     wants_key_releases: bool,
     /// 単独で押したら知らせてほしい修飾キー(切り替えなどのキーに割り当てた左右の Alt)
     solo_keys: Vec<Key>,
+    /// 表に無いキーを，エンジンに送らずにアプリに渡してよい状態(英数のモード)．送るときは None
+    passing: Option<SessionState>,
     /// 返事の届いていない要求(送った順)
     late: VecDeque<Pending>,
 }
@@ -135,6 +137,7 @@ impl Session {
             keyboard_layout: None,
             wants_key_releases: false,
             solo_keys: Vec::new(),
+            passing: None,
             late: VecDeque::new(),
         }
     }
@@ -159,6 +162,19 @@ impl Session {
         // パスワードなどの秘密の欄では，キーをエンジンに送らずアプリに渡す．組み立て中か，前のキーの返事を待っているあいだは送る
         // (エンジンが秘密の欄と知って組み立てを終え，キーを渡すと答える)
         if context.is_secure && !self.is_composing && self.late.is_empty() {
+            return Output::default();
+        }
+        // 英数のモードで受け取らないキーは，エンジンと通信せずにアプリに渡す(ゲームの操作のキーを待たせない)．
+        // 受け取るキーの判断は Windows の DLL と同じ(tsf の filter)．「¥」のキーは，修飾キーによって入れる文字をエンジンが決めるので送る．
+        // 割り当てた修飾キーの単独押しは，受け取るキーの表に無くても送る(英数から日本語に切り替えられるように)
+        if self.late.is_empty()
+            && input.key != Key::Yen
+            && !self.wants_solo(&input.key)
+            && self
+                .passing
+                .as_ref()
+                .is_some_and(|state| !hajime_tsf::filter::consumes(Some(state), &input))
+        {
             return Output::default();
         }
         let timeout = if matches!(input.key, Key::Space | Key::Henkan) {
@@ -355,6 +371,7 @@ impl Session {
             if let Some(ResponseBody::SessionOpened { session, state }) =
                 self.client.send(body).wait(RESPONSE_TIMEOUT)
             {
+                self.passing = passing(&state);
                 self.is_composing = state.is_composing;
                 self.mode = state.mode;
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
@@ -375,6 +392,7 @@ impl Session {
                 operations,
                 state,
             } => {
+                self.passing = passing(&state);
                 self.is_composing = state.is_composing;
                 self.mode = state.mode;
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
@@ -394,6 +412,11 @@ impl Session {
             _ => {}
         }
     }
+}
+
+/// 表に無いキーを送らなくてよい状態なら，受け取るキーを見分けるのに使う写し
+fn passing(state: &SessionState) -> Option<SessionState> {
+    (state.passes_unlisted_keys == Some(true)).then(|| state.clone())
 }
 
 fn merge(operations: Vec<EditOperation>, output: &mut Output) {
@@ -509,7 +532,7 @@ mod tests {
     /// 決まった返事を返すエンジンの代わり．キーの返事だけ delay 遅らせ，確定の文字を返す
     fn late_engine(delay: Duration) -> Rc<EngineClient> {
         use ipc::framing::{read_message, write_message};
-        use ipc::{Request, Response, SessionState, PROTOCOL_VERSION};
+        use ipc::{Request, Response, PROTOCOL_VERSION};
         let (client, mut server) = std::os::unix::net::UnixStream::pair().unwrap();
         std::thread::spawn(move || {
             let state = || SessionState {
@@ -523,6 +546,8 @@ mod tests {
                 wants_key_releases: None,
                 solo_keys: None,
                 candidates: None,
+                passes_unlisted_keys: None,
+                consumes_only_letters: None,
             };
             while let Ok(request) = read_message::<_, Request>(&mut server) {
                 let body = match request.body {
@@ -611,6 +636,56 @@ mod tests {
         // 組み立て中なら，組み立てを終えてもらうためにエンジンに送る
         session.is_composing = true;
         assert_eq!(session.key(enter(), secure).commit, "かな");
+    }
+
+    #[test]
+    fn 英数のモードで受け取らないキーはエンジンに送らずアプリに渡す() {
+        // どのキーにも「かな」を確定するエンジン．送っていなければ何も確定しない
+        let mut session = Session::new(late_engine(Duration::ZERO), Display::Window);
+        let mut state = SessionState {
+            mode: InputMode::Direct,
+            is_composing: false,
+            consumed_keys: vec![ipc::KeyChord {
+                key: Key::HankakuZenkaku,
+                modifiers: enter().modifiers,
+            }],
+            wake_after_milliseconds: None,
+            preceding_text_length: None,
+            keyboard_layout: None,
+            direct_after_keys: None,
+            wants_key_releases: None,
+            solo_keys: None,
+            candidates: None,
+            passes_unlisted_keys: Some(true),
+            consumes_only_letters: None,
+        };
+        session.passing = passing(&state);
+        assert_eq!(session.key(enter(), context()), Output::default());
+        let yen = KeyInput {
+            key: Key::Yen,
+            ..enter()
+        };
+        assert_eq!(session.key(yen, context()).commit, "かな");
+        // 割り当てた Alt の単独押しは，表に無くても送る．割り当てていなければ送らない
+        let alt = KeyInput {
+            key: Key::RightAlt,
+            ..enter()
+        };
+        session.passing = passing(&state);
+        assert_eq!(session.key(alt.clone(), context()), Output::default());
+        session.solo_keys = vec![Key::RightAlt];
+        assert_eq!(session.key(alt, context()).commit, "かな");
+        session.passing = passing(&state);
+        // 表にあるキーは送る．返事で状態が変わる(ここでは日本語のモード)と，次のキーからはすべて送る
+        let toggle = KeyInput {
+            key: Key::HankakuZenkaku,
+            ..enter()
+        };
+        assert_eq!(session.key(toggle, context()).commit, "かな");
+        assert_eq!(session.key(enter(), context()).commit, "かな");
+        // エンジンが頼んでいなければ，英数のモードでも送る(ターミナル)
+        state.passes_unlisted_keys = None;
+        assert!(passing(&state).is_none());
     }
 
     #[test]

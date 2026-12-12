@@ -44,7 +44,8 @@ struct EngineKeyAgreementTests {
     private static func consumes(_ state: WireSessionState, _ input: WireKeyInput) -> Bool {
         if state.isComposing { return true }
         if state.consumedKeys.contains(where: { normalized($0.key, $0.modifiers) == normalized(input.key, input.modifiers) }) { return true }
-        guard state.mode == .japanese, case .character = input.key else { return false }
+        guard state.mode == .japanese, case .character(let text) = input.key else { return false }
+        if state.consumesOnlyLetters == true, !text.allSatisfy({ $0.isASCII && $0.isLetter }) { return false }
         return !input.modifiers.control && !input.modifiers.alt
     }
 
@@ -169,6 +170,19 @@ struct EngineKeyAgreementTests {
         #expect(played.committed == "仮名")
     }
 
+    @Test("英数のモードと IME を使わないアプリでは，表に無いキーを送らなくてよいと知らせる．ターミナルと，日本語のモード・組み立て中では送ってもらう")
+    func passesUnlistedKeys() {
+        func state(_ mode: InputMode, isComposing: Bool = false, profile: AppProfile = .standard, wakeAfter: UInt32? = nil) -> Bool? {
+            WireSessionState(mode: mode, isComposing: isComposing, keymap: DefaultSettings.settings.keymap, wakeAfterMilliseconds: wakeAfter, profile: profile).passesUnlistedKeys
+        }
+        #expect(state(.direct) == true)
+        #expect(state(.japanese, profile: .direct) == true)
+        #expect(state(.direct, profile: .terminal) == nil)
+        #expect(state(.direct, wakeAfter: 100) == nil)
+        #expect(state(.japanese) == nil)
+        #expect(state(.japanese, isComposing: true) == nil)
+    }
+
     @Test("英数のモードでは，操作のキーをエンジンに送らずアプリに渡す")
     func directModePassesGameKeys() throws {
         let played = try play(Self.gameKeys, application: "notepad.exe", mode: .direct)
@@ -238,6 +252,30 @@ struct EngineKeyAgreementTests {
                 }
             }
         }
+    }
+
+    @Test("入力していないときの文字のキーは，どの入力方式でも DLL とエンジンの答えがそろう．英字入力の数字と記号はアプリに渡す", arguments: InputStyle.allCases)
+    func charactersAgreeWhileIdle(style: InputStyle) throws {
+        try settings.update { $0.inputStyle = style }
+        for character in "abcxyzABC0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" {
+            let played = try play([.character(text: String(character))], application: "notepad.exe", mode: .japanese)
+            #expect(played.destinations != [.disagreed], "\(style) \(character)")
+            if style.typesLetters { #expect(played.destinations == [character.isLetter ? .engine : .application], "\(style) \(character)") }
+        }
+    }
+
+    @Test("使わない設定のコマンド(パレット・手書き)のキーは，受け取るキーの表に入れずアプリに渡す")
+    func disabledCommandsAreNotConsumed() throws {
+        let emoji = WireKeyChord(key: .character(text: "e"), modifiers: WireModifiers(shift: false, control: true, alt: true))
+        guard case .sessionOpened(_, let state) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { return }
+        // この試験のエンジンはパレットを描けないので，表に入らない
+        #expect(!state.consumedKeys.contains(emoji))
+        let keymap = DefaultSettings.settings.keymap
+        func listed(_ offers: (KeymapCommand) -> Bool) -> Bool {
+            WireSessionState(mode: .japanese, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, offers: offers).consumedKeys.contains(emoji)
+        }
+        #expect(listed { _ in true })
+        #expect(!listed { $0.paletteKind == nil })
     }
 
     @Test("予測でない確定のあとに Space をアプリに渡しても，次の Backspace はエンジンに送らない")

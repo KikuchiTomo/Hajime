@@ -276,9 +276,10 @@ sleep 0.5
 
 # 6b. 設定の「入力方式」を親指シフト入力にすると，文字のキーと親指キーを同時に打って，1 つのキーの 3 つの文字を打ち分けられる．
 # QWERTY の w の位置は，単独で「か」，右の親指キー(ここでは Space)と同時で「が」．親指キーを先に押しても同じ(e の位置なら「だ」)．
+# 打ち分けた文字をそのまま比べるので，ライブ変換は切る(「だか」が「高」になると，「たか」と打てたのかと見分けられない)．
 # 打つ間隔は xdotool の 1 回の呼び出しの中で決める．IBus はキーの時刻を知らせず届いた時刻で判定するので，判定時間は長いほうの端にする
 xdotool key Return
-printf '{"inputStyle":"thumbShift","thumbShiftKeys":"muhenkanSpace","thumbShiftWindow":200}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+printf '{"inputStyle":"thumbShift","thumbShiftKeys":"muhenkanSpace","thumbShiftWindow":200,"liveConversion":false}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
 sleep 4
 xdotool key Escape
 sleep 0.3

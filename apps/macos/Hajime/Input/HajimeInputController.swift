@@ -331,7 +331,7 @@ final class HajimeInputController: IMKInputController {
     }
 
     /// 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所に別の候補を示す(設定の「rereading」がオンのとき)．
-    /// 1 歩ごとに次のキーに譲り，次のキーが来たらやめる．時間内に終わらなければ，この入力では示さない．
+    /// 裏で求める変換を待つあいだは次のキーに譲り，次のキーが来たらやめる．時間内に終わらなければ，この入力では示さない．
     /// 出したチップは，操作しないまま rereadingChipLifetime たったら閉じる(Tab などで操作したら，そこから数え直す)
     @MainActor
     private func rereadAfterPause(since start: ContinuousClock.Instant, client: any IMKTextInput, context: InputContext) async {
@@ -346,7 +346,6 @@ final class HajimeInputController: IMKInputController {
             let progress = InputSignposts.signposter.withIntervalSignpost("reread") { session.advanceRereading(context: context) }
             switch progress {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
             case .finished(let actions): presenter.apply(actions, to: client)
             }
         }

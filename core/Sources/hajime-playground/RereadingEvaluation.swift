@@ -30,6 +30,8 @@ enum RereadingEvaluation {
             var readers: [String]
             var scoreGap: Double?
             var fusionMargin: Double?
+            var sentenceGap: Double?
+            var isNotation: Bool
         }
         struct Mark: Encodable {
             var clause: Int
@@ -52,7 +54,8 @@ enum RereadingEvaluation {
             votes = Dictionary(sentence.votes.map { ($0.reader.rawValue, $0.words.map(\.text).joined()) }, uniquingKeysWith: { first, _ in first })
             marks = sentence.marks.map { mark in
                 Mark(clause: mark.clauseIndex, alternatives: mark.alternatives.map {
-                    Alternative(text: $0.text, readers: $0.readers.map(\.rawValue), scoreGap: $0.scoreGap, fusionMargin: $0.fusionMargin)
+                    Alternative(text: $0.text, readers: $0.readers.map(\.rawValue), scoreGap: $0.scoreGap, fusionMargin: $0.fusionMargin, sentenceGap: $0.sentenceGap,
+                                isNotation: $0.isNotation)
                 })
             }
         }
@@ -147,12 +150,13 @@ enum RereadingEvaluation {
                     dropped.alphanumeric += compared.dropped.alphanumeric
                     dropped.uncovered += compared.dropped.uncovered
                 }))
+                marks = judge.withSentenceGaps(marks, clauses: clauses)
                 if !marks.isEmpty {
                     scoringTimes.append(milliseconds(clock.measure {
                         marks = judge.scored(marks, clauses: clauses, reading: item.reading, limit: DefaultSettings.rereadingScoringLimit)
                     }))
                 }
-                unscored += marks.reduce(0) { $0 + $1.alternatives.filter { $0.scoreGap == nil && $0.readers.contains(.classic) }.count }
+                unscored += marks.reduce(0) { $0 + $1.alternatives.filter(\.needsScore).count }
                 sentence.marks = marks
             }
             sentence.votes = votes
@@ -271,7 +275,8 @@ enum RereadingEvaluation {
 
     private static func thresholds(scoreMargin: Double, fusionMargin: Double) -> ClauseDisagreement.Thresholds {
         ClauseDisagreement.Thresholds(scoreMargin: scoreMargin, fusionMargin: fusionMargin, tagLimit: DefaultSettings.rereadingTagLimit,
-                                      alternativeLimit: DefaultSettings.rereadingAlternativeLimit, ratioLimit: DefaultSettings.rereadingMarkRatioLimit)
+                                      alternativeLimit: DefaultSettings.rereadingAlternativeLimit, ratioLimit: DefaultSettings.rereadingMarkRatioLimit,
+                                      sentenceMargin: DefaultSettings.rereadingSentenceMargin, showsReplacedMain: false)
     }
 
     private static func gated(_ sentence: Sentence, _ thresholds: ClauseDisagreement.Thresholds) -> [ClauseDisagreement.Mark] {

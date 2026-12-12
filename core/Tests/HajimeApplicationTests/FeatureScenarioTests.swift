@@ -24,6 +24,22 @@ struct FeatureScenarioTests {
         #expect(off.marked.text == "1")
     }
 
+    @Test("R-08: Ctrl を押したテンキーのキーは，入力していなければアプリに渡し，入力中は読みに混ぜない", arguments: [(false, false), (true, false), (false, true)])
+    func keypadWithControl(direct: Bool, calculation: Bool) {
+        var settings = DefaultSettings.settings
+        settings.keypadDirect = direct
+        settings.keypadCalculation = calculation
+        let harness = Harness(settings: settings)
+        harness.press(.character("+"), .control, isKeypad: true)
+        #expect(!harness.lastResult.handled)
+        #expect(harness.committed.isEmpty && harness.marked.isEmpty)
+        harness.type("ka")
+        harness.press(.character("0"), .control, isKeypad: true)
+        #expect(harness.lastResult.handled)
+        harness.press(.enter)
+        #expect(harness.committed == "か")
+    }
+
     @Test("R-08: 変換中のテンキーの数字は，ほかの数字と同じく候補を選ぶ．その番号の候補が無ければ何もしない")
     func keypadWhileConverting() {
         let converter = FakeConverter(["へんかん": [("変換", nil), ("返還", nil)]])
