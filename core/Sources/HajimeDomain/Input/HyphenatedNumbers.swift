@@ -69,7 +69,10 @@ public enum HyphenatedNumbers {
         var total = 0, section = 0, current: Int?
         for character in numerals {
             if let unit = largeUnits[character] {
-                total += max(section + (current ?? 0), 1) * unit
+                let count = section + (current ?? 0)
+                // 万・億・兆の前は 4 桁まで．それより大きい数は読み違いか，桁があふれる
+                guard count < 10_000 else { return nil }
+                total += max(count, 1) * unit
                 (section, current) = (0, nil)
             } else if let unit = smallUnits[character] {
                 section += (current ?? 1) * unit
