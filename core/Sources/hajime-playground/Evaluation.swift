@@ -293,9 +293,10 @@ enum Evaluation {
             let suggested = note?.hasPrefix("もしかして") == true
             let outcome: String
             if columns[1].hasPrefix("=") {
-                let expected = columns[1].dropFirst()
+                // 正しい文が複数あれば | で区切ってある(英語の語の辞書にある語は，打ったままと辞書の書き方の両方: python と Python)
+                let expected = columns[1].dropFirst().split(separator: "|")
                 outcome = applied ? "誤って直した" : suggested ? "誤って示した"
-                    : expected.isEmpty || marked.text == expected ? "正しく直さなかった" : "直さなかったが違う文"
+                    : expected.isEmpty || expected.contains { marked.text == $0 } ? "正しく直さなかった" : "直さなかったが違う文"
             } else if applied {
                 outcome = columns[1].split(separator: "|").contains { marked.text == $0 } ? "正しく直した" : "違う文に直した"
             } else if suggested {
