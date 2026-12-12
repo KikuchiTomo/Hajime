@@ -116,7 +116,8 @@ struct KeymapTests {
     func notation() {
         let keys: [KeyStroke.Key] = [
             .character("a"), .character(";"), .space, .enter, .tab, .backspace, .delete, .escape, .up, .down, .left, .right,
-            .home, .end, .pageUp, .pageDown, .function(1), .function(20), .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan,
+            .home, .end, .pageUp, .pageDown, .function(1), .function(24), .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan,
+            .leftOption, .rightOption, .leftCommand, .rightCommand,
         ]
         for key in keys {
             let stroke = KeyStroke(key, shift: true, control: true, option: true, command: true)
@@ -127,7 +128,7 @@ struct KeymapTests {
         #expect(KeyStroke(notation: "ESC") == KeyStroke(.escape))
         #expect(KeyStroke(notation: "Alt F1") == KeyStroke(.function(1), option: true))
         #expect(KeyStroke(notation: "Hyper a") == nil)
-        #expect(KeyStroke(notation: "F21") == nil)
+        #expect(KeyStroke(notation: "F25") == nil)
         #expect(KeyStroke(notation: "") == nil)
         #expect(KeyStroke(.character("k"), shift: true, control: true).label == "⌃⇧K")
         #expect(KeyStroke(.function(7), option: true).label == "⌥F7")
