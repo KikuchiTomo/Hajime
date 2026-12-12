@@ -8,7 +8,7 @@ use super::ffi::{self, Window};
 use super::page::{DictionaryAction, Event, ThemeAction};
 use super::window::{with_app, App, LINKED_TIMER};
 use super::Store;
-use crate::engine::{FileOutcome, LinkedOutcome};
+use crate::engine::{FileOutcome, LinkedOutcome, VocabularyOutcome};
 use crate::files::FileTask;
 use crate::list::{Item, ListSpec};
 use crate::model::SettingsModel;
@@ -49,6 +49,10 @@ pub(super) type PreviewInbox = Arc<
 /// リンクしたファイルの頼み(追加・オンとオフの切り替え・読み直し)の応答が届いた知らせ(別のスレッドからウィンドウに送る)
 pub(super) const WM_LINKED_DICTIONARIES: u32 = WM_APP + 42;
 
+/// 追加の語彙を入れ終えた知らせ(別のスレッドからウィンドウに送る)と，その結果の受け箱
+pub(super) const WM_EXTRA_VOCABULARY: u32 = WM_APP + 43;
+pub(super) type VocabularyInbox = Arc<Mutex<Option<Result<VocabularyOutcome, StoreError>>>>;
+
 /// リンクしたファイルの頼みの結果の受け箱
 pub(super) type LinkedInbox = Arc<Mutex<Option<Result<LinkedOutcome, StoreError>>>>;
 
@@ -75,6 +79,8 @@ pub enum After {
     ChooseSyncFolder,
     /// 辞書のファイルを選ぶウィンドウを出してから，リンクする
     ChooseLinkedDictionary,
+    /// 追加の語彙のファイルを選ぶウィンドウを出す
+    ChooseExtraVocabulary,
     /// 試した語をどちらの一覧に足すかを選ぶメニューを出してから，その一覧に足す．
     /// anchor はメニューの左上(画面の座標．キーボードで開いたときのタグの左下)．None ならポインターの位置に出す
     ChooseWordList {
@@ -239,6 +245,14 @@ pub fn run_after(window: Window, after: Option<After>) {
                     .flatten();
             run_after(window, after);
         }
+        Some(After::ChooseExtraVocabulary) => {
+            let filter = crate::files::VOCABULARY_FILTER;
+            let Some(path) = ffi::choose_file(window, true, "", filter.name, filter.pattern) else {
+                return;
+            };
+            let after = with_app(|app| app.install_vocabulary(path)).flatten();
+            run_after(window, after);
+        }
         Some(After::File(task)) => {
             let Some(name) = with_app(|app| task.default_name(&app.catalog)) else {
                 return;
@@ -338,6 +352,7 @@ impl App {
                     self.dictionary = entries;
                 }
                 self.read_linked();
+                self.read_vocabulary();
             }
             _ => {}
         }
@@ -573,6 +588,11 @@ impl App {
                 let id = self.linked.get(*index)?.id.clone();
                 return self.request_linked(RequestBody::RemoveLinkedDictionary { id });
             }
+            Event::Action(Action::AddExtraVocabulary) => return Some(After::ChooseExtraVocabulary),
+            Event::Action(Action::RemoveExtraVocabulary) => {
+                let result = self.model.as_ref()?.store().remove_extra_vocabulary();
+                return self.show_vocabulary_outcome(result);
+            }
             Event::Action(Action::OpenSetup) => return Some(After::OpenSetup),
             Event::Action(Action::ShowTargets) => {
                 return match self.model.as_ref()?.store().targets() {
@@ -656,7 +676,9 @@ impl App {
                 | Action::OpenKeys
                 | Action::AddLinkedDictionary
                 | Action::ReloadLinkedDictionaries
-                | Action::RemoveLinkedDictionary(_),
+                | Action::RemoveLinkedDictionary(_)
+                | Action::AddExtraVocabulary
+                | Action::RemoveExtraVocabulary,
             ) => return None,
             Event::DictionaryAdd { item, replacing } => {
                 let entry = DictionaryEntry {
@@ -1368,6 +1390,90 @@ impl App {
             }
             // 一覧を読むとき(read_linked)にだけ返る
             Ok(LinkedOutcome::Unsupported) => None,
+        }
+    }
+
+    /// 追加の語彙の状態を読んで画面の値にする．読めなかったときは前のままにする
+    fn read_vocabulary(&mut self) {
+        // 入れ終えるのを待っているあいだは，届いた応答が状態を持っている
+        if self.vocabulary == crate::vocabulary::Activity::Installing {
+            return;
+        }
+        let Some(model) = &self.model else { return };
+        match model.store().read_extra_vocabulary() {
+            Ok(VocabularyOutcome::State(state)) => {
+                self.vocabulary = crate::vocabulary::Activity::Known(state);
+            }
+            Ok(VocabularyOutcome::Unsupported) => {
+                self.vocabulary = crate::vocabulary::Activity::Unsupported;
+            }
+            Ok(VocabularyOutcome::Failed(_)) | Err(_) => {}
+        }
+    }
+
+    /// 選んだ追加の語彙のファイルを入れる．エンジンが確認し終えるまで別のスレッドで待つ
+    pub(super) fn install_vocabulary(&mut self, path: String) -> Option<After> {
+        if self.model.is_none() || self.vocabulary == crate::vocabulary::Activity::Installing {
+            return None;
+        }
+        self.vocabulary = crate::vocabulary::Activity::Installing;
+        self.refresh();
+        let inbox = Arc::clone(&self.vocabulary_reply);
+        let window = self.window.0 as isize;
+        self.model.as_ref()?.store().install_extra_vocabulary_later(
+            path,
+            Box::new(move |outcome| {
+                if let Ok(mut slot) = inbox.lock() {
+                    *slot = Some(outcome);
+                }
+                ffi::post(Window(window as *mut _), WM_EXTRA_VOCABULARY, 0, 0);
+            }),
+        );
+        None
+    }
+
+    /// 追加の語彙を入れ終えた(WM_EXTRA_VOCABULARY)
+    pub(super) fn finish_vocabulary(&mut self) -> Option<After> {
+        let outcome = self.vocabulary_reply.lock().ok()?.take()?;
+        self.vocabulary = crate::vocabulary::Activity::Unknown;
+        // 待つ時間のうちに応答が無くても，エンジンが状態を答えるなら，確認に時間がかかっているだけなので切れた扱いにしない
+        if outcome == Err(StoreError::Unavailable) {
+            self.read_vocabulary();
+            if self.vocabulary != crate::vocabulary::Activity::Unknown {
+                self.refresh();
+                return Some(After::Message {
+                    text: text::VOCABULARY_SLOW.into(),
+                    warning: true,
+                });
+            }
+        }
+        let after = self.show_vocabulary_outcome(outcome);
+        if std::mem::take(&mut self.reload_deferred) && self.model.is_some() {
+            self.reload();
+        }
+        after
+    }
+
+    fn show_vocabulary_outcome(
+        &mut self,
+        outcome: Result<VocabularyOutcome, StoreError>,
+    ) -> Option<After> {
+        match outcome {
+            Err(error) => self.failure(error),
+            Ok(VocabularyOutcome::State(state)) => {
+                self.vocabulary = crate::vocabulary::Activity::Known(state);
+                self.refresh();
+                None
+            }
+            Ok(VocabularyOutcome::Failed(reason)) => {
+                self.read_vocabulary();
+                self.refresh();
+                Some(After::Message {
+                    text: crate::vocabulary::failed(reason).into(),
+                    warning: true,
+                })
+            }
+            Ok(VocabularyOutcome::Unsupported) => None,
         }
     }
 

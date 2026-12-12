@@ -787,7 +787,39 @@ pub enum FileFailure {
     TooMany,
     UnknownDictionary,
     WriteFailed,
+    NotVocabulary,
     Busy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExtraVocabularyState {
+    NotInstalled,
+    InUse,
+    StartsNextTime,
+    EndsNextTime,
+    Rejected,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtraVocabularyInfo {
+    pub state: ExtraVocabularyState,
+    pub version: String,
+    #[serde(rename = "fileName")]
+    pub file_name: String,
+    #[serde(rename = "wordCount")]
+    pub word_count: u32,
+}
+
+impl fmt::Debug for ExtraVocabularyInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ExtraVocabularyInfo")
+            .field("state", &self.state)
+            .field("version", &REDACTED)
+            .field("fileName", &REDACTED)
+            .field("wordCount", &self.word_count)
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1097,6 +1129,11 @@ pub enum RequestBody {
         enabled: bool,
     },
     ReloadLinkedDictionaries,
+    ReadExtraVocabulary,
+    InstallExtraVocabulary {
+        path: String,
+    },
+    RemoveExtraVocabulary,
     ImportDictionary {
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1350,6 +1387,12 @@ impl fmt::Debug for RequestBody {
                 .field("enabled", enabled)
                 .finish(),
             Self::ReloadLinkedDictionaries => f.write_str("ReloadLinkedDictionaries"),
+            Self::ReadExtraVocabulary => f.write_str("ReadExtraVocabulary"),
+            Self::InstallExtraVocabulary { .. } => f
+                .debug_struct("InstallExtraVocabulary")
+                .field("path", &REDACTED)
+                .finish(),
+            Self::RemoveExtraVocabulary => f.write_str("RemoveExtraVocabulary"),
             Self::ImportDictionary { .. } => f
                 .debug_struct("ImportDictionary")
                 .field("path", &REDACTED)
@@ -1565,6 +1608,9 @@ pub enum ResponseBody {
     LinkedDictionaryFailed {
         reason: LinkedDictionaryEditFailure,
     },
+    ExtraVocabulary {
+        info: ExtraVocabularyInfo,
+    },
     DictionaryImported {
         dictionary: ImportedDictionaryInfo,
     },
@@ -1672,6 +1718,10 @@ impl fmt::Debug for ResponseBody {
             Self::LinkedDictionaryFailed { reason, .. } => f
                 .debug_struct("LinkedDictionaryFailed")
                 .field("reason", reason)
+                .finish(),
+            Self::ExtraVocabulary { info, .. } => f
+                .debug_struct("ExtraVocabulary")
+                .field("info", info)
                 .finish(),
             Self::DictionaryImported { dictionary, .. } => f
                 .debug_struct("DictionaryImported")

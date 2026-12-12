@@ -14,7 +14,15 @@ public struct StartupResources: Sendable {
     /// 合議(ADR 0016 の案 2)に使う jinen の small と xsmall
     public private(set) var jinen: Result<JinenModel, ZenzaiModel.VerificationError>?
     public private(set) var fastJinen: Result<JinenModel, ZenzaiModel.VerificationError>?
+    /// 変換に使う辞書．追加の語彙があって確かめに合えばそれ，無いか合わなければ同梱の辞書
     public private(set) var dictionary: Result<BundledDictionary, BundledDictionary.VerificationError>?
+    /// 追加の語彙を確かめた結果
+    public enum ExtraVocabularyOutcome: Sendable, Equatable {
+        case notInstalled, used
+        /// 入れてあるが合わなかったので，同梱の辞書を使う
+        case rejected
+    }
+    public private(set) var extraVocabulary = ExtraVocabularyOutcome.notInstalled
     /// Zenzai を使わない変換を並べ直す文字 n-gram の言語モデル(R-25)．確かめて合った表は，ここで読み終えている
     public private(set) var languageModel: Result<CharacterNGramModel, LanguageModelFile.LoadError>?
 
@@ -23,13 +31,13 @@ public struct StartupResources: Sendable {
     /// 場所を渡さなかったものは確かめずに nil にする．
     /// records を渡すと，前回の記録(appVersion が同じものだけ)と同じファイルはハッシュを求めずに使い，確かめて合ったものを記録し直す
     public static func verified(zenzai: URL?, fastZenzai: URL?, jinen: URL? = nil, fastJinen: URL? = nil, dictionary: URL?,
-                                languageModel: URL? = nil,
+                                languageModel: URL? = nil, extraVocabulary: ExtraVocabularyStore? = nil,
                                 records: (any VerificationRecordStoring)? = nil, appVersion: String = "") -> StartupResources {
         let loaded = records?.load()
         let previous = loaded?.entries(for: appVersion) ?? [:]
         let recording = records != nil && !appVersion.isEmpty
         let jobs = [zenzai.map(Job.zenzai), fastZenzai.map(Job.fastZenzai), jinen.map(Job.jinen), fastJinen.map(Job.fastJinen),
-                    dictionary.map(Job.dictionary), languageModel.map(Job.languageModel)].compactMap { $0 }
+                    dictionary.map { Job.dictionary($0, extraVocabulary) }, languageModel.map(Job.languageModel)].compactMap { $0 }
         var resources = StartupResources()
         var record = VerificationRecord(appVersion: appVersion)
         for (job, (outcome, entry)) in zip(jobs, ConcurrentWork.map(jobs, { $0.run(previous: previous[$0.key], recording: recording) })) {
@@ -39,7 +47,9 @@ public struct StartupResources: Sendable {
             case .fastZenzai(let result): resources.fastZenzai = result
             case .jinen(let result): resources.jinen = result
             case .fastJinen(let result): resources.fastJinen = result
-            case .dictionary(let result): resources.dictionary = result
+            case .dictionary(let result, let extra):
+                resources.dictionary = result
+                resources.extraVocabulary = extra
             case .languageModel(let result): resources.languageModel = result
             }
         }
@@ -58,7 +68,7 @@ public struct StartupResources: Sendable {
         case fastZenzai(URL)
         case jinen(URL)
         case fastJinen(URL)
-        case dictionary(URL)
+        case dictionary(URL, ExtraVocabularyStore?)
         case languageModel(URL)
 
         /// 記録(VerificationRecord.entries)の名前
@@ -88,11 +98,20 @@ public struct StartupResources: Sendable {
             case .fastJinen(let url):
                 let result = Result { () throws(ZenzaiModel.VerificationError) in try JinenModel.verified(at: url, variant: .xsmall, previous: previous) }
                 return (.fastJinen(result.map(\.model)), recording ? (try? result.get())?.record : nil)
-            case .dictionary(let url):
+            case .dictionary(let url, let extra):
+                var outcome = ExtraVocabularyOutcome.notInstalled
+                if let extra, let directory = extra.startupDirectory() {
+                    // 合えば同梱の辞書は使わないので確かめない．合わなければ同梱の辞書に戻る
+                    if let found = try? BundledDictionary.verified(at: directory, expectedManifestSHA256: extra.release.manifestSHA256,
+                                                                   previous: previous, recording: recording) {
+                        return (.dictionary(.success(found.dictionary), .used), found.record)
+                    }
+                    outcome = .rejected
+                }
                 let result = Result { () throws(BundledDictionary.VerificationError) in
                     try BundledDictionary.verified(at: url, previous: previous, recording: recording)
                 }
-                return (.dictionary(result.map(\.dictionary)), recording ? (try? result.get())?.record : nil)
+                return (.dictionary(result.map(\.dictionary), outcome), recording ? (try? result.get())?.record : nil)
             case .languageModel(let url):
                 let result = Result { () throws(LanguageModelFile.LoadError) in try LanguageModelFile.verified(at: url, previous: previous) }
                 return (.languageModel(result.map(\.model)), recording ? (try? result.get())?.record : nil)
@@ -105,7 +124,7 @@ public struct StartupResources: Sendable {
         case fastZenzai(Result<ZenzaiModel, ZenzaiModel.VerificationError>)
         case jinen(Result<JinenModel, ZenzaiModel.VerificationError>)
         case fastJinen(Result<JinenModel, ZenzaiModel.VerificationError>)
-        case dictionary(Result<BundledDictionary, BundledDictionary.VerificationError>)
+        case dictionary(Result<BundledDictionary, BundledDictionary.VerificationError>, ExtraVocabularyOutcome)
         case languageModel(Result<CharacterNGramModel, LanguageModelFile.LoadError>)
     }
 }
