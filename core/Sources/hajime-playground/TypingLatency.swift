@@ -202,20 +202,26 @@ final class TypingLatencyProbe {
     }
 
     /// 打ち終えたあとの処理(打鍵が止まったときの表示．reviews なら打ち間違いの見直しも)を，設定の待ち時間を置かずに順に済ませる．
-    /// 訂正は時間を切らずに待つ(負荷で結果を変えないため)
+    /// 訂正は時間を切らずに待つ(負荷で結果を変えないため)．
+    /// アプリと同じく，それぞれのあとに先読み(合議を含む)も済ませる．合議で第 1 候補が替われば，組み立て中の文字も出し直される
     func finishPause(reviews: Bool) async {
         stop()
         let context = lastContext
-        if session.awaitsDeferredConversion { measure("追いかける変換") { session.performDeferredConversion() } }
+        if session.awaitsDeferredConversion {
+            measure("追いかける変換") { session.performDeferredConversion() }
+            await warmLattice()
+        }
         if session.awaitsSettle {
             _ = await waitUntil { session.prepareSettle() }
             record(measure("止まったとき") { session.settle(context: context) }, source: "止")
+            await warmLattice()
         }
         guard reviews, session.awaitsReview else { return }
         if let request = session.correctionRequest, let service {
             session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
         }
         record(measure("見直し") { session.review(context: context) }, source: "見")
+        await warmLattice()
     }
 
     /// 前に呼んでから確定した文字

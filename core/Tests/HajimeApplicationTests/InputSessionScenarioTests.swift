@@ -51,14 +51,14 @@ final class Harness {
          wrap: ((FakeConverter, FakeSettings) -> any KanaKanjiConverting)? = nil,
          wrapLexicon: ((FakeLexicon, FakeSettings) -> any EnglishLexicon)? = nil, usageDictionary: UsageDictionary? = nil,
          palette: ((FakeSettings) -> PaletteServices)? = nil, calendar: (any CalendarReading)? = nil,
-         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil) {
+         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, usage: (any UsageRecording)? = nil) {
         self.converter = converter
         self.lexicon = lexicon
         let store = FakeSettings(settings)
         self.settings = store
         let corrections = FakeCorrectionLedgerStore(settings: store)
         self.corrections = corrections
-        self.session = InputSession(converter: wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store,
+        self.session = InputSession(converter: wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store, usage: usage,
                                     associations: associations, keyNames: keyNames, branchStations: branchStations,
                                     // 指定しなければ，先の枝の丸と同じ(macOS はどちらも true)
                                     groupsBranchSegments: groupsBranchSegments ?? branchStations,
@@ -75,6 +75,14 @@ final class Harness {
     /// 打っているあいだの変換を裏で求める作りにする(アプリと同じ)．求めた変換は deliverConversions を呼ぶまで届かない
     func deferConversions() {
         converter.supportsDeferring = true
+        session.setConversionArrivalHandler { [weak self] in
+            guard let self else { return }
+            self.apply(self.session.conversionDidArrive(context: self.context))
+        }
+    }
+
+    /// 表示を出し直すよう頼まれたら出し直す作りにする(アプリと同じ)．変換は待って求める
+    func rerenderOnArrival() {
         session.setConversionArrivalHandler { [weak self] in
             guard let self else { return }
             self.apply(self.session.conversionDidArrive(context: self.context))
@@ -100,8 +108,8 @@ final class Harness {
         }
     }
 
-    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], isKeypad: Bool = false) {
-        lastResult = session.handle(KeyEvent(key, modifiers: modifiers, isKeypad: isKeypad), context: context)
+    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], keyLabel: String? = nil, isKeypad: Bool = false) {
+        lastResult = session.handle(KeyEvent(key, modifiers: modifiers, keyLabel: keyLabel, isKeypad: isKeypad), context: context)
         apply(lastResult.actions)
         if runsFollowUps { followUp() }
     }
@@ -976,14 +984,6 @@ struct InputSessionScenarioTests {
         harness.press(.backspace)
         #expect(harness.marked.isEmpty)
         harness.press(.backspace)
-        #expect(!harness.lastResult.handled)
-    }
-
-    @Test("パスワード欄では何もしない")
-    func secure() {
-        let harness = Harness()
-        harness.context = InputContext(isSecure: true)
-        harness.press(.character("a"))
         #expect(!harness.lastResult.handled)
     }
 
@@ -2641,6 +2641,23 @@ struct ReviewRegressionTests {
         _ = session.handle(KeyEvent(.space), context: InputContext())
         let result = session.handle(KeyEvent(.character("2"), keyLabel: "2"), context: InputContext())
         #expect(committed(result.actions) == "ぁー")
+    }
+
+    @Test("かな入力: US 配列のキーボードで「ろ」と「ー」を打ち，変換し，Esc で読みに戻し，Enter で確定する")
+    func kanaKeysOnUSKeyboard() {
+        var settings = Settings()
+        settings.inputStyle = .kana
+        settings.liveConversion = false
+        settings.candidatePresentation = .list
+        let (session, _) = session(settings, converter: FakeConverter(["ろーる": [("ロール", nil), ("ろーる", nil)]]))
+        let keys = [KeyEvent(.character("`"), keyLabel: "`"), KeyEvent(.character("_"), modifiers: .shift, keyLabel: "-"), KeyEvent(.character("."), keyLabel: ".")]
+        var shown: String?
+        for key in keys { shown = marked(session.handle(key, context: InputContext()).actions) ?? shown }
+        #expect(shown == "ろーる")
+        #expect(marked(session.handle(KeyEvent(.space), context: InputContext()).actions) == "ロール")
+        #expect(marked(session.handle(KeyEvent(.escape), context: InputContext()).actions) == "ろーる")
+        #expect(marked(session.handle(KeyEvent(.backspace), context: InputContext()).actions) == "ろー")
+        #expect(committed(session.handle(KeyEvent(.enter), context: InputContext()).actions) == "ろー")
     }
 
     @Test("分岐図で触って元に戻した文節は，選び直しに数えない")

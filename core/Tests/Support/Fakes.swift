@@ -413,10 +413,10 @@ public final class FakeCandidateFuser: CandidateFusing {
         self.stepsToFinish = stepsToFinish
     }
 
-    public func prepareFusion(for reading: String) {
+    public func prepareFusion(for reading: String, keepingFirst: Bool) {
         guard !finished.contains(reading) else { return }
         prepared.append(reading)
-        finish(reading)
+        finish(reading, keepingFirst: keepingFirst)
     }
 
     public func advanceFusion(for reading: String) -> Bool {
@@ -435,9 +435,10 @@ public final class FakeCandidateFuser: CandidateFusing {
         finished.contains(reading) ? outcomes[reading] ?? .agreed : nil
     }
 
-    private func finish(_ reading: String) {
+    private func finish(_ reading: String, keepingFirst: Bool = false) {
         finished.insert(reading)
-        guard let result = results[reading] else { return }
+        guard var result = results[reading] else { return }
+        if keepingFirst { result.first = false }
         // converter.candidates(for:) は求めた読みを記録するので，表を直に引く
         if let entry = converter.table[reading]?.first(where: { ($0.readingCount ?? reading.count) == reading.count }) {
             let current = Candidate(text: entry.text, readingCount: reading.count, origin: .engine(id: 0), words: converter.candidateWords[entry.text] ?? [])
