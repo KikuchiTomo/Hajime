@@ -87,6 +87,8 @@ enum NSEventKeyTranslator {
         let symbols: [(UInt16, String)] = [
             (0x1B, "-"), (0x18, "^"), (0x21, "@"), (0x1E, "["), (0x29, ";"), (0x27, ":"), (0x2A, "]"),
             (0x2B, ","), (0x2F, "."), (0x2C, "/"), (0x5E, "_"),
+            // US 配列の「`」のキー(JIS キーボードには無い)．かな入力の「ろ」に使う
+            (0x32, "`"),
         ]
         for (code, label) in letters + digits + symbols { labels[code] = label }
         return labels
