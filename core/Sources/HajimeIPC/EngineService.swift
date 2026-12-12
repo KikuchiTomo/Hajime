@@ -154,6 +154,8 @@ public final class EngineService {
     let linkedDictionaries: LinkedDictionaries?
     /// 設定に関わるファイルの読み書き．無ければファイルの要求に malformed を返す
     private let files: (any SettingsFileHandling)?
+    /// 追加の語彙(設定の画面から頼まれる)．無ければ追加の語彙の要求に malformed を返す
+    private let extraVocabulary: (any ExtraVocabularyManaging)?
     private var isRunningFileWork = false
     /// リンクした辞書のファイルを読む要求を動かしているか．ファイルの読み書きとは別に，同時に 1 つだけ動かす
     private var isRunningLinkedDictionaryWork = false
@@ -196,8 +198,10 @@ public final class EngineService {
                 sync: (any SyncControlling)? = nil, files: (any SettingsFileHandling)? = nil,
                 services: SettingsServices = SettingsServices(), runCommand: @escaping (LauncherCommand) -> Void = { _ in },
                 flushLearning: @escaping () -> Void = {}, log: @escaping (String) -> Void = { _ in }, defersConversion: Bool = false,
-                clientDisplay: ClientDisplay? = nil, linkedDictionaries: LinkedDictionaries? = nil) {
+                clientDisplay: ClientDisplay? = nil, linkedDictionaries: LinkedDictionaries? = nil,
+                extraVocabulary: (any ExtraVocabularyManaging)? = nil) {
         self.clientDisplay = clientDisplay
+        self.extraVocabulary = extraVocabulary
         self.linkedDictionaries = linkedDictionaries
         self.defersConversion = defersConversion
         self.runCommand = runCommand
@@ -285,6 +289,20 @@ public final class EngineService {
             return .later { [self] in
                 defer { isRunningLinkedDictionaryWork = false }
                 return Self.fitted(WireResponse(id: request.id, body: await work(linkedDictionaries)))
+            }
+        }
+        if case .installExtraVocabulary(let path) = request.body {
+            guard let extraVocabulary else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
+            guard !isRunningFileWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
+            isRunningFileWork = true
+            return .later { [self] in
+                defer { isRunningFileWork = false }
+                do throws(SettingsFileFailure) {
+                    try await extraVocabulary.install(from: path)
+                    return WireResponse(id: request.id, body: .extraVocabulary(info: WireExtraVocabularyInfo(extraVocabulary.status)))
+                } catch {
+                    return WireResponse(id: request.id, body: .fileFailed(reason: WireFileFailure(error)))
+                }
             }
         }
         guard let work = fileWork(for: request.body) else { return .now(handle(request, from: id)) }
@@ -624,7 +642,14 @@ public final class EngineService {
             return .targets(targets: targetLog.records.reversed().map(WireTargetEntry.init))
         case .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries:
             return linkedDictionaryResponse(for: request) ?? .error(code: .malformed)
-        case .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
+        case .readExtraVocabulary:
+            guard let extraVocabulary else { return .error(code: .malformed) }
+            return .extraVocabulary(info: WireExtraVocabularyInfo(extraVocabulary.status))
+        case .removeExtraVocabulary:
+            guard let extraVocabulary else { return .error(code: .malformed) }
+            do { try extraVocabulary.remove() } catch { return .fileFailed(reason: WireFileFailure(error)) }
+            return .extraVocabulary(info: WireExtraVocabularyInfo(extraVocabulary.status))
+        case .installExtraVocabulary, .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
              .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList:
             // ファイルの読み書きは reply で受ける(時間がかかるので，答えるのを待つ形にする)
             return .error(code: .malformed)
