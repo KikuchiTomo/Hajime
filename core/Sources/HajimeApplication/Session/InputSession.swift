@@ -1702,8 +1702,12 @@ public final class InputSession {
         } else {
             let text = SymbolTable.text(for: character, profile: context.profile, settings: settings.current)
             if !hasComposition && text == String(character) {
-                // 半角のままの記号は，組み立てを始めずにアプリへ渡す(プログラミング中に Enter を要求しない)
-                return KeyResult(handled: false, actions: actions)
+                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーは
+                // ここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
+                guard SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
+                    return KeyResult(handled: false, actions: actions)
+                }
+                return KeyResult(handled: true, actions: actions + [.commit(text)])
             }
             if character == "_" || (character == "." && context.profile.prefersHalfwidthSymbols) {
                 // 「user_name」「a.b」の識別子は直さない(R-06)
@@ -2888,7 +2892,9 @@ public final class InputSession {
     /// 置いてある閉じ括弧を，組み立て中の文字の入力位置の右に足して見せる．入力位置は閉じ括弧の前に置く
     private func showingClosers(_ actions: [ClientAction]) -> [ClientAction] {
         guard !pendingClosers.isEmpty else { return actions }
-        return actions.map { action in
+        // 確定で終わるときは，組み立て中の文字が入力先から消えるので，閉じ括弧だけを見せ直す(半角の記号をそのまま確定したときなど)
+        let endsWithCommit = if case .commit = actions.last { true } else { false }
+        return (endsWithCommit ? actions + [.setMarkedText(.empty)] : actions).map { action in
             guard case .setMarkedText(let marked) = action else { return action }
             return .setMarkedText(MarkedText(marked.segments + [.init(pendingClosers, style: .reading)], caret: marked.caret ?? marked.text.count))
         }

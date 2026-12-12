@@ -10,6 +10,7 @@
     "japaneseWords" : "japanese-words.txt",
     "romaji" : "romaji.tsv",
     "romajiTable" : "romaji-table.tsv",
+    "symbolKeys" : "symbol-keys.tsv",
     "symbolReadings" : "symbol-readings.tsv",
     "symbolSequences" : "symbol-sequences.tsv"
   },

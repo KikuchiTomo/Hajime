@@ -1255,6 +1255,9 @@ enum UIStrings {
 
         // 記号
         static let symbolsPage = "記号"
+        static let symbolKeys = "記号のキー"
+        static let symbolKey = "キー"
+        static let symbolKeysNote = "チェックを外した記号は、半角のまま入力します。エディタとターミナルでは常に半角です。"
         static let sequences = "連続入力"
         static let readings = "読み入力"
         static let input = "入力"
@@ -1262,6 +1265,7 @@ enum UIStrings {
         static let readingInput = "読み"
         static let readingOutput = "空白で区切った記号"
         static let search = "検索"
+        static let invalidSymbolKey = "キーは一覧にある記号 1 文字、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let invalidSymbol = "連続入力は英字と数字以外の \(DefaultSettings.symbolSequenceInputLength.lowerBound)〜\(DefaultSettings.symbolSequenceInputLength.upperBound) 文字にしてください"
         static let invalidReadingSymbol = "読みは \(DefaultSettings.symbolSequenceInputLength.upperBound) 文字まで、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let symbolsEmpty = "ルールはありません"

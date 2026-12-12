@@ -83,7 +83,8 @@ public enum SymbolDictionary {
 
 /// 続けて打った記号を 1 つの記号にまとめる規則．「->」(ー＞)を「→」に，「<-」(＜ー)を「←」にする．
 ///
-/// 決まりは打つキーの並び(「->」)で持ち，読みの中の形(「ー＞」)に直して照らし合わせる．
+/// 決まりは打つキーの並び(「->」)で持ち，読みの中の形(「ー＞」)に直して照らし合わせる．記号が半角のまま読みに入るとき
+/// (エディタとターミナル・利用者が半角にした記号のキー)は，形が違うのでまとめない．
 /// 短い決まりが先にまとまるので(「<-」→「←」)，長い決まりの照らし合わせる形は，短い決まりでまとめたあとの形にする
 /// (「<->」は「←＞」で照らし合わせる)
 public struct SymbolSequenceSet: Sendable, Equatable {
@@ -155,6 +156,8 @@ public struct SymbolRule: Sendable, Equatable, Codable, Hashable {
         case sequence
         /// 読みから引く記号(「やじるし」→「→ ← ↑ ↓」)
         case reading
+        /// 記号のキーを 1 つ押したときの文字(「!」→「！」)．無効にすると，半角のまま入れる(SymbolTable)
+        case key
     }
 
     public var kind: Kind
@@ -173,11 +176,15 @@ public struct SymbolRule: Sendable, Equatable, Codable, Hashable {
 
     public var outputs: [String] { output.split(separator: " ").map(String.init) }
 
-    /// 入力と出力が空でなく，長すぎない
+    /// 入力と出力が空でなく，長すぎない．記号のキーは，一覧にあるキー(SymbolTable.keys)だけ
     public var isValid: Bool {
         let length = DefaultSettings.symbolSequenceInputLength
-        return !input.isEmpty && input.count <= length.upperBound && output.count <= DefaultSettings.maximumSymbolOutputLength
-            && (!output.isEmpty || !isEnabled)
-            && (kind == .reading || (input.count >= length.lowerBound && input.allSatisfy { $0.isASCII && !$0.isLetter && !$0.isNumber && !$0.isWhitespace }))
+        guard !input.isEmpty, input.count <= length.upperBound, output.count <= DefaultSettings.maximumSymbolOutputLength,
+              !output.isEmpty || !isEnabled else { return false }
+        return switch kind {
+        case .reading: true
+        case .sequence: input.count >= length.lowerBound && input.allSatisfy { $0.isASCII && !$0.isLetter && !$0.isNumber && !$0.isWhitespace }
+        case .key: input.count == 1 && input.allSatisfy(SymbolTable.keys.contains)
+        }
     }
 }
