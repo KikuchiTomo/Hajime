@@ -69,13 +69,11 @@ public struct CorrectionIndex: Sendable {
         return endsInKana(record.rejected) || (endsInKana(record.chosen) && !isKana(record.chosen))
     }
 
-    /// 漢字とかなの書き方の直しが，違う場面でそろい，別の場面で退けた表記のまま確定したことも，戻したことも無いか．
+    /// 漢字とかなの書き方の直しが，違う場面でそろっているか(CorrectionRecord.agree)．
     /// 漢字どうしの直し(同音の語)は，場面がそろっても，ほかの場面で別の語を打つことがあるので広げない
     private static func isSettled(_ records: [CorrectionRecord]) -> Bool {
-        guard let first = records.first, first.reading.count > 1, isKana(first.rejected) != isKana(first.chosen),
-              records.allSatisfy({ $0.revertedCount == 0 && $0.keptCount == 0 }) else { return false }
-        // 前後の語のどちらかが違えば違う場面とみる．手がかりの無い行はまとめて 1 つと数える
-        return Set(records.map { [$0.previous, $0.next] }).count >= DefaultSettings.correctionScenesToSpread
+        guard let first = records.first, first.reading.count > 1, isKana(first.rejected) != isKana(first.chosen) else { return false }
+        return CorrectionRecord.agree(records)
     }
 
     private static func isKana(_ text: String) -> Bool { text.allSatisfy(CorrectionNeighbor.isHiragana) }
@@ -154,6 +152,13 @@ public struct CorrectionIndex: Sendable {
 }
 
 extension CorrectionRecord {
+    /// 同じ直しの行が，違う場面でそろい，別の場面で退けた表記のまま確定したことも，戻したことも無いか
+    public static func agree(_ records: [CorrectionRecord]) -> Bool {
+        guard records.allSatisfy({ $0.revertedCount == 0 && $0.keptCount == 0 }) else { return false }
+        // 前後の語のどちらかが違えば違う場面とみる．手がかりの無い行はまとめて 1 つと数える
+        return Set(records.map { [$0.previous, $0.next] }).count >= DefaultSettings.correctionScenesToSpread
+    }
+
     /// この直しをした場面と同じ場面か．前か後ろの語が同じか，どちらも 1 語だけの入力
     func applies(previous: CorrectionNeighbor, next: CorrectionNeighbor, hasLeftContext: Bool) -> Bool {
         if case .word = previous, previous == self.previous { return true }

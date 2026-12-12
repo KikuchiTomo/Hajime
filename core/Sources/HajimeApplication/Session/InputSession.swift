@@ -214,8 +214,6 @@ public final class InputSession {
     private let usage: (any UsageRecording)?
     /// 直した変換の記録(文脈学習．R-33)に書くもの．記録しないときは nil
     private let correctionRecorder: CorrectionRecorder?
-    /// 選び直した語を変換エンジンの学習にも渡すか(評価で比べるため)
-    private let learnsReselected: Bool
     /// 今の入力を，学習を使わずに変換しているか(「学習を使わずに変換」)．入力を終えるまで，直した変換も記録しない
     private var learningSuspended = false
     /// 最後に受けた操作の入力欄が，打った内容を覚えてほしくない欄か(InputContext.isPrivate)
@@ -262,8 +260,7 @@ public final class InputSession {
                 branchStations: Bool = false, groupsBranchSegments: Bool = false,
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
-                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil, learnsReselected: Bool = true) {
-        self.learnsReselected = learnsReselected
+                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
@@ -2349,7 +2346,7 @@ public final class InputSession {
                 rereading.replacements.contains { $0.start == segment.readingStart && $0.text == segment.selected.text }
             }.map { $0.readingStart..<($0.readingStart + $0.readingLength) }
             recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), cards: cards)
-            for segment in lattice.segments where segment.selected.isLearnable && (learnsReselected || segment.selected.text == segment.candidates.first?.text) {
+            for segment in lattice.segments where segment.selected.isLearnable && !holdsEngineLearning(of: segment, in: lattice) {
                 converter.didCommit(segment.selected)
                 learned = true
             }
@@ -2427,6 +2424,14 @@ public final class InputSession {
     private func isRecalled(_ range: Range<Int>, in pieces: [AlignedConversion.Piece]) -> Bool {
         guard settings.current.contextLearning, !learningSuspended, let correctionRecorder else { return false }
         return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, hasLeftContext: hasLeftContext)
+    }
+
+    /// 選び直した文節と，記録から出した文節を，変換エンジンの学習に渡すのを控えるか．変換エンジンの学習は前後の語を見ないので，1 回選んだだけで
+    /// 別の場面の同じ読みまで変わる．直した変換の記録が同じ場面を受け持つので，違う場面で直しがそろうまでは渡さない
+    private func holdsEngineLearning(of segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
+        guard settings.current.contextLearning, recordsInput, let correctionRecorder else { return false }
+        return correctionRecorder.holdsEngineLearning(in: segment.readingStart..<(segment.readingStart + segment.readingLength), of: Self.pieces(of: lattice),
+                                                      reading: composition.conversionReading, hasLeftContext: hasLeftContext)
     }
 
     /// 入力の前にアプリの文字があるか(空白だけなら無いとみる)
@@ -4444,9 +4449,10 @@ public final class InputSession {
         // 直した語を，後ろの語が分かるうちに記録する
         correctionRecorder?.beginCommit()
         recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), in: 0..<lattice.segments[0].readingLength)
+        let holds = holdsEngineLearning(of: lattice.segments[0], in: lattice)
         let first = lattice.segments.removeFirst()
         shownClauses = []
-        if first.selected.isLearnable { converter.didCommit(first.selected) }
+        if first.selected.isLearnable, !holds { converter.didCommit(first.selected) }
         usage?.record(.committed(changedSegments: first.choice == .candidate(0) ? 0 : 1, viaConversion: true))
         composition.dropReadingPrefix(first.readingLength)
         for index in lattice.segments.indices { lattice.segments[index].readingStart -= first.readingLength }

@@ -190,7 +190,7 @@ enum OperationEvaluation {
         ///   - live: ライブ変換で打つか(途中の表示を見る評価だけ．打つたびに変換するので遅い)
         ///   - corrections: 直した変換の記録(文脈学習)．nil なら記録も使いもしない
         init(engine: AzooKeyConverterEngine, lexicon: WordListLexicon, presentation: CandidatePresentation, leftContext: String?, reranking: Bool,
-             emoji: any EmojiLooking, live: Bool = false, corrections: (any CorrectionLedgerStoring)? = nil, learnsReselected: Bool = true, adjust: (inout Settings) -> Void) {
+             emoji: any EmojiLooking, live: Bool = false, corrections: (any CorrectionLedgerStoring)? = nil, adjust: (inout Settings) -> Void) {
             var settings = DefaultSettings.settings
             adjust(&settings)
             settings.candidatePresentation = presentation
@@ -208,7 +208,7 @@ enum OperationEvaluation {
             converter = SupplementedConverter(engineSession, settings: store, calendar: calendar, emoji: emoji, englishTerms: terms, corrections: corrections)
             // 直した変換の記録は，日を数えられるとき(calendar)だけ書く
             session = InputSession(converter: converter, lexicon: lexicon, settings: store, calendar: corrections == nil ? nil : calendar, scorer: engineSession,
-                                   fusing: engineSession, corrections: corrections, learnsReselected: learnsReselected)
+                                   fusing: engineSession, corrections: corrections)
             context = InputContext(precedingText: leftContext)
         }
 

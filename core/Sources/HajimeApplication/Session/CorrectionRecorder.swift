@@ -89,6 +89,16 @@ final class CorrectionRecorder {
         return ledger.records.contains { $0.isUsed(in: sentence, hasLeftContext: hasLeftContext, within: range) }
     }
 
+    /// 文の range に，同じ場面の直しの表記があり，その直しがまだ違う場面でそろっていないか(変換エンジンの学習に渡すのを控える)．
+    /// 確定した文を record で書いたあとに聞く
+    func holdsEngineLearning(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String, hasLeftContext: Bool) -> Bool {
+        let records = store.ledger.records
+        guard !records.isEmpty, let sentence = AlignedConversion(pieces: pieces, reading: reading) else { return false }
+        return records.contains { row in
+            row.isUsed(in: sentence, hasLeftContext: hasLeftContext, within: range) && !CorrectionRecord.agree(records.filter { $0.hasSameWord(as: row) })
+        }
+    }
+
     private func apply(_ change: CorrectionLedger.Change?) {
         if let change { lastChanges.append(change) }
     }

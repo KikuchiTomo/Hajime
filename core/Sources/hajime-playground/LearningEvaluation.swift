@@ -59,8 +59,6 @@ enum LearningEvaluation {
         case current
         /// 変換エンジンの学習と文脈学習(R-33)
         case context
-        /// 文脈学習を使い，選び直した語は変換エンジンに学ばせない
-        case contextOnly
     }
 
     /// 直したときの点差がこれより小さいと，言語モデルは選んだ表記を強く退けている(まとめに割合を出す境目)
@@ -135,7 +133,7 @@ enum LearningEvaluation {
         emit("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
         let lexicon = WordListLexicon()
         var settings = DefaultSettings.settings
-        settings.contextLearning = condition == .context || condition == .contextOnly
+        settings.contextLearning = condition == .context
         let store = StaticSettings(settings)
         // 記録は組ごとに消す．ファイルには書き出さない
         let corrections = FileCorrectionLedgerStore(
@@ -187,8 +185,7 @@ enum LearningEvaluation {
             let teach = items.first { $0.role == .teach } ?? items[declared]
             let ordinaryBefore = ordinaryConversion(teach.reading, engine: engine)
             let teaching = condition == .none ? Teaching.skipped
-                : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning,
-                            learnsReselected: condition != .contextOnly)
+                : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning)
             if flushes, condition != .none { engine.flushLearning() }
             switch teaching {
             case .fixed, .confirmed:
@@ -332,10 +329,10 @@ enum LearningEvaluation {
 
     /// teach の文を打ち，Space で変換し，正解になるまで直して Enter で確定する
     private static func teach(_ item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine, lexicon: WordListLexicon,
-                              emoji: any EmojiLooking, corrections: FileCorrectionLedgerStore, usesContext: Bool, learnsReselected: Bool) -> Teaching {
+                              emoji: any EmojiLooking, corrections: FileCorrectionLedgerStore, usesContext: Bool) -> Teaching {
         guard let keys = OperationEvaluation.typingKeys(for: item.reading) else { return .skipped }
         let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: DefaultSettings.settings.candidatePresentation,
-                                                leftContext: nil, reranking: true, emoji: emoji, corrections: corrections, learnsReselected: learnsReselected, adjust: { $0.contextLearning = usesContext })
+                                                leftContext: nil, reranking: true, emoji: emoji, corrections: corrections, adjust: { $0.contextLearning = usesContext })
         for key in keys { driver.press(key) }
         guard driver.text == item.reading else { return .skipped }
         driver.press(KeyEvent(.space))
