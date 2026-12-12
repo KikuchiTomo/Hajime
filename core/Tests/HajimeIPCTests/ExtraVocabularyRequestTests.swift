@@ -20,12 +20,12 @@ struct ExtraVocabularyRequestTests {
         func remove() throws(SettingsFileFailure) { state = .notInstalled }
     }
 
-    private func makeService(_ vocabulary: FakeVocabulary?) -> (service: EngineService, client: EngineService.ConnectionID) {
+    private func makeService(_ vocabulary: FakeVocabulary?, isSettingsApp: Bool = true) -> (service: EngineService, client: EngineService.ConnectionID) {
         let settings = FakeSettings(DefaultSettings.settings)
         let converter = FakeConverter([:])
         let service = EngineService(makeSession: { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings) },
                                     settings: settings, ui: { _ in }, openSettings: { _ in }, extraVocabulary: vocabulary)
-        let client = service.connect()
+        let client = service.connect(isSettingsApp: isSettingsApp)
         _ = service.handle(WireRequest(id: 0, body: .hello(protocolVersion: WireProtocol.version)), from: client)
         return (service, client)
     }
@@ -62,5 +62,15 @@ struct ExtraVocabularyRequestTests {
         for body in [WireRequestBody.readExtraVocabulary, .installExtraVocabulary(path: "/tmp/a.tar.gz"), .removeExtraVocabulary] {
             #expect(await ask(service, body) == .error(code: .malformed))
         }
+    }
+
+    @Test("設定の画面でない接続からは受けず，状態を変えない")
+    func refusesOtherConnections() async {
+        let vocabulary = FakeVocabulary()
+        let service = makeService(vocabulary, isSettingsApp: false)
+        for body in [WireRequestBody.readExtraVocabulary, .installExtraVocabulary(path: "/tmp/hajime-dictionary-1.0.tar.gz"), .removeExtraVocabulary] {
+            #expect(await ask(service, body) == .error(code: .malformed))
+        }
+        #expect(vocabulary.state == .notInstalled)
     }
 }

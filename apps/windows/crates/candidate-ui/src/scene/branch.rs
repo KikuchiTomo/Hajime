@@ -2240,7 +2240,7 @@ mod tests {
     }
 
     #[test]
-    fn 連想の見出しが窓の幅を決めるときは説明と位置のあいだを_group_だけ空ける() {
+    fn 連想の見出しがウィンドウの幅を決めるときは説明と位置のあいだを_group_だけ空ける() {
         use super::super::association::testing::{gap, long};
         for name in ["platinum", "automatic"] {
             let theme = theme(name);
@@ -2511,7 +2511,7 @@ mod tests {
     }
 
     #[test]
-    fn 吹き出しに出す設定では枝の窓に語の意味を入れず_選んでいる枝の行を指す() {
+    fn 吹き出しに出す設定では枝のウィンドウに語の意味を入れず_選んでいる枝の行を指す() {
         for name in ["washi", "platinum", "automatic"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);
@@ -2545,7 +2545,7 @@ mod tests {
     }
 
     #[test]
-    fn 分岐図で候補の下に出す設定では候補の下に窓の幅いっぱいのカードを出す() {
+    fn 分岐図で候補の下に出す設定では候補の下にウィンドウの幅いっぱいのカードを出す() {
         for name in ["washi", "platinum"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);
@@ -2886,7 +2886,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の幅の下限があれば狭めず_幅を固定する設定では使わない() {
+    fn ウィンドウの幅の下限があれば狭めず_幅を固定する設定では使わない() {
         let theme = theme("automatic");
         let natural = branch_map(&map(), &Look::new(&theme, 15.0), &Fixed);
         let mut look = Look::new(&theme, 15.0);
@@ -2905,7 +2905,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の幅を固定する設定では幹の幅のままにし_右に入らない枝を左へ出す() {
+    fn ウィンドウの幅を固定する設定では幹の幅のままにし_右に入らない枝を左へ出す() {
         let theme = theme("automatic");
         let mut wide = keyed(map());
         wide.columns[0].alternatives = vec!["とても長い候補の文字の並びです".into(), "京は".into()];

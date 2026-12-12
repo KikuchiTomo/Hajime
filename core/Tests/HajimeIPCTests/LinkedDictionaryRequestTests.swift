@@ -32,7 +32,7 @@ struct LinkedDictionaryRequestTests {
     }
 
     private static func greeted(_ service: EngineService) -> EngineService.ConnectionID {
-        let id = service.connect()
+        let id = service.connect(isSettingsApp: true)
         _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
         return id
     }
@@ -226,5 +226,25 @@ struct LinkedDictionaryRequestTests {
             #expect(response.body == .error(code: .unsupportedVersion))
         }
         #expect(linked.dictionaries.isEmpty)
+    }
+
+    @Test("入力先のアプリや候補ウィンドウからの接続には，一覧もファイルのパスも教えず，リンクも変えない")
+    func onlyForSettingsApp() async throws {
+        await files.put(path, words, modifiedAt: 1)
+        let id = try #require(await list(.addLinkedDictionary(path: path))?.first?.id)
+        for isCandidateWindow in [false, true] {
+            let other = service.connect(isCandidateWindow: isCandidateWindow)
+            _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: other)
+            for body in [WireRequestBody.readLinkedDictionaries, .addLinkedDictionary(path: "/words/other.tsv"), .removeLinkedDictionary(id: id),
+                         .setLinkedDictionaryEnabled(id: id, enabled: false), .reloadLinkedDictionaries] {
+                guard case .now(let response) = service.reply(to: WireRequest(id: 7, body: body), from: other) else {
+                    Issue.record("設定の画面でない接続に，ファイルを読む仕事を始めている")
+                    continue
+                }
+                #expect(response.body == .error(code: .malformed))
+            }
+        }
+        #expect(await list(.readLinkedDictionaries)?.map(\.path) == [path])
+        #expect(linked.entries == words)
     }
 }

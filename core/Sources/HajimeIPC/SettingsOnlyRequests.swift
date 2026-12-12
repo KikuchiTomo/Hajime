@@ -1,0 +1,26 @@
+extension WireRequestBody {
+    /// 設定の画面からの接続だけで受ける要求か．
+    ///
+    /// エンジンにつなぐのは，入力先のアプリに読み込まれた DLL(Linux は Fcitx 5 のアドオンと IBus のエンジン)，候補ウィンドウ，設定の画面の 3 種類．
+    /// 入力先のアプリにはサンドボックスで動くものもあり，アプリ自身はファイルを読み書きできなくても，エンジンにつなげば頼めてしまう．
+    /// 設定とユーザー辞書の読み書き，渡したパスのファイルの読み書き，同期，記録の消去は，入力の処理では使わないので，設定の画面からだけ受ける．
+    /// 要求を足したら，どちらに当たるかをここで決める(default を書かない)
+    var isForSettingsApp: Bool {
+        switch self {
+        case .hello, .openSession, .openClientSession, .closeSession, .key, .setMode, .activate, .deactivate, .wake, .openHandwriting, .openPalette,
+             .reconvert, .caret, .readSettings, .menu, .openWordRegistration, .handwritingChosen, .handwritingClosed, .chooseCandidate, .choosePalette,
+             .branchLayout, .announce:
+            false
+        case .writeSettings, .readSettingsFields, .writeSettingsFields, .readKeymapPreset, .checkKeymap, .checkCustomTheme,
+             .readSymbolItems, .saveSymbolRule, .removeSymbolRules, .previewLanguage, .previewMacros,
+             .resetLearning, .readUsage, .resetUsage, .resetPaletteHistory,
+             .readUserDictionary, .addUserDictionaryEntry, .removeUserDictionaryEntry, .mergeUserDictionary, .importUserDictionary, .exportUserDictionary,
+             .takeWordRegistration, .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary,
+             .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries,
+             .readExtraVocabulary, .installExtraVocabulary, .removeExtraVocabulary,
+             .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList, .previewImport,
+             .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
+            true
+        }
+    }
+}

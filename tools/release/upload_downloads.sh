@@ -1,5 +1,5 @@
 #!/bin/sh
-# 作った配布物を Cloudflare R2 に置き，https://haji.men/download/ から配る(apps/docs-site/worker/downloads.js)．
+# 作った配布物を Cloudflare R2 に置き，https://haji.men/download/ から配布する(apps/docs-site/worker/downloads.js)．
 # バージョンのフォルダ(v<バージョン>/)に配布物と SHA256SUMS.txt を置いてから，最新のバージョン(latest.json)を書き換える．
 # latest.json はアプリの「更新を確認」も読む(https://haji.men/download/latest.json)．配布物の場所と SHA-256，
 # CHANGELOG.md の新しい節(更新を勧めるときに変更点として出す)を書く

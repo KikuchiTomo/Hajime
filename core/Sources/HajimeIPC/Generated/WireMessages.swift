@@ -286,8 +286,9 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
     public var canShowMenu: Bool?
     public var canRequestWordRegistration: Bool?
     public var target: WireTargetInfo?
+    public var isPrivate: Bool?
 
-    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil) {
+    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil) {
         self.applicationId = applicationId
         self.isSecure = isSecure
         self.precedingText = precedingText
@@ -296,6 +297,7 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
         self.canShowMenu = canShowMenu
         self.canRequestWordRegistration = canRequestWordRegistration
         self.target = target
+        self.isPrivate = isPrivate
     }
 }
 

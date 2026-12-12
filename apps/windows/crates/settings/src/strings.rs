@@ -35,6 +35,7 @@ pub mod settings {
     pub const CHARACTERS: &str = "文字";
     pub const PUNCTUATION: &str = "句読点";
     pub const BRACKETS: &str = "[ ] キーで入力する括弧";
+    pub const AUTO_CLOSING_BRACKETS: &str = "閉じ括弧を自動で入力";
     pub const SLASH: &str = "/ キーで入力する文字";
     pub const SPACE_WIDTH: &str = "スペース幅";
     pub const NUMBER_WIDTH: &str = "数字幅";
@@ -1336,6 +1337,7 @@ pub mod sync {
         ("yenKey", "¥ キーで入力する文字"),
         ("punctuation", "句読点"),
         ("brackets", "[ ] キーで入力する括弧"),
+        ("autoClosingBrackets", "閉じ括弧を自動で入力"),
         ("slash", "/ キーで入力する文字"),
         ("spaceWidth", "スペース幅"),
         ("numberWidth", "数字幅"),
