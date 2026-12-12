@@ -37,6 +37,7 @@ apps/windows/
 - 入力先の文脈が無いとき，文脈の `GUID_COMPARTMENT_KEYBOARD_DISABLED` か `GUID_COMPARTMENT_EMPTYCONTEXT` が 0 でないときはキーを受け取らない．ゲームは遊んでいるあいだこれで IME を切る
 - `OnTestKeyDown` と `OnKeyDown` の答えを揃える．`OnTestKeyDown` で受け取ると答えたキーを `OnKeyDown` で受け取らないと，アプリにキーが届かないことがある
 - 入力先が組み立てを断ったら(`refusal`)，エンジンに組み立てをやめさせ，注目が動くまでその入力先のキーをアプリに渡す．エンジンだけが組み立て中のまま，すべてのキーを受け取り続けないようにする
+- 組み立てを始める前に `BeginUIElement` でウィンドウを出してよいかを尋ね(`ui_element`)，断られたら候補の文字をアプリに渡して，候補ウィンドウを出さない
 - 書き込みは `ITfEditSession` の中だけ．`RequestEditSession` は `TF_ES_READWRITE | TF_ES_ASYNCDONTCARE`
 
 ## unsafe

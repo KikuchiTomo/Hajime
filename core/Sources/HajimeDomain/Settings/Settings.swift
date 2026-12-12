@@ -219,6 +219,8 @@ public struct Settings: Sendable, Equatable {
     public var latexConversion = false
     /// 読みが数字だけのとき(「21」)，丸数字などに書き換えた候補(「㉑」)を出す(NumberForms)．出す書き方は下の 5 つで選ぶ
     public var numberFormConversion = true
+    /// 単位(「10いんち」)・進数(「0xff」)・色の値(「#ff8800」)を，ほかの書き方にした候補を出すか
+    public var valueConversion = false
     /// 3 桁区切り(1,234,567)
     public var numberFormGrouped = true
     /// 丸数字(⓪〜㊿)と黒丸の数字(⓿〜⓴)
@@ -251,6 +253,8 @@ public struct Settings: Sendable, Equatable {
     // MARK: 辞書と学習
     /// 確定した候補から学ぶか
     public var learning = LearningMode.enabled
+    /// 直した変換の記録(文脈学習．R-33)を変換に使うか．記録するかは learning で決まる
+    public var contextLearning = DefaultSettings.contextLearning
     /// 利用者が登録した語
     public var userDictionary: [UserDictionaryEntry] = []
     /// 取り込んだ辞書．並び順が優先度．語は Application Support の dictionaries/ にある索引のファイルに置く
@@ -508,10 +512,10 @@ extension Settings: Codable {
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
-        case numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
+        case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
-        case learning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
+        case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
@@ -637,6 +641,7 @@ extension Settings: Codable {
         read(.showsEmojiNames, into: \.showsEmojiNames)
         read(.latexConversion, into: \.latexConversion)
         read(.numberFormConversion, into: \.numberFormConversion)
+        read(.valueConversion, into: \.valueConversion)
         read(.numberFormGrouped, into: \.numberFormGrouped)
         read(.numberFormCircled, into: \.numberFormCircled)
         read(.numberFormParenthesized, into: \.numberFormParenthesized)
@@ -651,6 +656,7 @@ extension Settings: Codable {
         read(.candidateReranking, into: \.candidateReranking)
         read(.jinenModel, into: \.jinenModel)
         read(.learning, into: \.learning)
+        read(.contextLearning, into: \.contextLearning)
         readList(.userDictionary, into: \.userDictionary)
         readList(.importedDictionaries, into: \.importedDictionaries)
         // 同期のファイルから来た設定でもファイルの名前に使うので，形の違う id は捨てる
@@ -802,6 +808,7 @@ extension Settings: Codable {
         try container.encode(showsEmojiNames, forKey: .showsEmojiNames)
         try container.encode(latexConversion, forKey: .latexConversion)
         try container.encode(numberFormConversion, forKey: .numberFormConversion)
+        try container.encode(valueConversion, forKey: .valueConversion)
         try container.encode(numberFormGrouped, forKey: .numberFormGrouped)
         try container.encode(numberFormCircled, forKey: .numberFormCircled)
         try container.encode(numberFormParenthesized, forKey: .numberFormParenthesized)
@@ -816,6 +823,7 @@ extension Settings: Codable {
         try container.encode(candidateReranking, forKey: .candidateReranking)
         try container.encode(jinenModel, forKey: .jinenModel)
         try container.encode(learning, forKey: .learning)
+        try container.encode(contextLearning, forKey: .contextLearning)
         try container.encode(userDictionary, forKey: .userDictionary)
         try container.encode(importedDictionaries, forKey: .importedDictionaries)
         try container.encode(associationDictionaries, forKey: .associationDictionaries)

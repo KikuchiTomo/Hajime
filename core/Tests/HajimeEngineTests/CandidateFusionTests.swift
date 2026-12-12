@@ -3,6 +3,7 @@ import HajimeApplication
 import HajimeDomain
 @testable import HajimeEngine
 import HajimeTestSupport
+import KanaKanjiConverterModuleWithDefaultDictionary
 import Testing
 
 private let environment = ProcessInfo.processInfo.environment
@@ -106,6 +107,29 @@ struct CandidateFusionTests {
         session.setLeftContext("今日は")
         #expect(!session.hasFusion(for: "しらぬい"))
         session.endComposition()
+    }
+
+    @Test("出力の見込みを渡しても，jinen の変換の出力は変わらない(見込みが合う文・一部だけ違う文・まったく違う文)", .enabled(if: hasModels),
+          arguments: [("きょうはいいてんきですね", ["今日はいい天気ですね", "今日は良い天気ですね", "京は言い転機ですね", "あ", ""]),
+                      ("いとうさんはらいげつからかいはつちーむにいどうします。", ["伊藤さんは来月から開発チームに移動します。", "伊藤さんは来月から開発チームに異動します。"])])
+    func draftKeepsOutput(reading: String, drafts: [String]) throws {
+        let model = try JinenModel.verified(at: URL(fileURLWithPath: try #require(environment["HAJIME_JINEN_MODEL"])))
+        func converted(draft: String?) throws -> (text: String, steps: Int) {
+            let jinen = try ExperimentalJinen(modelURL: model.url)
+            var progress = try #require(jinen.beginConversion(reading: reading, leftContext: "", draft: draft))
+            var steps = 0
+            while progress.state == .running {
+                jinen.advance(&progress)
+                steps += 1
+            }
+            guard case .finished(let conversion?) = progress.state else { return ("", steps) }
+            return (conversion.text, steps)
+        }
+        let plain = try converted(draft: nil)
+        #expect(!plain.text.isEmpty)
+        for draft in drafts { #expect(try converted(draft: draft).text == plain.text) }
+        // 出力そのものを見込みに渡すと，プロンプトの評価のあと 1 回の推論で終わる
+        #expect(try converted(draft: plain.text).steps <= 2)
     }
 
     @Test("使わない設定にしたら，読み込んだ Jinen モデルとコンテキストを解放する．戻せば読み直し，合議を始め直す", .enabled(if: hasModels))

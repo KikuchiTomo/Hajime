@@ -13,14 +13,15 @@ struct EnglishWordListLexiconTests {
         }
     }
 
-    @Test("R-24: OS のスペルチェッカーが知らない語も，同梱の表にあれば英単語にする．綴りの誤りに近い語は OS のスペルチェッカーに聞く")
+    @Test("R-24: OS のスペルチェッカーが知らない語も，同梱の表にあれば英単語にする．綴りの誤りに近い語は OS のスペルチェッカーに聞き，同梱の表にある語だけを使う")
     func union() {
-        let base = FakeLexicon(words: ["python"], suggestions: ["pthon": ["python"]])
-        let lexicon = EnglishWordListLexicon(base, words: Words(["colour"]))
+        let base = FakeLexicon(words: ["kotlin"], suggestions: ["pthon": ["python"], "mergify": ["mergefy"]])
+        let lexicon = EnglishWordListLexicon(base, words: Words(["colour", "python"]))
         #expect(lexicon.isWord("colour"))
-        #expect(lexicon.isWord("python"))
+        #expect(lexicon.isWord("kotlin"))
         #expect(!lexicon.isWord("colr"))
         #expect(lexicon.suggestions(for: "pthon") == ["python"])
+        #expect(lexicon.suggestions(for: "mergify").isEmpty)
     }
 
     @Test("R-02: よく使う英単語かどうかは，よく使う英単語の表で答える．表が無ければどの語もよく使う語ではない")

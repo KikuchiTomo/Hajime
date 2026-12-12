@@ -36,6 +36,7 @@
     "candidateReranking",
     "commands",
     "commonEnglishWordPosition",
+    "contextLearning",
     "contextualSegmentCandidates",
     "conversionMacros",
     "correction",
@@ -160,6 +161,7 @@
     "thumbShiftWindow",
     "typoCorrection",
     "userDictionary",
+    "valueConversion",
     "wordLanguage",
     "yenKey",
     "zenzaiModel"

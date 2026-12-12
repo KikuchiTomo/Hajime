@@ -55,7 +55,7 @@ enum TypingEvaluation {
         let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
         let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
                                                                 commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
-        let engineSession = engine.makeSession()
+        let engineSession = engine.makeEvaluationSession()
         let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
                                               englishTerms: englishTerms)
         let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service, branchStations: !walksSegments,

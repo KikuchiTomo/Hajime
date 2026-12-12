@@ -1,5 +1,5 @@
 # Hajime の英語の語の辞書(R-24)．このリポジトリで書いた一覧
-# 1 行に 1 語．英字だけの語を，決まった書き方(大文字と小文字)で書く．「#」で始まる行は飛ばす
+# 1 行に 1 語．英字だけの語(途中の「-」はよい．打つときは「-」を省ける)を，決まった書き方(大文字と小文字)で書く．「#」で始まる行は飛ばす．タブのある行は，かなの読みから引く表記(いちばん下)
 # ローマ字で読むとふつうの日本語の語になる語(meta → メタ，node → ので，cocoa → ココア，sudo → 数度)は入れない
 # 足したら make english-terms で，読みと第 1 候補を見て，日本語の語を打った人に英語の語が先に出ないか確かめる
 
@@ -47,6 +47,7 @@ USB
 HDMI
 LAN
 WAN
+Wi-Fi
 VPN
 DNS
 IP
@@ -919,3 +920,200 @@ enum
 struct
 async
 mutex
+
+# 正式な英語の表記．カタカナで読む会社・製品・サービスの名前を，かなの読みから引く．名前のあとにタブと読みを書く(読みが 2 つ以上あれば空白で区切る)
+# この行の名前は，打った英字からは引かない(英字から引く語は上に 1 語ずつ書く)．ふつうの日本語の語と重なる読み(しり，すいか，みろ など)は入れない
+Teams	ちーむず てぃーむず
+Microsoft Teams	まいくろそふとちーむず まいくろそふとてぃーむず
+Microsoft	まいくろそふと
+Microsoft 365	まいくろそふとさんろくご
+Office	おふぃす
+Word	わーど
+Excel	えくせる
+PowerPoint	ぱわーぽいんと ぱわぽ
+Outlook	あうとるっく
+OneDrive	わんどらいぶ
+OneNote	わんのーと
+SharePoint	しぇあぽいんと
+Windows	うぃんどうず
+Azure	あじゅーる
+Copilot	こぱいろっと
+Edge	えっじ
+Bing	びんぐ
+Xbox	えっくすぼっくす
+Visual Studio	びじゅあるすたじお
+Visual Studio Code	びじゅあるすたじおこーど ぶいえすこーど
+GitHub	ぎっとはぶ
+GitHub Copilot	ぎっとはぶこぱいろっと
+GitHub Actions	ぎっとはぶあくしょんず
+GitLab	ぎっとらぼ
+Git	ぎっと
+Google	ぐーぐる
+Google Cloud	ぐーぐるくらうど
+Google Drive	ぐーぐるどらいぶ
+Google Workspace	ぐーぐるわーくすぺーす
+Google Meet	ぐーぐるみーと
+Google Maps	ぐーぐるまっぷ ぐーぐるまっぷす
+Gmail	じーめーる
+Chrome	くろーむ
+Chromebook	くろーむぶっく
+Android	あんどろいど
+YouTube	ゆーちゅーぶ
+Gemini	じぇみに じぇみない
+Apple	あっぷる
+Apple Watch	あっぷるうぉっち
+iPhone	あいふぉん あいふぉーん
+iPad	あいぱっど
+Mac	まっく
+MacBook	まっくぶっく
+MacBook Pro	まっくぶっくぷろ
+MacBook Air	まっくぶっくえあー まっくぶっくえあ
+AirPods	えあーぽっず えあぽっず
+AirDrop	えあーどろっぷ えあどろっぷ
+iCloud	あいくらうど
+iTunes	あいちゅーんず
+Safari	さふぁり
+Xcode	えっくすこーど
+SwiftUI	すうぃふとゆーあい
+Final Cut Pro	ふぁいなるかっとぷろ
+Slack	すらっく
+Zoom	ずーむ
+Discord	でぃすこーど
+Skype	すかいぷ
+Webex	うぇべっくす
+Chatwork	ちゃっとわーく
+Notion	のーしょん
+Trello	とれろ
+Confluence	こんふるえんす
+Backlog	ばっくろぐ
+Redmine	れっどまいん
+Figma	ふぃぐま
+Canva	きゃんば
+Evernote	えばーのーと
+Dropbox	どろっぷぼっくす
+Box	ぼっくす
+Salesforce	せーるすふぉーす
+HubSpot	はぶすぽっと
+Zendesk	ぜんですく
+Shopify	しょぴふぁい
+Stripe	すとらいぷ
+PayPal	ぺいぱる
+PayPay	ぺいぺい
+Amazon	あまぞん
+Amazon Web Services	あまぞんうぇぶさーびす
+Alexa	あれくさ
+Kindle	きんどる
+Netflix	ねっとふりっくす
+Hulu	ふーるー
+Disney+	でぃずにーぷらす
+Prime Video	ぷらいむびでお
+Spotify	すぽてぃふぁい
+Apple Music	あっぷるみゅーじっく
+Facebook	ふぇいすぶっく
+Messenger	めっせんじゃー
+Instagram	いんすたぐらむ
+WhatsApp	わっつあっぷ
+Twitter	ついったー
+TikTok	てぃっくとっく
+LinkedIn	りんくといん
+Pinterest	ぴんたれすと
+Reddit	れでぃっと
+Snapchat	すなっぷちゃっと
+Threads	すれっず
+Bluesky	ぶるーすかい
+Mastodon	ますとどん
+Tumblr	たんぶらー
+Twitch	ついっち とぅいっち
+LINE	らいん
+Wikipedia	うぃきぺでぃあ
+OpenAI	おーぷんえーあい
+ChatGPT	ちゃっとじーぴーてぃー
+Claude	くろーど
+Anthropic	あんそろぴっく
+Perplexity	ぱーぷれきしてぃ
+Midjourney	みっどじゃーにー
+Stable Diffusion	すてーぶるでぃふゅーじょん
+Hugging Face	はぎんぐふぇいす
+NVIDIA	えぬびでぃあ
+Intel	いんてる
+AMD	えーえむでぃー
+Qualcomm	くあるこむ
+Oracle	おらくる
+Adobe	あどび
+Photoshop	ふぉとしょっぷ ふぉとしょ
+Illustrator	いらすとれーたー いらすとれーた
+Lightroom	らいとるーむ
+InDesign	いんでざいん
+Premiere Pro	ぷれみあぷろ
+After Effects	あふたーえふぇくと あふたーえふぇくつ
+Acrobat	あくろばっと
+Blender	ぶれんだー
+Unity	ゆにてぃ
+Unreal Engine	あんりあるえんじん
+Steam	すちーむ
+PlayStation	ぷれいすてーしょん ぷれすて
+Nintendo Switch	にんてんどーすいっち にんてんどうすいっち
+Minecraft	まいんくらふと まいくら
+Fortnite	ふぉーとないと
+Roblox	ろぶろっくす
+Docker	どっかー
+Kubernetes	くばねてぃす くーばねてぃす くーべねてぃす
+Terraform	てらふぉーむ
+Ansible	あんしぶる
+Jenkins	じぇんきんす
+Cloudflare	くらうどふれあ
+Vercel	ばーせる
+Firebase	ふぁいあべーす
+Datadog	でーたどっぐ
+Snowflake	すのーふれーく
+Databricks	でーたぶりっくす
+BigQuery	びっぐくえり びっぐくえりー
+PostgreSQL	ぽすとぐれす ぽすぐれ
+MySQL	まいえすきゅーえる
+SQLite	えすきゅーらいと
+MongoDB	もんごでぃーびー
+Redis	れでぃす
+Python	ぱいそん
+JavaScript	じゃばすくりぷと
+TypeScript	たいぷすくりぷと
+Java	じゃば じゃゔぁ
+Ruby	るびー
+Ruby on Rails	るびーおんれいるず
+Rust	らすと
+Swift	すうぃふと
+Kotlin	ことりん
+PHP	ぴーえいちぴー
+Perl	ぱーる
+Scala	すから
+Haskell	はすける
+React	りあくと
+Vue	びゅー
+Angular	あんぎゅらー
+Next.js	ねくすとじぇいえす
+Node.js	のーどじぇいえす
+jQuery	じぇいくえりー じぇいくえり
+Django	じゃんご
+Flutter	ふらったー
+TensorFlow	てんそるふろー
+PyTorch	ぱいとーち
+Jupyter	じゅぴたー じゅぱいたー
+Linux	りなっくす
+Ubuntu	うぶんつ うぶんとぅ
+Debian	でびあん
+Fedora	ふぇどら
+Firefox	ふぁいあふぉっくす
+Thunderbird	さんだーばーど
+Vim	びむ ゔぃむ
+Emacs	いーまっくす
+Homebrew	ほーむぶりゅー
+Markdown	まーくだうん
+Bluetooth	ぶるーとぅーす
+Wi-Fi	わいふぁい
+Ethernet	いーさねっと
+Tesla	てすら
+Uber	うーばー
+Uber Eats	うーばーいーつ
+Airbnb	えあびーあんどびー えあびー
+Starbucks	すたーばっくす
+IKEA	いけあ
+Costco	こすとこ

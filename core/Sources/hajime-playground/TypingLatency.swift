@@ -112,13 +112,14 @@ final class TypingLatencyProbe {
 
     private func runFollowUps(context: InputContext) {
         let steps = session.followUps(context: context)
-        guard !steps.isEmpty else { return }
+        guard !steps.isEmpty || session.awaitsFusionForList else { return }
         followUpTask = Task { @MainActor [weak self] in
             for step in steps {
                 await Task.yield()
                 guard !Task.isCancelled, let self else { return }
                 self.record(self.measure("あとから足す") { step() }, source: "足")
             }
+            if let self, self.session.awaitsFusionForList { _ = await self.fuse() }
         }
     }
 
@@ -314,7 +315,7 @@ final class TypingLatencyProbe {
         let store = StaticSettings(settings)
         print("負荷: \(loadAverage())")
         for interval in intervals {
-            let engineSession = engine.makeSession()
+            let engineSession = engine.makeEvaluationSession()
             let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms)
             let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
@@ -335,7 +336,7 @@ final class TypingLatencyProbe {
                     case "|": nil
                     case " ": .space
                     case "⎋": .escape
-                    case "⌫": .delete
+                    case "⌫": .backspace
                     case "⇥": .tab
                     default: .character(character)
                     }

@@ -56,6 +56,18 @@ final class WordListLexicon: EnglishLexicon {
     }
 }
 
+extension AzooKeyConverterEngine {
+    /// 評価の道具の中で変換器を作る．
+    ///
+    /// 変換器が消えるときの片付け(エンジンの中に持つ変換の状態を消す)は，メインアクターに頼んである．評価の道具は 1 文ごとに変換器を作って
+    /// 休まず回るので，そのままでは片付けが最後まで動かず，文の数だけ状態がたまる(1,959 文で 3.7 GB)．
+    /// 新しい変換器を作る前に，たまっている片付けを済ませる
+    func makeEvaluationSession() -> any KanaKanjiConverting & CandidateScoring & CandidateFusing {
+        _ = RunLoop.main.run(mode: .default, before: Date())
+        return makeSession()
+    }
+}
+
 @MainActor
 final class StaticSettings: SettingsReading {
     let current: Settings
@@ -97,13 +109,16 @@ struct PlaygroundEngine {
         // --ngram <ファイル>: 文字 n-gram の言語モデルの表(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
         // --search-table <ファイル>: 探索の中で使う文字の並びの表(試作)．--pair-table <ファイル> と --run-table <ファイル>: 上位の候補を再ランキングする
-        // 共起の表(まとまりの組と，まとまり)．--reading-table <ファイル>: 読みの文脈の表．--search-end always: 文の終わりの点を，どの候補にも足す(既定は句点などで終わる候補にだけ足す)
+        // 共起の表(まとまりの組と，まとまり)．--reading-table <ファイル>: 読みの文脈の表．--ranking-table <ファイル>: 上位の候補を選び直す，学習した重み(共起の表と一緒に渡す)．--search-end always: 文の終わりの点を，どの候補にも足す(既定は句点などで終わる候補にだけ足す)
         func table(_ name: String) throws -> FingerprintTable? {
             try Arguments().value(of: name).map { try FingerprintTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped)) }
         }
         let searchModel = try table("--search-table").map {
             try SearchLanguageModel(sequences: $0, pairs: try table("--pair-table"), runs: try table("--run-table"),
                                     readingContext: try table("--reading-table"),
+                                    ranking: try Arguments().value(of: "--ranking-table").map {
+                                        try SentenceRankingWeights(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped))
+                                    },
                                     alwaysCountsEnd: Arguments().value(of: "--search-end") == "always")
         }
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,

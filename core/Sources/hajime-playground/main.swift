@@ -25,11 +25,14 @@ import HajimeEngine
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
 //                                                                --no-reranking を付けると候補を検証木の点数で並べ替えない(設定の candidateReranking を切る)
-//   hajime-playground --evaluate-learning <TSV> [--learning none|current] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//   hajime-playground --evaluate-learning <TSV> [--learning none|current|context] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                直して確定したあとの変換(学習の効き目と巻き添え)．TSV は 組の番号・役割(teach・same・other)・
 //                                                                読み・正解の表記・見る部分(任意)・語の位置(任意)．組ごとに学習を消し，teach の文を直して確定してから
-//                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．
+//                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．current は変換エンジンの学習だけ，context は文脈学習も使う．
 //                                                                --no-flush は確定のあと学習データをファイルに書き出さない
+//   hajime-playground --evaluate-learning-sequence <TSV> [--learning none|current|context] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//                                                                文を上から順に打ち，直して確定していく利用者のまね．Space の直後の文が期待する文と同じだった数．
+//                                                                TSV は --evaluate と同じ
 //   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--limit <数>]
 //                                                [--readers classic,otherModel] [--score-margins off,0,1,2,3,4,6,inf] [--fusion-margins off,0,1,2,3,4,inf]
 //                                                                打鍵が止まったあとの読み直し．見えている文を，Zenzai を使わない変換と合議の相手のモデルの文と
@@ -65,7 +68,7 @@ import HajimeEngine
 //                                                                起動(モデルと辞書の確認・エンジン・warmUp)から最初の変換までの時間
 //
 // --zenzai に追加学習したモデルを渡すときは --zenzai-sha256 <ハッシュ> を付ける(リポジトリに書いた値の代わりに，そのハッシュで確かめる)
-// どの使い方でも --ngram <表> に加えて --search-table <文字の並びの表> [--pair-table <組の表> --run-table <まとまりの表>] [--reading-table <読みの文脈の表>] [--search-end always] を付けると，
+// どの使い方でも --ngram <表> に加えて --search-table <文字の並びの表> [--pair-table <組の表> --run-table <まとまりの表> [--ranking-table <選び直しの重み>]] [--reading-table <読みの文脈の表>] [--search-end always] を付けると，
 // Zenzai を使わない文の変換で，言語モデルの点を探索の中で足す(試作．付けなければ今までと同じ)
 // どの使い方でも --dictionary <ディレクトリ> を付けると，azooKey に同梱の辞書の代わりにその辞書で変換する(辞書を作り直して比べるため)
 // --tree-tokens <数> を付けると，検証木の採点で評価するトークンの数をその数に決める(アプリは採点の時間で増減させる．評価の結果を負荷で変えないため)
@@ -209,6 +212,10 @@ MainActor.assumeIsolated {
                                     warmsBeforeSpace: CommandLine.arguments.contains("--warm-before-space"),
                                     reranking: !CommandLine.arguments.contains("--no-reranking"),
                                     emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments)) { PlaygroundEmoji.adjust(&$0, arguments: arguments) }
+        } else if let file = arguments.value(of: "--evaluate-learning-sequence") {
+            LearningEvaluation.runSequence(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+                                           condition: arguments.value(of: "--learning").flatMap(LearningEvaluation.Condition.init(rawValue:)) ?? .current,
+                                           emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--evaluate-learning") {
             LearningEvaluation.run(cases: try LearningCase.load(from: file), engine: playground.engine,
                                    condition: arguments.value(of: "--learning").flatMap(LearningEvaluation.Condition.init(rawValue:)) ?? .current,
@@ -248,7 +255,7 @@ MainActor.assumeIsolated {
                                     hidesSuggestions: CommandLine.arguments.contains("--no-suggestions"))
         } else if let keys = arguments.value(of: "--nasal-gains") {
             // 「nn」のあとの母音を な行に読み替えた読みと，変換のもっともらしさの差(境目を決めるため)．キーはコンマで区切る
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             for key in keys.split(separator: ",").map(String.init) {
                 let reread = NasalRereading.reread(keys: key, minimumGain: -.infinity, plausibility: session.plausibility(of:))
                 print(key + "\t" + (reread.map { String(format: "%.2f\t%@", $0.gain, $0.reading) } ?? "-"))
@@ -267,7 +274,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--words") {
             // 読みを変換したときの語の並び(文節の区切りと，先頭の語の候補を作るのに使う)
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             for reading in readings.split(separator: ",").map(String.init) {
                 // 語のあとの印: 頭が 名(名詞) 用(名詞のほかの自立語) 助(助詞) 接(接続助詞)，付(付属語だけ)，終わりが 助(助詞)
                 func flags(_ word: Candidate.Word) -> String {
@@ -279,7 +286,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             let clock = ContinuousClock()
             for reading in readings.split(separator: ",").map(String.init) {
                 var split = SegmentSplitter.Split(positions: [], pieces: [])
@@ -294,7 +301,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--plausibility") {
             // 読みごとの変換のもっともらしさと，求めるのにかかる時間
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             let clock = ContinuousClock()
             for reading in readings.split(separator: ",").map(String.init) {
                 var score = 0.0
@@ -303,7 +310,7 @@ MainActor.assumeIsolated {
             }
         } else if let keys = arguments.value(of: "--typo-candidates") {
             // 打ったキーに対する訂正の候補と点数(補正の手間を調べるため)
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             for correction in session.typoCorrections(forKeys: keys).prefix(40) {
                 let reading = KanaWidth.hiragana(from: correction.reading)
                 print(String(format: "%7.2f  手間 %5.2f  変換 %7.2f  %@  %@", correction.score, correction.cost, session.plausibility(of: reading),

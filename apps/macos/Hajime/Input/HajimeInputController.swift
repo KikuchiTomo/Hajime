@@ -341,7 +341,7 @@ final class HajimeInputController: IMKInputController {
     @MainActor
     private func runFollowUps(client: any IMKTextInput, context: InputContext) {
         let steps = session.followUps(context: context)
-        guard !steps.isEmpty else { return }
+        guard !steps.isEmpty || session.awaitsFusionForList else { return }
         followUpTask = Task { @MainActor [weak self] in
             for step in steps {
                 await Task.yield()
@@ -350,6 +350,8 @@ final class HajimeInputController: IMKInputController {
                 let actions = signposter.withIntervalSignpost("followUp") { step() }
                 signposter.withIntervalSignpost("present") { self.presenter.apply(actions, to: client) }
             }
+            // 合議を終える前に出した一覧は，続けて求め，2 番目から後ろを並べ直す(conversionArrived で出し直す)
+            if let self, self.session.awaitsFusionForList { _ = await self.fuse() }
         }
     }
 

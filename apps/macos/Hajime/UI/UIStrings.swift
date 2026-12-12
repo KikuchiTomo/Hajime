@@ -336,6 +336,42 @@ enum UIStrings {
         }
     }
 
+    /// 追加の語彙(利用者が選んだファイルから入れる大きい辞書)
+    enum ExtraVocabulary {
+        static let title = "追加の語彙"
+        static let installing = "ファイルを確認しています…"
+        static let add = "ファイルから追加…"
+        static let remove = "追加の語彙を削除"
+        static let note = "地名、人名、作品名、会社名などの語を大幅に増やします。増えた語は、変換の候補に表示されます。配布しているファイル(hajime-dictionary-…-large.tar.gz)を選んでください。この操作では通信しません"
+
+        static let notInstalled = "追加していません"
+        static let inUse = "使用中"
+        static let startsNextTime = "追加しました。次に Hajime IME が起動したときから使います"
+        static let endsNextTime = "次に Hajime IME が起動したときに削除します"
+        static let rejected = "追加した語彙を確認できなかったため、付属の辞書を使っています。追加し直してください"
+        static let notVocabulary = "このファイルは使えません。このバージョンの Hajime IME に対応する追加の語彙のファイルか確認してください"
+        static let unreadable = "ファイルを読み込めません"
+        static let writeFailed = "追加できませんでした。ディスクの空き容量を確認してください"
+
+        static func label(for state: ExtraVocabularyStatus.State) -> String {
+            switch state {
+            case .notInstalled: notInstalled
+            case .inUse: inUse
+            case .startsNextTime: startsNextTime
+            case .endsNextTime: endsNextTime
+            case .rejected: rejected
+            }
+        }
+
+        static func message(for failure: SettingsFileFailure) -> String {
+            switch failure {
+            case .notVocabulary: notVocabulary
+            case .writeFailed: writeFailed
+            default: unreadable
+            }
+        }
+    }
+
     /// リンクしたファイル(利用者が管理する辞書のファイルを読み取り専用で参照する．R-32)
     enum LinkedDictionaries {
         static let title = "リンクしたファイル"
@@ -715,12 +751,14 @@ enum UIStrings {
             switch choice {
             case .standard: "標準"
             case .azik: "AZIK"
+            case .tsuki: "月配列 2-263 式"
             case .custom: "カスタム"
             }
         }
         static let romajiNext = "次の入力"
         static let romajiTableStandardNote = "標準のテーブルに、下の一覧のルールを追加して使います"
         static let romajiTableAZIKNote = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません"
+        static let romajiTableTsukiNote = "かなの配列「月配列 2-263 式」のテーブルに、下の一覧のルールを追加して使います。「d」か「k」のあとに打つと、シフト側のかなを入力します。英単語の自動判別と入力ミスの補正は働きません"
         static let romajiTableCustomNote = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です"
         static let romajiTableEmpty = "テーブルに行がありません。行を追加するまでは標準のテーブルを使います"
         static let romajiTableUseStandard = "標準に戻す"
@@ -731,7 +769,7 @@ enum UIStrings {
         }
         /// 一覧のファイルの大きさの上限を MB で入れる
         static let ruleListTooLarge = "ファイルが大きすぎます(上限 \(DefaultSettings.maximumRuleListFileBytes / (1024 * 1024)) MB)"
-        static let invalidRomajiRow = "入力と次の入力は英小文字・数字・記号で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
+        static let invalidRomajiRow = "入力と次の入力は空白と英大文字を除く文字で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
         static let dictionaryEmpty = "登録した単語はありません"
         static let invalidRomaji = "入力は英小文字・「-」・「'」で \(DefaultSettings.maximumRomajiKeysLength) 文字まで、出力は \(DefaultSettings.maximumRomajiKanaLength) 文字までにしてください"
         static let escapeSwitchesToDirect = "Esc で英数に切り替え"
@@ -802,6 +840,7 @@ enum UIStrings {
         static func emojiCandidatePositionValue(_ position: Int) -> String { "\(position) 番目" }
         static let latexConversion = "LaTeX のコマンドに変換"
         static let numberForms = "数字の表記"
+        static let valueConversion = "単位・進数・色の値を変換"
         static let numberFormConversion = "数字を丸数字などに変換"
         static let numberFormGrouped = "3 桁区切り"
         static let numberFormCircled = "丸数字"
@@ -809,6 +848,8 @@ enum UIStrings {
         static let numberFormKanji = "漢数字"
         static let numberFormRoman = "ローマ数字"
         static let learning = "学習"
+        static let contextLearning = "文脈学習"
+        static let contextLearningNote = "直した変換を，前後の語が同じときに先に表示します"
         static let zenzaiModel = "Zenzai モデル"
         /// 併用を選んだときに出す，入力中と変換で使うモデル
         static let zenzaiCombinedNote = "入力中: 速さを優先 / 変換: 精度を優先"
@@ -1501,10 +1542,10 @@ extension UIStrings {
             "emojiCandidatePosition": UIStrings.Settings.emojiCandidatePosition,
             "emojiCandidateCount": UIStrings.Settings.emojiCandidateCount, "showsEmojiNames": UIStrings.Settings.showsEmojiNames,
             "latexConversion": UIStrings.Settings.latexConversion,
-            "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
+            "valueConversion": UIStrings.Settings.valueConversion, "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
             "numberFormGrouped": UIStrings.Settings.numberFormGrouped,
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
-            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
+            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "contextLearning": UIStrings.Settings.contextLearning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
             "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel,
             "theme": More.theme, "candidateFontSize": UIStrings.Settings.fontSizeName, "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
