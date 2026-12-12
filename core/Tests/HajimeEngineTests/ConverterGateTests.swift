@@ -4,7 +4,8 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 import Testing
 
 /// キーの処理が変換器を使うあいだ，途中でやめた裏の計算が取り直して割り込まないこと．割り込めると，求め直しとやめさせることの
-/// 繰り返しになり，Space が何秒も固まる
+/// 繰り返しになり，Space が何秒も固まる．
+/// 時間の上限(timeLimit)は付けない．MainActor の空きを待つ時間も数えられ，ほかのテストが多いと何もしないうちに越える．代わりに，裏の計算の回数と待つ時間に上限を置く
 @Suite("変換器の順番")
 @MainActor
 struct ConverterGateTests {
@@ -33,7 +34,7 @@ struct ConverterGateTests {
         }
     }
 
-    @Test("キーの処理が何度変換器を使っても，裏の計算はあいだに入らない", .timeLimit(.minutes(1)))
+    @Test("キーの処理が何度変換器を使っても，裏の計算はあいだに入らない")
     func backgroundStaysOutDuringKeyHandling() {
         let gate = ConverterGate(KanaKanjiConverter.withDefaultDictionary())
         let background = Background()
@@ -56,7 +57,7 @@ struct ConverterGateTests {
         #expect(background.finished.wait(timeout: .now() + 30) == .success)
     }
 
-    @Test("キーの処理の中で裏の計算を待つあいだは，裏が変換器を使える", .timeLimit(.minutes(1)))
+    @Test("キーの処理の中で裏の計算を待つあいだは，裏が変換器を使える")
     func waitingLetsBackgroundRun() {
         let gate = ConverterGate(KanaKanjiConverter.withDefaultDictionary())
         let done = DispatchSemaphore(value: 0)
