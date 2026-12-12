@@ -3,8 +3,7 @@
 //! 画面に出す文言．macOS の設定の画面(apps/macos/Hajime/UI/UIStrings.swift)と同じ文言を，同じまとまりの名前で置く．
 //! Windows で言い方が違うもの(キーの名前，Mac と PC など)だけを変える
 
-/// UIStrings.Settings
-/// 学習した内容のページ(macOS の UIStrings.Learned)
+/// UIStrings.Learned(学習した内容のページ)
 pub mod learned {
     pub const PAGE: &str = "学習した内容";
     pub const READING: &str = "読み";
@@ -21,6 +20,7 @@ pub mod learned {
     }
 }
 
+/// UIStrings.Settings
 pub mod settings {
     pub const WINDOW_TITLE: &str = "Hajime IME の設定";
     pub const IMPORT_DICTIONARY: &str = "インポート…";
