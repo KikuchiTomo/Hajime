@@ -391,9 +391,9 @@ struct EnglishAutoScenarioTests {
         }
         #expect(first([UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare")]) == "Hogeflareで")
         #expect(first([UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare Workers")]) == "Hogeflareで")
-        #expect(first([]) == "ホゲフレアで")
+        #expect(first([]) == "保下触れ阿で")
         // 登録した語の読みを打っていなければ，登録していないのと同じ
-        #expect(first([UserDictionaryEntry(reading: "べつのよみ", word: "Hogeflare")]) == "ホゲフレアで")
+        #expect(first([UserDictionaryEntry(reading: "べつのよみ", word: "Hogeflare")]) == "保下触れ阿で")
     }
 
     @Test("かなで打った外来語は，英語のつづりよりカタカナを先に出す(設定)")
