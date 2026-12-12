@@ -770,6 +770,7 @@ public final class InputSession {
             guard awaitsSettle else { return [] }
             settleDeferredLookups()
             isSettled = true
+            freezeFinishedRegions()
             let typed = composition
             if freezeWordsReadAsRomaji(tentatively: true) == .wholeReading { typedBeforeEnglishWord = typed }
             refreshRevealedPredictions()
@@ -866,6 +867,8 @@ public final class InputSession {
     private var isReviewable: Bool {
         phase == .composing && (corrector.active == nil || corrector.yieldsToJapanese(in: composition))
             && !readingCorrector.isReviewed(composition)
+            // 記号を含む読みは見直さない(ReadingCorrector.reviewableRegion)
+            && !composition.containsSymbols
             && (settings.current.typoCorrection == .standard || settings.current.misreadings)
             && (composition.rawKeys?.count ?? 0) >= minimumKeysForReview
     }
@@ -1000,7 +1003,7 @@ public final class InputSession {
         switch event.key {
         case .yen:
             let text = settings.current.yenKey.character(profile: context.profile, optionPressed: event.modifiers.contains(.option))
-            return insertLiteral(text, rawKey: nil, context: context)
+            return insertLiteral(text, rawKey: text.count == 1 ? text.first : nil, context: context)
         case .character(let character):
             return insertCharacter(character, context: context)
         case .escape where !isComposing && settings.current.escapeSwitchesToDirect:
@@ -1619,7 +1622,7 @@ public final class InputSession {
             // 数字のあとの「.」「,」は小数点と桁区切り(「3.14」「1,000」．設定)．句読点ではないので，句読点で確定しない
             corrector.commitAsTyped(into: &composition)
             readingCorrector.didInsertLiteral()
-            composition.insertLiteral(separator, rawKey: nil)
+            composition.insertLiteral(separator, rawKey: character)
         } else {
             let text = SymbolTable.text(for: character, profile: context.profile, settings: settings.current)
             if !isComposing && text == String(character) {
@@ -1630,10 +1633,10 @@ public final class InputSession {
                 // 「user_name」「a.b」の識別子は直さない(R-06)
                 corrector.commitAsTyped(into: &composition)
             } else {
-                corrector.commit(into: &composition)
+                finishEnglishWord()
             }
             readingCorrector.didInsertLiteral()
-            composition.insertLiteral(text, rawKey: nil)
+            composition.insertLiteral(text, rawKey: character)
             if SymbolTable.commitsComposition(after: text, settings: settings.current) {
                 // 句読点(と ？ ！)を打ったら，その記号まで確定する(設定)
                 return KeyResult(handled: true, actions: actions + commitAll())
@@ -1652,7 +1655,7 @@ public final class InputSession {
         }
         corrector.commitAsTyped(into: &composition)
         readingCorrector.didInsertLiteral()
-        composition.insertLiteral(String(character), rawKey: character.isNumber ? character : nil)
+        composition.insertLiteral(String(character), rawKey: character)
         updateCorrection(waits: false)
         return KeyResult(handled: true, actions: render(context: context))
     }
@@ -1664,7 +1667,7 @@ public final class InputSession {
         if phase != .composing {
             return KeyResult(handled: true, actions: commitAll() + [.commit(text)])
         }
-        corrector.commit(into: &composition)
+        finishEnglishWord()
         readingCorrector.didInsertLiteral()
         composition.insertLiteral(text, rawKey: rawKey)
         updateCorrection(waits: false)
@@ -1810,44 +1813,45 @@ public final class InputSession {
         return lattice
     }
 
-    /// 英単語として確定させた部分
-    private enum FrozenEnglish {
-        /// 読み全体(「Let's 」+「make」)
-        case wholeReading
-        /// 読みの中の英単語(「gitwotukau」の git)
-        case wordInReading
+    /// 記号を打つ前に，打ち終えた語を英単語にする(「window」+「,」→「window、」)．打ち間違いを直して見せているときは，直した読みのままにする
+    private func finishEnglishWord() {
+        guard !readingCorrector.isApplied else {
+            corrector.skipRegions(upTo: composition.rawKeys?.count ?? 0)
+            return
+        }
+        corrector.finishWord(in: &composition)
+    }
+
+    /// 記号で終わった部分の英単語を見分ける(「gitwotukau,」→「gitを使う、」)
+    private func freezeFinishedRegions() {
+        guard phase == .composing, !readingCorrector.isApplied else { return }
+        let context = WordLanguageContext.of(precedingText: compositionLeftContext)
+        if corrector.freezeFinishedRegions(in: &composition, leftContext: context) { didFreezeEnglishWord() }
     }
 
     /// ローマ字として読めてしまう英単語を英単語にする(「gitwotukau」→「gitを使う」)．打ち間違いを直して見せているときはしない．
     /// tentatively は打鍵が止まったとき．止まったところが語の終わりとは限らないので，読みの中の英単語は続きを打ったあとに見分け直す
     @discardableResult
-    private func freezeWordsReadAsRomaji(tentatively: Bool = false) -> FrozenEnglish? {
+    private func freezeWordsReadAsRomaji(tentatively: Bool = false) -> EnglishWordCorrector.FrozenEnglish? {
         guard phase == .composing, !readingCorrector.isApplied else { return nil }
+        freezeFinishedRegions()
         // 英語にも日本語にも読める語(「make」)は，前が英語のときや利用者が決めた語なら英語にする
         let context = WordLanguageContext.of(precedingText: compositionLeftContext)
-        let frozen: FrozenEnglish
-        if corrector.freezeWholeTypedWord(in: &composition) || corrector.freezeEnglishWord(in: &composition, context: context) {
-            frozen = .wholeReading
-        } else {
-            switch corrector.freezeWordReadAsRomaji(in: &composition, tentatively: tentatively) {
-            case .frozen:
-                frozen = .wordInReading
-                // 1 文に英単語がいくつもあるとき(「filewosaveshita」)は，残りも続けて探す
-                var count = 1
-                while count < DefaultSettings.maximumWordsReadAsRomaji,
-                      corrector.freezeWordReadAsRomaji(in: &composition, tentatively: tentatively) == .frozen {
-                    count += 1
-                }
-            case .restored:
-                // 英単語にした語を日本語に戻した．読みが変わったので見直し直す
-                readingCorrector.forgetReview()
-                return nil
-            case .unchanged: return nil
-            }
+        var restored = false
+        let frozen = corrector.freezeWords(in: &composition, leftContext: context, tentatively: tentatively, restored: &restored)
+        if frozen != nil {
+            didFreezeEnglishWord()
+        } else if restored {
+            // 英単語にした語を日本語に戻した．読みが変わったので見直し直す
+            readingCorrector.forgetReview()
         }
+        return frozen
+    }
+
+    /// 読みの中の語を英単語にした．読みが変わったので，打ち間違いを見直し直す
+    private func didFreezeEnglishWord() {
         readingCorrector.forgetReview()
         usage?.record(.englishCorrected)
-        return frozen
     }
 
     /// 日本語の打ち間違いを見直す(「ようですね」→「よいですね」)．英単語を直しているときは見直さない
@@ -1955,7 +1959,7 @@ public final class InputSession {
             return KeyResult(handled: true, actions: render(context: context))
         }
         if !wasConverting, corrector.dismiss() {
-            // 記号や数字の混ざる読みは打ち直せないので，補正中の語だけを打ったままに戻す
+            // 打ったキーと読みが対応しない読み(Backspace のあと)は打ち直せないので，補正中の語だけを打ったままに戻す
             usage?.record(.englishCorrectionUndone)
             isSettled = true
             return KeyResult(handled: true, actions: render(context: context))
@@ -1966,24 +1970,11 @@ public final class InputSession {
         return KeyResult(handled: true, actions: reset())
     }
 
-    /// 英単語にした語を，打ったキーをローマ字として読んだ読みに戻したもの．英単語にした語が無いか，
-    /// 打ったキーが英字だけでない(記号・数字が混ざる)ときは nil．Shift で打った大文字は，打ったときと同じに英字のまま入れる
-    /// (「iPhone」→ いPほね)．大文字の入れ方が変わる設定(全角の英字，大文字のあとを英字にする)では，大文字の混ざる読みは戻さない
+    /// 英単語にした語を，打ったキーをローマ字として読んだ読みに戻したもの．英単語にした語が無いか，打ったキーと読みが対応していなければ nil．
+    /// 大文字・数字・記号は，打ったときに入れた文字のまま残す(「iPhone」→ いPほね，「今日は、pythonを」→「今日は、pyてょnを」)
     private func typedWithoutEnglishWords() -> Composition? {
-        guard !corrector.isSuspended, corrector.active != nil || composition.frozenReadingEnd > 0,
-            let keys = composition.rawKeys, !keys.isEmpty,
-            keys.allSatisfy({ ($0.isASCII && $0.isLetter) || $0 == "-" }) else { return nil }
-        let replaysUppercase = settings.current.alphabetWidth == .halfwidth && !settings.current.shiftStartsAlphabet
-        guard replaysUppercase || !keys.contains(where: \.isUppercase) else { return nil }
-        var typed = newComposition()
-        for key in keys {
-            if key.isUppercase {
-                typed.insertLiteral(String(key), rawKey: key)
-            } else {
-                typed.insertRomaji(key)
-            }
-        }
-        return typed
+        guard !corrector.isSuspended, corrector.active != nil || composition.frozenReadingEnd > 0 else { return nil }
+        return composition.replayedWithoutEnglishWords()
     }
 
     /// 番号キーで候補を選ぶ．候補を選んでいるときだけ使う

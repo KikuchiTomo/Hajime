@@ -890,4 +890,77 @@ struct EnglishMixedScenarioTests {
         harness.type(typed)
         #expect(!harness.marked.segments.contains { $0.style == .correction })
     }
+
+    // MARK: - 記号のあと
+
+    @Test("R-02: 記号のあとに打った英単語も英単語にする(「今日は、python」「「git」」)")
+    func englishWordAfterSymbol() {
+        let converter = FakeConverter(["きょうは、": [("今日は、", nil)], "pythonは": [("pythonは", nil)]])
+        converter.scores = ["ぎとぉつかう": -52, "をつかう": -16, "ぎとぉ": -40, "を": -8, "つかう": -9]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["python", "git", "window"]))
+        harness.type("kyouha,pythonha")
+        #expect(harness.marked.text.contains("pythonは"))
+        harness.press(.enter)
+        #expect(harness.committed == "きょうは、pythonは")
+        // かなに読めてしまう英単語は，打鍵が止まったときと確定の前に見分ける
+        harness.type("kyouha.gitwotukau")
+        harness.settle()
+        #expect(harness.marked.text == "きょうは。gitをつかう")
+        harness.press(.enter)
+        #expect(harness.committed.hasSuffix("きょうは。gitをつかう"))
+    }
+
+    @Test("R-02: 記号の前に打ち終えた英単語も英単語にする．子音で終わる語は記号を打ったとき，かなに読める語は止まったときか確定の前")
+    func englishWordBeforeSymbol() {
+        let converter = FakeConverter()
+        converter.scores = ["ぎとぉつかう": -52, "をつかう": -16]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["git", "window", "demo"]))
+        harness.type("window,")
+        #expect(harness.marked.text == "window、")
+        harness.type("gitwotukau.demo")
+        #expect(harness.marked.text == "window、ぎとぉつかう。でも")
+        harness.settle()
+        #expect(harness.marked.text == "window、gitをつかう。でも")
+        harness.press(.enter)
+        #expect(harness.committed == "window、gitをつかう。でも")
+        // 止まらずに打って確定しても同じ
+        harness.type("gitwotukau.demo")
+        harness.press(.enter)
+        #expect(harness.committed.hasSuffix("gitをつかう。でも"))
+    }
+
+    @Test("R-02: 記号の混ざる読みでも，Esc で英単語にした語だけを打ったままの読みに戻す")
+    func escapeRestoresTypedReadingWithSymbols() {
+        let harness = Harness(lexicon: FakeLexicon(words: ["python"]))
+        harness.type("python,pythonha")
+        #expect(harness.marked.text == "python、pythonは")
+        harness.press(.escape)
+        #expect(harness.marked.text == "pyてょん、pyてょんは")
+        harness.press(.enter)
+        #expect(harness.committed == "pyてょん、pyてょんは")
+    }
+
+    @Test("R-02: 止まったときに英単語にした語は，続きを打って記号まで打ったら見分け直す(「metyaku」+「tya,」→ めちゃくちゃ、)")
+    func tentativeWordIsReconsideredAtSymbol() {
+        let converter = FakeConverter()
+        converter.scores = ["めちゃく": -40, "やく": -9, "めちゃくちゃ": -10, "やくちゃ": -40]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["met"]))
+        harness.type("metyaku")
+        harness.settle()
+        #expect(harness.marked.text == "metやく")
+        harness.type("tya,")
+        #expect(harness.marked.text == "めちゃくちゃ、")
+    }
+
+    @Test("R-06: エディタでは，記号のあとの英単語も，日本語の文の中にあるときだけ直す")
+    func englishWordAfterSymbolInEditor() {
+        let harness = Harness(lexicon: FakeLexicon(suggestions: ["pthon": ["python"]]))
+        harness.context = InputContext(profile: .programming)
+        harness.type("kyouha,pthon")
+        #expect(harness.marked.text.contains("python"))
+        harness.press(.escape)
+        harness.press(.escape)
+        harness.type("A(pthon")
+        #expect(!harness.marked.text.contains("python"))
+    }
 }
