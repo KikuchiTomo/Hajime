@@ -124,9 +124,15 @@ for _ in $(seq 100); do
   sleep 0.3
 done
 [ -n "$owned" ] || fail "GNOME Shell の拡張(hajime-ime@haji.men か hajime-ime-legacy@haji.men)が動いていない"
-# 起動のあとの「アクティビティ」の画面を閉じる(入力欄にキーを届ける)
-gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
-  'Main.overview.hide()' >/dev/null 2>&1 || true
+# 起動のあとの「アクティビティ」の画面を閉じる(入力欄にキーを届ける)．起動の途中では閉じないことがあるので，閉じたのを確かめるまでくり返す
+# (開いたまま入力欄のウィンドウを出すと，フォーカスが入らず，打ったキーが届かない)
+for _ in $(seq 50); do
+  if gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
+      'Main.overview.hide(); !Main.layoutManager._startingUp && !Main.overview.visible' 2>/dev/null | grep -q "'true'"; then
+    break
+  fi
+  sleep 0.2
+done
 
 editor=${HAJIME_E2E_EDITOR:-gtk}
 if [ "$editor" = qt ]; then

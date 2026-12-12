@@ -26,6 +26,13 @@ enum TypingEvaluation {
         var space: Bool
         /// 一覧と文節の候補を ↓ で探す数の上限
         var candidateLimit: Int
+        /// 文全体の一覧を書き出す数(--dump-list)．nil なら書き出さない
+        var dumpsList: Int?
+        /// 書き出すもの(--dump-parts list,segments)
+        var dumpsWhole = true
+        /// 読みの全体が一致する辞書の語の置き場所(--exact-words off|whole|segment|standard)
+        var exactWords: ExactWordPlacement? = .standard
+        var dumpsSegments = true
     }
 
     /// 打ち終えて止まったところまで進めたセッション
@@ -49,7 +56,7 @@ enum TypingEvaluation {
     /// アプリと同じ組み立ての入力セッション．3 つ目は合議の進み具合を見るための変換のセッション
     /// - Parameter walksSegments: Space のあと文節を 1 つずつ移って候補を見るか．見るなら，長い文のまとまりと先の枝の丸を使わない(← → が文節を 1 つずつ移る)
     static func makeSession(settings: Settings, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
-                            usesFusion: Bool, spellChecker: any EnglishLexicon, walksSegments: Bool)
+                            usesFusion: Bool, spellChecker: any EnglishLexicon, walksSegments: Bool, exactWords: ExactWordPlacement? = .standard)
         -> (session: InputSession, converter: SupplementedConverter, fusing: any CandidateFusing) {
         let store = StaticSettings(settings)
         let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
@@ -59,7 +66,8 @@ enum TypingEvaluation {
         let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
                                               englishTerms: englishTerms)
         let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service, branchStations: !walksSegments,
-                                   groupsBranchSegments: !walksSegments, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
+                                   groupsBranchSegments: !walksSegments, scorer: engineSession, fusing: usesFusion ? engineSession : nil,
+                                   exactWords: exactWords)
         return (session, converter, engineSession)
     }
 
@@ -74,7 +82,7 @@ enum TypingEvaluation {
             var settings = settings
             settings.candidatePresentation = presentation
             let (session, converter, _) = makeSession(settings: settings, engine: engine, service: service, terms: terms, usesFusion: usesFusion,
-                                                      spellChecker: spellChecker, walksSegments: options.space)
+                                                      spellChecker: spellChecker, walksSegments: options.space, exactWords: options.exactWords)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: true)
             probe.leftContext = item.leftContext ?? ""
             let typed = Typed(session: session, converter: converter, probe: probe)
@@ -101,6 +109,28 @@ enum TypingEvaluation {
             let context = item.leftContext.map { "(文脈: \($0))" } ?? ""
             let expected = "   期待: \(item.expected.joined(separator: " か "))"
             counted += 1
+            if let limit = options.dumpsList {
+                // 文全体の一覧と文節ごとの候補に並ぶ字を，上から limit 個まで JSON Lines で書き出す(並べ方を変えたときの順位を，変換をやり直さずに数えるため)
+                var record = ListRecord(reading: item.reading, shown: "", list: [], segments: [])
+                if options.dumpsSegments {
+                    let branched = type(item, keys, presentation: .automatic)
+                    record.shown = branched.marked.text
+                    let driver = OperationEvaluation.Driver(session: branched.session, converter: branched.converter, marked: branched.marked)
+                    driver.press(KeyEvent(.space))
+                    record.segments = segmentLists(driver, reading: item.reading, limit: limit)
+                    engine.resetLearning()
+                }
+                if options.dumpsWhole {
+                    let listed = type(item, keys, presentation: .list)
+                    record.shown = listed.marked.text
+                    let list = OperationEvaluation.Driver(session: listed.session, converter: listed.converter, marked: listed.marked)
+                    list.press(KeyEvent(.space))
+                    record.list = listTexts(list, limit: limit)
+                }
+                dumpList(record)
+                engine.resetLearning()
+                continue
+            }
             if options.space {
                 let typed = type(item, keys, presentation: .automatic)
                 let shown = typed.marked.text
@@ -149,6 +179,54 @@ enum TypingEvaluation {
         return before.dropFirst(common).contains { character in
             !character.isASCII && !character.unicodeScalars.allSatisfy { (0x3041...0x309F).contains($0.value) || $0.value == 0x30FC }
         }
+    }
+
+    private struct ListRecord: Encodable {
+        var reading: String
+        var shown: String
+        var list: [String]
+        var segments: [ListSegment]
+    }
+
+    private struct ListSegment: Encodable {
+        var reading: String
+        var list: [String]
+    }
+
+    /// 文節ごとの読みと，↓ で並んでいる字．文節の区切りは Space を押したときのまま変えない
+    private static func segmentLists(_ driver: OperationEvaluation.Driver, reading: String, limit: Int) -> [ListSegment] {
+        var start = 0
+        return driver.session.segmentReadingLengths.enumerated().map { index, length in
+            defer { start += length }
+            let slice = String(reading.dropFirst(start).prefix(length))
+            guard driver.segments.indices.contains(index), driver.focus(index) != nil, let first = driver.focusedText else { return ListSegment(reading: slice, list: []) }
+            var texts = [first]
+            while texts.count < limit {
+                driver.press(KeyEvent(.down))
+                guard let text = driver.focusedText, text != first else { break }
+                texts.append(text)
+            }
+            for _ in 1..<max(texts.count, 1) where driver.focusedText != first { driver.press(KeyEvent(.up)) }
+            return ListSegment(reading: slice, list: texts)
+        }
+    }
+
+    private static func dumpList(_ record: ListRecord) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
+        guard let line = try? encoder.encode(record) else { return }
+        print(String(decoding: line, as: UTF8.self))
+    }
+
+    /// 文全体の一覧で ↓ を押していき，並んでいる字を上から limit 個まで集める
+    private static func listTexts(_ driver: OperationEvaluation.Driver, limit: Int) -> [String] {
+        var texts = [driver.text]
+        while texts.count < limit {
+            driver.press(KeyEvent(.down))
+            if driver.text == texts[0] { break }
+            texts.append(driver.text)
+        }
+        return texts
     }
 
     /// 文全体の一覧で ↓ を押していき，期待する文が何番目にあるか(1 から)と，見た候補の数．limit まで見て無ければ nil
