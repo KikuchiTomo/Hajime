@@ -943,6 +943,8 @@ public enum DefaultSettings {
     public static let correctionEdgeKanaLength = 2
     /// 漢字とかなの書き方の直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
+    /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
+    public static let correctionSceneRounds = 6
     /// 1 語だけの入力の直しを，入力の前にアプリの文字があるときに使うまでの，同じ直しの回数
     public static let correctionCountWithLeftContext = 2
     /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い直しは記録しない

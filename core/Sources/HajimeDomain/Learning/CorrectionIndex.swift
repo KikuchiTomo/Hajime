@@ -2,6 +2,7 @@
 ///
 /// 1 回の直しは，前か後ろの語が同じ場面でだけ使う．同じ読みの別の表記が正解の文を変えないため
 /// (前後を見ずに使うと，直る文の 3〜4 倍の文が壊れる．前か後ろの語が同じなら 9 割ほどが正しい)．
+/// 同じ場面なら，変換した表記が退けた表記と違っていても(別の同音の語でも)，選んだ表記にする．
 /// 漢字とかなの書き方の直しだけは，違う場面でそろい，退けた表記のまま確定したことが無ければ，その語のすべての場面で使う
 public struct CorrectionIndex: Sendable {
     /// 文の中の，直しを当てた所
@@ -14,19 +15,25 @@ public struct CorrectionIndex: Sendable {
 
     /// 同じ語の同じ直しをまとめたもの
     private struct Word {
-        var rejected: [Character]
+        var reading: [Character]
+        var rejected: String
         var chosen: String
-        var readingCount: Int
-        /// 続くかなが同じ所だけに当てるか．当てるならそのかな
-        var endings: Set<String>?
+        /// 続くかなが同じ所だけに当てるなら，そのかな
+        var ending: String?
         var records: [CorrectionRecord]
         /// その語のすべての場面で使うか
         var appliesEverywhere: Bool
-        /// 退けた表記がかなだけか．かなの並びは語の途中にも現れるので，語の頭だけに当てる
-        var startsAtPiece: Bool
     }
 
-    /// 退けた表記の頭の字ごとの直し．長い語が先
+    /// 文の中の，直しの読みに当たる所
+    private struct Occurrence {
+        var range: Range<Int>
+        /// 今の表記
+        var text: String
+        var words: [Word]
+    }
+
+    /// 読みの頭の字ごとの直し．長い読みが先
     private let words: [Character: [Word]]
 
     public init(_ ledger: CorrectionLedger) {
@@ -34,29 +41,24 @@ public struct CorrectionIndex: Sendable {
             var reading: String
             var rejected: String
             var chosen: String
-            var ending: String
+            var ending: String?
         }
         var groups: [Key: [CorrectionRecord]] = [:]
         // 同じ読みの同じ表記を，2 つ以上の表記に直したことがあるか(使い分けている)
         var choices: [Key: Set<String>] = [:]
         for record in ledger.records {
-            let ending = Self.dependsOnEnding(record) ? record.ending : ""
-            groups[Key(reading: record.reading, rejected: record.rejected, chosen: record.chosen, ending: ending), default: []].append(record)
-            choices[Key(reading: record.reading, rejected: record.rejected, chosen: "", ending: ""), default: []].insert(record.chosen)
+            groups[Key(reading: record.reading, rejected: record.rejected, chosen: record.chosen, ending: Self.dependsOnEnding(record) ? record.ending : nil),
+                   default: []].append(record)
+            choices[Key(reading: record.reading, rejected: record.rejected, chosen: ""), default: []].insert(record.chosen)
         }
         var words: [Character: [Word]] = [:]
         for (key, records) in groups {
-            guard let first = key.rejected.first else { continue }
-            let isUnique = choices[Key(reading: key.reading, rejected: key.rejected, chosen: "", ending: "")]?.count == 1
-            words[first, default: []].append(Word(rejected: Array(key.rejected), chosen: key.chosen, readingCount: key.reading.count,
-                                                  endings: Self.dependsOnEnding(records[0]) ? [key.ending] : nil, records: records,
-                                                  appliesEverywhere: isUnique && Self.isSettled(records), startsAtPiece: Self.isKana(key.rejected)))
+            guard let first = key.reading.first else { continue }
+            let isUnique = choices[Key(reading: key.reading, rejected: key.rejected, chosen: "")]?.count == 1
+            words[first, default: []].append(Word(reading: Array(key.reading), rejected: key.rejected, chosen: key.chosen, ending: key.ending, records: records,
+                                                  appliesEverywhere: isUnique && Self.isSettled(records)))
         }
-        self.words = words.mapValues { list in
-            list.sorted { left, right in
-                (right.readingCount, right.rejected.count, left.chosen) < (left.readingCount, left.rejected.count, right.chosen)
-            }
-        }
+        self.words = words.mapValues { $0.sorted { ($1.reading.count, $0.rejected, $0.chosen) < ($0.reading.count, $1.rejected, $1.chosen) } }
     }
 
     public var isEmpty: Bool { words.isEmpty }
@@ -78,38 +80,42 @@ public struct CorrectionIndex: Sendable {
 
     private static func isKana(_ text: String) -> Bool { text.allSatisfy(CorrectionNeighbor.isHiragana) }
 
-    /// 文の中で，直しを当てる所を前から順に求める．重なる所は前の直しを優先する
+    /// 文の中で，直しを当てる所を前から順に求める．重なる所は前の直しを優先する．
+    ///
+    /// 場面は，直しを当てたあとの文で見る(記録したときの前後の語は，確定した文の語なので)．隣り合う 2 つの語をどちらも直した文では，
+    /// 当てる前の文の前後の語は記録と違う．そこで，読みの合う直しをすべて当てた文から始め，場面の合わない直しを外して求め直すことを，
+    /// 変わらなくなるまで繰り返す
     /// - Parameter hasLeftContext: 入力の前に，アプリの文字があるか．1 語だけの入力の直しは，前の文が分かっているときは 2 回そろうまで使わない
     public func matches(in sentence: AlignedConversion, hasLeftContext: Bool) -> [Match] {
         guard !isEmpty else { return [] }
-        var result: [Match] = []
-        var index = 0
-        while index < sentence.atoms.count {
-            if let (match, next) = self.match(in: sentence, at: index, hasLeftContext: hasLeftContext) {
-                result.append(match)
-                index = next
-            } else {
-                index += 1
+        let occurrences = occurrences(in: sentence)
+        guard !occurrences.isEmpty else { return [] }
+        func matches(_ choose: (Occurrence) -> CorrectionRecord?) -> [Match] {
+            var result: [Match] = []
+            for occurrence in occurrences where (result.last?.range.upperBound ?? 0) <= occurrence.range.lowerBound {
+                if let record = choose(occurrence) { result.append(Match(range: occurrence.range, record: record)) }
             }
+            return result
         }
-        return result
+        func valid(in assumed: AlignedConversion) -> [Match] {
+            matches { Self.record(for: $0, in: assumed, hasLeftContext: hasLeftContext) }
+        }
+        var found = matches { $0.words.flatMap(\.records).max(by: Self.isOlder) }
+        for _ in 0..<DefaultSettings.correctionSceneRounds {
+            let next = valid(in: sentence.replacing(found))
+            if next == found { return found }
+            found = next
+        }
+        // 落ち着かなければ，当てる前の文で場面の合うものだけにする
+        return valid(in: sentence)
     }
 
-    private func match(in sentence: AlignedConversion, at index: Int, hasLeftContext: Bool) -> (Match, Int)? {
-        var best: (match: Match, next: Int, isScene: Bool)?
-        occurrences(in: sentence, at: index) { word, range, end in
-            // 長い語を先に見るので，見つかったものより短い語は見ない
-            if let best, best.match.range.count > range.count { return }
-            let previous = CorrectionNeighbor(before: sentence.text(before: range.lowerBound)), next = CorrectionNeighbor(after: sentence.text(from: range.upperBound))
-            let same = word.records.filter { $0.applies(previous: previous, next: next, hasLeftContext: hasLeftContext) }
-            guard let record = (same.isEmpty && word.appliesEverywhere ? word.records : same).max(by: Self.isOlder) else { return }
-            // 場面が同じ直しを，語のすべての場面で使う直しより優先し，どちらも同じなら最後に使ったものにする
-            if let best {
-                guard best.isScene == same.isEmpty ? !same.isEmpty : Self.isOlder(best.match.record, record) else { return }
-            }
-            best = (Match(range: range, record: record), end, !same.isEmpty)
-        }
-        return best.map { ($0.match, $0.next) }
+    /// 文を assumed とみたとき，occurrence に使う直し．場面が同じ直しを，語のすべての場面で使う直しより優先し，どちらも最後に使ったものにする
+    private static func record(for occurrence: Occurrence, in assumed: AlignedConversion, hasLeftContext: Bool) -> CorrectionRecord? {
+        let previous = CorrectionNeighbor(before: assumed.text(before: occurrence.range.lowerBound))
+        let next = CorrectionNeighbor(after: assumed.text(from: occurrence.range.upperBound))
+        return occurrence.words.flatMap(\.records).filter { $0.applies(previous: previous, next: next, hasLeftContext: hasLeftContext) }.max(by: isOlder)
+            ?? occurrence.words.filter { $0.appliesEverywhere && $0.rejected == occurrence.text }.flatMap(\.records).max(by: isOlder)
     }
 
     private static func isOlder(_ left: CorrectionRecord, _ right: CorrectionRecord) -> Bool {
@@ -120,35 +126,40 @@ public struct CorrectionIndex: Sendable {
     public func kept(in sentence: AlignedConversion) -> [CorrectionRecord] {
         guard !isEmpty else { return [] }
         var result: [CorrectionRecord] = []
-        for index in sentence.atoms.indices {
-            occurrences(in: sentence, at: index) { word, _, _ in
+        for occurrence in occurrences(in: sentence) {
+            for word in occurrence.words where word.rejected == occurrence.text {
                 result += word.records.filter { $0.keptCount == 0 && !result.contains($0) }
             }
         }
         return result
     }
 
-    /// sentence の index から始まる所にある，退けた表記
-    private func occurrences(in sentence: AlignedConversion, at index: Int, _ body: (Word, Range<Int>, Int) -> Void) {
-        let start = sentence.atoms[index]
-        guard start.isNotation, let first = start.text.first, let candidates = words[first] else { return }
-        for word in candidates where !word.startsAtPiece || start.startsPiece {
-            var next = index, matched = 0
-            while matched < word.rejected.count, next < sentence.atoms.count, sentence.atoms[next].isNotation {
-                let text = Array(sentence.atoms[next].text)
-                guard word.rejected[matched...].starts(with: text) else { break }
-                matched += text.count
-                next += 1
+    /// 直しの読みに当たる所を，前から，同じ位置なら長いものから順に
+    private func occurrences(in sentence: AlignedConversion) -> [Occurrence] {
+        var result: [Occurrence] = []
+        for (index, start) in sentence.atoms.enumerated() where start.isNotation {
+            guard start.readingStart < sentence.reading.count, let candidates = words[sentence.reading[start.readingStart]] else { continue }
+            for word in candidates {
+                let range = start.readingStart..<(start.readingStart + word.reading.count)
+                guard range.upperBound <= sentence.reading.count, sentence.reading[range].elementsEqual(word.reading),
+                      word.ending.map({ $0 == sentence.kana(at: range.upperBound) }) ?? true else { continue }
+                if let last = result.last, last.range == range {
+                    result[result.count - 1].words.append(word)
+                } else if let text = sentence.text(from: index, coveringReading: range) {
+                    result.append(Occurrence(range: range, text: text, words: [word]))
+                }
             }
-            guard matched == word.rejected.count else { continue }
-            let range = start.readingStart..<sentence.atoms[next - 1].readingEnd
-            let reading = String(sentence.reading[range])
-            guard reading.count == word.readingCount, word.records[0].reading == reading else { continue }
-            if let endings = word.endings, !endings.contains(sentence.kana(at: range.upperBound)) { continue }
-            body(word, range, next)
+        }
+        // 選んだ表記になっている所は，もう当てなくてよい
+        return result.compactMap { occurrence in
+            var kept = occurrence
+            kept.words.removeAll { word in
+                // 1 字のかなは助詞のこともあるので，そのかなを退けた直しだけを当てる
+                word.chosen == occurrence.text || (occurrence.range.count == 1 && Self.isKana(occurrence.text) && word.rejected != occurrence.text)
+            }
+            return kept.words.isEmpty ? nil : kept
         }
     }
-
 }
 
 extension CorrectionRecord {
@@ -178,7 +189,7 @@ extension CorrectionRecord {
         sentence.ranges(text: chosen, reading: reading).contains { range in
             guard limit?.overlaps(range) ?? true else { return false }
             return applies(previous: CorrectionNeighbor(before: sentence.text(before: range.lowerBound)),
-                    next: CorrectionNeighbor(after: sentence.text(from: range.upperBound)), hasLeftContext: hasLeftContext)
+                           next: CorrectionNeighbor(after: sentence.text(from: range.upperBound)), hasLeftContext: hasLeftContext)
         }
     }
 }
