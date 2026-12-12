@@ -1074,8 +1074,15 @@ public final class InputSession {
             }
         }
         for replacement in rereading.replacements where reading.dropFirst(replacement.start).prefix(replacement.reading.count) == replacement.reading {
-            result = builder.addingAlternatives(result, start: replacement.start, length: replacement.reading.count, texts: [replacement.text],
-                                                chosen: replacement.text, reading: reading)
+            // 打ち足して文節の切り方が変わっていれば，入れ替えた所を含む文節の，その所だけを替えた表記を選ぶ
+            guard let segment = result.segments.first(where: {
+                $0.readingStart <= replacement.start && replacement.range.upperBound <= $0.readingStart + $0.readingLength
+            }) else { continue }
+            let isWhole = segment.readingStart == replacement.start && segment.readingLength == replacement.reading.count
+            let trunk = segment.candidates.first?.text ?? ""
+            let text = isWhole ? replacement.text : trunk.replacingOccurrences(of: replacement.original, with: replacement.text)
+            guard text != trunk else { continue }
+            result = builder.addingAlternatives(result, start: segment.readingStart, length: segment.readingLength, texts: [text], chosen: text, reading: reading)
         }
         let focused = showsRereadingChip ? rereading.focused.flatMap { tag in result.segments.firstIndex { $0.readingStart == tag.clause.start } } : nil
         result.focusedIndex = focused ?? result.initialFocus(focus)
@@ -1084,7 +1091,7 @@ public final class InputSession {
 
     /// 入れ替えた表記を選んだ形の分岐図(確定のとき)．入れ替えが無いか，見えている文と同じにならなければ nil
     private func replacedLattice() -> SegmentLattice? {
-        guard phase == .composing, !rereading.replacements.isEmpty, settings.current.candidatePresentation.segmentsReading, let live = liveCandidate() else { return nil }
+        guard phase == .composing, !rereading.replacements.isEmpty, let live = liveCandidate() else { return nil }
         let shown = currentCandidate()
         guard shown.origin == .combined, shown.text != live.text else { return nil }
         let builder = latticeBuilder

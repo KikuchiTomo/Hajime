@@ -674,6 +674,13 @@ public enum DefaultSettings {
     public static let importedDictionaryContextWindow = 30
     /// 同梱の専門用語の辞書(R-29)を使うか．分野ごとのオン・オフは TermFieldSettings(既定はすべてオン)
     public static let termDictionary = true
+    /// 利用者が設定の画面から追加できる，追加の語彙の版(ExtraVocabulary)．hajime-dictionary の配布物から写す
+    public static let extraVocabularyRelease = ExtraVocabularyRelease(
+        version: "0.6.0-large", wordCount: 6_623_439, archiveBytes: 271_293_456,
+        archiveSHA256: "a47e837becadd69c1d7e50256ad540032600c0b440d449bfe1700ab36b3ea80e",
+        manifestSHA256: "5d708d353519af6b815d8761791c63aa6b731f3982ed2592d1985a6cb24c4bee")
+    /// 追加の語彙を置くディレクトリの名前(この端末の利用者だけの場所の中)
+    public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前
     public static let termDictionaryFileName = "terms.tsv"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする
