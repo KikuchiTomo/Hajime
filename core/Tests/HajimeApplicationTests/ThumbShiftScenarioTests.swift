@@ -271,6 +271,17 @@ struct ThumbShiftScenarioTests {
         #expect(editor.committed.isEmpty && editor.marked.isEmpty)
     }
 
+    @Test("決まっていない打鍵を持ったままパスワード欄に移っても，その文字を入れない")
+    func dropsPendingInSecureField() {
+        let editor = Editor(settings())
+        editor.press(.character("w"), label: "w")
+        editor.context = InputContext(isSecure: true)
+        #expect(!editor.press(.character("e"), after: 10, label: "e"))
+        #expect(!editor.session.wantsAllKeys)
+        editor.wait()
+        #expect(editor.committed.isEmpty && editor.marked.isEmpty)
+    }
+
     @Test("ほかの入力方式では，親指キーもこれまでどおりに働き，キーを待たせない", arguments: InputStyle.allCases.filter { $0 != .thumbShift })
     func otherStylesUnaffected(style: InputStyle) {
         let editor = Editor(settings { $0.inputStyle = style })

@@ -39,6 +39,7 @@ impl From<HajimeRect> for Rect {
 pub struct HajimeContext {
     application_id: *const c_char,
     secure: c_int,
+    is_private: c_int,
     preceding_text: *const c_char,
     caret: *const HajimeRect,
 }
@@ -134,6 +135,7 @@ unsafe fn context(context: *const HajimeContext) -> FieldContext {
             .and_then(|context| unsafe { string(context.application_id) })
             .filter(|id| !id.is_empty()),
         is_secure: context.is_some_and(|context| context.secure != 0),
+        is_private: Some(context.is_some_and(|context| context.is_private != 0)),
         // SAFETY: 呼ぶ側の約束どおり
         preceding_text: context.and_then(|context| unsafe { string(context.preceding_text) }),
         // SAFETY: 呼ぶ側の約束どおり

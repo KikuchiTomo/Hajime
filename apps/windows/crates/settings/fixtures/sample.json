@@ -16,6 +16,7 @@
     "associationLimit": 60,
     "thumbShiftKeys": "muhenkanHenkan",
     "thumbShiftWindow": 100,
+    "autoClosingBrackets": false,
     "autoDirectModeInGames": true,
     "brackets": "corner",
     "branchCandidatesPerPage": 5,

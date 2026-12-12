@@ -760,6 +760,7 @@ enum UIStrings {
         static let characters = "文字"
         static let punctuation = "句読点"
         static let brackets = "[ ] キーで入力する括弧"
+        static let autoClosingBrackets = "閉じ括弧を自動で入力"
         static let slash = "/ キーで入力する文字"
         static let spaceWidth = "スペース幅"
         static let numberWidth = "数字幅"
@@ -1440,6 +1441,7 @@ extension UIStrings {
             "romajiTable": Settings.romajiTable, "romajiTableRows": Settings.customRomajiTable,
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
+            "autoClosingBrackets": UIStrings.Settings.autoClosingBrackets,
             "spaceWidth": UIStrings.Settings.spaceWidth, "numberWidth": UIStrings.Settings.numberWidth,
             "alphabetWidth": More.alphabetWidth, "shiftStartsAlphabet": More.shiftStartsAlphabet,
             "numberSeparators": UIStrings.Settings.numberSeparators, "alphanumericHyphen": UIStrings.Settings.alphanumericHyphen,

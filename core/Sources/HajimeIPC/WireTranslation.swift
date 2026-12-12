@@ -50,7 +50,8 @@ extension InputContext {
             canReplacePrecedingText: wire.canReplacePrecedingText ?? false,
             // 入力メニューを出せる DLL と，選んでいる文字を読んで単語の登録に渡せる DLL だけが知らせる(古い DLL は新しい操作を読めない)
             canOpenMenu: wire.canShowMenu ?? false,
-            canReadSelectionForRegistration: wire.canRequestWordRegistration ?? false
+            canReadSelectionForRegistration: wire.canRequestWordRegistration ?? false,
+            isPrivate: wire.isPrivate ?? false
         )
     }
 }
