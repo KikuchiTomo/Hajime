@@ -90,8 +90,6 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 打鍵が止まる前の入力中の表示(ライブ変換)を求めているあいだは true．文脈を見る変換(Zenzai)が 1 キーの時間に
     /// 収まらない環境(GPU の無い Windows など)では，そのあいだ Zenzai を使わずに求め，打鍵が止まったときや Space では使う
     func setTyping(_ typing: Bool)
-    /// キーの処理を始めた(true)・終えた(false)．処理の中で変換を求めるとき，裏で動いている言語モデルの推論を待たず，途中でやめさせてよい
-    func setUrgent(_ urgent: Bool)
     /// 打鍵の経路で，手元に無い変換を待たずに裏で求めるか．true のあいだ，まだ求めていない読みの candidates(for:) は空を返し，
     /// 裏で求め終えたら setArrivalObserver の処理を呼ぶ．変換を裏で求められない変換器では何もしない(今までどおり待って求める)
     func setDeferring(_ deferring: Bool)
@@ -113,7 +111,6 @@ extension KanaKanjiConverting {
     public func didCommitWithoutLearning(_ candidate: Candidate) {}
     public func learnPhrase(_ candidates: [Candidate]) {}
     public func setTyping(_ typing: Bool) {}
-    public func setUrgent(_ urgent: Bool) {}
     public func setDeferring(_ deferring: Bool) {}
     public func consumeDeferredMiss() -> Bool { false }
     public func setArrivalObserver(_ observer: (@MainActor () -> Void)?) {}

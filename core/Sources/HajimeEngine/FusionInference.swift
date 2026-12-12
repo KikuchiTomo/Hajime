@@ -27,8 +27,6 @@ final class FusionInference: @unchecked Sendable {
         case progress(ExperimentalJinen.ConversionProgress)
         case scores([Double?])
         case candidates([KanaKanjiConverterModule.Candidate])
-        /// キーの処理に変換器を譲るため，途中でやめた．結果は無い
-        case interrupted
     }
 
     let key: Key
