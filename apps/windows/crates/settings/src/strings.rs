@@ -1773,7 +1773,7 @@ pub mod limited {
     /// UIStrings.Settings.invalidRomajiRow(「次の入力」のある行とカスタムのテーブルの行)
     pub fn invalid_romaji_row(limits: &Limits) -> String {
         format!(
-            "入力と次の入力は英小文字・数字・記号で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
+            "入力と次の入力は空白と英大文字を除く文字で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
             limits.romaji_input_length, limits.romaji_next_length, limits.romaji_output_length
         )
     }

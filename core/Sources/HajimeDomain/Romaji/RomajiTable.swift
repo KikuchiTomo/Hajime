@@ -201,7 +201,7 @@ public struct RomajiRule: Sendable, Equatable, Hashable {
             && (1...DefaultSettings.maximumRomajiKanaLength).contains(kana.count)
     }
 
-    /// 表の行の形．入力と「次の入力」は英大文字を除く ASCII の図形文字(数字と記号も使える)で，
+    /// 表の行の形．入力と「次の入力」は英大文字を除く ASCII の図形文字(数字と記号も使える)か，日本語などの文字で，
     /// 長さは DefaultSettings の上限まで．出力は空でもよいが，出力と「次の入力」の両方を空にはできない
     public var isValidRow: Bool {
         (1...DefaultSettings.maximumRomajiInputLength).contains(keys.count) && keys.allSatisfy(Self.isRowKey)
@@ -210,10 +210,13 @@ public struct RomajiRule: Sendable, Equatable, Hashable {
             && !(kana.isEmpty && next.isEmpty)
     }
 
-    /// 英大文字(打つときに小文字にそろえる)と空白を除く ASCII の図形文字か
+    /// 英大文字(打つときに小文字にそろえる)・空白・制御文字を除く文字か．
+    /// 日本語も使えるのは，打ちかけを日本語で見せる表のため(「k」→ 次の入力「か行」，「か行a」→「か」)
     private static func isRowKey(_ character: Character) -> Bool {
-        guard let value = character.asciiValue else { return false }
-        return (0x21...0x7E).contains(value) && !(0x41...0x5A).contains(value)
+        if let value = character.asciiValue { return (0x21...0x7E).contains(value) && !(0x41...0x5A).contains(value) }
+        return !character.isWhitespace && !character.unicodeScalars.contains {
+            [.control, .format, .unassigned, .privateUse, .surrogate].contains($0.properties.generalCategory)
+        }
     }
 }
 

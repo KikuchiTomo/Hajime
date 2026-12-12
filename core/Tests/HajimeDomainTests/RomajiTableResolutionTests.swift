@@ -304,6 +304,52 @@ struct RomajiTableResolutionTests {
         #expect(!RomajiRule(keys: "tT", kana: "っ", next: "t").isValid)
     }
 
+    @Test("R-05: 入力と「次の入力」には日本語も書ける．空白・制御文字・英大文字は書けない")
+    func japaneseRowKeys() {
+        #expect(RomajiRule(keys: "k", kana: "", next: "か行").isValidRow)
+        #expect(RomajiRule(keys: "か行a", kana: "か").isValidRow)
+        #expect(RomajiRule(keys: "ー", kana: "ー").isValidRow)
+        for keys in ["か 行", "か\u{3000}行", "か\u{200B}", "か\u{0}", "\u{E000}", "Kあ", "か\n"] {
+            #expect(!RomajiRule(keys: keys, kana: "か").isValidRow)
+            #expect(!RomajiRule(keys: "k", kana: "", next: keys).isValidRow)
+        }
+    }
+
+    /// 打ちかけを日本語で見せる表
+    private static let japanesePendingRows = [
+        RomajiRule(keys: "k", kana: "", next: "か行"), RomajiRule(keys: "か行a", kana: "か"), RomajiRule(keys: "か行i", kana: "き"),
+        RomajiRule(keys: "か行y", kana: "", next: "きy"), RomajiRule(keys: "きya", kana: "きゃ"), RomajiRule(keys: "か行z", kana: "かん"),
+        RomajiRule(keys: "r", kana: "", next: "っ"), RomajiRule(keys: "っa", kana: "ぁ"), RomajiRule(keys: "a", kana: "あ"),
+        RomajiRule(keys: "n", kana: "", next: "な行"), RomajiRule(keys: "な行n", kana: "ん"), RomajiRule(keys: "な行a", kana: "な"),
+    ]
+
+    @Test("R-05: 打ちかけを日本語で見せる表で，読みを組み立てる", arguments: [
+        ("kaki", "かき", ""), ("kya", "きゃ", ""), ("kza", "かんあ", ""), ("ra", "ぁ", ""), ("ann", "あん", ""),
+        // 続きを待っているあいだは，「次の入力」を打ちかけとして見せる
+        ("k", "", "か行"), ("ky", "", "きy"), ("kak", "か", "か行"),
+        // 続きにならないキーが来たら，打ちかけの「っ」は文字のまま残る
+        ("arka", "あっか", ""),
+    ])
+    func japanesePending(keys: String, kana: String, pending: String) {
+        var composition = Composition(table: RomajiTable(rows: Self.japanesePendingRows))
+        for key in keys { composition.insertRomaji(key) }
+        #expect(composition.kana == kana)
+        #expect(composition.pending == pending)
+        #expect(composition.conversionReading == kana + pending)
+    }
+
+    @Test("R-05: 打ちかけを日本語で見せる表でも，Backspace は最後のキーを打つ前に戻す")
+    func japanesePendingBackspace() {
+        var composition = Composition(table: RomajiTable(rows: Self.japanesePendingRows))
+        for key in "aky" { composition.insertRomaji(key) }
+        composition.deleteBackward()
+        #expect(composition.kana + composition.pending == "あか行")
+        composition.deleteBackward()
+        #expect(composition.kana + composition.pending == "あ")
+        for key in "ka" { composition.insertRomaji(key) }
+        #expect(composition.conversionReading == "あか")
+    }
+
     @Test("R-15: 「次の入力」ができる前に保存した綴りを読める．無い綴りはこれまでと同じ形で書く")
     func codable() throws {
         let old = try JSONDecoder().decode([RomajiRule].self, from: Data(#"[{"kana":"ゐ","keys":"wyi"}]"#.utf8))
