@@ -204,12 +204,16 @@ public struct WireKeyInput: Sendable, Equatable, Codable {
     public var modifiers: WireModifiers
     public var keyLabel: String?
     public var isKeypad: Bool
+    public var pressedAt: UInt32?
+    public var isRepeat: Bool?
 
-    public init(key: WireKey, modifiers: WireModifiers, keyLabel: String? = nil, isKeypad: Bool) {
+    public init(key: WireKey, modifiers: WireModifiers, keyLabel: String? = nil, isKeypad: Bool, pressedAt: UInt32? = nil, isRepeat: Bool? = nil) {
         self.key = key
         self.modifiers = modifiers
         self.keyLabel = keyLabel
         self.isKeypad = isKeypad
+        self.pressedAt = pressedAt
+        self.isRepeat = isRepeat
     }
 }
 
@@ -302,8 +306,9 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
     public var canRequestWordRegistration: Bool?
     public var target: WireTargetInfo?
     public var isPrivate: Bool?
+    public var appDrawsCandidates: Bool?
 
-    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil) {
+    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil, appDrawsCandidates: Bool? = nil) {
         self.applicationId = applicationId
         self.isSecure = isSecure
         self.precedingText = precedingText
@@ -313,6 +318,7 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
         self.canRequestWordRegistration = canRequestWordRegistration
         self.target = target
         self.isPrivate = isPrivate
+        self.appDrawsCandidates = appDrawsCandidates
     }
 }
 
@@ -329,8 +335,10 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var precedingTextLength: UInt32?
     public var keyboardLayout: String?
     public var directAfterKeys: [WireKeyChord]?
+    public var wantsKeyReleases: Bool?
+    public var candidates: WireAppCandidates?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, wantsKeyReleases: Bool? = nil, candidates: WireAppCandidates? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
@@ -338,11 +346,28 @@ public struct WireSessionState: Sendable, Equatable, Codable {
         self.precedingTextLength = precedingTextLength
         self.keyboardLayout = keyboardLayout
         self.directAfterKeys = directAfterKeys
+        self.wantsKeyReleases = wantsKeyReleases
+        self.candidates = candidates
     }
 }
 
 extension WireSessionState: CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String { "WireSessionState" }
+    public var debugDescription: String { description }
+}
+
+public struct WireAppCandidates: Sendable, Equatable, Codable {
+    public var texts: [String]
+    public var selected: UInt32?
+
+    public init(texts: [String], selected: UInt32? = nil) {
+        self.texts = texts
+        self.selected = selected
+    }
+}
+
+extension WireAppCandidates: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireAppCandidates" }
     public var debugDescription: String { description }
 }
 
@@ -864,11 +889,44 @@ public enum WireFileFailure: String, Sendable, Equatable, Codable, CaseIterable 
     case tooMany
     case unknownDictionary
     case writeFailed
+    case notVocabulary
     case busy
 }
 
 extension WireFileFailure: CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String { "WireFileFailure.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
+public enum WireExtraVocabularyState: String, Sendable, Equatable, Codable, CaseIterable {
+    case notInstalled
+    case inUse
+    case startsNextTime
+    case endsNextTime
+    case rejected
+}
+
+extension WireExtraVocabularyState: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireExtraVocabularyState.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
+public struct WireExtraVocabularyInfo: Sendable, Equatable, Codable {
+    public var state: WireExtraVocabularyState
+    public var version: String
+    public var fileName: String
+    public var wordCount: UInt32
+
+    public init(state: WireExtraVocabularyState, version: String, fileName: String, wordCount: UInt32) {
+        self.state = state
+        self.version = version
+        self.fileName = fileName
+        self.wordCount = wordCount
+    }
+}
+
+extension WireExtraVocabularyInfo: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireExtraVocabularyInfo" }
     public var debugDescription: String { description }
 }
 
@@ -1099,6 +1157,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case setMode(session: UInt32, mode: WireInputMode)
     case activate(session: UInt32, context: WireFieldContext)
     case deactivate(session: UInt32)
+    case keyReleased(session: UInt32, input: WireKeyInput, context: WireFieldContext)
     case wake(session: UInt32, context: WireFieldContext)
     case openHandwriting(session: UInt32, context: WireFieldContext)
     case openPalette(session: UInt32, context: WireFieldContext)
@@ -1119,6 +1178,9 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case removeLinkedDictionary(id: String)
     case setLinkedDictionaryEnabled(id: String, enabled: Bool)
     case reloadLinkedDictionaries
+    case readExtraVocabulary
+    case installExtraVocabulary(path: String)
+    case removeExtraVocabulary
     case importDictionary(path: String, replacing: String?)
     case removeDictionary(id: String)
     case importAssociationDictionary(path: String, replacing: String?)
@@ -1185,6 +1247,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .activate(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
         case "deactivate":
             self = try .deactivate(session: container.decode(UInt32.self, forKey: .session))
+        case "keyReleased":
+            self = try .keyReleased(session: container.decode(UInt32.self, forKey: .session), input: container.decode(WireKeyInput.self, forKey: .input), context: container.decode(WireFieldContext.self, forKey: .context))
         case "wake":
             self = try .wake(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
         case "openHandwriting":
@@ -1225,6 +1289,12 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .setLinkedDictionaryEnabled(id: container.decode(String.self, forKey: .id), enabled: container.decode(Bool.self, forKey: .enabled))
         case "reloadLinkedDictionaries":
             self = .reloadLinkedDictionaries
+        case "readExtraVocabulary":
+            self = .readExtraVocabulary
+        case "installExtraVocabulary":
+            self = try .installExtraVocabulary(path: container.decode(String.self, forKey: .path))
+        case "removeExtraVocabulary":
+            self = .removeExtraVocabulary
         case "importDictionary":
             self = try .importDictionary(path: container.decode(String.self, forKey: .path), replacing: container.decodeIfPresent(String.self, forKey: .replacing))
         case "removeDictionary":
@@ -1342,6 +1412,11 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case .deactivate(let session):
             try container.encode("deactivate", forKey: .type)
             try container.encode(session, forKey: .session)
+        case .keyReleased(let session, let input, let context):
+            try container.encode("keyReleased", forKey: .type)
+            try container.encode(session, forKey: .session)
+            try container.encode(input, forKey: .input)
+            try container.encode(context, forKey: .context)
         case .wake(let session, let context):
             try container.encode("wake", forKey: .type)
             try container.encode(session, forKey: .session)
@@ -1407,6 +1482,13 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode(enabled, forKey: .enabled)
         case .reloadLinkedDictionaries:
             try container.encode("reloadLinkedDictionaries", forKey: .type)
+        case .readExtraVocabulary:
+            try container.encode("readExtraVocabulary", forKey: .type)
+        case .installExtraVocabulary(let path):
+            try container.encode("installExtraVocabulary", forKey: .type)
+            try container.encode(path, forKey: .path)
+        case .removeExtraVocabulary:
+            try container.encode("removeExtraVocabulary", forKey: .type)
         case .importDictionary(let path, let replacing):
             try container.encode("importDictionary", forKey: .type)
             try container.encode(path, forKey: .path)
@@ -1556,6 +1638,7 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .setMode: "WireRequestBody.setMode"
         case .activate: "WireRequestBody.activate"
         case .deactivate: "WireRequestBody.deactivate"
+        case .keyReleased: "WireRequestBody.keyReleased"
         case .wake: "WireRequestBody.wake"
         case .openHandwriting: "WireRequestBody.openHandwriting"
         case .openPalette: "WireRequestBody.openPalette"
@@ -1576,6 +1659,9 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .removeLinkedDictionary: "WireRequestBody.removeLinkedDictionary"
         case .setLinkedDictionaryEnabled: "WireRequestBody.setLinkedDictionaryEnabled"
         case .reloadLinkedDictionaries: "WireRequestBody.reloadLinkedDictionaries"
+        case .readExtraVocabulary: "WireRequestBody.readExtraVocabulary"
+        case .installExtraVocabulary: "WireRequestBody.installExtraVocabulary"
+        case .removeExtraVocabulary: "WireRequestBody.removeExtraVocabulary"
         case .importDictionary: "WireRequestBody.importDictionary"
         case .removeDictionary: "WireRequestBody.removeDictionary"
         case .importAssociationDictionary: "WireRequestBody.importAssociationDictionary"
@@ -1647,6 +1733,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case targets(targets: [WireTargetEntry])
     case linkedDictionaries(dictionaries: [WireLinkedDictionaryInfo], limit: UInt32)
     case linkedDictionaryFailed(reason: WireLinkedDictionaryEditFailure)
+    case extraVocabulary(info: WireExtraVocabularyInfo)
     case dictionaryImported(dictionary: WireImportedDictionaryInfo)
     case associationImported(dictionary: WireAssociationDictionaryInfo)
     case importPreview(preview: WireImportPreview)
@@ -1668,7 +1755,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case wordRegistration(word: String?, reading: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, dictionary, preview, added, skipped, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
+        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1693,6 +1780,8 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
             self = try .linkedDictionaries(dictionaries: container.decode([WireLinkedDictionaryInfo].self, forKey: .dictionaries), limit: container.decode(UInt32.self, forKey: .limit))
         case "linkedDictionaryFailed":
             self = try .linkedDictionaryFailed(reason: container.decode(WireLinkedDictionaryEditFailure.self, forKey: .reason))
+        case "extraVocabulary":
+            self = try .extraVocabulary(info: container.decode(WireExtraVocabularyInfo.self, forKey: .info))
         case "dictionaryImported":
             self = try .dictionaryImported(dictionary: container.decode(WireImportedDictionaryInfo.self, forKey: .dictionary))
         case "associationImported":
@@ -1769,6 +1858,9 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
         case .linkedDictionaryFailed(let reason):
             try container.encode("linkedDictionaryFailed", forKey: .type)
             try container.encode(reason, forKey: .reason)
+        case .extraVocabulary(let info):
+            try container.encode("extraVocabulary", forKey: .type)
+            try container.encode(info, forKey: .info)
         case .dictionaryImported(let dictionary):
             try container.encode("dictionaryImported", forKey: .type)
             try container.encode(dictionary, forKey: .dictionary)
@@ -1847,6 +1939,7 @@ extension WireResponseBody: CustomStringConvertible, CustomDebugStringConvertibl
         case .targets: "WireResponseBody.targets"
         case .linkedDictionaries: "WireResponseBody.linkedDictionaries"
         case .linkedDictionaryFailed: "WireResponseBody.linkedDictionaryFailed"
+        case .extraVocabulary: "WireResponseBody.extraVocabulary"
         case .dictionaryImported: "WireResponseBody.dictionaryImported"
         case .associationImported: "WireResponseBody.associationImported"
         case .importPreview: "WireResponseBody.importPreview"

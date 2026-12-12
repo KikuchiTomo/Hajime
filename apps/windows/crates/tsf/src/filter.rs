@@ -33,6 +33,11 @@ pub fn returns_to_direct(state: Option<&SessionState>, input: &KeyInput) -> bool
             .any(|key| normalized(&key.key, &key.modifiers) == chord)
 }
 
+/// キーを離したことも，エンジンに知らせるか
+pub fn wants_release(state: Option<&SessionState>) -> bool {
+    state.is_some_and(|state| state.wants_key_releases == Some(true))
+}
+
 /// TSF に「予約したキー」(PreserveKey)として登録するキー．Alt の付いたキー(Ctrl+Alt+E など)は，Windows 11 のメモ帳などの
 /// XAML の入力欄では AltGr の文字入力として扱われ，キーのシンク(OnTestKeyDown・OnKeyDown)を通らないので，予約して受け取る．
 /// 組み立て中はエンジンが表のキーを返さない(すべてのキーを受け取る)ので None を返し，前の登録をそのまま使う
@@ -133,6 +138,8 @@ mod tests {
             modifiers,
             key_label: None,
             is_keypad: false,
+            pressed_at: None,
+            is_repeat: None,
         }
     }
 
@@ -145,6 +152,8 @@ mod tests {
             preceding_text_length: None,
             keyboard_layout: None,
             direct_after_keys: None,
+            wants_key_releases: None,
+            candidates: None,
         }
     }
 
@@ -340,6 +349,15 @@ mod tests {
         // 組み立て中の Enter は確定なので，受け取って英数に戻さない
         idle.is_composing = true;
         assert!(!returns_to_direct(Some(&idle), &input(Key::Enter, plain())));
+    }
+
+    #[test]
+    fn 離したことは_エンジンが頼んだときだけ知らせる() {
+        let mut pending = state(InputMode::Japanese, true, vec![]);
+        assert!(!wants_release(None));
+        assert!(!wants_release(Some(&pending)));
+        pending.wants_key_releases = Some(true);
+        assert!(wants_release(Some(&pending)));
     }
 
     #[test]

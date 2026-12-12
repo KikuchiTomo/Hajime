@@ -34,7 +34,8 @@ extension KeyEvent {
         if wire.modifiers.shift { modifiers.insert(.shift) }
         if wire.modifiers.control { modifiers.insert(.control) }
         if wire.modifiers.alt { modifiers.insert(.option) }
-        self.init(key, modifiers: modifiers, keyLabel: wire.keyLabel, isKeypad: wire.isKeypad)
+        self.init(key, modifiers: modifiers, keyLabel: wire.keyLabel, isKeypad: wire.isKeypad,
+                  pressedAt: wire.pressedAt, isRepeat: wire.isRepeat ?? false)
     }
 }
 
@@ -70,6 +71,41 @@ extension WireTargetEntry {
                   target: WireTargetInfo(windowClass: record.windowClass, hasContext: record.hasContext, keyboardDisabled: record.keyboardDisabled,
                                          emptyContext: record.emptyContext, dynamicFlags: record.dynamicFlags, staticFlags: record.staticFlags,
                                          activeFlags: record.activeFlags))
+    }
+}
+
+extension WireTargetInfo {
+    /// アプリが候補を自分で描くと宣言してスレッドを有効にしたか(TF_TMF_UIELEMENTENABLEDONLY)
+    public var drawsCandidates: Bool { (activeFlags ?? 0) & Self.uiElementEnabledOnly != 0 }
+    private static let uiElementEnabledOnly: UInt32 = 4
+}
+
+extension WireUiCommand {
+    /// パレットのウィンドウへの指示か
+    var isForPalette: Bool {
+        switch self {
+        case .showPalette, .hidePalette: true
+        default: false
+        }
+    }
+
+    /// 候補のウィンドウへの指示から，アプリに描いてもらう候補の文字を作る．候補に関わらない指示では変えない．
+    /// 分岐図は，選んでいる文節の候補(語の候補のあとに，カタカナなどの種類)にする(Linux の Fcitx 5 の候補の一覧と同じ)
+    func updateAppCandidates(_ candidates: inout WireAppCandidates?) {
+        switch self {
+        case .showCandidates(let list, _):
+            candidates = WireAppCandidates(texts: list.entries.map(\.text), selected: list.selectedEntry)
+        case .showBranchMap(let map, _):
+            candidates = map.columns.first(where: \.isFocused).map { column in
+                WireAppCandidates(texts: column.alternatives + column.variants,
+                                  selected: column.selectedVariant.map { UInt32(column.alternatives.count) + $0 } ?? column.selectedAlternative)
+            }
+        case .hide:
+            candidates = nil
+        default:
+            break
+        }
+        if candidates?.texts.isEmpty == true { candidates = nil }
     }
 }
 
@@ -161,9 +197,13 @@ extension WireSessionState {
     /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする．
     /// returnsToDirect は，日本語のモードで入力していないときの Enter と Esc のあとで英数に戻すか(ゲーム)．DLL はキーをアプリに渡し，
     /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
+    /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
+    /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか．
+    /// candidates は，候補を自分で描くアプリに渡す候補の文字
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
-                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false) {
+                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false, candidates: WireAppCandidates? = nil) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -176,6 +216,12 @@ extension WireSessionState {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
+            if !passesKeysThrough, mode == .japanese {
+                for key in thumbKeys {
+                    guard let chord = KeyStroke(KeyEvent(key)).flatMap(WireKeyChord.init), !chords.contains(chord) else { continue }
+                    chords.append(chord)
+                }
+            }
             if !passesKeysThrough {
                 chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
             }
@@ -184,7 +230,9 @@ extension WireSessionState {
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
-                  directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil)
+                  directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
+                  wantsKeyReleases: wantsKeyReleases ? true : nil,
+                  candidates: candidates)
     }
 
     private static let directAfterKeys = [WireKey.enter, .escape].map { WireKeyChord(key: $0, modifiers: WireModifiers(shift: false, control: false, alt: false)) }
@@ -192,7 +240,7 @@ extension WireSessionState {
     /// DLL が英字を打つときに使う配列(設定の「キー配列」)．macOS と同じく，ローマ字入力と英字入力のときだけ使う．
     /// OS の配列のままなら nil
     public static func keyboardLayout(for settings: Settings) -> String? {
-        guard settings.keyboardLayout != .system, settings.inputStyle != .kana else { return nil }
+        guard settings.keyboardLayout != .system, !settings.inputStyle.typesKana else { return nil }
         return settings.keyboardLayout.rawValue
     }
 }

@@ -8,6 +8,7 @@ use super::launch;
 use super::phonetic;
 use super::preserved::{self, Preserved};
 use super::timer;
+use super::ui_element::UiElement;
 use crate::filter;
 use crate::key::{self, RawKey};
 use crate::plan::{CompositionPlan, PanelAnchor};
@@ -112,6 +113,8 @@ struct Inner {
     preserved_echo: Option<(u16, Instant)>,
     /// 入力していないときに予約する表のキー(エンジンは組み立て中に表のキーを返さないので，組み立て中はこれを使う)
     idle_chords: Vec<KeyChord>,
+    /// 組み立て中に，候補をアプリに描いてもらうかを尋ねた結果と，渡している候補(ui_element)
+    ui_element: Option<UiElement>,
     /// アプリに渡したキーのあとで英数のモードに戻すか(ゲームの Enter と Esc)．時計が鳴ったときに戻す
     returns_to_direct: bool,
     /// 入力先が組み立てを断ったか．断られたら，注目が動くまでキーをアプリに渡す
@@ -132,6 +135,10 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
                 if let Ok(source) = compartment.cast::<ITfSource>() {
                     let _ = unsafe { source.UnadviseSink(cookie) };
                 }
+            }
+            let element = self.inner.borrow_mut().ui_element.take();
+            if let Some(element) = element {
+                element.end();
             }
             let (thread_mgr, client_id, cookie, focus_cookie, engine, session, mode_item) = {
                 let mut inner = self.inner.borrow_mut();
@@ -337,8 +344,16 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         })
     }
 
-    fn OnTestKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
-        Ok(self.holds_alt(wparam).into())
+    fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard(|| {
+            if self.holds_alt(wparam) {
+                return Ok(true.into());
+            }
+            // 受け取ると答えたときだけ OnKeyUp が呼ばれる．押したときに受け取ったキーなので，アプリには渡さなくてよい
+            let wanted =
+                key_target(&pic).is_some() && self.wanted_release(wparam, lparam).is_some();
+            Ok(wanted.into())
+        })
     }
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
@@ -360,8 +375,30 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         })
     }
 
-    fn OnKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
-        Ok(self.holds_alt(wparam).into())
+    fn OnKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard(|| {
+            if self.holds_alt(wparam) {
+                return Ok(true.into());
+            }
+            let Some(context) = key_target(&pic) else {
+                return Ok(false.into());
+            };
+            let Some(input) = self.wanted_release(wparam, lparam) else {
+                return Ok(false.into());
+            };
+            let (engine, session) = {
+                let inner = self.inner.borrow();
+                (inner.engine.clone(), inner.session)
+            };
+            self.send_edit(context, engine, session, |session, context| {
+                RequestBody::KeyReleased {
+                    session,
+                    input,
+                    context,
+                }
+            });
+            Ok(true.into())
+        })
     }
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
@@ -389,6 +426,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 modifiers: chord.modifiers,
                 key_label: None,
                 is_keypad: false,
+                pressed_at: None,
+                is_repeat: None,
             };
             let eaten = self.send_key(context, input)?;
             if eaten.as_bool() {
@@ -410,6 +449,7 @@ impl TextService_Impl {
             }
             // 前のキーの返事が遅れていたら，少し待って送った順に反映してから，このキーを送る
             self.apply_late(context, RESPONSE_TIMEOUT);
+            self.begin_ui_element();
             let field = self.field_context(context);
             if field.is_secure && !self.is_busy() {
                 return Ok(false.into());
@@ -465,9 +505,39 @@ impl TextService_Impl {
         !inner.late.is_empty() || inner.state.as_ref().is_some_and(|state| state.is_composing)
     }
 
+    /// 組み立てを始めるかもしれないキーを送る前に，候補のウィンドウを出してよいかをアプリに尋ねる(組み立てにつき 1 回)．
+    /// アプリの処理が中で動くので，inner を借りたまま呼ばない
+    fn begin_ui_element(&self) {
+        let thread_mgr = {
+            let inner = self.inner.borrow();
+            if inner.ui_element.is_some() {
+                return;
+            }
+            inner.thread_mgr.clone()
+        };
+        let element = thread_mgr.as_ref().and_then(UiElement::begin);
+        self.inner.borrow_mut().ui_element = element;
+    }
+
+    /// 候補をアプリに描いてもらっているなら，今の候補を渡す．組み立てが終わっていたら，アプリに終わりを知らせる
+    fn update_ui_element(&self, state: &SessionState) {
+        let Some(element) = self.inner.borrow_mut().ui_element.take() else {
+            return;
+        };
+        if element.app_draws() {
+            element.update(state.candidates.as_ref());
+        }
+        if state.is_composing {
+            self.inner.borrow_mut().ui_element = Some(element);
+        } else {
+            element.end();
+        }
+    }
+
     /// エンジンの返した状態を覚え，Alt の付いたキーを予約し直す．入力していないときは表のキー，
     /// 組み立て中はそれに Alt+英字・数字・記号・矢印を足す(filter::composing_chords)
     fn set_state(&self, state: SessionState) {
+        self.update_ui_element(&state);
         let (thread_mgr, client_id, chords) = {
             let mut inner = self.inner.borrow_mut();
             if let Some(idle) = filter::preserved_chords(&state) {
@@ -499,6 +569,22 @@ impl TextService_Impl {
                 .state
                 .as_ref()
                 .is_some_and(|state| state.is_composing)
+    }
+
+    /// 離したことをエンジンに知らせるキー(親指シフト入力で，決まっていない打鍵があるあいだだけ)．
+    /// 返事が遅れているあいだは，状態が古く，送っても順が変わるので知らせない(判定時間が過ぎたときに決まる)
+    fn wanted_release(&self, wparam: WPARAM, lparam: LPARAM) -> Option<ipc::KeyInput> {
+        {
+            let inner = self.inner.borrow();
+            if !inner.late.is_empty() || !filter::wants_release(inner.state.as_ref()) {
+                return None;
+            }
+        }
+        let raw: RawKey = keyboard::read(wparam, lparam)?;
+        if key::is_modifier_only(raw.vk) {
+            return None;
+        }
+        key::translate(&raw)
     }
 
     /// この打鍵は，予約したキーでもう受け取ったものか(take なら覚えを消す)
@@ -587,10 +673,17 @@ impl TextService_Impl {
     }
 
     fn forget_session(&self) {
-        let mut inner = self.inner.borrow_mut();
-        inner.session = None;
-        inner.state = None;
-        inner.last_open_attempt = None;
+        let element = {
+            let mut inner = self.inner.borrow_mut();
+            inner.session = None;
+            inner.state = None;
+            inner.last_open_attempt = None;
+            inner.ui_element.take()
+        };
+        // アプリに描いてもらっていた候補を消す
+        if let Some(element) = element {
+            element.end();
+        }
     }
 
     fn ensure_session(&self) {
@@ -674,6 +767,7 @@ impl TextService_Impl {
                 can_request_word_registration: Some(true),
                 target: Some(info),
                 is_private: Some(privacy == Privacy::Private),
+                app_draws_candidates: None,
             }
         };
         let pending = engine.send(RequestBody::Activate { session, context });
@@ -712,6 +806,12 @@ impl TextService_Impl {
             )
         };
         // 組み立てている途中は前の位置を使うので，入力位置の画面の上の位置は尋ねない(キーごとにアプリに配置を尋ねない)
+        let app_draws_candidates = self
+            .inner
+            .borrow()
+            .ui_element
+            .as_ref()
+            .is_some_and(UiElement::app_draws);
         let mut field = read_field(context, client_id, wanted.unwrap_or(0), !composing);
         // 何も選んでいない入力位置の画面の位置を返さない欄(WinForms の TextBox など)では，システムのキャレットの位置を使う
         // (使わないと前の欄やほかのアプリの位置が残り，パレットやモード表示がそこに出る)
@@ -741,6 +841,7 @@ impl TextService_Impl {
             can_request_word_registration: Some(true),
             target: None,
             is_private: Some(field.privacy == Privacy::Private),
+            app_draws_candidates: Some(app_draws_candidates),
         }
     }
 

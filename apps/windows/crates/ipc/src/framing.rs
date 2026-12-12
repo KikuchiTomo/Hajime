@@ -84,6 +84,8 @@ mod tests {
                     },
                     key_label: Some("k".into()),
                     is_keypad: false,
+                    pressed_at: None,
+                    is_repeat: None,
                 },
                 context: FieldContext {
                     application_id: Some("notepad.exe".into()),
@@ -100,6 +102,7 @@ mod tests {
                     can_request_word_registration: None,
                     target: None,
                     is_private: None,
+                    app_draws_candidates: None,
                 },
             },
         }

@@ -139,6 +139,14 @@
         {
           "name": "isKeypad",
           "type": "bool"
+        },
+        {
+          "name": "pressedAt",
+          "type": "u32?"
+        },
+        {
+          "name": "isRepeat",
+          "type": "bool?"
         }
       ]
     },
@@ -265,6 +273,10 @@
         {
           "name": "isPrivate",
           "type": "bool?"
+        },
+        {
+          "name": "appDrawsCandidates",
+          "type": "bool?"
         }
       ]
     },
@@ -299,6 +311,28 @@
         {
           "name": "directAfterKeys",
           "type": "[KeyChord]?"
+        },
+        {
+          "name": "wantsKeyReleases",
+          "type": "bool?"
+        },
+        {
+          "name": "candidates",
+          "type": "AppCandidates?"
+        }
+      ]
+    },
+    {
+      "name": "AppCandidates",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "texts",
+          "type": "[string]"
+        },
+        {
+          "name": "selected",
+          "type": "u32?"
         }
       ]
     },
@@ -794,7 +828,41 @@
         "tooMany",
         "unknownDictionary",
         "writeFailed",
+        "notVocabulary",
         "busy"
+      ]
+    },
+    {
+      "name": "ExtraVocabularyState",
+      "kind": "enum",
+      "cases": [
+        "notInstalled",
+        "inUse",
+        "startsNextTime",
+        "endsNextTime",
+        "rejected"
+      ]
+    },
+    {
+      "name": "ExtraVocabularyInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "state",
+          "type": "ExtraVocabularyState"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "fileName",
+          "type": "string"
+        },
+        {
+          "name": "wordCount",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -1104,6 +1172,23 @@
           ]
         },
         {
+          "name": "keyReleased",
+          "fields": [
+            {
+              "name": "session",
+              "type": "u32"
+            },
+            {
+              "name": "input",
+              "type": "KeyInput"
+            },
+            {
+              "name": "context",
+              "type": "FieldContext"
+            }
+          ]
+        },
+        {
           "name": "wake",
           "fields": [
             {
@@ -1290,6 +1375,21 @@
         },
         {
           "name": "reloadLinkedDictionaries"
+        },
+        {
+          "name": "readExtraVocabulary"
+        },
+        {
+          "name": "installExtraVocabulary",
+          "fields": [
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "removeExtraVocabulary"
         },
         {
           "name": "importDictionary",
@@ -1801,6 +1901,15 @@
             {
               "name": "reason",
               "type": "LinkedDictionaryEditFailure"
+            }
+          ]
+        },
+        {
+          "name": "extraVocabulary",
+          "fields": [
+            {
+              "name": "info",
+              "type": "ExtraVocabularyInfo"
             }
           ]
         },

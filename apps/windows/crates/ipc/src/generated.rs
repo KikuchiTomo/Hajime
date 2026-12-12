@@ -114,6 +114,12 @@ pub struct KeyInput {
     pub key_label: Option<String>,
     #[serde(rename = "isKeypad")]
     pub is_keypad: bool,
+    #[serde(rename = "pressedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed_at: Option<u32>,
+    #[serde(rename = "isRepeat")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_repeat: Option<bool>,
 }
 
 impl fmt::Debug for KeyInput {
@@ -123,6 +129,8 @@ impl fmt::Debug for KeyInput {
             .field("modifiers", &self.modifiers)
             .field("keyLabel", &REDACTED)
             .field("isKeypad", &self.is_keypad)
+            .field("pressedAt", &self.pressed_at)
+            .field("isRepeat", &self.is_repeat)
             .finish()
     }
 }
@@ -240,6 +248,9 @@ pub struct FieldContext {
     #[serde(rename = "isPrivate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_private: Option<bool>,
+    #[serde(rename = "appDrawsCandidates")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_draws_candidates: Option<bool>,
 }
 
 impl fmt::Debug for FieldContext {
@@ -254,6 +265,7 @@ impl fmt::Debug for FieldContext {
             .field("canRequestWordRegistration", &self.can_request_word_registration)
             .field("target", &self.target)
             .field("isPrivate", &self.is_private)
+            .field("appDrawsCandidates", &self.app_draws_candidates)
             .finish()
     }
 }
@@ -277,6 +289,11 @@ pub struct SessionState {
     #[serde(rename = "directAfterKeys")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_after_keys: Option<Vec<KeyChord>>,
+    #[serde(rename = "wantsKeyReleases")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wants_key_releases: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidates: Option<AppCandidates>,
 }
 
 impl fmt::Debug for SessionState {
@@ -289,6 +306,24 @@ impl fmt::Debug for SessionState {
             .field("precedingTextLength", &self.preceding_text_length)
             .field("keyboardLayout", &REDACTED)
             .field("directAfterKeys", &self.direct_after_keys)
+            .field("wantsKeyReleases", &self.wants_key_releases)
+            .field("candidates", &self.candidates)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct AppCandidates {
+    pub texts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<u32>,
+}
+
+impl fmt::Debug for AppCandidates {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppCandidates")
+            .field("texts", &REDACTED)
+            .field("selected", &self.selected)
             .finish()
     }
 }
@@ -748,7 +783,39 @@ pub enum FileFailure {
     TooMany,
     UnknownDictionary,
     WriteFailed,
+    NotVocabulary,
     Busy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExtraVocabularyState {
+    NotInstalled,
+    InUse,
+    StartsNextTime,
+    EndsNextTime,
+    Rejected,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtraVocabularyInfo {
+    pub state: ExtraVocabularyState,
+    pub version: String,
+    #[serde(rename = "fileName")]
+    pub file_name: String,
+    #[serde(rename = "wordCount")]
+    pub word_count: u32,
+}
+
+impl fmt::Debug for ExtraVocabularyInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ExtraVocabularyInfo")
+            .field("state", &self.state)
+            .field("version", &REDACTED)
+            .field("fileName", &REDACTED)
+            .field("wordCount", &self.word_count)
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -991,6 +1058,11 @@ pub enum RequestBody {
     Deactivate {
         session: u32,
     },
+    KeyReleased {
+        session: u32,
+        input: KeyInput,
+        context: FieldContext,
+    },
     Wake {
         session: u32,
         context: FieldContext,
@@ -1053,6 +1125,11 @@ pub enum RequestBody {
         enabled: bool,
     },
     ReloadLinkedDictionaries,
+    ReadExtraVocabulary,
+    InstallExtraVocabulary {
+        path: String,
+    },
+    RemoveExtraVocabulary,
     ImportDictionary {
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1227,6 +1304,12 @@ impl fmt::Debug for RequestBody {
                 .debug_struct("Deactivate")
                 .field("session", session)
                 .finish(),
+            Self::KeyReleased { session, input, context, .. } => f
+                .debug_struct("KeyReleased")
+                .field("session", session)
+                .field("input", input)
+                .field("context", context)
+                .finish(),
             Self::Wake { session, context, .. } => f
                 .debug_struct("Wake")
                 .field("session", session)
@@ -1300,6 +1383,12 @@ impl fmt::Debug for RequestBody {
                 .field("enabled", enabled)
                 .finish(),
             Self::ReloadLinkedDictionaries => f.write_str("ReloadLinkedDictionaries"),
+            Self::ReadExtraVocabulary => f.write_str("ReadExtraVocabulary"),
+            Self::InstallExtraVocabulary { .. } => f
+                .debug_struct("InstallExtraVocabulary")
+                .field("path", &REDACTED)
+                .finish(),
+            Self::RemoveExtraVocabulary => f.write_str("RemoveExtraVocabulary"),
             Self::ImportDictionary { .. } => f
                 .debug_struct("ImportDictionary")
                 .field("path", &REDACTED)
@@ -1515,6 +1604,9 @@ pub enum ResponseBody {
     LinkedDictionaryFailed {
         reason: LinkedDictionaryEditFailure,
     },
+    ExtraVocabulary {
+        info: ExtraVocabularyInfo,
+    },
     DictionaryImported {
         dictionary: ImportedDictionaryInfo,
     },
@@ -1622,6 +1714,10 @@ impl fmt::Debug for ResponseBody {
             Self::LinkedDictionaryFailed { reason, .. } => f
                 .debug_struct("LinkedDictionaryFailed")
                 .field("reason", reason)
+                .finish(),
+            Self::ExtraVocabulary { info, .. } => f
+                .debug_struct("ExtraVocabulary")
+                .field("info", info)
                 .finish(),
             Self::DictionaryImported { dictionary, .. } => f
                 .debug_struct("DictionaryImported")

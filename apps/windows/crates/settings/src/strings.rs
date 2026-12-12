@@ -90,6 +90,7 @@ pub mod settings {
     pub const SHOWS_EMOJI_NAMES: &str = "絵文字の名前を表示";
     pub const LATEX_CONVERSION: &str = "LaTeX のコマンドに変換";
     pub const NUMBER_FORMS: &str = "数字の表記";
+    pub const VALUE_CONVERSION: &str = "単位・進数・色の値を変換";
     pub const NUMBER_FORM_CONVERSION: &str = "数字を丸数字などに変換";
     pub const NUMBER_FORM_GROUPED: &str = "3 桁区切り";
     pub const NUMBER_FORM_CIRCLED: &str = "丸数字";
@@ -97,6 +98,8 @@ pub mod settings {
     pub const NUMBER_FORM_KANJI: &str = "漢数字";
     pub const NUMBER_FORM_ROMAN: &str = "ローマ数字";
     pub const LEARNING: &str = "学習";
+    pub const CONTEXT_LEARNING: &str = "文脈学習";
+    pub const CONTEXT_LEARNING_NOTE: &str = "直した変換を，前後の語が同じときに先に表示します";
     pub const ZENZAI_MODEL: &str = "Zenzai モデル";
     /// 併用を選んだときに出す，入力中と変換で使うモデル
     pub const ZENZAI_COMBINED_NOTE: &str = "入力中: 速さを優先 / 変換: 精度を優先";
@@ -148,6 +151,7 @@ pub mod settings {
     pub const ROMAJI_TABLE_STANDARD_NOTE: &str =
         "標準のテーブルに、下の一覧のルールを追加して使います";
     pub const ROMAJI_TABLE_AZIK_NOTE: &str = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません";
+    pub const ROMAJI_TABLE_TSUKI_NOTE: &str = "かなの配列「月配列 2-263 式」のテーブルに、下の一覧のルールを追加して使います。「d」か「k」のあとに打つと、シフト側のかなを入力します。英単語の自動判別と入力ミスの補正は働きません";
     pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です";
     pub const ROMAJI_TABLE_EMPTY: &str =
         "テーブルに行がありません。行を追加するまでは標準のテーブルを使います";
@@ -188,6 +192,8 @@ pub mod menu {
 pub mod choice {
     pub const INPUT_STYLE: &str = "入力方式";
     pub const KEYBOARD_LAYOUT: &str = "キー配列";
+    pub const THUMB_SHIFT_KEYS: &str = "親指キー";
+    pub const THUMB_SHIFT_WINDOW: &str = "同時打鍵の判定時間";
     pub const ENGLISH_INPUT_LIVE_CONVERSION: &str = "英字入力のライブ変換";
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
     pub const ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE: (&str, &str) = ("kyouha", "今日は");
@@ -812,6 +818,11 @@ pub mod more {
         }
     }
 
+    /// 親指シフト入力の同時打鍵の判定時間の表示(macOS の UIStrings.Choice.milliseconds)
+    pub fn milliseconds(value: f64) -> String {
+        format!("{value} ミリ秒")
+    }
+
     /// 入力中の候補を表示しない件数の表示．0 はオフ(macOS の UIStrings.More.skipCount)
     pub fn skip_count(value: f64) -> String {
         if value == 0.0 {
@@ -921,6 +932,7 @@ pub mod keys {
         ("kanaStyle", "かな入力"),
         ("englishStyle", "英字入力"),
         ("englishAutoStyle", "英字入力(自動)"),
+        ("thumbShiftStyle", "親指シフト入力"),
         ("insertSpace", "空白を入力"),
         ("insertAlternateSpace", "逆の幅の空白を入力"),
         ("insertHalfwidthSpace", "半角空白を入力"),
@@ -1263,6 +1275,24 @@ pub mod linked {
     }
 }
 
+/// UIStrings.ExtraVocabulary(追加の語彙)
+pub mod vocabulary {
+    pub const TITLE: &str = "追加の語彙";
+    pub const NOT_INSTALLED: &str = "追加していません";
+    pub const IN_USE: &str = "使用中";
+    pub const STARTS_NEXT_TIME: &str = "追加しました。次に Hajime IME が起動したときから使います";
+    pub const ENDS_NEXT_TIME: &str = "次に Hajime IME が起動したときに削除します";
+    pub const REJECTED: &str =
+        "追加した語彙を確認できなかったため、付属の辞書を使っています。追加し直してください";
+    pub const INSTALLING: &str = "ファイルを確認しています…";
+    pub const ADD: &str = "ファイルから追加…";
+    pub const REMOVE: &str = "追加の語彙を削除";
+    pub const NOTE: &str = "地名、人名、作品名、会社名などの語を大幅に増やします。増えた語は、変換の候補に表示されます。配布しているファイル(hajime-dictionary-…-large.tar.gz)を選んでください。この操作では通信しません";
+    pub const NOT_VOCABULARY: &str = "このファイルは使えません。このバージョンの Hajime IME に対応する追加の語彙のファイルか確認してください";
+    pub const UNREADABLE: &str = "ファイルを読み込めません";
+    pub const WRITE_FAILED: &str = "追加できませんでした。ディスクの空き容量を確認してください";
+}
+
 /// UIStrings.Palette(絵文字と記号のパレット．R-26)
 pub mod palette {
     pub const PAGE: &str = "絵文字と記号";
@@ -1436,6 +1466,7 @@ pub mod sync {
         ("emojiCandidateCount", "絵文字の数"),
         ("showsEmojiNames", "絵文字の名前を表示"),
         ("latexConversion", "LaTeX のコマンドに変換"),
+        ("valueConversion", "単位・進数・色の値を変換"),
         ("numberFormConversion", "数字を丸数字などに変換"),
         ("numberFormGrouped", "3 桁区切り"),
         ("numberFormCircled", "丸数字"),
@@ -1443,6 +1474,7 @@ pub mod sync {
         ("numberFormKanji", "漢数字"),
         ("numberFormRoman", "ローマ数字"),
         ("learning", "学習"),
+        ("contextLearning", "文脈学習"),
         ("zenzaiModel", "Zenzai モデル"),
         ("candidateReranking", "Zenzai で候補を並べ替え"),
         ("jinenModel", "Jinen モデル"),
@@ -1472,6 +1504,8 @@ pub mod sync {
         ("showsAssociationHint", "連想の案内を表示"),
         ("recordsUsage", "入力の統計を記録"),
         ("keyboardLayout", "キー配列"),
+        ("thumbShiftKeys", "親指キー"),
+        ("thumbShiftWindow", "同時打鍵の判定時間"),
         ("keymap", "キー設定"),
         ("symbolRules", "記号"),
         ("userDictionary", "ユーザー辞書"),
@@ -1550,6 +1584,14 @@ pub mod windows {
     pub const LINKED_STATUS: &str = "状態";
     /// エンジンがリンクしたファイルを読んでいるあいだ，一覧の下に出す(macOS は同じプロセスで読むので輪を回すだけ)
     pub const LINKED_READING: &str = "ファイルを読み込んでいます…";
+    /// 追加の語彙のファイルを入れているあいだに，エンジンがほかのファイルを処理していた・待つ時間のうちに終わらなかったとき
+    /// (macOS は同じプロセスで行うので起きない)
+    pub const VOCABULARY_BUSY: &str =
+        "ほかのファイルを処理しています。しばらくしてからもう一度お試しください";
+    pub const VOCABULARY_SLOW: &str =
+        "ファイルの確認に時間がかかっています。しばらくしてから、このページを開き直してください";
+    /// 追加の語彙のファイルを選ぶウィンドウの種類の名前
+    pub const VOCABULARY_FILES: &str = "追加の語彙";
     /// エンジンがほかのリンクしたファイルを読んでいて，頼みを受けられなかったとき
     pub const LINKED_BUSY: &str =
         "ファイルの読み込みに時間がかかっています。しばらくしてからもう一度お試しください";
@@ -1835,7 +1877,7 @@ pub mod limited {
     /// UIStrings.Settings.invalidRomajiRow(「次の入力」のある行とカスタムのテーブルの行)
     pub fn invalid_romaji_row(limits: &Limits) -> String {
         format!(
-            "入力と次の入力は英小文字・数字・記号で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
+            "入力と次の入力は空白と英大文字を除く文字で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
             limits.romaji_input_length, limits.romaji_next_length, limits.romaji_output_length
         )
     }

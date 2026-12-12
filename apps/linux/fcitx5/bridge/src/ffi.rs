@@ -6,7 +6,7 @@
 #![allow(unsafe_code)]
 
 use crate::popup::{Appearance, Rendered};
-use crate::{Bridge, Display};
+use crate::{Bridge, Display, KeyPress};
 use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextStyle};
 use std::ffi::{c_char, c_int, CStr};
 use std::os::fd::AsRawFd;
@@ -136,6 +136,7 @@ unsafe fn context(context: *const HajimeContext) -> FieldContext {
             .filter(|id| !id.is_empty()),
         is_secure: context.is_some_and(|context| context.secure != 0),
         is_private: Some(context.is_some_and(|context| context.is_private != 0)),
+        app_draws_candidates: None,
         // SAFETY: 呼ぶ側の約束どおり
         preceding_text: context.and_then(|context| unsafe { string(context.preceding_text) }),
         // SAFETY: 呼ぶ側の約束どおり
@@ -222,6 +223,7 @@ pub unsafe extern "C" fn hajime_bridge_key(
     modifiers: u32,
     keypad: c_int,
     scan: u32,
+    time: u32,
     field: *const HajimeContext,
 ) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -243,7 +245,41 @@ pub unsafe extern "C" fn hajime_bridge_key(
         key,
         modifiers,
         keypad != 0,
-        u16::try_from(scan).ok().filter(|scan| *scan != 0),
+        key_press(scan, time),
+        field,
+    ))
+}
+
+/// キーの位置と時刻．どちらも 0 なら分からない
+fn key_press(scan: u32, time: u32) -> KeyPress {
+    KeyPress {
+        scan: u16::try_from(scan).ok().filter(|scan| *scan != 0),
+        time: Some(time).filter(|time| *time != 0),
+    }
+}
+
+/// # Safety
+/// bridge は生きている橋渡し．text は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_key_released(
+    bridge: *mut Bridge,
+    display: u32,
+    kind: u32,
+    text: *const c_char,
+    scan: u32,
+    time: u32,
+    field: *const HajimeContext,
+) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    let (Some(bridge), text) = (unsafe { self::bridge(bridge) }, unsafe { string(text) }) else {
+        return 0;
+    };
+    // SAFETY: 呼ぶ側の約束どおり
+    let field = unsafe { context(field) };
+    c_int::from(bridge.key_released(
+        self::display(display),
+        key(kind, text, 0),
+        key_press(scan, time),
         field,
     ))
 }

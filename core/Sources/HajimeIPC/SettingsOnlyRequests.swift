@@ -7,7 +7,7 @@ extension WireRequestBody {
     /// 要求を足したら，どちらに当たるかをここで決める(default を書かない)
     var isForSettingsApp: Bool {
         switch self {
-        case .hello, .openSession, .openClientSession, .closeSession, .key, .setMode, .activate, .deactivate, .wake, .openHandwriting, .openPalette,
+        case .hello, .openSession, .openClientSession, .closeSession, .key, .keyReleased, .setMode, .activate, .deactivate, .wake, .openHandwriting, .openPalette,
              .reconvert, .caret, .readSettings, .menu, .openWordRegistration, .handwritingChosen, .handwritingClosed, .chooseCandidate, .choosePalette,
              .branchLayout, .announce:
             false
@@ -17,6 +17,7 @@ extension WireRequestBody {
              .readUserDictionary, .addUserDictionaryEntry, .removeUserDictionaryEntry, .mergeUserDictionary, .importUserDictionary, .exportUserDictionary,
              .takeWordRegistration, .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary,
              .readTargets, .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries,
+             .readExtraVocabulary, .installExtraVocabulary, .removeExtraVocabulary,
              .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList, .previewImport,
              .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
             true
