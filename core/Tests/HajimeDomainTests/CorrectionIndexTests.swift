@@ -165,10 +165,13 @@ struct CorrectionIndexTests {
         #expect(Self.convert("きのう:昨日 さいとう:斉藤/人 が きた:来た", with: ledger) == "昨日齋藤が来た")
         #expect(Self.convert("さいとう:斎藤/人 が きた:来た", with: ledger) == "齋藤が来た")
         #expect(CorrectionLedger(decoding: ledger.encoded()) == ledger)
-        // 敬称や役職が続けば，名前でない字が出ていても使う．敬称と同じ読みの別の字(産)には使わない
+        // 敬称や役職が続けば，カタカナの語にも使う．名前でない漢字やひらがなの語と，敬称と同じ読みの別の字(産)には使わない
         #expect(Self.convert("さいとう:サイトウ さん が きた:来た", with: ledger) == "齋藤さんが来た")
-        #expect(Self.convert("さいとう:再投 ぶちょう:部長 が", with: ledger) == "齋藤部長が")
-        #expect(Self.convert("さいとう:再投 さん:産 が", with: ledger) == "再投産が")
+        #expect(Self.convert("さいとう:再投 ぶちょう:部長 が", with: ledger) == "再投部長が")
+        #expect(Self.convert("さいとう:サイトウ さん:産 が", with: ledger) == "サイトウ産が")
+        var minna = CorrectionLedger()
+        Self.correct(&minna, "みな:美菜/人 は いく:行く", "みな:美奈/人 は いく:行く")
+        for text in ["皆", "みな"] { #expect(Self.convert("みな:\(text) さん が", with: minna) == "\(text)さんが") }
         var row = ledger.records[0]
         row.revertedCount = 1
         ledger.change(ledger.records[0], to: row)

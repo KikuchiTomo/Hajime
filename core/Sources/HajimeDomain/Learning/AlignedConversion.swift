@@ -104,12 +104,13 @@ public struct AlignedConversion: Sendable {
         return text
     }
 
-    /// 読みの range が 1 つの種類の固有名詞なら，その種類．敬称か役職が続く所(「ケンジさん」「おの部長」)は，
-    /// 地名(「福島部長」は地名でも人名でもありうる)も含めて人名とみる
+    /// 読みの range が 1 つの種類の固有名詞なら，その種類．敬称か役職が続けば，カタカナの語(「ケンジさん」)と
+    /// 地名(「福島部長」)も人名とみる．ひらがなと漢字の一般の語は含めない(「みなさん」「皆さん」を「美奈さん」にしないため)
     func nameKind(in range: Range<Int>) -> NameKind? {
-        let following = text(from: range.upperBound)
-        if DefaultSettings.personSuffixes.contains(where: following.hasPrefix) { return .person }
         let covered = atoms.filter { $0.readingStart >= range.lowerBound && $0.readingEnd <= range.upperBound }
+        let following = text(from: range.upperBound)
+        if DefaultSettings.personSuffixes.contains(where: following.hasPrefix), !covered.isEmpty,
+           covered.allSatisfy({ $0.nameKind != nil || ($0.text.count > 1 && $0.text.allSatisfy { KanaWidth.isKatakana($0) || $0 == "ー" }) }) { return .person }
         guard let kind = covered.first?.nameKind, covered.allSatisfy({ $0.nameKind == kind }) else { return nil }
         return kind
     }
