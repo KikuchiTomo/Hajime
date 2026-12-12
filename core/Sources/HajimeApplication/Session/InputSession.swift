@@ -97,6 +97,8 @@ public final class InputSession {
     private var renderedMarkedText: MarkedText?
     /// 入力先に見えている組み立て中の文字(どの経路で出したものも．読みのウィンドウを出すかを決めるのに使う)
     private var displayedText = ""
+    /// 読みの全体が一致する辞書の語を，候補の上のほうに集める規則．nil なら集めない
+    private let exactWords: ExactWordPlacement?
     /// 読みのウィンドウ(R-31)に出している読み．出していなければ nil
     private var shownReading: String?
 
@@ -262,7 +264,9 @@ public final class InputSession {
                 branchStations: Bool = false, groupsBranchSegments: Bool = false,
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
-                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
+                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
+                exactWords: ExactWordPlacement? = .standard) {
+        self.exactWords = exactWords
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
@@ -376,6 +380,18 @@ public final class InputSession {
 
     /// ほかのキーもすべて渡してもらうか．組み立て中のほかに，パレットを開いているあいだと，決まっていない打鍵を持っているあいだ
     public var wantsAllKeys: Bool { isComposing || isPaletteOpen || !thumbShift.isIdle }
+
+    /// キーを離したことを知りたいか(release)．決まっていない打鍵があるあいだだけ
+    public var wantsKeyReleases: Bool { !thumbShift.isIdle }
+
+    /// キーを離した．親指シフト入力で，決まっていない打鍵を判定時間を待たずに決める．
+    /// 離したことを知らせない OS では呼ばなくてよい(判定時間が過ぎたときに resolveThumbShift で決まる)
+    public func release(_ event: KeyEvent) -> [ClientAction] {
+        guard !thumbShift.isIdle else { return [] }
+        if let thumb = settings.current.thumbShiftKeys.thumb(for: event.key) { return perform(thumbShift.release(thumb: thumb)) }
+        guard let label = event.keyLabel, let time = event.pressedAt else { return [] }
+        return perform(thumbShift.release(character: label, at: time))
+    }
 
     /// 判定時間が過ぎた．決まっていない打鍵を，今の組で決めて処理する
     public func resolveThumbShift() -> [ClientAction] {
@@ -2511,6 +2527,7 @@ public final class InputSession {
     private var latticeBuilder: LatticeBuilder {
         _ = newComposition()
         var builder = LatticeBuilder(converter: converter, romajiTable: romajiTable.table)
+        builder.exactWords = exactWords
         if settings.current.contextualSegmentCandidates { builder.contextRanker = SegmentContextRanker(converter: converter) }
         builder.scorer = rerankingScorer
         builder.usesPrecomputedScoresOnly = rerankingScorer?.prefersPrecomputedScores ?? false
@@ -2736,6 +2753,7 @@ public final class InputSession {
                 annotations.append(nil)
             }
         }
+        listed = exactWords?.placed(listed, reading: composition.conversionReading, isWholeInput: true) ?? listed
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
             annotations.append(nil)

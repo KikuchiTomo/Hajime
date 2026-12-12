@@ -98,6 +98,9 @@ public struct Candidate: Sendable, Equatable {
     public var learnedParts: [Candidate] = []
     /// 確定した履歴(学習)にある語句か．エンジンが学習から引いた語だけでできているとき true．入力中の予測で履歴にあるものを先に出すのに使う
     public var isLearned = false
+    /// 辞書の 1 語だけでできた候補の，辞書の中での値(対数．大きいほどよく使う)．語をつないだ候補と，エンジンのほかの候補では nil．
+    /// score は文の候補では語のつながりの点も含むので，同じ読みの語どうしを比べるときはこちらを使う
+    public var dictionaryValue: Double?
     /// 語句全体の読み(ひらがな)．続く語句の予測(KanaKanjiConverting.predictions)で，エンジンが読みを教えるときだけ入る．
     /// 予測を選んで読みを補うのに使う(打った読みより長い)．無ければ nil
     public var reading: String?

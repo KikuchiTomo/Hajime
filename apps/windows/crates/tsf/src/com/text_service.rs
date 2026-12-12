@@ -337,8 +337,16 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         })
     }
 
-    fn OnTestKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
-        Ok(self.holds_alt(wparam).into())
+    fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard(|| {
+            if self.holds_alt(wparam) {
+                return Ok(true.into());
+            }
+            // 受け取ると答えたときだけ OnKeyUp が呼ばれる．押したときに受け取ったキーなので，アプリには渡さなくてよい
+            let wanted =
+                key_target(&pic).is_some() && self.wanted_release(wparam, lparam).is_some();
+            Ok(wanted.into())
+        })
     }
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
@@ -360,8 +368,30 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         })
     }
 
-    fn OnKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
-        Ok(self.holds_alt(wparam).into())
+    fn OnKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard(|| {
+            if self.holds_alt(wparam) {
+                return Ok(true.into());
+            }
+            let Some(context) = key_target(&pic) else {
+                return Ok(false.into());
+            };
+            let Some(input) = self.wanted_release(wparam, lparam) else {
+                return Ok(false.into());
+            };
+            let (engine, session) = {
+                let inner = self.inner.borrow();
+                (inner.engine.clone(), inner.session)
+            };
+            self.send_edit(context, engine, session, |session, context| {
+                RequestBody::KeyReleased {
+                    session,
+                    input,
+                    context,
+                }
+            });
+            Ok(true.into())
+        })
     }
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
@@ -501,6 +531,22 @@ impl TextService_Impl {
                 .state
                 .as_ref()
                 .is_some_and(|state| state.is_composing)
+    }
+
+    /// 離したことをエンジンに知らせるキー(親指シフト入力で，決まっていない打鍵があるあいだだけ)．
+    /// 返事が遅れているあいだは，状態が古く，送っても順が変わるので知らせない(判定時間が過ぎたときに決まる)
+    fn wanted_release(&self, wparam: WPARAM, lparam: LPARAM) -> Option<ipc::KeyInput> {
+        {
+            let inner = self.inner.borrow();
+            if !inner.late.is_empty() || !filter::wants_release(inner.state.as_ref()) {
+                return None;
+            }
+        }
+        let raw: RawKey = keyboard::read(wparam, lparam)?;
+        if key::is_modifier_only(raw.vk) {
+            return None;
+        }
+        key::translate(&raw)
     }
 
     /// この打鍵は，予約したキーでもう受け取ったものか(take なら覚えを消す)
