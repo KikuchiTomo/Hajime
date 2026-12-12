@@ -101,6 +101,18 @@ struct ContextLearningScenarioTests {
         #expect(Self.shown(harness, "hashiwowataru").converted == "端を渡る")
     }
 
+    @Test("直した表記が出たあと，さらに別の表記に直すと，次からは新しい表記が出る")
+    func replacesWithAnotherChoice() {
+        let harness = Self.harness()
+        Self.commit(harness, "hashiwowataru", downs: 1)
+        // 「橋を」「端を」「箸を」の順に並ぶ
+        Self.commit(harness, "hashiwowataru", downs: 2)
+        #expect(harness.committed == "橋を渡る箸を渡る")
+        #expect(harness.corrections.ledger.records.map(\.rejected) == ["端"])
+        #expect(harness.corrections.ledger.records.map(\.chosen) == ["箸"])
+        #expect(Self.shown(harness, "hashiwowataru").converted == "箸を渡る")
+    }
+
     @Test("確定を取り消すと直しの記録も戻り，次の変換は元の表記に戻る．戻した直しも，取り消せば戻る")
     func undoRestoresRecords() {
         let harness = Self.harness()

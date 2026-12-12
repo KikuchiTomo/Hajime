@@ -47,17 +47,23 @@ final class CorrectionRecorder {
         store.update { ledger in
             for change in changes {
                 let record = CorrectionRecord(change, source: afterUndo ? .afterUndo : .reselected)
-                // 記録を使って出した表記を，元の表記に戻した
-                let opposite = ledger.records.filter { $0.reading == record.reading && $0.rejected == record.chosen && $0.chosen == record.rejected }
-                let applied = usesRecords ? opposite.filter { $0.applies(with: record, hasLeftContext: hasLeftContext) } : []
-                for row in opposite {
+                // 退けた表記を選んでいた行．同じ場面の行は，その行が出した表記を退けたので消す．ほかの場面の行には戻された印を付ける
+                let producers = ledger.records.filter { $0.reading == record.reading && $0.chosen == record.rejected }
+                let applied = usesRecords ? producers.filter { $0.applies(with: record, hasLeftContext: hasLeftContext) } : []
+                for row in producers {
                     var marked = row
                     marked.revertedCount += 1
                     apply(ledger.change(row, to: applied.contains(row) ? nil : marked))
                 }
-                kept.removeAll { row in opposite.contains(row) }
-                // 消した行が出していた表記なら，行を消せば元の表記に戻るので，逆の直しは書かない
-                if applied.isEmpty { apply(ledger.record(record, day: day)) }
+                kept.removeAll { row in producers.contains(row) }
+                if let original = applied.max(by: { $0.lastDay < $1.lastDay })?.rejected {
+                    // 記録を使う前の表記からの直しとして書く．その表記に戻したのなら，行を消すだけで元に戻るので書かない
+                    var fresh = record
+                    fresh.rejected = original
+                    if original != record.chosen { apply(ledger.record(fresh, day: day)) }
+                } else {
+                    apply(ledger.record(record, day: day))
+                }
             }
             for row in kept {
                 var marked = row
