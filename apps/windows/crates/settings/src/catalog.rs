@@ -43,6 +43,7 @@ pub struct Ranges {
     pub candidate_font_size: Range,
     pub custom_theme_corner_radius: Range,
     pub association_limit: Range,
+    pub thumb_shift_window: Range,
     pub meaning_sense_limit: Range,
     pub branch_segments_per_group: Range,
     pub emoji_candidate_position: Range,
@@ -148,6 +149,8 @@ pub struct Catalog {
     pub correction_timeout_step: f64,
     /// 連想の候補数を選ぶ刻み(DefaultSettings.associationLimitStep)
     pub association_limit_step: f64,
+    /// 同時打鍵の判定時間を選ぶ刻み(DefaultSettings.thumbShiftWindowStep)
+    pub thumb_shift_window_step: f64,
     /// パレットのマスの大きさを選ぶ刻み(DefaultSettings.paletteCellSizeStep)
     pub palette_cell_size_step: f64,
     /// パレットの倍率を選ぶ刻み(DefaultSettings.paletteScaleStep)

@@ -61,3 +61,17 @@ final class KanaInput: InputStyleHandling {
         return KanaLayout.text(for: event, settings: state.settings).map(InputStyleInterpretation.insertKana)
     }
 }
+
+/// 親指シフト入力．InputSession が同時打鍵を判定してから渡すので(ThumbShiftJudge)，ここでは決まった文字を読みに足すだけ．
+/// 文字の決まっていないキー(数字・Shift を押した英字など)は，ローマ字入力と共通の処理に回す
+@MainActor
+final class ThumbShiftInput: InputStyleHandling {
+    var isComposing: Bool { false }
+    func commit() -> [ClientAction] { [] }
+    func render() -> [ClientAction] { [] }
+
+    func interpret(_ event: KeyEvent, state: InputStyleState) -> InputStyleInterpretation? {
+        guard !event.modifiers.contains(.option) else { return nil }
+        return event.chordText.map(InputStyleInterpretation.insertKana)
+    }
+}

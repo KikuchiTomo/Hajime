@@ -728,6 +728,17 @@ extension AzooKeyConverterEngine {
                 return searchModel.readingScore(of: word, reading: reading, range: range)
             }
         }
+        // 履歴(scalars)のあとに語(nil なら文の終わり)を足したときの，同梱の表の点と可変長の並びの表の点(重みを掛ける前)
+        let sequenceScores: @Sendable (String?, [Unicode.Scalar], Bool) -> (bundled: Float, table: Float) = { word, scalars, isWhole in
+            if word == nil, !searchModel.alwaysCountsEnd,
+               !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
+                return (0, 0)
+            }
+            // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
+            let bundled = languageModel.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil)
+            let table = searchModel.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
+            return (bundled, table)
+        }
         options.pathScorer = .init(score: { histories, word in
             var wordKey: UInt64 = word == nil ? 0x9e37_79b9_7f4a_7c15 : 0x2545_f491_4f6c_dd1d
             for scalar in (word ?? "").unicodeScalars { wordKey = (wordKey ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
@@ -743,19 +754,54 @@ extension AzooKeyConverterEngine {
                 let history = histories[index]
                 let isWhole = history.scalar(fromEnd: historyCount) == nil
                 let scalars = isWhole ? Array((context + history.suffix(historyCount)).suffix(historyCount)) : history.suffix(historyCount)
-                if word == nil, !searchModel.alwaysCountsEnd,
-                   !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
-                    return 0
-                }
-                // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
-                let bundled = languageModel.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil)
-                let table = searchModel.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
-                return DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
+                let scores = sequenceScores(word, scalars, isWhole)
+                return DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
             }
         }, wordScore: wordScore)
         if searchModel.pairs != nil {
             options.candidateRescoreCount = DefaultSettings.pairCandidateCount
             options.candidateRescorer = { texts in texts.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0) } }
+        }
+        // 学習した重みがあれば，共起の点の代わりに，語の並びから作った特徴で選び直す
+        guard searchModel.ranking != nil else { return }
+        let classes = Self.contentWordClasses
+        options.candidateDetailRescorer = { candidates, reading in
+            let characters = Array(reading)
+            let described = candidates.map { candidate -> SentenceRankingCandidate in
+                var words: [SentenceRankingCandidate.Word] = []
+                var written: [Unicode.Scalar] = []
+                var position = 0
+                var bundled: Float = 0, table: Float = 0
+                var contextScore = 0.0, prior = 0.0
+                // 探索の中で足した点と同じ計算を，候補の語の並びでやり直して内訳を出す
+                func add(_ word: String?) {
+                    let isWhole = written.count <= historyCount
+                    let scalars = isWhole ? Array((context + written).suffix(historyCount)) : Array(written.suffix(historyCount))
+                    let scores = sequenceScores(word, scalars, isWhole)
+                    bundled += scores.bundled
+                    table += scores.table
+                }
+                for element in candidate.data {
+                    let range = position..<(position + element.ruby.count)
+                    position = range.upperBound
+                    add(element.word)
+                    written.append(contentsOf: element.word.unicodeScalars)
+                    if classes.contains(where: { $0.contains(element.lcid) }) {
+                        let scores = searchModel.readingScores(of: element.word, reading: characters, range: range)
+                        contextScore += scores.context
+                        prior += scores.prior
+                    }
+                    words.append(.init(surface: element.word, range: range, leftClass: element.lcid, rightClass: element.rcid,
+                                       value: Float(element.value())))
+                }
+                add(nil)
+                return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value), bundled: bundled, table: table,
+                                                context: Float(contextScore), prior: Float(prior), connection: Float(candidate.clauseConnectionValue))
+            }
+            guard let values = searchModel.rankedValues(of: described, reading: reading) else {
+                return candidates.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0.text) }
+            }
+            return zip(values, candidates).map { $0 - Float($1.value) }
         }
     }
 }
@@ -1849,7 +1895,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let id = nextID
         nextID += 1
         engineCandidates[id] = candidate
-        return HajimeDomain.Candidate(
+        var result = HajimeDomain.Candidate(
             text: candidate.text,
             readingCount: Self.readingCount(candidate.composingCount, readingLength: readingLength),
             origin: .engine(id: id),
@@ -1857,6 +1903,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             trailingWord: candidate.data.last.map { .init(readingCount: $0.ruby.count, textCount: $0.word.count) },
             words: Self.words(of: candidate.data)
         )
+        if candidate.data.count == 1 { result.dictionaryValue = Double(candidate.data[0].value()) }
+        return result
     }
 
     /// 入力を .direct で渡しているので，入力の数と読みの文字数は同じになる

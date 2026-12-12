@@ -117,7 +117,7 @@ enum RereadingEvaluation {
         for whole in cases {
             guard let item = cutsMiddle ? middleCase(of: whole, engine: engine, terms: terms) : whole else { continue }
             // 文ごとに新しいセッションにして，前の文の変換や学習の影響を受けないようにする
-            let base = engine.makeSession()
+            let base = engine.makeEvaluationSession()
             let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }), terms: terms)
             session.setLeftContext(item.leftContext)
             if fusion { base.prepareFusion(for: item.reading) }
