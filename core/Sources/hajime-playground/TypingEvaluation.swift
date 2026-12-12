@@ -60,7 +60,7 @@ enum TypingEvaluation {
             let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
             let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
                                                                     commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
-            let engineSession = engine.makeSession()
+            let engineSession = engine.makeEvaluationSession()
             let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
                                                   englishTerms: englishTerms)
             // Space のあと文節を 1 つずつ移って候補を見るときは，長い文のまとまりと先の枝の丸を使わない(← → が文節を 1 つずつ移る)

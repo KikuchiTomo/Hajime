@@ -86,18 +86,18 @@ konichiha	こんにちは
 sietmasu	しています
 kaisyaniikimsu	会社に行きます
 dennwasimsu	電話します
-# 英語の混ざる文(英単語を日本語に直したら誤り．= のあとは見せる文)
-pythongasugoi	=pythonがすごい
-gitwotukau	=gitを使う
+# 英語の混ざる文(英単語を日本語に直したら誤り．= のあとは見せる文．英語の語の辞書にある語は，打ったままと辞書の書き方(Python)のどちらでもよい)
+pythongasugoi	=pythonがすごい|Pythonがすごい
+gitwotukau	=gitを使う|Gitを使う
 konoIMEha	=このIMEは
 AAAmade	=AAAまで
-konopythonnoba-jonhafurui	=このpythonのバージョンは古い
-dockerdeugokasu	=dockerで動かす
-reactwotukatteiru	=reactを使っている
+konopythonnoba-jonhafurui	=このpythonのバージョンは古い|このPythonのバージョンは古い
+dockerdeugokasu	=dockerで動かす|Dockerで動かす
+reactwotukatteiru	=reactを使っている|Reactを使っている
 konoAPIhabenridesu	=このAPIは便利です
-pythonnohonwoyomimasita	=pythonの本を読みました
+pythonnohonwoyomimasita	=pythonの本を読みました|Pythonの本を読みました
 # 英語の混ざる文の打ち間違い(英単語より後ろの日本語だけを直す)
-pythonnohonwoyomimadita	pythonの本を読みました
+pythonnohonwoyomimadita	pythonの本を読みました|Pythonの本を読みました
 konoAPIhabenridesyu	このAPIは便利です
 # 打ち間違いのある文(追加: かなにならない英字が残るもの・母音の打ち間違い)
 tkitou	適当
