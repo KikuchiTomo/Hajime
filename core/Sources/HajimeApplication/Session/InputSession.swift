@@ -2884,16 +2884,16 @@ public final class InputSession {
         if let live, live.text.hasPrefix(shown.converted) { return live }
         // かなで見せている所を含む，見せた文のもとの候補
         if shown.reading == reading, let candidate = shown.candidate { return candidate }
-        // 見せた文のあとに打った分がある．見せた所の終わりが語の途中なら(「船えn」の 船．せんえん は 千円 の 1 語)，残すと意味の無い文になるので，
-        // 打ちかけの最後の語だけを変換し直し，その前は見せたまま残す
+        // 見せた文のあとに打った分がある．見せた所の終わりが語の途中なら(「ドメイん」の ドメイ，「船えn」の 船)，残すと意味の無い語になるので，
+        // 打ちかけの最後の語だけを仕上げ，その前は見せたまま残す．仕上げるのは表示と同じ速い変換で，次に出るはずだった表示と同じ語にする
+        // (止まったあとの変換を使うと，見えている語が別の表記に変わることがある．分からな + い → わからない)
         let kept = wordsKept(of: shown, in: reading)
-        // ローマ字が残っていなければ，語の途中でも見えているとおりに確定する(分からな + い)．残っていれば(船えn)，見えているとおりには確定できない
-        if kept.count < shown.convertedCount, composition.pending.isEmpty {
-            return Candidate(text: shown.converted + reading.dropFirst(shown.convertedCount), readingCount: reading.count, origin: .combined)
-        }
-        guard kept.count > 0 else { return live }
+        converter.setTyping(true)
+        defer { converter.setTyping(false) }
+        let next = bestWholeCandidate(for: reading).map { applyingReplacements(to: $0, reading: reading) }
+        if let next, kept.count == 0 || next.text.hasPrefix(kept.text) { return next }
         let rest = String(reading.dropFirst(kept.count))
-        let tail = live.flatMap { CandidateSpan.text(of: $0, in: kept.count..<reading.count, reading: reading) } ?? bestWholeCandidate(for: rest)?.text ?? rest
+        let tail = next.flatMap { CandidateSpan.text(of: $0, in: kept.count..<reading.count, reading: reading) } ?? bestWholeCandidate(for: rest)?.text ?? rest
         return Candidate(text: kept.text + tail, readingCount: reading.count, origin: .combined)
     }
 

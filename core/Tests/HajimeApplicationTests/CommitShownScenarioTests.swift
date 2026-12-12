@@ -90,6 +90,25 @@ struct CommitShownScenarioTests {
         #expect(harness.committed == "この辺を参照ください")
     }
 
+    @Test("変換が語の途中まで届いたときに確定しても，最後の語を表示と同じ変換で仕上げる(ドメイん にしない)．その前と，見えている表記は変えない")
+    func finishesLastWord() {
+        let reading = "とったどめいん"
+        let converter = FakeConverter(["とったどめい": [("取ったドメイ", nil)], reading: [("取ったドメイン", nil)]])
+        converter.typingTable = ["とったどめい": [("撮ったドメイ", nil)], reading: [("撮ったドメイン", nil)]]
+        converter.supportsDeferring = true
+        converter.words[reading] = Self.words([("取った", 3), ("ドメイン", 4)])
+        var settings = DefaultSettings.settings
+        settings.liveConversion = true
+        let harness = Harness(converter: converter, settings: settings)
+        harness.deferConversions()
+        harness.type("tottadomei")
+        harness.deliverConversions()
+        #expect(harness.marked.text == "撮ったドメイ")
+        harness.type("nn")
+        harness.press(.enter)
+        #expect(harness.committed == "撮ったドメイン")
+    }
+
     @Test("見せた所の終わりが語の途中で，残せる語が無ければ，読み全体を変換する(船えn → 千円)")
     func reconvertsUnfinishedWord() {
         let converter = FakeConverter(["せんえ": [("船絵", nil)], "せんえん": [("千円", nil)], "えん": [("塩", nil)]])

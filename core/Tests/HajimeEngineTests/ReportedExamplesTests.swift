@@ -10,7 +10,9 @@ import Testing
 @Suite("報告された例(Zenzai)", .serialized, .enabled(if: ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"] != nil))
 @MainActor
 struct ReportedExamplesTests {
-    private func commit(_ keys: String, precedingText: String? = nil) throws -> String {
+    /// pauses なら，打鍵が止まって表示が止まったあとの変換(Zenzai)に替わってから Enter を押す．
+    /// 止まる前の Enter は見えている文を確定するので，Zenzai が遅い環境では Zenzai の答えにならない
+    private func commit(_ keys: String, precedingText: String? = nil, pauses: Bool = false) throws -> String {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reported-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "reported", zenzai: try ZenzaiModel.verified(at: URL(fileURLWithPath: path)))
@@ -22,6 +24,7 @@ struct ReportedExamplesTests {
                 if case .commit(let text) = action { committed += text }
             }
         }
+        if pauses { _ = session.settle(context: context) }
         for action in session.handle(KeyEvent(.enter), context: context).actions {
             if case .commit(let text) = action { committed += text }
         }
@@ -97,6 +100,6 @@ struct ReportedExamplesTests {
 
     @Test("「Cloudflareで取ったドメイン」")
     func cloudflare() throws {
-        #expect(try commit("kuraudohureadetottadomeinn").contains("取った"))
+        #expect(try commit("kuraudohureadetottadomeinn", pauses: true).contains("取った"))
     }
 }
