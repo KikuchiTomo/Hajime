@@ -528,6 +528,18 @@ public struct RoutedActions: Sendable, Equatable {
     }
 }
 
+extension WireLearnedEntry {
+    public init(_ entry: LearnedEntry) {
+        let rejected: String? = if case .correction(let rejected) = entry.kind { rejected } else { nil }
+        self.init(reading: entry.reading, text: entry.text, rejected: rejected, count: UInt32(clamping: entry.count))
+    }
+
+    /// 消すものを指す値．日は一覧に送らないので 0 にする(LearnedContents.remove は比べない)
+    var entry: LearnedEntry {
+        LearnedEntry(kind: rejected.map { .correction(rejected: $0) } ?? .phrase, reading: reading, text: text, count: Int(count), lastDay: 0)
+    }
+}
+
 extension SymbolRule.Kind {
     public init(_ kind: WireSymbolKind) {
         switch kind {

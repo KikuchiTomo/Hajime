@@ -269,6 +269,18 @@ public final class FakeCorrectionLedgerStore: CorrectionLedgerStoring {
 
     public func flush() { flushCount += 1 }
     public func removeAll() { stored = CorrectionLedger() }
+    public func remove(where matches: (CorrectionRecord) -> Bool) { stored.remove(where: matches) }
+}
+
+/// メモリの中だけに持つ，変換器が学習した語句
+@MainActor
+public final class FakeLearnedPhrases: LearnedPhraseStoring {
+    public private(set) var phrases: [LearnedEntry]
+
+    public init(_ phrases: [LearnedEntry] = []) { self.phrases = phrases }
+
+    public func learnedPhrases() -> [LearnedEntry] { phrases }
+    public func forget(_ removed: [LearnedEntry]) { phrases.removeAll { phrase in removed.contains { $0.text == phrase.text } } }
 }
 
 /// 決まった日付を返す暦．2026 年 10 月 26 日(月) 14:05 を今日とし，ずらした日は日だけを足す(月をまたがない範囲で使う)

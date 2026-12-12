@@ -970,6 +970,28 @@
       ]
     },
     {
+      "name": "LearnedEntry",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "reading",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "rejected",
+          "type": "string?"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
       "name": "DictionaryAddResult",
       "kind": "enum",
       "cases": [
@@ -1558,6 +1580,28 @@
           ]
         },
         {
+          "name": "readLearned",
+          "fields": [
+            {
+              "name": "offset",
+              "type": "u32"
+            },
+            {
+              "name": "limit",
+              "type": "u32"
+            }
+          ]
+        },
+        {
+          "name": "removeLearned",
+          "fields": [
+            {
+              "name": "entries",
+              "type": "[LearnedEntry]"
+            }
+          ]
+        },
+        {
           "name": "readUserDictionary",
           "fields": [
             {
@@ -1856,6 +1900,19 @@
             {
               "name": "results",
               "type": "[string]"
+            }
+          ]
+        },
+        {
+          "name": "learned",
+          "fields": [
+            {
+              "name": "entries",
+              "type": "[LearnedEntry]"
+            },
+            {
+              "name": "total",
+              "type": "u32"
             }
           ]
         },

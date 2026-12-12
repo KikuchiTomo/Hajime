@@ -20,14 +20,14 @@ extension SettingsView {
 
     /// 左の一覧の項目．システム設定と同じく，左で選んだ項目を右に出す(上のタブには収まらない)．並びは左の一覧の並び
     enum Page: CaseIterable, Hashable {
-        case input, conversion, correction, language, romaji, keys, apps, dictionary, symbols, palette, commands, appearance, usage, sync, backup, about
+        case input, conversion, correction, language, romaji, keys, apps, dictionary, symbols, palette, commands, appearance, learned, usage, sync, backup, about
 
         var group: Group {
             switch self {
             case .input, .conversion, .correction, .language, .romaji, .keys, .apps: .input
             case .dictionary, .symbols, .palette, .commands: .dictionary
             case .appearance: .appearance
-            case .usage, .sync, .backup: .data
+            case .learned, .usage, .sync, .backup: .data
             case .about: .about
             }
         }
@@ -46,6 +46,7 @@ extension SettingsView {
             case .romaji: UIStrings.Settings.romajiTab
             case .apps: UIStrings.Settings.appsTab
             case .appearance: UIStrings.Settings.appearanceTab
+            case .learned: UIStrings.Learned.page
             case .usage: UIStrings.Settings.usageTab
             case .sync: UIStrings.Sync.page
             case .backup: UIStrings.More.backup
@@ -68,6 +69,7 @@ extension SettingsView {
             case .romaji: "tablecells"
             case .apps: "nosign.app"
             case .appearance: "paintbrush"
+            case .learned: "brain"
             case .usage: "chart.line.uptrend.xyaxis"
             case .sync: "arrow.triangle.2.circlepath"
             case .backup: "externaldrive"
@@ -108,6 +110,7 @@ extension SettingsView {
             case .commands: [UIStrings.Extras.launcherCommands, UIStrings.Extras.macrosSection, UIStrings.Extras.conversionMacros,
                               UIStrings.Extras.macroSkipsSameReading, UIStrings.Extras.tryMacros]
             case .appearance: [UIStrings.More.theme, UIStrings.More.customThemes, UIStrings.More.font]
+            case .learned: [UIStrings.Settings.learning, UIStrings.Settings.resetLearning]
             case .sync: [UIStrings.Sync.folder, UIStrings.Sync.scopes, UIStrings.Sync.label(for: .dictionary)]
             default: []
             }
