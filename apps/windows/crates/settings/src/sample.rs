@@ -367,6 +367,20 @@ impl Engine for SampleEngine {
                 word: None,
                 reading: None,
             },
+            // 見本では追加の語彙を入れない(状態だけを出す)
+            RequestBody::ReadExtraVocabulary | RequestBody::RemoveExtraVocabulary => {
+                ResponseBody::ExtraVocabulary {
+                    info: ipc::ExtraVocabularyInfo {
+                        state: ipc::ExtraVocabularyState::NotInstalled,
+                        version: String::new(),
+                        file_name: String::new(),
+                        word_count: 0,
+                    },
+                }
+            }
+            RequestBody::InstallExtraVocabulary { .. } => ResponseBody::FileFailed {
+                reason: FileFailure::NotVocabulary,
+            },
             // 辞書は見本の一覧から消すだけ(索引のファイルは無い)
             RequestBody::RemoveDictionary { id } => {
                 remove_dictionary(state, "importedDictionaries", &id)

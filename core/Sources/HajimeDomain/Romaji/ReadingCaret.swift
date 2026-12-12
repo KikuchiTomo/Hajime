@@ -1,4 +1,4 @@
-/// 入力中の読みの途中に置いた入力位置(R-37)．読みを入力位置の左(left)と右(right)に分けて持ち，文字は left の末尾に足す．
+/// 入力中の読みの途中に置いた入力位置(R-38)．読みを入力位置の左(left)と右(right)に分けて持ち，文字は left の末尾に足す．
 /// left はローマ字を打ちかけにできるよう Composition で持つ．right はもう打ち終えた読みなので文字列で持つ
 public struct ReadingCaret: Sendable, Equatable {
     public enum Move: Sendable, Equatable {

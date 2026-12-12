@@ -3,7 +3,7 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-/// 入力中の読みの途中へ入力位置を動かして直す(R-37)流れを，打つ・動かす・直す・変換・取り消し・確定で確かめる
+/// 入力中の読みの途中へ入力位置を動かして直す(R-38)流れを，打つ・動かす・直す・変換・取り消し・確定で確かめる
 @MainActor
 @Suite("読みの途中の編集")
 struct ReadingCaretScenarioTests {
@@ -17,7 +17,7 @@ struct ReadingCaretScenarioTests {
         ]), settings: settings)
     }
 
-    @Test("R-37: ← で戻って足りない文字を足し，Space で変換して確定する", arguments: [false, true])
+    @Test("R-38: ← で戻って足りない文字を足し，Space で変換して確定する", arguments: [false, true])
     func inserts(live: Bool) {
         let harness = harness(live: live)
         harness.type("kyouha")
@@ -38,7 +38,7 @@ struct ReadingCaretScenarioTests {
         #expect(harness.committed == "今日のは")
     }
 
-    @Test("R-37: Backspace は左，Delete は右の 1 文字を消す．消す文字が無ければ何もしない")
+    @Test("R-38: Backspace は左，Delete は右の 1 文字を消す．消す文字が無ければ何もしない")
     func deletes() {
         let harness = harness()
         harness.type("kyouha")
@@ -60,7 +60,7 @@ struct ReadingCaretScenarioTests {
         #expect(!harness.lastResult.handled)
     }
 
-    @Test("R-37: 末尾に戻すと，打っている途中と同じに続けられる．動かしただけなら変換も変わらない", arguments: [KeyEvent.Key.end, .right])
+    @Test("R-38: 末尾に戻すと，打っている途中と同じに続けられる．動かしただけなら変換も変わらない", arguments: [KeyEvent.Key.end, .right])
     func returnsToEnd(key: KeyEvent.Key) {
         let harness = harness(live: true)
         harness.type("kyouha")
@@ -78,7 +78,7 @@ struct ReadingCaretScenarioTests {
         #expect(harness.committed == "今日も")
     }
 
-    @Test("R-37: 途中で Enter を押すと，見えている読みのまま確定する．打ちかけのローマ字も見えているとおり")
+    @Test("R-38: 途中で Enter を押すと，見えている読みのまま確定する．打ちかけのローマ字も見えているとおり")
     func commits() {
         let harness = harness(live: true)
         harness.type("kyouha")
@@ -90,7 +90,7 @@ struct ReadingCaretScenarioTests {
         #expect(!harness.session.isComposing)
     }
 
-    @Test("R-37: Esc は編集だけをやめ，直した読みを残す．もう一度押すと，ふつうの取り消しになる")
+    @Test("R-38: Esc は編集だけをやめ，直した読みを残す．もう一度押すと，ふつうの取り消しになる")
     func escapes() {
         let harness = harness(live: true)
         harness.type("kyouha")
@@ -102,7 +102,7 @@ struct ReadingCaretScenarioTests {
         #expect(harness.committed.isEmpty)
     }
 
-    @Test("R-37: 途中で入力欄を離れると，見えている読みを確定する．次の入力は末尾から始まる")
+    @Test("R-38: 途中で入力欄を離れると，見えている読みを確定する．次の入力は末尾から始まる")
     func leavesField() {
         let harness = harness()
         harness.type("kyouha")
@@ -113,7 +113,7 @@ struct ReadingCaretScenarioTests {
         #expect(harness.marked.text == "きょう")
     }
 
-    @Test("R-37: 変換中と，何も打っていないときの ← は今までどおり")
+    @Test("R-38: 変換中と，何も打っていないときの ← は今までどおり")
     func leavesOtherStates() {
         let harness = harness()
         harness.press(.left)
@@ -126,7 +126,7 @@ struct ReadingCaretScenarioTests {
         #expect(harness.committed == "今日は")
     }
 
-    @Test("R-37: 途中に記号と数字と大文字を入れられる．句読点で確定する設定でも，途中では確定しない")
+    @Test("R-38: 途中に記号と数字と大文字を入れられる．句読点で確定する設定でも，途中では確定しない")
     func symbols() {
         let harness = harness { $0.punctuationCommits = true }
         harness.type("kyouha")

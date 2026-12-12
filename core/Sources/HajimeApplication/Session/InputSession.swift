@@ -143,7 +143,7 @@ public final class InputSession {
     /// 分岐図は出したままにし，文節を移るキー・Space・Enter で打ち直した読みに替えて変換する
     /// direct は，打ち直しているあいだだけの英数入力(入力モードを切り替えるキーで替える．打った字をそのまま入れる)
     private var inlineEdit: (index: Int, typed: Composition, direct: Bool)?
-    /// 入力中の読みの途中に置いた入力位置(R-37)．末尾で打っているあいだは nil
+    /// 入力中の読みの途中に置いた入力位置(R-38)．末尾で打っているあいだは nil
     private var readingCaret: ReadingCaret?
     /// 英字入力の Tab で日本語にした語の英字．分岐図で Esc を押したら英字に戻す
     private var convertedFromEnglish: String?
@@ -3957,7 +3957,7 @@ public final class InputSession {
         }
     }
 
-    // MARK: - 読みの途中の編集(R-37)
+    // MARK: - 読みの途中の編集(R-38)
 
     private static func caretMove(for event: KeyEvent) -> ReadingCaret.Move? {
         guard event.modifiers.isEmpty else { return nil }
