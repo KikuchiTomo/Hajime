@@ -2,7 +2,7 @@ import HajimeDomain
 import SwiftUI
 
 /// 学習した内容の一覧．確定して覚えた語句と，選び直した変換の記録を並べ，選んだものだけを消せる．
-/// 入力した内容なので，このページを開いたときにだけ読み，閉じたら捨てる
+/// 入力した内容なので，このページを見せているあいだだけ持つ(SettingsModel.showsLearned)
 struct LearnedPage: View {
     @ObservedObject var model: SettingsModel
 
@@ -27,8 +27,6 @@ struct LearnedPage: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { model.refreshLearned() }
-        .onDisappear { model.forgetListedLearned() }
     }
 
     /// 行の番号を ID にする(同じ読みと語句の行が，覚えた語句と選び直しの両方にあることがある)
