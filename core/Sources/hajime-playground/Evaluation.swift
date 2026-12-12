@@ -428,7 +428,8 @@ enum Evaluation {
             let shown = marked
             press(.enter, "")
             precedingText = nil
-            let ok = text == columns[1]
+            // 正解が複数ある行は「|」で区切ってある
+            let ok = columns[1].split(separator: "|", omittingEmptySubsequences: false).contains { text == $0 }
             if ok { passed += 1 }
             if columns.count >= 4, !columns[3].isEmpty {
                 let index = categories.firstIndex { $0.name == columns[3] } ?? categories.endIndex

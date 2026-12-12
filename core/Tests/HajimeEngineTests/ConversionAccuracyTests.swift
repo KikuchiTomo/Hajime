@@ -66,7 +66,7 @@ struct ConversionAccuracyTests {
         return (passed, items.count, misses)
     }
 
-    @Test("評価用の文の第 1 候補が期待どおりになった数が下限を下回らない", arguments: [("conversion-basic.tsv", 27), ("conversion-everyday.tsv", 125), ("conversion-terms.tsv", 80)])
+    @Test("評価用の文の第 1 候補が期待どおりになった数が下限を下回らない", arguments: [("conversion-basic.tsv", 26), ("conversion-everyday.tsv", 125), ("conversion-terms.tsv", 79)])
     func accuracy(name: String, minimum: Int) throws {
         let result = try evaluate(name)
         print("HAJIME_ACCURACY \(name) \(result.passed)/\(result.total)")

@@ -16,11 +16,11 @@ watasihagakuseidesu	私は学生です
 arigatougozaimasu	ありがとうございます
 yorosikuonegaisimasu	よろしくお願いします
 sinkansendeoosakaniikimasu	新幹線で大阪に行きます
-# 英語にも日本語にも読める語を，前の日本語で日本語にする(どの漢字にするかは変換の受け持ちなので，エンジンの第 1 候補を書く)
+# 英語にも日本語にも読める語を，前の日本語で日本語にする(正解は文脈に合う書き方)
 make	負け	試合に
-kite	きて	早く
+kite	来て	早く
 sake	酒	お
-take	たけ	松と
+take	竹	松と
 # 混ざる文
 hello kyouhaiitenkidesune	hello 今日はいい天気ですね
 # 空白を挟まずに英単語を続けて打った文(英単語の後ろの日本語は日本語に戻す)
