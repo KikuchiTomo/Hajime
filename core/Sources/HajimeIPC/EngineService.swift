@@ -356,7 +356,8 @@ public final class EngineService {
             // 移ったアプリのモードを先に覚える．前のアプリの deactivate より先に届いても，次のアプリがこのモードにそろう
             rememberMode(of: current)
             // 手書きのウィンドウを開いているあいだに入力先が移ったら，選んだ文字はこちらに入れる．もう選んでいれば今入れる
-            actions += retargetHandwriting(to: session, current: current)
+            // (パスワードなどの秘密の欄には入れず，入れる先は前の入力先のままにする)
+            if !wire.isSecure { actions += retargetHandwriting(to: session, current: current) }
             return edit(actions, handled: true, session: session, anchor: wire.caret ?? lastAnchor)
         case .deactivate(let session):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -383,12 +384,14 @@ public final class EngineService {
             // 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             if let caret = context.caret { lastAnchor = caret }
-            return edit(current.input.openHandwriting(), handled: true, session: session, anchor: context.caret ?? lastAnchor)
+            return edit(context.isSecure ? leaveForSecureField(session, input: current.input) : current.input.openHandwriting(),
+                        handled: true, session: session, anchor: context.caret ?? lastAnchor)
         case .openPalette(let session, let context):
             // 入力メニューの「絵文字と記号」(R-26)．macOS の入力メニューと同じく，組み立て中の文字を確定し，前に見ていた種類で開く
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             if let caret = context.caret { lastAnchor = caret }
-            return edit(current.input.openPalette(), handled: true, session: session, anchor: context.caret ?? lastAnchor)
+            return edit(context.isSecure ? leaveForSecureField(session, input: current.input) : current.input.openPalette(),
+                        handled: true, session: session, anchor: context.caret ?? lastAnchor)
         case .caret(let session, let rect, let composition):
             guard owned(session, by: id) != nil else { return .error(code: .unknownSession) }
             lastAnchor = rect
@@ -652,6 +655,7 @@ public final class EngineService {
         sessions[session]?.prefetch?.cancel()
         sessions[session]?.prefetch = nil
         current.input.branchMirrored = current.drawsWindowInClient ? clientBranchMirrored : branchMirrored
+        if context.isSecure { dropPendingWork(of: session) }
         let result = current.input.handle(event, context: context)
         rememberMode(of: current)
         // 入力を終えたら，次の入力は短い読みから始まるので，合間の変換をまた試す
@@ -671,6 +675,9 @@ public final class EngineService {
     private func wake(session: UInt32, current: Session, context wire: WireFieldContext) -> WireResponseBody {
         let context = InputContext(wire, settings: settings.current)
         if let caret = wire.caret { lastAnchor = caret }
+        if context.isSecure {
+            return edit(leaveForSecureField(session, input: current.input), handled: true, session: session, anchor: lastAnchor)
+        }
         var actions: [ClientAction] = []
         actions += takeHandwriting(for: session, current: current)
         let targets = paletteTargets.filter { $0.session == session }
@@ -742,6 +749,11 @@ public final class EngineService {
         } else if let step = current.warming.first {
             sessions[session]?.warming.removeFirst()
             step()
+            // 手順の中で合議を求め終えて第 1 候補が替わったら，この wake で表示を出し直す(次のキーより先に，見えている文を合わせる)
+            if sessions[session]?.conversionArrived == true {
+                sessions[session]?.conversionArrived = false
+                actions += current.input.conversionDidArrive(context: context)
+            }
         } else if current.input.awaitsReview, reviewDelay(of: current) == 0 {
             // 訂正は裏で求め，求め終わったあとの wake で見直す(打鍵を待たせない)
             if typoService != nil, let request = current.input.correctionRequest {
@@ -780,6 +792,26 @@ public final class EngineService {
             self.sessions[session]?.correction?.result = result
         }
         sessions[session]?.correction = CorrectionWork(id: id, purpose: purpose, task: task, started: now())
+    }
+
+    /// パスワードなどの秘密の欄で，キーの外の操作(wake・入力メニュー)を受けた．組み立てを終え(InputSession.leaveForSecureField)，
+    /// 裏で求めているもの・マウスで押した候補・手書きで選んだ文字を捨てる
+    private func leaveForSecureField(_ session: UInt32, input: InputSession) -> [ClientAction] {
+        dropPendingWork(of: session)
+        return input.leaveForSecureField()
+    }
+
+    /// 前の入力のために，あとで行うことにしていた処理をすべて捨てる(秘密の欄に移ったとき)．次の入力欄にも持ち越さない
+    private func dropPendingWork(of session: UInt32) {
+        cancelCorrections(of: session)
+        sessions[session]?.prefetch?.cancel()
+        sessions[session]?.prefetch = nil
+        sessions[session]?.followUps = []
+        sessions[session]?.warming = []
+        sessions[session]?.conversionArrived = false
+        if chosen?.session == session { chosen = nil }
+        paletteTargets.removeAll { $0.session == session }
+        if handwriting?.session == session { handwriting?.chosen = nil }
     }
 
     private func cancelCorrections(of session: UInt32) {

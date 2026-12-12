@@ -106,6 +106,8 @@ public final class InputSession {
     /// 打っているあいだの変換を待たずに裏で求めるか(setConversionArrivalHandler で届いたときの処理を入れたアプリだけ)．
     /// 待たないあいだは，前に見せた文にあとから打ったかなを足して見せ，届いたら出し直す(conversionDidArrive)
     private var defersLiveConversion = false
+    /// 表示を出し直してもらう処理(setConversionArrivalHandler)．打鍵の合間に合議を求め終えたときにも呼ぶ
+    private var conversionArrivalHandler: (@MainActor () -> Void)?
     /// 今の表示を作るあいだに，待たずに裏へ回した変換があったか
     private var renderAwaitsConversion = false
     /// 英単語の補正を，読みのもっともらしさを待たずに裏で求めているか．届いたときか，次のキーの前に決める
@@ -272,6 +274,7 @@ public final class InputSession {
     /// nil なら今までどおり，キーの処理の中で変換を待つ
     public func setConversionArrivalHandler(_ handler: (@MainActor () -> Void)?) {
         defersLiveConversion = handler != nil
+        conversionArrivalHandler = handler
         converter.setArrivalObserver(handler)
     }
 
@@ -338,8 +341,8 @@ public final class InputSession {
         // 打鍵が止まってから予測を出す設定では，キーを受けるたびに待ち直す
         predictionPauseElapsed = false
         if context.isSecure {
-            // パスワード欄では何もしない(docs/dev/SECURITY-MODEL.md)
-            return .passThrough
+            // パスワード欄では何もせず，キーをそのままアプリに渡す(docs/dev/SECURITY-MODEL.md)
+            return KeyResult(handled: false, actions: leaveForSecureField())
         }
         if let palette {
             // パレットを開いているあいだのキーはパレットが受ける
@@ -371,6 +374,28 @@ public final class InputSession {
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
         result.actions = withReading { result.actions }
         return result
+    }
+
+    /// パスワードなどの秘密の入力欄に移った．パレットと候補を閉じ，組み立て中の文字があれば，見えているとおりに入れて組み立てを終える．
+    /// 組み立て中の文字は，前の入力欄で打ったものか，秘密の欄だと分かる前に打ったもの．どちらか分からないので，
+    /// 学習・使い方の記録・直した変換の記録のどれにも残さず，確定の取り消しでも戻せないようにする．
+    /// 何も出していなければ何もしない
+    public func leaveForSecureField() -> [ClientAction] {
+        withReading {
+            undoableCommit = nil
+            completedPrediction = nil
+            lateCorrection = nil
+            let closing = closePalette()
+            guard isComposing else { return closing }
+            let shown = displayedText
+            // 入力方式の側で組み立てている英字は，学習を止めてから終える(学習は reset で元に戻る)．見えているのが読みのほうなら，
+            // 打った順に英字から入れる．英字が見えているときは，見えている文字だけを入れる
+            converter.suspendLearningUntilEnd()
+            let typedLetters = composingStyles.flatMap { $0.commit() }
+            let actions = (composition.isEmpty ? [] : typedLetters) + (shown.isEmpty ? [] : [.commit(shown)]) + reset()
+            terminal.didLeave(committing: actions)
+            return closing + actions
+        }
     }
 
     /// キーを振り分ける．キー設定の表(R-17)を先に引き，表に無いキーはふつうの処理に回す
@@ -802,7 +827,12 @@ public final class InputSession {
         let reading = composition.conversionReading
         let unchanged = { [self] in phase == .composing && composition.conversionReading == reading }
         let count = reading.count * 2 + DefaultSettings.fusionExtraSteps
-        return Array(repeating: { if unchanged() { _ = fusing.advanceFusion(for: reading) } }, count: count)
+        return Array(repeating: { [self] in
+            guard unchanged(), !fusing.hasFusion(for: reading) else { return }
+            // 求め終えると第 1 候補が替わることがある．打鍵が止まったときの表示を出しているなら，替わった文で出し直してもらう
+            // (見えている文と，Space の第 1 候補・Enter で確定する文を同じにする)
+            if fusing.advanceFusion(for: reading), fusing.hasFusion(for: reading), isSettled { conversionArrivalHandler?() }
+        }, count: count)
     }
 
     private var latticePreviewSteps: [@MainActor () -> Void] {
@@ -1048,7 +1078,8 @@ public final class InputSession {
 
     /// パレットのウィンドウをマウスで操作した
     public func palette(_ target: PaletteTarget, context: InputContext) -> [ClientAction] {
-        withReading {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return withReading {
             undoableCommit = nil
             guard let palette else { return [] }
             return paletteActions(palette.perform(target), palette: palette)
@@ -2098,7 +2129,8 @@ public final class InputSession {
         guard let fusing = activeFusing else { return }
         let reading = composition.conversionReading
         guard !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
-        fusing.prepareFusion(for: reading)
+        // 打鍵が止まったときの表示をこの読みで出したあとは，見えている文を Space で変えない(合議の結果は 2 番目から後ろにだけ使う)
+        fusing.prepareFusion(for: reading, keepingFirst: settledLive?.reading == reading)
     }
 
     /// 候補を文脈で並べ替えるもの．設定でオフなら nil
@@ -4034,7 +4066,8 @@ public final class InputSession {
     /// 読みが求められない・長すぎる・組み立て中なら何もしない．Esc で元の文字に戻す(reconverting)
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
-        withReading {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return withReading {
             undoableCommit = nil
             guard !isComposing, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
             let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
@@ -4053,7 +4086,8 @@ public final class InputSession {
     /// 分岐図の幹は文節を選び(←→)，枝は番号キーで選んだのと同じ(迷う文節へ進むか確定)，一覧の行は選んで確定する(番号 → Enter)．
     /// 押した対象が今の状態に無ければ何もしない
     public func choose(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
-        withReading {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return withReading {
             undoableCommit = nil
             branchStation = nil
             trunkLevel = false
