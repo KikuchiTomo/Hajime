@@ -195,7 +195,7 @@ public struct EnglishSpanSearch {
                 // 辞書に無い 2 文字の並びは，助詞などが続くときだけ(「eqが」)．短い並びは日本語の打ち間違いと見分けにくい
                 if kind == .unlisted, range.count == 2, !(first.key > 0 && keys[first.key - 1].isNumber), !startsWithParticle(at: end) { continue }
                 // 打鍵が止まっただけのときは，読めない英字が 1 つだけの辞書に無い並びを決めない
-                if !isFinal, kind == .unlisted, evidence.filter({ range.contains($0.lowerBound) }).count < 2 { continue }
+                if !isFinal, kind == .unlisted, evidence.filter({ range.contains($0.lowerBound) }).count + nasalHeadCount(in: range) < 2 { continue }
                 let total = before + spanCost + following(from: end)
                 if total < (best?.cost ?? untouched) { best = (total, Span(keys: range, kind: kind)) }
             }
@@ -203,7 +203,7 @@ public struct EnglishSpanSearch {
         guard let best else { return isKnown ? Span(keys: target, kind: .word) : nil }
         // 読めない英字が 1 つだけなら，日本語の打ち間違いとも比べる
         if !isKnown, best.span.kind == .unlisted || best.span.kind == .word, !keys[target.lowerBound].isUppercase,
-           evidence.filter({ $0.lowerBound >= left && $0.upperBound <= right }).count == 1,
+           evidence.filter({ $0.lowerBound >= left && $0.upperBound <= right }).count + nasalHeadCount(in: best.span.keys) == 1,
            let typo = typoCost(at: target.lowerBound, in: left..<right) {
             let isPending = base.pending.contains(target.lowerBound) && best.span.keys.lowerBound > 0
             if typo <= best.cost + (isPending ? costs.pendingMargin : 0) { return nil }
@@ -271,6 +271,13 @@ public struct EnglishSpanSearch {
 
     private func wordCost(_ range: Range<Int>) -> Double {
         range.count <= DefaultSettings.minimumWordReadAsRomajiLength ? costs.shortWord : costs.word
+    }
+
+    /// 並びの頭が「n」+子音(「nmcli」→ んmcli)なら 1．読めてしまうが，日本語の語は「ん」で始まらないので，読めない英字と同じに数える
+    private func nasalHeadCount(in range: Range<Int>) -> Int {
+        guard range.lowerBound == 0, range.count > 1, keys[0] == "n", keys[1].isLetter, keys[1] != "n", keys[1] != "y",
+              !KeyEditSearch.vowels.contains(keys[1]) else { return 0 }
+        return 1
     }
 
     /// 読めない英字 1 つの手間．数字のあとの 1 文字(「25g」)は単位とみなす

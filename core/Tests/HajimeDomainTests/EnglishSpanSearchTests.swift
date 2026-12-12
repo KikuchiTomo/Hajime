@@ -38,6 +38,7 @@ struct EnglishSpanSearchTests {
         #expect(spans("kyouhachezmoiwotukau") == ["chezmoi"])
         #expect(spans("125cckounyuu") == ["cc"])
         #expect(spans("xbpsde") == ["xbps"])
+        #expect(spans("nsenter") == ["nsenter"])
         // 助詞と次の語の頭まで合わせて別の語(wok)に見えても，助詞で切る
         #expect(spans("testwohiraku") == ["test"])
     }
