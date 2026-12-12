@@ -1024,4 +1024,21 @@ struct EnglishMixedScenarioTests {
         #expect(commit("owaridesu.comugiko") == "おわりです。こむぎこ")
         #expect(commit("owaridesu.jsonwo").hasPrefix("おわりです。"))
     }
+
+    @Test("R-02: 日本語の語の終わりと助詞が，めったに使わない英単語と同じ綴りになっても日本語のままにする(「北斗らが」の raga)")
+    func rareWordOverJapaneseEnding() {
+        let converter = FakeConverter()
+        converter.scores = ["らが": -15.4, "らがはっくつ": -31.9, "はっくつ": -12.9, "ほくと": -13.2, "ほくとらがはっくつ": -42.4]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["raga"]))
+        harness.type("hokutoragahakkutu")
+        harness.press(.enter)
+        #expect(harness.committed == "ほくとらがはっくつ")
+        // よく使う英単語なら，今までどおり英単語にする
+        let commonLexicon = FakeLexicon(words: ["raga"])
+        commonLexicon.commonWords = ["raga"]
+        let common = Harness(converter: converter, lexicon: commonLexicon)
+        common.type("hokutoragahakkutu")
+        common.press(.enter)
+        #expect(common.committed == "ほくとragaはっくつ")
+    }
 }

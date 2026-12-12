@@ -608,6 +608,9 @@ final class EnglishWordCorrector {
                 // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)と，文の全体で比べて英単語の方がはっきりもっともらしい語
                 // (「kyouhamessagegaarimasu」の message)は英単語として調べる
                 if isAligned, !readsUnlikeJapanese(word), sentenceGain <= DefaultSettings.wordReadAsRomajiCost { continue }
+                // よく使う英単語でない語は，日本語の語の終わりと助詞(「北斗ら」+「が」の raga)に重なることがある．
+                // はっきり日本語でない読みのほかは，度合いがもっと大きいときだけ英単語にする
+                if isAligned, !lexicon.isCommonWord(word), !readsFarFromJapanese(word), sentenceGain <= DefaultSettings.rareWordReadAsRomajiCost { continue }
                 // 英単語にしたときの文がいちばんもっともらしいものを選ぶ(「reviewga」は review + が．れ + view + が にしない)
                 let gain = english.isFinite ? english : score - whole
                 found.append((gain, Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: word, word: spelling)))
@@ -744,6 +747,13 @@ final class EnglishWordCorrector {
         let plausibility = converter.plausibility(of: reading)
         return plausibility.isFinite
             && WordLanguageJudge.readsUnlikeJapanese(plausibilityPerCharacter: plausibility / Double(max(reading.count, 1)), readingCount: reading.count)
+    }
+
+    /// 語をローマ字として読んだ読みが，はっきり日本語でないか(「file」→ ふぃぇ)．readsUnlikeJapanese より厳しく見る
+    private func readsFarFromJapanese(_ word: String) -> Bool {
+        guard let reading = WordLanguageClassifier.reading(of: word) else { return true }
+        let plausibility = converter.plausibility(of: reading)
+        return plausibility.isFinite && plausibility / Double(max(reading.count, 1)) < DefaultSettings.maximumForeignPlausibilityPerCharacter
     }
 
     /// keys が英語の辞書の語なら，確定させる書き方(英語の語の辞書の書き方か，打ったとおり)．

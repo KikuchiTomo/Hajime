@@ -191,6 +191,11 @@ public enum DefaultSettings {
     /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
     /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする
     public static let wordReadAsRomajiCost = 15.0
+    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
+    /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
+    /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
+    public static let rareWordReadAsRomajiCost = 23.0
+    public static let maximumForeignPlausibilityPerCharacter = -11.0
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
     /// 日本語の語は -2.7(きょう)〜 -7.1(きて)，ローマ字として読めても日本語でない並びは -8.8(て)〜 -14 だった
     public static let minimumJapanesePlausibilityPerCharacter = -7.5

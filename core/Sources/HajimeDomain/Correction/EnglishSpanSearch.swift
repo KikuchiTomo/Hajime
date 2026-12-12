@@ -62,6 +62,8 @@ public struct EnglishSpanSearch {
     private final class Memo {
         var words: [Range<Int>: Bool] = [:]
         var plausibilities: [String: Double] = [:]
+        /// もっともらしさの分からない読みがあったか
+        var lacksPlausibility = false
     }
 
     private let memo = Memo()
@@ -110,6 +112,8 @@ public struct EnglishSpanSearch {
             found.append(span)
             start = span.keys.upperBound
         }
+        // もっともらしさがまだ分からない読みがあるときは，比べられないので選び直さない
+        guard !memo.lacksPlausibility else { return known.map { Span(keys: $0, kind: .word) } }
         return found
     }
 
@@ -191,6 +195,7 @@ public struct EnglishSpanSearch {
     private func japanesePlausibility(of reading: String) -> Double {
         if let known = memo.plausibilities[reading] { return known }
         let value = plausibility(reading)
+        if !value.isFinite { memo.lacksPlausibility = true }
         memo.plausibilities[reading] = value
         return value
     }
@@ -244,8 +249,7 @@ public struct EnglishSpanSearch {
         var chunk = "", lastWasLetter = false
         func flush() {
             if !chunk.isEmpty {
-                let value = japanesePlausibility(of: chunk)
-                total -= value.isFinite ? value : DefaultSettings.unconvertiblePlausibility
+                total -= japanesePlausibility(of: chunk)
             }
             chunk = ""
         }
