@@ -242,7 +242,7 @@ public enum DefaultSettings {
     /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
     /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
     public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
-                                                                 compoundShortPart: 8, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
+                                                                 compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
                                                                  uppercaseRun: 4, loneKana: 15, followingParticle: 8, pendingMargin: 8, typo: 12)
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16

@@ -659,9 +659,9 @@ final class EnglishWordCorrector {
                 // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)と，文の全体で比べて英単語の方がはっきりもっともらしい語
                 // (「kyouhamessagegaarimasu」の message)は英単語として調べる
                 if isAligned, !readsUnlikeJapanese(word), sentenceGain <= DefaultSettings.wordReadAsRomajiCost { continue }
-                // よく使う英単語でない語は，日本語の語の終わりと助詞(「北斗ら」+「が」の raga)に重なることがある．
+                // よく使う英単語でも英語の語の辞書の語でもない語は，日本語の語の終わりと助詞(「北斗ら」+「が」の raga)に重なることがある．
                 // はっきり日本語でない読みのほかは，度合いがもっと大きいときだけ英単語にする
-                if isAligned, !lexicon.isCommonWord(word), !readsFarFromJapanese(word), sentenceGain <= DefaultSettings.rareWordReadAsRomajiCost { continue }
+                if isAligned, !lexicon.isCommonWord(word), lexicon.spelling(of: word) == nil, !readsFarFromJapanese(word), sentenceGain <= DefaultSettings.rareWordReadAsRomajiCost { continue }
                 // 英単語にしたときの文がいちばんもっともらしいものを選ぶ(「reviewga」は review + が．れ + view + が にしない)
                 let gain = english.isFinite ? english : score - whole
                 found.append((gain, Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: word, word: spelling)))

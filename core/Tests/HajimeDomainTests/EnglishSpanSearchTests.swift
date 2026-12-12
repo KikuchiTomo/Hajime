@@ -72,6 +72,7 @@ struct EnglishSpanSearchTests {
         #expect(spans("Aha").isEmpty)
         #expect(spans("Asanhakuru").isEmpty)
         #expect(spans("iGPU") == ["iGPU"])
+        #expect(spans("DaVincide") == ["DaVinci"])
     }
 
     @Test("打鍵が止まっただけのときは，末尾の打ちかけの子音と，読めない英字が 1 つだけの並びを決めない")

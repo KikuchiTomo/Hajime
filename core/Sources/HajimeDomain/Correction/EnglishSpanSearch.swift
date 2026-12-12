@@ -344,7 +344,7 @@ public struct EnglishSpanSearch {
             }
         }
         // 読めない英字と大文字の並びで切って，日本語のところだけを変換して足す
-        var chunk = "", lastWasLetter = false, lastWasDigit = false
+        var chunk = "", lastWasLetter = false, lastWasDigit = false, followsLetter = false
         func flush() {
             if !chunk.isEmpty {
                 total -= japanesePlausibility(of: chunk)
@@ -352,6 +352,10 @@ public struct EnglishSpanSearch {
             chunk = ""
         }
         for character in kana {
+            // 英字と英字のあいだに 1 文字だけ残る，助詞でないかな(「DあVinci」の あ)
+            if character.isASCII, character.isLetter, chunk.count == 1, followsLetter || (followsEnglish && chunk.count == kana.prefix { !$0.isASCII }.count),
+               !TypoCorrectionRule.isWordAfterEnglish(chunk) { total += costs.loneKana }
+            if character.isASCII { followsLetter = character.isLetter }
             if character.isASCII, !character.isLetter {
                 // 数字とハイフンは打ったとおりに入るので，手間に数えず，前後の日本語を分けて調べる
                 flush()
