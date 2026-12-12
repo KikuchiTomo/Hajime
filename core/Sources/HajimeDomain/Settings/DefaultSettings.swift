@@ -58,6 +58,12 @@ public enum DefaultSettings {
         "minecraft.windows.exe",
         "robloxplayerbeta.exe",
     ]
+    /// 実行ファイルの名前だけでは決まらない既知のゲームの，実行ファイルの名前とウィンドウのクラス名の組(GameDetector)．
+    /// Minecraft Java 版は 26.1 より前，入力欄の無いあいだも IME を切らない．GLFW でウィンドウを作り，そのクラス名は GLFW30
+    public static let knownGameWindows: [GameDetector.KnownWindow] = [
+        GameDetector.KnownWindow(application: "javaw.exe", windowClass: "GLFW30"),
+        GameDetector.KnownWindow(application: "java.exe", windowClass: "GLFW30"),
+    ]
 
     /// 候補一覧に一度に出す数．番号キーの 1〜9 に対応させる
     public static let candidatesPerPage = 9
@@ -93,6 +99,27 @@ public enum DefaultSettings {
     public static let singleWordPhraseEnds: [Character] = ["。", "、", "！", "？"]
     /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
     public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
+    /// 探索の中で言語モデルの点を足す変換(試作．表を渡したときだけ働く)の設定．
+    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の並びの表)と，ラティスのノードごとに残す経路の数(表記の違う経路)．
+    /// 重みは，書き方をそろえた文から作った表に合わせた値(下の共起と表記の出やすさの重みも同じ)．開発用の 6,973 文で，
+    /// 前の表と前の重み(1.0，1.0，共起 1.0，表記の出やすさ 0.5)の 79.3% に対して 83.6% になることを確かめた
+    public static let searchBundledWeight: Float = 0.75
+    public static let searchTableWeight: Float = 1.5
+    public static let searchPathCount = 16
+    /// 共起の表での再ランキング: 上位の何件を再ランキングするか，点の重み，組にするまとまりの間隔の上限
+    public static let pairCandidateCount = 16
+    public static let pairWeight: Float = 1.5
+    public static let pairReach = 8
+    /// 共起の点の式で回数に足す値と，1 組の点の上限と下限(絶対値)
+    public static let pairSmoothing = 0.5
+    public static let pairScoreLimit = 3.0
+    /// 読みの文脈の表の点(前後の読みから同じ読みの語を選ぶ点)の重みと，読みごとの表記の出やすさの点の重み
+    public static let readingContextWeight = 0.25
+    public static let readingPriorWeight = 0.75
+    /// 読みの文脈の特徴に使う，隣の 2 字より外の読みの範囲(字数)
+    public static let readingContextReach = 6
+    /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
+    public static let searchScoreCacheCount = 400_000
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ

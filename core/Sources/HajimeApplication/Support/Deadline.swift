@@ -6,7 +6,9 @@ import Foundation
 /// (打ち間違いの訂正)は CPU を使い続けない．ファイルの読み書き(クラウドのフォルダの，まだ手元に無いファイルなど)のように
 /// 止められない仕事は終わるまで動き続けるので，呼ぶ側は，前の仕事が終わるまで次を始めないようにする
 public enum Deadline {
-    public static func run<Value: Sendable>(seconds: Double, _ operation: @escaping @Sendable () async -> Value) async -> Value? {
+    /// clock は上限を測る時計．テストでは，手で進める時計を渡して，機械の混み具合によらず同じ結果にする
+    public static func run<Value: Sendable>(seconds: Double, clock: any Clock<Duration> = ContinuousClock(),
+                                            _ operation: @escaping @Sendable () async -> Value) async -> Value? {
         let worker = Worker()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Value?, Never>) in
@@ -17,7 +19,7 @@ public enum Deadline {
                 }
                 worker.set(work)
                 Task {
-                    try? await Task.sleep(for: .seconds(seconds))
+                    try? await clock.sleep(for: .seconds(seconds))
                     if await once.claim() {
                         work.cancel()
                         continuation.resume(returning: nil)

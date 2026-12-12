@@ -5,7 +5,7 @@ import HajimeDomain
 
 public enum EnginePipeServer {
     /// candidateWindowPath は候補ウィンドウの実行ファイル．その接続からだけ手書きのウィンドウで選んだ文字を受ける．
-    /// settingsAppPath は設定の画面の実行ファイル．その接続からだけコマンド(LauncherCommand)の書き換えを受ける
+    /// settingsAppPath は設定の画面の実行ファイル．その接続からだけ設定・辞書・ファイルの要求を受ける(WireRequestBody.isForSettingsApp)
     public static func start(listener: NamedPipeListener, service: EngineService, candidateWindowPath: String, settingsAppPath: String = "") {
         let thread = Thread {
             while true {
@@ -27,7 +27,7 @@ public enum EnginePipeServer {
         }
         let image = NamedPipePeer.imagePath(processID: process)
         let isCandidateWindow = image.map { NamedPipePeer.isSameImage($0, as: candidateWindowPath) } ?? false
-        // 入力先のアプリ(サンドボックスのアプリも DLL を通してつなげる)からはコマンドを書き換えさせない
+        // 入力先のアプリ(サンドボックスのアプリも DLL を通してつなげる)からは，設定を書き換えさせず，ファイルも読み書きさせない
         let isSettingsApp = !settingsAppPath.isEmpty && (image.map { NamedPipePeer.isSameImage($0, as: settingsAppPath) } ?? false)
         EngineRequestLoop.serve(connection, service: service, isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp)
     }

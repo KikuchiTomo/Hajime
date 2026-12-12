@@ -27,6 +27,16 @@ public enum SymbolTable {
         }
     }
 
+    /// 開き括弧と，対応する閉じ括弧．「＜」は不等号や矢印(「<-」)にも打つので入れない
+    private static let bracketPairs: [Character: Character] = [
+        "「": "」", "『": "』", "（": "）", "［": "］", "｛": "｝", "【": "】", "〔": "〕", "〈": "〉", "《": "》",
+    ]
+
+    /// 開き括弧に対応する閉じ括弧．開き括弧でなければ nil
+    public static func closingBracket(for character: Character) -> Character? {
+        bracketPairs[character]
+    }
+
     /// 句読点か(設定の句読点の文字か)
     public static func isPunctuation(_ text: String, settings: Settings) -> Bool {
         text == settings.punctuation.comma || text == settings.punctuation.period

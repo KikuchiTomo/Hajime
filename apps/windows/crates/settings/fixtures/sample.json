@@ -14,6 +14,7 @@
       }
     ],
     "associationLimit": 60,
+    "autoClosingBrackets": false,
     "autoDirectModeInGames": true,
     "brackets": "corner",
     "branchCandidatesPerPage": 5,

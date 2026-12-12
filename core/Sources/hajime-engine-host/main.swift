@@ -251,7 +251,6 @@ func run() -> Int32 {
     #if os(Windows)
     let settingsApp = HostPaths.installation.appendingPathComponent("hajime-settings.exe")
     #else
-    // 設定の画面は Linux ではまだ作っていない(ADR 0012)
     let settingsApp = HostPaths.installation.appendingPathComponent("hajime-settings")
     #endif
 
@@ -390,7 +389,7 @@ func run() -> Int32 {
     panel.start(listener: panelListener) {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
-    EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path)
+    EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path)
     #endif
     #if os(Windows)
     withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener)) { dispatchMain() }
