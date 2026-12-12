@@ -65,6 +65,8 @@ struct RereadingScenarioTests {
         #expect(harness.panel?.selectedEntry == nil)
         #expect(harness.panel?.showsNumbers == false)
         #expect(harness.panel?.anchor == 5)
+        #expect(harness.panel?.position == 0)
+        #expect(harness.panel?.note?.key == "Tab")
         #expect(harness.committed.isEmpty)
     }
 
@@ -330,11 +332,16 @@ struct RereadingScenarioTests {
         harness.pause()
         func focused() -> String? { harness.marked.segments.first { $0.style == .focused }?.text }
         #expect(focused() == "伊藤")
+        // 何か所目かと，次の所へ移るキーを足元に出す．最後の所では次の案内を出さない
+        #expect(harness.panel?.position == 1 && harness.panel?.total == 2)
+        #expect(harness.panel?.note?.title == "→ 次へ")
         harness.press(.left)
         #expect(focused() == "伊藤")
         harness.press(.right)
         #expect(focused() == "移動")
         #expect(harness.panel?.entries.map(\.text) == ["異動"])
+        #expect(harness.panel?.position == 2)
+        #expect(harness.panel?.note?.title == "")
         harness.press(.right)
         #expect(focused() == "移動")
         #expect(harness.marked.text == shownText)
