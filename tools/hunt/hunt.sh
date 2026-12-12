@@ -16,7 +16,7 @@ while [ $SECONDS -lt $end ]; do
       echo "$n 回目: 止まった"; cp $log /tmp/hunt/before.log
       for d in /proc/[0-9]*; do if tr '\0' ' ' < $d/cmdline 2>/dev/null | grep -q "^$B"; then
         for t in $d/task/*; do echo "$(basename $t) $(awk '{print $3,$14+$15}' $t/stat) $(cat $t/wchan)"; done; kill -INT $(basename $d); fi; done
-      sleep 60; pkill -INT -f "^$B"; sleep 60; cp $log /tmp/hunt/stack.log; kill $L; grep -a -A400 "(lldb) bt all" $log | head -400; exit 1
+      sleep 60; for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -q "^$B" && kill -INT $(basename $d); done; sleep 60; cp $log /tmp/hunt/stack.log; kill $L; grep -a -A400 "(lldb) bt all" $log | head -400; exit 1
     fi
   done
   echo "$n 回目: $(grep -aE '[✔✘] Test run' $log | cut -c1-120)"
