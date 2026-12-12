@@ -202,6 +202,8 @@ public final class InputSession {
     private let correctionRecorder: CorrectionRecorder?
     /// 今の入力を，学習を使わずに変換しているか(「学習を使わずに変換」)．入力を終えるまで，直した変換も記録しない
     private var learningSuspended = false
+    /// 最後に受けた操作の入力欄が，打った内容を覚えてほしくない欄か(InputContext.isPrivate)
+    private var isPrivateField = false
     /// 今の入力が，確定を取り消して戻したものか．確定し直したときの直しを，取り消したあとの選び直しとして記録する
     private var reopenedCommit = false
     /// 戻した補正を覚えるところ．無ければ覚えない
@@ -341,6 +343,11 @@ public final class InputSession {
             // パスワード欄では何もせず，キーをそのままアプリに渡す(docs/dev/SECURITY-MODEL.md)
             return KeyResult(handled: false, actions: leaveForSecureField())
         }
+        return inField(context) { handleInField(event, context: context) }
+    }
+
+    /// 秘密の欄でない入力欄のキー
+    private func handleInField(_ event: KeyEvent, context: InputContext) -> KeyResult {
         if let palette {
             // パレットを開いているあいだのキーはパレットが受ける
             profile = context.profile
@@ -393,6 +400,26 @@ public final class InputSession {
             terminal.didLeave(committing: actions)
             return closing + actions
         }
+    }
+
+    /// 入力欄の操作を行う．打った内容を覚えてほしくない欄(InputContext.isPrivate)では，学習を止めてから行う(「学習を使わずに変換」と同じ)．
+    /// 学習は入力を終えると元に戻るので，操作のたびに止め直す．何も組み立てていなければ，ほかの欄に持ち越さないよう，ここで元に戻す
+    private func inField<Result>(_ context: InputContext, _ body: () -> Result) -> Result {
+        isPrivateField = context.isPrivate
+        palette?.isPrivate = context.isPrivate
+        guard context.isPrivate else { return body() }
+        if !learningSuspended {
+            converter.suspendLearningUntilEnd()
+            learningSuspended = true
+        }
+        defer {
+            palette?.isPrivate = true
+            if !isComposing, learningSuspended {
+                converter.endComposition()
+                learningSuspended = false
+            }
+        }
+        return body()
     }
 
     /// キーを振り分ける．キー設定の表(R-17)を先に引き，表に無いキーはふつうの処理に回す
@@ -1071,10 +1098,12 @@ public final class InputSession {
     /// パレットのウィンドウをマウスで操作した
     public func palette(_ target: PaletteTarget, context: InputContext) -> [ClientAction] {
         guard !context.isSecure else { return leaveForSecureField() }
-        return withReading {
-            undoableCommit = nil
-            guard let palette else { return [] }
-            return paletteActions(palette.perform(target), palette: palette)
+        return inField(context) {
+            withReading {
+                undoableCommit = nil
+                guard let palette else { return [] }
+                return paletteActions(palette.perform(target), palette: palette)
+            }
         }
     }
 
@@ -1936,7 +1965,7 @@ public final class InputSession {
             // 設定(自動修正のキャンセルを学習)がオンなら，わざとそう打った語句として覚え，次から直さない
             usage?.record(.readingCorrectionUndone)
             var actions = render(context: context)
-            if settings.current.remembersRejectedCorrections, let phrase = readingCorrector.rejectedPhrase,
+            if settings.current.remembersRejectedCorrections, !isPrivateField, let phrase = readingCorrector.rejectedPhrase,
                 rejections?.recordRejected(phrase: phrase) == true {
                 actions.append(.showNote(PanelBuilder.correctionRememberedNote(phrase)))
             }
@@ -4058,7 +4087,11 @@ public final class InputSession {
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
         guard !context.isSecure else { return leaveForSecureField() }
-        return withReading {
+        return inField(context) { reconvertInField(text, reading: given, transcriber: transcriber, context: context) }
+    }
+
+    private func reconvertInField(_ text: String, reading given: String?, transcriber: (any ReadingTranscribing)?, context: InputContext) -> [ClientAction] {
+        withReading {
             undoableCommit = nil
             guard !isComposing, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
             let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
@@ -4078,7 +4111,11 @@ public final class InputSession {
     /// 押した対象が今の状態に無ければ何もしない
     public func choose(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
         guard !context.isSecure else { return leaveForSecureField() }
-        return withReading {
+        return inField(context) { chooseInField(target, context: context) }
+    }
+
+    private func chooseInField(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
+        withReading {
             undoableCommit = nil
             branchStation = nil
             trunkLevel = false

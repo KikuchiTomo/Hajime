@@ -135,10 +135,10 @@ uint32_t modifiers(const fcitx::Key &key) {
 }
 
 // パスワードなどの欄か．キーをそのままアプリに渡し，前の文字列も読まない
-bool isSecure(fcitx::InputContext *inputContext) {
-    const auto flags = inputContext->capabilityFlags();
-    return flags.test(fcitx::CapabilityFlag::Password) || flags.test(fcitx::CapabilityFlag::Sensitive);
-}
+bool isSecure(fcitx::InputContext *inputContext) { return inputContext->capabilityFlags().test(fcitx::CapabilityFlag::Password); }
+
+// 打った内容を覚えてほしくない欄か(ブラウザーのシークレットウィンドウなど)．変換はするが，学習しない
+bool isPrivate(fcitx::InputContext *inputContext) { return inputContext->capabilityFlags().test(fcitx::CapabilityFlag::Sensitive); }
 
 HajimeRect toRect(const fcitx::Rect &rect) {
     return HajimeRect{rect.left(), rect.top(), std::max(rect.width(), 1), std::max(rect.height(), 1)};
@@ -193,6 +193,7 @@ struct Field {
         : program(inputContext->program()), preceding(precedingText(inputContext, precedingLength)), caret(anchor) {
         context.application_id = program.c_str();
         context.secure = isSecure(inputContext) ? 1 : 0;
+        context.is_private = isPrivate(inputContext) ? 1 : 0;
         context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
         context.caret = caret ? &*caret : nullptr;
     }
