@@ -194,7 +194,10 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 最後の採点から DefaultSettings.candidateScoringProbeInterval たったら，次の 1 回は採点して速さを測り直す(混んでいたあと速さが戻るように)．
     /// 求めていなければ，候補を出したあとで求めて並べ替える．評価の道具で結果を待つときは，遅いとみなさない
     var prefersPrecomputedScores: Bool {
-        guard !waitsForModels, (scoringCallCost ?? 0) > DefaultSettings.candidateScoringSlowThreshold else { return false }
+        guard !waitsForModels else { return false }
+        // CPU で推論する環境では，測り直すための 1 回でも Space を待たせない(候補の多い一覧では数秒かかることがある)
+        if Self.infersOnCPU { return true }
+        guard (scoringCallCost ?? 0) > DefaultSettings.candidateScoringSlowThreshold else { return false }
         guard let lastScoringTime else { return true }
         return ContinuousClock.now - lastScoringTime < .seconds(DefaultSettings.candidateScoringProbeInterval)
     }
@@ -1298,21 +1301,22 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 裏で動いている文節の候補の採点
-    private var segmentInference: FusionInference?
+    private var segmentInference: (inference: FusionInference, started: ContinuousClock.Instant)?
 
     func prepareScores(of texts: [String], reading: String, before: String, after: String) -> Bool {
         let key = Self.scoreKey(texts, reading: reading, before: before, after: after)
         guard engine.usesZenzai, !texts.isEmpty, !reading.isEmpty, scoreCache[key] == nil else { return true }
         // 左の文脈が替わっていれば別の問いにする
         let question = FusionInference.Key(job: 0, kind: .scoringSegment((leftContext ?? "") + "\u{0}" + key))
-        if let running = segmentInference, running.key == question {
-            guard case .scores(let scores)? = running.output else { return false }
+        if let running = segmentInference, running.inference.key == question {
+            guard case .scores(let scores)? = running.inference.output else { return false }
+            engine.recordScoringCallCost(ContinuousClock.now - running.started)
             segmentInference = nil
             scoreCache[key] = scores
             return true
         }
         let inference = FusionInference(key: question)
-        segmentInference = inference
+        segmentInference = (inference, .now)
         let work = segmentScoring(texts, reading: reading, before: before, after: after)
         engine.fusionQueue.async { inference.finish(.scores(work())) }
         return false

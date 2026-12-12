@@ -120,6 +120,7 @@ struct CandidateRerankingScenarioTests {
         harness.type("ame")
         harness.settle()
         harness.session.latticeWarmingSteps.forEach { $0() }
+        while harness.session.continueScoring() != .finished {}
         let warmed = scorer.requests.map { [$0.reading, $0.before, $0.after] + $0.texts }
         #expect(!warmed.isEmpty)
         let count = scorer.requests.count
@@ -146,6 +147,7 @@ struct CandidateRerankingScenarioTests {
         warmed.type("ame")
         warmed.settle()
         warmed.session.latticeWarmingSteps.forEach { $0() }
+        while warmed.session.continueScoring() != .finished {}
         warmed.press(.space)
         #expect(warmed.panel?.entries.prefix(4).map(\.text) == ["雨", "飴", "天", "亜目"])
     }
