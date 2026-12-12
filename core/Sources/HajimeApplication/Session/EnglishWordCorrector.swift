@@ -61,6 +61,8 @@ final class EnglishWordCorrector {
     private var extendedFrom: Correction?
     /// 記号で終わった部分のうち，英単語を見分け終えたところ(打ったキーの数)．同じ部分を何度も調べない(freezeFinishedRegions)
     private var examinedRawCount = 0
+    /// 綴りの誤りを探すか．Backspace で消した直後だけ false
+    private var allowsMisspelling = true
 
     /// 打鍵が止まったときに英単語にした語と，その前後の読み．止まったところが語の終わりとは限らず，
     /// 語の途中まで(「めちゃくちゃ」の「metyaku」)を英単語と後ろの日本語(met + 役)に取り違えることがあるため，前の読みを覚えておく
@@ -117,8 +119,12 @@ final class EnglishWordCorrector {
         !composition.usesCustomRomajiTable
     }
 
-    func update(for composition: Composition, context: Context = Context()) {
+    /// - Parameter afterDeletion: Backspace で消した直後か．消したばかりの綴り(「python」から n を消した「pytho」)を，綴りの誤りとして直し戻さない
+    func update(for composition: Composition, context: Context = Context(), afterDeletion: Bool = false) {
         self.context = context
+        if afterDeletion { examinedRawCount = min(examinedRawCount, composition.rawKeys?.count ?? 0) }
+        allowsMisspelling = !afterDeletion
+        defer { allowsMisspelling = true }
         // カスタムのローマ字の表では英単語を探さない(isAvailable)
         guard settings.current.correction.english, !isSuspended, Self.isAvailable(for: composition) else {
             active = nil
@@ -148,6 +154,7 @@ final class EnglishWordCorrector {
         }
         // 綴りの誤り．どの部分を調べるかは TypoCorrectionRule.misspellingTails にある
         func misspelling(startingBefore bound: Int?) -> Correction? {
+            guard allowsMisspelling else { return nil }
             for tail in rule.misspellingTails(from: tails) where (bound.map({ tail.rawStart < $0 }) ?? true)
                 && !TypoCorrectionRule.endsWithJapaneseAfterLetters(tail.keys) {
                 // 先頭を大文字にした語(人名など)は，打ったとおりにする．綴りは直さない
@@ -173,7 +180,7 @@ final class EnglishWordCorrector {
             return found
         }
         // 3. 長い英単語のあとに日本語を続けたもの(「javascript」+「wo」，「jvascript」+「de」)
-        if let found = longWordBeforeJapanese(tails: tails, rule: rule) { return found }
+        if allowsMisspelling, let found = longWordBeforeJapanese(tails: tails, rule: rule) { return found }
         // 4. 綴りの誤り
         return misspelling(startingBefore: nil)
     }
@@ -705,7 +712,12 @@ final class EnglishWordCorrector {
     /// よく使う日本語(「それ」+「で」)には並べない(DefaultSettings.commonJapaneseWordPlausibility)
     func englishAlternative(in composition: Composition) -> EnglishAlternative? {
         guard Self.isAvailable(for: composition) else { return nil }
-        return leadingEnglishAlternative(in: composition) ?? innerEnglishAlternative(in: composition)
+        guard composition.containsSymbols else { return leadingEnglishAlternative(in: composition) ?? innerEnglishAlternative(in: composition) }
+        // 記号のあと(「今日は、timeで」)は，最後の記号より後ろだけを調べ，前の読みはそのまま付ける
+        guard let part = composition.extractingLastRegion(),
+              var found = leadingEnglishAlternative(in: part) ?? innerEnglishAlternative(in: part) else { return nil }
+        found.prefix = String(composition.kana.prefix(composition.lastRegionStart.kanaCount)) + found.prefix
+        return found
     }
 
     /// 文の途中の英単語(「この」+「game」+「で」)を英単語にした候補．語は区切りに合い，後ろは無いか助詞などで始まる．

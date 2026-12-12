@@ -625,6 +625,11 @@ https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/language-model-v0.
 http://hp.vector.co.jp/authors/VA002116/azik/azikinfo.htm
 ローマ字テーブルの「AZIK」の表(core/Sources/HajimeDomain/Romaji/RomajiTable+AZIK.swift)は，作者が公開している「拡張ローマ字入力 AZIK 総合解説書」の仕様を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
 
+## 月配列 2-263 式(ローマ字テーブルのプリセット)
+
+http://jisx6004.client.jp/tsuki.html
+ローマ字テーブルの「月配列 2-263 式」の表(core/Sources/HajimeDomain/Romaji/RomajiTable+Tsuki.swift)は，公開されている配列図を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
 ## NICOLA(親指シフト入力の配列)
 
 制定: 日本語入力コンソーシアム
