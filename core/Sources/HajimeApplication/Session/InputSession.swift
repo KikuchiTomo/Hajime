@@ -1975,9 +1975,9 @@ public final class InputSession {
         } else {
             let text = SymbolTable.text(for: character, profile: context.profile, settings: settings.current)
             if !hasComposition && text == String(character) {
-                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーは
-                // ここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
-                guard SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
+                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーと
+                // 「\」(US 配列など．「¥」のキーと同じ)はここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
+                guard text == YenKeyPolicy.backslash || SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
                     return KeyResult(handled: false, actions: actions)
                 }
                 return KeyResult(handled: true, actions: actions + [.commit(text)])
