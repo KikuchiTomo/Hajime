@@ -175,12 +175,15 @@ mod tests {
         TF_TMAE_UIELEMENTENABLEDONLY,
     };
 
+    /// アプリが読んだ候補の文字と，選んでいる番号
+    type Seen = Vec<(Vec<String>, u32)>;
+
     /// 候補を自分で描くアプリ．届いた候補を覚える
     #[implement(ITfUIElementSink)]
     struct Game {
         manager: ITfUIElementMgr,
         draws: bool,
-        seen: Rc<RefCell<Vec<(Vec<String>, u32)>>>,
+        seen: Rc<RefCell<Seen>>,
         ended: Rc<Cell<bool>>,
     }
 
@@ -216,8 +219,7 @@ mod tests {
     }
 
     /// 実際の TSF に，候補を描く(描かない)アプリを作り，候補を 2 回知らせて終える
-    #[allow(clippy::type_complexity)]
-    fn play(draws: bool) -> Result<(bool, Vec<(Vec<String>, u32)>, bool)> {
+    fn play(draws: bool) -> Result<(bool, Seen, bool)> {
         // SAFETY: 引数はどれもこの関数の中で作った生きているもの．COM はこのテストのスレッドで初期化する
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
