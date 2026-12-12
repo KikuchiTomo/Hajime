@@ -143,6 +143,8 @@ public final class InputSession {
     /// 分岐図は出したままにし，文節を移るキー・Space・Enter で打ち直した読みに替えて変換する
     /// direct は，打ち直しているあいだだけの英数入力(入力モードを切り替えるキーで替える．打った字をそのまま入れる)
     private var inlineEdit: (index: Int, typed: Composition, direct: Bool)?
+    /// 入力中の読みの途中に置いた入力位置(R-38)．末尾で打っているあいだは nil
+    private var readingCaret: ReadingCaret?
     /// 英字入力の Tab で日本語にした語の英字．分岐図で Esc を押したら英字に戻す
     private var convertedFromEnglish: String?
     /// 再変換している元の文字．Esc で読みに戻さず，この文字のまま確定して元に戻す
@@ -317,7 +319,7 @@ public final class InputSession {
     /// 呼んだあとは followUps も呼び直す(変換を待っていて求められなかった予測を求める)
     public func conversionDidArrive(context: InputContext) -> [ClientAction] {
         withReading {
-            guard defersLiveConversion, phase == .composing, !composition.isEmpty else { return [] }
+            guard defersLiveConversion, phase == .composing, !composition.isEmpty, readingCaret == nil else { return [] }
             if correctionPending { updateCorrection(waits: false) }
             return rerender(context: context)
         }
@@ -364,6 +366,8 @@ public final class InputSession {
     // MARK: - 外からの操作
 
     public func handle(_ event: KeyEvent, context: InputContext) -> KeyResult {
+        // 単独で押した修飾キーは，今の状態で割り当てたコマンドがあるときだけ受け取る．無ければ，押さなかったのと同じにする
+        if event.key.isSolo, context.isSecure || palette != nil || lookUp(event) == nil { return .passThrough }
         let usesThumbShift = settings.current.inputStyle == .thumbShift
         // 同時打鍵を判定しない入力方式とパスワード欄では，ここでは何もしない
         guard !context.isSecure, usesThumbShift || !thumbShift.isIdle else { return handleDecided(event, context: context) }
@@ -559,6 +563,9 @@ public final class InputSession {
         if holdsOnlyClosers, let result = handleLoneClosers(event, context: context) {
             return result
         }
+        if readingCaret != nil, let result = handleReadingCaret(event, context: context) {
+            return result
+        }
         let command = lookUp(event)
         if let command, command.isTool {
             // 設定を開く・ライブ変換・手書き．入力メニューの操作を取り次がないアプリでも効くよう，キーで受ける
@@ -579,7 +586,9 @@ public final class InputSession {
             // Option との組み合わせで入る特殊な文字(å など)は，アプリの配列に任せる
             return KeyResult(handled: false, actions: commitAll())
         }
-        if command == nil, mode == .japanese, event.isKeypad, settings.current.keypadCalculation, phase == .composing || !hasComposition,
+        // Ctrl を押したテンキーのキー(Ctrl+「+」の拡大など)は，ほかの Ctrl の組み合わせと同じに扱う
+        let isPlainKeypad = event.isKeypad && !event.modifiers.contains(.control)
+        if command == nil, mode == .japanese, isPlainKeypad, settings.current.keypadCalculation, phase == .composing || !hasComposition,
             case .character(let character) = event.key {
             // テンキーで式を打てるよう，数字と記号を半角のまま読みに入れる(テンキーの Enter で計算する設定)
             return insertKeypadCharacter(character, context: context)
@@ -592,7 +601,7 @@ public final class InputSession {
             composition.insertLiteral("=", rawKey: nil)
             return convert(withoutLearning: false, context: context)
         }
-        if command == nil, mode == .japanese, event.isKeypad, settings.current.keypadDirect, phase == .composing || !hasComposition,
+        if command == nil, mode == .japanese, isPlainKeypad, settings.current.keypadDirect, phase == .composing || !hasComposition,
             case .character(let character) = event.key {
             // テンキーの数字と記号は，組み立て中の文字を確定してから半角のまま確定する(設定)．
             // 変換中(候補・文節・連想を選んでいるとき)は，ほかの数字と同じく候補を選ぶのに使う
@@ -655,7 +664,7 @@ public final class InputSession {
     public var awaitsSettle: Bool {
         // ライブ変換がオフでも，打鍵が止まったことは覚える．覚えないと打ち間違いの見直し(awaitsReview)が始まらず，
         // 直すことも「もしかして」と示すこともなくなる．ライブ変換がオフのときの表示は読みのまま変わらない
-        (!composition.isEmpty && phase == .composing && !isSettled) || settlingEnglishInput != nil
+        (!composition.isEmpty && phase == .composing && !isSettled && readingCaret == nil) || settlingEnglishInput != nil
     }
 
     /// 英字入力(自動)で，打鍵が止まったら英語と日本語に分けた結果を見せ直す並びを組み立てている入力方式(EnglishInput.awaitsSettle)
@@ -694,6 +703,7 @@ public final class InputSession {
     }
 
     private func followUpSteps(context: InputContext) -> [@MainActor () -> [ClientAction]] {
+        guard readingCaret == nil else { return [] }
         if phase == .composing, defersLiveConversion, !isSettled, predictionsShown {
             // 予測する読み(最後の文節)は変換から決める．変換がまだ届いていなければ待たず，届いたあとに呼び直してもらう
             converter.setDeferring(true)
@@ -955,8 +965,6 @@ public final class InputSession {
     public enum RereadingProgress {
         /// 裏で求めている変換を待っている．少し待って呼び直す
         case waiting
-        /// まだ続きがある．次のキーに譲ってから呼び直す
-        case advanced
         /// 終えた．示すものがあれば，出し直す操作が入る
         case finished([ClientAction])
     }
@@ -979,43 +987,26 @@ public final class InputSession {
             && !(profile == .terminal && terminal.state.region == .lineStart)
     }
 
-    /// 読み直しを 1 歩進める: ほかの変換器の結果を裏で求める → 文節ごとに比べる → 割れた文節を 1 つずつ採点する → 示す．
+    /// 読み直しを 1 歩進める: ほかの変換器の結果を裏で求める → 文節ごとに比べて示す．AI モデルの推論は増やさない(合議の結果を使い回す)．
     /// 次のキーが来たら呼ばない(途中の結果は捨てる)
     public func advanceRereading(context: InputContext) -> RereadingProgress {
         guard awaitsRereading else { return .finished([]) }
         let reading = composition.conversionReading
-        let judge = RereadingJudge(converter: converter, scorer: rerankingScorer, fuser: activeFusing)
-        guard let running = rereading.running, running.reading == reading else {
-            rereading.run(reading, stage: .waiting)
-            return .advanced
+        guard converter.prepareSegmentationWords(for: reading) else { return .waiting }
+        let judge = RereadingJudge(converter: converter, scorer: nil, fuser: activeFusing)
+        let votes = [judge.fusionVote(for: reading), judge.classicVote(for: reading)].compactMap { $0 }
+        guard let clauses = judge.clauses(of: reading) else {
+            rereading.finishWithoutTags(reading)
+            return .finished([])
         }
-        switch running.stage {
-        case .waiting:
-            guard converter.prepareSegmentationWords(for: reading) else { return .waiting }
-            let votes = [judge.fusionVote(for: reading), judge.classicVote(for: reading)].compactMap { $0 }
-            guard let clauses = judge.clauses(of: reading) else {
-                rereading.finishWithoutTags(reading)
-                return .finished([])
-            }
-            rereading.run(reading, stage: .scoring(clauses: clauses, marks: ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks,
-                                                   next: 0, scored: 0))
-            return .advanced
-        case .scoring(let clauses, var marks, let next, let scored):
-            // 採点が遅い環境では求めない(古典的な変換だけが出した候補は示さなくなる)
-            let canScore = scored < DefaultSettings.rereadingScoringLimit && rerankingScorer?.prefersPrecomputedScores == false
-            if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains { $0.readers.contains(.classic) } }) {
-                marks[target] = judge.scored([marks[target]], clauses: clauses, reading: reading, limit: 1)[0]
-                rereading.run(reading, stage: .scoring(clauses: clauses, marks: marks, next: target + 1, scored: scored + 1))
-                return .advanced
-            }
-            // 利用者が前に選んだ表記(文脈学習)には，別の候補を示さない
-            let pieces = clauses.map { AlignedConversion.Piece(text: $0.text, readingCount: $0.count) }
-            let shown = ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: .standard)
-                .filter { !isRecalled($0.clause.start..<($0.clause.start + $0.clause.count), in: pieces) }
-            rereading.finish(reading, clauses: clauses, marks: shown)
-            guard !rereading.tags.isEmpty else { return .finished([]) }
-            return .finished(withReading { rerender(context: context) })
-        }
+        let marks = judge.withSentenceGaps(ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks, clauses: clauses)
+        // 利用者が前に選んだ表記(文脈学習)には，別の候補を示さない
+        let pieces = clauses.map { AlignedConversion.Piece(text: $0.text, readingCount: $0.count) }
+        let shown = ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: .standard)
+            .filter { !isRecalled($0.clause.start..<($0.clause.start + $0.clause.count), in: pieces) }
+        rereading.finish(reading, clauses: clauses, marks: shown)
+        guard !rereading.tags.isEmpty else { return .finished([]) }
+        return .finished(withReading { rerender(context: context) })
     }
 
     /// 読み直しが時間内に終わらなかった．今の読みでは示さない
@@ -1072,8 +1063,15 @@ public final class InputSession {
             }
         }
         for replacement in rereading.replacements where reading.dropFirst(replacement.start).prefix(replacement.reading.count) == replacement.reading {
-            result = builder.addingAlternatives(result, start: replacement.start, length: replacement.reading.count, texts: [replacement.text],
-                                                chosen: replacement.text, reading: reading)
+            // 打ち足して文節の切り方が変わっていれば，入れ替えた所を含む文節の，その所だけを替えた表記を選ぶ
+            guard let segment = result.segments.first(where: {
+                $0.readingStart <= replacement.start && replacement.range.upperBound <= $0.readingStart + $0.readingLength
+            }) else { continue }
+            let isWhole = segment.readingStart == replacement.start && segment.readingLength == replacement.reading.count
+            let trunk = segment.candidates.first?.text ?? ""
+            let text = isWhole ? replacement.text : trunk.replacingOccurrences(of: replacement.original, with: replacement.text)
+            guard text != trunk else { continue }
+            result = builder.addingAlternatives(result, start: segment.readingStart, length: segment.readingLength, texts: [text], chosen: text, reading: reading)
         }
         let focused = showsRereadingChip ? rereading.focused.flatMap { tag in result.segments.firstIndex { $0.readingStart == tag.clause.start } } : nil
         result.focusedIndex = focused ?? result.initialFocus(focus)
@@ -1082,7 +1080,7 @@ public final class InputSession {
 
     /// 入れ替えた表記を選んだ形の分岐図(確定のとき)．入れ替えが無いか，見えている文と同じにならなければ nil
     private func replacedLattice() -> SegmentLattice? {
-        guard phase == .composing, !rereading.replacements.isEmpty, settings.current.candidatePresentation.segmentsReading, let live = liveCandidate() else { return nil }
+        guard phase == .composing, !rereading.replacements.isEmpty, let live = liveCandidate() else { return nil }
         let shown = currentCandidate()
         guard shown.origin == .combined, shown.text != live.text else { return nil }
         let builder = latticeBuilder
@@ -1182,7 +1180,7 @@ public final class InputSession {
 
     /// 打鍵が止まれば見直す読みか(止まったかは見ない)
     private var isReviewable: Bool {
-        phase == .composing && (corrector.active == nil || corrector.yieldsToJapanese(in: composition))
+        phase == .composing && readingCaret == nil && (corrector.active == nil || corrector.yieldsToJapanese(in: composition))
             && !readingCorrector.isReviewed(composition)
             // 記号を含む読みは見直さない(ReadingCorrector.reviewableRegion)
             && !composition.containsSymbols
@@ -1330,6 +1328,7 @@ public final class InputSession {
             // 表に無いファンクションキーはアプリに渡す
             return .passThrough
         default:
+            if let result = beginReadingCaret(event, context: context) { return result }
             // 表に無いほかのキーは，組み立て中なら何もしない(読みが入力先に混ざらないように)．組み立てていなければアプリに渡す
             return hasComposition ? KeyResult(handled: true) : .passThrough
         }
@@ -1343,11 +1342,16 @@ public final class InputSession {
         // 英字入力で読みを組み立てていないとき(英字を打っているとき・何も打っていないとき)は英語の入力と同じに動かすため，
         // 表は入力モードの切り替えと IME の機能にだけ使う
         if settings.current.inputStyle.typesLetters, composition.isEmpty, !command.changesMode, !command.isTool { return nil }
+        return offers(command) ? command : nil
+    }
+
+    /// 今の設定で使えるコマンドか．使えないコマンドのキーはアプリに渡す(DLL に渡す，受け取るキーの表にも入れない)
+    public func offers(_ command: KeymapCommand) -> Bool {
         // 手書き入力は設定でオンにしたときだけ
-        if command == .handwriting, !settings.current.handwriting { return nil }
+        if command == .handwriting { return settings.current.handwriting }
         // パレットは設定でオンにしていて，アプリがパレットを描けるときだけ(描けないのに開くと，キーを受けたまま何も見せなくなる)
-        if command.paletteKind != nil, !settings.current.palette || paletteServices == nil { return nil }
-        return command
+        if command.paletteKind != nil { return settings.current.palette && paletteServices != nil }
+        return true
     }
 
     /// 表を引くときの今の状態
@@ -1589,8 +1593,10 @@ public final class InputSession {
         case .nextUncertainSegment, .previousUncertainSegment:
             let forward = command == .nextUncertainSegment
             guard phase == .composing else { return moveSegment(forward ? .nextUncertain : .previousUncertain, context: context) }
-            // 入力中は，読み直しで変換が分かれた所へ移る．無ければ何もしない
-            guard rereading.move(forward: forward, isShowing: showsRereadingChip, reading: composition.conversionReading) else { return KeyResult(handled: true) }
+            // 入力中は，読み直しで変換が分かれた所へ移る．無ければ，矢印キーは読みの中の入力位置を動かす
+            guard rereading.move(forward: forward, isShowing: showsRereadingChip, reading: composition.conversionReading) else {
+                return (showsRereadingChip ? nil : beginReadingCaret(event, context: context)) ?? KeyResult(handled: true)
+            }
             return KeyResult(handled: true, actions: renderRereading(context: context))
         case .revertSuggestion:
             guard showsRereadingChip, rereading.focused?.choice != 0 else { return KeyResult(handled: true) }
@@ -1967,9 +1973,9 @@ public final class InputSession {
         } else {
             let text = SymbolTable.text(for: character, profile: context.profile, settings: settings.current)
             if !hasComposition && text == String(character) {
-                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーは
-                // ここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
-                guard SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
+                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーと
+                // 「\」(US 配列など．「¥」のキーと同じ)はここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
+                guard text == YenKeyPolicy.backslash || SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
                     return KeyResult(handled: false, actions: actions)
                 }
                 return KeyResult(handled: true, actions: actions + [.commit(text)])
@@ -2681,6 +2687,7 @@ public final class InputSession {
         forcedBoundaries = []
         splitMode = false
         inlineEdit = nil
+        readingCaret = nil
         settledLive = nil
         lastLive = nil
         correctionPending = false
@@ -2962,7 +2969,7 @@ public final class InputSession {
         guard settings.current.liveConverts(readingLength: composition.kana.count), !holdsLiveConversionForCode,
               corrector.active == nil, forcedBoundaries.isEmpty, !readingCorrector.isApplied,
               let best = bestWholeCandidate(for: reading) else { return (reading, nil) }
-        let clauses = ClauseSplitter.clauses(of: best.words)
+        let clauses = ClauseSplitter.clauses(of: best.words, reading: reading)
         guard clauses.count > 1, clauses.reduce(0, { $0 + $1.readingCount }) == reading.count, let last = clauses.last else { return (reading, nil) }
         let prefix = SuggestionPrefix(text: clauses.dropLast().map(\.text).joined(), readingCount: reading.count - last.readingCount)
         return (String(reading.dropFirst(prefix.readingCount)), prefix)
@@ -3341,6 +3348,8 @@ public final class InputSession {
         renderedNote = pendingNote
         defer { pendingNote = nil }
         switch phase {
+        case .composing where readingCaret != nil:
+            return renderReadingCaret()
         case .composing:
             // 読みに戻ったら表を閉じる(次に変換したときはふつうの出し方で出す)
             expandedCandidates = false
@@ -3610,7 +3619,7 @@ public final class InputSession {
     private func correctedPhrase(reading: String, other: String) -> String? {
         guard settings.current.liveConverts(readingLength: reading.count), let best = bestWholeCandidate(for: reading),
             let changed = CorrectedSpan.changedRange(from: other, to: reading) else { return nil }
-        let units = ClauseSplitter.clauses(of: best.words).map { CorrectedSpan.Unit(text: $0.text, readingCount: $0.readingCount) }
+        let units = ClauseSplitter.clauses(of: best.words, reading: reading).map { CorrectedSpan.Unit(text: $0.text, readingCount: $0.readingCount) }
         guard let pieces = CorrectedSpan.pieces(of: best.text, units: units, readingCount: reading.count, changed: changed),
             let range = CorrectedSpan.textRange(of: pieces) else { return nil }
         return String(Array(best.text)[range])
@@ -3943,6 +3952,112 @@ public final class InputSession {
         case .association(let list, let origin):
             return editLook(of: applying(list, to: origin))
         }
+    }
+
+    // MARK: - 読みの途中の編集(R-38)
+
+    private static func caretMove(for event: KeyEvent) -> ReadingCaret.Move? {
+        guard event.modifiers.isEmpty else { return nil }
+        return switch event.key {
+        case .left: .left
+        case .right: .right
+        case .home: .start
+        case .end: .end
+        default: nil
+        }
+    }
+
+    /// 入力中に ← か Home を押したら，読みを読みのまま見せ，その中に入力位置を置く．英字入力の英字を打っているあいだと，
+    /// 末尾より右へ動かすキーでは始めない(nil)．動かしただけでは読みを変えないので，末尾に戻せば，打っている途中と同じに続けられる
+    private func beginReadingCaret(_ event: KeyEvent, context: InputContext) -> KeyResult? {
+        guard phase == .composing, !composition.isEmpty, composingStyles.isEmpty, let move = Self.caretMove(for: event) else { return nil }
+        var caret = ReadingCaret(reading: composition.conversionReading, empty: newComposition())
+        guard caret.move(move) else { return nil }
+        readingCaret = caret
+        heldReading = composition
+        return KeyResult(handled: true, actions: render(context: context))
+    }
+
+    /// 読みの途中に入力位置があるあいだのキー．← → Home End で動かし，文字は入力位置に入れ，Backspace は左，Delete は右の 1 文字を消す．
+    /// Esc は編集をやめ(直した読みは残す)，打っている途中の表示に戻す．ほかのキーは，直した読み全体に対してふつうに行う(nil を返す)．
+    /// Enter では見えている読みのまま確定する
+    private func handleReadingCaret(_ event: KeyEvent, context: InputContext) -> KeyResult? {
+        guard var caret = readingCaret, phase == .composing else {
+            readingCaret = nil
+            return nil
+        }
+        if let move = Self.caretMove(for: event) {
+            caret.move(move)
+            return update(caret, edits: false, context: context)
+        }
+        let isPlain = event.modifiers.subtracting(.shift).isEmpty
+        let command = lookUp(event)
+        switch event.key {
+        case .character(let character) where isPlain:
+            caret.insert { insert(character, event: event, into: &$0, context: context) }
+            return update(caret, edits: true, context: context)
+        case _ where command == .deleteBackward:
+            return caret.deleteBackward() ? update(caret, edits: true, context: context) : KeyResult(handled: true)
+        case .delete where event.modifiers.isEmpty:
+            return caret.deleteForward() ? update(caret, edits: true, context: context) : KeyResult(handled: true)
+        case .left, .right, .home, .end:
+            return KeyResult(handled: true)
+        case .escape:
+            readingCaret = nil
+            heldReading = nil
+            return KeyResult(handled: true, actions: render(context: context))
+        default:
+            readingCaret = nil
+            return nil
+        }
+    }
+
+    /// 入力位置の左の読みに 1 文字足す．末尾で打つときと違い，英単語の補正と打ち間違いの直しは行わない(直している途中の読みを動かさない)
+    private func insert(_ character: Character, event: KeyEvent, into typed: inout Composition, context: InputContext) {
+        let current = settings.current
+        let previous = typed.pending.isEmpty ? typed.kana.last : nil
+        if let kana = current.inputStyle.kana(for: event, settings: current) {
+            typed.insertKana(kana)
+        } else if character.isASCII && character.isLetter && character.isLowercase || character == "'" && typed.pending == "n"
+                    || character == "-" && SymbolTable.hyphen(after: previous, settings: current) == nil || typed.readsAsRomajiByTable(character) {
+            typed.insertRomaji(character)
+        } else if character.isASCII && (character.isLetter || character.isNumber) {
+            let width = character.isNumber ? current.numberWidth : current.alphabetWidth
+            typed.insertLiteral(width == .fullwidth ? KanaWidth.fullwidthASCII(from: String(character)) : String(character))
+        } else {
+            typed.insertLiteral((character == "-" ? SymbolTable.hyphen(after: previous, settings: current) : nil)
+                                ?? SymbolTable.numberSeparator(for: character, after: previous, settings: current)
+                                ?? SymbolTable.text(for: character, profile: context.profile, settings: current))
+        }
+    }
+
+    /// 動かした(直した)あとの読みに替えて出し直す．右の読みが無くなったら編集を終え，末尾で打っている途中の表示に戻す
+    private func update(_ caret: ReadingCaret, edits: Bool, context: InputContext) -> KeyResult {
+        if edits {
+            // 打ったキーと読みが対応しなくなるので，打ち間違いの訂正・英単語の補正・文節の区切りの記録は捨てる
+            composition = newComposition()
+            if caret.isAtEnd {
+                composition = caret.left
+            } else if !caret.reading.isEmpty {
+                composition.insertKana(caret.reading)
+            }
+            readingCorrector.reset()
+            corrector.reset()
+            forcedBoundaries = []
+            isSettled = false
+        }
+        readingCaret = caret.isAtEnd ? nil : caret
+        heldReading = caret.isAtEnd ? nil : composition
+        return KeyResult(handled: true, actions: render(context: context))
+    }
+
+    /// 読みの途中に入力位置があるあいだは，変換も予測も出さず，読みと入力位置だけを見せる
+    private func renderReadingCaret() -> [ClientAction] {
+        guard let readingCaret else { return [] }
+        shownSuggestionPanel = nil
+        showsRereadingChip = false
+        return [.setMarkedText(MarkedText([.init(readingCaret.displayReading, style: .reading)], caret: readingCaret.offset)), .hideCandidates]
+            + predictionUpdate(to: nil)
     }
 
     // MARK: - その場で打ち直す

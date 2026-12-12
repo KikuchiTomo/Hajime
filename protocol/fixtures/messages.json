@@ -123,7 +123,10 @@
           "keyboardLayout": "dvorak",
           "directAfterKeys": [{ "key": { "kind": "enter" }, "modifiers": { "shift": false, "control": false, "alt": false } }],
           "wantsKeyReleases": true,
-          "candidates": { "texts": ["今日", "京"], "selected": 1 }
+          "soloKeys": [{ "kind": "rightAlt" }],
+          "candidates": { "texts": ["今日", "京"], "selected": 1 },
+          "passesUnlistedKeys": true,
+          "consumesOnlyLetters": true
         }
       }
     },

@@ -40,6 +40,16 @@ struct RereadingJudgeTests {
         #expect(scorer.requests.map(\.after) == ["移動します", ""])
     }
 
+    @Test("見えている文を渡すと，変換をやり直さずにその文の語の並びで分ける．語の並びが無ければ Zenzai を使わない変換の区切りに合わせる")
+    func clausesOfGivenSentence() {
+        let judge = RereadingJudge(converter: converter(), scorer: nil)
+        let given = Candidate(text: "伊東さんは異動します", readingCount: reading.count, origin: .combined,
+                              words: words([("伊東", 3), ("さん", 2), ("は", 1), ("異動", 3), ("します", 3)]))
+        #expect(judge.clauses(of: reading, sentence: given) == [.init(start: 0, count: 6, text: "伊東さんは"), .init(start: 6, count: 6, text: "異動します")])
+        let wordless = Candidate(text: "伊東さんは異動します", readingCount: reading.count, origin: .combined)
+        #expect(judge.clauses(of: reading, sentence: wordless) == [.init(start: 0, count: 6, text: "伊東さんは"), .init(start: 6, count: 6, text: "異動します")])
+    }
+
     @Test("採点は文の頭から上限の数まで．採点できなければ差は入らない")
     func scoringLimit() throws {
         let scorer = FakeCandidateScorer(["伊藤さんは": -1, "伊東さんは": -3.5])

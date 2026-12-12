@@ -24,6 +24,22 @@ struct FeatureScenarioTests {
         #expect(off.marked.text == "1")
     }
 
+    @Test("R-08: Ctrl を押したテンキーのキーは，入力していなければアプリに渡し，入力中は読みに混ぜない", arguments: [(false, false), (true, false), (false, true)])
+    func keypadWithControl(direct: Bool, calculation: Bool) {
+        var settings = DefaultSettings.settings
+        settings.keypadDirect = direct
+        settings.keypadCalculation = calculation
+        let harness = Harness(settings: settings)
+        harness.press(.character("+"), .control, isKeypad: true)
+        #expect(!harness.lastResult.handled)
+        #expect(harness.committed.isEmpty && harness.marked.isEmpty)
+        harness.type("ka")
+        harness.press(.character("0"), .control, isKeypad: true)
+        #expect(harness.lastResult.handled)
+        harness.press(.enter)
+        #expect(harness.committed == "か")
+    }
+
     @Test("R-08: 変換中のテンキーの数字は，ほかの数字と同じく候補を選ぶ．その番号の候補が無ければ何もしない")
     func keypadWhileConverting() {
         let converter = FakeConverter(["へんかん": [("変換", nil), ("返還", nil)]])
@@ -55,6 +71,36 @@ struct FeatureScenarioTests {
         #expect(harness.session.mode == .direct)
         harness.press(.henkan)
         #expect(harness.session.mode == .japanese)
+    }
+
+    @Test("R-09: 左右の Alt の単独押しに割り当てると，英数でも入力中でも変換中でも切り替わる．割り当てていない側は何もしない")
+    func soloKeys() {
+        var settings = DefaultSettings.settings
+        settings.keymap.entries += [
+            KeymapEntry(.anywhere, KeyStroke(.leftOption), .directMode), KeymapEntry(.anywhere, KeyStroke(.rightOption), .japaneseMode),
+        ]
+        let harness = Harness(converter: FakeConverter(["かな": [("仮名", nil)]]), settings: settings)
+        harness.press(.leftOption)
+        #expect(harness.session.mode == .direct)
+        harness.press(.rightOption)
+        #expect(harness.session.mode == .japanese)
+        harness.type("kana")
+        harness.press(.rightCommand)
+        #expect(!harness.lastResult.handled)
+        #expect(harness.session.isComposing)
+        harness.press(.space)
+        harness.press(.leftOption)
+        #expect(harness.committed == "仮名")
+        #expect(harness.session.mode == .direct)
+        // 既定では割り当てない
+        let standard = Harness()
+        standard.type("ka")
+        for key in [KeyEvent.Key.leftOption, .rightOption, .leftCommand, .rightCommand] {
+            standard.press(key)
+            #expect(!standard.lastResult.handled)
+        }
+        #expect(standard.marked.text == "か")
+        #expect(KeymapPreset.allCases.allSatisfy { !$0.keymap.entries.contains { $0.stroke.isSolo } })
     }
 
     @Test("R-09: 切り替えに使わない変換は Space と同じに変換し，無変換はカタカナにする")

@@ -126,8 +126,8 @@ public enum DefaultSettings {
     public static let rankingNotationMargin = 0.6
     /// 選び直した候補に割り当てる点の，隣どうしの間隔の下限
     public static let rankingValueGap: Float = 0.001
-    /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
-    public static let searchScoreCacheCount = 400_000
+    /// 探索の中で，文字ごとの点を覚えておく数(直前の数文字が同じ並びは何度も引かれる．1 つ 32 バイト)
+    public static let searchScoreCacheCount = 65_536
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
@@ -144,9 +144,11 @@ public enum DefaultSettings {
     public static let exactWordLimit = 3
     public static let exactWordMinimumReading = 3
     public static let exactWordLongReading = 5
-    /// 前に集める語の値の上限(対数)．エンジンは値がおよそ -17 より低い語を文の組み立てに使わず，候補の後ろに並べるだけなので，その語を集める．
-    /// これより高い語まで値の順に並べると，同じ読みで 3 番目に使う語が 3 番目以内に入る割合が 56% → 49% に下がった(調整用の 1 語 4,000 読み)
+    /// これより値(対数)の低い語は，エンジンが文の組み立てに使わず，候補の後ろに並べるだけ．これ以上の値の語は，ふだん使う語として順を変えない
     public static let exactWordRareValue = -17.0
+    /// 前に集める語の値の上限．読みが表記の全体を表すと確かめた語には，辞書を作るときにこれより低い値を付けて印にする．
+    /// 値が低いだけの語には，読みが表記の一部しか表していない行(「かぶしきがいしゃ」= 中央映画貿易 など)が混じるので，集めない
+    public static let exactWordVerifiedValue = -55.0
     /// 動かさない候補の数．打った読みの全体の候補と，文の一部の文節の候補．
     /// 2026-12-12 の計測(辞書に地名を 17.7 万語足した 2,000 語と，調整用の 1 語 4,000 読み，文節 41,453 個．Zenzai なし)で，
     /// 足した語が 3 番目以内に入る割合は 24% → 84%．1 語の正解は 3 番目以内から外れた語が 0 で，文節は外れた 2，入った 1
@@ -506,13 +508,16 @@ public enum DefaultSettings {
     public static let combinedSelectionSearchCount = 5
     /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数
     public static let listRankedLeadCount = 3
-    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．
-    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる．
-    /// 評価用の文(hajime-playground --evaluate-rereading)で，正解の文に別の候補が出る割合を Tatoeba で 2% 以下，AJIMEE-Bench で 8% 以下に
-    /// 保てる組のうち，誤変換を直せる割合がいちばん高かった値を rereadingFusionMargin と組で選んだ
-    public static let rereadingScoreMargin = 0.0
+    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．調整用の文 1,000 文(評価の文とは別)で決めた．
+    /// この組で，正しい文に別の候補が出るのは 1.5%(813 文のうち 12)，誤った文では 18%(187 文のうち 34)，出たうち役に立つのは 46 のうち 26．
+    /// 古典的な変換だけが出した別の表記は見せない(-∞)．検証木の点数の差で絞って足しても，役に立つ文は増えず，正しい文に出る文が増えた．
+    /// 採点も要らなくなり，打鍵が止まったあとの AI モデルの推論を増やさない
+    public static let rereadingScoreMargin = -Double.infinity
     /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
     public static let rereadingFusionMargin = 2.0
+    /// 別の表記に替えた文の，言語モデルの表の点が，見えている文の点よりこれ(自然対数)を超えて低ければ見せない．
+    /// 調整用の文で数えると，正しい文に余計に出た候補の多くはこの差が大きい(待ちに → 街に は 7.9，携帯が → 形態が は 11)
+    public static let rereadingSentenceMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
     public static let rereadingTagLimit = 2
     /// 割れ 1 つに添える別の候補の数の上限
@@ -588,6 +593,9 @@ public enum DefaultSettings {
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
     public static let rereadingDelayRange = 0.5...5.0
+    /// 修飾キー(左右の Alt など)を単独で押したとみなす，押してから離すまでの時間の上限(ミリ秒)．
+    /// 押し続けてマウスと組み合わせたときなどに，切り替えのキーとして働かせない．Rust の tsf の solo.rs と同じ値
+    public static let soloKeyMilliseconds = 400
     /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)と，選べる範囲・刻み(Settings.thumbShiftWindow)．
     /// 「NICOLA配列規格書」の 5.2 は，50〜200 ミリ秒が妥当とし，例を 100 ミリ秒で示している
     public static let thumbShiftWindow = 100
@@ -675,9 +683,9 @@ public enum DefaultSettings {
     public static let termDictionary = true
     /// 利用者が設定の画面から追加できる，追加の語彙の版(ExtraVocabulary)．hajime-dictionary の配布物から写す
     public static let extraVocabularyRelease = ExtraVocabularyRelease(
-        version: "0.6.0-large", wordCount: 6_623_439, archiveBytes: 271_293_456,
-        archiveSHA256: "a47e837becadd69c1d7e50256ad540032600c0b440d449bfe1700ab36b3ea80e",
-        manifestSHA256: "5d708d353519af6b815d8761791c63aa6b731f3982ed2592d1985a6cb24c4bee")
+        version: "0.6.0-large", wordCount: 6_623_424, archiveBytes: 271_823_254,
+        archiveSHA256: "91c71263b8e3edce26fbdf531016749eb92c48e42c053a0c565f79924e2b89f5",
+        manifestSHA256: "825e011d50242eeb5bd91b8ebc37c362e256e8ea93b0bc1d0fd13a5b91272cbd")
     /// 追加の語彙を置くディレクトリの名前(この端末の利用者だけの場所の中)
     public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前

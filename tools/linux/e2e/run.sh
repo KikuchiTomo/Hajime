@@ -276,9 +276,10 @@ sleep 0.5
 
 # 6b. 設定の「入力方式」を親指シフト入力にすると，文字のキーと親指キーを同時に打って，1 つのキーの 3 つの文字を打ち分けられる．
 # QWERTY の w の位置は，単独で「か」，右の親指キー(ここでは Space)と同時で「が」．親指キーを先に押しても同じ(e の位置なら「だ」)．
+# 打ち分けた文字をそのまま比べるので，ライブ変換は切る(「だか」が「高」になると，「たか」と打てたのかと見分けられない)．
 # 打つ間隔は xdotool の 1 回の呼び出しの中で決める．IBus はキーの時刻を知らせず届いた時刻で判定するので，判定時間は長いほうの端にする
 xdotool key Return
-printf '{"inputStyle":"thumbShift","thumbShiftKeys":"muhenkanSpace","thumbShiftWindow":200}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+printf '{"inputStyle":"thumbShift","thumbShiftKeys":"muhenkanSpace","thumbShiftWindow":200,"liveConversion":false}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
 sleep 4
 xdotool key Escape
 sleep 0.3
@@ -331,5 +332,27 @@ sleep 1
 xdotool key Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "今日は" ] || fail "パスワードの入力欄から戻ったあとの文字が違う: $(text | tail -n 1)"
+
+# 8. 右の Alt の単独押しに切り替えを割り当てると，日本語と英数が入れ替わる．ほかのキーと組み合わせたときは切り替わらない(R-09)
+xdotool key Return
+printf '{"keymap":[{"state":"anywhere","key":"RightAlt","command":"toggleMode"},{"state":"anywhere","key":"Enter","command":"commit"}]}' \
+  > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+sleep 4
+# 割り当てたことは，エンジンの返事でアドオンに届く．何もしないキーを先に送る
+xdotool key Escape
+sleep 0.3
+xdotool key Alt_R
+sleep 0.5
+xdotool type --delay 40 "abc"
+sleep 0.5
+xdotool key Alt_R
+sleep 0.5
+xdotool keydown Alt_R key F3 keyup Alt_R
+sleep 0.5
+xdotool type --delay 40 "kana"
+sleep 0.5
+xdotool key Return
+sleep 0.5
+[ "$(text | tail -n 1)" = "abcかな" ] || fail "右の Alt で切り替えて打った文字が違う: $(text | tail -n 1)"
 
 echo "通しの試験が通りました: $(text)"

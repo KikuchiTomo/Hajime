@@ -11,6 +11,7 @@ pub mod ui;
 mod ffi;
 
 use hajime_tsf::menu::Selection;
+use hajime_tsf::solo::{self, SoloTap};
 use ipc::client::EngineClient;
 use ipc::{FieldContext, InputMode, Key, KeyInput, Modifiers, Rect, RequestBody, ResponseBody};
 use repeat::RepeatTracker;
@@ -72,6 +73,8 @@ pub struct Bridge {
     window_checked: Option<(Instant, bool)>,
     /// 押し続けて OS がくり返したキーかを見分ける
     repeats: RepeatTracker,
+    /// 切り替えなどのキーに割り当てた Alt を，単独で押しているか
+    solo: SoloTap,
     menu: Vec<MenuItem>,
 }
 
@@ -123,6 +126,7 @@ impl Bridge {
             announcement: CString::default(),
             window_checked: None,
             repeats: RepeatTracker::default(),
+            solo: SoloTap::default(),
             menu: Vec::new(),
         })
     }
@@ -183,6 +187,35 @@ impl Bridge {
         self.store(output)
     }
 
+    /// 左右の Alt を単独で押して離したかを見分け，エンジンが頼んでいれば知らせる．key は左右の Alt で，ほかのキーなら None．
+    /// 知らせて受け取られたら true(結果を読む)
+    pub fn solo_key(
+        &mut self,
+        display: Display,
+        key: Option<Key>,
+        released: bool,
+        time: u32,
+        context: FieldContext,
+    ) -> bool {
+        let Some(key) = key.filter(|key| self.session_ref(display).wants_solo(key)) else {
+            if !released {
+                self.solo.interrupt();
+            }
+            return false;
+        };
+        if !released {
+            self.solo.press(key, time);
+            return false;
+        }
+        if !self.solo.release(&key, time) {
+            return false;
+        }
+        let input = solo::input(key, Some(time).filter(|time| *time != 0));
+        let output = self.session(display).key(input, context);
+        self.output_display = display;
+        self.store(output)
+    }
+
     /// キーを離した．押し続けたキーのくり返しを見分けるのに使い，エンジンが頼んでいれば知らせる．
     /// 知らせて結果が変わったかもしれなければ true(結果を読む)．key は文字にならないキーなら None
     pub fn key_released(
@@ -224,6 +257,7 @@ impl Bridge {
 
     pub fn activate(&mut self, display: Display, context: FieldContext) {
         self.repeats.reset();
+        self.solo.reset();
         let output = self.session(display).activate(context);
         self.output_display = display;
         self.store(output);

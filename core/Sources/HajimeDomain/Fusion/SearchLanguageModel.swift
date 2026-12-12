@@ -87,10 +87,18 @@ public struct FingerprintTable: Sendable {
         return x
     }
 
-    /// 文字列の UTF-8 の FNV-1a(64 ビット)
-    static func key(_ bytes: some Sequence<UInt8>) -> UInt64 {
-        var key: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in bytes { key = (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+    /// 何も足していないキー(FNV-1a の始まりの値)
+    static let emptyKey: UInt64 = 0xcbf2_9ce4_8422_2325
+
+    /// キーに 1 バイトを足す
+    static func key(_ key: UInt64, adding byte: UInt8) -> UInt64 {
+        (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+    }
+
+    /// 文字列の UTF-8 の FNV-1a(64 ビット)．前の部分まで進めたキー(prefix)を渡すと，その続きとして足す
+    static func key(_ bytes: some Sequence<UInt8>, after prefix: UInt64 = emptyKey) -> UInt64 {
+        var key = prefix
+        for byte in bytes { key = Self.key(key, adding: byte) }
         return key
     }
 
@@ -179,10 +187,12 @@ public struct SearchLanguageModel: Sendable {
     public let ranking: SentenceRankingWeights?
     /// 文の終わりの点を，どの候補にも足すか．false なら句点などで終わる候補にだけ足す(DefaultSettings.languageModelSentenceEnds)
     public var alwaysCountsEnd: Bool
-    private static let start = UInt8(ascii: "^")
-    private static let end = "$"
-    /// 1 回の計算で並べる文字のバイト数の目安(足りなければ伸びる)
-    private static let reservedBytes = 64
+    /// 並びの表に無い文字の点
+    private let unknown: Double
+    static let start: Unicode.Scalar = "^"
+    static let end = "$"
+    /// 1 回の計算で並べる文字の数の目安(足りなければ伸びる)
+    private static let reservedScalars = 32
 
     public init(sequences: FingerprintTable, pairs: FingerprintTable? = nil, runs: FingerprintTable? = nil,
                 readingContext: FingerprintTable? = nil, ranking: SentenceRankingWeights? = nil,
@@ -196,6 +206,7 @@ public struct SearchLanguageModel: Sendable {
         self.readingContext = readingContext
         self.ranking = ranking
         self.alwaysCountsEnd = alwaysCountsEnd
+        unknown = log(1 / (sequences.total + sequences.vocabulary)) + Double(sequences.order) * sequences.backoff
     }
 
     /// history のあとに word を足したときの，word の各文字の点の合計(自然対数)
@@ -204,85 +215,94 @@ public struct SearchLanguageModel: Sendable {
     /// - Parameter word: 足す語．nil なら文の終わり
     public func logProbability(of word: String?, after history: [Unicode.Scalar], startsSentence: Bool) -> Float {
         let order = sequences.order
-        var bytes: [UInt8] = []
-        var offsets: [Int] = []
-        bytes.reserveCapacity(Self.reservedBytes)
-        offsets.reserveCapacity(Self.reservedBytes)
-        if startsSentence, history.count < order - 1 {
-            offsets.append(0)
-            bytes.append(Self.start)
-        }
-        for scalar in history.suffix(order - 1) {
-            offsets.append(bytes.count)
-            UTF8.encode(scalar) { bytes.append($0) }
-        }
-        let first = offsets.count
-        for scalar in (word ?? Self.end).unicodeScalars {
-            offsets.append(bytes.count)
-            UTF8.encode(scalar) { bytes.append($0) }
-        }
-        offsets.append(bytes.count)
-        let unknown = log(1 / (sequences.total + sequences.vocabulary)) + Double(order) * sequences.backoff
+        var scalars: [Unicode.Scalar] = []
+        scalars.reserveCapacity(Self.reservedScalars)
+        if startsSentence, history.count < order - 1 { scalars.append(Self.start) }
+        scalars.append(contentsOf: history.suffix(order - 1))
+        let first = scalars.count
+        scalars.append(contentsOf: (word ?? Self.end).unicodeScalars)
         var total = 0.0
         sequences.withBytes { raw in
-            for position in first..<(offsets.count - 1) {
-                var found = false
-                for length in stride(from: min(order, position + 1), through: 1, by: -1) {
-                    let key = FingerprintTable.key(bytes[offsets[position - length + 1]..<offsets[position + 1]])
-                    if let value = sequences.value(for: key, in: raw) {
-                        total += value + Double(order - length) * sequences.backoff
-                        found = true
-                        break
-                    }
+            scalars.withUnsafeBufferPointer { buffer in
+                for position in first..<buffer.count {
+                    let length = min(order, position + 1)
+                    total += term(ofLastIn: UnsafeBufferPointer(rebasing: buffer[(position - length + 1)...position]), in: raw)
                 }
-                if !found { total += unknown }
             }
         }
         return Float(total)
     }
 
+    /// 並び(window)の最後の文字の点．window は最後の文字までの「次数」個までの文字(文の始まりの印も 1 字に数える)．
+    /// 長い並びから順に表を引き，無ければ 1 字ずつ短くして点を引く
+    func term(ofLastIn window: UnsafeBufferPointer<Unicode.Scalar>, in raw: UnsafeRawBufferPointer) -> Double {
+        for length in stride(from: window.count, through: 1, by: -1) {
+            var key = FingerprintTable.emptyKey
+            for scalar in window[(window.count - length)...] {
+                UTF8.encode(scalar) { key = FingerprintTable.key(key, adding: $0) }
+            }
+            if let value = sequences.value(for: key, in: raw) {
+                return value + Double(sequences.order - length) * sequences.backoff
+            }
+        }
+        return unknown
+    }
+
     /// 読み(reading)の range の位置にある語(word)の点: 重み × 文脈の点 + 重み × 読みごとの表記の出やすさの点．表が無ければ 0．
     /// 表のキーは「種類の 1 字，読み(カタカナ)，表記，特徴」をタブでつないだ文字列．表記が 1 つしか無い読みは表に無く，0 点
     public func readingScore(of word: String, reading: [Character], range: Range<Int>) -> Float {
-        let scores = readingScores(of: word, reading: reading, range: range)
+        var cache = ReadingContextCache()
+        return readingScore(of: word, reading: reading, range: range, cache: &cache)
+    }
+
+    /// 同じ読みで何度も呼ぶときの版．読みの範囲ごとに決まるもの(語に依らないもの)を cache に覚えておいて使い回す
+    public func readingScore(of word: String, reading: [Character], range: Range<Int>, cache: inout ReadingContextCache) -> Float {
+        let scores = readingScores(of: word, reading: reading, range: range, cache: &cache)
         return Float(DefaultSettings.readingContextWeight * scores.context + DefaultSettings.readingPriorWeight * scores.prior)
+    }
+
+    /// 読み(カタカナ)に対する表記(word)の出やすさ(自然対数)．表が無い，読みか表記が表に無いときは nil
+    public func spellingLikelihood(of word: String, ruby: String) -> Double? {
+        guard let readingContext else { return nil }
+        return readingContext.withBytes { raw in
+            func value(_ key: String) -> Double? { readingContext.value(for: FingerprintTable.key(key.utf8), in: raw) }
+            // 表記の項目は「出やすさ」と「特徴が合わないときの点」の両方があるときだけ使う(片方だけなら指紋の取り違え)
+            guard value("R\t\(ruby)") != nil, value("A\t\(ruby)\t\(word)") != nil else { return nil }
+            return value("P\t\(ruby)\t\(word)")
+        }
     }
 
     /// readingScore の内訳(重みを掛ける前): 文脈の点と，読みごとの表記の出やすさの点
     public func readingScores(of word: String, reading: [Character], range: Range<Int>) -> (context: Double, prior: Double) {
+        var cache = ReadingContextCache()
+        return readingScores(of: word, reading: reading, range: range, cache: &cache)
+    }
+
+    public func readingScores(of word: String, reading: [Character], range: Range<Int>,
+                              cache: inout ReadingContextCache) -> (context: Double, prior: Double) {
         guard let readingContext, !range.isEmpty, range.lowerBound >= 0, range.upperBound <= reading.count else { return (0, 0) }
-        func katakana(_ range: Range<Int>) -> String {
-            var result = String.UnicodeScalarView()
-            for character in reading[range] {
-                for scalar in character.unicodeScalars {
-                    result.append((0x3041...0x3096).contains(scalar.value) ? Unicode.Scalar(scalar.value + 0x60) ?? scalar : scalar)
-                }
-            }
-            return String(result)
-        }
+        cache.use(reading)
         return readingContext.withBytes { raw in
-            func value(_ key: String) -> Double? { readingContext.value(for: FingerprintTable.key(key.utf8), in: raw) }
-            let ruby = katakana(range)
-            guard let unseen = value("R\t\(ruby)") else { return (0, 0) }
-            let entry = "\(ruby)\t\(word)"
+            let span = cache.span(range, in: readingContext, raw)
+            guard let unseen = span.unseen else { return (0, 0) }
+            var prior = span.prior, absent = span.absent, feature = span.feature
+            for byte in word.utf8 {
+                prior = FingerprintTable.key(prior, adding: byte)
+                absent = FingerprintTable.key(absent, adding: byte)
+                feature = FingerprintTable.key(feature, adding: byte)
+            }
             // 表記の項目は「出やすさ」と「特徴が合わないときの点」の両方があるときだけ使う(片方だけなら指紋の取り違え)
-            guard let prior = value("P\t\(entry)"), let absent = value("A\t\(entry)") else {
+            guard let priorValue = readingContext.value(for: prior, in: raw), let absentValue = readingContext.value(for: absent, in: raw) else {
                 return (0, unseen)
             }
-            let start = range.lowerBound, end = range.upperBound, count = reading.count
-            let reach = DefaultSettings.readingContextReach
-            var features: [String] = []
-            for length in 1...3 where start >= length { features.append("l\(length)\(katakana((start - length)..<start))") }
-            for length in 1...3 where end + length <= count { features.append("r\(length)\(katakana(end..<(end + length)))") }
-            if start == 0 { features.append("l^") }
-            if end == count { features.append("r$") }
-            for index in max(0, start - reach - 2)..<max(max(0, start - reach - 2), start - 3) { features.append("L\(katakana(index..<(index + 2)))") }
-            for index in (end + 2)..<max(end + 2, min(count - 1, end + reach + 2)) { features.append("R\(katakana(index..<(index + 2)))") }
+            feature = FingerprintTable.key(feature, adding: ReadingContextCache.separator)
             var context = 0.0
-            for feature in features where value("F\t\(ruby)\t\(feature)") != nil {
-                context += value("X\t\(entry)\t\(feature)") ?? absent
+            var start = 0
+            for end in span.ends {
+                context += readingContext.value(for: FingerprintTable.key(span.features[start..<end], after: feature), in: raw) ?? absentValue
+                start = end
             }
-            return (context, prior)
+            return (context, priorValue)
         }
     }
 

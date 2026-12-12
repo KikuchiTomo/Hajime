@@ -41,6 +41,11 @@ struct SentenceRankingTests {
         return SentenceRankingCandidate(text: words.map(\.0).joined(), words: list, total: total, bundled: 0, table: 0, context: 0, prior: 0, connection: 0)
     }
 
+    /// 2 つの値の差が limit より小さいか(#expect の中に abs を書くと，macOS のコンパイラーがどれを使うかを決められない)
+    private func isClose(_ value: Double, _ expected: Double, within limit: Double) -> Bool {
+        (value - expected).magnitude < limit
+    }
+
     private func first(_ candidates: [SentenceRankingCandidate], reading: String, in model: SearchLanguageModel) throws -> String {
         let values = try #require(model.rankedValues(of: candidates, reading: reading))
         let index = try #require(values.indices.max { values[$0] < values[$1] })
@@ -101,6 +106,26 @@ struct SentenceRankingTests {
         #expect(try first([typed, candidate([("マry", 4)], total: -9)], reading: "mあry", in: model) == "mあry")
     }
 
+    @Test("読みを使う特徴の番号は，学習したときと同じカタカナの読みで作る．ひらがなの読みを渡しても同じになる")
+    func usesKatakanaReading() throws {
+        // 「機関」(読み キカン)の語の特徴の番号．重みを学習した道具と同じ式で求めたもの
+        let word = FingerprintTable.mix(Writer.key("機関") &* 0x9e37_79b9_7f4a_7c15 &+ FingerprintTable.mix(Writer.key("キカン")) &+ 0x632b_e59b_d9b4_e019)
+        let feature = UInt32(1 << 27) | UInt32(truncatingIfNeeded: FingerprintTable.mix(word &+ 0x9e37_79b9_7f4a_7c15) >> 37)
+        let bits: UInt32 = 20
+        let slot = Int(FingerprintTable.mix(UInt64(feature) &* 0x9e37_79b9_7f4a_7c15 &+ 0x0123_4567) & ((1 << UInt64(bits)) - 1))
+        // その番号の重みだけを 100 段にする
+        var data = Self.weights(dense: [:], bits: bits)
+        data[data.count - (1 << Int(bits)) + slot] = 100
+        let weights = try SentenceRankingWeights(data: data)
+        let model = try model(dense: [:])
+        let candidate = candidate([("機関", 3)], total: -10)
+        let expected: Double = 100 * Double(Self.step)
+        for reading in ["きかん", "キカン"] {
+            let features = try #require(SentenceRanking.features(of: candidate, reading: reading, model: model, weights: weights))
+            #expect(isClose(features[30], expected, within: 0.001))
+        }
+    }
+
     @Test("語の並びが文や読みと合わない候補があれば，選び直さない")
     func rejectsMismatchedWords() throws {
         let model = try model(dense: [0: 1])
@@ -115,7 +140,8 @@ struct SentenceRankingTests {
     @Test("特徴: 探索の点の内訳，字種ごとの字数，まとまりと共起の点，疎な特徴の種類ごとの数")
     func buildsFeatures() throws {
         // まとまりの表に「機関」(20 回)と「構造」(5 回未満)，組の表に「機関 → 構造」(点 2)を入れる．疎な重みは全部 1 段
-        let model = try model(dense: [:], sparse: 1, runs: ["機関": log(20.0), "構造": log(4.0)], pairs: [Writer.pairKey("機関", "構造"): 2])
+        let frequent: Double = log(20.0), rare: Double = log(4.0)
+        let model = try model(dense: [:], sparse: 1, runs: ["機関": frequent, "構造": rare], pairs: [Writer.pairKey("機関", "構造"): 2])
         let weights = try #require(model.ranking)
         let words = [Word(surface: "機関", range: 0..<3, leftClass: 1285, rightClass: 1285, value: -8),
                      Word(surface: "の", range: 3..<4, leftClass: 368, rightClass: 368, value: -3),
@@ -123,19 +149,20 @@ struct SentenceRankingTests {
                      Word(surface: "ガス", range: 8..<10, leftClass: 1285, rightClass: 1285, value: -9)]
         let candidate = SentenceRankingCandidate(text: "機関の構造ガス", words: words, total: -40, bundled: -10, table: -8, context: 2, prior: -1, connection: 0.5)
         let features = try #require(SentenceRanking.features(of: candidate, reading: "きかんのこうぞうがす", model: model, weights: weights))
-        let weighted = Double(DefaultSettings.searchBundledWeight) * -10 + Double(DefaultSettings.searchTableWeight) * -8
-            + DefaultSettings.readingContextWeight * 2 + DefaultSettings.readingPriorWeight * -1
-        #expect(features[0] == -40 && abs(features[2] - (-40 - weighted)) < 0.0001)
+        let sequences: Double = Double(DefaultSettings.searchBundledWeight) * -10 + Double(DefaultSettings.searchTableWeight) * -8
+        let readings: Double = DefaultSettings.readingContextWeight * 2 - DefaultSettings.readingPriorWeight
+        let rest: Double = -40 - sequences - readings
+        #expect(features[0] == -40 && isClose(features[2], rest, within: 0.0001))
         #expect(Array(features[3...7]) == [-10, -8, 2, -1, 0.5])
         // 語 4 つ，漢字 4 字，ひらがな 1 字，カタカナ 2 字
         #expect(Array(features[9...12]) == [4, 4, 1, 2])
         // まとまりは「機関」「構造」「ガス」．表にある組は 1 つ(隣どうしで，どちらも 2 字以上)．「ガス」は表に無いので組にならない
-        #expect(abs(features[1] - 2) < 0.02 && features[8] == 0 && features[13] == 1 && features[14] == 0)
-        #expect(abs(features[15] - 2) < 0.02 && features[16] == 0 && abs(features[17] - 2) < 0.02 && abs(features[18] - 2) < 0.02 && features[19] == 0)
-        #expect(abs(features[20] - 2) < 0.02 && abs(features[21] - 2) < 0.02)
+        #expect(isClose(features[1], 2, within: 0.02) && features[8] == 0 && features[13] == 1 && features[14] == 0)
+        #expect(isClose(features[15], 2, within: 0.02) && features[16] == 0 && isClose(features[17], 2, within: 0.02) && isClose(features[18], 2, within: 0.02) && features[19] == 0)
+        #expect(isClose(features[20], 2, within: 0.02) && isClose(features[21], 2, within: 0.02))
         // 表に無いまとまり 1 つ，まとまり 3 つ，5 回未満か表に無いまとまり 2 つ，log(回数)の合計，まとまりごとの最良の組の点(組の無い「ガス」は −3)
         #expect(features[22] == 1 && features[23] == 3 && features[24] == 2)
-        #expect(abs(features[25] - (log(20.0) + log(4.0))) < 0.1 && abs(features[26] - (2 + 2 - 3)) < 0.05)
+        #expect(isClose(features[25], frequent + rare, within: 0.1) && isClose(features[26], 1, within: 0.05))
         // かな 1 字の語 1 つ(の)，辞書の値が低い語 1 つ(構造)，固有名詞 1 つ(構造)
         #expect(Array(features[27...29]) == [1, 1, 1])
         // 疎な特徴の数(重みが全部 1 段なので，合計 ÷ 1 段の幅 = 数)．
@@ -143,7 +170,7 @@ struct SentenceRankingTests {
         // 隣の語: 語ごとに 6．文の中のほかのまとまり: まとまりを含む語(機関，構造，ガス)から見た左右のまとまりの数 = 2 + 2 + 2．
         // 助詞をはさむ語: 「を・に・へ」が無いので 0
         let step = Double(Self.step)
-        let counts = features[30...33].map { ($0 / step).rounded() }
+        let counts: [Double] = features[30...33].map { (sum: Double) -> Double in (sum / step).rounded() }
         #expect(counts[1] == 24 && counts[2] == 6 && counts[3] == 0)
         // 機関: 左 1 + 右 3 + 離れた右 4．の: 左 3 + 右 3 + 離れた右 3．構造: 左 3 + 右 3 + 離れた左 1．ガス: 左 3 + 右 1 + 離れた左 5
         #expect(counts[0] == Double(4 * 6 + 8 + 9 + 7 + 9))

@@ -24,6 +24,12 @@ public struct RereadingJudge {
         return clauses
     }
 
+    /// 見えている文が分かっているときの，Space の直後の文節．文節が 1 つにしかならなければ nil．
+    /// 書き出した文から区切りだけを求め直す評価(hajime-playground --replay-segments)が，製品と同じ区切り方を使うための入り口
+    public func clauses(of reading: String, sentence: Candidate) -> [ClauseDisagreement.Clause]? {
+        LatticeBuilder(converter: converter).clauses(of: reading, sentence: sentence)
+    }
+
     /// 古典的な変換と文字 n-gram の票(Zenzai を使わない変換の語の並び)．語が無ければ nil
     public func classicVote(for reading: String) -> ClauseDisagreement.Vote? {
         let words = converter.segmentationWords(for: reading)
@@ -40,6 +46,24 @@ public struct RereadingJudge {
             : ClauseDisagreement.Vote(reader: .otherModel, words: challenger.words, fusionMargin: margin)
     }
 
+    /// 別の表記に替えた文と見えている文の，言語モデルの表の点の差を入れる．表が無ければ nil のまま
+    public func withSentenceGaps(_ marks: [ClauseDisagreement.Mark], clauses: [ClauseDisagreement.Clause]) -> [ClauseDisagreement.Mark] {
+        let texts = clauses.map(\.text)
+        return marks.map { mark in
+            let sentences = [texts] + mark.alternatives.map { alternative in
+                var changed = texts
+                changed[mark.clauseIndex] = alternative.text
+                return changed
+            }
+            guard let scores = converter.sentenceScores(of: sentences.map { $0.joined() }), let shown = scores.first else { return mark }
+            var result = mark
+            for (index, score) in scores.dropFirst().enumerated() where result.alternatives.indices.contains(index) {
+                result.alternatives[index].sentenceGap = shown - score
+            }
+            return result
+        }
+    }
+
     /// 割れた文節を検証木で採点し，点数の差(見えている表記 − 別の表記)を入れる．文の頭から limit 文節まで．
     /// 文節の読みを，前後の文節の字を文脈にして採点する(分岐図が文節の候補を並べ替えるときと同じ問い)．
     /// 採点するのは，古典的な変換が出した表記を持つ文節だけ(合議の結果だけの文節は，合議の点数の差で決める)．
@@ -51,7 +75,7 @@ public struct RereadingJudge {
         var remaining = limit
         for position in result.indices where remaining > 0 {
             let mark = result[position]
-            guard clauses.indices.contains(mark.clauseIndex), mark.alternatives.contains(where: { $0.scoreGap == nil && $0.readers.contains(.classic) }) else { continue }
+            guard clauses.indices.contains(mark.clauseIndex), mark.alternatives.contains(where: { $0.needsScore }) else { continue }
             remaining -= 1
             let slice = String(reading.dropFirst(mark.clause.start).prefix(mark.clause.count))
             let before = clauses.prefix(mark.clauseIndex).map(\.text).joined()

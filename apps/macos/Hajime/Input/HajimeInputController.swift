@@ -31,6 +31,8 @@ final class HajimeInputController: IMKInputController {
     private var predictionTask: Task<Void, Never>?
     /// 親指シフト入力で，同時打鍵の判定時間が過ぎるのを待つタイマー(InputSession.resolveThumbShift)．次のキーが来たらやめる
     private var thumbShiftTask: Task<Void, Never>?
+    /// 左右の ⌥ ⌘ を単独で押しているか(R-09)
+    private var soloTap = SoloKeyTap()
     /// 打ち間違いの見直しの記録．補正が出ないときに，求めなかったのか・時間切れか・直さないと決めたのかを実機で見分けるため．
     /// 打った文字・読み・候補は記録せず，数と時間と結果の種類だけを残す(docs/dev/SECURITY-MODEL.md)
     private static let correctionLogger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "correction")
@@ -82,6 +84,7 @@ final class HajimeInputController: IMKInputController {
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         if let event, event.type == .flagsChanged {
             presenter.modifiersChanged(event.modifierFlags)
+            handleSoloKey(event, client: sender)
             return false
         }
         if let event, event.type == .keyUp {
@@ -93,8 +96,34 @@ final class HajimeInputController: IMKInputController {
             }
             return false
         }
+        soloTap.interrupt()
         guard let event, let client = sender as? any IMKTextInput,
             let key = NSEventKeyTranslator.translate(event) else { return false }
+        return process(key, client: client)
+    }
+
+    /// 左右の ⌥ ⌘ を単独で押して離したら，割り当てたキーとして処理する(R-09)．修飾キーはアプリにもこれまでどおり渡す
+    @MainActor
+    private func handleSoloKey(_ event: NSEvent, client sender: Any!) {
+        let others = event.modifierFlags.intersection([.shift, .control, .function])
+        guard let solo = NSEventKeyTranslator.soloKey(event), others.isEmpty else {
+            // Shift や Control と組み合わせた
+            soloTap.interrupt()
+            return
+        }
+        let time = NSEventKeyTranslator.pressedAt(event), count = NSEventKeyTranslator.pressCount()
+        if solo.isPressed {
+            soloTap.press(solo.key, at: time, activity: count)
+        } else if soloTap.release(solo.key, at: time, activity: count), let client = sender as? any IMKTextInput,
+                  root.settings.current.keymap.entries.contains(where: { KeyStroke(KeyEvent(solo.key)) == $0.stroke }) {
+            _ = process(KeyEvent(solo.key, pressedAt: time), client: client)
+        }
+    }
+
+    /// 1 つのキーを処理し，結果を入力先に出す
+    /// - Returns: 受け取ったか(アプリに渡さないか)
+    @MainActor
+    private func process(_ key: KeyEvent, client: any IMKTextInput) -> Bool {
         let signposter = InputSignposts.signposter
         let keyInterval = signposter.beginInterval("key")
         defer { signposter.endInterval("key", keyInterval) }
@@ -230,7 +259,7 @@ final class HajimeInputController: IMKInputController {
         // 待ち時間は設定で変えられる(ライブ変換で漢字にするまで・打ち間違いを見直すまで)
         let settleDelay = root.settings.current.liveConversionDelay
         let correctionDelay = root.settings.current.correctionDelay
-        guard settles || session.awaitsReview || session.awaitsRereading else { return }
+        guard settles || session.awaitsReview || session.awaitsRereading || session.showsRereadingChip else { return }
         settleTask = Task { @MainActor [weak self] in
             let start = ContinuousClock.now
             // Zenzai が遅い環境で入力中の表示を Zenzai なしで求めたときは，打鍵の合間に Zenzai の変換を求めておく
@@ -302,13 +331,13 @@ final class HajimeInputController: IMKInputController {
     }
 
     /// 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所に別の候補を示す(設定の「rereading」がオンのとき)．
-    /// 1 歩ごとに次のキーに譲り，次のキーが来たらやめる．時間内に終わらなければ，この入力では示さない．
-    /// 出したチップは，操作しないまま rereadingChipLifetime たったら閉じる
+    /// 裏で求める変換を待つあいだは次のキーに譲り，次のキーが来たらやめる．時間内に終わらなければ，この入力では示さない．
+    /// 出したチップは，操作しないまま rereadingChipLifetime たったら閉じる(Tab などで操作したら，そこから数え直す)
     @MainActor
     private func rereadAfterPause(since start: ContinuousClock.Instant, client: any IMKTextInput, context: InputContext) async {
-        guard !Task.isCancelled, session.awaitsRereading else { return }
+        guard !Task.isCancelled else { return }
         let delay = root.settings.current.rereadingDelay
-        try? await Task.sleep(until: start + .seconds(delay), clock: .continuous)
+        if session.awaitsRereading { try? await Task.sleep(until: start + .seconds(delay), clock: .continuous) }
         while !Task.isCancelled, session.awaitsRereading {
             guard ContinuousClock.now - start <= .seconds(delay + DefaultSettings.rereadingPatience) else {
                 session.skipRereading()
@@ -317,7 +346,6 @@ final class HajimeInputController: IMKInputController {
             let progress = InputSignposts.signposter.withIntervalSignpost("reread") { session.advanceRereading(context: context) }
             switch progress {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
             case .finished(let actions): presenter.apply(actions, to: client)
             }
         }

@@ -58,6 +58,8 @@ public enum WireKey: Sendable, Equatable, Codable {
     case hankakuZenkaku
     case henkan
     case muhenkan
+    case leftAlt
+    case rightAlt
 
     private enum CodingKeys: String, CodingKey {
         case kind, text, number
@@ -111,6 +113,10 @@ public enum WireKey: Sendable, Equatable, Codable {
             self = .henkan
         case "muhenkan":
             self = .muhenkan
+        case "leftAlt":
+            self = .leftAlt
+        case "rightAlt":
+            self = .rightAlt
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "知らない種類")
         }
@@ -165,6 +171,10 @@ public enum WireKey: Sendable, Equatable, Codable {
             try container.encode("henkan", forKey: .kind)
         case .muhenkan:
             try container.encode("muhenkan", forKey: .kind)
+        case .leftAlt:
+            try container.encode("leftAlt", forKey: .kind)
+        case .rightAlt:
+            try container.encode("rightAlt", forKey: .kind)
         }
     }
 }
@@ -194,6 +204,8 @@ extension WireKey: CustomStringConvertible, CustomDebugStringConvertible {
         case .hankakuZenkaku: "WireKey.hankakuZenkaku"
         case .henkan: "WireKey.henkan"
         case .muhenkan: "WireKey.muhenkan"
+        case .leftAlt: "WireKey.leftAlt"
+        case .rightAlt: "WireKey.rightAlt"
         }
     }
     public var debugDescription: String { description }
@@ -336,9 +348,12 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var keyboardLayout: String?
     public var directAfterKeys: [WireKeyChord]?
     public var wantsKeyReleases: Bool?
+    public var soloKeys: [WireKey]?
     public var candidates: WireAppCandidates?
+    public var passesUnlistedKeys: Bool?
+    public var consumesOnlyLetters: Bool?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, wantsKeyReleases: Bool? = nil, candidates: WireAppCandidates? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, wantsKeyReleases: Bool? = nil, soloKeys: [WireKey]? = nil, candidates: WireAppCandidates? = nil, passesUnlistedKeys: Bool? = nil, consumesOnlyLetters: Bool? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
@@ -347,7 +362,10 @@ public struct WireSessionState: Sendable, Equatable, Codable {
         self.keyboardLayout = keyboardLayout
         self.directAfterKeys = directAfterKeys
         self.wantsKeyReleases = wantsKeyReleases
+        self.soloKeys = soloKeys
         self.candidates = candidates
+        self.passesUnlistedKeys = passesUnlistedKeys
+        self.consumesOnlyLetters = consumesOnlyLetters
     }
 }
 

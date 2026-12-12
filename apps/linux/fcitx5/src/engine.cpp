@@ -119,6 +119,18 @@ std::optional<KeyCode> keyCode(const fcitx::Key &key) {
     return KeyCode{HAJIME_KEY_CHARACTER, std::move(text), 0, isKeypad(sym)};
 }
 
+// 左右の Alt なら，単独で押した修飾キーとしての種類．ほかのキーなら HAJIME_KEY_CHARACTER(hajime_bridge_solo_key)
+uint32_t soloKind(fcitx::KeySym sym) {
+    switch (sym) {
+    case FcitxKey_Alt_L:
+        return HAJIME_KEY_LEFT_ALT;
+    case FcitxKey_Alt_R:
+        return HAJIME_KEY_RIGHT_ALT;
+    default:
+        return HAJIME_KEY_CHARACTER;
+    }
+}
+
 uint32_t modifiers(const fcitx::Key &key) {
     uint32_t result = 0;
     const auto states = key.states();
@@ -373,6 +385,16 @@ void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent
     const auto time = static_cast<uint32_t>(keyEvent.time());
     auto *inputContext = keyEvent.inputContext();
     const uint32_t display = this->display(inputContext);
+    // 切り替えなどのキーに割り当てた Alt を単独で押したか．Alt はアプリにこれまでどおり渡す
+    const auto held = keyEvent.rawKey().states();
+    const bool combined = held.test(fcitx::KeyState::Shift) || held.test(fcitx::KeyState::Ctrl) || held.test(fcitx::KeyState::Super);
+    const uint32_t solo = combined ? static_cast<uint32_t>(HAJIME_KEY_CHARACTER) : soloKind(keyEvent.rawKey().sym());
+    if (solo == HAJIME_KEY_CHARACTER || (target_.get() == inputContext && targetDisplay_ == display)) {
+        const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+        if (hajime_bridge_solo_key(bridge_, display, solo, keyEvent.isRelease() ? 1 : 0, time, &field.context) != 0) {
+            apply(inputContext, display);
+        }
+    }
     if (keyEvent.isRelease()) {
         if (target_.get() != inputContext || targetDisplay_ != display) {
             return;

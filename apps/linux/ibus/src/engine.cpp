@@ -562,6 +562,18 @@ void resetAnchors(HajimeEngine *self) {
     self->followsCursor = FALSE;
 }
 
+// 左右の Alt なら，単独で押した修飾キーとしての種類．ほかのキーなら HAJIME_KEY_CHARACTER(hajime_bridge_solo_key)
+uint32_t soloKind(guint keyval) {
+    switch (keyval) {
+    case IBUS_KEY_Alt_L:
+        return HAJIME_KEY_LEFT_ALT;
+    case IBUS_KEY_Alt_R:
+        return HAJIME_KEY_RIGHT_ALT;
+    default:
+        return HAJIME_KEY_CHARACTER;
+    }
+}
+
 gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint state) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
     if (bridge == nullptr) {
@@ -571,6 +583,15 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     const auto time = static_cast<uint32_t>(g_get_monotonic_time() / 1000);
     const uint32_t display = displayOf(self);
     auto code = keyCode(keyval, keycode);
+    // 切り替えなどのキーに割り当てた Alt を単独で押したか．Alt はアプリにこれまでどおり渡す
+    {
+        const bool combined = (state & (IBUS_SHIFT_MASK | IBUS_CONTROL_MASK | IBUS_SUPER_MASK | IBUS_MOD4_MASK)) != 0;
+        const uint32_t solo = combined ? static_cast<uint32_t>(HAJIME_KEY_CHARACTER) : soloKind(keyval);
+        const Field field(self, 0, anchorFor(self, display));
+        if (hajime_bridge_solo_key(bridge, display, solo, (state & IBUS_RELEASE_MASK) != 0 ? 1 : 0, time, &field.context) != 0) {
+            apply(self, display);
+        }
+    }
     if ((state & IBUS_RELEASE_MASK) != 0) {
         const auto released = code.value_or(KeyCode{HAJIME_KEY_CHARACTER, {}});
         const Field field(self, 0, anchorFor(self, display));

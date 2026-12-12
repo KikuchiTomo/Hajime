@@ -63,46 +63,28 @@ enum SegmentEvaluation {
         }
     }
 
-    /// 書き出した語の並び(W 行)から，文節の区切りだけを求め直す．変換をやり直さないので，区切りの決まり(ClauseSplitter)を変えたあと
-    /// 全部の文をすぐに測り直せる．区切りの決め方は LatticeBuilder.clausePlan と同じ(文の語の並びで分け，語の途中で切れていれば
-    /// Zenzai を使わない変換の語の並びで分ける)．語の並びで分けられない文(文節が 1 つ)は，書き出したときの区切りのままにする
-    static func replay(file: String) throws {
+    /// 書き出した語の並び(W 行)から，文節の区切りだけを求め直す．文の変換をやり直さないので，区切りの決まり(ClauseSplitter)を変えたあと
+    /// 全部の文をすぐに測り直せる．区切りは Space と同じ処理(LatticeBuilder.clausePlan)で決める．文の語の並びが語の途中で切れている文だけ，
+    /// Zenzai を使わない変換で語の切れ目を求めるので，書き出したときと同じ辞書と言語モデルの表を渡す．
+    /// 語の並びで分けられない文(文節が 1 つ)は，書き出したときの区切りのままにする
+    static func replay(file: String, engine: AzooKeyConverterEngine, emoji: any EmojiLooking) throws {
+        let lexicon = WordListLexicon()
         var rows: [String: [String]] = [:]
-        var order: [String] = []
         for line in try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline) {
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard columns.count >= 4 else { continue }
             if columns[0] == "○" || columns[0] == "×", columns.count >= 5 {
                 rows[columns[1]] = columns
-                order.append(columns[1])
             } else if columns[0] == "W", let row = rows[columns[1]] {
                 let reading = columns[1]
-                let sentence = decode(columns[2]), plain = decode(columns[3])
+                let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: .automatic, leftContext: nil,
+                                                        reranking: true, emoji: emoji) { _ in }
+                defer { driver.converter.endComposition() }
                 let text = row[3].replacingOccurrences(of: "｜", with: "")
-                var clauses = ClauseSplitter.clauses(of: sentence)
-                let boundaries = Set(plain.reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1.readingCount) })
-                var position = 0
-                var suspicious: [Int] = []
-                for (clause, next) in zip(clauses, clauses.dropFirst()) {
-                    position += clause.readingCount
-                    if SegmentSplitter.cutsWord(before: clause.text, after: next.text) { suspicious.append(position) }
-                }
-                let valid = clauses.count > 1 && clauses.reduce(0) { $0 + $1.readingCount } == reading.count
-                    && clauses.map(\.text).joined() == text && suspicious.allSatisfy(boundaries.contains)
-                if !valid {
-                    clauses = ClauseSplitter.clauses(of: plain)
-                    guard clauses.count > 1, clauses.reduce(0, { $0 + $1.readingCount }) == reading.count else {
-                        print(row.joined(separator: "\t"))
-                        continue
-                    }
-                    // 字は割り当て直さない(区切りの位置だけを比べる)．読みをそのまま見せる
-                    var start = 0
-                    clauses = clauses.map { clause in
-                        defer { start += clause.readingCount }
-                        return ClauseSplitter.Clause(text: String(reading.dropFirst(start).prefix(clause.readingCount)), readingCount: clause.readingCount)
-                    }
-                }
-                print("\(row[0])\t\(reading)\t\(row[2])\t\(clauses.map(\.text).joined(separator: "｜"))\t\(clauses.map { String($0.readingCount) }.joined(separator: ","))")
+                let sentence = Candidate(text: text, readingCount: reading.count, origin: .combined, words: decode(columns[2]))
+                let clauses = RereadingJudge(converter: driver.converter, scorer: nil).clauses(of: reading, sentence: sentence)
+                let shown = clauses.map { $0.map(\.text).joined(separator: "｜") + "\t" + $0.map { String($0.count) }.joined(separator: ",") } ?? "\(row[3])\t\(row[4])"
+                print("\(row[0])\t\(reading)\t\(row[2])\t\(shown)")
             }
         }
     }

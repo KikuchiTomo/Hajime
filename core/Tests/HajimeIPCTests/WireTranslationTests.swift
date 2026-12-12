@@ -214,6 +214,12 @@ struct WireTranslationTests {
             var standard = WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, spaceWidth: .fullwidth)
             state.consumedKeys.removeAll { $0.key == .space }
             standard.consumedKeys.removeAll { $0.key == .space }
+            // 英数のモードで表に無いキーを送らなくてよいかだけは，行に打った文字を数えるターミナルで変わる
+            #expect(standard.passesUnlistedKeys == (mode == .direct ? true : nil))
+            if profile == .terminal {
+                #expect(state.passesUnlistedKeys == nil)
+                standard.passesUnlistedKeys = nil
+            }
             #expect(state == standard)
         }
     }

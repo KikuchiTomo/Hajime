@@ -33,6 +33,9 @@ final class TypingLatencyProbe {
     fileprivate(set) var displays: [(time: Double, source: String, text: String)] = []
     fileprivate var displayOrigin: ContinuousClock.Instant?
     var tracesDisplay = false
+    /// キーの処理を，経った時間の代わりにプロセスの CPU の時間で測るか(--cpu-time．--blocking と合わせて使う)．
+    /// ほかの処理が同じコアで動いていても値が揺れにくいので，変換を速くする変更の前後を比べるために使う
+    var measuresCPUTime = false
 
     /// 入力先に出す操作を，出すたびに受け取るもの(--evaluate-typing が組み立て中の文字の移り変わりを数える)
     var observer: (([ClientAction]) -> Void)?
@@ -85,15 +88,27 @@ final class TypingLatencyProbe {
         Double(duration.components.attoseconds) / 1e15 + Double(duration.components.seconds) * 1000
     }
 
+    private static func processCPUMilliseconds() -> Double {
+        #if os(Windows)
+        // Windows には同じ関数が無いので，経った時間で代える
+        return ProcessInfo.processInfo.systemUptime * 1000
+        #else
+        var time = timespec()
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)
+        return Double(time.tv_sec) * 1000 + Double(time.tv_nsec) / 1e6
+        #endif
+    }
+
     /// キーを 1 つ処理する(HajimeInputController.handle と同じ順)．キーの処理そのものの時間を返す
-    func press(_ key: KeyEvent.Key) -> Double {
+    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = []) -> Double {
         followUpTask?.cancel()
         followUpTask = nil
         // アプリと同じく，入力位置の前の文字は決まった長さまでしか渡さない(InputContextProvider)
         let context = InputContext(precedingText: session.isComposing ? nil : String((leftContext + committed).suffix(DefaultSettings.maximumLeftContextLength)))
         let start = clock.now
-        let result = session.handle(KeyEvent(key), context: context)
-        let elapsed = Self.milliseconds(clock.now - start)
+        let cpuStart = measuresCPUTime ? Self.processCPUMilliseconds() : 0
+        let result = session.handle(KeyEvent(key, modifiers: modifiers), context: context)
+        let elapsed = measuresCPUTime ? Self.processCPUMilliseconds() - cpuStart : Self.milliseconds(clock.now - start)
         for action in result.actions { if case .commit(let value) = action { committed += value } }
         record(result.actions, source: "鍵")
         lastContext = context
@@ -206,7 +221,6 @@ final class TypingLatencyProbe {
             }
             switch measure("読み直し", { session.advanceRereading(context: context) }) {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
             case .finished(let actions): record(actions, source: "読")
             }
         }
@@ -238,12 +252,21 @@ final class TypingLatencyProbe {
             record(measure("止まったとき") { session.settle(context: context) }, source: "止")
             await warmLattice()
         }
-        guard reviews, session.awaitsReview else { return }
-        if let request = session.correctionRequest, let service {
-            session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+        guard reviews else { return }
+        if session.awaitsReview {
+            if let request = session.correctionRequest, let service {
+                session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+            }
+            record(measure("見直し") { session.review(context: context) }, source: "見")
+            await warmLattice()
         }
-        record(measure("見直し") { session.review(context: context) }, source: "見")
-        await warmLattice()
+        // 読み直し(設定の rereading)も，時間を切らずに最後まで進める
+        while session.awaitsRereading {
+            switch measure("読み直し", { session.advanceRereading(context: context) }) {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .finished(let actions): record(actions, source: "読")
+            }
+        }
     }
 
     /// 前に呼んでから確定した文字
@@ -269,7 +292,8 @@ final class TypingLatencyProbe {
     /// 行の中の空白は Space(変換)，「⎋」は Esc，「⌫」は Backspace，行の終わりで Enter を押す
     static func run(file: String, intervals: [Double], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
-                    tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false) throws {
+                    tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false,
+                    measuresCPUTime: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }.map(String.init)
         var settings = DefaultSettings.settings
@@ -281,7 +305,8 @@ final class TypingLatencyProbe {
         print("負荷: \(loadAverage())")
         for interval in intervals {
             let engineSession = engine.makeEvaluationSession()
-            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms)
+            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
+                                                  englishTerms: EnglishTermCheck.appTerms(settings: store))
             let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: defers, prepares: prepares)
@@ -291,6 +316,7 @@ final class TypingLatencyProbe {
             probe.steps = [:]
             probe.conversionLags = []
             probe.tracesDisplay = tracesDisplay
+            probe.measuresCPUTime = measuresCPUTime
             var handle: [Double] = []
             var latency: [Double] = []
             for line in lines {
@@ -326,7 +352,7 @@ final class TypingLatencyProbe {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             }
             print(String(format: "間隔 %.0f ms  キー %d", interval, handle.count))
-            print("  キーの処理      " + summary(handle))
+            print((measuresCPUTime ? "  キーの処理(CPU) " : "  キーの処理      ") + summary(handle))
             print("  届いてからの遅れ " + summary(latency)
                   + String(format: "  16ms 超 %d  50ms 超 %d  100ms 超 %d", latency.filter { $0 > 16 }.count, latency.filter { $0 > 50 }.count,
                            latency.filter { $0 > 100 }.count))
