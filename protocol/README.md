@@ -97,11 +97,18 @@ Wayland には，候補ウィンドウを入力位置に配置できない入力
 | 使い方の記録 | `readUsage`・`resetUsage` |
 | 英語と日本語の「試す」 | `previewLanguage` |
 | ユーザー辞書 | `readUserDictionary`・`addUserDictionaryEntry`・`removeUserDictionaryEntry`・`mergeUserDictionary` |
+| 追加の語彙 | `readExtraVocabulary`・`installExtraVocabulary`・`removeExtraVocabulary` |
 | リンクした辞書 | `readLinkedDictionaries`・`addLinkedDictionary`・`removeLinkedDictionary`・`setLinkedDictionaryEnabled`・`reloadLinkedDictionaries` |
 
 ユーザー辞書は大きくなるので `readSettingsFields` では読まない．`readUserDictionary` はページ単位で読み，1 回に 500 語まで返す．`mergeUserDictionary` はインポートに使う．
 語の品詞 `wordClass` とコメント `comment` は省略できる．品詞を省略した語は名詞として登録する．
 同じ読みと語を別の品詞で追加すると品詞を上書きする．削除するときは品詞を区別しない．
+
+追加の語彙は，同梱の辞書の代わりに使う大きい辞書．どのリクエストも，変更後の状態を `extraVocabulary` で返す．
+
+- `installExtraVocabulary` は，利用者が選んだ配布物のファイルを確認して展開する．エンジンは通信しない．ファイルのインポートと同じ待ち時間で待ち，同時に受け付けるのはファイルの読み書きと合わせて 1 つだけ．配布物でないファイルには `fileFailed` の `notVocabulary` を返し，何も変更しない
+- 入れた辞書と消した辞書は，次にエンジンが起動したときから反映する．`state` の `startsNextTime` と `endsNextTime` がその途中の状態
+- 起動時の確認に失敗したときは同梱の辞書を使い，`state` が `rejected` になる
 
 リンクした辞書は，利用者が管理する辞書のファイルを読み取り専用で参照するもの．一覧はエンジンが端末ごとのファイルに保存する．
 どのリクエストも，変更後の一覧を `linkedDictionaries` で返す．`limit` はリンクできる数の上限．

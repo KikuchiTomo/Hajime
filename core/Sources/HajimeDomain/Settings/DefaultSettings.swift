@@ -262,6 +262,8 @@ public enum DefaultSettings {
     public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
                                                                  compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
                                                                  readableAroundUppercase: 8, uppercaseRun: 4, loneKana: 18, followingParticle: 8, pendingMargin: 8, typo: 12)
+    /// 英字のまま入れる範囲を選ぶか．日本語の文の 1 か所の打ち間違い(「しまtrた」)で，前後の語まで英字にしてしまうことが多いので，直すまで止めておく
+    public static let searchesEnglishSpans = false
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
@@ -669,6 +671,13 @@ public enum DefaultSettings {
     public static let importedDictionaryContextWindow = 30
     /// 同梱の専門用語の辞書(R-29)を使うか．分野ごとのオン・オフは TermFieldSettings(既定はすべてオン)
     public static let termDictionary = true
+    /// 利用者が設定の画面から追加できる，追加の語彙の版(ExtraVocabulary)．hajime-dictionary の配布物から写す
+    public static let extraVocabularyRelease = ExtraVocabularyRelease(
+        version: "0.6.0-large", wordCount: 6_623_439, archiveBytes: 271_293_456,
+        archiveSHA256: "a47e837becadd69c1d7e50256ad540032600c0b440d449bfe1700ab36b3ea80e",
+        manifestSHA256: "5d708d353519af6b815d8761791c63aa6b731f3982ed2592d1985a6cb24c4bee")
+    /// 追加の語彙を置くディレクトリの名前(この端末の利用者だけの場所の中)
+    public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前
     public static let termDictionaryFileName = "terms.tsv"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする

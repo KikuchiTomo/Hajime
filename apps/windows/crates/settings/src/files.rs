@@ -46,6 +46,12 @@ const APP_PATTERN: &str = "*";
 /// 辞書と一覧のテキストのファイル
 pub const TEXT_FILTER: FileFilter = TEXT;
 
+/// 追加の語彙の配布物
+pub const VOCABULARY_FILTER: FileFilter = FileFilter {
+    name: windows::VOCABULARY_FILES,
+    pattern: "*.tar.gz;*.gz",
+};
+
 const TEXT: FileFilter = FileFilter {
     name: windows::TEXT_FILES,
     pattern: "*.txt;*.tsv;*.csv",
