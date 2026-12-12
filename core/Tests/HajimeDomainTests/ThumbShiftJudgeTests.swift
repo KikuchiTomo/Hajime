@@ -165,8 +165,8 @@ struct ThumbShiftJudgeTests {
 
     @Test("時刻が 32 ビットで一周しても，逆順に届いても判定できる")
     func wrapsAround() {
-        #expect(decide([.key("w", .max - 10), .right(20), .timeout]) == ["w右"])
-        #expect(decide([.key("w", .max - 10), .right(200), .timeout]) == ["w", "(右)"])
+        #expect(decide([.key("w", UInt32.max - 10), .right(20), .timeout]) == ["w右"])
+        #expect(decide([.key("w", UInt32.max - 10), .right(200), .timeout]) == ["w", "(右)"])
         #expect(decide([.key("w", 100), .right(95), .timeout]) == ["w右"])
     }
 
