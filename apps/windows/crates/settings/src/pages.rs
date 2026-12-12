@@ -1899,6 +1899,8 @@ fn conversion() -> Vec<Section> {
             settings::LEARNING,
             vec![
                 Row::choice(settings::LEARNING, "learning", options::LEARNING),
+                Row::toggle(settings::CONTEXT_LEARNING, "contextLearning"),
+                Row::note(settings::CONTEXT_LEARNING_NOTE),
                 Row::action(settings::RESET_LEARNING, Action::ResetLearning),
             ],
         ),
