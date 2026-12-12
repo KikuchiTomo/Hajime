@@ -62,6 +62,8 @@ public final class EngineService {
         var prefetch: Task<Void, Never>?
         /// 入力先のアプリの識別子．activate で受け取り，モードを覚えるのに使う
         var application: String?
+        /// 入力先が，自動で英数にするゲームか(Settings.isGame)．activate で決める．ゲームのモードはほかのアプリに引き継がない
+        var isGame = false
         /// 打鍵の合間の Zenzai の変換(performDeferredConversion)が打鍵の間隔より長くかかったか．
         /// true のあいだは合間に求めず，打鍵が止まったときに求める(次の打鍵を待たせない)．入力を終えたら戻す
         var deferredIsSlow = false
@@ -347,7 +349,10 @@ public final class EngineService {
             // 除外設定で決めたモードにする．決めていなければ，どのアプリでも最後に使ったモードにそろえる
             // (macOS は OS がモードを 1 つだけ持つ．Windows はアプリごとにセッションがあるので，ここでそろえる)．
             // DLL はアプリ(スレッド)に入力先が移ったときだけ送るので，macOS と違って同じアプリの中の移動は除かなくてよい
-            let profile = settings.current.modeProfile(forApplication: wire.applicationId)
+            let windowClass = wire.target.flatMap { TargetRecord($0, application: wire.applicationId).windowClass }
+            current.isGame = settings.current.isGame(application: wire.applicationId, windowClass: windowClass)
+            sessions[session]?.isGame = current.isGame
+            let profile = settings.current.modeProfile(forApplication: wire.applicationId, windowClass: windowClass)
             var actions: [ClientAction] = []
             if let mode = modeMemory.mode(entering: wire.applicationId, profile: profile) ?? modeMemory.lastMode, mode != current.input.mode {
                 // OS の入力モード(Windows の OPENCLOSE)も合わせて変える
@@ -632,7 +637,7 @@ public final class EngineService {
     /// セッションの今のモードを，入力先のアプリのモードとして覚える．キーで切り替えたモードも，ほかのアプリに移る前に覚えておく
     /// (アプリを移ると，前のアプリの deactivate より先に次のアプリの activate が届くことがある)
     private func rememberMode(of current: Session) {
-        modeMemory.record(current.input.mode, application: current.application)
+        modeMemory.record(current.input.mode, application: current.application, isGame: current.isGame)
     }
 
     private func owned(_ session: UInt32, by id: ConnectionID) -> Session? {
