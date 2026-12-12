@@ -691,6 +691,13 @@ struct ClauseSplitterTests {
         #expect(bus.map(\.text) == ["バスで", "いく"])
     }
 
+    @Test("助詞から始まる並び(区切りを変えたあとの「がある」)では，助詞だけの文節を作らない")
+    func keepsLeadingParticle() {
+        let exists = Word(text: "ある", readingCount: 2, startsWithPredicate: true)
+        #expect(ClauseSplitter.clauses(of: [particle("が"), exists]).map(\.text) == ["がある"])
+        #expect(ClauseSplitter.clauses(of: [Word(text: "問題", readingCount: 4, startsWithNoun: true), particle("が"), exists]).map(\.text) == ["問題が", "ある"])
+    }
+
     @Test("助詞に「する」「いる」の頭が続く 2 字の語は，助詞のあとで分ける(「掃除を｜してもらった」「公園に｜いました」)")
     func splitsLightVerbAfterParticle() {
         let cleaned = ClauseSplitter.clauses(of: [

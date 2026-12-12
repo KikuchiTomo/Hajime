@@ -177,8 +177,9 @@ public enum ClauseSplitter {
                 append(String(characters.dropLast()), characters.count - 1, startsClause: false)
                 append(String(last), word.readingCount - (characters.count - 1), startsClause: true)
                 attachesNext = true
-            } else if startsPredicateClause(word, characters, after: before) {
-                // 助詞のあとの，ひらがなだけの用言(「常識が｜かけている」)
+            } else if !(parts.count == 1 && before?.startsWithParticle == true), startsPredicateClause(word, characters, after: before) {
+                // 助詞のあとの，ひらがなだけの用言(「常識が｜かけている」)．
+                // 助詞から始まる並び(区切りを変えて「問題｜がある」としたあとの「がある」)では，助詞だけの文節を作らない
                 append(word.text, word.readingCount, startsClause: true)
             } else if word.startsWithParticle, !word.startsWithConjunctiveParticle, !word.isFunctionWord, characters.count == 2,
                 lightVerbParticles.contains(first), lightVerbStems.contains(characters[1]) {
