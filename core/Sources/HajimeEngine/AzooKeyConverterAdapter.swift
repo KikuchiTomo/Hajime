@@ -79,7 +79,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
-    private let languageModel: CharacterNGramModel?
+    fileprivate let languageModel: CharacterNGramModel?
     /// 探索の中で使う言語モデルの表(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
     /// 経路の表記の点を探索の中で足し，上位の候補を共起の表で再ランキングする
     private let searchModel: SearchLanguageModel?
@@ -701,6 +701,25 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 }
 
 extension AzooKeyConverterEngine {
+    /// 1 番目がひらがなだけの 1 語のとき(「まつ」「つらい」)，同じ読みで同じ品詞の漢字の語が，実際の文で同じかそれ以上によく書かれる表記なら，
+    /// それを 1 番目にする(待つ，辛い)．1 語だけの入力では前後の語で選べず，辞書の値だけではかなの語が勝ちやすいため．
+    /// どちらがよく書かれるかは読みの文脈の表で決めるので，表が無ければ何もしない．学習した語とユーザー辞書の語は替えない
+    fileprivate func preferringKanjiWord(_ candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
+        guard !usesZenzai, let searchModel, let first = candidates.first, first.data.count == 1, let kana = first.data.first,
+              EmojiRelevance.isHiragana(first.text),
+              kana.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]),
+              let kanaLikelihood = searchModel.spellingLikelihood(of: first.text, ruby: kana.ruby) else { return candidates }
+        let index = candidates.firstIndex { candidate in
+            guard candidate.data.count == 1, let word = candidate.data.first, word.lcid == kana.lcid, word.ruby == kana.ruby, EmojiRelevance.containsKanji(candidate.text),
+                  let likelihood = searchModel.spellingLikelihood(of: candidate.text, ruby: kana.ruby) else { return false }
+            return likelihood >= kanaLikelihood
+        }
+        guard let index else { return candidates }
+        var result = candidates
+        result.insert(result.remove(at: index), at: 0)
+        return result
+    }
+
     /// 辞書の品詞の番号のうち，助詞・助動詞・記号でない語の範囲
     private static let contentWordClasses: [ClosedRange<Int>] = [1...3, 10...146, 555...1315]
 
@@ -1062,7 +1081,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private func makeResult(_ result: ConversionResult, readingLength: Int) -> Result {
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
-        for candidate in result.mainResults + result.firstClauseResults where seen.insert(candidate.text).inserted {
+        let whole = committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults
+        for candidate in whole + result.firstClauseResults where seen.insert(candidate.text).inserted {
             all.append(register(candidate, readingLength: readingLength))
         }
         var clauseSeen = Set<String>()
@@ -1216,6 +1236,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         plausibilityPending.removeAll { plausibilityCache[$0] != nil }
         startPlausibilityJob(options: options)
         if arrived { arrivalObserver?() }
+    }
+
+    func sentenceScores(of texts: [String]) -> [Double]? {
+        engine.languageModel.map { model in texts.map { Double(model.logProbability(of: $0)) } }
     }
 
     /// 語の区切りを求める変換の指定．語の区切りだけを使うので，Zenzai・絵文字・特別な候補・打ち間違いの補正を使わない(plausibility と同じ軽い変換)
