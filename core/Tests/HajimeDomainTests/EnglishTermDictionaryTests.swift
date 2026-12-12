@@ -40,6 +40,10 @@ struct EnglishTermDictionaryTests {
         // ファイル名などの一部は，打ったとおりに意味があるので変えない
         #expect(dictionary.applyingTerms(to: "github.ymlを") == nil)
         #expect(dictionary.applyingTerms(to: "my-github") == nil)
+        // ファイルの場所の中も変えない．「/」で並べただけの語は，辞書の書き方にする
+        #expect(dictionary.applyingTerms(to: "/usr/bin/python") == nil)
+        #expect(dictionary.applyingTerms(to: "python/github") == "Python/GitHub")
+        #expect(dictionary.applyingTerms(to: "/usr/bin/pythonとgithub") == "/usr/bin/pythonとGitHub")
         // 打った人が大文字を入れたものはそのまま
         #expect(dictionary.applyingTerms(to: "Githubを使う") == nil)
         #expect(dictionary.applyingTerms(to: "pyてょn") == nil)
