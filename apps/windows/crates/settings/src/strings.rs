@@ -1712,6 +1712,19 @@ pub mod wizard {
     pub const DATE_DETAIL: &str = "「きょう」「いま」「なう」を日付と時刻に変換します。";
 }
 
+/// 入力先の情報(Windows だけ．macOS には無い)
+pub mod windows_targets {
+    pub const LABEL: &str = "入力先の情報";
+    pub const SHOW: &str = "表示";
+    pub const COPY_HINT: &str = "最近使用したアプリの、入力欄の種類です。ゲームなどの不具合を報告するときに、Ctrl+C でコピーして添付してください。入力した文字は含まれません。";
+    pub const EMPTY: &str = "まだ記録がありません。入力できないアプリやゲームに一度切り替えてから、もう一度開いてください。";
+    pub const UNKNOWN: &str = "不明";
+    pub const HAS_CONTEXT: &str = "入力欄あり";
+    pub const NO_CONTEXT: &str = "入力欄なし";
+    pub const KEYBOARD_DISABLED: &str = "キーボード無効";
+    pub const EMPTY_CONTEXT: &str = "空の入力欄";
+}
+
 /// 初期設定の，macOS では関数(UIStrings.Onboarding の detail(for:) など)が返す文言と，Windows だけの文言
 /// (Mac の英数キー・かなキーの代わりの無変換キー・変換キーと半角/全角キー，アプリの名前，読み込み・保存の案内)
 pub mod windows_wizard {

@@ -12,6 +12,7 @@ use ipc::{
     ContrastIssue, DictionaryAddResult, DictionaryEntry, ErrorCode, FileFailure, ImportKind,
     ImportPreview, KeymapReport, LearnedEntry, LinkedDictionaryEditFailure, LinkedDictionaryInfo,
     PreviewWord, RequestBody, ResponseBody, SymbolItem, SymbolKind, SymbolSaveResult, SyncStatus,
+    TargetEntry,
 };
 
 /// 学習した内容を 1 回の要求で消す数
@@ -386,6 +387,14 @@ impl<E: Engine> EngineStore<E> {
     pub fn sync(&self, body: RequestBody) -> Result<SyncStatus, StoreError> {
         match self.send(body)? {
             ResponseBody::SyncStatus { status } => Ok(status),
+            _ => Err(StoreError::Malformed),
+        }
+    }
+
+    /// 直近に入力先になったアプリの種類を読む(新しい順)．この要求を知らない前のバージョンのエンジンでは Unavailable
+    pub fn targets(&self) -> Result<Vec<TargetEntry>, StoreError> {
+        match self.send(RequestBody::ReadTargets)? {
+            ResponseBody::Targets { targets } => Ok(targets),
             _ => Err(StoreError::Malformed),
         }
     }

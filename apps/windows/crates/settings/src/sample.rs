@@ -284,6 +284,7 @@ impl Engine for SampleEngine {
             RequestBody::ReadSync | RequestBody::SyncNow => ResponseBody::SyncStatus {
                 status: state.sync.clone(),
             },
+            RequestBody::ReadTargets => ResponseBody::Targets { targets: vec![] },
             RequestBody::ReadLinkedDictionaries | RequestBody::ReloadLinkedDictionaries => {
                 linked(state)
             }
