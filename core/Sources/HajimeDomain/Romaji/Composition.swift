@@ -565,6 +565,9 @@ public struct Composition: Sendable, Equatable {
             // 最後のキーで，打ったキーに無い「次の入力」が打ちかけに入った．打ちかけの 1 文字ではなく，そのキーを打つ前に戻す
             kana.removeLast(resolved.kana.count)
             pending = resolved.keys
+        } else if pending.last?.isASCII == false {
+            // 日本語で見せている打ちかけ(「か行」)は，1 つのキーで入ったまとまりなので，まとめて消す
+            pending = ""
         } else if !pending.isEmpty {
             pending.removeLast()
             // 最後のキーを消したので，そのキーで決まったかなや英字を打ちかけに戻す(「tt」→「っt」を消すと「t」)

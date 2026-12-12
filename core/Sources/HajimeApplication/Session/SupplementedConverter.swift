@@ -490,7 +490,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// どちらも，先頭のユーザー辞書と取り込んだ辞書の語より後ろに置く．打ったままの候補(あぴ・アピ・github)は消さない
     private func addEnglishTerms(from dictionary: EnglishTermDictionary, to result: inout [Candidate], reading: String, settings current: Settings) {
         let head = result.prefix { $0.origin == .userDictionary }.count
-        let terms = dictionary.terms(forReading: reading, includesRomajiReadings: current.inputStyle != .kana)
+        let terms = dictionary.terms(forReading: reading, includesRomajiReadings: !current.inputStyle.typesKana)
         if let keys = terms.first?.lowercased() {
             let words = current.wordLanguage
             let japaneseFirst = words.japaneseWords.contains(keys)

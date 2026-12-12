@@ -114,6 +114,12 @@ pub struct KeyInput {
     pub key_label: Option<String>,
     #[serde(rename = "isKeypad")]
     pub is_keypad: bool,
+    #[serde(rename = "pressedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed_at: Option<u32>,
+    #[serde(rename = "isRepeat")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_repeat: Option<bool>,
 }
 
 impl fmt::Debug for KeyInput {
@@ -123,6 +129,8 @@ impl fmt::Debug for KeyInput {
             .field("modifiers", &self.modifiers)
             .field("keyLabel", &REDACTED)
             .field("isKeypad", &self.is_keypad)
+            .field("pressedAt", &self.pressed_at)
+            .field("isRepeat", &self.is_repeat)
             .finish()
     }
 }
@@ -198,6 +206,23 @@ impl fmt::Debug for TargetInfo {
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct TargetEntry {
+    #[serde(rename = "applicationId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application_id: Option<String>,
+    pub target: TargetInfo,
+}
+
+impl fmt::Debug for TargetEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TargetEntry")
+            .field("applicationId", &REDACTED)
+            .field("target", &self.target)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct FieldContext {
     #[serde(rename = "applicationId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -260,6 +285,9 @@ pub struct SessionState {
     #[serde(rename = "directAfterKeys")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_after_keys: Option<Vec<KeyChord>>,
+    #[serde(rename = "wantsKeyReleases")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wants_key_releases: Option<bool>,
 }
 
 impl fmt::Debug for SessionState {
@@ -272,6 +300,7 @@ impl fmt::Debug for SessionState {
             .field("precedingTextLength", &self.preceding_text_length)
             .field("keyboardLayout", &REDACTED)
             .field("directAfterKeys", &self.direct_after_keys)
+            .field("wantsKeyReleases", &self.wants_key_releases)
             .finish()
     }
 }
@@ -974,6 +1003,11 @@ pub enum RequestBody {
     Deactivate {
         session: u32,
     },
+    KeyReleased {
+        session: u32,
+        input: KeyInput,
+        context: FieldContext,
+    },
     Wake {
         session: u32,
         context: FieldContext,
@@ -1023,6 +1057,7 @@ pub enum RequestBody {
         is_local: bool,
     },
     SyncNow,
+    ReadTargets,
     ReadLinkedDictionaries,
     AddLinkedDictionary {
         path: String,
@@ -1209,6 +1244,12 @@ impl fmt::Debug for RequestBody {
                 .debug_struct("Deactivate")
                 .field("session", session)
                 .finish(),
+            Self::KeyReleased { session, input, context, .. } => f
+                .debug_struct("KeyReleased")
+                .field("session", session)
+                .field("input", input)
+                .field("context", context)
+                .finish(),
             Self::Wake { session, context, .. } => f
                 .debug_struct("Wake")
                 .field("session", session)
@@ -1266,6 +1307,7 @@ impl fmt::Debug for RequestBody {
                 .field("isLocal", is_local)
                 .finish(),
             Self::SyncNow => f.write_str("SyncNow"),
+            Self::ReadTargets => f.write_str("ReadTargets"),
             Self::ReadLinkedDictionaries => f.write_str("ReadLinkedDictionaries"),
             Self::AddLinkedDictionary { .. } => f
                 .debug_struct("AddLinkedDictionary")
@@ -1486,6 +1528,9 @@ pub enum ResponseBody {
     SyncStatus {
         status: SyncStatus,
     },
+    Targets {
+        targets: Vec<TargetEntry>,
+    },
     LinkedDictionaries {
         dictionaries: Vec<LinkedDictionaryInfo>,
         limit: u32,
@@ -1587,6 +1632,10 @@ impl fmt::Debug for ResponseBody {
             Self::SyncStatus { status, .. } => f
                 .debug_struct("SyncStatus")
                 .field("status", status)
+                .finish(),
+            Self::Targets { targets, .. } => f
+                .debug_struct("Targets")
+                .field("targets", targets)
                 .finish(),
             Self::LinkedDictionaries { dictionaries, limit, .. } => f
                 .debug_struct("LinkedDictionaries")

@@ -156,6 +156,8 @@
     "termFields",
     "terminalCommands",
     "theme",
+    "thumbShiftKeys",
+    "thumbShiftWindow",
     "typoCorrection",
     "userDictionary",
     "wordLanguage",
@@ -436,6 +438,12 @@
       "converting",
       "direct"
     ],
+    "thumbShiftStyle" : [
+      "idle",
+      "composing",
+      "converting",
+      "direct"
+    ],
     "toFullwidthAlphanumeric" : [
       "composing",
       "converting"
@@ -632,9 +640,14 @@
     "suggestionSkipCount" : [
       0,
       4
+    ],
+    "thumbShiftWindow" : [
+      50,
+      200
     ]
   },
   "secondsStep" : 0.1,
+  "thumbShiftWindowStep" : 10,
   "timing" : {
     "fileTimeout" : 60,
     "linkedDictionaryCheckInterval" : 60,

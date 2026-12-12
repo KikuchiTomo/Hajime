@@ -135,6 +135,11 @@ private struct InputTab: View {
                 ExampleToggle(model: model, title: UIStrings.Choice.englishInputLiveConversion, keyPath: \.englishInputLiveConversion,
                               example: UIStrings.Choice.englishInputLiveConversionExample, titleWidth: titleWidth)
                     .disabled(model, unless: \.inputStyle, is: .english)
+                ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftKeys, keyPath: \.thumbShiftKeys, label: UIStrings.Choice.label(for:))
+                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
+                ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
+                                  step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
+                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
                 ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout, label: UIStrings.Choice.label(for:))
             }
             Section(UIStrings.Settings.characters) {
