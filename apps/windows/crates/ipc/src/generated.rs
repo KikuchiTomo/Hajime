@@ -297,6 +297,9 @@ pub struct SessionState {
     #[serde(rename = "passesUnlistedKeys")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passes_unlisted_keys: Option<bool>,
+    #[serde(rename = "consumesOnlyLetters")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumes_only_letters: Option<bool>,
 }
 
 impl fmt::Debug for SessionState {
@@ -312,6 +315,7 @@ impl fmt::Debug for SessionState {
             .field("wantsKeyReleases", &self.wants_key_releases)
             .field("candidates", &self.candidates)
             .field("passesUnlistedKeys", &self.passes_unlisted_keys)
+            .field("consumesOnlyLetters", &self.consumes_only_letters)
             .finish()
     }
 }

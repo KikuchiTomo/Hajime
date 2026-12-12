@@ -338,8 +338,9 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var wantsKeyReleases: Bool?
     public var candidates: WireAppCandidates?
     public var passesUnlistedKeys: Bool?
+    public var consumesOnlyLetters: Bool?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, wantsKeyReleases: Bool? = nil, candidates: WireAppCandidates? = nil, passesUnlistedKeys: Bool? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, wantsKeyReleases: Bool? = nil, candidates: WireAppCandidates? = nil, passesUnlistedKeys: Bool? = nil, consumesOnlyLetters: Bool? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
@@ -350,6 +351,7 @@ public struct WireSessionState: Sendable, Equatable, Codable {
         self.wantsKeyReleases = wantsKeyReleases
         self.candidates = candidates
         self.passesUnlistedKeys = passesUnlistedKeys
+        self.consumesOnlyLetters = consumesOnlyLetters
     }
 }
 

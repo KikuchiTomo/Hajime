@@ -579,7 +579,9 @@ public final class InputSession {
             // Option との組み合わせで入る特殊な文字(å など)は，アプリの配列に任せる
             return KeyResult(handled: false, actions: commitAll())
         }
-        if command == nil, mode == .japanese, event.isKeypad, settings.current.keypadCalculation, phase == .composing || !hasComposition,
+        // Ctrl を押したテンキーのキー(Ctrl+「+」の拡大など)は，ほかの Ctrl の組み合わせと同じに扱う
+        let isPlainKeypad = event.isKeypad && !event.modifiers.contains(.control)
+        if command == nil, mode == .japanese, isPlainKeypad, settings.current.keypadCalculation, phase == .composing || !hasComposition,
             case .character(let character) = event.key {
             // テンキーで式を打てるよう，数字と記号を半角のまま読みに入れる(テンキーの Enter で計算する設定)
             return insertKeypadCharacter(character, context: context)
@@ -592,7 +594,7 @@ public final class InputSession {
             composition.insertLiteral("=", rawKey: nil)
             return convert(withoutLearning: false, context: context)
         }
-        if command == nil, mode == .japanese, event.isKeypad, settings.current.keypadDirect, phase == .composing || !hasComposition,
+        if command == nil, mode == .japanese, isPlainKeypad, settings.current.keypadDirect, phase == .composing || !hasComposition,
             case .character(let character) = event.key {
             // テンキーの数字と記号は，組み立て中の文字を確定してから半角のまま確定する(設定)．
             // 変換中(候補・文節・連想を選んでいるとき)は，ほかの数字と同じく候補を選ぶのに使う
@@ -1350,11 +1352,16 @@ public final class InputSession {
         // 英字入力で読みを組み立てていないとき(英字を打っているとき・何も打っていないとき)は英語の入力と同じに動かすため，
         // 表は入力モードの切り替えと IME の機能にだけ使う
         if settings.current.inputStyle.typesLetters, composition.isEmpty, !command.changesMode, !command.isTool { return nil }
+        return offers(command) ? command : nil
+    }
+
+    /// 今の設定で使えるコマンドか．使えないコマンドのキーはアプリに渡す(DLL に渡す，受け取るキーの表にも入れない)
+    public func offers(_ command: KeymapCommand) -> Bool {
         // 手書き入力は設定でオンにしたときだけ
-        if command == .handwriting, !settings.current.handwriting { return nil }
+        if command == .handwriting { return settings.current.handwriting }
         // パレットは設定でオンにしていて，アプリがパレットを描けるときだけ(描けないのに開くと，キーを受けたまま何も見せなくなる)
-        if command.paletteKind != nil, !settings.current.palette || paletteServices == nil { return nil }
-        return command
+        if command.paletteKind != nil { return settings.current.palette && paletteServices != nil }
+        return true
     }
 
     /// 表を引くときの今の状態
@@ -1974,9 +1981,9 @@ public final class InputSession {
         } else {
             let text = SymbolTable.text(for: character, profile: context.profile, settings: settings.current)
             if !hasComposition && text == String(character) {
-                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーは
-                // ここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
-                guard SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
+                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーと
+                // 「\」(US 配列など．「¥」のキーと同じ)はここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
+                guard text == YenKeyPolicy.backslash || SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
                     return KeyResult(handled: false, actions: actions)
                 }
                 return KeyResult(handled: true, actions: actions + [.commit(text)])

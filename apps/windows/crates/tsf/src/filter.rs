@@ -15,8 +15,16 @@ pub fn consumes(state: Option<&SessionState>, input: &KeyInput) -> bool {
     {
         return true;
     }
+    let types_text = match &input.key {
+        // 英字のまま打つ入力方式では，入力していないときの数字と記号は受け取らない(エンジンはアプリに渡すので，答えをそろえる)
+        Key::Character { text } if state.consumes_only_letters == Some(true) => {
+            text.chars().all(|c| c.is_ascii_alphabetic())
+        }
+        Key::Character { .. } => true,
+        _ => false,
+    };
     state.mode == InputMode::Japanese
-        && matches!(input.key, Key::Character { .. })
+        && types_text
         && !input.modifiers.control
         && !input.modifiers.alt
 }
@@ -155,6 +163,7 @@ mod tests {
             wants_key_releases: None,
             candidates: None,
             passes_unlisted_keys: None,
+            consumes_only_letters: None,
         }
     }
 
@@ -284,6 +293,22 @@ mod tests {
             &input(Key::Character { text: "c".into() }, control)
         ));
         assert!(!consumes(Some(&idle), &input(Key::Left, plain())));
+    }
+
+    #[test]
+    fn 英字のまま打つ入力方式では_入力していないときの数字と記号を受け取らない() {
+        let character = |text: &str| input(Key::Character { text: text.into() }, plain());
+        let mut idle = state(InputMode::Japanese, false, vec![]);
+        assert!(consumes(Some(&idle), &character("1")));
+        idle.consumes_only_letters = Some(true);
+        for text in ["1", "!", "-", "/"] {
+            assert!(!consumes(Some(&idle), &character(text)));
+        }
+        assert!(consumes(Some(&idle), &character("a")));
+        assert!(consumes(Some(&idle), &character("A")));
+        // 組み立て中は，英字を確定してから渡すので受け取る
+        idle.is_composing = true;
+        assert!(consumes(Some(&idle), &character("1")));
     }
 
     #[test]
