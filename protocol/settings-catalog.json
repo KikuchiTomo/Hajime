@@ -17,6 +17,7 @@
   "fields" : [
     "alphabetWidth",
     "alphanumericHyphen",
+    "alphanumericSpacing",
     "alwaysShowsBranchHints",
     "association",
     "associationDictionaries",

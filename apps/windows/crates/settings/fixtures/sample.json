@@ -2,6 +2,7 @@
   "defaults": {
     "alphabetWidth": "halfwidth",
     "alphanumericHyphen": true,
+    "alphanumericSpacing": "off",
     "alwaysShowsBranchHints": false,
     "association": true,
     "associationDictionaries": [
