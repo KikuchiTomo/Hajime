@@ -9,12 +9,24 @@ public struct EnglishTermDictionary: Sendable, Equatable {
     private var byKeys: [String: [String]] = [:]
     /// 英字を打ったときの読みごとの語．読みが打った英字のままの語(「python」を英単語として確定させたもの)は byKeys で引く
     private var byReading: [String: [String]] = [:]
+    /// かなで打つ読み(「ちーむず」)ごとの，正式な英語の表記．数字や空白を含むものもある(「Microsoft 365」)
+    private var namesByReading: [String: [String]] = [:]
 
-    /// 語を並べた文字列．1 行に 1 語で，前後の空白は除く．「#」で始まる行と，語にならない行は飛ばす
+    /// 語を並べた文字列．1 行に 1 語で，前後の空白は除く．「#」で始まる行と，語にならない行は飛ばす．
+    /// タブのあとに，かなで打つ読みを空白で区切って並べた行は，読みからだけ引く表記にする(names(forReading:))．打った英字からは引かない
     public init(text: String) {
-        self.init(terms: text.split(whereSeparator: \.isNewline).lazy
-            .map { String($0.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed()) }
-            .filter { !$0.hasPrefix("#") })
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(Self.trimmed) }
+            .filter { !$0[0].hasPrefix("#") }
+        self.init(terms: lines.filter { $0.count == 1 }.map { $0[0] })
+        for line in lines where line.count == 2 && Self.isValidName(line[0]) {
+            for reading in line[1].split(separator: " ").map(String.init) where !(namesByReading[reading]?.contains(line[0]) ?? false) {
+                namesByReading[reading, default: []].append(line[0])
+            }
+        }
+    }
+
+    private static func trimmed(_ text: some StringProtocol) -> String {
+        String(text.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
     }
 
     /// 語にならないものは飛ばす．同じ語は 1 つにする
@@ -35,13 +47,16 @@ public struct EnglishTermDictionary: Sendable, Equatable {
         for (keys, terms) in other.byKeys {
             merged.byKeys[keys, default: []] += terms.filter { !(byKeys[keys]?.contains($0) ?? false) }
         }
+        for (reading, names) in other.namesByReading {
+            merged.namesByReading[reading, default: []] += names.filter { !(namesByReading[reading]?.contains($0) ?? false) }
+        }
         for (reading, terms) in other.byReading {
             merged.byReading[reading, default: []] += terms.filter { !(byReading[reading]?.contains($0) ?? false) }
         }
         return merged
     }
 
-    public var isEmpty: Bool { byKeys.isEmpty }
+    public var isEmpty: Bool { byKeys.isEmpty && namesByReading.isEmpty }
 
     /// 語の数
     public var count: Int { byKeys.values.reduce(0) { $0 + $1.count } }
@@ -50,6 +65,14 @@ public struct EnglishTermDictionary: Sendable, Equatable {
     public static func isValidTerm(_ term: String) -> Bool {
         DefaultSettings.englishTermLengthRange.contains(term.count) && term.unicodeScalars.allSatisfy(isLetter)
     }
+
+    /// 正式な英語の表記として使えるか．半角の英数字と記号・空白だけで，長すぎないもの
+    public static func isValidName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= DefaultSettings.maximumEnglishNameLength && name.allSatisfy(\.isASCII) && name.contains(where: \.isLetter)
+    }
+
+    /// かなの読み全体に当たる，正式な英語の表記(「ちーむず」→ Teams)
+    public func names(forReading reading: String) -> [String] { namesByReading[reading] ?? [] }
 
     /// 打った英字(大文字小文字は問わない)の語
     public func terms(forKeys keys: String) -> [String] {

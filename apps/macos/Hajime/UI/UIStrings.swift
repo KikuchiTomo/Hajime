@@ -802,6 +802,7 @@ enum UIStrings {
         static func emojiCandidatePositionValue(_ position: Int) -> String { "\(position) 番目" }
         static let latexConversion = "LaTeX のコマンドに変換"
         static let numberForms = "数字の表記"
+        static let valueConversion = "単位・進数・色の値を変換"
         static let numberFormConversion = "数字を丸数字などに変換"
         static let numberFormGrouped = "3 桁区切り"
         static let numberFormCircled = "丸数字"
@@ -809,6 +810,8 @@ enum UIStrings {
         static let numberFormKanji = "漢数字"
         static let numberFormRoman = "ローマ数字"
         static let learning = "学習"
+        static let contextLearning = "文脈学習"
+        static let contextLearningNote = "直した変換を，前後の語が同じときに先に表示します"
         static let zenzaiModel = "Zenzai モデル"
         /// 併用を選んだときに出す，入力中と変換で使うモデル
         static let zenzaiCombinedNote = "入力中: 速さを優先 / 変換: 精度を優先"
@@ -1501,10 +1504,10 @@ extension UIStrings {
             "emojiCandidatePosition": UIStrings.Settings.emojiCandidatePosition,
             "emojiCandidateCount": UIStrings.Settings.emojiCandidateCount, "showsEmojiNames": UIStrings.Settings.showsEmojiNames,
             "latexConversion": UIStrings.Settings.latexConversion,
-            "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
+            "valueConversion": UIStrings.Settings.valueConversion, "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
             "numberFormGrouped": UIStrings.Settings.numberFormGrouped,
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
-            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
+            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "contextLearning": UIStrings.Settings.contextLearning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
             "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel,
             "theme": More.theme, "candidateFontSize": UIStrings.Settings.fontSizeName, "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",

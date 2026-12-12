@@ -307,6 +307,7 @@ private struct ConversionTab: View {
                     ResettableToggle(model: model, title: UIStrings.Settings.proofreading, keyPath: \.proofreading)
                     ResettableToggle(model: model, title: UIStrings.Settings.symbolConversion, keyPath: \.symbolConversion)
                     ResettableToggle(model: model, title: UIStrings.Settings.latexConversion, keyPath: \.latexConversion)
+                    ResettableToggle(model: model, title: UIStrings.Settings.valueConversion, keyPath: \.valueConversion)
                 }
             }
             BuiltLater(stage: 6) {
@@ -351,6 +352,8 @@ private struct ConversionTab: View {
                 }
                 Section(UIStrings.Settings.learning) {
                     ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
+                    ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
+                    Text(UIStrings.Settings.contextLearningNote).font(.caption).foregroundStyle(.secondary)
                     Button(UIStrings.Settings.resetLearning, role: .destructive) { model.resetLearning() }
                 }
             }

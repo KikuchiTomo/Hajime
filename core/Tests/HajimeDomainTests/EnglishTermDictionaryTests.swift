@@ -88,4 +88,17 @@ struct EnglishTermDictionaryTests {
         #expect(merged.terms(forReading: "はじめ") == ["Hajime"])
         #expect(merged.count == dictionary.count + 2)
     }
+
+    @Test("タブのあとにかなの読みを書いた行は，読みから引く表記にする．打った英字からは引かない")
+    func namesByKana() {
+        let dictionary = EnglishTermDictionary(text: "API\nTeams\tちーむず てぃーむず\nMicrosoft 365\tまいくろそふとさんろくご\n日本\tにほん\n# Slack\tすらっく\n")
+        #expect(dictionary.names(forReading: "ちーむず") == ["Teams"])
+        #expect(dictionary.names(forReading: "てぃーむず") == ["Teams"])
+        #expect(dictionary.names(forReading: "まいくろそふとさんろくご") == ["Microsoft 365"])
+        #expect(dictionary.names(forReading: "にほん").isEmpty)
+        #expect(dictionary.names(forReading: "すらっく").isEmpty)
+        #expect(dictionary.terms(forKeys: "teams").isEmpty)
+        #expect(dictionary.count == 1)
+        #expect(EnglishTermDictionary(terms: ["Hajime"]).merging(dictionary).names(forReading: "ちーむず") == ["Teams"])
+    }
 }

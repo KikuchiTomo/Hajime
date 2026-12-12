@@ -25,10 +25,10 @@ import HajimeEngine
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
 //                                                                --no-reranking を付けると候補を検証木の点数で並べ替えない(設定の candidateReranking を切る)
-//   hajime-playground --evaluate-learning <TSV> [--learning none|current] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//   hajime-playground --evaluate-learning <TSV> [--learning none|current|context] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                直して確定したあとの変換(学習の効き目と巻き添え)．TSV は 組の番号・役割(teach・same・other)・
 //                                                                読み・正解の表記・見る部分(任意)・語の位置(任意)．組ごとに学習を消し，teach の文を直して確定してから
-//                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．
+//                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．current は変換エンジンの学習だけ，context は文脈学習も使う．
 //                                                                --no-flush は確定のあと学習データをファイルに書き出さない
 //   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--limit <数>]
 //                                                [--readers classic,otherModel] [--score-margins off,0,1,2,3,4,6,inf] [--fusion-margins off,0,1,2,3,4,inf]
@@ -241,7 +241,7 @@ MainActor.assumeIsolated {
                                     hidesSuggestions: CommandLine.arguments.contains("--no-suggestions"))
         } else if let keys = arguments.value(of: "--nasal-gains") {
             // 「nn」のあとの母音を な行に読み替えた読みと，変換のもっともらしさの差(境目を決めるため)．キーはコンマで区切る
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             for key in keys.split(separator: ",").map(String.init) {
                 let reread = NasalRereading.reread(keys: key, minimumGain: -.infinity, plausibility: session.plausibility(of:))
                 print(key + "\t" + (reread.map { String(format: "%.2f\t%@", $0.gain, $0.reading) } ?? "-"))
@@ -260,7 +260,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--words") {
             // 読みを変換したときの語の並び(文節の区切りと，先頭の語の候補を作るのに使う)
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             for reading in readings.split(separator: ",").map(String.init) {
                 // 語のあとの印: 頭が 名(名詞) 用(名詞のほかの自立語) 助(助詞) 接(接続助詞)，付(付属語だけ)，終わりが 助(助詞)
                 func flags(_ word: Candidate.Word) -> String {
@@ -272,7 +272,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             let clock = ContinuousClock()
             for reading in readings.split(separator: ",").map(String.init) {
                 var split = SegmentSplitter.Split(positions: [], pieces: [])
@@ -287,7 +287,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--plausibility") {
             // 読みごとの変換のもっともらしさと，求めるのにかかる時間
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             let clock = ContinuousClock()
             for reading in readings.split(separator: ",").map(String.init) {
                 var score = 0.0
@@ -296,7 +296,7 @@ MainActor.assumeIsolated {
             }
         } else if let keys = arguments.value(of: "--typo-candidates") {
             // 打ったキーに対する訂正の候補と点数(補正の手間を調べるため)
-            let session = playground.engine.makeSession()
+            let session = playground.engine.makeEvaluationSession()
             for correction in session.typoCorrections(forKeys: keys).prefix(40) {
                 let reading = KanaWidth.hiragana(from: correction.reading)
                 print(String(format: "%7.2f  手間 %5.2f  変換 %7.2f  %@  %@", correction.score, correction.cost, session.plausibility(of: reading),
