@@ -564,11 +564,22 @@ void resetAnchors(HajimeEngine *self) {
 
 gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint state) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
-    if (bridge == nullptr || (state & IBUS_RELEASE_MASK) != 0) {
+    if (bridge == nullptr) {
         return FALSE;
     }
+    // IBus はキーの時刻を知らせないので，届いた時刻を使う
+    const auto time = static_cast<uint32_t>(g_get_monotonic_time() / 1000);
     const uint32_t display = displayOf(self);
     auto code = keyCode(keyval, keycode);
+    if ((state & IBUS_RELEASE_MASK) != 0) {
+        const auto released = code.value_or(KeyCode{HAJIME_KEY_CHARACTER, {}});
+        const Field field(self, 0, anchorFor(self, display));
+        if (hajime_bridge_key_released(bridge, display, released.kind, released.text.empty() ? nullptr : released.text.c_str(), keycode, time,
+                                       &field.context) != 0) {
+            apply(self, display);
+        }
+        return FALSE;
+    }
     // 設定の「キー配列」(US・Dvorak・Colemak)を選んでいれば，OS の配列ではなくキーの位置から文字を決める(Windows と同じ表)．
     // Ctrl・Alt を押したショートカットは OS の配列のままにする
     if ((state & (IBUS_CONTROL_MASK | IBUS_MOD1_MASK | IBUS_SUPER_MASK | IBUS_MOD4_MASK)) == 0) {
@@ -591,7 +602,7 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     }
     const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
     const int handled = hajime_bridge_key(bridge, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
-                                          modifiers(state), code->keypad ? 1 : 0, keycode, &field.context);
+                                          modifiers(state), code->keypad ? 1 : 0, keycode, time, &field.context);
     apply(self, display);
     return handled != 0 ? TRUE : FALSE;
 }

@@ -16,8 +16,8 @@ use crate::options;
 use crate::pages::{Action, DictionaryList, Page, TryKind, MACROS_PATH};
 use crate::store::StoreError;
 use crate::strings::{
-    association, dictionaries, features, keys, more, rule_list, settings, sync as sync_text,
-    windows as text,
+    association, dictionaries, features, keys, learned, more, rule_list, settings,
+    sync as sync_text, windows as text,
 };
 use ipc::{
     DictionaryAddResult, DictionaryEntry, FileFailure, RequestBody, SymbolItem, SymbolKind,
@@ -308,6 +308,21 @@ impl App {
                     self.show_sync(&status);
                 }
             }
+            Page::Learned => {
+                if let Ok(entries) = model.store().read_learned() {
+                    self.extras.learned = entries
+                        .iter()
+                        .map(|entry| {
+                            let text = match &entry.rejected {
+                                Some(rejected) => learned::correction(rejected, &entry.text),
+                                None => entry.text.clone(),
+                            };
+                            vec![entry.reading.clone(), text, learned::count(entry.count)]
+                        })
+                        .collect();
+                    self.learned = entries;
+                }
+            }
             Page::Symbols => {
                 // 記号のキーの一覧を知らない前のバージョンのエンジンは接続を閉じるので，最後に読む
                 for kind in [SymbolKind::Sequence, SymbolKind::Reading, SymbolKind::Key] {
@@ -579,6 +594,12 @@ impl App {
                 return self.show_vocabulary_outcome(result);
             }
             Event::Action(Action::OpenSetup) => return Some(After::OpenSetup),
+            Event::Action(Action::ShowTargets) => {
+                return match self.model.as_ref()?.store().targets() {
+                    Ok(targets) => Some(After::Notice(crate::targets::report(&targets))),
+                    Err(error) => self.failure(error),
+                }
+            }
             Event::Action(Action::CheckForUpdates) => {
                 super::update::start_check(self);
                 return None;
@@ -648,6 +669,7 @@ impl App {
                 Action::SyncNow
                 | Action::ChooseSyncFolder
                 | Action::OpenSetup
+                | Action::ShowTargets
                 | Action::CheckForUpdates
                 | Action::CreateTheme
                 | Action::DuplicateCurrentTheme
@@ -702,6 +724,18 @@ impl App {
                     text,
                     warning: true,
                 });
+            }
+            Event::LearnedRemove(indices) => {
+                let entries: Vec<_> = indices
+                    .iter()
+                    .filter_map(|index| self.learned.get(*index).cloned())
+                    .collect();
+                if let Err(error) = model.store().remove_learned(entries) {
+                    return self.failure(error);
+                }
+                self.read_extras();
+                self.refresh();
+                return None;
             }
             Event::DictionaryRemove(indices) => {
                 let entries: Vec<DictionaryEntry> = indices

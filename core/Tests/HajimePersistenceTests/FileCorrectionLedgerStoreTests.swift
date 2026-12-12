@@ -16,7 +16,7 @@ struct FileCorrectionLedgerStoreTests {
         return store
     }
 
-    private let sample = CorrectionRecord(source: .reselected, reading: "こうえん", rejected: "公園", chosen: "講演", previous: .clause("明日の"))
+    private let sample = CorrectionRecord(source: .reselected, reading: "こうえん", rejected: "公園", chosen: "講演", previous: .word("明日の"))
 
     @Test("書き出すと本人だけが読み書きできるファイルになり，読み直せる")
     func savesWithPermission() throws {
@@ -36,6 +36,24 @@ struct FileCorrectionLedgerStoreTests {
         #expect(reloaded.records.first?.lastDay == 20_000)
     }
 
+    @Test("一覧から消した行は，学習を読むだけ・無効にしていても，すぐにファイルから消える", arguments: [LearningMode.enabled, .readOnly, .disabled])
+    func removesRows(learning: LearningMode) throws {
+        let url = temporaryURL()
+        let store = FileCorrectionLedgerStore(fileURL: url, settings: settings(.enabled))
+        store.update {
+            $0.record(sample, day: 20_000)
+            $0.record(CorrectionRecord(source: .reselected, reading: "あめ", rejected: "雨", chosen: "飴", previous: .edge), day: 20_000)
+        }
+        store.flush()
+        let opened = FileCorrectionLedgerStore(fileURL: url, settings: settings(learning))
+        opened.remove { $0.chosen == "講演" }
+        let left = try String(contentsOf: url, encoding: .utf8)
+        #expect(!left.contains("講演"))
+        #expect(left.contains("飴"))
+        opened.remove { _ in true }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
     @Test("何も変えなければ書かない")
     func noChange() {
         let url = temporaryURL()
@@ -51,7 +69,7 @@ struct FileCorrectionLedgerStoreTests {
         let store = FileCorrectionLedgerStore(fileURL: url, settings: settings(.enabled))
         store.update {
             $0.record(sample, day: 1)
-            $0.record(CorrectionRecord(source: .reselected, reading: "きかい", rejected: "機会", chosen: "機械", previous: .sentenceStart), day: 1)
+            $0.record(CorrectionRecord(source: .reselected, reading: "きかい", rejected: "機会", chosen: "機械", previous: .edge), day: 1)
         }
         store.flush()
         store.update { $0.remove { $0.reading == "こうえん" } }

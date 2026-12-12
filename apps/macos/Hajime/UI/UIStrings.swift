@@ -512,6 +512,7 @@ enum UIStrings {
             case .kanaStyle: Choice.label(for: .kana)
             case .englishStyle: Choice.label(for: .english)
             case .englishAutoStyle: Choice.label(for: .englishAuto)
+            case .thumbShiftStyle: Choice.label(for: .thumbShift)
             case .cancelAndDirectMode: "取り消して英数入力に切り替え"
             case .insertSpace: "空白を入力"
             case .insertAlternateSpace: "逆の幅の空白を入力"
@@ -625,7 +626,7 @@ enum UIStrings {
             case .expandCandidates: "候補を表に展開します"
             case .enterBranch: "選択中の候補の意味・連想・変換マクロへ移動します"
             case .englishAutoStyle: "zoom dekaigi → zoom で会議"
-            case .romajiStyle, .kanaStyle, .englishStyle: nil
+            case .romajiStyle, .kanaStyle, .englishStyle, .thumbShiftStyle: nil
             case .japaneseMode, .directMode, .toggleMode, .cancelAndDirectMode, .insertHalfwidthSpace, .insertFullwidthSpace, .deleteBackward,
                  .toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric, .nextCandidatePage,
                  .previousCandidatePage, .firstCandidate, .lastCandidate, .nextSegment, .previousSegment, .firstSegment, .lastSegment,
@@ -766,7 +767,7 @@ enum UIStrings {
         }
         /// 一覧のファイルの大きさの上限を MB で入れる
         static let ruleListTooLarge = "ファイルが大きすぎます(上限 \(DefaultSettings.maximumRuleListFileBytes / (1024 * 1024)) MB)"
-        static let invalidRomajiRow = "入力と次の入力は英小文字・数字・記号で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
+        static let invalidRomajiRow = "入力と次の入力は空白と英大文字を除く文字で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
         static let dictionaryEmpty = "登録した単語はありません"
         static let invalidRomaji = "入力は英小文字・「-」・「'」で \(DefaultSettings.maximumRomajiKeysLength) 文字まで、出力は \(DefaultSettings.maximumRomajiKanaLength) 文字までにしてください"
         static let escapeSwitchesToDirect = "Esc で英数に切り替え"
@@ -837,6 +838,7 @@ enum UIStrings {
         static func emojiCandidatePositionValue(_ position: Int) -> String { "\(position) 番目" }
         static let latexConversion = "LaTeX のコマンドに変換"
         static let numberForms = "数字の表記"
+        static let valueConversion = "単位・進数・色の値を変換"
         static let numberFormConversion = "数字を丸数字などに変換"
         static let numberFormGrouped = "3 桁区切り"
         static let numberFormCircled = "丸数字"
@@ -844,6 +846,8 @@ enum UIStrings {
         static let numberFormKanji = "漢数字"
         static let numberFormRoman = "ローマ数字"
         static let learning = "学習"
+        static let contextLearning = "文脈学習"
+        static let contextLearningNote = "直した変換を，前後の語が同じときに先に表示します"
         static let zenzaiModel = "Zenzai モデル"
         /// 併用を選んだときに出す，入力中と変換で使うモデル
         static let zenzaiCombinedNote = "入力中: 速さを優先 / 変換: 精度を優先"
@@ -1069,6 +1073,20 @@ enum UIStrings {
             case .kana: "かな入力"
             case .english: "英字入力"
             case .englishAuto: "英字入力(自動)"
+            case .thumbShift: "親指シフト入力"
+            }
+        }
+
+        static let thumbShiftKeys = "親指キー"
+        static let thumbShiftWindow = "同時打鍵の判定時間"
+        static func milliseconds(_ value: Int) -> String { "\(value) ミリ秒" }
+
+        /// 親指キーの左と右．macOS の JIS キーボードでは，無変換の位置が英数，変換の位置がかな
+        static func label(for keys: ThumbShiftKeys) -> String {
+            switch keys {
+            case .muhenkanHenkan: "英数 / かな"
+            case .spaceHenkan: "Space / かな"
+            case .muhenkanSpace: "英数 / Space"
             }
         }
 
@@ -1181,6 +1199,18 @@ enum UIStrings {
             case .indigoNight: "夜のインディゴ"
             }
         }
+    }
+
+    /// 学習した内容のページ
+    enum Learned {
+        static let page = "学習した内容"
+        static let reading = "読み"
+        static let text = "語句"
+        static let empty = "学習した内容はありません"
+        static let note = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。削除すると、同じ表記の語句の学習がすべて消えます。"
+
+        static func correction(from rejected: String, to text: String) -> String { "\(rejected) → \(text)" }
+        static func count(_ count: Int) -> String { "\(count) 回" }
     }
 
     /// 設定の画面で足したページと項目
@@ -1510,10 +1540,10 @@ extension UIStrings {
             "emojiCandidatePosition": UIStrings.Settings.emojiCandidatePosition,
             "emojiCandidateCount": UIStrings.Settings.emojiCandidateCount, "showsEmojiNames": UIStrings.Settings.showsEmojiNames,
             "latexConversion": UIStrings.Settings.latexConversion,
-            "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
+            "valueConversion": UIStrings.Settings.valueConversion, "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
             "numberFormGrouped": UIStrings.Settings.numberFormGrouped,
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
-            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
+            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "contextLearning": UIStrings.Settings.contextLearning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
             "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel,
             "theme": More.theme, "candidateFontSize": UIStrings.Settings.fontSizeName, "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
@@ -1522,6 +1552,7 @@ extension UIStrings {
             "autoDirectModeInGames": More.autoDirectModeInGames, "returnsToDirectInGames": More.returnsToDirectInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
             "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
+            "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftWindow": Choice.thumbShiftWindow,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,
             "importedDictionaries": Dictionaries.imported, "associationDictionaries": Association.dictionaries,
             "termDictionary": Terms.enabled, "termFields": "専門用語辞書の分野",

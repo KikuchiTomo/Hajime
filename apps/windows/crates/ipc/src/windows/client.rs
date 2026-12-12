@@ -57,6 +57,8 @@ mod tests {
                 },
                 key_label: None,
                 is_keypad: false,
+                pressed_at: None,
+                is_repeat: None,
             },
             context: FieldContext {
                 application_id: None,
@@ -105,6 +107,7 @@ mod tests {
                 preceding_text_length: None,
                 keyboard_layout: None,
                 direct_after_keys: None,
+                wants_key_releases: None,
             };
             let edit = ResponseBody::Edit {
                 handled: true,

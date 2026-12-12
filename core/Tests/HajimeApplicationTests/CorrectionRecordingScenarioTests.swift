@@ -38,7 +38,7 @@ struct CorrectionRecordingScenarioTests {
         return settings
     }
 
-    @Test("選び直して確定した文節を，読み・退けた表記・選んだ表記・前の文節と一緒に 1 行で記録する")
+    @Test("選び直して確定した文節を，読み・退けた表記・選んだ表記・前の語と一緒に 1 行で記録する")
     func recordsReselectedSegment() {
         let harness = Self.harness()
         Self.commitReselected(harness)
@@ -48,11 +48,11 @@ struct CorrectionRecordingScenarioTests {
         #expect(records.first?.reading == "あめ")
         #expect(records.first?.rejected == "雨")
         #expect(records.first?.chosen == "飴")
-        #expect(records.first?.previous == .clause("今日"))
+        #expect(records.first?.previous == .word("今日"))
         #expect(records.first?.source == .reselected)
         #expect(records.first?.chosenCount == 1)
         #expect(records.first?.lastDay == FakeCalendar().now().dayNumber)
-        #expect(records.first?.stage == CorrectionRecord.contextStage)
+        #expect(records.first?.next == .edge)
     }
 
     @Test("選び直さずに確定した文節は記録しない．選んでから元の候補に戻して確定しても記録しない")
@@ -86,7 +86,7 @@ struct CorrectionRecordingScenarioTests {
         let first = harness.corrections.ledger.records.last
         #expect(first?.reading == "きょう")
         #expect(first?.chosen == "京")
-        #expect(first?.previous == .sentenceStart)
+        #expect(first?.previous == .edge)
     }
 
     @Test("確定を取り消すと記録も戻り，選び直して確定し直した直しは「取り消したあとの選び直し」として記録する")
@@ -107,11 +107,11 @@ struct CorrectionRecordingScenarioTests {
         let records = harness.corrections.ledger.records
         #expect(records.map(\.chosen).sorted() == ["京", "飴"])
         #expect(records.allSatisfy { $0.source == .afterUndo })
-        #expect(records.first { $0.chosen == "飴" }?.previous == .clause("京"))
+        #expect(records.first { $0.chosen == "飴" }?.previous == .word("京"))
         // 次の入力の直しは，ふつうの選び直しに戻る
         harness.context.precedingText = nil
         Self.commitReselected(harness)
-        #expect(harness.corrections.ledger.records.first { $0.previous == .clause("今日") }?.source == .reselected)
+        #expect(harness.corrections.ledger.records.first { $0.previous == .word("今日") }?.source == .reselected)
     }
 
     @Test("最後の学習を取り消すと，最後の確定で記録した直しだけが戻る")
@@ -179,7 +179,7 @@ struct CorrectionRecordingScenarioTests {
         let harness = Self.harness()
         harness.corrections.update { ledger in
             for index in 0..<DefaultSettings.maximumCorrectionRecords {
-                ledger.record(CorrectionRecord(source: .reselected, reading: "よみ\(index)", rejected: "前", chosen: "後", previous: .sentenceStart), day: 1)
+                ledger.record(CorrectionRecord(source: .reselected, reading: "よみ\(index)", rejected: "前", chosen: "後", previous: .edge), day: 1)
             }
         }
         Self.convert(harness)

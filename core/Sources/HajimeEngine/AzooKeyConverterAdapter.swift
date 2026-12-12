@@ -12,7 +12,7 @@ public enum DictionaryDirectoryError: Error, Equatable {
 ///
 /// azooKey の型はこのモジュールの外に出さない(docs/dev/ARCHITECTURE.md)．
 @MainActor
-public final class AzooKeyConverterEngine {
+public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 変換器．メインスレッドと変換用のスレッド(conversionQueue)が順番に使う(ConverterGate)
     private let gate: ConverterGate
     /// 打鍵を待たせずに変換を求めるスレッド(AzooKeyConverterSession の裏の変換)．1 本ずつ流す
@@ -455,13 +455,15 @@ public final class AzooKeyConverterEngine {
     /// azooKey は学習の設定を変換器に 1 つだけ持ち，変換を求めるたびにその要求の設定で上書きする．学習を使わない要求
     /// (plausibility・語の区切り・辞書の候補)のあとに学習を書くと，「学習しない」設定のまま捨てられ，ファイルにも書き出されない
     /// (確定した語が次の変換で上に来ない)．学習を書く・忘れる・書き出す前に，今の学習の設定で 1 文字の軽い要求を通して設定を戻す
-    fileprivate func restoreLearningConfig(_ converter: KanaKanjiConverter) {
+    /// type を渡すと，今の設定の代わりにその学習の設定にする(学習を読むだけ・無効にしていても，覚えた語句を消せるように)
+    fileprivate func restoreLearningConfig(_ converter: KanaKanjiConverter, as type: LearningType? = nil) {
         var composing = ComposingText()
         composing.insertAtCursorPosition(Self.learningConfigReading, inputStyle: .direct)
         var options = options(leftContext: nil, usesZenzai: false, candidateCount: 1)
         options.textReplacer = .empty
         options.specialCandidateProviders = []
         options.typoCorrectionMode = .disabled
+        if let type { options.learningType = type }
         _ = converter.requestCandidates(composing, options: options)
     }
 
@@ -470,6 +472,27 @@ public final class AzooKeyConverterEngine {
     /// 学んだことをすべて消す
     public func resetLearning() {
         gate.use { $0.resetMemory() }
+    }
+
+    /// 学習した語句の一覧．まだ書き出していない分も入るよう，書き出してからファイルを読む
+    public func learnedPhrases() -> [LearnedEntry] {
+        flushLearning()
+        return gate.use { _ in LearnedMemoryFile(directory: memoryDirectory).entries() }
+    }
+
+    /// 選んだ語句を学習から消す．同じ表記の語句は，読みが違うものもまとめて消える(変換器が表記で探すため)
+    public func forget(_ phrases: [LearnedEntry]) {
+        guard !phrases.isEmpty else { return }
+        let data = phrases.map {
+            DicdataElement(word: $0.text, ruby: $0.reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? $0.reading, cid: 0, mid: 0, value: 0)
+        }
+        gate.use { converter in
+            restoreLearningConfig(converter, as: .inputAndOutput)
+            converter.stopComposition()
+            converter.forgetMemory(KanaKanjiConverterModule.Candidate(text: "", value: 0, composingCount: .surfaceCount(0), lastMid: 0, data: data))
+            restoreLearningConfig(converter)
+            converter.stopComposition()
+        }
     }
 
     /// 変換に効く設定を入れる．設定が変わるたびに呼ぶ
@@ -705,6 +728,17 @@ extension AzooKeyConverterEngine {
                 return searchModel.readingScore(of: word, reading: reading, range: range)
             }
         }
+        // 履歴(scalars)のあとに語(nil なら文の終わり)を足したときの，同梱の表の点と可変長の並びの表の点(重みを掛ける前)
+        let sequenceScores: @Sendable (String?, [Unicode.Scalar], Bool) -> (bundled: Float, table: Float) = { word, scalars, isWhole in
+            if word == nil, !searchModel.alwaysCountsEnd,
+               !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
+                return (0, 0)
+            }
+            // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
+            let bundled = languageModel.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil)
+            let table = searchModel.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
+            return (bundled, table)
+        }
         options.pathScorer = .init(score: { histories, word in
             var wordKey: UInt64 = word == nil ? 0x9e37_79b9_7f4a_7c15 : 0x2545_f491_4f6c_dd1d
             for scalar in (word ?? "").unicodeScalars { wordKey = (wordKey ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
@@ -720,19 +754,54 @@ extension AzooKeyConverterEngine {
                 let history = histories[index]
                 let isWhole = history.scalar(fromEnd: historyCount) == nil
                 let scalars = isWhole ? Array((context + history.suffix(historyCount)).suffix(historyCount)) : history.suffix(historyCount)
-                if word == nil, !searchModel.alwaysCountsEnd,
-                   !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
-                    return 0
-                }
-                // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
-                let bundled = languageModel.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil)
-                let table = searchModel.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
-                return DefaultSettings.searchBundledWeight * bundled + DefaultSettings.searchTableWeight * table
+                let scores = sequenceScores(word, scalars, isWhole)
+                return DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
             }
         }, wordScore: wordScore)
         if searchModel.pairs != nil {
             options.candidateRescoreCount = DefaultSettings.pairCandidateCount
             options.candidateRescorer = { texts in texts.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0) } }
+        }
+        // 学習した重みがあれば，共起の点の代わりに，語の並びから作った特徴で選び直す
+        guard searchModel.ranking != nil else { return }
+        let classes = Self.contentWordClasses
+        options.candidateDetailRescorer = { candidates, reading in
+            let characters = Array(reading)
+            let described = candidates.map { candidate -> SentenceRankingCandidate in
+                var words: [SentenceRankingCandidate.Word] = []
+                var written: [Unicode.Scalar] = []
+                var position = 0
+                var bundled: Float = 0, table: Float = 0
+                var contextScore = 0.0, prior = 0.0
+                // 探索の中で足した点と同じ計算を，候補の語の並びでやり直して内訳を出す
+                func add(_ word: String?) {
+                    let isWhole = written.count <= historyCount
+                    let scalars = isWhole ? Array((context + written).suffix(historyCount)) : Array(written.suffix(historyCount))
+                    let scores = sequenceScores(word, scalars, isWhole)
+                    bundled += scores.bundled
+                    table += scores.table
+                }
+                for element in candidate.data {
+                    let range = position..<(position + element.ruby.count)
+                    position = range.upperBound
+                    add(element.word)
+                    written.append(contentsOf: element.word.unicodeScalars)
+                    if classes.contains(where: { $0.contains(element.lcid) }) {
+                        let scores = searchModel.readingScores(of: element.word, reading: characters, range: range)
+                        contextScore += scores.context
+                        prior += scores.prior
+                    }
+                    words.append(.init(surface: element.word, range: range, leftClass: element.lcid, rightClass: element.rcid,
+                                       value: Float(element.value())))
+                }
+                add(nil)
+                return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value), bundled: bundled, table: table,
+                                                context: Float(contextScore), prior: Float(prior), connection: Float(candidate.clauseConnectionValue))
+            }
+            guard let values = searchModel.rankedValues(of: described, reading: reading) else {
+                return candidates.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0.text) }
+            }
+            return zip(values, candidates).map { $0 - Float($1.value) }
         }
     }
 }
@@ -1822,7 +1891,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let id = nextID
         nextID += 1
         engineCandidates[id] = candidate
-        return HajimeDomain.Candidate(
+        var result = HajimeDomain.Candidate(
             text: candidate.text,
             readingCount: Self.readingCount(candidate.composingCount, readingLength: readingLength),
             origin: .engine(id: id),
@@ -1830,6 +1899,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             trailingWord: candidate.data.last.map { .init(readingCount: $0.ruby.count, textCount: $0.word.count) },
             words: Self.words(of: candidate.data)
         )
+        if candidate.data.count == 1 { result.dictionaryValue = Double(candidate.data[0].value()) }
+        return result
     }
 
     /// 入力を .direct で渡しているので，入力の数と読みの文字数は同じになる

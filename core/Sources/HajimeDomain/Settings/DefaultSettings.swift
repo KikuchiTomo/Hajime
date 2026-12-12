@@ -120,6 +120,12 @@ public enum DefaultSettings {
     public static let readingPriorWeight = 0.75
     /// 読みの文脈の特徴に使う，隣の 2 字より外の読みの範囲(字数)
     public static let readingContextReach = 6
+    /// 学習した重みでの文全体の候補の選び直し(試作．重みを渡したときだけ働く): 1 番目を替えるのに要る点の差．
+    /// 語や区切りが違う候補に替えるときと，表記だけが違う候補に替えるとき(重みと一緒に決めた値)
+    public static let rankingWordMargin = 0.4
+    public static let rankingNotationMargin = 0.6
+    /// 選び直した候補に割り当てる点の，隣どうしの間隔の下限
+    public static let rankingValueGap: Float = 0.001
     /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
     public static let searchScoreCacheCount = 400_000
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
@@ -134,6 +140,18 @@ public enum DefaultSettings {
     public static let listContextRankedSegments = 4
     /// 文節の先頭の語を選び直した候補(LatticeBuilder.headWordAlternatives)の数
     public static let headWordAlternativeCount = 8
+    /// 読みの全体が一致する辞書の語を前に集める(ExactWordPlacement)ときの，移す語の数の上限，並べ替える読みの最短の長さ，長い読みとみなす長さ
+    public static let exactWordLimit = 3
+    public static let exactWordMinimumReading = 3
+    public static let exactWordLongReading = 5
+    /// 前に集める語の値の上限(対数)．エンジンは値がおよそ -17 より低い語を文の組み立てに使わず，候補の後ろに並べるだけなので，その語を集める．
+    /// これより高い語まで値の順に並べると，同じ読みで 3 番目に使う語が 3 番目以内に入る割合が 56% → 49% に下がった(調整用の 1 語 4,000 読み)
+    public static let exactWordRareValue = -17.0
+    /// 動かさない候補の数．打った読みの全体の候補と，文の一部の文節の候補．
+    /// 2026-12-12 の計測(辞書に地名を 17.7 万語足した 2,000 語と，調整用の 1 語 4,000 読み，文節 41,453 個．Zenzai なし)で，
+    /// 足した語が 3 番目以内に入る割合は 24% → 84%．1 語の正解は 3 番目以内から外れた語が 0 で，文節は外れた 2，入った 1
+    public static let exactWordWholeOffsets = ExactWordPlacement.Offsets(long: 1, short: 2, particle: 5)
+    public static let exactWordSegmentOffsets = ExactWordPlacement.Offsets(long: 2, short: 3, particle: 5)
     /// 打ち間違いを直した文節に入れる，打ったままの読みの候補(LatticeBuilder.addingTyped)の数
     public static let typedAlternativeCount = 2
     /// 英単語にした語の文節に入れる，ローマ字として読んだかなの候補(LatticeBuilder.addingRomajiReading)の数
@@ -534,6 +552,14 @@ public enum DefaultSettings {
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
     public static let rereadingDelayRange = 0.5...5.0
+    /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)と，選べる範囲・刻み(Settings.thumbShiftWindow)．
+    /// 「NICOLA配列規格書」の 5.2 は，50〜200 ミリ秒が妥当とし，例を 100 ミリ秒で示している
+    public static let thumbShiftWindow = 100
+    public static let thumbShiftWindowRange = 50...200
+    public static let thumbShiftWindowStep = 10
+    /// 文字・親指の順に押し，親指キーを押してから文字のキーを離すまでの時間のこの倍より，押した時刻のずれのほうが長ければ，
+    /// 続けて打ったキーがたまたま重なったとみなす(規格書の 5.5.2 の n．値は実装が決める)
+    public static let thumbShiftOverlapRatio = 3.0
     /// 入力中の予測を，打鍵が止まってから出すまでの時間(秒)と，選べる範囲(Settings.predictionDelay)
     public static let predictionDelay = 0.5
     public static let predictionDelayRange = 0.1...2.0
@@ -630,6 +656,9 @@ public enum DefaultSettings {
     public static let termWordCandidateOffset = 2
     /// ユーザー辞書の語の点数(対数尤度)．辞書の一般的な語より少し上に出る値(azooKey-Desktop と同じ)
     public static let userDictionaryWordCost: Float = -5
+
+    /// 設定の画面の，学習した内容の一覧に出す数の上限(新しく使ったものから)
+    public static let maximumListedLearnedEntries = 5_000
 
     /// 利用者が変えられる記号の決まりの数の上限
     public static let maximumSymbolRules = 2_000
@@ -880,6 +909,10 @@ public enum DefaultSettings {
     public static let listSegmentAlternativesExample = (reading: "資料を送る", candidate: "資料を贈る")
     /// 英語の語を，読み全体がふつうの日本語の語になるとき(「そら」→ 空)に出す位置．第 1 候補は日本語のままにする
     public static let englishTermCandidateOffset = 1
+    /// カタカナの読みから引く正式な英語の表記(「ちーむず」→ Teams)を差し込む位置(上から何番目か)
+    public static let englishNameCandidateOffset = 1
+    /// 正式な英語の表記の長さの上限
+    public static let maximumEnglishNameLength = 40
     /// 動的なユーザー辞書の語(TextTemplate)を置き換えた文字列の長さの上限
     public static let maximumTemplateOutputLength = 256
     /// `{random:a-b}` の範囲の幅の上限
@@ -937,11 +970,19 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000016", pattern: "{text|daiji}", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),
     ]
+    /// 直した変換の記録(文脈学習．R-33)を変換に使うか
+    public static let contextLearning = false
     /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
     public static let maximumCorrectionRecords = 1000
-    /// 直した変換の記録に残す，前の文節の表記の長さ(末尾からの字数)
-    public static let correctionPreviousClauseLength = 8
-    /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い文節の直しは記録しない
+    /// 直した変換の記録に残す，前後の語の長さ(あいだのかなを含む字数．直した語に近い側を残す)
+    public static let correctionNeighborLength = 8
+    /// 直した語のあとに続くかながこの字数までで入力が終われば，後ろに語が無いとみる(「回答を」「解答には」)
+    public static let correctionEdgeKanaLength = 2
+    /// 漢字とかなの書き方の直しを，その語のすべての場面で使うまでの，違う場面の数
+    public static let correctionScenesToSpread = 3
+    /// 1 語だけの入力の直しを，入力の前にアプリの文字があるときに使うまでの，同じ直しの回数
+    public static let correctionCountWithLeftContext = 2
+    /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い直しは記録しない
     public static let maximumCorrectionTextLength = 40
     /// 直した変換の記録のファイルの大きさの上限．壊れた大きなファイルを読み込まないため
     public static let maximumCorrectionLedgerFileBytes = 1024 * 1024

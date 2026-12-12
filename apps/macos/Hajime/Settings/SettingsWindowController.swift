@@ -7,7 +7,7 @@ import SwiftUI
 
 /// 設定の画面を出すウィンドウ．入力メニューの「設定を開く」から出す
 @MainActor
-final class SettingsWindowController {
+final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let model: SettingsModel
     private var window: NSWindow?
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "settings")
@@ -20,8 +20,13 @@ final class SettingsWindowController {
          previewMacros: ((String, String, String?) -> [String])? = nil) {
         model = SettingsModel(store: settings, usage: usage, files: files, associations: associations, resetLearning: resetLearning,
                               previewLanguage: previewLanguage, previewMacros: previewMacros)
-        model.commandBookmarks = commandBookmarks
         self.sync = sync
+        super.init()
+        model.commandBookmarks = commandBookmarks
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        model.windowIsOpen = false
     }
 
     /// 「初期設定をやり直す」で開くウィンドウを渡す
@@ -37,6 +42,11 @@ final class SettingsWindowController {
     /// パレットの「使った文字の記録を消去」で記録を消す処理を渡す(R-26)
     func setClearPaletteHistory(_ clear: @escaping () -> Void) {
         model.clearPaletteHistory = clear
+    }
+
+    /// 学習した内容の一覧と削除を渡す．渡さなければ一覧は空になる
+    func setLearned(_ learned: LearnedContents) {
+        model.learned = learned
     }
 
     /// Jinen モデルを「自動」にしたときに，エンジンが起動のあとに決めた結果の名前(small・xsmall・使わない)を読む処理を渡す
@@ -65,8 +75,10 @@ final class SettingsWindowController {
     /// 設定の画面を前に出して，キーボードの入力を受けられるようにする(ForegroundWindow)
     func show() {
         model.refreshUsage()
+        model.windowIsOpen = true
         let window = window ?? makeWindow()
         self.window = window
+        window.delegate = self
         ForegroundWindow.present(window)
         // 前に出たかは，切り替えが済んだあとに記録する
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [logger] in
@@ -133,6 +145,14 @@ final class SettingsModel: ObservableObject {
     var checkForUpdates: (() -> Void)?
     /// パレットで使った文字の記録を消す(R-26)．無ければボタンを出さない
     var clearPaletteHistory: (() -> Void)?
+    /// 学習した内容の一覧と削除
+    var learned: LearnedContents?
+    /// 「学習した内容」のページに出している一覧(ページを開いているあいだだけ持つ)
+    @Published private(set) var learnedEntries: [LearnedEntry] = []
+    /// 「学習した内容」のページを選んでいるか
+    var showsLearned = false { didSet { if showsLearned != oldValue { refreshLearned() } } }
+    /// 設定の画面のウィンドウが開いているか
+    var windowIsOpen = false { didSet { refreshLearned() } }
     /// Jinen モデルを「自動」にしたときに決めた大きさ．設定の画面の選択肢に添える
     var automaticJinenModel: (() -> String?)?
     let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "settings")
@@ -211,6 +231,16 @@ final class SettingsModel: ObservableObject {
     func resetLearning() {
         resetLearningAction()
         message = UIStrings.Settings.learningReset
+    }
+
+    /// 見せているあいだだけ一覧を持つ．ほかのページに移るかウィンドウを閉じたら捨てる
+    func refreshLearned() {
+        learnedEntries = showsLearned && windowIsOpen ? learned?.entries() ?? [] : []
+    }
+
+    func removeLearned(_ entries: [LearnedEntry]) {
+        learned?.remove(entries)
+        refreshLearned()
     }
 
     func restoreDefaults() {
