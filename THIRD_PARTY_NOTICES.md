@@ -2225,7 +2225,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## Swift の実行環境(Windows 版に同梱)
+## Swift の実行環境(Windows 版・Linux 版に同梱)
 
 https://github.com/swiftlang/swift
 https://github.com/swiftlang/swift-foundation
@@ -2529,7 +2529,7 @@ implementation in 'stringencoders'.
     * https://github.com/client9/stringencoders
 ```
 
-## ICU(swift-foundation-icu に含まれる．Windows 版に同梱)
+## ICU(swift-foundation-icu に含まれる．Windows 版・Linux 版に同梱)
 
 https://github.com/unicode-org/icu
 
@@ -3106,7 +3106,7 @@ https://github.com/microsoft/windows-rs
     SOFTWARE
 ```
 
-## serde(Windows 版)
+## serde(Windows 版・Linux 版)
 
 https://github.com/serde-rs/serde
 
@@ -3136,7 +3136,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## serde_json(Windows 版)
+## serde_json(Windows 版・Linux 版)
 
 https://github.com/serde-rs/json
 
@@ -3166,7 +3166,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## itoa(Windows 版)
+## itoa(Windows 版・Linux 版)
 
 https://github.com/dtolnay/itoa
 
@@ -3196,7 +3196,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## thiserror(Windows 版)
+## thiserror(Windows 版・Linux 版)
 
 https://github.com/dtolnay/thiserror
 
@@ -3226,7 +3226,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## zmij(Windows 版)
+## zmij(Windows 版・Linux 版)
 
 https://github.com/dtolnay/zmij
 
@@ -3256,7 +3256,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## memchr(Windows 版)
+## memchr(Windows 版・Linux 版)
 
 https://github.com/BurntSushi/memchr
 

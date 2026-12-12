@@ -14,9 +14,9 @@ public struct ZenzaiModel: Sendable, Equatable {
 
     /// 使えるモデルの種類．どれも zenz の v3 の形式で，同じ使い方で読める
     public enum Variant: String, Sendable, Equatable, CaseIterable {
-        /// Miwa-Keita/zenz-v3.2-small-gguf(Apache-2.0)の ggml-model-Q5_K_M.gguf．Hugging Face のコミット c67e03e07d215c869f591b274c1631170d3e11fe
+        /// Miwa-Keita/zenz-v3.2-small-gguf(Apache-2.0．今のモデルカードは CC BY-SA 4.0)の ggml-model-Q5_K_M.gguf．Hugging Face のコミット c67e03e07d215c869f591b274c1631170d3e11fe
         case small
-        /// Miwa-Keita/zenz-v3.2-xsmall-gguf(Apache-2.0)の ggml-model-Q5_K_M.gguf．Hugging Face のコミット 4f5423f0fad41a73b1242eb96fe5c12ae4fdca83．
+        /// Miwa-Keita/zenz-v3.2-xsmall-gguf(Apache-2.0．今のモデルカードは CC BY-SA 4.0)の ggml-model-Q5_K_M.gguf．Hugging Face のコミット 4f5423f0fad41a73b1242eb96fe5c12ae4fdca83．
         /// small より小さく速いが，変換の精度は下がる
         case xsmall
 

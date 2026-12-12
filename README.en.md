@@ -47,7 +47,7 @@ macOS releases are signed with an Apple Developer ID certificate and notarized b
 
 MIT License ([LICENSE](LICENSE)).
 
-Hajime IME uses azooKey (MIT) and the Zenzai model (Apache-2.0). Copyright notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and on the About page of the app's settings.
+Hajime IME uses azooKey (MIT) and the Zenzai and jinen models (CC BY-SA 4.0), among others. Copyright notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and on the About page of the app's settings.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
