@@ -203,6 +203,8 @@ public enum DefaultSettings {
     /// 1 文字あたりの下限だけでは，長い読みほど日本語に倒れる(「donation」→ どなちおん は全体 -37.1，1 文字あたり -7.4)．
     /// 日本語の語は長さによらず -8(ありがとう)〜 -16(あてんしょん)，英単語をローマ字として読んだ読みは -24(おゔぇん)〜 -58(ぷりふぃかちおん)だった
     public static let minimumJapaneseWordPlausibility = -22.0
+    /// かなで打った読みの候補の英字の語を日本語に替える，語の最短の長さ．短い語は単位(km)や「No」で，英字で書くのがふつう
+    public static let minimumReplacedLatinWordLength = 4
     /// 英語か日本語かを決めておく語と決まりの数の上限と，語の長さの上限
     public static let maximumWordLanguageEntries = 2_000
     public static let maximumWordLanguageWordLength = 32
