@@ -144,13 +144,14 @@ public final class InputSession {
         var converted: String
         var convertedCount: Int
 
-        init(candidate: Candidate?, shown: String, reading: String) {
+        /// - Parameter held: かなのまま見せた末尾(LiveConversionRule.heldTail)
+        init(candidate: Candidate?, shown: String, reading: String, held: Candidate.TrailingWord? = nil) {
             self.candidate = candidate
             self.shown = shown
             self.reading = reading
             if let candidate, candidate.text == shown {
                 (converted, convertedCount) = (shown, reading.count)
-            } else if let candidate, shown != reading, let held = candidate.trailingWord {
+            } else if let candidate, shown != reading, let held {
                 (converted, convertedCount) = (String(candidate.text.dropLast(held.textCount)), reading.count - held.readingCount)
             } else {
                 (converted, convertedCount) = ("", 0)
@@ -5209,7 +5210,8 @@ public final class InputSession {
         // 前に止まったときに変換して見せた読み(今の読みの先頭)は，打ち続けてもかなに戻さない
         let converted = settledLive.flatMap { reading.hasPrefix($0.reading) ? $0.reading.count : nil } ?? 0
         let shown = best.map { rule.display(of: $0, reading: reading, settled: isSettled, convertedLength: converted) } ?? reading
-        lastLive = ShownSentence(candidate: best, shown: shown, reading: reading)
+        let held = best.flatMap { rule.heldTail(of: $0, reading: reading, convertedLength: converted) }
+        lastLive = ShownSentence(candidate: best, shown: shown, reading: reading, held: held)
         // 打ち間違いを直した読みは，直した語句だけを点線の下線にする．どこを直したかが分かるように
         if readingCorrector.isApplied {
             let candidate = best ?? Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana))

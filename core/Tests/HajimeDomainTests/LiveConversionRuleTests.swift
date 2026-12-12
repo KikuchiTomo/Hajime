@@ -47,4 +47,28 @@ struct LiveConversionRuleTests {
         #expect(rule.display(of: thunder, reading: "らい", settled: false) == "らい")
         #expect(rule.display(of: thunder, reading: "らい", settled: false, convertedLength: 2) == "雷")
     }
+
+    @Test("末尾の語をかなで見せるとき，直前の，読み 1 字を別の字に変えた語も一緒にかなで見せる(「ドめい」と切れ端を残さない)")
+    func holdsLeftoverBeforeLastWord() {
+        func sentence(_ words: [(String, Int)]) -> Candidate {
+            var result = candidate(words)
+            result.trailingWord = words.last.map { .init(readingCount: $0.1, textCount: $0.0.count) }
+            return result
+        }
+        let rule = LiveConversionRule()
+        let reading = "とったどめい"
+        let domei = sentence([("撮った", 3), ("ド", 1), ("名", 2)])
+        #expect(rule.display(of: domei, reading: reading, settled: false) == "撮ったどめい")
+        #expect(rule.heldTail(of: domei, reading: reading) == .init(readingCount: 3, textCount: 2))
+        #expect(rule.display(of: domei, reading: reading, settled: true) == "撮ったド名")
+        // 止まって変換して見せた「ド」はかなに戻さない
+        #expect(rule.display(of: domei, reading: reading, settled: false, convertedLength: 4) == "撮ったドめい")
+        // 直前がかなのままの語や，2 字以上の読みの語なら，その前は変換したまま
+        #expect(rule.display(of: sentence([("木", 1), ("の", 1), ("名", 2)]), reading: "きのめい", settled: false) == "木のめい")
+        #expect(rule.display(of: sentence([("今日", 3), ("雨", 2)]), reading: "きょうあめ", settled: false) == "今日あめ")
+        // 語の並びが分からなければ，末尾の語だけをかなで見せる
+        var unknown = domei
+        unknown.words = []
+        #expect(rule.display(of: unknown, reading: reading, settled: false) == "撮ったドめい")
+    }
 }
