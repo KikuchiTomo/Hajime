@@ -604,8 +604,13 @@ extension AzooKeyConverterEngine {
         if searchModel.readingContext != nil {
             let classes = Self.contentWordClasses
             wordScore = { (word: String, reading: [Character], range: Range<Int>, lcid: Int) -> Float in
-                guard classes.contains(where: { $0.contains(lcid) }) else { return 0 }
-                return cache.use { _, readings in searchModel.readingScore(of: word, reading: reading, range: range, cache: &readings) }
+                let isContent = classes.contains { $0.contains(lcid) }
+                // 割り方の表があれば，助詞で始まる語(「を掴む」)の中の内容語にも点が付く
+                guard isContent || searchModel.wordSplits != nil else { return 0 }
+                let scores = cache.use { _, readings in
+                    searchModel.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &readings)
+                }
+                return Float(DefaultSettings.readingContextWeight * scores.context + DefaultSettings.readingPriorWeight * scores.prior)
             }
         }
         // 経路の終わりごとに見るので，文字(Character)に直さずに比べる
@@ -677,11 +682,10 @@ extension AzooKeyConverterEngine {
                         position = range.upperBound
                         add(element.word)
                         written.append(contentsOf: element.word.unicodeScalars)
-                        if classes.contains(where: { $0.contains(element.lcid) }) {
-                            let scores = searchModel.readingScores(of: element.word, reading: characters, range: range, cache: &readings)
-                            contextScore += scores.context
-                            prior += scores.prior
-                        }
+                        let scores = searchModel.wordScores(of: element.word, reading: characters, range: range,
+                                                            isContent: classes.contains { $0.contains(element.lcid) }, cache: &readings)
+                        contextScore += scores.context
+                        prior += scores.prior
                         words.append(.init(surface: element.word, range: range, leftClass: element.lcid, rightClass: element.rcid,
                                            value: Float(element.value())))
                     }
@@ -1194,7 +1198,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                   endsWithSentenceFinalParticle: sentenceFinalParticleIDs.contains(element.rcid),
                   isFunctionWord: functionWordIDs.contains(element.lcid) && functionWordIDs.contains(element.rcid),
                   isCommonNoun: element.lcid == CIDData.一般名詞.cid,
-                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false)
+                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element))
+        }
+    }
+
+    /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
+    private static func nameKind(of element: DicdataElement) -> NameKind? {
+        guard element.word.unicodeScalars.contains(where: \.properties.isIdeographic) else { return nil }
+        return switch element.lcid {
+        case CIDData.人名一般.cid, CIDData.人名姓.cid, CIDData.人名名.cid: .person
+        case CIDData.固有名詞組織.cid: .organization
+        case CIDData.地名一般.cid: .place
+        case CIDData.固有名詞.cid: .other
+        default: nil
         }
     }
 
