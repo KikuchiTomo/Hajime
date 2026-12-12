@@ -344,6 +344,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
             extra += DateExpressions.candidates(for: reading, now: calendar.now(), day: calendar.day(offsetFromToday:))
         }
         let numberForms = NumberForms.candidates(for: reading, kinds: current.numberFormKinds)
+            + (current.valueConversion ? UnitConversion.candidates(for: reading) + CodeValue.candidates(for: reading) : [])
         if !numberForms.isEmpty, result.isEmpty {
             // 書き換えた数字を第 1 候補にしない．エンジンが候補を出さなかったときも，打った数字を先頭に置く
             result.append(Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana)))
@@ -453,6 +454,12 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     /// 一覧と文節の候補にだけ足す候補(うろ覚えの語・発音どおりの英単語・コマンド)．どれも第 1 候補は変えない
     private func addListExtras(to result: inout [Candidate], reading: String, settings current: Settings) {
+        let names = englishTerms?.dictionary?.names(forReading: reading) ?? []
+        if !names.isEmpty {
+            // 会社やサービスの正式な英語の表記(「ちーむず」→ Teams)は，カタカナの候補の次に出す
+            if result.isEmpty { result.append(Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana))) }
+            insert(names, into: &result, at: DefaultSettings.englishNameCandidateOffset, reading: reading, origin: .symbol)
+        }
         guard current.looseReadings || current.phoneticSpelling || current.launcherCommands else { return }
         if result.isEmpty { result.append(Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana))) }
         let extras = listExtras(for: reading, settings: current)

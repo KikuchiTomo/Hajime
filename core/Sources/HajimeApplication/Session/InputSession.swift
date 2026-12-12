@@ -1829,8 +1829,9 @@ public final class InputSession {
         let result = insertComposedCharacter(character, context: context)
         guard hasComposition, phase == .composing else { return result }
         typedAddress = address
-        if let address, TypedAddress.isAddress(address) {
-            // メールアドレスや URL の形になった．かなにせず，打ったとおりの文字を読みにする
+        if let address, TypedAddress.isAddress(address) || (settings.current.valueConversion
+            && CodeValue.isTypedCode(address, readsAsKana: composition.pending.isEmpty && !composition.kana.contains { $0.isASCII && $0.isLetter })) {
+            // メールアドレスや URL の形か，16 進数・色の値の形(0xff・#ff8800)になった．かなにせず，打ったとおりの文字を読みにする
             composition = newComposition()
             composition.insertLiteral(address, rawKey: nil)
             // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する

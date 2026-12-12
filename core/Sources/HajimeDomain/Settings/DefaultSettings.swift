@@ -902,6 +902,10 @@ public enum DefaultSettings {
     public static let listSegmentAlternativesExample = (reading: "資料を送る", candidate: "資料を贈る")
     /// 英語の語を，読み全体がふつうの日本語の語になるとき(「そら」→ 空)に出す位置．第 1 候補は日本語のままにする
     public static let englishTermCandidateOffset = 1
+    /// カタカナの読みから引く正式な英語の表記(「ちーむず」→ Teams)を差し込む位置(上から何番目か)
+    public static let englishNameCandidateOffset = 1
+    /// 正式な英語の表記の長さの上限
+    public static let maximumEnglishNameLength = 40
     /// 動的なユーザー辞書の語(TextTemplate)を置き換えた文字列の長さの上限
     public static let maximumTemplateOutputLength = 256
     /// `{random:a-b}` の範囲の幅の上限
