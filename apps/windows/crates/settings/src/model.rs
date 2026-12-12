@@ -17,7 +17,11 @@ pub const KEPT_ON_RESTORE: &[&str] = &[
 /// 書くとエンジンがほかの項目も合わせて直す項目と，直される項目(core の Settings.normalized)．
 /// エンジンは書いた項目の値だけを返すので，直される項目は読み直す
 const LINKED: &[(&str, &[&str])] = &[
-    ("liveConversionDelay", &["correctionDelay"]),
+    (
+        "liveConversionDelay",
+        &["correctionDelay", "rereadingDelay"],
+    ),
+    ("correctionDelay", &["rereadingDelay"]),
     ("customThemes", &["customThemeID"]),
 ];
 

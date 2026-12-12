@@ -29,6 +29,8 @@ final class HajimeInputController: IMKInputController {
     private var prefetchTask: Task<Void, Never>?
     /// 打鍵が止まってから予測を出す設定で，予測を出す時機を待つタイマー(InputSession.revealPrediction)．次のキーが来たらやめる
     private var predictionTask: Task<Void, Never>?
+    /// 親指シフト入力で，同時打鍵の判定時間が過ぎるのを待つタイマー(InputSession.resolveThumbShift)．次のキーが来たらやめる
+    private var thumbShiftTask: Task<Void, Never>?
     /// 打ち間違いの見直しの記録．補正が出ないときに，求めなかったのか・時間切れか・直さないと決めたのかを実機で見分けるため．
     /// 打った文字・読み・候補は記録せず，数と時間と結果の種類だけを残す(docs/dev/SECURITY-MODEL.md)
     private static let correctionLogger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "correction")
@@ -70,13 +72,25 @@ final class HajimeInputController: IMKInputController {
 
     override func recognizedEvents(_ sender: Any!) -> Int {
         // 修飾キーの押し方も受け取る(分岐図で，押し続けている修飾キーを使うキーの案内を出すため)．キーとしては処理せず，入力先のアプリに渡す
-        Int(NSEvent.EventTypeMask.keyDown.rawValue | NSEvent.EventTypeMask.flagsChanged.rawValue)
+        var events: NSEvent.EventTypeMask = [.keyDown, .flagsChanged]
+        // 親指シフト入力では，離したキーも受け取る(同時打鍵を待たずに決めるため)．届かなくても，判定時間が過ぎたときに決まる
+        if MainActor.assumeIsolated({ root.settings.current.inputStyle == .thumbShift }) { events.insert(.keyUp) }
+        return Int(events.rawValue)
     }
 
     @MainActor
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         if let event, event.type == .flagsChanged {
             presenter.modifiersChanged(event.modifierFlags)
+            return false
+        }
+        if let event, event.type == .keyUp {
+            // 離したキーはアプリにも渡す
+            if session.wantsKeyReleases, let client = sender as? any IMKTextInput, let key = NSEventKeyTranslator.translate(event) {
+                thumbShiftTask?.cancel()
+                finishThumbShift(session.release(key), client: client, context: presenter.context)
+                scheduleThumbShift(client: client, context: presenter.context)
+            }
             return false
         }
         guard let event, let client = sender as? any IMKTextInput,
@@ -88,6 +102,8 @@ final class HajimeInputController: IMKInputController {
         followUpTask = nil
         predictionTask?.cancel()
         predictionTask = nil
+        thumbShiftTask?.cancel()
+        thumbShiftTask = nil
         // キーを受けた入力先が，候補・予測・案内のウィンドウを使う(ほかの入力先の遅れた処理では出させない)
         presenter.claimWindows()
         let context = root.contextProvider.context(for: client, includePrecedingText: !session.isComposing)
@@ -116,7 +132,35 @@ final class HajimeInputController: IMKInputController {
             scheduleSettle(client: client, context: context)
         }
         schedulePrediction(client: client, context: context)
+        scheduleThumbShift(client: client, context: context)
         return result.handled
+    }
+
+    /// 親指シフト入力で決まっていない打鍵があれば，判定時間が過ぎたときに決めて，キーを処理したときと同じ続きの処理を行う．
+    /// 次のキーが来たらやめる(決めるのは次のキーの処理の中で行う)
+    @MainActor
+    private func scheduleThumbShift(client: any IMKTextInput, context: InputContext) {
+        guard let wait = session.thumbShiftWait else { return }
+        thumbShiftTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.finishThumbShift(self.session.resolveThumbShift(), client: client, context: context)
+        }
+    }
+
+    /// 同時打鍵が決まった打鍵の結果を出し，キーを処理したときと同じ続きの処理を行う
+    @MainActor
+    private func finishThumbShift(_ actions: [ClientAction], client: any IMKTextInput, context: InputContext) {
+        guard !actions.isEmpty else { return }
+        presenter.apply(actions, to: client)
+        followUpTask?.cancel()
+        runFollowUps(client: client, context: context)
+        if actions.contains(.awaitCorrections) {
+            correctAfterConversion(client: client, context: context)
+        } else {
+            scheduleSettle(client: client, context: context)
+        }
+        schedulePrediction(client: client, context: context)
     }
 
     /// 打鍵が止まってから予測を出す設定なら，最後のキーから設定の時間(predictionDelay)たったときに予測を出す．
@@ -142,6 +186,8 @@ final class HajimeInputController: IMKInputController {
         followUpTask = nil
         predictionTask?.cancel()
         predictionTask = nil
+        thumbShiftTask?.cancel()
+        thumbShiftTask = nil
         cancelPrefetch()
     }
 
@@ -184,7 +230,7 @@ final class HajimeInputController: IMKInputController {
         // 待ち時間は設定で変えられる(ライブ変換で漢字にするまで・打ち間違いを見直すまで)
         let settleDelay = root.settings.current.liveConversionDelay
         let correctionDelay = root.settings.current.correctionDelay
-        guard settles || session.awaitsReview else { return }
+        guard settles || session.awaitsReview || session.awaitsRereading else { return }
         settleTask = Task { @MainActor [weak self] in
             let start = ContinuousClock.now
             // Zenzai が遅い環境で入力中の表示を Zenzai なしで求めたときは，打鍵の合間に Zenzai の変換を求めておく
@@ -215,7 +261,11 @@ final class HajimeInputController: IMKInputController {
                 // 見直しを待つあいだに，Space で出す分岐図の候補を前もって求める
                 await self.warmLattice()
             }
-            guard let self, self.session.awaitsReview else { return }
+            guard let self else { return }
+            guard self.session.awaitsReview else {
+                await self.rereadAfterPause(since: start, client: client, context: context)
+                return
+            }
             // 見直すのは，打鍵が止まってから correctionDelay たったとき(前もって求めた時間を含める)
             try? await Task.sleep(until: start + .seconds(correctionDelay), clock: .continuous)
             guard !Task.isCancelled else { return }
@@ -247,7 +297,34 @@ final class HajimeInputController: IMKInputController {
             self.presenter.apply(reviewActions, to: client)
             // 見直しで読みを直したときは，直した読みの候補も前もって求める(変わらない文節はためたものを使う)
             await self.warmLattice()
+            await self.rereadAfterPause(since: start, client: client, context: context)
         }
+    }
+
+    /// 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所に別の候補を示す(設定の「rereading」がオンのとき)．
+    /// 1 歩ごとに次のキーに譲り，次のキーが来たらやめる．時間内に終わらなければ，この入力では示さない．
+    /// 出したチップは，操作しないまま rereadingChipLifetime たったら閉じる
+    @MainActor
+    private func rereadAfterPause(since start: ContinuousClock.Instant, client: any IMKTextInput, context: InputContext) async {
+        guard !Task.isCancelled, session.awaitsRereading else { return }
+        let delay = root.settings.current.rereadingDelay
+        try? await Task.sleep(until: start + .seconds(delay), clock: .continuous)
+        while !Task.isCancelled, session.awaitsRereading {
+            guard ContinuousClock.now - start <= .seconds(delay + DefaultSettings.rereadingPatience) else {
+                session.skipRereading()
+                return
+            }
+            let progress = InputSignposts.signposter.withIntervalSignpost("reread") { session.advanceRereading(context: context) }
+            switch progress {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished(let actions): presenter.apply(actions, to: client)
+            }
+        }
+        guard !Task.isCancelled, session.showsRereadingChip else { return }
+        try? await Task.sleep(for: .seconds(DefaultSettings.rereadingChipLifetime))
+        guard !Task.isCancelled else { return }
+        presenter.apply(session.closeRereadingChip(context: context), to: client)
     }
 
     /// 見直しの結果を記録する．直したか(補正の下線)・示したか(「もしかして」)・どちらでもないか，求めた並びと候補の数，かかった時間だけ

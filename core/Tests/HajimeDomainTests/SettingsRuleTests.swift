@@ -475,6 +475,9 @@ struct ClauseSplitterTests {
         #expect(method.map(\.text) == ["彼女に", "方法"])
         let run = ClauseSplitter.clauses(of: [Word(text: "走る", readingCount: 3, startsWithPredicate: true), Word(text: "方", readingCount: 2, startsWithNoun: true)])
         #expect(run.map(\.text) == ["走る", "方"])
+        // 副詞の「少し」は連用形ではない
+        let little = ClauseSplitter.clauses(of: [Word(text: "少し", readingCount: 3, startsWithPredicate: true), Word(text: "遅れた", readingCount: 4, startsWithPredicate: true)])
+        #expect(little.map(\.text) == ["少し", "遅れた"])
     }
 
     @Test("「お茶」「ご飯」の接頭辞は分けない")

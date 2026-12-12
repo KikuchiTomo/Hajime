@@ -79,7 +79,7 @@ public struct RomajiTable: Sendable {
 
     /// base(確かめ済みの行)に rows を重ねた，表だけで決める表．形が合わない行と，当たり続ける行は入れずに数える
     static func tableDriven(base: [RomajiRule], rows: [RomajiRule], isValid: (RomajiRule) -> Bool, isCustom: Bool) -> RomajiTable {
-        var accepted = rows.filter(isValid)
+        var accepted = reachable(rows.filter(isValid), base: base)
         var rejected = rows.count - accepted.count
         while true {
             var entries: [String: String] = [:]
@@ -103,6 +103,17 @@ public struct RomajiTable: Sendable {
             }
             rejected += accepted.count - kept.count
             accepted = kept
+        }
+    }
+
+    /// 打つと当たりうる行だけを残す．日本語などで始まる入力は，キーボードからは打てず，どれかの行の「次の入力」の続きとしてだけ当たる．
+    /// 当たらない行を入れると，入力と出力の列が逆のファイルを取り込んだときに，何も打てない表になる
+    private static func reachable(_ rows: [RomajiRule], base: [RomajiRule]) -> [RomajiRule] {
+        guard rows.contains(where: { $0.keys.first?.isASCII == false }) else { return rows }
+        let nexts = Set((base + rows).map(\.next).filter { !$0.isEmpty })
+        let heads = Set(nexts.flatMap { next in next.indices.map { String(next[...$0]) } })
+        return rows.filter { row in
+            row.keys.first?.isASCII == true || heads.contains(row.keys) || row.keys.indices.contains { nexts.contains(String(row.keys[...$0])) }
         }
     }
 
@@ -201,7 +212,7 @@ public struct RomajiRule: Sendable, Equatable, Hashable {
             && (1...DefaultSettings.maximumRomajiKanaLength).contains(kana.count)
     }
 
-    /// 表の行の形．入力と「次の入力」は英大文字を除く ASCII の図形文字(数字と記号も使える)で，
+    /// 表の行の形．入力と「次の入力」は英大文字を除く ASCII の図形文字(数字と記号も使える)か，日本語などの文字で，
     /// 長さは DefaultSettings の上限まで．出力は空でもよいが，出力と「次の入力」の両方を空にはできない
     public var isValidRow: Bool {
         (1...DefaultSettings.maximumRomajiInputLength).contains(keys.count) && keys.allSatisfy(Self.isRowKey)
@@ -210,10 +221,13 @@ public struct RomajiRule: Sendable, Equatable, Hashable {
             && !(kana.isEmpty && next.isEmpty)
     }
 
-    /// 英大文字(打つときに小文字にそろえる)と空白を除く ASCII の図形文字か
+    /// 英大文字(打つときに小文字にそろえる)・空白・制御文字を除く文字か．
+    /// 日本語も使えるのは，打ちかけを日本語で見せる表のため(「k」→ 次の入力「か行」，「か行a」→「か」)
     private static func isRowKey(_ character: Character) -> Bool {
-        guard let value = character.asciiValue else { return false }
-        return (0x21...0x7E).contains(value) && !(0x41...0x5A).contains(value)
+        if let value = character.asciiValue { return (0x21...0x7E).contains(value) && !(0x41...0x5A).contains(value) }
+        return !character.isWhitespace && !character.unicodeScalars.contains {
+            [.control, .format, .unassigned, .privateUse, .surrogate].contains($0.properties.generalCategory)
+        }
     }
 }
 

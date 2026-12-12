@@ -625,6 +625,12 @@ https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/language-model-v0.
 http://hp.vector.co.jp/authors/VA002116/azik/azikinfo.htm
 ローマ字テーブルの「AZIK」の表(core/Sources/HajimeDomain/Romaji/RomajiTable+AZIK.swift)は，作者が公開している「拡張ローマ字入力 AZIK 総合解説書」の仕様を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
 
+## NICOLA(親指シフト入力の配列)
+
+制定: 日本語入力コンソーシアム
+http://nicola.sunicom.co.jp/spec/kikaku.htm
+親指シフト入力の配列(core/Sources/HajimeDomain/Romaji/ThumbShiftLayout.swift)と同時打鍵の判定(core/Sources/HajimeDomain/Input/ThumbShiftJudge.swift)は，公開されている「NICOLA配列規格書」を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
 ## llama.cpp
 
 https://github.com/ggml-org/llama.cpp

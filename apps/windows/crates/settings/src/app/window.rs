@@ -311,7 +311,10 @@ pub struct App {
     title_icon: Option<(u32, PreviewPixels)>,
     /// ウィンドウが前にあるか(タイトルバーの題の色を変える．WinUI の TitleBar と同じ)
     active: bool,
+    /// 学習した内容(表の行と同じ並び．消すときに引く)
+    pub(super) learned: Vec<ipc::LearnedEntry>,
     /// 記号の決まり(表の行と同じ並び．外す・切り替えるときに引く)
+    pub(super) symbol_keys: Vec<SymbolItem>,
     pub(super) sequences: Vec<SymbolItem>,
     pub(super) readings: Vec<SymbolItem>,
     pub(super) field_font: Option<ffi::Font>,
@@ -440,6 +443,8 @@ pub fn open(
         preview_generation: 0,
         title_icon: None,
         active: false,
+        learned: Vec::new(),
+        symbol_keys: Vec::new(),
         sequences: Vec::new(),
         readings: Vec::new(),
         field_font,

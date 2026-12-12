@@ -476,6 +476,7 @@ enum UIStrings {
             case .kanaStyle: Choice.label(for: .kana)
             case .englishStyle: Choice.label(for: .english)
             case .englishAutoStyle: Choice.label(for: .englishAuto)
+            case .thumbShiftStyle: Choice.label(for: .thumbShift)
             case .cancelAndDirectMode: "取り消して英数入力に切り替え"
             case .insertSpace: "空白を入力"
             case .insertAlternateSpace: "逆の幅の空白を入力"
@@ -486,6 +487,7 @@ enum UIStrings {
             case .deleteBackward: "左の文字を削除"
             case .insertBoundary: "現在位置で区切る"
             case .acceptSuggestion: "「もしかして」に修正・予測を確定"
+            case .revertSuggestion: "別の候補への入れ替えを戻す"
             case .reconvert: "再変換"
             case .toHiragana: "全文をひらがなに変換"
             case .toKatakana: "全文を全角カタカナに変換"
@@ -558,12 +560,13 @@ enum UIStrings {
             case .convert: "英単語を修正した直後は、修正前に戻します"
             case .convertWithoutLearning: "学習を使わずに変換し、学習もしません"
             case .insertBoundary: "現在の位置で文節を区切ります"
-            case .acceptSuggestion: "「もしかして」の読みに修正します"
+            case .acceptSuggestion: "「もしかして」の読みに修正します。別の候補の表示中は入れ替えます"
+            case .revertSuggestion: "「変換の見直し」の別の候補に入れ替えた文節を、元に戻します"
             case .reconvert: "確定した文字を再変換します"
             case .switchKanaType: "ひらがな → 全角カタカナ → 半角カタカナ"
             case .nextCandidate: "入力中は変換を開始します"
             case .previousCandidate: "入力中は変換を開始し、文字種を選択します"
-            case .nextUncertainSegment, .previousUncertainSegment: "誤変換の多い文節に移動します"
+            case .nextUncertainSegment, .previousUncertainSegment: "誤変換の多い文節に移動します。入力中は、別の候補がある文節に移動します"
             case .jumpToSegment1, .jumpToSegment2, .jumpToSegment3, .jumpToSegment4, .jumpToSegment5, .jumpToSegment6, .jumpToSegment7, .jumpToSegment8: "ツリー表示のその位置の文節に移動します"
             case .extendSegmentToWord, .shrinkSegmentToWord: "文節の末尾を単語の区切りまで移動します"
             case .splitSegment: "区切りの番号を数字キーで選択して分割します"
@@ -587,7 +590,7 @@ enum UIStrings {
             case .expandCandidates: "候補を表に展開します"
             case .enterBranch: "選択中の候補の意味・連想・変換マクロへ移動します"
             case .englishAutoStyle: "zoom dekaigi → zoom で会議"
-            case .romajiStyle, .kanaStyle, .englishStyle: nil
+            case .romajiStyle, .kanaStyle, .englishStyle, .thumbShiftStyle: nil
             case .japaneseMode, .directMode, .toggleMode, .cancelAndDirectMode, .insertHalfwidthSpace, .insertFullwidthSpace, .deleteBackward,
                  .toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric, .nextCandidatePage,
                  .previousCandidatePage, .firstCandidate, .lastCandidate, .nextSegment, .previousSegment, .firstSegment, .lastSegment,
@@ -728,7 +731,7 @@ enum UIStrings {
         }
         /// 一覧のファイルの大きさの上限を MB で入れる
         static let ruleListTooLarge = "ファイルが大きすぎます(上限 \(DefaultSettings.maximumRuleListFileBytes / (1024 * 1024)) MB)"
-        static let invalidRomajiRow = "入力と次の入力は英小文字・数字・記号で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
+        static let invalidRomajiRow = "入力と次の入力は空白と英大文字を除く文字で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
         static let dictionaryEmpty = "登録した単語はありません"
         static let invalidRomaji = "入力は英小文字・「-」・「'」で \(DefaultSettings.maximumRomajiKeysLength) 文字まで、出力は \(DefaultSettings.maximumRomajiKanaLength) 文字までにしてください"
         static let escapeSwitchesToDirect = "Esc で英数に切り替え"
@@ -762,6 +765,7 @@ enum UIStrings {
         static let autoClosingBrackets = "閉じ括弧を自動で入力"
         static let slash = "/ キーで入力する文字"
         static let spaceWidth = "スペース幅"
+        static let alphanumericSpacing = "日本語と英数字の間にスペースを入力"
         static let numberWidth = "数字幅"
         static let numberSeparators = "数字のあとはピリオドとカンマ"
         static let alphanumericHyphen = "英数字のあとはハイフン"
@@ -865,6 +869,14 @@ enum UIStrings {
         static func label(for style: PunctuationStyle) -> String { style.comma + style.period }
         static func label(for style: BracketStyle) -> String { style.open + style.close }
         static func label(for style: SlashStyle) -> String { style.text }
+
+        static func label(for spacing: AlphanumericSpacing) -> String {
+            switch spacing {
+            case .off: "しない"
+            case .letters: "英字のみ"
+            case .lettersAndDigits: "英字と数字"
+            }
+        }
 
         static func label(for width: CharacterWidth) -> String {
             switch width {
@@ -1022,6 +1034,20 @@ enum UIStrings {
             case .kana: "かな入力"
             case .english: "英字入力"
             case .englishAuto: "英字入力(自動)"
+            case .thumbShift: "親指シフト入力"
+            }
+        }
+
+        static let thumbShiftKeys = "親指キー"
+        static let thumbShiftWindow = "同時打鍵の判定時間"
+        static func milliseconds(_ value: Int) -> String { "\(value) ミリ秒" }
+
+        /// 親指キーの左と右．macOS の JIS キーボードでは，無変換の位置が英数，変換の位置がかな
+        static func label(for keys: ThumbShiftKeys) -> String {
+            switch keys {
+            case .muhenkanHenkan: "英数 / かな"
+            case .spaceHenkan: "Space / かな"
+            case .muhenkanSpace: "英数 / Space"
             }
         }
 
@@ -1134,6 +1160,18 @@ enum UIStrings {
             case .indigoNight: "夜のインディゴ"
             }
         }
+    }
+
+    /// 学習した内容のページ
+    enum Learned {
+        static let page = "学習した内容"
+        static let reading = "読み"
+        static let text = "語句"
+        static let empty = "学習した内容はありません"
+        static let note = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。削除すると、同じ表記の語句の学習がすべて消えます。"
+
+        static func correction(from rejected: String, to text: String) -> String { "\(rejected) → \(text)" }
+        static func count(_ count: Int) -> String { "\(count) 回" }
     }
 
     /// 設定の画面で足したページと項目
@@ -1255,6 +1293,9 @@ enum UIStrings {
 
         // 記号
         static let symbolsPage = "記号"
+        static let symbolKeys = "記号のキー"
+        static let symbolKey = "キー"
+        static let symbolKeysNote = "チェックを外した記号は、半角のまま入力します。エディタとターミナルでは常に半角です。"
         static let sequences = "連続入力"
         static let readings = "読み入力"
         static let input = "入力"
@@ -1262,6 +1303,7 @@ enum UIStrings {
         static let readingInput = "読み"
         static let readingOutput = "空白で区切った記号"
         static let search = "検索"
+        static let invalidSymbolKey = "キーは一覧にある記号 1 文字、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let invalidSymbol = "連続入力は英字と数字以外の \(DefaultSettings.symbolSequenceInputLength.lowerBound)〜\(DefaultSettings.symbolSequenceInputLength.upperBound) 文字にしてください"
         static let invalidReadingSymbol = "読みは \(DefaultSettings.symbolSequenceInputLength.upperBound) 文字まで、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let symbolsEmpty = "ルールはありません"
@@ -1301,6 +1343,9 @@ enum UIStrings {
         static let reviewCorrectionTimeout = "見直しの時間の上限"
         static let lateCorrectionTimeout = "変換後の修正の時間の上限"
         static let remembersRejectedCorrections = "自動修正のキャンセルを学習"
+        static let rereadingSection = "変換の見直し"
+        static let rereading = "迷いやすい変換に別の候補を表示(試験的)"
+        static let rereadingDelay = "別の候補を表示するまでの待ち時間"
 
         static func label(for sensitivity: CorrectionSensitivity) -> String {
             switch sensitivity {
@@ -1321,6 +1366,7 @@ enum UIStrings {
         static let terminalCommands = "ターミナルでコマンドを英字で入力"
         static let restrainsLiveConversionInCode = "エディタとターミナルでライブ変換を控える"
         static let autoDirectModeInGames = "ゲームでは自動で英数入力に切り替え"
+        static let returnsToDirectInGames = "ゲームでは Enter と Esc で英数入力に戻す"
         static let behavior = "動作"
         static let apps = "アプリ"
         static func importedRules(_ count: Int) -> String { "\(count) 件を追加しました" }
@@ -1427,7 +1473,8 @@ extension UIStrings {
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
             "autoClosingBrackets": UIStrings.Settings.autoClosingBrackets,
-            "spaceWidth": UIStrings.Settings.spaceWidth, "numberWidth": UIStrings.Settings.numberWidth,
+            "spaceWidth": UIStrings.Settings.spaceWidth, "alphanumericSpacing": UIStrings.Settings.alphanumericSpacing,
+             "numberWidth": UIStrings.Settings.numberWidth,
             "alphabetWidth": More.alphabetWidth, "shiftStartsAlphabet": More.shiftStartsAlphabet,
             "numberSeparators": UIStrings.Settings.numberSeparators, "alphanumericHyphen": UIStrings.Settings.alphanumericHyphen,
             "punctuationCommits": UIStrings.Settings.punctuationCommits,
@@ -1439,7 +1486,7 @@ extension UIStrings {
             "predictionDelay": Choice.predictionDelay, "predictionKeepsComposing": Choice.predictionKeepsComposing,
             "listCandidatesPerPage": More.listCandidates, "branchCandidatesPerPage": More.branchCandidates, "candidateGridColumns": More.gridColumns, "expandsGridOnPaging": More.expandsGridOnPaging,
             "contextualSegmentCandidates": More.contextualSegmentCandidates, "listSegmentAlternatives": More.listSegmentAlternatives,
-            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
+            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "rereading": More.rereading, "rereadingDelay": More.rereadingDelay, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
             "lateCorrectionTimeout": More.lateCorrectionTimeout, "remembersRejectedCorrections": More.remembersRejectedCorrections, "correctionSensitivity": More.correctionSensitivity,
             "showsSuggestions": More.showsSuggestions, "correction": Features.correctionPage, "okuriganaStyle": Features.okurigana,
             "calculation": Features.calculation, "postalCodeConversion": Features.postalCode,
@@ -1463,9 +1510,10 @@ extension UIStrings {
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
             "escapeSwitchesToDirect": UIStrings.Settings.escapeSwitchesToDirect, "terminalCommands": More.terminalCommands,
             "profileRules": UIStrings.Settings.appsTab, "restrainsLiveConversionInCode": More.restrainsLiveConversionInCode,
-            "autoDirectModeInGames": More.autoDirectModeInGames,
+            "autoDirectModeInGames": More.autoDirectModeInGames, "returnsToDirectInGames": More.returnsToDirectInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
             "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
+            "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftWindow": Choice.thumbShiftWindow,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,
             "importedDictionaries": Dictionaries.imported, "associationDictionaries": Association.dictionaries,
             "termDictionary": Terms.enabled, "termFields": "専門用語辞書の分野",

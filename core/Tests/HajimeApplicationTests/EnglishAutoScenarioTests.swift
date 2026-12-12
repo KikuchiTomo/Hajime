@@ -241,7 +241,7 @@ struct EnglishAutoScenarioTests {
 
     @Test("R-05: 入力方式の切り替えはローマ字 → かな → 英字 → 英字(自動)の順")
     func cycle() {
-        #expect(InputStyle.allCases == [.romaji, .kana, .english, .englishAuto])
+        #expect(InputStyle.cycled == [.romaji, .kana, .english, .englishAuto])
         #expect(InputStyle.englishAuto.typesLetters)
         #expect(!InputStyle.romaji.typesLetters)
     }
@@ -353,6 +353,24 @@ struct EnglishAutoScenarioTests {
         let words = preview.preview("kyouhaiitenki make")
         #expect(words.map(\.language) == [.japanese, .japanese])
         #expect(words.map(\.shown) == ["今日はいい天気", "負け"])
+    }
+
+    @Test("かなで打った読みの英字の表記は，日本語の候補があればそれを，無ければ読みのカタカナを先に出す(「北斗raga発掘」「Maryより」)")
+    func prefersJapaneseOverLatin() {
+        let base = FakeConverter([
+            "ほくとらがはっくつ": [("北斗raga発掘", nil), ("北斗ら蛾発掘す", nil), ("北斗らが発掘", nil)],
+            "めありーより": [("Maryより", nil), ("目アリーの夜", nil)],
+            "あいふぉんを": [("iPhoneを", nil), ("愛本を", nil)],
+            "えすきゅーえるで": [("SQLで", nil), ("SQ選で", nil)],
+        ])
+        base.candidateWords["Maryより"] = [.init(text: "Mary", readingCount: 4), .init(text: "より", readingCount: 2)]
+        let terms = EnglishTerms(bundled: FakeEnglishTermProvider(["iPhone"]), settings: FakeSettings(DefaultSettings.settings))
+        let converter = SupplementedConverter(base, settings: FakeSettings(DefaultSettings.settings), calendar: FakeCalendar(), englishTerms: terms)
+        #expect(converter.candidates(for: "ほくとらがはっくつ").first?.text == "北斗らが発掘")
+        #expect(converter.candidates(for: "めありーより").prefix(2).map(\.text) == ["メアリーより", "Maryより"])
+        // 英語の語の辞書の語と略語は，英字のまま
+        #expect(converter.candidates(for: "あいふぉんを").first?.text == "iPhoneを")
+        #expect(converter.candidates(for: "えすきゅーえるで").first?.text == "SQLで")
     }
 
     @Test("かなで打った外来語は，英語のつづりよりカタカナを先に出す(設定)")

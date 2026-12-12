@@ -68,6 +68,8 @@ public final class EngineService {
         /// 打鍵の合間の Zenzai の変換(performDeferredConversion)が打鍵の間隔より長くかかったか．
         /// true のあいだは合間に求めず，打鍵が止まったときに求める(次の打鍵を待たせない)．入力を終えたら戻す
         var deferredIsSlow = false
+        /// 読み直しのチップを出した時刻．rereadingChipLifetime たったら閉じる
+        var chipShownAt: ContinuousClock.Instant?
         /// 裏で求めていた変換が届いたか(InputSession.setConversionArrivalHandler)．次の wake で表示を出し直す
         var conversionArrived = false
     }
@@ -92,6 +94,8 @@ public final class EngineService {
     /// 訂正を求めているあいだ，求め終わったかを見に来てもらう間隔(ミリ秒)．
     /// DLL からエンジンへは要求と応答しか無いので，DLL のタイマーの wake で結果を渡す
     public static let correctionPollMilliseconds: UInt32 = 30
+    /// 読み直しを 1 歩ずつ進めるあいだ，次に来てもらうまでの時間
+    public static let rereadingPollMilliseconds = latticeWarmingPollMilliseconds
 
     /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
     /// Linux の Fcitx 5 のアドオンが，候補のウィンドウを入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)．
@@ -137,6 +141,8 @@ public final class EngineService {
     /// 打ち間違いの訂正を別に求めるもの(Zenzai があるとき)．nil なら InputSession が変換器で求める
     private let typoService: (any TypoCorrecting)?
     private let now: () -> ContinuousClock.Instant
+    /// 届いた時刻(arrivalTime)を数える起点
+    private let startedAt: ContinuousClock.Instant
     private var nextCorrection: UInt64 = 1
     /// 同期の操作(Windows の設定の画面から頼まれる)．無ければ同期の要求に malformed を返す
     let sync: (any SyncControlling)?
@@ -148,6 +154,8 @@ public final class EngineService {
     /// リンクした辞書のファイルを読む要求を動かしているか．ファイルの読み書きとは別に，同時に 1 つだけ動かす
     private var isRunningLinkedDictionaryWork = false
     private var services: SettingsServices
+    /// 設定の画面に分けて返している，学習した内容の一覧
+    private var listedLearned: [LearnedEntry] = []
     private var connections: [ConnectionID: Connection] = [:]
     private var sessions: [UInt32: Session] = [:]
     private var nextConnection: UInt64 = 1
@@ -194,6 +202,7 @@ public final class EngineService {
         self.log = log
         self.typoService = typoService
         self.now = now
+        self.startedAt = now()
         self.sync = sync
         self.files = files
         self.makeSession = makeSession
@@ -239,7 +248,7 @@ public final class EngineService {
         // 設定の項目は大きくなりうる(ユーザー辞書など)．送れない大きさなら，項目を分けて頼んでもらう．
         // リンクした辞書の一覧はパスの長さと数に上限があるので収まるが，念のため同じに扱う
         switch response.body {
-        case .settingsFields, .userDictionary, .languagePreview, .macroPreview, .linkedDictionaries:
+        case .settingsFields, .userDictionary, .learned, .languagePreview, .macroPreview, .linkedDictionaries:
             if fits(response) { return response }
         default:
             return response
@@ -381,6 +390,9 @@ public final class EngineService {
             flushLearning()
             // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
             return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
+        case .keyReleased(let session, let input, let context):
+            guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+            return keyReleased(input, context: context, session: session, current: current)
         case .wake(let session, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             return wake(session: session, current: current, context: context)
@@ -501,6 +513,19 @@ public final class EngineService {
         case .resetLearning:
             services.resetLearning()
             return .done
+        case .readLearned(let offset, let limit):
+            // 一覧は頼まれるたびに作り直さず，初めのページを頼まれたときのものを分けて返す(途中で並びが変わって抜けたり重なったりしないように)
+            guard let learned = services.learned else { return .error(code: .malformed) }
+            if offset == 0 { listedLearned = learned.entries() }
+            let start = min(Int(offset), listedLearned.count)
+            let end = min(start + min(Int(limit), Self.maximumLearnedPage), listedLearned.count)
+            let page = listedLearned[start..<end].map { WireLearnedEntry($0) }
+            return .learned(entries: page, total: UInt32(clamping: listedLearned.count))
+        case .removeLearned(let entries):
+            guard let learned = services.learned else { return .error(code: .malformed) }
+            learned.remove(entries.map(\.entry))
+            listedLearned = []
+            return .done
         case .readUsage:
             return usage
         case .resetUsage:
@@ -563,14 +588,14 @@ public final class EngineService {
             })
         case .readSymbolItems(let kind):
             // 記号のページの一覧．既定の決まりに利用者の決まりを重ねる(macOS の SymbolsPage と同じ表)
-            let items = SymbolRuleEditing.items(SymbolRule.Kind(kind), rules: settings.current.symbolRules)
+            let items = SymbolRuleEditing.items(SymbolRule.Kind(kind), in: settings.current)
             return .symbolItems(items: items.map(WireSymbolItem.init))
         case .saveSymbolRule(let kind, let input, let output, let isEnabled, let replacing):
             let rule = SymbolRule(kind: SymbolRule.Kind(kind), input: input, output: output, isEnabled: isEnabled)
             guard rule.isValid else { return .symbolSaved(result: .invalid) }
             var saved = false
             do {
-                try settings.update { saved = SymbolRuleEditing.save(rule, replacing: replacing, in: &$0.symbolRules) }
+                try settings.update { saved = SymbolRuleEditing.save(rule, replacing: replacing, in: &$0) }
             } catch {
                 return .error(code: .malformed)
             }
@@ -587,6 +612,9 @@ public final class EngineService {
             return .done
         case .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
             return syncResponse(for: request) ?? .error(code: .malformed)
+        case .readTargets:
+            // 利用者がゲームなどの不具合を報告するときに，設定の画面から写す．新しいものから並べる
+            return .targets(targets: targetLog.records.reversed().map(WireTargetEntry.init))
         case .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries:
             return linkedDictionaryResponse(for: request) ?? .error(code: .malformed)
         case .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
@@ -617,6 +645,8 @@ public final class EngineService {
     /// あわせて渡すと，設定の画面が takeWordRegistration で受け取った語と読みを登録の欄に入れる
     public static let settingsRegistrationArgument = "--register-word"
     public static let maximumDictionaryPage = 500
+    /// 学習した内容を 1 回で返す数の上限．文の全体を覚えた語句もあるので，ユーザー辞書より少なくする
+    public static let maximumLearnedPage = 200
 
     private var usage: WireResponseBody {
         guard let counts = services.usage?.counts else { return .error(code: .malformed) }
@@ -653,8 +683,8 @@ public final class EngineService {
     private func key(_ input: WireKeyInput, context wire: WireFieldContext, session: UInt32, current: Session) -> WireResponseBody {
         let context = InputContext(wire, settings: settings.current)
         if let caret = wire.caret { lastAnchor = caret }
-        guard let event = KeyEvent(input) else {
-            return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, wakeAfter: nil))
+        guard var event = KeyEvent(input) else {
+            return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, isGame: current.isGame, wakeAfter: nil))
         }
         // 次のキーが来たら，前のキーの並びの訂正は要らない(待たせていた変換も InputSession がやめる)．
         // 前もって求めていた分も途中でやめる(途中までの探索は訂正を求めるものが覚えていて，次に使う)
@@ -663,20 +693,51 @@ public final class EngineService {
         sessions[session]?.prefetch = nil
         current.input.branchMirrored = current.drawsWindowInClient ? clientBranchMirrored : branchMirrored
         if context.isSecure { dropPendingWork(of: session) }
+        // キーを受けた時刻を知らせない DLL・アドオンでは，届いた時刻で同時打鍵を判定する
+        if event.pressedAt == nil { event.pressedAt = arrivalTime() }
         let result = current.input.handle(event, context: context)
+        let actions = didProcessKey(result.actions, session: session, current: current, context: context)
+        sessions[session]?.stoppedAt = now()
+        return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)
+    }
+
+    /// キーを離した．親指シフト入力で，決まっていない打鍵を待たずに決めるのに使う．キーはアプリに渡す
+    private func keyReleased(_ input: WireKeyInput, context wire: WireFieldContext, session: UInt32, current: Session) -> WireResponseBody {
+        let context = InputContext(wire, settings: settings.current)
+        var actions: [ClientAction] = []
+        if !context.isSecure, var event = KeyEvent(input) {
+            if event.pressedAt == nil { event.pressedAt = arrivalTime() }
+            let decided = current.input.release(event)
+            if !decided.isEmpty { actions = didProcessKey(decided, session: session, current: current, context: context) }
+        }
+        return edit(actions, handled: false, session: session, anchor: lastAnchor)
+    }
+
+    /// キーが届いた時刻(ミリ秒．32 ビットで一周する)
+    private func arrivalTime() -> UInt32 {
+        UInt32(truncatingIfNeeded: Int64((now() - startedAt) / .milliseconds(1)))
+    }
+
+    /// 同時打鍵の判定時間の残り(ミリ秒)．決まっていない打鍵が無ければ nil
+    private func thumbShiftRemaining(_ current: Session) -> UInt32? {
+        guard let wait = current.input.thumbShiftWait else { return nil }
+        let elapsed = current.stoppedAt.map { Int((now() - $0) / .milliseconds(1)) } ?? 0
+        return UInt32(clamping: max(wait - elapsed, 0))
+    }
+
+    /// キーを処理したあとの始末．打鍵が止まったあとの処理を初めからやり直し，続けて求めるものを決める
+    private func didProcessKey(_ actions: [ClientAction], session: UInt32, current: Session, context: InputContext) -> [ClientAction] {
         rememberMode(of: current)
         // 入力を終えたら，次の入力は短い読みから始まるので，合間の変換をまた試す
         if !current.input.isComposing { sessions[session]?.deferredIsSlow = false }
         sessions[session]?.hasSettled = false
-        sessions[session]?.stoppedAt = now()
         sessions[session]?.warming = []
         sessions[session]?.followUps = current.input.followUps(context: context)
-        var actions = result.actions
         if actions.contains(.awaitCorrections), let request = current.input.lateCorrectionRequest {
             // 変換はもう出ている．訂正は裏で求め，届いたら次の wake で変換を直す(macOS の HajimeInputController と同じ)
             startCorrections(request, purpose: .conversion(deadline: now() + .seconds(settings.current.lateCorrectionTimeout)), session: session)
         }
-        return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)
+        return actions
     }
 
     private func wake(session: UInt32, current: Session, context wire: WireFieldContext) -> WireResponseBody {
@@ -704,7 +765,12 @@ public final class EngineService {
             // 変換を待っていて求められなかった予測は，届いたいま求める
             if current.input.needsFollowUpsAfterArrival { sessions[session]?.followUps = current.input.followUps(context: context) }
         }
-        if let step = sessions[session]?.followUps.first {
+        if let remaining = thumbShiftRemaining(current) {
+            // 同時打鍵の判定時間が過ぎたら，決まっていなかった打鍵を処理する．過ぎるまでは，ほかの続きの処理を待たせる
+            if remaining == 0 {
+                actions += didProcessKey(current.input.resolveThumbShift(), session: session, current: current, context: context)
+            }
+        } else if let step = sessions[session]?.followUps.first {
             // 画面を出したあとで求めて足す処理を，1 回の wake に 1 つずつ動かす(macOS の HajimeInputController と同じ)
             sessions[session]?.followUps.removeFirst()
             actions += step()
@@ -770,6 +836,16 @@ public final class EngineService {
                 actions += current.input.review(context: context)
                 sessions[session]?.warming = current.input.latticeWarmingSteps
             }
+        } else if rereads(current), rereadingDelay(of: current) == 0 {
+            // 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所を示す．1 回の wake に 1 歩ずつ進める(macOS の HajimeInputController と同じ)
+            if elapsed(since: current.stoppedAt) > settings.current.rereadingDelay + DefaultSettings.rereadingPatience {
+                current.input.skipRereading()
+            } else if case .finished(let shown) = current.input.advanceRereading(context: context) {
+                actions += shown
+                sessions[session]?.chipShownAt = now()
+            }
+        } else if current.input.showsRereadingChip, elapsed(since: current.chipShownAt) >= DefaultSettings.rereadingChipLifetime {
+            actions += current.input.closeRereadingChip(context: context)
         }
         startPrefetch(session: session)
         return edit(actions, handled: true, session: session, anchor: lastAnchor)
@@ -878,7 +954,8 @@ public final class EngineService {
                                                                                                   keyboardLayout: WireSessionState.keyboardLayout(for: current)))
         }
         let wake = wakeOnlyForHandwriting ? (handwriting?.session == session ? Self.handwritingPollMilliseconds : nil) : wakeAfter(session)
-        return .edit(handled: handled, operations: routed.edits, state: state(of: input, application: sessions[session]?.application, wakeAfter: wake))
+        return .edit(handled: handled, operations: routed.edits, state: state(of: input, application: sessions[session]?.application,
+                                                                                    isGame: sessions[session]?.isGame ?? false, wakeAfter: wake))
     }
 
     private func wakeAfter(_ session: UInt32) -> UInt32? {
@@ -892,6 +969,7 @@ public final class EngineService {
     /// 打っているあいだの続きの処理のために来てもらうまでの時間．予測を出す時機(打鍵が止まってから出す設定)にも来てもらう
     private func typingWakeAfter(_ session: UInt32) -> UInt32? {
         guard let current = sessions[session] else { return nil }
+        if let remaining = thumbShiftRemaining(current) { return remaining }
         let other = otherTypingWakeAfter(current)
         guard current.input.awaitsPrediction else { return other }
         return min(other ?? .max, Self.milliseconds(predictionDelay(of: current)))
@@ -917,7 +995,26 @@ public final class EngineService {
         if current.input.awaitsReview {
             return min(Self.milliseconds(reviewDelay(of: current)), prefetch ?? .max)
         }
+        if rereads(current) {
+            return min(max(Self.milliseconds(rereadingDelay(of: current)), Self.rereadingPollMilliseconds), prefetch ?? .max)
+        }
         return prefetch
+    }
+
+    /// 読み直しを待っているか．候補を手元側(入力の枠組みの一覧)に出す入力欄では，チップの出方を確かめるまで動かさない
+    private func rereads(_ current: Session) -> Bool {
+        !current.presentsInClient && current.input.awaitsRereading
+    }
+
+    /// 読み直すまでの残りの時間(秒)．打鍵が止まってから rereadingDelay たつまで待つ
+    private func rereadingDelay(of current: Session) -> Double {
+        max(settings.current.rereadingDelay - elapsed(since: current.stoppedAt), 0)
+    }
+
+    /// instant からたった時間(秒)．無ければ 0
+    private func elapsed(since instant: ContinuousClock.Instant?) -> Double {
+        guard let instant else { return 0 }
+        return (now() - instant) / .seconds(1)
     }
 
     /// 訂正を前もって求め始めるまでの残りの時間(秒)．打鍵から correctionPrefetchDelay たつまで待つ
@@ -1035,13 +1132,15 @@ public final class EngineService {
     }
 
     /// application は入力先のアプリ(activate で受け取ったもの)．除外設定で IME を使わないアプリなら，DLL が文字のキーを受け取ると答えない状態を返す
-    private func state(of input: InputSession, application: String?, wakeAfter: UInt32?) -> WireSessionState {
+    private func state(of input: InputSession, application: String?, isGame: Bool = false, wakeAfter: UInt32?) -> WireSessionState {
         // パレットを開いているあいだは，DLL にすべてのキーを送ってもらう(探す欄に打つ文字・矢印・Esc をアプリに渡さない)
-        WireSessionState(mode: input.mode, isComposing: input.isComposing || input.isPaletteOpen, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
+        WireSessionState(mode: input.mode, isComposing: input.wantsAllKeys, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
                          keyboardLayout: WireSessionState.keyboardLayout(for: settings.current),
                          undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
                          profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
-                         typesLetters: settings.current.inputStyle.typesLetters)
+                         typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
+                         thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [],
+                         wantsKeyReleases: input.wantsKeyReleases)
     }
 
     private func perform(_ action: HostAction) {

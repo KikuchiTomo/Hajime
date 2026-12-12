@@ -36,6 +36,24 @@ struct FileCorrectionLedgerStoreTests {
         #expect(reloaded.records.first?.lastDay == 20_000)
     }
 
+    @Test("一覧から消した行は，学習を読むだけ・無効にしていても，すぐにファイルから消える", arguments: [LearningMode.enabled, .readOnly, .disabled])
+    func removesRows(learning: LearningMode) throws {
+        let url = temporaryURL()
+        let store = FileCorrectionLedgerStore(fileURL: url, settings: settings(.enabled))
+        store.update {
+            $0.record(sample, day: 20_000)
+            $0.record(CorrectionRecord(source: .reselected, reading: "あめ", rejected: "雨", chosen: "飴", previous: .sentenceStart), day: 20_000)
+        }
+        store.flush()
+        let opened = FileCorrectionLedgerStore(fileURL: url, settings: settings(learning))
+        opened.remove { $0.chosen == "講演" }
+        let left = try String(contentsOf: url, encoding: .utf8)
+        #expect(!left.contains("講演"))
+        #expect(left.contains("飴"))
+        opened.remove { _ in true }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
     @Test("何も変えなければ書かない")
     func noChange() {
         let url = temporaryURL()

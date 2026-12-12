@@ -56,6 +56,10 @@ pub struct RawKey {
     /// 拡張キーか(テンキーの Enter は，Enter と同じ仮想キーで拡張キーになる)
     pub extended: bool,
     pub caps_lock: bool,
+    /// OS がキーを受けた時刻(ミリ秒．32 ビットで一周する)．親指シフト入力の同時打鍵の判定に使う
+    pub pressed_at: u32,
+    /// 押し続けて OS がくり返したキーか
+    pub repeated: bool,
 }
 
 impl RawKey {
@@ -221,6 +225,8 @@ pub fn translate(raw: &RawKey) -> Option<KeyInput> {
         modifiers: raw.modifiers.clone(),
         key_label: raw.label.filter(|c| !c.is_control()).map(String::from),
         is_keypad,
+        pressed_at: Some(raw.pressed_at),
+        is_repeat: Some(raw.repeated),
     })
 }
 
@@ -242,6 +248,8 @@ mod tests {
             scan: 0,
             extended: false,
             caps_lock: false,
+            pressed_at: 0,
+            repeated: false,
         }
     }
 
@@ -278,6 +286,16 @@ mod tests {
         assert_eq!(input.key, Key::Character { text: "a".into() });
         assert_eq!(input.key_label.as_deref(), Some("a"));
         assert!(!input.is_keypad);
+    }
+
+    #[test]
+    fn 押した時刻とくり返しかを渡す() {
+        let mut held = raw(VK_CONVERT, None);
+        held.pressed_at = 1234;
+        held.repeated = true;
+        let input = translate(&held).unwrap();
+        assert_eq!(input.pressed_at, Some(1234));
+        assert_eq!(input.is_repeat, Some(true));
     }
 
     #[test]

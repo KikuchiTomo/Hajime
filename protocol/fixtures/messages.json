@@ -23,7 +23,9 @@
         "context": { "isSecure": true }
       }
     },
+    { "id": 6, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "henkan" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false, "pressedAt": 4294967295, "isRepeat": true }, "context": { "isSecure": false } } },
     { "id": 6, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "space" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false }, "context": { "isSecure": false } } },
+    { "id": 6, "body": { "type": "keyReleased", "session": 4, "input": { "key": { "kind": "henkan" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false, "pressedAt": 12 }, "context": { "isSecure": false } } },
     { "id": 7, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "hankakuZenkaku" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false }, "context": { "isSecure": false } } },
     { "id": 8, "body": { "type": "setMode", "session": 4, "mode": "direct" } },
     { "id": 9, "body": { "type": "deactivate", "session": 4 } },
@@ -49,6 +51,8 @@
     { "id": 24, "body": { "type": "previewLanguage", "text": "make sushi", "precedingText": "I" } },
     { "id": 24, "body": { "type": "previewMacros", "text": "東京", "reading": "とうきょう" } },
     { "id": 24, "body": { "type": "previewMacros", "text": "", "reading": "", "pattern": "【{text}】" } },
+    { "id": 61, "body": { "type": "readLearned", "offset": 0, "limit": 200 } },
+    { "id": 62, "body": { "type": "removeLearned", "entries": [{ "reading": "あめ", "text": "飴", "rejected": "雨", "count": 2 }, { "reading": "きょう", "text": "今日", "count": 3 }] } },
     { "id": 25, "body": { "type": "readUserDictionary", "offset": 0, "limit": 100 } },
     { "id": 26, "body": { "type": "addUserDictionaryEntry", "entry": { "reading": "えすきゅー", "word": "はじめ" } } },
     { "id": 26, "body": { "type": "addUserDictionaryEntry", "entry": { "reading": "やまだ", "word": "山田", "wordClass": "surname" } } },
@@ -76,6 +80,7 @@
     { "id": 25, "body": { "type": "setSyncLocalField", "field": "theme", "isLocal": true } },
     { "id": 26, "body": { "type": "syncNow" } },
     { "id": 110, "body": { "type": "readLinkedDictionaries" } },
+    { "id": 120, "body": { "type": "readTargets" } },
     { "id": 111, "body": { "type": "addLinkedDictionary", "path": "C:\\Users\\a\\Documents\\terms.tsv" } },
     { "id": 112, "body": { "type": "removeLinkedDictionary", "id": "0E6A3C52-7B1D-4C8E-9F20-3A4B5C6D7E8F" } },
     { "id": 113, "body": { "type": "setLinkedDictionaryEnabled", "id": "0E6A3C52-7B1D-4C8E-9F20-3A4B5C6D7E8F", "enabled": false } },
@@ -112,7 +117,9 @@
           "isComposing": false,
           "consumedKeys": [{ "key": { "kind": "henkan" }, "modifiers": { "shift": false, "control": false, "alt": false } }],
           "precedingTextLength": 40,
-          "keyboardLayout": "dvorak"
+          "keyboardLayout": "dvorak",
+          "directAfterKeys": [{ "key": { "kind": "enter" }, "modifiers": { "shift": false, "control": false, "alt": false } }],
+          "wantsKeyReleases": true
         }
       }
     },
@@ -147,6 +154,7 @@
     { "id": 22, "body": { "type": "usage", "values": "{\"commits\":4}", "firstCandidateRate": 0.75 } },
     { "id": 24, "body": { "type": "languagePreview", "words": [{ "typed": "make", "shown": "make", "language": "english" }] } },
     { "id": 24, "body": { "type": "macroPreview", "results": ["【東京】", "東京（とうきょう）"] } },
+    { "id": 61, "body": { "type": "learned", "entries": [{ "reading": "きょう", "text": "今日", "count": 3 }], "total": 1 } },
     { "id": 25, "body": { "type": "userDictionary", "entries": [{ "reading": "えすきゅー", "word": "はじめ" }, { "reading": "おつ", "word": "お疲れさまでした", "wordClass": "abbreviation" }], "total": 2 } },
     { "id": 26, "body": { "type": "dictionaryAdded", "result": "alreadyRegistered" } },
     { "id": 28, "body": { "type": "dictionaryMerged", "added": 1 } },
@@ -155,6 +163,7 @@
     { "id": 110, "body": { "type": "linkedDictionaries", "dictionaries": [{ "id": "0E6A3C52-7B1D-4C8E-9F20-3A4B5C6D7E8F", "path": "C:\\Users\\a\\Documents\\terms.tsv", "isEnabled": true, "entryCount": 120, "skippedLineCount": 2, "lastReadAt": "2026-12-11T03:04:05Z" }, { "id": "1F7B4D63-8C2E-4D9F-A031-4B5C6D7E8F90", "path": "/home/a/missing.tsv", "isEnabled": false, "entryCount": 0, "skippedLineCount": 0, "failure": "missing" }], "limit": 4 } },
     { "id": 111, "body": { "type": "linkedDictionaries", "dictionaries": [], "limit": 4 } },
     { "id": 112, "body": { "type": "linkedDictionaryFailed", "reason": "alreadyLinked" } },
+    { "id": 120, "body": { "type": "targets", "targets": [{ "applicationId": "game.exe", "target": { "windowClass": "GLFW30", "hasContext": true, "keyboardDisabled": false, "emptyContext": true, "staticFlags": 4 } }] } },
     { "id": 15, "body": { "type": "dictionaryImported", "dictionary": { "id": "6F1C2B0A-3D4E-4F50-8A9B-0C1D2E3F4A5B", "name": "nicoime", "wordCount": 300000 } } },
     { "id": 16, "body": { "type": "imported", "added": 12, "skipped": 3 } },
     { "id": 17, "body": { "type": "fileFailed", "reason": "busy" } },
