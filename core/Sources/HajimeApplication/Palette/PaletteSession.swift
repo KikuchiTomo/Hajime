@@ -126,20 +126,21 @@ final class PaletteSession {
         guard !event.modifiers.contains(.control), !event.modifiers.contains(.option) else { return .none }
         switch event.key {
         case .character(let character):
-            return type(character, keyLabel: event.keyLabel, shift: event.modifiers.contains(.shift))
+            let typesKana = inputMode == .japanese && settings.current.inputStyle == .kana
+            return type(character, kana: typesKana ? KanaLayout.text(for: event, settings: settings.current) : nil)
         case .space:
             // 英語の名前は語を空白で区切るので，打ち始めたあとの空白は探す語に入れる
             guard !keys.isEmpty else { return .none }
-            return type(" ", keyLabel: nil, shift: false)
+            return type(" ", kana: nil)
         default:
             return .none
         }
     }
 
-    private func type(_ character: Character, keyLabel: String?, shift: Bool) -> Outcome {
+    /// 探す語に 1 文字足す．kana は，かな入力で打ったキーのかな
+    private func type(_ character: Character, kana: String?) -> Outcome {
         guard keys.count < DefaultSettings.maximumPaletteQueryLength else { return .none }
-        let style = settings.current.inputStyle
-        if inputMode == .japanese, style == .kana, let keyLabel, let kana = KanaLayout.text(forKey: keyLabel, shift: shift, settings: settings.current) {
+        if let kana {
             keys.append(.kana(kana))
         } else if character.isASCII, character.isLetter || character == "-" {
             keys.append(.romaji(Character(character.lowercased())))
