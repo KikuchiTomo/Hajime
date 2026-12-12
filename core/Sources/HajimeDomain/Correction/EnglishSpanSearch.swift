@@ -337,7 +337,8 @@ public struct EnglishSpanSearch {
         if precedesEnglish, isRegionStart, kana.count == 1, !TypoCorrectionRule.isWordAfterEnglish(kana) { total += costs.loneKana }
         if followsEnglish, !kana.isEmpty {
             if TypoCorrectionRule.startsLikeFollowingEnglish(kana) {
-                total -= costs.followingParticle
+                // 読めない英字の残る続き(「fwupd」+「とおl」)は，助詞でなく名前の続きのことが多い
+                if reading.strays.isEmpty, reading.pending.isEmpty || !isFinal { total -= costs.followingParticle }
             } else if kana.count == 1, range.upperBound == keys.count {
                 total += costs.loneKana
             }
