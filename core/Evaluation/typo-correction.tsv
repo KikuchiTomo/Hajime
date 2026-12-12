@@ -57,15 +57,15 @@ sekkakunanode	=
 benkyousimasu	=
 ryokouniikimasu	=
 syukudaigaowaranai	=
-meirudeosirasesimasu	=
+me-rudeosirasesimasu	=
 eigononyuuryokumodekiru	=
 kousuiwokaimasita	=
 hennsyuusitekudasai	=
-kyakusamaniaimasu	=
+okyakusamaniaimasu	=
 zehiitadakitaidesu	=
 # 打ち間違いのある文(追加: かなの書き誤り)
-mizurai	見づらい|みづらい
-settingugamizuraidesu	セッチングが見づらいです|セッティングが見づらいです|設定が見づらいです
+mizurai	見づらい
+settingugamizuraidesu	セッティングが見づらいです
 iizuraikotodesu	言いづらいことです
 tuzukiwoyomitai	続きを読みたい
 tizimimasita	縮みました
@@ -74,7 +74,7 @@ konbanwa	こんばんは
 ekieikimasu	駅へ行きます
 honnoyondekudasai	本を読んでください
 touriwoaruku	通りを歩く
-oukiinekodesu	大きい猫です|大きいねこです
+oukiinekodesu	大きい猫です
 touidesune	遠いですね
 # 打ち間違いのある文(追加: キーの打ち間違い)
 kyuohaamedesu	今日は雨です
@@ -102,8 +102,8 @@ konoAPIhabenridesyu	このAPIは便利です
 # 打ち間違いのある文(追加: かなにならない英字が残るもの・母音の打ち間違い)
 tkitou	適当
 nankatkitou	なんか適当
-wakeranai	分からない|わからない
-sorehawakeranaidesu	それは分からないです|それはわからないです
+wakeranai	分からない
+sorehawakeranaidesu	それは分からないです
 # 打ち間違いの無い文(追加: いろいろな文)
 situmonnsitemoiidesuka	=
 sinbunwoyomu	=
@@ -130,13 +130,13 @@ mousugunatuyasumidesu	=
 # 打ち間違いのある文(追加: いろいろな種類．上の文を打ち間違えたもの)
 kanojohaisyadsu	彼女は医者です
 tomodatitoeigawominiikimasuta	友達と映画を見に行きました|友達と映画を観に行きました
-asagohanwotbaenakatta	朝ご飯を食べなかった|朝ごはんを食べなかった
+asagohanwotbaenakatta	朝ご飯を食べなかった
 kononimotuwookutttekudasai	この荷物を送ってください
 atarasiipasokowokaimasita	新しいパソコンを買いました
 yamanoueniyukigatumoteiru	山の上に雪が積もっている
 tokyouekimadearukimasu	東京駅まで歩きます
 heyawokatazuketekudasai	部屋を片付けてください
-bouinnniittekimasu	病院に行ってきます
+bouinnniittekimasu	病院に行ってきます|病院に行って来ます
 tenisuwosurunowosukidesu	テニスをするのが好きです
 sorehatotemoomosoroihanasidesuen	それはとても面白い話ですね
 mousgunatuyasumidsu	もうすぐ夏休みです
@@ -144,7 +144,7 @@ watasinonamaehatanakadasu	私の名前は田中です
 ohisasiburiidesune	お久しぶりですね
 kaerimitinikonbiniheyirimasu	帰り道にコンビニへ寄ります
 kazegahuitreimasu	風が吹いています
-otyawoiremasyouak	お茶を入れましょうか
+otyawoiremasyouak	お茶を入れましょうか|お茶を淹れましょうか
 geninwosiraberu	原因を調べる
 kinyuusitekudasai	=
 kasaigaokimasita	=
