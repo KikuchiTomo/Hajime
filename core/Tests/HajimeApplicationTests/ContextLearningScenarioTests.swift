@@ -113,25 +113,43 @@ struct ContextLearningScenarioTests {
         #expect(Self.shown(harness, "hashiwowataru").converted == "箸を渡る")
     }
 
-    @Test("選び直した語は，違う場面で直しがそろうまで，変換エンジンの学習に渡さない．ほかの文節は渡す．文脈学習を切れば，今までどおり渡す")
+    @Test("選び直した語は，違う場面で直しがそろうまで変換エンジンに学ばせない．文脈学習を切れば，今までどおり語ごとに学ばせる")
     func holdsEngineLearning() {
         let harness = Self.harness()
         Self.commit(harness, "hashiwowataru", downs: 1)
-        #expect(harness.converter.committed.map(\.text) == ["渡る"])
-        // 記録から出した文節をそのまま確定しても渡さない
+        #expect(harness.converter.committed.isEmpty)
+        #expect(harness.converter.committedWithoutLearning.map(\.text) == ["橋を", "渡る"])
+        // 選び直した所のある入力は，全体も学ばせない
+        #expect(harness.converter.learnedPhrases.isEmpty)
+        // 記録から出した文節をそのまま確定しても，まだ学ばせない
         Self.commit(harness, "hashiwowataru")
-        #expect(harness.converter.committed.map(\.text) == ["渡る", "渡る"])
+        #expect(harness.converter.committed.isEmpty)
         for scene in ["長い", "赤い"] {
             harness.corrections.update {
                 $0.record(CorrectionRecord(source: .reselected, reading: "はし", rejected: "端", chosen: "橋", ending: "を", previous: .word(scene), next: .unclear), day: 1)
             }
         }
         Self.commit(harness, "hashiwowataru")
-        #expect(harness.converter.committed.map(\.text) == ["渡る", "渡る", "橋を", "渡る"])
+        #expect(harness.converter.committed.map(\.text) == ["橋を"])
 
         let plain = Self.harness { $0.contextLearning = false }
         Self.commit(plain, "hashiwowataru", downs: 1)
         #expect(plain.converter.committed.map(\.text) == ["橋を", "渡る"])
+        #expect(plain.converter.learnedPhrases.isEmpty)
+    }
+
+    @Test("第 1 候補のまま確定した文は，短い語を 1 つずつではなく，全体を 1 つの語句として学ばせる")
+    func teachesPhrases() {
+        let harness = Self.harness()
+        Self.commit(harness, "hashiwowataru")
+        #expect(harness.converter.committed.isEmpty)
+        #expect(harness.converter.learnedPhrases == ["端を渡る"])
+        // ライブ変換のまま Enter で確定しても同じ
+        harness.type("hashiwomotu")
+        harness.settle()
+        harness.press(.enter)
+        #expect(harness.converter.committed.isEmpty)
+        #expect(harness.converter.learnedPhrases == ["端を渡る", "端を持つ"])
     }
 
     @Test("確定を取り消すと直しの記録も戻り，次の変換は元の表記に戻る．戻した直しも，取り消せば戻る")
@@ -223,6 +241,59 @@ struct ContextLearningScenarioTests {
         harness.press(.enter)
         #expect(harness.committed == "橋を渡る")
         #expect(harness.corrections.ledger.records.map(\.chosen) == ["橋"])
+    }
+
+    @Test("名前を 1 回直すと，別の文で打ったときも直した名前が出る．別の文で元の名前に戻すと，すぐ広げなくなる")
+    func spreadsNames() {
+        let harness = Self.harness()
+        func name(_ text: String) -> Candidate.Word { Candidate.Word(text: text, readingCount: 4, nameKind: .person) }
+        harness.converter.table["さいとうさん"] = [("斉藤さん", nil), ("齋藤さん", nil)]
+        harness.converter.table["さいとうがくる"] = [("斉藤が来る", nil)]
+        harness.converter.table["さいとうが"] = [("斉藤が", nil), ("齋藤が", nil)]
+        harness.converter.table["くる"] = [("来る", nil)]
+        harness.converter.candidateWords["斉藤さん"] = [name("斉藤"), Self.word("さん", 2)]
+        harness.converter.candidateWords["齋藤さん"] = [name("齋藤"), Self.word("さん", 2)]
+        harness.converter.candidateWords["斉藤が来る"] = [name("斉藤"), Self.word("が", 1), Self.word("来る", 2)]
+        harness.converter.candidateWords["斉藤が"] = [name("斉藤"), Self.word("が", 1)]
+        harness.converter.candidateWords["齋藤が"] = [name("齋藤"), Self.word("が", 1)]
+        harness.converter.candidateWords["来る"] = [Self.word("来る", 2)]
+        Self.commit(harness, "saitousan", downs: 1)
+        #expect(harness.committed == "齋藤さん")
+        let other = Self.shown(harness, "saitougakuru")
+        #expect(other.live == "齋藤が来る")
+        #expect(other.converted == "齋藤が来る")
+        Self.commit(harness, "saitougakuru", downs: 1)
+        #expect(harness.committed == "齋藤さん斉藤が来る")
+        #expect(Self.shown(harness, "saitougakuru").converted == "斉藤が来る")
+    }
+
+    @Test("文節ごとに確定していく打ち方でも，前に確定した語が同じなら使う．アプリの文字は記録に残さず，覚えない欄で打った文字も使わない")
+    func learnsAcrossCommits() {
+        let harness = Self.harness()
+        harness.converter.table["ながい"] = [("長い", nil)]
+        harness.context.precedingText = ""
+        Self.commit(harness, "nagai")
+        harness.context.precedingText = "長い"
+        Self.commit(harness, "hashiwo", downs: 1)
+        #expect(harness.committed == "長い橋を")
+        #expect(harness.corrections.ledger.records.map(\.previous) == [.word("長い")])
+        // 打っていない文字(アプリの文書)でも，同じ語のあとなら使う
+        harness.context.precedingText = "とても長い"
+        #expect(Self.shown(harness, "hashiwo").converted == "橋を")
+        harness.context.precedingText = "赤い"
+        #expect(Self.shown(harness, "hashiwo").converted == "端を")
+        // 打っていない文字のあとの直しには，その文字を残さない
+        Self.commit(harness, "hashiwo", downs: 1)
+        #expect(harness.corrections.ledger.records.map(\.previous) == [.word("長い"), .edge])
+        // 覚えない欄で打った文字は，あとの直しにも残さない
+        harness.context.isPrivate = true
+        harness.context.precedingText = ""
+        Self.commit(harness, "nagai")
+        harness.context.isPrivate = false
+        harness.context.precedingText = "長い"
+        harness.corrections.removeAll()
+        Self.commit(harness, "hashiwo", downs: 1)
+        #expect(harness.corrections.ledger.records.map(\.previous) == [.edge])
     }
 
     @Test("文全体の一覧で候補を選んで確定しても，違う語だけを記録する")

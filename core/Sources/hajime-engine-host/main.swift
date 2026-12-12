@@ -116,7 +116,8 @@ final class SettingsWatcher {
 
     private func check() {
         let date = Self.modificationDate(of: url)
-        guard date != last else { return }
+        // 起動したときに開けなかったファイルは，日時が変わらなくても読み直す
+        guard date != last || settings.awaitsFile else { return }
         last = date
         settings.reload()
     }

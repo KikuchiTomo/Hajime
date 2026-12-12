@@ -10,45 +10,70 @@ import HajimeDomain
 public final class FileSettingsStore: SettingsStoring, SettingsObserving {
     public enum StoreError: Error, Equatable {
         case fileTooLarge(bytes: Int)
+        /// 設定のファイルが今は開けない(ほかのプログラムが開いているなど)
+        case fileUnavailable
     }
 
     private let fileURL: URL
+    private let reader: StoredFile.Reader
+    /// 起動したときに開けず，まだ読めていないファイルがあるか．読めるまでは上書きしない
+    public private(set) var awaitsFile = false
     public private(set) var current: Settings
     private var observers: [(Settings) -> Void] = []
 
     /// 読めないファイル・壊れたファイルのときは既定値で始める．入力を止めないため．
     /// 読めなかったファイルは脇に置き，既定値で上書きして利用者の設定とユーザー辞書を消さないようにする
-    public init(fileURL: URL) {
+    public convenience init(fileURL: URL) {
+        self.init(fileURL: fileURL, reader: { try ProtectedFile.read(from: $0, maximumBytes: $1) })
+    }
+
+    init(fileURL: URL, reader: @escaping StoredFile.Reader) {
         self.fileURL = fileURL
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            self.current = DefaultSettings.settings
-            return
+        self.reader = reader
+        self.current = DefaultSettings.settings
+        switch StoredFile.read(fileURL, maximumBytes: DefaultSettings.maximumSettingsFileBytes, using: reader) {
+        case .missing: break
+        // 今は開けないだけなら，脇に置かずに既定値で始め，読めたときに(reload か，次に変えるとき)その設定にする
+        case .unavailable: awaitsFile = true
+        case .invalid: setAside()
+        case .data(let data):
+            if let settings = try? SettingsCoding.decode(data) { current = settings } else { setAside() }
         }
-        do {
-            let data = try ProtectedFile.read(from: fileURL, maximumBytes: DefaultSettings.maximumSettingsFileBytes)
-            self.current = try SettingsCoding.decode(data)
-        } catch {
-            // ファイルはあるが読めない．脇に置いたことを記録し，設定の画面で一度知らせる(ファイルの中身はログに出さない)
-            self.setAsideFile = ProtectedFile.setAside(fileURL)
-            #if canImport(os)
-            Logger(subsystem: "men.haji.inputmethod", category: "settings")
-                .notice("読めなかった設定のファイルを脇に置きました: \(self.setAsideFile?.lastPathComponent ?? "-", privacy: .public)")
-            #endif
-            self.current = DefaultSettings.settings
-        }
+    }
+
+    /// ファイルはあるが読めない．脇に置いたことを記録し，設定の画面で一度知らせる(ファイルの中身はログに出さない)
+    private func setAside() {
+        setAsideFile = ProtectedFile.setAside(fileURL)
+        #if canImport(os)
+        Logger(subsystem: "men.haji.inputmethod", category: "settings")
+            .notice("読めなかった設定のファイルを脇に置きました: \(self.setAsideFile?.lastPathComponent ?? "-", privacy: .public)")
+        #endif
     }
 
     /// 起動したときに読めず，脇に置いた設定のファイル．無ければ nil
     public private(set) var setAsideFile: URL?
 
     public func reload() {
-        guard let data = try? ProtectedFile.read(from: fileURL, maximumBytes: DefaultSettings.maximumSettingsFileBytes),
-              let next = try? SettingsCoding.decode(data), next != current else { return }
+        guard let data = try? reader(fileURL, DefaultSettings.maximumSettingsFileBytes), let next = try? SettingsCoding.decode(data) else { return }
+        awaitsFile = false
+        guard next != current else { return }
         current = next
         observers.forEach { $0(next) }
     }
 
     public func update(_ change: (inout Settings) -> Void) throws {
+        if awaitsFile {
+            // 起動したときに開けなかったファイルを先に読む．まだ開けなければ，既定値で上書きせずに断る
+            reload()
+            if awaitsFile {
+                switch StoredFile.read(fileURL, maximumBytes: DefaultSettings.maximumSettingsFileBytes, using: reader) {
+                case .unavailable: throw StoreError.fileUnavailable
+                case .missing: break
+                case .invalid, .data: setAside()
+                }
+                awaitsFile = false
+            }
+        }
         var next = current
         change(&next)
         guard next != current else { return }

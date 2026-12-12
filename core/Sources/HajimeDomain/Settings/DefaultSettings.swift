@@ -262,10 +262,17 @@ public enum DefaultSettings {
     /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
     /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
     public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
-                                                                 compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
+                                                                 compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, longUnlistedLetter: 2, unlistedPair: 4, unit: 4,
                                                                  readableAroundUppercase: 8, uppercaseRun: 4, loneKana: 18, followingParticle: 8, pendingMargin: 8, typo: 12)
-    /// 英字のまま入れる範囲を選ぶか．日本語の文の 1 か所の打ち間違い(「しまtrた」)で，前後の語まで英字にしてしまうことが多いので，直すまで止めておく
-    public static let searchesEnglishSpans = false
+    /// 英字のまま入れる範囲を，日本語の文の中でも選ぶか．文の 1 か所の打ち間違い(「しまtrた」)で前後の語まで英字にしてしまうことが多いので，
+    /// 選ぶのは，記号で分けた部分の全体が 1 つの名前のとき(「chezmoi」)と，部分の先頭の略語(「usbmemori」)だけにする
+    public static let searchesEnglishSpansInSentences = false
+    /// 文の中では選ばないときに，部分の先頭の略語とみなす長さの下限．短い略語(「IT」「NG」)は日本語の打ち間違いと重なりやすい
+    public static let minimumLeadingTermLength = 3
+    /// ふつうの名前の長さ(英字の数)．これより長い，辞書に無い並びは，日本語の文の打ち間違いのことが多い
+    public static let ordinaryNameLength = 10
+    /// 打ち間違い 1 か所で読めずに残る英字の，並びの長さの上限
+    public static let maximumTypoStrays = 3
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
@@ -296,6 +303,8 @@ public enum DefaultSettings {
     public static let keyEditOverlap = 4
     /// 訂正を裏で求めるときに覚えておく，読みの変換のもっともらしさの数．超えたら捨てる(メモリを増やし続けない)
     public static let maximumPlausibilityCacheEntries = 20_000
+    /// 訂正を裏で求めるときに覚えておく，辞書の語の数．超えたら捨てる(メモリを増やし続けない．1 語におよそ 100 バイト)
+    public static let maximumCachedTypoDictionaryWords = 50_000
     /// 訂正を裏で求めるときに覚えておく，キーの並びごとの訂正の候補の数．超えたら捨てる．
     /// 打っているあいだに前もって求めた候補を，打鍵が止まって見直すときにそのまま使うため
     public static let maximumMemoizedCorrections = 256
@@ -591,6 +600,9 @@ public enum DefaultSettings {
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
     public static let rereadingDelayRange = 0.5...5.0
+    /// 分岐図の候補を並べ替えて出し直してから，番号キーが出し直す前の並びを指すとみなす時間(ミリ秒)．
+    /// 画面が変わったのを見てから押し直すまでには，これより長くかかる(目で見て押すまでの反応の時間は，速い人で 200 ミリ秒ほど)
+    public static let numberKeyReactionMilliseconds = 250
     /// 修飾キー(左右の Alt など)を単独で押したとみなす，押してから離すまでの時間の上限(ミリ秒)．
     /// 押し続けてマウスと組み合わせたときなどに，切り替えのキーとして働かせない．Rust の tsf の solo.rs と同じ値
     public static let soloKeyMilliseconds = 400
@@ -1013,19 +1025,23 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),
     ]
     /// 直した変換の記録(文脈学習．R-33)を変換に使うか
-    public static let contextLearning = false
+    public static let contextLearning = true
+    /// 文脈学習を使うとき，確定した入力の全体を変換エンジンに覚えさせる，読みの長さの下限．短い語は，別の文の同じ読みまで変えるので覚えさせない
+    public static let minimumLearnedPhraseLength = 5
     /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
     public static let maximumCorrectionRecords = 1000
     /// 直した変換の記録に残す，前後の語の長さ(あいだのかなを含む字数．直した語に近い側を残す)
     public static let correctionNeighborLength = 8
     /// 直した語のあとに続くかながこの字数までで入力が終われば，後ろに語が無いとみる(「回答を」「解答には」)
     public static let correctionEdgeKanaLength = 2
-    /// 漢字とかなの書き方の直しを，その語のすべての場面で使うまでの，違う場面の数
+    /// 人名に続く敬称と役職．続いていれば，変換した字が名前でなくても，直した人名を使う(文脈学習)
+    public static let personSuffixes = ["さん", "様", "さま", "氏", "くん", "君", "ちゃん", "先生", "部長", "課長", "係長", "社長", "会長", "主任", "教授"]
+    /// 固有名詞のほかの直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
     /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
     public static let correctionSceneRounds = 6
-    /// 1 語だけの入力の直しを，入力の前にアプリの文字があるときに使うまでの，同じ直しの回数
-    public static let correctionCountWithLeftContext = 2
+    /// 直した語の場面を見るのに使う，入力の前の文字の長さ(末尾からの字数)
+    public static let correctionLeadingLength = 16
     /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い直しは記録しない
     public static let maximumCorrectionTextLength = 40
     /// 直した変換の記録のファイルの大きさの上限．壊れた大きなファイルを読み込まないため

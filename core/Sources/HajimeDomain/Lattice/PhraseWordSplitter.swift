@@ -62,7 +62,7 @@ enum PhraseWordSplitter {
                 startsWithNoun: isFirst && (word.startsWithNoun || cut.startsNoun), startsWithPredicate: isFirst && word.startsWithPredicate,
                 startsWithConjunctiveParticle: isFirst && word.startsWithConjunctiveParticle,
                 endsWithSentenceFinalParticle: isLast && word.endsWithSentenceFinalParticle,
-                isCommonNoun: isFirst && word.isCommonNoun, endsWithSokuon: isLast && word.endsWithSokuon))
+                isCommonNoun: isFirst && word.isCommonNoun, endsWithSokuon: isLast && word.endsWithSokuon, nameKind: isFirst ? word.nameKind : nil))
             textStart = cut.text
             readingStart = cut.reading
         }
