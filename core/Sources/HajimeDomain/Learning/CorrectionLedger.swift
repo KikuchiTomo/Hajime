@@ -78,8 +78,10 @@ public struct CorrectionRecord: Sendable, Equatable {
         guard Self.isStorable(reading), Self.isStorable(rejected), Self.isStorable(chosen), rejected != chosen else { return false }
         guard ending.count <= 1, Self.isStorable(ending, allowsEmpty: true) else { return false }
         for neighbor in [previous, next] {
-            if case .word(let text) = neighbor {
+            switch neighbor {
+            case .word(let text), .weak(let text):
                 guard text.count <= DefaultSettings.correctionNeighborLength, Self.isStorable(text) else { return false }
+            case .edge, .unclear: break
             }
         }
         return chosenCount >= 1 && revertedCount >= 0 && keptCount >= 0 && firstDay >= 0 && lastDay >= firstDay
@@ -239,6 +241,7 @@ extension CorrectionLedger {
         switch neighbor {
         case .edge: ("edge", "")
         case .word(let text): ("word", text)
+        case .weak(let text): ("weak", text)
         case .unclear: ("unclear", "")
         }
     }
@@ -247,6 +250,7 @@ extension CorrectionLedger {
         switch mark {
         case "edge" where text.isEmpty: .edge
         case "word" where !text.isEmpty: .word(text)
+        case "weak" where !text.isEmpty: .weak(text)
         case "unclear" where text.isEmpty: .unclear
         default: nil
         }

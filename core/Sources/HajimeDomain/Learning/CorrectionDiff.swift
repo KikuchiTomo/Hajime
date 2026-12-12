@@ -19,13 +19,14 @@ public enum CorrectionDiff {
     ///   - shown: 最初に見せた文
     ///   - committed: 確定した文
     public static func changes(from shown: [AlignedConversion.Piece], to committed: [AlignedConversion.Piece], reading: String) -> [Change] {
-        // 文節を入れ替えて作った一覧の候補のように，区切りの分からない文は，もう一方の文と前後の同じ部分で切る
-        let (shown, committed) = (splitting(shown, like: committed), splitting(committed, like: shown))
-        guard let result = AlignedConversion(pieces: committed, reading: reading),
-              AlignedConversion(pieces: shown, reading: reading) != nil else { return [] }
+        guard AlignedConversion(pieces: shown, reading: reading) != nil, AlignedConversion(pieces: committed, reading: reading) != nil else { return [] }
         let characters = Array(reading)
         var changes: [Change] = []
-        for (before, after, start) in commonSpans(shown, committed) {
+        // 区切りの分からない所(文節を入れ替えて作った一覧の候補，語の並びの無い文節)は，もう一方と前後の同じ部分で切ってから比べ直す
+        let spans = commonSpans(shown, committed)
+        let refined = spans.flatMap { splitting($0.right, like: $0.left) }
+        guard let result = AlignedConversion(pieces: refined, reading: reading) else { return [] }
+        for (before, after, start) in commonSpans(spans.flatMap({ splitting($0.left, like: $0.right) }), refined) {
             guard before.allSatisfy(\.isNotation), after.allSatisfy(\.isNotation) else { continue }
             let range = start..<(start + before.reduce(0) { $0 + $1.readingCount })
             guard let word = Self.word(reading: Array(characters[range]), rejected: before.map(\.text).joined(), chosen: after.map(\.text).joined()) else { continue }
