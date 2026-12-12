@@ -124,6 +124,18 @@ public enum DefaultSettings {
     public static let listContextRankedSegments = 4
     /// 文節の先頭の語を選び直した候補(LatticeBuilder.headWordAlternatives)の数
     public static let headWordAlternativeCount = 8
+    /// 読みの全体が一致する辞書の語を前に集める(ExactWordPlacement)ときの，移す語の数の上限，並べ替える読みの最短の長さ，長い読みとみなす長さ
+    public static let exactWordLimit = 3
+    public static let exactWordMinimumReading = 3
+    public static let exactWordLongReading = 5
+    /// 前に集める語の値の上限(対数)．エンジンは値がおよそ -17 より低い語を文の組み立てに使わず，候補の後ろに並べるだけなので，その語を集める．
+    /// これより高い語まで値の順に並べると，同じ読みで 3 番目に使う語が 3 番目以内に入る割合が 56% → 49% に下がった(調整用の 1 語 4,000 読み)
+    public static let exactWordRareValue = -17.0
+    /// 動かさない候補の数．打った読みの全体の候補と，文の一部の文節の候補．
+    /// 2026-12-12 の計測(辞書に地名を 17.7 万語足した 2,000 語と，調整用の 1 語 4,000 読み，文節 41,453 個．Zenzai なし)で，
+    /// 足した語が 3 番目以内に入る割合は 24% → 84%．1 語の正解は 3 番目以内から外れた語が 0 で，文節は外れた 2，入った 1
+    public static let exactWordWholeOffsets = ExactWordPlacement.Offsets(long: 1, short: 2, particle: 5)
+    public static let exactWordSegmentOffsets = ExactWordPlacement.Offsets(long: 2, short: 3, particle: 5)
     /// 打ち間違いを直した文節に入れる，打ったままの読みの候補(LatticeBuilder.addingTyped)の数
     public static let typedAlternativeCount = 2
     /// 英単語にした語の文節に入れる，ローマ字として読んだかなの候補(LatticeBuilder.addingRomajiReading)の数

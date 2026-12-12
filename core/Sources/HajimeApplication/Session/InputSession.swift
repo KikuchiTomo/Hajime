@@ -93,6 +93,8 @@ public final class InputSession {
     private var renderedMarkedText: MarkedText?
     /// 入力先に見えている組み立て中の文字(どの経路で出したものも．読みのウィンドウを出すかを決めるのに使う)
     private var displayedText = ""
+    /// 読みの全体が一致する辞書の語を，候補の上のほうに集める規則．nil なら集めない
+    private let exactWords: ExactWordPlacement?
     /// 読みのウィンドウ(R-31)に出している読み．出していなければ nil
     private var shownReading: String?
 
@@ -239,7 +241,9 @@ public final class InputSession {
                 branchStations: Bool = false, groupsBranchSegments: Bool = false,
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
-                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
+                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
+                exactWords: ExactWordPlacement? = .standard) {
+        self.exactWords = exactWords
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
@@ -2077,6 +2081,7 @@ public final class InputSession {
     private var latticeBuilder: LatticeBuilder {
         _ = newComposition()
         var builder = LatticeBuilder(converter: converter, romajiTable: romajiTable.table)
+        builder.exactWords = exactWords
         if settings.current.contextualSegmentCandidates { builder.contextRanker = SegmentContextRanker(converter: converter) }
         builder.scorer = rerankingScorer
         builder.usesPrecomputedScoresOnly = rerankingScorer?.prefersPrecomputedScores ?? false
@@ -2279,6 +2284,7 @@ public final class InputSession {
             // 文節を替えた文は，ほかの文節の崩れた書き方(すね毛スった)も引き継ぐので，崩れた候補を除き直す(BrokenSpellings)
             listed = BrokenSpellings.cleaned(SegmentSubstitution.interleave(listed, with: SegmentSubstitution.sentences(from: lattice, perSegment: DefaultSettings.listSubstitutionsPerSegment)))
         }
+        listed = exactWords?.placed(listed, reading: composition.conversionReading, isWholeInput: true) ?? listed
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
             annotations.append(nil)
