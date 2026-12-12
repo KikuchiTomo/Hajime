@@ -33,6 +33,7 @@
     "candidateReranking",
     "commands",
     "commonEnglishWordPosition",
+    "contextLearning",
     "contextualSegmentCandidates",
     "conversionMacros",
     "correction",

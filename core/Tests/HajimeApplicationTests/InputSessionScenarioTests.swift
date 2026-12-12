@@ -43,6 +43,7 @@ final class Harness {
     private(set) var registrations: [(word: String?, reading: String?)] = []
     private(set) var openedMenus = 0
 
+    /// learnsContext なら，直した変換の記録を変換に使う(SupplementedConverter に記録を渡す)．
     /// wrap は変換器を包むもの(SupplementedConverter を通して確かめるとき)．wrapLexicon は英単語の辞書を包むもの(EnglishTermLexicon)
     init(converter: FakeConverter = FakeConverter(), lexicon: FakeLexicon = FakeLexicon(), settings: Settings = DefaultSettings.settings,
          associations: (any AssociationLookup)? = nil, keyNames: KeyNameStyle = .mac, branchStations: Bool = false,
@@ -51,14 +52,15 @@ final class Harness {
          wrap: ((FakeConverter, FakeSettings) -> any KanaKanjiConverting)? = nil,
          wrapLexicon: ((FakeLexicon, FakeSettings) -> any EnglishLexicon)? = nil, usageDictionary: UsageDictionary? = nil,
          palette: ((FakeSettings) -> PaletteServices)? = nil, calendar: (any CalendarReading)? = nil,
-         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil) {
+         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, learnsContext: Bool = false) {
         self.converter = converter
         self.lexicon = lexicon
         let store = FakeSettings(settings)
         self.settings = store
         let corrections = FakeCorrectionLedgerStore(settings: store)
         self.corrections = corrections
-        self.session = InputSession(converter: wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store,
+        let learning: (any KanaKanjiConverting)? = learnsContext ? SupplementedConverter(converter, settings: store, calendar: FakeCalendar(), corrections: corrections) : nil
+        self.session = InputSession(converter: learning ?? wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store,
                                     associations: associations, keyNames: keyNames, branchStations: branchStations,
                                     // 指定しなければ，先の枝の丸と同じ(macOS はどちらも true)
                                     groupsBranchSegments: groupsBranchSegments ?? branchStations,

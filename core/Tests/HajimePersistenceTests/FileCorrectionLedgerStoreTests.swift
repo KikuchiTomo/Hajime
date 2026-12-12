@@ -16,7 +16,7 @@ struct FileCorrectionLedgerStoreTests {
         return store
     }
 
-    private let sample = CorrectionRecord(source: .reselected, reading: "こうえん", rejected: "公園", chosen: "講演", previous: .clause("明日の"))
+    private let sample = CorrectionRecord(source: .reselected, reading: "こうえん", rejected: "公園", chosen: "講演", previous: .word("明日の"))
 
     @Test("書き出すと本人だけが読み書きできるファイルになり，読み直せる")
     func savesWithPermission() throws {
@@ -51,7 +51,7 @@ struct FileCorrectionLedgerStoreTests {
         let store = FileCorrectionLedgerStore(fileURL: url, settings: settings(.enabled))
         store.update {
             $0.record(sample, day: 1)
-            $0.record(CorrectionRecord(source: .reselected, reading: "きかい", rejected: "機会", chosen: "機械", previous: .sentenceStart), day: 1)
+            $0.record(CorrectionRecord(source: .reselected, reading: "きかい", rejected: "機会", chosen: "機械", previous: .edge), day: 1)
         }
         store.flush()
         store.update { $0.remove { $0.reading == "こうえん" } }

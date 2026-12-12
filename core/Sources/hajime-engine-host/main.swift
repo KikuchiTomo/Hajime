@@ -294,7 +294,7 @@ func run() -> Int32 {
         let engineSession = engine.makeSession()
         return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
                                                              terms: terms, emoji: emoji, lexicon: lexicon, englishTerms: englishTerms,
-                                                             linkedDictionaries: linkedDictionaries),
+                                                             linkedDictionaries: linkedDictionaries, corrections: corrections),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
                             keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
                             palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)

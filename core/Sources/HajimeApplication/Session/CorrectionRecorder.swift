@@ -1,15 +1,19 @@
 import HajimeDomain
 
-/// 確定した分岐図から，利用者が直した文節を直した変換の記録(CorrectionLedger．文脈学習．R-33)に書く．
+/// 確定した文から，利用者が直した語を直した変換の記録(CorrectionLedger．文脈学習．R-33)に書く．
 ///
-/// 書くのは，最初に出た表記(文節の 1 段目)と違う表記を選んで確定した文節だけ．選び直さなかった文節は書かない．
-/// 設定の「学習」が有効でなければ書かない(CorrectionLedgerStoring.update が確かめる)．
-/// 読みと表記はログに出さない
+/// 直した語として書くのは，最初に見せた文と違う表記で確定した所だけ．選び直さなかった所は新しい行にしない
+/// (誤変換に気付かずに確定することがあり，自分で出した表記で学習を強めないため)．すでにある行には，次の印を付ける
+/// - 記録を使って出した表記をそのまま確定した: 最後に使った日を進める(回数は増やさない)
+/// - 記録を使って出した表記を戻した: その場面の行を消し，同じ直しのほかの行に戻された印を付ける
+/// - 退けた表記のまま確定した: 同じ読みの表記を使い分けている印を付ける
+///
+/// 設定の「学習」が有効でなければ書かない(CorrectionLedgerStoring.update が確かめる)．読みと表記はログに出さない
 @MainActor
 final class CorrectionRecorder {
     private let store: any CorrectionLedgerStoring
     private let calendar: any CalendarReading
-    /// 最後の確定で書いた内容．確定の取り消しと，最後の学習の取り消しで戻す
+    /// 最後の確定で変えた行．確定の取り消しと，最後の学習の取り消しで戻す
     private var lastChanges: [CorrectionLedger.Change] = []
 
     init(store: any CorrectionLedgerStoring, calendar: any CalendarReading) {
@@ -22,17 +26,64 @@ final class CorrectionRecorder {
         lastChanges = []
     }
 
-    /// 確定する分岐図の，直した文節を記録する
+    /// 確定した文を最初に見せた文と比べて記録する
     /// - Parameters:
-    ///   - reading: 分岐図の読み全体
+    ///   - shown: 最初に見せた文
+    ///   - committed: 確定した文
+    ///   - reading: 読み全体
+    ///   - usesRecords: 変換に記録を使っているか(設定の「文脈学習」)
+    ///   - hasLeftContext: 入力の前にアプリの文字があったか
     ///   - afterUndo: 確定を取り消したあとの確定し直しか
-    func record(_ lattice: SegmentLattice, reading: String, afterUndo: Bool) {
-        let corrections = Self.corrections(in: lattice, reading: reading, source: afterUndo ? .afterUndo : .reselected)
-        guard !corrections.isEmpty else { return }
+    ///   - range: 確定した読みの範囲．文の先頭の文節だけを確定したときに渡す(残りの文節は，残りを確定したときに記録する)．nil なら全体
+    func record(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], reading: String, usesRecords: Bool, hasLeftContext: Bool,
+                afterUndo: Bool, in range: Range<Int>? = nil) {
+        let changes = CorrectionDiff.changes(from: shown, to: committed, reading: reading)
+            .filter { change in range.map { $0.lowerBound <= change.range.lowerBound && change.range.upperBound <= $0.upperBound } ?? true }
+        let ledger = store.ledger
+        guard !changes.isEmpty || !ledger.isEmpty, let sentence = AlignedConversion(pieces: committed, reading: reading) else { return }
         let day = calendar.now().dayNumber
+        // 一部だけを確定したときは，残りがまだ変わりうるので，使い分けの印は残りを確定したときに付ける
+        var kept = range == nil ? CorrectionIndex(ledger).kept(in: sentence) : []
         store.update { ledger in
-            lastChanges = corrections.compactMap { ledger.record($0, day: day) }
+            for change in changes {
+                let record = CorrectionRecord(change, source: afterUndo ? .afterUndo : .reselected)
+                // 記録を使って出した表記を，元の表記に戻した
+                let opposite = ledger.records.filter { $0.reading == record.reading && $0.rejected == record.chosen && $0.chosen == record.rejected }
+                let applied = usesRecords ? opposite.filter { $0.applies(with: record, hasLeftContext: hasLeftContext) } : []
+                for row in opposite {
+                    var marked = row
+                    marked.revertedCount += 1
+                    apply(ledger.change(row, to: applied.contains(row) ? nil : marked))
+                }
+                kept.removeAll { row in opposite.contains(row) }
+                // 消した行が出していた表記なら，行を消せば元の表記に戻るので，逆の直しは書かない
+                if applied.isEmpty { apply(ledger.record(record, day: day)) }
+            }
+            for row in kept {
+                var marked = row
+                marked.keptCount += 1
+                apply(ledger.change(row, to: marked))
+            }
+            if usesRecords, range == nil {
+                // 使い続けている行を，上限で捨てないようにする
+                for row in ledger.records where row.lastDay < day && row.isUsed(in: sentence, hasLeftContext: hasLeftContext) {
+                    var used = row
+                    used.lastDay = day
+                    apply(ledger.change(row, to: used))
+                }
+            }
         }
+    }
+
+    /// 文の range に，記録を使って出した表記があるか(候補のウィンドウの印に使う)
+    func recalls(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String, hasLeftContext: Bool) -> Bool {
+        let ledger = store.ledger
+        guard !ledger.isEmpty, let sentence = AlignedConversion(pieces: pieces, reading: reading) else { return false }
+        return ledger.records.contains { $0.isUsed(in: sentence, hasLeftContext: hasLeftContext, within: range) }
+    }
+
+    private func apply(_ change: CorrectionLedger.Change?) {
+        if let change { lastChanges.append(change) }
     }
 
     /// 最後の確定で書いた内容を戻す．戻したものがあれば true
@@ -47,37 +98,15 @@ final class CorrectionRecorder {
         return true
     }
 
-    /// 読みに対してその表記を選んだ行を消す(「候補を学習から削除」)．消した行があれば true
+    /// 文節の読みでその表記を選んだ行を消す(「候補を学習から削除」)．消した行があれば true
+    /// - Parameter clause: 選んでいる文節
     @discardableResult
-    func forget(reading: String, chosen: String) -> Bool {
+    func forget(_ clause: AlignedConversion.Piece, reading: String) -> Bool {
+        guard let sentence = AlignedConversion(pieces: [clause], reading: reading) else { return false }
         var removed = 0
         store.update { ledger in
-            removed = ledger.remove { $0.reading == reading && $0.chosen == chosen }
+            removed = ledger.remove { sentence.contains(text: $0.chosen, reading: $0.reading) }
         }
         return removed > 0
-    }
-
-    /// 分岐図の中の，最初に出た表記と違う表記を選んだ文節．
-    /// 日付や記号，絵文字，連想の語，コマンドを選んだ文節は除く(表記の選び直しではないため)
-    static func corrections(in lattice: SegmentLattice, reading: String, source: CorrectionRecord.Source) -> [CorrectionRecord] {
-        var result: [CorrectionRecord] = []
-        for (index, segment) in lattice.segments.enumerated() {
-            guard !segment.isPending, let first = segment.candidates.first else { continue }
-            let selected = segment.selected
-            guard selected.text != first.text, isNotation(selected), isNotation(first) else { continue }
-            let previous: CorrectionRecord.Previous = index == 0 ? .sentenceStart : .clause(lattice.segments[index - 1].selected.text)
-            result.append(CorrectionRecord(source: source, reading: String(reading.dropFirst(segment.readingStart).prefix(segment.readingLength)),
-                                           rejected: first.text, chosen: selected.text, previous: previous))
-        }
-        return result
-    }
-
-    /// 読みの表記のひとつか(その読みをいつ変換しても同じ字になる候補か)
-    private static func isNotation(_ candidate: Candidate) -> Bool {
-        switch candidate.origin {
-        // 打ち間違いを直した読みの候補(.correction)は，別の読みの表記．覚えると，次から打ったとおりの読みに別の読みの字が先に出る
-        case .symbol, .emoji, .association, .command, .correction: false
-        case .engine, .asTyped, .romajiReading, .variant, .sentencePart, .combined, .userDictionary: true
-        }
     }
 }

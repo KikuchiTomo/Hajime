@@ -78,6 +78,8 @@ pub mod settings {
     pub const NUMBER_FORM_KANJI: &str = "漢数字";
     pub const NUMBER_FORM_ROMAN: &str = "ローマ数字";
     pub const LEARNING: &str = "学習";
+    pub const CONTEXT_LEARNING: &str = "文脈学習";
+    pub const CONTEXT_LEARNING_NOTE: &str = "直した変換を，前後の語が同じときに先に表示します";
     pub const ZENZAI_MODEL: &str = "Zenzai モデル";
     /// 併用を選んだときに出す，入力中と変換で使うモデル
     pub const ZENZAI_COMBINED_NOTE: &str = "入力中: 速さを優先 / 変換: 精度を優先";
@@ -1398,6 +1400,7 @@ pub mod sync {
         ("numberFormKanji", "漢数字"),
         ("numberFormRoman", "ローマ数字"),
         ("learning", "学習"),
+        ("contextLearning", "文脈学習"),
         ("zenzaiModel", "Zenzai モデル"),
         ("candidateReranking", "Zenzai で候補を並べ替え"),
         ("jinenModel", "Jinen モデル"),

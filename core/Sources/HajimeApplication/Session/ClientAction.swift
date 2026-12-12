@@ -517,4 +517,6 @@ extension CandidatePanel {
     public static let correctedAnnotation = "修正"
     /// コマンドの候補の添え書き．描く側でアクセントの色のタグにする
     public static let commandAnnotation = "コマンド"
+    /// 直した変換の記録から先頭に出した候補の添え書き(文脈学習．R-33)
+    public static let recalledAnnotation = "前に選択"
 }
