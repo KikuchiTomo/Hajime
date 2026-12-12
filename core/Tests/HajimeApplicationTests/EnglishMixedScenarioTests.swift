@@ -137,12 +137,12 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "donationありがと")
     }
 
-    @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「sche」→ ache)，打ち終えた英単語(schedule)に替える")
+    @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「schedu」→ schesu)，打ち終えた英単語(schedule)に替える")
     func longerWordReplacesEarlierMisspelling() {
-        let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "ache"], suggestions: ["sche": ["ache"]]))
-        harness.type("sche")
-        #expect(harness.marked.text == "ache")
-        harness.type("dule")
+        let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "schesu"], suggestions: ["schedu": ["schesu"]]))
+        harness.type("schedu")
+        #expect(harness.marked.text == "schesu")
+        harness.type("le")
         #expect(harness.marked.text == "schedule")
         harness.press(.enter)
         #expect(harness.committed == "schedule")
@@ -497,13 +497,13 @@ struct EnglishMixedScenarioTests {
         #expect(harness.marked.text == "googleする")
     }
 
-    @Test("R-02: 綴りの誤りとして直した語(「clau」→ clay)のあとが助詞のように読めても(「de」)，打ち終えた英単語(claude)を先にする")
+    @Test("R-02: 綴りの誤りとして直した語(「crusa」→ cruse)のあとが助詞のように読めても(「de」)，打ち終えた英単語(crusade)を先にする")
     func exactWordBeatsMisspellingBeforeParticle() {
-        let harness = Harness(lexicon: FakeLexicon(words: ["claude", "clay"], suggestions: ["clau": ["clay"]]))
-        harness.type("clau")
-        #expect(harness.marked.text == "clay")
+        let harness = Harness(lexicon: FakeLexicon(words: ["crusade", "cruse"], suggestions: ["crusa": ["cruse"]]))
+        harness.type("crusa")
+        #expect(harness.marked.text == "cruse")
         harness.type("de")
-        #expect(harness.marked.text == "claude")
+        #expect(harness.marked.text == "crusade")
     }
 
     /// 大文字と小文字を区別する英単語の辞書(スペルチェッカーと同じ．FakeLexicon は区別しない)
@@ -962,5 +962,83 @@ struct EnglishMixedScenarioTests {
         harness.press(.escape)
         harness.type("A(pthon")
         #expect(!harness.marked.text.contains("python"))
+    }
+
+    // MARK: - 英字の名前の中の記号
+
+    @Test("R-02: 英字にはさまれた「/」は「/」にする．日本語にはさまれたものと，片側だけが英字のものは中黒のまま")
+    func slashBetweenEnglish() {
+        let converter = FakeConverter()
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["python", "rust", "window"]))
+        harness.type("A/B")
+        #expect(harness.marked.text == "A/B")
+        harness.press(.enter)
+        harness.type("python/rust")
+        harness.press(.enter)
+        #expect(harness.committed == "A/Bpython/rust")
+        harness.type("yama/kawa")
+        harness.press(.enter)
+        #expect(harness.committed.hasSuffix("やま・かわ"))
+        harness.type("PC/sumaho")
+        harness.press(.enter)
+        #expect(harness.committed.hasSuffix("PC・すまほ"))
+        // 打ったままに戻すと中黒に戻る
+        harness.type("python/window")
+        harness.settle()
+        #expect(harness.marked.text == "python/window")
+        harness.press(.escape)
+        #expect(harness.marked.text.contains("・"))
+    }
+
+    @Test("R-02: ファイル名とドメインの「.」は句点にせず，前後の語を打ったままの英字にする")
+    func fileNames() {
+        let converter = FakeConverter()
+        converter.scores = ["じそん": -40, "を": -8]
+        converter.words = ["せってい": [.init(text: "設定", readingCount: 4, startsWithNoun: true)],
+                           "ぎじろく": [.init(text: "議事録", readingCount: 4, startsWithNoun: true)]]
+        func commit(_ keys: String) -> String {
+            let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["index"]))
+            harness.type(keys)
+            harness.press(.enter)
+            return harness.committed
+        }
+        #expect(commit("settei.jsonwo") == "settei.jsonを")
+        #expect(commit("README.md") == "README.md")
+        #expect(commit("index.html") == "index.html")
+        #expect(commit(".gitignore") == ".gitignore")
+        #expect(commit("gijiroku.pdf") == "ぎじろく.pdf")
+    }
+
+    @Test("R-02: 文の終わりの「.」は，拡張子と同じ綴りが続いても句点のまま")
+    func periodBeforeSentence() {
+        let converter = FakeConverter()
+        converter.scores = ["ごはん": -9, "はん": -9, "こむぎこ": -9]
+        converter.words = ["おわりです": [.init(text: "終わり", readingCount: 3, startsWithNoun: true), .init(text: "です", readingCount: 2, isFunctionWord: true)]]
+        func commit(_ keys: String) -> String {
+            let harness = Harness(converter: converter)
+            harness.type(keys)
+            harness.press(.enter)
+            return harness.committed
+        }
+        #expect(commit("owaridesu.gohann") == "おわりです。ごはん")
+        #expect(commit("owaridesu.comugiko") == "おわりです。こむぎこ")
+        #expect(commit("owaridesu.jsonwo").hasPrefix("おわりです。"))
+    }
+
+    @Test("R-02: 日本語の語の終わりと助詞が，めったに使わない英単語と同じ綴りになっても日本語のままにする(「北斗らが」の raga)")
+    func rareWordOverJapaneseEnding() {
+        let converter = FakeConverter()
+        converter.scores = ["らが": -15.4, "らがはっくつ": -31.9, "はっくつ": -12.9, "ほくと": -13.2, "ほくとらがはっくつ": -42.4]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["raga"]))
+        harness.type("hokutoragahakkutu")
+        harness.press(.enter)
+        #expect(harness.committed == "ほくとらがはっくつ")
+        // よく使う英単語なら，今までどおり英単語にする
+        let commonLexicon = FakeLexicon(words: ["raga"])
+        commonLexicon.commonWords = ["raga"]
+        let common = Harness(converter: converter, lexicon: commonLexicon)
+        common.type("hokutoragahakkutu")
+        common.press(.enter)
+        #expect(common.committed == "ほくとragaはっくつ")
     }
 }
