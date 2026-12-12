@@ -228,10 +228,17 @@ enum SentenceRanking {
         return feed(key, reading[start..<end])
     }
 
+    /// ひらがなをカタカナにした読み．重みはカタカナの読みで学習してあり，ひらがなのままでは特徴の番号が合わない
+    static func katakana(_ reading: String) -> String {
+        String(String.UnicodeScalarView(reading.unicodeScalars.map { scalar in
+            (0x3041...0x3096).contains(scalar.value) ? Unicode.Scalar(scalar.value + 0x60) ?? scalar : scalar
+        }))
+    }
+
     /// 候補 1 つの特徴の値(denseCount 個)．語の並びが文や読みと合わなければ nil
     static func features(of candidate: SentenceRankingCandidate, reading: String, model: SearchLanguageModel,
                          weights: SentenceRankingWeights) -> [Double]? {
-        let reading = Bytes(reading)
+        let reading = Bytes(katakana(reading))
         let text = Bytes(candidate.text)
         let words = candidate.words
         guard !words.isEmpty, words.first?.range.lowerBound == 0, words.last?.range.upperBound == reading.count,

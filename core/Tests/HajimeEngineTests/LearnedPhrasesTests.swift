@@ -60,6 +60,19 @@ struct LearnedPhrasesTests {
         #expect(left.contains { $0.text == "会議" })
     }
 
+    @Test("同じ表記でも，読みの違う語句は残る(人気の「にんき」と「ひとけ」)")
+    func keepsOtherReadings() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = try makeEngine(directory)
+        try commit("人気", for: "にんき", in: engine)
+        try commit("人気", for: "ひとけ", in: engine)
+        engine.flushLearning()
+        engine.forget(engine.learnedPhrases().filter { $0.reading == "にんき" })
+        let left = engine.learnedPhrases().filter { $0.text == "人気" }
+        #expect(left.map(\.reading) == ["ひとけ"])
+    }
+
     @Test("途中で切れたファイルや，形の違うファイルでは，落ちずに読めたところまで返す")
     func brokenFiles() throws {
         let directory = temporaryDirectory()

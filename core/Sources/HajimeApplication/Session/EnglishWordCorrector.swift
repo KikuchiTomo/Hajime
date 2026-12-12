@@ -176,11 +176,14 @@ final class EnglishWordCorrector {
         }
         // 2. 英単語の終わりが次の日本語の綴りにかかったもの(「react」+「wo」)．綴りの誤りより先に調べる
         //    (「reactwo」の「ctwo」に two を返す綴りの候補で，react を two にしないため)
+        // 3. 長い英単語かその綴りの誤りのあとに日本語を続けたもの(「javascript」+「wo」，「jvascript」+「de」)
+        let long = allowsMisspelling ? longWordBeforeJapanese(tails: tails, rule: rule) : nil
         if let found = wordReadAsRomaji(in: composition, onlyUnreadable: true) {
+            // 見つけた語が長い方の後ろの部分(「jvascript」の「script」)なら，長い方を直す
+            if let long, long.rawStart < found.rawStart, long.rawStart + long.keys.count >= found.rawStart + found.keys.count { return long }
             return found
         }
-        // 3. 長い英単語のあとに日本語を続けたもの(「javascript」+「wo」，「jvascript」+「de」)
-        if allowsMisspelling, let found = longWordBeforeJapanese(tails: tails, rule: rule) { return found }
+        if let long { return long }
         // 4. 綴りの誤り
         return misspelling(startingBefore: nil)
     }

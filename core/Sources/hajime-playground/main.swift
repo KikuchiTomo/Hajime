@@ -42,6 +42,7 @@ import HajimeEngine
 //                                                                S は検証木の点数の差，F は合議の点数の差のしきい値(off は見せない，inf は絞らない)
 //                                                --dump で，絞る前の割れと点数を文ごとに JSON の 1 行で出す(変換をやり直さずにしきい値を調べるため)
 //                                                --middle で，正しく変換できる文を真ん中の文節の前で切って測る(文の途中で手が止まったとき)
+//                                                --interval <ミリ秒> でキーの間隔，--end enter|space|punctuation|leave で確定のしかたを決める
 //   hajime-playground --rereading-flow <ファイル> [--suffix <キー>] [--summary] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                読み直しの操作の流れ(RereadingFlow)．見えている文と確定した文が違う文を数える
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
@@ -115,16 +116,6 @@ MainActor.assumeIsolated {
         }
         return
     }
-    if let file = arguments.value(of: "--replay-segments") {
-        // --evaluate-segments --dump-words の出力から，変換をやり直さずに文節の区切りだけを求め直す
-        do {
-            try SegmentEvaluation.replay(file: file)
-        } catch {
-            print("読めませんでした: \(error)")
-            exit(1)
-        }
-        return
-    }
     do {
         let playground = try PlaygroundEngine(zenzaiPath: arguments.value(of: "--zenzai"),
                                               zenzaiVariant: arguments.value(of: "--zenzai-variant").flatMap(ZenzaiModel.Variant.init(rawValue:)) ?? .small,
@@ -188,7 +179,10 @@ MainActor.assumeIsolated {
                                     dumps: CommandLine.arguments.contains("--dump"), cutsMiddle: CommandLine.arguments.contains("--middle"))
         } else if let file = arguments.value(of: "--rereading-flow") {
             try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.engine, service: playground.typoService,
-                                  terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"))
+                                  terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"),
+                                  interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 0,
+                                  end: arguments.value(of: "--end").flatMap(RereadingFlow.End.init(rawValue:)) ?? .enter,
+                                  rereads: !CommandLine.arguments.contains("--no-rereading"))
         } else if let file = arguments.value(of: "--evaluate-typing") {
             TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                  terms: playground.terms, usesFusion: playground.usesFusion,
@@ -204,6 +198,7 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
             // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab．--rereading で読み直しを使う(止まりは 1 秒より長くする)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
+            // --cpu-time を付けると，キーの処理を CPU の時間で測る(混んでいるマシンで，速くする変更の前後を比べるため．--blocking と合わせて使う)．
             // --no-prepare を付けると，打鍵が止まったあとの処理に使う変換も，その処理の中で待つ．--settle-delay と --correction-delay(秒)で
             // 設定の「ライブ変換で漢字にするまで」「打ち間違いを見直すまで」を変える．--trace-display で，組み立て中の文字を出し直した時刻ときっかけを出す
             let intervals = (arguments.value(of: "--intervals") ?? "40,80,120,180").split(separator: ",").compactMap { Double($0) }
@@ -217,7 +212,8 @@ MainActor.assumeIsolated {
                                        settleDelay: arguments.value(of: "--settle-delay").flatMap(Double.init),
                                        correctionDelay: arguments.value(of: "--correction-delay").flatMap(Double.init),
                                        prepares: !CommandLine.arguments.contains("--no-prepare"),
-                                       rereads: CommandLine.arguments.contains("--rereading"))
+                                       rereads: CommandLine.arguments.contains("--rereading"),
+                                       measuresCPUTime: CommandLine.arguments.contains("--cpu-time"))
         } else if let file = arguments.value(of: "--evaluate-operations") {
             let presentations = (arguments.value(of: "--presentation") ?? CandidatePresentation.allCases.map(\.rawValue).joined(separator: ","))
                 .split(separator: ",").compactMap { CandidatePresentation(rawValue: String($0)) }
@@ -245,6 +241,9 @@ MainActor.assumeIsolated {
                                   resizes: CommandLine.arguments.contains("--resize"), live: CommandLine.arguments.contains("--live"),
                                   settles: CommandLine.arguments.contains("--settle"), dumpsWords: CommandLine.arguments.contains("--dump-words"),
                                   emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+        } else if let file = arguments.value(of: "--replay-segments") {
+            // --evaluate-segments --dump-words の出力から，文の変換をやり直さずに文節の区切りだけを求め直す(Space と同じ区切り方)
+            try SegmentEvaluation.replay(file: file, engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--bench-jinen") {
             Evaluation.benchJinen(cases: try EvaluationCase.load(from: file), engine: playground.engine)
         } else if let file = arguments.value(of: "--bench-scoring") {

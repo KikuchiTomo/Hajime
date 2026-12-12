@@ -697,7 +697,7 @@ enum UIStrings {
         /// 特別なキーとして選べるキー(押して記録しにくいもの)
         static let specialKeyChoices: [KeyStroke.Key] = [
             .escape, .enter, .tab, .space, .backspace, .delete, .up, .down, .left, .right, .home, .end, .pageUp, .pageDown,
-            .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan,
+            .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan, .leftOption, .rightOption, .leftCommand, .rightCommand,
         ]
     }
     enum ModeIndicator {
@@ -1209,7 +1209,7 @@ enum UIStrings {
         static let reading = "読み"
         static let text = "語句"
         static let empty = "学習した内容はありません"
-        static let note = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。削除すると、同じ表記の語句の学習がすべて消えます。"
+        static let note = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。"
 
         static func correction(from rejected: String, to text: String) -> String { "\(rejected) → \(text)" }
         static func count(_ count: Int) -> String { "\(count) 回" }

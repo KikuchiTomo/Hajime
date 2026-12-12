@@ -29,6 +29,10 @@ const NAMES: &[&str] = &[
     "Hankaku/Zenkaku",
     "Henkan",
     "Muhenkan",
+    "LeftAlt",
+    "RightAlt",
+    "LeftCmd",
+    "RightCmd",
 ];
 
 /// 読むときだけ受け付ける別名(KeyStroke.aliases と，画面に出す Windows の名前)
@@ -49,6 +53,10 @@ const ALIASES: &[(&str, &str)] = &[
     ("半角/全角", "Hankaku/Zenkaku"),
     ("変換", "Henkan"),
     ("無変換", "Muhenkan"),
+    ("左alt", "LeftAlt"),
+    ("右alt", "RightAlt"),
+    ("左win", "LeftCmd"),
+    ("右win", "RightCmd"),
 ];
 
 /// 画面に出すキーの名前(core の KeyStroke.label(style: .windows) と同じ)
@@ -67,10 +75,14 @@ const LABELS: &[(&str, &str)] = &[
     ("Hankaku/Zenkaku", "半角/全角"),
     ("Henkan", "変換"),
     ("Muhenkan", "無変換"),
+    ("LeftAlt", "左Alt"),
+    ("RightAlt", "右Alt"),
+    ("LeftCmd", "左Win"),
+    ("RightCmd", "右Win"),
 ];
 
 /// ファンクションキーの番号の範囲(KeyStroke.functionKeys)
-const FUNCTION_KEYS: std::ops::RangeInclusive<u32> = 1..=20;
+const FUNCTION_KEYS: std::ops::RangeInclusive<u32> = 1..=24;
 
 /// 「ctrl alt space」「Ctrl+Alt+Space」のような書き方を「Ctrl Option Space」に整える．読めなければ None
 pub fn canonical(text: &str) -> Option<String> {
@@ -214,7 +226,7 @@ pub fn from_key(
     canonical(&parts.join(" "))
 }
 
-/// キーの欄のメニューで選べる，押して記録しにくいキー(macOS の UIStrings.Keys.specialKeyChoices と同じ並び)
+/// キーの欄のメニューで選べる，押して記録しにくいキー(macOS の UIStrings.Keys.specialKeyChoices と同じ並び．左右の ⌘ は macOS にだけある)
 pub const SPECIAL_KEYS: &[&str] = &[
     "Escape",
     "Enter",
@@ -235,6 +247,8 @@ pub const SPECIAL_KEYS: &[&str] = &[
     "Hankaku/Zenkaku",
     "Henkan",
     "Muhenkan",
+    "LeftAlt",
+    "RightAlt",
 ];
 
 /// キーの欄のメニューで付け外しする修飾キー
@@ -283,7 +297,7 @@ pub fn key_choices(current: &str) -> Vec<KeyChoice> {
     choices
 }
 
-/// ファンクションキーの一覧の項目(F1〜F20)
+/// ファンクションキーの一覧の項目(F1〜F24)
 pub fn function_choices() -> Vec<KeyChoice> {
     FUNCTION_KEYS
         .map(|number| KeyChoice::Key(format!("F{number}")))
@@ -663,7 +677,7 @@ mod tests {
     fn 読めない書き方() {
         assert_eq!(canonical(""), None);
         assert_eq!(canonical("Hyper k"), None);
-        assert_eq!(canonical("F21"), None);
+        assert_eq!(canonical("F25"), None);
         assert_eq!(canonical("ab"), None);
     }
 
@@ -690,6 +704,9 @@ mod tests {
             "Shift Up",
             "Ctrl PageDown",
             "F12",
+            "F24",
+            "LeftAlt",
+            "RightAlt",
             "Ctrl ,",
             "Ctrl +",
         ] {
@@ -751,18 +768,19 @@ mod tests {
             assert_eq!(canonical(&display(key)).as_deref(), Some(*key));
         }
         let functions = function_choices();
-        assert_eq!(functions.len(), 20);
+        assert_eq!(functions.len(), 24);
         assert_eq!(functions[0], KeyChoice::Key("F1".into()));
-        assert_eq!(functions[19], KeyChoice::Key("F20".into()));
+        assert_eq!(functions[23], KeyChoice::Key("F24".into()));
         let labels: Vec<String> = filled
             .iter()
             .map(|choice| choice_label(choice, "Ctrl+K"))
             .collect();
         assert_eq!(labels[0], "Esc");
         assert_eq!(labels[16], "半角/全角");
-        assert_eq!(labels[19], "ファンクションキー…");
+        assert_eq!(labels[19..21], ["左Alt", "右Alt"]);
+        assert_eq!(labels[21], "ファンクションキー…");
         assert_eq!(
-            labels[20..],
+            labels[22..],
             ["Ctrl を外す", "Alt を付ける", "Shift を付ける"]
         );
     }
