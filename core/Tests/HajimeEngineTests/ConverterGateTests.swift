@@ -21,7 +21,11 @@ struct ConverterGateTests {
         func run(_ gate: ConverterGate) {
             while !state.withLock({ stopped }) {
                 _ = gate.infer { _ in
-                    state.withLock { starts += 1 }
+                    // 順番が回らない作りに戻ったとき，テストが終わらなくならないよう，多すぎればやめる
+                    state.withLock {
+                        starts += 1
+                        if starts >= 3000 { stopped = true }
+                    }
                     Thread.sleep(forTimeInterval: 0.002)
                 }
             }

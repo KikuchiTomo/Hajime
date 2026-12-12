@@ -22,7 +22,11 @@ struct UrgentLockTests {
         func run() {
             while !isStopped {
                 lock.acquire()
-                state.withLock { if requested { restarts += 1 } }
+                // 順番が回らない作りに戻ったとき，テストが終わらなくならないよう，取り直しが多すぎればやめる
+                state.withLock {
+                    if requested { restarts += 1 }
+                    if restarts >= 1000 { stopped = true }
+                }
                 while !state.withLock({ requested || stopped }) { Thread.sleep(forTimeInterval: 0.0001) }
                 lock.release()
             }
