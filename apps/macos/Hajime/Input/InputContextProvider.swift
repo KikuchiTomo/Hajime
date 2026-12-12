@@ -12,10 +12,12 @@ final class InputContextProvider {
         self.settings = settings
     }
 
+    /// パスワード欄などで Secure Input が有効か．有効なら変換も学習もせず，入力先の文字列も読まない
+    var isSecureInput: Bool { IsSecureEventInputEnabled() }
+
     /// - Parameter includePrecedingText: 入力位置の前の文字列を読むか．打ち始めのときだけ読む(毎キー問い合わせないため)
     func context(for client: any IMKTextInput, includePrecedingText: Bool) -> InputContext {
-        // パスワード欄などで Secure Input が有効なら，変換も学習もしない．前の文字列も読まない
-        let isSecure = IsSecureEventInputEnabled()
+        let isSecure = isSecureInput
         let application = client.bundleIdentifier()
         return InputContext(
             profile: settings.current.profile(forApplication: application),

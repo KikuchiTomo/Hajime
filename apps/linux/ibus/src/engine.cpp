@@ -720,10 +720,14 @@ void setCursorLocation(IBusEngine *engine, gint x, gint y, gint width, gint heig
     IBUS_ENGINE_CLASS(hajime_engine_parent_class)->set_cursor_location(engine, x, y, width, height);
 }
 
-// パスワードなどの欄では，エンジンは前の文字列を読まず，学習もしない
-void setContentType(IBusEngine *engine, guint purpose, guint) {
+// 文字を伏せて見せる欄の印(IBUS_INPUT_HINT_HIDDEN_TEXT)．IBus 1.5.34 からで，ビルドする IBus のヘッダーには無い．
+// GNOME の Wayland は，PIN の欄の種類を知らせず，この印だけを付ける
+constexpr guint HIDDEN_TEXT_HINT = 1u << 12;
+
+// パスワードなどの欄では，キーをそのままアプリに渡す．前の文字列も読まない
+void setContentType(IBusEngine *engine, guint purpose, guint hints) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
-    self->secure = purpose == IBUS_INPUT_PURPOSE_PASSWORD || purpose == IBUS_INPUT_PURPOSE_PIN;
+    self->secure = purpose == IBUS_INPUT_PURPOSE_PASSWORD || purpose == IBUS_INPUT_PURPOSE_PIN || (hints & HIDDEN_TEXT_HINT) != 0;
 }
 
 // IBus の候補の一覧で候補を押した．エンジンは次の wake で，キーで選んだのと同じに処理する
