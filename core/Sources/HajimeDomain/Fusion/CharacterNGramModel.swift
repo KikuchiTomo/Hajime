@@ -94,10 +94,16 @@ public struct CharacterNGramModel: Sendable {
     /// - Parameter leftContext: 文の前にある文字．並びの履歴にだけ使い，点は数えない(末尾の「次数 − 1」文字まで)．空なら文の始まりとして扱う
     /// - Parameter countsEnd: 文の終わりの点を足すか．打っている途中の文は続きがあるので，足さない
     public func logProbability(of text: String, after leftContext: String = "", countsEnd: Bool = true) -> Float {
+        logProbability(of: text.unicodeScalars, after: leftContext.unicodeScalars.suffix(order - 1), countsEnd: countsEnd)
+    }
+
+    /// 文字の並びで渡す版(探索の中で何度も呼ぶので，文字列を作らずに済ませる)．history は末尾の「次数 − 1」文字までを使う
+    public func logProbability(of text: some Sequence<Unicode.Scalar>, after history: some Collection<Unicode.Scalar>, countsEnd: Bool) -> Float {
         var scalars = Array(repeating: Self.start, count: order - 1)
-        scalars.append(contentsOf: leftContext.unicodeScalars.suffix(order - 1))
+        scalars.reserveCapacity(order * 2 + text.underestimatedCount)
+        scalars.append(contentsOf: history.suffix(order - 1))
         let first = scalars.count
-        scalars.append(contentsOf: text.unicodeScalars)
+        scalars.append(contentsOf: text)
         if countsEnd { scalars.append(Self.end) }
         var total: Float = 0
         data.withUnsafeBytes { bytes in
@@ -169,7 +175,7 @@ public struct CharacterNGramModel: Sendable {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         func mix(_ byte: UInt8) { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
         mix(UInt8(scalars.count))
-        for scalar in scalars { for byte in String(scalar).utf8 { mix(byte) } }
+        for scalar in scalars { UTF8.encode(scalar, into: mix) }
         return hash
     }
 }

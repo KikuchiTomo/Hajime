@@ -134,7 +134,7 @@ uint32_t modifiers(const fcitx::Key &key) {
     return result;
 }
 
-// パスワードなどの欄では，エンジンは前の文字列を読まず，学習もしない
+// パスワードなどの欄か．キーをそのままアプリに渡し，前の文字列も読まない
 bool isSecure(fcitx::InputContext *inputContext) {
     const auto flags = inputContext->capabilityFlags();
     return flags.test(fcitx::CapabilityFlag::Password) || flags.test(fcitx::CapabilityFlag::Sensitive);
