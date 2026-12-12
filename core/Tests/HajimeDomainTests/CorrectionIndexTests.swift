@@ -82,7 +82,7 @@ struct CorrectionIndexTests {
         // 後ろの語が違う．間のかなが違う
         #expect(Self.convert("きかい:機会 を まつ:待つ", with: ledger) == "機会を待つ")
         #expect(Self.convert("きかい:機会 に うごく:動く", with: ledger) == "機会に動く")
-        #expect(Self.convert("きかい:機会", with: ledger) == "機会")
+        #expect(Self.convert("とても きかい:機会 は", with: ledger) == "とても機会は")
         // 別の語の一部には当てない
         #expect(Self.convert("きかいきんとう:機会均等 を うごかす:動かす", with: ledger) == "機会均等を動かす")
     }
@@ -165,6 +165,10 @@ struct CorrectionIndexTests {
         #expect(Self.convert("きのう:昨日 さいとう:斉藤/人 が きた:来た", with: ledger) == "昨日齋藤が来た")
         #expect(Self.convert("さいとう:斎藤/人 が きた:来た", with: ledger) == "齋藤が来た")
         #expect(CorrectionLedger(decoding: ledger.encoded()) == ledger)
+        // 敬称や役職が続けば，名前でない字が出ていても使う．敬称と同じ読みの別の字(産)には使わない
+        #expect(Self.convert("さいとう:サイトウ さん が きた:来た", with: ledger) == "齋藤さんが来た")
+        #expect(Self.convert("さいとう:再投 ぶちょう:部長 が", with: ledger) == "齋藤部長が")
+        #expect(Self.convert("さいとう:再投 さん:産 が", with: ledger) == "再投産が")
         var row = ledger.records[0]
         row.revertedCount = 1
         ledger.change(ledger.records[0], to: row)
@@ -201,7 +205,7 @@ struct CorrectionIndexTests {
         #expect(Self.convert("かいとう:解答 を", with: typed, leading: "前の質問の") == "回答を")
         #expect(Self.convert("しつもん:質問 の かいとう:解答 を", with: typed) == "質問の回答を")
         #expect(Self.convert("かいとう:解答 を", with: typed, leading: "試験の") == "解答を")
-        #expect(Self.convert("かいとう:解答 を", with: typed) == "解答を")
+        #expect(Self.convert("その かいとう:解答 を", with: typed) == "その解答を")
         #expect(ledger(typedBefore: "").records.map(\.previous) == [.edge])
     }
 

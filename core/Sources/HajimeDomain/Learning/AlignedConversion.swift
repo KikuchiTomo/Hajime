@@ -104,8 +104,11 @@ public struct AlignedConversion: Sendable {
         return text
     }
 
-    /// 読みの range が 1 つの種類の固有名詞なら，その種類
+    /// 読みの range が 1 つの種類の固有名詞なら，その種類．敬称か役職が続く所(「ケンジさん」「おの部長」)は，
+    /// 地名(「福島部長」は地名でも人名でもありうる)も含めて人名とみる
     func nameKind(in range: Range<Int>) -> NameKind? {
+        let following = text(from: range.upperBound)
+        if DefaultSettings.personSuffixes.contains(where: following.hasPrefix) { return .person }
         let covered = atoms.filter { $0.readingStart >= range.lowerBound && $0.readingEnd <= range.upperBound }
         guard let kind = covered.first?.nameKind, covered.allSatisfy({ $0.nameKind == kind }) else { return nil }
         return kind
