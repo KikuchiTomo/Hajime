@@ -23,6 +23,7 @@ pub mod themes;
 pub mod ui;
 pub mod update;
 pub mod usage;
+pub mod vocabulary;
 pub mod wizard;
 
 #[cfg(any(windows, target_os = "linux"))]

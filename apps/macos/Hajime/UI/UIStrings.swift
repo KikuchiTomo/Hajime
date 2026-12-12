@@ -336,6 +336,42 @@ enum UIStrings {
         }
     }
 
+    /// 追加の語彙(利用者が選んだファイルから入れる大きい辞書)
+    enum ExtraVocabulary {
+        static let title = "追加の語彙"
+        static let installing = "ファイルを確認しています…"
+        static let add = "ファイルから追加…"
+        static let remove = "追加の語彙を削除"
+        static let note = "地名、人名、作品名、会社名などの語を大幅に増やします。増えた語は、変換の候補に表示されます。配布しているファイル(hajime-dictionary-…-large.tar.gz)を選んでください。この操作では通信しません"
+
+        static let notInstalled = "追加していません"
+        static let inUse = "使用中"
+        static let startsNextTime = "追加しました。次に Hajime IME が起動したときから使います"
+        static let endsNextTime = "次に Hajime IME が起動したときに削除します"
+        static let rejected = "追加した語彙を確認できなかったため、付属の辞書を使っています。追加し直してください"
+        static let notVocabulary = "このファイルは使えません。このバージョンの Hajime IME に対応する追加の語彙のファイルか確認してください"
+        static let unreadable = "ファイルを読み込めません"
+        static let writeFailed = "追加できませんでした。ディスクの空き容量を確認してください"
+
+        static func label(for state: ExtraVocabularyStatus.State) -> String {
+            switch state {
+            case .notInstalled: notInstalled
+            case .inUse: inUse
+            case .startsNextTime: startsNextTime
+            case .endsNextTime: endsNextTime
+            case .rejected: rejected
+            }
+        }
+
+        static func message(for failure: SettingsFileFailure) -> String {
+            switch failure {
+            case .notVocabulary: notVocabulary
+            case .writeFailed: writeFailed
+            default: unreadable
+            }
+        }
+    }
+
     /// リンクしたファイル(利用者が管理する辞書のファイルを読み取り専用で参照する．R-32)
     enum LinkedDictionaries {
         static let title = "リンクしたファイル"

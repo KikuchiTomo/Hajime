@@ -51,13 +51,16 @@ final class UnavailableEnglishLexicon: EnglishLexicon {
 @MainActor
 func loadStartupResources()
     -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
-        languageModel: CharacterNGramModel?) {
+        languageModel: CharacterNGramModel?, extraVocabulary: ExtraVocabulary) {
     let models = HostPaths.installation.appendingPathComponent("Zenzai", isDirectory: true)
     let jinen = HostPaths.installation.appendingPathComponent("Jinen", isDirectory: true)
     // 前回確かめて合ったファイルが変わっていなければ，ハッシュを求め直さない(ADR 0017)．記録はこの PC の本人だけの場所に置く．
     // エンジンはアプリのバージョンを持たないので，実行ファイル自身を見分ける値を使う(入れ直せば変わる)．読めなければ記録を使わない
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
     let version = StartupResources.executableIdentity(at: executable)
+    // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
+    let vocabulary = ExtraVocabularyStore(root: HostPaths.local.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true))
+    vocabulary.discardUnused()
     let resources = StartupResources.verified(
         zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
@@ -66,11 +69,13 @@ func loadStartupResources()
         dictionary: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
         languageModel: HostPaths.installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
             .appendingPathComponent(LanguageModelFile.fileName),
+        extraVocabulary: vocabulary,
         records: version.map { _ in FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName)) },
         appVersion: version ?? "")
     return (accepted(resources.zenzai, name: "Zenzai(small)"), accepted(resources.fastZenzai, name: "Zenzai(xsmall)"),
             accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
-            accepted(resources.dictionary, name: "同梱の辞書"), accepted(resources.languageModel, name: "言語モデルの表"))
+            accepted(resources.dictionary, name: "同梱の辞書"), accepted(resources.languageModel, name: "言語モデルの表"),
+            ExtraVocabulary(store: vocabulary, outcome: resources.extraVocabulary, resolve: { LocalFilePath.url($0) }))
 }
 
 /// 確かめた結果を使うものにする．合わなければ理由を書いて使わない(中身は書かない．ファイルの種類と理由だけ)
@@ -362,7 +367,8 @@ func run() -> Int32 {
         // 打っているあいだの変換は裏で求め，キーへの応答では待たない(届いた変換は DLL の次の wake で渡す)
         defersConversion: true,
         clientDisplay: clientDisplay,
-        linkedDictionaries: linkedDictionaries
+        linkedDictionaries: linkedDictionaries,
+        extraVocabulary: resources.extraVocabulary
     )
     settings.observe { [weak engine] in
         engine?.apply($0)

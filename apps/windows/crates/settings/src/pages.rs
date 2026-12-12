@@ -503,6 +503,10 @@ pub enum Action {
     ReloadLinkedDictionaries,
     /// リンクを外す(一覧の番号．ファイルは削除しない)
     RemoveLinkedDictionary(usize),
+    /// 追加の語彙のファイルを選んで入れる
+    AddExtraVocabulary,
+    /// 追加の語彙を消す(次にエンジンが起動したとき)
+    RemoveExtraVocabulary,
 }
 
 impl Action {
@@ -2436,6 +2440,7 @@ fn dictionary() -> Vec<Section> {
             footer: Some(dictionaries::NOTE),
             footer_variants: &[],
         },
+        extra_vocabulary(),
         // リンクしたファイル(R-32)．ファイルごとのカードは上限の数だけ並べる(with_linked_dictionary_rows)
         linked_section(0),
         Section {
@@ -2499,6 +2504,59 @@ fn dictionary() -> Vec<Section> {
             footer_variants: &[],
         },
     ]
+}
+
+/// 追加の語彙(macOS の ExtraVocabularyView)．インポートした辞書の一覧の下に，今の状態と，入れる・消すボタンを出す．
+/// 追加の語彙の要求を知らない前のバージョンのエンジンにつないだときは出さない
+fn extra_vocabulary() -> Section {
+    use crate::strings::vocabulary as text;
+    use crate::vocabulary::{
+        STATE, STATES, STATE_ENDS_NEXT_TIME, STATE_INSTALLING, STATE_IN_USE, STATE_NOT_INSTALLED,
+        STATE_REJECTED, STATE_STARTS_NEXT_TIME,
+    };
+    use Condition::*;
+    const IMPORTED: Condition = Is(DICTIONARY_TAB, DICTIONARY_TAB_IMPORTED);
+    // 状態ごとの条件は，定数の並びとして持つ(Condition::All は 'static の並びを取る)
+    const SHOWN: &[&[Condition]] = &[
+        &[IMPORTED, Is(STATE, STATE_NOT_INSTALLED)],
+        &[IMPORTED, Is(STATE, STATE_IN_USE)],
+        &[IMPORTED, Is(STATE, STATE_STARTS_NEXT_TIME)],
+        &[IMPORTED, Is(STATE, STATE_ENDS_NEXT_TIME)],
+        &[IMPORTED, Is(STATE, STATE_REJECTED)],
+        &[IMPORTED, Is(STATE, STATE_INSTALLING)],
+    ];
+    const ADD: &[Condition] = &[
+        IMPORTED,
+        Any(&[
+            Is(STATE, STATE_NOT_INSTALLED),
+            Is(STATE, STATE_ENDS_NEXT_TIME),
+            Is(STATE, STATE_REJECTED),
+        ]),
+    ];
+    const REMOVE: &[Condition] = &[
+        IMPORTED,
+        Any(&[
+            Is(STATE, STATE_IN_USE),
+            Is(STATE, STATE_STARTS_NEXT_TIME),
+            Is(STATE, STATE_REJECTED),
+        ]),
+    ];
+    Section {
+        title: Some(text::TITLE),
+        rows: STATES
+            .iter()
+            .zip(SHOWN)
+            .map(|((_, label), shown)| {
+                Row::new(label, "", Control::Placeholder).visible_when(All(shown))
+            })
+            .chain([
+                Row::action(text::ADD, Action::AddExtraVocabulary).visible_when(All(ADD)),
+                Row::action(text::REMOVE, Action::RemoveExtraVocabulary).visible_when(All(REMOVE)),
+            ])
+            .collect(),
+        footer: Some(text::NOTE),
+        footer_variants: &[],
+    }
 }
 
 /// 専門用語の辞書の分野ごとの設定の項目(strings::terms::FIELD_NAMES と同じ並び)

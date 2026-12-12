@@ -771,7 +771,41 @@
         "tooMany",
         "unknownDictionary",
         "writeFailed",
+        "notVocabulary",
         "busy"
+      ]
+    },
+    {
+      "name": "ExtraVocabularyState",
+      "kind": "enum",
+      "cases": [
+        "notInstalled",
+        "inUse",
+        "startsNextTime",
+        "endsNextTime",
+        "rejected"
+      ]
+    },
+    {
+      "name": "ExtraVocabularyInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "state",
+          "type": "ExtraVocabularyState"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "fileName",
+          "type": "string"
+        },
+        {
+          "name": "wordCount",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -1241,6 +1275,21 @@
         },
         {
           "name": "reloadLinkedDictionaries"
+        },
+        {
+          "name": "readExtraVocabulary"
+        },
+        {
+          "name": "installExtraVocabulary",
+          "fields": [
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "removeExtraVocabulary"
         },
         {
           "name": "importDictionary",
@@ -1721,6 +1770,15 @@
             {
               "name": "reason",
               "type": "LinkedDictionaryEditFailure"
+            }
+          ]
+        },
+        {
+          "name": "extraVocabulary",
+          "fields": [
+            {
+              "name": "info",
+              "type": "ExtraVocabularyInfo"
             }
           ]
         },

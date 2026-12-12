@@ -294,6 +294,9 @@ pub struct App {
     pub(super) linked_values: crate::store::Fields,
     /// リンクしたファイルの頼みの結果の受け箱(応答は別のスレッドで待ち，届いたら WM_LINKED_DICTIONARIES を送る)
     pub(super) linked_reply: super::actions::LinkedInbox,
+    /// 追加の語彙の様子と，入れる頼みの結果の受け箱(届いたら WM_EXTRA_VOCABULARY を送る)
+    pub(super) vocabulary: crate::vocabulary::Activity,
+    pub(super) vocabulary_reply: super::actions::VocabularyInbox,
     /// リンクしたファイルの頼みの応答を待っているあいだにウィンドウが前面に来て，設定の読み直しを後に回した
     pub(super) reload_deferred: bool,
     /// 画面の中だけの値(「page.」の道筋．ユーザー辞書のページで出している一覧など)
@@ -431,6 +434,8 @@ pub fn open(
         linked_activity: crate::linked::Activity::default(),
         linked_values: crate::store::Fields::new(),
         linked_reply: super::actions::LinkedInbox::default(),
+        vocabulary: crate::vocabulary::Activity::default(),
+        vocabulary_reply: super::actions::VocabularyInbox::default(),
         reload_deferred: false,
         view_values: crate::store::Fields::new(),
         editor: None,
@@ -762,7 +767,10 @@ impl App {
         // リンクしたファイルの頼みの応答を待っているあいだは読み直さない．エンジンは要求を順に受けるので，
         // ここで読むとファイルを読み終えるまで画面が止まる．応答が届いたら読み直す(finish_linked)．
         // つながっていないときは待たずにつなぎ直す
-        if self.model.is_some() && self.linked_activity == crate::linked::Activity::Reading {
+        if self.model.is_some()
+            && (self.linked_activity == crate::linked::Activity::Reading
+                || self.vocabulary == crate::vocabulary::Activity::Installing)
+        {
             self.reload_deferred = true;
             return;
         }
@@ -966,6 +974,7 @@ impl App {
             let entries = crate::themes::entries(model.value(crate::themes::THEMES));
             let mut extra = self.sync_values.clone();
             extra.extend(self.linked_values.clone());
+            extra.extend(crate::vocabulary::values(self.vocabulary));
             extra.extend(self.view_values.clone());
             if let Some(editor) = &self.editor {
                 extra.extend(crate::themes::draft_values(&editor.draft));
@@ -4559,6 +4568,11 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
         }
         super::actions::WM_LINKED_DICTIONARIES => {
             let after = with_app(App::finish_linked).flatten();
+            super::actions::run_after(window, after);
+            Some(LRESULT(0))
+        }
+        super::actions::WM_EXTRA_VOCABULARY => {
+            let after = with_app(App::finish_vocabulary).flatten();
             super::actions::run_after(window, after);
             Some(LRESULT(0))
         }
