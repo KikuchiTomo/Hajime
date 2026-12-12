@@ -774,7 +774,15 @@ public final class InputSession {
     /// 入力中の候補のウィンドウの予測．入力メソッドは次のキーに譲りながら 1 つずつ動かし，返した表示を出す．次のキーが来たら残りはやめる．
     /// 求めるあいだに状態が変わっていたら(次のキーで変換を変えたなど)何もせず空を返す
     public func followUps(context: InputContext) -> [@MainActor () -> [ClientAction]] {
-        followUpSteps(context: context).map { step in { [self] in withReading { step() } } }
+        followUpSteps(context: context).map { step in
+            { [self] in
+                // 候補を出したあとの続きは，候補を見ている利用者の次のキーを待たせないよう，キーの処理と同じに扱う
+                let isUrgent = phase != .composing
+                if isUrgent { converter.setUrgent(true) }
+                defer { if isUrgent { converter.setUrgent(false) } }
+                return withReading { step() }
+            }
+        }
     }
 
     private func followUpSteps(context: InputContext) -> [@MainActor () -> [ClientAction]] {
