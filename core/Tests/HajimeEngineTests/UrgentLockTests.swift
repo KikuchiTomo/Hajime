@@ -21,10 +21,10 @@ struct UrgentLockTests {
 
         func run() {
             while !isStopped {
-                lock.lockPatiently()
+                lock.acquire()
                 state.withLock { if requested { restarts += 1 } }
                 while !state.withLock({ requested || stopped }) { Thread.sleep(forTimeInterval: 0.0001) }
-                lock.unlock()
+                lock.release()
             }
         }
     }
@@ -43,9 +43,11 @@ struct UrgentLockTests {
         let restarts = await onThread {
             var restarts = 0
             for _ in 0..<300 {
-                background.lock.lockUrgently { background.request() }
+                background.lock.beginUrgent()
+                background.lock.acquire { background.request() }
                 restarts += background.withdraw()
-                background.lock.unlock()
+                background.lock.release()
+                background.lock.endUrgent()
                 Thread.sleep(forTimeInterval: 0.0005)
             }
             background.stop()
@@ -59,20 +61,20 @@ struct UrgentLockTests {
         let lock = UrgentLock()
         let entered = DispatchSemaphore(value: 0)
         let (during, after) = await onThread {
-            lock.setHeld(true)
+            lock.beginUrgent()
             Thread.detachNewThread {
-                lock.lockPatiently()
+                lock.acquire()
                 entered.signal()
-                lock.unlock()
+                lock.release()
             }
             for _ in 0..<20 {
-                lock.lockUrgently {}
-                lock.lockUrgently {}
-                lock.unlock()
-                lock.unlock()
+                lock.acquire()
+                lock.acquire()
+                lock.release()
+                lock.release()
             }
             let during = entered.wait(timeout: .now() + 0.2)
-            lock.setHeld(false)
+            lock.endUrgent()
             return (during, entered.wait(timeout: .now() + 30))
         }
         #expect(during == .timedOut)

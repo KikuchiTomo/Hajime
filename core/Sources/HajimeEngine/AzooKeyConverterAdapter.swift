@@ -1995,8 +1995,6 @@ final class ConverterGate: @unchecked Sendable {
 
     /// 裏で動いている Zenzai の推論を途中でやめさせる印
     private let interruption = InferenceInterruption()
-    /// キーの処理の中か(メインスレッドだけが読み書きする)
-    private var isUrgent = false
 
     init(_ converter: KanaKanjiConverter) {
         self.converter = converter
@@ -2006,34 +2004,28 @@ final class ConverterGate: @unchecked Sendable {
     /// キーの処理を始めた・終えた．処理の中では，裏の推論の終わりを待たず，途中でやめさせて変換器を使う．
     /// やめた推論は，キーの処理が終わってから求め直す(処理のあいだに取り直すと，キーの側に順番が回らなくなる)
     func setUrgent(_ urgent: Bool) {
-        isUrgent = urgent
-        lock.setHeld(urgent)
+        if urgent { lock.beginUrgent() } else { lock.endUrgent() }
     }
 
     /// キーの処理の中で，裏の計算が終わるのを待つ．待つあいだだけ，裏が変換器を使えるようにする
     func waitForBackground(_ body: () -> Void) {
-        if isUrgent { lock.setHeld(false) }
+        let isUrgent = lock.isUrgent
+        if isUrgent { lock.endUrgent() }
         body()
-        if isUrgent { lock.setHeld(true) }
+        if isUrgent { lock.beginUrgent() }
     }
 
     func use<T>(_ body: (KanaKanjiConverter) throws -> T) rethrows -> T {
-        if Thread.isMainThread {
-            // 裏の計算をやめさせるのはキーの処理の中だけ．どちらでも，裏の計算に先を越されない
-            let interrupts = isUrgent
-            lock.lockUrgently { if interrupts { interruption.request() } }
-            if interrupts { interruption.reset() }
-        } else {
-            lock.lockPatiently()
-        }
-        defer { lock.unlock() }
+        // 裏の計算をやめさせるのはキーの処理の中だけ
+        if lock.acquire(whenBusy: interruption.request) { interruption.reset() }
+        defer { lock.release() }
         return try body(converter)
     }
 
     /// 裏での Zenzai を使う変換と採点．途中でやめさせられたら，cleanUp で状態を捨てて nil を返す
     func infer<T>(_ body: (KanaKanjiConverter) -> T, cleanUp: (KanaKanjiConverter) -> Void = { _ in }) -> T? {
-        if Thread.isMainThread { lock.lockUrgently {} } else { lock.lockPatiently() }
-        defer { lock.unlock() }
+        lock.acquire()
+        defer { lock.release() }
         interruption.begin()
         let value = body(converter)
         guard interruption.wasInterrupted else { return value }
