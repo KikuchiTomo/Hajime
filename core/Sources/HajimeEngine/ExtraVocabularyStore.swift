@@ -110,7 +110,7 @@ public enum ArchiveTool {
         try run(["-xzf", nativePath(archive), "-C", nativePath(directory)])
     }
 
-    /// OS のコマンドに渡すパス．Windows では区切りを \\ にした形になる
+    /// OS のコマンドに渡すパス．Windows では，区切りがバックスラッシュの形になる
     static func nativePath(_ url: URL) -> String {
         url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
     }

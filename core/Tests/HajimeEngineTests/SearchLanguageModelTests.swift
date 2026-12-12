@@ -20,8 +20,9 @@ struct SearchLanguageModelTests {
         for interval: UInt32 in [1, 4, 256] {
             let table = try FingerprintTable(data: Writer.data(kind: 3, values: values, fingerprintBits: 24, interval: interval))
             for (index, word) in words.enumerated() {
-                let found = try #require(table.value(for: Writer.key(word)))
-                #expect(abs(found + Double(index % 100) * 0.1) <= step / 2 + 0.0001)
+                let found: Double = try #require(table.value(for: Writer.key(word)))
+                // abs は，macOS のコンパイラーがどれを使うかを決められない
+                #expect((found + Double(index % 100) * 0.1).magnitude <= step / 2 + 0.0001)
             }
             #expect((0..<300).allSatisfy { table.value(for: Writer.key("無い\($0)")) == nil })
         }

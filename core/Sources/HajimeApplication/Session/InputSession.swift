@@ -96,6 +96,10 @@ public final class InputSession {
     /// 読みのウィンドウ(R-31)に出している読み．出していなければ nil
     private var shownReading: String?
 
+    /// 打鍵が止まったあとの読み直し(複数の変換器の結果を比べ，変換が分かれた所に別の候補を示す)の状態
+    private var rereading = RereadingState()
+    /// 読み直しのチップ(別の候補のウィンドウ)を今出しているか．出しているあいだだけ，Tab とマウスで表記を入れ替える
+    public private(set) var showsRereadingChip = false
     private struct ResizePreviewKey: Hashable {
         var reading: String
         var start: Int
@@ -173,6 +177,9 @@ public final class InputSession {
     /// 開き括弧を打ったときに置いた，まだ確定していない閉じ括弧(R-28)．内側の括弧のものが先頭．
     /// 読みには入れず，組み立て中の文字の入力位置の右に見せ，確定するときに後ろへ付ける
     private var pendingClosers = ""
+    /// 入力位置の前にある文字列の終わり(打ち始めに受け取ったものに，そのあと確定した文字を足したもの)．
+    /// 確定する文字とのあいだに空白を入れるか(AlphanumericSpacing)を決めるのに使う
+    private var textBeforeCommit = ""
     /// 確定しても閉じ括弧を置いたままにするか(確定してから打ち続けるとき・句読点までの確定・予測の確定)
     private var keepsClosers = false
 
@@ -376,6 +383,7 @@ public final class InputSession {
         }
         showsCorrectionNote = false
         profile = context.profile
+        if !isComposing { textBeforeCommit = context.precedingText ?? "" }
         latticeUntouched = false
         // 変換したあとに次のキーが来たら，あとから届く訂正では変換を直さない(選んだ候補などを変えない)
         lateCorrection = nil
@@ -396,6 +404,9 @@ public final class InputSession {
         typedBeforeEnglishWord = nil
         // 入力文字なしで出した案内(学習の取り消し)は，次のキーで消す
         if hidesNote { result.actions.insert(.hideCandidates, at: 0) }
+        // 空白を足す所(spaced)を通らずに確定した文字も，次に確定する文字の前にあるものとして覚える
+        let lastCommitted = result.actions.compactMap { if case .commit(let text) = $0 { text } else { nil } }.last
+        if let lastCommitted, !textBeforeCommit.hasSuffix(lastCommitted) { didInsert(lastCommitted) }
         // ターミナルの行には，どの経路で確定した文字もアプリに渡ったキーも，ここで 1 か所で数える
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
         result.actions = withReading { result.actions }
@@ -840,6 +851,143 @@ public final class InputSession {
             refreshRevealedPredictions()
             return render(context: context)
         }
+    }
+
+    // MARK: - 読み直し
+
+    /// 読み直しの 1 歩の結果(advanceRereading)
+    public enum RereadingProgress {
+        /// 裏で求めている変換を待っている．少し待って呼び直す
+        case waiting
+        /// まだ続きがある．次のキーに譲ってから呼び直す
+        case advanced
+        /// 終えた．示すものがあれば，出し直す操作が入る
+        case finished([ClientAction])
+    }
+
+    /// 打鍵が止まり，打ち間違いの見直しも済んで，読み直しを待っているか．待っていれば，最後のキーから設定の時間(rereadingDelay)たったときに
+    /// advanceRereading を呼ぶ
+    public var awaitsRereading: Bool {
+        isSettled && canReread && !rereading.isFinished(composition.conversionReading) && !awaitsReview
+    }
+
+    /// 見えている文が，読み全体を変換した文そのものか(読みのまま見せている・予測や英単語の補正を見せている・打ち間違いを直したときは比べない)
+    private var canReread: Bool {
+        let current = settings.current
+        return current.rereading && phase == .composing && palette == nil && !composition.isEmpty && composition.isSettled
+            && composition.conversionReading.count <= DefaultSettings.rereadingMaximumReadingLength
+            && current.liveConverts(readingLength: liveReadingLength) && !holdsLiveConversionForCode
+            && heldReading != composition && acceptedPrediction?.composition != composition && reconverting == nil
+            && corrector.active == nil && !correctionPending && forcedBoundaries.isEmpty
+            && !readingCorrector.isApplied && readingCorrector.suggestion == nil
+            && !(profile == .terminal && terminal.state.region == .lineStart)
+    }
+
+    /// 読み直しを 1 歩進める: ほかの変換器の結果を裏で求める → 文節ごとに比べる → 割れた文節を 1 つずつ採点する → 示す．
+    /// 次のキーが来たら呼ばない(途中の結果は捨てる)
+    public func advanceRereading(context: InputContext) -> RereadingProgress {
+        guard awaitsRereading else { return .finished([]) }
+        let reading = composition.conversionReading
+        let judge = RereadingJudge(converter: converter, scorer: rerankingScorer, fuser: activeFusing)
+        guard let running = rereading.running, running.reading == reading else {
+            rereading.run(reading, stage: .waiting)
+            return .advanced
+        }
+        switch running.stage {
+        case .waiting:
+            guard converter.prepareSegmentationWords(for: reading) else { return .waiting }
+            let votes = [judge.fusionVote(for: reading), judge.classicVote(for: reading)].compactMap { $0 }
+            guard let clauses = judge.clauses(of: reading) else {
+                rereading.finishWithoutTags(reading)
+                return .finished([])
+            }
+            rereading.run(reading, stage: .scoring(clauses: clauses, marks: ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks,
+                                                   next: 0, scored: 0))
+            return .advanced
+        case .scoring(let clauses, var marks, let next, let scored):
+            // 採点が遅い環境では求めない(古典的な変換だけが出した候補は示さなくなる)
+            let canScore = scored < DefaultSettings.rereadingScoringLimit && rerankingScorer?.prefersPrecomputedScores == false
+            if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains { $0.readers.contains(.classic) } }) {
+                marks[target] = judge.scored([marks[target]], clauses: clauses, reading: reading, limit: 1)[0]
+                rereading.run(reading, stage: .scoring(clauses: clauses, marks: marks, next: target + 1, scored: scored + 1))
+                return .advanced
+            }
+            rereading.finish(reading, clauses: clauses, marks: ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: .standard))
+            guard !rereading.tags.isEmpty else { return .finished([]) }
+            return .finished(withReading { rerender(context: context) })
+        }
+    }
+
+    /// 読み直しが時間内に終わらなかった．今の読みでは示さない
+    public func skipRereading() {
+        rereading.finishWithoutTags(composition.conversionReading)
+    }
+
+    /// 読み直しのチップを閉じる(出してから rereadingChipLifetime たったとき)．割れの下線は残す
+    public func closeRereadingChip(context: InputContext) -> [ClientAction] {
+        guard showsRereadingChip, phase == .composing else { return [] }
+        return withReading {
+            rereading.hideChip()
+            return rerender(context: context)
+        }
+    }
+
+    /// 割れの表記を替えたか片付けたあとの表示．文はすべて変換して見せている形のままにする
+    private func renderRereading(context: InputContext) -> [ClientAction] {
+        isSettled = true
+        return render(context: context)
+    }
+
+    private func applyingReplacements(to candidate: Candidate, reading: String) -> Candidate {
+        guard !rereading.replacements.isEmpty, !readingCorrector.isApplied else { return candidate }
+        let applied = rereading.applied(to: candidate, reading: reading)
+        guard applied.text != candidate.text else { return candidate }
+        // 字を替えた文は，エンジンが出した候補ではない(そのまま学習に渡すと，見えている文と違う語を学ぶ)
+        var result = applied
+        result.origin = .combined
+        result.learnedParts = []
+        return result
+    }
+
+    /// 割れのチップの中身と，注目している割れを強調した組み立て中の文字．出すものが無ければ nil
+    private func rereadingChip() -> (marked: MarkedText, panel: CandidatePanel)? {
+        guard isSettled, !rereading.hidesChip, let tag = rereading.focused, let live = liveCandidate(),
+              let parts = rereading.segments(reading: composition.conversionReading,
+                                             shown: applyingReplacements(to: live, reading: composition.conversionReading).text, focuses: true) else { return nil }
+        let panel = PanelBuilder.rereadingPanel(tag, anchor: parts.anchor, index: rereading.focus, total: rereading.tags.count,
+                                                acceptKey: settings.current.showsKeyHints ? keyLabel(.acceptSuggestion, in: .composing) : nil,
+                                                nextKey: settings.current.showsKeyHints ? keyLabel(.nextUncertainSegment, in: .composing) : nil)
+        return (MarkedText(parts.segments), panel)
+    }
+
+    /// Space で出す分岐図に，読み直しの結果を入れる．割れた文節の 2 番目に別の表記を入れて迷う文節にし，入れ替えた表記は選んだ形にする
+    private func addingRereading(to lattice: SegmentLattice, builder: LatticeBuilder, focus: InitialFocus) -> SegmentLattice {
+        let reading = composition.conversionReading
+        guard !readingCorrector.isApplied, !rereading.tags.isEmpty || !rereading.replacements.isEmpty else { return lattice }
+        var result = lattice
+        if rereading.finishedReading == reading {
+            for tag in rereading.tags {
+                result = builder.addingAlternatives(result, start: tag.clause.start, length: tag.clause.count, texts: Array(tag.texts.dropFirst()),
+                                                    chosen: tag.choice == 0 ? nil : tag.text, reading: reading)
+            }
+        }
+        for replacement in rereading.replacements where reading.dropFirst(replacement.start).prefix(replacement.reading.count) == replacement.reading {
+            result = builder.addingAlternatives(result, start: replacement.start, length: replacement.reading.count, texts: [replacement.text],
+                                                chosen: replacement.text, reading: reading)
+        }
+        let focused = showsRereadingChip ? rereading.focused.flatMap { tag in result.segments.firstIndex { $0.readingStart == tag.clause.start } } : nil
+        result.focusedIndex = focused ?? result.initialFocus(focus)
+        return result
+    }
+
+    /// 入れ替えた表記を選んだ形の分岐図(確定のとき)．入れ替えが無いか，見えている文と同じにならなければ nil
+    private func replacedLattice() -> SegmentLattice? {
+        guard phase == .composing, !rereading.replacements.isEmpty, settings.current.candidatePresentation.segmentsReading, let live = liveCandidate() else { return nil }
+        let shown = currentCandidate()
+        guard shown.origin == .combined, shown.text != live.text else { return nil }
+        let builder = latticeBuilder
+        let lattice = addingRereading(to: builder.quickBuild(reading: composition.conversionReading), builder: builder, focus: .automatic)
+        return lattice.text == shown.text ? lattice : nil
     }
 
     /// 打鍵が止まってから予測を出す設定(predictionDisplay が afterPause)で，読みを打っていて，予測をまだ出していないか．
@@ -1293,6 +1441,10 @@ public final class InputSession {
             // 「もしかして」と示していた読みに直す．示していなければ予測のウィンドウの予測を確定し，
             // 予測も出していなければ，出している入力中の候補のウィンドウから選び始める(↓ と同じ)
             guard readingCorrector.acceptSuggestion(&composition) else {
+                if showsRereadingChip {
+                    rereading.cycle()
+                    return KeyResult(handled: true, actions: renderRereading(context: context))
+                }
                 if let shown = shownPrediction, shown.reading == composition.conversionReading {
                     return KeyResult(handled: true, actions: acceptPrediction(shown, context: context))
                 }
@@ -1332,8 +1484,16 @@ public final class InputSession {
         case .jumpToSegment1, .jumpToSegment2, .jumpToSegment3, .jumpToSegment4, .jumpToSegment5, .jumpToSegment6, .jumpToSegment7, .jumpToSegment8:
             return moveSegment(.index(command.segmentJumpIndex ?? 0), context: context)
         case .lastSegment: return moveSegment(.last, context: context)
-        case .nextUncertainSegment: return moveSegment(.nextUncertain, context: context)
-        case .previousUncertainSegment: return moveSegment(.previousUncertain, context: context)
+        case .nextUncertainSegment, .previousUncertainSegment:
+            let forward = command == .nextUncertainSegment
+            guard phase == .composing else { return moveSegment(forward ? .nextUncertain : .previousUncertain, context: context) }
+            // 入力中は，読み直しで変換が分かれた所へ移る．無ければ何もしない
+            guard rereading.move(forward: forward, isShowing: showsRereadingChip, reading: composition.conversionReading) else { return KeyResult(handled: true) }
+            return KeyResult(handled: true, actions: renderRereading(context: context))
+        case .revertSuggestion:
+            guard showsRereadingChip, rereading.focused?.choice != 0 else { return KeyResult(handled: true) }
+            rereading.choose(0)
+            return KeyResult(handled: true, actions: renderRereading(context: context))
         case .extendSegment: return moveSegment(.extend, context: context)
         case .shrinkSegment: return moveSegment(.shrink, context: context)
         case .extendSegmentToWord: return moveSegment(.extendToWord, context: context)
@@ -1702,8 +1862,12 @@ public final class InputSession {
         } else {
             let text = SymbolTable.text(for: character, profile: context.profile, settings: settings.current)
             if !hasComposition && text == String(character) {
-                // 半角のままの記号は，組み立てを始めずにアプリへ渡す(プログラミング中に Enter を要求しない)
-                return KeyResult(handled: false, actions: actions)
+                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーは
+                // ここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
+                guard SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
+                    return KeyResult(handled: false, actions: actions)
+                }
+                return KeyResult(handled: true, actions: actions + [.commit(text)])
             }
             if character == "_" || (character == "." && context.profile.prefersHalfwidthSymbols) {
                 // 「user_name」「a.b」の識別子は直さない(R-06)
@@ -1856,6 +2020,8 @@ public final class InputSession {
         guard settings.current.candidatePresentation.segmentsReading else {
             prepareFusionForConversion()
             phase = .selecting(makeSelection(focus: .candidate(0)))
+            rereading.hideChip()
+            showsRereadingChip = false
             return
         }
         corrector.commit(into: &composition)
@@ -1866,6 +2032,9 @@ public final class InputSession {
         trunkLevel = treeNavigation && settings.current.branchStartsOnTrunk && !isSegmentList
         latticeUntouched = true
         if case .lattice(let lattice) = phase { fillPendingSegments(only: lattice.focusedIndex) }
+        // 変換してから読みに戻ったときに，チップをもう一度出さない
+        rereading.hideChip()
+        showsRereadingChip = false
     }
 
     /// Space で出す分岐図．打っている途中に入れた区切りと，打ち間違いの訂正を入れる(状態は変えない)．
@@ -1902,7 +2071,7 @@ public final class InputSession {
             lattice = builder.addingCorrection(lattice, correctedReading: suggested.conversionReading, reading: composition.conversionReading)
             lattice.focusedIndex = lattice.initialFocus(focus)
         }
-        return lattice
+        return addingRereading(to: lattice, builder: builder, focus: focus)
     }
 
     /// 英単語として確定させた部分
@@ -2022,6 +2191,10 @@ public final class InputSession {
             // 再変換をやめたら，選んでいた元の文字に戻す
             return KeyResult(handled: true, actions: reset() + [.commit(original)])
         }
+        if phase == .composing, rereading.dismiss(reading: composition.conversionReading) {
+            // 読み直しで示した別の候補を片付け，入れ替えた表記を元に戻す．読みは消さない(もう一度 Esc で今までどおりに動く)
+            return KeyResult(handled: true, actions: renderRereading(context: context))
+        }
         let wasConverting = phase != .composing
         if wasConverting, let english = convertedFromEnglish, let handler = styleHandlers[settings.current.inputStyle] as? EnglishInput {
             // 英字入力の Tab で開いた分岐図は，Esc で英字に戻す
@@ -2105,7 +2278,9 @@ public final class InputSession {
         // その場で打ち直していれば，打ち直した読みに替えて変換してから確定する
         if inlineEdit != nil, !finishInlineEdit() { return reset() }
         // EN 入力の英字と読みが両方あれば(入力方式を途中で変えたとき)，打った順に英字から確定する
-        let styleActions = composingStyles.flatMap { $0.commit() }
+        let styleActions = composingStyles.flatMap { $0.commit() }.map { action -> ClientAction in
+            if case .commit(let text) = action { .commit(spaced([.init(text)])) } else { action }
+        }
         guard !composition.isEmpty else { return styleActions + commitLoneClosers() }
         return styleActions + commitComposition()
     }
@@ -2161,7 +2336,11 @@ public final class InputSession {
             }
             // 最初に出た表記と違う表記を選んだ文節を，直した変換として記録する(学習を使わずに変換しているあいだは記録しない)
             if recordsInput {
-                correctionRecorder?.record(lattice, reading: composition.conversionReading, afterUndo: reopenedCommit)
+                // 読み直しのチップで入れ替えたまま確定した文節は，分岐図での選び直しと分けて記録する
+                let swapped = rereading.replacements.filter { replacement in
+                    lattice.segments.contains { $0.readingStart == replacement.start && $0.selected.text == replacement.text }
+                }
+                correctionRecorder?.record(lattice, reading: composition.conversionReading, afterUndo: reopenedCommit, swapped: Set(swapped.map(\.start)))
             }
             for segment in lattice.segments where segment.selected.isLearnable {
                 converter.didCommit(segment.selected)
@@ -2170,7 +2349,7 @@ public final class InputSession {
             // 選び直した文節は，確定したときに第 1 候補でないもので数える(触って元に戻したものは数えない)
             let changed = lattice.segments.filter { $0.choice != .candidate(0) }.count
             usage?.record(.committed(changedSegments: changed, viaConversion: true))
-            return [.commit(lattice.text)] + reset()
+            return [.commit(spaced(lattice.segments.flatMap { Self.pieces(of: $0.selected) }))] + reset()
         }
         if case .selecting(let selection) = phase {
             if case .candidate(let index) = selection.focus, selection.candidates.indices.contains(index),
@@ -2181,6 +2360,11 @@ public final class InputSession {
             usage?.record(.committed(changedSegments: changed, viaConversion: true))
         } else {
             freezeWordsReadAsRomaji()
+            if let lattice = replacedLattice() {
+                // 読み直しのチップで入れ替えた文節は，分岐図で選び直した文節と同じに学習と記録に渡す
+                phase = .lattice(lattice)
+                return commitCompositionText(learned: &learned)
+            }
             usage?.record(.committed(changedSegments: 0, viaConversion: false))
         }
         var actions: [ClientAction] = []
@@ -2190,13 +2374,13 @@ public final class InputSession {
                 converter.didCommit(candidate)
                 learned = true
             }
-            actions.append(.commit(candidate.text))
+            actions.append(.commit(spaced(Self.pieces(of: candidate))))
             if candidate.readingCount >= composition.conversionReading.count {
                 break
             }
             guard candidate.readingCount > 0 else {
                 // 読みを減らさない候補では先へ進めない．残りの読みはそのまま確定して終える
-                actions.append(.commit(composition.displayReading))
+                actions.append(.commit(spaced([.init(composition.displayReading)])))
                 break
             }
             // 読みの先頭だけの候補を確定したときは，残りを続けて確定する
@@ -2205,6 +2389,32 @@ public final class InputSession {
             corrector.reset()
         }
         return actions + reset()
+    }
+
+    /// 確定する文字に，設定に従って日本語と英数字のあいだの空白を入れる．ターミナルでは入れない(コマンドの引数が分かれないように)．
+    /// 打っているあいだと候補には見せず，確定するときだけ入れる(消す・変換し直す操作で，打っていない空白が残らないように)
+    private func spaced(_ pieces: [AlphanumericSpacing.Piece]) -> String {
+        let spacing = profile == .terminal ? .off : settings.current.alphanumericSpacing
+        let text = spacing.spacing(pieces, after: textBeforeCommit)
+        didInsert(text)
+        return text
+    }
+
+    /// 文字を確定した．次に確定する文字の前にあるものとして覚える
+    private func didInsert(_ text: String) {
+        textBeforeCommit = String((textBeforeCommit + text).suffix(DefaultSettings.maximumLeftContextLength))
+    }
+
+    /// 空白を入れてよい区切り．エンジンが語の並びを教えた候補は語ごとに分け，登録した語や字種の変換は 1 つの語とする
+    private static func pieces(of candidate: Candidate) -> [AlphanumericSpacing.Piece] {
+        if !candidate.words.isEmpty, candidate.words.map(\.text).joined() == candidate.text {
+            return candidate.words.map { .init($0.text, isWord: true) }
+        }
+        let isWord = switch candidate.origin {
+        case .userDictionary, .association, .symbol, .emoji, .variant, .asTyped, .command: true
+        case .engine, .correction, .romajiReading, .sentencePart, .combined: false
+        }
+        return [.init(candidate.text, isWord: isWord)]
     }
 
     /// コマンドの候補を選んで確定した(R-22)．文字は入れず，読みを消してコマンドを動かす．
@@ -2261,13 +2471,15 @@ public final class InputSession {
         let candidates = converter.listCandidates(for: reading)
         guard let scorer = rerankingScorer, !candidates.isEmpty else { return candidates }
         let additions = converter.segmentCandidates(for: reading)
-        let texts = CandidateReranking.textsToScore(candidates, adding: additions, readingCount: reading.count)
+        // 合議が点数を足して並べた候補は，その順のまま先頭に置く(検証木の点数だけで並べ替えない)
+        let ranked = Set(activeFusing?.fusionRanking(for: reading).map(\.text) ?? [])
+        let texts = CandidateReranking.textsToScore(candidates, adding: additions, readingCount: reading.count, keeping: ranked)
         guard !texts.isEmpty else { return candidates }
         let waits = precomputing || !scorer.prefersPrecomputedScores
         guard let values = waits ? scorer.scores(of: texts, reading: reading, before: "", after: "")
             : scorer.cachedScores(of: texts, reading: reading, before: "", after: "") else { return candidates }
         let table = Dictionary(zip(texts, values), uniquingKeysWith: { first, _ in first })
-        return CandidateReranking.reranked(candidates, adding: additions, readingCount: reading.count) { table[$0] ?? nil }
+        return CandidateReranking.reranked(candidates, adding: additions, readingCount: reading.count, keeping: ranked) { table[$0] ?? nil }
     }
 
     /// 空の読み．設定で選んだローマ字の表(標準か AZIK の表に利用者が足した綴りを重ねたものか，カスタムの表)を使う
@@ -2328,6 +2540,8 @@ public final class InputSession {
         listSubstitutionPending = nil
         listContextReading = nil
         pendingRestResegmentation = nil
+        rereading = RereadingState()
+        showsRereadingChip = false
         return [.setMarkedText(.empty), .hideCandidates] + hidePrediction
     }
 
@@ -2369,7 +2583,7 @@ public final class InputSession {
             if settings.current.liveConverts(readingLength: liveReadingLength), !(codeRestraintApplies && readingEndsWithAlphanumeric),
                 composition.isSettled,
                 let live = liveCandidate() {
-                return live
+                return applyingReplacements(to: live, reading: composition.conversionReading)
             }
             // かなのまま見せている読み(ライブ変換しない長さの読み)は，見えているとおりに確定する．
             // 末尾の打ちかけの「n」を「ん」にしない(「ん」は nn で打つ)
@@ -2426,7 +2640,19 @@ public final class InputSession {
                                                                   context: LatticeBuilder.context(in: lattice, at: index))
             }
             // 文節を替えた文は，ほかの文節の崩れた書き方(すね毛スった)も引き継ぐので，崩れた候補を除き直す(BrokenSpellings)
-            listed = BrokenSpellings.cleaned(SegmentSubstitution.interleave(listed, with: SegmentSubstitution.sentences(from: lattice, perSegment: DefaultSettings.listSubstitutionsPerSegment)))
+            // 合議が点数を足して並べた候補は，上位の決めた数まで続けて出し，替えた文はそのあとから挟む
+            let ranked = Set(activeFusing?.fusionRanking(for: reading).map(\.text) ?? [])
+            let leading = min(DefaultSettings.listRankedLeadCount, listed.prefix { ranked.contains($0.text) }.count)
+            listed = BrokenSpellings.cleaned(SegmentSubstitution.interleave(
+                listed, with: SegmentSubstitution.sentences(from: lattice, perSegment: DefaultSettings.listSubstitutionsPerSegment), leading: leading))
+        }
+        if corrector.active == nil, !rereading.replacements.isEmpty, let live = liveCandidate() {
+            // 読み直しのチップで入れ替えた文を先頭に置く(見えている文と一覧の 1 番目をそろえる)
+            let replaced = applyingReplacements(to: live, reading: composition.conversionReading)
+            if replaced.text != live.text {
+                candidates.append(listed.first { $0.text == replaced.text } ?? replaced)
+                annotations.append(nil)
+            }
         }
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
@@ -2724,6 +2950,7 @@ public final class InputSession {
         var heldReading: Composition?
         var reconverting: String?
         var convertedFromEnglish: String?
+        var rereading: RereadingState
         /// 置いてあった閉じ括弧
         var closers = ""
         /// 確定したときに学んだ語があるか．あれば取り消すときに学習も取り消す
@@ -2785,7 +3012,7 @@ public final class InputSession {
     /// 確定する前の入力の状態を覚える．確定で学んだ語があるかは確定してから足す
     private func commitSnapshot() -> CommitSnapshot {
         CommitSnapshot(phase: phase, composition: composition, forcedBoundaries: forcedBoundaries, conversionHistory: conversionHistory,
-                       heldReading: heldReading, reconverting: reconverting, convertedFromEnglish: convertedFromEnglish, closers: pendingClosers)
+                       heldReading: heldReading, reconverting: reconverting, convertedFromEnglish: convertedFromEnglish, rereading: rereading, closers: pendingClosers)
     }
 
     /// 確定を取り消して，確定する前の入力の状態に戻す．打鍵が止まったときの表示(ライブ変換した文)で見せる
@@ -2797,6 +3024,7 @@ public final class InputSession {
         heldReading = snapshot.heldReading
         reconverting = snapshot.reconverting
         convertedFromEnglish = snapshot.convertedFromEnglish
+        rereading = snapshot.rereading
         pendingClosers = snapshot.closers
         isSettled = true
     }
@@ -2888,7 +3116,9 @@ public final class InputSession {
     /// 置いてある閉じ括弧を，組み立て中の文字の入力位置の右に足して見せる．入力位置は閉じ括弧の前に置く
     private func showingClosers(_ actions: [ClientAction]) -> [ClientAction] {
         guard !pendingClosers.isEmpty else { return actions }
-        return actions.map { action in
+        // 確定で終わるときは，組み立て中の文字が入力先から消えるので，閉じ括弧だけを見せ直す(半角の記号をそのまま確定したときなど)
+        let endsWithCommit = if case .commit = actions.last { true } else { false }
+        return (endsWithCommit ? actions + [.setMarkedText(.empty)] : actions).map { action in
             guard case .setMarkedText(let marked) = action else { return action }
             return .setMarkedText(MarkedText(marked.segments + [.init(pendingClosers, style: .reading)], caret: marked.caret ?? marked.text.count))
         }
@@ -2952,7 +3182,7 @@ public final class InputSession {
                 converter.setTyping(false)
                 converter.setDeferring(false)
             }
-            let marked = composingMarkedText()
+            var marked = composingMarkedText()
             // 予測のウィンドウは，ローマ字を打ちかけているあいだは前の予測を出しておく
             let keepsPrediction = showsPredictions && readingIsLongEnough && !readingIsSettled
             var nextPrediction = keepsPrediction ? shownPrediction : makePrediction(marked: marked)
@@ -2973,6 +3203,19 @@ public final class InputSession {
                 shownSuggestionPanel = nil
                 panel = .hideCandidates
             }
+            // 読み直しのチップは，予測も入力中の候補も出していないときだけ出す(Tab の意味が途中で変わらないように)
+            let wasShown = showsRereadingChip
+            showsRereadingChip = false
+            // 利用者が → ← で移ってきたときは，予測と入力中の候補を消して出す
+            let isFree = panel == .hideCandidates && nextPrediction == nil
+            if isFree || rereading.isPinned, readingCorrector.suggestion == nil, let chip = rereadingChip() {
+                shownSuggestionPanel = nil
+                showsRereadingChip = true
+                marked = chip.marked
+                return [.setMarkedText(marked), .showCandidates(chip.panel)] + predictionUpdate(to: nil)
+            }
+            // 打ち足すなどで消えたチップは，同じ読みに戻っても自動では出し直さない
+            if wasShown { rereading.hideChip() }
             return [.setMarkedText(marked), panel] + predictionUpdate(to: nextPrediction) + correctionNote()
         case .selecting(let selection):
             let candidate = currentCandidate()
@@ -3202,6 +3445,7 @@ public final class InputSession {
     }
 
     private func setLeftContext(_ text: String?) {
+        if let text { textBeforeCommit = text }
         compositionLeftContext = text
         converter.setLeftContext(text)
     }
@@ -4147,7 +4391,7 @@ public final class InputSession {
         // 再変換の一部を確定したので，Esc で元の文字に戻すと確定した部分と重なる．元の文字には戻さない
         reconverting = nil
         phase = .lattice(lattice)
-        return KeyResult(handled: true, actions: [.commit(first.selected.text)] + render(context: context))
+        return KeyResult(handled: true, actions: [.commit(spaced(Self.pieces(of: first.selected)))] + render(context: context))
     }
 
     /// 文節を数字で区切っているときのキー．数字で区切り，Esc でやめる．ほかのキーは区切るのをやめてからふつうに処理する(nil)
@@ -4241,6 +4485,10 @@ public final class InputSession {
     private func pick(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
         if inlineEdit != nil, !finishInlineEdit() { return reset() }
         switch (phase, target) {
+        case (.composing, .entry(let index)) where showsRereadingChip:
+            guard let entries = rereading.focused?.entries, entries.indices.contains(index) else { return [] }
+            rereading.choose(entries[index])
+            return renderRereading(context: context)
         case (.lattice(var lattice), .segment(let index)):
             guard lattice.segments.indices.contains(index) else { return [] }
             lattice.focusedIndex = index
@@ -4399,9 +4647,11 @@ public final class InputSession {
             ])
         }
         if isSettled {
+            if let candidate = best { rereading.prune(for: candidate, reading: reading) }
+            best = best.map { applyingReplacements(to: $0, reading: reading) }
             settledLive = best.map { ($0, reading) }
         } else if let candidate = best {
-            best = rule.stabilized(candidate, reading: reading, settled: settledLive)
+            best = applyingReplacements(to: rule.stabilized(candidate, reading: reading, settled: settledLive), reading: reading)
         }
         // 前に止まったときに変換して見せた読み(今の読みの先頭)は，打ち続けてもかなに戻さない
         let converted = settledLive.flatMap { reading.hasPrefix($0.reading) ? $0.reading.count : nil } ?? 0
@@ -4415,6 +4665,8 @@ public final class InputSession {
             } ?? [CorrectedSpan.Piece(shown, isCorrected: true)]
             return MarkedText(Self.markedSegments(pieces, otherwise: .converted) + [.init(pending, style: .reading)])
         }
+        // 読み直しで変換が分かれた所に下線を付ける．割れが無ければ今までどおり 1 つの区間のまま
+        if isSettled, pending.isEmpty, let parts = rereading.segments(reading: reading, shown: shown, focuses: false) { return MarkedText(parts.segments) }
         return MarkedText([
             .init(shown, style: .converted),
             .init(pending, style: .reading),

@@ -149,6 +149,7 @@ impl Page {
                 choice::KEYBOARD_LAYOUT,
                 settings::PUNCTUATION,
                 settings::AUTO_CLOSING_BRACKETS,
+                settings::ALPHANUMERIC_SPACING,
                 features::KEYPAD_DIRECT,
                 settings::NUMBER_SEPARATORS,
                 settings::ALPHANUMERIC_HYPHEN,
@@ -205,7 +206,11 @@ impl Page {
                 extras::OTHER_ENGLISH_WORD_POSITION,
                 extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
             ],
-            Page::Symbols => vec![features::SEQUENCES, features::READINGS],
+            Page::Symbols => vec![
+                features::SYMBOL_KEYS,
+                features::SEQUENCES,
+                features::READINGS,
+            ],
             Page::Palette => vec![
                 palette::ENABLED,
                 palette::EMOJI_KEY,
@@ -690,6 +695,7 @@ fn list_files(control: &Control) -> Option<ListFiles> {
             import: FileTask::ImportUserDictionary,
             export: FileTask::ExportUserDictionary,
         },
+        Control::Symbols(SymbolKind::Key, _) => ListFiles::rule_list(RuleList::SymbolKeys),
         Control::Symbols(SymbolKind::Sequence, _) => {
             ListFiles::rule_list(RuleList::SymbolSequences)
         }
@@ -1207,6 +1213,7 @@ pub enum RangeKind {
     SuggestionSkipCount,
     EnglishSkipLength,
     CorrectionDelay,
+    RereadingDelay,
     PredictionDelay,
     ReviewCorrectionTimeout,
     LateCorrectionTimeout,
@@ -1239,6 +1246,7 @@ impl RangeKind {
             RangeKind::SuggestionSkipCount => ranges.suggestion_skip_count,
             RangeKind::EnglishSkipLength => ranges.english_skip_length,
             RangeKind::CorrectionDelay => ranges.correction_delay,
+            RangeKind::RereadingDelay => ranges.rereading_delay,
             RangeKind::PredictionDelay => ranges.prediction_delay,
             RangeKind::ReviewCorrectionTimeout => ranges.review_correction_timeout,
             RangeKind::LateCorrectionTimeout => ranges.late_correction_timeout,
@@ -1488,6 +1496,11 @@ fn input() -> Vec<Section> {
                 Row::choice(settings::SLASH, "slash", options::SLASH),
                 Row::choice(choice::YEN_KEY, "yenKey", options::YEN_KEY),
                 Row::choice(settings::SPACE_WIDTH, "spaceWidth", options::WIDTHS),
+                Row::choice(
+                    settings::ALPHANUMERIC_SPACING,
+                    "alphanumericSpacing",
+                    options::ALPHANUMERIC_SPACINGS,
+                ),
                 Row::choice(settings::NUMBER_WIDTH, "numberWidth", options::WIDTHS),
                 Row::choice(more::ALPHABET_WIDTH, "alphabetWidth", options::WIDTHS),
                 Row::toggle(more::SHIFT_STARTS_ALPHABET, "shiftStartsAlphabet"),
@@ -1691,6 +1704,18 @@ fn conversion() -> Vec<Section> {
                     "remembersRejectedCorrections",
                 )
                 .enabled_when(Is("typoCorrection", "standard")),
+            ],
+        ),
+        Section::new(
+            more::REREADING_SECTION,
+            vec![
+                Row::toggle(more::REREADING, "rereading").enabled_when(On("liveConversion")),
+                Row::seconds(
+                    more::REREADING_DELAY,
+                    "rereadingDelay",
+                    RangeKind::RereadingDelay,
+                )
+                .enabled_when(On("rereading")),
             ],
         ),
         Section::new(
@@ -2160,6 +2185,8 @@ fn apps() -> Vec<Section> {
                 "restrainsLiveConversionInCode",
             ),
             Row::toggle(more::AUTO_DIRECT_MODE_IN_GAMES, "autoDirectModeInGames"),
+            Row::toggle(more::RETURNS_TO_DIRECT_IN_GAMES, "returnsToDirectInGames")
+                .enabled_when(Condition::On("autoDirectModeInGames")),
         ]),
     ]
 }
@@ -2712,6 +2739,16 @@ fn symbols() -> Vec<Section> {
         Section::new(title, rows)
     };
     vec![
+        Section {
+            footer: Some(features::SYMBOL_KEYS_NOTE),
+            ..section(
+                features::SYMBOL_KEYS,
+                SymbolKind::Key,
+                KEY_FIELDS,
+                crate::strings::Text::Limited(crate::strings::LimitedText::SymbolKey),
+                RuleList::SymbolKeys,
+            )
+        },
         section(
             features::SEQUENCES,
             SymbolKind::Sequence,
@@ -2728,6 +2765,11 @@ fn symbols() -> Vec<Section> {
         ),
     ]
 }
+
+const KEY_FIELDS: &[Field] = &[
+    Field::named("input", features::SYMBOL_KEY, false),
+    Field::named("output", features::OUTPUT, false),
+];
 
 const SEQUENCE_FIELDS: &[Field] = &[
     Field::named("input", features::INPUT, false),
@@ -3521,7 +3563,7 @@ mod tests {
         let page = sections(Page::Input).unwrap();
         let titles: Vec<_> = page.iter().map(|section| section.title).collect();
         assert_eq!(titles, vec![Some("入力方式"), Some("文字"), Some("動作")]);
-        assert_eq!(page[1].rows.len(), 13);
+        assert_eq!(page[1].rows.len(), 14);
     }
 
     /// 見本の確認の間隔

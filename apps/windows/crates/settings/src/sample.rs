@@ -20,6 +20,7 @@ struct State {
     current: Fields,
     defaults: Fields,
     dictionary: Vec<DictionaryEntry>,
+    symbol_keys: Vec<SymbolItem>,
     sequences: Vec<SymbolItem>,
     readings: Vec<SymbolItem>,
     usage: Fields,
@@ -71,6 +72,7 @@ impl SampleEngine {
                 current,
                 defaults,
                 dictionary,
+                symbol_keys: symbols("key"),
                 sequences: symbols("sequence"),
                 readings: symbols("reading"),
                 usage: object(&extras["usage"]["values"]),
@@ -464,6 +466,7 @@ fn contrast_issues(theme: &Value) -> Vec<ContrastIssue> {
 
 fn symbols(state: &mut State, kind: SymbolKind) -> &mut Vec<SymbolItem> {
     match kind {
+        SymbolKind::Key => &mut state.symbol_keys,
         SymbolKind::Sequence => &mut state.sequences,
         SymbolKind::Reading => &mut state.readings,
     }
