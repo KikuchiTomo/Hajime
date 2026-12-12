@@ -102,6 +102,26 @@ struct SearchLanguageModelEngineTests {
         #expect(session.candidates(for: rest).first?.text != target)
     }
 
+    @Test("1 語だけの入力でかなが 1 番目になるとき，同じ読みの漢字の語のほうがよく書かれるなら漢字を 1 番目にする．かなのほうがよく書かれる語は替えない")
+    func prefersKanjiForSingleWord() throws {
+        func model(_ likelihoods: [String: Double], ruby: String) throws -> SearchLanguageModel {
+            var values = [FingerprintTableWriter.key("R\t\(ruby)"): -8.0]
+            for (word, likelihood) in likelihoods {
+                values[FingerprintTableWriter.key("P\t\(ruby)\t\(word)")] = likelihood
+                values[FingerprintTableWriter.key("A\t\(ruby)\t\(word)")] = -1
+            }
+            return try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: [FingerprintTableWriter.key("無"): -1])),
+                                           readingContext: try FingerprintTable(data: FingerprintTableWriter.data(kind: 4, values: values)))
+        }
+        // 読みごとの点が何も無い表では，かなが 1 番目になる語を使う
+        let words = [("まつ", "マツ", "待つ"), ("うつ", "ウツ", "打つ"), ("しかる", "シカル", "叱る"), ("つらい", "ツライ", "辛い")]
+        let (reading, ruby, kanji) = try #require(try words.first { try candidates(for: $0.0, searchModel: model([:], ruby: $0.1)).first == $0.0 })
+        let changed = try candidates(for: reading, searchModel: model([reading: -2, kanji: -1], ruby: ruby))
+        #expect(changed.first == kanji)
+        #expect(changed.dropFirst().first == reading)
+        #expect(try candidates(for: reading, searchModel: model([reading: -1, kanji: -2], ruby: ruby)).first == reading)
+    }
+
     @Test("経路の終わりの文字は，語の区切りに関係なく新しい方から 6 字まで残る")
     func keepsTrailingCharacters() {
         typealias History = ConvertRequestOptions.PathHistory
