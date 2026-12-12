@@ -40,8 +40,8 @@ struct EngineRereadingTests {
         let sent = sent
         let make = { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings, keyNames: .windows, fusing: fuser) }
         service = EngineService(
-            makeSession: make, settings: settings, ui: { sent.value.append($0) }, openSettings: { _ in },
-            clientDisplay: EngineService.ClientDisplay(makeSession: make, makeWindowSession: make, ui: { sent.value.append($0) }), now: { clock.value })
+            makeSession: make, settings: settings, ui: { sent.value.append($0) }, openSettings: { _ in }, now: { clock.value },
+            clientDisplay: EngineService.ClientDisplay(makeSession: make, makeWindowSession: make, ui: { sent.value.append($0) }))
     }
 
     private func open(_ body: WireRequestBody = .openSession) throws -> (EngineService.ConnectionID, UInt32) {
