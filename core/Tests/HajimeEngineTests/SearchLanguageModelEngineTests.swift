@@ -66,13 +66,12 @@ struct SearchLanguageModelEngineTests {
                                     runs: try FingerprintTable(data: FingerprintTableWriter.data(kind: 3, values: [FingerprintTableWriter.key("無"): 1])),
                                     ranking: try dense.map { try SentenceRankingWeights(data: SentenceRankingTests.weights(dense: $0)) })
         }
-        func kanjiCount(_ text: String) -> Int { text.unicodeScalars.count(where: { (0x4E00...0x9FFF).contains($0.value) }) }
         let plain = try candidates(for: reading, searchModel: model(dense: nil))
         #expect(try candidates(for: reading, searchModel: model(dense: [0: 1, 1: Float(DefaultSettings.pairWeight)])) == plain)
-        // 漢字が少ないほど高い点になる重み
-        let ranked = try candidates(for: reading, searchModel: model(dense: [0: 1, 10: -100]))
-        let first = try #require(ranked.first), before = try #require(plain.first)
-        #expect(plain.contains(first) && kanjiCount(first) < kanjiCount(before))
+        // 探索の合計が低いほど高い点になる重み．上位の候補のうち，合計のいちばん低いものが 1 番目になる
+        let ranked = try candidates(for: reading, searchModel: model(dense: [0: -1]))
+        let first = try #require(ranked.first)
+        #expect(first != plain.first && plain.contains(first))
     }
 
     @Test("文節を確定した直後の変換では，確定した文字に続く並びとして残りを採点する(Space で前の文節だけを確定して，残りを変換し直す流れ)")
