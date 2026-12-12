@@ -102,4 +102,21 @@ struct ReportedExamplesTests {
     func cloudflare() throws {
         #expect(try commit("kuraudohureadetottadomeinn", pauses: true).contains("取った"))
     }
+
+    @Test("「Cloudflareで取ったドメイン」を止まらずに打って確定すると，そのとき見えていた文がそのまま入る")
+    func cloudflareWithoutPause() throws {
+        let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reported-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "reported", zenzai: try ZenzaiModel.verified(at: URL(fileURLWithPath: path)))
+        let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings())
+        var shown = ""
+        for key in "kuraudohureadetottadomeinn" {
+            for action in session.handle(KeyEvent(.character(key)), context: InputContext()).actions {
+                if case .setMarkedText(let text) = action { shown = text.text }
+            }
+        }
+        let committed = session.handle(KeyEvent(.enter), context: InputContext()).actions.compactMap { if case .commit(let text) = $0 { text } else { nil } }.joined()
+        #expect(shown.hasSuffix("ドメイン"))
+        #expect(committed == shown)
+    }
 }
