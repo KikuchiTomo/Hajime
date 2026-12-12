@@ -764,6 +764,8 @@ public final class EngineService {
         // 入力を終えたら，次の入力は短い読みから始まるので，合間の変換をまた試す
         if !current.input.isComposing { sessions[session]?.deferredIsSlow = false }
         sessions[session]?.hasSettled = false
+        // 読み直しのチップを操作したら，閉じるまでの時間を数え直す
+        sessions[session]?.chipShownAt = now()
         sessions[session]?.warming = []
         sessions[session]?.followUps = current.input.followUps(context: context)
         if actions.contains(.awaitCorrections), let request = current.input.lateCorrectionRequest {
@@ -1041,9 +1043,10 @@ public final class EngineService {
         return prefetch
     }
 
-    /// 読み直しを待っているか．候補を手元側(入力の枠組みの一覧)に出す入力欄では，チップの出方を確かめるまで動かさない
+    /// 読み直しを待っているか．候補を入力の枠組みの一覧に出す入力欄では，チップの出方を確かめるまで動かさない
+    /// (手元側が候補ウィンドウと同じ絵を描く入力欄では動かす)
     private func rereads(_ current: Session) -> Bool {
-        !current.presentsInClient && current.input.awaitsRereading
+        (!current.presentsInClient || current.drawsWindowInClient) && current.input.awaitsRereading
     }
 
     /// 読み直すまでの残りの時間(秒)．打鍵が止まってから rereadingDelay たつまで待つ
