@@ -48,13 +48,17 @@ struct ConversionAccuracyTests {
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "accuracy", zenzai: model, dictionaryDirectory: dictionary)
         let termFile = dictionary.appendingPathComponent(DefaultSettings.termDictionaryFileName)
         let terms = FileManager.default.fileExists(atPath: termFile.path) ? TermDictionaryStore(url: termFile) : nil
+        // アプリと同じく，同梱の英語の語の辞書(R-24)も使う．無いと，かなで打った「Cloudflare」をカタカナに替える
+        let englishTerms = EnglishTermFile(url: Self.evaluationDirectory.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("data/english/\(DefaultSettings.bundledEnglishTermFileName)"))
         let items = try cases(name)
         var passed = 0
         var misses: [String] = []
         for item in items {
             // 文ごとに新しいセッションにして，前の文の変換の影響を受けないようにする(hajime-playground --evaluate と同じ)
             let settings = FakeSettings()
-            let session = SupplementedConverter(engine.makeSession(), settings: settings, calendar: FakeCalendar(), terms: terms)
+            let session = SupplementedConverter(engine.makeSession(), settings: settings, calendar: FakeCalendar(), terms: terms,
+                                                englishTerms: EnglishTerms(bundled: englishTerms, settings: settings))
             session.setLeftContext(item.leftContext)
             let output = session.candidates(for: item.reading).first { $0.readingCount == item.reading.count }?.text ?? item.reading
             if item.expected.contains(output) {

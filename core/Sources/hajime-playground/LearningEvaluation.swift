@@ -306,7 +306,8 @@ enum LearningEvaluation {
     /// アプリと同じ候補(SupplementedConverter．既定の設定)で読み全体を変換した第 1 候補．文ごとに新しいセッションで求める
     private static func convert(_ reading: String, engine: AzooKeyConverterEngine, fusion: Bool, corrections: FileCorrectionLedgerStore, settings: StaticSettings) -> Conversion {
         let base = engine.makeEvaluationSession()
-        let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }), corrections: corrections)
+        let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
+                                            englishTerms: EnglishTermCheck.appTerms(settings: settings), corrections: corrections)
         defer { session.endComposition() }
         if fusion { base.prepareFusion(for: reading) }
         guard let first = session.candidates(for: reading).first(where: { $0.readingCount == reading.count }) else {

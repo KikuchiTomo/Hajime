@@ -281,7 +281,8 @@ final class TypingLatencyProbe {
         print("負荷: \(loadAverage())")
         for interval in intervals {
             let engineSession = engine.makeEvaluationSession()
-            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms)
+            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
+                                                  englishTerms: EnglishTermCheck.appTerms(settings: store))
             let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: defers, prepares: prepares)

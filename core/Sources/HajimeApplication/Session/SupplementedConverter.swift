@@ -361,8 +361,9 @@ public final class SupplementedConverter: KanaKanjiConverting {
             insert([calculation.result, calculation.expression + "=" + calculation.result], into: &result, at: 0, reading: reading, origin: .symbol)
         }
         if current.prefersKatakana {
-            let terms = englishTerms?.dictionary
-            Self.preferJapanese(&result, reading: reading, isEnglishTerm: { !(terms?.terms(forKeys: $0).isEmpty ?? true) })
+            let terms = englishTerms?.spellings
+            Self.preferJapanese(&result, reading: reading,
+                                isEnglishTerm: { !(terms?.terms(forKeys: $0).isEmpty ?? true) || isRegisteredSpelling($0, reading: reading) })
         }
         if current.wordLanguage.avoidsOffensive { Self.demoteOffensive(&result, reading: reading) }
         // カタカナを先に出す並べ替え(かなで打った外来語のため)のあとに足す．ローマ字で打った「api」の「アピ」を「API」より先にしない
@@ -578,7 +579,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// 1. ほかの字が同じで，英字のところだけが違う候補(「Live変換」→「ライブ変換」，「北斗raga発掘」→「北斗らが発掘」)があれば，それを先に出す
     /// 2. 無ければ，英字のところの読みをカタカナにした候補(「Maryより」→「メアリーより」)を作って先に出す
     ///
-    /// 英語の語の辞書の語(iPhone，Windows)と，小文字を含まない略語(SQL)・短い語(km)は，英字で書くのがふつうなので，
+    /// 英語の語の辞書の語(iPhone，Windows)と，ユーザー辞書・リンクした辞書・取り込んだ辞書・専門用語の辞書の語と，小文字を含まない略語(SQL)・短い語(km)は，英字で書くのがふつうなので，
     /// カタカナの候補があるとき(今までの決まり)だけ後ろにする
     static func preferJapanese(_ candidates: inout [Candidate], reading: String, isEnglishTerm: (String) -> Bool) {
         guard let first = candidates.first, first.text.contains(where: Self.isLatinLetter),
@@ -597,6 +598,21 @@ public final class SupplementedConverter: KanaKanjiConverting {
             candidates.insert(candidates.remove(at: index), at: 0)
         } else if !keepsSpelling, let japanese = Self.replacingLatin(in: first, reading: reading) {
             candidates.insert(japanese, at: 0)
+        }
+    }
+
+    /// 英字のつづりが，ユーザー辞書・リンクした辞書・取り込んだ辞書・専門用語の辞書の語(「Zscalerの設定」の「Zscaler」)に含まれ，その語の読みを打っているか．
+    /// 利用者が英字で登録した語を，日本語の読みに替えない
+    private func isRegisteredSpelling(_ spelling: String, reading: String) -> Bool {
+        func spells(_ word: String) -> Bool { word.split(whereSeparator: { !Self.isLatinLetter($0) }).contains { $0 == spelling } }
+        if auxiliary.contains(where: { spells($0.word.word) && reading.contains($0.word.reading) }) { return true }
+        guard !dictionaryIndex.words.isEmpty else { return false }
+        // リンクした辞書は大きいことがあるので，辞書の全部の語ではなく，読みの中の部分で引く
+        let characters = Array(reading)
+        return characters.indices.contains { start in
+            (start + 1...characters.count).contains { end in
+                dictionaryIndex.words[String(characters[start..<end])]?.contains { spells($0.word) } == true
+            }
         }
     }
 
