@@ -261,7 +261,7 @@ final class EnglishWordCorrector {
     private func resplit(in composition: inout Composition, isFinal: Bool) -> Bool {
         let customization = settings.current.correction
         let start = composition.lastRegionStart
-        guard DefaultSettings.searchesEnglishSpans, customization.english, settings.current.typoCorrection != .off, !isSuspended, Self.isAvailable(for: composition),
+        guard customization.english, settings.current.typoCorrection != .off, !isSuspended, Self.isAvailable(for: composition),
               // 利用者が取り消した補正のある読みは，そのままにする
               dismissedKanaStart == nil,
               let raw = composition.rawKeys, let keys = lastRegionKeys(of: composition), !keys.isEmpty,
