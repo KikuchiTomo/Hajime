@@ -228,11 +228,16 @@ extension WireSessionState {
         }
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
+        // 英数のモードでは，表に無いキーはどれもアプリに渡すので，送らなくてよい(ゲームの操作のキーを待たせない)．
+        // ターミナルでは，あとで日本語に切り替えたときのために，行に打った文字をエンジンが数える．
+        // 来てもらう用事(手書きのウィンドウで選んだ文字を渡すなど)があるあいだは，次の用事を知らせるために送ってもらう
+        let passesUnlisted = (mode == .direct || passesKeysThrough) && !isComposing && profile != .terminal && wakeAfterMilliseconds == nil
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
                   directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
                   wantsKeyReleases: wantsKeyReleases ? true : nil,
-                  candidates: candidates)
+                  candidates: candidates,
+                  passesUnlistedKeys: passesUnlisted ? true : nil)
     }
 
     private static let directAfterKeys = [WireKey.enter, .escape].map { WireKeyChord(key: $0, modifiers: WireModifiers(shift: false, control: false, alt: false)) }
