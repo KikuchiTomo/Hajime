@@ -215,17 +215,33 @@ struct LatticeBuilder {
         }
     }
 
-    /// 文節の位置と長さと幹の文字．文節が 1 つにしかならなければ nil
+    /// 文節の位置と長さと幹の文字．文節が 1 つにしかならなければ nil．
+    /// 幹の文字をつなぐと，見えている文(sentence)になる(Space を押したときに，見えている字を変えない)
     private func clausePlan(of reading: String, sentence: Candidate?) -> [ClausePlan]? {
         let fromSentence = sentence.map { ClauseSplitter.clauses(of: $0.words) } ?? []
+        // 文の語の並びが，読みと字の全体を覆っているか
+        let coversSentence = fromSentence.count > 1 && fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count
+            && fromSentence.map(\.text).joined() == sentence?.text
+        let cuts = coversSentence ? wordCuts(in: fromSentence, reading: reading) : []
         let clauses: [ClauseSplitter.Clause]
-        if fromSentence.count > 1, fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count,
-            fromSentence.map(\.text).joined() == sentence?.text, !cutsWord(fromSentence, reading: reading) {
+        if coversSentence, cuts.isEmpty {
             clauses = fromSentence
         } else {
-            let lengths = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading))
-            guard lengths.count > 1, lengths.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
-            clauses = align(lengths.map(\.readingCount), reading: reading, sentence: sentence?.text ?? reading)
+            let lengths = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading)).map(\.readingCount)
+            guard lengths.count > 1, lengths.reduce(0, +) == reading.count else { return nil }
+            let text = sentence?.text ?? reading
+            let aligned = align(lengths, reading: reading, sentence: text)
+            if aligned.isComplete {
+                clauses = aligned.head
+            } else if coversSentence {
+                // Zenzai を使わない変換の区切りに，見えている文の字が合わない(言語モデルで並べ直した文や左の文脈で変わった文は，
+                // 語の切れ目の位置も違うことがある．あすはやく → 明日早く と 明日は｜約)．見えている文の語の並びで分け，
+                // 語の途中で切れている区切りだけをやめる
+                clauses = Self.joining(fromSentence, at: cuts)
+            } else {
+                clauses = closing(aligned, lengths: lengths, reading: reading)
+            }
+            guard clauses.count > 1 else { return nil }
         }
         var position = 0
         return clauses.map { clause in
@@ -248,20 +264,31 @@ struct LatticeBuilder {
         return result
     }
 
-    /// Zenzai が書き換えた文の語の並びが，語の途中で切れているか(てんきですね → 天｜気ですね)．切れていれば，その区切りは使わず，
-    /// Zenzai を使わない変換の語の並びで分ける．字だけで語の途中と見える区切り(1 字の漢字どうし)でも，
+    /// Zenzai が書き換えた文の語の並びのうち，語の途中で切れている区切り(てんきですね → 天｜気ですね)．区切りの後ろの文節の番号で返す．
+    /// 1 つでもあれば，その区切りは使わず，Zenzai を使わない変換の語の並びで分ける．字だけで語の途中と見える区切り(1 字の漢字どうし)でも，
     /// Zenzai を使わない変換の語の切れ目と同じ読みの位置なら語の境とみる(にはいえでるから → 家｜出るから．
     /// 捨てると，何も変換しない Zenzai なしの語の並び「はいえ｜でるから」の長さに「家出｜るから」が当たる)
-    private func cutsWord(_ clauses: [ClauseSplitter.Clause], reading: String) -> Bool {
+    private func wordCuts(in clauses: [ClauseSplitter.Clause], reading: String) -> [Int] {
         var position = 0
-        var suspicious: [Int] = []
-        for (clause, next) in zip(clauses, clauses.dropFirst()) {
+        var suspicious: [(index: Int, position: Int)] = []
+        for (index, (clause, next)) in zip(clauses, clauses.dropFirst()).enumerated() {
             position += clause.readingCount
-            if SegmentSplitter.cutsWord(before: clause.text, after: next.text) { suspicious.append(position) }
+            if SegmentSplitter.cutsWord(before: clause.text, after: next.text) { suspicious.append((index + 1, position)) }
         }
-        guard !suspicious.isEmpty else { return false }
+        guard !suspicious.isEmpty else { return [] }
         let boundaries = Set(converter.segmentationWords(for: reading).reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1.readingCount) })
-        return !suspicious.allSatisfy(boundaries.contains)
+        return suspicious.filter { !boundaries.contains($0.position) }.map(\.index)
+    }
+
+    /// cuts の文節(番号)を，その前の文節につなぐ
+    private static func joining(_ clauses: [ClauseSplitter.Clause], at cuts: [Int]) -> [ClauseSplitter.Clause] {
+        clauses.enumerated().reduce(into: []) { result, item in
+            if cuts.contains(item.offset), let last = result.popLast() {
+                result.append(ClauseSplitter.Clause(text: last.text + item.element.text, readingCount: last.readingCount + item.element.readingCount))
+            } else {
+                result.append(item.element)
+            }
+        }
     }
 
     /// build が文節ごとに求める候補を，1 文節ずつ前もって求める手順．変換器が読みごとに候補をためるので，あとの build が速くなる．
@@ -280,26 +307,67 @@ struct LatticeBuilder {
         }
     }
 
+    /// 読みの長さの並びに，文の文字を先頭から割り当てた結果
+    private struct Alignment {
+        /// 先頭から字を割り当てられた文節
+        var head: [ClauseSplitter.Clause]
+        /// 割り当てていない文の残り
+        var rest: Substring
+        /// すべての文節に，文の字を余さず割り当てたか
+        var isComplete: Bool
+    }
+
+    /// 文節(読みの start から length 文字)の字になれるもの．その読みの候補と，読みのかなそのもの．
+    /// 長いものから並べる(「天気ですね」と「天気」のように前の部分が重なるとき，長いほうを先に試す)
+    private func clauseTexts(start: Int, length: Int, reading: String) -> [String] {
+        let slice = String(reading.dropFirst(start).prefix(length))
+        let texts = converter.candidates(for: slice).filter { $0.readingCount == length }.map(\.text) + [slice, KanaWidth.katakana(from: slice)]
+        return texts.sorted { $0.count > $1.count }
+    }
+
     /// 読みの長さの並びに，文(sentence)の文字を先頭から割り当てる．
     /// 各文節の候補のうち文の続きと一致するもの，または文の続きがその読みのかなそのものなら，それを見せる文字にする．
-    /// 合うものが無くなったら，そこから後ろは文節ごとの第 1 候補にする(text を空にする)
-    private func align(_ lengths: [Int], reading: String, sentence: String) -> [ClauseSplitter.Clause] {
+    /// 合うものが無くなったら，そこでやめる(残りは closing で割り当てる)
+    private func align(_ lengths: [Int], reading: String, sentence: String) -> Alignment {
         var rest = Substring(sentence)
         var position = 0
-        var aligned = true
-        return lengths.map { length in
-            let slice = String(reading.dropFirst(position).prefix(length))
+        var head: [ClauseSplitter.Clause] = []
+        for length in lengths {
+            guard let match = clauseTexts(start: position, length: length, reading: reading).first(where: { rest.hasPrefix($0) }) else { break }
+            rest = rest.dropFirst(match.count)
             position += length
-            guard aligned else { return ClauseSplitter.Clause(text: "", readingCount: length) }
-            let options = converter.candidates(for: slice).filter { $0.readingCount == length }.map(\.text) + [slice, KanaWidth.katakana(from: slice)]
-            // 長いものから試す(「天気ですね」と「天気」のように前の部分が重なるとき)
-            if let match = options.sorted(by: { $0.count > $1.count }).first(where: { rest.hasPrefix($0) }) {
-                rest = rest.dropFirst(match.count)
-                return ClauseSplitter.Clause(text: match, readingCount: length)
-            }
-            aligned = false
-            return ClauseSplitter.Clause(text: "", readingCount: length)
+            head.append(ClauseSplitter.Clause(text: match, readingCount: length))
         }
+        return Alignment(head: head, rest: rest, isComplete: head.count == lengths.count && rest.isEmpty)
+    }
+
+    /// 先頭から割り当てきれなかった文の残りを，末尾からも同じように割り当て，どちらからも合わなかった間の文節は 1 つにまとめて残った字を入れる．
+    /// 字をつなぐと必ず文になる(合わない文節を文節ごとの第 1 候補にすると，Space を押したときに見えている文と違う字になる)．
+    /// 間の文節と隣の文節の境が，字だけで語の途中と分かるとき(会社｜員が)は，隣の文節も間にまとめる
+    private func closing(_ alignment: Alignment, lengths: [Int], reading: String) -> [ClauseSplitter.Clause] {
+        var head = alignment.head, rest = alignment.rest
+        var tail: [ClauseSplitter.Clause] = []
+        var end = reading.count
+        for length in lengths.dropFirst(head.count).reversed() {
+            guard let match = clauseTexts(start: end - length, length: length, reading: reading).first(where: { rest.hasSuffix($0) }) else { break }
+            rest = rest.dropLast(match.count)
+            end -= length
+            tail.insert(ClauseSplitter.Clause(text: match, readingCount: length), at: 0)
+        }
+        var middle = ClauseSplitter.Clause(text: String(rest), readingCount: end - head.reduce(0, { $0 + $1.readingCount }))
+        if middle.text.isEmpty, middle.readingCount == 0 { return head + tail }
+        func needsNeighbor(before: String, after: String) -> Bool {
+            middle.text.isEmpty || middle.readingCount == 0 || SegmentSplitter.cutsWord(before: before, after: after)
+        }
+        while let last = head.last, needsNeighbor(before: last.text, after: middle.text) {
+            head.removeLast()
+            middle = ClauseSplitter.Clause(text: last.text + middle.text, readingCount: last.readingCount + middle.readingCount)
+        }
+        while let first = tail.first, needsNeighbor(before: middle.text, after: first.text) {
+            tail.removeFirst()
+            middle = ClauseSplitter.Clause(text: middle.text + first.text, readingCount: middle.readingCount + first.readingCount)
+        }
+        return head + [middle] + tail
     }
 
     /// 注目している文節の長さを 1 文字短く・長くしたら，その文節が何になるか(分岐図の足元に「⇧← 入れ　⇧→ 入れると」と見せる)．
@@ -392,10 +460,7 @@ struct LatticeBuilder {
         guard let first = lattice.segments.firstIndex(where: { $0.readingStart + $0.readingLength > prefix }),
             let last = lattice.segments.lastIndex(where: { $0.readingStart < changedEnd }) else { return lattice }
         var result = lattice
-        if last > first {
-            let end = lattice.segments[last].readingStart + lattice.segments[last].readingLength
-            result = resize(result, segmentAt: first, to: end - lattice.segments[first].readingStart, reading: reading)
-        }
+        if last > first { result = merging(result, from: first, through: last, reading: reading) }
         // 足す候補を，あとで候補を求め直して消さないよう，先にこの文節の候補を求める
         var segment = filled(result.segments[first], reading: reading)
         let start = segment.readingStart, length = segment.readingLength
@@ -428,6 +493,17 @@ struct LatticeBuilder {
         }
         result.segments[first] = placingEmoji(segment)
         return result
+    }
+
+    /// first から last までの文節を 1 つにまとめる．幹は，まとめる前に見えていた字をつないだものにし，後ろの文節はそのまま残す
+    /// (長さを変えるとき(resize)のように後ろを分け直すと，Space を押したときに見えている文と違う字になる)
+    private func merging(_ lattice: SegmentLattice, from first: Int, through last: Int, reading: String) -> SegmentLattice {
+        let merged = lattice.segments[first...last]
+        // 字をまだ決めていない文節(幹が読みのかなのまま)があれば，まとめた読みの第 1 候補を幹にする
+        let shown = merged.contains { $0.isPending && $0.candidates.first?.origin != .sentencePart } ? nil : merged.map(\.selected.text).joined()
+        let segment = makeSegment(start: lattice.segments[first].readingStart, length: merged.reduce(0, { $0 + $1.readingLength }),
+                                  reading: reading, preferred: shown)
+        return SegmentLattice(segments: Array(lattice.segments.prefix(first)) + [segment] + lattice.segments.dropFirst(last + 1), focusedIndex: first)
     }
 
     /// 文節の候補の絵文字を置き場所(emojiPlacement)に置き直す．選んでいる候補は置き直したあとも選んだまま

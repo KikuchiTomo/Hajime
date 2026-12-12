@@ -235,6 +235,89 @@ struct InputSessionScenarioTests {
         #expect(harness.lattice?.columns.map(\.text) == ["には", "家", "出るから"])
     }
 
+    /// 「あすはやくおきる」を「明日早く起きる」にし，Zenzai を使わない変換の語の並びを「明日は｜約｜起きる」にした変換器．
+    /// Zenzai を使わない変換の文節(あすは・やく)の候補に，見えている文の字「明日早く」は無い
+    private func earlyRiserConverter() -> FakeConverter {
+        let converter = FakeConverter([
+            "あすはやくおきる": [("明日早く起きる", nil)], "あすは": [("明日は", nil)], "やく": [("約", nil)], "おきる": [("起きる", nil)],
+        ])
+        converter.words["あすはやくおきる"] = [
+            Candidate.Word(text: "明日は", readingCount: 3, startsWithNoun: true), Candidate.Word(text: "約", readingCount: 2, startsWithNoun: true),
+            Candidate.Word(text: "起きる", readingCount: 3, startsWithPredicate: true),
+        ]
+        return converter
+    }
+
+    @Test("R-01: 見えている文の語の切れ目が Zenzai を使わない変換と違っても(言語モデルで並べ直した「明日｜早く」と「明日は｜約」)，Space で見えている字を変えない")
+    func latticeKeepsShownSentence() {
+        let converter = earlyRiserConverter()
+        // 1 字の漢字どうしの区切り「明日｜早く」は Zenzai を使わない変換の語の切れ目に無いので，語の途中とみて使わない．
+        // Zenzai を使わない変換の区切りにも字が合わないので，文節ごとの第 1 候補「明日は｜約」になっていた
+        converter.candidateWords["明日早く起きる"] = [
+            Candidate.Word(text: "明日", readingCount: 2, startsWithNoun: true), Candidate.Word(text: "早く", readingCount: 3, startsWithPredicate: true),
+            Candidate.Word(text: "起きる", readingCount: 3, startsWithPredicate: true),
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("asuhayakuokiru")
+        #expect(harness.marked.text == "明日早く起きる")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.map(\.text) == ["明日早く", "起きる"])
+        #expect(harness.marked.text == "明日早く起きる")
+        harness.press(.enter)
+        #expect(harness.committed == "明日早く起きる")
+    }
+
+    @Test("R-01: 見えている文が語の並びを持たず，Zenzai を使わない変換の区切りに字が合わないときは，合わない所だけを 1 つの文節にまとめて，見えている字を変えない")
+    func latticeKeepsShownSentenceWithoutWords() {
+        let harness = Harness(converter: earlyRiserConverter())
+        harness.type("asuhayakuokiru")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.map(\.text) == ["明日早く", "起きる"])
+        harness.press(.enter)
+        #expect(harness.committed == "明日早く起きる")
+    }
+
+    @Test("R-01: まとめた文節と隣の文節の境が字だけで語の途中と分かるとき(会社｜員が)は，隣の文節もまとめる")
+    func latticeDoesNotCutShownWord() {
+        // Zenzai を使わない変換の語の並びは「会社｜因｜が｜増える」．「会社」は見えている文の頭に合うが，続く「員が」は「いんが」の候補に無い
+        let converter = FakeConverter([
+            "かいしゃいんがふえる": [("会社員が増える", nil)], "かいしゃ": [("会社", nil)], "いんが": [("因が", nil)], "ふえる": [("増える", nil)],
+        ])
+        converter.words["かいしゃいんがふえる"] = [
+            Candidate.Word(text: "会社", readingCount: 4, startsWithNoun: true), Candidate.Word(text: "因", readingCount: 2, startsWithNoun: true),
+            Candidate.Word(text: "が", readingCount: 1, startsWithParticle: true, endsWithParticle: true),
+            Candidate.Word(text: "増える", readingCount: 3, startsWithPredicate: true),
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("kaishaingafueru")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.map(\.text) == ["会社員が", "増える"])
+    }
+
+    @Test("R-01: 別の読みの候補を入れるために文節をまとめても(「nn」を な行に読み替えた「こんにちは」)，Space で見えている字を変えない")
+    func latticeKeepsShownSentenceWhenMergingSegments() {
+        // 「こんいちは」だけを変換すると「紺位置は」，文の中では「今イチは」
+        let converter = FakeConverter([
+            "こんいちはげんき": [("今イチは元気", nil)], "こんにちはげんき": [("こんにちは元気", nil)],
+            "こんいちは": [("紺位置は", nil)], "こんにちは": [("こんにちは", nil)],
+        ])
+        converter.scores = ["こんいちはげんき": -40, "こんにちはげんき": -20]
+        let particle = Candidate.Word(text: "は", readingCount: 1, startsWithParticle: true, endsWithParticle: true)
+        let fine = Candidate.Word(text: "元気", readingCount: 3, startsWithNoun: true)
+        converter.candidateWords["今イチは元気"] = [
+            Candidate.Word(text: "今", readingCount: 2, startsWithNoun: true), Candidate.Word(text: "イチ", readingCount: 2, startsWithNoun: true), particle, fine,
+        ]
+        converter.words["こんにちはげんき"] = [Candidate.Word(text: "こんにちは", readingCount: 5), fine]
+        let harness = Harness(converter: converter)
+        harness.type("konnichihagenki")
+        harness.settle()
+        #expect(harness.marked.text == "今イチは元気")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.map(\.text) == ["今イチは", "元気"])
+        #expect(harness.lattice?.columns.first?.alternatives.contains("こんにちは") == true)
+        #expect(harness.marked.text == "今イチは元気")
+    }
+
     @Test("区切りを入れたあと Backspace でその位置より前に戻ると，区切りも消える")
     func boundaryRemovedByBackspace() {
         let converter = FakeConverter(["きょうは": [("京は", nil)], "きょう": [("今日", nil)], "きょ": [("巨", nil)]])
