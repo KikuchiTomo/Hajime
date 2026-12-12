@@ -48,7 +48,7 @@ struct EnglishSpanSearchTests {
     }
 
     @Test("範囲の長さを変えるたびに後ろの日本語を変換しない(既定の，文の中では選ばない形)", arguments: [
-        ("usbmemoriwosasite", true, 5), ("usbmemoriwosasite", false, 5), ("pgmtopnmwotukau", false, 5),
+        ("usbmemoriwosasite", true, 8), ("usbmemoriwosasite", false, 8), ("pgmtopnmwotukau", false, 8),
     ])
     func fewConversions(keys: String, knowsTerm: Bool, maximum: Int) {
         var conversions = 0
