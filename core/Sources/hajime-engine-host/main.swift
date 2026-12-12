@@ -188,12 +188,16 @@ func run() -> Int32 {
     // 待ち受けのソケットはもうあるので候補ウィンドウはすぐにつなぎ，エンジンが受け付けて挨拶を送るまで待つ．
     // Linux では，ウィンドウを出せる画面(X11．Wayland のセッションでは XWayland)が無ければ候補ウィンドウはすぐ終わり，
     // 候補は Fcitx 5 のアドオンが Fcitx 5 の候補の一覧に出す
+    #if os(Windows)
+    let candidateProcess = FileManager.default.fileExists(atPath: candidateWindow.path) ? try? ChildProcess(candidateWindow) : nil
+    #else
     var candidateProcess: Process?
     if FileManager.default.fileExists(atPath: candidateWindow.path) {
         let process = Process()
         process.executableURL = candidateWindow
         if (try? process.run()) != nil { candidateProcess = process }
     }
+    #endif
 
     let settings = FileSettingsStore(fileURL: HostPaths.roaming.appendingPathComponent("settings.json"))
     let memory = HostPaths.local.appendingPathComponent("memory", isDirectory: true)
@@ -331,11 +335,15 @@ func run() -> Int32 {
         ui: sendToWindow,
         openSettings: { arguments in
             guard FileManager.default.fileExists(atPath: settingsApp.path) else { return }
+            // 開くページなどの指示だけを渡す．登録する語は引数に入れず，設定の画面が takeWordRegistration で受け取る
+            #if os(Windows)
+            _ = try? ChildProcess(settingsApp, arguments: arguments)
+            #else
             let process = Process()
             process.executableURL = settingsApp
-            // 開くページなどの指示だけを渡す．登録する語は引数に入れず，設定の画面が takeWordRegistration で受け取る
             process.arguments = arguments
             try? process.run()
+            #endif
         },
         hints: { FooterHints.make(for: $0, settings: $1) },
         listHints: { FooterHints.make(for: $0, settings: $1) },
