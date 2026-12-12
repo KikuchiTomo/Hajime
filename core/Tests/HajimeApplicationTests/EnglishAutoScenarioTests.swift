@@ -382,7 +382,7 @@ struct EnglishAutoScenarioTests {
     @Test("ユーザー辞書に英字で登録した語は，文の中でも英字のまま出す(「Hogeflareで」)．登録していない語は日本語を先に出す")
     func keepsRegisteredLatinWords() {
         let reading = "ほげふれあで"
-        let base = FakeConverter([reading: [("Hogeflareで", nil), ("保下触れ阿で", nil)]])
+        let base = FakeConverter([reading: [("Hogeflareで", nil), ("保下触れ阿で", nil), ("ホゲフレアで", nil)]])
         base.candidateWords["Hogeflareで"] = [.init(text: "Hogeflare", readingCount: 5), .init(text: "で", readingCount: 1)]
         func first(_ dictionary: [UserDictionaryEntry]) -> String? {
             var settings = DefaultSettings.settings
@@ -391,9 +391,9 @@ struct EnglishAutoScenarioTests {
         }
         #expect(first([UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare")]) == "Hogeflareで")
         #expect(first([UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare Workers")]) == "Hogeflareで")
-        #expect(first([]) == "保下触れ阿で")
+        #expect(first([]) == "ホゲフレアで")
         // 登録した語の読みを打っていなければ，登録していないのと同じ
-        #expect(first([UserDictionaryEntry(reading: "べつのよみ", word: "Hogeflare")]) == "保下触れ阿で")
+        #expect(first([UserDictionaryEntry(reading: "べつのよみ", word: "Hogeflare")]) == "ホゲフレアで")
     }
 
     @Test("かなで打った外来語は，英語のつづりよりカタカナを先に出す(設定)")
