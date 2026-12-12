@@ -23,9 +23,10 @@ public final class EngineService {
     private struct Connection {
         var hasGreeted = false
         var sessions: Set<UInt32> = []
-        /// 候補ウィンドウのプロセスからの接続か(実行ファイルを EnginePipeServer が確かめる)．手書きのウィンドウで選んだ文字はこの接続からだけ受ける
+        /// 候補ウィンドウのプロセスからの接続か(実行ファイルを EnginePipeServer・EngineSocketServer が確かめる)．手書きのウィンドウで選んだ文字はこの接続からだけ受ける
         var isCandidateWindow = false
-        /// 設定の画面のプロセスからの接続か(実行ファイルを EnginePipeServer が確かめる)．コマンドはこの接続からだけ書き換える
+        /// 設定の画面のプロセスからの接続か(実行ファイルを EnginePipeServer・EngineSocketServer が確かめる)．
+        /// 設定・辞書・ファイルの要求(WireRequestBody.isForSettingsApp)はこの接続からだけ受ける
         var isSettingsApp = false
     }
 
@@ -258,7 +259,10 @@ public final class EngineService {
 
     /// 名前付きパイプから来た要求に答える．ファイルの読み書きと，リンクした辞書のファイルを読む要求は .later，ほかは handle と同じ
     public func reply(to request: WireRequest, from id: ConnectionID) -> Reply {
-        guard connections[id]?.hasGreeted == true else { return .now(handle(request, from: id)) }
+        // 版を確かめていない接続と，設定の画面でない接続から来た設定の要求は，handle が断る
+        guard let connection = connections[id], connection.hasGreeted, connection.isSettingsApp || !request.body.isForSettingsApp else {
+            return .now(handle(request, from: id))
+        }
         if let work = linkedDictionaryWork(for: request.body) {
             guard let linkedDictionaries else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
             guard !isRunningLinkedDictionaryWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
@@ -291,6 +295,7 @@ public final class EngineService {
             return .hello(protocolVersion: WireProtocol.version)
         }
         guard connection.hasGreeted else { return .error(code: .unsupportedVersion) }
+        guard connection.isSettingsApp || !request.isForSettingsApp else { return .error(code: .malformed) }
         switch request {
         case .hello:
             return .error(code: .malformed)
@@ -461,16 +466,15 @@ public final class EngineService {
                                           reading: String((reading ?? "").prefix(DefaultSettings.maximumUserDictionaryReadingLength))))
             return .done
         case .takeWordRegistration:
-            // 設定の画面だけが受け取れる．一度渡したら消す
-            guard connection.isSettingsApp else { return .error(code: .malformed) }
+            // 一度渡したら消す
             let pending = pendingRegistration
             pendingRegistration = nil
             return .wordRegistration(word: pending?.word, reading: pending?.reading)
         case .readSettingsFields(let names, let defaults):
             // 起動したときに脇に置いた設定のファイルは，設定の画面に一度だけ知らせる(答えたら忘れる)
             if names == [SettingsFields.setAsideFileName] {
-                let name = connection.isSettingsApp ? services.setAsideSettingsFile : nil
-                if connection.isSettingsApp { services.setAsideSettingsFile = nil }
+                let name = services.setAsideSettingsFile
+                services.setAsideSettingsFile = nil
                 return fields { () throws(SettingsFields.Failure) in try SettingsFields.setAsideFile(name) }
             }
             return fields { () throws(SettingsFields.Failure) in
@@ -480,10 +484,8 @@ public final class EngineService {
         case .writeSettingsFields(let values):
             return fields { () throws(SettingsFields.Failure) in
                 let merged = try SettingsFields.merge(values, into: settings.current)
-                // コマンドは設定の画面からの接続でだけ書き換える．入力先のアプリから，アプリやファイルを開く指示を差し込まれないように
-                let next = connection.isSettingsApp ? merged.settings : merged.settings.keepingCommands(of: settings.current)
                 do {
-                    try settings.update { $0 = next }
+                    try settings.update { $0 = merged.settings }
                 } catch {
                     throw .malformed
                 }
