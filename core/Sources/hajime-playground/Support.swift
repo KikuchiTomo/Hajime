@@ -78,9 +78,10 @@ struct PlaygroundEngine {
     ///   - fastZenzaiPath: 速さを優先するモデル(xsmall)の場所．併用(zenzaiChoice)を試すときに渡す
     ///   - zenzaiChoice: 設定の「Zenzai モデル」．渡したときだけ既定の設定にこれを入れてエンジンに渡す(渡さなければ今までどおり設定を渡さない)
     @MainActor
+    ///   - fastJinenPath: 小さい Jinen モデルの場所．渡すと，使う大きさを「自動」で決める(アプリの既定)
     ///   - jinenPath: 合議(ADR 0016 の案 2)に使う Jinen モデルの場所．渡したときだけ合議する
     init(zenzaiPath: String?, zenzaiVariant: ZenzaiModel.Variant = .small, fastZenzaiPath: String? = nil, zenzaiChoice: ZenzaiModelChoice? = nil,
-         jinenPath: String? = nil, jinenVariant: JinenModel.Variant = .small, dictionaryPath: String?, usesTerms: Bool = true) throws {
+         jinenPath: String? = nil, jinenVariant: JinenModel.Variant = .small, fastJinenPath: String? = nil, dictionaryPath: String?, usesTerms: Bool = true) throws {
         memory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-playground-\(UUID().uuidString)")
         // --zenzai-sha256 <ハッシュ>: 追加学習したモデルを試すとき，リポジトリに書いた値の代わりにこの SHA-256 で確かめる
         let experimentalSHA256 = Arguments().value(of: "--zenzai-sha256")
@@ -90,6 +91,8 @@ struct PlaygroundEngine {
         }
         let fastZenzai = try fastZenzaiPath.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
         let jinen = try jinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: jinenVariant) }
+        // --jinen-fast <ファイル>: 小さい Jinen モデルも渡し，アプリの既定と同じく大きさを「自動」で決める
+        let fastJinen = try fastJinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
         usesFusion = jinen != nil
         // --ngram <ファイル>: 文字 n-gram の言語モデルの表(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
@@ -104,7 +107,7 @@ struct PlaygroundEngine {
                                     alwaysCountsEnd: Arguments().value(of: "--search-end") == "always")
         }
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
-                                            jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : nil,
+                                            jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen,
                                             dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
                                             languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
                                             searchModel: searchModel)
@@ -112,7 +115,7 @@ struct PlaygroundEngine {
         if zenzaiChoice != nil || jinen != nil {
             var settings = DefaultSettings.settings
             if let zenzaiChoice { settings.zenzaiModel = zenzaiChoice }
-            if let jinen { settings.jinenModel = jinen.variant == .small ? .small : .xsmall }
+            if let jinen { settings.jinenModel = fastJinen != nil ? .automatic : jinen.variant == .small ? .small : .xsmall }
             engine.apply(settings)
         }
         terms = dictionaryPath.flatMap { path in

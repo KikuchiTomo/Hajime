@@ -36,6 +36,8 @@ final class TypingLatencyProbe {
 
     /// 入力先に出す操作を，出すたびに受け取るもの(--evaluate-typing が組み立て中の文字の移り変わりを数える)
     var observer: (([ClientAction]) -> Void)?
+    /// 合間の処理を 1 歩終えるたびに呼ぶもの(--evaluate-settling が，合議を求め終えた時刻を知るのに使う)
+    var stepObserver: (() -> Void)?
     /// 打ち始める前に入力位置の前にある文字(評価用の文の左の文脈)
     var leftContext = ""
 
@@ -78,6 +80,7 @@ final class TypingLatencyProbe {
         let start = clock.now
         let value = work()
         steps[kind, default: []].append(Self.milliseconds(clock.now - start))
+        stepObserver?()
         return value
     }
 
@@ -244,6 +247,19 @@ final class TypingLatencyProbe {
         }
         record(measure("見直し") { session.review(context: context) }, source: "見")
         await warmLattice()
+    }
+
+    /// 打鍵が止まったあとの処理(設定の待ち時間を含む)と，届いた変換に続く処理がすべて済むまで待つ
+    func waitUntilDone() async {
+        while true {
+            let settle = settleTask
+            let follow = followUpTask
+            await settle?.value
+            await follow?.value
+            // 待っているあいだに次の処理が始まっていれば，それも待つ
+            if settle == settleTask, follow == followUpTask, !session.isComposing || !session.awaitsConversion { return }
+            try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+        }
     }
 
     /// 前に呼んでから確定した文字

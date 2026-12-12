@@ -111,6 +111,7 @@ MainActor.assumeIsolated {
                                               zenzaiChoice: arguments.value(of: "--zenzai-model").flatMap(ZenzaiModelChoice.init(rawValue:)),
                                               jinenPath: arguments.value(of: "--jinen"),
                                               jinenVariant: arguments.value(of: "--jinen-variant").flatMap(JinenModel.Variant.init(rawValue:)) ?? .small,
+                                              fastJinenPath: arguments.value(of: "--jinen-fast"),
                                               dictionaryPath: arguments.value(of: "--dictionary"),
                                               usesTerms: !CommandLine.arguments.contains("--no-terms"))
         defer { playground.removeMemory() }
@@ -173,6 +174,12 @@ MainActor.assumeIsolated {
                                                 realTime: CommandLine.arguments.contains("--real-time"),
                                                 space: CommandLine.arguments.contains("--space"),
                                                 candidateLimit: arguments.value(of: "--candidates").flatMap(Int.init) ?? 20))
+        } else if let file = arguments.value(of: "--evaluate-settling") {
+            let names = arguments.value(of: "--scenarios")?.split(separator: ",").map(String.init)
+            SettlingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+                                   terms: playground.terms, usesFusion: playground.usesFusion,
+                                   interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
+                                   scenarios: names?.compactMap(SettlingEvaluation.Scenario.init(rawValue:)) ?? SettlingEvaluation.Scenario.allCases)
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
             // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab．--rereading で読み直しを使う(止まりは 1 秒より長くする)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
