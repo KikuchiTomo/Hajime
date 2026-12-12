@@ -14,8 +14,8 @@ struct LearnedContentsTests {
     private func ledger(_ learning: LearningMode = .enabled) -> FakeCorrectionLedgerStore {
         let settings = FakeSettings()
         let store = FakeCorrectionLedgerStore(settings: settings)
-        for (previous, day) in [(CorrectionRecord.Previous.sentenceStart, 20_001), (.clause("明日の"), 20_003)] {
-            store.update { $0.record(CorrectionRecord(source: .reselected, reading: "こうえん", rejected: "公園", chosen: "講演", previous: previous), day: day) }
+        for (previous, day) in [(CorrectionNeighbor.edge, 20_001), (.word("明日の"), 20_003)] {
+            store.update { $0.record(CorrectionRecord(source: .reselected, reading: "こうえん", rejected: "公園", chosen: "講演", ending: "が", previous: previous), day: day) }
         }
         settings.current.learning = learning
         return store
@@ -26,13 +26,14 @@ struct LearnedContentsTests {
         let contents = LearnedContents(phrases: FakeLearnedPhrases([phrase("きょう", "今日", count: 5, day: 20_002), phrase("あす", "明日", day: 20_004)]),
                                        corrections: ledger())
         let entries = contents.entries()
-        #expect(entries.map(\.text) == ["明日", "講演", "今日"])
-        #expect(entries[1].kind == .correction(rejected: "公園"))
+        #expect(entries.map(\.text) == ["明日", "講演が", "今日"])
+        #expect(entries[1].kind == .correction(rejected: "公園が"))
+        #expect(entries[1].reading == "こうえんが")
         #expect(entries[1].count == 2)
         #expect(entries[1].lastDay == 20_003)
     }
 
-    @Test("選んだものだけを消す．選び直しは，前の文節が違う行もまとめて消す")
+    @Test("選んだものだけを消す．選び直しは，前後の語が違う行もまとめて消す")
     func removes() {
         let phrases = FakeLearnedPhrases([phrase("きょう", "今日"), phrase("こうえん", "講演")])
         let corrections = ledger()

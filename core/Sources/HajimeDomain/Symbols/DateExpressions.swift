@@ -40,6 +40,10 @@ public enum DateExpressions {
     private static let dayOffsets: [String: Int] = [
         "おととい": -2, "きのう": -1, "きょう": 0, "ほんじつ": 0, "あした": 1, "あす": 1, "みょうにち": 1, "あさって": 2,
     ]
+    /// 六曜を引く読みと，今日から何日ずらすか
+    private static let rokuyoOffsets: [String: Int] = [
+        "ろくよう": 0, "きょうのろくよう": 0, "あしたのろくよう": 1, "あすのろくよう": 1, "あさってのろくよう": 2,
+    ]
     private static let yearOffsets: [String: Int] = ["きょねん": -1, "ことし": 0, "らいねん": 1]
     private static let nowReadings: Set<String> = ["いま", "げんざい"]
     /// 「にちじ」は日付と時刻を合わせた形(「2026/11/01 12:34:56」など)にする
@@ -68,6 +72,11 @@ public enum DateExpressions {
                 "令和\(date.year - reiwaOffset)年\(date.month)月\(date.day)日",
                 "\(date.month)/\(date.day)(\(week))",
             ]
+        }
+        if let offset = rokuyoOffsets[reading] {
+            let date = day(offset)
+            guard let rokuyo = LunarCalendar.rokuyo(on: date) else { return [] }
+            return [rokuyo, "\(date.month)月\(date.day)日(\(rokuyo))"]
         }
         if let offset = yearOffsets[reading] {
             let year = now.year + offset
