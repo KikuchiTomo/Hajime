@@ -255,6 +255,7 @@ enum LearningEvaluation {
         if fixedGroups > 0 {
             emit("再現(直した teach の見る語が 2 回目に合った): \(reproduced) / \(fixedGroups) (\(percent(reproduced, fixedGroups)))")
         }
+        if condition == .context { emitLookupTime(cases: cases, engine: engine) }
         if ordinaryWrong > 0 {
             emit("Zenzai を使わない変換が誤っていて，確定したあとに合った文(見る語): \(ordinaryLearned) / \(ordinaryWrong) (\(percent(ordinaryLearned, ordinaryWrong)))")
         }
@@ -318,6 +319,31 @@ enum LearningEvaluation {
             defer { position += clause.readingCount }
             return (String(reading.dropFirst(position).prefix(clause.readingCount)), clause.text)
         })
+    }
+
+    /// 記録が上限まであるときに，1 回の変換で記録を文に当てる時間(打鍵ごとにかかる)と，表を作り直す時間(確定のあとの最初の打鍵でかかる)
+    private static func emitLookupTime(cases: [LearningCase], engine: AzooKeyConverterEngine) {
+        var ledger = CorrectionLedger()
+        // 評価の文の字を退けた表記にして，頭の字が当たる行も入れる
+        let heads = Array(Set(cases.flatMap { $0.expected.joined() })).sorted()
+        for index in 0..<DefaultSettings.maximumCorrectionRecords {
+            ledger.record(CorrectionRecord(source: .reselected, reading: "よみ", rejected: "\(heads[index % heads.count])\(index)", chosen: "字", previous: .word("前の")), day: 1)
+        }
+        let clock = ContinuousClock()
+        let build = clock.measure { _ = CorrectionIndex(ledger) }
+        let index = CorrectionIndex(ledger)
+        var times: [Duration] = []
+        for item in cases.prefix(DefaultSettings.maximumCorrectionRecords) {
+            let session = engine.makeSession()
+            defer { session.endComposition() }
+            guard let first = session.segmentCandidates(for: item.reading).first(where: { $0.readingCount == item.reading.count }) else { continue }
+            times.append(clock.measure { _ = index.corrected(first, reading: item.reading, hasLeftContext: false) })
+        }
+        guard !times.isEmpty else { return }
+        times.sort()
+        func microseconds(_ time: Duration) -> Double { Double(time.components.attoseconds) / 1e12 + Double(time.components.seconds) * 1e6 }
+        emit(String(format: "記録が %d 行のとき: 文に当てる時間 中央値 %.0f µs・95%% %.0f µs(%d 文)  表を作る時間 %.0f µs", ledger.records.count,
+                     microseconds(times[times.count / 2]), microseconds(times[times.count * 95 / 100]), times.count, microseconds(build)))
     }
 
     /// Zenzai を使わずに読み全体を変換した第 1 候補(変換エンジンの学習は使う)
