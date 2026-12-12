@@ -2,7 +2,7 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// 起動のときに確かめてから使うファイル(Zenzai モデル 2 つ，Jinen モデル 2 つ，同梱の辞書と文字 n-gram の言語モデルの表)を確かめた結果．
+/// 起動のときに確かめてから使うファイル(Zenzai モデル 2 つ，Jinen モデル 2 つ，同梱の辞書と文字 n-gram の言語モデルの表，探索の表の組)を確かめた結果．
 ///
 /// どれも外から取得するファイルなので，それぞれの verified がハッシュを確かめ終えたものだけを使う(docs/dev/SECURITY-MODEL.md)．
 /// どれも互いに関係しないので同時に確かめ，すべて終わってから返す(起動から最初の変換までの時間を縮めるため)．
@@ -25,19 +25,22 @@ public struct StartupResources: Sendable {
     public private(set) var extraVocabulary = ExtraVocabularyOutcome.notInstalled
     /// Zenzai を使わない変換を並べ直す文字 n-gram の言語モデル(R-25)．確かめて合った表は，ここで読み終えている
     public private(set) var languageModel: Result<CharacterNGramModel, LanguageModelFile.LoadError>?
+    /// 探索の表と並べ直しの重みの組(R-25)．組み立てのときに入れていなければ nil．合わなければ失敗の結果にし，表なしの変換で動く
+    public private(set) var searchTables: Result<SearchTables, SearchTables.LoadError>?
 
     private init() {}
 
     /// 場所を渡さなかったものは確かめずに nil にする．
     /// records を渡すと，前回の記録(appVersion が同じものだけ)と同じファイルはハッシュを求めずに使い，確かめて合ったものを記録し直す
     public static func verified(zenzai: URL?, fastZenzai: URL?, jinen: URL? = nil, fastJinen: URL? = nil, dictionary: URL?,
-                                languageModel: URL? = nil, extraVocabulary: ExtraVocabularyStore? = nil,
+                                languageModel: URL? = nil, searchTables: URL? = nil, extraVocabulary: ExtraVocabularyStore? = nil,
                                 records: (any VerificationRecordStoring)? = nil, appVersion: String = "") -> StartupResources {
         let loaded = records?.load()
         let previous = loaded?.entries(for: appVersion) ?? [:]
         let recording = records != nil && !appVersion.isEmpty
         let jobs = [zenzai.map(Job.zenzai), fastZenzai.map(Job.fastZenzai), jinen.map(Job.jinen), fastJinen.map(Job.fastJinen),
-                    dictionary.map { Job.dictionary($0, extraVocabulary) }, languageModel.map(Job.languageModel)].compactMap { $0 }
+                    dictionary.map { Job.dictionary($0, extraVocabulary) }, languageModel.map(Job.languageModel),
+                    searchTables.map(Job.searchTables)].compactMap { $0 }
         var resources = StartupResources()
         var record = VerificationRecord(appVersion: appVersion)
         for (job, (outcome, entry)) in zip(jobs, ConcurrentWork.map(jobs, { $0.run(previous: previous[$0.key], recording: recording) })) {
@@ -51,6 +54,7 @@ public struct StartupResources: Sendable {
                 resources.dictionary = result
                 resources.extraVocabulary = extra
             case .languageModel(let result): resources.languageModel = result
+            case .searchTables(let result): if case .failure(.notInstalled) = result {} else { resources.searchTables = result }
             }
         }
         if let records, recording, record != loaded { records.save(record) }
@@ -70,6 +74,7 @@ public struct StartupResources: Sendable {
         case fastJinen(URL)
         case dictionary(URL, ExtraVocabularyStore?)
         case languageModel(URL)
+        case searchTables(URL)
 
         /// 記録(VerificationRecord.entries)の名前
         var key: String {
@@ -80,6 +85,7 @@ public struct StartupResources: Sendable {
             case .fastJinen: "jinen.xsmall"
             case .dictionary: "dictionary"
             case .languageModel: "languageModel"
+            case .searchTables: "searchTables"
             }
         }
 
@@ -115,6 +121,9 @@ public struct StartupResources: Sendable {
             case .languageModel(let url):
                 let result = Result { () throws(LanguageModelFile.LoadError) in try LanguageModelFile.verified(at: url, previous: previous) }
                 return (.languageModel(result.map(\.model)), recording ? (try? result.get())?.record : nil)
+            case .searchTables(let url):
+                let result = Result { () throws(SearchTables.LoadError) in try SearchTables.verified(at: url, files: { $0.file }, previous: previous) }
+                return (.searchTables(result.map(\.tables)), recording ? (try? result.get())?.record : nil)
             }
         }
     }
@@ -126,5 +135,6 @@ public struct StartupResources: Sendable {
         case fastJinen(Result<JinenModel, ZenzaiModel.VerificationError>)
         case dictionary(Result<BundledDictionary, BundledDictionary.VerificationError>, ExtraVocabularyOutcome)
         case languageModel(Result<CharacterNGramModel, LanguageModelFile.LoadError>)
+        case searchTables(Result<SearchTables, SearchTables.LoadError>)
     }
 }

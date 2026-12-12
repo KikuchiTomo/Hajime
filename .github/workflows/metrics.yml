@@ -58,7 +58,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: metrics-models-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/dictionary/fetch_dictionary.sh') }}
+          key: metrics-models-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh') }}
           restore-keys: |
             metrics-models-
       # AJIMEE-Bench と Tatoeba(前の版と PR の版の両方に同じ文を使う)

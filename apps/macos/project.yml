@@ -106,6 +106,25 @@ targets:
           - $(SRCROOT)/../../../models/hajime-language-model-0.1.0.bin
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LanguageModel/hajime-language-model-0.1.0.bin
+      - name: 探索の表を入れる
+        path: ../../tools/macos/copy_search_tables.sh
+        inputFiles:
+          - $(SRCROOT)/../../tools/macos/copy_search_tables.sh
+          - $(SRCROOT)/../../tools/models/fetch_search_tables.sh
+          - $(SRCROOT)/../../tools/models/search-tables.tsv
+          - $(SRCROOT)/../../../models/hajime-search-tables/hajime-search-0.1.0-sequences.hjft
+          - $(SRCROOT)/../../../models/hajime-search-tables/hajime-search-0.1.0-pairs.hjft
+          - $(SRCROOT)/../../../models/hajime-search-tables/hajime-search-0.1.0-runs.hjft
+          - $(SRCROOT)/../../../models/hajime-search-tables/hajime-search-0.1.0-reading-context.hjft
+          - $(SRCROOT)/../../../models/hajime-search-tables/hajime-search-0.1.0-language-model.hjlm2
+          - $(SRCROOT)/../../../models/hajime-search-tables/hajime-search-0.1.0-ranking.bin
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SearchTables/hajime-search-0.1.0-sequences.hjft
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SearchTables/hajime-search-0.1.0-pairs.hjft
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SearchTables/hajime-search-0.1.0-runs.hjft
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SearchTables/hajime-search-0.1.0-reading-context.hjft
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SearchTables/hajime-search-0.1.0-language-model.hjlm2
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SearchTables/hajime-search-0.1.0-ranking.bin
       - name: かな漢字変換の辞書を入れる
         path: ../../tools/macos/copy_dictionary.sh
         inputFiles:

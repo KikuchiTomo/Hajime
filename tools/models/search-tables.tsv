@@ -1,0 +1,11 @@
+# 探索の表と並べ直しの重みの一覧(R-25)．取得(fetch_search_tables.sh・.ps1)と，各 OS の組み立てが読む．
+# エンジンが確かめる値(core/Sources/HajimeEngine/SearchTables.swift)と同じにする(SearchTablesTests が比べる)．
+# source は取得元の URL(ファイル名の前まで)．公開したらここだけを書く．「-」のあいだは取得せず，手元のファイルがあるときだけ入れる．
+# 列: 種類<タブ>ファイル名<タブ>大きさ(バイト)<タブ>SHA-256
+source	-
+sequences	hajime-search-0.1.0-sequences.hjft	185031416	5148565f03d2b0f99ba4915f87f02af783dd9b6728d03b5e3903eb8fcc2e4cca
+pairs	hajime-search-0.1.0-pairs.hjft	56211088	8a320bc6fdde20becda1c4b73db043e36ebbfd2b17deaeeb8abc4540749eeb12
+runs	hajime-search-0.1.0-runs.hjft	5481280	28744ee5be0cab29818403932a7da371322cc407c2c13806622f6761cb0c9b72
+readingContext	hajime-search-0.1.0-reading-context.hjft	14830400	6a9e18fe6085b3f242541eb1bc52df75effde390e8c9f91e8f7f58decf9b3293
+languageModel	hajime-search-0.1.0-language-model.hjlm2	33381994	6cdb971e410cd978bf9a8aeaa83f35c2c661a6ad230f5ce382d0d81627150b04
+ranking	hajime-search-0.1.0-ranking.bin	4194700	780f4d6336c3ba0cce06eeb81aa3442c3bd1f40bfb8c25b128631a71225c18aa

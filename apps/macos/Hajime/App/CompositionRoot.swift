@@ -110,7 +110,8 @@ final class CompositionRoot {
         let memory = support.appendingPathComponent("memory", isDirectory: true)
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
                                                 fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
-                                                dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel)
+                                                dictionaryDirectory: resources.dictionary?.url, languageModel: resources.searchTables?.languageModel ?? resources.languageModel,
+                                                searchModel: resources.searchTables?.model)
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
         let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
         engine.apply(settings.current)
@@ -151,12 +152,12 @@ final class CompositionRoot {
         installed = root
     }
 
-    /// アプリに入れた Zenzai モデルと Jinen モデルとかな漢字変換の辞書と言語モデルの表を，同時に確かめて読む．
+    /// アプリに入れた Zenzai モデルと Jinen モデルとかな漢字変換の辞書と言語モデルの表と探索の表を，同時に確かめて読む．
     /// 無いか，ハッシュが合わないものは使わずに動く(small が無ければ Zenzai なし，jinen が無ければ合議なし，辞書が無ければ azooKey に同梱の辞書，表が無ければ並べ直しなし)．
     /// 前回確かめて合ったファイルが，アプリのバージョンも含めて変わっていなければ，ハッシュを求め直さない(ADR 0017)
     private static func loadStartupResources(records: any VerificationRecordStoring, vocabulary: ExtraVocabularyStore)
         -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
-            languageModel: CharacterNGramModel?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
+            languageModel: CharacterNGramModel?, searchTables: SearchTables?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
         let info = Bundle.main.infoDictionary
         let version = [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]].compactMap { $0 as? String }.joined(separator: " ")
         let resources = Bundle.main.resourceURL.map { url in
@@ -167,6 +168,7 @@ final class CompositionRoot {
                 fastJinen: url.appendingPathComponent("Jinen", isDirectory: true).appendingPathComponent(JinenModel.Variant.xsmall.fileName),
                 dictionary: url.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
                 languageModel: url.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true).appendingPathComponent(LanguageModelFile.fileName),
+                searchTables: url.appendingPathComponent(SearchTables.directoryName, isDirectory: true),
                 extraVocabulary: vocabulary, records: records, appVersion: version)
         }
         let zenzaiLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "zenzai")
@@ -177,6 +179,7 @@ final class CompositionRoot {
                 accepted(resources?.fastJinen, log: zenzaiLog, name: "jinen(xsmall)"),
                 accepted(resources?.dictionary, log: dictionaryLog, name: "同梱の辞書"),
                 accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデルの表"),
+                accepted(resources?.searchTables, log: dictionaryLog, name: "探索の表"),
                 resources?.extraVocabulary ?? .notInstalled)
     }
 
