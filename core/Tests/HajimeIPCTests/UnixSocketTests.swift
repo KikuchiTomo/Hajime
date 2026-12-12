@@ -125,6 +125,24 @@ struct UnixSocketTests {
         #expect(committed.contains(.commit(text: "仮名")))
     }
 
+    #if os(Linux)
+    @Test("設定の画面の実行ファイルからの接続だけ，設定の要求を受ける", arguments: [true, false])
+    func settingsApp(isSettingsApp: Bool) async throws {
+        let path = Self.uniquePath()
+        let listener = try UnixSocketListener(path: path)
+        let service = await MainActor.run { Self.makeService() }
+        // つなぐのはこのテストのプロセスなので，その実行ファイルを設定の画面ということにする
+        let executable = try #require(UnixSocketPeer.executablePath(processID: getpid()))
+        EngineSocketServer.start(listener: listener, service: service, candidateWindowPath: nil, settingsAppPath: isSettingsApp ? executable : "/usr/bin/true")
+        let connection = try UnixSocketConnection.connect(path: path)
+        defer { connection.close() }
+        var reader = MessageFraming.Reader()
+        _ = try Self.exchange(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), over: connection, reader: &reader)
+        let answer = try Self.exchange(WireRequest(id: 2, body: .readUserDictionary(offset: 0, limit: 1)), over: connection, reader: &reader)
+        #expect(answer.body == (isSettingsApp ? .userDictionary(entries: [], total: 0) : .error(code: .malformed)))
+    }
+    #endif
+
     @Test("相手が閉じたら読みは空になり，書くと失敗する(プロセスは止まらない)")
     func closedPeer() throws {
         let path = Self.uniquePath()

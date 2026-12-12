@@ -46,8 +46,8 @@ struct EngineServiceTests {
     private static let plain = WireModifiers(shift: false, control: false, alt: false)
     private static let field = WireFieldContext(applicationId: "notepad.exe", isSecure: false, caret: WireRect(x: 10, y: 20, width: 1, height: 16))
 
-    private func greeted() -> EngineService.ConnectionID {
-        let id = service.connect()
+    private func greeted(isSettingsApp: Bool = false) -> EngineService.ConnectionID {
+        let id = service.connect(isSettingsApp: isSettingsApp)
         _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
         return id
     }
@@ -295,7 +295,7 @@ struct EngineServiceTests {
 
     @Test("設定の画面から設定を読み書きし，範囲の外の値は直し，知らない値は変えない")
     func writeSettings() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         guard case .settings(var snapshot) = service.handle(WireRequest(id: 9, body: .readSettings), from: id).body else {
             Issue.record("設定を読めない")
             return
@@ -331,7 +331,7 @@ struct EngineServiceTests {
 
     @Test("設定の項目を設定のファイルと同じ名前と形で読む．知らない名前は断る")
     func readSettingsFields() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         let read = fields(.readSettingsFields(names: ["liveConversion", "listCandidatesPerPage"], defaults: false), from: id)
         #expect(read == ["liveConversion": .bool(false), "listCandidatesPerPage": .number(Double(DefaultSettings.settings.listCandidatesPerPage))])
         #expect(fields(.readSettingsFields(names: ["liveConversion"], defaults: true), from: id) == ["liveConversion": .bool(true)])
@@ -345,7 +345,7 @@ struct EngineServiceTests {
 
     @Test("設定の項目を書き，範囲の外の値は直し，書かない項目は変えない")
     func writeSettingsFields() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         settings.current.userDictionary = [UserDictionaryEntry(reading: "えすきゅー", word: "hajime")]
         let written = fields(.writeSettingsFields(values: #"{"theme":"washi","listCandidatesPerPage":1000,"keymap":[{"state":"idle","key":"Ctrl 7","command":"openSettings"}]}"#),
                              from: id)
@@ -364,7 +364,7 @@ struct EngineServiceTests {
 
     @Test("設定の画面で選び始めるキーとキーの案内の表示を変えると，入力中の候補のウィンドウの案内が変わる")
     func suggestionNoteFollowsWrittenSettings() throws {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         func suggestionNote() throws -> WireNote? {
             sent.value.removeAll()
             _ = type("kana", session: try open(id), from: id)
@@ -384,9 +384,23 @@ struct EngineServiceTests {
         #expect(try suggestionNote() == nil)
     }
 
+    @Test("入力先のアプリからの接続では，設定とユーザー辞書を読み書きできない．入力メニューに出す設定だけは読める")
+    func settingsOnlyForSettingsApp() {
+        settings.current.userDictionary = [UserDictionaryEntry(reading: "えすきゅー", word: "hajime")]
+        let before = settings.current
+        let id = greeted()
+        for body in [WireRequestBody.readSettingsFields(names: ["userDictionary"], defaults: false), .writeSettingsFields(values: #"{"theme":"washi"}"#),
+                     .writeSettings(settings: service.snapshot), .readUserDictionary(offset: 0, limit: 10),
+                     .removeUserDictionaryEntry(entry: WireDictionaryEntry(reading: "えすきゅー", word: "hajime")), .resetLearning, .readUsage] {
+            #expect(service.handle(WireRequest(id: 24, body: body), from: id).body == .error(code: .malformed))
+        }
+        #expect(settings.current == before)
+        #expect(service.handle(WireRequest(id: 25, body: .readSettings), from: id).body == .settings(settings: service.snapshot))
+    }
+
     @Test("送れない大きさの設定は tooLarge で断る")
     func settingsFieldsTooLarge() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         settings.current.userDictionary = (0..<20_000).map { UserDictionaryEntry(reading: "よみ\($0)", word: "語句\($0)") }
         let response = service.handle(WireRequest(id: 23, body: .readSettingsFields(names: ["userDictionary"], defaults: false)), from: id)
         #expect(response.body == .error(code: .tooLarge))
@@ -395,7 +409,7 @@ struct EngineServiceTests {
 
     @Test("キー設定のひな形を keymap の項目として返す")
     func keymapPreset() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         guard case .settingsFields(let values) = service.handle(WireRequest(id: 24, body: .readKeymapPreset(preset: "vim")), from: id).body,
               let merged = try? SettingsFields.merge(values, into: DefaultSettings.settings) else {
             Issue.record("ひな形を読めない")
@@ -407,7 +421,7 @@ struct EngineServiceTests {
 
     @Test("キー設定の表の使われない行・文字を打てなくなる行・キーの無い確定と取り消しを知らせる")
     func checkKeymap() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         let values = #"{"keymap":[{"state":"composing","key":"Enter","command":"commit"},{"state":"composing","key":"Enter","command":"cancel"},{"state":"idle","key":"q","command":"openSettings"}]}"#
         guard case .keymapReport(let report) = service.handle(WireRequest(id: 26, body: .checkKeymap(values: values)), from: id).body else {
             Issue.record("表を調べられない")
@@ -429,7 +443,7 @@ struct EngineServiceTests {
 
     private func serviceWith(_ services: SettingsServices) -> (EngineService, EngineService.ConnectionID) {
         let service = EngineService(makeSession: { fatalError("セッションは作らない") }, settings: settings, ui: { _ in }, openSettings: { _ in }, services: services)
-        let id = service.connect()
+        let id = service.connect(isSettingsApp: true)
         _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
         return (service, id)
     }
@@ -446,7 +460,7 @@ struct EngineServiceTests {
         }
         let other = service.connect()
         _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: other)
-        #expect(read(other) == [SettingsFields.setAsideFileName: .null])
+        #expect(read(other) == nil)
         let app = service.connect(isSettingsApp: true)
         _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: app)
         #expect(read(app) == [SettingsFields.setAsideFileName: .string("settings.json.broken-1")])
@@ -510,7 +524,7 @@ struct EngineServiceTests {
 
     @Test("ユーザー辞書の語を足す・消す・取り込む・ページごとに読む")
     func userDictionary() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         func add(_ reading: String, _ word: String) -> WireResponseBody {
             service.handle(WireRequest(id: 44, body: .addUserDictionaryEntry(entry: WireDictionaryEntry(reading: reading, word: word))), from: id).body
         }
@@ -538,7 +552,7 @@ struct EngineServiceTests {
 
     @Test("ユーザー辞書の語を品詞つきで足し，読み返す．品詞を送らなければ名詞，同じ語を別の品詞で足すと品詞を書き換え，消すときは品詞を問わない")
     func userDictionaryWordClass() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         func add(_ entry: WireDictionaryEntry) -> WireResponseBody {
             service.handle(WireRequest(id: 44, body: .addUserDictionaryEntry(entry: entry)), from: id).body
         }
@@ -558,7 +572,7 @@ struct EngineServiceTests {
 
     @Test("ユーザー辞書の語のコメントを足して読み返す．コメントの無い語は送らない")
     func userDictionaryComment() {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         let added = service.handle(WireRequest(id: 44, body: .addUserDictionaryEntry(entry: WireDictionaryEntry(reading: "かいしゃ", word: "会社", comment: "本社"))),
                                    from: id).body
         #expect(added == .dictionaryAdded(result: .added))
@@ -667,7 +681,7 @@ struct EngineServiceTests {
     }
     @Test("Windows の設定の画面がカスタムテーマの色を書き換えた customThemes を書くと，そのテーマの色が変わり候補のウィンドウに運ぶ")
     func customThemeColorFromSettingsApp() throws {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         // Windows の設定の画面(themes::edited)は，テーマの配列をまるごと書く
         func themes(text: String) -> String {
             ##"{"customThemes":[{"id":"sunset","name":"夕焼け","base":"automatic","surface":"#2B1B17","text":"\##(text)","textMuted":"#C9A68F","##

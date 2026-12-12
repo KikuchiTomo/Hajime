@@ -77,6 +77,8 @@ typedef struct HajimeContext {
     const char *application_id;
     /* パスワードなどの欄なら 1 */
     int secure;
+    /* 打った内容を覚えてほしくない欄(ブラウザーのシークレットウィンドウなど)なら 1．変換はするが，学習しない */
+    int is_private;
     /* 入力位置の前の文字(読めなければ NULL)．長さは hajime_bridge_preceding_text_length まで */
     const char *preceding_text;
     /* 入力位置の画面の上の位置(分からなければ NULL) */

@@ -22,6 +22,8 @@ public struct Settings: Sendable, Equatable {
     public var punctuation = PunctuationStyle.toutenKuten
     /// [ ] で入れる括弧
     public var brackets = BracketStyle.corner
+    /// 開き括弧を打ったら，対応する閉じ括弧も入力位置の右に入れる(SymbolTable.closingBracket)．エディタとターミナルでは入れない
+    public var autoClosingBrackets = false
     /// / で入れる文字
     public var slash = SlashStyle.nakaguro
     /// 日本語のモードで Space を押したときの空白の幅．Shift+Space で逆の幅になる
@@ -435,13 +437,17 @@ public struct Settings: Sendable, Equatable {
     }
 
     /// 入力先をアプリに移したときのモードの扱い(IME をオフ・オン・オンオフを記憶)．決まりが無ければ標準(切り替えない)．
-    /// 除外設定に決まり(入力の扱いも含む)が 1 つも無いアプリは，ゲームと見分けたら IME をオフと同じに扱う．
-    /// ゲームを見分けるのは設定(autoDirectModeInGames)がオンのときだけ
-    public func modeProfile(forApplication identifier: String?) -> AppProfile {
+    /// ゲームと見分けたアプリは IME をオフと同じに扱う
+    public func modeProfile(forApplication identifier: String?, windowClass: String? = nil) -> AppProfile {
         if let profile = rule(forApplication: identifier, where: { $0.setsModeOnFocus })?.profile { return profile }
-        guard autoDirectModeInGames, rule(forApplication: identifier, where: { _ in true }) == nil,
-              GameDetector().reason(forApplication: identifier) != nil else { return .standard }
-        return .imeOff
+        return isGame(application: identifier, windowClass: windowClass) ? .imeOff : .standard
+    }
+
+    /// 自動で英数にするゲームか．見分けるのは設定(autoDirectModeInGames)がオンのときだけで，
+    /// 除外設定に決まり(入力の扱いも含む)が 1 つでもあるアプリは，決まりに従うので含めない
+    public func isGame(application identifier: String?, windowClass: String? = nil) -> Bool {
+        autoDirectModeInGames && rule(forApplication: identifier, where: { _ in true }) == nil
+            && GameDetector().reason(forApplication: identifier, windowClass: windowClass) != nil
     }
 
     /// アプリに合う決まりのうち，いちばん上のもの．
@@ -478,7 +484,7 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
+        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
@@ -530,6 +536,7 @@ extension Settings: Codable {
         read(.yenKey, into: \.yenKey)
         read(.punctuation, into: \.punctuation)
         read(.brackets, into: \.brackets)
+        read(.autoClosingBrackets, into: \.autoClosingBrackets)
         read(.slash, into: \.slash)
         read(.spaceWidth, into: \.spaceWidth)
         read(.numberWidth, into: \.numberWidth)
@@ -690,6 +697,7 @@ extension Settings: Codable {
         try container.encode(yenKey, forKey: .yenKey)
         try container.encode(punctuation, forKey: .punctuation)
         try container.encode(brackets, forKey: .brackets)
+        try container.encode(autoClosingBrackets, forKey: .autoClosingBrackets)
         try container.encode(slash, forKey: .slash)
         try container.encode(spaceWidth, forKey: .spaceWidth)
         try container.encode(numberWidth, forKey: .numberWidth)
