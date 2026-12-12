@@ -474,6 +474,18 @@ public enum SettingsFileFailure: Error, Sendable, Equatable {
     /// 取り込み直す・消す辞書が一覧に無い
     case unknownDictionary
     case writeFailed
+    /// 追加の語彙の配布物ではない(別の版か，壊れている)
+    case notVocabulary
+}
+
+/// 追加の語彙(利用者が設定の画面から追加する大きい辞書)の操作．変えた結果は，次に起動したときから変換に使う
+@MainActor
+public protocol ExtraVocabularyManaging: AnyObject {
+    var status: ExtraVocabularyStatus { get }
+    /// 利用者が選んだ配布物のファイルを確かめて入れる．確かめに合わなければ何も変えない．通信はしない
+    func install(from path: String) async throws(SettingsFileFailure)
+    /// 次に起動したときに消す
+    func remove() throws(SettingsFileFailure)
 }
 
 /// 設定に関わるファイルの読み書き(辞書の取り込み・バックアップ・除外設定の CSV・決まりの一覧)．

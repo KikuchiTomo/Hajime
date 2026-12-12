@@ -143,6 +143,19 @@ struct EngineKeyAgreementTests {
         #expect(played.committed == "仮名")
     }
 
+    @Test("英数のモードと IME を使わないアプリでは，表に無いキーを送らなくてよいと知らせる．ターミナルと，日本語のモード・組み立て中では送ってもらう")
+    func passesUnlistedKeys() {
+        func state(_ mode: InputMode, isComposing: Bool = false, profile: AppProfile = .standard, wakeAfter: UInt32? = nil) -> Bool? {
+            WireSessionState(mode: mode, isComposing: isComposing, keymap: DefaultSettings.settings.keymap, wakeAfterMilliseconds: wakeAfter, profile: profile).passesUnlistedKeys
+        }
+        #expect(state(.direct) == true)
+        #expect(state(.japanese, profile: .direct) == true)
+        #expect(state(.direct, profile: .terminal) == nil)
+        #expect(state(.direct, wakeAfter: 100) == nil)
+        #expect(state(.japanese) == nil)
+        #expect(state(.japanese, isComposing: true) == nil)
+    }
+
     @Test("英数のモードでは，操作のキーをエンジンに送らずアプリに渡す")
     func directModePassesGameKeys() throws {
         let played = try play(Self.gameKeys, application: "notepad.exe", mode: .direct)

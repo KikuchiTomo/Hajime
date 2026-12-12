@@ -337,8 +337,9 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var directAfterKeys: [WireKeyChord]?
     public var wantsKeyReleases: Bool?
     public var candidates: WireAppCandidates?
+    public var passesUnlistedKeys: Bool?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, wantsKeyReleases: Bool? = nil, candidates: WireAppCandidates? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, wantsKeyReleases: Bool? = nil, candidates: WireAppCandidates? = nil, passesUnlistedKeys: Bool? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
@@ -348,6 +349,7 @@ public struct WireSessionState: Sendable, Equatable, Codable {
         self.directAfterKeys = directAfterKeys
         self.wantsKeyReleases = wantsKeyReleases
         self.candidates = candidates
+        self.passesUnlistedKeys = passesUnlistedKeys
     }
 }
 
@@ -889,11 +891,44 @@ public enum WireFileFailure: String, Sendable, Equatable, Codable, CaseIterable 
     case tooMany
     case unknownDictionary
     case writeFailed
+    case notVocabulary
     case busy
 }
 
 extension WireFileFailure: CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String { "WireFileFailure.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
+public enum WireExtraVocabularyState: String, Sendable, Equatable, Codable, CaseIterable {
+    case notInstalled
+    case inUse
+    case startsNextTime
+    case endsNextTime
+    case rejected
+}
+
+extension WireExtraVocabularyState: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireExtraVocabularyState.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
+public struct WireExtraVocabularyInfo: Sendable, Equatable, Codable {
+    public var state: WireExtraVocabularyState
+    public var version: String
+    public var fileName: String
+    public var wordCount: UInt32
+
+    public init(state: WireExtraVocabularyState, version: String, fileName: String, wordCount: UInt32) {
+        self.state = state
+        self.version = version
+        self.fileName = fileName
+        self.wordCount = wordCount
+    }
+}
+
+extension WireExtraVocabularyInfo: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireExtraVocabularyInfo" }
     public var debugDescription: String { description }
 }
 
@@ -1145,6 +1180,9 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case removeLinkedDictionary(id: String)
     case setLinkedDictionaryEnabled(id: String, enabled: Bool)
     case reloadLinkedDictionaries
+    case readExtraVocabulary
+    case installExtraVocabulary(path: String)
+    case removeExtraVocabulary
     case importDictionary(path: String, replacing: String?)
     case removeDictionary(id: String)
     case importAssociationDictionary(path: String, replacing: String?)
@@ -1253,6 +1291,12 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .setLinkedDictionaryEnabled(id: container.decode(String.self, forKey: .id), enabled: container.decode(Bool.self, forKey: .enabled))
         case "reloadLinkedDictionaries":
             self = .reloadLinkedDictionaries
+        case "readExtraVocabulary":
+            self = .readExtraVocabulary
+        case "installExtraVocabulary":
+            self = try .installExtraVocabulary(path: container.decode(String.self, forKey: .path))
+        case "removeExtraVocabulary":
+            self = .removeExtraVocabulary
         case "importDictionary":
             self = try .importDictionary(path: container.decode(String.self, forKey: .path), replacing: container.decodeIfPresent(String.self, forKey: .replacing))
         case "removeDictionary":
@@ -1440,6 +1484,13 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode(enabled, forKey: .enabled)
         case .reloadLinkedDictionaries:
             try container.encode("reloadLinkedDictionaries", forKey: .type)
+        case .readExtraVocabulary:
+            try container.encode("readExtraVocabulary", forKey: .type)
+        case .installExtraVocabulary(let path):
+            try container.encode("installExtraVocabulary", forKey: .type)
+            try container.encode(path, forKey: .path)
+        case .removeExtraVocabulary:
+            try container.encode("removeExtraVocabulary", forKey: .type)
         case .importDictionary(let path, let replacing):
             try container.encode("importDictionary", forKey: .type)
             try container.encode(path, forKey: .path)
@@ -1610,6 +1661,9 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .removeLinkedDictionary: "WireRequestBody.removeLinkedDictionary"
         case .setLinkedDictionaryEnabled: "WireRequestBody.setLinkedDictionaryEnabled"
         case .reloadLinkedDictionaries: "WireRequestBody.reloadLinkedDictionaries"
+        case .readExtraVocabulary: "WireRequestBody.readExtraVocabulary"
+        case .installExtraVocabulary: "WireRequestBody.installExtraVocabulary"
+        case .removeExtraVocabulary: "WireRequestBody.removeExtraVocabulary"
         case .importDictionary: "WireRequestBody.importDictionary"
         case .removeDictionary: "WireRequestBody.removeDictionary"
         case .importAssociationDictionary: "WireRequestBody.importAssociationDictionary"
@@ -1681,6 +1735,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case targets(targets: [WireTargetEntry])
     case linkedDictionaries(dictionaries: [WireLinkedDictionaryInfo], limit: UInt32)
     case linkedDictionaryFailed(reason: WireLinkedDictionaryEditFailure)
+    case extraVocabulary(info: WireExtraVocabularyInfo)
     case dictionaryImported(dictionary: WireImportedDictionaryInfo)
     case associationImported(dictionary: WireAssociationDictionaryInfo)
     case importPreview(preview: WireImportPreview)
@@ -1702,7 +1757,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case wordRegistration(word: String?, reading: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, dictionary, preview, added, skipped, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
+        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1727,6 +1782,8 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
             self = try .linkedDictionaries(dictionaries: container.decode([WireLinkedDictionaryInfo].self, forKey: .dictionaries), limit: container.decode(UInt32.self, forKey: .limit))
         case "linkedDictionaryFailed":
             self = try .linkedDictionaryFailed(reason: container.decode(WireLinkedDictionaryEditFailure.self, forKey: .reason))
+        case "extraVocabulary":
+            self = try .extraVocabulary(info: container.decode(WireExtraVocabularyInfo.self, forKey: .info))
         case "dictionaryImported":
             self = try .dictionaryImported(dictionary: container.decode(WireImportedDictionaryInfo.self, forKey: .dictionary))
         case "associationImported":
@@ -1803,6 +1860,9 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
         case .linkedDictionaryFailed(let reason):
             try container.encode("linkedDictionaryFailed", forKey: .type)
             try container.encode(reason, forKey: .reason)
+        case .extraVocabulary(let info):
+            try container.encode("extraVocabulary", forKey: .type)
+            try container.encode(info, forKey: .info)
         case .dictionaryImported(let dictionary):
             try container.encode("dictionaryImported", forKey: .type)
             try container.encode(dictionary, forKey: .dictionary)
@@ -1881,6 +1941,7 @@ extension WireResponseBody: CustomStringConvertible, CustomDebugStringConvertibl
         case .targets: "WireResponseBody.targets"
         case .linkedDictionaries: "WireResponseBody.linkedDictionaries"
         case .linkedDictionaryFailed: "WireResponseBody.linkedDictionaryFailed"
+        case .extraVocabulary: "WireResponseBody.extraVocabulary"
         case .dictionaryImported: "WireResponseBody.dictionaryImported"
         case .associationImported: "WireResponseBody.associationImported"
         case .importPreview: "WireResponseBody.importPreview"

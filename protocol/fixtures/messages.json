@@ -86,6 +86,9 @@
     { "id": 113, "body": { "type": "setLinkedDictionaryEnabled", "id": "0E6A3C52-7B1D-4C8E-9F20-3A4B5C6D7E8F", "enabled": false } },
     { "id": 114, "body": { "type": "reloadLinkedDictionaries" } },
     { "id": 27, "body": { "type": "importDictionary", "path": "C:\\Users\\a\\Downloads\\nicoime.txt" } },
+    { "id": 90, "body": { "type": "readExtraVocabulary" } },
+    { "id": 91, "body": { "type": "installExtraVocabulary", "path": "C:\\Users\\a\\Downloads\\hajime-dictionary-0.6.0-large.tar.gz" } },
+    { "id": 92, "body": { "type": "removeExtraVocabulary" } },
     { "id": 28, "body": { "type": "importDictionary", "path": "C:\\dict.txt", "replacing": "6F1C2B0A-3D4E-4F50-8A9B-0C1D2E3F4A5B" } },
     { "id": 29, "body": { "type": "removeDictionary", "id": "6F1C2B0A-3D4E-4F50-8A9B-0C1D2E3F4A5B" } },
     { "id": 30, "body": { "type": "exportSettings", "path": "C:\\backup\\hajime-settings.json" } },
@@ -120,7 +123,8 @@
           "keyboardLayout": "dvorak",
           "directAfterKeys": [{ "key": { "kind": "enter" }, "modifiers": { "shift": false, "control": false, "alt": false } }],
           "wantsKeyReleases": true,
-          "candidates": { "texts": ["今日", "京"], "selected": 1 }
+          "candidates": { "texts": ["今日", "京"], "selected": 1 },
+          "passesUnlistedKeys": true
         }
       }
     },
@@ -164,6 +168,8 @@
     { "id": 110, "body": { "type": "linkedDictionaries", "dictionaries": [{ "id": "0E6A3C52-7B1D-4C8E-9F20-3A4B5C6D7E8F", "path": "C:\\Users\\a\\Documents\\terms.tsv", "isEnabled": true, "entryCount": 120, "skippedLineCount": 2, "lastReadAt": "2026-12-11T03:04:05Z" }, { "id": "1F7B4D63-8C2E-4D9F-A031-4B5C6D7E8F90", "path": "/home/a/missing.tsv", "isEnabled": false, "entryCount": 0, "skippedLineCount": 0, "failure": "missing" }], "limit": 4 } },
     { "id": 111, "body": { "type": "linkedDictionaries", "dictionaries": [], "limit": 4 } },
     { "id": 112, "body": { "type": "linkedDictionaryFailed", "reason": "alreadyLinked" } },
+    { "id": 90, "body": { "type": "extraVocabulary", "info": { "state": "startsNextTime", "version": "0.6.0-large", "fileName": "hajime-dictionary-0.6.0-large.tar.gz", "wordCount": 6600000 } } },
+    { "id": 91, "body": { "type": "fileFailed", "reason": "notVocabulary" } },
     { "id": 120, "body": { "type": "targets", "targets": [{ "applicationId": "game.exe", "target": { "windowClass": "GLFW30", "hasContext": true, "keyboardDisabled": false, "emptyContext": true, "staticFlags": 4 } }] } },
     { "id": 15, "body": { "type": "dictionaryImported", "dictionary": { "id": "6F1C2B0A-3D4E-4F50-8A9B-0C1D2E3F4A5B", "name": "nicoime", "wordCount": 300000 } } },
     { "id": 16, "body": { "type": "imported", "added": 12, "skipped": 3 } },
