@@ -266,7 +266,7 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--evaluate-typo") {
             try Evaluation.typo(file: file, engine: playground.engine, service: playground.typoService,
                                 typingInterval: arguments.value(of: "--typing-interval").flatMap(Double.init),
-                                interrupts: CommandLine.arguments.contains("--interrupts"))
+                                interruptInterval: arguments.value(of: "--interrupts").flatMap(Double.init))
         } else if let file = arguments.value(of: "--language-key-times") {
             try Evaluation.languageKeyTimes(file: file, line: arguments.value(of: "--line").flatMap(Int.init) ?? 1,
                                             idles: CommandLine.arguments.contains("--idle"), settles: CommandLine.arguments.contains("--settle"),
