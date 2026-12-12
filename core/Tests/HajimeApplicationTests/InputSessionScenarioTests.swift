@@ -487,6 +487,38 @@ struct InputSessionScenarioTests {
         #expect(harness.committed == "にほn")
     }
 
+    @Test("打ちかけの子音が残っていても，Enter で見えているとおりに確定する．かなになった部分を読みに戻さない", arguments: [false, true])
+    func commitsPendingConsonantAsShown(settles: Bool) {
+        let converter = FakeConverter(["きょうは": [("今日は", nil)], "ありが": [("有賀", nil)]])
+        let harness = Harness(converter: converter)
+        harness.type("kyouhak")
+        if settles { harness.settle() }
+        #expect(harness.marked.text == "今日はk")
+        harness.press(.enter)
+        #expect(harness.committed == "今日はk")
+        // ライブ変換しない長さの読みは，見えているとおり読みのまま
+        harness.type("kas")
+        if settles { harness.settle() }
+        #expect(harness.marked.text == "かs")
+        harness.press(.enter)
+        #expect(harness.committed == "今日はkかs")
+    }
+
+    @Test("エディタでは，打鍵が止まるまで打ちかけの子音の残る読みを読みのまま見せて確定し，止まると変換して見せて確定する(R-06)")
+    func commitsPendingConsonantAsShownInEditor() {
+        let harness = Harness(converter: FakeConverter(["きょうは": [("今日は", nil)]]))
+        harness.context = InputContext(profile: .programming)
+        harness.type("kyouhak")
+        #expect(harness.marked.text == "きょうはk")
+        harness.press(.enter)
+        #expect(harness.committed == "きょうはk")
+        harness.type("kyouhak")
+        harness.settle()
+        #expect(harness.marked.text == "今日はk")
+        harness.press(.enter)
+        #expect(harness.committed == "きょうはk今日はk")
+    }
+
     @Test("ライブ変換しない文字数を 0 にすると，短い読みもライブ変換する")
     func liveConversionSkipLengthOff() {
         var settings = DefaultSettings.settings
