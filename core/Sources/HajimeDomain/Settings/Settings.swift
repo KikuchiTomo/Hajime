@@ -297,6 +297,9 @@ public struct Settings: Sendable, Equatable {
     public var restrainsLiveConversionInCode = true
     /// ゲームを見分けて，入力先を移したときに英数のモードにする(GameDetector)．オフなら見分けない
     public var autoDirectModeInGames = DefaultSettings.autoDirectModeInGames
+    /// 自動で英数にしたゲームで日本語を入力したあと，入力していないときの Enter か Esc で英数に戻す．
+    /// チャットは Enter で送り，Esc で閉じるゲームが多く，日本語のままだと移動のキーが効かなくなるため
+    public var returnsToDirectInGames = DefaultSettings.returnsToDirectInGames
     /// アプリの識別子(macOS はバンドル ID)の前方一致からプロファイルを決める規則．先にあるものを優先する
     public var profileRules: [ProfileRule] = DefaultSettings.terminalRules + DefaultSettings.programmingRules
 
@@ -497,7 +500,7 @@ extension Settings: Codable {
              jinenModel
         case learning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
         case theme, candidateFontSize, showsModeIndicator
-        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, profileRules
+        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
         case englishTermCandidates, englishTerms, englishWordCandidates, commonEnglishWordPosition, otherEnglishWordPosition, otherEnglishWordMinimumLength
         case palette, paletteClosesAfterInsert, paletteRecordsHistory, paletteColumns, paletteRows, paletteCellSize, paletteShowsPreview, paletteFrequentRows
@@ -645,6 +648,7 @@ extension Settings: Codable {
         read(.escapeSwitchesToDirect, into: \.escapeSwitchesToDirect)
         read(.restrainsLiveConversionInCode, into: \.restrainsLiveConversionInCode)
         read(.autoDirectModeInGames, into: \.autoDirectModeInGames)
+        read(.returnsToDirectInGames, into: \.returnsToDirectInGames)
         readList(.profileRules, into: \.profileRules)
         read(.handShiftCorrection, into: \.handShiftCorrection)
         read(.looseReadings, into: \.looseReadings)
@@ -803,6 +807,7 @@ extension Settings: Codable {
         try container.encode(escapeSwitchesToDirect, forKey: .escapeSwitchesToDirect)
         try container.encode(restrainsLiveConversionInCode, forKey: .restrainsLiveConversionInCode)
         try container.encode(autoDirectModeInGames, forKey: .autoDirectModeInGames)
+        try container.encode(returnsToDirectInGames, forKey: .returnsToDirectInGames)
         try container.encode(profileRules, forKey: .profileRules)
         try container.encode(handShiftCorrection, forKey: .handShiftCorrection)
         try container.encode(looseReadings, forKey: .looseReadings)

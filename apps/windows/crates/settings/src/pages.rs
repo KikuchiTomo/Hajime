@@ -2200,6 +2200,8 @@ fn apps() -> Vec<Section> {
                 "restrainsLiveConversionInCode",
             ),
             Row::toggle(more::AUTO_DIRECT_MODE_IN_GAMES, "autoDirectModeInGames"),
+            Row::toggle(more::RETURNS_TO_DIRECT_IN_GAMES, "returnsToDirectInGames")
+                .enabled_when(Condition::On("autoDirectModeInGames")),
         ]),
     ]
 }
