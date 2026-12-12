@@ -28,7 +28,7 @@ public enum CodeValue {
         return []
     }
 
-    private static let bases: [(names: [String], convert: (Int) -> [String])] = [
+    private static let bases: [(names: [String], convert: @Sendable (Int) -> [String])] = [
         (["じゅうろくしんすう", "じゅうろくしん"], { [hexadecimal($0), String($0, radix: 16, uppercase: true)] }),
         (["にしんすう", "にしん"], { [binary($0), String($0, radix: 2)] }),
         (["はっしんすう", "はっしん"], { [octal($0), String($0, radix: 8)] }),
