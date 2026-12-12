@@ -169,9 +169,7 @@ impl Bridge {
         press: KeyPress,
         context: FieldContext,
     ) -> bool {
-        let is_repeat = press
-            .scan
-            .map(|scan| self.repeats.press(scan, press.time));
+        let is_repeat = press.scan.map(|scan| self.repeats.press(scan, press.time));
         let input = KeyInput {
             key,
             modifiers,
