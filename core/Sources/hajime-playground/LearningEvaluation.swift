@@ -346,7 +346,7 @@ enum LearningEvaluation {
         guard let first = session.candidates(for: reading).first(where: { $0.readingCount == reading.count }) else {
             return Conversion(text: reading, clauses: nil)
         }
-        let clauses = ClauseSplitter.clauses(of: first.words)
+        let clauses = ClauseSplitter.clauses(of: first.words, reading: reading)
         guard clauses.map(\.text).joined() == first.text, clauses.reduce(0, { $0 + $1.readingCount }) == reading.count else {
             return Conversion(text: first.text, clauses: nil)
         }
