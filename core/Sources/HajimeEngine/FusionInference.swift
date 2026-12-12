@@ -9,6 +9,8 @@ final class FusionInference: @unchecked Sendable {
         enum Kind: Equatable {
             /// 別のモデルの変換を進める(何歩目か)
             case generating(step: Int)
+            /// 言語モデルを使わない変換で，文全体の候補を集める
+            case searching
             /// メインのモデル・別のモデルの採点
             case scoringMain([String])
             case scoringOther([String])
@@ -24,6 +26,7 @@ final class FusionInference: @unchecked Sendable {
     enum Output {
         case progress(ExperimentalJinen.ConversionProgress)
         case scores([Double?])
+        case candidates([KanaKanjiConverterModule.Candidate])
     }
 
     let key: Key
