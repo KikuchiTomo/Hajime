@@ -313,6 +313,41 @@ public struct Composition: Sendable, Equatable {
         return shift
     }
 
+    /// 区切り(start)より後ろを打ったキーから組み立て直し，words の範囲を英単語として確定させたもの．範囲は打ったキーの位置で，前から順に並べる．
+    /// 打ったキーと読みが対応していなければ nil
+    public func rebuilding(from start: Boundary, words: [EnglishRange]) -> Composition? {
+        guard let rawKeys else { return nil }
+        let keys = Array(rawKeys)
+        var built = truncated(to: start)
+        var position = start.rawCount
+        for item in words where item.keys.lowerBound >= position && item.keys.upperBound <= keys.count {
+            built.replay(String(keys[position..<item.keys.lowerBound]), from: position, literals: literals)
+            // 英単語の前に残った打ちかけの「n」は「ん」にする
+            built.flushPending()
+            built.freeze(rawStart: item.keys.lowerBound, kanaStart: built.kana.count, keys: String(keys[item.keys]), as: item.word, replaying: "",
+                         countsAsEnglish: item.countsAsEnglish)
+            built.literals += literals.filter { item.keys.contains($0.rawIndex) }
+            position = item.keys.upperBound
+        }
+        built.replay(String(keys[position...]), from: position, literals: literals)
+        return built
+    }
+
+    /// 英単語として確定させる，打ったキーの範囲(rebuilding)
+    public struct EnglishRange: Sendable, Equatable {
+        public var keys: Range<Int>
+        /// 確定させる語
+        public var word: String
+        /// 英字として入れたものとみなすか(freeze)
+        public var countsAsEnglish: Bool
+
+        public init(keys: Range<Int>, word: String, countsAsEnglish: Bool = true) {
+            self.keys = keys
+            self.word = word
+            self.countsAsEnglish = countsAsEnglish
+        }
+    }
+
     /// 打ったキーを初めから入れ直し，英単語にした語を，ローマ字として読んだ読みに戻したもの．大文字・数字・記号は打ったときと同じ文字を入れる．
     /// 打ったキーと読みが対応していなければ nil
     public func replayedWithoutEnglishWords() -> Composition? {
@@ -418,7 +453,8 @@ public struct Composition: Sendable, Equatable {
     ///   - keys: 英単語として打ったキー
     ///   - word: 確定させる英単語
     ///   - after: 英単語のあとに打ったキー
-    public mutating func freeze(rawStart: Int, kanaStart: Int, keys: String, as word: String, replaying after: String) {
+    ///   - countsAsEnglish: 英字として入れたものとみなすか．false なら，日本語の打ち間違いの見直しで読み直せるようにしておく
+    public mutating func freeze(rawStart: Int, kanaStart: Int, keys: String, as word: String, replaying after: String, countsAsEnglish: Bool = true) {
         let prefixKeys = String((rawKeys ?? "").prefix(rawStart))
         boundaries = boundaries.filter { $0.rawCount <= rawStart && $0.kanaCount <= kanaStart }
         kana = String(kana.prefix(kanaStart)) + word
@@ -436,7 +472,7 @@ public struct Composition: Sendable, Equatable {
         // 打ったとおりの英単語(「python」)は英字として入れたものとみなす．綴りを直した語(「sride」→「bride」)は，
         // 日本語の打ち間違いを英単語と取り違えたことがあるので，日本語の打ち間違いの見直しで読み直せるようにしておく
         if word.lowercased() == keys.lowercased() {
-            englishKanaEnd = kana.count
+            if countsAsEnglish { englishKanaEnd = kana.count }
         } else {
             let edits = EditDistance.damerauLevenshtein(keys.lowercased(), word.lowercased())
             correctedWordKeyEdits = max(correctedWordKeyEdits ?? 0, edits)

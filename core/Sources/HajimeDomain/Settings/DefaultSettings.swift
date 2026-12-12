@@ -213,8 +213,23 @@ public enum DefaultSettings {
     public static let maximumEnglishWordCache = 4_096
     /// 設定の画面の「試す」で見分ける語の数の上限
     public static let maximumWordLanguagePreviewWords = 20
-    /// 綴りの補正で許す編集距離
+    /// 綴りの補正で許す編集距離．短い並びは距離 2 だと別の語になりやすいので，longCorrectionLength 文字からにし，ほかは 1 までにする
+    /// (「usbmemori」の sbme が same に，「vuln」が vulg になっていた)
     public static let maximumCorrectionDistance = 2
+    public static let longCorrectionLength = 7
+    /// 綴りの誤りとして直す並びの最短の長さ．4 文字の並びは 1 文字違いの語が多く，略語や製品の名前を別の語に直してしまう
+    public static let minimumMisspellingLength = 5
+    /// 打ったキーの並びから英字のまま入れる範囲を選ぶ(EnglishSpanSearch)ときの手間(対数尤度)．
+    /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
+    /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
+    public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, compound: 10, unlisted: 10, unlistedLetter: 3,
+                                                                 uppercaseRun: 4, loneKana: 15, typo: 12)
+    /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
+    public static let englishSpanContextKeys = 12
+    /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
+    public static let maximumEnglishSpanSearchKeys = 80
+    /// 辞書の語をつないだ語(「up-to-date」)の，語の数の上限
+    public static let maximumCompoundParts = 4
     /// 英単語の辞書に使う OS のスペルチェッカーの言語(macOS は NSSpellChecker，Windows は ISpellChecker)
     public static let englishSpellCheckLanguage = "en-US"
     /// OS のスペルチェッカーから受け取る綴りの候補の数の上限(Windows)．綴りの補正は近い候補から順に試す

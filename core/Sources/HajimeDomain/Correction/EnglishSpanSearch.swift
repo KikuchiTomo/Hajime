@@ -1,0 +1,336 @@
+/// 打ったキーの並びから，英字のまま入れる部分を探す(R-02)．記号で分けた 1 つの部分(Composition.finishedRegions)ごとに使う．
+///
+/// ローマ字として読めずに英字が残るところ(「chezもい」の c・h・e・z)は，英語の辞書に無い名前を打ったか，日本語を打ち間違えたかのどちらかである．
+/// 英字のまま入れる範囲のとり方ごとに，前後を日本語として読んだもっともらしさと，英字のまま入れる手間を足して比べ，いちばんよいものを選ぶ．
+/// 1 か所の打ち間違いとみなすほうがもっともらしいとき(「tabemsu」→ 食べます)は，何も選ばない
+public struct EnglishSpanSearch {
+    /// 英字のまま入れる部分
+    public struct Span: Sendable, Equatable {
+        /// 打ったキーの範囲
+        public var keys: Range<Int>
+        public var kind: Kind
+
+        public init(keys: Range<Int>, kind: Kind) {
+            self.keys = keys
+            self.kind = kind
+        }
+    }
+
+    public enum Kind: Sendable, Equatable {
+        /// 英語の語の辞書の語(「usb」)
+        case term
+        /// 英語の辞書の語(「screen」)
+        case word
+        /// 英語の辞書の語をつないだもの(「deepseek」の deep + seek)
+        case compound
+        /// 辞書に無い並び(「chezmoi」)
+        case unlisted
+    }
+
+    /// 比べるときの手間(対数尤度)．値は DefaultSettings.englishSpanCosts
+    public struct Costs: Sendable, Equatable {
+        /// 読めずに残した英字 1 つ
+        public var strayLetter: Double
+        public var term: Double
+        public var word: Double
+        public var compound: Double
+        /// 辞書に無い並び．並びごとの手間と，英字 1 つごとの手間
+        public var unlisted: Double
+        public var unlistedLetter: Double
+        /// 大文字の並び(「IME」)．そのままでも英字なので，読めずに残した英字とは別に数える
+        public var uppercaseRun: Double
+        /// 英字の前に 1 文字だけ残る，助詞でないかな(「ぬ」+ shell)
+        public var loneKana: Double
+        /// 打ち間違い 1 か所
+        public var typo: Double
+
+        public init(strayLetter: Double, term: Double, word: Double, compound: Double, unlisted: Double, unlistedLetter: Double,
+                    uppercaseRun: Double, loneKana: Double, typo: Double) {
+            self.strayLetter = strayLetter
+            self.term = term
+            self.word = word
+            self.compound = compound
+            self.unlisted = unlisted
+            self.unlistedLetter = unlistedLetter
+            self.uppercaseRun = uppercaseRun
+            self.loneKana = loneKana
+            self.typo = typo
+        }
+    }
+
+    /// 求めた結果．範囲の組み合わせごとに同じ語と読みを何度も調べるので，1 回の探索のあいだ覚えておく
+    private final class Memo {
+        var words: [Range<Int>: Bool] = [:]
+        var plausibilities: [String: Double] = [:]
+    }
+
+    private let memo = Memo()
+    private let keys: [Character]
+    private let known: [Range<Int>]
+    private let isFinal: Bool
+    private let costs: Costs
+    private let isTerm: (String) -> Bool
+    private let isWord: (String) -> Bool
+    private let plausibility: (String) -> Double
+
+    /// - Parameters:
+    ///   - keys: 打ったキー(記号を含まない．英字・数字・「-」)
+    ///   - known: もう英単語として確定させた範囲
+    ///   - isFinal: 打ち終えたか(変換・確定の前)．打鍵が止まっただけなら，末尾の打ちかけの子音は続きがあるものとみなし，
+    ///     打ち間違いとまぎらわしい並び(読めない英字が 1 つだけの，辞書に無い並び)は決めない
+    ///   - isTerm: 英語の語の辞書の語か
+    ///   - isWord: 英語の辞書の語か
+    ///   - plausibility: 読みを日本語として変換したときのもっともらしさ(対数尤度)
+    public init(keys: String, known: [Range<Int>], isFinal: Bool, costs: Costs = DefaultSettings.englishSpanCosts,
+                isTerm: @escaping (String) -> Bool, isWord: @escaping (String) -> Bool, plausibility: @escaping (String) -> Double) {
+        self.keys = Array(keys)
+        self.known = known.sorted { $0.lowerBound < $1.lowerBound }
+        self.isFinal = isFinal
+        self.costs = costs
+        self.isTerm = isTerm
+        self.isWord = isWord
+        self.plausibility = plausibility
+    }
+
+    /// 英字のまま入れる部分を，前から順に返す．known の範囲は，そのまま返すか，それを含む長い部分にして返す．
+    /// 調べるものが無ければ(読めない英字も known も無ければ)空
+    public func spans() -> [Span] {
+        guard keys.count <= DefaultSettings.maximumEnglishSpanSearchKeys else { return known.map { Span(keys: $0, kind: .word) } }
+        let base = Self.read(keys[...])
+        var evidence = known.map { (range: $0, isKnown: true) }
+        // 末尾の打ちかけの子音は，打ち終えたときだけ読めない英字とみなす
+        let strays = base.strays + (isFinal ? base.pending : [])
+        evidence += strays.filter { stray in !known.contains { $0.contains(stray) } }.map { ($0..<$0 + 1, false) }
+        evidence += Self.uppercaseRuns(in: keys).filter { run in !known.contains { $0.overlaps(run) } }.map { ($0, false) }
+        evidence.sort { $0.range.lowerBound < $1.range.lowerBound }
+        var found: [Span] = []
+        var start = 0
+        for item in evidence where item.range.lowerBound >= start {
+            guard let span = best(covering: item.range, isKnown: item.isKnown, from: start, base: base, evidence: evidence.map(\.range)) else { continue }
+            found.append(span)
+            start = span.keys.upperBound
+        }
+        return found
+    }
+
+    // MARK: - 範囲を選ぶ
+
+    /// 範囲(target)を含む部分のうち，いちばんよいもの．英字のまま入れないほうがよければ nil．known の範囲はそのまま返す
+    private func best(covering target: Range<Int>, isKnown: Bool, from start: Int, base: Reading, evidence: [Range<Int>]) -> Span? {
+        // 比べるのは前後の決まった長さだけ．離れたところは，範囲のとり方で変わらない
+        let left = base.boundaries.last { $0.key <= target.lowerBound - DefaultSettings.englishSpanContextKeys && $0.key >= start }?.key ?? start
+        let right = base.boundaries.first { $0.key >= target.upperBound + DefaultSettings.englishSpanContextKeys }?.key ?? keys.count
+        let starts = base.boundaries.filter { $0.key >= left && $0.key <= target.lowerBound }
+        var after: [Int: Double] = [:]
+        func following(from end: Int) -> Double {
+            if let known = after[end] { return known }
+            let value = cost(ofJapanese: end..<right, followsEnglish: true)
+            after[end] = value
+            return value
+        }
+        // そのままにしておくとき(target だけを英字とみなす)と比べる．known より前が 1 文字だけのかなのときも，ここで手間を足す
+        let targetCost: Double
+        if isKnown {
+            let word = String(keys[target])
+            targetCost = isTerm(word.lowercased()) ? costs.term : costs.word
+        } else {
+            targetCost = keys[target.lowerBound].isUppercase ? costs.uppercaseRun : costs.strayLetter
+        }
+        let untouched = cost(ofJapanese: left..<target.lowerBound, precedesEnglish: true, isRegionStart: left == 0) + targetCost
+            + cost(ofJapanese: target.upperBound..<right)
+        var best: (cost: Double, span: Span)?
+        for first in starts {
+            // 英単語のすぐ後ろから始めない(つながった語は，前の語から始まる長い範囲として調べる)
+            if first.key == start, start > 0 { continue }
+            let before = cost(ofJapanese: left..<first.key, precedesEnglish: true, isRegionStart: left == 0)
+            guard before.isFinite else { continue }
+            let longest = min(keys.count, first.key + DefaultSettings.maximumCorrectionLength)
+            for end in target.upperBound...max(target.upperBound, longest) where end <= right || end == keys.count {
+                // known の範囲を途中で切らない
+                if known.contains(where: { $0.contains(end) && $0.lowerBound < end }) { continue }
+                let range = first.key..<end
+                if range == target { continue }
+                guard let kind = kind(of: range), let spanCost = cost(of: range, kind: kind) else { continue }
+                // 打鍵が止まっただけのときは，読めない英字が 1 つだけの辞書に無い並びを決めない
+                if !isFinal, kind == .unlisted, evidence.filter({ range.contains($0.lowerBound) }).count < 2 { continue }
+                let total = before + spanCost + following(from: end)
+                if total < (best?.cost ?? untouched) { best = (total, Span(keys: range, kind: kind)) }
+            }
+        }
+        guard let best else { return isKnown ? Span(keys: target, kind: .word) : nil }
+        // 読めない英字が 1 つだけなら，日本語の打ち間違いとも比べる
+        if !isKnown, best.span.kind == .unlisted || best.span.kind == .word, !keys[target.lowerBound].isUppercase,
+           evidence.filter({ $0.lowerBound >= left && $0.upperBound <= right }).count == 1,
+           let typo = typoCost(at: target.lowerBound, in: left..<right), typo <= best.cost { return nil }
+        return best.span
+    }
+
+    /// 範囲を英字のまま入れるときの種類．英字のまま入れられない並びなら nil
+    private func kind(of range: Range<Int>) -> Kind? {
+        let word = String(keys[range])
+        let letters = keys[range].filter(\.isLetter).count, count = keys[range].filter { $0 != "-" }.count
+        guard letters >= 2, keys[range.lowerBound] != "-", keys[range.upperBound - 1] != "-" else { return nil }
+        if word.allSatisfy(\.isLetter) {
+            if isTerm(word.lowercased()) { return .term }
+            if letters >= DefaultSettings.minimumWordReadAsRomajiLength, isWord(word) { return .word }
+        }
+        if isCompound(range) { return .compound }
+        // 数字のすぐあとの単位(「50cc」)は 2 文字でもよい
+        let followsDigit = range.lowerBound > 0 && keys[range.lowerBound - 1].isNumber
+        return count >= DefaultSettings.minimumWordReadAsRomajiLength || followsDigit ? .unlisted : nil
+    }
+
+    private func isListed(_ range: Range<Int>) -> Bool {
+        if let known = memo.words[range] { return known }
+        let word = String(keys[range])
+        let value = isTerm(word.lowercased()) || isWord(word)
+        memo.words[range] = value
+        return value
+    }
+
+    private func japanesePlausibility(of reading: String) -> Double {
+        if let known = memo.plausibilities[reading] { return known }
+        let value = plausibility(reading)
+        memo.plausibilities[reading] = value
+        return value
+    }
+
+    private func cost(of range: Range<Int>, kind: Kind) -> Double? {
+        switch kind {
+        case .term: costs.term
+        case .word: costs.word
+        case .compound: costs.compound
+        case .unlisted: costs.unlisted + costs.unlistedLetter * Double(keys[range].filter(\.isLetter).count)
+        }
+    }
+
+    /// 英語の辞書の語を 2 つか 3 つつないだものか(「open」+「street」+「map」，「check」-「in」)．
+    /// 短い語は日本語の一部と重なりやすいので，どの語も 3 文字以上で，1 つは 4 文字以上のものにする．「-」でつないだ語は 2 文字からでよい
+    private func isCompound(_ range: Range<Int>) -> Bool {
+        func covers(_ start: Int, _ parts: Int, _ longest: Int) -> Bool {
+            if start == range.upperBound { return parts >= 2 && longest >= DefaultSettings.minimumCorrectionLength }
+            guard parts < DefaultSettings.maximumCompoundParts else { return false }
+            let afterHyphen = start > range.lowerBound && keys[start - 1] == "-"
+            for end in stride(from: range.upperBound, to: start + 1, by: -1) {
+                let beforeHyphen = end < range.upperBound && keys[end] == "-"
+                let length = end - start
+                guard length >= DefaultSettings.minimumWordReadAsRomajiLength || (length >= 2 && (afterHyphen || beforeHyphen)),
+                      keys[start..<end].allSatisfy(\.isLetter) else { continue }
+                guard isListed(start..<end) else { continue }
+                if covers(beforeHyphen ? end + 1 : end, parts + 1, max(longest, length)) { return true }
+            }
+            return false
+        }
+        return covers(range.lowerBound, 0, 0)
+    }
+
+    // MARK: - 日本語の部分
+
+    /// 日本語として読む部分の手間．続きにしか来ないかなで始まる・読めない英字が残るなど，日本語として読めないところは手間を足す
+    private func cost(ofJapanese range: Range<Int>, followsEnglish: Bool = false, precedesEnglish: Bool = false, isRegionStart: Bool = false) -> Double {
+        guard !range.isEmpty else { return 0 }
+        let reading = Self.read(keys[range])
+        var kana = reading.kana
+        var total = 0.0
+        if range.upperBound == keys.count {
+            // 打ちかけの「n」は「ん」，ほかの子音は読めない英字(打ち終えていなければ数えない)
+            if reading.pendingKeys == "n" { kana += "ん" } else if isFinal { total += costs.strayLetter * Double(reading.pending.count) }
+        } else {
+            total += costs.strayLetter * Double(reading.pending.count)
+        }
+        if followsEnglish, let first = kana.first, Self.midWordKana.contains(first) { return .infinity }
+        if precedesEnglish, isRegionStart, kana.count == 1, !TypoCorrectionRule.isWordAfterEnglish(kana) { total += costs.loneKana }
+        // 読めない英字と大文字の並びで切って，日本語のところだけを変換して足す
+        var chunk = "", lastWasLetter = false
+        func flush() {
+            if !chunk.isEmpty {
+                let value = japanesePlausibility(of: chunk)
+                total -= value.isFinite ? value : DefaultSettings.unconvertiblePlausibility
+            }
+            chunk = ""
+        }
+        for character in kana {
+            if character.isASCII, character.isLetter {
+                flush()
+                if character.isLowercase { total += costs.strayLetter } else if !lastWasLetter { total += costs.uppercaseRun }
+                lastWasLetter = character.isUppercase
+            } else {
+                chunk.append(character)
+                lastWasLetter = false
+            }
+        }
+        flush()
+        return total
+    }
+
+    /// 語の途中にしか来ないかな．英字のすぐ後ろの日本語がこれで始まるのは，英字の切り方を誤ったとき
+    private static let midWordKana: Set<Character> = ["ん", "っ", "ー", "ゃ", "ゅ", "ょ", "ぁ", "ぃ", "ぅ", "ぇ", "ぉ"]
+
+    /// position の読めない英字が打ち間違い 1 か所のせいだとみなしたときの手間．その英字を消した・母音を打ち忘れた・母音と取り違えた・
+    /// 隣のキーと入れ替わった並びのうち，読み切れていちばんもっともらしいもの．どれも読み切れなければ nil
+    private func typoCost(at position: Int, in range: Range<Int>) -> Double? {
+        let vowels: [Character] = ["a", "i", "u", "e", "o"]
+        var variants: [[Character]] = []
+        let before = Array(keys[range.lowerBound..<position]), letter = keys[position], after = Array(keys[(position + 1)..<range.upperBound])
+        variants.append(before + after)
+        for vowel in vowels {
+            variants.append(before + [letter, vowel] + after)
+            variants.append(before + [vowel] + after)
+        }
+        if let next = after.first { variants.append(before + [next, letter] + after.dropFirst()) }
+        if let previous = before.last { variants.append(before.dropLast() + [letter, previous] + after) }
+        var best: Double?
+        for variant in variants {
+            let reading = Self.read(variant[...])
+            guard reading.strays.isEmpty, reading.pending.isEmpty || reading.pendingKeys == "n" else { continue }
+            let value = japanesePlausibility(of: reading.kana + (reading.pendingKeys == "n" ? "ん" : ""))
+            guard value.isFinite else { continue }
+            best = min(best ?? .infinity, costs.typo - value)
+        }
+        return best
+    }
+
+    // MARK: - 読み
+
+    /// キーの並びをローマ字として読んだもの
+    private struct Reading {
+        var kana = ""
+        /// ローマ字として読めずに残った英小文字の，キーの位置
+        var strays: [Int] = []
+        /// 末尾の打ちかけの子音の位置．「n」は「ん」になるので含めない
+        var pending: [Int] = []
+        var pendingKeys = ""
+        /// かなの区切り(キーの位置)．読みの先頭を含む
+        var boundaries: [(key: Int, kana: Int)] = [(0, 0)]
+    }
+
+    private static func read(_ keys: ArraySlice<Character>) -> Reading {
+        var composition = Composition()
+        var reading = Reading()
+        for (index, key) in keys.enumerated() {
+            let isRomaji = (key.isLowercase && key.isASCII) || key == "-"
+            let pendingCount = composition.pending.count, kanaCount = composition.kana.count
+            if isRomaji { composition.insertRomaji(key) } else { composition.insertLiteral(String(key), rawKey: key) }
+            // 増えた文字のうち英小文字は，打ちかけの頭から 1 つずつ読めずに残ったもの．「っ」「ん」もキー 1 つに当たる
+            var position = index - pendingCount
+            for character in composition.kana.dropFirst(kanaCount) {
+                if character.isASCII, character.isLowercase { reading.strays.append(position) }
+                position += 1
+            }
+        }
+        // 「ん」のあと(続く子音を打ちかけているところ)も区切りになるので，読みの記録から取る
+        reading.boundaries = composition.boundaries.map { ($0.rawCount, $0.kanaCount) }
+        reading.kana = composition.kana
+        reading.pendingKeys = composition.pending
+        if composition.pending != "n" { reading.pending = Array((keys.count - composition.pending.count)..<keys.count) }
+        return reading
+    }
+
+    private static func uppercaseRuns(in keys: [Character]) -> [Range<Int>] {
+        var runs: [Range<Int>] = []
+        for (index, key) in keys.enumerated() where key.isUppercase {
+            if let last = runs.last, last.upperBound == index { runs[runs.count - 1] = last.lowerBound..<index + 1 } else { runs.append(index..<index + 1) }
+        }
+        return runs
+    }
+}

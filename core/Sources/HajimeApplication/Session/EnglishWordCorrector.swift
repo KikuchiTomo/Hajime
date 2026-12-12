@@ -209,7 +209,49 @@ final class EnglishWordCorrector {
             guard outcome == .frozen else { break }
             count += 1
         }
+        if resplit(in: &composition, isFinal: !tentatively) { return .wordInReading }
         return count > 0 ? .wordInReading : nil
+    }
+
+    /// 最後の記号より後ろの打ったキーを，英字のまま入れる部分と日本語に分け直す(EnglishSpanSearch)．
+    /// 辞書に無い名前(「chezmoi」)，辞書の語をつないだ語(「deepseek」)，助詞などで始まらない日本語の続く略語(「usbmemori」)は，
+    /// 語を 1 つずつ探す決まりでは見つからないので，ローマ字として読めない英字が残っているときに，並びの全体を見て範囲を選ぶ．
+    /// - Returns: 読みを変えたか
+    private func resplit(in composition: inout Composition, isFinal: Bool) -> Bool {
+        let customization = settings.current.correction
+        let start = composition.lastRegionStart
+        guard customization.english, settings.current.typoCorrection != .off, !isSuspended, Self.isAvailable(for: composition),
+              // 綴りを直した語は，打ったキーからは組み立て直せない．利用者が取り消した補正のある読みも，そのままにする
+              !(active?.isMisspelling ?? false), composition.correctedWordKeyEdits == nil, dismissedKanaStart == nil,
+              let raw = composition.rawKeys, let keys = lastRegionKeys(of: composition), !keys.isEmpty,
+              keys.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return false }
+        var known = composition.frozenWordKeyRanges.filter { $0.lowerBound >= start.rawCount }
+        if let active { known.append(active.rawStart..<(active.rawStart + active.keys.count)) }
+        let search = EnglishSpanSearch(keys: keys, known: known.map { $0.lowerBound - start.rawCount..<$0.upperBound - start.rawCount }, isFinal: isFinal,
+                                       isTerm: { [lexicon] in lexicon.spelling(of: $0) != nil }, isWord: { [self] in englishWord($0) != nil },
+                                       plausibility: { [converter] in converter.plausibility(of: $0) })
+        let all = Array(raw)
+        let words = search.spans().compactMap { span -> Composition.EnglishRange? in
+            let range = span.keys.lowerBound + start.rawCount..<span.keys.upperBound + start.rawCount
+            let typed = String(all[range])
+            guard !customization.isException(keys: typed, reading: "") else { return nil }
+            switch span.kind {
+            case .term, .word: return .init(keys: range, word: englishWord(typed) ?? typed)
+            case .compound: return .init(keys: range, word: typed)
+            // 辞書に無い並びは，日本語の打ち間違いを取り違えたことがあるので，見直しで読み直せるようにしておく
+            case .unlisted: return .init(keys: range, word: typed, countsAsEnglish: false)
+            }
+        }
+        guard words.map(\.keys) != known, let rebuilt = composition.rebuilding(from: start, words: words),
+              // プログラミング用のアプリでは，日本語の文の中にある語だけを英字にする(R-06)
+              words.allSatisfy({ word in
+                  correctsWord(at: rebuilt.boundaries.first { $0.rawCount == word.keys.lowerBound }?.kanaCount ?? 0, in: Array(rebuilt.kana))
+              }), rebuilt.displayReading != composition.displayReading || active != nil else { return false }
+        composition = rebuilt
+        active = nil
+        extendedFrom = nil
+        tentative = nil
+        return true
     }
 
     /// 記号を打つ前に，打ち終えた語を英単語として確定させる(「window」+「,」→「window、」)．
