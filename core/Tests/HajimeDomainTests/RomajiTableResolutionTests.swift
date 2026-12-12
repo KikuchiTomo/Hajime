@@ -338,6 +338,16 @@ struct RomajiTableResolutionTests {
         #expect(composition.conversionReading == kana + pending)
     }
 
+    @Test("R-05: 日本語で始まる入力は，どれかの行の「次の入力」に続くものだけを入れる．列が逆の表は使える行が無い")
+    func unreachableRows() {
+        let reversed = RomajiTable(rows: [RomajiRule(keys: "あ", kana: "a"), RomajiRule(keys: "か", kana: "ka")])
+        #expect(reversed.entries.isEmpty)
+        #expect(reversed.rejectedRowCount == 2)
+        let table = RomajiTable(rows: Self.japanesePendingRows + [RomajiRule(keys: "さ行a", kana: "さ")])
+        #expect(table.entries.count == Self.japanesePendingRows.count)
+        #expect(table.rejectedRowCount == 1)
+    }
+
     @Test("R-05: 打ちかけを日本語で見せる表でも，Backspace は最後のキーを打つ前に戻す")
     func japanesePendingBackspace() {
         var composition = Composition(table: RomajiTable(rows: Self.japanesePendingRows))
