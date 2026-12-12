@@ -1347,6 +1347,7 @@ enum UIStrings {
         static let terminalCommands = "ターミナルでコマンドを英字で入力"
         static let restrainsLiveConversionInCode = "エディタとターミナルでライブ変換を控える"
         static let autoDirectModeInGames = "ゲームでは自動で英数入力に切り替え"
+        static let returnsToDirectInGames = "ゲームでは Enter と Esc で英数入力に戻す"
         static let behavior = "動作"
         static let apps = "アプリ"
         static func importedRules(_ count: Int) -> String { "\(count) 件を追加しました" }
@@ -1490,7 +1491,7 @@ extension UIStrings {
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
             "escapeSwitchesToDirect": UIStrings.Settings.escapeSwitchesToDirect, "terminalCommands": More.terminalCommands,
             "profileRules": UIStrings.Settings.appsTab, "restrainsLiveConversionInCode": More.restrainsLiveConversionInCode,
-            "autoDirectModeInGames": More.autoDirectModeInGames,
+            "autoDirectModeInGames": More.autoDirectModeInGames, "returnsToDirectInGames": More.returnsToDirectInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
             "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,
