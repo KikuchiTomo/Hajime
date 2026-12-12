@@ -213,6 +213,20 @@
       ]
     },
     {
+      "name": "TargetEntry",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "applicationId",
+          "type": "string?"
+        },
+        {
+          "name": "target",
+          "type": "TargetInfo"
+        }
+      ]
+    },
+    {
       "name": "FieldContext",
       "kind": "struct",
       "fields": [
@@ -1214,6 +1228,9 @@
           "name": "syncNow"
         },
         {
+          "name": "readTargets"
+        },
+        {
           "name": "readLinkedDictionaries"
         },
         {
@@ -1707,6 +1724,15 @@
             {
               "name": "status",
               "type": "SyncStatus"
+            }
+          ]
+        },
+        {
+          "name": "targets",
+          "fields": [
+            {
+              "name": "targets",
+              "type": "[TargetEntry]"
             }
           ]
         },

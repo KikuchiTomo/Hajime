@@ -557,6 +557,12 @@ impl App {
                 return self.request_linked(RequestBody::RemoveLinkedDictionary { id });
             }
             Event::Action(Action::OpenSetup) => return Some(After::OpenSetup),
+            Event::Action(Action::ShowTargets) => {
+                return match self.model.as_ref()?.store().targets() {
+                    Ok(targets) => Some(After::Notice(crate::targets::report(&targets))),
+                    Err(error) => self.failure(error),
+                }
+            }
             Event::Action(Action::CheckForUpdates) => {
                 super::update::start_check(self);
                 return None;
@@ -626,6 +632,7 @@ impl App {
                 Action::SyncNow
                 | Action::ChooseSyncFolder
                 | Action::OpenSetup
+                | Action::ShowTargets
                 | Action::CheckForUpdates
                 | Action::CreateTheme
                 | Action::DuplicateCurrentTheme
