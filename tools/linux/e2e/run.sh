@@ -274,6 +274,36 @@ xdotool key Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "かな" ] || fail "かな入力で打った文字が違う: $(text | tail -n 1)"
 
+# 6b. 設定の「入力方式」を親指シフト入力にすると，文字のキーと親指キーを同時に打って，1 つのキーの 3 つの文字を打ち分けられる．
+# QWERTY の w の位置は，単独で「か」，右の親指キー(ここでは Space)と同時で「が」．親指キーを先に押しても同じ(e の位置なら「だ」)．
+# 打つ間隔は xdotool の 1 回の呼び出しの中で決める．IBus はキーの時刻を知らせず届いた時刻で判定するので，判定時間は長いほうの端にする
+xdotool key Return
+printf '{"inputStyle":"thumbShift","thumbShiftKeys":"muhenkanSpace","thumbShiftWindow":200}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+sleep 4
+xdotool key Escape
+sleep 0.3
+xdotool keydown w sleep 0.03 keydown space sleep 0.06 keyup w keyup space
+sleep 0.5
+xdotool keydown space sleep 0.03 keydown e sleep 0.06 keyup space keyup e
+sleep 0.5
+xdotool key w
+sleep 0.5
+xdotool key Return
+sleep 0.5
+[ "$(text | tail -n 1)" = "がだか" ] || fail "親指シフト入力で打った文字が違う: $(text | tail -n 1)"
+# 単独の親指キー(Space)は，元の働き(変換)をする．打ってすぐ Enter を押しても，決まっていない文字を落とさない
+xdotool key Return
+xdotool key w
+sleep 0.5
+xdotool key space
+sleep 1
+shot 08b-thumb-shift
+xdotool key Escape
+sleep 0.3
+xdotool key w Return
+sleep 0.5
+[ "$(text | tail -n 1)" = "かか" ] || fail "親指シフト入力で，単独の親指キーのあとに打った文字が違う: $(text | tail -n 1)"
+
 # 7. パスワードの入力欄では，打ったとおりの文字が入り，Space でも変換しない．候補のウィンドウも出ない(R-34)
 printf '{}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
 sleep 4

@@ -15,6 +15,7 @@ public enum IndicatorLabels {
         switch style {
         case .romaji: "ローマ字"
         case .kana: "かな"
+        case .thumbShift: "親指"
         case .english: "英"
         case .englishAuto: "英自動"
         }
