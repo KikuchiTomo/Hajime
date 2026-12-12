@@ -65,6 +65,15 @@ extension TargetRecord {
     }
 }
 
+extension WireTargetEntry {
+    public init(_ record: TargetRecord) {
+        self.init(applicationId: record.application,
+                  target: WireTargetInfo(windowClass: record.windowClass, hasContext: record.hasContext, keyboardDisabled: record.keyboardDisabled,
+                                         emptyContext: record.emptyContext, dynamicFlags: record.dynamicFlags, staticFlags: record.staticFlags,
+                                         activeFlags: record.activeFlags))
+    }
+}
+
 extension WireCustomTheme {
     /// 保存したカスタムテーマを候補ウィンドウに渡す形にする．元のテーマは名前(ThemePreference の値)で渡す
     public init(_ theme: CustomTheme) {

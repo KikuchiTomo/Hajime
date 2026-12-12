@@ -609,6 +609,9 @@ public final class EngineService {
             return .done
         case .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
             return syncResponse(for: request) ?? .error(code: .malformed)
+        case .readTargets:
+            // 利用者がゲームなどの不具合を報告するときに，設定の画面から写す．新しいものから並べる
+            return .targets(targets: targetLog.records.reversed().map(WireTargetEntry.init))
         case .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries:
             return linkedDictionaryResponse(for: request) ?? .error(code: .malformed)
         case .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,

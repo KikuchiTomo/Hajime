@@ -497,6 +497,8 @@ pub enum Action {
     ChooseSyncFolder,
     /// 初期設定ウィザードを開き直す
     OpenSetup,
+    /// 直近に入力先になったアプリの種類を出す(Windows だけ．ゲームなどの不具合を報告するときに写す)
+    ShowTargets,
     /// 今すぐ同期する
     SyncNow,
     /// 新しいバージョンがあるかを確かめ，あれば尋ねてから入れる(R-19．押したときだけ通信する)
@@ -3115,15 +3117,24 @@ fn about() -> Vec<Section> {
             .map(|(index, item)| Row::new(item.name.as_str(), "", Control::Acknowledgement(index)))
             .collect()
     };
+    let mut general = vec![
+        Row::new(more::VERSION, "", Control::Version),
+        Row::new(
+            crate::strings::wizard::REDO_LABEL,
+            "",
+            Control::LabeledAction(Action::OpenSetup, crate::strings::wizard::REDO),
+        ),
+    ];
+    // 入力先の種類を知らせるのは Windows の DLL だけ
+    if cfg!(windows) {
+        general.push(Row::new(
+            crate::strings::windows_targets::LABEL,
+            "",
+            Control::LabeledAction(Action::ShowTargets, crate::strings::windows_targets::SHOW),
+        ));
+    }
     vec![
-        Section::untitled(vec![
-            Row::new(more::VERSION, "", Control::Version),
-            Row::new(
-                crate::strings::wizard::REDO_LABEL,
-                "",
-                Control::LabeledAction(Action::OpenSetup, crate::strings::wizard::REDO),
-            ),
-        ]),
+        Section::untitled(general),
         Section {
             title: Some(more::ACKNOWLEDGEMENTS),
             rows,

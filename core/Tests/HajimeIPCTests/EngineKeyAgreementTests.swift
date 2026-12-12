@@ -318,6 +318,12 @@ struct EngineKeyAgreementTests {
         _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "game.exe", isSecure: false, target: target))), from: id)
         #expect(service.targetLog.records == [TargetRecord(application: "game.exe", windowClass: "GameWindow", hasContext: true, keyboardDisabled: false,
                                                            emptyContext: true, dynamicFlags: 1, staticFlags: 4, activeFlags: 2)])
+        // 設定の画面には新しいものから渡す．入力先のアプリからの接続には渡さない
+        let settingsApp = service.connect(isSettingsApp: true)
+        _ = service.handle(WireRequest(id: 4, body: .hello(protocolVersion: WireProtocol.version)), from: settingsApp)
+        #expect(service.handle(WireRequest(id: 5, body: .readTargets), from: settingsApp).body
+            == .targets(targets: [WireTargetEntry(applicationId: "game.exe", target: target)]))
+        #expect(service.handle(WireRequest(id: 5, body: .readTargets), from: id).body == .error(code: .malformed))
         let invalid = WireTargetInfo(windowClass: "a\u{0}b", hasContext: false, keyboardDisabled: false, emptyContext: false)
         _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "odd.exe", isSecure: false, target: invalid))), from: id)
         #expect(service.targetLog.records.last?.windowClass == nil)

@@ -206,6 +206,23 @@ impl fmt::Debug for TargetInfo {
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct TargetEntry {
+    #[serde(rename = "applicationId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application_id: Option<String>,
+    pub target: TargetInfo,
+}
+
+impl fmt::Debug for TargetEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TargetEntry")
+            .field("applicationId", &REDACTED)
+            .field("target", &self.target)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct FieldContext {
     #[serde(rename = "applicationId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1031,6 +1048,7 @@ pub enum RequestBody {
         is_local: bool,
     },
     SyncNow,
+    ReadTargets,
     ReadLinkedDictionaries,
     AddLinkedDictionary {
         path: String,
@@ -1274,6 +1292,7 @@ impl fmt::Debug for RequestBody {
                 .field("isLocal", is_local)
                 .finish(),
             Self::SyncNow => f.write_str("SyncNow"),
+            Self::ReadTargets => f.write_str("ReadTargets"),
             Self::ReadLinkedDictionaries => f.write_str("ReadLinkedDictionaries"),
             Self::AddLinkedDictionary { .. } => f
                 .debug_struct("AddLinkedDictionary")
@@ -1494,6 +1513,9 @@ pub enum ResponseBody {
     SyncStatus {
         status: SyncStatus,
     },
+    Targets {
+        targets: Vec<TargetEntry>,
+    },
     LinkedDictionaries {
         dictionaries: Vec<LinkedDictionaryInfo>,
         limit: u32,
@@ -1595,6 +1617,10 @@ impl fmt::Debug for ResponseBody {
             Self::SyncStatus { status, .. } => f
                 .debug_struct("SyncStatus")
                 .field("status", status)
+                .finish(),
+            Self::Targets { targets, .. } => f
+                .debug_struct("Targets")
+                .field("targets", targets)
                 .finish(),
             Self::LinkedDictionaries { dictionaries, limit, .. } => f
                 .debug_struct("LinkedDictionaries")
