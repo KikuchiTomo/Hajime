@@ -247,6 +247,10 @@
         {
           "name": "target",
           "type": "TargetInfo?"
+        },
+        {
+          "name": "isPrivate",
+          "type": "bool?"
         }
       ]
     },
