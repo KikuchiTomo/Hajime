@@ -102,20 +102,22 @@ public enum DefaultSettings {
     /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
     public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
     /// 探索の中で言語モデルの点を足す変換(試作．表を渡したときだけ働く)の設定．
-    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の並びの表)と，ラティスのノードごとに残す経路の数(表記の違う経路)
-    public static let searchBundledWeight: Float = 1.0
-    public static let searchTableWeight: Float = 1.0
+    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の並びの表)と，ラティスのノードごとに残す経路の数(表記の違う経路)．
+    /// 重みは，書き方をそろえた文から作った表に合わせた値(下の共起と表記の出やすさの重みも同じ)．開発用の 6,973 文で，
+    /// 前の表と前の重み(1.0，1.0，共起 1.0，表記の出やすさ 0.5)の 79.3% に対して 83.6% になることを確かめた
+    public static let searchBundledWeight: Float = 0.75
+    public static let searchTableWeight: Float = 1.5
     public static let searchPathCount = 16
     /// 共起の表での再ランキング: 上位の何件を再ランキングするか，点の重み，組にするまとまりの間隔の上限
     public static let pairCandidateCount = 16
-    public static let pairWeight: Float = 1.0
+    public static let pairWeight: Float = 1.5
     public static let pairReach = 8
     /// 共起の点の式で回数に足す値と，1 組の点の上限と下限(絶対値)
     public static let pairSmoothing = 0.5
     public static let pairScoreLimit = 3.0
     /// 読みの文脈の表の点(前後の読みから同じ読みの語を選ぶ点)の重みと，読みごとの表記の出やすさの点の重み
     public static let readingContextWeight = 0.25
-    public static let readingPriorWeight = 0.5
+    public static let readingPriorWeight = 0.75
     /// 読みの文脈の特徴に使う，隣の 2 字より外の読みの範囲(字数)
     public static let readingContextReach = 6
     /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
@@ -206,6 +208,8 @@ public enum DefaultSettings {
     /// 1 文字あたりの下限だけでは，長い読みほど日本語に倒れる(「donation」→ どなちおん は全体 -37.1，1 文字あたり -7.4)．
     /// 日本語の語は長さによらず -8(ありがとう)〜 -16(あてんしょん)，英単語をローマ字として読んだ読みは -24(おゔぇん)〜 -58(ぷりふぃかちおん)だった
     public static let minimumJapaneseWordPlausibility = -22.0
+    /// かなで打った読みの候補の英字の語を日本語に替える，語の最短の長さ．短い語は単位(km)や「No」で，英字で書くのがふつう
+    public static let minimumReplacedLatinWordLength = 4
     /// 英語か日本語かを決めておく語と決まりの数の上限と，語の長さの上限
     public static let maximumWordLanguageEntries = 2_000
     public static let maximumWordLanguageWordLength = 32
@@ -432,10 +436,22 @@ public enum DefaultSettings {
     /// 打鍵が止まったあとに次のキーが待つのは 1 歩ぶんなので，1 歩で決める．small から試し，超えれば xsmall，それも超えれば使わない．
     /// 測ると，1 歩の最大は Mac(Metal)で Zenzai だけ 27ms・small 46ms，Windows(i7-12700F の CPU)で 29ms・34ms だった
     public static let jinenAutomaticStepMargin = 0.015
-    /// 打鍵の合間に合議を進める手順の数のうち，jinen のトークンの数(読みの長さの 2 倍)のほかに要る分(プロンプト・読みにそろえる・採点と余り)
-    public static let fusionExtraSteps = 12
+    /// 打鍵の合間に合議を進める手順の数のうち，jinen のトークンの数(読みの長さの 2 倍)のほかに要る分(プロンプト・読みにそろえる・採点と余り)．
+    /// 点数を足して選ぶとき(CombinedSelection)は，候補を集める 1 歩と，比べる候補の数だけの採点の歩が入る
+    public static let fusionExtraSteps = 20
     /// 合議の 1 歩(推論 1 回など)の時間の移動平均がこれを超えたら(秒)，打鍵の合間に前もって求めた結果だけを使い，Space では求めない
     public static let fusionSlowStepThreshold = 0.008
+    /// 合議で，言語モデル・言語モデルの表・探索の点数を足して第 1 候補と候補の並びを決めるときの重み(CombinedSelection)．
+    /// モデルの重みは，メインのモデル(Zenzai)，もう一方のモデル(jinen)の順．重みの数だけのモデルで採点する．
+    /// 探索の中で言語モデルの点を足す変換が使えるときだけ使う．表の点数の目盛りに合わせた値なので，表を替えたら決め直す．
+    /// 2026-12-12 に，書き方を直した文から作った表(言語モデルの表・文字の並び・組・まとまり・読みの文脈)を渡したエンジンの中の点数から決めた:
+    /// Tatoeba の 4,000 文の前半 2,000 文で，候補の中から正解の文を選ぶ確率がいちばん高くなる値．
+    /// この 2,000 文の第 1 候補の正解は 86.5% → 93.0%(直った 154，壊れた 24)．モデルを 1 つにしたときの値は 0.7608，0.1347，0.0537，-0.5348(92.3%)
+    public static let combinedSelectionWeights = CombinedSelection.Weights(models: [0.5170, 0.3858], table: 0.1435, search: 0.0448, missing: -0.8373)
+    /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数(値の高い順)
+    public static let combinedSelectionSearchCount = 5
+    /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数
+    public static let listRankedLeadCount = 3
     /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．
     /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる．
     /// 評価用の文(hajime-playground --evaluate-rereading)で，正解の文に別の候補が出る割合を Tatoeba で 2% 以下，AJIMEE-Bench で 8% 以下に
@@ -451,13 +467,19 @@ public enum DefaultSettings {
     public static let rereadingScoringLimit = 3
     /// 割れた文節が文節の数のこの割合を超えたら，変換器のどれかが崩れているとみなして 1 つも見せない
     public static let rereadingMarkRatioLimit = 0.5
+    /// 打鍵が止まってから，複数の変換器の結果を比べて変換が分かれた所を示すまでの時間(秒)
+    public static let rereadingDelay = 1.0
+    /// 読み直しが rereadingDelay からこれ(秒)たっても終わらなければ，その入力では示さない．遅れて出たチップで Tab の意味が変わらないようにする
+    public static let rereadingPatience = 3.0
+    /// チップ(別の候補のウィンドウ)を出しておく時間(秒)．利用者が操作しなくても出るので，席を離れたあいだ出したままにしない
+    public static let rereadingChipLifetime = 20.0
     /// 読み直す読みの長さの上限(文字数)．長い読みは変換も採点の文脈も長くなる
     public static let rereadingMaximumReadingLength = 60
     /// 設定のファイルの大きさの上限(docs/dev/SECURITY-MODEL.md の「外から来るファイル」)．ユーザー辞書を上限いっぱい(10,000 語，読み 32 字，語 64 字)に登録しても，
     /// ふつうの文字なら 1 語 450 バイトほどで約 4.5MB に収まるので，余裕を見て倍にした．
     /// 結合文字を重ねた語のように 1 字が何バイトにもなる場合は超えうるが，書く前に大きさを確かめて断るので，ファイルは壊れない
     public static let maximumSettingsFileBytes = 9 * 1024 * 1024
-    /// 同期のファイルの大きさの上限．設定とユーザー辞書と墓標が入る
+    /// 同期のファイルの大きさの上限．設定とユーザー辞書と削除の記録が入る
     public static let maximumSyncFileBytes = 2 * maximumSettingsFileBytes
     /// 設定を変えてから同期のファイルに書くまで待つ時間(秒)．続けて変えたときに何度も書かないため
     public static let syncWriteDelay = 2.0
@@ -511,6 +533,7 @@ public enum DefaultSettings {
     /// 英単語にしない読みの長さを選べる範囲(文字)．0 は長さで区別しない
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
+    public static let rereadingDelayRange = 0.5...5.0
     /// 入力中の予測を，打鍵が止まってから出すまでの時間(秒)と，選べる範囲(Settings.predictionDelay)
     public static let predictionDelay = 0.5
     public static let predictionDelayRange = 0.1...2.0

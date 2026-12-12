@@ -2,6 +2,7 @@
   "defaults": {
     "alphabetWidth": "halfwidth",
     "alphanumericHyphen": true,
+    "alphanumericSpacing": "off",
     "alwaysShowsBranchHints": false,
     "association": true,
     "associationDictionaries": [
@@ -712,6 +713,8 @@
     "questionExclamationCommits": false,
     "recordsUsage": true,
     "remembersRejectedCorrections": false,
+    "rereading": false,
+    "rereadingDelay": 1,
     "restrainsLiveConversionInCode": true,
     "reviewCorrectionTimeout": 15,
     "romajiTable": "standard",
@@ -961,6 +964,50 @@
       }
     ],
     "symbols": {
+      "key": [
+        [
+          "!",
+          "！",
+          true,
+          "standard"
+        ],
+        [
+          "?",
+          "？",
+          true,
+          "standard"
+        ],
+        [
+          "(",
+          "（",
+          true,
+          "standard"
+        ],
+        [
+          ")",
+          "）",
+          true,
+          "standard"
+        ],
+        [
+          "*",
+          "＊",
+          false,
+          "changed"
+        ],
+        [
+          "#",
+          "＃",
+          false,
+          "changed"
+        ],
+        [
+          "~",
+          "～",
+          true,
+          "changed"
+        ]
+      ],
       "sequence": [
         [
           "->",

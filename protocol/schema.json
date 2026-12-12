@@ -531,6 +531,7 @@
         "romajiTable",
         "symbolSequences",
         "symbolReadings",
+        "symbolKeys",
         "englishTerms",
         "hiddenPredictions"
       ]
@@ -801,7 +802,8 @@
       "kind": "enum",
       "cases": [
         "sequence",
-        "reading"
+        "reading",
+        "key"
       ]
     },
     {

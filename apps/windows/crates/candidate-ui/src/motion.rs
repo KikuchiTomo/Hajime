@@ -108,7 +108,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 読みの窓の濃さは_途中の濃さから始めて目当ての濃さで終わる() {
+    fn 読みのウィンドウの濃さは_途中の濃さから始めて目当ての濃さで終わる() {
         let start = Instant::now();
         let appearing = Fade {
             from: 0.0,
@@ -149,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn 吹き出しは同じ場所の窓の中で選び直したときだけ滑らせる() {
+    fn 吹き出しは同じ場所のウィンドウの中で選び直したときだけ滑らせる() {
         let (shown, target) = ((100.0, 200.0), (100.0, 260.0));
         assert!(glides_bubble(Some(shown), target, false, false));
         // 候補のウィンドウを置き直したとき(入力位置が変わった・別の画面に移った)は，すぐ移す

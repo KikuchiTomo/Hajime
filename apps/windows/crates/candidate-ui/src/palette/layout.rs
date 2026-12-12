@@ -578,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn 顔文字は窓の幅を変えずに広いマスに並べ押した位置を広いマスで数える() {
+    fn 顔文字はウィンドウの幅を変えずに広いマスに並べ押した位置を広いマスで数える() {
         let kaomoji = sample::kaomoji();
         let wide = layout(&kaomoji, "automatic");
         let square = layout(&sample::emoji(), "automatic");
@@ -603,7 +603,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の大きさは列数と行数とマスの大きさで決まり中身では変えない() {
+    fn ウィンドウの大きさは列数と行数とマスの大きさで決まり中身では変えない() {
         let emoji = sample::emoji();
         let washi = layout(&emoji, "washi");
         let cell = cell_size(&emoji);
@@ -656,7 +656,7 @@ mod tests {
     }
 
     #[test]
-    fn 説明の欄が低い種類は回せる分をマス目の行に回し_回しきれない端の分だけ窓を低くする() {
+    fn 説明の欄が低い種類は回せる分をマス目の行に回し_回しきれない端の分だけウィンドウを低くする() {
         for name in ["automatic", "platinum", "desk"] {
             let emoji = layout(&sample::emoji(), name);
             let symbol = layout(&sample::symbol(), name);
@@ -762,7 +762,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の内側の余白は上下左右とも同じで_中身の右の端は_1_か所にそろう() {
+    fn ウィンドウの内側の余白は上下左右とも同じで_中身の右の端は_1_か所にそろう() {
         for name in ["automatic", "platinum", "desk"] {
             for panel in [
                 sample::emoji(),
@@ -895,7 +895,7 @@ mod tests {
     }
 
     #[test]
-    fn タブは窓の幅に収まるだけの幅で並べる() {
+    fn タブはウィンドウの幅に収まるだけの幅で並べる() {
         let panel = sample::emoji();
         let layout = layout(&panel, "automatic");
         assert_eq!(layout.tabs.len(), panel.tabs.len());

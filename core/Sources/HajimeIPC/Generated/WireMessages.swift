@@ -616,6 +616,7 @@ public enum WireRuleList: String, Sendable, Equatable, Codable, CaseIterable {
     case romajiTable
     case symbolSequences
     case symbolReadings
+    case symbolKeys
     case englishTerms
     case hiddenPredictions
 }
@@ -874,6 +875,7 @@ extension WireFileFailure: CustomStringConvertible, CustomDebugStringConvertible
 public enum WireSymbolKind: String, Sendable, Equatable, Codable, CaseIterable {
     case sequence
     case reading
+    case key
 }
 
 extension WireSymbolKind: CustomStringConvertible, CustomDebugStringConvertible {

@@ -486,6 +486,7 @@ enum UIStrings {
             case .deleteBackward: "左の文字を削除"
             case .insertBoundary: "現在位置で区切る"
             case .acceptSuggestion: "「もしかして」に修正・予測を確定"
+            case .revertSuggestion: "別の候補への入れ替えを戻す"
             case .reconvert: "再変換"
             case .toHiragana: "全文をひらがなに変換"
             case .toKatakana: "全文を全角カタカナに変換"
@@ -558,12 +559,13 @@ enum UIStrings {
             case .convert: "英単語を修正した直後は、修正前に戻します"
             case .convertWithoutLearning: "学習を使わずに変換し、学習もしません"
             case .insertBoundary: "現在の位置で文節を区切ります"
-            case .acceptSuggestion: "「もしかして」の読みに修正します"
+            case .acceptSuggestion: "「もしかして」の読みに修正します。別の候補の表示中は入れ替えます"
+            case .revertSuggestion: "「変換の見直し」の別の候補に入れ替えた文節を、元に戻します"
             case .reconvert: "確定した文字を再変換します"
             case .switchKanaType: "ひらがな → 全角カタカナ → 半角カタカナ"
             case .nextCandidate: "入力中は変換を開始します"
             case .previousCandidate: "入力中は変換を開始し、文字種を選択します"
-            case .nextUncertainSegment, .previousUncertainSegment: "誤変換の多い文節に移動します"
+            case .nextUncertainSegment, .previousUncertainSegment: "誤変換の多い文節に移動します。入力中は、別の候補がある文節に移動します"
             case .jumpToSegment1, .jumpToSegment2, .jumpToSegment3, .jumpToSegment4, .jumpToSegment5, .jumpToSegment6, .jumpToSegment7, .jumpToSegment8: "ツリー表示のその位置の文節に移動します"
             case .extendSegmentToWord, .shrinkSegmentToWord: "文節の末尾を単語の区切りまで移動します"
             case .splitSegment: "区切りの番号を数字キーで選択して分割します"
@@ -762,6 +764,7 @@ enum UIStrings {
         static let autoClosingBrackets = "閉じ括弧を自動で入力"
         static let slash = "/ キーで入力する文字"
         static let spaceWidth = "スペース幅"
+        static let alphanumericSpacing = "日本語と英数字の間にスペースを入力"
         static let numberWidth = "数字幅"
         static let numberSeparators = "数字のあとはピリオドとカンマ"
         static let alphanumericHyphen = "英数字のあとはハイフン"
@@ -865,6 +868,14 @@ enum UIStrings {
         static func label(for style: PunctuationStyle) -> String { style.comma + style.period }
         static func label(for style: BracketStyle) -> String { style.open + style.close }
         static func label(for style: SlashStyle) -> String { style.text }
+
+        static func label(for spacing: AlphanumericSpacing) -> String {
+            switch spacing {
+            case .off: "しない"
+            case .letters: "英字のみ"
+            case .lettersAndDigits: "英字と数字"
+            }
+        }
 
         static func label(for width: CharacterWidth) -> String {
             switch width {
@@ -1255,6 +1266,9 @@ enum UIStrings {
 
         // 記号
         static let symbolsPage = "記号"
+        static let symbolKeys = "記号のキー"
+        static let symbolKey = "キー"
+        static let symbolKeysNote = "チェックを外した記号は、半角のまま入力します。エディタとターミナルでは常に半角です。"
         static let sequences = "連続入力"
         static let readings = "読み入力"
         static let input = "入力"
@@ -1262,6 +1276,7 @@ enum UIStrings {
         static let readingInput = "読み"
         static let readingOutput = "空白で区切った記号"
         static let search = "検索"
+        static let invalidSymbolKey = "キーは一覧にある記号 1 文字、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let invalidSymbol = "連続入力は英字と数字以外の \(DefaultSettings.symbolSequenceInputLength.lowerBound)〜\(DefaultSettings.symbolSequenceInputLength.upperBound) 文字にしてください"
         static let invalidReadingSymbol = "読みは \(DefaultSettings.symbolSequenceInputLength.upperBound) 文字まで、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let symbolsEmpty = "ルールはありません"
@@ -1301,6 +1316,9 @@ enum UIStrings {
         static let reviewCorrectionTimeout = "見直しの時間の上限"
         static let lateCorrectionTimeout = "変換後の修正の時間の上限"
         static let remembersRejectedCorrections = "自動修正のキャンセルを学習"
+        static let rereadingSection = "変換の見直し"
+        static let rereading = "迷いやすい変換に別の候補を表示(試験的)"
+        static let rereadingDelay = "別の候補を表示するまでの待ち時間"
 
         static func label(for sensitivity: CorrectionSensitivity) -> String {
             switch sensitivity {
@@ -1428,7 +1446,8 @@ extension UIStrings {
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
             "autoClosingBrackets": UIStrings.Settings.autoClosingBrackets,
-            "spaceWidth": UIStrings.Settings.spaceWidth, "numberWidth": UIStrings.Settings.numberWidth,
+            "spaceWidth": UIStrings.Settings.spaceWidth, "alphanumericSpacing": UIStrings.Settings.alphanumericSpacing,
+             "numberWidth": UIStrings.Settings.numberWidth,
             "alphabetWidth": More.alphabetWidth, "shiftStartsAlphabet": More.shiftStartsAlphabet,
             "numberSeparators": UIStrings.Settings.numberSeparators, "alphanumericHyphen": UIStrings.Settings.alphanumericHyphen,
             "punctuationCommits": UIStrings.Settings.punctuationCommits,
@@ -1440,7 +1459,7 @@ extension UIStrings {
             "predictionDelay": Choice.predictionDelay, "predictionKeepsComposing": Choice.predictionKeepsComposing,
             "listCandidatesPerPage": More.listCandidates, "branchCandidatesPerPage": More.branchCandidates, "candidateGridColumns": More.gridColumns, "expandsGridOnPaging": More.expandsGridOnPaging,
             "contextualSegmentCandidates": More.contextualSegmentCandidates, "listSegmentAlternatives": More.listSegmentAlternatives,
-            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
+            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "rereading": More.rereading, "rereadingDelay": More.rereadingDelay, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
             "lateCorrectionTimeout": More.lateCorrectionTimeout, "remembersRejectedCorrections": More.remembersRejectedCorrections, "correctionSensitivity": More.correctionSensitivity,
             "showsSuggestions": More.showsSuggestions, "correction": Features.correctionPage, "okuriganaStyle": Features.okurigana,
             "calculation": Features.calculation, "postalCodeConversion": Features.postalCode,

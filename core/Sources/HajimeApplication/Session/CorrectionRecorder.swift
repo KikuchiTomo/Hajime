@@ -26,8 +26,9 @@ final class CorrectionRecorder {
     /// - Parameters:
     ///   - reading: 分岐図の読み全体
     ///   - afterUndo: 確定を取り消したあとの確定し直しか
-    func record(_ lattice: SegmentLattice, reading: String, afterUndo: Bool) {
-        let corrections = Self.corrections(in: lattice, reading: reading, source: afterUndo ? .afterUndo : .reselected)
+    ///   - swapped: 読み直しのチップで入れ替えた文節の，読みの中の位置
+    func record(_ lattice: SegmentLattice, reading: String, afterUndo: Bool, swapped: Set<Int> = []) {
+        let corrections = Self.corrections(in: lattice, reading: reading, source: afterUndo ? .afterUndo : .reselected, swapped: swapped)
         guard !corrections.isEmpty else { return }
         let day = calendar.now().dayNumber
         store.update { ledger in
@@ -59,14 +60,14 @@ final class CorrectionRecorder {
 
     /// 分岐図の中の，最初に出た表記と違う表記を選んだ文節．
     /// 日付や記号，絵文字，連想の語，コマンドを選んだ文節は除く(表記の選び直しではないため)
-    static func corrections(in lattice: SegmentLattice, reading: String, source: CorrectionRecord.Source) -> [CorrectionRecord] {
+    static func corrections(in lattice: SegmentLattice, reading: String, source: CorrectionRecord.Source, swapped: Set<Int> = []) -> [CorrectionRecord] {
         var result: [CorrectionRecord] = []
         for (index, segment) in lattice.segments.enumerated() {
             guard !segment.isPending, let first = segment.candidates.first else { continue }
             let selected = segment.selected
             guard selected.text != first.text, isNotation(selected), isNotation(first) else { continue }
             let previous: CorrectionRecord.Previous = index == 0 ? .sentenceStart : .clause(lattice.segments[index - 1].selected.text)
-            result.append(CorrectionRecord(source: source, reading: String(reading.dropFirst(segment.readingStart).prefix(segment.readingLength)),
+            result.append(CorrectionRecord(source: swapped.contains(segment.readingStart) ? .card : source, reading: String(reading.dropFirst(segment.readingStart).prefix(segment.readingLength)),
                                            rejected: first.text, chosen: selected.text, previous: previous))
         }
         return result

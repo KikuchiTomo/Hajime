@@ -28,6 +28,8 @@ public struct Settings: Sendable, Equatable {
     public var slash = SlashStyle.nakaguro
     /// 日本語のモードで Space を押したときの空白の幅．Shift+Space で逆の幅になる
     public var spaceWidth = CharacterWidth.halfwidth
+    /// 日本語と半角の英数字のあいだに，確定するときに半角の空白を入れるか
+    public var alphanumericSpacing = AlphanumericSpacing.off
     /// 日本語のモードで打った数字の幅
     public var numberWidth = CharacterWidth.halfwidth
     /// 日本語のモードで Shift を押して打った英字の幅
@@ -93,6 +95,10 @@ public struct Settings: Sendable, Equatable {
     public var englishSkipLength = DefaultSettings.englishSkipLength
     /// 打鍵が止まってから打ち間違いを見直すまでの時間(秒)
     public var correctionDelay = DefaultSettings.liveCorrectionDelay
+    /// 打鍵が止まったら複数の変換器の結果を比べ，変換が分かれた所に別の候補を示すか．ライブ変換で変換して見せているときだけ動く
+    public var rereading = false
+    /// 打鍵が止まってから，変換が分かれた所を示すまでの時間(秒)
+    public var rereadingDelay = DefaultSettings.rereadingDelay
     /// 打鍵が止まって見直すときに，打ち間違いを探す時間の上限(秒)．過ぎたらその入力は見直さない
     public var reviewCorrectionTimeout = DefaultSettings.reviewCorrectionTimeout
     /// Space で変換したあとに，打ち間違いを探す時間の上限(秒)．過ぎたら補正をあきらめ，変換はそのまま
@@ -357,6 +363,9 @@ public struct Settings: Sendable, Equatable {
         predictionDelay = clamp(predictionDelay.isFinite ? predictionDelay : DefaultSettings.predictionDelay, DefaultSettings.predictionDelayRange)
         correctionDelay = clamp(correctionDelay.isFinite ? correctionDelay : DefaultSettings.liveCorrectionDelay, DefaultSettings.correctionDelayRange)
         correctionDelay = max(correctionDelay, liveConversionDelay)
+        rereadingDelay = clamp(rereadingDelay.isFinite ? rereadingDelay : DefaultSettings.rereadingDelay, DefaultSettings.rereadingDelayRange)
+        // 打ち間違いを見直すと読みが変わることがあるので，見直しのあとに比べる
+        rereadingDelay = max(rereadingDelay, correctionDelay)
         reviewCorrectionTimeout = clamp(reviewCorrectionTimeout.isFinite ? reviewCorrectionTimeout : DefaultSettings.reviewCorrectionTimeout, DefaultSettings.reviewCorrectionTimeoutRange)
         lateCorrectionTimeout = clamp(lateCorrectionTimeout.isFinite ? lateCorrectionTimeout : DefaultSettings.lateCorrectionTimeout, DefaultSettings.lateCorrectionTimeoutRange)
         modeIndicatorDuration = clamp(modeIndicatorDuration.isFinite ? modeIndicatorDuration : 0.8, DefaultSettings.modeIndicatorDurationRange)
@@ -487,9 +496,10 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
+        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
+        case rereading, rereadingDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
@@ -542,6 +552,7 @@ extension Settings: Codable {
         read(.autoClosingBrackets, into: \.autoClosingBrackets)
         read(.slash, into: \.slash)
         read(.spaceWidth, into: \.spaceWidth)
+        read(.alphanumericSpacing, into: \.alphanumericSpacing)
         read(.numberWidth, into: \.numberWidth)
         read(.punctuationCommits, into: \.punctuationCommits)
         read(.keymap, into: \.keymap)
@@ -569,6 +580,8 @@ extension Settings: Codable {
         read(.liveConversionSkipLength, into: \.liveConversionSkipLength)
         read(.englishSkipLength, into: \.englishSkipLength)
         read(.correctionDelay, into: \.correctionDelay)
+        read(.rereading, into: \.rereading)
+        read(.rereadingDelay, into: \.rereadingDelay)
         read(.correctionSensitivity, into: \.correctionSensitivity)
         read(.reviewCorrectionTimeout, into: \.reviewCorrectionTimeout)
         read(.lateCorrectionTimeout, into: \.lateCorrectionTimeout)
@@ -704,6 +717,7 @@ extension Settings: Codable {
         try container.encode(autoClosingBrackets, forKey: .autoClosingBrackets)
         try container.encode(slash, forKey: .slash)
         try container.encode(spaceWidth, forKey: .spaceWidth)
+        try container.encode(alphanumericSpacing, forKey: .alphanumericSpacing)
         try container.encode(numberWidth, forKey: .numberWidth)
         try container.encode(punctuationCommits, forKey: .punctuationCommits)
         try container.encode(keymap, forKey: .keymap)
@@ -731,6 +745,8 @@ extension Settings: Codable {
         try container.encode(liveConversionSkipLength, forKey: .liveConversionSkipLength)
         try container.encode(englishSkipLength, forKey: .englishSkipLength)
         try container.encode(correctionDelay, forKey: .correctionDelay)
+        try container.encode(rereading, forKey: .rereading)
+        try container.encode(rereadingDelay, forKey: .rereadingDelay)
         try container.encode(correctionSensitivity, forKey: .correctionSensitivity)
         try container.encode(reviewCorrectionTimeout, forKey: .reviewCorrectionTimeout)
         try container.encode(lateCorrectionTimeout, forKey: .lateCorrectionTimeout)

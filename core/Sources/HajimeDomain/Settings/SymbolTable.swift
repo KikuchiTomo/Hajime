@@ -11,19 +11,36 @@ public enum SymbolTable {
         "^": "＾", "_": "＿", "|": "｜", "`": "｀",
     ]
 
+    /// 入れる文字を利用者が 1 つずつ変えられる記号のキー(SymbolRule の .key)．設定の画面に並べる順．
+    /// 「-」(長音とハイフン)と「\」(¥ キーの設定)は，ほかの決まりで文字が決まるので入れない
+    public static let keys: [Character] = [
+        "!", "?", "(", ")", "[", "]", "{", "}", "<", ">", ",", ".", "/", ":", ";", "~", "\"", "'", "`", "&", "%", "#", "$", "@", "*", "+", "=", "^", "_", "|",
+    ]
+
     public static func text(for character: Character, profile: AppProfile, settings: Settings) -> String {
         // 句読点はプロファイルによらず設定の文字にする．日本語の文の中でしか使わないため
-        switch character {
-        case ",": return settings.punctuation.comma
-        case ".": return settings.punctuation.period
-        default: break
+        guard character == "," || character == "." || !profile.prefersHalfwidthSymbols else { return String(character) }
+        if let rule = settings.symbolRules.last(where: { $0.kind == .key && $0.input == String(character) }) {
+            return rule.isEnabled ? rule.output : String(character)
         }
-        guard !profile.prefersHalfwidthSymbols else { return String(character) }
+        return defaultText(for: character, settings: settings)
+    }
+
+    /// 利用者が半角のままにした記号のキーか(エディタとターミナルでは，利用者の決まりによらず半角なので false)
+    public static func isHalfwidthByRule(_ character: Character, profile: AppProfile, settings: Settings) -> Bool {
+        !profile.prefersHalfwidthSymbols && settings.symbolRules.contains { $0.kind == .key && $0.input == String(character) }
+            && text(for: character, profile: profile, settings: settings) == String(character)
+    }
+
+    /// 利用者が記号のキーの文字を変えていないときの文字．句読点・括弧・「/」は，それぞれの設定の文字
+    public static func defaultText(for character: Character, settings: Settings) -> String {
         switch character {
-        case "[": return settings.brackets.open
-        case "]": return settings.brackets.close
-        case "/": return settings.slash.text
-        default: return standardOnly[character] ?? String(character)
+        case ",": settings.punctuation.comma
+        case ".": settings.punctuation.period
+        case "[": settings.brackets.open
+        case "]": settings.brackets.close
+        case "/": settings.slash.text
+        default: standardOnly[character] ?? String(character)
         }
     }
 
@@ -39,7 +56,7 @@ public enum SymbolTable {
 
     /// 句読点か(設定の句読点の文字か)
     public static func isPunctuation(_ text: String, settings: Settings) -> Bool {
-        text == settings.punctuation.comma || text == settings.punctuation.period
+        text == self.text(for: ",", profile: .standard, settings: settings) || text == self.text(for: ".", profile: .standard, settings: settings)
     }
 
     /// 打った記号まで確定するか．「句読点で確定」(punctuationCommits)と「？と！で確定」(questionExclamationCommits)の設定に従う
@@ -73,12 +90,12 @@ public enum SymbolTable {
         guard settings.numberSeparators, tail.count == 2, let width = digitWidth(tail[0]) else { return nil }
         let mark: Character
         switch String(tail[1]) {
-        case settings.slash.text, "/", "／": mark = "/"
-        case standardOnly[":"], ":": mark = ":"
+        case text(for: "/", profile: .standard, settings: settings), "/", "／": mark = "/"
+        case text(for: ":", profile: .standard, settings: settings), ":": mark = ":"
         default: return nil
         }
-        let text = width == .fullwidth ? KanaWidth.fullwidthASCII(from: String(mark)) : String(mark)
-        return text == String(tail[1]) ? nil : text
+        let separator = width == .fullwidth ? KanaWidth.fullwidthASCII(from: String(mark)) : String(mark)
+        return separator == String(tail[1]) ? nil : separator
     }
 
     /// 英数字のあとの「-」(ハイフン．「A-1」「3-4」)．設定(alphanumericHyphen)がオンで直前の文字が英数字なら，
