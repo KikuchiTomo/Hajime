@@ -409,7 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn 低い窓では見本を縮めて下の欄を残す() {
+    fn 低いウィンドウでは見本を縮めて下の欄を残す() {
         let layout = SheetLayout::new((0.0, 720.0, 400.0), Some((400.0, 300.0)), true, &Fixed);
         assert!(layout.band.max_y() <= 200.0);
         assert!(layout.footer.y > layout.band.max_y());

@@ -21,6 +21,23 @@ pub fn consumes(state: Option<&SessionState>, input: &KeyInput) -> bool {
         && !input.modifiers.alt
 }
 
+/// アプリに渡したあとで英数のモードに戻すキーか(エンジンがゲームと見分けた入力先の Enter と Esc)．受け取るキーには使わない
+pub fn returns_to_direct(state: Option<&SessionState>, input: &KeyInput) -> bool {
+    let Some(keys) = state.and_then(|state| state.direct_after_keys.as_ref()) else {
+        return false;
+    };
+    let chord = normalized(&input.key, &input.modifiers);
+    !consumes(state, input)
+        && keys
+            .iter()
+            .any(|key| normalized(&key.key, &key.modifiers) == chord)
+}
+
+/// キーを離したことも，エンジンに知らせるか
+pub fn wants_release(state: Option<&SessionState>) -> bool {
+    state.is_some_and(|state| state.wants_key_releases == Some(true))
+}
+
 /// TSF に「予約したキー」(PreserveKey)として登録するキー．Alt の付いたキー(Ctrl+Alt+E など)は，Windows 11 のメモ帳などの
 /// XAML の入力欄では AltGr の文字入力として扱われ，キーのシンク(OnTestKeyDown・OnKeyDown)を通らないので，予約して受け取る．
 /// 組み立て中はエンジンが表のキーを返さない(すべてのキーを受け取る)ので None を返し，前の登録をそのまま使う
@@ -121,6 +138,8 @@ mod tests {
             modifiers,
             key_label: None,
             is_keypad: false,
+            pressed_at: None,
+            is_repeat: None,
         }
     }
 
@@ -132,6 +151,8 @@ mod tests {
             wake_after_milliseconds: None,
             preceding_text_length: None,
             keyboard_layout: None,
+            direct_after_keys: None,
+            wants_key_releases: None,
         }
     }
 
@@ -300,6 +321,42 @@ mod tests {
             Some(&direct),
             &input(Key::Character { text: "J".into() }, shifted)
         ));
+    }
+
+    #[test]
+    fn ゲームの_enter_と_esc_はアプリに渡したあとで英数に戻す() {
+        let chord = |key: Key| KeyChord {
+            key,
+            modifiers: plain(),
+        };
+        let mut idle = state(InputMode::Japanese, false, vec![]);
+        // ゲームでない入力先では戻さない
+        assert!(!returns_to_direct(Some(&idle), &input(Key::Enter, plain())));
+        assert!(!returns_to_direct(None, &input(Key::Enter, plain())));
+        idle.direct_after_keys = Some(vec![chord(Key::Enter), chord(Key::Escape)]);
+        for key in [Key::Enter, Key::Escape] {
+            let pressed = input(key, plain());
+            assert!(returns_to_direct(Some(&idle), &pressed));
+            assert!(!consumes(Some(&idle), &pressed));
+        }
+        assert!(!returns_to_direct(Some(&idle), &input(Key::Space, plain())));
+        let shifted = Modifiers {
+            shift: true,
+            ..plain()
+        };
+        assert!(!returns_to_direct(Some(&idle), &input(Key::Enter, shifted)));
+        // 組み立て中の Enter は確定なので，受け取って英数に戻さない
+        idle.is_composing = true;
+        assert!(!returns_to_direct(Some(&idle), &input(Key::Enter, plain())));
+    }
+
+    #[test]
+    fn 離したことは_エンジンが頼んだときだけ知らせる() {
+        let mut pending = state(InputMode::Japanese, true, vec![]);
+        assert!(!wants_release(None));
+        assert!(!wants_release(Some(&pending)));
+        pending.wants_key_releases = Some(true);
+        assert!(wants_release(Some(&pending)));
     }
 
     #[test]

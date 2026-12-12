@@ -115,6 +115,8 @@ pub struct Session {
     preceding_text_length: u32,
     /// 設定の「キー配列」(ABC・US・Dvorak・Colemak)．None なら OS の配列のまま打つ
     keyboard_layout: Option<String>,
+    /// キーを離したことも知らせてほしいか(親指シフト入力で，決まっていない打鍵があるあいだ)
+    wants_key_releases: bool,
     /// 返事の届いていない要求(送った順)
     late: VecDeque<Pending>,
 }
@@ -129,6 +131,7 @@ impl Session {
             mode: InputMode::Japanese,
             preceding_text_length: 0,
             keyboard_layout: None,
+            wants_key_releases: false,
             late: VecDeque::new(),
         }
     }
@@ -165,6 +168,21 @@ impl Session {
             input: input.clone(),
             context: context.clone(),
         })
+    }
+
+    /// キーを離したことを知らせる．エンジンが頼んでいないとき・返事が遅れているときは知らせず None を返す
+    /// (知らせなくても，判定時間が過ぎたときの wake で決まる)
+    pub fn key_released(&mut self, input: KeyInput, context: FieldContext) -> Option<Output> {
+        if !self.wants_key_releases || !self.late.is_empty() {
+            return None;
+        }
+        Some(
+            self.request(RESPONSE_TIMEOUT, |session| RequestBody::KeyReleased {
+                session,
+                input: input.clone(),
+                context: context.clone(),
+            }),
+        )
     }
 
     pub fn wake(&mut self, context: FieldContext) -> Output {
@@ -334,6 +352,7 @@ impl Session {
                 self.mode = state.mode;
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
                 self.keyboard_layout = state.keyboard_layout;
+                self.wants_key_releases = state.wants_key_releases == Some(true);
                 self.session = Some(session);
                 self.late.clear();
             }
@@ -352,6 +371,7 @@ impl Session {
                 self.mode = state.mode;
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
                 self.keyboard_layout = state.keyboard_layout;
+                self.wants_key_releases = state.wants_key_releases == Some(true);
                 output.handled = handled;
                 output.wake_after = state.wake_after_milliseconds;
                 merge(operations, output);
@@ -434,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn カーソルは候補の窓をそろえる字に置き_無ければ入力位置に置く() {
+    fn カーソルは候補のウィンドウをそろえる字に置き_無ければ入力位置に置く() {
         let mut preedit = Preedit {
             segments: vec![
                 ("今日は".into(), TextStyle::Converted),
@@ -454,7 +474,7 @@ mod tests {
     }
 
     #[test]
-    fn 入力位置の窓を出す入力欄では_変換しているあいだカーソルを頭に置く() {
+    fn 入力位置のウィンドウを出す入力欄では_変換しているあいだカーソルを頭に置く() {
         let mut preedit = Preedit {
             segments: vec![
                 ("今日は".into(), TextStyle::Focused),
@@ -490,6 +510,8 @@ mod tests {
                 wake_after_milliseconds: None,
                 preceding_text_length: None,
                 keyboard_layout: None,
+                direct_after_keys: None,
+                wants_key_releases: None,
             };
             while let Ok(request) = read_message::<_, Request>(&mut server) {
                 let body = match request.body {
@@ -560,6 +582,8 @@ mod tests {
             },
             key_label: None,
             is_keypad: false,
+            pressed_at: None,
+            is_repeat: None,
         }
     }
 

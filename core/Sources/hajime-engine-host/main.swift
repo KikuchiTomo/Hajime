@@ -334,7 +334,8 @@ func run() -> Int32 {
             previewLanguage: { preview.preview($0, precedingText: $1) },
             previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) },
             automaticJinenModel: { [engine] in engine.automaticJinenModel?.rawValue },
-            setAsideSettingsFile: settings.setAsideFile?.lastPathComponent
+            setAsideSettingsFile: settings.setAsideFile?.lastPathComponent,
+            learned: LearnedContents(phrases: engine, corrections: corrections)
         ),
         runCommand: { command in
             // 読みで呼び出すコマンド(R-22)．エンジンのプロセスで動かす

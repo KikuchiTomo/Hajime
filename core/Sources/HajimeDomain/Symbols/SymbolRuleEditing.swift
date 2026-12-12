@@ -22,14 +22,20 @@ public enum SymbolRuleEditing {
     private static let sequenceDefaults = SymbolSequenceSet.defaultRules.map { (input: $0.input, output: $0.symbol) }
     private static let readingDefaults = SymbolDictionary.defaultEntries.map { (input: $0.reading, output: $0.symbols.joined(separator: " ")) }
 
-    public static func defaults(_ kind: SymbolRule.Kind) -> [(input: String, output: String)] {
-        kind == .sequence ? sequenceDefaults : readingDefaults
+    /// 記号のキーの既定は，句読点・括弧・「/」の設定で変わる
+    public static func defaults(_ kind: SymbolRule.Kind, in settings: Settings) -> [(input: String, output: String)] {
+        switch kind {
+        case .sequence: sequenceDefaults
+        case .reading: readingDefaults
+        case .key: SymbolTable.keys.map { (input: String($0), output: SymbolTable.defaultText(for: $0, settings: settings)) }
+        }
     }
 
     /// 既定の決まりに利用者の決まりを重ね，利用者が足した決まりを後ろに並べる
-    public static func items(_ kind: SymbolRule.Kind, rules: [SymbolRule]) -> [Item] {
+    public static func items(_ kind: SymbolRule.Kind, in settings: Settings) -> [Item] {
+        let rules = settings.symbolRules
         let overrides = Dictionary(rules.filter { $0.kind == kind }.map { ($0.input, $0) }, uniquingKeysWith: { _, last in last })
-        let defaults = defaults(kind)
+        let defaults = defaults(kind, in: settings)
         let defaultInputs = Set(defaults.map(\.input))
         var result = defaults.map { input, output in
             let rule = overrides[input]
@@ -44,12 +50,16 @@ public enum SymbolRuleEditing {
     /// 決まりを重ねる．replacing は書き換える前の入力．既定と同じに戻ったら重ねている決まりを外す．
     /// 形が誤っているか上限を超えるなら変えずに false を返す
     @discardableResult
-    public static func save(_ rule: SymbolRule, replacing old: String? = nil, in rules: inout [SymbolRule]) -> Bool {
+    public static func save(_ rule: SymbolRule, replacing old: String? = nil, in settings: inout Settings) -> Bool {
+        let defaultOutput = defaults(rule.kind, in: settings).first { $0.input == rule.input }?.output
+        return save(rule, replacing: old, defaultOutput: defaultOutput, in: &settings.symbolRules)
+    }
+
+    private static func save(_ rule: SymbolRule, replacing old: String?, defaultOutput: String?, in rules: inout [SymbolRule]) -> Bool {
         guard rule.isValid else { return false }
         let isNew = !rules.contains { $0.kind == rule.kind && ($0.input == rule.input || $0.input == old) }
         guard !isNew || rules.count < DefaultSettings.maximumSymbolRules else { return false }
         rules.removeAll { $0.kind == rule.kind && ($0.input == rule.input || $0.input == old) }
-        let defaultOutput = defaults(rule.kind).first { $0.input == rule.input }?.output
         if rule.isEnabled, rule.output == defaultOutput { return true }
         rules.append(rule)
         return true
