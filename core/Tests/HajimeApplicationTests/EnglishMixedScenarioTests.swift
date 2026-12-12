@@ -137,12 +137,12 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "donationありがと")
     }
 
-    @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「sche」→ ache)，打ち終えた英単語(schedule)に替える")
+    @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「schedu」→ schedue)，打ち終えた英単語(schedule)に替える")
     func longerWordReplacesEarlierMisspelling() {
-        let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "ache"], suggestions: ["sche": ["ache"]]))
-        harness.type("sche")
-        #expect(harness.marked.text == "ache")
-        harness.type("dule")
+        let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "schedue"], suggestions: ["schedu": ["schedue"]]))
+        harness.type("schedu")
+        #expect(harness.marked.text == "schedue")
+        harness.type("le")
         #expect(harness.marked.text == "schedule")
         harness.press(.enter)
         #expect(harness.committed == "schedule")
@@ -497,13 +497,13 @@ struct EnglishMixedScenarioTests {
         #expect(harness.marked.text == "googleする")
     }
 
-    @Test("R-02: 綴りの誤りとして直した語(「clau」→ clay)のあとが助詞のように読めても(「de」)，打ち終えた英単語(claude)を先にする")
+    @Test("R-02: 綴りの誤りとして直した語(「crusa」→ cruse)のあとが助詞のように読めても(「de」)，打ち終えた英単語(crusade)を先にする")
     func exactWordBeatsMisspellingBeforeParticle() {
-        let harness = Harness(lexicon: FakeLexicon(words: ["claude", "clay"], suggestions: ["clau": ["clay"]]))
-        harness.type("clau")
-        #expect(harness.marked.text == "clay")
+        let harness = Harness(lexicon: FakeLexicon(words: ["crusade", "cruse"], suggestions: ["crusa": ["cruse"]]))
+        harness.type("crusa")
+        #expect(harness.marked.text == "cruse")
         harness.type("de")
-        #expect(harness.marked.text == "claude")
+        #expect(harness.marked.text == "crusade")
     }
 
     /// 大文字と小文字を区別する英単語の辞書(スペルチェッカーと同じ．FakeLexicon は区別しない)
@@ -913,7 +913,7 @@ struct EnglishMixedScenarioTests {
     @Test("R-02: 記号の前に打ち終えた英単語も英単語にする．子音で終わる語は記号を打ったとき，かなに読める語は止まったときか確定の前")
     func englishWordBeforeSymbol() {
         let converter = FakeConverter()
-        converter.scores = ["ぎとぉつかう": -52, "をつかう": -16]
+        converter.scores = ["ぎとぉつかう": -52, "をつかう": -16, "でも": -8]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["git", "window", "demo"]))
         harness.type("window,")
         #expect(harness.marked.text == "window、")
