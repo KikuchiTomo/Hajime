@@ -2892,7 +2892,9 @@ public final class InputSession {
     /// 置いてある閉じ括弧を，組み立て中の文字の入力位置の右に足して見せる．入力位置は閉じ括弧の前に置く
     private func showingClosers(_ actions: [ClientAction]) -> [ClientAction] {
         guard !pendingClosers.isEmpty else { return actions }
-        return actions.map { action in
+        // 確定で終わるときは，組み立て中の文字が入力先から消えるので，閉じ括弧だけを見せ直す(半角の記号をそのまま確定したときなど)
+        let endsWithCommit = if case .commit = actions.last { true } else { false }
+        return (endsWithCommit ? actions + [.setMarkedText(.empty)] : actions).map { action in
             guard case .setMarkedText(let marked) = action else { return action }
             return .setMarkedText(MarkedText(marked.segments + [.init(pendingClosers, style: .reading)], caret: marked.caret ?? marked.text.count))
         }

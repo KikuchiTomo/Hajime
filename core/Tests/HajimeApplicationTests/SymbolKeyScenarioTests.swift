@@ -103,4 +103,21 @@ struct SymbolKeyScenarioTests {
         #expect(harness.committed == "今日#")
         #expect(!harness.session.isComposing)
     }
+
+    @Test("閉じ括弧だけが残っているときに半角の記号を打つと，括弧の中に入り，閉じ括弧は見えたまま")
+    func insideBrackets() {
+        let harness = harness(halfwidth: ["#"]) {
+            $0.autoClosingBrackets = true
+            $0.punctuationCommits = true
+        }
+        harness.type("[a.")
+        #expect(harness.committed == "「あ。")
+        #expect(harness.marked.text == "」")
+        harness.type("#")
+        #expect(harness.committed == "「あ。#")
+        #expect(harness.marked.text == "」")
+        harness.press(.enter)
+        #expect(harness.committed == "「あ。#」")
+        #expect(!harness.session.isComposing)
+    }
 }
