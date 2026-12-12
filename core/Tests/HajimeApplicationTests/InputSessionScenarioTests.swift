@@ -2643,6 +2643,23 @@ struct ReviewRegressionTests {
         #expect(committed(result.actions) == "ぁー")
     }
 
+    @Test("かな入力: US 配列のキーボードで「ろ」と「ー」を打ち，変換し，Esc で読みに戻し，Enter で確定する")
+    func kanaKeysOnUSKeyboard() {
+        var settings = Settings()
+        settings.inputStyle = .kana
+        settings.liveConversion = false
+        settings.candidatePresentation = .list
+        let (session, _) = session(settings, converter: FakeConverter(["ろーる": [("ロール", nil), ("ろーる", nil)]]))
+        let keys = [KeyEvent(.character("`"), keyLabel: "`"), KeyEvent(.character("_"), modifiers: .shift, keyLabel: "-"), KeyEvent(.character("."), keyLabel: ".")]
+        var shown: String?
+        for key in keys { shown = marked(session.handle(key, context: InputContext()).actions) ?? shown }
+        #expect(shown == "ろーる")
+        #expect(marked(session.handle(KeyEvent(.space), context: InputContext()).actions) == "ロール")
+        #expect(marked(session.handle(KeyEvent(.escape), context: InputContext()).actions) == "ろーる")
+        #expect(marked(session.handle(KeyEvent(.backspace), context: InputContext()).actions) == "ろー")
+        #expect(committed(session.handle(KeyEvent(.enter), context: InputContext()).actions) == "ろー")
+    }
+
     @Test("分岐図で触って元に戻した文節は，選び直しに数えない")
     func usageRevert() {
         final class Recorder: UsageRecording {
