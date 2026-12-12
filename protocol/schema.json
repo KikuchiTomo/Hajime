@@ -277,6 +277,10 @@
         {
           "name": "keyboardLayout",
           "type": "string?"
+        },
+        {
+          "name": "directAfterKeys",
+          "type": "[KeyChord]?"
         }
       ]
     },

@@ -125,6 +125,7 @@
     "recordsUsage",
     "remembersRejectedCorrections",
     "restrainsLiveConversionInCode",
+    "returnsToDirectInGames",
     "reviewCorrectionTimeout",
     "romajiTable",
     "romajiTableRows",

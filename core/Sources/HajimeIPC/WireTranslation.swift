@@ -148,10 +148,12 @@ extension WireSessionState {
     /// 入力していないときの Space(Shift+Space)で半角の空白を入れるときも，InputSession は Space そのものをアプリに渡すので，表に入れない
     /// (spaceWidth は設定のスペース幅)．ターミナルでは行の中身を数えるのに Space を使うので，これまでどおり送ってもらう．
     /// typesLetters は英字のまま打つ入力方式(英字入力・英字入力(自動))か．入力していないときの InputSession は，
-    /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする
+    /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする．
+    /// returnsToDirect は，日本語のモードで入力していないときの Enter と Esc のあとで英数に戻すか(ゲーム)．DLL はキーをアプリに渡し，
+    /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
-                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false) {
+                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -171,8 +173,11 @@ extension WireSessionState {
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
-                  precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout)
+                  precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
+                  directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil)
     }
+
+    private static let directAfterKeys = [WireKey.enter, .escape].map { WireKeyChord(key: $0, modifiers: WireModifiers(shift: false, control: false, alt: false)) }
 
     /// DLL が英字を打つときに使う配列(設定の「キー配列」)．macOS と同じく，ローマ字入力と英字入力のときだけ使う．
     /// OS の配列のままなら nil
