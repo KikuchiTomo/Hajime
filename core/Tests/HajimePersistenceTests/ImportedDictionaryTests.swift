@@ -148,6 +148,25 @@ struct ImportedDictionaryStoreTests {
         #expect(elapsed < .milliseconds(1000))
     }
 
+    @Test("R-16: 引いている辞書も取り込み直せ，読み直すと新しい語を引く．消すと何も残らない")
+    func replacesOpenIndex() throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let dictionary = ImportedDictionary(id: "a", name: "電気", wordCount: 1)
+        try ImportedDictionaryStore.write([DictionaryWord(reading: "でんあつ", word: "電圧")], to: store.url(for: dictionary))
+        // 引くと，索引のファイルを開いたままになる
+        #expect(store.words(reading: "でんあつ", in: dictionary).map(\.word) == ["電圧"])
+        try ImportedDictionaryStore.write([DictionaryWord(reading: "でんあつ", word: "電圧計")], to: store.url(for: dictionary))
+        // 読み直すまでは，前の語を引き続ける
+        #expect(store.words(reading: "でんあつ", in: dictionary).map(\.word) == ["電圧"])
+        store.reload(dictionary)
+        #expect(store.words(reading: "でんあつ", in: dictionary).map(\.word) == ["電圧計"])
+        store.remove(dictionary)
+        // 次に起動したとき(置き場所を開き直したとき)には，前の索引も残っていない
+        _ = ImportedDictionaryStore(directory: directory)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
     @Test("消すと索引のファイルも消える")
     func remove() throws {
         let (store, directory) = makeStore()

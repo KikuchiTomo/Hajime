@@ -44,6 +44,23 @@ struct DictionaryFileSyncTests {
         #expect(again == DictionaryFileSync.Outcome())
     }
 
+    @Test("引いている辞書も，同期で届いた新しい索引に入れ替わる")
+    @MainActor
+    func replacesOpenIndex() throws {
+        let folders = try Folders()
+        defer { try? FileManager.default.removeItem(at: folders.root) }
+        let old = try writeIndex([DictionaryWord(reading: "でんあつ", word: "電圧")], in: folders.macB)
+        let store = ImportedDictionaryStore(directory: folders.macB)
+        #expect(store.words(reading: "でんあつ", in: old).map(\.word) == ["電圧"])
+        let new = try writeIndex([DictionaryWord(reading: "でんあつ", word: "電圧計")], in: folders.macA)
+        _ = try DictionaryFileSync(localDirectory: folders.macA, syncFolder: folders.shared).sync([new])
+        let download = try DictionaryFileSync(localDirectory: folders.macB, syncFolder: folders.shared).sync([new])
+        #expect(download.installed == [id])
+        #expect(download.failed.isEmpty)
+        store.reload(new)
+        #expect(store.words(reading: "でんあつ", in: new).map(\.word) == ["電圧計"])
+    }
+
     @Test("同期のフォルダの索引が書き換えられていれば入れ替えず，ほかの辞書は続けて運ぶ")
     func rejectsTamperedFile() throws {
         let folders = try Folders()
