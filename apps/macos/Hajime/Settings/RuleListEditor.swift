@@ -127,6 +127,8 @@ struct RuleListEditor: View {
     var itemResult: ((RuleItem) -> String?)?
     /// 添え書きの欄も合わせて確かめる決まり(ローマ字の行は「次の入力」で形の決まりが変わる)．あれば problem の代わりに使う
     var rowProblem: ((_ key: String, _ value: String, _ note: String) -> String?)?
+    /// 足す・書き換えるをさせず，表と削除だけを出すか(学習した内容)
+    private var isReadOnly = false
 
     @State private var key = ""
     @State private var value = ""
@@ -170,6 +172,13 @@ struct RuleListEditor: View {
         self.exportFile = exportFile
         self.keysAreUnique = keysAreUnique
         self.tableHeight = tableHeight
+    }
+
+    /// 入力欄を出さず，表と削除だけにした部品(学習した内容)
+    func readOnly() -> Self {
+        var copy = self
+        copy.isReadOnly = true
+        return copy
     }
 
     /// 外から入力欄に値を入れられるようにした部品(単語の登録)
@@ -251,6 +260,15 @@ struct RuleListEditor: View {
     }
 
     var body: some View {
+        if !isReadOnly { inputs }
+        header
+        table
+        footer
+    }
+
+    /// 入力欄と，その下に出す知らせ
+    @ViewBuilder
+    private var inputs: some View {
         // 添え書きの欄は，入力の行と同じまとまり(Form の 1 行)に置き，あいだに区切りの線を入れない
         VStack(alignment: .leading, spacing: DesignTokens.Size.Settings.ruleNoteFieldGap) {
             // 入れたときの結果は，結果を求めた欄(右の欄．無ければ左の欄)の左端にそろえて，そのすぐ下に出す
@@ -301,9 +319,6 @@ struct RuleListEditor: View {
         if let kindNote {
             Label(kindNote, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
         }
-        header
-        table
-        footer
     }
 
     /// 列の見出し(表の外に描く．FormTableHeader)．読み・入力と値の列は，押すと並べ替える
@@ -533,14 +548,14 @@ struct RuleListEditor: View {
                 .tableColumnHeaders(.hidden)
                 .contextMenu(forSelectionType: RuleItem.ID.self) { ids in
                     let picked = items.filter { ids.contains($0.id) }
-                    if picked.count == 1, let item = picked.first {
+                    if !isReadOnly, picked.count == 1, let item = picked.first {
                         Button(UIStrings.RuleList.edit) { edit(item) }
                     }
                     if !picked.filter({ $0.removal != .none }).isEmpty {
                         Button(removeTitle(for: picked)) { removeItems(picked) }
                     }
                 } primaryAction: { ids in
-                    if ids.count == 1, let item = items.first(where: { ids.contains($0.id) }) { edit(item) }
+                    if !isReadOnly, ids.count == 1, let item = items.first(where: { ids.contains($0.id) }) { edit(item) }
                 }
                 .onDeleteCommand { removeItems(items.filter { selection.contains($0.id) }) }
                 .overlay { emptyState }

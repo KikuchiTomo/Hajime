@@ -7,6 +7,8 @@ import HajimeDomain
 public struct SettingsServices {
     /// 学習した結果を消す
     public var resetLearning: () -> Void
+    /// 学習した内容の一覧と，1 つずつの削除
+    public var learned: LearnedContents?
     /// 使い方の記録
     public var usage: (any UsageReading)?
     /// パレットで使った文字の記録を消す(R-26．ピン留めと肌の色は残す)
@@ -24,7 +26,8 @@ public struct SettingsServices {
     public init(resetLearning: @escaping () -> Void = {}, usage: (any UsageReading)? = nil, resetPaletteHistory: @escaping () -> Void = {},
                 previewLanguage: @escaping (_ text: String, _ precedingText: String?) -> [WordLanguagePreview.Word] = { _, _ in [] },
                 previewMacros: @escaping (_ text: String, _ reading: String, _ pattern: String?) -> [String] = { _, _, _ in [] },
-                automaticJinenModel: @escaping () -> String? = { nil }, setAsideSettingsFile: String? = nil) {
+                automaticJinenModel: @escaping () -> String? = { nil }, setAsideSettingsFile: String? = nil, learned: LearnedContents? = nil) {
+        self.learned = learned
         self.automaticJinenModel = automaticJinenModel
         self.setAsideSettingsFile = setAsideSettingsFile
         self.resetLearning = resetLearning

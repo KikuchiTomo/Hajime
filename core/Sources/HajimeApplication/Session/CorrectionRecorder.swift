@@ -34,9 +34,10 @@ final class CorrectionRecorder {
     ///   - usesRecords: 変換に記録を使っているか(設定の「文脈学習」)
     ///   - hasLeftContext: 入力の前にアプリの文字があったか
     ///   - afterUndo: 確定を取り消したあとの確定し直しか
+    ///   - cards: 読み直しのチップで入れ替えた文節の，読みの中の範囲
     ///   - range: 確定した読みの範囲．文の先頭の文節だけを確定したときに渡す(残りの文節は，残りを確定したときに記録する)．nil なら全体
     func record(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], reading: String, usesRecords: Bool, hasLeftContext: Bool,
-                afterUndo: Bool, in range: Range<Int>? = nil) {
+                afterUndo: Bool, cards: [Range<Int>] = [], in range: Range<Int>? = nil) {
         let changes = CorrectionDiff.changes(from: shown, to: committed, reading: reading)
             .filter { change in range.map { $0.lowerBound <= change.range.lowerBound && change.range.upperBound <= $0.upperBound } ?? true }
         let ledger = store.ledger
@@ -46,7 +47,7 @@ final class CorrectionRecorder {
         var kept = range == nil ? CorrectionIndex(ledger).kept(in: sentence) : []
         store.update { ledger in
             for change in changes {
-                let record = CorrectionRecord(change, source: afterUndo ? .afterUndo : .reselected)
+                let record = CorrectionRecord(change, source: cards.contains { $0.overlaps(change.range) } ? .card : afterUndo ? .afterUndo : .reselected)
                 // 退けた表記を選んでいた行．同じ場面の行は，その行が出した表記を退けたので消す．ほかの場面の行には戻された印を付ける
                 let producers = ledger.records.filter { $0.reading == record.reading && $0.chosen == record.rejected }
                 let applied = usesRecords ? producers.filter { $0.applies(with: record, hasLeftContext: hasLeftContext) } : []

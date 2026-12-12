@@ -29,8 +29,8 @@ enum KanjiKeyUpgrade {
         preset.keymap.entries.filter { $0.command == .kanjiPalette }
     }
 
-    /// バージョン 21 のひな形の表．今のひな形の表から足した行を除いたもの
+    /// バージョン 21 のひな形の表．バージョン 22 のひな形の表(RereadingKeyUpgrade)から足した行を除いたもの
     static func previous(_ preset: KeymapPreset) -> Keymap {
-        Keymap(preset.keymap.entries.filter { $0.command != .kanjiPalette })
+        Keymap(RereadingKeyUpgrade.previous(preset).entries.filter { $0.command != .kanjiPalette })
     }
 }

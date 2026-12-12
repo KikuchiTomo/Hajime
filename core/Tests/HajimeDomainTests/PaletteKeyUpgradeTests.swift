@@ -112,7 +112,7 @@ struct KanjiKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = KanjiKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { $0.command == .kanjiPalette })
-            #expect(previous.entries.count == preset.keymap.entries.count - 1)
+            #expect(previous.entries.count == RereadingKeyUpgrade.previous(preset).entries.count - 1)
             let result = try upgraded(previous)
             #expect(result == preset.keymap)
             #expect(KeymapPreset.matching(result) == preset)

@@ -7,7 +7,8 @@ use crate::files::FileTask;
 use crate::list::{Field, ListSpec};
 use crate::options::{self, Choice};
 use crate::strings::{
-    association, choice, dictionaries, extras, features, keys, menu, more, palette, settings, sync,
+    association, choice, dictionaries, extras, features, keys, learned, menu, more, palette,
+    settings, sync,
 };
 use ipc::{RuleList, SymbolKind};
 
@@ -56,6 +57,7 @@ pub enum Page {
     Palette,
     Commands,
     Appearance,
+    Learned,
     Usage,
     Sync,
     Backup,
@@ -63,7 +65,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 16] = [
+    pub const ALL: [Page; 17] = [
         Page::Input,
         Page::Conversion,
         Page::Correction,
@@ -76,6 +78,7 @@ impl Page {
         Page::Palette,
         Page::Commands,
         Page::Appearance,
+        Page::Learned,
         Page::Usage,
         Page::Sync,
         Page::Backup,
@@ -93,7 +96,7 @@ impl Page {
             | Page::Apps => Group::Input,
             Page::Dictionary | Page::Symbols | Page::Palette | Page::Commands => Group::Dictionary,
             Page::Appearance => Group::Appearance,
-            Page::Usage | Page::Sync | Page::Backup => Group::Data,
+            Page::Learned | Page::Usage | Page::Sync | Page::Backup => Group::Data,
             Page::About => Group::About,
         }
     }
@@ -112,6 +115,7 @@ impl Page {
             Page::Romaji => settings::ROMAJI_TAB,
             Page::Apps => settings::APPS_TAB,
             Page::Appearance => settings::APPEARANCE_TAB,
+            Page::Learned => learned::PAGE,
             Page::Usage => settings::USAGE_TAB,
             Page::Sync => sync::PAGE,
             Page::Backup => more::BACKUP,
@@ -134,6 +138,7 @@ impl Page {
             Page::Palette => '\u{E76E}',    // 絵文字
             Page::Commands => '\u{E945}',   // 稲妻
             Page::Appearance => '\u{E790}', // 色
+            Page::Learned => '\u{E81C}',    // 履歴
             Page::Usage => '\u{E9D2}',      // グラフ
             Page::Sync => '\u{E895}',       // 同期
             Page::Backup => '\u{EDA2}',     // ドライブ
@@ -258,6 +263,7 @@ impl Page {
                 extras::TRY_MACROS,
             ],
             Page::Appearance => vec![more::THEME, more::CUSTOM_THEMES, more::FONT],
+            Page::Learned => vec![settings::LEARNING, settings::RESET_LEARNING],
             Page::Sync => vec![sync::FOLDER, sync::SCOPES, settings::DICTIONARY_TAB],
             Page::Romaji => vec![settings::ROMAJI_TABLE, settings::ROMAJI_NEXT],
             Page::Apps | Page::Usage | Page::Backup | Page::About => vec![],
@@ -366,6 +372,8 @@ pub enum Control {
     Info(Info),
     /// 同期の項目ごとの範囲の表．選んだ項目の範囲を切り替える
     SyncFields(ListSpec),
+    /// 学習した内容の一覧(エンジンから読む)．足す・書き換えるはできず，選んだ行を消すだけ
+    Learned(ListSpec),
     /// 取り込んだ辞書・連想の辞書の一覧(macOS の ImportedDictionariesView・AssociationSection)．
     /// 辞書ごとに開いて閉じる行(オン・オフ・名前・要約・並べ替え)にし，開いた行で名前などを変える．一覧の下に取り込むボタンを置く
     Dictionaries(DictionaryList),
@@ -739,12 +747,14 @@ impl Control {
             }
             // 項目ごとの同期は表の「同期する」の印で切り替える(macOS の項目ごとのスイッチ)
             Control::SyncFields(_) => (&[], &[]),
+            // 学習した内容は読むだけで，選んだ行を消す
+            Control::Learned(_) => (&[], &[settings::REMOVE]),
             _ => return None,
         };
         // 除外設定・コマンド・判別ルールは行が少なく，macOS と同じく検索欄を置かない
         let search = matches!(
             self,
-            Control::List(..) | Control::Dictionary(_) | Control::Symbols(..)
+            Control::List(..) | Control::Dictionary(_) | Control::Symbols(..) | Control::Learned(_)
         ) && !matches!(
             self,
             Control::List(spec, _)
@@ -863,7 +873,8 @@ impl Control {
             Control::List(spec, _)
             | Control::Dictionary(spec)
             | Control::Symbols(_, spec)
-            | Control::SyncFields(spec) => Some(spec),
+            | Control::SyncFields(spec)
+            | Control::Learned(spec) => Some(spec),
             _ => None,
         }
     }
@@ -1000,6 +1011,26 @@ impl Control {
                 columns: rules(field_count),
                 enabled: None,
             },
+            // 学習した内容: 読み(等幅)と語句．右に使った回数を添える
+            Control::Learned(_) => TableLayout {
+                columns: vec![
+                    Column {
+                        title: learned::READING,
+                        source: 0,
+                        width: Fixed(mac::RULE_KEY_COLUMN_WIDTH),
+                        cell: Cell::Mono,
+                        badge: None,
+                    },
+                    Column {
+                        title: learned::TEXT,
+                        source: 1,
+                        width: Fill,
+                        cell: Cell::Text,
+                        badge: Some(2),
+                    },
+                ],
+                enabled: None,
+            },
             // 項目ごとの同期: 同期するかの印・まとまり・項目(行は まとまり・項目・印)
             Control::SyncFields(_) => TableLayout {
                 columns: vec![
@@ -1058,6 +1089,7 @@ impl Control {
                 fields().chain([windows::SYMBOL_STATE]).collect()
             }
             Control::SyncFields(_) => vec![windows::SYNC_FIELD, windows::SYNC_SCOPE],
+            Control::Learned(_) => vec![learned::READING, learned::TEXT],
             _ => fields().collect(),
         }
     }
@@ -1209,6 +1241,7 @@ pub enum RangeKind {
     SuggestionSkipCount,
     EnglishSkipLength,
     CorrectionDelay,
+    RereadingDelay,
     PredictionDelay,
     ReviewCorrectionTimeout,
     LateCorrectionTimeout,
@@ -1241,6 +1274,7 @@ impl RangeKind {
             RangeKind::SuggestionSkipCount => ranges.suggestion_skip_count,
             RangeKind::EnglishSkipLength => ranges.english_skip_length,
             RangeKind::CorrectionDelay => ranges.correction_delay,
+            RangeKind::RereadingDelay => ranges.rereading_delay,
             RangeKind::PredictionDelay => ranges.prediction_delay,
             RangeKind::ReviewCorrectionTimeout => ranges.review_correction_timeout,
             RangeKind::LateCorrectionTimeout => ranges.late_correction_timeout,
@@ -1451,6 +1485,7 @@ pub fn sections(page: Page) -> Option<Vec<Section>> {
         Page::Commands => Some(commands()),
         Page::Sync => Some(sync_page()),
         Page::Appearance => Some(appearance()),
+        Page::Learned => Some(learned_page()),
         Page::Usage => Some(usage()),
         Page::Backup => Some(backup()),
         Page::About => Some(about()),
@@ -1698,6 +1733,18 @@ fn conversion() -> Vec<Section> {
                     "remembersRejectedCorrections",
                 )
                 .enabled_when(Is("typoCorrection", "standard")),
+            ],
+        ),
+        Section::new(
+            more::REREADING_SECTION,
+            vec![
+                Row::toggle(more::REREADING, "rereading").enabled_when(On("liveConversion")),
+                Row::seconds(
+                    more::REREADING_DELAY,
+                    "rereadingDelay",
+                    RangeKind::RereadingDelay,
+                )
+                .enabled_when(On("rereading")),
             ],
         ),
         Section::new(
@@ -2894,6 +2941,26 @@ pub fn theme_editor() -> Vec<Section> {
 }
 
 /// 統計のページ(macOS の UsageTab)．回数はエンジンに頼んで読む
+fn learned_page() -> Vec<Section> {
+    vec![Section {
+        title: None,
+        rows: vec![Row::new(
+            "",
+            "",
+            Control::Learned(ListSpec {
+                path: "",
+                fields: &[],
+                empty: learned::EMPTY,
+                invalid: crate::strings::Text::Fixed(""),
+                lowercase: false,
+                exclusive_with: None,
+            }),
+        )],
+        footer: Some(learned::NOTE),
+        footer_variants: &[],
+    }]
+}
+
 fn usage() -> Vec<Section> {
     vec![
         Section::untitled(vec![
@@ -3114,7 +3181,10 @@ mod tests {
                 Page::Apps
             ]
         );
-        assert_eq!(all[3].1, vec![Page::Usage, Page::Sync, Page::Backup]);
+        assert_eq!(
+            all[3].1,
+            vec![Page::Learned, Page::Usage, Page::Sync, Page::Backup]
+        );
     }
 
     #[test]
