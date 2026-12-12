@@ -91,7 +91,8 @@ public struct SearchTables: Sendable {
     private static func read(_ urls: [Kind: URL]) throws(LoadError) -> SearchTables {
         func data(_ kind: Kind) throws -> Data {
             guard let url = urls[kind] else { throw LoadError.invalid }
-            return try Data(contentsOf: url, options: readingOptions)
+            // 合わせて約 300 MB あり，使うのは一部なので，メモリーに写さずファイルのまま引く(LanguageModelFile と同じ指定)
+            return try Data(contentsOf: url, options: LanguageModelFile.readingOptions)
         }
         do {
             let model = try SearchLanguageModel(sequences: FingerprintTable(data: data(.sequences)), pairs: FingerprintTable(data: data(.pairs)),
@@ -102,16 +103,5 @@ public struct SearchTables: Sendable {
         } catch {
             throw .invalid
         }
-    }
-
-    /// 表は合わせて約 300 MB あり，使うのは一部なので，メモリーに写さずファイルのまま引く．
-    /// Linux の Foundation は mappedIfSafe では中身を全部読み込むので，必ずファイルのまま引く指定にする．
-    /// Windows は，開いているあいだ更新で置き換えられなくなるおそれがあるので mappedIfSafe にする(LanguageModelFile と同じ)
-    private static var readingOptions: Data.ReadingOptions {
-        #if os(Linux)
-        .alwaysMapped
-        #else
-        .mappedIfSafe
-        #endif
     }
 }
