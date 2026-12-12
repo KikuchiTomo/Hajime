@@ -1,0 +1,111 @@
+import HajimeApplication
+import HajimeDomain
+import HajimeTestSupport
+import Testing
+
+/// 確定する文は，見えている文と同じにする．AI モデルが遅い環境では，打っているあいだは速い変換で見せ，AI モデルの変換は止まったあとに求めるので，
+/// 止まる前に確定すると 2 つの文が違うことがある．変換して見せた所は変えず，かなのまま見せている所だけを変換する
+@MainActor
+@Suite("見えている文をそのまま確定する")
+struct CommitShownScenarioTests {
+    private static func words(_ pairs: [(String, Int)]) -> [Candidate.Word] { pairs.map { Candidate.Word(text: $0.0, readingCount: $0.1) } }
+
+    /// 打っているあいだは「機会を生かしたい」，AI モデルの変換は「機会を活かしたい」
+    private static func converter() -> FakeConverter {
+        let converter = FakeConverter(["きかいをいかしたい": [("機会を活かしたい", nil)], "きかいをいかしたい。": [("機会を活かしたい。", nil)], "。": [("。", nil)],
+                                       "きかいをいかしたいな": [("機会を活かしたいな", nil)], "な": [("な", nil)], "あめ": [("雨", nil)],
+                                       "きかいをいかしたいあめ": [("機会を活かしたい飴", nil)], "きょうはあめ": [("今日は雨", nil)]])
+        converter.typingTable = ["きかいをいかしたい": [("機会を生かしたい", nil)], "きかいをいかしたい。": [("機会を生かしたい。", nil)],
+                                 "きかいをいかしたいな": [("機会を生かしたいな", nil)], "きかいをいかしたいあめ": [("機会を生かしたい雨", nil)]]
+        for text in ["機会を生かしたい", "機会を活かしたい"] {
+            converter.candidateWords[text] = words([("機会", 3), ("を", 1), (String(text.dropFirst(3)), 5)])
+        }
+        converter.trailingWords["機会を生かしたい雨"] = .init(readingCount: 2, textCount: 1)
+        converter.trailingWords["今日は雨"] = .init(readingCount: 2, textCount: 1)
+        return converter
+    }
+
+    private static func harness(_ change: (inout Settings) -> Void = { _ in }) -> Harness {
+        var settings = DefaultSettings.settings
+        settings.liveConversion = true
+        change(&settings)
+        return Harness(converter: converter(), settings: settings)
+    }
+
+    private static let keys = "kikaiwoikasitai"
+
+    @Test("止まる前に Enter を押しても，見えている文を確定し，その文の語を学習に渡す．AI モデルの変換は求めない")
+    func enterBeforePause() {
+        let harness = Self.harness()
+        harness.type(Self.keys)
+        #expect(harness.marked.text == "機会を生かしたい")
+        harness.press(.enter)
+        #expect(harness.committed == "機会を生かしたい")
+        #expect(harness.converter.committed.map(\.text) == ["機会を生かしたい"])
+        #expect(!harness.converter.requests.contains { $0.reading == "きかいをいかしたい" && !$0.typing })
+    }
+
+    @Test("止まって AI モデルの文に替わったあとは，その文を確定する")
+    func enterAfterPause() {
+        let harness = Self.harness()
+        harness.type(Self.keys)
+        harness.settle()
+        #expect(harness.marked.text == "機会を活かしたい")
+        harness.press(.enter)
+        #expect(harness.committed == "機会を活かしたい")
+    }
+
+    @Test("変換が届くのを待っているあいだの Enter でも，変換して見せた所は変えない")
+    func enterWhileWaiting() {
+        let harness = Self.harness()
+        harness.deferConversions()
+        harness.type(Self.keys)
+        harness.deliverConversions()
+        #expect(harness.marked.text == "機会を生かしたい")
+        harness.type("na")
+        #expect(harness.marked.text == "機会を生かしたいな")
+        harness.press(.enter)
+        #expect(harness.committed == "機会を生かしたいな")
+    }
+
+    @Test("すぐ Space を押したあとの Enter は，Space のあとに見えている文を確定する")
+    func spaceThenEnter() {
+        let harness = Self.harness()
+        harness.type(Self.keys)
+        harness.press(.space)
+        let shown = harness.marked.text
+        harness.press(.enter)
+        #expect(harness.committed == shown)
+    }
+
+    @Test("句読点で確定する設定でも，見えていた文に句点を付けて確定する")
+    func punctuationCommits() {
+        let harness = Self.harness { $0.punctuationCommits = true }
+        harness.type(Self.keys)
+        harness.type(".")
+        #expect(harness.committed == "機会を生かしたい。")
+    }
+
+    @Test("別の入力欄に移ったときも，見えている文を確定する")
+    func leavingField() {
+        let harness = Self.harness()
+        harness.type(Self.keys)
+        let committed = harness.session.deactivate().compactMap { if case .commit(let text) = $0 { text } else { nil } }.joined()
+        #expect(committed == "機会を生かしたい")
+    }
+
+    @Test("かなのまま見せている末尾の語は，Enter で変換する．その前の，変換して見せた所は変えない")
+    func convertsOnlyHeldWord() {
+        let short = Self.harness()
+        short.type("kyouhaame")
+        #expect(short.marked.text == "今日はあめ")
+        short.press(.enter)
+        #expect(short.committed == "今日は雨")
+
+        let long = Self.harness()
+        long.type(Self.keys + "ame")
+        #expect(long.marked.text == "機会を生かしたいあめ")
+        long.press(.enter)
+        #expect(long.committed == "機会を生かしたい雨")
+    }
+}
