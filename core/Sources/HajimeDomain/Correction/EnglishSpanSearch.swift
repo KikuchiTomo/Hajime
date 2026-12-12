@@ -102,7 +102,7 @@ public struct EnglishSpanSearch {
     ///   - corrected: 綴りの誤りとして英単語に直した範囲．英字のまま入れるほうがよければ，直すのをやめる
     ///   - isFinal: 打ち終えたか(変換・確定の前)．打鍵が止まっただけなら，末尾の打ちかけの子音は続きがあるものとみなし，
     ///     打ち間違いとまぎらわしい並び(読めない英字が 1 つだけの，辞書に無い並び)は決めない
-    ///   - isTerm: 英語の語の辞書の語か
+    ///   - isTerm: 英語の語の辞書の語か．打ったとおりの大文字と小文字で渡すので，辞書の書き方とも小文字だけの書き方とも違うもの(「Cto」)は違うと答える
     ///   - isWord: 英語の辞書の語か
     ///   - plausibility: 読みを日本語として変換したときのもっともらしさ(対数尤度)
     public init(keys: String, known: [Range<Int>], corrected: [Range<Int>] = [], isFinal: Bool, costs: Costs = DefaultSettings.englishSpanCosts,
@@ -167,7 +167,7 @@ public struct EnglishSpanSearch {
         let targetCost: Double
         if isKnown {
             let word = String(keys[target])
-            targetCost = isTerm(word.lowercased()) ? costs.term : wordCost(target)
+            targetCost = isTerm(word) ? costs.term : wordCost(target)
         } else {
             targetCost = keys[target.lowerBound].isUppercase ? costs.uppercaseRun : strayCost(at: target.lowerBound)
         }
@@ -215,7 +215,7 @@ public struct EnglishSpanSearch {
     /// 英語の辞書の語や名前でも，日本語の文の「A は」「A さん」とみなす
     private func isLetterWithJapanese(_ range: Range<Int>) -> Bool {
         guard range.count > 1, keys[range.lowerBound].isUppercase, let next = keys[range].dropFirst().first, next.isLowercase,
-              !KeyEditSearch.vowels.contains(next), !isTerm(String(keys[range]).lowercased()) else { return false }
+              !KeyEditSearch.vowels.contains(next), !isTerm(String(keys[range])) else { return false }
         let rest = Self.read(keys[(range.lowerBound + 1)..<range.upperBound])
         return rest.strays.isEmpty && rest.pending.isEmpty && !rest.kana.contains { $0.isASCII }
     }
@@ -227,7 +227,7 @@ public struct EnglishSpanSearch {
         // 数字から始まる並び(「125cc」)は，数字を除いて調べる
         guard letters >= 2, keys[range.lowerBound].isLetter, keys[range.upperBound - 1] != "-" else { return nil }
         if word.allSatisfy(\.isLetter) {
-            if isTerm(word.lowercased()) { return .term }
+            if isTerm(word) { return .term }
             if letters >= DefaultSettings.minimumWordReadAsRomajiLength, isWord(word) { return .word }
         }
         if word.count == 2, keys[range.lowerBound].isUppercase, !keys[range.lowerBound + 1].isUppercase, isWord(word) { return .word }
@@ -243,7 +243,7 @@ public struct EnglishSpanSearch {
     private func isListed(_ range: Range<Int>) -> Bool {
         if let known = memo.words[range] { return known }
         let word = String(keys[range])
-        let value = isTerm(word.lowercased()) || isWord(word)
+        let value = isTerm(word) || isWord(word)
         memo.words[range] = value
         return value
     }
@@ -263,10 +263,26 @@ public struct EnglishSpanSearch {
         case .compound: compoundParts(of: range).map {
             costs.word + costs.compoundPart * Double($0.parts - 1) + costs.compoundShortPart * Double($0.shortParts)
         }
-        case .unlisted: costs.unlisted + costs.unlistedLetter * Double(keys[range].filter(\.isLetter).count)
+        case .unlisted: costs.unlisted + costs.unlistedLetter * Double(unlistedLetters(in: range)) + hyphenCost(in: range)
             + (range.count == 2 && !(range.lowerBound > 0 && keys[range.lowerBound - 1].isNumber) ? costs.unlistedPair : 0)
         case .corrected: costs.word + costs.typo
         }
+    }
+
+    /// 「-」で分けた部分のうち，辞書に無いものの英字の数．「-」でつないだ片方が辞書の語なら(「pre-commit」の commit)，その語は手間に数えない
+    private func unlistedLetters(in range: Range<Int>) -> Int {
+        var count = 0, start = range.lowerBound
+        for index in range.lowerBound...range.upperBound where index == range.upperBound || keys[index] == "-" {
+            if index > start, start == range.lowerBound && index == range.upperBound || !isListed(start..<index) {
+                count += keys[start..<index].filter(\.isLetter).count
+            }
+            start = index + 1
+        }
+        return count
+    }
+
+    private func hyphenCost(in range: Range<Int>) -> Double {
+        costs.compoundPart * Double(keys[range].filter { $0 == "-" }.count)
     }
 
     private func wordCost(_ range: Range<Int>) -> Double {
@@ -321,8 +337,11 @@ public struct EnglishSpanSearch {
         if let word = known.first(where: { $0.lowerBound >= range.lowerBound && $0.upperBound <= range.upperBound }) {
             let before = cost(ofJapanese: range.lowerBound..<word.lowerBound, followsEnglish: followsEnglish, precedesEnglish: true, isRegionStart: isRegionStart)
             let after = cost(ofJapanese: word.upperBound..<range.upperBound, followsEnglish: true, precedesEnglish: precedesEnglish)
-            let spelled = isTerm(String(keys[word]).lowercased()) ? costs.term : wordCost(word)
-            return before + spelled + (after.isFinite ? after : cost(ofJapanese: word.upperBound..<range.upperBound))
+            let spelled = isTerm(String(keys[word])) ? costs.term : wordCost(word)
+            // 英単語と英単語のあいだに残った 1 文字のかな(「PR」+「えー」+ commit)
+            let between = Self.read(keys[range.lowerBound..<word.lowerBound])
+            let lone = followsEnglish && between.strays.isEmpty && isLoneKana(between.kana) ? costs.loneKana : 0
+            return lone + before + spelled + (after.isFinite ? after : cost(ofJapanese: word.upperBound..<range.upperBound))
         }
         let reading = Self.read(keys[range])
         var kana = reading.kana
@@ -353,8 +372,9 @@ public struct EnglishSpanSearch {
         }
         for character in kana {
             // 英字と英字のあいだに 1 文字だけ残る，助詞でないかな(「DあVinci」の あ)
-            if character.isASCII, character.isLetter, chunk.count == 1, followsLetter || (followsEnglish && chunk.count == kana.prefix { !$0.isASCII }.count),
-               !TypoCorrectionRule.isWordAfterEnglish(chunk) { total += costs.loneKana }
+            if character.isASCII, character.isLetter, isLoneKana(chunk), followsLetter || (followsEnglish && chunk.count == kana.prefix { !$0.isASCII }.count) {
+                total += costs.loneKana
+            }
             if character.isASCII { followsLetter = character.isLetter }
             if character.isASCII, !character.isLetter {
                 // 数字とハイフンは打ったとおりに入るので，手間に数えず，前後の日本語を分けて調べる
@@ -374,6 +394,11 @@ public struct EnglishSpanSearch {
         }
         flush()
         return total
+    }
+
+    /// 助詞でないかな 1 文字だけか(長音は数えない)
+    private func isLoneKana(_ reading: String) -> Bool {
+        reading.filter { $0 != "ー" }.count == 1 && !TypoCorrectionRule.isWordAfterEnglish(reading)
     }
 
     /// 語の途中にしか来ないかな．英字のすぐ後ろの日本語がこれで始まるのは，英字の切り方を誤ったとき

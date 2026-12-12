@@ -265,7 +265,7 @@ final class EnglishWordCorrector {
             if active.word.lowercased() == active.keys.lowercased() { known.append(range) } else { corrected.append((range, active.word)) }
         }
         let search = EnglishSpanSearch(keys: keys, known: known.map(moved), corrected: corrected.map { moved($0.keys) }, isFinal: isFinal,
-                                       isTerm: { [lexicon] in lexicon.spelling(of: $0) != nil }, isWord: { [self] in englishWord($0) != nil },
+                                       isTerm: { [lexicon] word in lexicon.spelling(of: word.lowercased()).map { $0 == word || word == word.lowercased() } ?? false }, isWord: { [self] in englishWord($0) != nil },
                                        plausibility: { [converter] in converter.plausibility(of: $0) })
         let all = Array(raw)
         let words = search.spans().compactMap { span -> Composition.EnglishRange? in

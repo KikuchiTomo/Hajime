@@ -14,7 +14,7 @@ struct EnglishSpanSearchTests {
         let terms: Set<String> = ["usb", "os"]
         let words: Set<String> = ["deep", "seek", "screen", "shot", "shell", "check", "in", "up", "to", "date", "docker", "compose", "map", "street", "open", "aha", "test", "wok", "window"]
         let all = Array(keys)
-        return EnglishSpanSearch(keys: keys, known: known, isFinal: isFinal, isTerm: terms.contains, isWord: { words.contains($0.lowercased()) },
+        return EnglishSpanSearch(keys: keys, known: known, isFinal: isFinal, isTerm: { terms.contains($0) }, isWord: { words.contains($0.lowercased()) },
                                  plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 })
             .spans().map { String(all[$0.keys]) }
     }
@@ -29,6 +29,12 @@ struct EnglishSpanSearchTests {
     func compound(keys: String) {
         #expect(spans(keys) == [keys])
         #expect(spans(keys + "wotukau") == [keys])
+    }
+
+    @Test("R-02: 「-」でつないだ片方が辞書の語なら，全体を 1 つの名前とみなす(「pre-compose」)")
+    func hyphenatedName() {
+        #expect(spans("xpq-compose", known: [4..<11]) == ["xpq-compose"])
+        #expect(spans("xpq-composewotukau", known: [4..<11]) == ["xpq-compose"])
     }
 
     @Test("R-02: 辞書に無い並びは，後ろの日本語の手前までを打ったままにする")
