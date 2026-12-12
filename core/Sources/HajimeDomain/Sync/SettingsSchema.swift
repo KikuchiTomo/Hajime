@@ -30,11 +30,12 @@
 /// - バージョン 21: 利用者が変えた表でも，矢印の行が標準の系統のまま(変換中の → が次の文節，← が前の文節，Tab が次の文節)なら，
 ///   変換中の → を `enterBranch` に替えた(BranchKeyCustomUpgrade)
 /// - バージョン 22: キー設定の表のコマンド `kanjiPalette`(漢字のパレット)を足し，表に ⌃⌥J を足した(KanjiKeyUpgrade)
+/// - バージョン 23: キー設定の表のコマンド `revertSuggestion`(別の候補への入れ替えを戻す)を足し，表に入力中の →・←・Shift+Tab を足した(RereadingKeyUpgrade)
 ///
 /// 項目の名前や形を変えるときは，バージョンを 1 つ上げ，`migrations` に移し替えを足す．移し替えは JSON のまま行い，
 /// 読み込む前に古いバージョンから順に当てる．新しいバージョンのファイルを古いバージョンで開いたときは移し替えず，知らない項目を残す(Settings.unknownFields)
 public enum SettingsSchema {
-    public static let currentVersion = 22
+    public static let currentVersion = 23
     public static let versionKey = "schemaVersion"
 
     /// バージョン n から n+1 への移し替え．添字 0 がバージョン 1 → 2
@@ -60,6 +61,7 @@ public enum SettingsSchema {
         { BranchKeyUpgrade.upgrade(&$0) },
         { BranchKeyCustomUpgrade.upgrade(&$0) },
         { KanjiKeyUpgrade.upgrade(&$0) },
+        { RereadingKeyUpgrade.upgrade(&$0) },
     ]
 
     /// ファイルのバージョンを読み，今のバージョンまで移し替える．今より新しいバージョンはそのまま

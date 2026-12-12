@@ -486,6 +486,7 @@ enum UIStrings {
             case .deleteBackward: "左の文字を削除"
             case .insertBoundary: "現在位置で区切る"
             case .acceptSuggestion: "「もしかして」に修正・予測を確定"
+            case .revertSuggestion: "別の候補への入れ替えを戻す"
             case .reconvert: "再変換"
             case .toHiragana: "全文をひらがなに変換"
             case .toKatakana: "全文を全角カタカナに変換"
@@ -558,12 +559,13 @@ enum UIStrings {
             case .convert: "英単語を修正した直後は、修正前に戻します"
             case .convertWithoutLearning: "学習を使わずに変換し、学習もしません"
             case .insertBoundary: "現在の位置で文節を区切ります"
-            case .acceptSuggestion: "「もしかして」の読みに修正します"
+            case .acceptSuggestion: "「もしかして」の読みに修正します。別の候補の表示中は入れ替えます"
+            case .revertSuggestion: "「変換の見直し」の別の候補に入れ替えた文節を、元に戻します"
             case .reconvert: "確定した文字を再変換します"
             case .switchKanaType: "ひらがな → 全角カタカナ → 半角カタカナ"
             case .nextCandidate: "入力中は変換を開始します"
             case .previousCandidate: "入力中は変換を開始し、文字種を選択します"
-            case .nextUncertainSegment, .previousUncertainSegment: "誤変換の多い文節に移動します"
+            case .nextUncertainSegment, .previousUncertainSegment: "誤変換の多い文節に移動します。入力中は、別の候補がある文節に移動します"
             case .jumpToSegment1, .jumpToSegment2, .jumpToSegment3, .jumpToSegment4, .jumpToSegment5, .jumpToSegment6, .jumpToSegment7, .jumpToSegment8: "ツリー表示のその位置の文節に移動します"
             case .extendSegmentToWord, .shrinkSegmentToWord: "文節の末尾を単語の区切りまで移動します"
             case .splitSegment: "区切りの番号を数字キーで選択して分割します"
@@ -1326,6 +1328,9 @@ enum UIStrings {
         static let reviewCorrectionTimeout = "見直しの時間の上限"
         static let lateCorrectionTimeout = "変換後の修正の時間の上限"
         static let remembersRejectedCorrections = "自動修正のキャンセルを学習"
+        static let rereadingSection = "変換の見直し"
+        static let rereading = "迷いやすい変換に別の候補を表示(試験的)"
+        static let rereadingDelay = "別の候補を表示するまでの待ち時間"
 
         static func label(for sensitivity: CorrectionSensitivity) -> String {
             switch sensitivity {
@@ -1466,7 +1471,7 @@ extension UIStrings {
             "predictionDelay": Choice.predictionDelay, "predictionKeepsComposing": Choice.predictionKeepsComposing,
             "listCandidatesPerPage": More.listCandidates, "branchCandidatesPerPage": More.branchCandidates, "candidateGridColumns": More.gridColumns, "expandsGridOnPaging": More.expandsGridOnPaging,
             "contextualSegmentCandidates": More.contextualSegmentCandidates, "listSegmentAlternatives": More.listSegmentAlternatives,
-            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
+            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "rereading": More.rereading, "rereadingDelay": More.rereadingDelay, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
             "lateCorrectionTimeout": More.lateCorrectionTimeout, "remembersRejectedCorrections": More.remembersRejectedCorrections, "correctionSensitivity": More.correctionSensitivity,
             "showsSuggestions": More.showsSuggestions, "correction": Features.correctionPage, "okuriganaStyle": Features.okurigana,
             "calculation": Features.calculation, "postalCodeConversion": Features.postalCode,

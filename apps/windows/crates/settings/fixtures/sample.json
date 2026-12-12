@@ -713,6 +713,8 @@
     "questionExclamationCommits": false,
     "recordsUsage": true,
     "remembersRejectedCorrections": false,
+    "rereading": false,
+    "rereadingDelay": 1,
     "restrainsLiveConversionInCode": true,
     "reviewCorrectionTimeout": 15,
     "romajiTable": "standard",
