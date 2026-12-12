@@ -100,8 +100,8 @@ final class Harness {
         }
     }
 
-    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], isKeypad: Bool = false) {
-        lastResult = session.handle(KeyEvent(key, modifiers: modifiers, isKeypad: isKeypad), context: context)
+    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], keyLabel: String? = nil, isKeypad: Bool = false) {
+        lastResult = session.handle(KeyEvent(key, modifiers: modifiers, keyLabel: keyLabel, isKeypad: isKeypad), context: context)
         apply(lastResult.actions)
         if runsFollowUps { followUp() }
     }
