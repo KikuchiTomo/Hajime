@@ -181,6 +181,7 @@ impl Page {
                 settings::SHOWS_EMOJI_NAMES,
                 settings::LATEX_CONVERSION,
                 settings::NUMBER_FORM_CONVERSION,
+                settings::VALUE_CONVERSION,
                 association::ENABLED,
                 association::LIMIT,
                 association::DICTIONARIES,
@@ -1806,6 +1807,7 @@ fn conversion() -> Vec<Section> {
                 Row::toggle(settings::PROOFREADING, "proofreading"),
                 Row::toggle(settings::SYMBOL_CONVERSION, "symbolConversion"),
                 Row::toggle(settings::LATEX_CONVERSION, "latexConversion"),
+                Row::toggle(settings::VALUE_CONVERSION, "valueConversion"),
             ],
         ),
         Section::new(

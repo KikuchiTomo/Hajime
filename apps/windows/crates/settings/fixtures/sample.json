@@ -743,6 +743,7 @@
     "theme": "automatic",
     "typoCorrection": "standard",
     "userDictionary": [],
+    "valueConversion": false,
     "wordLanguage": {
       "englishWords": [],
       "japaneseWords": [],

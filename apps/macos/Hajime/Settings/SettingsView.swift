@@ -307,6 +307,7 @@ private struct ConversionTab: View {
                     ResettableToggle(model: model, title: UIStrings.Settings.proofreading, keyPath: \.proofreading)
                     ResettableToggle(model: model, title: UIStrings.Settings.symbolConversion, keyPath: \.symbolConversion)
                     ResettableToggle(model: model, title: UIStrings.Settings.latexConversion, keyPath: \.latexConversion)
+                    ResettableToggle(model: model, title: UIStrings.Settings.valueConversion, keyPath: \.valueConversion)
                 }
             }
             BuiltLater(stage: 6) {

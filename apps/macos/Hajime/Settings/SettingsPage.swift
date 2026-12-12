@@ -88,7 +88,7 @@ extension SettingsView {
                                UIStrings.Features.calculation, UIStrings.Features.postalCode, UIStrings.Features.handwriting,
                                UIStrings.Settings.dateConversion, UIStrings.Settings.emojiConversion, UIStrings.Settings.emojiWordConversion, UIStrings.Settings.emojiCandidatePosition,
                                UIStrings.Settings.emojiCandidateCount, UIStrings.Settings.showsEmojiNames, UIStrings.Settings.latexConversion,
-                               UIStrings.Settings.numberFormConversion, UIStrings.Association.enabled,
+                               UIStrings.Settings.numberFormConversion, UIStrings.Settings.valueConversion, UIStrings.Association.enabled,
                                UIStrings.Association.limit, UIStrings.Association.dictionaries]
             case .correction: [UIStrings.Features.exceptions, UIStrings.Features.rules, UIStrings.Features.correctsEnglish, UIStrings.Features.misreadings,
                                UIStrings.Extras.handShift, UIStrings.Extras.looseReadings, UIStrings.Extras.phoneticSpelling]
