@@ -248,6 +248,17 @@ public struct SearchLanguageModel: Sendable {
         return Float(DefaultSettings.readingContextWeight * scores.context + DefaultSettings.readingPriorWeight * scores.prior)
     }
 
+    /// 読み(カタカナ)に対する表記(word)の出やすさ(自然対数)．表が無い，読みか表記が表に無いときは nil
+    public func spellingLikelihood(of word: String, ruby: String) -> Double? {
+        guard let readingContext else { return nil }
+        return readingContext.withBytes { raw in
+            func value(_ key: String) -> Double? { readingContext.value(for: FingerprintTable.key(key.utf8), in: raw) }
+            // 表記の項目は「出やすさ」と「特徴が合わないときの点」の両方があるときだけ使う(片方だけなら指紋の取り違え)
+            guard value("R\t\(ruby)") != nil, value("A\t\(ruby)\t\(word)") != nil else { return nil }
+            return value("P\t\(ruby)\t\(word)")
+        }
+    }
+
     /// readingScore の内訳(重みを掛ける前): 文脈の点と，読みごとの表記の出やすさの点
     public func readingScores(of word: String, reading: [Character], range: Range<Int>) -> (context: Double, prior: Double) {
         guard let readingContext, !range.isEmpty, range.lowerBound >= 0, range.upperBound <= reading.count else { return (0, 0) }
