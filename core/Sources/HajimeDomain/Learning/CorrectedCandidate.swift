@@ -11,7 +11,8 @@ extension Candidate {
             // 末尾の語の読みの中だけで替わっていれば，語の字数を合わせる．語の頭をまたいで替わっていれば，末尾の語は分からなくなる
             let start = readingCount - trailing.readingCount
             guard matches.allSatisfy({ $0.range.upperBound <= start || $0.range.lowerBound >= start }) else { return nil }
-            let delta = matches.filter { $0.range.lowerBound >= start }.reduce(0) { $0 + $1.record.chosen.count - $1.record.rejected.count }
+            let delta = matches.filter { $0.range.lowerBound >= start }
+                .reduce(0) { $0 + $1.record.chosen.count - sentence.text(from: $1.range.lowerBound, to: $1.range.upperBound).count }
             return TrailingWord(readingCount: trailing.readingCount, textCount: trailing.textCount + delta)
         }
         result.words = matches.reversed().reduce(words) { words, match in Self.words(words, replacing: match) ?? [] }

@@ -147,7 +147,21 @@ extension WireFileFailure {
         case .tooMany: self = .tooMany
         case .unknownDictionary: self = .unknownDictionary
         case .writeFailed: self = .writeFailed
+        case .notVocabulary: self = .notVocabulary
         }
+    }
+}
+
+extension WireExtraVocabularyInfo {
+    init(_ status: ExtraVocabularyStatus) {
+        let state: WireExtraVocabularyState = switch status.state {
+        case .notInstalled: .notInstalled
+        case .inUse: .inUse
+        case .startsNextTime: .startsNextTime
+        case .endsNextTime: .endsNextTime
+        case .rejected: .rejected
+        }
+        self.init(state: state, version: status.release.version, fileName: status.release.archiveFileName, wordCount: UInt32(clamping: status.release.wordCount))
     }
 }
 

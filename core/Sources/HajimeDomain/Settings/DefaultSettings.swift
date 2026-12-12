@@ -262,6 +262,8 @@ public enum DefaultSettings {
     public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
                                                                  compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
                                                                  readableAroundUppercase: 8, uppercaseRun: 4, loneKana: 18, followingParticle: 8, pendingMargin: 8, typo: 12)
+    /// 英字のまま入れる範囲を選ぶか．日本語の文の 1 か所の打ち間違い(「しまtrた」)で，前後の語まで英字にしてしまうことが多いので，直すまで止めておく
+    public static let searchesEnglishSpans = false
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
@@ -346,6 +348,13 @@ public enum DefaultSettings {
     /// 読み替えた読みを Space の候補(文節の 2 番目)に入れる境目．候補の一覧は利用者が開くものなので，「もしかして」より低くする．
     /// 打ったとおりが正しい行(てんい → てんに は 1.3)に余計な候補を入れない値にした
     public static let nasalRereadingCandidateGain = 1.5
+    /// 1 つだけの n を「ん」に読み替えた読み(konya → こんや)を「もしかして」と示す境目と，Space の候補に入れる境目．
+    /// 「ん」のつもりの語は差が 5 以上(こにゃ → こんや 5.1，げにん → げんいん 5.8，しにょう → しんよう 12)，
+    /// な行の語は 1.5 より下(きにゅう → きんゆう 1.5，きねん → きんえん -1.6)だったので，あいだに置いた
+    public static let singleNasalSuggestionGain = 4.5
+    public static let singleNasalCandidateGain = 3.0
+    /// 1 つだけの n と母音(な行)を「ん」に読み替えて試す入力の長さ(キーの数)の上限
+    public static let maximumSingleNasalKeys = 12
     /// 1 つの入力で読み替えを試すところの数の上限(末尾から)．組み合わせをすべて変換するので抑える
     public static let maximumNasalRereadingPositions = 3
     /// 求めた読み替えを覚えておく数の上限(キーの並びの数)
@@ -495,13 +504,16 @@ public enum DefaultSettings {
     public static let combinedSelectionSearchCount = 5
     /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数
     public static let listRankedLeadCount = 3
-    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．
-    /// 古典的な変換だけが出した別の表記は，検証木の点数の差(見えている表記 − 別の表記)がこれ以下のときだけ見せる．
-    /// 評価用の文(hajime-playground --evaluate-rereading)で，正解の文に別の候補が出る割合を Tatoeba で 2% 以下，AJIMEE-Bench で 8% 以下に
-    /// 保てる組のうち，誤変換を直せる割合がいちばん高かった値を rereadingFusionMargin と組で選んだ
-    public static let rereadingScoreMargin = 0.0
+    /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．調整用の文 1,000 文(評価の文とは別)で決めた．
+    /// この組で，正しい文に別の候補が出るのは 1.5%(813 文のうち 12)，誤った文では 18%(187 文のうち 34)，出たうち役に立つのは 46 のうち 26．
+    /// 古典的な変換だけが出した別の表記は見せない(-∞)．検証木の点数の差で絞って足しても，役に立つ文は増えず，正しい文に出る文が増えた．
+    /// 採点も要らなくなり，打鍵が止まったあとの AI モデルの推論を増やさない
+    public static let rereadingScoreMargin = -Double.infinity
     /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
     public static let rereadingFusionMargin = 2.0
+    /// 別の表記に替えた文の，言語モデルの表の点が，見えている文の点よりこれ(自然対数)を超えて低ければ見せない．
+    /// 調整用の文で数えると，正しい文に余計に出た候補の多くはこの差が大きい(待ちに → 街に は 7.9，携帯が → 形態が は 11)
+    public static let rereadingSentenceMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
     public static let rereadingTagLimit = 2
     /// 割れ 1 つに添える別の候補の数の上限
@@ -662,6 +674,13 @@ public enum DefaultSettings {
     public static let importedDictionaryContextWindow = 30
     /// 同梱の専門用語の辞書(R-29)を使うか．分野ごとのオン・オフは TermFieldSettings(既定はすべてオン)
     public static let termDictionary = true
+    /// 利用者が設定の画面から追加できる，追加の語彙の版(ExtraVocabulary)．hajime-dictionary の配布物から写す
+    public static let extraVocabularyRelease = ExtraVocabularyRelease(
+        version: "0.6.0-large", wordCount: 6_623_439, archiveBytes: 271_293_456,
+        archiveSHA256: "a47e837becadd69c1d7e50256ad540032600c0b440d449bfe1700ab36b3ea80e",
+        manifestSHA256: "5d708d353519af6b815d8761791c63aa6b731f3982ed2592d1985a6cb24c4bee")
+    /// 追加の語彙を置くディレクトリの名前(この端末の利用者だけの場所の中)
+    public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前
     public static let termDictionaryFileName = "terms.tsv"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする
@@ -998,6 +1017,8 @@ public enum DefaultSettings {
     public static let correctionEdgeKanaLength = 2
     /// 漢字とかなの書き方の直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
+    /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
+    public static let correctionSceneRounds = 6
     /// 1 語だけの入力の直しを，入力の前にアプリの文字があるときに使うまでの，同じ直しの回数
     public static let correctionCountWithLeftContext = 2
     /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い直しは記録しない

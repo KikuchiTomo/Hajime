@@ -30,6 +30,8 @@ enum RereadingEvaluation {
             var readers: [String]
             var scoreGap: Double?
             var fusionMargin: Double?
+            var sentenceGap: Double?
+            var isNotation: Bool
         }
         struct Mark: Encodable {
             var clause: Int
@@ -52,7 +54,8 @@ enum RereadingEvaluation {
             votes = Dictionary(sentence.votes.map { ($0.reader.rawValue, $0.words.map(\.text).joined()) }, uniquingKeysWith: { first, _ in first })
             marks = sentence.marks.map { mark in
                 Mark(clause: mark.clauseIndex, alternatives: mark.alternatives.map {
-                    Alternative(text: $0.text, readers: $0.readers.map(\.rawValue), scoreGap: $0.scoreGap, fusionMargin: $0.fusionMargin)
+                    Alternative(text: $0.text, readers: $0.readers.map(\.rawValue), scoreGap: $0.scoreGap, fusionMargin: $0.fusionMargin, sentenceGap: $0.sentenceGap,
+                                isNotation: $0.isNotation)
                 })
             }
         }
@@ -97,8 +100,9 @@ enum RereadingEvaluation {
     ///   - scoreMargins: 検証木の点数の差のしきい値(古典的な変換の結果)．-∞ は「見せない」
     ///   - fusionMargins: 合議の点数の差のしきい値(相手のモデルの結果)．-∞ は「見せない」
     ///   - dumps: 文ごとに，絞る前の割れと点数を JSON の 1 行(DumpRow)で出す．文ごとの結果と集計は出さない
+    ///   - cutsMiddle: 文の途中で手が止まったときを測る(middleCase)
     static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?, fusion: Bool,
-                    readers: Set<RereadingReader>, scoreMargins: [Double], fusionMargins: [Double], dumps: Bool = false) {
+                    readers: Set<RereadingReader>, scoreMargins: [Double], fusionMargins: [Double], dumps: Bool = false, cutsMiddle: Bool = false) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
         let clock = ContinuousClock()
@@ -110,10 +114,13 @@ enum RereadingEvaluation {
         var clauseTimes: [Double] = []
         var compareTimes: [Double] = []
         var scoringTimes: [Double] = []
-        for item in cases {
+        for whole in cases {
+            guard let item = cutsMiddle ? middleCase(of: whole, engine: engine, terms: terms) : whole else { continue }
             // 文ごとに新しいセッションにして，前の文の変換や学習の影響を受けないようにする
             let base = engine.makeEvaluationSession()
-            let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }), terms: terms)
+            let settings = StaticSettings(DefaultSettings.settings)
+            let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
+                                                terms: terms, englishTerms: EnglishTermCheck.appTerms(settings: settings))
             session.setLeftContext(item.leftContext)
             if fusion { base.prepareFusion(for: item.reading) }
             let main = session.candidates(for: item.reading).first { $0.readingCount == item.reading.count }?.text ?? item.reading
@@ -145,12 +152,13 @@ enum RereadingEvaluation {
                     dropped.alphanumeric += compared.dropped.alphanumeric
                     dropped.uncovered += compared.dropped.uncovered
                 }))
+                marks = judge.withSentenceGaps(marks, clauses: clauses)
                 if !marks.isEmpty {
                     scoringTimes.append(milliseconds(clock.measure {
                         marks = judge.scored(marks, clauses: clauses, reading: item.reading, limit: DefaultSettings.rereadingScoringLimit)
                     }))
                 }
-                unscored += marks.reduce(0) { $0 + $1.alternatives.filter { $0.scoreGap == nil && $0.readers.contains(.classic) }.count }
+                unscored += marks.reduce(0) { $0 + $1.alternatives.filter(\.needsScore).count }
                 sentence.marks = marks
             }
             sentence.votes = votes
@@ -235,6 +243,18 @@ enum RereadingEvaluation {
         print("時間(1 文): 古典の票 \(summary(voteTimes))  文節の区切り \(summary(clauseTimes))  比較 \(summary(compareTimes))  採点(割れのある文) \(summary(scoringTimes))")
     }
 
+    /// 文を真ん中の文節の前で切り，そこまで打って止まった場面にする．そこまでの正しい表記は文全体の正解から取るので，
+    /// Zenzai の変換が正解と同じで，文節が 4 つ以上の文だけを使う(ほかは nil)
+    private static func middleCase(of item: EvaluationCase, engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?) -> EvaluationCase? {
+        let base = engine.makeSession()
+        let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }), terms: terms)
+        session.setLeftContext(item.leftContext)
+        guard let main = session.candidates(for: item.reading).first(where: { $0.readingCount == item.reading.count })?.text, item.expected.contains(main),
+              let clauses = RereadingJudge(converter: session, scorer: nil).clauses(of: item.reading), clauses.count >= 4 else { return nil }
+        let cut = clauses.count / 2
+        return EvaluationCase(reading: String(item.reading.prefix(clauses[cut].start)), expected: [clauses.prefix(cut).map(\.text).joined()], leftContext: item.leftContext)
+    }
+
     private static func label(_ margin: Double) -> String {
         margin.isFinite ? String(format: "%g", margin) : margin < 0 ? "off" : "inf"
     }
@@ -257,7 +277,8 @@ enum RereadingEvaluation {
 
     private static func thresholds(scoreMargin: Double, fusionMargin: Double) -> ClauseDisagreement.Thresholds {
         ClauseDisagreement.Thresholds(scoreMargin: scoreMargin, fusionMargin: fusionMargin, tagLimit: DefaultSettings.rereadingTagLimit,
-                                      alternativeLimit: DefaultSettings.rereadingAlternativeLimit, ratioLimit: DefaultSettings.rereadingMarkRatioLimit)
+                                      alternativeLimit: DefaultSettings.rereadingAlternativeLimit, ratioLimit: DefaultSettings.rereadingMarkRatioLimit,
+                                      sentenceMargin: DefaultSettings.rereadingSentenceMargin, showsReplacedMain: false)
     }
 
     private static func gated(_ sentence: Sentence, _ thresholds: ClauseDisagreement.Thresholds) -> [ClauseDisagreement.Mark] {
