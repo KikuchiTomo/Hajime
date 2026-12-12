@@ -639,7 +639,7 @@ mod tests {
     use crate::theme::SystemLook;
 
     #[test]
-    fn 角丸のテーマには窓の影を付け_本体をずらす() {
+    fn 角丸のテーマにはウィンドウの影を付け_本体をずらす() {
         let theme = theme("washi");
         let look = Look::new(&theme, 15.0);
         let bare = mode("あ", &look, &Fixed);
@@ -655,7 +655,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の大きさを外から決めると_地をその大きさで描き_中身の位置は変えない() {
+    fn ウィンドウの大きさを外から決めると_地をその大きさで描き_中身の位置は変えない() {
         for name in ["washi", "platinum", "desk"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);

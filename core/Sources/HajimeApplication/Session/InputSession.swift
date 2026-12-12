@@ -2301,13 +2301,15 @@ public final class InputSession {
         let candidates = converter.listCandidates(for: reading)
         guard let scorer = rerankingScorer, !candidates.isEmpty else { return candidates }
         let additions = converter.segmentCandidates(for: reading)
-        let texts = CandidateReranking.textsToScore(candidates, adding: additions, readingCount: reading.count)
+        // 合議が点数を足して並べた候補は，その順のまま先頭に置く(検証木の点数だけで並べ替えない)
+        let ranked = Set(activeFusing?.fusionRanking(for: reading).map(\.text) ?? [])
+        let texts = CandidateReranking.textsToScore(candidates, adding: additions, readingCount: reading.count, keeping: ranked)
         guard !texts.isEmpty else { return candidates }
         let waits = precomputing || !scorer.prefersPrecomputedScores
         guard let values = waits ? scorer.scores(of: texts, reading: reading, before: "", after: "")
             : scorer.cachedScores(of: texts, reading: reading, before: "", after: "") else { return candidates }
         let table = Dictionary(zip(texts, values), uniquingKeysWith: { first, _ in first })
-        return CandidateReranking.reranked(candidates, adding: additions, readingCount: reading.count) { table[$0] ?? nil }
+        return CandidateReranking.reranked(candidates, adding: additions, readingCount: reading.count, keeping: ranked) { table[$0] ?? nil }
     }
 
     /// 空の読み．設定で選んだローマ字の表(標準か AZIK の表に利用者が足した綴りを重ねたものか，カスタムの表)を使う
@@ -2466,7 +2468,11 @@ public final class InputSession {
                                                                   context: LatticeBuilder.context(in: lattice, at: index))
             }
             // 文節を替えた文は，ほかの文節の崩れた書き方(すね毛スった)も引き継ぐので，崩れた候補を除き直す(BrokenSpellings)
-            listed = BrokenSpellings.cleaned(SegmentSubstitution.interleave(listed, with: SegmentSubstitution.sentences(from: lattice, perSegment: DefaultSettings.listSubstitutionsPerSegment)))
+            // 合議が点数を足して並べた候補は，上位の決めた数まで続けて出し，替えた文はそのあとから挟む
+            let ranked = Set(activeFusing?.fusionRanking(for: reading).map(\.text) ?? [])
+            let leading = min(DefaultSettings.listRankedLeadCount, listed.prefix { ranked.contains($0.text) }.count)
+            listed = BrokenSpellings.cleaned(SegmentSubstitution.interleave(
+                listed, with: SegmentSubstitution.sentences(from: lattice, perSegment: DefaultSettings.listSubstitutionsPerSegment), leading: leading))
         }
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)

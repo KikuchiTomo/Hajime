@@ -405,6 +405,28 @@ public final class FakeCandidateScorer: CandidateScoring {
     }
 }
 
+/// 表記ごとの対数確率を表から返す採点(SentenceScoring)．問い合わせを覚える
+@MainActor
+public final class FakeSentenceScorer: SentenceScoring {
+    /// 表記 → 対数確率．無い表記は nil(採点できなかった)
+    public var table: [String: Double]
+    public var scoresTogether: Bool
+    public private(set) var requests: [(texts: [String], reading: String, leftContext: String)] = []
+    /// 問い合わせのたびに呼ぶ(ほかの問い合わせとの順を確かめるため)
+    public var onRequest: (([String]) -> Void)?
+
+    public init(_ table: [String: Double] = [:], scoresTogether: Bool = true) {
+        self.table = table
+        self.scoresTogether = scoresTogether
+    }
+
+    public func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?] {
+        requests.append((texts, reading, leftContext))
+        onRequest?(texts)
+        return texts.map { table[$0] }
+    }
+}
+
 /// 決まった表記を合議の結果として重ねるもの(ADR 0016 の案 2)．求め終えると，FakeConverter の読みの候補の先頭(first)か 2 番目に表記を入れる
 @MainActor
 public final class FakeCandidateFuser: CandidateFusing {
@@ -423,6 +445,9 @@ public final class FakeCandidateFuser: CandidateFusing {
     /// 読み → 合議の点数の差(fusionOutcome の margin)．無い読みは nil(採点できなかった)
     public var margins: [String: Double] = [:]
     private var outcomes: [String: FusionOutcome] = [:]
+    /// 読み → 点数を足して並べた表記(よい順)．求め終えると，FakeConverter の読みの候補の先頭にこの順で入れる(results より優先する)
+    public var rankings: [String: [String]] = [:]
+    private var ranked: [String: [Candidate]] = [:]
 
     public init(converter: FakeConverter, results: [String: (text: String, first: Bool)], stepsToFinish: Int = 3) {
         self.converter = converter
@@ -452,8 +477,21 @@ public final class FakeCandidateFuser: CandidateFusing {
         finished.contains(reading) ? outcomes[reading] ?? .agreed : nil
     }
 
+    public func fusionRanking(for reading: String) -> [Candidate] {
+        ranked[reading] ?? []
+    }
+
     private func finish(_ reading: String, keepingFirst: Bool = false) {
         finished.insert(reading)
+        if var texts = rankings[reading] {
+            let entries = converter.table[reading] ?? []
+            // 第 1 候補を替えないよう頼まれたら，今の第 1 候補を並びの先頭に移す
+            if keepingFirst, let current = entries.first?.text, let index = texts.firstIndex(of: current) { texts.insert(texts.remove(at: index), at: 0) }
+            let leading = texts.map { text -> (text: String, readingCount: Int?) in (text, nil) }
+            converter.table[reading] = leading + entries.filter { !texts.contains($0.text) }
+            ranked[reading] = texts.map { Candidate(text: $0, readingCount: reading.count, origin: .engine(id: 3000)) }
+            return
+        }
         guard var result = results[reading] else { return }
         if keepingFirst { result.first = false }
         // converter.candidates(for:) は求めた読みを記録するので，表を直に引く

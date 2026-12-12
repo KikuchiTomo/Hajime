@@ -157,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn 読みは小さな字の_1_行の窓にし_テーマの面と文字の色で描く() {
+    fn 読みは小さな字の_1_行のウィンドウにし_テーマの面と文字の色で描く() {
         for name in ["automatic", "washi", "platinum", "desk"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);
@@ -195,7 +195,7 @@ mod tests {
     }
 
     #[test]
-    fn 読みの窓の角の丸みは高さの半分まで() {
+    fn 読みのウィンドウの角の丸みは高さの半分まで() {
         let theme = theme("washi");
         let scene = reading("かな", &Look::new(&theme, 15.0), &Fixed);
         assert!(scene.draws.iter().any(|draw| matches!(draw,
