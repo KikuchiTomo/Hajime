@@ -93,6 +93,25 @@ public enum DefaultSettings {
     public static let singleWordPhraseEnds: [Character] = ["。", "、", "！", "？"]
     /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
     public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
+    /// 探索の中で言語モデルの点を足す変換(試作．表を渡したときだけ働く)の設定．
+    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の並びの表)と，ラティスのノードごとに残す経路の数(表記の違う経路)
+    public static let searchBundledWeight: Float = 1.0
+    public static let searchTableWeight: Float = 1.0
+    public static let searchPathCount = 16
+    /// 共起の表での再ランキング: 上位の何件を再ランキングするか，点の重み，組にするまとまりの間隔の上限
+    public static let pairCandidateCount = 16
+    public static let pairWeight: Float = 1.0
+    public static let pairReach = 8
+    /// 共起の点の式で回数に足す値と，1 組の点の上限と下限(絶対値)
+    public static let pairSmoothing = 0.5
+    public static let pairScoreLimit = 3.0
+    /// 読みの文脈の表の点(前後の読みから同じ読みの語を選ぶ点)の重みと，読みごとの表記の出やすさの点の重み
+    public static let readingContextWeight = 0.25
+    public static let readingPriorWeight = 0.5
+    /// 読みの文脈の特徴に使う，隣の 2 字より外の読みの範囲(字数)
+    public static let readingContextReach = 6
+    /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
+    public static let searchScoreCacheCount = 400_000
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
