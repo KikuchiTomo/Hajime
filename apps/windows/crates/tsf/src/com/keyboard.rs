@@ -2,7 +2,7 @@ use crate::key::{RawKey, VK_CONTROL, VK_MENU, VK_SHIFT};
 use ipc::Modifiers;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, HKL,
+    GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, HKL,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 
@@ -74,11 +74,29 @@ pub fn read(wparam: WPARAM, lparam: LPARAM) -> Option<RawKey> {
         extended,
         caps_lock: state[VK_CAPITAL] & 1 != 0,
         // TSF は，アプリがキーのメッセージを取り出して渡すあいだにここを呼ぶので，そのメッセージの時刻になる
-        // SAFETY: 引数は無く，このスレッドが最後に取り出したメッセージの時刻を返すだけ
-        pressed_at: unsafe { GetMessageTime() } as u32,
+        pressed_at: message_time(),
         // WM_KEYDOWN の lParam の 30 ビット目は，前から押されていたか
         repeated: (lparam.0 >> 30) & 1 != 0,
     })
+}
+
+/// 拡張キーか(lParam の 24 ビット目)．右の Alt は，左の Alt と同じ仮想キーで拡張キーになる
+pub fn is_extended(lparam: LPARAM) -> bool {
+    (lparam.0 >> 24) & 1 != 0
+}
+
+/// Shift か Ctrl を押しているか
+pub fn shift_or_control_pressed() -> bool {
+    [VK_SHIFT, VK_CONTROL].iter().any(|vk| {
+        // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が今押されていること
+        unsafe { GetKeyState(i32::from(*vk)) < 0 }
+    })
+}
+
+/// OS がキーを受けた時刻(ミリ秒．32 ビットで一周する)
+pub fn message_time() -> u32 {
+    // SAFETY: 引数は無く，このスレッドが最後に取り出したメッセージの時刻を返すだけ
+    unsafe { GetMessageTime() as u32 }
 }
 
 fn character(vk: u16, scan: u32, state: &[u8; 256], layout: HKL) -> Option<char> {

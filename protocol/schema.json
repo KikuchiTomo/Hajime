@@ -117,6 +117,12 @@
         },
         {
           "name": "muhenkan"
+        },
+        {
+          "name": "leftAlt"
+        },
+        {
+          "name": "rightAlt"
         }
       ]
     },
@@ -315,6 +321,10 @@
         {
           "name": "wantsKeyReleases",
           "type": "bool?"
+        },
+        {
+          "name": "soloKeys",
+          "type": "[Key]?"
         },
         {
           "name": "candidates",
