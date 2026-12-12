@@ -1,0 +1,53 @@
+/// 変換した文の中の，ある語の場面(前後にあるもの)．直した変換の記録が同じ場面のものかを見分ける(文脈学習．R-33)
+public struct CorrectionScene: Sendable, Equatable {
+    /// 前にあるもの．入力の中だけで見たものと，入力の前の文字まで見たもの(違うときだけ)
+    let previous: [CorrectionNeighbor]
+    let next: CorrectionNeighbor
+    /// 入力の前に文字があるか
+    let hasLeadingText: Bool
+
+    /// - Parameters:
+    ///   - range: 語の，読みの中の範囲
+    ///   - leading: 入力の前にある文字．比べるのに使うだけで，記録には残さない．無ければ空
+    public init(in sentence: AlignedConversion, range: Range<Int>, leading: String) {
+        let inside = sentence.text(before: range.lowerBound)
+        let near = CorrectionNeighbor(before: inside)
+        hasLeadingText = !leading.allSatisfy(\.isWhitespace)
+        let far = hasLeadingText ? CorrectionNeighbor(before: leading + inside) : near
+        previous = far == near ? [near] : [near, far]
+        next = CorrectionNeighbor(after: sentence.text(from: range.upperBound))
+    }
+}
+
+extension CorrectionRecord {
+    /// この直しをした場面と同じ場面か．前か後ろの語が同じか，弱い手がかりなら両側とも同じか，どちらも 1 語だけの入力
+    public func applies(in scene: CorrectionScene) -> Bool {
+        if case .word = previous, scene.previous.contains(previous) { return true }
+        if case .word = next, scene.next == next { return true }
+        guard scene.previous.contains(previous), scene.next == next else { return false }
+        // 両側に手がかりがある(片方が入力の端でもよい)
+        if !isAlone { return previous != .unclear && next != .unclear }
+        return !scene.hasLeadingText || chosenCount >= DefaultSettings.correctionCountWithLeadingText
+    }
+
+    /// 文の中に，同じ場面で選んだ表記があるか(この直しを使って出した表記とみる)
+    /// - Parameter limit: 見る範囲．nil なら文の全体
+    public func isUsed(in sentence: AlignedConversion, leading: String, within limit: Range<Int>? = nil) -> Bool {
+        sentence.ranges(text: chosen, reading: reading).contains { range in
+            (limit?.overlaps(range) ?? true) && applies(in: CorrectionScene(in: sentence, range: range, leading: leading))
+        }
+    }
+
+    /// 同じ直しの行が，違う場面でそろい，別の場面で退けた表記のまま確定したことも，戻したことも無いか
+    public static func agree(_ records: [CorrectionRecord]) -> Bool {
+        guard records.allSatisfy({ $0.revertedCount == 0 && $0.keptCount == 0 }) else { return false }
+        // 前後の語のどちらかが違えば違う場面とみる．手がかりの無い行はまとめて 1 つと数える
+        return Set(records.map { [$0.previous, $0.next] }).count >= DefaultSettings.correctionScenesToSpread
+    }
+}
+
+extension CorrectionScene: CustomStringConvertible, CustomDebugStringConvertible {
+    // 前後の語は入力内容なので，ログには種類だけを出す
+    public var description: String { "CorrectionScene(previous: \(previous), next: \(next))" }
+    public var debugDescription: String { description }
+}

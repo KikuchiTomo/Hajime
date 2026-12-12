@@ -225,6 +225,35 @@ struct ContextLearningScenarioTests {
         #expect(harness.corrections.ledger.records.map(\.chosen) == ["橋"])
     }
 
+    @Test("文節ごとに確定していく打ち方でも，前に確定した語が同じなら使う．アプリの文字は記録に残さず，覚えない欄で打った文字も使わない")
+    func learnsAcrossCommits() {
+        let harness = Self.harness()
+        harness.converter.table["ながい"] = [("長い", nil)]
+        harness.context.precedingText = ""
+        Self.commit(harness, "nagai")
+        harness.context.precedingText = "長い"
+        Self.commit(harness, "hashiwo", downs: 1)
+        #expect(harness.committed == "長い橋を")
+        #expect(harness.corrections.ledger.records.map(\.previous) == [.word("長い")])
+        // 打っていない文字(アプリの文書)でも，同じ語のあとなら使う
+        harness.context.precedingText = "とても長い"
+        #expect(Self.shown(harness, "hashiwo").converted == "橋を")
+        harness.context.precedingText = "赤い"
+        #expect(Self.shown(harness, "hashiwo").converted == "端を")
+        // 打っていない文字のあとの直しには，その文字を残さない
+        Self.commit(harness, "hashiwo", downs: 1)
+        #expect(harness.corrections.ledger.records.map(\.previous) == [.word("長い"), .edge])
+        // 覚えない欄で打った文字は，あとの直しにも残さない
+        harness.context.isPrivate = true
+        harness.context.precedingText = ""
+        Self.commit(harness, "nagai")
+        harness.context.isPrivate = false
+        harness.context.precedingText = "長い"
+        harness.corrections.removeAll()
+        Self.commit(harness, "hashiwo", downs: 1)
+        #expect(harness.corrections.ledger.records.map(\.previous) == [.edge])
+    }
+
     @Test("文全体の一覧で候補を選んで確定しても，違う語だけを記録する")
     func recordsFromList() {
         let harness = Self.harness { $0.candidatePresentation = .list }

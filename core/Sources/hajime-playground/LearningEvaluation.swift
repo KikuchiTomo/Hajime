@@ -372,7 +372,7 @@ enum LearningEvaluation {
             let session = engine.makeSession()
             defer { session.endComposition() }
             guard let first = session.segmentCandidates(for: item.reading).first(where: { $0.readingCount == item.reading.count }) else { continue }
-            times.append(clock.measure { _ = index.corrected(first, reading: item.reading, hasLeftContext: false) })
+            times.append(clock.measure { _ = index.corrected(first, reading: item.reading) })
         }
         guard !times.isEmpty else { return }
         times.sort()

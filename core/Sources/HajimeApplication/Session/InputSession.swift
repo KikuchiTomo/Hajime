@@ -231,6 +231,11 @@ public final class InputSession {
     private var reopenedCommit = false
     /// Space で出した分岐図の，利用者が動かす前の形．文節の長さを変えて確定したときに，最初に見せた文と比べて直した語を求める
     private var shownLattice: SegmentLattice?
+    /// この入力欄で打って確定した文字の末尾．直した語の前の語を知るのに使い，ファイルには直した変換の記録の一部としてだけ残る．
+    /// 打った内容を記録してはいけない欄では持たない(recordsInput)
+    private var typedText = ""
+    /// 今の入力の前にある文字のうち，この入力欄で打って確定した末尾．続きでなければ空
+    private var compositionTypedBefore = ""
     /// 戻した補正を覚えるところ．無ければ覚えない
     private let rejections: (any CorrectionRejectionRecording)?
     private let predictionHiding: (any PredictionHiding)?
@@ -2496,7 +2501,7 @@ public final class InputSession {
                                    in range: Range<Int>? = nil) {
         guard recordsInput else { return }
         correctionRecorder?.record(shown: shown, committed: committed, reading: composition.conversionReading, usesRecords: settings.current.contextLearning,
-                                   hasLeftContext: hasLeftContext, afterUndo: reopenedCommit, cards: cards, in: range)
+                                   leading: leadingText, typedBefore: compositionTypedBefore, afterUndo: reopenedCommit, cards: cards, in: range)
     }
 
     /// 注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
@@ -2512,7 +2517,7 @@ public final class InputSession {
     /// 文の，読みの range に当たる所を，直した変換の記録から出しているか
     private func isRecalled(_ range: Range<Int>, in pieces: [AlignedConversion.Piece]) -> Bool {
         guard settings.current.contextLearning, !learningSuspended, let correctionRecorder else { return false }
-        return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, hasLeftContext: hasLeftContext)
+        return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, leading: leadingText)
     }
 
     /// 選び直した文節と，記録から出した文節を，変換エンジンの学習に渡すのを控えるか．変換エンジンの学習は前後の語を見ないので，1 回選んだだけで
@@ -2521,11 +2526,11 @@ public final class InputSession {
         guard settings.current.contextLearning, recordsInput, let correctionRecorder else { return false }
         return correctionRecorder.holdsEngineLearning(in: segment.readingStart..<(segment.readingStart + segment.readingLength),
                                                       isReselected: segment.selected.text != segment.candidates.first?.text, of: Self.pieces(of: lattice),
-                                                      reading: composition.conversionReading, hasLeftContext: hasLeftContext)
+                                                      reading: composition.conversionReading, leading: leadingText)
     }
 
-    /// 入力の前にアプリの文字があるか(空白だけなら無いとみる)
-    private var hasLeftContext: Bool { compositionLeftContext.map { !$0.allSatisfy(\.isWhitespace) } ?? false }
+    /// 入力の前にある文字のうち，場面を比べるのに使う末尾
+    private var leadingText: String { String((compositionLeftContext ?? "").suffix(DefaultSettings.correctionLeadingLength)) }
 
     /// 分岐図で選んでいる候補の並び
     private static func pieces(of lattice: SegmentLattice) -> [AlignedConversion.Piece] {
@@ -2565,6 +2570,7 @@ public final class InputSession {
 
     /// 文字を確定した．次に確定する文字の前にあるものとして覚える
     private func didInsert(_ text: String) {
+        typedText = recordsInput ? String((typedText + text).suffix(DefaultSettings.correctionLeadingLength)) : ""
         textBeforeCommit = String((textBeforeCommit + text).suffix(DefaultSettings.maximumLeftContextLength))
     }
 
@@ -3618,6 +3624,9 @@ public final class InputSession {
 
     private func setLeftContext(_ text: String?) {
         if let text { textBeforeCommit = text }
+        // 入力位置の前が，打って確定した文字で終わっていなければ(カーソルを動かした，アプリが前の文字を渡さない)，続きとはみなさない
+        if !(text ?? "").hasSuffix(typedText) { typedText = "" }
+        compositionTypedBefore = typedText
         compositionLeftContext = text
         converter.setLeftContext(text)
     }
