@@ -2829,17 +2829,16 @@ public final class InputSession {
         for word in converter.segmentationWords(for: reading) { ends.append((ends.last ?? 0) + word.readingCount) }
         // 語の並びが読みを覆わなければ切れ目が分からないので，見せた所をすべて残す
         guard ends.last == reading.count else { return (shown.converted, shown.convertedCount) }
-        let characters = Array(reading)
-        for end in ends.reversed() where end <= shown.convertedCount {
-            if end == shown.convertedCount { return (shown.converted, end) }
-            // 見せた字の終わりがかなのままなら，その分だけ落とす
-            let kana = String(characters[end..<shown.convertedCount])
-            if shown.converted.hasSuffix(kana) { return (String(shown.converted.dropLast(kana.count)), end) }
-            if let candidate = shown.candidate, let text = CandidateSpan.text(of: candidate, in: 0..<end, reading: shown.reading), shown.converted.hasPrefix(text) {
-                return (text, end)
-            }
+        guard let end = ends.last(where: { $0 <= shown.convertedCount }) else { return ("", 0) }
+        if end == shown.convertedCount { return (shown.converted, end) }
+        // 見せた字の終わりがかなのままなら，その分だけ落とす
+        let kana = String(Array(reading)[end..<shown.convertedCount])
+        if shown.converted.hasSuffix(kana) { return (String(shown.converted.dropLast(kana.count)), end) }
+        if let candidate = shown.candidate, let text = CandidateSpan.text(of: candidate, in: 0..<end, reading: shown.reading), shown.converted.hasPrefix(text) {
+            return (text, end)
         }
-        return ("", 0)
+        // 切れ目までの字を切り出せなければ，見せた所をすべて残す
+        return (shown.converted, shown.convertedCount)
     }
 
     /// 読み全体に対応する候補のうち，いちばんよいもの．ライブ変換で見せる文字はすべてここから取る
