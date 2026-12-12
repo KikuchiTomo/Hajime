@@ -143,4 +143,19 @@ struct CommitShownScenarioTests {
         long.press(.enter)
         #expect(long.committed == "機会を生かしたい雨")
     }
+
+    @Test("切れ端の語も一緒にかなで見せているときに確定しても，変換して見せた所は変えない")
+    func keepsShownBeforeHeldLeftover() {
+        let converter = FakeConverter(["とったどめい": [("取ったド名", nil)]])
+        converter.typingTable = ["とったどめい": [("撮ったド名", nil)]]
+        converter.candidateWords["撮ったド名"] = Self.words([("撮った", 3), ("ド", 1), ("名", 2)])
+        converter.trailingWords["撮ったド名"] = .init(readingCount: 2, textCount: 1)
+        var settings = DefaultSettings.settings
+        settings.liveConversion = true
+        let harness = Harness(converter: converter, settings: settings)
+        harness.type("tottadomei")
+        #expect(harness.marked.text == "撮ったどめい")
+        harness.press(.enter)
+        #expect(harness.committed.hasPrefix("撮った"))
+    }
 }
