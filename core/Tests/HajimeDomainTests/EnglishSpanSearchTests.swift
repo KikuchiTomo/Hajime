@@ -47,6 +47,20 @@ struct EnglishSpanSearchTests {
         #expect(spans(["けさなかった": -12]).isEmpty)
     }
 
+    @Test("範囲の長さを変えるたびに後ろの日本語を変換しない(既定の，文の中では選ばない形)", arguments: [
+        ("usbmemoriwosasite", true, 5), ("usbmemoriwosasite", false, 5), ("pgmtopnmwotukau", false, 5),
+    ])
+    func fewConversions(keys: String, knowsTerm: Bool, maximum: Int) {
+        var conversions = 0
+        let search = EnglishSpanSearch(keys: keys, known: [], isFinal: false, searchesSentences: false, isTerm: { knowsTerm && $0 == "usb" }, isWord: { _ in false },
+                                       plausibility: {
+                                           conversions += 1
+                                           return -3 * Double($0.count) - 9
+                                       })
+        #expect(search.spans().isEmpty != knowsTerm)
+        #expect(conversions <= maximum)
+    }
+
     @Test("R-02: 書き方を替えて入れた語(wifi → Wi-Fi)は，読めない英字が無くても残す", arguments: [true, false])
     func keepsRespelledWord(inSentences: Bool) {
         let search = EnglishSpanSearch(keys: "wifigaosoi", known: [], corrected: [0..<4], isFinal: true, searchesSentences: inSentences,
