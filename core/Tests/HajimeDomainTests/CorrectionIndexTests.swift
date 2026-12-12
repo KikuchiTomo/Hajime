@@ -178,6 +178,13 @@ struct CorrectionIndexTests {
         #expect(Self.convert("ゆうし:雄志/他 は やさしい:優しい", with: other) == "裕司は優しい")
     }
 
+    /// 「頂く」を「いただく」に，違う 3 つの場面で直した記録
+    private static func notation() -> CorrectionLedger {
+        var ledger = CorrectionLedger()
+        for scene in ["おちゃ:お茶 を", "しょるい:書類 を", "じかん:時間 を"] { correct(&ledger, "\(scene) いただく:頂く", "\(scene) いただく:いただく") }
+        return ledger
+    }
+
     @Test("文節ごとに確定していく打ち方でも，入力の前の語が同じなら使う．アプリから受け取っただけの文字は記録に残さない")
     func appliesAcrossCommits() {
         let shown = Self.sentence("かいとう:解答 を"), committed = Self.sentence("かいとう:回答 を")

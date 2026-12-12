@@ -1330,9 +1330,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
     }
 
-    /// 固有名詞の種類．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
+    /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
     private static func nameKind(of element: DicdataElement) -> NameKind? {
-        guard element.lcid == element.rcid, element.word.unicodeScalars.contains(where: \.properties.isIdeographic) else { return nil }
+        guard element.word.unicodeScalars.contains(where: \.properties.isIdeographic) else { return nil }
         return switch element.lcid {
         case CIDData.人名一般.cid, CIDData.人名姓.cid, CIDData.人名名.cid: .person
         case CIDData.固有名詞組織.cid: .organization
