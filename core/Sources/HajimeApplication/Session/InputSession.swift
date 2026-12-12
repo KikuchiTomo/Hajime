@@ -522,6 +522,8 @@ public final class InputSession {
 
     /// 1 つのキーを処理する．親指シフト入力では，同時打鍵を判定したあとのキーを受ける
     private func handleDecided(_ event: KeyEvent, context: InputContext) -> KeyResult {
+        converter.setUrgent(true)
+        defer { converter.setUrgent(false) }
         // 確定は，すぐ次のキーでだけ取り消せる
         undoingCommit = undoableCommit
         undoableCommit = nil
