@@ -1027,7 +1027,7 @@ public enum DefaultSettings {
     public static let correctionNeighborLength = 8
     /// 直した語のあとに続くかながこの字数までで入力が終われば，後ろに語が無いとみる(「回答を」「解答には」)
     public static let correctionEdgeKanaLength = 2
-    /// 人名に続く敬称と役職．続いていれば，変換した字が名前でなくても，直した人名を使う(文脈学習)
+    /// 人名に続く敬称と役職．続いていれば，カタカナの語と地名にも，直した人名を使う(文脈学習)
     public static let personSuffixes = ["さん", "様", "さま", "氏", "くん", "君", "ちゃん", "先生", "部長", "課長", "係長", "社長", "会長", "主任", "教授"]
     /// 固有名詞のほかの直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3

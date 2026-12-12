@@ -38,6 +38,16 @@ extension CorrectionRecord {
         return nameKind.matches(kind)
     }
 
+    /// 敬称か役職の前で直した人名を，同じ表記が敬称か役職の前に出た所にも使ってよいか(「天さん」を「孝さん」に直したとき)．
+    /// ほかの所で直しただけなら使わない(「皆は」を「美奈は」に直しても，「皆さん」は変えない)
+    func spreadsBeforeSuffix(rejecting text: String) -> Bool {
+        guard rejected == text, spreads(toName: .person) else { return false }
+        switch next {
+        case .word(let following), .weak(let following): return DefaultSettings.personSuffixes.contains(where: following.hasPrefix)
+        case .edge, .unclear: return false
+        }
+    }
+
     /// 前の語が，あいだのかなまで同じか
     func follows(sameWordIn scene: CorrectionScene) -> Bool {
         if case .word = previous { scene.previous.contains(previous) } else { false }
