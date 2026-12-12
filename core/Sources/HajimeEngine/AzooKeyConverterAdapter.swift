@@ -1412,6 +1412,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func continueFusion(for reading: String) -> FusionProgress {
         // 評価の道具で結果を待つときも，アプリと同じに裏で求める(結果は変わらない)
+        // 比べるのは Zenzai の変換なので，届くまで待つ
+        guard cache[reading] != nil || !keepsWaitingForZenzai(reading) || prefetchCandidates(for: reading) else { return .waiting }
         waitsForInference = false
         defer { waitsForInference = true }
         guard let jinen = engine.jinen, !advanceFusion(for: reading, using: jinen) else { return .finished }
@@ -1876,9 +1878,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         // そうでなく Zenzai が遅い環境では，打鍵が止まる前の表示を Zenzai なしで求める．
         // どちらの結果も止まったときに求め直すので，止まったときの結果とは別のキーで覚える(止まったときの結果があればそれを使う)
         let usesTypingModel = typing && engine.typingZenzai != nil
-        let skipsZenzai = typing && !usesTypingModel && engine.usesZenzai && engine.skipsZenzaiWhileTyping
         // ライブ変換の表示と候補一覧で同じ読みを続けて求めることが多いので，結果を使い回す
         if let cached = cache[reading] { return cached }
+        let answersWithShown = !typing && !deferring && keepsWaitingForZenzai(reading)
+        let skipsZenzai = (typing || answersWithShown) && !usesTypingModel && engine.usesZenzai && engine.skipsZenzaiWhileTyping
+        // 打っている読みの Zenzai の変換がまだなら，裏で求め続け，ここでは見えている変換(Zenzai なし)で答える
+        // (Space や，打鍵が止まったときの表示で待たせない．届いたら表示を出し直す)
+        if answersWithShown { _ = prefetchCandidates(for: reading) }
         let key = skipsZenzai || usesTypingModel ? Self.typingCacheKey(reading) : reading
         if let cached = cache[key] { return cached }
         if deferring {
@@ -1887,7 +1893,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return nil
         }
         // 裏で求めている途中なら終わるのを待ち，その結果があれば使う
-        settleBackground()
+        if !answersWithShown { settleBackground() }
         if let cached = cache[reading] ?? cache[key] { return cached }
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
@@ -1917,11 +1923,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return result
         }
         guard let result else { return nil }
-        if stream == .typing { deferredReading = reading }
+        if stream == .typing, !answersWithShown { deferredReading = reading }
         if stream != .typing, engine.usesZenzai { engine.recordZenzaiCost(ContinuousClock.now - started) }
         let value = makeResult(result, readingLength: reading.count)
         cache[key] = value
         return value
+    }
+
+    /// Zenzai が遅い環境で，打っている読み(裏で求めている最新の読み)の Zenzai の変換を，待たずに裏で求め続けるか
+    private func keepsWaitingForZenzai(_ reading: String) -> Bool {
+        engine.usesZenzai && engine.typingZenzai == nil && engine.skipsZenzaiWhileTyping && wanted.isLatest(reading) && !failedPrefetches.contains(reading)
     }
 
     /// 打鍵が止まる前に求めた表示(Zenzai なしか，併用のときの速いモデル)を覚えるキー(読みの前に読みには出ない文字を付ける)
