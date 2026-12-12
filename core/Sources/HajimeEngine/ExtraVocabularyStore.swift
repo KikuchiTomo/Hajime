@@ -17,11 +17,18 @@ public struct ExtraVocabularyStore: Sendable {
     public let root: URL
     public let release: ExtraVocabularyRelease
     private let extract: Extractor
+    private let records: (any VerificationRecordStoring)?
+    private let appVersion: String
 
-    /// - Parameter root: 置き場所(この端末の利用者だけの場所)．無ければ入れるときに作る
-    public init(root: URL, release: ExtraVocabularyRelease = DefaultSettings.extraVocabularyRelease, extract: @escaping Extractor = ArchiveTool.extract) {
+    /// - Parameters:
+    ///   - root: 置き場所(この端末の利用者だけの場所)．無ければ入れるときに作る
+    ///   - records: 確かめた結果の記録(ADR 0017)．appVersion と一緒に StartupResources.verified と同じものを渡すと，入れるときに確かめた結果を書き，次の起動で確かめ直さない
+    public init(root: URL, release: ExtraVocabularyRelease = DefaultSettings.extraVocabularyRelease, records: (any VerificationRecordStoring)? = nil,
+                appVersion: String = "", extract: @escaping Extractor = ArchiveTool.extract) {
         self.root = root
         self.release = release
+        self.records = records
+        self.appVersion = appVersion
         self.extract = extract
     }
 
@@ -70,12 +77,14 @@ public struct ExtraVocabularyStore: Sendable {
                   (try? FileDigest.sha256(of: handle, maximumBytes: release.archiveBytes)) == release.archiveSHA256 else { throw SettingsFileFailure.notVocabulary }
             try extract(copy, staging)
             let extracted = staging.appendingPathComponent(release.directoryName, isDirectory: true)
-            guard (try? BundledDictionary.verified(at: extracted.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
-                                                   expectedManifestSHA256: release.manifestSHA256)) != nil else { throw SettingsFileFailure.notVocabulary }
+            guard let found = try? BundledDictionary.verified(at: extracted.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
+                                                              expectedManifestSHA256: release.manifestSHA256, previous: nil,
+                                                              recording: records != nil) else { throw SettingsFileFailure.notVocabulary }
             // 消す印のある同じ版は，まだ使っているかもしれないので置き換えず，印だけを外す
             if !manager.fileExists(atPath: dictionaryDirectory.path) {
                 try? manager.removeItem(at: home)
                 try manager.moveItem(at: extracted, to: home)
+                record(found.record)
             }
             if isMarkedForRemoval { try manager.removeItem(at: mark) }
         } catch let failure as SettingsFileFailure {
@@ -83,6 +92,18 @@ public struct ExtraVocabularyStore: Sendable {
         } catch {
             throw .writeFailed
         }
+    }
+
+    /// 展開した場所で確かめた結果を，移した先の記録として書く．移した先のファイルの大きさ・更新日時・ファイル ID が，確かめたときと同じことを見てから書く
+    /// (違えば verified がすべてのハッシュを求め直し，合わなければ書かない)．書けなければ，次の起動で確かめ直すだけ
+    private func record(_ staged: VerificationRecord.Entry?) {
+        guard let records, !appVersion.isEmpty, var moved = staged else { return }
+        moved.location = dictionaryDirectory.path
+        guard let entry = try? BundledDictionary.verified(at: dictionaryDirectory, expectedManifestSHA256: release.manifestSHA256,
+                                                          previous: moved, recording: true).record else { return }
+        var record = VerificationRecord(appVersion: appVersion, entries: records.load()?.entries(for: appVersion) ?? [:])
+        record.entries[StartupResources.extraVocabularyKey] = entry
+        records.save(record)
     }
 
     /// 次に起動したときに消す印を置く
