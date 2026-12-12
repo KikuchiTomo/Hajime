@@ -8,21 +8,19 @@
 ![Platform](https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-lightgrey.svg)
 [![Engine](https://img.shields.io/badge/engine-azooKey%20%2B%20Zenzai-6b4fbb.svg)](https://github.com/azooKey/AzooKeyKanaKanjiConverter)
 
-A Japanese input method for macOS and Windows.
-
-Hajime IME is under active development, and its behavior may change.
+Hajime IME is a Japanese input method for macOS, Windows, and Linux.
 
 ## Features
 
 - Live conversion
-- Branch map of candidates
-- Segment resizing, splitting, and retyping
-- Automatic typo correction with suggestions
-- English spelling correction
+- Tree view of conversion candidates
+- Segment adjustment, splitting, and retyping
+- AI-based automatic typo correction and "Did you mean" suggestions
+- Automatic correction of English spelling
 - English input mode
-- Association
-- Arithmetic, postal code, date and time, and symbol conversion
-- Writing aids
+- Conversion to associated Japanese expressions
+- Conversion of arithmetic expressions, postal codes, dates and times, and symbols
+- Proofreading assistance
 - Handwriting input
 - Dictionary import
 - Customizable key bindings and themes
@@ -41,13 +39,13 @@ We recommend restarting your PC after installation.
 
 ## Code signing policy
 
-macOS releases are signed with an Apple Developer ID certificate and notarized by Apple. The Windows installer is currently unsigned and will be signed with an open source code signing certificate issued by Certum. See the [code signing policy](https://haji.men/code-signing-policy/) page.
+macOS releases are signed with an Apple Developer ID certificate and notarized by Apple. The Windows installer is currently unsigned and will be signed with a certificate issued by Certum. For details, see the [Code signing policy](https://haji.men/code-signing-policy/).
 
 ## License
 
 MIT License ([LICENSE](LICENSE)).
 
-Hajime IME uses azooKey (MIT) and the Zenzai and jinen models (CC BY-SA 4.0), among others. Copyright notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and on the About page of the app's settings.
+Copyright notices for the open source software used in Hajime IME are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
