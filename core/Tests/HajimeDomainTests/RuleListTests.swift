@@ -77,9 +77,27 @@ struct RuleListTests {
     @Test("無効にした記号は書き出さない")
     func disabledSymbolsAreNotExported() {
         var settings = Settings()
-        SymbolRuleEditing.save(SymbolRule(kind: .sequence, input: "->", output: "→", isEnabled: false), in: &settings.symbolRules)
+        SymbolRuleEditing.save(SymbolRule(kind: .sequence, input: "->", output: "→", isEnabled: false), in: &settings)
         #expect(!RuleList.symbolSequences.rows(in: settings).contains { $0.key == "->" })
-        #expect(SymbolRuleEditing.items(.sequence, rules: settings.symbolRules).first?.origin == .changed)
+        #expect(SymbolRuleEditing.items(.sequence, in: settings).first?.origin == .changed)
+    }
+
+    @Test("記号のキー: 書き出すと，半角にしたキーも半角の文字で出る．読み込むと同じ一覧に戻る")
+    func symbolKeys() {
+        var settings = Settings()
+        SymbolRuleEditing.save(SymbolRule(kind: .key, input: "!", output: "！", isEnabled: false), in: &settings)
+        SymbolRuleEditing.save(SymbolRule(kind: .key, input: "~", output: "～"), in: &settings)
+        let exported = RuleList.symbolKeys.rows(in: settings)
+        #expect(exported.count == SymbolTable.keys.count)
+        #expect(exported.contains(RuleListRow(key: "!", value: "!")))
+        #expect(exported.contains(RuleListRow(key: "~", value: "～")))
+        #expect(exported.contains(RuleListRow(key: "?", value: "？")))
+        var imported = Settings()
+        #expect(RuleList.symbolKeys.merge(exported, into: &imported) == exported.count)
+        #expect(imported.symbolRules.map(\.input).sorted() == ["!", "~"])
+        #expect(RuleList.symbolKeys.rows(in: imported) == exported)
+        // 一覧に無いキー(英字・長音とハイフンの「-」・2 文字)は足さない
+        #expect(RuleList.symbolKeys.merge(rows([("a", "x"), ("-", "-"), ("!!", "‼")]), into: &imported) == 0)
     }
 
     @Test("アプリの扱いの規則は先頭に足し，同じアプリの規則は置き換える")

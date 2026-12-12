@@ -434,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn カーソルは候補の窓をそろえる字に置き_無ければ入力位置に置く() {
+    fn カーソルは候補のウィンドウをそろえる字に置き_無ければ入力位置に置く() {
         let mut preedit = Preedit {
             segments: vec![
                 ("今日は".into(), TextStyle::Converted),
@@ -454,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn 入力位置の窓を出す入力欄では_変換しているあいだカーソルを頭に置く() {
+    fn 入力位置のウィンドウを出す入力欄では_変換しているあいだカーソルを頭に置く() {
         let mut preedit = Preedit {
             segments: vec![
                 ("今日は".into(), TextStyle::Focused),

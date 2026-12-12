@@ -563,14 +563,14 @@ public final class EngineService {
             })
         case .readSymbolItems(let kind):
             // 記号のページの一覧．既定の決まりに利用者の決まりを重ねる(macOS の SymbolsPage と同じ表)
-            let items = SymbolRuleEditing.items(SymbolRule.Kind(kind), rules: settings.current.symbolRules)
+            let items = SymbolRuleEditing.items(SymbolRule.Kind(kind), in: settings.current)
             return .symbolItems(items: items.map(WireSymbolItem.init))
         case .saveSymbolRule(let kind, let input, let output, let isEnabled, let replacing):
             let rule = SymbolRule(kind: SymbolRule.Kind(kind), input: input, output: output, isEnabled: isEnabled)
             guard rule.isValid else { return .symbolSaved(result: .invalid) }
             var saved = false
             do {
-                try settings.update { saved = SymbolRuleEditing.save(rule, replacing: replacing, in: &$0.symbolRules) }
+                try settings.update { saved = SymbolRuleEditing.save(rule, replacing: replacing, in: &$0) }
             } catch {
                 return .error(code: .malformed)
             }

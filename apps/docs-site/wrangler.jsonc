@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "hajime-site",
   "compatibility_date": "2026-10-01",
-  // /download/ の下だけ Worker で R2 の配布物を配る．ほかは静的アセット
+  // /download/ の下だけ Worker で R2 の配布物を配信する．ほかは静的アセット
   "main": "./worker/downloads.js",
   "no_bundle": true,
   "assets": {
