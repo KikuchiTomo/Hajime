@@ -512,6 +512,7 @@ mod tests {
                 keyboard_layout: None,
                 direct_after_keys: None,
                 wants_key_releases: None,
+                candidates: None,
             };
             while let Ok(request) = read_message::<_, Request>(&mut server) {
                 let body = match request.body {
@@ -569,6 +570,7 @@ mod tests {
             can_request_word_registration: None,
             target: None,
             is_private: None,
+            app_draws_candidates: None,
         }
     }
 
