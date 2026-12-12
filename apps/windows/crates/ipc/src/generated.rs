@@ -288,6 +288,9 @@ pub struct SessionState {
     #[serde(rename = "wantsKeyReleases")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wants_key_releases: Option<bool>,
+    #[serde(rename = "consumesOnlyLetters")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumes_only_letters: Option<bool>,
 }
 
 impl fmt::Debug for SessionState {
@@ -301,6 +304,7 @@ impl fmt::Debug for SessionState {
             .field("keyboardLayout", &REDACTED)
             .field("directAfterKeys", &self.direct_after_keys)
             .field("wantsKeyReleases", &self.wants_key_releases)
+            .field("consumesOnlyLetters", &self.consumes_only_letters)
             .finish()
     }
 }

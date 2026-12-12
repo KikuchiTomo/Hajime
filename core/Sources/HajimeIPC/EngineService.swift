@@ -1140,7 +1140,7 @@ public final class EngineService {
                          profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
                          typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
                          thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [],
-                         wantsKeyReleases: input.wantsKeyReleases)
+                         wantsKeyReleases: input.wantsKeyReleases, offers: input.offers)
     }
 
     private func perform(_ action: HostAction) {

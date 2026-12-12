@@ -311,6 +311,10 @@
         {
           "name": "wantsKeyReleases",
           "type": "bool?"
+        },
+        {
+          "name": "consumesOnlyLetters",
+          "type": "bool?"
         }
       ]
     },
