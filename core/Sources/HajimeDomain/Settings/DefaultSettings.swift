@@ -262,10 +262,17 @@ public enum DefaultSettings {
     /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
     /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
     public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
-                                                                 compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
+                                                                 compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, longUnlistedLetter: 2, unlistedPair: 4, unit: 4,
                                                                  readableAroundUppercase: 8, uppercaseRun: 4, loneKana: 18, followingParticle: 8, pendingMargin: 8, typo: 12)
-    /// 英字のまま入れる範囲を選ぶか．日本語の文の 1 か所の打ち間違い(「しまtrた」)で，前後の語まで英字にしてしまうことが多いので，直すまで止めておく
-    public static let searchesEnglishSpans = false
+    /// 英字のまま入れる範囲を，日本語の文の中でも選ぶか．文の 1 か所の打ち間違い(「しまtrた」)で前後の語まで英字にしてしまうことが多いので，
+    /// 選ぶのは，記号で分けた部分の全体が 1 つの名前のとき(「chezmoi」)と，部分の先頭の略語(「usbmemori」)だけにする
+    public static let searchesEnglishSpansInSentences = false
+    /// 文の中では選ばないときに，部分の先頭の略語とみなす長さの下限．短い略語(「IT」「NG」)は日本語の打ち間違いと重なりやすい
+    public static let minimumLeadingTermLength = 3
+    /// ふつうの名前の長さ(英字の数)．これより長い，辞書に無い並びは，日本語の文の打ち間違いのことが多い
+    public static let ordinaryNameLength = 10
+    /// 打ち間違い 1 か所で読めずに残る英字の，並びの長さの上限
+    public static let maximumTypoStrays = 3
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
@@ -429,6 +436,10 @@ public enum DefaultSettings {
     public static let settingsAppReconnectInterval = 3.0
     /// Windows のエンジンが，設定の画面などが書き換えた設定のファイルを読み直すために見る間隔(秒)
     public static let settingsFileWatchInterval = 2.0
+    /// エンジンへの要求が来なくなってから，使い終わったメモリーを OS に返すまでの時間(秒．Linux)．
+    /// 返しているあいだに次のキーが来ると，そのキーは返し終わるまで待つことがある．待つ時間は，たまっている量で決まる．
+    /// 長くためてから返す(400 文のあとで 0.2〜0.4 秒)と 1 打が 0.2 秒近く遅れることがあったので，短く休むたびに少しずつ返す
+    public static let freedMemoryReturnDelay = 1.0
     /// 使い方の記録を，何回ごとにファイルへ書くか
     public static let usageSaveInterval = 20
     /// 読みから引いた記号を，候補の上から何番目に差し込むか
@@ -465,20 +476,11 @@ public enum DefaultSettings {
     /// 候補を Zenzai でまとめて採点する(検証木)ときの，1 回の推論で評価するトークンの数の上限(根を含む)．
     /// 時間はおおむねこれに比例する
     public static let candidateTreeTokenLimit = 192
-    /// 速さを測って評価するトークンの数を減らすときの下限．文節の候補(数トークン)なら数個を採点できる
-    public static let minimumCandidateTreeTokens = 24
-    /// 検証木で 1 回採点する時間の目安(秒)．かかった時間から，これに収まるようにトークンの数を増減する．
-    /// Space で分岐図を出すときに同期で求めることがあるので，1 キー 50ms(R-01)のうち Zenzai の変換の残りに収める
-    public static let candidateScoringBudget = 0.015
     /// 採点 1 回(プロンプトを評価し直す時間を含む)の時間の移動平均がこれを超える環境では，打鍵の合間に前もって求めた点数だけを使い，
     /// Space では採点を待たない(秒)．GPU の無い Windows を見込む
     public static let candidateScoringSlowThreshold = 0.03
     /// 採点が遅い環境とみなしたあと，速さを測り直すために 1 回採点するまでの間(秒)
     public static let candidateScoringProbeInterval = 30.0
-    /// 採点が目安のこの割合より速く済んだら，評価するトークンの数を増やす
-    public static let candidateTreeGrowthMargin = 0.7
-    /// 評価するトークンの数を増やすときの倍率
-    public static let candidateTreeGrowth = 1.25
     /// 検証木に入れる候補の数の上限
     public static let candidateTreeCandidateLimit = 16
     /// 合議(ADR 0016 の案 2)で，別のモデル(jinen)の候補を第 1 候補にするかを決めるとき，別のモデルの対数確率にかける重み
@@ -488,10 +490,8 @@ public enum DefaultSettings {
     public static let fusionMargin = 2.0
     /// 合議で 2 つの表記をメインのモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
     public static let fusionScoringTokenLimit = 256
-    /// Jinen モデルを「自動」にしたとき，起動のあとに測った合議の 1 歩の p95 が，Zenzai だけの 1 歩の p95 にこれ(秒)を足した値以下なら，その大きさを使う．
-    /// 打鍵が止まったあとに次のキーが待つのは 1 歩ぶんなので，1 歩で決める．small から試し，超えれば xsmall，それも超えれば使わない．
-    /// 測ると，1 歩の最大は Mac(Metal)で Zenzai だけ 27ms・small 46ms，Windows(i7-12700F の CPU)で 29ms・34ms だった
-    public static let jinenAutomaticStepMargin = 0.015
+    /// 打鍵が止まってから，別のモデルとの合議を求め始めるまでの時間(秒)．打ち続けているあいだは求めない
+    public static let fusionStartDelay = 0.15
     /// 打鍵の合間に合議を進める手順の数のうち，jinen のトークンの数(読みの長さの 2 倍)のほかに要る分(プロンプト・読みにそろえる・採点と余り)．
     /// 点数を足して選ぶとき(CombinedSelection)は，候補を集める 1 歩と，比べる候補の数だけの採点の歩が入る
     public static let fusionExtraSteps = 20
@@ -1027,12 +1027,12 @@ public enum DefaultSettings {
     public static let correctionNeighborLength = 8
     /// 直した語のあとに続くかながこの字数までで入力が終われば，後ろに語が無いとみる(「回答を」「解答には」)
     public static let correctionEdgeKanaLength = 2
-    /// 漢字とかなの書き方の直しを，その語のすべての場面で使うまでの，違う場面の数
+    /// 人名に続く敬称と役職．続いていれば，カタカナの語と地名にも，直した人名を使う(文脈学習)
+    public static let personSuffixes = ["さん", "様", "さま", "氏", "くん", "君", "ちゃん", "先生", "部長", "課長", "係長", "社長", "会長", "主任", "教授"]
+    /// 固有名詞のほかの直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
     /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
     public static let correctionSceneRounds = 6
-    /// 1 語だけの入力の直しを，入力の前に文字があるときに使うまでの，同じ直しの回数
-    public static let correctionCountWithLeadingText = 2
     /// 直した語の場面を見るのに使う，入力の前の文字の長さ(末尾からの字数)
     public static let correctionLeadingLength = 16
     /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い直しは記録しない

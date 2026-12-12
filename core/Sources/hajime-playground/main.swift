@@ -123,13 +123,14 @@ MainActor.assumeIsolated {
                                               zenzaiChoice: arguments.value(of: "--zenzai-model").flatMap(ZenzaiModelChoice.init(rawValue:)),
                                               jinenPath: arguments.value(of: "--jinen"),
                                               jinenVariant: arguments.value(of: "--jinen-variant").flatMap(JinenModel.Variant.init(rawValue:)) ?? .small,
+                                              fastJinenPath: arguments.value(of: "--jinen-fast"),
                                               dictionaryPath: arguments.value(of: "--dictionary"),
                                               usesTerms: !CommandLine.arguments.contains("--no-terms"))
         defer { playground.removeMemory() }
         // 時間による切り替えをやめ，言語モデル(Zenzai・jinen)の結果を必ず待つ(負荷で評価の結果が変わらないように)
         if CommandLine.arguments.contains("--wait-for-models") { playground.engine.waitsForModels = true }
         // 検証木の採点で評価するトークンの数を決まった数にする(ほかの処理の負荷で並べ替えの結果が変わらないように)
-        if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.fixedCandidateTreeTokenLimit = tokens }
+        if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.candidateTreeTokenLimit = tokens }
         // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
         // 点数を足して選ぶときの重み．表を替えると点数の目盛りが変わるので，表に合わせて決め直した値を渡す
@@ -195,6 +196,12 @@ MainActor.assumeIsolated {
                                                 dumpsWhole: arguments.value(of: "--dump-parts")?.contains("list") ?? true,
                                                 exactWords: ExactWordPlacement.named(arguments.value(of: "--exact-words")),
                                                 dumpsSegments: arguments.value(of: "--dump-parts")?.contains("segments") ?? true))
+        } else if let file = arguments.value(of: "--evaluate-settling") {
+            let names = arguments.value(of: "--scenarios")?.split(separator: ",").map(String.init)
+            SettlingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+                                   terms: playground.terms, usesFusion: playground.usesFusion,
+                                   interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
+                                   scenarios: names?.compactMap(SettlingEvaluation.Scenario.init(rawValue:)) ?? SettlingEvaluation.Scenario.allCases)
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
             // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab．--rereading で読み直しを使う(止まりは 1 秒より長くする)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
@@ -213,6 +220,7 @@ MainActor.assumeIsolated {
                                        correctionDelay: arguments.value(of: "--correction-delay").flatMap(Double.init),
                                        prepares: !CommandLine.arguments.contains("--no-prepare"),
                                        rereads: CommandLine.arguments.contains("--rereading"),
+                                       memoryReturnInterval: arguments.value(of: "--return-memory").flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil },
                                        measuresCPUTime: CommandLine.arguments.contains("--cpu-time"))
         } else if let file = arguments.value(of: "--evaluate-operations") {
             let presentations = (arguments.value(of: "--presentation") ?? CandidatePresentation.allCases.map(\.rawValue).joined(separator: ","))

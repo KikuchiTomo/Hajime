@@ -5,6 +5,8 @@ public struct CorrectionScene: Sendable, Equatable {
     let next: CorrectionNeighbor
     /// 入力の前に文字があるか
     let hasLeadingText: Bool
+    /// 1 語だけの入力で，前の文も無いか
+    var isAlone: Bool { !hasLeadingText && previous == [.edge] && next == .edge }
 
     /// - Parameters:
     ///   - range: 語の，読みの中の範囲
@@ -27,7 +29,23 @@ extension CorrectionRecord {
         guard scene.previous.contains(previous), scene.next == next else { return false }
         // 両側に手がかりがある(片方が入力の端でもよい)
         if !isAlone { return previous != .unclear && next != .unclear }
-        return !scene.hasLeadingText || chosenCount >= DefaultSettings.correctionCountWithLeadingText
+        return true
+    }
+
+    /// 場面が違っても使ってよい名前の直しか．戻されたことがあれば使わない
+    func spreads(toName kind: NameKind?) -> Bool {
+        guard let nameKind, let kind, revertedCount == 0, reading.count > 1 else { return false }
+        return nameKind.matches(kind)
+    }
+
+    /// 敬称か役職の前で直した人名を，同じ表記が敬称か役職の前に出た所にも使ってよいか(「天さん」を「孝さん」に直したとき)．
+    /// ほかの所で直しただけなら使わない(「皆は」を「美奈は」に直しても，「皆さん」は変えない)
+    func spreadsBeforeSuffix(rejecting text: String) -> Bool {
+        guard rejected == text, spreads(toName: .person) else { return false }
+        switch next {
+        case .word(let following), .weak(let following): return DefaultSettings.personSuffixes.contains(where: following.hasPrefix)
+        case .edge, .unclear: return false
+        }
     }
 
     /// 前の語が，あいだのかなまで同じか
@@ -39,7 +57,8 @@ extension CorrectionRecord {
     /// - Parameter limit: 見る範囲．nil なら文の全体
     public func isUsed(in sentence: AlignedConversion, leading: String, within limit: Range<Int>? = nil) -> Bool {
         sentence.ranges(text: chosen, reading: reading).contains { range in
-            (limit?.overlaps(range) ?? true) && applies(in: CorrectionScene(in: sentence, range: range, leading: leading))
+            guard limit?.overlaps(range) ?? true else { return false }
+            return spreads(toName: sentence.nameKind(in: range)) || applies(in: CorrectionScene(in: sentence, range: range, leading: leading))
         }
     }
 

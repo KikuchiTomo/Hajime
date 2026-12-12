@@ -3,7 +3,10 @@
 /// 1 回の直しは，前か後ろの語が同じ場面でだけ使う．同じ読みの別の表記が正解の文を変えないため
 /// (前後を見ずに使うと，直る文の 3〜4 倍の文が壊れる．前か後ろの語が同じなら 9 割ほどが正しい)．
 /// 同じ場面なら，変換した表記が退けた表記と違っていても(別の同音の語でも)，選んだ表記にする．
-/// 漢字とかなの書き方の直しだけは，違う場面でそろい，退けた表記のまま確定したことが無ければ，その語のすべての場面で使う
+/// 違う場面でも使うのは，次のとき
+/// - 固有名詞: 1 回の直しで，同じ読みの同じ種類の名前に使う．名前の書き方は人ごとに決まっていて，前後の語では決まらないため
+/// - ほかの語: 同じ直しが違う場面でそろい，退けた表記のまま確定したことも，戻したことも無いとき
+/// - 1 語だけの入力(前の文も無い): 前に選んだ表記
 public struct CorrectionIndex: Sendable {
     /// 文の中の，直しを当てた所
     public struct Match: Sendable, Equatable {
@@ -35,8 +38,14 @@ public struct CorrectionIndex: Sendable {
         var words: [Word]
         /// 使う直しの候補(新しいものから)
         var records: [CorrectionRecord] = []
+        /// 固有名詞なら，その種類
+        var nameKind: NameKind?
+        /// 敬称か役職が続くか
+        var precedesSuffix = false
         /// 語のすべての場面で使う直し
         var everywhere: CorrectionRecord?
+        /// 1 語だけの入力で使う直し
+        var alone: CorrectionRecord?
     }
 
     /// 読みの頭の字ごとの直し．長い読みが先
@@ -60,7 +69,9 @@ public struct CorrectionIndex: Sendable {
         var words: [Character: [Word]] = [:]
         for (key, records) in groups {
             guard let first = key.reading.first else { continue }
+            // 逆の直し(選んだ表記を退けた直し)があっても，使い分けているとみる
             let isUnique = choices[Key(reading: key.reading, rejected: key.rejected, chosen: "")]?.count == 1
+                && choices[Key(reading: key.reading, rejected: key.chosen, chosen: "")]?.contains(key.rejected) != true
             words[first, default: []].append(Word(reading: Array(key.reading), rejected: key.rejected, chosen: key.chosen, ending: key.ending, records: records,
                                                   appliesEverywhere: isUnique && Self.isSettled(records)))
         }
@@ -77,11 +88,9 @@ public struct CorrectionIndex: Sendable {
         return endsInKana(record.rejected) || (endsInKana(record.chosen) && !isKana(record.chosen))
     }
 
-    /// 漢字とかなの書き方の直しが，違う場面でそろっているか(CorrectionRecord.agree)．
-    /// 漢字どうしの直し(同音の語)は，場面がそろっても，ほかの場面で別の語を打つことがあるので広げない
+    /// 同じ直しが違う場面でそろっているか(CorrectionRecord.agree)．1 字の読みの語は，活用や助詞と紛れるので広げない
     private static func isSettled(_ records: [CorrectionRecord]) -> Bool {
-        guard let first = records.first, first.reading.count > 1, isKana(first.rejected) != isKana(first.chosen) else { return false }
-        return CorrectionRecord.agree(records)
+        records.first.map { $0.reading.count > 1 } == true && CorrectionRecord.agree(records)
     }
 
     private static func isKana(_ text: String) -> Bool { text.allSatisfy(CorrectionNeighbor.isHiragana) }
@@ -91,7 +100,7 @@ public struct CorrectionIndex: Sendable {
     /// 場面は，直しを当てたあとの文で見る(記録したときの前後の語は，確定した文の語なので)．隣り合う 2 つの語をどちらも直した文では，
     /// 当てる前の文の前後の語は記録と違う．そこで，読みの合う直しをすべて当てた文から始め，場面の合わない直しを外して求め直すことを，
     /// 変わらなくなるまで繰り返す
-    /// - Parameter leading: 入力の前にある文字．1 語だけの入力の直しは，前に文字があるときは 2 回そろうまで使わない
+    /// - Parameter leading: 入力の前にある文字．1 語だけの入力の直しは，前に文字があるときは，退けた表記が出た所にだけ使う
     public func matches(in sentence: AlignedConversion, leading: String) -> [Match] {
         guard !isEmpty else { return [] }
         let occurrences = occurrences(in: sentence)
@@ -120,7 +129,14 @@ public struct CorrectionIndex: Sendable {
     private static func record(for occurrence: Occurrence, in assumed: AlignedConversion, leading: String) -> CorrectionRecord? {
         let scene = CorrectionScene(in: assumed, range: occurrence.range, leading: leading)
         if occurrence.startsInsideKana { return occurrence.records.first { $0.follows(sameWordIn: scene) } }
-        return occurrence.records.first { $0.applies(in: scene) } ?? occurrence.everywhere
+        let sameScene = occurrence.records.first { record in
+            guard record.applies(in: scene) else { return false }
+            // 前の文がある 1 語だけの入力では，変換は前の文を見て選んでいるので，退けた表記と違うものが出ていれば替えない
+            return !record.isAlone || !scene.hasLeadingText || record.rejected == occurrence.text
+        }
+        return sameScene ?? occurrence.records.first {
+            $0.spreads(toName: occurrence.nameKind) || (occurrence.precedesSuffix && $0.spreadsBeforeSuffix(rejecting: occurrence.text))
+        } ?? occurrence.everywhere ?? (scene.isAlone ? occurrence.alone : nil)
     }
 
     private static func isOlder(_ left: CorrectionRecord, _ right: CorrectionRecord) -> Bool {
@@ -133,7 +149,8 @@ public struct CorrectionIndex: Sendable {
         var result: [CorrectionRecord] = []
         for occurrence in occurrences(in: sentence) {
             for word in occurrence.words where word.rejected == occurrence.text {
-                result += word.records.filter { $0.keptCount == 0 && !result.contains($0) }
+                // 名前の直しは，名前でない語のまま確定しても使い分けではない
+                result += word.records.filter { $0.keptCount == 0 && !result.contains($0) && ($0.nameKind == nil || occurrence.nameKind != nil) }
             }
         }
         return result
@@ -151,7 +168,9 @@ public struct CorrectionIndex: Sendable {
                 if let last = result.last, last.range == range {
                     result[result.count - 1].words.append(word)
                 } else if let text = sentence.text(from: index, coveringReading: range) {
-                    result.append(Occurrence(range: range, text: text, startsInsideKana: !start.startsPiece && Self.isKana(text), words: [word]))
+                    result.append(Occurrence(range: range, text: text, startsInsideKana: !start.startsPiece && Self.isKana(text), words: [word],
+                                             nameKind: sentence.nameKind(in: range),
+                                             precedesSuffix: sentence.precedesPersonSuffix(range.upperBound)))
                 }
             }
         }
@@ -165,6 +184,7 @@ public struct CorrectionIndex: Sendable {
             guard !kept.words.isEmpty else { return nil }
             kept.records = kept.words.flatMap(\.records).sorted { Self.isOlder($1, $0) }
             kept.everywhere = kept.words.filter { $0.appliesEverywhere && $0.rejected == occurrence.text }.flatMap(\.records).max(by: Self.isOlder)
+            kept.alone = kept.records.first { $0.rejected == occurrence.text && $0.keptCount == 0 && $0.revertedCount == 0 }
             return kept
         }
     }

@@ -15,7 +15,7 @@ final class ZenzaiSentenceScorer: SentenceScoring {
         self.session = session
     }
 
-    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?] {
+    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]? {
         session.zenzaiLogProbabilities(of: texts, reading: reading, leftContext: leftContext)
     }
 }
@@ -23,17 +23,18 @@ final class ZenzaiSentenceScorer: SentenceScoring {
 /// もう一方のモデル(jinen)
 @MainActor
 final class JinenSentenceScorer: SentenceScoring {
+    private unowned let session: AzooKeyConverterSession
     private let jinen: ExperimentalJinen
     /// 表記ごとに推論するので，1 つずつ渡してもらう
     let scoresTogether = false
 
-    init(jinen: ExperimentalJinen) {
+    init(session: AzooKeyConverterSession, jinen: ExperimentalJinen) {
+        self.session = session
         self.jinen = jinen
     }
 
-    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?] {
-        jinen.score(texts, reading: reading, leftContext: leftContext, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
-            .map { $0.map(Double.init) }
+    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]? {
+        session.jinenLogProbabilities(of: texts, jinen: jinen, reading: reading, leftContext: leftContext)
     }
 }
 
