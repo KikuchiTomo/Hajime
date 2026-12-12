@@ -188,6 +188,8 @@ pub mod menu {
 pub mod choice {
     pub const INPUT_STYLE: &str = "入力方式";
     pub const KEYBOARD_LAYOUT: &str = "キー配列";
+    pub const THUMB_SHIFT_KEYS: &str = "親指キー";
+    pub const THUMB_SHIFT_WINDOW: &str = "同時打鍵の判定時間";
     pub const ENGLISH_INPUT_LIVE_CONVERSION: &str = "英字入力のライブ変換";
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
     pub const ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE: (&str, &str) = ("kyouha", "今日は");
@@ -812,6 +814,11 @@ pub mod more {
         }
     }
 
+    /// 親指シフト入力の同時打鍵の判定時間の表示(macOS の UIStrings.Choice.milliseconds)
+    pub fn milliseconds(value: f64) -> String {
+        format!("{value} ミリ秒")
+    }
+
     /// 入力中の候補を表示しない件数の表示．0 はオフ(macOS の UIStrings.More.skipCount)
     pub fn skip_count(value: f64) -> String {
         if value == 0.0 {
@@ -921,6 +928,7 @@ pub mod keys {
         ("kanaStyle", "かな入力"),
         ("englishStyle", "英字入力"),
         ("englishAutoStyle", "英字入力(自動)"),
+        ("thumbShiftStyle", "親指シフト入力"),
         ("insertSpace", "空白を入力"),
         ("insertAlternateSpace", "逆の幅の空白を入力"),
         ("insertHalfwidthSpace", "半角空白を入力"),
@@ -1472,6 +1480,8 @@ pub mod sync {
         ("showsAssociationHint", "連想の案内を表示"),
         ("recordsUsage", "入力の統計を記録"),
         ("keyboardLayout", "キー配列"),
+        ("thumbShiftKeys", "親指キー"),
+        ("thumbShiftWindow", "同時打鍵の判定時間"),
         ("keymap", "キー設定"),
         ("symbolRules", "記号"),
         ("userDictionary", "ユーザー辞書"),
@@ -1710,6 +1720,19 @@ pub mod wizard {
     pub const DATE_DETAIL: &str = "「きょう」「いま」「なう」を日付と時刻に変換します。";
 }
 
+/// 入力先の情報(Windows だけ．macOS には無い)
+pub mod windows_targets {
+    pub const LABEL: &str = "入力先の情報";
+    pub const SHOW: &str = "表示";
+    pub const COPY_HINT: &str = "最近使用したアプリの、入力欄の種類です。ゲームなどの不具合を報告するときに、Ctrl+C でコピーして添付してください。入力した文字は含まれません。";
+    pub const EMPTY: &str = "まだ記録がありません。入力できないアプリやゲームに一度切り替えてから、もう一度開いてください。";
+    pub const UNKNOWN: &str = "不明";
+    pub const HAS_CONTEXT: &str = "入力欄あり";
+    pub const NO_CONTEXT: &str = "入力欄なし";
+    pub const KEYBOARD_DISABLED: &str = "キーボード無効";
+    pub const EMPTY_CONTEXT: &str = "空の入力欄";
+}
+
 /// 初期設定の，macOS では関数(UIStrings.Onboarding の detail(for:) など)が返す文言と，Windows だけの文言
 /// (Mac の英数キー・かなキーの代わりの無変換キー・変換キーと半角/全角キー，アプリの名前，読み込み・保存の案内)
 pub mod windows_wizard {
@@ -1822,7 +1845,7 @@ pub mod limited {
     /// UIStrings.Settings.invalidRomajiRow(「次の入力」のある行とカスタムのテーブルの行)
     pub fn invalid_romaji_row(limits: &Limits) -> String {
         format!(
-            "入力と次の入力は英小文字・数字・記号で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
+            "入力と次の入力は空白と英大文字を除く文字で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
             limits.romaji_input_length, limits.romaji_next_length, limits.romaji_output_length
         )
     }
