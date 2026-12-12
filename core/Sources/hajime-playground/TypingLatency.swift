@@ -221,7 +221,6 @@ final class TypingLatencyProbe {
             }
             switch measure("読み直し", { session.advanceRereading(context: context) }) {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
             case .finished(let actions): record(actions, source: "読")
             }
         }
@@ -265,7 +264,6 @@ final class TypingLatencyProbe {
         while session.awaitsRereading {
             switch measure("読み直し", { session.advanceRereading(context: context) }) {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: break
             case .finished(let actions): record(actions, source: "読")
             }
         }
@@ -307,7 +305,8 @@ final class TypingLatencyProbe {
         print("負荷: \(loadAverage())")
         for interval in intervals {
             let engineSession = engine.makeEvaluationSession()
-            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms)
+            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
+                                                  englishTerms: EnglishTermCheck.appTerms(settings: store))
             let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: defers, prepares: prepares)

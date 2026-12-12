@@ -517,7 +517,9 @@ enum Evaluation {
     }
 
     private static func newSession(_ base: any KanaKanjiConverting, context: String?, terms: (any TermDictionaryLookup)? = nil) -> any KanaKanjiConverting {
-        let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }), terms: terms)
+        let settings = StaticSettings(DefaultSettings.settings)
+        let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
+                                            terms: terms, englishTerms: EnglishTermCheck.appTerms(settings: settings))
         session.setLeftContext(context)
         return session
     }

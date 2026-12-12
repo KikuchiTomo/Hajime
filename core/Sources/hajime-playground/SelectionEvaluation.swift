@@ -58,7 +58,9 @@ enum SelectionEvaluation {
         for (index, item) in cases.enumerated() {
             // 文ごとに新しいセッションにして，前の文の変換や学習の影響を受けないようにする
             let base = engine.makeSession()
-            let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }), terms: terms)
+            let settings = StaticSettings(DefaultSettings.settings)
+            let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
+                                                terms: terms, englishTerms: EnglishTermCheck.appTerms(settings: settings))
             session.setLeftContext(item.leftContext)
             var before: [String] = []
             let conversion = milliseconds(clock.measure { before = whole(session, item.reading) })
