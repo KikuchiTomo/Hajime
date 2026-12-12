@@ -1588,8 +1588,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         typing = false
         defer { typing = wasTyping }
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
+              // 2 つのモデルの文は多くが同じか一部だけ違うので，今の第 1 候補を出力の見込みに渡し，まとめて確かめる(出力は変わらない)
               let progress = jinen.beginConversion(reading: reading, leftContext: leftContext ?? "",
-                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength) else {
+                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, draft: current.text) else {
             _ = finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             return nil
         }
