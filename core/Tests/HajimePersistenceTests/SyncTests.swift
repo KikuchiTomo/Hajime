@@ -228,7 +228,7 @@ struct SyncMergeTests {
         #expect(result.document.groups[.appearance]?.values["theme"] == .string("neon"))
     }
 
-    @Test("ユーザー辞書は和集合にし，墓標より前に登録した語は消し，あとで登録し直した語は残す")
+    @Test("ユーザー辞書は和集合にし，削除の記録より前に登録した語は消し，あとで登録し直した語は残す")
     func dictionary() throws {
         var remote = SyncDocument()
         remote.dictionary = [
@@ -296,7 +296,7 @@ struct SyncMergeTests {
         #expect(ledger.dictionaryAddedAt[SyncMerge.key(reading: "かいしゃ", word: "会社")] == t1)
     }
 
-    @Test("古い墓標は捨てる")
+    @Test("古い削除の記録は捨てる")
     func prunesTombstones() throws {
         var ledger = SyncLedger()
         ledger.dictionaryTombstones = ["old\tO": t0]

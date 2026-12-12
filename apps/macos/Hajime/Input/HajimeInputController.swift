@@ -376,7 +376,8 @@ final class HajimeInputController: IMKInputController {
 
     /// 入力メニューの「単語の登録…」．入力先で選んでいる文字を単語の欄に，その読みを読みの欄に入れて，ユーザー辞書の画面を開く
     @MainActor @objc func registerWord(_ sender: Any) {
-        let word = client().flatMap(Self.selectedWord) ?? ""
+        // パスワード欄では，選んでいる文字を読まずに登録の画面だけを開く
+        let word = root.contextProvider.isSecureInput ? "" : client().flatMap(Self.selectedWord) ?? ""
         menuBuilder.handleRegisterWord(word: word, reading: word.isEmpty ? "" : root.transcriber.reading(of: word) ?? "")
     }
 
@@ -410,16 +411,16 @@ final class HajimeInputController: IMKInputController {
         return true
     }
 
-    /// 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く
+    /// 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く．パスワード欄では開かない
     @MainActor @objc func openHandwriting(_ sender: Any) {
-        guard let client = client() else { return }
+        guard !root.contextProvider.isSecureInput, let client = client() else { return }
         presenter.claimWindows()
         presenter.apply(session.openHandwriting(), to: client)
     }
 
-    /// 入力メニューの「絵文字と記号」．前に見ていた種類(絵文字か記号か)で開く
+    /// 入力メニューの「絵文字と記号」．前に見ていた種類(絵文字か記号か)で開く．パスワード欄では開かない
     @MainActor @objc func openPalette(_ sender: Any) {
-        guard let client = client() else { return }
+        guard !root.contextProvider.isSecureInput, let client = client() else { return }
         presenter.claimWindows()
         presenter.apply(session.openPalette(), to: client)
     }

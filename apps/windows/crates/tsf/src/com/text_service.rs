@@ -1,6 +1,7 @@
 use super::display_attribute;
 use super::edit_session;
 use super::guard::guard;
+use super::input_scope::{self, Privacy};
 use super::keyboard;
 use super::langbar::{self, Anchor, InputModeItem};
 use super::launch;
@@ -23,25 +24,25 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_I4, VT_UNKNOWN};
+use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_I4};
 use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, IEnumTfDisplayAttributeInfo, ITfCategoryMgr, ITfCompartment,
     ITfCompartmentEventSink, ITfCompartmentEventSink_Impl, ITfCompartmentMgr, ITfComposition,
     ITfCompositionSink, ITfCompositionSink_Impl, ITfContext, ITfContextComposition,
     ITfDisplayAttributeInfo, ITfDisplayAttributeProvider, ITfDisplayAttributeProvider_Impl,
-    ITfDocumentMgr, ITfInputScope, ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl,
-    ITfKeystrokeMgr, ITfRange, ITfSource, ITfTextInputProcessor, ITfTextInputProcessorEx,
+    ITfDocumentMgr, ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr,
+    ITfRange, ITfSource, ITfTextInputProcessor, ITfTextInputProcessorEx,
     ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl, ITfThreadFocusSink,
     ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
     ITfThreadMgrEx, GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
     GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
-    GUID_PROP_ATTRIBUTE, GUID_PROP_INPUTSCOPE, INSERT_TEXT_AT_SELECTION_FLAGS, IS_NUMERIC_PASSWORD,
-    IS_NUMERIC_PIN, IS_PASSWORD, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START,
-    TF_CONVERSIONMODE_ALPHANUMERIC, TF_CONVERSIONMODE_FULLSHAPE, TF_CONVERSIONMODE_NATIVE,
-    TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
-    TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE, TF_ST_CORRECTION,
+    GUID_PROP_ATTRIBUTE, INSERT_TEXT_AT_SELECTION_FLAGS, TF_AE_NONE, TF_ANCHOR_END,
+    TF_ANCHOR_START, TF_CONVERSIONMODE_ALPHANUMERIC, TF_CONVERSIONMODE_FULLSHAPE,
+    TF_CONVERSIONMODE_NATIVE, TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ,
+    TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
+    TF_ST_CORRECTION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect, GUITHREADINFO,
@@ -320,16 +321,17 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
             // OnKeyDown で受け取らないキーを，ここで受け取ると答えない(答えると，アプリにキーが届かないことがある)
-            if key_target(&pic).is_none() {
+            let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
-            }
+            };
             if self.is_preserved_echo(wparam, false) {
                 return Ok(true.into());
             }
             if self.holds_alt(wparam) {
                 return Ok(true.into());
             }
-            Ok(self.wants(wparam, lparam).is_some().into())
+            let wanted = self.wants(wparam, lparam).is_some();
+            Ok((wanted && !self.passes_secure_field(context)).into())
         })
     }
 
@@ -407,6 +409,9 @@ impl TextService_Impl {
             // 前のキーの返事が遅れていたら，少し待って送った順に反映してから，このキーを送る
             self.apply_late(context, RESPONSE_TIMEOUT);
             let field = self.field_context(context);
+            if field.is_secure && !self.is_busy() {
+                return Ok(false.into());
+            }
             let timeout = if matches!(input.key, Key::Space | Key::Henkan) {
                 CONVERSION_TIMEOUT
             } else {
@@ -443,6 +448,19 @@ impl TextService_Impl {
                 }
             }
         }
+    }
+
+    /// 入力位置がパスワードなどの秘密の欄で，キーをエンジンに送らずにアプリに渡すか．
+    /// 組み立て中などで渡せないとき(is_busy)は送る．エンジンは秘密の欄と知って組み立てを終え，キーを渡すと答える
+    fn passes_secure_field(&self, context: &ITfContext) -> bool {
+        let client_id = self.inner.borrow().client_id;
+        !self.is_busy() && read_field(context, client_id, 0, false).privacy == Privacy::Secure
+    }
+
+    /// 組み立て中か，前のキーの返事を待っているか
+    fn is_busy(&self) -> bool {
+        let inner = self.inner.borrow();
+        !inner.late.is_empty() || inner.state.as_ref().is_some_and(|state| state.is_composing)
     }
 
     /// エンジンの返した状態を覚え，Alt の付いたキーを予約し直す．入力していないときは表のキー，
@@ -625,9 +643,11 @@ impl TextService_Impl {
         }
         // 今の入力位置(モード表示をそこに出す)．読めなければ前の位置
         let client_id = self.inner.borrow().client_id;
-        let current = target
+        let field = target
             .as_ref()
-            .and_then(|target| read_field(target, client_id, 0, true).caret);
+            .map(|target| read_field(target, client_id, 0, true))
+            .unwrap_or_default();
+        let (current, privacy) = (field.caret, field.privacy);
         // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
         let fallback = target.as_ref().and_then(window_fallback);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
@@ -638,13 +658,14 @@ impl TextService_Impl {
             }
             FieldContext {
                 application_id: inner.application_id.clone(),
-                is_secure: false,
+                is_secure: privacy == Privacy::Secure,
                 preceding_text: None,
                 caret: inner.caret.clone().or(fallback),
                 can_replace_preceding_text: Some(true),
                 can_show_menu: Some(true),
                 can_request_word_registration: Some(true),
                 target: Some(info),
+                is_private: Some(privacy == Privacy::Private),
             }
         };
         let pending = engine.send(RequestBody::Activate { session, context });
@@ -702,7 +723,7 @@ impl TextService_Impl {
         };
         FieldContext {
             application_id,
-            is_secure: field.is_secure,
+            is_secure: field.privacy == Privacy::Secure,
             preceding_text: field.preceding_text,
             caret,
             // 組み立てを始めるときに，入力位置の前の文字を置き換えられる(show の replaced_length)
@@ -711,6 +732,7 @@ impl TextService_Impl {
             can_show_menu: Some(true),
             can_request_word_registration: Some(true),
             target: None,
+            is_private: Some(field.privacy == Privacy::Private),
         }
     }
 
@@ -1734,7 +1756,7 @@ fn range_rect(ec: u32, context: &ITfContext, range: &ITfRange) -> Result<Rect> {
 /// 入力欄について読んだこと．入力位置の前の文字列はログに出さない
 #[derive(Default)]
 struct FieldReading {
-    is_secure: bool,
+    privacy: Privacy,
     preceding_text: Option<String>,
     /// 入力位置の画面の上の位置(読めなければ None)
     caret: Option<Rect>,
@@ -1808,16 +1830,16 @@ fn read_field(
         let Some(selection) = selection_start(ec, &target)? else {
             return Ok(());
         };
-        let secure = input_scope_is_secure(ec, &target, &selection)?;
+        let privacy = input_scope::privacy(ec, &target, &selection);
         let caret = if wants_caret {
             range_rect(ec, &target, &selection).ok()
         } else {
             None
         };
         let mut field = output.borrow_mut();
-        field.is_secure = secure;
+        field.privacy = privacy;
         field.caret = caret;
-        if !secure && length > 0 {
+        if privacy != Privacy::Secure && length > 0 {
             field.preceding_text = preceding_text(ec, &selection, length).ok().flatten();
         }
         Ok(())
@@ -1851,7 +1873,7 @@ fn read_selection(
         // 秘密の欄かは選択の始まりで見る．Clone で別の範囲にする(参照の複製だと選択そのものを縮めてしまう)
         let start = unsafe { range.Clone()? };
         unsafe { start.Collapse(ec, TF_ANCHOR_START)? };
-        if input_scope_is_secure(ec, &target, &start)? {
+        if input_scope::privacy(ec, &target, &start) == Privacy::Secure {
             return Ok(());
         }
         // 上限より 1 文字多く読み，読み切れたら長すぎるとみなす
@@ -1933,40 +1955,6 @@ fn preceding_text(ec: u32, start: &ITfRange, length: u32) -> Result<Option<Strin
     Ok((!buffer.is_empty()).then(|| String::from_utf16_lossy(&buffer)))
 }
 
-fn input_scope_is_secure(ec: u32, context: &ITfContext, range: &ITfRange) -> Result<bool> {
-    unsafe {
-        let mut value: VARIANT = context
-            .GetProperty(&GUID_PROP_INPUTSCOPE)?
-            .GetValue(ec, range)?;
-        let inner = &value.Anonymous.Anonymous;
-        let scope = if inner.vt == VT_UNKNOWN {
-            (*inner.Anonymous.punkVal)
-                .as_ref()
-                .and_then(|unknown| unknown.cast::<ITfInputScope>().ok())
-        } else {
-            None
-        };
-        let secure = scope.map(|scope| has_secure_scope(&scope)).unwrap_or(false);
-        let _ = VariantClear(&mut value);
-        Ok(secure)
-    }
-}
-
-fn has_secure_scope(scope: &ITfInputScope) -> bool {
-    let mut scopes = std::ptr::null_mut();
-    let mut count = 0u32;
-    unsafe {
-        if scope.GetInputScopes(&mut scopes, &mut count).is_err() || scopes.is_null() {
-            return false;
-        }
-        let found = std::slice::from_raw_parts(scopes, count as usize)
-            .iter()
-            .any(|scope| [IS_PASSWORD, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN].contains(scope));
-        CoTaskMemFree(Some(scopes as *const _));
-        found
-    }
-}
-
 fn variant_i32(value: i32) -> VARIANT {
     let mut variant = VARIANT::default();
     unsafe {
@@ -1982,7 +1970,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 候補の窓は文節の字の左にそろえ上下は組み立て中の文字の全体にする() {
+    fn 候補のウィンドウは文節の字の左にそろえ上下は組み立て中の文字の全体にする() {
         let whole = Rect {
             x: 100,
             y: 200,

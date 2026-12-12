@@ -5,7 +5,7 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 import Testing
 
 /// 登録した語の品詞から決めるエンジンの品詞の ID が，本体の辞書の同じ品詞の語と同じかを確かめる．
-/// 名前の無い ID(サ変名詞など)は数で書いているので，辞書を替えたときにずれていないか見張る
+/// 名前の無い ID(サ変名詞など)は数で書いているので，辞書を替えたときにずれていないか確かめる
 @Suite("品詞の ID")
 struct PartOfSpeechIDTests {
     @Test("登録した語の品詞の ID は，本体の辞書の同じ品詞の語の ID と同じ", arguments: [

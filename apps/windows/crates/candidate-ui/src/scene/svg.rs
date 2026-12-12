@@ -832,7 +832,7 @@ mod tests {
     /// HAJIME_SCENE_SVG=<ディレクトリ> cargo test -p candidate-ui --lib scene::svg -- --ignored
     #[test]
     #[ignore = "見本を書き出すときだけ動かす"]
-    fn 窓の見本を書き出す() {
+    fn ウィンドウの見本を書き出す() {
         let Ok(directory) = std::env::var("HAJIME_SCENE_SVG") else {
             return;
         };

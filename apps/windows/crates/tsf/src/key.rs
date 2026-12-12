@@ -76,7 +76,8 @@ impl RawKey {
 
 /// キーの位置(スキャンコード)から，JIS キーボードのその位置の刻印を引く．かな入力でかなを引くのに使う(core の KanaLayout)．
 /// スキャンコードはキーの位置で決まり，配列の設定(US・JIS など)によらない(macOS の NSEventKeyTranslator.jisLabels と同じ表)．
-/// テンキーなどの拡張キー(E0 の付くキー)は同じ番号でも別のキーなので引かない
+/// テンキーなどの拡張キー(E0 の付くキー)は同じ番号でも別のキーなので引かない．
+/// 「`」は US 配列のキーの刻印(JIS の 半角/全角 の位置)．US 配列で「ろ」を打つのに使う
 pub fn jis_label(scan: u16, extended: bool) -> Option<char> {
     if extended {
         return None;
@@ -117,6 +118,7 @@ pub fn jis_label(scan: u16, extended: bool) -> Option<char> {
         (0x26, 'l'),
         (0x27, ';'),
         (0x28, ':'),
+        (0x29, '`'),
         (0x2B, ']'),
         (0x2C, 'z'),
         (0x2D, 'x'),
@@ -331,6 +333,8 @@ mod tests {
         assert_eq!(jis_label(0x73, false), Some('_'));
         assert_eq!(jis_label(0x1A, false), Some('@'));
         assert_eq!(jis_label(0x28, false), Some(':'));
+        // US 配列で「ろ」を打つ「`」のキー
+        assert_eq!(jis_label(0x29, false), Some('`'));
         // テンキーの / は拡張キーなので刻印にしない
         assert_eq!(jis_label(0x35, true), None);
         assert_eq!(jis_label(0x01, false), None);

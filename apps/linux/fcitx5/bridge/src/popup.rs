@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn panic_が起きたら受け止めて_この口を止める() {
+    fn panic_が起きたら受け止めて_この入力欄への表示を止める() {
         let mut panel = Panel::new(None);
         assert!(panel.supported());
         let hook = std::panic::take_hook();
