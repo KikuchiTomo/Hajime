@@ -1,12 +1,12 @@
 {
-  "originHash" : "cfda4f55ac01383c2d163bd350cc23837ed7e1a1433674497ef786008e2bbcaf",
+  "originHash" : "3d5f8c12b64b3f9f75bbc80c982f1f647485d275fb0ed087501be2ba4d29c8df",
   "pins" : [
     {
       "identity" : "azookeykanakanjiconverter",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/KikuchiTomo/AzooKeyKanaKanjiConverter",
       "state" : {
-        "revision" : "7715dfb058dd8fa1a0c5b1667e0ba49633b6bdda"
+        "revision" : "8e05297780dd00bb8651c1a9590242ca1ba640b1"
       }
     },
     {
