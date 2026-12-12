@@ -113,6 +113,27 @@ struct ContextLearningScenarioTests {
         #expect(Self.shown(harness, "hashiwowataru").converted == "箸を渡る")
     }
 
+    @Test("選び直した語は，違う場面で直しがそろうまで，変換エンジンの学習に渡さない．ほかの文節は渡す．文脈学習を切れば，今までどおり渡す")
+    func holdsEngineLearning() {
+        let harness = Self.harness()
+        Self.commit(harness, "hashiwowataru", downs: 1)
+        #expect(harness.converter.committed.map(\.text) == ["渡る"])
+        // 記録から出した文節をそのまま確定しても渡さない
+        Self.commit(harness, "hashiwowataru")
+        #expect(harness.converter.committed.map(\.text) == ["渡る", "渡る"])
+        for scene in ["長い", "赤い"] {
+            harness.corrections.update {
+                $0.record(CorrectionRecord(source: .reselected, reading: "はし", rejected: "端", chosen: "橋", ending: "を", previous: .word(scene), next: .unclear), day: 1)
+            }
+        }
+        Self.commit(harness, "hashiwowataru")
+        #expect(harness.converter.committed.map(\.text) == ["渡る", "渡る", "橋を", "渡る"])
+
+        let plain = Self.harness { $0.contextLearning = false }
+        Self.commit(plain, "hashiwowataru", downs: 1)
+        #expect(plain.converter.committed.map(\.text) == ["橋を", "渡る"])
+    }
+
     @Test("確定を取り消すと直しの記録も戻り，次の変換は元の表記に戻る．戻した直しも，取り消せば戻る")
     func undoRestoresRecords() {
         let harness = Self.harness()

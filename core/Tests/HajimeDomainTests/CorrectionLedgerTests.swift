@@ -130,7 +130,7 @@ struct CorrectionLedgerTests {
         var ledger = CorrectionLedger()
         ledger.record(correction(), day: 10)
         ledger.record(correction(), day: 11)
-        ledger.record(CorrectionRecord(source: .afterUndo, reading: "たぶ", rejected: "タブ", chosen: "a\tb\\n\nc\r", previous: .unclear, next: .word("をお")), day: 12)
+        ledger.record(CorrectionRecord(source: .afterUndo, reading: "たぶ", rejected: "タブ", chosen: "a\tb\\n\nc\r", previous: .unclear, next: .weak("をお")), day: 12)
         ledger.record(CorrectionRecord(source: .card, reading: "すたーと", rejected: "スタート", chosen: "start", ending: "す", previous: .word("start"),
                                        revertedCount: 2, keptCount: 3), day: 13)
         let text = ledger.encoded()
@@ -178,17 +178,18 @@ struct CorrectionLedgerTests {
         }
         let text = ["hajime-corrections\t1", line("あいに", "会いに", "合いに", "clause\t答えが", count: 2), line("はしを", "端を", "橋を", "start\t"),
                     line("はしを", "端を", "橋を", "clause\tそれは"), line("はしを", "端を", "橋を", "clause\tこれは", count: 3, days: "5\t20"),
+                    line("はしをわたる", "端をわたる", "橋をわたる", "clause\tこれは", days: "3\t8"),
                     line("できる", "出来る", "できる", "clause\t私は"), "correction\treselected\tこわれた行"].joined(separator: "\n")
         let ledger = CorrectionLedger(decoding: text)
-        #expect(ledger.records.map(\.reading) == ["あ", "はし", "はし", "でき"])
-        #expect(ledger.records.map(\.rejected) == ["会", "端", "端", "出来"])
-        #expect(ledger.records.map(\.chosen) == ["合", "橋", "橋", "でき"])
-        #expect(ledger.records.map(\.ending) == ["い", "を", "を", "る"])
-        #expect(ledger.records.map(\.previous) == [.word("答えが"), .edge, .unclear, .unclear])
+        #expect(ledger.records.map(\.reading) == ["あ", "はし", "はし", "はし", "でき"])
+        #expect(ledger.records.map(\.rejected) == ["会", "端", "端", "端", "出来"])
+        #expect(ledger.records.map(\.chosen) == ["合", "橋", "橋", "橋", "でき"])
+        #expect(ledger.records.map(\.ending) == ["い", "を", "を", "を", "る"])
+        #expect(ledger.records.map(\.previous) == [.word("答えが"), .edge, .weak("それは"), .weak("これは"), .weak("私は")])
         #expect(ledger.records.allSatisfy { $0.next == .unclear })
-        #expect(ledger.records.map(\.chosenCount) == [2, 1, 4, 1])
-        #expect(ledger.records[2].firstDay == 5)
-        #expect(ledger.records[2].lastDay == 20)
+        #expect(ledger.records.map(\.chosenCount) == [2, 1, 1, 4, 1])
+        #expect(ledger.records[3].firstDay == 3)
+        #expect(ledger.records[3].lastDay == 20)
         #expect(ledger.encoded().hasPrefix(Self.header))
         #expect(CorrectionLedger(decoding: ledger.encoded()) == ledger)
     }

@@ -70,6 +70,7 @@ mod tests {
                 can_request_word_registration: None,
                 target: None,
                 is_private: None,
+                app_draws_candidates: None,
             },
         }
     }
@@ -108,6 +109,9 @@ mod tests {
                 keyboard_layout: None,
                 direct_after_keys: None,
                 wants_key_releases: None,
+                candidates: None,
+                passes_unlisted_keys: None,
+                consumes_only_letters: None,
             };
             let edit = ResponseBody::Edit {
                 handled: true,

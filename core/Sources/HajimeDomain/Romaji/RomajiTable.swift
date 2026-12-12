@@ -17,6 +17,8 @@ public struct RomajiTable: Sendable {
     /// 標準の綴りどおりには読めない表か．行だけで作った表(RomajiTable(rows:))と AZIK の表．同じキーが標準の綴りとは別のかなに
     /// なるので，打ったキーを標準の綴りとして読み直す機能(英単語の見分けなど)は，この表では働かせない
     public let isCustom: Bool
+    /// 出力の濁点(゛)・半濁点(゜)を，前のかなと合わせるか(かなを 1 つずつ打つ配列の表)．ローマ字の表では合わせない
+    public internal(set) var combinesMarks = false
     /// どれかのキーの途中になっている並び(「ky」「ts」など)
     let prefixes: Set<String>
     let longestKey: Int
@@ -31,7 +33,7 @@ public struct RomajiTable: Sendable {
     }
 
     /// 設定で選んだ表．標準(standard)は，標準の表に利用者が足した綴り(additions)を重ねる．
-    /// AZIK(azik)は，AZIK の表に additions を重ねる．
+    /// AZIK(azik)と月配列(tsuki)は，それぞれの表に additions を重ねる．
     /// カスタム(custom)は rows だけで作り，additions は使わない．使える行が 1 つも無ければ標準の表にする(何も打てなくなるため)
     public static func selected(_ choice: RomajiTableChoice, rows: [RomajiRule], additions: [RomajiRule]) -> RomajiTable {
         switch choice {
@@ -39,6 +41,8 @@ public struct RomajiTable: Sendable {
             return standard(adding: additions)
         case .azik:
             return azik(adding: additions)
+        case .tsuki:
+            return tsuki(adding: additions)
         case .custom:
             let table = RomajiTable(rows: rows)
             return table.entries.isEmpty ? standard(adding: additions) : table
@@ -186,6 +190,8 @@ public enum RomajiTableChoice: String, Sendable, Equatable, Codable, CaseIterabl
     case standard
     /// 拡張ローマ字入力「AZIK」の表(RomajiTable.azik)に，利用者が足した綴りを重ねる
     case azik
+    /// かなの配列「月配列 2-263 式」の表(RomajiTable.tsuki)に，利用者が足した綴りを重ねる
+    case tsuki
     /// 利用者が取り込んだ表(Settings.romajiTableRows)だけを使う
     case custom
 }
