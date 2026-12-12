@@ -32,6 +32,40 @@ public enum CandidateSpan {
         return result.isEmpty ? nil : result
     }
 
+    /// candidate の読み(reading)のうち range に当たる字を replacement に替えた候補．切り出せない範囲(text(of:in:reading:) が nil)なら nil．
+    /// 範囲の端が語の途中にあるときは，はみ出たかなを別の語に分けて残す
+    public static func replacing(_ candidate: Candidate, in range: Range<Int>, with replacement: String, reading: String) -> Candidate? {
+        guard text(of: candidate, in: range, reading: reading) != nil else { return nil }
+        let characters = Array(reading)
+        var words: [Candidate.Word] = []
+        var position = 0
+        var isPlaced = false
+        for word in candidate.words {
+            let wordRange = position..<(position + word.readingCount)
+            position = wordRange.upperBound
+            guard wordRange.overlaps(range) else {
+                words.append(word)
+                continue
+            }
+            if wordRange.lowerBound < range.lowerBound {
+                words.append(Candidate.Word(text: String(characters[wordRange.lowerBound..<range.lowerBound]), readingCount: range.lowerBound - wordRange.lowerBound))
+            }
+            if !isPlaced {
+                words.append(Candidate.Word(text: replacement, readingCount: range.count))
+                isPlaced = true
+            }
+            if wordRange.upperBound > range.upperBound {
+                words.append(Candidate.Word(text: String(characters[range.upperBound..<wordRange.upperBound]), readingCount: wordRange.upperBound - range.upperBound))
+            }
+        }
+        var result = candidate
+        result.words = words
+        result.text = words.map(\.text).joined()
+        // 末尾の語にかかる字を替えたら，末尾の語の字数は当てにならない
+        if let trailing = candidate.trailingWord, range.upperBound > characters.count - trailing.readingCount { result.trailingWord = nil }
+        return result
+    }
+
     /// text が reading を変換した字として食い違わないか．text のかな(カタカナはひらがなにして比べる)は読みのその位置にそのまま
     /// 現れ，かなでない字(漢字・英字・数字など)の並びは読みの 1 文字以上に当たる，と見て合わせられれば true．
     /// 打ち間違いを直した候補(読みが違う「かく」の候補)を，文節の候補に混ぜないために使う

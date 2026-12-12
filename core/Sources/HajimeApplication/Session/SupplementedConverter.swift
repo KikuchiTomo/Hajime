@@ -247,6 +247,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func predictions(for reading: String) -> [Candidate] { base.predictions(for: reading).filter { !EmojiPlacement.containsEmoji($0.text) } }
     public func dictionaryCandidates(for reading: String) -> [Candidate] { base.dictionaryCandidates(for: reading) }
     public func segmentationWords(for reading: String) -> [Candidate.Word] { base.segmentationWords(for: reading) }
+    public func prepareSegmentationWords(for reading: String) -> Bool { base.prepareSegmentationWords(for: reading) }
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { base.typoCorrections(forKeys: keys) }
     public func setLeftContext(_ text: String?) {
         hasLeftContext = text.map { !$0.allSatisfy(\.isWhitespace) } ?? false

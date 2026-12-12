@@ -169,7 +169,8 @@ public enum NotationEquivalence {
         return (0x30A1...0x30FA).contains(value) || character == "ー"
     }
 
-    private static func isKana(_ character: Character) -> Bool {
+    /// ひらがな・カタカナ・長音の文字か
+    public static func isKana(_ character: Character) -> Bool {
         isHiragana(character) || isKatakana(character)
     }
 

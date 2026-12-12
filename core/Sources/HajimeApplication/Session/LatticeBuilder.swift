@@ -107,6 +107,8 @@ struct LatticeBuilder {
         // 英単語にした語をローマ字として読んだ候補と，打ち間違いを直した読みの候補(どちらも 2 番目から並べたもの)は，
         // 文脈の候補で押し下げない(日本語に戻す候補・直した候補を見える所に残す)
         fixed = max(fixed, 1 + segment.candidates.dropFirst().prefix { $0.origin == .romajiReading || $0.origin == .correction }.count)
+        // 読み直しで入れた別の表記も，2 番目から動かさない
+        fixed = max(fixed, 1 + segment.pinnedAlternatives)
         let ranked = contextRanker?.ranked(segment.candidates, start: segment.readingStart, length: segment.readingLength, reading: reading, fixed: fixed)
             ?? segment.candidates
         // 上の枝(字種)と同じ表記は除いてから採点する(あとから採点するときと同じ問いにし，打鍵の合間に求めた点数を使えるようにする)
@@ -156,10 +158,12 @@ struct LatticeBuilder {
         }
         let table = Dictionary(zip(texts, values), uniquingKeysWith: { first, _ in first })
         let score: (String) -> Double? = { table[$0] ?? nil }
-        if case .candidate(let selected) = segment.choice, selected > 0, segment.candidates.indices.contains(selected) {
-            // 利用者が候補を動かしたあとなら，選んでいる候補とそれより前は動かさず，後ろだけを並べ替える
-            let tail = CandidateReranking.reranked(Array(segment.candidates[selected...]), adding: [], readingCount: segment.readingLength, score: score)
-            result.candidates = Array(segment.candidates[..<selected]) + tail
+        // 利用者が候補を動かしたあとなら，選んでいる候補とそれより前は動かさず，後ろだけを並べ替える．読み直しで入れた別の表記も動かさない
+        var last = segment.pinnedAlternatives
+        if case .candidate(let selected) = segment.choice { last = max(last, selected) }
+        if last > 0, segment.candidates.indices.contains(last) {
+            let tail = CandidateReranking.reranked(Array(segment.candidates[last...]), adding: [], readingCount: segment.readingLength, score: score)
+            result.candidates = Array(segment.candidates[..<last]) + tail
         } else {
             result.candidates = CandidateReranking.reranked(segment.candidates, adding: [], readingCount: segment.readingLength, score: score)
         }
@@ -468,6 +472,29 @@ struct LatticeBuilder {
     func addingRomajiReading(_ lattice: SegmentLattice, romajiReading: String, reading: String) -> SegmentLattice {
         addingAlternatives(lattice, otherReading: romajiReading, reading: reading, origin: .romajiReading,
                            count: DefaultSettings.romajiReadingCandidateCount, includesKana: false, onlyJapanese: true)
+    }
+
+    /// 読み直しで変換が分かれた文節(読みの start から length 文字)の 2 番目から別の表記を入れ，迷う文節にする．chosen があればそれを選ぶ．
+    /// 同じ位置と長さの文節が無ければ(区切りが変わったとき)何もしない
+    func addingAlternatives(_ lattice: SegmentLattice, start: Int, length: Int, texts: [String], chosen: String?, reading: String) -> SegmentLattice {
+        guard let index = lattice.segments.firstIndex(where: { $0.readingStart == start && $0.readingLength == length }) else { return lattice }
+        var segment = filled(lattice.segments[index], reading: reading)
+        guard let first = segment.candidates.first else { return lattice }
+        // エンジンの候補に同じ表記があれば，それを動かす(確定したときに学習に渡せるように)
+        let added = texts.filter { $0 != first.text }.map { text in
+            segment.candidates.first { $0.text == text } ?? Candidate(text: text, readingCount: length, origin: .sentencePart)
+        }
+        segment.candidates = [first] + added + segment.candidates.dropFirst().filter { candidate in !added.contains { $0.text == candidate.text } }
+        segment.pinnedAlternatives = max(segment.pinnedAlternatives, added.count)
+        segment.isConfident = false
+        segment.confidenceGap = min(segment.confidenceGap, 0)
+        if let chosen, let position = segment.candidates.firstIndex(where: { $0.text == chosen }) {
+            segment.choice = .candidate(position)
+            segment.isDecided = true
+        }
+        var result = lattice
+        result.segments[index] = segment
+        return result
     }
 
     /// かなが日本語として読めるか(変換のもっともらしさ)．英語か日本語かを見分けるときと同じ下限を使う(WordLanguageJudge)
