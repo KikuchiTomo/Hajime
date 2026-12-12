@@ -1128,6 +1128,29 @@ public final class InputSession {
         return fusionWarmingSteps + latticePreviewSteps
     }
 
+    /// 別のモデルとの合議を待っているか．打ち間違いの訂正を前もって求めるのは，合議を終えてから始める
+    /// (コアの少ない PC で推論どうしが取り合い，見えている文が決まるのが遅れるため)
+    public var awaitsFusion: Bool {
+        guard let fusing = activeFusing, fusing.canFuse, phase == .composing, !composition.isEmpty else { return false }
+        return !fusing.hasFusion(for: composition.conversionReading)
+    }
+
+    /// 別のモデルとの合議を，推論を待たずに 1 歩進める．打鍵が止まったあいだに，finished になるまで呼ぶ
+    /// (先に prepareWarming で読み全体の変換を求めておく)．求め終えたあとに latticeWarmingSteps を取り出す．
+    /// 次のキーが来たら呼ばない
+    public func continueFusion() -> FusionProgress {
+        guard awaitsFusion, let fusing = activeFusing else { return .finished }
+        let progress = fusing.continueFusion(for: composition.conversionReading)
+        if progress == .finished { fusionDidFinish(fusing) }
+        return progress
+    }
+
+    /// 求め終えると第 1 候補が替わることがある．打鍵が止まったときの表示を出しているなら，替わった文で出し直してもらう
+    /// (見えている文と，Space の第 1 候補・Enter で確定する文を同じにする)
+    private func fusionDidFinish(_ fusing: any CandidateFusing) {
+        if fusing.hasFusion(for: composition.conversionReading), isSettled { conversionArrivalHandler?() }
+    }
+
     /// 別のモデルとの合議を，打鍵の合間に 1 歩(推論 1 回など)ずつ進める手順．Space で第 1 候補を決めるのに使うので，分岐図の先読みより先に行う
     private var fusionWarmingSteps: [@MainActor () -> Void] {
         guard let fusing = activeFusing else { return [] }
@@ -1136,9 +1159,7 @@ public final class InputSession {
         let count = reading.count * 2 + DefaultSettings.fusionExtraSteps
         return Array(repeating: { [self] in
             guard unchanged(), !fusing.hasFusion(for: reading) else { return }
-            // 求め終えると第 1 候補が替わることがある．打鍵が止まったときの表示を出しているなら，替わった文で出し直してもらう
-            // (見えている文と，Space の第 1 候補・Enter で確定する文を同じにする)
-            if fusing.advanceFusion(for: reading), fusing.hasFusion(for: reading), isSettled { conversionArrivalHandler?() }
+            if fusing.advanceFusion(for: reading) { fusionDidFinish(fusing) }
         }, count: count)
     }
 

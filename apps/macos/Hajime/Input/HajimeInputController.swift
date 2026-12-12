@@ -242,13 +242,12 @@ final class HajimeInputController: IMKInputController {
                 // 分岐図の候補も 1 文節ずつ前もって求める(文節ごとに次のキーに譲る)
                 await self.warmLattice()
             }
-            // 打鍵が少し止まったら，見直すときに求める訂正を前もって求め始める
-            if let self, let service = self.root.typoService {
-                try? await Task.sleep(until: start + .seconds(DefaultSettings.correctionPrefetchDelay), clock: .continuous)
+            // 打鍵が少し止まったら，別のモデルとの合議を求め始める．終えたら，見直すときに求める訂正も前もって求め始める
+            if let self {
+                try? await Task.sleep(until: start + .seconds(DefaultSettings.fusionStartDelay), clock: .continuous)
                 guard !Task.isCancelled else { return }
-                if let request = self.session.prefetchRequest {
-                    self.prefetchTask = Task { await service.prefetch(forKeys: request.keys, leftContext: request.leftContext) }
-                }
+                if await self.fuse(until: start + .seconds(settleDelay)) { self.startPrefetch() }
+                guard !Task.isCancelled else { return }
             }
             if settles {
                 try? await Task.sleep(until: start + .seconds(settleDelay), clock: .continuous)
@@ -371,11 +370,37 @@ final class HajimeInputController: IMKInputController {
         prefetchTask = nil
     }
 
-    /// 分岐図の候補を 1 文節ずつ前もって求める．文節ごとにほかの処理(次のキー)に譲り，取り消されたらやめる
+    /// 別のモデルとの合議を，推論を待たずに進める(待つあいだメインスレッドは空いている)．
+    /// 取り消されるか until を過ぎたら途中でやめて false を返す(続きは次に呼んだときに進める)
+    @MainActor
+    private func fuse(until: ContinuousClock.Instant? = nil) async -> Bool {
+        while !session.prepareWarming() || session.awaitsFusion {
+            if let until, ContinuousClock.now >= until { return false }
+            // 読み全体の変換が裏で求め終わってから始める
+            let progress = session.prepareWarming() ? InputSignposts.signposter.withIntervalSignpost("fusion") { session.continueFusion() } : .waiting
+            if progress == .finished { break }
+            if progress == .waiting {
+                try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            } else {
+                await Task.yield()
+            }
+            if Task.isCancelled { return false }
+        }
+        return true
+    }
+
+    /// 見直すときに求める訂正を前もって求め始める(打鍵ごとに 1 回)
+    @MainActor
+    private func startPrefetch() {
+        guard prefetchTask == nil, let service = root.typoService, let request = session.prefetchRequest else { return }
+        prefetchTask = Task { await service.prefetch(forKeys: request.keys, leftContext: request.leftContext) }
+    }
+
+    /// 合議を終えてから，分岐図の候補を 1 文節ずつ前もって求める．文節ごとにほかの処理(次のキー)に譲り，取り消されたらやめる
     @MainActor
     private func warmLattice() async {
-        // 先読みに使う読み全体の変換も，裏で求め終えてから始める
-        guard await waitUntilPrepared({ self.session.prepareWarming() }) else { return }
+        guard await fuse() else { return }
+        startPrefetch()
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }

@@ -17,6 +17,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private let gate: ConverterGate
     /// 打鍵を待たせずに変換を求めるスレッド(AzooKeyConverterSession の裏の変換)．1 本ずつ流す
     nonisolated let conversionQueue = DispatchQueue(label: "men.haji.inputmethod.conversion", qos: .userInitiated)
+    /// 合議の推論をするスレッド(FusionInference)
+    nonisolated let fusionQueue = DispatchQueue(label: "men.haji.inputmethod.fusion", qos: .userInitiated)
     /// 読みのもっともらしさだけを求める変換器(Zenzai も学習も使わない軽い変換)．文の変換とは別に持ち，
     /// 文の変換(Zenzai)が動いているあいだも待たずに求められるようにする．辞書を別に読むぶん，メモリは増える
     private let lightGate: ConverterGate
@@ -1224,11 +1226,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var reading: String
         var current: HajimeDomain.Candidate
         var stage: Stage
+        /// 合議の番号と，別のモデルの変換を進めた歩の数(FusionInference.Key)
+        var id: Int
+        var generationSteps = 0
         /// 始めたときに読み込んでいた jinen(AzooKeyConverterEngine.jinenGeneration)．替わったら始め直す
         var generation: Int
     }
 
     private var fusionJob: FusionJob?
+    private var nextFusionJob = 0
+    /// 裏で動いている合議の推論
+    private var fusionInference: FusionInference?
+    /// 合議の推論が終わるまで待つか(continueFusion だけが待たない)
+    private var waitsForInference = true
     /// 求めている合議の結果で，第 1 候補を替えないか(prepareFusion の keepingFirst)
     private var keepsFusionFirst = false
 
@@ -1247,6 +1257,37 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return advanceRecordingCost(reading, jinen: jinen)
     }
 
+    var canFuse: Bool { engine.usesZenzai && engine.resolvedJinenVariant != nil }
+
+    func continueFusion(for reading: String) -> FusionProgress {
+        // 評価の道具で結果を待つときも，アプリと同じに裏で求める(結果は変わらない)
+        waitsForInference = false
+        defer { waitsForInference = true }
+        guard let jinen = engine.jinen, !advanceFusion(for: reading, using: jinen) else { return .finished }
+        return fusionInference == nil ? .advanced : .waiting
+    }
+
+    /// 推論 1 回を裏で動かす．終わっていれば結果を返し，まだなら nil．待つとき(waitsForInference)は終わるまで待つ
+    private func infer(_ kind: FusionInference.Key.Kind, _ work: @escaping @Sendable () -> FusionInference.Output) -> FusionInference.Output? {
+        guard let job = runningFusionJob else { return nil }
+        let key = FusionInference.Key(job: job, kind: kind)
+        let inference: FusionInference
+        if let running = fusionInference, running.key == key {
+            inference = running
+        } else {
+            inference = FusionInference(key: key)
+            fusionInference = inference
+            engine.fusionQueue.async { inference.finish(work()) }
+        }
+        if waitsForInference { inference.wait() }
+        guard let output = inference.output else { return nil }
+        fusionInference = nil
+        return output
+    }
+
+    /// 進めている合議の番号(advanceFusion の中だけ)
+    private var runningFusionJob: Int?
+
     private func advanceRecordingCost(_ reading: String, jinen: ExperimentalJinen) -> Bool {
         guard !reading.isEmpty, fusionCache[reading] == nil else { return true }
         let started = ContinuousClock.now
@@ -1261,9 +1302,17 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return fusionJob == nil
         }
         let left = leftContext ?? ""
+        runningFusionJob = job.id
+        defer { runningFusionJob = nil }
         switch job.stage {
-        case .generating(var progress):
-            jinen.advance(&progress)
+        case .generating(let before):
+            let model = FusionModel(jinen: jinen)
+            guard case .progress(let progress)? = infer(.generating(step: job.generationSteps), {
+                var progress = before
+                model.jinen.advance(&progress)
+                return .progress(progress)
+            }) else { return false }
+            job.generationSteps += 1
             switch progress.state {
             case .running:
                 job.stage = .generating(progress)
@@ -1289,20 +1338,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         case .scoringMain(let challenger):
             let texts = [job.current.text, challenger.text]
             // 比べる 2 つの表記は必ず採点する．打鍵の合間の採点の上限(時間で増減する)ではなく，合議の上限を使う
-            let options = engine.options(leftContext: left.isEmpty ? nil : left)
-            let main = engine.withSession(scoringSessionID) { converter in
-                converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options,
-                                                      maximumTreeTokens: DefaultSettings.fusionScoringTokenLimit, maximumCandidates: texts.count)
-            }?.scores.map { $0.map(Double.init) } ?? [nil, nil]
+            guard let main = zenzaiLogProbabilities(of: texts, reading: reading, leftContext: left) else { return false }
             job.stage = .scoringOther(challenger, main: main)
         case .scoringOther(let challenger, let main):
             let texts = [job.current.text, challenger.text]
-            let other = jinen.score(texts, reading: reading, leftContext: left, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
+            guard let other = jinenLogProbabilities(of: texts, jinen: jinen, reading: reading, leftContext: left) else { return false }
             var first = false
             var margin: Double?
             if let currentByMain = main[0], let challengerByMain = main[1], let currentByOther = other[0], let challengerByOther = other[1] {
                 let scores = FirstCandidateArbitration.Scores(currentByMain: currentByMain, challengerByMain: challengerByMain,
-                                                              currentByOther: Double(currentByOther), challengerByOther: Double(challengerByOther))
+                                                              currentByOther: currentByOther, challengerByOther: challengerByOther)
                 first = !keepsFusionFirst
                     && FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
                 margin = FirstCandidateArbitration.margin(scores, weight: DefaultSettings.fusionOtherModelWeight)
@@ -1343,7 +1388,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         // 言語モデルの表に渡す前の文字は，文の変換の再ランキング(AzooKeyConverterEngine.options)と同じにする
         // 使うモデルの数は重みの数で決まる(CombinedSelectionJob)．モデルを替えたり減らしたりするときは，この並びと重みを替える
         return CombinedSelectionJob.Sources(reading: reading, leftContext: left, searchCandidates: { [self] in searchSentences(for: reading) },
-                                            models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(jinen: jinen)],
+                                            models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
                                             table: table, tableContext: left + committedText)
     }
 
@@ -1367,17 +1412,33 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// メインのモデル(Zenzai)の対数確率を，検証木で 1 回の推論にまとめて求める(ZenzaiSentenceScorer の中身)．
-    /// 採点の時間は検証木の採点(scores)と同じに覚える
-    func zenzaiLogProbabilities(of texts: [String], reading: String, leftContext left: String) -> [Double?] {
+    /// 裏で求めている途中なら nil
+    func zenzaiLogProbabilities(of texts: [String], reading: String, leftContext left: String) -> [Double?]? {
         let options = engine.options(leftContext: left.isEmpty ? nil : left)
-        let started = ContinuousClock.now
-        let result = engine.withSession(scoringSessionID) { converter in
-            converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options, maximumTreeTokens: DefaultSettings.fusionScoringTokenLimit,
-                                                  maximumCandidates: texts.count)
+        let gate = engine.converterGate
+        let session = scoringSessionID
+        let output = infer(.scoringMain(texts)) {
+            let result = gate.use { converter in
+                try? converter.withSession(session) {
+                    converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options,
+                                                          maximumTreeTokens: DefaultSettings.fusionScoringTokenLimit, maximumCandidates: texts.count)
+                }
+            }
+            return .scores(result?.scores.map { $0.map(Double.init) } ?? texts.map { _ in nil })
         }
-        guard let result else { return texts.map { _ in nil } }
-        engine.recordScoringCallCost(ContinuousClock.now - started)
-        return result.scores.map { $0.map(Double.init) }
+        guard case .scores(let scores)? = output else { return nil }
+        return scores
+    }
+
+    /// 別のモデル(jinen)の対数確率(JinenSentenceScorer の中身)．裏で求めている途中なら nil
+    func jinenLogProbabilities(of texts: [String], jinen: ExperimentalJinen, reading: String, leftContext left: String) -> [Double?]? {
+        let model = FusionModel(jinen: jinen)
+        let output = infer(.scoringOther(texts)) {
+            .scores(model.jinen.score(texts, reading: reading, leftContext: left, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
+                .map { $0.map(Double.init) })
+        }
+        guard case .scores(let scores)? = output else { return nil }
+        return scores
     }
 
     /// 合議を始める．今の第 1 候補(Space と同じ問い)を求め，jinen のプロンプトを作る．始められなければ結果なしで終える
@@ -1386,12 +1447,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         typing = false
         defer { typing = wasTyping }
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
+              // 2 つのモデルの文は多くが同じか一部だけ違うので，今の第 1 候補を出力の見込みに渡し，まとめて確かめる(出力は変わらない)
               let progress = jinen.beginConversion(reading: reading, leftContext: leftContext ?? "",
-                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength) else {
+                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, draft: current.text) else {
             _ = finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             return nil
         }
-        return FusionJob(reading: reading, current: current, stage: .generating(progress), generation: engine.jinenGeneration)
+        nextFusionJob += 1
+        return FusionJob(reading: reading, current: current, stage: .generating(progress), id: nextFusionJob, generation: engine.jinenGeneration)
     }
 
     private func finishFusion(_ reading: String, _ fusion: Fusion) -> Bool {

@@ -1,0 +1,53 @@
+import Foundation
+import KanaKanjiConverterModule
+
+/// 合議の推論 1 回を裏のスレッドで動かし，結果を受け取る入れ物．
+/// 推論は 1 回で数十ミリ秒かかることがあり，メインスレッドで動かすと次のキーを待たせる
+final class FusionInference: @unchecked Sendable {
+    /// どの合議の，どの推論か．同じものを頼み直したときに，動いている推論の結果を受け取るのに使う
+    struct Key: Equatable {
+        enum Kind: Equatable {
+            /// 別のモデルの変換を進める(何歩目か)
+            case generating(step: Int)
+            /// メインのモデル・別のモデルの採点
+            case scoringMain([String])
+            case scoringOther([String])
+        }
+
+        /// 合議の番号(読みや左の文脈が替わると別の番号になる)
+        var job: Int
+        var kind: Kind
+    }
+
+    enum Output {
+        case progress(ExperimentalJinen.ConversionProgress)
+        case scores([Double?])
+    }
+
+    let key: Key
+    private let lock = NSLock()
+    private let done = DispatchSemaphore(value: 0)
+    private var stored: Output?
+
+    init(key: Key) {
+        self.key = key
+    }
+
+    var output: Output? { lock.withLock { stored } }
+
+    func finish(_ output: Output) {
+        lock.withLock { stored = output }
+        done.signal()
+    }
+
+    /// 終わるまで待つ
+    func wait() {
+        guard output == nil else { return }
+        done.wait()
+    }
+}
+
+/// jinen を裏のスレッドに渡すための入れ物．推論は合議のスレッド(AzooKeyConverterEngine.fusionQueue)だけで行う
+struct FusionModel: @unchecked Sendable {
+    let jinen: ExperimentalJinen
+}

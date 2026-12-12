@@ -102,8 +102,9 @@ public struct CombinedSelectionJob {
             }
             // まとめて採点できないモデルには，1 歩を短くするため 1 つずつ渡す
             let chosen = models[model].scoresTogether ? Array(waiting) : [first]
-            let scores = models[model].logProbabilities(of: chosen.map { items[$0].candidate.text }, reading: sources.reading,
-                                                        leftContext: sources.leftContext)
+            // まだ推論が終わっていなければ，同じ所をもう一度呼んでもらう
+            guard let scores = models[model].logProbabilities(of: chosen.map { items[$0].candidate.text }, reading: sources.reading,
+                                                              leftContext: sources.leftContext) else { return nil }
             for (index, score) in zip(chosen, scores) { items[index].entry.models[model] = score }
             stage = models[model].scoresTogether ? .scoring(model: model + 1, from: 0) : .scoring(model: model, from: first + 1)
         }

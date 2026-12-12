@@ -141,6 +141,10 @@ public protocol CandidateScoring: AnyObject {
 /// 別のモデルの推論は打鍵の合間か Space で行い，打鍵のあいだは行わない
 @MainActor
 public protocol CandidateFusing: AnyObject {
+    /// 合議に使うモデルがあるか．無ければ何も求めない
+    var canFuse: Bool { get }
+    /// advanceFusion を，推論を待たずに進める．推論は裏で行い，終わっていなければ waiting を返す(次のキーを待たせないため)
+    func continueFusion(for reading: String) -> FusionProgress
     /// 読みを別のモデルでも変換し，合わせる結果を求めておく．すでに求めていれば何もしない．
     /// これを呼んだあとの candidates(for:) に結果が重なる
     /// - Parameter keepingFirst: 求めた結果で第 1 候補を替えない(2 番目から後ろにだけ重ねる)．
@@ -159,7 +163,21 @@ public protocol CandidateFusing: AnyObject {
     var prefersPrecomputedFusion: Bool { get }
 }
 
+/// 打鍵の合間に進める合議の 1 歩の結果(continueFusion)
+public enum FusionProgress: Sendable, Equatable {
+    /// 裏で推論している．少し待って呼び直す
+    case waiting
+    /// まだ続きがある．次のキーに譲ってから呼び直す
+    case advanced
+    /// 求め終えた(求めるものが無いときも)
+    case finished
+}
+
 extension CandidateFusing {
+    public var canFuse: Bool { true }
+
+    public func continueFusion(for reading: String) -> FusionProgress { advanceFusion(for: reading) ? .finished : .advanced }
+
     /// 求めた結果で第 1 候補を替えてよいとき
     public func prepareFusion(for reading: String) {
         prepareFusion(for: reading, keepingFirst: false)
@@ -177,7 +195,8 @@ public protocol SentenceScoring: AnyObject {
 
     /// 表記ごとの log P(表記, 出力の終わり | 読み, 左の文脈)．前の表記ほど優先して採点する．
     /// 採点できなかった表記(上限に入らなかった，モデルを使えないなど)は nil
-    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]
+    /// 推論を裏で始めただけで，まだ終わっていなければ nil を返す．同じ引数で呼び直すと，終わっていれば結果を返す
+    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]?
 }
 
 /// エンジンに渡す，取り込んだ辞書の語．costOffset は語の点数に足す値(優先度)

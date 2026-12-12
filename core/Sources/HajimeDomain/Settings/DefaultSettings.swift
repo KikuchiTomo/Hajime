@@ -435,6 +435,8 @@ public enum DefaultSettings {
     public static let fusionMargin = 2.0
     /// 合議で 2 つの表記をメインのモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
     public static let fusionScoringTokenLimit = 256
+    /// 打鍵が止まってから，別のモデルとの合議を求め始めるまでの時間(秒)．打ち続けているあいだは求めない
+    public static let fusionStartDelay = 0.15
     /// 打鍵の合間に合議を進める手順の数のうち，jinen のトークンの数(読みの長さの 2 倍)のほかに要る分(プロンプト・読みにそろえる・採点と余り)．
     /// 点数を足して選ぶとき(CombinedSelection)は，候補を集める 1 歩と，比べる候補の数だけの採点の歩が入る
     public static let fusionExtraSteps = 20

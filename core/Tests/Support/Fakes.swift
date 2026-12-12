@@ -422,7 +422,7 @@ public final class FakeSentenceScorer: SentenceScoring {
         self.scoresTogether = scoresTogether
     }
 
-    public func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?] {
+    public func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]? {
         requests.append((texts, reading, leftContext))
         onRequest?(texts)
         return texts.map { table[$0] }

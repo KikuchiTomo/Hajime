@@ -132,8 +132,27 @@ final class TypingLatencyProbe {
         return true
     }
 
+    /// 合議を，推論を待たずに進める(HajimeInputController.fuse と同じ)．until を過ぎたら途中でやめて false を返す(続きは次に呼んだときに進める)
+    private func fuse(until: ContinuousClock.Instant? = nil) async -> Bool {
+        while !session.prepareWarming() || session.awaitsFusion {
+            if let until, ContinuousClock.now >= until { return false }
+            let progress = session.prepareWarming() ? measure("合議") { session.continueFusion() } : .waiting
+            if progress == .finished { break }
+            if progress == .waiting { try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval)) } else { await Task.yield() }
+            if Task.isCancelled { return false }
+        }
+        return true
+    }
+
+    /// 打ち間違いの訂正を前もって求め始める(合議を終えてから)
+    private func startPrefetch() {
+        guard prefetchTask == nil, let service, let request = session.prefetchRequest else { return }
+        prefetchTask = Task { await service.prefetch(forKeys: request.keys, leftContext: request.leftContext) }
+    }
+
     private func warmLattice() async {
-        guard await waitUntil({ session.prepareWarming() }) else { return }
+        guard await fuse() else { return }
+        startPrefetch()
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }
@@ -158,12 +177,11 @@ final class TypingLatencyProbe {
                 self.measure("追いかける変換") { self.session.performDeferredConversion() }
                 await self.warmLattice()
             }
-            if let self, let service = self.service {
-                try? await Task.sleep(until: start + .seconds(DefaultSettings.correctionPrefetchDelay), clock: .continuous)
+            if let self {
+                try? await Task.sleep(until: start + .seconds(DefaultSettings.fusionStartDelay), clock: .continuous)
                 guard !Task.isCancelled else { return }
-                if let request = self.session.prefetchRequest {
-                    self.prefetchTask = Task { await service.prefetch(forKeys: request.keys, leftContext: request.leftContext) }
-                }
+                if await self.fuse(until: start + .seconds(settleDelay)) { self.startPrefetch() }
+                guard !Task.isCancelled else { return }
             }
             if settles {
                 try? await Task.sleep(until: start + .seconds(settleDelay), clock: .continuous)
