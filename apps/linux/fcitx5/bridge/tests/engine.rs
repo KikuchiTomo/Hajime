@@ -1,7 +1,7 @@
 //! 本物のエンジン(hajime-engine-host)と確かめる．エンジンを動かし，同じ XDG_RUNTIME_DIR を渡して
 //! `cargo test -- --ignored` で動かす(CI ではエンジンを動かさないので飛ばす)
 
-use hajime_fcitx5_bridge::{Bridge, Display};
+use hajime_fcitx5_bridge::{Bridge, Display, KeyPress};
 use ipc::{FieldContext, Key, Modifiers};
 use std::time::{Duration, Instant};
 
@@ -39,14 +39,21 @@ fn キーを打つと入力中の文字が返り_変換すると候補の一覧�
             },
             PLAIN,
             false,
-            None,
+            KeyPress::default(),
             context()
         ));
     }
     assert!(bridge
         .preedit()
         .is_some_and(|preedit| !preedit.text().is_empty()));
-    assert!(bridge.key(display, Key::Space, PLAIN, false, None, context()));
+    assert!(bridge.key(
+        display,
+        Key::Space,
+        PLAIN,
+        false,
+        KeyPress::default(),
+        context()
+    ));
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut candidates = Vec::new();
     while candidates.is_empty() && Instant::now() < deadline {
@@ -54,6 +61,13 @@ fn キーを打つと入力中の文字が返り_変換すると候補の一覧�
         candidates = bridge.load_panel_now();
     }
     assert!(!candidates.is_empty());
-    assert!(bridge.key(display, Key::Enter, PLAIN, false, None, context()));
+    assert!(bridge.key(
+        display,
+        Key::Enter,
+        PLAIN,
+        false,
+        KeyPress::default(),
+        context()
+    ));
     assert_eq!(bridge.commit_text(), "今日はいい天気です");
 }
