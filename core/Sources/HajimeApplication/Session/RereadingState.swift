@@ -14,7 +14,7 @@ struct RereadingState: Equatable {
         /// 今の表記のほかの表記の位置．チップに並べる順(別の表記が先，元の表記が後)
         var entries: [Int] { Array(texts.indices.dropFirst()) + (choice == 0 ? [] : [0]) }
         /// 違う所だけを示すために落とす，どの表記にも共通の先頭と末尾のかなの数．漢字の途中では切らない(機械 と 機会 は 械 と 会 にしない)．
-        /// 残りが 1 字だけになるときは末尾を落とさない(聞いて と 効いて は 聞 と 効 にしない)
+        /// 残りが 1 字だけか，かなだけになるときは末尾を落とさない(聞いて と 効いて は 聞 と 効 に，おいしく と 美味しく は おい と 美味 にしない)
         var commonEnds: (prefix: Int, suffix: Int) {
             let all = texts.map(Array.init)
             guard let first = all.first, let shortest = all.map(\.count).min() else { return (0, 0) }
@@ -25,7 +25,8 @@ struct RereadingState: Equatable {
                   all.allSatisfy({ $0[$0.count - 1 - suffix] == first[first.count - 1 - suffix] }) { suffix += 1 }
             let remaining = all.map { $0.count - prefix - suffix }
             if remaining.contains(0) { return (0, 0) }
-            return remaining.contains(1) ? (prefix, 0) : (prefix, suffix)
+            let isPartial = remaining.contains(1) || all.contains { $0[prefix..<($0.count - suffix)].allSatisfy(NotationEquivalence.isKana) }
+            return isPartial ? (prefix, 0) : (prefix, suffix)
         }
 
         /// 表記のうち，ほかの表記と違う所

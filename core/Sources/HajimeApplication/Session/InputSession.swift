@@ -907,7 +907,7 @@ public final class InputSession {
         case .scoring(let clauses, var marks, let next, let scored):
             // 採点が遅い環境では求めない(古典的な変換だけが出した候補は示さなくなる)
             let canScore = scored < DefaultSettings.rereadingScoringLimit && rerankingScorer?.prefersPrecomputedScores == false
-            if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains { $0.readers.contains(.classic) } }) {
+            if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains(where: \.needsScore) }) {
                 marks[target] = judge.scored([marks[target]], clauses: clauses, reading: reading, limit: 1)[0]
                 rereading.run(reading, stage: .scoring(clauses: clauses, marks: marks, next: target + 1, scored: scored + 1))
                 return .advanced

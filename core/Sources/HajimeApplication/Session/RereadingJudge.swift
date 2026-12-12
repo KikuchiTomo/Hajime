@@ -51,7 +51,7 @@ public struct RereadingJudge {
         var remaining = limit
         for position in result.indices where remaining > 0 {
             let mark = result[position]
-            guard clauses.indices.contains(mark.clauseIndex), mark.alternatives.contains(where: { $0.scoreGap == nil && $0.readers.contains(.classic) }) else { continue }
+            guard clauses.indices.contains(mark.clauseIndex), mark.alternatives.contains(where: { $0.needsScore }) else { continue }
             remaining -= 1
             let slice = String(reading.dropFirst(mark.clause.start).prefix(mark.clause.count))
             let before = clauses.prefix(mark.clauseIndex).map(\.text).joined()
