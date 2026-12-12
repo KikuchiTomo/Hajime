@@ -3,6 +3,23 @@
 //! 画面に出す文言．macOS の設定の画面(apps/macos/Hajime/UI/UIStrings.swift)と同じ文言を，同じまとまりの名前で置く．
 //! Windows で言い方が違うもの(キーの名前，Mac と PC など)だけを変える
 
+/// UIStrings.Learned(学習した内容のページ)
+pub mod learned {
+    pub const PAGE: &str = "学習した内容";
+    pub const READING: &str = "読み";
+    pub const TEXT: &str = "語句";
+    pub const EMPTY: &str = "学習した内容はありません";
+    pub const NOTE: &str = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。削除すると、同じ表記の語句の学習がすべて消えます。";
+
+    pub fn correction(rejected: &str, text: &str) -> String {
+        format!("{rejected} → {text}")
+    }
+
+    pub fn count(count: u32) -> String {
+        format!("{count} 回")
+    }
+}
+
 /// UIStrings.Settings
 pub mod settings {
     pub const WINDOW_TITLE: &str = "Hajime IME の設定";
