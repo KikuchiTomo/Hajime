@@ -171,6 +171,10 @@ struct CorrectionIndexTests {
         #expect(Self.convert("さいとう:サイトウ さん:産 が", with: ledger) == "サイトウ産が")
         var minna = CorrectionLedger()
         Self.correct(&minna, "みな:美菜/人 は いく:行く", "みな:美奈/人 は いく:行く")
+        var ten = CorrectionLedger()
+        Self.correct(&ten, "たかし:天 さん に あう:会う", "たかし:孝/人 さん に あう:会う")
+        #expect(Self.convert("きのう:昨日 たかし:天 さん から", with: ten) == "昨日孝さんから")
+        #expect(Self.convert("たかし:天 を みる:見る", with: ten) == "天を見る")
         for text in ["皆", "みな"] { #expect(Self.convert("みな:\(text) さん が", with: minna) == "\(text)さんが") }
         var row = ledger.records[0]
         row.revertedCount = 1
