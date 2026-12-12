@@ -408,6 +408,31 @@ struct KanaInputTests {
         #expect(KanaLayout.kana(forKey: key, shift: shift) == kana)
     }
 
+    @Test("US 配列では「`」のキーが「ろ」，Shift+「-」が「ー」になる．JIS 配列の Shift+「-」は「ほ」のまま", arguments: [
+        (Character("`"), "`", false, "ろ"), ("~", "`", true, "ろ"), ("_", "-", true, "ー"), ("-", "-", false, "ほ"),
+        ("=", "-", true, "ほ"), ("\\", "_", false, "ろ"), ("_", "_", true, "ろ"),
+    ])
+    func usLayout(character: Character, label: String, shift: Bool, kana: String) {
+        let event = KeyEvent(.character(character), modifiers: shift ? .shift : [], keyLabel: label)
+        #expect(KanaLayout.text(for: event, settings: Settings()) == kana)
+    }
+
+    @Test("US 配列のキーボードだけで，JIS かな配列のすべてのかなを打てる")
+    func usLayoutCoversAllKana() {
+        // US 配列のキー．(Shift なし・Shift ありの文字，同じ位置の JIS の刻印)．右の 2 つの括弧は JIS では「@」「[」，「\\」は「]」の位置
+        let keys: [(String, String)] = [
+            ("1!", "1"), ("2@", "2"), ("3#", "3"), ("4$", "4"), ("5%", "5"), ("6^", "6"), ("7&", "7"), ("8*", "8"), ("9(", "9"), ("0)", "0"),
+            ("-_", "-"), ("=+", "^"), ("[{", "@"), ("]}", "["), ("\\|", "]"), (";:", ";"), ("'\"", ":"), (",<", ","), (".>", "."), ("/?", "/"), ("`~", "`"),
+        ] + "abcdefghijklmnopqrstuvwxyz".map { (String($0) + $0.uppercased(), String($0)) }
+        let typed = Set(keys.flatMap { characters, label in
+            characters.enumerated().compactMap { index, character in
+                KanaLayout.text(for: KeyEvent(.character(character), modifiers: index == 1 ? .shift : [], keyLabel: label), settings: Settings())
+            }
+        })
+        let wanted = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんぁぃぅぇぉゃゅょっー゛゜、。・「」"
+        for kana in wanted { #expect(typed.contains(String(kana)), "\(kana)") }
+    }
+
     @Test("濁点と半濁点は前のかなと合わせる")
     func voicedMarks() {
         var composition = Composition()

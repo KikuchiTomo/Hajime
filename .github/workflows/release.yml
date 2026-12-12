@@ -97,7 +97,7 @@ jobs:
         run: tools/release/publish.sh "$TAG" "$VERSION" dist
 
   upload-cloudflare:
-    # 同じ配布物を Cloudflare R2 に置き，https://haji.men/download/ から配る(tools/release/upload_downloads.sh)．
+    # 同じ配布物を Cloudflare R2 に置き，https://haji.men/download/ から配布する(tools/release/upload_downloads.sh)．
     # 秘密の値は environment「cloudflare」にだけ置き，この仕事にだけ渡す
     #   secrets.R2_ACCESS_KEY_ID        hajime-downloads だけを読み書きできる R2 のアクセスキー
     #   secrets.R2_SECRET_ACCESS_KEY    そのシークレット

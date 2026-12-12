@@ -202,7 +202,7 @@ fn bench_startup() {
         .measure(&theme, tokens::size::candidate::FONT_SIZE)
         .unwrap();
     println!(
-        "起動から描けるまで (ms): {:.1}({} 窓)",
+        "起動から描けるまで (ms): {:.1}({} ウィンドウ)",
         start.elapsed().as_secs_f64() * 1000.0,
         windows.len()
     );

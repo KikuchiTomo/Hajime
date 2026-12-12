@@ -85,7 +85,7 @@ struct SettingsFileRequestTests {
     }
 
     private func greeted() -> EngineService.ConnectionID {
-        let id = service.connect()
+        let id = service.connect(isSettingsApp: true)
         _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
         return id
     }
@@ -165,6 +165,21 @@ struct SettingsFileRequestTests {
     func requiresGreeting() async {
         let id = service.connect()
         #expect(await answer(.exportSettings(path: "/d/s.json"), from: id) == .error(code: .unsupportedVersion))
+        #expect(files.calls.isEmpty)
+    }
+
+    @Test("入力先のアプリや候補ウィンドウからの接続では，渡されたパスのファイルを読み書きせず，同期も変えない", arguments: [false, true])
+    func onlyForSettingsApp(isCandidateWindow: Bool) async {
+        let id = service.connect(isCandidateWindow: isCandidateWindow)
+        _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
+        for body in [WireRequestBody.exportSettings(path: "/d/s.json"), .importSettings(path: "/d/s.json"), .importDictionary(path: "/d/a.txt", replacing: nil),
+                     .exportUserDictionary(path: "/d/u.tsv"), .previewImport(kind: .userDictionary, path: "/d/u.tsv"), .readSync, .setSyncFolder(path: "/d"), .syncNow] {
+            guard case .now(let response) = service.reply(to: WireRequest(id: 7, body: body), from: id) else {
+                Issue.record("設定の画面でない接続に，ファイルの仕事を始めている")
+                continue
+            }
+            #expect(response.body == .error(code: .malformed))
+        }
         #expect(files.calls.isEmpty)
     }
 

@@ -2,6 +2,7 @@
   "defaults": {
     "alphabetWidth": "halfwidth",
     "alphanumericHyphen": true,
+    "alphanumericSpacing": "off",
     "alwaysShowsBranchHints": false,
     "association": true,
     "associationDictionaries": [
@@ -14,6 +15,7 @@
       }
     ],
     "associationLimit": 60,
+    "autoClosingBrackets": false,
     "autoDirectModeInGames": true,
     "brackets": "corner",
     "branchCandidatesPerPage": 5,
@@ -959,6 +961,50 @@
       }
     ],
     "symbols": {
+      "key": [
+        [
+          "!",
+          "！",
+          true,
+          "standard"
+        ],
+        [
+          "?",
+          "？",
+          true,
+          "standard"
+        ],
+        [
+          "(",
+          "（",
+          true,
+          "standard"
+        ],
+        [
+          ")",
+          "）",
+          true,
+          "standard"
+        ],
+        [
+          "*",
+          "＊",
+          false,
+          "changed"
+        ],
+        [
+          "#",
+          "＃",
+          false,
+          "changed"
+        ],
+        [
+          "~",
+          "～",
+          true,
+          "changed"
+        ]
+      ],
       "sequence": [
         [
           "->",

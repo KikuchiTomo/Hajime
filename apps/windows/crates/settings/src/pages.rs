@@ -148,6 +148,8 @@ impl Page {
                 choice::INPUT_STYLE,
                 choice::KEYBOARD_LAYOUT,
                 settings::PUNCTUATION,
+                settings::AUTO_CLOSING_BRACKETS,
+                settings::ALPHANUMERIC_SPACING,
                 features::KEYPAD_DIRECT,
                 settings::NUMBER_SEPARATORS,
                 settings::ALPHANUMERIC_HYPHEN,
@@ -204,7 +206,11 @@ impl Page {
                 extras::OTHER_ENGLISH_WORD_POSITION,
                 extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
             ],
-            Page::Symbols => vec![features::SEQUENCES, features::READINGS],
+            Page::Symbols => vec![
+                features::SYMBOL_KEYS,
+                features::SEQUENCES,
+                features::READINGS,
+            ],
             Page::Palette => vec![
                 palette::ENABLED,
                 palette::EMOJI_KEY,
@@ -685,6 +691,7 @@ fn list_files(control: &Control) -> Option<ListFiles> {
             import: FileTask::ImportUserDictionary,
             export: FileTask::ExportUserDictionary,
         },
+        Control::Symbols(SymbolKind::Key, _) => ListFiles::rule_list(RuleList::SymbolKeys),
         Control::Symbols(SymbolKind::Sequence, _) => {
             ListFiles::rule_list(RuleList::SymbolSequences)
         }
@@ -1479,9 +1486,15 @@ fn input() -> Vec<Section> {
             vec![
                 Row::choice(settings::PUNCTUATION, "punctuation", options::PUNCTUATION),
                 Row::choice(settings::BRACKETS, "brackets", options::BRACKETS),
+                Row::toggle(settings::AUTO_CLOSING_BRACKETS, "autoClosingBrackets"),
                 Row::choice(settings::SLASH, "slash", options::SLASH),
                 Row::choice(choice::YEN_KEY, "yenKey", options::YEN_KEY),
                 Row::choice(settings::SPACE_WIDTH, "spaceWidth", options::WIDTHS),
+                Row::choice(
+                    settings::ALPHANUMERIC_SPACING,
+                    "alphanumericSpacing",
+                    options::ALPHANUMERIC_SPACINGS,
+                ),
                 Row::choice(settings::NUMBER_WIDTH, "numberWidth", options::WIDTHS),
                 Row::choice(more::ALPHABET_WIDTH, "alphabetWidth", options::WIDTHS),
                 Row::toggle(more::SHIFT_STARTS_ALPHABET, "shiftStartsAlphabet"),
@@ -2652,6 +2665,16 @@ fn symbols() -> Vec<Section> {
         Section::new(title, rows)
     };
     vec![
+        Section {
+            footer: Some(features::SYMBOL_KEYS_NOTE),
+            ..section(
+                features::SYMBOL_KEYS,
+                SymbolKind::Key,
+                KEY_FIELDS,
+                crate::strings::Text::Limited(crate::strings::LimitedText::SymbolKey),
+                RuleList::SymbolKeys,
+            )
+        },
         section(
             features::SEQUENCES,
             SymbolKind::Sequence,
@@ -2668,6 +2691,11 @@ fn symbols() -> Vec<Section> {
         ),
     ]
 }
+
+const KEY_FIELDS: &[Field] = &[
+    Field::named("input", features::SYMBOL_KEY, false),
+    Field::named("output", features::OUTPUT, false),
+];
 
 const SEQUENCE_FIELDS: &[Field] = &[
     Field::named("input", features::INPUT, false),
@@ -3461,7 +3489,7 @@ mod tests {
         let page = sections(Page::Input).unwrap();
         let titles: Vec<_> = page.iter().map(|section| section.title).collect();
         assert_eq!(titles, vec![Some("入力方式"), Some("文字"), Some("動作")]);
-        assert_eq!(page[1].rows.len(), 12);
+        assert_eq!(page[1].rows.len(), 14);
     }
 
     /// 見本の確認の間隔

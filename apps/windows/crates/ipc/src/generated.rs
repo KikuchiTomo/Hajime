@@ -220,6 +220,9 @@ pub struct FieldContext {
     pub can_request_word_registration: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<TargetInfo>,
+    #[serde(rename = "isPrivate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_private: Option<bool>,
 }
 
 impl fmt::Debug for FieldContext {
@@ -233,6 +236,7 @@ impl fmt::Debug for FieldContext {
             .field("canShowMenu", &self.can_show_menu)
             .field("canRequestWordRegistration", &self.can_request_word_registration)
             .field("target", &self.target)
+            .field("isPrivate", &self.is_private)
             .finish()
     }
 }
@@ -481,6 +485,7 @@ pub enum RuleList {
     RomajiTable,
     SymbolSequences,
     SymbolReadings,
+    SymbolKeys,
     EnglishTerms,
     HiddenPredictions,
 }
@@ -730,6 +735,7 @@ pub enum FileFailure {
 pub enum SymbolKind {
     Sequence,
     Reading,
+    Key,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -1,7 +1,7 @@
 use super::display_attribute;
 use super::edit_session;
 use super::guard::guard;
-use super::input_scope;
+use super::input_scope::{self, Privacy};
 use super::keyboard;
 use super::langbar::{self, Anchor, InputModeItem};
 use super::launch;
@@ -454,7 +454,7 @@ impl TextService_Impl {
     /// 組み立て中などで渡せないとき(is_busy)は送る．エンジンは秘密の欄と知って組み立てを終え，キーを渡すと答える
     fn passes_secure_field(&self, context: &ITfContext) -> bool {
         let client_id = self.inner.borrow().client_id;
-        !self.is_busy() && read_field(context, client_id, 0, false).is_secure
+        !self.is_busy() && read_field(context, client_id, 0, false).privacy == Privacy::Secure
     }
 
     /// 組み立て中か，前のキーの返事を待っているか
@@ -647,7 +647,7 @@ impl TextService_Impl {
             .as_ref()
             .map(|target| read_field(target, client_id, 0, true))
             .unwrap_or_default();
-        let (current, is_secure) = (field.caret, field.is_secure);
+        let (current, privacy) = (field.caret, field.privacy);
         // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
         let fallback = target.as_ref().and_then(window_fallback);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
@@ -658,13 +658,14 @@ impl TextService_Impl {
             }
             FieldContext {
                 application_id: inner.application_id.clone(),
-                is_secure,
+                is_secure: privacy == Privacy::Secure,
                 preceding_text: None,
                 caret: inner.caret.clone().or(fallback),
                 can_replace_preceding_text: Some(true),
                 can_show_menu: Some(true),
                 can_request_word_registration: Some(true),
                 target: Some(info),
+                is_private: Some(privacy == Privacy::Private),
             }
         };
         let pending = engine.send(RequestBody::Activate { session, context });
@@ -722,7 +723,7 @@ impl TextService_Impl {
         };
         FieldContext {
             application_id,
-            is_secure: field.is_secure,
+            is_secure: field.privacy == Privacy::Secure,
             preceding_text: field.preceding_text,
             caret,
             // 組み立てを始めるときに，入力位置の前の文字を置き換えられる(show の replaced_length)
@@ -731,6 +732,7 @@ impl TextService_Impl {
             can_show_menu: Some(true),
             can_request_word_registration: Some(true),
             target: None,
+            is_private: Some(field.privacy == Privacy::Private),
         }
     }
 
@@ -1754,7 +1756,7 @@ fn range_rect(ec: u32, context: &ITfContext, range: &ITfRange) -> Result<Rect> {
 /// 入力欄について読んだこと．入力位置の前の文字列はログに出さない
 #[derive(Default)]
 struct FieldReading {
-    is_secure: bool,
+    privacy: Privacy,
     preceding_text: Option<String>,
     /// 入力位置の画面の上の位置(読めなければ None)
     caret: Option<Rect>,
@@ -1828,16 +1830,16 @@ fn read_field(
         let Some(selection) = selection_start(ec, &target)? else {
             return Ok(());
         };
-        let secure = input_scope::is_secure(ec, &target, &selection);
+        let privacy = input_scope::privacy(ec, &target, &selection);
         let caret = if wants_caret {
             range_rect(ec, &target, &selection).ok()
         } else {
             None
         };
         let mut field = output.borrow_mut();
-        field.is_secure = secure;
+        field.privacy = privacy;
         field.caret = caret;
-        if !secure && length > 0 {
+        if privacy != Privacy::Secure && length > 0 {
             field.preceding_text = preceding_text(ec, &selection, length).ok().flatten();
         }
         Ok(())
@@ -1871,7 +1873,7 @@ fn read_selection(
         // 秘密の欄かは選択の始まりで見る．Clone で別の範囲にする(参照の複製だと選択そのものを縮めてしまう)
         let start = unsafe { range.Clone()? };
         unsafe { start.Collapse(ec, TF_ANCHOR_START)? };
-        if input_scope::is_secure(ec, &target, &start) {
+        if input_scope::privacy(ec, &target, &start) == Privacy::Secure {
             return Ok(());
         }
         // 上限より 1 文字多く読み，読み切れたら長すぎるとみなす
@@ -1968,7 +1970,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 候補の窓は文節の字の左にそろえ上下は組み立て中の文字の全体にする() {
+    fn 候補のウィンドウは文節の字の左にそろえ上下は組み立て中の文字の全体にする() {
         let whole = Rect {
             x: 100,
             y: 200,

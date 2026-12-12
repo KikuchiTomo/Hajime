@@ -344,10 +344,12 @@ public final class AzooKeyConverterEngine {
     /// 「自動」を測るための変換のセッション(入力に使うセッションと状態を混ぜない)
     private func makeProbeSession() -> AzooKeyConverterSession {
         let lightSessionID = lightGate.use { $0.createSession() }
-        return gate.use { converter in
+        let session = gate.use { converter in
             AzooKeyConverterSession(engine: self, sessionID: converter.createSession(), scoringSessionID: converter.createSession(),
                                     typingSessionID: converter.createSession(), restSessionID: converter.createSession(), lightSessionID: lightSessionID)
         }
+        session.usesCombinedSelection = false
+        return session
     }
 
     /// 合議の 1 歩の p95 が，Zenzai だけの 1 歩の p95 ＋ DefaultSettings.jinenAutomaticStepMargin 以下か(「自動」でその大きさを使うか)
@@ -393,6 +395,28 @@ public final class AzooKeyConverterEngine {
         guard (fusionCost ?? 0) > DefaultSettings.fusionSlowStepThreshold else { return false }
         guard let lastFusionTime else { return true }
         return ContinuousClock.now - lastFusionTime < .seconds(DefaultSettings.candidateScoringProbeInterval)
+    }
+
+    /// 合議で，2 つのモデル・言語モデルの表・探索の点数を足して第 1 候補と候補の並びを決めるか(CombinedSelection)．
+    /// 評価の道具が，同じビルドで今までの合議(2 つのモデルの点数だけで比べる)と比べるために切り替える
+    public var usesCombinedSelection = true
+    /// 点数を足して選ぶときの重み．重みは言語モデルの表と探索の表の点数の目盛りに合わせて決めた値なので，表を替えるときはこれも替える
+    public var combinedSelectionWeights = DefaultSettings.combinedSelectionWeights
+    /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数
+    public var combinedSelectionSearchCount = DefaultSettings.combinedSelectionSearchCount
+
+    /// 点数を足して選ぶときに使う言語モデルの表．使わないときは nil(今までの合議で決める)．
+    /// 探索の値の目盛りは探索の中で言語モデルの点を足す変換のものなので，その変換が使えるときだけ使う．
+    /// 採点が遅い環境では使わない(比べる候補が増えるぶん，検証木の 1 回の採点が長くなる)
+    var combinedSelectionTable: CharacterNGramModel? {
+        guard usesCombinedSelection, searchModel != nil, !prefersPrecomputedScores else { return nil }
+        return languageModel
+    }
+
+    /// 点数を足して選ぶときに，メインのモデルの検証木で評価するトークンの数の上限．比べる 2 つの表記が入る合議の上限(fusionScoringTokenLimit)を，
+    /// 採点の時間で増減する上限(candidateTreeTokenLimit)と同じ割合で減らす(採点に時間がかかる環境では，先頭の候補から入るだけを比べる)
+    var combinedSelectionTokenLimit: Int {
+        DefaultSettings.fusionScoringTokenLimit * candidateTreeTokenLimit / DefaultSettings.candidateTreeTokenLimit
     }
 
     /// jinen だけで読みを変換する(評価の道具が 1 文の時間を測るのに使う)．使う大きさは設定の jinenModel で決まる．使えなければ nil
@@ -839,7 +863,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
         let all = request(reading)?.all ?? []
         // 合議の結果は，打鍵が止まったあとの変換(Space など)にだけ重ねる
-        guard !typing, let fusion = fusionCache[reading], let candidate = fusion.candidate else { return all }
+        guard !typing, let fusion = fusionCache[reading] else { return all }
+        if !fusion.ranking.isEmpty {
+            // 点数を足して並べた候補を，その順で先頭に置く
+            let ranked = Set(fusion.ranking.map(\.text))
+            return fusion.ranking + all.filter { !ranked.contains($0.text) }
+        }
+        guard let candidate = fusion.candidate else { return all }
         var result = all.filter { $0.text != candidate.text }
         result.insert(candidate, at: fusion.first ? 0 : min(1, result.count))
         return result
@@ -1263,6 +1293,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var first: Bool
         /// 結果の種類(読み直しが，別のモデルの文と点数の差を受け取る)
         var outcome: FusionOutcome
+        /// 点数を足して並べた候補(CombinedSelection)．今までの合議で決めたときは空
+        var ranking: [HajimeDomain.Candidate] = []
+        /// 候補ごとの点数(評価の道具用)
+        var report: [CombinedSelectionReport] = []
     }
 
     /// 途中まで進めた合議．読みが変わったら捨てて始め直す
@@ -1276,6 +1310,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case scoringMain(HajimeDomain.Candidate)
             /// 同じ 2 つを jinen で採点し，2 つのモデルの点数で比べる(1 歩を短くするため，Zenzai の採点と分ける)
             case scoringOther(HajimeDomain.Candidate, main: [Double?])
+            /// 言語モデルを使わない変換の候補も合わせ，2 つのモデル・言語モデルの表・探索の点数を足して並べる(CombinedSelectionJob)．
+            /// challenger は読みにそろえた jinen の候補(そろえられなければ nil)
+            case selecting(CombinedSelectionJob, challenger: HajimeDomain.Candidate?, table: CharacterNGramModel)
         }
 
         var reading: String
@@ -1286,12 +1323,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     private var fusionJob: FusionJob?
+    /// 求めている合議の結果で，第 1 候補を替えないか(prepareFusion の keepingFirst)
+    private var keepsFusionFirst = false
+    /// 点数を足して選ぶか(AzooKeyConverterEngine.combinedSelectionTable が使えるとき)．jinen の「自動」の測定では false にし，
+    /// 今までの合議の 1 歩を測る(jinen の大きさの決め方を変えない)
+    var usesCombinedSelection = true
 
     /// 読み全体を jinen でも変換し，読みにそろえてから，今の第 1 候補(Zenzai)と比べる．
     /// 2 つのモデルの点数(FirstCandidateArbitration)で上回れば第 1 候補に，そうでなければ 2 番目に重ねる
     /// Space で求めるときは，「自動」の測定を進めない(Space を待たせない)
-    func prepareFusion(for reading: String) {
+    func prepareFusion(for reading: String, keepingFirst: Bool) {
         guard let jinen = engine.jinen else { return }
+        keepsFusionFirst = keepingFirst
+        defer { keepsFusionFirst = false }
         while !advanceRecordingCost(reading, jinen: jinen) {}
     }
 
@@ -1330,7 +1374,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                 return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             }
         case .aligning(let text):
-            guard let challenger = align(text, reading: reading) else {
+            let aligned = align(text, reading: reading)
+            if usesCombinedSelection, let table = engine.combinedSelectionTable {
+                // 点数を足して選ぶときは，読みにそろえられなくても，同じ表記でも，言語モデルを使わない変換の候補と比べる
+                job.stage = .selecting(CombinedSelectionJob(current: job.current, challenger: aligned), challenger: aligned, table: table)
+                break
+            }
+            guard let challenger = aligned else {
                 return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .unaligned))
             }
             guard challenger.text != job.current.text else {
@@ -1354,14 +1404,83 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             if let currentByMain = main[0], let challengerByMain = main[1], let currentByOther = other[0], let challengerByOther = other[1] {
                 let scores = FirstCandidateArbitration.Scores(currentByMain: currentByMain, challengerByMain: challengerByMain,
                                                               currentByOther: Double(currentByOther), challengerByOther: Double(challengerByOther))
-                first = FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
+                first = !keepsFusionFirst
+                    && FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
                 margin = FirstCandidateArbitration.margin(scores, weight: DefaultSettings.fusionOtherModelWeight)
             }
             let outcome = FusionOutcome.differs(challenger: challenger, current: job.current, adopted: first, margin: margin)
             return finishFusion(reading, Fusion(candidate: challenger, first: first, outcome: outcome))
+        case .selecting(var selection, let challenger, let table):
+            guard let result = selection.advance(selectionSources(reading, jinen: jinen, table: table), weights: engine.combinedSelectionWeights,
+                                                 searchCount: engine.combinedSelectionSearchCount) else {
+                job.stage = .selecting(selection, challenger: challenger, table: table)
+                break
+            }
+            return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger))
         }
         fusionJob = job
         return false
+    }
+
+    /// 点数を足して並べた結果を，合議の結果にする．今の第 1 候補を採点できなかったときは並びを使わず，第 1 候補を替えない
+    private func selectedFusion(_ result: CombinedSelectionJob.Outcome, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?) -> Fusion {
+        var ranking = result.ranking.contains { $0.text == current.text } ? result.ranking : []
+        if keepsFusionFirst, let index = ranking.firstIndex(where: { $0.text == current.text }) {
+            ranking.insert(ranking.remove(at: index), at: 0)
+        }
+        guard let challenger else { return Fusion(candidate: nil, first: false, outcome: .unaligned, ranking: ranking, report: result.report) }
+        guard challenger.text != current.text else { return Fusion(candidate: nil, first: false, outcome: .agreed, ranking: ranking, report: result.report) }
+        // 読み直しに渡す点数の差は，今までの合議と同じ求め方(2 つのモデルの点数)にする
+        let margin = result.arbitration.flatMap { FirstCandidateArbitration.margin($0, weight: DefaultSettings.fusionOtherModelWeight) }
+        let adopted = ranking.first?.text == challenger.text
+        return Fusion(candidate: challenger, first: adopted, outcome: .differs(challenger: challenger, current: current, adopted: adopted, margin: margin),
+                      ranking: ranking, report: result.report)
+    }
+
+    /// 点数を足して選ぶときの，候補と点数の求め方(CombinedSelectionJob)．選ぶ手順は変換器の型を使わない．
+    /// モデルは「文と読みを渡すと対数確率が返る口」(SentenceScoring)で渡し，変換器を通す呼び方はその後ろに隠す(SentenceScorers.swift)
+    private func selectionSources(_ reading: String, jinen: ExperimentalJinen, table: CharacterNGramModel) -> CombinedSelectionJob.Sources {
+        let left = leftContext ?? ""
+        // 言語モデルの表に渡す前の文字は，文の変換の再ランキング(AzooKeyConverterEngine.options)と同じにする
+        // 使うモデルの数は重みの数で決まる(CombinedSelectionJob)．モデルを替えたり減らしたりするときは，この並びと重みを替える
+        return CombinedSelectionJob.Sources(reading: reading, leftContext: left, searchCandidates: { [self] in searchSentences(for: reading) },
+                                            models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(jinen: jinen)],
+                                            table: table, tableContext: left + committedText)
+    }
+
+    /// 言語モデルを使わない変換(文の変換と同じ再ランキング)の，文全体の候補と値(値の高い順)．
+    /// ライブ変換の状態を変えないよう，採点用のセッションで求める
+    private func searchSentences(for reading: String) -> [(candidate: HajimeDomain.Candidate, value: Double)] {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        var options = engine.options(leftContext: leftContext, usesZenzai: false, rescores: true, committedText: committedText)
+        if learningSuspended { options.learningType = .nothing }
+        let results = engine.withSession(scoringSessionID) { converter -> [KanaKanjiConverterModule.Candidate] in
+            converter.stopComposition()
+            defer { converter.stopComposition() }
+            return converter.requestCandidates(composing, options: options).mainResults
+        } ?? []
+        // 変換器は，文全体の候補の上位を先頭に返す．そのあとに続く文節や語の候補は値の目盛りが違うので使わない
+        return results.prefix(engine.combinedSelectionSearchCount)
+            .filter { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
+            .sorted { $0.value > $1.value }
+            .map { (register($0, readingLength: reading.count), Double($0.value)) }
+    }
+
+    /// メインのモデル(Zenzai)の対数確率を，検証木で 1 回の推論にまとめて求める(ZenzaiSentenceScorer の中身)．
+    /// 採点の時間は検証木の採点(scores)と同じに覚える(遅い環境では評価するトークンの数が減り，さらに遅ければ今までの合議に戻る)
+    func zenzaiLogProbabilities(of texts: [String], reading: String, leftContext left: String) -> [Double?] {
+        let options = engine.options(leftContext: left.isEmpty ? nil : left)
+        let limit = engine.combinedSelectionTokenLimit
+        let started = ContinuousClock.now
+        let result = engine.withSession(scoringSessionID) { converter in
+            converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options, maximumTreeTokens: limit, maximumCandidates: texts.count)
+        }
+        guard let result else { return texts.map { _ in nil } }
+        let duration = ContinuousClock.now - started
+        engine.recordScoringCallCost(duration)
+        engine.recordScoringCost(duration, treeTokens: result.evaluatedTokens > 0 ? result.evaluatedTokens : limit, promptTokens: result.decodedPromptTokens)
+        return result.scores.map { $0.map(Double.init) }
     }
 
     /// 合議を始める．今の第 1 候補(Space と同じ問い)を求め，jinen のプロンプトを作る．始められなければ結果なしで終える
@@ -1428,6 +1547,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func fusionOutcome(for reading: String) -> FusionOutcome? {
         fusionCache[reading]?.outcome
+    }
+
+    func fusionRanking(for reading: String) -> [HajimeDomain.Candidate] {
+        fusionCache[reading]?.ranking ?? []
+    }
+
+    func combinedSelectionReport(for reading: String) -> [CombinedSelectionReport] {
+        fusionCache[reading]?.report ?? []
     }
 
     var prefersPrecomputedFusion: Bool { engine.prefersPrecomputedFusion }

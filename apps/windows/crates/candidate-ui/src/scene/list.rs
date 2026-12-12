@@ -666,7 +666,7 @@ mod tests {
     use ipc::{CandidateEntry, CandidateVariant};
 
     #[test]
-    fn 窓の大きさを外から決めると_その大きさで描く() {
+    fn ウィンドウの大きさを外から決めると_その大きさで描く() {
         let theme = theme("washi");
         let look = Look::new(&theme, 15.0);
         let natural = candidate_list(&list(Some(0)), &look, &Fixed);
@@ -892,7 +892,7 @@ mod tests {
     }
 
     #[test]
-    fn 連想の見出しが窓の幅を決めるときは説明と位置のあいだを_group_だけ空ける() {
+    fn 連想の見出しがウィンドウの幅を決めるときは説明と位置のあいだを_group_だけ空ける() {
         use super::super::association::testing::{gap, long};
         for name in ["platinum", "automatic"] {
             let theme = theme(name);
@@ -955,7 +955,7 @@ mod tests {
     }
 
     #[test]
-    fn 吹き出しに出す設定では候補の窓に語の意味を入れず_窓の大きさを変えない() {
+    fn 吹き出しに出す設定では候補のウィンドウに語の意味を入れず_ウィンドウの大きさを変えない() {
         for name in ["platinum", "automatic", "desk"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);
@@ -1009,7 +1009,7 @@ mod tests {
     }
 
     #[test]
-    fn 長い意味は窓の幅で折り返し_候補を窓の幅の上限に収める() {
+    fn 長い意味はウィンドウの幅で折り返し_候補をウィンドウの幅の上限に収める() {
         for name in ["platinum", "automatic"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);
@@ -1052,7 +1052,7 @@ mod tests {
     }
 
     #[test]
-    fn 候補の下に出す設定では候補と足元のあいだに窓の幅いっぱいのカードを出す() {
+    fn 候補の下に出す設定では候補と足元のあいだにウィンドウの幅いっぱいのカードを出す() {
         for name in ["platinum", "automatic"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);
@@ -1110,7 +1110,7 @@ mod tests {
     }
 
     #[test]
-    fn 番号キーで選べない窓は番号を薄く出し_文字種の行が無ければ文字種の案内を出さない() {
+    fn 番号キーで選べないウィンドウは番号を薄く出し_文字種の行が無ければ文字種の案内を出さない() {
         for name in ["platinum", "automatic"] {
             let theme = theme(name);
             let look = Look::new(&theme, 15.0);
@@ -1165,7 +1165,7 @@ mod tests {
     }
 
     #[test]
-    fn 絵文字の名前は候補の文字のすぐあとに薄い色で添え_窓をその分広げる() {
+    fn 絵文字の名前は候補の文字のすぐあとに薄い色で添え_ウィンドウをその分広げる() {
         for name in ["platinum", "automatic"] {
             let theme = theme(name);
             let mut emoji = list(Some(0));
