@@ -368,6 +368,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
                                 isRegistered: { isRegisteredSpelling($0, reading: reading) })
         }
         if current.wordLanguage.avoidsOffensive { Self.demoteOffensive(&result, reading: reading) }
+        Self.keepTypedNumbers(&result, reading: reading)
         // カタカナを先に出す並べ替え(かなで打った外来語のため)のあとに足す．ローマ字で打った「api」の「アピ」を「API」より先にしない
         if let dictionary = englishTerms?.dictionary { addEnglishTerms(from: dictionary, to: &result, reading: reading, settings: current) }
         if forList { addListExtras(to: &result, reading: reading, settings: current) }
@@ -647,6 +648,17 @@ public final class SupplementedConverter: KanaKanjiConverting {
             if words[index].text.contains(where: isLatinLetter) { words[index].text = KanaWidth.katakana(from: String(part)) }
         }
         return Candidate(text: words.map(\.text).joined(), readingCount: candidate.readingCount, origin: .combined, score: candidate.score, words: words)
+    }
+
+    /// 「-」と数字の並び(「A-1」「2-3にち」)が「マイナス三」になった第 1 候補を，打ったとおりの並びにする．読み上げの形は 2 番目に残す
+    private static func keepTypedNumbers(_ candidates: inout [Candidate], reading: String) {
+        guard let first = candidates.first, first.readingCount == reading.count,
+              let restored = HyphenatedNumbers.restored(first.text, reading: reading) else { return }
+        if let index = candidates.firstIndex(where: { $0.text == restored && $0.readingCount == reading.count }) {
+            candidates.insert(candidates.remove(at: index), at: 0)
+        } else {
+            candidates.insert(Candidate(text: restored, readingCount: reading.count, origin: .combined, score: first.score), at: 0)
+        }
     }
 
     private static func isLatinLetter(_ character: Character) -> Bool { character.isASCII && character.isLetter }
