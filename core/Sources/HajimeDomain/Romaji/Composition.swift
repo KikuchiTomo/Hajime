@@ -41,6 +41,23 @@ public struct Composition: Sendable, Equatable {
     /// (表だけで決める表でだけ使う)．これがあるあいだは，打ちかけの文字数から打ったキーの位置を求められない
     private var syntheticPendingCount = 0
 
+    /// ローマ字にせずそのまま入れた文字(Shift で打った大文字・数字・記号)．rawIndex は打ったキーの位置，text は読みに入れた文字．
+    /// 打ったキーから読みを組み立て直すとき(英単語にした語を打ったままに戻すとき)に，同じ文字を入れ直すため
+    private var literals: [Literal] = []
+    /// 読みに入れた記号(「、」「。」「「」)の範囲．英単語は記号をまたがないので，記号で分けた部分ごとに探す
+    private var symbols: [Region] = []
+
+    private struct Literal: Sendable, Equatable {
+        var rawIndex: Int
+        var text: String
+    }
+
+    /// 打ったキーと読みの，対応する範囲
+    public struct Region: Sendable, Equatable {
+        public var start: Boundary
+        public var end: Boundary
+    }
+
     /// 確定させた英単語 1 つ．kanaStart は読みの中で英単語が始まる位置，rawStart は打ったキーの中で英単語が始まる位置．
     /// romajiReading は英単語のキーだけをローマ字として読んだかな．綴りの途中で終わる英単語(「met」+「yaku」の met)は読めないので nil
     private struct FrozenWord: Sendable, Equatable {
@@ -50,6 +67,10 @@ public struct Composition: Sendable, Equatable {
         var romajiReading: String?
 
         var kanaEnd: Int { kanaStart + word.count }
+
+        func shifted(rawBy raw: Int, kanaBy kana: Int) -> FrozenWord {
+            FrozenWord(kanaStart: kanaStart + kana, rawStart: rawStart + raw, word: word, romajiReading: romajiReading)
+        }
     }
 
     public struct Boundary: Sendable, Equatable {
@@ -66,7 +87,7 @@ public struct Composition: Sendable, Equatable {
         public var containsInvalidRomaji: Bool
         /// その部分がローマ字として読めない文字(「python」の「p」)で始まるか
         public var startsWithUnconvertible: Bool
-        /// その部分が，英単語を探してよい範囲の先頭(読みの先頭か，確定させた英単語の直後)から始まるか
+        /// その部分が，英単語を探してよい範囲の先頭(読みの先頭か，確定させた英単語か記号の直後)から始まるか
         public var startsFreeRegion: Bool
     }
 
@@ -202,24 +223,119 @@ public struct Composition: Sendable, Equatable {
         resolvePending()
         resolvedByLastKey = !pending.isEmpty && kana.count > kanaCount
             ? Reopenable(kana: String(kana.dropFirst(kanaCount)), keys: String(keys.dropLast(pending.count))) : nil
-        mergeSymbolSequence()
+        if let start = mergeSymbolSequence() { recordSymbol(from: start) }
         if pending.isEmpty { recordBoundary() }
     }
 
     /// 続けて打った記号を 1 つにまとめる(「ー＞」→「→」)．規則は SymbolSequenceSet
-    private mutating func mergeSymbolSequence() {
-        guard pending.isEmpty, let match = symbolSequences.match(suffixOf: kana) else { return }
+    /// - Returns: まとめた記号の始まり．まとめなかったら nil
+    @discardableResult
+    private mutating func mergeSymbolSequence() -> Boundary? {
+        guard pending.isEmpty, let match = symbolSequences.match(suffixOf: kana) else { return nil }
         kana.removeLast(match.length)
         kana.append(match.symbol)
         // まとめた記号の途中を指す記録は使えないので外す
-        boundaries = boundaries.filter { $0.kanaCount <= kana.count }
+        boundaries = boundaries.filter { $0.kanaCount < kana.count }
         frozenKanaEnd = min(frozenKanaEnd, kana.count)
         englishKanaEnd = min(englishKanaEnd, kana.count)
         frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
+        symbols = symbols.filter { $0.end.kanaCount < kana.count }
+        return boundaries.last
     }
 
-    /// 読みのうち，英単語として確定させた部分の終わり(ここより後ろが，これから英単語を探す部分)
+    /// 記号を足したあとに，その範囲を覚える．start は記号の始まり
+    private mutating func recordSymbol(from start: Boundary) {
+        guard let rawKeys else { return }
+        symbols.append(Region(start: start, end: Boundary(rawCount: rawKeys.count, kanaCount: kana.count)))
+    }
+
+    /// 読みのうち，英単語として確定させた部分の終わり
     public var frozenReadingEnd: Int { min(frozenKanaEnd, kana.count) }
+
+    /// これから英単語を探す部分の始まり(かなの文字数)．確定させた英単語と，最後の記号より後ろ
+    public var englishSearchStart: Int { max(frozenReadingEnd, min(symbols.last?.end.kanaCount ?? 0, kana.count)) }
+
+    /// 最後の記号より後ろの始まり．記号が無ければ読みの先頭
+    public var lastRegionStart: Boundary { symbols.last?.end ?? Boundary(rawCount: 0, kanaCount: 0) }
+
+    /// 記号を含むか(打ったキーと読みが対応しているあいだだけ分かる)
+    public var containsSymbols: Bool { !symbols.isEmpty }
+
+    /// 記号で終わる部分(最後の記号より前を，記号で分けたもの)．何も打っていない部分は除く
+    public var finishedRegions: [Region] {
+        guard rawKeys != nil else { return [] }
+        var regions: [Region] = []
+        var start = Boundary(rawCount: 0, kanaCount: 0)
+        for symbol in symbols {
+            if symbol.start.rawCount > start.rawCount { regions.append(Region(start: start, end: symbol.start)) }
+            start = symbol.end
+        }
+        return regions
+    }
+
+    /// 読みの region の部分だけを取り出したもの．その部分だけを打ったときと同じに，英単語を見分けるのに使う
+    public func extracting(_ region: Region) -> Composition {
+        var part = truncated(to: region.end)
+        let raw = region.start.rawCount, kanaStart = region.start.kanaCount
+        part.kana = String(part.kana.dropFirst(kanaStart))
+        part.rawKeys = part.rawKeys.map { String($0.dropFirst(raw)) }
+        part.boundaries = part.boundaries.filter { $0.rawCount >= raw && $0.kanaCount >= kanaStart }
+            .map { Boundary(rawCount: $0.rawCount - raw, kanaCount: $0.kanaCount - kanaStart) }
+        if part.boundaries.first != Boundary(rawCount: 0, kanaCount: 0) { part.boundaries.insert(Boundary(rawCount: 0, kanaCount: 0), at: 0) }
+        // 確定させた英単語の終わりが region より後ろにあれば，region の中の英単語の終わりにする
+        let frozenEnd = frozenKanaEnd <= region.end.kanaCount ? frozenKanaEnd : part.frozenWords.map(\.kanaEnd).max() ?? 0
+        part.frozenKanaEnd = max(0, frozenEnd - kanaStart)
+        part.englishKanaEnd = max(0, min(part.englishKanaEnd, region.end.kanaCount) - kanaStart)
+        part.frozenWords = part.frozenWords.filter { $0.kanaStart >= kanaStart }.map { $0.shifted(rawBy: -raw, kanaBy: -kanaStart) }
+        part.literals = part.literals.filter { $0.rawIndex >= raw }.map { Literal(rawIndex: $0.rawIndex - raw, text: $0.text) }
+        part.symbols = []
+        return part
+    }
+
+    /// 読みの region の部分を，英単語を確定させた part(extracting で取り出したものを変えたもの)に置き換える．打ったキーは変わらない．
+    /// - Returns: 後ろの読みがずれた文字数
+    @discardableResult
+    public mutating func replace(_ region: Region, with part: Composition) -> Int {
+        let reading = part.conversionReading
+        let shift = reading.count - (region.end.kanaCount - region.start.kanaCount)
+        let raw = region.start.rawCount, kanaStart = region.start.kanaCount
+        func moved(_ boundary: Boundary) -> Boundary { Boundary(rawCount: boundary.rawCount, kanaCount: boundary.kanaCount + shift) }
+        kana = String(kana.prefix(kanaStart)) + reading + String(kana.dropFirst(region.end.kanaCount))
+        let before = boundaries.filter { $0.rawCount < raw }
+        let after = boundaries.filter { $0.rawCount > region.end.rawCount }.map(moved)
+        let inside = part.boundaries.map { Boundary(rawCount: $0.rawCount + raw, kanaCount: $0.kanaCount + kanaStart) }
+        boundaries = before + inside + after
+        frozenWords = frozenWords.filter { $0.kanaEnd <= kanaStart }
+            + part.frozenWords.map { $0.shifted(rawBy: raw, kanaBy: kanaStart) }
+            + frozenWords.filter { $0.kanaStart >= region.end.kanaCount }.map { $0.shifted(rawBy: 0, kanaBy: shift) }
+        frozenKanaEnd = frozenKanaEnd >= region.end.kanaCount ? frozenKanaEnd + shift : max(frozenKanaEnd, part.frozenKanaEnd > 0 ? part.frozenKanaEnd + kanaStart : 0)
+        englishKanaEnd = englishKanaEnd >= region.end.kanaCount ? englishKanaEnd + shift : max(englishKanaEnd, part.englishKanaEnd > 0 ? part.englishKanaEnd + kanaStart : 0)
+        symbols = symbols.map { $0.start.rawCount >= region.end.rawCount ? Region(start: moved($0.start), end: moved($0.end)) : $0 }
+        if let edits = part.correctedWordKeyEdits { correctedWordKeyEdits = max(correctedWordKeyEdits ?? 0, edits) }
+        return shift
+    }
+
+    /// 打ったキーを初めから入れ直し，英単語にした語を，ローマ字として読んだ読みに戻したもの．大文字・数字・記号は打ったときと同じ文字を入れる．
+    /// 打ったキーと読みが対応していなければ nil
+    public func replayedWithoutEnglishWords() -> Composition? {
+        guard let rawKeys else { return nil }
+        var composition = Composition(table: table, symbolSequences: symbolSequences)
+        composition.replay(rawKeys, from: 0, literals: literals)
+        return composition
+    }
+
+    /// 打ったキーを順に入れ直す．from は keys の先頭の，もとの打ったキーの中の位置
+    private mutating func replay(_ keys: String, from start: Int, literals: [Literal]) {
+        var texts: [Int: String] = [:]
+        for literal in literals { texts[literal.rawIndex] = literal.text }
+        for (offset, key) in keys.enumerated() {
+            if let text = texts[start + offset] {
+                insertLiteral(text, rawKey: key)
+            } else {
+                insertRomaji(key)
+            }
+        }
+    }
 
     /// 最後に確定させた英単語(打ったとおりの綴りのもの)の始まりから，読みの末尾までの部分．
     /// 英単語のすぐ後ろに続けて英字を打ったとき，合わせて長い英単語(「down」+「load」)になるかを調べるのに使う．
@@ -249,6 +365,7 @@ public struct Composition: Sendable, Equatable {
     public func tails(maximumKeyCount: Int? = nil, requiresInvalidRomaji: Bool = false, requiresLowercaseLetters: Bool = false) -> [Tail] {
         guard let rawKeys else { return [] }
         let keys = Array(rawKeys)
+        let searchStart = englishSearchStart
         // まだかなになっていないローマ字(pending の「b」など)は読めない並びに数えない．
         // 数えると「konob」のような打ちかけの日本語まで英単語として補正してしまう
         let resolved = Array(kana)
@@ -265,7 +382,7 @@ public struct Composition: Sendable, Equatable {
             }
         }
         return boundaries.compactMap { boundary in
-            guard boundary.rawCount < keys.count, boundary.kanaCount >= frozenKanaEnd,
+            guard boundary.rawCount < keys.count, boundary.kanaCount >= searchStart,
                 boundary.kanaCount <= resolved.count else { return nil }
             if let maximumKeyCount, keys.count - boundary.rawCount > maximumKeyCount { return nil }
             let containsInvalidRomaji = invalidFrom[boundary.kanaCount]
@@ -278,7 +395,7 @@ public struct Composition: Sendable, Equatable {
                 kanaStart: boundary.kanaCount,
                 containsInvalidRomaji: containsInvalidRomaji,
                 startsWithUnconvertible: boundary.kanaCount < resolved.count && Self.isASCIILetter(resolved[boundary.kanaCount]),
-                startsFreeRegion: boundary.kanaCount == frozenKanaEnd
+                startsFreeRegion: boundary.kanaCount == searchStart
             )
         }
     }
@@ -302,7 +419,7 @@ public struct Composition: Sendable, Equatable {
     ///   - kanaStart: 英単語が読みの中で始まる位置
     ///   - keys: 英単語として打ったキー
     ///   - word: 確定させる英単語
-    ///   - after: 英単語のあとに打ったキー(ローマ字だけ)
+    ///   - after: 英単語のあとに打ったキー
     public mutating func freeze(rawStart: Int, kanaStart: Int, keys: String, as word: String, replaying after: String) {
         let prefixKeys = String((rawKeys ?? "").prefix(rawStart))
         boundaries = boundaries.filter { $0.rawCount <= rawStart && $0.kanaCount <= kanaStart }
@@ -312,6 +429,9 @@ public struct Composition: Sendable, Equatable {
         resolvedByLastKey = nil
         frozenKanaEnd = kana.count
         frozenWords = frozenWords.filter { $0.kanaEnd <= kanaStart }
+        let typedLiterals = literals
+        literals = literals.filter { $0.rawIndex < rawStart + keys.count }
+        symbols = symbols.filter { $0.end.rawCount <= rawStart }
         if word.lowercased() == keys.lowercased() {
             frozenWords.append(FrozenWord(kanaStart: kanaStart, rawStart: rawStart, word: word, romajiReading: Self.romajiReading(of: keys, table: table)))
         }
@@ -324,9 +444,7 @@ public struct Composition: Sendable, Equatable {
             correctedWordKeyEdits = max(correctedWordKeyEdits ?? 0, edits)
         }
         recordBoundary()
-        for key in after {
-            insertRomaji(key)
-        }
+        replay(after, from: rawStart + keys.count, literals: typedLiterals)
     }
 
     /// 英字として入れた部分(確定させた英単語や，Shift で打った「IME」)の直後の区切り．
@@ -362,6 +480,8 @@ public struct Composition: Sendable, Equatable {
         copy.frozenKanaEnd = min(frozenKanaEnd, boundary.kanaCount)
         copy.englishKanaEnd = min(englishKanaEnd, boundary.kanaCount)
         copy.frozenWords = frozenWords.filter { $0.kanaEnd <= boundary.kanaCount }
+        copy.literals = literals.filter { $0.rawIndex < boundary.rawCount }
+        copy.symbols = symbols.filter { $0.end.rawCount <= boundary.rawCount }
         return copy
     }
 
@@ -375,18 +495,33 @@ public struct Composition: Sendable, Equatable {
     }
 
     /// ローマ字にせずそのまま足す文字(大文字の英字・数字・記号)．組み立て中のローマ字は先に確定させる
+    /// - Parameter rawKey: 打ったキー．打ったキーと対応しない文字(読みを置き換えたアドレスなど)なら nil で，そのあとは打ったキーを使わない
     public mutating func insertLiteral(_ text: String, rawKey: Character? = nil) {
         flushPending()
         resolvedByLastKey = nil
+        let start = rawKeys.map { Boundary(rawCount: $0.count, kanaCount: kana.count) }
         kana.append(text)
-        if text.contains(where: Self.isAlphanumeric) { englishKanaEnd = kana.count }
-        mergeSymbolSequence()
-        if let rawKey {
-            rawKeys?.append(rawKey)
-            recordBoundary()
-        } else {
-            rawKeys = nil
+        let isAlphanumeric = text.contains(where: Self.isAlphanumeric)
+        if isAlphanumeric { englishKanaEnd = kana.count }
+        // 英数字のあとのハイフン(「Wi-Fi」「A-1」)は英字の続きなので，語を分ける記号に数えない
+        let isSymbol = !isAlphanumeric && rawKey != "-"
+        let mergedStart = mergeSymbolSequence()
+        guard let rawKey, let start else {
+            dropRawKeys()
+            return
         }
+        rawKeys?.append(rawKey)
+        literals.append(Literal(rawIndex: start.rawCount, text: text))
+        // 続けて打った記号を 1 つにまとめたとき(「->」→「→」)は，まとめた記号の始まりからを 1 つの記号とみなす
+        if isSymbol { recordSymbol(from: mergedStart ?? start) }
+        recordBoundary()
+    }
+
+    /// 打ったキーと読みが対応しなくなったので，打ったキーの記録を捨てる
+    private mutating func dropRawKeys() {
+        rawKeys = nil
+        literals = []
+        symbols = []
     }
 
     /// 読みが「-」で打った長音 1 文字だけなら，それを text(数字の前の符号)に置き換える．置き換えたら true
@@ -394,6 +529,7 @@ public struct Composition: Sendable, Equatable {
     public mutating func replaceLeadingLongVowel(with text: String) -> Bool {
         guard kana == "ー", pending.isEmpty, rawKeys == "-" else { return false }
         kana = text
+        literals = [Literal(rawIndex: 0, text: text)]
         return true
     }
 
@@ -404,6 +540,7 @@ public struct Composition: Sendable, Equatable {
         guard pending.isEmpty, !kana.isEmpty, text.count == 1 else { return false }
         kana.removeLast()
         kana += text
+        if let rawKeys, let last = literals.indices.last, literals[last].rawIndex == rawKeys.count - 1 { literals[last].text = text }
         return true
     }
 
@@ -411,7 +548,7 @@ public struct Composition: Sendable, Equatable {
     public mutating func insertKana(_ text: String) {
         flushPending()
         resolvedByLastKey = nil
-        rawKeys = nil
+        dropRawKeys()
         if text.count == 1, let mark = text.first, let last = kana.last, let combined = KanaLayout.combine(last, with: mark) {
             kana.removeLast()
             kana.append(combined)
@@ -421,7 +558,7 @@ public struct Composition: Sendable, Equatable {
     }
 
     public mutating func deleteBackward() {
-        rawKeys = nil
+        dropRawKeys()
         let resolved = resolvedByLastKey
         resolvedByLastKey = nil
         if !pending.isEmpty, let resolved, resolved.restoresPending, kana.hasSuffix(resolved.kana) {
@@ -475,7 +612,7 @@ public struct Composition: Sendable, Equatable {
             pending = ""
             frozenWords = []
         }
-        rawKeys = nil
+        dropRawKeys()
         containsInvalidRomaji = false
     }
 
@@ -535,7 +672,7 @@ public struct Composition: Sendable, Equatable {
             resolvedByLastKey = kana.count > kanaCount
                 ? Reopenable(kana: String(kana.dropFirst(kanaCount)), keys: String(keys.dropLast(pending.count))) : nil
         }
-        mergeSymbolSequence()
+        if let start = mergeSymbolSequence() { recordSymbol(from: start) }
         if pending.isEmpty { recordBoundary() }
     }
 
