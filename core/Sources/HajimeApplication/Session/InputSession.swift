@@ -2998,12 +2998,15 @@ public final class InputSession {
                 panel = .hideCandidates
             }
             // 読み直しのチップは，予測も入力中の候補も出していないときだけ出す(Tab の意味が途中で変わらないように)
+            let wasShown = showsRereadingChip
             showsRereadingChip = false
             if panel == .hideCandidates, nextPrediction == nil, readingCorrector.suggestion == nil, let chip = rereadingChip() {
                 showsRereadingChip = true
                 marked = chip.marked
                 return [.setMarkedText(marked), .showCandidates(chip.panel)] + predictionUpdate(to: nil)
             }
+            // 打ち足すなどで消えたチップは，同じ読みに戻っても自動では出し直さない
+            if wasShown { rereading.hideChip() }
             return [.setMarkedText(marked), panel] + predictionUpdate(to: nextPrediction) + correctionNote()
         case .selecting(let selection):
             let candidate = currentCandidate()
