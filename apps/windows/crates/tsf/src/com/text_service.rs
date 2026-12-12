@@ -390,7 +390,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 let at = keyboard::message_time();
                 let tapped = self.inner.borrow_mut().solo.release(&key, at);
                 if let (true, Some(context)) = (tapped, key_target(&pic)) {
-                    self.send_key(context, solo::input(key, Some(at)))?;
+                    let _ = self.send_key(context, solo::input(key, Some(at)))?;
                 }
                 return Ok(true.into());
             }
