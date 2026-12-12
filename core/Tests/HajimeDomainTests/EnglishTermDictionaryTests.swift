@@ -52,6 +52,13 @@ struct EnglishTermDictionaryTests {
         #expect(!EnglishTermDictionary.isValidTerm("C++"))
         #expect(!EnglishTermDictionary.isValidTerm("Node.js"))
         #expect(!EnglishTermDictionary.isValidTerm("GPT4"))
+        #expect(EnglishTermDictionary.isValidTerm("Wi-Fi"))
+        #expect(!EnglishTermDictionary.isValidTerm("Wi-"))
+        #expect(!EnglishTermDictionary.isValidTerm("--"))
+        // 「-」を打たなくても引ける
+        let hyphenated = EnglishTermDictionary(terms: ["Wi-Fi"])
+        #expect(hyphenated.terms(forKeys: "wifi") == ["Wi-Fi"])
+        #expect(hyphenated.terms(forReading: "うぃふぃ") == ["Wi-Fi"])
         let parsed = EnglishTermDictionary(text: "# 略語\n  API \n\nOpenAI\r\nC++\nAPI\n")
         #expect(parsed.count == 2)
         #expect(parsed.terms(forKeys: "api") == ["API"])

@@ -32,7 +32,8 @@ public struct EnglishTermDictionary: Sendable, Equatable {
     /// 語にならないものは飛ばす．同じ語は 1 つにする
     public init(terms: some Sequence<String>) {
         for term in terms where Self.isValidTerm(term) {
-            let keys = term.lowercased()
+            // 「Wi-Fi」は「-」を打たずに「wifi」と打っても引けるようにする
+            let keys = term.lowercased().filter { $0 != "-" }
             guard !(byKeys[keys]?.contains(term) ?? false) else { continue }
             byKeys[keys, default: []].append(term)
             if let reading = ReadingNormalization.normalized(keys), reading != keys {
@@ -61,9 +62,10 @@ public struct EnglishTermDictionary: Sendable, Equatable {
     /// 語の数
     public var count: Int { byKeys.values.reduce(0) { $0 + $1.count } }
 
-    /// 語として足せるか．英字だけで，長さが DefaultSettings.englishTermLengthRange に収まるもの
+    /// 語として足せるか．英字だけ(途中の「-」はよい．「Wi-Fi」)で，長さが DefaultSettings.englishTermLengthRange に収まるもの
     public static func isValidTerm(_ term: String) -> Bool {
-        DefaultSettings.englishTermLengthRange.contains(term.count) && term.unicodeScalars.allSatisfy(isLetter)
+        DefaultSettings.englishTermLengthRange.contains(term.count)
+            && term.split(separator: "-", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0.unicodeScalars.allSatisfy(isLetter) }
     }
 
     /// 正式な英語の表記として使えるか．半角の英数字と記号・空白だけで，長すぎないもの
@@ -100,7 +102,8 @@ public struct EnglishTermDictionary: Sendable, Equatable {
         var changed = false
         func flush(next: Character?) {
             let isPart = result.last.map(Self.joinsName) ?? false || next.map(Self.joinsName) ?? false
-            if !run.isEmpty, !isPart, run.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }), let term = byKeys[run]?.first, term != run {
+            if !run.isEmpty, !isPart, run.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }), let term = byKeys[run]?.first, term != run,
+                term.count == run.count {
                 result += term
                 changed = true
             } else {
