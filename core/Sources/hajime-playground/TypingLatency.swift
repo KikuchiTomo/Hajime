@@ -206,7 +206,6 @@ final class TypingLatencyProbe {
             }
             switch measure("読み直し", { session.advanceRereading(context: context) }) {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
             case .finished(let actions): record(actions, source: "読")
             }
         }
@@ -250,7 +249,6 @@ final class TypingLatencyProbe {
         while session.awaitsRereading {
             switch measure("読み直し", { session.advanceRereading(context: context) }) {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: break
             case .finished(let actions): record(actions, source: "読")
             }
         }

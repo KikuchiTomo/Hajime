@@ -957,8 +957,6 @@ public final class InputSession {
     public enum RereadingProgress {
         /// 裏で求めている変換を待っている．少し待って呼び直す
         case waiting
-        /// まだ続きがある．次のキーに譲ってから呼び直す
-        case advanced
         /// 終えた．示すものがあれば，出し直す操作が入る
         case finished([ClientAction])
     }
@@ -981,43 +979,26 @@ public final class InputSession {
             && !(profile == .terminal && terminal.state.region == .lineStart)
     }
 
-    /// 読み直しを 1 歩進める: ほかの変換器の結果を裏で求める → 文節ごとに比べる → 割れた文節を 1 つずつ採点する → 示す．
+    /// 読み直しを 1 歩進める: ほかの変換器の結果を裏で求める → 文節ごとに比べて示す．AI モデルの推論は増やさない(合議の結果を使い回す)．
     /// 次のキーが来たら呼ばない(途中の結果は捨てる)
     public func advanceRereading(context: InputContext) -> RereadingProgress {
         guard awaitsRereading else { return .finished([]) }
         let reading = composition.conversionReading
-        let judge = RereadingJudge(converter: converter, scorer: rerankingScorer, fuser: activeFusing)
-        guard let running = rereading.running, running.reading == reading else {
-            rereading.run(reading, stage: .waiting)
-            return .advanced
+        guard converter.prepareSegmentationWords(for: reading) else { return .waiting }
+        let judge = RereadingJudge(converter: converter, scorer: nil, fuser: activeFusing)
+        let votes = [judge.fusionVote(for: reading), judge.classicVote(for: reading)].compactMap { $0 }
+        guard let clauses = judge.clauses(of: reading) else {
+            rereading.finishWithoutTags(reading)
+            return .finished([])
         }
-        switch running.stage {
-        case .waiting:
-            guard converter.prepareSegmentationWords(for: reading) else { return .waiting }
-            let votes = [judge.fusionVote(for: reading), judge.classicVote(for: reading)].compactMap { $0 }
-            guard let clauses = judge.clauses(of: reading) else {
-                rereading.finishWithoutTags(reading)
-                return .finished([])
-            }
-            rereading.run(reading, stage: .scoring(clauses: clauses, marks: ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks,
-                                                   next: 0, scored: 0))
-            return .advanced
-        case .scoring(let clauses, var marks, let next, let scored):
-            // 採点が遅い環境では求めない(古典的な変換だけが出した候補は示さなくなる)
-            let canScore = scored < DefaultSettings.rereadingScoringLimit && rerankingScorer?.prefersPrecomputedScores == false
-            if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains { $0.readers.contains(.classic) } }) {
-                marks[target] = judge.scored([marks[target]], clauses: clauses, reading: reading, limit: 1)[0]
-                rereading.run(reading, stage: .scoring(clauses: clauses, marks: marks, next: target + 1, scored: scored + 1))
-                return .advanced
-            }
-            // 利用者が前に選んだ表記(文脈学習)には，別の候補を示さない
-            let pieces = clauses.map { AlignedConversion.Piece(text: $0.text, readingCount: $0.count) }
-            let shown = ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: .standard)
-                .filter { !isRecalled($0.clause.start..<($0.clause.start + $0.clause.count), in: pieces) }
-            rereading.finish(reading, clauses: clauses, marks: shown)
-            guard !rereading.tags.isEmpty else { return .finished([]) }
-            return .finished(withReading { rerender(context: context) })
-        }
+        let marks = judge.withSentenceGaps(ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks, clauses: clauses)
+        // 利用者が前に選んだ表記(文脈学習)には，別の候補を示さない
+        let pieces = clauses.map { AlignedConversion.Piece(text: $0.text, readingCount: $0.count) }
+        let shown = ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: .standard)
+            .filter { !isRecalled($0.clause.start..<($0.clause.start + $0.clause.count), in: pieces) }
+        rereading.finish(reading, clauses: clauses, marks: shown)
+        guard !rereading.tags.isEmpty else { return .finished([]) }
+        return .finished(withReading { rerender(context: context) })
     }
 
     /// 読み直しが時間内に終わらなかった．今の読みでは示さない
