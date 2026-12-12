@@ -1,6 +1,6 @@
 import Foundation
 #if os(Windows)
-import WinSDK
+import CWindowsProcess
 
 /// Windows で子プロセスを起動する．開いているファイルを子に引き継がせない．
 ///
@@ -12,38 +12,24 @@ public final class ChildProcess: @unchecked Sendable {
         public var code: UInt32
     }
 
-    private let handle: HANDLE
+    private let process: OpaquePointer
 
     /// - Parameter executable: 実行ファイル．PATH からは探さない
     public init(_ executable: URL, arguments: [String] = []) throws {
         let path = Self.nativePath(executable)
-        var startup = STARTUPINFOW()
-        startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
-        var information = PROCESS_INFORMATION()
-        // CreateProcessW はコマンドの行を書き換えることがあるので，書ける場所に置いて渡す
+        // 起動の処理がコマンドの行を書き換えることがあるので，書ける場所に置いて渡す
         var line = Array(WindowsCommandLine.make([path] + arguments).utf16) + [0]
-        let code = path.withCString(encodedAs: UTF16.self) { application in
-            line.withUnsafeMutableBufferPointer { buffer in
-                // CREATE_NO_WINDOW は，コンソールのプログラム(tar)の黒いウィンドウを出さない．ウィンドウのあるプログラムには効かない
-                CreateProcessW(application, buffer.baseAddress, nil, nil, false, DWORD(CREATE_NO_WINDOW), nil, nil, &startup, &information)
-                    ? DWORD(ERROR_SUCCESS) : GetLastError()
-            }
-        }
-        guard code == ERROR_SUCCESS, let process = information.hProcess else { throw LaunchFailed(code: UInt32(code)) }
-        CloseHandle(information.hThread)
-        handle = process
+        var code: UInt32 = 0
+        guard let process = path.withCString(encodedAs: UTF16.self, { hajime_process_start($0, &line, &code) }) else { throw LaunchFailed(code: code) }
+        self.process = process
     }
 
-    deinit { CloseHandle(handle) }
+    deinit { hajime_process_release(process) }
 
     /// 終わるまで待ち，終わりの値を返す
-    public func waitUntilExit() -> UInt32 {
-        WaitForSingleObject(handle, INFINITE)
-        var status: DWORD = 0
-        return GetExitCodeProcess(handle, &status) ? UInt32(status) : UInt32.max
-    }
+    public func waitUntilExit() -> UInt32 { hajime_process_wait(process) }
 
-    public func terminate() { TerminateProcess(handle, 1) }
+    public func terminate() { hajime_process_terminate(process) }
 
     private static func nativePath(_ url: URL) -> String {
         url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
