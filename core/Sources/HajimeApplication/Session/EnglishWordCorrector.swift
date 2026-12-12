@@ -665,7 +665,7 @@ final class EnglishWordCorrector {
         // 記号のあと(「今日は、timeで」)は，最後の記号より後ろだけを調べ，前の読みはそのまま付ける
         guard let part = composition.extractingLastRegion(),
               var found = leadingEnglishAlternative(in: part) ?? innerEnglishAlternative(in: part) else { return nil }
-        found.prefix = composition.kana.prefix(composition.lastRegionStart.kanaCount) + found.prefix
+        found.prefix = String(composition.kana.prefix(composition.lastRegionStart.kanaCount)) + found.prefix
         return found
     }
 
