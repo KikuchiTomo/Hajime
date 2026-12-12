@@ -749,6 +749,11 @@ public final class EngineService {
         } else if let step = current.warming.first {
             sessions[session]?.warming.removeFirst()
             step()
+            // 手順の中で合議を求め終えて第 1 候補が替わったら，この wake で表示を出し直す(次のキーより先に，見えている文を合わせる)
+            if sessions[session]?.conversionArrived == true {
+                sessions[session]?.conversionArrived = false
+                actions += current.input.conversionDidArrive(context: context)
+            }
         } else if current.input.awaitsReview, reviewDelay(of: current) == 0 {
             // 訂正は裏で求め，求め終わったあとの wake で見直す(打鍵を待たせない)
             if typoService != nil, let request = current.input.correctionRequest {
