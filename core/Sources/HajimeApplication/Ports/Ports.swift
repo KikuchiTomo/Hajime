@@ -154,6 +154,8 @@ public protocol CandidateFusing: AnyObject {
     func advanceFusion(for reading: String) -> Bool
     /// prepareFusion で求めた結果があるか(求めても重ねる候補が無かったときも true)．推論はしない
     func hasFusion(for reading: String) -> Bool
+    /// 合議のあとの第 1 候補が決まったか．並びを求め終える前に決まることがあり，決まれば candidates(for:) の先頭に入る
+    func hasDecidedFirst(for reading: String) -> Bool
     /// prepareFusion か advanceFusion で求めた結果の種類．求め終えていなければ nil．推論はしない
     func fusionOutcome(for reading: String) -> FusionOutcome?
     /// 求めた結果が，文全体の候補をいくつかまとめて並べたものであるときの，その並び(candidates(for:) の先頭にこの順で入っている)．
@@ -175,6 +177,8 @@ public enum FusionProgress: Sendable, Equatable {
 
 extension CandidateFusing {
     public var canFuse: Bool { true }
+
+    public func hasDecidedFirst(for reading: String) -> Bool { hasFusion(for: reading) }
 
     public func continueFusion(for reading: String) -> FusionProgress { advanceFusion(for: reading) ? .finished : .advanced }
 

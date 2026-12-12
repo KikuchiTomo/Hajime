@@ -35,6 +35,8 @@ enum SettlingEvaluation {
         /// 最後のキーから，見えている文が最後に替わるまで・合議を求め終えるまで・合間の処理がすべて済むまで(ミリ秒)
         var lastChange: Double?
         var fusionDone: Double?
+        /// 合議で第 1 候補が決まるまで(並びを求め終える前に決まることがある)
+        var firstDecided: Double?
         var allDone: Double?
         /// Space を押した直後の文，続く処理が済んだあとの文と候補(注目している文節か一覧の 1 ページ目)．Enter なら確定した文
         var first: String
@@ -53,6 +55,7 @@ enum SettlingEvaluation {
         var candidates: [String] = []
         var lastChange: ContinuousClock.Instant?
         var fusionDone: ContinuousClock.Instant?
+        var firstDecided: ContinuousClock.Instant?
 
         func observe(_ actions: [ClientAction]) {
             for action in actions {
@@ -88,6 +91,7 @@ enum SettlingEvaluation {
                 let watch = Watch()
                 probe.observer = { watch.observe($0) }
                 probe.stepObserver = {
+                    if watch.firstDecided == nil, made.fusing.hasDecidedFirst(for: item.reading) { watch.firstDecided = .now }
                     if watch.fusionDone == nil, made.fusing.hasFusion(for: item.reading) { watch.fusionDone = .now }
                 }
                 let typed = waitFor { await type(keys, every: interval, to: probe) }
@@ -97,6 +101,7 @@ enum SettlingEvaluation {
                     _ = waitFor { await probe.waitUntilDone(); return true }
                     record.allDone = TypingLatencyProbe.milliseconds(.now - typed.last)
                     record.fusionDone = watch.fusionDone.map { TypingLatencyProbe.milliseconds($0 - typed.last) }
+                    record.firstDecided = watch.firstDecided.map { TypingLatencyProbe.milliseconds($0 - typed.last) }
                     record.lastChange = watch.lastChange.map { TypingLatencyProbe.milliseconds($0 - typed.last) }
                 } else {
                     _ = waitFor { try? await Task.sleep(until: typed.last + .milliseconds(Int(interval)), clock: .continuous); return true }

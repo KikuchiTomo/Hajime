@@ -5,6 +5,7 @@ import HajimeDomain
 ///
 /// 候補を集める(今の第 1 候補・読みにそろえた別のモデルの候補・言語モデルを使わない変換の文全体の候補)
 /// → モデルごとに採点する(まとめて採点できるモデルは 1 歩で，できないモデルは 1 歩に 1 つずつ) → 足した点数で並べる．
+/// 1 番目になりうる候補から採点し，1 番目が決まったらすぐに知らせる(decidedFirst)．並びは，すべての候補を採点して決める．
 /// 変換器の型には触らない．モデルは「文の一覧と読みと左の文脈を渡すと対数確率が返る口」(SentenceScoring)だけで使い，
 /// 使うモデルの数は重みの数で決める．モデルの種類・数・呼び方を替えても，この手順は変えずに済む
 public struct CombinedSelectionJob {
@@ -46,14 +47,27 @@ public struct CombinedSelectionJob {
     private struct Item {
         var candidate: Candidate
         var entry: CombinedSelection.Entry
+        /// 採点を終えたモデルの数(先頭から)．採点できなかったら，それより後ろのモデルでは採点しない
+        var scoredModels = 0
+        var failed = false
     }
 
     private enum Stage {
         case gathering
-        /// 何番目のモデルで，items の何番目から採点するか
-        case scoring(model: Int, from: Int)
+        case scoring
     }
 
+    /// 次の 1 歩で採点するモデルと候補
+    private struct Work {
+        var model: Int
+        var items: [Int]
+    }
+
+    /// 1 番目になる候補．すべての候補を採点し終える前に決まることがある(残りの候補が，どんな点数でも上回れないとき)．
+    /// 決まったあとも残りを採点し，2 番目からの並びを決める
+    public private(set) var decidedFirst: Candidate?
+    /// 先に採点する候補の数(今の第 1 候補と別のモデルの候補)
+    private let leadingCount: Int
     private var items: [Item]
     private var stage = Stage.gathering
     private let challengerText: String?
@@ -67,6 +81,7 @@ public struct CombinedSelectionJob {
         if let challenger, challenger.text != current.text {
             items.append(Item(candidate: challenger, entry: .init(models: [], table: 0, search: nil)))
         }
+        leadingCount = items.count
     }
 
     /// 1 歩進める．並べ終えたら結果を返す
@@ -90,25 +105,65 @@ public struct CombinedSelectionJob {
                 items[index].entry.table = Self.tableScore(items[index].candidate.text, sources)
                 items[index].entry.models = Array(repeating: nil, count: models.count)
             }
-            stage = .scoring(model: 0, from: 0)
-        case .scoring(let model, let from):
-            guard model < models.count else { return outcome(weights) }
-            // 前のモデルで採点できなかった候補は並べないので，あとのモデルでは採点しない
-            let waiting = items.indices.dropFirst(from).filter { index in items[index].entry.models.prefix(model).allSatisfy { $0 != nil } }
-            guard let first = waiting.first else {
-                stage = .scoring(model: model + 1, from: 0)
-                // 採点が残っていなければ，この 1 歩で次のモデルに進む
-                return advance(sources, weights: weights, searchCount: searchCount)
-            }
-            // まとめて採点できないモデルには，1 歩を短くするため 1 つずつ渡す
-            let chosen = models[model].scoresTogether ? Array(waiting) : [first]
+            stage = .scoring
+        case .scoring:
+            let together = models.map(\.scoresTogether)
+            guard let work = nextWork(scoresTogether: together, weights: weights) else { return outcome(weights) }
             // まだ推論が終わっていなければ，同じ所をもう一度呼んでもらう
-            guard let scores = models[model].logProbabilities(of: chosen.map { items[$0].candidate.text }, reading: sources.reading,
-                                                              leftContext: sources.leftContext) else { return nil }
-            for (index, score) in zip(chosen, scores) { items[index].entry.models[model] = score }
-            stage = models[model].scoresTogether ? .scoring(model: model + 1, from: 0) : .scoring(model: model, from: first + 1)
+            guard let scores = models[work.model].logProbabilities(of: work.items.map { items[$0].candidate.text }, reading: sources.reading,
+                                                                   leftContext: sources.leftContext) else { return nil }
+            for (index, score) in zip(work.items, scores) {
+                items[index].entry.models[work.model] = score
+                items[index].scoredModels = work.model + 1
+                items[index].failed = score == nil
+            }
+            updateDecision(modelCount: models.count, weights: weights)
         }
         return nil
+    }
+
+    /// 次に採点するもの．今の第 1 候補と別のモデルの候補 → 1 番目になりうる候補 → 残りの候補の順に，先頭のモデルから採点する．
+    /// 採点するものが残っていなければ nil
+    private func nextWork(scoresTogether: [Bool], weights: CombinedSelection.Weights) -> Work? {
+        let waiting = items.indices.filter { !items[$0].failed && items[$0].scoredModels < scoresTogether.count }
+        let leading = waiting.filter { $0 < leadingCount }
+        if !leading.isEmpty { return work(leading, scoresTogether) }
+        if decidedFirst == nil {
+            let best = contenders(modelCount: scoresTogether.count, weights: weights)
+            if !best.isEmpty { return work(best, scoresTogether) }
+        }
+        return waiting.isEmpty ? nil : work(waiting, scoresTogether)
+    }
+
+    /// 候補のうち，採点の済んだモデルがいちばん少ないものを 1 歩で採点する．まとめて採点できないモデルには，1 歩を短くするため 1 つずつ渡す
+    private func work(_ candidates: [Int], _ scoresTogether: [Bool]) -> Work? {
+        guard let model = candidates.map({ items[$0].scoredModels }).min() else { return nil }
+        let chosen = candidates.filter { items[$0].scoredModels == model }
+        return Work(model: model, items: scoresTogether[model] ? chosen : Array(chosen.prefix(1)))
+    }
+
+    /// まだ採点し終えていないが，1 番目になりうる候補(上限の高い順)．
+    /// 対数確率は 0 以下なので，採点していないモデルの点数を 0 とした値が，その候補の点数の上限になる
+    private func contenders(modelCount: Int, weights: CombinedSelection.Weights) -> [Int] {
+        let bounds = CombinedSelection.totals(items.map { item in
+            var entry = item.entry
+            for model in item.scoredModels..<max(modelCount, item.scoredModels) where !item.failed { entry.models[model] = 0 }
+            return entry
+        }, weights: weights)
+        let complete = items.indices.filter { !items[$0].failed && items[$0].scoredModels >= modelCount }
+        let best = complete.compactMap { bounds[$0] }.max()
+        let open = items.indices.filter { !items[$0].failed && items[$0].scoredModels < modelCount }
+        // 上限が求まらない候補と，重みが負で上限にならないときは，省かない
+        guard let best, weights.models.allSatisfy({ $0 >= 0 }) else { return open }
+        return open.filter { (bounds[$0] ?? .infinity) >= best }.sorted { (bounds[$0] ?? .infinity, $1) > (bounds[$1] ?? .infinity, $0) }
+    }
+
+    /// 1 番目が決まったら覚える．今の第 1 候補を採点できなかったときは並びを使わないので，決めない
+    private mutating func updateDecision(modelCount: Int, weights: CombinedSelection.Weights) {
+        guard decidedFirst == nil, items[0].scoredModels >= modelCount, !items[0].failed,
+              items.prefix(leadingCount).allSatisfy({ $0.failed || $0.scoredModels >= modelCount }),
+              contenders(modelCount: modelCount, weights: weights).isEmpty else { return }
+        decidedFirst = CombinedSelection.order(items.map(\.entry), weights: weights).first.map { items[$0].candidate }
     }
 
     /// 言語モデルの表の文の点数．文の終わりの点は，句点などで終わる候補にだけ足す(文の変換の再ランキングと同じ)

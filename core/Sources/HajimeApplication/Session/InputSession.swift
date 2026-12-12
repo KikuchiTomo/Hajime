@@ -1173,8 +1173,15 @@ public final class InputSession {
     /// 次のキーが来たら呼ばない
     public func continueFusion() -> FusionProgress {
         guard awaitsFusion, let fusing = activeFusing else { return .finished }
-        let progress = fusing.continueFusion(for: composition.conversionReading)
-        if progress == .finished { fusionDidFinish(fusing) }
+        let reading = composition.conversionReading
+        let wasDecided = fusing.hasDecidedFirst(for: reading)
+        let progress = fusing.continueFusion(for: reading)
+        if progress == .finished {
+            fusionDidFinish(fusing)
+        } else if !wasDecided, fusing.hasDecidedFirst(for: reading), isSettled {
+            // 並びを求め終える前でも，第 1 候補が決まったらすぐに見せる
+            conversionArrivalHandler?()
+        }
         return progress
     }
 

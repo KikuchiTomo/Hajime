@@ -721,6 +721,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var scoreCache: [String: [Double?]] = [:]
     /// 合議の結果(prepareFusion)．読みがキー．重ねる候補と，それを第 1 候補にするか．左の文脈が変わったときと入力を終えたときに捨てる
     private var fusionCache: [String: Fusion] = [:]
+    /// 並びを求め終える前に決まった第 1 候補(CombinedSelectionJob.decidedFirst)．読みがキー
+    private var decidedFirsts: [String: HajimeDomain.Candidate] = [:]
     /// 返した候補をエンジンの候補に戻すための表．Candidate の id はこの表のキーで，入力を確定するまで使い回さない
     private var engineCandidates: [Int: KanaKanjiConverterModule.Candidate] = [:]
     private var nextID = 0
@@ -791,7 +793,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
         let all = request(reading)?.all ?? []
         // 合議の結果は，打鍵が止まったあとの変換(Space など)にだけ重ねる
-        guard !typing, let fusion = fusionCache[reading] else { return all }
+        guard !typing else { return all }
+        guard let fusion = fusionCache[reading] else {
+            guard let first = decidedFirsts[reading] else { return all }
+            return [first] + all.filter { $0.text != first.text }
+        }
         if !fusion.ranking.isEmpty {
             // 点数を足して並べた候補を，その順で先頭に置く
             let ranked = Set(fusion.ranking.map(\.text))
@@ -1408,18 +1414,22 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             guard let result = selection.advance(selectionSources(reading, jinen: jinen, table: table), weights: engine.combinedSelectionWeights,
                                                  searchCount: engine.combinedSelectionSearchCount) else {
                 job.stage = .selecting(selection, challenger: challenger, table: table)
+                if let first = selection.decidedFirst, !keepsFusionFirst { decidedFirsts[reading] = first }
                 break
             }
-            return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger))
+            return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger, shownFirst: decidedFirsts[reading]))
         }
         fusionJob = job
         return false
     }
 
     /// 点数を足して並べた結果を，合議の結果にする．今の第 1 候補を採点できなかったときは並びを使わず，第 1 候補を替えない
-    private func selectedFusion(_ result: CombinedSelectionJob.Outcome, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?) -> Fusion {
+    private func selectedFusion(_ result: CombinedSelectionJob.Outcome, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?,
+                                shownFirst: HajimeDomain.Candidate?) -> Fusion {
         var ranking = result.ranking.contains { $0.text == current.text } ? result.ranking : []
-        if keepsFusionFirst, let index = ranking.firstIndex(where: { $0.text == current.text }) {
+        // 見えている第 1 候補(決まったものがあればそれ)を保つ
+        let shown = shownFirst?.text ?? current.text
+        if keepsFusionFirst, let index = ranking.firstIndex(where: { $0.text == shown }) {
             ranking.insert(ranking.remove(at: index), at: 0)
         }
         guard let challenger else { return Fusion(candidate: nil, first: false, outcome: .unaligned, ranking: ranking, report: result.report) }
@@ -1518,6 +1528,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         align(text, reading: reading)?.text
     }
 
+    func hasDecidedFirst(for reading: String) -> Bool {
+        fusionCache[reading] != nil || decidedFirsts[reading] != nil
+    }
+
     func hasFusion(for reading: String) -> Bool {
         fusionCache[reading] != nil
     }
@@ -1578,6 +1592,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         cache = [:]
         scoreCache = [:]
         fusionCache = [:]
+        decidedFirsts = [:]
     }
 
     func didCommit(_ candidate: HajimeDomain.Candidate) {
@@ -1702,6 +1717,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         segmentCandidateCache = [:]
         scoreCache = [:]
         fusionCache = [:]
+        decidedFirsts = [:]
         engineCandidates = [:]
         cache = [:]
     }
