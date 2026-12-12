@@ -52,8 +52,20 @@ public enum LanguageModelFile {
         return (try read(url), record)
     }
 
+    /// 表をメモリーに写し取らず，ファイルのまま引く指定．表は大きく，使うのは一部なので，写すと使うメモリーがファイルの大きさだけ増える．
+    /// Linux の Foundation は mappedIfSafe でも中身を全部読み込むので，必ずファイルのまま引く指定にする．
+    /// 表はパッケージの更新で別のファイルに置き換わり，開いているファイルの中身は変わらない．
+    /// Windows は，開いているあいだ更新で置き換えられなくなるおそれがあるので変えない
+    static var readingOptions: Data.ReadingOptions {
+        #if os(Linux)
+        .alwaysMapped
+        #else
+        .mappedIfSafe
+        #endif
+    }
+
     private static func read(_ url: URL) throws(LoadError) -> CharacterNGramModel {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), let model = try? CharacterNGramModel(data: data) else { throw .invalid }
+        guard let data = try? Data(contentsOf: url, options: readingOptions), let model = try? CharacterNGramModel(data: data) else { throw .invalid }
         return model
     }
 }
