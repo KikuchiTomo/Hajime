@@ -306,8 +306,9 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
     public var canRequestWordRegistration: Bool?
     public var target: WireTargetInfo?
     public var isPrivate: Bool?
+    public var appDrawsCandidates: Bool?
 
-    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil) {
+    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil, appDrawsCandidates: Bool? = nil) {
         self.applicationId = applicationId
         self.isSecure = isSecure
         self.precedingText = precedingText
@@ -317,6 +318,7 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
         self.canRequestWordRegistration = canRequestWordRegistration
         self.target = target
         self.isPrivate = isPrivate
+        self.appDrawsCandidates = appDrawsCandidates
     }
 }
 
@@ -333,8 +335,9 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var precedingTextLength: UInt32?
     public var keyboardLayout: String?
     public var directAfterKeys: [WireKeyChord]?
+    public var candidates: WireAppCandidates?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, candidates: WireAppCandidates? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
@@ -342,11 +345,27 @@ public struct WireSessionState: Sendable, Equatable, Codable {
         self.precedingTextLength = precedingTextLength
         self.keyboardLayout = keyboardLayout
         self.directAfterKeys = directAfterKeys
+        self.candidates = candidates
     }
 }
 
 extension WireSessionState: CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String { "WireSessionState" }
+    public var debugDescription: String { description }
+}
+
+public struct WireAppCandidates: Sendable, Equatable, Codable {
+    public var texts: [String]
+    public var selected: UInt32?
+
+    public init(texts: [String], selected: UInt32? = nil) {
+        self.texts = texts
+        self.selected = selected
+    }
+}
+
+extension WireAppCandidates: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireAppCandidates" }
     public var debugDescription: String { description }
 }
 
