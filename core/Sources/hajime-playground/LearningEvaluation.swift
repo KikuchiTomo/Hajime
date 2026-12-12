@@ -277,7 +277,7 @@ enum LearningEvaluation {
 
     /// アプリと同じ候補(SupplementedConverter．既定の設定)で読み全体を変換した第 1 候補．文ごとに新しいセッションで求める
     private static func convert(_ reading: String, engine: AzooKeyConverterEngine, fusion: Bool) -> Conversion {
-        let base = engine.makeSession()
+        let base = engine.makeEvaluationSession()
         let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }))
         defer { session.endComposition() }
         if fusion { base.prepareFusion(for: reading) }
@@ -323,7 +323,7 @@ enum LearningEvaluation {
     /// 学習なしの第 1 候補の文節と Space の直後の文節が違うときは，読みが分からないので空
     private static func fixes(shown: [String], chosen: [String], item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine) -> [Fix] {
         guard shown.count == chosen.count, let clauses = baseline?.clauses, clauses.map(\.text) == shown else { return [] }
-        let scorer = engine.makeSession()
+        let scorer = engine.makeEvaluationSession()
         defer { scorer.endComposition() }
         var start = 0
         var result: [Fix] = []

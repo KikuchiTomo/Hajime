@@ -48,7 +48,7 @@ enum Evaluation {
         var durations: [Duration] = []
         for item in cases {
             // 文ごとに新しいセッションにして，前の文の変換や学習の影響を受けないようにする
-            let base = engine.makeSession()
+            let base = engine.makeEvaluationSession()
             let session = newSession(base, context: item.leftContext, terms: terms)
             var candidates: [String] = []
             durations.append(clock.measure {
@@ -91,7 +91,7 @@ enum Evaluation {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         for (index, item) in cases.enumerated() {
-            let base = engine.makeSession()
+            let base = engine.makeEvaluationSession()
             let session = newSession(base, context: item.leftContext)
             var candidates: [String] = []
             let duration = clock.measure { candidates = wholeCandidates(session, item.reading) }
@@ -144,7 +144,7 @@ enum Evaluation {
         var limits: [Int] = []
         var scored: [Int] = []
         for item in cases {
-            let base = engine.makeSession()
+            let base = engine.makeEvaluationSession()
             let session = newSession(base, context: item.leftContext)
             let candidates = wholeCandidates(session, item.reading)
             let lattice = base.segmentCandidates(for: item.reading).filter { $0.readingCount == item.reading.count }.map(\.text)
@@ -153,7 +153,7 @@ enum Evaluation {
             guard !pool.isEmpty else { continue }
             var times: [Double] = []
             for _ in 0..<repeats {
-                let fresh = engine.makeSession()
+                let fresh = engine.makeEvaluationSession()
                 fresh.setLeftContext(item.leftContext)
                 limits.append(engine.candidateTreeTokenLimit)
                 var values: [Double?] = []
@@ -246,6 +246,12 @@ enum Evaluation {
         var counts: [String: Int] = [:]
         var durations: [Duration] = []
         var keyDurations: [Duration] = []
+        // 英単語かどうかは，アプリと同じく同梱の英単語の表と英語の語の辞書でも答える．OS の単語の一覧(/usr/share/dict/words)だけだと，
+        // 一覧の無い環境(Linux のコンテナ)では英単語を 1 語も知らず，英語の混ざる文(「pythonがすごい」)を日本語に直してしまう
+        let store = StaticSettings(DefaultSettings.settings)
+        let lexicon = EnglishTermLexicon(EnglishWordListLexicon(languageEvaluationLexicon(), words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
+                                                                commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)),
+                                         terms: EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store))
         /// 打鍵の合間に訂正を前もって求める．seconds たったら取り消す(次のキーが来た)．取り消さないときは見直しで待つ
         func prefetch(_ session: InputSession, for seconds: Double, cancels: Bool) -> Task<Void, Never>? {
             guard let service, seconds > DefaultSettings.correctionPrefetchDelay else { return nil }
@@ -259,8 +265,7 @@ enum Evaluation {
         for line in lines {
             let columns = line.split(separator: "\t").map(String.init)
             guard columns.count == 2 else { continue }
-            let store = StaticSettings(DefaultSettings.settings)
-            let session = InputSession(converter: engine.makeSession(), lexicon: WordListLexicon(), settings: store, typoService: service)
+            let session = InputSession(converter: engine.makeEvaluationSession(), lexicon: lexicon, settings: store, typoService: service)
             for key in columns[0] {
                 let keyStart = clock.now
                 _ = session.handle(KeyEvent(.character(key)), context: InputContext())
@@ -325,7 +330,7 @@ enum Evaluation {
         for (number, line) in lines.enumerated() {
             let columns = line.split(separator: "\t").map(String.init)
             guard columns.count == 2 else { continue }
-            let converter = engine.makeSession()
+            let converter = engine.makeEvaluationSession()
             let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: StaticSettings(DefaultSettings.settings), typoService: service)
             for key in columns[0] { _ = session.handle(KeyEvent(.character(key)), context: InputContext()) }
             _ = session.settle(context: InputContext())
@@ -376,8 +381,8 @@ enum Evaluation {
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard columns.count >= 2 else { continue }
             let converter: any KanaKanjiConverting = asApp
-                ? SupplementedConverter(engine.makeSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)
-                : engine.makeSession()
+                ? SupplementedConverter(engine.makeEvaluationSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)
+                : engine.makeEvaluationSession()
             let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: reviews ? service : nil)
             var text = ""
             var precedingText = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : nil
@@ -455,7 +460,7 @@ enum Evaluation {
         guard lines.indices.contains(line - 1), let keys = lines[line - 1].split(separator: "\t").first else { return }
         var settings = DefaultSettings.settings
         settings.inputStyle = .englishAuto
-        let session = InputSession(converter: engine.makeSession(), lexicon: languageEvaluationLexicon(), settings: StaticSettings(settings))
+        let session = InputSession(converter: engine.makeEvaluationSession(), lexicon: languageEvaluationLexicon(), settings: StaticSettings(settings))
         let clock = ContinuousClock()
         var text = ""
         var times: [Double] = []
@@ -507,7 +512,7 @@ enum Evaluation {
 
     /// アプリと同じく，エンジンの候補に記号・日付・並べ替え(SupplementedConverter)を既定の設定で足したもの
     private static func newSession(_ engine: AzooKeyConverterEngine, context: String?, terms: (any TermDictionaryLookup)? = nil) -> any KanaKanjiConverting {
-        newSession(engine.makeSession(), context: context, terms: terms)
+        newSession(engine.makeEvaluationSession(), context: context, terms: terms)
     }
 
     private static func newSession(_ base: any KanaKanjiConverting, context: String?, terms: (any TermDictionaryLookup)? = nil) -> any KanaKanjiConverting {

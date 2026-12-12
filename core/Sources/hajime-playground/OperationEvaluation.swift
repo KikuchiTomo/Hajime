@@ -201,7 +201,7 @@ enum OperationEvaluation {
             let store = StaticSettings(settings)
             // 英語の語の辞書(R-24)は，リポジトリの頭で動かしたときに data/ から読む(make try と同じ)
             let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
-            let engineSession = engine.makeSession()
+            let engineSession = engine.makeEvaluationSession()
             converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
                                                   englishTerms: terms)
             session = InputSession(converter: converter, lexicon: lexicon, settings: store, scorer: engineSession, fusing: engineSession)
