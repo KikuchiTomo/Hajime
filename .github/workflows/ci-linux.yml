@@ -60,7 +60,7 @@ jobs:
       - if: steps.llama.outputs.cache-hit != 'true'
         run: tools/linux/build_llama.sh "$LLAMA_DIR"
       - run: env -u HAJIME_ZENZAI_MODEL LD_LIBRARY_PATH="$LLAMA_DIR" swift build --package-path core --build-tests -Xlinker -L"$LLAMA_DIR"
-      - run: gcc -shared -fPIC -O1 tools/hunt/nproc.c -o /tmp/libnproc.so && bash tools/hunt/hunt.sh ${{ matrix.n }}
+      - run: clang -shared -fPIC -O1 tools/hunt/nproc.c -o /tmp/libnproc.so && bash tools/hunt/hunt.sh ${{ matrix.n }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
