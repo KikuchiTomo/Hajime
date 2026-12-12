@@ -9,7 +9,8 @@ pub mod learned {
     pub const READING: &str = "読み";
     pub const TEXT: &str = "語句";
     pub const EMPTY: &str = "学習した内容はありません";
-    pub const NOTE: &str = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。";
+    pub const NOTE: &str =
+        "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。";
 
     pub fn correction(rejected: &str, text: &str) -> String {
         format!("{rejected} → {text}")
