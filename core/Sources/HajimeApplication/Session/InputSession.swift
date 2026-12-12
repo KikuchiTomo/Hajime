@@ -2817,6 +2817,10 @@ public final class InputSession {
         // 見せた文のあとに打った分がある．見せた所の終わりが語の途中なら(「船えn」の 船．せんえん は 千円 の 1 語)，残すと意味の無い文になるので，
         // 打ちかけの最後の語だけを変換し直し，その前は見せたまま残す
         let kept = wordsKept(of: shown, in: reading)
+        // ローマ字が残っていなければ，語の途中でも見えているとおりに確定する(分からな + い)．残っていれば(船えn)，見えているとおりには確定できない
+        if kept.count < shown.convertedCount, composition.pending.isEmpty {
+            return Candidate(text: shown.converted + reading.dropFirst(shown.convertedCount), readingCount: reading.count, origin: .combined)
+        }
         guard kept.count > 0 else { return live }
         let rest = String(reading.dropFirst(kept.count))
         let tail = live.flatMap { CandidateSpan.text(of: $0, in: kept.count..<reading.count, reading: reading) } ?? bestWholeCandidate(for: rest)?.text ?? rest
