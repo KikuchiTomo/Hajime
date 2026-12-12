@@ -479,6 +479,8 @@ mod key_label_tests {
         // 「ろ」と「¥」のキーは，evdev のキーコードが PC のスキャンコードと違う
         assert_eq!(key_label(89).as_deref(), Some("_"));
         assert_eq!(key_label(124).as_deref(), Some("¥"));
+        // US 配列で「ろ」を打つ「`」のキー(KEY_GRAVE)
+        assert_eq!(key_label(41).as_deref(), Some("`"));
         // 文字のキーでないもの(KEY_ESC)
         assert_eq!(key_label(1), None);
     }

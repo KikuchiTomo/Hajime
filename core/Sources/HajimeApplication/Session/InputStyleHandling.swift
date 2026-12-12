@@ -58,12 +58,6 @@ final class KanaInput: InputStyleHandling {
             // 候補を選んでいるときの番号キーは，ローマ字入力と同じく候補を選ぶ．選べる数を超える番号はかなにする
             return nil
         }
-        let shift = event.modifiers.contains(.shift)
-        let kana: String? = switch event.key {
-        case .character: event.keyLabel.flatMap { KanaLayout.text(forKey: $0, shift: shift, settings: state.settings) }
-        case .yen: KanaLayout.text(forKey: "¥", shift: false, settings: state.settings)
-        default: nil
-        }
-        return kana.map(InputStyleInterpretation.insertKana)
+        return KanaLayout.text(for: event, settings: state.settings).map(InputStyleInterpretation.insertKana)
     }
 }
