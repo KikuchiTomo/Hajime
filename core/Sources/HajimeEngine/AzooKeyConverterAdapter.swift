@@ -727,10 +727,12 @@ extension AzooKeyConverterEngine {
                 return cache.use { _, readings in searchModel.readingScore(of: word, reading: reading, range: range, cache: &readings) }
             }
         }
+        // 経路の終わりごとに見るので，文字(Character)に直さずに比べる
+        let sentenceEnds = DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)
         // 履歴(history)のあとに語(nil なら文の終わり)を足したときの，同梱の表の点と可変長の並びの表の点(重みを掛ける前)
         let sequenceScores: @Sendable (String?, ScalarHistory, Bool, inout SequenceScoreCache) -> (bundled: Float, table: Float) = { word, history, isWhole, terms in
             if word == nil, !searchModel.alwaysCountsEnd,
-               !(history.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
+               !(history.last.map(sentenceEnds.contains) ?? false) {
                 return (0, 0)
             }
             // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
@@ -738,7 +740,12 @@ extension AzooKeyConverterEngine {
                                               bundled: languageModel, cache: &terms)
         }
         options.pathScorer = .init(score: { histories, word in
-            cache.use { terms, _ in
+            // 打っている途中の文の終わりには点を足さない(句点などで終わる経路が 1 つも無いとき)
+            if word == nil, !searchModel.alwaysCountsEnd,
+               histories.allSatisfy({ $0.scalar(fromEnd: 0).map { !sentenceEnds.contains($0) } ?? false }) {
+                return Array(repeating: 0, count: histories.count)
+            }
+            return cache.use { terms, _ in
                 // 同じ位置の経路は，直前の数文字が同じものが多い．同じものは 1 回だけ計算する
                 var known: [(history: ScalarHistory, isWhole: Bool, score: Float)] = []
                 known.reserveCapacity(histories.count)
