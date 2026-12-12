@@ -105,6 +105,82 @@ struct CandidateFusionScenarioTests {
         #expect(fuser.steps["あめ"] == 2)
     }
 
+    // MARK: - 合議を終える前の Space(一覧)
+
+    /// 合議を終える前に Space で一覧を出したところ
+    private func listBeforeFusion() -> (harness: Harness, fuser: FakeCandidateFuser) {
+        let fake = converter()
+        let fuser = FakeCandidateFuser(converter: fake, results: ["あめ": ("天", true)], stepsToFinish: 2)
+        fuser.prefersPrecomputedFusion = true
+        let harness = Harness(converter: fake, settings: listSettings, fusing: fuser)
+        harness.rerenderOnArrival()
+        harness.type("ame")
+        harness.press(.space)
+        return (harness, fuser)
+    }
+
+    @Test("合議を終える前の Space は待たずに一覧を出し，終えたら，見せた候補の順はそのままで合議の候補を足す")
+    func listAppendsAfterFusion() {
+        let (harness, fuser) = listBeforeFusion()
+        #expect(fuser.prepared.isEmpty)
+        #expect(harness.panel?.entries.first?.text == "雨")
+        let shown = harness.panel?.entries.map(\.text) ?? []
+        #expect(!shown.contains("天"))
+        #expect(harness.session.awaitsFusionForList)
+        #expect(harness.session.continueFusion() == .advanced)
+        #expect(harness.session.continueFusion() == .finished)
+        #expect(harness.panel?.entries.map(\.text).prefix(shown.count) == shown[...])
+        #expect(harness.panel?.entries.map(\.text).contains("天") == true)
+        #expect(harness.marked.text == "雨")
+        #expect(!harness.session.awaitsFusionForList)
+        harness.press(.enter)
+        #expect(harness.committed == "雨")
+    }
+
+    @Test("一覧で候補を動かしたあとは，合議を進めず，並びも変えない", arguments: [KeyEvent.Key.space, .down])
+    func listStaysAfterMoving(key: KeyEvent.Key) {
+        let (harness, fuser) = listBeforeFusion()
+        harness.press(key)
+        let shown = harness.panel?.entries.map(\.text)
+        #expect(!harness.session.awaitsFusionForList)
+        #expect(harness.session.continueFusion() == .finished)
+        #expect(fuser.steps["あめ"] == nil)
+        #expect(harness.panel?.entries.map(\.text) == shown)
+    }
+
+    @Test("合議の候補が足された直後に番号キーを押しても，見せていた番号の候補を確定する")
+    func numberKeyCommitsShownCandidate() throws {
+        let (harness, _) = listBeforeFusion()
+        let shown = try #require(harness.panel?.entries.map(\.text))
+        try #require(shown.count >= 2)
+        while harness.session.continueFusion() != .finished {}
+        harness.press(.character("2"))
+        #expect(harness.committed == shown[1])
+    }
+
+    @Test("合議を待っている一覧で Enter を押すと，見えている第 1 候補を確定する")
+    func listCommitsShownFirst() {
+        let (harness, _) = listBeforeFusion()
+        harness.press(.enter)
+        #expect(harness.committed == "雨")
+        #expect(harness.session.continueFusion() == .finished)
+    }
+
+    @Test("打鍵が止まったあとに推論を待たずに進めても，求め終えたら表示を出し直す")
+    func continuingFusionRerenders() {
+        let fake = converter()
+        let fuser = FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", true)], stepsToFinish: 2)
+        let harness = Harness(converter: fake, settings: liveSettings, fusing: fuser)
+        harness.rerenderOnArrival()
+        harness.type("ame")
+        #expect(harness.session.awaitsFusion)
+        harness.settle()
+        #expect(harness.marked.text == "雨")
+        while harness.session.continueFusion() != .finished {}
+        #expect(harness.marked.text == "飴")
+        #expect(!harness.session.awaitsFusion)
+    }
+
     // MARK: - 見えている文と Space の第 1 候補
 
     @Test("打鍵が止まったあとに合議で第 1 候補が替わったら，表示を出し直す．Space の第 1 候補は見えている文と同じ")

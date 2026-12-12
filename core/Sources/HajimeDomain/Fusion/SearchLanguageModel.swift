@@ -11,7 +11,7 @@ public struct FingerprintTable: Sendable {
     }
 
     public enum Kind: UInt32, Sendable {
-        case sequences = 1, pairs = 2, runs = 3, readingContext = 4
+        case sequences = 1, pairs = 2, runs = 3, readingContext = 4, wordSplits = 5
     }
 
     public let kind: Kind
@@ -183,6 +183,8 @@ public struct SearchLanguageModel: Sendable {
     public let runs: FingerprintTable?
     /// 読みの文脈の表．前後の読みから，同じ読みの語のどれが出やすいかの点を出す．nil なら足さない
     public let readingContext: FingerprintTable?
+    /// 辞書の 1 語を，読みの文脈の表を引く単位に割る表．nil なら割らない
+    public let wordSplits: WordSplitTable?
     /// 文全体の候補を選び直す，学習した重み．nil なら共起の点だけで再ランキングする(使うには共起の表が要る)
     public let ranking: SentenceRankingWeights?
     /// 文の終わりの点を，どの候補にも足すか．false なら句点などで終わる候補にだけ足す(DefaultSettings.languageModelSentenceEnds)
@@ -195,7 +197,7 @@ public struct SearchLanguageModel: Sendable {
     private static let reservedScalars = 32
 
     public init(sequences: FingerprintTable, pairs: FingerprintTable? = nil, runs: FingerprintTable? = nil,
-                readingContext: FingerprintTable? = nil, ranking: SentenceRankingWeights? = nil,
+                readingContext: FingerprintTable? = nil, wordSplits: WordSplitTable? = nil, ranking: SentenceRankingWeights? = nil,
                 alwaysCountsEnd: Bool = false) throws(FormatError) {
         guard sequences.kind == .sequences, sequences.order >= 1, (pairs == nil) == (runs == nil),
               pairs.map({ $0.kind == .pairs }) ?? true, runs.map({ $0.kind == .runs }) ?? true,
@@ -204,6 +206,7 @@ public struct SearchLanguageModel: Sendable {
         self.pairs = pairs
         self.runs = runs
         self.readingContext = readingContext
+        self.wordSplits = wordSplits
         self.ranking = ranking
         self.alwaysCountsEnd = alwaysCountsEnd
         unknown = log(1 / (sequences.total + sequences.vocabulary)) + Double(sequences.order) * sequences.backoff

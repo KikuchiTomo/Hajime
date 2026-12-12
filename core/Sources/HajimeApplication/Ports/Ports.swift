@@ -55,6 +55,12 @@ public protocol KanaKanjiConverting: AnyObject {
     func setLeftContext(_ text: String?)
     /// 候補を確定したことを伝える．学習に使う
     func didCommit(_ candidate: Candidate)
+    /// 候補を確定したことを伝えるが，学ばせない(続く変換の文脈にはなる)．学ばせるものは learnPhrase で渡す
+    func didCommitWithoutLearning(_ candidate: Candidate)
+    /// 確定した入力の全体を，語ごとではなく 1 つの語句として学ばせる(文脈学習．R-33)．変換エンジンの学習は前後の語を見ないので，
+    /// 短い語を 1 つずつ覚えると，別の文の同じ読みまで変わる．全体なら，同じ語句を打ったときの予測と変換にだけ効く
+    /// - Parameter candidates: 確定した候補(エンジンの候補だけ)を，文の中の順に
+    func learnPhrase(_ candidates: [Candidate])
     /// 入力を最後まで確定した，または取り消した．学習を使わない変換(suspendLearningUntilEnd)もここで終える
     func endComposition()
     /// 候補を学習から消す(キー設定の表の「学習から消す」．R-17)
@@ -102,6 +108,8 @@ public protocol KanaKanjiConverting: AnyObject {
 }
 
 extension KanaKanjiConverting {
+    public func didCommitWithoutLearning(_ candidate: Candidate) {}
+    public func learnPhrase(_ candidates: [Candidate]) {}
     public func setTyping(_ typing: Bool) {}
     public func setDeferring(_ deferring: Bool) {}
     public func consumeDeferredMiss() -> Bool { false }
@@ -134,10 +142,19 @@ public protocol CandidateScoring: AnyObject {
     ///   - before: 同じ入力の中で読みの前にある文字(文節を採点するときの前の文節)．KanaKanjiConverting.setLeftContext で渡した文脈のあとに続ける
     ///   - after: 同じ入力の中で読みの後ろにある文字(後ろの文節)
     func scores(of texts: [String], reading: String, before: String, after: String) -> [Double?]
+    /// scores と同じ点数を，待たずに裏で求めておく．求め終えていれば(求められないときも) true．同じ問いで true になるまで呼び直す
+    func prepareScores(of texts: [String], reading: String, before: String, after: String) -> Bool
     /// 前に scores で求めた点数(同じ問いのとき)．求めていなければ nil．推論はしない
     func cachedScores(of texts: [String], reading: String, before: String, after: String) -> [Double?]?
     /// 採点が遅い環境(GPU の無い Windows など)か．遅ければ，打鍵の合間に前もって求めた点数だけを使い，Space では採点を待たない
     var prefersPrecomputedScores: Bool { get }
+}
+
+extension CandidateScoring {
+    public func prepareScores(of texts: [String], reading: String, before: String, after: String) -> Bool {
+        _ = scores(of: texts, reading: reading, before: before, after: after)
+        return true
+    }
 }
 
 /// 別のモデルの変換を合わせる(合議．ADR 0016 の案 2)．読み全体の変換を別のモデルでも求め，読みにそろえてから，
@@ -145,6 +162,10 @@ public protocol CandidateScoring: AnyObject {
 /// 別のモデルの推論は打鍵の合間か Space で行い，打鍵のあいだは行わない
 @MainActor
 public protocol CandidateFusing: AnyObject {
+    /// 合議に使うモデルがあるか．無ければ何も求めない
+    var canFuse: Bool { get }
+    /// advanceFusion を，推論を待たずに進める．推論は裏で行い，終わっていなければ waiting を返す(次のキーを待たせないため)
+    func continueFusion(for reading: String) -> FusionProgress
     /// 読みを別のモデルでも変換し，合わせる結果を求めておく．すでに求めていれば何もしない．
     /// これを呼んだあとの candidates(for:) に結果が重なる
     /// - Parameter keepingFirst: 求めた結果で第 1 候補を替えない(2 番目から後ろにだけ重ねる)．
@@ -154,6 +175,8 @@ public protocol CandidateFusing: AnyObject {
     func advanceFusion(for reading: String) -> Bool
     /// prepareFusion で求めた結果があるか(求めても重ねる候補が無かったときも true)．推論はしない
     func hasFusion(for reading: String) -> Bool
+    /// 合議のあとの第 1 候補が決まったか．並びを求め終える前に決まることがあり，決まれば candidates(for:) の先頭に入る
+    func hasDecidedFirst(for reading: String) -> Bool
     /// prepareFusion か advanceFusion で求めた結果の種類．求め終えていなければ nil．推論はしない
     func fusionOutcome(for reading: String) -> FusionOutcome?
     /// 求めた結果が，文全体の候補をいくつかまとめて並べたものであるときの，その並び(candidates(for:) の先頭にこの順で入っている)．
@@ -163,7 +186,23 @@ public protocol CandidateFusing: AnyObject {
     var prefersPrecomputedFusion: Bool { get }
 }
 
+/// 打鍵の合間に，推論を待たずに進める 1 歩の結果(InputSession.continueFusion と continueScoring)
+public enum FusionProgress: Sendable, Equatable {
+    /// 裏で推論している．少し待って呼び直す
+    case waiting
+    /// まだ続きがある．次のキーに譲ってから呼び直す
+    case advanced
+    /// 求め終えた(求めるものが無いときも)
+    case finished
+}
+
 extension CandidateFusing {
+    public var canFuse: Bool { true }
+
+    public func hasDecidedFirst(for reading: String) -> Bool { hasFusion(for: reading) }
+
+    public func continueFusion(for reading: String) -> FusionProgress { advanceFusion(for: reading) ? .finished : .advanced }
+
     /// 求めた結果で第 1 候補を替えてよいとき
     public func prepareFusion(for reading: String) {
         prepareFusion(for: reading, keepingFirst: false)
@@ -181,7 +220,8 @@ public protocol SentenceScoring: AnyObject {
 
     /// 表記ごとの log P(表記, 出力の終わり | 読み, 左の文脈)．前の表記ほど優先して採点する．
     /// 採点できなかった表記(上限に入らなかった，モデルを使えないなど)は nil
-    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]
+    /// 推論を裏で始めただけで，まだ終わっていなければ nil を返す．同じ引数で呼び直すと，終わっていれば結果を返す
+    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]?
 }
 
 /// エンジンに渡す，取り込んだ辞書の語．costOffset は語の点数に足す値(優先度)

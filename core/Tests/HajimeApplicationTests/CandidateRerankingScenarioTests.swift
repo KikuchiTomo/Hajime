@@ -74,6 +74,23 @@ struct CandidateRerankingScenarioTests {
         #expect(after?.alternatives.prefix(2) == before?.alternatives.prefix(2))
     }
 
+    @Test("並べ替えて出し直した直後の番号キーは，出し直す前に見えていた候補を選ぶ．時間がたてば，今見えている候補を選ぶ",
+          arguments: [(0, "飴"), (DefaultSettings.numberKeyReactionMilliseconds - 1, "飴"), (DefaultSettings.numberKeyReactionMilliseconds, "天")])
+    func numberKeyAfterReordering(milliseconds: Int, expected: String) {
+        var time = ContinuousClock.now
+        let scorer = FakeCandidateScorer(["雨": -9, "飴": -5, "天": -1, "亜目": -3])
+        let harness = Harness(converter: singleSegment(), scorer: scorer, now: { time })
+        harness.runsFollowUps = false
+        harness.type("ame")
+        harness.press(.space)
+        #expect(harness.focusedAlternatives == ["雨", "飴", "天", "亜目"])
+        harness.followUp()
+        #expect(harness.focusedAlternatives == ["雨", "天", "亜目", "飴"])
+        time = time.advanced(by: .milliseconds(milliseconds))
+        harness.type("2")
+        #expect(harness.committed == expected)
+    }
+
     @Test("文節は前後の文節の幹の文字を文脈にして採点する")
     func usesNeighborSegmentsAsContext() {
         let scorer = FakeCandidateScorer(["飴": -1, "天": -2, "京は": -3, "経は": -1])
@@ -120,6 +137,7 @@ struct CandidateRerankingScenarioTests {
         harness.type("ame")
         harness.settle()
         harness.session.latticeWarmingSteps.forEach { $0() }
+        while harness.session.continueScoring() != .finished {}
         let warmed = scorer.requests.map { [$0.reading, $0.before, $0.after] + $0.texts }
         #expect(!warmed.isEmpty)
         let count = scorer.requests.count
@@ -128,32 +146,52 @@ struct CandidateRerankingScenarioTests {
         #expect(atSpace.allSatisfy { warmed.contains($0) })
     }
 
-    @Test("採点が遅い環境では Space で採点を待たず，打鍵の合間に求めた点数があるときだけ並べ替える")
+    @Test("採点が遅い環境では Space で採点を待たずに一覧を出し，出したあとは順を変えない．打鍵の合間に求めていれば並べ替えて出す")
     func slowScorerUsesPrecomputedScores() {
         let scorer = FakeCandidateScorer(["亜目": -4, "飴": -1, "天": -2])
         scorer.prefersPrecomputedScores = true
         let cold = Harness(converter: singleSegment(), settings: listSettings, scorer: scorer)
         cold.type("ame")
+        cold.runsFollowUps = false
         cold.press(.space)
         #expect(scorer.requests.isEmpty)
         #expect(cold.panel?.entries.prefix(2).map(\.text) == ["雨", "亜目"])
+        let shown = cold.panel?.entries.map(\.text) ?? []
+        cold.followUp()
+        #expect(cold.panel?.entries.map(\.text).prefix(shown.count) == shown[...])
 
         let warmed = Harness(converter: singleSegment(), settings: listSettings, scorer: scorer)
         warmed.type("ame")
         warmed.settle()
         warmed.session.latticeWarmingSteps.forEach { $0() }
+        while warmed.session.continueScoring() != .finished {}
         warmed.press(.space)
         #expect(warmed.panel?.entries.prefix(4).map(\.text) == ["雨", "飴", "天", "亜目"])
     }
 
-    @Test("分岐図では，採点が遅い環境なら Space で採点を待たず，元の順のまま出す")
+    @Test("分岐図では，採点が遅い環境なら Space で採点を待たず，元の順で出し，出したあとも並べ替えない")
     func slowScorerInBranchMap() {
         let scorer = FakeCandidateScorer(["雨": -9, "飴": -5, "天": -1, "亜目": -3])
         scorer.prefersPrecomputedScores = true
         let harness = Harness(converter: singleSegment(), scorer: scorer)
         harness.type("ame")
+        harness.runsFollowUps = false
         harness.press(.space)
         #expect(scorer.requests.isEmpty)
         #expect(harness.focusedAlternatives == ["雨", "飴", "天", "亜目"])
+        harness.followUp()
+        #expect(scorer.requests.isEmpty)
+        #expect(harness.focusedAlternatives == ["雨", "飴", "天", "亜目"])
+
+        let warmed = Harness(converter: singleSegment(), scorer: scorer)
+        warmed.type("ame")
+        warmed.settle()
+        warmed.session.latticeWarmingSteps.forEach { $0() }
+        while warmed.session.continueScoring() != .finished {}
+        let prepared = scorer.requests.count
+        warmed.press(.space)
+        // 分岐図を出したあとは，新しく採点しない
+        #expect(scorer.requests.count == prepared)
+        #expect(warmed.focusedAlternatives == ["雨", "天", "亜目", "飴"])
     }
 }

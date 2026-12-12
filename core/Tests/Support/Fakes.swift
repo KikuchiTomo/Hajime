@@ -116,6 +116,9 @@ public final class FakeConverter: KanaKanjiConverting {
         return true
     }
 
+    /// 打鍵が止まる前の表示だけに使う変換(AI モデルが遅い環境の，AI モデルを使わない変換)．無い読みは table と同じ
+    public var typingTable: [String: [(text: String, readingCount: Int?)]] = [:]
+
     public func candidates(for reading: String) -> [Candidate] {
         // 本物と同じく，空の読みには空の配列を返す
         guard !reading.isEmpty else {
@@ -124,7 +127,7 @@ public final class FakeConverter: KanaKanjiConverting {
         }
         if defers(reading) { return [] }
         requests.append((reading, typing))
-        return (table[reading] ?? []).enumerated().map { index, entry in
+        return ((typing ? typingTable[reading] : nil) ?? table[reading] ?? []).enumerated().map { index, entry in
             Candidate(text: entry.text, readingCount: entry.readingCount ?? reading.count, origin: .engine(id: index), score: scores[reading] ?? 0,
                       trailingWord: trailingWords[entry.text], words: candidateWords[entry.text] ?? [])
         }
@@ -174,6 +177,20 @@ public final class FakeConverter: KanaKanjiConverting {
         committed.append(candidate)
         // 本物と同じく，学習を使わない変換で確定した語は学ばない(取り消すものに数えない)
         if !learningSuspended { committedInComposition.append(candidate) }
+    }
+    public func didCommitWithoutLearning(_ candidate: Candidate) {
+        committedAnyInComposition = true
+        committedWithoutLearning.append(candidate)
+    }
+
+    /// 学ばせずに確定した候補と，全体を 1 つとして学ばせた語句
+    public private(set) var committedWithoutLearning: [Candidate] = []
+    public private(set) var learnedPhrases: [String] = []
+
+    public func learnPhrase(_ candidates: [Candidate]) {
+        guard !learningSuspended else { return }
+        learnedPhrases.append(candidates.map(\.text).joined())
+        committedInComposition += candidates
     }
     /// 取り込んだ辞書から渡された語(最後に渡されたもの)
     public private(set) var auxiliaryWords: [AuxiliaryWord] = []
@@ -430,7 +447,7 @@ public final class FakeSentenceScorer: SentenceScoring {
         self.scoresTogether = scoresTogether
     }
 
-    public func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?] {
+    public func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]? {
         requests.append((texts, reading, leftContext))
         onRequest?(texts)
         return texts.map { table[$0] }

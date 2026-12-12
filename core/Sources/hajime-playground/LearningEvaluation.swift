@@ -59,6 +59,18 @@ enum LearningEvaluation {
         case current
         /// 変換エンジンの学習と文脈学習(R-33)
         case context
+        /// 文脈学習だけ(変換エンジンには何も学ばせない)
+        case contextAlone
+
+        var usesContext: Bool { self == .context || self == .contextAlone }
+    }
+
+    /// 文脈学習だけを測るときは，変換エンジンの学習を読むだけ(空のまま)にする
+    private static func prepare(_ engine: AzooKeyConverterEngine, for condition: Condition) {
+        guard condition == .contextAlone else { return }
+        var settings = DefaultSettings.settings
+        settings.learning = .readOnly
+        engine.apply(settings)
     }
 
     /// 直したときの点差がこれより小さいと，言語モデルは選んだ表記を強く退けている(まとめに割合を出す境目)
@@ -127,8 +139,9 @@ enum LearningEvaluation {
     static func runSequence(cases: [EvaluationCase], engine: AzooKeyConverterEngine, condition: Condition, emoji: any EmojiLooking) {
         engine.waitsForModels = true
         engine.resetLearning()
+        prepare(engine, for: condition)
         var settings = DefaultSettings.settings
-        settings.contextLearning = condition == .context
+        settings.contextLearning = condition.usesContext
         let corrections = FileCorrectionLedgerStore(
             fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("hajime-learning-evaluation-\(UUID().uuidString)"), settings: StaticSettings(settings))
         let lexicon = WordListLexicon()
@@ -165,10 +178,11 @@ enum LearningEvaluation {
     static func run(cases: [LearningCase], engine: AzooKeyConverterEngine, condition: Condition, fusion: Bool, flushes: Bool, emoji: any EmojiLooking) {
         // 結果を負荷で変えないよう，言語モデルの結果を必ず待つ
         engine.waitsForModels = true
+        prepare(engine, for: condition)
         emit("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
         let lexicon = WordListLexicon()
         var settings = DefaultSettings.settings
-        settings.contextLearning = condition == .context
+        settings.contextLearning = condition.usesContext
         let store = StaticSettings(settings)
         // 記録は組ごとに消す．ファイルには書き出さない
         let corrections = FileCorrectionLedgerStore(
@@ -213,7 +227,8 @@ enum LearningEvaluation {
                 guard let text = baselines[item.reading]?.text else { return false }
                 return item.focus.map(text.contains) ?? item.expected.contains(text)
             }
-            if isRight(items[declared]), let wrong = items.firstIndex(where: { $0.role == .same && !isRight($0) }) {
+            let teachCount = items.filter { $0.role == .teach }.count
+            if teachCount == 1, isRight(items[declared]), let wrong = items.firstIndex(where: { $0.role == .same && !isRight($0) }) {
                 items[declared].role = .same
                 items[wrong].role = .teach
             }
@@ -221,6 +236,12 @@ enum LearningEvaluation {
             let ordinaryBefore = ordinaryConversion(teach.reading, engine: engine)
             let teaching = condition == .none ? Teaching.skipped
                 : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning)
+            // teach が 2 つ以上あれば，順に直して確定する(違う場面で同じ直しがそろったときを見る)
+            if teachCount > 1, condition != .none {
+                for item in items.filter({ $0.role == .teach }).dropFirst() {
+                    _ = self.teach(item, baseline: baselines[item.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning)
+                }
+            }
             if flushes, condition != .none { engine.flushLearning() }
             switch teaching {
             case .fixed, .confirmed:
@@ -290,7 +311,7 @@ enum LearningEvaluation {
         if fixedGroups > 0 {
             emit("再現(直した teach の見る語が 2 回目に合った): \(reproduced) / \(fixedGroups) (\(percent(reproduced, fixedGroups)))")
         }
-        if condition == .context { emitLookupTime(cases: cases, engine: engine) }
+        if condition.usesContext { emitLookupTime(cases: cases, engine: engine) }
         if ordinaryWrong > 0 {
             emit("Zenzai を使わない変換が誤っていて，確定したあとに合った文(見る語): \(ordinaryLearned) / \(ordinaryWrong) (\(percent(ordinaryLearned, ordinaryWrong)))")
         }
@@ -373,7 +394,7 @@ enum LearningEvaluation {
             let session = engine.makeSession()
             defer { session.endComposition() }
             guard let first = session.segmentCandidates(for: item.reading).first(where: { $0.readingCount == item.reading.count }) else { continue }
-            times.append(clock.measure { _ = index.corrected(first, reading: item.reading, hasLeftContext: false) })
+            times.append(clock.measure { _ = index.corrected(first, reading: item.reading) })
         }
         guard !times.isEmpty else { return }
         times.sort()

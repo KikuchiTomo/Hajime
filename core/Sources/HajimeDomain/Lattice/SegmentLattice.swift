@@ -162,6 +162,14 @@ public struct SegmentLattice: Sendable, Equatable {
         return true
     }
 
+    /// 注目している文節の変換の候補を文字で選ぶ．無ければ false
+    public mutating func select(text: String) -> Bool {
+        guard let index = segments[focusedIndex].candidates.firstIndex(where: { $0.text == text }) else { return false }
+        segments[focusedIndex].choice = .candidate(index)
+        segments[focusedIndex].isDecided = true
+        return true
+    }
+
     /// 注目している文節の字種(上の枝)を位置で選ぶ．位置は幹に近いものから 0．範囲の外なら false
     public mutating func selectVariant(at index: Int) -> Bool {
         guard segments[focusedIndex].variants.indices.contains(index) else { return false }

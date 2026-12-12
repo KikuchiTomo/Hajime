@@ -73,9 +73,9 @@ extension String {
 extension CorrectionIndex {
     /// 読み全体の候補に，直した変換の記録を当てる．当てる所が無ければ nil．
     /// 語の並びが読み全体を覆わない候補は，読みのどこに当たるか分からないので当てない
-    public func corrected(_ candidate: Candidate, reading: String, hasLeftContext: Bool) -> Candidate? {
+    public func corrected(_ candidate: Candidate, reading: String, leading: String = "") -> Candidate? {
         guard !isEmpty, candidate.readingCount == reading.count, let sentence = AlignedConversion(candidate, reading: reading) else { return nil }
-        let matches = self.matches(in: sentence, hasLeftContext: hasLeftContext)
+        let matches = self.matches(in: sentence, leading: leading)
         return matches.isEmpty ? nil : candidate.applying(matches, to: sentence)
     }
 }
@@ -93,7 +93,20 @@ extension AlignedConversion {
         guard !pieces.isEmpty, pieces.reduce(0, { $0 + $1.readingCount }) == candidate.readingCount, pieces.map(\.text).joined() == candidate.text else {
             return [Piece(text: candidate.text, readingCount: candidate.readingCount, isNotation: isNotation)]
         }
-        return pieces.map { Piece(text: $0.text, readingCount: $0.readingCount, isNotation: isNotation) }
+        // 固有名詞の語の中に収まる所に，その種類の印を付ける
+        var names: [(range: Range<Int>, kind: NameKind)] = []
+        var position = 0
+        for word in candidate.words {
+            if let kind = word.nameKind { names.append((position..<(position + word.readingCount), kind)) }
+            position += word.readingCount
+        }
+        position = 0
+        return pieces.map { piece in
+            let range = position..<(position + piece.readingCount)
+            position = range.upperBound
+            let kind = names.first { $0.range.lowerBound <= range.lowerBound && range.upperBound <= $0.range.upperBound }?.kind
+            return Piece(text: piece.text, readingCount: piece.readingCount, isNotation: isNotation, nameKind: kind)
+        }
     }
 }
 

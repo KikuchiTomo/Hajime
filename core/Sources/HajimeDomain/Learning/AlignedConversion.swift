@@ -9,8 +9,11 @@ public struct AlignedConversion: Sendable {
         public var readingCount: Int
         /// 読みの表記か(記号・絵文字・連想の語などでないか)．違う所は記録にも書き換えにも使わない
         public var isNotation: Bool
+        /// 固有名詞なら，その種類
+        public var nameKind: NameKind?
 
-        public init(text: String, readingCount: Int, isNotation: Bool = true) {
+        public init(text: String, readingCount: Int, isNotation: Bool = true, nameKind: NameKind? = nil) {
+            self.nameKind = nameKind
             self.text = text
             self.readingCount = readingCount
             self.isNotation = isNotation
@@ -24,6 +27,7 @@ public struct AlignedConversion: Sendable {
         /// 語か文節の頭か
         var startsPiece: Bool
         var isNotation: Bool
+        var nameKind: NameKind?
 
         var readingEnd: Int { readingStart + readingCount }
     }
@@ -52,7 +56,7 @@ public struct AlignedConversion: Sendable {
                   CorrectionNeighbor.isHiragana(text[text.count - 1 - tail]) { tail += 1 }
             let first = atoms.count
             func append(_ text: String, _ start: Int, _ count: Int) {
-                atoms.append(Atom(text: text, readingStart: range.lowerBound + start, readingCount: count, startsPiece: atoms.count == first, isNotation: piece.isNotation))
+                atoms.append(Atom(text: text, readingStart: range.lowerBound + start, readingCount: count, startsPiece: atoms.count == first, isNotation: piece.isNotation, nameKind: piece.nameKind))
             }
             for index in 0..<head { append(String(text[index]), index, 1) }
             if text.count > head + tail || slice.count > head + tail {
@@ -90,7 +94,6 @@ public struct AlignedConversion: Sendable {
     }
 
     /// atoms の index から始まり，読みの range をちょうど覆う所の文字．range の端が漢字などの並びの途中なら nil．
-    /// かなだけの所は，かなの並びが語の途中にも現れるので，語か文節の頭から始まるときだけ返す
     func text(from index: Int, coveringReading range: Range<Int>) -> String? {
         var text = "", next = index
         while next < atoms.count, atoms[next].readingEnd <= range.upperBound, atoms[next].isNotation {
@@ -98,7 +101,23 @@ public struct AlignedConversion: Sendable {
             next += 1
         }
         guard next > index, atoms[next - 1].readingEnd == range.upperBound, !text.isEmpty else { return nil }
-        return atoms[index].startsPiece || !text.allSatisfy(CorrectionNeighbor.isHiragana) ? text : nil
+        return text
+    }
+
+    /// 読みの range が 1 つの種類の固有名詞なら，その種類．敬称か役職が続けば，カタカナの語(「ケンジさん」)と
+    /// 地名(「福島部長」)も人名とみる．ひらがなと漢字の一般の語は含めない(「みなさん」「皆さん」を「美奈さん」にしないため)
+    func nameKind(in range: Range<Int>) -> NameKind? {
+        let covered = atoms.filter { $0.readingStart >= range.lowerBound && $0.readingEnd <= range.upperBound }
+        if precedesPersonSuffix(range.upperBound), !covered.isEmpty,
+           covered.allSatisfy({ $0.nameKind != nil || ($0.text.count > 1 && $0.text.allSatisfy { KanaWidth.isKatakana($0) || $0 == "ー" }) }) { return .person }
+        guard let kind = covered.first?.nameKind, covered.allSatisfy({ $0.nameKind == kind }) else { return nil }
+        return kind
+    }
+
+    /// 読みの position から敬称か役職が続くか
+    func precedesPersonSuffix(_ position: Int) -> Bool {
+        let following = text(from: position)
+        return DefaultSettings.personSuffixes.contains(where: following.hasPrefix)
     }
 
     /// 直しを当てた所の字を，選んだ表記に替えたもの
@@ -109,7 +128,7 @@ public struct AlignedConversion: Sendable {
             guard let first = result.atoms.firstIndex(where: { $0.readingStart == match.range.lowerBound && $0.readingCount > 0 }),
                   let last = result.atoms.lastIndex(where: { $0.readingEnd == match.range.upperBound }), first <= last else { continue }
             let atom = Atom(text: match.record.chosen, readingStart: match.range.lowerBound, readingCount: match.range.count,
-                            startsPiece: result.atoms[first].startsPiece, isNotation: true)
+                            startsPiece: result.atoms[first].startsPiece, isNotation: true, nameKind: result.atoms[first].nameKind)
             result.atoms.replaceSubrange(first...last, with: [atom])
         }
         return result

@@ -32,13 +32,14 @@ final class CorrectionRecorder {
     ///   - committed: 確定した文
     ///   - reading: 読み全体
     ///   - usesRecords: 変換に記録を使っているか(設定の「文脈学習」)
-    ///   - hasLeftContext: 入力の前にアプリの文字があったか
+    ///   - leading: 入力の前にある文字．場面を比べるのに使うだけで，記録には残さない
+    ///   - typedBefore: leading の末尾のうち，同じ利用者が打って確定した文字．前の語として記録に残してよい
     ///   - afterUndo: 確定を取り消したあとの確定し直しか
     ///   - cards: 読み直しのチップで入れ替えた文節の，読みの中の範囲
     ///   - range: 確定した読みの範囲．文の先頭の文節だけを確定したときに渡す(残りの文節は，残りを確定したときに記録する)．nil なら全体
-    func record(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], reading: String, usesRecords: Bool, hasLeftContext: Bool,
+    func record(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], reading: String, usesRecords: Bool, leading: String, typedBefore: String,
                 afterUndo: Bool, cards: [Range<Int>] = [], in range: Range<Int>? = nil) {
-        let changes = CorrectionDiff.changes(from: shown, to: committed, reading: reading)
+        let changes = CorrectionDiff.changes(from: shown, to: committed, reading: reading, typedBefore: typedBefore)
             .filter { change in range.map { $0.lowerBound <= change.range.lowerBound && change.range.upperBound <= $0.upperBound } ?? true }
         let ledger = store.ledger
         guard !changes.isEmpty || !ledger.isEmpty, let sentence = AlignedConversion(pieces: committed, reading: reading) else { return }
@@ -48,9 +49,10 @@ final class CorrectionRecorder {
         store.update { ledger in
             for change in changes {
                 let record = CorrectionRecord(change, source: cards.contains { $0.overlaps(change.range) } ? .card : afterUndo ? .afterUndo : .reselected)
+                let scene = CorrectionScene(in: sentence, range: change.range, leading: leading)
                 // 退けた表記を選んでいた行．同じ場面の行は，その行が出した表記を退けたので消す．ほかの場面の行には戻された印を付ける
                 let producers = ledger.records.filter { $0.reading == record.reading && $0.chosen == record.rejected }
-                let applied = usesRecords ? producers.filter { $0.applies(with: record, hasLeftContext: hasLeftContext) } : []
+                let applied = usesRecords ? producers.filter { $0.applies(in: scene) } : []
                 for row in producers {
                     var marked = row
                     marked.revertedCount += 1
@@ -73,7 +75,7 @@ final class CorrectionRecorder {
             }
             if usesRecords, range == nil {
                 // 使い続けている行を，上限で捨てないようにする
-                for row in ledger.records where row.lastDay < day && row.isUsed(in: sentence, hasLeftContext: hasLeftContext) {
+                for row in ledger.records where row.lastDay < day && row.isUsed(in: sentence, leading: leading) {
                     var used = row
                     used.lastDay = day
                     apply(ledger.change(row, to: used))
@@ -83,22 +85,19 @@ final class CorrectionRecorder {
     }
 
     /// 文の range に，記録を使って出した表記があるか(候補のウィンドウの印に使う)
-    func recalls(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String, hasLeftContext: Bool) -> Bool {
+    func recalls(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String, leading: String) -> Bool {
         let ledger = store.ledger
         guard !ledger.isEmpty, let sentence = AlignedConversion(pieces: pieces, reading: reading) else { return false }
-        return ledger.records.contains { $0.isUsed(in: sentence, hasLeftContext: hasLeftContext, within: range) }
+        return ledger.records.contains { $0.isUsed(in: sentence, leading: leading, within: range) }
     }
 
-    /// 文の range で選び直したか，記録から出した表記の直しが，まだ違う場面でそろっていないか(変換エンジンの学習に渡すのを控える)．
+    /// 文の range にある直した表記の直しが，すべて違う場面でそろっているか．直した表記が無ければ false．
     /// 確定した文を record で書いたあとに聞く
-    /// - Parameter isReselected: range の文節を選び直したか
-    func holdsEngineLearning(in range: Range<Int>, isReselected: Bool, of pieces: [AlignedConversion.Piece], reading: String, hasLeftContext: Bool) -> Bool {
+    func isSettled(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String) -> Bool {
         let records = store.ledger.records
         guard !records.isEmpty, let sentence = AlignedConversion(pieces: pieces, reading: reading) else { return false }
-        return records.contains { row in
-            (isReselected ? sentence.contains(text: row.chosen, reading: row.reading, within: range)
-                : row.isUsed(in: sentence, hasLeftContext: hasLeftContext, within: range)) && !CorrectionRecord.agree(records.filter { $0.hasSameWord(as: row) })
-        }
+        let rows = records.filter { sentence.contains(text: $0.chosen, reading: $0.reading, within: range) }
+        return !rows.isEmpty && rows.allSatisfy { row in CorrectionRecord.agree(records.filter { $0.hasSameWord(as: row) }) }
     }
 
     private func apply(_ change: CorrectionLedger.Change?) {
