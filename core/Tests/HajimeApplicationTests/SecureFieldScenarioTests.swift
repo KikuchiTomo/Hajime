@@ -138,7 +138,8 @@ struct SecureFieldScenarioTests {
         let usage = FakePaletteUsageStore()
         let before = usage.usage
         let harness = Harness(palette: { _ in
-            PaletteServices(catalog: FakePaletteCatalog(PaletteScenarioTests.table), usage: usage, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+            PaletteServices(catalog: FakePaletteCatalog(PaletteScenarioTests.table), usage: usage, now: { Date(timeIntervalSince1970: 1_800_000_000) },
+                            showsSelectionInClient: true)
         })
         harness.press(.character("e"), [.control, .option])
         #expect(harness.palette != nil)

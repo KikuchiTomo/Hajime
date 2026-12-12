@@ -615,10 +615,21 @@ public final class AzooKeyConverterEngine {
             options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
             // 左の文脈は並びの履歴に使う．文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
             let context = leftContext ?? ""
-            options.candidateRescorer = { texts in
+            let sentenceScore: @Sendable (String) -> (score: Float, ends: Bool) = { text in
+                let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
+                return (languageModel.logProbability(of: text, after: context, countsEnd: ends), ends)
+            }
+            options.candidateRescorer = { texts in texts.map { DefaultSettings.languageModelWeight * sentenceScore($0).score } }
+            // 1 番目になる候補が辞書の 1 語だけのときは，言語モデルの点を弱め，候補のすぐあとで句が終わるもっともらしさを足して選び直す
+            // (1 語だけの入力．「つくる」が「作」に，「まなぶ」が「学」にならないように)
+            options.singleWordRescorer = { texts in
                 texts.map { text in
-                    let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
-                    return DefaultSettings.languageModelWeight * languageModel.logProbability(of: text, after: context, countsEnd: ends)
+                    let (score, ends) = sentenceScore(text)
+                    let weighted = DefaultSettings.singleWordLanguageModelWeight * score
+                    // 句点などで終わる候補には文の終わりの点を足してあるので，句の終わりは足さない
+                    guard !ends else { return weighted }
+                    return weighted + DefaultSettings.singleWordPhraseEndWeight
+                        * languageModel.logProbability(ofAny: DefaultSettings.singleWordPhraseEnds, after: context + text)
                 }
             }
         }
@@ -781,7 +792,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             stages.append(.init(stream: .typing, session: typingSessionID, options: options, key: Self.typingCacheKey(reading), usesZenzai: false,
                                 onlyIfLatest: false))
         }
-        var options = engine.options(leftContext: leftContext, usesZenzai: true, usesTypingModel: false)
+        // 待って求める変換(request)と同じく，文全体の候補を言語モデルで並べ直す(Zenzai を使う変換では変換器が並べ直さない)
+        var options = engine.options(leftContext: leftContext, usesZenzai: true, usesTypingModel: false, rescores: true)
         if learningSuspended { options.learningType = .nothing }
         // 速い変換を先に出したときは，打ち進めていれば Zenzai の変換を飛ばす(次の読みの速い変換を待たせない)
         stages.append(.init(stream: nil, session: sessionID, options: options, key: reading, usesZenzai: engine.usesZenzai, onlyIfLatest: !stages.isEmpty))
