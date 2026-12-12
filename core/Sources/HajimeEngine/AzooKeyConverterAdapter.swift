@@ -742,8 +742,13 @@ extension AzooKeyConverterEngine {
         if searchModel.readingContext != nil {
             let classes = Self.contentWordClasses
             wordScore = { (word: String, reading: [Character], range: Range<Int>, lcid: Int) -> Float in
-                guard classes.contains(where: { $0.contains(lcid) }) else { return 0 }
-                return cache.use { _, readings in searchModel.readingScore(of: word, reading: reading, range: range, cache: &readings) }
+                let isContent = classes.contains { $0.contains(lcid) }
+                // 割り方の表があれば，助詞で始まる語(「を掴む」)の中の内容語にも点が付く
+                guard isContent || searchModel.wordSplits != nil else { return 0 }
+                let scores = cache.use { _, readings in
+                    searchModel.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &readings)
+                }
+                return Float(DefaultSettings.readingContextWeight * scores.context + DefaultSettings.readingPriorWeight * scores.prior)
             }
         }
         // 経路の終わりごとに見るので，文字(Character)に直さずに比べる
@@ -815,11 +820,10 @@ extension AzooKeyConverterEngine {
                         position = range.upperBound
                         add(element.word)
                         written.append(contentsOf: element.word.unicodeScalars)
-                        if classes.contains(where: { $0.contains(element.lcid) }) {
-                            let scores = searchModel.readingScores(of: element.word, reading: characters, range: range, cache: &readings)
-                            contextScore += scores.context
-                            prior += scores.prior
-                        }
+                        let scores = searchModel.wordScores(of: element.word, reading: characters, range: range,
+                                                            isContent: classes.contains { $0.contains(element.lcid) }, cache: &readings)
+                        contextScore += scores.context
+                        prior += scores.prior
                         words.append(.init(surface: element.word, range: range, leftClass: element.lcid, rightClass: element.rcid,
                                            value: Float(element.value())))
                     }

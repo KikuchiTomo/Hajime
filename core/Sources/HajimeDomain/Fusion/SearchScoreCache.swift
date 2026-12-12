@@ -164,6 +164,8 @@ public struct ReadingContextCache: Sendable {
         var prior: UInt64 = 0
         var absent: UInt64 = 0
         var feature: UInt64 = 0
+        /// 割り方の表のキーを「S，読み，タブ」まで進めたもの
+        var split: UInt64 = 0
         /// 表にある特徴の文字列(UTF-8)をつないだものと，それぞれの終わりの位置
         var features: [UInt8] = []
         var ends: [Int] = []
@@ -211,6 +213,7 @@ public struct ReadingContextCache: Sendable {
             FingerprintTable.key(ruby, after: FingerprintTable.key(FingerprintTable.key(kind.utf8), adding: Self.separator))
         }
         var span = Span()
+        span.split = FingerprintTable.key(prefix("S"), adding: Self.separator)
         guard let unseen = table.value(for: prefix("R"), in: raw) else {
             spans[key] = span
             return span
