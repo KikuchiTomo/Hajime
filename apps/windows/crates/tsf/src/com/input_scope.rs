@@ -164,12 +164,6 @@ mod tests {
             let target = context.clone();
             edit_session::request(&context, client_id, TF_ES_SYNC | TF_ES_READ, move |ec| {
                 let start = target.GetStart(ec)?;
-                // 一時: 前の読み方
-                let old = target
-                    .GetProperty(&GUID_PROP_INPUTSCOPE)
-                    .and_then(|property| property.GetValue(ec, &start))
-                    .map(|value| value.Anonymous.Anonymous.vt);
-                assert_ne!(old, Ok(VT_UNKNOWN), "GetProperty でも読める");
                 output.set(Some(is_secure(ec, &target, &start)));
                 Ok(())
             })?;
