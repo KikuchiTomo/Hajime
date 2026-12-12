@@ -19,23 +19,23 @@ struct ExactWordPlacementTests {
 
     @Test("長い読みでは，第 1 候補のすぐ後ろに，値の高い順に上限の数まで移す")
     func movesLongReading() {
-        let candidates = [composed("小物半", 6), composed("小物犯", 6), composed("小物判", 6), candidate([("菰野藩", 6)], value: -18), candidate([("薦野藩", 6)], value: -17.5),
-                          candidate([("菰野班", 6)], value: -19)]
+        let candidates = [composed("小物半", 6), composed("小物犯", 6), composed("小物判", 6), candidate([("菰野藩", 6)], value: -50), candidate([("薦野藩", 6)], value: -49.5),
+                          candidate([("菰野班", 6)], value: -51)]
         #expect(placement.placed(candidates, reading: "こものはんん", isWholeInput: true).map(\.text) == ["小物半", "薦野藩", "菰野藩", "小物犯", "小物判", "菰野班"])
     }
 
     @Test("短い読みと，文の一部の文節では，動かさない数を分ける")
     func offsetsByLengthAndScope() {
-        let short = [composed("A1", 3), composed("B1", 3), composed("C1", 3), candidate([("井殿", 3)], value: -18)]
+        let short = [composed("A1", 3), composed("B1", 3), composed("C1", 3), candidate([("井殿", 3)], value: -50)]
         #expect(placement.placed(short, reading: "いでん", isWholeInput: true).map(\.text) == ["A1", "B1", "井殿", "C1"])
         #expect(placement.placed(short, reading: "いでん", isWholeInput: false) == short)
-        let long = [composed("A1", 5), composed("B1", 5), composed("C1", 5), candidate([("種井戸西", 5)], value: -18)]
+        let long = [composed("A1", 5), composed("B1", 5), composed("C1", 5), candidate([("種井戸西", 5)], value: -50)]
         #expect(placement.placed(long, reading: "たねいどに", isWholeInput: false).map(\.text) == ["A1", "B1", "種井戸西", "C1"])
     }
 
     @Test("第 1 候補が助詞で終わるときは，多めに残す")
     func keepsParticlePhrases() {
-        let candidates = [composed("川で", 3, particle: true), composed("側で", 3, particle: true), composed("革で", 3, particle: true), candidate([("河出", 3)], value: -18)]
+        let candidates = [composed("川で", 3, particle: true), composed("側で", 3, particle: true), composed("革で", 3, particle: true), candidate([("河出", 3)], value: -50)]
         #expect(placement.placed(candidates, reading: "かわで", isWholeInput: true) == candidates)
     }
 
@@ -51,13 +51,23 @@ struct ExactWordPlacementTests {
     func keepsCommonWords() {
         // 校章 は文の候補として出たので score にはつながりの点が入っていて低いが，辞書の値は高い
         let candidates = [composed("交渉", 5), candidate([("校章", 5)], score: -21, value: -11), composed("高章", 5), candidate([("工廠", 5)], score: -12, value: -12),
-                          composed("光章", 5), candidate([("康正", 5)], score: -18.5, value: -18.5), candidate([("光祥", 5)], score: -18, value: -18)]
+                          composed("光章", 5), candidate([("康正", 5)], score: -18.5, value: -50.5), candidate([("光祥", 5)], score: -18, value: -50)]
         #expect(placement.placed(candidates, reading: "こうしょう", isWholeInput: true).map(\.text) == ["交渉", "校章", "高章", "工廠", "光祥", "康正", "光章"])
     }
 
     @Test("同じ値の語は，元の順のまま移す")
     func keepsOrderOfEqualScores() {
-        let candidates = [composed("A1", 5), composed("B1", 5), candidate([("甲", 5)], value: -18), candidate([("乙", 5)], value: -18)]
+        let candidates = [composed("A1", 5), composed("B1", 5), candidate([("甲", 5)], value: -50), candidate([("乙", 5)], value: -50)]
         #expect(placement.placed(candidates, reading: "あいうえお", isWholeInput: true).map(\.text) == ["A1", "甲", "乙", "B1"])
+    }
+
+    @Test("読みを確かめた印の無い語は，値が低くても動かさない")
+    func leavesUnverifiedWords() {
+        let candidates = [candidate([("株式会社", 8)], value: -8), candidate([("(株)", 8)], value: -12), composed("株式外者", 8), composed("株式外車", 8),
+                          candidate([("中央映画貿易", 8)], value: -17.9), candidate([("三星産業貿易", 8)], value: -18), candidate([("銀座農園", 8)])]
+        #expect(placement.placed(candidates, reading: "かぶしきがいしゃ", isWholeInput: true) == candidates)
+        let verified = candidates + [candidate([("株式街舎", 8)], value: -50)]
+        #expect(placement.placed(verified, reading: "かぶしきがいしゃ", isWholeInput: true).map(\.text)
+            == ["株式会社", "(株)", "株式街舎", "株式外者", "株式外車", "中央映画貿易", "三星産業貿易", "銀座農園"])
     }
 }
