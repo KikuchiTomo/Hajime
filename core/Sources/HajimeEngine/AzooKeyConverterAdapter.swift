@@ -739,7 +739,10 @@ extension AzooKeyConverterEngine {
         }
         options.pathScorer = .init(score: { histories, word in
             cache.use { terms, _ in
-                histories.map { history in
+                // 同じ位置の経路は，直前の数文字が同じものが多い．同じものは 1 回だけ計算する
+                var known: [(history: ScalarHistory, isWhole: Bool, score: Float)] = []
+                known.reserveCapacity(histories.count)
+                return histories.map { history in
                     // 履歴に入りきっている経路(文頭からの全部が入っている)か．入りきっていなければ，いちばん古い 1 字は使わない
                     let isWhole = history.scalar(fromEnd: historyCount) == nil
                     var recent = isWhole ? wholeHistory : ScalarHistory()
@@ -747,8 +750,11 @@ extension AzooKeyConverterEngine {
                         if let scalar = history.scalar(fromEnd: index) { recent.append(scalar) }
                     }
                     recent.keep(last: historyCount)
+                    if let same = known.first(where: { $0.history == recent && $0.isWhole == isWhole }) { return same.score }
                     let scores = sequenceScores(word, recent, isWhole, &terms)
-                    return DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
+                    let score = DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
+                    known.append((recent, isWhole, score))
+                    return score
                 }
             }
         }, wordScore: wordScore)
