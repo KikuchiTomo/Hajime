@@ -211,6 +211,8 @@ public struct Settings: Sendable, Equatable {
     public var latexConversion = false
     /// 読みが数字だけのとき(「21」)，丸数字などに書き換えた候補(「㉑」)を出す(NumberForms)．出す書き方は下の 5 つで選ぶ
     public var numberFormConversion = true
+    /// 単位(「10いんち」)・進数(「0xff」)・色の値(「#ff8800」)を，ほかの書き方にした候補を出すか
+    public var valueConversion = false
     /// 3 桁区切り(1,234,567)
     public var numberFormGrouped = true
     /// 丸数字(⓪〜㊿)と黒丸の数字(⓿〜⓴)
@@ -488,7 +490,7 @@ extension Settings: Codable {
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
-        case numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
+        case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
         case learning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
@@ -613,6 +615,7 @@ extension Settings: Codable {
         read(.showsEmojiNames, into: \.showsEmojiNames)
         read(.latexConversion, into: \.latexConversion)
         read(.numberFormConversion, into: \.numberFormConversion)
+        read(.valueConversion, into: \.valueConversion)
         read(.numberFormGrouped, into: \.numberFormGrouped)
         read(.numberFormCircled, into: \.numberFormCircled)
         read(.numberFormParenthesized, into: \.numberFormParenthesized)
@@ -773,6 +776,7 @@ extension Settings: Codable {
         try container.encode(showsEmojiNames, forKey: .showsEmojiNames)
         try container.encode(latexConversion, forKey: .latexConversion)
         try container.encode(numberFormConversion, forKey: .numberFormConversion)
+        try container.encode(valueConversion, forKey: .valueConversion)
         try container.encode(numberFormGrouped, forKey: .numberFormGrouped)
         try container.encode(numberFormCircled, forKey: .numberFormCircled)
         try container.encode(numberFormParenthesized, forKey: .numberFormParenthesized)
