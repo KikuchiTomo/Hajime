@@ -142,6 +142,7 @@ public struct EnglishSpanSearch {
         var start = 0
         for item in evidence where item.range.lowerBound >= start {
             guard let span = best(covering: item.range, isKnown: item.isKnown, from: start, base: base, evidence: evidence.map(\.range)) else { continue }
+            if span.kind == .corrected, isLikelierJapaneseTypo(span.keys, from: start, base: base, strays: evidence.map(\.range)) { continue }
             found.append(span)
             start = span.keys.upperBound
         }
@@ -230,6 +231,20 @@ public struct EnglishSpanSearch {
             if typo <= best.cost + (isPending ? costs.pendingMargin : 0) { return nil }
         }
         return best.span
+    }
+
+    /// 綴りの誤りとして英単語に直した並び(range)より，日本語の 1 か所の打ち間違いとみなすほうがもっともらしいか(「やらsteeあげて」→ やらせてあげて)．
+    /// 読めない英字が 1 か所に固まっているときだけ比べる
+    private func isLikelierJapaneseTypo(_ range: Range<Int>, from start: Int, base: Reading, strays: [Range<Int>]) -> Bool {
+        let left = base.boundaries.last { $0.key <= range.lowerBound - DefaultSettings.englishSpanContextKeys && $0.key >= start }?.key ?? start
+        let right = base.boundaries.first { $0.key >= range.upperBound + DefaultSettings.englishSpanContextKeys }?.key ?? keys.count
+        let nearby = strays.filter { $0.lowerBound >= left && $0.upperBound <= right }
+        guard let first = nearby.first, let last = nearby.last, last.upperBound - first.lowerBound <= DefaultSettings.maximumTypoStrays,
+              nearby.allSatisfy({ $0.count == 1 && keys[$0.lowerBound].isLowercase }),
+              let typo = typoCost(at: nearby.map(\.lowerBound), in: left..<right) else { return false }
+        let english = cost(ofJapanese: left..<range.lowerBound, precedesEnglish: true, isRegionStart: left == 0) + costs.word + costs.typo
+            + cost(ofJapanese: range.upperBound..<right, followsEnglish: true)
+        return typo <= english
     }
 
     /// 日本語の文の打ち間違いと重なりにくい範囲か．部分の全体か，部分の先頭の略語(「usbmemori」の usb)．綴りの誤りを直したままにするものも含む
