@@ -31,6 +31,10 @@ public struct CorrectionIndex: Sendable {
         /// 今の表記
         var text: String
         var words: [Word]
+        /// 使う直しの候補(新しいものから)
+        var records: [CorrectionRecord] = []
+        /// 語のすべての場面で使う直し
+        var everywhere: CorrectionRecord?
     }
 
     /// 読みの頭の字ごとの直し．長い読みが先
@@ -100,7 +104,7 @@ public struct CorrectionIndex: Sendable {
         func valid(in assumed: AlignedConversion) -> [Match] {
             matches { Self.record(for: $0, in: assumed, hasLeftContext: hasLeftContext) }
         }
-        var found = matches { $0.words.flatMap(\.records).max(by: Self.isOlder) }
+        var found = matches(\.records.first)
         for _ in 0..<DefaultSettings.correctionSceneRounds {
             let next = valid(in: sentence.replacing(found))
             if next == found { return found }
@@ -114,8 +118,7 @@ public struct CorrectionIndex: Sendable {
     private static func record(for occurrence: Occurrence, in assumed: AlignedConversion, hasLeftContext: Bool) -> CorrectionRecord? {
         let previous = CorrectionNeighbor(before: assumed.text(before: occurrence.range.lowerBound))
         let next = CorrectionNeighbor(after: assumed.text(from: occurrence.range.upperBound))
-        return occurrence.words.flatMap(\.records).filter { $0.applies(previous: previous, next: next, hasLeftContext: hasLeftContext) }.max(by: isOlder)
-            ?? occurrence.words.filter { $0.appliesEverywhere && $0.rejected == occurrence.text }.flatMap(\.records).max(by: isOlder)
+        return occurrence.records.first { $0.applies(previous: previous, next: next, hasLeftContext: hasLeftContext) } ?? occurrence.everywhere
     }
 
     private static func isOlder(_ left: CorrectionRecord, _ right: CorrectionRecord) -> Bool {
@@ -157,7 +160,10 @@ public struct CorrectionIndex: Sendable {
                 // 1 字のかなは助詞のこともあるので，そのかなを退けた直しだけを当てる
                 word.chosen == occurrence.text || (occurrence.range.count == 1 && Self.isKana(occurrence.text) && word.rejected != occurrence.text)
             }
-            return kept.words.isEmpty ? nil : kept
+            guard !kept.words.isEmpty else { return nil }
+            kept.records = kept.words.flatMap(\.records).sorted { Self.isOlder($1, $0) }
+            kept.everywhere = kept.words.filter { $0.appliesEverywhere && $0.rejected == occurrence.text }.flatMap(\.records).max(by: Self.isOlder)
+            return kept
         }
     }
 }

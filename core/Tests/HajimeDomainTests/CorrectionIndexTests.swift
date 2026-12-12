@@ -224,16 +224,20 @@ struct CorrectionIndexTests {
 
     @Test("記録が上限まで埋まっていても，文に当てる時間は短い(打鍵ごとに行うため)")
     func isFastWithFullLedger() {
+        // すべての行の読みの頭が文の語と同じで，文の語と同じ読みの行も多い場合
         var ledger = CorrectionLedger()
+        let kana = Array("あいうえおかきくけこさしすせそたちつてとなにぬねの")
         for index in 0..<DefaultSettings.maximumCorrectionRecords {
-            ledger.record(CorrectionRecord(source: .reselected, reading: "はし", rejected: "端\(index)", chosen: "橋", previous: .word("長い")), day: 1)
+            let reading = "は" + (index % 20 == 0 ? "し" : String(kana[index % kana.count]) + String(kana[index / kana.count % kana.count]))
+            ledger.record(CorrectionRecord(source: .reselected, reading: reading, rejected: "端", chosen: "橋\(index)", previous: .word("長い\(index)")), day: 1)
         }
+        #expect(ledger.records.count == DefaultSettings.maximumCorrectionRecords)
         let index = CorrectionIndex(ledger)
         let (candidate, reading) = Self.sentence(Array(repeating: "ながい:長い はしを:端を わたる:渡る", count: 4).joined(separator: " "))
         let clock = ContinuousClock()
         let elapsed = clock.measure { for _ in 0..<10 { _ = index.corrected(candidate, reading: reading, hasLeftContext: false) } }
-        // デバッグビルドで，同じ頭の字の直しが 1,000 行あるいちばん悪い場合
-        #expect(elapsed / 10 < .milliseconds(50))
+        // デバッグビルドでの上限．実際のビルドの時間は評価(--evaluate-learning)で測る
+        #expect(elapsed / 10 < .milliseconds(100))
     }
 
     @Test("説明の文字列に読みや表記を出さない")
