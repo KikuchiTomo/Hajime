@@ -366,7 +366,13 @@ void Engine::chosenInPopup(fcitx::InputContext *inputContext) {
 }
 
 void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent) {
-    if (bridge_ == nullptr || keyEvent.isRelease()) {
+    if (bridge_ == nullptr) {
+        return;
+    }
+    const uint32_t scan = keyEvent.rawKey().code() > 8 ? static_cast<uint32_t>(keyEvent.rawKey().code() - 8) : 0;
+    const auto time = static_cast<uint32_t>(keyEvent.time());
+    if (keyEvent.isRelease()) {
+        hajime_bridge_key_released(bridge_, scan, time);
         return;
     }
     auto *inputContext = keyEvent.inputContext();
@@ -403,7 +409,7 @@ void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent
                       display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
     const int handled = hajime_bridge_key(bridge_, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
                                           modifiers(keyEvent.rawKey()), code->keypad ? 1 : 0,
-                                          raw.code() > 8 ? static_cast<uint32_t>(raw.code() - 8) : 0, &field.context);
+                                          scan, time, &field.context);
     apply(inputContext, display);
     if (handled != 0) {
         keyEvent.filterAndAccept();

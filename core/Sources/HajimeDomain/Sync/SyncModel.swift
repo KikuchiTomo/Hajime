@@ -23,14 +23,14 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
     public var fieldNames: [String] {
         switch self {
         case .input:
-            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "numberWidth",
+            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "alphanumericSpacing", "numberWidth",
              "alphabetWidth", "shiftStartsAlphabet", "numberSeparators", "alphanumericHyphen", "punctuationCommits", "keypadDirect",
              "questionExclamationCommits", "keypadCalculation", "cyclesLetterCase"]
-        case .keyboard: ["keyboardLayout"]
+        case .keyboard: ["keyboardLayout", "thumbShiftKeys", "thumbShiftWindow"]
         case .keys: ["keymap"]
         case .conversion:
             ["typoCorrection", "candidatePresentation", "initialFocus", "suggestionDisplay", "predictionDisplay", "predictionDelay", "predictionKeepsComposing", "suggestionSkipCount", "predictionPrefersHistory", "predictionFromCorrection", "hiddenPredictions", "listCandidatesPerPage", "branchCandidatesPerPage", "candidateGridColumns", "expandsGridOnPaging",
-             "liveConversionDelay", "liveConversionSkipLength", "englishSkipLength", "correctionDelay", "reviewCorrectionTimeout", "lateCorrectionTimeout", "remembersRejectedCorrections", "correctionSensitivity", "showsSuggestions", "okuriganaStyle", "calculation", "postalCodeConversion", "handwriting", "homophoneNotes", "meaningPlacement", "meaningSenseLimit", "showsPartOfSpeech", "showsUsageExamples", "showsHomophones", "misuseNotes", "proofreading",
+             "liveConversionDelay", "liveConversionSkipLength", "englishSkipLength", "correctionDelay", "rereading", "rereadingDelay", "reviewCorrectionTimeout", "lateCorrectionTimeout", "remembersRejectedCorrections", "correctionSensitivity", "showsSuggestions", "okuriganaStyle", "calculation", "postalCodeConversion", "handwriting", "homophoneNotes", "meaningPlacement", "meaningSenseLimit", "showsPartOfSpeech", "showsUsageExamples", "showsHomophones", "misuseNotes", "proofreading",
              "misreadings", "prefersKatakana", "showsVariantRow", "showsKeyHints", "showsReadingWindow", "alwaysShowsBranchHints", "showsFewerItems", "branchSegmentsPerGroup", "branchWindowWidth", "branchStartsOnTrunk", "numberKeySelection", "dateConversion", "symbolConversion", "emojiConversion", "emojiWordConversion", "emojiCandidatePosition", "emojiCandidateCount", "showsEmojiNames", "latexConversion",
              "numberFormConversion", "numberFormGrouped", "numberFormCircled", "numberFormParenthesized", "numberFormKanji", "numberFormRoman", "learning",
              "association", "associationLimit", "showsAssociationHint", "handShiftCorrection", "looseReadings", "phoneticSpelling", "dynamicDictionary",
@@ -44,7 +44,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
         case .appearance: ["theme", "candidateFontSize", "showsModeIndicator", "modeIndicatorDuration", "customThemes", "customThemeID",
                            "paletteColumns", "paletteRows", "paletteCellSize", "paletteScale", "paletteShowsPreview", "paletteFrequentRows",
                            "paletteShowsUnicodeName", "paletteShowsReadings", "paletteShowsShortcodes", "paletteShowsCodePoints"]
-        case .exclusions: ["escapeSwitchesToDirect", "terminalCommands", "restrainsLiveConversionInCode", "autoDirectModeInGames", "profileRules"]
+        case .exclusions: ["escapeSwitchesToDirect", "terminalCommands", "restrainsLiveConversionInCode", "autoDirectModeInGames", "returnsToDirectInGames", "profileRules"]
         case .usage: ["recordsUsage"]
         case .commands: ["launcherCommands", "commands"]
         }

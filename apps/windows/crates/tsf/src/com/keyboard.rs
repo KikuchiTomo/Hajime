@@ -4,6 +4,7 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, HKL,
 };
+use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 
 const VK_CAPITAL: usize = 0x14;
 const VK_LSHIFT: usize = 0xA0;
@@ -72,6 +73,11 @@ pub fn read(wparam: WPARAM, lparam: LPARAM) -> Option<RawKey> {
         scan: scan as u16,
         extended,
         caps_lock: state[VK_CAPITAL] & 1 != 0,
+        // TSF は，アプリがキーのメッセージを取り出して渡すあいだにここを呼ぶので，そのメッセージの時刻になる
+        // SAFETY: 引数は無く，このスレッドが最後に取り出したメッセージの時刻を返すだけ
+        pressed_at: unsafe { GetMessageTime() } as u32,
+        // WM_KEYDOWN の lParam の 30 ビット目は，前から押されていたか
+        repeated: (lparam.0 >> 30) & 1 != 0,
     })
 }
 

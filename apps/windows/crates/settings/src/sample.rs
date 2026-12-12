@@ -8,8 +8,9 @@ use crate::engine::Engine;
 use crate::store::Fields;
 use ipc::{
     ContrastIssue, ContrastPair, DictionaryAddResult, DictionaryEntry, FileFailure, KeymapReport,
-    LinkedDictionaryEditFailure, LinkedDictionaryInfo, PreviewWord, RequestBody, ResponseBody,
-    SymbolItem, SymbolKind, SymbolOrigin, SymbolSaveResult, SyncGroupState, SyncStatus, WordClass,
+    LearnedEntry, LinkedDictionaryEditFailure, LinkedDictionaryInfo, PreviewWord, RequestBody,
+    ResponseBody, SymbolItem, SymbolKind, SymbolOrigin, SymbolSaveResult, SyncGroupState,
+    SyncStatus, WordClass,
 };
 use serde_json::Value;
 use std::sync::Mutex;
@@ -20,6 +21,8 @@ struct State {
     current: Fields,
     defaults: Fields,
     dictionary: Vec<DictionaryEntry>,
+    learned: Vec<LearnedEntry>,
+    symbol_keys: Vec<SymbolItem>,
     sequences: Vec<SymbolItem>,
     readings: Vec<SymbolItem>,
     usage: Fields,
@@ -71,6 +74,8 @@ impl SampleEngine {
                 current,
                 defaults,
                 dictionary,
+                learned: serde_json::from_value(extras["learned"].clone()).unwrap_or_default(),
+                symbol_keys: symbols("key"),
                 sequences: symbols("sequence"),
                 readings: symbols("reading"),
                 usage: object(&extras["usage"]["values"]),
@@ -197,6 +202,17 @@ impl Engine for SampleEngine {
                 };
                 ResponseBody::MacroPreview { results }
             }
+            RequestBody::ReadLearned { offset, .. } => {
+                let start = (offset as usize).min(state.learned.len());
+                ResponseBody::Learned {
+                    entries: state.learned[start..].to_vec(),
+                    total: u32::try_from(state.learned.len()).unwrap_or(u32::MAX),
+                }
+            }
+            RequestBody::RemoveLearned { entries } => {
+                state.learned.retain(|entry| !entries.contains(entry));
+                ResponseBody::Done
+            }
             RequestBody::ReadUserDictionary { offset, limit } => {
                 let start = (offset as usize).min(state.dictionary.len());
                 let end = start
@@ -268,6 +284,7 @@ impl Engine for SampleEngine {
             RequestBody::ReadSync | RequestBody::SyncNow => ResponseBody::SyncStatus {
                 status: state.sync.clone(),
             },
+            RequestBody::ReadTargets => ResponseBody::Targets { targets: vec![] },
             RequestBody::ReadLinkedDictionaries | RequestBody::ReloadLinkedDictionaries => {
                 linked(state)
             }
@@ -450,6 +467,7 @@ fn contrast_issues(theme: &Value) -> Vec<ContrastIssue> {
 
 fn symbols(state: &mut State, kind: SymbolKind) -> &mut Vec<SymbolItem> {
     match kind {
+        SymbolKind::Key => &mut state.symbol_keys,
         SymbolKind::Sequence => &mut state.sequences,
         SymbolKind::Reading => &mut state.readings,
     }

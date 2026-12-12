@@ -33,6 +33,8 @@ public struct SegmentLattice: Sendable, Equatable {
         /// 2 番目から後ろを点数(検証木)で並べ替えるのを，あとに回したか．候補を見せるキー(Space・→)では採点を待たずに出し，
         /// 続く処理(InputSession.followUps)で求めて並べ替える
         public var awaitsScoring = false
+        /// 2 番目から続く候補のうち，並べ替えで動かさないものの数(読み直しで入れた別の表記．InputSession.advanceRereading)
+        public var pinnedAlternatives = 0
 
         public init(readingStart: Int, readingLength: Int, candidates: [Candidate], variants: [Candidate] = [], choice: Choice = .candidate(0), isConfident: Bool,
                     isDecided: Bool = false, confidenceGap: Double = .infinity, isPending: Bool = false) {

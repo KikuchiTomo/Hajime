@@ -96,9 +96,12 @@ int hajime_bridge_window_available(HajimeBridge *bridge);
 int hajime_bridge_notify_fd(HajimeBridge *bridge);
 
 /* キーを送る．受け取ったら 1(アプリに渡さない)．text は HAJIME_KEY_CHARACTER のときの文字，number は HAJIME_KEY_FUNCTION の番号．
-   scan はキーの位置(evdev のキーコード．分からなければ 0)．かな入力で，キーの位置からかなを決めるのに使う */
+   scan はキーの位置(evdev のキーコード．分からなければ 0)．かな入力で，キーの位置からかなを決めるのに使う．
+   time はキーを受けた時刻(ミリ秒．分からなければ 0)．親指シフト入力で，同時に打ったかを決めるのに使う */
 int hajime_bridge_key(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t number, uint32_t modifiers,
-                      int keypad, uint32_t scan, const HajimeContext *context);
+                      int keypad, uint32_t scan, uint32_t time, const HajimeContext *context);
+/* キーを離した．押し続けて OS がくり返したキーを見分けるのに使う(アプリにはこれまでどおり渡す) */
+void hajime_bridge_key_released(HajimeBridge *bridge, uint32_t scan, uint32_t time);
 /* hajime_bridge_wake_after の時間が過ぎたら呼ぶ(裏で求めた変換・訂正や，遅れた返事を受け取る) */
 void hajime_bridge_wake(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 入力先になった */

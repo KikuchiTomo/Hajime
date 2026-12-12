@@ -219,6 +219,7 @@ final class CompositionRoot {
         controller.setCheckForUpdates(Self.checkForUpdates)
         controller.setLinkedDictionaries(linkedDictionaries, bookmarks: linkedDictionaryBookmarks)
         controller.setClearPaletteHistory { [weak self] in self?.paletteUsage?.update { $0.clearHistory() } }
+        controller.setLearned(LearnedContents(phrases: engine, corrections: corrections))
         controller.setAutomaticJinenModel { [engine] in engine.automaticJinenModel.map { UIStrings.Settings.label(for: $0, automaticResult: nil) } }
         return controller
     }()

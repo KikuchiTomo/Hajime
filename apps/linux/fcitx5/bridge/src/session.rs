@@ -490,6 +490,7 @@ mod tests {
                 wake_after_milliseconds: None,
                 preceding_text_length: None,
                 keyboard_layout: None,
+                direct_after_keys: None,
             };
             while let Ok(request) = read_message::<_, Request>(&mut server) {
                 let body = match request.body {
@@ -560,6 +561,8 @@ mod tests {
             },
             key_label: None,
             is_keypad: false,
+            pressed_at: None,
+            is_repeat: None,
         }
     }
 

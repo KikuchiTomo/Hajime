@@ -80,6 +80,11 @@ struct EngineKeyAgreementTests {
             let input = WireKeyInput(key: key, modifiers: Self.plain, isKeypad: false)
             guard Self.consumes(state, input) else {
                 destinations.append(.application)
+                // ゲームの Enter と Esc は，アプリに渡したあとで DLL がモードを英数にする(filter::returns_to_direct)
+                if state.directAfterKeys?.contains(WireKeyChord(key: key, modifiers: Self.plain)) == true,
+                   case .edit(_, _, let next) = service.handle(WireRequest(id: 6, body: .setMode(session: session, mode: .direct)), from: id).body {
+                    state = next
+                }
                 continue
             }
             guard case .edit(let handled, let operations, let next) = service.handle(
@@ -227,6 +232,41 @@ struct EngineKeyAgreementTests {
         #expect(played.committed == "仮名")
     }
 
+    @Test("ゲームでチャットを打って Enter で送るか Esc で閉じると英数に戻り，また操作できる．確定の Enter では戻さない", arguments: [WireKey.enter, .escape])
+    func gameReturnsToDirectAfterChat(last: WireKey) throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        let chat = [.hankakuZenkaku] + Self.characters("kana") + [.space, .enter]
+        let played = try play(Self.gameKeys + chat + [last] + Self.gameKeys, application: game)
+        #expect(played.committed == "仮名")
+        #expect(played.destinations == Array(repeating: .application, count: Self.gameKeys.count) + Array(repeating: .engine, count: chat.count)
+            + Array(repeating: .application, count: 1 + Self.gameKeys.count))
+    }
+
+    @Test("確定したあとに続けて打てば，Enter を押すまでは日本語のまま")
+    func gameKeepsJapaneseWhileChatting() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        let word = Self.characters("kana") + [.space, .enter]
+        let played = try play([.hankakuZenkaku] + word + word, application: game)
+        #expect(played.committed == "仮名仮名")
+    }
+
+    @Test("英数に戻すのは，自動で英数にしたゲームで，設定がオンのときだけ．ふつうのアプリでは Enter と Esc でモードを変えない")
+    func returnsToDirectOnlyInGames() throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        let keys = Self.characters("kana") + [.space, .enter, .enter, .escape] + Self.characters("kana") + [.space, .enter]
+        #expect(try play(keys, application: "notepad.exe", mode: .japanese).committed == "仮名仮名")
+        // 除外設定に登録したゲームは，決まりに従う
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: game, profile: .imeOn)] }
+        #expect(try play(keys, application: game).committed == "仮名仮名")
+        try settings.update {
+            $0.profileRules = []
+            $0.returnsToDirectInGames = false
+        }
+        #expect(try play(keys, application: game, mode: .japanese).committed == "仮名仮名")
+        try settings.update { $0.returnsToDirectInGames = true }
+        #expect(try play(keys, application: game, mode: .japanese).committed == "仮名")
+    }
+
     @Test("ゲームからほかのアプリに移ると，ゲームに移る前のモードに戻る．ゲームの中でモードを変えても，ほかのアプリには引き継がない",
           arguments: [WireInputMode.japanese, .direct], [[], [WireKey.hankakuZenkaku]])
     func leavingGameRestoresMode(before: WireInputMode, inGame: [WireKey]) throws {
@@ -278,6 +318,12 @@ struct EngineKeyAgreementTests {
         _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "game.exe", isSecure: false, target: target))), from: id)
         #expect(service.targetLog.records == [TargetRecord(application: "game.exe", windowClass: "GameWindow", hasContext: true, keyboardDisabled: false,
                                                            emptyContext: true, dynamicFlags: 1, staticFlags: 4, activeFlags: 2)])
+        // 設定の画面には新しいものから渡す．入力先のアプリからの接続には渡さない
+        let settingsApp = service.connect(isSettingsApp: true)
+        _ = service.handle(WireRequest(id: 4, body: .hello(protocolVersion: WireProtocol.version)), from: settingsApp)
+        #expect(service.handle(WireRequest(id: 5, body: .readTargets), from: settingsApp).body
+            == .targets(targets: [WireTargetEntry(applicationId: "game.exe", target: target)]))
+        #expect(service.handle(WireRequest(id: 5, body: .readTargets), from: id).body == .error(code: .malformed))
         let invalid = WireTargetInfo(windowClass: "a\u{0}b", hasContext: false, keyboardDisabled: false, emptyContext: false)
         _ = service.handle(WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "odd.exe", isSecure: false, target: invalid))), from: id)
         #expect(service.targetLog.records.last?.windowClass == nil)

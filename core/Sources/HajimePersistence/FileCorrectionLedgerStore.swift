@@ -39,16 +39,21 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
 
     public func flush() {
         guard hasUnsavedChanges, settings.current.learning == .enabled, let loaded else { return }
+        hasUnsavedChanges = !save(loaded)
+    }
+
+    /// ファイルに書く．書けなければ false(次に書き出すときにもう一度試す．エラーの中身にはパスが入るので出さない)
+    private func save(_ ledger: CorrectionLedger) -> Bool {
         do {
-            if loaded.isEmpty {
+            if ledger.isEmpty {
                 // 行が無くなったらファイルごと消す
                 if FileManager.default.fileExists(atPath: fileURL.path) { try FileManager.default.removeItem(at: fileURL) }
             } else {
-                try ProtectedFile.write(Data(loaded.encoded().utf8), to: fileURL)
+                try ProtectedFile.write(Data(ledger.encoded().utf8), to: fileURL)
             }
-            hasUnsavedChanges = false
+            return true
         } catch {
-            // 書けなければ，次に書き出すときにもう一度試す(エラーの中身にはパスが入るので出さない)
+            return false
         }
     }
 
@@ -56,6 +61,13 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
         loaded = CorrectionLedger()
         hasUnsavedChanges = false
         try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    public func remove(where matches: (CorrectionRecord) -> Bool) {
+        var changed = loaded ?? Self.load(from: fileURL)
+        guard changed.remove(where: matches) > 0 else { return }
+        loaded = changed
+        hasUnsavedChanges = !save(changed)
     }
 
     /// 読めないファイル(無い・大きすぎる・UTF-8 でない)は空の記録として始める．合わない行は CorrectionLedger が捨てる

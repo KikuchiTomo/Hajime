@@ -8,14 +8,37 @@ public enum InputStyle: String, Sendable, Equatable, Codable, CaseIterable {
     case english
     /// 英語で打ちながら，日本語にできる語は語ごとに見分けて日本語にする(英字入力(自動))
     case englishAuto
+    /// 文字のキーと左右の親指キーを同時に打って，かなを選ぶ親指シフト入力(ThumbShiftLayout)
+    case thumbShift
 
     /// 英字のまま打つ方式か(英字入力と英字入力(自動))
     public var typesLetters: Bool {
         switch self {
         case .english, .englishAuto: true
-        case .romaji, .kana: false
+        case .romaji, .kana, .thumbShift: false
         }
     }
+
+    /// キーの位置からかなを決める方式か(かな入力と親指シフト入力)．キーボードの配列の設定とローマ字の表を使わない
+    public var typesKana: Bool {
+        switch self {
+        case .kana, .thumbShift: true
+        case .romaji, .english, .englishAuto: false
+        }
+    }
+
+    /// この方式で event のキーを打ったときのかな．かなを打つ方式でないとき・かなの無いキーは nil
+    public func kana(for event: KeyEvent, settings: Settings) -> String? {
+        switch self {
+        case .kana: KanaLayout.text(for: event, settings: settings)
+        case .thumbShift: event.chordText
+        case .romaji, .english, .englishAuto: nil
+        }
+    }
+
+    /// キー(入力方式の切り替え)で順に切り替える方式．親指シフト入力は使う人だけが設定の画面で選ぶ
+    /// (順に入れると，ほかの方式を使う人の切り替えの回数が変わる)
+    public static let cycled: [InputStyle] = [.romaji, .kana, .english, .englishAuto]
 }
 
 /// 英字を打つときのキーボードの配列．ローマ字入力と EN 入力で，どのキーでどの英字が入るかを決める．

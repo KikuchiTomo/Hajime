@@ -564,7 +564,13 @@ void resetAnchors(HajimeEngine *self) {
 
 gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint state) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
-    if (bridge == nullptr || (state & IBUS_RELEASE_MASK) != 0) {
+    if (bridge == nullptr) {
+        return FALSE;
+    }
+    // IBus はキーの時刻を知らせないので，届いた時刻を使う
+    const auto time = static_cast<uint32_t>(g_get_monotonic_time() / 1000);
+    if ((state & IBUS_RELEASE_MASK) != 0) {
+        hajime_bridge_key_released(bridge, keycode, time);
         return FALSE;
     }
     const uint32_t display = displayOf(self);
@@ -591,7 +597,7 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     }
     const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
     const int handled = hajime_bridge_key(bridge, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
-                                          modifiers(state), code->keypad ? 1 : 0, keycode, &field.context);
+                                          modifiers(state), code->keypad ? 1 : 0, keycode, time, &field.context);
     apply(self, display);
     return handled != 0 ? TRUE : FALSE;
 }

@@ -70,6 +70,14 @@ pub const INPUT_STYLES: &[Choice] = &[
     ("kana", "かな入力"),
     ("english", "英字入力"),
     ("englishAuto", "英字入力(自動)"),
+    ("thumbShift", "親指シフト入力"),
+];
+
+/// 親指シフト入力の親指キーの左と右(ThumbShiftKeys)
+pub const THUMB_SHIFT_KEYS: &[Choice] = &[
+    ("muhenkanHenkan", "無変換 / 変換"),
+    ("spaceHenkan", "Space / 変換"),
+    ("muhenkanSpace", "無変換 / Space"),
 ];
 
 /// macOS の「Dvorak - QWERTY ⌘」は，Windows では Command の代わりに Ctrl のショートカットを QWERTY にする
@@ -94,6 +102,11 @@ pub const BRACKETS: &[Choice] = &[("corner", "「」"), ("square", "［］")];
 pub const SLASH: &[Choice] = &[("nakaguro", "・"), ("slash", "／")];
 
 pub const WIDTHS: &[Choice] = &[("halfwidth", "半角"), ("fullwidth", "全角")];
+pub const ALPHANUMERIC_SPACINGS: &[Choice] = &[
+    ("off", "しない"),
+    ("letters", "英字のみ"),
+    ("lettersAndDigits", "英字と数字"),
+];
 
 pub const YEN_KEY: &[Choice] = &[
     ("alwaysBackslash", "常に \\"),
@@ -332,6 +345,7 @@ mod tests {
             BRACKETS,
             SLASH,
             WIDTHS,
+            ALPHANUMERIC_SPACINGS,
             YEN_KEY,
             PRESENTATIONS,
             INITIAL_FOCUS,
