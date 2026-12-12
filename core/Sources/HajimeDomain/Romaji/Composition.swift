@@ -561,7 +561,7 @@ public struct Composition: Sendable, Equatable {
             }
             let consumed = String(pending.prefix(match.length))
             let next = table.nexts[consumed] ?? ""
-            kana.append(match.output)
+            appendTableOutput(match.output)
             // 「次の入力」が打ったキーの末尾(「tt」の 2 つめの t)なら，打ちかけは打ったキーのまま．違えば打ったキーに無い文字が入る
             let nextIsTyped = syntheticPendingCount == 0 && consumed.hasSuffix(next)
             if !nextIsTyped {
@@ -588,6 +588,17 @@ public struct Composition: Sendable, Equatable {
         guard let reopened = letters.indices.lazy.map({ String(letters[$0...]) }).first(where: table.isPrefix) else { return }
         kana.removeLast(reopened.count)
         pending = reopened
+    }
+
+    /// 表の行の出力を読みに足す．かなを 1 つずつ打つ配列の表では，濁点・半濁点を前のかなと合わせる(合わせられなければ記号のまま)
+    private mutating func appendTableOutput(_ output: String) {
+        guard table.combinesMarks, output.count == 1, let mark = output.first, kana.count > frozenKanaEnd, let last = kana.last,
+              let combined = KanaLayout.combine(last, with: mark) else {
+            kana.append(output)
+            return
+        }
+        kana.removeLast()
+        kana.append(combined)
     }
 
     private mutating func flushPending() {
