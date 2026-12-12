@@ -319,6 +319,14 @@
         {
           "name": "candidates",
           "type": "AppCandidates?"
+        },
+        {
+          "name": "passesUnlistedKeys",
+          "type": "bool?"
+        },
+        {
+          "name": "consumesOnlyLetters",
+          "type": "bool?"
         }
       ]
     },

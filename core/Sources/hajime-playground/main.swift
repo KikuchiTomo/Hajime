@@ -38,6 +38,10 @@ import HajimeEngine
 //                                                                打鍵が止まったあとの読み直し．見えている文を，Zenzai を使わない変換と合議の相手のモデルの文と
 //                                                                文節ごとに比べ，チップが出る割合(過剰表示率)とチップで直せる割合(救済率)を，しきい値の組ごとに出す．
 //                                                                S は検証木の点数の差，F は合議の点数の差のしきい値(off は見せない，inf は絞らない)
+//                                                --dump で，絞る前の割れと点数を文ごとに JSON の 1 行で出す(変換をやり直さずにしきい値を調べるため)
+//                                                --middle で，正しく変換できる文を真ん中の文節の前で切って測る(文の途中で手が止まったとき)
+//   hajime-playground --rereading-flow <ファイル> [--suffix <キー>] [--summary] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//                                                                読み直しの操作の流れ(RereadingFlow)．見えている文と確定した文が違う文を数える
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
 //                                                                打ち間違いの補正(直した・示した・直さなかった)．
 //                                                                --typing-interval を付けると，その間隔で打ったときのように打鍵の合間に訂正を前もって求める
@@ -168,7 +172,10 @@ MainActor.assumeIsolated {
             RereadingEvaluation.run(cases: cases, engine: playground.engine, terms: playground.terms, fusion: playground.usesFusion, readers: readers,
                                     scoreMargins: margins("--score-margins", default: "off,0,1,2,3,4,6,inf"),
                                     fusionMargins: margins("--fusion-margins", default: "off,0,1,2,3,4,inf"),
-                                    dumps: CommandLine.arguments.contains("--dump"))
+                                    dumps: CommandLine.arguments.contains("--dump"), cutsMiddle: CommandLine.arguments.contains("--middle"))
+        } else if let file = arguments.value(of: "--rereading-flow") {
+            try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.engine, service: playground.typoService,
+                                  terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"))
         } else if let file = arguments.value(of: "--evaluate-typing") {
             TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                  terms: playground.terms, usesFusion: playground.usesFusion,
@@ -282,7 +289,7 @@ MainActor.assumeIsolated {
                         + (word.startsWithConjunctiveParticle ? "接" : "") + (word.isFunctionWord ? "付" : "") + (word.endsWithParticle ? "/助" : "")
                 }
                 print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount)\(flags($0)))" }.joined(separator: " | "))
-                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading)).map(\.text).joined(separator: "｜"))
+                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading), reading: reading).map(\.text).joined(separator: "｜"))
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置

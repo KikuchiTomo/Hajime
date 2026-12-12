@@ -89,13 +89,13 @@ final class TypingLatencyProbe {
     }
 
     /// キーを 1 つ処理する(HajimeInputController.handle と同じ順)．キーの処理そのものの時間を返す
-    func press(_ key: KeyEvent.Key) -> Double {
+    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = []) -> Double {
         followUpTask?.cancel()
         followUpTask = nil
         // アプリと同じく，入力位置の前の文字は決まった長さまでしか渡さない(InputContextProvider)
         let context = InputContext(precedingText: session.isComposing ? nil : String((leftContext + committed).suffix(DefaultSettings.maximumLeftContextLength)))
         let start = clock.now
-        let result = session.handle(KeyEvent(key), context: context)
+        let result = session.handle(KeyEvent(key, modifiers: modifiers), context: context)
         let elapsed = Self.milliseconds(clock.now - start)
         for action in result.actions { if case .commit(let value) = action { committed += value } }
         record(result.actions, source: "鍵")
@@ -228,7 +228,6 @@ final class TypingLatencyProbe {
             }
             switch measure("読み直し", { session.advanceRereading(context: context) }) {
             case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
             case .finished(let actions): record(actions, source: "読")
             }
         }
@@ -260,12 +259,21 @@ final class TypingLatencyProbe {
             record(measure("止まったとき") { session.settle(context: context) }, source: "止")
             await warmLattice()
         }
-        guard reviews, session.awaitsReview else { return }
-        if let request = session.correctionRequest, let service {
-            session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+        guard reviews else { return }
+        if session.awaitsReview {
+            if let request = session.correctionRequest, let service {
+                session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+            }
+            record(measure("見直し") { session.review(context: context) }, source: "見")
+            await warmLattice()
         }
-        record(measure("見直し") { session.review(context: context) }, source: "見")
-        await warmLattice()
+        // 読み直し(設定の rereading)も，時間を切らずに最後まで進める
+        while session.awaitsRereading {
+            switch measure("読み直し", { session.advanceRereading(context: context) }) {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .finished(let actions): record(actions, source: "読")
+            }
+        }
     }
 
     /// 打鍵が止まったあとの処理(設定の待ち時間を含む)と，届いた変換に続く処理がすべて済むまで待つ
@@ -316,7 +324,8 @@ final class TypingLatencyProbe {
         print("負荷: \(loadAverage())")
         for interval in intervals {
             let engineSession = engine.makeEvaluationSession()
-            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms)
+            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
+                                                  englishTerms: EnglishTermCheck.appTerms(settings: store))
             let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: defers, prepares: prepares)
