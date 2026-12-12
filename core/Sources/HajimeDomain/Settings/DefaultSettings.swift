@@ -231,13 +231,15 @@ public enum DefaultSettings {
     /// 打ったキーの並びから英字のまま入れる範囲を選ぶ(EnglishSpanSearch)ときの手間(対数尤度)．
     /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
     /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
-    public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5, unlisted: 10,
-                                                                 unlistedLetter: 3, uppercaseRun: 4, loneKana: 15, followingParticle: 8,
-                                                                 pendingMargin: 8, typo: 12)
+    public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
+                                                                 compoundShortPart: 8, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
+                                                                 uppercaseRun: 4, loneKana: 15, followingParticle: 8, pendingMargin: 8, typo: 12)
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
     public static let maximumEnglishSpanSearchKeys = 80
+    /// ファイル名の前の語のうち，辞書に無くローマ字としても読めないもの(「vite.ts」の vite のような名前)を名前とみなす長さの上限
+    public static let maximumTypedFileStemLength = 12
     /// 辞書の語をつないだ語(「up-to-date」)の，語の数の上限
     public static let maximumCompoundParts = 4
     /// 英単語の辞書に使う OS のスペルチェッカーの言語(macOS は NSSpellChecker，Windows は ISpellChecker)

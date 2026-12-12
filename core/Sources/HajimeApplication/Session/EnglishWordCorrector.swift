@@ -236,7 +236,7 @@ final class EnglishWordCorrector {
         // 子音で終わる英単語の綴りの誤り(「jvascript」)は，最後のキーが打ちかけで残り，打っているあいだは探せない．
         // 語の一部だけ(「script」)を英単語にする前に，英字の打ち始めからの綴りの誤りかを調べる
         if active == nil, !composition.isSettled, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english,
-           let found = search(in: composition, includingPending: true), found.isMisspelling {
+           let found = search(in: composition, includingPending: true), found.isMisspelling, found.keys.count >= DefaultSettings.minimumLongWordLength {
             active = found
             return .wordInReading
         }
@@ -259,13 +259,19 @@ final class EnglishWordCorrector {
         let customization = settings.current.correction
         let start = composition.lastRegionStart
         guard customization.english, settings.current.typoCorrection != .off, !isSuspended, Self.isAvailable(for: composition),
-              // 綴りを直した語は，打ったキーからは組み立て直せない．利用者が取り消した補正のある読みも，そのままにする
-              !(active?.isMisspelling ?? false), composition.correctedWordKeyEdits == nil, dismissedKanaStart == nil,
+              // 利用者が取り消した補正のある読みは，そのままにする
+              dismissedKanaStart == nil,
               let raw = composition.rawKeys, let keys = lastRegionKeys(of: composition), !keys.isEmpty,
               keys.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return false }
+        func moved(_ range: Range<Int>) -> Range<Int> { range.lowerBound - start.rawCount..<range.upperBound - start.rawCount }
         var known = composition.frozenWordKeyRanges.filter { $0.lowerBound >= start.rawCount }
-        if let active { known.append(active.rawStart..<(active.rawStart + active.keys.count)) }
-        let search = EnglishSpanSearch(keys: keys, known: known.map { $0.lowerBound - start.rawCount..<$0.upperBound - start.rawCount }, isFinal: isFinal,
+        // 綴りの誤りとして直した語．英字のまま入れるほうがよければ，打ったとおりに戻す(「usbtun」の sbtun → stun)
+        var corrected = composition.correctedEnglishWords.filter { $0.keys.lowerBound >= start.rawCount }
+        if let active {
+            let range = active.rawStart..<(active.rawStart + active.keys.count)
+            if active.word.lowercased() == active.keys.lowercased() { known.append(range) } else { corrected.append((range, active.word)) }
+        }
+        let search = EnglishSpanSearch(keys: keys, known: known.map(moved), corrected: corrected.map { moved($0.keys) }, isFinal: isFinal,
                                        isTerm: { [lexicon] in lexicon.spelling(of: $0) != nil }, isWord: { [self] in englishWord($0) != nil },
                                        plausibility: { [converter] in converter.plausibility(of: $0) })
         let all = Array(raw)
@@ -276,11 +282,13 @@ final class EnglishWordCorrector {
             switch span.kind {
             case .term, .word: return .init(keys: range, word: englishWord(typed) ?? typed)
             case .compound: return .init(keys: range, word: typed)
+            case .corrected: return .init(keys: range, word: corrected.first { $0.keys == range }?.word ?? typed)
             // 辞書に無い並びは，日本語の打ち間違いを取り違えたことがあるので，見直しで読み直せるようにしておく
             case .unlisted: return .init(keys: range, word: typed, countsAsEnglish: false)
             }
         }
-        guard words.map(\.keys) != known, let rebuilt = composition.rebuilding(from: start, words: words),
+        let current = (known + corrected.map(\.keys)).sorted { $0.lowerBound < $1.lowerBound }
+        guard words.map(\.keys) != current, let rebuilt = composition.rebuilding(from: start, words: words),
               // プログラミング用のアプリでは，日本語の文の中にある語だけを英字にする(R-06)
               words.allSatisfy({ word in
                   correctsWord(at: rebuilt.boundaries.first { $0.rawCount == word.keys.lowerBound }?.kanaCount ?? 0, in: Array(rebuilt.kana))
@@ -319,7 +327,7 @@ final class EnglishWordCorrector {
     func joinFileNames(in composition: inout Composition) -> Bool {
         let period = settings.current.punctuation.period
         guard composition.containsSymbols, settings.current.correction.english, settings.current.typoCorrection != .off, !isSuspended,
-              Self.isAvailable(for: composition), composition.correctedWordKeyEdits == nil, !(active?.isMisspelling ?? false), period != ".",
+              Self.isAvailable(for: composition), period != ".",
               let raw = composition.rawKeys else { return false }
         let keys = Array(raw)
         let symbols = composition.symbolPositions()
@@ -353,8 +361,9 @@ final class EnglishWordCorrector {
         guard !dots.isEmpty else { return false }
         commit(into: &composition)
         // もう確定させた英単語のうち，名前に重ならないものは残す
-        let kept = composition.frozenWordKeyRanges.filter { range in !names.contains { $0.overlaps(range) } }
-        let words = (kept.map { Composition.EnglishRange(keys: $0, word: englishWord(String(keys[$0])) ?? String(keys[$0])) }
+        let kept = (composition.frozenWordKeyRanges.map { (keys: $0, word: englishWord(String(keys[$0])) ?? String(keys[$0])) }
+            + composition.correctedEnglishWords).filter { word in !names.contains { $0.overlaps(word.keys) } }
+        let words = (kept.map { Composition.EnglishRange(keys: $0.keys, word: $0.word) }
             + Set(names).map { Composition.EnglishRange(keys: $0, word: String(keys[$0])) }).sorted { $0.keys.lowerBound < $1.keys.lowerBound }
         guard var joined = composition.rebuilding(from: .init(rawCount: 0, kanaCount: 0), words: words) else { return false }
         for dot in dots { joined.joinSymbol(at: dot, as: ".") }
@@ -396,6 +405,10 @@ final class EnglishWordCorrector {
             if ending != .readable || reading.map({ converter.plausibility(of: $0) < DefaultSettings.commonJapaneseWordPlausibility }) ?? true { return symbol.before }
         }
         guard ending != .readable else { return nil }
+        // ローマ字として読めない英字を含む名前(「config」→ こんふぃg)は，日本語が前に付いていなさそうな短いものだけ，部分の全体を名前とみなす
+        if WordLanguageClassifier.reading(of: typed) == nil {
+            return ending == .code && typed.count <= DefaultSettings.maximumTypedFileStemLength ? symbol.before : nil
+        }
         // かなになった語は，最後の文節が名詞だけのときに名前とみなす．「です」「行った」で終わる文のあとの「.」は句点
         let boundaries = composition.boundaries.filter { symbol.before.contains($0.rawCount) || $0.rawCount == end }
         guard let first = boundaries.first, let last = boundaries.last, last.rawCount == end else { return nil }

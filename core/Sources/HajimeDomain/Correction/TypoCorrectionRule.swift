@@ -120,7 +120,19 @@ public struct TypoCorrectionRule: Sendable {
                 // 語の最初の文字はあまり打ち間違えない．最初の文字の違う語は，別の名前を打ったものとみなす(「rclone」を clone にしない)
                 && suggestion.first?.lowercased() == keys.first?.lowercased()
                 && EditDistance.damerauLevenshtein(keys.lowercased(), suggestion.lowercased()) <= distance
+                && Self.isLikelyMisspelling(Array(keys.lowercased()), of: Array(suggestion.lowercased()))
         }
+    }
+
+    /// 打ち間違いとして起こりやすい違いか．続きを足しただけの語(「guesstima」→ guesstimate)は，まだ打っている途中のものなので違う．
+    /// 字の取り違えは，隣のキーと母音どうしだけにする(「pydantic」の y を e に替えて pedantic にしない)．打ち忘れ・余分な 1 打・入れ替わりは字を問わない
+    private static func isLikelyMisspelling(_ keys: [Character], of word: [Character]) -> Bool {
+        guard !word.starts(with: keys) else { return false }
+        guard keys.count == word.count else { return true }
+        let different = keys.indices.filter { keys[$0] != word[$0] }
+        if different.count == 2, different[1] == different[0] + 1, keys[different[0]] == word[different[1]], keys[different[1]] == word[different[0]] { return true }
+        let vowels = KeyEditSearch.vowels
+        return different.allSatisfy { KeyAdjacency.areNeighbors(keys[$0], word[$0]) || (vowels.contains(keys[$0]) && vowels.contains(word[$0])) }
     }
 }
 

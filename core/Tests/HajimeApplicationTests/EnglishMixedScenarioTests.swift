@@ -137,11 +137,11 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "donationありがと")
     }
 
-    @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「schedu」→ schedue)，打ち終えた英単語(schedule)に替える")
+    @Test("R-02: 綴りの誤りとして直したのが長い英単語の途中だったら(「schedu」→ schesu)，打ち終えた英単語(schedule)に替える")
     func longerWordReplacesEarlierMisspelling() {
-        let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "schedue"], suggestions: ["schedu": ["schedue"]]))
+        let harness = Harness(lexicon: FakeLexicon(words: ["schedule", "schesu"], suggestions: ["schedu": ["schesu"]]))
         harness.type("schedu")
-        #expect(harness.marked.text == "schedue")
+        #expect(harness.marked.text == "schesu")
         harness.type("le")
         #expect(harness.marked.text == "schedule")
         harness.press(.enter)

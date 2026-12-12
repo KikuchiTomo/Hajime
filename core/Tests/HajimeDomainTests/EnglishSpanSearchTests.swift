@@ -54,11 +54,22 @@ struct EnglishSpanSearchTests {
         #expect(spans(keys).isEmpty)
     }
 
+    @Test("R-02: 綴りの誤りとして直した語は，英字のまま入れるほうがもっともらしければ，直すのをやめる(「usbtunaide」の sbtun → stun)")
+    func corrected() {
+        let search = EnglishSpanSearch(keys: "usbtunaide", known: [], corrected: [1..<6], isFinal: true, isTerm: { $0 == "usb" }, isWord: { _ in false },
+                                       plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 })
+        #expect(search.spans() == [.init(keys: 0..<3, kind: .term)])
+        let misspelling = EnglishSpanSearch(keys: "pthonwotukau", known: [], corrected: [0..<5], isFinal: true, isTerm: { _ in false }, isWord: { _ in false },
+                                            plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 })
+        #expect(misspelling.spans() == [.init(keys: 0..<5, kind: .corrected)])
+    }
+
     @Test("R-02: 大文字は英字として打ったものだが，まわりの日本語まで英字にしない(「AtoBwo」「Tshatu」)")
     func uppercaseAmongJapanese() {
         #expect(spans("AtoBwo").isEmpty)
         #expect(spans("Tshatu").isEmpty)
         #expect(spans("Aha").isEmpty)
+        #expect(spans("Asanhakuru").isEmpty)
         #expect(spans("iGPU") == ["iGPU"])
     }
 

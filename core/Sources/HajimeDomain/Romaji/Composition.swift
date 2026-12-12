@@ -22,6 +22,8 @@ public struct Composition: Sendable, Equatable {
     /// 打ったとおりの綴りで確定させた英単語(「demo」「git」)．英単語にしたあとも，打ったキーをローマ字として読んだ日本語の候補を
     /// 選べるようにするため(「demo」→ でも，「met」+「やく」→ めちゃく)．綴りを直した英単語(「pthon」→「python」)は入れない
     private var frozenWords: [FrozenWord] = []
+    /// 綴りを直して確定させた英単語(「pthon」→「python」)．打ったキーの数と語の文字数が違うことがある
+    private var correctedWords: [CorrectedWord] = []
     /// 綴りを直して確定させた英単語(「pthon」→「python」)のうち，キーを最も多く変えた数．無ければ nil．
     /// 日本語の打ち間違いの見直しは，これより多くキーを変える直しで英単語を消さない
     public private(set) var correctedWordKeyEdits: Int?
@@ -73,6 +75,18 @@ public struct Composition: Sendable, Equatable {
 
         func shifted(rawBy raw: Int, kanaBy kana: Int) -> FrozenWord {
             FrozenWord(kanaStart: kanaStart + kana, rawStart: rawStart + raw, word: word, romajiReading: romajiReading)
+        }
+    }
+
+    private struct CorrectedWord: Sendable, Equatable {
+        var kanaStart: Int
+        var keys: Range<Int>
+        var word: String
+
+        var kanaEnd: Int { kanaStart + word.count }
+
+        func shifted(rawBy raw: Int, kanaBy kana: Int) -> CorrectedWord {
+            CorrectedWord(kanaStart: kanaStart + kana, keys: keys.lowerBound + raw..<keys.upperBound + raw, word: word)
         }
     }
 
@@ -247,6 +261,7 @@ public struct Composition: Sendable, Equatable {
         frozenKanaEnd = min(frozenKanaEnd, kana.count)
         englishKanaEnd = min(englishKanaEnd, kana.count)
         frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
+        correctedWords = correctedWords.filter { $0.kanaEnd <= kana.count }
         symbols = symbols.filter { $0.end.kanaCount < kana.count }
         return boundaries.last
     }
@@ -299,10 +314,12 @@ public struct Composition: Sendable, Equatable {
             .map { Boundary(rawCount: $0.rawCount - raw, kanaCount: $0.kanaCount - kanaStart) }
         if part.boundaries.first != Boundary(rawCount: 0, kanaCount: 0) { part.boundaries.insert(Boundary(rawCount: 0, kanaCount: 0), at: 0) }
         // 確定させた英単語の終わりが region より後ろにあれば，region の中の英単語の終わりにする
-        let frozenEnd = frozenKanaEnd <= region.end.kanaCount ? frozenKanaEnd : part.frozenWords.map(\.kanaEnd).max() ?? 0
+        let frozenEnd = frozenKanaEnd <= region.end.kanaCount ? frozenKanaEnd
+            : (part.frozenWords.map(\.kanaEnd) + part.correctedWords.map(\.kanaEnd)).max() ?? 0
         part.frozenKanaEnd = max(0, frozenEnd - kanaStart)
         part.englishKanaEnd = max(0, min(part.englishKanaEnd, region.end.kanaCount) - kanaStart)
         part.frozenWords = part.frozenWords.filter { $0.kanaStart >= kanaStart }.map { $0.shifted(rawBy: -raw, kanaBy: -kanaStart) }
+        part.correctedWords = part.correctedWords.filter { $0.kanaStart >= kanaStart }.map { $0.shifted(rawBy: -raw, kanaBy: -kanaStart) }
         part.literals = part.literals.filter { $0.rawIndex >= raw }.map { Literal(rawIndex: $0.rawIndex - raw, text: $0.text, joined: $0.joined) }
         part.symbols = []
         return part
@@ -324,6 +341,9 @@ public struct Composition: Sendable, Equatable {
         frozenWords = frozenWords.filter { $0.kanaEnd <= kanaStart }
             + part.frozenWords.map { $0.shifted(rawBy: raw, kanaBy: kanaStart) }
             + frozenWords.filter { $0.kanaStart >= region.end.kanaCount }.map { $0.shifted(rawBy: 0, kanaBy: shift) }
+        correctedWords = correctedWords.filter { $0.kanaEnd <= kanaStart }
+            + part.correctedWords.map { $0.shifted(rawBy: raw, kanaBy: kanaStart) }
+            + correctedWords.filter { $0.kanaStart >= region.end.kanaCount }.map { $0.shifted(rawBy: 0, kanaBy: shift) }
         frozenKanaEnd = frozenKanaEnd >= region.end.kanaCount ? frozenKanaEnd + shift : max(frozenKanaEnd, part.frozenKanaEnd > 0 ? part.frozenKanaEnd + kanaStart : 0)
         englishKanaEnd = englishKanaEnd >= region.end.kanaCount ? englishKanaEnd + shift : max(englishKanaEnd, part.englishKanaEnd > 0 ? part.englishKanaEnd + kanaStart : 0)
         symbols = symbols.map { $0.start.rawCount >= region.end.rawCount ? Region(start: moved($0.start), end: moved($0.end)) : $0 }
@@ -546,6 +566,7 @@ public struct Composition: Sendable, Equatable {
         resolvedByLastKey = nil
         frozenKanaEnd = kana.count
         frozenWords = frozenWords.filter { $0.kanaEnd <= kanaStart }
+        correctedWords = correctedWords.filter { $0.kanaEnd <= kanaStart }
         let typedLiterals = literals
         literals = literals.filter { $0.rawIndex < rawStart + keys.count }
         symbols = symbols.filter { $0.end.rawCount <= rawStart }
@@ -559,6 +580,7 @@ public struct Composition: Sendable, Equatable {
         } else {
             let edits = EditDistance.damerauLevenshtein(keys.lowercased(), word.lowercased())
             correctedWordKeyEdits = max(correctedWordKeyEdits ?? 0, edits)
+            correctedWords.append(CorrectedWord(kanaStart: kanaStart, keys: rawStart..<(rawStart + keys.count), word: word))
         }
         recordBoundary()
         replay(after, from: rawStart + keys.count, literals: typedLiterals)
@@ -576,6 +598,9 @@ public struct Composition: Sendable, Equatable {
     public var frozenWordKeyRanges: [Range<Int>] {
         frozenWords.map { $0.rawStart..<($0.rawStart + $0.word.count) }
     }
+
+    /// 綴りを直して確定させた英単語の，打ったキーの範囲と直した語
+    public var correctedEnglishWords: [(keys: Range<Int>, word: String)] { correctedWords.map { ($0.keys, $0.word) } }
 
     /// 打ったキーのうち rawStart より後ろ．打ち間違いの見直し(ReadingCorrector)が，標準の綴りのキーとして読み直すのに使う．
     /// 表だけで決める表では，打ったキーを標準の綴りとして読み直せない(綴りが標準と違ってよい)ので nil．このときは見直さない
@@ -597,6 +622,7 @@ public struct Composition: Sendable, Equatable {
         copy.frozenKanaEnd = min(frozenKanaEnd, boundary.kanaCount)
         copy.englishKanaEnd = min(englishKanaEnd, boundary.kanaCount)
         copy.frozenWords = frozenWords.filter { $0.kanaEnd <= boundary.kanaCount }
+        copy.correctedWords = correctedWords.filter { $0.kanaEnd <= boundary.kanaCount }
         copy.literals = literals.filter { $0.rawIndex < boundary.rawCount }
         copy.symbols = symbols.filter { $0.end.rawCount <= boundary.rawCount }
         return copy
@@ -637,6 +663,7 @@ public struct Composition: Sendable, Equatable {
     /// 打ったキーと読みが対応しなくなったので，打ったキーの記録を捨てる
     private mutating func dropRawKeys() {
         rawKeys = nil
+        correctedWords = []
         literals = []
         symbols = []
     }
@@ -710,6 +737,7 @@ public struct Composition: Sendable, Equatable {
             frozenKanaEnd = 0
             englishKanaEnd = 0
             correctedWordKeyEdits = nil
+            correctedWords = []
             frozenWords = []
         }
     }
@@ -742,6 +770,7 @@ public struct Composition: Sendable, Equatable {
         } else {
             frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
         }
+        correctedWords = correctedWords.filter { $0.kanaEnd <= kana.count }
         frozenKanaEnd = min(frozenKanaEnd, kana.count)
         englishKanaEnd = min(englishKanaEnd, kana.count)
         if pending.isEmpty { recordBoundary() }
