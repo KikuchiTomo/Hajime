@@ -3604,8 +3604,7 @@ public final class InputSession {
             inlineEdit = edit
             return KeyResult(handled: true, actions: render(context: context))
         case .character(let character) where typesText:
-            if settings.current.inputStyle == .kana,
-                let kana = event.keyLabel.flatMap({ KanaLayout.text(forKey: $0, shift: event.modifiers.contains(.shift), settings: settings.current) }) {
+            if settings.current.inputStyle == .kana, let kana = KanaLayout.text(for: event, settings: settings.current) {
                 edit.typed.insertKana(kana)
             } else {
                 edit.typed.insertRomaji(character)
