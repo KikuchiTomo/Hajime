@@ -707,7 +707,7 @@ struct EngineServiceTests {
     }
     @Test("Windows の設定の画面がカスタムテーマの色を書き換えた customThemes を書くと，そのテーマの色が変わり候補のウィンドウに運ぶ")
     func customThemeColorFromSettingsApp() throws {
-        let id = greeted()
+        let id = greeted(isSettingsApp: true)
         // Windows の設定の画面(themes::edited)は，テーマの配列をまるごと書く
         func themes(text: String) -> String {
             ##"{"customThemes":[{"id":"sunset","name":"夕焼け","base":"automatic","surface":"#2B1B17","text":"\##(text)","textMuted":"#C9A68F","##
