@@ -396,6 +396,15 @@ struct EnglishAutoScenarioTests {
         #expect(first([UserDictionaryEntry(reading: "べつのよみ", word: "Hogeflare")]) == "ホゲフレアで")
     }
 
+    @Test("英字で登録した語だけを打っても，同じ読みのカタカナより英字を先に出す")
+    func keepsRegisteredLatinWordAlone() {
+        let base = FakeConverter(["ほげふれあ": [("Hogeflare", nil), ("ホゲフレア", nil)]])
+        var settings = DefaultSettings.settings
+        settings.userDictionary = [UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare")]
+        let converter = SupplementedConverter(base, settings: FakeSettings(settings), calendar: FakeCalendar())
+        #expect(converter.candidates(for: "ほげふれあ").first?.text == "Hogeflare")
+    }
+
     @Test("かなで打った外来語は，英語のつづりよりカタカナを先に出す(設定)")
     func prefersKatakana() {
         let base = FakeConverter([
