@@ -303,12 +303,13 @@ final class TypingLatencyProbe {
             probe.tracesDisplay = tracesDisplay
             var handle: [Double] = []
             var latency: [Double] = []
-            // 空いたメモリーを返した文と返さない文を交互にし，次の文の初めの数打の時間を比べる
-            var returnTimes: [Double] = []
+            // 文をいくつか打つごとに，打ち始めと同時に空いたメモリーを返し，その文の初めの数打の時間をほかの文と比べる
+            let returnInterval = 20
             var firstKeys: [Bool: [Double]] = [:]
             for (lineIndex, line) in lines.enumerated() {
-                let isReturned = returnsMemory && !lineIndex.isMultiple(of: 2)
-                if isReturned { returnTimes.append(milliseconds(ContinuousClock().measure { FreedMemory.returnToSystem() })) }
+                let isReturned = returnsMemory && lineIndex % returnInterval == returnInterval - 1
+                // 打ち始めと重なったとき(いちばん待たせうる場合)を測る．アプリと同じく，メインスレッドの外で返す
+                if isReturned { DispatchQueue.global(qos: .utility).async { FreedMemory.returnToSystem() } }
                 // 「|」は打鍵の止まり(止まったあとの処理が動くあいだ待ってから，次のキーを打つ)
                 // 「⎋」は Esc，「⌫」は Backspace(止まったあとに打ち足す・取り消す・消す流れを，アプリと同じ段取りで確かめるため)
                 let keys: [KeyEvent.Key?] = line.map { character -> KeyEvent.Key? in
@@ -324,7 +325,7 @@ final class TypingLatencyProbe {
                 let results: [Sample] = waitFor { await deliver(keys, every: interval, pause: pause, to: probe) }
                 handle += results.map(\.handle)
                 latency += results.map(\.latency)
-                if returnsMemory { firstKeys[isReturned, default: []] += results.prefix(3).map(\.latency) }
+                if returnsMemory { firstKeys[isReturned, default: []] += results.prefix(10).map(\.latency) }
                 if trace {
                     for (index, result) in results.enumerated() where result.latency > traceThreshold {
                         print(String(format: "  間隔 %.0f ms  キー %d  処理 %.1f ms  遅れ %.1f ms", interval, index + 1, result.handle, result.latency))
@@ -347,8 +348,7 @@ final class TypingLatencyProbe {
                   + String(format: "  16ms 超 %d  50ms 超 %d  100ms 超 %d", latency.filter { $0 > 16 }.count, latency.filter { $0 > 50 }.count,
                            latency.filter { $0 > 100 }.count))
             if returnsMemory {
-                print("  メモリーを返す時間 " + summary(returnTimes) + " (\(returnTimes.count) 回)")
-                print("  初めの 3 打: 返したあと " + summary(firstKeys[true] ?? []) + "  返さないとき " + summary(firstKeys[false] ?? []))
+                print("  初めの 10 打: 返しながら " + summary(firstKeys[true] ?? []) + "  返さないとき " + summary(firstKeys[false] ?? []))
             }
             if defers { print("  変換が表示に出るまで " + summary(probe.conversionLags) + " (\(probe.conversionLags.count) 回)") }
             for (kind, values) in probe.steps.sorted(by: { $0.key < $1.key }) {
