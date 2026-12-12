@@ -328,13 +328,6 @@ public enum DefaultSettings {
     /// 読み替えた読みを Space の候補(文節の 2 番目)に入れる境目．候補の一覧は利用者が開くものなので，「もしかして」より低くする．
     /// 打ったとおりが正しい行(てんい → てんに は 1.3)に余計な候補を入れない値にした
     public static let nasalRereadingCandidateGain = 1.5
-    /// 1 つだけの n を「ん」に読み替えた読み(konya → こんや)を「もしかして」と示す境目と，Space の候補に入れる境目．
-    /// 「ん」のつもりの語は差が 5 以上(こにゃ → こんや 5.1，げにん → げんいん 5.8，しにょう → しんよう 12)，
-    /// な行の語は 1.5 より下(きにゅう → きんゆう 1.5，きねん → きんえん -1.6)だったので，あいだに置いた
-    public static let singleNasalSuggestionGain = 4.5
-    public static let singleNasalCandidateGain = 3.0
-    /// 1 つだけの n と母音(な行)を「ん」に読み替えて試す入力の長さ(キーの数)の上限
-    public static let maximumSingleNasalKeys = 12
     /// 1 つの入力で読み替えを試すところの数の上限(末尾から)．組み合わせをすべて変換するので抑える
     public static let maximumNasalRereadingPositions = 3
     /// 求めた読み替えを覚えておく数の上限(キーの並びの数)

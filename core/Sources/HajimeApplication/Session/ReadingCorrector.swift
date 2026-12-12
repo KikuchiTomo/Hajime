@@ -227,7 +227,7 @@ final class ReadingCorrector {
     /// 読み替えた読みの変換のもっともらしさが，訂正の読みより高いときだけ．「もしかして」を出さない設定では訂正のままにする
     private func prefersNasalRereading(over decision: ReadingCorrectionRule.Decision?, in region: Region) -> Bool {
         guard let correction = decision?.correction, settings.current.showsSuggestions, let reread = nasalRereading(keys: region.keys),
-            reread.isWorthSuggesting, correction.keys != reread.keys else { return false }
+            reread.gain >= DefaultSettings.nasalRereadingSuggestionGain, correction.keys != reread.keys else { return false }
         return converter.plausibility(of: reread.reading) > converter.plausibility(of: KanaWidth.hiragana(from: correction.reading))
     }
 
@@ -235,7 +235,7 @@ final class ReadingCorrector {
     private func suggestNasalRereading(for typed: Composition, final: Bool, makeComposition: () -> Composition) {
         guard settings.current.showsSuggestions,
             let target = nasalTarget(for: typed, final: final, ignoresDismissal: false),
-            target.reread.isWorthSuggesting else { return }
+            target.reread.gain >= DefaultSettings.nasalRereadingSuggestionGain else { return }
         suggestion = compose(target.reread.keys, onto: { target.prefix ?? makeComposition() })
     }
 
