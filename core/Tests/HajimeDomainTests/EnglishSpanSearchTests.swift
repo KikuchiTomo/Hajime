@@ -27,10 +27,19 @@ struct EnglishSpanSearchTests {
         #expect(spans("usbmemoriwosasu", inSentences: false) == ["usb"])
         #expect(spans("pgmtopgmwotukau", inSentences: false).isEmpty)
         #expect(spans("kyouhadeepseekwotukau", inSentences: false).isEmpty)
+        // 名前のあとに日本語が続くときは，後ろの日本語まで英字にしない
+        #expect(spans("xbpsdetukuru", inSentences: false).isEmpty)
         // 文の途中の短い略語と，読めない英字が 1 か所だけの並びは，日本語の打ち間違いのことが多い
         #expect(spans("kyouhaosx", inSentences: false).isEmpty)
         #expect(spans("ariggatou", inSentences: false).isEmpty)
         #expect(spans("simatrta", inSentences: false).isEmpty)
+    }
+
+    @Test("R-02: 書き方を替えて入れた語(wifi → Wi-Fi)は，読めない英字が無くても残す", arguments: [true, false])
+    func keepsRespelledWord(inSentences: Bool) {
+        let search = EnglishSpanSearch(keys: "wifigaosoi", known: [], corrected: [0..<4], isFinal: true, searchesSentences: inSentences,
+                                       isTerm: { $0 == "wifi" }, isWord: { _ in false }, plausibility: { -3 * Double($0.count) - 12 })
+        #expect(search.spans() == [.init(keys: 0..<4, kind: .corrected)])
     }
 
     @Test("R-02: 隣のキーと入れ替わって読めない英字が 2 つ残っても，1 か所の打ち間違いと比べる(「しまtrた」)")

@@ -147,7 +147,9 @@ public struct EnglishSpanSearch {
         }
         // もっともらしさがまだ分からない読みがあるときは，比べられないので選び直さない
         guard !memo.lacksPlausibility else { return unchanged }
-        return found
+        // 読めない英字などの手がかりが無い語(「wifi」を Wi-Fi にしたもの)は，選び直す理由が無いので残す
+        found += corrected.filter { range in !(evidence.map(\.range) + found.map(\.keys)).contains { $0.overlaps(range) } }.map { Span(keys: $0, kind: .corrected) }
+        return found.sorted { $0.keys.lowerBound < $1.keys.lowerBound }
     }
 
     /// 今の英単語のまま
@@ -201,8 +203,7 @@ public struct EnglishSpanSearch {
                 if known.contains(where: { $0.contains(end) && $0.lowerBound < end }) { continue }
                 let range = first.key..<end
                 if range == target || isLetterWithJapanese(range) { continue }
-                guard let kind = kind(of: range), searchesSentences || isApartFromSentence(range, kind: kind),
-                      let spanCost = cost(of: range, kind: kind) else { continue }
+                guard let kind = kind(of: range), let spanCost = cost(of: range, kind: kind) else { continue }
                 // 辞書に無い 2 文字の並びは，助詞などが続くときだけ(「eqが」)．短い並びは日本語の打ち間違いと見分けにくい
                 if kind == .unlisted, range.count == 2, !(first.key > 0 && keys[first.key - 1].isNumber), !startsWithParticle(at: end) { continue }
                 // 打鍵が止まっただけのときは，読めない英字が 1 つだけの辞書に無い並びを決めない
@@ -212,6 +213,11 @@ public struct EnglishSpanSearch {
             }
         }
         guard let best else { return isKnown ? Span(keys: target, kind: .word) : nil }
+        // 文の中の範囲がいちばんよいときは，選ばずに今のままにする．長い範囲に替えると，後ろの日本語まで英字にしてしまう(「speedrunwomiru」)
+        guard searchesSentences || isApartFromSentence(best.span) else {
+            if isKnown { return Span(keys: target, kind: .word) }
+            return corrected.first { $0.overlaps(target) && $0.lowerBound >= start }.map { Span(keys: $0, kind: .corrected) }
+        }
         // 読めない英字が 1 か所に固まっているなら，日本語の打ち間違いとも比べる．隣のキーとの入れ替わりでは 2 つ残る(「しまtrた」)
         let nearby = evidence.filter { $0.lowerBound >= left && $0.upperBound <= right }
         if !isKnown, best.span.kind == .unlisted || best.span.kind == .word, nasalHeadCount(in: best.span.keys) == 0,
@@ -226,9 +232,10 @@ public struct EnglishSpanSearch {
         return best.span
     }
 
-    /// 日本語の文の打ち間違いと重なりにくい範囲か．部分の全体か，部分の先頭の略語(「usbmemori」の usb)
-    private func isApartFromSentence(_ range: Range<Int>, kind: Kind) -> Bool {
-        range == 0..<keys.count || (kind == .term && range.lowerBound == 0 && range.count >= DefaultSettings.minimumLeadingTermLength)
+    /// 日本語の文の打ち間違いと重なりにくい範囲か．部分の全体か，部分の先頭の略語(「usbmemori」の usb)．綴りの誤りを直したままにするものも含む
+    private func isApartFromSentence(_ span: Span) -> Bool {
+        span.kind == .corrected || span.keys == 0..<keys.count
+            || (span.kind == .term && span.keys.lowerBound == 0 && span.keys.count >= DefaultSettings.minimumLeadingTermLength)
     }
 
     /// 大文字 1 つのあとが，子音で始まる日本語として読めるか(「Aha」の A + は，「Asan」の A + さん)．
