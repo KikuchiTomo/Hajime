@@ -815,6 +815,13 @@ public final class EngineService {
             if remaining == 0 {
                 actions += didProcessKey(current.input.resolveThumbShift(), session: session, current: current, context: context)
             }
+        } else if current.input.awaitsShownScoring {
+            // 見えている文節の並べ替えは，ほかの文節の候補を足すより先に済ませる．推論は裏で動かし，終わったかを見るだけにする
+            if current.input.prepareWarming() { _ = current.input.continueFusion() }
+            if sessions[session]?.conversionArrived == true {
+                sessions[session]?.conversionArrived = false
+                actions += current.input.conversionDidArrive(context: context)
+            }
         } else if let step = sessions[session]?.followUps.first {
             // 画面を出したあとで求めて足す処理を，1 回の wake に 1 つずつ動かす(macOS の HajimeInputController と同じ)
             sessions[session]?.followUps.removeFirst()
@@ -1068,6 +1075,7 @@ public final class EngineService {
     }
 
     private func otherTypingWakeAfter(_ current: Session) -> UInt32? {
+        if current.input.awaitsShownScoring { return Self.deferredConversionPollMilliseconds }
         if !current.followUps.isEmpty { return Self.followUpPollMilliseconds }
         // 裏で求めている変換を待っているあいだは，届いたらすぐ出せるよう短い間隔で来てもらう
         if current.conversionArrived || current.input.awaitsConversion { return Self.deferredConversionPollMilliseconds }
