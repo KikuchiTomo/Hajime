@@ -161,6 +161,7 @@ mod tests {
             keyboard_layout: None,
             direct_after_keys: None,
             wants_key_releases: None,
+            candidates: None,
             consumes_only_letters: None,
         }
     }

@@ -15,6 +15,7 @@ mod preserved;
 mod registration;
 mod text_service;
 mod timer;
+mod ui_element;
 mod user_profile;
 
 pub use user_profile::add_to_user_input_methods;

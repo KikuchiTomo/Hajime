@@ -273,6 +273,10 @@
         {
           "name": "isPrivate",
           "type": "bool?"
+        },
+        {
+          "name": "appDrawsCandidates",
+          "type": "bool?"
         }
       ]
     },
@@ -313,8 +317,26 @@
           "type": "bool?"
         },
         {
+          "name": "candidates",
+          "type": "AppCandidates?"
+        },
+        {
           "name": "consumesOnlyLetters",
           "type": "bool?"
+        }
+      ]
+    },
+    {
+      "name": "AppCandidates",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "texts",
+          "type": "[string]"
+        },
+        {
+          "name": "selected",
+          "type": "u32?"
         }
       ]
     },

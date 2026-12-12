@@ -248,6 +248,9 @@ pub struct FieldContext {
     #[serde(rename = "isPrivate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_private: Option<bool>,
+    #[serde(rename = "appDrawsCandidates")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_draws_candidates: Option<bool>,
 }
 
 impl fmt::Debug for FieldContext {
@@ -262,6 +265,7 @@ impl fmt::Debug for FieldContext {
             .field("canRequestWordRegistration", &self.can_request_word_registration)
             .field("target", &self.target)
             .field("isPrivate", &self.is_private)
+            .field("appDrawsCandidates", &self.app_draws_candidates)
             .finish()
     }
 }
@@ -288,6 +292,8 @@ pub struct SessionState {
     #[serde(rename = "wantsKeyReleases")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wants_key_releases: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidates: Option<AppCandidates>,
     #[serde(rename = "consumesOnlyLetters")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub consumes_only_letters: Option<bool>,
@@ -304,7 +310,24 @@ impl fmt::Debug for SessionState {
             .field("keyboardLayout", &REDACTED)
             .field("directAfterKeys", &self.direct_after_keys)
             .field("wantsKeyReleases", &self.wants_key_releases)
+            .field("candidates", &self.candidates)
             .field("consumesOnlyLetters", &self.consumes_only_letters)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct AppCandidates {
+    pub texts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<u32>,
+}
+
+impl fmt::Debug for AppCandidates {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppCandidates")
+            .field("texts", &REDACTED)
+            .field("selected", &self.selected)
             .finish()
     }
 }

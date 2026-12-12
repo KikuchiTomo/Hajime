@@ -62,6 +62,7 @@ pub const WORD_CLASS_GROUPS: &[ChoiceGroup] = &[
 pub const ROMAJI_TABLES: &[Choice] = &[
     ("standard", "標準"),
     ("azik", "AZIK"),
+    ("tsuki", "月配列 2-263 式"),
     ("custom", "カスタム"),
 ];
 

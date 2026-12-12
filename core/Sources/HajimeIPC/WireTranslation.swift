@@ -74,6 +74,41 @@ extension WireTargetEntry {
     }
 }
 
+extension WireTargetInfo {
+    /// アプリが候補を自分で描くと宣言してスレッドを有効にしたか(TF_TMF_UIELEMENTENABLEDONLY)
+    public var drawsCandidates: Bool { (activeFlags ?? 0) & Self.uiElementEnabledOnly != 0 }
+    private static let uiElementEnabledOnly: UInt32 = 4
+}
+
+extension WireUiCommand {
+    /// パレットのウィンドウへの指示か
+    var isForPalette: Bool {
+        switch self {
+        case .showPalette, .hidePalette: true
+        default: false
+        }
+    }
+
+    /// 候補のウィンドウへの指示から，アプリに描いてもらう候補の文字を作る．候補に関わらない指示では変えない．
+    /// 分岐図は，選んでいる文節の候補(語の候補のあとに，カタカナなどの種類)にする(Linux の Fcitx 5 の候補の一覧と同じ)
+    func updateAppCandidates(_ candidates: inout WireAppCandidates?) {
+        switch self {
+        case .showCandidates(let list, _):
+            candidates = WireAppCandidates(texts: list.entries.map(\.text), selected: list.selectedEntry)
+        case .showBranchMap(let map, _):
+            candidates = map.columns.first(where: \.isFocused).map { column in
+                WireAppCandidates(texts: column.alternatives + column.variants,
+                                  selected: column.selectedVariant.map { UInt32(column.alternatives.count) + $0 } ?? column.selectedAlternative)
+            }
+        case .hide:
+            candidates = nil
+        default:
+            break
+        }
+        if candidates?.texts.isEmpty == true { candidates = nil }
+    }
+}
+
 extension WireCustomTheme {
     /// 保存したカスタムテーマを候補ウィンドウに渡す形にする．元のテーマは名前(ThemePreference の値)で渡す
     public init(_ theme: CustomTheme) {
@@ -164,11 +199,12 @@ extension WireSessionState {
     /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
     /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
     /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか．
+    /// candidates は，候補を自分で描くアプリに渡す候補の文字．
     /// offers は，今の設定で使えるコマンドか．使えないコマンドのキー(パレットをオフにしているときの Ctrl+Alt+E など)は表に入れない
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
                 spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
-                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false,
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false, candidates: WireAppCandidates? = nil,
                 offers: (KeymapCommand) -> Bool = { _ in true }) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
@@ -201,6 +237,7 @@ extension WireSessionState {
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
                   directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
                   wantsKeyReleases: wantsKeyReleases ? true : nil,
+                  candidates: candidates,
                   consumesOnlyLetters: consumesOnlyLetters ? true : nil)
     }
 
