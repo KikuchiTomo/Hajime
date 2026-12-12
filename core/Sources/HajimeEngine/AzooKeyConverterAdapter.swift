@@ -480,7 +480,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         return gate.use { _ in LearnedMemoryFile(directory: memoryDirectory).entries() }
     }
 
-    /// 選んだ語句を学習から消す．同じ表記の語句は，読みが違うものもまとめて消える(変換器が表記で探すため)
+    /// 選んだ語句を学習から消す．表記と読みが同じ語句だけが消える(品詞の違うものはまとめて消える)
     public func forget(_ phrases: [LearnedEntry]) {
         guard !phrases.isEmpty else { return }
         let data = phrases.map {
