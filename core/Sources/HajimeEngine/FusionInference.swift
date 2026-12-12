@@ -12,6 +12,8 @@ final class FusionInference: @unchecked Sendable {
             /// メインのモデル・別のモデルの採点
             case scoringMain([String])
             case scoringOther([String])
+            /// 分岐図の文節の候補の採点(合議の番号は使わない．問いを文字にしたもの)
+            case scoringSegment(String)
         }
 
         /// 合議の番号(読みや左の文脈が替わると別の番号になる)

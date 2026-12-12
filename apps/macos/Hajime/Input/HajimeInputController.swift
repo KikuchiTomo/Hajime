@@ -407,6 +407,14 @@ final class HajimeInputController: IMKInputController {
             guard !Task.isCancelled else { return }
             InputSignposts.signposter.withIntervalSignpost("warmingStep") { step() }
         }
+        // 分岐図の候補の並べ替えに使う点数も，推論を待たずに求めておく
+        while !Task.isCancelled {
+            switch InputSignposts.signposter.withIntervalSignpost("scoring", { session.continueScoring() }) {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished: return
+            }
+        }
     }
 
     @MainActor

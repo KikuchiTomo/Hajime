@@ -1168,9 +1168,39 @@ public final class InputSession {
         return progress
     }
 
+    /// 前もって採点している分岐図(continueScoring)．next 番目の文節から先をまだ採点していない
+    private var scoringLattice: (lattice: SegmentLattice, reading: String, ranked: SegmentLattice.Segment?, order: [Int], next: Int)?
+
+    /// Space で出す分岐図の，文節ごとの候補の並べ替えに使う点数を，推論を待たずに 1 歩ずつ求めておく．
+    /// 採点が遅い環境では，分岐図を出したあとは並べ替えない(LatticeBuilder.scored)ので，ここで求めておかないと並べ替えた順にならない．
+    /// 先読み(latticeWarmingSteps)のあとに，finished になるまで呼ぶ．次のキーが来たら呼ばない
+    public func continueScoring() -> FusionProgress {
+        guard phase == .composing, !composition.isEmpty, rerankingScorer != nil,
+              settings.current.candidatePresentation.segmentsReading else { return .finished }
+        let reading = composition.conversionReading
+        let builder = latticeBuilder
+        guard var work = scoringLattice, work.reading == reading else {
+            // Space で初めに注目する文節から採点する
+            let lattice = initialLattice(builder)
+            let order = lattice.segments.indices.sorted { abs($0 - lattice.focusedIndex) < abs($1 - lattice.focusedIndex) }
+            scoringLattice = (lattice, reading, nil, order, 0)
+            return .advanced
+        }
+        guard work.order.indices.contains(work.next) else { return .finished }
+        let index = work.order[work.next]
+        let context = LatticeBuilder.context(in: work.lattice, at: index)
+        let ranked = work.ranked ?? builder.rankedByContext(work.lattice.segments[index], reading: reading, context: context, scoring: .later)
+        let isPrepared = builder.prepareScoring(ranked, reading: reading, context: context)
+        work.ranked = isPrepared ? nil : ranked
+        if isPrepared { work.next += 1 }
+        scoringLattice = work
+        return isPrepared ? .advanced : .waiting
+    }
+
     /// 求め終えると第 1 候補が替わることがある．打鍵が止まったときの表示を出しているなら，替わった文で出し直してもらう
     /// (見えている文と，Space の第 1 候補・Enter で確定する文を同じにする)
     private func fusionDidFinish(_ fusing: any CandidateFusing) {
+        scoringLattice = nil
         if fusing.hasFusion(for: composition.conversionReading), isSettled || awaitsFusionForList { conversionArrivalHandler?() }
     }
 
@@ -2721,6 +2751,7 @@ public final class InputSession {
 
     private func reset() -> [ClientAction] {
         conversionHistory.clear()
+        scoringLattice = nil
         expandedCandidates = false
         typedShortcode = nil
         typedAddress = nil

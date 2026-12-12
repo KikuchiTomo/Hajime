@@ -159,6 +159,13 @@ final class TypingLatencyProbe {
             guard !Task.isCancelled else { return }
             measure("先読み") { step() }
         }
+        while !Task.isCancelled {
+            switch measure("採点の先読み", { session.continueScoring() }) {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished: return
+            }
+        }
     }
 
     private func scheduleSettle(context: InputContext) {

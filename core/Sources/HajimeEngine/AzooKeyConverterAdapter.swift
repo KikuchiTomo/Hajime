@@ -1249,20 +1249,50 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         guard engine.usesZenzai, !texts.isEmpty, !reading.isEmpty else { return texts.map { _ in nil } }
         let key = Self.scoreKey(texts, reading: reading, before: before, after: after)
         if let cached = scoreCache[key] { return cached }
-        let left = (leftContext ?? "") + before
-        let options = engine.options(leftContext: left.isEmpty ? nil : left, rightContext: after.isEmpty ? nil : after)
         let started = ContinuousClock.now
-        let result = engine.withSession(scoringSessionID) { converter in
-            converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options,
-                                                  maximumTreeTokens: engine.candidateTreeTokenLimit,
-                                                  maximumCandidates: DefaultSettings.candidateTreeCandidateLimit)
-        }
-        if result != nil {
-            engine.recordScoringCallCost(ContinuousClock.now - started)
-        }
-        let scores = result.map { $0.scores.map { $0.map(Double.init) } } ?? texts.map { _ in nil }
+        let scores = segmentScoring(texts, reading: reading, before: before, after: after)()
+        engine.recordScoringCallCost(ContinuousClock.now - started)
         scoreCache[key] = scores
         return scores
+    }
+
+    /// 検証木での採点．メインスレッドでも裏のスレッドでも動かせる
+    private func segmentScoring(_ texts: [String], reading: String, before: String, after: String) -> @Sendable () -> [Double?] {
+        let left = (leftContext ?? "") + before
+        let options = engine.options(leftContext: left.isEmpty ? nil : left, rightContext: after.isEmpty ? nil : after)
+        let gate = engine.converterGate
+        let session = scoringSessionID
+        let limit = engine.candidateTreeTokenLimit
+        return {
+            let result = gate.use { converter in
+                try? converter.withSession(session) {
+                    converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options, maximumTreeTokens: limit,
+                                                          maximumCandidates: DefaultSettings.candidateTreeCandidateLimit)
+                }
+            }
+            return result.map { $0.scores.map { $0.map(Double.init) } } ?? texts.map { _ in nil }
+        }
+    }
+
+    /// 裏で動いている文節の候補の採点
+    private var segmentInference: FusionInference?
+
+    func prepareScores(of texts: [String], reading: String, before: String, after: String) -> Bool {
+        let key = Self.scoreKey(texts, reading: reading, before: before, after: after)
+        guard engine.usesZenzai, !texts.isEmpty, !reading.isEmpty, scoreCache[key] == nil else { return true }
+        // 左の文脈が替わっていれば別の問いにする
+        let question = FusionInference.Key(job: 0, kind: .scoringSegment((leftContext ?? "") + "\u{0}" + key))
+        if let running = segmentInference, running.key == question {
+            guard case .scores(let scores)? = running.output else { return false }
+            segmentInference = nil
+            scoreCache[key] = scores
+            return true
+        }
+        let inference = FusionInference(key: question)
+        segmentInference = inference
+        let work = segmentScoring(texts, reading: reading, before: before, after: after)
+        engine.fusionQueue.async { inference.finish(.scores(work())) }
+        return false
     }
 
     func cachedScores(of texts: [String], reading: String, before: String, after: String) -> [Double?]? {

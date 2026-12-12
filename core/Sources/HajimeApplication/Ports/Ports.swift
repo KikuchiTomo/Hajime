@@ -134,10 +134,19 @@ public protocol CandidateScoring: AnyObject {
     ///   - before: 同じ入力の中で読みの前にある文字(文節を採点するときの前の文節)．KanaKanjiConverting.setLeftContext で渡した文脈のあとに続ける
     ///   - after: 同じ入力の中で読みの後ろにある文字(後ろの文節)
     func scores(of texts: [String], reading: String, before: String, after: String) -> [Double?]
+    /// scores と同じ点数を，待たずに裏で求めておく．求め終えていれば(求められないときも) true．同じ問いで true になるまで呼び直す
+    func prepareScores(of texts: [String], reading: String, before: String, after: String) -> Bool
     /// 前に scores で求めた点数(同じ問いのとき)．求めていなければ nil．推論はしない
     func cachedScores(of texts: [String], reading: String, before: String, after: String) -> [Double?]?
     /// 採点が遅い環境(GPU の無い Windows など)か．遅ければ，打鍵の合間に前もって求めた点数だけを使い，Space では採点を待たない
     var prefersPrecomputedScores: Bool { get }
+}
+
+extension CandidateScoring {
+    public func prepareScores(of texts: [String], reading: String, before: String, after: String) -> Bool {
+        _ = scores(of: texts, reading: reading, before: before, after: after)
+        return true
+    }
 }
 
 /// 別のモデルの変換を合わせる(合議．ADR 0016 の案 2)．読み全体の変換を別のモデルでも求め，読みにそろえてから，
@@ -169,7 +178,7 @@ public protocol CandidateFusing: AnyObject {
     var prefersPrecomputedFusion: Bool { get }
 }
 
-/// 打鍵の合間に進める合議の 1 歩の結果(continueFusion)
+/// 打鍵の合間に，推論を待たずに進める 1 歩の結果(InputSession.continueFusion と continueScoring)
 public enum FusionProgress: Sendable, Equatable {
     /// 裏で推論している．少し待って呼び直す
     case waiting

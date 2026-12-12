@@ -168,7 +168,11 @@ struct CandidateRerankingScenarioTests {
         warmed.type("ame")
         warmed.settle()
         warmed.session.latticeWarmingSteps.forEach { $0() }
+        while warmed.session.continueScoring() != .finished {}
+        let prepared = scorer.requests.count
         warmed.press(.space)
+        // 分岐図を出したあとは，新しく採点しない
+        #expect(scorer.requests.count == prepared)
         #expect(warmed.focusedAlternatives == ["雨", "天", "亜目", "飴"])
     }
 }

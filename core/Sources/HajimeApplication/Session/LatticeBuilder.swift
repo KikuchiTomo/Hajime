@@ -122,6 +122,15 @@ struct LatticeBuilder {
         return result
     }
 
+    /// あとに回した並べ替えに使う点数を，待たずに裏で求めておく．求め終えていれば true(InputSession.continueScoring)
+    func prepareScoring(_ segment: SegmentLattice.Segment, reading: String, context: SegmentContext) -> Bool {
+        guard segment.awaitsScoring, let scorer else { return true }
+        let texts = CandidateReranking.textsToScore(segment.candidates, adding: [], readingCount: segment.readingLength)
+        guard !texts.isEmpty else { return true }
+        return scorer.prepareScores(of: texts, reading: String(reading.dropFirst(segment.readingStart).prefix(segment.readingLength)),
+                                    before: context.before, after: context.after)
+    }
+
     /// あとに回した点数での並べ替え(awaitsScoring)をする(InputSession.followUps)．前もって求めた点数があれば使い，無ければ求める．
     /// 採点が遅い環境では求めない: 候補を見て選ぼうとしているあいだに並びが変わり，番号キーなどで違う候補を選んでしまうため
     func scored(_ segment: SegmentLattice.Segment, reading: String, context: SegmentContext) -> SegmentLattice.Segment {
