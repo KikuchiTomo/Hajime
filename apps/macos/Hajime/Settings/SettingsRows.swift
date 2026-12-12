@@ -34,7 +34,7 @@ struct ResettableStepper: View {
     let keyPath: WritableKeyPath<HajimeDomain.Settings, Int>
     let range: ClosedRange<Int>
     var step = 1
-    /// 今の値を書いた文字(「4 番目」「2 文字以下」)．値はこの行が読んで渡す(ページの全体が値を見張らないように)
+    /// 今の値を書いた文字(「4 番目」「2 文字以下」)．値はこの行が読んで渡す(ページの全体が値を監視しないように)
     var value: (Int) -> String = { "\($0)" }
 
     var body: some View {
@@ -49,7 +49,7 @@ struct ResettableStepper: View {
     }
 }
 
-/// 設定の項目の値で，中の部品を使えなくする．ページの全体でなく，この部品だけがその項目を見張るので，
+/// 設定の項目の値で，中の部品を使えなくする．ページの全体でなく，この部品だけがその項目を監視するので，
 /// 項目を変えてもページのほかの行は描き直さない
 private struct DisabledBySetting<Value: Equatable>: ViewModifier {
     @ObservedObject var model: SettingsModel
