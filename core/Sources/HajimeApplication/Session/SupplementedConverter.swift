@@ -593,7 +593,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
         let keepsSpelling = first.text.split(whereSeparator: { !Self.isLatinLetter($0) }).contains { word in
             word.count < DefaultSettings.minimumReplacedLatinWordLength || !word.contains(where: \.isLowercase) || isEnglishTerm(String(word))
         }
-        if let index = matched(where: keepsSpelling ? Self.isKatakana : { _ in true }) {
+        // 外来語はカタカナの候補(「コニャ」)を，ひらがなや漢字に替えた候補(「こにゃ」「部位アール」)より先にする
+        if let index = matched(where: Self.isKatakana) ?? (keepsSpelling ? nil : matched(where: { _ in true })) {
             candidates.insert(candidates.remove(at: index), at: 0)
         } else if !keepsSpelling, let japanese = Self.replacingLatin(in: first, reading: reading) {
             candidates.insert(japanese, at: 0)
