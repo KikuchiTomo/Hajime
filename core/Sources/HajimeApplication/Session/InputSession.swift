@@ -2516,7 +2516,8 @@ public final class InputSession {
     /// 別の場面の同じ読みまで変わる．直した変換の記録が同じ場面を受け持つので，違う場面で直しがそろうまでは渡さない
     private func holdsEngineLearning(of segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
         guard settings.current.contextLearning, recordsInput, let correctionRecorder else { return false }
-        return correctionRecorder.holdsEngineLearning(in: segment.readingStart..<(segment.readingStart + segment.readingLength), of: Self.pieces(of: lattice),
+        return correctionRecorder.holdsEngineLearning(in: segment.readingStart..<(segment.readingStart + segment.readingLength),
+                                                      isReselected: segment.selected.text != segment.candidates.first?.text, of: Self.pieces(of: lattice),
                                                       reading: composition.conversionReading, hasLeftContext: hasLeftContext)
     }
 

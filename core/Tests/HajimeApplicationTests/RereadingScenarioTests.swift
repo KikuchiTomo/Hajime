@@ -125,7 +125,7 @@ struct RereadingScenarioTests {
         harness.pause()
         if replaces { harness.press(.tab) }
         harness.press(.enter)
-        let expected = CorrectionRecord(source: .card, reading: "いどう", rejected: "移動", chosen: "異動", ending: "し", previous: .unclear)
+        let expected = CorrectionRecord(source: .card, reading: "いどう", rejected: "移動", chosen: "異動", ending: "し", previous: .weak("伊藤さんは"))
         #expect(harness.corrections.ledger.records.map { [$0.source.rawValue, $0.reading, $0.rejected, $0.chosen] }
             == (replaces ? [[expected.source.rawValue, expected.reading, expected.rejected, expected.chosen]] : []))
         #expect(harness.corrections.ledger.records.allSatisfy { $0.previous == expected.previous })

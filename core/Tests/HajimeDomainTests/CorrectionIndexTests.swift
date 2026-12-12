@@ -29,10 +29,10 @@ struct CorrectionIndexTests {
     }
 
     @Test("文節の違う部分だけを，続くかな・前後の語と一緒に取り出す", arguments: [
-        ("こたえ:答え が あい:会い ます", "こたえ:答え が あい:合い ます", "あ", "会", "合", "い", CorrectionNeighbor.word("答えが"), CorrectionNeighbor.unclear),
+        ("こたえ:答え が あい:会い ます", "こたえ:答え が あい:合い ます", "あ", "会", "合", "い", CorrectionNeighbor.word("答えが"), CorrectionNeighbor.weak("います")),
         ("はし:端 を わたる:渡る", "はし:橋 を わたる:渡る", "はし", "端", "橋", "を", .edge, .word("を渡")),
-        ("それは できる:出来る", "それは できる:できる", "でき", "出来", "でき", "る", .unclear, .edge),
-        ("わたし:私 は かいとう:解答 を まつ:待つ", "わたし:私 は かいとう:回答 を まつ:待つ", "かいとう", "解答", "回答", "を", .unclear, .word("を待")),
+        ("それは できる:出来る", "それは できる:できる", "でき", "出来", "でき", "る", .weak("それは"), .edge),
+        ("わたし:私 は かいとう:解答 を まつ:待つ", "わたし:私 は かいとう:回答 を まつ:待つ", "かいとう", "解答", "回答", "を", .weak("私は"), .word("を待")),
         ("かいとう:解答", "かいとう:回答", "かいとう", "解答", "回答", "", .edge, .edge),
         ("とうきょうと:東京都 の ちじ:知事 が はなす:離す 。", "とうきょうと:東京都 の ちじ:知事 が はなす:話す 。", "はな", "離", "話", "す", .word("知事が"), .edge),
     ])
@@ -112,12 +112,19 @@ struct CorrectionIndexTests {
         #expect(Self.convert("ほし:星 を みる:見る たび:たび に", with: ledger) == "星を見る度に")
     }
 
-    @Test("前の語が同じでも，「は」「も」で受けた話題なら使わない")
-    func ignoresTopics() {
+    @Test("かなだけの語と，「は」「も」で受けた話題は，前と後ろの両方がそろったときだけ同じ場面とみる")
+    func needsBothWeakNeighbors() {
         var ledger = CorrectionLedger()
         Self.correct(&ledger, "わたし:私 は あう:会う", "わたし:私 は あう:合う")
-        #expect(ledger.records.map(\.previous) == [.unclear])
-        #expect(Self.convert("わたし:私 は あう:会う", with: ledger) == "私は会う")
+        #expect(ledger.records.map(\.previous) == [.weak("私は")])
+        #expect(Self.convert("わたし:私 は あう:会う", with: ledger) == "私は合う")
+        #expect(Self.convert("わたし:私 は あう:会う ひと:人", with: ledger) == "私は会う人")
+        #expect(Self.convert("かれ:彼 は あう:会う", with: ledger) == "彼は会う")
+        // 隣が記号なら手がかりが無いので，場面では使わない
+        var unclear = CorrectionLedger()
+        Self.correct(&unclear, "みず:水 は 、:、 あたたか:温か かった", "みず:水 は 、:、 あたたか:暖か かった")
+        #expect(unclear.records.map(\.previous) == [.unclear])
+        #expect(Self.convert("みず:水 は 、:、 あたたか:温か かった", with: unclear) == "水は、温かかった")
     }
 
     @Test("1 語だけの入力の直しは，1 語だけの入力でだけ使う．前にアプリの文字があれば 2 回そろうまで使わない")

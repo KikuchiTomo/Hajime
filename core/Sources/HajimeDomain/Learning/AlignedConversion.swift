@@ -115,7 +115,11 @@ public struct AlignedConversion: Sendable {
         return result
     }
 
-    public func contains(text: String, reading: String) -> Bool { !ranges(text: text, reading: reading).isEmpty }
+    /// その読みで，その表記になっている所があるか
+    /// - Parameter limit: 見る範囲．nil なら文の全体
+    public func contains(text: String, reading: String, within limit: Range<Int>? = nil) -> Bool {
+        ranges(text: text, reading: reading).contains { limit?.overlaps($0) ?? true }
+    }
 
     /// 読みの position から始まるかな 1 字．かなでなければ空
     func kana(at position: Int) -> String {

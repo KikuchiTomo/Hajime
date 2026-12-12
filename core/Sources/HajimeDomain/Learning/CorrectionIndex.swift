@@ -176,11 +176,13 @@ extension CorrectionRecord {
         return Set(records.map { [$0.previous, $0.next] }).count >= DefaultSettings.correctionScenesToSpread
     }
 
-    /// この直しをした場面と同じ場面か．前か後ろの語が同じか，どちらも 1 語だけの入力
+    /// この直しをした場面と同じ場面か．前か後ろの語が同じか，弱い手がかりなら両側とも同じか，どちらも 1 語だけの入力
     func applies(previous: CorrectionNeighbor, next: CorrectionNeighbor, hasLeftContext: Bool) -> Bool {
         if case .word = previous, previous == self.previous { return true }
         if case .word = next, next == self.next { return true }
-        guard isAlone, previous == .edge, next == .edge else { return false }
+        guard previous == self.previous, next == self.next else { return false }
+        // 両側に手がかりがある(片方が入力の端でもよい)
+        if !isAlone { return previous != .unclear && next != .unclear }
         return !hasLeftContext || chosenCount >= DefaultSettings.correctionCountWithLeftContext
     }
 
