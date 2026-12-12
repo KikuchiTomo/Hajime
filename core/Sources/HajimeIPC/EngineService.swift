@@ -23,9 +23,10 @@ public final class EngineService {
     private struct Connection {
         var hasGreeted = false
         var sessions: Set<UInt32> = []
-        /// 候補ウィンドウのプロセスからの接続か(実行ファイルを EnginePipeServer が確かめる)．手書きのウィンドウで選んだ文字はこの接続からだけ受ける
+        /// 候補ウィンドウのプロセスからの接続か(実行ファイルを EnginePipeServer・EngineSocketServer が確かめる)．手書きのウィンドウで選んだ文字はこの接続からだけ受ける
         var isCandidateWindow = false
-        /// 設定の画面のプロセスからの接続か(実行ファイルを EnginePipeServer が確かめる)．コマンドはこの接続からだけ書き換える
+        /// 設定の画面のプロセスからの接続か(実行ファイルを EnginePipeServer・EngineSocketServer が確かめる)．
+        /// 設定・辞書・ファイルの要求(WireRequestBody.isForSettingsApp)はこの接続からだけ受ける
         var isSettingsApp = false
     }
 
@@ -62,6 +63,8 @@ public final class EngineService {
         var prefetch: Task<Void, Never>?
         /// 入力先のアプリの識別子．activate で受け取り，モードを覚えるのに使う
         var application: String?
+        /// 入力先が，自動で英数にするゲームか(Settings.isGame)．activate で決める．ゲームのモードはほかのアプリに引き継がない
+        var isGame = false
         /// 打鍵の合間の Zenzai の変換(performDeferredConversion)が打鍵の間隔より長くかかったか．
         /// true のあいだは合間に求めず，打鍵が止まったときに求める(次の打鍵を待たせない)．入力を終えたら戻す
         var deferredIsSlow = false
@@ -258,7 +261,10 @@ public final class EngineService {
 
     /// 名前付きパイプから来た要求に答える．ファイルの読み書きと，リンクした辞書のファイルを読む要求は .later，ほかは handle と同じ
     public func reply(to request: WireRequest, from id: ConnectionID) -> Reply {
-        guard connections[id]?.hasGreeted == true else { return .now(handle(request, from: id)) }
+        // 版を確かめていない接続と，設定の画面でない接続から来た設定の要求は，handle が断る
+        guard let connection = connections[id], connection.hasGreeted, connection.isSettingsApp || !request.body.isForSettingsApp else {
+            return .now(handle(request, from: id))
+        }
         if let work = linkedDictionaryWork(for: request.body) {
             guard let linkedDictionaries else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
             guard !isRunningLinkedDictionaryWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
@@ -291,6 +297,7 @@ public final class EngineService {
             return .hello(protocolVersion: WireProtocol.version)
         }
         guard connection.hasGreeted else { return .error(code: .unsupportedVersion) }
+        guard connection.isSettingsApp || !request.isForSettingsApp else { return .error(code: .malformed) }
         switch request {
         case .hello:
             return .error(code: .malformed)
@@ -347,7 +354,10 @@ public final class EngineService {
             // 除外設定で決めたモードにする．決めていなければ，どのアプリでも最後に使ったモードにそろえる
             // (macOS は OS がモードを 1 つだけ持つ．Windows はアプリごとにセッションがあるので，ここでそろえる)．
             // DLL はアプリ(スレッド)に入力先が移ったときだけ送るので，macOS と違って同じアプリの中の移動は除かなくてよい
-            let profile = settings.current.modeProfile(forApplication: wire.applicationId)
+            let windowClass = wire.target.flatMap { TargetRecord($0, application: wire.applicationId).windowClass }
+            current.isGame = settings.current.isGame(application: wire.applicationId, windowClass: windowClass)
+            sessions[session]?.isGame = current.isGame
+            let profile = settings.current.modeProfile(forApplication: wire.applicationId, windowClass: windowClass)
             var actions: [ClientAction] = []
             if let mode = modeMemory.mode(entering: wire.applicationId, profile: profile) ?? modeMemory.lastMode, mode != current.input.mode {
                 // OS の入力モード(Windows の OPENCLOSE)も合わせて変える
@@ -461,16 +471,15 @@ public final class EngineService {
                                           reading: String((reading ?? "").prefix(DefaultSettings.maximumUserDictionaryReadingLength))))
             return .done
         case .takeWordRegistration:
-            // 設定の画面だけが受け取れる．一度渡したら消す
-            guard connection.isSettingsApp else { return .error(code: .malformed) }
+            // 一度渡したら消す
             let pending = pendingRegistration
             pendingRegistration = nil
             return .wordRegistration(word: pending?.word, reading: pending?.reading)
         case .readSettingsFields(let names, let defaults):
             // 起動したときに脇に置いた設定のファイルは，設定の画面に一度だけ知らせる(答えたら忘れる)
             if names == [SettingsFields.setAsideFileName] {
-                let name = connection.isSettingsApp ? services.setAsideSettingsFile : nil
-                if connection.isSettingsApp { services.setAsideSettingsFile = nil }
+                let name = services.setAsideSettingsFile
+                services.setAsideSettingsFile = nil
                 return fields { () throws(SettingsFields.Failure) in try SettingsFields.setAsideFile(name) }
             }
             return fields { () throws(SettingsFields.Failure) in
@@ -480,10 +489,8 @@ public final class EngineService {
         case .writeSettingsFields(let values):
             return fields { () throws(SettingsFields.Failure) in
                 let merged = try SettingsFields.merge(values, into: settings.current)
-                // コマンドは設定の画面からの接続でだけ書き換える．入力先のアプリから，アプリやファイルを開く指示を差し込まれないように
-                let next = connection.isSettingsApp ? merged.settings : merged.settings.keepingCommands(of: settings.current)
                 do {
-                    try settings.update { $0 = next }
+                    try settings.update { $0 = merged.settings }
                 } catch {
                     throw .malformed
                 }
@@ -635,7 +642,7 @@ public final class EngineService {
     /// セッションの今のモードを，入力先のアプリのモードとして覚える．キーで切り替えたモードも，ほかのアプリに移る前に覚えておく
     /// (アプリを移ると，前のアプリの deactivate より先に次のアプリの activate が届くことがある)
     private func rememberMode(of current: Session) {
-        modeMemory.record(current.input.mode, application: current.application)
+        modeMemory.record(current.input.mode, application: current.application, isGame: current.isGame)
     }
 
     private func owned(_ session: UInt32, by id: ConnectionID) -> Session? {
@@ -749,6 +756,11 @@ public final class EngineService {
         } else if let step = current.warming.first {
             sessions[session]?.warming.removeFirst()
             step()
+            // 手順の中で合議を求め終えて第 1 候補が替わったら，この wake で表示を出し直す(次のキーより先に，見えている文を合わせる)
+            if sessions[session]?.conversionArrived == true {
+                sessions[session]?.conversionArrived = false
+                actions += current.input.conversionDidArrive(context: context)
+            }
         } else if current.input.awaitsReview, reviewDelay(of: current) == 0 {
             // 訂正は裏で求め，求め終わったあとの wake で見直す(打鍵を待たせない)
             if typoService != nil, let request = current.input.correctionRequest {

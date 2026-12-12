@@ -47,6 +47,8 @@ final class PaletteSession {
     private(set) var kind: PaletteItem.Kind
     /// 探す欄の表示を，日本語入力(かな)と英数入力(打ったまま)のどちらで出すか
     var inputMode: InputMode
+    /// 入力先が，打った内容を覚えてほしくない欄か(InputContext.isPrivate)．入れた文字と選んだ肌の色を記録しない
+    var isPrivate = false
     private var keys: [TypedKey] = []
     private var query = PaletteSearch.Query(typed: "")
     private var display = ""
@@ -295,7 +297,7 @@ final class PaletteSession {
         let tone = tone ?? services.usage.usage.effectiveSkinTone(for: item.text)
         let text = item.text(skinTone: tone)
         let searched = query.isEmpty ? nil : query
-        let records = settings.current.paletteRecordsHistory
+        let records = settings.current.paletteRecordsHistory && !isPrivate
         let now = services.now()
         let kind = self.kind
         services.usage.update { usage in
@@ -323,7 +325,7 @@ final class PaletteSession {
         }
         guard let item = selectedItem else { return .render }
         let text = item.text
-        services.usage.update { $0.setSkinTone(tone, for: text) }
+        if !isPrivate { services.usage.update { $0.setSkinTone(tone, for: text) } }
         return insert(item, keepsOpen: keepsOpen, tone: tone)
     }
 
