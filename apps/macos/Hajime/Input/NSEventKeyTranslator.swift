@@ -71,8 +71,29 @@ enum NSEventKeyTranslator {
                                        pressedAt: pressedAt(event), isRepeat: event.isARepeat) }
     }
 
+    /// 修飾キーの押し方が変わった(flagsChanged)ときの，左右の ⌥ ⌘ とその押下か離上か．ほかの修飾キーなら nil．
+    /// modifierFlags の左右をまとめた印では，反対側を押しているときに離したことが分からないので，左右それぞれの印(IOLLEvent.h の NX_DEVICE*)を見る
+    static func soloKey(_ event: NSEvent) -> (key: KeyEvent.Key, isPressed: Bool)? {
+        let entry: (key: KeyEvent.Key, mask: UInt)? = switch event.keyCode {
+        case 58: (.leftOption, 0x20)
+        case 61: (.rightOption, 0x40)
+        case 55: (.leftCommand, 0x08)
+        case 54: (.rightCommand, 0x10)
+        default: nil
+        }
+        return entry.map { ($0.key, event.modifierFlags.rawValue & $0.mask != 0) }
+    }
+
+    /// ほかのキーとマウスのボタンを押した回数(システム全体)．⌘C のようにアプリのメニューが先に受けるキーは入力メソッドに届かないので，
+    /// 修飾キーを単独で押したのかを，押した回数が変わっていないことで見分ける．どのキーかは分からず，読まない
+    static func pressCount() -> UInt32 {
+        [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(0) {
+            $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)
+        }
+    }
+
     /// OS がキーを受けた時刻(ミリ秒．32 ビットで一周させる)．timestamp は起動してからの秒
-    private static func pressedAt(_ event: NSEvent) -> UInt32 {
+    static func pressedAt(_ event: NSEvent) -> UInt32 {
         UInt32(truncatingIfNeeded: Int64(event.timestamp * 1000))
     }
 
