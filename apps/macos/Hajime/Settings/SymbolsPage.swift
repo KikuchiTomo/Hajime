@@ -25,7 +25,7 @@ struct SymbolsPage: View {
                 labels: .init(key: kind == .reading ? UIStrings.Features.readingInput : kind == .key ? UIStrings.Features.symbolKey : UIStrings.Features.input,
                               value: kind == .reading ? UIStrings.Features.readingOutput : UIStrings.Features.output,
                               empty: UIStrings.Features.symbolsEmpty),
-                items: Self.items(kind, in: model.settings),
+                items: Self.items(kind, in: model.settings.all),
                 problem: { input, output in
                     SymbolRule(kind: kind, input: input, output: output).isValid ? nil : Self.problem(of: kind)
                 },
