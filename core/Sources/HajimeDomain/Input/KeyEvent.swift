@@ -24,7 +24,7 @@ public struct KeyEvent: Sendable, Equatable {
         case kana
         /// JIS キーボードの ¥ キー(R-04)．何を入れるかは YenKeyPolicy が決める
         case yen
-        /// ファンクションキー(F1〜F20 の番号)．既定では F6〜F10 で字種を変える(R-03)
+        /// ファンクションキー(F1〜F24 の番号)．既定では F6〜F10 で字種を変える(R-03)
         case function(Int)
         /// Windows の日本語キーボードの 半角/全角 キー
         case hankakuZenkaku
@@ -32,6 +32,20 @@ public struct KeyEvent: Sendable, Equatable {
         case henkan
         /// Windows の日本語キーボードの 無変換 キー
         case muhenkan
+        /// 左右の Alt(macOS は ⌥)と，macOS の左右の ⌘ を，ほかのキーと組み合わせずに押して離した(SoloKeyTap)．
+        /// 切り替えなどのキーに割り当てたときだけ届く．割り当てていなければ，アプリの修飾キーのまま
+        case leftOption
+        case rightOption
+        case leftCommand
+        case rightCommand
+
+        /// 修飾キーを単独で押したキーか
+        public var isSolo: Bool {
+            switch self {
+            case .leftOption, .rightOption, .leftCommand, .rightCommand: true
+            default: false
+            }
+        }
     }
 
     public struct Modifiers: OptionSet, Sendable, Hashable {

@@ -785,6 +785,15 @@ struct EnglishMixedScenarioTests {
         #expect(harness.marked.text.hasPrefix(kept), "\(keys) → \(harness.marked.text)")
     }
 
+    @Test("R-02: 後ろの「script」と「で」を英単語と助詞に分けられても，英字の打ち始めからの綴りの誤り(jvascript)を先に直す")
+    func wholeWordMisspellingOverTailWord() {
+        let converter = FakeConverter()
+        converter.scores = ["jゔぁ": -30, "で": -5, "scりptで": -90, "jゔぁscりptで": -120]
+        let harness = Harness(converter: converter, lexicon: macLexicon())
+        harness.type("jvascriptde")
+        #expect(harness.marked.text == "javascriptで")
+    }
+
     @Test("R-06: 識別子の続き(「my_」のあと)は，英単語全体でも直さない")
     func wholeWordMisspellingSkipsIdentifier() {
         let harness = Harness(lexicon: macLexicon())
@@ -1025,7 +1034,7 @@ struct EnglishMixedScenarioTests {
         #expect(commit("owaridesu.jsonwo").hasPrefix("おわりです。"))
     }
 
-    @Test("R-02: 日本語の語の終わりと助詞が，めったに使わない英単語と同じ綴りになっても日本語のままにする(「北斗らが」の raga)", .enabled(if: DefaultSettings.searchesEnglishSpans))
+    @Test("R-02: 日本語の語の終わりと助詞が，めったに使わない英単語と同じ綴りになっても日本語のままにする(「北斗らが」の raga)")
     func rareWordOverJapaneseEnding() {
         let converter = FakeConverter()
         converter.scores = ["らが": -15.4, "らがはっくつ": -31.9, "はっくつ": -12.9, "ほくと": -13.2, "ほくとらがはっくつ": -42.4]

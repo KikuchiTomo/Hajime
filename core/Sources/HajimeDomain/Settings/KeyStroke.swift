@@ -20,13 +20,18 @@ public struct KeyStroke: Sendable, Hashable {
         case end
         case pageUp
         case pageDown
-        /// ファンクションキー(F1〜F20)
+        /// ファンクションキー(F1〜F24)
         case function(Int)
         case eisu
         case kana
         case hankakuZenkaku
         case henkan
         case muhenkan
+        /// 修飾キーだけを押して離したとき(KeyEvent.Key.isSolo)
+        case leftOption
+        case rightOption
+        case leftCommand
+        case rightCommand
     }
 
     public var key: Key
@@ -73,6 +78,10 @@ public struct KeyStroke: Sendable, Hashable {
         case .hankakuZenkaku: key = .hankakuZenkaku
         case .henkan: key = .henkan
         case .muhenkan: key = .muhenkan
+        case .leftOption: key = .leftOption
+        case .rightOption: key = .rightOption
+        case .leftCommand: key = .leftCommand
+        case .rightCommand: key = .rightCommand
         case .yen: return nil
         }
         self.init(key, shift: shift, control: event.modifiers.contains(.control), option: event.modifiers.contains(.option),
@@ -81,6 +90,14 @@ public struct KeyStroke: Sendable, Hashable {
 
     public func matches(_ event: KeyEvent) -> Bool {
         KeyStroke(event) == self
+    }
+
+    /// 修飾キーを単独で押して離すキーか
+    public var isSolo: Bool {
+        switch key {
+        case .leftOption, .rightOption, .leftCommand, .rightCommand: true
+        default: false
+        }
     }
 
     /// 修飾キーを押していない文字のキー．表に足すと，その文字を打てなくなる
@@ -149,6 +166,10 @@ extension KeyStroke {
         case .hankakuZenkaku: "半角/全角"
         case .henkan: "変換"
         case .muhenkan: "無変換"
+        case .leftOption: mac ? "左⌥" : "左Alt"
+        case .rightOption: mac ? "右⌥" : "右Alt"
+        case .leftCommand: mac ? "左⌘" : "左Win"
+        case .rightCommand: mac ? "右⌘" : "右Win"
         }
     }
 }
@@ -161,12 +182,12 @@ extension KeyStroke {
         (.space, "Space"), (.enter, "Enter"), (.tab, "Tab"), (.backspace, "Backspace"), (.delete, "Delete"), (.escape, "Escape"),
         (.up, "Up"), (.down, "Down"), (.left, "Left"), (.right, "Right"), (.home, "Home"), (.end, "End"),
         (.pageUp, "PageUp"), (.pageDown, "PageDown"), (.eisu, "Eisu"), (.kana, "Kana"), (.hankakuZenkaku, "Hankaku/Zenkaku"),
-        (.henkan, "Henkan"), (.muhenkan, "Muhenkan"),
+        (.henkan, "Henkan"), (.muhenkan, "Muhenkan"), (.leftOption, "LeftAlt"), (.rightOption, "RightAlt"), (.leftCommand, "LeftCmd"), (.rightCommand, "RightCmd"),
     ]
     /// 読むときだけ受け付ける別名
     private static let aliases: [String: Key] = ["esc": .escape, "return": .enter, "kanji": .hankakuZenkaku, "del": .delete]
     /// ファンクションキーの番号の範囲
-    public static let functionKeys = 1...20
+    public static let functionKeys = 1...24
 
     /// 「Ctrl Shift Space」の形．修飾キーは Ctrl・Option・Shift・Cmd の順
     public var notation: String {

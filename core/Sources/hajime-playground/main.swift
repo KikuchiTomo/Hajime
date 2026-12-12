@@ -21,6 +21,8 @@ import HajimeEngine
 //                                                                --space を付けると，Enter の代わりに Space を 1 回押し，第 1 候補が押す前の表示と同じか，
 //                                                                期待する文が文全体の一覧の何番目か，文節ごとの期待する表記が候補の何番目かを出す．
 //                                                                既定では処理を待つだけで進め，--real-time で --interval(既定 100)ごとに実際に打つ
+//                                                                --dump-list <数> [--dump-parts list,segments] を付けると，Space を押したときの文全体の一覧と文節ごとの候補に並ぶ字を JSON Lines で書き出す．
+//                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
 //   hajime-playground --evaluate-live <TSV> [--zenzai <モデル>]   打っている途中の表示の誤り
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
@@ -88,6 +90,18 @@ import HajimeEngine
 // 絵文字の候補は，アプリと同じくパレットの表(data/palette/palette.tsv)から引く．--emoji-source azookey で azooKey の絵文字の辞書から引き(Linux と同じ)，
 // --evaluate-operations と --panels では --no-emoji・--emoji-position <何番目>・--emoji-count <数> で絵文字の設定を変える
 
+extension ExactWordPlacement {
+    /// --exact-words の値．off は集めない，whole は打った読みの全体だけ，segment は文の一部の文節だけ，無ければ既定
+    static func named(_ name: String?) -> ExactWordPlacement? {
+        switch name {
+        case "off": nil
+        case "whole": ExactWordPlacement(whole: standard.whole, segment: nil)
+        case "segment": ExactWordPlacement(whole: nil, segment: standard.segment)
+        default: standard
+        }
+    }
+}
+
 MainActor.assumeIsolated {
     let arguments = Arguments()
     if let dictionary = arguments.value(of: "--startup") {
@@ -97,16 +111,6 @@ MainActor.assumeIsolated {
                                  languageModelPath: arguments.value(of: "--language-model"), recordPath: arguments.value(of: "--verification-record"))
         } catch {
             print("起動できませんでした: \(error)")
-            exit(1)
-        }
-        return
-    }
-    if let file = arguments.value(of: "--replay-segments") {
-        // --evaluate-segments --dump-words の出力から，変換をやり直さずに文節の区切りだけを求め直す
-        do {
-            try SegmentEvaluation.replay(file: file)
-        } catch {
-            print("読めませんでした: \(error)")
             exit(1)
         }
         return
@@ -182,7 +186,11 @@ MainActor.assumeIsolated {
                                                 pause: arguments.value(of: "--pause").flatMap(Double.init) ?? 1000,
                                                 realTime: CommandLine.arguments.contains("--real-time"),
                                                 space: CommandLine.arguments.contains("--space"),
-                                                candidateLimit: arguments.value(of: "--candidates").flatMap(Int.init) ?? 20))
+                                                candidateLimit: arguments.value(of: "--candidates").flatMap(Int.init) ?? 20,
+                                                dumpsList: arguments.value(of: "--dump-list").flatMap(Int.init),
+                                                dumpsWhole: arguments.value(of: "--dump-parts")?.contains("list") ?? true,
+                                                exactWords: ExactWordPlacement.named(arguments.value(of: "--exact-words")),
+                                                dumpsSegments: arguments.value(of: "--dump-parts")?.contains("segments") ?? true))
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
             // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab．--rereading で読み直しを使う(止まりは 1 秒より長くする)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
@@ -227,6 +235,9 @@ MainActor.assumeIsolated {
                                   resizes: CommandLine.arguments.contains("--resize"), live: CommandLine.arguments.contains("--live"),
                                   settles: CommandLine.arguments.contains("--settle"), dumpsWords: CommandLine.arguments.contains("--dump-words"),
                                   emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+        } else if let file = arguments.value(of: "--replay-segments") {
+            // --evaluate-segments --dump-words の出力から，文の変換をやり直さずに文節の区切りだけを求め直す(Space と同じ区切り方)
+            try SegmentEvaluation.replay(file: file, engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--bench-jinen") {
             Evaluation.benchJinen(cases: try EvaluationCase.load(from: file), engine: playground.engine)
         } else if let file = arguments.value(of: "--bench-scoring") {
@@ -282,7 +293,7 @@ MainActor.assumeIsolated {
                         + (word.startsWithConjunctiveParticle ? "接" : "") + (word.isFunctionWord ? "付" : "") + (word.endsWithParticle ? "/助" : "")
                 }
                 print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount)\(flags($0)))" }.joined(separator: " | "))
-                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading)).map(\.text).joined(separator: "｜"))
+                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading), reading: reading).map(\.text).joined(separator: "｜"))
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置
