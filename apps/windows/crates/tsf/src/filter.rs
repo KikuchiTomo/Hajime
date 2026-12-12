@@ -336,10 +336,7 @@ mod tests {
             shift: true,
             ..plain()
         };
-        assert!(!returns_to_direct(
-            Some(&idle),
-            &input(Key::Enter, shifted)
-        ));
+        assert!(!returns_to_direct(Some(&idle), &input(Key::Enter, shifted)));
         // 組み立て中の Enter は確定なので，受け取って英数に戻さない
         idle.is_composing = true;
         assert!(!returns_to_direct(Some(&idle), &input(Key::Enter, plain())));
