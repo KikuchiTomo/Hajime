@@ -661,7 +661,7 @@ public struct Composition: Sendable, Equatable {
     }
 
     public mutating func deleteBackward() {
-        dropRawKeys()
+        let before = self
         let resolved = resolvedByLastKey
         resolvedByLastKey = nil
         if !pending.isEmpty, let resolved, resolved.restoresPending, kana.hasSuffix(resolved.kana) {
@@ -678,8 +678,16 @@ public struct Composition: Sendable, Equatable {
         } else if !kana.isEmpty {
             kana.removeLast()
         }
+        // 末尾を消した読みに当たる，打ったキーの数
+        let keyCount = before.pending.isEmpty ? before.keyCountAfterDeletingLastKana : before.rawKeys.map { $0.count - 1 }
+        let deleted = kana.count
         if pending.isEmpty { reopenTrailingLetters() }
-        frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
+        if let keyCount, table.resolution == .legacy {
+            keepRawKeys(keyCount, deletedTo: deleted)
+        } else {
+            dropRawKeys()
+            frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
+        }
         if isEmpty {
             containsInvalidRomaji = false
             rawKeys = ""
@@ -689,6 +697,39 @@ public struct Composition: Sendable, Equatable {
             correctedWordKeyEdits = nil
             frozenWords = []
         }
+    }
+
+    /// 最後のかな 1 文字を消したあとの読みに当たる，打ったキーの数．キーの区切りの途中で切れて(「しゃ」→「し」)分からないときは nil．
+    /// 英単語として確定させた部分とローマ字として読めずに残った英字は，1 文字が 1 キーに当たる
+    private var keyCountAfterDeletingLastKana: Int? {
+        guard rawKeys != nil, !kana.isEmpty else { return nil }
+        let end = kana.count - 1
+        if let word = frozenWords.first(where: { $0.kanaStart <= end && end < $0.kanaEnd }) { return word.rawStart + end - word.kanaStart }
+        // 綴りを直した英単語は，打ったキーと文字が対応しない
+        guard end >= frozenKanaEnd || boundaries.contains(where: { $0.kanaCount == end }),
+              let boundary = boundaries.last(where: { $0.kanaCount <= end }) else { return nil }
+        let rest = kana.dropFirst(boundary.kanaCount).dropLast()
+        guard rest.allSatisfy(Self.isASCIILowercaseLetter) else { return nil }
+        return boundary.rawCount + rest.count
+    }
+
+    /// 末尾を消したあとも，残った読みに当たる打ったキーの記録を残す(消したあとに打った英単語も見分けられるようにする)．
+    /// 途中まで消した英単語は，残った綴りの英単語とみなす．続きを打つと，また長い英単語になる
+    private mutating func keepRawKeys(_ count: Int, deletedTo deleted: Int) {
+        rawKeys = rawKeys.map { String($0.prefix(count)) }
+        literals = literals.filter { $0.rawIndex < count }
+        symbols = symbols.filter { $0.end.rawCount <= count }
+        boundaries = boundaries.filter { $0.rawCount <= count - pending.count && $0.kanaCount <= kana.count }
+        if let word = frozenWords.first(where: { $0.kanaStart < deleted && deleted < $0.kanaEnd }) {
+            let rest = String(word.word.prefix(deleted - word.kanaStart))
+            frozenWords = frozenWords.filter { $0.kanaEnd <= word.kanaStart }
+                + [FrozenWord(kanaStart: word.kanaStart, rawStart: word.rawStart, word: rest, romajiReading: Self.romajiReading(of: rest.lowercased(), table: table))]
+        } else {
+            frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
+        }
+        frozenKanaEnd = min(frozenKanaEnd, kana.count)
+        englishKanaEnd = min(englishKanaEnd, kana.count)
+        if pending.isEmpty { recordBoundary() }
     }
 
     /// 変換で先頭の readingCount 文字ぶんを確定したとき，残りの読みだけにする

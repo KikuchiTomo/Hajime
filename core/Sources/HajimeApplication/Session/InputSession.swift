@@ -1913,7 +1913,7 @@ public final class InputSession {
         if alphabetRun, !(composition.conversionReading.last.map { $0.isASCII && $0.isLetter } ?? false) { alphabetRun = false }
         forcedBoundaries.removeAll { $0 >= composition.kana.count }
         readingCorrector.didEdit(composition)
-        updateCorrection(waits: false)
+        updateCorrection(waits: false, afterDeletion: true)
         return KeyResult(handled: true, actions: render(context: context))
     }
 
@@ -2707,7 +2707,8 @@ public final class InputSession {
     }
 
     /// - Parameter waits: false なら，まだ求めていない読みのもっともらしさは待たずに裏で求め，届いてから求め直す(conversionDidArrive)
-    private func updateCorrection(waits: Bool = true) {
+    /// - Parameter afterDeletion: Backspace で消した直後か(EnglishWordCorrector.update)
+    private func updateCorrection(waits: Bool = true, afterDeletion: Bool = false) {
         converter.setDeferring(!waits && defersLiveConversion)
         _ = converter.consumeDeferredMiss()
         defer {
@@ -2720,7 +2721,7 @@ public final class InputSession {
         // プログラミング用のアプリでは，日本語の文の中にある英単語だけを直す(R-06)
         let context = EnglishWordCorrector.Context(correctsOnlyInJapanese: profile.prefersHalfwidthSymbols,
                                                    precedingCharacter: compositionLeftContext?.last)
-        corrector.update(for: composition, context: context)
+        corrector.update(for: composition, context: context, afterDeletion: afterDeletion)
         if before == nil, corrector.active != nil { usage?.record(.englishCorrected) }
     }
 
