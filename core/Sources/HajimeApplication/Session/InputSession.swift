@@ -183,7 +183,7 @@ public final class InputSession {
     /// 分岐図を出したあとで，注目している文節の候補の点数を裏で求めているところ(採点が遅い環境)．出した時刻から
     /// DefaultSettings.shownReorderWindow のうちに求め終えたときだけ並べ替える．キーを押したらやめる
     private var shownScoring: ShownScoring?
-    private typealias ShownScoring = (segment: SegmentLattice.Segment, context: SegmentContext, reading: String, index: Int, since: ContinuousClock.Instant)
+    private typealias ShownScoring = (segment: SegmentLattice.Segment, context: LatticeBuilder.SegmentContext, reading: String, index: Int, since: ContinuousClock.Instant)
     /// 入力中の読みの途中に置いた入力位置(R-38)．末尾で打っているあいだは nil
     private var readingCaret: ReadingCaret?
     /// 英字入力の Tab で日本語にした語の英字．分岐図で Esc を押したら英字に戻す
