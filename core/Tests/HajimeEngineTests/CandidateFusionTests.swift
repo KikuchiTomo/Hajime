@@ -132,6 +132,32 @@ struct CandidateFusionTests {
         #expect(try converted(draft: plain.text).steps <= 2)
     }
 
+    @Test("Zenzai が遅い環境では，打っている読みの Zenzai の変換が終わる前に Space を押しても待たず，見えている変換で答える．終わったら Zenzai の変換になる",
+          .enabled(if: hasModels))
+    func answersWithShownConversionWhileZenzaiRuns() async throws {
+        let engine = try makeEngine()
+        let reading = "いとうさんはらいげつからかいはつちーむにいどうします。"
+        let plain = engine.makeSession()
+        let expected = try #require(plain.candidates(for: reading).first).text
+        plain.endComposition()
+        // 変換 1 回が，打っているあいだに使ってよい時間より長くかかったことにする
+        for _ in 0..<5 { engine.recordZenzaiCost(.seconds(1)) }
+        let session = engine.makeSession()
+        session.setTyping(true)
+        session.setDeferring(true)
+        _ = session.candidates(for: reading)
+        session.setDeferring(false)
+        session.setTyping(false)
+        let clock = ContinuousClock()
+        var shown: [HajimeDomain.Candidate] = []
+        let time = clock.measure { shown = session.candidates(for: reading) }
+        #expect(shown.first?.readingCount == reading.count)
+        print("HAJIME_SHOWN_ANSWER \(time)")
+        while !session.prefetchCandidates(for: reading) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.candidates(for: reading).first?.text == expected)
+        session.endComposition()
+    }
+
     @Test("使わない設定にしたら，読み込んだ Jinen モデルとコンテキストを解放する．戻せば読み直し，合議を始め直す", .enabled(if: hasModels))
     func releasesJinenWhenTurnedOff() throws {
         let engine = try makeEngine()

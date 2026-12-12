@@ -275,7 +275,8 @@ final class HajimeInputController: IMKInputController {
             if let self {
                 try? await Task.sleep(until: start + .seconds(DefaultSettings.fusionStartDelay), clock: .continuous)
                 guard !Task.isCancelled else { return }
-                if await self.fuse(until: start + .seconds(settleDelay)) { self.startPrefetch() }
+                let end = start + .seconds(settleDelay)
+                if await self.fuse(until: end), await self.score(focusedOnly: true, until: end) { self.startPrefetch() }
                 guard !Task.isCancelled else { return }
             }
             if settles {
@@ -369,7 +370,7 @@ final class HajimeInputController: IMKInputController {
     @MainActor
     private func runFollowUps(client: any IMKTextInput, context: InputContext) {
         let steps = session.followUps(context: context)
-        guard !steps.isEmpty || session.awaitsFusionForList else { return }
+        guard !steps.isEmpty || session.awaitsWorkAfterShowing else { return }
         followUpTask = Task { @MainActor [weak self] in
             for step in steps {
                 await Task.yield()
@@ -379,7 +380,7 @@ final class HajimeInputController: IMKInputController {
                 signposter.withIntervalSignpost("present") { self.presenter.apply(actions, to: client) }
             }
             // 合議を終える前に出した一覧は，続けて求め，合議の候補を後ろに足す(conversionArrived で出し直す)
-            if let self, self.session.awaitsFusionForList { _ = await self.fuse() }
+            if let self, self.session.awaitsWorkAfterShowing { _ = await self.fuse() }
         }
     }
 
@@ -419,6 +420,21 @@ final class HajimeInputController: IMKInputController {
         return true
     }
 
+    /// 候補の並べ替えに使う点数を，推論を待たずに求めておく．取り消されるか until を過ぎたら途中でやめて false を返す
+    @MainActor
+    private func score(focusedOnly: Bool = false, until: ContinuousClock.Instant? = nil) async -> Bool {
+        while !Task.isCancelled {
+            if let until, ContinuousClock.now >= until { return false }
+            let progress = InputSignposts.signposter.withIntervalSignpost("scoring") { session.continueScoring(focusedOnly: focusedOnly) }
+            switch progress {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished: return true
+            }
+        }
+        return false
+    }
+
     /// 見直すときに求める訂正を前もって求め始める(打鍵ごとに 1 回)
     @MainActor
     private func startPrefetch() {
@@ -429,22 +445,15 @@ final class HajimeInputController: IMKInputController {
     /// 合議を終えてから，分岐図の候補を 1 文節ずつ前もって求める．文節ごとにほかの処理(次のキー)に譲り，取り消されたらやめる
     @MainActor
     private func warmLattice() async {
-        guard await fuse() else { return }
+        // Space で初めに注目する文節の点数は，ほかの先読みより先に求める
+        guard await fuse(), await score(focusedOnly: true) else { return }
         startPrefetch()
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }
             InputSignposts.signposter.withIntervalSignpost("warmingStep") { step() }
         }
-        // 分岐図の候補の並べ替えに使う点数も，推論を待たずに求めておく
-        while !Task.isCancelled {
-            let progress = InputSignposts.signposter.withIntervalSignpost("scoring") { session.continueScoring() }
-            switch progress {
-            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
-            case .finished: return
-            }
-        }
+        _ = await score()
     }
 
     @MainActor

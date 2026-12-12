@@ -181,6 +181,10 @@ public final class InputSession {
     private let now: () -> ContinuousClock.Instant
     /// 注目している文節の候補を，出したあとで並べ替える前の並びと，並べ替えた時刻(selectInLattice)
     private var reordered: (start: Int, length: Int, texts: [String], at: ContinuousClock.Instant)?
+    /// 分岐図を出したあとで，注目している文節の候補の点数を裏で求めているところ(採点が遅い環境)．出した時刻から
+    /// DefaultSettings.shownReorderWindow のうちに求め終えたときだけ並べ替える．キーを押したらやめる
+    private var shownScoring: ShownScoring?
+    private typealias ShownScoring = (segment: SegmentLattice.Segment, context: LatticeBuilder.SegmentContext, reading: String, index: Int, since: ContinuousClock.Instant)
     /// 入力中の読みの途中に置いた入力位置(R-38)．末尾で打っているあいだは nil
     private var readingCaret: ReadingCaret?
     /// 英字入力の Tab で日本語にした語の英字．分岐図で Esc を押したら英字に戻す
@@ -363,6 +367,10 @@ public final class InputSession {
     /// 呼んだあとは followUps も呼び直す(変換を待っていて求められなかった予測を求める)
     public func conversionDidArrive(context: InputContext) -> [ClientAction] {
         withReading {
+            if let shown = shownScoring, case .lattice(var current) = phase {
+                shownScoring = nil
+                return replaceFocused(in: &current, with: latticeBuilder.scored(shown.segment, reading: shown.reading, context: shown.context), context: context)
+            }
             if awaitsFusionForList, activeFusing?.hasFusion(for: composition.conversionReading) == true {
                 // 一覧を出したあとで合議を求め終えた．見せた候補は動かさず，合議の候補を足す
                 listAwaitsFusion = false
@@ -373,6 +381,18 @@ public final class InputSession {
             if correctionPending { updateCorrection(waits: false) }
             return rerender(context: context)
         }
+    }
+
+    /// 注目している文節の候補を並べ替えて出し直す．直後の番号キーが前の並びを指せるよう，前の並びを覚える(selectInLattice)
+    private func replaceFocused(in lattice: inout SegmentLattice, with final: SegmentLattice.Segment, context: InputContext) -> [ClientAction] {
+        guard final != lattice.focused else { return [] }
+        let before = lattice.focused.candidates.map(\.text)
+        if before != final.candidates.map(\.text) {
+            reordered = (lattice.focused.readingStart, lattice.focused.readingLength, before, now())
+        }
+        lattice.segments[lattice.focusedIndex] = final
+        phase = .lattice(lattice)
+        return rerender(context: context)
     }
 
     /// 変換が届いたあとに，followUps を呼び直すものがあるか(変換を待っていて求められなかった予測)
@@ -421,6 +441,7 @@ public final class InputSession {
         // 単独で押した修飾キーは，今の状態で割り当てたコマンドがあるときだけ受け取る．無ければ，押さなかったのと同じにする
         if event.key.isSolo, context.isSecure || palette != nil || lookUp(event) == nil { return .passThrough }
         listUntouched = false
+        shownScoring = nil
         let usesThumbShift = settings.current.inputStyle == .thumbShift
         // 同時打鍵を判定しない入力方式とパスワード欄では，ここでは何もしない
         guard !context.isSecure, usesThumbShift || !thumbShift.isIdle else { return handleDecided(event, context: context) }
@@ -816,15 +837,12 @@ public final class InputSession {
                 },
                 { [self] in
                     guard case .lattice(var current) = phase, sameFocus(current), let segment = ranked else { return [] }
-                    let final = latticeBuilder.scored(segment, reading: reading, context: LatticeBuilder.context(in: current, at: focusedIndex))
-                    guard final != current.focused else { return [] }
-                    let before = current.focused.candidates.map(\.text)
-                    if before != final.candidates.map(\.text) {
-                        reordered = (current.focused.readingStart, current.focused.readingLength, before, now())
+                    let place = LatticeBuilder.context(in: current, at: focusedIndex)
+                    if segment.awaitsScoring, rerankingScorer?.prefersPrecomputedScores == true {
+                        // 点数を前もって求めていなかった．待たずに裏で求め，すぐに求まったときだけ並べ替える(continueFusion)
+                        shownScoring = (segment, place, reading, focusedIndex, now())
                     }
-                    current.segments[focusedIndex] = final
-                    phase = .lattice(current)
-                    return rerender(context: context)
+                    return replaceFocused(in: &current, with: latticeBuilder.scored(segment, reading: reading, context: place), context: context)
                 },
             ] : []
             let preview: @MainActor () -> [ClientAction] = { [self] in
@@ -1183,9 +1201,12 @@ public final class InputSession {
         return fusionWarmingSteps + latticePreviewSteps
     }
 
-    /// 合議を求め終える前に出した一覧を，まだ動かしていないか(求め終えたら合議の候補を足す)．
-    /// そうなら，followUps のあとで continueFusion を finished になるまで呼ぶ
-    public var awaitsFusionForList: Bool {
+    /// 候補を出したあとで続けて求めるものがあるか(一覧の合議の候補か，分岐図の注目している文節の点数)．
+    /// あれば，followUps のあとで continueFusion を finished になるまで呼ぶ
+    public var awaitsWorkAfterShowing: Bool { awaitsFusionForList || shownScoring != nil }
+
+    /// 合議を求め終える前に出した一覧を，まだ動かしていないか(求め終えたら合議の候補を足す)
+    private var awaitsFusionForList: Bool {
         guard case .selecting = phase else { return false }
         return listUntouched && listAwaitsFusion
     }
@@ -1193,6 +1214,7 @@ public final class InputSession {
     /// 別のモデルとの合議を待っているか．打ち間違いの訂正を前もって求めるのは，合議を終えてから始める
     /// (コアの少ない PC で推論どうしが取り合い，見えている文が決まるのが遅れるため)
     public var awaitsFusion: Bool {
+        if shownScoring != nil { return true }
         guard let fusing = activeFusing, fusing.canFuse, phase == .composing || awaitsFusionForList, !composition.isEmpty else { return false }
         return !fusing.hasFusion(for: composition.conversionReading)
     }
@@ -1201,6 +1223,7 @@ public final class InputSession {
     /// (先に prepareWarming で読み全体の変換を求めておく)．求め終えたあとに latticeWarmingSteps を取り出す．
     /// 次のキーが来たら呼ばない
     public func continueFusion() -> FusionProgress {
+        if let shown = shownScoring { return continueShownScoring(shown) }
         guard awaitsFusion, let fusing = activeFusing else { return .finished }
         let reading = composition.conversionReading
         let wasDecided = fusing.hasDecidedFirst(for: reading)
@@ -1214,13 +1237,29 @@ public final class InputSession {
         return progress
     }
 
+    /// 出した分岐図の，注目している文節の点数を裏で求める．時間のうちに求め終えたら，並べ替えて出し直してもらう
+    private func continueShownScoring(_ shown: ShownScoring) -> FusionProgress {
+        let segment = shown.segment
+        guard case .lattice(let lattice) = phase, composition.conversionReading == shown.reading, lattice.focusedIndex == shown.index,
+              lattice.focused.readingStart == segment.readingStart, lattice.focused.readingLength == segment.readingLength,
+              now() - shown.since < .seconds(DefaultSettings.shownReorderWindow) else {
+            shownScoring = nil
+            return .finished
+        }
+        guard latticeBuilder.prepareScoring(segment, reading: shown.reading, context: shown.context) else { return .waiting }
+        conversionArrivalHandler?()
+        shownScoring = nil
+        return .finished
+    }
+
     /// 前もって採点している分岐図(continueScoring)．next 番目の文節から先をまだ採点していない
     private var scoringLattice: (lattice: SegmentLattice, reading: String, ranked: SegmentLattice.Segment?, order: [Int], next: Int)?
 
     /// Space で出す候補(分岐図の文節ごとの候補か，文全体の一覧)の並べ替えに使う点数を，推論を待たずに 1 歩ずつ求めておく．
     /// 採点が遅い環境では，候補を出したあとは並べ替えない(LatticeBuilder.scored)ので，ここで求めておかないと並べ替えた順にならない．
-    /// 先読み(latticeWarmingSteps)のあとに，finished になるまで呼ぶ．次のキーが来たら呼ばない
-    public func continueScoring() -> FusionProgress {
+    /// 合議のあとに focusedOnly で呼んで，Space で初めに注目する文節だけを先に求め，先読み(latticeWarmingSteps)のあとに残りを求める．
+    /// どちらも finished になるまで呼ぶ．次のキーが来たら呼ばない
+    public func continueScoring(focusedOnly: Bool = false) -> FusionProgress {
         guard phase == .composing, !composition.isEmpty, let scorer = rerankingScorer else { return .finished }
         let reading = composition.conversionReading
         guard settings.current.candidatePresentation.segmentsReading else {
@@ -1229,16 +1268,18 @@ public final class InputSession {
         }
         let builder = latticeBuilder
         guard var work = scoringLattice, work.reading == reading else {
-            // Space で初めに注目する文節から採点する
-            let lattice = initialLattice(builder)
+            // Space で初めに注目する文節から採点する．Space と同じく，文節の候補はまだ求めず，1 文節ずつ求める
+            // (一度に求めると，メインスレッドを塞いで次のキーや Space を待たせる)
+            let lattice = initialLattice(builder, quick: true)
             let order = lattice.segments.indices.sorted { abs($0 - lattice.focusedIndex) < abs($1 - lattice.focusedIndex) }
             scoringLattice = (lattice, reading, nil, order, 0)
             return .advanced
         }
-        guard work.order.indices.contains(work.next) else { return .finished }
+        guard work.order.indices.contains(work.next), !focusedOnly || work.next == 0 else { return .finished }
         let index = work.order[work.next]
         let context = LatticeBuilder.context(in: work.lattice, at: index)
-        let ranked = work.ranked ?? builder.rankedByContext(work.lattice.segments[index], reading: reading, context: context, scoring: .later)
+        let ranked = work.ranked ?? builder.rankedByContext(builder.filled(work.lattice.segments[index], reading: reading), reading: reading,
+                                                            context: context, scoring: .later)
         let isPrepared = builder.prepareScoring(ranked, reading: reading, context: context)
         work.ranked = isPrepared ? nil : ranked
         if isPrepared { work.next += 1 }
@@ -2855,6 +2896,7 @@ public final class InputSession {
         splitMode = false
         inlineEdit = nil
         reordered = nil
+        shownScoring = nil
         readingCaret = nil
         settledLive = nil
         lastLive = nil
@@ -5012,6 +5054,7 @@ public final class InputSession {
     /// 押した対象が今の状態に無ければ何もしない
     public func choose(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
         listUntouched = false
+        shownScoring = nil
         guard !context.isSecure else { return leaveForSecureField() }
         return inField(context) { chooseInField(target, context: context) }
     }
