@@ -23,6 +23,7 @@
         "context": { "isSecure": true }
       }
     },
+    { "id": 6, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "henkan" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false, "pressedAt": 4294967295, "isRepeat": true }, "context": { "isSecure": false } } },
     { "id": 6, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "space" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false }, "context": { "isSecure": false } } },
     { "id": 7, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "hankakuZenkaku" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false }, "context": { "isSecure": false } } },
     { "id": 8, "body": { "type": "setMode", "session": 4, "mode": "direct" } },

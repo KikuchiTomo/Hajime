@@ -34,7 +34,8 @@ extension KeyEvent {
         if wire.modifiers.shift { modifiers.insert(.shift) }
         if wire.modifiers.control { modifiers.insert(.control) }
         if wire.modifiers.alt { modifiers.insert(.option) }
-        self.init(key, modifiers: modifiers, keyLabel: wire.keyLabel, isKeypad: wire.isKeypad)
+        self.init(key, modifiers: modifiers, keyLabel: wire.keyLabel, isKeypad: wire.isKeypad,
+                  pressedAt: wire.pressedAt, isRepeat: wire.isRepeat ?? false)
     }
 }
 
@@ -161,9 +162,11 @@ extension WireSessionState {
     /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする．
     /// returnsToDirect は，日本語のモードで入力していないときの Enter と Esc のあとで英数に戻すか(ゲーム)．DLL はキーをアプリに渡し，
     /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
+    /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
-                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false) {
+                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
+                thumbKeys: [KeyEvent.Key] = []) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -175,6 +178,12 @@ extension WireSessionState {
                 && (!typesLetters || entry.command.changesMode || entry.command.isTool) {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
+            }
+            if !passesKeysThrough, mode == .japanese {
+                for key in thumbKeys {
+                    guard let chord = KeyStroke(KeyEvent(key)).flatMap(WireKeyChord.init), !chords.contains(chord) else { continue }
+                    chords.append(chord)
+                }
             }
             if !passesKeysThrough {
                 chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
@@ -192,7 +201,7 @@ extension WireSessionState {
     /// DLL が英字を打つときに使う配列(設定の「キー配列」)．macOS と同じく，ローマ字入力と英字入力のときだけ使う．
     /// OS の配列のままなら nil
     public static func keyboardLayout(for settings: Settings) -> String? {
-        guard settings.keyboardLayout != .system, settings.inputStyle != .kana else { return nil }
+        guard settings.keyboardLayout != .system, !settings.inputStyle.typesKana else { return nil }
         return settings.keyboardLayout.rawValue
     }
 }

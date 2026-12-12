@@ -114,6 +114,12 @@ pub struct KeyInput {
     pub key_label: Option<String>,
     #[serde(rename = "isKeypad")]
     pub is_keypad: bool,
+    #[serde(rename = "pressedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed_at: Option<u32>,
+    #[serde(rename = "isRepeat")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_repeat: Option<bool>,
 }
 
 impl fmt::Debug for KeyInput {
@@ -123,6 +129,8 @@ impl fmt::Debug for KeyInput {
             .field("modifiers", &self.modifiers)
             .field("keyLabel", &REDACTED)
             .field("isKeypad", &self.is_keypad)
+            .field("pressedAt", &self.pressed_at)
+            .field("isRepeat", &self.is_repeat)
             .finish()
     }
 }

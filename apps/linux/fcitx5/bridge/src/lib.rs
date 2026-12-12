@@ -4,6 +4,7 @@
 //! 文字列はすべて UTF-8．橋渡しが返す文字列は，次に同じ橋渡しを呼ぶまで有効
 
 pub mod popup;
+mod repeat;
 pub mod session;
 pub mod ui;
 
@@ -12,6 +13,7 @@ mod ffi;
 use hajime_tsf::menu::Selection;
 use ipc::client::EngineClient;
 use ipc::{FieldContext, InputMode, Key, KeyInput, Modifiers, Rect, RequestBody, ResponseBody};
+use repeat::RepeatTracker;
 use session::{Output, Preedit, Session};
 use std::ffi::CString;
 use std::io::Read;
@@ -34,6 +36,13 @@ pub struct MenuItem {
     pub id: u32,
     pub label: CString,
     pub checked: bool,
+}
+
+/// キーの位置(evdev のキーコード)と，キーを受けた時刻(ミリ秒)．分からなければ None
+#[derive(Clone, Copy, Debug, Default)]
+pub struct KeyPress {
+    pub scan: Option<u16>,
+    pub time: Option<u32>,
 }
 
 /// エンジンの実行ファイルを起こし，エンジンと候補の指示の両方につなぐ
@@ -61,6 +70,8 @@ pub struct Bridge {
     announcement: CString,
     /// 候補ウィンドウが動いているかを最後に確かめた時刻と，その結果
     window_checked: Option<(Instant, bool)>,
+    /// 押し続けて OS がくり返したキーかを見分ける
+    repeats: RepeatTracker,
     menu: Vec<MenuItem>,
 }
 
@@ -111,6 +122,7 @@ impl Bridge {
             hints: CString::default(),
             announcement: CString::default(),
             window_checked: None,
+            repeats: RepeatTracker::default(),
             menu: Vec::new(),
         })
     }
@@ -154,18 +166,28 @@ impl Bridge {
         key: Key,
         modifiers: Modifiers,
         is_keypad: bool,
-        scan: Option<u16>,
+        press: KeyPress,
         context: FieldContext,
     ) -> bool {
+        let is_repeat = press.scan.map(|scan| self.repeats.press(scan, press.time));
         let input = KeyInput {
             key,
             modifiers,
-            key_label: scan.filter(|_| !is_keypad).and_then(key_label),
+            key_label: press.scan.filter(|_| !is_keypad).and_then(key_label),
             is_keypad,
+            pressed_at: press.time,
+            is_repeat,
         };
         let output = self.session(display).key(input, context);
         self.output_display = display;
         self.store(output)
+    }
+
+    /// キーを離した．押し続けたキーのくり返しを見分けるのに使う(エンジンには送らない)
+    pub fn key_released(&mut self, press: KeyPress) {
+        if let Some(scan) = press.scan {
+            self.repeats.release(scan, press.time);
+        }
     }
 
     pub fn wake(&mut self, display: Display, context: FieldContext) {
@@ -175,6 +197,7 @@ impl Bridge {
     }
 
     pub fn activate(&mut self, display: Display, context: FieldContext) {
+        self.repeats.reset();
         let output = self.session(display).activate(context);
         self.output_display = display;
         self.store(output);

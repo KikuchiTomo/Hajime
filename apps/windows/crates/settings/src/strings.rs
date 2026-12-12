@@ -188,6 +188,8 @@ pub mod menu {
 pub mod choice {
     pub const INPUT_STYLE: &str = "入力方式";
     pub const KEYBOARD_LAYOUT: &str = "キー配列";
+    pub const THUMB_SHIFT_KEYS: &str = "親指キー";
+    pub const THUMB_SHIFT_WINDOW: &str = "同時打鍵の判定時間";
     pub const ENGLISH_INPUT_LIVE_CONVERSION: &str = "英字入力のライブ変換";
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
     pub const ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE: (&str, &str) = ("kyouha", "今日は");
@@ -812,6 +814,11 @@ pub mod more {
         }
     }
 
+    /// 親指シフト入力の同時打鍵の判定時間の表示(macOS の UIStrings.Choice.milliseconds)
+    pub fn milliseconds(value: f64) -> String {
+        format!("{value} ミリ秒")
+    }
+
     /// 入力中の候補を表示しない件数の表示．0 はオフ(macOS の UIStrings.More.skipCount)
     pub fn skip_count(value: f64) -> String {
         if value == 0.0 {
@@ -921,6 +928,7 @@ pub mod keys {
         ("kanaStyle", "かな入力"),
         ("englishStyle", "英字入力"),
         ("englishAutoStyle", "英字入力(自動)"),
+        ("thumbShiftStyle", "親指シフト入力"),
         ("insertSpace", "空白を入力"),
         ("insertAlternateSpace", "逆の幅の空白を入力"),
         ("insertHalfwidthSpace", "半角空白を入力"),
@@ -1472,6 +1480,8 @@ pub mod sync {
         ("showsAssociationHint", "連想の案内を表示"),
         ("recordsUsage", "入力の統計を記録"),
         ("keyboardLayout", "キー配列"),
+        ("thumbShiftKeys", "親指キー"),
+        ("thumbShiftWindow", "同時打鍵の判定時間"),
         ("keymap", "キー設定"),
         ("symbolRules", "記号"),
         ("userDictionary", "ユーザー辞書"),

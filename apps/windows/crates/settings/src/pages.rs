@@ -1250,6 +1250,7 @@ pub enum RangeKind {
     ModeIndicatorDuration,
     CandidateFontSize,
     AssociationLimit,
+    ThumbShiftWindow,
     CustomThemeCornerRadius,
     MeaningSenseLimit,
     BranchSegmentsPerGroup,
@@ -1283,6 +1284,7 @@ impl RangeKind {
             RangeKind::ModeIndicatorDuration => ranges.mode_indicator_duration,
             RangeKind::CandidateFontSize => ranges.candidate_font_size,
             RangeKind::AssociationLimit => ranges.association_limit,
+            RangeKind::ThumbShiftWindow => ranges.thumb_shift_window,
             RangeKind::CustomThemeCornerRadius => ranges.custom_theme_corner_radius,
             RangeKind::MeaningSenseLimit => ranges.meaning_sense_limit,
             RangeKind::BranchSegmentsPerGroup => ranges.branch_segments_per_group,
@@ -1313,6 +1315,7 @@ impl RangeKind {
     pub fn step(self, catalog: &crate::catalog::Catalog) -> f64 {
         match self {
             RangeKind::AssociationLimit => catalog.association_limit_step,
+            RangeKind::ThumbShiftWindow => catalog.thumb_shift_window_step,
             RangeKind::PaletteCellSize => catalog.palette_cell_size_step,
             RangeKind::PaletteScale => catalog.palette_scale_step,
             _ => 1.0,
@@ -1511,6 +1514,18 @@ fn input() -> Vec<Section> {
                 )
                 .with_example(choice::ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE)
                 .enabled_when(Is("inputStyle", "english")),
+                Row::choice(
+                    choice::THUMB_SHIFT_KEYS,
+                    "thumbShiftKeys",
+                    options::THUMB_SHIFT_KEYS,
+                )
+                .enabled_when(Is("inputStyle", "thumbShift")),
+                Row::stepper(
+                    choice::THUMB_SHIFT_WINDOW,
+                    "thumbShiftWindow",
+                    RangeKind::ThumbShiftWindow,
+                )
+                .enabled_when(Is("inputStyle", "thumbShift")),
                 Row::choice(
                     choice::KEYBOARD_LAYOUT,
                     "keyboardLayout",

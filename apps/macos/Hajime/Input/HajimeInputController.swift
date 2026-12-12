@@ -29,6 +29,8 @@ final class HajimeInputController: IMKInputController {
     private var prefetchTask: Task<Void, Never>?
     /// 打鍵が止まってから予測を出す設定で，予測を出す時機を待つタイマー(InputSession.revealPrediction)．次のキーが来たらやめる
     private var predictionTask: Task<Void, Never>?
+    /// 親指シフト入力で，同時打鍵の判定時間が過ぎるのを待つタイマー(InputSession.resolveThumbShift)．次のキーが来たらやめる
+    private var thumbShiftTask: Task<Void, Never>?
     /// 打ち間違いの見直しの記録．補正が出ないときに，求めなかったのか・時間切れか・直さないと決めたのかを実機で見分けるため．
     /// 打った文字・読み・候補は記録せず，数と時間と結果の種類だけを残す(docs/dev/SECURITY-MODEL.md)
     private static let correctionLogger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "correction")
@@ -88,6 +90,8 @@ final class HajimeInputController: IMKInputController {
         followUpTask = nil
         predictionTask?.cancel()
         predictionTask = nil
+        thumbShiftTask?.cancel()
+        thumbShiftTask = nil
         // キーを受けた入力先が，候補・予測・案内のウィンドウを使う(ほかの入力先の遅れた処理では出させない)
         presenter.claimWindows()
         let context = root.contextProvider.context(for: client, includePrecedingText: !session.isComposing)
@@ -116,7 +120,29 @@ final class HajimeInputController: IMKInputController {
             scheduleSettle(client: client, context: context)
         }
         schedulePrediction(client: client, context: context)
+        scheduleThumbShift(client: client, context: context)
         return result.handled
+    }
+
+    /// 親指シフト入力で決まっていない打鍵があれば，判定時間が過ぎたときに決めて，キーを処理したときと同じ続きの処理を行う．
+    /// 次のキーが来たらやめる(決めるのは次のキーの処理の中で行う)
+    @MainActor
+    private func scheduleThumbShift(client: any IMKTextInput, context: InputContext) {
+        guard let wait = session.thumbShiftWait else { return }
+        thumbShiftTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            let actions = self.session.resolveThumbShift()
+            self.presenter.apply(actions, to: client)
+            self.followUpTask?.cancel()
+            self.runFollowUps(client: client, context: context)
+            if actions.contains(.awaitCorrections) {
+                self.correctAfterConversion(client: client, context: context)
+            } else {
+                self.scheduleSettle(client: client, context: context)
+            }
+            self.schedulePrediction(client: client, context: context)
+        }
     }
 
     /// 打鍵が止まってから予測を出す設定なら，最後のキーから設定の時間(predictionDelay)たったときに予測を出す．
@@ -142,6 +168,8 @@ final class HajimeInputController: IMKInputController {
         followUpTask = nil
         predictionTask?.cancel()
         predictionTask = nil
+        thumbShiftTask?.cancel()
+        thumbShiftTask = nil
         cancelPrefetch()
     }
 

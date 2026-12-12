@@ -139,6 +139,14 @@
         {
           "name": "isKeypad",
           "type": "bool"
+        },
+        {
+          "name": "pressedAt",
+          "type": "u32?"
+        },
+        {
+          "name": "isRepeat",
+          "type": "bool?"
         }
       ]
     },

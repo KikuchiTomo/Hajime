@@ -133,6 +133,8 @@ mod tests {
             modifiers,
             key_label: None,
             is_keypad: false,
+            pressed_at: None,
+            is_repeat: None,
         }
     }
 
