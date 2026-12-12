@@ -180,7 +180,7 @@ final class EnglishWordCorrector {
             return found
         }
         // 3. 長い英単語のあとに日本語を続けたもの(「javascript」+「wo」，「jvascript」+「de」)
-        if allowsMisspelling, let found = longWordBeforeJapanese(tails: rule.misspellingTails(from: tails), rule: rule) { return found }
+        if allowsMisspelling, let found = longWordBeforeJapanese(tails: tails, rule: rule) { return found }
         // 4. 綴りの誤り
         return misspelling(startingBefore: nil)
     }
@@ -188,6 +188,7 @@ final class EnglishWordCorrector {
     /// 長い英単語かその綴りの誤りのあとに，助詞などで始まる日本語を続けたもの．後ろの日本語まで含めた並び(「jvascriptde」)には
     /// 近い語が無いので，日本語として読める後ろを除いた並びで探す．短い語は，日本語の打ち間違いの一部と取り違えやすいので探さない
     private func longWordBeforeJapanese(tails: [Composition.Tail], rule: TypoCorrectionRule) -> Correction? {
+        let misspellingTails = rule.misspellingTails(from: tails)
         for tail in tails where tail.keys.first?.isLowercase == true {
             let keys = Array(tail.keys)
             let stems = stride(from: keys.count - 1, through: DefaultSettings.minimumLongWordLength, by: -1).filter { end in
@@ -197,7 +198,7 @@ final class EnglishWordCorrector {
                 Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: stem, word: word, isMisspelling: isMisspelling)
             }
             for stem in stems { if let word = englishWord(stem) { return correction(stem, word, isMisspelling: false) } }
-            for stem in stems where WordLanguageClassifier.reading(of: stem) == nil {
+            for stem in stems where misspellingTails.contains(tail) && WordLanguageClassifier.reading(of: stem) == nil {
                 if let word = rule.correction(for: stem, isWord: false, suggestions: lexicon.suggestions(for: stem)) {
                     return correction(stem, word, isMisspelling: true)
                 }
@@ -232,18 +233,19 @@ final class EnglishWordCorrector {
         // 記号のあとの語は，記号までの読みを手がかりにする
         let wordContext = start.kanaCount == 0 ? leftContext : WordLanguageContext.of(precedingText: String(composition.kana.prefix(start.kanaCount)))
         if freezeWholeTypedWord(in: &composition) || freezeEnglishWord(in: &composition, context: wordContext) { return .wholeReading }
+        // 子音で終わる英単語の綴りの誤り(「jvascript」)は，最後のキーが打ちかけで残り，打っているあいだは探せない．
+        // 語の一部だけ(「script」)を英単語にする前に，英字の打ち始めからの綴りの誤りかを調べる
+        if active == nil, !composition.isSettled, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english,
+           let found = search(in: composition, includingPending: true), found.isMisspelling {
+            active = found
+            return .wordInReading
+        }
         var count = 0
         while count < DefaultSettings.maximumWordsReadAsRomaji {
             let outcome = freezeWordReadAsRomaji(in: &composition, tentatively: tentatively)
             if count == 0, outcome == .restored { restored = true }
             guard outcome == .frozen else { break }
             count += 1
-        }
-        // 子音で終わる英単語の綴りの誤り(「jvascript」)は，最後のキーが打ちかけで残り，打っているあいだは探せない
-        if active == nil, !composition.isSettled, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english,
-           let found = search(in: composition, includingPending: true), found.isMisspelling {
-            active = found
-            return .wordInReading
         }
         if resplit(in: &composition, isFinal: !tentatively) { return .wordInReading }
         return count > 0 ? .wordInReading : nil

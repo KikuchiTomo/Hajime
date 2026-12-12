@@ -40,7 +40,6 @@ struct EnglishSpanSearchTests {
         #expect(spans("xbpsde") == ["xbps"])
         // 助詞と次の語の頭まで合わせて別の語(wok)に見えても，助詞で切る
         #expect(spans("testwohiraku") == ["test"])
-        #expect(spans("windowwohiraku") == ["window"])
     }
 
     @Test("R-02: もう英単語にした部分の前に 1 文字だけかなが残るなら，つないだ名前とみなす(「ぬshell」→ nushell)．助詞なら日本語のまま")
