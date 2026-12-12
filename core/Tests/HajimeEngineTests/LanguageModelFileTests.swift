@@ -30,6 +30,47 @@ struct LanguageModelFileTests {
         try LanguageModelFile.verified(at: url, expectedSize: size, expectedSHA256: sha256, previous: previous)
     }
 
+    /// 並びの数が count の表．どの並びの点も probability にする．「あ」の点を見分けに使えるよう，その並びのキーを含める
+    private func table(count: Int, probability: Float) -> Data {
+        var key: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in [UInt8(1)] + Array("あ".utf8) { key = (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+        let keys = (Set((1..<UInt64(count)).map { $0 &* 0x9e37_79b9_7f4a_7c15 }).union([key])).sorted()
+        var data = Data(Array("HJLM1".utf8) + [0, 0, 0])
+        func append<T>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
+        append(UInt32(1).littleEndian)
+        append(UInt32(keys.count).littleEndian)
+        append(Float(-12).bitPattern.littleEndian)
+        append(Float(-1).bitPattern.littleEndian)
+        for key in keys { append(key.littleEndian) }
+        for _ in keys { append(probability.bitPattern.littleEndian) }
+        return data
+    }
+
+    @Test("R-25: 表を引いているあいだでも，更新で新しい表に置き換えられ，古い表を消せる．引いている表の点は変わらない")
+    func replacedWhileOpen() throws {
+        let url = try write(table(count: 50_000, probability: -3))
+        let old = url.appendingPathExtension("old")
+        defer { for file in [url, old] { try? FileManager.default.removeItem(at: file) } }
+        func score(_ model: CharacterNGramModel) -> Float { model.logProbability(of: "あ", after: "", countsEnd: false) }
+        let running = try LanguageModelFile.load(at: url)
+        let before = score(running)
+        // インストーラーと同じく，使われているファイルの名前を変えてから，同じ名前で新しいファイルを置く
+        try FileManager.default.moveItem(at: url, to: old)
+        try table(count: 50_000, probability: -5).write(to: url)
+        let updated = try LanguageModelFile.load(at: url)
+        #expect(score(updated) != before)
+        #expect(score(running) == before)
+        // 引いているまま，古いファイルと新しいファイルを消せる
+        try FileManager.default.removeItem(at: old)
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+        try FileManager.default.removeItem(at: url)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        // 消した名前で，もう一度置ける
+        try table.write(to: url)
+        #expect(try LanguageModelFile.load(at: url).order == 2)
+        #expect(score(running) == before)
+    }
+
     @Test("R-25: 大きさとハッシュが合えば読む")
     func accepts() throws {
         let url = try write(table)
