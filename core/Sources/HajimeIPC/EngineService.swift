@@ -141,6 +141,8 @@ public final class EngineService {
     /// 打ち間違いの訂正を別に求めるもの(Zenzai があるとき)．nil なら InputSession が変換器で求める
     private let typoService: (any TypoCorrecting)?
     private let now: () -> ContinuousClock.Instant
+    /// 届いた時刻(arrivalTime)を数える起点
+    private let startedAt: ContinuousClock.Instant
     private var nextCorrection: UInt64 = 1
     /// 同期の操作(Windows の設定の画面から頼まれる)．無ければ同期の要求に malformed を返す
     let sync: (any SyncControlling)?
@@ -200,6 +202,7 @@ public final class EngineService {
         self.log = log
         self.typoService = typoService
         self.now = now
+        self.startedAt = now()
         self.sync = sync
         self.files = files
         self.makeSession = makeSession
@@ -387,6 +390,9 @@ public final class EngineService {
             flushLearning()
             // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
             return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
+        case .keyReleased(let session, let input, let context):
+            guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+            return keyReleased(input, context: context, session: session, current: current)
         case .wake(let session, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             return wake(session: session, current: current, context: context)
@@ -606,6 +612,9 @@ public final class EngineService {
             return .done
         case .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
             return syncResponse(for: request) ?? .error(code: .malformed)
+        case .readTargets:
+            // 利用者がゲームなどの不具合を報告するときに，設定の画面から写す．新しいものから並べる
+            return .targets(targets: targetLog.records.reversed().map(WireTargetEntry.init))
         case .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries:
             return linkedDictionaryResponse(for: request) ?? .error(code: .malformed)
         case .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
@@ -674,7 +683,7 @@ public final class EngineService {
     private func key(_ input: WireKeyInput, context wire: WireFieldContext, session: UInt32, current: Session) -> WireResponseBody {
         let context = InputContext(wire, settings: settings.current)
         if let caret = wire.caret { lastAnchor = caret }
-        guard let event = KeyEvent(input) else {
+        guard var event = KeyEvent(input) else {
             return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, isGame: current.isGame, wakeAfter: nil))
         }
         // 次のキーが来たら，前のキーの並びの訂正は要らない(待たせていた変換も InputSession がやめる)．
@@ -684,22 +693,53 @@ public final class EngineService {
         sessions[session]?.prefetch = nil
         current.input.branchMirrored = current.drawsWindowInClient ? clientBranchMirrored : branchMirrored
         if context.isSecure { dropPendingWork(of: session) }
+        // キーを受けた時刻を知らせない DLL・アドオンでは，届いた時刻で同時打鍵を判定する
+        if event.pressedAt == nil { event.pressedAt = arrivalTime() }
         let result = current.input.handle(event, context: context)
+        let actions = didProcessKey(result.actions, session: session, current: current, context: context)
+        sessions[session]?.stoppedAt = now()
+        return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)
+    }
+
+    /// キーを離した．親指シフト入力で，決まっていない打鍵を待たずに決めるのに使う．キーはアプリに渡す
+    private func keyReleased(_ input: WireKeyInput, context wire: WireFieldContext, session: UInt32, current: Session) -> WireResponseBody {
+        let context = InputContext(wire, settings: settings.current)
+        var actions: [ClientAction] = []
+        if !context.isSecure, var event = KeyEvent(input) {
+            if event.pressedAt == nil { event.pressedAt = arrivalTime() }
+            let decided = current.input.release(event)
+            if !decided.isEmpty { actions = didProcessKey(decided, session: session, current: current, context: context) }
+        }
+        return edit(actions, handled: false, session: session, anchor: lastAnchor)
+    }
+
+    /// キーが届いた時刻(ミリ秒．32 ビットで一周する)
+    private func arrivalTime() -> UInt32 {
+        UInt32(truncatingIfNeeded: Int64((now() - startedAt) / .milliseconds(1)))
+    }
+
+    /// 同時打鍵の判定時間の残り(ミリ秒)．決まっていない打鍵が無ければ nil
+    private func thumbShiftRemaining(_ current: Session) -> UInt32? {
+        guard let wait = current.input.thumbShiftWait else { return nil }
+        let elapsed = current.stoppedAt.map { Int((now() - $0) / .milliseconds(1)) } ?? 0
+        return UInt32(clamping: max(wait - elapsed, 0))
+    }
+
+    /// キーを処理したあとの始末．打鍵が止まったあとの処理を初めからやり直し，続けて求めるものを決める
+    private func didProcessKey(_ actions: [ClientAction], session: UInt32, current: Session, context: InputContext) -> [ClientAction] {
         rememberMode(of: current)
         // 入力を終えたら，次の入力は短い読みから始まるので，合間の変換をまた試す
         if !current.input.isComposing { sessions[session]?.deferredIsSlow = false }
         sessions[session]?.hasSettled = false
-        sessions[session]?.stoppedAt = now()
         // 読み直しのチップを操作したら，閉じるまでの時間を数え直す
         sessions[session]?.chipShownAt = now()
         sessions[session]?.warming = []
         sessions[session]?.followUps = current.input.followUps(context: context)
-        var actions = result.actions
         if actions.contains(.awaitCorrections), let request = current.input.lateCorrectionRequest {
             // 変換はもう出ている．訂正は裏で求め，届いたら次の wake で変換を直す(macOS の HajimeInputController と同じ)
             startCorrections(request, purpose: .conversion(deadline: now() + .seconds(settings.current.lateCorrectionTimeout)), session: session)
         }
-        return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)
+        return actions
     }
 
     private func wake(session: UInt32, current: Session, context wire: WireFieldContext) -> WireResponseBody {
@@ -727,7 +767,12 @@ public final class EngineService {
             // 変換を待っていて求められなかった予測は，届いたいま求める
             if current.input.needsFollowUpsAfterArrival { sessions[session]?.followUps = current.input.followUps(context: context) }
         }
-        if let step = sessions[session]?.followUps.first {
+        if let remaining = thumbShiftRemaining(current) {
+            // 同時打鍵の判定時間が過ぎたら，決まっていなかった打鍵を処理する．過ぎるまでは，ほかの続きの処理を待たせる
+            if remaining == 0 {
+                actions += didProcessKey(current.input.resolveThumbShift(), session: session, current: current, context: context)
+            }
+        } else if let step = sessions[session]?.followUps.first {
             // 画面を出したあとで求めて足す処理を，1 回の wake に 1 つずつ動かす(macOS の HajimeInputController と同じ)
             sessions[session]?.followUps.removeFirst()
             actions += step()
@@ -926,6 +971,7 @@ public final class EngineService {
     /// 打っているあいだの続きの処理のために来てもらうまでの時間．予測を出す時機(打鍵が止まってから出す設定)にも来てもらう
     private func typingWakeAfter(_ session: UInt32) -> UInt32? {
         guard let current = sessions[session] else { return nil }
+        if let remaining = thumbShiftRemaining(current) { return remaining }
         let other = otherTypingWakeAfter(current)
         guard current.input.awaitsPrediction else { return other }
         return min(other ?? .max, Self.milliseconds(predictionDelay(of: current)))
@@ -1091,11 +1137,13 @@ public final class EngineService {
     /// application は入力先のアプリ(activate で受け取ったもの)．除外設定で IME を使わないアプリなら，DLL が文字のキーを受け取ると答えない状態を返す
     private func state(of input: InputSession, application: String?, isGame: Bool = false, wakeAfter: UInt32?) -> WireSessionState {
         // パレットを開いているあいだは，DLL にすべてのキーを送ってもらう(探す欄に打つ文字・矢印・Esc をアプリに渡さない)
-        WireSessionState(mode: input.mode, isComposing: input.isComposing || input.isPaletteOpen, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
+        WireSessionState(mode: input.mode, isComposing: input.wantsAllKeys, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
                          keyboardLayout: WireSessionState.keyboardLayout(for: settings.current),
                          undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
                          profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
-                         typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames)
+                         typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
+                         thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [],
+                         wantsKeyReleases: input.wantsKeyReleases)
     }
 
     private func perform(_ action: HostAction) {

@@ -135,6 +135,11 @@ private struct InputTab: View {
                 ExampleToggle(model: model, title: UIStrings.Choice.englishInputLiveConversion, keyPath: \.englishInputLiveConversion,
                               example: UIStrings.Choice.englishInputLiveConversionExample, titleWidth: titleWidth)
                     .disabled(model, unless: \.inputStyle, is: .english)
+                ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftKeys, keyPath: \.thumbShiftKeys, label: UIStrings.Choice.label(for:))
+                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
+                ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
+                                  step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
+                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
                 ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout, label: UIStrings.Choice.label(for:))
             }
             Section(UIStrings.Settings.characters) {
@@ -302,6 +307,7 @@ private struct ConversionTab: View {
                     ResettableToggle(model: model, title: UIStrings.Settings.proofreading, keyPath: \.proofreading)
                     ResettableToggle(model: model, title: UIStrings.Settings.symbolConversion, keyPath: \.symbolConversion)
                     ResettableToggle(model: model, title: UIStrings.Settings.latexConversion, keyPath: \.latexConversion)
+                    ResettableToggle(model: model, title: UIStrings.Settings.valueConversion, keyPath: \.valueConversion)
                 }
             }
             BuiltLater(stage: 6) {
@@ -346,6 +352,8 @@ private struct ConversionTab: View {
                 }
                 Section(UIStrings.Settings.learning) {
                     ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
+                    ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
+                    Text(UIStrings.Settings.contextLearningNote).font(.caption).foregroundStyle(.secondary)
                     Button(UIStrings.Settings.resetLearning, role: .destructive) { model.resetLearning() }
                 }
             }

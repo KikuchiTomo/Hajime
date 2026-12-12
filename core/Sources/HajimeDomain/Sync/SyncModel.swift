@@ -26,13 +26,13 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
             ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "alphanumericSpacing", "numberWidth",
              "alphabetWidth", "shiftStartsAlphabet", "numberSeparators", "alphanumericHyphen", "punctuationCommits", "keypadDirect",
              "questionExclamationCommits", "keypadCalculation", "cyclesLetterCase"]
-        case .keyboard: ["keyboardLayout"]
+        case .keyboard: ["keyboardLayout", "thumbShiftKeys", "thumbShiftWindow"]
         case .keys: ["keymap"]
         case .conversion:
             ["typoCorrection", "candidatePresentation", "initialFocus", "suggestionDisplay", "predictionDisplay", "predictionDelay", "predictionKeepsComposing", "suggestionSkipCount", "predictionPrefersHistory", "predictionFromCorrection", "hiddenPredictions", "listCandidatesPerPage", "branchCandidatesPerPage", "candidateGridColumns", "expandsGridOnPaging",
              "liveConversionDelay", "liveConversionSkipLength", "englishSkipLength", "correctionDelay", "rereading", "rereadingDelay", "reviewCorrectionTimeout", "lateCorrectionTimeout", "remembersRejectedCorrections", "correctionSensitivity", "showsSuggestions", "okuriganaStyle", "calculation", "postalCodeConversion", "handwriting", "homophoneNotes", "meaningPlacement", "meaningSenseLimit", "showsPartOfSpeech", "showsUsageExamples", "showsHomophones", "misuseNotes", "proofreading",
              "misreadings", "prefersKatakana", "showsVariantRow", "showsKeyHints", "showsReadingWindow", "alwaysShowsBranchHints", "showsFewerItems", "branchSegmentsPerGroup", "branchWindowWidth", "branchStartsOnTrunk", "numberKeySelection", "dateConversion", "symbolConversion", "emojiConversion", "emojiWordConversion", "emojiCandidatePosition", "emojiCandidateCount", "showsEmojiNames", "latexConversion",
-             "numberFormConversion", "numberFormGrouped", "numberFormCircled", "numberFormParenthesized", "numberFormKanji", "numberFormRoman", "learning",
+             "valueConversion", "numberFormConversion", "numberFormGrouped", "numberFormCircled", "numberFormParenthesized", "numberFormKanji", "numberFormRoman", "learning", "contextLearning",
              "association", "associationLimit", "showsAssociationHint", "handShiftCorrection", "looseReadings", "phoneticSpelling", "dynamicDictionary",
              "conversionMacros", "macroSkipsSameReading", "zenzaiModel", "englishTermCandidates", "englishWordCandidates", "commonEnglishWordPosition", "otherEnglishWordPosition", "otherEnglishWordMinimumLength", "contextualSegmentCandidates", "listSegmentAlternatives", "candidateReranking",
              "jinenModel"]

@@ -14,9 +14,9 @@ public final class LearnedContents {
     /// 一覧．最後に使った日が新しく，回数の多いものから，上限(DefaultSettings.maximumListedLearnedEntries)まで
     public func entries() -> [LearnedEntry] {
         let records = corrections.ledger.records.map {
-            LearnedEntry(kind: .correction(rejected: $0.rejected), reading: $0.reading, text: $0.chosen, count: $0.chosenCount, lastDay: $0.lastDay)
+            LearnedEntry(kind: .correction(rejected: $0.displayRejected), reading: $0.displayReading, text: $0.displayChosen, count: $0.chosenCount, lastDay: $0.lastDay)
         }
-        // 直した変換は前の文節ごとに行を持つので，同じ直しは 1 行にまとめて回数を足す
+        // 直した変換は前後の語ごとに行を持つので，同じ直しは 1 行にまとめて回数を足す
         var merged: [LearnedEntry] = []
         for record in records {
             if let index = merged.firstIndex(where: { $0.isSameItem(as: record) }) {
@@ -39,7 +39,7 @@ public final class LearnedContents {
         let records = entries.filter { $0.kind != .phrase }
         guard !records.isEmpty else { return }
         corrections.remove { record in
-            records.contains { $0.kind == .correction(rejected: record.rejected) && $0.reading == record.reading && $0.text == record.chosen }
+            records.contains { $0.kind == .correction(rejected: record.displayRejected) && $0.reading == record.displayReading && $0.text == record.displayChosen }
         }
     }
 }

@@ -50,9 +50,22 @@ struct EnglishTermFileTests {
         #expect(dictionary.terms(forReading: "めた").isEmpty)
         #expect(dictionary.terms(forReading: "すど").isEmpty)
         #expect(dictionary.terms(forReading: "こんだ").isEmpty)
-        let lines = try String(contentsOf: url, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.map(String.init)
+        let rows = try String(contentsOf: url, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.map(String.init)
+        let lines = rows.filter { !$0.contains("\t") }
         #expect(lines.allSatisfy(EnglishTermDictionary.isValidTerm))
         #expect(Set(lines).count == lines.count)
         #expect(dictionary.count == lines.count)
+        // タブのある行は，正式な英語の表記と，かなで打つ読み．同じ表記を重ねず，どの読みからも引ける
+        let names = rows.filter { $0.contains("\t") }.map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        #expect(!names.isEmpty)
+        #expect(Set(names.map { $0[0] }).count == names.count)
+        for name in names {
+            #expect(name.count == 2 && EnglishTermDictionary.isValidName(name[0]))
+            for reading in name[1].split(separator: " ").map(String.init) {
+                #expect(reading.allSatisfy { ("ぁ"..."ゖ").contains($0) || $0 == "ー" })
+                #expect(dictionary.names(forReading: reading).contains(name[0]))
+            }
+        }
+        #expect(dictionary.names(forReading: "ちーむず") == ["Teams"])
     }
 }
