@@ -100,6 +100,14 @@ final class Harness {
         }
     }
 
+    /// 打鍵が止まったあとの合間の手順(合議と分岐図の先読み)を，アプリと同じく 1 つずつ動かし，合議が文を入れ替えたら出し直す
+    func warm() {
+        for step in session.latticeWarmingSteps {
+            step()
+            apply(session.refreshAfterFusion(context: context))
+        }
+    }
+
     func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], isKeypad: Bool = false) {
         lastResult = session.handle(KeyEvent(key, modifiers: modifiers, isKeypad: isKeypad), context: context)
         apply(lastResult.actions)

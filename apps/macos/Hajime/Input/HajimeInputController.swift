@@ -194,7 +194,7 @@ final class HajimeInputController: IMKInputController {
                 guard !Task.isCancelled else { return }
                 self.session.performDeferredConversion()
                 // 分岐図の候補も 1 文節ずつ前もって求める(文節ごとに次のキーに譲る)
-                await self.warmLattice()
+                await self.warmLattice(client: client, context: context)
             }
             // 打鍵が少し止まったら，見直すときに求める訂正を前もって求め始める
             if let self, let service = self.root.typoService {
@@ -213,7 +213,7 @@ final class HajimeInputController: IMKInputController {
                     self.presenter.apply(self.session.settle(context: context), to: client)
                 }
                 // 見直しを待つあいだに，Space で出す分岐図の候補を前もって求める
-                await self.warmLattice()
+                await self.warmLattice(client: client, context: context)
             }
             guard let self, self.session.awaitsReview else { return }
             // 見直すのは，打鍵が止まってから correctionDelay たったとき(前もって求めた時間を含める)
@@ -246,7 +246,7 @@ final class HajimeInputController: IMKInputController {
             Self.logOutcome("見直し", corrections: provided, actions: reviewActions, since: reviewStart)
             self.presenter.apply(reviewActions, to: client)
             // 見直しで読みを直したときは，直した読みの候補も前もって求める(変わらない文節はためたものを使う)
-            await self.warmLattice()
+            await self.warmLattice(client: client, context: context)
         }
     }
 
@@ -296,13 +296,16 @@ final class HajimeInputController: IMKInputController {
 
     /// 分岐図の候補を 1 文節ずつ前もって求める．文節ごとにほかの処理(次のキー)に譲り，取り消されたらやめる
     @MainActor
-    private func warmLattice() async {
+    private func warmLattice(client: any IMKTextInput, context: InputContext) async {
         // 先読みに使う読み全体の変換も，裏で求め終えてから始める
         guard await waitUntilPrepared({ self.session.prepareWarming() }) else { return }
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }
             InputSignposts.signposter.withIntervalSignpost("warmingStep") { step() }
+            // 合議が止まったときに見せた文を入れ替えたら，入れ替えたあとの文で出し直す
+            let refreshed = session.refreshAfterFusion(context: context)
+            if !refreshed.isEmpty { presenter.apply(refreshed, to: client) }
         }
     }
 

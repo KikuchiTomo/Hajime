@@ -16,6 +16,7 @@ struct EngineServiceLiveConversionTests {
 
     private let service: EngineService
     private let clock = Clock()
+    private let fuser: FakeCandidateFuser
 
     init() {
         var initial = DefaultSettings.settings
@@ -28,8 +29,10 @@ struct EngineServiceLiveConversionTests {
         converter.trailingWords["今日は雷"] = .init(readingCount: 2, textCount: 1)
         converter.trailingWords["今日はライブ"] = .init(readingCount: 3, textCount: 3)
         let clock = clock
+        let fuser = FakeCandidateFuser(converter: converter, results: ["きょうはらいぶ": ("京はライブ", true)])
+        self.fuser = fuser
         service = EngineService(
-            makeSession: { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings) },
+            makeSession: { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings, fusing: fuser) },
             settings: settings, ui: { _ in }, openSettings: { _ in }, now: { clock.now }
         )
     }
@@ -100,5 +103,20 @@ struct EngineServiceLiveConversionTests {
         let vowel = Self.compositions(press("u", session, id))
         #expect(vowel == ["今日はライブ"])
         #expect(!(consonant + vowel).contains { $0.hasPrefix("今日はらい") || $0 == "<確定>" })
+    }
+
+    @Test("打鍵が止まったあとに合議が文を入れ替えたら，次の wake で組み立て中の文字も入れ替え，Enter で同じ文を確定する")
+    func showsFusedSentence() throws {
+        let (id, session) = try open()
+        var last: WireResponseBody?
+        for character in "kyouharaibu" { last = press(character, session, id) }
+        let shown = pause(after: try #require(last), session, id)
+        #expect(fuser.hasFusion(for: "きょうはらいぶ"))
+        #expect(shown.last == "京はライブ")
+        #expect(shown.filter { $0 == "京はライブ" }.count == 1)
+        let enter = service.handle(WireRequest(id: 5, body: .key(session: session, input: WireKeyInput(key: .enter, modifiers: Self.plain, isKeypad: false),
+                                                                 context: Self.field)), from: id).body
+        guard case .edit(_, let operations, _) = enter else { return #expect(Bool(false)) }
+        #expect(operations.contains { if case .commit("京はライブ") = $0 { true } else { false } })
     }
 }

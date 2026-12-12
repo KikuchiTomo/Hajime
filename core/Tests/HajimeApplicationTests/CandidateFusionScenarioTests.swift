@@ -91,4 +91,64 @@ struct CandidateFusionScenarioTests {
         #expect(fuser.hasFusion(for: "あめ"))
         #expect(fuser.steps["あめ"] == 2)
     }
+
+    @Test("打鍵が止まったあとに合議が第 1 候補を入れ替えたら，見えている文も入れ替え，Enter で同じ文を確定する")
+    func showsWhatEnterCommits() {
+        let fake = converter()
+        let harness = Harness(converter: fake, fusing: FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", true)]))
+        harness.type("ame")
+        harness.settle()
+        #expect(harness.marked.text == "雨")
+        harness.warm()
+        #expect(harness.marked.text == "飴")
+        harness.press(.enter)
+        #expect(harness.committed == "飴")
+    }
+
+    @Test("合議が終わる前に Enter を押したら，見えている文をそのまま確定する")
+    func enterBeforeFusionFinishes() {
+        let fake = converter()
+        let harness = Harness(converter: fake, fusing: FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", true)]))
+        harness.type("ame")
+        harness.settle()
+        harness.session.latticeWarmingSteps.first?()
+        #expect(harness.session.refreshAfterFusion(context: harness.context).isEmpty)
+        harness.press(.enter)
+        #expect(harness.committed == "雨")
+    }
+
+    @Test("合議が第 1 候補を入れ替えなければ，表示を出し直さない．入れ替えたときも出し直すのは 1 回だけ", arguments: [(false, 0), (true, 1)])
+    func refreshesOnlyWhenReplaced(adopted: Bool, expected: Int) {
+        let fake = converter()
+        let harness = Harness(converter: fake, fusing: FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", adopted)]))
+        harness.type("ame")
+        harness.settle()
+        var refreshed = 0
+        for step in harness.session.latticeWarmingSteps {
+            step()
+            if !harness.session.refreshAfterFusion(context: harness.context).isEmpty { refreshed += 1 }
+        }
+        #expect(refreshed == expected)
+    }
+
+    @Test("出し直したあとに打ち足しても，消しても，確定を取り消しても，見えている文と確定する文がそろう")
+    func staysConsistentAfterRefresh() {
+        let fake = converter()
+        fake.table["あめが"] = [("雨が", nil)]
+        let harness = Harness(converter: fake, fusing: FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", true)]))
+        harness.type("ame")
+        harness.settle()
+        harness.warm()
+        harness.type("ga")
+        harness.settle()
+        harness.warm()
+        #expect(harness.marked.text == "雨が")
+        harness.press(.backspace)
+        harness.settle()
+        harness.warm()
+        #expect(harness.marked.text == "飴")
+        harness.press(.escape)
+        #expect(harness.marked.text.isEmpty)
+        #expect(harness.committed.isEmpty)
+    }
 }

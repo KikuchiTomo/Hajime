@@ -135,6 +135,7 @@ final class TypingLatencyProbe {
             await Task.yield()
             guard !Task.isCancelled else { return }
             measure("先読み") { step() }
+            record(measure("合議のあとに出し直す") { session.refreshAfterFusion(context: lastContext) }, source: "合")
         }
     }
 

@@ -742,6 +742,8 @@ public final class EngineService {
         } else if let step = current.warming.first {
             sessions[session]?.warming.removeFirst()
             step()
+            // 合議が止まったときに見せた文を入れ替えたら，入れ替えたあとの文で出し直す
+            actions += current.input.refreshAfterFusion(context: context)
         } else if current.input.awaitsReview, reviewDelay(of: current) == 0 {
             // 訂正は裏で求め，求め終わったあとの wake で見直す(打鍵を待たせない)
             if typoService != nil, let request = current.input.correctionRequest {

@@ -96,6 +96,9 @@ public final class InputSession {
     /// 読みのウィンドウ(R-31)に出している読み．出していなければ nil
     private var shownReading: String?
 
+    /// 合議の結果を見えている文に反映したか確かめ終えた読み(refreshAfterFusion)
+    private var refreshedFusionReading: String?
+
     private struct ResizePreviewKey: Hashable {
         var reading: String
         var start: Int
@@ -755,6 +758,21 @@ public final class InputSession {
         }
     }
 
+    /// 打鍵の合間の手順(latticeWarmingSteps)で，別のモデルとの合議が止まったときに見せた文を入れ替えていたら，入れ替えたあとの文で出し直す．
+    /// Enter で入るのは合議を重ねた第 1 候補なので，出し直さないと，見えている文と違う文が確定する．
+    /// 手順を 1 つ進めるたびに呼ぶ．読みごとに 1 回だけ確かめ，文が変わらなければ何も返さない
+    public func refreshAfterFusion(context: InputContext) -> [ClientAction] {
+        withReading {
+            guard isSettled, phase == .composing, !composition.isEmpty, let fusing = activeFusing else { return [] }
+            let reading = composition.conversionReading
+            guard reading != refreshedFusionReading, let outcome = fusing.fusionOutcome(for: reading) else { return [] }
+            refreshedFusionReading = reading
+            guard case .differs(_, _, adopted: true, _) = outcome else { return [] }
+            let actions = rerender(context: context)
+            return actions.contains { if case .setMarkedText = $0 { true } else { false } } ? actions : []
+        }
+    }
+
     /// 打鍵が止まってから予測を出す設定(predictionDisplay が afterPause)で，読みを打っていて，予測をまだ出していないか．
     /// 待っていれば，最後のキーから設定の時間(predictionDelay)たったときに revealPrediction を呼ぶ．
     /// 待つのは入力メソッドのタイマーで，キーの処理(handle)の中では待たない
@@ -913,6 +931,7 @@ public final class InputSession {
     /// 日本語モードのキー．入力方式が前のキーから変わっていたら，組み立て中の文字を確定してから処理する
     private func handleJapanese(_ event: KeyEvent, command: KeymapCommand?, context: InputContext) -> KeyResult {
         isSettled = false
+        refreshedFusionReading = nil
         let styleChange = adoptInputStyle()
         if !styleChange.isEmpty, !Self.continuesAfterStyleChange(event) {
             // メニューなどで入力方式が変わっていたら，前の方式の文字を確定する．Backspace・Escape・Enter・Space・矢印などは
@@ -2179,6 +2198,7 @@ public final class InputSession {
         listSubstitutionPending = nil
         listContextReading = nil
         pendingRestResegmentation = nil
+        refreshedFusionReading = nil
         return [.setMarkedText(.empty), .hideCandidates] + hidePrediction
     }
 
