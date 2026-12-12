@@ -982,7 +982,7 @@ public final class InputSession {
 
     /// 入れ替えた表記を選んだ形の分岐図(確定のとき)．入れ替えが無いか，見えている文と同じにならなければ nil
     private func replacedLattice() -> SegmentLattice? {
-        guard phase == .composing, !rereading.replacements.isEmpty, settings.current.candidatePresentation.segmentsReading, let live = liveCandidate() else { return nil }
+        guard phase == .composing, !rereading.replacements.isEmpty, let live = liveCandidate() else { return nil }
         let shown = currentCandidate()
         guard shown.origin == .combined, shown.text != live.text else { return nil }
         let builder = latticeBuilder

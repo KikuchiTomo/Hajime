@@ -107,9 +107,9 @@ struct RereadingScenarioTests {
         #expect(harness.committed == expected)
     }
 
-    @Test("入れ替えた文の確定では，選んだ表記を学習に渡す．替える前の表記は渡さない")
-    func learnsReplacement() {
-        let harness = Self.paused()
+    @Test("入れ替えた文の確定では，選んだ表記を学習に渡す．替える前の表記は渡さない．候補を一覧で出す設定でも同じ", arguments: [CandidatePresentation.automatic, .list])
+    func learnsReplacement(presentation: CandidatePresentation) {
+        let harness = Self.paused(Self.harness(settings: Self.settings { $0.candidatePresentation = presentation }))
         harness.press(.tab)
         harness.press(.enter)
         let learned = harness.converter.committed.map(\.text)

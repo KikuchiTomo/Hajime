@@ -124,6 +124,20 @@ struct EngineRereadingTests {
         #expect(sent.value.contains { if case .hide = $0 { true } else { false } })
     }
 
+    @Test("操作したら，閉じるまでの時間を数え直す")
+    func lifetimeRestartsOnKey() throws {
+        let (id, session) = try open()
+        let (_, last) = pass(3, after: type(session, id), session, id)
+        let half = DefaultSettings.rereadingChipLifetime / 2 + 1
+        _ = pass(half, after: last, session, id)
+        let replaced = press(.tab, session, id)
+        sent.value = []
+        let (_, still) = pass(half, after: replaced, session, id)
+        #expect(!sent.value.contains { if case .hide = $0 { true } else { false } })
+        _ = pass(half, after: still, session, id)
+        #expect(sent.value.contains { if case .hide = $0 { true } else { false } })
+    }
+
     @Test("設定がオフなら，組み立て中の文字は止まったときのまま変わらない")
     func settingOff() throws {
         try settings.update { $0.rereading = false }

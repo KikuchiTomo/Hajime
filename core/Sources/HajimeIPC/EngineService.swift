@@ -690,6 +690,8 @@ public final class EngineService {
         if !current.input.isComposing { sessions[session]?.deferredIsSlow = false }
         sessions[session]?.hasSettled = false
         sessions[session]?.stoppedAt = now()
+        // 読み直しのチップを操作したら，閉じるまでの時間を数え直す
+        sessions[session]?.chipShownAt = now()
         sessions[session]?.warming = []
         sessions[session]?.followUps = current.input.followUps(context: context)
         var actions = result.actions
