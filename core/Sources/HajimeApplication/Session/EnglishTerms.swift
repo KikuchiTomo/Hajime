@@ -17,9 +17,11 @@ public final class EnglishTerms {
     }
 
     /// 今使う辞書．設定でオフか，語が 1 つも無ければ nil
-    public var dictionary: EnglishTermDictionary? {
+    public var dictionary: EnglishTermDictionary? { settings.current.englishTermCandidates ? spellings : nil }
+
+    /// 英字で書く語のつづりの辞書．英語の語を候補に足さない設定でも使う(変換器が出した「iPhone」を日本語の読みに替えないため)
+    var spellings: EnglishTermDictionary? {
         let current = settings.current
-        guard current.englishTermCandidates else { return nil }
         if let merged, merged.user == current.englishTerms { return merged.dictionary }
         var dictionary = EnglishTermDictionary(terms: current.englishTerms)
         if let bundledDictionary { dictionary = dictionary.merging(bundledDictionary) }
