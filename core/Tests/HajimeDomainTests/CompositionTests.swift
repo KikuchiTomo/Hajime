@@ -125,7 +125,7 @@ struct CompositionTests {
         #expect(composition.lastRegionStart == .init(rawCount: 10, kanaCount: composition.kana.count - 1))
         // 記号より前の部分は，英単語を探す部分に入れない
         #expect(composition.tails().map(\.keys) == ["pyt"])
-        #expect(composition.tails().allSatisfy(\.startsFreeRegion))
+        #expect(composition.tails().map(\.startsFreeRegion) == [true])
     }
 
     @Test("記号で分けた部分を取り出して英単語を確定させ，元の読みに戻せる．後ろの読みの位置もずれる")
