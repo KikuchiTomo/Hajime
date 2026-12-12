@@ -203,7 +203,7 @@ enum OperationEvaluation {
             let store = StaticSettings(settings)
             // 英語の語の辞書(R-24)は，リポジトリの頭で動かしたときに data/ から読む(make try と同じ)
             let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
-            let engineSession = engine.makeSession()
+            let engineSession = engine.makeEvaluationSession()
             let calendar = SystemCalendar(clock: { Date() })
             converter = SupplementedConverter(engineSession, settings: store, calendar: calendar, emoji: emoji, englishTerms: terms, corrections: corrections)
             // 直した変換の記録は，日を数えられるとき(calendar)だけ書く

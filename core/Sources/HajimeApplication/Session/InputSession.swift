@@ -1839,8 +1839,9 @@ public final class InputSession {
         let result = insertComposedCharacter(character, context: context)
         guard hasComposition, phase == .composing else { return result }
         typedAddress = address
-        if let address, TypedAddress.isAddress(address) {
-            // メールアドレスや URL の形になった．かなにせず，打ったとおりの文字を読みにする
+        if let address, TypedAddress.isAddress(address) || (settings.current.valueConversion
+            && CodeValue.isTypedCode(address, readsAsKana: composition.pending.isEmpty && !composition.kana.contains { $0.isASCII && $0.isLetter })) {
+            // メールアドレスや URL の形か，16 進数・色の値の形(0xff・#ff8800)になった．かなにせず，打ったとおりの文字を読みにする
             composition = newComposition()
             composition.insertLiteral(address, rawKey: nil)
             // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する
@@ -1967,6 +1968,7 @@ public final class InputSession {
                 composition.replaceLastCharacter(with: separator)
             }
             composition.insertLiteral(text, rawKey: character)
+            corrector.joinSlashes(in: &composition)
         } else if let separator = SymbolTable.numberSeparator(for: character, after: previous, settings: settings.current) {
             // 数字のあとの「.」「,」は小数点と桁区切り(「3.14」「1,000」．設定)．句読点ではないので，句読点で確定しない
             corrector.commitAsTyped(into: &composition)
@@ -2212,7 +2214,9 @@ public final class InputSession {
         // 英語にも日本語にも読める語(「make」)は，前が英語のときや利用者が決めた語なら英語にする
         let context = WordLanguageContext.of(precedingText: compositionLeftContext)
         var restored = false
-        let frozen = corrector.freezeWords(in: &composition, leftContext: context, tentatively: tentatively, restored: &restored)
+        var frozen = corrector.freezeWords(in: &composition, leftContext: context, tentatively: tentatively, restored: &restored)
+        if corrector.joinFileNames(in: &composition) { frozen = .wordInReading }
+        corrector.joinSlashes(in: &composition, atRest: true, isFinal: !tentatively)
         if frozen != nil {
             didFreezeEnglishWord()
         } else if restored {

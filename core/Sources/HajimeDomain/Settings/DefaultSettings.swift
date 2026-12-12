@@ -219,6 +219,11 @@ public enum DefaultSettings {
     /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
     /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする
     public static let wordReadAsRomajiCost = 15.0
+    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
+    /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
+    /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
+    public static let rareWordReadAsRomajiCost = 23.0
+    public static let maximumForeignPlausibilityPerCharacter = -11.0
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
     /// 日本語の語は -2.7(きょう)〜 -7.1(きて)，ローマ字として読めても日本語でない並びは -8.8(て)〜 -14 だった
     public static let minimumJapanesePlausibilityPerCharacter = -7.5
@@ -243,8 +248,28 @@ public enum DefaultSettings {
     public static let maximumEnglishWordCache = 4_096
     /// 設定の画面の「試す」で見分ける語の数の上限
     public static let maximumWordLanguagePreviewWords = 20
-    /// 綴りの補正で許す編集距離
+    /// 綴りの補正で許す編集距離．短い並びは距離 2 だと別の語になりやすいので，longCorrectionLength 文字からにし，ほかは 1 までにする
+    /// (「usbmemori」の sbme が same に，「vuln」が vulg になっていた)
     public static let maximumCorrectionDistance = 2
+    public static let longCorrectionLength = 9
+    /// 綴りの誤りとして直す並びの最短の長さ．4 文字の並びは 1 文字違いの語が多く，略語や製品の名前を別の語に直してしまう
+    public static let minimumMisspellingLength = 5
+    /// 英単語かその綴りの誤りに日本語を続けて打ったとき(「jvascript」+「de」)に探す英単語の最短の長さ
+    public static let minimumLongWordLength = 7
+    /// 打ったキーの並びから英字のまま入れる範囲を選ぶ(EnglishSpanSearch)ときの手間(対数尤度)．
+    /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
+    /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
+    public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
+                                                                 compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
+                                                                 readableAroundUppercase: 8, uppercaseRun: 4, loneKana: 18, followingParticle: 8, pendingMargin: 8, typo: 12)
+    /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
+    public static let englishSpanContextKeys = 16
+    /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
+    public static let maximumEnglishSpanSearchKeys = 80
+    /// ファイル名の前の語のうち，辞書に無くローマ字としても読めないもの(「vite.ts」の vite のような名前)を名前とみなす長さの上限
+    public static let maximumTypedFileStemLength = 12
+    /// 辞書の語をつないだ語(「up-to-date」)の，語の数の上限
+    public static let maximumCompoundParts = 4
     /// 英単語の辞書に使う OS のスペルチェッカーの言語(macOS は NSSpellChecker，Windows は ISpellChecker)
     public static let englishSpellCheckLanguage = "en-US"
     /// OS のスペルチェッカーから受け取る綴りの候補の数の上限(Windows)．綴りの補正は近い候補から順に試す
@@ -902,6 +927,10 @@ public enum DefaultSettings {
     public static let listSegmentAlternativesExample = (reading: "資料を送る", candidate: "資料を贈る")
     /// 英語の語を，読み全体がふつうの日本語の語になるとき(「そら」→ 空)に出す位置．第 1 候補は日本語のままにする
     public static let englishTermCandidateOffset = 1
+    /// カタカナの読みから引く正式な英語の表記(「ちーむず」→ Teams)を差し込む位置(上から何番目か)
+    public static let englishNameCandidateOffset = 1
+    /// 正式な英語の表記の長さの上限
+    public static let maximumEnglishNameLength = 40
     /// 動的なユーザー辞書の語(TextTemplate)を置き換えた文字列の長さの上限
     public static let maximumTemplateOutputLength = 256
     /// `{random:a-b}` の範囲の幅の上限
