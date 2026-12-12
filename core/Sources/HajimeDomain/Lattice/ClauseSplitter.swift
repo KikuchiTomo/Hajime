@@ -82,8 +82,8 @@ public enum ClauseSplitter {
                 previous = word
                 previousIsLatin = isLatin
                 previousIsKatakana = isKatakana
-                // 助詞で終わる語(「彼女に」)は連用形ではない
-                previousEndsLikeContinuative = characters.count >= 2 && !word.endsWithParticle && !word.isFunctionWord
+                // 助詞で終わる語(「彼女に」)と副詞の「少し」は連用形ではない
+                previousEndsLikeContinuative = characters.count >= 2 && !word.endsWithParticle && !word.isFunctionWord && !word.text.hasSuffix("少し")
                     && characters.last.map(continuativeEndings.contains) == true
                 // 助詞のあとに動詞が続く語(「を押し」「が変わり」)の連用形も数える
                 previousIsContinuativePredicate = previousEndsLikeContinuative && (word.startsWithPredicate || endsWithVerbStem(word, characters))
