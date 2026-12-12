@@ -26,6 +26,7 @@ struct ImportedDictionariesView: View {
             Section {
                 Text(UIStrings.Dictionaries.note).font(.caption).foregroundStyle(.secondary)
             }
+            ExtraVocabularySection(model: model)
         }
         .formStyle(.grouped)
     }

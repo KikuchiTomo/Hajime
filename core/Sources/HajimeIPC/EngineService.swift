@@ -98,7 +98,7 @@ public final class EngineService {
     /// 訂正を求めているあいだ，求め終わったかを見に来てもらう間隔(ミリ秒)．
     /// DLL からエンジンへは要求と応答しか無いので，DLL のタイマーの wake で結果を渡す
     public static let correctionPollMilliseconds: UInt32 = 30
-    /// 読み直しを 1 歩ずつ進めるあいだ，次に来てもらうまでの時間
+    /// 読み直しで裏の変換を待つあいだ，次に来てもらうまでの時間
     public static let rereadingPollMilliseconds = latticeWarmingPollMilliseconds
 
     /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
@@ -154,6 +154,8 @@ public final class EngineService {
     let linkedDictionaries: LinkedDictionaries?
     /// 設定に関わるファイルの読み書き．無ければファイルの要求に malformed を返す
     private let files: (any SettingsFileHandling)?
+    /// 追加の語彙(設定の画面から頼まれる)．無ければ追加の語彙の要求に malformed を返す
+    private let extraVocabulary: (any ExtraVocabularyManaging)?
     private var isRunningFileWork = false
     /// リンクした辞書のファイルを読む要求を動かしているか．ファイルの読み書きとは別に，同時に 1 つだけ動かす
     private var isRunningLinkedDictionaryWork = false
@@ -196,8 +198,10 @@ public final class EngineService {
                 sync: (any SyncControlling)? = nil, files: (any SettingsFileHandling)? = nil,
                 services: SettingsServices = SettingsServices(), runCommand: @escaping (LauncherCommand) -> Void = { _ in },
                 flushLearning: @escaping () -> Void = {}, log: @escaping (String) -> Void = { _ in }, defersConversion: Bool = false,
-                clientDisplay: ClientDisplay? = nil, linkedDictionaries: LinkedDictionaries? = nil) {
+                clientDisplay: ClientDisplay? = nil, linkedDictionaries: LinkedDictionaries? = nil,
+                extraVocabulary: (any ExtraVocabularyManaging)? = nil) {
         self.clientDisplay = clientDisplay
+        self.extraVocabulary = extraVocabulary
         self.linkedDictionaries = linkedDictionaries
         self.defersConversion = defersConversion
         self.runCommand = runCommand
@@ -285,6 +289,20 @@ public final class EngineService {
             return .later { [self] in
                 defer { isRunningLinkedDictionaryWork = false }
                 return Self.fitted(WireResponse(id: request.id, body: await work(linkedDictionaries)))
+            }
+        }
+        if case .installExtraVocabulary(let path) = request.body {
+            guard let extraVocabulary else { return .now(WireResponse(id: request.id, body: .error(code: .malformed))) }
+            guard !isRunningFileWork else { return .now(WireResponse(id: request.id, body: .fileFailed(reason: .busy))) }
+            isRunningFileWork = true
+            return .later { [self] in
+                defer { isRunningFileWork = false }
+                do throws(SettingsFileFailure) {
+                    try await extraVocabulary.install(from: path)
+                    return WireResponse(id: request.id, body: .extraVocabulary(info: WireExtraVocabularyInfo(extraVocabulary.status)))
+                } catch {
+                    return WireResponse(id: request.id, body: .fileFailed(reason: WireFileFailure(error)))
+                }
             }
         }
         guard let work = fileWork(for: request.body) else { return .now(handle(request, from: id)) }
@@ -624,7 +642,14 @@ public final class EngineService {
             return .targets(targets: targetLog.records.reversed().map(WireTargetEntry.init))
         case .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries:
             return linkedDictionaryResponse(for: request) ?? .error(code: .malformed)
-        case .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
+        case .readExtraVocabulary:
+            guard let extraVocabulary else { return .error(code: .malformed) }
+            return .extraVocabulary(info: WireExtraVocabularyInfo(extraVocabulary.status))
+        case .removeExtraVocabulary:
+            guard let extraVocabulary else { return .error(code: .malformed) }
+            do { try extraVocabulary.remove() } catch { return .fileFailed(reason: WireFileFailure(error)) }
+            return .extraVocabulary(info: WireExtraVocabularyInfo(extraVocabulary.status))
+        case .installExtraVocabulary, .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
              .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList:
             // ファイルの読み書きは reply で受ける(時間がかかるので，答えるのを待つ形にする)
             return .error(code: .malformed)
@@ -739,6 +764,8 @@ public final class EngineService {
         // 入力を終えたら，次の入力は短い読みから始まるので，合間の変換をまた試す
         if !current.input.isComposing { sessions[session]?.deferredIsSlow = false }
         sessions[session]?.hasSettled = false
+        // 読み直しのチップを操作したら，閉じるまでの時間を数え直す
+        sessions[session]?.chipShownAt = now()
         sessions[session]?.warming = []
         sessions[session]?.followUps = current.input.followUps(context: context)
         if actions.contains(.awaitCorrections), let request = current.input.lateCorrectionRequest {
@@ -845,7 +872,7 @@ public final class EngineService {
                 sessions[session]?.warming = current.input.latticeWarmingSteps
             }
         } else if rereads(current), rereadingDelay(of: current) == 0 {
-            // 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所を示す．1 回の wake に 1 歩ずつ進める(macOS の HajimeInputController と同じ)
+            // 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所を示す．裏で求める変換が届くまでは，次の wake で聞き直す(macOS の HajimeInputController と同じ)
             if elapsed(since: current.stoppedAt) > settings.current.rereadingDelay + DefaultSettings.rereadingPatience {
                 current.input.skipRereading()
             } else if case .finished(let shown) = current.input.advanceRereading(context: context) {
@@ -1016,9 +1043,10 @@ public final class EngineService {
         return prefetch
     }
 
-    /// 読み直しを待っているか．候補を手元側(入力の枠組みの一覧)に出す入力欄では，チップの出方を確かめるまで動かさない
+    /// 読み直しを待っているか．候補を入力の枠組みの一覧に出す入力欄では，チップの出方を確かめるまで動かさない
+    /// (手元側が候補ウィンドウと同じ絵を描く入力欄では動かす)
     private func rereads(_ current: Session) -> Bool {
-        !current.presentsInClient && current.input.awaitsRereading
+        (!current.presentsInClient || current.drawsWindowInClient) && current.input.awaitsRereading
     }
 
     /// 読み直すまでの残りの時間(秒)．打鍵が止まってから rereadingDelay たつまで待つ
@@ -1171,7 +1199,7 @@ public final class EngineService {
                          typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
                          thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [],
                          wantsKeyReleases: input.wantsKeyReleases,
-                         candidates: candidates)
+                         candidates: candidates, offers: input.offers)
     }
 
     private func perform(_ action: HostAction) {

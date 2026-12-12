@@ -1276,6 +1276,24 @@ pub mod linked {
     }
 }
 
+/// UIStrings.ExtraVocabulary(追加の語彙)
+pub mod vocabulary {
+    pub const TITLE: &str = "追加の語彙";
+    pub const NOT_INSTALLED: &str = "追加していません";
+    pub const IN_USE: &str = "使用中";
+    pub const STARTS_NEXT_TIME: &str = "追加しました。次に Hajime IME が起動したときから使います";
+    pub const ENDS_NEXT_TIME: &str = "次に Hajime IME が起動したときに削除します";
+    pub const REJECTED: &str =
+        "追加した語彙を確認できなかったため、付属の辞書を使っています。追加し直してください";
+    pub const INSTALLING: &str = "ファイルを確認しています…";
+    pub const ADD: &str = "ファイルから追加…";
+    pub const REMOVE: &str = "追加の語彙を削除";
+    pub const NOTE: &str = "地名、人名、作品名、会社名などの語を大幅に増やします。増えた語は、変換の候補に表示されます。配布しているファイル(hajime-dictionary-…-large.tar.gz)を選んでください。この操作では通信しません";
+    pub const NOT_VOCABULARY: &str = "このファイルは使えません。このバージョンの Hajime IME に対応する追加の語彙のファイルか確認してください";
+    pub const UNREADABLE: &str = "ファイルを読み込めません";
+    pub const WRITE_FAILED: &str = "追加できませんでした。ディスクの空き容量を確認してください";
+}
+
 /// UIStrings.Palette(絵文字と記号のパレット．R-26)
 pub mod palette {
     pub const PAGE: &str = "絵文字と記号";
@@ -1567,6 +1585,14 @@ pub mod windows {
     pub const LINKED_STATUS: &str = "状態";
     /// エンジンがリンクしたファイルを読んでいるあいだ，一覧の下に出す(macOS は同じプロセスで読むので輪を回すだけ)
     pub const LINKED_READING: &str = "ファイルを読み込んでいます…";
+    /// 追加の語彙のファイルを入れているあいだに，エンジンがほかのファイルを処理していた・待つ時間のうちに終わらなかったとき
+    /// (macOS は同じプロセスで行うので起きない)
+    pub const VOCABULARY_BUSY: &str =
+        "ほかのファイルを処理しています。しばらくしてからもう一度お試しください";
+    pub const VOCABULARY_SLOW: &str =
+        "ファイルの確認に時間がかかっています。しばらくしてから、このページを開き直してください";
+    /// 追加の語彙のファイルを選ぶウィンドウの種類の名前
+    pub const VOCABULARY_FILES: &str = "追加の語彙";
     /// エンジンがほかのリンクしたファイルを読んでいて，頼みを受けられなかったとき
     pub const LINKED_BUSY: &str =
         "ファイルの読み込みに時間がかかっています。しばらくしてからもう一度お試しください";

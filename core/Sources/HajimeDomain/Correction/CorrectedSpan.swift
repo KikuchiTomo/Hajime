@@ -66,7 +66,7 @@ public enum CorrectedSpan {
         let slice = String(reading.prefix(candidate.readingCount))
         let units = candidate.text == slice
             ? slice.map { Unit(text: String($0), readingCount: 1) }
-            : ClauseSplitter.pieces(of: candidate.words).map { Unit(text: $0.text, readingCount: $0.readingCount) }
+            : ClauseSplitter.pieces(of: candidate.words, reading: slice).map { Unit(text: $0.text, readingCount: $0.readingCount) }
         if let pieces = pieces(of: candidate.text, units: units, readingCount: candidate.readingCount, changed: changed) {
             return pieces
         }
