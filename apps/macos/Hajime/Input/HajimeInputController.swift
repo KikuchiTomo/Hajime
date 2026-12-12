@@ -31,6 +31,8 @@ final class HajimeInputController: IMKInputController {
     private var predictionTask: Task<Void, Never>?
     /// 親指シフト入力で，同時打鍵の判定時間が過ぎるのを待つタイマー(InputSession.resolveThumbShift)．次のキーが来たらやめる
     private var thumbShiftTask: Task<Void, Never>?
+    /// 左右の ⌥ ⌘ を単独で押しているか(R-09)
+    private var soloTap = SoloKeyTap()
     /// 打ち間違いの見直しの記録．補正が出ないときに，求めなかったのか・時間切れか・直さないと決めたのかを実機で見分けるため．
     /// 打った文字・読み・候補は記録せず，数と時間と結果の種類だけを残す(docs/dev/SECURITY-MODEL.md)
     private static let correctionLogger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "correction")
@@ -82,6 +84,7 @@ final class HajimeInputController: IMKInputController {
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         if let event, event.type == .flagsChanged {
             presenter.modifiersChanged(event.modifierFlags)
+            handleSoloKey(event, client: sender)
             return false
         }
         if let event, event.type == .keyUp {
@@ -93,8 +96,34 @@ final class HajimeInputController: IMKInputController {
             }
             return false
         }
+        soloTap.interrupt()
         guard let event, let client = sender as? any IMKTextInput,
             let key = NSEventKeyTranslator.translate(event) else { return false }
+        return process(key, client: client)
+    }
+
+    /// 左右の ⌥ ⌘ を単独で押して離したら，割り当てたキーとして処理する(R-09)．修飾キーはアプリにもこれまでどおり渡す
+    @MainActor
+    private func handleSoloKey(_ event: NSEvent, client sender: Any!) {
+        let others = event.modifierFlags.intersection([.shift, .control, .function])
+        guard let solo = NSEventKeyTranslator.soloKey(event), others.isEmpty else {
+            // Shift や Control と組み合わせた
+            soloTap.interrupt()
+            return
+        }
+        let time = NSEventKeyTranslator.pressedAt(event), count = NSEventKeyTranslator.pressCount()
+        if solo.isPressed {
+            soloTap.press(solo.key, at: time, activity: count)
+        } else if soloTap.release(solo.key, at: time, activity: count), let client = sender as? any IMKTextInput,
+                  root.settings.current.keymap.entries.contains(where: { KeyStroke(KeyEvent(solo.key)) == $0.stroke }) {
+            _ = process(KeyEvent(solo.key, pressedAt: time), client: client)
+        }
+    }
+
+    /// 1 つのキーを処理し，結果を入力先に出す
+    /// - Returns: 受け取ったか(アプリに渡さないか)
+    @MainActor
+    private func process(_ key: KeyEvent, client: any IMKTextInput) -> Bool {
         let signposter = InputSignposts.signposter
         let keyInterval = signposter.beginInterval("key")
         defer { signposter.endInterval("key", keyInterval) }

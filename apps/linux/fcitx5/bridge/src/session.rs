@@ -117,6 +117,8 @@ pub struct Session {
     keyboard_layout: Option<String>,
     /// キーを離したことも知らせてほしいか(親指シフト入力で，決まっていない打鍵があるあいだ)
     wants_key_releases: bool,
+    /// 単独で押したら知らせてほしい修飾キー(切り替えなどのキーに割り当てた左右の Alt)
+    solo_keys: Vec<Key>,
     /// 返事の届いていない要求(送った順)
     late: VecDeque<Pending>,
 }
@@ -132,6 +134,7 @@ impl Session {
             preceding_text_length: 0,
             keyboard_layout: None,
             wants_key_releases: false,
+            solo_keys: Vec::new(),
             late: VecDeque::new(),
         }
     }
@@ -168,6 +171,10 @@ impl Session {
             input: input.clone(),
             context: context.clone(),
         })
+    }
+
+    pub fn wants_solo(&self, key: &Key) -> bool {
+        self.solo_keys.contains(key)
     }
 
     /// キーを離したことを知らせる．エンジンが頼んでいないとき・返事が遅れているときは知らせず None を返す
@@ -353,6 +360,7 @@ impl Session {
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
                 self.keyboard_layout = state.keyboard_layout;
                 self.wants_key_releases = state.wants_key_releases == Some(true);
+                self.solo_keys = state.solo_keys.unwrap_or_default();
                 self.session = Some(session);
                 self.late.clear();
             }
@@ -372,6 +380,7 @@ impl Session {
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
                 self.keyboard_layout = state.keyboard_layout;
                 self.wants_key_releases = state.wants_key_releases == Some(true);
+                self.solo_keys = state.solo_keys.unwrap_or_default();
                 output.handled = handled;
                 output.wake_after = state.wake_after_milliseconds;
                 merge(operations, output);
@@ -512,6 +521,7 @@ mod tests {
                 keyboard_layout: None,
                 direct_after_keys: None,
                 wants_key_releases: None,
+                solo_keys: None,
                 candidates: None,
             };
             while let Ok(request) = read_message::<_, Request>(&mut server) {

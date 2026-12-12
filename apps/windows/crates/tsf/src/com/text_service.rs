@@ -13,6 +13,7 @@ use crate::filter;
 use crate::key::{self, RawKey};
 use crate::plan::{CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
+use crate::solo::{self, SoloTap};
 use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
@@ -115,6 +116,8 @@ struct Inner {
     idle_chords: Vec<KeyChord>,
     /// 組み立て中に，候補をアプリに描いてもらうかを尋ねた結果と，渡している候補(ui_element)
     ui_element: Option<UiElement>,
+    /// 切り替えなどのキーに割り当てた Alt を，単独で押しているか
+    solo: SoloTap,
     /// アプリに渡したキーのあとで英数のモードに戻すか(ゲームの Enter と Esc)．時計が鳴ったときに戻す
     returns_to_direct: bool,
     /// 入力先が組み立てを断ったか．断られたら，注目が動くまでキーをアプリに渡す
@@ -336,6 +339,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             if self.is_preserved_echo(wparam, false) {
                 return Ok(true.into());
             }
+            if self.presses_solo(context, wparam, lparam) {
+                return Ok(true.into());
+            }
             if self.holds_alt(wparam) {
                 return Ok(true.into());
             }
@@ -346,7 +352,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
-            if self.holds_alt(wparam) {
+            if self.held_solo(wparam, lparam).is_some() || self.holds_alt(wparam) {
                 return Ok(true.into());
             }
             // 受け取ると答えたときだけ OnKeyUp が呼ばれる．押したときに受け取ったキーなので，アプリには渡さなくてよい
@@ -365,6 +371,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             if self.is_preserved_echo(wparam, true) {
                 return Ok(true.into());
             }
+            if self.presses_solo(context, wparam, lparam) {
+                return Ok(true.into());
+            }
             if self.holds_alt(wparam) {
                 return Ok(true.into());
             }
@@ -377,6 +386,14 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            if let Some(key) = self.held_solo(wparam, lparam) {
+                let at = keyboard::message_time();
+                let tapped = self.inner.borrow_mut().solo.release(&key, at);
+                if let (true, Some(context)) = (tapped, key_target(&pic)) {
+                    self.send_key(context, solo::input(key, Some(at)))?;
+                }
+                return Ok(true.into());
+            }
             if self.holds_alt(wparam) {
                 return Ok(true.into());
             }
@@ -409,6 +426,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             if rguid.is_null() {
                 return Ok(false.into());
             }
+            self.inner.borrow_mut().solo.interrupt();
             // SAFETY: TSF が渡す識別子．null でないことは上で確かめた
             let guid = unsafe { *rguid };
             let found = self.inner.borrow().preserved.iter().find_map(|preserved| {
@@ -571,6 +589,33 @@ impl TextService_Impl {
                 .is_some_and(|state| state.is_composing)
     }
 
+    /// 切り替えなどのキーに割り当てた Alt を押したか．単独で押したのかは離したときに決まるので，押したことを覚えて，アプリに渡さずに待つ
+    /// (渡すと，離したときにアプリのメニューに移る．Alt と組み合わせたキーは，OS が Alt を押していると伝えるので，アプリで使える)．
+    /// ほかのキーを押したら，単独ではなくなる．同じ打鍵で OnTestKeyDown と OnKeyDown の 2 回呼ばれる
+    fn presses_solo(&self, context: &ITfContext, wparam: WPARAM, lparam: LPARAM) -> bool {
+        let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam));
+        let wanted = key
+            .filter(|key| filter::wants_solo(self.inner.borrow().state.as_ref(), key))
+            .filter(|_| !self.passes_secure_field(context));
+        let mut inner = self.inner.borrow_mut();
+        let Some(key) = wanted else {
+            inner.solo.interrupt();
+            return false;
+        };
+        inner.solo.press(key, keyboard::message_time());
+        // Shift か Ctrl を先に押していれば組み合わせ(AltGr も，OS が Ctrl と右の Alt を一緒に押したことにする)
+        if keyboard::shift_or_control_pressed() {
+            inner.solo.interrupt();
+        }
+        true
+    }
+
+    /// 押したことを受け取った Alt か
+    fn held_solo(&self, wparam: WPARAM, lparam: LPARAM) -> Option<Key> {
+        let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam))?;
+        self.inner.borrow().solo.holds(&key).then_some(key)
+    }
+
     /// 離したことをエンジンに知らせるキー(親指シフト入力で，決まっていない打鍵があるあいだだけ)．
     /// 返事が遅れているあいだは，状態が古く，送っても順が変わるので知らせない(判定時間が過ぎたときに決まる)
     fn wanted_release(&self, wparam: WPARAM, lparam: LPARAM) -> Option<ipc::KeyInput> {
@@ -718,6 +763,7 @@ impl TextService_Impl {
 
     /// アプリに入力先が移ったことをエンジンに知らせる．除外設定で決めたモードか，ほかのアプリで最後に使ったモードに揃う
     fn activate(&self) {
+        self.inner.borrow_mut().solo.reset();
         let (engine, session, thread_mgr) = {
             let inner = self.inner.borrow();
             (

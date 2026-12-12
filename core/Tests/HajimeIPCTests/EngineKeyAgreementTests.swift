@@ -134,6 +134,32 @@ struct EngineKeyAgreementTests {
         #expect(!Self.consumes(state, WireKeyInput(key: .hankakuZenkaku, modifiers: Self.plain, isKeypad: false)))
     }
 
+    @Test("単独で押した修飾キーは，割り当てたものだけを別に知らせる．古い DLL も読む受け取るキーの表には入れない")
+    func soloKeys() throws {
+        func opened() throws -> (session: UInt32, state: WireSessionState) {
+            guard case .sessionOpened(let session, let state) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { throw CancellationError() }
+            return (session, state)
+        }
+        #expect(try opened().state.soloKeys == nil)
+        try settings.update {
+            $0.keymap.entries += [KeymapEntry(.anywhere, KeyStroke(.rightOption), .toggleMode), KeymapEntry(.anywhere, KeyStroke(.leftCommand), .directMode)]
+        }
+        let (session, state) = try opened()
+        #expect(state.soloKeys == [.rightAlt])
+        #expect(!state.consumedKeys.contains { $0.key == .rightAlt })
+        let input = WireKeyInput(key: .rightAlt, modifiers: Self.plain, isKeypad: false)
+        guard case .edit(let handled, _, let next) = service.handle(
+            WireRequest(id: 5, body: .key(session: session, input: input, context: WireFieldContext(isSecure: false))), from: id).body else {
+            Issue.record("キーに答えない")
+            return
+        }
+        #expect(handled && next.mode != state.mode && next.soloKeys == [.rightAlt])
+        // パスワードの欄では切り替えない
+        guard case .edit(let secure, _, let after) = service.handle(
+            WireRequest(id: 6, body: .key(session: session, input: input, context: WireFieldContext(isSecure: true))), from: id).body else { return }
+        #expect(!secure && after.mode == next.mode)
+    }
+
     @Test("IME を使わないアプリからほかのアプリに移ると，文字のキーをまた受け取る")
     func leavingDirectProfile() throws {
         try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "game.exe", profile: .direct)] }

@@ -661,7 +661,7 @@ enum UIStrings {
         /// 特別なキーとして選べるキー(押して記録しにくいもの)
         static let specialKeyChoices: [KeyStroke.Key] = [
             .escape, .enter, .tab, .space, .backspace, .delete, .up, .down, .left, .right, .home, .end, .pageUp, .pageDown,
-            .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan,
+            .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan, .leftOption, .rightOption, .leftCommand, .rightCommand,
         ]
     }
     enum ModeIndicator {

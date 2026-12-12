@@ -109,6 +109,7 @@ mod tests {
                 keyboard_layout: None,
                 direct_after_keys: None,
                 wants_key_releases: None,
+                solo_keys: None,
                 candidates: None,
             };
             let edit = ResponseBody::Edit {

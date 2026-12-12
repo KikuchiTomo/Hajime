@@ -57,6 +57,36 @@ struct FeatureScenarioTests {
         #expect(harness.session.mode == .japanese)
     }
 
+    @Test("R-09: 左右の Alt の単独押しに割り当てると，英数でも入力中でも変換中でも切り替わる．割り当てていない側は何もしない")
+    func soloKeys() {
+        var settings = DefaultSettings.settings
+        settings.keymap.entries += [
+            KeymapEntry(.anywhere, KeyStroke(.leftOption), .directMode), KeymapEntry(.anywhere, KeyStroke(.rightOption), .japaneseMode),
+        ]
+        let harness = Harness(converter: FakeConverter(["かな": [("仮名", nil)]]), settings: settings)
+        harness.press(.leftOption)
+        #expect(harness.session.mode == .direct)
+        harness.press(.rightOption)
+        #expect(harness.session.mode == .japanese)
+        harness.type("kana")
+        harness.press(.rightCommand)
+        #expect(!harness.lastResult.handled)
+        #expect(harness.session.isComposing)
+        harness.press(.space)
+        harness.press(.leftOption)
+        #expect(harness.committed == "仮名")
+        #expect(harness.session.mode == .direct)
+        // 既定では割り当てない
+        let standard = Harness()
+        standard.type("ka")
+        for key in [KeyEvent.Key.leftOption, .rightOption, .leftCommand, .rightCommand] {
+            standard.press(key)
+            #expect(!standard.lastResult.handled)
+        }
+        #expect(standard.marked.text == "か")
+        #expect(KeymapPreset.allCases.allSatisfy { !$0.keymap.entries.contains { $0.stroke.isSolo } })
+    }
+
     @Test("R-09: 切り替えに使わない変換は Space と同じに変換し，無変換はカタカナにする")
     func henkanMuhenkan() {
         let harness = Harness(converter: FakeConverter(["かな": [("仮名", nil)]]), settings: .listPresentation)

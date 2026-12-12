@@ -29,6 +29,8 @@ extension KeyEvent {
         case .hankakuZenkaku: key = .hankakuZenkaku
         case .henkan: key = .henkan
         case .muhenkan: key = .muhenkan
+        case .leftAlt: key = .leftOption
+        case .rightAlt: key = .rightOption
         }
         var modifiers: Modifiers = []
         if wire.modifiers.shift { modifiers.insert(.shift) }
@@ -180,6 +182,10 @@ extension WireKeyChord {
         case .hankakuZenkaku: key = .hankakuZenkaku
         case .henkan: key = .henkan
         case .muhenkan: key = .muhenkan
+        case .leftOption: key = .leftAlt
+        case .rightOption: key = .rightAlt
+        // ⌘ は macOS にだけある
+        case .leftCommand, .rightCommand: return nil
         }
         self.init(key: key, modifiers: WireModifiers(shift: stroke.shift, control: stroke.control, alt: stroke.option))
     }
@@ -207,13 +213,20 @@ extension WireSessionState {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
+        // 単独で押したときに知らせてもらう修飾キー．組み立て中かによらず，表にあるものを知らせる(今の状態で効かないキーは，エンジンが受け取らない)．
+        // 古い DLL の知らないキーなので，受け取るキーの表(consumedKeys)には入れない
+        var soloKeys: [WireKey] = []
+        for entry in keymap.entries where entry.stroke.isSolo && (!passesKeysThrough || entry.command.isTool) {
+            guard let key = WireKeyChord(entry.stroke)?.key, !soloKeys.contains(key) else { continue }
+            soloKeys.append(key)
+        }
         if !isComposing {
             for entry in keymap.entries where (entry.state == state || entry.state == .anywhere) && entry.command.isAvailable(in: state)
                 && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit)
                 && (!passesKeysThrough || entry.command.isTool)
                 && (profile == .terminal || !entry.command.passesSpaceKey(entry.stroke, spaceWidth: spaceWidth, profile: profile))
                 && (!typesLetters || entry.command.changesMode || entry.command.isTool) {
-                guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
+                guard !entry.stroke.isSolo, let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
             if !passesKeysThrough, mode == .japanese {
@@ -231,7 +244,7 @@ extension WireSessionState {
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
                   directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
-                  wantsKeyReleases: wantsKeyReleases ? true : nil,
+                  wantsKeyReleases: wantsKeyReleases ? true : nil, soloKeys: soloKeys.isEmpty ? nil : soloKeys,
                   candidates: candidates)
     }
 

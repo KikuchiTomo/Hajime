@@ -68,6 +68,8 @@ pub enum Key {
     HankakuZenkaku,
     Henkan,
     Muhenkan,
+    LeftAlt,
+    RightAlt,
 }
 
 impl fmt::Debug for Key {
@@ -101,6 +103,8 @@ impl fmt::Debug for Key {
             Self::HankakuZenkaku => f.write_str("HankakuZenkaku"),
             Self::Henkan => f.write_str("Henkan"),
             Self::Muhenkan => f.write_str("Muhenkan"),
+            Self::LeftAlt => f.write_str("LeftAlt"),
+            Self::RightAlt => f.write_str("RightAlt"),
         }
     }
 }
@@ -292,6 +296,9 @@ pub struct SessionState {
     #[serde(rename = "wantsKeyReleases")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wants_key_releases: Option<bool>,
+    #[serde(rename = "soloKeys")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solo_keys: Option<Vec<Key>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<AppCandidates>,
 }
@@ -307,6 +314,7 @@ impl fmt::Debug for SessionState {
             .field("keyboardLayout", &REDACTED)
             .field("directAfterKeys", &self.direct_after_keys)
             .field("wantsKeyReleases", &self.wants_key_releases)
+            .field("soloKeys", &self.solo_keys)
             .field("candidates", &self.candidates)
             .finish()
     }
