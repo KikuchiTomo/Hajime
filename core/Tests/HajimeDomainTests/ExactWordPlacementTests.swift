@@ -19,7 +19,7 @@ struct ExactWordPlacementTests {
 
     @Test("長い読みでは，第 1 候補のすぐ後ろに，値の高い順に上限の数まで移す")
     func movesLongReading() {
-        let candidates = [composed("小物半", 6), composed("小物犯", 6), composed("小物判", 6), candidate([("菰野藩", 6)], value: -18), candidate([("薦野藩", 6)], value: -17),
+        let candidates = [composed("小物半", 6), composed("小物犯", 6), composed("小物判", 6), candidate([("菰野藩", 6)], value: -18), candidate([("薦野藩", 6)], value: -17.5),
                           candidate([("菰野班", 6)], value: -19)]
         #expect(placement.placed(candidates, reading: "こものはんん", isWholeInput: true).map(\.text) == ["小物半", "薦野藩", "菰野藩", "小物犯", "小物判", "菰野班"])
     }
