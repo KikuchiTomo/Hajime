@@ -709,12 +709,11 @@ extension AzooKeyConverterEngine {
                                searchModel: SearchLanguageModel) {
         // 履歴は，並びの表の次数と同梱の表の次数の長い方に合わせる(経路が持つ文字の数まで)
         let historyCount = min(ConvertRequestOptions.PathHistory.capacity - 1, max(searchModel.sequences.order, languageModel.order) - 1)
-        let olderMask: UInt64 = historyCount >= 3 ? (1 << UInt64(21 * (historyCount - 3))) - 1 : 0
         let context = Array(leftContext.unicodeScalars.suffix(historyCount))
-        // 文頭に届いた経路はカーソルの前の文字を履歴に足すので，覚えておく点のキーにもカーソルの前の文字を混ぜる
-        var contextKey: UInt64 = 0xcbf2_9ce4_8422_2325
-        for scalar in context { contextKey = (contextKey ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
-        let wholeKey = contextKey
+        // 文頭に届いた経路は，カーソルの前の文字を履歴の前に足す
+        var contextHistory = ScalarHistory()
+        for scalar in context { contextHistory.append(scalar) }
+        let wholeHistory = contextHistory
         let cache = searchScores
         // 文の変換だけに効かせる(候補を 1 件だけ求める採点用の変換は，経路の数をそのままにする)
         if options.N_best > DefaultSettings.searchPathCount { options.N_best = DefaultSettings.searchPathCount }
@@ -725,37 +724,32 @@ extension AzooKeyConverterEngine {
             let classes = Self.contentWordClasses
             wordScore = { (word: String, reading: [Character], range: Range<Int>, lcid: Int) -> Float in
                 guard classes.contains(where: { $0.contains(lcid) }) else { return 0 }
-                return searchModel.readingScore(of: word, reading: reading, range: range)
+                return cache.use { _, readings in searchModel.readingScore(of: word, reading: reading, range: range, cache: &readings) }
             }
         }
-        // 履歴(scalars)のあとに語(nil なら文の終わり)を足したときの，同梱の表の点と可変長の並びの表の点(重みを掛ける前)
-        let sequenceScores: @Sendable (String?, [Unicode.Scalar], Bool) -> (bundled: Float, table: Float) = { word, scalars, isWhole in
+        // 履歴(history)のあとに語(nil なら文の終わり)を足したときの，同梱の表の点と可変長の並びの表の点(重みを掛ける前)
+        let sequenceScores: @Sendable (String?, ScalarHistory, Bool, inout SequenceScoreCache) -> (bundled: Float, table: Float) = { word, history, isWhole, terms in
             if word == nil, !searchModel.alwaysCountsEnd,
-               !(scalars.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
+               !(history.last.map { DefaultSettings.languageModelSentenceEnds.contains(Character($0)) } ?? false) {
                 return (0, 0)
             }
             // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
-            let bundled = languageModel.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil)
-            let table = searchModel.logProbability(of: word, after: scalars, startsSentence: isWhole && context.isEmpty)
-            return (bundled, table)
+            return searchModel.sequenceScores(of: word, after: history, startsSentence: isWhole && context.isEmpty,
+                                              bundled: languageModel, cache: &terms)
         }
         options.pathScorer = .init(score: { histories, word in
-            var wordKey: UInt64 = word == nil ? 0x9e37_79b9_7f4a_7c15 : 0x2545_f491_4f6c_dd1d
-            for scalar in (word ?? "").unicodeScalars { wordKey = (wordKey ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01b3 }
-            return cache.values(count: histories.count) { index in
-                let history = histories[index]
-                // 履歴に入りきっている経路(文頭からの全部が入っている)か．入りきっていなければ，いちばん古い 1 字は使わない
-                let isWhole = history.scalar(fromEnd: historyCount) == nil
-                var key = wordKey ^ (isWhole ? wholeKey : 0)
-                key = (key ^ (isWhole ? history.older : history.older & olderMask)) &* 0x0000_0100_0000_01b3
-                key = (key ^ history.newer) &* 0x0000_0100_0000_01b3
-                return key ^ (key >> 29)
-            } compute: { index in
-                let history = histories[index]
-                let isWhole = history.scalar(fromEnd: historyCount) == nil
-                let scalars = isWhole ? Array((context + history.suffix(historyCount)).suffix(historyCount)) : history.suffix(historyCount)
-                let scores = sequenceScores(word, scalars, isWhole)
-                return DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
+            cache.use { terms, _ in
+                histories.map { history in
+                    // 履歴に入りきっている経路(文頭からの全部が入っている)か．入りきっていなければ，いちばん古い 1 字は使わない
+                    let isWhole = history.scalar(fromEnd: historyCount) == nil
+                    var recent = isWhole ? wholeHistory : ScalarHistory()
+                    for index in stride(from: historyCount - 1, through: 0, by: -1) {
+                        if let scalar = history.scalar(fromEnd: index) { recent.append(scalar) }
+                    }
+                    recent.keep(last: historyCount)
+                    let scores = sequenceScores(word, recent, isWhole, &terms)
+                    return DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
+                }
             }
         }, wordScore: wordScore)
         if searchModel.pairs != nil {
@@ -767,36 +761,40 @@ extension AzooKeyConverterEngine {
         let classes = Self.contentWordClasses
         options.candidateDetailRescorer = { candidates, reading in
             let characters = Array(reading)
-            let described = candidates.map { candidate -> SentenceRankingCandidate in
-                var words: [SentenceRankingCandidate.Word] = []
-                var written: [Unicode.Scalar] = []
-                var position = 0
-                var bundled: Float = 0, table: Float = 0
-                var contextScore = 0.0, prior = 0.0
-                // 探索の中で足した点と同じ計算を，候補の語の並びでやり直して内訳を出す
-                func add(_ word: String?) {
-                    let isWhole = written.count <= historyCount
-                    let scalars = isWhole ? Array((context + written).suffix(historyCount)) : Array(written.suffix(historyCount))
-                    let scores = sequenceScores(word, scalars, isWhole)
-                    bundled += scores.bundled
-                    table += scores.table
-                }
-                for element in candidate.data {
-                    let range = position..<(position + element.ruby.count)
-                    position = range.upperBound
-                    add(element.word)
-                    written.append(contentsOf: element.word.unicodeScalars)
-                    if classes.contains(where: { $0.contains(element.lcid) }) {
-                        let scores = searchModel.readingScores(of: element.word, reading: characters, range: range)
-                        contextScore += scores.context
-                        prior += scores.prior
+            let described = cache.use { terms, readings in
+                candidates.map { candidate -> SentenceRankingCandidate in
+                    var words: [SentenceRankingCandidate.Word] = []
+                    var written: [Unicode.Scalar] = []
+                    var position = 0
+                    var bundled: Float = 0, table: Float = 0
+                    var contextScore = 0.0, prior = 0.0
+                    // 探索の中で足した点と同じ計算を，候補の語の並びでやり直して内訳を出す
+                    func add(_ word: String?) {
+                        let isWhole = written.count <= historyCount
+                        var recent = isWhole ? wholeHistory : ScalarHistory()
+                        for scalar in written.suffix(historyCount) { recent.append(scalar) }
+                        recent.keep(last: historyCount)
+                        let scores = sequenceScores(word, recent, isWhole, &terms)
+                        bundled += scores.bundled
+                        table += scores.table
                     }
-                    words.append(.init(surface: element.word, range: range, leftClass: element.lcid, rightClass: element.rcid,
-                                       value: Float(element.value())))
+                    for element in candidate.data {
+                        let range = position..<(position + element.ruby.count)
+                        position = range.upperBound
+                        add(element.word)
+                        written.append(contentsOf: element.word.unicodeScalars)
+                        if classes.contains(where: { $0.contains(element.lcid) }) {
+                            let scores = searchModel.readingScores(of: element.word, reading: characters, range: range, cache: &readings)
+                            contextScore += scores.context
+                            prior += scores.prior
+                        }
+                        words.append(.init(surface: element.word, range: range, leftClass: element.lcid, rightClass: element.rcid,
+                                           value: Float(element.value())))
+                    }
+                    add(nil)
+                    return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value), bundled: bundled, table: table,
+                                                    context: Float(contextScore), prior: Float(prior), connection: Float(candidate.clauseConnectionValue))
                 }
-                add(nil)
-                return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value), bundled: bundled, table: table,
-                                                context: Float(contextScore), prior: Float(prior), connection: Float(candidate.clauseConnectionValue))
             }
             guard let values = searchModel.rankedValues(of: described, reading: reading) else {
                 return candidates.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0.text) }
@@ -806,29 +804,17 @@ extension AzooKeyConverterEngine {
     }
 }
 
-/// 探索の中の点(直前の文字と語の組ごと)を覚えておく．エンジンごとに 1 つ持つ
+/// 探索の中の点の計算で使い回すもの(文字ごとの点，読みの範囲ごとの特徴)を持つ．エンジンごとに 1 つ持つ．
+/// 点を求めるクロージャは Sendable でなければならず，中身を書き換えるので，鍵で守って @unchecked Sendable にしている
 private final class PathScoreCache: @unchecked Sendable {
     private let lock = NSLock()
-    private var values: [UInt64: Float] = [:]
+    private var terms = SequenceScoreCache(count: DefaultSettings.searchScoreCacheCount)
+    private var readings = ReadingContextCache()
 
-    /// count 個の点を返す．覚えていればそれを，無ければ compute で求めて覚える
-    func values(count: Int, key: (Int) -> UInt64, compute: (Int) -> Float) -> [Float] {
+    func use<T>(_ body: (inout SequenceScoreCache, inout ReadingContextCache) -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
-        var result: [Float] = []
-        result.reserveCapacity(count)
-        for index in 0..<count {
-            let key = key(index)
-            if let found = values[key] {
-                result.append(found)
-                continue
-            }
-            let value = compute(index)
-            if values.count >= DefaultSettings.searchScoreCacheCount { values.removeAll(keepingCapacity: true) }
-            values[key] = value
-            result.append(value)
-        }
-        return result
+        return body(&terms, &readings)
     }
 }
 
