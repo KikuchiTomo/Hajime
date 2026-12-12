@@ -246,7 +246,6 @@ struct RereadingScenarioTests {
         harness.type(Self.keys)
         harness.settle()
         harness.warm()
-        _ = harness.session.advanceRereading(context: harness.context)
         guard case .waiting = harness.session.advanceRereading(context: harness.context) else { return #expect(Bool(false)) }
         harness.type("to")
         #expect(!harness.session.awaitsRereading)

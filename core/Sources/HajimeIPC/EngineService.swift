@@ -94,7 +94,7 @@ public final class EngineService {
     /// 訂正を求めているあいだ，求め終わったかを見に来てもらう間隔(ミリ秒)．
     /// DLL からエンジンへは要求と応答しか無いので，DLL のタイマーの wake で結果を渡す
     public static let correctionPollMilliseconds: UInt32 = 30
-    /// 読み直しを 1 歩ずつ進めるあいだ，次に来てもらうまでの時間
+    /// 読み直しで裏の変換を待つあいだ，次に来てもらうまでの時間
     public static let rereadingPollMilliseconds = latticeWarmingPollMilliseconds
 
     /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
@@ -839,7 +839,7 @@ public final class EngineService {
                 sessions[session]?.warming = current.input.latticeWarmingSteps
             }
         } else if rereads(current), rereadingDelay(of: current) == 0 {
-            // 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所を示す．1 回の wake に 1 歩ずつ進める(macOS の HajimeInputController と同じ)
+            // 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所を示す．裏で求める変換が届くまでは，次の wake で聞き直す(macOS の HajimeInputController と同じ)
             if elapsed(since: current.stoppedAt) > settings.current.rereadingDelay + DefaultSettings.rereadingPatience {
                 current.input.skipRereading()
             } else if case .finished(let shown) = current.input.advanceRereading(context: context) {

@@ -74,22 +74,12 @@ struct RereadingState: Equatable {
         return result
     }
 
-    /// 読み直しの途中．手順は 1 歩ずつ進める(InputSession.advanceRereading)
-    enum Stage: Equatable {
-        /// ほかの変換器の結果を待っている
-        case waiting
-        /// 割れた文節を 1 つずつ採点している．next は次に採点する割れ，scored は採点した数
-        case scoring(clauses: [ClauseDisagreement.Clause], marks: [ClauseDisagreement.Mark], next: Int, scored: Int)
-    }
-
     /// 同じ割れを見せたかを覚えるための鍵
     private struct Shown: Hashable {
         var reading: String
         var texts: [String]
     }
 
-    /// 進めている読みと段
-    private(set) var running: (reading: String, stage: Stage)?
     /// 読み直し終えた(やめたときも)読み
     private(set) var finishedReading: String?
     private(set) var clauses: [ClauseDisagreement.Clause] = []
@@ -104,23 +94,14 @@ struct RereadingState: Equatable {
     private var isDismissed = false
     private var shown: Set<Shown> = []
 
-    static func == (a: RereadingState, b: RereadingState) -> Bool {
-        a.finishedReading == b.finishedReading && a.clauses == b.clauses && a.tags == b.tags && a.focus == b.focus
-            && a.replacements == b.replacements && a.hidesChip == b.hidesChip && a.isDismissed == b.isDismissed && a.shown == b.shown
-            && a.running?.reading == b.running?.reading && a.running?.stage == b.running?.stage
-    }
-
     var focused: Tag? { tags.indices.contains(focus) ? tags[focus] : nil }
 
     // MARK: - 進める
 
     func isFinished(_ reading: String) -> Bool { isDismissed || finishedReading == reading }
 
-    mutating func run(_ reading: String, stage: Stage) { running = (reading, stage) }
-
     /// 示すものが無いか，間に合わなかったので，この読みの読み直しを終える
     mutating func finishWithoutTags(_ reading: String) {
-        running = nil
         finishedReading = reading
         clauses = []
         tags = []
@@ -128,7 +109,6 @@ struct RereadingState: Equatable {
 
     /// 読み直しを終え，割れを覚える．前に入れ替えた文節は，入れ替えた表記を選んだ形の割れにする．見せたことのある割れだけなら，チップは出さない
     mutating func finish(_ reading: String, clauses: [ClauseDisagreement.Clause], marks: [ClauseDisagreement.Mark]) {
-        running = nil
         finishedReading = reading
         self.clauses = clauses
         var found = marks.map { Tag(clause: $0.clause, texts: [$0.clause.text] + $0.alternatives.map(\.text)) }
@@ -205,7 +185,6 @@ struct RereadingState: Equatable {
     mutating func dismiss(reading: String) -> Bool {
         guard !tags.isEmpty && finishedReading == reading || !replacements.isEmpty else { return false }
         isDismissed = true
-        running = nil
         tags = []
         clauses = []
         replacements = []
