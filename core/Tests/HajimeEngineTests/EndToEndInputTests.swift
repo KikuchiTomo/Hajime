@@ -1,6 +1,6 @@
 import Foundation
 import HajimeApplication
-import HajimeDomain
+@testable import HajimeDomain
 import HajimeEngine
 import HajimeTestSupport
 import Testing
@@ -95,6 +95,47 @@ struct EndToEndInputTests {
         }
         #expect(committed == columns.map(\.text).joined())
         print("HAJIME_LATTICE", columns.map { "\($0.text)[\($0.alternatives.prefix(3).joined(separator: ","))]" }.joined(separator: " | "))
+    }
+
+    /// text の文字だけを知っている言語モデルの表(ほかの文字のある候補は点が大きく下がる)
+    private func languageModel(knowing text: String) throws -> CharacterNGramModel {
+        let keys = Set(text.unicodeScalars.map { CharacterNGramModel.hash([$0]) }).sorted()
+        var data = Data(Array("HJLM1".utf8) + [0, 0, 0])
+        func append<T>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
+        append(UInt32(1).littleEndian)
+        append(UInt32(keys.count).littleEndian)
+        append(Float(-30).bitPattern.littleEndian)
+        append(Float(-1).bitPattern.littleEndian)
+        for key in keys { append(key.littleEndian) }
+        for _ in keys { append(Float(-0.1).bitPattern.littleEndian) }
+        return try CharacterNGramModel(data: data)
+    }
+
+    @Test("R-01: 言語モデルで並べ直した文(R-25)の語の切れ目が並べ直す前と違っても，Space で見えている字を変えない(分岐図の 1 段目は入力中の表示と同じ)")
+    func latticeKeepsRescoredSentence() throws {
+        let shown = "今朝早く家を出た"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-e2e-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "e2e", languageModel: try languageModel(knowing: shown))
+        let converter = engine.makeSession()
+        let session = InputSession(converter: converter, lexicon: FakeLexicon(), settings: FakeSettings())
+        var marked = ""
+        var columns: [String] = []
+        func apply(_ actions: [ClientAction]) {
+            for action in actions {
+                if case .setMarkedText(let text) = action { marked = text.text }
+                if case .showLattice(let panel) = action { columns = panel.columns.map(\.text) }
+            }
+        }
+        for key in "kesahayakuiewodeta" { apply(session.handle(KeyEvent(.character(key)), context: InputContext()).actions) }
+        apply(session.settle(context: InputContext()))
+        // 前提: 並べ直した文が見えていて，並べ直す前の語の並び(今朝は｜約｜…)とは字も切れ目も違う
+        #expect(marked == shown)
+        #expect(converter.segmentationWords(for: "けさはやくいえをでた").map(\.text).joined() != shown)
+        apply(session.handle(KeyEvent(.space), context: InputContext()).actions)
+        #expect(columns.count >= 2)
+        #expect(columns.joined() == shown)
+        #expect(marked == shown)
     }
 
     @Test("nn は必ず ん．あとの母音・や行は そのまま読む(標準のローマ字)．Enter でも Space のあとでも同じ読みから変換する", arguments: [

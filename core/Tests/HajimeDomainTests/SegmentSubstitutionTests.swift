@@ -41,4 +41,13 @@ struct SegmentSubstitutionTests {
         let merged = SegmentSubstitution.interleave(candidates(["A", "B", "C", "D"]), with: candidates(["X", "B", "Y"]))
         #expect(merged.map(\.text) == ["A", "X", "B", "C", "Y", "D"])
     }
+
+    @Test("先頭から決めた数の候補は，替えた文を挟まずに続けて並べる")
+    func interleavesAfterLeadingCandidates() {
+        func candidates(_ texts: [String]) -> [Candidate] { texts.map { Candidate(text: $0, readingCount: 3, origin: .combined) } }
+        let merged = SegmentSubstitution.interleave(candidates(["A", "B", "C", "D", "E"]), with: candidates(["X", "B", "Y"]), leading: 3)
+        #expect(merged.map(\.text) == ["A", "B", "C", "X", "D", "E", "Y"])
+        // 候補が決めた数より少なければ，あるだけを先に並べる
+        #expect(SegmentSubstitution.interleave(candidates(["A"]), with: candidates(["X"]), leading: 3).map(\.text) == ["A", "X"])
+    }
 }

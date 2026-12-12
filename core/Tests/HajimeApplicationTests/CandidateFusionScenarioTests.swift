@@ -229,4 +229,61 @@ struct CandidateFusionScenarioTests {
         #expect(arrivals.count == 1)
         #expect(arrivals.allSatisfy { actions in !actions.contains { if case .setMarkedText = $0 { true } else { false } } })
     }
+
+    // MARK: - 点数を足して並べた候補
+
+    /// 「あめ」1 文節．Zenzai の変換の候補は 雨・亜目・天
+    private func wideConverter() -> FakeConverter {
+        FakeConverter(["あめ": [("雨", nil), ("亜目", nil), ("天", nil)]], clauses: ["あめ": [("雨", 2), ("飴", 2)]])
+    }
+
+    @Test("一覧では，合議が点数を足して並べた候補を，その順のまま先頭に出す(検証木の点数では並べ替えない)")
+    func listFollowsRanking() {
+        let fake = wideConverter()
+        let fuser = FakeCandidateFuser(converter: fake, results: [:])
+        fuser.rankings = ["あめ": ["飴", "雨", "天"]]
+        // 検証木の点数は 亜目 > 天 > 雨 > 飴．並べた 3 つの順には使わず，残りの候補だけを並べ替える
+        let scorer = FakeCandidateScorer(["雨": -5, "飴": -9, "天": -3, "亜目": -1])
+        let harness = Harness(converter: fake, settings: listSettings, scorer: scorer, fusing: fuser)
+        harness.type("ame")
+        harness.press(.space)
+        #expect(harness.panel?.entries.prefix(4).map(\.text) == ["飴", "雨", "天", "亜目"])
+        #expect(scorer.requests.allSatisfy { !$0.texts.contains("雨") && !$0.texts.contains("天") })
+    }
+
+    @Test("止まったときの表示を出したあとの Space では，見えている文を先頭に残し，残りを点数の順に並べる")
+    func rankingKeepsSettledSentence() {
+        let fake = wideConverter()
+        let fuser = FakeCandidateFuser(converter: fake, results: [:])
+        fuser.rankings = ["あめ": ["飴", "雨", "天"]]
+        let harness = Harness(converter: fake, settings: liveListSettings, fusing: fuser)
+        harness.rerenderOnArrival()
+        harness.type("ame")
+        harness.settle()
+        #expect(harness.marked.text == "雨")
+        harness.press(.space)
+        #expect(harness.panel?.entries.prefix(3).map(\.text) == ["雨", "飴", "天"])
+        #expect(harness.marked.text == "雨")
+    }
+
+    @Test("打鍵が止まったあとに並べ終えたら表示を出し直し，Space の一覧の先頭は見えている文と同じ")
+    func rankingRerendersSettledSentence() {
+        let fake = wideConverter()
+        let fuser = FakeCandidateFuser(converter: fake, results: [:])
+        fuser.rankings = ["あめ": ["飴", "雨", "天"]]
+        let harness = Harness(converter: fake, settings: liveListSettings, fusing: fuser)
+        harness.rerenderOnArrival()
+        harness.type("ame")
+        harness.settle()
+        harness.session.latticeWarmingSteps.forEach { $0() }
+        #expect(harness.marked.text == "飴")
+        harness.press(.space)
+        #expect(harness.panel?.entries.prefix(3).map(\.text) == ["飴", "雨", "天"])
+        #expect(harness.marked.text == "飴")
+        // Esc で読みに戻すと読みのまま見せ，次の Space は同じ並びになる
+        harness.press(.escape)
+        #expect(harness.marked.text == "あめ")
+        harness.press(.space)
+        #expect(harness.panel?.entries.prefix(3).map(\.text) == ["飴", "雨", "天"])
+    }
 }

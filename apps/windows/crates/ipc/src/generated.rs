@@ -489,6 +489,7 @@ pub enum RuleList {
     RomajiTable,
     SymbolSequences,
     SymbolReadings,
+    SymbolKeys,
     EnglishTerms,
     HiddenPredictions,
 }
@@ -738,6 +739,7 @@ pub enum FileFailure {
 pub enum SymbolKind {
     Sequence,
     Reading,
+    Key,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

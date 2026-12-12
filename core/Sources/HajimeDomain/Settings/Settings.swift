@@ -28,6 +28,8 @@ public struct Settings: Sendable, Equatable {
     public var slash = SlashStyle.nakaguro
     /// 日本語のモードで Space を押したときの空白の幅．Shift+Space で逆の幅になる
     public var spaceWidth = CharacterWidth.halfwidth
+    /// 日本語と半角の英数字のあいだに，確定するときに半角の空白を入れるか
+    public var alphanumericSpacing = AlphanumericSpacing.off
     /// 日本語のモードで打った数字の幅
     public var numberWidth = CharacterWidth.halfwidth
     /// 日本語のモードで Shift を押して打った英字の幅
@@ -487,7 +489,7 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
+        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
@@ -542,6 +544,7 @@ extension Settings: Codable {
         read(.autoClosingBrackets, into: \.autoClosingBrackets)
         read(.slash, into: \.slash)
         read(.spaceWidth, into: \.spaceWidth)
+        read(.alphanumericSpacing, into: \.alphanumericSpacing)
         read(.numberWidth, into: \.numberWidth)
         read(.punctuationCommits, into: \.punctuationCommits)
         read(.keymap, into: \.keymap)
@@ -704,6 +707,7 @@ extension Settings: Codable {
         try container.encode(autoClosingBrackets, forKey: .autoClosingBrackets)
         try container.encode(slash, forKey: .slash)
         try container.encode(spaceWidth, forKey: .spaceWidth)
+        try container.encode(alphanumericSpacing, forKey: .alphanumericSpacing)
         try container.encode(numberWidth, forKey: .numberWidth)
         try container.encode(punctuationCommits, forKey: .punctuationCommits)
         try container.encode(keymap, forKey: .keymap)

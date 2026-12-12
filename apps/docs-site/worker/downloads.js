@@ -1,4 +1,4 @@
-// 配布物(/download/ の下)を R2 から配る．ほかのページは静的アセットのまま Worker を通らない(wrangler.jsonc の run_worker_first)．
+// 配布物(/download/ の下)を R2 から配信する．ほかのページは静的アセットのまま Worker を通らない(wrangler.jsonc の run_worker_first)．
 //
 //   /download/v0.1.13/Hajime-0.1.13.msi  そのバージョンの配布物．あとから中身を変えない(Microsoft Store はこの URL を登録する)
 //   /download/macos・/download/windows・/download/linux-deb・/download/linux-rpm・/download/linux-tar
@@ -11,7 +11,7 @@
 
 const PREFIX = "/download/";
 const LATEST = "latest.json";
-// バージョンのフォルダの下のファイルだけを配る(latest.json などほかのキーは出さない)
+// バージョンのフォルダの下のファイルだけを配信する(latest.json などほかのキーは出さない)
 const VERSIONED = /^v\d+\.\d+\.\d+\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export default {

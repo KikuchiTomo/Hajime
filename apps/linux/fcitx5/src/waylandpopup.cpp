@@ -173,8 +173,8 @@ class WaylandPopup::Connection {
 public:
     Connection(WaylandPopup *parent, wl_display *display) : parent_(parent), display_(display) {
         tag_.owner = this;
-        // オブジェクトは Fcitx 5 の画面との接続の既定の列に作る(classicui と同じ)．知らせは，Fcitx 5 の wayland のモジュールが
-        // 事象の輪の中でこの列を配るときに届く．こちらでは列を読まず，待たない
+        // オブジェクトは Fcitx 5 の画面との接続の既定のキューに作る(classicui と同じ)．知らせは，Fcitx 5 の wayland のモジュールが
+        // イベントループの中でこのキューを処理するときに届く．こちらではキューを読まず，待たない
         registry_ = wl_display_get_registry(display_);
         if (registry_ != nullptr) {
             wl_registry_add_listener(registry_, &REGISTRY_LISTENER, this);
