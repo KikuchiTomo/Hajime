@@ -6,6 +6,7 @@ mod exports;
 mod factory;
 mod guard;
 mod ids;
+mod input_scope;
 mod keyboard;
 mod langbar;
 mod launch;

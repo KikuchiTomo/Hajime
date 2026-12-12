@@ -1523,7 +1523,7 @@ mod tests {
     }
 
     #[test]
-    fn 切り替えの欄は最小の窓の幅でもすべて欄の中に収める() {
+    fn 切り替えの欄は最小のウィンドウの幅でもすべて欄の中に収める() {
         // ウィンドウの最小の幅から左の一覧を引いた幅のページ(app::window の nav_width と同じ)
         let narrowest = size::WINDOW_MIN_WIDTH - size::NAV_WIDTH.min(size::WINDOW_MIN_WIDTH / 2.0);
         for page_width in [narrowest, 400.0, 480.0, 560.0, 720.0, 1000.0] {
@@ -1655,7 +1655,7 @@ mod tests {
     }
 
     #[test]
-    fn 狭い窓では部品を名前の下に置き名前を消さない() {
+    fn 狭いウィンドウでは部品を名前の下に置き名前を消さない() {
         let layout = all(Page::Input, 360.0);
         for card in layout.sections.iter().flat_map(|section| &section.cards) {
             assert!(card.label.width > 0.0, "{card:?}");
@@ -1835,7 +1835,7 @@ mod tests {
     }
 
     #[test]
-    fn 名前の横に収まらない窓では候補の見本を名前の下に置く() {
+    fn 名前の横に収まらないウィンドウでは候補の見本を名前の下に置く() {
         let cards = example_cards(260.0);
         assert_eq!(cards.len(), 2);
         for card in cards {
@@ -2290,7 +2290,7 @@ mod tests {
     }
 
     #[test]
-    fn 広い窓でも行の幅は上限まで() {
+    fn 広いウィンドウでも行の幅は上限まで() {
         let layout = all(Page::Input, 3000.0);
         assert_eq!(
             layout.sections[0].cards[0].card.width,

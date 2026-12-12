@@ -56,6 +56,8 @@ public struct InputContext: Sendable, Equatable {
     public var profile: AppProfile
     /// パスワード欄などで，変換も学習もしないとき
     public var isSecure: Bool
+    /// 打った内容を覚えないよう，アプリが求めている欄(ブラウザーのシークレットウィンドウなど)．変換はするが，学習も記録もしない
+    public var isPrivate: Bool
     /// 入力位置の前にある文字列(左の文脈)．打ち始めのときだけアダプタが入れる．文脈を使う変換(Zenzai)の手がかり
     public var precedingText: String?
     /// 入力先のアプリの識別子(macOS はバンドル ID)．アプリの条件の辞書を選ぶのに使う(R-16)
@@ -70,9 +72,10 @@ public struct InputContext: Sendable, Equatable {
     public var canReadSelectionForRegistration: Bool
 
     public init(profile: AppProfile = .standard, isSecure: Bool = false, precedingText: String? = nil, applicationID: String? = nil,
-                canReplacePrecedingText: Bool = true, canOpenMenu: Bool = true, canReadSelectionForRegistration: Bool = true) {
+                canReplacePrecedingText: Bool = true, canOpenMenu: Bool = true, canReadSelectionForRegistration: Bool = true, isPrivate: Bool = false) {
         self.profile = profile
         self.isSecure = isSecure
+        self.isPrivate = isPrivate
         self.precedingText = precedingText
         self.applicationID = applicationID
         self.canReplacePrecedingText = canReplacePrecedingText
@@ -84,7 +87,7 @@ public struct InputContext: Sendable, Equatable {
 extension InputContext: CustomStringConvertible, CustomDebugStringConvertible {
     // 入力位置の前の文字列は入力内容なので，ログには長さだけを出す
     public var description: String {
-        "InputContext(profile: \(profile), isSecure: \(isSecure), precedingTextLength: \(precedingText?.count ?? 0))"
+        "InputContext(profile: \(profile), isSecure: \(isSecure), isPrivate: \(isPrivate), precedingTextLength: \(precedingText?.count ?? 0))"
     }
     public var debugDescription: String { description }
 }
