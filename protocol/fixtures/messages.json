@@ -23,7 +23,9 @@
         "context": { "isSecure": true }
       }
     },
+    { "id": 6, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "henkan" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false, "pressedAt": 4294967295, "isRepeat": true }, "context": { "isSecure": false } } },
     { "id": 6, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "space" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false }, "context": { "isSecure": false } } },
+    { "id": 6, "body": { "type": "keyReleased", "session": 4, "input": { "key": { "kind": "henkan" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false, "pressedAt": 12 }, "context": { "isSecure": false } } },
     { "id": 7, "body": { "type": "key", "session": 4, "input": { "key": { "kind": "hankakuZenkaku" }, "modifiers": { "shift": false, "control": false, "alt": false }, "isKeypad": false }, "context": { "isSecure": false } } },
     { "id": 8, "body": { "type": "setMode", "session": 4, "mode": "direct" } },
     { "id": 9, "body": { "type": "deactivate", "session": 4 } },
@@ -116,7 +118,8 @@
           "consumedKeys": [{ "key": { "kind": "henkan" }, "modifiers": { "shift": false, "control": false, "alt": false } }],
           "precedingTextLength": 40,
           "keyboardLayout": "dvorak",
-          "directAfterKeys": [{ "key": { "kind": "enter" }, "modifiers": { "shift": false, "control": false, "alt": false } }]
+          "directAfterKeys": [{ "key": { "kind": "enter" }, "modifiers": { "shift": false, "control": false, "alt": false } }],
+          "wantsKeyReleases": true
         }
       }
     },

@@ -34,6 +34,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case kanaStyle
     case englishStyle
     case englishAutoStyle
+    case thumbShiftStyle
 
     // 文字の入力
     /// 空白を入れる．幅は設定(スペース幅)に従う
@@ -192,7 +193,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
 
     public var group: Group {
         switch self {
-        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle,
+        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle, .thumbShiftStyle,
              .cancelAndDirectMode: .mode
         case .insertSpace, .insertAlternateSpace, .insertHalfwidthSpace, .insertFullwidthSpace: .characters
         case .convert, .convertWithoutLearning, .deleteBackward, .insertBoundary, .acceptSuggestion, .revertSuggestion, .reconvert: .composing
@@ -215,7 +216,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         // 設定を開く・ライブ変換・手書きは英数のときも効かせる．ターミナル(cmux など)では英数で打っていることが多く，
         // 入力メニューの操作も取り次がないので，キーが唯一の開き方になる
-        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle,
+        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle, .thumbShiftStyle,
              .openSettings, .toggleLiveConversion, .handwriting, .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette, .registerWord,
              .openUserDictionary, .openMenu:
             [.direct, .idle, .composing, .converting]
@@ -245,6 +246,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
         case .kanaStyle: .kana
         case .englishStyle: .english
         case .englishAutoStyle: .englishAuto
+        case .thumbShiftStyle: .thumbShift
         default: nil
         }
     }

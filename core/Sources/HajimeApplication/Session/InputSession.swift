@@ -46,6 +46,10 @@ public final class InputSession {
     private let styleHandlers: [InputStyle: any InputStyleHandling]
     /// 方式の側で文字を組み立てているもの(入力方式を途中で変えたときは，前の方式のものが残っていることがある)
     private var composingStyles: [any InputStyleHandling] { styleHandlers.values.filter(\.isComposing) }
+    /// 親指シフト入力の同時打鍵の判定．ほかの入力方式では使わない
+    private var thumbShift = ThumbShiftJudge()
+    /// 決まっていない打鍵を受けたときの入力先
+    private var thumbShiftContext = InputContext()
     /// ターミナルで打っている行(R-07)
     private let terminal = TerminalLine()
     /// 前のキーのときの入力方式．メニューなどで変わったら，組み立て中の文字を確定する
@@ -93,6 +97,8 @@ public final class InputSession {
     private var renderedMarkedText: MarkedText?
     /// 入力先に見えている組み立て中の文字(どの経路で出したものも．読みのウィンドウを出すかを決めるのに使う)
     private var displayedText = ""
+    /// 読みの全体が一致する辞書の語を，候補の上のほうに集める規則．nil なら集めない
+    private let exactWords: ExactWordPlacement?
     /// 読みのウィンドウ(R-31)に出している読み．出していなければ nil
     private var shownReading: String?
 
@@ -258,7 +264,9 @@ public final class InputSession {
                 branchStations: Bool = false, groupsBranchSegments: Bool = false,
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
-                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
+                scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
+                exactWords: ExactWordPlacement? = .standard) {
+        self.exactWords = exactWords
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
@@ -282,6 +290,7 @@ public final class InputSession {
             .english: EnglishInput(converter: converter, classifier: classifier, settings: settings, behavior: .manual),
             .englishAuto: EnglishInput(converter: converter, classifier: classifier, settings: settings, behavior: .automatic),
             .kana: KanaInput(),
+            .thumbShift: ThumbShiftInput(),
         ]
     }
 
@@ -353,6 +362,87 @@ public final class InputSession {
     // MARK: - 外からの操作
 
     public func handle(_ event: KeyEvent, context: InputContext) -> KeyResult {
+        let usesThumbShift = settings.current.inputStyle == .thumbShift
+        // 同時打鍵を判定しない入力方式とパスワード欄では，ここでは何もしない
+        guard !context.isSecure, usesThumbShift || !thumbShift.isIdle else { return handleDecided(event, context: context) }
+        if usesThumbShift, let result = judgeThumbShift(event, context: context) { return result }
+        // 判定しないキー(Enter・矢印・修飾キーの組み合わせなど)は，決まっていない打鍵を決めてから処理する
+        let decided = resolveThumbShift()
+        let result = handleDecided(event, context: context)
+        return KeyResult(handled: result.handled, actions: decided + result.actions)
+    }
+
+    // MARK: - 親指シフト入力(R-05)
+
+    /// 決まっていない打鍵を決めるまで，最後のキーから待つ時間(ミリ秒)．無ければ nil．
+    /// 待つあいだに次のキーが来なければ，resolveThumbShift を呼ぶ
+    public var thumbShiftWait: Int? { thumbShift.wait(window: settings.current.thumbShiftWindow) }
+
+    /// ほかのキーもすべて渡してもらうか．組み立て中のほかに，パレットを開いているあいだと，決まっていない打鍵を持っているあいだ
+    public var wantsAllKeys: Bool { isComposing || isPaletteOpen || !thumbShift.isIdle }
+
+    /// キーを離したことを知りたいか(release)．決まっていない打鍵があるあいだだけ
+    public var wantsKeyReleases: Bool { !thumbShift.isIdle }
+
+    /// キーを離した．親指シフト入力で，決まっていない打鍵を判定時間を待たずに決める．
+    /// 離したことを知らせない OS では呼ばなくてよい(判定時間が過ぎたときに resolveThumbShift で決まる)
+    public func release(_ event: KeyEvent) -> [ClientAction] {
+        guard !thumbShift.isIdle else { return [] }
+        if let thumb = settings.current.thumbShiftKeys.thumb(for: event.key) { return perform(thumbShift.release(thumb: thumb)) }
+        guard let label = event.keyLabel, let time = event.pressedAt else { return [] }
+        return perform(thumbShift.release(character: label, at: time))
+    }
+
+    /// 判定時間が過ぎた．決まっていない打鍵を，今の組で決めて処理する
+    public func resolveThumbShift() -> [ClientAction] {
+        guard !thumbShift.isIdle else { return [] }
+        return perform(thumbShift.flush())
+    }
+
+    /// 親指シフト入力の文字のキーか親指キーなら，同時打鍵を判定し，決まった打鍵を処理する．判定しないキーなら nil
+    private func judgeThumbShift(_ event: KeyEvent, context: InputContext) -> KeyResult? {
+        // 英数のモード・IME を使わないアプリ・英字を打っている文節の打ち直しでは判定しない
+        guard mode == .japanese, context.profile != .direct, inlineEdit?.direct != true,
+              event.modifiers.isEmpty, !event.isKeypad else { return nil }
+        let current = settings.current
+        let thumb = current.thumbShiftKeys.thumb(for: event.key)
+        if thumb == nil {
+            guard case .character = event.key, let label = event.keyLabel, ThumbShiftLayout.kana(forKey: label, thumb: nil) != nil else { return nil }
+        }
+        // 打ち始めのときだけ届く入力位置の前の文字列を，決まるまで持っておく
+        let strokesContext = thumbShift.isIdle ? context : thumbShiftContext
+        thumbShiftContext = strokesContext
+        let time = event.pressedAt ?? 0
+        var strokes = thumb.map { thumbShift.press(thumb: $0, event: event, at: time, window: current.thumbShiftWindow) }
+            ?? thumbShift.press(character: event, at: time, window: current.thumbShiftWindow)
+        // 時刻が分からないキーは，待っても同時かを決められないので，単独とみなす
+        if event.pressedAt == nil || thumbShiftWait == 0 { strokes += thumbShift.flush() }
+        return KeyResult(handled: true, actions: perform(strokes))
+    }
+
+    /// 決まった打鍵を順に処理する．キーはもうアプリに渡せないので，アプリに渡すはずの文字と空白は確定して入れる
+    private func perform(_ strokes: [ThumbShiftJudge.Stroke]) -> [ClientAction] {
+        strokes.flatMap { stroke -> [ClientAction] in
+            let event: KeyEvent
+            switch stroke {
+            case .character(var character, let thumb):
+                character.chordText = character.keyLabel.flatMap { ThumbShiftLayout.text(forKey: $0, thumb: thumb, settings: settings.current) }
+                event = character
+            case .thumb(let thumb):
+                event = thumb
+            }
+            let result = handleDecided(event, context: thumbShiftContext)
+            guard !result.handled else { return result.actions }
+            switch event.key {
+            case .character(let character): return result.actions + [.commit(String(character))]
+            case .space: return result.actions + [.commit(" ")]
+            default: return result.actions
+            }
+        }
+    }
+
+    /// 1 つのキーを処理する．親指シフト入力では，同時打鍵を判定したあとのキーを受ける
+    private func handleDecided(_ event: KeyEvent, context: InputContext) -> KeyResult {
         // 確定は，すぐ次のキーでだけ取り消せる
         undoingCommit = undoableCommit
         undoableCommit = nil
@@ -422,6 +512,8 @@ public final class InputSession {
             undoableCommit = nil
             completedPrediction = nil
             lateCorrection = nil
+            // 決まっていない打鍵は，秘密の欄に入れずに捨てる
+            thumbShift = ThumbShiftJudge()
             let closing = closePalette()
             guard isComposing else { return closing }
             let shown = displayedText
@@ -525,7 +617,7 @@ public final class InputSession {
     public func setMode(_ newMode: InputMode) -> [ClientAction] {
         withReading {
             guard newMode != mode else { return [] }
-            let actions = commitAll()
+            let actions = resolveThumbShift() + commitAll()
             undoableCommit = nil
             mode = newMode
             // 英数にしたあとは行の頭の判断と関係なくなるので行を終える(キーで英数にしたときは TerminalLine.didHandle が終える)
@@ -538,7 +630,7 @@ public final class InputSession {
     /// OS が commitComposition と deactivateServer の両方で呼ぶことがあるので，何度呼んでも同じ結果になるようにする
     public func deactivate() -> [ClientAction] {
         withReading {
-            let actions = closePalette() + commitAll()
+            let actions = resolveThumbShift() + closePalette() + commitAll()
             // 入力欄を離れて確定したものは取り消さない(戻ったときに入力位置の前が同じとは限らない)
             undoableCommit = nil
             terminal.didLeave(committing: actions)
@@ -1406,7 +1498,7 @@ public final class InputSession {
                 return KeyResult(handled: true, actions: [.selectMode(.japanese), .selectInputStyle(nextInputStyle())])
             }
             return KeyResult(handled: true, actions: commitAll() + [.selectInputStyle(nextInputStyle())])
-        case .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle:
+        case .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle, .thumbShiftStyle:
             let style = command.inputStyle ?? .romaji
             guard mode == .japanese else {
                 mode = .japanese
@@ -1622,8 +1714,9 @@ public final class InputSession {
     }
 
     private func nextInputStyle() -> InputStyle {
-        let styles = InputStyle.allCases
-        let current = styles.firstIndex(of: settings.current.inputStyle) ?? 0
+        let styles = InputStyle.cycled
+        // 順に切り替える方式に無い方式(親指シフト入力)からは，先頭の方式に移る
+        guard let current = styles.firstIndex(of: settings.current.inputStyle) else { return styles[0] }
         return styles[(current + 1) % styles.count]
     }
 
@@ -2435,6 +2528,7 @@ public final class InputSession {
     private var latticeBuilder: LatticeBuilder {
         _ = newComposition()
         var builder = LatticeBuilder(converter: converter, romajiTable: romajiTable.table)
+        builder.exactWords = exactWords
         if settings.current.contextualSegmentCandidates { builder.contextRanker = SegmentContextRanker(converter: converter) }
         builder.scorer = rerankingScorer
         builder.usesPrecomputedScoresOnly = rerankingScorer?.prefersPrecomputedScores ?? false
@@ -2660,6 +2754,7 @@ public final class InputSession {
                 annotations.append(nil)
             }
         }
+        listed = exactWords?.placed(listed, reading: composition.conversionReading, isWholeInput: true) ?? listed
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
             annotations.append(nil)
@@ -3811,7 +3906,7 @@ public final class InputSession {
             inlineEdit = edit
             return KeyResult(handled: true, actions: render(context: context))
         case .character(let character) where typesText:
-            if settings.current.inputStyle == .kana, let kana = KanaLayout.text(for: event, settings: settings.current) {
+            if let kana = settings.current.inputStyle.kana(for: event, settings: settings.current) {
                 edit.typed.insertKana(kana)
             } else {
                 edit.typed.insertRomaji(character)

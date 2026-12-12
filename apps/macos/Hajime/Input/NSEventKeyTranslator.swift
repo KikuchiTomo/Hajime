@@ -38,8 +38,9 @@ enum NSEventKeyTranslator {
         static let keypad: Set<UInt16> = [65, 67, 69, 75, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
     }
 
+    /// 押したキーと離したキー(keyUp)を変える．離したキーの時刻は，離した時刻になる
     static func translate(_ event: NSEvent) -> KeyEvent? {
-        guard event.type == .keyDown else { return nil }
+        guard event.type == .keyDown || event.type == .keyUp else { return nil }
         let modifiers = translateModifiers(event.modifierFlags)
         let shifted = shiftedCharacters(of: event)
         let key: KeyEvent.Key? = switch event.keyCode {
@@ -66,7 +67,13 @@ enum NSEventKeyTranslator {
         }
         // テンキーの Enter もテンキーのキーとして渡す(テンキーの Enter で計算する設定)
         let isKeypad = KeyCode.keypad.contains(event.keyCode) || event.keyCode == KeyCode.keypadEnter
-        return key.map { KeyEvent($0, modifiers: modifiers, keyLabel: jisLabels[event.keyCode], isKeypad: isKeypad) }
+        return key.map { KeyEvent($0, modifiers: modifiers, keyLabel: jisLabels[event.keyCode], isKeypad: isKeypad,
+                                       pressedAt: pressedAt(event), isRepeat: event.isARepeat) }
+    }
+
+    /// OS がキーを受けた時刻(ミリ秒．32 ビットで一周させる)．timestamp は起動してからの秒
+    private static func pressedAt(_ event: NSEvent) -> UInt32 {
+        UInt32(truncatingIfNeeded: Int64(event.timestamp * 1000))
     }
 
     /// 仮想キーコードから，JIS キーボードのその位置の刻印を引く．かな入力でかなを引くのに使う(KanaLayout)．

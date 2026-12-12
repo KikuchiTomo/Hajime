@@ -4,6 +4,10 @@ public struct Settings: Sendable, Equatable {
     // MARK: 入力
     /// 入力方式(R-05)
     public var inputStyle = InputStyle.romaji
+    /// 親指シフト入力で親指キーにするキー
+    public var thumbShiftKeys = ThumbShiftKeys.muhenkanHenkan
+    /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)
+    public var thumbShiftWindow = DefaultSettings.thumbShiftWindow
     /// 英字を打つときのキーボードの配列(ローマ字入力・EN 入力で打つ英字がこの配列になる)
     public var keyboardLayout = KeyboardLayout.system
     /// 利用者が足したローマ字の綴り．標準の表に重ねる
@@ -343,6 +347,7 @@ public struct Settings: Sendable, Equatable {
         branchCandidatesPerPage = clamp(branchCandidatesPerPage, DefaultSettings.candidatesPerPageRange)
         candidateGridColumns = clamp(candidateGridColumns, DefaultSettings.candidateGridColumnsRange)
         associationLimit = clamp(associationLimit, DefaultSettings.associationLimitRange)
+        thumbShiftWindow = clamp(thumbShiftWindow, DefaultSettings.thumbShiftWindowRange)
         meaningSenseLimit = clamp(meaningSenseLimit, DefaultSettings.meaningSenseLimitRange)
         branchSegmentsPerGroup = clamp(branchSegmentsPerGroup, DefaultSettings.branchSegmentsPerGroupRange)
         emojiCandidatePosition = clamp(emojiCandidatePosition, DefaultSettings.emojiCandidatePositionRange)
@@ -498,7 +503,7 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
+        case inputStyle, thumbShiftKeys, thumbShiftWindow, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case rereading, rereadingDelay
@@ -541,6 +546,8 @@ extension Settings: Codable {
             settings[keyPath: keyPath] = values
         }
         read(.inputStyle, into: \.inputStyle)
+        read(.thumbShiftKeys, into: \.thumbShiftKeys)
+        read(.thumbShiftWindow, into: \.thumbShiftWindow)
         read(.keyboardLayout, into: \.keyboardLayout)
         readList(.customRomaji, into: \.customRomaji)
         read(.romajiTable, into: \.romajiTable)
@@ -707,6 +714,8 @@ extension Settings: Codable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(inputStyle, forKey: .inputStyle)
+        try container.encode(thumbShiftKeys, forKey: .thumbShiftKeys)
+        try container.encode(thumbShiftWindow, forKey: .thumbShiftWindow)
         try container.encode(keyboardLayout, forKey: .keyboardLayout)
         try container.encode(customRomaji, forKey: .customRomaji)
         try container.encode(romajiTable, forKey: .romajiTable)
