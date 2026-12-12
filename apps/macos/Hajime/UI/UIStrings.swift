@@ -1209,7 +1209,7 @@ enum UIStrings {
         static let reading = "読み"
         static let text = "語句"
         static let empty = "学習した内容はありません"
-        static let note = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。削除すると、同じ表記の語句の学習がすべて消えます。"
+        static let note = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。"
 
         static func correction(from rejected: String, to text: String) -> String { "\(rejected) → \(text)" }
         static func count(_ count: Int) -> String { "\(count) 回" }
