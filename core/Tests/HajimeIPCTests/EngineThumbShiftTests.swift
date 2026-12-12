@@ -136,6 +136,37 @@ struct EngineThumbShiftTests {
         #expect(try !reply(.activate(session: session, context: Self.field)).state.consumedKeys.contains(space))
     }
 
+    private func release(_ key: WireKey, label: String? = nil, at time: UInt32) throws -> Reply {
+        try reply(.keyReleased(session: session, input: WireKeyInput(key: key, modifiers: Self.plain, keyLabel: label, isKeypad: false, pressedAt: time), context: Self.field))
+    }
+
+    @Test("決まっていない打鍵があるあいだだけ，離したことを知らせるよう頼み，知らせが来たら待たずに決める")
+    func releaseDecides() throws {
+        let pressed = try press(.character(text: "w"), label: "w", pressedAt: 5000)
+        #expect(pressed.state.wantsKeyReleases == true)
+        let released = try release(.character(text: "w"), label: "w", at: 5040)
+        #expect(released.marked == "か")
+        #expect(released.state.wantsKeyReleases == nil)
+        // 単独の親指キーは，離したときに変換のキーとして働く
+        _ = try press(.henkan, pressedAt: 6000)
+        #expect(try release(.henkan, at: 6050).marked == "蚊")
+        #expect(try press(.enter, pressedAt: 7000).committed == "蚊")
+        // 決まっていない打鍵が無ければ，離しても何も変わらない
+        let idle = try release(.enter, at: 7050)
+        #expect(idle.marked == nil && idle.committed.isEmpty && !idle.handled)
+    }
+
+    @Test("離す順: 同時に打ったキーは，どちらを先に離しても同じ文字になる", arguments: [true, false])
+    func releaseOrder(characterFirst: Bool) throws {
+        _ = try press(.character(text: "w"), label: "w", pressedAt: 5000)
+        _ = try press(.henkan, pressedAt: 5020)
+        let first = try characterFirst ? release(.character(text: "w"), label: "w", at: 5090) : release(.henkan, at: 5090)
+        #expect(first.marked == "が")
+        let second = try characterFirst ? release(.henkan, at: 5100) : release(.character(text: "w"), label: "w", at: 5100)
+        #expect(second.marked == nil)
+        #expect(try press(.enter, pressedAt: 6000).committed == "が")
+    }
+
     @Test("入力先を離れるときに，決まっていない文字を確定する")
     func deactivateDecides() throws {
         _ = try press(.character(text: "w"), label: "w", pressedAt: 5000)

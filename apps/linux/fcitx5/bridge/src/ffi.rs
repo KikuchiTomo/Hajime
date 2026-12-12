@@ -259,13 +259,29 @@ fn key_press(scan: u32, time: u32) -> KeyPress {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きている橋渡し．text は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
 #[no_mangle]
-pub unsafe extern "C" fn hajime_bridge_key_released(bridge: *mut Bridge, scan: u32, time: u32) {
+pub unsafe extern "C" fn hajime_bridge_key_released(
+    bridge: *mut Bridge,
+    display: u32,
+    kind: u32,
+    text: *const c_char,
+    scan: u32,
+    time: u32,
+    field: *const HajimeContext,
+) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
-    if let Some(bridge) = unsafe { self::bridge(bridge) } {
-        bridge.key_released(key_press(scan, time));
-    }
+    let (Some(bridge), text) = (unsafe { self::bridge(bridge) }, unsafe { string(text) }) else {
+        return 0;
+    };
+    // SAFETY: 呼ぶ側の約束どおり
+    let field = unsafe { context(field) };
+    c_int::from(bridge.key_released(
+        self::display(display),
+        key(kind, text, 0),
+        key_press(scan, time),
+        field,
+    ))
 }
 
 /// # Safety

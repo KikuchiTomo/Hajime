@@ -198,11 +198,12 @@ extension WireSessionState {
     /// returnsToDirect は，日本語のモードで入力していないときの Enter と Esc のあとで英数に戻すか(ゲーム)．DLL はキーをアプリに渡し，
     /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
     /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
+    /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか．
     /// candidates は，候補を自分で描くアプリに渡す候補の文字
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
                 spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
-                thumbKeys: [KeyEvent.Key] = [], candidates: WireAppCandidates? = nil) {
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false, candidates: WireAppCandidates? = nil) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -230,6 +231,7 @@ extension WireSessionState {
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
                   precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
                   directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
+                  wantsKeyReleases: wantsKeyReleases ? true : nil,
                   candidates: candidates)
     }
 

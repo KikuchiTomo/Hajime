@@ -38,8 +38,9 @@ enum NSEventKeyTranslator {
         static let keypad: Set<UInt16> = [65, 67, 69, 75, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
     }
 
+    /// 押したキーと離したキー(keyUp)を変える．離したキーの時刻は，離した時刻になる
     static func translate(_ event: NSEvent) -> KeyEvent? {
-        guard event.type == .keyDown else { return nil }
+        guard event.type == .keyDown || event.type == .keyUp else { return nil }
         let modifiers = translateModifiers(event.modifierFlags)
         let shifted = shiftedCharacters(of: event)
         let key: KeyEvent.Key? = switch event.keyCode {

@@ -72,13 +72,25 @@ final class HajimeInputController: IMKInputController {
 
     override func recognizedEvents(_ sender: Any!) -> Int {
         // 修飾キーの押し方も受け取る(分岐図で，押し続けている修飾キーを使うキーの案内を出すため)．キーとしては処理せず，入力先のアプリに渡す
-        Int(NSEvent.EventTypeMask.keyDown.rawValue | NSEvent.EventTypeMask.flagsChanged.rawValue)
+        var events: NSEvent.EventTypeMask = [.keyDown, .flagsChanged]
+        // 親指シフト入力では，離したキーも受け取る(同時打鍵を待たずに決めるため)．届かなくても，判定時間が過ぎたときに決まる
+        if MainActor.assumeIsolated({ root.settings.current.inputStyle == .thumbShift }) { events.insert(.keyUp) }
+        return Int(events.rawValue)
     }
 
     @MainActor
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         if let event, event.type == .flagsChanged {
             presenter.modifiersChanged(event.modifierFlags)
+            return false
+        }
+        if let event, event.type == .keyUp {
+            // 離したキーはアプリにも渡す
+            if session.wantsKeyReleases, let client = sender as? any IMKTextInput, let key = NSEventKeyTranslator.translate(event) {
+                thumbShiftTask?.cancel()
+                finishThumbShift(session.release(key), client: client, context: presenter.context)
+                scheduleThumbShift(client: client, context: presenter.context)
+            }
             return false
         }
         guard let event, let client = sender as? any IMKTextInput,
@@ -132,17 +144,23 @@ final class HajimeInputController: IMKInputController {
         thumbShiftTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(wait))
             guard !Task.isCancelled, let self else { return }
-            let actions = self.session.resolveThumbShift()
-            self.presenter.apply(actions, to: client)
-            self.followUpTask?.cancel()
-            self.runFollowUps(client: client, context: context)
-            if actions.contains(.awaitCorrections) {
-                self.correctAfterConversion(client: client, context: context)
-            } else {
-                self.scheduleSettle(client: client, context: context)
-            }
-            self.schedulePrediction(client: client, context: context)
+            self.finishThumbShift(self.session.resolveThumbShift(), client: client, context: context)
         }
+    }
+
+    /// 同時打鍵が決まった打鍵の結果を出し，キーを処理したときと同じ続きの処理を行う
+    @MainActor
+    private func finishThumbShift(_ actions: [ClientAction], client: any IMKTextInput, context: InputContext) {
+        guard !actions.isEmpty else { return }
+        presenter.apply(actions, to: client)
+        followUpTask?.cancel()
+        runFollowUps(client: client, context: context)
+        if actions.contains(.awaitCorrections) {
+            correctAfterConversion(client: client, context: context)
+        } else {
+            scheduleSettle(client: client, context: context)
+        }
+        schedulePrediction(client: client, context: context)
     }
 
     /// 打鍵が止まってから予測を出す設定なら，最後のキーから設定の時間(predictionDelay)たったときに予測を出す．

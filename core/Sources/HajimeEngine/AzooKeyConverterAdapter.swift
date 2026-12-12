@@ -1845,7 +1845,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let id = nextID
         nextID += 1
         engineCandidates[id] = candidate
-        return HajimeDomain.Candidate(
+        var result = HajimeDomain.Candidate(
             text: candidate.text,
             readingCount: Self.readingCount(candidate.composingCount, readingLength: readingLength),
             origin: .engine(id: id),
@@ -1853,6 +1853,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             trailingWord: candidate.data.last.map { .init(readingCount: $0.ruby.count, textCount: $0.word.count) },
             words: Self.words(of: candidate.data)
         )
+        if candidate.data.count == 1 { result.dictionaryValue = Double(candidate.data[0].value()) }
+        return result
     }
 
     /// 入力を .direct で渡しているので，入力の数と読みの文字数は同じになる

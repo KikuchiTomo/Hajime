@@ -371,12 +371,20 @@ void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent
     }
     const uint32_t scan = keyEvent.rawKey().code() > 8 ? static_cast<uint32_t>(keyEvent.rawKey().code() - 8) : 0;
     const auto time = static_cast<uint32_t>(keyEvent.time());
-    if (keyEvent.isRelease()) {
-        hajime_bridge_key_released(bridge_, scan, time);
-        return;
-    }
     auto *inputContext = keyEvent.inputContext();
     const uint32_t display = this->display(inputContext);
+    if (keyEvent.isRelease()) {
+        if (target_.get() != inputContext || targetDisplay_ != display) {
+            return;
+        }
+        const auto released = keyCode(keyEvent.key()).value_or(KeyCode{HAJIME_KEY_CHARACTER, {}});
+        const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+        if (hajime_bridge_key_released(bridge_, display, released.kind, released.text.empty() ? nullptr : released.text.c_str(), scan, time,
+                                       &field.context) != 0) {
+            apply(inputContext, display);
+        }
+        return;
+    }
     auto code = keyCode(keyEvent.rawKey().code() == JIS_YEN_KEYCODE ? keyEvent.rawKey() : keyEvent.key());
     // 設定の「キー配列」(US・Dvorak・Colemak)を選んでいれば，OS の配列ではなくキーの位置から文字を決める(Windows と同じ表)．
     // Ctrl・Alt を押したショートカットは OS の配列のままにする
