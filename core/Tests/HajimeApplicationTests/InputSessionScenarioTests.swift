@@ -81,6 +81,14 @@ final class Harness {
         }
     }
 
+    /// 表示を出し直すよう頼まれたら出し直す作りにする(アプリと同じ)．変換は待って求める
+    func rerenderOnArrival() {
+        session.setConversionArrivalHandler { [weak self] in
+            guard let self else { return }
+            self.apply(self.session.conversionDidArrive(context: self.context))
+        }
+    }
+
     /// 裏で求めていた変換を届ける
     func deliverConversions() {
         converter.deliverDeferred()
@@ -100,8 +108,8 @@ final class Harness {
         }
     }
 
-    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], isKeypad: Bool = false) {
-        lastResult = session.handle(KeyEvent(key, modifiers: modifiers, isKeypad: isKeypad), context: context)
+    func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], keyLabel: String? = nil, isKeypad: Bool = false) {
+        lastResult = session.handle(KeyEvent(key, modifiers: modifiers, keyLabel: keyLabel, isKeypad: isKeypad), context: context)
         apply(lastResult.actions)
         if runsFollowUps { followUp() }
     }
