@@ -277,7 +277,8 @@ final class TypingLatencyProbe {
     /// 行の中の空白は Space(変換)，「⎋」は Esc，「⌫」は Backspace，行の終わりで Enter を押す
     static func run(file: String, intervals: [Double], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
-                    tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false) throws {
+                    tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false,
+                    returnsMemory: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }.map(String.init)
         var settings = DefaultSettings.settings
@@ -302,7 +303,12 @@ final class TypingLatencyProbe {
             probe.tracesDisplay = tracesDisplay
             var handle: [Double] = []
             var latency: [Double] = []
-            for line in lines {
+            // 空いたメモリーを返した文と返さない文を交互にし，次の文の初めの数打の時間を比べる
+            var returnTimes: [Double] = []
+            var firstKeys: [Bool: [Double]] = [:]
+            for (lineIndex, line) in lines.enumerated() {
+                let isReturned = returnsMemory && !lineIndex.isMultiple(of: 2)
+                if isReturned { returnTimes.append(milliseconds(ContinuousClock().measure { FreedMemory.returnToSystem() })) }
                 // 「|」は打鍵の止まり(止まったあとの処理が動くあいだ待ってから，次のキーを打つ)
                 // 「⎋」は Esc，「⌫」は Backspace(止まったあとに打ち足す・取り消す・消す流れを，アプリと同じ段取りで確かめるため)
                 let keys: [KeyEvent.Key?] = line.map { character -> KeyEvent.Key? in
@@ -318,6 +324,7 @@ final class TypingLatencyProbe {
                 let results: [Sample] = waitFor { await deliver(keys, every: interval, pause: pause, to: probe) }
                 handle += results.map(\.handle)
                 latency += results.map(\.latency)
+                if returnsMemory { firstKeys[isReturned, default: []] += results.prefix(3).map(\.latency) }
                 if trace {
                     for (index, result) in results.enumerated() where result.latency > traceThreshold {
                         print(String(format: "  間隔 %.0f ms  キー %d  処理 %.1f ms  遅れ %.1f ms", interval, index + 1, result.handle, result.latency))
@@ -339,6 +346,10 @@ final class TypingLatencyProbe {
             print("  届いてからの遅れ " + summary(latency)
                   + String(format: "  16ms 超 %d  50ms 超 %d  100ms 超 %d", latency.filter { $0 > 16 }.count, latency.filter { $0 > 50 }.count,
                            latency.filter { $0 > 100 }.count))
+            if returnsMemory {
+                print("  メモリーを返す時間 " + summary(returnTimes) + " (\(returnTimes.count) 回)")
+                print("  初めの 3 打: 返したあと " + summary(firstKeys[true] ?? []) + "  返さないとき " + summary(firstKeys[false] ?? []))
+            }
             if defers { print("  変換が表示に出るまで " + summary(probe.conversionLags) + " (\(probe.conversionLags.count) 回)") }
             for (kind, values) in probe.steps.sorted(by: { $0.key < $1.key }) {
                 print("  合間: \(kind) \(values.count) 回  " + summary(values))

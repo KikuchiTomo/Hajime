@@ -425,6 +425,9 @@ public enum DefaultSettings {
     public static let settingsAppReconnectInterval = 3.0
     /// Windows のエンジンが，設定の画面などが書き換えた設定のファイルを読み直すために見る間隔(秒)
     public static let settingsFileWatchInterval = 2.0
+    /// エンジンへの要求が来なくなってから，使い終わったメモリーを OS に返すまでの時間(秒．Linux)．
+    /// 打鍵の止まったあとの変換・見直し・読み直しが済むまでは，入力の枠組みが続きを受け取りに来るので，要求は止まらない
+    public static let freedMemoryReturnDelay = 5.0
     /// 使い方の記録を，何回ごとにファイルへ書くか
     public static let usageSaveInterval = 20
     /// 読みから引いた記号を，候補の上から何番目に差し込むか

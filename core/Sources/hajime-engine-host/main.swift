@@ -138,6 +138,17 @@ final class LinkedDictionaryWatcher {
     }
 }
 
+/// エンジンが使われなくなってしばらくたったら，使い終わったメモリーを OS に返すもの．打鍵を待たせないよう，メインスレッドの外で返す
+@MainActor
+private func makeMemoryReturn() -> IdleAction {
+    let schedule: IdleAction.Schedule = { seconds, body in
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
+    }
+    return IdleAction(delay: DefaultSettings.freedMemoryReturnDelay, schedule: schedule) {
+        DispatchQueue.global(qos: .utility).async { FreedMemory.returnToSystem() }
+    }
+}
+
 @MainActor
 func run() -> Int32 {
     #if os(Windows)
@@ -396,7 +407,11 @@ func run() -> Int32 {
     panel.start(listener: panelListener) {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
-    EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path)
+    // 打ち終わってしばらくたったら，使い終わったメモリーを OS に返す(Linux)．起動のときに辞書やモデルを読み込んだあとの空きも返す
+    let memoryReturn = FreedMemory.isSupported ? makeMemoryReturn() : nil
+    memoryReturn?.noteActivity()
+    EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
+                             noteActivity: { memoryReturn?.noteActivity() })
     #endif
     #if os(Windows)
     withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener)) { dispatchMain() }
