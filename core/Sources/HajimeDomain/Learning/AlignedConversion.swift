@@ -9,8 +9,11 @@ public struct AlignedConversion: Sendable {
         public var readingCount: Int
         /// 読みの表記か(記号・絵文字・連想の語などでないか)．違う所は記録にも書き換えにも使わない
         public var isNotation: Bool
+        /// 固有名詞なら，その種類
+        public var nameKind: NameKind?
 
-        public init(text: String, readingCount: Int, isNotation: Bool = true) {
+        public init(text: String, readingCount: Int, isNotation: Bool = true, nameKind: NameKind? = nil) {
+            self.nameKind = nameKind
             self.text = text
             self.readingCount = readingCount
             self.isNotation = isNotation
@@ -24,6 +27,7 @@ public struct AlignedConversion: Sendable {
         /// 語か文節の頭か
         var startsPiece: Bool
         var isNotation: Bool
+        var nameKind: NameKind?
 
         var readingEnd: Int { readingStart + readingCount }
     }
@@ -52,7 +56,7 @@ public struct AlignedConversion: Sendable {
                   CorrectionNeighbor.isHiragana(text[text.count - 1 - tail]) { tail += 1 }
             let first = atoms.count
             func append(_ text: String, _ start: Int, _ count: Int) {
-                atoms.append(Atom(text: text, readingStart: range.lowerBound + start, readingCount: count, startsPiece: atoms.count == first, isNotation: piece.isNotation))
+                atoms.append(Atom(text: text, readingStart: range.lowerBound + start, readingCount: count, startsPiece: atoms.count == first, isNotation: piece.isNotation, nameKind: piece.nameKind))
             }
             for index in 0..<head { append(String(text[index]), index, 1) }
             if text.count > head + tail || slice.count > head + tail {
@@ -100,6 +104,16 @@ public struct AlignedConversion: Sendable {
         return text
     }
 
+    /// 読みの range が 1 つの種類の固有名詞なら，その種類．敬称か役職が続く所(「ケンジさん」「おの部長」)は，
+    /// 地名(「福島部長」は地名でも人名でもありうる)も含めて人名とみる
+    func nameKind(in range: Range<Int>) -> NameKind? {
+        let following = text(from: range.upperBound)
+        if DefaultSettings.personSuffixes.contains(where: following.hasPrefix) { return .person }
+        let covered = atoms.filter { $0.readingStart >= range.lowerBound && $0.readingEnd <= range.upperBound }
+        guard let kind = covered.first?.nameKind, covered.allSatisfy({ $0.nameKind == kind }) else { return nil }
+        return kind
+    }
+
     /// 直しを当てた所の字を，選んだ表記に替えたもの
     func replacing(_ matches: [CorrectionIndex.Match]) -> AlignedConversion {
         guard !matches.isEmpty else { return self }
@@ -108,7 +122,7 @@ public struct AlignedConversion: Sendable {
             guard let first = result.atoms.firstIndex(where: { $0.readingStart == match.range.lowerBound && $0.readingCount > 0 }),
                   let last = result.atoms.lastIndex(where: { $0.readingEnd == match.range.upperBound }), first <= last else { continue }
             let atom = Atom(text: match.record.chosen, readingStart: match.range.lowerBound, readingCount: match.range.count,
-                            startsPiece: result.atoms[first].startsPiece, isNotation: true)
+                            startsPiece: result.atoms[first].startsPiece, isNotation: true, nameKind: result.atoms[first].nameKind)
             result.atoms.replaceSubrange(first...last, with: [atom])
         }
         return result

@@ -227,7 +227,8 @@ enum LearningEvaluation {
                 guard let text = baselines[item.reading]?.text else { return false }
                 return item.focus.map(text.contains) ?? item.expected.contains(text)
             }
-            if isRight(items[declared]), let wrong = items.firstIndex(where: { $0.role == .same && !isRight($0) }) {
+            let teachCount = items.filter { $0.role == .teach }.count
+            if teachCount == 1, isRight(items[declared]), let wrong = items.firstIndex(where: { $0.role == .same && !isRight($0) }) {
                 items[declared].role = .same
                 items[wrong].role = .teach
             }
@@ -235,6 +236,12 @@ enum LearningEvaluation {
             let ordinaryBefore = ordinaryConversion(teach.reading, engine: engine)
             let teaching = condition == .none ? Teaching.skipped
                 : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning)
+            // teach が 2 つ以上あれば，順に直して確定する(違う場面で同じ直しがそろったときを見る)
+            if teachCount > 1, condition != .none {
+                for item in items.filter({ $0.role == .teach }).dropFirst() {
+                    _ = self.teach(item, baseline: baselines[item.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning)
+                }
+            }
             if flushes, condition != .none { engine.flushLearning() }
             switch teaching {
             case .fixed, .confirmed:

@@ -24,6 +24,8 @@ public struct CorrectionRecord: Sendable, Equatable {
     public var ending: String
     public var previous: CorrectionNeighbor
     public var next: CorrectionNeighbor
+    /// 選んだ表記が固有名詞なら，その種類
+    public var nameKind: NameKind?
     /// 選んだ回数
     public var chosenCount: Int
     /// 自動で出した表記を，別の場面で戻された回数
@@ -35,7 +37,7 @@ public struct CorrectionRecord: Sendable, Equatable {
     public var lastDay: Int
 
     public init(source: Source, reading: String, rejected: String, chosen: String, ending: String = "", previous: CorrectionNeighbor = .edge,
-                next: CorrectionNeighbor = .edge, chosenCount: Int = 1, revertedCount: Int = 0, keptCount: Int = 0, firstDay: Int = 0, lastDay: Int = 0) {
+                next: CorrectionNeighbor = .edge, nameKind: NameKind? = nil, chosenCount: Int = 1, revertedCount: Int = 0, keptCount: Int = 0, firstDay: Int = 0, lastDay: Int = 0) {
         self.source = source
         self.reading = reading
         self.rejected = rejected
@@ -43,6 +45,7 @@ public struct CorrectionRecord: Sendable, Equatable {
         self.ending = ending
         self.previous = previous
         self.next = next
+        self.nameKind = nameKind
         self.chosenCount = chosenCount
         self.revertedCount = revertedCount
         self.keptCount = keptCount
@@ -52,7 +55,7 @@ public struct CorrectionRecord: Sendable, Equatable {
 
     public init(_ change: CorrectionDiff.Change, source: Source) {
         self.init(source: source, reading: change.reading, rejected: change.rejected, chosen: change.chosen, ending: change.ending,
-                  previous: change.previous, next: change.next)
+                  previous: change.previous, next: change.next, nameKind: change.nameKind)
     }
 
     /// 一覧に出す形(続くかな 1 字を付けたもの．「あい」「会い」「合い」)
@@ -163,6 +166,7 @@ public struct CorrectionLedger: Sendable, Equatable {
         records[index].firstDay = min(records[index].firstDay, added.firstDay)
         records[index].lastDay = max(records[index].lastDay, added.lastDay)
         records[index].source = added.source
+        records[index].nameKind = added.nameKind ?? records[index].nameKind
     }
 
     /// 変えた行を元に戻す．そのあとで同じ行がさらに変わっていたら，その行は戻さない
@@ -219,7 +223,9 @@ extension CorrectionLedger {
     private static let clauseHeader = "\(formatName)\t1"
     /// 直しの行の先頭の欄．ほかの種類の行(あとの版で足す)と見分ける
     private static let correctionKind = "correction"
-    private static let fieldCount = 15
+    private static let fieldCount = 16
+    /// 固有名詞の種類の欄を足す前の数
+    private static let fieldCountWithoutName = 15
     private static let clauseFieldCount = 13
 
     /// ファイルに書く文字列
@@ -231,6 +237,7 @@ extension CorrectionLedger {
                 Self.correctionKind, record.source.rawValue, record.reading, record.rejected, record.chosen, record.ending,
                 previous.mark, previous.text, next.mark, next.text,
                 String(record.chosenCount), String(record.revertedCount), String(record.keptCount), String(record.firstDay), String(record.lastDay),
+                record.nameKind?.rawValue ?? "",
             ]
             lines.append(fields.map(Self.escaped).joined(separator: "\t"))
         }
@@ -277,14 +284,14 @@ extension CorrectionLedger {
     }
 
     private static func record(_ fields: [String?]) -> CorrectionRecord? {
-        guard fields.count == fieldCount, fields[0] == correctionKind, let source = fields[1].flatMap(CorrectionRecord.Source.init(rawValue:)),
+        guard fields.count == fieldCount || fields.count == fieldCountWithoutName, fields[0] == correctionKind, let source = fields[1].flatMap(CorrectionRecord.Source.init(rawValue:)),
               let reading = fields[2], let rejected = fields[3], let chosen = fields[4], let ending = fields[5],
               let previousText = fields[7], let previous = neighbor(mark: fields[6], text: previousText),
               let nextText = fields[9], let next = neighbor(mark: fields[8], text: nextText) else { return nil }
-        let numbers = fields[10...].compactMap { $0.flatMap(Int.init) }
+        let numbers = fields[10..<15].compactMap { $0.flatMap(Int.init) }
         guard numbers.count == 5 else { return nil }
         return CorrectionRecord(source: source, reading: reading, rejected: rejected, chosen: chosen, ending: ending, previous: previous, next: next,
-                                chosenCount: numbers[0], revertedCount: numbers[1], keptCount: numbers[2], firstDay: numbers[3], lastDay: numbers[4])
+                                nameKind: fields.count == fieldCount ? fields[15].flatMap(NameKind.init(rawValue:)) : nil, chosenCount: numbers[0], revertedCount: numbers[1], keptCount: numbers[2], firstDay: numbers[3], lastDay: numbers[4])
     }
 
     /// バージョン 1 の行(文節の読み・表記と，前の文節の末尾)を，直した語の記録にする．後ろの文節は残していないので，後ろの手がかりは無しにする

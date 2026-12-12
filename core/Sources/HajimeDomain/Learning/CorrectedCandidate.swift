@@ -93,7 +93,20 @@ extension AlignedConversion {
         guard !pieces.isEmpty, pieces.reduce(0, { $0 + $1.readingCount }) == candidate.readingCount, pieces.map(\.text).joined() == candidate.text else {
             return [Piece(text: candidate.text, readingCount: candidate.readingCount, isNotation: isNotation)]
         }
-        return pieces.map { Piece(text: $0.text, readingCount: $0.readingCount, isNotation: isNotation) }
+        // 固有名詞の語の中に収まる所に，その種類の印を付ける
+        var names: [(range: Range<Int>, kind: NameKind)] = []
+        var position = 0
+        for word in candidate.words {
+            if let kind = word.nameKind { names.append((position..<(position + word.readingCount), kind)) }
+            position += word.readingCount
+        }
+        position = 0
+        return pieces.map { piece in
+            let range = position..<(position + piece.readingCount)
+            position = range.upperBound
+            let kind = names.first { $0.range.lowerBound <= range.lowerBound && range.upperBound <= $0.range.upperBound }?.kind
+            return Piece(text: piece.text, readingCount: piece.readingCount, isNotation: isNotation, nameKind: kind)
+        }
     }
 }
 
