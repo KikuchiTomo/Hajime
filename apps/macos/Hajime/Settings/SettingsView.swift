@@ -24,6 +24,8 @@ struct SettingsView: View {
                 .navigationTitle((page ?? .input).title)
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        // 一度開いたページは隠すだけで作ったまま残る(SettingsPageStack)ので，ページの onAppear では読み直せない
+        .onChange(of: page, initial: true) { _, page in model.showsLearned = page == .learned }
         // ページの中のボタンからほかのページへ移れるようにする(パレットの「キー設定を開く」)
         .environment(navigation)
         .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
