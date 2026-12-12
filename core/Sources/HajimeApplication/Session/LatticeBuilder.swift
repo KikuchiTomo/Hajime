@@ -122,10 +122,12 @@ struct LatticeBuilder {
         return result
     }
 
-    /// あとに回した点数での並べ替え(awaitsScoring)をする(InputSession.followUps)．前もって求めた点数があれば使い，無ければ求める
+    /// あとに回した点数での並べ替え(awaitsScoring)をする(InputSession.followUps)．前もって求めた点数があれば使い，無ければ求める．
+    /// 採点が遅い環境では求めない: 候補を見て選ぼうとしているあいだに並びが変わり，番号キーなどで違う候補を選んでしまうため
     func scored(_ segment: SegmentLattice.Segment, reading: String, context: SegmentContext) -> SegmentLattice.Segment {
         guard segment.awaitsScoring else { return segment }
-        var result = reranked(segment, reading: reading, context: context, computes: true)
+        var result = reranked(segment, reading: reading, context: context, computes: scorer?.prefersPrecomputedScores != true)
+        result.awaitsScoring = false
         result.candidates = placingExactWords(result.candidates, segment: segment, reading: reading)
         result.candidates = placingEmoji(result.candidates, segment: result, reading: reading)
         result.choice = Self.choice(of: segment, in: result.candidates)

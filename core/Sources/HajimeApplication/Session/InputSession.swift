@@ -71,10 +71,9 @@ public final class InputSession {
     private var listSubstitutionPending: String?
     /// 最後に作った一覧が，まだ求めていない点数での並べ替えを待っているか
     private var listAwaitsScoring = false
-    /// 合議を求め終える前に Space で出した一覧の，第 1 候補の表記．合議の結果で 2 番目から後ろだけを並べ直し，見えている第 1 候補は替えない．
-    /// 求め終えてから出した一覧では nil
-    private var listFirstText: String?
-    /// 一覧を出してから，利用者がまだ何もしていないか．何かしたあとは，合議と点数で並びを変えない(選び間違えないように)
+    /// 合議を求め終える前に Space で出した一覧か．求め終えたら，合議の候補を足す
+    private var listAwaitsFusion = false
+    /// 一覧を出してから，利用者がまだ何もしていないか．あとから候補を足すとき，見せた候補をどこまで動かさないかを決める(extending)
     private var listUntouched = false
     /// 一覧で，文節を入れ替えた文の並べ替えに使う前後の語を含めた変換を求め終えた読み(打鍵の合間に求める)
     private var listContextReading: String?
@@ -325,9 +324,9 @@ public final class InputSession {
     public func conversionDidArrive(context: InputContext) -> [ClientAction] {
         withReading {
             if awaitsFusionForList, activeFusing?.hasFusion(for: composition.conversionReading) == true {
-                // 一覧を出したあとで合議を求め終えた．2 番目から後ろを並べ直す
-                phase = .selecting(makeSelection(focus: .candidate(0)))
-                listFirstText = nil
+                // 一覧を出したあとで合議を求め終えた．見せた候補は動かさず，合議の候補を足す
+                listAwaitsFusion = false
+                if case .selecting(let shown) = phase { phase = .selecting(extending(shown, with: makeSelection(focus: .candidate(0)))) }
                 return rerender(context: context)
             }
             guard defersLiveConversion, phase == .composing, !composition.isEmpty else { return [] }
@@ -788,7 +787,7 @@ public final class InputSession {
             return ranking + rest + fills + [preview]
         case .selecting where listSubstitutionPending == composition.conversionReading:
             // 一覧を出したときにまだ求めていなかった文節の候補を 1 文節ずつ求め，迷う文節から順に前後の語を含めた変換を 1 文節ずつ求める．
-            // 最後に，文節を入れ替えた文を足して(並べ替えて)出し直す．選んでいる候補は，並びが変わっても同じ候補のままにする
+            // 最後に，文節を入れ替えた文を足して出し直す．見せた候補の番号は変えない(extending)
             let reading = composition.conversionReading
             let unchanged = { [self] in listSubstitutionPending == reading && composition.conversionReading == reading }
             let fills: [@MainActor () -> [ClientAction]] = latticeBuilder.segmentWarmingSteps(reading: reading)
@@ -820,19 +819,12 @@ public final class InputSession {
             let refresh: @MainActor () -> [ClientAction] = { [self] in
                 guard unchanged(), case .selecting(let current) = phase else { return [] }
                 // 字種を選んでいるときは一覧の並びを出していないので，足さずに終える
-                guard case .candidate(let index) = current.focus, current.candidates.indices.contains(index) else {
+                guard case .candidate = current.focus else {
                     listSubstitutionPending = nil
                     return []
                 }
                 listContextReading = reading
-                // 見えている第 1 候補は替えない
-                let pinned = listFirstText
-                listFirstText = pinned ?? current.candidates.first?.text
-                var next = makeSelection(focus: .candidate(0))
-                listFirstText = pinned
-                next.focus = .candidate(next.candidates.firstIndex { $0.text == current.candidates[index].text } ?? 0)
-                next.shownPrefix = current.shownPrefix
-                next.letterCase = current.letterCase
+                let next = extending(current, with: makeSelection(focus: .candidate(0)))
                 listSubstitutionPending = nil
                 phase = .selecting(next)
                 return rerender(context: context)
@@ -1145,11 +1137,11 @@ public final class InputSession {
         return fusionWarmingSteps + latticePreviewSteps
     }
 
-    /// 合議を求め終える前に出した一覧を，まだ動かしていないか(合議の結果で 2 番目から後ろを並べ直す)．
+    /// 合議を求め終える前に出した一覧を，まだ動かしていないか(求め終えたら合議の候補を足す)．
     /// そうなら，followUps のあとで continueFusion を finished になるまで呼ぶ
     public var awaitsFusionForList: Bool {
         guard case .selecting = phase else { return false }
-        return listUntouched && listFirstText != nil
+        return listUntouched && listAwaitsFusion
     }
 
     /// 別のモデルとの合議を待っているか．打ち間違いの訂正を前もって求めるのは，合議を終えてから始める
@@ -2178,13 +2170,9 @@ public final class InputSession {
         reviewReading(final: true)
         guard settings.current.candidatePresentation.segmentsReading else {
             prepareFusionForConversion()
-            listFirstText = nil
-            let selection = makeSelection(focus: .candidate(0))
-            phase = .selecting(selection)
+            phase = .selecting(makeSelection(focus: .candidate(0)))
             listUntouched = true
-            if let fusing = activeFusing, fusing.canFuse, !fusing.hasFusion(for: composition.conversionReading) {
-                listFirstText = selection.candidates.first?.text
-            }
+            listAwaitsFusion = activeFusing.map { $0.canFuse && !$0.hasFusion(for: composition.conversionReading) } ?? false
             rereading.hideChip()
             showsRereadingChip = false
             return
@@ -2951,11 +2939,23 @@ public final class InputSession {
             candidates = placed.map(\.0)
             annotations = placed.map(\.1)
         }
-        if let listFirstText, let index = candidates.firstIndex(where: { $0.text == listFirstText }), index > 0 {
-            candidates.insert(candidates.remove(at: index), at: 0)
-            annotations.insert(annotations.remove(at: index), at: 0)
-        }
         return CandidateSelection(candidates: candidates, annotations: annotations, focus: focus)
+    }
+
+    /// もう見せている一覧(shown)に，あとから求めた一覧(next)の候補を足す．
+    /// 見せた候補の順と番号は変えない: 並びを見て番号キーを押すあいだに入れ替わると，違う候補を確定してしまうため．
+    /// まだ何もしていなければ見えている 1 ページ目だけを，何かしたあとは(先のページを見ていることがあるので)すべてを動かさない
+    private func extending(_ shown: CandidateSelection, with next: CandidateSelection) -> CandidateSelection {
+        let kept = listUntouched ? min(listPerPage, shown.candidates.count) : shown.candidates.count
+        var result = shown
+        result.candidates = Array(shown.candidates.prefix(kept))
+        result.annotations = Array(shown.annotations.prefix(kept))
+        let texts = Set(result.candidates.map(\.text))
+        for (candidate, annotation) in zip(next.candidates, next.annotations) where !texts.contains(candidate.text) {
+            result.candidates.append(candidate)
+            result.annotations.append(annotation)
+        }
+        return result
     }
 
     /// 英単語にした語をローマ字として読んだ読み(romaji)の，今の読みと違う部分が日本語として読めるか

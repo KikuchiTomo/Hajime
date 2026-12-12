@@ -110,7 +110,7 @@ struct CandidateFusionScenarioTests {
     /// 合議を終える前に Space で一覧を出したところ
     private func listBeforeFusion() -> (harness: Harness, fuser: FakeCandidateFuser) {
         let fake = converter()
-        let fuser = FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", true)], stepsToFinish: 2)
+        let fuser = FakeCandidateFuser(converter: fake, results: ["あめ": ("天", true)], stepsToFinish: 2)
         fuser.prefersPrecomputedFusion = true
         let harness = Harness(converter: fake, settings: listSettings, fusing: fuser)
         harness.rerenderOnArrival()
@@ -119,15 +119,18 @@ struct CandidateFusionScenarioTests {
         return (harness, fuser)
     }
 
-    @Test("合議を終える前の Space は待たずに一覧を出し，終えたら第 1 候補はそのままで 2 番目から後ろを並べ直す")
-    func listReordersAfterFusion() {
+    @Test("合議を終える前の Space は待たずに一覧を出し，終えたら，見せた候補の順はそのままで合議の候補を足す")
+    func listAppendsAfterFusion() {
         let (harness, fuser) = listBeforeFusion()
         #expect(fuser.prepared.isEmpty)
         #expect(harness.panel?.entries.first?.text == "雨")
+        let shown = harness.panel?.entries.map(\.text) ?? []
+        #expect(!shown.contains("天"))
         #expect(harness.session.awaitsFusionForList)
         #expect(harness.session.continueFusion() == .advanced)
         #expect(harness.session.continueFusion() == .finished)
-        #expect(harness.panel?.entries.prefix(2).map(\.text) == ["雨", "飴"])
+        #expect(harness.panel?.entries.map(\.text).prefix(shown.count) == shown[...])
+        #expect(harness.panel?.entries.map(\.text).contains("天") == true)
         #expect(harness.marked.text == "雨")
         #expect(!harness.session.awaitsFusionForList)
         harness.press(.enter)
@@ -143,6 +146,16 @@ struct CandidateFusionScenarioTests {
         #expect(harness.session.continueFusion() == .finished)
         #expect(fuser.steps["あめ"] == nil)
         #expect(harness.panel?.entries.map(\.text) == shown)
+    }
+
+    @Test("合議の候補が足された直後に番号キーを押しても，見せていた番号の候補を確定する")
+    func numberKeyCommitsShownCandidate() throws {
+        let (harness, _) = listBeforeFusion()
+        let shown = try #require(harness.panel?.entries.map(\.text))
+        try #require(shown.count >= 2)
+        while harness.session.continueFusion() != .finished {}
+        harness.press(.character("2"))
+        #expect(harness.committed == shown[1])
     }
 
     @Test("合議を待っている一覧で Enter を押すと，見えている第 1 候補を確定する")
