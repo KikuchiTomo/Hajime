@@ -1,0 +1,64 @@
+/// 文全体の候補を，言語モデルの点数・言語モデルの表の点数・探索の値を足した点数で並べる規則(合議を広げたもの．ADR 0016 の案 2)．
+///
+/// - 比べる候補は，今の第 1 候補(メインのモデルの結果)，読みにそろえた別のモデルの候補，言語モデルを使わない変換(探索)の文全体の候補の上位
+/// - 点数は，モデルごとの対数確率 log P(表記, 出力の終わり | 読み, 文脈)，言語モデルの表の文の点数，探索の値に重みをかけて足したもの．
+///   1 つのモデルの点数だけで選び直しても第 1 候補は良くならないので，出どころの違う点数を足す
+/// - モデルの数は重みの数で決まる(今は 2 つ．モデルを 1 つにするときは，重みを 1 つにする)
+/// - 探索の候補に無い表記(モデルだけが出した文)は探索の値が無いので，探索の候補の値のいちばん低い値で埋め，決めた値(missing)を足す
+/// - どれかのモデルで採点できなかった候補は並べない(採点の上限に入らなかった候補を，点数の無いまま選ばない)
+public enum CombinedSelection {
+    /// 候補 1 つの点数
+    public struct Entry: Sendable, Equatable {
+        /// モデルごとの対数確率(重みと同じ順)．採点できなければ nil
+        public var models: [Double?]
+        /// 言語モデルの表の文の点数
+        public var table: Double
+        /// 探索の値．探索の候補に無ければ nil
+        public var search: Double?
+
+        public init(models: [Double?], table: Double, search: Double?) {
+            self.models = models
+            self.table = table
+            self.search = search
+        }
+    }
+
+    /// 点数にかける重み
+    public struct Weights: Sendable, Equatable {
+        /// モデルごとの重み．この数だけのモデルで採点する
+        public var models: [Double]
+        public var table: Double
+        public var search: Double
+        /// 探索の候補に無い表記に足す値
+        public var missing: Double
+
+        public init(models: [Double], table: Double, search: Double, missing: Double) {
+            self.models = models
+            self.table = table
+            self.search = search
+            self.missing = missing
+        }
+    }
+
+    /// 候補ごとの足した点数(大きいほどよい)．どれかのモデルの点数が無い候補と，点数が数でない候補は nil
+    public static func totals(_ entries: [Entry], weights: Weights) -> [Double?] {
+        // 探索の値の無い候補を埋める値．探索の候補が 1 つも無ければ 0(どの候補にも同じ値が入るので，並びには効かない)
+        let floor = entries.compactMap(\.search).min() ?? 0
+        return entries.map { entry in
+            var total = weights.table * entry.table + weights.search * (entry.search ?? floor) + (entry.search == nil ? weights.missing : 0)
+            for (index, weight) in weights.models.enumerated() {
+                guard index < entry.models.count, let score = entry.models[index] else { return nil }
+                total += weight * score
+            }
+            return total.isFinite ? total : nil
+        }
+    }
+
+    /// 足した点数の高い順の，候補の番号．点数の無い候補は入れない．点数が同じなら元の順を保つ(求め直すたびに順が揺れないように)
+    public static func order(_ entries: [Entry], weights: Weights) -> [Int] {
+        totals(entries, weights: weights).enumerated()
+            .compactMap { index, total in total.map { (index, $0) } }
+            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+            .map(\.0)
+    }
+}

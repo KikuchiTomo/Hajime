@@ -1,0 +1,40 @@
+import HajimeApplication
+import HajimeDomain
+import KanaKanjiConverterModuleWithDefaultDictionary
+
+// 「文と読みを渡すと対数確率が返る口」(SentenceScoring)の，変換器を通す実装．
+// 合議で候補を選ぶ処理(CombinedSelectionJob)はこの口だけを使うので，モデルの呼び方を替えるときは，ここに別の実装を足して差し替える
+
+/// メインのモデル(Zenzai)．変換器の検証木の採点(候補をまとめて 1 回の推論で採点する)を使う
+@MainActor
+final class ZenzaiSentenceScorer: SentenceScoring {
+    private unowned let session: AzooKeyConverterSession
+    let scoresTogether = true
+
+    init(session: AzooKeyConverterSession) {
+        self.session = session
+    }
+
+    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?] {
+        session.zenzaiLogProbabilities(of: texts, reading: reading, leftContext: leftContext)
+    }
+}
+
+/// もう一方のモデル(jinen)
+@MainActor
+final class JinenSentenceScorer: SentenceScoring {
+    private let jinen: ExperimentalJinen
+    /// 表記ごとに推論するので，1 つずつ渡してもらう
+    let scoresTogether = false
+
+    init(jinen: ExperimentalJinen) {
+        self.jinen = jinen
+    }
+
+    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?] {
+        jinen.score(texts, reading: reading, leftContext: leftContext, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
+            .map { $0.map(Double.init) }
+    }
+}
+
+extension AzooKeyConverterSession: CombinedSelectionReporting {}
