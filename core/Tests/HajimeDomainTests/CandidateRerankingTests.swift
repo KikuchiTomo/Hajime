@@ -77,4 +77,17 @@ struct CandidateRerankingTests {
         #expect(result.map(\.text) == ["10分", "十分", "ジュップン"])
         #expect(!CandidateReranking.textsToScore(candidates, adding: [], readingCount: 4).contains("じゅっ分"))
     }
+
+    @Test("順を決めてある候補は，点数が低くても動かさず，採点もしない．足す候補はそのあとに入れる")
+    func keepsRankedCandidates() {
+        let candidates = [Self.engine("一"), Self.engine("二"), Self.engine("三"), Self.engine("四"), Self.engine("五")]
+        let scores = ["二": -9.0, "三": -8.0, "四": -3.0, "五": -1.0, "六": -2.0]
+        let kept: Set<String> = ["一", "二", "三"]
+        let result = CandidateReranking.reranked(candidates, adding: [Self.engine("六", id: 6)], readingCount: 4, keeping: kept) { scores[$0] }
+        #expect(result.map(\.text) == ["一", "二", "三", "五", "六", "四"])
+        #expect(CandidateReranking.textsToScore(candidates, adding: [Self.engine("六", id: 6)], readingCount: 4, keeping: kept) == ["四", "五", "六"])
+        // 並べ替える候補が残っていなくても，足す候補は順を決めてある候補のあとに入れる
+        let onlyKept = CandidateReranking.reranked(Array(candidates.prefix(3)), adding: [Self.engine("六", id: 6)], readingCount: 4, keeping: kept) { scores[$0] }
+        #expect(onlyKept.map(\.text) == ["一", "二", "三", "六"])
+    }
 }

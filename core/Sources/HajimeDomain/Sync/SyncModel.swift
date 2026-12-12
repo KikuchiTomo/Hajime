@@ -23,7 +23,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
     public var fieldNames: [String] {
         switch self {
         case .input:
-            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "numberWidth",
+            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "alphanumericSpacing", "numberWidth",
              "alphabetWidth", "shiftStartsAlphabet", "numberSeparators", "alphanumericHyphen", "punctuationCommits", "keypadDirect",
              "questionExclamationCommits", "keypadCalculation", "cyclesLetterCase"]
         case .keyboard: ["keyboardLayout"]
@@ -44,7 +44,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
         case .appearance: ["theme", "candidateFontSize", "showsModeIndicator", "modeIndicatorDuration", "customThemes", "customThemeID",
                            "paletteColumns", "paletteRows", "paletteCellSize", "paletteScale", "paletteShowsPreview", "paletteFrequentRows",
                            "paletteShowsUnicodeName", "paletteShowsReadings", "paletteShowsShortcodes", "paletteShowsCodePoints"]
-        case .exclusions: ["escapeSwitchesToDirect", "terminalCommands", "restrainsLiveConversionInCode", "autoDirectModeInGames", "profileRules"]
+        case .exclusions: ["escapeSwitchesToDirect", "terminalCommands", "restrainsLiveConversionInCode", "autoDirectModeInGames", "returnsToDirectInGames", "profileRules"]
         case .usage: ["recordsUsage"]
         case .commands: ["launcherCommands", "commands"]
         }

@@ -41,6 +41,12 @@ Layout=
 0=Default
 PROFILE
 
+# Fcitx 5 は，既定ではパスワードの入力欄で入力メソッドを止める．使う設定にしても Hajime IME が変換しないことを確かめる(R-34)
+cat > "$XDG_CONFIG_HOME/fcitx5/config" <<CONFIG
+[Behavior]
+AllowInputMethodForPassword=True
+CONFIG
+
 # 入れていないアドオンを確かめるときは，Fcitx 5 にその場所も探させる
 if [ -n "$addon" ]; then
   libdir=$(dirname "$(find "$addon" -name hajime.so)")
@@ -267,5 +273,33 @@ sleep 0.5
 xdotool key Return
 sleep 0.5
 [ "$(text | tail -n 1)" = "かな" ] || fail "かな入力で打った文字が違う: $(text | tail -n 1)"
+
+# 7. パスワードの入力欄では，打ったとおりの文字が入り，Space でも変換しない．候補のウィンドウも出ない(R-34)
+printf '{}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+sleep 4
+python3 "$here/password.py" "$work/password" &
+started
+sleep 2
+xdotool search --name hajime-password windowactivate --sync
+sleep 1
+xdotool type --delay 40 "kyouha"
+sleep 0.5
+xdotool key space
+sleep 1
+windows
+shot 09-password
+[ -z "$reading$panel" ] || fail "パスワードの入力欄で，候補か読みのウィンドウが出ている"
+xdotool type --delay 40 "Aa1"
+sleep 0.5
+[ "$(cat "$work/password" 2>/dev/null)" = "kyouha Aa1" ] || fail "パスワードの入力欄に，打ったとおりの文字が入っていない"
+# ほかの入力欄に戻ると，また日本語を打てる
+xdotool search --name hajime-e2e windowactivate --sync
+sleep 1
+xdotool key Return
+xdotool type --delay 40 "kyouha"
+sleep 1
+xdotool key Return
+sleep 0.5
+[ "$(text | tail -n 1)" = "今日は" ] || fail "パスワードの入力欄から戻ったあとの文字が違う: $(text | tail -n 1)"
 
 echo "通しの試験が通りました: $(text)"

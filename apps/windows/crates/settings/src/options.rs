@@ -94,6 +94,11 @@ pub const BRACKETS: &[Choice] = &[("corner", "「」"), ("square", "［］")];
 pub const SLASH: &[Choice] = &[("nakaguro", "・"), ("slash", "／")];
 
 pub const WIDTHS: &[Choice] = &[("halfwidth", "半角"), ("fullwidth", "全角")];
+pub const ALPHANUMERIC_SPACINGS: &[Choice] = &[
+    ("off", "しない"),
+    ("letters", "英字のみ"),
+    ("lettersAndDigits", "英字と数字"),
+];
 
 pub const YEN_KEY: &[Choice] = &[
     ("alwaysBackslash", "常に \\"),
@@ -332,6 +337,7 @@ mod tests {
             BRACKETS,
             SLASH,
             WIDTHS,
+            ALPHANUMERIC_SPACINGS,
             YEN_KEY,
             PRESENTATIONS,
             INITIAL_FOCUS,

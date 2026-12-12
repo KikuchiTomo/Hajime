@@ -32,6 +32,8 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
     case symbolSequences
     /// 読みから引く記号
     case symbolReadings
+    /// 記号のキーを 1 つ押したときの文字
+    case symbolKeys
     /// 利用者が足した英語の語(R-24)．1 行に 1 語で，同梱の辞書(data/english/english-terms.txt)と同じ形
     case englishTerms
     /// 予測に表示しない語句
@@ -48,6 +50,7 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
         case .romajiTable: "romaji-table.tsv"
         case .symbolSequences: "symbol-sequences.tsv"
         case .symbolReadings: "symbol-readings.tsv"
+        case .symbolKeys: "symbol-keys.tsv"
         case .englishTerms: "english-terms.txt"
         case .hiddenPredictions: "hidden-predictions.txt"
         }
@@ -56,7 +59,7 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
     /// 3 列目(「次の入力」)を読み書きする一覧か
     public var hasNextColumn: Bool { self == .romaji || self == .romajiTable }
 
-    /// 書き出す行．記号は既定の決まりに利用者の決まりを重ね，有効なものだけ
+    /// 書き出す行．記号は既定の決まりに利用者の決まりを重ね，有効なものだけ．記号のキーは，無効にしたものも半角の文字で書き出す
     public func rows(in settings: Settings) -> [RuleListRow] {
         switch self {
         case .correctionRules: settings.correction.rules.map { RuleListRow(key: $0.typed, value: $0.word) }
@@ -66,7 +69,9 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
         case .romaji: settings.customRomaji.map { RuleListRow(key: $0.keys, value: $0.kana, next: $0.next) }
         case .romajiTable: settings.romajiTableRows.map { RuleListRow(key: $0.keys, value: $0.kana, next: $0.next) }
         case .symbolSequences, .symbolReadings:
-            SymbolRuleEditing.items(symbolKind, rules: settings.symbolRules).filter(\.isEnabled).map { RuleListRow(key: $0.input, value: $0.output) }
+            SymbolRuleEditing.items(symbolKind, in: settings).filter(\.isEnabled).map { RuleListRow(key: $0.input, value: $0.output) }
+        case .symbolKeys:
+            SymbolRuleEditing.items(.key, in: settings).map { RuleListRow(key: $0.input, value: $0.isEnabled ? $0.output : $0.input) }
         case .englishTerms: settings.englishTerms.map { RuleListRow(key: $0, value: "") }
         case .hiddenPredictions: settings.hiddenPredictions.map { RuleListRow(key: $0, value: "") }
         }
@@ -120,9 +125,9 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
                                   isValid: \.isValid, limit: DefaultSettings.maximumRomajiRules, into: &settings.customRomaji)
         case .romajiTable:
             Self.replaceRomajiTable(with: rows, in: &settings)
-        case .symbolSequences, .symbolReadings:
+        case .symbolSequences, .symbolReadings, .symbolKeys:
             rows.reduce(0) { count, row in
-                SymbolRuleEditing.save(SymbolRule(kind: symbolKind, input: row.key, output: row.value), in: &settings.symbolRules) ? count + 1 : count
+                SymbolRuleEditing.save(SymbolRule(kind: symbolKind, input: row.key, output: row.value), in: &settings) ? count + 1 : count
             }
         case .englishTerms:
             // 書き方そのものが語なので，大文字小文字はそのまま比べる
@@ -139,5 +144,11 @@ public enum RuleList: String, Sendable, Equatable, CaseIterable {
         text.trimmed.lowercased()
     }
 
-    private var symbolKind: SymbolRule.Kind { self == .symbolSequences ? .sequence : .reading }
+    private var symbolKind: SymbolRule.Kind {
+        switch self {
+        case .symbolSequences: .sequence
+        case .symbolKeys: .key
+        default: .reading
+        }
+    }
 }

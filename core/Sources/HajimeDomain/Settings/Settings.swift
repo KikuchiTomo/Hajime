@@ -28,6 +28,8 @@ public struct Settings: Sendable, Equatable {
     public var slash = SlashStyle.nakaguro
     /// 日本語のモードで Space を押したときの空白の幅．Shift+Space で逆の幅になる
     public var spaceWidth = CharacterWidth.halfwidth
+    /// 日本語と半角の英数字のあいだに，確定するときに半角の空白を入れるか
+    public var alphanumericSpacing = AlphanumericSpacing.off
     /// 日本語のモードで打った数字の幅
     public var numberWidth = CharacterWidth.halfwidth
     /// 日本語のモードで Shift を押して打った英字の幅
@@ -297,6 +299,9 @@ public struct Settings: Sendable, Equatable {
     public var restrainsLiveConversionInCode = true
     /// ゲームを見分けて，入力先を移したときに英数のモードにする(GameDetector)．オフなら見分けない
     public var autoDirectModeInGames = DefaultSettings.autoDirectModeInGames
+    /// 自動で英数にしたゲームで日本語を入力したあと，入力していないときの Enter か Esc で英数に戻す．
+    /// チャットは Enter で送り，Esc で閉じるゲームが多く，日本語のままだと移動のキーが効かなくなるため
+    public var returnsToDirectInGames = DefaultSettings.returnsToDirectInGames
     /// アプリの識別子(macOS はバンドル ID)の前方一致からプロファイルを決める規則．先にあるものを優先する
     public var profileRules: [ProfileRule] = DefaultSettings.terminalRules + DefaultSettings.programmingRules
 
@@ -486,7 +491,7 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
+        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
@@ -497,7 +502,7 @@ extension Settings: Codable {
              jinenModel
         case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
         case theme, candidateFontSize, showsModeIndicator
-        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, profileRules
+        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
         case englishTermCandidates, englishTerms, englishWordCandidates, commonEnglishWordPosition, otherEnglishWordPosition, otherEnglishWordMinimumLength
         case palette, paletteClosesAfterInsert, paletteRecordsHistory, paletteColumns, paletteRows, paletteCellSize, paletteShowsPreview, paletteFrequentRows
@@ -541,6 +546,7 @@ extension Settings: Codable {
         read(.autoClosingBrackets, into: \.autoClosingBrackets)
         read(.slash, into: \.slash)
         read(.spaceWidth, into: \.spaceWidth)
+        read(.alphanumericSpacing, into: \.alphanumericSpacing)
         read(.numberWidth, into: \.numberWidth)
         read(.punctuationCommits, into: \.punctuationCommits)
         read(.keymap, into: \.keymap)
@@ -645,6 +651,7 @@ extension Settings: Codable {
         read(.escapeSwitchesToDirect, into: \.escapeSwitchesToDirect)
         read(.restrainsLiveConversionInCode, into: \.restrainsLiveConversionInCode)
         read(.autoDirectModeInGames, into: \.autoDirectModeInGames)
+        read(.returnsToDirectInGames, into: \.returnsToDirectInGames)
         readList(.profileRules, into: \.profileRules)
         read(.handShiftCorrection, into: \.handShiftCorrection)
         read(.looseReadings, into: \.looseReadings)
@@ -703,6 +710,7 @@ extension Settings: Codable {
         try container.encode(autoClosingBrackets, forKey: .autoClosingBrackets)
         try container.encode(slash, forKey: .slash)
         try container.encode(spaceWidth, forKey: .spaceWidth)
+        try container.encode(alphanumericSpacing, forKey: .alphanumericSpacing)
         try container.encode(numberWidth, forKey: .numberWidth)
         try container.encode(punctuationCommits, forKey: .punctuationCommits)
         try container.encode(keymap, forKey: .keymap)
@@ -803,6 +811,7 @@ extension Settings: Codable {
         try container.encode(escapeSwitchesToDirect, forKey: .escapeSwitchesToDirect)
         try container.encode(restrainsLiveConversionInCode, forKey: .restrainsLiveConversionInCode)
         try container.encode(autoDirectModeInGames, forKey: .autoDirectModeInGames)
+        try container.encode(returnsToDirectInGames, forKey: .returnsToDirectInGames)
         try container.encode(profileRules, forKey: .profileRules)
         try container.encode(handShiftCorrection, forKey: .handShiftCorrection)
         try container.encode(looseReadings, forKey: .looseReadings)
