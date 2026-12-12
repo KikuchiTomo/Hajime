@@ -20,11 +20,7 @@ struct ExtraVocabularyTests {
         let manifest = Data("\(FileDigest.sha256(of: body))  louds/charID.chid\n".utf8)
         try manifest.write(to: dictionary.appendingPathComponent("SHA256SUMS"))
         let archive = root.appendingPathComponent("hajime-dictionary-\(version).tar.gz")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-        process.arguments = ["-czf", archive.path, "-C", source.path, "hajime-dictionary-\(version)"]
-        try process.run()
-        process.waitUntilExit()
+        try ArchiveTool.run(["-czf", ArchiveTool.nativePath(archive), "-C", ArchiveTool.nativePath(source), "hajime-dictionary-\(version)"])
         let data = try Data(contentsOf: archive)
         return (ExtraVocabularyRelease(version: version, wordCount: 1, archiveBytes: data.count, archiveSHA256: FileDigest.sha256(of: data),
                                        manifestSHA256: FileDigest.sha256(of: manifest)), archive)

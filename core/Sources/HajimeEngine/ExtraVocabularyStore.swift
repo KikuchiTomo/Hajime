@@ -107,10 +107,19 @@ public enum ArchiveTool {
     }
 
     @Sendable public static func extract(_ archive: URL, to directory: URL) throws {
+        try run(["-xzf", nativePath(archive), "-C", nativePath(directory)])
+    }
+
+    /// OS のコマンドに渡すパス．Windows では区切りを \\ にした形になる
+    static func nativePath(_ url: URL) -> String {
+        url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
+    }
+
+    static func run(_ arguments: [String]) throws {
         guard let tool = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else { throw ExtractionFailed() }
         let process = Process()
         process.executableURL = tool
-        process.arguments = ["-xzf", archive.path, "-C", directory.path]
+        process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
