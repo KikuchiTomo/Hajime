@@ -109,7 +109,7 @@ MainActor.assumeIsolated {
         do {
             try StartupProbe.run(zenzaiPath: arguments.value(of: "--zenzai"), fastZenzaiPath: arguments.value(of: "--zenzai-fast"),
                                  jinenPath: arguments.value(of: "--jinen"), fastJinenPath: arguments.value(of: "--jinen-fast"), dictionaryPath: dictionary,
-                                 languageModelPath: arguments.value(of: "--language-model"), recordPath: arguments.value(of: "--verification-record"))
+                                 languageModelPath: arguments.value(of: "--language-model"), searchTablesPath: arguments.value(of: "--search-tables"), recordPath: arguments.value(of: "--verification-record"))
         } catch {
             print("起動できませんでした: \(error)")
             exit(1)
