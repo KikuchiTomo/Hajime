@@ -2565,7 +2565,7 @@ public final class InputSession {
         guard settings.current.liveConverts(readingLength: composition.kana.count), !holdsLiveConversionForCode,
               corrector.active == nil, forcedBoundaries.isEmpty, !readingCorrector.isApplied,
               let best = bestWholeCandidate(for: reading) else { return (reading, nil) }
-        let clauses = ClauseSplitter.clauses(of: best.words)
+        let clauses = ClauseSplitter.clauses(of: best.words, reading: reading)
         guard clauses.count > 1, clauses.reduce(0, { $0 + $1.readingCount }) == reading.count, let last = clauses.last else { return (reading, nil) }
         let prefix = SuggestionPrefix(text: clauses.dropLast().map(\.text).joined(), readingCount: reading.count - last.readingCount)
         return (String(reading.dropFirst(prefix.readingCount)), prefix)
@@ -3195,7 +3195,7 @@ public final class InputSession {
     private func correctedPhrase(reading: String, other: String) -> String? {
         guard settings.current.liveConverts(readingLength: reading.count), let best = bestWholeCandidate(for: reading),
             let changed = CorrectedSpan.changedRange(from: other, to: reading) else { return nil }
-        let units = ClauseSplitter.clauses(of: best.words).map { CorrectedSpan.Unit(text: $0.text, readingCount: $0.readingCount) }
+        let units = ClauseSplitter.clauses(of: best.words, reading: reading).map { CorrectedSpan.Unit(text: $0.text, readingCount: $0.readingCount) }
         guard let pieces = CorrectedSpan.pieces(of: best.text, units: units, readingCount: reading.count, changed: changed),
             let range = CorrectedSpan.textRange(of: pieces) else { return nil }
         return String(Array(best.text)[range])

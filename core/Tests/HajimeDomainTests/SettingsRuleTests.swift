@@ -554,6 +554,329 @@ struct ClauseSplitterTests {
         let fullwidth = ClauseSplitter.clauses(of: "ＡＡＡ".map { Word(text: String($0), readingCount: 1) } + [Word(text: "まで", readingCount: 2, startsWithParticle: true)])
         #expect(fullwidth.map(\.text) == ["ＡＡＡまで"])
     }
+
+    private static let particle = Word(text: "が", readingCount: 1, startsWithParticle: true, endsWithParticle: true, isFunctionWord: true)
+
+    private func particle(_ text: String) -> Word {
+        Word(text: text, readingCount: text.count, startsWithParticle: true, endsWithParticle: true, isFunctionWord: true)
+    }
+
+    @Test("読みを渡すと，句がそのまま 1 語になっている語を，語の中の助詞のあとで分ける(「彼は｜学生です」「来週の｜予定」「その｜店」)")
+    func splitsPhraseWords() {
+        let student = ClauseSplitter.clauses(of: [Word(text: "彼は学生", readingCount: 7, startsWithNoun: true), Word(text: "です", readingCount: 2)],
+                                             reading: "かれはがくせいです")
+        #expect(student == [.init(text: "彼は", readingCount: 3), .init(text: "学生です", readingCount: 6)])
+        let plan = ClauseSplitter.clauses(of: [Word(text: "来週の予定", readingCount: 9, startsWithNoun: true)], reading: "らいしゅうのよてい")
+        #expect(plan == [.init(text: "来週の", readingCount: 6), .init(text: "予定", readingCount: 3)])
+        let shop = ClauseSplitter.clauses(of: [Word(text: "その店", readingCount: 4), particle("に")], reading: "そのみせに")
+        #expect(shop == [.init(text: "その", readingCount: 2), .init(text: "店に", readingCount: 3)])
+        // 語の中のカタカナは読みのひらがなと比べる．助詞が 2 つあれば 2 か所で分ける
+        let bus = ClauseSplitter.clauses(of: [Word(text: "駅からバスで家", readingCount: 10, startsWithNoun: true)], reading: "えきからばすでいえ")
+        #expect(bus.map(\.text) == ["駅から", "バスで", "家"])
+        #expect(bus.map(\.readingCount) == [4, 3, 2])
+        // 読みを渡さなければ分けない
+        #expect(ClauseSplitter.clauses(of: [Word(text: "来週の予定", readingCount: 9, startsWithNoun: true)]).map(\.text) == ["来週の予定"])
+    }
+
+    @Test("読みを渡すと，語の中の名詞に続く形のあとでも分ける(「静かな｜公園」「新しい｜カバン」「広い｜庭」「同じ｜意見」「少し｜寒い」)")
+    func splitsAfterAdnominalForms() {
+        let words: [(String, String, [String], [Int])] = [
+            ("静かな公園", "しずかなこうえん", ["静かな", "公園"], [4, 4]), ("新しいカバン", "あたらしいかばん", ["新しい", "カバン"], [5, 3]),
+            ("広い庭", "ひろいにわ", ["広い", "庭"], [3, 2]), ("同じ意見", "おなじいけん", ["同じ", "意見"], [3, 3]),
+            ("少し寒い", "すこしさむい", ["少し", "寒い"], [3, 3]), ("大きな机", "おおきなつくえ", ["大きな", "机"], [4, 3]),
+        ]
+        for (text, reading, texts, counts) in words {
+            let clauses = ClauseSplitter.clauses(of: [Word(text: text, readingCount: reading.count, startsWithPredicate: true)], reading: reading)
+            #expect(clauses.map(\.text) == texts, "\(text)")
+            #expect(clauses.map(\.readingCount) == counts, "\(text)")
+        }
+        // 動詞の連用形の「い」(「買い物」「言い訳」)では分けない
+        for (text, reading) in [("買い物", "かいもの"), ("言い訳", "いいわけ"), ("夜な夜な", "よなよな")] {
+            let clauses = ClauseSplitter.clauses(of: [Word(text: text, readingCount: reading.count, startsWithNoun: true)], reading: reading)
+            #expect(clauses.map(\.text) == [text], "\(text)")
+        }
+    }
+
+    @Test("助詞と同じ字でも語の一部のものと，読みの位置が 1 通りに決まらないものは分けない(「男の子」「我が家」「自由が丘」「茹で卵」「冷や汗」「母は歯医者」)")
+    func keepsWordsWithParticleLikeCharacters() {
+        let words: [(String, String)] = [
+            ("男の子", "おとこのこ"), ("我が家", "わがや"), ("自由が丘", "じゆうがおか"), ("茹で卵", "ゆでたまご"), ("冷や汗", "ひやあせ"),
+            ("死に神", "しにがみ"), ("お気に入り", "おきにいり"), ("思い出", "おもいで"), ("水彩絵の具", "すいさいえのぐ"),
+            // 「は」が読みのどこに当たるかが決まらない
+            ("母は歯医者", "ははははいしゃ"),
+        ]
+        for (text, reading) in words {
+            let clauses = ClauseSplitter.clauses(of: [Word(text: text, readingCount: reading.count, startsWithNoun: true)], reading: reading)
+            #expect(clauses == [.init(text: text, readingCount: reading.count)], "\(text)")
+        }
+        // 読みが語の並びより短ければ，そのままにする
+        #expect(ClauseSplitter.clauses(of: [Word(text: "来週の予定", readingCount: 9, startsWithNoun: true)], reading: "らいしゅう").map(\.text) == ["来週の予定"])
+    }
+
+    @Test("助詞のあとの，ひらがなだけの用言から新しい文節を始める(「常識が｜かけている」)．「て」のあとの補助動詞と，助詞と組になる語は前に付ける")
+    func startsAtKanaPredicate() {
+        let lacks = ClauseSplitter.clauses(of: [
+            Word(text: "常識", readingCount: 5, startsWithNoun: true), Self.particle, Word(text: "かけている", readingCount: 5, startsWithPredicate: true),
+        ])
+        #expect(lacks.map(\.text) == ["常識が", "かけている"])
+        // 助詞で終わる語(「駅では」)のあとも同じ
+        let exists = ClauseSplitter.clauses(of: [
+            Word(text: "駅", readingCount: 2, startsWithNoun: true), particle("には"), Word(text: "ある", readingCount: 2, startsWithPredicate: true),
+        ])
+        #expect(exists.map(\.text) == ["駅には", "ある"])
+        // 「て」「で」のあとの補助動詞は付けたまま
+        let watching = ClauseSplitter.clauses(of: [
+            Word(text: "眺めて", readingCount: 4, startsWithPredicate: true, endsWithParticle: true), Word(text: "いる", readingCount: 2, startsWithPredicate: true),
+        ])
+        #expect(watching.map(\.text) == ["眺めている"])
+        let reading = ClauseSplitter.clauses(of: [
+            Word(text: "読ん", readingCount: 2, startsWithPredicate: true),
+            Word(text: "で", readingCount: 1, startsWithParticle: true, endsWithParticle: true, startsWithConjunctiveParticle: true, isFunctionWord: true),
+            Word(text: "みる", readingCount: 2, startsWithPredicate: true),
+        ])
+        #expect(reading.map(\.text) == ["読んでみる"])
+        // 助詞で始まる語が「て」で終わるとき(「に乗って」)も，補助動詞は付けたまま
+        let riding = ClauseSplitter.clauses(of: [
+            Word(text: "馬", readingCount: 2, startsWithNoun: true), Word(text: "に乗って", readingCount: 4, startsWithParticle: true, endsWithParticle: true),
+            Word(text: "みたかった", readingCount: 5, startsWithPredicate: true),
+        ])
+        #expect(riding.map(\.text) == ["馬に", "乗ってみたかった"])
+        let working = ClauseSplitter.clauses(of: [
+            Word(text: "課題", readingCount: 3, startsWithNoun: true), Word(text: "に取り組んで", readingCount: 6, startsWithParticle: true, endsWithParticle: true),
+            Word(text: "いる", readingCount: 2, startsWithPredicate: true),
+        ])
+        #expect(working.map(\.text) == ["課題に", "取り組んでいる"])
+        // 助詞と組になる語(「について」「という」「である」「ではない」)は付けたまま
+        let companions: [(String, String)] = [("に", "ついて"), ("と", "いう"), ("で", "ある"), ("では", "ない"), ("に", "よって")]
+        for (first, second) in companions {
+            let clauses = ClauseSplitter.clauses(of: [
+                Word(text: "規則", readingCount: 3, startsWithNoun: true), particle(first), Word(text: second, readingCount: second.count, startsWithPredicate: true),
+            ])
+            #expect(clauses.map(\.text) == ["規則" + first + second], "\(first)\(second)")
+        }
+        // ひらがなの副詞のあとと，接続詞
+        let adverb = ClauseSplitter.clauses(of: [
+            Word(text: "漢字", readingCount: 3, startsWithNoun: true), Word(text: "がさっぱり", readingCount: 5, startsWithParticle: true),
+            Word(text: "わからない", readingCount: 5, startsWithPredicate: true),
+        ])
+        #expect(adverb.map(\.text) == ["漢字が", "さっぱり", "わからない"])
+        let conjunction = ClauseSplitter.clauses(of: [
+            Word(text: "委員会", readingCount: 5, startsWithNoun: true), Word(text: "および", readingCount: 3, startsWithPredicate: true),
+            Word(text: "理事会", readingCount: 4, startsWithNoun: true),
+        ])
+        #expect(conjunction.map(\.text) == ["委員会", "および", "理事会"])
+        // 副詞に「する」が続くときは付けたまま
+        let clear = ClauseSplitter.clauses(of: [
+            Word(text: "理由", readingCount: 3, startsWithNoun: true), Word(text: "がすっかり", readingCount: 5, startsWithParticle: true),
+            Word(text: "した", readingCount: 2, startsWithPredicate: true),
+        ])
+        #expect(clear.map(\.text) == ["理由が", "すっかりした"])
+        // 名詞としても辞書にある語(「ついて」)でも付ける
+        let about = ClauseSplitter.clauses(of: [
+            Word(text: "規則", readingCount: 3, startsWithNoun: true), particle("に"), Word(text: "ついて", readingCount: 3, startsWithNoun: true, startsWithPredicate: true),
+        ])
+        #expect(about.map(\.text) == ["規則について"])
+        // 名詞のあとの「で」(「バスで」)は接続助詞ではないので，続く用言から文節を始める
+        let bus = ClauseSplitter.clauses(of: [
+            Word(text: "バス", readingCount: 2, startsWithNoun: true), particle("で"), Word(text: "いく", readingCount: 2, startsWithPredicate: true),
+        ])
+        #expect(bus.map(\.text) == ["バスで", "いく"])
+    }
+
+    @Test("助詞に「する」「いる」の頭が続く 2 字の語は，助詞のあとで分ける(「掃除を｜してもらった」「公園に｜いました」)")
+    func splitsLightVerbAfterParticle() {
+        let cleaned = ClauseSplitter.clauses(of: [
+            Word(text: "掃除", readingCount: 3, startsWithNoun: true), Word(text: "をし", readingCount: 2, startsWithParticle: true),
+            Word(text: "てもらった", readingCount: 5, startsWithConjunctiveParticle: true),
+        ])
+        #expect(cleaned.map(\.text) == ["掃除を", "してもらった"])
+        #expect(cleaned.map(\.readingCount) == [4, 6])
+        let stayed = ClauseSplitter.clauses(of: [
+            Word(text: "公園", readingCount: 4, startsWithNoun: true), Word(text: "にい", readingCount: 2, startsWithParticle: true), Word(text: "ました", readingCount: 3),
+        ])
+        #expect(stayed.map(\.text) == ["公園に", "いました"])
+        // 助詞と助動詞だけの語(「にも」)と，接続助詞で始まる語(「てい」)は分けない
+        let also = ClauseSplitter.clauses(of: [Word(text: "公園", readingCount: 4, startsWithNoun: true), particle("にも")])
+        #expect(also.map(\.text) == ["公園にも"])
+        let doing = ClauseSplitter.clauses(of: [
+            Word(text: "歩い", readingCount: 3, startsWithPredicate: true),
+            Word(text: "てい", readingCount: 2, startsWithParticle: true, startsWithConjunctiveParticle: true), Word(text: "た", readingCount: 1),
+        ])
+        #expect(doing.map(\.text) == ["歩いていた"])
+    }
+
+    @Test("句読点のあとは，どの語からも新しい文節を始める(「、｜という」「、｜お客様」)")
+    func startsAfterPunctuation() {
+        let quote = ClauseSplitter.clauses(of: [
+            Word(text: "無理だ", readingCount: 3, startsWithNoun: true), Word(text: "、", readingCount: 1), Word(text: "という", readingCount: 3, startsWithParticle: true),
+            Word(text: "話", readingCount: 3, startsWithNoun: true),
+        ])
+        #expect(quote.map(\.text) == ["無理だ", "、", "という", "話"])
+        let guest = ClauseSplitter.clauses(of: [
+            Word(text: "なお", readingCount: 2, startsWithPredicate: true), Word(text: "、", readingCount: 1), Word(text: "お", readingCount: 1),
+            Word(text: "客様", readingCount: 5, startsWithNoun: true),
+        ])
+        #expect(guest.map(\.text) == ["なお", "、", "お客様"])
+    }
+
+    @Test("助詞のあとの，ひらがなで始まる用言は，前の文節に付けない(「彼に｜やり直す」「花が｜とても｜美しく」)")
+    func keepsMixedPredicate() {
+        let redo = ClauseSplitter.clauses(of: [
+            Word(text: "彼", readingCount: 2, startsWithNoun: true), particle("に"), Word(text: "やり直す", readingCount: 5, startsWithPredicate: true),
+        ])
+        #expect(redo.map(\.text) == ["彼に", "やり直す"])
+        #expect(redo.map(\.readingCount) == [3, 5])
+        // 文の頭でも分けない
+        #expect(ClauseSplitter.clauses(of: [Word(text: "やり直す", readingCount: 5, startsWithPredicate: true)]).map(\.text) == ["やり直す"])
+        // 助詞で始まる語の中の複合動詞も，助詞のあとで分ける
+        let again = ClauseSplitter.clauses(of: [Word(text: "彼", readingCount: 2, startsWithNoun: true), Word(text: "にやり直す", readingCount: 6, startsWithParticle: true)])
+        #expect(again.map(\.text) == ["彼に", "やり直す"])
+        // 連用形でないひらがな(副詞など)のあとは分ける
+        let pretty = ClauseSplitter.clauses(of: [
+            Word(text: "花", readingCount: 2, startsWithNoun: true), particle("が"), Word(text: "とても美しく", readingCount: 8, startsWithPredicate: true),
+        ])
+        #expect(pretty.map(\.text) == ["花が", "とても", "美しく"])
+        #expect(pretty.map(\.readingCount) == [3, 3, 5])
+        // 名詞のあと(「勉強した時」)は，これまでどおり前の文節に付ける
+        let studied = ClauseSplitter.clauses(of: [Word(text: "勉強", readingCount: 5, startsWithNoun: true), Word(text: "した時", readingCount: 4, startsWithPredicate: true)])
+        #expect(studied.map(\.text) == ["勉強した", "時"])
+    }
+
+    @Test("ひらがなの名詞と助詞に漢字の語が続く語は，助詞のあとでも分ける(「ことを｜思い出し」「うちの｜犬」)．「ひと言」は分けない")
+    func splitsAfterKanaNounAndParticle() {
+        let recall = ClauseSplitter.clauses(of: [
+            Word(text: "昔", readingCount: 3, startsWithNoun: true), particle("の"), Word(text: "ことを思い出し", readingCount: 8, startsWithNoun: true),
+            Word(text: "た", readingCount: 1),
+        ])
+        #expect(recall.map(\.text) == ["昔の", "ことを", "思い出した"])
+        #expect(recall.map(\.readingCount) == [4, 3, 6])
+        let dog = ClauseSplitter.clauses(of: [Word(text: "うちの犬", readingCount: 5, startsWithNoun: true)])
+        #expect(dog.map(\.text) == ["うちの", "犬"])
+        let word = ClauseSplitter.clauses(of: [Word(text: "ひと言", readingCount: 4, startsWithNoun: true)])
+        #expect(word.map(\.text) == ["ひと言"])
+    }
+
+    @Test("接頭辞の「お」「ご」は，前の文節に付けず，続く語と同じ文節にする(「返事を｜お待ちしています」「もう｜お体は」「座って｜お待ちください」)")
+    func movesHonorificPrefixToNextWord() {
+        let waiting = ClauseSplitter.clauses(of: [
+            Word(text: "返事", readingCount: 3, startsWithNoun: true), Word(text: "をお待ちし", readingCount: 5, startsWithParticle: true),
+            Word(text: "ています", readingCount: 4, startsWithConjunctiveParticle: true),
+        ])
+        #expect(waiting.map(\.text) == ["返事を", "お待ちしています"])
+        #expect(waiting.map(\.readingCount) == [4, 8])
+        let body = ClauseSplitter.clauses(of: [
+            Word(text: "もう", readingCount: 2, startsWithPredicate: true), Word(text: "お", readingCount: 1), Word(text: "体", readingCount: 3, startsWithNoun: true),
+            particle("は"),
+        ])
+        #expect(body.map(\.text) == ["もう", "お体は"])
+        let sitting = ClauseSplitter.clauses(of: [
+            Word(text: "座っ", readingCount: 3, startsWithPredicate: true),
+            Word(text: "てお", readingCount: 2, startsWithParticle: true, startsWithConjunctiveParticle: true),
+            Word(text: "待ち", readingCount: 2, startsWithPredicate: true), Word(text: "ください", readingCount: 4, startsWithPredicate: true),
+        ])
+        #expect(sitting.map(\.text) == ["座って", "お待ちください"])
+        #expect(sitting.map(\.readingCount) == [4, 7])
+        // 続きがひらがなの「ておく」は，これまでどおり前に付ける
+        let keeping = ClauseSplitter.clauses(of: [
+            Word(text: "座っ", readingCount: 3, startsWithPredicate: true),
+            Word(text: "てお", readingCount: 2, startsWithParticle: true, startsWithConjunctiveParticle: true), Word(text: "く", readingCount: 1),
+        ])
+        #expect(keeping.map(\.text) == ["座っておく"])
+    }
+
+    @Test("助詞で始まる語が動詞の連用形で終わるときも，続く補助動詞を付ける(「ボタンを｜押し間違えた」)")
+    func attachesCompoundVerbAfterParticleWord() {
+        let wrong = ClauseSplitter.clauses(of: [
+            Word(text: "ボタン", readingCount: 3, startsWithNoun: true), Word(text: "を押し", readingCount: 3, startsWithParticle: true),
+            Word(text: "間違え", readingCount: 4, startsWithPredicate: true), Word(text: "た", readingCount: 1),
+        ])
+        #expect(wrong.map(\.text) == ["ボタンを", "押し間違えた"])
+        let begin = ClauseSplitter.clauses(of: [
+            Word(text: "色", readingCount: 2, startsWithNoun: true), Word(text: "が変わり", readingCount: 4, startsWithParticle: true),
+            Word(text: "始めた", readingCount: 4, startsWithPredicate: true),
+        ])
+        #expect(begin.map(\.text) == ["色が", "変わり始めた"])
+    }
+
+    @Test("敬称，「ような」「みたいな」，「て」のあとの「頂く」は前の文節に付ける(「山田さんは」「山のように」「空みたいな」「見せて頂きました」)")
+    func attachesSuffixWords() {
+        let name = ClauseSplitter.clauses(of: [
+            Word(text: "山田", readingCount: 3, startsWithNoun: true), Word(text: "さんは", readingCount: 3, startsWithNoun: true, endsWithParticle: true),
+            Word(text: "元気だ", readingCount: 4, startsWithNoun: true),
+        ])
+        #expect(name.map(\.text) == ["山田さんは", "元気だ"])
+        // 助詞のあとの「さん」で始まる語と，副詞の「ちゃんと」は別の語
+        let fish = ClauseSplitter.clauses(of: [Word(text: "猫", readingCount: 2, startsWithNoun: true), particle("に"), Word(text: "さんま", readingCount: 3, startsWithNoun: true)])
+        #expect(fish.map(\.text) == ["猫に", "さんま"])
+        let properly = ClauseSplitter.clauses(of: [Word(text: "毎日", readingCount: 4, startsWithNoun: true), Word(text: "ちゃんと", readingCount: 4, startsWithNoun: true)])
+        #expect(properly.map(\.text) == ["毎日", "ちゃんと"])
+        let like = ClauseSplitter.clauses(of: [
+            Word(text: "山", readingCount: 2, startsWithNoun: true), particle("の"), Word(text: "ように", readingCount: 3, startsWithNoun: true, endsWithParticle: true),
+            Word(text: "高い", readingCount: 3, startsWithPredicate: true),
+        ])
+        #expect(like.map(\.text) == ["山のように", "高い"])
+        let sky = ClauseSplitter.clauses(of: [
+            Word(text: "空", readingCount: 2, startsWithNoun: true), Word(text: "みたいな", readingCount: 4, startsWithNoun: true), Word(text: "色", readingCount: 2, startsWithNoun: true),
+        ])
+        #expect(sky.map(\.text) == ["空みたいな", "色"])
+        // 助詞のあとの「みたい」は「見たい」
+        let see = ClauseSplitter.clauses(of: [Word(text: "空", readingCount: 2, startsWithNoun: true), particle("を"), Word(text: "みたい", readingCount: 3, startsWithNoun: true)])
+        #expect(see.map(\.text) == ["空を", "みたい"])
+        let shown = ClauseSplitter.clauses(of: [
+            Word(text: "見せ", readingCount: 2, startsWithPredicate: true),
+            Word(text: "て", readingCount: 1, startsWithParticle: true, endsWithParticle: true, startsWithConjunctiveParticle: true, isFunctionWord: true),
+            Word(text: "頂きました", readingCount: 7, startsWithPredicate: true),
+        ])
+        #expect(shown.map(\.text) == ["見せて頂きました"])
+        // 名詞と助詞のあとの「下さい」は別の文節
+        let water = ClauseSplitter.clauses(of: [Word(text: "水", readingCount: 2, startsWithNoun: true), particle("を"), Word(text: "下さい", readingCount: 4, startsWithPredicate: true)])
+        #expect(water.map(\.text) == ["水を", "下さい"])
+        // 敬称と助詞のあとに漢字の語が続く語は，その語から新しい文節を始める
+        let video = ClauseSplitter.clauses(of: [Word(text: "山田", readingCount: 3, startsWithNoun: true), Word(text: "さんの写真", readingCount: 7, startsWithNoun: true)])
+        #expect(video.map(\.text) == ["山田さんの", "写真"])
+        #expect(video.map(\.readingCount) == [6, 4])
+        // 名詞としても辞書にある補助動詞(「しまう」)も，「て」「で」のあとでは前に付ける
+        let done = ClauseSplitter.clauses(of: [
+            Word(text: "選ん", readingCount: 3, startsWithPredicate: true),
+            Word(text: "で", readingCount: 1, startsWithParticle: true, endsWithParticle: true, startsWithConjunctiveParticle: true, isFunctionWord: true),
+            Word(text: "しまう", readingCount: 3, startsWithNoun: true, startsWithPredicate: true),
+        ])
+        #expect(done.map(\.text) == ["選んでしまう"])
+    }
+
+    @Test("名詞のあとの 1 字の接尾辞は前の文節に付ける(「会員向けの」「県内の」「配布用として」)．動詞や名詞の「用」は別の文節")
+    func attachesNounSuffix() {
+        let members = ClauseSplitter.clauses(of: [
+            Word(text: "会員", readingCount: 4, startsWithNoun: true), Word(text: "向けの", readingCount: 3, startsWithNoun: true), Word(text: "案内", readingCount: 4, startsWithNoun: true),
+        ])
+        #expect(members.map(\.text) == ["会員向けの", "案内"])
+        let area = ClauseSplitter.clauses(of: [Word(text: "県", readingCount: 2, startsWithNoun: true), Word(text: "内の", readingCount: 3, startsWithNoun: true)])
+        #expect(area.map(\.text) == ["県内の"])
+        let handout = ClauseSplitter.clauses(of: [Word(text: "配布", readingCount: 3, startsWithNoun: true), Word(text: "用として", readingCount: 5, startsWithNoun: true)])
+        #expect(handout.map(\.text) == ["配布用として"])
+        // 送り仮名の付く動詞(「上がる」「感じる」)と，名詞の「用が」は付けない
+        for text in ["上がる", "感じる", "用がある"] {
+            let clauses = ClauseSplitter.clauses(of: [Word(text: "今日", readingCount: 3, startsWithNoun: true), Word(text: text, readingCount: text.count + 1, startsWithPredicate: true)])
+            #expect(clauses.first?.text == "今日", "\(text)")
+        }
+        // 助詞のあとでは付けない
+        let top = ClauseSplitter.clauses(of: [Word(text: "机", readingCount: 3, startsWithNoun: true), particle("の"), Word(text: "上に", readingCount: 3, startsWithNoun: true)])
+        #expect(top.map(\.text) == ["机の", "上に"])
+    }
+
+    @Test("2 字の助詞で始まる語は，その助詞のあとで分ける(「昼寝でも｜してきたら」「学生では｜ない」)．「にもらう」は「に」「もらう」")
+    func splitsAfterCompoundParticle() {
+        let nap = ClauseSplitter.clauses(of: [
+            Word(text: "散歩", readingCount: 3, startsWithNoun: true), Word(text: "でもし", readingCount: 3, startsWithParticle: true),
+            Word(text: "てきたら", readingCount: 4, startsWithConjunctiveParticle: true),
+        ])
+        #expect(nap.map(\.text) == ["散歩でも", "してきたら"])
+        #expect(nap.map(\.readingCount) == [5, 5])
+        let student = ClauseSplitter.clauses(of: [Word(text: "学生", readingCount: 4, startsWithNoun: true), Word(text: "ではない", readingCount: 4, startsWithParticle: true)])
+        #expect(student.map(\.text) == ["学生では", "ない"])
+        let given = ClauseSplitter.clauses(of: [Word(text: "友人", readingCount: 4, startsWithNoun: true), Word(text: "にもらう", readingCount: 4, startsWithParticle: true)])
+        #expect(given.map(\.text) == ["友人に", "もらう"])
+    }
 }
 
 @Suite("キー配列の設定")

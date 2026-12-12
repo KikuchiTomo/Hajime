@@ -241,7 +241,7 @@ MainActor.assumeIsolated {
                         + (word.startsWithConjunctiveParticle ? "接" : "") + (word.isFunctionWord ? "付" : "") + (word.endsWithParticle ? "/助" : "")
                 }
                 print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount)\(flags($0)))" }.joined(separator: " | "))
-                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading)).map(\.text).joined(separator: "｜"))
+                print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading), reading: reading).map(\.text).joined(separator: "｜"))
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置

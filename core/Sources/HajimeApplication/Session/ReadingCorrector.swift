@@ -366,7 +366,7 @@ final class ReadingCorrector {
         let suffix = min(zip(a.reversed(), b.reversed()).prefix { $0 == $1 }.count, min(a.count, b.count) - prefix)
         let end = max(a.count - suffix, min(prefix + 1, a.count))
         guard prefix < end else { return nil }
-        let clauses = ClauseSplitter.clauses(of: converter.segmentationWords(for: typed))
+        let clauses = ClauseSplitter.clauses(of: converter.segmentationWords(for: typed), reading: typed)
         guard clauses.reduce(0, { $0 + $1.readingCount }) == a.count else { return nil }
         var start = 0, from = 0, to = a.count
         var foundStart = false
