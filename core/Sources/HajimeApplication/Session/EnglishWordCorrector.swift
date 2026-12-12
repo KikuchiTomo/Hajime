@@ -339,7 +339,8 @@ final class EnglishWordCorrector {
                 return (symbol.followsEnglish ? [] : [symbol.before]) + (symbol.precedesEnglish ? [] : [symbol.after])
             }.filter { side in
                 (2...DefaultSettings.minimumWordReadAsRomajiLength).contains(side.count) && keys[side].allSatisfy { $0.isASCII && $0.isLowercase && $0.isLetter }
-                    && lexicon.isWord(String(keys[side]))
+                    // パスの中の略した名前(「/usr/bin」の usr)は英語の辞書に無いので，ローマ字として読めなければ英字とみなす
+                    && (lexicon.isWord(String(keys[side])) || (isPath && WordLanguageClassifier.reading(of: String(keys[side])) == nil))
             }
             guard !sides.isEmpty else { break }
             let words = (englishRanges(in: composition, keys: keys, excluding: sides) + sides.map { .init(keys: $0, word: String(keys[$0])) })

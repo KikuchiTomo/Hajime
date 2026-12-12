@@ -999,6 +999,11 @@ struct EnglishMixedScenarioTests {
         short.type("/usr/bin/php")
         short.press(.enter)
         #expect(short.committed == "and/or/usr/bin/php")
+        // 辞書に無い「usr」も，ローマ字として読めず，隣が英単語なら，打ったままにする
+        let path = Harness(converter: converter, lexicon: FakeLexicon(words: ["bin", "php", "local"]))
+        path.type("/usr/local/bin")
+        path.press(.enter)
+        #expect(path.committed == "/usr/local/bin")
         // 打ったままに戻すと中黒に戻る
         harness.type("python/window")
         harness.settle()
