@@ -296,6 +296,8 @@ public enum DefaultSettings {
     public static let keyEditOverlap = 4
     /// 訂正を裏で求めるときに覚えておく，読みの変換のもっともらしさの数．超えたら捨てる(メモリを増やし続けない)
     public static let maximumPlausibilityCacheEntries = 20_000
+    /// 訂正を裏で求めるときに覚えておく，辞書の語の数．超えたら捨てる(メモリを増やし続けない．1 語におよそ 100 バイト)
+    public static let maximumCachedTypoDictionaryWords = 50_000
     /// 訂正を裏で求めるときに覚えておく，キーの並びごとの訂正の候補の数．超えたら捨てる．
     /// 打っているあいだに前もって求めた候補を，打鍵が止まって見直すときにそのまま使うため
     public static let maximumMemoizedCorrections = 256
@@ -591,6 +593,9 @@ public enum DefaultSettings {
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
     public static let rereadingDelayRange = 0.5...5.0
+    /// 分岐図の候補を並べ替えて出し直してから，番号キーが出し直す前の並びを指すとみなす時間(ミリ秒)．
+    /// 画面が変わったのを見てから押し直すまでには，これより長くかかる(目で見て押すまでの反応の時間は，速い人で 200 ミリ秒ほど)
+    public static let numberKeyReactionMilliseconds = 250
     /// 修飾キー(左右の Alt など)を単独で押したとみなす，押してから離すまでの時間の上限(ミリ秒)．
     /// 押し続けてマウスと組み合わせたときなどに，切り替えのキーとして働かせない．Rust の tsf の solo.rs と同じ値
     public static let soloKeyMilliseconds = 400
