@@ -339,7 +339,7 @@ public final class InputSession {
 
     /// 変換が届いたあとに，followUps を呼び直すものがあるか(変換を待っていて求められなかった予測)
     public var needsFollowUpsAfterArrival: Bool {
-        // 並べ直した一覧が，点数や文節を替えた文を待っている
+        // 候補を足した一覧が，点数や文節を替えた文を待っている
         if case .selecting = phase { return listUntouched && listSubstitutionPending == composition.conversionReading }
         guard defersLiveConversion, phase == .composing, !composition.isEmpty, !isSettled, predictionsShown else { return false }
         converter.setDeferring(true)

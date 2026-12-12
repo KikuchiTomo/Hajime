@@ -772,7 +772,7 @@ public final class EngineService {
         sessions[session]?.chipShownAt = now()
         sessions[session]?.warming = []
         sessions[session]?.scores = false
-        // 合議を終える前に出した一覧は，続けて求め，2 番目から後ろを並べ直す
+        // 合議を終える前に出した一覧は，続けて求め，合議の候補を後ろに足す
         sessions[session]?.fuses = current.input.awaitsFusionForList
         sessions[session]?.followUps = current.input.followUps(context: context)
         if actions.contains(.awaitCorrections), let request = current.input.lateCorrectionRequest {
