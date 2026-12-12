@@ -144,9 +144,11 @@ public enum DefaultSettings {
     public static let exactWordLimit = 3
     public static let exactWordMinimumReading = 3
     public static let exactWordLongReading = 5
-    /// 前に集める語の値の上限(対数)．エンジンは値がおよそ -17 より低い語を文の組み立てに使わず，候補の後ろに並べるだけなので，その語を集める．
-    /// これより高い語まで値の順に並べると，同じ読みで 3 番目に使う語が 3 番目以内に入る割合が 56% → 49% に下がった(調整用の 1 語 4,000 読み)
+    /// これより値(対数)の低い語は，エンジンが文の組み立てに使わず，候補の後ろに並べるだけ．これ以上の値の語は，ふだん使う語として順を変えない
     public static let exactWordRareValue = -17.0
+    /// 前に集める語の値の上限．読みが表記の全体を表すと確かめた語には，辞書を作るときにこれより低い値を付けて印にする．
+    /// 値が低いだけの語には，読みが表記の一部しか表していない行(「かぶしきがいしゃ」= 中央映画貿易 など)が混じるので，集めない
+    public static let exactWordVerifiedValue = -55.0
     /// 動かさない候補の数．打った読みの全体の候補と，文の一部の文節の候補．
     /// 2026-12-12 の計測(辞書に地名を 17.7 万語足した 2,000 語と，調整用の 1 語 4,000 読み，文節 41,453 個．Zenzai なし)で，
     /// 足した語が 3 番目以内に入る割合は 24% → 84%．1 語の正解は 3 番目以内から外れた語が 0 で，文節は外れた 2，入った 1
@@ -578,6 +580,9 @@ public enum DefaultSettings {
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
     public static let rereadingDelayRange = 0.5...5.0
+    /// 修飾キー(左右の Alt など)を単独で押したとみなす，押してから離すまでの時間の上限(ミリ秒)．
+    /// 押し続けてマウスと組み合わせたときなどに，切り替えのキーとして働かせない．Rust の tsf の solo.rs と同じ値
+    public static let soloKeyMilliseconds = 400
     /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)と，選べる範囲・刻み(Settings.thumbShiftWindow)．
     /// 「NICOLA配列規格書」の 5.2 は，50〜200 ミリ秒が妥当とし，例を 100 ミリ秒で示している
     public static let thumbShiftWindow = 100
@@ -665,9 +670,9 @@ public enum DefaultSettings {
     public static let termDictionary = true
     /// 利用者が設定の画面から追加できる，追加の語彙の版(ExtraVocabulary)．hajime-dictionary の配布物から写す
     public static let extraVocabularyRelease = ExtraVocabularyRelease(
-        version: "0.6.0-large", wordCount: 6_623_439, archiveBytes: 271_293_456,
-        archiveSHA256: "a47e837becadd69c1d7e50256ad540032600c0b440d449bfe1700ab36b3ea80e",
-        manifestSHA256: "5d708d353519af6b815d8761791c63aa6b731f3982ed2592d1985a6cb24c4bee")
+        version: "0.6.0-large", wordCount: 6_623_424, archiveBytes: 271_823_254,
+        archiveSHA256: "91c71263b8e3edce26fbdf531016749eb92c48e42c053a0c565f79924e2b89f5",
+        manifestSHA256: "825e011d50242eeb5bd91b8ebc37c362e256e8ea93b0bc1d0fd13a5b91272cbd")
     /// 追加の語彙を置くディレクトリの名前(この端末の利用者だけの場所の中)
     public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前

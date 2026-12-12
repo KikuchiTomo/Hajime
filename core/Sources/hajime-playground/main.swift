@@ -115,16 +115,6 @@ MainActor.assumeIsolated {
         }
         return
     }
-    if let file = arguments.value(of: "--replay-segments") {
-        // --evaluate-segments --dump-words の出力から，変換をやり直さずに文節の区切りだけを求め直す
-        do {
-            try SegmentEvaluation.replay(file: file)
-        } catch {
-            print("読めませんでした: \(error)")
-            exit(1)
-        }
-        return
-    }
     do {
         let playground = try PlaygroundEngine(zenzaiPath: arguments.value(of: "--zenzai"),
                                               zenzaiVariant: arguments.value(of: "--zenzai-variant").flatMap(ZenzaiModel.Variant.init(rawValue:)) ?? .small,
@@ -252,6 +242,9 @@ MainActor.assumeIsolated {
                                   resizes: CommandLine.arguments.contains("--resize"), live: CommandLine.arguments.contains("--live"),
                                   settles: CommandLine.arguments.contains("--settle"), dumpsWords: CommandLine.arguments.contains("--dump-words"),
                                   emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+        } else if let file = arguments.value(of: "--replay-segments") {
+            // --evaluate-segments --dump-words の出力から，文の変換をやり直さずに文節の区切りだけを求め直す(Space と同じ区切り方)
+            try SegmentEvaluation.replay(file: file, engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--bench-jinen") {
             Evaluation.benchJinen(cases: try EvaluationCase.load(from: file), engine: playground.engine)
         } else if let file = arguments.value(of: "--bench-scoring") {
