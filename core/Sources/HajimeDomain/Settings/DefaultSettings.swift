@@ -261,7 +261,7 @@ public enum DefaultSettings {
     /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
     public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
                                                                  compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
-                                                                 uppercaseRun: 4, loneKana: 15, followingParticle: 8, pendingMargin: 8, typo: 12)
+                                                                 readableAroundUppercase: 8, uppercaseRun: 4, loneKana: 18, followingParticle: 8, pendingMargin: 8, typo: 12)
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない

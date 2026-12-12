@@ -47,6 +47,8 @@ public struct EnglishSpanSearch {
         public var unlistedPair: Double
         /// 数字のあとの単位の 1 文字(「25g」)
         public var unit: Double
+        /// 大文字のほかがかなとして読めてしまう並び(「AsantoB」)に足す手間
+        public var readableAroundUppercase: Double
         /// 大文字の並び(「IME」)．そのままでも英字なので，読めずに残した英字とは別に数える
         public var uppercaseRun: Double
         /// 英字の前か後ろに 1 文字だけ残る，助詞でないかな(「ぬ」+ shell，speedru + 「ん」)
@@ -59,7 +61,7 @@ public struct EnglishSpanSearch {
         public var typo: Double
 
         public init(strayLetter: Double, term: Double, word: Double, shortWord: Double, compoundPart: Double, compoundShortPart: Double,
-                    unlisted: Double, unlistedLetter: Double, unlistedPair: Double, unit: Double, uppercaseRun: Double, loneKana: Double, followingParticle: Double, pendingMargin: Double, typo: Double) {
+                    unlisted: Double, unlistedLetter: Double, unlistedPair: Double, unit: Double, readableAroundUppercase: Double, uppercaseRun: Double, loneKana: Double, followingParticle: Double, pendingMargin: Double, typo: Double) {
             self.strayLetter = strayLetter
             self.term = term
             self.word = word
@@ -68,6 +70,7 @@ public struct EnglishSpanSearch {
             self.compoundShortPart = compoundShortPart
             self.unlistedPair = unlistedPair
             self.unit = unit
+            self.readableAroundUppercase = readableAroundUppercase
             self.unlisted = unlisted
             self.unlistedLetter = unlistedLetter
             self.uppercaseRun = uppercaseRun
@@ -230,7 +233,8 @@ public struct EnglishSpanSearch {
             if isTerm(word) { return .term }
             if letters >= DefaultSettings.minimumWordReadAsRomajiLength, isWord(word) { return .word }
         }
-        if word.count == 2, keys[range.lowerBound].isUppercase, !keys[range.lowerBound + 1].isUppercase, isWord(word) { return .word }
+        // 先頭だけが大文字の 2 文字の語(「Go」)．子音が続くもの(「Ts」)は，「T シャツ」のような大文字 1 つのことが多い
+        if word.count == 2, keys[range.lowerBound].isUppercase, KeyEditSearch.vowels.contains(keys[range.lowerBound + 1]), isWord(word) { return .word }
         if compoundParts(of: range) != nil { return .compound }
         // 数字のあとに日本語として読める字が続くもの(「A-1nioku」)は，1 つの名前とみなさない
         if let digit = keys[range].lastIndex(where: \.isNumber), digit + 1 < range.upperBound {
@@ -265,8 +269,16 @@ public struct EnglishSpanSearch {
         }
         case .unlisted: costs.unlisted + costs.unlistedLetter * Double(unlistedLetters(in: range)) + hyphenCost(in: range)
             + (range.count == 2 && !(range.lowerBound > 0 && keys[range.lowerBound - 1].isNumber) ? costs.unlistedPair : 0)
+            + (isReadableAroundUppercase(range) ? costs.readableAroundUppercase : 0)
         case .corrected: costs.word + costs.typo
         }
+    }
+
+    /// 大文字のほかが，すべてかなとして読めるか(「santoB」)．読めない英字の手がかりが無いので，日本語の文の大文字とみなしやすくする
+    private func isReadableAroundUppercase(_ range: Range<Int>) -> Bool {
+        guard keys[range].contains(where: \.isUppercase) else { return false }
+        let reading = Self.read(keys[range])
+        return reading.strays.isEmpty && reading.pending.isEmpty
     }
 
     /// 「-」で分けた部分のうち，辞書に無いものの英字の数．「-」でつないだ片方が辞書の語なら(「pre-commit」の commit)，その語は手間に数えない

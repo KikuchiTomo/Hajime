@@ -7,7 +7,7 @@ struct EnglishSpanSearchTests {
     private let scores: [String: Double] = [
         "つないで": -19, "う": -10, "をさす": -15, "めもりをさす": -24, "をつかう": -17, "でつくる": -14, "きとう": -11, "てきとう": -9,
         "きょうは": -10.5, "きょう": -8, "ぜん": -9.7, "わ": -11, "しは": -13, "わたしは": -8, "ぬ": -11.7, "の": -8, "こうにゅう": -9,
-        "で": -10, "をひらく": -15, "こうていひょうを": -20.6, "こうていひょう": -14, "おわりまし": -22, "おわりました": -9, "と": -9, "を": -9, "しゃつ": -11, "い": -10,
+        "さん": -8, "さんと": -25, "しゃつをかう": -22, "やつをかう": -20, "で": -10, "をひらく": -15, "こうていひょうを": -20.6, "こうていひょう": -14, "おわりまし": -22, "おわりました": -9, "と": -9, "を": -9, "しゃつ": -11, "い": -10,
     ]
 
     private func spans(_ keys: String, known: [Range<Int>] = [], isFinal: Bool = true) -> [String] {
@@ -77,6 +77,8 @@ struct EnglishSpanSearchTests {
         #expect(spans("Tshatu").isEmpty)
         #expect(spans("Aha").isEmpty)
         #expect(spans("Asanhakuru").isEmpty)
+        #expect(spans("AsantoBsan").isEmpty)
+        #expect(spans("Tsyatuwokau").isEmpty)
         #expect(spans("iGPU") == ["iGPU"])
         #expect(spans("DaVincide") == ["DaVinci"])
     }
