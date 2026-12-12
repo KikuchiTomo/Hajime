@@ -16,8 +16,8 @@ use crate::options;
 use crate::pages::{Action, DictionaryList, Page, TryKind, MACROS_PATH};
 use crate::store::StoreError;
 use crate::strings::{
-    association, dictionaries, features, keys, more, rule_list, settings, sync as sync_text,
-    windows as text,
+    association, dictionaries, features, keys, learned, more, rule_list, settings,
+    sync as sync_text, windows as text,
 };
 use ipc::{
     DictionaryAddResult, DictionaryEntry, FileFailure, RequestBody, SymbolItem, SymbolKind,
@@ -292,6 +292,21 @@ impl App {
             Page::Sync => {
                 if let Ok(status) = model.store().read_sync() {
                     self.show_sync(&status);
+                }
+            }
+            Page::Learned => {
+                if let Ok(entries) = model.store().read_learned() {
+                    self.extras.learned = entries
+                        .iter()
+                        .map(|entry| {
+                            let text = match &entry.rejected {
+                                Some(rejected) => learned::correction(rejected, &entry.text),
+                                None => entry.text.clone(),
+                            };
+                            vec![entry.reading.clone(), text, learned::count(entry.count)]
+                        })
+                        .collect();
+                    self.learned = entries;
                 }
             }
             Page::Symbols => {
@@ -687,6 +702,18 @@ impl App {
                     text,
                     warning: true,
                 });
+            }
+            Event::LearnedRemove(indices) => {
+                let entries: Vec<_> = indices
+                    .iter()
+                    .filter_map(|index| self.learned.get(*index).cloned())
+                    .collect();
+                if let Err(error) = model.store().remove_learned(entries) {
+                    return self.failure(error);
+                }
+                self.read_extras();
+                self.refresh();
+                return None;
             }
             Event::DictionaryRemove(indices) => {
                 let entries: Vec<DictionaryEntry> = indices

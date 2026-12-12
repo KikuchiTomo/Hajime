@@ -2580,10 +2580,15 @@ public final class InputSession {
             }
             // Enter は区切りなので，かなのまま見せていた語も変換して確定する．
             // ただしエディタとターミナルで英数字を打っている途中なら，見せているとおり読みのまま確定する(R-06)
-            if settings.current.liveConverts(readingLength: liveReadingLength), !(codeRestraintApplies && readingEndsWithAlphanumeric),
-                composition.isSettled,
-                let live = liveCandidate() {
-                return applyingReplacements(to: live, reading: composition.conversionReading)
+            if settings.current.liveConverts(readingLength: liveReadingLength), !(codeRestraintApplies && readingEndsWithAlphanumeric) {
+                if composition.isSettled {
+                    if let live = liveCandidate() { return applyingReplacements(to: live, reading: composition.conversionReading) }
+                } else if !codeRestraintApplies || displayedText != composition.displayReading, let live = bestWholeCandidate(for: composition.kana) {
+                    // 打ちかけの子音(「きょうはk」の k)はかなにならないので，かなになった部分だけを変換して見せている文に付ける．
+                    // エディタとターミナルで打鍵が止まる前なら，表示と同じく読みのまま確定する(R-06)
+                    let shown = lastLive.flatMap { $0.reading == composition.kana ? $0.shown : nil } ?? live.text
+                    return Candidate(text: shown + composition.pending, readingCount: whole, origin: .combined)
+                }
             }
             // かなのまま見せている読み(ライブ変換しない長さの読み)は，見えているとおりに確定する．
             // 末尾の打ちかけの「n」を「ん」にしない(「ん」は nn で打つ)
