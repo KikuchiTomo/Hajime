@@ -1,3 +1,4 @@
+import Foundation
 @testable import HajimeApplication
 import HajimeDomain
 import HajimeTestSupport
@@ -285,5 +286,81 @@ struct RereadingScenarioTests {
     func differingText(texts: [String], expected: [String]) {
         let tag = RereadingState.Tag(clause: .init(start: 0, count: 3, text: texts[0]), texts: texts)
         #expect(texts.indices.map(tag.differingText) == expected)
+    }
+
+    // MARK: - 2 か所以上と，移るキー
+
+    @Test("→ と ← で分かれた所を移り，端で止まる．移っても文の字は変えない")
+    func arrowsMove() {
+        // 2 つの文節とも分かれるので，半分を超えたら示さない決まりに掛からないよう，文節の多い文にする
+        let converter = Self.converter()
+        let tail = [("今日", 3), ("決まる", 3), ("予定", 3), ("です", 2)]
+        let reading = Self.reading + "きょうきまるよていです"
+        let head: [(String, Int)] = [("伊藤", 3), ("さん", 2), ("は", 1), ("移動", 3), ("します", 3)]
+        let otherHead: [(String, Int)] = [("伊東", 3), ("さん", 2), ("は", 1), ("異動", 3), ("します", 3)]
+        let shown = Self.words(head + tail), other = Self.words(otherHead + tail)
+        let shownText = shown.map(\.text).joined(), otherText = other.map(\.text).joined()
+        converter.table[reading] = [(shownText, nil)]
+        converter.candidateWords[shownText] = shown
+        converter.candidateWords[otherText] = other
+        converter.words[reading] = shown
+        let fuser = FakeCandidateFuser(converter: converter, results: [reading: (otherText, false)])
+        fuser.margins[reading] = -1
+        let harness = Harness(converter: converter, settings: Self.settings(), fusing: fuser)
+        harness.type(Self.keys + "kyoukimaruyoteidesu")
+        harness.pause()
+        func focused() -> String? { harness.marked.segments.first { $0.style == .focused }?.text }
+        #expect(focused() == "伊藤")
+        harness.press(.left)
+        #expect(focused() == "伊藤")
+        harness.press(.right)
+        #expect(focused() == "移動")
+        #expect(harness.panel?.entries.map(\.text) == ["異動"])
+        harness.press(.right)
+        #expect(focused() == "移動")
+        #expect(harness.marked.text == shownText)
+        harness.press(.tab)
+        harness.press(.left)
+        harness.press(.enter)
+        #expect(harness.committed == shownText.replacingOccurrences(of: "移動", with: "異動"))
+    }
+
+    @Test("Shift+Tab で入れ替えを戻す．入れ替えていなければ何もしない")
+    func shiftTabReverts() {
+        let harness = Self.paused()
+        harness.press(.tab, .shift)
+        #expect(harness.marked.text == Self.shown)
+        #expect(harness.session.showsRereadingChip)
+        harness.press(.tab)
+        harness.press(.tab, .shift)
+        #expect(harness.marked.text == Self.shown)
+        harness.press(.enter)
+        #expect(harness.committed == Self.shown)
+    }
+
+    @Test("下線だけのときも，→ で別の候補を出せる")
+    func arrowReopensChip() {
+        let harness = Self.paused()
+        _ = harness.session.closeRereadingChip(context: harness.context)
+        harness.press(.right)
+        #expect(harness.session.showsRereadingChip)
+        #expect(harness.panel?.entries.map(\.text) == ["異動"])
+        harness.press(.tab)
+        harness.press(.enter)
+        #expect(harness.committed == Self.replaced)
+    }
+
+    @Test("分かれた所が無いときの → ← Shift+Tab は，今までどおり何も変えない")
+    func keysDoNothingWithoutTags() {
+        let harness = Self.harness(settings: Self.settings { $0.rereading = false })
+        harness.type(Self.keys)
+        harness.settle()
+        let before = harness.marked
+        for key in [KeyEvent.Key.left, .right] { harness.press(key) }
+        harness.press(.tab, .shift)
+        #expect(harness.marked == before)
+        #expect(harness.lastResult.handled)
+        harness.press(.enter)
+        #expect(harness.committed == Self.shown)
     }
 }

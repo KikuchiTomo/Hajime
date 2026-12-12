@@ -46,14 +46,17 @@ enum PanelBuilder {
     }
 
     /// 読み直しで変換が分かれた所に添える，別の候補のウィンドウ．入れ替える前は別の表記だけを，入れ替えたあとは元の表記も並べる．
-    /// 番号キーは読みに数字を打つキーなので番号を振らない．index と total は何か所目か，acceptKey は表記を入れ替えるキー
-    static func rereadingPanel(_ tag: RereadingState.Tag, anchor: Int?, index: Int, total: Int, acceptKey: String?) -> CandidatePanel {
+    /// 番号キーは読みに数字を打つキーなので番号を振らない．index と total は何か所目か，acceptKey は表記を入れ替えるキー，nextKey は次の所へ移るキー(2 か所以上あるときだけ案内に出す)
+    static func rereadingPanel(_ tag: RereadingState.Tag, anchor: Int?, index: Int, total: Int, acceptKey: String?, nextKey: String? = nil) -> CandidatePanel {
         let entries = tag.entries
         var panel = CandidatePanel(
             variants: [], selectedVariant: nil,
             entries: entries.map { CandidatePanel.Entry(text: tag.differingText($0), annotation: nil) },
             selectedEntry: tag.choice == 0 ? nil : entries.firstIndex(of: tag.choice), focus: .candidate, position: index + 1, total: total,
-            note: acceptKey.map { Note(tone: .info, title: "", key: $0, keyAction: replaceAction) }
+            note: acceptKey.map { key in
+                let hasNext = total > 1 && nextKey != nil
+                return Note(tone: .info, title: hasNext ? "\(nextKey ?? "") \(index + 1)/\(total)" : "", key: key, keyAction: replaceAction)
+            }
         )
         panel.showsNumbers = false
         panel.anchor = anchor

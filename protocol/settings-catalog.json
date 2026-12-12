@@ -348,6 +348,7 @@
       "converting"
     ],
     "nextUncertainSegment" : [
+      "composing",
       "converting"
     ],
     "openMenu" : [
@@ -379,6 +380,7 @@
       "converting"
     ],
     "previousUncertainSegment" : [
+      "composing",
       "converting"
     ],
     "reconvert" : [
@@ -392,6 +394,9 @@
     ],
     "resumeEditing" : [
       "converting"
+    ],
+    "revertSuggestion" : [
+      "composing"
     ],
     "romajiStyle" : [
       "idle",

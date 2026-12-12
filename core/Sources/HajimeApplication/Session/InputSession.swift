@@ -879,7 +879,8 @@ public final class InputSession {
               let parts = rereading.segments(reading: composition.conversionReading,
                                              shown: applyingReplacements(to: live, reading: composition.conversionReading).text, focuses: true) else { return nil }
         let panel = PanelBuilder.rereadingPanel(tag, anchor: parts.anchor, index: rereading.focus, total: rereading.tags.count,
-                                                acceptKey: settings.current.showsKeyHints ? keyLabel(.acceptSuggestion, in: .composing) : nil)
+                                                acceptKey: settings.current.showsKeyHints ? keyLabel(.acceptSuggestion, in: .composing) : nil,
+                                                nextKey: settings.current.showsKeyHints ? keyLabel(.nextUncertainSegment, in: .composing) : nil)
         return (MarkedText(parts.segments), panel)
     }
 
@@ -1400,8 +1401,16 @@ public final class InputSession {
         case .jumpToSegment1, .jumpToSegment2, .jumpToSegment3, .jumpToSegment4, .jumpToSegment5, .jumpToSegment6, .jumpToSegment7, .jumpToSegment8:
             return moveSegment(.index(command.segmentJumpIndex ?? 0), context: context)
         case .lastSegment: return moveSegment(.last, context: context)
-        case .nextUncertainSegment: return moveSegment(.nextUncertain, context: context)
-        case .previousUncertainSegment: return moveSegment(.previousUncertain, context: context)
+        case .nextUncertainSegment, .previousUncertainSegment:
+            let forward = command == .nextUncertainSegment
+            guard phase == .composing else { return moveSegment(forward ? .nextUncertain : .previousUncertain, context: context) }
+            // 入力中は，読み直しで変換が分かれた所へ移る．無ければ何もしない
+            guard rereading.move(forward: forward, isShowing: showsRereadingChip, reading: composition.conversionReading) else { return KeyResult(handled: true) }
+            return KeyResult(handled: true, actions: renderRereading(context: context))
+        case .revertSuggestion:
+            guard showsRereadingChip, rereading.focused?.choice != 0 else { return KeyResult(handled: true) }
+            rereading.choose(0)
+            return KeyResult(handled: true, actions: renderRereading(context: context))
         case .extendSegment: return moveSegment(.extend, context: context)
         case .shrinkSegment: return moveSegment(.shrink, context: context)
         case .extendSegmentToWord: return moveSegment(.extendToWord, context: context)
@@ -2999,7 +3008,10 @@ public final class InputSession {
             }
             // 読み直しのチップは，予測も入力中の候補も出していないときだけ出す(Tab の意味が途中で変わらないように)
             showsRereadingChip = false
-            if panel == .hideCandidates, nextPrediction == nil, readingCorrector.suggestion == nil, let chip = rereadingChip() {
+            // 利用者が → ← で移ってきたときは，予測と入力中の候補を消して出す
+            let isFree = panel == .hideCandidates && nextPrediction == nil
+            if isFree || rereading.isPinned, readingCorrector.suggestion == nil, let chip = rereadingChip() {
+                shownSuggestionPanel = nil
                 showsRereadingChip = true
                 marked = chip.marked
                 return [.setMarkedText(marked), .showCandidates(chip.panel)] + predictionUpdate(to: nil)

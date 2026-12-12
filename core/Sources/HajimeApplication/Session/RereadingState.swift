@@ -69,6 +69,8 @@ struct RereadingState: Equatable {
     private(set) var replacements: [Replacement] = []
     /// 割れがあってもチップを出さない(Esc で消した・時間がたって閉じた・前に見せた割れだけ)
     private(set) var hidesChip = false
+    /// 利用者がキーで割れへ移って，チップを出したか．予測や入力中の候補より先に出す
+    private(set) var isPinned = false
     /// この入力では，もう自動で示さない(Esc で消した)
     private var isDismissed = false
     private var shown: Set<Shown> = []
@@ -120,6 +122,7 @@ struct RereadingState: Equatable {
         }
         focus = keys.firstIndex { !shown.contains($0) } ?? 0
         hidesChip = keys.allSatisfy(shown.contains)
+        isPinned = false
         shown.formUnion(keys)
     }
 
@@ -142,6 +145,19 @@ struct RereadingState: Equatable {
         }
     }
 
+    /// 前後の割れへ移る(端で止まる)．チップを出していなければ(isShowing が false)，文の頭か末尾に近い割れのチップを出す．割れが無ければ false
+    mutating func move(forward: Bool, isShowing: Bool, reading: String) -> Bool {
+        guard !tags.isEmpty, finishedReading == reading else { return false }
+        if isShowing {
+            focus = min(max(focus + (forward ? 1 : -1), 0), tags.count - 1)
+        } else {
+            focus = forward ? 0 : tags.count - 1
+        }
+        hidesChip = false
+        isPinned = true
+        return true
+    }
+
     /// 割れと入れ替えをすべて片付け，この入力ではもう示さない．片付けるものがあれば true
     mutating func dismiss(reading: String) -> Bool {
         guard !tags.isEmpty && finishedReading == reading || !replacements.isEmpty else { return false }
@@ -154,7 +170,10 @@ struct RereadingState: Equatable {
     }
 
     /// チップを閉じる(割れの下線は残す)
-    mutating func hideChip() { hidesChip = true }
+    mutating func hideChip() {
+        hidesChip = true
+        isPinned = false
+    }
 
     // MARK: - 表示
 
