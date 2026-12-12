@@ -285,6 +285,9 @@ pub struct SessionState {
     #[serde(rename = "directAfterKeys")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_after_keys: Option<Vec<KeyChord>>,
+    #[serde(rename = "passesUnlistedKeys")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passes_unlisted_keys: Option<bool>,
 }
 
 impl fmt::Debug for SessionState {
@@ -297,6 +300,7 @@ impl fmt::Debug for SessionState {
             .field("precedingTextLength", &self.preceding_text_length)
             .field("keyboardLayout", &REDACTED)
             .field("directAfterKeys", &self.direct_after_keys)
+            .field("passesUnlistedKeys", &self.passes_unlisted_keys)
             .finish()
     }
 }

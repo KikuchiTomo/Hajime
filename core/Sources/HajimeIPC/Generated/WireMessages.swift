@@ -333,8 +333,9 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var precedingTextLength: UInt32?
     public var keyboardLayout: String?
     public var directAfterKeys: [WireKeyChord]?
+    public var passesUnlistedKeys: Bool?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil, passesUnlistedKeys: Bool? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
@@ -342,6 +343,7 @@ public struct WireSessionState: Sendable, Equatable, Codable {
         self.precedingTextLength = precedingTextLength
         self.keyboardLayout = keyboardLayout
         self.directAfterKeys = directAfterKeys
+        self.passesUnlistedKeys = passesUnlistedKeys
     }
 }
 

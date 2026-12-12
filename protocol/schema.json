@@ -307,6 +307,10 @@
         {
           "name": "directAfterKeys",
           "type": "[KeyChord]?"
+        },
+        {
+          "name": "passesUnlistedKeys",
+          "type": "bool?"
         }
       ]
     },
