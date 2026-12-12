@@ -1175,8 +1175,9 @@ public final class InputSession {
 
     /// Space で出す候補(分岐図の文節ごとの候補か，文全体の一覧)の並べ替えに使う点数を，推論を待たずに 1 歩ずつ求めておく．
     /// 採点が遅い環境では，候補を出したあとは並べ替えない(LatticeBuilder.scored)ので，ここで求めておかないと並べ替えた順にならない．
-    /// 先読み(latticeWarmingSteps)のあとに，finished になるまで呼ぶ．次のキーが来たら呼ばない
-    public func continueScoring() -> FusionProgress {
+    /// 合議のあとに focusedOnly で呼んで，Space で初めに注目する文節だけを先に求め，先読み(latticeWarmingSteps)のあとに残りを求める．
+    /// どちらも finished になるまで呼ぶ．次のキーが来たら呼ばない
+    public func continueScoring(focusedOnly: Bool = false) -> FusionProgress {
         guard phase == .composing, !composition.isEmpty, let scorer = rerankingScorer else { return .finished }
         let reading = composition.conversionReading
         guard settings.current.candidatePresentation.segmentsReading else {
@@ -1191,7 +1192,7 @@ public final class InputSession {
             scoringLattice = (lattice, reading, nil, order, 0)
             return .advanced
         }
-        guard work.order.indices.contains(work.next) else { return .finished }
+        guard work.order.indices.contains(work.next), !focusedOnly || work.next == 0 else { return .finished }
         let index = work.order[work.next]
         let context = LatticeBuilder.context(in: work.lattice, at: index)
         let ranked = work.ranked ?? builder.rankedByContext(work.lattice.segments[index], reading: reading, context: context, scoring: .later)

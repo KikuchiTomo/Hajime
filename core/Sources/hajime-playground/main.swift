@@ -197,6 +197,8 @@ MainActor.assumeIsolated {
             SettlingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                    terms: playground.terms, usesFusion: playground.usesFusion,
                                    interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
+                                   followDelay: arguments.value(of: "--follow-delay").flatMap(Double.init)
+                                       ?? arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
                                    scenarios: names?.compactMap(SettlingEvaluation.Scenario.init(rawValue:)) ?? SettlingEvaluation.Scenario.allCases)
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
