@@ -36,6 +36,15 @@ struct OkuriganaTests {
         #expect(Okurigana.rewrite("会議を行う", to: .engine) == nil)
     }
 
+    @Test("1 つの文に書き換える語がいくつあっても，全部を書き換える．互換漢字で書いた語も同じ字として扱う")
+    func rewritesEveryWord() {
+        #expect(Okurigana.rewrite("会議を行なって，終りに意見を表わす", to: .standard) == "会議を行って，終わりに意見を表す")
+        #expect(Okurigana.rewrite("終わりに変わる", to: .allowed) == "終りに変る")
+        #expect(Okurigana.rewrite("\u{FA08}なう", to: .standard) == "行う")
+        #expect(Okurigana.rewrite("行列の表を作る", to: .standard) == nil)
+        #expect(Okurigana.rewrite("ひらがなだけの文", to: .standard) == nil)
+    }
+
     @Test("熟語の中と「行った(いった)」は書き換えない")
     func keepsCompounds() {
         #expect(Okurigana.rewrite("代表した", to: .allowed) == nil)

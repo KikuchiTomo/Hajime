@@ -1,7 +1,7 @@
 import HajimeDomain
 import SwiftUI
 
-/// ローマ字テーブル(R-05)．標準か AZIK のテーブルに追加するルールか，インポートしたカスタムのテーブルを編集する
+/// ローマ字テーブル(R-05)．標準か，用意したテーブル(AZIK・月配列)に追加するルールか，インポートしたカスタムのテーブルを編集する
 struct RomajiPage: View {
     @ObservedObject var model: SettingsModel
 
@@ -11,6 +11,7 @@ struct RomajiPage: View {
         switch model.settings.romajiTable {
         case .standard: UIStrings.Settings.romajiTableStandardNote
         case .azik: UIStrings.Settings.romajiTableAZIKNote
+        case .tsuki: UIStrings.Settings.romajiTableTsukiNote
         case .custom: UIStrings.Settings.romajiTableCustomNote
         }
     }

@@ -136,6 +136,7 @@ unsafe fn context(context: *const HajimeContext) -> FieldContext {
             .filter(|id| !id.is_empty()),
         is_secure: context.is_some_and(|context| context.secure != 0),
         is_private: Some(context.is_some_and(|context| context.is_private != 0)),
+        app_draws_candidates: None,
         // SAFETY: 呼ぶ側の約束どおり
         preceding_text: context.and_then(|context| unsafe { string(context.preceding_text) }),
         // SAFETY: 呼ぶ側の約束どおり

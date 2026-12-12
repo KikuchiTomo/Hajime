@@ -220,8 +220,6 @@ public final class InputSession {
     private let usage: (any UsageRecording)?
     /// 直した変換の記録(文脈学習．R-33)に書くもの．記録しないときは nil
     private let correctionRecorder: CorrectionRecorder?
-    /// 選び直した語を変換エンジンの学習にも渡すか(評価で比べるため)
-    private let learnsReselected: Bool
     /// 今の入力を，学習を使わずに変換しているか(「学習を使わずに変換」)．入力を終えるまで，直した変換も記録しない
     private var learningSuspended = false
     /// 最後に受けた操作の入力欄が，打った内容を覚えてほしくない欄か(InputContext.isPrivate)
@@ -231,8 +229,8 @@ public final class InputSession {
     private var recordsInput: Bool { !learningSuspended && !isPrivateField }
     /// 今の入力が，確定を取り消して戻したものか．確定し直したときの直しを，取り消したあとの選び直しとして記録する
     private var reopenedCommit = false
-    /// Space で出した分岐図を利用者が動かす前の文節．文節の長さを変えて確定したときに，最初に見せた文と比べて直した語を求める
-    private var shownClauses: [AlignedConversion.Piece] = []
+    /// Space で出した分岐図の，利用者が動かす前の形．文節の長さを変えて確定したときに，最初に見せた文と比べて直した語を求める
+    private var shownLattice: SegmentLattice?
     /// 戻した補正を覚えるところ．無ければ覚えない
     private let rejections: (any CorrectionRejectionRecording)?
     private let predictionHiding: (any PredictionHiding)?
@@ -269,8 +267,7 @@ public final class InputSession {
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
                 scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
-                exactWords: ExactWordPlacement? = .standard, learnsReselected: Bool = true) {
-        self.learnsReselected = learnsReselected
+                exactWords: ExactWordPlacement? = .standard) {
         self.exactWords = exactWords
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
@@ -478,7 +475,7 @@ public final class InputSession {
         }
         showsCorrectionNote = false
         profile = context.profile
-        if latticeUntouched, case .lattice(let lattice) = phase { shownClauses = Self.pieces(of: lattice) }
+        if latticeUntouched, case .lattice(let lattice) = phase { shownLattice = lattice }
         if !isComposing { textBeforeCommit = context.precedingText ?? "" }
         latticeUntouched = false
         // 変換したあとに次のキーが来たら，あとから届く訂正では変換を直さない(選んだ候補などを変えない)
@@ -2425,7 +2422,7 @@ public final class InputSession {
                 rereading.replacements.contains { $0.start == segment.readingStart && $0.text == segment.selected.text }
             }.map { $0.readingStart..<($0.readingStart + $0.readingLength) }
             recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), cards: cards)
-            for segment in lattice.segments where segment.selected.isLearnable && (learnsReselected || segment.selected.text == segment.candidates.first?.text) {
+            for segment in lattice.segments where segment.selected.isLearnable && !holdsEngineLearning(of: segment, in: lattice) {
                 converter.didCommit(segment.selected)
                 learned = true
             }
@@ -2493,9 +2490,10 @@ public final class InputSession {
     /// 注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
     private func isRecalled(_ lattice: SegmentLattice) -> Bool {
         let segment = lattice.focused
-        var pieces = Self.pieces(of: lattice)
         guard let first = segment.candidates.first, first.isNotation else { return false }
-        pieces[lattice.focusedIndex] = AlignedConversion.Piece(text: first.text, readingCount: segment.readingLength)
+        let pieces = lattice.segments.enumerated().flatMap { index, other in
+            Self.pieces(of: index == lattice.focusedIndex ? first : other.selected, readingCount: other.readingLength)
+        }
         return isRecalled(segment.readingStart..<(segment.readingStart + segment.readingLength), in: pieces)
     }
 
@@ -2505,28 +2503,42 @@ public final class InputSession {
         return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, hasLeftContext: hasLeftContext)
     }
 
+    /// 選び直した文節と，記録から出した文節を，変換エンジンの学習に渡すのを控えるか．変換エンジンの学習は前後の語を見ないので，1 回選んだだけで
+    /// 別の場面の同じ読みまで変わる．直した変換の記録が同じ場面を受け持つので，違う場面で直しがそろうまでは渡さない
+    private func holdsEngineLearning(of segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
+        guard settings.current.contextLearning, recordsInput, let correctionRecorder else { return false }
+        return correctionRecorder.holdsEngineLearning(in: segment.readingStart..<(segment.readingStart + segment.readingLength),
+                                                      isReselected: segment.selected.text != segment.candidates.first?.text, of: Self.pieces(of: lattice),
+                                                      reading: composition.conversionReading, hasLeftContext: hasLeftContext)
+    }
+
     /// 入力の前にアプリの文字があるか(空白だけなら無いとみる)
     private var hasLeftContext: Bool { compositionLeftContext.map { !$0.allSatisfy(\.isWhitespace) } ?? false }
 
     /// 分岐図で選んでいる候補の並び
     private static func pieces(of lattice: SegmentLattice) -> [AlignedConversion.Piece] {
-        lattice.segments.map { segment in
-            AlignedConversion.Piece(text: segment.selected.text, readingCount: segment.readingLength, isNotation: segment.selected.isNotation)
+        lattice.segments.flatMap { pieces(of: $0.selected, readingCount: $0.readingLength) }
+    }
+
+    /// 文節の候補の語の並び．候補の読みの長さが文節と違えば，文節全体を 1 つにする
+    private static func pieces(of candidate: Candidate, readingCount: Int) -> [AlignedConversion.Piece] {
+        guard candidate.readingCount == readingCount else {
+            return [AlignedConversion.Piece(text: candidate.text, readingCount: readingCount, isNotation: candidate.isNotation)]
         }
+        return AlignedConversion.pieces(of: candidate)
     }
 
     /// 最初に見せた文節．区切りを変えていない文節は，その文節の第 1 候補を見せたものとみる(長さを変えた文節の後ろは自動で変換し直すことがあり，
     /// その違いは利用者の直しではない)
     private func shownPieces(for lattice: SegmentLattice) -> [AlignedConversion.Piece] {
-        func first(_ segment: SegmentLattice.Segment) -> AlignedConversion.Piece {
-            let candidate = segment.candidates.first ?? segment.selected
-            return AlignedConversion.Piece(text: candidate.text, readingCount: segment.readingLength, isNotation: candidate.isNotation)
+        func first(_ segment: SegmentLattice.Segment) -> [AlignedConversion.Piece] {
+            Self.pieces(of: segment.candidates.first ?? segment.selected, readingCount: segment.readingLength)
         }
-        guard shownClauses.reduce(0, { $0 + $1.readingCount }) == composition.conversionReading.count else { return lattice.segments.map(first) }
-        var position = 0
-        return shownClauses.map { piece in
-            defer { position += piece.readingCount }
-            return lattice.segments.first { $0.readingStart == position && $0.readingLength == piece.readingCount }.map(first) ?? piece
+        guard let shownLattice, shownLattice.segments.reduce(0, { $0 + $1.readingLength }) == composition.conversionReading.count else {
+            return lattice.segments.flatMap(first)
+        }
+        return shownLattice.segments.flatMap { shown in
+            first(lattice.segments.first { $0.readingStart == shown.readingStart && $0.readingLength == shown.readingLength } ?? shown)
         }
     }
 
@@ -2676,7 +2688,7 @@ public final class InputSession {
         converter.endComposition()
         learningSuspended = false
         reopenedCommit = false
-        shownClauses = []
+        shownLattice = nil
         listWarmedSegments = []
         listSubstitutionPending = nil
         listContextReading = nil
@@ -4528,9 +4540,10 @@ public final class InputSession {
         // 直した語を，後ろの語が分かるうちに記録する
         correctionRecorder?.beginCommit()
         recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), in: 0..<lattice.segments[0].readingLength)
+        let holds = holdsEngineLearning(of: lattice.segments[0], in: lattice)
         let first = lattice.segments.removeFirst()
-        shownClauses = []
-        if first.selected.isLearnable { converter.didCommit(first.selected) }
+        shownLattice = nil
+        if first.selected.isLearnable, !holds { converter.didCommit(first.selected) }
         usage?.record(.committed(changedSegments: first.choice == .candidate(0) ? 0 : 1, viaConversion: true))
         composition.dropReadingPrefix(first.readingLength)
         for index in lattice.segments.indices { lattice.segments[index].readingStart -= first.readingLength }
