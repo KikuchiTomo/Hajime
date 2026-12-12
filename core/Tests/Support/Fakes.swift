@@ -321,6 +321,11 @@ public final class FakeEnglishTermProvider: EnglishTermProviding {
     public init(_ terms: [String]) {
         self.englishTerms = EnglishTermDictionary(terms: terms)
     }
+
+    /// 語のファイルの中身から作る(かなの読みを持つ行を入れるとき)
+    public init(text: String) {
+        self.englishTerms = EnglishTermDictionary(text: text)
+    }
 }
 
 /// 絵文字の表の代わり．読みごとの絵文字と名前を返し，確定した絵文字と読みを覚える

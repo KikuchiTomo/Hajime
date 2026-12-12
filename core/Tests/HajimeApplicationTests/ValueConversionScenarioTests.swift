@@ -13,7 +13,7 @@ struct ValueConversionScenarioTests {
         settings.liveConversion = live
         settings.candidatePresentation = .list
         let converter = FakeConverter(["10いんち": [("10インチ", nil)], "ちーむず": [("チームズ", nil), ("地ー無図", nil)]])
-        let terms = FakeEnglishTermProvider(EnglishTermDictionary(text: "Teams\tちーむず"))
+        let terms = FakeEnglishTermProvider(text: "Teams\tちーむず")
         return Harness(converter: converter, settings: settings, wrap: { base, store in
             SupplementedConverter(base, settings: store, calendar: FakeCalendar(), englishTerms: EnglishTerms(bundled: terms, settings: store))
         })
