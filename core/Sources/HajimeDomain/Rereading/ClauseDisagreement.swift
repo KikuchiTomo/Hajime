@@ -49,6 +49,8 @@ public enum ClauseDisagreement {
         public var scoreGap: Double?
         /// 合議の点数の差(相手のモデルの文 − 比べた第 1 候補)．大きいほど相手のモデルの文が有力．合議の結果が出した表記だけが持つ
         public var fusionMargin: Double?
+        /// 言語モデルの表の点の差(見えている文 − この表記に替えた文)．小さいほど別の表記が文として自然．求めていなければ nil
+        public var sentenceGap: Double?
         /// 見えている表記のかなを漢字にしただけの違いか．同音の語の取り違えではないので，2 つの変換器がそろって出したときだけ入る
         public var isNotation: Bool
 
@@ -108,8 +110,15 @@ public enum ClauseDisagreement {
         public var alternativeLimit: Int
         /// 割れた文節が文節の数のこの割合を超えたら，1 つも見せない
         public var ratioLimit: Double
+        /// 同音の語の候補は，言語モデルの表の点の差(sentenceGap)がこれ以下のときだけ見せる．∞ なら見ない
+        public var sentenceMargin: Double
+        /// 合議が第 1 候補を入れ替えたとき，入れ替える前の表記を見せるか
+        public var showsReplacedMain: Bool
 
-        public init(scoreMargin: Double, fusionMargin: Double, tagLimit: Int, alternativeLimit: Int, ratioLimit: Double) {
+        public init(scoreMargin: Double, fusionMargin: Double, tagLimit: Int, alternativeLimit: Int, ratioLimit: Double,
+                    sentenceMargin: Double = .infinity, showsReplacedMain: Bool = true) {
+            self.sentenceMargin = sentenceMargin
+            self.showsReplacedMain = showsReplacedMain
             self.scoreMargin = scoreMargin
             self.fusionMargin = fusionMargin
             self.tagLimit = tagLimit
@@ -120,7 +129,11 @@ public enum ClauseDisagreement {
         /// 製品で使う値(DefaultSettings)
         public static let standard = Thresholds(scoreMargin: DefaultSettings.rereadingScoreMargin, fusionMargin: DefaultSettings.rereadingFusionMargin,
                                                 tagLimit: DefaultSettings.rereadingTagLimit, alternativeLimit: DefaultSettings.rereadingAlternativeLimit,
-                                                ratioLimit: DefaultSettings.rereadingMarkRatioLimit)
+                                                ratioLimit: DefaultSettings.rereadingMarkRatioLimit, sentenceMargin: DefaultSettings.rereadingSentenceMargin,
+                                                showsReplacedMain: false)
+
+        /// 言語モデルの表の点の差の条件を満たすか
+        public func accepts(sentenceGap: Double?) -> Bool { sentenceMargin == .infinity || (sentenceGap ?? .infinity) <= sentenceMargin }
     }
 
     /// 票を文節ごとに比べる(絞る前)．excluded は比べない文節の番号
@@ -164,11 +177,12 @@ public enum ClauseDisagreement {
     }
 
     /// 点数と上限で絞る．返す順は文の頭から．見せる条件は，別の表記を出した変換器の種類で決める．
-    /// - 合議が第 1 候補を入れ替える前の表記: 必ず見せる
+    /// - 合議が第 1 候補を入れ替える前の表記: showsReplacedMain なら必ず見せる．そうでなければ見せない
     /// - 相手のモデルと古典的な変換が同じ表記: 下の 2 つの条件のどちらかを 2 倍にゆるめて満たす
     /// - 相手のモデルだけ: 合議の点数の差 ≥ −fusionMargin
     /// - 古典的な変換だけ: 検証木の点数の差 ≤ scoreMargin
     /// - 2 つの変換器がそろって，見えているかなを漢字にした表記: 必ず見せる
+    /// 同音の語の候補は，このほかに言語モデルの表の点の差 ≤ sentenceMargin も満たすものだけ
     /// 点数が無い条件は満たさないものとする．上限を超えたら上の行の順に選び，同じ行なら点数の差が小さいほうを選ぶ
     public static func gated(_ marks: [Mark], clauseCount: Int, thresholds: Thresholds) -> [Mark] {
         // かなと漢字だけの違いは，変換器が崩れている印ではないので数えない
@@ -196,7 +210,8 @@ public enum ClauseDisagreement {
     /// 候補を見せるなら，選ぶ順位(小さいほど先)と点数の差(小さいほど別の表記が有力)．見せないなら nil
     private static func rank(_ alternative: Alternative, _ thresholds: Thresholds) -> (rank: Int, gap: Double)? {
         if alternative.isNotation { return (notationRank, 0) }
-        if alternative.readers.contains(.replacedMain) { return (0, 0) }
+        guard thresholds.accepts(sentenceGap: alternative.sentenceGap) else { return nil }
+        if alternative.readers.contains(.replacedMain) { return thresholds.showsReplacedMain ? (0, 0) : nil }
         let fusionGap = alternative.fusionMargin.map { -$0 }
         let scoreGap = alternative.scoreGap
         switch (alternative.readers.contains(.otherModel), alternative.readers.contains(.classic)) {

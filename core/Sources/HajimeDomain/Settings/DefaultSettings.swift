@@ -459,6 +459,9 @@ public enum DefaultSettings {
     public static let rereadingScoreMargin = 0.0
     /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
     public static let rereadingFusionMargin = 2.0
+    /// 別の表記に替えた文の，言語モデルの表の点が，見えている文の点よりこれ(自然対数)を超えて低ければ見せない．
+    /// 調整用の文で数えると，正しい文に余計に出た候補の多くはこの差が大きい(待ちに → 街に は 7.9，携帯が → 形態が は 11)
+    public static let rereadingSentenceMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
     public static let rereadingTagLimit = 2
     /// 割れ 1 つに添える別の候補の数の上限

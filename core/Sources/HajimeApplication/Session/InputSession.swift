@@ -901,18 +901,19 @@ public final class InputSession {
                 rereading.finishWithoutTags(reading)
                 return .finished([])
             }
-            rereading.run(reading, stage: .scoring(clauses: clauses, marks: ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks,
-                                                   next: 0, scored: 0))
+            let marks = ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks
+            rereading.run(reading, stage: .scoring(clauses: clauses, marks: judge.withSentenceGaps(marks, clauses: clauses), next: 0, scored: 0))
             return .advanced
         case .scoring(let clauses, var marks, let next, let scored):
-            // 採点が遅い環境では求めない(古典的な変換だけが出した候補は示さなくなる)
+            // 採点が遅い環境では求めない(古典的な変換だけが出した候補は示さなくなる)．文として不自然なので示さない候補も採点しない
+            let thresholds = ClauseDisagreement.Thresholds.standard
             let canScore = scored < DefaultSettings.rereadingScoringLimit && rerankingScorer?.prefersPrecomputedScores == false
-            if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains(where: \.needsScore) }) {
+            if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains { $0.needsScore && thresholds.accepts(sentenceGap: $0.sentenceGap) } }) {
                 marks[target] = judge.scored([marks[target]], clauses: clauses, reading: reading, limit: 1)[0]
                 rereading.run(reading, stage: .scoring(clauses: clauses, marks: marks, next: target + 1, scored: scored + 1))
                 return .advanced
             }
-            rereading.finish(reading, clauses: clauses, marks: ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: .standard))
+            rereading.finish(reading, clauses: clauses, marks: ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: thresholds))
             guard !rereading.tags.isEmpty else { return .finished([]) }
             return .finished(withReading { rerender(context: context) })
         }
