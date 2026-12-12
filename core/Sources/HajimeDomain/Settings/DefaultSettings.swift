@@ -223,14 +223,17 @@ public enum DefaultSettings {
     /// 綴りの補正で許す編集距離．短い並びは距離 2 だと別の語になりやすいので，longCorrectionLength 文字からにし，ほかは 1 までにする
     /// (「usbmemori」の sbme が same に，「vuln」が vulg になっていた)
     public static let maximumCorrectionDistance = 2
-    public static let longCorrectionLength = 7
+    public static let longCorrectionLength = 9
     /// 綴りの誤りとして直す並びの最短の長さ．4 文字の並びは 1 文字違いの語が多く，略語や製品の名前を別の語に直してしまう
     public static let minimumMisspellingLength = 5
+    /// 英単語かその綴りの誤りに日本語を続けて打ったとき(「jvascript」+「de」)に探す英単語の最短の長さ
+    public static let minimumLongWordLength = 7
     /// 打ったキーの並びから英字のまま入れる範囲を選ぶ(EnglishSpanSearch)ときの手間(対数尤度)．
     /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
     /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
-    public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, compound: 10, unlisted: 10, unlistedLetter: 3,
-                                                                 uppercaseRun: 4, loneKana: 15, typo: 12)
+    public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5, unlisted: 10,
+                                                                 unlistedLetter: 3, uppercaseRun: 4, loneKana: 15, followingParticle: 8,
+                                                                 pendingMargin: 8, typo: 12)
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない

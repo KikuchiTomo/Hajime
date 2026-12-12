@@ -1841,7 +1841,7 @@ public final class InputSession {
         var restored = false
         var frozen = corrector.freezeWords(in: &composition, leftContext: context, tentatively: tentatively, restored: &restored)
         if corrector.joinFileNames(in: &composition) { frozen = .wordInReading }
-        corrector.joinSlashes(in: &composition, isFinal: !tentatively)
+        corrector.joinSlashes(in: &composition, atRest: true, isFinal: !tentatively)
         if frozen != nil {
             didFreezeEnglishWord()
         } else if restored {

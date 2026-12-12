@@ -33,27 +33,37 @@ public struct EnglishSpanSearch {
         public var strayLetter: Double
         public var term: Double
         public var word: Double
-        public var compound: Double
+        /// 3 文字の語．日本語の打ち間違いの一部と重なりやすい
+        public var shortWord: Double
+        /// つないだ語の数ごとの手間
+        public var compoundPart: Double
         /// 辞書に無い並び．並びごとの手間と，英字 1 つごとの手間
         public var unlisted: Double
         public var unlistedLetter: Double
         /// 大文字の並び(「IME」)．そのままでも英字なので，読めずに残した英字とは別に数える
         public var uppercaseRun: Double
-        /// 英字の前に 1 文字だけ残る，助詞でないかな(「ぬ」+ shell)
+        /// 英字の前か後ろに 1 文字だけ残る，助詞でないかな(「ぬ」+ shell，speedru + 「ん」)
         public var loneKana: Double
+        /// 英字のあとの助詞など(「を」「で」)．英字の続きより起こりやすいので，手間から引く
+        public var followingParticle: Double
+        /// 末尾の打ちかけの子音(「工程表をk」)を含む範囲を英字にするときに，打ち間違いの手間に加えて求める差
+        public var pendingMargin: Double
         /// 打ち間違い 1 か所
         public var typo: Double
 
-        public init(strayLetter: Double, term: Double, word: Double, compound: Double, unlisted: Double, unlistedLetter: Double,
-                    uppercaseRun: Double, loneKana: Double, typo: Double) {
+        public init(strayLetter: Double, term: Double, word: Double, shortWord: Double, compoundPart: Double, unlisted: Double, unlistedLetter: Double,
+                    uppercaseRun: Double, loneKana: Double, followingParticle: Double, pendingMargin: Double, typo: Double) {
             self.strayLetter = strayLetter
             self.term = term
             self.word = word
-            self.compound = compound
+            self.shortWord = shortWord
+            self.compoundPart = compoundPart
             self.unlisted = unlisted
             self.unlistedLetter = unlistedLetter
             self.uppercaseRun = uppercaseRun
             self.loneKana = loneKana
+            self.followingParticle = followingParticle
+            self.pendingMargin = pendingMargin
             self.typo = typo
         }
     }
@@ -132,16 +142,19 @@ public struct EnglishSpanSearch {
             after[end] = value
             return value
         }
+        // 英単語と大文字のあとの助詞は，英字のまま入れるときと同じに数える
+        var untouchedFollowing = cost(ofJapanese: target.upperBound..<right)
+        if isKnown || keys[target.lowerBound].isUppercase { untouchedFollowing = min(untouchedFollowing, following(from: target.upperBound)) }
         // そのままにしておくとき(target だけを英字とみなす)と比べる．known より前が 1 文字だけのかなのときも，ここで手間を足す
         let targetCost: Double
         if isKnown {
             let word = String(keys[target])
-            targetCost = isTerm(word.lowercased()) ? costs.term : costs.word
+            targetCost = isTerm(word.lowercased()) ? costs.term : wordCost(target)
         } else {
             targetCost = keys[target.lowerBound].isUppercase ? costs.uppercaseRun : costs.strayLetter
         }
         let untouched = cost(ofJapanese: left..<target.lowerBound, precedesEnglish: true, isRegionStart: left == 0) + targetCost
-            + cost(ofJapanese: target.upperBound..<right)
+            + untouchedFollowing
         var best: (cost: Double, span: Span)?
         for first in starts {
             // 英単語のすぐ後ろから始めない(つながった語は，前の語から始まる長い範囲として調べる)
@@ -165,7 +178,10 @@ public struct EnglishSpanSearch {
         // 読めない英字が 1 つだけなら，日本語の打ち間違いとも比べる
         if !isKnown, best.span.kind == .unlisted || best.span.kind == .word, !keys[target.lowerBound].isUppercase,
            evidence.filter({ $0.lowerBound >= left && $0.upperBound <= right }).count == 1,
-           let typo = typoCost(at: target.lowerBound, in: left..<right), typo <= best.cost { return nil }
+           let typo = typoCost(at: target.lowerBound, in: left..<right) {
+            let isPending = base.pending.contains(target.lowerBound) && best.span.keys.lowerBound > 0
+            if typo <= best.cost + (isPending ? costs.pendingMargin : 0) { return nil }
+        }
         return best.span
     }
 
@@ -186,7 +202,12 @@ public struct EnglishSpanSearch {
             if isTerm(word.lowercased()) { return .term }
             if letters >= DefaultSettings.minimumWordReadAsRomajiLength, isWord(word) { return .word }
         }
-        if isCompound(range) { return .compound }
+        if compoundParts(of: range) != nil { return .compound }
+        // 数字のあとに日本語として読める字が続くもの(「A-1nioku」)は，1 つの名前とみなさない
+        if let digit = keys[range].lastIndex(where: \.isNumber), digit + 1 < range.upperBound {
+            let rest = Self.read(keys[(digit + 1)..<range.upperBound])
+            if rest.strays.isEmpty, rest.pending.isEmpty { return nil }
+        }
         // 数字のすぐあとの単位(「50cc」)は 2 文字でもよい
         let followsDigit = range.lowerBound > 0 && keys[range.lowerBound - 1].isNumber
         return count >= DefaultSettings.minimumWordReadAsRomajiLength || followsDigit ? .unlisted : nil
@@ -211,28 +232,33 @@ public struct EnglishSpanSearch {
     private func cost(of range: Range<Int>, kind: Kind) -> Double? {
         switch kind {
         case .term: costs.term
-        case .word: costs.word
-        case .compound: costs.compound
+        case .word: wordCost(range)
+        case .compound: costs.word + costs.compoundPart * Double((compoundParts(of: range) ?? 2) - 1)
         case .unlisted: costs.unlisted + costs.unlistedLetter * Double(keys[range].filter(\.isLetter).count)
         }
     }
 
-    /// 英語の辞書の語を 2 つか 3 つつないだものか(「open」+「street」+「map」，「check」-「in」)．
-    /// 短い語は日本語の一部と重なりやすいので，どの語も 3 文字以上で，1 つは 4 文字以上のものにする．「-」でつないだ語は 2 文字からでよい
-    private func isCompound(_ range: Range<Int>) -> Bool {
-        func covers(_ start: Int, _ parts: Int, _ longest: Int) -> Bool {
-            if start == range.upperBound { return parts >= 2 && longest >= DefaultSettings.minimumCorrectionLength }
-            guard parts < DefaultSettings.maximumCompoundParts else { return false }
+    private func wordCost(_ range: Range<Int>) -> Double {
+        range.count <= DefaultSettings.minimumWordReadAsRomajiLength ? costs.shortWord : costs.word
+    }
+
+    /// 英語の辞書の語をいくつかつないだものなら，その語の数(「open」+「street」+「map」は 3，「check」-「in」は 2)．
+    /// 短い語は日本語の一部と重なりやすいので，3 文字の語は 1 つまでで，ほかは 4 文字以上にする．「-」でつないだ語は 2 文字からでよい
+    private func compoundParts(of range: Range<Int>) -> Int? {
+        func covers(_ start: Int, _ parts: Int, _ shortParts: Int) -> Int? {
+            if start == range.upperBound { return parts >= 2 ? parts : nil }
+            guard parts < DefaultSettings.maximumCompoundParts else { return nil }
             let afterHyphen = start > range.lowerBound && keys[start - 1] == "-"
             for end in stride(from: range.upperBound, to: start + 1, by: -1) {
                 let beforeHyphen = end < range.upperBound && keys[end] == "-"
-                let length = end - start
-                guard length >= DefaultSettings.minimumWordReadAsRomajiLength || (length >= 2 && (afterHyphen || beforeHyphen)),
+                let length = end - start, isHyphenated = afterHyphen || beforeHyphen
+                let isShort = length < DefaultSettings.minimumCorrectionLength && !isHyphenated
+                guard length >= DefaultSettings.minimumWordReadAsRomajiLength || (length >= 2 && isHyphenated), !isShort || shortParts == 0,
                       keys[start..<end].allSatisfy(\.isLetter) else { continue }
                 guard isListed(start..<end) else { continue }
-                if covers(beforeHyphen ? end + 1 : end, parts + 1, max(longest, length)) { return true }
+                if let count = covers(beforeHyphen ? end + 1 : end, parts + 1, shortParts + (isShort ? 1 : 0)) { return count }
             }
-            return false
+            return nil
         }
         return covers(range.lowerBound, 0, 0)
     }
@@ -253,6 +279,13 @@ public struct EnglishSpanSearch {
         }
         if followsEnglish, let first = kana.first, Self.midWordKana.contains(first) { return .infinity }
         if precedesEnglish, isRegionStart, kana.count == 1, !TypoCorrectionRule.isWordAfterEnglish(kana) { total += costs.loneKana }
+        if followsEnglish, !kana.isEmpty {
+            if TypoCorrectionRule.startsLikeFollowingEnglish(kana) {
+                total -= costs.followingParticle
+            } else if kana.count == 1, range.upperBound == keys.count {
+                total += costs.loneKana
+            }
+        }
         // 読めない英字と大文字の並びで切って，日本語のところだけを変換して足す
         var chunk = "", lastWasLetter = false
         func flush() {
@@ -262,7 +295,11 @@ public struct EnglishSpanSearch {
             chunk = ""
         }
         for character in kana {
-            if character.isASCII, character.isLetter {
+            if character.isASCII, !character.isLetter {
+                // 数字とハイフンは打ったとおりに入るので，手間に数えず，前後の日本語を分けて調べる
+                flush()
+                lastWasLetter = false
+            } else if character.isASCII {
                 flush()
                 if character.isLowercase { total += costs.strayLetter } else if !lastWasLetter { total += costs.uppercaseRun }
                 lastWasLetter = character.isUppercase
@@ -320,7 +357,9 @@ public struct EnglishSpanSearch {
         var composition = Composition()
         var reading = Reading()
         for (index, key) in keys.enumerated() {
-            let isRomaji = (key.isLowercase && key.isASCII) || key == "-"
+            // 英数字のあとの「-」はハイフン，ほかは長音(SymbolTable.hyphen)
+            let isHyphen = key == "-" && composition.pending.isEmpty && composition.kana.last.map(Composition.isAlphanumeric) ?? false
+            let isRomaji = (key.isLowercase && key.isASCII) || (key == "-" && !isHyphen)
             let pendingCount = composition.pending.count, kanaCount = composition.kana.count
             if isRomaji { composition.insertRomaji(key) } else { composition.insertLiteral(String(key), rawKey: key) }
             // 増えた文字のうち英小文字は，打ちかけの頭から 1 つずつ読めずに残ったもの．「っ」「ん」もキー 1 つに当たる

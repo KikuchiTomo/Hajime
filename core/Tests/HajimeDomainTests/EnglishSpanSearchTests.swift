@@ -7,12 +7,12 @@ struct EnglishSpanSearchTests {
     private let scores: [String: Double] = [
         "つないで": -19, "う": -10, "をさす": -15, "めもりをさす": -24, "をつかう": -17, "でつくる": -14, "きとう": -11, "てきとう": -9,
         "きょうは": -10.5, "きょう": -8, "ぜん": -9.7, "わ": -11, "しは": -13, "わたしは": -8, "ぬ": -11.7, "の": -8, "こうにゅう": -9,
-        "おわりまし": -22, "おわりました": -9, "と": -9, "を": -9, "しゃつ": -11, "い": -10,
+        "で": -10, "をひらく": -15, "こうていひょうを": -20.6, "こうていひょう": -14, "おわりまし": -22, "おわりました": -9, "と": -9, "を": -9, "しゃつ": -11, "い": -10,
     ]
 
     private func spans(_ keys: String, known: [Range<Int>] = [], isFinal: Bool = true) -> [String] {
         let terms: Set<String> = ["usb", "os"]
-        let words: Set<String> = ["deep", "seek", "screen", "shot", "shell", "check", "in", "up", "to", "date", "docker", "compose", "map", "street", "open", "aha"]
+        let words: Set<String> = ["deep", "seek", "screen", "shot", "shell", "check", "in", "up", "to", "date", "docker", "compose", "map", "street", "open", "aha", "test", "wok", "window"]
         let all = Array(keys)
         return EnglishSpanSearch(keys: keys, known: known, isFinal: isFinal, isTerm: terms.contains, isWord: { words.contains($0.lowercased()) },
                                  plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 })
@@ -37,6 +37,10 @@ struct EnglishSpanSearchTests {
         #expect(spans("xbpsdetukuru") == ["xbps"])
         #expect(spans("kyouhachezmoiwotukau") == ["chezmoi"])
         #expect(spans("125cckounyuu") == ["cc"])
+        #expect(spans("xbpsde") == ["xbps"])
+        // 助詞と次の語の頭まで合わせて別の語(wok)に見えても，助詞で切る
+        #expect(spans("testwohiraku") == ["test"])
+        #expect(spans("windowwohiraku") == ["window"])
     }
 
     @Test("R-02: もう英単語にした部分の前に 1 文字だけかなが残るなら，つないだ名前とみなす(「ぬshell」→ nushell)．助詞なら日本語のまま")
@@ -46,7 +50,7 @@ struct EnglishSpanSearchTests {
         #expect(spans("docker-compose", known: [0..<6, 7..<14]) == ["docker-compose"])
     }
 
-    @Test("R-02: 1 か所の打ち間違いとみなすほうがもっともらしい日本語は，英字にしない", arguments: ["tkitou", "watsiha", "kyouhak", "owarimasit", "zenz"])
+    @Test("R-02: 1 か所の打ち間違いとみなすほうがもっともらしい日本語は，英字にしない", arguments: ["tkitou", "watsiha", "kyouhak", "owarimasit", "zenz", "kouteihyouwok"])
     func japaneseTypo(keys: String) {
         #expect(spans(keys).isEmpty)
     }

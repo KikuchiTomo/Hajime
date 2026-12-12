@@ -298,8 +298,10 @@ public struct Composition: Sendable, Equatable {
         part.boundaries = part.boundaries.filter { $0.rawCount >= raw && $0.kanaCount >= kanaStart }
             .map { Boundary(rawCount: $0.rawCount - raw, kanaCount: $0.kanaCount - kanaStart) }
         if part.boundaries.first != Boundary(rawCount: 0, kanaCount: 0) { part.boundaries.insert(Boundary(rawCount: 0, kanaCount: 0), at: 0) }
-        part.frozenKanaEnd = max(0, part.frozenKanaEnd - kanaStart)
-        part.englishKanaEnd = max(0, part.englishKanaEnd - kanaStart)
+        // 確定させた英単語の終わりが region より後ろにあれば，region の中の英単語の終わりにする
+        let frozenEnd = frozenKanaEnd <= region.end.kanaCount ? frozenKanaEnd : part.frozenWords.map(\.kanaEnd).max() ?? 0
+        part.frozenKanaEnd = max(0, frozenEnd - kanaStart)
+        part.englishKanaEnd = max(0, min(part.englishKanaEnd, region.end.kanaCount) - kanaStart)
         part.frozenWords = part.frozenWords.filter { $0.kanaStart >= kanaStart }.map { $0.shifted(rawBy: -raw, kanaBy: -kanaStart) }
         part.literals = part.literals.filter { $0.rawIndex >= raw }.map { Literal(rawIndex: $0.rawIndex - raw, text: $0.text, joined: $0.joined) }
         part.symbols = []
@@ -386,6 +388,8 @@ public struct Composition: Sendable, Equatable {
         /// 記号のすぐ前と，すぐ後ろの文字が英字として入れたものか(確定させた英単語・大文字・数字)
         public var followsEnglish: Bool
         public var precedesEnglish: Bool
+        /// 前後の文字がどちらも数字か
+        public var isBetweenDigits: Bool
     }
 
     /// 1 文字で打った記号(まとめた記号を除く)を，前から順に返す．
@@ -410,7 +414,9 @@ public struct Composition: Sendable, Equatable {
                 followsEnglish: symbol.start.kanaCount > previous.kanaCount
                     && (isEnglish(at: symbol.start.kanaCount - 1, in: kana) || isLetters(previous.kanaCount, symbol.start.kanaCount, pending: "")),
                 precedesEnglish: next.kanaCount > symbol.end.kanaCount && isEnglish(at: symbol.end.kanaCount, in: kana)
-                    || isLetters(symbol.end.kanaCount, next.kanaCount, pending: isLast && includesPending ? pending : "") && (pending.isEmpty || !isLast || includesPending)
+                    || isLetters(symbol.end.kanaCount, next.kanaCount, pending: isLast && includesPending ? pending : "") && (pending.isEmpty || !isLast || includesPending),
+                isBetweenDigits: symbol.start.kanaCount > 0 && kana[symbol.start.kanaCount - 1].isNumber
+                    && symbol.end.kanaCount < kana.count && kana[symbol.end.kanaCount].isNumber
             )
         }
     }

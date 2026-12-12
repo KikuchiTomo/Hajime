@@ -179,8 +179,31 @@ final class EnglishWordCorrector {
         if let found = wordReadAsRomaji(in: composition, onlyUnreadable: true) {
             return found
         }
-        // 3. 綴りの誤り
+        // 3. 長い英単語のあとに日本語を続けたもの(「javascript」+「wo」，「jvascript」+「de」)
+        if allowsMisspelling, let found = longWordBeforeJapanese(tails: rule.misspellingTails(from: tails), rule: rule) { return found }
+        // 4. 綴りの誤り
         return misspelling(startingBefore: nil)
+    }
+
+    /// 長い英単語かその綴りの誤りのあとに，助詞などで始まる日本語を続けたもの．後ろの日本語まで含めた並び(「jvascriptde」)には
+    /// 近い語が無いので，日本語として読める後ろを除いた並びで探す．短い語は，日本語の打ち間違いの一部と取り違えやすいので探さない
+    private func longWordBeforeJapanese(tails: [Composition.Tail], rule: TypoCorrectionRule) -> Correction? {
+        for tail in tails where tail.keys.first?.isLowercase == true {
+            let keys = Array(tail.keys)
+            let stems = stride(from: keys.count - 1, through: DefaultSettings.minimumLongWordLength, by: -1).filter { end in
+                WordLanguageClassifier.reading(of: String(keys[end...])).map(TypoCorrectionRule.startsLikeFollowingEnglish) ?? false
+            }.map { String(keys[..<$0]) }
+            func correction(_ stem: String, _ word: String, isMisspelling: Bool) -> Correction {
+                Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: stem, word: word, isMisspelling: isMisspelling)
+            }
+            for stem in stems { if let word = englishWord(stem) { return correction(stem, word, isMisspelling: false) } }
+            for stem in stems where WordLanguageClassifier.reading(of: stem) == nil {
+                if let word = rule.correction(for: stem, isWord: false, suggestions: lexicon.suggestions(for: stem)) {
+                    return correction(stem, word, isMisspelling: true)
+                }
+            }
+        }
+        return nil
     }
 
     /// 読みの start 文字目から始まる英単語を直してよいか．プログラミング用のアプリでは，日本語の文の中にある語だけを直す(R-06)
@@ -215,6 +238,12 @@ final class EnglishWordCorrector {
             if count == 0, outcome == .restored { restored = true }
             guard outcome == .frozen else { break }
             count += 1
+        }
+        // 子音で終わる英単語の綴りの誤り(「jvascript」)は，最後のキーが打ちかけで残り，打っているあいだは探せない
+        if active == nil, !composition.isSettled, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english,
+           let found = search(in: composition, includingPending: true), found.isMisspelling {
+            active = found
+            return .wordInReading
         }
         if resplit(in: &composition, isFinal: !tentatively) { return .wordInReading }
         return count > 0 ? .wordInReading : nil
@@ -265,12 +294,19 @@ final class EnglishWordCorrector {
 
     /// 英字にはさまれた「/」で打った記号(「Mac・Windows」)を「/」にする．日本語にはさまれたもの(「山・川」)と，片側だけが英字のもの(「PC・スマホ」)は変えない．
     /// 読みの先頭の「/」は，英字が続けば(「/repro」)「/」にする．文は中黒で始まらないため
-    func joinSlashes(in composition: inout Composition, isFinal: Bool = false) {
+    /// - Parameters:
+    ///   - atRest: 打鍵が止まったか，変換・確定の前か
+    ///   - isFinal: 変換・確定の前か．末尾の打ちかけの子音も英字とみなす(「km/h」)
+    func joinSlashes(in composition: inout Composition, atRest: Bool = false, isFinal: Bool = false) {
         guard composition.containsSymbols, !isSuspended else { return }
         let shown = settings.current.slash.text
         guard shown != "/" else { return }
+        // 「/」のすぐ後ろの語を英単語にして見せているなら，読みの中に確定させてから調べる(「client/」+「server」)
+        if atRest, let active, !active.isMisspelling, active.rawStart == composition.lastRegionStart.rawCount { commit(into: &composition) }
         for symbol in composition.symbolPositions(includesPending: isFinal)
-        where symbol.key == "/" && String(symbol.text) == shown && symbol.precedesEnglish && (symbol.followsEnglish || symbol.rawIndex == 0) {
+        where symbol.key == "/" && String(symbol.text) == shown && symbol.precedesEnglish && (symbol.followsEnglish || symbol.rawIndex == 0)
+            // 数字のあいだの「/」は，数字の区切りの設定で決まる(SymbolTable.separatorBetweenDigits)
+            && !symbol.isBetweenDigits {
             composition.joinSymbol(at: symbol.rawIndex, as: "/")
         }
     }
