@@ -10,9 +10,13 @@ use crate::store::{Fields, SettingsStore, StoreError};
 use crate::usage::Usage;
 use ipc::{
     ContrastIssue, DictionaryAddResult, DictionaryEntry, ErrorCode, FileFailure, ImportKind,
-    ImportPreview, KeymapReport, LinkedDictionaryEditFailure, LinkedDictionaryInfo, PreviewWord,
-    RequestBody, ResponseBody, SymbolItem, SymbolKind, SymbolSaveResult, SyncStatus,
+    ImportPreview, KeymapReport, LearnedEntry, LinkedDictionaryEditFailure, LinkedDictionaryInfo,
+    PreviewWord, RequestBody, ResponseBody, SymbolItem, SymbolKind, SymbolSaveResult, SyncStatus,
+    TargetEntry,
 };
+
+/// 学習した内容を 1 回の要求で消す数
+const LEARNED_CHUNK: usize = 100;
 
 /// リンクしたファイルの要求の結果
 #[derive(Debug, Clone, PartialEq)]
@@ -232,6 +236,40 @@ impl<E: Engine> EngineStore<E> {
         }
     }
 
+    /// 学習した内容の一覧をすべて読む(エンジンが分けて返す)
+    pub fn read_learned(&self) -> Result<Vec<LearnedEntry>, StoreError> {
+        let mut entries = Vec::new();
+        loop {
+            let offset = u32::try_from(entries.len()).map_err(|_| StoreError::TooLarge)?;
+            match self.send(RequestBody::ReadLearned {
+                offset,
+                limit: u32::MAX,
+            })? {
+                ResponseBody::Learned {
+                    entries: page,
+                    total,
+                } => {
+                    let done = page.is_empty();
+                    entries.extend(page);
+                    if done || entries.len() >= total as usize {
+                        return Ok(entries);
+                    }
+                }
+                _ => return Err(StoreError::Malformed),
+            }
+        }
+    }
+
+    /// 選んだ内容の学習を消す．1 つの要求が大きくなりすぎないよう，分けて頼む
+    pub fn remove_learned(&self, entries: Vec<LearnedEntry>) -> Result<(), StoreError> {
+        for chunk in entries.chunks(LEARNED_CHUNK) {
+            self.done(RequestBody::RemoveLearned {
+                entries: chunk.to_vec(),
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn add_user_dictionary_entry(
         &self,
         entry: DictionaryEntry,
@@ -349,6 +387,14 @@ impl<E: Engine> EngineStore<E> {
     pub fn sync(&self, body: RequestBody) -> Result<SyncStatus, StoreError> {
         match self.send(body)? {
             ResponseBody::SyncStatus { status } => Ok(status),
+            _ => Err(StoreError::Malformed),
+        }
+    }
+
+    /// 直近に入力先になったアプリの種類を読む(新しい順)．この要求を知らない前のバージョンのエンジンでは Unavailable
+    pub fn targets(&self) -> Result<Vec<TargetEntry>, StoreError> {
+        match self.send(RequestBody::ReadTargets)? {
+            ResponseBody::Targets { targets } => Ok(targets),
             _ => Err(StoreError::Malformed),
         }
     }

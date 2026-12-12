@@ -55,8 +55,12 @@ enum LearningEvaluation {
     enum Condition: String {
         /// 直して確定する手順を飛ばす(学習なしの値)
         case none
-        /// 今の学習
+        /// 変換エンジンの学習だけ
         case current
+        /// 変換エンジンの学習と文脈学習(R-33)
+        case context
+        /// 文脈学習を使い，選び直した語は変換エンジンに学ばせない
+        case contextOnly
     }
 
     /// 直したときの点差がこれより小さいと，言語モデルは選んだ表記を強く退けている(まとめに割合を出す境目)
@@ -130,6 +134,12 @@ enum LearningEvaluation {
         engine.waitsForModels = true
         emit("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
         let lexicon = WordListLexicon()
+        var settings = DefaultSettings.settings
+        settings.contextLearning = condition == .context || condition == .contextOnly
+        let store = StaticSettings(settings)
+        // 記録は組ごとに消す．ファイルには書き出さない
+        let corrections = FileCorrectionLedgerStore(
+            fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("hajime-learning-evaluation-\(UUID().uuidString)"), settings: store)
         var order: [String] = []
         var groups: [String: [LearningCase]] = [:]
         for item in cases {
@@ -154,12 +164,16 @@ enum LearningEvaluation {
         var keyReading = 0
         var keyRejected = 0
         var keyPrevious = 0
+        // 確定した文を，Zenzai を使わない変換(入力中の表示)が次から出せるか．AI の補正の結果が通常の変換の学習に回っているかを見る
+        var ordinaryWrong = 0
+        var ordinaryLearned = 0
 
         for name in order {
             guard var items = groups[name], let declared = items.firstIndex(where: { $0.role == .teach }) else { continue }
             engine.resetLearning()
+            corrections.removeAll()
             for item in items where baselines[item.reading] == nil {
-                baselines[item.reading] = convert(item.reading, engine: engine, fusion: fusion)
+                baselines[item.reading] = convert(item.reading, engine: engine, fusion: fusion, corrections: corrections, settings: store)
             }
             // 直す場面を増やすため，teach の見る語が学習なしで合っていて，same に誤った文があれば，その文を teach にする
             func isRight(_ item: LearningCase) -> Bool {
@@ -171,9 +185,20 @@ enum LearningEvaluation {
                 items[wrong].role = .teach
             }
             let teach = items.first { $0.role == .teach } ?? items[declared]
+            let ordinaryBefore = ordinaryConversion(teach.reading, engine: engine)
             let teaching = condition == .none ? Teaching.skipped
-                : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji)
+                : self.teach(teach, baseline: baselines[teach.reading], engine: engine, lexicon: lexicon, emoji: emoji, corrections: corrections, usesContext: settings.contextLearning,
+                            learnsReselected: condition != .contextOnly)
             if flushes, condition != .none { engine.flushLearning() }
+            switch teaching {
+            case .fixed, .confirmed:
+                let committed = teach.focus ?? teach.expected[0]
+                if !ordinaryBefore.contains(committed) {
+                    ordinaryWrong += 1
+                    if ordinaryConversion(teach.reading, engine: engine).contains(committed) { ordinaryLearned += 1 }
+                }
+            case .unreachable, .skipped: break
+            }
             let kind: String
             var fixes: [Fix] = []
             switch teaching {
@@ -197,7 +222,7 @@ enum LearningEvaluation {
             emit("== 組 \(name)  \(kind)" + fixes.map { "  \($0.rejected) → \($0.chosen)" + ($0.margin.map { String(format: "(点差 %.2f)", $0) } ?? "") }.joined())
             for item in items {
                 guard let before = baselines[item.reading] else { continue }
-                let after = convert(item.reading, engine: engine, fusion: fusion)
+                let after = convert(item.reading, engine: engine, fusion: fusion, corrections: corrections, settings: store)
                 let strictBefore = item.expected.contains(before.text)
                 let strictAfter = item.expected.contains(after.text)
                 let focusBefore = item.focus.map(before.text.contains) ?? strictBefore
@@ -232,6 +257,9 @@ enum LearningEvaluation {
         emit("印: ○ 合ったまま  ◎ 誤りから合った  ✕ 合っていたのに誤った  × 誤ったまま(見る語で比べる)")
         if fixedGroups > 0 {
             emit("再現(直した teach の見る語が 2 回目に合った): \(reproduced) / \(fixedGroups) (\(percent(reproduced, fixedGroups)))")
+        }
+        if ordinaryWrong > 0 {
+            emit("Zenzai を使わない変換が誤っていて，確定したあとに合った文(見る語): \(ordinaryLearned) / \(ordinaryWrong) (\(percent(ordinaryLearned, ordinaryWrong)))")
         }
         for (title, table) in [("見る語", focused), ("文全体", strict)] {
             for key in table.keys.sorted() {
@@ -276,9 +304,9 @@ enum LearningEvaluation {
     }
 
     /// アプリと同じ候補(SupplementedConverter．既定の設定)で読み全体を変換した第 1 候補．文ごとに新しいセッションで求める
-    private static func convert(_ reading: String, engine: AzooKeyConverterEngine, fusion: Bool) -> Conversion {
+    private static func convert(_ reading: String, engine: AzooKeyConverterEngine, fusion: Bool, corrections: FileCorrectionLedgerStore, settings: StaticSettings) -> Conversion {
         let base = engine.makeEvaluationSession()
-        let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }))
+        let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }), corrections: corrections)
         defer { session.endComposition() }
         if fusion { base.prepareFusion(for: reading) }
         guard let first = session.candidates(for: reading).first(where: { $0.readingCount == reading.count }) else {
@@ -295,12 +323,19 @@ enum LearningEvaluation {
         })
     }
 
+    /// Zenzai を使わずに読み全体を変換した第 1 候補(変換エンジンの学習は使う)
+    private static func ordinaryConversion(_ reading: String, engine: AzooKeyConverterEngine) -> String {
+        let session = engine.makeSession()
+        defer { session.endComposition() }
+        return session.segmentCandidates(for: reading).first { $0.readingCount == reading.count }?.text ?? ""
+    }
+
     /// teach の文を打ち，Space で変換し，正解になるまで直して Enter で確定する
     private static func teach(_ item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine, lexicon: WordListLexicon,
-                              emoji: any EmojiLooking) -> Teaching {
+                              emoji: any EmojiLooking, corrections: FileCorrectionLedgerStore, usesContext: Bool, learnsReselected: Bool) -> Teaching {
         guard let keys = OperationEvaluation.typingKeys(for: item.reading) else { return .skipped }
         let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: DefaultSettings.settings.candidatePresentation,
-                                                leftContext: nil, reranking: true, emoji: emoji, adjust: { _ in })
+                                                leftContext: nil, reranking: true, emoji: emoji, corrections: corrections, learnsReselected: learnsReselected, adjust: { $0.contextLearning = usesContext })
         for key in keys { driver.press(key) }
         guard driver.text == item.reading else { return .skipped }
         driver.press(KeyEvent(.space))

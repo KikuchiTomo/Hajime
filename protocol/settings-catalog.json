@@ -36,6 +36,7 @@
     "candidateReranking",
     "commands",
     "commonEnglishWordPosition",
+    "contextLearning",
     "contextualSegmentCandidates",
     "conversionMacros",
     "correction",
@@ -127,7 +128,10 @@
     "questionExclamationCommits",
     "recordsUsage",
     "remembersRejectedCorrections",
+    "rereading",
+    "rereadingDelay",
     "restrainsLiveConversionInCode",
+    "returnsToDirectInGames",
     "reviewCorrectionTimeout",
     "romajiTable",
     "romajiTableRows",
@@ -153,6 +157,8 @@
     "termFields",
     "terminalCommands",
     "theme",
+    "thumbShiftKeys",
+    "thumbShiftWindow",
     "typoCorrection",
     "userDictionary",
     "wordLanguage",
@@ -349,6 +355,7 @@
       "converting"
     ],
     "nextUncertainSegment" : [
+      "composing",
       "converting"
     ],
     "openMenu" : [
@@ -380,6 +387,7 @@
       "converting"
     ],
     "previousUncertainSegment" : [
+      "composing",
       "converting"
     ],
     "reconvert" : [
@@ -393,6 +401,9 @@
     ],
     "resumeEditing" : [
       "converting"
+    ],
+    "revertSuggestion" : [
+      "composing"
     ],
     "romajiStyle" : [
       "idle",
@@ -423,6 +434,12 @@
       "converting"
     ],
     "symbolPalette" : [
+      "idle",
+      "composing",
+      "converting",
+      "direct"
+    ],
+    "thumbShiftStyle" : [
       "idle",
       "composing",
       "converting",
@@ -613,6 +630,10 @@
       0.1,
       2
     ],
+    "rereadingDelay" : [
+      0.5,
+      5
+    ],
     "reviewCorrectionTimeout" : [
       5,
       60
@@ -620,9 +641,14 @@
     "suggestionSkipCount" : [
       0,
       4
+    ],
+    "thumbShiftWindow" : [
+      50,
+      200
     ]
   },
   "secondsStep" : 0.1,
+  "thumbShiftWindowStep" : 10,
   "timing" : {
     "fileTimeout" : 60,
     "linkedDictionaryCheckInterval" : 60,

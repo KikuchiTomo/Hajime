@@ -188,7 +188,7 @@ final class CompositionRoot {
         let engineSession = engine.makeSession()
         return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
                                                              terms: terms, emoji: emojiLookup, lexicon: lexicon, englishTerms: englishTerms,
-                                                             linkedDictionaries: linkedDictionaries),
+                                                             linkedDictionaries: linkedDictionaries, corrections: corrections),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations, branchStations: true, groupsBranchSegments: true,
                             rejections: correctionRejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary, palette: paletteServices,
                             calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
@@ -219,6 +219,7 @@ final class CompositionRoot {
         controller.setCheckForUpdates(Self.checkForUpdates)
         controller.setLinkedDictionaries(linkedDictionaries, bookmarks: linkedDictionaryBookmarks)
         controller.setClearPaletteHistory { [weak self] in self?.paletteUsage?.update { $0.clearHistory() } }
+        controller.setLearned(LearnedContents(phrases: engine, corrections: corrections))
         controller.setAutomaticJinenModel { [engine] in engine.automaticJinenModel.map { UIStrings.Settings.label(for: $0, automaticResult: nil) } }
         return controller
     }()

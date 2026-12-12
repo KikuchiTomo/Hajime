@@ -36,6 +36,9 @@ import HajimeDomain
 ///   点数は取り込んだ辞書の語より低く(DefaultSettings.termWordCost)，読みが通常の辞書の語と重なる語はさらに低くする(termOverlappingWordCost)．
 ///   同じ語が取り込んだ辞書にもあれば取り込んだ辞書の方を使う
 ///
+/// - 直した変換の記録(文脈学習．R-33．CorrectionIndex): 読み全体の第 1 候補に，前に直した語があれば選んだ表記に替えて先頭に置く．
+///   元の第 1 候補は 2 番目に残す．変換エンジンの変換(AI の補正を含む)のあとに当てるので，どちらが誤っていても利用者の直しが勝つ
+///
 /// 記号・日付・数字の書き方は上から DefaultSettings.symbolCandidateOffset 番目に差し込む．
 /// 第 1 候補(ライブ変換で見える文字)は変えず，よく使う語より前に並ばないようにする
 @MainActor
@@ -63,6 +66,10 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private var dictionaryIndex: (source: [UserDictionaryEntry], linked: [UserDictionaryEntry], words: [String: [(word: String, comment: String)]]) = ([], [], [:])
     /// リンクした辞書の単語を返すもの．無ければリンクした辞書は使わない
     private let linkedDictionaries: (any LinkedDictionaryReading)?
+    /// 直した変換の記録(文脈学習．R-33)．無ければ使わない
+    private let corrections: (any CorrectionLedgerStoring)?
+    /// 記録を文に当てる表．記録が変わったときだけ作り直す
+    private var correctionIndex: (ledger: CorrectionLedger, index: CorrectionIndex)?
     /// 取り込んだ辞書を引くもの．無ければ取り込んだ辞書は使わない
     private let lookup: (any DictionaryLookup)?
     /// 専門用語の辞書を引くもの．無ければ専門用語の辞書は使わない
@@ -104,8 +111,9 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public init(_ base: any KanaKanjiConverting, settings: any SettingsReading, calendar: any CalendarReading,
                 postalCodes: (any PostalCodeLooking)? = nil, dictionaries: (any DictionaryLookup)? = nil, terms: (any TermDictionaryLookup)? = nil,
                 emoji: (any EmojiLooking)? = nil, lexicon: (any EnglishLexicon)? = nil, englishTerms: EnglishTerms? = nil,
-                linkedDictionaries: (any LinkedDictionaryReading)? = nil) {
+                linkedDictionaries: (any LinkedDictionaryReading)? = nil, corrections: (any CorrectionLedgerStoring)? = nil) {
         self.base = base
+        self.corrections = corrections
         self.linkedDictionaries = linkedDictionaries
         self.terms = terms
         self.lexicon = lexicon
@@ -119,7 +127,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     public func candidates(for reading: String) -> [Candidate] {
         prepareAuxiliaryWords(for: reading)
-        return supplement(base.candidates(for: reading), reading: reading)
+        return applyingCorrections(supplement(base.candidates(for: reading), reading: reading), reading: reading)
     }
 
     public func clauseCandidates(for reading: String) -> [Candidate] {
@@ -136,7 +144,18 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     public func listCandidates(for reading: String) -> [Candidate] {
         prepareAuxiliaryWords(for: reading)
-        return supplement(base.candidates(for: reading), reading: reading, forList: true)
+        return applyingCorrections(supplement(base.candidates(for: reading), reading: reading, forList: true), reading: reading)
+    }
+
+    /// 第 1 候補に直した変換の記録を当てたものを先頭に置く．ユーザー辞書の語など，エンジンの変換でない第 1 候補には当てない
+    private func applyingCorrections(_ candidates: [Candidate], reading: String) -> [Candidate] {
+        guard let corrections, settings.current.contextLearning, !learningSuspended, let first = candidates.first,
+              first.isFromEngine || first.origin == .combined else { return candidates }
+        let ledger = corrections.ledger
+        guard !ledger.isEmpty else { return candidates }
+        if correctionIndex?.ledger != ledger { correctionIndex = (ledger, CorrectionIndex(ledger)) }
+        guard let corrected = correctionIndex?.index.corrected(first, reading: reading, hasLeftContext: hasLeftContext) else { return candidates }
+        return [corrected] + candidates.filter { $0.text != corrected.text || $0.readingCount != corrected.readingCount }
     }
 
     public func setApplication(_ identifier: String?) {
@@ -247,6 +266,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func predictions(for reading: String) -> [Candidate] { base.predictions(for: reading).filter { !EmojiPlacement.containsEmoji($0.text) } }
     public func dictionaryCandidates(for reading: String) -> [Candidate] { base.dictionaryCandidates(for: reading) }
     public func segmentationWords(for reading: String) -> [Candidate.Word] { base.segmentationWords(for: reading) }
+    public func prepareSegmentationWords(for reading: String) -> Bool { base.prepareSegmentationWords(for: reading) }
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { base.typoCorrections(forKeys: keys) }
     public func setLeftContext(_ text: String?) {
         hasLeftContext = text.map { !$0.allSatisfy(\.isWhitespace) } ?? false
@@ -489,7 +509,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// どちらも，先頭のユーザー辞書と取り込んだ辞書の語より後ろに置く．打ったままの候補(あぴ・アピ・github)は消さない
     private func addEnglishTerms(from dictionary: EnglishTermDictionary, to result: inout [Candidate], reading: String, settings current: Settings) {
         let head = result.prefix { $0.origin == .userDictionary }.count
-        let terms = dictionary.terms(forReading: reading, includesRomajiReadings: current.inputStyle != .kana)
+        let terms = dictionary.terms(forReading: reading, includesRomajiReadings: !current.inputStyle.typesKana)
         if let keys = terms.first?.lowercased() {
             let words = current.wordLanguage
             let japaneseFirst = words.japaneseWords.contains(keys)

@@ -3,6 +3,23 @@
 //! 画面に出す文言．macOS の設定の画面(apps/macos/Hajime/UI/UIStrings.swift)と同じ文言を，同じまとまりの名前で置く．
 //! Windows で言い方が違うもの(キーの名前，Mac と PC など)だけを変える
 
+/// UIStrings.Learned(学習した内容のページ)
+pub mod learned {
+    pub const PAGE: &str = "学習した内容";
+    pub const READING: &str = "読み";
+    pub const TEXT: &str = "語句";
+    pub const EMPTY: &str = "学習した内容はありません";
+    pub const NOTE: &str = "変換で確定した語句と、選び直した変換の記録です。最近使ったものから順に表示します。削除すると、同じ表記の語句の学習がすべて消えます。";
+
+    pub fn correction(rejected: &str, text: &str) -> String {
+        format!("{rejected} → {text}")
+    }
+
+    pub fn count(count: u32) -> String {
+        format!("{count} 回")
+    }
+}
+
 /// UIStrings.Settings
 pub mod settings {
     pub const WINDOW_TITLE: &str = "Hajime IME の設定";
@@ -80,6 +97,8 @@ pub mod settings {
     pub const NUMBER_FORM_KANJI: &str = "漢数字";
     pub const NUMBER_FORM_ROMAN: &str = "ローマ数字";
     pub const LEARNING: &str = "学習";
+    pub const CONTEXT_LEARNING: &str = "文脈学習";
+    pub const CONTEXT_LEARNING_NOTE: &str = "直した変換を，前後の語が同じときに先に表示します";
     pub const ZENZAI_MODEL: &str = "Zenzai モデル";
     /// 併用を選んだときに出す，入力中と変換で使うモデル
     pub const ZENZAI_COMBINED_NOTE: &str = "入力中: 速さを優先 / 変換: 精度を優先";
@@ -171,6 +190,8 @@ pub mod menu {
 pub mod choice {
     pub const INPUT_STYLE: &str = "入力方式";
     pub const KEYBOARD_LAYOUT: &str = "キー配列";
+    pub const THUMB_SHIFT_KEYS: &str = "親指キー";
+    pub const THUMB_SHIFT_WINDOW: &str = "同時打鍵の判定時間";
     pub const ENGLISH_INPUT_LIVE_CONVERSION: &str = "英字入力のライブ変換";
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
     pub const ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE: (&str, &str) = ("kyouha", "今日は");
@@ -679,6 +700,7 @@ pub mod more {
     pub const TERMINAL_COMMANDS: &str = "ターミナルでコマンドを英字で入力";
     pub const RESTRAINS_LIVE_CONVERSION_IN_CODE: &str = "エディタとターミナルでライブ変換を控える";
     pub const AUTO_DIRECT_MODE_IN_GAMES: &str = "ゲームでは自動で英数入力に切り替え";
+    pub const RETURNS_TO_DIRECT_IN_GAMES: &str = "ゲームでは Enter と Esc で英数入力に戻す";
     pub const BEHAVIOR: &str = "動作";
     pub const APPS: &str = "アプリ";
     pub const BRANCH_CANDIDATES: &str = "ツリー表示の候補数";
@@ -703,6 +725,9 @@ pub mod more {
     pub const REVIEW_CORRECTION_TIMEOUT: &str = "見直しの時間の上限";
     pub const LATE_CORRECTION_TIMEOUT: &str = "変換後の修正の時間の上限";
     pub const REMEMBERS_REJECTED_CORRECTIONS: &str = "自動修正のキャンセルを学習";
+    pub const REREADING_SECTION: &str = "変換の見直し";
+    pub const REREADING: &str = "迷いやすい変換に別の候補を表示(試験的)";
+    pub const REREADING_DELAY: &str = "別の候補を表示するまでの待ち時間";
     pub const THEME: &str = "テーマ";
     pub const CUSTOM_THEMES: &str = "カスタムテーマ";
     pub const DUPLICATE: &str = "現在のテーマを複製";
@@ -789,6 +814,11 @@ pub mod more {
         } else {
             format!("{value} 文字以下")
         }
+    }
+
+    /// 親指シフト入力の同時打鍵の判定時間の表示(macOS の UIStrings.Choice.milliseconds)
+    pub fn milliseconds(value: f64) -> String {
+        format!("{value} ミリ秒")
     }
 
     /// 入力中の候補を表示しない件数の表示．0 はオフ(macOS の UIStrings.More.skipCount)
@@ -900,6 +930,7 @@ pub mod keys {
         ("kanaStyle", "かな入力"),
         ("englishStyle", "英字入力"),
         ("englishAutoStyle", "英字入力(自動)"),
+        ("thumbShiftStyle", "親指シフト入力"),
         ("insertSpace", "空白を入力"),
         ("insertAlternateSpace", "逆の幅の空白を入力"),
         ("insertHalfwidthSpace", "半角空白を入力"),
@@ -909,6 +940,7 @@ pub mod keys {
         ("deleteBackward", "左の文字を削除"),
         ("insertBoundary", "現在位置で区切る"),
         ("acceptSuggestion", "「もしかして」に修正・予測を確定"),
+        ("revertSuggestion", "別の候補への入れ替えを戻す"),
         ("toHiragana", "全文をひらがなに変換"),
         ("toKatakana", "全文を全角カタカナに変換"),
         ("toHalfwidthKatakana", "全文を半角カタカナに変換"),
@@ -986,15 +1018,28 @@ pub mod keys {
             "学習を使わずに変換し、学習もしません",
         ),
         ("insertBoundary", "現在の位置で文節を区切ります"),
-        ("acceptSuggestion", "「もしかして」の読みに修正します"),
+        (
+            "acceptSuggestion",
+            "「もしかして」の読みに修正します。別の候補の表示中は入れ替えます",
+        ),
+        (
+            "revertSuggestion",
+            "「変換の見直し」の別の候補に入れ替えた文節を、元に戻します",
+        ),
         ("switchKanaType", "ひらがな → 全角カタカナ → 半角カタカナ"),
         ("nextCandidate", "入力中は変換を開始します"),
         (
             "previousCandidate",
             "入力中は変換を開始し、文字種を選択します",
         ),
-        ("nextUncertainSegment", "誤変換の多い文節に移動します"),
-        ("previousUncertainSegment", "誤変換の多い文節に移動します"),
+        (
+            "nextUncertainSegment",
+            "誤変換の多い文節に移動します。入力中は、別の候補がある文節に移動します",
+        ),
+        (
+            "previousUncertainSegment",
+            "誤変換の多い文節に移動します。入力中は、別の候補がある文節に移動します",
+        ),
         ("jumpToSegment1", "ツリー表示のその位置の文節に移動します"),
         ("jumpToSegment2", "ツリー表示のその位置の文節に移動します"),
         ("jumpToSegment3", "ツリー表示のその位置の文節に移動します"),
@@ -1362,6 +1407,8 @@ pub mod sync {
         ("liveConversionSkipLength", "ライブ変換しない文字数"),
         ("englishSkipLength", "英単語に変換しない文字数"),
         ("correctionDelay", "見直しまでの待ち時間"),
+        ("rereading", "迷いやすい変換に別の候補を表示(試験的)"),
+        ("rereadingDelay", "別の候補を表示するまでの待ち時間"),
         ("reviewCorrectionTimeout", "見直しの時間の上限"),
         ("lateCorrectionTimeout", "変換後の修正の時間の上限"),
         ("remembersRejectedCorrections", "自動修正のキャンセルを学習"),
@@ -1406,6 +1453,7 @@ pub mod sync {
         ("numberFormKanji", "漢数字"),
         ("numberFormRoman", "ローマ数字"),
         ("learning", "学習"),
+        ("contextLearning", "文脈学習"),
         ("zenzaiModel", "Zenzai モデル"),
         ("candidateReranking", "Zenzai で候補を並べ替え"),
         ("jinenModel", "Jinen モデル"),
@@ -1426,11 +1474,17 @@ pub mod sync {
             "autoDirectModeInGames",
             "ゲームでは自動で英数入力に切り替え",
         ),
+        (
+            "returnsToDirectInGames",
+            "ゲームでは Enter と Esc で英数入力に戻す",
+        ),
         ("association", "連想変換"),
         ("associationLimit", "連想の候補数"),
         ("showsAssociationHint", "連想の案内を表示"),
         ("recordsUsage", "入力の統計を記録"),
         ("keyboardLayout", "キー配列"),
+        ("thumbShiftKeys", "親指キー"),
+        ("thumbShiftWindow", "同時打鍵の判定時間"),
         ("keymap", "キー設定"),
         ("symbolRules", "記号"),
         ("userDictionary", "ユーザー辞書"),
@@ -1669,6 +1723,19 @@ pub mod wizard {
     pub const DATE_DETAIL: &str = "「きょう」「いま」「なう」を日付と時刻に変換します。";
 }
 
+/// 入力先の情報(Windows だけ．macOS には無い)
+pub mod windows_targets {
+    pub const LABEL: &str = "入力先の情報";
+    pub const SHOW: &str = "表示";
+    pub const COPY_HINT: &str = "最近使用したアプリの、入力欄の種類です。ゲームなどの不具合を報告するときに、Ctrl+C でコピーして添付してください。入力した文字は含まれません。";
+    pub const EMPTY: &str = "まだ記録がありません。入力できないアプリやゲームに一度切り替えてから、もう一度開いてください。";
+    pub const UNKNOWN: &str = "不明";
+    pub const HAS_CONTEXT: &str = "入力欄あり";
+    pub const NO_CONTEXT: &str = "入力欄なし";
+    pub const KEYBOARD_DISABLED: &str = "キーボード無効";
+    pub const EMPTY_CONTEXT: &str = "空の入力欄";
+}
+
 /// 初期設定の，macOS では関数(UIStrings.Onboarding の detail(for:) など)が返す文言と，Windows だけの文言
 /// (Mac の英数キー・かなキーの代わりの無変換キー・変換キーと半角/全角キー，アプリの名前，読み込み・保存の案内)
 pub mod windows_wizard {
@@ -1781,7 +1848,7 @@ pub mod limited {
     /// UIStrings.Settings.invalidRomajiRow(「次の入力」のある行とカスタムのテーブルの行)
     pub fn invalid_romaji_row(limits: &Limits) -> String {
         format!(
-            "入力と次の入力は英小文字・数字・記号で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
+            "入力と次の入力は空白と英大文字を除く文字で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
             limits.romaji_input_length, limits.romaji_next_length, limits.romaji_output_length
         )
     }

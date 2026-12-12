@@ -139,6 +139,14 @@
         {
           "name": "isKeypad",
           "type": "bool"
+        },
+        {
+          "name": "pressedAt",
+          "type": "u32?"
+        },
+        {
+          "name": "isRepeat",
+          "type": "bool?"
         }
       ]
     },
@@ -213,6 +221,20 @@
       ]
     },
     {
+      "name": "TargetEntry",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "applicationId",
+          "type": "string?"
+        },
+        {
+          "name": "target",
+          "type": "TargetInfo"
+        }
+      ]
+    },
+    {
       "name": "FieldContext",
       "kind": "struct",
       "fields": [
@@ -281,6 +303,14 @@
         {
           "name": "keyboardLayout",
           "type": "string?"
+        },
+        {
+          "name": "directAfterKeys",
+          "type": "[KeyChord]?"
+        },
+        {
+          "name": "wantsKeyReleases",
+          "type": "bool?"
         }
       ]
     },
@@ -966,6 +996,28 @@
       ]
     },
     {
+      "name": "LearnedEntry",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "reading",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "rejected",
+          "type": "string?"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
       "name": "DictionaryAddResult",
       "kind": "enum",
       "cases": [
@@ -1060,6 +1112,23 @@
             {
               "name": "session",
               "type": "u32"
+            }
+          ]
+        },
+        {
+          "name": "keyReleased",
+          "fields": [
+            {
+              "name": "session",
+              "type": "u32"
+            },
+            {
+              "name": "input",
+              "type": "KeyInput"
+            },
+            {
+              "name": "context",
+              "type": "FieldContext"
             }
           ]
         },
@@ -1210,6 +1279,9 @@
         },
         {
           "name": "syncNow"
+        },
+        {
+          "name": "readTargets"
         },
         {
           "name": "readLinkedDictionaries"
@@ -1554,6 +1626,28 @@
           ]
         },
         {
+          "name": "readLearned",
+          "fields": [
+            {
+              "name": "offset",
+              "type": "u32"
+            },
+            {
+              "name": "limit",
+              "type": "u32"
+            }
+          ]
+        },
+        {
+          "name": "removeLearned",
+          "fields": [
+            {
+              "name": "entries",
+              "type": "[LearnedEntry]"
+            }
+          ]
+        },
+        {
           "name": "readUserDictionary",
           "fields": [
             {
@@ -1709,6 +1803,15 @@
           ]
         },
         {
+          "name": "targets",
+          "fields": [
+            {
+              "name": "targets",
+              "type": "[TargetEntry]"
+            }
+          ]
+        },
+        {
           "name": "linkedDictionaries",
           "fields": [
             {
@@ -1852,6 +1955,19 @@
             {
               "name": "results",
               "type": "[string]"
+            }
+          ]
+        },
+        {
+          "name": "learned",
+          "fields": [
+            {
+              "name": "entries",
+              "type": "[LearnedEntry]"
+            },
+            {
+              "name": "total",
+              "type": "u32"
             }
           ]
         },

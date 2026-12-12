@@ -24,6 +24,8 @@ struct SettingsView: View {
                 .navigationTitle((page ?? .input).title)
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        // 一度開いたページは隠すだけで作ったまま残る(SettingsPageStack)ので，ページの onAppear では読み直せない
+        .onChange(of: page, initial: true) { _, page in model.showsLearned = page == .learned }
         // ページの中のボタンからほかのページへ移れるようにする(パレットの「キー設定を開く」)
         .environment(navigation)
         .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
@@ -50,6 +52,7 @@ struct SettingsView: View {
         case .romaji: RomajiPage(model: model)
         case .apps: ExclusionsPage(model: model)
         case .appearance: AppearancePage(model: model)
+        case .learned: LearnedPage(model: model)
         case .usage: UsageTab(model: model)
         case .sync: SyncPage(sync: sync)
         case .backup: BackupPage(model: model)
@@ -132,6 +135,11 @@ private struct InputTab: View {
                 ExampleToggle(model: model, title: UIStrings.Choice.englishInputLiveConversion, keyPath: \.englishInputLiveConversion,
                               example: UIStrings.Choice.englishInputLiveConversionExample, titleWidth: titleWidth)
                     .disabled(model, unless: \.inputStyle, is: .english)
+                ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftKeys, keyPath: \.thumbShiftKeys, label: UIStrings.Choice.label(for:))
+                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
+                ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
+                                  step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
+                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
                 ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout, label: UIStrings.Choice.label(for:))
             }
             Section(UIStrings.Settings.characters) {
@@ -275,6 +283,14 @@ private struct ConversionTab: View {
                 }
             }
             BuiltLater(stage: 4) {
+                Section(UIStrings.More.rereadingSection) {
+                    ResettableToggle(model: model, title: UIStrings.More.rereading, keyPath: \.rereading)
+                        .disabled(model, unless: \.liveConversion)
+                    ResettableRow(model: model, keyPath: \.rereadingDelay) {
+                        SecondsSlider(title: UIStrings.More.rereadingDelay, value: model.binding(\.rereadingDelay), range: DefaultSettings.rereadingDelayRange)
+                    }
+                    .disabled(model, unless: \.rereading)
+                }
                 Section(UIStrings.Features.notation) {
                     ResettablePicker(model: model, title: UIStrings.Features.okurigana, keyPath: \.okuriganaStyle, label: UIStrings.Features.label(for:))
                     ResettableToggle(model: model, title: UIStrings.Features.prefersKatakana, keyPath: \.prefersKatakana)
@@ -335,6 +351,8 @@ private struct ConversionTab: View {
                 }
                 Section(UIStrings.Settings.learning) {
                     ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
+                    ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
+                    Text(UIStrings.Settings.contextLearningNote).font(.caption).foregroundStyle(.secondary)
                     Button(UIStrings.Settings.resetLearning, role: .destructive) { model.resetLearning() }
                 }
             }

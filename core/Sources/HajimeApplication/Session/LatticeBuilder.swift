@@ -19,6 +19,8 @@ struct LatticeBuilder {
     /// 絵文字の候補の置き場所．文節の候補を作ったり並べ替えたりしたあとに置き直す(並べ替えで見えない位置に押し下げられないように)．
     /// nil なら置き直さない(絵文字に変換しない設定)
     var emojiPlacement: EmojiPlacement?
+    /// 文節の読みの全体が一致する辞書の語を，文節の候補の上のほうに集める規則．nil なら集めない
+    var exactWords: ExactWordPlacement?
     /// 読み全体の中の範囲を，打ったキーをローマ字として読み直したかな．英単語にした語(「demo」「met」+「やく」)にかかる範囲だけ返す
     /// (Composition.romajiReading(ofReading:))．その文節に日本語の候補を足し，区切りを変えても日本語に戻せるようにする．nil なら足さない
     var romajiReading: ((Range<Int>) -> String?)?
@@ -107,6 +109,8 @@ struct LatticeBuilder {
         // 英単語にした語をローマ字として読んだ候補と，打ち間違いを直した読みの候補(どちらも 2 番目から並べたもの)は，
         // 文脈の候補で押し下げない(日本語に戻す候補・直した候補を見える所に残す)
         fixed = max(fixed, 1 + segment.candidates.dropFirst().prefix { $0.origin == .romajiReading || $0.origin == .correction }.count)
+        // 読み直しで入れた別の表記も，2 番目から動かさない
+        fixed = max(fixed, 1 + segment.pinnedAlternatives)
         let ranked = contextRanker?.ranked(segment.candidates, start: segment.readingStart, length: segment.readingLength, reading: reading, fixed: fixed)
             ?? segment.candidates
         // 上の枝(字種)と同じ表記は除いてから採点する(あとから採点するときと同じ問いにし，打鍵の合間に求めた点数を使えるようにする)
@@ -114,6 +118,7 @@ struct LatticeBuilder {
         result.isContextRanked = true
         result.awaitsScoring = scorer != nil
         result = reranked(result, reading: reading, context: context, computes: scoring == .now)
+        result.candidates = placingExactWords(result.candidates, segment: segment, reading: reading)
         result.candidates = placingEmoji(result.candidates, segment: result, reading: reading)
         result.choice = Self.choice(of: segment, in: result.candidates)
         return result
@@ -123,6 +128,7 @@ struct LatticeBuilder {
     func scored(_ segment: SegmentLattice.Segment, reading: String, context: SegmentContext) -> SegmentLattice.Segment {
         guard segment.awaitsScoring else { return segment }
         var result = reranked(segment, reading: reading, context: context, computes: true)
+        result.candidates = placingExactWords(result.candidates, segment: segment, reading: reading)
         result.candidates = placingEmoji(result.candidates, segment: result, reading: reading)
         result.choice = Self.choice(of: segment, in: result.candidates)
         return result
@@ -156,10 +162,12 @@ struct LatticeBuilder {
         }
         let table = Dictionary(zip(texts, values), uniquingKeysWith: { first, _ in first })
         let score: (String) -> Double? = { table[$0] ?? nil }
-        if case .candidate(let selected) = segment.choice, selected > 0, segment.candidates.indices.contains(selected) {
-            // 利用者が候補を動かしたあとなら，選んでいる候補とそれより前は動かさず，後ろだけを並べ替える
-            let tail = CandidateReranking.reranked(Array(segment.candidates[selected...]), adding: [], readingCount: segment.readingLength, score: score)
-            result.candidates = Array(segment.candidates[..<selected]) + tail
+        // 利用者が候補を動かしたあとなら，選んでいる候補とそれより前は動かさず，後ろだけを並べ替える．読み直しで入れた別の表記も動かさない
+        var last = segment.pinnedAlternatives
+        if case .candidate(let selected) = segment.choice { last = max(last, selected) }
+        if last > 0, segment.candidates.indices.contains(last) {
+            let tail = CandidateReranking.reranked(Array(segment.candidates[last...]), adding: [], readingCount: segment.readingLength, score: score)
+            result.candidates = Array(segment.candidates[..<last]) + tail
         } else {
             result.candidates = CandidateReranking.reranked(segment.candidates, adding: [], readingCount: segment.readingLength, score: score)
         }
@@ -173,6 +181,13 @@ struct LatticeBuilder {
         guard let emojiPlacement else { return candidates }
         let slice = String(reading.dropFirst(segment.readingStart).prefix(segment.readingLength))
         return emojiPlacement.placed(converter.keepingRelevantEmoji(candidates, reading: slice))
+    }
+
+    /// 読みの全体が一致する辞書の語を前に集める．利用者が候補を動かしたあとは，見えている並びを変えないよう何もしない
+    private func placingExactWords(_ candidates: [Candidate], segment: SegmentLattice.Segment, reading: String) -> [Candidate] {
+        if case .candidate(let selected) = segment.choice, selected > 0 { return candidates }
+        let slice = String(reading.dropFirst(segment.readingStart).prefix(segment.readingLength))
+        return exactWords?.placed(candidates, reading: slice, isWholeInput: slice.count == reading.count) ?? candidates
     }
 
     /// 選んでいた候補を，並べ替えたあとの並びでも選ぶ
@@ -470,6 +485,29 @@ struct LatticeBuilder {
                            count: DefaultSettings.romajiReadingCandidateCount, includesKana: false, onlyJapanese: true)
     }
 
+    /// 読み直しで変換が分かれた文節(読みの start から length 文字)の 2 番目から別の表記を入れ，迷う文節にする．chosen があればそれを選ぶ．
+    /// 同じ位置と長さの文節が無ければ(区切りが変わったとき)何もしない
+    func addingAlternatives(_ lattice: SegmentLattice, start: Int, length: Int, texts: [String], chosen: String?, reading: String) -> SegmentLattice {
+        guard let index = lattice.segments.firstIndex(where: { $0.readingStart == start && $0.readingLength == length }) else { return lattice }
+        var segment = filled(lattice.segments[index], reading: reading)
+        guard let first = segment.candidates.first else { return lattice }
+        // エンジンの候補に同じ表記があれば，それを動かす(確定したときに学習に渡せるように)
+        let added = texts.filter { $0 != first.text }.map { text in
+            segment.candidates.first { $0.text == text } ?? Candidate(text: text, readingCount: length, origin: .sentencePart)
+        }
+        segment.candidates = [first] + added + segment.candidates.dropFirst().filter { candidate in !added.contains { $0.text == candidate.text } }
+        segment.pinnedAlternatives = max(segment.pinnedAlternatives, added.count)
+        segment.isConfident = false
+        segment.confidenceGap = min(segment.confidenceGap, 0)
+        if let chosen, let position = segment.candidates.firstIndex(where: { $0.text == chosen }) {
+            segment.choice = .candidate(position)
+            segment.isDecided = true
+        }
+        var result = lattice
+        result.segments[index] = segment
+        return result
+    }
+
     /// かなが日本語として読めるか(変換のもっともらしさ)．英語か日本語かを見分けるときと同じ下限を使う(WordLanguageJudge)
     func readsAsJapanese(_ kana: String) -> Bool {
         !kana.isEmpty && converter.plausibility(of: kana) / Double(kana.count) >= DefaultSettings.minimumJapanesePlausibilityPerCharacter
@@ -738,6 +776,7 @@ struct LatticeBuilder {
         let best = engineCandidates.first, second = engineCandidates.dropFirst().first
         let confident = SegmentLattice.isConfident(best: best, second: second)
         let gap = best.flatMap { best in second.map { best.score - $0.score } } ?? .infinity
+        candidates = exactWords?.placed(candidates, reading: slice, isWholeInput: isWhole) ?? candidates
         // 文節の先頭の語を選び直した候補を前に並べたので，第 1 候補(文の中の文節の字)と合わない絵文字を除き(家に帰る → 🐸 を出さない)，
         // 絵文字を置き場所に置き直す
         if let emojiPlacement { candidates = emojiPlacement.placed(converter.keepingRelevantEmoji(candidates, reading: slice)) }

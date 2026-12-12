@@ -169,7 +169,11 @@ final class TypingLatencyProbe {
                 self.record(self.measure("止まったとき") { self.session.settle(context: context) }, source: "止")
                 await self.warmLattice()
             }
-            guard let self, self.session.awaitsReview else { return }
+            guard let self else { return }
+            guard self.session.awaitsReview else {
+                await self.reread(since: start, context: context)
+                return
+            }
             try? await Task.sleep(until: start + .seconds(correctionDelay), clock: .continuous)
             guard !Task.isCancelled else { return }
             if let request = self.session.correctionRequest, let service = self.service {
@@ -187,6 +191,24 @@ final class TypingLatencyProbe {
             }
             self.record(self.measure("見直し") { self.session.review(context: context) }, source: "見")
             await self.warmLattice()
+            await self.reread(since: start, context: context)
+        }
+    }
+
+    /// 読み直し(HajimeInputController.rereadAfterPause と同じ順)
+    private func reread(since start: ContinuousClock.Instant, context: InputContext) async {
+        guard !Task.isCancelled, session.awaitsRereading else { return }
+        try? await Task.sleep(until: start + .seconds(settings.rereadingDelay), clock: .continuous)
+        while !Task.isCancelled, session.awaitsRereading {
+            guard ContinuousClock.now - start <= .seconds(settings.rereadingDelay + DefaultSettings.rereadingPatience) else {
+                session.skipRereading()
+                return
+            }
+            switch measure("読み直し", { session.advanceRereading(context: context) }) {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished(let actions): record(actions, source: "読")
+            }
         }
     }
 
@@ -247,13 +269,14 @@ final class TypingLatencyProbe {
     /// 行の中の空白は Space(変換)，「⎋」は Esc，「⌫」は Backspace，行の終わりで Enter を押す
     static func run(file: String, intervals: [Double], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
-                    tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true) throws {
+                    tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }.map(String.init)
         var settings = DefaultSettings.settings
         if !usesFusion { settings.jinenModel = .off }
         if let settleDelay { settings.liveConversionDelay = settleDelay }
         if let correctionDelay { settings.correctionDelay = correctionDelay }
+        settings.rereading = rereads
         let store = StaticSettings(settings)
         print("負荷: \(loadAverage())")
         for interval in intervals {
@@ -279,6 +302,7 @@ final class TypingLatencyProbe {
                     case " ": .space
                     case "⎋": .escape
                     case "⌫": .delete
+                    case "⇥": .tab
                     default: .character(character)
                     }
                 } + [KeyEvent.Key.enter]

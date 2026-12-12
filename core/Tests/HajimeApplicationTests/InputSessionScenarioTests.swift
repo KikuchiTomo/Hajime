@@ -43,6 +43,7 @@ final class Harness {
     private(set) var registrations: [(word: String?, reading: String?)] = []
     private(set) var openedMenus = 0
 
+    /// learnsContext なら，直した変換の記録を変換に使う(SupplementedConverter に記録を渡す)．
     /// wrap は変換器を包むもの(SupplementedConverter を通して確かめるとき)．wrapLexicon は英単語の辞書を包むもの(EnglishTermLexicon)
     init(converter: FakeConverter = FakeConverter(), lexicon: FakeLexicon = FakeLexicon(), settings: Settings = DefaultSettings.settings,
          associations: (any AssociationLookup)? = nil, keyNames: KeyNameStyle = .mac, branchStations: Bool = false,
@@ -51,14 +52,15 @@ final class Harness {
          wrap: ((FakeConverter, FakeSettings) -> any KanaKanjiConverting)? = nil,
          wrapLexicon: ((FakeLexicon, FakeSettings) -> any EnglishLexicon)? = nil, usageDictionary: UsageDictionary? = nil,
          palette: ((FakeSettings) -> PaletteServices)? = nil, calendar: (any CalendarReading)? = nil,
-         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, usage: (any UsageRecording)? = nil) {
+         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, usage: (any UsageRecording)? = nil, learnsContext: Bool = false) {
         self.converter = converter
         self.lexicon = lexicon
         let store = FakeSettings(settings)
         self.settings = store
         let corrections = FakeCorrectionLedgerStore(settings: store)
         self.corrections = corrections
-        self.session = InputSession(converter: wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store, usage: usage,
+        let learning: (any KanaKanjiConverting)? = learnsContext ? SupplementedConverter(converter, settings: store, calendar: FakeCalendar(), corrections: corrections) : nil
+        self.session = InputSession(converter: learning ?? wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store, usage: usage,
                                     associations: associations, keyNames: keyNames, branchStations: branchStations,
                                     // 指定しなければ，先の枝の丸と同じ(macOS はどちらも true)
                                     groupsBranchSegments: groupsBranchSegments ?? branchStations,
@@ -106,6 +108,31 @@ final class Harness {
             default: break
             }
         }
+    }
+
+    /// 打鍵が止まったあとの合間の手順(合議と分岐図の先読み)を，アプリと同じく 1 つずつ動かす
+    func warm() {
+        for step in session.latticeWarmingSteps { step() }
+    }
+
+    /// 打鍵が止まったあとの読み直しを，アプリと同じく 1 歩ずつ最後まで進める．出し直した回数を返す
+    @discardableResult
+    func reread() -> Int {
+        var shown = 0
+        while session.awaitsRereading {
+            if case .finished(let actions) = session.advanceRereading(context: context) {
+                if !actions.isEmpty { shown += 1 }
+                apply(actions)
+            }
+        }
+        return shown
+    }
+
+    /// 打鍵が止まってから読み直しまで(合議と先読みも)済ませる
+    func pause() {
+        settle()
+        warm()
+        reread()
     }
 
     func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = [], keyLabel: String? = nil, isKeypad: Bool = false) {
@@ -631,6 +658,38 @@ struct InputSessionScenarioTests {
         #expect(harness.marked.text == "にほn")
         harness.press(.enter)
         #expect(harness.committed == "にほn")
+    }
+
+    @Test("打ちかけの子音が残っていても，Enter で見えているとおりに確定する．かなになった部分を読みに戻さない", arguments: [false, true])
+    func commitsPendingConsonantAsShown(settles: Bool) {
+        let converter = FakeConverter(["きょうは": [("今日は", nil)], "ありが": [("有賀", nil)]])
+        let harness = Harness(converter: converter)
+        harness.type("kyouhak")
+        if settles { harness.settle() }
+        #expect(harness.marked.text == "今日はk")
+        harness.press(.enter)
+        #expect(harness.committed == "今日はk")
+        // ライブ変換しない長さの読みは，見えているとおり読みのまま
+        harness.type("kas")
+        if settles { harness.settle() }
+        #expect(harness.marked.text == "かs")
+        harness.press(.enter)
+        #expect(harness.committed == "今日はkかs")
+    }
+
+    @Test("エディタでは，打鍵が止まるまで打ちかけの子音の残る読みを読みのまま見せて確定し，止まると変換して見せて確定する(R-06)")
+    func commitsPendingConsonantAsShownInEditor() {
+        let harness = Harness(converter: FakeConverter(["きょうは": [("今日は", nil)]]))
+        harness.context = InputContext(profile: .programming)
+        harness.type("kyouhak")
+        #expect(harness.marked.text == "きょうはk")
+        harness.press(.enter)
+        #expect(harness.committed == "きょうはk")
+        harness.type("kyouhak")
+        harness.settle()
+        #expect(harness.marked.text == "今日はk")
+        harness.press(.enter)
+        #expect(harness.committed == "きょうはk今日はk")
     }
 
     @Test("ライブ変換しない文字数を 0 にすると，短い読みもライブ変換する")

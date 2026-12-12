@@ -34,7 +34,8 @@ extension KeyEvent {
         if wire.modifiers.shift { modifiers.insert(.shift) }
         if wire.modifiers.control { modifiers.insert(.control) }
         if wire.modifiers.alt { modifiers.insert(.option) }
-        self.init(key, modifiers: modifiers, keyLabel: wire.keyLabel, isKeypad: wire.isKeypad)
+        self.init(key, modifiers: modifiers, keyLabel: wire.keyLabel, isKeypad: wire.isKeypad,
+                  pressedAt: wire.pressedAt, isRepeat: wire.isRepeat ?? false)
     }
 }
 
@@ -61,6 +62,15 @@ extension TargetRecord {
         self.init(application: application, windowClass: wire.windowClass.flatMap { TargetRecord.isValidWindowClass($0) ? $0 : nil },
                   hasContext: wire.hasContext, keyboardDisabled: wire.keyboardDisabled, emptyContext: wire.emptyContext,
                   dynamicFlags: wire.dynamicFlags, staticFlags: wire.staticFlags, activeFlags: wire.activeFlags)
+    }
+}
+
+extension WireTargetEntry {
+    public init(_ record: TargetRecord) {
+        self.init(applicationId: record.application,
+                  target: WireTargetInfo(windowClass: record.windowClass, hasContext: record.hasContext, keyboardDisabled: record.keyboardDisabled,
+                                         emptyContext: record.emptyContext, dynamicFlags: record.dynamicFlags, staticFlags: record.staticFlags,
+                                         activeFlags: record.activeFlags))
     }
 }
 
@@ -149,10 +159,15 @@ extension WireSessionState {
     /// 入力していないときの Space(Shift+Space)で半角の空白を入れるときも，InputSession は Space そのものをアプリに渡すので，表に入れない
     /// (spaceWidth は設定のスペース幅)．ターミナルでは行の中身を数えるのに Space を使うので，これまでどおり送ってもらう．
     /// typesLetters は英字のまま打つ入力方式(英字入力・英字入力(自動))か．入力していないときの InputSession は，
-    /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする
+    /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする．
+    /// returnsToDirect は，日本語のモードで入力していないときの Enter と Esc のあとで英数に戻すか(ゲーム)．DLL はキーをアプリに渡し，
+    /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
+    /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
+    /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
-                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false) {
+                spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -165,6 +180,12 @@ extension WireSessionState {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
+            if !passesKeysThrough, mode == .japanese {
+                for key in thumbKeys {
+                    guard let chord = KeyStroke(KeyEvent(key)).flatMap(WireKeyChord.init), !chords.contains(chord) else { continue }
+                    chords.append(chord)
+                }
+            }
             if !passesKeysThrough {
                 chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
             }
@@ -172,13 +193,17 @@ extension WireSessionState {
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
-                  precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout)
+                  precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout,
+                  directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
+                  wantsKeyReleases: wantsKeyReleases ? true : nil)
     }
+
+    private static let directAfterKeys = [WireKey.enter, .escape].map { WireKeyChord(key: $0, modifiers: WireModifiers(shift: false, control: false, alt: false)) }
 
     /// DLL が英字を打つときに使う配列(設定の「キー配列」)．macOS と同じく，ローマ字入力と英字入力のときだけ使う．
     /// OS の配列のままなら nil
     public static func keyboardLayout(for settings: Settings) -> String? {
-        guard settings.keyboardLayout != .system, settings.inputStyle != .kana else { return nil }
+        guard settings.keyboardLayout != .system, !settings.inputStyle.typesKana else { return nil }
         return settings.keyboardLayout.rawValue
     }
 }
@@ -520,6 +545,18 @@ public struct RoutedActions: Sendable, Equatable {
            case .setComposition(let segments, let caret, _, let replaced) = edits[index] {
             edits[index] = .setComposition(segments: segments, caret: caret, panelAnchor: UInt32(clamping: panelAnchor), replacedLength: replaced)
         }
+    }
+}
+
+extension WireLearnedEntry {
+    public init(_ entry: LearnedEntry) {
+        let rejected: String? = if case .correction(let rejected) = entry.kind { rejected } else { nil }
+        self.init(reading: entry.reading, text: entry.text, rejected: rejected, count: UInt32(clamping: entry.count))
+    }
+
+    /// 消すものを指す値．日は一覧に送らないので 0 にする(LearnedContents.remove は比べない)
+    var entry: LearnedEntry {
+        LearnedEntry(kind: rejected.map { .correction(rejected: $0) } ?? .phrase, reading: reading, text: text, count: Int(count), lastDay: 0)
     }
 }
 

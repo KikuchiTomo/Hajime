@@ -293,7 +293,7 @@ func run() -> Int32 {
         let engineSession = engine.makeSession()
         return InputSession(converter: SupplementedConverter(engineSession, settings: settings, calendar: calendar, postalCodes: postalCodes, dictionaries: dictionaries,
                                                              terms: terms, emoji: emoji, lexicon: lexicon, englishTerms: englishTerms,
-                                                             linkedDictionaries: linkedDictionaries),
+                                                             linkedDictionaries: linkedDictionaries, corrections: corrections),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
                             keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
                             palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
@@ -334,7 +334,8 @@ func run() -> Int32 {
             previewLanguage: { preview.preview($0, precedingText: $1) },
             previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) },
             automaticJinenModel: { [engine] in engine.automaticJinenModel?.rawValue },
-            setAsideSettingsFile: settings.setAsideFile?.lastPathComponent
+            setAsideSettingsFile: settings.setAsideFile?.lastPathComponent,
+            learned: LearnedContents(phrases: engine, corrections: corrections)
         ),
         runCommand: { command in
             // 読みで呼び出すコマンド(R-22)．エンジンのプロセスで動かす

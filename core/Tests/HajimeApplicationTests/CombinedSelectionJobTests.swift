@@ -1,0 +1,173 @@
+import HajimeApplication
+import HajimeDomain
+import HajimeTestSupport
+import Testing
+
+/// 合議で点数を足して候補を選ぶ手順(CombinedSelectionJob)．変換器とモデルの代わりに，決まった候補と点数を渡して確かめる
+@MainActor
+@Suite("点数を足して候補を並べる手順")
+struct CombinedSelectionJobTests {
+    /// 言語モデルの表の点は使わない重み(表の点は別のテストで確かめる)
+    private let weights = CombinedSelection.Weights(models: [1, 0.5], table: 0, search: 0.01, missing: 2)
+
+    private func candidate(_ text: String) -> Candidate {
+        Candidate(text: text, readingCount: 2, origin: .engine(id: 0))
+    }
+
+    /// 決まった候補と点数．calls に，求めた順を覚える
+    @MainActor
+    private final class Fake {
+        var search: [(String, Double)] = []
+        /// メインのモデルはまとめて採点でき，もう一方のモデルは 1 つずつ採点する(今の 2 つのモデルと同じ)
+        let main = FakeSentenceScorer()
+        let other = FakeSentenceScorer(scoresTogether: false)
+        var table: [String: Float] = [:]
+        var tableContext = ""
+        var calls: [String] = []
+
+        init() {
+            main.onRequest = { [unowned self] in calls.append("main:" + $0.joined(separator: ",")) }
+            other.onRequest = { [unowned self] in calls.append("other:" + $0.joined(separator: ",")) }
+        }
+    }
+
+    private func sources(_ fake: Fake) throws -> CombinedSelectionJob.Sources {
+        CombinedSelectionJob.Sources(
+            reading: "あめ", leftContext: "今日は",
+            searchCandidates: { [self] in
+                fake.calls.append("search")
+                return fake.search.map { (candidate($0.0), $0.1) }
+            },
+            models: [fake.main, fake.other], table: try LanguageModelTableWriter.model(fake.table), tableContext: fake.tableContext)
+    }
+
+    private func run(_ job: inout CombinedSelectionJob, _ fake: Fake, weights: CombinedSelection.Weights? = nil,
+                     searchCount: Int = 5) throws -> (outcome: CombinedSelectionJob.Outcome, steps: Int) {
+        let sources = try sources(fake)
+        var steps = 0
+        while true {
+            steps += 1
+            if let outcome = job.advance(sources, weights: weights ?? self.weights, searchCount: searchCount) { return (outcome, steps) }
+        }
+    }
+
+    @Test("今の第 1 候補・別のモデルの候補・探索の候補を集め，まとめて採点できるモデルは 1 回で，できないモデルは 1 つずつ採点する")
+    func gathersAndScores() throws {
+        let fake = Fake()
+        fake.search = [("飴", -10), ("雨", -12), ("亜目", -30)]
+        fake.main.table = ["雨": -1, "天": -4, "飴": -2, "亜目": -9]
+        fake.other.table = ["雨": -6, "天": -5, "飴": -1, "亜目": -9]
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: candidate("天"))
+        let (outcome, steps) = try run(&job, fake)
+        // 今の第 1 候補と別のモデルの候補を先に採点する．探索にもあった表記は足さない
+        #expect(fake.calls == ["search", "main:雨,天,飴,亜目", "other:雨", "other:天", "other:飴", "other:亜目"])
+        // 集める・メインのモデル・もう一方のモデル 4 回・並べる
+        #expect(steps == 7)
+        // モデルには読みと入力位置の前の文字を渡す
+        #expect(fake.main.requests.first?.reading == "あめ")
+        #expect(fake.main.requests.first?.leftContext == "今日は")
+        #expect(fake.other.requests.allSatisfy { $0.reading == "あめ" && $0.leftContext == "今日は" })
+        // 雨: -1 - 3 - 0.12 = -4.12，天: -4 - 2.5 - 0.3 + 2 = -4.8，飴: -2 - 0.5 - 0.1 = -2.6，亜目: -9 - 4.5 - 0.3 = -13.8
+        #expect(outcome.ranking.map(\.text) == ["飴", "雨", "天", "亜目"])
+        #expect(outcome.arbitration == .init(currentByMain: -1, challengerByMain: -4, currentByOther: -6, challengerByOther: -5))
+        #expect(outcome.report.map(\.text) == ["雨", "天", "飴", "亜目"])
+        #expect(outcome.report.map(\.search) == [-12, nil, -10, -30])
+        #expect(outcome.report.map(\.models) == [[-1, -6], [-4, -5], [-2, -1], [-9, -9]])
+    }
+
+    @Test("モデルの重みが 1 つなら，先頭のモデルだけで採点して並べる(モデルを 1 つにしても同じ手順で選べる)")
+    func singleModel() throws {
+        let fake = Fake()
+        fake.search = [("飴", -10), ("雨", -12), ("亜目", -30)]
+        fake.main.table = ["雨": -3, "天": -4, "飴": -2, "亜目": -9]
+        fake.other.table = ["雨": -1, "天": -1, "飴": -100, "亜目": -1]
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: candidate("天"))
+        let (outcome, steps) = try run(&job, fake, weights: .init(models: [1], table: 0, search: 0.01, missing: 2))
+        // 2 つ目のモデルは呼ばない．集める・採点・並べるの 3 歩で終わる
+        #expect(fake.calls == ["search", "main:雨,天,飴,亜目"])
+        #expect(steps == 3)
+        // 雨: -3 - 0.12 = -3.12，天: -4 - 0.3 + 2 = -2.3，飴: -2 - 0.1 = -2.1，亜目: -9 - 0.3 = -9.3
+        #expect(outcome.ranking.map(\.text) == ["飴", "天", "雨", "亜目"])
+        #expect(outcome.report.map(\.models) == [[-3], [-4], [-2], [-9]])
+        // 合議の点数の差は 2 つのモデルの点数から求めるので，モデルが 1 つのときは無い
+        #expect(outcome.arbitration == nil)
+    }
+
+    @Test("どのモデルもまとめて採点できるなら，モデルごとに 1 回ずつ採点する")
+    func scoresTogether() throws {
+        let fake = Fake()
+        fake.other.scoresTogether = true
+        fake.search = [("飴", -10), ("雨", -10)]
+        fake.main.table = ["雨": -1, "飴": -2]
+        fake.other.table = ["雨": -6, "飴": -1]
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        let (outcome, steps) = try run(&job, fake)
+        #expect(fake.calls == ["search", "main:雨,飴", "other:雨,飴"])
+        #expect(steps == 4)
+        // 雨: -1 - 3 - 0.1 = -4.1，飴: -2 - 0.5 - 0.1 = -2.6
+        #expect(outcome.ranking.map(\.text) == ["飴", "雨"])
+    }
+
+    @Test("探索の候補は上から決めた数まで比べる")
+    func limitsSearchCandidates() throws {
+        let fake = Fake()
+        fake.search = [("飴", -10), ("亜目", -30), ("あめ", -40)]
+        fake.main.table = ["雨": -1, "飴": -2, "亜目": -9, "あめ": -1]
+        fake.other.table = fake.main.table
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        let (outcome, _) = try run(&job, fake, searchCount: 2)
+        #expect(Set(outcome.ranking.map(\.text)) == ["雨", "飴", "亜目"])
+        #expect(outcome.arbitration == nil)
+    }
+
+    @Test("別のモデルの候補が今の第 1 候補と同じ表記なら，1 つの候補として比べる")
+    func sameChallenger() throws {
+        let fake = Fake()
+        fake.search = [("飴", -10)]
+        fake.main.table = ["雨": -1, "飴": -5]
+        fake.other.table = ["雨": -1, "飴": -5]
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: candidate("雨"))
+        let (outcome, _) = try run(&job, fake)
+        #expect(outcome.ranking.map(\.text) == ["雨", "飴"])
+        #expect(outcome.arbitration == nil)
+    }
+
+    @Test("メインのモデルで採点できなかった候補は，もう一方のモデルでも採点せず，並べない")
+    func skipsUnscoredCandidates() throws {
+        let fake = Fake()
+        fake.search = [("飴", -10), ("亜目", -30)]
+        fake.main.table = ["雨": -1, "亜目": -3]
+        fake.other.table = ["雨": -1, "亜目": -3]
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        let (outcome, _) = try run(&job, fake)
+        #expect(fake.calls == ["search", "main:雨,飴,亜目", "other:雨", "other:亜目"])
+        #expect(outcome.ranking.map(\.text) == ["雨", "亜目"])
+    }
+
+    @Test("今の第 1 候補を採点できなければ，並びに入らない(呼ぶ側は第 1 候補を替えない)")
+    func currentUnscored() throws {
+        let fake = Fake()
+        fake.search = [("飴", -10)]
+        fake.main.table = ["飴": -2]
+        fake.other.table = ["飴": -2]
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        let (outcome, _) = try run(&job, fake)
+        #expect(outcome.ranking.map(\.text) == ["飴"])
+    }
+
+    @Test("言語モデルの表の点は，前の文字に続く文として付け，文の終わりの点は句点などで終わる候補にだけ足す")
+    func scoresWithTable() throws {
+        let fake = Fake()
+        fake.search = [("雨", -10), ("雨。", -10)]
+        fake.main.table = ["飴": 0, "雨": 0, "雨。": 0]
+        fake.other.table = fake.main.table
+        // 3 文字までの並びの表．無い並びは 1 文字ずつ短くして引き，短くするたびに -1 を足す
+        fake.table = ["飴": -5, "雨": -1, "は雨": -0.5, "。": -0.5, "$": -0.25]
+        fake.tableContext = "今日は"
+        var job = CombinedSelectionJob(current: candidate("飴"), challenger: nil)
+        let (outcome, _) = try run(&job, fake, weights: .init(models: [0, 0], table: 1, search: 0, missing: 0))
+        // 飴: -5 - 2，雨: 「は雨」-0.5 - 1，雨。: 雨 -1.5，。 -0.5 - 2，終わり -0.25 - 2
+        #expect(outcome.report.map(\.table) == [-7, -1.5, -6.25])
+        #expect(outcome.ranking.map(\.text) == ["雨", "雨。", "飴"])
+    }
+}

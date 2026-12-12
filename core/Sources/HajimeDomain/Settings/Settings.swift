@@ -4,6 +4,10 @@ public struct Settings: Sendable, Equatable {
     // MARK: 入力
     /// 入力方式(R-05)
     public var inputStyle = InputStyle.romaji
+    /// 親指シフト入力で親指キーにするキー
+    public var thumbShiftKeys = ThumbShiftKeys.muhenkanHenkan
+    /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)
+    public var thumbShiftWindow = DefaultSettings.thumbShiftWindow
     /// 英字を打つときのキーボードの配列(ローマ字入力・EN 入力で打つ英字がこの配列になる)
     public var keyboardLayout = KeyboardLayout.system
     /// 利用者が足したローマ字の綴り．標準の表に重ねる
@@ -95,6 +99,10 @@ public struct Settings: Sendable, Equatable {
     public var englishSkipLength = DefaultSettings.englishSkipLength
     /// 打鍵が止まってから打ち間違いを見直すまでの時間(秒)
     public var correctionDelay = DefaultSettings.liveCorrectionDelay
+    /// 打鍵が止まったら複数の変換器の結果を比べ，変換が分かれた所に別の候補を示すか．ライブ変換で変換して見せているときだけ動く
+    public var rereading = false
+    /// 打鍵が止まってから，変換が分かれた所を示すまでの時間(秒)
+    public var rereadingDelay = DefaultSettings.rereadingDelay
     /// 打鍵が止まって見直すときに，打ち間違いを探す時間の上限(秒)．過ぎたらその入力は見直さない
     public var reviewCorrectionTimeout = DefaultSettings.reviewCorrectionTimeout
     /// Space で変換したあとに，打ち間違いを探す時間の上限(秒)．過ぎたら補正をあきらめ，変換はそのまま
@@ -243,6 +251,8 @@ public struct Settings: Sendable, Equatable {
     // MARK: 辞書と学習
     /// 確定した候補から学ぶか
     public var learning = LearningMode.enabled
+    /// 直した変換の記録(文脈学習．R-33)を変換に使うか．記録するかは learning で決まる
+    public var contextLearning = DefaultSettings.contextLearning
     /// 利用者が登録した語
     public var userDictionary: [UserDictionaryEntry] = []
     /// 取り込んだ辞書．並び順が優先度．語は Application Support の dictionaries/ にある索引のファイルに置く
@@ -297,6 +307,9 @@ public struct Settings: Sendable, Equatable {
     public var restrainsLiveConversionInCode = true
     /// ゲームを見分けて，入力先を移したときに英数のモードにする(GameDetector)．オフなら見分けない
     public var autoDirectModeInGames = DefaultSettings.autoDirectModeInGames
+    /// 自動で英数にしたゲームで日本語を入力したあと，入力していないときの Enter か Esc で英数に戻す．
+    /// チャットは Enter で送り，Esc で閉じるゲームが多く，日本語のままだと移動のキーが効かなくなるため
+    public var returnsToDirectInGames = DefaultSettings.returnsToDirectInGames
     /// アプリの識別子(macOS はバンドル ID)の前方一致からプロファイルを決める規則．先にあるものを優先する
     public var profileRules: [ProfileRule] = DefaultSettings.terminalRules + DefaultSettings.programmingRules
 
@@ -334,6 +347,7 @@ public struct Settings: Sendable, Equatable {
         branchCandidatesPerPage = clamp(branchCandidatesPerPage, DefaultSettings.candidatesPerPageRange)
         candidateGridColumns = clamp(candidateGridColumns, DefaultSettings.candidateGridColumnsRange)
         associationLimit = clamp(associationLimit, DefaultSettings.associationLimitRange)
+        thumbShiftWindow = clamp(thumbShiftWindow, DefaultSettings.thumbShiftWindowRange)
         meaningSenseLimit = clamp(meaningSenseLimit, DefaultSettings.meaningSenseLimitRange)
         branchSegmentsPerGroup = clamp(branchSegmentsPerGroup, DefaultSettings.branchSegmentsPerGroupRange)
         emojiCandidatePosition = clamp(emojiCandidatePosition, DefaultSettings.emojiCandidatePositionRange)
@@ -356,6 +370,9 @@ public struct Settings: Sendable, Equatable {
         predictionDelay = clamp(predictionDelay.isFinite ? predictionDelay : DefaultSettings.predictionDelay, DefaultSettings.predictionDelayRange)
         correctionDelay = clamp(correctionDelay.isFinite ? correctionDelay : DefaultSettings.liveCorrectionDelay, DefaultSettings.correctionDelayRange)
         correctionDelay = max(correctionDelay, liveConversionDelay)
+        rereadingDelay = clamp(rereadingDelay.isFinite ? rereadingDelay : DefaultSettings.rereadingDelay, DefaultSettings.rereadingDelayRange)
+        // 打ち間違いを見直すと読みが変わることがあるので，見直しのあとに比べる
+        rereadingDelay = max(rereadingDelay, correctionDelay)
         reviewCorrectionTimeout = clamp(reviewCorrectionTimeout.isFinite ? reviewCorrectionTimeout : DefaultSettings.reviewCorrectionTimeout, DefaultSettings.reviewCorrectionTimeoutRange)
         lateCorrectionTimeout = clamp(lateCorrectionTimeout.isFinite ? lateCorrectionTimeout : DefaultSettings.lateCorrectionTimeout, DefaultSettings.lateCorrectionTimeoutRange)
         modeIndicatorDuration = clamp(modeIndicatorDuration.isFinite ? modeIndicatorDuration : 0.8, DefaultSettings.modeIndicatorDurationRange)
@@ -486,18 +503,19 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
+        case inputStyle, thumbShiftKeys, thumbShiftWindow, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
+        case rereading, rereadingDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
-        case learning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
+        case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
         case theme, candidateFontSize, showsModeIndicator
-        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, profileRules
+        case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
         case englishTermCandidates, englishTerms, englishWordCandidates, commonEnglishWordPosition, otherEnglishWordPosition, otherEnglishWordMinimumLength
         case palette, paletteClosesAfterInsert, paletteRecordsHistory, paletteColumns, paletteRows, paletteCellSize, paletteShowsPreview, paletteFrequentRows
@@ -528,6 +546,8 @@ extension Settings: Codable {
             settings[keyPath: keyPath] = values
         }
         read(.inputStyle, into: \.inputStyle)
+        read(.thumbShiftKeys, into: \.thumbShiftKeys)
+        read(.thumbShiftWindow, into: \.thumbShiftWindow)
         read(.keyboardLayout, into: \.keyboardLayout)
         readList(.customRomaji, into: \.customRomaji)
         read(.romajiTable, into: \.romajiTable)
@@ -569,6 +589,8 @@ extension Settings: Codable {
         read(.liveConversionSkipLength, into: \.liveConversionSkipLength)
         read(.englishSkipLength, into: \.englishSkipLength)
         read(.correctionDelay, into: \.correctionDelay)
+        read(.rereading, into: \.rereading)
+        read(.rereadingDelay, into: \.rereadingDelay)
         read(.correctionSensitivity, into: \.correctionSensitivity)
         read(.reviewCorrectionTimeout, into: \.reviewCorrectionTimeout)
         read(.lateCorrectionTimeout, into: \.lateCorrectionTimeout)
@@ -631,6 +653,7 @@ extension Settings: Codable {
         read(.candidateReranking, into: \.candidateReranking)
         read(.jinenModel, into: \.jinenModel)
         read(.learning, into: \.learning)
+        read(.contextLearning, into: \.contextLearning)
         readList(.userDictionary, into: \.userDictionary)
         readList(.importedDictionaries, into: \.importedDictionaries)
         // 同期のファイルから来た設定でもファイルの名前に使うので，形の違う id は捨てる
@@ -645,6 +668,7 @@ extension Settings: Codable {
         read(.escapeSwitchesToDirect, into: \.escapeSwitchesToDirect)
         read(.restrainsLiveConversionInCode, into: \.restrainsLiveConversionInCode)
         read(.autoDirectModeInGames, into: \.autoDirectModeInGames)
+        read(.returnsToDirectInGames, into: \.returnsToDirectInGames)
         readList(.profileRules, into: \.profileRules)
         read(.handShiftCorrection, into: \.handShiftCorrection)
         read(.looseReadings, into: \.looseReadings)
@@ -690,6 +714,8 @@ extension Settings: Codable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(inputStyle, forKey: .inputStyle)
+        try container.encode(thumbShiftKeys, forKey: .thumbShiftKeys)
+        try container.encode(thumbShiftWindow, forKey: .thumbShiftWindow)
         try container.encode(keyboardLayout, forKey: .keyboardLayout)
         try container.encode(customRomaji, forKey: .customRomaji)
         try container.encode(romajiTable, forKey: .romajiTable)
@@ -731,6 +757,8 @@ extension Settings: Codable {
         try container.encode(liveConversionSkipLength, forKey: .liveConversionSkipLength)
         try container.encode(englishSkipLength, forKey: .englishSkipLength)
         try container.encode(correctionDelay, forKey: .correctionDelay)
+        try container.encode(rereading, forKey: .rereading)
+        try container.encode(rereadingDelay, forKey: .rereadingDelay)
         try container.encode(correctionSensitivity, forKey: .correctionSensitivity)
         try container.encode(reviewCorrectionTimeout, forKey: .reviewCorrectionTimeout)
         try container.encode(lateCorrectionTimeout, forKey: .lateCorrectionTimeout)
@@ -791,6 +819,7 @@ extension Settings: Codable {
         try container.encode(candidateReranking, forKey: .candidateReranking)
         try container.encode(jinenModel, forKey: .jinenModel)
         try container.encode(learning, forKey: .learning)
+        try container.encode(contextLearning, forKey: .contextLearning)
         try container.encode(userDictionary, forKey: .userDictionary)
         try container.encode(importedDictionaries, forKey: .importedDictionaries)
         try container.encode(associationDictionaries, forKey: .associationDictionaries)
@@ -803,6 +832,7 @@ extension Settings: Codable {
         try container.encode(escapeSwitchesToDirect, forKey: .escapeSwitchesToDirect)
         try container.encode(restrainsLiveConversionInCode, forKey: .restrainsLiveConversionInCode)
         try container.encode(autoDirectModeInGames, forKey: .autoDirectModeInGames)
+        try container.encode(returnsToDirectInGames, forKey: .returnsToDirectInGames)
         try container.encode(profileRules, forKey: .profileRules)
         try container.encode(handShiftCorrection, forKey: .handShiftCorrection)
         try container.encode(looseReadings, forKey: .looseReadings)
