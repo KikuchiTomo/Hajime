@@ -12,7 +12,7 @@ struct EnglishSpanSearchTests {
 
     private func spans(_ keys: String, known: [Range<Int>] = [], isFinal: Bool = true) -> [String] {
         let terms: Set<String> = ["usb", "os"]
-        let words: Set<String> = ["deep", "seek", "screen", "shot", "shell", "check", "in", "up", "to", "date", "docker", "compose", "map", "street", "open"]
+        let words: Set<String> = ["deep", "seek", "screen", "shot", "shell", "check", "in", "up", "to", "date", "docker", "compose", "map", "street", "open", "aha"]
         let all = Array(keys)
         return EnglishSpanSearch(keys: keys, known: known, isFinal: isFinal, isTerm: terms.contains, isWord: { words.contains($0.lowercased()) },
                                  plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 })
@@ -55,6 +55,7 @@ struct EnglishSpanSearchTests {
     func uppercaseAmongJapanese() {
         #expect(spans("AtoBwo").isEmpty)
         #expect(spans("Tshatu").isEmpty)
+        #expect(spans("Aha").isEmpty)
         #expect(spans("iGPU") == ["iGPU"])
     }
 

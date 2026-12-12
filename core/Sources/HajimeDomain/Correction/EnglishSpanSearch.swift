@@ -153,7 +153,7 @@ public struct EnglishSpanSearch {
                 // known の範囲を途中で切らない
                 if known.contains(where: { $0.contains(end) && $0.lowerBound < end }) { continue }
                 let range = first.key..<end
-                if range == target { continue }
+                if range == target || isLetterWithParticle(range) { continue }
                 guard let kind = kind(of: range), let spanCost = cost(of: range, kind: kind) else { continue }
                 // 打鍵が止まっただけのときは，読めない英字が 1 つだけの辞書に無い並びを決めない
                 if !isFinal, kind == .unlisted, evidence.filter({ range.contains($0.lowerBound) }).count < 2 { continue }
@@ -167,6 +167,13 @@ public struct EnglishSpanSearch {
            evidence.filter({ $0.lowerBound >= left && $0.upperBound <= right }).count == 1,
            let typo = typoCost(at: target.lowerBound, in: left..<right), typo <= best.cost { return nil }
         return best.span
+    }
+
+    /// 大文字 1 つのあとが助詞などだけか(「Aha」の A + は，「Ano」の A + の)．英語の辞書の語でも，日本語の文の「A は」とみなす
+    private func isLetterWithParticle(_ range: Range<Int>) -> Bool {
+        guard range.count > 1, keys[range.lowerBound].isUppercase, !keys[range.lowerBound + 1].isUppercase else { return false }
+        let rest = Self.read(keys[(range.lowerBound + 1)..<range.upperBound])
+        return rest.strays.isEmpty && rest.pendingKeys.isEmpty && TypoCorrectionRule.isWordAfterEnglish(rest.kana)
     }
 
     /// 範囲を英字のまま入れるときの種類．英字のまま入れられない並びなら nil
