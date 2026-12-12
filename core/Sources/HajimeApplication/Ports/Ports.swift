@@ -143,7 +143,9 @@ public protocol CandidateScoring: AnyObject {
 public protocol CandidateFusing: AnyObject {
     /// 読みを別のモデルでも変換し，合わせる結果を求めておく．すでに求めていれば何もしない．
     /// これを呼んだあとの candidates(for:) に結果が重なる
-    func prepareFusion(for reading: String)
+    /// - Parameter keepingFirst: 求めた結果で第 1 候補を替えない(2 番目から後ろにだけ重ねる)．
+    ///   打鍵が止まったときの表示を出したあとの Space で，見えている文を変えないために渡す
+    func prepareFusion(for reading: String, keepingFirst: Bool)
     /// prepareFusion を 1 歩(推論 1 回など)だけ進める．打鍵の合間に少しずつ求めるため．結果を求め終えたら true
     func advanceFusion(for reading: String) -> Bool
     /// prepareFusion で求めた結果があるか(求めても重ねる候補が無かったときも true)．推論はしない
@@ -152,6 +154,13 @@ public protocol CandidateFusing: AnyObject {
     func fusionOutcome(for reading: String) -> FusionOutcome?
     /// 別のモデルの推論が遅い環境か．遅ければ，打鍵の合間に前もって求めた結果だけを使い，Space では待たない
     var prefersPrecomputedFusion: Bool { get }
+}
+
+extension CandidateFusing {
+    /// 求めた結果で第 1 候補を替えてよいとき
+    public func prepareFusion(for reading: String) {
+        prepareFusion(for: reading, keepingFirst: false)
+    }
 }
 
 /// エンジンに渡す，取り込んだ辞書の語．costOffset は語の点数に足す値(優先度)

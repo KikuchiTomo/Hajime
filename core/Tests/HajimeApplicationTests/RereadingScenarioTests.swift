@@ -44,7 +44,10 @@ struct RereadingScenarioTests {
     private static func harness(_ converter: FakeConverter = converter(), settings: Settings = settings(), margin: Double = -1, adopted: Bool = false) -> Harness {
         let fuser = FakeCandidateFuser(converter: converter, results: [reading: (replaced, adopted)])
         fuser.margins[reading] = margin
-        return Harness(converter: converter, settings: settings, fusing: fuser)
+        let harness = Harness(converter: converter, settings: settings, fusing: fuser)
+        // 合議が第 1 候補を入れ替えたら，アプリと同じく表示を出し直す
+        harness.rerenderOnArrival()
+        return harness
     }
 
     private static func paused(_ harness: Harness = harness()) -> Harness {

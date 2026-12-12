@@ -81,6 +81,14 @@ final class Harness {
         }
     }
 
+    /// 表示を出し直すよう頼まれたら出し直す作りにする(アプリと同じ)．変換は待って求める
+    func rerenderOnArrival() {
+        session.setConversionArrivalHandler { [weak self] in
+            guard let self else { return }
+            self.apply(self.session.conversionDidArrive(context: self.context))
+        }
+    }
+
     /// 裏で求めていた変換を届ける
     func deliverConversions() {
         converter.deliverDeferred()
@@ -100,12 +108,9 @@ final class Harness {
         }
     }
 
-    /// 打鍵が止まったあとの合間の手順(合議と分岐図の先読み)を，アプリと同じく 1 つずつ動かし，合議が文を入れ替えたら出し直す
+    /// 打鍵が止まったあとの合間の手順(合議と分岐図の先読み)を，アプリと同じく 1 つずつ動かす
     func warm() {
-        for step in session.latticeWarmingSteps {
-            step()
-            apply(session.refreshAfterFusion(context: context))
-        }
+        for step in session.latticeWarmingSteps { step() }
     }
 
     /// 打鍵が止まったあとの読み直しを，アプリと同じく 1 歩ずつ最後まで進める．出し直した回数を返す

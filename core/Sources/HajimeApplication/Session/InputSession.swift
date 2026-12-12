@@ -100,9 +100,6 @@ public final class InputSession {
     private var rereading = RereadingState()
     /// 読み直しのチップ(別の候補のウィンドウ)を今出しているか．出しているあいだだけ，Tab とマウスで表記を入れ替える
     public private(set) var showsRereadingChip = false
-    /// 合議の結果を見えている文に反映したか確かめ終えた読み(refreshAfterFusion)
-    private var refreshedFusionReading: String?
-
     private struct ResizePreviewKey: Hashable {
         var reading: String
         var start: Int
@@ -113,6 +110,8 @@ public final class InputSession {
     /// 打っているあいだの変換を待たずに裏で求めるか(setConversionArrivalHandler で届いたときの処理を入れたアプリだけ)．
     /// 待たないあいだは，前に見せた文にあとから打ったかなを足して見せ，届いたら出し直す(conversionDidArrive)
     private var defersLiveConversion = false
+    /// 表示を出し直してもらう処理(setConversionArrivalHandler)．打鍵の合間に合議を求め終えたときにも呼ぶ
+    private var conversionArrivalHandler: (@MainActor () -> Void)?
     /// 今の表示を作るあいだに，待たずに裏へ回した変換があったか
     private var renderAwaitsConversion = false
     /// 英単語の補正を，読みのもっともらしさを待たずに裏で求めているか．届いたときか，次のキーの前に決める
@@ -279,6 +278,7 @@ public final class InputSession {
     /// nil なら今までどおり，キーの処理の中で変換を待つ
     public func setConversionArrivalHandler(_ handler: (@MainActor () -> Void)?) {
         defersLiveConversion = handler != nil
+        conversionArrivalHandler = handler
         converter.setArrivalObserver(handler)
     }
 
@@ -784,21 +784,6 @@ public final class InputSession {
         }
     }
 
-    /// 打鍵の合間の手順(latticeWarmingSteps)で，別のモデルとの合議が止まったときに見せた文を入れ替えていたら，入れ替えたあとの文で出し直す．
-    /// Enter で入るのは合議を重ねた第 1 候補なので，出し直さないと，見えている文と違う文が確定する．
-    /// 手順を 1 つ進めるたびに呼ぶ．読みごとに 1 回だけ確かめ，文が変わらなければ何も返さない
-    public func refreshAfterFusion(context: InputContext) -> [ClientAction] {
-        withReading {
-            guard isSettled, phase == .composing, !composition.isEmpty, let fusing = activeFusing else { return [] }
-            let reading = composition.conversionReading
-            guard reading != refreshedFusionReading, let outcome = fusing.fusionOutcome(for: reading) else { return [] }
-            refreshedFusionReading = reading
-            guard case .differs(_, _, adopted: true, _) = outcome else { return [] }
-            let actions = rerender(context: context)
-            return actions.contains { if case .setMarkedText = $0 { true } else { false } } ? actions : []
-        }
-    }
-
     // MARK: - 読み直し
 
     /// 読み直しの 1 歩の結果(advanceRereading)
@@ -983,7 +968,12 @@ public final class InputSession {
         let reading = composition.conversionReading
         let unchanged = { [self] in phase == .composing && composition.conversionReading == reading }
         let count = reading.count * 2 + DefaultSettings.fusionExtraSteps
-        return Array(repeating: { if unchanged() { _ = fusing.advanceFusion(for: reading) } }, count: count)
+        return Array(repeating: { [self] in
+            guard unchanged(), !fusing.hasFusion(for: reading) else { return }
+            // 求め終えると第 1 候補が替わることがある．打鍵が止まったときの表示を出しているなら，替わった文で出し直してもらう
+            // (見えている文と，Space の第 1 候補・Enter で確定する文を同じにする)
+            if fusing.advanceFusion(for: reading), fusing.hasFusion(for: reading), isSettled { conversionArrivalHandler?() }
+        }, count: count)
     }
 
     private var latticePreviewSteps: [@MainActor () -> Void] {
@@ -1094,7 +1084,6 @@ public final class InputSession {
     /// 日本語モードのキー．入力方式が前のキーから変わっていたら，組み立て中の文字を確定してから処理する
     private func handleJapanese(_ event: KeyEvent, command: KeymapCommand?, context: InputContext) -> KeyResult {
         isSettled = false
-        refreshedFusionReading = nil
         let styleChange = adoptInputStyle()
         if !styleChange.isEmpty, !Self.continuesAfterStyleChange(event) {
             // メニューなどで入力方式が変わっていたら，前の方式の文字を確定する．Backspace・Escape・Enter・Space・矢印などは
@@ -2311,7 +2300,8 @@ public final class InputSession {
         guard let fusing = activeFusing else { return }
         let reading = composition.conversionReading
         guard !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
-        fusing.prepareFusion(for: reading)
+        // 打鍵が止まったときの表示をこの読みで出したあとは，見えている文を Space で変えない(合議の結果は 2 番目から後ろにだけ使う)
+        fusing.prepareFusion(for: reading, keepingFirst: settledLive?.reading == reading)
     }
 
     /// 候補を文脈で並べ替えるもの．設定でオフなら nil
@@ -2392,7 +2382,6 @@ public final class InputSession {
         listSubstitutionPending = nil
         listContextReading = nil
         pendingRestResegmentation = nil
-        refreshedFusionReading = nil
         rereading = RereadingState()
         showsRereadingChip = false
         return [.setMarkedText(.empty), .hideCandidates] + hidePrediction
