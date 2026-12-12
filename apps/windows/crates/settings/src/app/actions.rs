@@ -295,10 +295,12 @@ impl App {
                 }
             }
             Page::Symbols => {
-                for kind in [SymbolKind::Sequence, SymbolKind::Reading] {
+                // 記号のキーの一覧を知らない前のバージョンのエンジンは接続を閉じるので，最後に読む
+                for kind in [SymbolKind::Sequence, SymbolKind::Reading, SymbolKind::Key] {
                     if let Ok(items) = model.store().read_symbol_items(kind) {
                         *self.extras.symbol_rows_mut(kind) = items.iter().map(symbol_row).collect();
                         match kind {
+                            SymbolKind::Key => self.symbol_keys = items,
                             SymbolKind::Sequence => self.sequences = items,
                             SymbolKind::Reading => self.readings = items,
                         }
@@ -1356,6 +1358,7 @@ impl App {
             Event::SymbolSave { kind, .. }
             | Event::SymbolRemove { kind, .. }
             | Event::SymbolToggle { kind, .. } => match kind {
+                SymbolKind::Key => &self.symbol_keys,
                 SymbolKind::Sequence => &self.sequences,
                 SymbolKind::Reading => &self.readings,
             },
@@ -1956,6 +1959,7 @@ fn symbol_row(item: &SymbolItem) -> Vec<String> {
 
 fn symbol_invalid(kind: SymbolKind, limits: &crate::catalog::Limits) -> String {
     match kind {
+        SymbolKind::Key => crate::strings::limited::invalid_symbol_key(limits),
         SymbolKind::Sequence => crate::strings::limited::invalid_symbol(limits),
         SymbolKind::Reading => crate::strings::limited::invalid_reading_symbol(limits),
     }

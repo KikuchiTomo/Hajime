@@ -240,6 +240,10 @@ pub mod features {
     pub const EXCEPTIONS: &str = "修正しない語句";
     pub const RULES: &str = "置き換え";
     pub const SYMBOLS_PAGE: &str = "記号";
+    pub const SYMBOL_KEYS: &str = "記号のキー";
+    pub const SYMBOL_KEY: &str = "キー";
+    pub const SYMBOL_KEYS_NOTE: &str =
+        "チェックを外した記号は、半角のまま入力します。エディタとターミナルでは常に半角です。";
     pub const SEQUENCES: &str = "連続入力";
     pub const READINGS: &str = "読み入力";
     pub const SEARCH: &str = "検索";
@@ -1803,6 +1807,13 @@ pub mod limited {
         )
     }
 
+    pub fn invalid_symbol_key(limits: &Limits) -> String {
+        format!(
+            "キーは一覧にある記号 1 文字、記号は {} 文字までにしてください",
+            limits.symbol_output_length
+        )
+    }
+
     pub fn invalid_symbol(limits: &Limits) -> String {
         format!(
             "連続入力は英字と数字以外の {}〜{} 文字にしてください",
@@ -1848,6 +1859,7 @@ pub enum LimitedText {
     Word,
     Rule,
     Exception,
+    SymbolKey,
     Symbol,
     ReadingSymbol,
     EnglishTerm,
@@ -1864,6 +1876,7 @@ impl Text {
             Text::Limited(LimitedText::Word) => limited::invalid_word,
             Text::Limited(LimitedText::Rule) => limited::invalid_rule,
             Text::Limited(LimitedText::Exception) => limited::invalid_exception,
+            Text::Limited(LimitedText::SymbolKey) => limited::invalid_symbol_key,
             Text::Limited(LimitedText::Symbol) => limited::invalid_symbol,
             Text::Limited(LimitedText::ReadingSymbol) => limited::invalid_reading_symbol,
             Text::Limited(LimitedText::EnglishTerm) => limited::invalid_english_term,

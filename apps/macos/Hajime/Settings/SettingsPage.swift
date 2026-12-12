@@ -94,7 +94,7 @@ extension SettingsView {
                              UIStrings.Features.tryLanguage, UIStrings.Choice.label(for: .englishAuto), UIStrings.Extras.englishTermsSection,
                              UIStrings.Extras.englishTerms, UIStrings.Extras.englishWordCandidates, UIStrings.Extras.commonEnglishWordPosition,
                              UIStrings.Extras.otherEnglishWordPosition, UIStrings.Extras.otherEnglishWordMinimumLength]
-            case .symbols: [UIStrings.Features.sequences, UIStrings.Features.readings]
+            case .symbols: [UIStrings.Features.symbolKeys, UIStrings.Features.sequences, UIStrings.Features.readings]
             case .palette: [UIStrings.Palette.enabled, UIStrings.Palette.emojiKey, UIStrings.Palette.symbolKey, UIStrings.Palette.kaomojiKey, UIStrings.Palette.kanjiKey,
                              UIStrings.Palette.closesAfterInsert,
                             UIStrings.Palette.recordsHistory, UIStrings.Palette.clearHistory, UIStrings.Palette.columns, UIStrings.Palette.rows,

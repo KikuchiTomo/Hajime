@@ -9,6 +9,7 @@ struct SymbolsPage: View {
 
     var body: some View {
         Form {
+            section(.key)
             section(.sequence)
             BuiltLater(stage: 1) {
                 section(.reading)
@@ -18,20 +19,19 @@ struct SymbolsPage: View {
     }
 
     private func section(_ kind: SymbolRule.Kind) -> some View {
-        let isSequence = kind == .sequence
-        return Section(isSequence ? UIStrings.Features.sequences : UIStrings.Features.readings) {
+        let list = Self.list(of: kind)
+        return Section {
             RuleListEditor(
-                labels: .init(key: isSequence ? UIStrings.Features.input : UIStrings.Features.readingInput,
-                              value: isSequence ? UIStrings.Features.output : UIStrings.Features.readingOutput,
+                labels: .init(key: kind == .reading ? UIStrings.Features.readingInput : kind == .key ? UIStrings.Features.symbolKey : UIStrings.Features.input,
+                              value: kind == .reading ? UIStrings.Features.readingOutput : UIStrings.Features.output,
                               empty: UIStrings.Features.symbolsEmpty),
-                items: Self.items(kind, rules: model.settings.symbolRules),
+                items: Self.items(kind, in: model.settings),
                 problem: { input, output in
-                    SymbolRule(kind: kind, input: input, output: output).isValid
-                        ? nil : (isSequence ? UIStrings.Features.invalidSymbol : UIStrings.Features.invalidReadingSymbol)
+                    SymbolRule(kind: kind, input: input, output: output).isValid ? nil : Self.problem(of: kind)
                 },
                 save: { input, output, editing in
                     let rule = SymbolRule(kind: kind, input: input, output: output, isEnabled: editing?.isEnabled ?? true)
-                    return model.editRules(failure: UIStrings.RuleList.full) { SymbolRuleEditing.save(rule, replacing: editing?.key, in: &$0.symbolRules) }
+                    return model.editRules(failure: UIStrings.RuleList.full) { SymbolRuleEditing.save(rule, replacing: editing?.key, in: &$0) }
                 },
                 remove: { items in
                     let inputs = Set(items.map(\.key))
@@ -39,18 +39,48 @@ struct SymbolsPage: View {
                 },
                 setEnabled: { item, isEnabled in
                     let rule = SymbolRule(kind: kind, input: item.key, output: item.value, isEnabled: isEnabled)
-                    model.update { _ = SymbolRuleEditing.save(rule, in: &$0.symbolRules) }
+                    model.update { _ = SymbolRuleEditing.save(rule, in: &$0) }
                 },
-                importFile: { model.importRuleList(isSequence ? .symbolSequences : .symbolReadings) },
-                exportFile: { model.exportRuleList(isSequence ? .symbolSequences : .symbolReadings) },
-                tableHeight: isSequence ? DesignTokens.Size.Settings.ruleTableHeight : DesignTokens.Size.Settings.userDictionaryTableHeight
+                importFile: { model.importRuleList(list) },
+                exportFile: { model.exportRuleList(list) },
+                tableHeight: kind == .reading ? DesignTokens.Size.Settings.userDictionaryTableHeight : DesignTokens.Size.Settings.ruleTableHeight
             )
+        } header: {
+            Text(Self.title(of: kind))
+        } footer: {
+            if kind == .key {
+                Text(UIStrings.Features.symbolKeysNote).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private static func title(of kind: SymbolRule.Kind) -> String {
+        switch kind {
+        case .key: UIStrings.Features.symbolKeys
+        case .sequence: UIStrings.Features.sequences
+        case .reading: UIStrings.Features.readings
+        }
+    }
+
+    private static func problem(of kind: SymbolRule.Kind) -> String {
+        switch kind {
+        case .key: UIStrings.Features.invalidSymbolKey
+        case .sequence: UIStrings.Features.invalidSymbol
+        case .reading: UIStrings.Features.invalidReadingSymbol
+        }
+    }
+
+    private static func list(of kind: SymbolRule.Kind) -> RuleList {
+        switch kind {
+        case .key: .symbolKeys
+        case .sequence: .symbolSequences
+        case .reading: .symbolReadings
         }
     }
 
     /// 一覧の行．既定の決まりに利用者の決まりを重ね，利用者が足した決まりを後ろに並べる
-    private static func items(_ kind: SymbolRule.Kind, rules: [SymbolRule]) -> [RuleItem] {
-        SymbolRuleEditing.items(kind, rules: rules).map { item in
+    private static func items(_ kind: SymbolRule.Kind, in settings: HajimeDomain.Settings) -> [RuleItem] {
+        SymbolRuleEditing.items(kind, in: settings).map { item in
             switch item.origin {
             case .standard:
                 RuleItem(id: item.input, key: item.input, value: item.output, isEnabled: item.isEnabled, badge: nil, removal: .none, isKeyFixed: true)

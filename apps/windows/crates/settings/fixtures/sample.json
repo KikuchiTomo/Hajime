@@ -960,6 +960,50 @@
       }
     ],
     "symbols": {
+      "key": [
+        [
+          "!",
+          "！",
+          true,
+          "standard"
+        ],
+        [
+          "?",
+          "？",
+          true,
+          "standard"
+        ],
+        [
+          "(",
+          "（",
+          true,
+          "standard"
+        ],
+        [
+          ")",
+          "）",
+          true,
+          "standard"
+        ],
+        [
+          "*",
+          "＊",
+          false,
+          "changed"
+        ],
+        [
+          "#",
+          "＃",
+          false,
+          "changed"
+        ],
+        [
+          "~",
+          "～",
+          true,
+          "changed"
+        ]
+      ],
       "sequence": [
         [
           "->",

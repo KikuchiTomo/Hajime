@@ -528,6 +528,7 @@ extension SymbolRule.Kind {
         switch kind {
         case .sequence: self = .sequence
         case .reading: self = .reading
+        case .key: self = .key
         }
     }
 }

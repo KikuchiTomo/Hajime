@@ -205,7 +205,11 @@ impl Page {
                 extras::OTHER_ENGLISH_WORD_POSITION,
                 extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
             ],
-            Page::Symbols => vec![features::SEQUENCES, features::READINGS],
+            Page::Symbols => vec![
+                features::SYMBOL_KEYS,
+                features::SEQUENCES,
+                features::READINGS,
+            ],
             Page::Palette => vec![
                 palette::ENABLED,
                 palette::EMOJI_KEY,
@@ -686,6 +690,7 @@ fn list_files(control: &Control) -> Option<ListFiles> {
             import: FileTask::ImportUserDictionary,
             export: FileTask::ExportUserDictionary,
         },
+        Control::Symbols(SymbolKind::Key, _) => ListFiles::rule_list(RuleList::SymbolKeys),
         Control::Symbols(SymbolKind::Sequence, _) => {
             ListFiles::rule_list(RuleList::SymbolSequences)
         }
@@ -2654,6 +2659,16 @@ fn symbols() -> Vec<Section> {
         Section::new(title, rows)
     };
     vec![
+        Section {
+            footer: Some(features::SYMBOL_KEYS_NOTE),
+            ..section(
+                features::SYMBOL_KEYS,
+                SymbolKind::Key,
+                KEY_FIELDS,
+                crate::strings::Text::Limited(crate::strings::LimitedText::SymbolKey),
+                RuleList::SymbolKeys,
+            )
+        },
         section(
             features::SEQUENCES,
             SymbolKind::Sequence,
@@ -2670,6 +2685,11 @@ fn symbols() -> Vec<Section> {
         ),
     ]
 }
+
+const KEY_FIELDS: &[Field] = &[
+    Field::named("input", features::SYMBOL_KEY, false),
+    Field::named("output", features::OUTPUT, false),
+];
 
 const SEQUENCE_FIELDS: &[Field] = &[
     Field::named("input", features::INPUT, false),
