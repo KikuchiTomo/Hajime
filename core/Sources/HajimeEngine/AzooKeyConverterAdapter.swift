@@ -1078,18 +1078,42 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     private func makeResult(_ result: ConversionResult, readingLength: Int) -> Result {
+        // 1 語の入力で漢字の語を前に出す処理のあとに当てる(先に当てると，かなで書く読みの語がまた漢字に戻る)
+        let main = Self.addingReadingNotation(to: committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults)
+        let firstClauses = Self.addingReadingNotation(to: result.firstClauseResults)
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
-        let whole = committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults
-        for candidate in whole + result.firstClauseResults where seen.insert(candidate.text).inserted {
+        for candidate in main + firstClauses where seen.insert(candidate.text).inserted {
             all.append(register(candidate, readingLength: readingLength))
         }
         var clauseSeen = Set<String>()
         var clauses: [HajimeDomain.Candidate] = []
-        for candidate in result.firstClauseResults where clauseSeen.insert(candidate.text).inserted {
+        for candidate in firstClauses where clauseSeen.insert(candidate.text).inserted {
             clauses.append(register(candidate, readingLength: readingLength))
         }
         return Result(all: all, clauses: clauses)
+    }
+
+    /// 読みまで見て決まる書き方(ReadingNotation)に直した候補を，元の候補のすぐ前に足す．元の候補も残すので，元の書き方も選べる
+    private nonisolated static func addingReadingNotation(to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
+        candidates.flatMap { candidate in rewritten(candidate).map { [$0, candidate] } ?? [candidate] }
+    }
+
+    /// 語の書き方だけを直した候補．読みと語の区切りは変えない．変わらなければ nil．
+    /// 学習した語とユーザー辞書の語は，利用者が選んだ書き方なので変えない
+    nonisolated static func rewritten(_ candidate: KanaKanjiConverterModule.Candidate) -> KanaKanjiConverterModule.Candidate? {
+        // 記号や日付のように，語をつないだ文字と候補の文字が違う候補は変えない
+        guard candidate.text == candidate.data.lazy.map(\.word).joined() else { return nil }
+        var result = candidate
+        var changed = false
+        for (index, element) in candidate.data.enumerated() where element.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) {
+            guard let word = ReadingNotation.rewritten(word: element.word, reading: KanaWidth.hiragana(from: element.ruby)) else { continue }
+            result.data[index].word = word
+            changed = true
+        }
+        guard changed else { return nil }
+        result.text = result.data.map(\.word).joined()
+        return result
     }
 
     var hasDeferredConversion: Bool {
@@ -1126,7 +1150,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return result.mainResults + result.firstClauseResults
         } ?? []
         var seen = Set<String>()
-        let candidates = results.filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
+        let candidates = Self.addingReadingNotation(to: results).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
         segmentCandidateCache[reading] = candidates
         return candidates
     }
@@ -1145,7 +1169,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return converter.requestCandidates(composing, options: options).mainResults
         } ?? []
         var seen = Set<String>()
-        let candidates = results.filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
+        let candidates = Self.addingReadingNotation(to: results).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
         dictionaryCache[reading] = candidates
         return candidates
     }
@@ -1586,7 +1610,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return results.prefix(engine.combinedSelectionSearchCount)
             .filter { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
             .sorted { $0.value > $1.value }
-            .map { (register($0, readingLength: reading.count), Double($0.value)) }
+            .map { (register(Self.rewritten($0) ?? $0, readingLength: reading.count), Double($0.value)) }
     }
 
     /// メインのモデル(Zenzai)の対数確率を，検証木で 1 回の推論にまとめて求める(ZenzaiSentenceScorer の中身)．
@@ -1692,7 +1716,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let aligned = engine.withSession(scoringSessionID) { converter in
                 converter.experimentalAlignText(attempt, reading: reading, options: options)
             } ?? nil
-            if let aligned { return register(aligned, readingLength: reading.count) }
+            if let aligned { return register(Self.rewritten(aligned) ?? aligned, readingLength: reading.count) }
         }
         return nil
     }
