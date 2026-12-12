@@ -106,6 +106,8 @@ public final class InputSession {
     /// 打っているあいだの変換を待たずに裏で求めるか(setConversionArrivalHandler で届いたときの処理を入れたアプリだけ)．
     /// 待たないあいだは，前に見せた文にあとから打ったかなを足して見せ，届いたら出し直す(conversionDidArrive)
     private var defersLiveConversion = false
+    /// 表示を出し直してもらう処理(setConversionArrivalHandler)．打鍵の合間に合議を求め終えたときにも呼ぶ
+    private var conversionArrivalHandler: (@MainActor () -> Void)?
     /// 今の表示を作るあいだに，待たずに裏へ回した変換があったか
     private var renderAwaitsConversion = false
     /// 英単語の補正を，読みのもっともらしさを待たずに裏で求めているか．届いたときか，次のキーの前に決める
@@ -289,6 +291,7 @@ public final class InputSession {
     /// nil なら今までどおり，キーの処理の中で変換を待つ
     public func setConversionArrivalHandler(_ handler: (@MainActor () -> Void)?) {
         defersLiveConversion = handler != nil
+        conversionArrivalHandler = handler
         converter.setArrivalObserver(handler)
     }
 
@@ -886,7 +889,12 @@ public final class InputSession {
         let reading = composition.conversionReading
         let unchanged = { [self] in phase == .composing && composition.conversionReading == reading }
         let count = reading.count * 2 + DefaultSettings.fusionExtraSteps
-        return Array(repeating: { if unchanged() { _ = fusing.advanceFusion(for: reading) } }, count: count)
+        return Array(repeating: { [self] in
+            guard unchanged(), !fusing.hasFusion(for: reading) else { return }
+            // 求め終えると第 1 候補が替わることがある．打鍵が止まったときの表示を出しているなら，替わった文で出し直してもらう
+            // (見えている文と，Space の第 1 候補・Enter で確定する文を同じにする)
+            if fusing.advanceFusion(for: reading), fusing.hasFusion(for: reading), isSettled { conversionArrivalHandler?() }
+        }, count: count)
     }
 
     private var latticePreviewSteps: [@MainActor () -> Void] {
@@ -2241,7 +2249,8 @@ public final class InputSession {
         guard let fusing = activeFusing else { return }
         let reading = composition.conversionReading
         guard !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
-        fusing.prepareFusion(for: reading)
+        // 打鍵が止まったときの表示をこの読みで出したあとは，見えている文を Space で変えない(合議の結果は 2 番目から後ろにだけ使う)
+        fusing.prepareFusion(for: reading, keepingFirst: settledLive?.reading == reading)
     }
 
     /// 候補を文脈で並べ替えるもの．設定でオフなら nil
