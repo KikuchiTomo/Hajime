@@ -133,6 +133,7 @@ final class TypingLatencyProbe {
                 await Task.yield()
                 guard !Task.isCancelled, let self else { return }
                 self.record(self.measure("あとから足す") { step() }, source: "足")
+                if self.session.awaitsShownScoring { guard await self.fuse() else { return } }
             }
             if let self, self.session.awaitsWorkAfterShowing { _ = await self.fuse() }
         }
