@@ -40,6 +40,9 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 読み全体を Zenzai を使わずに変換したときの語の並び．文節の区切りを決めるのに使う(ClauseSplitter)．
     /// Zenzai が書き換えた候補は語の区切りを持たないことがあるので，区切りはこちらで決める
     func segmentationWords(for reading: String) -> [Candidate.Word]
+    /// segmentationWords の変換を，待たずに裏で求めておく．手元にあれば true．false なら裏で求めているので，true になるまで呼び直す．
+    /// 裏で求められない変換器では true を返す(segmentationWords の中で求める)
+    func prepareSegmentationWords(for reading: String) -> Bool
     /// 打ったキーの打ち間違いを直した読みの候補を，よさそうな順に返す(「ようですね」→「よいですね」)．
     /// 文脈を見る変換(Zenzai)が無ければ空．重いので 1 キーごとには呼ばない
     func typoCorrections(forKeys keys: String) -> [ReadingCorrection]
@@ -101,6 +104,7 @@ extension KanaKanjiConverting {
     public func consumeDeferredMiss() -> Bool { false }
     public func setArrivalObserver(_ observer: (@MainActor () -> Void)?) {}
     public func prefetchCandidates(for reading: String) -> Bool { true }
+    public func prepareSegmentationWords(for reading: String) -> Bool { true }
     public func listCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
     public var hasDeferredConversion: Bool { false }
     public func performDeferredConversion() {}

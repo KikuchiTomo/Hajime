@@ -278,6 +278,14 @@ private struct ConversionTab: View {
                 }
             }
             BuiltLater(stage: 4) {
+                Section(UIStrings.More.rereadingSection) {
+                    ResettableToggle(model: model, title: UIStrings.More.rereading, keyPath: \.rereading)
+                        .disabled(model, unless: \.liveConversion)
+                    ResettableRow(model: model, keyPath: \.rereadingDelay) {
+                        SecondsSlider(title: UIStrings.More.rereadingDelay, value: model.binding(\.rereadingDelay), range: DefaultSettings.rereadingDelayRange)
+                    }
+                    .disabled(model, unless: \.rereading)
+                }
                 Section(UIStrings.Features.notation) {
                     ResettablePicker(model: model, title: UIStrings.Features.okurigana, keyPath: \.okuriganaStyle, label: UIStrings.Features.label(for:))
                     ResettableToggle(model: model, title: UIStrings.Features.prefersKatakana, keyPath: \.prefersKatakana)

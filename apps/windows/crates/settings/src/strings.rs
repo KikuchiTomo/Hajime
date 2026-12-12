@@ -722,6 +722,9 @@ pub mod more {
     pub const REVIEW_CORRECTION_TIMEOUT: &str = "見直しの時間の上限";
     pub const LATE_CORRECTION_TIMEOUT: &str = "変換後の修正の時間の上限";
     pub const REMEMBERS_REJECTED_CORRECTIONS: &str = "自動修正のキャンセルを学習";
+    pub const REREADING_SECTION: &str = "変換の見直し";
+    pub const REREADING: &str = "迷いやすい変換に別の候補を表示(試験的)";
+    pub const REREADING_DELAY: &str = "別の候補を表示するまでの待ち時間";
     pub const THEME: &str = "テーマ";
     pub const CUSTOM_THEMES: &str = "カスタムテーマ";
     pub const DUPLICATE: &str = "現在のテーマを複製";
@@ -928,6 +931,7 @@ pub mod keys {
         ("deleteBackward", "左の文字を削除"),
         ("insertBoundary", "現在位置で区切る"),
         ("acceptSuggestion", "「もしかして」に修正・予測を確定"),
+        ("revertSuggestion", "別の候補への入れ替えを戻す"),
         ("toHiragana", "全文をひらがなに変換"),
         ("toKatakana", "全文を全角カタカナに変換"),
         ("toHalfwidthKatakana", "全文を半角カタカナに変換"),
@@ -1005,15 +1009,28 @@ pub mod keys {
             "学習を使わずに変換し、学習もしません",
         ),
         ("insertBoundary", "現在の位置で文節を区切ります"),
-        ("acceptSuggestion", "「もしかして」の読みに修正します"),
+        (
+            "acceptSuggestion",
+            "「もしかして」の読みに修正します。別の候補の表示中は入れ替えます",
+        ),
+        (
+            "revertSuggestion",
+            "「変換の見直し」の別の候補に入れ替えた文節を、元に戻します",
+        ),
         ("switchKanaType", "ひらがな → 全角カタカナ → 半角カタカナ"),
         ("nextCandidate", "入力中は変換を開始します"),
         (
             "previousCandidate",
             "入力中は変換を開始し、文字種を選択します",
         ),
-        ("nextUncertainSegment", "誤変換の多い文節に移動します"),
-        ("previousUncertainSegment", "誤変換の多い文節に移動します"),
+        (
+            "nextUncertainSegment",
+            "誤変換の多い文節に移動します。入力中は、別の候補がある文節に移動します",
+        ),
+        (
+            "previousUncertainSegment",
+            "誤変換の多い文節に移動します。入力中は、別の候補がある文節に移動します",
+        ),
         ("jumpToSegment1", "ツリー表示のその位置の文節に移動します"),
         ("jumpToSegment2", "ツリー表示のその位置の文節に移動します"),
         ("jumpToSegment3", "ツリー表示のその位置の文節に移動します"),
@@ -1381,6 +1398,8 @@ pub mod sync {
         ("liveConversionSkipLength", "ライブ変換しない文字数"),
         ("englishSkipLength", "英単語に変換しない文字数"),
         ("correctionDelay", "見直しまでの待ち時間"),
+        ("rereading", "迷いやすい変換に別の候補を表示(試験的)"),
+        ("rereadingDelay", "別の候補を表示するまでの待ち時間"),
         ("reviewCorrectionTimeout", "見直しの時間の上限"),
         ("lateCorrectionTimeout", "変換後の修正の時間の上限"),
         ("remembersRejectedCorrections", "自動修正のキャンセルを学習"),
