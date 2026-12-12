@@ -79,7 +79,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
-    private let languageModel: CharacterNGramModel?
+    fileprivate let languageModel: CharacterNGramModel?
     /// 探索の中で使う言語モデルの表(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
     /// 経路の表記の点を探索の中で足し，上位の候補を共起の表で再ランキングする
     private let searchModel: SearchLanguageModel?
@@ -1238,6 +1238,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         if arrived { arrivalObserver?() }
     }
 
+    func sentenceScores(of texts: [String]) -> [Double]? {
+        engine.languageModel.map { model in texts.map { Double(model.logProbability(of: $0)) } }
+    }
+
     /// 語の区切りを求める変換の指定．語の区切りだけを使うので，Zenzai・絵文字・特別な候補・打ち間違いの補正を使わない(plausibility と同じ軽い変換)
     private var segmentationOptions: ConvertRequestOptions {
         var options = engine.options(leftContext: nil, usesZenzai: false, candidateCount: 1, rescores: true)
@@ -1608,8 +1612,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         typing = false
         defer { typing = wasTyping }
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
+              // 2 つのモデルの文は多くが同じか一部だけ違うので，今の第 1 候補を出力の見込みに渡し，まとめて確かめる(出力は変わらない)
               let progress = jinen.beginConversion(reading: reading, leftContext: leftContext ?? "",
-                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength) else {
+                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, draft: current.text) else {
             _ = finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             return nil
         }
