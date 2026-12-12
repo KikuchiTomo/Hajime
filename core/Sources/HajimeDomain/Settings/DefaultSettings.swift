@@ -996,7 +996,7 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),
     ]
     /// 直した変換の記録(文脈学習．R-33)を変換に使うか
-    public static let contextLearning = false
+    public static let contextLearning = true
     /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
     public static let maximumCorrectionRecords = 1000
     /// 直した変換の記録に残す，前後の語の長さ(あいだのかなを含む字数．直した語に近い側を残す)

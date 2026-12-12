@@ -397,7 +397,7 @@
     "latexConversion": false,
     "launcherCommands": true,
     "learning": "enabled",
-    "contextLearning": false,
+    "contextLearning": true,
     "listCandidatesPerPage": 9,
     "candidateGridColumns": 4,
     "expandsGridOnPaging": false,
