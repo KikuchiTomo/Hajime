@@ -896,7 +896,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             stages.append(.init(stream: .typing, session: typingSessionID, options: options, key: Self.typingCacheKey(reading), usesZenzai: false,
                                 onlyIfLatest: false))
         }
-        var options = engine.options(leftContext: leftContext, usesZenzai: true, usesTypingModel: false)
+        // 待って求める変換(request)と同じく，文全体の候補を言語モデルで並べ直す(Zenzai を使う変換では変換器が並べ直さない)
+        var options = engine.options(leftContext: leftContext, usesZenzai: true, usesTypingModel: false, rescores: true)
         if learningSuspended { options.learningType = .nothing }
         // 速い変換を先に出したときは，打ち進めていれば Zenzai の変換を飛ばす(次の読みの速い変換を待たせない)
         stages.append(.init(stream: nil, session: sessionID, options: options, key: reading, usesZenzai: engine.usesZenzai, onlyIfLatest: !stages.isEmpty))
