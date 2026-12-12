@@ -25,8 +25,12 @@ public final class EnglishWordListLexicon: EnglishLexicon {
         (words.englishWords?.contains(text) ?? false) || base.isWord(text)
     }
 
+    /// 同梱の表にある語だけを候補にする．OS の辞書の候補には，めったに使わない語や語尾を付けて作った語(mergefy)が混ざり，
+    /// 辞書に無い名前(mergify)を別の語に直してしまうため
     public func suggestions(for text: String) -> [String] {
-        base.suggestions(for: text)
+        let suggestions = base.suggestions(for: text)
+        guard let words = words.englishWords, !words.isEmpty else { return suggestions }
+        return suggestions.filter(words.contains)
     }
 
     public func spelling(of word: String) -> String? {

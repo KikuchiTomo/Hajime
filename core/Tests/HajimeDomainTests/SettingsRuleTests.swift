@@ -125,6 +125,11 @@ struct TypoCorrectionRuleTests {
         let rule = TypoCorrectionRule(level: .standard)
         #expect(rule.correction(for: "pthon", isWord: false, suggestions: ["python"]) == "python")
         #expect(rule.correction(for: "pthon", isWord: false, suggestions: ["marathon"]) == nil)
+        // 最初の文字の違う語，隣でないキーの取り違え，続きを足しただけの語，4 文字の並びは，別の名前を打ったものとみなす
+        #expect(rule.correction(for: "rclone", isWord: false, suggestions: ["clone"]) == nil)
+        #expect(rule.correction(for: "pydantic", isWord: false, suggestions: ["pedantic"]) == nil)
+        #expect(rule.correction(for: "guesstima", isWord: false, suggestions: ["guesstimate"]) == nil)
+        #expect(rule.correction(for: "sbme", isWord: false, suggestions: ["same"]) == nil)
     }
 
     @Test("控えめの設定では綴りの誤りを直さない")
