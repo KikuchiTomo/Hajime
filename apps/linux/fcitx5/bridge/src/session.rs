@@ -162,8 +162,9 @@ impl Session {
             return Output::default();
         }
         // 英数のモードで受け取らないキーは，エンジンと通信せずにアプリに渡す(ゲームの操作のキーを待たせない)．
-        // 受け取るキーの判断は Windows の DLL と同じ(tsf の filter)
+        // 受け取るキーの判断は Windows の DLL と同じ(tsf の filter)．「¥」のキーは，修飾キーによって入れる文字をエンジンが決めるので送る
         if self.late.is_empty()
+            && input.key != Key::Yen
             && self
                 .passing
                 .as_ref()
@@ -642,6 +643,12 @@ mod tests {
         };
         session.passing = passing(&state);
         assert_eq!(session.key(enter(), context()), Output::default());
+        let yen = KeyInput {
+            key: Key::Yen,
+            ..enter()
+        };
+        assert_eq!(session.key(yen, context()).commit, "かな");
+        session.passing = passing(&state);
         // 表にあるキーは送る．返事で状態が変わる(ここでは日本語のモード)と，次のキーからはすべて送る
         let toggle = KeyInput {
             key: Key::HankakuZenkaku,
