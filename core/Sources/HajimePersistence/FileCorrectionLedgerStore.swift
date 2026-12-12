@@ -14,23 +14,29 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
     /// 読んだ記録．まだ読んでいなければ nil
     private var loaded: CorrectionLedger?
     private var hasUnsavedChanges = false
+    /// 消した行があり，まだファイルから消せていないか．学習の設定によらず，書けるまで試す
+    private var hasUnsavedRemoval = false
+    private let reader: StoredFile.Reader
 
-    public init(fileURL: URL, settings: any SettingsReading) {
+    public convenience init(fileURL: URL, settings: any SettingsReading) {
+        self.init(fileURL: fileURL, settings: settings, reader: { try ProtectedFile.read(from: $0, maximumBytes: $1) })
+    }
+
+    init(fileURL: URL, settings: any SettingsReading, reader: @escaping StoredFile.Reader) {
         self.fileURL = fileURL
         self.settings = settings
+        self.reader = reader
     }
 
     public var ledger: CorrectionLedger {
         guard settings.current.learning != .disabled else { return CorrectionLedger() }
-        if let loaded { return loaded }
-        let ledger = Self.load(from: fileURL)
-        loaded = ledger
-        return ledger
+        return load() ?? CorrectionLedger()
     }
 
     public func update(_ change: (inout CorrectionLedger) -> Void) {
         guard settings.current.learning == .enabled else { return }
-        var changed = ledger
+        // 今はファイルを開けなければ，この 1 件は残さない(空の記録に足して書くと，前の記録をすべて消してしまう)
+        guard var changed = load() else { return }
         change(&changed)
         guard changed != loaded else { return }
         loaded = changed
@@ -38,8 +44,10 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
     }
 
     public func flush() {
-        guard hasUnsavedChanges, settings.current.learning == .enabled, let loaded else { return }
-        hasUnsavedChanges = !save(loaded)
+        guard hasUnsavedRemoval || (hasUnsavedChanges && settings.current.learning == .enabled), let loaded else { return }
+        guard save(loaded) else { return }
+        hasUnsavedChanges = false
+        hasUnsavedRemoval = false
     }
 
     /// ファイルに書く．書けなければ false(次に書き出すときにもう一度試す．エラーの中身にはパスが入るので出さない)
@@ -59,22 +67,29 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
 
     public func removeAll() {
         loaded = CorrectionLedger()
-        hasUnsavedChanges = false
-        try? FileManager.default.removeItem(at: fileURL)
+        hasUnsavedRemoval = true
+        flush()
     }
 
     public func remove(where matches: (CorrectionRecord) -> Bool) {
-        var changed = loaded ?? Self.load(from: fileURL)
+        guard var changed = load() else { return }
         guard changed.remove(where: matches) > 0 else { return }
         loaded = changed
-        hasUnsavedChanges = !save(changed)
+        hasUnsavedRemoval = true
+        flush()
     }
 
-    /// 読めないファイル(無い・大きすぎる・UTF-8 でない)は空の記録として始める．合わない行は CorrectionLedger が捨てる
-    private static func load(from url: URL) -> CorrectionLedger {
-        guard let data = try? ProtectedFile.read(from: url, maximumBytes: DefaultSettings.maximumCorrectionLedgerFileBytes),
-            let text = String(data: data, encoding: .utf8)
-        else { return CorrectionLedger() }
-        return CorrectionLedger(decoding: text)
+    /// 記録を読む．読めないファイル(無い・大きすぎる・UTF-8 でない)は空の記録として始める．合わない行は CorrectionLedger が捨てる．
+    /// 今は開けないファイルなら nil を返し，次に使うときに読み直す
+    private func load() -> CorrectionLedger? {
+        if let loaded { return loaded }
+        let ledger: CorrectionLedger
+        switch StoredFile.read(fileURL, maximumBytes: DefaultSettings.maximumCorrectionLedgerFileBytes, using: reader) {
+        case .unavailable: return nil
+        case .missing, .invalid: ledger = CorrectionLedger()
+        case .data(let data): ledger = String(data: data, encoding: .utf8).map(CorrectionLedger.init(decoding:)) ?? CorrectionLedger()
+        }
+        loaded = ledger
+        return ledger
     }
 }
