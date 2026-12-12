@@ -11,9 +11,10 @@ public protocol EngineByteStream: AnyObject, Sendable {
 }
 
 /// 1 つの接続で，要求を読んでサービスに渡し，応答を書き返す．送り方によらない部分(Windows と Linux で共通)．
-/// 接続ごとのスレッドで呼ぶ．サービスはメインアクターで動かす
+/// 接続ごとのスレッドで呼ぶ．サービスはメインアクターで動かす．noteActivity は要求が来るたびに呼ぶ
 public enum EngineRequestLoop {
-    public static func serve(_ stream: some EngineByteStream, service: EngineService, isCandidateWindow: Bool, isSettingsApp: Bool = false) {
+    public static func serve(_ stream: some EngineByteStream, service: EngineService, isCandidateWindow: Bool, isSettingsApp: Bool = false,
+                             noteActivity: (@MainActor @Sendable () -> Void)? = nil) {
         let id = onMain { service.connect(isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp) }
         defer {
             onMain { service.disconnect(id) }
@@ -28,7 +29,10 @@ public enum EngineRequestLoop {
                 while let body = try reader.nextBody() {
                     let request = try MessageFraming.decode(WireRequest.self, from: body)
                     let response: WireResponse
-                    switch onMain({ service.reply(to: request, from: id) }) {
+                    switch onMain({
+                        noteActivity?()
+                        return service.reply(to: request, from: id)
+                    }) {
                     case .now(let immediate):
                         response = immediate
                     case .later(let work):

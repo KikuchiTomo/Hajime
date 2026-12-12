@@ -222,6 +222,7 @@ MainActor.assumeIsolated {
                                        correctionDelay: arguments.value(of: "--correction-delay").flatMap(Double.init),
                                        prepares: !CommandLine.arguments.contains("--no-prepare"),
                                        rereads: CommandLine.arguments.contains("--rereading"),
+                                       memoryReturnInterval: arguments.value(of: "--return-memory").flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil },
                                        measuresCPUTime: CommandLine.arguments.contains("--cpu-time"))
         } else if let file = arguments.value(of: "--evaluate-operations") {
             let presentations = (arguments.value(of: "--presentation") ?? CandidatePresentation.allCases.map(\.rawValue).joined(separator: ","))
