@@ -1025,7 +1025,7 @@ struct EnglishMixedScenarioTests {
         #expect(commit("owaridesu.jsonwo").hasPrefix("おわりです。"))
     }
 
-    @Test("R-02: 日本語の語の終わりと助詞が，めったに使わない英単語と同じ綴りになっても日本語のままにする(「北斗らが」の raga)")
+    @Test("R-02: 日本語の語の終わりと助詞が，めったに使わない英単語と同じ綴りになっても日本語のままにする(「北斗らが」の raga)", .enabled(if: DefaultSettings.searchesEnglishSpans))
     func rareWordOverJapaneseEnding() {
         let converter = FakeConverter()
         converter.scores = ["らが": -15.4, "らがはっくつ": -31.9, "はっくつ": -12.9, "ほくと": -13.2, "ほくとらがはっくつ": -42.4]

@@ -15,6 +15,16 @@ use ipc::{
     TargetEntry,
 };
 
+/// 追加の語彙の要求の結果
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VocabularyOutcome {
+    State(ipc::ExtraVocabularyState),
+    /// 入れられなかった・消せなかった
+    Failed(FileFailure),
+    /// 動いているエンジンが，追加の語彙の要求を知らない前のバージョン
+    Unsupported,
+}
+
 /// 学習した内容を 1 回の要求で消す数
 const LEARNED_CHUNK: usize = 100;
 
@@ -415,6 +425,34 @@ impl<E: Engine> EngineStore<E> {
         }
     }
 
+    /// 追加の語彙の状態を読む．要求を知らない前のバージョンのエンジンの見分け方は read_linked_dictionaries と同じ
+    pub fn read_extra_vocabulary(&self) -> Result<VocabularyOutcome, StoreError> {
+        match self.engine.request_added(RequestBody::ReadExtraVocabulary) {
+            Ok(response) => vocabulary_outcome(Some(response)),
+            Err(NoReply::Closed) if self.engine.request(RequestBody::ReadSync).is_some() => {
+                Ok(VocabularyOutcome::Unsupported)
+            }
+            Err(_) => Err(StoreError::Unavailable),
+        }
+    }
+
+    /// 追加の語彙を消す(エンジンは次に起動したときに消す)
+    pub fn remove_extra_vocabulary(&self) -> Result<VocabularyOutcome, StoreError> {
+        vocabulary_outcome(self.engine.request(RequestBody::RemoveExtraVocabulary))
+    }
+
+    /// 追加の語彙のファイルを入れる．エンジンが確認して展開し終えるまで，応答を別のスレッドで待つ
+    pub fn install_extra_vocabulary_later(
+        &self,
+        path: String,
+        done: Box<dyn FnOnce(Result<VocabularyOutcome, StoreError>) + Send>,
+    ) {
+        self.engine.request_file_later(
+            RequestBody::InstallExtraVocabulary { path },
+            Box::new(move |response| done(vocabulary_outcome(response))),
+        );
+    }
+
     /// リンクしたファイルを足す・外す・オンとオフを切り替える・読み直す．変えたあとの一覧か，変えられなかった理由を返す．
     /// エンジンがファイルを読んでから答える要求(crate::linked::reads_file)は，ファイルの読み書きと同じ時間だけ待つ
     /// (つながらないネットワークドライブなどでは，エンジンが読むのをやめるまで応答が返らない)
@@ -590,6 +628,16 @@ fn import_outcome(response: Option<ResponseBody>) -> Result<FileOutcome, StoreEr
 }
 
 /// リンクしたファイルの要求への応答を，一覧か，変えられなかった理由にする
+fn vocabulary_outcome(response: Option<ResponseBody>) -> Result<VocabularyOutcome, StoreError> {
+    match response {
+        None => Err(StoreError::Unavailable),
+        Some(ResponseBody::ExtraVocabulary { info }) => Ok(VocabularyOutcome::State(info.state)),
+        Some(ResponseBody::FileFailed { reason }) => Ok(VocabularyOutcome::Failed(reason)),
+        Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
+        Some(_) => Err(StoreError::Malformed),
+    }
+}
+
 fn linked_outcome(response: Option<ResponseBody>) -> Result<LinkedOutcome, StoreError> {
     match response {
         None => Err(StoreError::Unavailable),
