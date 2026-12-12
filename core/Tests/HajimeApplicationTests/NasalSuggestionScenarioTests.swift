@@ -251,7 +251,7 @@ struct NasalSuggestionScenarioTests {
         harness.press(.tab)
         #expect(harness.marked.text == "みんな")
         let plain = Harness(converter: converter())
-        plain.type("mina")
+        plain.type("mika")
         #expect(plain.session.correctionRequest == nil)
         plain.settle()
         #expect(plain.note == nil)
