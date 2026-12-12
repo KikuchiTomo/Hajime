@@ -41,6 +41,15 @@ struct SingleWordRescoringTests {
         #expect(try candidates(for: reading, languageModel: languageModel()).first == expected)
     }
 
+    @Test("1 語だけの入力では，すぐあとで句が終わりやすい候補(言い切りの形)を選ぶ",
+          arguments: [("まなぶ", "学ぶ", "ぶ。"), ("のぼる", "登る", "る。")])
+    func prefersPhraseEnd(reading: String, expected: String, ending: String) throws {
+        // どの文字にも同じ点が付く表では，重みを下げても字の少ない候補が 1 番目になる
+        #expect(try candidates(for: reading, languageModel: languageModel()).first != expected)
+        // 言い切りの形のあとに句点が来やすい表では，言い切りの形が 1 番目になる
+        #expect(try candidates(for: reading, languageModel: languageModel([ending: -0.5])).first == expected)
+    }
+
     @Test("2 語以上の候補が 1 番目になる入力は，これまでどおり言語モデルの点で並べる")
     func rescoresSentence() throws {
         let reading = "きかんのこうぞう"
