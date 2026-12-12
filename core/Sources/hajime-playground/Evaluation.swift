@@ -548,16 +548,18 @@ enum Evaluation {
 private final class ConversionInterrupter {
     private var timer: Timer?
     private var count = 0
+    private let session: any KanaKanjiConverting
 
     init(session: any KanaKanjiConverting) {
+        self.session = session
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.count += 1
                 // 前の文字を毎回変え，前の結果を使い回さずにモデルを使わせる
-                session.endComposition()
-                session.setLeftContext("\(self.count)番目の例です。")
-                _ = session.candidates(for: "きょうはいいてんきです")
+                self.session.endComposition()
+                self.session.setLeftContext("\(self.count)番目の例です。")
+                _ = self.session.candidates(for: "きょうはいいてんきです")
             }
         }
     }
