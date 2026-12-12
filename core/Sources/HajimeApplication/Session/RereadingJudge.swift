@@ -24,6 +24,12 @@ public struct RereadingJudge {
         return clauses
     }
 
+    /// 見えている文が分かっているときの，Space の直後の文節．文節が 1 つにしかならなければ nil．
+    /// 書き出した文から区切りだけを求め直す評価(hajime-playground --replay-segments)が，製品と同じ区切り方を使うための入り口
+    public func clauses(of reading: String, sentence: Candidate) -> [ClauseDisagreement.Clause]? {
+        LatticeBuilder(converter: converter).clauses(of: reading, sentence: sentence)
+    }
+
     /// 古典的な変換と文字 n-gram の票(Zenzai を使わない変換の語の並び)．語が無ければ nil
     public func classicVote(for reading: String) -> ClauseDisagreement.Vote? {
         let words = converter.segmentationWords(for: reading)
