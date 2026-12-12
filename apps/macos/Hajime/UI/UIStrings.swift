@@ -762,6 +762,7 @@ enum UIStrings {
         static let autoClosingBrackets = "閉じ括弧を自動で入力"
         static let slash = "/ キーで入力する文字"
         static let spaceWidth = "スペース幅"
+        static let alphanumericSpacing = "日本語と英数字の間にスペースを入力"
         static let numberWidth = "数字幅"
         static let numberSeparators = "数字のあとはピリオドとカンマ"
         static let alphanumericHyphen = "英数字のあとはハイフン"
@@ -865,6 +866,14 @@ enum UIStrings {
         static func label(for style: PunctuationStyle) -> String { style.comma + style.period }
         static func label(for style: BracketStyle) -> String { style.open + style.close }
         static func label(for style: SlashStyle) -> String { style.text }
+
+        static func label(for spacing: AlphanumericSpacing) -> String {
+            switch spacing {
+            case .off: "しない"
+            case .letters: "英字のみ"
+            case .lettersAndDigits: "英字と数字"
+            }
+        }
 
         static func label(for width: CharacterWidth) -> String {
             switch width {
@@ -1431,7 +1440,8 @@ extension UIStrings {
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
             "autoClosingBrackets": UIStrings.Settings.autoClosingBrackets,
-            "spaceWidth": UIStrings.Settings.spaceWidth, "numberWidth": UIStrings.Settings.numberWidth,
+            "spaceWidth": UIStrings.Settings.spaceWidth, "alphanumericSpacing": UIStrings.Settings.alphanumericSpacing,
+             "numberWidth": UIStrings.Settings.numberWidth,
             "alphabetWidth": More.alphabetWidth, "shiftStartsAlphabet": More.shiftStartsAlphabet,
             "numberSeparators": UIStrings.Settings.numberSeparators, "alphanumericHyphen": UIStrings.Settings.alphanumericHyphen,
             "punctuationCommits": UIStrings.Settings.punctuationCommits,

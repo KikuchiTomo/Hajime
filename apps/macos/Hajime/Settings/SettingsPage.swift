@@ -78,7 +78,7 @@ extension SettingsView {
         /// 検索で見つけるための言葉．ページの名前に加え，そのページにある項目の名前
         var keywords: [String] {
             switch self {
-            case .input: [UIStrings.Choice.inputStyle, UIStrings.Choice.keyboardLayout, UIStrings.Settings.punctuation, UIStrings.Settings.autoClosingBrackets, UIStrings.Features.keypadDirect,
+            case .input: [UIStrings.Choice.inputStyle, UIStrings.Choice.keyboardLayout, UIStrings.Settings.punctuation, UIStrings.Settings.autoClosingBrackets, UIStrings.Settings.alphanumericSpacing, UIStrings.Features.keypadDirect,
                           UIStrings.Settings.numberSeparators, UIStrings.Settings.alphanumericHyphen, UIStrings.Settings.questionExclamationCommits,
                           UIStrings.Settings.keypadCalculation, UIStrings.Settings.cyclesLetterCase]
             case .conversion: [UIStrings.Menu.liveConversion, UIStrings.Choice.presentation, UIStrings.Choice.initialFocus, UIStrings.Features.okurigana, UIStrings.Features.prefersKatakana,

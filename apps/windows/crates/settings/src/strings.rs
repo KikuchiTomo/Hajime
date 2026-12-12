@@ -38,6 +38,7 @@ pub mod settings {
     pub const AUTO_CLOSING_BRACKETS: &str = "閉じ括弧を自動で入力";
     pub const SLASH: &str = "/ キーで入力する文字";
     pub const SPACE_WIDTH: &str = "スペース幅";
+    pub const ALPHANUMERIC_SPACING: &str = "日本語と英数字の間にスペースを入力";
     pub const NUMBER_WIDTH: &str = "数字幅";
     pub const NUMBER_SEPARATORS: &str = "数字のあとはピリオドとカンマ";
     pub const ALPHANUMERIC_HYPHEN: &str = "英数字のあとはハイフン";
@@ -1326,6 +1327,7 @@ pub mod sync {
         ("autoClosingBrackets", "閉じ括弧を自動で入力"),
         ("slash", "/ キーで入力する文字"),
         ("spaceWidth", "スペース幅"),
+        ("alphanumericSpacing", "日本語と英数字の間にスペースを入力"),
         ("numberWidth", "数字幅"),
         ("alphabetWidth", "英字幅"),
         ("shiftStartsAlphabet", "Shift で英字入力"),
