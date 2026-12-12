@@ -1309,12 +1309,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     private var fusionJob: FusionJob?
+    /// 求めている合議の結果で，第 1 候補を替えないか(prepareFusion の keepingFirst)
+    private var keepsFusionFirst = false
 
     /// 読み全体を jinen でも変換し，読みにそろえてから，今の第 1 候補(Zenzai)と比べる．
     /// 2 つのモデルの点数(FirstCandidateArbitration)で上回れば第 1 候補に，そうでなければ 2 番目に重ねる
     /// Space で求めるときは，「自動」の測定を進めない(Space を待たせない)
-    func prepareFusion(for reading: String) {
+    func prepareFusion(for reading: String, keepingFirst: Bool) {
         guard let jinen = engine.jinen else { return }
+        keepsFusionFirst = keepingFirst
+        defer { keepsFusionFirst = false }
         while !advanceRecordingCost(reading, jinen: jinen) {}
     }
 
@@ -1377,7 +1381,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             if let currentByMain = main[0], let challengerByMain = main[1], let currentByOther = other[0], let challengerByOther = other[1] {
                 let scores = FirstCandidateArbitration.Scores(currentByMain: currentByMain, challengerByMain: challengerByMain,
                                                               currentByOther: Double(currentByOther), challengerByOther: Double(challengerByOther))
-                first = FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
+                first = !keepsFusionFirst
+                    && FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
                 margin = FirstCandidateArbitration.margin(scores, weight: DefaultSettings.fusionOtherModelWeight)
             }
             let outcome = FusionOutcome.differs(challenger: challenger, current: job.current, adopted: first, margin: margin)
