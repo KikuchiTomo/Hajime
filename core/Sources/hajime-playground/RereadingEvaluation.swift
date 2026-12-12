@@ -156,7 +156,7 @@ enum RereadingEvaluation {
             sentence.votes = votes
             if dumps {
                 if let line = try? encoder.encode(DumpRow(sentence)) { print(String(decoding: line, as: UTF8.self)) }
-                fflush(stdout)
+                fflush(nil)
                 continue
             }
             sentences.append(sentence)
