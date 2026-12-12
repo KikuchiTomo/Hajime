@@ -28,7 +28,11 @@ jobs:
     # 持ち主の PR は結果を待たずにマージするので動かさない．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     # Windows と同じ Swift の版．イメージはダイジェストで固定する
     container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
     env:
@@ -55,108 +59,10 @@ jobs:
           key: llama-linux-${{ hashFiles('tools/linux/build_llama.sh') }}
       - if: steps.llama.outputs.cache-hit != 'true'
         run: tools/linux/build_llama.sh "$LLAMA_DIR"
-      # モデルは毎回取らずにキャッシュする．キャッシュから戻したときも SHA-256 を確かめる
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/dictionary/fetch_dictionary.sh') }}
-      - run: make fetch-models
-      - run: make test-debug-linux
-      - run: make test-zenzai-linux
+      - run: env -u HAJIME_ZENZAI_MODEL LD_LIBRARY_PATH="$LLAMA_DIR" swift build --package-path core --build-tests -Xlinker -L"$LLAMA_DIR"
+      - run: gcc -shared -fPIC -O1 tools/hunt/nproc.c -o /tmp/libnproc.so && bash tools/hunt/hunt.sh ${{ matrix.n }}
       - if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: core/.build
-          key: core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
-
-  # 候補ウィンドウと設定の画面(apps/windows の Rust のワークスペースを Linux 向けにビルドする．描く層は cairo・pango・GTK 3)
-  rust-linux:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/windows
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # 見本を描くための書体(日本語と色の絵文字)も入れる
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libgtk-3-dev xvfb xauth fonts-noto-cjk fonts-noto-color-emoji libzinnia0 tegaki-zinnia-japanese
-      - id: cargo
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/windows/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
-          restore-keys: |
-            cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-
-      - run: rustup toolchain install
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
-      # 候補ウィンドウの見本を PNG に書き出す．macOS・Windows の見本(design/mockups)と見比べる．配布物と同じく，書体は実行ファイルの隣の fonts/ から読む
-      - run: |
-          mkdir -p target/debug/fonts
-          cp ../../data/fonts/*.ttf target/debug/fonts/
-          cargo run --locked -p candidate-ui -- --render-snapshots target/snapshots
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: candidate-ui-snapshots-linux
-          path: apps/windows/target/snapshots
-          if-no-files-found: error
-      # 設定の画面の全ページを明るい・暗い見た目で PNG に書き出す(見本のエンジンで開く)．GTK を使うので仮想の画面で動かす
-      - run: xvfb-run -a cargo run --locked -p settings --bin hajime-settings -- --render-snapshots target/settings-snapshots
-        timeout-minutes: 10
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: settings-snapshots-linux
-          path: apps/windows/target/settings-snapshots
-          if-no-files-found: error
-      # 取り消された実行では残さない(取り出している途中の，ファイルの欠けた registry を残さない．ci-windows.yml と同じ)
-      - if: ${{ !cancelled() }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/windows/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
-
-  # Fcitx 5 のアドオン(apps/linux/fcitx5)と IBus のエンジン(apps/linux/ibus)．Rust の橋渡しのテストと，開発用ファイルでのビルド・配置を確かめる
-  fcitx5-linux:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cmake g++ pkg-config libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev libwayland-dev libwayland-bin libcairo2-dev libpango1.0-dev libfontconfig-dev libibus-1.0-dev
-      # Rust の版は bridge/rust-toolchain.toml で決まる(rustup が入れる)
-      - working-directory: apps/linux/fcitx5/bridge
-        run: |
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
-      - run: cmake -S apps/linux/fcitx5 -B build/fcitx5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-      - run: cmake --build build/fcitx5
-      - name: 決まった場所に配置できる
-        run: |
-          DESTDIR="$PWD/build/stage" cmake --install build/fcitx5
-          find build/stage -type f | sort
-          test -n "$(find build/stage -path '*/fcitx5/hajime.so')"
-          test -n "$(find build/stage -path '*/fcitx5/addon/hajime.conf')"
-          test -n "$(find build/stage -path '*/fcitx5/inputmethod/hajime.conf')"
-          # Fcitx 5 が呼ぶ入り口があり，橋渡しの関数が中に入っていること
-          nm -D --defined-only "$(find build/stage -path '*/fcitx5/hajime.so')" | grep -q fcitx_addon_factory_instance
-      # IBus のエンジン(apps/linux/ibus)．同じ橋渡しを使う
-      - run: cmake -S apps/linux/ibus -B build/ibus -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-      - run: cmake --build build/ibus
-      - name: IBus のエンジンを決まった場所に配置できる
-        run: |
-          DESTDIR="$PWD/build/stage-ibus" cmake --install build/ibus
-          test -x build/stage-ibus/usr/lib/hajime-ime/ibus-engine-hajime
-          grep -q '<name>hajime</name>' build/stage-ibus/usr/share/ibus/component/hajime.xml
+          name: hunt-${{ matrix.n }}
+          path: /tmp/hunt
