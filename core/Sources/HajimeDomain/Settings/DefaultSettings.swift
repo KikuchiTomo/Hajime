@@ -52,6 +52,8 @@ public enum DefaultSettings {
 
     /// ゲームを見分けて，入力先を移したときに英数のモードにするか(Settings.autoDirectModeInGames)
     public static let autoDirectModeInGames = true
+    /// 自動で英数にするゲームで，入力していないときに Enter か Esc を押したら英数のモードに戻すか(Settings.returnsToDirectInGames)
+    public static let returnsToDirectInGames = true
     /// 既知のゲームの実行ファイルの名前(小文字)．入力欄の無いあいだも IME を切らない版があるもの(GameDetector)．
     /// 除外設定の決まり(Settings.profileRules)とは別に持つので，保存済みの設定にも届く
     public static let knownGameApplications: [String] = [

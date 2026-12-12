@@ -17,6 +17,7 @@
     "associationLimit": 60,
     "autoClosingBrackets": false,
     "autoDirectModeInGames": true,
+    "returnsToDirectInGames": true,
     "brackets": "corner",
     "branchCandidatesPerPage": 5,
     "branchSegmentsPerGroup": 8,
