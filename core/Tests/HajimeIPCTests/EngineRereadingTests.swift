@@ -38,15 +38,16 @@ struct EngineRereadingTests {
         fuser.margins[Self.reading] = -1
         let clock = clock
         let sent = sent
+        let make = { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings, keyNames: .windows, fusing: fuser) }
         service = EngineService(
-            makeSession: { InputSession(converter: converter, lexicon: FakeLexicon(), settings: settings, keyNames: .windows, fusing: fuser) },
-            settings: settings, ui: { sent.value.append($0) }, openSettings: { _ in }, now: { clock.value })
+            makeSession: make, settings: settings, ui: { sent.value.append($0) }, openSettings: { _ in },
+            clientDisplay: EngineService.ClientDisplay(makeSession: make, makeWindowSession: make, ui: { sent.value.append($0) }), now: { clock.value })
     }
 
-    private func open() throws -> (EngineService.ConnectionID, UInt32) {
+    private func open(_ body: WireRequestBody = .openSession) throws -> (EngineService.ConnectionID, UInt32) {
         let id = service.connect()
         _ = service.handle(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), from: id)
-        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else {
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: body), from: id).body else {
             Issue.record("セッションを作れない")
             throw CancellationError()
         }
@@ -136,6 +137,13 @@ struct EngineRereadingTests {
         #expect(!sent.value.contains { if case .hide = $0 { true } else { false } })
         _ = pass(half, after: still, session, id)
         #expect(sent.value.contains { if case .hide = $0 { true } else { false } })
+    }
+
+    @Test("候補を入力の枠組みの一覧に出す入力欄では示さない．候補ウィンドウと同じ絵を手元側が描く入力欄では示す", arguments: [(false, 0), (true, 1)])
+    func clientDisplay(drawsWindow: Bool, expected: Int) throws {
+        let (id, session) = try open(.openClientSession(drawsWindow: drawsWindow))
+        _ = pass(5, after: type(session, id), session, id)
+        #expect(shownLists.count == expected)
     }
 
     @Test("設定がオフなら，組み立て中の文字は止まったときのまま変わらない")

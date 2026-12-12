@@ -957,9 +957,10 @@ public final class EngineService {
         return prefetch
     }
 
-    /// 読み直しを待っているか．候補を手元側(入力の枠組みの一覧)に出す入力欄では，チップの出方を確かめるまで動かさない
+    /// 読み直しを待っているか．候補を入力の枠組みの一覧に出す入力欄では，チップの出方を確かめるまで動かさない
+    /// (手元側が候補ウィンドウと同じ絵を描く入力欄では動かす)
     private func rereads(_ current: Session) -> Bool {
-        !current.presentsInClient && current.input.awaitsRereading
+        (!current.presentsInClient || current.drawsWindowInClient) && current.input.awaitsRereading
     }
 
     /// 読み直すまでの残りの時間(秒)．打鍵が止まってから rereadingDelay たつまで待つ

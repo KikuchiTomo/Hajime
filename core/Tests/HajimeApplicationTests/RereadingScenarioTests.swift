@@ -376,6 +376,31 @@ struct RereadingScenarioTests {
         #expect(harness.committed == Self.replaced)
     }
 
+    @Test("予測を出しているあいだは下線だけにし，Tab は予測を選ぶ．→ を押すと，予測を消して別の候補を出す", arguments: [false, true])
+    func predictionKeepsTab(moves: Bool) {
+        let converter = Self.converter()
+        for reading in [Self.reading, "いどうします"] { converter.predictionTexts[reading] = ["移動しますので"] }
+        let harness = Self.paused(Self.harness(converter, settings: Self.settings {
+            $0.predictionDisplay = .always
+            $0.predictionKeepsComposing = false
+        }))
+        #expect(harness.prediction != nil)
+        #expect(!harness.session.showsRereadingChip)
+        #expect(harness.marked.segments.map(\.style) == [.converted, .correction, .converted])
+        if moves {
+            harness.press(.right)
+            #expect(harness.session.showsRereadingChip)
+            #expect(harness.prediction == nil)
+            harness.press(.tab)
+            #expect(harness.marked.text == Self.replaced)
+            harness.press(.enter)
+            #expect(harness.committed == Self.replaced)
+        } else {
+            harness.press(.tab)
+            #expect(harness.committed.hasSuffix("移動しますので"))
+        }
+    }
+
     @Test("分かれた所が無いときの → ← Shift+Tab は，今までどおり何も変えない")
     func keysDoNothingWithoutTags() {
         let harness = Self.harness(settings: Self.settings { $0.rereading = false })
