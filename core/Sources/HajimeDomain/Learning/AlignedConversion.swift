@@ -29,7 +29,7 @@ public struct AlignedConversion: Sendable {
     }
 
     let reading: [Character]
-    let atoms: [Atom]
+    private(set) var atoms: [Atom]
     /// 並びの頭の字．記録の多くの行を，文に無いものとしてすぐ除くのに使う
     private let heads: Set<Character>
 
@@ -89,7 +89,37 @@ public struct AlignedConversion: Sendable {
         }
     }
 
-    public func contains(text: String, reading: String) -> Bool { !ranges(text: text, reading: reading).isEmpty }
+    /// atoms の index から始まり，読みの range をちょうど覆う所の文字．range の端が漢字などの並びの途中なら nil．
+    /// かなだけの所は，かなの並びが語の途中にも現れるので，語か文節の頭から始まるときだけ返す
+    func text(from index: Int, coveringReading range: Range<Int>) -> String? {
+        var text = "", next = index
+        while next < atoms.count, atoms[next].readingEnd <= range.upperBound, atoms[next].isNotation {
+            text += atoms[next].text
+            next += 1
+        }
+        guard next > index, atoms[next - 1].readingEnd == range.upperBound, !text.isEmpty else { return nil }
+        return atoms[index].startsPiece || !text.allSatisfy(CorrectionNeighbor.isHiragana) ? text : nil
+    }
+
+    /// 直しを当てた所の字を，選んだ表記に替えたもの
+    func replacing(_ matches: [CorrectionIndex.Match]) -> AlignedConversion {
+        guard !matches.isEmpty else { return self }
+        var result = self
+        for match in matches {
+            guard let first = result.atoms.firstIndex(where: { $0.readingStart == match.range.lowerBound && $0.readingCount > 0 }),
+                  let last = result.atoms.lastIndex(where: { $0.readingEnd == match.range.upperBound }), first <= last else { continue }
+            let atom = Atom(text: match.record.chosen, readingStart: match.range.lowerBound, readingCount: match.range.count,
+                            startsPiece: result.atoms[first].startsPiece, isNotation: true)
+            result.atoms.replaceSubrange(first...last, with: [atom])
+        }
+        return result
+    }
+
+    /// その読みで，その表記になっている所があるか
+    /// - Parameter limit: 見る範囲．nil なら文の全体
+    public func contains(text: String, reading: String, within limit: Range<Int>? = nil) -> Bool {
+        ranges(text: text, reading: reading).contains { limit?.overlaps($0) ?? true }
+    }
 
     /// 読みの position から始まるかな 1 字．かなでなければ空
     func kana(at position: Int) -> String {
