@@ -12,6 +12,8 @@ public enum CorrectionDiff {
         public var ending: String
         public var previous: CorrectionNeighbor
         public var next: CorrectionNeighbor
+        /// 選んだ表記が固有名詞なら，その種類
+        public var nameKind: NameKind?
     }
 
     /// 2 つの文で区切りのそろう所ごとに比べ，表記の違う所を取り出す．文節の長さを変えた文も，そろう所までをまとめて比べる
@@ -38,7 +40,8 @@ public enum CorrectionDiff {
             let following = tail + result.text(from: range.upperBound)
             changes.append(Change(range: wordStart..<wordEnd, reading: word.reading, rejected: word.rejected, chosen: word.chosen,
                                   ending: following.first.map { CorrectionNeighbor.isHiragana($0) && wordEnd < characters.count ? String($0) : "" } ?? "",
-                                  previous: CorrectionNeighbor(before: typedBefore + result.text(before: range.lowerBound) + head), next: CorrectionNeighbor(after: following)))
+                                  previous: CorrectionNeighbor(before: typedBefore + result.text(before: range.lowerBound) + head), next: CorrectionNeighbor(after: following),
+                                  nameKind: result.nameKind(in: wordStart..<wordEnd)))
         }
         return changes
     }

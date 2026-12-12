@@ -243,6 +243,30 @@ struct ContextLearningScenarioTests {
         #expect(harness.corrections.ledger.records.map(\.chosen) == ["橋"])
     }
 
+    @Test("名前を 1 回直すと，別の文で打ったときも直した名前が出る．別の文で元の名前に戻すと，すぐ広げなくなる")
+    func spreadsNames() {
+        let harness = Self.harness()
+        func name(_ text: String) -> Candidate.Word { Candidate.Word(text: text, readingCount: 4, nameKind: .person) }
+        harness.converter.table["さいとうさん"] = [("斉藤さん", nil), ("齋藤さん", nil)]
+        harness.converter.table["さいとうがくる"] = [("斉藤が来る", nil)]
+        harness.converter.table["さいとうが"] = [("斉藤が", nil), ("齋藤が", nil)]
+        harness.converter.table["くる"] = [("来る", nil)]
+        harness.converter.candidateWords["斉藤さん"] = [name("斉藤"), Self.word("さん", 2)]
+        harness.converter.candidateWords["齋藤さん"] = [name("齋藤"), Self.word("さん", 2)]
+        harness.converter.candidateWords["斉藤が来る"] = [name("斉藤"), Self.word("が", 1), Self.word("来る", 2)]
+        harness.converter.candidateWords["斉藤が"] = [name("斉藤"), Self.word("が", 1)]
+        harness.converter.candidateWords["齋藤が"] = [name("齋藤"), Self.word("が", 1)]
+        harness.converter.candidateWords["来る"] = [Self.word("来る", 2)]
+        Self.commit(harness, "saitousan", downs: 1)
+        #expect(harness.committed == "齋藤さん")
+        let other = Self.shown(harness, "saitougakuru")
+        #expect(other.live == "齋藤が来る")
+        #expect(other.converted == "齋藤が来る")
+        Self.commit(harness, "saitougakuru", downs: 1)
+        #expect(harness.committed == "齋藤さん斉藤が来る")
+        #expect(Self.shown(harness, "saitougakuru").converted == "斉藤が来る")
+    }
+
     @Test("文節ごとに確定していく打ち方でも，前に確定した語が同じなら使う．アプリの文字は記録に残さず，覚えない欄で打った文字も使わない")
     func learnsAcrossCommits() {
         let harness = Self.harness()

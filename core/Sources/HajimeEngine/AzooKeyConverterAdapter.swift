@@ -1326,7 +1326,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                   endsWithSentenceFinalParticle: sentenceFinalParticleIDs.contains(element.rcid),
                   isFunctionWord: functionWordIDs.contains(element.lcid) && functionWordIDs.contains(element.rcid),
                   isCommonNoun: element.lcid == CIDData.一般名詞.cid,
-                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false)
+                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element))
+        }
+    }
+
+    /// 固有名詞の種類．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
+    private static func nameKind(of element: DicdataElement) -> NameKind? {
+        guard element.lcid == element.rcid, element.word.unicodeScalars.contains(where: \.properties.isIdeographic) else { return nil }
+        return switch element.lcid {
+        case CIDData.人名一般.cid, CIDData.人名姓.cid, CIDData.人名名.cid: .person
+        case CIDData.固有名詞組織.cid: .organization
+        case CIDData.地名一般.cid: .place
+        case CIDData.固有名詞.cid: .other
+        default: nil
         }
     }
 
