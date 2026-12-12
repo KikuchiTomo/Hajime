@@ -79,7 +79,7 @@ public struct RomajiTable: Sendable {
 
     /// base(確かめ済みの行)に rows を重ねた，表だけで決める表．形が合わない行と，当たり続ける行は入れずに数える
     static func tableDriven(base: [RomajiRule], rows: [RomajiRule], isValid: (RomajiRule) -> Bool, isCustom: Bool) -> RomajiTable {
-        var accepted = rows.filter(isValid)
+        var accepted = reachable(rows.filter(isValid), base: base)
         var rejected = rows.count - accepted.count
         while true {
             var entries: [String: String] = [:]
@@ -103,6 +103,17 @@ public struct RomajiTable: Sendable {
             }
             rejected += accepted.count - kept.count
             accepted = kept
+        }
+    }
+
+    /// 打つと当たりうる行だけを残す．日本語などで始まる入力は，キーボードからは打てず，どれかの行の「次の入力」の続きとしてだけ当たる．
+    /// 当たらない行を入れると，入力と出力の列が逆のファイルを取り込んだときに，何も打てない表になる
+    private static func reachable(_ rows: [RomajiRule], base: [RomajiRule]) -> [RomajiRule] {
+        guard rows.contains(where: { $0.keys.first?.isASCII == false }) else { return rows }
+        let nexts = Set((base + rows).map(\.next).filter { !$0.isEmpty })
+        let heads = Set(nexts.flatMap { next in next.indices.map { String(next[...$0]) } })
+        return rows.filter { row in
+            row.keys.first?.isASCII == true || heads.contains(row.keys) || row.keys.indices.contains { nexts.contains(String(row.keys[...$0])) }
         }
     }
 
