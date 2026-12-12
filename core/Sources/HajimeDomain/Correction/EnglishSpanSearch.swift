@@ -346,11 +346,11 @@ public struct EnglishSpanSearch {
         let reading = Self.read(keys[range])
         var kana = reading.kana
         var total = 0.0
-        if range.upperBound == keys.count {
-            // 打ちかけの「n」は「ん」，ほかの子音は読めない英字(打ち終えていなければ数えない)
-            if reading.pendingKeys == "n" { kana += "ん" } else if isFinal, !reading.pending.isEmpty { total += costs.strayLetter }
-        } else {
-            if !reading.pending.isEmpty { total += costs.strayLetter }
+        // 打ちかけの「n」は「ん」，ほかの子音は読めない英字(並びの末尾では，打ち終えていなければ数えない)
+        if reading.pendingKeys == "n" {
+            kana += "ん"
+        } else if !reading.pending.isEmpty, range.upperBound < keys.count || isFinal {
+            total += costs.strayLetter
         }
         if followsEnglish, let first = kana.first, Self.midWordKana.contains(first) { return .infinity }
         if precedesEnglish, isRegionStart, kana.count == 1, !TypoCorrectionRule.isWordAfterEnglish(kana) { total += costs.loneKana }
