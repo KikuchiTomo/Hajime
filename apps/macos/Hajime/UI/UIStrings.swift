@@ -731,7 +731,7 @@ enum UIStrings {
         }
         /// 一覧のファイルの大きさの上限を MB で入れる
         static let ruleListTooLarge = "ファイルが大きすぎます(上限 \(DefaultSettings.maximumRuleListFileBytes / (1024 * 1024)) MB)"
-        static let invalidRomajiRow = "入力と次の入力は英小文字・数字・記号で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
+        static let invalidRomajiRow = "入力と次の入力は空白と英大文字を除く文字で、入力は \(DefaultSettings.maximumRomajiInputLength) 文字、次の入力は \(DefaultSettings.maximumRomajiNextLength) 文字、出力は \(DefaultSettings.maximumRomajiOutputLength) 文字までにしてください。出力と次の入力の両方を空にはできません"
         static let dictionaryEmpty = "登録した単語はありません"
         static let invalidRomaji = "入力は英小文字・「-」・「'」で \(DefaultSettings.maximumRomajiKeysLength) 文字まで、出力は \(DefaultSettings.maximumRomajiKanaLength) 文字までにしてください"
         static let escapeSwitchesToDirect = "Esc で英数に切り替え"
@@ -802,6 +802,7 @@ enum UIStrings {
         static func emojiCandidatePositionValue(_ position: Int) -> String { "\(position) 番目" }
         static let latexConversion = "LaTeX のコマンドに変換"
         static let numberForms = "数字の表記"
+        static let valueConversion = "単位・進数・色の値を変換"
         static let numberFormConversion = "数字を丸数字などに変換"
         static let numberFormGrouped = "3 桁区切り"
         static let numberFormCircled = "丸数字"
@@ -809,6 +810,8 @@ enum UIStrings {
         static let numberFormKanji = "漢数字"
         static let numberFormRoman = "ローマ数字"
         static let learning = "学習"
+        static let contextLearning = "文脈学習"
+        static let contextLearningNote = "直した変換を，前後の語が同じときに先に表示します"
         static let zenzaiModel = "Zenzai モデル"
         /// 併用を選んだときに出す，入力中と変換で使うモデル
         static let zenzaiCombinedNote = "入力中: 速さを優先 / 変換: 精度を優先"
@@ -1501,10 +1504,10 @@ extension UIStrings {
             "emojiCandidatePosition": UIStrings.Settings.emojiCandidatePosition,
             "emojiCandidateCount": UIStrings.Settings.emojiCandidateCount, "showsEmojiNames": UIStrings.Settings.showsEmojiNames,
             "latexConversion": UIStrings.Settings.latexConversion,
-            "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
+            "valueConversion": UIStrings.Settings.valueConversion, "numberFormConversion": UIStrings.Settings.numberFormConversion, "numberFormCircled": UIStrings.Settings.numberFormCircled,
             "numberFormGrouped": UIStrings.Settings.numberFormGrouped,
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
-            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
+            "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "contextLearning": UIStrings.Settings.contextLearning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
             "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel,
             "theme": More.theme, "candidateFontSize": UIStrings.Settings.fontSizeName, "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",

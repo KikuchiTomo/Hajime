@@ -90,6 +90,7 @@ pub mod settings {
     pub const SHOWS_EMOJI_NAMES: &str = "絵文字の名前を表示";
     pub const LATEX_CONVERSION: &str = "LaTeX のコマンドに変換";
     pub const NUMBER_FORMS: &str = "数字の表記";
+    pub const VALUE_CONVERSION: &str = "単位・進数・色の値を変換";
     pub const NUMBER_FORM_CONVERSION: &str = "数字を丸数字などに変換";
     pub const NUMBER_FORM_GROUPED: &str = "3 桁区切り";
     pub const NUMBER_FORM_CIRCLED: &str = "丸数字";
@@ -97,6 +98,8 @@ pub mod settings {
     pub const NUMBER_FORM_KANJI: &str = "漢数字";
     pub const NUMBER_FORM_ROMAN: &str = "ローマ数字";
     pub const LEARNING: &str = "学習";
+    pub const CONTEXT_LEARNING: &str = "文脈学習";
+    pub const CONTEXT_LEARNING_NOTE: &str = "直した変換を，前後の語が同じときに先に表示します";
     pub const ZENZAI_MODEL: &str = "Zenzai モデル";
     /// 併用を選んだときに出す，入力中と変換で使うモデル
     pub const ZENZAI_COMBINED_NOTE: &str = "入力中: 速さを優先 / 変換: 精度を優先";
@@ -1444,6 +1447,7 @@ pub mod sync {
         ("emojiCandidateCount", "絵文字の数"),
         ("showsEmojiNames", "絵文字の名前を表示"),
         ("latexConversion", "LaTeX のコマンドに変換"),
+        ("valueConversion", "単位・進数・色の値を変換"),
         ("numberFormConversion", "数字を丸数字などに変換"),
         ("numberFormGrouped", "3 桁区切り"),
         ("numberFormCircled", "丸数字"),
@@ -1451,6 +1455,7 @@ pub mod sync {
         ("numberFormKanji", "漢数字"),
         ("numberFormRoman", "ローマ数字"),
         ("learning", "学習"),
+        ("contextLearning", "文脈学習"),
         ("zenzaiModel", "Zenzai モデル"),
         ("candidateReranking", "Zenzai で候補を並べ替え"),
         ("jinenModel", "Jinen モデル"),
@@ -1845,7 +1850,7 @@ pub mod limited {
     /// UIStrings.Settings.invalidRomajiRow(「次の入力」のある行とカスタムのテーブルの行)
     pub fn invalid_romaji_row(limits: &Limits) -> String {
         format!(
-            "入力と次の入力は英小文字・数字・記号で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
+            "入力と次の入力は空白と英大文字を除く文字で、入力は {} 文字、次の入力は {} 文字、出力は {} 文字までにしてください。出力と次の入力の両方を空にはできません",
             limits.romaji_input_length, limits.romaji_next_length, limits.romaji_output_length
         )
     }

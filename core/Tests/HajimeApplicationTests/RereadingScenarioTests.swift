@@ -115,7 +115,7 @@ struct RereadingScenarioTests {
         #expect(!learned.contains { $0.contains("移動") })
     }
 
-    @Test("R-33: 入れ替えたまま確定した文節を，直した変換として前の文節と一緒に記録する．入れ替えなければ記録しない", arguments: [true, false])
+    @Test("R-33: 入れ替えたまま確定した文節の違う語を，直した変換として記録する．入れ替えなければ記録しない", arguments: [true, false])
     func recordsReplacement(replaces: Bool) {
         let converter = Self.converter()
         let fuser = FakeCandidateFuser(converter: converter, results: [Self.reading: (Self.replaced, false)])
@@ -125,7 +125,7 @@ struct RereadingScenarioTests {
         harness.pause()
         if replaces { harness.press(.tab) }
         harness.press(.enter)
-        let expected = CorrectionRecord(source: .card, reading: "いどうします", rejected: "移動します", chosen: "異動します", previous: .clause("伊藤さんは"))
+        let expected = CorrectionRecord(source: .card, reading: "いどう", rejected: "移動", chosen: "異動", ending: "し", previous: .unclear)
         #expect(harness.corrections.ledger.records.map { [$0.source.rawValue, $0.reading, $0.rejected, $0.chosen] }
             == (replaces ? [[expected.source.rawValue, expected.reading, expected.rejected, expected.chosen]] : []))
         #expect(harness.corrections.ledger.records.allSatisfy { $0.previous == expected.previous })
