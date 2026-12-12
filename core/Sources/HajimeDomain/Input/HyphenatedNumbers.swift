@@ -29,8 +29,9 @@ public enum HyphenatedNumbers {
 
     /// 変換した文(text)の「マイナス三」を，打ったとおりの「-3」に戻したもの．戻すところが無いか，打った並びと対応しなければ nil
     public static func restored(_ text: String, reading: String) -> String? {
-        let zeros = restoringLeadingZeros(text, reading: reading)
-        return restoringMinus(zeros ?? text, reading: reading) ?? zeros
+        // 先頭の 0 は後ろの「-」を手がかりに戻すので，「マイナス」を「-」に戻してから調べる
+        let minusRestored = restoringMinus(text, reading: reading)
+        return restoringLeadingZeros(minusRestored ?? text, reading: reading) ?? minusRestored
     }
 
     /// 「-」の前の，0 で始まる数字(「090-1234」の 090)が漢数字(九十)になっていれば，打ったとおりに戻したもの．戻すところが無ければ nil
