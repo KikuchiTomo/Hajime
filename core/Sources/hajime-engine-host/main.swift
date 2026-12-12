@@ -59,7 +59,9 @@ func loadStartupResources()
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
     let version = StartupResources.executableIdentity(at: executable)
     // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
-    let vocabulary = ExtraVocabularyStore(root: HostPaths.local.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true))
+    let records = version.map { _ in FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName)) }
+    let vocabulary = ExtraVocabularyStore(root: HostPaths.local.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
+                                          records: records, appVersion: version ?? "")
     vocabulary.discardUnused()
     let resources = StartupResources.verified(
         zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
@@ -70,7 +72,7 @@ func loadStartupResources()
         languageModel: HostPaths.installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
             .appendingPathComponent(LanguageModelFile.fileName),
         extraVocabulary: vocabulary,
-        records: version.map { _ in FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName)) },
+        records: records,
         appVersion: version ?? "")
     return (accepted(resources.zenzai, name: "Zenzai(small)"), accepted(resources.fastZenzai, name: "Zenzai(xsmall)"),
             accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
