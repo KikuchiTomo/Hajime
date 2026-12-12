@@ -322,7 +322,10 @@ struct InputSessionScenarioTests {
         #expect(harness.marked.text == "夜は橋が遠くに雲が見える")
         harness.press(.space)
         #expect(harness.lattice?.columns.map(\.text) == ["夜は", "橋が", "遠くに", "雲が", "見える"])
-        #expect(harness.lattice?.columns[1].alternatives.contains("箸が") == true)
+        #expect(harness.marked.text == "夜は橋が遠くに雲が見える")
+        // 文節ごとに選び直せる(「はしが」の候補に「箸が」が残る)
+        harness.press(.right)
+        #expect(harness.focusedAlternatives?.contains("箸が") == true)
         #expect(harness.marked.text == "夜は橋が遠くに雲が見える")
     }
 
@@ -342,7 +345,8 @@ struct InputSessionScenarioTests {
         harness.type("kaishaingafueru")
         harness.press(.space)
         #expect(harness.lattice?.columns.map(\.text) == ["会社", "員が", "増える"])
-        #expect(harness.lattice?.columns[1].alternatives.contains("因が") == true)
+        harness.press(.right)
+        #expect(harness.focusedAlternatives?.contains("因が") == true)
     }
 
     @Test("R-01: 別の読みの候補を入れるために文節をまとめても(「nn」を な行に読み替えた「こんにちは」)，Space で見えている字を変えない")
