@@ -74,6 +74,23 @@ struct CandidateRerankingScenarioTests {
         #expect(after?.alternatives.prefix(2) == before?.alternatives.prefix(2))
     }
 
+    @Test("並べ替えて出し直した直後の番号キーは，出し直す前に見えていた候補を選ぶ．時間がたてば，今見えている候補を選ぶ",
+          arguments: [(0, "飴"), (DefaultSettings.numberKeyReactionMilliseconds - 1, "飴"), (DefaultSettings.numberKeyReactionMilliseconds, "天")])
+    func numberKeyAfterReordering(milliseconds: Int, expected: String) {
+        var time = ContinuousClock.now
+        let scorer = FakeCandidateScorer(["雨": -9, "飴": -5, "天": -1, "亜目": -3])
+        let harness = Harness(converter: singleSegment(), scorer: scorer, now: { time })
+        harness.runsFollowUps = false
+        harness.type("ame")
+        harness.press(.space)
+        #expect(harness.focusedAlternatives == ["雨", "飴", "天", "亜目"])
+        harness.followUp()
+        #expect(harness.focusedAlternatives == ["雨", "天", "亜目", "飴"])
+        time = time.advanced(by: .milliseconds(milliseconds))
+        harness.type("2")
+        #expect(harness.committed == expected)
+    }
+
     @Test("文節は前後の文節の幹の文字を文脈にして採点する")
     func usesNeighborSegmentsAsContext() {
         let scorer = FakeCandidateScorer(["飴": -1, "天": -2, "京は": -3, "経は": -1])
