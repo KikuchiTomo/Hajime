@@ -193,6 +193,7 @@ extension RuleList {
         case .romajiTable: self = .romajiTable
         case .symbolSequences: self = .symbolSequences
         case .symbolReadings: self = .symbolReadings
+        case .symbolKeys: self = .symbolKeys
         case .englishTerms: self = .englishTerms
         case .hiddenPredictions: self = .hiddenPredictions
         }

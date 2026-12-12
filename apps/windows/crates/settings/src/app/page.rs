@@ -349,6 +349,7 @@ pub struct Extras {
     /// 登録した単語(読み・単語)
     pub dictionary: Vec<Vec<String>>,
     /// 記号の一覧(入力・記号・状態)．連続入力と読み
+    pub symbol_keys: Vec<Vec<String>>,
     pub sequences: Vec<Vec<String>>,
     pub readings: Vec<Vec<String>>,
     /// 同期の状態と編集しているカスタムテーマの値(is_extra_path の道筋)
@@ -391,6 +392,7 @@ pub struct Extras {
 impl Extras {
     pub fn symbol_rows(&self, kind: SymbolKind) -> &[Vec<String>] {
         match kind {
+            SymbolKind::Key => &self.symbol_keys,
             SymbolKind::Sequence => &self.sequences,
             SymbolKind::Reading => &self.readings,
         }
@@ -398,6 +400,7 @@ impl Extras {
 
     pub fn symbol_rows_mut(&mut self, kind: SymbolKind) -> &mut Vec<Vec<String>> {
         match kind {
+            SymbolKind::Key => &mut self.symbol_keys,
             SymbolKind::Sequence => &mut self.sequences,
             SymbolKind::Reading => &mut self.readings,
         }

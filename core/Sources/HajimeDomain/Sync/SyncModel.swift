@@ -23,7 +23,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
     public var fieldNames: [String] {
         switch self {
         case .input:
-            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "numberWidth",
+            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "alphanumericSpacing", "numberWidth",
              "alphabetWidth", "shiftStartsAlphabet", "numberSeparators", "alphanumericHyphen", "punctuationCommits", "keypadDirect",
              "questionExclamationCommits", "keypadCalculation", "cyclesLetterCase"]
         case .keyboard: ["keyboardLayout", "thumbShiftKeys", "thumbShiftWindow"]
@@ -44,7 +44,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
         case .appearance: ["theme", "candidateFontSize", "showsModeIndicator", "modeIndicatorDuration", "customThemes", "customThemeID",
                            "paletteColumns", "paletteRows", "paletteCellSize", "paletteScale", "paletteShowsPreview", "paletteFrequentRows",
                            "paletteShowsUnicodeName", "paletteShowsReadings", "paletteShowsShortcodes", "paletteShowsCodePoints"]
-        case .exclusions: ["escapeSwitchesToDirect", "terminalCommands", "restrainsLiveConversionInCode", "autoDirectModeInGames", "profileRules"]
+        case .exclusions: ["escapeSwitchesToDirect", "terminalCommands", "restrainsLiveConversionInCode", "autoDirectModeInGames", "returnsToDirectInGames", "profileRules"]
         case .usage: ["recordsUsage"]
         case .commands: ["launcherCommands", "commands"]
         }
@@ -89,7 +89,7 @@ public struct SyncLedger: Sendable, Equatable, Codable {
     public var groupModifiedAt: [SyncGroup: Date] = [:]
     /// ユーザー辞書の語を登録した時刻(「読み<タブ>語」で引く)
     public var dictionaryAddedAt: [String: Date] = [:]
-    /// 消した語と時刻(墓標)．ほかの Mac にも消したことを伝える
+    /// 消した語と時刻(削除の記録)．ほかの Mac にも消したことを伝える
     public var dictionaryTombstones: [String: Date] = [:]
     public var lastSyncedAt: Date?
 

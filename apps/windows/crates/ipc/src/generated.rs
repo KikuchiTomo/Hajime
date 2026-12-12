@@ -265,6 +265,9 @@ pub struct SessionState {
     #[serde(rename = "keyboardLayout")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keyboard_layout: Option<String>,
+    #[serde(rename = "directAfterKeys")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_after_keys: Option<Vec<KeyChord>>,
 }
 
 impl fmt::Debug for SessionState {
@@ -276,6 +279,7 @@ impl fmt::Debug for SessionState {
             .field("wakeAfterMilliseconds", &self.wake_after_milliseconds)
             .field("precedingTextLength", &self.preceding_text_length)
             .field("keyboardLayout", &REDACTED)
+            .field("directAfterKeys", &self.direct_after_keys)
             .finish()
     }
 }
@@ -493,6 +497,7 @@ pub enum RuleList {
     RomajiTable,
     SymbolSequences,
     SymbolReadings,
+    SymbolKeys,
     EnglishTerms,
     HiddenPredictions,
 }
@@ -742,6 +747,7 @@ pub enum FileFailure {
 pub enum SymbolKind {
     Sequence,
     Reading,
+    Key,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

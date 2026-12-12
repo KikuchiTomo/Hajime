@@ -339,7 +339,10 @@ public final class SupplementedConverter: KanaKanjiConverting {
         if current.calculation, let calculation = Calculator.evaluate(reading: reading) {
             insert([calculation.result, calculation.expression + "=" + calculation.result], into: &result, at: 0, reading: reading, origin: .symbol)
         }
-        if current.prefersKatakana { Self.preferKatakana(&result, reading: reading) }
+        if current.prefersKatakana {
+            let terms = englishTerms?.dictionary
+            Self.preferJapanese(&result, reading: reading, isEnglishTerm: { !(terms?.terms(forKeys: $0).isEmpty ?? true) })
+        }
         if current.wordLanguage.avoidsOffensive { Self.demoteOffensive(&result, reading: reading) }
         // カタカナを先に出す並べ替え(かなで打った外来語のため)のあとに足す．ローマ字で打った「api」の「アピ」を「API」より先にしない
         if let dictionary = englishTerms?.dictionary { addEnglishTerms(from: dictionary, to: &result, reading: reading, settings: current) }
@@ -543,16 +546,45 @@ public final class SupplementedConverter: KanaKanjiConverting {
         TemplateValueSource(calendar: calendar).values()
     }
 
-    /// かなで打った読みの第 1 候補が英語のつづり(「Live変換」)を含み，その部分をカタカナにした候補(「ライブ変換」)があれば，
-    /// カタカナの候補を先に出す．外来語はカタカナで書くのがふつうで，英語のつづりは選べば使えるようにする(設定で切れる)
-    static func preferKatakana(_ candidates: inout [Candidate], reading: String) {
+    /// かなで打った読みの第 1 候補が英語のつづりを含むとき，その部分を日本語にした候補を先に出す．
+    /// 辞書には英字の表記の語(Live，Mary，raga)もあり，日本語の文がその表記になることがある．英語のつづりは 2 番目に残り，選べば使える(設定で切れる)
+    /// 1. ほかの字が同じで，英字のところだけが違う候補(「Live変換」→「ライブ変換」，「北斗raga発掘」→「北斗らが発掘」)があれば，それを先に出す
+    /// 2. 無ければ，英字のところの読みをカタカナにした候補(「Maryより」→「メアリーより」)を作って先に出す
+    ///
+    /// 英語の語の辞書の語(iPhone，Windows)と，小文字を含まない略語(SQL)・短い語(km)は，英字で書くのがふつうなので，
+    /// カタカナの候補があるとき(今までの決まり)だけ後ろにする
+    static func preferJapanese(_ candidates: inout [Candidate], reading: String, isEnglishTerm: (String) -> Bool) {
         guard let first = candidates.first, first.text.contains(where: Self.isLatinLetter),
               !reading.contains(where: { $0.isASCII }) else { return }
         let pattern = Self.runs(of: first.text)
-        guard let index = candidates.firstIndex(where: {
-            $0.readingCount == first.readingCount && !$0.text.contains(where: Self.isLatinLetter) && Self.matches(Array($0.text), pattern)
-        }) else { return }
-        candidates.insert(candidates.remove(at: index), at: 0)
+        func matched(where isReplacement: @escaping (Character) -> Bool) -> Int? {
+            candidates.firstIndex {
+                $0.readingCount == first.readingCount && !$0.text.contains(where: Self.isLatinLetter)
+                    && Self.matches(Array($0.text), pattern, isReplacement: isReplacement)
+            }
+        }
+        let keepsSpelling = first.text.split(whereSeparator: { !Self.isLatinLetter($0) }).contains { word in
+            word.count < DefaultSettings.minimumReplacedLatinWordLength || !word.contains(where: \.isLowercase) || isEnglishTerm(String(word))
+        }
+        if let index = matched(where: keepsSpelling ? Self.isKatakana : { _ in true }) {
+            candidates.insert(candidates.remove(at: index), at: 0)
+        } else if !keepsSpelling, let japanese = Self.replacingLatin(in: first, reading: reading) {
+            candidates.insert(japanese, at: 0)
+        }
+    }
+
+    /// 候補の英字の語を，その読みのカタカナに替えた候補．語ごとの読みが分からなければ nil
+    private static func replacingLatin(in candidate: Candidate, reading: String) -> Candidate? {
+        guard candidate.readingCount == reading.count, candidate.words.map(\.text).joined() == candidate.text,
+              candidate.words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
+        var rest = Substring(reading)
+        var words = candidate.words
+        for index in words.indices {
+            let part = rest.prefix(words[index].readingCount)
+            rest = rest.dropFirst(words[index].readingCount)
+            if words[index].text.contains(where: isLatinLetter) { words[index].text = KanaWidth.katakana(from: String(part)) }
+        }
+        return Candidate(text: words.map(\.text).joined(), readingCount: candidate.readingCount, origin: .combined, score: candidate.score, words: words)
     }
 
     private static func isLatinLetter(_ character: Character) -> Bool { character.isASCII && character.isLetter }
@@ -577,18 +609,18 @@ public final class SupplementedConverter: KanaKanjiConverting {
         return runs
     }
 
-    /// text が，英字の並びを 1 字以上のカタカナに置き換えた形か
-    private static func matches(_ text: [Character], _ pattern: [String?]) -> Bool {
+    /// text が，英字の並びを，isReplacement に合う 1 字以上の字に置き換えた形か
+    private static func matches(_ text: [Character], _ pattern: [String?], isReplacement: (Character) -> Bool) -> Bool {
         guard let head = pattern.first else { return text.isEmpty }
         let rest = Array(pattern.dropFirst())
         if let literal = head {
             let characters = Array(literal)
-            return text.starts(with: characters) && matches(Array(text.dropFirst(characters.count)), rest)
+            return text.starts(with: characters) && matches(Array(text.dropFirst(characters.count)), rest, isReplacement: isReplacement)
         }
         var length = 0
-        while length < text.count, isKatakana(text[length]) {
+        while length < text.count, isReplacement(text[length]) {
             length += 1
-            if matches(Array(text.dropFirst(length)), rest) { return true }
+            if matches(Array(text.dropFirst(length)), rest, isReplacement: isReplacement) { return true }
         }
         return false
     }

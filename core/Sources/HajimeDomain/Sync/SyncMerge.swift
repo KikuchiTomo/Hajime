@@ -6,8 +6,8 @@ import Foundation
 ///   この Mac の値を変えず，同期のファイルにある値(ほかの Mac のもの)も消さない
 /// - バージョンの違う Mac とも同期する．取り込むまとまりに無い項目(古いバージョンの知らない項目)はこの Mac の値を残し，
 ///   同期のファイルにあるこのバージョンの知らない項目(新しいバージョンの項目)は書き出すときに残す
-/// - ユーザー辞書は語の和集合にする．消した語は墓標(消した時刻)で伝え，墓標より後に登録し直した語は残す
-/// - 墓標は `tombstoneLifetime` を過ぎたら捨てる(ファイルが大きくなり続けないように)
+/// - ユーザー辞書は語の和集合にする．消した語は削除の記録(消した時刻)で伝え，削除の記録より後に登録し直した語は残す
+/// - 削除の記録は `tombstoneLifetime` を過ぎたら捨てる(ファイルが大きくなり続けないように)
 public enum SyncMerge {
     public static let tombstoneLifetime: TimeInterval = 180 * 24 * 60 * 60
 
@@ -66,7 +66,7 @@ public enum SyncMerge {
                       changedLocal: settings != local, changedRemote: remote.map { $0 != document } ?? true)
     }
 
-    /// 語の和集合をとり，墓標より後に登録した語だけを残す
+    /// 語の和集合をとり，削除の記録より後に登録した語だけを残す
     private static func mergeDictionary(settings: inout [String: JSONValue], ledger: inout SyncLedger, document: inout SyncDocument,
                                         remote: SyncDocument?, now: Date) {
         var tombstones = ledger.dictionaryTombstones

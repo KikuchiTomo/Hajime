@@ -467,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn 色を選ぶ窓の色を赤_緑_青と行き来する() {
+    fn 色を選ぶウィンドウの色を赤_緑_青と行き来する() {
         assert_eq!(colorref((0x12, 0x34, 0x56)), 0x0056_3412);
         assert_eq!(from_colorref(0x0056_3412), (0x12, 0x34, 0x56));
         let current = rgb("#2B1B17").unwrap();

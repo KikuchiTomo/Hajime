@@ -763,6 +763,7 @@ enum UIStrings {
         static let autoClosingBrackets = "閉じ括弧を自動で入力"
         static let slash = "/ キーで入力する文字"
         static let spaceWidth = "スペース幅"
+        static let alphanumericSpacing = "日本語と英数字の間にスペースを入力"
         static let numberWidth = "数字幅"
         static let numberSeparators = "数字のあとはピリオドとカンマ"
         static let alphanumericHyphen = "英数字のあとはハイフン"
@@ -866,6 +867,14 @@ enum UIStrings {
         static func label(for style: PunctuationStyle) -> String { style.comma + style.period }
         static func label(for style: BracketStyle) -> String { style.open + style.close }
         static func label(for style: SlashStyle) -> String { style.text }
+
+        static func label(for spacing: AlphanumericSpacing) -> String {
+            switch spacing {
+            case .off: "しない"
+            case .letters: "英字のみ"
+            case .lettersAndDigits: "英字と数字"
+            }
+        }
 
         static func label(for width: CharacterWidth) -> String {
             switch width {
@@ -1270,6 +1279,9 @@ enum UIStrings {
 
         // 記号
         static let symbolsPage = "記号"
+        static let symbolKeys = "記号のキー"
+        static let symbolKey = "キー"
+        static let symbolKeysNote = "チェックを外した記号は、半角のまま入力します。エディタとターミナルでは常に半角です。"
         static let sequences = "連続入力"
         static let readings = "読み入力"
         static let input = "入力"
@@ -1277,6 +1289,7 @@ enum UIStrings {
         static let readingInput = "読み"
         static let readingOutput = "空白で区切った記号"
         static let search = "検索"
+        static let invalidSymbolKey = "キーは一覧にある記号 1 文字、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let invalidSymbol = "連続入力は英字と数字以外の \(DefaultSettings.symbolSequenceInputLength.lowerBound)〜\(DefaultSettings.symbolSequenceInputLength.upperBound) 文字にしてください"
         static let invalidReadingSymbol = "読みは \(DefaultSettings.symbolSequenceInputLength.upperBound) 文字まで、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let symbolsEmpty = "ルールはありません"
@@ -1336,6 +1349,7 @@ enum UIStrings {
         static let terminalCommands = "ターミナルでコマンドを英字で入力"
         static let restrainsLiveConversionInCode = "エディタとターミナルでライブ変換を控える"
         static let autoDirectModeInGames = "ゲームでは自動で英数入力に切り替え"
+        static let returnsToDirectInGames = "ゲームでは Enter と Esc で英数入力に戻す"
         static let behavior = "動作"
         static let apps = "アプリ"
         static func importedRules(_ count: Int) -> String { "\(count) 件を追加しました" }
@@ -1442,7 +1456,8 @@ extension UIStrings {
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
             "autoClosingBrackets": UIStrings.Settings.autoClosingBrackets,
-            "spaceWidth": UIStrings.Settings.spaceWidth, "numberWidth": UIStrings.Settings.numberWidth,
+            "spaceWidth": UIStrings.Settings.spaceWidth, "alphanumericSpacing": UIStrings.Settings.alphanumericSpacing,
+             "numberWidth": UIStrings.Settings.numberWidth,
             "alphabetWidth": More.alphabetWidth, "shiftStartsAlphabet": More.shiftStartsAlphabet,
             "numberSeparators": UIStrings.Settings.numberSeparators, "alphanumericHyphen": UIStrings.Settings.alphanumericHyphen,
             "punctuationCommits": UIStrings.Settings.punctuationCommits,
@@ -1478,7 +1493,7 @@ extension UIStrings {
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
             "escapeSwitchesToDirect": UIStrings.Settings.escapeSwitchesToDirect, "terminalCommands": More.terminalCommands,
             "profileRules": UIStrings.Settings.appsTab, "restrainsLiveConversionInCode": More.restrainsLiveConversionInCode,
-            "autoDirectModeInGames": More.autoDirectModeInGames,
+            "autoDirectModeInGames": More.autoDirectModeInGames, "returnsToDirectInGames": More.returnsToDirectInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
             "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
             "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftWindow": Choice.thumbShiftWindow,

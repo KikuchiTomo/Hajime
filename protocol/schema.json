@@ -289,6 +289,10 @@
         {
           "name": "keyboardLayout",
           "type": "string?"
+        },
+        {
+          "name": "directAfterKeys",
+          "type": "[KeyChord]?"
         }
       ]
     },
@@ -521,6 +525,7 @@
         "romajiTable",
         "symbolSequences",
         "symbolReadings",
+        "symbolKeys",
         "englishTerms",
         "hiddenPredictions"
       ]
@@ -791,7 +796,8 @@
       "kind": "enum",
       "cases": [
         "sequence",
-        "reading"
+        "reading",
+        "key"
       ]
     },
     {

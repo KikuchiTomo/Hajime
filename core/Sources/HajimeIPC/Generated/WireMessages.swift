@@ -317,14 +317,16 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var wakeAfterMilliseconds: UInt32?
     public var precedingTextLength: UInt32?
     public var keyboardLayout: String?
+    public var directAfterKeys: [WireKeyChord]?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, directAfterKeys: [WireKeyChord]? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
         self.wakeAfterMilliseconds = wakeAfterMilliseconds
         self.precedingTextLength = precedingTextLength
         self.keyboardLayout = keyboardLayout
+        self.directAfterKeys = directAfterKeys
     }
 }
 
@@ -603,6 +605,7 @@ public enum WireRuleList: String, Sendable, Equatable, Codable, CaseIterable {
     case romajiTable
     case symbolSequences
     case symbolReadings
+    case symbolKeys
     case englishTerms
     case hiddenPredictions
 }
@@ -861,6 +864,7 @@ extension WireFileFailure: CustomStringConvertible, CustomDebugStringConvertible
 public enum WireSymbolKind: String, Sendable, Equatable, Codable, CaseIterable {
     case sequence
     case reading
+    case key
 }
 
 extension WireSymbolKind: CustomStringConvertible, CustomDebugStringConvertible {
