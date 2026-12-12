@@ -49,7 +49,7 @@ struct ListAlternativesScenarioTests {
         #expect(harness.committed == "手紙を河口")
     }
 
-    @Test("打鍵が止まらずに Space を押したときは，すぐには文節の候補を求めずに一覧を出し，打鍵の合間に求めて替えた文を足す．選んでいる候補は変えない")
+    @Test("打鍵が止まらずに Space を押したときは，すぐには文節の候補を求めずに一覧を出し，打鍵の合間に求めて替えた文を後ろに足す．見せた候補の順は変えない")
     func spaceWithoutWarming() {
         let harness = Harness(converter: converter(), settings: .listPresentation)
         harness.type("tegamiwokakou")
@@ -59,9 +59,11 @@ struct ListAlternativesScenarioTests {
         let requested = harness.converter.requests.dropFirst(before).map(\.reading)
         #expect(!requested.contains("かこう") && !requested.contains("てがみを"))
         #expect(harness.panel?.entries.map(\.text).prefix(2) == ["手紙を加工", "手紙お加工"])
+        let shown = harness.panel?.entries.map(\.text) ?? []
         harness.press(.down)
         harness.followUp()
-        #expect(harness.panel?.entries.map(\.text).prefix(3) == ["手紙を加工", "手紙を河口", "手紙お加工"])
+        #expect(harness.panel?.entries.map(\.text).prefix(shown.count) == shown[...])
+        #expect(harness.panel?.entries.map(\.text).contains("手紙を河口") == true)
         harness.press(.enter)
         #expect(harness.committed == "手紙お加工")
     }
@@ -80,7 +82,7 @@ struct ListAlternativesScenarioTests {
         #expect(!harness.converter.requests.dropFirst(before).map(\.reading).contains("かこう"))
     }
 
-    @Test("一覧を出したあと，打鍵の合間に前後の語を含めた変換を求め，入れ替えた文を前後の文脈で並べ替えて出し直す．設定を切ると並べ替えない",
+    @Test("一覧を出したあと，打鍵の合間に前後の語を含めた変換を求め，文脈に合う入れ替えた文を後ろに足す．見せた候補の順は変えない．設定を切ると足さない",
           arguments: [true, false])
     func contextAfterShowing(contextual: Bool) {
         let converter = converter()
@@ -97,8 +99,11 @@ struct ListAlternativesScenarioTests {
         harness.runsFollowUps = false
         harness.press(.space)
         #expect(harness.panel?.entries.map(\.text).prefix(3) == ["手紙を加工", "手紙を河口", "手紙お加工"])
+        let shown = harness.panel?.entries.map(\.text) ?? []
         harness.followUp()
-        #expect(harness.panel?.entries.map(\.text).prefix(3) == ["手紙を加工", contextual ? "手紙を書こう" : "手紙を河口", "手紙お加工"])
+        let after = harness.panel?.entries.map(\.text) ?? []
+        #expect(after.prefix(shown.count) == shown[...])
+        if !shown.contains("手紙を書こう") { #expect(after.contains("手紙を書こう") == contextual) }
     }
 
     /// アプリで打鍵が止まったときと同じく，前もって求める手順をすべて動かす

@@ -15,20 +15,12 @@ struct CandidateScoringTests {
         return try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "scoring", zenzai: model)
     }
 
-    @Test("採点が目安より遅ければ評価するトークンを減らし，上限近くまで使って速ければ少し増やす")
-    func adaptsTokenLimit() {
-        let budget = DefaultSettings.candidateScoringBudget
-        let limit = DefaultSettings.candidateTreeTokenLimit
-        // 目安の 2 倍かかったら，使ったトークンの半分にする
-        #expect(AzooKeyConverterEngine.nextCandidateTreeTokenLimit(current: limit, tokens: 100, seconds: budget * 2) == 50)
-        // 下限より少なくはしない
-        #expect(AzooKeyConverterEngine.nextCandidateTreeTokenLimit(current: limit, tokens: 10, seconds: budget * 10)
-                == DefaultSettings.minimumCandidateTreeTokens)
-        // 上限近くまで使って速ければ増やす(上限は超えない)
-        #expect(AzooKeyConverterEngine.nextCandidateTreeTokenLimit(current: 40, tokens: 40, seconds: budget * 0.3) == 50)
-        #expect(AzooKeyConverterEngine.nextCandidateTreeTokenLimit(current: limit, tokens: limit, seconds: budget * 0.3) == limit)
-        // 木が小さくて速いだけなら変えない(上限を使い切っていないので，増やしてよいかは分からない)
-        #expect(AzooKeyConverterEngine.nextCandidateTreeTokenLimit(current: 40, tokens: 10, seconds: budget * 0.3) == 40)
+    @Test("採点が遅くても，評価するトークンの数は減らさない(遅い PC でも候補の順を変えない)")
+    func keepsTokenLimitWhenSlow() throws {
+        let engine = try makeEngine(zenzai: false)
+        for _ in 0..<3 { engine.recordScoringCallCost(.seconds(1)) }
+        #expect(engine.prefersPrecomputedScores)
+        #expect(engine.candidateTreeTokenLimit == DefaultSettings.candidateTreeTokenLimit)
     }
 
     @Test("Zenzai が無ければすべて採点できない(nil)．入力は止めない")

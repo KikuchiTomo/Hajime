@@ -55,6 +55,10 @@ public final class EngineService {
         var stoppedAt: ContinuousClock.Instant?
         /// 打鍵が止まったあとに，分岐図の候補を 1 文節ずつ前もって求める残りの手順(InputSession.latticeWarmingSteps)
         var warming: [@MainActor () -> Void] = []
+        /// 別のモデルとの合議を進めているか(InputSession.continueFusion)．終えたら warming を決める
+        var fuses = false
+        /// 分岐図の候補の並べ替えに使う点数を前もって求めているか(InputSession.continueScoring)．warming のあとに進める
+        var scores = false
         /// キーのあとで，画面を出してから 1 つずつ求めて足す残りの処理(InputSession.followUps)．次のキーで捨てる
         var followUps: [@MainActor () -> [ClientAction]] = []
         /// 裏で求めている打ち間違いの訂正
@@ -767,6 +771,9 @@ public final class EngineService {
         // 読み直しのチップを操作したら，閉じるまでの時間を数え直す
         sessions[session]?.chipShownAt = now()
         sessions[session]?.warming = []
+        sessions[session]?.scores = false
+        // 合議を終える前に出した一覧は，続けて求め，合議の候補を後ろに足す
+        sessions[session]?.fuses = current.input.awaitsFusionForList
         sessions[session]?.followUps = current.input.followUps(context: context)
         if actions.contains(.awaitCorrections), let request = current.input.lateCorrectionRequest {
             // 変換はもう出ている．訂正は裏で求め，届いたら次の wake で変換を直す(macOS の HajimeInputController と同じ)
@@ -833,7 +840,7 @@ public final class EngineService {
                     log(CorrectionReport.outcome("見直し", corrections: result, actions: reviewed, milliseconds: Self.elapsedMilliseconds(since: work.started, now: now())))
                     actions += reviewed
                     // 見直しで読みを直したときは，直した読みの候補も前もって求める
-                    sessions[session]?.warming = current.input.latticeWarmingSteps
+                    startWarming(session)
                 } else if now() >= deadline {
                     // 求め終わらないときはやめ，この入力は見直したことにする(求め直し続けない)
                     log(CorrectionReport.timedOut("見直し", seconds: settings.current.reviewCorrectionTimeout))
@@ -848,20 +855,29 @@ public final class EngineService {
             if now() - started > .seconds(DefaultSettings.deferredConversionBudget) { sessions[session]?.deferredIsSlow = true }
             // 打鍵の合間に，Space で出す分岐図の候補も 1 文節ずつ前もって求める．文節の候補は読みごとにためるので，
             // 打ち進めても前の文節の分は使える(打ってすぐ Space を押しても，求めるのは新しい文節の分だけになる)
-            sessions[session]?.warming = current.input.latticeWarmingSteps
+            startWarming(session)
         } else if current.input.awaitsSettle, settleDelay(of: current) == 0 {
             actions += current.input.settle(context: context)
             sessions[session]?.hasSettled = true
             // 見直しを待つあいだに，Space で出す分岐図の候補を前もって求める(macOS の HajimeInputController と同じ)
-            sessions[session]?.warming = current.input.latticeWarmingSteps
-        } else if let step = current.warming.first {
-            sessions[session]?.warming.removeFirst()
-            step()
-            // 手順の中で合議を求め終えて第 1 候補が替わったら，この wake で表示を出し直す(次のキーより先に，見えている文を合わせる)
+            startWarming(session)
+        } else if current.fuses {
+            // 推論は裏で動かし，wake では終わった推論の結果を受け取って次を始めるだけにする(次のキーを待たせない)
+            if current.input.prepareWarming(), current.input.continueFusion() == .finished {
+                sessions[session]?.fuses = false
+                sessions[session]?.warming = current.input.latticeWarmingSteps
+                sessions[session]?.scores = true
+            }
+            // 合議を求め終えて第 1 候補が替わったら，この wake で表示を出し直す(次のキーより先に，見えている文を合わせる)
             if sessions[session]?.conversionArrived == true {
                 sessions[session]?.conversionArrived = false
                 actions += current.input.conversionDidArrive(context: context)
             }
+        } else if let step = current.warming.first {
+            sessions[session]?.warming.removeFirst()
+            step()
+        } else if startsFusion(current) {
+            sessions[session]?.fuses = true
         } else if current.input.awaitsReview, reviewDelay(of: current) == 0 {
             // 訂正は裏で求め，求め終わったあとの wake で見直す(打鍵を待たせない)
             if typoService != nil, let request = current.input.correctionRequest {
@@ -869,8 +885,11 @@ public final class EngineService {
             } else {
                 if typoService == nil { log(CorrectionReport.unavailable) }
                 actions += current.input.review(context: context)
-                sessions[session]?.warming = current.input.latticeWarmingSteps
+                startWarming(session)
             }
+        } else if current.scores {
+            // 見直しと同じときは見直しを先にする．推論は裏で動かし，wake では結果を受け取って次を始めるだけにする
+            if current.input.continueScoring() == .finished { sessions[session]?.scores = false }
         } else if rereads(current), rereadingDelay(of: current) == 0 {
             // 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所を示す．裏で求める変換が届くまでは，次の wake で聞き直す(macOS の HajimeInputController と同じ)
             if elapsed(since: current.stoppedAt) > settings.current.rereadingDelay + DefaultSettings.rereadingPatience {
@@ -886,10 +905,27 @@ public final class EngineService {
         return edit(actions, handled: true, session: session, anchor: lastAnchor)
     }
 
+    /// 合議と，そのあとの分岐図の先読みを始める
+    private func startWarming(_ session: UInt32) {
+        sessions[session]?.warming = []
+        sessions[session]?.scores = false
+        sessions[session]?.fuses = true
+    }
+
+    /// 打鍵が fusionStartDelay 止まったので，止まったときの表示を出す前に合議を始めるか
+    private func startsFusion(_ current: Session) -> Bool {
+        current.input.awaitsSettle && !current.input.awaitsConversion && current.input.awaitsFusion && fusionDelay(of: current) == 0
+    }
+
+    /// 合議を始めるまでの残りの時間(秒)．打鍵から fusionStartDelay たつまで待つ
+    private func fusionDelay(of current: Session) -> Double {
+        max(DefaultSettings.fusionStartDelay - elapsed(since: current.stoppedAt), 0)
+    }
+
     /// 打鍵が correctionPrefetchDelay 止まったら，見直すときに求める訂正を前もって求め始める(打鍵ごとに 1 回)
     private func startPrefetch(session: UInt32) {
         guard let typoService, let current = sessions[session], current.prefetch == nil, current.correction == nil,
-            !current.input.awaitsDeferredConversion, prefetchDelay(of: current) == 0,
+            !current.input.awaitsDeferredConversion, !current.input.awaitsFusion, prefetchDelay(of: current) == 0,
             let request = current.input.prefetchRequest else { return }
         sessions[session]?.prefetch = Task { @MainActor in
             await typoService.prefetch(forKeys: request.keys, leftContext: request.leftContext)
@@ -926,6 +962,8 @@ public final class EngineService {
         sessions[session]?.prefetch = nil
         sessions[session]?.followUps = []
         sessions[session]?.warming = []
+        sessions[session]?.scores = false
+        sessions[session]?.fuses = false
         sessions[session]?.conversionArrived = false
         if chosen?.session == session { chosen = nil }
         paletteTargets.removeAll { $0.session == session }
@@ -1027,12 +1065,13 @@ public final class EngineService {
             // 合間の変換が長くかかる入力では，打鍵が止まったときに来てもらう
             return current.deferredIsSlow ? Self.milliseconds(settleDelay(of: current)) : Self.deferredConversionPollMilliseconds
         }
-        if !current.warming.isEmpty { return Self.latticeWarmingPollMilliseconds }
+        if current.fuses || current.scores || !current.warming.isEmpty { return Self.latticeWarmingPollMilliseconds }
         // 訂正を前もって求め始める時機にも来てもらう
-        let prefetch = typoService != nil && current.prefetch == nil && current.input.prefetchRequest != nil
+        let prefetch = typoService != nil && current.prefetch == nil && current.input.prefetchRequest != nil && !current.input.awaitsFusion
             ? Self.milliseconds(prefetchDelay(of: current)) : nil
         if current.input.awaitsSettle {
-            return min(Self.milliseconds(settleDelay(of: current)), prefetch ?? .max)
+            let fusion = current.input.awaitsFusion ? Self.milliseconds(fusionDelay(of: current)) : nil
+            return min(Self.milliseconds(settleDelay(of: current)), prefetch ?? .max, fusion ?? .max)
         }
         if current.input.awaitsReview {
             return min(Self.milliseconds(reviewDelay(of: current)), prefetch ?? .max)

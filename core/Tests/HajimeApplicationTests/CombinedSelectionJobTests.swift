@@ -51,7 +51,7 @@ struct CombinedSelectionJobTests {
         }
     }
 
-    @Test("今の第 1 候補・別のモデルの候補・探索の候補を集め，まとめて採点できるモデルは 1 回で，できないモデルは 1 つずつ採点する")
+    @Test("今の第 1 候補・別のモデルの候補・探索の候補を集め，1 番目になりうる候補から採点する．まとめて採点できないモデルは 1 つずつ")
     func gathersAndScores() throws {
         let fake = Fake()
         fake.search = [("飴", -10), ("雨", -12), ("亜目", -30)]
@@ -59,10 +59,12 @@ struct CombinedSelectionJobTests {
         fake.other.table = ["雨": -6, "天": -5, "飴": -1, "亜目": -9]
         var job = CombinedSelectionJob(current: candidate("雨"), challenger: candidate("天"))
         let (outcome, steps) = try run(&job, fake)
-        // 今の第 1 候補と別のモデルの候補を先に採点する．探索にもあった表記は足さない
-        #expect(fake.calls == ["search", "main:雨,天,飴,亜目", "other:雨", "other:天", "other:飴", "other:亜目"])
-        // 集める・メインのモデル・もう一方のモデル 4 回・並べる
-        #expect(steps == 7)
+        // 今の第 1 候補と別のモデルの候補を先に採点する．探索にもあった表記は足さない．
+        // メインのモデルで採点すると亜目は 1 番目になりえないので，飴を先に採点し，亜目は最後にする
+        #expect(fake.calls == ["search", "main:雨,天", "other:雨", "other:天", "main:飴,亜目", "other:飴", "other:亜目"])
+        #expect(job.decidedFirst?.text == "飴")
+        // 集める・採点 6 回・並べる
+        #expect(steps == 8)
         // モデルには読みと入力位置の前の文字を渡す
         #expect(fake.main.requests.first?.reading == "あめ")
         #expect(fake.main.requests.first?.leftContext == "今日は")
@@ -83,9 +85,9 @@ struct CombinedSelectionJobTests {
         fake.other.table = ["雨": -1, "天": -1, "飴": -100, "亜目": -1]
         var job = CombinedSelectionJob(current: candidate("雨"), challenger: candidate("天"))
         let (outcome, steps) = try run(&job, fake, weights: .init(models: [1], table: 0, search: 0.01, missing: 2))
-        // 2 つ目のモデルは呼ばない．集める・採点・並べるの 3 歩で終わる
-        #expect(fake.calls == ["search", "main:雨,天,飴,亜目"])
-        #expect(steps == 3)
+        // 2 つ目のモデルは呼ばない．集める・採点 2 回・並べるの 4 歩で終わる
+        #expect(fake.calls == ["search", "main:雨,天", "main:飴,亜目"])
+        #expect(steps == 4)
         // 雨: -3 - 0.12 = -3.12，天: -4 - 0.3 + 2 = -2.3，飴: -2 - 0.1 = -2.1，亜目: -9 - 0.3 = -9.3
         #expect(outcome.ranking.map(\.text) == ["飴", "天", "雨", "亜目"])
         #expect(outcome.report.map(\.models) == [[-3], [-4], [-2], [-9]])
@@ -93,7 +95,7 @@ struct CombinedSelectionJobTests {
         #expect(outcome.arbitration == nil)
     }
 
-    @Test("どのモデルもまとめて採点できるなら，モデルごとに 1 回ずつ採点する")
+    @Test("どのモデルもまとめて採点できるなら，今の第 1 候補とほかの候補を，モデルごとに 1 回ずつ採点する")
     func scoresTogether() throws {
         let fake = Fake()
         fake.other.scoresTogether = true
@@ -102,8 +104,8 @@ struct CombinedSelectionJobTests {
         fake.other.table = ["雨": -6, "飴": -1]
         var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
         let (outcome, steps) = try run(&job, fake)
-        #expect(fake.calls == ["search", "main:雨,飴", "other:雨,飴"])
-        #expect(steps == 4)
+        #expect(fake.calls == ["search", "main:雨", "other:雨", "main:飴", "other:飴"])
+        #expect(steps == 6)
         // 雨: -1 - 3 - 0.1 = -4.1，飴: -2 - 0.5 - 0.1 = -2.6
         #expect(outcome.ranking.map(\.text) == ["飴", "雨"])
     }
@@ -140,8 +142,24 @@ struct CombinedSelectionJobTests {
         fake.other.table = ["雨": -1, "亜目": -3]
         var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
         let (outcome, _) = try run(&job, fake)
-        #expect(fake.calls == ["search", "main:雨,飴,亜目", "other:雨", "other:亜目"])
+        #expect(fake.calls == ["search", "main:雨", "other:雨", "main:飴,亜目", "other:亜目"])
         #expect(outcome.ranking.map(\.text) == ["雨", "亜目"])
+    }
+
+    @Test("残りの候補がどんな点数でも上回れなければ，採点し終える前に 1 番目が決まる．決まった 1 番目は，すべて採点した並びの 1 番目と同じ")
+    func decidesFirstEarly() throws {
+        let fake = Fake()
+        // 飴と亜目は，対数確率がいちばん高い 0 でも，雨の -1.5 を下回る
+        fake.search = [("雨", -10), ("飴", -200), ("亜目", -300)]
+        fake.main.table = ["雨": -1, "飴": -0.1, "亜目": -0.1]
+        fake.other.table = fake.main.table
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        let sources = try sources(fake)
+        while job.decidedFirst == nil { #expect(job.advance(sources, weights: weights, searchCount: 5) == nil) }
+        #expect(job.decidedFirst?.text == "雨")
+        #expect(fake.calls == ["search", "main:雨", "other:雨"])
+        let (outcome, _) = try run(&job, fake)
+        #expect(outcome.ranking.map(\.text) == ["雨", "飴", "亜目"])
     }
 
     @Test("今の第 1 候補を採点できなければ，並びに入らない(呼ぶ側は第 1 候補を替えない)")
