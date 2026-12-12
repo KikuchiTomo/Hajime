@@ -21,9 +21,8 @@ struct SearchLanguageModelTests {
             let table = try FingerprintTable(data: Writer.data(kind: 3, values: values, fingerprintBits: 24, interval: interval))
             for (index, word) in words.enumerated() {
                 let found: Double = try #require(table.value(for: Writer.key(word)))
-                // 式を分けて書く(1 つの式にすると，macOS のコンパイラーが型を決められない)
-                let difference: Double = abs(found + Double(index % 100) * 0.1)
-                #expect(difference <= step / 2 + 0.0001)
+                // abs は，macOS のコンパイラーがどれを使うかを決められない
+                #expect((found + Double(index % 100) * 0.1).magnitude <= step / 2 + 0.0001)
             }
             #expect((0..<300).allSatisfy { table.value(for: Writer.key("無い\($0)")) == nil })
         }
