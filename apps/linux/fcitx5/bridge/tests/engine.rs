@@ -16,6 +16,7 @@ fn context() -> FieldContext {
         can_request_word_registration: None,
         target: None,
         is_private: None,
+        app_draws_candidates: None,
     }
 }
 

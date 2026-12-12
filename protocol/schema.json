@@ -251,6 +251,10 @@
         {
           "name": "isPrivate",
           "type": "bool?"
+        },
+        {
+          "name": "appDrawsCandidates",
+          "type": "bool?"
         }
       ]
     },
@@ -285,6 +289,24 @@
         {
           "name": "directAfterKeys",
           "type": "[KeyChord]?"
+        },
+        {
+          "name": "candidates",
+          "type": "AppCandidates?"
+        }
+      ]
+    },
+    {
+      "name": "AppCandidates",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "texts",
+          "type": "[string]"
+        },
+        {
+          "name": "selected",
+          "type": "u32?"
         }
       ]
     },

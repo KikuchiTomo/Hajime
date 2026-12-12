@@ -65,6 +65,10 @@ public final class EngineService {
         var application: String?
         /// 入力先が，自動で英数にするゲームか(Settings.isGame)．activate で決める．ゲームのモードはほかのアプリに引き継がない
         var isGame = false
+        /// 入力先のアプリが候補を自分で描くか(UILess．フルスクリーンのゲームなど)．描くなら，こちらのウィンドウは出さず，候補の文字を状態に入れて渡す
+        var appDrawsCandidates = false
+        /// アプリに描いてもらう候補(appDrawsCandidates のときだけ)
+        var appCandidates: WireAppCandidates?
         /// 打鍵の合間の Zenzai の変換(performDeferredConversion)が打鍵の間隔より長くかかったか．
         /// true のあいだは合間に求めず，打鍵が止まったときに求める(次の打鍵を待たせない)．入力を終えたら戻す
         var deferredIsSlow = false
@@ -350,7 +354,10 @@ public final class EngineService {
             cancelCorrections(of: session)
             current.application = wire.applicationId
             sessions[session]?.application = wire.applicationId
-            if let target = wire.target { targetLog.record(TargetRecord(target, application: wire.applicationId)) }
+            if let target = wire.target {
+                targetLog.record(TargetRecord(target, application: wire.applicationId))
+                setAppDrawsCandidates(target.drawsCandidates, session: session)
+            }
             // 除外設定で決めたモードにする．決めていなければ，どのアプリでも最後に使ったモードにそろえる
             // (macOS は OS がモードを 1 つだけ持つ．Windows はアプリごとにセッションがあるので，ここでそろえる)．
             // DLL はアプリ(スレッド)に入力先が移ったときだけ送るので，macOS と違って同じアプリの中の移動は除かなくてよい
@@ -653,6 +660,7 @@ public final class EngineService {
     private func key(_ input: WireKeyInput, context wire: WireFieldContext, session: UInt32, current: Session) -> WireResponseBody {
         let context = InputContext(wire, settings: settings.current)
         if let caret = wire.caret { lastAnchor = caret }
+        if let draws = wire.appDrawsCandidates { setAppDrawsCandidates(draws, session: session) }
         guard let event = KeyEvent(input) else {
             return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, isGame: current.isGame, wakeAfter: nil))
         }
@@ -841,7 +849,13 @@ public final class EngineService {
                                    paletteCellSize: current.paletteCellSize, paletteScale: current.paletteScale)
         lastPresentsInClient = sessions[session]?.presentsInClient ?? false
         routed.ui.forEach(display(of: session))
-        for command in routed.ui {
+        let appDrawsCandidates = sessions[session]?.appDrawsCandidates == true
+        if appDrawsCandidates, var candidates = sessions[session].map(\.appCandidates) {
+            for command in routed.ui { command.updateAppCandidates(&candidates) }
+            sessions[session]?.appCandidates = candidates
+        }
+        // 出しているウィンドウを覚える(アプリが候補を描くときに出すのはパレットだけ)
+        for command in routed.ui where !appDrawsCandidates || command.isForPalette {
             switch command {
             case .showCandidates, .showBranchMap: shownCandidates = session
             case .hide where shownCandidates == session:
@@ -879,7 +893,8 @@ public final class EngineService {
         }
         let wake = wakeOnlyForHandwriting ? (handwriting?.session == session ? Self.handwritingPollMilliseconds : nil) : wakeAfter(session)
         return .edit(handled: handled, operations: routed.edits, state: state(of: input, application: sessions[session]?.application,
-                                                                                    isGame: sessions[session]?.isGame ?? false, wakeAfter: wake))
+                                                                                    isGame: sessions[session]?.isGame ?? false, wakeAfter: wake,
+                                                                                    candidates: sessions[session]?.appCandidates))
     }
 
     private func wakeAfter(_ session: UInt32) -> UInt32? {
@@ -989,7 +1004,21 @@ public final class EngineService {
     }
 
     private func display(of session: UInt32) -> (WireUiCommand) -> Void {
-        display(presentsInClient: sessions[session]?.presentsInClient ?? false)
+        // 候補をアプリが描くときは，候補・予測・読み・モードのどのウィンドウも出さない(フルスクリーンのゲームの上に出さない)．
+        // パレットは，開いているあいだキーをすべて受けるので，見えないまま開かないよう，いつものウィンドウに出す
+        if sessions[session]?.appDrawsCandidates == true { return { [ui] in if $0.isForPalette { ui($0) } } }
+        return display(presentsInClient: sessions[session]?.presentsInClient ?? false)
+    }
+
+    /// 入力先のアプリが候補を自分で描くかが変わった．描くようになったら，もう出しているウィンドウを消す
+    private func setAppDrawsCandidates(_ draws: Bool, session: UInt32) {
+        guard let current = sessions[session], current.appDrawsCandidates != draws else { return }
+        if draws {
+            closeWindows(ofSession: session, presentsInClient: current.presentsInClient)
+            display(of: session)(.hide)
+        }
+        sessions[session]?.appDrawsCandidates = draws
+        sessions[session]?.appCandidates = nil
     }
 
     /// セッションが無くなったら，そのセッションが出していたパレットを閉じる
@@ -1036,13 +1065,14 @@ public final class EngineService {
     }
 
     /// application は入力先のアプリ(activate で受け取ったもの)．除外設定で IME を使わないアプリなら，DLL が文字のキーを受け取ると答えない状態を返す
-    private func state(of input: InputSession, application: String?, isGame: Bool = false, wakeAfter: UInt32?) -> WireSessionState {
+    private func state(of input: InputSession, application: String?, isGame: Bool = false, wakeAfter: UInt32?,
+                       candidates: WireAppCandidates? = nil) -> WireSessionState {
         // パレットを開いているあいだは，DLL にすべてのキーを送ってもらう(探す欄に打つ文字・矢印・Esc をアプリに渡さない)
         WireSessionState(mode: input.mode, isComposing: input.isComposing || input.isPaletteOpen, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
                          keyboardLayout: WireSessionState.keyboardLayout(for: settings.current),
                          undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
                          profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
-                         typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames)
+                         typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames, candidates: candidates)
     }
 
     private func perform(_ action: HostAction) {

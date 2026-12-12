@@ -145,6 +145,7 @@ mod tests {
             preceding_text_length: None,
             keyboard_layout: None,
             direct_after_keys: None,
+            candidates: None,
         }
     }
 
