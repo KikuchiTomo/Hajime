@@ -615,12 +615,17 @@ public final class AzooKeyConverterEngine {
             options.candidateRescoreCount = DefaultSettings.languageModelCandidateCount
             // 左の文脈は並びの履歴に使う．文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
             let context = leftContext ?? ""
-            options.candidateRescorer = { texts in
-                texts.map { text in
-                    let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
-                    return DefaultSettings.languageModelWeight * languageModel.logProbability(of: text, after: context, countsEnd: ends)
+            let rescorer: @Sendable (Float) -> (@Sendable ([String]) -> [Float]) = { weight in
+                { texts in
+                    texts.map { text in
+                        let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
+                        return weight * languageModel.logProbability(of: text, after: context, countsEnd: ends)
+                    }
                 }
             }
+            options.candidateRescorer = rescorer(DefaultSettings.languageModelWeight)
+            // 1 番目になる候補が辞書の 1 語だけのときは，言語モデルの点を弱めて選び直す(1 語だけの入力．「つくる」が「作」にならないように)
+            options.singleWordRescorer = rescorer(DefaultSettings.singleWordLanguageModelWeight)
         }
         return options
     }
