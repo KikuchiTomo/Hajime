@@ -90,7 +90,6 @@ public struct AlignedConversion: Sendable {
     }
 
     /// atoms の index から始まり，読みの range をちょうど覆う所の文字．range の端が漢字などの並びの途中なら nil．
-    /// かなだけの所は，かなの並びが語の途中にも現れるので，語か文節の頭から始まるときだけ返す
     func text(from index: Int, coveringReading range: Range<Int>) -> String? {
         var text = "", next = index
         while next < atoms.count, atoms[next].readingEnd <= range.upperBound, atoms[next].isNotation {
@@ -98,7 +97,7 @@ public struct AlignedConversion: Sendable {
             next += 1
         }
         guard next > index, atoms[next - 1].readingEnd == range.upperBound, !text.isEmpty else { return nil }
-        return atoms[index].startsPiece || !text.allSatisfy(CorrectionNeighbor.isHiragana) ? text : nil
+        return text
     }
 
     /// 直しを当てた所の字を，選んだ表記に替えたもの
