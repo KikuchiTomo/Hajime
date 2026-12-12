@@ -42,7 +42,6 @@ struct CombinedSelectionEngineTests {
         engine.apply(settings)
         // 採点の時間で結果を変えない(遅い環境では点数を足して選ばず，採点するトークンの数も減るので，評価の道具と同じく時間による切り替えをやめる)
         engine.waitsForModels = true
-        engine.fixedCandidateTreeTokenLimit = DefaultSettings.candidateTreeTokenLimit
         return engine
     }
 
@@ -142,11 +141,10 @@ struct CombinedSelectionEngineTests {
         session.endComposition()
     }
 
-    @Test("採点が遅い環境では点数を足して選ばず，今までの合議で決める(並びは空)", .enabled(if: hasModels))
-    func fallsBackWhenScoringIsSlow() throws {
+    @Test("採点が遅い環境でも，点数を足して選ぶ", .enabled(if: hasModels))
+    func selectsWhenScoringIsSlow() throws {
         let engine = try makeEngine()
         engine.waitsForModels = false
-        engine.fixedCandidateTreeTokenLimit = nil
         // 採点 1 回が，遅い環境とみなす時間より長くかかったことにする(最初の 1 回は読み込みを含むので数えられない)
         for _ in 0..<3 { engine.recordScoringCallCost(.seconds(1)) }
         #expect(engine.prefersPrecomputedScores)
@@ -155,8 +153,7 @@ struct CombinedSelectionEngineTests {
         var steps = 0
         while !session.advanceFusion(for: reading), steps < 500 { steps += 1 }
         #expect(session.hasFusion(for: reading))
-        #expect(session.fusionRanking(for: reading).isEmpty)
-        #expect(report(session).isEmpty)
+        #expect(!session.fusionRanking(for: reading).isEmpty)
         session.endComposition()
     }
 

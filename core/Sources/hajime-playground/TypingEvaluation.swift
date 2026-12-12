@@ -53,6 +53,24 @@ enum TypingEvaluation {
         }
     }
 
+    /// アプリと同じ組み立ての入力セッション．3 つ目は合議の進み具合を見るための変換のセッション
+    /// - Parameter walksSegments: Space のあと文節を 1 つずつ移って候補を見るか．見るなら，長い文のまとまりと先の枝の丸を使わない(← → が文節を 1 つずつ移る)
+    static func makeSession(settings: Settings, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+                            usesFusion: Bool, spellChecker: any EnglishLexicon, walksSegments: Bool, exactWords: ExactWordPlacement? = .standard)
+        -> (session: InputSession, converter: SupplementedConverter, fusing: any CandidateFusing) {
+        let store = StaticSettings(settings)
+        let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
+        let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
+                                                                commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
+        let engineSession = engine.makeEvaluationSession()
+        let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
+                                              englishTerms: englishTerms)
+        let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service, branchStations: !walksSegments,
+                                   groupsBranchSegments: !walksSegments, scorer: engineSession, fusing: usesFusion ? engineSession : nil,
+                                   exactWords: exactWords)
+        return (session, converter, engineSession)
+    }
+
     static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, options: Options) {
         var settings = DefaultSettings.settings
@@ -63,17 +81,8 @@ enum TypingEvaluation {
         func type(_ item: EvaluationCase, _ keys: [KeyEvent], presentation: CandidatePresentation) -> Typed {
             var settings = settings
             settings.candidatePresentation = presentation
-            let store = StaticSettings(settings)
-            let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
-            let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                                    commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
-            let engineSession = engine.makeEvaluationSession()
-            let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
-                                                  englishTerms: englishTerms)
-            // Space のあと文節を 1 つずつ移って候補を見るときは，長い文のまとまりと先の枝の丸を使わない(← → が文節を 1 つずつ移る)
-            let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service, branchStations: !options.space,
-                                       groupsBranchSegments: !options.space, scorer: engineSession, fusing: usesFusion ? engineSession : nil,
-                                       exactWords: options.exactWords)
+            let (session, converter, _) = makeSession(settings: settings, engine: engine, service: service, terms: terms, usesFusion: usesFusion,
+                                                      spellChecker: spellChecker, walksSegments: options.space, exactWords: options.exactWords)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: true)
             probe.leftContext = item.leftContext ?? ""
             let typed = Typed(session: session, converter: converter, probe: probe)

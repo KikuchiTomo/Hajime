@@ -39,6 +39,8 @@ final class TypingLatencyProbe {
 
     /// 入力先に出す操作を，出すたびに受け取るもの(--evaluate-typing が組み立て中の文字の移り変わりを数える)
     var observer: (([ClientAction]) -> Void)?
+    /// 合間の処理を 1 歩終えるたびに呼ぶもの(--evaluate-settling が，合議を求め終えた時刻を知るのに使う)
+    var stepObserver: (() -> Void)?
     /// 打ち始める前に入力位置の前にある文字(評価用の文の左の文脈)
     var leftContext = ""
 
@@ -81,6 +83,7 @@ final class TypingLatencyProbe {
         let start = clock.now
         let value = work()
         steps[kind, default: []].append(Self.milliseconds(clock.now - start))
+        stepObserver?()
         return value
     }
 
@@ -124,13 +127,14 @@ final class TypingLatencyProbe {
 
     private func runFollowUps(context: InputContext) {
         let steps = session.followUps(context: context)
-        guard !steps.isEmpty else { return }
+        guard !steps.isEmpty || session.awaitsFusionForList else { return }
         followUpTask = Task { @MainActor [weak self] in
             for step in steps {
                 await Task.yield()
                 guard !Task.isCancelled, let self else { return }
                 self.record(self.measure("あとから足す") { step() }, source: "足")
             }
+            if let self, self.session.awaitsFusionForList { _ = await self.fuse() }
         }
     }
 
@@ -144,12 +148,38 @@ final class TypingLatencyProbe {
         return true
     }
 
+    /// 合議を，推論を待たずに進める(HajimeInputController.fuse と同じ)．until を過ぎたら途中でやめて false を返す(続きは次に呼んだときに進める)
+    private func fuse(until: ContinuousClock.Instant? = nil) async -> Bool {
+        while !session.prepareWarming() || session.awaitsFusion {
+            if let until, ContinuousClock.now >= until { return false }
+            let progress = session.prepareWarming() ? measure("合議") { session.continueFusion() } : .waiting
+            if progress == .finished { break }
+            if progress == .waiting { try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval)) } else { await Task.yield() }
+            if Task.isCancelled { return false }
+        }
+        return true
+    }
+
+    /// 打ち間違いの訂正を前もって求め始める(合議を終えてから)
+    private func startPrefetch() {
+        guard prefetchTask == nil, let service, let request = session.prefetchRequest else { return }
+        prefetchTask = Task { await service.prefetch(forKeys: request.keys, leftContext: request.leftContext) }
+    }
+
     private func warmLattice() async {
-        guard await waitUntil({ session.prepareWarming() }) else { return }
+        guard await fuse() else { return }
+        startPrefetch()
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }
             measure("先読み") { step() }
+        }
+        while !Task.isCancelled {
+            switch measure("採点の先読み", { session.continueScoring() }) {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished: return
+            }
         }
     }
 
@@ -170,12 +200,11 @@ final class TypingLatencyProbe {
                 self.measure("追いかける変換") { self.session.performDeferredConversion() }
                 await self.warmLattice()
             }
-            if let self, let service = self.service {
-                try? await Task.sleep(until: start + .seconds(DefaultSettings.correctionPrefetchDelay), clock: .continuous)
+            if let self {
+                try? await Task.sleep(until: start + .seconds(DefaultSettings.fusionStartDelay), clock: .continuous)
                 guard !Task.isCancelled else { return }
-                if let request = self.session.prefetchRequest {
-                    self.prefetchTask = Task { await service.prefetch(forKeys: request.keys, leftContext: request.leftContext) }
-                }
+                if await self.fuse(until: start + .seconds(settleDelay)) { self.startPrefetch() }
+                guard !Task.isCancelled else { return }
             }
             if settles {
                 try? await Task.sleep(until: start + .seconds(settleDelay), clock: .continuous)
@@ -269,6 +298,19 @@ final class TypingLatencyProbe {
         }
     }
 
+    /// 打鍵が止まったあとの処理(設定の待ち時間を含む)と，届いた変換に続く処理がすべて済むまで待つ
+    func waitUntilDone() async {
+        while true {
+            let settle = settleTask
+            let follow = followUpTask
+            await settle?.value
+            await follow?.value
+            // 待っているあいだに次の処理が始まっていれば，それも待つ
+            if settle == settleTask, follow == followUpTask, !session.isComposing || !session.awaitsConversion { return }
+            try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+        }
+    }
+
     /// 別の入力欄に移る
     func leave() {
         let actions = session.deactivate()
@@ -300,7 +342,7 @@ final class TypingLatencyProbe {
     static func run(file: String, intervals: [Double], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
                     tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false,
-                    measuresCPUTime: Bool = false) throws {
+                    memoryReturnInterval: Int? = nil, measuresCPUTime: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }.map(String.init)
         var settings = DefaultSettings.settings
@@ -326,7 +368,12 @@ final class TypingLatencyProbe {
             probe.measuresCPUTime = measuresCPUTime
             var handle: [Double] = []
             var latency: [Double] = []
-            for line in lines {
+            // memoryReturnInterval の数の文を打つごとに，次の打ち始めと同時に空いたメモリーを返し，その文の初めの数打の時間をほかの文と比べる
+            var firstKeys: [Bool: [Double]] = [:]
+            for (lineIndex, line) in lines.enumerated() {
+                let isReturned = memoryReturnInterval.map { lineIndex > 0 && lineIndex.isMultiple(of: $0) } ?? false
+                // 打ち始めと重なったとき(いちばん待たせうる場合)を測る．アプリと同じく，メインスレッドの外で返す
+                if isReturned { DispatchQueue.global(qos: .utility).async { FreedMemory.returnToSystem() } }
                 // 「|」は打鍵の止まり(止まったあとの処理が動くあいだ待ってから，次のキーを打つ)
                 // 「⎋」は Esc，「⌫」は Backspace(止まったあとに打ち足す・取り消す・消す流れを，アプリと同じ段取りで確かめるため)
                 let keys: [KeyEvent.Key?] = line.map { character -> KeyEvent.Key? in
@@ -342,6 +389,8 @@ final class TypingLatencyProbe {
                 let results: [Sample] = waitFor { await deliver(keys, every: interval, pause: pause, to: probe) }
                 handle += results.map(\.handle)
                 latency += results.map(\.latency)
+                if memoryReturnInterval != nil { firstKeys[isReturned, default: []] += results.prefix(10).map(\.latency) }
+                if isReturned { print("  返しながら打った初めの 10 打: " + results.prefix(10).map { String(format: "%.1f", $0.latency) }.joined(separator: " ")) }
                 if trace {
                     for (index, result) in results.enumerated() where result.latency > traceThreshold {
                         print(String(format: "  間隔 %.0f ms  キー %d  処理 %.1f ms  遅れ %.1f ms", interval, index + 1, result.handle, result.latency))
@@ -363,6 +412,9 @@ final class TypingLatencyProbe {
             print("  届いてからの遅れ " + summary(latency)
                   + String(format: "  16ms 超 %d  50ms 超 %d  100ms 超 %d", latency.filter { $0 > 16 }.count, latency.filter { $0 > 50 }.count,
                            latency.filter { $0 > 100 }.count))
+            if memoryReturnInterval != nil {
+                print("  初めの 10 打: 返しながら " + summary(firstKeys[true] ?? []) + "  返さないとき " + summary(firstKeys[false] ?? []))
+            }
             if defers { print("  変換が表示に出るまで " + summary(probe.conversionLags) + " (\(probe.conversionLags.count) 回)") }
             for (kind, values) in probe.steps.sorted(by: { $0.key < $1.key }) {
                 print("  合間: \(kind) \(values.count) 回  " + summary(values))

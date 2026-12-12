@@ -43,7 +43,7 @@ public struct StartupResources: Sendable {
                     searchTables.map(Job.searchTables)].compactMap { $0 }
         var resources = StartupResources()
         var record = VerificationRecord(appVersion: appVersion)
-        for (job, (outcome, entry)) in zip(jobs, ConcurrentWork.map(jobs, { $0.run(previous: previous, recording: recording) })) {
+        for (job, (outcome, entry)) in zip(jobs, ConcurrentWork.mapJobs(jobs, { $0.run(previous: previous, recording: recording) })) {
             record.entries[job.key] = entry
             switch outcome {
             case .zenzai(let result): resources.zenzai = result
