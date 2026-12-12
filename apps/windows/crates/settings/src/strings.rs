@@ -151,6 +151,7 @@ pub mod settings {
     pub const ROMAJI_TABLE_STANDARD_NOTE: &str =
         "標準のテーブルに、下の一覧のルールを追加して使います";
     pub const ROMAJI_TABLE_AZIK_NOTE: &str = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません";
+    pub const ROMAJI_TABLE_TSUKI_NOTE: &str = "かなの配列「月配列 2-263 式」のテーブルに、下の一覧のルールを追加して使います。「d」か「k」のあとに打つと、シフト側のかなを入力します。英単語の自動判別と入力ミスの補正は働きません";
     pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です";
     pub const ROMAJI_TABLE_EMPTY: &str =
         "テーブルに行がありません。行を追加するまでは標準のテーブルを使います";

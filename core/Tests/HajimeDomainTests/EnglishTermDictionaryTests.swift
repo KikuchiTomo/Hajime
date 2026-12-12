@@ -37,6 +37,9 @@ struct EnglishTermDictionaryTests {
         // 英字や数字が続く並び(識別子)は語の一部なので変えない
         #expect(dictionary.applyingTerms(to: "mygithub") == nil)
         #expect(dictionary.applyingTerms(to: "github2") == nil)
+        // ファイル名などの一部は，打ったとおりに意味があるので変えない
+        #expect(dictionary.applyingTerms(to: "github.ymlを") == nil)
+        #expect(dictionary.applyingTerms(to: "my-github") == nil)
         // 打った人が大文字を入れたものはそのまま
         #expect(dictionary.applyingTerms(to: "Githubを使う") == nil)
         #expect(dictionary.applyingTerms(to: "pyてょn") == nil)
@@ -49,6 +52,13 @@ struct EnglishTermDictionaryTests {
         #expect(!EnglishTermDictionary.isValidTerm("C++"))
         #expect(!EnglishTermDictionary.isValidTerm("Node.js"))
         #expect(!EnglishTermDictionary.isValidTerm("GPT4"))
+        #expect(EnglishTermDictionary.isValidTerm("Wi-Fi"))
+        #expect(!EnglishTermDictionary.isValidTerm("Wi-"))
+        #expect(!EnglishTermDictionary.isValidTerm("--"))
+        // 「-」を打たなくても引ける
+        let hyphenated = EnglishTermDictionary(terms: ["Wi-Fi"])
+        #expect(hyphenated.terms(forKeys: "wifi") == ["Wi-Fi"])
+        #expect(hyphenated.terms(forReading: "うぃふぃ") == ["Wi-Fi"])
         let parsed = EnglishTermDictionary(text: "# 略語\n  API \n\nOpenAI\r\nC++\nAPI\n")
         #expect(parsed.count == 2)
         #expect(parsed.terms(forKeys: "api") == ["API"])

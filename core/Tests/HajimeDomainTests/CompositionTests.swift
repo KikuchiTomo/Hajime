@@ -174,7 +174,39 @@ struct CompositionTests {
         #expect(composition.finishedRegions.map(\.end) == [.init(rawCount: 1, kanaCount: 1)])
     }
 
-    @Test("Backspace で打ったキーとの対応が外れる")
+    @Test("Backspace で消しても，残った読みに当たる打ったキーを残す")
+    func keepsRawKeysAfterBackspace() {
+        var composition = compose("kyouhap")
+        composition.deleteBackward()
+        #expect(composition.rawKeys == "kyouha")
+        composition.deleteBackward()
+        #expect(composition.kana == "きょう")
+        #expect(composition.rawKeys == "kyou")
+        for key in "pyt" { composition.insertRomaji(key) }
+        #expect(composition.tails(requiresInvalidRomaji: true).map(\.keys).last == "pyt")
+        // 記号も消せる
+        composition = compose("a")
+        composition.insertLiteral("、", rawKey: ",")
+        composition.insertRomaji("i")
+        composition.deleteBackward()
+        composition.deleteBackward()
+        #expect(composition.rawKeys == "a")
+        #expect(!composition.containsSymbols)
+    }
+
+    @Test("確定させた英単語の途中まで消すと，残った綴りの英単語になる．続きのキーは綴りの続きに数える")
+    func backspaceInsideFrozenWord() {
+        var composition = compose("konopython")
+        composition.freeze(rawStart: 4, kanaStart: 2, keys: "python", as: "python", replaying: "")
+        composition.deleteBackward()
+        #expect(composition.kana == "このpytho")
+        #expect(composition.rawKeys == "konopytho")
+        #expect(composition.frozenReadingEnd == composition.kana.count)
+        composition.insertRomaji("n")
+        #expect(composition.tailFromLastFrozenWord?.keys == "python")
+    }
+
+    @Test("かなの途中まで消すと(「しゃ」→「し」)，打ったキーとの対応が外れる")
     func backspace() {
         var composition = compose("kya")
         composition.deleteBackward()

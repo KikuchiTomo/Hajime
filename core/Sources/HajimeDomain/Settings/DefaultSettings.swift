@@ -219,6 +219,11 @@ public enum DefaultSettings {
     /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
     /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする
     public static let wordReadAsRomajiCost = 15.0
+    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
+    /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
+    /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
+    public static let rareWordReadAsRomajiCost = 23.0
+    public static let maximumForeignPlausibilityPerCharacter = -11.0
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
     /// 日本語の語は -2.7(きょう)〜 -7.1(きて)，ローマ字として読めても日本語でない並びは -8.8(て)〜 -14 だった
     public static let minimumJapanesePlausibilityPerCharacter = -7.5
@@ -243,8 +248,30 @@ public enum DefaultSettings {
     public static let maximumEnglishWordCache = 4_096
     /// 設定の画面の「試す」で見分ける語の数の上限
     public static let maximumWordLanguagePreviewWords = 20
-    /// 綴りの補正で許す編集距離
+    /// 綴りの補正で許す編集距離．短い並びは距離 2 だと別の語になりやすいので，longCorrectionLength 文字からにし，ほかは 1 までにする
+    /// (「usbmemori」の sbme が same に，「vuln」が vulg になっていた)
     public static let maximumCorrectionDistance = 2
+    public static let longCorrectionLength = 9
+    /// 綴りの誤りとして直す並びの最短の長さ．4 文字の並びは 1 文字違いの語が多く，略語や製品の名前を別の語に直してしまう
+    public static let minimumMisspellingLength = 5
+    /// 英単語かその綴りの誤りに日本語を続けて打ったとき(「jvascript」+「de」)に探す英単語の最短の長さ
+    public static let minimumLongWordLength = 7
+    /// 打ったキーの並びから英字のまま入れる範囲を選ぶ(EnglishSpanSearch)ときの手間(対数尤度)．
+    /// 読みのもっともらしさは，読めずに残った英字 1 つで 18.6 下がる(きょうは -10.5，きょうはt -29.1)．日本語の読みは 1 キーあたり 1.7〜2.5，
+    /// 日本語でない読みは 3.5 より大きいので，辞書に無い並びの 1 文字あたりの手間をそのあいだにした
+    public static let englishSpanCosts = EnglishSpanSearch.Costs(strayLetter: 19, term: 4, word: 8, shortWord: 14, compoundPart: 5,
+                                                                 compoundShortPart: 6, unlisted: 10, unlistedLetter: 3, unlistedPair: 4, unit: 4,
+                                                                 readableAroundUppercase: 8, uppercaseRun: 4, loneKana: 18, followingParticle: 8, pendingMargin: 8, typo: 12)
+    /// 英字のまま入れる範囲を選ぶか．日本語の文の 1 か所の打ち間違い(「しまtrた」)で，前後の語まで英字にしてしまうことが多いので，直すまで止めておく
+    public static let searchesEnglishSpans = false
+    /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
+    public static let englishSpanContextKeys = 16
+    /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
+    public static let maximumEnglishSpanSearchKeys = 80
+    /// ファイル名の前の語のうち，辞書に無くローマ字としても読めないもの(「vite.ts」の vite のような名前)を名前とみなす長さの上限
+    public static let maximumTypedFileStemLength = 12
+    /// 辞書の語をつないだ語(「up-to-date」)の，語の数の上限
+    public static let maximumCompoundParts = 4
     /// 英単語の辞書に使う OS のスペルチェッカーの言語(macOS は NSSpellChecker，Windows は ISpellChecker)
     public static let englishSpellCheckLanguage = "en-US"
     /// OS のスペルチェッカーから受け取る綴りの候補の数の上限(Windows)．綴りの補正は近い候補から順に試す
@@ -321,6 +348,13 @@ public enum DefaultSettings {
     /// 読み替えた読みを Space の候補(文節の 2 番目)に入れる境目．候補の一覧は利用者が開くものなので，「もしかして」より低くする．
     /// 打ったとおりが正しい行(てんい → てんに は 1.3)に余計な候補を入れない値にした
     public static let nasalRereadingCandidateGain = 1.5
+    /// 1 つだけの n を「ん」に読み替えた読み(konya → こんや)を「もしかして」と示す境目と，Space の候補に入れる境目．
+    /// 「ん」のつもりの語は差が 5 以上(こにゃ → こんや 5.1，げにん → げんいん 5.8，しにょう → しんよう 12)，
+    /// な行の語は 1.5 より下(きにゅう → きんゆう 1.5，きねん → きんえん -1.6)だったので，あいだに置いた
+    public static let singleNasalSuggestionGain = 4.5
+    public static let singleNasalCandidateGain = 3.0
+    /// 1 つだけの n と母音(な行)を「ん」に読み替えて試す入力の長さ(キーの数)の上限
+    public static let maximumSingleNasalKeys = 12
     /// 1 つの入力で読み替えを試すところの数の上限(末尾から)．組み合わせをすべて変換するので抑える
     public static let maximumNasalRereadingPositions = 3
     /// 求めた読み替えを覚えておく数の上限(キーの並びの数)
@@ -980,6 +1014,8 @@ public enum DefaultSettings {
     public static let correctionEdgeKanaLength = 2
     /// 漢字とかなの書き方の直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
+    /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
+    public static let correctionSceneRounds = 6
     /// 1 語だけの入力の直しを，入力の前にアプリの文字があるときに使うまでの，同じ直しの回数
     public static let correctionCountWithLeftContext = 2
     /// 直した変換の記録に残す読みと表記の長さの上限(字数)．これより長い直しは記録しない

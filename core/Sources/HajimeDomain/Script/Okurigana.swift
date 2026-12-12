@@ -40,18 +40,38 @@ public enum Okurigana {
         Pair(standardStem: "変わ", allowedStem: "変", endings: "らりるれろっ"),
     ]
 
+    /// 語幹の最初の漢字ごとの，その漢字で始まる組(pairs の添字を 1 ビットずつに立てたもの)
+    private static let pairsByKanji: [Unicode.Scalar: UInt32] = pairs.enumerated().reduce(into: [:]) { result, item in
+        guard let kanji = item.element.standardStem.unicodeScalars.first else { return }
+        result[kanji, default: 0] |= 1 << UInt32(item.offset)
+    }
+
+    /// text に語幹の最初の漢字がある組．候補のほとんどはどの組の漢字も含まないので，語幹と照らし合わせる前に文字だけを見て絞る．
+    /// 互換漢字は同じ字とみなされる別の文字なので，含むときは絞らない
+    private static func possiblePairs(in text: some Sequence<Unicode.Scalar>) -> UInt32 {
+        var result: UInt32 = 0
+        for scalar in text where scalar.value >= 0x4E00 {
+            if (0xF900...0xFAFF).contains(scalar.value) || scalar.value >= 0x2F800 { return .max }
+            if let pairs = pairsByKanji[scalar] { result |= pairs }
+        }
+        return result
+    }
+
     /// text の中の，もう一方の付け方の語を style の付け方に書き換える．書き換える語が無ければ nil．
     ///
     /// 語幹の前が漢字なら熟語の一部(「代表し」の「表し」)なので書き換えない．
     /// 許容へ書き換えるとき，「行っ」は「行った(いった)」と区別できないので書き換えない
     public static func rewrite(_ text: String, to style: OkuriganaStyle) -> String? {
         guard style != .engine else { return nil }
+        // 候補のほとんどは語幹を含まないので，含まない組は語尾ごとに照らし合わせない(1 キーごとに候補の数だけ呼ぶため)
+        let possible = possiblePairs(in: text.unicodeScalars)
+        guard possible != 0 else { return nil }
         var characters = Array(text)
         var changed = false
-        for pair in pairs {
-            // 候補のほとんどは語幹を含まないので，含まない組は語尾ごとに照らし合わせない(分岐図を出すたびに候補の数だけ呼ぶため)
-            let fromStem = style == .standard ? pair.allowedStem : pair.standardStem
-            guard (changed ? String(characters) : text).contains(fromStem) else { continue }
+        // 書き換えても語幹の漢字は変わらないので，絞り込みは始めの 1 回でよい
+        for (offset, pair) in pairs.enumerated() where possible & (1 << UInt32(offset)) != 0 {
+            let stem = Array(style == .standard ? pair.allowedStem : pair.standardStem)
+            guard characters.indices.contains(where: { characters[$0...].starts(with: stem) }) else { continue }
             for ending in pair.endings {
                 if style == .allowed, pair.standardStem == "行", ending == "っ" { continue }
                 let (from, to) = style == .standard
