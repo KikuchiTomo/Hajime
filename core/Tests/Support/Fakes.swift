@@ -116,6 +116,9 @@ public final class FakeConverter: KanaKanjiConverting {
         return true
     }
 
+    /// 打鍵が止まる前の表示だけに使う変換(AI モデルが遅い環境の，AI モデルを使わない変換)．無い読みは table と同じ
+    public var typingTable: [String: [(text: String, readingCount: Int?)]] = [:]
+
     public func candidates(for reading: String) -> [Candidate] {
         // 本物と同じく，空の読みには空の配列を返す
         guard !reading.isEmpty else {
@@ -124,7 +127,7 @@ public final class FakeConverter: KanaKanjiConverting {
         }
         if defers(reading) { return [] }
         requests.append((reading, typing))
-        return (table[reading] ?? []).enumerated().map { index, entry in
+        return ((typing ? typingTable[reading] : nil) ?? table[reading] ?? []).enumerated().map { index, entry in
             Candidate(text: entry.text, readingCount: entry.readingCount ?? reading.count, origin: .engine(id: index), score: scores[reading] ?? 0,
                       trailingWord: trailingWords[entry.text], words: candidateWords[entry.text] ?? [])
         }
