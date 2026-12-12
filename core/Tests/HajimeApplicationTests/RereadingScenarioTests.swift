@@ -112,6 +112,22 @@ struct RereadingScenarioTests {
         #expect(!learned.contains { $0.contains("移動") })
     }
 
+    @Test("R-33: 入れ替えたまま確定した文節を，直した変換として前の文節と一緒に記録する．入れ替えなければ記録しない", arguments: [true, false])
+    func recordsReplacement(replaces: Bool) {
+        let converter = Self.converter()
+        let fuser = FakeCandidateFuser(converter: converter, results: [Self.reading: (Self.replaced, false)])
+        fuser.margins[Self.reading] = -1
+        let harness = Harness(converter: converter, settings: Self.settings(), calendar: FakeCalendar(), fusing: fuser)
+        harness.type(Self.keys)
+        harness.pause()
+        if replaces { harness.press(.tab) }
+        harness.press(.enter)
+        let expected = CorrectionRecord(source: .card, reading: "いどうします", rejected: "移動します", chosen: "異動します", previous: .clause("伊藤さんは"))
+        #expect(harness.corrections.ledger.records.map { [$0.source.rawValue, $0.reading, $0.rejected, $0.chosen] }
+            == (replaces ? [[expected.source.rawValue, expected.reading, expected.rejected, expected.chosen]] : []))
+        #expect(harness.corrections.ledger.records.allSatisfy { $0.previous == expected.previous })
+    }
+
     @Test("Esc は読みを消さずに別の候補を片付け，入れ替えも戻す．この入力ではもう出さない．次の Esc で読みを消す", arguments: [false, true])
     func escape(replaces: Bool) {
         let harness = Self.paused()

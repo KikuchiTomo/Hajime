@@ -2218,7 +2218,11 @@ public final class InputSession {
             }
             // 最初に出た表記と違う表記を選んだ文節を，直した変換として記録する(学習を使わずに変換しているあいだは記録しない)
             if !learningSuspended {
-                correctionRecorder?.record(lattice, reading: composition.conversionReading, afterUndo: reopenedCommit)
+                // 読み直しのチップで入れ替えたまま確定した文節は，分岐図での選び直しと分けて記録する
+                let swapped = rereading.replacements.filter { replacement in
+                    lattice.segments.contains { $0.readingStart == replacement.start && $0.selected.text == replacement.text }
+                }
+                correctionRecorder?.record(lattice, reading: composition.conversionReading, afterUndo: reopenedCommit, swapped: Set(swapped.map(\.start)))
             }
             for segment in lattice.segments where segment.selected.isLearnable {
                 converter.didCommit(segment.selected)
