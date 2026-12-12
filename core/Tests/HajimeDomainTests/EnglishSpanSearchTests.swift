@@ -10,13 +10,35 @@ struct EnglishSpanSearchTests {
         "さん": -8, "さんと": -25, "しゃつをかう": -22, "やつをかう": -20, "で": -10, "をひらく": -15, "こうていひょうを": -20.6, "こうていひょう": -14, "おわりまし": -22, "おわりました": -9, "と": -9, "を": -9, "しゃつ": -11, "い": -10,
     ]
 
-    private func spans(_ keys: String, known: [Range<Int>] = [], isFinal: Bool = true) -> [String] {
+    private func spans(_ keys: String, known: [Range<Int>] = [], isFinal: Bool = true, inSentences: Bool = true) -> [String] {
         let terms: Set<String> = ["usb", "os"]
         let words: Set<String> = ["deep", "seek", "screen", "shot", "shell", "check", "in", "up", "to", "date", "docker", "compose", "map", "street", "open", "aha", "test", "wok", "window"]
         let all = Array(keys)
-        return EnglishSpanSearch(keys: keys, known: known, isFinal: isFinal, isTerm: { terms.contains($0) }, isWord: { words.contains($0.lowercased()) },
+        return EnglishSpanSearch(keys: keys, known: known, isFinal: isFinal, searchesSentences: inSentences, isTerm: { terms.contains($0) }, isWord: { words.contains($0.lowercased()) },
                                  plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 })
             .spans().map { String(all[$0.keys]) }
+    }
+
+    @Test("R-02: 既定では日本語の文の中からは選ばず，全体が 1 つの名前のときと先頭の略語だけを選ぶ")
+    func apartFromSentence() {
+        #expect(!DefaultSettings.searchesEnglishSpansInSentences)
+        #expect(spans("pgmtopgm", inSentences: false) == ["pgmtopgm"])
+        #expect(spans("deepseek", inSentences: false) == ["deepseek"])
+        #expect(spans("usbmemoriwosasu", inSentences: false) == ["usb"])
+        #expect(spans("pgmtopgmwotukau", inSentences: false).isEmpty)
+        #expect(spans("kyouhadeepseekwotukau", inSentences: false).isEmpty)
+        // 文の途中の短い略語と，読めない英字が 1 か所だけの並びは，日本語の打ち間違いのことが多い
+        #expect(spans("kyouhaosx", inSentences: false).isEmpty)
+        #expect(spans("ariggatou", inSentences: false).isEmpty)
+        #expect(spans("simatrta", inSentences: false).isEmpty)
+    }
+
+    @Test("R-02: 隣のキーと入れ替わって読めない英字が 2 つ残っても，1 か所の打ち間違いと比べる(「しまtrた」)")
+    func swappedKeys() {
+        let scores = ["しまった": -9.0, "しま": -9]
+        let search = EnglishSpanSearch(keys: "simatrta", known: [], isFinal: true, searchesSentences: true, isTerm: { _ in false }, isWord: { _ in false },
+                                       plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 })
+        #expect(search.spans().isEmpty)
     }
 
     @Test("R-02: 辞書の語に，助詞でない日本語が続いていてもよい(「usbtunaide」→ usb + つないで)")
