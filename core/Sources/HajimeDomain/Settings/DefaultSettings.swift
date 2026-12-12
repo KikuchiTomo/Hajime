@@ -273,6 +273,9 @@ public enum DefaultSettings {
     public static let ordinaryNameLength = 10
     /// 打ち間違い 1 か所で読めずに残る英字の，並びの長さの上限
     public static let maximumTypoStrays = 3
+    /// 日本語の読みを変換したときの手間の下限．評価の文から切り出した読み 9,097 通りでは，いちばん小さいもの(「ひと」)が 7.2 だった．
+    /// 読みの長さにはよらない(「ありがとうございます」は 8.5)
+    public static let minimumJapaneseCost = 5.0
     /// 範囲を比べるときに見る，前後のキーの数．離れたところの読みは範囲のとり方で変わらない
     public static let englishSpanContextKeys = 16
     /// 範囲を選ぶキーの並びの長さの上限．記号で分けた 1 つの部分がこれより長ければ選び直さない
