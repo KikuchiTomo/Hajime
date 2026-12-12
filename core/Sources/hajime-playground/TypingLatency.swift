@@ -319,6 +319,13 @@ final class TypingLatencyProbe {
         }
     }
 
+    /// 別の入力欄に移る
+    func leave() {
+        let actions = session.deactivate()
+        for action in actions { if case .commit(let value) = action { committed += value } }
+        record(actions, source: "欄")
+    }
+
     /// 前に呼んでから確定した文字
     func takeCommitted() -> String {
         defer { committedSinceTake = committed.count }
