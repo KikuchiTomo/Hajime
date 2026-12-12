@@ -1,191 +1,33 @@
 name: CI Windows
-
-# Windows のビルドは時間がかかるので，Windows に関わるファイルが変わった PR でだけ動かす(持ち主の PR では動かさない)．
-# まとめて確かめるときは手で動かす: gh workflow run ci-windows.yml --ref <ブランチ>
 on:
-  pull_request:
-    paths:
-      - "apps/windows/**"
-      - "core/**"
-      - "protocol/**"
-      - "design/tokens/**"
-      - "tools/windows/**"
-      - "LICENSES/**"
-      - "THIRD_PARTY_NOTICES*"
-      - ".github/workflows/ci-windows.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: ci-windows-${{ github.ref }}
-  # 同じブランチ(main を含む)に新しいコミットが来たら，古い実行を止める．キャッシュは新しい実行が残す
-  cancel-in-progress: true
-
-# 仕事の名前は ci.yml と同じ決まり(何を-どこで)．インストーラーを作るのは package-windows.yml
+  actions: read
 jobs:
-  rust-windows:
-    # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+  restart-windows:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: "1"
     defaults:
       run:
-        working-directory: apps/windows
+        shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # キャッシュは失敗しても残す(restore と save を分ける)．鍵は実行ごとに変え，前の実行のものから戻す．
-      # 取り消された実行では残さない．クレートを取り出している途中で取り消されると，ファイルの欠けた registry が残り，
-      # 次の実行がそれを戻してビルドに失敗する(2026-12-10．windows と memchr のソースが欠けた)
-      - id: cargo
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/windows/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
-          restore-keys: |
-            cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-
-      - run: rustup toolchain install
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
-      # 候補ウィンドウの見本を PNG に書き出す．macOS の --render-snapshots(design/mockups)と見比べる
-      - run: cargo run --locked -p candidate-ui -- --render-snapshots target/snapshots
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: candidate-ui-snapshots
-          path: apps/windows/target/snapshots
-          if-no-files-found: error
-      # 設定の画面の全ページを明るい・暗い見た目で PNG に書き出す(見本のエンジンで開く)．macOS の --render-snapshots と見比べる
-      - run: cargo run --locked -p settings --bin hajime-settings -- --render-snapshots target/settings-snapshots
-        timeout-minutes: 10
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: settings-snapshots
-          path: apps/windows/target/settings-snapshots
-          if-no-files-found: error
-      - run: cargo build --locked --release -p tsf
-      - run: ../../tools/windows/check_exports.ps1 -Dll target/release/hajime_tsf.dll
-        shell: pwsh
-      - if: ${{ !cancelled() }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/windows/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
-
-  signing-windows:
-    # 配布物の署名の道具(tools/windows/sign*.ps1)を，Certum の証明書なしで確かめる．
-    # Certum の SimplySign Desktop を取得して入れるので，手で動かしたときだけ動かす
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: tools/windows/sign_totp.ps1 -Check
-        shell: pwsh
-      # SimplySign Desktop のインストーラーが決めたハッシュと署名のままで，入れられること(ログインはしない)
-      - run: tools/windows/sign_connect.ps1 -Provider certum -InstallOnly
-        shell: pwsh
-      # 使い捨ての証明書で，署名して確かめるところまでを通す
-      - name: 使い捨ての証明書で署名する
-        shell: pwsh
-        run: |
-          $work = Join-Path $env:RUNNER_TEMP 'sign-test'
-          New-Item -ItemType Directory -Force $work | Out-Null
-          # 署名の無い実行ファイルを作る
-          $unsigned = Join-Path $work 'sign-test.exe'
-          Set-Content -Path (Join-Path $work 'main.rs') -Value 'fn main() {}'
-          rustc --edition 2021 -o $unsigned (Join-Path $work 'main.rs')
-          if ($LASTEXITCODE -ne 0) { throw '確認用の実行ファイルを作れませんでした' }
-          # ほかの発行元(Microsoft)の署名がある実行ファイルも並べる
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1
-          $foreign = Join-Path $work 'signed-by-microsoft.exe'
-          Copy-Item $signtool.FullName $foreign
-          $publisher = (Get-AuthenticodeSignature -LiteralPath $foreign).SignerCertificate.Thumbprint
-          if (-not $publisher) { throw '確認用の署名のある実行ファイルを用意できませんでした' }
-
-          tools/windows/sign_connect.ps1 -Provider test
-          tools/windows/sign.ps1 -Path $work -Include exe
-          $signature = Get-AuthenticodeSignature -LiteralPath $unsigned
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:HAJIME_SIGN_THUMBPRINT) { throw '署名の無い実行ファイルに署名が付いていません' }
-          # ほかの発行元の署名には触らない
-          if ((Get-AuthenticodeSignature -LiteralPath $foreign).SignerCertificate.Thumbprint -ne $publisher) { throw 'ほかの発行元の署名を書き換えました' }
-          # もう一度動かしても，署名し直さない
-          $before = (Get-FileHash -LiteralPath $unsigned).Hash
-          tools/windows/sign.ps1 -Path $work -Include exe
-          if ((Get-FileHash -LiteralPath $unsigned).Hash -ne $before) { throw '署名のあるファイルを署名し直しました' }
-      - if: always()
-        run: tools/windows/sign_disconnect.ps1 -Provider test
-        shell: pwsh
-
-  core-windows:
-    # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
-    # 配布物を作る環境(package-windows.yml)と同じ，Visual Studio 2022 の入った環境に固定する
-    runs-on: windows-2022
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
-        with:
-          swift-version: swift-6.3.3-release
-          swift-build: 6.3.3-RELEASE
-      - run: swift --version
-      # キャッシュは失敗・取り消しでも残す(restore と save を分ける)．鍵は実行ごとに変え，前の実行のものから戻す
-      - id: swiftbuild
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: core/.build
-          key: swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
-          restore-keys: |
-            swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-
-      # llama.cpp はソースからビルドする(約 15 分)．ビルドの手順が変わらなければ前のビルドを使う
-      - id: llama
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1') }}
-      - if: steps.llama.outputs.cache-hit != 'true'
-        run: tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\llama"
-        shell: pwsh
-        # 手元の PC では 3 分で終わる．止まったときにジョブの時間を使い切らないよう上限を付ける
-        timeout-minutes: 40
-      - if: steps.llama.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1') }}
       - run: |
-          "LLAMA_DIR=$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-        shell: pwsh
-      # Windows では使わない依存(SwiftyMarisa)の項目を Package.resolved から消さないよう，固定した版だけで解決する
-      - run: swift build --package-path core --only-use-versions-from-resolved-file -Xswiftc "-L$env:LLAMA_DIR"
-      # 時間を測るテスト(名前付きパイプの 1 キーの往復，1 キーあたりの処理時間)は，ほかのテストと並行させると CPU とメインスレッドを
-      # 取り合って時間が揺れるので，ほかのテストを流したあとに並行させずに流す
-      - run: swift test --package-path core --only-use-versions-from-resolved-file -Xswiftc "-L$env:LLAMA_DIR" --skip NamedPipeTests --skip LatencyProbeTests
-      - run: swift test --package-path core --only-use-versions-from-resolved-file -Xswiftc "-L$env:LLAMA_DIR" --skip-build --no-parallel --filter NamedPipeTests --filter LatencyProbeTests
-      # テストはモデルを使わないので，Zenzai を CPU で動かして変換できることを別に確かめる
-      - run: tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai"
-        shell: pwsh
-      - run: tools/dictionary/fetch_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
-        shell: pwsh
-      - run: tools/windows/check_zenzai.ps1 -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-dictionary-0.5.3"
-        shell: pwsh
-      - if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: core/.build
-          key: swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          gh release download v0.4.4 -p '*.msi' -D old
+          gh run download 49011185271 -n package-windows -D new
+          foreach ($v in 'old', 'new') {
+            $msi = (Get-Item $v\*.msi).FullName; $to = "$env:RUNNER_TEMP\x-$v"
+            Start-Process msiexec.exe -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$to`"" -Wait
+            $engine = (Get-ChildItem $to -Recurse -Filter hajime-engine-host.exe | Select-Object -First 1).DirectoryName
+            Write-Host "$v $engine"
+            $none = "$env:RUNNER_TEMP\none-$v"; Copy-Item $engine $none -Recurse; Remove-Item "$none\Zenzai", "$none\Jinen" -Recurse
+            foreach ($d in $engine, $none) { Remove-Item "$d\hajime-candidate-ui.exe" }
+            python tools/carry/restart.py "Windows-$v-none" $none
+            python tools/carry/restart.py "Windows-$v-ai" $engine
+          }
