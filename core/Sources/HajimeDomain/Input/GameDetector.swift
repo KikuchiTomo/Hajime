@@ -9,18 +9,42 @@ public struct GameDetector: Sendable, Equatable {
     public enum Reason: Sendable, Equatable {
         /// 既知のゲームの実行ファイルの名前と同じ
         case knownApplication
+        /// 実行ファイルの名前とウィンドウのクラス名の組が，既知のゲームと同じ
+        case knownWindow
+    }
+
+    /// 実行ファイルの名前だけでは決まらないゲームの，実行ファイルの名前とウィンドウのクラス名の組
+    /// (javaw.exe はゲームでない Java のアプリも動かすので，名前だけで見分けると，ふつうのアプリまで英数にしてしまう)
+    public struct KnownWindow: Sendable, Hashable {
+        public let application: String
+        public let windowClass: String
+
+        public init(application: String, windowClass: String) {
+            self.application = application
+            self.windowClass = windowClass
+        }
+
+        /// 大文字と小文字を区別せずに比べるための形(Windows のファイル名とクラス名はどちらも区別しない)
+        fileprivate var lowercased: KnownWindow {
+            KnownWindow(application: application.lowercased(), windowClass: windowClass.lowercased())
+        }
     }
 
     /// 既知のゲームの識別子(Windows は実行ファイルの名前)．小文字で持つ
     private let knownApplications: Set<String>
+    private let knownWindows: Set<KnownWindow>
 
-    public init(knownApplications: [String] = DefaultSettings.knownGameApplications) {
+    public init(knownApplications: [String] = DefaultSettings.knownGameApplications, knownWindows: [KnownWindow] = DefaultSettings.knownGameWindows) {
         self.knownApplications = Set(knownApplications.map { $0.lowercased() })
+        self.knownWindows = Set(knownWindows.map(\.lowercased))
     }
 
-    /// ゲームと見分けた理由．ゲームと見分けなければ nil．大文字と小文字は区別しない
-    public func reason(forApplication identifier: String?) -> Reason? {
+    /// ゲームと見分けた理由．ゲームと見分けなければ nil．大文字と小文字は区別しない．
+    /// windowClass は入力先のウィンドウのクラス名．知らせない入力先(macOS・Linux・古い DLL)では nil にし，実行ファイルの名前だけで見分ける
+    public func reason(forApplication identifier: String?, windowClass: String? = nil) -> Reason? {
         guard let identifier = identifier?.lowercased() else { return nil }
-        return knownApplications.contains(identifier) ? .knownApplication : nil
+        if knownApplications.contains(identifier) { return .knownApplication }
+        guard let windowClass else { return nil }
+        return knownWindows.contains(KnownWindow(application: identifier, windowClass: windowClass).lowercased) ? .knownWindow : nil
     }
 }

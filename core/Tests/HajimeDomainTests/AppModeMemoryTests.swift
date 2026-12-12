@@ -24,6 +24,18 @@ struct AppModeMemoryTests {
         #expect(memory.mode(entering: "x", profile: .direct) == nil)
     }
 
+    @Test("自動で英数にしたゲームのモードは，最後に使ったモードにしない")
+    func gameKeepsLastMode() {
+        var memory = AppModeMemory()
+        memory.record(.japanese, application: "notepad.exe")
+        memory.record(.direct, application: "game.exe", isGame: true)
+        #expect(memory.lastMode == .japanese)
+        #expect(memory.mode(of: "game.exe") == .direct)
+        memory.record(.direct, application: "notepad.exe")
+        memory.record(.japanese, application: "game.exe", isGame: true)
+        #expect(memory.lastMode == .direct)
+    }
+
     @Test("同じアプリの中で入力欄を移っただけなら切り替えない．ほかのアプリから戻ったら切り替える")
     func sameApplication() {
         var memory = AppModeMemory()

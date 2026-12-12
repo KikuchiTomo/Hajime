@@ -17,9 +17,11 @@ public struct AppModeMemory: Sendable, Equatable {
         self.capacity = max(1, capacity)
     }
 
-    /// アプリで今使っているモードを覚える．アプリから外れたときと，モードを変えうる操作のたびに呼ぶ
-    public mutating func record(_ mode: InputMode, application: String?) {
-        lastMode = mode
+    /// アプリで今使っているモードを覚える．アプリから外れたときと，モードを変えうる操作のたびに呼ぶ．
+    /// isGame は，自動で英数にしたゲームか．ゲームのモードは最後に使ったモードにしない
+    /// (ゲームからほかのアプリに移ったときに，ゲームに移る前のモードに戻すため)
+    public mutating func record(_ mode: InputMode, application: String?, isGame: Bool = false) {
+        if !isGame { lastMode = mode }
         guard let key = application.map(Self.key), !key.isEmpty else { return }
         // キーごとに呼ばれるので，同じアプリを続けて覚えるときは並びを変えない
         guard order.last != key else {
