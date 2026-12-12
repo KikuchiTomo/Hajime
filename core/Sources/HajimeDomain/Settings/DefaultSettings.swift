@@ -112,6 +112,12 @@ public enum DefaultSettings {
     public static let readingPriorWeight = 0.75
     /// 読みの文脈の特徴に使う，隣の 2 字より外の読みの範囲(字数)
     public static let readingContextReach = 6
+    /// 学習した重みでの文全体の候補の選び直し(試作．重みを渡したときだけ働く): 1 番目を替えるのに要る点の差．
+    /// 語や区切りが違う候補に替えるときと，表記だけが違う候補に替えるとき(重みと一緒に決めた値)
+    public static let rankingWordMargin = 0.4
+    public static let rankingNotationMargin = 0.6
+    /// 選び直した候補に割り当てる点の，隣どうしの間隔の下限
+    public static let rankingValueGap: Float = 0.001
     /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
     public static let searchScoreCacheCount = 400_000
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない

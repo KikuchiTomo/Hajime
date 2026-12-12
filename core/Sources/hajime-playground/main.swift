@@ -63,7 +63,7 @@ import HajimeEngine
 //                                                                起動(モデルと辞書の確認・エンジン・warmUp)から最初の変換までの時間
 //
 // --zenzai に追加学習したモデルを渡すときは --zenzai-sha256 <ハッシュ> を付ける(リポジトリに書いた値の代わりに，そのハッシュで確かめる)
-// どの使い方でも --ngram <表> に加えて --search-table <文字の並びの表> [--pair-table <組の表> --run-table <まとまりの表>] [--reading-table <読みの文脈の表>] [--search-end always] を付けると，
+// どの使い方でも --ngram <表> に加えて --search-table <文字の並びの表> [--pair-table <組の表> --run-table <まとまりの表> [--ranking-table <選び直しの重み>]] [--reading-table <読みの文脈の表>] [--search-end always] を付けると，
 // Zenzai を使わない文の変換で，言語モデルの点を探索の中で足す(試作．付けなければ今までと同じ)
 // どの使い方でも --dictionary <ディレクトリ> を付けると，azooKey に同梱の辞書の代わりにその辞書で変換する(辞書を作り直して比べるため)
 // --tree-tokens <数> を付けると，検証木の採点で評価するトークンの数をその数に決める(アプリは採点の時間で増減させる．評価の結果を負荷で変えないため)
