@@ -129,7 +129,7 @@ struct SearchScoreCacheTests {
             return model.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &cache).prior
         }
         let verb = prior(plain, "掴む", 5..<8, isContent: true), noun = prior(plain, "必要", 0..<4, isContent: true)
-        #expect(abs(verb + 1) < 0.1 && abs(noun + 2) < 0.1)
+        #expect((verb + 1).magnitude < 0.1 && (noun + 2).magnitude < 0.1)
         #expect(prior(split, "を掴む", 4..<8, isContent: false) == verb)
         #expect(prior(split, "必要を掴む", 0..<8, isContent: true) == noun + verb)
         #expect(prior(split, "掴む", 5..<8, isContent: true) == verb)
