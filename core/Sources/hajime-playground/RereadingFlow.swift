@@ -147,7 +147,7 @@ enum RereadingFlow {
             if prints { print("  確定  \(committed)") }
             if committed != visible {
                 let body = end == .punctuation ? String(visible.dropLast()) : visible
-                let converted = String(body.reversed().drop { $0.unicodeScalars.allSatisfy { (0x3041...0x309F).contains($0.value) || $0.value == 0x30FC } }.reversed())
+                let converted = String(body.reversed().drop { $0.unicodeScalars.allSatisfy { (0x3041...0x309F).contains($0.value) || $0.value == 0x30FC || "、。！？".unicodeScalars.contains($0) } }.reversed())
                 let keeps = committed.hasPrefix(converted)
                 if !keeps { rewritten += 1 }
                 mismatches.append("\(keeps ? "かなだけ" : "変わった")\t\(line)\t\(visible)\t\(committed)")
