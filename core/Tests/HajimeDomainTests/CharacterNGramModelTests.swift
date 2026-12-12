@@ -149,6 +149,17 @@ struct CharacterNGramModelTests {
         #expect(model.logProbability(of: "", countsEnd: false) == 0)
     }
 
+    @Test("R-25: 文字列のすぐあとに来る字のもっともらしさは，渡した字の確率を足したものの対数になる")
+    func followingCharacters() throws {
+        let model = try CharacterNGramModel(data: data(order: 2, ["ぶ。": -1, "ぶ、": -2, "。": -5, "、": -4], unknown: -10, backoff: -1))
+        // 「学ぶ」のあと: ぶ。(-1) と ぶ、(-2)
+        #expect(abs(model.logProbability(ofAny: ["。", "、"], after: "学ぶ") - log(exp(Float(-1)) + exp(Float(-2)))) < 0.001)
+        // 「学」のあと: 学。 も 学、 も無いので，1 字に下げて 。(-5 - 1) と 、(-4 - 1)
+        #expect(abs(model.logProbability(ofAny: ["。", "、"], after: "学") - log(exp(Float(-6)) + exp(Float(-5)))) < 0.001)
+        #expect(model.logProbability(ofAny: ["。"], after: "学ぶ") == model.logProbability(of: "。", after: "学ぶ", countsEnd: false))
+        #expect(model.logProbability(ofAny: [Character](), after: "学ぶ") == 0)
+    }
+
     @Test("R-25: 表を作る道具(tools/language-model/build.py)と同じハッシュになる")
     func hashMatchesTool() {
         #expect(CharacterNGramModel.hash(Array("あい".unicodeScalars)[...]) == 6_735_856_467_388_687_331)

@@ -209,6 +209,9 @@ public final class InputSession {
     private var learningSuspended = false
     /// 最後に受けた操作の入力欄が，打った内容を覚えてほしくない欄か(InputContext.isPrivate)
     private var isPrivateField = false
+    /// 今の入力の内容(選び直した候補，戻した補正など)を記録してよいか．打った内容を記録するものは，書く前にこれを確かめる．
+    /// パスワードなどの秘密の欄の入力は，ここに来る前に分かれる(leaveForSecureField)
+    private var recordsInput: Bool { !learningSuspended && !isPrivateField }
     /// 今の入力が，確定を取り消して戻したものか．確定し直したときの直しを，取り消したあとの選び直しとして記録する
     private var reopenedCommit = false
     /// 戻した補正を覚えるところ．無ければ覚えない
@@ -2149,7 +2152,7 @@ public final class InputSession {
                 return commandActions(id: id)
             }
             // 最初に出た表記と違う表記を選んだ文節を，直した変換として記録する(学習を使わずに変換しているあいだは記録しない)
-            if !learningSuspended {
+            if recordsInput {
                 correctionRecorder?.record(lattice, reading: composition.conversionReading, afterUndo: reopenedCommit)
             }
             for segment in lattice.segments where segment.selected.isLearnable {
