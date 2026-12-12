@@ -125,4 +125,59 @@ struct ExtraVocabularyTests {
         try store.install(from: newArchive)
         #expect(startup(store).extraVocabulary == .used)
     }
+
+    @Test("入れるときに確かめた結果を記録し，次の起動で確かめ直さない．同梱の辞書の記録は残す")
+    func recordsVerificationWhenInstalling() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (release, archive) = try makeRelease()
+        let bundled = VerificationRecord.Entry(location: "/bundled", expectedSHA256: "a", files: "b")
+        let records = RecordStore(VerificationRecord(appVersion: "1", entries: ["dictionary": bundled]))
+        let store = ExtraVocabularyStore(root: store, release: release, records: records, appVersion: "1")
+        try store.install(from: archive)
+        let written = try #require(records.load())
+        #expect(written.entries["dictionary"] == bundled)
+        let entry = try #require(written.entries[StartupResources.extraVocabularyKey])
+        #expect(entry.location == store.dictionaryDirectory.path)
+        #expect(entry.expectedSHA256 == release.manifestSHA256)
+        // 起動で求めた記録が同じなら，ハッシュは求め直さず，記録も書き直さない
+        let saves = records.saves
+        #expect(startup(store, records: records).extraVocabulary == .used)
+        #expect(records.saves == saves)
+        #expect(records.load() == written)
+    }
+
+    @Test("記録を書いたあとに変わったファイルは，確かめ直して使わない")
+    func detectsChangesAfterRecording() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (release, archive) = try makeRelease()
+        let records = RecordStore(nil)
+        let store = ExtraVocabularyStore(root: store, release: release, records: records, appVersion: "1")
+        try store.install(from: archive)
+        #expect(records.load()?.entries[StartupResources.extraVocabularyKey] != nil)
+        // 大きさが同じで中身だけ違うファイルに置き換える
+        let file = store.dictionaryDirectory.appendingPathComponent("louds/charID.chid")
+        try FileManager.default.removeItem(at: file)
+        try Data("b".utf8).write(to: file)
+        #expect(startup(store, records: records).extraVocabulary == .rejected)
+        #expect(records.load()?.entries[StartupResources.extraVocabularyKey] == nil)
+    }
+
+    private func startup(_ store: ExtraVocabularyStore, records: RecordStore) -> StartupResources {
+        store.discardUnused()
+        return StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: root.appendingPathComponent("bundled"), extraVocabulary: store,
+                                         records: records, appVersion: "1")
+    }
+}
+
+/// 記録をメモリーに持ち，書いた回数を数える
+private final class RecordStore: VerificationRecordStoring, @unchecked Sendable {
+    private var record: VerificationRecord?
+    private(set) var saves = 0
+
+    init(_ record: VerificationRecord?) { self.record = record }
+    func load() -> VerificationRecord? { record }
+    func save(_ record: VerificationRecord) {
+        self.record = record
+        saves += 1
+    }
 }
