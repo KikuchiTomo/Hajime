@@ -742,8 +742,13 @@ extension AzooKeyConverterEngine {
         if searchModel.readingContext != nil {
             let classes = Self.contentWordClasses
             wordScore = { (word: String, reading: [Character], range: Range<Int>, lcid: Int) -> Float in
-                guard classes.contains(where: { $0.contains(lcid) }) else { return 0 }
-                return cache.use { _, readings in searchModel.readingScore(of: word, reading: reading, range: range, cache: &readings) }
+                let isContent = classes.contains { $0.contains(lcid) }
+                // 割り方の表があれば，助詞で始まる語(「を掴む」)の中の内容語にも点が付く
+                guard isContent || searchModel.wordSplits != nil else { return 0 }
+                let scores = cache.use { _, readings in
+                    searchModel.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &readings)
+                }
+                return Float(DefaultSettings.readingContextWeight * scores.context + DefaultSettings.readingPriorWeight * scores.prior)
             }
         }
         // 経路の終わりごとに見るので，文字(Character)に直さずに比べる
@@ -815,11 +820,10 @@ extension AzooKeyConverterEngine {
                         position = range.upperBound
                         add(element.word)
                         written.append(contentsOf: element.word.unicodeScalars)
-                        if classes.contains(where: { $0.contains(element.lcid) }) {
-                            let scores = searchModel.readingScores(of: element.word, reading: characters, range: range, cache: &readings)
-                            contextScore += scores.context
-                            prior += scores.prior
-                        }
+                        let scores = searchModel.wordScores(of: element.word, reading: characters, range: range,
+                                                            isContent: classes.contains { $0.contains(element.lcid) }, cache: &readings)
+                        contextScore += scores.context
+                        prior += scores.prior
                         words.append(.init(surface: element.word, range: range, leftClass: element.lcid, rightClass: element.rcid,
                                            value: Float(element.value())))
                     }
@@ -1326,7 +1330,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                   endsWithSentenceFinalParticle: sentenceFinalParticleIDs.contains(element.rcid),
                   isFunctionWord: functionWordIDs.contains(element.lcid) && functionWordIDs.contains(element.rcid),
                   isCommonNoun: element.lcid == CIDData.一般名詞.cid,
-                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false)
+                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element))
+        }
+    }
+
+    /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
+    private static func nameKind(of element: DicdataElement) -> NameKind? {
+        guard element.word.unicodeScalars.contains(where: \.properties.isIdeographic) else { return nil }
+        return switch element.lcid {
+        case CIDData.人名一般.cid, CIDData.人名姓.cid, CIDData.人名名.cid: .person
+        case CIDData.固有名詞組織.cid: .organization
+        case CIDData.地名一般.cid: .place
+        case CIDData.固有名詞.cid: .other
+        default: nil
         }
     }
 
@@ -1768,6 +1784,37 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
         if learns { committedInComposition.append(engineCandidate) }
         // 確定すると学習で順位が変わるので，同じ読みでも求め直す
+        cache = [:]
+    }
+
+    func didCommitWithoutLearning(_ candidate: HajimeDomain.Candidate) {
+        committedAnyInComposition = true
+        committedText += candidate.text
+        guard case .engine(let id) = candidate.origin, let engineCandidate = engineCandidates[id] else { return }
+        _ = engine.withSession(sessionID) { $0.setCompletedData(engineCandidate) }
+        cache = [:]
+    }
+
+    /// 候補をつないで 1 つの語にして学ばせる(語が 1 つだけの候補は，語ごと・文節のつながりの学習をせず，その語句だけを覚える)．
+    /// 表示の変換が持つ前の候補とのつながりは覚えないよう，採点用の変換器で行う
+    func learnPhrase(_ candidates: [HajimeDomain.Candidate]) {
+        guard !learningSuspended else { return }
+        let elements = candidates.flatMap { candidate -> [DicdataElement] in
+            if case .engine(let id) = candidate.origin { engineCandidates[id]?.data ?? [] } else { [] }
+        }
+        // 語の並びが候補の読みを覆わなければ(語を持たない候補が混じるとき)，一部だけを覚えないようにやめる
+        let length = elements.reduce(0) { $0 + $1.ruby.count }
+        guard let first = elements.first, let last = elements.last, length == candidates.reduce(0, { $0 + $1.readingCount }),
+              length >= DefaultSettings.minimumLearnedPhraseLength else { return }
+        let word = DicdataElement(word: elements.map(\.word).joined(), ruby: elements.map(\.ruby).joined(), lcid: first.lcid, rcid: last.rcid, mid: last.mid,
+                                  value: elements.reduce(0) { $0 + $1.value() })
+        let phrase = KanaKanjiConverterModule.Candidate(text: word.word, value: word.value(), composingCount: .surfaceCount(length), lastMid: last.mid, data: [word])
+        restoreLearningConfig()
+        _ = engine.withSession(scoringSessionID) { converter in
+            converter.updateLearningData(phrase)
+            converter.stopComposition()
+        }
+        committedInComposition.append(phrase)
         cache = [:]
     }
 

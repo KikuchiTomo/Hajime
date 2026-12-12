@@ -11,12 +11,13 @@ import Foundation
 public enum EngineSocketServer {
     /// candidateWindowPath は候補ウィンドウの実行ファイル．その接続からだけ手書きのウィンドウで選んだ文字を受ける．
     /// settingsAppPath は設定の画面の実行ファイル．その接続からだけ設定・辞書・ファイルの要求を受ける(WireRequestBody.isForSettingsApp)
-    public static func start(listener: UnixSocketListener, service: EngineService, candidateWindowPath: String?, settingsAppPath: String? = nil) {
+    public static func start(listener: UnixSocketListener, service: EngineService, candidateWindowPath: String?, settingsAppPath: String? = nil,
+                             noteActivity: (@MainActor @Sendable () -> Void)? = nil) {
         let thread = Thread {
             while true {
                 do {
                     let connection = try listener.accept()
-                    Thread { serve(connection, service: service, candidateWindowPath: candidateWindowPath, settingsAppPath: settingsAppPath) }.start()
+                    Thread { serve(connection, service: service, candidateWindowPath: candidateWindowPath, settingsAppPath: settingsAppPath, noteActivity: noteActivity) }.start()
                 } catch {
                     Thread.sleep(forTimeInterval: 0.1)
                 }
@@ -25,14 +26,16 @@ public enum EngineSocketServer {
         thread.start()
     }
 
-    static func serve(_ connection: UnixSocketConnection, service: EngineService, candidateWindowPath: String?, settingsAppPath: String?) {
+    static func serve(_ connection: UnixSocketConnection, service: EngineService, candidateWindowPath: String?, settingsAppPath: String?,
+                      noteActivity: (@MainActor @Sendable () -> Void)? = nil) {
         guard let user = try? connection.peerUserID(), user == getuid() else {
             connection.close()
             return
         }
         let executable = connection.peerProcessID().flatMap(UnixSocketPeer.executablePath(processID:))
         let isPeer = { (expected: String?) in executable.map { path in expected.map { UnixSocketPeer.isSameExecutable(path, as: $0) } ?? false } ?? false }
-        EngineRequestLoop.serve(connection, service: service, isCandidateWindow: isPeer(candidateWindowPath), isSettingsApp: isPeer(settingsAppPath))
+        EngineRequestLoop.serve(connection, service: service, isCandidateWindow: isPeer(candidateWindowPath), isSettingsApp: isPeer(settingsAppPath),
+                                noteActivity: noteActivity)
     }
 }
 extension CandidateWindowLink {

@@ -102,6 +102,43 @@ struct SearchScoreCacheTests {
             != model.readingScores(of: "記者", reading: readings[1], range: 0..<3, cache: &cache))
     }
 
+    @Test("割り方の表にある語は単位ごとの点の合計になる．よくある割り方は番号で，ほかは 1 つずつ引く．表に無い語は，内容語だけをそのまま引く")
+    func addsScoresOfPieces() throws {
+        var values: [UInt64: Double] = [:]
+        for (ruby, word, prior) in [("ツカム", "掴む", -1.0), ("ヒツヨウ", "必要", -2.0), ("ヲツカム", "を掴む", -5.0)] {
+            values[Writer.key("R\t\(ruby)")] = -8
+            values[Writer.key("A\t\(ruby)\t\(word)")] = -1
+            values[Writer.key("P\t\(ruby)\t\(word)")] = prior
+        }
+        // 0 番 = 助詞 1 字のあとの 2 字(読み 3 字)．「必要を掴む」は 1 つずつ引く(間の字数，長さ，間の読みの字数，読みの長さ)
+        var splits = ["S\tヲツカム\tを掴む": 0, "N\t0": 1, "E\t0\t0\t0": 1, "E\t0\t0\t1": 2, "E\t0\t0\t2": 1, "E\t0\t0\t3": 3,
+                      "S\tヒツヨウヲツカム\t必要を掴む": 255, "S\tヒツヨウヲツカム\t必要を掴む\t0": 0, "S\tヒツヨウヲツカム\t必要を掴む\t1": 1]
+        for (number, unit) in [[0, 2, 0, 4], [1, 2, 1, 3]].enumerated() {
+            for (index, value) in unit.enumerated() { splits["Q\t\(number)\t\(index)"] = value }
+        }
+        let splitValues = Dictionary(uniqueKeysWithValues: splits.map { (Writer.key($0.key), Double($0.value)) })
+        func model(_ table: WordSplitTable?) throws -> SearchLanguageModel {
+            try SearchLanguageModel(sequences: try FingerprintTable(data: Writer.data(kind: 1, values: [Writer.key("無"): -1])),
+                                    readingContext: try FingerprintTable(data: Writer.data(kind: 4, values: values)), wordSplits: table)
+        }
+        let split = try model(WordSplitTable(table: try FingerprintTable(data: Writer.data(kind: 5, values: splitValues, base: 0, step: 1))))
+        let plain = try model(nil)
+        let reading = Array("ひつようをつかむ")
+        func prior(_ model: SearchLanguageModel, _ word: String, _ range: Range<Int>, isContent: Bool) -> Double {
+            var cache = ReadingContextCache()
+            return model.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &cache).prior
+        }
+        let verb = prior(plain, "掴む", 5..<8, isContent: true), noun = prior(plain, "必要", 0..<4, isContent: true)
+        #expect((verb + 1).magnitude < 0.1 && (noun + 2).magnitude < 0.1)
+        #expect(prior(split, "を掴む", 4..<8, isContent: false) == verb)
+        #expect(prior(split, "必要を掴む", 0..<8, isContent: true) == noun + verb)
+        #expect(prior(split, "掴む", 5..<8, isContent: true) == verb)
+        #expect(prior(split, "掴む", 5..<8, isContent: false) == 0)
+        // 割り方の表が無ければ，1 語をそのまま引く
+        #expect(prior(plain, "を掴む", 4..<8, isContent: false) == 0)
+        #expect(throws: WordSplitTable.FormatError.wrongKind) { try WordSplitTable(table: try FingerprintTable(data: Writer.data(kind: 4, values: values))) }
+    }
+
     @Test("詰めた履歴は，新しい方から 6 字までを持ち，残す字数を絞れる")
     func keepsRecentCharacters() {
         var history = ScalarHistory()

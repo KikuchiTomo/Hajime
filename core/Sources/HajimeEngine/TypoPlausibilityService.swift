@@ -16,6 +16,8 @@ actor TypoPlausibilityService {
 
     init(memoryDirectory: URL, versionString: String) {
         self.converter = KanaKanjiConverter.withDefaultDictionary()
+        // 変換する読みは数文字ずつ違うだけで，同じ語を何百回も引く．辞書のファイルから読んだ語を覚えておく
+        self.converter.maximumCachedDictionaryWordCount = DefaultSettings.maximumCachedTypoDictionaryWords
         self.memoryDirectory = memoryDirectory
         self.versionString = versionString
     }
@@ -45,11 +47,7 @@ actor TypoPlausibilityService {
     /// 読みを Zenzai を使わずに変換したとき，語にならずかなのまま残った部分
     private func unconvertedSpans(of reading: String, minimumLength: Int = DefaultSettings.minimumUnconvertedSpanLength) -> [Range<Int>] {
         guard !Task.isCancelled else { return [] }
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        let data = converter.requestCandidates(composing, options: options).mainResults
-            .first { AzooKeyConverterSession.readingCount($0.composingCount, readingLength: reading.count) == reading.count }?.data ?? []
-        converter.stopComposition()
+        let data = converter.experimentalBestWholeConversion(of: reading, options: options)?.data ?? bestCandidate(of: reading)?.data ?? []
         return AzooKeyConverterSession.unconvertedSpans(of: data, minimumLength: minimumLength)
     }
 
@@ -60,15 +58,21 @@ actor TypoPlausibilityService {
         if let cached = plausibilityCache[reading] { return cached }
         // 取り消されたら変換せずにすぐ返す(覚えない)．残りの候補の計算を速く終わらせるため
         guard !Task.isCancelled else { return -.infinity }
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        let best = converter.requestCandidates(composing, options: options).mainResults
-            .first { AzooKeyConverterSession.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
-            .map { Double($0.value) } ?? -.infinity
-        converter.stopComposition()
+        let best = (converter.experimentalBestWholeConversion(of: reading, options: options)?.value ?? bestCandidate(of: reading)?.value)
+            .map(Double.init) ?? -.infinity
         if plausibilityCache.count > DefaultSettings.maximumPlausibilityCacheEntries { plausibilityCache.removeAll() }
         plausibilityCache[reading] = best
         return best
+    }
+
+    /// 読みの全体にあたる 1 番目の候補．点だけを求める方法(experimentalBestWholeConversion)で求められないときに，ふつうの変換で求める．値は同じ
+    private func bestCandidate(of reading: String) -> (value: PValue, data: [DicdataElement])? {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        defer { converter.stopComposition() }
+        return converter.requestCandidates(composing, options: options).mainResults
+            .first { AzooKeyConverterSession.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
+            .map { ($0.value, $0.data) }
     }
 
     /// ZenzaiTypoService が前に使っていたものと同じ(Zenzai を使わず，1 件だけ求め，学習しない)
