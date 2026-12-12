@@ -345,8 +345,8 @@ public final class InputSession {
         // 打鍵が止まってから予測を出す設定では，キーを受けるたびに待ち直す
         predictionPauseElapsed = false
         if context.isSecure {
-            // パスワード欄では何もしない(docs/dev/SECURITY-MODEL.md)
-            return .passThrough
+            // パスワード欄では何もせず，キーをそのままアプリに渡す(docs/dev/SECURITY-MODEL.md)
+            return KeyResult(handled: false, actions: leaveForSecureField())
         }
         if let palette {
             // パレットを開いているあいだのキーはパレットが受ける
@@ -378,6 +378,28 @@ public final class InputSession {
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
         result.actions = withReading { result.actions }
         return result
+    }
+
+    /// パスワードなどの秘密の入力欄に移った．パレットと候補を閉じ，組み立て中の文字があれば，見えているとおりに入れて組み立てを終える．
+    /// 組み立て中の文字は，前の入力欄で打ったものか，秘密の欄だと分かる前に打ったもの．どちらか分からないので，
+    /// 学習・使い方の記録・直した変換の記録のどれにも残さず，確定の取り消しでも戻せないようにする．
+    /// 何も出していなければ何もしない
+    public func leaveForSecureField() -> [ClientAction] {
+        withReading {
+            undoableCommit = nil
+            completedPrediction = nil
+            lateCorrection = nil
+            let closing = closePalette()
+            guard isComposing else { return closing }
+            let shown = displayedText
+            // 入力方式の側で組み立てている英字は，学習を止めてから終える(学習は reset で元に戻る)．見えているのが読みのほうなら，
+            // 打った順に英字から入れる．英字が見えているときは，見えている文字だけを入れる
+            converter.suspendLearningUntilEnd()
+            let typedLetters = composingStyles.flatMap { $0.commit() }
+            let actions = (composition.isEmpty ? [] : typedLetters) + (shown.isEmpty ? [] : [.commit(shown)]) + reset()
+            terminal.didLeave(committing: actions)
+            return closing + actions
+        }
     }
 
     /// キーを振り分ける．キー設定の表(R-17)を先に引き，表に無いキーはふつうの処理に回す
@@ -1208,7 +1230,8 @@ public final class InputSession {
 
     /// パレットのウィンドウをマウスで操作した
     public func palette(_ target: PaletteTarget, context: InputContext) -> [ClientAction] {
-        withReading {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return withReading {
             undoableCommit = nil
             guard let palette else { return [] }
             return paletteActions(palette.perform(target), palette: palette)
@@ -4243,7 +4266,8 @@ public final class InputSession {
     /// 読みが求められない・長すぎる・組み立て中なら何もしない．Esc で元の文字に戻す(reconverting)
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
-        withReading {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return withReading {
             undoableCommit = nil
             guard !isComposing, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
             let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
@@ -4262,7 +4286,8 @@ public final class InputSession {
     /// 分岐図の幹は文節を選び(←→)，枝は番号キーで選んだのと同じ(迷う文節へ進むか確定)，一覧の行は選んで確定する(番号 → Enter)．
     /// 押した対象が今の状態に無ければ何もしない
     public func choose(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
-        withReading {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return withReading {
             undoableCommit = nil
             branchStation = nil
             trunkLevel = false

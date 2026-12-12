@@ -51,14 +51,14 @@ final class Harness {
          wrap: ((FakeConverter, FakeSettings) -> any KanaKanjiConverting)? = nil,
          wrapLexicon: ((FakeLexicon, FakeSettings) -> any EnglishLexicon)? = nil, usageDictionary: UsageDictionary? = nil,
          palette: ((FakeSettings) -> PaletteServices)? = nil, calendar: (any CalendarReading)? = nil,
-         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil) {
+         scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, usage: (any UsageRecording)? = nil) {
         self.converter = converter
         self.lexicon = lexicon
         let store = FakeSettings(settings)
         self.settings = store
         let corrections = FakeCorrectionLedgerStore(settings: store)
         self.corrections = corrections
-        self.session = InputSession(converter: wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store,
+        self.session = InputSession(converter: wrap?(converter, store) ?? converter, lexicon: wrapLexicon?(lexicon, store) ?? lexicon, settings: store, usage: usage,
                                     associations: associations, keyNames: keyNames, branchStations: branchStations,
                                     // 指定しなければ，先の枝の丸と同じ(macOS はどちらも true)
                                     groupsBranchSegments: groupsBranchSegments ?? branchStations,
@@ -1004,14 +1004,6 @@ struct InputSessionScenarioTests {
         harness.press(.backspace)
         #expect(harness.marked.isEmpty)
         harness.press(.backspace)
-        #expect(!harness.lastResult.handled)
-    }
-
-    @Test("パスワード欄では何もしない")
-    func secure() {
-        let harness = Harness()
-        harness.context = InputContext(isSecure: true)
-        harness.press(.character("a"))
         #expect(!harness.lastResult.handled)
     }
 
