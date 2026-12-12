@@ -113,25 +113,42 @@ struct ContextLearningScenarioTests {
         #expect(Self.shown(harness, "hashiwowataru").converted == "箸を渡る")
     }
 
-    @Test("選び直した語は，違う場面で直しがそろうまで，変換エンジンの学習に渡さない．ほかの文節は渡す．文脈学習を切れば，今までどおり渡す")
+    @Test("選び直した語は，違う場面で直しがそろうまで変換エンジンに学ばせない．文脈学習を切れば，今までどおり語ごとに学ばせる")
     func holdsEngineLearning() {
         let harness = Self.harness()
         Self.commit(harness, "hashiwowataru", downs: 1)
-        #expect(harness.converter.committed.map(\.text) == ["渡る"])
-        // 記録から出した文節をそのまま確定しても渡さない
+        #expect(harness.converter.committed.isEmpty)
+        #expect(harness.converter.committedWithoutLearning.map(\.text) == ["橋を", "渡る"])
+        #expect(harness.converter.learnedPhrases == ["渡る"])
+        // 記録から出した文節をそのまま確定しても，まだ学ばせない
         Self.commit(harness, "hashiwowataru")
-        #expect(harness.converter.committed.map(\.text) == ["渡る", "渡る"])
+        #expect(harness.converter.committed.isEmpty)
         for scene in ["長い", "赤い"] {
             harness.corrections.update {
                 $0.record(CorrectionRecord(source: .reselected, reading: "はし", rejected: "端", chosen: "橋", ending: "を", previous: .word(scene), next: .unclear), day: 1)
             }
         }
         Self.commit(harness, "hashiwowataru")
-        #expect(harness.converter.committed.map(\.text) == ["渡る", "渡る", "橋を", "渡る"])
+        #expect(harness.converter.committed.map(\.text) == ["橋を"])
 
         let plain = Self.harness { $0.contextLearning = false }
         Self.commit(plain, "hashiwowataru", downs: 1)
         #expect(plain.converter.committed.map(\.text) == ["橋を", "渡る"])
+        #expect(plain.converter.learnedPhrases.isEmpty)
+    }
+
+    @Test("第 1 候補のまま確定した文は，短い語を 1 つずつではなく，隣り合う文節をつないだまとまりで学ばせる")
+    func teachesPhrases() {
+        let harness = Self.harness()
+        Self.commit(harness, "hashiwowataru")
+        #expect(harness.converter.committed.isEmpty)
+        #expect(harness.converter.learnedPhrases == ["端を渡る"])
+        // ライブ変換のまま Enter で確定しても同じ
+        harness.type("hashiwomotu")
+        harness.settle()
+        harness.press(.enter)
+        #expect(harness.converter.committed.isEmpty)
+        #expect(harness.converter.learnedPhrases == ["端を渡る", "端を持つ"])
     }
 
     @Test("確定を取り消すと直しの記録も戻り，次の変換は元の表記に戻る．戻した直しも，取り消せば戻る")

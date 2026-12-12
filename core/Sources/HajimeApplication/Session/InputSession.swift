@@ -2439,10 +2439,7 @@ public final class InputSession {
                 rereading.replacements.contains { $0.start == segment.readingStart && $0.text == segment.selected.text }
             }.map { $0.readingStart..<($0.readingStart + $0.readingLength) }
             recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), cards: cards)
-            for segment in lattice.segments where segment.selected.isLearnable && !holdsEngineLearning(of: segment, in: lattice) {
-                converter.didCommit(segment.selected)
-                learned = true
-            }
+            if teachEngine(lattice) { learned = true }
             // 選び直した文節は，確定したときに第 1 候補でないもので数える(触って元に戻したものは数えない)
             let changed = lattice.segments.filter { $0.choice != .candidate(0) }.count
             usage?.record(.committed(changedSegments: changed, viaConversion: true))
@@ -2473,7 +2470,12 @@ public final class InputSession {
         while !composition.isEmpty {
             let candidate = currentCandidate()
             if candidate.isLearnable {
-                converter.didCommit(candidate)
+                if usesContextLearning, candidate.isFromEngine {
+                    converter.didCommitWithoutLearning(candidate)
+                    converter.learnPhrases([candidate], ranges: Self.phraseRanges(clauses: Self.clauseLengths(of: candidate)))
+                } else {
+                    converter.didCommit(candidate)
+                }
                 learned = true
             }
             actions.append(.commit(spaced(Self.pieces(of: candidate))))
@@ -2520,13 +2522,73 @@ public final class InputSession {
         return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, leading: leadingText)
     }
 
-    /// 選び直した文節と，記録から出した文節を，変換エンジンの学習に渡すのを控えるか．変換エンジンの学習は前後の語を見ないので，1 回選んだだけで
-    /// 別の場面の同じ読みまで変わる．直した変換の記録が同じ場面を受け持つので，違う場面で直しがそろうまでは渡さない
-    private func holdsEngineLearning(of segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
-        guard settings.current.contextLearning, recordsInput, let correctionRecorder else { return false }
-        return correctionRecorder.holdsEngineLearning(in: segment.readingStart..<(segment.readingStart + segment.readingLength),
-                                                      isReselected: segment.selected.text != segment.candidates.first?.text, of: Self.pieces(of: lattice),
-                                                      reading: composition.conversionReading, leading: leadingText)
+    /// 文脈学習を使っているか(設定がオンで，打った内容を記録してよいとき)
+    private var usesContextLearning: Bool { settings.current.contextLearning && recordsInput && correctionRecorder != nil }
+
+    /// 確定した分岐図を変換エンジンに学ばせる．学ばせるものがあれば true．
+    ///
+    /// 変換エンジンの学習は前後の語を見ず，覚えた語を辞書の語よりずっと選びやすくするので，1 回確定しただけで別の文の同じ読みまで変わる
+    /// (「行けません」を覚えると「しなければいけません」が「行けません」になる)．文脈学習を使うあいだは，次のように分ける
+    /// - 選び直した文節と，記録から出した文節: 違う場面で直しがそろうまで学ばせない(直した変換の記録が同じ場面を受け持つ)
+    /// - 第 1 候補のままの文節: 隣の文節とつないだまとまりで学ばせる(予測と，同じ語句を打ったときの変換に効く)
+    private func teachEngine(_ lattice: SegmentLattice) -> Bool {
+        guard usesContextLearning else {
+            let learnable = lattice.segments.filter(\.selected.isLearnable)
+            learnable.forEach { converter.didCommit($0.selected) }
+            return !learnable.isEmpty
+        }
+        var teaches = false
+        var run: [SegmentLattice.Segment] = []
+        func flush() {
+            if !run.isEmpty { converter.learnPhrases(run.map(\.selected), ranges: Self.phraseRanges(clauses: run.map(\.readingLength))) }
+            run = []
+        }
+        for segment in lattice.segments {
+            guard segment.selected.isLearnable else {
+                flush()
+                continue
+            }
+            teaches = true
+            if isCorrection(segment, in: lattice) || !segment.selected.isFromEngine {
+                flush()
+                if !segment.selected.isFromEngine || isSettledCorrection(segment, in: lattice) {
+                    converter.didCommit(segment.selected)
+                } else {
+                    converter.didCommitWithoutLearning(segment.selected)
+                }
+            } else {
+                converter.didCommitWithoutLearning(segment.selected)
+                run.append(segment)
+            }
+        }
+        flush()
+        return teaches
+    }
+
+    /// 隣り合う 2 つの文節をつないだ範囲．文節が 1 つならその文節
+    private static func phraseRanges(clauses: [Int]) -> [Range<Int>] {
+        var starts = [0]
+        for length in clauses { starts.append(starts[starts.count - 1] + length) }
+        guard clauses.count > 1 else { return [0..<starts[starts.count - 1]] }
+        return (2..<starts.count).map { starts[$0 - 2]..<starts[$0] }
+    }
+
+    /// 候補の文節の読みの長さ．語の並びが読み全体を覆わなければ，候補全体を 1 つの文節とみる
+    private static func clauseLengths(of candidate: Candidate) -> [Int] {
+        let lengths = ClauseSplitter.clauses(of: candidate.words).map(\.readingCount)
+        return lengths.reduce(0, +) == candidate.readingCount ? lengths : [candidate.readingCount]
+    }
+
+    /// 選び直した文節か，直した変換の記録から出した文節か
+    private func isCorrection(_ segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
+        segment.selected.text != segment.candidates.first?.text
+            || isRecalled(segment.readingStart..<(segment.readingStart + segment.readingLength), in: Self.pieces(of: lattice))
+    }
+
+    /// 選び直した文節の直しが，違う場面でそろっているか．そろっていれば，変換エンジンにも語として学ばせる
+    private func isSettledCorrection(_ segment: SegmentLattice.Segment, in lattice: SegmentLattice) -> Bool {
+        correctionRecorder?.isSettled(in: segment.readingStart..<(segment.readingStart + segment.readingLength), of: Self.pieces(of: lattice),
+                                      reading: composition.conversionReading) ?? false
     }
 
     /// 入力の前にある文字のうち，場面を比べるのに使う末尾
@@ -4561,10 +4623,13 @@ public final class InputSession {
         // 直した語を，後ろの語が分かるうちに記録する
         correctionRecorder?.beginCommit()
         recordCorrections(shown: shownPieces(for: lattice), committed: Self.pieces(of: lattice), in: 0..<lattice.segments[0].readingLength)
-        let holds = holdsEngineLearning(of: lattice.segments[0], in: lattice)
+        // 次の文節が決まっていないので，まとまりでは学ばせない
+        let holds = usesContextLearning && !isSettledCorrection(lattice.segments[0], in: lattice)
         let first = lattice.segments.removeFirst()
         shownLattice = nil
-        if first.selected.isLearnable, !holds { converter.didCommit(first.selected) }
+        if first.selected.isLearnable {
+            if holds { converter.didCommitWithoutLearning(first.selected) } else { converter.didCommit(first.selected) }
+        }
         usage?.record(.committed(changedSegments: first.choice == .candidate(0) ? 0 : 1, viaConversion: true))
         composition.dropReadingPrefix(first.readingLength)
         for index in lattice.segments.indices { lattice.segments[index].readingStart -= first.readingLength }

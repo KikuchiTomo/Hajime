@@ -997,6 +997,8 @@ public enum DefaultSettings {
     ]
     /// 直した変換の記録(文脈学習．R-33)を変換に使うか
     public static let contextLearning = true
+    /// 文脈学習を使うとき，確定した語句をまとまりで変換エンジンに覚えさせる，読みの長さの下限．短い語は，別の文の同じ読みまで変えるので覚えさせない
+    public static let minimumLearnedPhraseLength = 5
     /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる
     public static let maximumCorrectionRecords = 1000
     /// 直した変換の記録に残す，前後の語の長さ(あいだのかなを含む字数．直した語に近い側を残す)

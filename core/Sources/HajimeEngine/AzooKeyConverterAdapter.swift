@@ -1723,6 +1723,45 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         cache = [:]
     }
 
+    func didCommitWithoutLearning(_ candidate: HajimeDomain.Candidate) {
+        committedAnyInComposition = true
+        committedText += candidate.text
+        guard case .engine(let id) = candidate.origin, let engineCandidate = engineCandidates[id] else { return }
+        _ = engine.withSession(sessionID) { $0.setCompletedData(engineCandidate) }
+        cache = [:]
+    }
+
+    /// まとまりを 1 つの語にして学ばせる(語が 1 つだけの候補は，語ごと・文節のつながりの学習をせず，そのまとまりだけを覚える)．
+    /// 続けて渡すと前の候補とのつながりも覚えるので，採点用の変換器で，まとまりごとに状態を捨てて渡す
+    func learnPhrases(_ candidates: [HajimeDomain.Candidate], ranges: [Range<Int>]) {
+        guard !learningSuspended else { return }
+        let elements = candidates.flatMap { candidate -> [DicdataElement] in
+            if case .engine(let id) = candidate.origin { engineCandidates[id]?.data ?? [] } else { [] }
+        }
+        let phrases = ranges.compactMap { range -> KanaKanjiConverterModule.Candidate? in
+            guard range.count >= DefaultSettings.minimumLearnedPhraseLength else { return nil }
+            var position = 0
+            let covered = elements.filter { element in
+                defer { position += element.ruby.count }
+                return position >= range.lowerBound && position + element.ruby.count <= range.upperBound
+            }
+            guard let first = covered.first, let last = covered.last, covered.reduce(0, { $0 + $1.ruby.count }) == range.count else { return nil }
+            let word = DicdataElement(word: covered.map(\.word).joined(), ruby: covered.map(\.ruby).joined(), lcid: first.lcid, rcid: last.rcid, mid: last.mid,
+                                      value: covered.reduce(0) { $0 + $1.value() })
+            return KanaKanjiConverterModule.Candidate(text: word.word, value: word.value(), composingCount: .surfaceCount(range.count), lastMid: last.mid, data: [word])
+        }
+        guard !phrases.isEmpty else { return }
+        restoreLearningConfig()
+        _ = engine.withSession(scoringSessionID) { converter in
+            for phrase in phrases {
+                converter.updateLearningData(phrase)
+                converter.stopComposition()
+            }
+        }
+        committedInComposition.append(contentsOf: phrases)
+        cache = [:]
+    }
+
     private func learn(_ parts: [KanaKanjiConverterModule.Candidate]) {
         guard !parts.isEmpty, !learningSuspended else { return }
         restoreLearningConfig()

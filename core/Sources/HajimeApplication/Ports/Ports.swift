@@ -52,6 +52,14 @@ public protocol KanaKanjiConverting: AnyObject {
     func setLeftContext(_ text: String?)
     /// 候補を確定したことを伝える．学習に使う
     func didCommit(_ candidate: Candidate)
+    /// 候補を確定したことを伝えるが，学ばせない(続く変換の文脈にはなる)．学ばせるものは learnPhrases で渡す
+    func didCommitWithoutLearning(_ candidate: Candidate)
+    /// 確定した候補を，語ごとではなく，まとまりごとに 1 つの語句として学ばせる(文脈学習．R-33)．変換エンジンの学習は前後の語を見ないので，
+    /// 短い語を 1 つずつ覚えると，別の文の同じ読みまで変わる．まとまりなら，同じ語句を打ったときの予測と変換にだけ効く
+    /// - Parameters:
+    ///   - candidates: 確定した候補(エンジンの候補だけ)．文の中で続いているものを順に
+    ///   - ranges: まとまりの範囲．candidates の読みをつないだ中での位置
+    func learnPhrases(_ candidates: [Candidate], ranges: [Range<Int>])
     /// 入力を最後まで確定した，または取り消した．学習を使わない変換(suspendLearningUntilEnd)もここで終える
     func endComposition()
     /// 候補を学習から消す(キー設定の表の「学習から消す」．R-17)
@@ -99,6 +107,8 @@ public protocol KanaKanjiConverting: AnyObject {
 }
 
 extension KanaKanjiConverting {
+    public func didCommitWithoutLearning(_ candidate: Candidate) {}
+    public func learnPhrases(_ candidates: [Candidate], ranges: [Range<Int>]) {}
     public func setTyping(_ typing: Bool) {}
     public func setDeferring(_ deferring: Bool) {}
     public func consumeDeferredMiss() -> Bool { false }

@@ -172,6 +172,28 @@ public final class FakeConverter: KanaKanjiConverting {
         // 本物と同じく，学習を使わない変換で確定した語は学ばない(取り消すものに数えない)
         if !learningSuspended { committedInComposition.append(candidate) }
     }
+    public func didCommitWithoutLearning(_ candidate: Candidate) {
+        committedAnyInComposition = true
+        committedWithoutLearning.append(candidate)
+    }
+
+    /// 学ばせずに確定した候補と，まとまりで学ばせた語句
+    public private(set) var committedWithoutLearning: [Candidate] = []
+    public private(set) var learnedPhrases: [String] = []
+
+    public func learnPhrases(_ candidates: [Candidate], ranges: [Range<Int>]) {
+        guard !learningSuspended else { return }
+        // 候補の切れ目で区切った範囲だけを渡す決まりなので，範囲に入る候補をつないだものを覚えたことにする
+        for range in ranges {
+            var position = 0
+            let covered = candidates.filter { candidate in
+                defer { position += candidate.readingCount }
+                return range.contains(position) && position + candidate.readingCount <= range.upperBound
+            }
+            learnedPhrases.append(covered.map(\.text).joined())
+            committedInComposition += covered
+        }
+    }
     /// 取り込んだ辞書から渡された語(最後に渡されたもの)
     public private(set) var auxiliaryWords: [AuxiliaryWord] = []
     public func setAuxiliaryWords(_ words: [AuxiliaryWord]) { auxiliaryWords = words }
