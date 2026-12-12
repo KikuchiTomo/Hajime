@@ -22,6 +22,8 @@ public struct Settings: Sendable, Equatable {
     public var punctuation = PunctuationStyle.toutenKuten
     /// [ ] で入れる括弧
     public var brackets = BracketStyle.corner
+    /// 開き括弧を打ったら，対応する閉じ括弧も入力位置の右に入れる(SymbolTable.closingBracket)．エディタとターミナルでは入れない
+    public var autoClosingBrackets = false
     /// / で入れる文字
     public var slash = SlashStyle.nakaguro
     /// 日本語のモードで Space を押したときの空白の幅．Shift+Space で逆の幅になる
@@ -482,7 +484,7 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
+        case inputStyle, keyboardLayout, customRomaji, romajiTable, romajiTableRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
@@ -534,6 +536,7 @@ extension Settings: Codable {
         read(.yenKey, into: \.yenKey)
         read(.punctuation, into: \.punctuation)
         read(.brackets, into: \.brackets)
+        read(.autoClosingBrackets, into: \.autoClosingBrackets)
         read(.slash, into: \.slash)
         read(.spaceWidth, into: \.spaceWidth)
         read(.numberWidth, into: \.numberWidth)
@@ -694,6 +697,7 @@ extension Settings: Codable {
         try container.encode(yenKey, forKey: .yenKey)
         try container.encode(punctuation, forKey: .punctuation)
         try container.encode(brackets, forKey: .brackets)
+        try container.encode(autoClosingBrackets, forKey: .autoClosingBrackets)
         try container.encode(slash, forKey: .slash)
         try container.encode(spaceWidth, forKey: .spaceWidth)
         try container.encode(numberWidth, forKey: .numberWidth)
