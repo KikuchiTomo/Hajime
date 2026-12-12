@@ -384,6 +384,9 @@ public final class EngineService {
             flushLearning()
             // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
             return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
+        case .keyReleased(let session, let input, let context):
+            guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+            return keyReleased(input, context: context, session: session, current: current)
         case .wake(let session, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             return wake(session: session, current: current, context: context)
@@ -672,6 +675,18 @@ public final class EngineService {
         let actions = didProcessKey(result.actions, session: session, current: current, context: context)
         sessions[session]?.stoppedAt = now()
         return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)
+    }
+
+    /// キーを離した．親指シフト入力で，決まっていない打鍵を待たずに決めるのに使う．キーはアプリに渡す
+    private func keyReleased(_ input: WireKeyInput, context wire: WireFieldContext, session: UInt32, current: Session) -> WireResponseBody {
+        let context = InputContext(wire, settings: settings.current)
+        var actions: [ClientAction] = []
+        if !context.isSecure, var event = KeyEvent(input) {
+            if event.pressedAt == nil { event.pressedAt = arrivalTime() }
+            let decided = current.input.release(event)
+            if !decided.isEmpty { actions = didProcessKey(decided, session: session, current: current, context: context) }
+        }
+        return edit(actions, handled: false, session: session, anchor: lastAnchor)
     }
 
     /// キーが届いた時刻(ミリ秒．32 ビットで一周する)
@@ -1070,7 +1085,8 @@ public final class EngineService {
                          undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
                          profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
                          typesLetters: settings.current.inputStyle.typesLetters,
-                         thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [])
+                         thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [],
+                         wantsKeyReleases: input.wantsKeyReleases)
     }
 
     private func perform(_ action: HostAction) {

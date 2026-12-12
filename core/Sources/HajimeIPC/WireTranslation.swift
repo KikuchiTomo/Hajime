@@ -151,11 +151,12 @@ extension WireSessionState {
     /// (spaceWidth は設定のスペース幅)．ターミナルでは行の中身を数えるのに Space を使うので，これまでどおり送ってもらう．
     /// typesLetters は英字のまま打つ入力方式(英字入力・英字入力(自動))か．入力していないときの InputSession は，
     /// 表を入力モードの切り替えと IME の機能にだけ使う(lookUp)ので，表もそのキーだけにする．
-    /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る
+    /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
+    /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
                 spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false,
-                thumbKeys: [KeyEvent.Key] = []) {
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -181,7 +182,7 @@ extension WireSessionState {
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
         self.init(mode: passesKeysThrough ? .direct : WireInputMode(mode), isComposing: isComposing, consumedKeys: chords, wakeAfterMilliseconds: wakeAfterMilliseconds,
-                  precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout)
+                  precedingTextLength: precedingTextLength, keyboardLayout: keyboardLayout, wantsKeyReleases: wantsKeyReleases ? true : nil)
     }
 
     /// DLL が英字を打つときに使う配列(設定の「キー配列」)．macOS と同じく，ローマ字入力と英字入力のときだけ使う．

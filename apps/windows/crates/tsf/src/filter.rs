@@ -21,6 +21,11 @@ pub fn consumes(state: Option<&SessionState>, input: &KeyInput) -> bool {
         && !input.modifiers.alt
 }
 
+/// キーを離したことも，エンジンに知らせるか
+pub fn wants_release(state: Option<&SessionState>) -> bool {
+    state.is_some_and(|state| state.wants_key_releases == Some(true))
+}
+
 /// TSF に「予約したキー」(PreserveKey)として登録するキー．Alt の付いたキー(Ctrl+Alt+E など)は，Windows 11 のメモ帳などの
 /// XAML の入力欄では AltGr の文字入力として扱われ，キーのシンク(OnTestKeyDown・OnKeyDown)を通らないので，予約して受け取る．
 /// 組み立て中はエンジンが表のキーを返さない(すべてのキーを受け取る)ので None を返し，前の登録をそのまま使う
@@ -134,6 +139,7 @@ mod tests {
             wake_after_milliseconds: None,
             preceding_text_length: None,
             keyboard_layout: None,
+            wants_key_releases: None,
         }
     }
 
@@ -302,6 +308,15 @@ mod tests {
             Some(&direct),
             &input(Key::Character { text: "J".into() }, shifted)
         ));
+    }
+
+    #[test]
+    fn 離したことは_エンジンが頼んだときだけ知らせる() {
+        let mut pending = state(InputMode::Japanese, true, vec![]);
+        assert!(!wants_release(None));
+        assert!(!wants_release(Some(&pending)));
+        pending.wants_key_releases = Some(true);
+        assert!(wants_release(Some(&pending)));
     }
 
     #[test]

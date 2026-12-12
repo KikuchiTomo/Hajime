@@ -106,6 +106,7 @@ mod tests {
                 wake_after_milliseconds: None,
                 preceding_text_length: None,
                 keyboard_layout: None,
+                wants_key_releases: None,
             };
             let edit = ResponseBody::Edit {
                 handled: true,

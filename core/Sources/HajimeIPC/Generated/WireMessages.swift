@@ -317,14 +317,16 @@ public struct WireSessionState: Sendable, Equatable, Codable {
     public var wakeAfterMilliseconds: UInt32?
     public var precedingTextLength: UInt32?
     public var keyboardLayout: String?
+    public var wantsKeyReleases: Bool?
 
-    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil) {
+    public init(mode: WireInputMode, isComposing: Bool, consumedKeys: [WireKeyChord], wakeAfterMilliseconds: UInt32? = nil, precedingTextLength: UInt32? = nil, keyboardLayout: String? = nil, wantsKeyReleases: Bool? = nil) {
         self.mode = mode
         self.isComposing = isComposing
         self.consumedKeys = consumedKeys
         self.wakeAfterMilliseconds = wakeAfterMilliseconds
         self.precedingTextLength = precedingTextLength
         self.keyboardLayout = keyboardLayout
+        self.wantsKeyReleases = wantsKeyReleases
     }
 }
 
@@ -1065,6 +1067,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case setMode(session: UInt32, mode: WireInputMode)
     case activate(session: UInt32, context: WireFieldContext)
     case deactivate(session: UInt32)
+    case keyReleased(session: UInt32, input: WireKeyInput, context: WireFieldContext)
     case wake(session: UInt32, context: WireFieldContext)
     case openHandwriting(session: UInt32, context: WireFieldContext)
     case openPalette(session: UInt32, context: WireFieldContext)
@@ -1148,6 +1151,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .activate(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
         case "deactivate":
             self = try .deactivate(session: container.decode(UInt32.self, forKey: .session))
+        case "keyReleased":
+            self = try .keyReleased(session: container.decode(UInt32.self, forKey: .session), input: container.decode(WireKeyInput.self, forKey: .input), context: container.decode(WireFieldContext.self, forKey: .context))
         case "wake":
             self = try .wake(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
         case "openHandwriting":
@@ -1299,6 +1304,11 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case .deactivate(let session):
             try container.encode("deactivate", forKey: .type)
             try container.encode(session, forKey: .session)
+        case .keyReleased(let session, let input, let context):
+            try container.encode("keyReleased", forKey: .type)
+            try container.encode(session, forKey: .session)
+            try container.encode(input, forKey: .input)
+            try container.encode(context, forKey: .context)
         case .wake(let session, let context):
             try container.encode("wake", forKey: .type)
             try container.encode(session, forKey: .session)
@@ -1504,6 +1514,7 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .setMode: "WireRequestBody.setMode"
         case .activate: "WireRequestBody.activate"
         case .deactivate: "WireRequestBody.deactivate"
+        case .keyReleased: "WireRequestBody.keyReleased"
         case .wake: "WireRequestBody.wake"
         case .openHandwriting: "WireRequestBody.openHandwriting"
         case .openPalette: "WireRequestBody.openPalette"
