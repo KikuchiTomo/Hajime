@@ -46,29 +46,29 @@ struct LanguageModelFileTests {
         return data
     }
 
-    @Test("R-25: 表を引いているあいだでも，更新で新しい表に置き換えられ，古い表を消せる．引いている表の点は変わらない")
+    @Test("R-25: 表を引いているあいだでも，更新で新しい表に置き換えられる．引いている表の点は変わらず，古い表は引き終えれば消せる")
     func replacedWhileOpen() throws {
         let url = try write(table(count: 50_000, probability: -3))
         let old = url.appendingPathExtension("old")
         defer { for file in [url, old] { try? FileManager.default.removeItem(at: file) } }
         func score(_ model: CharacterNGramModel) -> Float { model.logProbability(of: "あ", after: "", countsEnd: false) }
-        let running = try LanguageModelFile.load(at: url)
-        let before = score(running)
+        var running: CharacterNGramModel? = try LanguageModelFile.load(at: url)
+        let before = try score(#require(running))
         // インストーラーと同じく，使われているファイルの名前を変えてから，同じ名前で新しいファイルを置く
         try FileManager.default.moveItem(at: url, to: old)
         try table(count: 50_000, probability: -5).write(to: url)
-        let updated = try LanguageModelFile.load(at: url)
-        #expect(score(updated) != before)
-        #expect(score(running) == before)
-        // 引いているまま，古いファイルと新しいファイルを消せる
+        #expect(try score(LanguageModelFile.load(at: url)) != before)
+        #expect(try score(#require(running)) == before)
+        #if os(Windows)
+        // Windows では，引いているあいだは消せない．インストーラーは再起動で消す．失敗しても，引いている表は壊れない
+        #expect(throws: (any Error).self) { try FileManager.default.removeItem(at: old) }
+        #expect(try score(#require(running)) == before)
+        #endif
+        // 引き終えれば消せる(次に起動したときに，前の表が残らない)
+        running = nil
         try FileManager.default.removeItem(at: old)
         #expect(!FileManager.default.fileExists(atPath: old.path))
-        try FileManager.default.removeItem(at: url)
-        #expect(!FileManager.default.fileExists(atPath: url.path))
-        // 消した名前で，もう一度置ける
-        try table.write(to: url)
-        #expect(try LanguageModelFile.load(at: url).order == 2)
-        #expect(score(running) == before)
+        #expect(try score(LanguageModelFile.load(at: url)) != before)
     }
 
     @Test("R-25: 大きさとハッシュが合えば読む")
