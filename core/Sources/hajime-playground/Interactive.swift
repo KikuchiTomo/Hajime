@@ -15,7 +15,7 @@ enum Interactive {
             let store = StaticSettings(settings)
             // 英語の語の辞書(R-24)は，リポジトリの頭で動かしたときに data/ から読む(make try)
             let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
-            return InputSession(converter: SupplementedConverter(engine.makeSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
+            return InputSession(converter: SupplementedConverter(engine.makeEvaluationSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
                                                                  englishTerms: terms),
                                 lexicon: EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
                                                          commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: terms), settings: store)

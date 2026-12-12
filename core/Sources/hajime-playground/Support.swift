@@ -56,6 +56,18 @@ final class WordListLexicon: EnglishLexicon {
     }
 }
 
+extension AzooKeyConverterEngine {
+    /// 評価の道具の中で変換器を作る．
+    ///
+    /// 変換器が消えるときの片付け(エンジンの中に持つ変換の状態を消す)は，メインアクターに頼んである．評価の道具は 1 文ごとに変換器を作って
+    /// 休まず回るので，そのままでは片付けが最後まで動かず，文の数だけ状態がたまる(1,959 文で 3.7 GB)．
+    /// 新しい変換器を作る前に，たまっている片付けを済ませる
+    func makeEvaluationSession() -> any KanaKanjiConverting & CandidateScoring & CandidateFusing {
+        _ = RunLoop.main.run(mode: .default, before: Date())
+        return makeSession()
+    }
+}
+
 @MainActor
 final class StaticSettings: SettingsReading {
     let current: Settings
