@@ -991,6 +991,14 @@ struct EnglishMixedScenarioTests {
         harness.type("PC/sumaho")
         harness.press(.enter)
         #expect(harness.committed.hasSuffix("PC・すまほ"))
+        // 英字と「/」で並べた短い英単語は，かなに読めても英単語にする
+        let short = Harness(converter: converter, lexicon: FakeLexicon(words: ["off", "or", "and", "bin", "usr", "php"]))
+        short.type("and/or")
+        short.press(.enter)
+        #expect(short.committed == "and/or")
+        short.type("/usr/bin/php")
+        short.press(.enter)
+        #expect(short.committed == "and/or/usr/bin/php")
         // 打ったままに戻すと中黒に戻る
         harness.type("python/window")
         harness.settle()
@@ -1004,6 +1012,8 @@ struct EnglishMixedScenarioTests {
         let converter = FakeConverter()
         converter.scores = ["じそん": -40, "を": -8]
         converter.words = ["せってい": [.init(text: "設定", readingCount: 4, startsWithNoun: true)],
+                           "とせってい": [.init(text: "と", readingCount: 1, startsWithParticle: true, endsWithParticle: true, isFunctionWord: true),
+                                     .init(text: "設定", readingCount: 4, startsWithNoun: true)],
                            "ぎじろく": [.init(text: "議事録", readingCount: 4, startsWithNoun: true)]]
         func commit(_ keys: String) -> String {
             let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["index"]))
@@ -1013,6 +1023,7 @@ struct EnglishMixedScenarioTests {
         }
         #expect(commit("settei.jsonwo") == "settei.jsonを")
         #expect(commit("README.md") == "README.md")
+        #expect(commit("READMEtosettei.json") == "READMEとsettei.json")
         #expect(commit("index.html") == "index.html")
         #expect(commit(".gitignore") == ".gitignore")
         #expect(commit("gijiroku.pdf") == "ぎじろく.pdf")
