@@ -30,6 +30,11 @@ extension CorrectionRecord {
         return !scene.hasLeadingText || chosenCount >= DefaultSettings.correctionCountWithLeadingText
     }
 
+    /// 前の語が，あいだのかなまで同じか
+    func follows(sameWordIn scene: CorrectionScene) -> Bool {
+        if case .word = previous { scene.previous.contains(previous) } else { false }
+    }
+
     /// 文の中に，同じ場面で選んだ表記があるか(この直しを使って出した表記とみる)
     /// - Parameter limit: 見る範囲．nil なら文の全体
     public func isUsed(in sentence: AlignedConversion, leading: String, within limit: Range<Int>? = nil) -> Bool {

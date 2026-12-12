@@ -30,6 +30,8 @@ public struct CorrectionIndex: Sendable {
         var range: Range<Int>
         /// 今の表記
         var text: String
+        /// かなだけの所が，語か文節の途中から始まるか．かなの並びは別の語の途中にも現れるので，前の語が同じときだけ当てる
+        var startsInsideKana: Bool
         var words: [Word]
         /// 使う直しの候補(新しいものから)
         var records: [CorrectionRecord] = []
@@ -117,6 +119,7 @@ public struct CorrectionIndex: Sendable {
     /// 文を assumed とみたとき，occurrence に使う直し．場面が同じ直しを，語のすべての場面で使う直しより優先し，どちらも最後に使ったものにする
     private static func record(for occurrence: Occurrence, in assumed: AlignedConversion, leading: String) -> CorrectionRecord? {
         let scene = CorrectionScene(in: assumed, range: occurrence.range, leading: leading)
+        if occurrence.startsInsideKana { return occurrence.records.first { $0.follows(sameWordIn: scene) } }
         return occurrence.records.first { $0.applies(in: scene) } ?? occurrence.everywhere
     }
 
@@ -148,7 +151,7 @@ public struct CorrectionIndex: Sendable {
                 if let last = result.last, last.range == range {
                     result[result.count - 1].words.append(word)
                 } else if let text = sentence.text(from: index, coveringReading: range) {
-                    result.append(Occurrence(range: range, text: text, words: [word]))
+                    result.append(Occurrence(range: range, text: text, startsInsideKana: !start.startsPiece && Self.isKana(text), words: [word]))
                 }
             }
         }

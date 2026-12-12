@@ -103,6 +103,14 @@ struct CorrectionIndexTests {
         #expect(Self.convert("ぼん:本 に のる:乗る", with: ledger) == "本に乗る")
     }
 
+    @Test("かなの語は，語の並びの途中から始まっていても，前の語が同じなら直す")
+    func appliesInsideKana() {
+        var ledger = CorrectionLedger()
+        Self.correct(&ledger, "じかん:時間 が かかります:かかります", "じかん:時間 が かかります:掛かります")
+        #expect(Self.convert("ながい:長い じかん:時間 がかかります:がかかります", with: ledger) == "長い時間が掛かります")
+        #expect(Self.convert("おかね:お金 がかかります:がかかります", with: ledger) == "お金がかかります")
+    }
+
     @Test("文節の中の，変わっていない漢字の語は，語の並びが分かれば鍵に入れない")
     func extractsWordInsideClause() {
         var ledger = CorrectionLedger()
