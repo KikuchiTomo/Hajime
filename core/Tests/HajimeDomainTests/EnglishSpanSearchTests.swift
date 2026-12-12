@@ -38,6 +38,15 @@ struct EnglishSpanSearchTests {
         #expect(spans("simatrta", inSentences: false).isEmpty)
     }
 
+    @Test("R-02: 綴りの誤りとして直した語より，日本語の 1 か所の打ち間違いのほうがもっともらしければ，直すのをやめる(「kesnakatta」の snaka → snake)")
+    func misspellingYieldsToJapanese() {
+        func spans(_ scores: [String: Double]) -> [EnglishSpanSearch.Span] {
+            EnglishSpanSearch(keys: "kesnakatta", known: [], corrected: [2..<7], isFinal: true, isTerm: { _ in false }, isWord: { _ in false },
+                              plausibility: { scores[$0] ?? -3.5 * Double($0.count) - 12 }).spans()
+        }
+        #expect(spans(["けさなかった": -12]).isEmpty)
+    }
+
     @Test("R-02: 書き方を替えて入れた語(wifi → Wi-Fi)は，読めない英字が無くても残す", arguments: [true, false])
     func keepsRespelledWord(inSentences: Bool) {
         let search = EnglishSpanSearch(keys: "wifigaosoi", known: [], corrected: [0..<4], isFinal: true, searchesSentences: inSentences,
