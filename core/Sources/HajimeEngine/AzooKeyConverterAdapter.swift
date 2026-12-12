@@ -1771,6 +1771,37 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         cache = [:]
     }
 
+    func didCommitWithoutLearning(_ candidate: HajimeDomain.Candidate) {
+        committedAnyInComposition = true
+        committedText += candidate.text
+        guard case .engine(let id) = candidate.origin, let engineCandidate = engineCandidates[id] else { return }
+        _ = engine.withSession(sessionID) { $0.setCompletedData(engineCandidate) }
+        cache = [:]
+    }
+
+    /// 候補をつないで 1 つの語にして学ばせる(語が 1 つだけの候補は，語ごと・文節のつながりの学習をせず，その語句だけを覚える)．
+    /// 表示の変換が持つ前の候補とのつながりは覚えないよう，採点用の変換器で行う
+    func learnPhrase(_ candidates: [HajimeDomain.Candidate]) {
+        guard !learningSuspended else { return }
+        let elements = candidates.flatMap { candidate -> [DicdataElement] in
+            if case .engine(let id) = candidate.origin { engineCandidates[id]?.data ?? [] } else { [] }
+        }
+        // 語の並びが候補の読みを覆わなければ(語を持たない候補が混じるとき)，一部だけを覚えないようにやめる
+        let length = elements.reduce(0) { $0 + $1.ruby.count }
+        guard let first = elements.first, let last = elements.last, length == candidates.reduce(0, { $0 + $1.readingCount }),
+              length >= DefaultSettings.minimumLearnedPhraseLength else { return }
+        let word = DicdataElement(word: elements.map(\.word).joined(), ruby: elements.map(\.ruby).joined(), lcid: first.lcid, rcid: last.rcid, mid: last.mid,
+                                  value: elements.reduce(0) { $0 + $1.value() })
+        let phrase = KanaKanjiConverterModule.Candidate(text: word.word, value: word.value(), composingCount: .surfaceCount(length), lastMid: last.mid, data: [word])
+        restoreLearningConfig()
+        _ = engine.withSession(scoringSessionID) { converter in
+            converter.updateLearningData(phrase)
+            converter.stopComposition()
+        }
+        committedInComposition.append(phrase)
+        cache = [:]
+    }
+
     private func learn(_ parts: [KanaKanjiConverterModule.Candidate]) {
         guard !parts.isEmpty, !learningSuspended else { return }
         restoreLearningConfig()
