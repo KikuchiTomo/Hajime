@@ -67,7 +67,7 @@ public struct EnglishTermDictionary: Sendable, Equatable {
     }
 
     /// 正式な英語の表記として使えるか．半角の英数字と記号・空白だけで，長すぎないもの
-    static func isValidName(_ name: String) -> Bool {
+    public static func isValidName(_ name: String) -> Bool {
         !name.isEmpty && name.count <= DefaultSettings.maximumEnglishNameLength && name.allSatisfy(\.isASCII) && name.contains(where: \.isLetter)
     }
 
