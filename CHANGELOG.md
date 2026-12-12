@@ -53,7 +53,7 @@
 - 英単語に変換された単語を入力したままの文字に戻すキーを，Space から Esc に変更しました．Esc は入力を消さずに英単語だけを元に戻し，Space は英単語を残したまま変換します．
 - tmux，kubectl，rsync などのコマンドや開発ツールの名前を，英語のまま入力できるようにしました．
 - 「wifi」と入力すると，「Wi-Fi」になるようにしました．
-- ファイル名とドメイン(settei.json，README.md，example.com，.env など)の「.」と，英字のあいだの「/」(Mac/Windows，A/B，on/off，/usr/bin/php など)を，そのまま入力できるようにしました．
+- ファイル名とドメイン(settei.json，README.md，example.com，.env など)の「.」と，英字のあいだの「/」(Mac/Windows，A/B，on/off など)を，そのまま入力できるようにしました．
 
 ### 修正
 
