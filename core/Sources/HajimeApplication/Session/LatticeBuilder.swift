@@ -14,8 +14,6 @@ struct LatticeBuilder {
     var contextRanker: SegmentContextRanker?
     /// 文節の候補の 2 番目から後ろを，文の中での点数(検証木．ADR 0016)で並べ替えるもの．nil なら並べ替えない(設定の candidateReranking)
     var scorer: (any CandidateScoring)?
-    /// 前もって求めた点数だけで並べ替える(採点が遅い環境)．求めていなければ並べ替えない
-    var usesPrecomputedScoresOnly = false
     /// 絵文字の候補の置き場所．文節の候補を作ったり並べ替えたりしたあとに置き直す(並べ替えで見えない位置に押し下げられないように)．
     /// nil なら置き直さない(絵文字に変換しない設定)
     var emojiPlacement: EmojiPlacement?
@@ -135,8 +133,7 @@ struct LatticeBuilder {
     }
 
     /// 2 番目から後ろを点数の順にする．前もって求めた点数があれば使い，無ければ computes のときだけ求める．
-    /// 並べ替えたか，並べ替えをあきらめたら awaitsScoring を外す．採点が遅い環境(usesPrecomputedScoresOnly)では求めず，
-    /// 前もって求めた点数が無ければあきらめる
+    /// 並べ替えたか，比べる候補が無ければ awaitsScoring を外す
     private func reranked(_ segment: SegmentLattice.Segment, reading: String, context: SegmentContext, computes: Bool) -> SegmentLattice.Segment {
         guard segment.awaitsScoring else { return segment }
         var result = segment
@@ -152,9 +149,6 @@ struct LatticeBuilder {
             return result
         } else if let cached = scorer.cachedScores(of: texts, reading: slice, before: context.before, after: context.after) {
             values = cached
-        } else if usesPrecomputedScoresOnly {
-            result.awaitsScoring = false
-            return result
         } else if computes {
             values = scorer.scores(of: texts, reading: slice, before: context.before, after: context.after)
         } else {

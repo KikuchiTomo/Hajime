@@ -128,15 +128,18 @@ struct CandidateRerankingScenarioTests {
         #expect(atSpace.allSatisfy { warmed.contains($0) })
     }
 
-    @Test("採点が遅い環境では Space で採点を待たず，打鍵の合間に求めた点数があるときだけ並べ替える")
+    @Test("採点が遅い環境では Space で採点を待たずに一覧を出し，そのあとで求めて並べ替える")
     func slowScorerUsesPrecomputedScores() {
         let scorer = FakeCandidateScorer(["亜目": -4, "飴": -1, "天": -2])
         scorer.prefersPrecomputedScores = true
         let cold = Harness(converter: singleSegment(), settings: listSettings, scorer: scorer)
         cold.type("ame")
+        cold.runsFollowUps = false
         cold.press(.space)
         #expect(scorer.requests.isEmpty)
         #expect(cold.panel?.entries.prefix(2).map(\.text) == ["雨", "亜目"])
+        cold.followUp()
+        #expect(cold.panel?.entries.prefix(4).map(\.text) == ["雨", "飴", "天", "亜目"])
 
         let warmed = Harness(converter: singleSegment(), settings: listSettings, scorer: scorer)
         warmed.type("ame")
@@ -146,14 +149,17 @@ struct CandidateRerankingScenarioTests {
         #expect(warmed.panel?.entries.prefix(4).map(\.text) == ["雨", "飴", "天", "亜目"])
     }
 
-    @Test("分岐図では，採点が遅い環境なら Space で採点を待たず，元の順のまま出す")
+    @Test("分岐図では，採点が遅い環境なら Space で採点を待たず，元の順で出し，そのあとで並べ替える")
     func slowScorerInBranchMap() {
         let scorer = FakeCandidateScorer(["雨": -9, "飴": -5, "天": -1, "亜目": -3])
         scorer.prefersPrecomputedScores = true
         let harness = Harness(converter: singleSegment(), scorer: scorer)
         harness.type("ame")
+        harness.runsFollowUps = false
         harness.press(.space)
         #expect(scorer.requests.isEmpty)
         #expect(harness.focusedAlternatives == ["雨", "飴", "天", "亜目"])
+        harness.followUp()
+        #expect(harness.focusedAlternatives == ["雨", "天", "亜目", "飴"])
     }
 }

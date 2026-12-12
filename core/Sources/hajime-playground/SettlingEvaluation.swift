@@ -74,7 +74,7 @@ enum SettlingEvaluation {
         let spellChecker = languageEvaluationLexicon()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
-        if usesFusion { decideAutomaticJinen(engine) }
+        print("# 使う jinen: \(engine.resolvedJinenVariant.map { "\($0)" } ?? "なし")")
         for (index, item) in cases.enumerated() {
             guard let keys = OperationEvaluation.typingKeys(for: item.reading, nasal: "nn")?.map(\.key) else { continue }
             for scenario in scenarios {
@@ -116,20 +116,6 @@ enum SettlingEvaluation {
                 fflush(nil)
             }
         }
-    }
-
-    /// jinen の大きさが「自動」なら，アプリで打鍵の合間に進める測定を，始める前に終わらせる．決まった大きさを出す
-    private static func decideAutomaticJinen(_ engine: AzooKeyConverterEngine) {
-        let session = engine.makeSession()
-        defer { session.endComposition() }
-        let reading = "きょうはいいてんきです"
-        _ = session.candidates(for: reading)
-        var steps = 0
-        while !session.hasFusion(for: reading), steps < 5000 {
-            steps += 1
-            if session.advanceFusion(for: reading) { break }
-        }
-        print("# jinen: 自動で決めた大きさ \(engine.automaticJinenModel.map { "\($0)" } ?? "(自動でない)")  使う大きさ \(engine.resolvedJinenVariant.map { "\($0)" } ?? "なし")")
     }
 
     /// キーを決まった間隔で届ける．最後のキーが届いた時刻と，届いてから処理し終えるまでの時間の最大(ミリ秒)を返す

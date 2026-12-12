@@ -35,63 +35,16 @@ struct CandidateFusionTests {
         return engine
     }
 
-    @Test("設定で選んだ大きさの jinen を使い，そのモデルが無ければもう一方を使う．使わない設定と，自動でまだ測っていないときは使わない")
+    @Test("設定で選んだ大きさの jinen を使い，そのモデルが無ければもう一方を使う．自動は，速さを測らずに small にする")
     func resolvesJinenVariant() throws {
         #expect(try engine(models: [.small, .xsmall], choice: .small).resolvedJinenVariant == .small)
         #expect(try engine(models: [.small, .xsmall], choice: .xsmall).resolvedJinenVariant == .xsmall)
         #expect(try engine(models: [.xsmall], choice: .small).resolvedJinenVariant == .xsmall)
         #expect(try engine(models: [.small, .xsmall], choice: .off).resolvedJinenVariant == nil)
         let automatic = try engine(models: [.small, .xsmall], choice: .automatic)
-        #expect(automatic.automaticJinenModel == nil)
-        #expect(automatic.resolvedJinenVariant == nil)
+        #expect(automatic.resolvedJinenVariant == .small)
+        #expect(try engine(models: [.xsmall], choice: .automatic).resolvedJinenVariant == .xsmall)
         #expect(try engine(models: [], choice: .small).resolvedJinenVariant == nil)
-    }
-
-    @Test("自動は，合議の 1 歩の p95 が Zenzai だけの 1 歩の p95 ＋ 目安以下ならその大きさにする")
-    func automaticStepRule() {
-        let margin = DefaultSettings.jinenAutomaticStepMargin
-        #expect(AzooKeyConverterEngine.acceptsJinenStep(0.020 + margin, zenzaiStep: 0.020))
-        #expect(!AzooKeyConverterEngine.acceptsJinenStep(0.021 + margin, zenzaiStep: 0.020))
-        #expect(AzooKeyConverterEngine.p95Seconds((1...20).map { .milliseconds($0) }) == 0.020)
-        #expect(AzooKeyConverterEngine.p95Seconds([]) == 0)
-    }
-
-    @Test("自動は，起動や Space では測らず，打鍵の合間の 1 歩ずつ測って small・xsmall・使わないを決める", .enabled(if: hasModels))
-    func decidesAutomaticVariant() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-fusion-\(UUID().uuidString)")
-        let zenzai = try ZenzaiModel.verified(at: URL(fileURLWithPath: try #require(environment["HAJIME_ZENZAI_MODEL"])))
-        let jinen = try JinenModel.verified(at: URL(fileURLWithPath: try #require(environment["HAJIME_JINEN_MODEL"])))
-        // xsmall は HAJIME_FAST_JINEN_MODEL があれば読む．無ければファイルの無いものを置く(small が遅ければ使わないに決まる)
-        let fast = try environment["HAJIME_FAST_JINEN_MODEL"].map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
-            ?? JinenModel(url: directory.appendingPathComponent(JinenModel.Variant.xsmall.fileName), variant: .xsmall)
-        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "fusion", zenzai: zenzai, jinen: jinen, fastJinen: fast)
-        engine.warmUp()
-        #expect(engine.automaticJinenModel == nil)
-        let session = engine.makeSession()
-        session.prepareFusion(for: "しらぬい")
-        #expect(engine.automaticJinenModel == nil)
-        #expect(!session.hasFusion(for: "しらぬい"))
-        var steps = 0
-        while engine.automaticJinenModel == nil, steps < 10_000 {
-            _ = session.advanceFusion(for: "しらぬい")
-            steps += 1
-        }
-        let decided = try #require(engine.automaticJinenModel)
-        // Windows の PC などで，測った 1 歩の p95(ms)と決めた結果を確かめるために出す(入力内容は含まない)
-        let times = try #require(engine.automaticJinenStepTimes)
-        let fusion = times.fusion.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue)=\(String(format: "%.1f", $0.value * 1000))" }
-        print("HAJIME_AUTOMATIC_JINEN \(decided.rawValue) zenzai=\(String(format: "%.1f", times.zenzai * 1000)) \(fusion.joined(separator: " ")) steps=\(steps)")
-        switch decided {
-        case .small: #expect(engine.resolvedJinenVariant == .small)
-        case .xsmall: #expect(engine.resolvedJinenVariant == .xsmall)
-        case .off, .automatic: #expect(engine.resolvedJinenVariant == nil)
-        }
-        // 決めたあとの打鍵の合間の歩は，合議に使う
-        if decided != .off {
-            while !session.advanceFusion(for: "しらぬい") {}
-            #expect(session.hasFusion(for: "しらぬい"))
-        }
-        session.endComposition()
     }
 
     private func makeEngine() throws -> AzooKeyConverterEngine {

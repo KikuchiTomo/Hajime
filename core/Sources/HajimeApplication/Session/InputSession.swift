@@ -69,6 +69,8 @@ public final class InputSession {
     private var listWarmedSegments: Set<String> = []
     /// 一覧を出したあと，打鍵の合間に文節の候補と並べ替えに使う変換を求めて，文節を入れ替えた文を出し直す読み．出し直したら nil
     private var listSubstitutionPending: String?
+    /// 最後に作った一覧が，まだ求めていない点数での並べ替えを待っているか
+    private var listAwaitsScoring = false
     /// 一覧で，文節を入れ替えた文の並べ替えに使う前後の語を含めた変換を求め終えた読み(打鍵の合間に求める)
     private var listContextReading: String?
     /// 予測のウィンドウに出す，続く語句の予測(読みごと)．打った文字を出してから求めて足す
@@ -812,7 +814,11 @@ public final class InputSession {
                 phase = .selecting(next)
                 return rerender(context: context)
             }
-            return fills + contexts + [refresh]
+            let scoring: @MainActor () -> [ClientAction] = { [self] in
+                if unchanged(), listAwaitsScoring { _ = listCandidates(for: reading, precomputing: true) }
+                return []
+            }
+            return [scoring] + fills + contexts + [refresh]
         case .composing where predictionsShown && suggestionPredictions?.reading != predictionTarget().reading:
             let reading = composition.conversionReading
             let target = predictionTarget().reading
@@ -997,8 +1003,7 @@ public final class InputSession {
                                                    next: 0, scored: 0))
             return .advanced
         case .scoring(let clauses, var marks, let next, let scored):
-            // 採点が遅い環境では求めない(古典的な変換だけが出した候補は示さなくなる)
-            let canScore = scored < DefaultSettings.rereadingScoringLimit && rerankingScorer?.prefersPrecomputedScores == false
+            let canScore = scored < DefaultSettings.rereadingScoringLimit && rerankingScorer != nil
             if canScore, let target = marks.indices.first(where: { $0 >= next && marks[$0].alternatives.contains { $0.readers.contains(.classic) } }) {
                 marks[target] = judge.scored([marks[target]], clauses: clauses, reading: reading, limit: 1)[0]
                 rereading.run(reading, stage: .scoring(clauses: clauses, marks: marks, next: target + 1, scored: scored + 1))
@@ -1139,7 +1144,7 @@ public final class InputSession {
 
     private var latticePreviewSteps: [@MainActor () -> Void] {
         guard settings.current.candidatePresentation.segmentsReading else {
-            // 一覧では，文全体の候補を文脈で並べ替える点数を前もって求める(採点が遅い環境では Space で待たないので，ここで求めないと並べ替えない)
+            // 一覧では，文全体の候補を文脈で並べ替える点数を前もって求める(Space ですぐに並べ替えた一覧を出すため)
             let reading = composition.conversionReading
             let reranking: [@MainActor () -> Void] = rerankingScorer == nil ? [] : [{ [self] in
                 if phase == .composing && composition.conversionReading == reading { _ = listCandidates(for: reading, precomputing: true) }
@@ -2530,7 +2535,6 @@ public final class InputSession {
         builder.exactWords = exactWords
         if settings.current.contextualSegmentCandidates { builder.contextRanker = SegmentContextRanker(converter: converter) }
         builder.scorer = rerankingScorer
-        builder.usesPrecomputedScoresOnly = rerankingScorer?.prefersPrecomputedScores ?? false
         builder.emojiPlacement = settings.current.emojiPlacement
         // 英単語にした語にかかる文節には，打ったキーをローマ字として読んだ日本語の候補を足す(区切りを変えたあとも)
         let typed = composition
@@ -2560,7 +2564,7 @@ public final class InputSession {
 
     /// 一覧に出す，エンジンの文全体の候補．2 番目から後ろを文脈で並べ替え，Zenzai を使わない変換の候補(分岐図の文節の候補と同じ)も混ぜる．
     /// 並べ替えるのはエンジンの候補だけで，記号やユーザー辞書の語などの位置は変えない(CandidateReranking)．
-    /// 採点が遅い環境では，打鍵の合間に前もって求めた(precomputing)点数があるときだけ並べ替える
+    /// 採点が遅い環境では Space を待たせず，前もって求めた(precomputing)点数が無ければ，一覧を出したあとで求めて並べ替える
     private func listCandidates(for reading: String, precomputing: Bool = false) -> [Candidate] {
         let candidates = converter.listCandidates(for: reading)
         guard let scorer = rerankingScorer, !candidates.isEmpty else { return candidates }
@@ -2571,7 +2575,11 @@ public final class InputSession {
         guard !texts.isEmpty else { return candidates }
         let waits = precomputing || !scorer.prefersPrecomputedScores
         guard let values = waits ? scorer.scores(of: texts, reading: reading, before: "", after: "")
-            : scorer.cachedScores(of: texts, reading: reading, before: "", after: "") else { return candidates }
+            : scorer.cachedScores(of: texts, reading: reading, before: "", after: "") else {
+            // 一覧を先に出し，点数はそのあとで求めて並べ替える(followUps)
+            listAwaitsScoring = true
+            return candidates
+        }
         let table = Dictionary(zip(texts, values), uniquingKeysWith: { first, _ in first })
         return CandidateReranking.reranked(candidates, adding: additions, readingCount: reading.count, keeping: ranked) { table[$0] ?? nil }
     }
@@ -2717,6 +2725,7 @@ public final class InputSession {
             ]
             annotations += [nil, PanelBuilder.asTypedNote]
         }
+        listAwaitsScoring = false
         var listed = listCandidates(for: composition.conversionReading)
         // 文節を 1 か所だけ替えた文を，エンジンの文全体の候補と交互に並べる(一覧では文節を選び直せないため)
         if settings.current.listSegmentAlternatives, corrector.active == nil, !readingCorrector.isApplied {
@@ -2753,6 +2762,7 @@ public final class InputSession {
                 annotations.append(nil)
             }
         }
+        if listAwaitsScoring { listSubstitutionPending = composition.conversionReading }
         listed = exactWords?.placed(listed, reading: composition.conversionReading, isWholeInput: true) ?? listed
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
