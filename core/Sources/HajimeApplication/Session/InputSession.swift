@@ -2478,7 +2478,7 @@ public final class InputSession {
             if candidate.isLearnable {
                 if usesContextLearning, candidate.isFromEngine {
                     converter.didCommitWithoutLearning(candidate)
-                    converter.learnPhrases([candidate], ranges: Self.phraseRanges(clauses: Self.clauseLengths(of: candidate)))
+                    converter.learnPhrase([candidate])
                 } else {
                     converter.didCommit(candidate)
                 }
@@ -2536,7 +2536,8 @@ public final class InputSession {
     /// 変換エンジンの学習は前後の語を見ず，覚えた語を辞書の語よりずっと選びやすくするので，1 回確定しただけで別の文の同じ読みまで変わる
     /// (「行けません」を覚えると「しなければいけません」が「行けません」になる)．文脈学習を使うあいだは，次のように分ける
     /// - 選び直した文節と，記録から出した文節: 違う場面で直しがそろうまで学ばせない(直した変換の記録が同じ場面を受け持つ)
-    /// - 第 1 候補のままの文節: 隣の文節とつないだまとまりで学ばせる(予測と，同じ語句を打ったときの変換に効く)
+    /// - 第 1 候補のままの文節: 1 つずつは学ばせない．入力の全体が第 1 候補のままなら，全体を 1 つの語句として学ばせる(予測と，同じ語句を
+    ///   打ったときの変換に効く)．文の一部をまとまりで覚えると，長い文の中で 1 語として使われ，前後の語とのつながりで選べなくなる
     private func teachEngine(_ lattice: SegmentLattice) -> Bool {
         guard usesContextLearning else {
             let learnable = lattice.segments.filter(\.selected.isLearnable)
@@ -2544,45 +2545,24 @@ public final class InputSession {
             return !learnable.isEmpty
         }
         var teaches = false
-        var run: [SegmentLattice.Segment] = []
-        func flush() {
-            if !run.isEmpty { converter.learnPhrases(run.map(\.selected), ranges: Self.phraseRanges(clauses: run.map(\.readingLength))) }
-            run = []
-        }
+        var isPlain = true
         for segment in lattice.segments {
-            guard segment.selected.isLearnable else {
-                flush()
-                continue
-            }
-            teaches = true
-            if isCorrection(segment, in: lattice) || !segment.selected.isFromEngine {
-                flush()
+            guard segment.selected.isFromEngine, !isCorrection(segment, in: lattice) else {
+                isPlain = false
+                guard segment.selected.isLearnable else { continue }
+                teaches = true
                 if !segment.selected.isFromEngine || isSettledCorrection(segment, in: lattice) {
                     converter.didCommit(segment.selected)
                 } else {
                     converter.didCommitWithoutLearning(segment.selected)
                 }
-            } else {
-                converter.didCommitWithoutLearning(segment.selected)
-                run.append(segment)
+                continue
             }
+            teaches = true
+            converter.didCommitWithoutLearning(segment.selected)
         }
-        flush()
+        if isPlain { converter.learnPhrase(lattice.segments.map(\.selected)) }
         return teaches
-    }
-
-    /// 隣り合う 2 つの文節をつないだ範囲．文節が 1 つならその文節
-    private static func phraseRanges(clauses: [Int]) -> [Range<Int>] {
-        var starts = [0]
-        for length in clauses { starts.append(starts[starts.count - 1] + length) }
-        guard clauses.count > 1 else { return [0..<starts[starts.count - 1]] }
-        return (2..<starts.count).map { starts[$0 - 2]..<starts[$0] }
-    }
-
-    /// 候補の文節の読みの長さ．語の並びが読み全体を覆わなければ，候補全体を 1 つの文節とみる
-    private static func clauseLengths(of candidate: Candidate) -> [Int] {
-        let lengths = ClauseSplitter.clauses(of: candidate.words).map(\.readingCount)
-        return lengths.reduce(0, +) == candidate.readingCount ? lengths : [candidate.readingCount]
     }
 
     /// 選び直した文節か，直した変換の記録から出した文節か

@@ -180,22 +180,14 @@ public final class FakeConverter: KanaKanjiConverting {
         committedWithoutLearning.append(candidate)
     }
 
-    /// 学ばせずに確定した候補と，まとまりで学ばせた語句
+    /// 学ばせずに確定した候補と，全体を 1 つとして学ばせた語句
     public private(set) var committedWithoutLearning: [Candidate] = []
     public private(set) var learnedPhrases: [String] = []
 
-    public func learnPhrases(_ candidates: [Candidate], ranges: [Range<Int>]) {
+    public func learnPhrase(_ candidates: [Candidate]) {
         guard !learningSuspended else { return }
-        // 候補の切れ目で区切った範囲だけを渡す決まりなので，範囲に入る候補をつないだものを覚えたことにする
-        for range in ranges {
-            var position = 0
-            let covered = candidates.filter { candidate in
-                defer { position += candidate.readingCount }
-                return range.contains(position) && position + candidate.readingCount <= range.upperBound
-            }
-            learnedPhrases.append(covered.map(\.text).joined())
-            committedInComposition += covered
-        }
+        learnedPhrases.append(candidates.map(\.text).joined())
+        committedInComposition += candidates
     }
     /// 取り込んだ辞書から渡された語(最後に渡されたもの)
     public private(set) var auxiliaryWords: [AuxiliaryWord] = []

@@ -119,7 +119,8 @@ struct ContextLearningScenarioTests {
         Self.commit(harness, "hashiwowataru", downs: 1)
         #expect(harness.converter.committed.isEmpty)
         #expect(harness.converter.committedWithoutLearning.map(\.text) == ["橋を", "渡る"])
-        #expect(harness.converter.learnedPhrases == ["渡る"])
+        // 選び直した所のある入力は，全体も学ばせない
+        #expect(harness.converter.learnedPhrases.isEmpty)
         // 記録から出した文節をそのまま確定しても，まだ学ばせない
         Self.commit(harness, "hashiwowataru")
         #expect(harness.converter.committed.isEmpty)
@@ -137,7 +138,7 @@ struct ContextLearningScenarioTests {
         #expect(plain.converter.learnedPhrases.isEmpty)
     }
 
-    @Test("第 1 候補のまま確定した文は，短い語を 1 つずつではなく，隣り合う文節をつないだまとまりで学ばせる")
+    @Test("第 1 候補のまま確定した文は，短い語を 1 つずつではなく，全体を 1 つの語句として学ばせる")
     func teachesPhrases() {
         let harness = Self.harness()
         Self.commit(harness, "hashiwowataru")

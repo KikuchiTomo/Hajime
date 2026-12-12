@@ -304,7 +304,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         recordDictionaryCommit(candidate)
         base.didCommitWithoutLearning(candidate)
     }
-    public func learnPhrases(_ candidates: [Candidate], ranges: [Range<Int>]) { base.learnPhrases(candidates, ranges: ranges) }
+    public func learnPhrase(_ candidates: [Candidate]) { base.learnPhrase(candidates) }
     public func setAuxiliaryWords(_ words: [AuxiliaryWord]) { base.setAuxiliaryWords(words) }
     public func endComposition() {
         auxiliaryCache.lookups = [:]

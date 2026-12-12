@@ -1756,34 +1756,26 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         cache = [:]
     }
 
-    /// まとまりを 1 つの語にして学ばせる(語が 1 つだけの候補は，語ごと・文節のつながりの学習をせず，そのまとまりだけを覚える)．
-    /// 続けて渡すと前の候補とのつながりも覚えるので，採点用の変換器で，まとまりごとに状態を捨てて渡す
-    func learnPhrases(_ candidates: [HajimeDomain.Candidate], ranges: [Range<Int>]) {
+    /// 候補をつないで 1 つの語にして学ばせる(語が 1 つだけの候補は，語ごと・文節のつながりの学習をせず，その語句だけを覚える)．
+    /// 表示の変換が持つ前の候補とのつながりは覚えないよう，採点用の変換器で行う
+    func learnPhrase(_ candidates: [HajimeDomain.Candidate]) {
         guard !learningSuspended else { return }
         let elements = candidates.flatMap { candidate -> [DicdataElement] in
             if case .engine(let id) = candidate.origin { engineCandidates[id]?.data ?? [] } else { [] }
         }
-        let phrases = ranges.compactMap { range -> KanaKanjiConverterModule.Candidate? in
-            guard range.count >= DefaultSettings.minimumLearnedPhraseLength else { return nil }
-            var position = 0
-            let covered = elements.filter { element in
-                defer { position += element.ruby.count }
-                return position >= range.lowerBound && position + element.ruby.count <= range.upperBound
-            }
-            guard let first = covered.first, let last = covered.last, covered.reduce(0, { $0 + $1.ruby.count }) == range.count else { return nil }
-            let word = DicdataElement(word: covered.map(\.word).joined(), ruby: covered.map(\.ruby).joined(), lcid: first.lcid, rcid: last.rcid, mid: last.mid,
-                                      value: covered.reduce(0) { $0 + $1.value() })
-            return KanaKanjiConverterModule.Candidate(text: word.word, value: word.value(), composingCount: .surfaceCount(range.count), lastMid: last.mid, data: [word])
-        }
-        guard !phrases.isEmpty else { return }
+        // 語の並びが候補の読みを覆わなければ(語を持たない候補が混じるとき)，一部だけを覚えないようにやめる
+        let length = elements.reduce(0) { $0 + $1.ruby.count }
+        guard let first = elements.first, let last = elements.last, length == candidates.reduce(0, { $0 + $1.readingCount }),
+              length >= DefaultSettings.minimumLearnedPhraseLength else { return }
+        let word = DicdataElement(word: elements.map(\.word).joined(), ruby: elements.map(\.ruby).joined(), lcid: first.lcid, rcid: last.rcid, mid: last.mid,
+                                  value: elements.reduce(0) { $0 + $1.value() })
+        let phrase = KanaKanjiConverterModule.Candidate(text: word.word, value: word.value(), composingCount: .surfaceCount(length), lastMid: last.mid, data: [word])
         restoreLearningConfig()
         _ = engine.withSession(scoringSessionID) { converter in
-            for phrase in phrases {
-                converter.updateLearningData(phrase)
-                converter.stopComposition()
-            }
+            converter.updateLearningData(phrase)
+            converter.stopComposition()
         }
-        committedInComposition.append(contentsOf: phrases)
+        committedInComposition.append(phrase)
         cache = [:]
     }
 
