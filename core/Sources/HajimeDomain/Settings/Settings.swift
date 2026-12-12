@@ -253,6 +253,8 @@ public struct Settings: Sendable, Equatable {
     // MARK: 辞書と学習
     /// 確定した候補から学ぶか
     public var learning = LearningMode.enabled
+    /// 直した変換の記録(文脈学習．R-33)を変換に使うか．記録するかは learning で決まる
+    public var contextLearning = DefaultSettings.contextLearning
     /// 利用者が登録した語
     public var userDictionary: [UserDictionaryEntry] = []
     /// 取り込んだ辞書．並び順が優先度．語は Application Support の dictionaries/ にある索引のファイルに置く
@@ -513,7 +515,7 @@ extension Settings: Codable {
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
-        case learning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
+        case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
@@ -654,6 +656,7 @@ extension Settings: Codable {
         read(.candidateReranking, into: \.candidateReranking)
         read(.jinenModel, into: \.jinenModel)
         read(.learning, into: \.learning)
+        read(.contextLearning, into: \.contextLearning)
         readList(.userDictionary, into: \.userDictionary)
         readList(.importedDictionaries, into: \.importedDictionaries)
         // 同期のファイルから来た設定でもファイルの名前に使うので，形の違う id は捨てる
@@ -820,6 +823,7 @@ extension Settings: Codable {
         try container.encode(candidateReranking, forKey: .candidateReranking)
         try container.encode(jinenModel, forKey: .jinenModel)
         try container.encode(learning, forKey: .learning)
+        try container.encode(contextLearning, forKey: .contextLearning)
         try container.encode(userDictionary, forKey: .userDictionary)
         try container.encode(importedDictionaries, forKey: .importedDictionaries)
         try container.encode(associationDictionaries, forKey: .associationDictionaries)

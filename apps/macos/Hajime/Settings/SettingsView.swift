@@ -352,6 +352,8 @@ private struct ConversionTab: View {
                 }
                 Section(UIStrings.Settings.learning) {
                     ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
+                    ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
+                    Text(UIStrings.Settings.contextLearningNote).font(.caption).foregroundStyle(.secondary)
                     Button(UIStrings.Settings.resetLearning, role: .destructive) { model.resetLearning() }
                 }
             }
