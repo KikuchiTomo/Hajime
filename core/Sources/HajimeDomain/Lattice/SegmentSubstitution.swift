@@ -30,11 +30,13 @@ public enum SegmentSubstitution {
     }
 
     /// 文全体の候補(engine)の 2 番目から，替えた文(substitutions)と 1 つずつ交互に並べる．同じ字は先に出たほうだけ残す
-    public static func interleave(_ engine: [Candidate], with substitutions: [Candidate]) -> [Candidate] {
-        guard let first = engine.first else { return substitutions }
-        var result = [first]
-        var seen: Set<String> = [first.text]
-        var rest = engine.dropFirst().makeIterator()
+    /// - Parameter leading: engine の先頭から，替えた文を挟まずにそのまま並べる数(1 以上)．順を決めてある候補を続けて出すときに渡す
+    public static func interleave(_ engine: [Candidate], with substitutions: [Candidate], leading: Int = 1) -> [Candidate] {
+        guard !engine.isEmpty else { return substitutions }
+        let lead = engine.prefix(max(leading, 1))
+        var result = Array(lead)
+        var seen = Set(lead.map(\.text))
+        var rest = engine.dropFirst(lead.count).makeIterator()
         var others = substitutions.makeIterator()
         var exhausted = (rest: false, others: false)
         while !(exhausted.rest && exhausted.others) {

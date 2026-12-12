@@ -10,12 +10,14 @@
     "japaneseWords" : "japanese-words.txt",
     "romaji" : "romaji.tsv",
     "romajiTable" : "romaji-table.tsv",
+    "symbolKeys" : "symbol-keys.tsv",
     "symbolReadings" : "symbol-readings.tsv",
     "symbolSequences" : "symbol-sequences.tsv"
   },
   "fields" : [
     "alphabetWidth",
     "alphanumericHyphen",
+    "alphanumericSpacing",
     "alwaysShowsBranchHints",
     "association",
     "associationDictionaries",
@@ -128,6 +130,7 @@
     "rereading",
     "rereadingDelay",
     "restrainsLiveConversionInCode",
+    "returnsToDirectInGames",
     "reviewCorrectionTimeout",
     "romajiTable",
     "romajiTableRows",

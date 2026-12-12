@@ -38,6 +38,7 @@ pub mod settings {
     pub const AUTO_CLOSING_BRACKETS: &str = "閉じ括弧を自動で入力";
     pub const SLASH: &str = "/ キーで入力する文字";
     pub const SPACE_WIDTH: &str = "スペース幅";
+    pub const ALPHANUMERIC_SPACING: &str = "日本語と英数字の間にスペースを入力";
     pub const NUMBER_WIDTH: &str = "数字幅";
     pub const NUMBER_SEPARATORS: &str = "数字のあとはピリオドとカンマ";
     pub const ALPHANUMERIC_HYPHEN: &str = "英数字のあとはハイフン";
@@ -240,6 +241,10 @@ pub mod features {
     pub const EXCEPTIONS: &str = "修正しない語句";
     pub const RULES: &str = "置き換え";
     pub const SYMBOLS_PAGE: &str = "記号";
+    pub const SYMBOL_KEYS: &str = "記号のキー";
+    pub const SYMBOL_KEY: &str = "キー";
+    pub const SYMBOL_KEYS_NOTE: &str =
+        "チェックを外した記号は、半角のまま入力します。エディタとターミナルでは常に半角です。";
     pub const SEQUENCES: &str = "連続入力";
     pub const READINGS: &str = "読み入力";
     pub const SEARCH: &str = "検索";
@@ -674,6 +679,7 @@ pub mod more {
     pub const TERMINAL_COMMANDS: &str = "ターミナルでコマンドを英字で入力";
     pub const RESTRAINS_LIVE_CONVERSION_IN_CODE: &str = "エディタとターミナルでライブ変換を控える";
     pub const AUTO_DIRECT_MODE_IN_GAMES: &str = "ゲームでは自動で英数入力に切り替え";
+    pub const RETURNS_TO_DIRECT_IN_GAMES: &str = "ゲームでは Enter と Esc で英数入力に戻す";
     pub const BEHAVIOR: &str = "動作";
     pub const APPS: &str = "アプリ";
     pub const BRANCH_CANDIDATES: &str = "ツリー表示の候補数";
@@ -1339,6 +1345,7 @@ pub mod sync {
         ("autoClosingBrackets", "閉じ括弧を自動で入力"),
         ("slash", "/ キーで入力する文字"),
         ("spaceWidth", "スペース幅"),
+        ("alphanumericSpacing", "日本語と英数字の間にスペースを入力"),
         ("numberWidth", "数字幅"),
         ("alphabetWidth", "英字幅"),
         ("shiftStartsAlphabet", "Shift で英字入力"),
@@ -1438,6 +1445,10 @@ pub mod sync {
         (
             "autoDirectModeInGames",
             "ゲームでは自動で英数入力に切り替え",
+        ),
+        (
+            "returnsToDirectInGames",
+            "ゲームでは Enter と Esc で英数入力に戻す",
         ),
         ("association", "連想変換"),
         ("associationLimit", "連想の候補数"),
@@ -1822,6 +1833,13 @@ pub mod limited {
         )
     }
 
+    pub fn invalid_symbol_key(limits: &Limits) -> String {
+        format!(
+            "キーは一覧にある記号 1 文字、記号は {} 文字までにしてください",
+            limits.symbol_output_length
+        )
+    }
+
     pub fn invalid_symbol(limits: &Limits) -> String {
         format!(
             "連続入力は英字と数字以外の {}〜{} 文字にしてください",
@@ -1867,6 +1885,7 @@ pub enum LimitedText {
     Word,
     Rule,
     Exception,
+    SymbolKey,
     Symbol,
     ReadingSymbol,
     EnglishTerm,
@@ -1883,6 +1902,7 @@ impl Text {
             Text::Limited(LimitedText::Word) => limited::invalid_word,
             Text::Limited(LimitedText::Rule) => limited::invalid_rule,
             Text::Limited(LimitedText::Exception) => limited::invalid_exception,
+            Text::Limited(LimitedText::SymbolKey) => limited::invalid_symbol_key,
             Text::Limited(LimitedText::Symbol) => limited::invalid_symbol,
             Text::Limited(LimitedText::ReadingSymbol) => limited::invalid_reading_symbol,
             Text::Limited(LimitedText::EnglishTerm) => limited::invalid_english_term,
