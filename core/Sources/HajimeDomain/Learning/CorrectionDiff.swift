@@ -19,6 +19,8 @@ public enum CorrectionDiff {
     ///   - shown: 最初に見せた文
     ///   - committed: 確定した文
     public static func changes(from shown: [AlignedConversion.Piece], to committed: [AlignedConversion.Piece], reading: String) -> [Change] {
+        // 文節を入れ替えて作った一覧の候補のように，区切りの分からない文は，もう一方の文と前後の同じ部分で切る
+        let (shown, committed) = (splitting(shown, like: committed), splitting(committed, like: shown))
         guard let result = AlignedConversion(pieces: committed, reading: reading),
               AlignedConversion(pieces: shown, reading: reading) != nil else { return [] }
         let characters = Array(reading)
@@ -36,6 +38,26 @@ public enum CorrectionDiff {
                                   previous: CorrectionNeighbor(before: result.text(before: range.lowerBound) + head), next: CorrectionNeighbor(after: following)))
         }
         return changes
+    }
+
+    /// 区切りの無い文(1 つだけの並び)を，other の先頭と末尾の，同じ文字の部分で切る．区切りがあればそのまま
+    private static func splitting(_ pieces: [AlignedConversion.Piece], like other: [AlignedConversion.Piece]) -> [AlignedConversion.Piece] {
+        guard pieces.count == 1, var rest = pieces.first, other.count > 1 else { return pieces }
+        var head: [AlignedConversion.Piece] = [], tail: [AlignedConversion.Piece] = []
+        func canDrop(_ piece: AlignedConversion.Piece) -> Bool { rest.text.count > piece.text.count && rest.readingCount > piece.readingCount }
+        for piece in other {
+            guard canDrop(piece), rest.text.hasPrefix(piece.text) else { break }
+            rest.text.removeFirst(piece.text.count)
+            rest.readingCount -= piece.readingCount
+            head.append(piece)
+        }
+        for piece in other.dropFirst(head.count).reversed() {
+            guard canDrop(piece), rest.text.hasSuffix(piece.text) else { break }
+            rest.text.removeLast(piece.text.count)
+            rest.readingCount -= piece.readingCount
+            tail.insert(piece, at: 0)
+        }
+        return head + [rest] + tail
     }
 
     /// 2 つの並びの，両方に区切りがある所ごとに切った組と，その読みの位置

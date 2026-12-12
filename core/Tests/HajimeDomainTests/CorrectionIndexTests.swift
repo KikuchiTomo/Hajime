@@ -59,6 +59,18 @@ struct CorrectionIndexTests {
         #expect(Self.convert("きょうは:教は いしゃ:医者 に いく:行く", with: ledger) == "今日歯医者に行く")
     }
 
+    @Test("区切りの分からない文は，もう一方の文と前後の同じ部分で切って，違う語だけを取り出す")
+    func extractsFromWholeText() {
+        let shown = Self.sentence("ながい:長い はし:端 を わたる:渡る")
+        let pieces = AlignedConversion.pieces(of: shown.candidate), whole = [AlignedConversion.Piece(text: "長い橋を渡る", readingCount: shown.reading.count)]
+        let change = CorrectionDiff.changes(from: pieces, to: whole, reading: shown.reading).first
+        #expect(change?.reading == "はし")
+        #expect(change?.chosen == "橋")
+        #expect(change?.previous == .word("長い"))
+        #expect(change?.next == .word("を渡"))
+        #expect(CorrectionDiff.changes(from: pieces, to: pieces, reading: shown.reading).isEmpty)
+    }
+
     @Test("1 回の直しは，前か後ろの語が同じ文でだけ使う")
     func appliesInSameScene() {
         var ledger = CorrectionLedger()
