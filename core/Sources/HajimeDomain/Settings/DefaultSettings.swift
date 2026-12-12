@@ -58,6 +58,12 @@ public enum DefaultSettings {
         "minecraft.windows.exe",
         "robloxplayerbeta.exe",
     ]
+    /// 実行ファイルの名前だけでは決まらない既知のゲームの，実行ファイルの名前とウィンドウのクラス名の組(GameDetector)．
+    /// Minecraft Java 版は 26.1 より前，入力欄の無いあいだも IME を切らない．GLFW でウィンドウを作り，そのクラス名は GLFW30
+    public static let knownGameWindows: [GameDetector.KnownWindow] = [
+        GameDetector.KnownWindow(application: "javaw.exe", windowClass: "GLFW30"),
+        GameDetector.KnownWindow(application: "java.exe", windowClass: "GLFW30"),
+    ]
 
     /// 候補一覧に一度に出す数．番号キーの 1〜9 に対応させる
     public static let candidatesPerPage = 9
