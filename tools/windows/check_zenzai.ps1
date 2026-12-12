@@ -1,6 +1,6 @@
 ﻿# Zenzai が Windows の CPU で動くことを，評価用の文(conversion-basic)を変換して確かめる．
 # llama.cpp の CPU の DLL(ggml-cpu-*.dll)を読めないと，エンジンは Zenzai なしで変換するので，テストが通っても気づけない．
-# Zenzai なしだと正解が大きく下がる(macOS で 28/29 が 19/29 ほどになる)ので，正解の数で確かめる．
+# Zenzai なしだと正解が大きく下がる(macOS で 28/29 が 19/29 ほどになる．正解を見直す前の数)ので，正解の数で確かめる．
 # 時間も書き出す(Windows の CPU での目安．debug でビルドしたものは Swift の部分が遅い)．
 #
 # 使い方: tools/windows/check_zenzai.ps1 -Zenzai <モデルの場所> -Dictionary <hajime-dictionary-<版> の場所> [-Configuration debug|release] [-ScratchPath <ビルドの場所>]
@@ -10,7 +10,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Dictionary,
     [string]$Configuration = 'debug',
     [string]$ScratchPath = '',
-    [int]$Minimum = 27
+    [int]$Minimum = 26
 )
 
 $ErrorActionPreference = 'Stop'
