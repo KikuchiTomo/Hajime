@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "candidate-ui"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "ipc",
  "linux-ui",
@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "ipc"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -34,7 +34,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "linux-ui"
-version = "0.4.4"
+version = "0.4.6"
 
 [[package]]
 name = "memchr"
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "settings"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "candidate-ui",
  "ipc",
@@ -163,11 +163,11 @@ dependencies = [
 
 [[package]]
 name = "tokens"
-version = "0.4.4"
+version = "0.4.6"
 
 [[package]]
 name = "tsf"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "ipc",
  "windows",
