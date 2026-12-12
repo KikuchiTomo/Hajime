@@ -818,6 +818,31 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
+        keepingLearnedFirst(convertedCandidates(for: reading), reading: reading)
+    }
+
+    /// 入力の全体を 1 つの語句として確定したことがあり，第 1 候補の語はどれも確定したことが無いとき，その語句を第 1 候補にする．
+    /// Zenzai は学習した語への加点が小さく，選び直しても次の変換で元の語に戻る．Zenzai の結果を待たない場面では学習した語句が先に出るので，
+    /// PC の速さや起動してからの時間で順が変わっていた．
+    /// 入力位置の前に文字があるときは，文脈で選べるので Zenzai に任せる．両方を確定したことがあるときも，どちらかを決めつけない
+    private func keepingLearnedFirst(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
+        guard !learningSuspended, (leftContext ?? "").isEmpty, committedText.isEmpty, reading.count >= DefaultSettings.minimumKeptLearnedReadingLength,
+              let first = candidates.first, let data = engineCandidate(of: first)?.data, !data.isEmpty,
+              data.allSatisfy({ $0.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) }),
+              let index = candidates.firstIndex(where: { candidate in
+                  guard candidate.readingCount == reading.count, let data = engineCandidate(of: candidate)?.data else { return false }
+                  return data.count == 1 && data[0].metadata.contains(.isLearned)
+              }) else { return candidates }
+        var result = candidates
+        result.insert(result.remove(at: index), at: 0)
+        return result
+    }
+
+    private func engineCandidate(of candidate: HajimeDomain.Candidate) -> KanaKanjiConverterModule.Candidate? {
+        if case .engine(let id) = candidate.origin { engineCandidates[id] } else { nil }
+    }
+
+    private func convertedCandidates(for reading: String) -> [HajimeDomain.Candidate] {
         let all = request(reading)?.all ?? []
         // 合議の結果は，打鍵が止まったあとの変換(Space など)にだけ重ねる
         guard !typing else { return all }
