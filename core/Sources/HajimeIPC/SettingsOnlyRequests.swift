@@ -13,7 +13,7 @@ extension WireRequestBody {
             false
         case .writeSettings, .readSettingsFields, .writeSettingsFields, .readKeymapPreset, .checkKeymap, .checkCustomTheme,
              .readSymbolItems, .saveSymbolRule, .removeSymbolRules, .previewLanguage, .previewMacros,
-             .resetLearning, .readUsage, .resetUsage, .resetPaletteHistory,
+             .resetLearning, .readLearned, .removeLearned, .readUsage, .resetUsage, .resetPaletteHistory,
              .readUserDictionary, .addUserDictionaryEntry, .removeUserDictionaryEntry, .mergeUserDictionary, .importUserDictionary, .exportUserDictionary,
              .takeWordRegistration, .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary,
              .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries,

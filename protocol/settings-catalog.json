@@ -127,6 +127,8 @@
     "questionExclamationCommits",
     "recordsUsage",
     "remembersRejectedCorrections",
+    "rereading",
+    "rereadingDelay",
     "restrainsLiveConversionInCode",
     "returnsToDirectInGames",
     "reviewCorrectionTimeout",
@@ -352,6 +354,7 @@
       "converting"
     ],
     "nextUncertainSegment" : [
+      "composing",
       "converting"
     ],
     "openMenu" : [
@@ -383,6 +386,7 @@
       "converting"
     ],
     "previousUncertainSegment" : [
+      "composing",
       "converting"
     ],
     "reconvert" : [
@@ -396,6 +400,9 @@
     ],
     "resumeEditing" : [
       "converting"
+    ],
+    "revertSuggestion" : [
+      "composing"
     ],
     "romajiStyle" : [
       "idle",
@@ -621,6 +628,10 @@
     "predictionDelay" : [
       0.1,
       2
+    ],
+    "rereadingDelay" : [
+      0.5,
+      5
     ],
     "reviewCorrectionTimeout" : [
       5,

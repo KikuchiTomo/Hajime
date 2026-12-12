@@ -135,6 +135,13 @@ public final class FakeConverter: KanaKanjiConverting {
     public var languageModelScores: [String: Double] = [:]
     public var predictionTexts: [String: [String]] = [:]
     public func segmentationWords(for reading: String) -> [Candidate.Word] { words[reading] ?? [] }
+    /// 語の区切りを裏で求める作り(prepareSegmentationWords)をまねるとき，求め終えるまでに呼び直す回数．0 なら手元にあるものとして返す
+    public var segmentationPreparationDelay = 0
+    public func prepareSegmentationWords(for reading: String) -> Bool {
+        guard segmentationPreparationDelay > 0 else { return true }
+        segmentationPreparationDelay -= 1
+        return false
+    }
     public func languageModelScores(forKeys keys: [String]) -> [Double?] { keys.map { languageModelScores[$0] } }
     /// 確定した履歴(学習)にある予測の語句
     public var learnedPredictions: Set<String> = []
@@ -262,6 +269,18 @@ public final class FakeCorrectionLedgerStore: CorrectionLedgerStoring {
 
     public func flush() { flushCount += 1 }
     public func removeAll() { stored = CorrectionLedger() }
+    public func remove(where matches: (CorrectionRecord) -> Bool) { stored.remove(where: matches) }
+}
+
+/// メモリの中だけに持つ，変換器が学習した語句
+@MainActor
+public final class FakeLearnedPhrases: LearnedPhraseStoring {
+    public private(set) var phrases: [LearnedEntry]
+
+    public init(_ phrases: [LearnedEntry] = []) { self.phrases = phrases }
+
+    public func learnedPhrases() -> [LearnedEntry] { phrases }
+    public func forget(_ removed: [LearnedEntry]) { phrases.removeAll { phrase in removed.contains { $0.text == phrase.text } } }
 }
 
 /// 決まった日付を返す暦．2026 年 10 月 26 日(月) 14:05 を今日とし，ずらした日は日だけを足す(月をまたがない範囲で使う)

@@ -715,6 +715,8 @@
     "questionExclamationCommits": false,
     "recordsUsage": true,
     "remembersRejectedCorrections": false,
+    "rereading": false,
+    "rereadingDelay": 1,
     "restrainsLiveConversionInCode": true,
     "reviewCorrectionTimeout": 15,
     "romajiTable": "standard",
@@ -961,6 +963,30 @@
         "reading": "めーる",
         "word": "hajime@example.com",
         "wordClass": "abbreviation"
+      }
+    ],
+    "learned": [
+      {
+        "reading": "きょう",
+        "text": "今日",
+        "count": 12
+      },
+      {
+        "reading": "こうせい",
+        "text": "校正",
+        "rejected": "構成",
+        "count": 3
+      },
+      {
+        "reading": "はじめまして",
+        "text": "初めまして",
+        "count": 2
+      },
+      {
+        "reading": "きしゃ",
+        "text": "記者",
+        "rejected": "貴社",
+        "count": 1
       }
     ],
     "symbols": {

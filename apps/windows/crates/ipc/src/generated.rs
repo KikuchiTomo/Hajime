@@ -921,6 +921,26 @@ impl fmt::Debug for DictionaryEntry {
     }
 }
 
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct LearnedEntry {
+    pub reading: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected: Option<String>,
+    pub count: u32,
+}
+
+impl fmt::Debug for LearnedEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LearnedEntry")
+            .field("reading", &REDACTED)
+            .field("text", &REDACTED)
+            .field("rejected", &REDACTED)
+            .field("count", &self.count)
+            .finish()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DictionaryAddResult {
@@ -1126,6 +1146,13 @@ pub enum RequestBody {
         reading: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pattern: Option<String>,
+    },
+    ReadLearned {
+        offset: u32,
+        limit: u32,
+    },
+    RemoveLearned {
+        entries: Vec<LearnedEntry>,
     },
     ReadUserDictionary {
         offset: u32,
@@ -1385,6 +1412,15 @@ impl fmt::Debug for RequestBody {
                 .field("reading", &REDACTED)
                 .field("pattern", &REDACTED)
                 .finish(),
+            Self::ReadLearned { offset, limit, .. } => f
+                .debug_struct("ReadLearned")
+                .field("offset", offset)
+                .field("limit", limit)
+                .finish(),
+            Self::RemoveLearned { entries, .. } => f
+                .debug_struct("RemoveLearned")
+                .field("entries", entries)
+                .finish(),
             Self::ReadUserDictionary { offset, limit, .. } => f
                 .debug_struct("ReadUserDictionary")
                 .field("offset", offset)
@@ -1508,6 +1544,10 @@ pub enum ResponseBody {
     MacroPreview {
         results: Vec<String>,
     },
+    Learned {
+        entries: Vec<LearnedEntry>,
+        total: u32,
+    },
     UserDictionary {
         entries: Vec<DictionaryEntry>,
         total: u32,
@@ -1618,6 +1658,11 @@ impl fmt::Debug for ResponseBody {
             Self::MacroPreview { .. } => f
                 .debug_struct("MacroPreview")
                 .field("results", &REDACTED)
+                .finish(),
+            Self::Learned { entries, total, .. } => f
+                .debug_struct("Learned")
+                .field("entries", entries)
+                .field("total", total)
                 .finish(),
             Self::UserDictionary { entries, total, .. } => f
                 .debug_struct("UserDictionary")

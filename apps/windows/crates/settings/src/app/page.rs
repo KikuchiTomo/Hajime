@@ -86,6 +86,8 @@ pub enum Event {
     },
     /// 選んだ単語を消す(表の行の番号)
     DictionaryRemove(Vec<usize>),
+    /// 選んだ学習した内容を消す(表の行の番号)
+    LearnedRemove(Vec<usize>),
     /// 記号の決まりを重ねる(入力・記号)．replacing は書き換える決まり(表の行の番号)
     SymbolSave {
         kind: SymbolKind,
@@ -349,6 +351,8 @@ pub struct Extras {
     /// 登録した単語(読み・単語)
     pub dictionary: Vec<Vec<String>>,
     /// 記号の一覧(入力・記号・状態)．連続入力と読み
+    /// 学習した内容(読み・語句・回数)
+    pub learned: Vec<Vec<String>>,
     pub symbol_keys: Vec<Vec<String>>,
     pub sequences: Vec<Vec<String>>,
     pub readings: Vec<Vec<String>>,
@@ -981,7 +985,7 @@ impl RowState {
             Control::List(spec, limit) => Some((spec, *limit)),
             Control::Dictionary(spec) => Some((spec, LimitKind::UserDictionaryEntries)),
             // 記号の上限はエンジンが確かめ，項目ごとの同期は足さないので，上限は使わない
-            Control::Symbols(_, spec) | Control::SyncFields(spec) => {
+            Control::Symbols(_, spec) | Control::SyncFields(spec) | Control::Learned(spec) => {
                 Some((spec, LimitKind::ProfileRules))
             }
             _ => None,
@@ -1074,7 +1078,7 @@ impl RowState {
         }
         let selected = self.table.selected_rows();
         let mut items = Vec::new();
-        if selected.len() == 1 {
+        if selected.len() == 1 && !matches!(self.row.control, Control::Learned(_)) {
             items.push(RowMenuItem::Edit);
         }
         if !selected.is_empty() {
@@ -3261,6 +3265,10 @@ impl PageView {
         let values = row.input_values();
         let selected = row.table.selected_rows();
         let dictionary = matches!(row.row.control, Control::Dictionary(_));
+        if let Control::Learned(_) = row.row.control {
+            return (Some(part) == row.remove_part() && !selected.is_empty())
+                .then_some(Event::LearnedRemove(selected));
+        }
         if let Control::Symbols(kind, _) = row.row.control {
             return match part {
                 Part::Top(0) if spec.is_filled(&values) => Some(Event::SymbolSave {
@@ -3550,7 +3558,8 @@ impl PageView {
         if double && !control && !shift && row.row.control.reorderable() {
             return changed.then(|| self.selection_changed(row_index)).flatten();
         }
-        if double && !control && !shift && row.has_add_remove() {
+        let read_only = matches!(row.row.control, Control::Learned(_));
+        if double && !control && !shift && row.has_add_remove() && !read_only {
             if let [index] = row.table.selected_rows().as_slice() {
                 let index = *index;
                 row.fill_inputs(index);
@@ -6256,6 +6265,7 @@ fn list_rows(row: &Row, values: &impl Values, extras: &Extras) -> Option<Vec<Vec
         Control::Dictionary(_) => extras.dictionary.clone(),
         Control::Symbols(kind, _) => extras.symbol_rows(*kind).to_vec(),
         Control::SyncFields(_) => extras.sync_fields.clone(),
+        Control::Learned(_) => extras.learned.clone(),
         Control::List(spec, _) if spec.has_enabled_flag() => {
             let list = values.value(spec.path);
             spec.items(list)

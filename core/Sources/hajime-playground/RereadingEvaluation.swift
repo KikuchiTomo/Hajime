@@ -19,6 +19,43 @@ enum RereadingEvaluation {
         var clauses: [ClauseDisagreement.Clause]?
         /// 採点まで済ませた割れ(絞る前)
         var marks: [ClauseDisagreement.Mark] = []
+        /// 比べた変換器ごとの文
+        var votes: [ClauseDisagreement.Vote] = []
+    }
+
+    /// --dump の 1 行(JSON)．しきい値や決まりを，変換をやり直さずに調べるための，絞る前の割れと点数
+    private struct DumpRow: Encodable {
+        struct Alternative: Encodable {
+            var text: String
+            var readers: [String]
+            var scoreGap: Double?
+            var fusionMargin: Double?
+        }
+        struct Mark: Encodable {
+            var clause: Int
+            var alternatives: [Alternative]
+        }
+        var reading: String
+        var expected: [String]
+        var context: String?
+        var main: String
+        var clauses: [String]?
+        var votes: [String: String]
+        var marks: [Mark]
+
+        init(_ sentence: Sentence) {
+            reading = sentence.item.reading
+            expected = sentence.item.expected
+            context = sentence.item.leftContext
+            main = sentence.main
+            clauses = sentence.clauses?.map(\.text)
+            votes = Dictionary(sentence.votes.map { ($0.reader.rawValue, $0.words.map(\.text).joined()) }, uniquingKeysWith: { first, _ in first })
+            marks = sentence.marks.map { mark in
+                Mark(clause: mark.clauseIndex, alternatives: mark.alternatives.map {
+                    Alternative(text: $0.text, readers: $0.readers.map(\.rawValue), scoreGap: $0.scoreGap, fusionMargin: $0.fusionMargin)
+                })
+            }
+        }
     }
 
     /// チップの出方の種類
@@ -59,8 +96,11 @@ enum RereadingEvaluation {
     ///   - readers: 比べる変換器(replacedMain は otherModel と一緒に扱う)
     ///   - scoreMargins: 検証木の点数の差のしきい値(古典的な変換の結果)．-∞ は「見せない」
     ///   - fusionMargins: 合議の点数の差のしきい値(相手のモデルの結果)．-∞ は「見せない」
+    ///   - dumps: 文ごとに，絞る前の割れと点数を JSON の 1 行(DumpRow)で出す．文ごとの結果と集計は出さない
     static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?, fusion: Bool,
-                    readers: Set<RereadingReader>, scoreMargins: [Double], fusionMargins: [Double]) {
+                    readers: Set<RereadingReader>, scoreMargins: [Double], fusionMargins: [Double], dumps: Bool = false) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
         let clock = ContinuousClock()
         var fusionTally = FusionTally()
         var sentences: [Sentence] = []
@@ -113,8 +153,15 @@ enum RereadingEvaluation {
                 unscored += marks.reduce(0) { $0 + $1.alternatives.filter { $0.scoreGap == nil && $0.readers.contains(.classic) }.count }
                 sentence.marks = marks
             }
+            sentence.votes = votes
+            if dumps {
+                if let line = try? encoder.encode(DumpRow(sentence)) { print(String(decoding: line, as: UTF8.self)) }
+                fflush(nil)
+                continue
+            }
             sentences.append(sentence)
         }
+        if dumps { return }
 
         // 文ごとの行は，既定のしきい値での結果を出す
         let shown = thresholds(scoreMargin: DefaultSettings.rereadingScoreMargin, fusionMargin: DefaultSettings.rereadingFusionMargin)
