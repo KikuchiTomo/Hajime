@@ -118,6 +118,16 @@ public struct CharacterNGramModel: Sendable {
         return total
     }
 
+    /// 文字列のすぐあとに，渡した文字のどれかが来るもっともらしさ(自然対数)．
+    /// そこで文や句が終わるかを見るために使う(「学」のあとより「学ぶ」のあとのほうが，句点や読点が来やすい)
+    /// - Parameter leftContext: 前にある文字．末尾の「次数 − 1」文字までを並びの履歴に使う
+    /// - Returns: 文字ごとの確率を足したものの対数．characters が空なら 0
+    public func logProbability(ofAny characters: some Sequence<Character>, after leftContext: String) -> Float {
+        let values = characters.map { logProbability(of: String($0), after: leftContext, countsEnd: false) }
+        guard let highest = values.max() else { return 0 }
+        return highest + log(values.reduce(Float(0)) { $0 + exp($1 - highest) })
+    }
+
     private func value(for key: UInt64, in bytes: UnsafeRawBufferPointer) -> Float? {
         bucketCount > 0 ? compactValue(for: key, in: bytes) : sortedValue(for: key, in: bytes)
     }
