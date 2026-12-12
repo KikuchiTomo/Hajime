@@ -34,7 +34,7 @@ public struct CharacterNGramModel: Sendable {
     private static let fingerprintBitsRange = 16...32
     private static let entrySize = 5
     private static let entryBits = 40
-    private static let start: Unicode.Scalar = "^"
+    static let start: Unicode.Scalar = "^"
     private static let end: Unicode.Scalar = "$"
 
     public init(data: Data) throws {
@@ -107,21 +107,28 @@ public struct CharacterNGramModel: Sendable {
         if countsEnd { scalars.append(Self.end) }
         var total: Float = 0
         data.withUnsafeBytes { bytes in
-            for position in first..<scalars.count {
-                var penalty: Float = 0
-                var found = false
-                for length in stride(from: order, through: 1, by: -1) {
-                    if let value = value(for: Self.hash(scalars[(position - length + 1)...position]), in: bytes) {
-                        total += value + penalty
-                        found = true
-                        break
-                    }
-                    penalty += backoff
+            scalars.withUnsafeBufferPointer { buffer in
+                for position in first..<buffer.count {
+                    total += term(ofLastIn: UnsafeBufferPointer(rebasing: buffer[(position - order + 1)...position]), in: bytes)
                 }
-                if !found { total += unknown + penalty }
             }
         }
         return total
+    }
+
+    /// 並び(window)の最後の文字の点．window は最後の文字までの「次数」個の文字(足りない分は文の始まりの印で埋めてある)．
+    /// 長い並びが表に無ければ，短い並びに下げて点を引く
+    func term(ofLastIn window: UnsafeBufferPointer<Unicode.Scalar>, in bytes: UnsafeRawBufferPointer) -> Float {
+        var penalty: Float = 0
+        for length in stride(from: window.count, through: 1, by: -1) {
+            if let value = value(for: Self.hash(window[(window.count - length)...]), in: bytes) { return value + penalty }
+            penalty += backoff
+        }
+        return unknown + penalty
+    }
+
+    func withBytes<T>(_ body: (UnsafeRawBufferPointer) -> T) -> T {
+        data.withUnsafeBytes(body)
     }
 
     /// 文字列のすぐあとに，渡した文字のどれかが来るもっともらしさ(自然対数)．
@@ -171,7 +178,7 @@ public struct CharacterNGramModel: Sendable {
     }
 
     /// 並びの長さと UTF-8 のバイト列の FNV-1a(64 ビット)．表を作る道具(tools/language-model)と同じ計算にする
-    static func hash(_ scalars: ArraySlice<Unicode.Scalar>) -> UInt64 {
+    static func hash(_ scalars: some Collection<Unicode.Scalar>) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         func mix(_ byte: UInt8) { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
         mix(UInt8(scalars.count))

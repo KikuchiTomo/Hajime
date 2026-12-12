@@ -71,6 +71,8 @@ fn key(kind: u32, text: Option<String>, number: u32) -> Option<Key> {
         19 => Key::HankakuZenkaku,
         20 => Key::Henkan,
         21 => Key::Muhenkan,
+        22 => Key::LeftAlt,
+        23 => Key::RightAlt,
         _ => return None,
     })
 }
@@ -246,6 +248,32 @@ pub unsafe extern "C" fn hajime_bridge_key(
         modifiers,
         keypad != 0,
         key_press(scan, time),
+        field,
+    ))
+}
+
+/// # Safety
+/// bridge は生きている橋渡し．field は NULL か有効な HajimeContext
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_solo_key(
+    bridge: *mut Bridge,
+    display: u32,
+    kind: u32,
+    released: c_int,
+    time: u32,
+    field: *const HajimeContext,
+) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    let Some(bridge) = (unsafe { self::bridge(bridge) }) else {
+        return 0;
+    };
+    // SAFETY: 呼ぶ側の約束どおり
+    let field = unsafe { context(field) };
+    c_int::from(bridge.solo_key(
+        self::display(display),
+        key(kind, None, 0),
+        released != 0,
+        time,
         field,
     ))
 }

@@ -126,8 +126,8 @@ public enum DefaultSettings {
     public static let rankingNotationMargin = 0.6
     /// 選び直した候補に割り当てる点の，隣どうしの間隔の下限
     public static let rankingValueGap: Float = 0.001
-    /// 探索の中の点を覚えておく数の上限(同じ文字の並びと語の組は何度も引かれる)
-    public static let searchScoreCacheCount = 400_000
+    /// 探索の中で，文字ごとの点を覚えておく数(直前の数文字が同じ並びは何度も引かれる．1 つ 32 バイト)
+    public static let searchScoreCacheCount = 65_536
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
@@ -591,6 +591,9 @@ public enum DefaultSettings {
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
     public static let rereadingDelayRange = 0.5...5.0
+    /// 修飾キー(左右の Alt など)を単独で押したとみなす，押してから離すまでの時間の上限(ミリ秒)．
+    /// 押し続けてマウスと組み合わせたときなどに，切り替えのキーとして働かせない．Rust の tsf の solo.rs と同じ値
+    public static let soloKeyMilliseconds = 400
     /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)と，選べる範囲・刻み(Settings.thumbShiftWindow)．
     /// 「NICOLA配列規格書」の 5.2 は，50〜200 ミリ秒が妥当とし，例を 100 ミリ秒で示している
     public static let thumbShiftWindow = 100

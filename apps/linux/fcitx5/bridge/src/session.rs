@@ -117,6 +117,8 @@ pub struct Session {
     keyboard_layout: Option<String>,
     /// キーを離したことも知らせてほしいか(親指シフト入力で，決まっていない打鍵があるあいだ)
     wants_key_releases: bool,
+    /// 単独で押したら知らせてほしい修飾キー(切り替えなどのキーに割り当てた左右の Alt)
+    solo_keys: Vec<Key>,
     /// 表に無いキーを，エンジンに送らずにアプリに渡してよい状態(英数のモード)．送るときは None
     passing: Option<SessionState>,
     /// 返事の届いていない要求(送った順)
@@ -134,6 +136,7 @@ impl Session {
             preceding_text_length: 0,
             keyboard_layout: None,
             wants_key_releases: false,
+            solo_keys: Vec::new(),
             passing: None,
             late: VecDeque::new(),
         }
@@ -162,9 +165,11 @@ impl Session {
             return Output::default();
         }
         // 英数のモードで受け取らないキーは，エンジンと通信せずにアプリに渡す(ゲームの操作のキーを待たせない)．
-        // 受け取るキーの判断は Windows の DLL と同じ(tsf の filter)．「¥」のキーは，修飾キーによって入れる文字をエンジンが決めるので送る
+        // 受け取るキーの判断は Windows の DLL と同じ(tsf の filter)．「¥」のキーは，修飾キーによって入れる文字をエンジンが決めるので送る．
+        // 割り当てた修飾キーの単独押しは，受け取るキーの表に無くても送る(英数から日本語に切り替えられるように)
         if self.late.is_empty()
             && input.key != Key::Yen
+            && !self.wants_solo(&input.key)
             && self
                 .passing
                 .as_ref()
@@ -182,6 +187,10 @@ impl Session {
             input: input.clone(),
             context: context.clone(),
         })
+    }
+
+    pub fn wants_solo(&self, key: &Key) -> bool {
+        self.solo_keys.contains(key)
     }
 
     /// キーを離したことを知らせる．エンジンが頼んでいないとき・返事が遅れているときは知らせず None を返す
@@ -368,6 +377,7 @@ impl Session {
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
                 self.keyboard_layout = state.keyboard_layout;
                 self.wants_key_releases = state.wants_key_releases == Some(true);
+                self.solo_keys = state.solo_keys.unwrap_or_default();
                 self.session = Some(session);
                 self.late.clear();
             }
@@ -388,6 +398,7 @@ impl Session {
                 self.preceding_text_length = state.preceding_text_length.unwrap_or(0);
                 self.keyboard_layout = state.keyboard_layout;
                 self.wants_key_releases = state.wants_key_releases == Some(true);
+                self.solo_keys = state.solo_keys.unwrap_or_default();
                 output.handled = handled;
                 output.wake_after = state.wake_after_milliseconds;
                 merge(operations, output);
@@ -533,6 +544,7 @@ mod tests {
                 keyboard_layout: None,
                 direct_after_keys: None,
                 wants_key_releases: None,
+                solo_keys: None,
                 candidates: None,
                 passes_unlisted_keys: None,
                 consumes_only_letters: None,
@@ -642,6 +654,7 @@ mod tests {
             keyboard_layout: None,
             direct_after_keys: None,
             wants_key_releases: None,
+            solo_keys: None,
             candidates: None,
             passes_unlisted_keys: Some(true),
             consumes_only_letters: None,
@@ -653,6 +666,15 @@ mod tests {
             ..enter()
         };
         assert_eq!(session.key(yen, context()).commit, "かな");
+        // 割り当てた Alt の単独押しは，表に無くても送る．割り当てていなければ送らない
+        let alt = KeyInput {
+            key: Key::RightAlt,
+            ..enter()
+        };
+        session.passing = passing(&state);
+        assert_eq!(session.key(alt.clone(), context()), Output::default());
+        session.solo_keys = vec![Key::RightAlt];
+        assert_eq!(session.key(alt, context()).commit, "かな");
         session.passing = passing(&state);
         // 表にあるキーは送る．返事で状態が変わる(ここでは日本語のモード)と，次のキーからはすべて送る
         let toggle = KeyInput {
