@@ -1,10 +1,10 @@
-//! 入力先のアプリが知らせる欄の種類(InputScope)から，パスワードなどの秘密の欄を見分ける
+//! 入力先のアプリが知らせる欄の種類(InputScope)から，パスワードなどの秘密の欄と，打った内容を覚えてほしくない欄を見分ける
 
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Variant::{VariantClear, VT_UNKNOWN};
 use windows::Win32::UI::TextServices::{
     ITfContext, ITfInputScope, ITfRange, InputScope, GUID_PROP_INPUTSCOPE, IS_ALPHANUMERIC_PIN,
-    IS_ALPHANUMERIC_PIN_SET, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_PASSWORD,
+    IS_ALPHANUMERIC_PIN_SET, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_PASSWORD, IS_PRIVATE,
 };
 use windows_core::Interface;
 
@@ -17,9 +17,20 @@ const SECURE_SCOPES: [InputScope; 5] = [
     IS_ALPHANUMERIC_PIN_SET,
 ];
 
-/// range の位置が秘密の欄か．欄の種類は入力先のアプリが文脈に付けるもの(アプリの属性)なので，GetAppProperty で読む
-/// (GetProperty は文字に付けた値を返し，アプリが知らせた欄の種類は返さない)．アプリが欄の種類を知らせなければ false
-pub fn is_secure(ec: u32, context: &ITfContext, range: &ITfRange) -> bool {
+/// 入力欄の扱い
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Privacy {
+    #[default]
+    Normal,
+    /// 打った内容を覚えてほしくない欄(ブラウザーのシークレットウィンドウなど．IS_PRIVATE)．変換はするが，学習しない
+    Private,
+    /// パスワードなどの秘密の欄．キーをそのままアプリに渡す
+    Secure,
+}
+
+/// range の位置の入力欄の扱い．欄の種類は入力先のアプリが文脈に付けるもの(アプリの属性)なので，GetAppProperty で読む
+/// (GetProperty は文字に付けた値を返し，アプリが知らせた欄の種類は返さない)．アプリが欄の種類を知らせなければ Normal
+pub fn privacy(ec: u32, context: &ITfContext, range: &ITfRange) -> Privacy {
     // SAFETY: context と range は TSF が返した生きているもので，ec はこの編集の中だけで使う．
     // VARIANT は型(vt)を確かめてから読み，読んだあと VariantClear で放す
     unsafe {
@@ -27,7 +38,7 @@ pub fn is_secure(ec: u32, context: &ITfContext, range: &ITfRange) -> bool {
             .GetAppProperty(&GUID_PROP_INPUTSCOPE)
             .and_then(|property| property.GetValue(ec, range))
         else {
-            return false;
+            return Privacy::Normal;
         };
         let inner = &value.Anonymous.Anonymous;
         let scope = if inner.vt == VT_UNKNOWN {
@@ -37,25 +48,30 @@ pub fn is_secure(ec: u32, context: &ITfContext, range: &ITfRange) -> bool {
         } else {
             None
         };
-        let secure = scope.is_some_and(|scope| has_secure_scope(&scope));
+        let privacy = scope.map(|scope| privacy_of(&scope)).unwrap_or_default();
         let _ = VariantClear(&mut value);
-        secure
+        privacy
     }
 }
 
-fn has_secure_scope(scope: &ITfInputScope) -> bool {
+fn privacy_of(scope: &ITfInputScope) -> Privacy {
     let mut scopes = std::ptr::null_mut();
     let mut count = 0u32;
     // SAFETY: GetInputScopes は count 個の並びを返し，受け取った側が CoTaskMemFree で放す
     unsafe {
         if scope.GetInputScopes(&mut scopes, &mut count).is_err() || scopes.is_null() {
-            return false;
+            return Privacy::Normal;
         }
-        let found = std::slice::from_raw_parts(scopes, count as usize)
-            .iter()
-            .any(|scope| SECURE_SCOPES.contains(scope));
+        let kinds = std::slice::from_raw_parts(scopes, count as usize);
+        let privacy = if kinds.iter().any(|kind| SECURE_SCOPES.contains(kind)) {
+            Privacy::Secure
+        } else if kinds.contains(&IS_PRIVATE) {
+            Privacy::Private
+        } else {
+            Privacy::Normal
+        };
         CoTaskMemFree(Some(scopes as *const _));
-        found
+        privacy
     }
 }
 
@@ -74,7 +90,7 @@ mod tests {
     use windows::Win32::System::Variant::VARIANT;
     use windows::Win32::UI::TextServices::{
         CLSID_TF_ThreadMgr, ITfContextOwner, ITfContextOwner_Impl, ITfInputScope_Impl, ITfSource,
-        ITfThreadMgr, IS_DEFAULT, IS_PRIVATE, IS_URL, TF_ES_READ, TF_ES_SYNC, TS_STATUS,
+        ITfThreadMgr, IS_DEFAULT, IS_URL, TF_ES_READ, TF_ES_SYNC, TS_STATUS,
     };
     use windows_core::{implement, IUnknown, Result, BOOL, BSTR, GUID};
 
@@ -141,8 +157,8 @@ mod tests {
         }
     }
 
-    /// 欄の種類を知らせる(None なら知らせない)入力先の文脈を実際の TSF に作り，秘密の欄と見分けるかを返す
-    fn reads_as_secure(scope: Option<InputScope>) -> Result<bool> {
+    /// 欄の種類を知らせる(None なら知らせない)入力先の文脈を実際の TSF に作り，読み取った扱いを返す
+    fn read(scope: Option<InputScope>) -> Result<Privacy> {
         // SAFETY: 引数はどれもこの関数の中で作った生きているもの．COM はこのテストのスレッドで初期化する
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -164,7 +180,7 @@ mod tests {
             let target = context.clone();
             edit_session::request(&context, client_id, TF_ES_SYNC | TF_ES_READ, move |ec| {
                 let start = target.GetStart(ec)?;
-                output.set(Some(is_secure(ec, &target, &start)));
+                output.set(Some(privacy(ec, &target, &start)));
                 Ok(())
             })?;
 
@@ -176,14 +192,14 @@ mod tests {
     }
 
     #[test]
-    fn アプリが知らせた欄の種類から秘密の欄を見分ける() {
+    fn アプリが知らせた欄の種類から秘密の欄と覚えない欄を見分ける() {
         for scope in SECURE_SCOPES {
-            assert_eq!(reads_as_secure(Some(scope)), Ok(true), "{scope:?}");
+            assert_eq!(read(Some(scope)), Ok(Privacy::Secure), "{scope:?}");
         }
-        // IS_PRIVATE は覚えてほしくない欄(ブラウザーのシークレットウィンドウなど)で，日本語は打てるようにする
-        for scope in [IS_DEFAULT, IS_URL, IS_PRIVATE] {
-            assert_eq!(reads_as_secure(Some(scope)), Ok(false), "{scope:?}");
+        assert_eq!(read(Some(IS_PRIVATE)), Ok(Privacy::Private));
+        for scope in [IS_DEFAULT, IS_URL] {
+            assert_eq!(read(Some(scope)), Ok(Privacy::Normal), "{scope:?}");
         }
-        assert_eq!(reads_as_secure(None), Ok(false));
+        assert_eq!(read(None), Ok(Privacy::Normal));
     }
 }

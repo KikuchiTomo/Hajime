@@ -47,6 +47,8 @@ final class PaletteSession {
     private(set) var kind: PaletteItem.Kind
     /// 探す欄の表示を，日本語入力(かな)と英数入力(打ったまま)のどちらで出すか
     var inputMode: InputMode
+    /// 入力先が，打った内容を覚えてほしくない欄か(InputContext.isPrivate)．入れた文字と選んだ肌の色を記録しない
+    var isPrivate = false
     private var keys: [TypedKey] = []
     private var query = PaletteSearch.Query(typed: "")
     private var display = ""
@@ -126,20 +128,21 @@ final class PaletteSession {
         guard !event.modifiers.contains(.control), !event.modifiers.contains(.option) else { return .none }
         switch event.key {
         case .character(let character):
-            return type(character, keyLabel: event.keyLabel, shift: event.modifiers.contains(.shift))
+            let typesKana = inputMode == .japanese && settings.current.inputStyle == .kana
+            return type(character, kana: typesKana ? KanaLayout.text(for: event, settings: settings.current) : nil)
         case .space:
             // 英語の名前は語を空白で区切るので，打ち始めたあとの空白は探す語に入れる
             guard !keys.isEmpty else { return .none }
-            return type(" ", keyLabel: nil, shift: false)
+            return type(" ", kana: nil)
         default:
             return .none
         }
     }
 
-    private func type(_ character: Character, keyLabel: String?, shift: Bool) -> Outcome {
+    /// 探す語に 1 文字足す．kana は，かな入力で打ったキーのかな
+    private func type(_ character: Character, kana: String?) -> Outcome {
         guard keys.count < DefaultSettings.maximumPaletteQueryLength else { return .none }
-        let style = settings.current.inputStyle
-        if inputMode == .japanese, style == .kana, let keyLabel, let kana = KanaLayout.text(forKey: keyLabel, shift: shift, settings: settings.current) {
+        if let kana {
             keys.append(.kana(kana))
         } else if character.isASCII, character.isLetter || character == "-" {
             keys.append(.romaji(Character(character.lowercased())))
@@ -295,7 +298,7 @@ final class PaletteSession {
         let tone = tone ?? services.usage.usage.effectiveSkinTone(for: item.text)
         let text = item.text(skinTone: tone)
         let searched = query.isEmpty ? nil : query
-        let records = settings.current.paletteRecordsHistory
+        let records = settings.current.paletteRecordsHistory && !isPrivate
         let now = services.now()
         let kind = self.kind
         services.usage.update { usage in
@@ -323,7 +326,7 @@ final class PaletteSession {
         }
         guard let item = selectedItem else { return .render }
         let text = item.text
-        services.usage.update { $0.setSkinTone(tone, for: text) }
+        if !isPrivate { services.usage.update { $0.setSkinTone(tone, for: text) } }
         return insert(item, keepsOpen: keepsOpen, tone: tone)
     }
 

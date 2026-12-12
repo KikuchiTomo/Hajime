@@ -32,6 +32,9 @@ struct WireTranslationTests {
         #expect(secure.profile == .standard)
         #expect(secure.isSecure)
         #expect(secure.precedingText == nil)
+        // 打った内容を覚えない欄かは，知らせない前の版の DLL では false
+        #expect(!terminal.isPrivate)
+        #expect(InputContext(WireFieldContext(isSecure: false, isPrivate: true), settings: settings).isPrivate)
     }
 
     @Test("ClientAction を DLL・候補ウィンドウ・エンジンの受け持ちに分ける")
