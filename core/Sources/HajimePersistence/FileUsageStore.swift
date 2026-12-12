@@ -10,15 +10,26 @@ public final class FileUsageStore: UsageRecording, UsageReading {
     private let settings: any SettingsReading
     public private(set) var counts: UsageCounts
     private var unsavedEvents = 0
+    private let reader: StoredFile.Reader
+    /// 起動したときに開けず，まだ読めていないファイルがあるか．読めるまでは数えず，上書きしない
+    private var awaitsFile = false
 
-    public init(fileURL: URL, settings: any SettingsReading) {
+    public convenience init(fileURL: URL, settings: any SettingsReading) {
+        self.init(fileURL: fileURL, settings: settings, reader: { try ProtectedFile.read(from: $0, maximumBytes: $1) })
+    }
+
+    init(fileURL: URL, settings: any SettingsReading, reader: @escaping StoredFile.Reader) {
         self.fileURL = fileURL
         self.settings = settings
-        self.counts = (try? Self.load(from: fileURL)) ?? UsageCounts()
+        self.reader = reader
+        self.counts = UsageCounts()
+        load()
     }
 
     public func record(_ event: UsageEvent) {
         guard settings.current.recordsUsage else { return }
+        if awaitsFile { load() }
+        guard !awaitsFile else { return }
         counts.record(event)
         unsavedEvents += 1
         if unsavedEvents >= DefaultSettings.usageSaveInterval { flush() }
@@ -27,21 +38,29 @@ public final class FileUsageStore: UsageRecording, UsageReading {
     /// 数えた回数をファイルに書く．入力欄からフォーカスが外れたときなどに呼ぶ
     public func flush() {
         guard unsavedEvents > 0 else { return }
-        unsavedEvents = 0
-        try? save()
+        // 書けなければ，次に書き出すときにもう一度試す
+        unsavedEvents = (try? save()) == nil ? 1 : 0
     }
 
     public func reset() {
         counts = UsageCounts()
-        unsavedEvents = 0
-        try? save()
+        awaitsFile = false
+        // 書けないと，消したはずの回数が次に起動したときに戻るので，書けるまで試す
+        unsavedEvents = 1
+        flush()
     }
 
     private func save() throws {
         try ProtectedFile.write(JSONEncoder().encode(counts), to: fileURL)
     }
 
-    private static func load(from url: URL) throws -> UsageCounts {
-        try JSONDecoder().decode(UsageCounts.self, from: ProtectedFile.read(from: url, maximumBytes: DefaultSettings.maximumUsageFileBytes))
+    private func load() {
+        let content = StoredFile.read(fileURL, maximumBytes: DefaultSettings.maximumUsageFileBytes, using: reader)
+        if case .unavailable = content {
+            awaitsFile = true
+            return
+        }
+        awaitsFile = false
+        if case .data(let data) = content, let saved = try? JSONDecoder().decode(UsageCounts.self, from: data) { counts = saved }
     }
 }
