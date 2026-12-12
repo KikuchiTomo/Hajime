@@ -2815,17 +2815,31 @@ public final class InputSession {
         // かなで見せている所を含む，見せた文のもとの候補
         if shown.reading == reading, let candidate = shown.candidate { return candidate }
         // 見せた文のあとに打った分がある．見せた所の終わりが語の途中なら(「船えn」の 船．せんえん は 千円 の 1 語)，残すと意味の無い文になるので，
-        // 読み全体を変換した文にする．かなかローマ字が残っていて，変換の途中だと見えている場面だけ
-        guard endsWord(at: shown.convertedCount, in: reading) else { return live }
-        let rest = String(reading.dropFirst(shown.convertedCount))
-        return Candidate(text: shown.converted + (bestWholeCandidate(for: rest)?.text ?? rest), readingCount: reading.count, origin: .combined)
+        // 打ちかけの最後の語だけを変換し直し，その前は見せたまま残す
+        let kept = wordsKept(of: shown, in: reading)
+        guard kept.count > 0 else { return live }
+        let rest = String(reading.dropFirst(kept.count))
+        let tail = live.flatMap { CandidateSpan.text(of: $0, in: kept.count..<reading.count, reading: reading) } ?? bestWholeCandidate(for: rest)?.text ?? rest
+        return Candidate(text: kept.text + tail, readingCount: reading.count, origin: .combined)
     }
 
-    /// 読みの count 文字目のあとに，語の切れ目があるか(Zenzai を使わない変換の語の並びで見る)
-    private func endsWord(at count: Int, in reading: String) -> Bool {
-        var position = 0
-        for word in converter.segmentationWords(for: reading) where position < count { position += word.readingCount }
-        return position == count
+    /// 変換して見せた所のうち，読み全体の語の切れ目で終わる所までの字と，その読みの長さ．語の切れ目は Zenzai を使わない変換で見る
+    private func wordsKept(of shown: ShownSentence, in reading: String) -> (text: String, count: Int) {
+        var ends: [Int] = []
+        for word in converter.segmentationWords(for: reading) { ends.append((ends.last ?? 0) + word.readingCount) }
+        // 語の並びが読みを覆わなければ切れ目が分からないので，見せた所をすべて残す
+        guard ends.last == reading.count else { return (shown.converted, shown.convertedCount) }
+        let characters = Array(reading)
+        for end in ends.reversed() where end <= shown.convertedCount {
+            if end == shown.convertedCount { return (shown.converted, end) }
+            // 見せた字の終わりがかなのままなら，その分だけ落とす
+            let kana = String(characters[end..<shown.convertedCount])
+            if shown.converted.hasSuffix(kana) { return (String(shown.converted.dropLast(kana.count)), end) }
+            if let candidate = shown.candidate, let text = CandidateSpan.text(of: candidate, in: 0..<end, reading: shown.reading), shown.converted.hasPrefix(text) {
+                return (text, end)
+            }
+        }
+        return ("", 0)
     }
 
     /// 読み全体に対応する候補のうち，いちばんよいもの．ライブ変換で見せる文字はすべてここから取る

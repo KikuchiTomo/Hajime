@@ -71,7 +71,26 @@ struct CommitShownScenarioTests {
         #expect(harness.committed == "機会を生かしたいな")
     }
 
-    @Test("見せた所の終わりが語の途中なら，読み全体を変換する(船えn → 千円)")
+    @Test("変換が語の途中まで届いているときは，打ちかけの語だけを変換し直し，その前は見えているまま残す")
+    func keepsBeforeUnfinishedWord() {
+        let reading = "このへんをさんしょうください"
+        let converter = FakeConverter(["このへんをさんしょうくださ": [("この辺を参照くださ", nil)], reading: [("このへんを参照ください", nil)], "ください": [("ください", nil)]])
+        converter.supportsDeferring = true
+        converter.words[reading] = Self.words([("この", 2), ("辺", 2), ("を", 1), ("参照", 5), ("ください", 4)])
+        var settings = DefaultSettings.settings
+        settings.liveConversion = true
+        let harness = Harness(converter: converter, settings: settings)
+        harness.deferConversions()
+        harness.type("konohennwosannshoukudasa")
+        harness.deliverConversions()
+        #expect(harness.marked.text == "この辺を参照くださ")
+        harness.type("i")
+        #expect(harness.marked.text == "この辺を参照ください")
+        harness.press(.enter)
+        #expect(harness.committed == "この辺を参照ください")
+    }
+
+    @Test("見せた所の終わりが語の途中で，残せる語が無ければ，読み全体を変換する(船えn → 千円)")
     func reconvertsUnfinishedWord() {
         let converter = FakeConverter(["せんえ": [("船絵", nil)], "せんえん": [("千円", nil)], "えん": [("塩", nil)]])
         converter.trailingWords["船絵"] = .init(readingCount: 1, textCount: 1)
