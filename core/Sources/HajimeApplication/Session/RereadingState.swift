@@ -1,3 +1,4 @@
+import Foundation
 import HajimeDomain
 
 /// 打鍵が止まったあとの読み直しの状態．変換が分かれた文節(割れ)・注目している割れ・利用者が入れ替えた表記を持つ．
@@ -42,8 +43,35 @@ struct RereadingState: Equatable {
         var reading: String
         var original: String
         var text: String
+        /// 文の中の何個目の original か(0 から)．語の区切りを持たない文では，これで当てる所を決める
+        var occurrence = 0
 
         var range: Range<Int> { start..<(start + reading.count) }
+
+        /// 文に当てた候補．当てられなければ nil
+        func applied(to candidate: Candidate, reading whole: String) -> Candidate? {
+            guard whole.count >= range.upperBound, whole.dropFirst(start).prefix(reading.count) == reading else { return nil }
+            if let replaced = CandidateSpan.replacing(candidate, in: range, with: text, reading: whole) { return replaced }
+            // Zenzai が書き換えた文は語の区切りを持たないことがある．元の表記の位置で当てる
+            guard let found = RereadingState.ranges(of: original, in: candidate.text).dropFirst(occurrence).first else { return nil }
+            var result = candidate
+            result.text = candidate.text.replacingCharacters(in: found, with: text)
+            result.words = []
+            result.trailingWord = nil
+            return result
+        }
+    }
+
+    /// text の中の part の位置(重ならないように前から)
+    static func ranges(of part: String, in text: String) -> [Range<String.Index>] {
+        var result: [Range<String.Index>] = []
+        guard !part.isEmpty else { return result }
+        var start = text.startIndex
+        while let found = text.range(of: part, range: start..<text.endIndex) {
+            result.append(found)
+            start = found.upperBound
+        }
+        return result
     }
 
     /// 読み直しの途中．手順は 1 歩ずつ進める(InputSession.advanceRereading)
@@ -104,25 +132,34 @@ struct RereadingState: Equatable {
         finishedReading = reading
         self.clauses = clauses
         var found = marks.map { Tag(clause: $0.clause, texts: [$0.clause.text] + $0.alternatives.map(\.text)) }
-        for replacement in replacements {
-            if let index = found.firstIndex(where: { $0.clause.start == replacement.start && $0.clause.count == replacement.reading.count }) {
-                if let choice = found[index].texts.firstIndex(of: replacement.text) {
-                    found[index].choice = choice
-                } else {
-                    found[index].texts.append(replacement.text)
-                    found[index].choice = found[index].texts.count - 1
-                }
-            } else if let clause = clauses.first(where: { $0.start == replacement.start && $0.count == replacement.reading.count }), clause.text != replacement.text {
-                found.append(Tag(clause: clause, texts: [clause.text, replacement.text], choice: 1))
-            }
-        }
-        tags = found.sorted { $0.clause.start < $1.clause.start }
+        // 打ち足すと文節の切り方が変わることがあるので，前に入れ替えた所を含む今の文節に移す
         let characters = Array(reading)
+        var moved: [Replacement] = []
+        for replacement in replacements {
+            guard let clause = clauses.first(where: { $0.start <= replacement.start && replacement.range.upperBound <= $0.start + $0.count }) else { continue }
+            let isWhole = clause.start == replacement.start && clause.count == replacement.reading.count
+            let index = found.firstIndex { $0.clause.start == clause.start } ?? found.endIndex
+            if index == found.endIndex { found.append(Tag(clause: clause, texts: [clause.text])) }
+            // 1 つの文節に入れ替えが 2 つ入ったときは，両方を当てた表記にする
+            let text = isWhole ? replacement.text : found[index].text.replacingOccurrences(of: replacement.original, with: replacement.text)
+            guard text != clause.text else {
+                if found[index].texts.count == 1 { found.remove(at: index) }
+                continue
+            }
+            if !found[index].texts.contains(text) { found[index].texts.append(text) }
+            found[index].choice = found[index].texts.firstIndex(of: text) ?? 0
+            moved.removeAll { $0.start == clause.start }
+            moved.append(makeReplacement(clause, characters: characters, text: text))
+        }
+        replacements = moved
+        tags = found.sorted { $0.clause.start < $1.clause.start }
         let keys = tags.map { tag in
             Shown(reading: String(characters[tag.clause.start..<(tag.clause.start + tag.clause.count)]), texts: tag.texts)
         }
-        focus = keys.firstIndex { !shown.contains($0) } ?? 0
-        hidesChip = keys.allSatisfy(shown.contains)
+        // 選び終えた所と，前に見せた所のチップは，自動では出さない
+        let fresh = tags.indices.filter { tags[$0].choice == 0 && !shown.contains(keys[$0]) }
+        focus = fresh.first ?? 0
+        hidesChip = fresh.isEmpty
         isPinned = false
         shown.formUnion(keys)
     }
@@ -141,9 +178,14 @@ struct RereadingState: Equatable {
         tags[focus].choice = index
         replacements.removeAll { $0.range.overlaps(tag.clause.start..<(tag.clause.start + tag.clause.count)) }
         if index != 0 {
-            replacements.append(Replacement(start: tag.clause.start, reading: String(reading.dropFirst(tag.clause.start).prefix(tag.clause.count)),
-                                            original: tag.texts[0], text: tag.texts[index]))
+            replacements.append(makeReplacement(tag.clause, characters: Array(reading), text: tag.texts[index]))
         }
+    }
+
+    private func makeReplacement(_ clause: ClauseDisagreement.Clause, characters: [Character], text: String) -> Replacement {
+        let before = clauses.prefix { $0.start < clause.start }.map(\.text).joined()
+        return Replacement(start: clause.start, reading: String(characters[clause.start..<(clause.start + clause.count)]), original: clause.text, text: text,
+                           occurrence: Self.ranges(of: clause.text, in: before).count)
     }
 
     /// 前後の割れへ移る(端で止まる)．チップを出していなければ(isShowing が false)，文の頭か末尾に近い割れのチップを出す．割れが無ければ false
@@ -180,21 +222,12 @@ struct RereadingState: Equatable {
 
     /// 入れ替えた表記を当てた文．読みや語の区切りが変わって当てられない入れ替えは飛ばす
     func applied(to candidate: Candidate, reading: String) -> Candidate {
-        replacements.reduce(candidate) { current, replacement in
-            guard Self.matches(replacement, reading: reading) else { return current }
-            return CandidateSpan.replacing(current, in: replacement.range, with: replacement.text, reading: reading) ?? current
-        }
+        replacements.reduce(candidate) { current, replacement in replacement.applied(to: current, reading: reading) ?? current }
     }
 
     /// 打鍵が止まったときの文に当てられなくなった入れ替えを捨てる
     mutating func prune(for candidate: Candidate, reading: String) {
-        replacements.removeAll { replacement in
-            !Self.matches(replacement, reading: reading) || CandidateSpan.text(of: candidate, in: replacement.range, reading: reading) == nil
-        }
-    }
-
-    private static func matches(_ replacement: Replacement, reading: String) -> Bool {
-        reading.count >= replacement.range.upperBound && reading.dropFirst(replacement.start).prefix(replacement.reading.count) == replacement.reading
+        replacements.removeAll { $0.applied(to: candidate, reading: reading) == nil }
     }
 
     /// 見えている文(shown)を，そろった所と割れに分けた区間．割れが無いか，割れを求めたときの文と違えば nil．
