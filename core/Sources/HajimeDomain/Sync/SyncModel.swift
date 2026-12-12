@@ -23,7 +23,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
     public var fieldNames: [String] {
         switch self {
         case .input:
-            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "slash", "spaceWidth", "numberWidth",
+            ["inputStyle", "customRomaji", "romajiTable", "romajiTableRows", "liveConversion", "englishInputLiveConversion", "yenKey", "punctuation", "brackets", "autoClosingBrackets", "slash", "spaceWidth", "numberWidth",
              "alphabetWidth", "shiftStartsAlphabet", "numberSeparators", "alphanumericHyphen", "punctuationCommits", "keypadDirect",
              "questionExclamationCommits", "keypadCalculation", "cyclesLetterCase"]
         case .keyboard: ["keyboardLayout"]

@@ -150,6 +150,11 @@ impl Session {
     }
 
     pub fn key(&mut self, input: KeyInput, context: FieldContext) -> Output {
+        // パスワードなどの秘密の欄では，キーをエンジンに送らずアプリに渡す．組み立て中か，前のキーの返事を待っているあいだは送る
+        // (エンジンが秘密の欄と知って組み立てを終え，キーを渡すと答える)
+        if context.is_secure && !self.is_composing && self.late.is_empty() {
+            return Output::default();
+        }
         let timeout = if matches!(input.key, Key::Space | Key::Henkan) {
             CONVERSION_TIMEOUT
         } else {
@@ -541,14 +546,12 @@ mod tests {
             can_show_menu: None,
             can_request_word_registration: None,
             target: None,
+            is_private: None,
         }
     }
 
-    #[test]
-    fn 遅れて届いた返事の確定は_次の_wake_で取りこぼさずに返す() {
-        // キーの返事を待つ時間(50ms)より遅い返事
-        let mut session = Session::new(late_engine(Duration::from_millis(200)), Display::Window);
-        let input = KeyInput {
+    fn enter() -> KeyInput {
+        KeyInput {
             key: Key::Enter,
             modifiers: ipc::Modifiers {
                 shift: false,
@@ -557,8 +560,28 @@ mod tests {
             },
             key_label: None,
             is_keypad: false,
+        }
+    }
+
+    #[test]
+    fn 秘密の欄のキーはエンジンに送らずアプリに渡す() {
+        // どのキーにも「かな」を確定するエンジン
+        let mut session = Session::new(late_engine(Duration::ZERO), Display::Window);
+        let secure = FieldContext {
+            is_secure: true,
+            ..context()
         };
-        let output = session.key(input, context());
+        assert_eq!(session.key(enter(), secure.clone()), Output::default());
+        // 組み立て中なら，組み立てを終えてもらうためにエンジンに送る
+        session.is_composing = true;
+        assert_eq!(session.key(enter(), secure).commit, "かな");
+    }
+
+    #[test]
+    fn 遅れて届いた返事の確定は_次の_wake_で取りこぼさずに返す() {
+        // キーの返事を待つ時間(50ms)より遅い返事
+        let mut session = Session::new(late_engine(Duration::from_millis(200)), Display::Window);
+        let output = session.key(enter(), context());
         // 間に合わなかったキーは受け取ったことにして，あとで見に来てもらう
         assert!(output.handled);
         assert!(output.commit.is_empty());
