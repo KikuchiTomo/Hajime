@@ -17,6 +17,23 @@ struct GameDetectorTests {
         #expect(GameDetector(knownApplications: ["game.exe"]).reason(forApplication: "game.exe.launcher.exe") == nil)
     }
 
+    @Test("実行ファイルの名前だけで決まらないゲームは，ウィンドウのクラス名も同じときだけ見分ける")
+    func knownWindows() throws {
+        let detector = GameDetector()
+        for window in DefaultSettings.knownGameWindows {
+            #expect(detector.reason(forApplication: window.application, windowClass: window.windowClass) == .knownWindow)
+            #expect(detector.reason(forApplication: window.application.uppercased(), windowClass: window.windowClass.lowercased()) == .knownWindow)
+            // クラス名が分からない・違うときは見分けない(Java で作ったふつうのアプリを英数にしない)
+            #expect(detector.reason(forApplication: window.application) == nil)
+            #expect(detector.reason(forApplication: window.application, windowClass: "SunAwtFrame") == nil)
+            // 同じクラス名でも，実行ファイルが違えば見分けない(GLFW で作ったふつうのアプリを英数にしない)
+            #expect(detector.reason(forApplication: "editor.exe", windowClass: window.windowClass) == nil)
+            #expect(detector.reason(forApplication: nil, windowClass: window.windowClass) == nil)
+            #expect(Settings().modeProfile(forApplication: window.application, windowClass: window.windowClass) == .imeOff)
+            #expect(Settings().modeProfile(forApplication: window.application) == .standard)
+        }
+    }
+
     @Test("既知のゲームの一覧は小文字で持ち，除外設定の既定の決まりと重ならない")
     func knownApplicationsAreLowercase() {
         let settings = Settings()

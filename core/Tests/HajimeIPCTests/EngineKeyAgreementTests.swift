@@ -58,13 +58,16 @@ struct EngineKeyAgreementTests {
     private static let plain = WireModifiers(shift: false, control: false, alt: false)
 
     /// アプリに入力先を移し，DLL と同じ手順でキーを順に流す．返すのはキーごとの行き先と，確定した文字列
-    private func play(_ keys: [WireKey], application: String, mode: WireInputMode? = nil) throws -> (destinations: [Destination], committed: String) {
+    private func play(_ keys: [WireKey], application: String, windowClass: String? = nil,
+                      mode: WireInputMode? = nil) throws -> (destinations: [Destination], committed: String) {
         guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else {
             Issue.record("セッションを作れない")
             throw CancellationError()
         }
         let context = WireFieldContext(applicationId: application, isSecure: false)
-        guard case .edit(_, _, var state) = service.handle(WireRequest(id: 3, body: .activate(session: session, context: context)), from: id).body else {
+        var entering = context
+        entering.target = windowClass.map { WireTargetInfo(windowClass: $0, hasContext: true, keyboardDisabled: false, emptyContext: false) }
+        guard case .edit(_, _, var state) = service.handle(WireRequest(id: 3, body: .activate(session: session, context: entering)), from: id).body else {
             Issue.record("activate に答えない")
             throw CancellationError()
         }
@@ -222,6 +225,29 @@ struct EngineKeyAgreementTests {
         let played = try play(keys, application: game)
         #expect(played.destinations == Array(repeating: .application, count: Self.gameKeys.count) + Array(repeating: .engine, count: 7))
         #expect(played.committed == "仮名")
+    }
+
+    @Test("ゲームからほかのアプリに移ると，ゲームに移る前のモードに戻る．ゲームの中でモードを変えても，ほかのアプリには引き継がない",
+          arguments: [WireInputMode.japanese, .direct], [[], [WireKey.hankakuZenkaku]])
+    func leavingGameRestoresMode(before: WireInputMode, inGame: [WireKey]) throws {
+        let game = try #require(DefaultSettings.knownGameApplications.first)
+        _ = try play([], application: "notepad.exe", mode: before)
+        _ = try play(Self.gameKeys + inGame, application: game)
+        let played = try play(Self.characters("kana") + [.space, .enter], application: "browser.exe")
+        #expect(played.committed == (before == .japanese ? "仮名" : ""))
+        #expect(played.destinations == Array(repeating: before == .japanese ? .engine : .application, count: 6))
+    }
+
+    @Test("ウィンドウのクラス名も合う Java のゲームでは英数になり，同じ実行ファイルのほかのウィンドウでは日本語のまま打てる")
+    func javaGame() throws {
+        let game = try #require(DefaultSettings.knownGameWindows.first)
+        _ = try play([], application: "notepad.exe", mode: .japanese)
+        let played = try play(Self.gameKeys, application: game.application, windowClass: game.windowClass)
+        #expect(played.destinations == Array(repeating: .application, count: Self.gameKeys.count))
+        for windowClass in [nil, "SunAwtFrame"] {
+            let tool = try play(Self.characters("kana") + [.space, .enter], application: game.application, windowClass: windowClass)
+            #expect(tool.committed == "仮名")
+        }
     }
 
     @Test("ゲームを自動で英数にする設定をオフにすると，既知のゲームでもモードを変えない")

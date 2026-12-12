@@ -126,6 +126,24 @@ struct CandidateFusionTests {
         session.endComposition()
     }
 
+    @Test("第 1 候補を替えないよう頼まれたら，上回った jinen の候補を 2 番目に置く", .enabled(if: hasModels))
+    func fusionKeepsFirstCandidate() throws {
+        let engine = try makeEngine()
+        let session = engine.makeSession()
+        session.setLeftContext("入学案内に経営者２世の")
+        let reading = "ようせいをうたっていた"
+        let before = try #require(session.candidates(for: reading).first { $0.readingCount == reading.count }).text
+        session.prepareFusion(for: reading, keepingFirst: true)
+        let whole = session.candidates(for: reading).filter { $0.readingCount == reading.count }
+        #expect(whole.prefix(2).map(\.text) == [before, "養成を謳っていた"])
+        guard case .differs(_, _, let adopted, _)? = session.fusionOutcome(for: reading) else {
+            Issue.record("別のモデルの表記が違ったという結果にならなかった")
+            return
+        }
+        #expect(!adopted)
+        session.endComposition()
+    }
+
     @Test("合議の結果は，左の文脈が変わったら捨てる", .enabled(if: hasModels))
     func fusionIsDroppedWhenContextChanges() throws {
         let engine = try makeEngine()

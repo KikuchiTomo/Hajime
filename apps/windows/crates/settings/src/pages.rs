@@ -148,6 +148,7 @@ impl Page {
                 choice::INPUT_STYLE,
                 choice::KEYBOARD_LAYOUT,
                 settings::PUNCTUATION,
+                settings::AUTO_CLOSING_BRACKETS,
                 features::KEYPAD_DIRECT,
                 settings::NUMBER_SEPARATORS,
                 settings::ALPHANUMERIC_HYPHEN,
@@ -1479,6 +1480,7 @@ fn input() -> Vec<Section> {
             vec![
                 Row::choice(settings::PUNCTUATION, "punctuation", options::PUNCTUATION),
                 Row::choice(settings::BRACKETS, "brackets", options::BRACKETS),
+                Row::toggle(settings::AUTO_CLOSING_BRACKETS, "autoClosingBrackets"),
                 Row::choice(settings::SLASH, "slash", options::SLASH),
                 Row::choice(choice::YEN_KEY, "yenKey", options::YEN_KEY),
                 Row::choice(settings::SPACE_WIDTH, "spaceWidth", options::WIDTHS),
@@ -3461,7 +3463,7 @@ mod tests {
         let page = sections(Page::Input).unwrap();
         let titles: Vec<_> = page.iter().map(|section| section.title).collect();
         assert_eq!(titles, vec![Some("入力方式"), Some("文字"), Some("動作")]);
-        assert_eq!(page[1].rows.len(), 12);
+        assert_eq!(page[1].rows.len(), 13);
     }
 
     /// 見本の確認の間隔
