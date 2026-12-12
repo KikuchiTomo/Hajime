@@ -214,7 +214,7 @@ public struct EnglishSpanSearch {
         }
         guard let best else { return isKnown ? Span(keys: target, kind: .word) : nil }
         // 文の中の範囲がいちばんよいときは，選ばずに今のままにする．長い範囲に替えると，後ろの日本語まで英字にしてしまう(「speedrunwomiru」)
-        guard searchesSentences || isApartFromSentence(best.span) else {
+        guard searchesSentences || isApartFromSentence(best.span) && !(best.span.keys == 0..<keys.count && isJoinedByParticles) else {
             if isKnown { return Span(keys: target, kind: .word) }
             return corrected.first { $0.overlaps(target) && $0.lowerBound >= start }.map { Span(keys: $0, kind: .corrected) }
         }
@@ -236,6 +236,32 @@ public struct EnglishSpanSearch {
     private func isApartFromSentence(_ span: Span) -> Bool {
         span.kind == .corrected || span.keys == 0..<keys.count
             || (span.kind == .term && span.keys.lowerBound == 0 && span.keys.count >= DefaultSettings.minimumLeadingTermLength)
+    }
+
+    /// 部分の全体が，英字の語どうしを助詞でつないだ日本語(「jstohtml」→ js と html)として読めるか
+    private var isJoinedByParticles: Bool {
+        // 英字の並びと，そのあいだのかな
+        var letters: [Int] = [], joints: [String] = []
+        var lastIsLetter = false
+        func add(_ character: Character, isLetter: Bool) {
+            if isLetter {
+                if lastIsLetter { letters[letters.count - 1] += 1 } else { letters.append(1) }
+            } else if lastIsLetter || joints.isEmpty {
+                joints.append(String(character))
+            } else {
+                joints[joints.count - 1].append(character)
+            }
+            lastIsLetter = isLetter
+        }
+        var start = 0
+        for word in known + [keys.count..<keys.count] {
+            let gap = Self.read(keys[start..<max(start, word.lowerBound)])
+            for character in gap.kana + gap.pendingKeys { add(character, isLetter: character.isASCII) }
+            for key in keys[word] { add(key, isLetter: true) }
+            start = word.upperBound
+        }
+        // 英字で始まって英字で終わるときだけ，英字の並びはかなより 1 つ多い
+        return !joints.isEmpty && letters.count == joints.count + 1 && letters.allSatisfy { $0 >= 2 } && joints.allSatisfy(TypoCorrectionRule.isWordAfterEnglish)
     }
 
     /// 大文字 1 つのあとが，子音で始まる日本語として読めるか(「Aha」の A + は，「Asan」の A + さん)．

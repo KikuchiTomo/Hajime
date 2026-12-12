@@ -22,7 +22,10 @@ struct EnglishSpanSearchTests {
     @Test("R-02: 既定では日本語の文の中からは選ばず，全体が 1 つの名前のときと先頭の略語だけを選ぶ")
     func apartFromSentence() {
         #expect(!DefaultSettings.searchesEnglishSpansInSentences)
-        #expect(spans("pgmtopgm", inSentences: false) == ["pgmtopgm"])
+        #expect(spans("xsetwacom", inSentences: false) == ["xsetwacom"])
+        // 英字の語どうしを助詞でつないだもの(「pgm と pgm」「js と html」)は，日本語として読めているので変えない
+        #expect(spans("pgmtopgm", inSentences: false).isEmpty)
+        #expect(spans("jstohtml", known: [4..<8], inSentences: false) == ["html"])
         #expect(spans("deepseek", inSentences: false) == ["deepseek"])
         #expect(spans("usbmemoriwosasu", inSentences: false) == ["usb"])
         #expect(spans("pgmtopgmwotukau", inSentences: false).isEmpty)
