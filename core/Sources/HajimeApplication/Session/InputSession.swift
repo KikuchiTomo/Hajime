@@ -143,6 +143,10 @@ public final class InputSession {
     /// 分岐図は出したままにし，文節を移るキー・Space・Enter で打ち直した読みに替えて変換する
     /// direct は，打ち直しているあいだだけの英数入力(入力モードを切り替えるキーで替える．打った字をそのまま入れる)
     private var inlineEdit: (index: Int, typed: Composition, direct: Bool)?
+    /// 今の時刻．候補を並べ替えて出し直してから番号キーを押すまでの時間を測る
+    private let now: () -> ContinuousClock.Instant
+    /// 注目している文節の候補を，出したあとで並べ替える前の並びと，並べ替えた時刻(selectInLattice)
+    private var reordered: (start: Int, length: Int, texts: [String], at: ContinuousClock.Instant)?
     /// 入力中の読みの途中に置いた入力位置(R-38)．末尾で打っているあいだは nil
     private var readingCaret: ReadingCaret?
     /// 英字入力の Tab で日本語にした語の英字．分岐図で Esc を押したら英字に戻す
@@ -269,7 +273,8 @@ public final class InputSession {
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
                 scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
-                exactWords: ExactWordPlacement? = .standard) {
+                exactWords: ExactWordPlacement? = .standard, now: @escaping () -> ContinuousClock.Instant = { .now }) {
+        self.now = now
         self.exactWords = exactWords
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
@@ -765,6 +770,10 @@ public final class InputSession {
                     guard case .lattice(var current) = phase, sameFocus(current), let segment = ranked else { return [] }
                     let final = latticeBuilder.scored(segment, reading: reading, context: LatticeBuilder.context(in: current, at: focusedIndex))
                     guard final != current.focused else { return [] }
+                    let before = current.focused.candidates.map(\.text)
+                    if before != final.candidates.map(\.text) {
+                        reordered = (current.focused.readingStart, current.focused.readingLength, before, now())
+                    }
                     current.segments[focusedIndex] = final
                     phase = .lattice(current)
                     return rerender(context: context)
@@ -2687,6 +2696,7 @@ public final class InputSession {
         forcedBoundaries = []
         splitMode = false
         inlineEdit = nil
+        reordered = nil
         readingCaret = nil
         settledLive = nil
         lastLive = nil
@@ -4710,7 +4720,16 @@ public final class InputSession {
     /// 分岐図の番号キー．番号で選んだら，まだ選んでいない迷う文節へ進む．残っていなければ確定する(1 回の判断で済ませる)．
     /// 番号キーでなければ nil
     private func selectInLattice(_ character: Character, lattice: inout SegmentLattice, context: InputContext) -> KeyResult? {
-        guard let number = numberKey(character), lattice.select(number: number, perPage: latticeNumberPerPage) else { return nil }
+        guard let number = numberKey(character) else { return nil }
+        // 並べ替えて出し直した直後の番号は，出し直す前の並びを見て押したものとみなす(見ていた候補と違う候補を選ばない)
+        let seen = reordered.flatMap { shown -> String? in
+            guard now() - shown.at < .milliseconds(DefaultSettings.numberKeyReactionMilliseconds), shown.start == lattice.focused.readingStart,
+                  shown.length == lattice.focused.readingLength, number <= latticeNumberPerPage, shown.texts.indices.contains(number - 1),
+                  case .candidate(let index) = lattice.focused.choice, index < latticeNumberPerPage else { return nil }
+            return shown.texts[number - 1]
+        }
+        guard seen.map({ lattice.select(text: $0) }) ?? false || lattice.select(number: number, perPage: latticeNumberPerPage) else { return nil }
+        reordered = nil
         branchStation = nil
         trunkLevel = false
         // 表から選んだら表を閉じ，分岐図に戻って次の文節へ進む
