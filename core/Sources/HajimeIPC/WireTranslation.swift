@@ -199,11 +199,13 @@ extension WireSessionState {
     /// そのあとで自分からモードを変える(受け取ると答えると，チャットを送る Enter がゲームに届かない)
     /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
     /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか．
-    /// candidates は，候補を自分で描くアプリに渡す候補の文字
+    /// candidates は，候補を自分で描くアプリに渡す候補の文字．
+    /// offers は，今の設定で使えるコマンドか．使えないコマンドのキー(パレットをオフにしているときの Ctrl+Alt+E など)は表に入れない
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
                 spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
-                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false, candidates: WireAppCandidates? = nil) {
+                thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false, candidates: WireAppCandidates? = nil,
+                offers: (KeymapCommand) -> Bool = { _ in true }) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
         var chords: [WireKeyChord] = []
@@ -212,7 +214,7 @@ extension WireSessionState {
                 && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit)
                 && (!passesKeysThrough || entry.command.isTool)
                 && (profile == .terminal || !entry.command.passesSpaceKey(entry.stroke, spaceWidth: spaceWidth, profile: profile))
-                && (!typesLetters || entry.command.changesMode || entry.command.isTool) {
+                && (!typesLetters || entry.command.changesMode || entry.command.isTool) && offers(entry.command) {
                 guard let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }
                 chords.append(chord)
             }
@@ -226,6 +228,9 @@ extension WireSessionState {
                 chords.append(WireKeyChord(key: .yen, modifiers: WireModifiers(shift: false, control: false, alt: false)))
             }
         }
+        // 英字のまま打つ入力方式では，打ち始めの数字と記号はそのままアプリに渡すので，受け取らないでもらう．
+        // ターミナルでは，行の中身を数えるのに送ってもらう
+        let consumesOnlyLetters = typesLetters && mode == .japanese && !passesKeysThrough && !isComposing && profile != .terminal
         // 打ち始めのときだけ，入力位置の前の文字列を頼む(macOS と同じ．毎キー読まないため)．組み立て中は頼まない
         let precedingTextLength = isComposing ? nil : UInt32(DefaultSettings.maximumLeftContextLength)
         // 英数のモードでは，表に無いキーはどれもアプリに渡すので，送らなくてよい(ゲームの操作のキーを待たせない)．
@@ -237,7 +242,8 @@ extension WireSessionState {
                   directAfterKeys: returnsToDirect && mode == .japanese && !isComposing ? Self.directAfterKeys.filter { !chords.contains($0) } : nil,
                   wantsKeyReleases: wantsKeyReleases ? true : nil,
                   candidates: candidates,
-                  passesUnlistedKeys: passesUnlisted ? true : nil)
+                  passesUnlistedKeys: passesUnlisted ? true : nil,
+                  consumesOnlyLetters: consumesOnlyLetters ? true : nil)
     }
 
     private static let directAfterKeys = [WireKey.enter, .escape].map { WireKeyChord(key: $0, modifiers: WireModifiers(shift: false, control: false, alt: false)) }

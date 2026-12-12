@@ -182,4 +182,20 @@ struct ClauseDisagreementTests {
         #expect(!"\(mark.alternatives[0])".contains("異動"))
         #expect(!String(reflecting: ClauseDisagreement.Vote(reader: .classic, words: words([("伊東", 3)]))).contains("伊東"))
     }
+
+    @Test("2 つの変換器がそろって，見えているかなを漢字にした所だけを，かなと漢字の違いとして入れる", arguments: [
+        ("なんの", "何の", "何の", true), ("なんの", "何の", "なんの", false), ("子どもが", "子供が", "子供が", true),
+        ("者を", "ものを", "ものを", false), ("りんごを", "リンゴを", "リンゴを", false),
+    ])
+    func notationNeedsTwoReaders(shown: String, classic: String, other: String, expected: Bool) {
+        let reading = "あいうえおか"
+        let votes = [ClauseDisagreement.Vote(reader: .otherModel, words: [.init(text: other, readingCount: 3), .init(text: "見る", readingCount: 3)], fusionMargin: -9),
+                     ClauseDisagreement.Vote(reader: .classic, words: [.init(text: classic, readingCount: 3), .init(text: "見る", readingCount: 3)])]
+        let clauses = [ClauseDisagreement.Clause(start: 0, count: 3, text: shown), .init(start: 3, count: 3, text: "見る")]
+        let marks = ClauseDisagreement.marks(clauses: clauses, votes: votes, reading: reading).marks
+        #expect(marks.flatMap(\.alternatives).map(\.text) == (expected ? [classic] : []))
+        // 点数の条件に掛からずに見せる
+        let shownMarks = ClauseDisagreement.gated(marks, clauseCount: clauses.count, thresholds: .standard)
+        #expect(shownMarks.map(\.clauseIndex) == (expected ? [0] : []))
+    }
 }
