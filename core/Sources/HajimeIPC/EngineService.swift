@@ -1199,7 +1199,7 @@ public final class EngineService {
                          typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
                          thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [],
                          wantsKeyReleases: input.wantsKeyReleases,
-                         candidates: candidates)
+                         candidates: candidates, offers: input.offers)
     }
 
     private func perform(_ action: HostAction) {

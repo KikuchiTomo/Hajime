@@ -535,6 +535,7 @@ mod tests {
                 wants_key_releases: None,
                 candidates: None,
                 passes_unlisted_keys: None,
+                consumes_only_letters: None,
             };
             while let Ok(request) = read_message::<_, Request>(&mut server) {
                 let body = match request.body {
@@ -643,6 +644,7 @@ mod tests {
             wants_key_releases: None,
             candidates: None,
             passes_unlisted_keys: Some(true),
+            consumes_only_letters: None,
         };
         session.passing = passing(&state);
         assert_eq!(session.key(enter(), context()), Output::default());
