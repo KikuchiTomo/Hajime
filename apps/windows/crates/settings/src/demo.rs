@@ -1179,7 +1179,7 @@ mod tests {
     }
 
     #[test]
-    fn 候補の出し方ごとに違う窓を出す() {
+    fn 候補の出し方ごとに違うウィンドウを出す() {
         let mut choices = choices();
         let mut shown = Vec::new();
         for value in ["automatic", "segmentList", "list"] {

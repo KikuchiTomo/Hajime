@@ -148,6 +148,9 @@ public protocol CandidateFusing: AnyObject {
     func hasFusion(for reading: String) -> Bool
     /// prepareFusion か advanceFusion で求めた結果の種類．求め終えていなければ nil．推論はしない
     func fusionOutcome(for reading: String) -> FusionOutcome?
+    /// 求めた結果が，文全体の候補をいくつかまとめて並べたものであるときの，その並び(candidates(for:) の先頭にこの順で入っている)．
+    /// 一覧に出すとき，この候補はこの順のまま動かさない．求め終えていないか，並べていなければ空．推論はしない
+    func fusionRanking(for reading: String) -> [Candidate]
     /// 別のモデルの推論が遅い環境か．遅ければ，打鍵の合間に前もって求めた結果だけを使い，Space では待たない
     var prefersPrecomputedFusion: Bool { get }
 }
@@ -157,6 +160,20 @@ extension CandidateFusing {
     public func prepareFusion(for reading: String) {
         prepareFusion(for: reading, keepingFirst: false)
     }
+
+    public func fusionRanking(for reading: String) -> [Candidate] { [] }
+}
+
+/// 文の一覧と読みと左の文脈を渡すと，言語モデルの対数確率が返る口．合議で候補を選ぶ処理(CombinedSelectionJob)は，モデルをこの口だけで使う．
+/// モデルの種類や数，呼び方(変換器を通すか，推論のライブラリを直接呼ぶか)を，選ぶ処理に手を入れずに替えられるようにするため
+@MainActor
+public protocol SentenceScoring: AnyObject {
+    /// 候補をまとめて 1 回の推論で採点できるか．できないモデルには，呼ぶ側が 1 つずつ渡す(打鍵の合間に進める 1 歩を短くするため)
+    var scoresTogether: Bool { get }
+
+    /// 表記ごとの log P(表記, 出力の終わり | 読み, 左の文脈)．前の表記ほど優先して採点する．
+    /// 採点できなかった表記(上限に入らなかった，モデルを使えないなど)は nil
+    func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]
 }
 
 /// エンジンに渡す，取り込んだ辞書の語．costOffset は語の点数に足す値(優先度)

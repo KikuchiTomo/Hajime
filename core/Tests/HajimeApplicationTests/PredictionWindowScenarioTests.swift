@@ -700,14 +700,14 @@ struct SuggestionWindowClosingScenarioTests {
 
     /// 入力を終える操作．どれも候補のウィンドウと予測のウィンドウを消す
     enum Ending: String, CaseIterable, Sendable {
-        case 入力先を離れる, OSのメニューで英数にする, 手書きの窓で選んだ文字を入れる, Enter, Esc, 英数キー, アプリのショートカット
+        case 入力先を離れる, OSのメニューで英数にする, 手書きのウィンドウで選んだ文字を入れる, Enter, Esc, 英数キー, アプリのショートカット
 
         @MainActor
         func end(_ harness: Harness) -> [ClientAction] {
             switch self {
             case .入力先を離れる: harness.session.deactivate()
             case .OSのメニューで英数にする: harness.session.setMode(.direct)
-            case .手書きの窓で選んだ文字を入れる: harness.session.insert("字")
+            case .手書きのウィンドウで選んだ文字を入れる: harness.session.insert("字")
             case .Enter: harness.session.handle(KeyEvent(.enter), context: harness.context).actions
             case .Esc: harness.session.handle(KeyEvent(.escape), context: harness.context).actions
             case .英数キー: harness.session.handle(KeyEvent(.eisu), context: harness.context).actions
