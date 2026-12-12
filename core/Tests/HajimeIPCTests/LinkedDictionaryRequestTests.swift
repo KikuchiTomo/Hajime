@@ -147,7 +147,7 @@ struct LinkedDictionaryRequestTests {
             return
         }
         let running = Task { await first() }
-        while await !files.isHolding(path) { await Task.yield() }
+        await files.waitUntilHolding(path)
         #expect(await answer(.reloadLinkedDictionaries) == .fileFailed(reason: .busy))
         #expect(await list(.readLinkedDictionaries) == [])
         await files.release(path)

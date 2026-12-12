@@ -566,6 +566,8 @@ public actor FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
     private var stampCounts: [String: Int] = [:]
     private var held: Set<String> = []
     private var gates: [String: [CheckedContinuation<Void, Never>]] = [:]
+    /// hold したパスの確認が始まるのを待っているもの
+    private var holdWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
 
     public init() {}
 
@@ -601,9 +603,10 @@ public actor FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
         for gate in gates.removeValue(forKey: path) ?? [] { gate.resume() }
     }
 
-    /// hold したパスの確認が始まり，返らずに止まっているか
-    public func isHolding(_ path: String) -> Bool {
-        gates[path]?.isEmpty == false
+    /// hold したパスの確認が始まり，返らずに止まるまで待つ．始まったかを繰り返し聞くと，スレッドの少ない機械でほかの仕事を遅らせる
+    public func waitUntilHolding(_ path: String) async {
+        guard gates[path]?.isEmpty != false else { return }
+        await withCheckedContinuation { holdWaiters[path, default: []].append($0) }
     }
 
     /// このパスの確認を始めた回数
@@ -614,7 +617,10 @@ public actor FakeLinkedDictionaryFiles: LinkedDictionaryFileReading {
     public func stamp(ofPath path: String) async -> LinkedDictionaryFileStamp? {
         stampCounts[path, default: 0] += 1
         if held.contains(path) {
-            await withCheckedContinuation { gates[path, default: []].append($0) }
+            await withCheckedContinuation {
+                gates[path, default: []].append($0)
+                for waiter in holdWaiters.removeValue(forKey: path) ?? [] { waiter.resume() }
+            }
         }
         return files[path]?.stamp
     }
