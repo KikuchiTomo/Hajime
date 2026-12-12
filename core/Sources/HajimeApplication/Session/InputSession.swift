@@ -173,6 +173,9 @@ public final class InputSession {
     /// 開き括弧を打ったときに置いた，まだ確定していない閉じ括弧(R-28)．内側の括弧のものが先頭．
     /// 読みには入れず，組み立て中の文字の入力位置の右に見せ，確定するときに後ろへ付ける
     private var pendingClosers = ""
+    /// 入力位置の前にある文字列の終わり(打ち始めに受け取ったものに，そのあと確定した文字を足したもの)．
+    /// 確定する文字とのあいだに空白を入れるか(AlphanumericSpacing)を決めるのに使う
+    private var textBeforeCommit = ""
     /// 確定しても閉じ括弧を置いたままにするか(確定してから打ち続けるとき・句読点までの確定・予測の確定)
     private var keepsClosers = false
 
@@ -376,6 +379,7 @@ public final class InputSession {
         }
         showsCorrectionNote = false
         profile = context.profile
+        if !isComposing { textBeforeCommit = context.precedingText ?? "" }
         latticeUntouched = false
         // 変換したあとに次のキーが来たら，あとから届く訂正では変換を直さない(選んだ候補などを変えない)
         lateCorrection = nil
@@ -396,6 +400,9 @@ public final class InputSession {
         typedBeforeEnglishWord = nil
         // 入力文字なしで出した案内(学習の取り消し)は，次のキーで消す
         if hidesNote { result.actions.insert(.hideCandidates, at: 0) }
+        // 空白を足す所(spaced)を通らずに確定した文字も，次に確定する文字の前にあるものとして覚える
+        let lastCommitted = result.actions.compactMap { if case .commit(let text) = $0 { text } else { nil } }.last
+        if let lastCommitted, !textBeforeCommit.hasSuffix(lastCommitted) { didInsert(lastCommitted) }
         // ターミナルの行には，どの経路で確定した文字もアプリに渡ったキーも，ここで 1 か所で数える
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
         result.actions = withReading { result.actions }
@@ -1702,8 +1709,12 @@ public final class InputSession {
         } else {
             let text = SymbolTable.text(for: character, profile: context.profile, settings: settings.current)
             if !hasComposition && text == String(character) {
-                // 半角のままの記号は，組み立てを始めずにアプリへ渡す(プログラミング中に Enter を要求しない)
-                return KeyResult(handled: false, actions: actions)
+                // 半角のままの記号は，組み立てを始めない(プログラミング中に Enter を要求しない)．利用者が半角にした記号のキーは
+                // ここで入れ，ほかはアプリに渡す(Windows では，受け取ると答えた文字のキーをあとから渡すと，届かないアプリがある)
+                guard SymbolTable.isHalfwidthByRule(character, profile: context.profile, settings: settings.current) else {
+                    return KeyResult(handled: false, actions: actions)
+                }
+                return KeyResult(handled: true, actions: actions + [.commit(text)])
             }
             if character == "_" || (character == "." && context.profile.prefersHalfwidthSymbols) {
                 // 「user_name」「a.b」の識別子は直さない(R-06)
@@ -2105,7 +2116,9 @@ public final class InputSession {
         // その場で打ち直していれば，打ち直した読みに替えて変換してから確定する
         if inlineEdit != nil, !finishInlineEdit() { return reset() }
         // EN 入力の英字と読みが両方あれば(入力方式を途中で変えたとき)，打った順に英字から確定する
-        let styleActions = composingStyles.flatMap { $0.commit() }
+        let styleActions = composingStyles.flatMap { $0.commit() }.map { action -> ClientAction in
+            if case .commit(let text) = action { .commit(spaced([.init(text)])) } else { action }
+        }
         guard !composition.isEmpty else { return styleActions + commitLoneClosers() }
         return styleActions + commitComposition()
     }
@@ -2170,7 +2183,7 @@ public final class InputSession {
             // 選び直した文節は，確定したときに第 1 候補でないもので数える(触って元に戻したものは数えない)
             let changed = lattice.segments.filter { $0.choice != .candidate(0) }.count
             usage?.record(.committed(changedSegments: changed, viaConversion: true))
-            return [.commit(lattice.text)] + reset()
+            return [.commit(spaced(lattice.segments.flatMap { Self.pieces(of: $0.selected) }))] + reset()
         }
         if case .selecting(let selection) = phase {
             if case .candidate(let index) = selection.focus, selection.candidates.indices.contains(index),
@@ -2190,13 +2203,13 @@ public final class InputSession {
                 converter.didCommit(candidate)
                 learned = true
             }
-            actions.append(.commit(candidate.text))
+            actions.append(.commit(spaced(Self.pieces(of: candidate))))
             if candidate.readingCount >= composition.conversionReading.count {
                 break
             }
             guard candidate.readingCount > 0 else {
                 // 読みを減らさない候補では先へ進めない．残りの読みはそのまま確定して終える
-                actions.append(.commit(composition.displayReading))
+                actions.append(.commit(spaced([.init(composition.displayReading)])))
                 break
             }
             // 読みの先頭だけの候補を確定したときは，残りを続けて確定する
@@ -2205,6 +2218,32 @@ public final class InputSession {
             corrector.reset()
         }
         return actions + reset()
+    }
+
+    /// 確定する文字に，設定に従って日本語と英数字のあいだの空白を入れる．ターミナルでは入れない(コマンドの引数が分かれないように)．
+    /// 打っているあいだと候補には見せず，確定するときだけ入れる(消す・変換し直す操作で，打っていない空白が残らないように)
+    private func spaced(_ pieces: [AlphanumericSpacing.Piece]) -> String {
+        let spacing = profile == .terminal ? .off : settings.current.alphanumericSpacing
+        let text = spacing.spacing(pieces, after: textBeforeCommit)
+        didInsert(text)
+        return text
+    }
+
+    /// 文字を確定した．次に確定する文字の前にあるものとして覚える
+    private func didInsert(_ text: String) {
+        textBeforeCommit = String((textBeforeCommit + text).suffix(DefaultSettings.maximumLeftContextLength))
+    }
+
+    /// 空白を入れてよい区切り．エンジンが語の並びを教えた候補は語ごとに分け，登録した語や字種の変換は 1 つの語とする
+    private static func pieces(of candidate: Candidate) -> [AlphanumericSpacing.Piece] {
+        if !candidate.words.isEmpty, candidate.words.map(\.text).joined() == candidate.text {
+            return candidate.words.map { .init($0.text, isWord: true) }
+        }
+        let isWord = switch candidate.origin {
+        case .userDictionary, .association, .symbol, .emoji, .variant, .asTyped, .command: true
+        case .engine, .correction, .romajiReading, .sentencePart, .combined: false
+        }
+        return [.init(candidate.text, isWord: isWord)]
     }
 
     /// コマンドの候補を選んで確定した(R-22)．文字は入れず，読みを消してコマンドを動かす．
@@ -2888,7 +2927,9 @@ public final class InputSession {
     /// 置いてある閉じ括弧を，組み立て中の文字の入力位置の右に足して見せる．入力位置は閉じ括弧の前に置く
     private func showingClosers(_ actions: [ClientAction]) -> [ClientAction] {
         guard !pendingClosers.isEmpty else { return actions }
-        return actions.map { action in
+        // 確定で終わるときは，組み立て中の文字が入力先から消えるので，閉じ括弧だけを見せ直す(半角の記号をそのまま確定したときなど)
+        let endsWithCommit = if case .commit = actions.last { true } else { false }
+        return (endsWithCommit ? actions + [.setMarkedText(.empty)] : actions).map { action in
             guard case .setMarkedText(let marked) = action else { return action }
             return .setMarkedText(MarkedText(marked.segments + [.init(pendingClosers, style: .reading)], caret: marked.caret ?? marked.text.count))
         }
@@ -3202,6 +3243,7 @@ public final class InputSession {
     }
 
     private func setLeftContext(_ text: String?) {
+        if let text { textBeforeCommit = text }
         compositionLeftContext = text
         converter.setLeftContext(text)
     }
@@ -4147,7 +4189,7 @@ public final class InputSession {
         // 再変換の一部を確定したので，Esc で元の文字に戻すと確定した部分と重なる．元の文字には戻さない
         reconverting = nil
         phase = .lattice(lattice)
-        return KeyResult(handled: true, actions: [.commit(first.selected.text)] + render(context: context))
+        return KeyResult(handled: true, actions: [.commit(spaced(Self.pieces(of: first.selected)))] + render(context: context))
     }
 
     /// 文節を数字で区切っているときのキー．数字で区切り，Esc でやめる．ほかのキーは区切るのをやめてからふつうに処理する(nil)

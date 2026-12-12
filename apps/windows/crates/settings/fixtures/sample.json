@@ -2,6 +2,7 @@
   "defaults": {
     "alphabetWidth": "halfwidth",
     "alphanumericHyphen": true,
+    "alphanumericSpacing": "off",
     "alwaysShowsBranchHints": false,
     "association": true,
     "associationDictionaries": [
@@ -960,6 +961,50 @@
       }
     ],
     "symbols": {
+      "key": [
+        [
+          "!",
+          "！",
+          true,
+          "standard"
+        ],
+        [
+          "?",
+          "？",
+          true,
+          "standard"
+        ],
+        [
+          "(",
+          "（",
+          true,
+          "standard"
+        ],
+        [
+          ")",
+          "）",
+          true,
+          "standard"
+        ],
+        [
+          "*",
+          "＊",
+          false,
+          "changed"
+        ],
+        [
+          "#",
+          "＃",
+          false,
+          "changed"
+        ],
+        [
+          "~",
+          "～",
+          true,
+          "changed"
+        ]
+      ],
       "sequence": [
         [
           "->",

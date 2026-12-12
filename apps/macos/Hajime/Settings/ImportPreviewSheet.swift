@@ -89,7 +89,7 @@ struct ImportPreviewSheet: View {
         }
     }
 
-    /// 列の幅．品詞は決まった幅，ほかは中身の長さで配る(空いている列は見出しの幅まで縮めて，長い列に回す)
+    /// 列の幅．品詞は決まった幅，ほかは中身の長さに応じて割り当てる(空いている列は見出しの幅まで縮めて，長い列に回す)
     private var columnWidths: [CGFloat] {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         let measure = { (text: String) in Double((text as NSString).size(withAttributes: [.font: font]).width.rounded(.up)) }
