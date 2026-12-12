@@ -1618,6 +1618,7 @@ public final class InputSession {
                 composition.replaceLastCharacter(with: separator)
             }
             composition.insertLiteral(text, rawKey: character)
+            corrector.joinSlashes(in: &composition)
         } else if let separator = SymbolTable.numberSeparator(for: character, after: previous, settings: settings.current) {
             // 数字のあとの「.」「,」は小数点と桁区切り(「3.14」「1,000」．設定)．句読点ではないので，句読点で確定しない
             corrector.commitAsTyped(into: &composition)
@@ -1838,7 +1839,9 @@ public final class InputSession {
         // 英語にも日本語にも読める語(「make」)は，前が英語のときや利用者が決めた語なら英語にする
         let context = WordLanguageContext.of(precedingText: compositionLeftContext)
         var restored = false
-        let frozen = corrector.freezeWords(in: &composition, leftContext: context, tentatively: tentatively, restored: &restored)
+        var frozen = corrector.freezeWords(in: &composition, leftContext: context, tentatively: tentatively, restored: &restored)
+        if corrector.joinFileNames(in: &composition) { frozen = .wordInReading }
+        corrector.joinSlashes(in: &composition, isFinal: !tentatively)
         if frozen != nil {
             didFreezeEnglishWord()
         } else if restored {

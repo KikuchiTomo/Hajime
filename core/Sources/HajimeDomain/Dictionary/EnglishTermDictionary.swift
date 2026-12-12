@@ -69,13 +69,15 @@ public struct EnglishTermDictionary: Sendable, Equatable {
 
     /// 文字列の中の小文字の英字の並び(前後が英数字でないもの)のうち，辞書の語になるものを語の書き方にした文字列．
     /// 書き方を変えるところが無ければ nil．英単語として確定させた英字(「githubを使う」)を「GitHubを使う」にする．
-    /// 大文字小文字を変えるだけなので，文字数は変わらない
+    /// 大文字小文字を変えるだけなので，文字数は変わらない．ファイル名などの一部(「settei.json」の json，「docker-compose」の docker)は，
+    /// 打ったとおりに意味があるので変えない
     public func applyingTerms(to text: String) -> String? {
         var result = ""
         var run = ""
         var changed = false
-        func flush() {
-            if !run.isEmpty, run.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }), let term = byKeys[run]?.first, term != run {
+        func flush(next: Character?) {
+            let isPart = result.last.map(Self.joinsName) ?? false || next.map(Self.joinsName) ?? false
+            if !run.isEmpty, !isPart, run.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }), let term = byKeys[run]?.first, term != run {
                 result += term
                 changed = true
             } else {
@@ -87,13 +89,16 @@ public struct EnglishTermDictionary: Sendable, Equatable {
             if character.isASCII, character.isLetter || character.isNumber {
                 run.append(character)
             } else {
-                flush()
+                flush(next: character)
                 result.append(character)
             }
         }
-        flush()
+        flush(next: nil)
         return changed ? result : nil
     }
+
+    /// 英字の名前の中で語をつなぐ記号か
+    private static func joinsName(_ character: Character) -> Bool { ".-_@".contains(character) }
 
     private static func isLetter(_ scalar: Unicode.Scalar) -> Bool {
         ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar)

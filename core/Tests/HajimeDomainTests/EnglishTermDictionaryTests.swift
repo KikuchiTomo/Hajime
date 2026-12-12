@@ -37,6 +37,9 @@ struct EnglishTermDictionaryTests {
         // 英字や数字が続く並び(識別子)は語の一部なので変えない
         #expect(dictionary.applyingTerms(to: "mygithub") == nil)
         #expect(dictionary.applyingTerms(to: "github2") == nil)
+        // ファイル名などの一部は，打ったとおりに意味があるので変えない
+        #expect(dictionary.applyingTerms(to: "github.ymlを") == nil)
+        #expect(dictionary.applyingTerms(to: "my-github") == nil)
         // 打った人が大文字を入れたものはそのまま
         #expect(dictionary.applyingTerms(to: "Githubを使う") == nil)
         #expect(dictionary.applyingTerms(to: "pyてょn") == nil)

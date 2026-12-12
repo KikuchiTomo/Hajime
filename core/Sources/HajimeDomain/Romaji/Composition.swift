@@ -50,6 +50,9 @@ public struct Composition: Sendable, Equatable {
     private struct Literal: Sendable, Equatable {
         var rawIndex: Int
         var text: String
+        /// 英字の名前の一部とみなして置き換えた文字(「Mac・Windows」の「・」→「/」)．置き換えていなければ nil．
+        /// 打ったままの読みに戻すときは text を入れる
+        var joined: String?
     }
 
     /// 打ったキーと読みの，対応する範囲
@@ -285,7 +288,7 @@ public struct Composition: Sendable, Equatable {
         part.frozenKanaEnd = max(0, part.frozenKanaEnd - kanaStart)
         part.englishKanaEnd = max(0, part.englishKanaEnd - kanaStart)
         part.frozenWords = part.frozenWords.filter { $0.kanaStart >= kanaStart }.map { $0.shifted(rawBy: -raw, kanaBy: -kanaStart) }
-        part.literals = part.literals.filter { $0.rawIndex >= raw }.map { Literal(rawIndex: $0.rawIndex - raw, text: $0.text) }
+        part.literals = part.literals.filter { $0.rawIndex >= raw }.map { Literal(rawIndex: $0.rawIndex - raw, text: $0.text, joined: $0.joined) }
         part.symbols = []
         return part
     }
@@ -353,17 +356,78 @@ public struct Composition: Sendable, Equatable {
     public func replayedWithoutEnglishWords() -> Composition? {
         guard let rawKeys else { return nil }
         var composition = Composition(table: table, symbolSequences: symbolSequences)
-        composition.replay(rawKeys, from: 0, literals: literals)
+        composition.replay(rawKeys, from: 0, literals: literals, joins: false)
         return composition
     }
 
-    /// 打ったキーを順に入れ直す．from は keys の先頭の，もとの打ったキーの中の位置
-    private mutating func replay(_ keys: String, from start: Int, literals: [Literal]) {
-        var texts: [Int: String] = [:]
-        for literal in literals { texts[literal.rawIndex] = literal.text }
+    /// 読みの中の記号 1 つと，その前後を打ったキー(記号で分けた部分)．英字の名前の中の「/」「.」を見分けるのに使う
+    public struct SymbolPosition: Sendable, Equatable {
+        /// 打ったキー(「.」)と，その位置
+        public var key: Character
+        public var rawIndex: Int
+        /// 読みに入っている文字(「。」)
+        public var text: Character
+        /// 記号の前の部分と後ろの部分の，打ったキーの範囲
+        public var before: Range<Int>
+        public var after: Range<Int>
+        /// 記号のすぐ前と，すぐ後ろの文字が英字として入れたものか(確定させた英単語・大文字・数字)
+        public var followsEnglish: Bool
+        public var precedesEnglish: Bool
+    }
+
+    /// 1 文字で打った記号(まとめた記号を除く)を，前から順に返す．
+    /// - Parameter includesPending: 末尾の打ちかけの子音も英字とみなすか(打ち終えたとき．「km/h」)
+    public func symbolPositions(includesPending: Bool = false) -> [SymbolPosition] {
+        guard let rawKeys, !symbols.isEmpty else { return [] }
+        let keys = Array(rawKeys), kana = Array(self.kana)
+        return symbols.enumerated().compactMap { index, symbol in
+            guard symbol.end.rawCount == symbol.start.rawCount + 1, symbol.end.kanaCount == symbol.start.kanaCount + 1,
+                  kana.indices.contains(symbol.start.kanaCount) else { return nil }
+            let previous = index > 0 ? symbols[index - 1].end : Boundary(rawCount: 0, kanaCount: 0)
+            let next = symbols.indices.contains(index + 1) ? symbols[index + 1].start : Boundary(rawCount: keys.count, kanaCount: kana.count)
+            let isLast = index == symbols.count - 1
+            // 部分の全体が英字なら，確定させていなくても英字とみなす(「km/h」の km)
+            func isLetters(_ start: Int, _ end: Int, pending: String) -> Bool {
+                let text = String(kana[start..<max(start, end)]) + pending
+                return !text.isEmpty && text.allSatisfy { $0.isASCII && Self.isAlphanumeric($0) }
+            }
+            return SymbolPosition(
+                key: keys[symbol.start.rawCount], rawIndex: symbol.start.rawCount, text: kana[symbol.start.kanaCount],
+                before: previous.rawCount..<symbol.start.rawCount, after: symbol.end.rawCount..<next.rawCount,
+                followsEnglish: symbol.start.kanaCount > previous.kanaCount
+                    && (isEnglish(at: symbol.start.kanaCount - 1, in: kana) || isLetters(previous.kanaCount, symbol.start.kanaCount, pending: "")),
+                precedesEnglish: next.kanaCount > symbol.end.kanaCount && isEnglish(at: symbol.end.kanaCount, in: kana)
+                    || isLetters(symbol.end.kanaCount, next.kanaCount, pending: isLast && includesPending ? pending : "") && (pending.isEmpty || !isLast || includesPending)
+            )
+        }
+    }
+
+    /// 読みの index 文字目が，英字として入れたものか(確定させた英単語・大文字・数字)．ローマ字として読めずに残った小文字は含めない
+    private func isEnglish(at index: Int, in kana: [Character]) -> Bool {
+        guard Self.isAlphanumeric(kana[index]) else { return false }
+        if !kana[index].isLowercase { return true }
+        if frozenWords.contains(where: { $0.kanaStart <= index && index < $0.kanaEnd }) { return true }
+        return boundaries.last { $0.kanaCount == index }.map { boundary in literals.contains { $0.rawIndex == boundary.rawCount } } ?? false
+    }
+
+    /// 打ったキーの rawIndex 番目の記号を，英字の名前の一部として text に置き換える(「・」→「/」)．打ったままの読みに戻すと元の記号に戻る
+    public mutating func joinSymbol(at rawIndex: Int, as text: String) {
+        guard text.count == 1, let symbol = symbols.first(where: { $0.start.rawCount == rawIndex && $0.end.kanaCount == $0.start.kanaCount + 1 }),
+              let index = literals.firstIndex(where: { $0.rawIndex == rawIndex }) else { return }
+        let start = kana.index(kana.startIndex, offsetBy: symbol.start.kanaCount)
+        kana.replaceSubrange(start...start, with: text)
+        literals[index].joined = text
+    }
+
+    /// 打ったキーを順に入れ直す．from は keys の先頭の，もとの打ったキーの中の位置．
+    /// joins なら，英字の名前の一部として置き換えた記号(joinSymbol)はそのまま入れる
+    private mutating func replay(_ keys: String, from start: Int, literals: [Literal], joins: Bool = true) {
+        var texts: [Int: Literal] = [:]
+        for literal in literals { texts[literal.rawIndex] = literal }
         for (offset, key) in keys.enumerated() {
-            if let text = texts[start + offset] {
-                insertLiteral(text, rawKey: key)
+            if let literal = texts[start + offset] {
+                insertLiteral(joins ? literal.joined ?? literal.text : literal.text, rawKey: key)
+                if joins, literal.joined != nil, let last = self.literals.indices.last { self.literals[last] = literal }
             } else {
                 insertRomaji(key)
             }

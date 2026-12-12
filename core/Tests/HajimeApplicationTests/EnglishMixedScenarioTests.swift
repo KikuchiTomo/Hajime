@@ -963,4 +963,65 @@ struct EnglishMixedScenarioTests {
         harness.type("A(pthon")
         #expect(!harness.marked.text.contains("python"))
     }
+
+    // MARK: - 英字の名前の中の記号
+
+    @Test("R-02: 英字にはさまれた「/」は「/」にする．日本語にはさまれたものと，片側だけが英字のものは中黒のまま")
+    func slashBetweenEnglish() {
+        let converter = FakeConverter()
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["python", "rust", "window"]))
+        harness.type("A/B")
+        #expect(harness.marked.text == "A/B")
+        harness.press(.enter)
+        harness.type("python/rust")
+        harness.press(.enter)
+        #expect(harness.committed == "A/Bpython/rust")
+        harness.type("yama/kawa")
+        harness.press(.enter)
+        #expect(harness.committed.hasSuffix("やま・かわ"))
+        harness.type("PC/sumaho")
+        harness.press(.enter)
+        #expect(harness.committed.hasSuffix("PC・すまほ"))
+        // 打ったままに戻すと中黒に戻る
+        harness.type("python/window")
+        harness.settle()
+        #expect(harness.marked.text == "python/window")
+        harness.press(.escape)
+        #expect(harness.marked.text.contains("・"))
+    }
+
+    @Test("R-02: ファイル名とドメインの「.」は句点にせず，前後の語を打ったままの英字にする")
+    func fileNames() {
+        let converter = FakeConverter()
+        converter.scores = ["じそん": -40, "を": -8]
+        converter.words = ["せってい": [.init(text: "設定", readingCount: 4, startsWithNoun: true)],
+                           "ぎじろく": [.init(text: "議事録", readingCount: 4, startsWithNoun: true)]]
+        func commit(_ keys: String) -> String {
+            let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["index"]))
+            harness.type(keys)
+            harness.press(.enter)
+            return harness.committed
+        }
+        #expect(commit("settei.jsonwo") == "settei.jsonを")
+        #expect(commit("README.md") == "README.md")
+        #expect(commit("index.html") == "index.html")
+        #expect(commit(".gitignore") == ".gitignore")
+        #expect(commit("gijiroku.pdf") == "ぎじろく.pdf")
+    }
+
+    @Test("R-02: 文の終わりの「.」は，拡張子と同じ綴りが続いても句点のまま")
+    func periodBeforeSentence() {
+        let converter = FakeConverter()
+        converter.scores = ["ごはん": -9, "はん": -9, "こむぎこ": -9]
+        converter.words = ["おわりです": [.init(text: "終わり", readingCount: 3, startsWithNoun: true), .init(text: "です", readingCount: 2, isFunctionWord: true)]]
+        func commit(_ keys: String) -> String {
+            let harness = Harness(converter: converter)
+            harness.type(keys)
+            harness.press(.enter)
+            return harness.committed
+        }
+        #expect(commit("owaridesu.gohann") == "おわりです。ごはん")
+        #expect(commit("owaridesu.comugiko") == "おわりです。こむぎこ")
+        #expect(commit("owaridesu.jsonwo").hasPrefix("おわりです。"))
+    }
 }

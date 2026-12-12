@@ -254,6 +254,120 @@ final class EnglishWordCorrector {
         return true
     }
 
+    // MARK: - 英字の名前の中の記号
+
+    /// 英字にはさまれた「/」で打った記号(「Mac・Windows」)を「/」にする．日本語にはさまれたもの(「山・川」)と，片側だけが英字のもの(「PC・スマホ」)は変えない．
+    /// 読みの先頭の「/」は，英字が続けば(「/repro」)「/」にする．文は中黒で始まらないため
+    func joinSlashes(in composition: inout Composition, isFinal: Bool = false) {
+        guard composition.containsSymbols, !isSuspended else { return }
+        let shown = settings.current.slash.text
+        guard shown != "/" else { return }
+        for symbol in composition.symbolPositions(includesPending: isFinal)
+        where symbol.key == "/" && String(symbol.text) == shown && symbol.precedesEnglish && (symbol.followsEnglish || symbol.rawIndex == 0) {
+            composition.joinSymbol(at: symbol.rawIndex, as: "/")
+        }
+    }
+
+    /// 句点として入れた「.」のうち，ファイル名やドメインの中のもの(「settei.json」「example.com」「.env」)を「.」にし，前後の語を打ったままの英字にする．
+    /// 句点のあとに文が続くもの(「行った。ごはん」)は変えない(TypedFileName)．打鍵が止まったときと変換・確定の前に，freezeWords のあとに呼ぶ．
+    /// - Returns: 読みを変えたか
+    func joinFileNames(in composition: inout Composition) -> Bool {
+        let period = settings.current.punctuation.period
+        guard composition.containsSymbols, settings.current.correction.english, settings.current.typoCorrection != .off, !isSuspended,
+              Self.isAvailable(for: composition), composition.correctedWordKeyEdits == nil, !(active?.isMisspelling ?? false), period != ".",
+              let raw = composition.rawKeys else { return false }
+        let keys = Array(raw)
+        let symbols = composition.symbolPositions()
+        guard symbols.contains(where: { $0.key == "." }) else { return false }
+        var names: [Range<Int>] = []
+        var dots: Set<Int> = []
+        // 後ろの「.」から決める(「example.co.jp」「app.config.js」の前の「.」は，後ろの「.」がドメインや拡張子の前だと分かってから決まる)
+        for (index, symbol) in symbols.enumerated().reversed() where symbol.key == "." && (String(symbol.text) == period || symbol.text == ".") {
+            let after = String(keys[symbol.after])
+            let continues = symbols.indices.contains(index + 1) && symbols[index + 1].rawIndex == symbol.after.upperBound
+                && dots.contains(symbols[index + 1].rawIndex) && !symbol.after.isEmpty
+            var ending: (keys: String, kind: TypedFileName.Ending)?
+            if continues, after.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) {
+                ending = (after, .code)
+            } else if symbol.before.isEmpty {
+                // 「.」で始まる名前．文は句点で始まらないので，読みの先頭か，ほかの記号のすぐ後ろのもの
+                ending = TypedFileName.dotName(atHeadOf: after, isFollowing: { self.follows($0, name: after, isParticleOnly: false) }).map { ($0, .code) }
+            } else {
+                ending = TypedFileName.ending(atHeadOf: after, isFollowing: { self.follows($0, name: after, isParticleOnly: !symbol.followsEnglish) })
+            }
+            guard let ending else { continue }
+            var stem: Range<Int>?
+            if !symbol.before.isEmpty {
+                guard let found = stemRange(before: symbol, ending: ending.kind, in: composition, keys: keys) else { continue }
+                stem = found.isEmpty ? nil : found
+            }
+            dots.insert(symbol.rawIndex)
+            names.append(symbol.after.lowerBound..<symbol.after.lowerBound + ending.keys.count)
+            if let stem { names.append(stem) }
+        }
+        guard !dots.isEmpty else { return false }
+        commit(into: &composition)
+        // もう確定させた英単語のうち，名前に重ならないものは残す
+        let kept = composition.frozenWordKeyRanges.filter { range in !names.contains { $0.overlaps(range) } }
+        let words = (kept.map { Composition.EnglishRange(keys: $0, word: englishWord(String(keys[$0])) ?? String(keys[$0])) }
+            + Set(names).map { Composition.EnglishRange(keys: $0, word: String(keys[$0])) }).sorted { $0.keys.lowerBound < $1.keys.lowerBound }
+        guard var joined = composition.rebuilding(from: .init(rawCount: 0, kanaCount: 0), words: words) else { return false }
+        for dot in dots { joined.joinSymbol(at: dot, as: ".") }
+        guard joined.displayReading != composition.displayReading else { return false }
+        composition = joined
+        extendedFrom = nil
+        tentative = nil
+        return true
+    }
+
+    /// 拡張子の後ろに残ったキー(rest)が，名前のあとに続く日本語か．name は「.」のあと全体．
+    /// 全体を日本語の文として読んだほうがもっともらしいとき(「.nettowa-ku」の net + とわーく)は違う
+    private func follows(_ rest: Substring, name: String, isParticleOnly: Bool) -> Bool {
+        var following = Composition()
+        for key in rest {
+            guard key.isASCII, key.isLowercase || key == "-" else { return false }
+            following.insertRomaji(key)
+        }
+        guard !following.containsInvalidRomaji, following.isSettled else { return false }
+        let reading = following.conversionReading
+        let startsWithParticle = TypoCorrectionRule.startsLikeFollowingEnglish(reading)
+        guard startsWithParticle || (!isParticleOnly && reading.first.map { !"んっーゃゅょぁぃぅぇぉ".contains($0) } ?? false) else { return false }
+        guard let whole = WordLanguageClassifier.reading(of: name) else { return true }
+        return converter.plausibility(of: reading) - DefaultSettings.wordReadAsRomajiCost > converter.plausibility(of: whole)
+    }
+
+    /// 「.」の前の語のうち，打ったままの英字にする範囲．日本語のまま残す名前(「議事録.pdf」)なら空，名前でなければ(文の終わりなら) nil
+    private func stemRange(before symbol: Composition.SymbolPosition, ending: TypedFileName.Ending, in composition: Composition, keys: [Character]) -> Range<Int>? {
+        let end = symbol.before.upperBound
+        if symbol.followsEnglish {
+            // 英字として入れた語．確定させた英単語は，辞書の書き方(Docker)でなく打ったとおりにする
+            return composition.frozenWordKeyRanges.first { $0.upperBound == end && $0.lowerBound >= symbol.before.lowerBound } ?? end..<end
+        }
+        let typed = String(keys[symbol.before])
+        guard typed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
+        // 部分の全体が英単語(「memo」「main」)．ローマ字として読める拡張子の前では，よく使う日本語(「それ。ご」)を英単語にしない
+        if typed.allSatisfy(\.isLetter), englishWord(typed) != nil {
+            let reading = WordLanguageClassifier.reading(of: typed)
+            if ending != .readable || reading.map({ converter.plausibility(of: $0) < DefaultSettings.commonJapaneseWordPlausibility }) ?? true { return symbol.before }
+        }
+        guard ending != .readable else { return nil }
+        // かなになった語は，最後の文節が名詞だけのときに名前とみなす．「です」「行った」で終わる文のあとの「.」は句点
+        let boundaries = composition.boundaries.filter { symbol.before.contains($0.rawCount) || $0.rawCount == end }
+        guard let first = boundaries.first, let last = boundaries.last, last.rawCount == end else { return nil }
+        let reading = String(Array(composition.kana)[first.kanaCount..<last.kanaCount])
+        let words = converter.segmentationWords(for: reading)
+        guard words.reduce(0, { $0 + $1.readingCount }) == reading.count, let clause = ClauseSplitter.clauses(of: words).last,
+              clause.readingCount >= 2 else { return nil }
+        var position = reading.count
+        for word in words.reversed() where position > reading.count - clause.readingCount {
+            guard word.startsWithNoun, !word.isFunctionWord, !word.endsWithParticle else { return nil }
+            position -= word.readingCount
+        }
+        guard ending == .code else { return end..<end }
+        let start = first.kanaCount + reading.count - clause.readingCount
+        return boundaries.first { $0.kanaCount == start }.map { $0.rawCount..<end }
+    }
+
     /// 記号を打つ前に，打ち終えた語を英単語として確定させる(「window」+「,」→「window、」)．
     /// ここで調べるのは，打鍵が止まったときに英単語にした語と，辞書を引くだけで分かる語(子音で終わる英単語など)だけ．
     /// 読みのもっともらしさの要る語(「gitwotukau」の git)は，あとで freezeFinishedRegions が調べる
