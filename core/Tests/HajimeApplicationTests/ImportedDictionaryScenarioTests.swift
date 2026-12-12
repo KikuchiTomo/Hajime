@@ -62,7 +62,7 @@ struct ImportedDictionaryConverterTests {
 
     @Test("取り込んだ辞書の英字の語は，カタカナの候補があっても英字を先に出す．辞書に無い語はカタカナを先に出す")
     func keepsImportedLatinWords() {
-        let candidates = ["ほげふれあ": [("Hogeflare", nil as Int?), ("ホゲフレア", nil)], "ほげふれあで": [("Hogeflareで", nil), ("ホゲフレアで", nil)]]
+        let candidates: [String: [(text: String, readingCount: Int?)]] = ["ほげふれあ": [("Hogeflare", nil), ("ホゲフレア", nil)], "ほげふれあで": [("Hogeflareで", nil), ("ホゲフレアで", nil)]]
         func first(_ reading: String, imported: Bool) -> String? {
             var settings = DefaultSettings.settings
             settings.importedDictionaries = [ImportedDictionary(id: "e", name: "社内", wordCount: 1)]
