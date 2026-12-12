@@ -85,7 +85,7 @@ enum PanelDump {
             perPage = presentation == .automatic ? settings.branchCandidatesPerPage : settings.listCandidatesPerPage
             let store = StaticSettings(settings)
             let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
-            let engineSession = engine.makeSession()
+            let engineSession = engine.makeEvaluationSession()
             let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
                                                   englishTerms: terms)
             session = InputSession(converter: converter, lexicon: lexicon, settings: store, scorer: engineSession, fusing: engineSession)

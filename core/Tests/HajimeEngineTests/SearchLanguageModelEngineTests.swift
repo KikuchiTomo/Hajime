@@ -57,6 +57,22 @@ struct SearchLanguageModelEngineTests {
         #expect(try candidates(for: reading, searchModel: nil) == plain)
     }
 
+    @Test("学習した重みを渡すと，上位の候補を重みで選び直す．選び直す前の点と同じ重みなら，渡さないときと同じ並びのまま")
+    func ranksWithLearnedWeights() throws {
+        let reading = "きかんのこうぞう"
+        func model(dense: [Int: Float]?) throws -> SearchLanguageModel {
+            try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: [FingerprintTableWriter.key("学"): -1])),
+                                    pairs: try FingerprintTable(data: FingerprintTableWriter.data(kind: 2, values: [1: 0])),
+                                    runs: try FingerprintTable(data: FingerprintTableWriter.data(kind: 3, values: [FingerprintTableWriter.key("無"): 1])),
+                                    ranking: try dense.map { try SentenceRankingWeights(data: SentenceRankingTests.weights(dense: $0)) })
+        }
+        let plain = try candidates(for: reading, searchModel: model(dense: nil))
+        #expect(try candidates(for: reading, searchModel: model(dense: [0: 1, 1: Float(DefaultSettings.pairWeight)])) == plain)
+        // 探索の合計が低いほど高い点になる重み．上位の候補のうち，合計のいちばん低いものが 1 番目になる
+        let ranked = try candidates(for: reading, searchModel: model(dense: [0: -1]))
+        #expect(ranked.first != nil && ranked.first != plain.first)
+    }
+
     @Test("文節を確定した直後の変換では，確定した文字に続く並びとして残りを採点する(Space で前の文節だけを確定して，残りを変換し直す流れ)")
     func continuesAfterCommittedClause() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-search-\(UUID().uuidString)")

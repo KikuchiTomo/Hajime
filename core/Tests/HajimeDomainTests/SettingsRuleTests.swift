@@ -125,6 +125,11 @@ struct TypoCorrectionRuleTests {
         let rule = TypoCorrectionRule(level: .standard)
         #expect(rule.correction(for: "pthon", isWord: false, suggestions: ["python"]) == "python")
         #expect(rule.correction(for: "pthon", isWord: false, suggestions: ["marathon"]) == nil)
+        // 最初の文字の違う語，隣でないキーの取り違え，続きを足しただけの語，4 文字の並びは，別の名前を打ったものとみなす
+        #expect(rule.correction(for: "rclone", isWord: false, suggestions: ["clone"]) == nil)
+        #expect(rule.correction(for: "pydantic", isWord: false, suggestions: ["pedantic"]) == nil)
+        #expect(rule.correction(for: "guesstima", isWord: false, suggestions: ["guesstimate"]) == nil)
+        #expect(rule.correction(for: "sbme", isWord: false, suggestions: ["same"]) == nil)
     }
 
     @Test("控えめの設定では綴りの誤りを直さない")
@@ -574,7 +579,7 @@ struct ClauseSplitterTests {
         let shop = ClauseSplitter.clauses(of: [Word(text: "その店", readingCount: 4), particle("に")], reading: "そのみせに")
         #expect(shop == [.init(text: "その", readingCount: 2), .init(text: "店に", readingCount: 3)])
         // 語の中のカタカナは読みのひらがなと比べる．助詞が 2 つあれば 2 か所で分ける
-        let bus = ClauseSplitter.clauses(of: [Word(text: "駅からバスで家", readingCount: 10, startsWithNoun: true)], reading: "えきからばすでいえ")
+        let bus = ClauseSplitter.clauses(of: [Word(text: "駅からバスで家", readingCount: 9, startsWithNoun: true)], reading: "えきからばすでいえ")
         #expect(bus.map(\.text) == ["駅から", "バスで", "家"])
         #expect(bus.map(\.readingCount) == [4, 3, 2])
         // 読みを渡さなければ分けない
@@ -629,7 +634,7 @@ struct ClauseSplitterTests {
         #expect(exists.map(\.text) == ["駅には", "ある"])
         // 「て」「で」のあとの補助動詞は付けたまま
         let watching = ClauseSplitter.clauses(of: [
-            Word(text: "眺めて", readingCount: 4, startsWithPredicate: true, endsWithParticle: true), Word(text: "いる", readingCount: 2, startsWithPredicate: true),
+            Word(text: "眺めて", readingCount: 4, endsWithParticle: true, startsWithPredicate: true), Word(text: "いる", readingCount: 2, startsWithPredicate: true),
         ])
         #expect(watching.map(\.text) == ["眺めている"])
         let reading = ClauseSplitter.clauses(of: [
@@ -804,7 +809,7 @@ struct ClauseSplitterTests {
     @Test("敬称，「ような」「みたいな」，「て」のあとの「頂く」は前の文節に付ける(「山田さんは」「山のように」「空みたいな」「見せて頂きました」)")
     func attachesSuffixWords() {
         let name = ClauseSplitter.clauses(of: [
-            Word(text: "山田", readingCount: 3, startsWithNoun: true), Word(text: "さんは", readingCount: 3, startsWithNoun: true, endsWithParticle: true),
+            Word(text: "山田", readingCount: 3, startsWithNoun: true), Word(text: "さんは", readingCount: 3, endsWithParticle: true, startsWithNoun: true),
             Word(text: "元気だ", readingCount: 4, startsWithNoun: true),
         ])
         #expect(name.map(\.text) == ["山田さんは", "元気だ"])
@@ -814,7 +819,7 @@ struct ClauseSplitterTests {
         let properly = ClauseSplitter.clauses(of: [Word(text: "毎日", readingCount: 4, startsWithNoun: true), Word(text: "ちゃんと", readingCount: 4, startsWithNoun: true)])
         #expect(properly.map(\.text) == ["毎日", "ちゃんと"])
         let like = ClauseSplitter.clauses(of: [
-            Word(text: "山", readingCount: 2, startsWithNoun: true), particle("の"), Word(text: "ように", readingCount: 3, startsWithNoun: true, endsWithParticle: true),
+            Word(text: "山", readingCount: 2, startsWithNoun: true), particle("の"), Word(text: "ように", readingCount: 3, endsWithParticle: true, startsWithNoun: true),
             Word(text: "高い", readingCount: 3, startsWithPredicate: true),
         ])
         #expect(like.map(\.text) == ["山のように", "高い"])

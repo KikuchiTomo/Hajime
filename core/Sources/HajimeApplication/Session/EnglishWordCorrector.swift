@@ -41,6 +41,8 @@ final class EnglishWordCorrector {
         var correctsOnlyInJapanese = false
         /// 組み立てを始める前の，入力位置の直前の文字
         var precedingCharacter: Character?
+        /// 読みの記号で分けた部分を調べるとき，その部分より前に日本語があるか(「設定は、」+「python」)
+        var followsJapanese = false
     }
 
     private let lexicon: any EnglishLexicon
@@ -57,6 +59,8 @@ final class EnglishWordCorrector {
     private var tentative: TentativeWord?
     /// 打ちかけの子音まで含めて延ばす前の補正(handleFollowingRomaji)
     private var extendedFrom: Correction?
+    /// 記号で終わった部分のうち，英単語を見分け終えたところ(打ったキーの数)．同じ部分を何度も調べない(freezeFinishedRegions)
+    private var examinedRawCount = 0
 
     /// 打鍵が止まったときに英単語にした語と，その前後の読み．止まったところが語の終わりとは限らず，
     /// 語の途中まで(「めちゃくちゃ」の「metyaku」)を英単語と後ろの日本語(met + 役)に取り違えることがあるため，前の読みを覚えておく
@@ -134,7 +138,7 @@ final class EnglishWordCorrector {
             .filter { tail in
                 let before = tail.kanaStart > 0 ? kana[tail.kanaStart - 1] : context.precedingCharacter
                 return !(before.map(TypoCorrectionRule.continuesIdentifier) ?? false)
-                    && (!context.correctsOnlyInJapanese || rule.isInJapaneseSentence(before: kana.prefix(tail.kanaStart), precedingCharacter: context.precedingCharacter))
+                    && correctsWord(at: tail.kanaStart, in: kana)
             }
         if let capitalized = capitalizedWord(in: composition, includingPending: includingPending, atRest: false) { return capitalized }
         if let extended = extendedFrozenWord(in: composition, includingPending: includingPending) { return extended }
@@ -168,42 +172,338 @@ final class EnglishWordCorrector {
         if let found = wordReadAsRomaji(in: composition, onlyUnreadable: true) {
             return found
         }
-        // 3. 綴りの誤り
+        // 3. 長い英単語のあとに日本語を続けたもの(「javascript」+「wo」，「jvascript」+「de」)
+        if let found = longWordBeforeJapanese(tails: tails, rule: rule) { return found }
+        // 4. 綴りの誤り
         return misspelling(startingBefore: nil)
     }
 
-    /// 読み全体が，英語にも日本語にも読める語(「make」→ まけ)で，英語にすると見分けたら英単語として確定させる．
+    /// 長い英単語かその綴りの誤りのあとに，助詞などで始まる日本語を続けたもの．後ろの日本語まで含めた並び(「jvascriptde」)には
+    /// 近い語が無いので，日本語として読める後ろを除いた並びで探す．短い語は，日本語の打ち間違いの一部と取り違えやすいので探さない
+    private func longWordBeforeJapanese(tails: [Composition.Tail], rule: TypoCorrectionRule) -> Correction? {
+        let misspellingTails = rule.misspellingTails(from: tails)
+        for tail in tails where tail.keys.first?.isLowercase == true {
+            let keys = Array(tail.keys)
+            let stems = stride(from: keys.count - 1, through: DefaultSettings.minimumLongWordLength, by: -1).filter { end in
+                WordLanguageClassifier.reading(of: String(keys[end...])).map(TypoCorrectionRule.startsLikeFollowingEnglish) ?? false
+            }.map { String(keys[..<$0]) }
+            func correction(_ stem: String, _ word: String, isMisspelling: Bool) -> Correction {
+                Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: stem, word: word, isMisspelling: isMisspelling)
+            }
+            for stem in stems { if let word = englishWord(stem) { return correction(stem, word, isMisspelling: false) } }
+            for stem in stems where misspellingTails.contains(tail) && WordLanguageClassifier.reading(of: stem) == nil {
+                if let word = rule.correction(for: stem, isWord: false, suggestions: lexicon.suggestions(for: stem)) {
+                    return correction(stem, word, isMisspelling: true)
+                }
+            }
+        }
+        return nil
+    }
+
+    /// 読みの start 文字目から始まる英単語を直してよいか．プログラミング用のアプリでは，日本語の文の中にある語だけを直す(R-06)
+    private func correctsWord(at start: Int, in kana: [Character]) -> Bool {
+        !context.correctsOnlyInJapanese || context.followsJapanese
+            || TypoCorrectionRule(level: settings.current.typoCorrection)
+                .isInJapaneseSentence(before: kana.prefix(start), precedingCharacter: context.precedingCharacter)
+    }
+
+    /// 英単語として確定させた部分(freezeWords)
+    enum FrozenEnglish {
+        /// 読み(最後の記号より後ろ)の全体(「Let's 」+「make」)
+        case wholeReading
+        /// 読みの中の英単語(「gitwotukau」の git)
+        case wordInReading
+    }
+
+    /// 読み(最後の記号より後ろ)の中の英単語を見分けて，英単語として確定させる．打鍵が止まったときと変換・確定の前に呼ぶ．
+    /// 1 文に英単語がいくつもあるとき(「filewosaveshita」)は，前から順に DefaultSettings.maximumWordsReadAsRomaji 個まで確定させる
+    /// - Parameters:
+    ///   - leftContext: 読みの前の文字列から決めた，見分けの手がかり
+    ///   - tentatively: 打鍵が止まっただけで，語が続くかもしれないか(freezeWordReadAsRomaji)
+    ///   - restored: 打鍵が止まったときに英単語にした語を，日本語に戻したら true にする
+    func freezeWords(in composition: inout Composition, leftContext: WordLanguageContext, tentatively: Bool, restored: inout Bool) -> FrozenEnglish? {
+        let start = composition.lastRegionStart
+        // 記号のあとの語は，記号までの読みを手がかりにする
+        let wordContext = start.kanaCount == 0 ? leftContext : WordLanguageContext.of(precedingText: String(composition.kana.prefix(start.kanaCount)))
+        if freezeWholeTypedWord(in: &composition) || freezeEnglishWord(in: &composition, context: wordContext) { return .wholeReading }
+        // 子音で終わる英単語の綴りの誤り(「jvascript」)は，最後のキーが打ちかけで残り，打っているあいだは探せない．
+        // 語の一部だけ(「script」)を英単語にする前に，英字の打ち始めからの綴りの誤りかを調べる
+        if active == nil, !composition.isSettled, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english,
+           let found = search(in: composition, includingPending: true), found.isMisspelling, found.keys.count >= DefaultSettings.minimumLongWordLength {
+            active = found
+            return .wordInReading
+        }
+        var count = 0
+        while count < DefaultSettings.maximumWordsReadAsRomaji {
+            let outcome = freezeWordReadAsRomaji(in: &composition, tentatively: tentatively)
+            if count == 0, outcome == .restored { restored = true }
+            guard outcome == .frozen else { break }
+            count += 1
+        }
+        if resplit(in: &composition, isFinal: !tentatively) { return .wordInReading }
+        return count > 0 ? .wordInReading : nil
+    }
+
+    /// 最後の記号より後ろの打ったキーを，英字のまま入れる部分と日本語に分け直す(EnglishSpanSearch)．
+    /// 辞書に無い名前(「chezmoi」)，辞書の語をつないだ語(「deepseek」)，助詞などで始まらない日本語の続く略語(「usbmemori」)は，
+    /// 語を 1 つずつ探す決まりでは見つからないので，ローマ字として読めない英字が残っているときに，並びの全体を見て範囲を選ぶ．
+    /// - Returns: 読みを変えたか
+    private func resplit(in composition: inout Composition, isFinal: Bool) -> Bool {
+        let customization = settings.current.correction
+        let start = composition.lastRegionStart
+        guard customization.english, settings.current.typoCorrection != .off, !isSuspended, Self.isAvailable(for: composition),
+              // 利用者が取り消した補正のある読みは，そのままにする
+              dismissedKanaStart == nil,
+              let raw = composition.rawKeys, let keys = lastRegionKeys(of: composition), !keys.isEmpty,
+              keys.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return false }
+        func moved(_ range: Range<Int>) -> Range<Int> { range.lowerBound - start.rawCount..<range.upperBound - start.rawCount }
+        var known = composition.frozenWordKeyRanges.filter { $0.lowerBound >= start.rawCount }
+        // 綴りの誤りとして直した語．英字のまま入れるほうがよければ，打ったとおりに戻す(「usbtun」の sbtun → stun)
+        var corrected = composition.correctedEnglishWords.filter { $0.keys.lowerBound >= start.rawCount }
+        if let active {
+            let range = active.rawStart..<(active.rawStart + active.keys.count)
+            if active.word.lowercased() == active.keys.lowercased() { known.append(range) } else { corrected.append((range, active.word)) }
+        }
+        let search = EnglishSpanSearch(keys: keys, known: known.map(moved), corrected: corrected.map { moved($0.keys) }, isFinal: isFinal,
+                                       isTerm: { [lexicon] word in lexicon.spelling(of: word.lowercased()).map { $0 == word || word == word.lowercased() } ?? false }, isWord: { [self] in englishWord($0) != nil },
+                                       plausibility: { [converter] in converter.plausibility(of: $0) })
+        let all = Array(raw)
+        let words = search.spans().compactMap { span -> Composition.EnglishRange? in
+            let range = span.keys.lowerBound + start.rawCount..<span.keys.upperBound + start.rawCount
+            let typed = String(all[range])
+            guard !customization.isException(keys: typed, reading: "") else { return nil }
+            switch span.kind {
+            case .term, .word: return .init(keys: range, word: englishWord(typed) ?? typed)
+            case .compound: return .init(keys: range, word: typed)
+            case .corrected: return .init(keys: range, word: corrected.first { $0.keys == range }?.word ?? typed)
+            // 辞書に無い並びは，日本語の打ち間違いを取り違えたことがあるので，見直しで読み直せるようにしておく
+            case .unlisted: return .init(keys: range, word: typed, countsAsEnglish: false)
+            }
+        }
+        let current = (known + corrected.map(\.keys)).sorted { $0.lowerBound < $1.lowerBound }
+        guard words.map(\.keys) != current, let rebuilt = composition.rebuilding(from: start, words: words),
+              // プログラミング用のアプリでは，日本語の文の中にある語だけを英字にする(R-06)
+              words.allSatisfy({ word in
+                  correctsWord(at: rebuilt.boundaries.first { $0.rawCount == word.keys.lowerBound }?.kanaCount ?? 0, in: Array(rebuilt.kana))
+              }), rebuilt.displayReading != composition.displayReading || active != nil else { return false }
+        composition = rebuilt
+        active = nil
+        extendedFrom = nil
+        tentative = nil
+        return true
+    }
+
+    // MARK: - 英字の名前の中の記号
+
+    /// 英字にはさまれた「/」で打った記号(「Mac・Windows」)を「/」にする．日本語にはさまれたもの(「山・川」)と，片側だけが英字のもの(「PC・スマホ」)は変えない．
+    /// 読みの先頭の「/」は，英字が続けば(「/repro」)「/」にする．文は中黒で始まらないため
+    /// - Parameters:
+    ///   - atRest: 打鍵が止まったか，変換・確定の前か
+    ///   - isFinal: 変換・確定の前か．末尾の打ちかけの子音も英字とみなす(「km/h」)
+    func joinSlashes(in composition: inout Composition, atRest: Bool = false, isFinal: Bool = false) {
+        guard composition.containsSymbols, !isSuspended else { return }
+        let shown = settings.current.slash.text
+        guard shown != "/" else { return }
+        // 「/」のすぐ後ろの語を英単語にして見せているなら，読みの中に確定させてから調べる(「client/」+「server」)
+        if atRest, let active, !active.isMisspelling, active.rawStart == composition.lastRegionStart.rawCount { commit(into: &composition) }
+        for symbol in composition.symbolPositions(includesPending: isFinal)
+        where symbol.key == "/" && String(symbol.text) == shown && symbol.precedesEnglish && (symbol.followsEnglish || symbol.rawIndex == 0)
+            // 数字のあいだの「/」は，数字の区切りの設定で決まる(SymbolTable.separatorBetweenDigits)
+            && !symbol.isBetweenDigits {
+            composition.joinSymbol(at: symbol.rawIndex, as: "/")
+        }
+    }
+
+    /// 句点として入れた「.」のうち，ファイル名やドメインの中のもの(「settei.json」「example.com」「.env」)を「.」にし，前後の語を打ったままの英字にする．
+    /// 句点のあとに文が続くもの(「行った。ごはん」)は変えない(TypedFileName)．打鍵が止まったときと変換・確定の前に，freezeWords のあとに呼ぶ．
+    /// - Returns: 読みを変えたか
+    func joinFileNames(in composition: inout Composition) -> Bool {
+        let period = settings.current.punctuation.period
+        guard composition.containsSymbols, settings.current.correction.english, settings.current.typoCorrection != .off, !isSuspended,
+              Self.isAvailable(for: composition), period != ".",
+              let raw = composition.rawKeys else { return false }
+        let keys = Array(raw)
+        let symbols = composition.symbolPositions()
+        guard symbols.contains(where: { $0.key == "." }) else { return false }
+        var names: [Range<Int>] = []
+        var dots: Set<Int> = []
+        // 後ろの「.」から決める(「example.co.jp」「app.config.js」の前の「.」は，後ろの「.」がドメインや拡張子の前だと分かってから決まる)
+        for (index, symbol) in symbols.enumerated().reversed() where symbol.key == "." && (String(symbol.text) == period || symbol.text == ".") {
+            let after = String(keys[symbol.after])
+            let continues = symbols.indices.contains(index + 1) && symbols[index + 1].rawIndex == symbol.after.upperBound
+                && dots.contains(symbols[index + 1].rawIndex) && !symbol.after.isEmpty
+            var ending: (keys: String, kind: TypedFileName.Ending)?
+            if continues, after.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) {
+                ending = (after, .code)
+            } else if symbol.before.isEmpty {
+                // 「.」で始まる名前．文は句点で始まらないので，読みの先頭か，ほかの記号のすぐ後ろのもの
+                ending = TypedFileName.dotName(atHeadOf: after, isFollowing: { self.follows($0, name: after, isParticleOnly: false) }).map { ($0, .code) }
+            } else {
+                ending = TypedFileName.ending(atHeadOf: after, isFollowing: { self.follows($0, name: after, isParticleOnly: !symbol.followsEnglish) })
+            }
+            guard let ending else { continue }
+            var stem: Range<Int>?
+            if !symbol.before.isEmpty {
+                guard let found = stemRange(before: symbol, ending: ending.kind, in: composition, keys: keys) else { continue }
+                stem = found.isEmpty ? nil : found
+            }
+            dots.insert(symbol.rawIndex)
+            names.append(symbol.after.lowerBound..<symbol.after.lowerBound + ending.keys.count)
+            if let stem { names.append(stem) }
+        }
+        guard !dots.isEmpty else { return false }
+        commit(into: &composition)
+        // もう確定させた英単語のうち，名前に重ならないものは残す
+        let kept = (composition.frozenWordKeyRanges.map { (keys: $0, word: englishWord(String(keys[$0])) ?? String(keys[$0])) }
+            + composition.correctedEnglishWords).filter { word in !names.contains { $0.overlaps(word.keys) } }
+        let words = (kept.map { Composition.EnglishRange(keys: $0.keys, word: $0.word) }
+            + Set(names).map { Composition.EnglishRange(keys: $0, word: String(keys[$0])) }).sorted { $0.keys.lowerBound < $1.keys.lowerBound }
+        guard var joined = composition.rebuilding(from: .init(rawCount: 0, kanaCount: 0), words: words) else { return false }
+        for dot in dots { joined.joinSymbol(at: dot, as: ".") }
+        guard joined.displayReading != composition.displayReading else { return false }
+        composition = joined
+        extendedFrom = nil
+        tentative = nil
+        return true
+    }
+
+    /// 拡張子の後ろに残ったキー(rest)が，名前のあとに続く日本語か．name は「.」のあと全体．
+    /// 全体を日本語の文として読んだほうがもっともらしいとき(「.nettowa-ku」の net + とわーく)は違う
+    private func follows(_ rest: Substring, name: String, isParticleOnly: Bool) -> Bool {
+        var following = Composition()
+        for key in rest {
+            guard key.isASCII, key.isLowercase || key == "-" else { return false }
+            following.insertRomaji(key)
+        }
+        guard !following.containsInvalidRomaji, following.isSettled else { return false }
+        let reading = following.conversionReading
+        let startsWithParticle = TypoCorrectionRule.startsLikeFollowingEnglish(reading)
+        guard startsWithParticle || (!isParticleOnly && reading.first.map { !"んっーゃゅょぁぃぅぇぉ".contains($0) } ?? false) else { return false }
+        guard let whole = WordLanguageClassifier.reading(of: name) else { return true }
+        return converter.plausibility(of: reading) - DefaultSettings.wordReadAsRomajiCost > converter.plausibility(of: whole)
+    }
+
+    /// 「.」の前の語のうち，打ったままの英字にする範囲．日本語のまま残す名前(「議事録.pdf」)なら空，名前でなければ(文の終わりなら) nil
+    private func stemRange(before symbol: Composition.SymbolPosition, ending: TypedFileName.Ending, in composition: Composition, keys: [Character]) -> Range<Int>? {
+        let end = symbol.before.upperBound
+        if symbol.followsEnglish {
+            // 英字として入れた語．確定させた英単語は，辞書の書き方(Docker)でなく打ったとおりにする
+            return composition.frozenWordKeyRanges.first { $0.upperBound == end && $0.lowerBound >= symbol.before.lowerBound } ?? end..<end
+        }
+        let typed = String(keys[symbol.before])
+        guard typed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
+        // 部分の全体が英単語(「memo」「main」)．ローマ字として読める拡張子の前では，よく使う日本語(「それ。ご」)を英単語にしない
+        if typed.allSatisfy(\.isLetter), englishWord(typed) != nil {
+            let reading = WordLanguageClassifier.reading(of: typed)
+            if ending != .readable || reading.map({ converter.plausibility(of: $0) < DefaultSettings.commonJapaneseWordPlausibility }) ?? true { return symbol.before }
+        }
+        guard ending != .readable else { return nil }
+        // ローマ字として読めない英字を含む名前(「config」→ こんふぃg)は，日本語が前に付いていなさそうな短いものだけ，部分の全体を名前とみなす
+        if WordLanguageClassifier.reading(of: typed) == nil {
+            return ending == .code && typed.count <= DefaultSettings.maximumTypedFileStemLength ? symbol.before : nil
+        }
+        // かなになった語は，最後の文節が名詞だけのときに名前とみなす．「です」「行った」で終わる文のあとの「.」は句点
+        let boundaries = composition.boundaries.filter { symbol.before.contains($0.rawCount) || $0.rawCount == end }
+        guard let first = boundaries.first, let last = boundaries.last, last.rawCount == end else { return nil }
+        let reading = String(Array(composition.kana)[first.kanaCount..<last.kanaCount])
+        let words = converter.segmentationWords(for: reading)
+        guard words.reduce(0, { $0 + $1.readingCount }) == reading.count, let clause = ClauseSplitter.clauses(of: words).last,
+              clause.readingCount >= 2 else { return nil }
+        var position = reading.count
+        for word in words.reversed() where position > reading.count - clause.readingCount {
+            guard word.startsWithNoun, !word.isFunctionWord, !word.endsWithParticle else { return nil }
+            position -= word.readingCount
+        }
+        guard ending == .code else { return end..<end }
+        let start = first.kanaCount + reading.count - clause.readingCount
+        return boundaries.first { $0.kanaCount == start }.map { $0.rawCount..<end }
+    }
+
+    /// 記号を打つ前に，打ち終えた語を英単語として確定させる(「window」+「,」→「window、」)．
+    /// ここで調べるのは，打鍵が止まったときに英単語にした語と，辞書を引くだけで分かる語(子音で終わる英単語など)だけ．
+    /// 読みのもっともらしさの要る語(「gitwotukau」の git)は，あとで freezeFinishedRegions が調べる
+    func finishWord(in composition: inout Composition) {
+        guard !isSuspended, Self.isAvailable(for: composition) else { return }
+        if freezeWholeTypedWord(in: &composition) { return }
+        if active == nil, tentative != nil {
+            _ = freezeWordReadAsRomaji(in: &composition)
+        } else if active == nil {
+            active = wordEndingWithPendingConsonant(in: composition, tentatively: false)
+        }
+        commit(into: &composition)
+        tentative = nil
+    }
+
+    /// 記号で終わった部分(「gitwotukau,」の「gitwotukau」)の英単語を見分けて，英単語として確定させる．部分ごとに 1 回だけ調べる．
+    /// 打鍵が止まったときと変換・確定の前に，freezeWords より先に呼ぶ．読みを変えたら true
+    func freezeFinishedRegions(in composition: inout Composition, leftContext: WordLanguageContext) -> Bool {
+        guard !isSuspended, Self.isAvailable(for: composition) else { return false }
+        var changed = false
+        while let region = composition.finishedRegions.first(where: { $0.end.rawCount > examinedRawCount }) {
+            examinedRawCount = region.end.rawCount
+            let before = composition.kana.prefix(region.start.kanaCount)
+            let part = EnglishWordCorrector(lexicon: lexicon, settings: settings, converter: converter, classifier: classifier)
+            part.context = Context(correctsOnlyInJapanese: context.correctsOnlyInJapanese, precedingCharacter: before.last ?? context.precedingCharacter,
+                                   followsJapanese: context.followsJapanese || before.contains(where: WordLanguageJudge.isJapanese))
+            part.dismissedKanaStart = dismissedKanaStart.map { $0 - region.start.kanaCount }
+            var reading = composition.extracting(region)
+            var restored = false
+            let partContext = before.isEmpty ? leftContext : WordLanguageContext.of(precedingText: String(before))
+            guard part.freezeWords(in: &reading, leftContext: partContext, tentatively: false, restored: &restored) != nil else { continue }
+            let shift = composition.replace(region, with: reading)
+            // 後ろの部分の補正の位置を，読みの長さが変わった分だけずらす
+            active?.kanaStart += shift
+            extendedFrom?.kanaStart += shift
+            if let start = dismissedKanaStart, start >= region.end.kanaCount { dismissedKanaStart = start + shift }
+            changed = true
+        }
+        return changed
+    }
+
+    /// 今までに打った部分を，英単語を見分け終えたことにする．打ち間違いを直した読みに記号を続けたときに使う(直した読みから英単語を探さない)
+    func skipRegions(upTo rawCount: Int) {
+        examinedRawCount = max(examinedRawCount, rawCount)
+    }
+
+    /// 読み(記号があれば最後の記号より後ろ)の全体が，英語にも日本語にも読める語(「make」→ まけ)で，英語にすると見分けたら英単語として確定させる．
     /// ローマ字入力では日本語を打つのが主なので，前が英語のとき(「Let's」のあと)と，利用者が英語にすると決めた語だけを英語にする
     /// (WordLanguageJudge の japaneseFirst)．打鍵が止まったときと変換・確定の前に呼ぶ．確定させたら true
     func freezeEnglishWord(in composition: inout Composition, context: WordLanguageContext) -> Bool {
         guard let keys = wholeReadingKeys(of: composition),
             classifier.language(of: keys, context: context, mode: .japaneseFirst) == .english else { return false }
-        active = Correction(rawStart: 0, kanaStart: 0, keys: keys, word: lexicon.spelling(of: keys) ?? keys)
+        let start = composition.lastRegionStart
+        active = Correction(rawStart: start.rawCount, kanaStart: start.kanaCount, keys: keys, word: lexicon.spelling(of: keys) ?? keys)
         commit(into: &composition)
         return true
     }
 
-    /// 打ったキーの全体が 1 つの英単語で，ローマ字として読めない(日本語ではない)のに，読みがその英単語になっていなければ，
+    /// 打ったキー(記号があれば最後の記号より後ろ)の全体が 1 つの英単語で，ローマ字として読めない(日本語ではない)のに，読みがその英単語になっていなければ，
     /// 全体をその英単語として確定させる．長い英単語は，途中まで打ったところが別の語の綴りの誤りに見えて直され
     /// (「astro」→ strew)，続きがかなになって確定してしまうことがある(「astronomy」→ あstrewのmy)．
     /// 打鍵が止まったときと変換・確定の前に呼ぶ．確定させたら true
     func freezeWholeTypedWord(in composition: inout Composition) -> Bool {
+        let start = composition.lastRegionStart
         guard !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english, settings.current.typoCorrection != .off,
-            let keys = composition.rawKeys, keys.count >= DefaultSettings.minimumCorrectionLength, keys.count <= DefaultSettings.maximumCorrectionLength,
+            let keys = lastRegionKeys(of: composition), keys.count >= DefaultSettings.minimumCorrectionLength, keys.count <= DefaultSettings.maximumCorrectionLength,
             keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }), WordLanguageClassifier.reading(of: keys) == nil,
             !settings.current.correction.isException(keys: keys, reading: ""), let word = englishWord(keys),
             // 途中を英単語として直したか確定させたときだけ．まだ何も直していない読み(「hand」)は，今までどおりの決まりで見分ける
-            active != nil || (composition.frozenReadingEnd > 0 && composition.kana != word) else { return false }
-        if let current = active, current.rawStart == 0, current.keys == keys, current.word == word { return false }
-        active = Correction(rawStart: 0, kanaStart: 0, keys: keys, word: word)
+            active != nil || (composition.frozenReadingEnd > start.kanaCount && composition.kana.dropFirst(start.kanaCount) != word) else { return false }
+        if let current = active, current.rawStart == start.rawCount, current.keys == keys, current.word == word { return false }
+        active = Correction(rawStart: start.rawCount, kanaStart: start.kanaCount, keys: keys, word: word)
         commit(into: &composition)
         return true
     }
 
-    /// freezeEnglishWord が英語か日本語かを見分けるキーの並び(読み全体が小文字の英字で，ローマ字として読める)．見分けないときは nil
+    /// 打ったキーのうち，最後の記号より後ろ．記号が無ければ全体
+    private func lastRegionKeys(of composition: Composition) -> String? {
+        composition.rawKeys.map { String($0.dropFirst(composition.lastRegionStart.rawCount)) }
+    }
+
+    /// freezeEnglishWord が英語か日本語かを見分けるキーの並び(記号より後ろの全体が小文字の英字で，ローマ字として読める)．見分けないときは nil
     private func wholeReadingKeys(of composition: Composition) -> String? {
         guard active == nil, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english, settings.current.typoCorrection != .off,
-            let keys = composition.rawKeys, !keys.isEmpty, keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }),
+            let keys = lastRegionKeys(of: composition), !keys.isEmpty, keys.allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }),
             composition.isSettled,
             WordLanguageClassifier.reading(of: keys) != nil else { return nil }
         return keys
@@ -297,6 +597,7 @@ final class EnglishWordCorrector {
         let aligned = Set(composition.boundaries.map(\.rawCount))
         let keys = Array(raw)
         let kana = Array(composition.conversionReading)
+        let searchStart = composition.englishSearchStart
         var found: [(gain: Double, correction: Correction)] = []
         // 文の途中から末尾までが，ローマ字として読めない英単語になっている部分(「kyouha」+「google」)と，その前の読みのもっともらしさ
         var endings: [(score: Double, correction: Correction)] = []
@@ -309,7 +610,7 @@ final class EnglishWordCorrector {
             if tail.containsInvalidRomaji, tail.keys.count >= DefaultSettings.minimumCorrectionLength,
                tail.keys.count <= DefaultSettings.maximumWordReadAsRomajiLength, WordLanguageClassifier.reading(of: tail.keys) == nil,
                !customization.isException(keys: tail.keys, reading: ""), let word = englishWord(tail.keys) {
-                let before = String(kana[composition.frozenReadingEnd..<tail.kanaStart])
+                let before = String(kana[searchStart..<tail.kanaStart])
                 endings.append((before.isEmpty ? 0 : converter.plausibility(of: before),
                                 Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)))
             }
@@ -344,12 +645,12 @@ final class EnglishWordCorrector {
                 guard rule.readsAsEnglish(endsOnBoundary: false, japanese: whole, following: score, followingReading: following.conversionReading) else { continue }
                 // 文の全体で比べる．英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，全体を日本語として読んだもっともらしさを
                 // どれだけ上回るか．英単語のところで切った読み(「あつ」+ iot +「や」)が不自然なら，全体(あついおちゃ)の方がもっともらしい
-                let before = String(kana[composition.frozenReadingEnd..<tail.kanaStart])
+                let before = String(kana[searchStart..<tail.kanaStart])
                 // 英単語にしたときの文のもっともらしさ(英単語の前と後ろ)
                 let english = (before.isEmpty ? 0 : converter.plausibility(of: before)) + score
                 var sentenceGain = Double.infinity
                 if !before.isEmpty || isAligned {
-                    let entire = before.isEmpty ? whole : converter.plausibility(of: String(kana[composition.frozenReadingEnd...]))
+                    let entire = before.isEmpty ? whole : converter.plausibility(of: String(kana[searchStart...]))
                     sentenceGain = english - entire
                     if !sentenceGain.isFinite { sentenceGain = -.infinity }
                 }
@@ -358,6 +659,9 @@ final class EnglishWordCorrector {
                 // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)と，文の全体で比べて英単語の方がはっきりもっともらしい語
                 // (「kyouhamessagegaarimasu」の message)は英単語として調べる
                 if isAligned, !readsUnlikeJapanese(word), sentenceGain <= DefaultSettings.wordReadAsRomajiCost { continue }
+                // よく使う英単語でも英語の語の辞書の語でもない語は，日本語の語の終わりと助詞(「北斗ら」+「が」の raga)に重なることがある．
+                // はっきり日本語でない読みのほかは，度合いがもっと大きいときだけ英単語にする
+                if isAligned, !lexicon.isCommonWord(word), lexicon.spelling(of: word) == nil, !readsFarFromJapanese(word), sentenceGain <= DefaultSettings.rareWordReadAsRomajiCost { continue }
                 // 英単語にしたときの文がいちばんもっともらしいものを選ぶ(「reviewga」は review + が．れ + view + が にしない)
                 let gain = english.isFinite ? english : score - whole
                 found.append((gain, Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: word, word: spelling)))
@@ -496,6 +800,13 @@ final class EnglishWordCorrector {
             && WordLanguageJudge.readsUnlikeJapanese(plausibilityPerCharacter: plausibility / Double(max(reading.count, 1)), readingCount: reading.count)
     }
 
+    /// 語をローマ字として読んだ読みが，はっきり日本語でないか(「file」→ ふぃぇ)．readsUnlikeJapanese より厳しく見る
+    private func readsFarFromJapanese(_ word: String) -> Bool {
+        guard let reading = WordLanguageClassifier.reading(of: word) else { return true }
+        let plausibility = converter.plausibility(of: reading)
+        return plausibility.isFinite && plausibility / Double(max(reading.count, 1)) < DefaultSettings.maximumForeignPlausibilityPerCharacter
+    }
+
     /// keys が英語の辞書の語なら，確定させる書き方(英語の語の辞書の書き方か，打ったとおり)．
     /// 小文字で打った固有名詞(「microsoft」)は，先頭を大文字にした形が辞書にあればその形にする．
     /// 固有名詞を調べるのは，ローマ字として読めない並びだけ(「osaka」→ おさか を Osaka にしない)
@@ -526,7 +837,7 @@ final class EnglishWordCorrector {
         let rule = TypoCorrectionRule(level: settings.current.typoCorrection)
         // 語の始まり．確定させた英単語の後ろの区切りと，最後に確定させた英単語の始まり(「Type」+「Script」)
         var starts = composition.boundaries
-            .filter { $0.rawCount <= lastUppercase && $0.kanaCount >= composition.frozenReadingEnd && $0.kanaCount <= kana.count }
+            .filter { $0.rawCount <= lastUppercase && $0.kanaCount >= composition.englishSearchStart && $0.kanaCount <= kana.count }
             .map { (raw: $0.rawCount, kana: $0.kanaCount, frozenEnd: Int?.none) }
         // 確定させた英単語から始まる語は，その英単語より長いものだけ
         if let frozen = composition.tailFromLastFrozenWord, let length = composition.lastFrozenWordLength, frozen.rawStart <= lastUppercase {
@@ -558,7 +869,7 @@ final class EnglishWordCorrector {
             let before = start.kana > 0 ? kana[start.kana - 1] : context.precedingCharacter
             guard keys[start.raw...lastUppercase].allSatisfy({ $0.isASCII && $0.isLetter }),
                   !(before.map(TypoCorrectionRule.continuesIdentifier) ?? false),
-                  !context.correctsOnlyInJapanese || rule.isInJapaneseSentence(before: kana.prefix(start.kana), precedingCharacter: context.precedingCharacter)
+                  correctsWord(at: start.kana, in: kana)
             else { continue }
             let longest = min(keys.count, start.raw + DefaultSettings.maximumCorrectionLength)
             if start.raw < lastUppercase {
@@ -595,13 +906,14 @@ final class EnglishWordCorrector {
     /// (「あたらし」+ iOS より「あたらしい」+ OS)．前に日本語が無いとき，頭がかなになり切っていないとき(「まc」+ OS)は false．
     /// 助詞のあとの語(「きょうは」+ iPad)は，頭を付けた読み(きょうはい)がずっともっともらしくないので英単語にする
     private func continuesJapanese(headOf start: (raw: Int, kana: Int, frozenEnd: Int?), in composition: Composition, keys: [Character], kana: [Character]) -> Bool {
-        guard start.kana > composition.frozenReadingEnd,
+        let searchStart = composition.englishSearchStart
+        guard start.kana > searchStart,
               let uppercase = keys[start.raw...].firstIndex(where: { $0.isASCII && $0.isUppercase }), uppercase > start.raw,
               let boundary = composition.boundaries.first(where: { $0.rawCount == uppercase + 1 }), boundary.kanaCount - 1 > start.kana,
               boundary.kanaCount - 1 <= kana.count else { return false }
         let head = kana[start.kana..<boundary.kanaCount - 1]
         guard !head.contains(where: { $0.isASCII }) else { return false }
-        let before = String(kana[composition.frozenReadingEnd..<start.kana])
+        let before = String(kana[searchStart..<start.kana])
         let apart = converter.plausibility(of: before), joined = converter.plausibility(of: before + String(head))
         return apart.isFinite && joined.isFinite && joined > apart - DefaultSettings.capitalizedWordHeadCost
     }
@@ -636,8 +948,7 @@ final class EnglishWordCorrector {
     /// 英語の辞書にはめったに使わない語(chine)も載っているので，よく使う語の途中を英単語と取り違えないために調べる
     private func endsCommonWord(keys: [Character], start: Int, end: Int, in composition: Composition) -> Bool {
         guard start > 0, !lexicon.isCommonWord(String(keys[start..<end])) else { return false }
-        var starts = composition.boundaries.filter { $0.rawCount < start && $0.kanaCount >= composition.frozenReadingEnd }.map(\.rawCount)
-        if composition.frozenReadingEnd == 0 { starts.append(0) }
+        let starts = composition.boundaries.filter { $0.rawCount < start && $0.kanaCount >= composition.englishSearchStart }.map(\.rawCount)
         return starts.contains { end - $0 <= DefaultSettings.maximumWordReadAsRomajiLength && lexicon.isCommonWord(String(keys[$0..<end])) }
     }
 
@@ -676,7 +987,7 @@ final class EnglishWordCorrector {
             guard tail.keys.count >= minimum else { continue }
             let before = tail.kanaStart > 0 ? kana[tail.kanaStart - 1] : context.precedingCharacter
             guard !(before.map(TypoCorrectionRule.continuesIdentifier) ?? false),
-                  !context.correctsOnlyInJapanese || rule.isInJapaneseSentence(before: kana.prefix(tail.kanaStart), precedingCharacter: context.precedingCharacter),
+                  correctsWord(at: tail.kanaStart, in: kana),
                   !customization.isException(keys: tail.keys, reading: ""), let word = englishWord(tail.keys) else { continue }
             return Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: tail.keys, word: word)
         }
@@ -780,6 +1091,7 @@ final class EnglishWordCorrector {
         extendedFrom = nil
         dismissedKanaStart = nil
         tentative = nil
+        examinedRawCount = 0
         isSuspended = false
         context = Context()
     }

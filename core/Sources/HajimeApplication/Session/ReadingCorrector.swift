@@ -74,7 +74,8 @@ final class ReadingCorrector {
     /// 打っている途中は，かなになり切っていないローマ字が末尾にあれば見直さない(打ちかけの「k」を余分な 1 打として消さない)．
     /// 打ち終えたとき(final)は，それも打ち間違いとして見直す
     private func reviewableRegion(of typed: Composition, final: Bool = false, ignoresDismissal: Bool = false) -> Region? {
-        guard let all = typed.rawKeys, let boundary = typed.boundaryAfterEnglish,
+        // 記号を含む読みは見直さない
+        guard !typed.containsSymbols, let all = typed.rawKeys, let boundary = typed.boundaryAfterEnglish,
             final || typed.isSettled,
             ignoresDismissal || !(dismissedKeys.map(all.hasPrefix) ?? false) else { return nil }
         // 表だけで決めるローマ字の表(RomajiTable.Resolution.tableDriven)では nil になるので，見直さない
