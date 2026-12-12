@@ -2243,7 +2243,7 @@ public final class InputSession {
             if settings.current.liveConverts(readingLength: liveReadingLength), !(codeRestraintApplies && readingEndsWithAlphanumeric) {
                 if composition.isSettled {
                     if let live = liveCandidate() { return live }
-                } else if isSettled || !codeRestraintApplies, let live = bestWholeCandidate(for: composition.kana) {
+                } else if !codeRestraintApplies || displayedText != composition.displayReading, let live = bestWholeCandidate(for: composition.kana) {
                     // 打ちかけの子音(「きょうはk」の k)はかなにならないので，かなになった部分だけを変換して見せている文に付ける．
                     // エディタとターミナルで打鍵が止まる前なら，表示と同じく読みのまま確定する(R-06)
                     let shown = lastLive.flatMap { $0.reading == composition.kana ? $0.shown : nil } ?? live.text
