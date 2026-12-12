@@ -110,6 +110,11 @@ public enum ClauseDisagreement {
             self.alternativeLimit = alternativeLimit
             self.ratioLimit = ratioLimit
         }
+
+        /// 製品で使う値(DefaultSettings)
+        public static let standard = Thresholds(scoreMargin: DefaultSettings.rereadingScoreMargin, fusionMargin: DefaultSettings.rereadingFusionMargin,
+                                                tagLimit: DefaultSettings.rereadingTagLimit, alternativeLimit: DefaultSettings.rereadingAlternativeLimit,
+                                                ratioLimit: DefaultSettings.rereadingMarkRatioLimit)
     }
 
     /// 票を文節ごとに比べる(絞る前)．excluded は比べない文節の番号

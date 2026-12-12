@@ -1149,17 +1149,47 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         if arrived { arrivalObserver?() }
     }
 
-    func segmentationWords(for reading: String) -> [HajimeDomain.Candidate.Word] {
-        guard !reading.isEmpty else { return [] }
-        if let cached = segmentationCache[reading] { return cached }
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        // 語の区切りだけを使うので，Zenzai・絵文字・特別な候補・打ち間違いの補正を使わない(plausibility と同じ軽い変換)
+    /// 語の区切りを求める変換の指定．語の区切りだけを使うので，Zenzai・絵文字・特別な候補・打ち間違いの補正を使わない(plausibility と同じ軽い変換)
+    private var segmentationOptions: ConvertRequestOptions {
         var options = engine.options(leftContext: nil, usesZenzai: false, candidateCount: 1, rescores: true)
         options.textReplacer = .empty
         options.specialCandidateProviders = []
         options.typoCorrectionMode = .disabled
         options.learningType = .nothing
+        return options
+    }
+
+    /// 裏で求めている語の区切りの読みと，その入力の区切り(generation)
+    private var segmentationBusy: (reading: String, generation: Int)?
+    private let segmentationMailbox = SegmentationMailbox()
+
+    /// 語の区切りを軽い変換器のスレッドで求めておく．打鍵が止まったあとの読み直しで，長い文の変換がメインスレッドを塞がないようにする．
+    /// 変換は途中で止められないので，求めているあいだに次の入力に移っても終わるまで待ち，届いた結果は捨てる
+    func prepareSegmentationWords(for reading: String) -> Bool {
+        guard !reading.isEmpty, segmentationCache[reading] == nil else { return true }
+        for delivery in segmentationMailbox.take() where delivery.generation == generation {
+            segmentationCache[delivery.reading] = Self.words(of: delivery.data)
+        }
+        if segmentationCache[reading] != nil { return true }
+        guard segmentationBusy == nil else { return false }
+        segmentationBusy = (reading, generation)
+        let job = BackgroundSegmentation(reading: reading, options: segmentationOptions, session: lightSessionID, generation: generation,
+                                         gate: engine.plausibilityGate, mailbox: segmentationMailbox)
+        engine.lightQueue.async { [weak self] in
+            job.run()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.segmentationBusy = nil }
+            }
+        }
+        return false
+    }
+
+    func segmentationWords(for reading: String) -> [HajimeDomain.Candidate.Word] {
+        guard !reading.isEmpty else { return [] }
+        if let cached = segmentationCache[reading] { return cached }
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        let options = segmentationOptions
         let data = engine.withSession(scoringSessionID) { converter -> [DicdataElement]? in
             converter.stopComposition()
             return converter.requestCandidates(composing, options: options).mainResults
@@ -2039,5 +2069,53 @@ struct BackgroundPlausibility: @unchecked Sendable {
             }
         }
         return (best ?? nil) ?? -.infinity
+    }
+}
+
+/// 裏で求めた語の区切りを，メインスレッドが取り込むまで置いておく
+final class SegmentationMailbox: @unchecked Sendable {
+    struct Delivery {
+        var reading: String
+        var data: [DicdataElement]
+        var generation: Int
+    }
+
+    private let lock = NSLock()
+    private var deliveries: [Delivery] = []
+
+    func put(_ delivery: Delivery) {
+        lock.withLock { deliveries.append(delivery) }
+    }
+
+    func take() -> [Delivery] {
+        lock.withLock {
+            defer { deliveries = [] }
+            return deliveries
+        }
+    }
+}
+
+/// 語の区切り(AzooKeyConverterSession.segmentationWords)を，軽い変換器のスレッドで求める
+struct BackgroundSegmentation: @unchecked Sendable {
+    var reading: String
+    var options: ConvertRequestOptions
+    var session: KanaKanjiConverter.ConversionSessionID
+    var generation: Int
+    var gate: ConverterGate
+    var mailbox: SegmentationMailbox
+
+    func run() {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        let data: [DicdataElement]?? = gate.use { converter in
+            try? converter.withSession(session) {
+                // 同じセッションを読みのもっともらしさ(BackgroundPlausibility)も使う．指定の違う変換の途中の状態を互いに引き継がせない
+                converter.stopComposition()
+                defer { converter.stopComposition() }
+                return converter.requestCandidates(composing, options: options).mainResults
+                    .first { AzooKeyConverterSession.readingCount($0.composingCount, readingLength: reading.count) == reading.count }?.data
+            }
+        }
+        mailbox.put(.init(reading: reading, data: (data ?? nil) ?? [], generation: generation))
     }
 }

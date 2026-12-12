@@ -52,6 +52,8 @@ public enum DefaultSettings {
 
     /// ゲームを見分けて，入力先を移したときに英数のモードにするか(Settings.autoDirectModeInGames)
     public static let autoDirectModeInGames = true
+    /// 自動で英数にするゲームで，入力していないときに Enter か Esc を押したら英数のモードに戻すか(Settings.returnsToDirectInGames)
+    public static let returnsToDirectInGames = true
     /// 既知のゲームの実行ファイルの名前(小文字)．入力欄の無いあいだも IME を切らない版があるもの(GameDetector)．
     /// 除外設定の決まり(Settings.profileRules)とは別に持つので，保存済みの設定にも届く
     public static let knownGameApplications: [String] = [
@@ -497,6 +499,12 @@ public enum DefaultSettings {
     public static let rereadingScoringLimit = 3
     /// 割れた文節が文節の数のこの割合を超えたら，変換器のどれかが崩れているとみなして 1 つも見せない
     public static let rereadingMarkRatioLimit = 0.5
+    /// 打鍵が止まってから，複数の変換器の結果を比べて変換が分かれた所を示すまでの時間(秒)
+    public static let rereadingDelay = 1.0
+    /// 読み直しが rereadingDelay からこれ(秒)たっても終わらなければ，その入力では示さない．遅れて出たチップで Tab の意味が変わらないようにする
+    public static let rereadingPatience = 3.0
+    /// チップ(別の候補のウィンドウ)を出しておく時間(秒)．利用者が操作しなくても出るので，席を離れたあいだ出したままにしない
+    public static let rereadingChipLifetime = 20.0
     /// 読み直す読みの長さの上限(文字数)．長い読みは変換も採点の文脈も長くなる
     public static let rereadingMaximumReadingLength = 60
     /// 設定のファイルの大きさの上限(docs/dev/SECURITY-MODEL.md の「外から来るファイル」)．ユーザー辞書を上限いっぱい(10,000 語，読み 32 字，語 64 字)に登録しても，
@@ -557,6 +565,7 @@ public enum DefaultSettings {
     /// 英単語にしない読みの長さを選べる範囲(文字)．0 は長さで区別しない
     public static let englishSkipLengthRange = 0...10
     public static let correctionDelayRange = 0.4...3.0
+    public static let rereadingDelayRange = 0.5...5.0
     /// 入力中の予測を，打鍵が止まってから出すまでの時間(秒)と，選べる範囲(Settings.predictionDelay)
     public static let predictionDelay = 0.5
     public static let predictionDelayRange = 0.1...2.0

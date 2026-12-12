@@ -68,6 +68,8 @@ public final class EngineService {
         /// 打鍵の合間の Zenzai の変換(performDeferredConversion)が打鍵の間隔より長くかかったか．
         /// true のあいだは合間に求めず，打鍵が止まったときに求める(次の打鍵を待たせない)．入力を終えたら戻す
         var deferredIsSlow = false
+        /// 読み直しのチップを出した時刻．rereadingChipLifetime たったら閉じる
+        var chipShownAt: ContinuousClock.Instant?
         /// 裏で求めていた変換が届いたか(InputSession.setConversionArrivalHandler)．次の wake で表示を出し直す
         var conversionArrived = false
     }
@@ -92,6 +94,8 @@ public final class EngineService {
     /// 訂正を求めているあいだ，求め終わったかを見に来てもらう間隔(ミリ秒)．
     /// DLL からエンジンへは要求と応答しか無いので，DLL のタイマーの wake で結果を渡す
     public static let correctionPollMilliseconds: UInt32 = 30
+    /// 読み直しを 1 歩ずつ進めるあいだ，次に来てもらうまでの時間
+    public static let rereadingPollMilliseconds = latticeWarmingPollMilliseconds
 
     /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
     /// Linux の Fcitx 5 のアドオンが，候補のウィンドウを入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)．
@@ -654,7 +658,7 @@ public final class EngineService {
         let context = InputContext(wire, settings: settings.current)
         if let caret = wire.caret { lastAnchor = caret }
         guard let event = KeyEvent(input) else {
-            return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, wakeAfter: nil))
+            return .edit(handled: false, operations: [], state: state(of: current.input, application: current.application, isGame: current.isGame, wakeAfter: nil))
         }
         // 次のキーが来たら，前のキーの並びの訂正は要らない(待たせていた変換も InputSession がやめる)．
         // 前もって求めていた分も途中でやめる(途中までの探索は訂正を求めるものが覚えていて，次に使う)
@@ -770,6 +774,16 @@ public final class EngineService {
                 actions += current.input.review(context: context)
                 sessions[session]?.warming = current.input.latticeWarmingSteps
             }
+        } else if rereads(current), rereadingDelay(of: current) == 0 {
+            // 見直しまで済んだら，ほかの変換器の結果と比べて，変換が分かれた所を示す．1 回の wake に 1 歩ずつ進める(macOS の HajimeInputController と同じ)
+            if elapsed(since: current.stoppedAt) > settings.current.rereadingDelay + DefaultSettings.rereadingPatience {
+                current.input.skipRereading()
+            } else if case .finished(let shown) = current.input.advanceRereading(context: context) {
+                actions += shown
+                sessions[session]?.chipShownAt = now()
+            }
+        } else if current.input.showsRereadingChip, elapsed(since: current.chipShownAt) >= DefaultSettings.rereadingChipLifetime {
+            actions += current.input.closeRereadingChip(context: context)
         }
         startPrefetch(session: session)
         return edit(actions, handled: true, session: session, anchor: lastAnchor)
@@ -878,7 +892,8 @@ public final class EngineService {
                                                                                                   keyboardLayout: WireSessionState.keyboardLayout(for: current)))
         }
         let wake = wakeOnlyForHandwriting ? (handwriting?.session == session ? Self.handwritingPollMilliseconds : nil) : wakeAfter(session)
-        return .edit(handled: handled, operations: routed.edits, state: state(of: input, application: sessions[session]?.application, wakeAfter: wake))
+        return .edit(handled: handled, operations: routed.edits, state: state(of: input, application: sessions[session]?.application,
+                                                                                    isGame: sessions[session]?.isGame ?? false, wakeAfter: wake))
     }
 
     private func wakeAfter(_ session: UInt32) -> UInt32? {
@@ -917,7 +932,26 @@ public final class EngineService {
         if current.input.awaitsReview {
             return min(Self.milliseconds(reviewDelay(of: current)), prefetch ?? .max)
         }
+        if rereads(current) {
+            return min(max(Self.milliseconds(rereadingDelay(of: current)), Self.rereadingPollMilliseconds), prefetch ?? .max)
+        }
         return prefetch
+    }
+
+    /// 読み直しを待っているか．候補を手元側(入力の枠組みの一覧)に出す入力欄では，チップの出方を確かめるまで動かさない
+    private func rereads(_ current: Session) -> Bool {
+        !current.presentsInClient && current.input.awaitsRereading
+    }
+
+    /// 読み直すまでの残りの時間(秒)．打鍵が止まってから rereadingDelay たつまで待つ
+    private func rereadingDelay(of current: Session) -> Double {
+        max(settings.current.rereadingDelay - elapsed(since: current.stoppedAt), 0)
+    }
+
+    /// instant からたった時間(秒)．無ければ 0
+    private func elapsed(since instant: ContinuousClock.Instant?) -> Double {
+        guard let instant else { return 0 }
+        return (now() - instant) / .seconds(1)
     }
 
     /// 訂正を前もって求め始めるまでの残りの時間(秒)．打鍵から correctionPrefetchDelay たつまで待つ
@@ -1035,13 +1069,13 @@ public final class EngineService {
     }
 
     /// application は入力先のアプリ(activate で受け取ったもの)．除外設定で IME を使わないアプリなら，DLL が文字のキーを受け取ると答えない状態を返す
-    private func state(of input: InputSession, application: String?, wakeAfter: UInt32?) -> WireSessionState {
+    private func state(of input: InputSession, application: String?, isGame: Bool = false, wakeAfter: UInt32?) -> WireSessionState {
         // パレットを開いているあいだは，DLL にすべてのキーを送ってもらう(探す欄に打つ文字・矢印・Esc をアプリに渡さない)
         WireSessionState(mode: input.mode, isComposing: input.isComposing || input.isPaletteOpen, keymap: settings.current.keymap, wakeAfterMilliseconds: wakeAfter,
                          keyboardLayout: WireSessionState.keyboardLayout(for: settings.current),
                          undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
                          profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
-                         typesLetters: settings.current.inputStyle.typesLetters)
+                         typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames)
     }
 
     private func perform(_ action: HostAction) {

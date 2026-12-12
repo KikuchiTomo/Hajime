@@ -135,6 +135,13 @@ public final class FakeConverter: KanaKanjiConverting {
     public var languageModelScores: [String: Double] = [:]
     public var predictionTexts: [String: [String]] = [:]
     public func segmentationWords(for reading: String) -> [Candidate.Word] { words[reading] ?? [] }
+    /// 語の区切りを裏で求める作り(prepareSegmentationWords)をまねるとき，求め終えるまでに呼び直す回数．0 なら手元にあるものとして返す
+    public var segmentationPreparationDelay = 0
+    public func prepareSegmentationWords(for reading: String) -> Bool {
+        guard segmentationPreparationDelay > 0 else { return true }
+        segmentationPreparationDelay -= 1
+        return false
+    }
     public func languageModelScores(forKeys keys: [String]) -> [Double?] { keys.map { languageModelScores[$0] } }
     /// 確定した履歴(学習)にある予測の語句
     public var learnedPredictions: Set<String> = []

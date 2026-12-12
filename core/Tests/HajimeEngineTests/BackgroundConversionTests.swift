@@ -66,6 +66,28 @@ struct BackgroundConversionTests {
         #expect(deferred.committed == blocking.committed)
     }
 
+    @Test("読み直しのために裏で求めた語の区切りは，待って求めたときと同じ．読みのもっともらしさも変えない")
+    func backgroundSegmentationMatches() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-segmentation-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "segmentation")
+        let background = engine.makeSession(), blocking = engine.makeSession()
+        for reading in ["きょうはいいてんきですね", "わたしはあしたとうきょうでかいぎにしゅっせきします", "いとうさんはらいげつからかいはつちーむにいどうします", "こうかいしたしりょうをかいしゅうしてください"] {
+            let before = blocking.plausibility(of: reading)
+            var prepared = background.prepareSegmentationWords(for: reading)
+            #expect(!prepared)
+            for _ in 0..<5000 where !prepared {
+                try await Task.sleep(for: .milliseconds(2))
+                prepared = background.prepareSegmentationWords(for: reading)
+            }
+            #expect(prepared)
+            let words = background.segmentationWords(for: reading)
+            #expect(!words.isEmpty)
+            #expect(words == blocking.segmentationWords(for: reading))
+            #expect(background.plausibility(of: reading) == before)
+        }
+    }
+
     @Test("キーごとに変換が届いてから打っても，待って求めたときと同じ文を確定する", arguments: sentences)
     func commitsSameTextWithArrivals(keys: String) async throws {
         let deferred = try await type(keys, defers: true, waitsForArrival: true)
