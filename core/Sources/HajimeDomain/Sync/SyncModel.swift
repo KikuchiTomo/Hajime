@@ -89,7 +89,7 @@ public struct SyncLedger: Sendable, Equatable, Codable {
     public var groupModifiedAt: [SyncGroup: Date] = [:]
     /// ユーザー辞書の語を登録した時刻(「読み<タブ>語」で引く)
     public var dictionaryAddedAt: [String: Date] = [:]
-    /// 消した語と時刻(墓標)．ほかの Mac にも消したことを伝える
+    /// 消した語と時刻(削除の記録)．ほかの Mac にも消したことを伝える
     public var dictionaryTombstones: [String: Date] = [:]
     public var lastSyncedAt: Date?
 

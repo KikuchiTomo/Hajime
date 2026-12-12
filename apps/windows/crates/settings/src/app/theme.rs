@@ -238,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の_dpi_と_96dpi_の値を行き来する() {
+    fn ウィンドウの_dpi_と_96dpi_の値を行き来する() {
         let theme = Theme::fixed(true, 144);
         assert_eq!(theme.px(10.0), 15);
         assert_eq!(theme.dip(15), 10.0);
