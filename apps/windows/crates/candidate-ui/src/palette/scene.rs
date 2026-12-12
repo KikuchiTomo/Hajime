@@ -847,7 +847,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の大きさは配置と同じ() {
+    fn ウィンドウの大きさは配置と同じ() {
         for name in ["automatic", "platinum", "desk", "washi"] {
             let (layout, scene) = draw(&sample::emoji(), name, &Fixed);
             assert_eq!((scene.width, scene.height), (layout.width, layout.height));

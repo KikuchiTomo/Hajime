@@ -392,7 +392,7 @@ mod tests {
     }
 
     #[test]
-    fn シートは窓の真ん中に置き_部品はシートに収まる() {
+    fn シートはウィンドウの真ん中に置き_部品はシートに収まる() {
         let draft = CommandDraft::default();
         let layout = SheetLayout::new((900.0, 640.0), &draft, &Fixed);
         let dialog = layout.dialog;

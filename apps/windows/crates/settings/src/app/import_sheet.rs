@@ -349,7 +349,7 @@ impl ImportLayout {
             inner,
             (table_height - size::TABLE_HEADER_HEIGHT).max(0.0),
         );
-        // 列: 行の番号と品詞は決まった幅，ほかは中身の長さで配る(空いている列は見出しの幅まで縮めて，長い列に回す)
+        // 列: 行の番号と品詞は決まった幅，ほかは中身の長さに応じて割り当てる(空いている列は見出しの幅まで縮めて，長い列に回す)
         let columns_in = sheet.pending.preview.columns.clone();
         let content = inner - size::FIELD_PADDING_X * 2.0;
         let gaps = space::GROUP * columns_in.len() as f32;
@@ -469,7 +469,7 @@ fn column_title(column: Option<ImportColumn>) -> &'static str {
     }
 }
 
-/// 列の幅を中身の長さで配る(core の ColumnWidths.distribute と同じ)．natural は中身のいちばん長い幅，
+/// 列の幅を中身の長さに応じて割り当てる(core の ColumnWidths.distribute と同じ)．natural は中身のいちばん長い幅，
 /// minimum は縮めてもよい幅(見出しの幅)．収まるときは余りを中身の長さの割合で足し，収まらないときは
 /// 最小を超える分を同じ割合で削る．最小の合計も収まらなければ最小を割合で縮める
 pub fn distribute(natural: &[f32], minimum: &[f32], available: f32) -> Vec<f32> {
@@ -804,7 +804,7 @@ mod tests {
     }
 
     #[test]
-    fn シートは窓の真ん中に置き_部品と列はシートに収まる() {
+    fn シートはウィンドウの真ん中に置き_部品と列はシートに収まる() {
         let sheet = sheet(1, 1, 2);
         let layout = ImportLayout::new((1000.0, 800.0), &sheet, &Fixed);
         let dialog = layout.dialog;

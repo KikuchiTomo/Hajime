@@ -430,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn 足元を出さない窓は最後の候補の行の下に縁の内側の余白だけを置く() {
+    fn 足元を出さないウィンドウは最後の候補の行の下に縁の内側の余白だけを置く() {
         for style in [Style::Rounded, Style::Bevel] {
             let metrics = metrics(style);
             let with = place(
@@ -448,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓の幅の上限を超えるときは候補の列を狭める() {
+    fn ウィンドウの幅の上限を超えるときは候補の列を狭める() {
         let metrics = metrics(Style::Rounded);
         let layout = place(
             Style::Rounded,
