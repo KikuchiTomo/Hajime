@@ -5,8 +5,8 @@ import Foundation
 /// パスは利用者がファイルを選ぶ画面で選んだもの．エンジンはパスを組み立てずにそのまま使い，
 /// ローカルのドライブの絶対パスだけを受け付ける．Windows では「C:\」の形だけにし，
 /// ネットワークの共有(\\server\share)・デバイスや名前付きパイプ(\\.\，\\?\)・代替データストリームは断る
-enum LocalFilePath {
-    static func url(_ path: String, isDirectory: Bool = false) -> URL? {
+public enum LocalFilePath {
+    public static func url(_ path: String, isDirectory: Bool = false) -> URL? {
         guard !path.isEmpty, path.utf16.count <= maximumLength, !path.contains("\0"), isLocalAbsolute(path) else { return nil }
         let url = URL(fileURLWithPath: path, isDirectory: isDirectory)
         // 「..」で別の場所を指すパスは，選ぶ画面からは来ないので断る
