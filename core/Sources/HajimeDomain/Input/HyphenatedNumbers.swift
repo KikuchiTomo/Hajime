@@ -29,13 +29,60 @@ public enum HyphenatedNumbers {
 
     /// 変換した文(text)の「マイナス三」を，打ったとおりの「-3」に戻したもの．戻すところが無いか，打った並びと対応しなければ nil
     public static func restored(_ text: String, reading: String) -> String? {
+        // 先頭の 0 は後ろの「-」を手がかりに戻すので，「マイナス」を「-」に戻してから調べる
+        let minusRestored = restoringMinus(text, reading: reading)
+        return restoringLeadingZeros(minusRestored ?? text, reading: reading) ?? minusRestored
+    }
+
+    /// 「-」の前の，0 で始まる数字(「090-1234」の 090)が漢数字(九十)になっていれば，打ったとおりに戻したもの．戻すところが無ければ nil
+    private static func restoringLeadingZeros(_ text: String, reading: String) -> String? {
+        let characters = Array(reading)
+        var groups: [String] = [], start: Int?
+        for index in characters.indices {
+            let isDigit = characters[index].isASCII && characters[index].isNumber
+            if isDigit {
+                if start == nil { start = index }
+                continue
+            }
+            if let first = start, characters[index] == "-", characters[first] == "0", index - first >= 2 { groups.append(String(characters[first..<index])) }
+            start = nil
+        }
+        var result = text, searched = result.startIndex, changed = false
+        for group in groups {
+            guard let value = Int(group) else { return nil }
+            // 打ったとおりに残っているものは飛ばす
+            if let kept = result.range(of: group + "-", range: searched..<result.endIndex) {
+                searched = kept.upperBound
+                continue
+            }
+            var position = searched
+            while position < result.endIndex {
+                let numerals = result[position...].prefix { isNumeral($0) }
+                if !numerals.isEmpty, result[numerals.endIndex...].first == "-", self.value(of: numerals) == value {
+                    let offset = result.distance(from: result.startIndex, to: position) + group.count
+                    result.replaceSubrange(position..<numerals.endIndex, with: group)
+                    searched = result.index(result.startIndex, offsetBy: offset)
+                    changed = true
+                    break
+                }
+                position = numerals.isEmpty ? result.index(after: position) : numerals.endIndex
+            }
+        }
+        return changed ? result : nil
+    }
+
+    private static func isNumeral(_ character: Character) -> Bool {
+        digit(character) != nil || smallUnits[character] != nil || largeUnits[character] != nil
+    }
+
+    private static func restoringMinus(_ text: String, reading: String) -> String? {
         let runs = runs(in: reading)
         guard !runs.isEmpty, text.contains(minus), !reading.contains("まいなす"), !containsDecimal(reading) else { return nil }
         var result = "", rest = Substring(text), used = 0
         while !rest.isEmpty {
             if rest.hasPrefix(minus) {
                 // 値が打った数と同じところまで．「-3せん」の「マイナス三千」は「三」だけを戻して「千」を残す
-                let numerals = rest.dropFirst(minus.count).prefix { digit($0) != nil || smallUnits[$0] != nil || largeUnits[$0] != nil }
+                let numerals = rest.dropFirst(minus.count).prefix { isNumeral($0) }
                 guard used < runs.count, let typed = Int(runs[used].dropFirst()),
                       let length = (0...numerals.count).reversed().first(where: { value(of: numerals.prefix($0)) == typed }) else { return nil }
                 result += runs[used]

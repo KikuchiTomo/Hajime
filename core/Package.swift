@@ -20,7 +20,7 @@ let package = Package(
         // fork を revision で固定する(docs/dev/UPSTREAM.md)．
         .package(
             url: "https://github.com/KikuchiTomo/AzooKeyKanaKanjiConverter",
-            revision: "9aee9309825508503daacabba5c2d7b19b94fa3d",
+            revision: "5d5dc2ecf11b959d2348c1b6a9e3aae0d1541596",
             traits: [.trait(name: "Zenzai", condition: .when(traits: ["Zenzai"]))]
         ),
     ],
@@ -34,12 +34,15 @@ let package = Package(
                 "HajimeApplication",
                 .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
                 .target(name: "CWindowsHash", condition: .when(platforms: [.windows])),
+                .target(name: "CWindowsProcess", condition: .when(platforms: [.windows])),
             ],
             // Zenzai は llama.cpp(C++)を使うので，エンジンを読み込むターゲットは C++ との相互運用を有効にする
             swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
         ),
         // Windows の CNG(BCrypt)で SHA-256 を求め，ファイルの属性を読む C のラッパー(同梱の辞書とモデルの確認と，その記録．ADR 0017)．Windows のほかでは何もしない
         .target(name: "CWindowsHash", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
+        // 開いているファイルを引き継がせずに子プロセスを起動する C のラッパー．Windows のほかでは何もしない
+        .target(name: "CWindowsProcess"),
         // Windows のスペルチェッカー(ISpellChecker)を呼ぶ C のラッパー．Windows のほかでは何もしない
         .target(name: "CWindowsSpellCheck", linkerSettings: [.linkedLibrary("ole32", .when(platforms: [.windows]))]),
         .target(name: "HajimePersistence", dependencies: [

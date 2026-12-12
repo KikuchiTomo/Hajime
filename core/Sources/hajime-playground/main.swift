@@ -201,6 +201,8 @@ MainActor.assumeIsolated {
             SettlingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                    terms: playground.terms, usesFusion: playground.usesFusion,
                                    interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
+                                   followDelay: arguments.value(of: "--follow-delay").flatMap(Double.init)
+                                       ?? arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
                                    scenarios: names?.compactMap(SettlingEvaluation.Scenario.init(rawValue:)) ?? SettlingEvaluation.Scenario.allCases)
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
@@ -263,7 +265,8 @@ MainActor.assumeIsolated {
             Evaluation.live(cases: try EvaluationCase.load(from: file), engine: playground.engine)
         } else if let file = arguments.value(of: "--evaluate-typo") {
             try Evaluation.typo(file: file, engine: playground.engine, service: playground.typoService,
-                                typingInterval: arguments.value(of: "--typing-interval").flatMap(Double.init))
+                                typingInterval: arguments.value(of: "--typing-interval").flatMap(Double.init),
+                                interrupts: CommandLine.arguments.contains("--interrupts"))
         } else if let file = arguments.value(of: "--language-key-times") {
             try Evaluation.languageKeyTimes(file: file, line: arguments.value(of: "--line").flatMap(Int.init) ?? 1,
                                             idles: CommandLine.arguments.contains("--idle"), settles: CommandLine.arguments.contains("--settle"),
