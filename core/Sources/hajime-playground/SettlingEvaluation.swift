@@ -16,10 +16,10 @@ enum SettlingEvaluation {
         case settled
         /// 同じく待ってから Space(文全体の候補の一覧)
         case settledList
-        /// 待たずに，次のキーと同じ間隔で Space
+        /// 合間の処理を待たずに，最後のキーから followDelay(既定は打鍵の間隔)たったら Space
         case space
         case spaceList
-        /// 待たずに，次のキーと同じ間隔で Enter
+        /// 同じく待たずに Enter
         case enter
 
         var waits: Bool { self == .settled || self == .settledList }
@@ -73,7 +73,7 @@ enum SettlingEvaluation {
     }
 
     static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
-                    usesFusion: Bool, interval: Double, scenarios: [Scenario]) {
+                    usesFusion: Bool, interval: Double, followDelay: Double, scenarios: [Scenario]) {
         let spellChecker = languageEvaluationLexicon()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
@@ -104,7 +104,7 @@ enum SettlingEvaluation {
                     record.firstDecided = watch.firstDecided.map { TypingLatencyProbe.milliseconds($0 - typed.last) }
                     record.lastChange = watch.lastChange.map { TypingLatencyProbe.milliseconds($0 - typed.last) }
                 } else {
-                    _ = waitFor { try? await Task.sleep(until: typed.last + .milliseconds(Int(interval)), clock: .continuous); return true }
+                    _ = waitFor { try? await Task.sleep(until: typed.last + .milliseconds(Int(followDelay)), clock: .continuous); return true }
                 }
                 record.shown = watch.marked.text
                 _ = probe.takeCommitted()

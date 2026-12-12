@@ -240,7 +240,7 @@ enum Evaluation {
     /// service が無い(Zenzai なし)ときは訂正を求めずに見直す
     /// typingInterval を与えると，その間隔でキーを打ったときと同じに，打鍵の合間(correctionPrefetchDelay 止まったあと)に訂正を前もって求め，
     /// 次のキーで取り消す．打ち終えたあとも，見直すまで(correctionDelay)のあいだ前もって求める．見直しの時間は止まってから correctionDelay たったあとから測る
-    static func typo(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, typingInterval: Double? = nil) throws {
+    static func typo(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, typingInterval: Double? = nil, interruptInterval: Double? = nil) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         let clock = ContinuousClock()
         var counts: [String: Int] = [:]
@@ -262,6 +262,9 @@ enum Evaluation {
             if cancels { task.cancel() }
             return task
         }
+        // 訂正を求めているあいだ，同じモデルを使う変換を割り込ませる(変換に順番を譲っても，訂正の結果が変わらないことを確かめる)
+        let interrupter = interruptInterval.map { ConversionInterrupter(session: engine.makeEvaluationSession(), interval: $0) }
+        defer { interrupter?.stop() }
         for line in lines {
             let columns = line.split(separator: "\t").map(String.init)
             guard columns.count == 2 else { continue }
@@ -537,6 +540,33 @@ enum Evaluation {
 
     private static func contextNote(_ item: EvaluationCase) -> String {
         item.leftContext.map { "(文脈: \($0))" } ?? ""
+    }
+}
+
+/// 決まった間隔で，まだ求めていない変換を頼み続けるもの(--evaluate-typo --interrupts <秒>)
+@MainActor
+private final class ConversionInterrupter {
+    private var timer: Timer?
+    private var count = 0
+    private let session: any KanaKanjiConverting
+
+    init(session: any KanaKanjiConverting, interval: Double) {
+        self.session = session
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.count += 1
+                // 前の文字を毎回変え，前の結果を使い回さずにモデルを使わせる
+                self.session.endComposition()
+                self.session.setLeftContext("\(self.count)番目の例です。")
+                _ = self.session.candidates(for: "きょうはいいてんきです")
+            }
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        print("割り込ませた変換: \(count) 回")
     }
 }
 
