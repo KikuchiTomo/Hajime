@@ -106,6 +106,26 @@ struct SentenceRankingTests {
         #expect(try first([typed, candidate([("マry", 4)], total: -9)], reading: "mあry", in: model) == "mあry")
     }
 
+    @Test("読みを使う特徴の番号は，学習したときと同じカタカナの読みで作る．ひらがなの読みを渡しても同じになる")
+    func usesKatakanaReading() throws {
+        // 「機関」(読み キカン)の語の特徴の番号．重みを学習した道具と同じ式で求めたもの
+        let word = FingerprintTable.mix(Writer.key("機関") &* 0x9e37_79b9_7f4a_7c15 &+ FingerprintTable.mix(Writer.key("キカン")) &+ 0x632b_e59b_d9b4_e019)
+        let feature = UInt32(1 << 27) | UInt32(truncatingIfNeeded: FingerprintTable.mix(word &+ 0x9e37_79b9_7f4a_7c15) >> 37)
+        let bits: UInt32 = 20
+        let slot = Int(FingerprintTable.mix(UInt64(feature) &* 0x9e37_79b9_7f4a_7c15 &+ 0x0123_4567) & ((1 << UInt64(bits)) - 1))
+        // その番号の重みだけを 100 段にする
+        var data = Self.weights(dense: [:], bits: bits)
+        data[data.count - (1 << Int(bits)) + slot] = 100
+        let weights = try SentenceRankingWeights(data: data)
+        let model = try model(dense: [:])
+        let candidate = candidate([("機関", 3)], total: -10)
+        let expected: Double = 100 * Double(Self.step)
+        for reading in ["きかん", "キカン"] {
+            let features = try #require(SentenceRanking.features(of: candidate, reading: reading, model: model, weights: weights))
+            #expect(isClose(features[30], expected, within: 0.001))
+        }
+    }
+
     @Test("語の並びが文や読みと合わない候補があれば，選び直さない")
     func rejectsMismatchedWords() throws {
         let model = try model(dense: [0: 1])

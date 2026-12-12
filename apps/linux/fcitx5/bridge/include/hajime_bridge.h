@@ -37,6 +37,9 @@ enum HajimeKeyKind {
     HAJIME_KEY_HANKAKU_ZENKAKU,
     HAJIME_KEY_HENKAN,
     HAJIME_KEY_MUHENKAN,
+    /* 単独で押した左右の Alt(hajime_bridge_solo_key にだけ渡す) */
+    HAJIME_KEY_LEFT_ALT,
+    HAJIME_KEY_RIGHT_ALT,
 };
 
 enum HajimeModifier {
@@ -104,6 +107,10 @@ int hajime_bridge_key(HajimeBridge *bridge, uint32_t display, uint32_t kind, con
    1 を返したら，結果を hajime_bridge_key と同じに読む．キーはアプリにこれまでどおり渡す */
 int hajime_bridge_key_released(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t scan, uint32_t time,
                                const HajimeContext *context);
+/* すべてのキーの押下と離上で，hajime_bridge_key などより先に呼ぶ．左右の Alt を単独で押して離したかを見分ける．
+   kind は HAJIME_KEY_LEFT_ALT・HAJIME_KEY_RIGHT_ALT か，ほかのキーなら HAJIME_KEY_CHARACTER．
+   1 を返したら，切り替えなどのキーとして働いたので，結果を hajime_bridge_key と同じに読む．キーはアプリにこれまでどおり渡す */
+int hajime_bridge_solo_key(HajimeBridge *bridge, uint32_t display, uint32_t kind, int released, uint32_t time, const HajimeContext *context);
 /* hajime_bridge_wake_after の時間が過ぎたら呼ぶ(裏で求めた変換・訂正や，遅れた返事を受け取る) */
 void hajime_bridge_wake(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 入力先になった */
