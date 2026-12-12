@@ -52,7 +52,8 @@ public struct KeyEvent: Sendable, Equatable {
     /// テンキーで打ったか(数字と + - * / . =)．テンキーの数字を半角で確定する設定に使う
     public var isKeypad: Bool
     /// OS がキーを受けた時刻(ミリ秒．起点は OS が決め，32 ビットで一周する)．同時打鍵の判定に使い，差だけを見る．
-    /// 前のキーの処理を待たせても，届いた時刻と違って判定が変わらない．分からない OS では nil
+    /// 前のキーの処理を待たせても，届いた時刻と違って判定が変わらない．分からない OS では nil．
+    /// 離したことを知らせるとき(InputSession.release)は，離した時刻
     public var pressedAt: UInt32?
     /// 押し続けて OS がくり返したキーか
     public var isRepeat: Bool

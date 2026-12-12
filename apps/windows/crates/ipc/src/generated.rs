@@ -285,6 +285,9 @@ pub struct SessionState {
     #[serde(rename = "directAfterKeys")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_after_keys: Option<Vec<KeyChord>>,
+    #[serde(rename = "wantsKeyReleases")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wants_key_releases: Option<bool>,
 }
 
 impl fmt::Debug for SessionState {
@@ -297,6 +300,7 @@ impl fmt::Debug for SessionState {
             .field("precedingTextLength", &self.preceding_text_length)
             .field("keyboardLayout", &REDACTED)
             .field("directAfterKeys", &self.direct_after_keys)
+            .field("wantsKeyReleases", &self.wants_key_releases)
             .finish()
     }
 }
@@ -999,6 +1003,11 @@ pub enum RequestBody {
     Deactivate {
         session: u32,
     },
+    KeyReleased {
+        session: u32,
+        input: KeyInput,
+        context: FieldContext,
+    },
     Wake {
         session: u32,
         context: FieldContext,
@@ -1234,6 +1243,12 @@ impl fmt::Debug for RequestBody {
             Self::Deactivate { session, .. } => f
                 .debug_struct("Deactivate")
                 .field("session", session)
+                .finish(),
+            Self::KeyReleased { session, input, context, .. } => f
+                .debug_struct("KeyReleased")
+                .field("session", session)
+                .field("input", input)
+                .field("context", context)
                 .finish(),
             Self::Wake { session, context, .. } => f
                 .debug_struct("Wake")

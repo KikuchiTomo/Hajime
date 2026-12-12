@@ -307,6 +307,10 @@
         {
           "name": "directAfterKeys",
           "type": "[KeyChord]?"
+        },
+        {
+          "name": "wantsKeyReleases",
+          "type": "bool?"
         }
       ]
     },
@@ -1108,6 +1112,23 @@
             {
               "name": "session",
               "type": "u32"
+            }
+          ]
+        },
+        {
+          "name": "keyReleased",
+          "fields": [
+            {
+              "name": "session",
+              "type": "u32"
+            },
+            {
+              "name": "input",
+              "type": "KeyInput"
+            },
+            {
+              "name": "context",
+              "type": "FieldContext"
             }
           ]
         },

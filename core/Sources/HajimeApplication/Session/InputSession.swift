@@ -377,6 +377,18 @@ public final class InputSession {
     /// ほかのキーもすべて渡してもらうか．組み立て中のほかに，パレットを開いているあいだと，決まっていない打鍵を持っているあいだ
     public var wantsAllKeys: Bool { isComposing || isPaletteOpen || !thumbShift.isIdle }
 
+    /// キーを離したことを知りたいか(release)．決まっていない打鍵があるあいだだけ
+    public var wantsKeyReleases: Bool { !thumbShift.isIdle }
+
+    /// キーを離した．親指シフト入力で，決まっていない打鍵を判定時間を待たずに決める．
+    /// 離したことを知らせない OS では呼ばなくてよい(判定時間が過ぎたときに resolveThumbShift で決まる)
+    public func release(_ event: KeyEvent) -> [ClientAction] {
+        guard !thumbShift.isIdle else { return [] }
+        if let thumb = settings.current.thumbShiftKeys.thumb(for: event.key) { return perform(thumbShift.release(thumb: thumb)) }
+        guard let label = event.keyLabel, let time = event.pressedAt else { return [] }
+        return perform(thumbShift.release(character: label, at: time))
+    }
+
     /// 判定時間が過ぎた．決まっていない打鍵を，今の組で決めて処理する
     public func resolveThumbShift() -> [ClientAction] {
         guard !thumbShift.isIdle else { return [] }
