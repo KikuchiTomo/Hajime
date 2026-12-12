@@ -60,6 +60,23 @@ struct ImportedDictionaryConverterTests {
         #expect(converter.sourceName(of: "電圧を", reading: "でんあつを") == "電気")
     }
 
+    @Test("取り込んだ辞書の英字の語は，カタカナの候補があっても英字を先に出す．辞書に無い語はカタカナを先に出す")
+    func keepsImportedLatinWords() {
+        let candidates = ["ほげふれあ": [("Hogeflare", nil as Int?), ("ホゲフレア", nil)], "ほげふれあで": [("Hogeflareで", nil), ("ホゲフレアで", nil)]]
+        func first(_ reading: String, imported: Bool) -> String? {
+            var settings = DefaultSettings.settings
+            settings.importedDictionaries = [ImportedDictionary(id: "e", name: "社内", wordCount: 1)]
+            let lookup = FakeLookup()
+            if imported { lookup.words["e"] = ["ほげふれあ": [DictionaryWord(reading: "ほげふれあ", word: "Hogeflare")]] }
+            let converter = SupplementedConverter(FakeConverter(candidates), settings: FakeSettings(settings), calendar: FakeCalendar(), dictionaries: lookup)
+            return converter.candidates(for: reading).first?.text
+        }
+        #expect(first("ほげふれあ", imported: true) == "Hogeflare")
+        #expect(first("ほげふれあで", imported: true) == "Hogeflareで")
+        #expect(first("ほげふれあ", imported: false) == "ホゲフレア")
+        #expect(first("ほげふれあで", imported: false) == "ホゲフレアで")
+    }
+
     @Test("読みを 1 文字ずつ打ち足して引いても，読み全体を一度に引いたときと同じ語を渡す",
           arguments: ["でんあつをはかるでんりゅうをはかる", "でんあつでんあつでんあつ", "あああああああああああああああああああああああああああああああああああああああああ", "きょうはでんあつけいでていこうをはかります"])
     func incrementalLookupMatchesWhole(reading: String) {
