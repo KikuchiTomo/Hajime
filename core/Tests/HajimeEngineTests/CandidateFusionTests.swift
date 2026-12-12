@@ -149,7 +149,7 @@ struct CandidateFusionTests {
         session.setDeferring(false)
         session.setTyping(false)
         let clock = ContinuousClock()
-        var shown: [Candidate] = []
+        var shown: [HajimeDomain.Candidate] = []
         let time = clock.measure { shown = session.candidates(for: reading) }
         #expect(shown.first?.readingCount == reading.count)
         print("HAJIME_SHOWN_ANSWER \(time)")
