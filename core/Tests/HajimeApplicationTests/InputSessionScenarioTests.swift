@@ -2647,6 +2647,7 @@ struct ReviewRegressionTests {
     func kanaKeysOnUSKeyboard() {
         var settings = Settings()
         settings.inputStyle = .kana
+        settings.liveConversion = false
         settings.candidatePresentation = .list
         let (session, _) = session(settings, converter: FakeConverter(["ろーる": [("ロール", nil), ("ろーる", nil)]]))
         let keys = [KeyEvent(.character("`"), keyLabel: "`"), KeyEvent(.character("_"), modifiers: .shift, keyLabel: "-"), KeyEvent(.character("."), keyLabel: ".")]
