@@ -1267,8 +1267,9 @@ public final class InputSession {
         }
         let builder = latticeBuilder
         guard var work = scoringLattice, work.reading == reading else {
-            // Space で初めに注目する文節から採点する
-            let lattice = initialLattice(builder)
+            // Space で初めに注目する文節から採点する．Space と同じく，文節の候補はまだ求めず，1 文節ずつ求める
+            // (一度に求めると，メインスレッドを塞いで次のキーや Space を待たせる)
+            let lattice = initialLattice(builder, quick: true)
             let order = lattice.segments.indices.sorted { abs($0 - lattice.focusedIndex) < abs($1 - lattice.focusedIndex) }
             scoringLattice = (lattice, reading, nil, order, 0)
             return .advanced
@@ -1276,7 +1277,8 @@ public final class InputSession {
         guard work.order.indices.contains(work.next), !focusedOnly || work.next == 0 else { return .finished }
         let index = work.order[work.next]
         let context = LatticeBuilder.context(in: work.lattice, at: index)
-        let ranked = work.ranked ?? builder.rankedByContext(work.lattice.segments[index], reading: reading, context: context, scoring: .later)
+        let ranked = work.ranked ?? builder.rankedByContext(builder.filled(work.lattice.segments[index], reading: reading), reading: reading,
+                                                            context: context, scoring: .later)
         let isPrepared = builder.prepareScoring(ranked, reading: reading, context: context)
         work.ranked = isPrepared ? nil : ranked
         if isPrepared { work.next += 1 }
