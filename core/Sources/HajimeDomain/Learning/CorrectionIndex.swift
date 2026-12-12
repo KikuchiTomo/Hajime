@@ -40,6 +40,8 @@ public struct CorrectionIndex: Sendable {
         var records: [CorrectionRecord] = []
         /// 固有名詞なら，その種類
         var nameKind: NameKind?
+        /// 敬称か役職が続くか
+        var precedesSuffix = false
         /// 語のすべての場面で使う直し
         var everywhere: CorrectionRecord?
         /// 1 語だけの入力で使う直し
@@ -132,7 +134,9 @@ public struct CorrectionIndex: Sendable {
             // 前の文がある 1 語だけの入力では，変換は前の文を見て選んでいるので，退けた表記と違うものが出ていれば替えない
             return !record.isAlone || !scene.hasLeadingText || record.rejected == occurrence.text
         }
-        return sameScene ?? occurrence.records.first { $0.spreads(toName: occurrence.nameKind) } ?? occurrence.everywhere ?? (scene.isAlone ? occurrence.alone : nil)
+        return sameScene ?? occurrence.records.first {
+            $0.spreads(toName: occurrence.nameKind) || (occurrence.precedesSuffix && $0.spreadsBeforeSuffix(rejecting: occurrence.text))
+        } ?? occurrence.everywhere ?? (scene.isAlone ? occurrence.alone : nil)
     }
 
     private static func isOlder(_ left: CorrectionRecord, _ right: CorrectionRecord) -> Bool {
@@ -165,7 +169,8 @@ public struct CorrectionIndex: Sendable {
                     result[result.count - 1].words.append(word)
                 } else if let text = sentence.text(from: index, coveringReading: range) {
                     result.append(Occurrence(range: range, text: text, startsInsideKana: !start.startsPiece && Self.isKana(text), words: [word],
-                                             nameKind: sentence.nameKind(in: range)))
+                                             nameKind: sentence.nameKind(in: range),
+                                             precedesSuffix: sentence.precedesPersonSuffix(range.upperBound)))
                 }
             }
         }
