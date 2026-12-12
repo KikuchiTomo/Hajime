@@ -122,6 +122,41 @@ enum LearningEvaluation {
         }
     }
 
+    /// 同じ利用者が文を上から順に打ち，誤った変換を直して確定していくとみて，Space の直後の文が期待する文と同じだった数を測る．
+    /// 学習は初めに 1 回だけ消し，あとは溜めていく．学習なし(none)では確定せずに次の文へ進む
+    static func runSequence(cases: [EvaluationCase], engine: AzooKeyConverterEngine, condition: Condition, emoji: any EmojiLooking) {
+        engine.waitsForModels = true
+        engine.resetLearning()
+        var settings = DefaultSettings.settings
+        settings.contextLearning = condition == .context
+        let corrections = FileCorrectionLedgerStore(
+            fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("hajime-learning-evaluation-\(UUID().uuidString)"), settings: StaticSettings(settings))
+        let lexicon = WordListLexicon()
+        emit("条件: \(condition.rawValue)．上から順に打ち，直して確定する")
+        var correct = 0, total = 0, unreachable = 0
+        for item in cases {
+            guard let keys = OperationEvaluation.typingKeys(for: item.reading) else { continue }
+            let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: settings.candidatePresentation, leftContext: item.leftContext,
+                                                    reranking: true, emoji: emoji, corrections: corrections, adjust: { $0.contextLearning = settings.contextLearning })
+            for key in keys { driver.press(key) }
+            guard driver.text == item.reading else { continue }
+            driver.press(KeyEvent(.space))
+            let shown = driver.text
+            let isRight = item.expected.contains(shown)
+            total += 1
+            if isRight { correct += 1 }
+            emit("\(isRight ? "○" : "×")\t\(item.reading)\t\(shown)" + (isRight ? "" : "\t\(item.expected.joined(separator: "|"))"))
+            let reached = condition != .none && (isRight || OperationEvaluation.reach(driver, expected: item.expected) != nil)
+            if condition != .none, !reached { unreachable += 1 }
+            if reached {
+                driver.press(KeyEvent(.enter))
+            } else {
+                for _ in 0..<3 { driver.press(KeyEvent(.escape)) }
+            }
+        }
+        emit("== 合った文 \(correct) / \(total) (\(percent(correct, total)))  直せなかった文 \(unreachable)  記録 \(corrections.ledger.records.count) 行")
+    }
+
     /// 1 行を出す．長くかかるので，ファイルに書き出すときも進み具合が見えるよう，ためずにすぐ書く
     private static func emit(_ line: String) {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
