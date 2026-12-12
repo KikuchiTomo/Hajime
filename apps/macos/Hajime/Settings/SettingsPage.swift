@@ -20,14 +20,14 @@ extension SettingsView {
 
     /// 左の一覧の項目．システム設定と同じく，左で選んだ項目を右に出す(上のタブには収まらない)．並びは左の一覧の並び
     enum Page: CaseIterable, Hashable {
-        case input, conversion, correction, language, romaji, keys, apps, dictionary, symbols, palette, commands, appearance, usage, sync, backup, about
+        case input, conversion, correction, language, romaji, keys, apps, dictionary, symbols, palette, commands, appearance, learned, usage, sync, backup, about
 
         var group: Group {
             switch self {
             case .input, .conversion, .correction, .language, .romaji, .keys, .apps: .input
             case .dictionary, .symbols, .palette, .commands: .dictionary
             case .appearance: .appearance
-            case .usage, .sync, .backup: .data
+            case .learned, .usage, .sync, .backup: .data
             case .about: .about
             }
         }
@@ -46,6 +46,7 @@ extension SettingsView {
             case .romaji: UIStrings.Settings.romajiTab
             case .apps: UIStrings.Settings.appsTab
             case .appearance: UIStrings.Settings.appearanceTab
+            case .learned: UIStrings.Learned.page
             case .usage: UIStrings.Settings.usageTab
             case .sync: UIStrings.Sync.page
             case .backup: UIStrings.More.backup
@@ -68,6 +69,7 @@ extension SettingsView {
             case .romaji: "tablecells"
             case .apps: "nosign.app"
             case .appearance: "paintbrush"
+            case .learned: "brain"
             case .usage: "chart.line.uptrend.xyaxis"
             case .sync: "arrow.triangle.2.circlepath"
             case .backup: "externaldrive"
@@ -78,7 +80,7 @@ extension SettingsView {
         /// 検索で見つけるための言葉．ページの名前に加え，そのページにある項目の名前
         var keywords: [String] {
             switch self {
-            case .input: [UIStrings.Choice.inputStyle, UIStrings.Choice.keyboardLayout, UIStrings.Settings.punctuation, UIStrings.Settings.autoClosingBrackets, UIStrings.Features.keypadDirect,
+            case .input: [UIStrings.Choice.inputStyle, UIStrings.Choice.keyboardLayout, UIStrings.Settings.punctuation, UIStrings.Settings.autoClosingBrackets, UIStrings.Settings.alphanumericSpacing, UIStrings.Features.keypadDirect,
                           UIStrings.Settings.numberSeparators, UIStrings.Settings.alphanumericHyphen, UIStrings.Settings.questionExclamationCommits,
                           UIStrings.Settings.keypadCalculation, UIStrings.Settings.cyclesLetterCase]
             case .conversion: [UIStrings.Menu.liveConversion, UIStrings.Choice.presentation, UIStrings.Choice.initialFocus, UIStrings.Features.okurigana, UIStrings.Features.prefersKatakana,
@@ -94,7 +96,7 @@ extension SettingsView {
                              UIStrings.Features.tryLanguage, UIStrings.Choice.label(for: .englishAuto), UIStrings.Extras.englishTermsSection,
                              UIStrings.Extras.englishTerms, UIStrings.Extras.englishWordCandidates, UIStrings.Extras.commonEnglishWordPosition,
                              UIStrings.Extras.otherEnglishWordPosition, UIStrings.Extras.otherEnglishWordMinimumLength]
-            case .symbols: [UIStrings.Features.sequences, UIStrings.Features.readings]
+            case .symbols: [UIStrings.Features.symbolKeys, UIStrings.Features.sequences, UIStrings.Features.readings]
             case .palette: [UIStrings.Palette.enabled, UIStrings.Palette.emojiKey, UIStrings.Palette.symbolKey, UIStrings.Palette.kaomojiKey, UIStrings.Palette.kanjiKey,
                              UIStrings.Palette.closesAfterInsert,
                             UIStrings.Palette.recordsHistory, UIStrings.Palette.clearHistory, UIStrings.Palette.columns, UIStrings.Palette.rows,
@@ -108,6 +110,7 @@ extension SettingsView {
             case .commands: [UIStrings.Extras.launcherCommands, UIStrings.Extras.macrosSection, UIStrings.Extras.conversionMacros,
                               UIStrings.Extras.macroSkipsSameReading, UIStrings.Extras.tryMacros]
             case .appearance: [UIStrings.More.theme, UIStrings.More.customThemes, UIStrings.More.font]
+            case .learned: [UIStrings.Settings.learning, UIStrings.Settings.resetLearning]
             case .sync: [UIStrings.Sync.folder, UIStrings.Sync.scopes, UIStrings.Sync.label(for: .dictionary)]
             default: []
             }

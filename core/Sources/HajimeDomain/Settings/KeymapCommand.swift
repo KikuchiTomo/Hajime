@@ -34,6 +34,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case kanaStyle
     case englishStyle
     case englishAutoStyle
+    case thumbShiftStyle
 
     // 文字の入力
     /// 空白を入れる．幅は設定(スペース幅)に従う
@@ -52,8 +53,10 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case deleteBackward
     /// 打っている途中に，今の位置を文節の区切りにする
     case insertBoundary
-    /// 「もしかして」と示した読みに直す
+    /// 「もしかして」と示した読みに直す．変換が分かれた所に別の候補を示しているときは，その候補に入れ替える
     case acceptSuggestion
+    /// 別の候補に入れ替えた所を元の表記に戻す
+    case revertSuggestion
     /// 再変換．入力先で選んでいる確定済みの文字を読みに戻し，変換し直す．Esc で元の文字に戻す．
     /// 確定した直後(文字を選んでいない)は，確定を取り消して確定する前の変換に戻す(undoCommit と同じ．読みのまま確定したものは変換する)
     case reconvert
@@ -94,7 +97,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     case previousSegment
     case firstSegment
     case lastSegment
-    /// 確信の低い次の文節へ移る
+    /// 確信の低い次の文節へ移る．入力中は，変換が分かれた次の所へ移り，別の候補を出す
     case nextUncertainSegment
     case previousUncertainSegment
     /// 分岐図の 1〜8 番目の文節へ移る(→ を何度も押さずに，離れた文節へ 1 回で移る)
@@ -190,10 +193,10 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
 
     public var group: Group {
         switch self {
-        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle,
+        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle, .thumbShiftStyle,
              .cancelAndDirectMode: .mode
         case .insertSpace, .insertAlternateSpace, .insertHalfwidthSpace, .insertFullwidthSpace: .characters
-        case .convert, .convertWithoutLearning, .deleteBackward, .insertBoundary, .acceptSuggestion, .reconvert: .composing
+        case .convert, .convertWithoutLearning, .deleteBackward, .insertBoundary, .acceptSuggestion, .revertSuggestion, .reconvert: .composing
         case .toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric, .switchKanaType,
              .segmentToHiragana, .segmentToKatakana, .segmentToHalfwidthKatakana: .scripts
         case .nextCandidate, .previousCandidate, .nextCandidatePage, .previousCandidatePage, .firstCandidate, .lastCandidate, .associate,
@@ -213,16 +216,16 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         // 設定を開く・ライブ変換・手書きは英数のときも効かせる．ターミナル(cmux など)では英数で打っていることが多く，
         // 入力メニューの操作も取り次がないので，キーが唯一の開き方になる
-        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle,
+        case .japaneseMode, .directMode, .toggleMode, .nextInputStyle, .romajiStyle, .kanaStyle, .englishStyle, .englishAutoStyle, .thumbShiftStyle,
              .openSettings, .toggleLiveConversion, .handwriting, .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette, .registerWord,
              .openUserDictionary, .openMenu:
             [.direct, .idle, .composing, .converting]
         case .cancelAndDirectMode, .insertSpace, .insertAlternateSpace, .insertHalfwidthSpace, .insertFullwidthSpace: [.idle, .composing, .converting]
-        case .convert, .convertWithoutLearning, .deleteBackward, .insertBoundary, .acceptSuggestion, .hidePrediction: [.composing]
+        case .convert, .convertWithoutLearning, .deleteBackward, .insertBoundary, .acceptSuggestion, .revertSuggestion, .hidePrediction: [.composing]
         case .toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric, .switchKanaType,
-             .commit, .cancel, .nextCandidate, .previousCandidate, .associate: [.composing, .converting]
+             .commit, .cancel, .nextCandidate, .previousCandidate, .associate, .nextUncertainSegment, .previousUncertainSegment: [.composing, .converting]
         case .nextCandidatePage, .previousCandidatePage, .firstCandidate, .lastCandidate, .expandCandidates, .enterBranch,
-             .nextSegment, .previousSegment, .firstSegment, .lastSegment, .nextUncertainSegment, .previousUncertainSegment,
+             .nextSegment, .previousSegment, .firstSegment, .lastSegment,
              .jumpToSegment1, .jumpToSegment2, .jumpToSegment3, .jumpToSegment4, .jumpToSegment5, .jumpToSegment6, .jumpToSegment7, .jumpToSegment8,
              .extendSegment, .shrinkSegment, .extendSegmentToWord, .shrinkSegmentToWord, .splitSegment, .editSegment, .commitFirstSegment, .backToReading,
              .resumeEditing, .undoConversionEdit, .segmentToHiragana, .segmentToKatakana, .segmentToHalfwidthKatakana,
@@ -243,6 +246,7 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
         case .kanaStyle: .kana
         case .englishStyle: .english
         case .englishAutoStyle: .englishAuto
+        case .thumbShiftStyle: .thumbShift
         default: nil
         }
     }

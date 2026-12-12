@@ -630,6 +630,12 @@ http://hp.vector.co.jp/authors/VA002116/azik/azikinfo.htm
 http://jisx6004.client.jp/tsuki.html
 ローマ字テーブルの「月配列 2-263 式」の表(core/Sources/HajimeDomain/Romaji/RomajiTable+Tsuki.swift)は，公開されている配列図を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
 
+## NICOLA(親指シフト入力の配列)
+
+制定: 日本語入力コンソーシアム
+http://nicola.sunicom.co.jp/spec/kikaku.htm
+親指シフト入力の配列(core/Sources/HajimeDomain/Romaji/ThumbShiftLayout.swift)と同時打鍵の判定(core/Sources/HajimeDomain/Input/ThumbShiftJudge.swift)は，公開されている「NICOLA配列規格書」を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
 ## llama.cpp
 
 https://github.com/ggml-org/llama.cpp

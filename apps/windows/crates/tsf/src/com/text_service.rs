@@ -112,6 +112,8 @@ struct Inner {
     preserved_echo: Option<(u16, Instant)>,
     /// 入力していないときに予約する表のキー(エンジンは組み立て中に表のキーを返さないので，組み立て中はこれを使う)
     idle_chords: Vec<KeyChord>,
+    /// アプリに渡したキーのあとで英数のモードに戻すか(ゲームの Enter と Esc)．時計が鳴ったときに戻す
+    returns_to_direct: bool,
     /// 入力先が組み立てを断ったか．断られたら，注目が動くまでキーをアプリに渡す
     refusal: Refusal,
 }
@@ -335,8 +337,16 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         })
     }
 
-    fn OnTestKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
-        Ok(self.holds_alt(wparam).into())
+    fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard(|| {
+            if self.holds_alt(wparam) {
+                return Ok(true.into());
+            }
+            // 受け取ると答えたときだけ OnKeyUp が呼ばれる．押したときに受け取ったキーなので，アプリには渡さなくてよい
+            let wanted =
+                key_target(&pic).is_some() && self.wanted_release(wparam, lparam).is_some();
+            Ok(wanted.into())
+        })
     }
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
@@ -358,8 +368,30 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         })
     }
 
-    fn OnKeyUp(&self, _pic: Ref<ITfContext>, wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
-        Ok(self.holds_alt(wparam).into())
+    fn OnKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard(|| {
+            if self.holds_alt(wparam) {
+                return Ok(true.into());
+            }
+            let Some(context) = key_target(&pic) else {
+                return Ok(false.into());
+            };
+            let Some(input) = self.wanted_release(wparam, lparam) else {
+                return Ok(false.into());
+            };
+            let (engine, session) = {
+                let inner = self.inner.borrow();
+                (inner.engine.clone(), inner.session)
+            };
+            self.send_edit(context, engine, session, |session, context| {
+                RequestBody::KeyReleased {
+                    session,
+                    input,
+                    context,
+                }
+            });
+            Ok(true.into())
+        })
     }
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
@@ -387,6 +419,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 modifiers: chord.modifiers,
                 key_label: None,
                 is_keypad: false,
+                pressed_at: None,
+                is_repeat: None,
             };
             let eaten = self.send_key(context, input)?;
             if eaten.as_bool() {
@@ -499,6 +533,22 @@ impl TextService_Impl {
                 .is_some_and(|state| state.is_composing)
     }
 
+    /// 離したことをエンジンに知らせるキー(親指シフト入力で，決まっていない打鍵があるあいだだけ)．
+    /// 返事が遅れているあいだは，状態が古く，送っても順が変わるので知らせない(判定時間が過ぎたときに決まる)
+    fn wanted_release(&self, wparam: WPARAM, lparam: LPARAM) -> Option<ipc::KeyInput> {
+        {
+            let inner = self.inner.borrow();
+            if !inner.late.is_empty() || !filter::wants_release(inner.state.as_ref()) {
+                return None;
+            }
+        }
+        let raw: RawKey = keyboard::read(wparam, lparam)?;
+        if key::is_modifier_only(raw.vk) {
+            return None;
+        }
+        key::translate(&raw)
+    }
+
     /// この打鍵は，予約したキーでもう受け取ったものか(take なら覚えを消す)
     fn is_preserved_echo(&self, wparam: WPARAM, take: bool) -> bool {
         let mut inner = self.inner.borrow_mut();
@@ -543,6 +593,12 @@ impl TextService_Impl {
         // 返事が遅れているあいだは，入力の状態(組み立て中か)が古いので，キーをすべてエンジンに送って順を保つ
         // (古い状態で決めると，組み立て中の Enter をアプリに渡してしまう)
         let late = !self.inner.borrow().late.is_empty();
+        if !late && filter::returns_to_direct(self.inner.borrow().state.as_ref(), &input) {
+            // キーはアプリに渡す．モードを変えるのは，キーを渡し終えてから時計で行う(ここではエンジンと通信しない)
+            self.inner.borrow_mut().returns_to_direct = true;
+            self.schedule_timer(Some(0));
+            return None;
+        }
         (late || filter::consumes(self.inner.borrow().state.as_ref(), &input)).then_some(input)
     }
 
@@ -1068,6 +1124,10 @@ impl TextService_Impl {
             self.ensure_session();
             return;
         }
+        // ゲームに Enter か Esc を渡したあと．OS の入力モードを英数にすると，OnChange がエンジンのモードも変える
+        if std::mem::take(&mut self.inner.borrow_mut().returns_to_direct) {
+            self.select_mode(InputMode::Direct);
+        }
         // あとから済んだ編集で組み立てを断られていたら，エンジンに組み立てをやめさせる
         self.abandon_refused();
         let Some((context, engine, session)) = self.focused_context() else {
@@ -1407,6 +1467,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
             // 注目が動いたら，前の入力先に組み立てを断られていても，次の入力先ではまた試す．
             // 断られたままエンジンが組み立て中なら，下の finish_composition がやめさせる
             self.inner.borrow_mut().refusal.focus_changed();
+            self.inner.borrow_mut().returns_to_direct = false;
             self.finish_composition(None);
             // 手書きのウィンドウを開いているあいだは，選んだ文字を取りに来続ける．エンジンは deactivate の答えで，そのときだけ
             // 来るよう頼む(入力メニューを出し入れするなど，同じアプリの中で注目が動いても，選んだ文字を入れられるように)
@@ -1970,7 +2031,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 候補の窓は文節の字の左にそろえ上下は組み立て中の文字の全体にする() {
+    fn 候補のウィンドウは文節の字の左にそろえ上下は組み立て中の文字の全体にする() {
         let whole = Rect {
             x: 100,
             y: 200,

@@ -7,6 +7,7 @@
 /// - 字の並びが崩れた候補(BrokenSpellings)は採点せず，並べ替えたあとに除く．
 ///   検証木は「はっ再」「じゅっ分」のような書き方を高く採点することがあるため
 /// - 足した候補で並べ替える候補が増えたぶんは，並べ替える候補の最後の位置のすぐ後ろに入れる
+/// - 順を決めてある候補(keeping．合議が点数を足して並べた候補)は，第 1 候補と同じく動かさず，採点もしない
 public enum CandidateReranking {
     /// 並べ替える候補か．エンジンが出した，読み全体の候補(エンジンの語をつないだ候補と，文の候補から切り出した文節を含む)
     public static func isRerankable(_ candidate: Candidate, readingCount: Int) -> Bool {
@@ -18,19 +19,20 @@ public enum CandidateReranking {
     }
 
     /// 採点する表記．第 1 候補は並べ替えないので含めない．前ほど優先して採点されるので，今の候補を先に，足す候補をあとに置く
-    public static func textsToScore(_ candidates: [Candidate], adding additions: [Candidate], readingCount: Int) -> [String] {
-        rerankable(candidates, adding: additions, readingCount: readingCount).pool.map(\.text)
+    public static func textsToScore(_ candidates: [Candidate], adding additions: [Candidate], readingCount: Int, keeping: Set<String> = []) -> [String] {
+        rerankable(candidates, adding: additions, readingCount: readingCount, keeping: keeping).pool.map(\.text)
     }
 
     /// - Parameters:
     ///   - candidates: 候補(よさそうな順)
     ///   - additions: 足す候補．candidates に同じ表記があれば足さない．並べ替える候補に当たらないものは使わない
     ///   - readingCount: 読み全体の文字数
+    ///   - keeping: 順を決めてある候補の表記．今の位置から動かさない
     ///   - score: 表記の点数(大きいほどよい)．採点していなければ nil
-    public static func reranked(_ candidates: [Candidate], adding additions: [Candidate], readingCount: Int,
+    public static func reranked(_ candidates: [Candidate], adding additions: [Candidate], readingCount: Int, keeping: Set<String> = [],
                                 score: (String) -> Double?) -> [Candidate] {
         guard !candidates.isEmpty else { return [] }
-        let (slots, pool) = rerankable(candidates, adding: additions, readingCount: readingCount)
+        let (slots, pool) = rerankable(candidates, adding: additions, readingCount: readingCount, keeping: keeping)
         let scored = pool.enumerated().compactMap { offset, candidate in score(candidate.text).map { (offset, candidate, $0) } }
         // 点数が同じなら元の順を保つ(並べ替えのたびに順が揺れないように)
         let ordered = scored.sorted { $0.2 != $1.2 ? $0.2 > $1.2 : $0.0 < $1.0 }.map(\.1) + pool.filter { score($0.text) == nil }
@@ -39,13 +41,16 @@ public enum CandidateReranking {
             result[slot] = candidate
         }
         let extra = ordered.dropFirst(slots.count)
-        result.insert(contentsOf: extra, at: slots.last.map { $0 + 1 } ?? 1)
+        // 順を決めてある候補より前には入れない
+        let kept = keeping.isEmpty ? nil : candidates.lastIndex { keeping.contains($0.text) }
+        result.insert(contentsOf: extra, at: max(slots.last ?? 0, kept ?? 0) + 1)
         return BrokenSpellings.cleaned(result)
     }
 
     /// 並べ替える候補の位置(第 1 候補を除く)と，足す候補を合わせた並べ替える候補(表記の重なりを除く)
-    private static func rerankable(_ candidates: [Candidate], adding additions: [Candidate], readingCount: Int) -> (slots: [Int], pool: [Candidate]) {
-        var seen = Set(candidates.prefix(1).map(\.text))
+    private static func rerankable(_ candidates: [Candidate], adding additions: [Candidate], readingCount: Int, keeping: Set<String>)
+        -> (slots: [Int], pool: [Candidate]) {
+        var seen = Set(candidates.prefix(1).map(\.text)).union(keeping)
         var slots: [Int] = []
         var pool: [Candidate] = []
         for (index, candidate) in candidates.enumerated().dropFirst() where isRerankable(candidate, readingCount: readingCount) {

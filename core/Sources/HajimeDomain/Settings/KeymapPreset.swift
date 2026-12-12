@@ -60,7 +60,7 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
         converting\tShift Option k\tjumpToSegment8
         """
 
-    /// どのひな形にも入れる行．日本語と英数の切り替えと，入力の状態によらない IME の機能
+    /// どのひな形にも入れる行．日本語と英数の切り替えと，入力の状態によらない IME の機能と，入力中に変換が分かれた所を移るキー
     static let common = """
         anywhere\tCtrl Option ,\topenSettings
         anywhere\tCtrl Option l\ttoggleLiveConversion
@@ -78,6 +78,9 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
         anywhere\tOption Kana\tnextInputStyle
         idle\tCtrl Shift r\treconvert
         idle\tHenkan\treconvert
+        composing\tRight\tnextUncertainSegment
+        composing\tLeft\tpreviousUncertainSegment
+        composing\tShift Tab\trevertSuggestion
         """
 
     /// 既定．↓ と Space で次の候補，Shift+←→ で文節の長さ，Tab と → で次の文節へ，Option+→ で誤りやすい文節へ．

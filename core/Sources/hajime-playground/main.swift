@@ -12,6 +12,8 @@ import HajimeEngine
 //                                                                --score を付けると，Zenzai を使わない変換の候補も合わせて検証木で採点した点数も出す
 //   hajime-playground --bench-scoring <TSV> --zenzai <モデル> [--repeat 5] 検証木の採点 1 回の時間(文ごとに繰り返した最小と中央値)
 //   hajime-playground --bench-jinen <TSV> --zenzai <モデル> --jinen <Jinen モデル> [--jinen-variant xsmall] jinen だけで 1 文を変換した時間と正解の数
+//   hajime-playground --evaluate-selection <TSV> --zenzai <モデル> --jinen <Jinen モデル> --ngram <表> --search-table <表> …
+//                                                                合議で点数を足して選ぶときの，候補ごとの点数と時間(JSON Lines)
 //   hajime-playground --evaluate-typing <TSV> [--space] [--interval <ミリ秒>] [--pause <ミリ秒>] [--real-time] [--candidates <数>]
 //                                                                読みをローマ字で 1 キーずつ打ち(「ん」は nn)，アプリと同じ段取りでライブ変換を進め，
 //                                                                打ち終えて --pause(既定 1000)止まったあと，Space を押さずに Enter で確定した文の正解の割合と，
@@ -70,6 +72,10 @@ import HajimeEngine
 // --zenzai-variant xsmall を付けると，--zenzai に渡したモデルを zenz-v3.2-xsmall として確かめて使う．
 // --zenzai-fast <xsmall のモデル> と --zenzai-model accurate|fast|combined で，設定の「Zenzai モデル」を試す
 // --jinen <Jinen モデル> [--jinen-variant small|xsmall] で，別のモデル(jinen)との合議を試す(ADR 0016 の案 2)．--evaluate と --evaluate-operations で使う
+// --jinen と --ngram と --search-table を付けると，合議で言語モデル・言語モデルの表・探索の点数を足して第 1 候補と候補の並びを決める．
+// --no-combined-selection で今までの合議に戻し，--selection-weights <モデルの重み(モデルの数だけ),言語モデルの表,探索の値,探索の候補に無い表記に足す値> で重みを，
+// --selection-search-count <数> で比べる探索の候補の数(変換器が返す 5 件まで)を替える．モデルの重みは，メインのモデル(Zenzai)，もう一方のモデル(jinen)の順で，
+// 1 つだけ渡すとメインのモデルだけで採点する(例: 0.65,0.28,0.16,0.05,1.3 は 2 つのモデル，0.9,0.16,0.05,1.3 は 1 つのモデル)
 // --wait-for-models を付けると，時間による切り替え(入力中に Zenzai を使わない・採点と合議を Space で待たない)をやめ，結果を必ず待つ
 // --dictionary の辞書に専門用語の辞書(terms.tsv．R-29)があれば，アプリと同じく既定の設定(すべての分野)で使う．--no-terms を付けると使わない
 // 絵文字の候補は，アプリと同じくパレットの表(data/palette/palette.tsv)から引く．--emoji-source azookey で azooKey の絵文字の辞書から引き(Linux と同じ)，
@@ -112,6 +118,23 @@ MainActor.assumeIsolated {
         if CommandLine.arguments.contains("--wait-for-models") { playground.engine.waitsForModels = true }
         // 検証木の採点で評価するトークンの数を決まった数にする(ほかの処理の負荷で並べ替えの結果が変わらないように)
         if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.fixedCandidateTreeTokenLimit = tokens }
+        // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
+        if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
+        // 点数を足して選ぶときの重み．表を替えると点数の目盛りが変わるので，表に合わせて決め直した値を渡す
+        if let text = arguments.value(of: "--selection-weights") {
+            let values = text.split(separator: ",").compactMap { Double($0) }
+            // 後ろの 3 つが表・探索・無い表記の値で，その前がモデルの重み．このエンジンで採点に使えるモデルは 2 つまで
+            let tail = 3
+            guard values.count == text.split(separator: ",", omittingEmptySubsequences: false).count, (tail + 1...tail + 2).contains(values.count) else {
+                print("--selection-weights には 4 つか 5 つの数を , で区切って渡してください(モデルの重みを 1 つか 2 つ,言語モデルの表,探索の値,探索の候補に無い表記に足す値)")
+                exit(1)
+            }
+            let models = Array(values.dropLast(tail))
+            let rest = values.suffix(tail)
+            playground.engine.combinedSelectionWeights = .init(models: models, table: rest[rest.startIndex], search: rest[rest.startIndex + 1],
+                                                               missing: rest[rest.startIndex + 2])
+        }
+        if let count = arguments.value(of: "--selection-search-count").flatMap(Int.init) { playground.engine.combinedSelectionSearchCount = count }
         print("Zenzai: \(playground.engine.usesZenzai ? "あり" : "なし")")
         if playground.usesFusion { print("合議: jinen") }
         // 読み<TAB>表記 の行ごとに，表記を読みにそろえられるかを出す(合議で別のモデルの候補が落ちた理由を調べる)
@@ -127,6 +150,8 @@ MainActor.assumeIsolated {
         if let file = arguments.value(of: "--evaluate") {
             Evaluation.conversion(cases: try EvaluationCase.load(from: file), engine: playground.engine, terms: playground.terms,
                                   fusion: playground.usesFusion)
+        } else if let file = arguments.value(of: "--evaluate-selection") {
+            SelectionEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, terms: playground.terms)
         } else if let file = arguments.value(of: "--evaluate-rereading") {
             var cases = try EvaluationCase.load(from: file)
             if let limit = arguments.value(of: "--limit").flatMap(Int.init) { cases = Array(cases.prefix(limit)) }
@@ -138,7 +163,8 @@ MainActor.assumeIsolated {
             if readers.contains(.otherModel) { readers.insert(.replacedMain) }
             RereadingEvaluation.run(cases: cases, engine: playground.engine, terms: playground.terms, fusion: playground.usesFusion, readers: readers,
                                     scoreMargins: margins("--score-margins", default: "off,0,1,2,3,4,6,inf"),
-                                    fusionMargins: margins("--fusion-margins", default: "off,0,1,2,3,4,inf"))
+                                    fusionMargins: margins("--fusion-margins", default: "off,0,1,2,3,4,inf"),
+                                    dumps: CommandLine.arguments.contains("--dump"))
         } else if let file = arguments.value(of: "--evaluate-typing") {
             TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                  terms: playground.terms, usesFusion: playground.usesFusion,
@@ -149,7 +175,7 @@ MainActor.assumeIsolated {
                                                 candidateLimit: arguments.value(of: "--candidates").flatMap(Int.init) ?? 20))
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
-            // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
+            // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab．--rereading で読み直しを使う(止まりは 1 秒より長くする)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
             // --no-prepare を付けると，打鍵が止まったあとの処理に使う変換も，その処理の中で待つ．--settle-delay と --correction-delay(秒)で
             // 設定の「ライブ変換で漢字にするまで」「打ち間違いを見直すまで」を変える．--trace-display で，組み立て中の文字を出し直した時刻ときっかけを出す
             let intervals = (arguments.value(of: "--intervals") ?? "40,80,120,180").split(separator: ",").compactMap { Double($0) }
@@ -162,7 +188,8 @@ MainActor.assumeIsolated {
                                        tracesDisplay: CommandLine.arguments.contains("--trace-display"),
                                        settleDelay: arguments.value(of: "--settle-delay").flatMap(Double.init),
                                        correctionDelay: arguments.value(of: "--correction-delay").flatMap(Double.init),
-                                       prepares: !CommandLine.arguments.contains("--no-prepare"))
+                                       prepares: !CommandLine.arguments.contains("--no-prepare"),
+                                       rereads: CommandLine.arguments.contains("--rereading"))
         } else if let file = arguments.value(of: "--evaluate-operations") {
             let presentations = (arguments.value(of: "--presentation") ?? CandidatePresentation.allCases.map(\.rawValue).joined(separator: ","))
                 .split(separator: ",").compactMap { CandidatePresentation(rawValue: String($0)) }

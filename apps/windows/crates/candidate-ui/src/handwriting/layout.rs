@@ -269,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn いちばん小さい窓では書く欄をmacの既定と同じ大きさにする() {
+    fn いちばん小さいウィンドウでは書く欄をmacの既定と同じ大きさにする() {
         let layout = smallest(&[]);
         assert_eq!(layout.canvas.width, layout.canvas.height);
         assert_eq!(layout.canvas.width, size::CANVAS_SIZE);
@@ -282,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn 窓を広げると書く欄も正方形のまま大きくなり真ん中に置く() {
+    fn ウィンドウを広げると書く欄も正方形のまま大きくなり真ん中に置く() {
         let layout = layout(&[], 500.0, 600.0, 0.0);
         assert_eq!(layout.canvas.width, layout.canvas.height);
         assert_eq!(layout.canvas.width, 500.0 - size::CANVAS_PADDING * 2.0);
@@ -292,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn 小さすぎる大きさはいちばん小さい窓に広げる() {
+    fn 小さすぎる大きさはいちばん小さいウィンドウに広げる() {
         let layout = layout(&[], 10.0, 10.0, 0.0);
         assert_eq!((layout.width, layout.height), minimum_size());
     }
