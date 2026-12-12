@@ -57,7 +57,10 @@ struct PrivateFieldScenarioTests {
     @Test("何も組み立てずに覚えない欄を離れたら，次の入力欄ではふつうに学ぶ")
     func learnsAgainAfterLeaving() {
         let converter = Self.converter()
-        let harness = Harness(converter: converter, calendar: FakeCalendar())
+        // 選び直した語を変換エンジンにもすぐ学ばせる設定で，学習が戻ったことを見る(文脈学習では，違う場面でそろうまで学ばせない)
+        var settings = DefaultSettings.settings
+        settings.contextLearning = false
+        let harness = Harness(converter: converter, settings: settings, calendar: FakeCalendar())
         harness.context = Self.privateField
         harness.type("kyou")
         harness.press(.enter)
@@ -67,6 +70,23 @@ struct PrivateFieldScenarioTests {
         Self.commitReselected(harness)
         #expect(harness.corrections.ledger.records.count == 1)
         #expect(converter.forgetLastCommit())
+    }
+
+    @Test("文脈学習でも，覚えない欄で確定した文は語句としても学ばず，直しも記録しない．離れたら学ぶ")
+    func contextLearning() {
+        let converter = Self.converter()
+        let harness = Harness(converter: converter, calendar: FakeCalendar(), learnsContext: true)
+        harness.context = Self.privateField
+        harness.type("kyou")
+        harness.press(.enter)
+        Self.commitReselected(harness)
+        #expect(converter.learnedPhrases.isEmpty)
+        #expect(converter.forgetLastCommit() == false)
+        #expect(harness.corrections.ledger.isEmpty)
+        harness.context = InputContext()
+        harness.type("kyou")
+        harness.press(.enter)
+        #expect(converter.learnedPhrases.count == 1)
     }
 
     @Test("再変換でも覚えない")

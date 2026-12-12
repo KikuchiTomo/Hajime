@@ -73,9 +73,9 @@ extension String {
 extension CorrectionIndex {
     /// 読み全体の候補に，直した変換の記録を当てる．当てる所が無ければ nil．
     /// 語の並びが読み全体を覆わない候補は，読みのどこに当たるか分からないので当てない
-    public func corrected(_ candidate: Candidate, reading: String, hasLeftContext: Bool) -> Candidate? {
+    public func corrected(_ candidate: Candidate, reading: String, leading: String = "") -> Candidate? {
         guard !isEmpty, candidate.readingCount == reading.count, let sentence = AlignedConversion(candidate, reading: reading) else { return nil }
-        let matches = self.matches(in: sentence, hasLeftContext: hasLeftContext)
+        let matches = self.matches(in: sentence, leading: leading)
         return matches.isEmpty ? nil : candidate.applying(matches, to: sentence)
     }
 }
