@@ -128,7 +128,7 @@ public struct DictionaryFileSync: Sendable {
             }
             guard hasher.finalizeHex() == expectedRevision else { throw RevisionMismatch() }
             try output.close()
-            try ProtectedFile.moveIntoPlace(temporary, at: destination)
+            try ProtectedFile.moveIntoPlace(temporary, at: destination, isRead: true)
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw error

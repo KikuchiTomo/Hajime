@@ -14,6 +14,7 @@ public final class ImportedDictionaryStore: DictionaryLookup {
 
     public init(directory: URL) {
         self.directory = directory
+        ProtectedFile.discardRetired(in: directory)
     }
 
     public func url(for dictionary: ImportedDictionary) -> URL {

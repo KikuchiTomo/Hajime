@@ -25,6 +25,7 @@ public final class AssociationDictionaryStore: AssociationLookup {
 
     public init(directory: URL, bundledSource: URL? = nil, settings: (any SettingsStoring)? = nil) {
         self.directory = directory
+        ProtectedFile.discardRetired(in: directory)
         self.bundledSource = bundledSource
         self.settings = settings
     }

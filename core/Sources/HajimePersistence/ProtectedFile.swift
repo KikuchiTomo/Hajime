@@ -7,13 +7,14 @@ import WinSDK
 enum ProtectedFile {
     /// 権限(0600)を付けた一時ファイルに書いてから置き換える．途中で落ちても前の中身が壊れず，
     /// 作ってから権限を変えるあいだにほかのユーザーに読まれることもない．置き換えに失敗したら一時ファイルを消す
-    static func write(_ data: Data, to url: URL) throws {
+    /// - Parameter isRead: url が，読み込まずにファイルのまま引かれているかもしれないか(moveIntoPlace)
+    static func write(_ data: Data, to url: URL, isRead: Bool = false) throws {
         let directory = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let temporary = temporaryURL(in: directory)
         do {
             try create(temporary, contents: data)
-            try moveIntoPlace(temporary, at: url)
+            try moveIntoPlace(temporary, at: url, isRead: isRead)
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw error
@@ -39,14 +40,42 @@ enum ProtectedFile {
     }
 
     /// 書き終えた一時ファイルで url を置き換える(url が無ければ動かす)．失敗しても一時ファイルは消さない
-    static func moveIntoPlace(_ temporary: URL, at url: URL) throws {
+    /// - Parameter isRead: url が，読み込まずにファイルのまま引かれているかもしれないか．Windows では，引かれているファイルを置き換えも消しもできないが，
+    ///   名前は変えられる．そこで前のファイルの名前を変えて退け，空いた名前に新しいファイルを置く．退けたファイルは，次に起動したときに消す(discardRetired)
+    static func moveIntoPlace(_ temporary: URL, at url: URL, isRead: Bool = false) throws {
         #if os(Windows)
-        try replace(url, with: temporary)
+        do {
+            try replace(url, with: temporary)
+        } catch {
+            guard isRead, FileManager.default.fileExists(atPath: url.path) else { throw error }
+            let retired = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(retiredSuffix)")
+            try FileManager.default.moveItem(at: url, to: retired)
+            do {
+                try replace(url, with: temporary)
+            } catch {
+                // 新しいファイルを置けなければ，前のファイルを元の名前に戻す
+                try? FileManager.default.moveItem(at: retired, to: url)
+                throw error
+            }
+            // もう引かれていなければ，ここで消える
+            try? FileManager.default.removeItem(at: retired)
+        }
         #else
         // rename(2) は同じフォルダの中なら一度に置き換える(macOS と Linux で同じ動き)．
         // FileManager.replaceItemAt では，Linux の CI で設定を保存して読み直すテストが通らなかった
         guard rename(temporary.path, url.path) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        #endif
+    }
+
+    private static let retiredSuffix = ".retired"
+
+    /// moveIntoPlace が退けた前のファイルを消す．起動したとき，ファイルを引き始める前に呼ぶ
+    static func discardRetired(in directory: URL) {
+        #if os(Windows)
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] where name.hasPrefix(".") && name.hasSuffix(retiredSuffix) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
         }
         #endif
     }

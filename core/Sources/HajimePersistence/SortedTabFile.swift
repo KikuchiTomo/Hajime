@@ -69,6 +69,7 @@ final class SortedTabFile {
             data.append(contentsOf: lines[item.index].utf8)
             data.append(0x0A)
         }
-        try ProtectedFile.write(data, to: url)
+        // 取り込み直すときは，前の索引を引いているかもしれない
+        try ProtectedFile.write(data, to: url, isRead: true)
     }
 }
