@@ -11,10 +11,8 @@ enum ProtectedFile {
         let directory = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let temporary = temporaryURL(in: directory)
-        guard FileManager.default.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
         do {
+            try create(temporary, contents: data)
             try moveIntoPlace(temporary, at: url)
         } catch {
             try? FileManager.default.removeItem(at: temporary)
@@ -26,6 +24,18 @@ enum ProtectedFile {
     /// Windows はパスの長さに上限(MAX_PATH の 260 文字)があり，同期のフォルダの長い名前の索引を足すと超えて書けなくなるため
     static func temporaryURL(in directory: URL) -> URL {
         directory.appendingPathComponent(".\(UUID().uuidString).tmp")
+    }
+
+    /// 権限(0600)を付けて一時ファイルを作る
+    static func create(_ url: URL, contents: Data) throws {
+        #if os(Windows)
+        // 権限は置くフォルダの ACL に従う．createFile は失敗の理由を返さないので，理由の分かる書き方で書く
+        try contents.write(to: url, options: .withoutOverwriting)
+        #else
+        guard FileManager.default.createFile(atPath: url.path, contents: contents, attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        #endif
     }
 
     /// 書き終えた一時ファイルで url を置き換える(url が無ければ動かす)．失敗しても一時ファイルは消さない
@@ -70,14 +80,20 @@ enum ProtectedFile {
 
     #if os(Windows)
     static func replace(_ url: URL, with temporary: URL) throws {
-        let moved = temporary.path.withCString(encodedAs: UTF16.self) { source in
+        // 失敗の番号は，ほかの処理で上書きされないうちに取る
+        let code = temporary.path.withCString(encodedAs: UTF16.self) { source in
             url.path.withCString(encodedAs: UTF16.self) { destination in
-                MoveFileExW(source, destination, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                MoveFileExW(source, destination, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) ? DWORD(ERROR_SUCCESS) : GetLastError()
             }
         }
-        guard moved else { throw CocoaError(.fileWriteUnknown) }
+        guard code == ERROR_SUCCESS else { throw ReplaceFailed(code: UInt32(code)) }
     }
     #endif
+
+    /// Windows で一時ファイルを置き換えられなかった．code は Win32 のエラーの番号(場所と中身は含めない)
+    struct ReplaceFailed: Error, Equatable {
+        var code: UInt32
+    }
 
     struct NotRegularFile: Error, Equatable {}
 

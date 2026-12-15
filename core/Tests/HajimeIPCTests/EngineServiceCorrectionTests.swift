@@ -18,13 +18,19 @@ struct EngineServiceCorrectionTests {
         func prefetch(forKeys keys: [String], leftContext: String?) async {
             guard let prefetches else { return }
             await prefetches.requested(keys)
-            while !Task.isCancelled { await Task.yield() }
+            await Self.waitForCancellation()
             await prefetches.cancelled()
+        }
+
+        /// 取り消されるまで待つ．取り消されたかを繰り返し聞くと，スレッドの少ない機械でほかの試験を遅らせる．
+        /// 取り消しを忘れた試験があっても，眠っているだけなのでほかの試験は進む
+        private static func waitForCancellation() async {
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
         }
 
         func corrections(forKeys keys: [String], leftContext: String?) async -> [String: [ReadingCorrection]] {
             if !finishes {
-                while !Task.isCancelled { await Task.yield() }
+                await Self.waitForCancellation()
                 return [:]
             }
             return ["youdesu": [

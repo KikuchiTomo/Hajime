@@ -112,9 +112,7 @@ public struct DictionaryFileSync: Sendable {
         defer { try? input.close() }
         let directory = destination.deletingLastPathComponent()
         let temporary = ProtectedFile.temporaryURL(in: directory)
-        guard FileManager.default.createFile(atPath: temporary.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+        try ProtectedFile.create(temporary, contents: Data())
         do {
             let output = try FileHandle(forWritingTo: temporary)
             defer { try? output.close() }

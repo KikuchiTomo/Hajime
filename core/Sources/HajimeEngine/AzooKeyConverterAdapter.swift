@@ -724,6 +724,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private struct Result {
         var all: [HajimeDomain.Candidate]
         var clauses: [HajimeDomain.Candidate]
+        /// 変換器が返した文全体の候補の上位(書き換える前のもの)．合議で，もう求めた変換を使い回すのに使う(searchSentences)
+        var leading: [KanaKanjiConverterModule.Candidate]
     }
 
     private let engine: AzooKeyConverterEngine
@@ -816,6 +818,31 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
+        keepingLearnedFirst(convertedCandidates(for: reading), reading: reading)
+    }
+
+    /// 入力の全体を 1 つの語句として確定したことがあり，第 1 候補の語はどれも確定したことが無いとき，その語句を第 1 候補にする．
+    /// Zenzai は学習した語への加点が小さく，選び直しても次の変換で元の語に戻る．Zenzai の結果を待たない場面では学習した語句が先に出るので，
+    /// PC の速さや起動してからの時間で順が変わっていた．
+    /// 入力位置の前に文字があるときは，文脈で選べるので Zenzai に任せる．両方を確定したことがあるときも，どちらかを決めつけない
+    private func keepingLearnedFirst(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
+        guard !learningSuspended, (leftContext ?? "").isEmpty, committedText.isEmpty, reading.count >= DefaultSettings.minimumKeptLearnedReadingLength,
+              let first = candidates.first, let data = engineCandidate(of: first)?.data, !data.isEmpty,
+              data.allSatisfy({ $0.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) }),
+              let index = candidates.firstIndex(where: { candidate in
+                  guard candidate.readingCount == reading.count, let data = engineCandidate(of: candidate)?.data else { return false }
+                  return data.count == 1 && data[0].metadata.contains(.isLearned)
+              }) else { return candidates }
+        var result = candidates
+        result.insert(result.remove(at: index), at: 0)
+        return result
+    }
+
+    private func engineCandidate(of candidate: HajimeDomain.Candidate) -> KanaKanjiConverterModule.Candidate? {
+        if case .engine(let id) = candidate.origin { engineCandidates[id] } else { nil }
+    }
+
+    private func convertedCandidates(for reading: String) -> [HajimeDomain.Candidate] {
         let all = request(reading)?.all ?? []
         // 合議の結果は，打鍵が止まったあとの変換(Space など)にだけ重ねる
         guard !typing else { return all }
@@ -963,7 +990,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         for candidate in firstClauses where clauseSeen.insert(candidate.text).inserted {
             clauses.append(register(candidate, readingLength: readingLength))
         }
-        return Result(all: all, clauses: clauses)
+        return Result(all: all, clauses: clauses, leading: Array(result.mainResults.prefix(engine.combinedSelectionSearchCount)))
     }
 
     /// 読みまで見て決まる書き方(ReadingNotation)に直した候補を，元の候補のすぐ前に足す．元の候補も残すので，元の書き方も選べる
@@ -1410,6 +1437,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func continueFusion(for reading: String) -> FusionProgress {
         // 評価の道具で結果を待つときも，アプリと同じに裏で求める(結果は変わらない)
+        // 比べるのは Zenzai の変換なので，届くまで待つ
+        guard cache[reading] != nil || !keepsWaitingForZenzai(reading) || prefetchCandidates(for: reading) else { return .waiting }
         waitsForInference = false
         defer { waitsForInference = true }
         guard let jinen = engine.jinen, !advanceFusion(for: reading, using: jinen) else { return .finished }
@@ -1550,22 +1579,40 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 言語モデルを使わない変換(文の変換と同じ再ランキング)の，文全体の候補と値(値の高い順)．
-    /// ライブ変換の状態を変えないよう，採点用のセッションで求める
-    private func searchSentences(for reading: String) -> [(candidate: HajimeDomain.Candidate, value: Double)] {
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        var options = engine.options(leftContext: leftContext, usesZenzai: false, rescores: true, committedText: committedText)
-        if learningSuspended { options.learningType = .nothing }
-        let results = engine.withSession(scoringSessionID) { converter -> [KanaKanjiConverterModule.Candidate] in
-            converter.stopComposition()
-            defer { converter.stopComposition() }
-            return converter.requestCandidates(composing, options: options).mainResults
-        } ?? []
+    /// 打っているあいだに同じ問いで求めた変換(Zenzai が遅い環境で先に見せる変換)があれば使う．無ければ，採点用のセッションで裏で求める
+    /// (ライブ変換の状態を変えず，メインスレッドも塞がない)．求めている途中なら nil
+    private func searchSentences(for reading: String) -> [(candidate: HajimeDomain.Candidate, value: Double)]? {
+        let results: [KanaKanjiConverterModule.Candidate]
+        if committedText.isEmpty, engine.typingZenzai == nil, let typed = cache[Self.typingCacheKey(reading)] {
+            results = typed.leading
+        } else {
+            let question = searchQuestion(for: reading)
+            guard case .candidates(let found)? = infer(.searching, { .candidates(question()) }) else { return nil }
+            results = found
+        }
         // 変換器は，文全体の候補の上位を先頭に返す．そのあとに続く文節や語の候補は値の目盛りが違うので使わない
         return results.prefix(engine.combinedSelectionSearchCount)
             .filter { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
             .sorted { $0.value > $1.value }
             .map { (register(Self.rewritten($0) ?? $0, readingLength: reading.count), Double($0.value)) }
+    }
+
+    private func searchQuestion(for reading: String) -> @Sendable () -> [KanaKanjiConverterModule.Candidate] {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        var options = engine.options(leftContext: leftContext, usesZenzai: false, rescores: true, committedText: committedText)
+        if learningSuspended { options.learningType = .nothing }
+        let gate = engine.converterGate
+        let session = scoringSessionID
+        return { [composing, options] in
+            gate.use { converter in
+                try? converter.withSession(session) {
+                    converter.stopComposition()
+                    defer { converter.stopComposition() }
+                    return converter.requestCandidates(composing, options: options).mainResults
+                }
+            } ?? []
+        }
     }
 
     /// メインのモデル(Zenzai)の対数確率を，検証木で 1 回の推論にまとめて求める(ZenzaiSentenceScorer の中身)．
@@ -1856,9 +1903,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         // そうでなく Zenzai が遅い環境では，打鍵が止まる前の表示を Zenzai なしで求める．
         // どちらの結果も止まったときに求め直すので，止まったときの結果とは別のキーで覚える(止まったときの結果があればそれを使う)
         let usesTypingModel = typing && engine.typingZenzai != nil
-        let skipsZenzai = typing && !usesTypingModel && engine.usesZenzai && engine.skipsZenzaiWhileTyping
         // ライブ変換の表示と候補一覧で同じ読みを続けて求めることが多いので，結果を使い回す
         if let cached = cache[reading] { return cached }
+        let answersWithShown = !typing && !deferring && keepsWaitingForZenzai(reading)
+        let skipsZenzai = (typing || answersWithShown) && !usesTypingModel && engine.usesZenzai && engine.skipsZenzaiWhileTyping
+        // 打っている読みの Zenzai の変換がまだなら，裏で求め続け，ここでは見えている変換(Zenzai なし)で答える
+        // (Space や，打鍵が止まったときの表示で待たせない．届いたら表示を出し直す)
+        if answersWithShown { _ = prefetchCandidates(for: reading) }
         let key = skipsZenzai || usesTypingModel ? Self.typingCacheKey(reading) : reading
         if let cached = cache[key] { return cached }
         if deferring {
@@ -1867,7 +1918,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return nil
         }
         // 裏で求めている途中なら終わるのを待ち，その結果があれば使う
-        settleBackground()
+        if !answersWithShown { settleBackground() }
         if let cached = cache[reading] ?? cache[key] { return cached }
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
@@ -1897,11 +1948,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return result
         }
         guard let result else { return nil }
-        if stream == .typing { deferredReading = reading }
+        if stream == .typing, !answersWithShown { deferredReading = reading }
         if stream != .typing, engine.usesZenzai { engine.recordZenzaiCost(ContinuousClock.now - started) }
         let value = makeResult(result, readingLength: reading.count)
         cache[key] = value
         return value
+    }
+
+    /// Zenzai が遅い環境で，打っている読み(裏で求めている最新の読み)の Zenzai の変換を，待たずに裏で求め続けるか
+    private func keepsWaitingForZenzai(_ reading: String) -> Bool {
+        engine.usesZenzai && engine.typingZenzai == nil && engine.skipsZenzaiWhileTyping && wanted.isLatest(reading) && !failedPrefetches.contains(reading)
     }
 
     /// 打鍵が止まる前に求めた表示(Zenzai なしか，併用のときの速いモデル)を覚えるキー(読みの前に読みには出ない文字を付ける)

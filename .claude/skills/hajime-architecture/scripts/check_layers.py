@@ -26,6 +26,7 @@ ALLOWED: dict[str, set[str]] = {
         # Zenzai モデルと同梱の辞書のハッシュを確かめるため(OS の標準のライブラリ)．Windows は CNG を呼ぶ C のラッパー
         "CryptoKit",
         "CWindowsHash",
+        "CWindowsProcess",
     },
     # Vision と CoreGraphics は手書きの認識(端末の中だけ．VisionHandwritingRecognizer)に使う
     # CryptoKit は同期のフォルダと運ぶ辞書の索引の SHA-256 を求めるのに使う(DictionaryFileSync)
@@ -36,6 +37,7 @@ ALLOWED: dict[str, set[str]] = {
     # C のラッパー(Swift を持たない)．Windows のスペルチェッカーと CNG を呼ぶだけで，このリポジトリのモジュールを使わない
     "CWindowsSpellCheck": set(),
     "CWindowsHash": set(),
+    "CWindowsProcess": set(),
     "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence"},
     "hajime-engine-host": {
         "Foundation",

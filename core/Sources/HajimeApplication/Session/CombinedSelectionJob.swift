@@ -14,15 +14,15 @@ public struct CombinedSelectionJob {
         /// 読みと，入力位置の前の文字(モデルに渡す)
         public var reading: String
         public var leftContext: String
-        /// 言語モデルを使わない変換の，文全体の候補と探索の値(よい順)
-        public var searchCandidates: @MainActor () -> [(candidate: Candidate, value: Double)]
+        /// 言語モデルを使わない変換の，文全体の候補と探索の値(よい順)．まだ求めている途中なら nil(もう一度呼んでもらう)
+        public var searchCandidates: @MainActor () -> [(candidate: Candidate, value: Double)]?
         /// 採点するモデル(重みと同じ順)．先頭がメインのモデル(今の第 1 候補を出したモデル)
         public var models: [any SentenceScoring]
         /// 言語モデルの表と，表に渡す前の文字(入力位置の前の文字に，この入力で先に確定した文字を続けたもの)
         public var table: CharacterNGramModel
         public var tableContext: String
 
-        public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [(candidate: Candidate, value: Double)],
+        public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [(candidate: Candidate, value: Double)]?,
                     models: [any SentenceScoring], table: CharacterNGramModel, tableContext: String) {
             self.reading = reading
             self.leftContext = leftContext
@@ -93,7 +93,8 @@ public struct CombinedSelectionJob {
         let models = sources.models.prefix(weights.models.count)
         switch stage {
         case .gathering:
-            for found in sources.searchCandidates().prefix(searchCount) {
+            guard let searched = sources.searchCandidates() else { return nil }
+            for found in searched.prefix(searchCount) {
                 // 同じ表記がもうあれば，その候補に探索の値だけを入れる(今の第 1 候補と別のモデルの候補を先に採点するため，順は変えない)
                 if let index = items.firstIndex(where: { $0.candidate.text == found.candidate.text }) {
                     if items[index].entry.search == nil { items[index].entry.search = found.value }

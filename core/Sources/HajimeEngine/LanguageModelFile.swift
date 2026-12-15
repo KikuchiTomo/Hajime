@@ -53,11 +53,12 @@ public enum LanguageModelFile {
     }
 
     /// 表をメモリーに写し取らず，ファイルのまま引く指定．表は大きく，使うのは一部なので，写すと使うメモリーがファイルの大きさだけ増える．
-    /// Linux の Foundation は mappedIfSafe でも中身を全部読み込むので，必ずファイルのまま引く指定にする．
-    /// 表はパッケージの更新で別のファイルに置き換わり，開いているファイルの中身は変わらない．
-    /// Windows は，開いているあいだ更新で置き換えられなくなるおそれがあるので変えない
+    /// Linux と Windows の Foundation は mappedIfSafe でも中身を全部読み込むので，必ずファイルのまま引く指定にする．
+    /// 更新は表を別のファイルに置き換えるので，開いているファイルの中身は変わらない．Windows では，引いているあいだは
+    /// 名前を変えられるが消せない．インストーラーはエンジンを止めてから置き換え，ほかの利用者のエンジンが残っていても，
+    /// 古い表の名前を変えて新しい表を置き，古い表は次の再起動で消す(動いている実行ファイルと同じ)
     static var readingOptions: Data.ReadingOptions {
-        #if os(Linux)
+        #if os(Linux) || os(Windows)
         .alwaysMapped
         #else
         .mappedIfSafe

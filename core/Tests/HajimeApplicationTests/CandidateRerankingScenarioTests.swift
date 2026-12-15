@@ -169,7 +169,26 @@ struct CandidateRerankingScenarioTests {
         #expect(warmed.panel?.entries.prefix(4).map(\.text) == ["雨", "飴", "天", "亜目"])
     }
 
-    @Test("分岐図では，採点が遅い環境なら Space で採点を待たず，元の順で出し，出したあとも並べ替えない")
+    @Test("採点が遅い環境でも，分岐図を出してすぐに点数が求まれば並べ替える．時間を過ぎたら並べ替えない", arguments: [false, true])
+    func slowScorerReordersSoonAfterShowing(isLate: Bool) {
+        var time = ContinuousClock.now
+        let scorer = FakeCandidateScorer(["雨": -9, "飴": -5, "天": -1, "亜目": -3])
+        scorer.prefersPrecomputedScores = true
+        let harness = Harness(converter: singleSegment(), scorer: scorer, now: { time })
+        harness.rerenderOnArrival()
+        harness.type("ame")
+        harness.press(.space)
+        if isLate { time += .seconds(DefaultSettings.shownReorderWindow) }
+        while harness.session.continueFusion() != .finished {}
+        #expect(harness.focusedAlternatives == (isLate ? ["雨", "飴", "天", "亜目"] : ["雨", "天", "亜目", "飴"]))
+        guard !isLate else { return }
+        // 並べ替えた直後の番号は，並べ替える前に見ていた候補を選ぶ
+        harness.press(.character("2"))
+        harness.press(.enter)
+        #expect(harness.committed.hasPrefix("飴"))
+    }
+
+    @Test("分岐図では，採点が遅い環境なら Space で採点を待たずに元の順で出す．キーを押したあとは並べ替えない")
     func slowScorerInBranchMap() {
         let scorer = FakeCandidateScorer(["雨": -9, "飴": -5, "天": -1, "亜目": -3])
         scorer.prefersPrecomputedScores = true
@@ -182,6 +201,12 @@ struct CandidateRerankingScenarioTests {
         harness.followUp()
         #expect(scorer.requests.isEmpty)
         #expect(harness.focusedAlternatives == ["雨", "飴", "天", "亜目"])
+        // 採点を待っているあいだに候補を動かしたら，並べ替えない
+        #expect(harness.session.awaitsWorkAfterShowing)
+        harness.press(.down)
+        #expect(!harness.session.awaitsWorkAfterShowing)
+        #expect(harness.session.continueFusion() == .finished)
+        #expect(scorer.requests.isEmpty)
 
         let warmed = Harness(converter: singleSegment(), scorer: scorer)
         warmed.type("ame")

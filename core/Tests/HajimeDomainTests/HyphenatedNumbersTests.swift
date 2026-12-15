@@ -31,6 +31,22 @@ struct HyphenatedNumbersTests {
         #expect(HyphenatedNumbers.restored(text, reading: reading) == expected)
     }
 
+    @Test("「-」の前の 0 で始まる数字は，漢数字になっても打ったとおりに戻す", arguments: [
+        ("九十-1234-5678", "090-1234-5678", "090-1234-5678"), ("電話は九十-1234-5678です", "でんわは090-1234-5678です", "電話は090-1234-5678です"),
+        ("百二十-123-456", "0120-123-456", "0120-123-456"), ("九十マイナス千二百三十四", "090-1234", "090-1234"),
+        ("九十円と八十-11", "90えんと080-11", "九十円と080-11"), ("090-11と八十-22", "090-11と080-22", "090-11と080-22"),
+    ])
+    func leadingZeros(text: String, reading: String, expected: String) {
+        #expect(HyphenatedNumbers.restored(text, reading: reading) == expected)
+    }
+
+    @Test("0 で始まらない数字と，「-」の続かない数字，値の合わない数字は，漢数字のままにする", arguments: [
+        ("九十-1234", "90-1234"), ("九十円", "090えん"), ("八十-1234", "090-1234"), ("090-1234", "090-1234"),
+    ])
+    func keepsOtherNumerals(text: String, reading: String) {
+        #expect(HyphenatedNumbers.restored(text, reading: reading) == nil)
+    }
+
     @Test("「-」と数字の並びが無い読みと，数が合わない文は変えない", arguments: [
         ("スーパー", "すーぱー"), ("コーヒー", "こーひー"), ("3時", "3じ"), ("Wi-Fi", "Wi-Fi"), ("3-4時", "3-4じ"),
         ("マイナス思考", "まいなすしこう"), ("マイナス四度", "-3ど"), ("マイナス三.五度", "-3.5ど"),

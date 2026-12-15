@@ -127,14 +127,14 @@ final class TypingLatencyProbe {
 
     private func runFollowUps(context: InputContext) {
         let steps = session.followUps(context: context)
-        guard !steps.isEmpty || session.awaitsFusionForList else { return }
+        guard !steps.isEmpty || session.awaitsWorkAfterShowing else { return }
         followUpTask = Task { @MainActor [weak self] in
             for step in steps {
                 await Task.yield()
                 guard !Task.isCancelled, let self else { return }
                 self.record(self.measure("あとから足す") { step() }, source: "足")
             }
-            if let self, self.session.awaitsFusionForList { _ = await self.fuse() }
+            if let self, self.session.awaitsWorkAfterShowing { _ = await self.fuse() }
         }
     }
 
@@ -160,6 +160,19 @@ final class TypingLatencyProbe {
         return true
     }
 
+    /// 候補の並べ替えに使う点数を，推論を待たずに求める．until を過ぎたら途中でやめて false を返す
+    private func score(focusedOnly: Bool = false, until: ContinuousClock.Instant? = nil) async -> Bool {
+        while !Task.isCancelled {
+            if let until, ContinuousClock.now >= until { return false }
+            switch measure("採点の先読み", { session.continueScoring(focusedOnly: focusedOnly) }) {
+            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
+            case .advanced: await Task.yield()
+            case .finished: return true
+            }
+        }
+        return false
+    }
+
     /// 打ち間違いの訂正を前もって求め始める(合議を終えてから)
     private func startPrefetch() {
         guard prefetchTask == nil, let service, let request = session.prefetchRequest else { return }
@@ -167,20 +180,14 @@ final class TypingLatencyProbe {
     }
 
     private func warmLattice() async {
-        guard await fuse() else { return }
+        guard await fuse(), await score(focusedOnly: true) else { return }
         startPrefetch()
         for step in session.latticeWarmingSteps {
             await Task.yield()
             guard !Task.isCancelled else { return }
             measure("先読み") { step() }
         }
-        while !Task.isCancelled {
-            switch measure("採点の先読み", { session.continueScoring() }) {
-            case .waiting: try? await Task.sleep(for: .seconds(DefaultSettings.idlePreparationPollInterval))
-            case .advanced: await Task.yield()
-            case .finished: return
-            }
-        }
+        _ = await score()
     }
 
     private func scheduleSettle(context: InputContext) {
@@ -203,7 +210,8 @@ final class TypingLatencyProbe {
             if let self {
                 try? await Task.sleep(until: start + .seconds(DefaultSettings.fusionStartDelay), clock: .continuous)
                 guard !Task.isCancelled else { return }
-                if await self.fuse(until: start + .seconds(settleDelay)) { self.startPrefetch() }
+                let end = start + .seconds(settleDelay)
+                if await self.fuse(until: end), await self.score(focusedOnly: true, until: end) { self.startPrefetch() }
                 guard !Task.isCancelled else { return }
             }
             if settles {

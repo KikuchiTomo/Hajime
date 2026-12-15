@@ -20,15 +20,35 @@ public struct LiveConversionRule: Sendable {
         if reading.count < DefaultSettings.liveConversionMinimumLength, convertedLength == 0 {
             return reading
         }
+        guard let held = heldTail(of: candidate, reading: reading, convertedLength: convertedLength) else { return candidate.text }
+        return String(candidate.text.dropLast(held.textCount)) + String(reading.suffix(held.readingCount))
+    }
+
+    /// 打っている途中の文で，かなのまま見せる末尾．無ければ(変換した文をそのまま見せるなら) nil．
+    /// 末尾の短い語のほか，その直前にある，読み 1 字を別の字に変えた語も含める．「どめいん」を打つ途中の「どめい」は「ド」と「名」の 2 語に
+    /// 変換されることがあり，末尾の語だけをかなに戻すと「ドめい」と切れ端が残る
+    public func heldTail(of candidate: Candidate, reading: String, convertedLength: Int = 0) -> Candidate.TrailingWord? {
         guard let word = candidate.trailingWord,
             word.readingCount <= DefaultSettings.liveConversionHeldWordLength,
             word.readingCount <= reading.count, word.textCount <= candidate.text.count,
-            reading.count - word.readingCount >= convertedLength else { return candidate.text }
+            reading.count - word.readingCount >= convertedLength else { return nil }
         let tail = String(reading.suffix(word.readingCount))
         let shown = String(candidate.text.suffix(word.textCount))
         // かなのままの語(助詞など)はそのまま
-        guard shown != tail else { return candidate.text }
-        return String(candidate.text.dropLast(word.textCount)) + tail
+        guard shown != tail else { return nil }
+        var held = word
+        // 語の並びが文と合わなければ，前の語の範囲が分からないので，末尾の語だけにする
+        guard candidate.words.last?.readingCount == word.readingCount, candidate.words.last?.text == shown,
+              candidate.words.map(\.text).joined() == candidate.text, candidate.words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return held }
+        // 末尾の語が助詞で始まるなら，その前の語は打ち終わっている(「受付費をき」の「費」．「をき」は 1 語になることがある)
+        guard candidate.words.last?.startsWithParticle == false else { return held }
+        for previous in candidate.words.dropLast().reversed() {
+            let start = reading.count - held.readingCount - previous.readingCount
+            guard previous.readingCount == 1, start >= convertedLength, previous.text != String(reading.dropFirst(start).prefix(1)) else { break }
+            held.readingCount += previous.readingCount
+            held.textCount += previous.text.count
+        }
+        return held
     }
 
     /// 打っている途中の文(candidate)の先頭を，前に打鍵が止まったときに見せた文(settled)に合わせる．

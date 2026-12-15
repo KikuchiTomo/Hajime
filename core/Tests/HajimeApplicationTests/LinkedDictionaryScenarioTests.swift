@@ -47,7 +47,7 @@ struct LinkedDictionariesTests {
     /// 確認を始めて，hold したファイルの確認で止まるまで待つ
     private func refreshUntilHeld(_ dictionaries: LinkedDictionaries, at path: String) async {
         dictionaries.refresh()
-        while await !files.isHolding(path) { await Task.yield() }
+        await files.waitUntilHolding(path)
     }
 
     @Test("リンクするとファイルを読み，一覧を保存する．作り直すと保存した一覧から読む")

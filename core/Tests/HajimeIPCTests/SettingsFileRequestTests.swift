@@ -33,10 +33,23 @@ struct SettingsFileRequestTests {
         /// 取り込みを止めておく(同時に頼まれたときを確かめる)
         var gate: CheckedContinuation<Void, Never>?
         var holds = false
+        private var gateWaiter: CheckedContinuation<Void, Never>?
+
+        /// 取り込みが始まって止まるまで待つ
+        func waitUntilHeld() async {
+            guard gate == nil else { return }
+            await withCheckedContinuation { gateWaiter = $0 }
+        }
 
         func importDictionary(from path: String, replacing id: String?) async throws(SettingsFileFailure) -> ImportedDictionary {
             calls.append("importDictionary \(path) \(id ?? "-")")
-            if holds { await withCheckedContinuation { gate = $0 } }
+            if holds {
+                await withCheckedContinuation {
+                    gate = $0
+                    gateWaiter?.resume()
+                    gateWaiter = nil
+                }
+            }
             guard path.hasSuffix(".txt") else { throw .unreadable }
             return ImportedDictionary(id: "6F1C2B0A-3D4E-4F50-8A9B-0C1D2E3F4A5B", name: "電気", wordCount: 3)
         }
@@ -192,7 +205,7 @@ struct SettingsFileRequestTests {
             return
         }
         let running = Task { await first() }
-        while files.gate == nil { await Task.yield() }
+        await files.waitUntilHeld()
         #expect(await answer(.exportSettings(path: "/d/s.json"), from: id) == .fileFailed(reason: .busy))
         // 入力の要求は待たずに答える
         #expect(await answer(.readSync, from: id) != .fileFailed(reason: .busy))

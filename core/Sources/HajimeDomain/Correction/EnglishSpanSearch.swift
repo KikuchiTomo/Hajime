@@ -142,6 +142,7 @@ public struct EnglishSpanSearch {
         var start = 0
         for item in evidence where item.range.lowerBound >= start {
             guard let span = best(covering: item.range, isKnown: item.isKnown, from: start, base: base, evidence: evidence.map(\.range)) else { continue }
+            if span.kind == .corrected, isLikelierJapaneseTypo(span.keys, from: start, base: base, strays: evidence.map(\.range)) { continue }
             found.append(span)
             start = span.keys.upperBound
         }
@@ -192,32 +193,61 @@ public struct EnglishSpanSearch {
                 + following(from: range.upperBound)
             if total < untouched { best = (total, Span(keys: range, kind: .corrected)) }
         }
-        for first in starts {
-            // 英単語のすぐ後ろから始めない(つながった語は，前の語から始まる長い範囲として調べる)
-            if first.key == start, start > 0 { continue }
-            let before = cost(ofJapanese: left..<first.key, precedesEnglish: true, isRegionStart: left == 0)
-            guard before.isFinite else { continue }
-            let longest = min(keys.count, first.key + DefaultSettings.maximumCorrectionLength)
-            for end in target.upperBound...max(target.upperBound, longest) where end <= right {
-                // known の範囲を途中で切らない
-                if known.contains(where: { $0.contains(end) && $0.lowerBound < end }) { continue }
-                let range = first.key..<end
-                if range == target || isLetterWithJapanese(range) { continue }
-                guard let kind = kind(of: range), let spanCost = cost(of: range, kind: kind) else { continue }
-                // 辞書に無い 2 文字の並びは，助詞などが続くときだけ(「eqが」)．短い並びは日本語の打ち間違いと見分けにくい
-                if kind == .unlisted, range.count == 2, !(first.key > 0 && keys[first.key - 1].isNumber), !startsWithParticle(at: end) { continue }
-                // 打鍵が止まっただけのときは，読めない英字が 1 つだけの辞書に無い並びを決めない
-                if !isFinal, kind == .unlisted, evidence.filter({ range.contains($0.lowerBound) }).count + nasalHeadCount(in: range) < 2 { continue }
-                let total = before + spanCost + following(from: end)
-                if total < (best?.cost ?? untouched) { best = (total, Span(keys: range, kind: kind)) }
+        // 後ろの日本語の手間の下限．後ろの読みは範囲の長さを変えるたびに変換することになるので，先にこれで比べる
+        var estimates: [Int: Double] = [:]
+        func shortest(_ end: Int) -> Double {
+            if let value = after[end] ?? estimates[end] { return value }
+            let value = cost(ofJapanese: end..<right, followsEnglish: true, isEstimate: true)
+            estimates[end] = value
+            return value
+        }
+        /// 範囲ごとの手間を，前から順に渡す．limit を超えると分かっている範囲は，前後の日本語を変換しないで飛ばす．found が false を返したら終える
+        func examine(where isIncluded: (Span) -> Bool, limit: () -> Double, _ found: (Double, Span) -> Bool) {
+            for first in starts {
+                // 英単語のすぐ後ろから始めない(つながった語は，前の語から始まる長い範囲として調べる)
+                if first.key == start, start > 0 { continue }
+                let longest = min(keys.count, first.key + DefaultSettings.maximumCorrectionLength)
+                for end in target.upperBound...max(target.upperBound, longest) where end <= right {
+                    // known の範囲を途中で切らない
+                    if known.contains(where: { $0.contains(end) && $0.lowerBound < end }) { continue }
+                    let range = first.key..<end
+                    if range == target || isLetterWithJapanese(range) { continue }
+                    guard let kind = kind(of: range), isIncluded(Span(keys: range, kind: kind)), let spanCost = cost(of: range, kind: kind),
+                          spanCost + shortest(end) <= limit() else { continue }
+                    // 辞書に無い 2 文字の並びは，助詞などが続くときだけ(「eqが」)．短い並びは日本語の打ち間違いと見分けにくい
+                    if kind == .unlisted, range.count == 2, !(first.key > 0 && keys[first.key - 1].isNumber), !startsWithParticle(at: end) { continue }
+                    // 打鍵が止まっただけのときは，読めない英字が 1 つだけの辞書に無い並びを決めない
+                    if !isFinal, kind == .unlisted, evidence.filter({ range.contains($0.lowerBound) }).count + nasalHeadCount(in: range) < 2 { continue }
+                    let before = cost(ofJapanese: left..<first.key, precedesEnglish: true, isRegionStart: left == 0)
+                    guard before.isFinite, before + spanCost + shortest(end) <= limit() else { continue }
+                    guard found(before + spanCost + following(from: end), Span(keys: range, kind: kind)) else { return }
+                }
             }
         }
-        guard let best else { return isKnown ? Span(keys: target, kind: .word) : nil }
-        // 文の中の範囲がいちばんよいときは，選ばずに今のままにする．長い範囲に替えると，後ろの日本語まで英字にしてしまう(「speedrunwomiru」)
-        guard searchesSentences || isApartFromSentence(best.span) && !(best.span.keys == 0..<keys.count && isJoinedByParticles) else {
+        /// いちばんよい範囲を選ばないときの答え
+        var unselected: Span? {
             if isKnown { return Span(keys: target, kind: .word) }
             return corrected.first { $0.overlaps(target) && $0.lowerBound >= start }.map { Span(keys: $0, kind: .corrected) }
         }
+        examine(where: { searchesSentences || isApartFromSentence($0) }, limit: { best?.cost ?? untouched }) { total, span in
+            if total < (best?.cost ?? untouched) { best = (total, span) }
+            return true
+        }
+        if !searchesSentences {
+            // 文の中の範囲のほうがよいときは，選ばずに今のままにする．長い範囲に替えると，後ろの日本語まで英字にしてしまう(「speedrunwomiru」)．
+            // 答えに要るのは，よりよいものがあるかどうかだけなので，1 つ見つけたら終える．選べる範囲が無く，あってもなくても答えが同じなら調べない
+            let isSelectable = best.map { !($0.span.keys == 0..<keys.count && isJoinedByParticles) } ?? false
+            var isInSentence = false
+            if isSelectable && best?.span.kind != .corrected || best == nil && unselected?.kind == .corrected {
+                let limit = best?.cost ?? untouched
+                examine(where: { !isApartFromSentence($0) }, limit: { limit }) { total, _ in
+                    isInSentence = total < limit
+                    return !isInSentence
+                }
+            }
+            if isInSentence || (best != nil && !isSelectable) { return unselected }
+        }
+        guard let best else { return isKnown ? Span(keys: target, kind: .word) : nil }
         // 読めない英字が 1 か所に固まっているなら，日本語の打ち間違いとも比べる．隣のキーとの入れ替わりでは 2 つ残る(「しまtrた」)
         let nearby = evidence.filter { $0.lowerBound >= left && $0.upperBound <= right }
         if !isKnown, best.span.kind == .unlisted || best.span.kind == .word, nasalHeadCount(in: best.span.keys) == 0,
@@ -230,6 +260,20 @@ public struct EnglishSpanSearch {
             if typo <= best.cost + (isPending ? costs.pendingMargin : 0) { return nil }
         }
         return best.span
+    }
+
+    /// 綴りの誤りとして英単語に直した並び(range)より，日本語の 1 か所の打ち間違いとみなすほうがもっともらしいか(「やらsteeあげて」→ やらせてあげて)．
+    /// 読めない英字が 1 か所に固まっているときだけ比べる
+    private func isLikelierJapaneseTypo(_ range: Range<Int>, from start: Int, base: Reading, strays: [Range<Int>]) -> Bool {
+        let left = base.boundaries.last { $0.key <= range.lowerBound - DefaultSettings.englishSpanContextKeys && $0.key >= start }?.key ?? start
+        let right = base.boundaries.first { $0.key >= range.upperBound + DefaultSettings.englishSpanContextKeys }?.key ?? keys.count
+        let nearby = strays.filter { $0.lowerBound >= left && $0.upperBound <= right }
+        guard let first = nearby.first, let last = nearby.last, last.upperBound - first.lowerBound <= DefaultSettings.maximumTypoStrays,
+              nearby.allSatisfy({ $0.count == 1 && keys[$0.lowerBound].isLowercase }),
+              let typo = typoCost(at: nearby.map(\.lowerBound), in: left..<right) else { return false }
+        let english = cost(ofJapanese: left..<range.lowerBound, precedesEnglish: true, isRegionStart: left == 0) + costs.word + costs.typo
+            + cost(ofJapanese: range.upperBound..<right, followsEnglish: true)
+        return typo <= english
     }
 
     /// 日本語の文の打ち間違いと重なりにくい範囲か．部分の全体か，部分の先頭の略語(「usbmemori」の usb)．綴りの誤りを直したままにするものも含む
@@ -394,17 +438,20 @@ public struct EnglishSpanSearch {
     // MARK: - 日本語の部分
 
     /// 日本語として読む部分の手間．続きにしか来ないかなで始まる・読めない英字が残るなど，日本語として読めないところは手間を足す
-    private func cost(ofJapanese range: Range<Int>, followsEnglish: Bool = false, precedesEnglish: Bool = false, isRegionStart: Bool = false) -> Double {
+    /// - Parameter isEstimate: 変換をしないで，手間の下限を求めるか
+    private func cost(ofJapanese range: Range<Int>, followsEnglish: Bool = false, precedesEnglish: Bool = false, isRegionStart: Bool = false,
+                      isEstimate: Bool = false) -> Double {
         guard !range.isEmpty else { return 0 }
         // もう英単語にした部分が入っていれば，その前後に分けて数える
         if let word = known.first(where: { $0.lowerBound >= range.lowerBound && $0.upperBound <= range.upperBound }) {
-            let before = cost(ofJapanese: range.lowerBound..<word.lowerBound, followsEnglish: followsEnglish, precedesEnglish: true, isRegionStart: isRegionStart)
-            let after = cost(ofJapanese: word.upperBound..<range.upperBound, followsEnglish: true, precedesEnglish: precedesEnglish)
+            let before = cost(ofJapanese: range.lowerBound..<word.lowerBound, followsEnglish: followsEnglish, precedesEnglish: true, isRegionStart: isRegionStart,
+                              isEstimate: isEstimate)
+            let after = cost(ofJapanese: word.upperBound..<range.upperBound, followsEnglish: true, precedesEnglish: precedesEnglish, isEstimate: isEstimate)
             let spelled = isTerm(String(keys[word])) ? costs.term : wordCost(word)
             // 英単語と英単語のあいだに残った 1 文字のかな(「PR」+「えー」+ commit)
             let between = Self.read(keys[range.lowerBound..<word.lowerBound])
             let lone = followsEnglish && between.strays.isEmpty && isLoneKana(between.kana) ? costs.loneKana : 0
-            return lone + before + spelled + (after.isFinite ? after : cost(ofJapanese: word.upperBound..<range.upperBound))
+            return lone + before + spelled + (after.isFinite ? after : cost(ofJapanese: word.upperBound..<range.upperBound, isEstimate: isEstimate))
         }
         let reading = Self.read(keys[range])
         var kana = reading.kana
@@ -429,7 +476,7 @@ public struct EnglishSpanSearch {
         var chunk = "", lastWasLetter = false, lastWasDigit = false, followsLetter = false
         func flush() {
             if !chunk.isEmpty {
-                total -= japanesePlausibility(of: chunk)
+                total += isEstimate ? DefaultSettings.minimumJapaneseCost : -japanesePlausibility(of: chunk)
             }
             chunk = ""
         }
