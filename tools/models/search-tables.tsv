@@ -2,7 +2,7 @@
 # エンジンが確かめる値(core/Sources/HajimeEngine/SearchTables.swift)と同じにする(SearchTablesTests が比べる)．
 # source は取得元の URL(ファイル名の前まで)．公開したらここだけを書く．「-」のあいだは取得せず，手元のファイルがあるときだけ入れる．
 # 列: 種類<タブ>ファイル名<タブ>大きさ(バイト)<タブ>SHA-256
-source	-
+source	https://github.com/KikuchiTomo/hajime-dictionary/releases/download/search-v0.1.0
 sequences	hajime-search-0.1.0-sequences.hjft	185031416	5148565f03d2b0f99ba4915f87f02af783dd9b6728d03b5e3903eb8fcc2e4cca
 pairs	hajime-search-0.1.0-pairs.hjft	56211088	8a320bc6fdde20becda1c4b73db043e36ebbfd2b17deaeeb8abc4540749eeb12
 runs	hajime-search-0.1.0-runs.hjft	5481280	28744ee5be0cab29818403932a7da371322cc407c2c13806622f6761cb0c9b72
