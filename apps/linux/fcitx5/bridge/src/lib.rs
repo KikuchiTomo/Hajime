@@ -515,6 +515,11 @@ impl Bridge {
         self.commit.to_string_lossy().into_owned()
     }
 
+    /// 直前の結果が頼んだ，次の wake までの時間(ミリ秒．試すため)
+    pub fn wake_after_milliseconds(&self) -> Option<u32> {
+        self.output.wake_after
+    }
+
     /// 直前の結果の入力中の文字(試すため)
     pub fn preedit(&self) -> Option<&Preedit> {
         self.output.preedit.as_ref()
