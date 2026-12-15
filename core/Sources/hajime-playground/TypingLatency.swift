@@ -360,11 +360,16 @@ final class TypingLatencyProbe {
         settings.rereading = rereads
         let store = StaticSettings(settings)
         print("負荷: \(loadAverage())")
+        // 英単語の見分けはアプリと同じ組み立てにする(英語の語の辞書の略語 usb なども英単語として見分ける．空の一覧だとアプリと違う道筋を測る)
+        let spellChecker = languageEvaluationLexicon()
         for interval in intervals {
             let engineSession = engine.makeEvaluationSession()
+            let englishTerms = EnglishTermCheck.appTerms(settings: store)
             let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
-                                                  englishTerms: EnglishTermCheck.appTerms(settings: store))
-            let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: store, typoService: service,
+                                                  englishTerms: englishTerms)
+            let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
+                                                                    commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
+            let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: defers, prepares: prepares)
             // 辞書とモデルを読み込ませる 1 文は数えない
