@@ -29,7 +29,7 @@ layout: hextra-home
 {{< hajime/download platform="windows" ext="msi" text="Windows 版をダウンロード" style="background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor;" >}}
 </div>
 
-<p class="hajime-hero__note">macOS 14 / Windows 10 22H2 (64bit) 以降 <a href="docs/install/">インストールの手順についてはこちら</a></p>
+<p class="hajime-hero__note">macOS 14 / Windows 10 22H2 (64bit) 以降 <a href="docs/install/">インストールの手順はこちら</a></p>
 
 </div>
 <div class="hajime-hero__mark" aria-hidden="true">
@@ -56,19 +56,19 @@ layout: hextra-home
   >}}
   {{< hajime/feature
     title="一覧表示"
-    subtitle="通常のIMEと同等の表示形式にも対応"
+    subtitle="通常の IME と同じ一覧表示にも対応"
     link="docs/settings/#変換"
     image="images/features/candidate-list.webp"
   >}}
   {{< hajime/feature
     title="入力予測"
-    subtitle="AIによる入力予測を提示"
+    subtitle="AI が入力の予測を表示"
     link="docs/usage/#入力中の候補と予測"
     image="images/features/suggestion-prediction.webp"
   >}}
   {{< hajime/feature
     title="打ち間違い補正"
-    subtitle="誤入力を文脈から検討して自動的に補正"
+    subtitle="文脈から誤入力を見つけて自動で補正"
     link="docs/usage/#打ち間違いの補正"
     image="images/features/typo-correction.webp"
   >}}
@@ -86,7 +86,7 @@ layout: hextra-home
   >}}
   {{< hajime/feature
     title="連想変換"
-    subtitle="単語の言い換えなどを提示"
+    subtitle="単語の言い換えなどを表示"
     link="docs/usage/#連想変換"
     image="images/features/association.webp"
   >}}
@@ -98,7 +98,7 @@ layout: hextra-home
   >}}
   {{< hajime/feature
     title="絵文字・記号・顔文字"
-    subtitle="絵文字や記号を提示するパレットを搭載"
+    subtitle="絵文字や記号を選べるパレットがあります"
     link="docs/usage/#絵文字と記号のパレット"
     image="images/features/palette.webp"
   >}}
@@ -110,19 +110,19 @@ layout: hextra-home
   >}}
   {{< hajime/feature
     title="テーマ"
-    subtitle="既存テーマの他にカスタムテーマも作成可能"
+    subtitle="用意されたテーマのほかに，自分でテーマを作れます"
     link="docs/settings/#外観"
     image="images/features/themes.webp"
   >}}
   {{< hajime/feature
     title="入力モード"
-    subtitle="フォーカスしているアプリを認識しで自動でIME切り替えを設定可能"
+    subtitle="使っているアプリに合わせて，入力モードを自動で切り替える設定ができます"
     link="docs/settings/#除外設定"
     image="images/features/app-modes.webp"
   >}}
   {{< hajime/feature
     title="外部通信不要"
-    subtitle="AIモデルはローカルモデルを使用するため外部への通信は不要です"
+    subtitle="AI モデルは端末の中で動くので，外部との通信は要りません"
     link="privacy/"
     image="images/features/offline.webp"
   >}}
@@ -133,13 +133,13 @@ layout: hextra-home
     {{< hajime/catalog-item title="入力方式" image="images/catalog/input-styles.webp" link="docs/settings/#入力" >}}ローマ字・かな・英字・英字(自動)に対応{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="キー配列" image="images/catalog/key-layouts.webp" link="docs/settings/#入力" >}}US・Dvorak・Colemak その他OSが搭載する配列に対応．{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="句読点・記号キー" image="images/catalog/punctuation.webp" link="docs/settings/#入力" >}}句読点の種類などを変更可能．{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="Shift で英字入力" image="images/catalog/shift-english.webp" link="docs/settings/#入力" >}}シフト入力で自動で英語入力可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="Shift で英字入力" image="images/catalog/shift-english.webp" link="docs/settings/#入力" >}}Shift を押しながら入力すると自動で英字入力に切り替え可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="数字と記号" image="images/catalog/number-punctuation.webp" link="docs/usage/#便利な変換" >}}数字の後にピリオドを入力するとそのまま英字入力可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="テンキーで計算" image="images/catalog/numpad-calc.webp" link="docs/settings/#入力" >}}テンキーで入力した場合は自動で計算に対応します{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="ローマ字や記号変換のユーザ定義" image="images/catalog/romaji-table.webp" link="docs/settings/#ローマ字と記号" >}}ユーザ定義の変換を追加可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="ローマ字や記号変換のユーザー定義" image="images/catalog/romaji-table.webp" link="docs/settings/#ローマ字と記号" >}}ユーザー定義の変換を追加可能{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}
   {{< hajime/catalog-group title="変換" >}}
-    {{< hajime/catalog-item title="変換文節の調節" image="images/catalog/segments.webp" link="docs/usage/#文節の操作" >}}区切り位置をユーザが変更可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="変換文節の調節" image="images/catalog/segments.webp" link="docs/usage/#文節の操作" >}}区切り位置を利用者が変更可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="一覧表示" image="images/catalog/grid.webp" link="docs/usage/#候補を表に展開" >}}候補を一覧表示可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="変換巻き戻し" image="images/catalog/undo.webp" link="docs/usage/#変換と確定" >}}候補と区切りの変更を 8 回まで取り消し可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="確定取り消し" image="images/catalog/undo-commit.webp" link="docs/usage/#確定の取り消し" >}}確定直後に行う操作で確定前の変換に復帰可能{{< /hajime/catalog-item >}}
@@ -163,19 +163,19 @@ layout: hextra-home
   {{< /hajime/catalog-group >}}
   {{< hajime/catalog-group title="英語と日本語" >}}
     {{< hajime/catalog-item title="外来語の英字表記" image="images/catalog/loanwords.webp" link="docs/settings/#英語と日本語" >}}約 13 万語を収録！「れっどはっと」から Red Hat に変換可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="直前の入力単語から変換予測" image="images/catalog/previous-word.webp" link="docs/settings/#英語と日本語" >}}make/負け のように英語/日本語のどちらにも変換可能な文字を直前の単語から指定可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="直前の入力単語から変換予測" image="images/catalog/previous-word.webp" link="docs/settings/#英語と日本語" >}}make と負けのように英語にも日本語にも変換できる文字を，直前の単語から判断可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="英語にする単語・日本語にする単語登録" image="images/catalog/english-japanese-words.webp" link="docs/settings/#英語と日本語" >}}常に英語で入力する単語と，常に日本語に変換する単語を登録可能{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}
   {{< hajime/catalog-group title="辞書・マクロ・コマンド" >}}
     {{< hajime/catalog-item title="ユーザー辞書" image="images/catalog/user-dictionary.webp" link="docs/settings/#ユーザー辞書と辞書の取り込み" >}}10,000 単語まで登録可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="動的ユーザ辞書" image="images/catalog/placeholders.webp" link="docs/settings/#単語と変換マクロに書ける書き方" >}}特定のフォーマットによって動的に変化する変換内容を登録可能．{date} や {uuid} で，変換時の日付や UUID を挿入できます．{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="辞書の取り込み" image="images/catalog/import.webp" link="docs/settings/#ユーザー辞書と辞書の取り込み" >}}SKK 辞書やほかの IME の辞書を取り込み，アプリや文脈ごとに使い分けを搭載{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="動的ユーザー辞書" image="images/catalog/placeholders.webp" link="docs/settings/#単語と変換マクロに書ける書き方" >}}決まった書き方で，変換のたびに変わる内容を登録可能．{date} や {uuid} と書くと，変換時の日付や UUID が入ります．{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="辞書の取り込み" image="images/catalog/import.webp" link="docs/settings/#ユーザー辞書と辞書の取り込み" >}}SKK 辞書やほかの IME の辞書を取り込み，アプリや文脈ごとに使い分け可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="専門用語の辞書" image="images/catalog/technical-terms.webp" link="docs/settings/#専門用語の辞書" >}}医学・法律・情報技術などを分野ごとに選択可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="変換マクロ" image="images/catalog/macros.webp" link="docs/settings/#コマンドと変換マクロ" >}}【東京】・ルビ・Markdown の太字などの形に整形マクロを指定可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="コマンド" image="images/catalog/commands.webp" link="docs/settings/#コマンドと変換マクロ" >}}登録した読みから，アプリ・Web ページ・ファイルを起動可能{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}
   {{< hajime/catalog-group title="設定と更新" >}}
-    {{< hajime/catalog-item title="キー設定" image="images/catalog/keymap.webp" link="docs/settings/#キー設定" >}}全てのキーバインドをカスタマイズ可能．標準・Windows 風・Mac 風・ATOK 風・Emacs 風・Vim 風のプリセットを用意{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="キー設定" image="images/catalog/keymap.webp" link="docs/settings/#キー設定" >}}すべてのキーの割り当てを変更可能．標準・Windows 風・Mac 風・ATOK 風・Emacs 風・Vim 風のプリセットを用意{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="同期とバックアップ" image="images/catalog/sync.webp" link="docs/settings/#同期とバックアップ" >}}Dropbox・Google Drive・iCloud Drive などのフォルダで，設定と辞書を同期．{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}
 {{< /hajime/catalog >}}
