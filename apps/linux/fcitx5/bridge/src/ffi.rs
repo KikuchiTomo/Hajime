@@ -7,7 +7,7 @@
 
 use crate::popup::{Appearance, Rendered};
 use crate::{Bridge, Display, KeyPress};
-use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextStyle};
+use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextMark, TextStyle};
 use std::ffi::{c_char, c_int, CStr};
 use std::os::fd::AsRawFd;
 use std::path::Path;
@@ -78,12 +78,14 @@ fn key(kind: u32, text: Option<String>, number: u32) -> Option<Key> {
 }
 
 /// hajime_bridge.h の HajimeStyle と同じ値
-fn style(style: TextStyle) -> u32 {
-    match style {
-        TextStyle::Reading => 0,
-        TextStyle::Converted => 1,
-        TextStyle::Focused => 2,
-        TextStyle::Correction => 3,
+fn style(style: TextStyle, mark: Option<TextMark>) -> u32 {
+    match (style, mark) {
+        // 変換の見直しで割れた所．打ち間違いを直した所(3)と見分けたい入力メソッドだけが区別する
+        (TextStyle::Correction, Some(TextMark::Disputed)) => 4,
+        (TextStyle::Reading, _) => 0,
+        (TextStyle::Converted, _) => 1,
+        (TextStyle::Focused, _) => 2,
+        (TextStyle::Correction, _) => 3,
     }
 }
 
@@ -568,14 +570,14 @@ pub unsafe extern "C" fn hajime_bridge_preedit_text(
     style: *mut u32,
 ) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
-    let Some((text, text_style)) =
+    let Some((text, text_style, text_mark)) =
         unsafe { self::bridge(bridge) }.and_then(|bridge| bridge.preedit.get(index))
     else {
         return ptr::null();
     };
     if !style.is_null() {
         // SAFETY: 呼ぶ側の約束どおり
-        unsafe { *style = self::style(*text_style) };
+        unsafe { *style = self::style(*text_style, *text_mark) };
     }
     text.as_ptr()
 }

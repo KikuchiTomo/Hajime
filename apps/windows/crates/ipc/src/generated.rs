@@ -353,10 +353,19 @@ pub enum TextStyle {
     Correction,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextMark {
+    Disputed,
+    Agreed,
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct TextSegment {
     pub text: String,
     pub style: TextStyle,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<TextMark>,
 }
 
 impl fmt::Debug for TextSegment {
@@ -364,6 +373,7 @@ impl fmt::Debug for TextSegment {
         f.debug_struct("TextSegment")
             .field("text", &REDACTED)
             .field("style", &self.style)
+            .field("mark", &self.mark)
             .finish()
     }
 }

@@ -15,6 +15,17 @@ struct WireTranslationTests {
         #expect(KeyEvent(WireKeyInput(key: .hankakuZenkaku, modifiers: noModifiers, isKeypad: false)) == KeyEvent(.hankakuZenkaku))
     }
 
+    @Test("入力中の文字の区間の印(変換の見直しで割れた所)を通信の型に運び，下線の種類は今までの値のままにする")
+    func segmentMark() {
+        let marked = MarkedText([.init("伊藤", style: .converted), .init("移動", style: .correction, mark: .disputed), .init("します", style: .converted)])
+        let routed = RoutedActions([.setMarkedText(marked)], anchor: nil)
+        #expect(routed.edits == [.setComposition(segments: [
+            WireTextSegment(text: "伊藤", style: .converted),
+            WireTextSegment(text: "移動", style: .correction, mark: .disputed),
+            WireTextSegment(text: "します", style: .converted),
+        ], caret: nil, panelAnchor: nil, replacedLength: nil)])
+    }
+
     @Test("1 文字にならない文字のキーは受け取らない")
     func invalidCharacter() {
         #expect(KeyEvent(WireKeyInput(key: .character(text: ""), modifiers: noModifiers, isKeypad: false)) == nil)

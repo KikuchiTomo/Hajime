@@ -218,6 +218,8 @@ fcitx::TextFormatFlags format(uint32_t style) {
     case HAJIME_STYLE_FOCUSED:
         return {fcitx::TextFormatFlag::Underline, fcitx::TextFormatFlag::HighLight};
     case HAJIME_STYLE_CORRECTION:
+    // Fcitx 5 の書式には空きが無いので，割れた所も打ち間違いを直した所と同じにする
+    case HAJIME_STYLE_DISPUTED:
         return {fcitx::TextFormatFlag::Underline, fcitx::TextFormatFlag::Bold};
     default:
         return fcitx::TextFormatFlag::Underline;

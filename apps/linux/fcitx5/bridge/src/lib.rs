@@ -62,7 +62,7 @@ pub struct Bridge {
     /// 直前の結果を返したセッションの候補の出し方(Fcitx 5 に知らせるカーソルの位置の決め方が違う)
     output_display: Display,
     commit: CString,
-    preedit: Vec<(CString, ipc::TextStyle)>,
+    preedit: Vec<(CString, ipc::TextStyle, Option<ipc::TextMark>)>,
     panel: Panel,
     candidates: Vec<(CString, CString)>,
     note: CString,
@@ -477,7 +477,11 @@ impl Bridge {
             self.preedit = preedit
                 .segments
                 .iter()
-                .map(|(text, style)| (c_string(text), *style))
+                .enumerate()
+                .map(|(index, (text, style))| {
+                    let mark = preedit.marks.get(index).copied().flatten();
+                    (c_string(text), *style, mark)
+                })
                 .collect();
         }
         let handled = output.handled;

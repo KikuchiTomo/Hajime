@@ -11,14 +11,14 @@ use super::timer;
 use super::ui_element::UiElement;
 use crate::filter;
 use crate::key::{self, RawKey};
-use crate::plan::{CompositionPlan, PanelAnchor};
+use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
 use crate::solo::{self, SoloTap};
 use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyChord, Rect, RequestBody,
-    ResponseBody, SessionState, TargetInfo, TextStyle,
+    ResponseBody, SessionState, TargetInfo,
 };
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
@@ -101,7 +101,7 @@ struct Inner {
     late: Vec<Pending>,
     /// 返事の遅れが始まった時刻(late が空になったら None)
     late_since: Option<Instant>,
-    atoms: Vec<(TextStyle, u32)>,
+    atoms: Vec<(Appearance, u32)>,
     caret: Option<Rect>,
     /// 候補のウィンドウをそろえる字．そろえる字を添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる
     panel_anchor: PanelAnchor,
@@ -313,14 +313,14 @@ fn compartment_i32(compartment: &ITfCompartment) -> Option<i32> {
     }
 }
 
-fn register_attributes() -> Result<Vec<(TextStyle, u32)>> {
+fn register_attributes() -> Result<Vec<(Appearance, u32)>> {
     let categories: ITfCategoryMgr =
         unsafe { CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)? };
-    display_attribute::STYLES
+    display_attribute::APPEARANCES
         .into_iter()
-        .map(|style| {
-            let atom = unsafe { categories.RegisterGUID(&display_attribute::guid(style))? };
-            Ok((style, atom))
+        .map(|appearance| {
+            let atom = unsafe { categories.RegisterGUID(&display_attribute::guid(appearance))? };
+            Ok((appearance, atom))
         })
         .collect()
 }
@@ -1763,7 +1763,7 @@ fn show(
     composition: &mut Option<ITfComposition>,
     plan: &CompositionPlan,
     replaced_length: Option<u32>,
-    atoms: &[(TextStyle, u32)],
+    atoms: &[(Appearance, u32)],
     sink: &ITfCompositionSink,
 ) -> Result<()> {
     unsafe {
@@ -1802,7 +1802,7 @@ fn show(
         let property = context.GetProperty(&GUID_PROP_ATTRIBUTE)?;
         property.Clear(ec, &range)?;
         for styled in &plan.ranges {
-            let Some((_, atom)) = atoms.iter().find(|(style, _)| *style == styled.style) else {
+            let Some((_, atom)) = atoms.iter().find(|(appearance, _)| *appearance == styled.appearance) else {
                 continue;
             };
             let part: ITfRange = range.Clone()?;
