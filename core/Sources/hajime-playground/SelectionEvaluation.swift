@@ -15,6 +15,7 @@ enum SelectionEvaluation {
         var other: Double?
         var table: Double
         var search: Double?
+        var learned: Double?
         var total: Double?
     }
 
@@ -90,7 +91,7 @@ enum SelectionEvaluation {
                                 conversionMilliseconds: conversion, stepMilliseconds: steps,
                                 candidates: report.map { scores in
                                     Scored(text: scores.text, main: scores.models.first ?? nil, other: scores.models.dropFirst().first ?? nil,
-                                           table: scores.table, search: scores.search, total: scores.total)
+                                           table: scores.table, search: scores.search, learned: scores.learned, total: scores.total)
                                 })
             guard let line = try? encoder.encode(record) else { continue }
             print(String(decoding: line, as: UTF8.self))

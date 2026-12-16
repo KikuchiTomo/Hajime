@@ -426,6 +426,9 @@ public enum DefaultSettings {
     public static let maximumRomajiRules = 500
     /// 利用者が取り込むローマ字の表(カスタムの表)の行の数の上限．よく使われる表は数百行で，記号の行を足しても収まる
     public static let maximumRomajiTableRows = 2000
+    /// 利用者が取り込む同時打鍵の配列(ChordRule)の行の数の上限と，1 行が出す文字列の長さの上限
+    public static let maximumChordRows = 2000
+    public static let maximumChordOutputLength = 8
     /// キー設定の表の行の上限(R-17)．ひな形はどれも 150 行ほど
     public static let maximumKeymapEntries = 500
     /// 変換中に取り消せる，候補の選択(表記)と文節の区切りの変更の段の数(KeymapCommand.undoConversionEdit)．
@@ -510,6 +513,11 @@ public enum DefaultSettings {
     /// Tatoeba の 4,000 文の前半 2,000 文で，候補の中から正解の文を選ぶ確率がいちばん高くなる値．
     /// この 2,000 文の第 1 候補の正解は 86.5% → 93.0%(直った 154，壊れた 24)．モデルを 1 つにしたときの値は 0.7608，0.1347，0.0537，-0.5348(92.3%)
     public static let combinedSelectionWeights = CombinedSelection.Weights(models: [0.5170, 0.3858], table: 0.1435, search: 0.0448, missing: -0.8373)
+    /// 文全体の候補を学習した重みで選び直せたとき(SentenceRanking)の重み．探索の値の代わりに，選び直しに使った点数(learned)を足す．
+    /// 選び直しの重みと言語モデルの表の点数の目盛りに合わせた値なので，どちらかを替えたら決め直す．
+    /// 2026-12-13 に，Tatoeba の 2,000 文・書き分けの文と 1 語の開発用の半分で決め，残りの開発用の 7,563 行で確かめた
+    /// (combinedSelectionWeights から，直った 75 行，壊れた 40 行)
+    public static let learnedSelectionWeights = CombinedSelection.Weights(models: [0.4530, 0.4112], table: 0.1006, search: 0, learned: 0.2236, missing: -1.1889)
     /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数(値の高い順)
     public static let combinedSelectionSearchCount = 5
     /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数

@@ -520,6 +520,11 @@ extension SearchLanguageModel {
     /// 新しい点は，選び直す前の点(探索の合計 + 共起の点)を高い順に並べ，選び直したあとの順に割り当てたもの(ほかの種類の候補と比べる点の大きさを変えないため)．
     /// 重みか共起の表が無いとき，語の並びが文や読みと合わない候補があるときは nil
     public func rankedValues(of candidates: [SentenceRankingCandidate], reading: String) -> [Float]? {
+        ranked(candidates, reading: reading)?.values
+    }
+
+    /// rankedValues と，選び直しに使った点数(学習した重みで求めた，候補ごとの点数)
+    public func ranked(_ candidates: [SentenceRankingCandidate], reading: String) -> (values: [Float], learned: [Double])? {
         guard let ranking, pairs != nil, !candidates.isEmpty else { return nil }
         var learned: [Double] = []
         var base: [Double] = []
@@ -535,6 +540,6 @@ extension SearchLanguageModel {
             previous = min(Float(value), previous - DefaultSettings.rankingValueGap)
             values[index] = previous
         }
-        return values
+        return (values, learned)
     }
 }

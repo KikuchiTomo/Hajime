@@ -81,6 +81,15 @@ public enum ThumbShiftKeys: String, Sendable, Equatable, Codable, CaseIterable {
         }
     }
 
+    /// 左右の親指キーの，同時打鍵の配列(ChordLayout)でのキーの名前
+    public var names: (left: String, right: String) {
+        switch self {
+        case .muhenkanHenkan: ("muhenkan", "henkan")
+        case .spaceHenkan: ("space", "henkan")
+        case .muhenkanSpace: ("muhenkan", "space")
+        }
+    }
+
     /// 親指キーになるキー(入力していないときにも IME が受け取るキーの表に入れる)
     public var keys: [KeyEvent.Key] {
         [.muhenkan, .eisu, .henkan, .kana, .space].filter { thumb(for: $0) != nil }
