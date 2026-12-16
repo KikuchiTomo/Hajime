@@ -327,6 +327,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// (確定した語が次の変換で上に来ない)．学習を書く・忘れる・書き出す前に，今の学習の設定で 1 文字の軽い要求を通して設定を戻す
     /// type を渡すと，今の設定の代わりにその学習の設定にする(学習を読むだけ・無効にしていても，覚えた語句を消せるように)
     fileprivate func restoreLearningConfig(_ converter: KanaKanjiConverter, as type: LearningType? = nil) {
+        restoringLearningConfig(as: type)(converter)
+    }
+
+    /// restoreLearningConfig と同じ操作を，今の設定で作っておき，あとで行える形にして返す
+    fileprivate func restoringLearningConfig(as type: LearningType? = nil) -> @Sendable (KanaKanjiConverter) -> Void {
         var composing = ComposingText()
         composing.insertAtCursorPosition(Self.learningConfigReading, inputStyle: .direct)
         var options = options(leftContext: nil, usesZenzai: false, candidateCount: 1)
@@ -334,7 +339,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         options.specialCandidateProviders = []
         options.typoCorrectionMode = .disabled
         if let type { options.learningType = type }
-        _ = converter.requestCandidates(composing, options: options)
+        return { [composing, options] converter in _ = converter.requestCandidates(composing, options: options) }
     }
 
     private static let learningConfigReading = "あ"
@@ -1800,10 +1805,15 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return
         }
         let learns = !learningSuspended
-        if learns { restoreLearningConfig() }
-        _ = engine.withSession(sessionID) { converter in
-            converter.setCompletedData(engineCandidate)
-            if learns { converter.updateLearningData(engineCandidate) }
+        // 確定の返事を，裏の推論がやめるのを待たせないよう，変換器の操作はあとでまとめて行う(次に変換器を使うときに，この順で行われる)
+        let restore: (@Sendable (KanaKanjiConverter) -> Void)? = learns ? restoringLearningConfig() : nil
+        let session = sessionID
+        engine.converterGate.later { converter in
+            restore?(converter)
+            try? converter.withSession(session) {
+                converter.setCompletedData(engineCandidate)
+                if learns { converter.updateLearningData(engineCandidate) }
+            }
         }
         if learns { committedInComposition.append(engineCandidate) }
         // 確定すると学習で順位が変わるので，同じ読みでも求め直す
@@ -1814,7 +1824,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         committedAnyInComposition = true
         committedText += candidate.text
         guard case .engine(let id) = candidate.origin, let engineCandidate = engineCandidates[id] else { return }
-        _ = engine.withSession(sessionID) { $0.setCompletedData(engineCandidate) }
+        let session = sessionID
+        engine.converterGate.later { converter in try? converter.withSession(session) { converter.setCompletedData(engineCandidate) } }
         cache = [:]
     }
 
@@ -1855,6 +1866,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             converter.stopComposition()
             defer { converter.stopComposition() }
             engine.restoreLearningConfig(converter)
+        }
+    }
+
+    /// restoreLearningConfig と同じ操作を，あとで行う形で返す
+    private func restoringLearningConfig() -> @Sendable (KanaKanjiConverter) -> Void {
+        let session = scoringSessionID
+        let restore = engine.restoringLearningConfig()
+        return { converter in
+            try? converter.withSession(session) {
+                converter.stopComposition()
+                defer { converter.stopComposition() }
+                restore(converter)
+            }
         }
     }
 
@@ -1922,7 +1946,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         generation += 1
         failedPrefetches = []
         plausibilityPending = []
-        engine.converterGate.use { _ in streams.reset() }
+        let streams = streams
+        engine.converterGate.later { _ in streams.reset() }
         deferredReading = nil
         learningSuspended = false
         // 学ばなかった入力(学習を使わない変換)も最後の確定にし，その前の入力の学習を取り消さないようにする
@@ -1931,10 +1956,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         committedInComposition = []
         // 候補の id は使い回さないので，前の入力の候補を残しても別の候補と取り違えない
         if !engineCandidates.isEmpty { lastEngineCandidates = engineCandidates }
-        _ = engine.withSession(sessionID) { $0.stopComposition() }
-        _ = engine.withSession(scoringSessionID) { $0.stopComposition() }
-        _ = engine.withSession(typingSessionID) { $0.stopComposition() }
-        _ = engine.withSession(restSessionID) { $0.stopComposition() }
+        let sessions = [sessionID, scoringSessionID, typingSessionID, restSessionID]
+        engine.converterGate.later { converter in
+            for session in sessions { try? converter.withSession(session) { converter.stopComposition() } }
+        }
         plausibilityCache = [:]
         predictionCache = [:]
         dictionaryCache = [:]
@@ -2074,18 +2099,73 @@ final class ConverterGate: @unchecked Sendable {
 
     func use<T>(_ body: (KanaKanjiConverter) throws -> T) rethrows -> T {
         // 裏の計算をやめさせるのはキーの処理の中だけ
-        if lock.acquire(whenBusy: interruption.request) { interruption.reset() }
+        if lock.acquire(whenBusy: requestInterruption) { interruption.reset() }
         defer { lock.release() }
+        runDeferred()
         return try body(converter)
     }
+
+    /// 返事を待たせずに済ませたい変換器の操作(確定の学習・入力を終えるときの片付けなど)．結果は使わない．
+    /// 次に変換器を使う処理(use・infer)が，自分の操作より先に，頼まれた順にまとめて行う(変換器から見た順序は，その場で行うときと同じ)．
+    /// 誰も使わなくても行われるよう，裏のスレッドでも頼む
+    func later(_ operation: @escaping @Sendable (KanaKanjiConverter) -> Void) {
+        deferredLock.withLock { deferredOperations.append(operation) }
+        DispatchQueue.global(qos: .utility).async { [self] in use { _ in } }
+    }
+
+    private let deferredLock = NSLock()
+    private var deferredOperations: [@Sendable (KanaKanjiConverter) -> Void] = []
+
+    /// 変換器の鍵を持ったまま呼ぶ
+    private func runDeferred() {
+        let operations = deferredLock.withLock { () -> [@Sendable (KanaKanjiConverter) -> Void] in
+            defer { deferredOperations = [] }
+            return deferredOperations
+        }
+        for operation in operations { operation(converter) }
+    }
+
+    /// 裏の推論をやめさせてほしいと頼む．やめさせずに最後までやらせる推論(protectsRunning)には頼まない
+    private func requestInterruption() {
+        if !progressLock.withLock({ progress.protectsRunning }) { interruption.request() }
+    }
+
+    /// 裏の推論が続けてやめさせられた回数と，最後までやらせている最中かの印
+    private struct InferenceProgress {
+        /// 推論が 1 度でも終わったか(起動のモデルの読み込みと最初の推論は，やめさせずに終わらせる)
+        var hasCompleted = false
+        /// 終わらないまま続けてやめさせられた回数
+        var consecutiveInterruptions = 0
+        var protectsRunning = false
+    }
+    private let progressLock = NSLock()
+    private var progress = InferenceProgress()
+
+    /// 続けてやめさせてよい回数．キーが続くあいだ，やめさせた計算の求め直しが毎回やめさせられ，終わらなくなるのを防ぐ
+    /// (越えたら，次の 1 回は最後までやらせる．キーの処理が待つのは，その推論 1 回分だけ)
+    static let maximumConsecutiveInterruptions = 3
 
     /// 裏での Zenzai を使う変換と採点．途中でやめさせられたら，cleanUp で状態を捨てて nil を返す
     func infer<T>(_ body: (KanaKanjiConverter) -> T, cleanUp: (KanaKanjiConverter) -> Void = { _ in }) -> T? {
         lock.acquire()
         defer { lock.release() }
+        runDeferred()
         interruption.begin()
+        progressLock.withLock {
+            progress.protectsRunning = !progress.hasCompleted || progress.consecutiveInterruptions >= Self.maximumConsecutiveInterruptions
+        }
         let value = body(converter)
-        guard interruption.wasInterrupted else { return value }
+        let wasInterrupted = interruption.wasInterrupted
+        progressLock.withLock {
+            progress.protectsRunning = false
+            if wasInterrupted {
+                progress.consecutiveInterruptions += 1
+            } else {
+                progress.hasCompleted = true
+                progress.consecutiveInterruptions = 0
+            }
+        }
+        guard wasInterrupted else { return value }
         cleanUp(converter)
         return nil
     }
