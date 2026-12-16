@@ -15,7 +15,7 @@ struct EngineClientDisplayTests {
 
     private let window = Box<[WireUiCommand]>([])
     private let client = Box<[WireUiCommand]>([])
-    /// 手元側が候補ウィンドウと同じ絵を描くセッション(drawsWindow)を作った回数
+    /// 手元側が候補ウィンドウと同じ画像を描くセッション(drawsWindow)を作った回数
     private let windowSessions = Box(0)
     private let service: EngineService
 

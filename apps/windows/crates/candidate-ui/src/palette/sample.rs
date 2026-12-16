@@ -726,7 +726,7 @@ pub fn kanji() -> PalettePanel {
     }
 }
 
-/// 動きの途中のコマの見本(macOS の SamplePalettes.motionSteps)．前の内容・動きを添えた次の内容・描く時刻(ミリ秒)
+/// 動きの途中のフレームの見本(macOS の SamplePalettes.motionSteps)．前の内容・動きを添えた次の内容・描く時刻(ミリ秒)
 pub fn motion_steps() -> Vec<(PalettePanel, PalettePanel, f32)> {
     use tokens::motion::palette as duration;
     let still = PaletteMotion {

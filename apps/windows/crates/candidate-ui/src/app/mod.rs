@@ -58,7 +58,7 @@ use window::{Timer, Window};
 
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 const ANCHOR_GAP: i32 = 2;
-/// フェードの 1 コマの長さ(60 コマ毎秒)
+/// フェードの 1 フレームの長さ(60 フレーム毎秒)
 pub(crate) const FRAME_MILLISECONDS: u32 = 16;
 
 type Inbox = Arc<Mutex<VecDeque<UiCommand>>>;
@@ -128,7 +128,7 @@ struct App {
     /// 分岐図で同じ文節を選んでいるあいだの，ウィンドウの位置と幅
     steady: steady::Steady,
     hold_polling: bool,
-    /// 前のコマで案内を濃くしている途中だったか
+    /// 前のフレームで案内を濃くしている途中だったか
     hint_fading: bool,
     scene: Option<Scene>,
     theme: Option<ResolvedTheme>,
@@ -538,7 +538,7 @@ impl App {
                 self.prediction_anchor = Some(composition);
                 self.anchor = Some(self.steady.anchor(anchor));
             }
-            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置のウィンドウ)の中身を，代わりに読み上げる
+            // 候補ウィンドウと同じ画像を手元側が描くセッション(Linux の Wayland の入力位置のウィンドウ)の中身を，代わりに読み上げる
             UiCommand::Announce { text } => {
                 if system::screen_reader() {
                     self.window().announce(&text);
@@ -634,7 +634,7 @@ impl App {
         }
     }
 
-    /// ウィンドウの大きさの動きと重ね変わりの 1 コマ．どちらも終わったら時計を止める
+    /// ウィンドウの大きさの動きと重ね変わりの 1 フレーム．どちらも終わったら時計を止める
     fn step_motion(&mut self) {
         if self.resize.is_none() && self.crossfade.is_none() && self.bubble_glide.is_none() {
             self.window().stop_timer(Timer::Motion);
@@ -749,7 +749,7 @@ impl App {
         self.plain.start_timer(Timer::Reading, FRAME_MILLISECONDS);
     }
 
-    /// 読みのウィンドウの濃さの 1 コマ．終わったら時計を止め，消し終えたらウィンドウを隠す
+    /// 読みのウィンドウの濃さの 1 フレーム．終わったら時計を止め，消し終えたらウィンドウを隠す
     fn step_reading(&mut self) {
         let Some(fade) = self.reading_fade else {
             self.plain.stop_timer(Timer::Reading);
@@ -1176,7 +1176,7 @@ impl App {
                     && self.drawn.as_ref() == Some(&(scene.clone(), opacity, scale));
                 if !same {
                     let painted = window.draw_over(&self.renderer, below, scene, &measure, opacity);
-                    // 重ね変わりの途中に描いたものは次のコマで描き直すので覚えない
+                    // 重ね変わりの途中に描いたものは次のフレームで描き直すので覚えない
                     self.drawn = (painted.is_ok() && below.is_none())
                         .then(|| (scene.clone(), opacity, scale));
                 }
@@ -1233,7 +1233,7 @@ impl App {
         }
         let now = Instant::now();
         let changed = self.hint_hold.update(window::held_modifiers(), now);
-        // 濃くしている途中は毎コマ描き，濃くし終えたコマも 1 回描く(最後のコマを途中の濃さのまま残さない)
+        // 濃くしている途中は毎フレーム描き，濃くし終えたフレームも 1 回描く(最後のフレームを途中の濃さのまま残さない)
         let fading = self.hint_hold.is_fading(now);
         if changed || fading || std::mem::replace(&mut self.hint_fading, fading) {
             self.refresh();

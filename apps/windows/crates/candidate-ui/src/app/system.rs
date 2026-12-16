@@ -13,7 +13,7 @@ mod os;
 
 pub use os::{look, reduce_motion, screen_reader};
 
-/// 読んだ OS の外観とアニメーション効果の設定を覚えておく．打つたびやアニメーションのコマごとにレジストリを読まないように．
+/// 読んだ OS の外観とアニメーション効果の設定を覚えておく．打つたびやアニメーションのフレームごとにレジストリを読まないように．
 /// OS が設定の変化を知らせたとき(WM_SETTINGCHANGE など)と，候補のウィンドウを消したときに忘れ，次に要るときに読み直す
 #[derive(Debug, Default)]
 pub struct SystemCache {

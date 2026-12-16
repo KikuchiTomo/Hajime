@@ -1,5 +1,5 @@
 # Hajime IME の Fcitx 5 のアドオン(docs/dev/adr/0012-linux.md)．
-# C++ の薄いラッパー(src/)と，エンジンと話す Rust の橋渡し(bridge/．静的ライブラリ)を 1 つのモジュールにする．
+# C++ の薄いラッパー(src/)と，エンジンと話す Rust のブリッジ(bridge/．静的ライブラリ)を 1 つのモジュールにする．
 #   cmake -S apps/linux/fcitx5 -B build && cmake --build build && cmake --install build
 cmake_minimum_required(VERSION 3.16)
 project(hajime-fcitx5 VERSION 0.0.1 LANGUAGES CXX)
@@ -26,7 +26,7 @@ if(NOT DEFINED FCITX_INSTALL_PKGDATADIR)
     set(FCITX_INSTALL_PKGDATADIR "${CMAKE_INSTALL_DATADIR}/fcitx5")
 endif()
 
-# Rust の橋渡し．版は bridge/rust-toolchain.toml，依存は bridge/Cargo.lock で固定する
+# Rust のブリッジ．版は bridge/rust-toolchain.toml，依存は bridge/Cargo.lock で固定する
 set(HAJIME_BRIDGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bridge")
 set(HAJIME_BRIDGE_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/bridge")
 set(HAJIME_BRIDGE_LIBRARY "${HAJIME_BRIDGE_TARGET_DIR}/release/libhajime_fcitx5_bridge.a")
@@ -38,9 +38,9 @@ file(GLOB_RECURSE HAJIME_BRIDGE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/linux-ui/src/*.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/crates/tokens/src/*.rs")
 
-# Wayland の入力欄に，候補ウィンドウと同じ絵を描いた入力位置のウィンドウ(zwp_input_popup_surface_v2)を出す(src/waylandpopup.cpp)．
+# Wayland の入力欄に，候補ウィンドウと同じ画像を描いた入力位置のウィンドウ(zwp_input_popup_surface_v2)を出す(src/waylandpopup.cpp)．
 # 要るもの: Fcitx 5 の wayland のモジュールのヘッダー(fcitx5-modules-dev など)，wayland-client と wayland-scanner，
-# 絵を描く cairo・pango・fontconfig．どれかが無ければ，この機能を外してビルドする(Wayland の入力欄は Fcitx 5 の候補の一覧に出す)
+# 画像を描く cairo・pango・fontconfig．どれかが無ければ，この機能を外してビルドする(Wayland の入力欄は Fcitx 5 の候補の一覧に出す)
 option(HAJIME_WAYLAND_POPUP "Wayland の入力欄に，候補ウィンドウと同じ絵の入力位置のウィンドウを出す(要るものが無ければ外す)" ON)
 set(HAJIME_WAYLAND_POPUP_ENABLED OFF)
 if(HAJIME_WAYLAND_POPUP)
@@ -114,7 +114,7 @@ if(HAJIME_WAYLAND_POPUP_ENABLED)
         target_compile_definitions(hajime PRIVATE HAJIME_PORTAL_APPEARANCE=1)
         target_link_libraries(hajime PRIVATE Fcitx5::Module::DBus)
     endif()
-    # 候補ウィンドウと同じ絵を描く Rust の静的ライブラリが，cairo・pango・fontconfig を使う
+    # 候補ウィンドウと同じ画像を描く Rust の静的ライブラリが，cairo・pango・fontconfig を使う
     target_link_libraries(hajime PRIVATE Fcitx5::Module::Wayland PkgConfig::HAJIME_WAYLAND_CLIENT PkgConfig::HAJIME_DRAWING)
 endif()
 

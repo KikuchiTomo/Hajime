@@ -26,7 +26,7 @@ pub use super::os::HWND as Window;
 
 /// 96dpi のときの 1 ピクセル
 pub const BASE_DPI: u32 = 96;
-/// 続けて描くときの 1 コマの長さ(60 コマ毎秒)．描き直しの求めをこの間隔にまとめ，動きのあいだも描きすぎない
+/// 続けて描くときの 1 フレームの長さ(60 フレーム毎秒)．描き直しの求めをこの間隔にまとめ，動きのあいだも描きすぎない
 const FRAME: Duration = Duration::from_millis(16);
 /// 左のボタンと右のボタン(GDK の番号)
 const BUTTON_LEFT: u32 = 1;
@@ -41,7 +41,7 @@ struct Top {
     kind: Kind,
     /// resize で決めた大きさ(GTK がウィンドウに行き渡らせるまで，client_size はこの値を答える)
     pending_size: Cell<Option<(i32, i32)>>,
-    /// 描き直しを頼んである(次のコマで WM_PAINT を渡す)
+    /// 描き直しを頼んである(次のフレームで WM_PAINT を渡す)
     paint_pending: Cell<bool>,
     last_paint: Cell<Option<Instant>>,
     timers: RefCell<HashMap<usize, Timeout>>,
@@ -457,7 +457,7 @@ pub fn destroy(window: HWND) {
     drop(removed);
 }
 
-/// 描き直しを頼む．続けて頼んでも，次のコマで 1 度だけ WM_PAINT を渡す
+/// 描き直しを頼む．続けて頼んでも，次のフレームで 1 度だけ WM_PAINT を渡す
 pub fn invalidate(window: HWND) {
     let Some(wait) = with_top(window, |top| {
         if top.paint_pending.replace(true) {
@@ -501,7 +501,7 @@ pub(super) fn announce(window: HWND, text: &str) {
 /// 描き直しの求めを済んだことにする(Win32 の決まり)．求めは invalidate が渡す前に下ろしているので，することは無い
 pub fn validate(_window: HWND) {}
 
-/// 描いた絵をウィンドウに出す(draw::Surface が呼ぶ)
+/// 描いた画像をウィンドウに出す(draw::Surface が呼ぶ)
 pub(super) fn present(window: HWND, picture: ImageSurface) {
     with_top(window, |top| top.window.present(picture));
 }
@@ -542,7 +542,7 @@ pub fn set_mica(_window: HWND, _on: bool) -> bool {
     false
 }
 
-/// ウィンドウを隠したまま見せる仕組み(DWM の cloak)は無い．最初の絵は，見せる前に描いたものが出る
+/// ウィンドウを隠したまま見せる仕組み(DWM の cloak)は無い．最初の画像は，見せる前に描いたものが出る
 pub fn cloak(_window: HWND, _on: bool) {}
 
 /// 画面の合成を待つ．描く間隔は invalidate がそろえるので，ここでは待たない

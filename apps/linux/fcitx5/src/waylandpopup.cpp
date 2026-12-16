@@ -43,9 +43,9 @@ constexpr uint32_t BUFFER_SCALE_SINCE = 3;
 constexpr uint32_t DAMAGE_BUFFER_SINCE = 4;
 // 1 つの画素のバイト数(ARGB8888)
 constexpr size_t BYTES_PER_PIXEL = 4;
-// 使い回す絵の置き場の数の上限．コンポジターが前の絵を返すまでのあいだ，もう 1 枚に描く
+// 使い回す画像の置き場の数の上限．コンポジターが前の画像を返すまでのあいだ，もう 1 枚に描く
 constexpr size_t MAXIMUM_BUFFERS = 3;
-// 前のコマを出し終えた知らせを待つ時間(マイクロ秒)．ウィンドウが見えていないとコンポジターは知らせないので，過ぎたら待たずに貼る
+// 前のフレームを出し終えた知らせを待つ時間(マイクロ秒)．ウィンドウが見えていないとコンポジターは知らせないので，過ぎたら待たずに貼る
 constexpr uint64_t FRAME_TIMEOUT = 100 * 1000;
 // ウィンドウを出したあとに，ウィンドウを置き直させる時刻(出してからのマイクロ秒)．wlroots のコンポジター(sway)は，ウィンドウの中身を出し直したときにだけ
 // ウィンドウを入力位置に置き直す．入力中の文字を書き換えた直後は，アプリがまだ新しい入力位置を知らせていないことがあり，
@@ -92,7 +92,7 @@ zwp_input_method_v2 *rawInputMethod(fcitx::wayland::ZwpInputMethodV2 *wrapper) {
     return mirror->data;
 }
 
-// 絵の置き場(コンポジターと共有するメモリ)
+// 画像の置き場(コンポジターと共有するメモリ)
 struct Buffer {
     wl_buffer *buffer = nullptr;
     void *data = nullptr;
@@ -205,11 +205,11 @@ public:
         wl_display_flush(display_);
     }
 
-    // ウィンドウを作って絵を貼るためのインターフェースがそろっているか
+    // ウィンドウを作って画像を貼るためのインターフェースがそろっているか
     bool ready() const { return compositor_ != nullptr && shm_ != nullptr; }
     bool shown() const { return surface_ != nullptr; }
 
-    // 今の中身を inputMethod の入力位置のウィンドウに出す．出すものが無ければ隠す．force なら前と同じ絵でも貼り直す
+    // 今の中身を inputMethod の入力位置のウィンドウに出す．出すものが無ければ隠す．force なら前と同じ画像でも貼り直す
     void present(zwp_input_method_v2 *inputMethod, bool force) {
         if (!ready() || inputMethod == nullptr) {
             destroySurface();
@@ -229,11 +229,11 @@ public:
             return;
         }
         if (!created && frame_ != nullptr && fcitx::now(CLOCK_MONOTONIC) - frameRequested_ < FRAME_TIMEOUT) {
-            // 前のコマを出し終えるまで待ち，終えた知らせで今の中身を描き直す(打つたびに何枚も貼らない)
+            // 前のフレームを出し終えるまで待ち，終えた知らせで今の中身を描き直す(打つたびに何枚も貼らない)
             dirty_ = true;
             return;
         }
-        // 画素の数が拡大率で割り切れない絵を貼ると，コンポジターが接続を切る．Fcitx 5 の接続なので，貼らずに隠す
+        // 画素の数が拡大率で割り切れない画像を貼ると，コンポジターが接続を切る．Fcitx 5 の接続なので，貼らずに隠す
         if (picture.pixels == nullptr || picture.width == 0 || picture.height == 0 || picture.width % scale != 0 ||
             picture.height % scale != 0 || picture.stride != picture.width * BYTES_PER_PIXEL) {
             destroySurface();
@@ -242,7 +242,7 @@ public:
         if (created && !createSurface(inputMethod)) {
             return;
         }
-        // 拡大率を決められない古いコンポジターには，等倍の絵だけを貼る
+        // 拡大率を決められない古いコンポジターには，等倍の画像だけを貼る
         if (scale != 1 && surfaceVersion_ < BUFFER_SCALE_SINCE) {
             destroySurface();
             return;
@@ -472,12 +472,12 @@ private:
     uint32_t surfaceVersion_ = 1;
     zwp_input_popup_surface_v2 *popupSurface_ = nullptr;
     zwp_input_method_v2 *inputMethod_ = nullptr;
-    // 前のコマを出し終えた知らせと，頼んだ時刻．待っているあいだに中身が変わったら dirty_
+    // 前のフレームを出し終えた知らせと，頼んだ時刻．待っているあいだに中身が変わったら dirty_
     wl_callback *frame_ = nullptr;
     uint64_t frameRequested_ = 0;
     bool dirty_ = false;
     std::vector<std::unique_ptr<Buffer>> buffers_;
-    // コンポジターが知らせた画面の拡大率(知らせない古いコンポジターでは 1 のまま)と，最後に貼った絵の拡大率(貼っていなければ 0)
+    // コンポジターが知らせた画面の拡大率(知らせない古いコンポジターでは 1 のまま)と，最後に貼った画像の拡大率(貼っていなければ 0)
     int32_t scale_ = 1;
     int32_t shownScale_ = 0;
     bool pointerInside_ = false;
@@ -616,7 +616,7 @@ void WaylandPopup::present(fcitx::InputContext *inputContext) {
     if (shownOn_ != nullptr && shownOn_ != target) {
         shownOn_->destroySurface();
     }
-    // 別の入力欄に移ったら，同じ絵でも貼り直す
+    // 別の入力欄に移ったら，同じ画像でも貼り直す
     const bool moved = shownFor_.get() != inputContext;
     shownOn_ = target;
     shownFor_ = inputContext->watch();

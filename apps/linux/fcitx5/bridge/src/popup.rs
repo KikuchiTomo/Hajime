@@ -1,4 +1,4 @@
-//! 入力位置のウィンドウ(Wayland の zwp_input_popup_surface_v2)に貼る，候補ウィンドウと同じ絵を作る．
+//! 入力位置のウィンドウ(Wayland の zwp_input_popup_surface_v2)に貼る，候補ウィンドウと同じ画像を作る．
 //! 場面と描く層は候補ウィンドウ(candidate-ui)のものをそのまま使い，ウィンドウはアドオンの C++(src/waylandpopup.cpp)が持つ(ADR 0012)．
 //!
 //! ここは Fcitx 5 のプロセスの中で動く．描く層で panic が起きても Fcitx 5 を落とさないよう，
@@ -21,7 +21,7 @@ use std::time::Instant;
 /// 配布物の書体のフォルダ(エンジンの実行ファイルの隣．/usr/lib/hajime-ime/fonts)
 const FONT_DIRECTORY: &str = "fonts";
 
-/// 描いた絵(画素は B・G・R・A の 4 バイト．乗算済みのアルファ)
+/// 描いた画像(画素は B・G・R・A の 4 バイト．乗算済みのアルファ)
 #[derive(Debug, Default)]
 pub struct Picture {
     pub width: u32,
@@ -36,7 +36,7 @@ pub struct Picture {
 pub enum Rendered {
     /// 出すものが無い
     Hidden,
-    /// 前に描いた絵と同じ
+    /// 前に描いた画像と同じ
     Unchanged,
     /// 描いた(Panel::picture で取り出す)
     Picture,
@@ -192,7 +192,7 @@ impl Panel {
         });
     }
 
-    /// 今の中身を scale 倍の画素に描く．force なら前と同じ絵でも描き直す
+    /// 今の中身を scale 倍の画素に描く．force なら前と同じ画像でも描き直す
     pub fn render(&mut self, scale: u32, force: bool) -> Rendered {
         self.guard(Rendered::Hidden, |panel| {
             #[cfg(feature = "popup")]
@@ -219,12 +219,12 @@ impl Panel {
         })
     }
 
-    /// 最後に描いた絵(render が Picture を返したあとに読む)
+    /// 最後に描いた画像(render が Picture を返したあとに読む)
     pub fn picture(&self) -> &Picture {
         &self.picture
     }
 
-    /// 最後に描いた絵の (x, y)(論理ピクセル)を押したときの対象
+    /// 最後に描いた画像の (x, y)(論理ピクセル)を押したときの対象
     pub fn target_at(&mut self, x: f32, y: f32) -> Option<PointerTarget> {
         self.guard(None, |panel| {
             #[cfg(feature = "popup")]
@@ -250,7 +250,7 @@ impl Panel {
         })
     }
 
-    /// 次に render を呼び直してもらうまでの時間(ミリ秒)．動いている途中なら 1 コマ，モード表示なら消し始めるまで．要らなければ None
+    /// 次に render を呼び直してもらうまでの時間(ミリ秒)．動いている途中なら 1 フレーム，モード表示なら消し始めるまで．要らなければ None
     pub fn expires_after(&mut self) -> Option<u32> {
         self.guard(None, |panel| {
             #[cfg(feature = "popup")]

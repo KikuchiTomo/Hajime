@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! 絵の書体(Windows の Segoe Fluent Icons)の字に当たる線画．Linux にはこの書体が無く，配布もできないので，
+//! 画像の書体(Windows の Segoe Fluent Icons)の字に当たる線画．Linux にはこの書体が無く，配布もできないので，
 //! 同じ番号の字を，16 × 16 のマスの中の線と円で描く(candidate-ui の icon と同じく，描く層は同じ太さの線でなぞるだけにする)．
-//! 番号は app/theme.rs の GLYPHS，pages.rs の Page::glyph，app/wizard.rs の機能の絵と同じ
+//! 番号は app/theme.rs の GLYPHS，pages.rs の Page::glyph，app/wizard.rs の機能の画像と同じ
 
 /// 線画を決めるマスの 1 辺
 pub const GRID: f32 = 16.0;
@@ -228,12 +228,12 @@ const HISTORY: &[Shape] = &[
 /// 線画を決めていない字に出す印
 const UNKNOWN: &[Shape] = &[Circle(8.0, 8.0, 5.0)];
 
-/// 絵の書体の字か(私用領域の字)
+/// 画像の書体の字か(私用領域の字)
 pub fn is_glyph(character: char) -> bool {
     ('\u{E000}'..='\u{F8FF}').contains(&character)
 }
 
-/// 絵の書体の字 glyph の線画
+/// 画像の書体の字 glyph の線画
 pub fn shapes(glyph: char) -> &'static [Shape] {
     match glyph {
         '\u{E70D}' => CHEVRON_DOWN,

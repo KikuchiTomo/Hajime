@@ -29,7 +29,7 @@ pub enum Event {
     Resized,
     RecognizeNow,
     Recognized,
-    /// 描き直しを求められた．Linux では届かない(ウィンドウは最後に描いた絵を持ち，GTK が求めたらその絵を出す)
+    /// 描き直しを求められた．Linux では届かない(ウィンドウは最後に描いた画像を持ち，GTK が求めたらその画像を出す)
     #[allow(dead_code)]
     Paint,
 }

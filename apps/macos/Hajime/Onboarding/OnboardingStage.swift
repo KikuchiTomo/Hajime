@@ -3,7 +3,7 @@ import HajimeApplication
 import HajimeDomain
 import SwiftUI
 
-/// 初期設定の左の実演．入力欄の模型と，その下に候補ウィンドウと同じ部品(分岐図・一覧・案内・モード表示)を置き，台本のコマを時間で切り替える
+/// 初期設定の左の実演．入力欄の模型と，その下に候補ウィンドウと同じ部品(分岐図・一覧・案内・モード表示)を置き，台本のフレームを時間で切り替える
 struct OnboardingStage: NSViewRepresentable {
     let page: OnboardingPage
     let settings: HajimeDomain.Settings
@@ -27,7 +27,7 @@ struct OnboardingStage: NSViewRepresentable {
 
 @MainActor
 final class DemoStageView: NSView {
-    /// 見本の画像を書き出すとき(デバッグビルド)は，動かさずに最後のコマを写す
+    /// 見本の画像を書き出すとき(デバッグビルド)は，動かさずに最後のフレームを写す
     static var showsLastFrameOnly = false
 
     private typealias Size = DesignTokens.Size.Onboarding
@@ -72,7 +72,7 @@ final class DemoStageView: NSView {
         self.frames = frames
         self.settings = settings
         timer?.invalidate()
-        // 「視差効果を減らす」が有効なら動かさず，最後のコマだけを見せる
+        // 「視差効果を減らす」が有効なら動かさず，最後のフレームだけを見せる
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Self.showsLastFrameOnly {
             index = max(frames.count - 1, 0)
             show(frames.last)
@@ -182,7 +182,7 @@ final class DemoStageView: NSView {
         panelHost.frame = NSRect(x: x.rounded(), y: top, width: size.width, height: size.height)
         let modeSize = mode.fittingSize
         if current?.modeAbove == true {
-            // 本物と同じく入力位置の行の上に出すコマ(macOS の表示と並べて見せる)では，入力欄の上に，入力位置と中心をそろえて置く
+            // 本物と同じく入力位置の行の上に出すフレーム(macOS の表示と並べて見せる)では，入力欄の上に，入力位置と中心をそろえて置く
             mode.frame = NSRect(x: (caretX - modeSize.width / 2).rounded(), y: field.minY - Size.demoGap - modeSize.height,
                                 width: modeSize.width, height: modeSize.height)
         } else {

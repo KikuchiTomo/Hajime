@@ -1,6 +1,6 @@
 //! エンジンが，候補を手元側で出すセッション(openClientSession)に送る指示(UiCommand)を受け取り，Fcitx 5 の候補の一覧に出せる形にして持つ．
 //! 候補ウィンドウ(hajime-candidate-ui)を入力位置に置けない入力欄(Wayland)で使う(ADR 0012)．
-//! 入力位置のウィンドウに候補ウィンドウと同じ絵を描くとき(popup)のために，届いた指示そのものも順に溜めておく
+//! 入力位置のウィンドウに候補ウィンドウと同じ画像を描くとき(popup)のために，届いた指示そのものも順に溜めておく
 
 use ipc::framing::read_message;
 use ipc::timing::RECONNECT_MILLISECONDS;
@@ -175,7 +175,7 @@ impl Shared {
     }
 }
 
-/// 候補の一覧を受け取り続ける．変わったら notify に 1 バイト書く(アドオンはその読む側を Fcitx 5 の事象の輪で見る)
+/// 候補の一覧を受け取り続ける．変わったら notify に 1 バイト書く(アドオンはその読む側を Fcitx 5 のイベントループで見る)
 pub struct Receiver {
     shared: Arc<Mutex<Shared>>,
 }

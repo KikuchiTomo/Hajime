@@ -46,7 +46,7 @@ const TEXT_FAMILY: &str = "Segoe UI Variable Text";
 const DISPLAY_FAMILY: &str = "Segoe UI Variable Display";
 /// 等幅の書体(Windows に必ず入っている．日本語は OS の代わりの書体で出る)
 const MONO_FAMILY: &str = "Consolas";
-/// 絵の書体(Windows 11，無ければ Windows 10)
+/// 画像の書体(Windows 11，無ければ Windows 10)
 const ICON_FAMILIES: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 const BASE_DPI: f32 = 96.0;
 /// 組んだ文字を覚える数の上限
