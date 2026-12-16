@@ -995,6 +995,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var building = BackgroundConversion(reading: reading, stages: stages, restSession: restSessionID, generation: generation, gate: engine.converterGate,
                                        streams: streams, mailbox: mailbox, wanted: wanted, reportsFailure: settledOnly)
         building.replaysPrefixes = ZenzaiHistory.replaysTypedPrefixes && typedInBackground
+        building.protectsFromInterruption = settledOnly && ZenzaiHistory.protectsSettledRequest
         let job = building
         // 速い変換を先に求めたときは，Zenzai の変換を待たずに届ける
         let stageFinished: @Sendable () -> Void = { [weak self] in
@@ -2252,13 +2253,14 @@ final class ConverterGate: @unchecked Sendable {
     static let maximumConsecutiveInterruptions = 3
 
     /// 裏での Zenzai を使う変換と採点．途中でやめさせられたら，cleanUp で状態を捨てて nil を返す
-    func infer<T>(_ body: (KanaKanjiConverter) -> T, cleanUp: (KanaKanjiConverter) -> Void = { _ in }) -> T? {
+    /// - Parameter protected: 変換器を使うほかの処理(打鍵が止まったあとの処理など)にやめさせられず，最後までやらせる
+    func infer<T>(protected: Bool = false, _ body: (KanaKanjiConverter) -> T, cleanUp: (KanaKanjiConverter) -> Void = { _ in }) -> T? {
         lock.acquire()
         defer { lock.release() }
         runDeferred()
         interruption.begin()
         progressLock.withLock {
-            progress.protectsRunning = !progress.hasCompleted || progress.consecutiveInterruptions >= Self.maximumConsecutiveInterruptions
+            progress.protectsRunning = protected || !progress.hasCompleted || progress.consecutiveInterruptions >= Self.maximumConsecutiveInterruptions
         }
         let value = body(converter)
         let wasInterrupted = interruption.wasInterrupted
@@ -2444,6 +2446,8 @@ struct BackgroundConversion: @unchecked Sendable {
     var reportsFailure = false
     /// 打ち進める読みの変換か(止まったときの答えを経過に依らず決めるため，Zenzai の変換を 1 字ずつ順に求める)
     var replaysPrefixes = false
+    /// 打鍵が止まったあとの読み全体の求めか(変換器を使うほかの処理にやめさせない)
+    var protectsFromInterruption = false
 
     /// - Parameter stageFinished: 最後でない段を求め終えるたびに呼ぶ(途中の結果を先に届ける)
     func run(stageFinished: @Sendable () -> Void) {
@@ -2456,7 +2460,7 @@ struct BackgroundConversion: @unchecked Sendable {
             // キーの処理が変換器を使うために途中でやめさせられたら，一から求め直す
             while !wanted.isAbandoned {
                 var used: (stream: ConversionStreams.Stream, session: KanaKanjiConverter.ConversionSessionID)?
-                let attempt: ConversionResult?? = gate.infer { converter in
+                let attempt: ConversionResult?? = gate.infer(protected: protectsFromInterruption && stage.usesZenzai) { converter in
                     let stream = stage.stream ?? streams.stream(for: reading, separatesTyping: false)
                     let continues = streams.last(stream).map(reading.hasPrefix) ?? false
                     let session = stream == .rest ? restSession : stage.session
@@ -2602,7 +2606,8 @@ public enum ZenzaiHistory {
         ZenzaiTrace.note("\(kind) \(stream) \(continues ? "cont" : "fresh") \(reading)")
     }
 
-    nonisolated(unsafe) public static var replaysTypedPrefixes = ProcessInfo.processInfo.environment["HAJIME_REPLAY"] != "0"
+    nonisolated(unsafe) public static var protectsSettledRequest = ProcessInfo.processInfo.environment["HAJIME_PROTECT_SETTLED"] != "0"
+    nonisolated(unsafe) public static var replaysTypedPrefixes = ProcessInfo.processInfo.environment["HAJIME_REPLAY"] == "1"
 
     /// 打ち進める途中の読みを 1 字ずつ，前の読みの続きとして順に求めた最後の結果．
     /// 状態が空なら 1 字目から，前の読みが先頭に当たるならその続きから求める．前の読みが先頭に当たらない(消した)ときは nil(今まで通りに求める)

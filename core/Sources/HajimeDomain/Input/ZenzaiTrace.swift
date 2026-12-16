@@ -13,7 +13,7 @@ public enum ZenzaiTrace {
 
     public static func note(_ line: @autoclosure () -> String) {
         guard let handle else { return }
-        let text = line()
+        let text = "\(Int(ProcessInfo.processInfo.systemUptime * 1000)) " + line()
         lock.withLock {
             try? handle.seekToEnd()
             handle.write(Data((text + "\n").utf8))

@@ -130,7 +130,8 @@ MainActor.assumeIsolated {
         defer { playground.removeMemory() }
         // 時間による切り替えをやめ，言語モデル(Zenzai・jinen)の結果を必ず待つ(負荷で評価の結果が変わらないように)
         if CommandLine.arguments.contains("--wait-for-models") { playground.engine.waitsForModels = true }
-        if CommandLine.arguments.contains("--no-zenzai-replay") { ZenzaiHistory.replaysTypedPrefixes = false }
+        if CommandLine.arguments.contains("--zenzai-replay") { ZenzaiHistory.replaysTypedPrefixes = true }
+        if CommandLine.arguments.contains("--no-protect-settled") { ZenzaiHistory.protectsSettledRequest = false }
         // 検証木の採点で評価するトークンの数を決まった数にする(ほかの処理の負荷で並べ替えの結果が変わらないように)
         if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.candidateTreeTokenLimit = tokens }
         // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
