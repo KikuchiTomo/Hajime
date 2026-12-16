@@ -270,3 +270,23 @@ extension RomajiTable: CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String { "RomajiTable(entries: \(entries.count), rejected: \(rejectedRowCount))" }
     public var debugDescription: String { description }
 }
+
+extension RomajiTable {
+    /// ローマ字(英小文字)の並び全体を，この表でかなにする．途中で終わる並び・表に無い並びは nil
+    public func kana(fromRomaji romaji: String) -> String? {
+        var rest = Substring(romaji)
+        var kana = ""
+        while !rest.isEmpty {
+            // 「nn」と「n」は標準の表に無い(促音と「ん」は変換のときに決める)ので，「nn」だけは「ん」にする
+            if rest.hasPrefix("nn") {
+                kana += "ん"
+                rest = rest.dropFirst(2)
+                continue
+            }
+            guard let match = longestMatch(atHeadOf: String(rest), excludingWhole: false) else { return nil }
+            kana += match.output
+            rest = rest.dropFirst(match.length)
+        }
+        return kana.isEmpty ? nil : kana
+    }
+}
