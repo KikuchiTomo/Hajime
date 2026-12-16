@@ -25,6 +25,18 @@ struct CombinedSelectionTests {
         #expect(CombinedSelection.totals(entries, weights: learnedWeights) == [-4, -7, -6])
     }
 
+    @Test("学習した重みの 1 番目の漢字が多いときだけ，学習した重みの並びを使う")
+    func gatedOrder() {
+        let base = CombinedSelection.Weights(models: [1], table: 0, search: 0, missing: 0)
+        let learned = CombinedSelection.Weights(models: [0], table: 0, search: 0, learned: 1, missing: 0)
+        let entries = [CombinedSelection.Entry(models: [-1], table: 0, search: 0, learned: -5), CombinedSelection.Entry(models: [-2], table: 0, search: 0, learned: -1)]
+        // 学習した重みの 1 番目は 2 番目の候補
+        #expect(CombinedSelection.order(entries, texts: ["雨", "飴玉"], base: base, learned: learned) == [1, 0])
+        #expect(CombinedSelection.order(entries, texts: ["雨", "あめ"], base: base, learned: learned) == [0, 1])
+        #expect(CombinedSelection.order(entries, texts: ["雨", "雨"], base: base, learned: learned) == [0, 1])
+        #expect(CombinedSelection.kanjiCount("飴玉をなめる") == 2)
+    }
+
     @Test("1 つのモデルでは下でも，足した点数で上回れば先に並べる")
     func ordersByTotal() {
         // メインのモデルは 1 番目が上(-1 と -2)．もう一方のモデルと言語モデルの表は 2 番目が上

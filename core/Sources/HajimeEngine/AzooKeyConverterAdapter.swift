@@ -285,9 +285,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 点数を足して選ぶときの重み．重みは言語モデルの表と探索の表の点数の目盛りに合わせて決めた値なので，表を替えるときはこれも替える
     public var combinedSelectionWeights = DefaultSettings.combinedSelectionWeights
     /// 文全体の候補を学習した重みで選び直せたときの重み．nil なら，いつも combinedSelectionWeights を使う．
-    /// 既定では使わない(nil)．評価で，ネットの文 498 のうち 1 行が純減したため(直った 3，壊れた 4．同じバイナリで有効・無効を比べた結果)．
-    /// 壊れない形が見つかるまで，DefaultSettings.learnedSelectionWeights を入れない
-    public var learnedSelectionWeights: CombinedSelection.Weights?
+    /// 学習した重みの並びは，1 番目が今の重みの 1 番目より漢字が多いときだけ使う(CombinedSelection.order．
+    /// 漢字が増えない直しで，かなと漢字の書き分けが壊れたため．評価で #827 が 1 行純減したのを受けた形)
+    public var learnedSelectionWeights: CombinedSelection.Weights? = DefaultSettings.learnedSelectionWeights
     /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数
     public var combinedSelectionSearchCount = DefaultSettings.combinedSelectionSearchCount
 
