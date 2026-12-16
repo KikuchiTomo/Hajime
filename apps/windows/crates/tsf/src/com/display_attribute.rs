@@ -1,25 +1,29 @@
 use super::guard::guard;
 use super::ids::{
-    GUID_ATTRIBUTE_CONVERTED, GUID_ATTRIBUTE_CORRECTION, GUID_ATTRIBUTE_DISPUTED,
-    GUID_ATTRIBUTE_FOCUSED, GUID_ATTRIBUTE_READING,
+    GUID_ATTRIBUTE_AGREED, GUID_ATTRIBUTE_CONVERTED, GUID_ATTRIBUTE_CORRECTION,
+    GUID_ATTRIBUTE_DISPUTED, GUID_ATTRIBUTE_FOCUSED, GUID_ATTRIBUTE_READING,
 };
 use crate::plan::Appearance;
 use std::cell::Cell;
-use windows::Win32::Foundation::E_INVALIDARG;
+use windows::Win32::Foundation::{COLORREF, E_INVALIDARG};
 use windows::Win32::UI::TextServices::{
     IEnumTfDisplayAttributeInfo, IEnumTfDisplayAttributeInfo_Impl, ITfDisplayAttributeInfo,
     ITfDisplayAttributeInfo_Impl, TF_ATTR_CONVERTED, TF_ATTR_INPUT, TF_ATTR_TARGET_CONVERTED,
-    TF_CT_NONE, TF_DA_ATTR_INFO, TF_DA_COLOR, TF_DA_COLOR_0, TF_DA_LINESTYLE, TF_DISPLAYATTRIBUTE,
-    TF_LS_DASH, TF_LS_DOT, TF_LS_SOLID,
+    TF_CT_COLORREF, TF_CT_NONE, TF_DA_ATTR_INFO, TF_DA_COLOR, TF_DA_COLOR_0, TF_DA_LINESTYLE,
+    TF_DISPLAYATTRIBUTE, TF_LS_DASH, TF_LS_DOT, TF_LS_SOLID,
 };
 use windows_core::{implement, Error, Result, BOOL, BSTR, GUID};
 
-pub const APPEARANCES: [Appearance; 5] = [
+/// 結果がそろった所の字の色(0x8E8E93 を COLORREF の並び 0x00BBGGRR にしたもの．DefaultSettings.agreedTextGray と同じ色)
+const AGREED_TEXT_COLORREF: u32 = 0x0093_8E8E;
+
+pub const APPEARANCES: [Appearance; 6] = [
     Appearance::Reading,
     Appearance::Converted,
     Appearance::Focused,
     Appearance::Correction,
     Appearance::Disputed,
+    Appearance::Agreed,
 ];
 
 pub fn guid(appearance: Appearance) -> GUID {
@@ -29,6 +33,7 @@ pub fn guid(appearance: Appearance) -> GUID {
         Appearance::Focused => GUID_ATTRIBUTE_FOCUSED,
         Appearance::Correction => GUID_ATTRIBUTE_CORRECTION,
         Appearance::Disputed => GUID_ATTRIBUTE_DISPUTED,
+        Appearance::Agreed => GUID_ATTRIBUTE_AGREED,
     }
 }
 
@@ -39,13 +44,26 @@ fn attribute(appearance: Appearance) -> TF_DISPLAYATTRIBUTE {
         Appearance::Focused => (TF_LS_SOLID, true, TF_ATTR_TARGET_CONVERTED),
         Appearance::Correction => (TF_LS_DOT, false, TF_ATTR_INPUT),
         Appearance::Disputed => (TF_LS_DASH, false, TF_ATTR_INPUT),
+        Appearance::Agreed => (TF_LS_SOLID, false, TF_ATTR_CONVERTED),
     };
     let none = TF_DA_COLOR {
         r#type: TF_CT_NONE,
         Anonymous: TF_DA_COLOR_0 { nIndex: 0 },
     };
+    // 結果がそろった所だけ，字を薄い灰色にする(DefaultSettings.agreedTextGray = 0x8E8E93．COLORREF は 0x00BBGGRR)．
+    // 入力先の背景の色は分からないので，明るくも暗くも読める中間の灰色にする．字の色を受け取らないアプリでは，下線だけが出る
+    let text = if appearance == Appearance::Agreed {
+        TF_DA_COLOR {
+            r#type: TF_CT_COLORREF,
+            Anonymous: TF_DA_COLOR_0 {
+                cr: COLORREF(AGREED_TEXT_COLORREF),
+            },
+        }
+    } else {
+        none
+    };
     TF_DISPLAYATTRIBUTE {
-        crText: none,
+        crText: text,
         crBk: none,
         lsStyle: line,
         fBoldLine: BOOL::from(bold),

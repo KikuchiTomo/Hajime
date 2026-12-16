@@ -1802,7 +1802,10 @@ fn show(
         let property = context.GetProperty(&GUID_PROP_ATTRIBUTE)?;
         property.Clear(ec, &range)?;
         for styled in &plan.ranges {
-            let Some((_, atom)) = atoms.iter().find(|(appearance, _)| *appearance == styled.appearance) else {
+            let Some((_, atom)) = atoms
+                .iter()
+                .find(|(appearance, _)| *appearance == styled.appearance)
+            else {
                 continue;
             };
             let part: ITfRange = range.Clone()?;

@@ -736,6 +736,7 @@ pub mod more {
     pub const REREADING_SECTION: &str = "変換の見直し";
     pub const REREADING: &str = "迷いやすい変換に別の候補を表示(試験的)";
     pub const REREADING_DELAY: &str = "別の候補を表示するまでの待ち時間";
+    pub const DIMS_AGREED_TEXT: &str = "別の候補を出しているあいだ，そろった所を薄くする";
     pub const THEME: &str = "テーマ";
     pub const CUSTOM_THEMES: &str = "カスタムテーマ";
     pub const DUPLICATE: &str = "現在のテーマを複製";
@@ -1436,6 +1437,10 @@ pub mod sync {
         ("correctionDelay", "見直しまでの待ち時間"),
         ("rereading", "迷いやすい変換に別の候補を表示(試験的)"),
         ("rereadingDelay", "別の候補を表示するまでの待ち時間"),
+        (
+            "dimsAgreedText",
+            "別の候補を出しているあいだ，そろった所を薄くする",
+        ),
         ("reviewCorrectionTimeout", "見直しの時間の上限"),
         ("lateCorrectionTimeout", "変換後の修正の時間の上限"),
         ("remembersRejectedCorrections", "自動修正のキャンセルを学習"),

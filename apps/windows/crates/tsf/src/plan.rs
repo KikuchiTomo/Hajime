@@ -12,12 +12,15 @@ pub enum Appearance {
     Correction,
     /// 変換方式の結果が分かれた所(打ち間違いを直した所の点線と分ける破線)
     Disputed,
+    /// 別の候補を出しているあいだの，結果がそろった所(字を薄くする．設定 dimsAgreedText)
+    Agreed,
 }
 
 impl Appearance {
     pub fn of(style: TextStyle, mark: Option<TextMark>) -> Self {
         match (style, mark) {
             (TextStyle::Correction, Some(TextMark::Disputed)) => Self::Disputed,
+            (TextStyle::Converted, Some(TextMark::Agreed)) => Self::Agreed,
             (TextStyle::Reading, _) => Self::Reading,
             (TextStyle::Converted, _) => Self::Converted,
             (TextStyle::Focused, _) => Self::Focused,
@@ -202,6 +205,10 @@ mod tests {
         );
         assert_eq!(
             Appearance::of(TextStyle::Converted, Some(TextMark::Agreed)),
+            Appearance::Agreed
+        );
+        assert_eq!(
+            Appearance::of(TextStyle::Converted, None),
             Appearance::Converted
         );
         let plan = CompositionPlan::new(&[TextSegment {

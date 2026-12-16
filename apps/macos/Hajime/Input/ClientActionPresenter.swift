@@ -450,6 +450,12 @@ final class ClientActionPresenter {
             case .correction:
                 attributes[.underlineStyle] = NSUnderlineStyle([.single, .patternDot]).rawValue
             }
+            // 別の候補を出しているあいだ，結果がそろった所の字を薄くする(設定 dimsAgreedText．字の色を受け取るアプリだけで効く)
+            if segment.mark == .agreed {
+                let gray = DefaultSettings.agreedTextGray
+                attributes[.foregroundColor] = NSColor(srgbRed: CGFloat((gray >> 16) & 0xFF) / 255, green: CGFloat((gray >> 8) & 0xFF) / 255,
+                                                       blue: CGFloat(gray & 0xFF) / 255, alpha: 1)
+            }
             result.append(NSAttributedString(string: segment.text, attributes: attributes))
         }
         return result

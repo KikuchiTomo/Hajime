@@ -1393,6 +1393,7 @@ enum UIStrings {
         static let rereadingSection = "変換の見直し"
         static let rereading = "迷いやすい変換に別の候補を表示(試験的)"
         static let rereadingDelay = "別の候補を表示するまでの待ち時間"
+        static let dimsAgreedText = "別の候補を出しているあいだ，そろった所を薄くする"
 
         static func label(for sensitivity: CorrectionSensitivity) -> String {
             switch sensitivity {
@@ -1533,7 +1534,7 @@ extension UIStrings {
             "predictionDelay": Choice.predictionDelay, "predictionKeepsComposing": Choice.predictionKeepsComposing,
             "listCandidatesPerPage": More.listCandidates, "branchCandidatesPerPage": More.branchCandidates, "candidateGridColumns": More.gridColumns, "expandsGridOnPaging": More.expandsGridOnPaging,
             "contextualSegmentCandidates": More.contextualSegmentCandidates, "listSegmentAlternatives": More.listSegmentAlternatives,
-            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "rereading": More.rereading, "rereadingDelay": More.rereadingDelay, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
+            "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "rereading": More.rereading, "rereadingDelay": More.rereadingDelay, "dimsAgreedText": More.dimsAgreedText, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,
             "lateCorrectionTimeout": More.lateCorrectionTimeout, "remembersRejectedCorrections": More.remembersRejectedCorrections, "correctionSensitivity": More.correctionSensitivity,
             "showsSuggestions": More.showsSuggestions, "correction": Features.correctionPage, "okuriganaStyle": Features.okurigana,
             "calculation": Features.calculation, "postalCodeConversion": Features.postalCode,

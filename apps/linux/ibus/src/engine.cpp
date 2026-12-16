@@ -37,6 +37,8 @@ constexpr glong MAXIMUM_REGISTRATION_LENGTH = 64;
 // 選んでいる文節の背景と文字の色(IBus は入力中の文字の色を枠組みの側で決めないので，読みやすい組を渡す)
 constexpr guint FOCUSED_BACKGROUND = 0x00C8D8F0;
 constexpr guint FOCUSED_FOREGROUND = 0x00000000;
+// 変換の見直しで別の候補を出しているあいだの，結果がそろった所の字の色(DefaultSettings.agreedTextGray と同じ中間の灰色)
+constexpr guint AGREED_FOREGROUND = 0x008E8E93;
 
 struct KeyCode {
     uint32_t kind;
@@ -513,6 +515,9 @@ void apply(HajimeEngine *self, uint32_t display) {
             // 変換の見直しで割れた所は二重の下線にして，ほかの区間と見分ける
             ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_UNDERLINE, span.style == HAJIME_STYLE_DISPUTED ? IBUS_ATTR_UNDERLINE_DOUBLE : IBUS_ATTR_UNDERLINE_SINGLE,
                                        span.begin, static_cast<gint>(span.end));
+            if (span.style == HAJIME_STYLE_AGREED) {
+                ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_FOREGROUND, AGREED_FOREGROUND, span.begin, static_cast<gint>(span.end));
+            }
             if (span.style == HAJIME_STYLE_FOCUSED) {
                 ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_BACKGROUND, FOCUSED_BACKGROUND, span.begin, static_cast<gint>(span.end));
                 ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_FOREGROUND, FOCUSED_FOREGROUND, span.begin, static_cast<gint>(span.end));

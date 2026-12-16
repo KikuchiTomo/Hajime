@@ -210,8 +210,9 @@ struct RereadingState: Equatable {
     }
 
     /// 見えている文(shown)を，そろった所と割れに分けた区間．割れが無いか，割れを求めたときの文と違えば nil．
-    /// focuses なら注目している割れを強調し，その割れの頭の位置(UTF-16 の数)も返す
-    func segments(reading: String, shown: String, focuses: Bool) -> (segments: [MarkedText.Segment], anchor: Int?)? {
+    /// focuses なら注目している割れを強調し，その割れの頭の位置(UTF-16 の数)も返す．
+    /// dimsAgreed なら，そろった所に「そろった所」の印を付ける(対応する OS が字を薄くする)．別の候補を出しているあいだだけ使う
+    func segments(reading: String, shown: String, focuses: Bool, dimsAgreed: Bool = false) -> (segments: [MarkedText.Segment], anchor: Int?)? {
         guard !tags.isEmpty, finishedReading == reading else { return nil }
         var segments: [MarkedText.Segment] = []
         var agreed = ""
@@ -225,7 +226,7 @@ struct RereadingState: Equatable {
             }
             let tag = tags[index]
             let prefix = String(tag.text.prefix(tag.commonEnds.prefix)), suffix = String(tag.text.suffix(tag.commonEnds.suffix))
-            segments.append(.init(agreed + prefix, style: .converted))
+            segments.append(.init(agreed + prefix, style: .converted, mark: dimsAgreed ? .agreed : nil))
             text += prefix
             if focuses, index == focus { anchor = text.utf16.count }
             // 注目している割れは太い下線．ほかの割れは点線で，対応する OS では破線や二重の下線にして，打ち間違いを直した所と見分ける
@@ -234,7 +235,7 @@ struct RereadingState: Equatable {
             text += tag.differingText(tag.choice) + suffix
             agreed = suffix
         }
-        segments.append(.init(agreed, style: .converted))
+        segments.append(.init(agreed, style: .converted, mark: dimsAgreed ? .agreed : nil))
         return text == shown ? (segments.filter { !$0.text.isEmpty }, anchor) : nil
     }
 }

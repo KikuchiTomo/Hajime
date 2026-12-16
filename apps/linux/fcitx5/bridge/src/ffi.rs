@@ -82,6 +82,8 @@ fn style(style: TextStyle, mark: Option<TextMark>) -> u32 {
     match (style, mark) {
         // 変換の見直しで割れた所．打ち間違いを直した所(3)と見分けたい入力メソッドだけが区別する
         (TextStyle::Correction, Some(TextMark::Disputed)) => 4,
+        // 別の候補を出しているあいだの，結果がそろった所．字を薄くできる入力メソッドだけが区別する
+        (TextStyle::Converted, Some(TextMark::Agreed)) => 5,
         (TextStyle::Reading, _) => 0,
         (TextStyle::Converted, _) => 1,
         (TextStyle::Focused, _) => 2,

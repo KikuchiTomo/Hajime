@@ -1199,7 +1199,8 @@ public final class InputSession {
     private func rereadingChip() -> (marked: MarkedText, panel: CandidatePanel)? {
         guard isSettled, !rereading.hidesChip, let tag = rereading.focused, let live = liveCandidate(),
               let parts = rereading.segments(reading: composition.conversionReading,
-                                             shown: applyingReplacements(to: live, reading: composition.conversionReading).text, focuses: true) else { return nil }
+                                             shown: applyingReplacements(to: live, reading: composition.conversionReading).text, focuses: true,
+                                             dimsAgreed: settings.current.dimsAgreedText) else { return nil }
         let panel = PanelBuilder.rereadingPanel(tag, anchor: parts.anchor, index: rereading.focus, total: rereading.tags.count,
                                                 acceptKey: settings.current.showsKeyHints ? keyLabel(.acceptSuggestion, in: .composing) : nil,
                                                 nextKey: settings.current.showsKeyHints ? keyLabel(.nextUncertainSegment, in: .composing) : nil)
