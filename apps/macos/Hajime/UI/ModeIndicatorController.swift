@@ -28,6 +28,11 @@ final class ModeIndicatorController {
         show(label: UIStrings.ModeIndicator.label(for: style), caret: caret, theme: theme, duration: duration)
     }
 
+    /// 短い案内(学習の一時停止を切り替えた直後など)を，モード表示と同じ形で出す
+    func show(note: String, caret: NSRect, theme: ThemeChoice, duration: Double) {
+        show(label: note, caret: caret, theme: theme, duration: duration)
+    }
+
     private func show(label: String, caret: NSRect, theme: ThemeChoice, duration: Double) {
         view.theme = ResolvedTheme.resolve(theme)
         view.label = label

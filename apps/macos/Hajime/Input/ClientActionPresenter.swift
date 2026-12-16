@@ -52,6 +52,12 @@ final class ClientActionPresenter {
 
     /// この入力先が候補・予測・案内のウィンドウを使う(キーを受けたとき・入力先になったとき)．
     /// ほかの入力先が出したままのウィンドウがあれば消す(その入力先は離れたことを知らされていないか，知らせが遅れている)
+    /// 学習の一時停止を切り替えた直後に，入力位置の近くに出す(Windows と Linux のエンジンが出すものと同じ文言)．打った内容は扱わない
+    func showLearningPause(_ paused: Bool, to client: any IMKTextInput) {
+        modeIndicator.show(note: paused ? IndicatorLabels.learningPausedNote : IndicatorLabels.learningResumedNote, caret: caretRect(of: client),
+                           theme: ThemeChoice(settings.current), duration: settings.current.modeIndicatorDuration)
+    }
+
     func claimWindows() {
         guard windows.claim(self) else { return }
         shownCandidates = nil
