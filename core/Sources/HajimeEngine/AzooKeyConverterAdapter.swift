@@ -1102,6 +1102,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             result.data[index].word = word
             changed = true
         }
+        let usage = UsageWriting.rewritten(
+            words: result.data.map { (word: $0.word, reading: KanaWidth.hiragana(from: $0.ruby)) },
+            skip: Set(result.data.indices.filter { !result.data[$0].metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) }))
+        for (index, word) in usage.enumerated() {
+            guard let word else { continue }
+            result.data[index].word = word
+            changed = true
+        }
         guard changed else { return nil }
         result.text = result.data.map(\.word).joined()
         return result
