@@ -430,6 +430,13 @@ enum LearningEvaluation {
         }
         let chosen = driver.segments.map(\.text)
         driver.press(KeyEvent(.enter))
+        // 環境変数 HAJIME_SHOW_RECORDS があるときだけ，何が記録に書かれたかを標準エラーに出す(開発用の文だけ．
+        // 直しが次の文に効かない理由を調べるため)
+        if ProcessInfo.processInfo.environment["HAJIME_SHOW_RECORDS"] != nil {
+            for row in corrections.ledger.records {
+                FileHandle.standardError.write(Data("記録 \(item.group): \(row.reading) \(row.rejected)→\(row.chosen) 種類=\(row.nameKind.map { "\($0)" } ?? "なし") 前=\(row.previous) 後=\(row.next)\n".utf8))
+            }
+        }
         guard !wasRight else { return .confirmed }
         return .fixed(fixes(shown: shown, chosen: chosen, item: item, baseline: baseline, engine: engine))
     }

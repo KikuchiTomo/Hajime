@@ -27,6 +27,7 @@ import HajimeEngine
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
 //                                                                --no-reranking を付けると候補を検証木の点数で並べ替えない(設定の candidateReranking を切る)
+//   (環境変数 HAJIME_SHOW_RECORDS があれば，直したあとの記録の行を標準エラーに出す)
 //   hajime-playground --evaluate-learning <TSV> [--learning none|current|context|contextAlone] [--no-flush] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                直して確定したあとの変換(学習の効き目と巻き添え)．TSV は 組の番号・役割(teach・same・other)・
 //                                                                読み・正解の表記・見る部分(任意)・語の位置(任意)．組ごとに学習を消し，teach の文を直して確定してから
