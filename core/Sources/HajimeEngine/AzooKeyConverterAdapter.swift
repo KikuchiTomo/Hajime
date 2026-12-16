@@ -75,11 +75,18 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
-    fileprivate let languageModel: CharacterNGramModel?
+    fileprivate var languageModel: CharacterNGramModel? { models.withLock { $0.languageModel } }
     /// 探索の中で使う言語モデルの表(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
     /// 経路の表記の点を探索の中で足し，上位の候補を共起の表で再ランキングする
-    private let searchModel: SearchLanguageModel?
-    private let searchScores = PathScoreCache()
+    private var searchModel: SearchLanguageModel? { models.withLock { $0.searchModel } }
+    /// 起動の後から入れ替わる表(useSearchTables)．変換のたびに今の値を読む
+    private let models: ConversionModelsBox
+
+    /// 探索の表を読み終えたら，その場で表ありの変換に切り替える．以後の変換から効く(いま変換中のものは，始めた時の表で終える)．
+    /// 点数の使い回し(PathScoreCache)は表ごとのものなので，作り直す
+    public func useSearchTables(languageModel: CharacterNGramModel, searchModel: SearchLanguageModel) {
+        models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel) }
+    }
 
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
@@ -95,8 +102,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             attributes: [.posixPermissions: 0o700]
         )
         self.memoryDirectory = memoryDirectory
-        self.languageModel = languageModel
-        self.searchModel = searchModel
+        self.models = ConversionModelsBox(ConversionModels(languageModel: languageModel, searchModel: searchModel))
         self.versionString = versionString
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
@@ -534,9 +540,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
             metadata: .init(versionString: versionString)
         )
-        guard rescores, let languageModel else { return options }
+        // 言語モデルと探索の表と点の使い回しは，起動後に入れ替わるので，この変換のぶんを 1 度に読んで同じ組で通す
+        let snapshot = models.withLock { $0 }
+        guard rescores, let languageModel = snapshot.languageModel else { return options }
         // 探索の中で言語モデルの点を足す変換(試作)を使うか．Zenzai を使う変換では使わない
-        let search = !usesZenzai || (usesTypingModel ? typingZenzai ?? zenzai : zenzai) == nil ? searchModel : nil
+        let search = !usesZenzai || (usesTypingModel ? typingZenzai ?? zenzai : zenzai) == nil ? snapshot.searchModel : nil
         // 左の文脈は並びの履歴に使う．探索の中で点を足す変換では，同じ入力の中で先に確定した文節も，残りの読みの前の文字として扱う
         let context = (leftContext ?? "") + (search == nil ? "" : committedText)
         // 文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
@@ -558,7 +566,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             }
         }
         if let search {
-            searchOptions(&options, leftContext: context, languageModel: languageModel, searchModel: search, learned: learned)
+            searchOptions(&options, leftContext: context, languageModel: languageModel, searchModel: search, cache: snapshot.scores, learned: learned)
             // 経路の点は 1 語だけの入力を 2 語に分けることがあるので，1 語だけの入力かどうかは，経路の点を足さない並び(辞書の値 + 言語モデルの点)で決める．
             // 同じ入力の中で先に確定した文節に続く残りは，確定した文字に続く並びとして経路の点で選ぶ(1 語だけの入力として扱わない)
             if committedText.isEmpty { options.singleWordDetector = rescorer }
@@ -599,7 +607,7 @@ extension AzooKeyConverterEngine {
 
     /// 探索の中で言語モデルの点を足す変換の指定を入れる(試作)
     private func searchOptions(_ options: inout ConvertRequestOptions, leftContext: String, languageModel: CharacterNGramModel,
-                               searchModel: SearchLanguageModel, learned: LearnedScores?) {
+                               searchModel: SearchLanguageModel, cache: PathScoreCache, learned: LearnedScores?) {
         // 履歴は，並びの表の次数と同梱の表の次数の長い方に合わせる(経路が持つ文字の数まで)
         let historyCount = min(ConvertRequestOptions.PathHistory.capacity - 1, max(searchModel.sequences.order, languageModel.order) - 1)
         let context = Array(leftContext.unicodeScalars.suffix(historyCount))
@@ -607,7 +615,6 @@ extension AzooKeyConverterEngine {
         var contextHistory = ScalarHistory()
         for scalar in context { contextHistory.append(scalar) }
         let wholeHistory = contextHistory
-        let cache = searchScores
         // 文の変換だけに効かせる(候補を 1 件だけ求める採点用の変換は，経路の数をそのままにする)
         if options.N_best > DefaultSettings.searchPathCount { options.N_best = DefaultSettings.searchPathCount }
         options.mergesSameSurfacePaths = true
@@ -712,6 +719,31 @@ extension AzooKeyConverterEngine {
             learned?.set(zip(candidates, ranked.learned).map { ($0.text, $1) })
             return zip(ranked.values, candidates).map { $0 - Float($1.value) }
         }
+    }
+}
+
+/// 変換に使う言語モデルと探索の表の組．入れ替えるときは組ごと替える(古い表の点と新しい表の点を混ぜない)
+private struct ConversionModels: Sendable {
+    var languageModel: CharacterNGramModel?
+    var searchModel: SearchLanguageModel?
+    var scores = PathScoreCache()
+
+    init(languageModel: CharacterNGramModel?, searchModel: SearchLanguageModel?) {
+        self.languageModel = languageModel
+        self.searchModel = searchModel
+    }
+}
+
+private final class ConversionModelsBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: ConversionModels
+
+    init(_ value: ConversionModels) { self.value = value }
+
+    func withLock<T>(_ body: (inout ConversionModels) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&value)
     }
 }
 
