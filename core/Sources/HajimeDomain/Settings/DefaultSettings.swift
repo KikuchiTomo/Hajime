@@ -223,8 +223,8 @@ public enum DefaultSettings {
     public static let wordReadAsRomajiCost = 15.0
     /// 英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，文全体を日本語として読んだときをこれより上回らなければ英単語にしない．
     /// 英単語の字数の分だけかなが減るので，短い側が有利になる偏りを打ち消す(「さかなとにく」の nato，「ちゃがいや」の gait は 10 前後．
-    /// 本物の英単語を打った文は 27 以上)．0 にすると上回るだけで英単語にする(同じビルドで比べるために差し替えられる)
-    nonisolated(unsafe) public static var wordReadAsRomajiSentenceGain = 20.0
+    /// 本物の英単語を打った開発用の文は 27 以上だったが，評価の romaji 軸で issue・garage が日本語に壊れたため既定は 0 に戻した)．0 にすると上回るだけで英単語にする(同じビルドで比べるために差し替えられる)
+    nonisolated(unsafe) public static var wordReadAsRomajiSentenceGain = 0.0
     /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
     /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
     /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
