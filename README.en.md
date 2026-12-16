@@ -47,6 +47,8 @@ MIT License ([LICENSE](LICENSE)).
 
 Copyright notices for the open source software used in Hajime IME are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+The search tables and re-ranking weights are licensed under CC BY-SA 4.0. They were built from sentences of Japanese Wikipedia (CC BY-SA 4.0), the web sentences of zenz-v2.5-dataset (ODC-BY 1.0 and the Common Crawl Terms of Use), and Tatoeba (CC BY 2.0 FR). Attributions for the source data are in THIRD_PARTY_NOTICES.md.
+
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 日本語: [README.md](README.md)

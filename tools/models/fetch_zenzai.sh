@@ -58,3 +58,5 @@ fetch "hajime-language-model-0.1.0.bin" \
   "https://github.com/KikuchiTomo/hajime-dictionary/releases/download/language-model-v0.1.0/hajime-language-model-0.1.0.bin" \
   "" \
   "4e0aca9402bd88ca9b0df4e1c4bbeaa72197327eb8018f68ac04a1ca9e0e9874"
+# 探索の表と並べ直しの重み(取得元とハッシュは search-tables.tsv)
+"$root/tools/models/fetch_search_tables.sh" "$destination"
