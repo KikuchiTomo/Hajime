@@ -331,3 +331,128 @@ fn typing() {
     report("Enter(送ってから返事まで)", &mut enters, 50.0);
     report("wake(合間)", &mut wakes, 50.0);
 }
+
+/// 起動直後に，決まった間隔(HAJIME_BENCH_INTERVAL．ミリ秒)で文を打ち，確定した文字を出す．間隔を変えても確定した文が同じことを確かめる
+/// (キーを失わず，順番も変えないこと．エンジンが読み込み中でも)．エンジンは起動した直後のものを使う
+#[test]
+#[ignore = "エンジンを起こして測る"]
+fn flood_commit() {
+    let interval = Duration::from_millis(
+        std::env::var("HAJIME_BENCH_INTERVAL")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(5),
+    );
+    let (mut bridge, start) = connect();
+    // エンジンが受け取れるようになるまで，「k」を送って取り消す(その前に打つと，キーがアプリに渡って比べられない)．
+    // 受け取れた直後は，エンジンはまだ読み込みの途中で，遅れた返事が出やすい
+    loop {
+        let handled = bridge.key(
+            Display::Client,
+            Key::Character { text: "k".into() },
+            PLAIN,
+            false,
+            KeyPress::default(),
+            context(),
+        );
+        if handled {
+            break;
+        }
+        if bridge.wake_after_milliseconds().is_some() {
+            bridge.wake(Display::Client, context());
+        }
+        if start.elapsed() > Duration::from_secs(120) {
+            println!("確定\t(エンジンが受け取らない)");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // 取り消しの Escape が処理されるまで待つ
+    bridge.key(
+        Display::Client,
+        Key::Escape,
+        PLAIN,
+        false,
+        KeyPress::default(),
+        context(),
+    );
+    for _ in 0..200 {
+        if bridge.wake_after_milliseconds().is_none() {
+            break;
+        }
+        bridge.wake(Display::Client, context());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut committed = String::new();
+    fn take(committed: &mut String, bridge: &Bridge) {
+        committed.push_str(&bridge.commit_text());
+    }
+    let mut passed = 0usize;
+    let mut pump = |bridge: &mut Bridge, key: Option<Key>| match key {
+        Some(key) => {
+            let handled = bridge.key(
+                Display::Client,
+                key,
+                PLAIN,
+                false,
+                KeyPress::default(),
+                context(),
+            );
+            if !handled {
+                passed += 1;
+            }
+        }
+        None => bridge.wake(Display::Client, context()),
+    };
+    let mut next_wake: Option<Instant> = None;
+    let text = "kyouhaiitenkidesune";
+    let mut keys: Vec<Key> = text
+        .chars()
+        .map(|character| Key::Character {
+            text: character.to_string(),
+        })
+        .collect();
+    keys.push(Key::Enter);
+    for key in keys {
+        let due = Instant::now() + interval;
+        // 次のキーまでのあいだ，エンジンが頼んだ時刻に wake を送る(アドオンと同じ)
+        while Instant::now() < due {
+            if next_wake.is_some_and(|wake| wake <= Instant::now()) {
+                pump(&mut bridge, None);
+                take(&mut committed, &bridge);
+                next_wake = bridge
+                    .wake_after_milliseconds()
+                    .map(|after| Instant::now() + Duration::from_millis(u64::from(after)));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        pump(&mut bridge, Some(key));
+        take(&mut committed, &bridge);
+        next_wake = bridge
+            .wake_after_milliseconds()
+            .map(|after| Instant::now() + Duration::from_millis(u64::from(after)));
+    }
+    // 返事が片付くまで wake を送り続ける(確定した文が 3 秒変わらなくなったら終わり)
+    let typed = Instant::now();
+    let mut changed = typed;
+    let mut length = committed.len();
+    while typed.elapsed() < Duration::from_secs(120) {
+        pump(&mut bridge, None);
+        take(&mut committed, &bridge);
+        if committed.len() != length {
+            length = committed.len();
+            changed = Instant::now();
+        }
+        if !committed.is_empty() && changed.elapsed() > Duration::from_secs(3) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let settled = changed.duration_since(typed);
+    println!(
+        "確定\t{}\t(アプリに渡ったキー {} 個．打ち終えてから確定が出そろうまで {:.0} ms)",
+        committed,
+        passed,
+        ms(settled)
+    );
+}

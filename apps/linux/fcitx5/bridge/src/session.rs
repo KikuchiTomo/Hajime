@@ -123,7 +123,13 @@ pub struct Session {
     passing: Option<SessionState>,
     /// 返事の届いていない要求(送った順)
     late: VecDeque<Pending>,
+    /// 遅れた返事が溜まりきっている(MAXIMUM_LATE_KEYS)あいだに打たれたキー(打った順)．まだエンジンに送っていない．
+    /// 受け取ったことにして溜め，返事が片付いて空きができたら，溜めた順にエンジンへ送る(キーを失わず，順も変えない)
+    held: VecDeque<(KeyInput, FieldContext)>,
 }
+
+/// 溜めておくキーの数の上限．エンジンが答えられるようになるまでの打鍵がこれを超えるときは，超えた分から待たせる
+const MAXIMUM_HELD_KEYS: usize = 1024;
 
 impl Session {
     pub fn new(client: Rc<EngineClient>, display: Display) -> Self {
@@ -139,6 +145,7 @@ impl Session {
             solo_keys: Vec::new(),
             passing: None,
             late: VecDeque::new(),
+            held: VecDeque::new(),
         }
     }
 
@@ -182,11 +189,7 @@ impl Session {
         } else {
             RESPONSE_TIMEOUT
         };
-        self.request(timeout, |session| RequestBody::Key {
-            session,
-            input: input.clone(),
-            context: context.clone(),
-        })
+        self.send_key(timeout, input, context)
     }
 
     pub fn wants_solo(&self, key: &Key) -> bool {
@@ -211,10 +214,11 @@ impl Session {
     pub fn wake(&mut self, context: FieldContext) -> Output {
         // 遅れた返事を待っているあいだは，エンジンに尋ねずに届いた分だけを反映して返す．
         // 続けて wake を送ると，その結果で，いま反映した確定や入力中の文字を取りこぼす
-        if !self.late.is_empty() {
+        if !self.late.is_empty() || !self.held.is_empty() {
             let mut output = Output::default();
             self.apply_late(&mut output, Duration::ZERO);
-            if !self.late.is_empty() {
+            self.flush_held();
+            if !self.late.is_empty() || !self.held.is_empty() {
                 output.wake_after = Some(LATE_POLL_MILLISECONDS);
             }
             return output;
@@ -283,6 +287,59 @@ impl Session {
                 rect,
                 composition,
             });
+        }
+    }
+
+    /// キーを送る．遅れた返事が溜まりきっているときは，エンジンが追いつくまで溜めておき(送らず，アプリにも渡さず)，受け取ったことにして返す．
+    /// 溜めたキーは，空きができしだい溜めた順に送る(flush_held)．溜めきれないとき(MAXIMUM_HELD_KEYS)は，空くまで待たせる
+    fn send_key(&mut self, timeout: Duration, input: KeyInput, context: FieldContext) -> Output {
+        let mut output = Output::default();
+        self.apply_late(&mut output, Duration::ZERO);
+        self.flush_held();
+        if self.held.is_empty() && self.late.len() < MAXIMUM_LATE_KEYS {
+            // 空きがあるので，ふつうに送る
+            let more = self.request(timeout, |session| RequestBody::Key {
+                session,
+                input: input.clone(),
+                context: context.clone(),
+            });
+            return merge_outputs(output, more);
+        }
+        // 溜めるところが無いときは，エンジンの返事を待って空ける
+        let deadline = Instant::now() + CONVERSION_TIMEOUT;
+        while self.held.len() >= MAXIMUM_HELD_KEYS && Instant::now() < deadline {
+            self.apply_late(&mut output, RESPONSE_TIMEOUT);
+            self.flush_held();
+        }
+        if self.held.len() >= MAXIMUM_HELD_KEYS {
+            // エンジンが長く答えない．キーを奪わず，アプリに渡す
+            output.handled = false;
+            output.wake_after = Some(LATE_POLL_MILLISECONDS);
+            return output;
+        }
+        self.held.push_back((input, context));
+        output.handled = true;
+        output.wake_after = Some(LATE_POLL_MILLISECONDS);
+        output
+    }
+
+    /// 溜めたキーを，遅れた返事の空きがあるあいだ，溜めた順に送る(返事は遅れた返事として，送った順に反映する)
+    fn flush_held(&mut self) {
+        while self.late.len() < MAXIMUM_LATE_KEYS {
+            let Some((input, context)) = self.held.pop_front() else {
+                return;
+            };
+            let Some(session) = self.open() else {
+                // エンジンにつながらない．溜めたキーは送れないので捨てる(つながらないあいだは，どのキーも同じ)
+                self.held.clear();
+                return;
+            };
+            let pending = self.client.send(RequestBody::Key {
+                session,
+                input,
+                context,
+            });
+            self.late.push_back(pending);
         }
     }
 
@@ -380,6 +437,7 @@ impl Session {
                 self.solo_keys = state.solo_keys.unwrap_or_default();
                 self.session = Some(session);
                 self.late.clear();
+                self.held.clear();
             }
         }
         self.session
@@ -417,6 +475,19 @@ impl Session {
 /// 表に無いキーを送らなくてよい状態なら，受け取るキーを見分けるのに使う写し
 fn passing(state: &SessionState) -> Option<SessionState> {
     (state.passes_unlisted_keys == Some(true)).then(|| state.clone())
+}
+
+/// 先に反映した返事(before)のあとに，あとの返事(after)を重ねる．確定の文字はつなぎ，入力中の文字・次の wake はあとのものを使う
+fn merge_outputs(before: Output, after: Output) -> Output {
+    Output {
+        handled: after.handled,
+        commit: before.commit + &after.commit,
+        preedit: after.preedit.or(before.preedit),
+        replaced_length: before.replaced_length + after.replaced_length,
+        wake_after: after.wake_after,
+        reconversion: after.reconversion.or(before.reconversion),
+        registration: after.registration.or(before.registration),
+    }
 }
 
 fn merge(operations: Vec<EditOperation>, output: &mut Output) {
@@ -531,7 +602,19 @@ mod tests {
 
     /// 決まった返事を返すエンジンの代わり．キーの返事だけ delay 遅らせ，確定の文字を返す
     fn late_engine(delay: Duration) -> Rc<EngineClient> {
+        late_engine_recording(delay).0
+    }
+
+    /// late_engine と同じで，エンジンが受け取った文字キーの文字を，受け取った順に記録して返す
+    fn late_engine_recording(
+        delay: Duration,
+    ) -> (
+        Rc<EngineClient>,
+        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) {
         use ipc::framing::{read_message, write_message};
+        let received = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorder = received.clone();
         use ipc::{Request, Response, PROTOCOL_VERSION};
         let (client, mut server) = std::os::unix::net::UnixStream::pair().unwrap();
         std::thread::spawn(move || {
@@ -558,7 +641,12 @@ mod tests {
                         session: 1,
                         state: state(),
                     },
-                    RequestBody::Key { .. } => {
+                    RequestBody::Key { input, .. } => {
+                        if let Key::Character { text } = input.key {
+                            if let Ok(mut recorded) = recorder.lock() {
+                                recorded.push(text);
+                            }
+                        }
                         std::thread::sleep(delay);
                         ResponseBody::Edit {
                             handled: true,
@@ -584,14 +672,15 @@ mod tests {
             }
         });
         let mut stream = Some(client);
-        Rc::new(
+        let client = Rc::new(
             EngineClient::start_with(move || {
                 stream
                     .take()
                     .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotConnected))
             })
             .unwrap(),
-        )
+        );
+        (client, received)
     }
 
     fn context() -> FieldContext {
@@ -706,5 +795,45 @@ mod tests {
         let late = session.wake(context());
         assert_eq!(late.commit, "かな");
         assert_eq!(late.wake_after, None);
+    }
+
+    #[test]
+    fn 遅れた返事が溜まりきっても_キーは全部_打った順にエンジンへ届く() {
+        // 返事が遅いエンジンに，速く打ち続ける(溜まりきる数より多く)
+        let (client, received) = late_engine_recording(Duration::from_millis(60));
+        let mut session = Session::new(client, Display::Window);
+        let mut commit = String::new();
+        let count = MAXIMUM_LATE_KEYS * 3;
+        let typed: Vec<String> = (0..count).map(|index| format!("k{index}")).collect();
+        for text in &typed {
+            let key = KeyInput {
+                key: Key::Character { text: text.clone() },
+                ..enter()
+            };
+            // 溜めたキーも，アプリに渡さずに受け取る
+            let output = session.key(key, context());
+            assert!(output.handled, "{text} を受け取らなかった");
+            commit.push_str(&output.commit);
+        }
+        // 返事が片付くまで wake で進める(アドオンが wake_after のあとに送るのと同じ)
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            let output = session.wake(context());
+            commit.push_str(&output.commit);
+            if output.wake_after.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let recorded = received
+            .lock()
+            .map(|texts| texts.clone())
+            .unwrap_or_default();
+        assert_eq!(
+            recorded, typed,
+            "エンジンに届いたキーが，打ったキーと同じ順・同じ数でない"
+        );
+        // 全部のキーの返事(確定)が反映された
+        assert_eq!(commit.matches("かな").count(), count);
     }
 }
