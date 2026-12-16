@@ -24,6 +24,9 @@
 /// - 敬称(「さん」「さま」)，名詞のあとの 1 字の接尾辞(「向け」「内」「等」「用」)，「ような」「みたいな」，「て」のあとの補助動詞は，前の文節に付ける
 /// - 読みを渡されたときは，句がそのまま 1 語になっている語(「私は自分」「今日の午後」)を，語の中の助詞のあとでも分ける(PhraseWordSplitter)
 public enum ClauseSplitter {
+    /// 助詞・接尾辞・助数詞のまわりの決まりを足した区切りを使うか．評価で足す前と同じ区切りに戻して比べるときだけ false にする
+    public nonisolated(unsafe) static var usesExtendedRules = true
+
     public struct Clause: Sendable, Equatable {
         public var text: String
         public var readingCount: Int
@@ -93,6 +96,11 @@ public enum ClauseSplitter {
                 append(word.text, word.readingCount, startsClause: false)
                 continue
             }
+            // 数のあとの助数詞(「二｜時半」「数｜回」「何｜本か」と切らない)
+            if usesExtendedRules, let before, !parts.isEmpty, let lastOfBefore = before.text.last, isNumeral(String(lastOfBefore)), let counter = characters.first, counterKanji.contains(counter) {
+                append(word.text, word.readingCount, startsClause: false)
+                continue
+            }
             // 用言のあとの「の」(準体助詞)と，連用形に続く補助動詞・接尾辞「方」は，前の文節に付ける
             // 補助動詞は動詞の連用形のあとだけ．接尾辞「方」は，連用形が名詞として辞書にある語(「笑い」)のあとでも付ける
             if (previousIsContinuativePredicate && continuesCompound(characters)) || (previousEndsLikeContinuative && isMannerSuffix(characters)) {
@@ -100,7 +108,7 @@ public enum ClauseSplitter {
                 continue
             }
             // 名詞のあとの「の」は助詞として前の語に付いているので，名詞として辞書にある「の」で始まる語は準体助詞
-            if !parts.isEmpty, word.startsWithNoun, let attached = nominalizerLength(characters) {
+            if !parts.isEmpty, word.startsWithNoun, let attached = nominalizerLength(characters, after: before) {
                 // 「の」と続く助詞までを前の文節に付け，残り(「のをやめ」の「やめ」，「のは難しい」の「難しい」)から新しい文節を始める．
                 // 先頭のひらがなは読みと 1 文字ずつ対応する
                 append(String(characters.prefix(attached)), attached, startsClause: false)
@@ -109,6 +117,13 @@ public enum ClauseSplitter {
             }
             if (isLatin && previousIsLatin) || (isKatakana && previousIsKatakana) || !canStartClause(with: first) {
                 append(word.text, word.readingCount, startsClause: false)
+                continue
+            }
+            // 助詞や副詞で終わる語の終わりの接頭辞「お」「ご」(「お気軽にお」「ぜひご」)は，続く語と同じ文節にする
+            if usesExtendedRules, characters.count >= 3, prefixesNext, let last = characters.last, honorificPrefixes.contains(last), prefixTails.contains(characters[characters.count - 2]) {
+                append(String(characters.dropLast()), characters.count - 1, startsClause: !word.startsWithParticle)
+                append(String(last), word.readingCount - (characters.count - 1), startsClause: true)
+                attachesNext = true
                 continue
             }
             // 句読点のあとは，どの語からも新しい文節を始める(「、｜という」．句読点に続けて「、という」としない)．
@@ -127,6 +142,12 @@ public enum ClauseSplitter {
                     append(String(characters.prefix(attached)), attached, startsClause: false)
                     append(String(characters.dropFirst(attached)), word.readingCount - attached, startsClause: true)
                 }
+                continue
+            }
+            // 漢字 1 字の接頭辞(「各｜都道府県」「新｜メインスタンド」と切らない)は，前の文節に付けず，続く語と同じ文節にする
+            if usesExtendedRules, characters.count == 1, kanjiPrefixes.contains(first), prefixesNext, !word.startsWithParticle {
+                append(word.text, word.readingCount, startsClause: true)
+                attachesNext = true
                 continue
             }
             // 接頭辞「お」「ご」だけの語は，前の文節に付けず，続く語と同じ文節にする(「もう｜お体は」)
@@ -163,8 +184,9 @@ public enum ClauseSplitter {
             // 先頭のひらがなは読みと 1 文字ずつ対応するので，読みの長さもそのまま分けられる
             if leading < characters.count {
                 // 助詞のあとの接頭辞「お」「ご」は，後ろの語に付ける(「をお待ちし」→「を」「お待ちし」)
-                let prefixed = word.startsWithParticle && leading >= 2 && honorificPrefixes.contains(characters[leading - 1])
-                    && particlesBeforePrefix.contains(String(characters[..<(leading - 1)]))
+                let prefixed = leading >= 2 && honorificPrefixes.contains(characters[leading - 1])
+                    && ((word.startsWithParticle && particlesBeforePrefix.contains(String(characters[..<(leading - 1)])))
+                        || (usesExtendedRules && first == "な" && leading == 2))
                 // 助詞に複合動詞が続く語(「にやり直す」)は，助詞のあとで分ける
                 let compound = word.startsWithParticle && leading >= 3 && singleParticles.contains(first)
                     && continuativeEndings.contains(characters[leading - 1]) && continuesCompound(Array(characters.dropFirst(leading)))
@@ -186,6 +208,14 @@ public enum ClauseSplitter {
                 // 助詞に「する」「いる」の頭が続く 2 字の語(「をし」「にい」)も，助詞のあとで分ける(「散髪を｜してもらった」)
                 append(String(first), 1, startsClause: false)
                 append(String(characters[1]), word.readingCount - 1, startsClause: true)
+            } else if usesExtendedRules, word.startsWithConjunctiveParticle, first == "で", characters.count > 2, characters.dropFirst().allSatisfy(isHiragana),
+                characters[1] == "る" || auxiliaryVerbStems.contains(where: { characters.dropFirst().starts(with: $0) }) {
+                // 接続助詞「で」に補助動詞が続く語(「寝込んでいる」「頼んでください」「詰め込んでしまう」)は分けない
+                append(word.text, word.readingCount, startsClause: false)
+            } else if usesExtendedRules, word.startsWithParticle, first == "の", characters.count > 3, characters.allSatisfy(isHiragana),
+                characters.dropFirst().starts(with: Array("よう")) || characters.dropFirst().starts(with: Array("みたい")) {
+                // 「のよう」「のみたい」(「悪夢のような」「雨のみたいな」)は，前の語に付けたまま分けない
+                append(word.text, word.readingCount, startsClause: false)
             } else if word.startsWithParticle, characters.count > 2, let cut = leadingParticleLength(characters) {
                 append(String(characters.prefix(cut)), cut, startsClause: false)
                 append(String(characters.dropFirst(cut)), word.readingCount - cut, startsClause: true)
@@ -210,15 +240,25 @@ public enum ClauseSplitter {
 
     /// 準体助詞の「の」で始まる語で，前の文節に付ける長さ(字)．「の」のあとの助詞 1 字まで(「のを」「のは」)．
     /// 「のだ」「のでしょうか」のように付属語だけが続く語は，語の全体．「のり」「のど」のような名詞は nil
-    private static func nominalizerLength(_ characters: [Character]) -> Int? {
+    private static func nominalizerLength(_ characters: [Character], after previous: Candidate.Word?) -> Int? {
         guard characters.first == "の" else { return nil }
         guard characters.count > 1 else { return 1 }
         if nominalizerParticles.contains(characters[1]) { return 2 }
+        // 「のと同じ」「のかと思い」: 「の」に続く「と」「か」も付ける
+        if usesExtendedRules {
+            if characters[1] == "と", characters.count == 2 || characters[2] != "き" { return 2 }
+            if characters[1] == "か", characters.count > 2, characters[2] == "と" { return 3 }
+            if characters[1] == "か" { return 2 }
+        }
         // 「のだ」「ので」「のか」「のです」「のでしょうか」: 断定や疑問の付属語が続く
         if nominalizerCopulas.contains(characters[1]), characters.allSatisfy(isHiragana) { return characters.count }
+        // 用言(連体形)のあとで，助詞でない語が続くとき(「出かけるのやめときなよ」「セットするの忘れた」)は，「の」だけ前に付ける
+        if usesExtendedRules, let previous, !previous.endsWithParticle, let last = previous.text.last, nominalizerHosts.contains(last) { return 1 }
         return nil
     }
 
+    /// 準体助詞「の」の前に来る用言(連体形)の終わりの字
+    private static let nominalizerHosts: Set<Character> = Set("るいたうくすつぬむぶぐ")
     /// 「の」のあとに続く助詞
     private static let nominalizerParticles: Set<Character> = ["は", "が", "を", "に", "も"]
     /// 「の」のあとに続く断定・疑問の付属語の頭
@@ -268,22 +308,28 @@ public enum ClauseSplitter {
     private static func attachedLength(_ word: Candidate.Word, _ characters: [Character], after previous: Candidate.Word) -> Int? {
         let text = word.text
         // 敬称と接尾辞は名詞のあとだけ．「ちゃんと」は副詞
-        let followsText = previous.text.last.map { !isHiragana($0) && !isPunctuation($0) } == true
+        let followsText = previous.text.last.map { ($0 == "ー" && usesExtendedRules ? !previous.text.allSatisfy(isHiragana) : !isHiragana($0)) && !isPunctuation($0) } == true
         if followsText || previous.startsWithNoun, !previous.endsWithParticle, let suffix = nameSuffixes.first(where: text.hasPrefix), text != "ちゃんと" {
             let leading = characters.prefix(while: isHiragana).count
             let rest = String(characters[suffix.count..<max(leading, suffix.count)])
             if leading >= suffix.count, rest.isEmpty || particlesAfterNoun.contains(rest) { return leading }
         }
-        if followsText, !previous.endsWithParticle, let suffix = nounSuffixes.first(where: text.hasPrefix) {
+        if followsText, !previous.endsWithParticle, !(usesExtendedRules && timeNouns.contains(previous.text)), let suffix = (usesExtendedRules ? extendedNounSuffixes : nounSuffixes).first(where: text.hasPrefix) {
             let rest = String(text.dropFirst(suffix.count))
             // 「用が」「用は」は名詞の「用」(「今日｜用がある」)
             if rest.isEmpty || (suffixTails.contains(rest) && !(suffix == "用" && subjectParticles.contains(rest))) { return characters.count }
         }
+        if usesExtendedRules, text.hasPrefix("よう"), characters.count > 3, auxiliaryEndings.contains(characters[2]), !characters.allSatisfy(isHiragana) { return 3 }
+        // 形容詞の語幹・名詞のあとの「さ」(「嬉し｜さが」「上手｜さに」)
+        if usesExtendedRules, text.hasPrefix("さ"), !previous.endsWithParticle, let last = previous.text.last, last == "し" || !isHiragana(last),
+           ["", "に", "が", "は", "を", "と", "も", "の", "で"].contains(String(text.dropFirst())) { return characters.count }
         if characters.allSatisfy(isHiragana) {
             if text == "よう" || (text.hasPrefix("よう") && characters.count >= 3 && auxiliaryEndings.contains(characters[2])) { return characters.count }
             if text.hasPrefix("みたい"), !previous.endsWithParticle { return characters.count }
             // 名詞としても辞書にある補助動詞(「しまう」「いただける」「いた」)
             if endsWithConjunction(previous), word.startsWithPredicate, auxiliaryVerbStems.contains(where: { characters.starts(with: $0) }) { return characters.count }
+            // 「ている」の縮約(「遊んでるよ」「住んでるんだ」)
+            if usesExtendedRules, endsWithConjunction(previous), characters.first == "る", !word.startsWithParticle { return characters.count }
             // 助詞と組になる語(「について」「として」「という」)は，名詞としても辞書にあっても前に付ける
             if word.startsWithPredicate, isParticleCompanion(characters, after: previous) { return characters.count }
         }
@@ -350,11 +396,17 @@ public enum ClauseSplitter {
     private static let separators: Set<Character> = ["、", "。", "，", "．", "！", "？", "!", "?", "…"]
     /// 文や句の切れ目の記号
     private static let punctuation: Set<Character> = ["、", "。", "，", "．", "！", "？", "!", "?", "「", "」", "『", "』", "（", "）", "(", ")", "…", "・"]
+    /// 接尾辞(1 字)の追加分(「優勝者」「仙骨部」「具志川市」の「者」「部」「市」)
+    private static let extendedNounSuffixes: [String] = nounSuffixes + [
+        "者", "部", "路", "器", "場", "令", "流", "屋", "人", "後", "様", "員", "家", "所", "館", "院", "局", "会", "長", "氏", "戦", "線", "点", "地", "区", "市", "県", "郡", "順", "賞", "艦", "法", "駅", "隊", "軍", "族", "症", "券", "状", "表", "案", "団", "組", "社", "庁", "省", "港", "島", "橋", "寺", "城", "業", "学", "論", "力", "度", "期", "品", "室", "店", "車", "船", "機"]
+    /// 助詞なしで名詞が続きやすい時の語(「今日｜家に」の「家」は接尾辞ではない)
+    private static let timeNouns: Set<String> = ["今日", "明日", "昨日", "今", "毎日", "毎朝", "毎晩", "今朝", "今夜", "今晩", "先日", "最近", "普段", "いつも", "一昨日", "明後日"]
     /// 名前のあとに付く敬称と複数の接尾辞
     private static let nameSuffixes = ["さん", "さま", "ちゃん", "くん", "たち"]
     /// 名詞のあとに付く接尾辞(「利用者向け」「市内」「配備等」「農耕用」「文治派」「受話器型」)
     private static let nounSuffixes = ["向け", "等", "内", "用", "派", "型", "質", "中", "的", "性", "化", "別", "式", "製", "産", "系", "級", "版", "感", "率", "費", "料", "側",
                                        "達", "毎", "上", "下"]
+
     /// 接尾辞のあとに続く助詞と断定の語
     private static let suffixTails: Set<String> = particlesAfterNoun.union(["だ", "です", "だが", "だった", "でした", "な", "として", "としての", "など"])
     /// 「用」が名詞のときに続く助詞(「用がある」「用は無い」)
@@ -390,6 +442,18 @@ public enum ClauseSplitter {
         "は", "が", "を", "に", "で", "と", "へ", "も", "や", "の", "て", "から", "まで", "より", "には", "では", "とは", "にも", "でも", "へは", "への", "との", "での",
         "からの", "までの", "とも",
     ]
+    /// 数だけの語か(「二」「数」「何」「十」「3」)
+    private static func isNumeral(_ text: String) -> Bool {
+        !text.isEmpty && text.allSatisfy { numeralCharacters.contains($0) || ($0.isASCII && $0.isNumber) || ($0.isNumber && $0.unicodeScalars.allSatisfy { (0xFF10...0xFF19).contains($0.value) }) }
+    }
+
+    private static let numeralCharacters: Set<Character> = Set("〇一二三四五六七八九十百千万億数何幾")
+    /// 数のあとに付く助数詞の頭(「二時半」「数回」「何本か」)
+    private static let counterKanji: Set<Character> = Set("時年回本度人日月個円台枚分秒歳才階冊匹頭杯件位番号倍週軒社点割秒回目")
+    /// 漢字 1 字の接頭辞(続く語と 1 つの文節にする)
+    private static let kanjiPrefixes: Set<Character> = Set("各新両全最旧元大次本同総諸準現故")
+    /// 接頭辞「お」「ご」の前に来る字(助詞・「な」・副詞の終わり)
+    private static let prefixTails: Set<Character> = Set("はがをにでとへもやのてなひ")
     /// 接尾辞「方」だけか，あとにひらがなが続く語か(「方」「方が」)．「方法」「方向」は別の語
     private static func isMannerSuffix(_ characters: [Character]) -> Bool {
         characters.first == mannerSuffix && characters.dropFirst().allSatisfy(isHiragana)
