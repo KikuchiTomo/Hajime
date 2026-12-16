@@ -44,6 +44,8 @@ import HajimeEngine
 //                                                --dump で，絞る前の割れと点数を文ごとに JSON の 1 行で出す(変換をやり直さずにしきい値を調べるため)
 //                                                --middle で，正しく変換できる文を真ん中の文節の前で切って測る(文の途中で手が止まったとき)
 //                                                --interval <ミリ秒> でキーの間隔，--end enter|space|punctuation|leave で確定のしかたを決める
+//   hajime-playground --jinen-memory <TSV> [--limit <数>] [--rounds <回数>] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//                                                                jinen の常駐メモリーと，手放して読み直す時間と結果の同じさ(Linux の常駐メモリーだけ)
 //   hajime-playground --rereading-flow <ファイル> [--suffix <キー>] [--summary] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                読み直しの操作の流れ(RereadingFlow)．見えている文と確定した文が違う文を数える
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
@@ -183,6 +185,10 @@ MainActor.assumeIsolated {
                                     scoreMargins: margins("--score-margins", default: "off,0,1,2,3,4,6,inf"),
                                     fusionMargins: margins("--fusion-margins", default: "off,0,1,2,3,4,inf"),
                                     dumps: CommandLine.arguments.contains("--dump"), cutsMiddle: CommandLine.arguments.contains("--middle"))
+        } else if let file = arguments.value(of: "--jinen-memory") {
+            var cases = try EvaluationCase.load(from: file)
+            if let limit = arguments.value(of: "--limit").flatMap(Int.init) { cases = Array(cases.prefix(limit)) }
+            JinenMemoryProbe.run(cases: cases, engine: playground.engine, rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 3)
         } else if let file = arguments.value(of: "--rereading-flow") {
             try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.engine, service: playground.typoService,
                                   terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"),

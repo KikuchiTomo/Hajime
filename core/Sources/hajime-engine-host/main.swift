@@ -157,6 +157,19 @@ private func makeMemoryReturn() -> IdleAction {
     }
 }
 
+/// エンジンへの要求が長く来なくなったら，合議の相手のモデル(jinen)を手放して常駐メモリーを減らすもの．
+/// 手放しても変換の結果は変わらない(次の合議で読み直す)．空いたメモリーは，Linux では OS にも返す
+@MainActor
+private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
+    let schedule: IdleAction.Schedule = { seconds, body in
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
+    }
+    return IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: schedule) { [weak engine] in
+        guard engine?.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay)) == true, FreedMemory.isSupported else { return }
+        DispatchQueue.global(qos: .utility).async { FreedMemory.returnToSystem() }
+    }
+}
+
 @MainActor
 func run() -> Int32 {
     #if os(Windows)
@@ -420,7 +433,10 @@ func run() -> Int32 {
     window.start(listener: windowListener, expectedImagePath: candidateWindow.path) {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
-    EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path)
+    let jinenRelease = makeJinenRelease(engine)
+    jinenRelease.noteActivity()
+    EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
+                           noteActivity: { jinenRelease.noteActivity() })
     #else
     let presentation = service.presentation
     window.start(listener: windowListener, expectedExecutable: candidateWindow.path) {
@@ -432,8 +448,10 @@ func run() -> Int32 {
     // 打鍵が短く止まるたびに，使い終わったメモリーを OS に返す(Linux)．起動のときに辞書やモデルを読み込んだあとの空きも返す
     let memoryReturn = FreedMemory.isSupported ? makeMemoryReturn() : nil
     memoryReturn?.noteActivity()
+    let jinenRelease = makeJinenRelease(engine)
+    jinenRelease.noteActivity()
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
-                             noteActivity: { memoryReturn?.noteActivity() })
+                             noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })
     #endif
     #if os(Windows)
     withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener)) { dispatchMain() }

@@ -249,6 +249,17 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
     }
 
+    /// 読み込んでいる jinen を，最後の合議から idle たっていれば手放す．手放したら true．
+    /// 手放しても変換の結果は変わらない(次の合議で読み直す)．読み直す時間は，その合議の 1 回目だけ増える．
+    /// 合議の途中の手順は jinenGeneration で見分けるので，使っている最中には手放さない
+    @discardableResult
+    public func releaseIdleJinen(after idle: Duration) -> Bool {
+        guard jinenRunner != nil else { return false }
+        if let lastFusionTime, ContinuousClock.now - lastFusionTime < idle { return false }
+        jinenRunner = nil
+        return true
+    }
+
     /// 言語モデルを CPU で推論する環境か(Windows と Linux の llama.cpp は CPU のライブラリだけを入れている)
     static var infersOnCPU: Bool {
         #if os(Windows) || os(Linux)
