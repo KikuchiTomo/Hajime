@@ -54,8 +54,10 @@ public final class FileSettingsStore: SettingsStoring, SettingsObserving {
     public private(set) var setAsideFile: URL?
 
     public func reload() {
-        guard let data = try? reader(fileURL, DefaultSettings.maximumSettingsFileBytes), let next = try? SettingsCoding.decode(data) else { return }
+        guard let data = try? reader(fileURL, DefaultSettings.maximumSettingsFileBytes), var next = try? SettingsCoding.decode(data) else { return }
         awaitsFile = false
+        // 学習の一時停止はファイルに書かない実行中だけの状態なので，ファイルを読み直しても残す
+        next.learningPaused = current.learningPaused
         guard next != current else { return }
         current = next
         observers.forEach { $0(next) }
@@ -77,6 +79,14 @@ public final class FileSettingsStore: SettingsStoring, SettingsObserving {
         var next = current
         change(&next)
         guard next != current else { return }
+        // 一時停止だけが変わったときは，ファイルを書かない(実行中だけの状態)
+        var persisted = next
+        persisted.learningPaused = current.learningPaused
+        if persisted == current {
+            current = next
+            observers.forEach { $0(next) }
+            return
+        }
         let data = try SettingsCoding.encode(next)
         // 上限を超えるファイルは次に読めないので，書く前に断る
         guard data.count <= DefaultSettings.maximumSettingsFileBytes else { throw StoreError.fileTooLarge(bytes: data.count) }

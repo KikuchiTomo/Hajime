@@ -457,6 +457,9 @@ pub struct SettingsSnapshot {
     pub handwriting: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub palette: Option<bool>,
+    #[serde(rename = "learningPaused")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learning_paused: Option<bool>,
 }
 
 impl fmt::Debug for SettingsSnapshot {
@@ -470,6 +473,7 @@ impl fmt::Debug for SettingsSnapshot {
             .field("candidateFontSize", &self.candidate_font_size)
             .field("handwriting", &self.handwriting)
             .field("palette", &self.palette)
+            .field("learningPaused", &self.learning_paused)
             .finish()
     }
 }
@@ -480,6 +484,7 @@ pub enum MenuCommand {
     ToggleLiveConversion,
     OpenSettings,
     OpenUserDictionary,
+    ToggleLearningPause,
 }
 
 impl fmt::Debug for MenuCommand {
@@ -488,6 +493,7 @@ impl fmt::Debug for MenuCommand {
             Self::ToggleLiveConversion => f.write_str("ToggleLiveConversion"),
             Self::OpenSettings => f.write_str("OpenSettings"),
             Self::OpenUserDictionary => f.write_str("OpenUserDictionary"),
+            Self::ToggleLearningPause => f.write_str("ToggleLearningPause"),
         }
     }
 }

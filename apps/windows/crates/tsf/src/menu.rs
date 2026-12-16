@@ -9,6 +9,8 @@ use ipc::{InputMode, MenuCommand, SettingsSnapshot};
 pub const LIVE_CONVERSION: &str = "ライブ変換";
 pub const HANDWRITING: &str = "手書き入力";
 pub const PALETTE: &str = "絵文字と記号";
+/// 学習を一時停止する(止めているあいだは，学習も文脈学習も記録しない．設定には書かず，エンジンの再起動で学習に戻る)
+pub const LEARNING_PAUSE: &str = "学習を一時停止";
 pub const REGISTER_WORD: &str = "単語の登録…";
 pub const USER_DICTIONARY: &str = "ユーザー辞書…";
 pub const OPEN_SETTINGS: &str = "設定を開く…";
@@ -36,6 +38,7 @@ const ID_CHECK_FOR_UPDATES: u32 = 4;
 const ID_PALETTE: u32 = 5;
 const ID_REGISTER_WORD: u32 = 6;
 const ID_USER_DICTIONARY: u32 = 7;
+const ID_LEARNING_PAUSE: u32 = 8;
 
 /// 選んだ項目の扱い
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +88,12 @@ pub fn items(settings: Option<&SettingsSnapshot>) -> Vec<Item> {
             checked: false,
         });
     }
+    // 学習の一時停止は，人に画面を見せるときなどにすぐ切り替えられるよう，いつも出す．止めているあいだは印を付ける
+    items.push(Item::Command {
+        id: ID_LEARNING_PAUSE,
+        label: LEARNING_PAUSE,
+        checked: settings.is_some_and(|current| current.learning_paused == Some(true)),
+    });
     items.extend([
         Item::Separator,
         Item::Command {
@@ -120,6 +129,7 @@ pub fn selection(id: u32) -> Option<Selection> {
         ID_PALETTE => Some(Selection::Palette),
         ID_REGISTER_WORD => Some(Selection::RegisterWord),
         ID_USER_DICTIONARY => Some(Selection::Command(MenuCommand::OpenUserDictionary)),
+        ID_LEARNING_PAUSE => Some(Selection::Command(MenuCommand::ToggleLearningPause)),
         ID_CHECK_FOR_UPDATES => Some(Selection::CheckForUpdates),
         _ => None,
     }
@@ -131,7 +141,7 @@ pub fn settings_arguments(command: &MenuCommand) -> Option<&'static str> {
     match command {
         MenuCommand::OpenSettings => Some(""),
         MenuCommand::OpenUserDictionary => Some(USER_DICTIONARY_ARGUMENTS),
-        MenuCommand::ToggleLiveConversion => None,
+        MenuCommand::ToggleLiveConversion | MenuCommand::ToggleLearningPause => None,
     }
 }
 
@@ -160,6 +170,7 @@ mod tests {
         SettingsSnapshot {
             handwriting: None,
             palette: None,
+            learning_paused: None,
             theme: "automatic".into(),
             input_style: "romaji".into(),
             live_conversion: live,
@@ -189,7 +200,11 @@ mod tests {
 
     /// head のあとにいつも出す項目を続けた並び
     fn then_fixed(head: &[(&'static str, bool)]) -> Vec<(&'static str, bool)> {
-        head.iter().copied().chain(FIXED).collect()
+        head.iter()
+            .copied()
+            .chain([(LEARNING_PAUSE, false)])
+            .chain(FIXED)
+            .collect()
     }
 
     #[test]
@@ -231,6 +246,24 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn 学習の一時停止はいつも出して止めているあいだは印を付ける() {
+        let mut paused = snapshot(false);
+        paused.learning_paused = Some(true);
+        assert!(labels(&items(Some(&paused))).contains(&(LEARNING_PAUSE, true)));
+        paused.learning_paused = Some(false);
+        assert!(labels(&items(Some(&paused))).contains(&(LEARNING_PAUSE, false)));
+        // 一時停止を知らない古いエンジンでも項目は出す(印は付けない)
+        paused.learning_paused = None;
+        assert!(labels(&items(Some(&paused))).contains(&(LEARNING_PAUSE, false)));
+        assert!(labels(&items(None)).contains(&(LEARNING_PAUSE, false)));
+        assert_eq!(
+            selection(ID_LEARNING_PAUSE),
+            Some(Selection::Command(MenuCommand::ToggleLearningPause))
+        );
+        assert_eq!(settings_arguments(&MenuCommand::ToggleLearningPause), None);
     }
 
     #[test]
@@ -314,7 +347,7 @@ mod tests {
             Some(Selection::CheckForUpdates)
         );
         assert_eq!(selection(0), None);
-        assert_eq!(selection(10), None);
+        assert_eq!(selection(11), None);
     }
 
     #[test]

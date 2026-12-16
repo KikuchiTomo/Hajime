@@ -298,7 +298,7 @@ final class PaletteSession {
         let tone = tone ?? services.usage.usage.effectiveSkinTone(for: item.text)
         let text = item.text(skinTone: tone)
         let searched = query.isEmpty ? nil : query
-        let records = settings.current.paletteRecordsHistory && !isPrivate
+        let records = settings.current.paletteRecordsHistory && !settings.current.learningPaused && !isPrivate
         let now = services.now()
         let kind = self.kind
         services.usage.update { usage in

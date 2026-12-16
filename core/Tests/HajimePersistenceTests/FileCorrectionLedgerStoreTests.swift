@@ -127,6 +127,25 @@ struct FileCorrectionLedgerStoreTests {
         #expect(try Data(contentsOf: url) == before)
     }
 
+    @Test("学習を一時停止しているあいだは，読めるが書かない．再開すると書ける")
+    func paused() throws {
+        let url = temporaryURL()
+        let settings = settings(.enabled)
+        let store = FileCorrectionLedgerStore(fileURL: url, settings: settings)
+        store.update { $0.record(sample, day: 1) }
+        store.flush()
+        let before = try Data(contentsOf: url)
+        try settings.update { $0.learningPaused = true }
+        #expect(store.ledger.records.count == 1)
+        store.update { $0.record(sample, day: 2) }
+        store.flush()
+        #expect(try Data(contentsOf: url) == before)
+        try settings.update { $0.learningPaused = false }
+        store.update { $0.record(sample, day: 3) }
+        store.flush()
+        #expect(try Data(contentsOf: url) != before)
+    }
+
     @Test("設定を途中で読むだけに変えると，書き出していない変更も書かない")
     func switchedToReadOnly() throws {
         let url = temporaryURL()

@@ -256,7 +256,12 @@ public struct Settings: Sendable, Equatable {
     // MARK: 辞書と学習
     /// 確定した候補から学ぶか
     public var learning = LearningMode.enabled
-    /// 直した変換の記録(文脈学習．R-33)を変換に使うか．記録するかは learning で決まる
+    /// 学習を一時停止しているか(入力メニューの「学習を一時停止」．R-17)．設定のファイルには書かず，再起動で学習に戻る．
+    /// 止めているあいだは「読むだけ」と同じに，学んだことは使い，新しくは学ばない・記録しない．学習を使わない設定(無効)のときは何も変えない
+    public var learningPaused = false
+    /// 一時停止を含めて，今学ぶか・学んだことを使うかを決める設定．学習や記録を読み書きする所は learning でなく，これを見る
+    public var effectiveLearning: LearningMode { learningPaused && learning == .enabled ? .readOnly : learning }
+    /// 直した変換の記録(文脈学習．R-33)を変換に使うか．記録するかは effectiveLearning で決まる
     public var contextLearning = DefaultSettings.contextLearning
     /// 利用者が登録した語
     public var userDictionary: [UserDictionaryEntry] = []

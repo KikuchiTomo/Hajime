@@ -505,6 +505,8 @@ public final class EngineService {
                 perform(.openSettings)
             case .openUserDictionary:
                 perform(.openUserDictionary)
+            case .toggleLearningPause:
+                toggleLearningPause()
             }
             return .done
         case .openWordRegistration(let text, let reading):
@@ -704,7 +706,8 @@ public final class EngineService {
         let current = settings.current
         return WireSettingsSnapshot(theme: current.theme.rawValue, inputStyle: current.inputStyle.rawValue, liveConversion: current.liveConversion,
                                     showsModeIndicator: current.showsModeIndicator, showsKeyHints: current.showsKeyHints,
-                                    candidateFontSize: current.candidateFontSize, handwriting: current.handwriting, palette: current.palette)
+                                    candidateFontSize: current.candidateFontSize, handwriting: current.handwriting, palette: current.palette,
+                                    learningPaused: current.learningPaused)
     }
 
     /// セッションの今のモードを，入力先のアプリのモードとして覚える．キーで切り替えたモードも，ほかのアプリに移る前に覚えておく
@@ -1006,7 +1009,7 @@ public final class EngineService {
         let current = settings.current
         let routed = RoutedActions(actions, anchor: anchor, composition: lastComposition, hints: { [hints] in hints($0, current) },
                                    listHints: { [listHints] in listHints($0, current) }, placedHints: { [placedHints] in placedHints($0, current) },
-                                   paletteCellSize: current.paletteCellSize, paletteScale: current.paletteScale)
+                                   paletteCellSize: current.paletteCellSize, paletteScale: current.paletteScale, learningPaused: current.learningPaused)
         lastPresentsInClient = sessions[session]?.presentsInClient ?? false
         routed.ui.forEach(display(of: session))
         let appDrawsCandidates = sessions[session]?.appDrawsCandidates == true
@@ -1259,6 +1262,15 @@ public final class EngineService {
                          thumbKeys: settings.current.inputStyle == .thumbShift ? (settings.current.chordLayout?.specialKeys ?? settings.current.thumbShiftKeys.keys) : [],
                          wantsKeyReleases: input.wantsKeyReleases,
                          candidates: candidates, offers: input.offers)
+    }
+
+    /// 入力メニューの「学習を一時停止」．設定のファイルには書かず，エンジンを再起動すると学習に戻る(Settings.learningPaused)．
+    /// 切り替えたことを入力位置の近くに出す．打った文字や読みは扱わない
+    private func toggleLearningPause() {
+        try? settings.update { $0.learningPaused.toggle() }
+        let paused = settings.current.learningPaused
+        display(presentsInClient: lastPresentsInClient)(.showMode(mode: .japanese, anchor: lastAnchor,
+                                                                  label: paused ? IndicatorLabels.learningPausedNote : IndicatorLabels.learningResumedNote))
     }
 
     private func perform(_ action: HostAction) {

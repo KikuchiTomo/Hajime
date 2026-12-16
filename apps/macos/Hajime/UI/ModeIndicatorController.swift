@@ -1,4 +1,5 @@
 import AppKit
+import HajimeApplication
 import HajimeDomain
 
 /// 入力モードを切り替えたとき，入力位置の近くに小さな表示を出す(docs/dev/DESIGN-SYSTEM.md の「モードの表示」)．
@@ -18,8 +19,9 @@ final class ModeIndicatorController {
     var frame: NSRect? { window.isVisible ? window.frame : nil }
 
     /// - Parameter duration: 出しておく時間(秒．設定の modeIndicatorDuration)
-    func show(_ mode: InputMode, caret: NSRect, theme: ThemeChoice, duration: Double) {
-        show(label: UIStrings.ModeIndicator.label(for: mode), caret: caret, theme: theme, duration: duration)
+    /// - Parameter learningPaused: 学習を一時停止しているとき，止めていることが分かるよう「学習停止中」を添える
+    func show(_ mode: InputMode, learningPaused: Bool = false, caret: NSRect, theme: ThemeChoice, duration: Double) {
+        show(label: IndicatorLabels.label(for: mode, learningPaused: learningPaused), caret: caret, theme: theme, duration: duration)
     }
 
     func show(_ style: InputStyle, caret: NSRect, theme: ThemeChoice, duration: Double) {
