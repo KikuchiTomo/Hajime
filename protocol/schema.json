@@ -223,6 +223,10 @@
         {
           "name": "activeFlags",
           "type": "u32?"
+        },
+        {
+          "name": "exclusiveFullScreen",
+          "type": "bool?"
         }
       ]
     },

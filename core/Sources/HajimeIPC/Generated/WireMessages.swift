@@ -276,8 +276,9 @@ public struct WireTargetInfo: Sendable, Equatable, Codable {
     public var dynamicFlags: UInt32?
     public var staticFlags: UInt32?
     public var activeFlags: UInt32?
+    public var exclusiveFullScreen: Bool?
 
-    public init(windowClass: String? = nil, hasContext: Bool, keyboardDisabled: Bool, emptyContext: Bool, dynamicFlags: UInt32? = nil, staticFlags: UInt32? = nil, activeFlags: UInt32? = nil) {
+    public init(windowClass: String? = nil, hasContext: Bool, keyboardDisabled: Bool, emptyContext: Bool, dynamicFlags: UInt32? = nil, staticFlags: UInt32? = nil, activeFlags: UInt32? = nil, exclusiveFullScreen: Bool? = nil) {
         self.windowClass = windowClass
         self.hasContext = hasContext
         self.keyboardDisabled = keyboardDisabled
@@ -285,6 +286,7 @@ public struct WireTargetInfo: Sendable, Equatable, Codable {
         self.dynamicFlags = dynamicFlags
         self.staticFlags = staticFlags
         self.activeFlags = activeFlags
+        self.exclusiveFullScreen = exclusiveFullScreen
     }
 }
 

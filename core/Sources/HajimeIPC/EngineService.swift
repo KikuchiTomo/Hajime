@@ -394,10 +394,12 @@ public final class EngineService {
             // 除外設定で決めたモードにする．決めていなければ，どのアプリでも最後に使ったモードにそろえる
             // (macOS は OS がモードを 1 つだけ持つ．Windows はアプリごとにセッションがあるので，ここでそろえる)．
             // DLL はアプリ(スレッド)に入力先が移ったときだけ送るので，macOS と違って同じアプリの中の移動は除かなくてよい
-            let windowClass = wire.target.flatMap { TargetRecord($0, application: wire.applicationId).windowClass }
-            current.isGame = settings.current.isGame(application: wire.applicationId, windowClass: windowClass)
+            let record = wire.target.map { TargetRecord($0, application: wire.applicationId) }
+            let windowClass = record?.windowClass
+            let fullScreen = record?.exclusiveFullScreen
+            current.isGame = settings.current.isGame(application: wire.applicationId, windowClass: windowClass, exclusiveFullScreen: fullScreen)
             sessions[session]?.isGame = current.isGame
-            let profile = settings.current.modeProfile(forApplication: wire.applicationId, windowClass: windowClass)
+            let profile = settings.current.modeProfile(forApplication: wire.applicationId, windowClass: windowClass, exclusiveFullScreen: fullScreen)
             var actions: [ClientAction] = []
             if let mode = modeMemory.mode(entering: wire.applicationId, profile: profile) ?? modeMemory.lastMode, mode != current.input.mode {
                 // OS の入力モード(Windows の OPENCLOSE)も合わせて変える

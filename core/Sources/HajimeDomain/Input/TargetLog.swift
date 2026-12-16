@@ -19,9 +19,12 @@ public struct TargetRecord: Sendable, Equatable {
     public var staticFlags: UInt32?
     /// アプリがスレッドを有効にしたときの旗(TF_TMF_*)．読めなければ nil
     public var activeFlags: UInt32?
+    /// 前面のウィンドウが排他のフルスクリーンか．読めなければ nil(ゲームを見分ける手がかり．GameDetector)
+    public var exclusiveFullScreen: Bool?
 
     public init(application: String?, windowClass: String?, hasContext: Bool, keyboardDisabled: Bool, emptyContext: Bool,
-                dynamicFlags: UInt32? = nil, staticFlags: UInt32? = nil, activeFlags: UInt32? = nil) {
+                dynamicFlags: UInt32? = nil, staticFlags: UInt32? = nil, activeFlags: UInt32? = nil,
+                exclusiveFullScreen: Bool? = nil) {
         self.application = application
         self.windowClass = windowClass
         self.hasContext = hasContext
@@ -30,6 +33,7 @@ public struct TargetRecord: Sendable, Equatable {
         self.dynamicFlags = dynamicFlags
         self.staticFlags = staticFlags
         self.activeFlags = activeFlags
+        self.exclusiveFullScreen = exclusiveFullScreen
     }
 
     /// 受け取ってよいクラス名か．空・長すぎる・制御文字を含むものは断る

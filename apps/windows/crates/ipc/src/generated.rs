@@ -193,6 +193,9 @@ pub struct TargetInfo {
     #[serde(rename = "activeFlags")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_flags: Option<u32>,
+    #[serde(rename = "exclusiveFullScreen")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclusive_full_screen: Option<bool>,
 }
 
 impl fmt::Debug for TargetInfo {
@@ -205,6 +208,7 @@ impl fmt::Debug for TargetInfo {
             .field("dynamicFlags", &self.dynamic_flags)
             .field("staticFlags", &self.static_flags)
             .field("activeFlags", &self.active_flags)
+            .field("exclusiveFullScreen", &self.exclusive_full_screen)
             .finish()
     }
 }
