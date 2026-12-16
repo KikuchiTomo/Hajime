@@ -1,12 +1,36 @@
 #![forbid(unsafe_code)]
 
-use ipc::{TextSegment, TextStyle};
+use ipc::{TextMark, TextSegment, TextStyle};
+
+/// 区間の見た目．`TextStyle` の下線に，変換の見直しの印(`TextMark`)で分ける見た目を足したもの．
+/// 印を知らない古いエンジンは印を送らないので，その区間は今までの `TextStyle` の見た目になる
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Appearance {
+    Reading,
+    Converted,
+    Focused,
+    Correction,
+    /// 変換方式の結果が分かれた所(打ち間違いを直した所の点線と分ける破線)
+    Disputed,
+}
+
+impl Appearance {
+    pub fn of(style: TextStyle, mark: Option<TextMark>) -> Self {
+        match (style, mark) {
+            (TextStyle::Correction, Some(TextMark::Disputed)) => Self::Disputed,
+            (TextStyle::Reading, _) => Self::Reading,
+            (TextStyle::Converted, _) => Self::Converted,
+            (TextStyle::Focused, _) => Self::Focused,
+            (TextStyle::Correction, _) => Self::Correction,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StyledRange {
     pub start: i32,
     pub length: i32,
-    pub style: TextStyle,
+    pub appearance: Appearance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +53,7 @@ impl CompositionPlan {
                 ranges.push(StyledRange {
                     start: clamp(start),
                     length: clamp(length),
-                    style: segment.style,
+                    appearance: Appearance::of(segment.style, segment.mark),
                 });
             }
         }
@@ -137,6 +161,7 @@ mod tests {
         TextSegment {
             text: text.into(),
             style,
+            mark: None,
         }
     }
 
@@ -153,15 +178,38 @@ mod tests {
                 StyledRange {
                     start: 0,
                     length: 3,
-                    style: TextStyle::Focused
+                    appearance: Appearance::Focused
                 },
                 StyledRange {
                     start: 3,
                     length: 1,
-                    style: TextStyle::Converted
+                    appearance: Appearance::Converted
                 },
             ]
         );
+    }
+
+    #[test]
+    fn 割れた所の印は打ち間違いを直した所と別の見た目にする() {
+        assert_eq!(
+            Appearance::of(TextStyle::Correction, Some(TextMark::Disputed)),
+            Appearance::Disputed
+        );
+        // 印の無い点線は打ち間違いを直した所のまま．印を知らない古いエンジンの区間も今までの見た目
+        assert_eq!(
+            Appearance::of(TextStyle::Correction, None),
+            Appearance::Correction
+        );
+        assert_eq!(
+            Appearance::of(TextStyle::Converted, Some(TextMark::Agreed)),
+            Appearance::Converted
+        );
+        let plan = CompositionPlan::new(&[TextSegment {
+            text: "移動".into(),
+            style: TextStyle::Correction,
+            mark: Some(TextMark::Disputed),
+        }]);
+        assert_eq!(plan.ranges[0].appearance, Appearance::Disputed);
     }
 
     #[test]

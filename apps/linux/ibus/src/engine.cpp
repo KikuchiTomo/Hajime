@@ -510,7 +510,9 @@ void apply(HajimeEngine *self, uint32_t display) {
         }
         IBusText *preedit = ibus_text_new_from_string(whole.c_str());
         for (const Span &span : spans) {
-            ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_UNDERLINE, IBUS_ATTR_UNDERLINE_SINGLE, span.begin, static_cast<gint>(span.end));
+            // 変換の見直しで割れた所は二重の下線にして，ほかの区間と見分ける
+            ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_UNDERLINE, span.style == HAJIME_STYLE_DISPUTED ? IBUS_ATTR_UNDERLINE_DOUBLE : IBUS_ATTR_UNDERLINE_SINGLE,
+                                       span.begin, static_cast<gint>(span.end));
             if (span.style == HAJIME_STYLE_FOCUSED) {
                 ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_BACKGROUND, FOCUSED_BACKGROUND, span.begin, static_cast<gint>(span.end));
                 ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_FOREGROUND, FOCUSED_FOREGROUND, span.begin, static_cast<gint>(span.end));

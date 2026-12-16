@@ -54,6 +54,8 @@ enum HajimeStyle {
     HAJIME_STYLE_CONVERTED,
     HAJIME_STYLE_FOCUSED,
     HAJIME_STYLE_CORRECTION,
+    /* 変換の見直しで結果が分かれた所．打ち間違いを直した所と見分けられない入力メソッドは，CORRECTION と同じにする */
+    HAJIME_STYLE_DISPUTED,
 };
 
 /* 候補をどこに出すセッションか．Rust の session.rs の Display と同じ値 */

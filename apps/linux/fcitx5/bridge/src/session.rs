@@ -4,7 +4,7 @@ use ipc::client::{EngineClient, Outcome, Pending};
 use ipc::timing::{CONVERSION_RESPONSE_MILLISECONDS, KEY_RESPONSE_MILLISECONDS, MAXIMUM_LATE_KEYS};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyInput, Rect, RequestBody,
-    ResponseBody, SessionState, TextStyle,
+    ResponseBody, SessionState, TextMark, TextStyle,
 };
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -32,6 +32,8 @@ pub enum Display {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Preedit {
     pub segments: Vec<(String, TextStyle)>,
+    /// 区間ごとの印(segments と同じ並び．変換の見直しで割れた所など)．印を知らないエンジンの区間は None
+    pub marks: Vec<Option<TextMark>>,
     /// 入力位置(入力中の文字の頭からの UTF-16 の位置)．None なら末尾
     pub caret: Option<u32>,
     /// 候補のウィンドウをそろえる字(入力中の文字の頭からの UTF-16 の位置)．None なら頭
@@ -431,6 +433,7 @@ fn merge(operations: Vec<EditOperation>, output: &mut Output) {
             } => {
                 output.replaced_length += replaced_length.unwrap_or(0);
                 output.preedit = Some(Preedit {
+                    marks: segments.iter().map(|segment| segment.mark).collect(),
                     segments: segments
                         .into_iter()
                         .map(|segment| (segment.text, segment.style))
@@ -467,6 +470,7 @@ mod tests {
                 segments: vec![TextSegment {
                     text: "てんき".into(),
                     style: TextStyle::Reading,
+                    mark: None,
                 }],
                 caret: None,
                 panel_anchor: None,
@@ -492,6 +496,7 @@ mod tests {
                 ("今日は".into(), TextStyle::Converted),
                 ("𠮷野家".into(), TextStyle::Focused),
             ],
+            marks: vec![],
             caret: Some(1),
             panel_anchor: Some(3),
         };
@@ -512,6 +517,7 @@ mod tests {
                 ("今日は".into(), TextStyle::Focused),
                 ("いい天気".into(), TextStyle::Converted),
             ],
+            marks: vec![],
             caret: None,
             panel_anchor: None,
         };
@@ -523,6 +529,7 @@ mod tests {
         // 打っているあいだ(選んでいる文節が無い)は，入力位置のまま
         let typing = Preedit {
             segments: vec![("きょうは".into(), TextStyle::Reading)],
+            marks: vec![],
             caret: None,
             panel_anchor: None,
         };

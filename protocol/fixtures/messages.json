@@ -138,7 +138,7 @@
         "handled": true,
         "operations": [
           { "type": "commit", "text": "変換" },
-          { "type": "setComposition", "segments": [{ "text": "にほん", "style": "reading" }, { "text": "語", "style": "focused" }, { "text": "x", "style": "correction" }, { "text": "y", "style": "converted" }] },
+          { "type": "setComposition", "segments": [{ "text": "にほん", "style": "reading" }, { "text": "語", "style": "focused" }, { "text": "x", "style": "correction", "mark": "disputed" }, { "text": "y", "style": "converted", "mark": "agreed" }] },
           { "type": "setComposition", "segments": [] },
           { "type": "setComposition", "segments": [{ "text": "今日はかな", "style": "converted" }], "caret": 3 },
           { "type": "setComposition", "segments": [{ "text": "今日は", "style": "converted" }, { "text": "かな", "style": "reading" }], "panelAnchor": 3 },

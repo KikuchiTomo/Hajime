@@ -228,7 +228,9 @@ struct RereadingState: Equatable {
             segments.append(.init(agreed + prefix, style: .converted))
             text += prefix
             if focuses, index == focus { anchor = text.utf16.count }
-            segments.append(.init(tag.differingText(tag.choice), style: focuses && index == focus ? .focused : .correction))
+            // 注目している割れは太い下線．ほかの割れは点線で，対応する OS では破線や二重の下線にして，打ち間違いを直した所と見分ける
+            let isFocused = focuses && index == focus
+            segments.append(.init(tag.differingText(tag.choice), style: isFocused ? .focused : .correction, mark: isFocused ? nil : .disputed))
             text += tag.differingText(tag.choice) + suffix
             agreed = suffix
         }

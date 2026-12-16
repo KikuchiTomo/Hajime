@@ -401,13 +401,25 @@ extension WireTextStyle: CustomStringConvertible, CustomDebugStringConvertible {
     public var debugDescription: String { description }
 }
 
+public enum WireTextMark: String, Sendable, Equatable, Codable, CaseIterable {
+    case disputed
+    case agreed
+}
+
+extension WireTextMark: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireTextMark.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
 public struct WireTextSegment: Sendable, Equatable, Codable {
     public var text: String
     public var style: WireTextStyle
+    public var mark: WireTextMark?
 
-    public init(text: String, style: WireTextStyle) {
+    public init(text: String, style: WireTextStyle, mark: WireTextMark? = nil) {
         self.text = text
         self.style = style
+        self.mark = mark
     }
 }
 

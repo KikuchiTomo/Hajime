@@ -82,13 +82,24 @@ public struct MarkedText: Sendable, Equatable {
         case correction
     }
 
+    /// 変換の見直し(R-35)での区間の役目．style の下線に加えて，対応する OS で見た目を分ける(割れた所は破線や二重の下線，
+    /// そろった所は薄い字)．style は mark を知らない側でも読めるよう，今までの値のままにする
+    public enum Mark: Sendable, Equatable {
+        /// 変換方式の結果が分かれた所
+        case disputed
+        /// 結果がそろった所
+        case agreed
+    }
+
     public struct Segment: Sendable, Equatable {
         public var text: String
         public var style: Style
+        public var mark: Mark?
 
-        public init(_ text: String, style: Style) {
+        public init(_ text: String, style: Style, mark: Mark? = nil) {
             self.text = text
             self.style = style
+            self.mark = mark
         }
     }
 
