@@ -183,6 +183,27 @@ struct CandidateFusionTests {
         session.endComposition()
     }
 
+    @Test("合議から時間がたっていれば Jinen モデルを手放し，使ったばかりなら手放さない．手放しても合議の結果は同じ", .enabled(if: hasModels))
+    func releasesIdleJinen() throws {
+        let engine = try makeEngine()
+        let reading = "いとうさんはらいげつからかいはつちーむにいどうします。"
+        #expect(!engine.releaseIdleJinen(after: .zero))
+        let session = engine.makeSession()
+        session.prepareFusion(for: reading)
+        let before = session.candidates(for: reading).map(\.text)
+        session.endComposition()
+        #expect(engine.loadedJinenVariant == .small)
+        #expect(!engine.releaseIdleJinen(after: .seconds(3600)))
+        #expect(engine.loadedJinenVariant == .small)
+        #expect(engine.releaseIdleJinen(after: .zero))
+        #expect(engine.loadedJinenVariant == nil)
+        let again = engine.makeSession()
+        again.prepareFusion(for: reading)
+        #expect(engine.loadedJinenVariant == .small)
+        #expect(again.candidates(for: reading).map(\.text) == before)
+        again.endComposition()
+    }
+
     @Test("合議の結果の種類を取り出せる．求める前は nil で，1 歩ずつ進めても一度に求めても同じ種類になる", .enabled(if: hasModels),
           arguments: ["しらぬい", "きしゃのきしゃがきしゃできしゃした", "いとうさんはらいげつからかいはつちーむにいどうします。", "きょうはいいてんきですね"])
     func fusionOutcome(reading: String) throws {

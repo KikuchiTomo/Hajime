@@ -6,12 +6,13 @@ import HajimeDomain
 public enum EnginePipeServer {
     /// candidateWindowPath は候補ウィンドウの実行ファイル．その接続からだけ手書きのウィンドウで選んだ文字を受ける．
     /// settingsAppPath は設定の画面の実行ファイル．その接続からだけ設定・辞書・ファイルの要求を受ける(WireRequestBody.isForSettingsApp)
-    public static func start(listener: NamedPipeListener, service: EngineService, candidateWindowPath: String, settingsAppPath: String = "") {
+    public static func start(listener: NamedPipeListener, service: EngineService, candidateWindowPath: String, settingsAppPath: String = "",
+                             noteActivity: (@MainActor @Sendable () -> Void)? = nil) {
         let thread = Thread {
             while true {
                 do {
                     let connection = try listener.accept()
-                    Thread { serve(connection, service: service, candidateWindowPath: candidateWindowPath, settingsAppPath: settingsAppPath) }.start()
+                    Thread { serve(connection, service: service, candidateWindowPath: candidateWindowPath, settingsAppPath: settingsAppPath, noteActivity: noteActivity) }.start()
                 } catch {
                     Thread.sleep(forTimeInterval: 0.1)
                 }
@@ -20,7 +21,8 @@ public enum EnginePipeServer {
         thread.start()
     }
 
-    static func serve(_ connection: NamedPipeConnection, service: EngineService, candidateWindowPath: String, settingsAppPath: String) {
+    static func serve(_ connection: NamedPipeConnection, service: EngineService, candidateWindowPath: String, settingsAppPath: String,
+                      noteActivity: (@MainActor @Sendable () -> Void)?) {
         guard let process = try? connection.clientProcessID(), NamedPipePeer.isInCurrentSession(processID: process) else {
             connection.close()
             return
@@ -29,7 +31,7 @@ public enum EnginePipeServer {
         let isCandidateWindow = image.map { NamedPipePeer.isSameImage($0, as: candidateWindowPath) } ?? false
         // 入力先のアプリ(サンドボックスのアプリも DLL を通してつなげる)からは，設定を書き換えさせず，ファイルも読み書きさせない
         let isSettingsApp = !settingsAppPath.isEmpty && (image.map { NamedPipePeer.isSameImage($0, as: settingsAppPath) } ?? false)
-        EngineRequestLoop.serve(connection, service: service, isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp)
+        EngineRequestLoop.serve(connection, service: service, isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp, noteActivity: noteActivity)
     }
 }
 

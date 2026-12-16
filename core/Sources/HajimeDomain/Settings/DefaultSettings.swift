@@ -446,6 +446,9 @@ public enum DefaultSettings {
     /// 返しているあいだに次のキーが来ると，そのキーは返し終わるまで待つことがある．待つ時間は，たまっている量で決まる．
     /// 長くためてから返す(400 文のあとで 0.2〜0.4 秒)と 1 打が 0.2 秒近く遅れることがあったので，短く休むたびに少しずつ返す
     public static let freedMemoryReturnDelay = 1.0
+    /// エンジンへの要求が来なくなってから，合議の相手のモデル(jinen)を手放すまでの時間(秒．Windows と Linux)．
+    /// 手放しても変換の結果は変わらず，次の合議で読み直す(その 1 回だけ時間が増える)
+    public static let jinenReleaseDelay = 120.0
     /// 使い方の記録を，何回ごとにファイルへ書くか
     public static let usageSaveInterval = 20
     /// 読みから引いた記号を，候補の上から何番目に差し込むか
