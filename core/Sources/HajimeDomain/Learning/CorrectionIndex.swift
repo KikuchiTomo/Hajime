@@ -143,6 +143,23 @@ public struct CorrectionIndex: Sendable {
         (left.lastDay, left.chosenCount) < (right.lastDay, right.chosenCount)
     }
 
+    /// 文が，前に直した表記(選んだ表記)をそのまま含んでいるか．場面は見ない弱い証拠として，合議の点数に足すのに使う．
+    /// 戻されたことも，退けた表記のまま確定されたこともある直しは数えない(使い分けているので，どちらが正しいか決められない)
+    public func supports(_ sentence: AlignedConversion) -> Bool {
+        guard !isEmpty else { return false }
+        for (index, start) in sentence.atoms.enumerated() where start.isNotation {
+            guard start.readingStart < sentence.reading.count, let candidates = words[sentence.reading[start.readingStart]] else { continue }
+            for word in candidates where word.reading.count > 1 && word.records.allSatisfy({ $0.revertedCount == 0 && $0.keptCount == 0 }) {
+                let range = start.readingStart..<(start.readingStart + word.reading.count)
+                guard range.upperBound <= sentence.reading.count, sentence.reading[range].elementsEqual(word.reading),
+                      word.ending.map({ $0 == sentence.kana(at: range.upperBound) }) ?? true,
+                      sentence.text(from: index, coveringReading: range) == word.chosen else { continue }
+                return true
+            }
+        }
+        return false
+    }
+
     /// 退けた表記のまま確定した所の，場面が違う直しの行(使い分けている印を付けるもの)
     public func kept(in sentence: AlignedConversion) -> [CorrectionRecord] {
         guard !isEmpty else { return [] }

@@ -73,6 +73,62 @@ struct CorrectionIndexTests {
         #expect(CorrectionDiff.changes(from: pieces, to: pieces, reading: shown.reading).isEmpty)
     }
 
+    @Test("語の区切りを持たない文節と，語をつないだ辞書の語は，辞書の語に切り直すと，名前の直しだけが 1 行で残り，種類も付く")
+    func refinesWholeClauses() {
+        let reading = "ふくしまさんにあう"
+        // 見せた文は「福島産」が 1 つの語．確定した文は語の区切りを持たない文節
+        let shown = [AlignedConversion.Piece(text: "福島産", readingCount: 6), .init(text: "に", readingCount: 1), .init(text: "会う", readingCount: 2)]
+        let committed = [AlignedConversion.Piece(text: "福嶋さんに", readingCount: 7), .init(text: "会う", readingCount: 2)]
+        let dictionary: [String: [Candidate.Word]] = [
+            "福島産": [.init(text: "福島産", readingCount: 6)],
+            "福島": [.init(text: "福島", readingCount: 4, nameKind: .place)],
+            "産": [.init(text: "産", readingCount: 2)],
+            "福嶋さんに": [.init(text: "福嶋", readingCount: 4, nameKind: .person), .init(text: "さん", readingCount: 2), .init(text: "に", readingCount: 1)],
+        ]
+        let refined = CorrectionRefinement.refined(shown: shown, committed: committed, reading: reading) { text, part in
+            // 読みの長さが合う表記だけ引ける
+            dictionary[text].flatMap { $0.reduce(0) { $0 + $1.readingCount } == part.count ? $0 : nil }
+        }
+        #expect(refined.shown.map(\.text) == ["福島", "産", "に", "会う"])
+        #expect(refined.committed.map(\.text) == ["福嶋", "さん", "に", "会う"])
+        var ledger = CorrectionLedger()
+        for change in CorrectionDiff.changes(from: refined.shown, to: refined.committed, reading: reading) {
+            ledger.record(CorrectionRecord(change, source: .reselected), day: 1)
+        }
+        let name = ledger.records.first { $0.reading == "ふくしま" }
+        #expect(name?.chosen == "福嶋")
+        #expect(name?.nameKind == .person)
+        // 同じ文が違わない所は引かない
+        var asked: [String] = []
+        _ = CorrectionRefinement.refined(shown: shown, committed: shown, reading: reading) { text, _ in asked.append(text); return nil }
+        #expect(asked.isEmpty)
+    }
+
+    @Test("前に直した表記を含む文は，場面が違っても弱い証拠になる．戻されたことのある直しと，1 字の読みの語は数えない")
+    func supportsSentencesWithChosenWord() {
+        var ledger = CorrectionLedger()
+        Self.correct(&ledger, "きかい:機会 を うごかす:動かす", "きかい:機械 を うごかす:動かす")
+        let index = CorrectionIndex(ledger)
+        func supports(_ text: String) -> Bool {
+            let (candidate, reading) = Self.sentence(text)
+            return AlignedConversion(candidate, reading: reading).map(index.supports) ?? false
+        }
+        #expect(supports("あたらしい:新しい きかい:機械 が とどく:届く"))
+        #expect(!supports("あたらしい:新しい きかい:機会 が とどく:届く"))
+        var reverted = ledger
+        if let row = reverted.records.first {
+            var marked = row
+            marked.revertedCount = 1
+            reverted.change(row, to: marked)
+        }
+        let (candidate, reading) = Self.sentence("あたらしい:新しい きかい:機械 が とどく:届く")
+        #expect(AlignedConversion(candidate, reading: reading).map(CorrectionIndex(reverted).supports) == false)
+        var single = CorrectionLedger()
+        Self.correct(&single, "は:歯 が いたい:痛い", "は:葉 が いたい:痛い")
+        let (word, wordReading) = Self.sentence("は:葉 を みる:見る")
+        #expect(AlignedConversion(word, reading: wordReading).map(CorrectionIndex(single).supports) == false)
+    }
+
     @Test("1 回の直しは，前か後ろの語が同じ文でだけ使う")
     func appliesInSameScene() {
         var ledger = CorrectionLedger()

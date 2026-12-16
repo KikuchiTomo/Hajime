@@ -125,6 +125,20 @@ public final class SupplementedConverter: KanaKanjiConverting {
         self.postalCodes = postalCodes
         self.emoji = emoji
         self.lookup = dictionaries
+        // 合議が候補を並べるとき，利用者が前に直した語を含む候補に小さな点を足す(R-33)．足す点は記録の表だけで決まる
+        if corrections != nil {
+            base.setPreference { [weak self] candidate, reading in self?.correctionPreference(of: candidate, reading: reading) ?? 0 }
+        }
+    }
+
+    /// 文の候補が，利用者が前に直した表記を含むときに足す点数．記録を使わない設定のとき，学習を使わない入力のときは 0
+    private func correctionPreference(of candidate: Candidate, reading: String) -> Double {
+        guard let corrections, settings.current.contextLearning, !learningSuspended, candidate.readingCount == reading.count else { return 0 }
+        let ledger = corrections.ledger
+        guard !ledger.isEmpty else { return 0 }
+        if correctionIndex?.ledger != ledger { correctionIndex = (ledger, CorrectionIndex(ledger)) }
+        guard let sentence = AlignedConversion(candidate, reading: reading), correctionIndex?.index.supports(sentence) == true else { return 0 }
+        return DefaultSettings.correctionPreference
     }
 
     public func candidates(for reading: String) -> [Candidate] {
@@ -268,6 +282,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func predictions(for reading: String) -> [Candidate] { base.predictions(for: reading).filter { !EmojiPlacement.containsEmoji($0.text) } }
     public func dictionaryCandidates(for reading: String) -> [Candidate] { base.dictionaryCandidates(for: reading) }
     public func segmentationWords(for reading: String) -> [Candidate.Word] { base.segmentationWords(for: reading) }
+    public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? { base.alignedWords(of: text, reading: reading) }
     public func prepareSegmentationWords(for reading: String) -> Bool { base.prepareSegmentationWords(for: reading) }
     public func sentenceScores(of texts: [String]) -> [Double]? { base.sentenceScores(of: texts) }
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { base.typoCorrections(forKeys: keys) }

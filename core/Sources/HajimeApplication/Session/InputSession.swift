@@ -2754,9 +2754,21 @@ public final class InputSession {
     ///   - range: 確定した読みの範囲(先頭の文節だけを確定したとき)．nil なら全体
     private func recordCorrections(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], cards: [Range<Int>] = [],
                                    in range: Range<Int>? = nil) {
-        guard recordsInput else { return }
-        correctionRecorder?.record(shown: shown, committed: committed, reading: composition.conversionReading, usesRecords: settings.current.contextLearning,
-                                   leading: leadingText, typedBefore: compositionTypedBefore, afterUndo: reopenedCommit, cards: cards, in: range)
+        guard recordsInput, let correctionRecorder else { return }
+        let reading = composition.conversionReading
+        // AI が出した文節は語の区切りと固有名詞の種類を持たないので，違う所だけ辞書の語に切り直してから比べる(直した語だけを取り出すため)
+        let refined = CorrectionRefinement.refined(shown: shown, committed: committed, reading: reading) { converter.alignedWords(of: $0, reading: $1) }
+        // 退けた表記が，AI を使わない探索の答えにもあったか(探索の答え)，AI が作った表記か．AI の補正が戻された数を見るために残す．
+        // 探索の答えは，Zenzai を使わない変換の語の並び(読みの文節の区切りを決めるのに求めるもの)で見る
+        let search = refined.shown == refined.committed ? nil : AlignedConversion(pieces: converter.segmentationWords(for: reading).map {
+            AlignedConversion.Piece(text: $0.text, readingCount: $0.readingCount)
+        }, reading: reading)
+        correctionRecorder.record(shown: refined.shown, committed: refined.committed, reading: reading, usesRecords: settings.current.contextLearning,
+                                   leading: leadingText, typedBefore: compositionTypedBefore, afterUndo: reopenedCommit, cards: cards, in: range,
+                                   rejectedBy: { change in
+            guard let search else { return nil }
+            return search.contains(text: change.rejected, reading: change.reading, within: change.range) ? .search : .ai
+        }, unrefined: (shown, committed))
     }
 
     /// 注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)

@@ -38,8 +38,18 @@ final class CorrectionRecorder {
     ///   - cards: 読み直しのチップで入れ替えた文節の，読みの中の範囲
     ///   - range: 確定した読みの範囲．文の先頭の文節だけを確定したときに渡す(残りの文節は，残りを確定したときに記録する)．nil なら全体
     func record(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], reading: String, usesRecords: Bool, leading: String, typedBefore: String,
-                afterUndo: Bool, cards: [Range<Int>] = [], in range: Range<Int>? = nil) {
-        let changes = CorrectionDiff.changes(from: shown, to: committed, reading: reading, typedBefore: typedBefore)
+                afterUndo: Bool, cards: [Range<Int>] = [], in range: Range<Int>? = nil,
+                rejectedBy: (CorrectionDiff.Change) -> CorrectionRecord.Producer? = { _ in nil },
+                unrefined: (shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece])? = nil) {
+        var found = CorrectionDiff.changes(from: shown, to: committed, reading: reading, typedBefore: typedBefore)
+        // 語に切り直す前の比べ方で取れる直しも残す(切り直す前の文節の形のまま，次に同じ文が出たときに当てるため)
+        if let unrefined {
+            for change in CorrectionDiff.changes(from: unrefined.shown, to: unrefined.committed, reading: reading, typedBefore: typedBefore)
+            where !found.contains(where: { $0.reading == change.reading && $0.rejected == change.rejected && $0.chosen == change.chosen }) {
+                found.append(change)
+            }
+        }
+        let changes = found
             .filter { change in range.map { $0.lowerBound <= change.range.lowerBound && change.range.upperBound <= $0.upperBound } ?? true }
         let ledger = store.ledger
         guard !changes.isEmpty || !ledger.isEmpty, let sentence = AlignedConversion(pieces: committed, reading: reading) else { return }
@@ -48,7 +58,8 @@ final class CorrectionRecorder {
         var kept = range == nil ? CorrectionIndex(ledger).kept(in: sentence) : []
         store.update { ledger in
             for change in changes {
-                let record = CorrectionRecord(change, source: cards.contains { $0.overlaps(change.range) } ? .card : afterUndo ? .afterUndo : .reselected)
+                let record = CorrectionRecord(change, source: cards.contains { $0.overlaps(change.range) } ? .card : afterUndo ? .afterUndo : .reselected,
+                                              rejectedBy: rejectedBy(change))
                 let scene = CorrectionScene(in: sentence, range: change.range, leading: leading)
                 // 退けた表記を選んでいた行．同じ場面の行は，その行が出した表記を退けたので消す．ほかの場面の行には戻された印を付ける
                 let producers = ledger.records.filter { $0.reading == record.reading && $0.chosen == record.rejected }

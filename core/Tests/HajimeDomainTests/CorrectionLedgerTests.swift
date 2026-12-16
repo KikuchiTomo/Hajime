@@ -138,6 +138,26 @@ struct CorrectionLedgerTests {
         #expect(CorrectionLedger(decoding: text) == ledger)
     }
 
+    @Test("退けた表記を出したもの(探索か AI か)を書いて読める．前の形の行(欄が足りない行)も読める")
+    func rejectedByRoundTrip() {
+        var ledger = CorrectionLedger()
+        ledger.record(CorrectionRecord(source: .reselected, reading: "きかい", rejected: "機会", chosen: "機械", rejectedBy: .ai), day: 1)
+        ledger.record(CorrectionRecord(source: .reselected, reading: "こうえん", rejected: "公園", chosen: "講演", rejectedBy: .search), day: 1)
+        ledger.record(CorrectionRecord(source: .reselected, reading: "はし", rejected: "端", chosen: "橋"), day: 1)
+        let decoded = CorrectionLedger(decoding: ledger.encoded())
+        #expect(decoded == ledger)
+        #expect(decoded.records.map(\.rejectedBy) == [.ai, .search, nil])
+        // 同じ直しを別のものが出していても鍵は変わらず，分かっている値を残す
+        var merged = ledger
+        merged.record(CorrectionRecord(source: .reselected, reading: "はし", rejected: "端", chosen: "橋", rejectedBy: .ai), day: 2)
+        #expect(merged.records.count == 3)
+        #expect(merged.records.last?.rejectedBy == .ai)
+        // 名前の欄までの行(16 欄)と，その前の行(15 欄)
+        let withName = Self.good + "\t"
+        #expect(CorrectionLedger(decoding: [Self.header, withName].joined(separator: "\n")).records.first?.rejectedBy == nil)
+        #expect(CorrectionLedger(decoding: [Self.header, Self.good].joined(separator: "\n")).records.count == 1)
+    }
+
     private static let header = "hajime-corrections\t2"
     private static let good = "correction\treselected\tきかい\t機会\t機械\tが\tedge\t\tunclear\t\t1\t0\t0\t1\t1"
 

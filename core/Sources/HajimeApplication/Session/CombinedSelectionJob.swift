@@ -36,9 +36,12 @@ public struct CombinedSelectionJob {
         /// 言語モデルの表と，表に渡す前の文字(入力位置の前の文字に，この入力で先に確定した文字を続けたもの)
         public var table: CharacterNGramModel
         public var tableContext: String
+        /// 利用者が前に直した語を含む候補に足す点数(直した変換の記録．R-33)．記録の表だけで決まり，採点が間に合ったかで変わらない
+        public var preference: @MainActor (Candidate) -> Double
 
         public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [Searched]?,
-                    models: [any SentenceScoring], table: CharacterNGramModel, tableContext: String) {
+                    models: [any SentenceScoring], table: CharacterNGramModel, tableContext: String, preference: @escaping @MainActor (Candidate) -> Double = { _ in 0 }) {
+            self.preference = preference
             self.reading = reading
             self.leftContext = leftContext
             self.searchCandidates = searchCandidates
@@ -130,6 +133,7 @@ public struct CombinedSelectionJob {
             }
             for index in items.indices {
                 items[index].entry.table = Self.tableScore(items[index].candidate.text, sources)
+                items[index].entry.preference = sources.preference(items[index].candidate)
                 items[index].entry.models = Array(repeating: nil, count: models.count)
             }
             stage = .scoring
