@@ -978,8 +978,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private func makeResult(_ result: ConversionResult, readingLength: Int) -> Result {
         // 1 語の入力で漢字の語を前に出す処理のあとに当てる(先に当てると，かなで書く読みの語がまた漢字に戻る)
-        let main = Self.addingReadingNotation(to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults, readingLength: readingLength))
-        let firstClauses = Self.addingReadingNotation(to: Self.fittingReading(result.firstClauseResults, readingLength: readingLength))
+        let main = Self.addingReadingNotation(to: committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults)
+        let firstClauses = Self.addingReadingNotation(to: result.firstClauseResults)
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
         for candidate in main + firstClauses where seen.insert(candidate.text).inserted {
@@ -994,21 +994,6 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 読みまで見て決まる書き方(ReadingNotation)に直した候補を，元の候補のすぐ前に足す．元の候補も残すので，元の書き方も選べる
-    /// 読みより長い読みの語を含む候補(めずらしから → 珍し辛い: からい)は，読みが合わないので外す
-    nonisolated static func fittingReading(_ candidates: [KanaKanjiConverterModule.Candidate], readingLength: Int) -> [KanaKanjiConverterModule.Candidate] {
-        candidates.filter { candidate in
-            candidate.data.reduce(0) { $0 + $1.ruby.count } <= readingLength && candidate.data.allSatisfy(endsAsRead)
-        }
-    }
-
-    /// 語の終わりのかなが，読みの終わりと同じか(辛い の読みが から のとき，い は読みに無いので合わない)
-    private nonisolated static func endsAsRead(_ element: DicdataElement) -> Bool {
-        let tail = element.word.reversed().prefix { ("ぁ" ... "ゖ").contains($0) || ("ァ" ... "ヶ").contains($0) }
-        guard !tail.isEmpty, tail.count < element.word.count else { return true }
-        let kana = KanaWidth.hiragana(from: String(tail.reversed()))
-        return KanaWidth.hiragana(from: element.ruby).hasSuffix(kana)
-    }
-
     private nonisolated static func addingReadingNotation(to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
         candidates.flatMap { candidate in rewritten(candidate).map { [$0, candidate] } ?? [candidate] }
     }
@@ -1064,7 +1049,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return result.mainResults + result.firstClauseResults
         } ?? []
         var seen = Set<String>()
-        let candidates = Self.addingReadingNotation(to: Self.fittingReading(results, readingLength: reading.count)).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
+        let candidates = Self.addingReadingNotation(to: results).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
         segmentCandidateCache[reading] = candidates
         return candidates
     }
