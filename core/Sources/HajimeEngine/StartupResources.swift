@@ -58,9 +58,32 @@ public struct StartupResources: Sendable {
             case .searchTables(let result): if case .failure(.notInstalled) = result {} else { resources.searchTables = result }
             }
         }
+        // 探索の表を別に確かめる起動(verifiedSearchTables)の記録は，ここで消さない
+        if searchTables == nil, let kept = previous[searchTablesKey] { record.entries[searchTablesKey] = kept }
         if let records, recording, record != loaded { records.save(record) }
         return resources
     }
+
+    /// 探索の表と並べ直しの重みだけを確かめて読む．合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかるので，
+    /// 起動を待たせないよう verified には渡さず，別のスレッドでこちらを呼ぶ(終わるまでは表なしの変換で動く)．
+    /// records を渡せば，verified と同じ記録に確かめた結果を足し，次からはハッシュを求めない
+    public static func verifiedSearchTables(at url: URL, records: (any VerificationRecordStoring)? = nil, appVersion: String = "")
+        -> Result<SearchTables, SearchTables.LoadError> {
+        let loaded = records?.load()
+        let previous = loaded?.entries(for: appVersion) ?? [:]
+        let recording = records != nil && !appVersion.isEmpty
+        let (outcome, entry) = Job.searchTables(url).run(previous: previous, recording: recording)
+        guard case .searchTables(let result) = outcome else { return .failure(.notInstalled) }
+        if let records, recording {
+            var record = VerificationRecord(appVersion: appVersion)
+            record.entries = previous
+            record.entries[searchTablesKey] = entry
+            if record != loaded { records.save(record) }
+        }
+        return result
+    }
+
+    static let searchTablesKey = "searchTables"
 
     /// 実行ファイルを見分ける値(大きさ・更新日時・ファイル ID)．アプリのバージョンを持たない Windows のエンジンで，
     /// 記録の appVersion に使う(入れ直せば実行ファイルが置き換わって値が変わる)．読めなければ nil
@@ -89,7 +112,7 @@ public struct StartupResources: Sendable {
             case .fastJinen: "jinen.xsmall"
             case .dictionary: "dictionary"
             case .languageModel: "languageModel"
-            case .searchTables: "searchTables"
+            case .searchTables: StartupResources.searchTablesKey
             }
         }
 
