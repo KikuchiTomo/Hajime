@@ -1276,7 +1276,6 @@ public enum KanjiPreferredWords {
 さむい	寒い
 さら	更
 さらす	晒す
-さる	猿
 さわぎ	騒ぎ
 さわぐ	騒ぐ
 さわやか	爽やか
@@ -1917,7 +1916,6 @@ public enum KanjiPreferredWords {
 ちんこん	鎮魂
 ちんぷ	陳腐
 ついせき	追跡
-ついで	次いで
 つうしん	通信
 つうじょう	通常
 つうじる	通じる
