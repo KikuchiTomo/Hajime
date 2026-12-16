@@ -1097,13 +1097,22 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var result = candidate
         var changed = false
         for (index, element) in candidate.data.enumerated() where element.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) {
-            guard let word = ReadingNotation.rewritten(word: element.word, reading: KanaWidth.hiragana(from: element.ruby)) else { continue }
+            let reading = KanaWidth.hiragana(from: element.ruby)
+            guard let word = ReadingNotation.rewritten(word: element.word, reading: reading) ?? Self.kanjiPreferred(element.word, reading: reading, lcid: element.lcid) else { continue }
             result.data[index].word = word
             changed = true
         }
         guard changed else { return nil }
         result.text = result.data.map(\.word).joined()
         return result
+    }
+
+    /// かなで書かれた語(きれい)が，方針で漢字にする語(綺麗)なら漢字の書き方．
+    /// 読みが 2 字以下の語(ます，しろ)，助詞・助動詞・記号，読みから漢字が 1 つに決まらない語は替えない
+    private nonisolated static func kanjiPreferred(_ word: String, reading: String, lcid: Int) -> String? {
+        guard reading.count >= 3, word == reading, EmojiRelevance.isHiragana(word),
+              (1...3).contains(lcid) || (10...146).contains(lcid) || (555...1315).contains(lcid) else { return nil }
+        return KanjiPreferredWords.written(forReading: reading)
     }
 
     var hasDeferredConversion: Bool {
