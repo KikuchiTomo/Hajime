@@ -2,7 +2,7 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// 初期設定の実演の 1 コマ．入力欄の文字(確定した文字と組み立て中の文字)と，その下に出すウィンドウ
+/// 初期設定の実演の 1 フレーム．入力欄の文字(確定した文字と組み立て中の文字)と，その下に出すウィンドウ
 struct DemoFrame: Equatable {
     enum Panel: Equatable {
         case lattice(LatticePanel)
@@ -15,15 +15,15 @@ struct DemoFrame: Equatable {
     var panel: Panel?
     /// 入力欄の横に出すモード表示(「あ」「A」)
     var mode: String?
-    /// モード表示を，本物と同じく入力位置の行の上に出すか(macOS の表示と並べて見せるコマ)
+    /// モード表示を，本物と同じく入力位置の行の上に出すか(macOS の表示と並べて見せるフレーム)
     var modeAbove = false
     /// 入力位置の下に出す，macOS の入力ソースの表示の模型(「あ」「A」)
     var systemMode: String?
     /// 入力欄の上に出すアプリの名前．アプリを切り替える実演で使う
     var application: String?
-    /// このコマで押したキー(「かな」「英数」)．入力欄の右上にキーキャップで出す
+    /// このフレームで押したキー(「かな」「英数」)．入力欄の右上にキーキャップで出す
     var key: String?
-    /// このコマを見せておく時間(秒)
+    /// このフレームを見せておく時間(秒)
     var duration: TimeInterval
 }
 
@@ -258,7 +258,7 @@ enum DemoScripts {
 
     // MARK: - 機能ごとの実演
 
-    /// 候補の一覧のコマ．選んでいる候補を from から to まで 1 つずつ動かし，最後に確定する(commit が nil なら確定しない)．
+    /// 候補の一覧のフレーム．選んでいる候補を from から to まで 1 つずつ動かし，最後に確定する(commit が nil なら確定しない)．
     /// command はコマンドの候補の位置と種類．一覧では種類のアイコンとタグを付け，選んでいるあいだは確定のキーで動くことを出す
     private static func choosing(_ entries: [String], from: Int = 0, to: Int, heading: AssociationHeading? = nil, marked: [(String, MarkedText.Style)]? = nil,
                                  command: (index: Int, kind: LauncherCommand.Kind)? = nil, commit: String? = nil) -> [DemoFrame] {

@@ -9,8 +9,8 @@ pub mod fontconfig;
 pub mod pango;
 mod sys;
 
-// ウィンドウ・事象の輪・デスクトップの設定は GTK 3 を使う．機能 gtk(既定で有効)を外すと，絵を描く部分(cairo・pango・fontconfig)だけになる．
-// ほかのプロセスの中で絵だけを描く Fcitx 5 のアドオンは，GTK を読み込まないよう外して使う
+// ウィンドウ・イベントループ・デスクトップの設定は GTK 3 を使う．機能 gtk(既定で有効)を外すと，画像を描く部分(cairo・pango・fontconfig)だけになる．
+// ほかのプロセスの中で画像だけを描く Fcitx 5 のアドオンは，GTK を読み込まないよう外して使う
 #[cfg(feature = "gtk")]
 pub mod dialog;
 #[cfg(feature = "gtk")]

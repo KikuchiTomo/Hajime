@@ -81,7 +81,7 @@ final class ClientActionPresenter {
             self.apply(self.session.choose(target, context: self.context), to: client)
         }
         // 同じ操作の列の中で，消したあとに出し直すウィンドウ(InputSession は案内を消すときなどに hideCandidates を前に足す)．
-        // 置く場所はキーを返したあとに決めるので，ここで消すと 1 コマ消えてから出る．出し直すなら消さずに中身を変える
+        // 置く場所はキーを返したあとに決めるので，ここで消すと 1 フレーム消えてから出る．出し直すなら消さずに中身を変える
         let showsCandidatesLater = actions.indices.map { index in
             actions[(index + 1)...].contains { if case .showCandidates = $0 { true } else if case .showLattice = $0 { true } else { false } }
         }

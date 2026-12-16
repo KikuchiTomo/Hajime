@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 初期設定の実演の台本(macOS の DemoScripts と同じ)．入力欄の文字(確定した文字と組み立て中の文字)と，その下に出す
-//! 候補のウィンドウ(分岐図・一覧・案内)とモード表示を，時間で切り替わるコマの並びにする．選んでいる値で中身を変える．
+//! 候補のウィンドウ(分岐図・一覧・案内)とモード表示を，時間で切り替わるフレームの並びにする．選んでいる値で中身を変える．
 //! 打っている途中の読みは，打ちかけのローマ字を含めて 1 キーずつ見せる．OS に依らない(描くのは app::wizard)．
 //! 実演の文字は台本に書いた見本だけで，利用者の入力は使わない
 
@@ -49,7 +49,7 @@ pub enum Mode {
     Japanese,
 }
 
-/// 実演の 1 コマ
+/// 実演の 1 フレーム
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     pub committed: String,
@@ -59,9 +59,9 @@ pub struct Frame {
     pub mode: Option<Mode>,
     /// 入力欄の上に出すアプリの名前(アプリを切り替える実演)
     pub application: Option<&'static str>,
-    /// このコマで押したキー(入力欄の右上にキーキャップで出す)
+    /// このフレームで押したキー(入力欄の右上にキーキャップで出す)
     pub key: Option<&'static str>,
-    /// このコマを見せておく時間(ミリ秒)
+    /// このフレームを見せておく時間(ミリ秒)
     pub duration: f64,
 }
 
@@ -106,9 +106,9 @@ pub struct Script {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Position {
     pub index: usize,
-    /// コマに入ってからのミリ秒
+    /// フレームに入ってからのミリ秒
     pub elapsed: f64,
-    /// 次のコマまでのミリ秒
+    /// 次のフレームまでのミリ秒
     pub remaining: f64,
 }
 
@@ -149,7 +149,7 @@ impl Script {
         self.frames.get(index)
     }
 
-    /// 最後のコマ(動きを減らす設定のときはこれだけを見せる．macOS と同じ)
+    /// 最後のフレーム(動きを減らす設定のときはこれだけを見せる．macOS と同じ)
     pub fn last(&self) -> Option<&Frame> {
         self.frames.last()
     }
@@ -681,7 +681,7 @@ fn correction(choices: &Choices) -> Vec<Frame> {
     frames
 }
 
-/// 選んだテーマの見本の分岐図(1 コマ)
+/// 選んだテーマの見本の分岐図(1 フレーム)
 fn theme() -> Vec<Frame> {
     let map = BranchMap {
         hints: vec![],
@@ -1090,7 +1090,7 @@ mod tests {
             .clone()
     }
 
-    /// 最後にウィンドウを出したコマのウィンドウ
+    /// 最後にウィンドウを出したフレームのウィンドウ
     fn last_panel(step: Step, choices: &Choices) -> Panel {
         frames(&script(step, choices, None, Mark::Direct, TODAY))
             .into_iter()

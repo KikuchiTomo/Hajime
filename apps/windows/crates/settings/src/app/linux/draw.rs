@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
 //! cairo と pango で描く(Windows は ffi/d2d.rs の Direct2D と DirectWrite)．座標は 96dpi の 1 ピクセルを 1 とし，
-//! 描き先にはウィンドウの DPI の倍率を掛ける．ウィンドウには，描き終えた絵を渡す(GTK が描き直しを求めたら，ウィンドウがその絵を出す)．
+//! 描き先にはウィンドウの DPI の倍率を掛ける．ウィンドウには，描き終えた画像を渡す(GTK が描き直しを求めたら，ウィンドウがその画像を出す)．
 //! 書体は英数字に Noto Sans，日本語に Noto Sans CJK JP を使う(無ければ fontconfig が代わりの書体を選ぶ)．
-//! 絵の書体(Segoe Fluent Icons)は Linux に無いので，同じ番号の字を線画で描く(icons.rs)
+//! 画像の書体(Segoe Fluent Icons)は Linux に無いので，同じ番号の字を線画で描く(icons.rs)
 
 use super::icons::{self, Shape};
 use super::os::HWND;
@@ -41,7 +41,7 @@ const WEIGHT_NORMAL: u32 = 400;
 const WEIGHT_SEMI_BOLD: u32 = 600;
 /// 幅の標準の値(書体の指定)
 const NORMAL_STRETCH: u32 = 5;
-/// アプリのアイコン(Windows の実行ファイルのリソースと同じ ICO．中の絵は PNG)
+/// アプリのアイコン(Windows の実行ファイルのリソースと同じ ICO．中の画像は PNG)
 const APP_ICON: &[u8] = include_bytes!("../../../../../resources/hajime.ico");
 const ICO_HEADER: usize = 6;
 const ICO_ENTRY: usize = 16;
@@ -79,7 +79,7 @@ fn font(style: TextStyle) -> (&'static str, f32, u32) {
     }
 }
 
-/// 絵の書体の字だけでできた文字か(線画で描く)
+/// 画像の書体の字だけでできた文字か(線画で描く)
 fn is_icon(text: &str) -> bool {
     !text.is_empty() && text.chars().all(icons::is_glyph)
 }
@@ -193,7 +193,7 @@ impl Measure for Graphics {
     }
 }
 
-/// 1 つのウィンドウの描き先．描くたびにウィンドウの大きさの絵を作り，描き終えたらウィンドウに渡す
+/// 1 つのウィンドウの描き先．描くたびにウィンドウの大きさの画像を作り，描き終えたらウィンドウに渡す
 pub struct Surface {
     window: HWND,
     /// 見本の画像(generation と)．画像の置き場所(Canvas::preview_at の slot)ごと
@@ -356,7 +356,7 @@ impl CairoCanvas<'_> {
         );
     }
 
-    /// 絵の書体の字を，rect の中の layout の位置に線画で描く
+    /// 画像の書体の字を，rect の中の layout の位置に線画で描く
     fn icons(&self, rect: Rect, text: &str, style: TextStyle, color: Color, layout: TextLayout) {
         let side = font(style).1;
         let count = text.chars().count() as f32;
@@ -372,7 +372,7 @@ impl CairoCanvas<'_> {
             rect.y
         };
         self.source(color);
-        // 線の太さは 16 ドットの絵で 1 ドット(Segoe Fluent Icons の線と同じ)．小さい絵でも 1 ドットより細くしない
+        // 線の太さは 16 ドットの画像で 1 ドット(Segoe Fluent Icons の線と同じ)．小さい画像でも 1 ドットより細くしない
         let unit = side / icons::GRID;
         let width = (part::STROKE * side / size::ICON_FONT_SIZE).max(part::STROKE);
         self.context
@@ -702,7 +702,7 @@ pub struct PreviewRequest<'a> {
     pub placement: candidate_ui::app::preview::Placement,
 }
 
-/// ground で塗った width × height の絵に paint で描き，画素を返す(描けなければ None)
+/// ground で塗った width × height の画像に paint で描き，画素を返す(描けなければ None)
 fn render_on(
     width: u32,
     height: u32,
@@ -830,7 +830,7 @@ pub fn render_layers(
     Some(pixels)
 }
 
-/// ICO の中の絵(1 辺の大きさと PNG のバイト列)
+/// ICO の中の画像(1 辺の大きさと PNG のバイト列)
 fn icon_images(ico: &[u8]) -> Vec<(u32, &[u8])> {
     let count = match ico.get(4..ICO_HEADER) {
         Some(&[low, high]) => usize::from(u16::from_le_bytes([low, high])),
@@ -858,7 +858,7 @@ pub fn render_icon(width: u32, height: u32, background: Option<tokens::Rgb>) -> 
     if width == 0 || height == 0 {
         return None;
     }
-    // 描く大きさより大きい絵のうちいちばん小さいものを縮める(無ければいちばん大きいものを広げる)
+    // 描く大きさより大きい画像のうちいちばん小さいものを縮める(無ければいちばん大きいものを広げる)
     let mut images = icon_images(APP_ICON);
     images.sort_by_key(|(side, _)| *side);
     let wanted = width.max(height);
@@ -900,7 +900,7 @@ mod tests {
     fn アイコンの中の絵を大きさと一緒に取り出す() {
         let images = icon_images(APP_ICON);
         assert!(!images.is_empty());
-        // どの絵も PNG(cairo で読む)
+        // どの画像も PNG(cairo で読む)
         assert!(images
             .iter()
             .all(|(_, png)| png.starts_with(b"\x89PNG\r\n\x1a\n")));

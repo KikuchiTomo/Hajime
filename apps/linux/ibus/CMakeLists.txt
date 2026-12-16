@@ -1,5 +1,5 @@
 # Hajime IME の IBus のエンジン(docs/dev/adr/0012-linux.md)．GNOME など，IBus を入力の枠組みにしているデスクトップで使う．
-# IBus が起動する小さなプロセス(src/)で，エンジン(hajime-engine-host)とは Fcitx 5 のアドオンと同じ Rust の橋渡し(../fcitx5/bridge)で話す．
+# IBus が起動する小さなプロセス(src/)で，エンジン(hajime-engine-host)とは Fcitx 5 のアドオンと同じ Rust のブリッジ(../fcitx5/bridge)で話す．
 #   cmake -S apps/linux/ibus -B build && cmake --build build && cmake --install build
 cmake_minimum_required(VERSION 3.16)
 project(hajime-ibus VERSION 0.0.1 LANGUAGES CXX)
@@ -19,8 +19,8 @@ set(VERSION "${HAJIME_VERSION}")
 set(EXEC "${HAJIME_PREFIX}/ibus-engine-hajime")
 configure_file(conf/hajime.xml "${CMAKE_CURRENT_BINARY_DIR}/hajime.xml" @ONLY)
 
-# GNOME の Wayland では，GNOME Shell の拡張(../gnome-shell)に候補ウィンドウと同じ絵を出してもらう(src/shellpopup.cpp)．
-# 絵は橋渡しの popup が cairo・pango・fontconfig で描く．どれかが無ければ，この機能を外してビルドする(IBus の候補の一覧に出す)
+# GNOME の Wayland では，GNOME Shell の拡張(../gnome-shell)に候補ウィンドウと同じ画像を出してもらう(src/shellpopup.cpp)．
+# 画像はブリッジの popup が cairo・pango・fontconfig で描く．どれかが無ければ，この機能を外してビルドする(IBus の候補の一覧に出す)
 option(HAJIME_SHELL_POPUP "GNOME Shell の拡張に，候補ウィンドウと同じ絵を出してもらう(要るものが無ければ外す)" ON)
 set(HAJIME_SHELL_POPUP_ENABLED OFF)
 if(HAJIME_SHELL_POPUP)
@@ -37,7 +37,7 @@ else()
     set(HAJIME_BRIDGE_FEATURES "--no-default-features")
 endif()
 
-# Rust の橋渡し(Fcitx 5 のアドオンと同じ crate)．版は rust-toolchain.toml，依存は Cargo.lock で固定する
+# Rust のブリッジ(Fcitx 5 のアドオンと同じ crate)．版は rust-toolchain.toml，依存は Cargo.lock で固定する
 set(HAJIME_BRIDGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../fcitx5/bridge")
 set(HAJIME_BRIDGE_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/bridge")
 set(HAJIME_BRIDGE_LIBRARY "${HAJIME_BRIDGE_TARGET_DIR}/release/libhajime_fcitx5_bridge.a")

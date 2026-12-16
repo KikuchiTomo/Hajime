@@ -47,7 +47,7 @@ public final class EngineService {
         let input: InputSession
         /// 候補を手元側(Linux の Fcitx 5 のアドオン)が出すセッションか(openClientSession で開いた)
         var presentsInClient = false
-        /// 手元側が候補ウィンドウと同じ絵を自分で描くセッションか(openClientSession の drawsWindow)．
+        /// 手元側が候補ウィンドウと同じ画像を自分で描くセッションか(openClientSession の drawsWindow)．
         /// 先の枝を左へ出しているかは，候補ウィンドウではなく手元側が知らせる
         var drawsWindowInClient = false
         var hasSettled = false
@@ -110,7 +110,7 @@ public final class EngineService {
     /// 候補を手元側が自分で出すセッション(openClientSession)の作り方と，その候補の指示の送り先．
     /// Linux の Fcitx 5 のアドオンが，候補のウィンドウを入力位置に置けない入力欄(Wayland)で使う(docs/dev/adr/0012-linux.md)．
     /// 手元側の出し方は 2 つある．1 列の一覧(Fcitx 5 の候補の一覧)に出すセッションは makeSession で作り，
-    /// 候補ウィンドウと同じ絵を手元側が描くセッション(drawsWindow．Wayland の入力位置のウィンドウ)は makeWindowSession で作る．
+    /// 候補ウィンドウと同じ画像を手元側が描くセッション(drawsWindow．Wayland の入力位置のウィンドウ)は makeWindowSession で作る．
     /// makeWindowSession が無ければ，どちらも makeSession で作る
     public struct ClientDisplay {
         let makeSession: () -> InputSession
@@ -146,7 +146,7 @@ public final class EngineService {
     private let placedHints: (LatticePanel, Settings) -> WireBranchHints?
     /// 候補ウィンドウが先の枝を左へ出しているか(branchLayout)．キーを渡す前に InputSession.branchMirrored に入れる
     private var branchMirrored = false
-    /// 候補ウィンドウと同じ絵を描く手元側が，先の枝を左へ出しているか(そのセッションを開いた接続からの branchLayout)
+    /// 候補ウィンドウと同じ画像を描く手元側が，先の枝を左へ出しているか(そのセッションを開いた接続からの branchLayout)
     private var clientBranchMirrored = false
     /// 打ち間違いの訂正を別に求めるもの(Zenzai があるとき)．nil なら InputSession が変換器で求める
     private let typoService: (any TypoCorrecting)?
@@ -460,7 +460,7 @@ public final class EngineService {
         case .branchLayout(let mirrored):
             // 候補ウィンドウが，先の枝を左へ出しているか(ウィンドウの右に入らないときは左右に反転する)を知らせた．
             // 矢印キーを表示の向きに効かせるために，次のキーから InputSession に渡す(知らせない前の版の候補ウィンドウでは false のまま)
-            // 候補ウィンドウと同じ絵を手元側が描くセッションでは，そのセッションを開いた接続から受ける
+            // 候補ウィンドウと同じ画像を手元側が描くセッションでは，そのセッションを開いた接続から受ける
             if connection.isCandidateWindow {
                 branchMirrored = mirrored
             } else if connection.sessions.contains(where: { sessions[$0]?.drawsWindowInClient == true }) {
@@ -470,7 +470,7 @@ public final class EngineService {
             }
             return .done
         case .announce(let text):
-            // 候補ウィンドウと同じ絵を手元側が描くセッション(Linux の Wayland の入力位置のウィンドウ)は，スクリーンリーダーの API を持たない．
+            // 候補ウィンドウと同じ画像を手元側が描くセッション(Linux の Wayland の入力位置のウィンドウ)は，スクリーンリーダーの API を持たない．
             // 読み上げてもらう文を，そのセッションを開いた接続から受けて，読み上げの API を持つ候補ウィンドウに渡す
             guard connection.sessions.contains(where: { sessions[$0]?.drawsWindowInClient == true }) else {
                 return .error(code: .malformed)
@@ -1108,7 +1108,7 @@ public final class EngineService {
     }
 
     /// 読み直しを待っているか．候補を入力の枠組みの一覧に出す入力欄では，チップの出方を確かめるまで動かさない
-    /// (手元側が候補ウィンドウと同じ絵を描く入力欄では動かす)
+    /// (手元側が候補ウィンドウと同じ画像を描く入力欄では動かす)
     private func rereads(_ current: Session) -> Bool {
         (!current.presentsInClient || current.drawsWindowInClient) && current.input.awaitsRereading
     }

@@ -122,7 +122,7 @@ enum SnapshotRenderer {
                 let scroll = SamplePalettes.scrollWhileSliding
                 render(paletteMotionView(from: scroll.from, to: scroll.sliding, then: scroll.scrolled, at: scroll.time, theme: look.theme, appearance: appearance),
                        name: "palette-scroll-sliding-\(look.name)", to: output, appearance: appearance)
-                // 動きの途中のコマ(選択の枠とタブの印が滑る・種類を切り替えて中身を送る・肌の色の帯が浮かび上がる)
+                // 動きの途中のフレーム(選択の枠とタブの印が滑る・種類を切り替えて中身を送る・肌の色の帯が浮かび上がる)
                 for (step, sample) in SamplePalettes.motionSteps.enumerated() {
                     render(paletteMotionView(from: sample.from, to: sample.to, at: sample.time, theme: look.theme, appearance: appearance),
                            name: "palette-motion-\(step + 1)-\(look.name)",

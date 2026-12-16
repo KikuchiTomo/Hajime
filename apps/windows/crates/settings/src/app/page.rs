@@ -2526,7 +2526,7 @@ impl PageView {
                 let line = size::BODY_LINE_HEIGHT;
                 let x = origin.0 + rect.x + size::FIELD_PADDING_X;
                 let y = origin.1 + rect.y - scroll + (rect.height - line) / 2.0;
-                // 欄はウィンドウなので，描いた絵のようにページの枠で切れない．上に留めた題の帯(band の上端より上)や，
+                // 欄はウィンドウなので，描いた画像のようにページの枠で切れない．上に留めた題の帯(band の上端より上)や，
                 // 下に留めたボタンの帯(band の下端より下．カスタムテーマの編集の画面)へ出たら隠す
                 if y < origin.1 + band.0 || y + line > origin.1 + band.1 {
                     ffi::show(window, false);
@@ -2586,7 +2586,7 @@ impl PageView {
         self.rows.get(element.row)?.part_rect(element.part)
     }
 
-    /// ポインターを載せたときに出す説明(絵だけのボタン．macOS の .help)
+    /// ポインターを載せたときに出す説明(画像だけのボタン．macOS の .help)
     /// 表の (x, y)(ページの中の座標)の欄の文字と，欄の幅と書体．文字の欄でなければ None
     /// (切れた文字の全文を説明の吹き出しに出すため．macOS の表は切れた文字に全文の説明を出す)
     pub fn table_cell(
@@ -2625,7 +2625,7 @@ impl PageView {
                 .dictionaries
                 .as_ref()?
                 .tooltip(index, part),
-            // 絵だけのボタン(カスタムテーマの編集・複製・削除)は名前を出す
+            // 画像だけのボタン(カスタムテーマの編集・複製・削除)は名前を出す
             Part::Button(_) => self
                 .rows
                 .get(element.row)
@@ -2653,7 +2653,7 @@ impl PageView {
                     keys::SEARCH_BY_KEY_HELP
                 },
             ),
-            // 絵だけのボタン(キーを選ぶメニュー・記録を停止)は名前を出す
+            // 画像だけのボタン(キーを選ぶメニュー・記録を停止)は名前を出す
             Part::KeyMenu => Some(keys::CHOOSE_KEY),
             Part::KeyStop => Some(keys::STOP_RECORDING),
             _ => None,
@@ -4738,7 +4738,7 @@ impl PageView {
         }
     }
 
-    /// カスタムテーマの行(macOS の CustomThemeRow)．選ぶ印・見本の色・名前・読みにくい印と，右に編集・複製・削除の絵のボタン
+    /// カスタムテーマの行(macOS の CustomThemeRow)．選ぶ印・見本の色・名前・読みにくい印と，右に編集・複製・削除の画像のボタン
     fn paint_custom_theme(
         &self,
         canvas: &mut dyn Canvas,
@@ -5302,7 +5302,7 @@ impl PageView {
                         ),
                     }
                 }
-                // キーの欄の枠の中の右の端の絵のボタン(名前は説明の吹き出しと読み上げに出す)
+                // キーの欄の枠の中の右の端の画像のボタン(名前は説明の吹き出しと読み上げに出す)
                 Part::KeyMenu | Part::KeyStop => paint::field_button(
                     canvas,
                     theme,
@@ -5328,7 +5328,7 @@ impl PageView {
                     } else {
                         paint::ButtonKind::Standard
                     };
-                    // 優先度を上げる・下げるは山形の絵で描く(名前は説明の吹き出しと読み上げに出す)
+                    // 優先度を上げる・下げるは山形の画像で描く(名前は説明の吹き出しと読み上げに出す)
                     let shown = match label {
                         _ if !icon => label,
                         crate::strings::dictionaries::MOVE_UP => theme.glyphs.chevron_up,
@@ -6875,7 +6875,7 @@ mod theme_menu_tests {
 mod chip_tests {
     use super::*;
 
-    /// 1 字を 10 の幅で数える(絵の書体の字も 10)
+    /// 1 字を 10 の幅で数える(画像の書体の字も 10)
     struct Fixed;
 
     impl paint::Measure for Fixed {

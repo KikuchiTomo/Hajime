@@ -22,7 +22,7 @@ use tokens::size::handwriting as size;
 pub use linux_ui::cairo::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// 描き先(ウィンドウに出す絵と，見本の PNG)．Windows では Direct2D の描き先
+/// 描き先(ウィンドウに出す画像と，見本の PNG)．Windows では Direct2D の描き先
 pub type Target = Context;
 
 /// 字の太さと幅(標準)

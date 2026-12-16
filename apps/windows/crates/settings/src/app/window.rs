@@ -267,7 +267,7 @@ pub struct App {
     pub(super) theme: Theme,
     /// ウィンドウの背景を Mica にしているか(Windows 11 22H2 から．高コントラストでは使わない)
     mica: bool,
-    /// ウィンドウを描いたあとに検索欄を描き直したか．検索欄は自分の面を持つウィンドウで，ウィンドウが出る前に描いた絵は画面に出ない
+    /// ウィンドウを描いたあとに検索欄を描き直したか．検索欄は自分の面を持つウィンドウで，ウィンドウが出る前に描いた画像は画面に出ない
     search_painted: bool,
     /// --theme で決めた見た目(OS の設定を読まない)
     forced_theme: Option<ForcedTheme>,
@@ -618,7 +618,7 @@ impl App {
             0
         };
         ffi::frame::set_title_bar(self.window, title_bar);
-        // 先に作った検索欄は，背景を変えたあとに描き直す(自分の面を持つウィンドウなので，前の絵が残る)
+        // 先に作った検索欄は，背景を変えたあとに描き直す(自分の面を持つウィンドウなので，前の画像が残る)
         self.search_painted = false;
         edit::set_placeholder_color(self.theme.palette.text_placeholder);
         self.field_brush = edit::Brush::new(self.theme.palette.control);
@@ -1069,7 +1069,7 @@ impl App {
         let line = size::BODY_LINE_HEIGHT;
         let x = rect.x + size::FIELD_PADDING_X;
         let y = rect.y + (rect.height - line) / 2.0;
-        // 右に虫めがねの絵を置く分(絵と，その左右の余白)を空ける
+        // 右に虫めがねの画像を置く分(画像と，その左右の余白)を空ける
         let glass_left = rect.max_x() - size::FIELD_PADDING_X - size::CHEVRON_SIZE;
         let width = glass_left - size::FIELD_PADDING_X - x;
         let (left, top) = self.client_px(x, y);
@@ -1243,7 +1243,7 @@ impl App {
             ffi::invalidate(self.search);
         }
         // 描いた時刻で動いていたら，もう 1 フレーム描く．描き終えた時刻で決めると，動きが終わる直前の
-        // フレーム(入りの動きの途中の薄い絵)のまま止まり，入りの動きのあとに出す打つ欄も出ない
+        // フレーム(入りの動きの途中の薄い画像)のまま止まり，入りの動きのあとに出す打つ欄も出ない
         if self.animating(now) {
             // 画面の合成に合わせて次のフレームを描く(速く回しすぎない)
             ffi::wait_for_compositor();

@@ -1,6 +1,6 @@
 //! cairo・pango・fontconfig・GLib の C の関数の宣言．使うものだけを書く．
 //! 型と引数は各ライブラリのヘッダー(cairo.h・pango/*.h・fontconfig/fontconfig.h・glib-object.h)のとおり
-//! GIO・GDK・GTK の関数は，機能 gtk を外すと宣言もつなぐ先も無くなる(ウィンドウを持たずに絵だけを描く Fcitx 5 のアドオンに GTK を読み込ませないため)
+//! GIO・GDK・GTK の関数は，機能 gtk を外すと宣言もつなぐ先も無くなる(ウィンドウを持たずに画像だけを描く Fcitx 5 のアドオンに GTK を読み込ませないため)
 #![allow(unsafe_code, non_camel_case_types, dead_code)]
 
 use std::ffi::{c_char, c_double, c_int, c_uchar, c_uint, c_void};
@@ -513,7 +513,7 @@ extern "C" {
     pub fn gtk_settings_get_default() -> *mut GtkSettings;
 }
 
-// MARK: - 設定の画面が使うもの(ウィンドウ・打つ欄・標準のウィンドウ・メニュー・絵の読み込み)
+// MARK: - 設定の画面が使うもの(ウィンドウ・打つ欄・標準のウィンドウ・メニュー・画像の読み込み)
 
 #[repr(C)]
 pub struct cairo_pattern_t {

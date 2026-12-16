@@ -3,7 +3,7 @@
 //! 初期設定のウィンドウ(macOS の OnboardingView)．設定の画面と同じ描き方(Direct2D・トークンの色・Mica・DPI・高コントラスト・読み上げ)で，
 //! 左に実演の舞台，右にページ(見出し・選ぶもの・足元)を置く．大きさ・余白・動きは onboarding のトークン(macOS と同じ値)．
 //! 実演は台本(demo)を時間で進め，候補のウィンドウとモード表示は candidate-ui の描き方で描いて舞台に重ねる．
-//! 止まっているコマのあいだは時計で次のコマを待ち，CPU を使わない．動きを減らす設定のときは最後のコマだけを出す．
+//! 止まっているフレームのあいだは時計で次のフレームを待ち，CPU を使わない．動きを減らす設定のときは最後のフレームだけを出す．
 //! 値は「はじめる」でまとめてエンジンに書く．済んだことは HKCU に書く(ffi::set_setup_completed)
 
 use super::ffi::d2d::{self, Graphics, Layer, LayerLook, PreviewPixels, Surface};
@@ -41,7 +41,7 @@ use tokens::size::settings_windows as size;
 use tokens::size::{part, space};
 
 pub const CLASS: PCWSTR = w!("hajime.setup");
-/// 実演の次のコマを待つ時計
+/// 実演の次のフレームを待つ時計
 const DEMO_TIMER: usize = 1;
 /// エンジンにつなぎ直す時計
 const RECONNECT_TIMER: usize = 2;
@@ -264,7 +264,7 @@ struct Wizard {
     error: Option<&'static str>,
     preview: Option<Preview>,
     overlay: Option<Overlay>,
-    /// 実演の画像を作った台本とコマ
+    /// 実演の画像を作った台本とフレーム
     overlay_source: Option<(u64, usize)>,
     overlay_cache: Vec<(String, u32, u32, Vec<u8>, f32, f32)>,
     generation: u64,
@@ -371,7 +371,7 @@ pub fn open(
         }
         wizard.restart_demo();
     });
-    // 最初の 1 枚を描いてから出す(白いコマを見せない)
+    // 最初の 1 枚を描いてから出す(白いフレームを見せない)
     ffi::cloak(window, true);
     ffi::show_default(window);
     with_wizard(Wizard::paint);
@@ -1272,7 +1272,7 @@ impl Wizard {
 
     // MARK: - 実演
 
-    /// 実演の今のコマ．動きを減らす設定なら最後のコマ
+    /// 実演の今のフレーム．動きを減らす設定なら最後のフレーム
     fn demo_frame(&self, now: f64) -> Option<&Frame> {
         self.demo_position(now).map_or_else(
             || self.script.last(),
@@ -1304,7 +1304,7 @@ impl Wizard {
             .map_or(tokens::size::candidate::FONT_SIZE, |size| size as f32)
     }
 
-    /// 今のコマに合わせて，舞台に重ねる候補のウィンドウとモード表示の画像を作る
+    /// 今のフレームに合わせて，舞台に重ねる候補のウィンドウとモード表示の画像を作る
     fn update_overlay(&mut self, now: f64) {
         let index = self
             .demo_position(now)
@@ -1555,7 +1555,7 @@ impl Wizard {
         self.schedule(now);
     }
 
-    /// 次に描く時を決める．動いているあいだは画面の更新に合わせ，止まっているコマでは次のコマまで時計で待つ
+    /// 次に描く時を決める．動いているあいだは画面の更新に合わせ，止まっているフレームでは次のフレームまで時計で待つ
     fn schedule(&self, now: f64) {
         let tweens = self.fade.running(now)
             || self.caption.running(now)

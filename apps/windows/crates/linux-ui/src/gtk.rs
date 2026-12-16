@@ -1,4 +1,4 @@
-//! GTK 3 のウィンドウと事象の輪(Windows の Win32 のウィンドウとメッセージの輪に当たる)．どの関数も，init を呼んだスレッド(UI のスレッド)から呼ぶ．
+//! GTK 3 のウィンドウとイベントループ(Windows の Win32 のウィンドウとメッセージの輪に当たる)．どの関数も，init を呼んだスレッド(UI のスレッド)から呼ぶ．
 //! ほかのスレッドから呼べるのは Notifier::notify だけ．
 //! ウィンドウは X11 で出す(Wayland のセッションでも XWayland で出す)．Wayland のウィンドウは画面の上の位置を自分で決められず，入力位置に置けないため
 #![allow(unsafe_code)]
@@ -23,14 +23,14 @@ pub fn init() -> bool {
     }
 }
 
-/// 事象の輪を回す．quit を呼ぶまで戻らない
+/// イベントループを回す．quit を呼ぶまで戻らない
 pub fn run() {
     // SAFETY: init のあとに UI のスレッドで呼ぶ
     unsafe { sys::gtk_main() };
 }
 
 pub fn quit() {
-    // SAFETY: 事象の輪の中から呼ぶ
+    // SAFETY: イベントループの中から呼ぶ
     unsafe { sys::gtk_main_quit() };
 }
 
@@ -384,9 +384,9 @@ pub enum Cursor {
     ResizeDiagonalUp,
 }
 
-/// ウィンドウが持つ，描いた絵と押したときに呼ぶ関数．ウィンドウと同じだけ生きる(ウィンドウはプロセスが終わるまで持つので，解放しない)
+/// ウィンドウが持つ，描いた画像と押したときに呼ぶ関数．ウィンドウと同じだけ生きる(ウィンドウはプロセスが終わるまで持つので，解放しない)
 struct PopupState {
-    /// 最後に描いた絵(デバイスのピクセル)
+    /// 最後に描いた画像(デバイスのピクセル)
     picture: RefCell<Option<ImageSurface>>,
     /// ウィンドウの中を押した(ウィンドウの中のデバイスのピクセル)
     press: RefCell<Option<Press>>,
@@ -394,7 +394,7 @@ struct PopupState {
     release: RefCell<Option<Press>>,
     /// ポインタがウィンドウの中で動いた・ウィンドウの外に出た・ホイールを回した(パレットと手書きのウィンドウが使う)
     pointer: RefCell<Option<Pointer>>,
-    /// 合成(透けるウィンドウ)の無い画面では，絵の透けたところをウィンドウの形から抜く
+    /// 合成(透けるウィンドウ)の無い画面では，画像の透けたところをウィンドウの形から抜く
     shaped: Cell<bool>,
 }
 
@@ -452,7 +452,7 @@ impl Popup {
                     // SAFETY: widget は合図を出したウィンドウ
                     let factor =
                         f64::from(unsafe { sys::gtk_widget_get_scale_factor(widget) }.max(1));
-                    // GTK の描き先はアプリのピクセル．絵はデバイスのピクセルなので，倍率で割って重ねる
+                    // GTK の描き先はアプリのピクセル．画像はデバイスのピクセルなので，倍率で割って重ねる
                     context.scale(1.0 / factor, 1.0 / factor);
                     context.draw_surface(picture, 0.0, 0.0, 1.0);
                 }

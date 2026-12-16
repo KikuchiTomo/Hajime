@@ -24,7 +24,7 @@ pub enum Display {
     Window,
     /// Fcitx 5 の候補の一覧(候補のウィンドウを入力位置に置けない入力欄．Wayland)
     Client,
-    /// アドオンが候補ウィンドウと同じ絵を描く，入力位置のウィンドウ(Wayland の入力メソッドのインターフェース zwp_input_method_v2 を使える入力欄)
+    /// アドオンが候補ウィンドウと同じ画像を描く，入力位置のウィンドウ(Wayland の入力メソッドのインターフェース zwp_input_method_v2 を使える入力欄)
     Popup,
 }
 

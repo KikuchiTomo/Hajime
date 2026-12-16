@@ -1,4 +1,4 @@
-//! 事象の輪への頼み(ほかのスレッドからの知らせ・1 度だけの時計)と，アプリ全体に効く GTK の設定(部品の見た目の CSS・テーマの色)，
+//! イベントループへの頼み(ほかのスレッドからの知らせ・1 度だけの時計)と，アプリ全体に効く GTK の設定(部品の見た目の CSS・テーマの色)，
 //! 地方時(Windows の PostMessage・SetTimer・GetSysColor・SystemTimeToTzSpecificLocalTime に当たる)
 #![allow(unsafe_code)]
 
@@ -13,7 +13,7 @@ fn guarded(action: impl FnOnce()) {
 
 type Posted = Box<dyn FnOnce() + Send>;
 
-/// action を UI のスレッドの事象の輪で 1 度呼ぶ．どのスレッドからも呼べる
+/// action を UI のスレッドのイベントループで 1 度呼ぶ．どのスレッドからも呼べる
 pub fn post(action: impl FnOnce() + Send + 'static) {
     unsafe extern "C" fn run(data: sys::gpointer) -> sys::gboolean {
         // SAFETY: data は post が Box::into_raw で渡したもの．1 度だけ呼ばれる(0 を返して輪から外す)

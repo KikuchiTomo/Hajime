@@ -1,5 +1,5 @@
 //! 設定の画面のウィンドウと，その中の打つ欄(Windows の Win32 のウィンドウと，枠の無い EDIT に当たる)．
-//! ウィンドウは最後に描いた絵を持ち，GTK が描き直しを求めたらその絵を出す．ポインター・キー・大きさの変化は Event にして，
+//! ウィンドウは最後に描いた画像を持ち，GTK が描き直しを求めたらその画像を出す．ポインター・キー・大きさの変化は Event にして，
 //! ウィンドウを作ったときに受け取った関数に渡す．位置と大きさはデバイスのピクセル(GTK のアプリのピクセル × 画面の倍率)で扱う．
 //! どの関数も，gtk::init を呼んだスレッド(UI のスレッド)から呼ぶ
 #![allow(unsafe_code)]
@@ -100,7 +100,7 @@ struct LastPress {
 /// ウィンドウが持つもの．GObject に結び付け，ウィンドウを消すときに放す
 struct WindowState {
     handler: Handler,
-    /// 最後に描いた絵(デバイスのピクセル)
+    /// 最後に描いた画像(デバイスのピクセル)
     picture: RefCell<Option<ImageSurface>>,
     /// 打つ欄を置く入れ物(開いた一覧のウィンドウには無い)
     layout: *mut sys::GtkWidget,
@@ -326,14 +326,14 @@ mod window_signals {
                 };
                 if let Some(picture) = state.picture.borrow().as_ref() {
                     let factor = f64::from(factor(widget));
-                    // GTK の描き先はアプリのピクセル．絵はデバイスのピクセルなので，倍率で割って重ねる
+                    // GTK の描き先はアプリのピクセル．画像はデバイスのピクセルなので，倍率で割って重ねる
                     context.save();
                     context.scale(1.0 / factor, 1.0 / factor);
                     context.draw_surface(picture, 0.0, 0.0, 1.0);
                     context.restore();
                 }
             }
-            // ウィンドウの中の打つ欄は，このあと GTK が絵の上に描く
+            // ウィンドウの中の打つ欄は，このあと GTK が画像の上に描く
             0
         })
     }
@@ -1089,7 +1089,7 @@ mod entry_signals {
         })
     }
 
-    /// 欄の上のポインターの動きを，ウィンドウ(の絵)に回さない
+    /// 欄の上のポインターの動きを，ウィンドウ(の画像)に回さない
     pub unsafe extern "C" fn motion(
         _widget: *mut sys::GtkWidget,
         _event: *mut sys::GdkEvent,
@@ -1104,7 +1104,7 @@ mod entry_signals {
     }
 }
 
-/// 枠の無い打つ欄．ウィンドウの絵の上に重ねて置く(枠と背景はウィンドウの絵が描く)．
+/// 枠の無い打つ欄．ウィンドウの画像の上に重ねて置く(枠と背景はウィンドウの画像が描く)．
 /// 入力メソッド・クリップボード・取り消しは GTK の欄が受け持つ
 pub struct Entry {
     widget: *mut sys::GtkWidget,

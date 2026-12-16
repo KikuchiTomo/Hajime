@@ -125,7 +125,7 @@ jobs:
             apps/windows/target
           key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
 
-  # Fcitx 5 のアドオン(apps/linux/fcitx5)と IBus のエンジン(apps/linux/ibus)．Rust の橋渡しのテストと，開発用ファイルでのビルド・配置を確かめる
+  # Fcitx 5 のアドオン(apps/linux/fcitx5)と IBus のエンジン(apps/linux/ibus)．Rust のブリッジのテストと，開発用ファイルでのビルド・配置を確かめる
   fcitx5-linux:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-24.04
@@ -150,9 +150,9 @@ jobs:
           test -n "$(find build/stage -path '*/fcitx5/hajime.so')"
           test -n "$(find build/stage -path '*/fcitx5/addon/hajime.conf')"
           test -n "$(find build/stage -path '*/fcitx5/inputmethod/hajime.conf')"
-          # Fcitx 5 が呼ぶ入り口があり，橋渡しの関数が中に入っていること
+          # Fcitx 5 が呼ぶ入り口があり，ブリッジの関数が中に入っていること
           nm -D --defined-only "$(find build/stage -path '*/fcitx5/hajime.so')" | grep -q fcitx_addon_factory_instance
-      # IBus のエンジン(apps/linux/ibus)．同じ橋渡しを使う
+      # IBus のエンジン(apps/linux/ibus)．同じブリッジを使う
       - run: cmake -S apps/linux/ibus -B build/ibus -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
       - run: cmake --build build/ibus
       - name: IBus のエンジンを決まった場所に配置できる

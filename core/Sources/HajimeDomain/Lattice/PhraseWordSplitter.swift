@@ -74,7 +74,7 @@ enum PhraseWordSplitter {
         guard index >= 1, index + 1 < runs.count, runs[index].isHiragana else { return false }
         let before = runs[index - 1].characters, after = runs[index + 1].characters
         let text = String(runs[index].characters)
-        // 「男の子」「目の前」「世の中」は 1 語．前に字が続いていても同じ(「水彩絵の具」「初日の出」)
+        // 「男の子」「目の前」「世の中」は 1 語．前に字が続いていても同じ(「水彩画像の具」「初日の出」)
         if text == "の" {
             if after.count == 1, let last = before.last, wordsWithNo.contains(String([last, after[0]])) { return false }
             return before.count >= 2 || after.count >= 2
@@ -163,7 +163,7 @@ enum PhraseWordSplitter {
         "は", "が", "を", "に", "で", "と", "へ", "も", "や", "から", "まで", "より", "には", "では", "とは", "にも", "でも", "へは", "への", "との", "での",
         "からの", "までの", "とも",
     ]
-    /// 「の」をはさんで 1 語になる字の組(「絵の具」「日の出」「男の子」)
+    /// 「の」をはさんで 1 語になる字の組(「画像の具」「日の出」「男の子」)
     private static let wordsWithNo: Set<String> = ["絵具", "日出", "日丸", "男子", "女子", "天川", "竹子", "茶間", "床間", "木実", "世中", "目前", "菜花", "虎巻", "火車", "手平", "山手"]
     /// 語の頭にあれば，そのあとで文節を分ける連体詞
     private static let demonstratives: Set<String> = ["この", "その", "あの", "どの"]

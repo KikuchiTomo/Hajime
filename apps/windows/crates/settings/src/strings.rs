@@ -1559,11 +1559,11 @@ pub mod sync {
 pub mod windows {
     /// キーを選ぶメニューの中の，ファンクションキーの一覧を開く項目(macOS は入れ子のメニューの見出し「ファンクションキー」)
     pub const FUNCTION_KEYS_ITEM: &str = "ファンクションキー…";
-    /// 入力欄のすぐ下の，入れたときの結果の頭に置く印(macOS は arrow.turn.down.right の絵)
+    /// 入力欄のすぐ下の，入れたときの結果の頭に置く印(macOS は arrow.turn.down.right の画像)
     pub const RESULT_MARK: &str = "↪ ";
     /// 書き方のチップを開け閉めするボタンの字(macOS は curlybraces の記号)
     pub const TEMPLATE_BUTTON_LABEL: &str = "{ }";
-    /// 置き換えられない部分(書き方の誤り)の頭に置く印(macOS は exclamationmark.triangle.fill の絵)
+    /// 置き換えられない部分(書き方の誤り)の頭に置く印(macOS は exclamationmark.triangle.fill の画像)
     pub const PROBLEM_MARK: &str = "⚠ ";
     /// Jinen モデルを「自動」にしたときに，エンジンが決めた結果を添える名前の頭(「自動(small)」．macOS の UIStrings.Settings.label(for:automaticResult:))
     pub const JINEN_AUTOMATIC_WITH: &str = "自動";

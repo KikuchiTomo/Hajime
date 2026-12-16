@@ -32,7 +32,7 @@ pub enum Join {
     Round,
 }
 
-/// メモリの上の絵(ARGB．乗算済みのアルファ)
+/// メモリの上の画像(ARGB．乗算済みのアルファ)
 pub struct ImageSurface {
     raw: NonNull<sys::cairo_surface_t>,
 }

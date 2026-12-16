@@ -1,17 +1,17 @@
 #![forbid(unsafe_code)]
 
-//! 候補ウィンドウと同じ絵(候補の一覧・分岐図・案内・モード表示)を，ウィンドウを持たずに画素に描く．
+//! 候補ウィンドウと同じ画像(候補の一覧・分岐図・案内・モード表示)を，ウィンドウを持たずに画素に描く．
 //!
 //! Wayland では，ほかのアプリの入力位置に自分のウィンドウを置けるのは入力メソッドだけなので，候補ウィンドウのプロセスはウィンドウを出せない．
-//! Fcitx 5 のアドオンが，入力メソッドのインターフェースで作った入力位置のウィンドウ(zwp_input_popup_surface_v2)にこの絵を貼る(ADR 0012)．
+//! Fcitx 5 のアドオンが，入力メソッドのインターフェースで作った入力位置のウィンドウ(zwp_input_popup_surface_v2)にこの画像を貼る(ADR 0012)．
 //! 置く場所はコンポジターが決めるので，ここは中身(場面)と画素だけを作る．
 //!
 //! 候補ウィンドウのプロセス(app)と違うところ:
-//! - 語の意味の吹き出しは別のウィンドウにできないので，候補のウィンドウと 1 枚の絵にする(見本の画像と同じ並べ方)
+//! - 語の意味の吹き出しは別のウィンドウにできないので，候補のウィンドウと 1 枚の画像にする(見本の画像と同じ並べ方)
 //! - 出し始めのフェード・ウィンドウの大きさの動き・重ね変わりはしない(キーのたびに 1 回だけ描く)
 //! - 修飾キーを押し続けて出す案内は出さない．続く語句の予測は，候補を出していないあいだだけこのウィンドウに出す
-//! - 入力中の読み(R-31)は別のウィンドウにできないので，絵のいちばん上に帯として描く(下の候補・予測とは隙間を空け，重ねない)．
-//!   コンポジターは絵を入力位置の行の下に置くので，読みの帯も行の下に出る．出す・消すときの濃さの動きはしない
+//! - 入力中の読み(R-31)は別のウィンドウにできないので，画像のいちばん上に帯として描く(下の候補・予測とは隙間を空け，重ねない)．
+//!   コンポジターは画像を入力位置の行の下に置くので，読みの帯も行の下に出る．出す・消すときの濃さの動きはしない
 
 use crate::announce::{self, Announcer};
 use crate::app::render::Renderer;
@@ -25,13 +25,13 @@ use linux_ui::cairo::ImageSurface;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// 描く絵の画素の数の上限(幅 × 高さ)．中身が壊れていて場面が極端に大きくなっても，この大きさを超える絵は作らない
+/// 描く画像の画素の数の上限(幅 × 高さ)．中身が壊れていて場面が極端に大きくなっても，この大きさを超える画像は作らない
 const MAXIMUM_PIXELS: u64 = 4096 * 4096;
 /// 画面の拡大率の上限(整数倍)
 const MAXIMUM_SCALE: u32 = 4;
 /// 入力位置の行と候補のウィンドウの本体のあいだに空ける隙間(候補ウィンドウのプロセスがウィンドウを置くときと同じ)
 const ANCHOR_GAP: f32 = 2.0;
-/// 動いているあいだに描き直してもらう間隔(60 コマ毎秒．候補ウィンドウの FRAME_MILLISECONDS と同じ)
+/// 動いているあいだに描き直してもらう間隔(60 フレーム毎秒．候補ウィンドウの FRAME_MILLISECONDS と同じ)
 const FRAME: Duration = Duration::from_millis(16);
 
 enum Content {
@@ -44,7 +44,7 @@ enum Content {
     Mode(String, Instant),
 }
 
-/// 描いた絵．画素は 1 行が width × 4 バイト(B・G・R・A．乗算済みのアルファ)で，Wayland の ARGB8888 と同じ並び
+/// 描いた画像．画素は 1 行が width × 4 バイト(B・G・R・A．乗算済みのアルファ)で，Wayland の ARGB8888 と同じ並び
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picture {
     /// 画素の数(論理ピクセルの大きさに scale を掛けたもの)
@@ -60,7 +60,7 @@ pub struct Picture {
 pub enum Shown {
     /// 出すものが無い(ウィンドウを隠す)
     Hidden,
-    /// 前に描いた絵と同じ(貼り直さない)
+    /// 前に描いた画像と同じ(貼り直さない)
     Unchanged,
     Picture(Picture),
 }
@@ -72,7 +72,7 @@ pub struct Popup {
     /// 打っているあいだの続く語句の予測．候補・知らせ・モード表示を出していないあいだだけ，このウィンドウに出す
     /// (候補ウィンドウは別のウィンドウを入力中の文字の右に出すが，入力位置のウィンドウは 1 つで，置く場所はコンポジターが決める)
     prediction: Option<ipc::Prediction>,
-    /// 入力中の読み(R-31)．絵のいちばん上に帯として描く．候補を消す指示では消えず，showReading で出し入れする
+    /// 入力中の読み(R-31)．画像のいちばん上に帯として描く．候補を消す指示では消えず，showReading で出し入れする
     reading: Option<String>,
     /// 分岐図で同じ文節を選んでいるあいだ，ウィンドウの幅を狭めない
     steady: Steady,
@@ -88,7 +88,7 @@ pub struct Popup {
     /// 一覧の大きさが変わる途中と，最後に出した一覧の大きさ(影を足す前)
     resize: Option<motion::Resize>,
     shown_size: Option<(f32, f32)>,
-    /// 選んでいるものが同じまま中身が変わった(あとから届いた候補)．次に描くときに，前の絵の上に重ねて濃くしていく
+    /// 選んでいるものが同じまま中身が変わった(あとから届いた候補)．次に描くときに，前の画像の上に重ねて濃くしていく
     arrived: bool,
     crossfade: Option<(Scene, Instant)>,
     /// 語の意味の吹き出しの場所(場面の座標)と，選んでいる候補に付いて滑っている途中
@@ -210,7 +210,7 @@ impl Popup {
             }
             UiCommand::ShowPrediction { prediction, .. } => self.prediction = prediction,
             UiCommand::ShowReading { reading, .. } => {
-                // モード表示は消すときに絵の全体を薄くする．読みの帯を一緒に薄くしないよう，読みを出すときはモード表示を先に消す
+                // モード表示は消すときに画像の全体を薄くする．読みの帯を一緒に薄くしないよう，読みを出すときはモード表示を先に消す
                 // (読みが出るのは打ち始めたあとで，モードを切り替えた知らせの役目は済んでいる)
                 if reading.is_some() && matches!(self.content, Content::Mode(..)) {
                     self.content = Content::Hidden;
@@ -272,7 +272,7 @@ impl Popup {
         self.announcer.next(text)
     }
 
-    /// 次に render を呼び直してもらうまでの時間．動いている途中なら 1 コマ，モード表示を出しているなら消し始めるまで
+    /// 次に render を呼び直してもらうまでの時間．動いている途中なら 1 フレーム，モード表示を出しているなら消し始めるまで
     pub fn expires_after(&self, now: Instant) -> Option<Duration> {
         if self.animating(now) {
             return Some(FRAME);
@@ -303,12 +303,12 @@ impl Popup {
             && self.drawn.as_ref().is_some_and(|(scene, _)| scene.mirrored)
     }
 
-    /// 最後に描いた絵の (x, y)(論理ピクセル)を押したときの対象
+    /// 最後に描いた画像の (x, y)(論理ピクセル)を押したときの対象
     pub fn target_at(&self, x: f32, y: f32) -> Option<PointerTarget> {
         self.drawn.as_ref()?.0.target_at(x, y)
     }
 
-    /// 今の中身を scale 倍(画面の拡大率)の画素に描く．force なら，前と同じ絵でも描き直す(ウィンドウを隠したあとに出し直すとき)
+    /// 今の中身を scale 倍(画面の拡大率)の画素に描く．force なら，前と同じ画像でも描き直す(ウィンドウを隠したあとに出し直すとき)
     pub fn render(&mut self, scale: u32, force: bool, now: Instant) -> Shown {
         let opacity = match &self.content {
             Content::Mode(_, until) => self.mode_opacity(*until, now),
@@ -326,7 +326,7 @@ impl Popup {
             self.bubble_at = None;
             return Shown::Hidden;
         };
-        // あとから届いた中身は，前の絵の上に重ねて濃くしていく
+        // あとから届いた中身は，前の画像の上に重ねて濃くしていく
         if std::mem::take(&mut self.arrived) {
             self.crossfade = self.drawn.as_ref().map(|(shown, _)| (shown.clone(), now));
         }
@@ -347,7 +347,7 @@ impl Popup {
         }
         match self.paint(&scene, scale, below.as_ref(), opacity) {
             Some(picture) => {
-                // 重ね変わりの途中と薄くしている途中の絵は，次のコマで描き直すので「同じ絵」の見分けには使わない．
+                // 重ね変わりの途中と薄くしている途中の画像は，次のフレームで描き直すので「同じ画像」の見分けには使わない．
                 // 押した場所の対象と分岐図の向きは，いつも今の場面で答える
                 self.drawn = Some((scene, if steady { scale } else { 0 }));
                 Shown::Picture(picture)
@@ -470,8 +470,8 @@ impl Popup {
         .map(|(note, others, row)| (note.clone(), others, row));
         let origin = bare.body;
         let window = scene::surround(bare, &theme, Surround::Shadow);
-        // コンポジターは絵の左上を入力位置の行のすぐ下に置く．影のための上の余白がそのまま行との隙間になるので，
-        // 余白を隙間の分だけ残して切り詰める(影の上の端は絵の外になる)
+        // コンポジターは画像の左上を入力位置の行のすぐ下に置く．影のための上の余白がそのまま行との隙間になるので，
+        // 余白を隙間の分だけ残して切り詰める(影の上の端は画像の外になる)
         let margin = window.body.y;
         let window = raised(window, (margin - ANCHOR_GAP).max(0.0));
         let Some((note, others, row)) = bubble else {
@@ -585,7 +585,7 @@ impl Popup {
     }
 }
 
-/// 場面を by だけ上へずらし，そのぶん高さを縮める(上の端からはみ出た部品は，絵の外になって描かれない)
+/// 場面を by だけ上へずらし，そのぶん高さを縮める(上の端からはみ出た部品は，画像の外になって描かれない)
 fn raised(scene: Scene, by: f32) -> Scene {
     if by <= 0.0 {
         return scene;
@@ -704,7 +704,7 @@ mod tests {
         // 本体は，入力位置の行とのあいだに隙間だけを空けて置く(影のための上の余白は切り詰める)
         assert_eq!(first.body.1, ANCHOR_GAP as i32);
         assert_eq!(popup.render(1, false, now), Shown::Unchanged);
-        // 隠したあとに出し直すときは，同じ絵でも描く
+        // 隠したあとに出し直すときは，同じ画像でも描く
         assert_eq!(picture(popup.render(1, true, now)), first);
         // 拡大率を変えると，画素の数が倍になる
         let doubled = picture(popup.render(2, false, now));
@@ -805,7 +805,7 @@ mod tests {
         let now = Instant::now();
         popup.apply(prediction(), now);
         let predicted = picture(popup.render(1, false, now));
-        // 候補を出しているあいだは候補の絵
+        // 候補を出しているあいだは候補の画像
         popup.apply(
             UiCommand::ShowBranchMap {
                 map: sample::branch(),
@@ -921,7 +921,7 @@ mod tests {
             assert_eq!(moved.target, original.target);
             assert!(moved.frame.y >= strip.body.max_y() + gap);
         }
-        // 描いた絵でも，押した位置から同じ対象を返し，帯のところは押せない
+        // 描いた画像でも，押した位置から同じ対象を返し，帯のところは押せない
         let drawn = picture(popup.render(1, false, now));
         assert_eq!(drawn.body.3, both.body.height.ceil() as i32);
         let hit = both.hits.first().unwrap().clone();
@@ -982,7 +982,7 @@ mod tests {
         );
         popup.apply(reading(Some("かな")), now);
         picture(popup.render(1, false, now));
-        // モード表示の期限を待たない(読みの帯だけの絵)
+        // モード表示の期限を待たない(読みの帯だけの画像)
         assert_eq!(popup.expires_after(now), None);
         popup.clear();
         assert_eq!(popup.render(1, false, now), Shown::Hidden);
@@ -1008,7 +1008,7 @@ mod tests {
         popup.apply(list(1, true), now);
         let first = picture(popup.render(1, false, now));
         assert_eq!(popup.expires_after(now), Some(FRAME));
-        // 途中のコマは，出した瞬間とも，終わったあととも違う絵
+        // 途中のフレームは，出した瞬間とも，終わったあととも違う画像
         let middle = now + Duration::from_millis(100);
         let fading = picture(popup.render(1, false, middle));
         assert_ne!(first, fading);
@@ -1027,7 +1027,7 @@ mod tests {
         let settled = now + Duration::from_secs(1);
         let small = picture(popup.render(1, false, settled));
         popup.apply(list(3, true), settled);
-        // 動き始めのコマは前の大きさ．そこから新しい大きさへ動く
+        // 動き始めのフレームは前の大きさ．そこから新しい大きさへ動く
         picture(popup.render(1, false, settled));
         let moving = picture(popup.render(1, false, settled + Duration::from_millis(30)));
         assert_eq!(

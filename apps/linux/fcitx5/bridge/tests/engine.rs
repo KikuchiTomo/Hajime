@@ -30,7 +30,7 @@ const PLAIN: Modifiers = Modifiers {
 #[ignore = "エンジン(hajime-engine-host)を動かしてから --ignored で動かす"]
 fn キーを打つと入力中の文字が返り_変換すると候補の一覧が届き_確定できる() {
     let mut bridge = Bridge::new(None).unwrap();
-    // Fcitx 5 の候補の一覧に出すセッション(候補の指示がこの橋渡しに届く)
+    // Fcitx 5 の候補の一覧に出すセッション(候補の指示がこのブリッジに届く)
     let display = Display::Client;
     for character in "kyouhaiitenkidesu".chars() {
         assert!(bridge.key(

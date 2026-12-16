@@ -2,7 +2,7 @@
 
 //! パレットのウィンドウの動き(macOS の PaletteMotionState)．core が添えた動き(PalettePanel.motion)から，
 //! 滑る印・送る中身・弾む部品の動きを作り，時刻ごとの途中の位置と濃さ(Tween)を返す．
-//! 動いているあいだは Controller が 1 コマごとに Tween でウィンドウの中身を作り直して描く
+//! 動いているあいだは Controller が 1 フレームごとに Tween でウィンドウの中身を作り直して描く
 
 use super::layout::Layout;
 use crate::geometry::Frame;

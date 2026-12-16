@@ -42,7 +42,7 @@ const CLASS: PCWSTR = w!("hajime.palette");
 const BASE_DPI: f32 = 96.0;
 /// 読み上げの種類の名前．同じ名前の読み上げは新しいものが前のものを置き換える
 const ANNOUNCEMENT_ID: &str = "hajime.palette";
-/// 動きの 1 コマを描く時計の番号
+/// 動きの 1 フレームを描く時計の番号
 const MOTION_TIMER: usize = 1;
 
 /// ウィンドウに届いたことのうち，パレットが扱うもの．座標はウィンドウの中の DIP
@@ -55,7 +55,7 @@ pub enum Event {
     /// ホイールを回した目盛りの数(奥へ回すと正．細かく回せるホイールは端数になる)
     Wheel(f32),
     Paint,
-    /// 動きの次のコマを描く時刻になった(start_motion_timer)
+    /// 動きの次のフレームを描く時刻になった(start_motion_timer)
     Tick,
 }
 
