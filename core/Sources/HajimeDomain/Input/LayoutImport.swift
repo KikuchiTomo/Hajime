@@ -22,6 +22,8 @@ public struct LayoutImport: Sendable, Equatable {
     public enum Reason: String, Sendable, Equatable, CaseIterable, Error {
         /// 行の形が合わない(キーが読めない，出力が長すぎる，など)
         case malformedRow
+        /// 同じ入力の行が重なっていて，後ろの行だけを使った
+        case duplicateRow
         /// 新しいキーを打たずに当たり続ける行(ローマ字の表)
         case loopingRow
         /// 操作キーの指定や特殊なキーの名前(Enter・矢印・Ctrl の組み合わせなど)で，文字を出す行ではない
@@ -34,6 +36,20 @@ public struct LayoutImport: Sendable, Equatable {
         case unfinishedRomaji
         /// 設定の上限を超えた
         case overLimit
+
+        /// 利用者に見せる理由
+        public var label: String {
+            switch self {
+            case .malformedRow: "形が合わない"
+            case .duplicateRow: "同じ入力が重なっている"
+            case .loopingRow: "キーボードから打てない，または新しいキーを打たずに当たり続ける"
+            case .unsupportedOutput: "操作キーなどの指定で，文字を出す行ではない"
+            case .unsupportedSection: "対応していない節"
+            case .unknownKey: "キーの位置が決まらない"
+            case .unfinishedRomaji: "ローマ字が途中で終わっている"
+            case .overLimit: "行の数の上限を超えた"
+            }
+        }
     }
 
     public var format: Format
@@ -44,6 +60,11 @@ public struct LayoutImport: Sendable, Equatable {
 
     public init(format: Format) {
         self.format = format
+    }
+
+    /// 読めなかった行の理由と数を，「理由 n 行，…」の 1 つの文にする．無ければ空
+    public var note: String {
+        Reason.allCases.compactMap { reason in skipped[reason].map { "\(reason.label) \($0) 行" } }.joined(separator: "，")
     }
 
     public var skippedCount: Int { skipped.values.reduce(0, +) }

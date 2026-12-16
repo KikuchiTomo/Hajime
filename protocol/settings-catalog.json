@@ -34,6 +34,7 @@
     "candidateGridColumns",
     "candidatePresentation",
     "candidateReranking",
+    "chordLayoutRows",
     "commands",
     "commonEnglishWordPosition",
     "contextLearning",

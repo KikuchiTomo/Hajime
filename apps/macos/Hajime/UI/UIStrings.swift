@@ -747,6 +747,7 @@ enum UIStrings {
         static let romajiTable = "ローマ字テーブル"
         /// 項目ごとの同期の一覧に出す，カスタムのテーブルの行の名前
         static let customRomajiTable = "カスタムのローマ字テーブル"
+        static let chordLayout = "取り込んだ同時打鍵の配列"
         static func label(for choice: RomajiTableChoice) -> String {
             switch choice {
             case .standard: "標準"
@@ -759,13 +760,16 @@ enum UIStrings {
         static let romajiTableStandardNote = "標準のテーブルに、下の一覧のルールを追加して使います"
         static let romajiTableAZIKNote = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません"
         static let romajiTableTsukiNote = "かなの配列「月配列 2-263 式」のテーブルに、下の一覧のルールを追加して使います。「d」か「k」のあとに打つと、シフト側のかなを入力します。英単語の自動判別と入力ミスの補正は働きません"
-        static let romajiTableCustomNote = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です"
+        static let romajiTableCustomNote = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)のほか、DvorakJ・やまぶき R の配列ファイルも読み込めます(同時打鍵の配列は「親指シフト入力」で使います)"
         static let romajiTableEmpty = "テーブルに行がありません。行を追加するまでは標準のテーブルを使います"
         static let romajiTableUseStandard = "標準に戻す"
         static let romajiTableCaution = "句読点・括弧・記号のキーの行がテーブルにあると、「句読点」「括弧」「記号」の設定より優先されます。英単語の自動判別と入力ミスの補正は、カスタムのテーブルでは働きません"
         static let romajiTableImportEmpty = "読み込める行がないため、テーブルは変更していません"
-        static func romajiTableImported(_ added: Int, skipped: Int) -> String {
-            skipped == 0 ? "\(added.formatted()) 行を読み込みました" : "\(added.formatted()) 行を読み込みました(\(skipped.formatted()) 行は形式が合わないためスキップ)"
+        /// note は，飛ばした行の理由と数(配列の表のファイルの読み込みが返す)．無ければ形式が合わない行として知らせる
+        static func romajiTableImported(_ added: Int, skipped: Int, note: String = "") -> String {
+            if skipped == 0 { return "\(added.formatted()) 行を読み込みました" }
+            let reason = note.isEmpty ? "形式が合わないためスキップ" : "スキップ: \(note)"
+            return "\(added.formatted()) 行を読み込みました(\(skipped.formatted()) 行は\(reason))"
         }
         /// 一覧のファイルの大きさの上限を MB で入れる
         static let ruleListTooLarge = "ファイルが大きすぎます(上限 \(DefaultSettings.maximumRuleListFileBytes / (1024 * 1024)) MB)"
@@ -1510,7 +1514,7 @@ extension UIStrings {
         /// 設定の画面の項目と同じ名前にする
         private static let fieldLabels: [String: String] = [
             "inputStyle": Choice.inputStyle, "customRomaji": Settings.romajiTab, "liveConversion": Menu.liveConversion,
-            "romajiTable": Settings.romajiTable, "romajiTableRows": Settings.customRomajiTable,
+            "romajiTable": Settings.romajiTable, "romajiTableRows": Settings.customRomajiTable, "chordLayoutRows": Settings.chordLayout,
             "englishInputLiveConversion": Choice.englishInputLiveConversion, "wordLanguage": Features.languagePage, "yenKey": Choice.yenKey,
             "punctuation": UIStrings.Settings.punctuation, "brackets": UIStrings.Settings.brackets, "slash": UIStrings.Settings.slash,
             "autoClosingBrackets": UIStrings.Settings.autoClosingBrackets,

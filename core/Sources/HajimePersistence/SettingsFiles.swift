@@ -164,14 +164,53 @@ public final class SettingsFiles: SettingsFileHandling {
 
     // MARK: 決まりの一覧
 
-    public func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int) {
+    public func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int, note: String) {
         let source = try Self.url(path)
+        if list == .romajiTable { return try await importLayout(from: source) }
         let rows = try await Self.read { try RuleListFile.read(from: source, readsNext: list.hasNextColumn) }
-        // ローマ字の表は置き換えるので，使える行が 1 つも無いファイルでは今の表を残して断る
-        if list == .romajiTable, RuleList.romajiTableRows(from: rows).isEmpty { throw .empty }
         var added = 0
         try apply { added = list.merge(rows, into: &$0) }
-        return (added, rows.count - added)
+        return (added, rows.count - added, "")
+    }
+
+    /// 配列の表のファイルを読み込む．形式はファイルの中身から見分ける(LayoutFileReader)．
+    /// ローマ字の表は，カスタムの表を置き換える．同時打鍵の配列(DvorakJ・やまぶき R・同時打鍵の表)は，同時打鍵の配列を置き換え，
+    /// 親指シフト入力とカスタムのローマ字の表を選ぶ．使える行が 1 つも無いファイルでは，今の設定を残して断る
+    private func importLayout(from source: URL) async throws(SettingsFileFailure) -> (added: Int, skipped: Int, note: String) {
+        var layout = try await Self.read { try LayoutFileReader.read(from: source) }
+        if layout.format == .romajiTable {
+            let rows = layout.romajiRows
+            let table = RuleList.romajiTableRows(from: rows)
+            if table.isEmpty { throw .empty }
+            let shaped = rows.map { RuleListEditing.romajiRule(keys: $0.key, kana: $0.value, next: $0.next) }.filter(\.isValidRow)
+            let unique = Set(shaped.map(\.keys)).count
+            layout.skip(.malformedRow, rows.count - shaped.count)
+            layout.skip(.duplicateRow, shaped.count - unique)
+            layout.skip(.overLimit, max(unique - DefaultSettings.maximumRomajiTableRows, 0))
+            layout.skip(.loopingRow, min(unique, DefaultSettings.maximumRomajiTableRows) - table.count)
+            try apply {
+                _ = RuleList.romajiTable.merge(rows, into: &$0)
+                // ローマ字の表を取り込んだら，前に取り込んだ同時打鍵の配列は使わない
+                $0.chordLayoutRows = []
+            }
+            return (table.count, layout.skippedCount, layout.note)
+        }
+        var rules: [ChordRule] = []
+        var seen = Set<String>()
+        for rule in layout.chordRules.reversed() where rule.isValid {
+            if seen.insert("\(rule.kind.rawValue):\(rule.kind == .simultaneous ? rule.keys.sorted() : rule.keys)").inserted { rules.append(rule) }
+        }
+        rules.reverse()
+        layout.skip(.duplicateRow, layout.chordRules.count - rules.count)
+        layout.skip(.overLimit, max(rules.count - DefaultSettings.maximumChordRows, 0))
+        rules = Array(rules.prefix(DefaultSettings.maximumChordRows))
+        guard !rules.isEmpty else { throw .empty }
+        try apply {
+            $0.chordLayoutRows = rules
+            $0.inputStyle = .thumbShift
+            $0.romajiTable = .custom
+        }
+        return (rules.count, layout.skippedCount, layout.note)
     }
 
     public func exportRuleList(_ list: RuleList, to path: String) async throws(SettingsFileFailure) {

@@ -1593,9 +1593,15 @@ impl App {
                 text: text.into(),
                 warning: false,
             }),
-            FileOutcome::Imported { added, skipped } => {
-                Some(After::Notice(task.imported(added, skipped)))
-            }
+            FileOutcome::Imported {
+                added,
+                skipped,
+                note,
+            } => Some(After::Notice(task.imported(
+                added,
+                skipped,
+                note.as_deref(),
+            ))),
             FileOutcome::Failed(reason) => Some(After::Message {
                 text: task.failed_because(reason, &self.catalog),
                 warning: true,

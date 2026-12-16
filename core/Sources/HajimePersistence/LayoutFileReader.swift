@@ -8,6 +8,19 @@ public enum LayoutFileReader {
         row.map { String($0) }
     }
 
+    /// ファイルを読む．外から来るファイルなので大きさに上限を設ける(docs/dev/SECURITY-MODEL.md)．
+    /// 文字コードは，BOM 付きの UTF-16 と UTF-8，どちらでもなければ Shift_JIS(やまぶき R と DvorakJ の配列ファイルに多い)
+    public static func read(from url: URL) throws -> LayoutImport {
+        let data: Data
+        do {
+            data = try ProtectedFile.read(from: url, maximumBytes: DefaultSettings.maximumRuleListFileBytes)
+        } catch let error as ProtectedFile.TooLarge {
+            throw RuleListFile.FileError.fileTooLarge(maximumBytes: error.maximumBytes)
+        }
+        guard let text = UserDictionaryFile.decode(data) ?? String(data: data, encoding: .shiftJIS) else { throw RuleListFile.FileError.notText }
+        return read(text)
+    }
+
     public static func read(_ text: String) -> LayoutImport {
         var scalars = Substring(text).unicodeScalars
         if scalars.first == "\u{FEFF}" { scalars.removeFirst() }

@@ -75,9 +75,9 @@ struct SettingsFileRequestTests {
             return (2, 1)
         }
         func exportProfileRules(to path: String) async throws(SettingsFileFailure) { calls.append("exportProfileRules \(path)") }
-        func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int) {
+        func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int, note: String) {
             calls.append("importRuleList \(list.rawValue) \(path)")
-            return (5, 0)
+            return (5, 0, "")
         }
         func exportRuleList(_ list: RuleList, to path: String) async throws(SettingsFileFailure) {
             calls.append("exportRuleList \(list.rawValue) \(path)")
@@ -157,20 +157,20 @@ struct SettingsFileRequestTests {
         #expect(await answer(.importAssociationDictionary(path: "/d/related.txt", replacing: nil), from: id)
             == .associationImported(dictionary: WireAssociationDictionaryInfo(id: "a", name: "related", groupCount: 12)))
         #expect(await answer(.removeAssociationDictionary(id: "a"), from: id) == .done)
-        #expect(await answer(.importProfileRules(path: "/d/rules.csv"), from: id) == .imported(added: 2, skipped: 1))
-        #expect(await answer(.importRuleList(list: .symbolReadings, path: "/d/s.tsv"), from: id) == .imported(added: 5, skipped: 0))
+        #expect(await answer(.importProfileRules(path: "/d/rules.csv"), from: id) == .imported(added: 2, skipped: 1, note: nil))
+        #expect(await answer(.importRuleList(list: .symbolReadings, path: "/d/s.tsv"), from: id) == .imported(added: 5, skipped: 0, note: nil))
         #expect(await answer(.exportRuleList(list: .romaji, path: "/d/r.tsv"), from: id) == .done)
         #expect(await answer(.exportSettings(path: "/d/s.json"), from: id) == .done)
         #expect(await answer(.importSettings(path: "/d/s.json"), from: id) == .done)
         #expect(await answer(.exportProfileRules(path: "/d/r.csv"), from: id) == .done)
         #expect(await answer(.removeDictionary(id: "x"), from: id) == .done)
-        #expect(await answer(.importUserDictionary(path: "/d/u.txt"), from: id) == .imported(added: 4, skipped: 2))
+        #expect(await answer(.importUserDictionary(path: "/d/u.txt"), from: id) == .imported(added: 4, skipped: 2, note: nil))
         #expect(await answer(.exportUserDictionary(path: "/d/u.txt"), from: id) == .done)
         #expect(files.calls.contains("importRuleList symbolReadings /d/s.tsv"))
         #expect(files.calls.contains("exportRuleList romaji /d/r.tsv"))
-        #expect(await answer(.importRuleList(list: .englishTerms, path: "/d/e.txt"), from: id) == .imported(added: 5, skipped: 0))
+        #expect(await answer(.importRuleList(list: .englishTerms, path: "/d/e.txt"), from: id) == .imported(added: 5, skipped: 0, note: nil))
         #expect(files.calls.contains("importRuleList englishTerms /d/e.txt"))
-        #expect(await answer(.importRuleList(list: .romajiTable, path: "/d/t.tsv"), from: id) == .imported(added: 5, skipped: 0))
+        #expect(await answer(.importRuleList(list: .romajiTable, path: "/d/t.tsv"), from: id) == .imported(added: 5, skipped: 0, note: nil))
         #expect(files.calls.contains("importRuleList romajiTable /d/t.tsv"))
     }
 

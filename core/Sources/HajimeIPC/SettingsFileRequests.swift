@@ -93,7 +93,10 @@ extension EngineService {
                 return .done
             }
         case .importRuleList(let list, let path):
-            return { files throws(SettingsFileFailure) in Self.imported(try await files.importRuleList(RuleList(list), from: path)) }
+            return { files throws(SettingsFileFailure) in
+                let counts = try await files.importRuleList(RuleList(list), from: path)
+                return Self.imported((counts.added, counts.skipped), note: counts.note)
+            }
         case .exportRuleList(let list, let path):
             return { files throws(SettingsFileFailure) in
                 try await files.exportRuleList(RuleList(list), to: path)
@@ -104,8 +107,8 @@ extension EngineService {
         }
     }
 
-    private static func imported(_ counts: (added: Int, skipped: Int)) -> WireResponseBody {
-        .imported(added: UInt32(clamping: counts.added), skipped: UInt32(clamping: counts.skipped))
+    private static func imported(_ counts: (added: Int, skipped: Int), note: String = "") -> WireResponseBody {
+        .imported(added: UInt32(clamping: counts.added), skipped: UInt32(clamping: counts.skipped), note: note.isEmpty ? nil : note)
     }
 }
 

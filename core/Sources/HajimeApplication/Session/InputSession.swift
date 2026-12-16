@@ -48,6 +48,10 @@ public final class InputSession {
     private var composingStyles: [any InputStyleHandling] { styleHandlers.values.filter(\.isComposing) }
     /// 親指シフト入力の同時打鍵の判定．ほかの入力方式では使わない
     private var thumbShift = ThumbShiftJudge()
+    /// 取り込んだ同時打鍵の配列を使うときの判定(Settings.chordLayout)．NICOLA のときは使わない
+    private var chordJudge = ChordJudge()
+    /// 配列を作り直さないよう，設定の行と親指キーが変わったときだけ作る
+    private var chordLayoutCache: (rules: [ChordRule], keys: ThumbShiftKeys, layout: ChordLayout?)?
     /// 決まっていない打鍵を受けたときの入力先
     private var thumbShiftContext = InputContext()
     /// ターミナルで打っている行(R-07)
@@ -444,7 +448,7 @@ public final class InputSession {
         shownScoring = nil
         let usesThumbShift = settings.current.inputStyle == .thumbShift
         // 同時打鍵を判定しない入力方式とパスワード欄では，ここでは何もしない
-        guard !context.isSecure, usesThumbShift || !thumbShift.isIdle else { return handleDecided(event, context: context) }
+        guard !context.isSecure, usesThumbShift || !isThumbShiftIdle else { return handleDecided(event, context: context) }
         if usesThumbShift, let result = judgeThumbShift(event, context: context) { return result }
         // 判定しないキー(Enter・矢印・修飾キーの組み合わせなど)は，決まっていない打鍵を決めてから処理する
         let decided = resolveThumbShift()
@@ -456,18 +460,41 @@ public final class InputSession {
 
     /// 決まっていない打鍵を決めるまで，最後のキーから待つ時間(ミリ秒)．無ければ nil．
     /// 待つあいだに次のキーが来なければ，resolveThumbShift を呼ぶ
-    public var thumbShiftWait: Int? { thumbShift.wait(window: settings.current.thumbShiftWindow) }
+    public var thumbShiftWait: Int? {
+        let window = settings.current.thumbShiftWindow
+        return chordJudge.wait(window: window) ?? thumbShift.wait(window: window)
+    }
+
+    /// 決まっていない打鍵も，押している・待っているシフトのキーも無いか
+    private var isThumbShiftIdle: Bool { thumbShift.isIdle && chordJudge.isIdle }
+
+    /// 取り込んだ同時打鍵の配列．使わないとき(NICOLA)は nil
+    private var chordLayout: ChordLayout? {
+        let current = settings.current
+        guard current.usesChordLayout else { return nil }
+        if let cache = chordLayoutCache, cache.rules == current.chordLayoutRows, cache.keys == current.thumbShiftKeys { return cache.layout }
+        let layout = current.chordLayout
+        chordLayoutCache = (current.chordLayoutRows, current.thumbShiftKeys, layout)
+        return layout
+    }
 
     /// ほかのキーもすべて渡してもらうか．組み立て中のほかに，パレットを開いているあいだと，決まっていない打鍵を持っているあいだ
-    public var wantsAllKeys: Bool { isComposing || isPaletteOpen || !thumbShift.isIdle }
+    public var wantsAllKeys: Bool { isComposing || isPaletteOpen || !isThumbShiftIdle }
 
     /// キーを離したことを知りたいか(release)．決まっていない打鍵があるあいだだけ
-    public var wantsKeyReleases: Bool { !thumbShift.isIdle }
+    public var wantsKeyReleases: Bool { !isThumbShiftIdle }
 
     /// キーを離した．親指シフト入力で，決まっていない打鍵を判定時間を待たずに決める．
     /// 離したことを知らせない OS では呼ばなくてよい(判定時間が過ぎたときに resolveThumbShift で決まる)
     public func release(_ event: KeyEvent) -> [ClientAction] {
-        guard !thumbShift.isIdle else { return [] }
+        guard !isThumbShiftIdle else { return [] }
+        if !chordJudge.isIdle {
+            guard let layout = chordLayout else {
+                chordJudge = ChordJudge()
+                return []
+            }
+            return perform(chordJudge.release(event, at: event.pressedAt ?? 0, layout: layout))
+        }
         if let thumb = settings.current.thumbShiftKeys.thumb(for: event.key) { return perform(thumbShift.release(thumb: thumb)) }
         guard let label = event.keyLabel, let time = event.pressedAt else { return [] }
         return perform(thumbShift.release(character: label, at: time))
@@ -475,7 +502,15 @@ public final class InputSession {
 
     /// 判定時間が過ぎた．決まっていない打鍵を，今の組で決めて処理する
     public func resolveThumbShift() -> [ClientAction] {
-        guard !thumbShift.isIdle else { return [] }
+        guard !isThumbShiftIdle else { return [] }
+        if !chordJudge.isIdle {
+            // 配列を使わなくなっていたら，待っていた打鍵は捨てる
+            guard let layout = chordLayout else {
+                chordJudge = ChordJudge()
+                return []
+            }
+            return perform(chordJudge.flush(layout: layout))
+        }
         return perform(thumbShift.flush())
     }
 
@@ -485,6 +520,7 @@ public final class InputSession {
         guard mode == .japanese, context.profile != .direct, inlineEdit?.direct != true,
               event.modifiers.isEmpty, !event.isKeypad else { return nil }
         let current = settings.current
+        if let layout = chordLayout { return judgeChord(event, layout: layout, context: context) }
         let thumb = current.thumbShiftKeys.thumb(for: event.key)
         if thumb == nil {
             guard case .character = event.key, let label = event.keyLabel, ThumbShiftLayout.kana(forKey: label, thumb: nil) != nil else { return nil }
@@ -500,17 +536,53 @@ public final class InputSession {
         return KeyResult(handled: true, actions: perform(strokes))
     }
 
+    /// 取り込んだ同時打鍵の配列で，配列にあるキーなら判定して，決まった打鍵を処理する．配列にないキーなら nil
+    private func judgeChord(_ event: KeyEvent, layout: ChordLayout, context: InputContext) -> KeyResult? {
+        guard let name = ChordLayout.keyName(for: event), layout.uses(name) else { return nil }
+        let strokesContext = chordJudge.isIdle ? context : thumbShiftContext
+        thumbShiftContext = strokesContext
+        let window = settings.current.thumbShiftWindow
+        var strokes = chordJudge.press(event, at: event.pressedAt ?? 0, window: window, layout: layout)
+        // 時刻が分からないキーは，待っても同時かを決められないので，待たずに今の組で決める
+        if event.pressedAt == nil || thumbShiftWait == 0 { strokes += chordJudge.settle(layout: layout) }
+        return KeyResult(handled: true, actions: perform(strokes))
+    }
+
+    /// 決まった打鍵を順に処理する．配列の行で決まった文字列は，文字のキーの打鍵として渡す
+    private func perform(_ strokes: [ChordJudge.Stroke]) -> [ClientAction] {
+        let current = settings.current
+        return perform(events: strokes.map { stroke in
+            switch stroke {
+            case .text(let text, var event):
+                if case .character = event.key {} else { event = KeyEvent(.character(text.first ?? " "), pressedAt: event.pressedAt) }
+                event.chordText = switch text {
+                case "、": current.punctuation.comma
+                case "。": current.punctuation.period
+                case "・": current.slash.text
+                default: text
+                }
+                return event
+            case .plain(let event):
+                return event
+            }
+        })
+    }
+
     /// 決まった打鍵を順に処理する．キーはもうアプリに渡せないので，アプリに渡すはずの文字と空白は確定して入れる
     private func perform(_ strokes: [ThumbShiftJudge.Stroke]) -> [ClientAction] {
-        strokes.flatMap { stroke -> [ClientAction] in
-            let event: KeyEvent
+        perform(events: strokes.map { stroke in
             switch stroke {
             case .character(var character, let thumb):
                 character.chordText = character.keyLabel.flatMap { ThumbShiftLayout.text(forKey: $0, thumb: thumb, settings: settings.current) }
-                event = character
+                return character
             case .thumb(let thumb):
-                event = thumb
+                return thumb
             }
+        })
+    }
+
+    private func perform(events: [KeyEvent]) -> [ClientAction] {
+        events.flatMap { event -> [ClientAction] in
             let result = handleDecided(event, context: thumbShiftContext)
             guard !result.handled else { return result.actions }
             switch event.key {
@@ -597,6 +669,7 @@ public final class InputSession {
             lateCorrection = nil
             // 決まっていない打鍵は，秘密の欄に入れずに捨てる
             thumbShift = ThumbShiftJudge()
+            chordJudge = ChordJudge()
             let closing = closePalette()
             guard isComposing else { return closing }
             let shown = displayedText

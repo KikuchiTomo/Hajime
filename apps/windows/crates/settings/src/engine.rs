@@ -97,13 +97,15 @@ impl std::fmt::Debug for WordRegistration {
 }
 
 /// ファイルの読み書きの結果
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileOutcome {
     Done,
-    /// 読み込んで足した件数と，形が合わずに飛ばした件数(数えない読み込みでは 0)
+    /// 読み込んで足した件数と，形が合わずに飛ばした件数(数えない読み込みでは 0)．
+    /// note は，飛ばした行の理由と数の文(配列の表のファイルの読み込みだけ)
     Imported {
         added: u32,
         skipped: u32,
+        note: Option<String>,
     },
     Failed(FileFailure),
 }
@@ -147,9 +149,15 @@ impl<E: Engine> EngineStore<E> {
         match self.engine.request_file(task.request(path)) {
             None => Err(StoreError::Unavailable),
             Some(ResponseBody::Done) => Ok(FileOutcome::Done),
-            Some(ResponseBody::Imported { added, skipped }) => {
-                Ok(FileOutcome::Imported { added, skipped })
-            }
+            Some(ResponseBody::Imported {
+                added,
+                skipped,
+                note,
+            }) => Ok(FileOutcome::Imported {
+                added,
+                skipped,
+                note,
+            }),
             Some(ResponseBody::FileFailed { reason }) => Ok(FileOutcome::Failed(reason)),
             Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
             Some(_) => Err(StoreError::Malformed),
@@ -616,10 +624,12 @@ fn import_outcome(response: Option<ResponseBody>) -> Result<FileOutcome, StoreEr
         Some(ResponseBody::DictionaryImported { dictionary }) => Ok(FileOutcome::Imported {
             added: dictionary.word_count,
             skipped: 0,
+            note: None,
         }),
         Some(ResponseBody::AssociationImported { dictionary }) => Ok(FileOutcome::Imported {
             added: dictionary.group_count,
             skipped: 0,
+            note: None,
         }),
         Some(ResponseBody::FileFailed { reason }) => Ok(FileOutcome::Failed(reason)),
         Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
@@ -731,13 +741,15 @@ mod tests {
         let engine = scripted(Some(ResponseBody::Imported {
             added: 3,
             skipped: 1,
+            note: None,
         }));
         let store = EngineStore::new(&engine);
         assert_eq!(
             store.run_file(task, "C:\\r.tsv".into()),
             Ok(FileOutcome::Imported {
                 added: 3,
-                skipped: 1
+                skipped: 1,
+                note: None,
             })
         );
         assert_eq!(
@@ -799,7 +811,8 @@ mod tests {
             store.import_dictionary(DictionaryList::Association, "C:\\a.txt".into(), None),
             Ok(FileOutcome::Imported {
                 added: 7,
-                skipped: 0
+                skipped: 0,
+                note: None,
             })
         );
         assert_eq!(
@@ -829,7 +842,8 @@ mod tests {
             *later.lock().unwrap(),
             Some(Ok(FileOutcome::Imported {
                 added: 7,
-                skipped: 0
+                skipped: 0,
+                note: None,
             }))
         );
         let engine = scripted(None);
