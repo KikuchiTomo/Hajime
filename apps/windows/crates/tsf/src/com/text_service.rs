@@ -918,7 +918,7 @@ impl TextService_Impl {
                 let mode = state.mode;
                 self.set_state(state);
                 self.show_mode(mode);
-                let applied = self.apply_operations(context, operations);
+                let applied = self.apply_operations(context, operations, handled);
                 self.schedule_timer(wake);
                 // 断られた組み立てをエンジンにやめさせる(編集がこの中で済んで断られたとき)．キーはアプリに渡す
                 if self.abandon_refused() {
@@ -960,7 +960,14 @@ impl TextService_Impl {
     }
 
     /// 操作を文書に反映する．再変換を頼まれたのに始められなかった(選んでいる文字が無い)ときは false
-    fn apply_operations(&self, context: &ITfContext, operations: Vec<EditOperation>) -> bool {
+    ///
+    /// handled が false(このキーはあとでアプリに渡る)で確定を含むときは，キーより先に確定が済むよう同期で書く
+    fn apply_operations(
+        &self,
+        context: &ITfContext,
+        operations: Vec<EditOperation>,
+        handled: bool,
+    ) -> bool {
         let mut edits = Vec::new();
         let mut reconversion = None;
         let mut registration = None;
@@ -998,104 +1005,110 @@ impl TextService_Impl {
         let starts = edits.iter().any(|edit| {
             matches!(edit, EditOperation::SetComposition { segments, .. } if !CompositionPlan::new(segments).is_empty())
         });
-        let requested = edit_session::request(
-            context,
-            client_id,
-            TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
-            move |ec| {
-                let (mut composition, atoms) = {
-                    let inner = service.inner.borrow();
-                    (inner.composition.clone(), inner.atoms.clone())
-                };
-                let mut result = Ok(());
-                // 候補のウィンドウをそろえる字(組み立て中の文字の頭からの UTF-16 の位置)．無ければ頭にそろえる
-                let mut panel_anchor = None;
-                // この返事で書き換えた組み立て中の文字(そろえる字を前の返事から引き継ぐかを決める)
-                let mut written = None;
-                for edit in edits {
-                    if let EditOperation::SetComposition {
-                        panel_anchor: anchor,
-                        segments,
-                        ..
-                    } = &edit
-                    {
-                        panel_anchor = *anchor;
-                        written = Some(CompositionPlan::new(segments).text);
-                    }
-                    result = match edit {
-                        EditOperation::Commit { text } => {
-                            commit(ec, &target, &mut composition, &text)
-                        }
-                        EditOperation::SetComposition {
-                            segments,
-                            caret,
-                            replaced_length,
-                            ..
-                        } => show(
-                            ec,
-                            &target,
-                            &mut composition,
-                            &CompositionPlan::new(&segments).with_caret(caret),
-                            replaced_length,
-                            &atoms,
-                            &sink,
-                        ),
-                        EditOperation::SelectMode { .. }
-                        | EditOperation::RequestReconversion { .. }
-                        | EditOperation::RequestWordRegistration { .. }
-                        | EditOperation::ShowMenu => Ok(()),
-                    };
-                    if result.is_err() {
-                        break;
-                    }
-                }
-                // 添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる(基準が行き来してウィンドウが動き続けないように)
-                let panel_anchor = {
-                    let mut inner = service.inner.borrow_mut();
-                    if composition.is_none() {
-                        inner.panel_anchor.reset();
-                        None
-                    } else {
-                        inner.panel_anchor.resolve(written.as_deref(), panel_anchor)
-                    }
-                };
-                // 候補のウィンドウを置く基準(そろえる字があればその字)と，組み立て中の文字全体の位置(予測のウィンドウを右に置く基準)
-                let rects = composition.as_ref().and_then(|current| {
-                    let whole = text_rect(ec, &target, current).ok()?;
-                    let caret = panel_anchor
-                        .and_then(|offset| anchored_rect(ec, &target, current, offset, &whole))
-                        .unwrap_or_else(|| whole.clone());
-                    Some((caret, whole))
-                });
-                let caret = rects.as_ref().map(|(caret, _)| caret.clone());
-                // 入力先が組み立てを始めさせなかった．あとから済んだ編集でも分かるよう，ここで覚える
-                let refused = refusal::is_refused(starts, result.is_err(), composition.is_some());
-                let (engine, session) = {
-                    let mut inner = service.inner.borrow_mut();
-                    if refused {
-                        inner.refusal.refused();
-                    }
-                    inner.composition = composition;
-                    if caret.is_some() {
-                        inner.caret = caret.clone();
-                    }
-                    (inner.engine.clone(), inner.session)
-                };
-                if let (Some(engine), Some(session), Some((rect, whole))) = (engine, session, rects)
+        let commits_before_key = !handled
+            && edits
+                .iter()
+                .any(|edit| matches!(edit, EditOperation::Commit { .. }));
+        let body = move |ec: u32| {
+            let (mut composition, atoms) = {
+                let inner = service.inner.borrow();
+                (inner.composition.clone(), inner.atoms.clone())
+            };
+            let mut result = Ok(());
+            // 候補のウィンドウをそろえる字(組み立て中の文字の頭からの UTF-16 の位置)．無ければ頭にそろえる
+            let mut panel_anchor = None;
+            // この返事で書き換えた組み立て中の文字(そろえる字を前の返事から引き継ぐかを決める)
+            let mut written = None;
+            for edit in edits {
+                if let EditOperation::SetComposition {
+                    panel_anchor: anchor,
+                    segments,
+                    ..
+                } = &edit
                 {
-                    let _ = engine.send(RequestBody::Caret {
-                        session,
-                        rect,
-                        composition: Some(whole),
-                    });
+                    panel_anchor = *anchor;
+                    written = Some(CompositionPlan::new(segments).text);
                 }
-                // エンジンに組み立てをやめさせるのは，編集を終えてから(時計で)行う
+                result = match edit {
+                    EditOperation::Commit { text } => commit(ec, &target, &mut composition, &text),
+                    EditOperation::SetComposition {
+                        segments,
+                        caret,
+                        replaced_length,
+                        ..
+                    } => show(
+                        ec,
+                        &target,
+                        &mut composition,
+                        &CompositionPlan::new(&segments).with_caret(caret),
+                        replaced_length,
+                        &atoms,
+                        &sink,
+                    ),
+                    EditOperation::SelectMode { .. }
+                    | EditOperation::RequestReconversion { .. }
+                    | EditOperation::RequestWordRegistration { .. }
+                    | EditOperation::ShowMenu => Ok(()),
+                };
+                if result.is_err() {
+                    break;
+                }
+            }
+            // 添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる(基準が行き来してウィンドウが動き続けないように)
+            let panel_anchor = {
+                let mut inner = service.inner.borrow_mut();
+                if composition.is_none() {
+                    inner.panel_anchor.reset();
+                    None
+                } else {
+                    inner.panel_anchor.resolve(written.as_deref(), panel_anchor)
+                }
+            };
+            // 候補のウィンドウを置く基準(そろえる字があればその字)と，組み立て中の文字全体の位置(予測のウィンドウを右に置く基準)
+            let rects = composition.as_ref().and_then(|current| {
+                let whole = text_rect(ec, &target, current).ok()?;
+                let caret = panel_anchor
+                    .and_then(|offset| anchored_rect(ec, &target, current, offset, &whole))
+                    .unwrap_or_else(|| whole.clone());
+                Some((caret, whole))
+            });
+            let caret = rects.as_ref().map(|(caret, _)| caret.clone());
+            // 入力先が組み立てを始めさせなかった．あとから済んだ編集でも分かるよう，ここで覚える
+            let refused = refusal::is_refused(starts, result.is_err(), composition.is_some());
+            let (engine, session) = {
+                let mut inner = service.inner.borrow_mut();
                 if refused {
-                    service.schedule_timer(Some(0));
+                    inner.refusal.refused();
                 }
-                result
-            },
-        );
+                inner.composition = composition;
+                if caret.is_some() {
+                    inner.caret = caret.clone();
+                }
+                (inner.engine.clone(), inner.session)
+            };
+            if let (Some(engine), Some(session), Some((rect, whole))) = (engine, session, rects) {
+                let _ = engine.send(RequestBody::Caret {
+                    session,
+                    rect,
+                    composition: Some(whole),
+                });
+            }
+            // エンジンに組み立てをやめさせるのは，編集を終えてから(時計で)行う
+            if refused {
+                service.schedule_timer(Some(0));
+            }
+            result
+        };
+        let requested = if commits_before_key {
+            edit_session::request_before_return(context, client_id, body)
+        } else {
+            edit_session::request(
+                context,
+                client_id,
+                TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+                body,
+            )
+        };
         // 編集そのものを断られた(読み取り専用の入力先など)ときも，組み立てを断られたものとして扱う
         let has_composition = self.inner.borrow().composition.is_some();
         if refusal::is_refused(starts, requested.is_err(), has_composition) {
