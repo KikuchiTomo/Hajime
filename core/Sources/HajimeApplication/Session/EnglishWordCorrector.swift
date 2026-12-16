@@ -335,12 +335,14 @@ final class EnglishWordCorrector {
         // 1 つ英単語にすると，その隣の語も調べられるようになる(「/usr/bin/php」の usr → bin)
         for _ in 0..<DefaultSettings.maximumWordsReadAsRomaji {
             let sides = composition.symbolPositions().flatMap { symbol -> [Range<Int>] in
-                guard symbol.key == "/", [shown, "/"].contains(String(symbol.text)), symbol.followsEnglish || symbol.precedesEnglish else { return [] }
+                // パス(「/home/tomo」)は，「/」の前後の語が英単語でなくても，英字だけなら全部英字の並びにする
+                guard symbol.key == "/", [shown, "/"].contains(String(symbol.text)), symbol.followsEnglish || symbol.precedesEnglish || isPath else { return [] }
                 return (symbol.followsEnglish ? [] : [symbol.before]) + (symbol.precedesEnglish ? [] : [symbol.after])
             }.filter { side in
-                (2...DefaultSettings.minimumWordReadAsRomajiLength).contains(side.count) && keys[side].allSatisfy { $0.isASCII && $0.isLowercase && $0.isLetter }
-                    // パスの中の略した名前(「/usr/bin」の usr)は英語の辞書に無いので，ローマ字として読めなければ英字とみなす
-                    && (lexicon.isWord(String(keys[side])) || (isPath && WordLanguageClassifier.reading(of: String(keys[side])) == nil))
+                (isPath ? side.count >= 1 : (2...DefaultSettings.minimumWordReadAsRomajiLength).contains(side.count))
+                    && keys[side].allSatisfy { $0.isASCII && $0.isLowercase && $0.isLetter }
+                    // パスの中の名前は，英語の辞書に無くても(「/usr/bin」の usr)，かなに読めても(「/home/tomo」)英字とみなす
+                    && (isPath || lexicon.isWord(String(keys[side])))
             }
             guard !sides.isEmpty else { break }
             let words = (englishRanges(in: composition, keys: keys, excluding: sides) + sides.map { .init(keys: $0, word: String(keys[$0])) })
