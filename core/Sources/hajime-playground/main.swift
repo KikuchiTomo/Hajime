@@ -146,6 +146,8 @@ MainActor.assumeIsolated {
             let rest = values.suffix(tail)
             playground.engine.combinedSelectionWeights = .init(models: models, table: rest[rest.startIndex], search: rest[rest.startIndex + 1],
                                                                missing: rest[rest.startIndex + 2])
+            // 渡した重みを，学習した重みで選び直した変換にも使う(既定では別の重みを使う)
+            playground.engine.learnedSelectionWeights = nil
         }
         if let count = arguments.value(of: "--selection-search-count").flatMap(Int.init) { playground.engine.combinedSelectionSearchCount = count }
         print("Zenzai: \(playground.engine.usesZenzai ? "あり" : "なし")")

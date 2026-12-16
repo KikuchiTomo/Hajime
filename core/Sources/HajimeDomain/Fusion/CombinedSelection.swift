@@ -5,6 +5,8 @@
 ///   1 つのモデルの点数だけで選び直しても第 1 候補は良くならないので，出どころの違う点数を足す
 /// - モデルの数は重みの数で決まる(今は 2 つ．モデルを 1 つにするときは，重みを 1 つにする)
 /// - 探索の候補に無い表記(モデルだけが出した文)は探索の値が無いので，探索の候補の値のいちばん低い値で埋め，決めた値(missing)を足す
+/// - 文全体の候補を学習した重みで選び直したとき(SentenceRanking)は，探索の値の代わりに，選び直しに使った点数(learned)を足せる．
+///   探索の値は選び直した順に割り当て直したもので，選び直しの点数の差は残っていないため
 /// - どれかのモデルで採点できなかった候補は並べない(採点の上限に入らなかった候補を，点数の無いまま選ばない)
 public enum CombinedSelection {
     /// 候補 1 つの点数
@@ -15,11 +17,14 @@ public enum CombinedSelection {
         public var table: Double
         /// 探索の値．探索の候補に無ければ nil
         public var search: Double?
+        /// 文全体の候補を選び直すときに，学習した重みで求めた点数．選び直していないか，探索の候補に無ければ nil
+        public var learned: Double?
 
-        public init(models: [Double?], table: Double, search: Double?) {
+        public init(models: [Double?], table: Double, search: Double?, learned: Double? = nil) {
             self.models = models
             self.table = table
             self.search = search
+            self.learned = learned
         }
     }
 
@@ -29,13 +34,16 @@ public enum CombinedSelection {
         public var models: [Double]
         public var table: Double
         public var search: Double
+        /// 学習した重みで求めた点数の重み
+        public var learned: Double
         /// 探索の候補に無い表記に足す値
         public var missing: Double
 
-        public init(models: [Double], table: Double, search: Double, missing: Double) {
+        public init(models: [Double], table: Double, search: Double, learned: Double = 0, missing: Double) {
             self.models = models
             self.table = table
             self.search = search
+            self.learned = learned
             self.missing = missing
         }
     }
@@ -44,8 +52,10 @@ public enum CombinedSelection {
     public static func totals(_ entries: [Entry], weights: Weights) -> [Double?] {
         // 探索の値の無い候補を埋める値．探索の候補が 1 つも無ければ 0(どの候補にも同じ値が入るので，並びには効かない)
         let floor = entries.compactMap(\.search).min() ?? 0
+        let learnedFloor = entries.compactMap(\.learned).min() ?? 0
         return entries.map { entry in
             var total = weights.table * entry.table + weights.search * (entry.search ?? floor) + (entry.search == nil ? weights.missing : 0)
+            total += weights.learned * (entry.learned ?? learnedFloor)
             for (index, weight) in weights.models.enumerated() {
                 guard index < entry.models.count, let score = entry.models[index] else { return nil }
                 total += weight * score
