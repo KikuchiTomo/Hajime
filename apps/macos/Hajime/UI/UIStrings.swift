@@ -1057,6 +1057,8 @@ enum UIStrings {
     enum Menu {
         static let openSettings = "設定を開く…"
         static let liveConversion = "ライブ変換"
+        /// 止めているあいだは印を付ける．止めているあいだは学習も文脈学習も記録しない(設定には書かず，再起動で学習に戻る)
+        static let learningPause = "学習を一時停止"
         static let handwriting = "手書き入力"
         static let palette = "絵文字と記号"
         static let checkForUpdates = "更新を確認…"

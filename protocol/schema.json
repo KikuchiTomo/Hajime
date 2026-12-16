@@ -491,6 +491,10 @@
         {
           "name": "palette",
           "type": "bool?"
+        },
+        {
+          "name": "learningPaused",
+          "type": "bool?"
         }
       ]
     },
@@ -507,6 +511,9 @@
         },
         {
           "name": "openUserDictionary"
+        },
+        {
+          "name": "toggleLearningPause"
         }
       ]
     },

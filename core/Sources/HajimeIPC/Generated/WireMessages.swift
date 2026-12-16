@@ -512,8 +512,9 @@ public struct WireSettingsSnapshot: Sendable, Equatable, Codable {
     public var candidateFontSize: Double
     public var handwriting: Bool?
     public var palette: Bool?
+    public var learningPaused: Bool?
 
-    public init(theme: String, inputStyle: String, liveConversion: Bool, showsModeIndicator: Bool, showsKeyHints: Bool, candidateFontSize: Double, handwriting: Bool? = nil, palette: Bool? = nil) {
+    public init(theme: String, inputStyle: String, liveConversion: Bool, showsModeIndicator: Bool, showsKeyHints: Bool, candidateFontSize: Double, handwriting: Bool? = nil, palette: Bool? = nil, learningPaused: Bool? = nil) {
         self.theme = theme
         self.inputStyle = inputStyle
         self.liveConversion = liveConversion
@@ -522,6 +523,7 @@ public struct WireSettingsSnapshot: Sendable, Equatable, Codable {
         self.candidateFontSize = candidateFontSize
         self.handwriting = handwriting
         self.palette = palette
+        self.learningPaused = learningPaused
     }
 }
 
@@ -534,6 +536,7 @@ public enum WireMenuCommand: Sendable, Equatable, Codable {
     case toggleLiveConversion
     case openSettings
     case openUserDictionary
+    case toggleLearningPause
 
     private enum CodingKeys: String, CodingKey {
         case type
@@ -549,6 +552,8 @@ public enum WireMenuCommand: Sendable, Equatable, Codable {
             self = .openSettings
         case "openUserDictionary":
             self = .openUserDictionary
+        case "toggleLearningPause":
+            self = .toggleLearningPause
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -563,6 +568,8 @@ public enum WireMenuCommand: Sendable, Equatable, Codable {
             try container.encode("openSettings", forKey: .type)
         case .openUserDictionary:
             try container.encode("openUserDictionary", forKey: .type)
+        case .toggleLearningPause:
+            try container.encode("toggleLearningPause", forKey: .type)
         }
     }
 }
@@ -573,6 +580,7 @@ extension WireMenuCommand: CustomStringConvertible, CustomDebugStringConvertible
         case .toggleLiveConversion: "WireMenuCommand.toggleLiveConversion"
         case .openSettings: "WireMenuCommand.openSettings"
         case .openUserDictionary: "WireMenuCommand.openUserDictionary"
+        case .toggleLearningPause: "WireMenuCommand.toggleLearningPause"
         }
     }
     public var debugDescription: String { description }

@@ -19,6 +19,7 @@ final class InputMenuBuilder {
         var checkForUpdates: Selector
         var registerWord: Selector
         var openUserDictionary: Selector
+        var toggleLearningPause: Selector
     }
 
     private let settings: any SettingsStoring
@@ -47,22 +48,27 @@ final class InputMenuBuilder {
     private var liveConversionItem: NSMenuItem?
     private var handwritingItem: NSMenuItem?
     private var paletteItem: NSMenuItem?
+    private var learningPauseItem: NSMenuItem?
 
     func menu(actions: Actions) -> NSMenu {
         if let cachedMenu {
             liveConversionItem?.state = settings.current.liveConversion ? .on : .off
             syncHandwritingItem(in: cachedMenu)
             syncPaletteItem(in: cachedMenu)
+            learningPauseItem?.state = settings.current.learningPaused ? .on : .off
             return cachedMenu
         }
         let menu = NSMenu()
         let live = NSMenuItem(title: UIStrings.Menu.liveConversion, action: actions.toggleLiveConversion, keyEquivalent: "")
         live.state = settings.current.liveConversion ? .on : .off
         menu.addItem(live)
+        let pause = learningPauseMenuItem(actions: actions)
+        menu.addItem(pause)
         menu.addItem(.separator())
         for item in toolItems(actions: actions) { menu.addItem(item) }
         cachedMenu = menu
         liveConversionItem = live
+        learningPauseItem = pause
         handwritingItem = NSMenuItem(title: UIStrings.Menu.handwriting, action: actions.handwriting, keyEquivalent: "")
         paletteItem = NSMenuItem(title: UIStrings.Menu.palette, action: actions.palette, keyEquivalent: "")
         syncHandwritingItem(in: menu)
@@ -94,6 +100,13 @@ final class InputMenuBuilder {
         }
     }
 
+    /// 学習の一時停止(R-17)．人に画面を見せるときなどにすぐ切り替えられるよう，いつも出す．止めているあいだは印を付ける
+    private func learningPauseMenuItem(actions: Actions) -> NSMenuItem {
+        let item = NSMenuItem(title: UIStrings.Menu.learningPause, action: actions.toggleLearningPause, keyEquivalent: "")
+        item.state = settings.current.learningPaused ? .on : .off
+        return item
+    }
+
     /// 区切りの線より下の項目(単語の登録・ユーザー辞書・設定・更新)．Windows の入力メニューと同じ順に並べる
     private func toolItems(actions: Actions) -> [NSMenuItem] {
         [
@@ -113,6 +126,7 @@ final class InputMenuBuilder {
         menu.addItem(live)
         if settings.current.handwriting { menu.addItem(NSMenuItem(title: UIStrings.Menu.handwriting, action: actions.handwriting, keyEquivalent: "")) }
         if settings.current.palette { menu.addItem(NSMenuItem(title: UIStrings.Menu.palette, action: actions.palette, keyEquivalent: "")) }
+        menu.addItem(learningPauseMenuItem(actions: actions))
         menu.addItem(.separator())
         for item in toolItems(actions: actions) { menu.addItem(item) }
         for item in menu.items { item.target = target }
@@ -137,6 +151,13 @@ final class InputMenuBuilder {
         } catch {
             logger.error("設定を保存できませんでした: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// 学習の一時停止を切り替える．設定のファイルには書かず，再起動すると学習に戻る(Settings.learningPaused)
+    func handleToggleLearningPause() {
+        // 打った文字や読みは扱わないので，切り替えたことだけを記録する
+        logger.notice("入力メニュー: 学習の一時停止を切り替えます")
+        try? settings.update { $0.learningPaused.toggle() }
     }
 
     /// 更新用のアプリを起動する(R-19)

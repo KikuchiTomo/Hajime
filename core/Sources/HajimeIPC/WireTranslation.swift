@@ -519,7 +519,8 @@ public struct RoutedActions: Sendable, Equatable {
     /// hints と listHints は分岐図と一覧の足元のキーの案内(FooterHints)．paletteCellSize は設定のパレットのマスの大きさ，paletteScale は倍率(パレットを出すときに添える)
     public init(_ actions: [ClientAction], anchor: WireRect?, composition: WireRect? = nil, hints: (LatticePanel) -> [WireKeyHint] = { _ in [] },
                 listHints: (CandidatePanel) -> [WireKeyHint] = { _ in [] }, placedHints: (LatticePanel) -> WireBranchHints? = { _ in nil },
-                paletteCellSize: Double = DefaultSettings.paletteCellSize, paletteScale: Double = DefaultSettings.paletteScale) {
+                paletteCellSize: Double = DefaultSettings.paletteCellSize, paletteScale: Double = DefaultSettings.paletteScale,
+                learningPaused: Bool = false) {
         // 次の組み立て中の文字で置き換える，入力位置の前の文字の長さ(予測の確定の取り消し)
         var replacedLength: UInt32?
         for action in actions {
@@ -542,7 +543,8 @@ public struct RoutedActions: Sendable, Equatable {
             case .hideCandidates:
                 ui.append(.hide)
             case .showModeIndicator(let mode):
-                ui.append(.showMode(mode: WireInputMode(mode), anchor: anchor, label: nil))
+                // 学習を一時停止しているあいだは，モード表示に「学習停止中」を添えて，止めていることを分かるようにする
+                ui.append(.showMode(mode: WireInputMode(mode), anchor: anchor, label: learningPaused ? IndicatorLabels.label(for: mode, learningPaused: true) : nil))
             case .showNote(let note):
                 ui.append(.showNote(note: WireNote(note), anchor: anchor))
             case .showPrediction(let prediction):

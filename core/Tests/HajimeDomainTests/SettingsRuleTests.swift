@@ -1113,3 +1113,28 @@ struct ImportedDictionarySettingTests {
         #expect(decoded.importedDictionaries.map(\.name) == ["c"])
     }
 }
+
+@Suite("学習の一時停止")
+struct LearningPauseTests {
+    @Test("止めているあいだは，学習する設定だけ「読むだけ」と同じになる．読むだけ・無効は変わらない")
+    func effectiveLearning() {
+        var settings = Settings()
+        #expect(!settings.learningPaused)
+        for mode in LearningMode.allCases {
+            settings.learning = mode
+            settings.learningPaused = false
+            #expect(settings.effectiveLearning == mode)
+            settings.learningPaused = true
+            #expect(settings.effectiveLearning == (mode == .enabled ? .readOnly : mode))
+        }
+    }
+
+    @Test("止めているかどうかは，設定のファイルの形に出ない")
+    func notEncoded() throws {
+        var settings = Settings()
+        let plain = try SettingsCoding.encode(settings)
+        settings.learningPaused = true
+        #expect(try SettingsCoding.encode(settings) == plain)
+        #expect(try SettingsCoding.decode(plain).learningPaused == false)
+    }
+}

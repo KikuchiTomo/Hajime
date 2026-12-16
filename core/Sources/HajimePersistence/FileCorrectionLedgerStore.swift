@@ -29,12 +29,12 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
     }
 
     public var ledger: CorrectionLedger {
-        guard settings.current.learning != .disabled else { return CorrectionLedger() }
+        guard settings.current.effectiveLearning != .disabled else { return CorrectionLedger() }
         return load() ?? CorrectionLedger()
     }
 
     public func update(_ change: (inout CorrectionLedger) -> Void) {
-        guard settings.current.learning == .enabled else { return }
+        guard settings.current.effectiveLearning == .enabled else { return }
         // 今はファイルを開けなければ，この 1 件は残さない(空の記録に足して書くと，前の記録をすべて消してしまう)
         guard var changed = load() else { return }
         change(&changed)
@@ -44,7 +44,7 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
     }
 
     public func flush() {
-        guard hasUnsavedRemoval || (hasUnsavedChanges && settings.current.learning == .enabled), let loaded else { return }
+        guard hasUnsavedRemoval || (hasUnsavedChanges && settings.current.effectiveLearning == .enabled), let loaded else { return }
         guard save(loaded) else { return }
         hasUnsavedChanges = false
         hasUnsavedRemoval = false

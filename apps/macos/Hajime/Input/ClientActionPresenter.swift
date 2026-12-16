@@ -180,7 +180,8 @@ final class ClientActionPresenter {
                     reading.hide()
                 }
             case .showModeIndicator(let mode):
-                modeIndicator.show(mode, caret: caretRect(of: client), theme: ThemeChoice(settings.current), duration: settings.current.modeIndicatorDuration)
+                modeIndicator.show(mode, learningPaused: settings.current.learningPaused, caret: caretRect(of: client), theme: ThemeChoice(settings.current),
+                                   duration: settings.current.modeIndicatorDuration)
                 // 読みのウィンドウを出していれば，モード表示に重ならないよう置き直す
                 if shownReading != nil { placesWindows = true }
             case .selectMode(let mode):

@@ -31,6 +31,27 @@ struct FileSettingsStoreTests {
         #endif
     }
 
+    @Test("学習の一時停止は設定のファイルに書かず，ファイルを読み直しても残り，再起動で戻る")
+    func learningPauseIsNotStored() throws {
+        let url = temporaryFile()
+        let store = FileSettingsStore(fileURL: url)
+        try store.update { $0.liveConversion = false }
+        let written = try Data(contentsOf: url)
+        var changes = 0
+        store.observe { _ in changes += 1 }
+        try store.update { $0.learningPaused = true }
+        #expect(store.current.learningPaused)
+        #expect(changes == 1)
+        // 一時停止だけが変わったときは，ファイルを書き換えない
+        #expect(try Data(contentsOf: url) == written)
+        // 別の設定を変えて書いても，ファイルには一時停止が入らず，止めたままにする
+        try store.update { $0.yenKey = .alwaysYen }
+        store.reload()
+        #expect(store.current.learningPaused)
+        #expect(FileSettingsStore(fileURL: url).current.learningPaused == false)
+        #expect(FileSettingsStore(fileURL: url).current.yenKey == .alwaysYen)
+    }
+
     @Test("カスタムテーマの色を変えて保存すると，settings.json の customThemes に #RRGGBB で書き，読み直せる")
     func customThemeColor() throws {
         let url = temporaryFile()

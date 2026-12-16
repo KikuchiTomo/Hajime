@@ -323,6 +323,21 @@ struct EngineServiceTests {
         #expect(opened.value == 1)
     }
 
+    @Test("入力メニューの「学習を一時停止」で，学習を止め，もう一度選ぶと戻る．止めていることは設定の読み取りにも出る")
+    func learningPauseMenu() {
+        let id = greeted()
+        #expect(!settings.current.learningPaused)
+        #expect(settings.current.effectiveLearning == .enabled)
+        #expect(service.handle(WireRequest(id: 33, body: .menu(command: .toggleLearningPause)), from: id).body == .done)
+        #expect(settings.current.learningPaused)
+        #expect(settings.current.effectiveLearning == .readOnly)
+        #expect(service.snapshot.learningPaused == true)
+        #expect(service.handle(WireRequest(id: 34, body: .menu(command: .toggleLearningPause)), from: id).body == .done)
+        #expect(!settings.current.learningPaused)
+        #expect(settings.current.effectiveLearning == .enabled)
+        #expect(service.snapshot.learningPaused == false)
+    }
+
     private func fields(_ body: WireRequestBody, from id: EngineService.ConnectionID) -> [String: JSONValue]? {
         guard case .settingsFields(let values) = service.handle(WireRequest(id: 20, body: body), from: id).body,
               let data = values.data(using: .utf8) else { return nil }

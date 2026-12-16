@@ -523,7 +523,7 @@ final class HajimeInputController: IMKInputController {
         .init(toggleLiveConversion: #selector(toggleLiveConversion(_:)), handwriting: #selector(openHandwriting(_:)),
               palette: #selector(openPalette(_:)), openSettings: #selector(showPreferences(_:)),
               checkForUpdates: #selector(checkForUpdates(_:)), registerWord: #selector(registerWord(_:)),
-              openUserDictionary: #selector(openUserDictionary(_:)))
+              openUserDictionary: #selector(openUserDictionary(_:)), toggleLearningPause: #selector(toggleLearningPause(_:)))
     }
 
     /// 入力メニューの「単語の登録…」．入力先で選んでいる文字を単語の欄に，その読みを読みの欄に入れて，ユーザー辞書の画面を開く
@@ -579,6 +579,11 @@ final class HajimeInputController: IMKInputController {
 
     @MainActor @objc func toggleLiveConversion(_ sender: Any) {
         menuBuilder.handleToggleLiveConversion()
+    }
+
+    /// 入力メニューの「学習を一時停止」
+    @MainActor @objc func toggleLearningPause(_ sender: Any) {
+        menuBuilder.handleToggleLearningPause()
     }
 
     /// 入力メニューの「更新を確認」

@@ -2121,7 +2121,7 @@ public final class InputSession {
         guard shortcodeInputAvailable, !name.isEmpty, let paletteServices, let index = paletteServices.catalog.index,
               let item = index.catalog.item(forShortcode: name) else { return nil }
         let usage = paletteServices.usage
-        if settings.current.paletteRecordsHistory {
+        if settings.current.paletteRecordsHistory, !settings.current.learningPaused {
             let now = paletteServices.now()
             usage.update { $0.record(item.text, at: now) }
         }
@@ -2576,7 +2576,7 @@ public final class InputSession {
             // 設定(自動修正のキャンセルを学習)がオンなら，わざとそう打った語句として覚え，次から直さない
             usage?.record(.readingCorrectionUndone)
             var actions = render(context: context)
-            if settings.current.remembersRejectedCorrections, !isPrivateField, let phrase = readingCorrector.rejectedPhrase,
+            if settings.current.remembersRejectedCorrections, !isPrivateField, !settings.current.learningPaused, let phrase = readingCorrector.rejectedPhrase,
                 rejections?.recordRejected(phrase: phrase) == true {
                 actions.append(.showNote(PanelBuilder.correctionRememberedNote(phrase)))
             }
@@ -2754,7 +2754,7 @@ public final class InputSession {
     ///   - range: 確定した読みの範囲(先頭の文節だけを確定したとき)．nil なら全体
     private func recordCorrections(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], cards: [Range<Int>] = [],
                                    in range: Range<Int>? = nil) {
-        guard recordsInput, let correctionRecorder else { return }
+        guard recordsInput, !settings.current.learningPaused, let correctionRecorder else { return }
         let reading = composition.conversionReading
         // AI が出した文節は語の区切りと固有名詞の種類を持たないので，違う所だけ辞書の語に切り直してから比べる(直した語だけを取り出すため)
         let refined = CorrectionRefinement.refined(shown: shown, committed: committed, reading: reading) { converter.alignedWords(of: $0, reading: $1) }

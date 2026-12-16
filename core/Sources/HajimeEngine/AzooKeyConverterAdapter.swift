@@ -380,7 +380,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 変換に効く設定を入れる．設定が変わるたびに呼ぶ
     public func apply(_ settings: Settings) {
-        learningType = switch settings.learning {
+        learningType = switch settings.effectiveLearning {
         case .enabled: .inputAndOutput
         case .readOnly: .onlyOutput
         case .disabled: .nothing

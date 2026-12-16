@@ -10,6 +10,16 @@ public enum IndicatorLabels {
         }
     }
 
+    /// 学習を一時停止しているあいだのモード表示．止めていることが分かるよう「学習停止中」を添える
+    public static func label(for mode: InputMode, learningPaused: Bool) -> String {
+        learningPaused ? label(for: mode) + " " + learningPausedLabel : label(for: mode)
+    }
+
+    public static let learningPausedLabel = "学習停止中"
+    /// 一時停止を切り替えた直後に入力位置の近くに出す短い案内
+    public static let learningPausedNote = "学習を一時停止しました"
+    public static let learningResumedNote = "学習を再開しました"
+
     /// 入力方式を切り替えたときのタグ
     public static func label(for style: InputStyle) -> String {
         switch style {

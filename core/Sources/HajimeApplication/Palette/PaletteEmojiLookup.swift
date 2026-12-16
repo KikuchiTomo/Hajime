@@ -54,11 +54,11 @@ public final class PaletteEmojiLookup: EmojiLooking {
 
     /// 選んだ記録を並びに使うか．学ばず学んだことも使わない設定と，パレットの履歴を残さない設定では使わない
     private var usesHistory: Bool {
-        settings.current.learning != .disabled && settings.current.paletteRecordsHistory
+        settings.current.effectiveLearning != .disabled && settings.current.paletteRecordsHistory
     }
 
     /// 選んだことを記録するか．新しく学ばない設定と，パレットの履歴を残さない設定では記録しない
     private var recordsHistory: Bool {
-        settings.current.learning == .enabled && settings.current.paletteRecordsHistory
+        settings.current.effectiveLearning == .enabled && settings.current.paletteRecordsHistory
     }
 }
