@@ -1205,6 +1205,10 @@ public final class InputSession {
     /// あれば，followUps のあとで continueFusion を finished になるまで呼ぶ
     public var awaitsWorkAfterShowing: Bool { awaitsFusionForList || shownScoring != nil }
 
+    /// 出した分岐図の，注目している文節の点数を待っているか．待つ時間は限られる(DefaultSettings.shownReorderWindow)ので，
+    /// あれば followUps の残りより先に，continueFusion を finished になるまで呼ぶ．残りを先にすると，その分だけ並べ替えが間に合わなくなる
+    public var awaitsShownScoring: Bool { shownScoring != nil }
+
     /// 合議を求め終える前に出した一覧を，まだ動かしていないか(求め終えたら合議の候補を足す)
     private var awaitsFusionForList: Bool {
         guard case .selecting = phase else { return false }
@@ -1247,8 +1251,13 @@ public final class InputSession {
             return .finished
         }
         guard latticeBuilder.prepareScoring(segment, reading: shown.reading, context: shown.context) else { return .waiting }
-        conversionArrivalHandler?()
-        shownScoring = nil
+        // 並べ替えは conversionDidArrive が行い，shownScoring もそこで外す．エンジンのプロセス(Windows・Linux)は，届いたことを覚えるだけで
+        // あとから conversionDidArrive を呼ぶので，ここで外すと並べ替えられない
+        guard let conversionArrivalHandler else {
+            shownScoring = nil
+            return .finished
+        }
+        conversionArrivalHandler()
         return .finished
     }
 

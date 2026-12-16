@@ -378,6 +378,8 @@ final class HajimeInputController: IMKInputController {
                 let signposter = InputSignposts.signposter
                 let actions = signposter.withIntervalSignpost("followUp") { step() }
                 signposter.withIntervalSignpost("present") { self.presenter.apply(actions, to: client) }
+                // 見えている文節の並べ替えは，ほかの文節の候補を足すより先に済ませる
+                if self.session.awaitsShownScoring { guard await self.fuse() else { return } }
             }
             // 合議を終える前に出した一覧は，続けて求め，合議の候補を後ろに足す(conversionArrived で出し直す)
             if let self, self.session.awaitsWorkAfterShowing { _ = await self.fuse() }
