@@ -138,6 +138,8 @@ MainActor.assumeIsolated {
         if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.candidateTreeTokenLimit = tokens }
         // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
+        // 英単語にするときの文全体の比べ方の下限を外し(0 にし)，今までの判定に戻す(同じビルドで比べるため)
+        if CommandLine.arguments.contains("--no-english-sentence-gain") { DefaultSettings.wordReadAsRomajiSentenceGain = 0 }
         // 点数を足して選ぶときの重み．表を替えると点数の目盛りが変わるので，表に合わせて決め直した値を渡す
         if let text = arguments.value(of: "--selection-weights") {
             let values = text.split(separator: ",").compactMap { Double($0) }

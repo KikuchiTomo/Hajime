@@ -706,7 +706,7 @@ final class EnglishWordCorrector {
                     sentenceGain = english - entire
                     if !sentenceGain.isFinite { sentenceGain = -.infinity }
                 }
-                guard sentenceGain > 0 else { continue }
+                guard sentenceGain > DefaultSettings.wordReadAsRomajiSentenceGain else { continue }
                 // 終わりがかなの区切りに合う語(「kite」→ きて)は日本語として打ったものとみなす．
                 // ただし，読みが日本語として読めない語(「file」→ ふぃぇ)と，文の全体で比べて英単語の方がはっきりもっともらしい語
                 // (「kyouhamessagegaarimasu」の message)は英単語として調べる
