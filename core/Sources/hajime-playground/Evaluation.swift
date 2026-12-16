@@ -240,7 +240,7 @@ enum Evaluation {
     /// service が無い(Zenzai なし)ときは訂正を求めずに見直す
     /// typingInterval を与えると，その間隔でキーを打ったときと同じに，打鍵の合間(correctionPrefetchDelay 止まったあと)に訂正を前もって求め，
     /// 次のキーで取り消す．打ち終えたあとも，見直すまで(correctionDelay)のあいだ前もって求める．見直しの時間は止まってから correctionDelay たったあとから測る
-    static func typo(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, typingInterval: Double? = nil, interrupts: Bool = false) throws {
+    static func typo(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, typingInterval: Double? = nil, interruptInterval: Double? = nil) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         let clock = ContinuousClock()
         var counts: [String: Int] = [:]
@@ -263,7 +263,7 @@ enum Evaluation {
             return task
         }
         // 訂正を求めているあいだ，同じモデルを使う変換を割り込ませる(変換に順番を譲っても，訂正の結果が変わらないことを確かめる)
-        let interrupter = interrupts ? ConversionInterrupter(session: engine.makeEvaluationSession()) : nil
+        let interrupter = interruptInterval.map { ConversionInterrupter(session: engine.makeEvaluationSession(), interval: $0) }
         defer { interrupter?.stop() }
         for line in lines {
             let columns = line.split(separator: "\t").map(String.init)
@@ -543,16 +543,16 @@ enum Evaluation {
     }
 }
 
-/// 決まった間隔で，まだ求めていない変換を頼み続けるもの(--evaluate-typo --interrupts)
+/// 決まった間隔で，まだ求めていない変換を頼み続けるもの(--evaluate-typo --interrupts <秒>)
 @MainActor
 private final class ConversionInterrupter {
     private var timer: Timer?
     private var count = 0
     private let session: any KanaKanjiConverting
 
-    init(session: any KanaKanjiConverting) {
+    init(session: any KanaKanjiConverting, interval: Double) {
         self.session = session
-        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.count += 1

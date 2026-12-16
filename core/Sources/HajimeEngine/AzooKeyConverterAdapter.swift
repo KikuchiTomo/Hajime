@@ -881,6 +881,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return result
     }
 
+    func setUrgent(_ urgent: Bool) {
+        engine.converterGate.setUrgent(urgent)
+    }
+
     func setTyping(_ typing: Bool) {
         self.typing = typing
     }
@@ -916,6 +920,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             deferredMiss = true
             wanted.set(reading)
         }
+        wanted.isAbandoned = false
         guard !backgroundBusy else {
             backgroundPending = (reading, settledOnly)
             return
@@ -993,10 +998,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 待って求める前に，動いている裏の変換を終わらせて結果を取り込む(同じ読みを二重に求めない)
-    private func settleBackground() {
+    /// - Parameter abandoning: 結果を使わないので，求めている途中でもやめさせる(入力を終えるとき)
+    private func settleBackground(abandoning: Bool = false) {
         guard backgroundBusy else { return }
         backgroundPending = nil
-        engine.conversionQueue.sync {}
+        if abandoning {
+            wanted.isAbandoned = true
+            engine.converterGate.interrupt()
+        }
+        engine.converterGate.waitForBackground { engine.conversionQueue.sync {} }
+        if abandoning { engine.converterGate.resume() }
         drainMailbox()
     }
 
@@ -1344,26 +1355,28 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let key = Self.scoreKey(texts, reading: reading, before: before, after: after)
         if let cached = scoreCache[key] { return cached }
         let started = ContinuousClock.now
-        let scores = segmentScoring(texts, reading: reading, before: before, after: after)()
+        let scores = segmentScoring(texts, reading: reading, before: before, after: after)() ?? texts.map { _ in nil }
         engine.recordScoringCallCost(ContinuousClock.now - started)
         scoreCache[key] = scores
         return scores
     }
 
     /// 検証木での採点．メインスレッドでも裏のスレッドでも動かせる
-    private func segmentScoring(_ texts: [String], reading: String, before: String, after: String) -> @Sendable () -> [Double?] {
+    /// キーの処理のために途中でやめさせられたら nil
+    private func segmentScoring(_ texts: [String], reading: String, before: String, after: String) -> @Sendable () -> [Double?]? {
         let left = (leftContext ?? "") + before
         let options = engine.options(leftContext: left.isEmpty ? nil : left, rightContext: after.isEmpty ? nil : after)
         let gate = engine.converterGate
         let session = scoringSessionID
         let limit = engine.candidateTreeTokenLimit
         return {
-            let result = gate.use { converter in
+            let result = gate.infer { converter in
                 try? converter.withSession(session) {
                     converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options, maximumTreeTokens: limit,
                                                           maximumCandidates: DefaultSettings.candidateTreeCandidateLimit)
                 }
             }
+            guard let result else { return nil }
             return result.map { $0.scores.map { $0.map(Double.init) } } ?? texts.map { _ in nil }
         }
     }
@@ -1377,6 +1390,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         // 左の文脈が替わっていれば別の問いにする
         let question = FusionInference.Key(job: 0, kind: .scoringSegment((leftContext ?? "") + "\u{0}" + key))
         if let running = segmentInference, running.inference.key == question {
+            if case .interrupted? = running.inference.output { segmentInference = nil }
             guard case .scores(let scores)? = running.inference.output else { return false }
             engine.recordScoringCallCost(ContinuousClock.now - running.started)
             segmentInference = nil
@@ -1386,7 +1400,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let inference = FusionInference(key: question)
         segmentInference = (inference, .now)
         let work = segmentScoring(texts, reading: reading, before: before, after: after)
-        engine.fusionQueue.async { inference.finish(.scores(work())) }
+        engine.fusionQueue.async { inference.finish(work().map { .scores($0) } ?? .interrupted) }
         return false
     }
 
@@ -1483,12 +1497,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             engine.fusionQueue.async { inference.finish(work()) }
         }
         if waitsForInference {
-            inference.wait()
-            // 推論に渡したモデルを手放すまで待つ(設定を替えたときにすぐ解放できるように)
-            engine.fusionQueue.sync {}
+            engine.converterGate.waitForBackground {
+                inference.wait()
+                // 推論に渡したモデルを手放すまで待つ(設定を替えたときにすぐ解放できるように)
+                engine.fusionQueue.sync {}
+            }
         }
         guard let output = inference.output else { return nil }
         fusionInference = nil
+        // 途中でやめさせられた推論は，次に呼ばれたとき(待つときは今)求め直す
+        if case .interrupted = output { return waitsForInference ? infer(kind, work) : nil }
         return output
     }
 
@@ -1653,12 +1671,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let gate = engine.converterGate
         let session = scoringSessionID
         let output = infer(.scoringMain(texts)) {
-            let result = gate.use { converter in
+            let result = gate.infer { converter in
                 try? converter.withSession(session) {
                     converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options,
                                                           maximumTreeTokens: DefaultSettings.fusionScoringTokenLimit, maximumCandidates: texts.count)
                 }
             }
+            guard let result else { return .interrupted }
             return .scores(result?.scores.map { $0.map(Double.init) } ?? texts.map { _ in nil })
         }
         guard case .scores(let scores)? = output else { return nil }
@@ -1898,7 +1917,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func endComposition() {
-        settleBackground()
+        settleBackground(abandoning: true)
         committedText = ""
         generation += 1
         failedPrefetches = []
@@ -2028,18 +2047,52 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 /// 使うあいだは鍵をかける．打鍵の経路は変換器に触れない(AzooKeyConverterSession.setDeferring)ので，鍵を待つのは
 /// 変換を待ってよい操作(Space・Enter・打鍵が止まったあとの処理)だけになる
 final class ConverterGate: @unchecked Sendable {
-    private let lock = NSRecursiveLock()
+    private let lock = UrgentLock()
     private let converter: KanaKanjiConverter
+
+    /// 裏で動いている Zenzai の推論を途中でやめさせる印
+    private let interruption = InferenceInterruption()
 
     init(_ converter: KanaKanjiConverter) {
         self.converter = converter
+        converter.inferenceInterruption = interruption
+    }
+
+    /// キーの処理を始めた・終えた．処理の中では，裏の推論の終わりを待たず，途中でやめさせて変換器を使う．
+    /// やめた推論は，キーの処理が終わってから求め直す(処理のあいだに取り直すと，キーの側に順番が回らなくなる)
+    func setUrgent(_ urgent: Bool) {
+        if urgent { lock.beginUrgent() } else { lock.endUrgent() }
+    }
+
+    /// キーの処理の中で，裏の計算が終わるのを待つ．待つあいだだけ，裏が変換器を使えるようにする
+    func waitForBackground(_ body: () -> Void) {
+        let isUrgent = lock.isUrgent
+        if isUrgent { lock.endUrgent() }
+        body()
+        if isUrgent { lock.beginUrgent() }
     }
 
     func use<T>(_ body: (KanaKanjiConverter) throws -> T) rethrows -> T {
-        lock.lock()
-        defer { lock.unlock() }
+        // 裏の計算をやめさせるのはキーの処理の中だけ
+        if lock.acquire(whenBusy: interruption.request) { interruption.reset() }
+        defer { lock.release() }
         return try body(converter)
     }
+
+    /// 裏での Zenzai を使う変換と採点．途中でやめさせられたら，cleanUp で状態を捨てて nil を返す
+    func infer<T>(_ body: (KanaKanjiConverter) -> T, cleanUp: (KanaKanjiConverter) -> Void = { _ in }) -> T? {
+        lock.acquire()
+        defer { lock.release() }
+        interruption.begin()
+        let value = body(converter)
+        guard interruption.wasInterrupted else { return value }
+        cleanUp(converter)
+        return nil
+    }
+
+    /// 動いている裏の推論をやめさせる(結果が要らなくなったとき)．resume までのあいだに始まる推論もすぐにやめる
+    func interrupt() { interruption.request() }
+    func resume() { interruption.reset() }
 }
 
 /// セッションの流れごとに，前に変換を求めた読み．変換器を使うあいだ(ConverterGate.use の中)だけ読み書きする
@@ -2105,6 +2158,13 @@ final class WantedReading: @unchecked Sendable {
 
     func isLatest(_ reading: String) -> Bool {
         lock.withLock { self.reading == reading }
+    }
+
+    /// 入力を終えたなど，裏で求めている変換が要らなくなったか．要らなければ，途中でやめた変換を求め直さない
+    private var abandoned = false
+    var isAbandoned: Bool {
+        get { lock.withLock { abandoned } }
+        set { lock.withLock { abandoned = newValue } }
     }
 }
 
@@ -2182,17 +2242,32 @@ struct BackgroundConversion: @unchecked Sendable {
         for (index, stage) in stages.enumerated() {
             if stage.onlyIfLatest, !wanted.isLatest(reading) { continue }
             let started = ContinuousClock.now
-            let result: ConversionResult? = gate.use { converter in
-                let stream = stage.stream ?? streams.stream(for: reading, separatesTyping: false)
-                let continues = streams.last(stream).map(reading.hasPrefix) ?? false
-                let session = stream == .rest ? restSession : stage.session
-                let result = try? converter.withSession(session) {
-                    if !continues { converter.stopComposition() }
-                    return converter.requestCandidates(composing, options: stage.options)
+            var result: ConversionResult?
+            // キーの処理が変換器を使うために途中でやめさせられたら，一から求め直す
+            while !wanted.isAbandoned {
+                var used: (stream: ConversionStreams.Stream, session: KanaKanjiConverter.ConversionSessionID)?
+                let attempt: ConversionResult?? = gate.infer { converter in
+                    let stream = stage.stream ?? streams.stream(for: reading, separatesTyping: false)
+                    let continues = streams.last(stream).map(reading.hasPrefix) ?? false
+                    let session = stream == .rest ? restSession : stage.session
+                    used = (stream, session)
+                    let result = try? converter.withSession(session) {
+                        if !continues { converter.stopComposition() }
+                        return converter.requestCandidates(composing, options: stage.options)
+                    }
+                    if result != nil { streams.setLast(reading, for: stream) }
+                    return result
+                } cleanUp: { converter in
+                    guard let used else { return }
+                    streams.forget(used.stream)
+                    try? converter.withSession(used.session) { converter.stopComposition() }
                 }
-                if result != nil { streams.setLast(reading, for: stream) }
-                return result
+                if let attempt {
+                    result = attempt
+                    break
+                }
             }
+            guard !wanted.isAbandoned else { return }
             guard let result else {
                 if reportsFailure { mailbox.put(ConversionMailbox.Failure(reading: reading, generation: generation)) }
                 continue

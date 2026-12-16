@@ -28,6 +28,8 @@ final class FusionInference: @unchecked Sendable {
         case scores([Double?])
         /// 文全体の候補と，学習した重みで求めた候補ごとの点数
         case candidates([KanaKanjiConverterModule.Candidate], learned: LearnedScores)
+        /// キーの処理に変換器を譲るため，途中でやめた．結果は無い
+        case interrupted
     }
 
     let key: Key
