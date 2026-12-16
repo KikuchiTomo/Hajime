@@ -56,6 +56,8 @@ enum HajimeStyle {
     HAJIME_STYLE_CORRECTION,
     /* 変換の見直しで結果が分かれた所．打ち間違いを直した所と見分けられない入力メソッドは，CORRECTION と同じにする */
     HAJIME_STYLE_DISPUTED,
+    /* 変換の見直しで別の候補を出しているあいだの，結果がそろった所．字の色を指定できない入力メソッドは，CONVERTED と同じにする */
+    HAJIME_STYLE_AGREED,
 };
 
 /* 候補をどこに出すセッションか．Rust の session.rs の Display と同じ値 */

@@ -1767,6 +1767,7 @@ fn conversion() -> Vec<Section> {
                     RangeKind::RereadingDelay,
                 )
                 .enabled_when(On("rereading")),
+                Row::toggle(more::DIMS_AGREED_TEXT, "dimsAgreedText").enabled_when(On("rereading")),
             ],
         ),
         Section::new(

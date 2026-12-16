@@ -290,6 +290,8 @@ private struct ConversionTab: View {
                         SecondsSlider(title: UIStrings.More.rereadingDelay, value: model.binding(\.rereadingDelay), range: DefaultSettings.rereadingDelayRange)
                     }
                     .disabled(model, unless: \.rereading)
+                    ResettableToggle(model: model, title: UIStrings.More.dimsAgreedText, keyPath: \.dimsAgreedText)
+                        .disabled(model, unless: \.rereading)
                 }
                 Section(UIStrings.Features.notation) {
                     ResettablePicker(model: model, title: UIStrings.Features.okurigana, keyPath: \.okuriganaStyle, label: UIStrings.Features.label(for:))

@@ -545,6 +545,9 @@ public enum DefaultSettings {
     public static let rereadingMarkRatioLimit = 0.5
     /// 打鍵が止まってから，複数の変換器の結果を比べて変換が分かれた所を示すまでの時間(秒)
     public static let rereadingDelay = 1.0
+    /// 結果がそろった所を薄くするときの字の色(0xRRGGBB)．入力先の背景の色は分からないので，明るい背景でも暗い背景でも読める中間の灰色にする．
+    /// Windows の TSF の DLL(display_attribute.rs)と IBus(engine.cpp)にも同じ値を置く
+    public static let agreedTextGray = 0x8E8E93
     /// 読み直しが rereadingDelay からこれ(秒)たっても終わらなければ，その入力では示さない．遅れて出たチップで Tab の意味が変わらないようにする
     public static let rereadingPatience = 3.0
     /// チップ(別の候補のウィンドウ)を出しておく時間(秒)．利用者が操作しなくても出るので，席を離れたあいだ出したままにしない
