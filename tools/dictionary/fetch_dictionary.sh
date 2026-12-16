@@ -10,7 +10,7 @@ destination=${1:-"$root/../models"}
 version="0.5.4"
 # https://github.com/KikuchiTomo/hajime-dictionary の Releases
 url="https://github.com/KikuchiTomo/hajime-dictionary/releases/download/v$version/hajime-dictionary-$version.tar.gz"
-expected="PENDING-RELEASE-SHA256-公開したら配布物の値に置き換える"
+expected="dba408fec9e47fe886a8133a4b114959aeffa663f90d10c88e290056f35ea2b7"
 # 展開した Dictionary/SHA256SUMS の SHA-256(BundledDictionary.expectedManifestSHA256 と同じ値)
 manifest="6f2d957e3f020ee459534b4f713d71559a963237a081b19e8b5384f94fed13ec"
 
