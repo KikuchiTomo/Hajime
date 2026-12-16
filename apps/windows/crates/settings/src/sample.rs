@@ -400,6 +400,7 @@ impl Engine for SampleEngine {
             | RequestBody::ImportSettings { .. } => ResponseBody::Imported {
                 added: 0,
                 skipped: 0,
+                note: None,
             },
             _ => ResponseBody::Done,
         })

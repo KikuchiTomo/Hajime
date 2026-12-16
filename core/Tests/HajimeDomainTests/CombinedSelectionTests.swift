@@ -16,6 +16,15 @@ struct CombinedSelectionTests {
         #expect(totals == [-6])
     }
 
+    @Test("学習した重みの点数を足す．無い候補は，いちばん低い点数で埋める")
+    func learnedScore() {
+        let learnedWeights = CombinedSelection.Weights(models: [1], table: 0, search: 0, learned: 0.5, missing: -1)
+        let entries = [CombinedSelection.Entry(models: [-2], table: 0, search: -10, learned: -4), CombinedSelection.Entry(models: [-3], table: 0, search: -20, learned: -8),
+                       CombinedSelection.Entry(models: [-1], table: 0, search: nil)]
+        // -2 - 2 = -4，-3 - 4 = -7，-1 - 4 - 1 = -6
+        #expect(CombinedSelection.totals(entries, weights: learnedWeights) == [-4, -7, -6])
+    }
+
     @Test("1 つのモデルでは下でも，足した点数で上回れば先に並べる")
     func ordersByTotal() {
         // メインのモデルは 1 番目が上(-1 と -2)．もう一方のモデルと言語モデルの表は 2 番目が上

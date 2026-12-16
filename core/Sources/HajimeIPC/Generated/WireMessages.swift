@@ -1755,7 +1755,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case dictionaryImported(dictionary: WireImportedDictionaryInfo)
     case associationImported(dictionary: WireAssociationDictionaryInfo)
     case importPreview(preview: WireImportPreview)
-    case imported(added: UInt32, skipped: UInt32)
+    case imported(added: UInt32, skipped: UInt32, note: String?)
     case fileFailed(reason: WireFileFailure)
     case symbolItems(items: [WireSymbolItem])
     case symbolSaved(result: WireSymbolSaveResult)
@@ -1773,7 +1773,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case wordRegistration(word: String?, reading: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
+        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, note, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1807,7 +1807,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
         case "importPreview":
             self = try .importPreview(preview: container.decode(WireImportPreview.self, forKey: .preview))
         case "imported":
-            self = try .imported(added: container.decode(UInt32.self, forKey: .added), skipped: container.decode(UInt32.self, forKey: .skipped))
+            self = try .imported(added: container.decode(UInt32.self, forKey: .added), skipped: container.decode(UInt32.self, forKey: .skipped), note: container.decodeIfPresent(String.self, forKey: .note))
         case "fileFailed":
             self = try .fileFailed(reason: container.decode(WireFileFailure.self, forKey: .reason))
         case "symbolItems":
@@ -1888,10 +1888,11 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
         case .importPreview(let preview):
             try container.encode("importPreview", forKey: .type)
             try container.encode(preview, forKey: .preview)
-        case .imported(let added, let skipped):
+        case .imported(let added, let skipped, let note):
             try container.encode("imported", forKey: .type)
             try container.encode(added, forKey: .added)
             try container.encode(skipped, forKey: .skipped)
+            try container.encodeIfPresent(note, forKey: .note)
         case .fileFailed(let reason):
             try container.encode("fileFailed", forKey: .type)
             try container.encode(reason, forKey: .reason)

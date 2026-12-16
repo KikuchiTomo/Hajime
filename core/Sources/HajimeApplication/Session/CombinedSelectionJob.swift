@@ -9,20 +9,35 @@ import HajimeDomain
 /// 変換器の型には触らない．モデルは「文の一覧と読みと左の文脈を渡すと対数確率が返る口」(SentenceScoring)だけで使い，
 /// 使うモデルの数は重みの数で決める．モデルの種類・数・呼び方を替えても，この手順は変えずに済む
 public struct CombinedSelectionJob {
+    /// 言語モデルを使わない変換の，文全体の候補 1 つ
+    public struct Searched {
+        public var candidate: Candidate
+        /// 探索の値
+        public var value: Double
+        /// 学習した重みで選び直すときに求めた点数．選び直していなければ nil
+        public var learned: Double?
+
+        public init(candidate: Candidate, value: Double, learned: Double? = nil) {
+            self.candidate = candidate
+            self.value = value
+            self.learned = learned
+        }
+    }
+
     /// 候補と点数の求め方
     public struct Sources {
         /// 読みと，入力位置の前の文字(モデルに渡す)
         public var reading: String
         public var leftContext: String
-        /// 言語モデルを使わない変換の，文全体の候補と探索の値(よい順)．まだ求めている途中なら nil(もう一度呼んでもらう)
-        public var searchCandidates: @MainActor () -> [(candidate: Candidate, value: Double)]?
+        /// 言語モデルを使わない変換の，文全体の候補(よい順)．まだ求めている途中なら nil(もう一度呼んでもらう)
+        public var searchCandidates: @MainActor () -> [Searched]?
         /// 採点するモデル(重みと同じ順)．先頭がメインのモデル(今の第 1 候補を出したモデル)
         public var models: [any SentenceScoring]
         /// 言語モデルの表と，表に渡す前の文字(入力位置の前の文字に，この入力で先に確定した文字を続けたもの)
         public var table: CharacterNGramModel
         public var tableContext: String
 
-        public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [(candidate: Candidate, value: Double)]?,
+        public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [Searched]?,
                     models: [any SentenceScoring], table: CharacterNGramModel, tableContext: String) {
             self.reading = reading
             self.leftContext = leftContext
@@ -70,6 +85,8 @@ public struct CombinedSelectionJob {
     private let leadingCount: Int
     private var items: [Item]
     private var stage = Stage.gathering
+    /// 探索の候補のすべてに，学習した重みで求めた点数があったか
+    private var hasLearned = false
     private let challengerText: String?
 
     /// - Parameters:
@@ -87,19 +104,28 @@ public struct CombinedSelectionJob {
     /// 1 歩進める．並べ終えたら結果を返す
     /// - Parameters:
     ///   - weights: 点数にかける重み．モデルの重みの数だけ，sources.models を先頭から使う
+    ///   - learnedWeights: 探索の候補のすべてに，学習した重みで求めた点数があるときに，weights の代わりに使う重み．モデルの数は weights と同じにする．
+    ///     nil ならいつも weights を使う
     ///   - searchCount: 言語モデルを使わない変換の候補を，上から何件まで比べるか
     @MainActor
-    public mutating func advance(_ sources: Sources, weights: CombinedSelection.Weights, searchCount: Int) -> Outcome? {
+    public mutating func advance(_ sources: Sources, weights baseWeights: CombinedSelection.Weights, learnedWeights: CombinedSelection.Weights? = nil,
+                                 searchCount: Int) -> Outcome? {
+        let weights = hasLearned ? learnedWeights ?? baseWeights : baseWeights
         let models = sources.models.prefix(weights.models.count)
         switch stage {
         case .gathering:
             guard let searched = sources.searchCandidates() else { return nil }
-            for found in searched.prefix(searchCount) {
+            let compared = searched.prefix(searchCount)
+            hasLearned = !compared.isEmpty && compared.allSatisfy { $0.learned != nil }
+            for found in compared {
                 // 同じ表記がもうあれば，その候補に探索の値だけを入れる(今の第 1 候補と別のモデルの候補を先に採点するため，順は変えない)
                 if let index = items.firstIndex(where: { $0.candidate.text == found.candidate.text }) {
-                    if items[index].entry.search == nil { items[index].entry.search = found.value }
+                    if items[index].entry.search == nil {
+                        items[index].entry.search = found.value
+                        items[index].entry.learned = found.learned
+                    }
                 } else {
-                    items.append(Item(candidate: found.candidate, entry: .init(models: [], table: 0, search: found.value)))
+                    items.append(Item(candidate: found.candidate, entry: .init(models: [], table: 0, search: found.value, learned: found.learned)))
                 }
             }
             for index in items.indices {
@@ -187,7 +213,7 @@ public struct CombinedSelectionJob {
         }
         let report = zip(items, totals).map { item, total in
             CombinedSelectionReport(text: item.candidate.text, models: item.entry.models, table: item.entry.table, search: item.entry.search,
-                                    total: total)
+                                    learned: item.entry.learned, total: total)
         }
         return Outcome(ranking: ranking, arbitration: arbitration, report: report)
     }
@@ -200,14 +226,17 @@ public struct CombinedSelectionReport: Sendable, Equatable {
     public var models: [Double?]
     public var table: Double
     public var search: Double?
+    /// 学習した重みで求めた点数．選び直していないか，探索の候補に無ければ nil
+    public var learned: Double?
     /// 足した点数．採点できなかった候補は nil
     public var total: Double?
 
-    public init(text: String, models: [Double?], table: Double, search: Double?, total: Double?) {
+    public init(text: String, models: [Double?], table: Double, search: Double?, learned: Double? = nil, total: Double?) {
         self.text = text
         self.models = models
         self.table = table
         self.search = search
+        self.learned = learned
         self.total = total
     }
 }

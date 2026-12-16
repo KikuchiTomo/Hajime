@@ -153,7 +153,7 @@ pub mod settings {
         "標準のテーブルに、下の一覧のルールを追加して使います";
     pub const ROMAJI_TABLE_AZIK_NOTE: &str = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません";
     pub const ROMAJI_TABLE_TSUKI_NOTE: &str = "かなの配列「月配列 2-263 式」のテーブルに、下の一覧のルールを追加して使います。「d」か「k」のあとに打つと、シフト側のかなを入力します。英単語の自動判別と入力ミスの補正は働きません";
-    pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)です";
+    pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)のほか、DvorakJ・やまぶき R の配列ファイルも読み込めます(同時打鍵の配列は「親指シフト入力」で使います)";
     pub const ROMAJI_TABLE_EMPTY: &str =
         "テーブルに行がありません。行を追加するまでは標準のテーブルを使います";
     pub const ROMAJI_TABLE_USE_STANDARD: &str = "標準に戻す";
@@ -162,10 +162,15 @@ pub mod settings {
         "読み込める行がないため、テーブルは変更していません";
 
     /// UIStrings.Settings.romajiTableImported(読み込んだ行と，形式が合わずに飛ばした行の数)
-    pub fn romaji_table_imported(added: u32, skipped: u32) -> String {
+    pub fn romaji_table_imported(added: u32, skipped: u32, note: Option<&str>) -> String {
         let added = super::thousands(added);
         if skipped == 0 {
             format!("{added} 行を読み込みました")
+        } else if let Some(note) = note.filter(|note| !note.is_empty()) {
+            format!(
+                "{added} 行を読み込みました({} 行はスキップ: {note})",
+                super::thousands(skipped)
+            )
         } else {
             format!(
                 "{added} 行を読み込みました({} 行は形式が合わないためスキップ)",
@@ -1384,6 +1389,7 @@ pub mod sync {
         ("customRomaji", "ローマ字"),
         ("romajiTable", "ローマ字テーブル"),
         ("romajiTableRows", "カスタムのローマ字テーブル"),
+        ("chordLayoutRows", "取り込んだ同時打鍵の配列"),
         ("liveConversion", "ライブ変換"),
         ("englishInputLiveConversion", "英字入力のライブ変換"),
         ("wordLanguage", "英語と日本語"),
@@ -1610,6 +1616,7 @@ pub mod windows {
     pub const JSON_FILES: &str = "JSON ファイル";
     pub const TEXT_FILES: &str = "テキストファイル";
     pub const CSV_FILES: &str = "CSV ファイル";
+    pub const LAYOUT_FILES: &str = "配列の表のファイル";
     pub const APP_FILES: &str = "アプリ";
 
     /// バージョンの表示(ADR 0008．macOS と同じ「v0.1.0 (Windows)」の形．macOS は UIStrings.More.versionValue)

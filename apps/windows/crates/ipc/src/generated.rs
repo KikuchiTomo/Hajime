@@ -1635,6 +1635,8 @@ pub enum ResponseBody {
     Imported {
         added: u32,
         skipped: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     FileFailed {
         reason: FileFailure,
@@ -1751,6 +1753,7 @@ impl fmt::Debug for ResponseBody {
                 .debug_struct("Imported")
                 .field("added", added)
                 .field("skipped", skipped)
+                .field("note", &REDACTED)
                 .finish(),
             Self::FileFailed { reason, .. } => f
                 .debug_struct("FileFailed")
