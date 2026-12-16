@@ -41,6 +41,11 @@ public struct SearchTables: Sendable {
     /// 同梱の表(LanguageModelFile)の代わりに使う，書き方をそろえた文から作った表
     public let languageModel: CharacterNGramModel
 
+    public init(model: SearchLanguageModel, languageModel: CharacterNGramModel) {
+        self.model = model
+        self.languageModel = languageModel
+    }
+
     public static func verified(at directory: URL) throws(LoadError) -> SearchTables {
         try verified(at: directory, files: { $0.file }, previous: nil).tables
     }

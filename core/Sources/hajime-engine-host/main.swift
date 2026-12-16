@@ -51,7 +51,8 @@ final class UnavailableEnglishLexicon: EnglishLexicon {
 @MainActor
 func loadStartupResources()
     -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
-        languageModel: CharacterNGramModel?, loadSearchTables: @Sendable () -> SearchTables?, extraVocabulary: ExtraVocabulary) {
+        languageModel: CharacterNGramModel?, searchTables: (directory: URL, records: (any VerificationRecordStoring)?, appVersion: String),
+        extraVocabulary: ExtraVocabulary) {
     let models = HostPaths.installation.appendingPathComponent("Zenzai", isDirectory: true)
     let jinen = HostPaths.installation.appendingPathComponent("Jinen", isDirectory: true)
     // 前回確かめて合ったファイルが変わっていなければ，ハッシュを求め直さない(ADR 0017)．記録はこの PC の本人だけの場所に置く．
@@ -64,9 +65,6 @@ func loadStartupResources()
                                           records: records, appVersion: version ?? "")
     vocabulary.discardUnused()
     let tablesDirectory = HostPaths.installation.appendingPathComponent(SearchTables.directoryName, isDirectory: true)
-    let recordURL = HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName)
-    // 記録は別のスレッドから使うので，ファイルの場所だけを渡して，使う側で開く
-    let tablesRecords: @Sendable () -> FileVerificationRecordStore? = { version == nil ? nil : FileVerificationRecordStore(fileURL: recordURL) }
     let resources = StartupResources.verified(
         zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
@@ -82,8 +80,8 @@ func loadStartupResources()
             accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
             accepted(resources.dictionary, name: "同梱の辞書"), accepted(resources.languageModel, name: "言語モデルの表"),
             // 探索の表は合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，ここでは確かめず，
-            // 呼ばれたときに確かめて読む(終わるまでは表なしの変換で動き，読み終えたら切り替える)
-            { accepted(StartupResources.verifiedSearchTables(at: tablesDirectory, records: tablesRecords(), appVersion: version ?? ""), name: "探索の表") },
+            // エンジンを作ったあとに裏で確かめて読み，読み終えたら切り替える(loadSearchTablesInBackground)
+            (tablesDirectory, records, version ?? ""),
             ExtraVocabulary(store: vocabulary, outcome: resources.extraVocabulary, resolve: { LocalFilePath.url($0) }))
 }
 
@@ -224,9 +222,9 @@ func run() -> Int32 {
     }
     engine.apply(settings.current)
     // 探索の表は裏で確かめて読み，読み終えたらその場で表ありの変換に切り替える
-    DispatchQueue.global(qos: .utility).async {
-        guard let tables = resources.loadSearchTables() else { return }
-        DispatchQueue.main.async { MainActor.assumeIsolated { engine.useSearchTables(languageModel: tables.languageModel, searchModel: tables.model) } }
+    engine.loadSearchTablesInBackground(at: resources.searchTables.directory, records: resources.searchTables.records,
+                                        appVersion: resources.searchTables.appVersion) { error in
+        FileHandle.standardError.write(Data("探索の表を使いません: \(error)\n".utf8))
     }
     // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く．
     // ファイルは起動を待たせないようメインスレッドの外で読み，読めた単語が届いたら変換エンジンに渡す
