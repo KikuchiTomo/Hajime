@@ -14,7 +14,7 @@ This Privacy Policy and Disclaimer (the "Terms") sets out how user information i
 
 In these Terms, the following terms have the meanings set out below.
 
-1. "Software" means the Japanese input method Hajime IME, including its macOS and Windows editions and their source code, executable programs, installers, dictionaries and other data, documentation, and updates.
+1. "Software" means the Japanese input method Hajime IME, including its macOS, Windows, and Linux editions and their source code, executable programs, installers, dictionaries and other data, documentation, and updates.
 2. "Developer" means the person who develops and publishes the Software.
 3. "User" means any person who obtains, installs, or uses the Software.
 4. "License" means the [MIT License](https://github.com/KikuchiTomo/Hajime/blob/main/LICENSE) that applies to the Software.
@@ -38,16 +38,18 @@ As the basic policy for protecting personal information in the Software, the Dev
    2. The Developer uses the information in the preceding item only to check for updates and to provide release packages, and does not use it to identify Users.
    3. The website is operated using the services of Cloudflare, Inc., and the handling of communication information by Cloudflare, Inc. is governed by its own policies.
    4. The Software does not check for updates or update itself without an action by the User.
+5. In the Linux edition, "更新を確認" (Check for Updates) opens the page of the latest release of the Software (GitHub) in the User's web browser, and the Software itself does not communicate over a network. The handling of information in viewing that page is governed by the policies of GitHub, Inc.
 
 ### Article 4 (On-Device Processing)
 
 1. The Software performs kana-kanji conversion, typo correction, and all other input-related processing on the User's device.
-2. For handwriting input, the Software uses the text recognition feature of macOS in the macOS edition and the handwriting recognition feature of Windows in the Windows edition. Both are performed on the User's device.
+2. For handwriting input, the Software uses the text recognition feature of macOS in the macOS edition the handwriting recognition feature of Windows in the Windows edition, and, in the Linux edition, the handwriting recognition software installed on the device (Zinnia). All of them are performed on the User's device.
 
 ### Article 5 (Protection on Each Operating System)
 
 1. In the macOS edition, the program that accepts text input runs under App Sandbox and is not granted permission to connect to a network. Checking for updates and downloading release packages under Article 3, paragraph 4 are performed by a separate program that does not accept text input (Hajime IME Updater), and a downloaded release package is installed after its signature by the Developer and its notarization by Apple are verified.
 2. In the Windows edition, the program that accepts text input and the program that performs conversion communicate through a named pipe within the same device, and connections from other devices are not accepted. Checking for updates and downloading release packages under Article 3, paragraph 4 are performed by the settings program, and a downloaded release package is installed after its hash value is verified.
+3. In the Linux edition, the program that accepts text input and the program that performs conversion communicate through Unix domain sockets within the same device, and connections from other devices or from programs of other users are not accepted.
 
 ### Article 6 (Information Stored on the Device)
 
@@ -56,19 +58,27 @@ As the basic policy for protecting personal information in the Software, the Dev
    2. Learning data: what the Software has learned from confirmed candidates
    3. Statistics: the number of confirmations and corrections (not including the typed text)
    4. Imported dictionaries: the dictionaries added by importing
+   5. Corrected conversions: for each conversion the User reselected, its reading, the text first shown, the text chosen, the one kana character that follows, the characters before and after it (up to 8 characters each), the kind of name, counts, and dates (up to 1,000 entries)
+   6. Palette usage: the characters chosen in the palettes, the words typed to search for them, counts and how often they are used, the time of last use, pinned characters, and the chosen skin tones
+   7. Association dictionaries and additional vocabulary: those the User added from files
+   8. Sync records (when a folder for sync is specified): the times when each group of settings was changed, the words added to and deleted from the user dictionary and their times, and the time of the last sync
+   9. Locations of external files: the linked dictionary files, the folder used for sync, and the files opened by commands
+   10. Release packages for updates (Windows edition): the installer downloaded for an update, which is deleted at the next update
+   11. Operation records: the results of verifying that the bundled dictionaries and other files have not been altered, and the completion of the initial setup
 2. The information in the preceding paragraph is stored in the following locations.
 
    | Edition | Location |
    |---|---|
    | macOS | `~/Library/Containers/men.haji.inputmethod.Hajime/` |
    | Windows | Settings in `%APPDATA%\haji.men\IME\`, other information in `%LOCALAPPDATA%\haji.men\IME\` |
+   | Linux | Settings in `~/.config/haji.men/IME/`, other information in `~/.local/share/haji.men/IME/` (under `XDG_CONFIG_HOME` or `XDG_DATA_HOME` if those environment variables are set) |
 
 3. The information in the preceding two paragraphs is used only to keep settings, to improve conversion accuracy, and otherwise to operate the Software. The Developer does not view or use it.
-4. The User can delete the learning data and statistics from the settings window, and can stop the recording of statistics.
+4. The User can delete the learning data, corrected conversions, palette usage (except pinned characters and chosen skin tones), and statistics from the settings window, and can stop learning and the recording of palette usage and statistics.
 
 ### Article 7 (Sync and Backup)
 
-1. Only when the User specifies a folder to use for sync, the Software writes settings and dictionaries to that folder.
+1. Only when the User specifies a folder to use for sync, the Software writes settings and dictionaries to that folder. To reflect deletions on other devices, the file written to that folder includes the words deleted from the user dictionary and the times of deletion.
 2. Copying the contents of that folder to other devices is done by the service chosen by the User, such as Dropbox, Google Drive, or iCloud Drive, and the handling of information by that service is governed by the policies of its provider.
 3. Files that the Software writes as backups are saved only to the location specified by the User.
 
@@ -139,3 +149,5 @@ These Terms are governed by and construed in accordance with the laws of Japan.
 Established on October 30, 2026
 
 Revised on November 16, 2026
+
+Revised on the release date of the next version <!-- Replace this line with "Revised on <date>, 2026" on the day the next version is released -->

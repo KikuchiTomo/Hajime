@@ -5,7 +5,7 @@ Windows の TSF テキストサービス(Rust の DLL)・候補ウィンドウ�
 
 | crate | 中身 |
 |---|---|
-| `crates/ipc` | エンジンとのメッセージ(`protocol/schema.json` から生成)，そのフレーミング，名前付きパイプの接続 |
+| `crates/ipc` | エンジンとのメッセージ(`protocol/schema.json` から生成)，そのメッセージの区切り方，名前付きパイプの接続 |
 | `crates/tsf` | TSF テキストサービスの DLL(`hajime_tsf.dll`)．キーをエンジンに送り，返ってきた操作を入力欄に反映する |
 
 ## ビルドとテスト
@@ -22,7 +22,7 @@ cargo test --locked
 次のコードは OS に依存しないので，macOS でもテストできる．
 
 - `crates/ipc`
-- `crates/tsf` のキーのマッピング(`key`)，処理するキーの判定(`filter`)，下線の区間(`plan`)
+- `crates/tsf` のキーの対応づけ(`key`)，処理するキーの判定(`filter`)，下線の区間(`plan`)
 
 COM の部分(`crates/tsf/src/com`)は Windows でだけビルドする．
-GitHub Actions の `windows` ワークフローは，DLL がエクスポートする関数が `DllGetClassObject`・`DllCanUnloadNow`・`DllRegisterServer`・`DllUnregisterServer` だけであることも確認する．
+GitHub Actions の `windows` ワークフローは，DLL が公開する関数が `DllGetClassObject`・`DllCanUnloadNow`・`DllRegisterServer`・`DllUnregisterServer` だけであることも確認する．

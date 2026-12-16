@@ -2,30 +2,30 @@
 
 Hajime IME への Issue と Pull Request を歓迎します．
 
-## 最初に読むドキュメント
+## 最初に読む文書
 
-| ドキュメント | 内容 |
+| 文書 | 内容 |
 |---|---|
 | [docs/specs/REQUIREMENTS.md](docs/specs/REQUIREMENTS.md) | 要件と受け入れ条件 |
 | [apps/linux/README.md](apps/linux/README.md) | Linux 版の構成とビルド |
 | [apps/windows/README.md](apps/windows/README.md) | Windows 版の構成とビルド |
 | [protocol/README.md](protocol/README.md) | エンジンとフロントエンドの通信 |
-| `.claude/skills/hajime-*/SKILL.md` | アーキテクチャ，セキュリティ，Swift，Rust，デザイン，ドキュメントのルール |
+| `.claude/skills/hajime-*/SKILL.md` | アーキテクチャ，セキュリティ，Swift，Rust，デザイン，文書の決まり |
 
 ## 開発の流れ
 
 1. Issue を作成して，変更の内容を相談します．小さな修正では省略できます．
-2. ブランチを作成します．名前は `<種類>/<内容>` の形式です．例: `feat/yen-key-policy`
+2. ブランチを作ります．名前は `<種類>/<内容>` の形にします．例: `feat/yen-key-policy`
 3. 変更したら `make check` と `make test` を実行します．
-4. ユーザーに見える変更は [CHANGELOG.md](CHANGELOG.md) に追記します．
-5. PR を作成し，テンプレートに沿って説明を書いて `type:` ラベルを付けます．
+4. 利用者から見える変更は [CHANGELOG.md](CHANGELOG.md) に追記します．
+5. PR を作り，テンプレートに沿って説明を書いて `type:` ラベルを付けます．
 6. CI が通ったらスカッシュマージします．
 
 main には直接 push できません．
 
 ## PR のタイトル
 
-スカッシュマージでは，PR のタイトルがそのまま main のコミットメッセージになります．Conventional Commits の形式で，スコープを付けて日本語 1 行で書いてください．形式が違うと CI の `pr-title` が失敗します．
+スカッシュマージでは，PR のタイトルがそのまま main のコミットメッセージになります．Conventional Commits の形で，スコープを付けて日本語 1 行で書いてください．形が違うと CI の `pr-title` が失敗します．
 
 ```
 feat(core): ¥ キーに割り当てる文字をプロファイルごとに決める
@@ -47,7 +47,7 @@ PR 内のコミットは main に残りません．同じ形式で書くとレ�
 - 句読点は「，」「．」を使い，行末にも「．」を付けます．
 - PR 番号は書きません．GitHub のリリースノートにマージした PR の一覧が付きます．
 
-リリース時には `tools/release/bump_version.sh` が「未リリース」を新しいバージョンのセクションに移します．リリースの PR では，CI がかな漢字変換の正解率を前のリリースと比較してコメントします．同じ表は `make release-metrics` でも作成できます．
+リリース時には `tools/release/bump_version.sh` が「未リリース」を新しいバージョンのセクションに移します．リリースの PR では，CI がかな漢字変換の正解率を前のリリースと比較してコメントします．同じ表は `make release-metrics` でも作れます．
 
 ## ローカルで動かす
 
@@ -81,24 +81,24 @@ Linux は Docker のコンテナでビルドとテストを行います．手順
 | 状態 | 動作 |
 |---|---|
 | インストール済みのバージョンが証明書で署名されている | 同じチームの証明書を使う．キーチェーンになければ中止する |
-| アプリは削除済みで，コンテナだけ残っている | コンテナを作成した署名がわからないため中止する |
+| アプリは削除済みで，コンテナだけ残っている | コンテナを作ったときの署名が分からないため中止する |
 | アドホック署名のバージョンとコンテナがある | 中止する．アドホック署名のまま更新するには `HAJIME_SIGN_IDENTITY=-` を付ける |
 | 未インストールでコンテナもない | Apple Development の最初の証明書を使う．証明書がなければアドホック署名になり，入力ソースとして選択できないことがある |
 
-証明書を指定するには `HAJIME_SIGN_IDENTITY="Apple Development: 名前 (ID)" make dev-macos` のように実行します．使用できる証明書は `security find-identity -v -p codesigning` で確認できます．
+証明書を指定するには `HAJIME_SIGN_IDENTITY="Apple Development: 名前 (ID)" make dev-macos` のように実行します．使える証明書は `security find-identity -v -p codesigning` で確認できます．
 
 起動しなくなった場合は，アプリをアンインストールし，Finder でコンテナを削除してからインストールし直します．学習データと設定は失われます．
 
-### UI の確認
+### 画面の確認
 
 Debug ビルドの Hajime Debug は `apps/macos/build/Build/Products/Debug/` に出力されます．開発版とはバンドル ID が異なるため，開発版のデータには影響しません．
 
 - `--render-snapshots` を付けて起動すると，候補ウィンドウと設定画面のスクリーンショットを書き出します．`design/mockups/` の画像はこの方法で作成しています．
-- `python3 -I tools/macos/check_settings_ui.py` は，設定画面のすべてのコントロールを操作して，設定ファイルへの反映，範囲の上限と下限，有効と無効の切り替え，「既定に戻す」を表にまとめます．実行前に設定をバックアップし，終了後に復元します．ターミナルにアクセシビリティの許可が必要です．CI では実行しません．
+- `python3 -I tools/macos/check_settings_ui.py` は，設定画面のすべての部品を操作して，設定ファイルへの反映，範囲の上限と下限，有効と無効の切り替え，「既定に戻す」を表にまとめます．実行前に設定をバックアップし，終了後に復元します．ターミナルにアクセシビリティの許可が必要です．CI では実行しません．
 
 ### 設定項目の追加
 
-設定項目を追加するときは，macOS と，Windows と Linux で共通の設定画面の両方にコントロールを配置し，core のテストで値を変えたときの動作を確認します．コントロールかテストが不足している項目は，`make check` の `tools/check/check_settings_fields.py` が検出します．
+設定項目を追加するときは，macOS と，Windows と Linux で共通の設定画面の両方に部品を置き，core のテストで値を変えたときの動作を確認します．部品かテストがない項目は，`make check` の `tools/check/check_settings_fields.py` が検出します．
 
 ### 以前の開発版からの移行
 

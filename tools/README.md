@@ -3,11 +3,11 @@
 | スクリプト | 役割 |
 |---|---|
 | `check/check_skills.py` | `.claude/skills/` のスキルの frontmatter と長さを確かめる |
-| `check/check_settings_fields.py` | 設定のすべての項目が，macOS と Windows の設定の画面に部品を持ち，core のテストで値を変えて確かめられているかを確かめる(`make check`) |
-| `macos/check_settings_ui.py` | Debug でビルドした Hajime Debug の設定の画面を System Events で操作し，すべての項目が使えるかを表にする(手で動かす) |
+| `check/check_settings_fields.py` | 設定のすべての項目が，macOS と Windows の設定画面に部品があり，core のテストで値を変えて確かめているかを調べる(`make check`) |
+| `macos/check_settings_ui.py` | Debug でビルドした Hajime Debug の設定画面を System Events で操作し，すべての項目が使えるかを表にする(手で動かす) |
 | `tokens/check_contrast.py` | デザイントークンの色の組み合わせのコントラスト比を確かめる |
 | `tokens/generate_swift.py` | デザイントークンから macOS 用の Swift のコードを作る |
-| `github/apply_repository_settings.sh` | GitHub のマージの方式・ルールセット・セキュリティの機能・ラベルを当てる |
+| `github/apply_repository_settings.sh` | GitHub のマージの方式・ルールセット・セキュリティ機能・ラベルを設定する |
 | `macos/install.sh` | macOS の入力メソッドをビルドして入れる |
 | `evaluation/fetch_ajimee.sh` | かな漢字変換の評価に使う AJIMEE-Bench を取得し，`evaluation/ajimee.py` で評価用の TSV にする(`make fetch-evaluation`) |
 | `evaluation/complementarity.py` | 変換エンジンどうしの相補性(単独の正解率・どれかが正解した割合・食い違う割合と，差の信頼区間)を測る(`make evaluate-engines`) |

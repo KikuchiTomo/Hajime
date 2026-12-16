@@ -13,12 +13,12 @@ macOS・Windows・Linux 向けの日本語入力システムです．
 ## 機能
 
 - ライブ変換
-- ツリー表示による変換候補の表示
+- 変換候補のツリー表示
 - 文節の調整・分割・入力し直し
-- AIによる打ち間違いの自動補正・もしかして予測変換
+- AI による打ち間違いの自動補正・もしかして予測変換
 - 英単語のつづりの自動補正
 - 英字入力
-- 日本語の表現連想変換機能
+- 日本語の表現の連想変換
 - 計算・郵便番号・日付と時刻・記号の変換
 - 校正支援
 - 手書き入力
@@ -35,7 +35,7 @@ macOS・Windows・Linux 向けの日本語入力システムです．
 | Windows | Windows 10 22H2 以降(64 ビット) | [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest) |
 | Linux | Ubuntu 22.04 以降，Debian 12 以降，Fedora，Arch Linux(x86_64．Fcitx 5 か IBus) | [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest) |
 
-インストール後には，お使いの PC の再起動を推奨します．
+インストールしたあとは，PC の再起動をおすすめします．
 
 ## コード署名ポリシー
 
@@ -45,7 +45,7 @@ macOS 版は Apple の Developer ID の証明書で署名し，公証を受け�
 
 MIT License です([LICENSE](LICENSE))．
 
-使用しているオープンソースソフトウェアの著作権表示は[こちら](THIRD_PARTY_NOTICES.md)を確認ください．
+使っているオープンソースソフトウェアの著作権表示は，[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります．
 
 脆弱性の報告は [SECURITY.md](SECURITY.md) をご覧ください．
 
