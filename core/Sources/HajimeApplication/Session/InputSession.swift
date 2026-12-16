@@ -3101,6 +3101,12 @@ public final class InputSession {
     /// 打っているあいだの表示は速い変換で出し，止まったあとの変換(Zenzai)はそのあとで求めるので，止まる前に確定すると
     /// 止まったあとの変換の文は見えている文と違うことがある(生かしたい と 活かしたい)．利用者は見えている文を確定したつもりなので，それを変えない
     private func candidateKeepingShown(reading: String) -> Candidate? {
+        let result = keepingShownCandidate(reading: reading)
+        if ZenzaiTrace.isEnabled { ZenzaiTrace.note("commit \(reading.count) \(result?.text ?? "-")") }
+        return result
+    }
+
+    private func keepingShownCandidate(reading: String) -> Candidate? {
         let settled = settledLive.map { ShownSentence(candidate: $0.candidate, shown: $0.candidate.text, reading: $0.reading) }
         guard let shown = [lastLive, settled].compactMap({ $0 }).first(where: { reading.hasPrefix($0.reading) }), !shown.converted.isEmpty else {
             return liveCandidate().map { applyingReplacements(to: $0, reading: reading) }
@@ -5359,6 +5365,7 @@ public final class InputSession {
         let shown = best.map { rule.display(of: $0, reading: reading, settled: isSettled, convertedLength: converted) } ?? reading
         let held = best.flatMap { rule.heldTail(of: $0, reading: reading, convertedLength: converted) }
         lastLive = ShownSentence(candidate: best, shown: shown, reading: reading, held: held)
+        if ZenzaiTrace.isEnabled { ZenzaiTrace.note("display \(isSettled ? "settled" : "typing") \(reading.count) held=\(held != nil) \(shown)") }
         // 打ち間違いを直した読みは，直した語句だけを点線の下線にする．どこを直したかが分かるように
         if readingCorrector.isApplied {
             let candidate = best ?? Candidate(text: reading, readingCount: reading.count, origin: .variant(.hiragana))

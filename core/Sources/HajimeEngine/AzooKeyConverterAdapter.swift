@@ -1039,6 +1039,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             if delivery.usesZenzai { engine.recordZenzaiCost(delivery.duration) }
             guard cache[delivery.key] == nil else { continue }
             cache[delivery.key] = makeResult(delivery.result, learned: delivery.learned, readingLength: delivery.reading.count)
+            if ZenzaiTrace.isEnabled {
+                ZenzaiTrace.note("arrive key=\(delivery.key.hasPrefix("\u{0}") ? "typing" : "zenzai") \(delivery.reading.count) first=\(cache[delivery.key]?.all.first?.text ?? "-")")
+            }
             arrived = true
         }
         for failure in taken.failures where failure.generation == generation { failedPrefetches.insert(failure.reading) }
@@ -2595,17 +2598,8 @@ struct BackgroundSegmentation: @unchecked Sendable {
 /// azooKey は前の読みの続きとして変換を進めるので，途中の読みを飛ばした(負荷や中断で状態が捨てられた)ときと
 /// 飛ばさなかったときで答えが変わる．そこで，続けて求める流れの先頭から最後の読みまで，かな 1 字ずつ順に求めておく．
 public enum ZenzaiHistory {
-    /// Zenzai に渡した求めの列を書き出す先(環境変数 HAJIME_ZENZAI_TRACE にファイルの場所．調べるとき用)
-    private static let traceHandle: FileHandle? = {
-        guard let path = ProcessInfo.processInfo.environment["HAJIME_ZENZAI_TRACE"], !path.isEmpty else { return nil }
-        FileManager.default.createFile(atPath: path, contents: nil)
-        return FileHandle(forWritingAtPath: path)
-    }()
-    private static let traceLock = NSLock()
-
     static func note(_ kind: String, stream: ConversionStreams.Stream, reading: String, continues: Bool) {
-        guard let handle = traceHandle else { return }
-        traceLock.withLock { try? handle.seekToEnd(); handle.write(Data("\(kind) \(stream) \(continues ? "cont" : "fresh") \(reading)\n".utf8)) }
+        ZenzaiTrace.note("\(kind) \(stream) \(continues ? "cont" : "fresh") \(reading)")
     }
 
     nonisolated(unsafe) public static var replaysTypedPrefixes = ProcessInfo.processInfo.environment["HAJIME_REPLAY"] != "0"
