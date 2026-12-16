@@ -256,6 +256,14 @@ final class EnglishInput: InputStyleHandling {
         return [.commit(words.map(\.text).joined()), .setMarkedText(.empty), .hideCandidates]
     }
 
+    /// 見せている語を確定し，同じ確定の文字列の終わりにキーの文字を足す
+    func commitFollowedBy(_ key: Character) -> [ClientAction] {
+        commit().map { action in
+            guard case .commit(let text) = action else { return action }
+            return .commit(text + String(key))
+        }
+    }
+
     /// 打った英字のまま確定する
     func commitTyped() -> [ClientAction] {
         guard isComposing else { return [] }
@@ -350,6 +358,11 @@ final class EnglishInput: InputStyleHandling {
             return .handled(KeyResult(handled: true, actions: commit()))
         case .eisu, .kana, .yen:
             return nil
+        case .character(let character) where isComposing && character.isASCII && !character.isLetter && !character.isNewline
+            && event.modifiers.subtracting(.shift).isEmpty:
+            // 数字・記号は，見せている語の確定の文字列に含める．確定してからキーをアプリに渡す形だと，
+            // 確定のあとにキーが届かないアプリ(Windows の IMM32 のアプリ)で，打った数字や記号が消える
+            return .handled(KeyResult(handled: true, actions: commitFollowedBy(character)))
         default:
             // Space・Enter・数字・記号・矢印は，見せている語を確定してからアプリに渡す(英語の入力と同じ動き)
             return .handled(KeyResult(handled: false, actions: commit()))
