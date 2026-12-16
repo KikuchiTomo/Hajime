@@ -116,7 +116,7 @@ pub struct Renderer {
     /// OS に入っている書体の一覧．カスタムテーマの書体の PostScript 名を初めて引くときに読む
     faces: OnceLock<Vec<InstalledFace>>,
     /// 前に作った書体の組と，その元の書体の指定(新しいものが後ろ)．
-    /// 打つたびやアニメーションのコマごとに同じ書体を作り直さないよう，指定が同じなら使い回す
+    /// 打つたびやアニメーションのフレームごとに同じ書体を作り直さないよう，指定が同じなら使い回す
     measures: RefCell<Vec<(Vec<FontSpec>, Rc<TextMeasure>)>>,
 }
 
@@ -144,7 +144,7 @@ pub struct TextMeasure {
     inks: RefCell<InkCache>,
     ink_count: std::cell::Cell<usize>,
     glyphs: RefCell<HashMap<(Font, char), bool>>,
-    /// 描いた文字の配置(書式・描く枠の幅と高さ・文字ごと)．アニメーションのコマごとや打つたびに同じ文字を並べ直さない
+    /// 描いた文字の配置(書式・描く枠の幅と高さ・文字ごと)．アニメーションのフレームごとや打つたびに同じ文字を並べ直さない
     layouts: RefCell<HashMap<LayoutKey, HashMap<String, IDWriteTextLayout>>>,
     layout_count: std::cell::Cell<usize>,
 }

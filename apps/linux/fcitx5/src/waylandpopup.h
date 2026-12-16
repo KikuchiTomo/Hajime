@@ -1,4 +1,4 @@
-// Wayland の入力欄に出す，入力位置のウィンドウ．候補ウィンドウと同じ絵(Rust の橋渡しが描く)を，入力メソッドだけが作れる
+// Wayland の入力欄に出す，入力位置のウィンドウ．候補ウィンドウと同じ画像(Rust のブリッジが描く)を，入力メソッドだけが作れる
 // ウィンドウ(zwp_input_popup_surface_v2)に貼る．置く場所はコンポジターが入力位置に合わせて決める(docs/dev/adr/0012-linux.md)．
 //
 // Wayland では，ほかのアプリの入力位置にウィンドウを置けるのは入力メソッド(Fcitx 5 の waylandim)だけなので，候補ウィンドウの
@@ -48,7 +48,7 @@ private:
     // wayland のモジュールと waylandim を探して，画面との接続ができた・切れたという知らせを受け取り始める
     void connectModules();
     Connection *connection(fcitx::InputContext *inputContext);
-    // 出しているウィンドウを，同じ入力欄に描き直す(画面の拡大率が変わった・前のコマを出し終えた)
+    // 出しているウィンドウを，同じ入力欄に描き直す(画面の拡大率が変わった・前のフレームを出し終えた)
     void redraw();
     // ウィンドウの (x, y)(論理ピクセル)を押した
     void click(double x, double y);

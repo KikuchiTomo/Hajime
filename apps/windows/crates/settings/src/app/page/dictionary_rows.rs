@@ -377,7 +377,7 @@ impl Rows {
         }
     }
 
-    /// 絵だけのボタンの説明(macOS の .help)
+    /// 画像だけのボタンの説明(macOS の .help)
     pub fn tooltip(&self, index: usize, part: EntryPart) -> Option<&'static str> {
         match part {
             EntryPart::Expand => Some(self.expand_label(index)),

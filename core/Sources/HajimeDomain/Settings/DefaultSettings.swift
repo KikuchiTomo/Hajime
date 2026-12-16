@@ -221,6 +221,10 @@ public enum DefaultSettings {
     /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
     /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする
     public static let wordReadAsRomajiCost = 15.0
+    /// 英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，文全体を日本語として読んだときをこれより上回らなければ英単語にしない．
+    /// 英単語の字数の分だけかなが減るので，短い側が有利になる偏りを打ち消す(「さかなとにく」の nato，「ちゃがいや」の gait は 10 前後．
+    /// 本物の英単語を打った開発用の文は 27 以上だったが，評価の romaji 軸で issue・garage が日本語に壊れたため既定は 0 に戻した)．0 にすると上回るだけで英単語にする(同じビルドで比べるために差し替えられる)
+    nonisolated(unsafe) public static var wordReadAsRomajiSentenceGain = 0.0
     /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
     /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
     /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
@@ -446,6 +450,9 @@ public enum DefaultSettings {
     /// 返しているあいだに次のキーが来ると，そのキーは返し終わるまで待つことがある．待つ時間は，たまっている量で決まる．
     /// 長くためてから返す(400 文のあとで 0.2〜0.4 秒)と 1 打が 0.2 秒近く遅れることがあったので，短く休むたびに少しずつ返す
     public static let freedMemoryReturnDelay = 1.0
+    /// エンジンへの要求が来なくなってから，合議の相手のモデル(jinen)を手放すまでの時間(秒．Windows と Linux)．
+    /// 手放しても変換の結果は変わらず，次の合議で読み直す(その 1 回だけ時間が増える)
+    public static let jinenReleaseDelay = 120.0
     /// 使い方の記録を，何回ごとにファイルへ書くか
     public static let usageSaveInterval = 20
     /// 読みから引いた記号を，候補の上から何番目に差し込むか
@@ -542,6 +549,9 @@ public enum DefaultSettings {
     public static let rereadingMarkRatioLimit = 0.5
     /// 打鍵が止まってから，複数の変換器の結果を比べて変換が分かれた所を示すまでの時間(秒)
     public static let rereadingDelay = 1.0
+    /// 結果がそろった所を薄くするときの字の色(0xRRGGBB)．入力先の背景の色は分からないので，明るい背景でも暗い背景でも読める中間の灰色にする．
+    /// Windows の TSF の DLL(display_attribute.rs)と IBus(engine.cpp)にも同じ値を置く
+    public static let agreedTextGray = 0x8E8E93
     /// 読み直しが rereadingDelay からこれ(秒)たっても終わらなければ，その入力では示さない．遅れて出たチップで Tab の意味が変わらないようにする
     public static let rereadingPatience = 3.0
     /// チップ(別の候補のウィンドウ)を出しておく時間(秒)．利用者が操作しなくても出るので，席を離れたあいだ出したままにしない

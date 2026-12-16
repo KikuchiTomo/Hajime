@@ -63,7 +63,8 @@ extension TargetRecord {
     public init(_ wire: WireTargetInfo, application: String?) {
         self.init(application: application, windowClass: wire.windowClass.flatMap { TargetRecord.isValidWindowClass($0) ? $0 : nil },
                   hasContext: wire.hasContext, keyboardDisabled: wire.keyboardDisabled, emptyContext: wire.emptyContext,
-                  dynamicFlags: wire.dynamicFlags, staticFlags: wire.staticFlags, activeFlags: wire.activeFlags)
+                  dynamicFlags: wire.dynamicFlags, staticFlags: wire.staticFlags, activeFlags: wire.activeFlags,
+                  exclusiveFullScreen: wire.exclusiveFullScreen)
     }
 }
 
@@ -72,7 +73,7 @@ extension WireTargetEntry {
         self.init(applicationId: record.application,
                   target: WireTargetInfo(windowClass: record.windowClass, hasContext: record.hasContext, keyboardDisabled: record.keyboardDisabled,
                                          emptyContext: record.emptyContext, dynamicFlags: record.dynamicFlags, staticFlags: record.staticFlags,
-                                         activeFlags: record.activeFlags))
+                                         activeFlags: record.activeFlags, exclusiveFullScreen: record.exclusiveFullScreen))
     }
 }
 
@@ -276,6 +277,15 @@ extension WireTextStyle {
         case .converted: self = .converted
         case .focused: self = .focused
         case .correction: self = .correction
+        }
+    }
+}
+
+extension WireTextMark {
+    public init(_ mark: MarkedText.Mark) {
+        switch mark {
+        case .disputed: self = .disputed
+        case .agreed: self = .agreed
         }
     }
 }
@@ -519,7 +529,8 @@ public struct RoutedActions: Sendable, Equatable {
     /// hints と listHints は分岐図と一覧の足元のキーの案内(FooterHints)．paletteCellSize は設定のパレットのマスの大きさ，paletteScale は倍率(パレットを出すときに添える)
     public init(_ actions: [ClientAction], anchor: WireRect?, composition: WireRect? = nil, hints: (LatticePanel) -> [WireKeyHint] = { _ in [] },
                 listHints: (CandidatePanel) -> [WireKeyHint] = { _ in [] }, placedHints: (LatticePanel) -> WireBranchHints? = { _ in nil },
-                paletteCellSize: Double = DefaultSettings.paletteCellSize, paletteScale: Double = DefaultSettings.paletteScale) {
+                paletteCellSize: Double = DefaultSettings.paletteCellSize, paletteScale: Double = DefaultSettings.paletteScale,
+                learningPaused: Bool = false) {
         // 次の組み立て中の文字で置き換える，入力位置の前の文字の長さ(予測の確定の取り消し)
         var replacedLength: UInt32?
         for action in actions {
@@ -527,7 +538,7 @@ public struct RoutedActions: Sendable, Equatable {
             case .commit(let text):
                 edits.append(.commit(text: text))
             case .setMarkedText(let marked):
-                edits.append(.setComposition(segments: marked.segments.map { WireTextSegment(text: $0.text, style: WireTextStyle($0.style)) },
+                edits.append(.setComposition(segments: marked.segments.map { WireTextSegment(text: $0.text, style: WireTextStyle($0.style), mark: $0.mark.map(WireTextMark.init)) },
                                              caret: marked.caret.map { _ in UInt32(marked.textBeforeCaret.utf16.count) },
                                              panelAnchor: nil, replacedLength: replacedLength))
                 replacedLength = nil
@@ -542,7 +553,8 @@ public struct RoutedActions: Sendable, Equatable {
             case .hideCandidates:
                 ui.append(.hide)
             case .showModeIndicator(let mode):
-                ui.append(.showMode(mode: WireInputMode(mode), anchor: anchor, label: nil))
+                // 学習を一時停止しているあいだは，モード表示に「学習停止中」を添えて，止めていることを分かるようにする
+                ui.append(.showMode(mode: WireInputMode(mode), anchor: anchor, label: learningPaused ? IndicatorLabels.label(for: mode, learningPaused: true) : nil))
             case .showNote(let note):
                 ui.append(.showNote(note: WireNote(note), anchor: anchor))
             case .showPrediction(let prediction):

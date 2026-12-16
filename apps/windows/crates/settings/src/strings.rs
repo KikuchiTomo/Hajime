@@ -736,6 +736,7 @@ pub mod more {
     pub const REREADING_SECTION: &str = "変換の見直し";
     pub const REREADING: &str = "迷いやすい変換に別の候補を表示(試験的)";
     pub const REREADING_DELAY: &str = "別の候補を表示するまでの待ち時間";
+    pub const DIMS_AGREED_TEXT: &str = "別の候補を出しているあいだ，そろった所を薄くする";
     pub const THEME: &str = "テーマ";
     pub const CUSTOM_THEMES: &str = "カスタムテーマ";
     pub const DUPLICATE: &str = "現在のテーマを複製";
@@ -1436,6 +1437,10 @@ pub mod sync {
         ("correctionDelay", "見直しまでの待ち時間"),
         ("rereading", "迷いやすい変換に別の候補を表示(試験的)"),
         ("rereadingDelay", "別の候補を表示するまでの待ち時間"),
+        (
+            "dimsAgreedText",
+            "別の候補を出しているあいだ，そろった所を薄くする",
+        ),
         ("reviewCorrectionTimeout", "見直しの時間の上限"),
         ("lateCorrectionTimeout", "変換後の修正の時間の上限"),
         ("remembersRejectedCorrections", "自動修正のキャンセルを学習"),
@@ -1554,11 +1559,11 @@ pub mod sync {
 pub mod windows {
     /// キーを選ぶメニューの中の，ファンクションキーの一覧を開く項目(macOS は入れ子のメニューの見出し「ファンクションキー」)
     pub const FUNCTION_KEYS_ITEM: &str = "ファンクションキー…";
-    /// 入力欄のすぐ下の，入れたときの結果の頭に置く印(macOS は arrow.turn.down.right の絵)
+    /// 入力欄のすぐ下の，入れたときの結果の頭に置く印(macOS は arrow.turn.down.right の画像)
     pub const RESULT_MARK: &str = "↪ ";
     /// 書き方のチップを開け閉めするボタンの字(macOS は curlybraces の記号)
     pub const TEMPLATE_BUTTON_LABEL: &str = "{ }";
-    /// 置き換えられない部分(書き方の誤り)の頭に置く印(macOS は exclamationmark.triangle.fill の絵)
+    /// 置き換えられない部分(書き方の誤り)の頭に置く印(macOS は exclamationmark.triangle.fill の画像)
     pub const PROBLEM_MARK: &str = "⚠ ";
     /// Jinen モデルを「自動」にしたときに，エンジンが決めた結果を添える名前の頭(「自動(small)」．macOS の UIStrings.Settings.label(for:automaticResult:))
     pub const JINEN_AUTOMATIC_WITH: &str = "自動";
@@ -1771,6 +1776,7 @@ pub mod windows_targets {
     pub const NO_CONTEXT: &str = "入力欄なし";
     pub const KEYBOARD_DISABLED: &str = "キーボード無効";
     pub const EMPTY_CONTEXT: &str = "空の入力欄";
+    pub const EXCLUSIVE_FULL_SCREEN: &str = "排他のフルスクリーン";
 }
 
 /// 初期設定の，macOS では関数(UIStrings.Onboarding の detail(for:) など)が返す文言と，Windows だけの文言

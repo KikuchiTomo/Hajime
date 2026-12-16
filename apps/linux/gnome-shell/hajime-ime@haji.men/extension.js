@@ -1,7 +1,7 @@
 // Hajime IME の候補ウィンドウを，GNOME Shell の中で入力位置に出す拡張．
 // Wayland では，ほかのアプリの入力位置に自分のウィンドウを置けるのは GNOME Shell だけなので，IBus のエンジン(ibus-engine-hajime)が
-// 描いた候補ウィンドウの絵を D-Bus で受け取り，GNOME Shell が知っている入力位置の下に貼る．押した位置はエンジンに知らせる．
-// 絵は覚えない・書き出さない(貼っているあいだだけ持つ)．通信はセッションの D-Bus の中だけ
+// 描いた候補ウィンドウの画像を D-Bus で受け取り，GNOME Shell が知っている入力位置の下に貼る．押した位置はエンジンに知らせる．
+// 画像は覚えない・書き出さない(貼っているあいだだけ持つ)．通信はセッションの D-Bus の中だけ
 
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
@@ -39,13 +39,13 @@ const INTERFACE = `
   </interface>
 </node>`;
 
-// 絵の 1 画素のバイト数(B・G・R・A．乗算済みのアルファ)
+// 画像の 1 画素のバイト数(B・G・R・A．乗算済みのアルファ)
 const BYTES_PER_PIXEL = 4;
-// 受け取る絵の辺の上限(画素)．橋渡しが描く絵の上限と同じ
+// 受け取る画像の辺の上限(画素)．ブリッジが描く画像の上限と同じ
 const MAXIMUM_SIDE = 4096;
 // 受け取る拡大率の上限
 const MAXIMUM_SCALE = 4;
-// 入力位置の上に出すときの，行とのすき間(論理ピクセル)．下に出すときのすき間は絵の上の余白に入っている
+// 入力位置の上に出すときの，行とのすき間(論理ピクセル)．下に出すときのすき間は画像の上の余白に入っている
 const GAP_ABOVE = 2;
 // マウスの左のボタン
 const PRIMARY_BUTTON = 1;
@@ -54,7 +54,7 @@ const LIVE_ASSERTIVE = 2;
 
 export default class HajimeExtension extends Extension {
     enable() {
-        // 絵を貼る板．板の上のマウスの操作は GNOME Shell が受ける(下のウィンドウには渡らない)．押した場所が候補かどうかはエンジンが決める
+        // 画像を貼る板．板の上のマウスの操作は GNOME Shell が受ける(下のウィンドウには渡らない)．押した場所が候補かどうかはエンジンが決める
         this._picture = new St.Widget({visible: false, reactive: true});
         this._picture.connect('button-press-event', (_actor, event) => this._pressed(event));
         // 置き方の指定は渡さない(GNOME Shell 50 で，X11 のための指定 affectsInputRegion が無くなった．既定のままでよい)
@@ -101,7 +101,7 @@ export default class HajimeExtension extends Extension {
         return this._context.scale_factor;
     }
 
-    // 絵を描いてもらう拡大率(1 論理ピクセルの画素の数)．画面ごとに拡大する設定では，いちばん大きい画面に合わせる
+    // 画像を描いてもらう拡大率(1 論理ピクセルの画素の数)．画面ごとに拡大する設定では，いちばん大きい画面に合わせる
     get Scale() {
         let scale = this._unit;
         const monitors = global.display.get_n_monitors();
@@ -119,7 +119,7 @@ export default class HajimeExtension extends Extension {
         this._anchor = null;
     }
 
-    // エンジンが描いた絵を入力位置に出す．width・height は画素の数，scale は絵の拡大率，body は本体の枠(論理ピクセル)．
+    // エンジンが描いた画像を入力位置に出す．width・height は画素の数，scale は画像の拡大率，body は本体の枠(論理ピクセル)．
     // follows なら入力位置(カーソル．変換中は選んでいる文節)に付いていく．そうでなければ入力中の文字の頭に置く
     Show(pixels, width, height, scale, body, follows) {
         const valid = width > 0 && height > 0 && width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE &&
@@ -205,7 +205,7 @@ export default class HajimeExtension extends Extension {
         return {x, y, width, height};
     }
 
-    // 絵を基準の位置(入力位置か，入力中の文字の頭)の行のすぐ下に置く(本体の左の端を基準にそろえる)．下に入らなければ上に，右にはみ出すなら左へ寄せる
+    // 画像を基準の位置(入力位置か，入力中の文字の頭)の行のすぐ下に置く(本体の左の端を基準にそろえる)．下に入らなければ上に，右にはみ出すなら左へ寄せる
     _place() {
         if (!this._shown)
             return;
@@ -230,7 +230,7 @@ export default class HajimeExtension extends Extension {
         this._picture.set_position(Math.round(x), Math.round(y));
     }
 
-    // 絵を押した．絵の中の位置(論理ピクセル)をエンジンに知らせる
+    // 画像を押した．画像の中の位置(論理ピクセル)をエンジンに知らせる
     _pressed(event) {
         if (event.get_button() !== PRIMARY_BUTTON || !this._shown)
             return Clutter.EVENT_PROPAGATE;

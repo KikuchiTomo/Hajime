@@ -52,6 +52,12 @@ final class ClientActionPresenter {
 
     /// この入力先が候補・予測・案内のウィンドウを使う(キーを受けたとき・入力先になったとき)．
     /// ほかの入力先が出したままのウィンドウがあれば消す(その入力先は離れたことを知らされていないか，知らせが遅れている)
+    /// 学習の一時停止を切り替えた直後に，入力位置の近くに出す(Windows と Linux のエンジンが出すものと同じ文言)．打った内容は扱わない
+    func showLearningPause(_ paused: Bool, to client: any IMKTextInput) {
+        modeIndicator.show(note: paused ? IndicatorLabels.learningPausedNote : IndicatorLabels.learningResumedNote, caret: caretRect(of: client),
+                           theme: ThemeChoice(settings.current), duration: settings.current.modeIndicatorDuration)
+    }
+
     func claimWindows() {
         guard windows.claim(self) else { return }
         shownCandidates = nil
@@ -75,7 +81,7 @@ final class ClientActionPresenter {
             self.apply(self.session.choose(target, context: self.context), to: client)
         }
         // 同じ操作の列の中で，消したあとに出し直すウィンドウ(InputSession は案内を消すときなどに hideCandidates を前に足す)．
-        // 置く場所はキーを返したあとに決めるので，ここで消すと 1 コマ消えてから出る．出し直すなら消さずに中身を変える
+        // 置く場所はキーを返したあとに決めるので，ここで消すと 1 フレーム消えてから出る．出し直すなら消さずに中身を変える
         let showsCandidatesLater = actions.indices.map { index in
             actions[(index + 1)...].contains { if case .showCandidates = $0 { true } else if case .showLattice = $0 { true } else { false } }
         }
@@ -180,7 +186,8 @@ final class ClientActionPresenter {
                     reading.hide()
                 }
             case .showModeIndicator(let mode):
-                modeIndicator.show(mode, caret: caretRect(of: client), theme: ThemeChoice(settings.current), duration: settings.current.modeIndicatorDuration)
+                modeIndicator.show(mode, learningPaused: settings.current.learningPaused, caret: caretRect(of: client), theme: ThemeChoice(settings.current),
+                                   duration: settings.current.modeIndicatorDuration)
                 // 読みのウィンドウを出していれば，モード表示に重ならないよう置き直す
                 if shownReading != nil { placesWindows = true }
             case .selectMode(let mode):
@@ -442,6 +449,12 @@ final class ClientActionPresenter {
                 attributes[.underlineStyle] = NSUnderlineStyle.thick.rawValue
             case .correction:
                 attributes[.underlineStyle] = NSUnderlineStyle([.single, .patternDot]).rawValue
+            }
+            // 別の候補を出しているあいだ，結果がそろった所の字を薄くする(設定 dimsAgreedText．字の色を受け取るアプリだけで効く)
+            if segment.mark == .agreed {
+                let gray = DefaultSettings.agreedTextGray
+                attributes[.foregroundColor] = NSColor(srgbRed: CGFloat((gray >> 16) & 0xFF) / 255, green: CGFloat((gray >> 8) & 0xFF) / 255,
+                                                       blue: CGFloat(gray & 0xFF) / 255, alpha: 1)
             }
             result.append(NSAttributedString(string: segment.text, attributes: attributes))
         }

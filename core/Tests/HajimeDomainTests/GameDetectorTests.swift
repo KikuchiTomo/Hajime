@@ -34,6 +34,26 @@ struct GameDetectorTests {
         }
     }
 
+    @Test("排他のフルスクリーンで動いているアプリは，一覧に無くてもゲームと見分ける．分からないときと違うときは見分けない")
+    func exclusiveFullScreen() {
+        let detector = GameDetector()
+        #expect(detector.reason(forApplication: "unknown-game.exe", exclusiveFullScreen: true) == .exclusiveFullScreen)
+        #expect(detector.reason(forApplication: nil, exclusiveFullScreen: true) == .exclusiveFullScreen)
+        #expect(detector.reason(forApplication: "unknown-game.exe", exclusiveFullScreen: false) == nil)
+        #expect(detector.reason(forApplication: "unknown-game.exe", exclusiveFullScreen: nil) == nil)
+        // 既知の理由が先
+        #expect(detector.reason(forApplication: "minecraft.windows.exe", exclusiveFullScreen: true) == .knownApplication)
+        var settings = Settings()
+        #expect(settings.modeProfile(forApplication: "unknown-game.exe", exclusiveFullScreen: true) == .imeOff)
+        #expect(settings.modeProfile(forApplication: "unknown-game.exe", exclusiveFullScreen: false) == .standard)
+        // 設定をオフにするか，除外設定に決まりのあるアプリは，見分けを使わない
+        settings.profileRules = [ProfileRule(applicationPrefix: "unknown-game.exe", profile: .standard)]
+        #expect(!settings.isGame(application: "unknown-game.exe", exclusiveFullScreen: true))
+        settings.profileRules = []
+        settings.autoDirectModeInGames = false
+        #expect(!settings.isGame(application: "unknown-game.exe", exclusiveFullScreen: true))
+    }
+
     @Test("既知のゲームの一覧は小文字で持ち，除外設定の既定の決まりと重ならない")
     func knownApplicationsAreLowercase() {
         let settings = Settings()

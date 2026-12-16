@@ -892,6 +892,41 @@ struct ClauseSplitterTests {
         let given = ClauseSplitter.clauses(of: [Word(text: "友人", readingCount: 4, startsWithNoun: true), Word(text: "にもらう", readingCount: 4, startsWithParticle: true)])
         #expect(given.map(\.text) == ["友人に", "もらう"])
     }
+
+    @Test("語の途中で切れていた文節を付ける: 1 字の接尾辞・数と助数詞・1 字の接頭辞(「優勝者に」「二時半まで」「各都道府県」)")
+    func attachesSuffixesAndCounters() {
+        let winner = ClauseSplitter.clauses(of: [Word(text: "優勝", readingCount: 4, startsWithNoun: true), Word(text: "者に", readingCount: 3, startsWithNoun: true)])
+        #expect(winner.map(\.text) == ["優勝者に"])
+        // 時を表す語のあとの「家」は接尾辞ではない
+        let home = ClauseSplitter.clauses(of: [Word(text: "今日", readingCount: 3, startsWithNoun: true), Word(text: "家に", readingCount: 2, startsWithNoun: true)])
+        #expect(home.map(\.text) == ["今日", "家に"])
+        let hour = ClauseSplitter.clauses(of: [Word(text: "二", readingCount: 1, startsWithNoun: true), Word(text: "時半まで", readingCount: 5, startsWithNoun: true)])
+        #expect(hour.map(\.text) == ["二時半まで"])
+        let each = ClauseSplitter.clauses(of: [Word(text: "各", readingCount: 2, startsWithNoun: true), Word(text: "都道府県", readingCount: 6, startsWithNoun: true)])
+        #expect(each.map(\.text) == ["各都道府県"])
+        let katakana = ClauseSplitter.clauses(of: [Word(text: "ユーティリティー", readingCount: 8, startsWithNoun: true), Word(text: "性が", readingCount: 3, startsWithNoun: true)])
+        #expect(katakana.map(\.text) == ["ユーティリティー性が"])
+    }
+
+    @Test("「の」と「で」のあとの語を分けない: 「悪夢のような」「出かけるのやめ」「新しいのと」「寝込んでいる」「遊んでるよ」")
+    func keepsFunctionWordsTogether() {
+        let like = ClauseSplitter.clauses(of: [Word(text: "悪夢", readingCount: 3, startsWithNoun: true), Word(text: "のよう", readingCount: 3, startsWithParticle: true), Word(text: "な出来事", readingCount: 5)])
+        #expect(like.map(\.text) == ["悪夢のような", "出来事"])
+        let quit = ClauseSplitter.clauses(of: [Word(text: "出かける", readingCount: 4, startsWithPredicate: true), Word(text: "のやめ", readingCount: 3, startsWithNoun: true)])
+        #expect(quit.map(\.text) == ["出かけるの", "やめ"])
+        let thing = ClauseSplitter.clauses(of: [Word(text: "新しい", readingCount: 3, startsWithPredicate: true), Word(text: "のと", readingCount: 2, startsWithNoun: true)])
+        #expect(thing.map(\.text) == ["新しいのと"])
+        let sleep = ClauseSplitter.clauses(of: [
+            Word(text: "寝込ん", readingCount: 3, startsWithPredicate: true),
+            Word(text: "でいる", readingCount: 3, startsWithParticle: true, startsWithConjunctiveParticle: true),
+        ])
+        #expect(sleep.map(\.text) == ["寝込んでいる"])
+        let play = ClauseSplitter.clauses(of: [
+            Word(text: "遊ん", readingCount: 3, startsWithPredicate: true),
+            Word(text: "でるよ", readingCount: 3, startsWithParticle: true, endsWithParticle: true, startsWithConjunctiveParticle: true, endsWithSentenceFinalParticle: true, isFunctionWord: true),
+        ])
+        #expect(play.map(\.text) == ["遊んでるよ"])
+    }
 }
 
 @Suite("キー配列の設定")
@@ -1076,5 +1111,30 @@ struct ImportedDictionarySettingTests {
         ]
         let decoded = try JSONDecoder().decode(Settings.self, from: try JSONEncoder().encode(settings))
         #expect(decoded.importedDictionaries.map(\.name) == ["c"])
+    }
+}
+
+@Suite("学習の一時停止")
+struct LearningPauseTests {
+    @Test("止めているあいだは，学習する設定だけ「読むだけ」と同じになる．読むだけ・無効は変わらない")
+    func effectiveLearning() {
+        var settings = Settings()
+        #expect(!settings.learningPaused)
+        for mode in LearningMode.allCases {
+            settings.learning = mode
+            settings.learningPaused = false
+            #expect(settings.effectiveLearning == mode)
+            settings.learningPaused = true
+            #expect(settings.effectiveLearning == (mode == .enabled ? .readOnly : mode))
+        }
+    }
+
+    @Test("止めているかどうかは，設定のファイルの形に出ない")
+    func notEncoded() throws {
+        var settings = Settings()
+        let plain = try SettingsCoding.encode(settings)
+        settings.learningPaused = true
+        #expect(try SettingsCoding.encode(settings) == plain)
+        #expect(try SettingsCoding.decode(plain).learningPaused == false)
     }
 }

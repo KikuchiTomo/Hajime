@@ -90,7 +90,7 @@ pub struct CardLayout {
     pub reset: Rect,
     /// 部品の中のボタン・入力欄(一覧は 左の欄・右の欄・上のボタン・検索欄・絞り込み・下のボタンの順)
     pub parts: Vec<Rect>,
-    /// 絵(情報のページのアイコン・テーマの見本・名前の横の候補の見本)．無ければ幅 0
+    /// 画像(情報のページのアイコン・テーマの見本・名前の横の候補の見本)．無ければ幅 0
     pub icon: Rect,
     /// 一覧の入れたときの結果の行(押せない．ListState::result)
     pub result: Option<Rect>,
@@ -939,11 +939,11 @@ fn place_option(position: usize, frame: Frame) -> CardLayout {
     card
 }
 
-/// カスタムテーマの行の右の絵のボタンの数(編集・複製・削除．app::page の ThemeAction::ROW と同じ並び)
+/// カスタムテーマの行の右の画像のボタンの数(編集・複製・削除．app::page の ThemeAction::ROW と同じ並び)
 const CUSTOM_THEME_BUTTONS: usize = 3;
 
 /// カスタムテーマの行(macOS の CustomThemeRow)．既成のテーマの行と同じく選ぶ印・見本の色・名前を並べ，
-/// 右の端に編集・複製・削除の絵のボタンを置き，名前とボタンのあいだに読みにくい印の場所をとる．
+/// 右の端に編集・複製・削除の画像のボタンを置き，名前とボタンのあいだに読みにくい印の場所をとる．
 /// control は選ぶ印，parts はボタン(左から)と印の場所
 fn place_custom_theme(position: usize, frame: Frame) -> CardLayout {
     let mut card = place_option(position, frame);
@@ -1022,7 +1022,7 @@ fn place_list(
     below: f32,
     metrics: &dyn Metrics,
 ) -> CardLayout {
-    // 山形の絵のボタン(優先度を上げる・下げる)は決まった幅にする
+    // 山形の画像のボタン(優先度を上げる・下げる)は決まった幅にする
     let button = |label: &str| {
         if buttons.is_icon(label) {
             size::ICON_BUTTON_WIDTH
@@ -2134,7 +2134,7 @@ mod tests {
             assert_eq!(rect.y, bottom[0].y);
             assert!(rect.y >= card.control.max_y());
         }
-        // 絵のボタンは決まった幅で，削除は右の端
+        // 画像のボタンは決まった幅で，削除は右の端
         assert_eq!(bottom[2].width, size::ICON_BUTTON_WIDTH);
         assert_eq!(bottom[3].width, size::ICON_BUTTON_WIDTH);
         assert!((bottom[4].max_x() - right).abs() < 0.01);

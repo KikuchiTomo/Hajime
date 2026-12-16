@@ -157,6 +157,19 @@ private func makeMemoryReturn() -> IdleAction {
     }
 }
 
+/// エンジンへの要求が長く来なくなったら，合議の相手のモデル(jinen)を手放して常駐メモリーを減らすもの．
+/// 手放しても変換の結果は変わらない(次の合議で読み直す)．空いたメモリーは，Linux では OS にも返す
+@MainActor
+private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
+    let schedule: IdleAction.Schedule = { seconds, body in
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
+    }
+    return IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: schedule) { [weak engine] in
+        guard engine?.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay)) == true, FreedMemory.isSupported else { return }
+        DispatchQueue.global(qos: .utility).async { FreedMemory.returnToSystem() }
+    }
+}
+
 @MainActor
 func run() -> Int32 {
     #if os(Windows)
@@ -319,7 +332,7 @@ func run() -> Int32 {
     let palette: PaletteServices? = PaletteServices(catalog: paletteCatalog, usage: paletteUsage, now: { Date() }, showsSelectionInClient: false)
     let resetPaletteHistory: () -> Void = { paletteUsage.update { $0.clearHistory() } }
     let emoji = PaletteEmojiLookup(catalog: paletteCatalog, usage: paletteUsage, settings: settings, now: { Date() })
-    // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ絵を描く Fcitx 5 のアドオンのウィンドウ(Wayland の入力位置のウィンドウ)だけ．
+    // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ画像を描く Fcitx 5 のアドオンのウィンドウ(Wayland の入力位置のウィンドウ)だけ．
     // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウのウィンドウなので渡さない
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
@@ -335,7 +348,7 @@ func run() -> Int32 {
     #if os(Windows)
     let clientDisplay: EngineService.ClientDisplay? = nil
     #else
-    // アドオンが候補ウィンドウと同じ絵を描くセッション(drawsWindow)は，候補ウィンドウに出すセッションと同じ中身にする．
+    // アドオンが候補ウィンドウと同じ画像を描くセッション(drawsWindow)は，候補ウィンドウに出すセッションと同じ中身にする．
     // パレットと手書きのウィンドウは，このセッションでも候補ウィンドウのプロセスが別のウィンドウに出す
     let clientDisplay: EngineService.ClientDisplay? = EngineService.ClientDisplay(makeSession: { makeInputSession(false) },
                                                                                   makeWindowSession: { makeInputSession(true) }, ui: { panel.send($0) })
@@ -420,7 +433,10 @@ func run() -> Int32 {
     window.start(listener: windowListener, expectedImagePath: candidateWindow.path) {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
-    EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path)
+    let jinenRelease = makeJinenRelease(engine)
+    jinenRelease.noteActivity()
+    EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
+                           noteActivity: { jinenRelease.noteActivity() })
     #else
     let presentation = service.presentation
     window.start(listener: windowListener, expectedExecutable: candidateWindow.path) {
@@ -432,8 +448,10 @@ func run() -> Int32 {
     // 打鍵が短く止まるたびに，使い終わったメモリーを OS に返す(Linux)．起動のときに辞書やモデルを読み込んだあとの空きも返す
     let memoryReturn = FreedMemory.isSupported ? makeMemoryReturn() : nil
     memoryReturn?.noteActivity()
+    let jinenRelease = makeJinenRelease(engine)
+    jinenRelease.noteActivity()
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
-                             noteActivity: { memoryReturn?.noteActivity() })
+                             noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })
     #endif
     #if os(Windows)
     withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener)) { dispatchMain() }

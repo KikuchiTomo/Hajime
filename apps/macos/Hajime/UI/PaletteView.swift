@@ -40,14 +40,14 @@ final class PaletteView: NSView {
     var fillsSurface = false { didSet { needsDisplay = true } }
     /// 押した対象を知らせる先
     var onTarget: ((PaletteTarget) -> Void)?
-    /// 動きの時刻(秒)．画像への書き出しで動きの途中のコマを描くときに差し替える
+    /// 動きの時刻(秒)．画像への書き出しで動きの途中のフレームを描くときに差し替える
     var clock: () -> CFTimeInterval = CACurrentMediaTime
-    /// ウィンドウに出ていなくても動きを付けるか(画像への書き出しで動きの途中のコマを描くとき)
+    /// ウィンドウに出ていなくても動きを付けるか(画像への書き出しで動きの途中のフレームを描くとき)
     var forcesMotion = false
 
     private var motion = PaletteMotionState()
     private var displayLink: CADisplayLink?
-    /// 中身を送るあいだの，前と今のマス目の画像．送り始めに一度だけ描き，コマごとにはこの画像をずらして重ねる(文字を描き直さない)
+    /// 中身を送るあいだの，前と今のマス目の画像．送り始めに一度だけ描き，フレームごとにはこの画像をずらして重ねる(文字を描き直さない)
     private var swapImages: (previous: NSImage, current: NSImage)?
     /// マス目を画像に描いているところか．画像には描き直す範囲に関わらずすべてのマスを描く
     private var rendersOffscreen = false

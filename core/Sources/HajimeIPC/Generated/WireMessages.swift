@@ -276,8 +276,9 @@ public struct WireTargetInfo: Sendable, Equatable, Codable {
     public var dynamicFlags: UInt32?
     public var staticFlags: UInt32?
     public var activeFlags: UInt32?
+    public var exclusiveFullScreen: Bool?
 
-    public init(windowClass: String? = nil, hasContext: Bool, keyboardDisabled: Bool, emptyContext: Bool, dynamicFlags: UInt32? = nil, staticFlags: UInt32? = nil, activeFlags: UInt32? = nil) {
+    public init(windowClass: String? = nil, hasContext: Bool, keyboardDisabled: Bool, emptyContext: Bool, dynamicFlags: UInt32? = nil, staticFlags: UInt32? = nil, activeFlags: UInt32? = nil, exclusiveFullScreen: Bool? = nil) {
         self.windowClass = windowClass
         self.hasContext = hasContext
         self.keyboardDisabled = keyboardDisabled
@@ -285,6 +286,7 @@ public struct WireTargetInfo: Sendable, Equatable, Codable {
         self.dynamicFlags = dynamicFlags
         self.staticFlags = staticFlags
         self.activeFlags = activeFlags
+        self.exclusiveFullScreen = exclusiveFullScreen
     }
 }
 
@@ -401,13 +403,25 @@ extension WireTextStyle: CustomStringConvertible, CustomDebugStringConvertible {
     public var debugDescription: String { description }
 }
 
+public enum WireTextMark: String, Sendable, Equatable, Codable, CaseIterable {
+    case disputed
+    case agreed
+}
+
+extension WireTextMark: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireTextMark.\(rawValue)" }
+    public var debugDescription: String { description }
+}
+
 public struct WireTextSegment: Sendable, Equatable, Codable {
     public var text: String
     public var style: WireTextStyle
+    public var mark: WireTextMark?
 
-    public init(text: String, style: WireTextStyle) {
+    public init(text: String, style: WireTextStyle, mark: WireTextMark? = nil) {
         self.text = text
         self.style = style
+        self.mark = mark
     }
 }
 
@@ -512,8 +526,9 @@ public struct WireSettingsSnapshot: Sendable, Equatable, Codable {
     public var candidateFontSize: Double
     public var handwriting: Bool?
     public var palette: Bool?
+    public var learningPaused: Bool?
 
-    public init(theme: String, inputStyle: String, liveConversion: Bool, showsModeIndicator: Bool, showsKeyHints: Bool, candidateFontSize: Double, handwriting: Bool? = nil, palette: Bool? = nil) {
+    public init(theme: String, inputStyle: String, liveConversion: Bool, showsModeIndicator: Bool, showsKeyHints: Bool, candidateFontSize: Double, handwriting: Bool? = nil, palette: Bool? = nil, learningPaused: Bool? = nil) {
         self.theme = theme
         self.inputStyle = inputStyle
         self.liveConversion = liveConversion
@@ -522,6 +537,7 @@ public struct WireSettingsSnapshot: Sendable, Equatable, Codable {
         self.candidateFontSize = candidateFontSize
         self.handwriting = handwriting
         self.palette = palette
+        self.learningPaused = learningPaused
     }
 }
 
@@ -534,6 +550,7 @@ public enum WireMenuCommand: Sendable, Equatable, Codable {
     case toggleLiveConversion
     case openSettings
     case openUserDictionary
+    case toggleLearningPause
 
     private enum CodingKeys: String, CodingKey {
         case type
@@ -549,6 +566,8 @@ public enum WireMenuCommand: Sendable, Equatable, Codable {
             self = .openSettings
         case "openUserDictionary":
             self = .openUserDictionary
+        case "toggleLearningPause":
+            self = .toggleLearningPause
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -563,6 +582,8 @@ public enum WireMenuCommand: Sendable, Equatable, Codable {
             try container.encode("openSettings", forKey: .type)
         case .openUserDictionary:
             try container.encode("openUserDictionary", forKey: .type)
+        case .toggleLearningPause:
+            try container.encode("toggleLearningPause", forKey: .type)
         }
     }
 }
@@ -573,6 +594,7 @@ extension WireMenuCommand: CustomStringConvertible, CustomDebugStringConvertible
         case .toggleLiveConversion: "WireMenuCommand.toggleLiveConversion"
         case .openSettings: "WireMenuCommand.openSettings"
         case .openUserDictionary: "WireMenuCommand.openUserDictionary"
+        case .toggleLearningPause: "WireMenuCommand.toggleLearningPause"
         }
     }
     public var debugDescription: String { description }

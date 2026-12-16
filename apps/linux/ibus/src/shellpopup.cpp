@@ -9,9 +9,9 @@ namespace {
 constexpr const char *BUS_NAME = "men.haji.IME.Shell";
 constexpr const char *OBJECT_PATH = "/men/haji/IME/Shell";
 constexpr const char *INTERFACE = "men.haji.IME.Shell";
-// 絵の 1 画素のバイト数(B・G・R・A)
+// 画像の 1 画素のバイト数(B・G・R・A)
 constexpr uint32_t BYTES_PER_PIXEL = 4;
-// 拡張に頼む拡大率の上限(橋渡しが描ける上限と同じ)
+// 拡張に頼む拡大率の上限(ブリッジが描ける上限と同じ)
 constexpr uint32_t MAXIMUM_SCALE = 4;
 
 } // namespace

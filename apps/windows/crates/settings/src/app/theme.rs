@@ -51,7 +51,7 @@ impl From<Rgb> for Color {
     }
 }
 
-/// 絵の書体(Segoe Fluent Icons・Segoe MDL2 Assets)の字．2 つの書体で同じ番号
+/// 画像の書体(Segoe Fluent Icons・Segoe MDL2 Assets)の字．2 つの書体で同じ番号
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Glyphs {
     pub chevron_down: &'static str,

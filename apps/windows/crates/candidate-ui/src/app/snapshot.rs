@@ -1,5 +1,5 @@
 //! 候補ウィンドウとパレットの見た目を PNG に書き出す(デバッグビルドだけ)．macOS の SnapshotRenderer と同じ見本・同じ名前で書き出し，
-//! 2 つの OS の絵を見比べられるようにする．CI の Windows のジョブが成果物にする
+//! 2 つの OS の画像を見比べられるようにする．CI の Windows のジョブが成果物にする
 //!
 //! 使い方: hajime-candidate-ui.exe --render-snapshots <書き出し先のディレクトリ>
 
@@ -373,7 +373,7 @@ fn render_all(output: &Path) -> Result<()> {
             let path = output.join(format!("{kind}-{name}.png"));
             writer.write(&renderer, &scene, &measure, &path)?;
         }
-        // 動きの途中のコマ(macOS の palette-motion-*)．選択の枠とタブの印が滑る・種類を切り替えて中身を送る・肌の色の帯が浮かび上がる
+        // 動きの途中のフレーム(macOS の palette-motion-*)．選択の枠とタブの印が滑る・種類を切り替えて中身を送る・肌の色の帯が浮かび上がる
         for (step, (from, to, milliseconds)) in
             palette::sample::motion_steps().into_iter().enumerate()
         {

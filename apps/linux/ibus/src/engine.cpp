@@ -1,4 +1,4 @@
-// Hajime IME の IBus のエンジン．キーを Rust の橋渡し(../fcitx5/bridge)に渡し，返ってきた入力中の文字・確定・候補の一覧を IBus に出す．
+// Hajime IME の IBus のエンジン．キーを Rust のブリッジ(../fcitx5/bridge)に渡し，返ってきた入力中の文字・確定・候補の一覧を IBus に出す．
 // 入力の状態・候補・補正はすべてエンジン(hajime-engine-host)が決める(docs/dev/adr/0012-linux.md)．
 // Fcitx 5 のアドオン(../fcitx5/src/engine.cpp)と同じ役で，入力の枠組みとのやりとりだけが違う
 #include <algorithm>
@@ -37,6 +37,8 @@ constexpr glong MAXIMUM_REGISTRATION_LENGTH = 64;
 // 選んでいる文節の背景と文字の色(IBus は入力中の文字の色を枠組みの側で決めないので，読みやすい組を渡す)
 constexpr guint FOCUSED_BACKGROUND = 0x00C8D8F0;
 constexpr guint FOCUSED_FOREGROUND = 0x00000000;
+// 変換の見直しで別の候補を出しているあいだの，結果がそろった所の字の色(DefaultSettings.agreedTextGray と同じ中間の灰色)
+constexpr guint AGREED_FOREGROUND = 0x008E8E93;
 
 struct KeyCode {
     uint32_t kind;
@@ -152,7 +154,7 @@ bool waylandSession() {
     return (type != nullptr && std::string_view(type) == "wayland") || g_getenv("WAYLAND_DISPLAY") != nullptr;
 }
 
-// 橋渡しは，IBus が起動するこのプロセスに 1 つだけ作る(入力欄ごとのエンジンが共有する)
+// ブリッジは，IBus が起動するこのプロセスに 1 つだけ作る(入力欄ごとのエンジンが共有する)
 HajimeBridge *bridge = nullptr;
 
 } // namespace
@@ -196,7 +198,7 @@ namespace {
 HajimeEngine *focusedEngine = nullptr;
 
 #ifdef HAJIME_SHELL_POPUP
-// GNOME Shell の拡張に絵を渡す接続と，絵を出しているか，モード表示を消すための予約
+// GNOME Shell の拡張に画像を渡す接続と，画像を出しているか，モード表示を消すための予約
 hajime::ShellPopup *shell = nullptr;
 bool shellShown = false;
 guint shellSource = 0;
@@ -225,7 +227,7 @@ void presentShell() {
     }
     const uint32_t scale = shell->scale();
     HajimePicture picture{};
-    // 隠したあとに出し直すときは，前と同じ絵でも描く(拡張は隠すときに絵を捨てる)
+    // 隠したあとに出し直すときは，前と同じ画像でも描く(拡張は隠すときに画像を捨てる)
     const uint32_t result = hajime_bridge_popup_render(bridge, scale, shellShown ? 0 : 1, &picture);
     if (result == HAJIME_POPUP_HIDDEN) {
         if (shellShown) {
@@ -271,7 +273,7 @@ void hideShell() {
     }
 }
 #else
-// 絵を描く層(cairo・pango・fontconfig)を入れないビルド
+// 画像を描く層(cairo・pango・fontconfig)を入れないビルド
 bool shellAvailable() { return false; }
 void presentShell() {}
 void beginShell() {}
@@ -279,7 +281,7 @@ void hideShell() {}
 #endif
 
 // 候補の出し先．X11 のセッションは候補ウィンドウ(hajime-candidate-ui)．Wayland のセッションは，GNOME Shell の拡張が動いていれば
-// 拡張に候補ウィンドウと同じ絵を出してもらい，動いていなければ IBus の候補の一覧に出す
+// 拡張に候補ウィンドウと同じ画像を出してもらい，動いていなければ IBus の候補の一覧に出す
 uint32_t displayOf(HajimeEngine *) {
     if (waylandSession()) {
         return shellAvailable() ? HAJIME_DISPLAY_POPUP : HAJIME_DISPLAY_CLIENT;
@@ -510,13 +512,18 @@ void apply(HajimeEngine *self, uint32_t display) {
         }
         IBusText *preedit = ibus_text_new_from_string(whole.c_str());
         for (const Span &span : spans) {
-            ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_UNDERLINE, IBUS_ATTR_UNDERLINE_SINGLE, span.begin, static_cast<gint>(span.end));
+            // 変換の見直しで割れた所は二重の下線にして，ほかの区間と見分ける
+            ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_UNDERLINE, span.style == HAJIME_STYLE_DISPUTED ? IBUS_ATTR_UNDERLINE_DOUBLE : IBUS_ATTR_UNDERLINE_SINGLE,
+                                       span.begin, static_cast<gint>(span.end));
+            if (span.style == HAJIME_STYLE_AGREED) {
+                ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_FOREGROUND, AGREED_FOREGROUND, span.begin, static_cast<gint>(span.end));
+            }
             if (span.style == HAJIME_STYLE_FOCUSED) {
                 ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_BACKGROUND, FOCUSED_BACKGROUND, span.begin, static_cast<gint>(span.end));
                 ibus_text_append_attribute(preedit, IBUS_ATTR_TYPE_FOREGROUND, FOCUSED_FOREGROUND, span.begin, static_cast<gint>(span.end));
             }
         }
-        // カーソルの位置は字の数で渡す(橋渡しはバイト数で返す)
+        // カーソルの位置は字の数で渡す(ブリッジはバイト数で返す)
         const size_t bytes = std::min(hajime_bridge_preedit_cursor(bridge), whole.size());
         const glong cursor = g_utf8_pointer_to_offset(whole.c_str(), whole.c_str() + bytes);
         self->followsCursor = hajime_bridge_follows_cursor(bridge) != 0;
@@ -812,7 +819,7 @@ void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
     registerProperties(self, display);
 }
 
-// 橋渡しが，IBus の候補の一覧に出す候補が変わったと知らせた
+// ブリッジが，IBus の候補の一覧に出す候補が変わったと知らせた
 gboolean onPanel(gint, GIOCondition, gpointer data) {
     auto *self = static_cast<HajimeEngine *>(data);
     const uint32_t display = displayOf(self);
@@ -830,7 +837,7 @@ gboolean onPanel(gint, GIOCondition, gpointer data) {
 }
 
 #ifdef HAJIME_SHELL_POPUP
-// GNOME Shell の拡張で，絵の (x, y)(論理ピクセル)を押した．候補に当たっていれば，エンジンがキーで選んだのと同じに処理する
+// GNOME Shell の拡張で，画像の (x, y)(論理ピクセル)を押した．候補に当たっていれば，エンジンがキーで選んだのと同じに処理する
 void pressedInShell(double x, double y) {
     HajimeEngine *self = focusedEngine;
     if (self == nullptr || displayOf(self) != HAJIME_DISPLAY_POPUP || hajime_bridge_popup_choose(bridge, x, y) == 0) {
@@ -867,7 +874,7 @@ bool screenReader() {
     return readerSettings != nullptr && g_settings_get_boolean(readerSettings, "screen-reader-enabled") != FALSE;
 }
 
-// デスクトップの外観(ダーク，コントラストを上げる設定)を，絵を描く層に伝える
+// デスクトップの外観(ダーク，コントラストを上げる設定)を，画像を描く層に伝える
 void applyAppearance() {
     bool dark = false;
     bool contrast = false;

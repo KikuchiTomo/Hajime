@@ -1,5 +1,5 @@
 //! 修飾キーを，ほかのキーと組み合わせずに押して離したか(「左の Alt を 1 回押す」)を見分ける(R-09)．
-//! Fcitx 5 と IBus の橋渡しも同じものを使う．macOS は core の SoloKeyTap が同じ判定をする
+//! Fcitx 5 と IBus のブリッジも同じものを使う．macOS は core の SoloKeyTap が同じ判定をする
 #![forbid(unsafe_code)]
 
 use crate::key::{VK_LMENU, VK_MENU, VK_RMENU};

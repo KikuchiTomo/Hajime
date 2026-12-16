@@ -431,7 +431,7 @@ enum SamplePalettes {
             showsPreview: true, skinTone: .none, skinTonePicker: nil, message: nil, hints: hints)
     }()
 
-    /// 動きの途中のコマの見本(SnapshotRenderer)．前の内容・動きを添えた次の内容・描く時刻(主な動きの長さの半分の秒)
+    /// 動きの途中のフレームの見本(SnapshotRenderer)．前の内容・動きを添えた次の内容・描く時刻(主な動きの長さの半分の秒)
     static var motionSteps: [(from: PalettePanel, to: PalettePanel, time: Double)] {
         typealias Duration = DesignTokens.Motion.Palette
         // 選択の枠が右下へ滑り，タブの印も次のまとまりへ滑る

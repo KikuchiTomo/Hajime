@@ -253,6 +253,22 @@ struct RereadingScenarioTests {
         #expect(harness.marked.segments.allSatisfy { $0.style != .correction && $0.style != .focused })
     }
 
+    @Test("設定でそろった所を薄くすると，別の候補を出しているあいだだけ，そろった所に印を付ける．下線だけのときと設定がオフのときは付けない")
+    func dimsAgreedText() {
+        var settings = Self.settings()
+        settings.dimsAgreedText = true
+        let dimmed = Self.paused(Self.harness(settings: settings))
+        #expect(dimmed.session.showsRereadingChip)
+        #expect(dimmed.marked.segments.map(\.mark) == [.agreed, nil, .agreed])
+        // 字は変わらない
+        #expect(dimmed.marked.text == "伊藤さんは移動します")
+        // Esc で片付けたら，印は残らない
+        dimmed.press(.escape)
+        #expect(dimmed.marked.segments.allSatisfy { $0.mark != .agreed })
+        let plain = Self.paused()
+        #expect(plain.marked.segments.map(\.mark) == [nil, nil, nil])
+    }
+
     @Test("一度示した所は，打ち足して戻っても下線だけにし，別の候補のウィンドウは出さない")
     func showsChipOnce() {
         let harness = Self.paused()
@@ -261,6 +277,8 @@ struct RereadingScenarioTests {
         harness.pause()
         #expect(harness.marked.segments.map(\.style) == [.converted, .correction, .converted])
         #expect(!harness.session.showsRereadingChip)
+        // 注目していない割れには「割れた所」の印を付け，対応する OS が打ち間違いを直した所と別の下線にできるようにする
+        #expect(harness.marked.segments.map(\.mark) == [nil, .disputed, nil])
     }
 
     @Test("相手のモデルの点数が離れているときは示さない")

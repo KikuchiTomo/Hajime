@@ -35,8 +35,8 @@ build=$(sed -n '/^\[workspace.metadata.hajime\]/,/^\[/s/^build = \([0-9]*\)/\1/p
 case "$build" in *[!0-9]*|"") echo "Windows のビルド番号が読めません: $build" >&2; exit 1 ;; esac
 sed -i '' "/^\[workspace.package\]/,/^\[/s/^version = \"$version\"/version = \"$next\"/; /^\[workspace.metadata.hajime\]/,/^\[/s/^build = $build/build = $((build + 1))/" "$file"
 # Cargo.lock の自分の crate のバージョンも合わせる(CI は --locked でビルドする)．
-# Linux の Fcitx 5 の橋渡しもこのワークスペースの crate を使うので，そのロックファイルにも同じ並びを当てる(入っていない crate は何も変わらない)．
-# 合わせ残しがあると，橋渡しを --locked でビルドできず，Linux の配布物を作れない
+# Linux の Fcitx 5 のブリッジもこのワークスペースの crate を使うので，そのロックファイルにも同じ並びを当てる(入っていない crate は何も変わらない)．
+# 合わせ残しがあると，ブリッジを --locked でビルドできず，Linux の配布物を作れない
 for lock in "$root/apps/windows/Cargo.lock" "$root/apps/linux/fcitx5/bridge/Cargo.lock"; do
   for crate in candidate-ui ipc linux-ui settings tokens tsf; do
     sed -i '' "/^name = \"$crate\"$/{n;s/^version = \"$version\"/version = \"$next\"/;}" "$lock"

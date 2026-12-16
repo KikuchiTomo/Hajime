@@ -11,14 +11,14 @@ use super::timer;
 use super::ui_element::UiElement;
 use crate::filter;
 use crate::key::{self, RawKey};
-use crate::plan::{CompositionPlan, PanelAnchor};
+use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
 use crate::solo::{self, SoloTap};
 use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyChord, Rect, RequestBody,
-    ResponseBody, SessionState, TargetInfo, TextStyle,
+    ResponseBody, SessionState, TargetInfo,
 };
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
@@ -29,6 +29,9 @@ use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_I4};
+use windows::Win32::UI::Shell::{
+    SHQueryUserNotificationState, QUERY_USER_NOTIFICATION_STATE, QUNS_RUNNING_D3D_FULL_SCREEN,
+};
 use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, IEnumTfDisplayAttributeInfo, ITfCategoryMgr, ITfCompartment,
     ITfCompartmentEventSink, ITfCompartmentEventSink_Impl, ITfCompartmentMgr, ITfComposition,
@@ -101,7 +104,7 @@ struct Inner {
     late: Vec<Pending>,
     /// 返事の遅れが始まった時刻(late が空になったら None)
     late_since: Option<Instant>,
-    atoms: Vec<(TextStyle, u32)>,
+    atoms: Vec<(Appearance, u32)>,
     caret: Option<Rect>,
     /// 候補のウィンドウをそろえる字．そろえる字を添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる
     panel_anchor: PanelAnchor,
@@ -281,7 +284,20 @@ fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) 
         dynamic_flags: status.as_ref().map(|status| status.dwDynamicFlags),
         static_flags: status.as_ref().map(|status| status.dwStaticFlags),
         active_flags,
+        exclusive_full_screen: exclusive_full_screen(),
     }
+}
+
+/// 排他のフルスクリーン(Direct3D)で動いているか．ボーダーレスのウィンドウ・動画・プレゼンは別の状態なので含まれない．
+/// 入力先を移したときにだけ読む(キーごとには読まない)．読めなければ None
+fn exclusive_full_screen() -> Option<bool> {
+    // SAFETY: 引数は無く，今の状態を返すだけ
+    let state = unsafe { SHQueryUserNotificationState() }.ok()?;
+    Some(is_exclusive_full_screen(state))
+}
+
+fn is_exclusive_full_screen(state: QUERY_USER_NOTIFICATION_STATE) -> bool {
+    state == QUNS_RUNNING_D3D_FULL_SCREEN
 }
 
 /// ウィンドウのクラス名の長さの上限(WNDCLASS の決まり)
@@ -313,14 +329,14 @@ fn compartment_i32(compartment: &ITfCompartment) -> Option<i32> {
     }
 }
 
-fn register_attributes() -> Result<Vec<(TextStyle, u32)>> {
+fn register_attributes() -> Result<Vec<(Appearance, u32)>> {
     let categories: ITfCategoryMgr =
         unsafe { CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)? };
-    display_attribute::STYLES
+    display_attribute::APPEARANCES
         .into_iter()
-        .map(|style| {
-            let atom = unsafe { categories.RegisterGUID(&display_attribute::guid(style))? };
-            Ok((style, atom))
+        .map(|appearance| {
+            let atom = unsafe { categories.RegisterGUID(&display_attribute::guid(appearance))? };
+            Ok((appearance, atom))
         })
         .collect()
 }
@@ -902,7 +918,7 @@ impl TextService_Impl {
                 let mode = state.mode;
                 self.set_state(state);
                 self.show_mode(mode);
-                let applied = self.apply_operations(context, operations);
+                let applied = self.apply_operations(context, operations, handled);
                 self.schedule_timer(wake);
                 // 断られた組み立てをエンジンにやめさせる(編集がこの中で済んで断られたとき)．キーはアプリに渡す
                 if self.abandon_refused() {
@@ -944,7 +960,14 @@ impl TextService_Impl {
     }
 
     /// 操作を文書に反映する．再変換を頼まれたのに始められなかった(選んでいる文字が無い)ときは false
-    fn apply_operations(&self, context: &ITfContext, operations: Vec<EditOperation>) -> bool {
+    ///
+    /// handled が false(このキーはあとでアプリに渡る)で確定を含むときは，キーより先に確定が済むよう同期で書く
+    fn apply_operations(
+        &self,
+        context: &ITfContext,
+        operations: Vec<EditOperation>,
+        handled: bool,
+    ) -> bool {
         let mut edits = Vec::new();
         let mut reconversion = None;
         let mut registration = None;
@@ -982,104 +1005,110 @@ impl TextService_Impl {
         let starts = edits.iter().any(|edit| {
             matches!(edit, EditOperation::SetComposition { segments, .. } if !CompositionPlan::new(segments).is_empty())
         });
-        let requested = edit_session::request(
-            context,
-            client_id,
-            TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
-            move |ec| {
-                let (mut composition, atoms) = {
-                    let inner = service.inner.borrow();
-                    (inner.composition.clone(), inner.atoms.clone())
-                };
-                let mut result = Ok(());
-                // 候補のウィンドウをそろえる字(組み立て中の文字の頭からの UTF-16 の位置)．無ければ頭にそろえる
-                let mut panel_anchor = None;
-                // この返事で書き換えた組み立て中の文字(そろえる字を前の返事から引き継ぐかを決める)
-                let mut written = None;
-                for edit in edits {
-                    if let EditOperation::SetComposition {
-                        panel_anchor: anchor,
-                        segments,
-                        ..
-                    } = &edit
-                    {
-                        panel_anchor = *anchor;
-                        written = Some(CompositionPlan::new(segments).text);
-                    }
-                    result = match edit {
-                        EditOperation::Commit { text } => {
-                            commit(ec, &target, &mut composition, &text)
-                        }
-                        EditOperation::SetComposition {
-                            segments,
-                            caret,
-                            replaced_length,
-                            ..
-                        } => show(
-                            ec,
-                            &target,
-                            &mut composition,
-                            &CompositionPlan::new(&segments).with_caret(caret),
-                            replaced_length,
-                            &atoms,
-                            &sink,
-                        ),
-                        EditOperation::SelectMode { .. }
-                        | EditOperation::RequestReconversion { .. }
-                        | EditOperation::RequestWordRegistration { .. }
-                        | EditOperation::ShowMenu => Ok(()),
-                    };
-                    if result.is_err() {
-                        break;
-                    }
-                }
-                // 添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる(基準が行き来してウィンドウが動き続けないように)
-                let panel_anchor = {
-                    let mut inner = service.inner.borrow_mut();
-                    if composition.is_none() {
-                        inner.panel_anchor.reset();
-                        None
-                    } else {
-                        inner.panel_anchor.resolve(written.as_deref(), panel_anchor)
-                    }
-                };
-                // 候補のウィンドウを置く基準(そろえる字があればその字)と，組み立て中の文字全体の位置(予測のウィンドウを右に置く基準)
-                let rects = composition.as_ref().and_then(|current| {
-                    let whole = text_rect(ec, &target, current).ok()?;
-                    let caret = panel_anchor
-                        .and_then(|offset| anchored_rect(ec, &target, current, offset, &whole))
-                        .unwrap_or_else(|| whole.clone());
-                    Some((caret, whole))
-                });
-                let caret = rects.as_ref().map(|(caret, _)| caret.clone());
-                // 入力先が組み立てを始めさせなかった．あとから済んだ編集でも分かるよう，ここで覚える
-                let refused = refusal::is_refused(starts, result.is_err(), composition.is_some());
-                let (engine, session) = {
-                    let mut inner = service.inner.borrow_mut();
-                    if refused {
-                        inner.refusal.refused();
-                    }
-                    inner.composition = composition;
-                    if caret.is_some() {
-                        inner.caret = caret.clone();
-                    }
-                    (inner.engine.clone(), inner.session)
-                };
-                if let (Some(engine), Some(session), Some((rect, whole))) = (engine, session, rects)
+        let commits_before_key = !handled
+            && edits
+                .iter()
+                .any(|edit| matches!(edit, EditOperation::Commit { .. }));
+        let body = move |ec: u32| {
+            let (mut composition, atoms) = {
+                let inner = service.inner.borrow();
+                (inner.composition.clone(), inner.atoms.clone())
+            };
+            let mut result = Ok(());
+            // 候補のウィンドウをそろえる字(組み立て中の文字の頭からの UTF-16 の位置)．無ければ頭にそろえる
+            let mut panel_anchor = None;
+            // この返事で書き換えた組み立て中の文字(そろえる字を前の返事から引き継ぐかを決める)
+            let mut written = None;
+            for edit in edits {
+                if let EditOperation::SetComposition {
+                    panel_anchor: anchor,
+                    segments,
+                    ..
+                } = &edit
                 {
-                    let _ = engine.send(RequestBody::Caret {
-                        session,
-                        rect,
-                        composition: Some(whole),
-                    });
+                    panel_anchor = *anchor;
+                    written = Some(CompositionPlan::new(segments).text);
                 }
-                // エンジンに組み立てをやめさせるのは，編集を終えてから(時計で)行う
+                result = match edit {
+                    EditOperation::Commit { text } => commit(ec, &target, &mut composition, &text),
+                    EditOperation::SetComposition {
+                        segments,
+                        caret,
+                        replaced_length,
+                        ..
+                    } => show(
+                        ec,
+                        &target,
+                        &mut composition,
+                        &CompositionPlan::new(&segments).with_caret(caret),
+                        replaced_length,
+                        &atoms,
+                        &sink,
+                    ),
+                    EditOperation::SelectMode { .. }
+                    | EditOperation::RequestReconversion { .. }
+                    | EditOperation::RequestWordRegistration { .. }
+                    | EditOperation::ShowMenu => Ok(()),
+                };
+                if result.is_err() {
+                    break;
+                }
+            }
+            // 添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる(基準が行き来してウィンドウが動き続けないように)
+            let panel_anchor = {
+                let mut inner = service.inner.borrow_mut();
+                if composition.is_none() {
+                    inner.panel_anchor.reset();
+                    None
+                } else {
+                    inner.panel_anchor.resolve(written.as_deref(), panel_anchor)
+                }
+            };
+            // 候補のウィンドウを置く基準(そろえる字があればその字)と，組み立て中の文字全体の位置(予測のウィンドウを右に置く基準)
+            let rects = composition.as_ref().and_then(|current| {
+                let whole = text_rect(ec, &target, current).ok()?;
+                let caret = panel_anchor
+                    .and_then(|offset| anchored_rect(ec, &target, current, offset, &whole))
+                    .unwrap_or_else(|| whole.clone());
+                Some((caret, whole))
+            });
+            let caret = rects.as_ref().map(|(caret, _)| caret.clone());
+            // 入力先が組み立てを始めさせなかった．あとから済んだ編集でも分かるよう，ここで覚える
+            let refused = refusal::is_refused(starts, result.is_err(), composition.is_some());
+            let (engine, session) = {
+                let mut inner = service.inner.borrow_mut();
                 if refused {
-                    service.schedule_timer(Some(0));
+                    inner.refusal.refused();
                 }
-                result
-            },
-        );
+                inner.composition = composition;
+                if caret.is_some() {
+                    inner.caret = caret.clone();
+                }
+                (inner.engine.clone(), inner.session)
+            };
+            if let (Some(engine), Some(session), Some((rect, whole))) = (engine, session, rects) {
+                let _ = engine.send(RequestBody::Caret {
+                    session,
+                    rect,
+                    composition: Some(whole),
+                });
+            }
+            // エンジンに組み立てをやめさせるのは，編集を終えてから(時計で)行う
+            if refused {
+                service.schedule_timer(Some(0));
+            }
+            result
+        };
+        let requested = if commits_before_key {
+            edit_session::request_before_return(context, client_id, body)
+        } else {
+            edit_session::request(
+                context,
+                client_id,
+                TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+                body,
+            )
+        };
         // 編集そのものを断られた(読み取り専用の入力先など)ときも，組み立てを断られたものとして扱う
         let has_composition = self.inner.borrow().composition.is_some();
         if refusal::is_refused(starts, requested.is_err(), has_composition) {
@@ -1763,7 +1792,7 @@ fn show(
     composition: &mut Option<ITfComposition>,
     plan: &CompositionPlan,
     replaced_length: Option<u32>,
-    atoms: &[(TextStyle, u32)],
+    atoms: &[(Appearance, u32)],
     sink: &ITfCompositionSink,
 ) -> Result<()> {
     unsafe {
@@ -1802,7 +1831,10 @@ fn show(
         let property = context.GetProperty(&GUID_PROP_ATTRIBUTE)?;
         property.Clear(ec, &range)?;
         for styled in &plan.ranges {
-            let Some((_, atom)) = atoms.iter().find(|(style, _)| *style == styled.style) else {
+            let Some((_, atom)) = atoms
+                .iter()
+                .find(|(appearance, _)| *appearance == styled.appearance)
+            else {
                 continue;
             };
             let part: ITfRange = range.Clone()?;
@@ -2128,6 +2160,15 @@ fn variant_i32(value: i32) -> VARIANT {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE};
+
+    #[test]
+    fn 排他のフルスクリーンだけをゲームの手がかりにする() {
+        assert!(is_exclusive_full_screen(QUNS_RUNNING_D3D_FULL_SCREEN));
+        // 動画・プレゼンとボーダーレスのゲームは QUNS_BUSY などになるので，手がかりにしない
+        assert!(!is_exclusive_full_screen(QUNS_BUSY));
+        assert!(!is_exclusive_full_screen(QUNS_PRESENTATION_MODE));
+    }
 
     #[test]
     fn 候補のウィンドウは文節の字の左にそろえ上下は組み立て中の文字の全体にする() {

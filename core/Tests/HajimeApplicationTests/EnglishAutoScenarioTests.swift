@@ -37,6 +37,50 @@ struct EnglishAutoScenarioTests {
         #expect(!harness.lastResult.handled)
     }
 
+    @Test("英字入力: 組み立てている途中の数字・記号は，確定する文字列に含める(確定のあとにキーが届かないアプリでも消えない)")
+    func digitsAndSymbolsJoinTheCommit() {
+        for style in [InputStyle.english, .englishAuto] {
+            let harness = harness(style, converter: converter)
+            harness.type("hello")
+            harness.type("1")
+            #expect(harness.committed == "hello1")
+            #expect(harness.lastResult.handled)
+            #expect(harness.marked.text.isEmpty)
+            harness.type("world")
+            harness.type("!")
+            #expect(harness.committed == "hello1world!")
+            #expect(harness.lastResult.handled)
+        }
+    }
+
+    @Test("英字入力: 組み立てていないときの数字・記号はアプリに渡す")
+    func digitsPassThroughWhenIdle() {
+        let harness = harness(.english, converter: converter)
+        harness.type("1")
+        #expect(harness.committed.isEmpty)
+        #expect(!harness.lastResult.handled)
+    }
+
+    @Test("英字入力: 組み立てている途中の Enter は，確定してから Enter をアプリに渡す(改行はアプリが入れる)")
+    func enterCommitsThenPasses() {
+        for style in [InputStyle.english, .englishAuto] {
+            let harness = harness(style, converter: converter)
+            harness.type("hello")
+            harness.press(.enter)
+            #expect(harness.committed == "hello")
+            #expect(!harness.lastResult.handled)
+        }
+    }
+
+    @Test("英字入力: Ctrl を押した数字は確定してアプリに渡す(文字に含めない)")
+    func controlDigitPassesThrough() {
+        let harness = harness(.english, converter: converter)
+        harness.type("hello")
+        harness.press(.character("1"), [.control])
+        #expect(harness.committed == "hello")
+        #expect(!harness.lastResult.handled)
+    }
+
     @Test("R-05: 英字入力のライブ変換がオンなら，ローマ字として読める語を日本語にして見せ，Space で日本語を確定する(空白は入れない)")
     func manualWithLiveConversion() {
         let harness = harness(.english, liveConversion: true, converter: converter)

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 文字を打つ欄(Windows は ffi/edit.rs の枠の無い EDIT)．入力メソッド・クリップボード・取り消しのために GTK の欄を枠なしで使い，
-//! 枠は親のウィンドウの絵が描く．親への知らせ(WM_COMMAND の EN_CHANGE と WM_FIELD_*)は Windows と同じメッセージにして渡す
+//! 枠は親のウィンドウの画像が描く．親への知らせ(WM_COMMAND の EN_CHANGE と WM_FIELD_*)は Windows と同じメッセージにして渡す
 
 use super::draw::UI_FAMILY;
 use super::os::{EN_CHANGE, HWND, WM_APP, WM_COMMAND};
@@ -78,7 +78,7 @@ pub(super) fn restyle() {
         };
         let placeholder = PLACEHOLDER.with(Cell::get).unwrap_or(disabled);
         let height = FONT_HEIGHT.with(Cell::get).max(1);
-        // 枠・背景・余白を消し，ウィンドウの絵に描いた枠の中に文字だけを重ねる．
+        // 枠・背景・余白を消し，ウィンドウの画像に描いた枠の中に文字だけを重ねる．
         // 欄の大きさは GTK のアプリのピクセルなので，書体の大きさもデバイスのピクセルを画面の倍率で割った値にする
         let scale = win32::field_scale().max(1);
         let css = format!(
@@ -305,7 +305,7 @@ pub fn set_record_on_click(window: HWND, prompt: Option<&str>) {
     });
 }
 
-/// 入力欄の背景の塗り(Win32 は WM_CTLCOLOREDIT で返す)．GTK の欄は背景を描かず，ウィンドウの絵が見える
+/// 入力欄の背景の塗り(Win32 は WM_CTLCOLOREDIT で返す)．GTK の欄は背景を描かず，ウィンドウの画像が見える
 pub struct Brush;
 
 impl Brush {

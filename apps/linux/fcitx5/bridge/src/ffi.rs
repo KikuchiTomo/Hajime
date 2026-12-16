@@ -1,13 +1,13 @@
 //! C の関数(include/hajime_bridge.h)．ポインタを受け取るところだけが unsafe で，中身は Bridge の安全な関数に渡す．
 //! panic は C++ をまたがせない．extern "C" の関数から外へ出ようとした panic は，Rust がプロセスを止める．
-//! 候補ウィンドウの絵を描く関数(hajime_bridge_popup_*)は中身が大きいので，Bridge の側(popup::Panel)で panic を受け止めて
+//! 候補ウィンドウの画像を描く関数(hajime_bridge_popup_*)は中身が大きいので，Bridge の側(popup::Panel)で panic を受け止めて
 //! その機能だけを止め，Fcitx 5 は動かし続ける(そのために Cargo.toml の panic は unwind にしてある)
 
 #![allow(unsafe_code)]
 
 use crate::popup::{Appearance, Rendered};
 use crate::{Bridge, Display, KeyPress};
-use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextStyle};
+use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextMark, TextStyle};
 use std::ffi::{c_char, c_int, CStr};
 use std::os::fd::AsRawFd;
 use std::path::Path;
@@ -78,12 +78,16 @@ fn key(kind: u32, text: Option<String>, number: u32) -> Option<Key> {
 }
 
 /// hajime_bridge.h の HajimeStyle と同じ値
-fn style(style: TextStyle) -> u32 {
-    match style {
-        TextStyle::Reading => 0,
-        TextStyle::Converted => 1,
-        TextStyle::Focused => 2,
-        TextStyle::Correction => 3,
+fn style(style: TextStyle, mark: Option<TextMark>) -> u32 {
+    match (style, mark) {
+        // 変換の見直しで割れた所．打ち間違いを直した所(3)と見分けたい入力メソッドだけが区別する
+        (TextStyle::Correction, Some(TextMark::Disputed)) => 4,
+        // 別の候補を出しているあいだの，結果がそろった所．字を薄くできる入力メソッドだけが区別する
+        (TextStyle::Converted, Some(TextMark::Agreed)) => 5,
+        (TextStyle::Reading, _) => 0,
+        (TextStyle::Converted, _) => 1,
+        (TextStyle::Focused, _) => 2,
+        (TextStyle::Correction, _) => 3,
     }
 }
 
@@ -198,7 +202,7 @@ pub unsafe extern "C" fn hajime_bridge_free(bridge: *mut Bridge) {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_window_available(bridge: *mut Bridge) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -206,7 +210,7 @@ pub unsafe extern "C" fn hajime_bridge_window_available(bridge: *mut Bridge) -> 
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_notify_fd(bridge: *mut Bridge) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -214,7 +218,7 @@ pub unsafe extern "C" fn hajime_bridge_notify_fd(bridge: *mut Bridge) -> c_int {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．text は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．text は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_key(
     bridge: *mut Bridge,
@@ -253,7 +257,7 @@ pub unsafe extern "C" fn hajime_bridge_key(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_solo_key(
     bridge: *mut Bridge,
@@ -287,7 +291,7 @@ fn key_press(scan: u32, time: u32) -> KeyPress {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．text は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．text は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_key_released(
     bridge: *mut Bridge,
@@ -313,7 +317,7 @@ pub unsafe extern "C" fn hajime_bridge_key_released(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_wake(
     bridge: *mut Bridge,
@@ -328,7 +332,7 @@ pub unsafe extern "C" fn hajime_bridge_wake(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_activate(
     bridge: *mut Bridge,
@@ -343,7 +347,7 @@ pub unsafe extern "C" fn hajime_bridge_activate(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_deactivate(bridge: *mut Bridge, display: u32) {
     // SAFETY: 呼ぶ側の約束どおり
@@ -353,7 +357,7 @@ pub unsafe extern "C" fn hajime_bridge_deactivate(bridge: *mut Bridge, display: 
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_set_mode(bridge: *mut Bridge, display: u32, direct: c_int) {
     // SAFETY: 呼ぶ側の約束どおり
@@ -368,7 +372,7 @@ pub unsafe extern "C" fn hajime_bridge_set_mode(bridge: *mut Bridge, display: u3
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．text は NUL で終わる文字列．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．text は NUL で終わる文字列．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_reconvert(
     bridge: *mut Bridge,
@@ -384,7 +388,7 @@ pub unsafe extern "C" fn hajime_bridge_reconvert(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_open_handwriting(
     bridge: *mut Bridge,
@@ -399,7 +403,7 @@ pub unsafe extern "C" fn hajime_bridge_open_handwriting(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_open_palette(
     bridge: *mut Bridge,
@@ -414,7 +418,7 @@ pub unsafe extern "C" fn hajime_bridge_open_palette(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．rect は有効な HajimeRect，composition は NULL か有効な HajimeRect
+/// bridge は生きているブリッジ．rect は有効な HajimeRect，composition は NULL か有効な HajimeRect
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_caret(
     bridge: *mut Bridge,
@@ -433,7 +437,7 @@ pub unsafe extern "C" fn hajime_bridge_caret(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_load_menu(bridge: *mut Bridge) -> usize {
     // SAFETY: 呼ぶ側の約束どおり
@@ -444,7 +448,7 @@ pub unsafe extern "C" fn hajime_bridge_load_menu(bridge: *mut Bridge) -> usize {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_menu_id(bridge: *mut Bridge, index: usize) -> u32 {
     // SAFETY: 呼ぶ側の約束どおり
@@ -454,7 +458,7 @@ pub unsafe extern "C" fn hajime_bridge_menu_id(bridge: *mut Bridge, index: usize
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_menu_label(
     bridge: *mut Bridge,
@@ -467,7 +471,7 @@ pub unsafe extern "C" fn hajime_bridge_menu_label(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_menu_checked(bridge: *mut Bridge, index: usize) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -477,7 +481,7 @@ pub unsafe extern "C" fn hajime_bridge_menu_checked(bridge: *mut Bridge, index: 
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．selected は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．selected は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_menu_select(
     bridge: *mut Bridge,
@@ -499,7 +503,7 @@ pub unsafe extern "C" fn hajime_bridge_menu_select(
 
 /// キーの位置(scan)で打つ文字の符号位置．OS の配列のまま打つときは 0
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_layout_character(
     bridge: *mut Bridge,
@@ -518,7 +522,7 @@ pub unsafe extern "C" fn hajime_bridge_layout_character(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．text は NUL で終わる文字列
+/// bridge は生きているブリッジ．text は NUL で終わる文字列
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_register_word(bridge: *mut Bridge, text: *const c_char) {
     // SAFETY: 呼ぶ側の約束どおり
@@ -528,7 +532,7 @@ pub unsafe extern "C" fn hajime_bridge_register_word(bridge: *mut Bridge, text: 
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_choose(bridge: *mut Bridge, index: usize) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -536,7 +540,7 @@ pub unsafe extern "C" fn hajime_bridge_choose(bridge: *mut Bridge, index: usize)
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_commit(bridge: *mut Bridge) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
@@ -544,7 +548,7 @@ pub unsafe extern "C" fn hajime_bridge_commit(bridge: *mut Bridge) -> *const c_c
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_has_preedit(bridge: *mut Bridge) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -552,7 +556,7 @@ pub unsafe extern "C" fn hajime_bridge_has_preedit(bridge: *mut Bridge) -> c_int
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_preedit_count(bridge: *mut Bridge) -> usize {
     // SAFETY: 呼ぶ側の約束どおり
@@ -560,7 +564,7 @@ pub unsafe extern "C" fn hajime_bridge_preedit_count(bridge: *mut Bridge) -> usi
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．style は NULL か，書き込める u32
+/// bridge は生きているブリッジ．style は NULL か，書き込める u32
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_preedit_text(
     bridge: *mut Bridge,
@@ -568,20 +572,20 @@ pub unsafe extern "C" fn hajime_bridge_preedit_text(
     style: *mut u32,
 ) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
-    let Some((text, text_style)) =
+    let Some((text, text_style, text_mark)) =
         unsafe { self::bridge(bridge) }.and_then(|bridge| bridge.preedit.get(index))
     else {
         return ptr::null();
     };
     if !style.is_null() {
         // SAFETY: 呼ぶ側の約束どおり
-        unsafe { *style = self::style(*text_style) };
+        unsafe { *style = self::style(*text_style, *text_mark) };
     }
     text.as_ptr()
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_preedit_cursor(bridge: *mut Bridge) -> usize {
     // SAFETY: 呼ぶ側の約束どおり
@@ -589,7 +593,7 @@ pub unsafe extern "C" fn hajime_bridge_preedit_cursor(bridge: *mut Bridge) -> us
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_follows_cursor(bridge: *mut Bridge) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -599,7 +603,7 @@ pub unsafe extern "C" fn hajime_bridge_follows_cursor(bridge: *mut Bridge) -> c_
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_replaced_length(bridge: *mut Bridge) -> u32 {
     // SAFETY: 呼ぶ側の約束どおり
@@ -607,7 +611,7 @@ pub unsafe extern "C" fn hajime_bridge_replaced_length(bridge: *mut Bridge) -> u
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_reconversion_length(bridge: *mut Bridge) -> u32 {
     // SAFETY: 呼ぶ側の約束どおり
@@ -617,7 +621,7 @@ pub unsafe extern "C" fn hajime_bridge_reconversion_length(bridge: *mut Bridge) 
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_registration_length(bridge: *mut Bridge) -> u32 {
     // SAFETY: 呼ぶ側の約束どおり
@@ -627,7 +631,7 @@ pub unsafe extern "C" fn hajime_bridge_registration_length(bridge: *mut Bridge) 
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_is_composing(bridge: *mut Bridge, display: u32) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -637,7 +641,7 @@ pub unsafe extern "C" fn hajime_bridge_is_composing(bridge: *mut Bridge, display
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_is_direct(bridge: *mut Bridge, display: u32) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -647,7 +651,7 @@ pub unsafe extern "C" fn hajime_bridge_is_direct(bridge: *mut Bridge, display: u
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_preceding_text_length(
     bridge: *mut Bridge,
@@ -660,7 +664,7 @@ pub unsafe extern "C" fn hajime_bridge_preceding_text_length(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_wake_after(bridge: *mut Bridge) -> u32 {
     // SAFETY: 呼ぶ側の約束どおり．0 は「送らない」なので，すぐに送る(0)は 1 にする
@@ -670,7 +674,7 @@ pub unsafe extern "C" fn hajime_bridge_wake_after(bridge: *mut Bridge) -> u32 {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_load_panel(bridge: *mut Bridge) {
     // SAFETY: 呼ぶ側の約束どおり
@@ -680,7 +684,7 @@ pub unsafe extern "C" fn hajime_bridge_load_panel(bridge: *mut Bridge) {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_candidate_count(bridge: *mut Bridge) -> usize {
     // SAFETY: 呼ぶ側の約束どおり
@@ -688,7 +692,7 @@ pub unsafe extern "C" fn hajime_bridge_candidate_count(bridge: *mut Bridge) -> u
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_candidate(
     bridge: *mut Bridge,
@@ -701,7 +705,7 @@ pub unsafe extern "C" fn hajime_bridge_candidate(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_candidate_comment(
     bridge: *mut Bridge,
@@ -714,7 +718,7 @@ pub unsafe extern "C" fn hajime_bridge_candidate_comment(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_selected(bridge: *mut Bridge) -> i32 {
     // SAFETY: 呼ぶ側の約束どおり
@@ -725,7 +729,7 @@ pub unsafe extern "C" fn hajime_bridge_selected(bridge: *mut Bridge) -> i32 {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_note(bridge: *mut Bridge) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
@@ -733,7 +737,7 @@ pub unsafe extern "C" fn hajime_bridge_note(bridge: *mut Bridge) -> *const c_cha
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_hints(bridge: *mut Bridge) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
@@ -741,7 +745,7 @@ pub unsafe extern "C" fn hajime_bridge_hints(bridge: *mut Bridge) -> *const c_ch
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_supported(bridge: *mut Bridge) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -750,7 +754,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_supported(bridge: *mut Bridge) -> c
 
 /// accent は 0xRRGGBB(has_accent が 0 なら見ない)
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_set_appearance(
     bridge: *mut Bridge,
@@ -774,7 +778,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_set_appearance(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_set_reduce_motion(
     bridge: *mut Bridge,
@@ -787,7 +791,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_set_reduce_motion(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．picture は NULL か，書き込める HajimePicture
+/// bridge は生きているブリッジ．picture は NULL か，書き込める HajimePicture
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_render(
     bridge: *mut Bridge,
@@ -803,7 +807,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_render(
     if rendered == Rendered::Picture && !picture.is_null() {
         let drawn = bridge.popup_picture();
         let (x, y, width, height) = drawn.body;
-        // SAFETY: 呼ぶ側の約束どおり．画素は橋渡しが持ち，次に描くまで動かさない
+        // SAFETY: 呼ぶ側の約束どおり．画素はブリッジが持ち，次に描くまで動かさない
         unsafe {
             *picture = HajimePicture {
                 pixels: drawn.pixels.as_ptr(),
@@ -823,7 +827,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_render(
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_wake_after(bridge: *mut Bridge) -> u32 {
     // SAFETY: 呼ぶ側の約束どおり．0 は「出していない」なので，すぐに消す(0)は 1 にする
@@ -833,7 +837,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_wake_after(bridge: *mut Bridge) -> 
 }
 
 /// # Safety
-/// bridge は生きている橋渡し．返した文字列は，次にこの関数を呼ぶまで有効
+/// bridge は生きているブリッジ．返した文字列は，次にこの関数を呼ぶまで有効
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_announcement(bridge: *mut Bridge) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
@@ -843,7 +847,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_announcement(bridge: *mut Bridge) -
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_announce(bridge: *mut Bridge) {
     // SAFETY: 呼ぶ側の約束どおり
@@ -853,7 +857,7 @@ pub unsafe extern "C" fn hajime_bridge_popup_announce(bridge: *mut Bridge) {
 }
 
 /// # Safety
-/// bridge は生きている橋渡し
+/// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_popup_choose(bridge: *mut Bridge, x: f64, y: f64) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり

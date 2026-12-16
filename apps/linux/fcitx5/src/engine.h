@@ -1,4 +1,4 @@
-// Hajime IME の Fcitx 5 のアドオン．キーを Rust の橋渡し(bridge/)に渡し，返ってきた入力中の文字・確定・候補の一覧を Fcitx 5 に出す．
+// Hajime IME の Fcitx 5 のアドオン．キーを Rust のブリッジ(bridge/)に渡し，返ってきた入力中の文字・確定・候補の一覧を Fcitx 5 に出す．
 // 入力の状態・候補・補正はすべてエンジン(hajime-engine-host)が決める(docs/dev/adr/0012-linux.md)
 #ifndef HAJIME_FCITX5_ENGINE_H
 #define HAJIME_FCITX5_ENGINE_H
@@ -93,7 +93,7 @@ private:
     // Wayland の入力欄に出す入力位置のウィンドウ
     std::unique_ptr<WaylandPopup> popup_;
 #ifdef HAJIME_PORTAL_APPEARANCE
-    // デスクトップの外観(ライト・ダーク，コントラスト，アニメーション効果)を，入力位置のウィンドウの絵に伝える
+    // デスクトップの外観(ライト・ダーク，コントラスト，アニメーション効果)を，入力位置のウィンドウの画像に伝える
     std::unique_ptr<PortalAppearance> appearance_;
 #endif
 #endif

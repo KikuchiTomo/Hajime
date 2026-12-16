@@ -44,6 +44,8 @@ import HajimeEngine
 //                                                --dump で，絞る前の割れと点数を文ごとに JSON の 1 行で出す(変換をやり直さずにしきい値を調べるため)
 //                                                --middle で，正しく変換できる文を真ん中の文節の前で切って測る(文の途中で手が止まったとき)
 //                                                --interval <ミリ秒> でキーの間隔，--end enter|space|punctuation|leave で確定のしかたを決める
+//   hajime-playground --jinen-memory <TSV> [--limit <数>] [--rounds <回数>] [--zenzai <モデル>] [--jinen <Jinen モデル>]
+//                                                                jinen の常駐メモリーと，手放して読み直す時間と結果の同じさ(Linux の常駐メモリーだけ)
 //   hajime-playground --rereading-flow <ファイル> [--suffix <キー>] [--summary] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                読み直しの操作の流れ(RereadingFlow)．見えている文と確定した文が違う文を数える
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
@@ -131,10 +133,14 @@ MainActor.assumeIsolated {
         // 時間による切り替えをやめ，言語モデル(Zenzai・jinen)の結果を必ず待つ(負荷で評価の結果が変わらないように)
         if CommandLine.arguments.contains("--wait-for-models") { playground.engine.waitsForModels = true }
         if CommandLine.arguments.contains("--no-protect-settled") { ZenzaiHistory.protectsSettledRequest = false }
+        // 文節の区切りの決まりのうち，あとから足した分を使わない(足す前と同じバイナリで比べるため)
+        if CommandLine.arguments.contains("--legacy-clauses") { ClauseSplitter.usesExtendedRules = false }
         // 検証木の採点で評価するトークンの数を決まった数にする(ほかの処理の負荷で並べ替えの結果が変わらないように)
         if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.candidateTreeTokenLimit = tokens }
         // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
+        // 英単語にするときの文全体の比べ方の下限を外し(0 にし)，今までの判定に戻す(同じビルドで比べるため)
+        if CommandLine.arguments.contains("--no-english-sentence-gain") { DefaultSettings.wordReadAsRomajiSentenceGain = 0 }
         // 点数を足して選ぶときの重み．表を替えると点数の目盛りが変わるので，表に合わせて決め直した値を渡す
         if let text = arguments.value(of: "--selection-weights") {
             let values = text.split(separator: ",").compactMap { Double($0) }
@@ -182,6 +188,10 @@ MainActor.assumeIsolated {
                                     scoreMargins: margins("--score-margins", default: "off,0,1,2,3,4,6,inf"),
                                     fusionMargins: margins("--fusion-margins", default: "off,0,1,2,3,4,inf"),
                                     dumps: CommandLine.arguments.contains("--dump"), cutsMiddle: CommandLine.arguments.contains("--middle"))
+        } else if let file = arguments.value(of: "--jinen-memory") {
+            var cases = try EvaluationCase.load(from: file)
+            if let limit = arguments.value(of: "--limit").flatMap(Int.init) { cases = Array(cases.prefix(limit)) }
+            JinenMemoryProbe.run(cases: cases, engine: playground.engine, rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 3)
         } else if let file = arguments.value(of: "--rereading-flow") {
             try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.engine, service: playground.typoService,
                                   terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"),

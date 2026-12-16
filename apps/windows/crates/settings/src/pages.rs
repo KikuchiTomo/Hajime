@@ -123,7 +123,7 @@ impl Page {
         }
     }
 
-    /// 左の一覧の絵．Segoe Fluent Icons(Windows 10 では Segoe MDL2 Assets)の字
+    /// 左の一覧の画像．Segoe Fluent Icons(Windows 10 では Segoe MDL2 Assets)の字
     pub fn glyph(self) -> char {
         match self {
             Page::Input => '\u{E765}',      // キーボード
@@ -608,7 +608,7 @@ pub struct ListButtons {
     pub bottom_fields: usize,
     /// 欄を一覧の上に並べず，シートで書く(コマンド．macOS の CommandsPage の CommandEditor)
     pub sheet: bool,
-    /// 表の下の「優先度を上げる」「優先度を下げる」を山形の絵のボタンにする(除外設定．macOS の chevron.up・chevron.down)
+    /// 表の下の「優先度を上げる」「優先度を下げる」を山形の画像のボタンにする(除外設定．macOS の chevron.up・chevron.down)
     pub move_icons: bool,
     /// 入力欄と表のあいだに，打った行の確かめの文(形の誤り・上書き)の行を置く(macOS の RuleListEditor の message)
     pub message_line: bool,
@@ -673,7 +673,7 @@ impl ListButtons {
         }
     }
 
-    /// 下のボタンを山形の絵にするか(名前は読み上げと説明の吹き出しに使う)
+    /// 下のボタンを山形の画像にするか(名前は読み上げと説明の吹き出しに使う)
     pub fn is_icon(&self, label: &str) -> bool {
         self.move_icons && (label == dictionaries::MOVE_UP || label == dictionaries::MOVE_DOWN)
     }
@@ -1767,6 +1767,7 @@ fn conversion() -> Vec<Section> {
                     RangeKind::RereadingDelay,
                 )
                 .enabled_when(On("rereading")),
+                Row::toggle(more::DIMS_AGREED_TEXT, "dimsAgreedText").enabled_when(On("rereading")),
             ],
         ),
         Section::new(

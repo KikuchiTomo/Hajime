@@ -54,7 +54,7 @@ extension SettingsView {
             }
         }
 
-        /// SF Symbols の名前．文字の形の記号(textformat.abc など)は言語によって「あいう」に変わり，ほかの絵と揃わないので使わない
+        /// SF Symbols の名前．文字の形の記号(textformat.abc など)は言語によって「あいう」に変わり，ほかの画像と揃わないので使わない
         var symbol: String {
             switch self {
             case .input: "keyboard"

@@ -33,7 +33,7 @@ struct Shown {
     /// ウィンドウの全体(角丸のテーマは影の余白を含む)
     scene: Scene,
     measure: std::rc::Rc<TextMeasure>,
-    /// 動きの 1 コマごとに中身を作り直すために覚えておく
+    /// 動きの 1 フレームごとに中身を作り直すために覚えておく
     theme: ResolvedTheme,
     /// ウィンドウの左上と大きさ(画面のピクセル)
     placement: (i32, i32, i32, i32),
@@ -58,7 +58,7 @@ struct Controller {
     motion: Motion,
     /// 開く動きを始めた時刻．開き終えたら None
     opening: Option<Instant>,
-    /// 動きの 1 コマを描く時計が動いているか
+    /// 動きの 1 フレームを描く時計が動いているか
     ticking: bool,
 }
 
@@ -219,7 +219,7 @@ impl Controller {
     }
 
     /// now の時点の動きの途中の形で中身を作り直して描く．開くあいだはウィンドウを少し下から上げながら濃くする．
-    /// 動いているあいだは次のコマを描く時計を動かし，止まったら時計を止める
+    /// 動いているあいだは次のフレームを描く時計を動かし，止まったら時計を止める
     fn frame(&mut self, now: Instant) {
         let Some(shown) = self.shown.as_mut() else {
             return;

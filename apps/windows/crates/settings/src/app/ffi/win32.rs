@@ -355,7 +355,7 @@ pub fn set_mica(window: HWND, on: bool) -> bool {
     extend
 }
 
-/// ウィンドウを画面に出さずに隠しておく(true)・出す(false)．出したあと最初に描くまでの白いコマを見せないため，
+/// ウィンドウを画面に出さずに隠しておく(true)・出す(false)．出したあと最初に描くまでの白いフレームを見せないため，
 /// 隠したまま見せて 1 枚描いてから出す
 pub fn cloak(window: HWND, on: bool) {
     let value = windows_core::BOOL::from(on);

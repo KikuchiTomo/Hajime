@@ -218,6 +218,8 @@ fcitx::TextFormatFlags format(uint32_t style) {
     case HAJIME_STYLE_FOCUSED:
         return {fcitx::TextFormatFlag::Underline, fcitx::TextFormatFlag::HighLight};
     case HAJIME_STYLE_CORRECTION:
+    // Fcitx 5 の書式には空きが無いので，割れた所も打ち間違いを直した所と同じにする
+    case HAJIME_STYLE_DISPUTED:
         return {fcitx::TextFormatFlag::Underline, fcitx::TextFormatFlag::Bold};
     default:
         return fcitx::TextFormatFlag::Underline;
@@ -283,7 +285,7 @@ Engine::Engine(fcitx::Instance *instance) : instance_(instance) {
         appearance_ = std::make_unique<PortalAppearance>(dbus->call<fcitx::IDBusModule::bus>(), [this](const DesktopAppearance &appearance) {
             hajime_bridge_popup_set_appearance(bridge_, appearance.dark ? 1 : 0, appearance.highContrast ? 1 : 0, 0, 0);
             hajime_bridge_popup_set_reduce_motion(bridge_, appearance.reduceMotion ? 1 : 0);
-            // 出している絵を，新しい外観で描き直す
+            // 出している画像を，新しい外観で描き直す
             auto *inputContext = target_.get();
             if (inputContext != nullptr && targetDisplay_ == HAJIME_DISPLAY_POPUP) {
                 presentPopup(inputContext);
@@ -318,7 +320,7 @@ Engine::~Engine() {
     panelEvent_.reset();
     wakeEvent_.reset();
 #ifdef HAJIME_WAYLAND_POPUP
-    // ウィンドウは橋渡しの絵を使うので，橋渡しより先に片付ける
+    // ウィンドウはブリッジの画像を使うので，ブリッジより先に片付ける
 #ifdef HAJIME_PORTAL_APPEARANCE
     appearance_.reset();
 #endif
@@ -329,7 +331,7 @@ Engine::~Engine() {
 
 // 候補ウィンドウは，画面の上の位置で入力位置を知らせる入力欄(X11．Wayland のセッションの XWayland のアプリを含む)でだけ使える．
 // Wayland の入力欄はウィンドウの中の位置しか知らせないので，候補ウィンドウのプロセスはウィンドウを置けない．入力メソッドのインターフェース(zwp_input_method_v2)を
-// 使える入力欄では，このアドオンが入力位置のウィンドウに候補ウィンドウと同じ絵を描く．使えない入力欄(そのインターフェースを持たないコンポジター，
+// 使える入力欄では，このアドオンが入力位置のウィンドウに候補ウィンドウと同じ画像を描く．使えない入力欄(そのインターフェースを持たないコンポジター，
 // アプリの側で候補を描く GTK・Qt の入力モジュール)では，Fcitx 5 の候補の一覧に出す．
 // 古い Fcitx 5(5.0 系)は X11 の入力欄の画面の種類を知らせないことがあるので，Wayland と分かるときだけ一覧にする．
 // ClientSideInputPanel(アプリの側で候補を描ける)は，古い GTK の入力モジュールが X11 でも立てるので，Wayland の印には使わない

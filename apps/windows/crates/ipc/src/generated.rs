@@ -193,6 +193,9 @@ pub struct TargetInfo {
     #[serde(rename = "activeFlags")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_flags: Option<u32>,
+    #[serde(rename = "exclusiveFullScreen")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclusive_full_screen: Option<bool>,
 }
 
 impl fmt::Debug for TargetInfo {
@@ -205,6 +208,7 @@ impl fmt::Debug for TargetInfo {
             .field("dynamicFlags", &self.dynamic_flags)
             .field("staticFlags", &self.static_flags)
             .field("activeFlags", &self.active_flags)
+            .field("exclusiveFullScreen", &self.exclusive_full_screen)
             .finish()
     }
 }
@@ -353,10 +357,19 @@ pub enum TextStyle {
     Correction,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextMark {
+    Disputed,
+    Agreed,
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct TextSegment {
     pub text: String,
     pub style: TextStyle,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<TextMark>,
 }
 
 impl fmt::Debug for TextSegment {
@@ -364,6 +377,7 @@ impl fmt::Debug for TextSegment {
         f.debug_struct("TextSegment")
             .field("text", &REDACTED)
             .field("style", &self.style)
+            .field("mark", &self.mark)
             .finish()
     }
 }
@@ -457,6 +471,9 @@ pub struct SettingsSnapshot {
     pub handwriting: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub palette: Option<bool>,
+    #[serde(rename = "learningPaused")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learning_paused: Option<bool>,
 }
 
 impl fmt::Debug for SettingsSnapshot {
@@ -470,6 +487,7 @@ impl fmt::Debug for SettingsSnapshot {
             .field("candidateFontSize", &self.candidate_font_size)
             .field("handwriting", &self.handwriting)
             .field("palette", &self.palette)
+            .field("learningPaused", &self.learning_paused)
             .finish()
     }
 }
@@ -480,6 +498,7 @@ pub enum MenuCommand {
     ToggleLiveConversion,
     OpenSettings,
     OpenUserDictionary,
+    ToggleLearningPause,
 }
 
 impl fmt::Debug for MenuCommand {
@@ -488,6 +507,7 @@ impl fmt::Debug for MenuCommand {
             Self::ToggleLiveConversion => f.write_str("ToggleLiveConversion"),
             Self::OpenSettings => f.write_str("OpenSettings"),
             Self::OpenUserDictionary => f.write_str("OpenUserDictionary"),
+            Self::ToggleLearningPause => f.write_str("ToggleLearningPause"),
         }
     }
 }

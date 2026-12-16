@@ -1,7 +1,7 @@
-//! Fcitx 5 のアドオン(C++)から呼ぶ橋渡し．エンジン(hajime-engine-host)との通信は Windows と同じ ipc を使い，
+//! Fcitx 5 のアドオン(C++)から呼ぶブリッジ．エンジン(hajime-engine-host)との通信は Windows と同じ ipc を使い，
 //! C++ には C の関数(include/hajime_bridge.h)だけを見せる．C++ 側は JSON もソケットも扱わない
 //!
-//! 文字列はすべて UTF-8．橋渡しが返す文字列は，次に同じ橋渡しを呼ぶまで有効
+//! 文字列はすべて UTF-8．ブリッジが返す文字列は，次に同じブリッジを呼ぶまで有効
 
 pub mod popup;
 mod repeat;
@@ -50,7 +50,7 @@ pub struct KeyPress {
 pub struct Bridge {
     client: Rc<EngineClient>,
     /// 候補ウィンドウに候補を出すセッションと，Fcitx 5 の候補の一覧に出すセッションと，
-    /// アドオンが入力位置のウィンドウに候補ウィンドウと同じ絵を描くセッション
+    /// アドオンが入力位置のウィンドウに候補ウィンドウと同じ画像を描くセッション
     window: Session,
     panel_session: Session,
     popup_session: Session,
@@ -62,7 +62,7 @@ pub struct Bridge {
     /// 直前の結果を返したセッションの候補の出し方(Fcitx 5 に知らせるカーソルの位置の決め方が違う)
     output_display: Display,
     commit: CString,
-    preedit: Vec<(CString, ipc::TextStyle)>,
+    preedit: Vec<(CString, ipc::TextStyle, Option<ipc::TextMark>)>,
     panel: Panel,
     candidates: Vec<(CString, CString)>,
     note: CString,
@@ -394,22 +394,22 @@ impl Bridge {
             .is_some()
     }
 
-    /// 入力位置のウィンドウに候補ウィンドウと同じ絵を描けるか(描く層を使える作りで，失敗していない)
+    /// 入力位置のウィンドウに候補ウィンドウと同じ画像を描けるか(描く層を使える作りで，失敗していない)
     pub fn popup_supported(&mut self) -> bool {
         self.popup.supported()
     }
 
-    /// デスクトップの外観を，入力位置のウィンドウの絵に伝える
+    /// デスクトップの外観を，入力位置のウィンドウの画像に伝える
     pub fn set_popup_appearance(&mut self, appearance: popup::Appearance) {
         self.popup.set_appearance(appearance);
     }
 
-    /// デスクトップのアニメーション効果がオフかを，入力位置のウィンドウの絵に伝える
+    /// デスクトップのアニメーション効果がオフかを，入力位置のウィンドウの画像に伝える
     pub fn set_popup_reduce_motion(&mut self, reduce_motion: bool) {
         self.popup.set_reduce_motion(reduce_motion);
     }
 
-    /// 入力位置のウィンドウの今の中身を，scale 倍(画面の拡大率)の画素に描く．force なら前と同じ絵でも描き直す．
+    /// 入力位置のウィンドウの今の中身を，scale 倍(画面の拡大率)の画素に描く．force なら前と同じ画像でも描き直す．
     /// 分岐図の向きが変わったら，エンジンに知らせる(矢印キーを表示の向きに効かせるため)
     pub fn render_popup(&mut self, scale: u32, force: bool) -> popup::Rendered {
         self.load_panel();
@@ -421,7 +421,7 @@ impl Bridge {
         rendered
     }
 
-    /// 最後に描いた入力位置のウィンドウの絵
+    /// 最後に描いた入力位置のウィンドウの画像
     pub fn popup_picture(&self) -> &popup::Picture {
         self.popup.picture()
     }
@@ -435,7 +435,7 @@ impl Bridge {
     }
 
     /// 入力位置のウィンドウの中身を読み上げてもらう文があれば，エンジンを通して候補ウィンドウ(読み上げの API を持つ)に渡す．
-    /// 読み上げの API を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ．返事は待たない
+    /// 読み上げの API を持たない作り(Fcitx 5 のアドオン)が，画像を出したあとに呼ぶ．返事は待たない
     pub fn announce_popup(&mut self) {
         if let Some(text) = self.popup.announcement() {
             let _ = self.client.send(RequestBody::Announce { text });
@@ -477,7 +477,11 @@ impl Bridge {
             self.preedit = preedit
                 .segments
                 .iter()
-                .map(|(text, style)| (c_string(text), *style))
+                .enumerate()
+                .map(|(index, (text, style))| {
+                    let mark = preedit.marks.get(index).copied().flatten();
+                    (c_string(text), *style, mark)
+                })
                 .collect();
         }
         let handled = output.handled;

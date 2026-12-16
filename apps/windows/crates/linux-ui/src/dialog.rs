@@ -1,5 +1,5 @@
 //! GTK の標準のウィンドウ(知らせ・ファイル・フォルダ・色)と，項目を選ぶメニュー(Windows の MessageBox・IFileDialog・ChooseColor・
-//! TrackPopupMenu に当たる)．どれも選び終えるまで戻らない(そのあいだも GTK の事象の輪は回る)．
+//! TrackPopupMenu に当たる)．どれも選び終えるまで戻らない(そのあいだも GTK のイベントループは回る)．
 //! どの関数も，gtk::init を呼んだスレッド(UI のスレッド)から呼ぶ
 #![allow(unsafe_code)]
 

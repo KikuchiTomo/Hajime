@@ -106,6 +106,9 @@ public struct Settings: Sendable, Equatable {
     public var rereading = false
     /// 打鍵が止まってから，変換が分かれた所を示すまでの時間(秒)
     public var rereadingDelay = DefaultSettings.rereadingDelay
+    /// 別の候補を出しているあいだ，結果がそろった所の字を薄くするか．対応する入力先(字の色を受け取るアプリ)だけで効く．
+    /// 入力先の背景の色は分からないので，既定はオフ
+    public var dimsAgreedText = false
     /// 打鍵が止まって見直すときに，打ち間違いを探す時間の上限(秒)．過ぎたらその入力は見直さない
     public var reviewCorrectionTimeout = DefaultSettings.reviewCorrectionTimeout
     /// Space で変換したあとに，打ち間違いを探す時間の上限(秒)．過ぎたら補正をあきらめ，変換はそのまま
@@ -256,7 +259,12 @@ public struct Settings: Sendable, Equatable {
     // MARK: 辞書と学習
     /// 確定した候補から学ぶか
     public var learning = LearningMode.enabled
-    /// 直した変換の記録(文脈学習．R-33)を変換に使うか．記録するかは learning で決まる
+    /// 学習を一時停止しているか(入力メニューの「学習を一時停止」．R-17)．設定のファイルには書かず，再起動で学習に戻る．
+    /// 止めているあいだは「読むだけ」と同じに，学んだことは使い，新しくは学ばない・記録しない．学習を使わない設定(無効)のときは何も変えない
+    public var learningPaused = false
+    /// 一時停止を含めて，今学ぶか・学んだことを使うかを決める設定．学習や記録を読み書きする所は learning でなく，これを見る
+    public var effectiveLearning: LearningMode { learningPaused && learning == .enabled ? .readOnly : learning }
+    /// 直した変換の記録(文脈学習．R-33)を変換に使うか．記録するかは effectiveLearning で決まる
     public var contextLearning = DefaultSettings.contextLearning
     /// 利用者が登録した語
     public var userDictionary: [UserDictionaryEntry] = []
@@ -463,16 +471,16 @@ public struct Settings: Sendable, Equatable {
 
     /// 入力先をアプリに移したときのモードの扱い(IME をオフ・オン・オンオフを記憶)．決まりが無ければ標準(切り替えない)．
     /// ゲームと見分けたアプリは IME をオフと同じに扱う
-    public func modeProfile(forApplication identifier: String?, windowClass: String? = nil) -> AppProfile {
+    public func modeProfile(forApplication identifier: String?, windowClass: String? = nil, exclusiveFullScreen: Bool? = nil) -> AppProfile {
         if let profile = rule(forApplication: identifier, where: { $0.setsModeOnFocus })?.profile { return profile }
-        return isGame(application: identifier, windowClass: windowClass) ? .imeOff : .standard
+        return isGame(application: identifier, windowClass: windowClass, exclusiveFullScreen: exclusiveFullScreen) ? .imeOff : .standard
     }
 
     /// 自動で英数にするゲームか．見分けるのは設定(autoDirectModeInGames)がオンのときだけで，
     /// 除外設定に決まり(入力の扱いも含む)が 1 つでもあるアプリは，決まりに従うので含めない
-    public func isGame(application identifier: String?, windowClass: String? = nil) -> Bool {
+    public func isGame(application identifier: String?, windowClass: String? = nil, exclusiveFullScreen: Bool? = nil) -> Bool {
         autoDirectModeInGames && rule(forApplication: identifier, where: { _ in true }) == nil
-            && GameDetector().reason(forApplication: identifier, windowClass: windowClass) != nil
+            && GameDetector().reason(forApplication: identifier, windowClass: windowClass, exclusiveFullScreen: exclusiveFullScreen) != nil
     }
 
     /// アプリに合う決まりのうち，いちばん上のもの．
@@ -512,7 +520,7 @@ extension Settings: Codable {
         case inputStyle, thumbShiftKeys, thumbShiftWindow, keyboardLayout, customRomaji, romajiTable, romajiTableRows, chordLayoutRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
-        case rereading, rereadingDelay
+        case rereading, rereadingDelay, dimsAgreedText
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
@@ -598,6 +606,7 @@ extension Settings: Codable {
         read(.correctionDelay, into: \.correctionDelay)
         read(.rereading, into: \.rereading)
         read(.rereadingDelay, into: \.rereadingDelay)
+        read(.dimsAgreedText, into: \.dimsAgreedText)
         read(.correctionSensitivity, into: \.correctionSensitivity)
         read(.reviewCorrectionTimeout, into: \.reviewCorrectionTimeout)
         read(.lateCorrectionTimeout, into: \.lateCorrectionTimeout)
@@ -768,6 +777,7 @@ extension Settings: Codable {
         try container.encode(correctionDelay, forKey: .correctionDelay)
         try container.encode(rereading, forKey: .rereading)
         try container.encode(rereadingDelay, forKey: .rereadingDelay)
+        try container.encode(dimsAgreedText, forKey: .dimsAgreedText)
         try container.encode(correctionSensitivity, forKey: .correctionSensitivity)
         try container.encode(reviewCorrectionTimeout, forKey: .reviewCorrectionTimeout)
         try container.encode(lateCorrectionTimeout, forKey: .lateCorrectionTimeout)

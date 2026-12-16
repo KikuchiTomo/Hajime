@@ -223,6 +223,10 @@
         {
           "name": "activeFlags",
           "type": "u32?"
+        },
+        {
+          "name": "exclusiveFullScreen",
+          "type": "bool?"
         }
       ]
     },
@@ -365,6 +369,14 @@
       ]
     },
     {
+      "name": "TextMark",
+      "kind": "enum",
+      "cases": [
+        "disputed",
+        "agreed"
+      ]
+    },
+    {
       "name": "TextSegment",
       "kind": "struct",
       "fields": [
@@ -375,6 +387,10 @@
         {
           "name": "style",
           "type": "TextStyle"
+        },
+        {
+          "name": "mark",
+          "type": "TextMark?"
         }
       ]
     },
@@ -491,6 +507,10 @@
         {
           "name": "palette",
           "type": "bool?"
+        },
+        {
+          "name": "learningPaused",
+          "type": "bool?"
         }
       ]
     },
@@ -507,6 +527,9 @@
         },
         {
           "name": "openUserDictionary"
+        },
+        {
+          "name": "toggleLearningPause"
         }
       ]
     },

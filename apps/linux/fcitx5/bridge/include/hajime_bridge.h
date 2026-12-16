@@ -1,6 +1,6 @@
-/* Fcitx 5 のアドオンから呼ぶ橋渡し(Rust の hajime-fcitx5-bridge)の関数．
- * 文字列はすべて UTF-8．橋渡しが返す文字列は，次に同じ橋渡しの関数を呼ぶまで有効．
- * どの関数も 1 本のスレッド(Fcitx 5 の事象の輪)から呼ぶ */
+/* Fcitx 5 のアドオンから呼ぶブリッジ(Rust の hajime-fcitx5-bridge)の関数．
+ * 文字列はすべて UTF-8．ブリッジが返す文字列は，次に同じブリッジの関数を呼ぶまで有効．
+ * どの関数も 1 本のスレッド(Fcitx 5 のイベントループ)から呼ぶ */
 #ifndef HAJIME_BRIDGE_H
 #define HAJIME_BRIDGE_H
 
@@ -54,6 +54,10 @@ enum HajimeStyle {
     HAJIME_STYLE_CONVERTED,
     HAJIME_STYLE_FOCUSED,
     HAJIME_STYLE_CORRECTION,
+    /* 変換の見直しで結果が分かれた所．打ち間違いを直した所と見分けられない入力メソッドは，CORRECTION と同じにする */
+    HAJIME_STYLE_DISPUTED,
+    /* 変換の見直しで別の候補を出しているあいだの，結果がそろった所．字の色を指定できない入力メソッドは，CONVERTED と同じにする */
+    HAJIME_STYLE_AGREED,
 };
 
 /* 候補をどこに出すセッションか．Rust の session.rs の Display と同じ値 */
@@ -62,7 +66,7 @@ enum HajimeDisplay {
     HAJIME_DISPLAY_WINDOW = 0,
     /* Fcitx 5 の候補の一覧．候補のウィンドウを入力位置に置けない入力欄(Wayland) */
     HAJIME_DISPLAY_CLIENT = 1,
-    /* アドオンが候補ウィンドウと同じ絵を描く，入力位置のウィンドウ．Wayland の入力メソッドのインターフェース(zwp_input_method_v2)を使える入力欄 */
+    /* アドオンが候補ウィンドウと同じ画像を描く，入力位置のウィンドウ．Wayland の入力メソッドのインターフェース(zwp_input_method_v2)を使える入力欄 */
     HAJIME_DISPLAY_POPUP = 2,
 };
 
@@ -176,20 +180,20 @@ int32_t hajime_bridge_selected(HajimeBridge *bridge);
 const char *hajime_bridge_note(HajimeBridge *bridge);
 const char *hajime_bridge_hints(HajimeBridge *bridge);
 
-/* 入力位置のウィンドウ(HAJIME_DISPLAY_POPUP)に貼る，候補ウィンドウと同じ絵．
- * 描く途中で失敗したら，橋渡しはこの機能を止める(hajime_bridge_popup_supported が 0 になる)．Fcitx 5 は落とさない */
+/* 入力位置のウィンドウ(HAJIME_DISPLAY_POPUP)に貼る，候補ウィンドウと同じ画像．
+ * 描く途中で失敗したら，ブリッジはこの機能を止める(hajime_bridge_popup_supported が 0 になる)．Fcitx 5 は落とさない */
 
 /* hajime_bridge_popup_render の結果．Rust の popup.rs の Rendered と同じ値 */
 enum HajimePopupResult {
     /* 出すものが無い(ウィンドウを隠す) */
     HAJIME_POPUP_HIDDEN = 0,
-    /* 前に描いた絵と同じ(貼り直さない) */
+    /* 前に描いた画像と同じ(貼り直さない) */
     HAJIME_POPUP_UNCHANGED = 1,
     /* 描いた */
     HAJIME_POPUP_PICTURE = 2,
 };
 
-/* 描いた絵．画素は 1 つが 4 バイト(B・G・R・A．乗算済みのアルファ)で，Wayland の WL_SHM_FORMAT_ARGB8888 と同じ並び */
+/* 描いた画像．画素は 1 つが 4 バイト(B・G・R・A．乗算済みのアルファ)で，Wayland の WL_SHM_FORMAT_ARGB8888 と同じ並び */
 typedef struct HajimePicture {
     /* 次に hajime_bridge_popup_render を呼ぶまで有効 */
     const uint8_t *pixels;
@@ -208,19 +212,19 @@ int hajime_bridge_popup_supported(HajimeBridge *bridge);
 void hajime_bridge_popup_set_appearance(HajimeBridge *bridge, int dark, int high_contrast, int has_accent, uint32_t accent);
 /* デスクトップのアニメーション効果がオフ(1)なら，ウィンドウの動き(一覧の大きさの変化・重ね変わり・フェード)を出さない */
 void hajime_bridge_popup_set_reduce_motion(HajimeBridge *bridge, int reduce_motion);
-/* 届いた候補の指示を取り込み，今の中身を scale 倍(画面の拡大率)の画素に描く．force が 1 なら前と同じ絵でも描く．
+/* 届いた候補の指示を取り込み，今の中身を scale 倍(画面の拡大率)の画素に描く．force が 1 なら前と同じ画像でも描く．
  * HAJIME_POPUP_PICTURE を返したときだけ picture に書く */
 uint32_t hajime_bridge_popup_render(HajimeBridge *bridge, uint32_t scale, int force, HajimePicture *picture);
-/* 次に hajime_bridge_popup_render を呼び直すまでの時間(ミリ秒)．ウィンドウが動いている途中なら 1 コマ，モード表示なら消し始めるまで．
+/* 次に hajime_bridge_popup_render を呼び直すまでの時間(ミリ秒)．ウィンドウが動いている途中なら 1 フレーム，モード表示なら消し始めるまで．
  * 0 なら要らない */
 uint32_t hajime_bridge_popup_wake_after(HajimeBridge *bridge);
 /* 今の中身をスクリーンリーダーに読み上げてもらう文(候補ウィンドウと同じ文)．前に返した文と同じか，読み上げるものが無ければ NULL．
  * 返した文字列は，次にこの関数を呼ぶまで有効．スクリーンリーダーを使う設定のときだけ呼ぶ */
 const char *hajime_bridge_popup_announcement(HajimeBridge *bridge);
 /* 今の中身を読み上げてもらう文があれば(前と変わっていれば)，エンジンを通して候補ウィンドウに読み上げてもらう．
- * 自分では読み上げの API を持たない作り(Fcitx 5 のアドオン)が，絵を出したあとに呼ぶ(hajime_bridge_popup_announcement とは併せて使わない) */
+ * 自分では読み上げの API を持たない作り(Fcitx 5 のアドオン)が，画像を出したあとに呼ぶ(hajime_bridge_popup_announcement とは併せて使わない) */
 void hajime_bridge_popup_announce(HajimeBridge *bridge);
-/* 最後に描いた絵の (x, y)(論理ピクセル)を押した．候補に当たってエンジンに知らせられたら 1．
+/* 最後に描いた画像の (x, y)(論理ピクセル)を押した．候補に当たってエンジンに知らせられたら 1．
  * エンジンは次の wake で，押した候補をキーで選んだのと同じに処理する */
 int hajime_bridge_popup_choose(HajimeBridge *bridge, double x, double y);
 
