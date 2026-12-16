@@ -584,6 +584,8 @@ final class HajimeInputController: IMKInputController {
     /// 入力メニューの「学習を一時停止」
     @MainActor @objc func toggleLearningPause(_ sender: Any) {
         menuBuilder.handleToggleLearningPause()
+        guard !root.contextProvider.isSecureInput, let client = client() else { return }
+        presenter.showLearningPause(root.settings.current.learningPaused, to: client)
     }
 
     /// 入力メニューの「更新を確認」
