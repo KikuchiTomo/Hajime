@@ -831,6 +831,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var deferredMiss = false
     /// 裏の変換が動いているか
     private var backgroundBusy = false
+    /// 打ち進める読みを裏で求めてきたか(一括で渡された読みと分けて，止まったときの求めを 1 字ずつ順に求める)
+    private var typedInBackground = false
     /// 裏で次に求める読み．動いている変換が終わったら求める．settledOnly は prefetchCandidates で頼まれたもの
     private var backgroundPending: (reading: String, settledOnly: Bool)?
     /// 打鍵が止まったあとの変換(prefetchCandidates)を裏で求めようとして，求められなかった読み．求め直し続けないために覚える．
@@ -961,6 +963,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         // 止まったあとに使う変換を頼まれただけでは，打ち進めたことにしない(動いている変換の Zenzai の段を飛ばさせない．待って求めるときと同じ)
         if !settledOnly {
             deferredMiss = true
+            typedInBackground = true
             wanted.set(reading)
         }
         wanted.isAbandoned = false
@@ -989,8 +992,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         // 速い変換を先に出したときは，打ち進めていれば Zenzai の変換を飛ばす(次の読みの速い変換を待たせない)
         stages.append(.init(stream: nil, session: sessionID, options: options, learned: learned, key: reading, usesZenzai: engine.usesZenzai,
                             onlyIfLatest: !stages.isEmpty))
-        let job = BackgroundConversion(reading: reading, stages: stages, restSession: restSessionID, generation: generation, gate: engine.converterGate,
+        var building = BackgroundConversion(reading: reading, stages: stages, restSession: restSessionID, generation: generation, gate: engine.converterGate,
                                        streams: streams, mailbox: mailbox, wanted: wanted, reportsFailure: settledOnly)
+        building.replaysPrefixes = ZenzaiHistory.replaysTypedPrefixes && typedInBackground
+        let job = building
         // 速い変換を先に求めたときは，Zenzai の変換を待たずに届ける
         let stageFinished: @Sendable () -> Void = { [weak self] in
             DispatchQueue.main.async {
@@ -2022,6 +2027,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         failedPrefetches = []
         engine.converterGate.use { _ in streams.reset() }
         deferredReading = nil
+        typedInBackground = false
     }
 
     /// 取り込んだ辞書の語が変わったら，前の結果は使えないので捨て，次は差分ではなく一から変換する
@@ -2038,8 +2044,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         failedPrefetches = []
         plausibilityPending = []
         let streams = streams
+        streams.discardSoon()
         engine.converterGate.later { _ in streams.reset() }
         deferredReading = nil
+        typedInBackground = false
         learningSuspended = false
         // 学ばなかった入力(学習を使わない変換)も最後の確定にし，その前の入力の学習を取り消さないようにする
         if committedAnyInComposition { lastCommitted = committedInComposition }
@@ -2098,6 +2106,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let started = ContinuousClock.now
         let streams = streams
         let ids = (typing: typingSessionID, sentence: sessionID, rest: restSessionID)
+        let replaysTyped = ZenzaiHistory.replaysTypedPrefixes && !skipsZenzai && engine.usesZenzai && typedInBackground
         var stream = ConversionStreams.Stream.sentence
         let result: ConversionResult? = engine.converterGate.use { converter in
             stream = streams.stream(for: reading, separatesTyping: separatesTyping)
@@ -2107,8 +2116,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case .sentence: ids.sentence
             case .rest: ids.rest
             }
+            let replays = replaysTyped && stream != .typing
             let result = try? converter.withSession(session) {
+                if replays, let result = ZenzaiHistory.replayed(converter, streams: streams, stream: stream, reading: reading, options: options) { return result }
                 if !continues { converter.stopComposition() }
+                if !skipsZenzai, engine.usesZenzai { ZenzaiHistory.note("sync", stream: stream, reading: reading, continues: continues) }
                 return converter.requestCandidates(composing, options: options)
             }
             if result != nil { streams.setLast(reading, for: stream) }
@@ -2281,21 +2293,42 @@ final class ConversionStreams: @unchecked Sendable {
     private var lastSentence: String?
     private var lastTyping: String?
     private var lastRest: String?
+    /// 流れを捨てる合図の数．捨てるのが変換器の順番待ちで遅れても，捨てる合図を出した時点から前の読みを使わない(別の文の読みが残らないように)
+    private let discardLock = NSLock()
+    private var discards = 0
+    private var seenDiscards = 0
+
+    /// 流れを捨てる合図を出す(どのスレッドからでもよい)．次に変換器を使うときに前の読みを捨てる
+    func discardSoon() { discardLock.withLock { discards += 1 } }
+
+    /// 捨てる合図が出ていれば，前の読みを捨てる(変換器を使うあいだに呼ぶ)
+    private func applyDiscard() {
+        let current = discardLock.withLock { discards }
+        if current != seenDiscards {
+            seenDiscards = current
+            lastSentence = nil
+            lastTyping = nil
+            lastRest = nil
+        }
+    }
 
     func stream(for reading: String, separatesTyping: Bool) -> Stream {
+        applyDiscard()
         if separatesTyping { return .typing }
         return lastSentence.map(reading.hasPrefix) ?? true ? .sentence : .rest
     }
 
     func last(_ stream: Stream) -> String? {
+        applyDiscard()
         switch stream {
-        case .typing: lastTyping
-        case .sentence: lastSentence
-        case .rest: lastRest
+        case .typing: return lastTyping
+        case .sentence: return lastSentence
+        case .rest: return lastRest
         }
     }
 
     func setLast(_ reading: String, for stream: Stream) {
+        applyDiscard()
         switch stream {
         case .typing: lastTyping = reading
         case .sentence: lastSentence = reading
@@ -2315,6 +2348,7 @@ final class ConversionStreams: @unchecked Sendable {
         lastSentence = nil
         lastTyping = nil
         lastRest = nil
+        seenDiscards = discardLock.withLock { discards }
     }
 }
 
@@ -2405,6 +2439,8 @@ struct BackgroundConversion: @unchecked Sendable {
     var wanted: WantedReading
     /// 求められなかったことも届けるか(届くまで待っている相手がいるとき)
     var reportsFailure = false
+    /// 打ち進める読みの変換か(止まったときの答えを経過に依らず決めるため，Zenzai の変換を 1 字ずつ順に求める)
+    var replaysPrefixes = false
 
     /// - Parameter stageFinished: 最後でない段を求め終えるたびに呼ぶ(途中の結果を先に届ける)
     func run(stageFinished: @Sendable () -> Void) {
@@ -2423,7 +2459,12 @@ struct BackgroundConversion: @unchecked Sendable {
                     let session = stream == .rest ? restSession : stage.session
                     used = (stream, session)
                     let result = try? converter.withSession(session) {
+                        if replaysPrefixes, stage.usesZenzai, stream != .typing,
+                           let result = ZenzaiHistory.replayed(converter, streams: streams, stream: stream, reading: reading, options: stage.options) {
+                            return result
+                        }
                         if !continues { converter.stopComposition() }
+                        if stage.usesZenzai { ZenzaiHistory.note("background", stream: stream, reading: reading, continues: continues) }
                         return converter.requestCandidates(composing, options: stage.options)
                     }
                     if result != nil { streams.setLast(reading, for: stream) }
@@ -2547,5 +2588,50 @@ struct BackgroundSegmentation: @unchecked Sendable {
             }
         }
         mailbox.put(.init(reading: reading, data: (data ?? nil) ?? [], generation: generation))
+    }
+}
+
+/// 打ち進める途中の読みを裏で求めきれず飛ばしても，最後の読みの Zenzai の変換が変わらないようにする．
+/// azooKey は前の読みの続きとして変換を進めるので，途中の読みを飛ばした(負荷や中断で状態が捨てられた)ときと
+/// 飛ばさなかったときで答えが変わる．そこで，続けて求める流れの先頭から最後の読みまで，かな 1 字ずつ順に求めておく．
+public enum ZenzaiHistory {
+    /// Zenzai に渡した求めの列を書き出す先(環境変数 HAJIME_ZENZAI_TRACE にファイルの場所．調べるとき用)
+    private static let traceHandle: FileHandle? = {
+        guard let path = ProcessInfo.processInfo.environment["HAJIME_ZENZAI_TRACE"], !path.isEmpty else { return nil }
+        FileManager.default.createFile(atPath: path, contents: nil)
+        return FileHandle(forWritingAtPath: path)
+    }()
+    private static let traceLock = NSLock()
+
+    static func note(_ kind: String, stream: ConversionStreams.Stream, reading: String, continues: Bool) {
+        guard let handle = traceHandle else { return }
+        traceLock.withLock { try? handle.seekToEnd(); handle.write(Data("\(kind) \(stream) \(continues ? "cont" : "fresh") \(reading)\n".utf8)) }
+    }
+
+    nonisolated(unsafe) public static var replaysTypedPrefixes = ProcessInfo.processInfo.environment["HAJIME_REPLAY"] != "0"
+
+    /// 打ち進める途中の読みを 1 字ずつ，前の読みの続きとして順に求めた最後の結果．
+    /// 状態が空なら 1 字目から，前の読みが先頭に当たるならその続きから求める．前の読みが先頭に当たらない(消した)ときは nil(今まで通りに求める)
+    static func replayed(_ converter: KanaKanjiConverter, streams: ConversionStreams, stream: ConversionStreams.Stream, reading: String,
+                         options: ConvertRequestOptions) -> ConversionResult? {
+        let characters = Array(reading)
+        var start = 1
+        if let last = streams.last(stream) {
+            guard reading.hasPrefix(last), last.count < characters.count else { return nil }
+            start = last.count + 1
+        } else {
+            converter.stopComposition()
+        }
+        var result: ConversionResult?
+        for length in start...characters.count {
+            let prefix = String(characters[0..<length])
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(prefix, inputStyle: .direct)
+            ZenzaiHistory.note("replay", stream: stream, reading: prefix, continues: length > 1)
+            result = converter.requestCandidates(composing, options: options)
+            if result == nil { return nil }
+            streams.setLast(prefix, for: stream)
+        }
+        return result
     }
 }
