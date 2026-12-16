@@ -429,12 +429,14 @@ enum LearningEvaluation {
             return .unreachable
         }
         let chosen = driver.segments.map(\.text)
-        driver.press(KeyEvent(.enter))
+        let committing = ContinuousClock().measure { driver.press(KeyEvent(.enter)) }
         // 環境変数 HAJIME_SHOW_RECORDS があるときだけ，何が記録に書かれたかを標準エラーに出す(開発用の文だけ．
         // 直しが次の文に効かない理由を調べるため)
         if ProcessInfo.processInfo.environment["HAJIME_SHOW_RECORDS"] != nil {
+            let milliseconds = Double(committing.components.attoseconds) / 1e15 + Double(committing.components.seconds) * 1e3
+            FileHandle.standardError.write(Data("確定 \(item.group): \(String(format: "%.1f", milliseconds)) ms \(wasRight ? "直さず" : "直した")\n".utf8))
             for row in corrections.ledger.records {
-                FileHandle.standardError.write(Data("記録 \(item.group): \(row.reading) \(row.rejected)→\(row.chosen) 種類=\(row.nameKind.map { "\($0)" } ?? "なし") 前=\(row.previous) 後=\(row.next)\n".utf8))
+                FileHandle.standardError.write(Data("記録 \(item.group): \(row.reading) \(row.rejected)→\(row.chosen) 種類=\(row.nameKind.map { "\($0)" } ?? "なし") 出どころ=\(row.rejectedBy?.rawValue ?? "不明") 前=\(row.previous) 後=\(row.next)\n".utf8))
             }
         }
         guard !wasRight else { return .confirmed }

@@ -1306,6 +1306,27 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return words
     }
 
+    private var preferenceProvider: (@MainActor (HajimeDomain.Candidate, String) -> Double)?
+
+    func setPreference(_ provider: (@MainActor (HajimeDomain.Candidate, String) -> Double)?) { preferenceProvider = provider }
+
+    /// 表記を辞書の語の並びに切る．軽い変換器で引くので，裏で動いている Zenzai の推論を待たない．語の並びが表記と読みを覆わなければ nil
+    func alignedWords(of text: String, reading: String) -> [HajimeDomain.Candidate.Word]? {
+        guard !text.isEmpty, !reading.isEmpty else { return nil }
+        let options = segmentationOptions
+        let aligned: KanaKanjiConverterModule.Candidate?? = engine.plausibilityGate.use { converter in
+            try? converter.withSession(lightSessionID) {
+                converter.stopComposition()
+                defer { converter.stopComposition() }
+                return converter.experimentalAlignText(text, reading: reading, options: options)
+            }
+        }
+        guard let data = (aligned ?? nil)?.data else { return nil }
+        let words = Self.words(of: data)
+        guard words.map(\.text).joined() == text, words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
+        return words
+    }
+
     /// 語の品詞の ID と読みから，文節に分けるための印と，崩れた候補を見分けるための印を付ける．名詞の ID は azooKey の CIDData(一般名詞 1285〜数 1295)の並びの範囲
     private static func words(of data: [DicdataElement]) -> [HajimeDomain.Candidate.Word] {
         data.map { element in
@@ -1674,7 +1695,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         // 使うモデルの数は重みの数で決まる(CombinedSelectionJob)．モデルを替えたり減らしたりするときは，この並びと重みを替える
         return CombinedSelectionJob.Sources(reading: reading, leftContext: left, searchCandidates: { [self] in searchSentences(for: reading) },
                                             models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
-                                            table: table, tableContext: left + committedText)
+                                            table: table, tableContext: left + committedText,
+                                            preference: { [self] candidate in preferenceProvider?(candidate, reading) ?? 0 })
     }
 
     /// 言語モデルを使わない変換(文の変換と同じ再ランキング)の，文全体の候補と値(値の高い順)．

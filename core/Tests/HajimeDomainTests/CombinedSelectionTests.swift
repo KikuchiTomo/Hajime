@@ -70,6 +70,20 @@ struct CombinedSelectionTests {
         #expect(CombinedSelection.totals([CombinedSelection.Entry(models: [-2], table: 0, search: 0)], weights: weights) == [nil])
     }
 
+    @Test("利用者が前に直した語を含む候補の点数は，重みをかけずに足す．点差が小さいときだけ順を替える")
+    func addsPreference() {
+        var near = [entry(-1, -1), entry(-1.2, -1)]
+        #expect(CombinedSelection.order(near, weights: weights) == [0, 1])
+        near[1].preference = 0.4
+        #expect(CombinedSelection.order(near, weights: weights) == [1, 0])
+        // 点差が大きければ替えない
+        var far = [entry(-1, -1), entry(-3, -1)]
+        far[1].preference = 0.4
+        #expect(CombinedSelection.order(far, weights: weights) == [0, 1])
+        let total = CombinedSelection.totals([CombinedSelection.Entry(models: [-2, -4], table: 0, search: 0, preference: 0.4)], weights: weights)[0] ?? 0
+        #expect(abs(total + 3.6) < 1e-9)
+    }
+
     @Test("点数が同じなら元の順を保つ")
     func keepsOrderOnTie() {
         let entries = [entry(-1, -1), entry(-1, -1), entry(-1, -1)]

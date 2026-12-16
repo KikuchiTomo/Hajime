@@ -1045,6 +1045,9 @@ public enum DefaultSettings {
     public static let correctionEdgeKanaLength = 2
     /// 人名に続く敬称と役職．続いていれば，カタカナの語と地名にも，直した人名を使う(文脈学習)
     public static let personSuffixes = ["さん", "様", "さま", "氏", "くん", "君", "ちゃん", "先生", "部長", "課長", "係長", "社長", "会長", "主任", "教授"]
+    /// 合議で，利用者が前に直した表記を含む文の候補に足す点数(足した点数と同じ単位．対数確率にモデルの重み 0.4 ほどをかけたもの)．
+    /// 同じ場面でない弱い証拠の分で，モデルの点差より小さくする．直した語を含む文が 2 つのモデルの差より少し足りないとき，同点に近い候補の順だけを替える
+    public static let correctionPreference = 0.4
     /// 固有名詞のほかの直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
     /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
