@@ -84,7 +84,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 探索の表を読み終えたら，その場で表ありの変換に切り替える．以後の変換から効く(いま変換中のものは，始めた時の表で終える)．
     /// 点数の使い回し(PathScoreCache)は表ごとのものなので，作り直す
-    public func useSearchTables(languageModel: CharacterNGramModel, searchModel: SearchLanguageModel) {
+    public nonisolated func useSearchTables(languageModel: CharacterNGramModel, searchModel: SearchLanguageModel) {
         models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel) }
     }
 
