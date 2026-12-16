@@ -132,6 +132,8 @@ MainActor.assumeIsolated {
         defer { playground.removeMemory() }
         // 時間による切り替えをやめ，言語モデル(Zenzai・jinen)の結果を必ず待つ(負荷で評価の結果が変わらないように)
         if CommandLine.arguments.contains("--wait-for-models") { playground.engine.waitsForModels = true }
+        // 打鍵が止まったあとの読み全体の求めを，ほかの処理にやめさせない決まりを使わない(同じバイナリで比べるため)
+        if CommandLine.arguments.contains("--no-protect-settled") { ZenzaiHistory.protectsSettledRequest = false }
         // 文節の区切りの決まりのうち，あとから足した分を使わない(足す前と同じバイナリで比べるため)
         if CommandLine.arguments.contains("--legacy-clauses") { ClauseSplitter.usesExtendedRules = false }
         // 検証木の採点で評価するトークンの数を決まった数にする(ほかの処理の負荷で並べ替えの結果が変わらないように)
