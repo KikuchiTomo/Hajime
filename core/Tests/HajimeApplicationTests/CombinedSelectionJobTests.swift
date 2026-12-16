@@ -53,24 +53,28 @@ struct CombinedSelectionJobTests {
         }
     }
 
-    @Test("探索の候補のすべてに学習した重みの点数があるときだけ，そのための重みで並べる")
+    @Test("探索の候補のすべてに学習した重みの点数があるときだけ，そのための重みで並べる(学習した重みの 1 番目の漢字が多いときだけ)")
     func usesLearnedScores() throws {
         let learnedWeights = CombinedSelection.Weights(models: [1, 0.5], table: 0, search: 0, learned: 1, missing: 0)
         let fake = Fake()
-        fake.search = [("飴", -10), ("雨", -12)]
-        fake.main.table = ["雨": -1, "飴": -2]
-        fake.other.table = ["雨": -1, "飴": -2]
-        // 雨: -1.5 - 5 = -6.5，飴: -3 - 1 = -4
-        fake.learned = ["飴": -1, "雨": -5]
+        fake.search = [("飴玉", -10), ("雨", -12)]
+        fake.main.table = ["雨": -1, "飴玉": -2]
+        fake.other.table = ["雨": -1, "飴玉": -2]
+        // 雨: -1.5 - 5 = -6.5，飴玉: -3 - 1 = -4
+        fake.learned = ["飴玉": -1, "雨": -5]
         var all = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
         let learned = try run(&all, fake, learnedWeights: learnedWeights).outcome
-        #expect(learned.ranking.map(\.text) == ["飴", "雨"])
+        #expect(learned.ranking.map(\.text) == ["飴玉", "雨"])
         #expect(learned.report.map(\.learned) == [-5, -1])
         #expect(learned.report.map(\.total) == [-6.5, -4])
-        // 点数の無い候補が 1 つでもあれば，探索の値の重みを使う．雨: -1.5 - 0.12，飴: -3 - 0.1
-        fake.learned = ["飴": -1]
+        // 学習した重みの 1 番目(雨: -2.5，飴玉: -8)の漢字が多くなければ，今の重みの並び
+        fake.learned = ["飴玉": -5, "雨": -1]
+        var same = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        #expect(try run(&same, fake, learnedWeights: learnedWeights).outcome.ranking.map(\.text) == ["雨", "飴玉"])
+        // 点数の無い候補が 1 つでもあれば，探索の値の重みを使う．雨: -1.5 - 0.12，飴玉: -3 - 0.1
+        fake.learned = ["飴玉": -1]
         var part = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
-        #expect(try run(&part, fake, learnedWeights: learnedWeights).outcome.ranking.map(\.text) == ["雨", "飴"])
+        #expect(try run(&part, fake, learnedWeights: learnedWeights).outcome.ranking.map(\.text) == ["雨", "飴玉"])
     }
 
     @Test("今の第 1 候補・別のモデルの候補・探索の候補を集め，1 番目になりうる候補から採点する．まとめて採点できないモデルは 1 つずつ")

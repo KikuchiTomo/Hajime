@@ -74,4 +74,19 @@ public enum CombinedSelection {
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
             .map(\.0)
     }
+
+    /// 学習した点を足した重み(learned)で並べた 1 番目が，今の重み(base)で並べた 1 番目より漢字の多い表記のときだけ，learned の並びを使う．
+    /// そうでなければ base の並び．学習した点は，漢字にする向きの直しには効くが，かなと漢字の書き分けを逆に壊すことがあったため
+    /// (開発用の文で，漢字が増える直しは 直った 14 / 壊れた 1 など，増えない直しは 壊れる方が多かった)
+    public static func order(_ entries: [Entry], texts: [String], base: Weights, learned: Weights) -> [Int] {
+        let byBase = order(entries, weights: base)
+        let byLearned = order(entries, weights: learned)
+        guard let first = byBase.first, let challenger = byLearned.first, kanjiCount(texts[challenger]) > kanjiCount(texts[first]) else { return byBase }
+        return byLearned
+    }
+
+    /// 表記の中の漢字(U+4E00〜U+9FFF)の数
+    public static func kanjiCount(_ text: String) -> Int {
+        text.unicodeScalars.filter { (0x4E00...0x9FFF).contains($0.value) }.count
+    }
 }
