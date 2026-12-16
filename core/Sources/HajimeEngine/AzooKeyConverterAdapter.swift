@@ -573,16 +573,20 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 extension AzooKeyConverterEngine {
     /// 1 番目がひらがなだけの 1 語のとき(「まつ」「つらい」)，同じ読みで同じ品詞の漢字の語が，実際の文で同じかそれ以上によく書かれる表記なら，
     /// それを 1 番目にする(待つ，辛い)．1 語だけの入力では前後の語で選べず，辞書の値だけではかなの語が勝ちやすいため．
-    /// どちらがよく書かれるかは読みの文脈の表で決めるので，表が無ければ何もしない．学習した語とユーザー辞書の語は替えない
+    /// どちらがよく書かれるかは読みの文脈の表で決める．表が無いとき，表がどちらかの書き方を知らないときは，
+    /// 漢字とかなの書き方の方針の一覧(KanjiPreferredWords)にある漢字の語を前に出す．学習した語とユーザー辞書の語は替えない
     fileprivate func preferringKanjiWord(_ candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
-        guard !usesZenzai, let searchModel, let first = candidates.first, first.data.count == 1, let kana = first.data.first,
+        guard !usesZenzai, let first = candidates.first, first.data.count == 1, let kana = first.data.first,
               EmojiRelevance.isHiragana(first.text),
-              kana.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]),
-              let kanaLikelihood = searchModel.spellingLikelihood(of: first.text, ruby: kana.ruby) else { return candidates }
+              kana.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) else { return candidates }
+        let kanaLikelihood = searchModel?.spellingLikelihood(of: first.text, ruby: kana.ruby)
+        let reading = KanaWidth.hiragana(from: kana.ruby)
         let index = candidates.firstIndex { candidate in
-            guard candidate.data.count == 1, let word = candidate.data.first, word.lcid == kana.lcid, word.ruby == kana.ruby, EmojiRelevance.containsKanji(candidate.text),
-                  let likelihood = searchModel.spellingLikelihood(of: candidate.text, ruby: kana.ruby) else { return false }
-            return likelihood >= kanaLikelihood
+            guard candidate.data.count == 1, let word = candidate.data.first, word.ruby == kana.ruby, EmojiRelevance.containsKanji(candidate.text) else { return false }
+            if let kanaLikelihood, let likelihood = searchModel?.spellingLikelihood(of: candidate.text, ruby: kana.ruby) {
+                return word.lcid == kana.lcid && likelihood >= kanaLikelihood
+            }
+            return KanjiPreferredWords.contains(reading: reading, written: candidate.text)
         }
         guard let index else { return candidates }
         var result = candidates
@@ -1018,8 +1022,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private func makeResult(_ result: ConversionResult, learned: LearnedScores, readingLength: Int) -> Result {
         // 1 語の入力で漢字の語を前に出す処理のあとに当てる(先に当てると，かなで書く読みの語がまた漢字に戻る)
-        let main = Self.addingReadingNotation(to: committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults)
-        let firstClauses = Self.addingReadingNotation(to: result.firstClauseResults)
+        let main = Self.addingReadingNotation(to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults))
+        let firstClauses = Self.addingReadingNotation(to: Self.fittingReading(result.firstClauseResults))
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
         for candidate in main + firstClauses where seen.insert(candidate.text).inserted {
@@ -1035,6 +1039,20 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 読みまで見て決まる書き方(ReadingNotation)に直した候補を，元の候補のすぐ前に足す．元の候補も残すので，元の書き方も選べる
+    /// 語の終わりのかなが読みに無い候補(めずらしから → 珍し辛い: 辛い の読みは から で，い は読みに無い)を外す
+    nonisolated static func fittingReading(_ candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
+        candidates.filter { $0.data.allSatisfy(endsAsRead) }
+    }
+
+    /// 語の終わりのかなが，語の読みの終わりと同じか
+    private nonisolated static func endsAsRead(_ element: DicdataElement) -> Bool {
+        let tail = element.word.reversed().prefix { ("ぁ" ... "ゖ").contains($0) || ("ァ" ... "ヶ").contains($0) }
+        guard !tail.isEmpty, tail.count < element.word.count else { return true }
+        // づ と ず，ぢ と じ は辞書の読みでは同じに書く(見づらい の読みは みずらい)
+        func plain(_ text: String) -> String { KanaWidth.hiragana(from: text).replacingOccurrences(of: "づ", with: "ず").replacingOccurrences(of: "ぢ", with: "じ") }
+        return plain(element.ruby).hasSuffix(plain(String(tail.reversed())))
+    }
+
     private nonisolated static func addingReadingNotation(to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
         candidates.flatMap { candidate in rewritten(candidate).map { [$0, candidate] } ?? [candidate] }
     }
@@ -1090,7 +1108,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return result.mainResults + result.firstClauseResults
         } ?? []
         var seen = Set<String>()
-        let candidates = Self.addingReadingNotation(to: results).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
+        let candidates = Self.addingReadingNotation(to: Self.fittingReading(results)).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
         segmentCandidateCache[reading] = candidates
         return candidates
     }

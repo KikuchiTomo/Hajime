@@ -45,6 +45,8 @@ Copy-Item (Join-Path $Zenzai 'jinen-v2-xsmall-Q5_K_M.gguf') (Join-Path $Output '
 # 文字 n-gram の言語モデルの表(エンジンは LanguageModel\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 New-Item -ItemType Directory -Force -Path (Join-Path $Output 'LanguageModel') | Out-Null
 Copy-Item (Join-Path $Zenzai 'hajime-language-model-0.1.0.bin') (Join-Path $Output 'LanguageModel')
+# 探索の表と並べ直しの重み(エンジンは SearchTables\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
+& (Join-Path $PSScriptRoot 'fetch_search_tables.ps1') -Models $Zenzai -Install (Join-Path $Output 'SearchTables')
 
 # かな漢字変換の辞書(エンジンは Dictionary\ から読み，ファイルごとのハッシュを確かめ直す)と，辞書のライセンスの表示
 # 辞書には [0022].louds のように角かっこを含む名前のファイルがあるので，ワイルドカードとして読まない -LiteralPath で写す

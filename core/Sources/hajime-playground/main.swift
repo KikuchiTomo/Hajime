@@ -72,7 +72,7 @@ import HajimeEngine
 //   hajime-playground --words <読み,読み,…>                      読みを変換したときの語の並び
 //   hajime-playground --english-terms <ファイル>                  英語の語の辞書(R-24)の語ごとの読み・語の並び・もっともらしさ・候補の先頭
 //   hajime-playground --startup <同梱の辞書> [--zenzai <モデル>] [--zenzai-fast <xsmall のモデル>] [--jinen <small>] [--jinen-fast <xsmall>]
-//                                                                [--language-model <同梱の言語モデルの表>] [--verification-record <ファイル>]
+//                                                                [--language-model <同梱の言語モデルの表>] [--search-tables <探索の表の組のディレクトリ>] [--verification-record <ファイル>]
 //                                                                起動(モデルと辞書の確認・エンジン・warmUp)から最初の変換までの時間
 //
 // --zenzai に追加学習したモデルを渡すときは --zenzai-sha256 <ハッシュ> を付ける(リポジトリに書いた値の代わりに，そのハッシュで確かめる)
@@ -110,7 +110,7 @@ MainActor.assumeIsolated {
         do {
             try StartupProbe.run(zenzaiPath: arguments.value(of: "--zenzai"), fastZenzaiPath: arguments.value(of: "--zenzai-fast"),
                                  jinenPath: arguments.value(of: "--jinen"), fastJinenPath: arguments.value(of: "--jinen-fast"), dictionaryPath: dictionary,
-                                 languageModelPath: arguments.value(of: "--language-model"), recordPath: arguments.value(of: "--verification-record"))
+                                 languageModelPath: arguments.value(of: "--language-model"), searchTablesPath: arguments.value(of: "--search-tables"), recordPath: arguments.value(of: "--verification-record"))
         } catch {
             print("起動できませんでした: \(error)")
             exit(1)
