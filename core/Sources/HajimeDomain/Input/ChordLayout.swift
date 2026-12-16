@@ -81,18 +81,14 @@ public struct ChordLayout: Sendable, Equatable {
         var chords: [Set<String>: String] = [:]
         var prefixes: [ShiftPair: String] = [:]
         var holds: [ShiftPair: String] = [:]
-        var accepted = Set<String>()
         for rule in rules where rule.isValid {
             switch rule.kind {
             case .simultaneous:
                 chords[Set(rule.keys)] = rule.output
-                accepted.insert("c:" + rule.keys.sorted().joined(separator: "\u{1}"))
             case .prefix:
                 prefixes[ShiftPair(shift: rule.keys[0], key: rule.keys[1])] = rule.output
-                accepted.insert("p:" + rule.keys.joined(separator: "\u{1}"))
             case .held:
                 holds[ShiftPair(shift: rule.keys[0], key: rule.keys[1])] = rule.output
-                accepted.insert("h:" + rule.keys.joined(separator: "\u{1}"))
             }
         }
         self.chords = chords
@@ -114,6 +110,12 @@ public struct ChordLayout: Sendable, Equatable {
         }
         self.partials = partials
         strictPartials = strict
+        var used = Set(chords.keys.flatMap { $0 })
+        for pair in Array(prefixes.keys) + Array(holds.keys) {
+            used.insert(pair.shift)
+            used.insert(pair.key)
+        }
+        keyNames = used
         acceptedCount = chords.count + prefixes.count + holds.count
         rejectedCount = rules.count - acceptedCount
     }
@@ -121,18 +123,17 @@ public struct ChordLayout: Sendable, Equatable {
     public var isEmpty: Bool { acceptedCount == 0 }
 
     /// 行に出てくるキー(文字のキーの刻印と，親指キーの名前)
-    public var keyNames: Set<String> {
-        var names = Set(chords.keys.flatMap { $0 })
-        for pair in Array(prefixes.keys) + Array(holds.keys) {
-            names.insert(pair.shift)
-            names.insert(pair.key)
-        }
-        return names
-    }
+    public let keyNames: Set<String>
 
-    /// 配列を使うあいだ，入力していないときにも IME が受け取るキー(親指キーなど，文字のキーでないもの)
+    /// 配列を使うあいだ，入力していないときにも IME が受け取るキー(親指キーなど，文字のキーでないもの)．
+    /// macOS の英数・かなは，変換・無変換と同じ位置のキーとして並べる(keyName)
     public var specialKeys: [KeyEvent.Key] {
-        keyNames.compactMap { Self.specialKeyNames[$0] }.sorted { "\($0)" < "\($1)" }
+        let names = keyNames
+        var keys: [KeyEvent.Key] = []
+        if names.contains("space") { keys.append(.space) }
+        if names.contains("muhenkan") { keys += [.muhenkan, .eisu] }
+        if names.contains("henkan") { keys += [.henkan, .kana] }
+        return keys
     }
 
     /// 行に出てくる文字のキーか

@@ -56,6 +56,11 @@ const TEXT: FileFilter = FileFilter {
     name: windows::TEXT_FILES,
     pattern: "*.txt;*.tsv;*.csv",
 };
+/// 配列の表のファイル(ローマ字テーブルの読み込み．やまぶき R の .yab も選べる)
+const LAYOUT: FileFilter = FileFilter {
+    name: windows::LAYOUT_FILES,
+    pattern: "*.txt;*.tsv;*.csv;*.yab",
+};
 const CSV: FileFilter = FileFilter {
     name: windows::CSV_FILES,
     pattern: "*.csv;*.txt",
@@ -77,6 +82,7 @@ impl FileTask {
         match self {
             FileTask::ImportSettings | FileTask::ExportSettings => JSON,
             FileTask::ImportProfileRules | FileTask::ExportProfileRules => CSV,
+            FileTask::ImportRuleList(RuleList::RomajiTable) => LAYOUT,
             _ => TEXT,
         }
     }
@@ -107,11 +113,11 @@ impl FileTask {
     }
 
     /// 読み込めた件数の知らせ．ローマ字テーブルは置き換えるので，読み込んだ行と飛ばした行(skipped)の数を知らせる
-    pub fn imported(self, added: u32, skipped: u32) -> String {
+    pub fn imported(self, added: u32, skipped: u32, note: Option<&str>) -> String {
         match self {
             FileTask::ImportUserDictionary => settings::imported(added),
             FileTask::ImportRuleList(RuleList::RomajiTable) => {
-                settings::romaji_table_imported(added, skipped)
+                settings::romaji_table_imported(added, skipped, note)
             }
             _ => more::imported_rules(added),
         }
@@ -211,11 +217,11 @@ mod tests {
             settings::IMPORT_FAILED
         );
         assert_eq!(
-            FileTask::ImportUserDictionary.imported(3, 0),
+            FileTask::ImportUserDictionary.imported(3, 0, None),
             "3 単語を追加しました"
         );
         assert_eq!(
-            FileTask::ImportProfileRules.imported(2, 1),
+            FileTask::ImportProfileRules.imported(2, 1, None),
             "2 件を追加しました"
         );
     }
@@ -224,10 +230,19 @@ mod tests {
     fn ローマ字テーブルの読み込みは行の数と理由を知らせる() {
         let catalog = Catalog::load().unwrap();
         let task = FileTask::ImportRuleList(RuleList::RomajiTable);
-        assert_eq!(task.imported(1200, 0), "1,200 行を読み込みました");
+        assert_eq!(task.imported(1200, 0, None), "1,200 行を読み込みました");
         assert_eq!(
-            task.imported(3, 2),
+            task.imported(3, 2, None),
             "3 行を読み込みました(2 行は形式が合わないためスキップ)"
+        );
+        // 飛ばした行の理由が付いてくるときは，その理由を知らせる
+        assert_eq!(
+            task.imported(
+                120,
+                4,
+                Some("操作キーなどの指定で，文字を出す行ではない 3 行，対応していない節 1 行")
+            ),
+            "120 行を読み込みました(4 行はスキップ: 操作キーなどの指定で，文字を出す行ではない 3 行，対応していない節 1 行)"
         );
         assert_eq!(
             task.failed_because(FileFailure::Empty, &catalog),

@@ -158,6 +158,36 @@ struct SettingsFilesTests {
         #expect(try String(contentsOf: exported, encoding: .utf8) == "a\tあ\ntt\tっ\tt\n;\tっ\n")
     }
 
+    @Test("依頼 16・17: 配列の表のファイルを読み込むと同時打鍵の配列にし，親指シフト入力とカスタムの表を選び，飛ばした行の理由を返す")
+    func chordLayoutImport() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        // このテストのために作った，やまぶき R の形式の小さい表(Shift_JIS)
+        let text = "[ローマ字シフト無し]\r\n１\r\n無,無,ｋａ,入\r\n[ローマ字左親指シフト]\r\n無\r\n無,無,ｇａ\r\n"
+        let url = root.appendingPathComponent("layout.yab")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try #require(text.data(using: .shiftJIS)).write(to: url)
+        try settings.update { $0.romajiTableRows = [RomajiRule(keys: "zz", kana: "古")] }
+        let counts = try await files.importRuleList(.romajiTable, from: url.path)
+        #expect(counts.added == 3)
+        #expect(counts.skipped == 1)
+        #expect(counts.note == "操作キーなどの指定で，文字を出す行ではない 1 行")
+        #expect(settings.current.chordLayoutRows == [
+            ChordRule(keys: ["1"], output: "１"), ChordRule(keys: ["e"], output: "か"),
+            ChordRule(keys: ["e", ChordLayout.leftThumbName], output: "が"),
+        ])
+        #expect(settings.current.inputStyle == .thumbShift)
+        #expect(settings.current.romajiTable == .custom)
+        // ローマ字の表は残す．あとでローマ字の表を取り込むと，同時打鍵の配列は使わなくなる
+        #expect(settings.current.romajiTableRows == [RomajiRule(keys: "zz", kana: "古")])
+        let table = try file("table.tsv", "a\tあ\n")
+        _ = try await files.importRuleList(.romajiTable, from: table)
+        #expect(settings.current.chordLayoutRows.isEmpty)
+        // 読める行の無いファイルは断り，今の設定を残す
+        let none = try file("none.txt", "/* 空 */\n[\n]\n")
+        await #expect(throws: SettingsFileFailure.empty) { try await files.importRuleList(.romajiTable, from: none) }
+        #expect(settings.current.romajiTableRows == [RomajiRule(keys: "a", kana: "あ")])
+    }
+
     @Test("R-05: 使える行の無いローマ字の表と大きすぎるファイルは断り，今の表と選択を残す")
     func romajiTableFailures() async throws {
         defer { try? FileManager.default.removeItem(at: root) }

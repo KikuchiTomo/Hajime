@@ -1256,7 +1256,7 @@ public final class EngineService {
                          undoablePrediction: input.hasUndoablePrediction, undoableCommit: input.hasUndoableCommit,
                          profile: settings.current.profile(forApplication: application), spaceWidth: settings.current.spaceWidth,
                          typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
-                         thumbKeys: settings.current.inputStyle == .thumbShift ? settings.current.thumbShiftKeys.keys : [],
+                         thumbKeys: settings.current.inputStyle == .thumbShift ? (settings.current.chordLayout?.specialKeys ?? settings.current.thumbShiftKeys.keys) : [],
                          wantsKeyReleases: input.wantsKeyReleases,
                          candidates: candidates, offers: input.offers)
     }

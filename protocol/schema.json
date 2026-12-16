@@ -1968,6 +1968,10 @@
             {
               "name": "skipped",
               "type": "u32"
+            },
+            {
+              "name": "note",
+              "type": "string?"
             }
           ]
         },

@@ -270,7 +270,8 @@ final class SettingsModel: ObservableObject {
     /// ローマ字テーブルは置き換えるので，読み込んだ行と飛ばした行の数を知らせ，読み込めなかった理由も分けて知らせる
     func importRuleList(_ list: RuleList) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText, .tabSeparatedText]
+        // 配列の表のファイルは拡張子がさまざま(.txt・.tsv・.yab など)なので，ローマ字テーブルでは種類を絞らない
+        if list != .romajiTable { panel.allowedContentTypes = [.plainText, .tabSeparatedText] }
         panel.allowsMultipleSelection = false
         FilePanel.chooseOne(panel) { [self] url in
             let isTable = list == .romajiTable
@@ -278,7 +279,7 @@ final class SettingsModel: ObservableObject {
                 ? [.empty: UIStrings.Settings.romajiTableImportEmpty, .tooLarge: UIStrings.Settings.ruleListTooLarge] : [:]
             runFileTask(failure: UIStrings.Settings.importFailed, importsIntoSettings: true, reasons: reasons) { files throws(SettingsFileFailure) in
                 let counts = try await files.importRuleList(list, from: url.path)
-                return isTable ? UIStrings.Settings.romajiTableImported(counts.added, skipped: counts.skipped) : UIStrings.More.importedRules(counts.added)
+                return isTable ? UIStrings.Settings.romajiTableImported(counts.added, skipped: counts.skipped, note: counts.note) : UIStrings.More.importedRules(counts.added)
             }
         }
     }

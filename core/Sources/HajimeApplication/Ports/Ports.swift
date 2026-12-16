@@ -552,8 +552,9 @@ public protocol SettingsFileHandling: AnyObject {
     /// 除外設定の CSV を読み込む．足した規則と読めなかった行の数を返す
     func importProfileRules(from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int)
     func exportProfileRules(to path: String) async throws(SettingsFileFailure)
-    /// 決まりの一覧を読み込む．足した(上書きを含む)行と，足せなかった行の数を返す
-    func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int)
+    /// 決まりの一覧を読み込む．足した(上書きを含む)行と，足せなかった行の数と，その理由(無ければ空)を返す．
+    /// ローマ字の表は配列の表のファイルとして読み，形式はファイルの中身から見分ける
+    func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int, note: String)
     func exportRuleList(_ list: RuleList, to path: String) async throws(SettingsFileFailure)
 }
 
