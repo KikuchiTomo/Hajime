@@ -24,7 +24,7 @@ description: Hajime IME のコードの置き場所・層・依存の向き・SO
 | 状態を進める・複数のポートを組み合わせるか | `HajimeApplication` のユースケース |
 | 値から値を計算するだけか | `HajimeDomain` |
 
-アダプタに `if` が増えてきたら，その判断は core に移すべきもののことが多い．macOS と Windows で同じ判断が要るなら core の仕事．
+アダプタに `if` が増えてきたら，その判断は core に移すべきことが多い．macOS と Windows で同じ判断が要るなら core に置く．
 
 ## 依存の向き
 
@@ -43,7 +43,7 @@ apps / hajime-engine-host / HajimeEngine / HajimePersistence → HajimeApplicati
 抽象的な原則を，ここで実際に起きる形に置き換えたもの．詳しい例は `references/principles.md`．
 
 - 単一責任: 入力メソッドのコントローラ・`InputSession`・候補ウィンドウに，変換・表示・設定の読み込みを同居させない．1 つの型が変わる理由は 1 つ
-- 開放閉鎖: 入力方式(ローマ字・かな・EN)やプロファイルを足すときに既存の `switch` を書き換えて回らずに済むよう，方式ごとの振る舞いは protocol の実装として足す．ただし網羅したい列挙(`ScriptVariant` など)は enum のままにする
+- 開放閉鎖: 入力方式(ローマ字・かな・EN)やプロファイルを足すときに既存の `switch` を書き換えずに済むよう，方式ごとの振る舞いは protocol の実装として足す．ただし網羅したい列挙(`ScriptVariant` など)は enum のままにする
 - リスコフ: Fake とアダプタは本物と同じ事前条件・事後条件を守る．Fake だけ例外を投げない，などの差を作らない
 - インターフェース分離: ポートは使う側の都合で小さく切る．`SettingsStore` に辞書の操作を足さない
 - 依存性逆転: ユースケースはポートの protocol だけを知る
