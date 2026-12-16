@@ -11,6 +11,9 @@ public struct GameDetector: Sendable, Equatable {
         case knownApplication
         /// 実行ファイルの名前とウィンドウのクラス名の組が，既知のゲームと同じ
         case knownWindow
+        /// 前面のウィンドウが排他のフルスクリーン(Direct3D)で動いている．フルスクリーンで動くのはほぼゲームだけで，
+        /// ボーダーレスのウィンドウ・動画・プレゼンは含まれない(Windows が別の状態にする)
+        case exclusiveFullScreen
     }
 
     /// 実行ファイルの名前だけでは決まらないゲームの，実行ファイルの名前とウィンドウのクラス名の組
@@ -40,11 +43,14 @@ public struct GameDetector: Sendable, Equatable {
     }
 
     /// ゲームと見分けた理由．ゲームと見分けなければ nil．大文字と小文字は区別しない．
-    /// windowClass は入力先のウィンドウのクラス名．知らせない入力先(macOS・Linux・古い DLL)では nil にし，実行ファイルの名前だけで見分ける
-    public func reason(forApplication identifier: String?, windowClass: String? = nil) -> Reason? {
-        guard let identifier = identifier?.lowercased() else { return nil }
-        if knownApplications.contains(identifier) { return .knownApplication }
-        guard let windowClass else { return nil }
-        return knownWindows.contains(KnownWindow(application: identifier, windowClass: windowClass).lowercased) ? .knownWindow : nil
+    /// windowClass は入力先のウィンドウのクラス名，exclusiveFullScreen は排他のフルスクリーンかどうか．
+    /// 知らせない入力先(macOS・Linux・古い DLL)では nil にし，実行ファイルの名前だけで見分ける
+    public func reason(forApplication identifier: String?, windowClass: String? = nil, exclusiveFullScreen: Bool? = nil) -> Reason? {
+        let identifier = identifier?.lowercased()
+        if let identifier, knownApplications.contains(identifier) { return .knownApplication }
+        if let identifier, let windowClass, knownWindows.contains(KnownWindow(application: identifier, windowClass: windowClass).lowercased) {
+            return .knownWindow
+        }
+        return exclusiveFullScreen == true ? .exclusiveFullScreen : nil
     }
 }

@@ -63,7 +63,8 @@ extension TargetRecord {
     public init(_ wire: WireTargetInfo, application: String?) {
         self.init(application: application, windowClass: wire.windowClass.flatMap { TargetRecord.isValidWindowClass($0) ? $0 : nil },
                   hasContext: wire.hasContext, keyboardDisabled: wire.keyboardDisabled, emptyContext: wire.emptyContext,
-                  dynamicFlags: wire.dynamicFlags, staticFlags: wire.staticFlags, activeFlags: wire.activeFlags)
+                  dynamicFlags: wire.dynamicFlags, staticFlags: wire.staticFlags, activeFlags: wire.activeFlags,
+                  exclusiveFullScreen: wire.exclusiveFullScreen)
     }
 }
 
@@ -72,7 +73,7 @@ extension WireTargetEntry {
         self.init(applicationId: record.application,
                   target: WireTargetInfo(windowClass: record.windowClass, hasContext: record.hasContext, keyboardDisabled: record.keyboardDisabled,
                                          emptyContext: record.emptyContext, dynamicFlags: record.dynamicFlags, staticFlags: record.staticFlags,
-                                         activeFlags: record.activeFlags))
+                                         activeFlags: record.activeFlags, exclusiveFullScreen: record.exclusiveFullScreen))
     }
 }
 

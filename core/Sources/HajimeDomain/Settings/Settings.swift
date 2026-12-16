@@ -471,16 +471,16 @@ public struct Settings: Sendable, Equatable {
 
     /// 入力先をアプリに移したときのモードの扱い(IME をオフ・オン・オンオフを記憶)．決まりが無ければ標準(切り替えない)．
     /// ゲームと見分けたアプリは IME をオフと同じに扱う
-    public func modeProfile(forApplication identifier: String?, windowClass: String? = nil) -> AppProfile {
+    public func modeProfile(forApplication identifier: String?, windowClass: String? = nil, exclusiveFullScreen: Bool? = nil) -> AppProfile {
         if let profile = rule(forApplication: identifier, where: { $0.setsModeOnFocus })?.profile { return profile }
-        return isGame(application: identifier, windowClass: windowClass) ? .imeOff : .standard
+        return isGame(application: identifier, windowClass: windowClass, exclusiveFullScreen: exclusiveFullScreen) ? .imeOff : .standard
     }
 
     /// 自動で英数にするゲームか．見分けるのは設定(autoDirectModeInGames)がオンのときだけで，
     /// 除外設定に決まり(入力の扱いも含む)が 1 つでもあるアプリは，決まりに従うので含めない
-    public func isGame(application identifier: String?, windowClass: String? = nil) -> Bool {
+    public func isGame(application identifier: String?, windowClass: String? = nil, exclusiveFullScreen: Bool? = nil) -> Bool {
         autoDirectModeInGames && rule(forApplication: identifier, where: { _ in true }) == nil
-            && GameDetector().reason(forApplication: identifier, windowClass: windowClass) != nil
+            && GameDetector().reason(forApplication: identifier, windowClass: windowClass, exclusiveFullScreen: exclusiveFullScreen) != nil
     }
 
     /// アプリに合う決まりのうち，いちばん上のもの．

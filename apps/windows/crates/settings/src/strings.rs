@@ -1776,6 +1776,7 @@ pub mod windows_targets {
     pub const NO_CONTEXT: &str = "入力欄なし";
     pub const KEYBOARD_DISABLED: &str = "キーボード無効";
     pub const EMPTY_CONTEXT: &str = "空の入力欄";
+    pub const EXCLUSIVE_FULL_SCREEN: &str = "排他のフルスクリーン";
 }
 
 /// 初期設定の，macOS では関数(UIStrings.Onboarding の detail(for:) など)が返す文言と，Windows だけの文言

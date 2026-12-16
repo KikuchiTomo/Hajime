@@ -29,6 +29,9 @@ use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_I4};
+use windows::Win32::UI::Shell::{
+    SHQueryUserNotificationState, QUERY_USER_NOTIFICATION_STATE, QUNS_RUNNING_D3D_FULL_SCREEN,
+};
 use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, IEnumTfDisplayAttributeInfo, ITfCategoryMgr, ITfCompartment,
     ITfCompartmentEventSink, ITfCompartmentEventSink_Impl, ITfCompartmentMgr, ITfComposition,
@@ -281,7 +284,20 @@ fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) 
         dynamic_flags: status.as_ref().map(|status| status.dwDynamicFlags),
         static_flags: status.as_ref().map(|status| status.dwStaticFlags),
         active_flags,
+        exclusive_full_screen: exclusive_full_screen(),
     }
+}
+
+/// 排他のフルスクリーン(Direct3D)で動いているか．ボーダーレスのウィンドウ・動画・プレゼンは別の状態なので含まれない．
+/// 入力先を移したときにだけ読む(キーごとには読まない)．読めなければ None
+fn exclusive_full_screen() -> Option<bool> {
+    // SAFETY: 引数は無く，今の状態を返すだけ
+    let state = unsafe { SHQueryUserNotificationState() }.ok()?;
+    Some(is_exclusive_full_screen(state))
+}
+
+fn is_exclusive_full_screen(state: QUERY_USER_NOTIFICATION_STATE) -> bool {
+    state == QUNS_RUNNING_D3D_FULL_SCREEN
 }
 
 /// ウィンドウのクラス名の長さの上限(WNDCLASS の決まり)
@@ -2131,6 +2147,15 @@ fn variant_i32(value: i32) -> VARIANT {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE};
+
+    #[test]
+    fn 排他のフルスクリーンだけをゲームの手がかりにする() {
+        assert!(is_exclusive_full_screen(QUNS_RUNNING_D3D_FULL_SCREEN));
+        // 動画・プレゼンとボーダーレスのゲームは QUNS_BUSY などになるので，手がかりにしない
+        assert!(!is_exclusive_full_screen(QUNS_BUSY));
+        assert!(!is_exclusive_full_screen(QUNS_PRESENTATION_MODE));
+    }
 
     #[test]
     fn 候補のウィンドウは文節の字の左にそろえ上下は組み立て中の文字の全体にする() {
