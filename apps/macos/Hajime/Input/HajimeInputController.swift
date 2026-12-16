@@ -82,6 +82,7 @@ final class HajimeInputController: IMKInputController {
 
     @MainActor
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+        MainActor.assumeIsolated { root.noteInputActivity() }
         if let event, event.type == .flagsChanged {
             presenter.modifiersChanged(event.modifierFlags)
             handleSoloKey(event, client: sender)
