@@ -59,6 +59,13 @@ final class CompositionRoot {
     /// 入力ソースから外れたときに登録し直す．入力欄ごとのコントローラーで共有し，確かめる間隔を空ける
     let inputSourceRegistration = InputSourceRegistration()
 
+    /// 要求(キー)が長く来なくなったら，合議の相手のモデル(jinen)を手放して常駐メモリーを減らす．
+    /// 手放しても変換の結果は変わらず，次の合議で読み直す(Windows・Linux のエンジンと同じ．DefaultSettings.jinenReleaseDelay)
+    private let jinenRelease: IdleAction
+
+    /// 入力欄へのキーが届いたことを知らせる(jinen を手放す待ち時間を数え直す)
+    func noteInputActivity() { jinenRelease.noteActivity() }
+
     private init(settings: FileSettingsStore, engine: AzooKeyConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore,
                  typoService: ZenzaiTypoService?, sync: SyncCoordinator,
                  dictionaries: ImportedDictionaryStore, terms: TermDictionaryStore?, associations: AssociationDictionaryStore,
@@ -74,6 +81,11 @@ final class CompositionRoot {
         self.terms = terms
         self.settings = settings
         self.engine = engine
+        self.jinenRelease = IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: { seconds, body in
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
+        }, action: { [weak engine] in
+            _ = engine?.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay))
+        })
         self.usage = usage
         self.corrections = corrections
         self.sync = sync
