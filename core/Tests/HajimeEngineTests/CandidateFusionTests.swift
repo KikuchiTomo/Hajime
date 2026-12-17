@@ -226,12 +226,41 @@ struct CandidateFusionTests {
         switch (outcome, stepped) {
         case (.agreed, .agreed), (.unaligned, .unaligned), (.failed, .failed): break
         case (.differs(let a, _, let adoptedA, _), .differs(let b, _, let adoptedB, _)):
-            #expect(a.text == b.text)
-            #expect(adoptedA == adoptedB)
-        default: Issue.record("1 歩ずつ進めたときと，一度に求めたときで合議の結果の種類が違う")
+            #expect(a.text == b.text, "\(Self.diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
+            #expect(adoptedA == adoptedB, "\(Self.diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
+        default:
+            Issue.record("1 歩ずつ進めたときと，一度に求めたときで合議の結果の種類が違う\n\(Self.diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
         }
         atOnce.endComposition()
         stepwise.endComposition()
+    }
+
+    /// 合議の結果が食い違ったときの調べ物(macOS で 1 度だけ落ちた原因をつかむため)．読みはテストの固定の文字列．
+    /// 結果の種類と表記，Zenzai の第 1 候補と jinen の出力を，同じ読みを 2 回求めて比べて並べる(判定には使わない)
+    private static func diagnosis(engine: AzooKeyConverterEngine, reading: String, atOnce: FusionOutcome, stepped: FusionOutcome) -> String {
+        func describe(_ outcome: FusionOutcome) -> String {
+            switch outcome {
+            case .agreed: "agreed"
+            case .unaligned: "unaligned"
+            case .failed: "failed"
+            case .differs(let challenger, let current, let adopted, let margin):
+                "differs(challenger: \(challenger.text), current: \(current.text), adopted: \(adopted), margin: \(margin.map { "\($0)" } ?? "nil"))"
+            }
+        }
+        func zenzaiFirst() -> String? {
+            let session = engine.makeSession()
+            defer { session.endComposition() }
+            return session.candidates(for: reading).first { $0.readingCount == reading.count }?.text
+        }
+        let zenzai = [zenzaiFirst(), zenzaiFirst()]
+        let jinen = [engine.jinenConversion(reading: reading, leftContext: nil), engine.jinenConversion(reading: reading, leftContext: nil)]
+        return """
+            reading: \(reading)
+            atOnce: \(describe(atOnce))
+            stepped: \(describe(stepped))
+            zenzai first (1st, 2nd; same: \(zenzai[0] == zenzai[1])): \(zenzai.map { $0 ?? "nil" })
+            jinen output (1st, 2nd; same: \(jinen[0] == jinen[1])): \(jinen.map { $0 ?? "nil" })
+            """
     }
 
     @Test("打鍵の合間に 1 歩ずつ進めても，一度に求めたのと同じ結果になる", .enabled(if: hasModels))
