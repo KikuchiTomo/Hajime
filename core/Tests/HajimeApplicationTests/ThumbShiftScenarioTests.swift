@@ -153,7 +153,7 @@ struct ThumbShiftScenarioTests {
         #expect(editor.marked == "え")
         editor.press(.space)
         editor.wait()
-        #expect(editor.marked == "画像")
+        #expect(editor.marked == "絵")
         editor.press(.space)
         editor.wait()
         #expect(editor.marked == "江")
