@@ -81,13 +81,14 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var searchModel: SearchLanguageModel? { models.withLock { $0.searchModel } }
     /// 起動の後から入れ替わる表(useSearchTables)．変換のたびに今の値を読む
     private let models: ConversionModelsBox
-    /// 今の表の組を見分けるもの．useSearchTables で入れ替わると変わる(セッションが，前の表で求めた結果を捨てるために見る)
-    fileprivate var modelsIdentity: ObjectIdentifier { models.withLock { ObjectIdentifier($0.scores) } }
+    /// 今の表の組の通し番号．useSearchTables で入れ替わるたびに 1 増える(セッションが，前の表で求めた結果を捨てるために見る．
+    /// 使い終えたオブジェクトの番地は次のオブジェクトに使い回されるので，番地では見分けられない)
+    fileprivate var modelsRevision: Int { models.withLock { $0.revision } }
 
     /// 探索の表を読み終えたら，その場で表ありの変換に切り替える．以後の変換から効く(いま変換中のものは，始めた時の表で終える)．
     /// 点数の使い回し(PathScoreCache)は表ごとのものなので，作り直す
     public nonisolated func useSearchTables(languageModel: CharacterNGramModel, searchModel: SearchLanguageModel) {
-        models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel) }
+        models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel, revision: $0.revision + 1) }
     }
 
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
@@ -742,10 +743,13 @@ private struct ConversionModels: Sendable {
     var languageModel: CharacterNGramModel?
     var searchModel: SearchLanguageModel?
     var scores = PathScoreCache()
+    /// 入れ替えるたびに増える通し番号
+    var revision: Int
 
-    init(languageModel: CharacterNGramModel?, searchModel: SearchLanguageModel?) {
+    init(languageModel: CharacterNGramModel?, searchModel: SearchLanguageModel?, revision: Int = 0) {
         self.languageModel = languageModel
         self.searchModel = searchModel
+        self.revision = revision
     }
 }
 
@@ -832,8 +836,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var engineCandidates: [Int: KanaKanjiConverterModule.Candidate] = [:]
     private var nextID = 0
     private var cache: [String: Result] = [:]
-    /// 前に変換を求めたときの表の組(AzooKeyConverterEngine.modelsIdentity)．起動のあとで表が切り替わったら，前の表で求めた結果を捨てる
-    private var seenModels: ObjectIdentifier?
+    /// 前に変換を求めたときの表の組(AzooKeyConverterEngine.modelsRevision)．起動のあとで表が切り替わったら，前の表で求めた結果を捨てる
+    private var seenModels: Int?
     /// 打鍵が止まる前の表示を求めているか(setTyping)．Zenzai が遅い環境では，そのあいだ Zenzai を使わない
     private var typing = false
     /// セッションの流れごとに，前に変換を求めた読み．メインスレッドと裏の変換の両方が，変換器を使う順に書き換える
@@ -2053,7 +2057,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 探索の表が切り替わっていたら，前の表で求めた結果を捨てる(前から使っている入力欄でも，次の変換から表ありの結果にする)
     private func dropResultsOfReplacedTables() {
-        let current = engine.modelsIdentity
+        let current = engine.modelsRevision
         defer { seenModels = current }
         guard let seen = seenModels, seen != current else { return }
         invalidateConversions()
