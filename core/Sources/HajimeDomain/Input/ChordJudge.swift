@@ -79,6 +79,8 @@ public struct ChordJudge: Sendable {
             held[index].used = true
             return strokes + [decided(text, [held[index].press, press])]
         }
+        // 行の無い文字のキーを打っても，押しているシフトのキーは「ほかのキーを打った」ことになり，離したときに単打を出さない
+        for index in held.indices { held[index].used = true }
         let names = Set((pending + [press]).map(\.name))
         if names.count == pending.count + 1, layout.partials.contains(names) {
             pending.append(press)
