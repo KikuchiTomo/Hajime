@@ -66,7 +66,10 @@ struct ConverterGateTests {
         #expect(intrusions == 0)
         #expect(background.startCount > 1)
         background.stop()
-        #expect(background.finished.wait(timeout: .now() + 30) == .success)
+        // DispatchSemaphore.wait は async の中では呼べない(macOS の Swift)ので，別のスレッドで待つ
+        let finished = background.finished
+        let stopped = await onThread { finished.wait(timeout: .now() + 30) }
+        #expect(stopped == .success)
     }
 
     @Test("キーの処理の中で裏の計算を待つあいだは，裏が変換器を使える", .timeLimit(.minutes(2)))
