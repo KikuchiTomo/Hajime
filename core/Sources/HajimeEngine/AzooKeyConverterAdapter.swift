@@ -1115,13 +1115,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var result = candidate
         var changed = false
         for (index, element) in candidate.data.enumerated() where element.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) {
-            let reading = KanaWidth.hiragana(from: element.ruby)
-            guard let word = ReadingNotation.rewritten(word: element.word, reading: reading) ?? Self.kanjiPreferred(element.word, reading: reading, lcid: element.lcid) else { continue }
+            guard let word = rewriteMemo.word(element.word, ruby: element.ruby, lcid: element.lcid, compute: { reading in
+                ReadingNotation.rewritten(word: element.word, reading: reading) ?? Self.kanjiPreferred(element.word, reading: reading, lcid: element.lcid)
+            }) else { continue }
             result.data[index].word = word
             changed = true
         }
         let usage = UsageWriting.rewritten(
-            words: result.data.map { (word: $0.word, reading: KanaWidth.hiragana(from: $0.ruby)) },
+            words: result.data.map { (word: $0.word, reading: rewriteMemo.hiragana($0.ruby)) },
             skip: Set(result.data.indices.filter { !result.data[$0].metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) }))
         for (index, word) in usage.enumerated() {
             guard let word else { continue }
@@ -1132,6 +1133,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         result.text = result.data.map(\.word).joined()
         return result
     }
+
+    /// 候補の語の書き直しの結果の覚え．語・読み・品詞が同じなら結果は同じなので，候補ごとに求め直さない(変換の結果の後処理を速くする)
+    private nonisolated static let rewriteMemo = RewriteMemo()
 
     /// かなで書かれた語(きれい)が，方針で漢字にする語(綺麗)なら漢字の書き方．
     /// 読みが 2 字以下の語(ます，しろ)，助詞・助動詞・記号，読みから漢字が 1 つに決まらない語は替えない
@@ -2596,4 +2600,51 @@ struct BackgroundSegmentation: @unchecked Sendable {
 public enum ZenzaiHistory {
     /// 打鍵が止まったあとの読み全体の求めを，変換器を使うほかの処理(settle・読み直しなど)にやめさせず最後までやらせるか
     nonisolated(unsafe) public static var protectsSettledRequest = ProcessInfo.processInfo.environment["HAJIME_PROTECT_SETTLED"] != "0"
+}
+
+/// 語の書き直し(読みに合う書き方・方針の漢字)の結果と，読みのひらがな化の結果の覚え．どちらも語・読み・品詞だけで決まる．
+/// 変換のたびに数百の候補の語ごとに求めると，Enter の変換が遅くなる
+final class RewriteMemo: @unchecked Sendable {
+    private struct Key: Hashable {
+        let word: String
+        let ruby: String
+        let lcid: Int
+    }
+
+    /// 結果が「書き直さない」のときも覚える
+    private enum Rewrite {
+        case unchanged
+        case changed(String)
+    }
+
+    /// 覚える数の上限．越えたら捨てて覚え直す(使うメモリを抑える)
+    private static let limit = 20_000
+    private let lock = NSLock()
+    private var words: [Key: Rewrite] = [:]
+    private var readings: [String: String] = [:]
+
+    func hiragana(_ ruby: String) -> String {
+        if let found = lock.withLock({ readings[ruby] }) { return found }
+        let converted = KanaWidth.hiragana(from: ruby)
+        lock.withLock {
+            if readings.count >= Self.limit { readings.removeAll(keepingCapacity: true) }
+            readings[ruby] = converted
+        }
+        return converted
+    }
+
+    /// - Parameter compute: 覚えていないときに，読み(ひらがな)から書き直した語を求める
+    func word(_ word: String, ruby: String, lcid: Int, compute: (String) -> String?) -> String? {
+        let key = Key(word: word, ruby: ruby, lcid: lcid)
+        if let found = lock.withLock({ words[key] }) {
+            if case .changed(let text) = found { return text }
+            return nil
+        }
+        let result = compute(hiragana(ruby))
+        lock.withLock {
+            if words.count >= Self.limit { words.removeAll(keepingCapacity: true) }
+            words[key] = result.map(Rewrite.changed) ?? .unchanged
+        }
+        return result
+    }
 }

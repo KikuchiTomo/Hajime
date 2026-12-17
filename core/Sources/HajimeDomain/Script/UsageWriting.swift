@@ -1,3 +1,5 @@
+import Foundation
+
 /// 使い方で正しい書き方が変わる語(下さい / ください，時 / とき，頂く / いただく など)を，前後の語から選び直す(依頼 53)．
 ///
 /// 同じ語に漢字とかなの 2 つの書き方があり，使い方で正しいほうが変わる．変換の文の表は文字の並びだけを数えるので，
@@ -210,19 +212,49 @@ public enum UsageWriting {
         for (index, item) in words.enumerated() {
             defer { before += item.word; previous = item.word }
             guard !skip.contains(index), !item.word.isEmpty else { continue }
+            // 語の書き方を決める規則は，語と読みだけで決まる．どの規則にも当たらない語がほとんどなので，規則の探し方は覚えておく
+            guard let (ruleIndex, match) = firstMatch(word: item.word, reading: item.reading) else { continue }
+            let rule = rules[ruleIndex]
             let after = words[(index + 1)...].map(\.word).joined()
-            for rule in rules {
-                guard let match = match(rule, word: item.word, reading: item.reading) else { continue }
-                var context = Context(before: before + match.prefix, following: match.suffix + after)
-                context.near = previous + match.prefix
-                if let choice = rule.decide(context), choice != match.current {
-                    result[index] = match.prefix + (choice == .kanji ? rule.kanji : match.kana) + match.suffix
-                }
-                break
+            var context = Context(before: before + match.prefix, following: match.suffix + after)
+            context.near = previous + match.prefix
+            if let choice = rule.decide(context), choice != match.current {
+                result[index] = match.prefix + (choice == .kanji ? rule.kanji : match.kana) + match.suffix
             }
         }
         return result
     }
+
+    /// 語と読みに最初に当たる規則(の番号)と，その当たり方．当たらなければ nil
+    private static func firstMatch(word: String, reading: String) -> (Int, Match)? {
+        let key = MatchKey(word: word, reading: reading)
+        if let found = matchMemo.lock.withLock({ matchMemo.table[key] }) { return found }
+        var found: (Int, Match)?
+        for (index, rule) in rules.enumerated() {
+            if let match = match(rule, word: word, reading: reading) {
+                found = (index, match)
+                break
+            }
+        }
+        matchMemo.lock.withLock {
+            // 覚える数の上限．越えたら捨てて覚え直す
+            if matchMemo.table.count >= 20_000 { matchMemo.table.removeAll(keepingCapacity: true) }
+            matchMemo.table[key] = .some(found)
+        }
+        return found
+    }
+
+    private struct MatchKey: Hashable {
+        let word: String
+        let reading: String
+    }
+
+    private final class MatchMemo: @unchecked Sendable {
+        let lock = NSLock()
+        var table: [MatchKey: (Int, Match)?] = [:]
+    }
+
+    private static let matchMemo = MatchMemo()
 
     struct Match {
         let current: Choice
