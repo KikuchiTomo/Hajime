@@ -4366,6 +4366,7 @@ public final class InputSession {
         guard phase == .composing, !composition.isEmpty, composingStyles.isEmpty, let move = Self.caretMove(for: event) else { return nil }
         var caret = ReadingCaret(reading: composition.conversionReading, empty: newComposition())
         guard caret.move(move) else { return nil }
+        alphabetRun = false
         readingCaret = caret
         heldReading = composition
         return KeyResult(handled: true, actions: render(context: context))
@@ -4381,6 +4382,8 @@ public final class InputSession {
         }
         if let move = Self.caretMove(for: event) {
             caret.move(move)
+            // 入力位置を動かしたら，英字の続きを終える(動かした先で打つ文字は，前の文字の続きではない)
+            alphabetRun = false
             return update(caret, edits: false, context: context)
         }
         let isPlain = event.modifiers.subtracting(.shift).isEmpty
@@ -4390,7 +4393,10 @@ public final class InputSession {
             caret.insert { insert(character, event: event, into: &$0, context: context) }
             return update(caret, edits: true, context: context)
         case _ where command == .deleteBackward:
-            return caret.deleteBackward() ? update(caret, edits: true, context: context) : KeyResult(handled: true)
+            guard caret.deleteBackward() else { return KeyResult(handled: true) }
+            // 英字を消し切ったら，英字の続きを終える(末尾で消すときと同じ)
+            if alphabetRun, !(caret.left.conversionReading.last.map { $0.isASCII && $0.isLetter } ?? false) { alphabetRun = false }
+            return update(caret, edits: true, context: context)
         case .delete where event.modifiers.isEmpty:
             return caret.deleteForward() ? update(caret, edits: true, context: context) : KeyResult(handled: true)
         case .left, .right, .home, .end:
@@ -4409,10 +4415,15 @@ public final class InputSession {
     private func insert(_ character: Character, event: KeyEvent, into typed: inout Composition, context: InputContext) {
         let current = settings.current
         let previous = typed.pending.isEmpty ? typed.kana.last : nil
+        // 末尾で打つときと同じに，Shift で始めた英字(設定 shiftStartsAlphabet)は，続く英字と「-」を英字のまま入れる
+        if current.shiftStartsAlphabet && character.isASCII && character.isLetter && character.isUppercase { alphabetRun = true }
+        if alphabetRun, !(character.isASCII && (character.isLetter || character == "-")) { alphabetRun = false }
         if let kana = current.inputStyle.kana(for: event, settings: current) {
             typed.insertKana(kana)
-        } else if character.isASCII && character.isLetter && character.isLowercase || character == "'" && typed.pending == "n"
-                    || character == "-" && SymbolTable.hyphen(after: previous, settings: current) == nil || typed.readsAsRomajiByTable(character) {
+        } else if alphabetRun && character == "-" {
+            typed.insertLiteral("-")
+        } else if !alphabetRun && (character.isASCII && character.isLetter && character.isLowercase || character == "'" && typed.pending == "n"
+                    || character == "-" && SymbolTable.hyphen(after: previous, settings: current) == nil || typed.readsAsRomajiByTable(character)) {
             typed.insertRomaji(character)
         } else if character.isASCII && (character.isLetter || character.isNumber) {
             let width = character.isNumber ? current.numberWidth : current.alphabetWidth

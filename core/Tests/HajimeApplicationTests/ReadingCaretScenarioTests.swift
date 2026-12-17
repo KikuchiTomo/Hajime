@@ -38,6 +38,34 @@ struct ReadingCaretScenarioTests {
         #expect(harness.committed == "今日のは")
     }
 
+    @Test("R-38: 大文字のあとに続けて打った英字は，読みの途中でも末尾で打つときと同じに扱う", arguments: [true, false])
+    func capitalRunInTheMiddle(startsAlphabet: Bool) {
+        // 末尾で打ったときの読み
+        let tail = harness { $0.shiftStartsAlphabet = startsAlphabet }
+        tail.type("kyouHello-wo")
+        // 途中に入れたときは，同じ文字を入力位置に入れた読み(右に「は」が残る)になる
+        let middle = harness { $0.shiftStartsAlphabet = startsAlphabet }
+        middle.type("kyouha")
+        middle.press(.left)
+        middle.type("Hello-wo")
+        #expect(middle.marked.text == tail.marked.text + "は")
+        if startsAlphabet {
+            // 大文字から始めた英字は，英字のまま入る
+            #expect(middle.marked.text == "きょうHello-woは")
+        }
+    }
+
+    @Test("R-38: 入力位置を動かしたら，大文字から始めた英字の続きは終わる(動かした先ではローマ字)")
+    func capitalRunEndsWhenTheCaretMoves() {
+        let harness = harness { $0.shiftStartsAlphabet = true }
+        harness.type("kyouha")
+        harness.press(.left)
+        harness.type("A")
+        harness.press(.left)
+        harness.type("ka")
+        #expect(harness.marked.text == "きょうかAは")
+    }
+
     @Test("R-38: Backspace は左，Delete は右の 1 文字を消す．消す文字が無ければ何もしない")
     func deletes() {
         let harness = harness()
