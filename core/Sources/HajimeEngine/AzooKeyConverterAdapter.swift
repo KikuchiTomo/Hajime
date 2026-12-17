@@ -81,6 +81,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var searchModel: SearchLanguageModel? { models.withLock { $0.searchModel } }
     /// 起動の後から入れ替わる表(useSearchTables)．変換のたびに今の値を読む
     private let models: ConversionModelsBox
+    /// 今の表の組を見分けるもの．useSearchTables で入れ替わると変わる(セッションが，前の表で求めた結果を捨てるために見る)
+    fileprivate var modelsIdentity: ObjectIdentifier { models.withLock { ObjectIdentifier($0.scores) } }
 
     /// 探索の表を読み終えたら，その場で表ありの変換に切り替える．以後の変換から効く(いま変換中のものは，始めた時の表で終える)．
     /// 点数の使い回し(PathScoreCache)は表ごとのものなので，作り直す
@@ -830,6 +832,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var engineCandidates: [Int: KanaKanjiConverterModule.Candidate] = [:]
     private var nextID = 0
     private var cache: [String: Result] = [:]
+    /// 前に変換を求めたときの表の組(AzooKeyConverterEngine.modelsIdentity)．起動のあとで表が切り替わったら，前の表で求めた結果を捨てる
+    private var seenModels: ObjectIdentifier?
     /// 打鍵が止まる前の表示を求めているか(setTyping)．Zenzai が遅い環境では，そのあいだ Zenzai を使わない
     private var typing = false
     /// セッションの流れごとに，前に変換を求めた読み．メインスレッドと裏の変換の両方が，変換器を使う順に書き換える
@@ -1098,6 +1102,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 語の終わりのかなが，語の読みの終わりと同じか
     private nonisolated static func endsAsRead(_ element: DicdataElement) -> Bool {
+        // 利用者が入れた語(ユーザー辞書・取り込んだ辞書)と学習した語は，読みに無いかなで終わってもよい(「電圧ピヨ」)
+        guard element.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) else { return true }
         let tail = element.word.reversed().prefix { ("ぁ" ... "ゖ").contains($0) || ("ァ" ... "ヶ").contains($0) }
         guard !tail.isEmpty, tail.count < element.word.count else { return true }
         // づ と ず，ぢ と じ は辞書の読みでは同じに書く(見づらい の読みは みずらい)
@@ -2045,6 +2051,20 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         deferredReading = nil
     }
 
+    /// 探索の表が切り替わっていたら，前の表で求めた結果を捨てる(前から使っている入力欄でも，次の変換から表ありの結果にする)
+    private func dropResultsOfReplacedTables() {
+        let current = engine.modelsIdentity
+        defer { seenModels = current }
+        guard let seen = seenModels, seen != current else { return }
+        invalidateConversions()
+        dictionaryCache = [:]
+        segmentCandidateCache = [:]
+        segmentationCache = [:]
+        scoreCache = [:]
+        fusionCache = [:]
+        decidedFirsts = [:]
+    }
+
     /// 取り込んだ辞書の語が変わったら，前の結果は使えないので捨て，次は差分ではなく一から変換する
     func setAuxiliaryWords(_ words: [AuxiliaryWord]) {
         guard engine.setAuxiliaryWords(words) else { return }
@@ -2087,6 +2107,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private func request(_ reading: String) -> Result? {
         guard !reading.isEmpty else { return nil }
+        dropResultsOfReplacedTables()
         // 併用のときは，打鍵が止まる前の表示を速いモデル(xsmall)で求める．
         // そうでなく Zenzai が遅い環境では，打鍵が止まる前の表示を Zenzai なしで求める．
         // どちらの結果も止まったときに求め直すので，止まったときの結果とは別のキーで覚える(止まったときの結果があればそれを使う)
