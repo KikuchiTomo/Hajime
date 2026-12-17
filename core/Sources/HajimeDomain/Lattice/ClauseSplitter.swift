@@ -212,7 +212,7 @@ public enum ClauseSplitter {
                 characters[1] == "る" || auxiliaryVerbStems.contains(where: { characters.dropFirst().starts(with: $0) }) {
                 // 接続助詞「で」に補助動詞が続く語(「寝込んでいる」「頼んでください」「詰め込んでしまう」)は分けない
                 append(word.text, word.readingCount, startsClause: false)
-            } else if usesExtendedRules, word.startsWithParticle, first == "の", characters.count > 3, characters.allSatisfy(isHiragana),
+            } else if usesExtendedRules, word.startsWithParticle, first == "の", characters.count >= 3, characters.allSatisfy(isHiragana),
                 characters.dropFirst().starts(with: Array("よう")) || characters.dropFirst().starts(with: Array("みたい")) {
                 // 「のよう」「のみたい」(「悪夢のような」「雨のみたいな」)は，前の語に付けたまま分けない
                 append(word.text, word.readingCount, startsClause: false)
@@ -253,7 +253,7 @@ public enum ClauseSplitter {
         // 「のだ」「ので」「のか」「のです」「のでしょうか」: 断定や疑問の付属語が続く
         if nominalizerCopulas.contains(characters[1]), characters.allSatisfy(isHiragana) { return characters.count }
         // 用言(連体形)のあとで，助詞でない語が続くとき(「出かけるのやめときなよ」「セットするの忘れた」)は，「の」だけ前に付ける
-        if usesExtendedRules, let previous, !previous.endsWithParticle, let last = previous.text.last, nominalizerHosts.contains(last) { return 1 }
+        if usesExtendedRules, characters.count > 2, let previous, !previous.endsWithParticle, let last = previous.text.last, nominalizerHosts.contains(last) { return 1 }
         return nil
     }
 

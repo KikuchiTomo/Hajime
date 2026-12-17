@@ -265,7 +265,7 @@ struct AssociationScenarioTests {
     func jumpKeysFollowFocus() throws {
         let kana = ["あ", "い", "う", "え", "お", "か", "き", "く", "け", "こ"]
         let reading = kana.joined()
-        let words = ["亜", "胃", "鵜", "絵", "尾", "蚊", "木", "区", "毛", "子"]
+        let words = ["亜", "胃", "鵜", "絵", "尾", "蚊", "木", "句", "毛", "子"]
         var table: [String: [(text: String, readingCount: Int?)]] = [reading: [(words.joined(), nil)]]
         for (character, word) in zip(kana, words) { table[character] = [(word, nil)] }
         let ten = FakeConverter(table)

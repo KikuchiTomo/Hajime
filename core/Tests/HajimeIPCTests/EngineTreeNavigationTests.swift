@@ -27,9 +27,9 @@ struct EngineTreeNavigationTests {
 
     init() throws {
         let long = "あいうえおかきくけ"
-        let converter = FakeConverter(["うつくしい": [("美しい", nil), ("美しき", nil)], long: [("亜胃鵜絵尾蚊木区毛", nil)]],
+        let converter = FakeConverter(["うつくしい": [("美しい", nil), ("美しき", nil)], long: [("亜胃鵜絵尾蚊木句毛", nil)]],
                                       clauses: ["うつくしい": [("美しい", 5), ("美しき", 5)]])
-        converter.words[long] = ["亜", "胃", "鵜", "絵", "尾", "蚊", "木", "区", "毛"].map { Candidate.Word(text: $0, readingCount: 1) }
+        converter.words[long] = ["亜", "胃", "鵜", "絵", "尾", "蚊", "木", "句", "毛"].map { Candidate.Word(text: $0, readingCount: 1) }
         let lookup = FakeAssociationLookup([Self.dictionary.id: ["美しい": [AssociationGroup(label: "見た目が快い", words: ["綺麗", "華麗"])]]])
         var initial = DefaultSettings.settings
         // 候補から始めて木をたどる動きを確かめる(変換の直後に幹の上から始める設定は，別のテストで確かめる)
