@@ -802,6 +802,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var learned: LearnedScores
     }
 
+    /// 候補の語の書き直しの結果の覚え．語・読み・品詞が同じなら結果は同じなので，候補ごとに求め直さない(変換の結果の後処理を速くする)
+    private let rewriteMemo = RewriteMemo()
     private let engine: AzooKeyConverterEngine
     private let sessionID: KanaKanjiConverter.ConversionSessionID
     private let scoringSessionID: KanaKanjiConverter.ConversionSessionID
@@ -1072,8 +1074,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private func makeResult(_ result: ConversionResult, learned: LearnedScores, readingLength: Int) -> Result {
         // 1 語の入力で漢字の語を前に出す処理のあとに当てる(先に当てると，かなで書く読みの語がまた漢字に戻る)
-        let main = Self.addingReadingNotation(to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults))
-        let firstClauses = Self.addingReadingNotation(to: Self.fittingReading(result.firstClauseResults))
+        let main = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults))
+        let firstClauses = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(result.firstClauseResults))
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
         for candidate in main + firstClauses where seen.insert(candidate.text).inserted {
@@ -1103,26 +1105,29 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return plain(element.ruby).hasSuffix(plain(String(tail.reversed())))
     }
 
-    private nonisolated static func addingReadingNotation(to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
-        candidates.flatMap { candidate in rewritten(candidate).map { [$0, candidate] } ?? [candidate] }
+    private nonisolated static func addingReadingNotation(memo: RewriteMemo, to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
+        candidates.flatMap { candidate in rewritten(candidate, memo: memo).map { [$0, candidate] } ?? [candidate] }
     }
 
     /// 語の書き方だけを直した候補．読みと語の区切りは変えない．変わらなければ nil．
     /// 学習した語とユーザー辞書の語は，利用者が選んだ書き方なので変えない
-    nonisolated static func rewritten(_ candidate: KanaKanjiConverterModule.Candidate) -> KanaKanjiConverterModule.Candidate? {
+    /// - Parameter memo: 書き直しの結果の覚え．変換のたびに数百の候補を直すので，セッションが持つ覚えを渡す
+    nonisolated static func rewritten(_ candidate: KanaKanjiConverterModule.Candidate, memo: RewriteMemo = RewriteMemo()) -> KanaKanjiConverterModule.Candidate? {
         // 記号や日付のように，語をつないだ文字と候補の文字が違う候補は変えない
         guard candidate.text == candidate.data.lazy.map(\.word).joined() else { return nil }
         var result = candidate
         var changed = false
         for (index, element) in candidate.data.enumerated() where element.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) {
-            let reading = KanaWidth.hiragana(from: element.ruby)
-            guard let word = ReadingNotation.rewritten(word: element.word, reading: reading) ?? Self.kanjiPreferred(element.word, reading: reading, lcid: element.lcid) else { continue }
+            guard let word = memo.word(element.word, ruby: element.ruby, lcid: element.lcid, compute: { reading in
+                ReadingNotation.rewritten(word: element.word, reading: reading) ?? Self.kanjiPreferred(element.word, reading: reading, lcid: element.lcid)
+            }) else { continue }
             result.data[index].word = word
             changed = true
         }
         let usage = UsageWriting.rewritten(
-            words: result.data.map { (word: $0.word, reading: KanaWidth.hiragana(from: $0.ruby)) },
-            skip: Set(result.data.indices.filter { !result.data[$0].metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) }))
+            words: result.data.map { (word: $0.word, reading: memo.hiragana($0.ruby)) },
+            skip: Set(result.data.indices.filter { !result.data[$0].metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) }),
+            memo: memo.usage)
         for (index, word) in usage.enumerated() {
             guard let word else { continue }
             result.data[index].word = word
@@ -1175,7 +1180,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return result.mainResults + result.firstClauseResults
         } ?? []
         var seen = Set<String>()
-        let candidates = Self.addingReadingNotation(to: Self.fittingReading(results)).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
+        let candidates = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(results)).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
         segmentCandidateCache[reading] = candidates
         return candidates
     }
@@ -1194,7 +1199,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return converter.requestCandidates(composing, options: options).mainResults
         } ?? []
         var seen = Set<String>()
-        let candidates = Self.addingReadingNotation(to: results).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
+        let candidates = Self.addingReadingNotation(memo: rewriteMemo, to: results).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
         dictionaryCache[reading] = candidates
         return candidates
     }
@@ -1753,7 +1758,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return results.prefix(engine.combinedSelectionSearchCount)
             .filter { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
             .sorted { $0.value > $1.value }
-            .map { .init(candidate: register(Self.rewritten($0) ?? $0, readingLength: reading.count), value: Double($0.value), learned: learned[$0.text]) }
+            .map { .init(candidate: register(Self.rewritten($0, memo: rewriteMemo) ?? $0, readingLength: reading.count), value: Double($0.value), learned: learned[$0.text]) }
     }
 
     private func searchQuestion(for reading: String) -> @Sendable () -> FusionInference.Output {
@@ -1866,7 +1871,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let aligned = engine.withSession(scoringSessionID) { converter in
                 converter.experimentalAlignText(attempt, reading: reading, options: options)
             } ?? nil
-            if let aligned { return register(Self.rewritten(aligned) ?? aligned, readingLength: reading.count) }
+            if let aligned { return register(Self.rewritten(aligned, memo: rewriteMemo) ?? aligned, readingLength: reading.count) }
         }
         return nil
     }
@@ -2596,4 +2601,58 @@ struct BackgroundSegmentation: @unchecked Sendable {
 public enum ZenzaiHistory {
     /// 打鍵が止まったあとの読み全体の求めを，変換器を使うほかの処理(settle・読み直しなど)にやめさせず最後までやらせるか
     nonisolated(unsafe) public static var protectsSettledRequest = ProcessInfo.processInfo.environment["HAJIME_PROTECT_SETTLED"] != "0"
+}
+
+/// 語の書き直し(読みに合う書き方・方針の漢字)の結果と，読みのひらがな化の結果の覚え．どちらも語・読み・品詞だけで決まる．
+/// 変換のたびに数百の候補の語ごとに求めると，Enter の変換が遅くなる
+final class RewriteMemo: @unchecked Sendable {
+    private struct Key: Hashable {
+        let word: String
+        let ruby: String
+        let lcid: Int
+    }
+
+    /// 結果が「書き直さない」のときも覚える
+    private enum Rewrite {
+        case unchanged
+        case changed(String)
+    }
+
+    /// 使い方で変わる語の規則の覚え
+    let usage: UsageWritingMemo
+    private let limit: Int
+    private let lock = NSLock()
+    private var words: [Key: Rewrite] = [:]
+    private var readings: [String: String] = [:]
+
+    /// - Parameter limit: 覚える数の上限．越えたら捨てて覚え直す(使うメモリを抑える)
+    init(limit: Int = DefaultSettings.maximumRewriteMemoEntries) {
+        self.limit = limit
+        usage = UsageWritingMemo(limit: limit)
+    }
+
+    func hiragana(_ ruby: String) -> String {
+        if let found = lock.withLock({ readings[ruby] }) { return found }
+        let converted = KanaWidth.hiragana(from: ruby)
+        lock.withLock {
+            if readings.count >= limit { readings.removeAll(keepingCapacity: true) }
+            readings[ruby] = converted
+        }
+        return converted
+    }
+
+    /// - Parameter compute: 覚えていないときに，読み(ひらがな)から書き直した語を求める
+    func word(_ word: String, ruby: String, lcid: Int, compute: (String) -> String?) -> String? {
+        let key = Key(word: word, ruby: ruby, lcid: lcid)
+        if let found = lock.withLock({ words[key] }) {
+            if case .changed(let text) = found { return text }
+            return nil
+        }
+        let result = compute(hiragana(ruby))
+        lock.withLock {
+            if words.count >= limit { words.removeAll(keepingCapacity: true) }
+            words[key] = result.map(Rewrite.changed) ?? .unchanged
+        }
+        return result
+    }
 }

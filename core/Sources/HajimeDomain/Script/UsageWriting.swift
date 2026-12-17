@@ -1,3 +1,5 @@
+import Foundation
+
 /// 使い方で正しい書き方が変わる語(下さい / ください，時 / とき，頂く / いただく など)を，前後の語から選び直す(依頼 53)．
 ///
 /// 同じ語に漢字とかなの 2 つの書き方があり，使い方で正しいほうが変わる．変換の文の表は文字の並びだけを数えるので，
@@ -203,25 +205,38 @@ public enum UsageWriting {
 
     /// 候補の語の列(語，読み)から，語ごとの書き直し．変えない語は nil．
     /// 語の列は，学習やユーザー辞書の語を含んでよい(skip に入れた位置は変えない)
-    public static func rewritten(words: [(word: String, reading: String)], skip: Set<Int> = []) -> [String?] {
+    public static func rewritten(words: [(word: String, reading: String)], skip: Set<Int> = [], memo: UsageWritingMemo = UsageWritingMemo()) -> [String?] {
         var result = [String?](repeating: nil, count: words.count)
         var before = ""
         var previous = ""
         for (index, item) in words.enumerated() {
             defer { before += item.word; previous = item.word }
             guard !skip.contains(index), !item.word.isEmpty else { continue }
+            // 語の書き方を決める規則は，語と読みだけで決まる．どの規則にも当たらない語がほとんどなので，規則の探し方は覚えておく
+            guard let (ruleIndex, match) = firstMatch(word: item.word, reading: item.reading, memo: memo) else { continue }
+            let rule = rules[ruleIndex]
             let after = words[(index + 1)...].map(\.word).joined()
-            for rule in rules {
-                guard let match = match(rule, word: item.word, reading: item.reading) else { continue }
-                var context = Context(before: before + match.prefix, following: match.suffix + after)
-                context.near = previous + match.prefix
-                if let choice = rule.decide(context), choice != match.current {
-                    result[index] = match.prefix + (choice == .kanji ? rule.kanji : match.kana) + match.suffix
-                }
-                break
+            var context = Context(before: before + match.prefix, following: match.suffix + after)
+            context.near = previous + match.prefix
+            if let choice = rule.decide(context), choice != match.current {
+                result[index] = match.prefix + (choice == .kanji ? rule.kanji : match.kana) + match.suffix
             }
         }
         return result
+    }
+
+    /// 語と読みに最初に当たる規則(の番号)と，その当たり方．当たらなければ nil
+    private static func firstMatch(word: String, reading: String, memo: UsageWritingMemo) -> (Int, Match)? {
+        if let found = memo.found(word: word, reading: reading) { return found.value }
+        var found: (Int, Match)?
+        for (index, rule) in rules.enumerated() {
+            if let match = match(rule, word: word, reading: reading) {
+                found = (index, match)
+                break
+            }
+        }
+        memo.remember(found, word: word, reading: reading)
+        return found
     }
 
     struct Match {
@@ -274,5 +289,36 @@ public enum UsageWriting {
 
     static func isKanji(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) || $0.value == 0x3005 }
+    }
+}
+
+/// `UsageWriting` が語ごとに当たる規則を探した結果の覚え．規則は語と読みだけで決まる．
+/// 変換のたびに数百の候補の語ごとに探すと遅いので，変換器のセッションが 1 つ持って使い回す
+public final class UsageWritingMemo: @unchecked Sendable {
+    private struct Key: Hashable {
+        let word: String
+        let reading: String
+    }
+
+    struct Found {
+        let value: (Int, UsageWriting.Match)?
+    }
+
+    private let lock = NSLock()
+    private let limit: Int
+    private var table: [Key: Found] = [:]
+
+    /// - Parameter limit: 覚える数の上限．越えたら捨てて覚え直す(使うメモリを抑える)
+    public init(limit: Int = DefaultSettings.maximumRewriteMemoEntries) { self.limit = limit }
+
+    func found(word: String, reading: String) -> Found? {
+        lock.withLock { table[Key(word: word, reading: reading)] }
+    }
+
+    func remember(_ value: (Int, UsageWriting.Match)?, word: String, reading: String) {
+        lock.withLock {
+            if table.count >= limit { table.removeAll(keepingCapacity: true) }
+            table[Key(word: word, reading: reading)] = Found(value: value)
+        }
     }
 }

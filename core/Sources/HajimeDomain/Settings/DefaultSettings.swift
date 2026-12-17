@@ -128,6 +128,8 @@ public enum DefaultSettings {
     public static let rankingValueGap: Float = 0.001
     /// 探索の中で，文字ごとの点を覚えておく数(直前の数文字が同じ並びは何度も引かれる．1 つ 32 バイト)
     public static let searchScoreCacheCount = 65_536
+    /// 変換候補の語の書き直しの結果を覚えておく数の上限(語・読み・品詞の組．越えたら捨てて覚え直す)
+    public static let maximumRewriteMemoEntries = 20_000
     /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
