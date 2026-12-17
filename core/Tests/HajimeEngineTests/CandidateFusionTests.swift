@@ -207,7 +207,10 @@ struct CandidateFusionTests {
     @Test("合議の結果の種類を取り出せる．求める前は nil で，1 歩ずつ進めても一度に求めても同じ種類になる", .enabled(if: hasModels),
           arguments: ["しらぬい", "きしゃのきしゃがきしゃできしゃした", "いとうさんはらいげつからかいはつちーむにいどうします。", "きょうはいいてんきですね"])
     func fusionOutcome(reading: String) throws {
+        // 2 つの求め方が同じ engine を順に使うと，先の合議の結果が後の変換に効き，同じ状態から比べたことにならない．
+        // どちらも新しい engine で，モデルの準備(最初の変換)が終わってから求める
         let engine = try makeEngine()
+        engine.warmUp()
         let atOnce = engine.makeSession()
         #expect(atOnce.fusionOutcome(for: reading) == nil)
         atOnce.prepareFusion(for: reading)
@@ -220,16 +223,18 @@ struct CandidateFusionTests {
             let first = atOnce.candidates(for: reading).first { $0.readingCount == reading.count }
             #expect(first?.text == (adopted ? challenger.text : current.text))
         }
-        let stepwise = engine.makeSession()
+        let steppedEngine = try makeEngine()
+        steppedEngine.warmUp()
+        let stepwise = steppedEngine.makeSession()
         while !stepwise.advanceFusion(for: reading) { #expect(stepwise.fusionOutcome(for: reading) == nil) }
         let stepped = try #require(stepwise.fusionOutcome(for: reading))
         switch (outcome, stepped) {
         case (.agreed, .agreed), (.unaligned, .unaligned), (.failed, .failed): break
         case (.differs(let a, _, let adoptedA, _), .differs(let b, _, let adoptedB, _)):
-            #expect(a.text == b.text, "\(diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
-            #expect(adoptedA == adoptedB, "\(diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
+            #expect(a.text == b.text, "\(diagnosis(engine: engine, steppedEngine: steppedEngine, reading: reading, atOnce: outcome, stepped: stepped))")
+            #expect(adoptedA == adoptedB, "\(diagnosis(engine: engine, steppedEngine: steppedEngine, reading: reading, atOnce: outcome, stepped: stepped))")
         default:
-            Issue.record("1 歩ずつ進めたときと，一度に求めたときで合議の結果の種類が違う\n\(diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
+            Issue.record("1 歩ずつ進めたときと，一度に求めたときで合議の結果の種類が違う\n\(diagnosis(engine: engine, steppedEngine: steppedEngine, reading: reading, atOnce: outcome, stepped: stepped))")
         }
         atOnce.endComposition()
         stepwise.endComposition()
@@ -237,7 +242,7 @@ struct CandidateFusionTests {
 
     /// 合議の結果が食い違ったときの調べ物(macOS で 1 度だけ落ちた原因をつかむため)．読みはテストの固定の文字列．
     /// 結果の種類と表記，Zenzai の第 1 候補と jinen の出力を，同じ読みを 2 回求めて比べて並べる(判定には使わない)
-    private func diagnosis(engine: AzooKeyConverterEngine, reading: String, atOnce: FusionOutcome, stepped: FusionOutcome) -> String {
+    private func diagnosis(engine: AzooKeyConverterEngine, steppedEngine: AzooKeyConverterEngine, reading: String, atOnce: FusionOutcome, stepped: FusionOutcome) -> String {
         func describe(_ outcome: FusionOutcome) -> String {
             switch outcome {
             case .agreed: "agreed"
@@ -247,12 +252,13 @@ struct CandidateFusionTests {
                 "differs(challenger: \(challenger.text), current: \(current.text), adopted: \(adopted), margin: \(margin.map { "\($0)" } ?? "nil"))"
             }
         }
-        func zenzaiFirst() -> String? {
+        func zenzaiFirst(on engine: AzooKeyConverterEngine) -> String? {
             let session = engine.makeSession()
             defer { session.endComposition() }
             return session.candidates(for: reading).first { $0.readingCount == reading.count }?.text
         }
-        let zenzai = [zenzaiFirst(), zenzaiFirst()]
+        let zenzai = [zenzaiFirst(on: engine), zenzaiFirst(on: engine)]
+        let steppedZenzai = zenzaiFirst(on: steppedEngine)
         // 合議を一度もしていない新しい engine の，最初の 2 回の Zenzai の第 1 候補(最初の 1 回だけ違うか，合議が状態を変えたかを見分ける)
         let cold: [String?] = (try? makeEngine()).map { fresh in
             (0..<2).map { _ in
@@ -267,6 +273,7 @@ struct CandidateFusionTests {
             atOnce: \(describe(atOnce))
             stepped: \(describe(stepped))
             zenzai first after fusion (1st, 2nd; same: \(zenzai[0] == zenzai[1])): \(zenzai.map { $0 ?? "nil" })
+            zenzai first on the stepped engine: \(steppedZenzai ?? "nil")
             zenzai first on a fresh engine without fusion (1st, 2nd; same: \(cold.count == 2 && cold[0] == cold[1])): \(cold.map { $0 ?? "nil" })
             jinen output (1st, 2nd; same: \(jinen[0] == jinen[1])): \(jinen.map { $0 ?? "nil" })
             """
