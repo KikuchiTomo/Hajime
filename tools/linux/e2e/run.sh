@@ -126,6 +126,23 @@ fi
 
 shot() { import -window root "$shots/$1.png"; }
 text() { cat "$work/text" 2>/dev/null || true; }
+# 入力欄の文字が期待どおりになるまで待つ．機械が混んでいるとエンジンの返事が遅れて，反映が数秒あとになることがある
+# (固定の待ちで比べると，遅れただけで失敗になる)．10 秒待っても違えば失敗にする．使い方: expect_text <期待する文字> <失敗の説明>
+expect_text() {
+  for _ in $(seq 20); do
+    if [ "$(text)" = "$1" ]; then return 0; fi
+    sleep 0.5
+  done
+  fail "$2: $(text)"
+}
+# 入力欄の最後の行について，expect_text と同じ
+expect_last() {
+  for _ in $(seq 20); do
+    if [ "$(text | tail -n 1)" = "$1" ]; then return 0; fi
+    sleep 0.5
+  done
+  fail "$2: $(text | tail -n 1)"
+}
 fail() {
   echo "失敗: $1" >&2
   shot failure
@@ -154,7 +171,7 @@ xdotool key Escape
 sleep 0.3
 xdotool key Return
 sleep 0.5
-[ "$(text)" = "今日はいい天気ですね" ] || fail "確定した文字が違う: $(text)"
+expect_text "今日はいい天気ですね" "確定した文字が違う"
 if [ -n "${HAJIME_E2E_ANNOUNCE:-}" ]; then
   # 変換して候補を出したので，選んでいる候補の読み上げが届いている
   grep -q "今日" "$work/announcements" || fail "候補の読み上げの知らせが届かない: $(tr '\n' '/' < "$work/announcements")"
@@ -166,7 +183,7 @@ xdotool key Zenkaku_Hankaku
 sleep 0.3
 xdotool type --delay 40 "abc"
 sleep 0.5
-[ "$(text)" = "今日はいい天気ですねabc" ] || fail "英数で打った文字が違う: $(text)"
+expect_text "今日はいい天気ですねabc" "英数で打った文字が違う"
 xdotool key Zenkaku_Hankaku
 sleep 0.3
 
@@ -193,7 +210,7 @@ sleep 1
 shot 05-click-after
 xdotool key Return
 sleep 0.5
-[ "$(text | tail -n 1)" = "キシャ" ] || fail "マウスで選んだ候補が違う: $(text | tail -n 1)"
+expect_last "キシャ" "マウスで選んだ候補が違う"
 # 4. 設定の「キー配列」を Dvorak にすると，キーの位置で打つ(QWERTY の v・a・l・a の位置は，Dvorak の k・a・n・a)．
 # エンジンは設定のファイルの変化を数秒おきに見ている
 xdotool key Return
@@ -207,7 +224,7 @@ xdotool type --delay 40 "vala"
 sleep 0.5
 xdotool key Return
 sleep 0.5
-[ "$(text | tail -n 1)" = "かな" ] || fail "キー配列(Dvorak)で打った文字が違う: $(text | tail -n 1)"
+expect_last "かな" "キー配列(Dvorak)で打った文字が違う"
 
 # 5. 設定の「入力中の読みを表示」をオンにすると，変換して見せている文字の読みが，入力位置の行の上の小さなウィンドウに出る(R-31)．
 # 変換して候補ウィンドウを出しても，読みのウィンドウは行の上，候補ウィンドウは行の下にあって重ならない．確定すると消える
@@ -260,7 +277,7 @@ xdotool key Return
 sleep 1
 await hidden reading || fail "確定したあとも読みのウィンドウが出ている"
 shot 08-reading-committed
-[ "$(text | tail -n 1)" = "今日はいい天気ですね" ] || fail "読みのウィンドウを出して確定した文字が違う: $(text | tail -n 1)"
+expect_last "今日はいい天気ですね" "読みのウィンドウを出して確定した文字が違う"
 
 # 6. 設定の「入力方式」をかな入力にすると，キーの位置で JIS かな配列のかなが入る(QWERTY の t・u の位置は「か」「な」)
 xdotool key Return
@@ -272,7 +289,7 @@ xdotool type --delay 40 "tu"
 sleep 0.5
 xdotool key Return
 sleep 0.5
-[ "$(text | tail -n 1)" = "かな" ] || fail "かな入力で打った文字が違う: $(text | tail -n 1)"
+expect_last "かな" "かな入力で打った文字が違う"
 
 # 6b. 設定の「入力方式」を親指シフト入力にすると，文字のキーと親指キーを同時に打って，1 つのキーの 3 つの文字を打ち分けられる．
 # QWERTY の w の位置は，単独で「か」，右の親指キー(ここでは Space)と同時で「が」．親指キーを先に押しても同じ(e の位置なら「だ」)．
@@ -291,7 +308,7 @@ xdotool key w
 sleep 0.5
 xdotool key Return
 sleep 0.5
-[ "$(text | tail -n 1)" = "がだか" ] || fail "親指シフト入力で打った文字が違う: $(text | tail -n 1)"
+expect_last "がだか" "親指シフト入力で打った文字が違う"
 # 単独の親指キー(Space)は，元の働き(変換)をする．打ってすぐ Enter を押しても，決まっていない文字を落とさない
 xdotool key Return
 xdotool key w
@@ -303,7 +320,7 @@ xdotool key Escape
 sleep 0.3
 xdotool key w Return
 sleep 0.5
-[ "$(text | tail -n 1)" = "かか" ] || fail "親指シフト入力で，単独の親指キーのあとに打った文字が違う: $(text | tail -n 1)"
+expect_last "かか" "親指シフト入力で，単独の親指キーのあとに打った文字が違う"
 
 # 7. パスワードの入力欄では，打ったとおりの文字が入り，Space でも変換しない．候補のウィンドウも出ない(R-34)
 printf '{}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
@@ -331,7 +348,7 @@ xdotool type --delay 40 "kyouha"
 sleep 1
 xdotool key Return
 sleep 0.5
-[ "$(text | tail -n 1)" = "今日は" ] || fail "パスワードの入力欄から戻ったあとの文字が違う: $(text | tail -n 1)"
+expect_last "今日は" "パスワードの入力欄から戻ったあとの文字が違う"
 
 # 8. 右の Alt の単独押しに切り替えを割り当てると，日本語と英数が入れ替わる．ほかのキーと組み合わせたときは切り替わらない(R-09)
 xdotool key Return
@@ -353,6 +370,6 @@ xdotool type --delay 40 "kana"
 sleep 0.5
 xdotool key Return
 sleep 0.5
-[ "$(text | tail -n 1)" = "abcかな" ] || fail "右の Alt で切り替えて打った文字が違う: $(text | tail -n 1)"
+expect_last "abcかな" "右の Alt で切り替えて打った文字が違う"
 
 echo "通しの試験が通りました: $(text)"
