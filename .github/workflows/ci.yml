@@ -80,6 +80,9 @@ jobs:
     # macOS のアプリをビルドできるか(署名はアドホック．project.yml の CODE_SIGN_IDENTITY)
     runs-on: macos-15
     timeout-minutes: 45
+    env:
+      # アプリの組み立て(copy_search_tables.sh)が探索の表を取り込むので，core-macos と同じくモデルをリポジトリの外に置き，キャッシュから戻す
+      MODELS_DIR: ${{ github.workspace }}/../models
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,6 +101,12 @@ jobs:
           key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
           restore-keys: |
             app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
+      # モデルは毎回取らずにキャッシュする(core-macos と同じキー)．キャッシュから戻したときも SHA-256 を確かめる
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../models
+          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
+      - run: make fetch-models
       - run: make build-macos
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
