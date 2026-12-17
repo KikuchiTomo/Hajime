@@ -226,10 +226,10 @@ struct CandidateFusionTests {
         switch (outcome, stepped) {
         case (.agreed, .agreed), (.unaligned, .unaligned), (.failed, .failed): break
         case (.differs(let a, _, let adoptedA, _), .differs(let b, _, let adoptedB, _)):
-            #expect(a.text == b.text, "\(Self.diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
-            #expect(adoptedA == adoptedB, "\(Self.diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
+            #expect(a.text == b.text, "\(diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
+            #expect(adoptedA == adoptedB, "\(diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
         default:
-            Issue.record("1 歩ずつ進めたときと，一度に求めたときで合議の結果の種類が違う\n\(Self.diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
+            Issue.record("1 歩ずつ進めたときと，一度に求めたときで合議の結果の種類が違う\n\(diagnosis(engine: engine, reading: reading, atOnce: outcome, stepped: stepped))")
         }
         atOnce.endComposition()
         stepwise.endComposition()
@@ -237,7 +237,7 @@ struct CandidateFusionTests {
 
     /// 合議の結果が食い違ったときの調べ物(macOS で 1 度だけ落ちた原因をつかむため)．読みはテストの固定の文字列．
     /// 結果の種類と表記，Zenzai の第 1 候補と jinen の出力を，同じ読みを 2 回求めて比べて並べる(判定には使わない)
-    private static func diagnosis(engine: AzooKeyConverterEngine, reading: String, atOnce: FusionOutcome, stepped: FusionOutcome) -> String {
+    private func diagnosis(engine: AzooKeyConverterEngine, reading: String, atOnce: FusionOutcome, stepped: FusionOutcome) -> String {
         func describe(_ outcome: FusionOutcome) -> String {
             switch outcome {
             case .agreed: "agreed"
@@ -253,12 +253,21 @@ struct CandidateFusionTests {
             return session.candidates(for: reading).first { $0.readingCount == reading.count }?.text
         }
         let zenzai = [zenzaiFirst(), zenzaiFirst()]
+        // 合議を一度もしていない新しい engine の，最初の 2 回の Zenzai の第 1 候補(最初の 1 回だけ違うか，合議が状態を変えたかを見分ける)
+        let cold: [String?] = (try? makeEngine()).map { fresh in
+            (0..<2).map { _ in
+                let session = fresh.makeSession()
+                defer { session.endComposition() }
+                return session.candidates(for: reading).first { $0.readingCount == reading.count }?.text
+            }
+        } ?? []
         let jinen = [engine.jinenConversion(reading: reading, leftContext: nil), engine.jinenConversion(reading: reading, leftContext: nil)]
         return """
             reading: \(reading)
             atOnce: \(describe(atOnce))
             stepped: \(describe(stepped))
-            zenzai first (1st, 2nd; same: \(zenzai[0] == zenzai[1])): \(zenzai.map { $0 ?? "nil" })
+            zenzai first after fusion (1st, 2nd; same: \(zenzai[0] == zenzai[1])): \(zenzai.map { $0 ?? "nil" })
+            zenzai first on a fresh engine without fusion (1st, 2nd; same: \(cold.count == 2 && cold[0] == cold[1])): \(cold.map { $0 ?? "nil" })
             jinen output (1st, 2nd; same: \(jinen[0] == jinen[1])): \(jinen.map { $0 ?? "nil" })
             """
     }
