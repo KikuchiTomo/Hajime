@@ -99,6 +99,7 @@ struct OnboardingView: View {
         case .characters: characters
         case .features: features
         case .extras: extras
+        case .updates: updates
         }
     }
 
@@ -234,6 +235,20 @@ struct OnboardingView: View {
 
     /// 既定ではオフの機能．ここでオンにでき，あとから設定の画面でも変えられる
     private var extras: some View { spotlightRows(on: .extras) }
+
+    /// 更新の自動の確認．通信することを説明に書き，既定の「確認しない」を初めに選んでおく．あとから設定の「情報」で変えられる
+    private var updates: some View {
+        VStack(spacing: Size.cardGap) {
+            OptionCard(title: UIStrings.Onboarding.updatesAutomatic, detail: UIStrings.Onboarding.updatesAutomaticDetail, recommended: false,
+                       selected: model.draft.checksForUpdates) {
+                model.draft.checksForUpdates = true
+            }
+            OptionCard(title: UIStrings.Onboarding.updatesManual, detail: UIStrings.Onboarding.updatesManualDetail, recommended: false,
+                       selected: !model.draft.checksForUpdates) {
+                model.draft.checksForUpdates = false
+            }
+        }
+    }
 
     /// 機能の一覧．項目にポインタを置くと，左の舞台にその機能の実演と説明を出す(説明は舞台に出すので，項目は名前とスイッチだけ)
     private func spotlightRows(on page: OnboardingPage) -> some View {

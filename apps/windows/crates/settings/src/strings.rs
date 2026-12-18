@@ -700,6 +700,8 @@ pub mod templates {
 
 /// UIStrings.More
 pub mod more {
+    pub const CHECKS_FOR_UPDATES: &str = "更新を自動で確認";
+    pub const CHECKS_FOR_UPDATES_NOTE: &str = "オンにすると、1 日に 1 回まで、新しいバージョンが出ていないかを haji.men に問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。新しいバージョンがあれば、通知で 1 度だけ知らせます。オフのあいだは、「更新を確認」を押したとき以外は通信しません。";
     pub const ALPHABET_WIDTH: &str = "英字幅";
     pub const SHIFT_STARTS_ALPHABET: &str = "Shift で英字入力";
     pub const MODE_INDICATOR_DURATION: &str = "入力モードの表示時間";
@@ -1534,6 +1536,7 @@ pub mod sync {
         ("englishTerms", "追加した単語"),
         ("palette", "絵文字と記号のパレット"),
         ("paletteClosesAfterInsert", "入力後にパレットを閉じる"),
+        ("checksForUpdates", "更新を自動で確認"),
         ("paletteRecordsHistory", "使用履歴を記録"),
         ("paletteColumns", "パレットの列数"),
         ("paletteRows", "パレットの行数"),
@@ -1746,6 +1749,10 @@ pub mod wizard {
     pub const CHARACTERS_TITLE: &str = "入力する文字";
     pub const FEATURES_TITLE: &str = "便利な機能";
     pub const EXTRAS_TITLE: &str = "そのほかの機能";
+    pub const UPDATES_TITLE: &str = "更新の確認";
+    pub const UPDATES_DETAIL: &str = "新しいバージョンが出たときに知らせます。オンにすると、1 日に 1 回まで、haji.men(https://haji.men/download/latest.json)に最新のバージョンを問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。オフのあいだは、「更新を確認」を押したとき以外は通信しません。";
+    pub const UPDATES_AUTOMATIC: &str = "自動で確認する";
+    pub const UPDATES_MANUAL: &str = "自動では確認しない";
     pub const MACROS: &str = "変換マクロ";
     pub const MACROS_DETAIL: &str =
         "連想変換と同じ Shift + Space で、選択中の単語を「」で囲む・ルビを付けるなどして表示します。";
@@ -1832,6 +1839,19 @@ pub mod windows_wizard {
 /// 上限の数を差し込む誤りの文言．数は目録(protocol/settings-catalog.json．DefaultSettings の写し)から入れる．
 /// macOS の UIStrings も同じ文に DefaultSettings の値を差し込む
 /// 更新の確認(R-19)．Windows だけ(macOS は同梱の更新のアプリが自分の文言を持つ)
+/// 更新の自動の確認の知らせ(入力の邪魔にならない OS の通知)
+pub mod auto_update {
+    pub const TITLE: &str = "Hajime IME の新しいバージョンがあります";
+    /// 通知を出すアプリの名前(Linux の通知の送り元)
+    pub const APP_NAME: &str = "Hajime IME";
+    /// 通知に付ける，選ぶ操作の名前(Linux の通知。Windows の通知は本文を選ぶ)
+    pub const ACTION: &str = "更新を確認";
+
+    pub fn body(version: &str) -> String {
+        format!("v{version} が出ています．選ぶと「更新を確認」を開きます．")
+    }
+}
+
 pub mod update {
     pub const TITLE: &str = "更新を確認";
     pub const CHECKING: &str = "更新を確認中…";

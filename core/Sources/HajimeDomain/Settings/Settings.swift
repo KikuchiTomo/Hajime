@@ -278,6 +278,8 @@ public struct Settings: Sendable, Equatable {
     public var termFields = TermFieldSettings()
     /// 使い方を記録する(回数だけを端末の中に)
     public var recordsUsage = true
+    /// 新しいバージョンが出たかを 1 日に 1 回まで自動で確かめて知らせる(R-19)．通信するので既定ではオフ
+    public var checksForUpdates = DefaultSettings.checksForUpdates
 
     // MARK: 見た目
     public var theme = ThemePreference.automatic
@@ -527,7 +529,7 @@ extension Settings: Codable {
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
-        case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
+        case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage, checksForUpdates
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
@@ -679,6 +681,7 @@ extension Settings: Codable {
         read(.termDictionary, into: \.termDictionary)
         read(.termFields, into: \.termFields)
         read(.recordsUsage, into: \.recordsUsage)
+        read(.checksForUpdates, into: \.checksForUpdates)
         read(.theme, into: \.theme)
         read(.candidateFontSize, into: \.candidateFontSize)
         read(.showsModeIndicator, into: \.showsModeIndicator)
@@ -846,6 +849,7 @@ extension Settings: Codable {
         try container.encode(termDictionary, forKey: .termDictionary)
         try container.encode(termFields, forKey: .termFields)
         try container.encode(recordsUsage, forKey: .recordsUsage)
+        try container.encode(checksForUpdates, forKey: .checksForUpdates)
         try container.encode(theme, forKey: .theme)
         try container.encode(candidateFontSize, forKey: .candidateFontSize)
         try container.encode(showsModeIndicator, forKey: .showsModeIndicator)

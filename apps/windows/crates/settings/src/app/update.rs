@@ -75,7 +75,7 @@ impl Updater {
 }
 
 fn agent() -> String {
-    format!("Hajime/{} (Windows)", env!("CARGO_PKG_VERSION"))
+    update::user_agent()
 }
 
 /// 受け箱に置いてウィンドウに知らせる(別のスレッドから呼ぶ)

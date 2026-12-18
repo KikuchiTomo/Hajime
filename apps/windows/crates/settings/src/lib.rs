@@ -11,6 +11,7 @@ pub mod layout;
 pub mod linked;
 pub mod list;
 pub mod model;
+pub mod notice;
 pub mod notices;
 pub mod options;
 pub mod pages;

@@ -3201,6 +3201,13 @@ fn about() -> Vec<Section> {
     }
     vec![
         Section::untitled(general),
+        // 更新を自動で確かめるか．送る内容は注記で伝える
+        Section {
+            title: None,
+            rows: vec![Row::toggle(more::CHECKS_FOR_UPDATES, "checksForUpdates")],
+            footer: Some(more::CHECKS_FOR_UPDATES_NOTE),
+            footer_variants: &[],
+        },
         Section {
             title: Some(more::ACKNOWLEDGEMENTS),
             rows,

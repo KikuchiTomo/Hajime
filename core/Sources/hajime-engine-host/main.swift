@@ -146,6 +146,24 @@ final class LinkedDictionaryWatcher {
     }
 }
 
+/// 「更新を自動で確認」(R-19)を頼む時刻かを，決まった間隔で見る．見るだけでは通信しない．
+/// 設定がオンのときだけ，設定の画面のアプリ(hajime-settings)を自動の確認だけの引数で起動する(通信するのはそのアプリで，手動の「更新を確認」と同じ通信先・同じ内容)
+@MainActor
+final class UpdateAutoCheckWatcher {
+    private let scheduler: UpdateAutoCheckScheduler
+    private let timer = DispatchSource.makeTimerSource(queue: .main)
+
+    init(scheduler: UpdateAutoCheckScheduler) {
+        self.scheduler = scheduler
+        // 起動した直後は重くしないよう，最初に見るのは待ってから
+        timer.schedule(deadline: .now() + DefaultSettings.updateAutoCheckStartDelay, repeating: DefaultSettings.updateAutoCheckPollInterval)
+        timer.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.scheduler.poll() }
+        }
+        timer.resume()
+    }
+}
+
 /// エンジンへの要求が短く途切れるたびに，使い終わったメモリーを OS に返すもの．打鍵を待たせないよう，メインスレッドの外で返す
 @MainActor
 private func makeMemoryReturn() -> IdleAction {
@@ -428,6 +446,21 @@ func run() -> Int32 {
     sync.start()
     let watcher = SettingsWatcher(settings: settings, url: HostPaths.roaming.appendingPathComponent("settings.json"))
     let linkedDictionaryWatcher = LinkedDictionaryWatcher(dictionaries: linkedDictionaries)
+    // 「更新を自動で確認」(R-19)．既定ではオフ．オンのときだけ，1 時間ごとに設定の画面のアプリの自動の確認を起動する．
+    // 前の確認から 1 日が経っていなければ，そのアプリは通信せずに終わる
+    let updateAutoCheck = UpdateAutoCheckWatcher(scheduler: UpdateAutoCheckScheduler(
+        isEnabled: { settings.current.checksForUpdates }, now: { Date() },
+        launch: {
+            guard FileManager.default.fileExists(atPath: settingsApp.path) else { return }
+            #if os(Windows)
+            _ = try? ChildProcess(settingsApp, arguments: [DefaultSettings.updateAutoCheckArgument])
+            #else
+            let process = Process()
+            process.executableURL = settingsApp
+            process.arguments = [DefaultSettings.updateAutoCheckArgument]
+            try? process.run()
+            #endif
+        }))
 
     #if os(Windows)
     let presentation = service.presentation
@@ -455,9 +488,9 @@ func run() -> Int32 {
                              noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })
     #endif
     #if os(Windows)
-    withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener)) { dispatchMain() }
     #else
-    withExtendedLifetime((watcher, linkedDictionaryWatcher, engineListener, windowListener, panelListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, panelListener)) { dispatchMain() }
     #endif
 }
 

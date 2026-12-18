@@ -5,7 +5,8 @@ import HajimeDomain
 ///
 /// IME の本体はサンドボックスの中で通信の権限を持たず，すべてのキー入力を受け取る．
 /// 通信と管理者の権限でのインストールは，キー入力を受け取らないこの別のアプリだけが行う(SECURITY-MODEL.md の通信)．
-/// 起動されたら 1 回だけ更新を確かめて終わる．ここがこのアプリの composition root
+/// 起動されたら 1 回だけ更新を確かめて終わる．自動の確認の引数(DefaultSettings.updateAutoCheckArgument)で起動されたときは，
+/// 確認の間隔が空いていれば最新のバージョンを確かめ，新しいバージョンがあるときだけ通知を出して終わる(AutoChecker)．ここがこのアプリの composition root
 enum UpdaterIdentity {
     static let subsystem = Bundle.main.bundleIdentifier ?? "men.haji.inputmethod.Hajime.Updater"
     static let displayName = Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "Hajime IME Updater"
@@ -15,15 +16,15 @@ enum UpdaterIdentity {
 
 @MainActor
 final class UpdaterDelegate: NSObject, NSApplicationDelegate {
-    private let updater: Updater
+    private let run: @MainActor () async -> Void
 
-    init(updater: Updater) {
-        self.updater = updater
+    init(run: @escaping @MainActor () async -> Void) {
+        self.run = run
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task {
-            await updater.run()
+            await run()
             NSApp.terminate(nil)
         }
     }
@@ -33,9 +34,16 @@ MainActor.assumeIsolated {
     let application = NSApplication.shared
     // Dock に出さない．ウィンドウと警告だけを出す
     application.setActivationPolicy(.accessory)
-    let updater = Updater(installedVersion: ReleaseVersion(UpdaterIdentity.version), client: UpdateClient(version: UpdaterIdentity.version),
-                          verifier: PackageVerifier(), installer: PackageInstaller())
-    let delegate = UpdaterDelegate(updater: updater)
+    let installedVersion = ReleaseVersion(UpdaterIdentity.version)
+    let client = UpdateClient(version: UpdaterIdentity.version)
+    let delegate: UpdaterDelegate
+    if CommandLine.arguments.contains(DefaultSettings.updateAutoCheckArgument) {
+        let checker = AutoChecker(installedVersion: installedVersion, client: client)
+        delegate = UpdaterDelegate(run: { await checker.run() })
+    } else {
+        let updater = Updater(installedVersion: installedVersion, client: client, verifier: PackageVerifier(), installer: PackageInstaller())
+        delegate = UpdaterDelegate(run: { await updater.run() })
+    }
     application.delegate = delegate
     withExtendedLifetime(delegate) {
         application.run()

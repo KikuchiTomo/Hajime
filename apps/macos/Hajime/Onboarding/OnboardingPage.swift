@@ -16,6 +16,8 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
     case features
     /// 既定ではオフの試験的な機能(手のずれ・うろ覚えの語・動的な辞書・変換マクロ・コマンド)
     case extras
+    /// 新しいバージョンが出たかを自動で確かめるか(R-19)．通信するので既定ではオフで，通信することを明記して選んでもらう
+    case updates
 
     var id: Int { rawValue }
 
@@ -31,6 +33,7 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
         case .characters: UIStrings.Onboarding.charactersTitle
         case .features: UIStrings.Onboarding.featuresTitle
         case .extras: UIStrings.Onboarding.extrasTitle
+        case .updates: UIStrings.Onboarding.updatesTitle
         }
     }
 
@@ -39,6 +42,7 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
         switch self {
         case .appModes: UIStrings.Onboarding.appModesDetail
         case .theme: UIStrings.Onboarding.themeDetail
+        case .updates: UIStrings.Onboarding.updatesDetail
         case .modeSwitch, .modeIndicator, .correction, .liveConversion, .presentation, .characters, .features, .extras: nil
         }
     }

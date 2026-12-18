@@ -509,6 +509,8 @@ pub fn script(
         Step::LiveConversion => live_conversion(choices),
         Step::Presentation => presentation(choices),
         Step::Characters => characters(choices),
+        // 更新の確認は説明だけで，実演は無い
+        Step::Updates => vec![Frame::new(hold())],
         // 機能の紹介のページは，オンにした機能を順に見せる
         Step::Features | Step::Extras => {
             let frames: Vec<Frame> = step
@@ -1319,6 +1321,17 @@ mod tests {
         choices.set_toggle("phoneticSpelling", true);
         let on = script(Step::Extras, &choices, None, Mark::Direct, TODAY);
         assert!(frames(&on).iter().any(|frame| text_of(frame) == "cocoa"));
+    }
+
+    #[test]
+    fn 更新の確認のページは実演を持たず_選んでも変わらない() {
+        let mut selected = choices();
+        selected.select(crate::wizard::CHECKS_FOR_UPDATES, "true");
+        for choices in [choices(), selected] {
+            let script = script(Step::Updates, &choices, None, Mark::Direct, TODAY);
+            assert_eq!(script.len(), 1);
+            assert!(text_of(script.frame(0).unwrap()).is_empty());
+        }
     }
 
     #[test]

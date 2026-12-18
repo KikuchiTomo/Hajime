@@ -124,6 +124,10 @@ struct SettingsCatalogTests {
                 "manifestTimeout": .number(DefaultSettings.updateManifestTimeout),
                 "downloadTimeout": .number(DefaultSettings.updateDownloadTimeout),
                 "notesLength": limit(DefaultSettings.maximumUpdateNotesLength),
+                "autoCheckArgument": .string(DefaultSettings.updateAutoCheckArgument),
+                "autoCheckInterval": .number(DefaultSettings.updateAutoCheckInterval),
+                "noticeFileName": .string(DefaultSettings.updateNoticeFileName),
+                "noticeLifetime": .number(DefaultSettings.updateNoticeLifetime),
             ]),
             // 書き出すファイルの既定の名前(一覧の値は protocol の RuleList と同じ名前)
             "exportFileNames": .object(Dictionary(uniqueKeysWithValues: RuleList.allCases.map { ($0.rawValue, JSONValue.string($0.exportFileName)) })),

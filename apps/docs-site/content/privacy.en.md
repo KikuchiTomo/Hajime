@@ -33,12 +33,13 @@ As the basic policy for protecting personal information in the Software, the Dev
 1. Except for the information involved in checking for updates under paragraph 4, the Developer does not obtain personal information or any other information of the User through the Software.
 2. Except for checking for updates under paragraph 4, the Software does not communicate over a network. The Software never sends the text typed by the User, conversion candidates, learning data, statistics, settings, or the user dictionary outside the User's device.
 3. Except for checking for updates under paragraph 4, the Software does not perform external transmission as defined in Article 27-12 of the Telecommunications Business Act of Japan (processing that causes information recorded on the User's device to be sent to a party other than the User), and does not record the User's behavior using cookies or similar technologies.
-4. Only when the User selects "更新を確認" (Check for Updates), the Software connects to the website operated by the Developer (https://haji.men) to check for the latest version, and, only when the User chooses to update, to download the release package.
+4. Only when the User selects "更新を確認" (Check for Updates), or, when the User has turned on "更新を自動で確認" (Check for Updates Automatically), at the automatic check (at most once a day), the Software connects to the website operated by the Developer (https://haji.men) to check for the latest version, and, only when the User chooses to update, to download the release package.
    1. The information sent at this time is limited to the name and version of the Software and the type of operating system (the HTTP User-Agent), and the IP address and other information that is required for and sent with the communication.
    2. The Developer uses the information in the preceding item only to check for updates and to provide release packages, and does not use it to identify Users.
    3. The website is operated using the services of Cloudflare, Inc., and the handling of communication information by Cloudflare, Inc. is governed by its own policies.
-   4. The Software does not check for updates or update itself without an action by the User.
-5. In the Linux edition, "更新を確認" (Check for Updates) opens the page of the latest release of the Software (GitHub) in the User's web browser, and the Software itself does not communicate over a network. The handling of information in viewing that page is governed by the policies of GitHub, Inc.
+   4. "更新を自動で確認" is off by default. Only when the User turns it on in the settings window or in the initial setup, the Software makes the same communication as in the preceding items (obtaining the information on the latest version) once a day, counted from the last time it tried to check. If a check fails, it is not repeated until a day has passed. The Software never downloads a release package or updates itself without an action by the User.
+   5. When an automatic check finds a new version, the Software notifies the User once about that version through a notification of the operating system. Selecting the notification opens the same screen as "更新を確認".
+5. In the Linux edition, "更新を確認" (Check for Updates) opens the page of the latest release of the Software (GitHub) in the User's web browser, and the Software itself does not communicate over a network. The handling of information in viewing that page is governed by the policies of GitHub, Inc. When the User turns on "更新を自動で確认" in the Linux edition, the Software itself obtains only the information on the latest version as described in the preceding paragraph (it does not download a release package).
 6. When a web page is opened by a command registered by the User, the Software only passes the location of that page to the web browser and does not send the text typed by the User.
 
 ### Article 4 (On-Device Processing)
@@ -48,9 +49,9 @@ As the basic policy for protecting personal information in the Software, the Dev
 
 ### Article 5 (Protection on Each Operating System)
 
-1. In the macOS edition, the program that accepts text input runs under App Sandbox and is not granted permission to connect to a network. Checking for updates and downloading release packages under Article 3, paragraph 4 are performed by a separate program that does not accept text input (Hajime IME Updater), and a downloaded release package is installed after its signature by the Developer and its notarization by Apple are verified.
-2. In the Windows edition, the program that accepts text input and the program that performs conversion communicate through a named pipe within the same device, and connections from other devices are not accepted. Checking for updates and downloading release packages under Article 3, paragraph 4 are performed by the settings program, and a downloaded release package is installed after its hash value is verified.
-3. In the Linux edition, the program that accepts text input and the program that performs conversion communicate through Unix domain sockets within the same device, and connections from other devices or from programs of other users are not accepted.
+1. In the macOS edition, the program that accepts text input runs under App Sandbox and is not granted permission to connect to a network. Checking for updates (including automatic checks and the notification) and downloading release packages under Article 3, paragraph 4 are performed by a separate program that does not accept text input (Hajime IME Updater), and a downloaded release package is installed after its signature by the Developer and its notarization by Apple are verified.
+2. In the Windows edition, the program that accepts text input and the program that performs conversion communicate through a named pipe within the same device, and connections from other devices are not accepted. Checking for updates (including automatic checks, which are performed without opening the settings window) and downloading release packages under Article 3, paragraph 4 are performed by the settings program, and a downloaded release package is installed after its hash value is verified.
+3. In the Linux edition, the program that accepts text input and the program that performs conversion communicate through Unix domain sockets within the same device, and connections from other devices or from programs of other users are not accepted. The automatic check under Article 3, paragraph 4 is performed by the settings program using the curl command installed on the device, and obtains only the information on the latest version.
 
 ### Article 6 (Information Stored on the Device)
 
@@ -66,6 +67,7 @@ As the basic policy for protecting personal information in the Software, the Dev
    9. Locations of external files: the linked dictionary files, the folder used for sync, and the files opened by commands
    10. Release packages for updates (Windows edition): the installer downloaded for an update, which is deleted at the next update
    11. Operation records: the results of verifying that the bundled dictionaries and other files have not been altered, the completion of the initial setup, and whether the explanations in the settings window are open
+   12. Records of automatic update checks (when "更新を自動で確認" is on): the time of the last attempt to check and the version that was notified (they contain nothing that was typed)
 2. The information in the preceding paragraph is stored in the following locations.
 
    | Edition | Location |

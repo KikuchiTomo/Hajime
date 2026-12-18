@@ -989,6 +989,14 @@ enum UIStrings {
             }
         }
 
+        // 更新の確認
+        static let updatesTitle = "更新の確認"
+        static let updatesDetail = "新しいバージョンが出たときに知らせます。オンにすると、1 日に 1 回まで、haji.men(https://haji.men/download/latest.json)に最新のバージョンを問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。オフのあいだは、「更新を確認」を押したとき以外は通信しません。"
+        static let updatesAutomatic = "自動で確認する"
+        static let updatesAutomaticDetail = "新しいバージョンがあれば、通知で 1 度だけ知らせます。"
+        static let updatesManual = "自動では確認しない"
+        static let updatesManualDetail = "あとから設定の「情報」で変えられます。"
+
         // アプリごとの入力モード
         static let appModesTitle = "アプリごとの入力モード"
         static let appModesDetail = "除外設定でアプリを追加して選択します。"
@@ -1488,6 +1496,8 @@ enum UIStrings {
         /// バージョンの表示(ADR 0008．Windows と同じ「v0.1.0 (macOS)」の形)
         static func versionValue(_ version: String) -> String { "v\(version) (macOS)" }
         static let checkForUpdates = "更新を確認"
+        static let checksForUpdates = "更新を自動で確認"
+        static let checksForUpdatesNote = "オンにすると、1 日に 1 回まで、新しいバージョンが出ていないかを haji.men に問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。新しいバージョンがあれば、通知で 1 度だけ知らせます。オフのあいだは、「更新を確認」を押したとき以外は通信しません。"
         static let acknowledgements = "謝辞"
         static let noticesMissing = "謝辞のファイルが見つかりません"
         static let licenseText = "ライセンス全文"
@@ -1560,7 +1570,7 @@ extension UIStrings {
             "profileRules": UIStrings.Settings.appsTab, "restrainsLiveConversionInCode": More.restrainsLiveConversionInCode,
             "autoDirectModeInGames": More.autoDirectModeInGames, "returnsToDirectInGames": More.returnsToDirectInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
-            "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
+            "recordsUsage": UIStrings.Settings.recordsUsage, "checksForUpdates": More.checksForUpdates, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
             "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftWindow": Choice.thumbShiftWindow,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,
             "importedDictionaries": Dictionaries.imported, "associationDictionaries": Association.dictionaries,
@@ -1601,6 +1611,7 @@ extension UIStrings {
             case .exclusions: "除外設定"
             case .usage: "統計"
             case .commands: "コマンド"
+            case .updates: "更新の確認"
             }
         }
     }
