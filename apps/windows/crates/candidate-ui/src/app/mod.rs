@@ -465,8 +465,8 @@ impl App {
                     self.hint_hold.other_key();
                 }
                 self.arrived = false;
-                // 操作があった．小さくなった枝を縮める待ち時間を数え直す
-                self.shrink.touch(Instant::now());
+                // 操作があった．小さくなった枝を縮める待ち時間を数え直す(変換を始め直したときは，保った大きさを捨てる)
+                self.shrink.arrived(map.conversion_id, Instant::now());
                 // 同じ文節を選んでいるあいだは，候補を移ってもウィンドウの位置を取り替えない
                 self.steady.show(&map);
                 self.content = Content::BranchMap(Box::new(map));
@@ -677,17 +677,12 @@ impl App {
             self.window().stop_timer(Timer::Shrink);
             return;
         };
-        let natural = scene::branch_extent(map, style, measure);
-        // 同じ文節を選んでいるあいだの幅の下限は，保つ分を含めずに覚える
-        self.steady.shown(natural.width);
         let delay = self.shrink_delay();
-        let floor = self
-            .shrink
-            .floor(natural, now, delay, !self.system.reduce_motion());
-        style.min_width = style.min_width.max(floor.width);
-        style.min_height = floor.height;
-        style.min_top = floor.top;
-        match self.shrink.wake(now, delay) {
+        let animates = !self.system.reduce_motion();
+        // 同じ文節を選んでいるあいだの幅の下限は，保つ分を含めずに覚える
+        let (wake, natural_width) = self.shrink.apply(map, style, measure, now, delay, animates);
+        self.steady.shown(natural_width);
+        match wake {
             shrink::Wake::Frame => self.window().start_timer(Timer::Motion, FRAME_MILLISECONDS),
             shrink::Wake::After(wait) => {
                 let milliseconds = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);

@@ -137,6 +137,7 @@ pub fn branch() -> BranchMap {
         continues_after: None,
         keeps_width: None,
         detail: None,
+        conversion_id: None,
     })
 }
 
@@ -235,6 +236,7 @@ pub fn long_branch(focus: usize) -> BranchMap {
         continues_after: None,
         keeps_width: None,
         detail: None,
+        conversion_id: None,
     })
 }
 

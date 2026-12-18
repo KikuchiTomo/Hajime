@@ -300,6 +300,7 @@ mod tests {
             continues_after: None,
             keeps_width: None,
             detail: None,
+            conversion_id: None,
         };
         assert_eq!(branch_map(&map).as_deref(), Some("晴れ"));
 
@@ -389,6 +390,7 @@ mod tests {
             continues_after: None,
             keeps_width: None,
             detail: None,
+            conversion_id: None,
         };
         assert_eq!(
             branch_map(&map(column.clone())).as_deref(),

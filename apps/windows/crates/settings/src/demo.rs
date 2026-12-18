@@ -480,6 +480,7 @@ fn lattice(columns: &[(&str, &[&str])], focus: usize, uncertain: Option<usize>) 
         continues_after: None,
         keeps_width: None,
         detail: None,
+        conversion_id: None,
     }
 }
 

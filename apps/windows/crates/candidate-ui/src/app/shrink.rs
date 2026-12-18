@@ -10,7 +10,8 @@
 //!
 //! 時計は表示の側だけで持つ．エンジンとのやり取りやキーの処理は待たせない
 
-use crate::scene::Extent;
+use crate::scene::{self, Extent, Look, Measure};
+use ipc::BranchMap;
 use std::time::{Duration, Instant};
 
 /// 大きさの比較で，同じとみなす差
@@ -65,6 +66,8 @@ pub struct Shrink {
     touched: Option<Instant>,
     glide: Option<Glide>,
     pending: bool,
+    /// 出している分岐図の変換(BranchMap.conversion_id)．変わったら変換を始め直したので，保った大きさを捨てる
+    conversion: Option<u32>,
 }
 
 /// 速さの曲線(3 次ベジェ．制御点は design/tokens の motion.branch-map.shrink-ease-*)．time(0〜1)に対する動きの進み
@@ -102,6 +105,16 @@ impl Shrink {
     /// 保っている大きさと動きを捨てる(変換を始め直したとき・確定したとき・窓を閉じたとき)
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// 分岐図が届いた(操作があった)．変換が前と違えば(始め直し・確定のあとの次の変換)保った大きさを捨て，
+    /// 同じ変換なら保つ時間を数え直す
+    pub fn arrived(&mut self, conversion: Option<u32>, now: Instant) {
+        if self.conversion != conversion {
+            self.reset();
+        }
+        self.conversion = conversion;
+        self.touch(now);
     }
 
     /// 操作があった．保つ時間を数え直し，動いている途中なら今の大きさで止める
@@ -179,6 +192,25 @@ impl Shrink {
             start: now,
         });
         kept
+    }
+
+    /// 分岐図 map の保たない大きさと位置を決め，保つ分を look の下限(幅・高さ・幹の位置)に入れる．
+    /// 候補ウィンドウと Wayland の表示(popup)で同じ判定を使う．返すのは，次にすることと，保たない幅(影を含む．同じ文節の幅の下限に使う)
+    pub fn apply(
+        &mut self,
+        map: &BranchMap,
+        look: &mut Look,
+        measure: &dyn Measure,
+        now: Instant,
+        delay: Duration,
+        animates: bool,
+    ) -> (Wake, f32) {
+        let natural = scene::branch_extent(map, look, measure);
+        let floor = self.floor(natural, now, delay, animates);
+        look.min_width = look.min_width.max(floor.width);
+        look.min_height = floor.height;
+        look.min_top = floor.top;
+        (self.wake(now, delay), natural.width)
     }
 
     /// 呼び出し側が次にすること．floor を呼んだあとに調べる
@@ -311,6 +343,27 @@ mod tests {
         assert_eq!(floor(&mut still, SMALL, at(t, 1.0), DELAY, false), BIG);
         assert_eq!(floor(&mut still, SMALL, at(t, 3.0), DELAY, false), SMALL);
         assert!(!still.is_gliding());
+    }
+
+    #[test]
+    fn 変換を始め直したら_保った大きさを待たずに捨てる() {
+        let t = Instant::now();
+        let mut hold = Shrink::default();
+        hold.arrived(Some(1), t);
+        floor(&mut hold, BIG, t, DELAY, true);
+        // 同じ変換のあいだは保つ
+        hold.arrived(Some(1), at(t, 1.0));
+        assert_eq!(floor(&mut hold, SMALL, at(t, 1.0), DELAY, true), BIG);
+        // 変換が変われば，待つ時間の前でも新しい大きさになる
+        hold.arrived(Some(2), at(t, 1.5));
+        assert_eq!(floor(&mut hold, SMALL, at(t, 1.5), DELAY, true), SMALL);
+        assert_eq!(hold.wake(at(t, 1.5), DELAY), Wake::None);
+        // 番号が無い(古いエンジン)ときは番号では捨てない
+        let mut old = Shrink::default();
+        old.arrived(None, t);
+        floor(&mut old, BIG, t, DELAY, true);
+        old.arrived(None, at(t, 1.0));
+        assert_eq!(floor(&mut old, SMALL, at(t, 1.0), DELAY, true), BIG);
     }
 
     #[test]

@@ -448,6 +448,7 @@ mod tests {
             continues_after: None,
             keeps_width: None,
             detail: None,
+            conversion_id: None,
         }
     }
 

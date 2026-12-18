@@ -2381,6 +2381,9 @@ pub struct BranchMap {
     pub keeps_width: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<BranchDetail>,
+    #[serde(rename = "conversionId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversion_id: Option<u32>,
 }
 
 impl fmt::Debug for BranchMap {
@@ -2407,6 +2410,7 @@ impl fmt::Debug for BranchMap {
             .field("continuesAfter", &self.continues_after)
             .field("keepsWidth", &self.keeps_width)
             .field("detail", &self.detail)
+            .field("conversionId", &self.conversion_id)
             .finish()
     }
 }

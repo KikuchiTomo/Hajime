@@ -34,6 +34,8 @@ final class CandidatePanelController {
     /// 保つ秒数(設定の branchShrinkDelay)と，分岐図を最後に置いた入力位置
     private var shrinkDelay = 0.0
     private var latticeCaret = NSRect.zero
+    /// 出している分岐図の変換の番号(LatticePanel.conversionID)
+    private var shownConversion: UInt32 = 0
 
     /// 候補をマウスで押したときに知らせる先．押した対象(PointerTarget)を渡す
     var onChoose: ((PointerTarget) -> Void)? {
@@ -90,6 +92,10 @@ final class CandidatePanelController {
         // 大きいほうの大きさと位置を保ち，そのあと動かす(R-17)
         self.shrinkDelay = shrinkDelay
         latticeCaret = caret
+        // 変換を始め直したとき(LatticePanel.conversionID が変わったとき)は，窓を出したままでも保った大きさを待たずに捨てる．
+        // 数えていないエンジン(0)では番号で捨てない
+        if panel.conversionID != shownConversion { resetShrink() }
+        shownConversion = panel.conversionID
         shrinkHold.touch(at: Self.now)
         presentLattice(panel)
         // 分岐図の語の意味は，選んでいる候補の先の枝としてウィンドウの中に描く(BranchView)．吹き出しは一覧だけで使う
@@ -149,6 +155,7 @@ final class CandidatePanelController {
 
     /// 保っている大きさと動きを捨てる(変換を始め直したとき・確定したとき・窓を閉じたとき)
     private func resetShrink() {
+        shownConversion = 0
         shrinkTimer?.invalidate()
         shrinkTimer = nil
         shrinkHold.reset()

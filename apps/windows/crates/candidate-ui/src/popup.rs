@@ -9,12 +9,14 @@
 //! 候補ウィンドウのプロセス(app)と違うところ:
 //! - 語の意味の吹き出しは別のウィンドウにできないので，候補のウィンドウと 1 枚の画像にする(見本の画像と同じ並べ方)
 //! - 出し始めのフェード・ウィンドウの大きさの動き・重ね変わりはしない(キーのたびに 1 回だけ描く)
+//!   ただし分岐図の枝が小さくなったときの保ち方(R-17．app::shrink)は同じに使い，縮め始める時刻は expires_after で描き直してもらう
 //! - 修飾キーを押し続けて出す案内は出さない．続く語句の予測は，候補を出していないあいだだけこのウィンドウに出す
 //! - 入力中の読み(R-31)は別のウィンドウにできないので，画像のいちばん上に帯として描く(下の候補・予測とは隙間を空け，重ねない)．
 //!   コンポジターは画像を入力位置の行の下に置くので，読みの帯も行の下に出る．出す・消すときの濃さの動きはしない
 
 use crate::announce::{self, Announcer};
 use crate::app::render::Renderer;
+use crate::app::shrink::{Shrink, Wake};
 use crate::app::steady::Steady;
 use crate::motion;
 use crate::scene::{self, Frame, Look, Scene, Surround};
@@ -76,6 +78,10 @@ pub struct Popup {
     reading: Option<String>,
     /// 分岐図で同じ文節を選んでいるあいだ，ウィンドウの幅を狭めない
     steady: Steady,
+    /// 分岐図の枝が小さくなったときに，大きいほうの大きさと位置を保つ覚え書き(R-17)．
+    /// 判定は候補ウィンドウと同じ(app::shrink)．縮め始める時刻に描き直してもらうため，次にすることも持つ
+    shrink: Shrink,
+    shrink_wake: Wake,
     look: SystemLook,
     /// 最後に描いた場面と拡大率．同じものは描き直さない
     drawn: Option<(Scene, u32)>,
@@ -112,6 +118,8 @@ impl Popup {
             prediction: None,
             reading: None,
             steady: Steady::default(),
+            shrink: Shrink::default(),
+            shrink_wake: Wake::None,
             look: SystemLook::default(),
             drawn: None,
             announcer: Announcer::default(),
@@ -165,6 +173,7 @@ impl Popup {
             || self.arrived
             || self.crossfade.is_some()
             || self.bubble_glide.is_some()
+            || self.shrink.is_gliding()
             || matches!(&self.content, Content::Mode(_, until) if now >= *until)
     }
 
@@ -191,6 +200,8 @@ impl Popup {
                 self.content = Content::Candidates(Box::new(list));
             }
             UiCommand::ShowBranchMap { map, .. } => {
+                // 操作があった．変換を始め直したときは，保った大きさを捨てる
+                self.shrink.arrived(map.conversion_id, now);
                 self.steady.show(&map);
                 self.content = Content::BranchMap(Box::new(map));
             }
@@ -227,6 +238,8 @@ impl Popup {
         }
         if !matches!(self.content, Content::BranchMap(_)) {
             self.steady.reset();
+            self.shrink.reset();
+            self.shrink_wake = Wake::None;
         }
         // ウィンドウを動かすのは候補の一覧だけ．分岐図は，大きさも中身もその瞬間に替える(動いているあいだは候補を読めないため)．
         // 語の意味の吹き出しは，どちらでも選んでいる候補に付いて滑らせる
@@ -244,6 +257,8 @@ impl Popup {
         self.prediction = None;
         self.reading = None;
         self.steady.reset();
+        self.shrink.reset();
+        self.shrink_wake = Wake::None;
         self.announcer.reset();
         self.stop_motion();
         self.shown_size = None;
@@ -277,6 +292,10 @@ impl Popup {
     pub fn expires_after(&self, now: Instant) -> Option<Duration> {
         if self.animating(now) {
             return Some(FRAME);
+        }
+        // 小さくなった枝を保っているあいだは，縮め始める時刻に描き直してもらう
+        if let Wake::After(wait) = self.shrink_wake {
+            return Some(wait);
         }
         match &self.content {
             Content::Mode(_, until) => Some(until.saturating_duration_since(now)),
@@ -455,13 +474,23 @@ impl Popup {
                 scene::prediction(prediction, &look, &measure)
             }
             Content::Candidates(list) => scene::candidate_list(list, &look, &measure),
-            Content::BranchMap(map) => scene::branch_map(map, &look, &measure),
+            Content::BranchMap(map) => {
+                let delay = Duration::from_millis(u64::from(
+                    self.presentation
+                        .branch_shrink_delay_milliseconds
+                        .unwrap_or(0),
+                ));
+                let (wake, natural_width) =
+                    self.shrink
+                        .apply(map, &mut look, &measure, now, delay, !self.reduce_motion);
+                self.shrink_wake = wake;
+                // 同じ文節を選んでいるあいだの幅の下限は，保つ分を含めずに覚える
+                self.steady.shown(natural_width);
+                scene::branch_map(map, &look, &measure)
+            }
             Content::Note(note) => scene::note(note, &look, &measure),
             Content::Mode(label, _) => scene::mode(label, &look, &measure),
         };
-        if matches!(self.content, Content::BranchMap(_)) {
-            self.steady.shown(bare.width);
-        }
         // 吹き出しの三角で指す行は，影を足す前の場面(本体が原点)の座標で探す
         let bubble = match &self.content {
             Content::Candidates(list) => scene::bubble::for_list(list, &bare),

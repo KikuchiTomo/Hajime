@@ -2757,6 +2757,10 @@
         {
           "name": "detail",
           "type": "BranchDetail?"
+        },
+        {
+          "name": "conversionId",
+          "type": "u32?"
         }
       ]
     },

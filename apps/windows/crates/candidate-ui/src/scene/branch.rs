@@ -2215,6 +2215,7 @@ mod tests {
             continues_after: None,
             keeps_width: None,
             detail: None,
+            conversion_id: None,
         }
     }
 
@@ -2501,6 +2502,7 @@ mod tests {
                 continues_after: None,
                 keeps_width: None,
                 detail: None,
+                conversion_id: None,
             };
             let scene = branch_map(&split, &Look::new(&theme, 15.0), &Fixed);
             let texts = texts(&scene);
