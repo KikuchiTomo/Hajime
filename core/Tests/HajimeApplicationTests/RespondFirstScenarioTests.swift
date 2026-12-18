@@ -68,8 +68,8 @@ struct RespondFirstScenarioTests {
         #expect(harness.prediction == Prediction(typed: "今日", completion: "は", key: "Tab"))
     }
 
-    @Test("入力中の候補のウィンドウは，ローマ字を打ちかけているあいだも消さずに出しておく")
-    func suggestionPanelStaysWhilePending() {
+    @Test("入力中の候補のウィンドウは，子音を打ちかけているあいだは選べないので消し，かなになったら出し直す")
+    func suggestionPanelHidesWhilePending() {
         let converter = FakeConverter(["きょう": [("今日", nil)]])
         var settings = DefaultSettings.settings
         settings.suggestionDisplay = .always
@@ -77,6 +77,8 @@ struct RespondFirstScenarioTests {
         harness.type("kyou")
         #expect(harness.panel?.entries.first?.text == "今日")
         harness.press(.character("k"))
+        #expect(harness.panel == nil)
+        harness.press(.backspace)
         #expect(harness.panel?.entries.first?.text == "今日")
     }
 }
