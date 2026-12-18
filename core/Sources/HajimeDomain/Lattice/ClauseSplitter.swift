@@ -289,8 +289,23 @@ public enum ClauseSplitter {
     /// 2 字の助詞とみるのは，あとに「する」「ある」「ない」「なる」「いる」「こと」の頭が続くときだけ(「にもらう」は「に」「もらう」)
     private static func leadingParticleLength(_ characters: [Character]) -> Int? {
         if characters.count > 2, compoundParticles.contains(String(characters.prefix(2))), wordStartsAfterCompoundParticle.contains(characters[2]) { return 2 }
+        if usesExtendedRules, characters.count > 2, let first = characters.first, caseParticles.contains(first) {
+            // 格助詞に係助詞・副助詞が続く並び(「にまで」「にのみ」「でもできる」「にはその」「にもかかわらず」)は，1 つの助詞として前に付ける．
+            // 「もらう」「もの」のように「も」で始まる語は別の語
+            if let length = followingParticles.first(where: { characters.dropFirst().starts(with: $0) })?.count {
+                if length == 1, characters.count > 2, characters[1] == "も", notAfterMo.contains(characters[2]) { return 1 }
+                return 1 + length
+            }
+        }
         return characters.first.map(singleParticles.contains) == true ? 1 : nil
     }
+
+    /// 格助詞
+    private static let caseParticles: Set<Character> = ["に", "で", "と", "へ"]
+    /// 格助詞に続く係助詞・副助詞(長いものを先に)
+    private static let followingParticles: [[Character]] = ["まで", "のみ", "だけ", "しか", "ばかり", "は", "も"].map(Array.init)
+    /// 「も」のあとに続くと，「も」が助詞でなく語の頭になる字(「もらう」「もたれる」「もち」「もつ」「もと」「もの」「もどる」「もめる」)
+    private static let notAfterMo: Set<Character> = Set("らたちっつとのどめ")
 
     /// 2 字の助詞
     private static let compoundParticles: Set<String> = ["には", "では", "とは", "にも", "でも", "へは", "へも", "とも", "との", "での", "への"]
@@ -319,14 +334,14 @@ public enum ClauseSplitter {
             let rest = String(characters[suffix.count..<max(leading, suffix.count)])
             if leading >= suffix.count, rest.isEmpty || particlesAfterNoun.contains(rest) { return leading }
         }
-        if followsText, !previous.endsWithParticle, !(usesExtendedRules && timeNouns.contains(previous.text)), let suffix = (usesExtendedRules ? extendedNounSuffixes : nounSuffixes).first(where: text.hasPrefix) {
+        if followsText || (usesExtendedRules && previous.startsWithNoun && previous.text.last == "ん" && !previous.text.allSatisfy(isHiragana)), !previous.endsWithParticle, !(usesExtendedRules && timeNouns.contains(previous.text)), let suffix = (usesExtendedRules ? extendedNounSuffixes : nounSuffixes).first(where: text.hasPrefix) {
             let rest = String(text.dropFirst(suffix.count))
             // 「用が」「用は」は名詞の「用」(「今日｜用がある」)
             if rest.isEmpty || (suffixTails.contains(rest) && !(suffix == "用" && subjectParticles.contains(rest))) { return characters.count }
         }
         if usesExtendedRules, text.hasPrefix("よう"), characters.count > 3, auxiliaryEndings.contains(characters[2]), !characters.allSatisfy(isHiragana) { return 3 }
         // 形容詞の語幹・名詞のあとの「さ」(「嬉し｜さが」「上手｜さに」)
-        if usesExtendedRules, text.hasPrefix("さ"), !previous.endsWithParticle, let last = previous.text.last, last == "し" || !isHiragana(last),
+        if usesExtendedRules, text.hasPrefix("さ"), !previous.endsWithParticle, let last = previous.text.last, last == "し" || (usesExtendedRules && last == "す") || !isHiragana(last),
            ["", "に", "が", "は", "を", "と", "も", "の", "で"].contains(String(text.dropFirst())) { return characters.count }
         if characters.allSatisfy(isHiragana) {
             if text == "よう" || (text.hasPrefix("よう") && characters.count >= 3 && auxiliaryEndings.contains(characters[2])) { return characters.count }
@@ -430,7 +445,7 @@ public enum ClauseSplitter {
     private static let punctuation: Set<Character> = ["、", "。", "，", "．", "！", "？", "!", "?", "「", "」", "『", "』", "（", "）", "(", ")", "…", "・"]
     /// 接尾辞(1 字)の追加分(「優勝者」「仙骨部」「具志川市」の「者」「部」「市」)
     private static let extendedNounSuffixes: [String] = nounSuffixes + [
-        "者", "部", "路", "器", "場", "令", "流", "屋", "人", "後", "様", "員", "家", "所", "館", "院", "局", "会", "長", "氏", "戦", "線", "点", "地", "区", "市", "県", "郡", "順", "賞", "艦", "法", "駅", "隊", "軍", "族", "症", "券", "状", "表", "案", "団", "組", "社", "庁", "省", "港", "島", "橋", "寺", "城", "業", "学", "論", "力", "度", "期", "品", "室", "店", "車", "船", "機"]
+        "ごと", "おき", "寄り", "持ち", "ら", "病", "国", "網", "馬", "心", "者", "部", "路", "器", "場", "令", "流", "屋", "人", "後", "様", "員", "家", "所", "館", "院", "局", "会", "長", "氏", "戦", "線", "点", "地", "区", "市", "県", "郡", "順", "賞", "艦", "法", "駅", "隊", "軍", "族", "症", "券", "状", "表", "案", "団", "組", "社", "庁", "省", "港", "島", "橋", "寺", "城", "業", "学", "論", "力", "度", "期", "品", "室", "店", "車", "船", "機"]
     /// 助詞なしで名詞が続きやすい時の語(「今日｜家に」の「家」は接尾辞ではない)
     private static let timeNouns: Set<String> = ["今日", "明日", "昨日", "今", "毎日", "毎朝", "毎晩", "今朝", "今夜", "今晩", "先日", "最近", "普段", "いつも", "一昨日", "明後日"]
     /// 名前のあとに付く敬称と複数の接尾辞
