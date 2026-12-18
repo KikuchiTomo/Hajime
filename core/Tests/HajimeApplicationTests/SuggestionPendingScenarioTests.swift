@@ -12,7 +12,7 @@ struct SuggestionPendingScenarioTests {
         var settings = DefaultSettings.settings
         settings.suggestionDisplay = .always
         settings.predictionDisplay = .off
-        let converter = FakeConverter(["えぴ": [("エピ", nil), ("絵ピ", nil), ("epi", nil)], "きょう": [("今日", nil), ("京", nil), ("教", nil)]])
+        let converter = FakeConverter(["えぴ": [("エピ", nil), ("絵ピ", nil), ("epi", nil)], "きょう": [("今日", nil), ("京", nil), ("教", nil)], "ちょ": [("蝶", nil), ("調", nil)]])
         return Harness(converter: converter, settings: settings)
     }
 
@@ -95,5 +95,20 @@ struct SuggestionPendingScenarioTests {
         harness.press(.enter)
         #expect(harness.committed == "エピ")
         #expect(harness.marked.isEmpty)
+    }
+
+    @Test("促音でかなが増えても窓は消さず出し直さない．選ぶと，候補の読みのあとの促音と打ちかけが残り，続けて打つと続きのかなになる")
+    func geminateKeepsPanel() {
+        let harness = Self.harness()
+        harness.type("chot")
+        let before = harness.panel
+        #expect(before?.entries.map(\.text) == ["蝶", "調"])
+        harness.press(.character("t"))
+        #expect(harness.panel == before)
+        harness.press(.down)
+        #expect(harness.marked.text == "蝶っt")
+        harness.press(.character("o"))
+        #expect(harness.committed == "蝶")
+        #expect(harness.marked.text == "っと")
     }
 }
