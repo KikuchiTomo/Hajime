@@ -641,6 +641,9 @@ public enum DefaultSettings {
     /// 修飾キー(左右の Alt など)を単独で押したとみなす，押してから離すまでの時間の上限(ミリ秒)．
     /// 押し続けてマウスと組み合わせたときなどに，切り替えのキーとして働かせない．Rust の tsf の solo.rs と同じ値
     public static let soloKeyMilliseconds = 400
+    /// CapsLock の押下の知らせが，ロックの状態が同じまま続けて届いたとき，同じ押下の知らせとみなす時間の上限(ミリ秒)．
+    /// 押したときと離したときの両方を知らせるキーボードで，1 回の押下を 2 回にしない
+    public static let capsLockNoticeMilliseconds = 300
     /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)と，選べる範囲・刻み(Settings.thumbShiftWindow)．
     /// 「NICOLA配列規格書」の 5.2 は，50〜200 ミリ秒が妥当とし，例を 100 ミリ秒で示している
     public static let thumbShiftWindow = 100

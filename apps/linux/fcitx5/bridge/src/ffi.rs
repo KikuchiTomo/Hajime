@@ -73,6 +73,7 @@ fn key(kind: u32, text: Option<String>, number: u32) -> Option<Key> {
         21 => Key::Muhenkan,
         22 => Key::LeftAlt,
         23 => Key::RightAlt,
+        24 => Key::CapsLock,
         _ => return None,
     })
 }
@@ -239,10 +240,22 @@ pub unsafe extern "C" fn hajime_bridge_key(
     let Some(key) = key(kind, text, number) else {
         return 0;
     };
+    let caps_lock = modifiers & 8 != 0;
     let modifiers = Modifiers {
         shift: modifiers & 1 != 0,
         control: modifiers & 2 != 0,
         alt: modifiers & 4 != 0,
+    };
+    // CapsLock を切り替えのキーに割り当てているときは，大文字のロックが残っていても，英字をロックの影響を除いた文字にする
+    let key = match key {
+        Key::Character { text }
+            if caps_lock && bridge.assigns_caps_lock(self::display(display)) =>
+        {
+            Key::Character {
+                text: without_caps_lock(&text, modifiers.shift),
+            }
+        }
+        key => key,
     };
     // SAFETY: 呼ぶ側の約束どおり
     let field = unsafe { context(field) };
@@ -280,6 +293,22 @@ pub unsafe extern "C" fn hajime_bridge_solo_key(
         time,
         field,
     ))
+}
+
+/// 大文字のロックの影響を除いた文字．英字 1 文字は，Shift を押していれば大文字，押していなければ小文字にする(ロックがかかっているとき，
+/// X11 と Wayland は Shift で小文字にする)．ほかの文字はそのまま
+fn without_caps_lock(text: &str, shift: bool) -> String {
+    let mut characters = text.chars();
+    match (characters.next(), characters.next()) {
+        (Some(character), None) if character.is_ascii_alphabetic() => {
+            if shift {
+                character.to_ascii_uppercase().to_string()
+            } else {
+                character.to_ascii_lowercase().to_string()
+            }
+        }
+        _ => text.to_string(),
+    }
 }
 
 /// キーの位置と時刻．どちらも 0 なら分からない
@@ -864,4 +893,27 @@ pub unsafe extern "C" fn hajime_bridge_popup_choose(bridge: *mut Bridge, x: f64,
     unsafe { self::bridge(bridge) }.map_or(0, |bridge| {
         c_int::from(bridge.choose_popup(x as f32, y as f32))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 大文字のロックの影響を除いて英字を読む() {
+        // ロックがかかっていると，Shift を押さない英字は大文字で，押した英字は小文字で届く
+        assert_eq!(without_caps_lock("A", false), "a");
+        assert_eq!(without_caps_lock("a", true), "A");
+        assert_eq!(without_caps_lock("k", true), "K");
+        // 英字でない文字と，2 文字以上の文字列はそのまま
+        assert_eq!(without_caps_lock("1", true), "1");
+        assert_eq!(without_caps_lock("あ", false), "あ");
+        assert_eq!(without_caps_lock("ab", false), "ab");
+    }
+
+    #[test]
+    fn キーの種類の_24_は_capslock() {
+        assert_eq!(key(24, None, 0), Some(Key::CapsLock));
+        assert_eq!(key(25, None, 0), None);
+    }
 }

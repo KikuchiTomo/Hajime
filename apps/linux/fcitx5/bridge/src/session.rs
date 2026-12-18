@@ -173,6 +173,15 @@ impl Session {
         if context.is_secure && !self.is_composing && self.late.is_empty() {
             return Output::default();
         }
+        // CapsLock は，切り替えなどのキーに割り当てているときの，Shift などを押していないものだけ送る(ほかは大文字のロックのキーのまま)
+        if input.key == Key::CapsLock
+            && !(self.wants_solo(&Key::CapsLock)
+                && !input.modifiers.shift
+                && !input.modifiers.control
+                && !input.modifiers.alt)
+        {
+            return Output::default();
+        }
         // 英数のモードで受け取らないキーは，エンジンと通信せずにアプリに渡す(ゲームの操作のキーを待たせない)．
         // 受け取るキーの判断は Windows の DLL と同じ(tsf の filter)．「¥」のキーは，修飾キーによって入れる文字をエンジンが決めるので送る．
         // 割り当てた修飾キーの単独押しは，受け取るキーの表に無くても送る(英数から日本語に切り替えられるように)
@@ -782,6 +791,24 @@ mod tests {
         // エンジンが頼んでいなければ，英数のモードでも送る(ターミナル)
         state.passes_unlisted_keys = None;
         assert!(passing(&state).is_none());
+    }
+
+    #[test]
+    fn capslock_は割り当てたときの修飾キーなしだけエンジンに送る() {
+        let mut session = Session::new(late_engine(Duration::ZERO), Display::Window);
+        let caps = KeyInput {
+            key: Key::CapsLock,
+            ..enter()
+        };
+        // 割り当てていなければ，アプリに渡す(大文字のロックのキーのまま)
+        assert_eq!(session.key(caps.clone(), context()), Output::default());
+        assert!(!session.wants_solo(&Key::CapsLock));
+        session.solo_keys = vec![Key::CapsLock];
+        assert_eq!(session.key(caps.clone(), context()).commit, "かな");
+        // Shift を押した CapsLock は，割り当てていても大文字のロックのキーのまま
+        let mut shift = caps;
+        shift.modifiers.shift = true;
+        assert_eq!(session.key(shift, context()), Output::default());
     }
 
     #[test]

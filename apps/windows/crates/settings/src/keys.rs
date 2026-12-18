@@ -33,6 +33,7 @@ const NAMES: &[&str] = &[
     "RightAlt",
     "LeftCmd",
     "RightCmd",
+    "CapsLock",
 ];
 
 /// 読むときだけ受け付ける別名(KeyStroke.aliases と，画面に出す Windows の名前)
@@ -79,6 +80,7 @@ const LABELS: &[(&str, &str)] = &[
     ("RightAlt", "右Alt"),
     ("LeftCmd", "左Win"),
     ("RightCmd", "右Win"),
+    ("CapsLock", "CapsLock"),
 ];
 
 /// ファンクションキーの番号の範囲(KeyStroke.functionKeys)
@@ -175,6 +177,7 @@ const VIRTUAL_KEYS: &[(u16, &str)] = &[
     (0x19, "Hankaku/Zenkaku"),
     (0xF3, "Hankaku/Zenkaku"),
     (0xF4, "Hankaku/Zenkaku"),
+    (0x14, "CapsLock"),
 ];
 /// USB の LANG1・LANG2 のキー(Apple の JIS キーボードなどの「かな」「英数」)のスキャンコード．
 /// Windows は仮想キーを 0x15・0x19 にして送り，日本語の配列ではカナ・半角/全角と同じ番号になるので，スキャンコードで見分ける
@@ -249,6 +252,7 @@ pub const SPECIAL_KEYS: &[&str] = &[
     "Muhenkan",
     "LeftAlt",
     "RightAlt",
+    "CapsLock",
 ];
 
 /// キーの欄のメニューで付け外しする修飾キー
@@ -503,6 +507,8 @@ pub enum DraftNote {
     Hidden(String),
     /// その文字を打てなくなる
     PlainCharacter,
+    /// CapsLock を割り当てた(大文字のロックの扱いを知らせる)
+    CapsLock,
 }
 
 impl DraftNote {
@@ -512,6 +518,7 @@ impl DraftNote {
             DraftNote::Overrides(row) => crate::strings::keys::duplicate_warning(row),
             DraftNote::Hidden(row) => crate::strings::keys::hidden(row),
             DraftNote::PlainCharacter => crate::strings::keys::PLAIN_CHARACTER.to_string(),
+            DraftNote::CapsLock => crate::strings::platform::CAPS_LOCK_NOTE.to_string(),
         }
     }
 }
@@ -539,7 +546,10 @@ pub fn draft_note(
             DraftNote::Overrides(row)
         });
     }
-    blocks_typing(state, &notation).then_some(DraftNote::PlainCharacter)
+    if blocks_typing(state, &notation) {
+        return Some(DraftNote::PlainCharacter);
+    }
+    (notation == "CapsLock").then_some(DraftNote::CapsLock)
 }
 
 /// 表に出している行(状態・キー・コマンドの名前)を，設定のファイルの値(状態・キーの書き方・コマンド)に戻す．
@@ -707,6 +717,7 @@ mod tests {
             "F24",
             "LeftAlt",
             "RightAlt",
+            "CapsLock",
             "Ctrl ,",
             "Ctrl +",
         ] {
@@ -778,9 +789,10 @@ mod tests {
         assert_eq!(labels[0], "Esc");
         assert_eq!(labels[16], "半角/全角");
         assert_eq!(labels[19..21], ["左Alt", "右Alt"]);
-        assert_eq!(labels[21], "ファンクションキー…");
+        assert_eq!(labels[21], "CapsLock");
+        assert_eq!(labels[22], "ファンクションキー…");
         assert_eq!(
-            labels[22..],
+            labels[23..],
             ["Ctrl を外す", "Alt を付ける", "Shift を付ける"]
         );
     }
@@ -891,6 +903,21 @@ mod tests {
         assert_eq!(
             draft_note("composing", "Ctrl Space", &entries, Some(2)),
             Some(DraftNote::Overrides("入力中・Ctrl+Space・取り消し".into()))
+        );
+    }
+
+    #[test]
+    fn 足す前に_capslock_の扱いを知らせる() {
+        assert_eq!(
+            draft_note("anywhere", "CapsLock", &[], None),
+            Some(DraftNote::CapsLock)
+        );
+        assert_eq!(draft_note("anywhere", "caps lock", &[], None), None);
+        // Shift を押すものは，これまでどおり大文字のロックをかけるので知らせない
+        assert_eq!(draft_note("anywhere", "Shift CapsLock", &[], None), None);
+        assert_eq!(
+            from_key(0x14, 0x3A, None, false, false, false).as_deref(),
+            Some("CapsLock")
         );
     }
 
