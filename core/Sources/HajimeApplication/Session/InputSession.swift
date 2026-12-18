@@ -1802,7 +1802,7 @@ public final class InputSession {
                     rereading.cycle()
                     return KeyResult(handled: true, actions: renderRereading(context: context))
                 }
-                if let shown = shownPrediction, shown.reading == composition.conversionReading {
+                if let shown = actionablePrediction {
                     return KeyResult(handled: true, actions: acceptPrediction(shown, context: context))
                 }
                 guard shownSuggestionPanel != nil, suggestionsShown else { return KeyResult(handled: true) }
@@ -1897,7 +1897,7 @@ public final class InputSession {
             return KeyResult(handled: true, actions: render(context: context))
         case .hidePrediction:
             // 予測のウィンドウに出している語句を「予測に表示しない語句」に入れ，次の予測に替える
-            guard phase == .composing, let shown = shownPrediction, shown.reading == composition.conversionReading,
+            guard phase == .composing, let shown = actionablePrediction,
                   predictionHiding?.hide(shown.prediction.text) == true else { return KeyResult(handled: true) }
             // 打鍵が止まってから予測を出す設定でも，次の予測は待たずに出す(予測を見て押したキーなので)
             if settings.current.predictionDisplay == .afterPause {
@@ -3457,6 +3457,16 @@ public final class InputSession {
         return nil
     }
 
+    /// 今の読みに対して，表示と操作の両方が有効な予測．読みが変わっていれば nil．
+    /// 打ちかけの子音があるときは，その子音と矛盾しない読みの続きを持つ予測だけを残す(Tab で確定でき，確定すると子音も使われる)
+    private var actionablePrediction: ShownPrediction? {
+        guard let shown = shownPrediction else { return nil }
+        if composition.isSettled { return shown.reading == composition.conversionReading ? shown : nil }
+        guard shown.reading == composition.kana, let rest = shown.readingRest,
+              composition.pendingCanContinue(into: rest) else { return nil }
+        return shown
+    }
+
     /// 予測のウィンドウを next に変える操作．出しているものと同じなら何もしない(打つたびにウィンドウを出し直さない)
     private func predictionUpdate(to next: ShownPrediction?) -> [ClientAction] {
         defer { shownPrediction = next }
@@ -3468,6 +3478,8 @@ public final class InputSession {
     /// オフか，予測の読みが分からないときは確定する．入力中の候補のウィンドウから選んで確定したのと同じに，読み全体の候補として確定して学ぶ．
     /// すぐ次のキーで取り消せるよう，入れた文字と確定する前の組み立て中の文字を覚える
     private func acceptPrediction(_ shown: ShownPrediction, context: InputContext) -> [ClientAction] {
+        // 打ちかけの子音(「えぴ」+「s」)は，予測の読みの頭として使ったものとして捨てる(予測の後ろに残さない)
+        if !composition.isSettled { composition.discardPending() }
         if settings.current.predictionKeepsComposing, let rest = shown.readingRest {
             return completePrediction(shown, rest: rest, context: context)
         }
@@ -3756,7 +3768,7 @@ public final class InputSession {
             var marked = composingMarkedText()
             // 予測のウィンドウは，ローマ字を打ちかけているあいだは前の予測を出しておく
             let keepsPrediction = showsPredictions && readingIsLongEnough && !readingIsSettled
-            var nextPrediction = keepsPrediction ? shownPrediction : makePrediction(marked: marked)
+            var nextPrediction = keepsPrediction ? actionablePrediction : makePrediction(marked: marked)
             let suggested = suggestionPanel(predicting: nextPrediction != nil)
             // 変換を待っているあいだは，前の予測と候補のウィンドウをそのまま出しておく(届いたら出し直す)
             let awaiting = missedConversion()

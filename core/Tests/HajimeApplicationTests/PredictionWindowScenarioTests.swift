@@ -123,6 +123,7 @@ struct PredictionWindowScenarioTests {
         let converter = Self.converter()
         converter.predictionTexts["えぴそ"] = ["エピソード"]
         converter.table["えぴそ"] = [("エピソ", nil)]
+        converter.predictionReadings = ["エピソード": "えぴそーど"]
         let harness = Harness(converter: converter, settings: Self.settings())
         harness.type("epi")
         let shown = harness.prediction
@@ -130,6 +131,52 @@ struct PredictionWindowScenarioTests {
         #expect(harness.prediction == shown)
         harness.press(.character("o"))
         #expect(harness.prediction == Prediction(typed: "エピソ", completion: "ード", key: "Tab"))
+    }
+
+    @Test("打ちかけの子音と矛盾しない予測は残して Tab で確定でき，確定すると子音も使われる(後ろに残らない)")
+    func tabCommitsPredictionWithPendingConsonant() {
+        let converter = Self.converter()
+        converter.predictionReadings = ["エピソード": "えぴそーど", "エピローグ": "えぴろーぐ"]
+        let harness = Harness(converter: converter, settings: Self.settings())
+        harness.type("epi")
+        harness.press(.character("s"))
+        #expect(harness.prediction == Prediction(typed: "エピ", completion: "ソード", key: "Tab"))
+        harness.press(.tab)
+        #expect(harness.committed == "エピソード")
+        #expect(harness.prediction == nil)
+        #expect(harness.marked.isEmpty)
+    }
+
+    @Test("打ちかけの子音と矛盾する予測は表示も消し，Tab は何も確定しない")
+    func hidesPredictionContradictingPendingConsonant() {
+        let converter = Self.converter()
+        converter.predictionReadings = ["エピソード": "えぴそーど", "エピローグ": "えぴろーぐ"]
+        let harness = Harness(converter: converter, settings: Self.settings())
+        harness.type("epi")
+        harness.press(.character("k"))
+        #expect(harness.prediction == nil)
+        harness.press(.tab)
+        #expect(harness.committed.isEmpty)
+    }
+
+    @Test("読みを教えない予測は，打ちかけの子音があるとき確かめられないので表示を消す")
+    func hidesPredictionWithoutReadingWhilePending() {
+        let harness = Harness(converter: Self.converter(), settings: Self.settings())
+        harness.type("epi")
+        harness.press(.character("s"))
+        #expect(harness.prediction == nil)
+    }
+
+    @Test("予測を読みに補う設定でも，打ちかけの子音を使って補い，子音は残らない")
+    func completesWithPendingConsonant() {
+        let converter = Self.converter()
+        converter.predictionReadings = ["エピソード": "えぴそーど", "エピローグ": "えぴろーぐ"]
+        let harness = Harness(converter: converter, settings: Self.settings { $0.predictionKeepsComposing = true })
+        harness.type("epi")
+        harness.press(.character("s"))
+        harness.press(.tab)
+        #expect(harness.marked.text == "えぴそーど" || harness.marked.text == "エピソード")
+        #expect(!harness.marked.text.contains("s"))
     }
 }
 

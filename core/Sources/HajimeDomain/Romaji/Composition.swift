@@ -140,6 +140,28 @@ public struct Composition: Sendable, Equatable {
         }
     }
 
+    /// 打ちかけのローマ字が，読みの続き(rest)の頭のかなになりうるか(「s」は「さ」「し」…で始まる続きとは矛盾しない)．
+    /// 打ちかけが無ければ true．ローマ字として読めない打ちかけ(日本語で見せている「か行」など)は false
+    public func pendingCanContinue(into rest: String) -> Bool {
+        guard !pending.isEmpty else { return true }
+        guard !rest.isEmpty, pending.allSatisfy(\.isASCII) else { return false }
+        // これまでの標準の表では，子音の重ね打ち(「s」+「s」)の促音を Composition が持つ
+        if table.resolution == .legacy, pending.count == 1, rest.first == "っ",
+           let letter = pending.first, letter.isLetter, !"aiueon".contains(letter) { return true }
+        return table.entries.contains { key, output in
+            key.hasPrefix(pending) && (rest.hasPrefix(output) || output.hasPrefix(rest))
+        }
+    }
+
+    /// 打ちかけのローマ字を捨てる(予測を選んで読みを補うとき，その子音を使ったものとして扱う)
+    public mutating func discardPending() {
+        guard !pending.isEmpty else { return }
+        pending = ""
+        syntheticPendingCount = 0
+        resolvedByLastKey = nil
+        dropRawKeys()
+    }
+
     /// 行だけで作ったローマ字の表(RomajiTable.isCustom)で組み立てているか
     public var usesCustomRomajiTable: Bool { table.isCustom }
 
