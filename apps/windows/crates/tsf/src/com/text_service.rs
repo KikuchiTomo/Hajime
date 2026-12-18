@@ -68,6 +68,8 @@ const STALL_LIMIT: Duration = Duration::from_millis(ipc::timing::ENGINE_STALL_MI
 const MENU_REGISTRATION_LENGTH: u32 = 64;
 /// 予約したキーで受け取った打鍵が，続けてキーのシンクにも届くのを待つ長さ
 const PRESERVED_ECHO_WINDOW: Duration = Duration::from_millis(500);
+/// 大文字のロックを戻すために送った CapsLock の打鍵が，続けて TSF にも届くのを待つ長さ
+const CAPS_LOCK_ECHO_WINDOW: Duration = Duration::from_millis(500);
 
 thread_local! {
     static ACTIVE: RefCell<Option<ComObject<TextService>>> = const { RefCell::new(None) };
@@ -115,6 +117,8 @@ struct Inner {
     preserved: Vec<Preserved>,
     /// 予約したキーで受け取った打鍵(仮想キー・受け取った時刻)．同じ打鍵がキーのシンクにも届く欄で 2 回扱わないため
     preserved_echo: Option<(u16, Instant)>,
+    /// 大文字のロックを戻すために CapsLock を送った時刻．その打鍵が TSF にも届くので，割り当てたキーとして扱わないため
+    caps_lock_echo: Option<Instant>,
     /// 入力していないときに予約する表のキー(エンジンは組み立て中に表のキーを返さないので，組み立て中はこれを使う)
     idle_chords: Vec<KeyChord>,
     /// 組み立て中に，候補をアプリに描いてもらうかを尋ねた結果と，渡している候補(ui_element)
@@ -361,6 +365,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             if self.holds_alt(wparam) {
                 return Ok(true.into());
             }
+            if self.caps_lock_input(context, wparam, lparam).is_some() {
+                return Ok(true.into());
+            }
             let wanted = self.wants(wparam, lparam).is_some();
             Ok((wanted && !self.passes_secure_field(context)).into())
         })
@@ -392,6 +399,15 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             }
             if self.holds_alt(wparam) {
                 return Ok(true.into());
+            }
+            if let Some(input) = self.caps_lock_input(context, wparam, lparam) {
+                // OS は，TSF に渡す前に大文字のロックを反転している．割り当てたキーは，ロックをかけるために使わないので戻す
+                self.restore_caps_lock();
+                // 押し続けたときのくり返しでは，切り替えを何度も行わない
+                if input.is_repeat == Some(true) {
+                    return Ok(true.into());
+                }
+                return self.send_key(context, input);
             }
             let Some(input) = self.wants(wparam, lparam) else {
                 return Ok(false.into());
@@ -626,6 +642,45 @@ impl TextService_Impl {
         true
     }
 
+    /// CapsLock を切り替えなどのキーに割り当てていて，いま押したのがそのキーなら，エンジンに送る打鍵(R-09)．
+    /// Shift などと一緒に押したとき(大文字のロックをかける)・割り当てていないとき・パスワードの欄・ロックを戻すために送った打鍵は None
+    fn caps_lock_input(
+        &self,
+        context: &ITfContext,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> Option<ipc::KeyInput> {
+        if wparam.0 != usize::from(key::VK_CAPITAL) || self.is_caps_lock_echo() {
+            return None;
+        }
+        let raw = keyboard::read(wparam, lparam)?;
+        let input = key::translate(&raw)?;
+        let takes = filter::takes_caps_lock(self.inner.borrow().state.as_ref(), &input);
+        (takes && !self.passes_secure_field(context)).then_some(input)
+    }
+
+    /// 割り当てた CapsLock を押したあとに，OS が反転した大文字のロックを戻す．
+    /// ロックがかかったときだけ戻す(かかっていたロックを外したのなら，そのまま)
+    fn restore_caps_lock(&self) {
+        if keyboard::caps_lock_on() {
+            self.inner.borrow_mut().caps_lock_echo = Some(Instant::now());
+            keyboard::toggle_caps_lock();
+        }
+    }
+
+    /// この打鍵は，大文字のロックを戻すために送ったものか
+    fn is_caps_lock_echo(&self) -> bool {
+        let mut inner = self.inner.borrow_mut();
+        match inner.caps_lock_echo {
+            Some(at) if at.elapsed() <= CAPS_LOCK_ECHO_WINDOW => true,
+            Some(_) => {
+                inner.caps_lock_echo = None;
+                false
+            }
+            None => false,
+        }
+    }
+
     /// 押したことを受け取った Alt か
     fn held_solo(&self, wparam: WPARAM, lparam: LPARAM) -> Option<Key> {
         let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam))?;
@@ -672,7 +727,11 @@ impl TextService_Impl {
             .state
             .as_ref()
             .and_then(|state| state.keyboard_layout.clone());
-        let raw: RawKey = keyboard::read(wparam, lparam)?.with_layout(layout.as_deref());
+        // CapsLock を切り替えのキーに割り当てているときは，大文字のロックが残っていても，打つ文字に影響させない
+        let ignore_caps_lock =
+            filter::wants_solo(self.inner.borrow().state.as_ref(), &Key::CapsLock);
+        let raw: RawKey =
+            keyboard::read_with(wparam, lparam, ignore_caps_lock)?.with_layout(layout.as_deref());
         if key::is_modifier_only(raw.vk) {
             return None;
         }

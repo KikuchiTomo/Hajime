@@ -60,6 +60,7 @@ public enum WireKey: Sendable, Equatable, Codable {
     case muhenkan
     case leftAlt
     case rightAlt
+    case capsLock
 
     private enum CodingKeys: String, CodingKey {
         case kind, text, number
@@ -117,6 +118,8 @@ public enum WireKey: Sendable, Equatable, Codable {
             self = .leftAlt
         case "rightAlt":
             self = .rightAlt
+        case "capsLock":
+            self = .capsLock
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "知らない種類")
         }
@@ -175,6 +178,8 @@ public enum WireKey: Sendable, Equatable, Codable {
             try container.encode("leftAlt", forKey: .kind)
         case .rightAlt:
             try container.encode("rightAlt", forKey: .kind)
+        case .capsLock:
+            try container.encode("capsLock", forKey: .kind)
         }
     }
 }
@@ -206,6 +211,7 @@ extension WireKey: CustomStringConvertible, CustomDebugStringConvertible {
         case .muhenkan: "WireKey.muhenkan"
         case .leftAlt: "WireKey.leftAlt"
         case .rightAlt: "WireKey.rightAlt"
+        case .capsLock: "WireKey.capsLock"
         }
     }
     public var debugDescription: String { description }

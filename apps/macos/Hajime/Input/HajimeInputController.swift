@@ -33,6 +33,8 @@ final class HajimeInputController: IMKInputController {
     private var thumbShiftTask: Task<Void, Never>?
     /// 左右の ⌥ ⌘ を単独で押しているか(R-09)
     private var soloTap = SoloKeyTap()
+    /// 直前に CapsLock を押したときの，大文字のロックの状態と時刻(ミリ秒)．押したときと離したときの両方が届くキーボードで，2 回押したことにしない
+    private var lastCapsLock: (isOn: Bool, time: UInt32)?
     /// 打ち間違いの見直しの記録．補正が出ないときに，求めなかったのか・時間切れか・直さないと決めたのかを実機で見分けるため．
     /// 打った文字・読み・候補は記録せず，数と時間と結果の種類だけを残す(docs/dev/SECURITY-MODEL.md)
     private static let correctionLogger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "correction")
@@ -86,11 +88,12 @@ final class HajimeInputController: IMKInputController {
         if let event, event.type == .flagsChanged {
             presenter.modifiersChanged(event.modifierFlags)
             handleSoloKey(event, client: sender)
+            handleCapsLock(event, client: sender)
             return false
         }
         if let event, event.type == .keyUp {
             // 離したキーはアプリにも渡す
-            if session.wantsKeyReleases, let client = sender as? any IMKTextInput, let key = NSEventKeyTranslator.translate(event) {
+            if session.wantsKeyReleases, let client = sender as? any IMKTextInput, let key = keyEvent(from: event) {
                 thumbShiftTask?.cancel()
                 finishThumbShift(session.release(key), client: client, context: presenter.context)
                 scheduleThumbShift(client: client, context: presenter.context)
@@ -99,8 +102,30 @@ final class HajimeInputController: IMKInputController {
         }
         soloTap.interrupt()
         guard let event, let client = sender as? any IMKTextInput,
-            let key = NSEventKeyTranslator.translate(event) else { return false }
+            let key = keyEvent(from: event) else { return false }
         return process(key, client: client)
+    }
+
+    /// 押したキーを変える．CapsLock を割り当てているときは，大文字のロックが残っていても英字を小文字のまま扱う(R-09)
+    @MainActor
+    private func keyEvent(from event: NSEvent) -> KeyEvent? {
+        let ignoresCapsLock = event.modifierFlags.contains(.capsLock) && root.settings.current.keymap.assignsCapsLock
+        return NSEventKeyTranslator.translate(event, ignoringCapsLock: ignoresCapsLock)
+    }
+
+    /// CapsLock を押したら，割り当てたキーとして処理する(R-09)．押したことは，CapsLock の flagsChanged で分かる．
+    /// Shift などと一緒に押したときは何もしない(⇧CapsLock は，これまでどおり大文字のロックをかける)．
+    /// 入力メソッドは大文字のロックを戻せない(サンドボックスの中では IOKit を使えない)ので，ロックと点灯は残る
+    @MainActor
+    private func handleCapsLock(_ event: NSEvent, client sender: Any!) {
+        guard event.keyCode == NSEventKeyTranslator.capsLockKeyCode else { return }
+        let isOn = event.modifierFlags.contains(.capsLock), time = NSEventKeyTranslator.pressedAt(event)
+        // 同じ押下に離したときの知らせが続くキーボードでは，ロックの状態が同じまま短い間に届く
+        let isRepeatNotice = lastCapsLock.map { $0.isOn == isOn && time &- $0.time < UInt32(DefaultSettings.capsLockNoticeMilliseconds) } ?? false
+        lastCapsLock = (isOn, time)
+        guard !isRepeatNotice, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
+              root.settings.current.keymap.assignsCapsLock, let client = sender as? any IMKTextInput else { return }
+        _ = process(KeyEvent(.capsLock, pressedAt: time), client: client)
     }
 
     /// 左右の ⌥ ⌘ を単独で押して離したら，割り当てたキーとして処理する(R-09)．修飾キーはアプリにもこれまでどおり渡す

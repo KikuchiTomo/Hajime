@@ -198,6 +198,10 @@ pub fn translate(raw: &RawKey) -> Option<KeyInput> {
         VK_DELETE => Some(Key::Delete),
         VK_CONVERT => Some(Key::Henkan),
         VK_NONCONVERT => Some(Key::Muhenkan),
+        // CapsLock(Shift などを押していないとき)．割り当てていなければ，TSF はここまで受け取らない(filter::takes_caps_lock)
+        VK_CAPITAL if !raw.modifiers.shift && !raw.modifiers.control && !raw.modifiers.alt => {
+            Some(Key::CapsLock)
+        }
         VK_KANJI | VK_DBE_SBCSCHAR | VK_DBE_DBCSCHAR => Some(Key::HankakuZenkaku),
         VK_KANA | VK_DBE_HIRAGANA | VK_DBE_KATAKANA => Some(Key::Kana),
         VK_DBE_ALPHANUMERIC => Some(Key::Eisu),
@@ -321,6 +325,25 @@ mod tests {
             translate(&raw(VK_DBE_ALPHANUMERIC, None)).unwrap().key,
             Key::Eisu
         );
+    }
+
+    #[test]
+    fn capslock_は修飾キーを押していないときだけキーにする() {
+        assert_eq!(
+            translate(&raw(VK_CAPITAL, None)).unwrap().key,
+            Key::CapsLock
+        );
+        for modify in [
+            |key: &mut RawKey| key.modifiers.shift = true,
+            |key: &mut RawKey| key.modifiers.control = true,
+            |key: &mut RawKey| key.modifiers.alt = true,
+        ] {
+            let mut key = raw(VK_CAPITAL, None);
+            modify(&mut key);
+            assert!(translate(&key).is_none());
+        }
+        // 修飾キーだけの押下としては，これまでどおり扱わない
+        assert!(is_modifier_only(VK_CAPITAL));
     }
 
     #[test]

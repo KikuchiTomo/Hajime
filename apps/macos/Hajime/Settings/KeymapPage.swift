@@ -192,7 +192,8 @@ struct KeymapPage: View {
         if let existing = keymap.entries.last(where: { $0.state == draft.state && $0.stroke == stroke }) {
             return Keys.duplicateWarning(Keys.describe(existing))
         }
-        return blocksTyping(KeymapEntry(draft.state, stroke, draft.command)) ? Keys.plainCharacter : nil
+        if blocksTyping(KeymapEntry(draft.state, stroke, draft.command)) { return Keys.plainCharacter }
+        return stroke.key == .capsLock ? Keys.capsLockNote : nil
     }
 
     private func setDraftState(_ state: KeymapState) {
@@ -289,6 +290,11 @@ struct KeymapPage: View {
                     .foregroundStyle(.secondary)
                     .help(Keys.plainCharacter)
                     .accessibilityLabel(Keys.plainCharacter)
+            } else if row.entry.stroke.key == .capsLock {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .help(Keys.capsLockNote)
+                    .accessibilityLabel(Keys.capsLockNote)
             }
         }
     }

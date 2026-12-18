@@ -367,7 +367,14 @@ impl Bridge {
         caps_lock: bool,
     ) -> Option<char> {
         let layout = self.session_ref(display).keyboard_layout()?;
+        // CapsLock を切り替えのキーに割り当てているときは，大文字のロックが残っていても，打つ文字に影響させない
+        let caps_lock = caps_lock && !self.assigns_caps_lock(display);
         hajime_tsf::layout::character(layout, scan, shift, caps_lock)
+    }
+
+    /// CapsLock を切り替えなどのキーに割り当てているか
+    pub fn assigns_caps_lock(&self, display: Display) -> bool {
+        self.session_ref(display).wants_solo(&Key::CapsLock)
     }
 
     /// 入力先で選んでいる文字を，単語の登録に渡す(エンジンが設定の画面を開く)

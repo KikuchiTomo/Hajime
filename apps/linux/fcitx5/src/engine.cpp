@@ -106,6 +106,8 @@ std::optional<KeyCode> keyCode(const fcitx::Key &key) {
         return KeyCode{HAJIME_KEY_HENKAN, {}};
     case FcitxKey_Muhenkan:
         return KeyCode{HAJIME_KEY_MUHENKAN, {}};
+    case FcitxKey_Caps_Lock:
+        return KeyCode{HAJIME_KEY_CAPS_LOCK, {}};
     default:
         break;
     }
@@ -134,6 +136,9 @@ uint32_t soloKind(fcitx::KeySym sym) {
 uint32_t modifiers(const fcitx::Key &key) {
     uint32_t result = 0;
     const auto states = key.states();
+    if (states.test(fcitx::KeyState::CapsLock)) {
+        result |= HAJIME_MODIFIER_CAPS_LOCK;
+    }
     if (states.test(fcitx::KeyState::Shift)) {
         result |= HAJIME_MODIFIER_SHIFT;
     }

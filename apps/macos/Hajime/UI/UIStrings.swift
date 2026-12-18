@@ -685,6 +685,7 @@ enum UIStrings {
         static func hidden(by winners: String) -> String { "同じキーの行があるため無効: \(winners)" }
         static func partlyHidden(states: String, by winners: String) -> String { "\(states)では次の行が優先: \(winners)" }
         static let plainCharacter = "この状態ではこの文字を入力できなくなります"
+        static let capsLockNote = "大文字のロックと点灯は残ります。日本語入力中の文字には影響しませんが、英数入力中はアプリにそのまま渡るので大文字になります。Shift を押しながらなら、これまでどおりロックをかけられます。システム設定の入力ソースにある「CapsLock で切り替える」は、オフにしてください。"
         static func duplicateWarning(_ row: String) -> String { "同じキーの行より優先します: \(row)" }
         static func missing(state: String, command: String) -> String { "\(state)に「\(command)」のキーがありません" }
         static let addStandardKeys = "既定のキーを追加"
@@ -697,7 +698,7 @@ enum UIStrings {
         /// 特別なキーとして選べるキー(押して記録しにくいもの)
         static let specialKeyChoices: [KeyStroke.Key] = [
             .escape, .enter, .tab, .space, .backspace, .delete, .up, .down, .left, .right, .home, .end, .pageUp, .pageDown,
-            .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan, .leftOption, .rightOption, .leftCommand, .rightCommand,
+            .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan, .leftOption, .rightOption, .leftCommand, .rightCommand, .capsLock,
         ]
     }
     enum ModeIndicator {
