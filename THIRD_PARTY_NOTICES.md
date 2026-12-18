@@ -651,6 +651,7 @@ http://nicola.sunicom.co.jp/spec/kikaku.htm
 
 https://github.com/ggml-org/llama.cpp
 改変したもの: https://github.com/azooKey/llama.cpp
+Hajime IME の改変: https://github.com/KikuchiTomo/llama.cpp (タグ b9637-azookey.1-hajime.1．x86 の Q5_K・Q6_K の行列の積を，複数列を同時に計算する形にした．計算結果は元と同じ)
 
 ```
 MIT License

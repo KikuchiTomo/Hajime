@@ -1,4 +1,4 @@
-﻿# Zenzai が使う llama.cpp の Windows 向けのビルドを，azooKey の llama.cpp(b9637-azookey.1)のソースから作る．
+﻿# Zenzai が使う llama.cpp の Windows 向けのビルドを，azooKey の llama.cpp(b9637-azookey.1)に Hajime IME の改変を足した版(b9637-azookey.1-hajime.1)のソースから作る．
 # 公式のビルドは zenz の語の分け方(gpt2-small-japanese-char)を知らず，zenz のモデルを読めない．そのため azooKey の改変を含むソースからビルドする．
 # エンジン(core)の AzooKeyKanaKanjiConverter は Windows では llama.cpp をシステムのライブラリとして探すので，
 # 出力の場所を LIB(リンク時の llama.lib・ggml.lib)と PATH(実行時の llama.dll・ggml*.dll)に足して使う．
@@ -12,9 +12,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# タグ b9637-azookey.1 のコミット(MIT．THIRD_PARTY_NOTICES.md の llama.cpp)
-$repository = 'https://github.com/azooKey/llama.cpp'
-$commit = '66afb885a8ddcc0511798aec9fb5a01017941018'
+# タグ b9637-azookey.1-hajime.1 のコミット(MIT．THIRD_PARTY_NOTICES.md の llama.cpp)
+$repository = 'https://github.com/KikuchiTomo/llama.cpp'
+$commit = 'b3ae5413d9ed578b79a8baf2dfce4fb2212f9b15'
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "llama-$([guid]::NewGuid())"
 $source = Join-Path $work 'source'
