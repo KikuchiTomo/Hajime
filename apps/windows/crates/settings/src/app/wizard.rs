@@ -1137,24 +1137,25 @@ impl Wizard {
                         });
                         y += height;
                     }
-                    if step.is_last() {
-                        y += gap;
-                        let inner = width - size::CHEVRON_SIZE - space::INLINE;
-                        let note = measure
-                            .wrapped_height(
-                                crate::strings::platform::SETUP_FINISHED_NOTE,
-                                TextStyle::Caption,
-                                inner,
-                            )
-                            .max(size::NOTE_LINE_HEIGHT);
-                        parts.push(Part {
-                            kind: PartKind::TaskbarNote,
-                            rect: Rect::new(0.0, y, width, note),
-                        });
-                        y += note;
-                    }
                 }
             }
+        }
+        // 最後のページの終わりに，入力方法を切り替える場所の案内を添える
+        if step.is_last() {
+            y += gap;
+            let inner = width - size::CHEVRON_SIZE - space::INLINE;
+            let note = measure
+                .wrapped_height(
+                    crate::strings::platform::SETUP_FINISHED_NOTE,
+                    TextStyle::Caption,
+                    inner,
+                )
+                .max(size::NOTE_LINE_HEIGHT);
+            parts.push(Part {
+                kind: PartKind::TaskbarNote,
+                rect: Rect::new(0.0, y, width, note),
+            });
+            y += note;
         }
         (parts, y + space::INSET)
     }

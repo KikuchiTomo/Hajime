@@ -34,4 +34,4 @@ Releases are published only on [GitHub Releases](https://github.com/KikuchiTomo/
 
 ## Privacy policy
 
-Hajime IME connects to https://haji.men only when the user selects "更新を確認" (Check for Updates). It does not send anything the user types over the network. See the [privacy policy](privacy.en.md).
+Hajime IME connects to https://haji.men only when the user selects "更新を確認" (Check for Updates) or turns on "更新を自動で確認" (Check for Updates Automatically, off by default). It does not send anything the user types over the network. See the [privacy policy](privacy.en.md).

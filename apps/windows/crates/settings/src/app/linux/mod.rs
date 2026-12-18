@@ -9,6 +9,8 @@ pub use draw as d2d;
 pub mod edit;
 pub mod frame;
 mod icons;
+pub mod net;
+pub mod notify;
 pub mod os;
 mod state;
 pub mod uia;

@@ -186,6 +186,9 @@ public struct Settings: Sendable, Equatable {
     public var branchSegmentsPerGroup = DefaultSettings.branchSegmentsPerGroup
     /// 分岐図のウィンドウの幅の決め方
     public var branchWindowWidth = BranchWindowWidth.fit
+    /// 分岐図で枝が小さくなったとき，大きいほうの大きさと位置を保つ秒数．操作が無いまま過ぎたら，新しい大きさと位置へ動かす．
+    /// 大きくなるときはすぐ反映する．0 なら，小さくなるときもすぐ反映する
+    public var branchShrinkDelay = DefaultSettings.branchShrinkDelay
     /// 変換して分岐図を出した直後に，幹の上(文節)を選んだ状態にする．← → でそのまま文節を移れる．オフなら先頭の候補を選んだ状態で始まる．
     /// 矢印キーで木をたどれるキー設定のときだけ効く
     public var branchStartsOnTrunk = DefaultSettings.branchStartsOnTrunk
@@ -280,6 +283,8 @@ public struct Settings: Sendable, Equatable {
     public var termFields = TermFieldSettings()
     /// 使い方を記録する(回数だけを端末の中に)
     public var recordsUsage = true
+    /// 新しいバージョンが出たかを 1 日に 1 回まで自動で確かめて知らせる(R-19)．通信するので既定ではオフ
+    public var checksForUpdates = DefaultSettings.checksForUpdates
 
     // MARK: 見た目
     public var theme = ThemePreference.automatic
@@ -392,6 +397,7 @@ public struct Settings: Sendable, Equatable {
         lateCorrectionTimeout = clamp(lateCorrectionTimeout.isFinite ? lateCorrectionTimeout : DefaultSettings.lateCorrectionTimeout, DefaultSettings.lateCorrectionTimeoutRange)
         modeIndicatorDuration = clamp(modeIndicatorDuration.isFinite ? modeIndicatorDuration : 0.8, DefaultSettings.modeIndicatorDurationRange)
         candidateFontSize = clamp(candidateFontSize.isFinite ? candidateFontSize : 15, DefaultSettings.candidateFontSizeRange)
+        branchShrinkDelay = clamp(branchShrinkDelay.isFinite ? branchShrinkDelay : DefaultSettings.branchShrinkDelay, DefaultSettings.branchShrinkDelayRange)
         paletteColumns = clamp(paletteColumns, DefaultSettings.paletteColumnsRange)
         paletteRows = clamp(paletteRows, DefaultSettings.paletteRowsRange)
         paletteCellSize = clamp(paletteCellSize.isFinite ? paletteCellSize : DefaultSettings.paletteCellSize, DefaultSettings.paletteCellSizeRange)
@@ -524,13 +530,14 @@ extension Settings: Codable {
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case rereading, rereadingDelay, dimsAgreedText
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
+        case branchShrinkDelay
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case convertingArrowStyle
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
-        case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage
+        case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage, checksForUpdates
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
         case handShiftCorrection, looseReadings, phoneticSpelling, dynamicDictionary, conversionMacros, macros, macroSkipsSameReading, launcherCommands, commands
@@ -638,6 +645,7 @@ extension Settings: Codable {
         read(.showsFewerItems, into: \.showsFewerItems)
         read(.branchSegmentsPerGroup, into: \.branchSegmentsPerGroup)
         read(.branchWindowWidth, into: \.branchWindowWidth)
+        read(.branchShrinkDelay, into: \.branchShrinkDelay)
         read(.branchStartsOnTrunk, into: \.branchStartsOnTrunk)
         read(.convertingArrowStyle, into: \.convertingArrowStyle)
         read(.alwaysShowsBranchHints, into: \.alwaysShowsBranchHints)
@@ -683,6 +691,7 @@ extension Settings: Codable {
         read(.termDictionary, into: \.termDictionary)
         read(.termFields, into: \.termFields)
         read(.recordsUsage, into: \.recordsUsage)
+        read(.checksForUpdates, into: \.checksForUpdates)
         read(.theme, into: \.theme)
         read(.candidateFontSize, into: \.candidateFontSize)
         read(.showsModeIndicator, into: \.showsModeIndicator)
@@ -808,6 +817,7 @@ extension Settings: Codable {
         try container.encode(showsFewerItems, forKey: .showsFewerItems)
         try container.encode(branchSegmentsPerGroup, forKey: .branchSegmentsPerGroup)
         try container.encode(branchWindowWidth, forKey: .branchWindowWidth)
+        try container.encode(branchShrinkDelay, forKey: .branchShrinkDelay)
         try container.encode(branchStartsOnTrunk, forKey: .branchStartsOnTrunk)
         try container.encode(convertingArrowStyle, forKey: .convertingArrowStyle)
         try container.encode(alwaysShowsBranchHints, forKey: .alwaysShowsBranchHints)
@@ -851,6 +861,7 @@ extension Settings: Codable {
         try container.encode(termDictionary, forKey: .termDictionary)
         try container.encode(termFields, forKey: .termFields)
         try container.encode(recordsUsage, forKey: .recordsUsage)
+        try container.encode(checksForUpdates, forKey: .checksForUpdates)
         try container.encode(theme, forKey: .theme)
         try container.encode(candidateFontSize, forKey: .candidateFontSize)
         try container.encode(showsModeIndicator, forKey: .showsModeIndicator)

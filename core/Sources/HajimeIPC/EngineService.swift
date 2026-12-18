@@ -660,7 +660,7 @@ public final class EngineService {
             do { try extraVocabulary.remove() } catch { return .fileFailed(reason: WireFileFailure(error)) }
             return .extraVocabulary(info: WireExtraVocabularyInfo(extraVocabulary.status))
         case .installExtraVocabulary, .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary, .previewImport, .importUserDictionary, .exportUserDictionary,
-             .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList:
+             .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList, .readKeymapFile, .exportKeymap:
             // ファイルの読み書きは reply で受ける(時間がかかるので，答えるのを待つ形にする)
             return .error(code: .malformed)
         case .writeSettings(let wanted):
@@ -1307,7 +1307,8 @@ public final class EngineService {
         let current = settings.current
         return WirePresentation(theme: current.theme.rawValue, fontSize: current.candidateFontSize,
                                 modeIndicatorMilliseconds: Self.milliseconds(current.modeIndicatorDuration),
-                                customTheme: current.activeCustomTheme.map(WireCustomTheme.init))
+                                customTheme: current.activeCustomTheme.map(WireCustomTheme.init),
+                                branchShrinkDelayMilliseconds: Self.milliseconds(current.branchShrinkDelay))
     }
 }
 

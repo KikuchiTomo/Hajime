@@ -51,6 +51,10 @@ struct Metrics {
     pixel_scale: f32,
     /// ウィンドウの幅の下限(影を除く)
     min_width: f32,
+    /// ウィンドウの高さの下限(影を除く)
+    min_height: f32,
+    /// 窓の上の端から幹の文節の上の端までの下限
+    min_top: f32,
 }
 
 /// 区切りの線の上と下，カードと枝のあいだの空き
@@ -88,6 +92,8 @@ impl Metrics {
                 font_size: look.font_size,
                 pixel_scale: look.pixel_scale,
                 min_width: (look.min_width - shadow).max(0.0),
+                min_height: (look.min_height - shadow).max(0.0),
+                min_top: look.min_top,
             };
         }
         Self {
@@ -102,6 +108,8 @@ impl Metrics {
             font_size: look.font_size,
             pixel_scale: look.pixel_scale,
             min_width: (look.min_width - shadow).max(0.0),
+            min_height: (look.min_height - shadow).max(0.0),
+            min_top: look.min_top,
         }
     }
 
@@ -568,6 +576,9 @@ struct Layout {
     /// 注釈・知らせの行を置き始める y
     notes_top: f32,
     heading: Option<Frame>,
+    /// 窓の上の端から幹の文節の上の端まで．下限を足す前(natural_top)と足したあと(node_top)
+    natural_top: f32,
+    node_top: f32,
 }
 
 // 配置を 1 か所で決める(macOS の BranchView.makeLayout)．幹・枝の向き・縦の並びの順に決めるので長い
@@ -927,7 +938,22 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
     };
 
     // 縦の並び．上から，見出し(連想)・文字種・境目の案内・幹の文節・幹の線・候補・候補の下の行
-    let mut y = metrics.inset;
+    // 小さくなった枝を保っているあいだ(R-17)は，幹の位置が動かないよう，上の並びの前に空きを足す
+    let stack = if shows_heading {
+        metrics.note_height + GAP * 2.0 + candidate::FRAME_WIDTH
+    } else {
+        0.0
+    } + if kind_widths.is_empty() {
+        0.0
+    } else {
+        tag + space::INSET + map::STOP_SIZE + space::INSET
+    } + if focus.is_some() && !shows_heading {
+        tag + space::INSET
+    } else {
+        0.0
+    };
+    result.natural_top = metrics.inset + stack;
+    let mut y = metrics.inset + (metrics.min_top - result.natural_top).max(0.0);
     if shows_heading {
         result.heading = Some(Frame::new(
             metrics.text_inset(),
@@ -982,6 +1008,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
         y += tag + space::INSET;
     }
     let node_top = y;
+    result.node_top = node_top;
     y += metrics.row_height;
     result.rail_y = (y + map::RAIL_HEIGHT / 2.0).round();
     y += map::RAIL_HEIGHT;
@@ -1191,7 +1218,7 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
         }
     }
     result.width = width;
-    result.height = height.ceil();
+    result.height = height.ceil().max(metrics.min_height);
     result
 }
 
@@ -1248,6 +1275,25 @@ fn tag_max_x(painter: &Painter, note: &str, row: Frame, direction: f32) -> f32 {
         row.max_x() - part::ROW_PADDING_X
     } else {
         row.x + part::ROW_PADDING_X + painter.tag_width(note)
+    }
+}
+
+/// 分岐図の窓の大きさ(影を含む)と幹の位置．下限(look の min_height・min_top)を使わずに決めると，保たない今の大きさと位置になる
+/// (小さくなった枝を遅れて縮めるかを決めるのに使う．R-17)．幅は，幅を固定する設定では下限を使わないので 0
+pub fn branch_extent(whole: &BranchMap, look: &Look, measure: &dyn Measure) -> super::Extent {
+    let (shown, _) = shown_group(whole);
+    let map: &BranchMap = &shown;
+    let metrics = Metrics::new(look, measure);
+    let painter = Painter::new(look, measure);
+    let layout = layout(map, &metrics, &painter, look.rest_opacity);
+    super::Extent {
+        width: if map.keeps_width == Some(true) {
+            0.0
+        } else {
+            layout.width + metrics.shadow
+        },
+        height: layout.height + metrics.shadow,
+        top: layout.node_top,
     }
 }
 
@@ -2169,6 +2215,7 @@ mod tests {
             continues_after: None,
             keeps_width: None,
             detail: None,
+            conversion_id: None,
         }
     }
 
@@ -2455,6 +2502,7 @@ mod tests {
                 continues_after: None,
                 keeps_width: None,
                 detail: None,
+                conversion_id: None,
             };
             let scene = branch_map(&split, &Look::new(&theme, 15.0), &Fixed);
             let texts = texts(&scene);
@@ -2902,6 +2950,26 @@ mod tests {
         let narrow = branch_map(&fixed, &Look::new(&theme, 15.0), &Fixed);
         look.min_width = narrow.width + 40.0;
         assert_eq!(branch_map(&fixed, &look, &Fixed).width, narrow.width);
+    }
+
+    #[test]
+    fn 高さと幹の位置の下限があれば縮めず_下限が無ければ今の大きさと位置になる() {
+        let theme = theme("automatic");
+        let natural = branch_map(&map(), &Look::new(&theme, 15.0), &Fixed);
+        let extent = branch_extent(&map(), &Look::new(&theme, 15.0), &Fixed);
+        assert_eq!(extent.height, natural.height);
+        let mut look = Look::new(&theme, 15.0);
+        look.min_height = natural.height + 50.0;
+        look.min_top = extent.top + 30.0;
+        let held = branch_map(&map(), &look, &Fixed);
+        assert_eq!(held.height, natural.height + 50.0);
+        // 幹の位置が下限の分だけ下がる(上の並びの前に空きを足す)
+        assert_eq!(branch_extent(&map(), &look, &Fixed).top, extent.top + 30.0);
+        // 下限が小さければ今のまま
+        look.min_height = natural.height - 10.0;
+        look.min_top = extent.top - 10.0;
+        assert_eq!(branch_map(&map(), &look, &Fixed).height, natural.height);
+        assert_eq!(branch_extent(&map(), &look, &Fixed).top, extent.top);
     }
 
     #[test]

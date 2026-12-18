@@ -82,6 +82,13 @@ extension SettingsFields {
         return try read(settings, names: ["keymap"])
     }
 
+    /// 読み込んだ行から作る表を，keymap の項目として返す(ひな形と同じ形)
+    public static func keymapValues(_ entries: [KeymapEntry]) throws(Failure) -> String {
+        var settings = DefaultSettings.settings
+        settings.keymap = Keymap(entries)
+        return try read(settings, names: ["keymap"])
+    }
+
     /// values の keymap の項目(表)を調べ，使われない行・文字を打てなくなる行・キーの無い確定と取り消しを返す
     public static func keymapReport(_ values: String) throws(Failure) -> WireKeymapReport {
         let keymap = try merge(values, into: DefaultSettings.settings).settings.keymap

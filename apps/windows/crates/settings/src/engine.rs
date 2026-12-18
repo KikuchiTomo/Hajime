@@ -97,9 +97,11 @@ impl std::fmt::Debug for WordRegistration {
 }
 
 /// ファイルの読み書きの結果
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum FileOutcome {
     Done,
+    /// 読んだキー設定のファイル(表はまだ置き換えない．中身を確かめてから置き換える)
+    KeymapFile(ipc::KeymapFile),
     /// 読み込んで足した件数と，形が合わずに飛ばした件数(数えない読み込みでは 0)．
     /// note は，飛ばした行の理由と数の文(配列の表のファイルの読み込みだけ)
     Imported {
@@ -158,6 +160,7 @@ impl<E: Engine> EngineStore<E> {
                 skipped,
                 note,
             }),
+            Some(ResponseBody::KeymapFile { file }) => Ok(FileOutcome::KeymapFile(file)),
             Some(ResponseBody::FileFailed { reason }) => Ok(FileOutcome::Failed(reason)),
             Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
             Some(_) => Err(StoreError::Malformed),

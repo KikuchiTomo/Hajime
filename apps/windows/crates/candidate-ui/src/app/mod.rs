@@ -32,6 +32,7 @@ pub(crate) mod render;
 #[cfg(target_os = "linux")]
 #[path = "linux/render.rs"]
 pub(crate) mod render;
+pub(crate) mod shrink;
 #[cfg(debug_assertions)]
 mod snapshot;
 pub(crate) mod steady;
@@ -127,6 +128,8 @@ struct App {
     hint_hold: hold::HintHold,
     /// 分岐図で同じ文節を選んでいるあいだの，ウィンドウの位置と幅
     steady: steady::Steady,
+    /// 分岐図の枝が小さくなったときに，大きいほうの大きさと位置を保つ覚え書き(R-17)
+    shrink: shrink::Shrink,
     hold_polling: bool,
     /// 前のフレームで案内を濃くしている途中だったか
     hint_fading: bool,
@@ -217,6 +220,7 @@ pub fn run() {
         font_size: f64::from(tokens::size::candidate::FONT_SIZE),
         mode_indicator_milliseconds: tokens::motion::mode_indicator::VISIBLE as u32,
         custom_theme: None,
+        branch_shrink_delay_milliseconds: None,
     };
     let notifier = plain.notifier();
     let reader_inbox = inbox.clone();
@@ -256,6 +260,7 @@ pub fn run() {
             reported_mirrored: false,
             hint_hold: hold::HintHold::default(),
             steady: steady::Steady::default(),
+            shrink: shrink::Shrink::default(),
             hold_polling: false,
             hint_fading: false,
             scene: None,
@@ -345,6 +350,7 @@ fn on_timer(timer: Timer) {
         Timer::Motion => app.step_motion(),
         Timer::Hold => app.step_hold(),
         Timer::Reading => app.step_reading(),
+        Timer::Shrink => app.step_shrink(),
     });
 }
 
@@ -459,6 +465,8 @@ impl App {
                     self.hint_hold.other_key();
                 }
                 self.arrived = false;
+                // 操作があった．小さくなった枝を縮める待ち時間を数え直す(変換を始め直したときは，保った大きさを捨てる)
+                self.shrink.arrived(map.conversion_id, Instant::now());
                 // 同じ文節を選んでいるあいだは，候補を移ってもウィンドウの位置を取り替えない
                 self.steady.show(&map);
                 self.content = Content::BranchMap(Box::new(map));
@@ -636,11 +644,52 @@ impl App {
 
     /// ウィンドウの大きさの動きと重ね変わりの 1 フレーム．どちらも終わったら時計を止める
     fn step_motion(&mut self) {
-        if self.resize.is_none() && self.crossfade.is_none() && self.bubble_glide.is_none() {
+        if self.resize.is_none()
+            && self.crossfade.is_none()
+            && self.bubble_glide.is_none()
+            && !self.shrink.is_gliding()
+        {
             self.window().stop_timer(Timer::Motion);
             return;
         }
         self.refresh();
+    }
+
+    /// 小さくなった枝を保っていた時間が過ぎた．縮め始める(R-17)
+    fn step_shrink(&mut self) {
+        self.window().stop_timer(Timer::Shrink);
+        self.refresh();
+    }
+
+    /// 分岐図の枝が小さくなったときの待ち時間(設定の branchShrinkDelay．届いていなければ 0 で，すぐ縮める)
+    fn shrink_delay(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(
+            self.presentation
+                .branch_shrink_delay_milliseconds
+                .unwrap_or(0),
+        ))
+    }
+
+    /// 分岐図の窓の大きさと幹の位置の下限(小さくなった枝を保つ分)．分岐図でなければ何もせず，覚えを捨てる
+    fn shrink_floor(&mut self, style: &mut Look, measure: &render::TextMeasure, now: Instant) {
+        let Content::BranchMap(map) = &self.content else {
+            self.shrink.reset();
+            self.window().stop_timer(Timer::Shrink);
+            return;
+        };
+        let delay = self.shrink_delay();
+        let animates = !self.system.reduce_motion();
+        // 同じ文節を選んでいるあいだの幅の下限は，保つ分を含めずに覚える
+        let (wake, natural_width) = self.shrink.apply(map, style, measure, now, delay, animates);
+        self.steady.shown(natural_width);
+        match wake {
+            shrink::Wake::Frame => self.window().start_timer(Timer::Motion, FRAME_MILLISECONDS),
+            shrink::Wake::After(wait) => {
+                let milliseconds = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
+                self.window().start_timer(Timer::Shrink, milliseconds);
+            }
+            shrink::Wake::None => self.window().stop_timer(Timer::Shrink),
+        }
     }
 
     /// ウィンドウの大きさの動き．出ているウィンドウの大きさが変わったら，前の大きさ(動いている途中ならその大きさ)から新しい大きさへ動かす．
@@ -1073,6 +1122,7 @@ impl App {
         style.pixel_scale = self.window().scale();
         // 分岐図で同じ文節を選んでいるあいだは，ウィンドウの幅を広げるだけで狭めない
         style.min_width = self.steady.min_width();
+        self.shrink_floor(&mut style, &measure, Instant::now());
         let build = |content: &Content, style: &Look| match content {
             Content::Hidden => None,
             Content::Candidates(list) => Some(scene::candidate_list(list, style, &measure)),
@@ -1090,9 +1140,6 @@ impl App {
         // 分岐図は，ウィンドウの大きさと中身をその瞬間に替える(動いているあいだは候補を読めないため．macOS #566 と同じ)
         let instant = typing || matches!(self.content, Content::BranchMap(_));
         let natural = scene.as_ref().map(|scene| (scene.width, scene.height));
-        if let (Content::BranchMap(_), Some((width, _))) = (&self.content, natural) {
-            self.steady.shown(width);
-        }
         if instant {
             self.resize = None;
         }

@@ -698,6 +698,26 @@ enum UIStrings {
         static func duplicateWarning(_ row: String) -> String { "同じキーの行より優先します: \(row)" }
         static func missing(state: String, command: String) -> String { "\(state)に「\(command)」のキーがありません" }
         static let addStandardKeys = "既定のキーを追加"
+        static let fileMenu = "ファイル"
+        static let importFile = "ファイルから読み込む…"
+        static let exportFile = "ファイルに書き出す…"
+        static let exportFileName = "keymap.tsv"
+        static let importFileTitle = "キー設定のファイルを読み込みますか？"
+        static let importFileFailed = "キー設定のファイルを読み込めませんでした。ファイルのサイズか形式が正しくないか、取り込める行がありません"
+        static let exportFileFailed = "キー設定を書き出せませんでした"
+        static let replace = "置き換える"
+        static func fileSummary(name: String, format: KeymapFile.Format, accepted: Int, skipped: Int) -> String {
+            let kind = format == .mozc ? "Google 日本語入力の形式" : "Hajime IME の形式"
+            return "\(name)（\(kind)）: 取り込める行 \(accepted) 行、取り込めない行 \(skipped) 行。置き換えると現在の表は消えます。"
+        }
+        static let inspectionTitle = "読み込んだ表の検査"
+        static let inspectionClean = "使われない行、文字を打てなくなる行、確定・取り消しのキーの不足はありません"
+        static func inspectionHidden(_ count: Int) -> String { "同じキーの行に負けて使われない行: \(count) 行" }
+        static func inspectionBlocking(_ count: Int) -> String { "文字を打てなくなる行: \(count) 行" }
+        static let skippedTitle = "取り込めない行"
+        static func skippedRow(line: Int, text: String, reason: String) -> String {
+            line > 0 ? "\(line) 行目: \(text)（\(reason)）" : "\(reason)（\(text.isEmpty ? "上限を超えた行" : text)）"
+        }
 
         /// 行を 1 行の文にする(警告の中で行を示す)
         static func describe(_ entry: KeymapEntry) -> String {
@@ -999,6 +1019,14 @@ enum UIStrings {
             }
         }
 
+        // 更新の確認
+        static let updatesTitle = "更新の確認"
+        static let updatesDetail = "新しいバージョンが出たときに知らせます。オンにすると、1 日に 1 回まで、haji.men(https://haji.men/download/latest.json)に最新のバージョンを問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。オフのあいだは、「更新を確認」を押したとき以外は通信しません。"
+        static let updatesAutomatic = "自動で確認する"
+        static let updatesAutomaticDetail = "新しいバージョンがあれば、通知で 1 度だけ知らせます。"
+        static let updatesManual = "自動では確認しない"
+        static let updatesManualDetail = "あとから設定の「情報」で変えられます。"
+
         // アプリごとの入力モード
         static let appModesTitle = "アプリごとの入力モード"
         static let appModesDetail = "除外設定でアプリを追加して選択します。"
@@ -1128,6 +1156,7 @@ enum UIStrings {
         static let branchSegments = "ツリー表示に一度に表示する文節数"
         static func branchSegmentCount(_ value: Int) -> String { value == 0 ? "すべて" : "\(value) 文節" }
         static let branchWindowWidth = "ツリー表示のウィンドウ幅"
+        static let branchShrinkDelay = "ツリー表示を縮めるまでの時間"
 
         static func label(for width: BranchWindowWidth) -> String {
             switch width {
@@ -1507,6 +1536,8 @@ enum UIStrings {
         /// バージョンの表示(ADR 0008．Windows と同じ「v0.1.0 (macOS)」の形)
         static func versionValue(_ version: String) -> String { "v\(version) (macOS)" }
         static let checkForUpdates = "更新を確認"
+        static let checksForUpdates = "更新を自動で確認"
+        static let checksForUpdatesNote = "オンにすると、1 日に 1 回まで、新しいバージョンが出ていないかを haji.men に問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。新しいバージョンがあれば、通知で 1 度だけ知らせます。オフのあいだは、「更新を確認」を押したとき以外は通信しません。"
         static let acknowledgements = "謝辞"
         static let noticesMissing = "謝辞のファイルが見つかりません"
         static let licenseText = "ライセンス全文"
@@ -1562,7 +1593,7 @@ extension UIStrings {
             "showsPartOfSpeech": UIStrings.Settings.showsPartOfSpeech, "showsUsageExamples": UIStrings.Settings.showsUsageExamples,
             "showsHomophones": UIStrings.Settings.showsHomophones,
             "proofreading": UIStrings.Settings.proofreading, "misreadings": Features.misreadings, "prefersKatakana": Features.prefersKatakana,
-            "showsVariantRow": Choice.variantRow, "showsReadingWindow": Choice.readingWindow, "showsKeyHints": Choice.keyHints, "showsFewerItems": Choice.fewerItems, "branchStartsOnTrunk": Choice.branchStartsOnTrunk, "branchSegmentsPerGroup": Choice.branchSegments, "branchWindowWidth": Choice.branchWindowWidth, "convertingArrowStyle": Choice.convertingArrowStyle, "alwaysShowsBranchHints": Choice.branchHintsAlways, "numberKeySelection": UIStrings.Settings.numberKeySelection,
+            "showsVariantRow": Choice.variantRow, "showsReadingWindow": Choice.readingWindow, "showsKeyHints": Choice.keyHints, "showsFewerItems": Choice.fewerItems, "branchStartsOnTrunk": Choice.branchStartsOnTrunk, "branchSegmentsPerGroup": Choice.branchSegments, "branchWindowWidth": Choice.branchWindowWidth, "convertingArrowStyle": Choice.convertingArrowStyle, "branchShrinkDelay": Choice.branchShrinkDelay, "alwaysShowsBranchHints": Choice.branchHintsAlways, "numberKeySelection": UIStrings.Settings.numberKeySelection,
             "dateConversion": UIStrings.Settings.dateConversion, "symbolConversion": UIStrings.Settings.symbolConversion,
             "emojiConversion": UIStrings.Settings.emojiConversion, "emojiWordConversion": UIStrings.Settings.emojiWordConversion,
             "emojiCandidatePosition": UIStrings.Settings.emojiCandidatePosition,
@@ -1579,7 +1610,7 @@ extension UIStrings {
             "profileRules": UIStrings.Settings.appsTab, "restrainsLiveConversionInCode": More.restrainsLiveConversionInCode,
             "autoDirectModeInGames": More.autoDirectModeInGames, "returnsToDirectInGames": More.returnsToDirectInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
-            "recordsUsage": UIStrings.Settings.recordsUsage, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
+            "recordsUsage": UIStrings.Settings.recordsUsage, "checksForUpdates": More.checksForUpdates, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
             "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftWindow": Choice.thumbShiftWindow,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,
             "importedDictionaries": Dictionaries.imported, "associationDictionaries": Association.dictionaries,
@@ -1620,6 +1651,7 @@ extension UIStrings {
             case .exclusions: "除外設定"
             case .usage: "統計"
             case .commands: "コマンド"
+            case .updates: "更新の確認"
             }
         }
     }

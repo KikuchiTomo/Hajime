@@ -692,6 +692,10 @@ impl ListButtons {
 fn list_files(control: &Control) -> Option<ListFiles> {
     Some(match control {
         Control::List(spec, _) => match spec.path {
+            "keymap" => ListFiles {
+                import: FileTask::ImportKeymap,
+                export: FileTask::ExportKeymap,
+            },
             "customRomaji" => ListFiles::rule_list(RuleList::Romaji),
             ROMAJI_TABLE_ROWS => ListFiles::rule_list(RuleList::RomajiTable),
             "correction.rules" => ListFiles::rule_list(RuleList::CorrectionRules),
@@ -1261,6 +1265,7 @@ pub enum RangeKind {
     ReviewCorrectionTimeout,
     LateCorrectionTimeout,
     ModeIndicatorDuration,
+    BranchShrinkDelay,
     CandidateFontSize,
     AssociationLimit,
     ThumbShiftWindow,
@@ -1301,6 +1306,7 @@ impl RangeKind {
             RangeKind::CustomThemeCornerRadius => ranges.custom_theme_corner_radius,
             RangeKind::MeaningSenseLimit => ranges.meaning_sense_limit,
             RangeKind::BranchSegmentsPerGroup => ranges.branch_segments_per_group,
+            RangeKind::BranchShrinkDelay => ranges.branch_shrink_delay,
             RangeKind::EmojiCandidatePosition => ranges.emoji_candidate_position,
             RangeKind::EmojiCandidateCount => ranges.emoji_candidate_count,
             RangeKind::CommonEnglishWordPosition => ranges.common_english_word_position,
@@ -1666,6 +1672,11 @@ fn conversion() -> Vec<Section> {
                     choice::BRANCH_WINDOW_WIDTH,
                     "branchWindowWidth",
                     options::BRANCH_WINDOW_WIDTHS,
+                ),
+                Row::seconds(
+                    choice::BRANCH_SHRINK_DELAY,
+                    "branchShrinkDelay",
+                    RangeKind::BranchShrinkDelay,
                 ),
                 Row::seconds(
                     more::LIVE_CONVERSION_DELAY,
@@ -3220,6 +3231,13 @@ fn about() -> Vec<Section> {
     }
     vec![
         Section::untitled(general),
+        // 更新を自動で確かめるか．送る内容は注記で伝える
+        Section {
+            title: None,
+            rows: vec![Row::toggle(more::CHECKS_FOR_UPDATES, "checksForUpdates")],
+            footer: Some(more::CHECKS_FOR_UPDATES_NOTE),
+            footer_variants: &[],
+        },
         Section {
             title: Some(more::ACKNOWLEDGEMENTS),
             rows,

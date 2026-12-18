@@ -39,7 +39,19 @@ public final class InputSession {
     private var romajiTable: (choice: RomajiTableChoice, rows: [RomajiRule], rules: [RomajiRule], table: RomajiTable) = (.standard, [], [], .standard)
     /// 記号をまとめる決まり．利用者の変えた決まりが変わったときだけ作り直す
     private var symbolSequences: (rules: [SymbolRule], set: SymbolSequenceSet) = ([], .standard)
-    private var phase: Phase = .composing
+    private var phase: Phase = .composing {
+        didSet {
+            // 読みの入力から変換へ移ったら，新しい変換(確定・取り消しでいったん読みの入力に戻るので，始め直しも数える)
+            if case .composing = oldValue, !isComposingPhase(phase) { conversionSerial &+= 1 }
+        }
+    }
+    /// 変換を始めた回数．分岐図に載せ，描く側が始め直しを見分けるのに使う(LatticePanel.conversionID)
+    private var conversionSerial: UInt32 = 0
+
+    private func isComposingPhase(_ phase: Phase) -> Bool {
+        if case .composing = phase { return true }
+        return false
+    }
     /// 英単語の補正(R-02)
     private let corrector: EnglishWordCorrector
     /// ローマ字入力以外の入力方式．ローマ字入力は共通の処理が受け持つ
@@ -3884,6 +3896,7 @@ public final class InputSession {
             }
             if let pendingNote { panel.note = pendingNote }
             panel.hintsOnHold = !settings.current.alwaysShowsBranchHints
+            panel.conversionID = conversionSerial
             return [.setMarkedText(marked), .showLattice(panel)]
         }
     }
@@ -4597,6 +4610,7 @@ public final class InputSession {
             panel.columns[edit.index] = column
         }
         panel.hintsOnHold = !settings.current.alwaysShowsBranchHints
+        panel.conversionID = conversionSerial
         applyTrunk(to: &panel, lattice: lattice)
         return [.setMarkedText(MarkedText(segments, caret: caret)), .showLattice(panel)]
     }
@@ -5084,6 +5098,7 @@ public final class InputSession {
             }
             var panel = PanelBuilder.associationLatticePanel(for: lattice, list: list, perPage: settings.current.branchCandidatesPerPage)
             panel.hintsOnHold = !settings.current.alwaysShowsBranchHints
+            panel.conversionID = conversionSerial
             applyTrunk(to: &panel, lattice: lattice)
             // 先の枝の丸の中身として出す: 丸の並びと，元の候補(候補の列に控えめに出す)を添える
             if branchStations, let current = branchStation, case .lattice(let original) = origin {

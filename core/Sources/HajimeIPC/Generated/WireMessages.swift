@@ -885,6 +885,42 @@ extension WireImportPreview: CustomStringConvertible, CustomDebugStringConvertib
     public var debugDescription: String { description }
 }
 
+public struct WireKeymapSkippedRow: Sendable, Equatable, Codable {
+    public var line: UInt32
+    public var text: String
+    public var reason: String
+
+    public init(line: UInt32, text: String, reason: String) {
+        self.line = line
+        self.text = text
+        self.reason = reason
+    }
+}
+
+extension WireKeymapSkippedRow: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireKeymapSkippedRow" }
+    public var debugDescription: String { description }
+}
+
+public struct WireKeymapFile: Sendable, Equatable, Codable {
+    public var format: String
+    public var values: String
+    public var accepted: UInt32
+    public var skipped: [WireKeymapSkippedRow]
+
+    public init(format: String, values: String, accepted: UInt32, skipped: [WireKeymapSkippedRow]) {
+        self.format = format
+        self.values = values
+        self.accepted = accepted
+        self.skipped = skipped
+    }
+}
+
+extension WireKeymapFile: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "WireKeymapFile" }
+    public var debugDescription: String { description }
+}
+
 public struct WireImportedDictionaryInfo: Sendable, Equatable, Codable {
     public var id: String
     public var name: String
@@ -1229,6 +1265,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case importSettings(path: String)
     case importProfileRules(path: String)
     case exportProfileRules(path: String)
+    case readKeymapFile(path: String)
+    case exportKeymap(path: String)
     case importRuleList(list: WireRuleList, path: String)
     case exportRuleList(list: WireRuleList, path: String)
     case readSymbolItems(kind: WireSymbolKind)
@@ -1351,6 +1389,10 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .importProfileRules(path: container.decode(String.self, forKey: .path))
         case "exportProfileRules":
             self = try .exportProfileRules(path: container.decode(String.self, forKey: .path))
+        case "readKeymapFile":
+            self = try .readKeymapFile(path: container.decode(String.self, forKey: .path))
+        case "exportKeymap":
+            self = try .exportKeymap(path: container.decode(String.self, forKey: .path))
         case "importRuleList":
             self = try .importRuleList(list: container.decode(WireRuleList.self, forKey: .list), path: container.decode(String.self, forKey: .path))
         case "exportRuleList":
@@ -1555,6 +1597,12 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case .exportProfileRules(let path):
             try container.encode("exportProfileRules", forKey: .type)
             try container.encode(path, forKey: .path)
+        case .readKeymapFile(let path):
+            try container.encode("readKeymapFile", forKey: .type)
+            try container.encode(path, forKey: .path)
+        case .exportKeymap(let path):
+            try container.encode("exportKeymap", forKey: .type)
+            try container.encode(path, forKey: .path)
         case .importRuleList(let list, let path):
             try container.encode("importRuleList", forKey: .type)
             try container.encode(list, forKey: .list)
@@ -1710,6 +1758,8 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .importSettings: "WireRequestBody.importSettings"
         case .importProfileRules: "WireRequestBody.importProfileRules"
         case .exportProfileRules: "WireRequestBody.exportProfileRules"
+        case .readKeymapFile: "WireRequestBody.readKeymapFile"
+        case .exportKeymap: "WireRequestBody.exportKeymap"
         case .importRuleList: "WireRequestBody.importRuleList"
         case .exportRuleList: "WireRequestBody.exportRuleList"
         case .readSymbolItems: "WireRequestBody.readSymbolItems"
@@ -1782,6 +1832,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case symbolItems(items: [WireSymbolItem])
     case symbolSaved(result: WireSymbolSaveResult)
     case settingsFields(values: String)
+    case keymapFile(file: WireKeymapFile)
     case keymapReport(report: WireKeymapReport)
     case themeReport(issues: [WireContrastIssue])
     case usage(values: String, firstCandidateRate: Double?)
@@ -1795,7 +1846,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case wordRegistration(word: String?, reading: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, note, items, result, values, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
+        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, note, items, result, values, file, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1838,6 +1889,8 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
             self = try .symbolSaved(result: container.decode(WireSymbolSaveResult.self, forKey: .result))
         case "settingsFields":
             self = try .settingsFields(values: container.decode(String.self, forKey: .values))
+        case "keymapFile":
+            self = try .keymapFile(file: container.decode(WireKeymapFile.self, forKey: .file))
         case "keymapReport":
             self = try .keymapReport(report: container.decode(WireKeymapReport.self, forKey: .report))
         case "themeReport":
@@ -1927,6 +1980,9 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
         case .settingsFields(let values):
             try container.encode("settingsFields", forKey: .type)
             try container.encode(values, forKey: .values)
+        case .keymapFile(let file):
+            try container.encode("keymapFile", forKey: .type)
+            try container.encode(file, forKey: .file)
         case .keymapReport(let report):
             try container.encode("keymapReport", forKey: .type)
             try container.encode(report, forKey: .report)
@@ -1989,6 +2045,7 @@ extension WireResponseBody: CustomStringConvertible, CustomDebugStringConvertibl
         case .symbolItems: "WireResponseBody.symbolItems"
         case .symbolSaved: "WireResponseBody.symbolSaved"
         case .settingsFields: "WireResponseBody.settingsFields"
+        case .keymapFile: "WireResponseBody.keymapFile"
         case .keymapReport: "WireResponseBody.keymapReport"
         case .themeReport: "WireResponseBody.themeReport"
         case .usage: "WireResponseBody.usage"
@@ -2449,8 +2506,9 @@ public struct WireBranchMap: Sendable, Equatable, Codable {
     public var continuesAfter: Bool?
     public var keepsWidth: Bool?
     public var detail: WireBranchDetail?
+    public var conversionId: UInt32?
 
-    public init(columns: [WireBranchColumn], position: UInt32, total: UInt32, note: WireNote? = nil, hints: [WireKeyHint], association: WireAssociationHeading? = nil, associationHint: String? = nil, associationKey: String? = nil, meaningPlacement: WireMeaningPlacement? = nil, collapsesVariants: Bool? = nil, collapsesDetail: Bool? = nil, placedHints: WireBranchHints? = nil, trunkFocused: Bool? = nil, pageSize: UInt32? = nil, hintsOnHold: Bool? = nil, groupStart: UInt32? = nil, groupEnd: UInt32? = nil, continuesBefore: Bool? = nil, continuesAfter: Bool? = nil, keepsWidth: Bool? = nil, detail: WireBranchDetail? = nil) {
+    public init(columns: [WireBranchColumn], position: UInt32, total: UInt32, note: WireNote? = nil, hints: [WireKeyHint], association: WireAssociationHeading? = nil, associationHint: String? = nil, associationKey: String? = nil, meaningPlacement: WireMeaningPlacement? = nil, collapsesVariants: Bool? = nil, collapsesDetail: Bool? = nil, placedHints: WireBranchHints? = nil, trunkFocused: Bool? = nil, pageSize: UInt32? = nil, hintsOnHold: Bool? = nil, groupStart: UInt32? = nil, groupEnd: UInt32? = nil, continuesBefore: Bool? = nil, continuesAfter: Bool? = nil, keepsWidth: Bool? = nil, detail: WireBranchDetail? = nil, conversionId: UInt32? = nil) {
         self.columns = columns
         self.position = position
         self.total = total
@@ -2472,6 +2530,7 @@ public struct WireBranchMap: Sendable, Equatable, Codable {
         self.continuesAfter = continuesAfter
         self.keepsWidth = keepsWidth
         self.detail = detail
+        self.conversionId = conversionId
     }
 }
 
@@ -2899,12 +2958,14 @@ public struct WirePresentation: Sendable, Equatable, Codable {
     public var fontSize: Double
     public var modeIndicatorMilliseconds: UInt32
     public var customTheme: WireCustomTheme?
+    public var branchShrinkDelayMilliseconds: UInt32?
 
-    public init(theme: String, fontSize: Double, modeIndicatorMilliseconds: UInt32, customTheme: WireCustomTheme? = nil) {
+    public init(theme: String, fontSize: Double, modeIndicatorMilliseconds: UInt32, customTheme: WireCustomTheme? = nil, branchShrinkDelayMilliseconds: UInt32? = nil) {
         self.theme = theme
         self.fontSize = fontSize
         self.modeIndicatorMilliseconds = modeIndicatorMilliseconds
         self.customTheme = customTheme
+        self.branchShrinkDelayMilliseconds = branchShrinkDelayMilliseconds
     }
 }
 

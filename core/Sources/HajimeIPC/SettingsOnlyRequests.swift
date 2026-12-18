@@ -18,7 +18,7 @@ extension WireRequestBody {
              .takeWordRegistration, .importDictionary, .removeDictionary, .importAssociationDictionary, .removeAssociationDictionary,
              .readTargets, .readLinkedDictionaries, .addLinkedDictionary, .removeLinkedDictionary, .setLinkedDictionaryEnabled, .reloadLinkedDictionaries,
              .readExtraVocabulary, .installExtraVocabulary, .removeExtraVocabulary,
-             .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList, .previewImport,
+             .exportSettings, .importSettings, .importProfileRules, .exportProfileRules, .importRuleList, .exportRuleList, .readKeymapFile, .exportKeymap, .previewImport,
              .readSync, .setSyncFolder, .setSyncEnabled, .setSyncScope, .setSyncLocalField, .syncNow:
             true
         }
