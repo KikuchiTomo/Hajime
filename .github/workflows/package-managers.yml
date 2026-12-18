@@ -1,0 +1,50 @@
+name: Package Managers
+
+# 公開済みのリリースの SHA256SUMS.txt から，Homebrew(cask)・winget・Scoop・AUR のマニフェストを作り，Artifact に置く．
+# 手で動かしたときだけ動く．どこへも送らない(登録先への PR や push は tools/release/package-managers/README.md の手順で人が行う):
+#   gh workflow run package-managers.yml -f tag=v0.4.4
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: マニフェストを作るリリースのタグ(v0.4.4 など)
+        required: true
+        type: string
+      product-code:
+        description: その版の .msi の ProductCode({GUID}．winget 用．省けば入れない)
+        required: false
+        type: string
+      release-date:
+        description: リリースの日付(YYYY-MM-DD．winget 用．省けば入れない)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          # 入力は利用者が付けた文字列なので，シェルに直接埋め込まず環境変数で渡す
+          TAG: ${{ inputs.tag }}
+          PRODUCT_CODE: ${{ inputs.product-code }}
+          RELEASE_DATE: ${{ inputs.release-date }}
+        run: |
+          version=${TAG#v}
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir sums
+          set --
+          if [ -n "$PRODUCT_CODE" ]; then set -- "$@" --product-code "$PRODUCT_CODE"; fi
+          if [ -n "$RELEASE_DATE" ]; then set -- "$@" --release-date "$RELEASE_DATE"; fi
+          tools/release/package-managers/render.sh "$version" sums manifests "$@"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-manager-manifests
+          path: manifests
+          if-no-files-found: error

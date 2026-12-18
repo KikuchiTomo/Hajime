@@ -1,0 +1,43 @@
+{
+    "version": "@VERSION@",
+    "description": "Japanese input method with neural kana-kanji conversion",
+    "homepage": "https://haji.men/",
+    "license": "MIT,Apache-2.0,CC-BY-SA-4.0,OFL-1.1",
+    "notes": [
+        "Hajime IME is installed for all users with a Windows Installer package, so a UAC prompt appears.",
+        "After installing, restart the PC, then add Hajime IME in Settings > Time & language > Language & region."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/KikuchiTomo/Hajime/releases/download/v@VERSION@/Hajime-IME-@VERSION@.msi",
+            "hash": "@MSI_SHA256@"
+        }
+    },
+    "installer": {
+        "script": [
+            "$msi = (Get-ChildItem $dir -Filter '*.msi' | Select-Object -First 1).FullName",
+            "$p = Start-Process msiexec.exe -ArgumentList @('/i', \"`\"$msi`\"\", '/qn', '/norestart') -Verb RunAs -Wait -PassThru",
+            "if ($p.ExitCode -notin 0, 3010) { throw \"msiexec failed: $($p.ExitCode)\" }"
+        ]
+    },
+    "uninstaller": {
+        "script": [
+            "$msi = (Get-ChildItem $dir -Filter '*.msi' | Select-Object -First 1).FullName",
+            "$p = Start-Process msiexec.exe -ArgumentList @('/x', \"`\"$msi`\"\", '/qn', '/norestart') -Verb RunAs -Wait -PassThru",
+            "if ($p.ExitCode -notin 0, 3010) { throw \"msiexec failed: $($p.ExitCode)\" }"
+        ]
+    },
+    "checkver": {
+        "github": "https://github.com/KikuchiTomo/Hajime"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/KikuchiTomo/Hajime/releases/download/v$version/Hajime-IME-$version.msi"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS.txt"
+        }
+    }
+}
