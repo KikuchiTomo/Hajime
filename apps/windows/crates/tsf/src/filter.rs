@@ -48,6 +48,16 @@ pub fn wants_solo(state: Option<&SessionState>, key: &Key) -> bool {
         .is_some_and(|keys| keys.contains(key))
 }
 
+/// CapsLock を，切り替えなどのキーとして受け取るか．エンジンが頼んだときの，Shift などを押していない CapsLock だけ
+/// (Shift を押したものは，これまでどおり OS が大文字のロックをかける)
+pub fn takes_caps_lock(state: Option<&SessionState>, input: &KeyInput) -> bool {
+    input.key == Key::CapsLock
+        && !input.modifiers.shift
+        && !input.modifiers.control
+        && !input.modifiers.alt
+        && wants_solo(state, &Key::CapsLock)
+}
+
 /// キーを離したことも，エンジンに知らせるか
 pub fn wants_release(state: Option<&SessionState>) -> bool {
     state.is_some_and(|state| state.wants_key_releases == Some(true))
@@ -173,6 +183,38 @@ mod tests {
             passes_unlisted_keys: None,
             consumes_only_letters: None,
         }
+    }
+
+    #[test]
+    fn capslock_は頼まれたときの修飾キーなしだけ受け取る() {
+        let mut asked = state(InputMode::Direct, false, vec![]);
+        asked.solo_keys = Some(vec![Key::CapsLock]);
+        let caps = |modifiers| input(Key::CapsLock, modifiers);
+        assert!(takes_caps_lock(Some(&asked), &caps(plain())));
+        // 組み立て中でも，割り当てていなければ OS に任せる
+        let mut composing = state(InputMode::Japanese, true, vec![]);
+        assert!(!takes_caps_lock(Some(&composing), &caps(plain())));
+        composing.solo_keys = Some(vec![Key::CapsLock]);
+        assert!(takes_caps_lock(Some(&composing), &caps(plain())));
+        // Shift・Ctrl・Alt を押していれば，大文字のロックをかけるキーのまま
+        for modifiers in [
+            Modifiers {
+                shift: true,
+                ..plain()
+            },
+            Modifiers {
+                control: true,
+                ..plain()
+            },
+            Modifiers {
+                alt: true,
+                ..plain()
+            },
+        ] {
+            assert!(!takes_caps_lock(Some(&asked), &caps(modifiers)));
+        }
+        assert!(!takes_caps_lock(None, &caps(plain())));
+        assert!(!takes_caps_lock(Some(&asked), &input(Key::Henkan, plain())));
     }
 
     #[test]

@@ -91,6 +91,8 @@ final class OnboardingModel: ObservableObject {
         settings.calculation = draft.calculation
         settings.postalCodeConversion = draft.postalCodeConversion
         settings.dateConversion = draft.dateConversion
+        // 更新の自動の確認(通信するので既定ではオフ)．利用者が選んだ値だけを保存する
+        settings.checksForUpdates = draft.checksForUpdates
         // 試験的な機能(既定ではオフ)．ここで写さないと，初期設定でオンにしても保存されない
         for spotlight in OnboardingSpotlight.allCases {
             settings[keyPath: spotlight.setting] = draft[keyPath: spotlight.setting]

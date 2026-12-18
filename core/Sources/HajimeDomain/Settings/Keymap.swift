@@ -53,6 +53,12 @@ public struct Keymap: Sendable, Equatable {
         self.index = WinnerIndex(entries)
     }
 
+    /// CapsLock(Shift などを押さないもの)を，切り替えなどのキーに割り当てているか(R-09)．
+    /// 割り当てていれば，OS が大文字のロックをかけたままでも，打つ文字はロックの影響を受けない
+    public var assignsCapsLock: Bool {
+        entries.contains { $0.stroke == KeyStroke(.capsLock) }
+    }
+
     public static func == (lhs: Keymap, rhs: Keymap) -> Bool {
         lhs.entries == rhs.entries && lhs.unknownEntries == rhs.unknownEntries
     }

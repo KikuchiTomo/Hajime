@@ -284,15 +284,12 @@ fn with_wizard<T>(f: impl FnOnce(&mut Wizard) -> T) -> Option<T> {
     })
 }
 
-/// ウィザードのウィンドウを開く．すでに開いていれば開かない
+/// ウィザードのウィンドウを開く．二重に開かないことは起動のとき(mod.rs の run)に決めている
 pub fn open(
     catalog: Catalog,
     connect: fn(&Timing) -> Option<Store>,
     options: Options,
 ) -> Option<Window> {
-    if ffi::window_exists(CLASS) {
-        return None;
-    }
     ffi::register_class(CLASS, Some(procedure), false);
     let window = ffi::create(
         WINDOW_EX_STYLE::default(),
@@ -1140,24 +1137,25 @@ impl Wizard {
                         });
                         y += height;
                     }
-                    if step.is_last() {
-                        y += gap;
-                        let inner = width - size::CHEVRON_SIZE - space::INLINE;
-                        let note = measure
-                            .wrapped_height(
-                                crate::strings::platform::SETUP_FINISHED_NOTE,
-                                TextStyle::Caption,
-                                inner,
-                            )
-                            .max(size::NOTE_LINE_HEIGHT);
-                        parts.push(Part {
-                            kind: PartKind::TaskbarNote,
-                            rect: Rect::new(0.0, y, width, note),
-                        });
-                        y += note;
-                    }
                 }
             }
+        }
+        // 最後のページの終わりに，入力方法を切り替える場所の案内を添える
+        if step.is_last() {
+            y += gap;
+            let inner = width - size::CHEVRON_SIZE - space::INLINE;
+            let note = measure
+                .wrapped_height(
+                    crate::strings::platform::SETUP_FINISHED_NOTE,
+                    TextStyle::Caption,
+                    inner,
+                )
+                .max(size::NOTE_LINE_HEIGHT);
+            parts.push(Part {
+                kind: PartKind::TaskbarNote,
+                rect: Rect::new(0.0, y, width, note),
+            });
+            y += note;
         }
         (parts, y + space::INSET)
     }

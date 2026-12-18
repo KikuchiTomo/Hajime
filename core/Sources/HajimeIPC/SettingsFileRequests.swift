@@ -102,6 +102,18 @@ extension EngineService {
                 try await files.exportRuleList(RuleList(list), to: path)
                 return .done
             }
+        case .readKeymapFile(let path):
+            return { files throws(SettingsFileFailure) in
+                let file = try await files.readKeymapFile(from: path)
+                guard let values = try? SettingsFields.keymapValues(file.entries) else { throw .unreadable }
+                return .keymapFile(file: WireKeymapFile(format: file.format.rawValue, values: values, accepted: UInt32(clamping: file.entries.count),
+                                                        skipped: file.skipped.map { WireKeymapSkippedRow(line: UInt32(clamping: $0.line), text: $0.text, reason: $0.reason.rawValue) }))
+            }
+        case .exportKeymap(let path):
+            return { files throws(SettingsFileFailure) in
+                try await files.exportKeymap(to: path)
+                return .done
+            }
         default:
             return nil
         }

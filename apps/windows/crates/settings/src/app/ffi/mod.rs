@@ -7,6 +7,7 @@ pub mod edit;
 pub mod frame;
 pub mod hash;
 pub mod net;
+pub mod notify;
 pub mod uia;
 mod win32;
 

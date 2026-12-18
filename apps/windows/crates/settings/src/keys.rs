@@ -33,6 +33,7 @@ const NAMES: &[&str] = &[
     "RightAlt",
     "LeftCmd",
     "RightCmd",
+    "CapsLock",
 ];
 
 /// 読むときだけ受け付ける別名(KeyStroke.aliases と，画面に出す Windows の名前)
@@ -79,6 +80,7 @@ const LABELS: &[(&str, &str)] = &[
     ("RightAlt", "右Alt"),
     ("LeftCmd", "左Win"),
     ("RightCmd", "右Win"),
+    ("CapsLock", "CapsLock"),
 ];
 
 /// ファンクションキーの番号の範囲(KeyStroke.functionKeys)
@@ -175,6 +177,7 @@ const VIRTUAL_KEYS: &[(u16, &str)] = &[
     (0x19, "Hankaku/Zenkaku"),
     (0xF3, "Hankaku/Zenkaku"),
     (0xF4, "Hankaku/Zenkaku"),
+    (0x14, "CapsLock"),
 ];
 /// USB の LANG1・LANG2 のキー(Apple の JIS キーボードなどの「かな」「英数」)のスキャンコード．
 /// Windows は仮想キーを 0x15・0x19 にして送り，日本語の配列ではカナ・半角/全角と同じ番号になるので，スキャンコードで見分ける
@@ -249,6 +252,7 @@ pub const SPECIAL_KEYS: &[&str] = &[
     "Muhenkan",
     "LeftAlt",
     "RightAlt",
+    "CapsLock",
 ];
 
 /// キーの欄のメニューで付け外しする修飾キー
@@ -486,12 +490,68 @@ const TYPING_STATES: &[&str] = &["anywhere", "idle", "composing"];
 /// 修飾キーの無い文字のキーを，文字を打つ状態に置いた行か(core の KeymapEntry.blocksTyping と KeyStroke.isPlainCharacter)．
 /// Shift だけを押した文字のキーも，その文字を打てなくなる
 pub fn blocks_typing(state: &str, key: &str) -> bool {
-    let Some(notation) = canonical(key) else {
-        return false;
-    };
+    canonical(key).is_some_and(|notation| is_plain_character(&notation))
+        && TYPING_STATES.contains(&state)
+}
+
+/// 修飾キーの無い(Shift だけの)文字のキーか．notation は canonical で整えた書き方
+/// (core の KeyStroke.isPlainCharacter．変換マクロのショートカットにはできない)
+pub fn is_plain_character(notation: &str) -> bool {
     let mut parts: Vec<&str> = notation.split(' ').collect();
     let character = parts.pop().is_some_and(|key| key.chars().count() == 1);
-    character && parts.iter().all(|part| *part == "Shift") && TYPING_STATES.contains(&state)
+    character && parts.iter().all(|part| *part == "Shift")
+}
+
+/// 変換中には効かないコマンド(core の KeymapCommand.states に変換中が無いもの)
+const NOT_WHILE_CONVERTING: &[&str] = &[
+    "convert",
+    "convertWithoutLearning",
+    "deleteBackward",
+    "insertBoundary",
+    "acceptSuggestion",
+    "revertSuggestion",
+    "hidePrediction",
+    "forgetLastCommit",
+    "reconvert",
+    "undoPrediction",
+    "undoCommit",
+];
+
+/// 変換マクロのショートカットが効かない行(shortcuts は一覧の並びの，ショートカットの書き方とオンかどうか)．
+/// キー設定の表の変換中の行(変換中に効くコマンドの いつでも の行を含む)を先に使い，次に上にあるオンのマクロを使う
+/// (core の ConversionMacros.conflict)．オフの行と，ショートカットの無い行は効かない印を付けない
+pub fn macro_shortcut_conflicts(
+    keymap: Option<&serde_json::Value>,
+    shortcuts: &[(String, bool)],
+) -> Vec<bool> {
+    let taken: Vec<String> = keymap
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let text = |name: &str| row.get(name).and_then(serde_json::Value::as_str);
+            let applies = match text("state")? {
+                "converting" => true,
+                "anywhere" => !NOT_WHILE_CONVERTING.contains(&text("command")?),
+                _ => false,
+            };
+            applies.then(|| canonical(text("key")?)).flatten()
+        })
+        .collect();
+    let mut earlier: Vec<String> = Vec::new();
+    shortcuts
+        .iter()
+        .map(|(shortcut, enabled)| {
+            let Some(key) = canonical(shortcut) else {
+                return false;
+            };
+            let conflict = taken.contains(&key) || earlier.contains(&key);
+            if *enabled {
+                earlier.push(key);
+            }
+            *enabled && conflict
+        })
+        .collect()
 }
 
 /// 足す前の新しい行に添える知らせ(macOS の KeymapPage の draftNote)
@@ -503,6 +563,8 @@ pub enum DraftNote {
     Hidden(String),
     /// その文字を打てなくなる
     PlainCharacter,
+    /// CapsLock を割り当てた(大文字のロックの扱いを知らせる)
+    CapsLock,
 }
 
 impl DraftNote {
@@ -512,6 +574,7 @@ impl DraftNote {
             DraftNote::Overrides(row) => crate::strings::keys::duplicate_warning(row),
             DraftNote::Hidden(row) => crate::strings::keys::hidden(row),
             DraftNote::PlainCharacter => crate::strings::keys::PLAIN_CHARACTER.to_string(),
+            DraftNote::CapsLock => crate::strings::platform::CAPS_LOCK_NOTE.to_string(),
         }
     }
 }
@@ -539,7 +602,10 @@ pub fn draft_note(
             DraftNote::Overrides(row)
         });
     }
-    blocks_typing(state, &notation).then_some(DraftNote::PlainCharacter)
+    if blocks_typing(state, &notation) {
+        return Some(DraftNote::PlainCharacter);
+    }
+    (notation == "CapsLock").then_some(DraftNote::CapsLock)
 }
 
 /// 表に出している行(状態・キー・コマンドの名前)を，設定のファイルの値(状態・キーの書き方・コマンド)に戻す．
@@ -613,6 +679,43 @@ mod tests {
             "Ctrl+Alt+E、F12"
         );
         assert_eq!(super::assigned(Some(&keymap), "symbolPalette"), "なし");
+    }
+
+    #[test]
+    fn 変換マクロのショートカットは表の変換中の行と上のマクロに負ける() {
+        let keymap = serde_json::json!([
+            {"state": "converting", "key": "Right", "command": "enterBranch"},
+            {"state": "anywhere", "key": "Ctrl j", "command": "japaneseMode"},
+            {"state": "anywhere", "key": "Ctrl u", "command": "undoCommit"},
+            {"state": "composing", "key": "Ctrl o", "command": "convert"},
+        ]);
+        let shortcuts: Vec<(String, bool)> = [
+            ("Right", true),
+            ("Ctrl J", true),
+            ("Ctrl U", true),
+            ("Ctrl O", true),
+            ("Ctrl K", true),
+            ("ctrl+k", true),
+            ("Ctrl M", false),
+            ("Ctrl M", true),
+            ("", true),
+        ]
+        .iter()
+        .map(|(key, enabled)| (key.to_string(), *enabled))
+        .collect();
+        assert_eq!(
+            super::macro_shortcut_conflicts(Some(&keymap), &shortcuts),
+            vec![true, true, false, false, false, true, false, false, false]
+        );
+    }
+
+    #[test]
+    fn 修飾キーの無い文字のキーは文字を打てなくなる() {
+        assert!(super::is_plain_character("Shift k"));
+        assert!(super::is_plain_character("k"));
+        assert!(!super::is_plain_character("Ctrl k"));
+        assert!(!super::is_plain_character("F5"));
+        assert!(!super::is_plain_character("Space"));
     }
 
     #[test]
@@ -707,6 +810,7 @@ mod tests {
             "F24",
             "LeftAlt",
             "RightAlt",
+            "CapsLock",
             "Ctrl ,",
             "Ctrl +",
         ] {
@@ -778,9 +882,10 @@ mod tests {
         assert_eq!(labels[0], "Esc");
         assert_eq!(labels[16], "半角/全角");
         assert_eq!(labels[19..21], ["左Alt", "右Alt"]);
-        assert_eq!(labels[21], "ファンクションキー…");
+        assert_eq!(labels[21], "CapsLock");
+        assert_eq!(labels[22], "ファンクションキー…");
         assert_eq!(
-            labels[22..],
+            labels[23..],
             ["Ctrl を外す", "Alt を付ける", "Shift を付ける"]
         );
     }
@@ -891,6 +996,21 @@ mod tests {
         assert_eq!(
             draft_note("composing", "Ctrl Space", &entries, Some(2)),
             Some(DraftNote::Overrides("入力中・Ctrl+Space・取り消し".into()))
+        );
+    }
+
+    #[test]
+    fn 足す前に_capslock_の扱いを知らせる() {
+        assert_eq!(
+            draft_note("anywhere", "CapsLock", &[], None),
+            Some(DraftNote::CapsLock)
+        );
+        assert_eq!(draft_note("anywhere", "caps lock", &[], None), None);
+        // Shift を押すものは，これまでどおり大文字のロックをかけるので知らせない
+        assert_eq!(draft_note("anywhere", "Shift CapsLock", &[], None), None);
+        assert_eq!(
+            from_key(0x14, 0x3A, None, false, false, false).as_deref(),
+            Some("CapsLock")
         );
     }
 

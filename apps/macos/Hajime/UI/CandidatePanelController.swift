@@ -28,6 +28,14 @@ final class CandidatePanelController {
     private var held: PanelPlacement.Placement?
     /// ウィンドウの枠線を動かしている途中か
     private var isAnimatingFrame = false
+    /// 分岐図の枝が小さくなったときに，大きいほうの大きさと位置を保つ覚え書き(R-17)．時計は表示の側だけで持ち，キーの処理は待たせない
+    private var shrinkHold = BranchShrinkHold()
+    private var shrinkTimer: Timer?
+    /// 保つ秒数(設定の branchShrinkDelay)と，分岐図を最後に置いた入力位置
+    private var shrinkDelay = 0.0
+    private var latticeCaret = NSRect.zero
+    /// 出している分岐図の変換の番号(LatticePanel.conversionID)
+    private var shownConversion: UInt32 = 0
 
     /// 候補をマウスで押したときに知らせる先．押した対象(PointerTarget)を渡す
     var onChoose: ((PointerTarget) -> Void)? {
@@ -44,6 +52,7 @@ final class CandidatePanelController {
     }
 
     func show(_ panel: CandidatePanel, caret: NSRect, theme: ThemeChoice, fontSize: Double, keys: Keymap, showsHints: Bool) {
+        resetShrink()
         view.keys = keys
         view.showsHints = showsHints
         view.theme = ResolvedTheme.resolve(theme)
@@ -69,7 +78,7 @@ final class CandidatePanelController {
         announceSelection(panel)
     }
 
-    func showLattice(_ panel: LatticePanel, caret: NSRect, theme: ThemeChoice, fontSize: Double, keys: Keymap, showsHints: Bool) {
+    func showLattice(_ panel: LatticePanel, caret: NSRect, theme: ThemeChoice, fontSize: Double, keys: Keymap, showsHints: Bool, shrinkDelay: Double) {
         branchView.keys = keys
         branchView.showsHints = showsHints
         branchView.theme = ResolvedTheme.resolve(theme)
@@ -78,9 +87,17 @@ final class CandidatePanelController {
         shownLattice = panel
         shownList = nil
         branchView.panel = panel
-        // 分岐図は動かさない．キーで起きる変化(候補・文節を移る，枝の反転，幹の送り，ウィンドウの幅の変化)も，あとから届いた中身も，その瞬間に差し替える
-        // (文字の位置が変わる変化を動かすと，読めない時間ができる．動くのは，修飾キーを押し続けて出す案内だけ)
-        present(branchView, size: branchView.fittingSize(for: panel), caret: caret, theme: branchView.theme, animatesFrame: false, holdsEdges: true)
+        // 分岐図は，大きくなる変化も，キーで起きる中身の変化(候補・文節を移る，枝の反転，幹の送り)も，あとから届いた中身も，その瞬間に差し替える
+        // (文字の位置が変わる変化を動かすと，読めない時間ができる)．小さくなる分だけは，操作が止まって設定の秒数が過ぎるまで
+        // 大きいほうの大きさと位置を保ち，そのあと動かす(R-17)
+        self.shrinkDelay = shrinkDelay
+        latticeCaret = caret
+        // 変換を始め直したとき(LatticePanel.conversionID が変わったとき)は，窓を出したままでも保った大きさを待たずに捨てる．
+        // 数えていないエンジン(0)では番号で捨てない
+        if panel.conversionID != shownConversion { resetShrink() }
+        shownConversion = panel.conversionID
+        shrinkHold.touch(at: Self.now)
+        presentLattice(panel)
         // 分岐図の語の意味は，選んでいる候補の先の枝としてウィンドウの中に描く(BranchView)．吹き出しは一覧だけで使う
         bubble.hide()
         if let focused = panel.columns.first(where: \.isFocused) {
@@ -94,6 +111,55 @@ final class CandidatePanelController {
             let text = comment.map { UIStrings.Candidate.commentAnnouncement(named, comment: $0) } ?? named
             announce(focused.homophone.map { "\(text)、\($0.text)" } ?? text)
         }
+    }
+
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    /// 分岐図を置く．小さくなる分を保つ大きさと位置を決めてから，ウィンドウの大きさを決める
+    private func presentLattice(_ panel: LatticePanel) {
+        let now = Self.now
+        let floor = shrinkHold.floor(
+            natural: branchView.naturalExtent(for: panel), now: now, delay: shrinkDelay,
+            duration: DesignTokens.Motion.BranchMap.shrink / 1000,
+            curve: CubicBezier(x1: DesignTokens.Motion.BranchMap.shrinkEaseX1, y1: DesignTokens.Motion.BranchMap.shrinkEaseY1,
+                               x2: DesignTokens.Motion.BranchMap.shrinkEaseX2, y2: DesignTokens.Motion.BranchMap.shrinkEaseY2),
+            animates: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        branchView.shrinkFloor = floor
+        present(branchView, size: branchView.fittingSize(for: panel), caret: latticeCaret, theme: branchView.theme, animatesFrame: false, holdsEdges: true)
+        scheduleShrink(now: now)
+    }
+
+    /// 縮め始める時刻まで待つか，動いている途中なら毎フレーム，分岐図を置き直す
+    private func scheduleShrink(now: Double) {
+        shrinkTimer?.invalidate()
+        shrinkTimer = nil
+        switch shrinkHold.wake(at: now, delay: shrinkDelay) {
+        case .none:
+            return
+        case .after(let seconds):
+            shrinkTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stepShrink() }
+            }
+        case .frame:
+            shrinkTimer = Timer.scheduledTimer(withTimeInterval: Self.frameInterval, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stepShrink() }
+            }
+        }
+    }
+
+    private func stepShrink() {
+        shrinkTimer = nil
+        guard window.isVisible, let panel = shownLattice else { return }
+        presentLattice(panel)
+    }
+
+    /// 保っている大きさと動きを捨てる(変換を始め直したとき・確定したとき・窓を閉じたとき)
+    private func resetShrink() {
+        shownConversion = 0
+        shrinkTimer?.invalidate()
+        shrinkTimer = nil
+        shrinkHold.reset()
+        branchView.shrinkFloor = BranchExtent(width: 0, height: 0, top: 0)
     }
 
     /// 候補のウィンドウの中の rect(上下が反転した view の座標)を，枠 frame のウィンドウの画面の座標にする
@@ -237,6 +303,7 @@ final class CandidatePanelController {
     }
 
     func hide() {
+        resetShrink()
         hideHeldHints()
         fadeTimer?.invalidate()
         fadeTimer = nil

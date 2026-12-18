@@ -19,6 +19,8 @@ struct KeymapPage: View {
     /// 読み込む前に確かめているひな形
     @State private var pendingPreset: KeymapPreset?
     @State private var confirmsRestore = false
+    /// 読み込む前に確かめているキー設定のファイル
+    @State private var pendingFile: PendingKeymapFile?
 
     private typealias Keys = UIStrings.Keys
 
@@ -69,6 +71,12 @@ struct KeymapPage: View {
             Button(Keys.cancel, role: .cancel) {}
         } message: { preset in
             Text(Keys.loadPresetMessage(Keys.label(for: preset)))
+        }
+        .sheet(item: $pendingFile) { pending in
+            KeymapFileSheet(pending: pending, replace: {
+                load(pending.keymap)
+                pendingFile = nil
+            }, cancel: { pendingFile = nil })
         }
         .alert(Keys.restoreTitle, isPresented: $confirmsRestore) {
             Button(Keys.restore, role: .destructive) { load(.standard) }
@@ -136,6 +144,11 @@ struct KeymapPage: View {
                 Text(Keys.currentPreset(Self.preset(matching: keymap).map(Keys.label(for:)) ?? Keys.customPreset))
             }
             .fixedSize()
+            Menu(Keys.fileMenu) {
+                Button(Keys.importFile) { model.chooseKeymapFile { pendingFile = $0 } }
+                Button(Keys.exportFile) { model.exportKeymap() }
+            }
+            .fixedSize()
         }
     }
 
@@ -192,7 +205,8 @@ struct KeymapPage: View {
         if let existing = keymap.entries.last(where: { $0.state == draft.state && $0.stroke == stroke }) {
             return Keys.duplicateWarning(Keys.describe(existing))
         }
-        return blocksTyping(KeymapEntry(draft.state, stroke, draft.command)) ? Keys.plainCharacter : nil
+        if blocksTyping(KeymapEntry(draft.state, stroke, draft.command)) { return Keys.plainCharacter }
+        return stroke.key == .capsLock ? Keys.capsLockNote : nil
     }
 
     private func setDraftState(_ state: KeymapState) {
@@ -289,6 +303,11 @@ struct KeymapPage: View {
                     .foregroundStyle(.secondary)
                     .help(Keys.plainCharacter)
                     .accessibilityLabel(Keys.plainCharacter)
+            } else if row.entry.stroke.key == .capsLock {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .help(Keys.capsLockNote)
+                    .accessibilityLabel(Keys.capsLockNote)
             }
         }
     }
@@ -446,7 +465,11 @@ struct KeymapPage: View {
     }
 
     private func load(_ preset: KeymapPreset) {
-        model.update { $0.keymap = preset.keymap }
+        load(preset.keymap)
+    }
+
+    private func load(_ keymap: Keymap) {
+        model.update { $0.keymap = keymap }
         selection = []
     }
 }

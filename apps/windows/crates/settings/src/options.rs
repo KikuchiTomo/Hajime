@@ -122,6 +122,14 @@ pub const PRESENTATIONS: &[Choice] = &[
 ];
 
 pub const BRANCH_WINDOW_WIDTHS: &[Choice] = &[("fit", "内容に合わせる"), ("fixed", "固定")];
+pub const CONVERTING_ARROW_STYLES: &[Choice] = &[
+    (
+        "automatic",
+        "意味・連想・マクロがあればそこへ，なければ次の文節へ",
+    ),
+    ("segment", "いつも次の文節へ"),
+    ("branch", "いつも意味・連想・マクロへ"),
+];
 pub const MEANING_PLACEMENTS: &[Choice] = &[("side", "吹き出し"), ("below", "候補の下")];
 
 pub const INITIAL_FOCUS: &[Choice] = &[("start", "先頭"), ("end", "末尾"), ("automatic", "自動")];
@@ -350,6 +358,7 @@ mod tests {
             YEN_KEY,
             PRESENTATIONS,
             INITIAL_FOCUS,
+            CONVERTING_ARROW_STYLES,
             SUGGESTION_DISPLAY,
             PREDICTION_DISPLAY,
             TYPO_CORRECTION,

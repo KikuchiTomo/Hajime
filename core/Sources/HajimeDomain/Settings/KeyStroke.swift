@@ -32,6 +32,8 @@ public struct KeyStroke: Sendable, Hashable {
         case rightOption
         case leftCommand
         case rightCommand
+        /// CapsLock キー(R-09)．Shift を押したもの(大文字のロックをかける)は，OS に任せる
+        case capsLock
     }
 
     public var key: Key
@@ -82,6 +84,7 @@ public struct KeyStroke: Sendable, Hashable {
         case .rightOption: key = .rightOption
         case .leftCommand: key = .leftCommand
         case .rightCommand: key = .rightCommand
+        case .capsLock: key = .capsLock
         case .yen: return nil
         }
         self.init(key, shift: shift, control: event.modifiers.contains(.control), option: event.modifiers.contains(.option),
@@ -92,10 +95,10 @@ public struct KeyStroke: Sendable, Hashable {
         KeyStroke(event) == self
     }
 
-    /// 修飾キーを単独で押して離すキーか
+    /// 修飾キーを単独で押して離すキーと CapsLock か(切り替えなどのキーに割り当てたときだけ，エンジンが受け取る)
     public var isSolo: Bool {
         switch key {
-        case .leftOption, .rightOption, .leftCommand, .rightCommand: true
+        case .leftOption, .rightOption, .leftCommand, .rightCommand, .capsLock: true
         default: false
         }
     }
@@ -170,6 +173,7 @@ extension KeyStroke {
         case .rightOption: mac ? "右⌥" : "右Alt"
         case .leftCommand: mac ? "左⌘" : "左Win"
         case .rightCommand: mac ? "右⌘" : "右Win"
+        case .capsLock: mac ? "⇪" : "CapsLock"
         }
     }
 }
@@ -183,6 +187,7 @@ extension KeyStroke {
         (.up, "Up"), (.down, "Down"), (.left, "Left"), (.right, "Right"), (.home, "Home"), (.end, "End"),
         (.pageUp, "PageUp"), (.pageDown, "PageDown"), (.eisu, "Eisu"), (.kana, "Kana"), (.hankakuZenkaku, "Hankaku/Zenkaku"),
         (.henkan, "Henkan"), (.muhenkan, "Muhenkan"), (.leftOption, "LeftAlt"), (.rightOption, "RightAlt"), (.leftCommand, "LeftCmd"), (.rightCommand, "RightCmd"),
+        (.capsLock, "CapsLock"),
     ]
     /// 読むときだけ受け付ける別名
     private static let aliases: [String: Key] = ["esc": .escape, "return": .enter, "kanji": .hankakuZenkaku, "del": .delete]

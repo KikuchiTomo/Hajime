@@ -62,7 +62,8 @@ public enum LayoutFileReader {
 
     private static func readChord(_ lines: [String]) -> LayoutImport {
         var result = LayoutImport(format: .chord)
-        for line in lines where !line.isEmpty && !line.hasPrefix("#") {
+        // 「#」だけのキー(「#<タブ>出力」の行)は行として読む．それ以外の「#」で始まる行はコメント
+        for line in lines where !line.isEmpty && (!line.hasPrefix("#") || line.hasPrefix("#\t")) {
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             guard columns.count >= 2, let rule = chordRule(keys: columns[0], output: columns[1]), rule.isValid else {
                 result.skip(.malformedRow)
@@ -73,14 +74,50 @@ public enum LayoutFileReader {
         return result
     }
 
+    /// キーの欄を読む．名前は，親指キーの名前(space・henkan・muhenkan・thumbL・thumbR)か，記号を含む 1 文字．
+    /// 区切りの「+」「>」「&」もキーの文字になるので，名前と区切りを交互に読む(「++a」は + と a の同時打鍵)
     private static func chordRule(keys: String, output: String) -> ChordRule? {
-        if ChordLayout.isValidKeyName(keys) { return ChordRule(keys: [keys], output: output) }
-        for (separator, kind) in [("+", ChordRule.Kind.simultaneous), (">", .prefix), ("&", .held)] {
-            let names = keys.split(separator: Character(separator), omittingEmptySubsequences: false).map(String.init)
-            guard names.count >= 2, names.allSatisfy(ChordLayout.isValidKeyName) else { continue }
-            return ChordRule(keys: names, kind: kind, output: output)
+        var names: [String] = []
+        var separator: Character?
+        var rest = Substring(keys)
+        while !rest.isEmpty {
+            let name: Substring
+            if let first = rest.first, first.isLetter, let special = specialNames.first(where: { rest.hasPrefix($0) }) {
+                name = rest.prefix(special.count)
+            } else {
+                name = rest.prefix(1)
+            }
+            names.append(String(name))
+            rest = rest.dropFirst(name.count)
+            guard let next = rest.first else { break }
+            guard "+>&".contains(next), separator == nil || separator == next else { return nil }
+            separator = next
+            rest = rest.dropFirst()
+            if rest.isEmpty { return nil }
         }
-        return nil
+        guard names.allSatisfy(ChordLayout.isValidKeyName) else { return nil }
+        switch separator {
+        case nil: return names.count == 1 ? ChordRule(keys: names, output: output) : nil
+        case "+": return ChordRule(keys: names, kind: .simultaneous, output: output)
+        case ">": return ChordRule(keys: names, kind: .prefix, output: output)
+        default: return ChordRule(keys: names, kind: .held, output: output)
+        }
+    }
+
+    /// 長い名前から当てる(henkan と muhenkan のように，ほかの名前を含むものはない)
+    private static let specialNames = ["muhenkan", "henkan", "space", ChordLayout.leftThumbName, ChordLayout.rightThumbName]
+
+    /// 同時打鍵の表(Hajime IME)に書き出す内容．読み込み(readChord)で同じ行に戻る
+    public static func chordText(for rules: [ChordRule]) -> String {
+        let rows = rules.filter(\.isValid).map { rule in
+            let separator = switch rule.kind {
+            case .simultaneous: "+"
+            case .prefix: ">"
+            case .held: "&"
+            }
+            return "\(rule.keys.joined(separator: separator))\t\(rule.output)"
+        }
+        return (["# hajime-chord"] + rows).joined(separator: "\n") + "\n"
     }
 
     // MARK: やまぶき R

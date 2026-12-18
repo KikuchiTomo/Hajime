@@ -75,6 +75,11 @@ pub enum After {
     OpenUrl(String),
     /// ファイルを選ぶウィンドウを出してから，読み込む・書き出す
     File(FileTask),
+    /// 読んだキー設定のファイルの中身を見せて確かめ，承知されたら keymap の項目をその値にする
+    ConfirmKeymapFile {
+        text: String,
+        keymap: serde_json::Value,
+    },
     /// フォルダを選ぶウィンドウを出してから，同期のフォルダにする
     ChooseSyncFolder,
     /// 辞書のファイルを選ぶウィンドウを出してから，リンクする
@@ -114,6 +119,13 @@ pub fn run_after(window: Window, after: Option<After>) {
             ffi::message(window, settings::WINDOW_TITLE, &text, warning)
         }
         Some(After::Notice(text)) => ffi::message(window, settings::WINDOW_TITLE, &text, false),
+        Some(After::ConfirmKeymapFile { text, keymap }) => {
+            if !ffi::confirm(window, settings::WINDOW_TITLE, &text) {
+                return;
+            }
+            let after = with_app(|app| app.replace_keymap(keymap)).flatten();
+            run_after(window, after);
+        }
         Some(After::OpenSetup) => {
             // 見本の値で開いた画面からは，ウィザードも見本の値で開く(利用者の設定に触れない)
             if with_app(|app| app.offline).unwrap_or(false) {
@@ -1100,7 +1112,7 @@ impl App {
                 text: import_failed.into(),
                 warning: true,
             }),
-            FileOutcome::Failed(_) | FileOutcome::Done => None,
+            FileOutcome::Failed(_) | FileOutcome::Done | FileOutcome::KeymapFile(_) => None,
         }
     }
 
@@ -1574,13 +1586,20 @@ impl App {
 
     /// 選んだファイルを読み込む・書き出す．読み込んだら設定と辞書を読み直す
     fn run_file(&mut self, task: FileTask, path: String) -> Option<After> {
+        let path_name = std::path::Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let model = self.model.as_mut()?;
         let outcome = model.store().run_file(task, path);
         let outcome = match outcome {
             Err(error) => return self.failure(error),
             Ok(outcome) => outcome,
         };
-        if task.is_import() {
+        if let FileOutcome::KeymapFile(file) = outcome {
+            return self.confirm_keymap_file(&path_name, &file);
+        }
+        if task.is_import() && task != FileTask::ImportKeymap {
             if model.reload().is_err() {
                 self.disconnect();
                 return None;
@@ -1589,6 +1608,7 @@ impl App {
             self.refresh();
         }
         match outcome {
+            FileOutcome::KeymapFile(_) => None,
             FileOutcome::Done => task.done().map(|text| After::Message {
                 text: text.into(),
                 warning: false,
@@ -1607,6 +1627,93 @@ impl App {
                 warning: true,
             }),
         }
+    }
+
+    /// 読んだキー設定のファイルを，置き換える前に確かめる文にする．
+    /// 今ある検査(keymapReport)にかけた結果と，取り込めない行の番号・内容・理由を並べる
+    fn confirm_keymap_file(&mut self, name: &str, file: &ipc::KeymapFile) -> Option<After> {
+        let model = self.model.as_ref()?;
+        let fields: crate::store::Fields = serde_json::from_str(&file.values).ok()?;
+        let keymap = fields.get("keymap").cloned()?;
+        let report = match model.store().check_keymap(&fields) {
+            Ok(report) => report,
+            Err(error) => return self.failure(error),
+        };
+        let entries: Vec<(String, String, String)> = keymap
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        let text = |name: &str| {
+                            row.get(name)
+                                .and_then(serde_json::Value::as_str)
+                                .unwrap_or("")
+                                .to_string()
+                        };
+                        (text("state"), text("key"), text("command"))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let hidden = report
+            .rows
+            .iter()
+            .filter(|issue| !issue.hidden_by.is_empty())
+            .count();
+        let blocking = report
+            .rows
+            .iter()
+            .filter(|issue| issue.blocks_typing)
+            .count();
+        let mut lines = vec![
+            keys::IMPORT_FILE_TITLE.to_string(),
+            String::new(),
+            keys::file_summary(name, &file.format, file.accepted, file.skipped.len()),
+            String::new(),
+            format!("{}:", keys::INSPECTION_TITLE),
+        ];
+        if hidden == 0 && blocking == 0 && report.missing.is_empty() {
+            lines.push(keys::INSPECTION_CLEAN.to_string());
+        } else {
+            if hidden > 0 {
+                lines.push(keys::inspection_hidden(hidden));
+            }
+            if blocking > 0 {
+                lines.push(keys::inspection_blocking(blocking));
+            }
+            // キーの無い確定・取り消しは，状態とコマンドを名前にして並べる
+            lines.extend(
+                crate::keys::report_lines(&report, &entries)
+                    .into_iter()
+                    .take(report.missing.len()),
+            );
+        }
+        if !file.skipped.is_empty() {
+            lines.push(String::new());
+            lines.push(format!("{}:", keys::SKIPPED_TITLE));
+            lines.extend(
+                file.skipped.iter().take(keys::SKIPPED_SHOWN).map(|row| {
+                    keys::skipped_row(row.line, &row.text.replace('\t', " "), &row.reason)
+                }),
+            );
+            if file.skipped.len() > keys::SKIPPED_SHOWN {
+                lines.push(keys::skipped_more(file.skipped.len() - keys::SKIPPED_SHOWN));
+            }
+        }
+        Some(After::ConfirmKeymapFile {
+            text: lines.join("\n"),
+            keymap,
+        })
+    }
+
+    /// 確かめたキー設定の表で，今の表を置き換える
+    pub(super) fn replace_keymap(&mut self, keymap: serde_json::Value) -> Option<After> {
+        let model = self.model.as_mut()?;
+        if let Err(error) = model.set("keymap", keymap) {
+            return self.failure(error);
+        }
+        self.refresh();
+        None
     }
 
     /// 表の index 番目の行の field 番目の欄を value にし，その行を選んだままにする(除外設定の動作の Picker)

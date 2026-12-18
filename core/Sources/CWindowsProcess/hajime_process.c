@@ -30,6 +30,11 @@ void hajime_process_terminate(hajime_process *process) {
     TerminateProcess((HANDLE)process, 1);
 }
 
+bool hajime_process_allow_foreground(hajime_process *process) {
+    DWORD identifier = GetProcessId((HANDLE)process);
+    return identifier != 0 && AllowSetForegroundWindow(identifier);
+}
+
 void hajime_process_release(hajime_process *process) {
     CloseHandle((HANDLE)process);
 }
@@ -50,6 +55,11 @@ uint32_t hajime_process_wait(hajime_process *process) {
 
 void hajime_process_terminate(hajime_process *process) {
     (void)process;
+}
+
+bool hajime_process_allow_foreground(hajime_process *process) {
+    (void)process;
+    return false;
 }
 
 void hajime_process_release(hajime_process *process) {

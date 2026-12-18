@@ -692,6 +692,10 @@ impl ListButtons {
 fn list_files(control: &Control) -> Option<ListFiles> {
     Some(match control {
         Control::List(spec, _) => match spec.path {
+            "keymap" => ListFiles {
+                import: FileTask::ImportKeymap,
+                export: FileTask::ExportKeymap,
+            },
             "customRomaji" => ListFiles::rule_list(RuleList::Romaji),
             ROMAJI_TABLE_ROWS => ListFiles::rule_list(RuleList::RomajiTable),
             "correction.rules" => ListFiles::rule_list(RuleList::CorrectionRules),
@@ -951,15 +955,23 @@ impl Control {
                 ],
                 enabled: Some(field_count),
             },
-            // 変換マクロ: 有効の印・形(等幅)・試す語と読みに当てた結果(macOS の CommandsPage)．
-            // 形と結果はそれぞれの列の中で「…」で切る
+            // 変換マクロ: 有効の印・形(等幅)・ショートカット・試す語と読みに当てた結果(macOS の CommandsPage)・
+            // ショートカットが効かないことの印(キー設定の表か上のマクロと重なる)．形と結果はそれぞれの列の中で「…」で切る
             Control::List(spec, _) if spec.path == MACROS_PATH => TableLayout {
                 columns: vec![
                     check(field_count),
                     column(0, Fixed(mac::RULE_KEY_COLUMN_WIDTH), Cell::Mono),
+                    column(1, Fixed(mac::KEYMAP_KEY_WIDTH), Cell::Text),
                     Column {
                         title: rule_list::RESULT,
                         ..column(field_count + 1, Fill, Cell::Secondary)
+                    },
+                    Column {
+                        title: "",
+                        source: field_count + 2,
+                        width: Fixed(mac::RULE_CHECK_COLUMN_WIDTH),
+                        cell: Cell::Mark,
+                        badge: None,
                     },
                 ],
                 enabled: Some(field_count),
@@ -1253,6 +1265,7 @@ pub enum RangeKind {
     ReviewCorrectionTimeout,
     LateCorrectionTimeout,
     ModeIndicatorDuration,
+    BranchShrinkDelay,
     CandidateFontSize,
     AssociationLimit,
     ThumbShiftWindow,
@@ -1293,6 +1306,7 @@ impl RangeKind {
             RangeKind::CustomThemeCornerRadius => ranges.custom_theme_corner_radius,
             RangeKind::MeaningSenseLimit => ranges.meaning_sense_limit,
             RangeKind::BranchSegmentsPerGroup => ranges.branch_segments_per_group,
+            RangeKind::BranchShrinkDelay => ranges.branch_shrink_delay,
             RangeKind::EmojiCandidatePosition => ranges.emoji_candidate_position,
             RangeKind::EmojiCandidateCount => ranges.emoji_candidate_count,
             RangeKind::CommonEnglishWordPosition => ranges.common_english_word_position,
@@ -1644,6 +1658,11 @@ fn conversion() -> Vec<Section> {
                 Row::toggle(choice::BRANCH_HINTS_ALWAYS, "alwaysShowsBranchHints"),
                 Row::toggle(choice::FEWER_ITEMS, "showsFewerItems"),
                 Row::toggle(choice::BRANCH_STARTS_ON_TRUNK, "branchStartsOnTrunk"),
+                Row::choice(
+                    choice::CONVERTING_ARROW_STYLE,
+                    "convertingArrowStyle",
+                    options::CONVERTING_ARROW_STYLES,
+                ),
                 Row::stepper(
                     choice::BRANCH_SEGMENTS,
                     "branchSegmentsPerGroup",
@@ -1653,6 +1672,11 @@ fn conversion() -> Vec<Section> {
                     choice::BRANCH_WINDOW_WIDTH,
                     "branchWindowWidth",
                     options::BRANCH_WINDOW_WIDTHS,
+                ),
+                Row::seconds(
+                    choice::BRANCH_SHRINK_DELAY,
+                    "branchShrinkDelay",
+                    RangeKind::BranchShrinkDelay,
                 ),
                 Row::seconds(
                     more::LIVE_CONVERSION_DELAY,
@@ -2272,7 +2296,13 @@ const COMMAND_FIELDS: &[Field] = &[
     Field::named("target", extras::COMMAND_TARGET, false),
 ];
 
-const MACRO_FIELDS: &[Field] = &[Field::named("pattern", extras::MACRO_PATTERN, true)];
+const MACRO_FIELDS: &[Field] = &[
+    Field::named("pattern", extras::MACRO_PATTERN, true),
+    // 変換中に押すと，選んでいる候補にこのマクロをかけた結果を採るキー(空ならショートカット無し)
+    Field::key_notation("shortcut", extras::MACRO_SHORTCUT, false)
+        .optional()
+        .prompt(crate::strings::windows::KEY_EXAMPLE),
+];
 
 /// 変換マクロの一覧の項目(書いている途中の形を試す欄に渡すため，画面からも探す)
 pub const MACROS_PATH: &str = "macros";
@@ -2318,7 +2348,7 @@ fn commands() -> Vec<Section> {
                     LimitKind::Macros,
                 ),
             ],
-            footer: None,
+            footer: Some(crate::strings::windows::MACRO_SHORTCUTS_FOOTER),
             footer_variants: &[],
         },
         Section {
@@ -3201,6 +3231,13 @@ fn about() -> Vec<Section> {
     }
     vec![
         Section::untitled(general),
+        // 更新を自動で確かめるか．送る内容は注記で伝える
+        Section {
+            title: None,
+            rows: vec![Row::toggle(more::CHECKS_FOR_UPDATES, "checksForUpdates")],
+            footer: Some(more::CHECKS_FOR_UPDATES_NOTE),
+            footer_variants: &[],
+        },
         Section {
             title: Some(more::ACKNOWLEDGEMENTS),
             rows,
@@ -3499,12 +3536,17 @@ mod tests {
             vec![
                 crate::strings::rule_list::ENABLED,
                 extras::MACRO_PATTERN,
-                crate::strings::rule_list::RESULT
+                extras::MACRO_SHORTCUT,
+                crate::strings::rule_list::RESULT,
+                ""
             ]
         );
-        // 形の列は幅を決め，結果の列の左の端をすべての行でそろえる．結果は形の後ろ(有効の印の次)に持つ
+        // 形とショートカットの列は幅を決め，結果の列の左の端をすべての行でそろえる．結果は形の後ろ(有効の印の次)に持ち，
+        // 重なりの印はその後ろに持つ
         assert!(matches!(layout.columns[1].width, ColumnWidth::Fixed(_)));
-        assert_eq!(layout.columns[2].source, MACRO_FIELDS.len() + 1);
+        assert!(matches!(layout.columns[2].width, ColumnWidth::Fixed(_)));
+        assert_eq!(layout.columns[3].source, MACRO_FIELDS.len() + 1);
+        assert_eq!(layout.columns[4].source, MACRO_FIELDS.len() + 2);
         assert!(layout.columns.iter().all(|column| column.badge.is_none()));
     }
 

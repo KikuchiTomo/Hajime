@@ -18,6 +18,8 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
     case usage
     /// 読みで呼び出すコマンド．アプリやファイルを開くので，ほかの Mac から書き換えられないよう同期しない(isSyncable)
     case commands
+    /// 更新の自動の確認．通信を始めるので，ほかの Mac から書き換えられて勝手に通信しないよう同期しない(isSyncable)
+    case updates
 
     /// このまとまりに入る設定のファイルの項目の名前(Settings の CodingKeys)
     public var fieldNames: [String] {
@@ -31,7 +33,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
         case .conversion:
             ["typoCorrection", "candidatePresentation", "initialFocus", "suggestionDisplay", "predictionDisplay", "predictionDelay", "predictionKeepsComposing", "suggestionSkipCount", "predictionPrefersHistory", "predictionFromCorrection", "hiddenPredictions", "listCandidatesPerPage", "branchCandidatesPerPage", "candidateGridColumns", "expandsGridOnPaging",
              "liveConversionDelay", "liveConversionSkipLength", "englishSkipLength", "correctionDelay", "rereading", "rereadingDelay", "dimsAgreedText", "reviewCorrectionTimeout", "lateCorrectionTimeout", "remembersRejectedCorrections", "correctionSensitivity", "showsSuggestions", "okuriganaStyle", "calculation", "postalCodeConversion", "handwriting", "homophoneNotes", "meaningPlacement", "meaningSenseLimit", "showsPartOfSpeech", "showsUsageExamples", "showsHomophones", "misuseNotes", "proofreading",
-             "misreadings", "prefersKatakana", "showsVariantRow", "showsKeyHints", "showsReadingWindow", "alwaysShowsBranchHints", "showsFewerItems", "branchSegmentsPerGroup", "branchWindowWidth", "branchStartsOnTrunk", "numberKeySelection", "dateConversion", "symbolConversion", "emojiConversion", "emojiWordConversion", "emojiCandidatePosition", "emojiCandidateCount", "showsEmojiNames", "latexConversion",
+             "misreadings", "prefersKatakana", "showsVariantRow", "showsKeyHints", "showsReadingWindow", "alwaysShowsBranchHints", "showsFewerItems", "branchSegmentsPerGroup", "branchWindowWidth", "convertingArrowStyle", "branchShrinkDelay", "branchStartsOnTrunk", "numberKeySelection", "dateConversion", "symbolConversion", "emojiConversion", "emojiWordConversion", "emojiCandidatePosition", "emojiCandidateCount", "showsEmojiNames", "latexConversion",
              "valueConversion", "numberFormConversion", "numberFormGrouped", "numberFormCircled", "numberFormParenthesized", "numberFormKanji", "numberFormRoman", "learning", "contextLearning",
              "association", "associationLimit", "showsAssociationHint", "handShiftCorrection", "looseReadings", "phoneticSpelling", "dynamicDictionary",
              "conversionMacros", "macroSkipsSameReading", "zenzaiModel", "englishTermCandidates", "englishWordCandidates", "commonEnglishWordPosition", "otherEnglishWordPosition", "otherEnglishWordMinimumLength", "contextualSegmentCandidates", "listSegmentAlternatives", "candidateReranking",
@@ -47,6 +49,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
         case .exclusions: ["escapeSwitchesToDirect", "terminalCommands", "restrainsLiveConversionInCode", "autoDirectModeInGames", "returnsToDirectInGames", "profileRules"]
         case .usage: ["recordsUsage"]
         case .commands: ["launcherCommands", "commands"]
+        case .updates: ["checksForUpdates"]
         }
     }
 
@@ -56,13 +59,14 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
         case .keyboard: [LegacyKeySettings.modeKeysField]
         case .keys: [LegacyKeySettings.conversionKeysField]
         case .input, .conversion, .correction, .symbols, .dictionary, .importedDictionaries, .associationDictionaries, .appearance, .exclusions, .usage,
-             .commands: []
+             .commands, .updates: []
         }
     }
 
-    /// 同期できるまとまりか．コマンドは，同期のフォルダに書けるもの(ほかの Mac や，フォルダを共有する別のアプリ)から
+    /// 同期できるまとまりか．更新の自動の確認は，通信するかどうかをこの Mac で利用者が選ぶものなので，どの範囲を選んでも同期しない．
+    /// コマンドは，同期のフォルダに書けるもの(ほかの Mac や，フォルダを共有する別のアプリ)から
     /// アプリやファイルを開く指示を差し込まれないよう，どの範囲を選んでも同期しない
-    public var isSyncable: Bool { self != .commands }
+    public var isSyncable: Bool { self != .commands && self != .updates }
 
     /// 同期の画面に出すまとまり
     public static var syncableCases: [SyncGroup] { allCases.filter(\.isSyncable) }
@@ -70,7 +74,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
     /// 既定の範囲．キーボードや画面の大きさ，使うアプリは Mac ごとに違ってよいので，この Mac だけにする
     public var defaultScope: SyncScope {
         switch self {
-        case .keyboard, .appearance, .exclusions, .usage, .associationDictionaries, .commands: .local
+        case .keyboard, .appearance, .exclusions, .usage, .associationDictionaries, .commands, .updates: .local
         case .input, .keys, .conversion, .correction, .symbols, .dictionary, .importedDictionaries: .synced
         }
     }

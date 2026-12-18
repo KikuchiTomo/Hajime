@@ -117,6 +117,8 @@ std::optional<KeyCode> keyCode(guint keyval, guint keycode) {
         return KeyCode{HAJIME_KEY_HENKAN, {}};
     case IBUS_KEY_Muhenkan:
         return KeyCode{HAJIME_KEY_MUHENKAN, {}};
+    case IBUS_KEY_Caps_Lock:
+        return KeyCode{HAJIME_KEY_CAPS_LOCK, {}};
     default:
         break;
     }
@@ -132,6 +134,9 @@ std::optional<KeyCode> keyCode(guint keyval, guint keycode) {
 
 uint32_t modifiers(guint state) {
     uint32_t result = 0;
+    if ((state & IBUS_LOCK_MASK) != 0) {
+        result |= HAJIME_MODIFIER_CAPS_LOCK;
+    }
     if ((state & IBUS_SHIFT_MASK) != 0) {
         result |= HAJIME_MODIFIER_SHIFT;
     }

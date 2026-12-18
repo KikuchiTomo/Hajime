@@ -776,6 +776,11 @@ pub mod motion {
     pub mod branch_map {
         pub const HINT_HOLD: f32 = 100.0;
         pub const HINT_FADE: f32 = 50.0;
+        pub const SHRINK: f32 = 250.0;
+        pub const SHRINK_EASE_X1: f32 = 0.215;
+        pub const SHRINK_EASE_Y1: f32 = 0.61;
+        pub const SHRINK_EASE_X2: f32 = 0.355;
+        pub const SHRINK_EASE_Y2: f32 = 1.0;
     }
     pub mod candidate_rest {
         pub const FADE_IN: f32 = 250.0;

@@ -123,6 +123,9 @@
         },
         {
           "name": "rightAlt"
+        },
+        {
+          "name": "capsLock"
         }
       ]
     },
@@ -821,6 +824,46 @@
       ]
     },
     {
+      "name": "KeymapSkippedRow",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "line",
+          "type": "u32"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "KeymapFile",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "format",
+          "type": "string"
+        },
+        {
+          "name": "values",
+          "type": "string"
+        },
+        {
+          "name": "accepted",
+          "type": "u32"
+        },
+        {
+          "name": "skipped",
+          "type": "[KeymapSkippedRow]"
+        }
+      ]
+    },
+    {
       "name": "ImportedDictionaryInfo",
       "kind": "struct",
       "fields": [
@@ -1513,6 +1556,24 @@
           ]
         },
         {
+          "name": "readKeymapFile",
+          "fields": [
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "exportKeymap",
+          "fields": [
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
           "name": "importRuleList",
           "fields": [
             {
@@ -2031,6 +2092,15 @@
             {
               "name": "values",
               "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "keymapFile",
+          "fields": [
+            {
+              "name": "file",
+              "type": "KeymapFile"
             }
           ]
         },
@@ -2757,6 +2827,10 @@
         {
           "name": "detail",
           "type": "BranchDetail?"
+        },
+        {
+          "name": "conversionId",
+          "type": "u32?"
         }
       ]
     },
@@ -3265,6 +3339,10 @@
         {
           "name": "customTheme",
           "type": "CustomTheme?"
+        },
+        {
+          "name": "branchShrinkDelayMilliseconds",
+          "type": "u32?"
         }
       ]
     },

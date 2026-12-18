@@ -24,10 +24,12 @@ pub enum Step {
     Features,
     /// 既定ではオフの試験的な機能
     Extras,
+    /// 新しいバージョンを自動で確かめるか(説明だけで，左の実演は無い)
+    Updates,
 }
 
 impl Step {
-    pub const ALL: [Step; 9] = [
+    pub const ALL: [Step; 10] = [
         Step::ModeSwitch,
         Step::AppModes,
         Step::Correction,
@@ -37,6 +39,7 @@ impl Step {
         Step::Characters,
         Step::Features,
         Step::Extras,
+        Step::Updates,
     ];
 
     pub fn index(self) -> usize {
@@ -70,6 +73,7 @@ impl Step {
             Step::Characters => text::CHARACTERS_TITLE,
             Step::Features => text::FEATURES_TITLE,
             Step::Extras => text::EXTRAS_TITLE,
+            Step::Updates => text::UPDATES_TITLE,
         }
     }
 
@@ -78,6 +82,7 @@ impl Step {
         match self {
             Step::AppModes => Some(text::APP_MODES_DETAIL),
             Step::Theme => Some(text::THEME_DETAIL),
+            Step::Updates => Some(text::UPDATES_DETAIL),
             Step::ModeSwitch
             | Step::Extras
             | Step::Correction
@@ -127,6 +132,7 @@ impl Step {
                 .collect(),
             Step::Features => vec![Item::Spotlight(FEATURES)],
             Step::Extras => vec![Item::Spotlight(EXTRAS)],
+            Step::Updates => vec![Item::Cards(CHECKS_FOR_UPDATES, UPDATE_CARDS)],
         }
     }
 
@@ -157,6 +163,8 @@ pub const LIVE: Field = Field::Path("liveConversion");
 pub const LIVE_DELAY: Field = Field::Path("liveConversionDelay");
 /// 外観のテーマ
 pub const THEME: Field = Field::Path("theme");
+/// 新しいバージョンを自動で確かめるか(値は "true" か "false")
+pub const CHECKS_FOR_UPDATES: Field = Field::Path("checksForUpdates");
 
 /// 選択肢のカード(macOS の OptionCard)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -310,6 +318,22 @@ const LIVE_CARDS: &[Card] = &[
     },
 ];
 
+/// 更新の確認．推奨の印は付けず，初めは今の設定(既定は確かめない)を選ぶ
+const UPDATE_CARDS: &[Card] = &[
+    Card {
+        value: "true",
+        title: text::UPDATES_AUTOMATIC,
+        detail: None,
+        recommended: false,
+    },
+    Card {
+        value: "false",
+        title: text::UPDATES_MANUAL,
+        detail: None,
+        recommended: false,
+    },
+];
+
 const PRESENTATION_CARDS: &[Card] = &[
     Card {
         value: "automatic",
@@ -456,6 +480,11 @@ impl Choices {
         choices.select(Field::Switch, SWITCH_SEPARATE);
         choices.select(Field::Correction, "standard");
         choices.select(LIVE, "true");
+        let checks = read
+            .value("checksForUpdates")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        choices.select(CHECKS_FOR_UPDATES, if checks { "true" } else { "false" });
         choices.set_seconds(LIVE_DELAY, ONBOARDING_LIVE_DELAY);
         choices.select(Field::Path("candidatePresentation"), "automatic");
         choices.select(Field::Path("initialFocus"), "start");
@@ -606,6 +635,10 @@ impl Choices {
         for spot in FEATURES.iter().chain(EXTRAS) {
             changes.push((spot.path, Value::Bool(self.is_on(spot.path))));
         }
+        changes.push((
+            "checksForUpdates",
+            Value::Bool(self.value(CHECKS_FOR_UPDATES) == "true"),
+        ));
         changes.retain(|(path, value)| match read.value(path) {
             Some(current) => !crate::model::same(current, value),
             None => !value.is_null(),
@@ -694,13 +727,14 @@ mod tests {
     }
 
     #[test]
-    fn ページは_macos_と同じ_9_つを同じ順に並べる() {
-        assert_eq!(Step::ALL.len(), 9);
+    fn ページは_macos_と同じ_10_を同じ順に並べる() {
+        assert_eq!(Step::ALL.len(), 10);
         assert_eq!(Step::ModeSwitch.previous(), None);
         assert_eq!(Step::ModeSwitch.next(), Some(Step::AppModes));
         assert_eq!(Step::Theme.next(), Some(Step::LiveConversion));
-        assert_eq!(Step::Extras.next(), None);
-        assert!(Step::Extras.is_last() && Step::ModeSwitch.is_first());
+        assert_eq!(Step::Extras.next(), Some(Step::Updates));
+        assert_eq!(Step::Updates.next(), None);
+        assert!(Step::Updates.is_last() && Step::ModeSwitch.is_first());
         assert!(Step::ALL
             .iter()
             .all(|step| !step.title().is_empty() && step.detail() != Some("")));
@@ -820,6 +854,31 @@ mod tests {
             .changes(&read)
             .iter()
             .any(|(path, _)| *path == "theme"));
+    }
+
+    #[test]
+    fn 更新の確認は初めは今の設定を選び_推奨の印を付けない() {
+        let mut read = table();
+        let choices = Choices::load(&read);
+        assert_eq!(choices.value(CHECKS_FOR_UPDATES), "false");
+        // 設定がまだ無いときも，今の値と同じなので書き換えを増やさない(false は書く対象)
+        let changes = choices.changes(&read);
+        assert!(changes.contains(&("checksForUpdates", json!(false))));
+        read.0.insert("checksForUpdates", json!(true));
+        let mut choices = Choices::load(&read);
+        assert_eq!(choices.value(CHECKS_FOR_UPDATES), "true");
+        assert!(!choices
+            .changes(&read)
+            .iter()
+            .any(|(path, _)| *path == "checksForUpdates"));
+        choices.select(CHECKS_FOR_UPDATES, "false");
+        assert!(choices
+            .changes(&read)
+            .contains(&("checksForUpdates", json!(false))));
+        assert!(UPDATE_CARDS.iter().all(|card| !card.recommended));
+        assert_eq!(UPDATE_CARDS.len(), 2);
+        assert_eq!(Step::Updates.title(), "更新の確認");
+        assert!(Step::Updates.spots().is_empty());
     }
 
     #[test]

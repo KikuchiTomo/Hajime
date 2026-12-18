@@ -2,7 +2,9 @@ use crate::key::{RawKey, VK_CONTROL, VK_MENU, VK_SHIFT};
 use ipc::Modifiers;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, HKL,
+    GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, SendInput, ToUnicodeEx,
+    HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+    VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 
@@ -15,15 +17,25 @@ const VK_LMENU: usize = 0xA4;
 const VK_RMENU: usize = 0xA5;
 const TO_UNICODE_KEEP_STATE: u32 = 0x4;
 const PRESSED: u8 = 0x80;
+/// CapsLock のスキャンコード
+const SCAN_CAPS_LOCK: u16 = 0x3A;
 const LANGID_JAPANESE: usize = 0x0411;
 
 pub fn read(wparam: WPARAM, lparam: LPARAM) -> Option<RawKey> {
+    read_with(wparam, lparam, false)
+}
+
+/// ignore_caps_lock: 大文字のロックを無いものとして，打つ文字を決める(CapsLock を切り替えのキーに割り当てているとき)
+pub fn read_with(wparam: WPARAM, lparam: LPARAM, ignore_caps_lock: bool) -> Option<RawKey> {
     let vk = u16::try_from(wparam.0).ok()?;
     let scan = ((lparam.0 >> 16) & 0xff) as u32;
     // 拡張キー(E0 の付くキー．テンキーの / や矢印など)
     let extended = (lparam.0 >> 24) & 1 != 0;
     let mut state = [0u8; 256];
     unsafe { GetKeyboardState(&mut state).ok()? };
+    if ignore_caps_lock {
+        state[VK_CAPITAL] &= !1;
+    }
     // 修飾キーは今のキーボードの状態からも読む．Windows 11 のメモ帳など(XAML のアプリ)では，入力のスレッドから見た
     // キーの状態に Shift・Ctrl・Alt が入らず，Shift+← などが ← として届いていた
     for modifier in [
@@ -78,6 +90,33 @@ pub fn read(wparam: WPARAM, lparam: LPARAM) -> Option<RawKey> {
         // WM_KEYDOWN の lParam の 30 ビット目は，前から押されていたか
         repeated: (lparam.0 >> 30) & 1 != 0,
     })
+}
+
+/// 大文字のロックがかかっているか
+pub fn caps_lock_on() -> bool {
+    // SAFETY: 引数は仮想キーの番号だけ．下の位が，ロックがかかっていること
+    unsafe { GetKeyState(VK_CAPITAL as i32) & 1 != 0 }
+}
+
+/// CapsLock を 1 回押して離したことにして，大文字のロックを反転する．
+/// OS は CapsLock を TSF に渡す前にロックを反転しているので，割り当てたキーを押したあとに，ロックを元に戻すのに使う．
+/// この打鍵は，このあと TSF にも届く(呼ぶ側が見分ける)
+pub fn toggle_caps_lock() {
+    let key = |flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(VK_CAPITAL as u16),
+                wScan: SCAN_CAPS_LOCK,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let inputs = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
+    // SAFETY: 渡すのは，このスレッドで作った入力の配列と，その 1 つの大きさ
+    unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
 }
 
 /// 拡張キーか(lParam の 24 ビット目)．右の Alt は，左の Alt と同じ仮想キーで拡張キーになる

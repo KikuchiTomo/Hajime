@@ -52,6 +52,13 @@ struct AboutPage: View {
                     }
                 }
             }
+            // 更新の自動の確認は通信するので既定ではオフ．更新用のアプリがあるときだけ選べる
+            if model.checkForUpdates != nil {
+                Section {
+                    ResettableToggle(model: model, title: UIStrings.More.checksForUpdates, keyPath: \.checksForUpdates)
+                    Text(UIStrings.More.checksForUpdatesNote).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Section {
                 if let acknowledgements = model.acknowledgements {
                     ForEach(Array(acknowledgements.enumerated()), id: \.element.id) { index, item in

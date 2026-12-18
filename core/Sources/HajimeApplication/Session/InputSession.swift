@@ -39,7 +39,19 @@ public final class InputSession {
     private var romajiTable: (choice: RomajiTableChoice, rows: [RomajiRule], rules: [RomajiRule], table: RomajiTable) = (.standard, [], [], .standard)
     /// 記号をまとめる決まり．利用者の変えた決まりが変わったときだけ作り直す
     private var symbolSequences: (rules: [SymbolRule], set: SymbolSequenceSet) = ([], .standard)
-    private var phase: Phase = .composing
+    private var phase: Phase = .composing {
+        didSet {
+            // 読みの入力から変換へ移ったら，新しい変換(確定・取り消しでいったん読みの入力に戻るので，始め直しも数える)
+            if case .composing = oldValue, !isComposingPhase(phase) { conversionSerial &+= 1 }
+        }
+    }
+    /// 変換を始めた回数．分岐図に載せ，描く側が始め直しを見分けるのに使う(LatticePanel.conversionID)
+    private var conversionSerial: UInt32 = 0
+
+    private func isComposingPhase(_ phase: Phase) -> Bool {
+        if case .composing = phase { return true }
+        return false
+    }
     /// 英単語の補正(R-02)
     private let corrector: EnglishWordCorrector
     /// ローマ字入力以外の入力方式．ローマ字入力は共通の処理が受け持つ
@@ -720,6 +732,8 @@ public final class InputSession {
             // 設定を開く・ライブ変換・手書き．入力メニューの操作を取り次がないアプリでも効くよう，キーで受ける
             return perform(command, event: event, context: context)
         }
+        // キー設定の表に無いキーは，変換マクロのショートカット(R-22)として使う．表の行を先に使う
+        if command == nil, let result = performMacroShortcut(event, context: context) { return result }
         if command == nil, event.modifiers.contains(.command) {
             // 表に無い ⌘ の組み合わせはアプリのショートカット．組み立て中の文字は先に確定する
             return KeyResult(handled: false, actions: commitAll())
@@ -1802,7 +1816,7 @@ public final class InputSession {
                     rereading.cycle()
                     return KeyResult(handled: true, actions: renderRereading(context: context))
                 }
-                if let shown = shownPrediction, shown.reading == composition.conversionReading {
+                if let shown = actionablePrediction {
                     return KeyResult(handled: true, actions: acceptPrediction(shown, context: context))
                 }
                 guard shownSuggestionPanel != nil, suggestionsShown else { return KeyResult(handled: true) }
@@ -1897,7 +1911,7 @@ public final class InputSession {
             return KeyResult(handled: true, actions: render(context: context))
         case .hidePrediction:
             // 予測のウィンドウに出している語句を「予測に表示しない語句」に入れ，次の予測に替える
-            guard phase == .composing, let shown = shownPrediction, shown.reading == composition.conversionReading,
+            guard phase == .composing, let shown = actionablePrediction,
                   predictionHiding?.hide(shown.prediction.text) == true else { return KeyResult(handled: true) }
             // 打鍵が止まってから予測を出す設定でも，次の予測は待たずに出す(予測を見て押したキーなので)
             if settings.current.predictionDisplay == .afterPause {
@@ -3457,6 +3471,16 @@ public final class InputSession {
         return nil
     }
 
+    /// 今の読みに対して，表示と操作の両方が有効な予測．読みが変わっていれば nil．
+    /// 打ちかけの子音があるときは，その子音と矛盾しない読みの続きを持つ予測だけを残す(Tab で確定でき，確定すると子音も使われる)
+    private var actionablePrediction: ShownPrediction? {
+        guard let shown = shownPrediction else { return nil }
+        if composition.isSettled { return shown.reading == composition.conversionReading ? shown : nil }
+        guard shown.reading == composition.kana, let rest = shown.readingRest,
+              composition.pendingCanContinue(into: rest) else { return nil }
+        return shown
+    }
+
     /// 予測のウィンドウを next に変える操作．出しているものと同じなら何もしない(打つたびにウィンドウを出し直さない)
     private func predictionUpdate(to next: ShownPrediction?) -> [ClientAction] {
         defer { shownPrediction = next }
@@ -3468,6 +3492,8 @@ public final class InputSession {
     /// オフか，予測の読みが分からないときは確定する．入力中の候補のウィンドウから選んで確定したのと同じに，読み全体の候補として確定して学ぶ．
     /// すぐ次のキーで取り消せるよう，入れた文字と確定する前の組み立て中の文字を覚える
     private func acceptPrediction(_ shown: ShownPrediction, context: InputContext) -> [ClientAction] {
+        // 打ちかけの子音(「えぴ」+「s」)は，予測の読みの頭として使ったものとして捨てる(予測の後ろに残さない)
+        if !composition.isSettled { composition.discardPending() }
         if settings.current.predictionKeepsComposing, let rest = shown.readingRest {
             return completePrediction(shown, rest: rest, context: context)
         }
@@ -3756,7 +3782,7 @@ public final class InputSession {
             var marked = composingMarkedText()
             // 予測のウィンドウは，ローマ字を打ちかけているあいだは前の予測を出しておく
             let keepsPrediction = showsPredictions && readingIsLongEnough && !readingIsSettled
-            var nextPrediction = keepsPrediction ? shownPrediction : makePrediction(marked: marked)
+            var nextPrediction = keepsPrediction ? actionablePrediction : makePrediction(marked: marked)
             let suggested = suggestionPanel(predicting: nextPrediction != nil)
             // 変換を待っているあいだは，前の予測と候補のウィンドウをそのまま出しておく(届いたら出し直す)
             let awaiting = missedConversion()
@@ -3870,6 +3896,7 @@ public final class InputSession {
             }
             if let pendingNote { panel.note = pendingNote }
             panel.hintsOnHold = !settings.current.alwaysShowsBranchHints
+            panel.conversionID = conversionSerial
             return [.setMarkedText(marked), .showLattice(panel)]
         }
     }
@@ -4583,6 +4610,7 @@ public final class InputSession {
             panel.columns[edit.index] = column
         }
         panel.hintsOnHold = !settings.current.alwaysShowsBranchHints
+        panel.conversionID = conversionSerial
         applyTrunk(to: &panel, lattice: lattice)
         return [.setMarkedText(MarkedText(segments, caret: caret)), .showLattice(panel)]
     }
@@ -4685,6 +4713,35 @@ public final class InputSession {
         return KeyResult(handled: true, actions: render(context: context))
     }
 
+    // MARK: - 変換マクロのショートカット
+
+    /// 変換中に，マクロに割り当てたショートカットを押したとき，選んでいる文節の選んでいる候補にそのマクロをかけた結果を，その文節に採る．
+    /// 丸の中身を Enter で採ったときと同じで，全文は確定しない．かけた結果が無いとき(元の語と同じなど)は，何もしない．
+    /// ショートカットでなければ nil(ふつうの処理に回す)．連想の一覧を見ているときは，一覧を閉じて元の変換に採る
+    private func performMacroShortcut(_ event: KeyEvent, context: InputContext) -> KeyResult? {
+        let current = settings.current
+        guard mode == .japanese, context.profile != .direct, current.conversionMacros, inlineEdit == nil, !splitMode,
+              let stroke = KeyStroke(event), let macro = ConversionMacros.macro(for: stroke, in: current.macros) else { return nil }
+        var base = phase
+        if case .association(_, let origin) = phase { base = origin }
+        let word: (text: String, reading: String)
+        switch base {
+        case .lattice(let lattice):
+            word = (lattice.focused.selected.text, focusedReading(lattice))
+        case .selecting:
+            let chosen = candidate(in: base)
+            word = (chosen.text, String(composition.conversionReading.prefix(chosen.readingCount)))
+        case .composing, .association:
+            return nil
+        }
+        guard let result = associationFinder.apply(macro, text: word.text, reading: word.reading) else { return KeyResult(handled: true) }
+        let associations = Associations(headword: word.text, groups: [AssociationGroup(label: "", words: [result])])
+        phase = applying(AssociationList(associations), to: base)
+        branchStation = nil
+        trunkLevel = treeNavigation
+        return KeyResult(handled: true, actions: render(context: context))
+    }
+
     // MARK: - 矢印キーで木をたどる
 
     /// 木の上の，今いる場所
@@ -4765,8 +4822,8 @@ public final class InputSession {
         case .trunk:
             guard case .lattice(var lattice) = phase else { return nil }
             switch arrow {
-            case .left: return moveSegment(.previous, event: event, context: context)
-            case .right: return moveSegment(.next, event: event, context: context)
+            case .left, .right:
+                return moveOrEnterBranch(arrow, toward: toward, event: event, context: context)
             case .down:
                 trunkLevel = false
                 return done()
@@ -4803,6 +4860,10 @@ public final class InputSession {
                 trunkLevel = true
                 return done()
             case .left, .right:
+                // 設定で矢印の動きを選んでいるときは，丸の有無で行き先を変えない
+                if settings.current.convertingArrowStyle != .automatic {
+                    return moveOrEnterBranch(arrow, toward: toward, event: event, context: context)
+                }
                 if arrow == toward {
                     if let result = enterBranch(context: context) { return result }
                     return moveSegment(arrow == .right ? .next : .previous, event: event, context: context)
@@ -4856,6 +4917,17 @@ public final class InputSession {
             phase = .association(list, origin: origin)
             return done()
         }
+    }
+
+    /// 幹の上か候補の上での，← →．設定「変換中の矢印キーの動き」(convertingArrowStyle)で行き先を決める．
+    /// 常に次の文節へ(segment)は，→ が次の文節，← が前の文節．枝を左へ出していても変わらない(文節は左から右に並ぶ)．
+    /// 常に枝へ(branch)は，先の枝のある側(toward)の矢印はいつも先の枝へ入り(丸が無ければ何もしない)，反対の側の矢印は文節を移る(→ は次，← は前)．
+    /// 今の動き(automatic)の幹の上は，← → で文節を移る
+    private func moveOrEnterBranch(_ arrow: Arrow, toward: Arrow, event: KeyEvent, context: InputContext) -> KeyResult {
+        if settings.current.convertingArrowStyle == .branch, arrow == toward {
+            return enterBranch(context: context) ?? KeyResult(handled: true)
+        }
+        return moveSegment(arrow == .right ? .next : .previous, event: event, context: context)
     }
 
     /// 幹の上にいるあいだの，矢印キーでないキー．文節を移るキーはそのまま動き，幹の上に残る．ほかのキーは，候補へ戻ってから今までどおりに動く
@@ -5026,6 +5098,7 @@ public final class InputSession {
             }
             var panel = PanelBuilder.associationLatticePanel(for: lattice, list: list, perPage: settings.current.branchCandidatesPerPage)
             panel.hintsOnHold = !settings.current.alwaysShowsBranchHints
+            panel.conversionID = conversionSerial
             applyTrunk(to: &panel, lattice: lattice)
             // 先の枝の丸の中身として出す: 丸の並びと，元の候補(候補の列に控えめに出す)を添える
             if branchStations, let current = branchStation, case .lattice(let original) = origin {

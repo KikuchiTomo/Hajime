@@ -103,6 +103,35 @@ struct FeatureScenarioTests {
         #expect(KeymapPreset.allCases.allSatisfy { !$0.keymap.entries.contains { $0.stroke.isSolo } })
     }
 
+    @Test("R-09: CapsLock を切り替えに割り当てると，英数でも入力中でも切り替わる．既定では割り当てず，何もしない")
+    func capsLockKey() {
+        var settings = DefaultSettings.settings
+        #expect(!settings.keymap.assignsCapsLock)
+        settings.keymap.entries.append(KeymapEntry(.anywhere, KeyStroke(.capsLock), .toggleMode))
+        #expect(settings.keymap.assignsCapsLock)
+        let harness = Harness(converter: FakeConverter(["かな": [("仮名", nil)]]), settings: settings)
+        harness.press(.capsLock)
+        #expect(harness.session.mode == .direct)
+        harness.press(.capsLock)
+        #expect(harness.session.mode == .japanese)
+        harness.type("kana")
+        harness.press(.capsLock)
+        // 入力中に切り替えると，入力中の文字は確定してから英数になる
+        #expect(harness.session.mode == .direct)
+        // Shift を押した CapsLock は，割り当てた行の CapsLock ではない
+        let shifted = Harness(settings: settings)
+        shifted.press(.capsLock, [.shift])
+        #expect(!shifted.lastResult.handled)
+        #expect(shifted.session.mode == .japanese)
+        // 既定では割り当てず，押しても何もしない
+        let standard = Harness()
+        standard.type("ka")
+        standard.press(.capsLock)
+        #expect(!standard.lastResult.handled)
+        #expect(standard.marked.text == "か")
+        #expect(KeymapPreset.allCases.allSatisfy { !$0.keymap.assignsCapsLock })
+    }
+
     @Test("R-09: 切り替えに使わない変換は Space と同じに変換し，無変換はカタカナにする")
     func henkanMuhenkan() {
         let harness = Harness(converter: FakeConverter(["かな": [("仮名", nil)]]), settings: .listPresentation)

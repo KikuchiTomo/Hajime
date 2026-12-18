@@ -858,6 +858,16 @@ impl Window {
         unsafe { sys::gtk_widget_hide(self.widget) };
     }
 
+    /// 最小化していれば元に戻して，ウィンドウを前に出す(ほかのウィンドウの上に出し，フォーカスを求める)．
+    /// 前に出せるかはウィンドウマネージャーが決める(GNOME は，入力した直後でなければタスクバーの点滅にとどめることがある)
+    pub fn raise(&self) {
+        // SAFETY: widget はこのウィンドウ
+        unsafe {
+            sys::gtk_window_deiconify(self.widget);
+            sys::gtk_window_present(self.widget);
+        }
+    }
+
     /// ウィンドウの中身を picture(デバイスのピクセル)に替える
     pub fn present(&self, picture: ImageSurface) {
         *self.state().picture.borrow_mut() = Some(picture);

@@ -27,6 +27,7 @@
     "brackets",
     "branchCandidatesPerPage",
     "branchSegmentsPerGroup",
+    "branchShrinkDelay",
     "branchStartsOnTrunk",
     "branchWindowWidth",
     "calculation",
@@ -34,12 +35,14 @@
     "candidateGridColumns",
     "candidatePresentation",
     "candidateReranking",
+    "checksForUpdates",
     "chordLayoutRows",
     "commands",
     "commonEnglishWordPosition",
     "contextLearning",
     "contextualSegmentCandidates",
     "conversionMacros",
+    "convertingArrowStyle",
     "correction",
     "correctionDelay",
     "correctionSensitivity",
@@ -545,6 +548,10 @@
       0,
       8
     ],
+    "branchShrinkDelay" : [
+      0,
+      10
+    ],
     "candidateFontSize" : [
       12,
       24
@@ -659,12 +666,16 @@
     "responseTimeout" : 2
   },
   "update" : {
+    "autoCheckArgument" : "--auto-check-update",
+    "autoCheckInterval" : 86400,
     "downloadBaseURL" : "https://haji.men/download/",
     "downloadTimeout" : 1800,
     "manifestBytes" : 262144,
     "manifestTimeout" : 30,
     "manifestURL" : "https://haji.men/download/latest.json",
     "notesLength" : 1200,
+    "noticeFileName" : "update-notice.json",
+    "noticeLifetime" : 600,
     "packageBytes" : 1073741824
   }
 }

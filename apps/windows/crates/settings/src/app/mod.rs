@@ -4,6 +4,7 @@
 // (Windows は Win32 と Direct2D，Linux は linux/ の GTK 3 と cairo)．ほかのモジュールは OS によらない
 mod accessibility;
 mod actions;
+mod auto_update;
 mod editor;
 #[cfg(windows)]
 mod ffi;
@@ -279,6 +280,13 @@ fn setup_options(started: std::time::Instant) -> wizard::Options {
 pub fn run() {
     let started = std::time::Instant::now();
     let arguments: Vec<String> = std::env::args().collect();
+    // 更新の自動の確認．ウィンドウもエンジンへの接続も作らず，確かめて(知らせて)終わる
+    if let Ok(catalog) = Catalog::load() {
+        if arguments.contains(&catalog.update.auto_check_argument) {
+            auto_update::run(&catalog);
+            return;
+        }
+    }
     // ログオンのたびの起動で，利用者の入力方式に Hajime IME を一度だけ加える(見本の値で開くときは加えない)
     if arguments.iter().any(|argument| argument == SETUP_IF_NEEDED)
         && !arguments.iter().any(|argument| argument == OFFLINE)
@@ -292,6 +300,18 @@ pub fn run() {
     // 見本の書き出し(--render-snapshots)も見本の値で開く．エンジンを起動せず，つなぎにも行かない
     let options = options(started);
     let offline = options.offline;
+    // 設定の画面と初期設定ウィザードは，それぞれ利用者のセッションで 1 つだけ動かす．すでに動いていれば，その
+    // ウィンドウを前に出して終える(見本の値で開く確かめと計測は，動いている画面と別に開く)
+    if !offline && options.measure.is_none() {
+        let (instance, class) = match &mode {
+            Mode::Setup => (ffi::SETUP_INSTANCE, wizard::CLASS),
+            _ => (ffi::SETTINGS_INSTANCE, window::MAIN_CLASS),
+        };
+        if !ffi::claim_instance(instance) {
+            ffi::activate_existing(instance, class);
+            return;
+        }
+    }
     // エンジンの起動はウィンドウを出すのを待たせない(見本の値で開くときは起動しない)
     if !offline {
         let _ = std::thread::Builder::new()

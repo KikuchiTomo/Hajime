@@ -21,7 +21,7 @@ mod svg;
 
 pub use crate::geometry::{Frame, Point};
 pub use crate::theme::{Color, Font, ResolvedTheme};
-pub use branch::branch_map;
+pub use branch::{branch_extent, branch_map};
 pub use list::candidate_list;
 pub use small::{mode, note, prediction, reading};
 
@@ -410,6 +410,18 @@ pub struct Look<'a> {
     /// 分岐図のウィンドウの幅の下限(影の分を含む)．同じ文節を選んでいるあいだ，候補を移ってもウィンドウを狭めないために使う．
     /// 幅を固定する設定(BranchMap.keeps_width)では使わない
     pub min_width: f32,
+    /// 分岐図のウィンドウの高さの下限(影の分を含む)．小さくなった枝を遅れて縮めるあいだ(R-17)，大きいほうの高さを保つために使う
+    pub min_height: f32,
+    /// 分岐図の窓の上の端から幹の文節の上の端までの下限．上の並び(文字種・見出し)が減っても，幹の位置を動かさないために使う
+    pub min_top: f32,
+}
+
+/// 分岐図の窓の大きさ(影の分を含む)と幹の位置(窓の上の端から幹の文節の上の端まで)．小さくなった枝を遅れて縮めるかの判定に使う
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Extent {
+    pub width: f32,
+    pub height: f32,
+    pub top: f32,
 }
 
 /// 押し続けている修飾キー(案内を出すかを決めるのに使う)
@@ -451,6 +463,8 @@ impl<'a> Look<'a> {
             held: Held::default(),
             hint_opacity: 1.0,
             min_width: 0.0,
+            min_height: 0.0,
+            min_top: 0.0,
         }
     }
 

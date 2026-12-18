@@ -212,6 +212,8 @@ pub mod choice {
     pub const BRANCH_HINTS_ALWAYS: &str = "ツリー表示のキーの案内を常に表示";
     pub const BRANCH_SEGMENTS: &str = "ツリー表示に一度に表示する文節数";
     pub const BRANCH_WINDOW_WIDTH: &str = "ツリー表示のウィンドウ幅";
+    pub const CONVERTING_ARROW_STYLE: &str = "変換中の → キーの動き";
+    pub const BRANCH_SHRINK_DELAY: &str = "ツリー表示を縮めるまでの時間";
 
     /// 分岐図に一度に出す文節の数の表示．0 は区切らずにすべて出す
     pub fn branch_segment_count(value: f64) -> String {
@@ -361,6 +363,9 @@ pub mod extras {
     pub const MACROS_SECTION: &str = "変換マクロ";
     pub const CONVERSION_MACROS: &str = "連想変換のキーで変換マクロを表示";
     pub const MACRO_PATTERN: &str = "書式";
+    pub const MACRO_SHORTCUT: &str = "ショートカット";
+    pub const MACRO_SHORTCUT_NEEDS_MODIFIER: &str =
+        "文字だけのキーは打てなくなるので割り当てられません．修飾キーと組み合わせてください";
     pub const MACROS_EMPTY: &str = "変換マクロはありません";
     pub const INVALID_MACRO: &str = "{text} か {reading} を含めてください";
     pub const MACRO_SKIPS_SAME_READING: &str = "かなの単語は読み付きを省略";
@@ -700,6 +705,8 @@ pub mod templates {
 
 /// UIStrings.More
 pub mod more {
+    pub const CHECKS_FOR_UPDATES: &str = "更新を自動で確認";
+    pub const CHECKS_FOR_UPDATES_NOTE: &str = "オンにすると、1 日に 1 回まで、新しいバージョンが出ていないかを haji.men に問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。新しいバージョンがあれば、通知で 1 度だけ知らせます。オフのあいだは、「更新を確認」を押したとき以外は通信しません。";
     pub const ALPHABET_WIDTH: &str = "英字幅";
     pub const SHIFT_STARTS_ALPHABET: &str = "Shift で英字入力";
     pub const MODE_INDICATOR_DURATION: &str = "入力モードの表示時間";
@@ -876,6 +883,58 @@ pub mod keys {
         }
     }
     pub const LOAD_PRESET_TITLE: &str = "プリセットを読み込みますか？";
+    /// キー設定のファイルを書き出すときの既定の名前(UIStrings.Keys.exportFileName)
+    pub const EXPORT_FILE_NAME: &str = "keymap.tsv";
+    pub const IMPORT_FILE_FAILED: &str =
+        "キー設定のファイルを読み込めませんでした。ファイルのサイズか形式が正しくないか、取り込める行がありません";
+    pub const IMPORT_FILE_TITLE: &str = "キー設定のファイルを読み込みますか？";
+    pub const INSPECTION_TITLE: &str = "読み込んだ表の検査";
+    pub const INSPECTION_CLEAN: &str =
+        "使われない行、文字を打てなくなる行、確定・取り消しのキーの不足はありません";
+    pub const SKIPPED_TITLE: &str = "取り込めない行";
+    /// 確かめの文に並べる取り込めない行の数の上限(それより多い分は数だけ知らせる)
+    pub const SKIPPED_SHOWN: usize = 8;
+
+    /// UIStrings.Keys.fileSummary．format は core の KeymapFile.Format の値
+    pub fn file_summary(name: &str, format: &str, accepted: u32, skipped: usize) -> String {
+        let kind = if format == "mozc" {
+            "Google 日本語入力の形式"
+        } else {
+            "Hajime IME の形式"
+        };
+        format!(
+            "{name}（{kind}）: 取り込める行 {accepted} 行、取り込めない行 {skipped} 行。置き換えると現在の表は消えます。"
+        )
+    }
+    pub fn inspection_hidden(count: usize) -> String {
+        format!("同じキーの行に負けて使われない行: {count} 行")
+    }
+    pub fn inspection_blocking(count: usize) -> String {
+        format!("文字を打てなくなる行: {count} 行")
+    }
+    pub fn skipped_more(count: usize) -> String {
+        format!("ほか {count} 行")
+    }
+    /// 取り込めない理由の文(core の KeymapFile.Reason.label)
+    pub fn skipped_reason(reason: &str) -> &str {
+        match reason {
+            "malformedRow" => "形が合わない",
+            "unsupportedState" => "対応していない状態",
+            "unsupportedKey" => "対応していないキー",
+            "unsupportedCommand" => "対応していないコマンド",
+            "unavailableCommand" => "その状態では効かないコマンド",
+            "overLimit" => "行の数の上限を超えた",
+            _ => "読めない",
+        }
+    }
+    pub fn skipped_row(line: u32, text: &str, reason: &str) -> String {
+        let reason = skipped_reason(reason);
+        if line > 0 {
+            format!("{line} 行目: {text}（{reason}）")
+        } else {
+            format!("{reason}（上限を超えた行）")
+        }
+    }
     pub const RESTORE_TITLE: &str = "既定の表に戻しますか？";
     pub const RESTORE_MESSAGE: &str = "追加した行と変更した行は削除されます。";
     pub const ALL_STATES: &str = "すべての状態";
@@ -1469,6 +1528,8 @@ pub mod sync {
         ("branchStartsOnTrunk", "変換の直後に文節を選択"),
         ("branchSegmentsPerGroup", "ツリー表示に一度に表示する文節数"),
         ("branchWindowWidth", "ツリー表示のウィンドウ幅"),
+        ("convertingArrowStyle", "変換中の → キーの動き"),
+        ("branchShrinkDelay", "ツリー表示を縮めるまでの時間"),
         ("numberKeySelection", "数字キーで候補を選択"),
         ("dateConversion", "日付と時刻に変換"),
         ("symbolConversion", "記号に変換"),
@@ -1534,6 +1595,7 @@ pub mod sync {
         ("englishTerms", "追加した単語"),
         ("palette", "絵文字と記号のパレット"),
         ("paletteClosesAfterInsert", "入力後にパレットを閉じる"),
+        ("checksForUpdates", "更新を自動で確認"),
         ("paletteRecordsHistory", "使用履歴を記録"),
         ("paletteColumns", "パレットの列数"),
         ("paletteRows", "パレットの行数"),
@@ -1557,6 +1619,8 @@ pub mod sync {
 
 /// Windows の画面だけの文言
 pub mod windows {
+    /// キー設定で CapsLock を割り当てた行の知らせ(R-09)．押したあとに，大文字のロックを戻す
+    pub const CAPS_LOCK_NOTE: &str = "押しても大文字のロックは残りません。Shift を押しながらなら、これまでどおりロックをかけられます。日本語キーボードの英数キーは、「英数」で割り当ててください。";
     /// キーを選ぶメニューの中の，ファンクションキーの一覧を開く項目(macOS は入れ子のメニューの見出し「ファンクションキー」)
     pub const FUNCTION_KEYS_ITEM: &str = "ファンクションキー…";
     /// 入力欄のすぐ下の，入れたときの結果の頭に置く印(macOS は arrow.turn.down.right の画像)
@@ -1634,6 +1698,8 @@ pub mod windows {
     pub const INVALID_KEY: &str = "キーの表記が正しくありません";
     /// 除外設定の一覧の並びの意味を示す 1 行(macOS の UIStrings.More.exclusionsOrder)
     pub const EXCLUSIONS_ORDER: &str = "上の行ほど優先";
+    /// 変換マクロの一覧の下の説明(macOS の UIStrings.Extras.macroShortcutsDetail に，重なりの印の意味を足したもの)
+    pub const MACRO_SHORTCUTS_FOOTER: &str = "ショートカットは，変換中に押すと，選んでいる候補にそのマクロをかけた結果を，その文節に採ります．全文は確定しません．印の付いた行は，キー設定の表の変換中のキーか，上にある別のマクロと同じキーです．表と上のマクロが先に効くので，その行のマクロは動きません";
     /// コマンドを同期しないことを示す 1 行(macOS の UIStrings.Extras.commandsStoredLocally の Mac を PC にしたもの)
     pub const COMMANDS_STORED_LOCALLY: &str = "この PC だけに保存";
     /// 不正な実行ファイルの名前(macOS はアプリを選んで足すので無い)
@@ -1649,6 +1715,8 @@ pub mod windows {
 
 /// Linux の画面だけの文言．Windows と言い方が違うもの(OS の名前，ログインのし直し，入力メソッドの加え方，更新のしかた)だけを置く
 pub mod linux {
+    /// キー設定で CapsLock を割り当てた行の知らせ(R-09)．Linux は大文字のロックを戻せない
+    pub const CAPS_LOCK_NOTE: &str = "大文字のロックと点灯は残ります。日本語入力中の文字には影響しませんが、英数入力中はアプリにそのまま渡るので大文字になります。Shift を押しながらなら、これまでどおりロックをかけられます。";
     /// スクリーンリーダーに読み上げてもらう，部品の種類と状態の言い方(app/linux/uia.rs)
     pub mod spoken {
         pub const SEPARATOR: &str = "、";
@@ -1697,11 +1765,13 @@ pub mod linux {
 pub mod platform {
     #[cfg(target_os = "linux")]
     pub use super::linux::{
-        version, ENGINE_UNAVAILABLE_DETAIL, INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE,
-        LINKED_NEEDS_ENGINE_UPDATE,
+        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL,
+        INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE, LINKED_NEEDS_ENGINE_UPDATE,
     };
     #[cfg(not(target_os = "linux"))]
-    pub use super::windows::{version, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE};
+    pub use super::windows::{
+        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE,
+    };
     #[cfg(not(target_os = "linux"))]
     pub use super::windows_wizard::TASKBAR_NOTE as SETUP_FINISHED_NOTE;
 }
@@ -1746,6 +1816,10 @@ pub mod wizard {
     pub const CHARACTERS_TITLE: &str = "入力する文字";
     pub const FEATURES_TITLE: &str = "便利な機能";
     pub const EXTRAS_TITLE: &str = "そのほかの機能";
+    pub const UPDATES_TITLE: &str = "更新の確認";
+    pub const UPDATES_DETAIL: &str = "新しいバージョンが出たときに知らせます。オンにすると、1 日に 1 回まで、haji.men(https://haji.men/download/latest.json)に最新のバージョンを問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。オフのあいだは、「更新を確認」を押したとき以外は通信しません。";
+    pub const UPDATES_AUTOMATIC: &str = "自動で確認する";
+    pub const UPDATES_MANUAL: &str = "自動では確認しない";
     pub const MACROS: &str = "変換マクロ";
     pub const MACROS_DETAIL: &str =
         "連想変換と同じ Shift + Space で、選択中の単語を「」で囲む・ルビを付けるなどして表示します。";
@@ -1832,6 +1906,19 @@ pub mod windows_wizard {
 /// 上限の数を差し込む誤りの文言．数は目録(protocol/settings-catalog.json．DefaultSettings の写し)から入れる．
 /// macOS の UIStrings も同じ文に DefaultSettings の値を差し込む
 /// 更新の確認(R-19)．Windows だけ(macOS は同梱の更新のアプリが自分の文言を持つ)
+/// 更新の自動の確認の知らせ(入力の邪魔にならない OS の通知)
+pub mod auto_update {
+    pub const TITLE: &str = "Hajime IME の新しいバージョンがあります";
+    /// 通知を出すアプリの名前(Linux の通知の送り元)
+    pub const APP_NAME: &str = "Hajime IME";
+    /// 通知に付ける，選ぶ操作の名前(Linux の通知。Windows の通知は本文を選ぶ)
+    pub const ACTION: &str = "更新を確認";
+
+    pub fn body(version: &str) -> String {
+        format!("v{version} が出ています．選ぶと「更新を確認」を開きます．")
+    }
+}
+
 pub mod update {
     pub const TITLE: &str = "更新を確認";
     pub const CHECKING: &str = "更新を確認中…";

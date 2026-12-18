@@ -82,6 +82,14 @@ struct SettingsFileRequestTests {
         func exportRuleList(_ list: RuleList, to path: String) async throws(SettingsFileFailure) {
             calls.append("exportRuleList \(list.rawValue) \(path)")
         }
+        func readKeymapFile(from path: String) async throws(SettingsFileFailure) -> KeymapFile {
+            calls.append("readKeymapFile \(path)")
+            var file = KeymapFile(format: .mozc)
+            file.entries = [KeymapEntry(.composing, KeyStroke(.enter), .commit)]
+            file.skipped = [KeymapFile.Skipped(line: 5, text: "Composition\tON\tIMEOn", reason: .unsupportedKey)]
+            return file
+        }
+        func exportKeymap(to path: String) async throws(SettingsFileFailure) { calls.append("exportKeymap \(path)") }
     }
 
     private let sync = FakeSync()
@@ -172,6 +180,15 @@ struct SettingsFileRequestTests {
         #expect(files.calls.contains("importRuleList englishTerms /d/e.txt"))
         #expect(await answer(.importRuleList(list: .romajiTable, path: "/d/t.tsv"), from: id) == .imported(added: 5, skipped: 0, note: nil))
         #expect(files.calls.contains("importRuleList romajiTable /d/t.tsv"))
+        #expect(await answer(.exportKeymap(path: "/d/k.tsv"), from: id) == .done)
+        guard case .keymapFile(let file) = await answer(.readKeymapFile(path: "/d/k.tsv"), from: id) else {
+            Issue.record("キー設定のファイルの答えが違う")
+            return
+        }
+        #expect(file.format == "mozc")
+        #expect(file.accepted == 1)
+        #expect(file.skipped == [WireKeymapSkippedRow(line: 5, text: "Composition\tON\tIMEOn", reason: "unsupportedKey")])
+        #expect(file.values.contains("\"keymap\""))
     }
 
     @Test("挨拶の前のファイルの要求は断り，読み書きはしない")

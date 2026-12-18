@@ -215,8 +215,29 @@ public final class SettingsFiles: SettingsFileHandling {
 
     public func exportRuleList(_ list: RuleList, to path: String) async throws(SettingsFileFailure) {
         let destination = try Self.url(path)
+        // 同時打鍵の配列を使っているときは，ローマ字の表の書き出しで同時打鍵の表(# hajime-chord)を書く(読み込みで同じ配列に戻る)
+        if list == .romajiTable, settings.current.usesChordLayout {
+            let text = LayoutFileReader.chordText(for: settings.current.chordLayoutRows)
+            try await Self.write { try Data(text.utf8).write(to: destination, options: .atomic) }
+            return
+        }
         let rows = list.rows(in: settings.current)
         try await Self.write { try RuleListFile.write(rows, to: destination) }
+    }
+
+    // MARK: キー設定の表
+
+    public func readKeymapFile(from path: String) async throws(SettingsFileFailure) -> KeymapFile {
+        let source = try Self.url(path)
+        let file = try await Self.read { try KeymapFileReader.read(from: source) }
+        guard !file.entries.isEmpty else { throw .empty }
+        return file
+    }
+
+    public func exportKeymap(to path: String) async throws(SettingsFileFailure) {
+        let destination = try Self.url(path)
+        let keymap = settings.current.keymap
+        try await Self.write { try KeymapFileReader.write(keymap, to: destination) }
     }
 
     // MARK: -

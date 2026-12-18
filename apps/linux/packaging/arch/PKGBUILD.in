@@ -16,7 +16,9 @@ optdepends=('fcitx5: 入力の枠組み(Fcitx 5 か IBus のどちらかが要�
             'fcitx5-qt: Qt のアプリで入力する'
             'fcitx5-configtool: 入力メソッドに Hajime IME を足す'
             'noto-fonts-cjk: 候補ウィンドウの日本語の書体'
-            'noto-fonts-emoji: 候補ウィンドウの絵文字の書体')
+            'noto-fonts-emoji: 候補ウィンドウの絵文字の書体'
+            'curl: 更新の自動の確認(設定でオンにしたときだけ使う)'
+            'libnotify: 更新の自動の確認の通知(設定でオンにしたときだけ使う)')
 provides=('hajime-ime')
 conflicts=('hajime-ime')
 # 作り終えた実行ファイルをそのまま入れる
