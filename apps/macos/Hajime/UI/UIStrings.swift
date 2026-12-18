@@ -688,6 +688,26 @@ enum UIStrings {
         static func duplicateWarning(_ row: String) -> String { "同じキーの行より優先します: \(row)" }
         static func missing(state: String, command: String) -> String { "\(state)に「\(command)」のキーがありません" }
         static let addStandardKeys = "既定のキーを追加"
+        static let fileMenu = "ファイル"
+        static let importFile = "ファイルから読み込む…"
+        static let exportFile = "ファイルに書き出す…"
+        static let exportFileName = "keymap.tsv"
+        static let importFileTitle = "キー設定のファイルを読み込みますか？"
+        static let importFileFailed = "キー設定のファイルを読み込めませんでした。ファイルのサイズか形式が正しくないか、取り込める行がありません"
+        static let exportFileFailed = "キー設定を書き出せませんでした"
+        static let replace = "置き換える"
+        static func fileSummary(name: String, format: KeymapFile.Format, accepted: Int, skipped: Int) -> String {
+            let kind = format == .mozc ? "Google 日本語入力の形式" : "Hajime IME の形式"
+            return "\(name)（\(kind)）: 取り込める行 \(accepted) 行、取り込めない行 \(skipped) 行。置き換えると現在の表は消えます。"
+        }
+        static let inspectionTitle = "読み込んだ表の検査"
+        static let inspectionClean = "使われない行、文字を打てなくなる行、確定・取り消しのキーの不足はありません"
+        static func inspectionHidden(_ count: Int) -> String { "同じキーの行に負けて使われない行: \(count) 行" }
+        static func inspectionBlocking(_ count: Int) -> String { "文字を打てなくなる行: \(count) 行" }
+        static let skippedTitle = "取り込めない行"
+        static func skippedRow(line: Int, text: String, reason: String) -> String {
+            line > 0 ? "\(line) 行目: \(text)（\(reason)）" : "\(reason)（\(text.isEmpty ? "上限を超えた行" : text)）"
+        }
 
         /// 行を 1 行の文にする(警告の中で行を示す)
         static func describe(_ entry: KeymapEntry) -> String {

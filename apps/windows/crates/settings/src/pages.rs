@@ -692,6 +692,10 @@ impl ListButtons {
 fn list_files(control: &Control) -> Option<ListFiles> {
     Some(match control {
         Control::List(spec, _) => match spec.path {
+            "keymap" => ListFiles {
+                import: FileTask::ImportKeymap,
+                export: FileTask::ExportKeymap,
+            },
             "customRomaji" => ListFiles::rule_list(RuleList::Romaji),
             ROMAJI_TABLE_ROWS => ListFiles::rule_list(RuleList::RomajiTable),
             "correction.rules" => ListFiles::rule_list(RuleList::CorrectionRules),

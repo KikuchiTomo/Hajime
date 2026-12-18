@@ -4,7 +4,7 @@
 //! 画面はファイルを選ぶだけで，読み書きはエンジンが行う(設定の形と上限をエンジンだけが知るため)
 
 use crate::catalog::Catalog;
-use crate::strings::{more, settings, windows};
+use crate::strings::{keys, more, settings, windows};
 use ipc::{FileFailure, RequestBody, RuleList};
 use std::borrow::Cow;
 
@@ -19,6 +19,9 @@ pub enum FileTask {
     ExportProfileRules,
     ImportRuleList(RuleList),
     ExportRuleList(RuleList),
+    /// キー設定の表のファイル(読み込みは中身を確かめてから置き換える)
+    ImportKeymap,
+    ExportKeymap,
 }
 
 /// ファイルを選ぶウィンドウに出す種類(名前と，「;」で区切った拡張子の型)
@@ -75,6 +78,7 @@ impl FileTask {
                 | FileTask::ImportUserDictionary
                 | FileTask::ImportProfileRules
                 | FileTask::ImportRuleList(_)
+                | FileTask::ImportKeymap
         )
     }
 
@@ -83,6 +87,8 @@ impl FileTask {
             FileTask::ImportSettings | FileTask::ExportSettings => JSON,
             FileTask::ImportProfileRules | FileTask::ExportProfileRules => CSV,
             FileTask::ImportRuleList(RuleList::RomajiTable) => LAYOUT,
+            // キー設定のファイルは拡張子がさまざま(.txt・.tsv・.csv)
+            FileTask::ImportKeymap | FileTask::ExportKeymap => TEXT,
             _ => TEXT,
         }
     }
@@ -94,6 +100,7 @@ impl FileTask {
             FileTask::ExportUserDictionary => settings::EXPORT_FILE_NAME.to_string(),
             FileTask::ExportProfileRules => more::EXPORT_CSV_FILE_NAME.to_string(),
             FileTask::ExportRuleList(list) => catalog.export_file_name(list).unwrap_or_default(),
+            FileTask::ExportKeymap => keys::EXPORT_FILE_NAME.to_string(),
             _ => String::new(),
         }
     }
@@ -109,6 +116,8 @@ impl FileTask {
             FileTask::ExportProfileRules => RequestBody::ExportProfileRules { path },
             FileTask::ImportRuleList(list) => RequestBody::ImportRuleList { list, path },
             FileTask::ExportRuleList(list) => RequestBody::ExportRuleList { list, path },
+            FileTask::ImportKeymap => RequestBody::ReadKeymapFile { path },
+            FileTask::ExportKeymap => RequestBody::ExportKeymap { path },
         }
     }
 
@@ -152,6 +161,7 @@ impl FileTask {
             FileTask::ImportSettings => more::SETTINGS_IMPORT_FAILED,
             FileTask::ExportSettings => more::SETTINGS_EXPORT_FAILED,
             FileTask::ImportProfileRules => more::CSV_FAILED,
+            FileTask::ImportKeymap => keys::IMPORT_FILE_FAILED,
             task if task.is_import() => settings::IMPORT_FAILED,
             _ => settings::EXPORT_FAILED,
         }
@@ -188,6 +198,27 @@ mod tests {
             more::EXPORT_SETTINGS_FILE_NAME
         );
         assert!(FileTask::ImportSettings.default_name(&catalog).is_empty());
+    }
+
+    #[test]
+    fn キー設定のファイルは読み込みで中身を確かめ_書き出しの名前を決める() {
+        let catalog = Catalog::load().unwrap();
+        assert!(FileTask::ImportKeymap.is_import());
+        assert!(!FileTask::ExportKeymap.is_import());
+        assert_eq!(
+            FileTask::ImportKeymap.request("C:\\k.tsv".into()),
+            RequestBody::ReadKeymapFile {
+                path: "C:\\k.tsv".into()
+            }
+        );
+        assert_eq!(
+            FileTask::ExportKeymap.request("C:\\k.tsv".into()),
+            RequestBody::ExportKeymap {
+                path: "C:\\k.tsv".into()
+            }
+        );
+        assert_eq!(FileTask::ExportKeymap.default_name(&catalog), "keymap.tsv");
+        assert_eq!(FileTask::ImportKeymap.failed(), keys::IMPORT_FILE_FAILED);
     }
 
     #[test]

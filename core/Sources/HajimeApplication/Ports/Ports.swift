@@ -567,6 +567,11 @@ public protocol SettingsFileHandling: AnyObject {
     /// ローマ字の表は配列の表のファイルとして読み，形式はファイルの中身から見分ける
     func importRuleList(_ list: RuleList, from path: String) async throws(SettingsFileFailure) -> (added: Int, skipped: Int, note: String)
     func exportRuleList(_ list: RuleList, to path: String) async throws(SettingsFileFailure)
+    /// キー設定の表のファイルを読む．表は変えない(置き換える前に，設定の画面で検査の結果を見せて確かめるため)．
+    /// 形式はファイルの中身から見分け，取り込めなかった行はその行と理由を返す
+    func readKeymapFile(from path: String) async throws(SettingsFileFailure) -> KeymapFile
+    /// 今のキー設定の表をファイルに書き出す
+    func exportKeymap(to path: String) async throws(SettingsFileFailure)
 }
 
 /// 起動のときに同梱のモデルと辞書を確かめた結果の記録を読み書きするポート(ADR 0017)．

@@ -772,6 +772,42 @@ impl fmt::Debug for ImportPreview {
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeymapSkippedRow {
+    pub line: u32,
+    pub text: String,
+    pub reason: String,
+}
+
+impl fmt::Debug for KeymapSkippedRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeymapSkippedRow")
+            .field("line", &self.line)
+            .field("text", &REDACTED)
+            .field("reason", &REDACTED)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeymapFile {
+    pub format: String,
+    pub values: String,
+    pub accepted: u32,
+    pub skipped: Vec<KeymapSkippedRow>,
+}
+
+impl fmt::Debug for KeymapFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeymapFile")
+            .field("format", &REDACTED)
+            .field("values", &REDACTED)
+            .field("accepted", &self.accepted)
+            .field("skipped", &self.skipped)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImportedDictionaryInfo {
     pub id: String,
     pub name: String,
@@ -1194,6 +1230,12 @@ pub enum RequestBody {
     ExportProfileRules {
         path: String,
     },
+    ReadKeymapFile {
+        path: String,
+    },
+    ExportKeymap {
+        path: String,
+    },
     ImportRuleList {
         list: RuleList,
         path: String,
@@ -1459,6 +1501,14 @@ impl fmt::Debug for RequestBody {
                 .debug_struct("ExportProfileRules")
                 .field("path", &REDACTED)
                 .finish(),
+            Self::ReadKeymapFile { .. } => f
+                .debug_struct("ReadKeymapFile")
+                .field("path", &REDACTED)
+                .finish(),
+            Self::ExportKeymap { .. } => f
+                .debug_struct("ExportKeymap")
+                .field("path", &REDACTED)
+                .finish(),
             Self::ImportRuleList { list, .. } => f
                 .debug_struct("ImportRuleList")
                 .field("list", list)
@@ -1670,6 +1720,9 @@ pub enum ResponseBody {
     SettingsFields {
         values: String,
     },
+    KeymapFile {
+        file: KeymapFile,
+    },
     KeymapReport {
         report: KeymapReport,
     },
@@ -1790,6 +1843,10 @@ impl fmt::Debug for ResponseBody {
             Self::SettingsFields { .. } => f
                 .debug_struct("SettingsFields")
                 .field("values", &REDACTED)
+                .finish(),
+            Self::KeymapFile { file, .. } => f
+                .debug_struct("KeymapFile")
+                .field("file", file)
                 .finish(),
             Self::KeymapReport { report, .. } => f
                 .debug_struct("KeymapReport")

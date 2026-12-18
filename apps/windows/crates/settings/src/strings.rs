@@ -876,6 +876,58 @@ pub mod keys {
         }
     }
     pub const LOAD_PRESET_TITLE: &str = "プリセットを読み込みますか？";
+    /// キー設定のファイルを書き出すときの既定の名前(UIStrings.Keys.exportFileName)
+    pub const EXPORT_FILE_NAME: &str = "keymap.tsv";
+    pub const IMPORT_FILE_FAILED: &str =
+        "キー設定のファイルを読み込めませんでした。ファイルのサイズか形式が正しくないか、取り込める行がありません";
+    pub const IMPORT_FILE_TITLE: &str = "キー設定のファイルを読み込みますか？";
+    pub const INSPECTION_TITLE: &str = "読み込んだ表の検査";
+    pub const INSPECTION_CLEAN: &str =
+        "使われない行、文字を打てなくなる行、確定・取り消しのキーの不足はありません";
+    pub const SKIPPED_TITLE: &str = "取り込めない行";
+    /// 確かめの文に並べる取り込めない行の数の上限(それより多い分は数だけ知らせる)
+    pub const SKIPPED_SHOWN: usize = 8;
+
+    /// UIStrings.Keys.fileSummary．format は core の KeymapFile.Format の値
+    pub fn file_summary(name: &str, format: &str, accepted: u32, skipped: usize) -> String {
+        let kind = if format == "mozc" {
+            "Google 日本語入力の形式"
+        } else {
+            "Hajime IME の形式"
+        };
+        format!(
+            "{name}（{kind}）: 取り込める行 {accepted} 行、取り込めない行 {skipped} 行。置き換えると現在の表は消えます。"
+        )
+    }
+    pub fn inspection_hidden(count: usize) -> String {
+        format!("同じキーの行に負けて使われない行: {count} 行")
+    }
+    pub fn inspection_blocking(count: usize) -> String {
+        format!("文字を打てなくなる行: {count} 行")
+    }
+    pub fn skipped_more(count: usize) -> String {
+        format!("ほか {count} 行")
+    }
+    /// 取り込めない理由の文(core の KeymapFile.Reason.label)
+    pub fn skipped_reason(reason: &str) -> &str {
+        match reason {
+            "malformedRow" => "形が合わない",
+            "unsupportedState" => "対応していない状態",
+            "unsupportedKey" => "対応していないキー",
+            "unsupportedCommand" => "対応していないコマンド",
+            "unavailableCommand" => "その状態では効かないコマンド",
+            "overLimit" => "行の数の上限を超えた",
+            _ => "読めない",
+        }
+    }
+    pub fn skipped_row(line: u32, text: &str, reason: &str) -> String {
+        let reason = skipped_reason(reason);
+        if line > 0 {
+            format!("{line} 行目: {text}（{reason}）")
+        } else {
+            format!("{reason}（上限を超えた行）")
+        }
+    }
     pub const RESTORE_TITLE: &str = "既定の表に戻しますか？";
     pub const RESTORE_MESSAGE: &str = "追加した行と変更した行は削除されます。";
     pub const ALL_STATES: &str = "すべての状態";
