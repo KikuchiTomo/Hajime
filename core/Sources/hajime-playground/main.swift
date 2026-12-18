@@ -23,6 +23,10 @@ import HajimeEngine
 //                                                                既定では処理を待つだけで進め，--real-time で --interval(既定 100)ごとに実際に打つ
 //                                                                --dump-list <数> [--dump-parts list,segments] を付けると，Space を押したときの文全体の一覧と文節ごとの候補に並ぶ字を JSON Lines で書き出す．
 //                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
+//   hajime-playground --prediction-flow <TSV> [--live on|off] [--display always|whenLiveConversionOff]
+//                                                                入力中の予測を Tab で確定する操作の流れ(アプリと同じ入力セッション)．TSV は ローマ字・期待する確定の文字
+//   hajime-playground --dump-predictions <TSV> [--index off] [--min-prefix <数>] [--index-count <数>] [--lookback <数>] [--limit <語の数>] [--shard-step <n> [--shard-offset <k>]] [--dictionary <ディレクトリ>]
+//                                                                入力中の予測を，文の中の語を前から打っていったときの打鍵ごとに，求め方つきで JSON Lines に出す．TSV は 文の番号・語の前の読み・語の読み・語の表記
 //   hajime-playground --evaluate-live <TSV> [--zenzai <モデル>]   打っている途中の表示の誤り
 //   hajime-playground --evaluate-operations <TSV> [--presentation automatic,segmentList,list] [--shard k/n] [--warm-before-space] [--zenzai <モデル>]
 //                                                                期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合．
@@ -81,6 +85,7 @@ import HajimeEngine
 // どの使い方でも --ngram <言語モデル> に加えて --search-table <文字の並びのデータ> [--pair-table <組のデータ> --run-table <まとまりのデータ> [--ranking-table <選び直しの重み>]] [--reading-table <読みの文脈のデータ>] [--search-end always] を付けると，
 // Zenzai を使わない文の変換で，言語モデルの点を探索の中で足す(試作．付けなければ今までと同じ)
 // どの使い方でも --dictionary <ディレクトリ> を付けると，azooKey に同梱の辞書の代わりにその辞書で変換する(辞書を作り直して比べるため)
+// --no-prediction-index を付けると，辞書の語の読みの前方一致の索引(入力中の予測)を作らない(メモリと起動の比べのため)
 // --tree-tokens <数> を付けると，検証木の採点で評価するトークンの数をその数に決める(アプリは採点の時間で増減させる．評価の結果を負荷で変えないため)
 // --zenzai-variant xsmall を付けると，--zenzai に渡したモデルを zenz-v3.2-xsmall として確かめて使う．
 // --zenzai-fast <xsmall のモデル> と --zenzai-model accurate|fast|combined で，設定の「Zenzai モデル」を試す
@@ -342,6 +347,22 @@ MainActor.assumeIsolated {
                 }
                 print(reading, "→", split.pieces.joined(separator: "｜"), " (\(time))")
             }
+        } else if let file = arguments.value(of: "--prediction-flow") {
+            // 入力中の予測を Tab で確定する操作の流れ．--live on|off でライブ変換，--display always|whenLiveConversionOff で入力中の予測の設定
+            try PredictionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off",
+                                   display: arguments.value(of: "--display").flatMap(PredictionDisplay.init(rawValue:)) ?? .always)
+        } else if let file = arguments.value(of: "--dump-predictions") {
+            // 文の中の語を前から打っていったときの予測を，求め方つきで JSON Lines に出す(入力中の予測の条件を決めるため)．
+            // --index off で索引からの予測を止める．--limit <語の数>，--shard-step <n> で文の番号が n の倍数の文だけ
+            var tuning = PredictionTuning.standard
+            tuning.usesIndex = arguments.value(of: "--index") != "off"
+            tuning.minimumPrefix = arguments.value(of: "--min-prefix").flatMap(Int.init) ?? 1
+            tuning.count = arguments.value(of: "--index-count").flatMap(Int.init) ?? 8
+            tuning.lookbackWords = arguments.value(of: "--lookback").flatMap(Int.init) ?? tuning.lookbackWords
+            tuning.minimumScore = -.infinity
+            try PredictionEvaluation.run(file: file, engine: playground.engine, limit: arguments.value(of: "--limit").flatMap(Int.init),
+                                         step: arguments.value(of: "--shard-step").flatMap(Int.init) ?? 1,
+                                         offset: arguments.value(of: "--shard-offset").flatMap(Int.init) ?? 0, tuning: tuning, waitForIndex: true)
         } else if let readings = arguments.value(of: "--plausibility") {
             // 読みごとの変換のもっともらしさと，求めるのにかかる時間
             let session = playground.engine.makeEvaluationSession()

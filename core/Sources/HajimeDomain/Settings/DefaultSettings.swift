@@ -134,6 +134,22 @@ public enum DefaultSettings {
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
     public static let suggestionCount = 5
+    /// 辞書の語から読みの前方一致で予測する索引(ReadingIndex)に入れる語の，読みの文字数の下限・上限と，値(対数)の下限．
+    /// 値の下限は，予測を出す順位の点の下限(predictionIndexMinimumScore)から，補う読みが 1 文字のときの値を引いたもの(それより低い値の語は出ない)．
+    /// 2026-12-18 の開発用の文(Tatoeba 4,000 文と，ウィキニュース由来の 2,700 文．評価用の文は使っていない)で決めた:
+    /// 語を前から打っていったとき，Tab で当たる語の割合が 27〜33% から 39〜40% に，外れた予測を見せた回数は 1 語あたり 0.3〜0.4 回の増え
+    public static let predictionIndexMinimumReading = 4
+    public static let predictionIndexMaximumReading = 20
+    public static let predictionIndexMinimumValue: Float = -12
+    /// 索引から予測を出し始める，打った読みの文字数．これより短いと候補が多すぎて当たらない
+    public static let predictionIndexMinimumPrefix = 3
+    /// 索引から取る予測の数
+    public static let predictionIndexCount = 3
+    /// 予測する読みの始まりにする，いまの第 1 候補の語の数(後ろから)
+    public static let predictionIndexLookbackWords = 3
+    /// 索引の予測で，補う読み 1 文字あたりに引く点．これより順位の点が低い語は出さない
+    public static let predictionIndexLengthPenalty = 1.0
+    public static let predictionIndexMinimumScore = -13.0
     /// 文節の候補のうち，前後の語とのつながりで先頭へ集める数(SegmentContextRanker)
     public static let contextualSegmentCandidateCount = 5
     /// 一覧に入れる，文節を 1 か所だけ替えた文(SegmentSubstitution)で，1 つの文節から使う候補の数

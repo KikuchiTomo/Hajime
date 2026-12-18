@@ -74,6 +74,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - dictionaryDirectory: かな漢字変換の辞書(louds/・cb/・p/・mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
+    ///   - buildsReadingIndex: 辞書の語の読みの前方一致の索引(ReadingIndex)を，起動のあとで裏で作るか．辞書のディレクトリを渡したときだけ作る．作らなければ予測は履歴とエンジンのものだけ
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
     fileprivate var languageModel: CharacterNGramModel? { models.withLock { $0.languageModel } }
     /// 探索の中で使う言語モデル(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
@@ -93,7 +94,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
-                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil) throws {
+                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, buildsReadingIndex: Bool = true) throws {
         // 辞書の場所を誤ると，エンジンは何も言わずに語の無い状態で動き，変換がほぼすべて読みのままになる．作る前に止める
         if let dictionaryDirectory {
             let charID = dictionaryDirectory.appendingPathComponent("louds/charID.chid", isDirectory: false)
@@ -112,6 +113,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         self.jinenModels = [jinen, fastJinen].compactMap { $0 }.reduce(into: [:]) { $0[$1.variant] = $1 }
         self.gate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
         self.lightGate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
+        if let dictionaryDirectory, buildsReadingIndex {
+            let box = readingIndex
+            box.beginBuilding()
+            DispatchQueue.global(qos: .utility).async { box.finishBuilding(ReadingIndex.build(dictionaryDirectory: dictionaryDirectory)) }
+        }
     }
 
     /// 読みに合う絵文字(EmojiLooking)．肌の色などを変えた形は除く．パレットのデータを持たない作り(Linux)で使う．
@@ -164,6 +170,18 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 評価の道具で，時間による切り替え(入力中の表示で Zenzai を使わない・採点と合議を Space で待たない)をすべてやめ，
     /// 言語モデルの結果を必ず待つ(マシンの負荷で評価の結果が変わらないように)．アプリでは使わない
     public var waitsForModels = false
+
+    /// 辞書の語の読みの前方一致の索引(履歴が無くても，打った読みの続きを予測するため)．辞書のディレクトリを渡したときに，起動のあとで裏で作る
+    let readingIndex = ReadingIndexBox()
+
+    /// 索引から予測を出す条件(PredictionTuning)．評価の道具が替えて試す．アプリは既定のまま使う
+    public var predictionTuning = PredictionTuning.standard
+
+    /// 作った索引の語の数とバイト数(測るため)．作っていなければ nil
+    public var readingIndexSummary: (words: Int, bytes: Int)? { readingIndex.current.map { ($0.count, $0.byteCount) } }
+
+    /// 索引を作り終えるまで待つ(評価の道具で，作る前後で結果が揺れないように)．アプリでは使わない
+    public func waitForReadingIndex() { readingIndex.wait() }
 
     /// Zenzai を使った変換の時間を覚える(打鍵が止まったときや Space の変換も測り，速い環境に戻ったら入力中にも使う)
     func recordZenzaiCost(_ duration: Duration) {
@@ -798,7 +816,7 @@ extension AzooKeyConverterEngine: EmojiLooking {}
 
 /// 入力欄ひとつぶんの変換の状態．
 @MainActor
-final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, CandidateFusing {
+final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, CandidateFusing, PredictionTracing {
     private struct Result {
         var all: [HajimeDomain.Candidate]
         var clauses: [HajimeDomain.Candidate]
@@ -1217,31 +1235,96 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func predictions(for reading: String) -> [HajimeDomain.Candidate] {
         guard !reading.isEmpty else { return [] }
         if let cached = predictionCache[reading] { return cached }
+        let predictions = predictionEntries(for: reading, tuning: engine.predictionTuning).prefix(DefaultSettings.suggestionCount).map(\.candidate)
+        predictionCache[reading] = Array(predictions)
+        return Array(predictions)
+    }
+
+    /// 予測の候補と，その求め方(評価の道具が見る)．エンジン自身の予測(履歴を含む)と，辞書の索引から引いた予測を，値の高い順に並べる
+    private func predictionEntries(for reading: String, tuning: PredictionTuning) -> [(candidate: HajimeDomain.Candidate, trace: PredictionTraceEntry)] {
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
         // 予測は Zenzai を使わない軽い変換で求める(打つたびに求めるため)．表示の変換と状態を混ぜないよう，採点用の変換器で求める
         var options = engine.options(leftContext: leftContext, usesZenzai: false, candidateCount: DefaultSettings.suggestionCount)
         options.requireJapanesePrediction = .manualMix
         options.typoCorrectionMode = .disabled
-        let results = engine.withSession(scoringSessionID) { converter -> [KanaKanjiConverterModule.Candidate] in
+        let result = engine.withSession(scoringSessionID) { converter -> (predictions: [KanaKanjiConverterModule.Candidate], best: KanaKanjiConverterModule.Candidate?) in
             converter.stopComposition()
             defer { converter.stopComposition() }
-            return converter.requestCandidates(composing, options: options).predictionResults
-        } ?? []
+            let conversion = converter.requestCandidates(composing, options: options)
+            return (conversion.predictionResults, conversion.mainResults.first)
+        }
         var seen = Set<String>()
-        let predictions = results.filter { seen.insert($0.text).inserted }.prefix(DefaultSettings.suggestionCount).map { candidate in
+        var entries: [(candidate: KanaKanjiConverterModule.Candidate, trace: PredictionTraceEntry)] = []
+        for candidate in (result?.predictions ?? []) where seen.insert(candidate.text).inserted {
+            let learned = !candidate.data.isEmpty && candidate.data.allSatisfy { $0.metadata.contains(.isLearned) }
+            entries.append((candidate, PredictionTraceEntry(text: candidate.text, value: Double(candidate.value), source: .engine, isLearned: learned,
+                                                             prefixCount: 0, wordScore: nil)))
+        }
+        if let best = result?.best {
+            for extra in indexedPredictions(reading: reading, best: best, tuning: tuning) where seen.insert(extra.candidate.text).inserted {
+                entries.append(extra)
+            }
+        }
+        // 履歴で学んだ語は，値にかかわらず(InputSession が設定に従って)先に選ぶので，ここでは値の順に並べるだけ
+        entries.sort { $0.trace.value > $1.trace.value }
+        return entries.map { entry in
             // 予測は打った読み全体を置き換える
             let id = nextID
             nextID += 1
-            engineCandidates[id] = candidate
-            var prediction = HajimeDomain.Candidate(text: candidate.text, readingCount: reading.count, origin: .engine(id: id))
-            prediction.isLearned = !candidate.data.isEmpty && candidate.data.allSatisfy { $0.metadata.contains(.isLearned) }
+            engineCandidates[id] = entry.candidate
+            var prediction = HajimeDomain.Candidate(text: entry.candidate.text, readingCount: reading.count, origin: .engine(id: id))
+            prediction.isLearned = entry.trace.isLearned
             // 語句全体の読み(辞書の読みはカタカナ)．予測を選んで読みを補うのに使う
-            if !candidate.data.isEmpty { prediction.reading = KanaWidth.hiragana(from: candidate.data.reduce(into: "") { $0 += $1.ruby }) }
-            return prediction
+            if !entry.candidate.data.isEmpty { prediction.reading = KanaWidth.hiragana(from: entry.candidate.data.reduce(into: "") { $0 += $1.ruby }) }
+            return (prediction, entry.trace)
         }
-        predictionCache[reading] = Array(predictions)
-        return Array(predictions)
+    }
+
+    /// 第 1 候補の語のうち後ろの数語を，予測する読みの始まりにして，辞書の索引から続きの語を引く．
+    /// 第 1 候補の前の部分(始まりより前の語)はそのまま使い，引いた語をつなぐ
+    private func indexedPredictions(reading: String, best: KanaKanjiConverterModule.Candidate, tuning: PredictionTuning)
+        -> [(candidate: KanaKanjiConverterModule.Candidate, trace: PredictionTraceEntry)] {
+        guard tuning.usesIndex, let index = engine.readingIndex.current, !best.data.isEmpty else { return [] }
+        let katakana = KanaWidth.katakana(from: reading)
+        // 第 1 候補の語の読みが，打った読みと一致しないとき(読みのままの文字を含むとき)は，位置が合わないので使わない
+        guard best.data.reduce(into: "", { $0 += $1.ruby }) == katakana else { return [] }
+        var starts: [Int] = []
+        var consumed = 0
+        for element in best.data {
+            starts.append(consumed)
+            consumed += element.ruby.count
+        }
+        var results: [(candidate: KanaKanjiConverterModule.Candidate, trace: PredictionTraceEntry)] = []
+        let characters = Array(katakana)
+        for word in stride(from: best.data.count - 1, through: max(0, best.data.count - tuning.lookbackWords), by: -1) {
+            let prefixCount = characters.count - starts[word]
+            guard prefixCount >= tuning.minimumPrefix else { continue }
+            let head = Array(best.data[..<word])
+            // 第 1 候補の値(つなぎの点を含む)から，始まり以降の語の値を引いたものを，前の部分の値とする
+            let headValue = best.value - best.data[word...].reduce(0 as PValue) { $0 + $1.value() }
+            let headText = head.reduce(into: "") { $0 += $1.word }
+            let matches = index.matches(prefix: String(characters[starts[word]...]), limit: tuning.count, lengthPenalty: tuning.lengthPenalty,
+                                        minimumScore: tuning.minimumScore)
+            for match in matches {
+                let rest = match.reading.count - prefixCount
+                let element = DicdataElement(word: match.word, ruby: match.reading, lcid: match.leftID, rcid: match.rightID, mid: match.middleID,
+                                             value: PValue(match.value))
+                let wordScore = match.value - tuning.lengthPenalty * Double(rest)
+                let candidate = KanaKanjiConverterModule.Candidate(
+                    text: headText + match.word, value: headValue + PValue(wordScore), composingCount: .surfaceCount(reading.count),
+                    lastMid: match.middleID, data: head + [element])
+                guard candidate.text != best.text else { continue }
+                results.append((candidate, PredictionTraceEntry(text: candidate.text, value: Double(candidate.value), source: .index, isLearned: false,
+                                                                prefixCount: prefixCount, wordScore: wordScore)))
+            }
+        }
+        return results
+    }
+
+    func predictionTrace(for reading: String, tuning: PredictionTuning) -> [PredictionTraceEntry] {
+        guard !reading.isEmpty else { return [] }
+        return predictionEntries(for: reading, tuning: tuning).map(\.trace)
     }
 
     func plausibility(of reading: String) -> Double {
