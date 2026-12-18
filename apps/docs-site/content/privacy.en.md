@@ -39,6 +39,7 @@ As the basic policy for protecting personal information in the Software, the Dev
    3. The website is operated using the services of Cloudflare, Inc., and the handling of communication information by Cloudflare, Inc. is governed by its own policies.
    4. The Software does not check for updates or update itself without an action by the User.
 5. In the Linux edition, "更新を確認" (Check for Updates) opens the page of the latest release of the Software (GitHub) in the User's web browser, and the Software itself does not communicate over a network. The handling of information in viewing that page is governed by the policies of GitHub, Inc.
+6. When a web page is opened by a command registered by the User, the Software only passes the location of that page to the web browser and does not send the text typed by the User.
 
 ### Article 4 (On-Device Processing)
 
@@ -54,27 +55,27 @@ As the basic policy for protecting personal information in the Software, the Dev
 ### Article 6 (Information Stored on the Device)
 
 1. To operate, the Software stores the following information on the User's device.
-   1. Settings: the values changed in the settings window, and the user dictionary
+   1. Settings: the values changed in the settings window, and the user dictionary. If the settings file cannot be read, the Software keeps it in the same folder under a different name so that the User's settings are not lost
    2. Learning data: what the Software has learned from confirmed candidates
    3. Statistics: the number of confirmations and corrections (not including the typed text)
    4. Imported dictionaries: the dictionaries added by importing
-   5. Corrected conversions: for each conversion the User reselected, its reading, the text first shown, the text chosen, the one kana character that follows, the characters before and after it (up to 8 characters each), the kind of name, counts, and dates (up to 1,000 entries)
+   5. Corrected conversions: for each conversion the User reselected, its reading, the text first shown, the text chosen, the one kana character that follows, the characters before and after it (up to 8 characters each), the kind of name, the trigger of the correction (reselecting, undoing a commit, or replacing from the rereading chip), whether the text first shown came from AI correction, the number of times chosen, the number of times reverted, the number of times the original was kept, and dates (in days, without the time of day; up to 1,000 entries)
    6. Palette usage: the characters chosen in the palettes, the words typed to search for them, counts and how often they are used, the time of last use, pinned characters, and the chosen skin tones
    7. Association dictionaries and additional vocabulary: those the User added from files
    8. Sync records (when a folder for sync is specified): the times when each group of settings was changed, the words added to and deleted from the user dictionary and their times, and the time of the last sync
    9. Locations of external files: the linked dictionary files, the folder used for sync, and the files opened by commands
    10. Release packages for updates (Windows edition): the installer downloaded for an update, which is deleted at the next update
-   11. Operation records: the results of verifying that the bundled dictionaries and other files have not been altered, and the completion of the initial setup
+   11. Operation records: the results of verifying that the bundled dictionaries and other files have not been altered, the completion of the initial setup, and whether the explanations in the settings window are open
 2. The information in the preceding paragraph is stored in the following locations.
 
    | Edition | Location |
    |---|---|
-   | macOS | `~/Library/Containers/men.haji.inputmethod.Hajime/` |
-   | Windows | Settings in `%APPDATA%\haji.men\IME\`, other information in `%LOCALAPPDATA%\haji.men\IME\` |
-   | Linux | Settings in `~/.config/haji.men/IME/`, other information in `~/.local/share/haji.men/IME/` (under `XDG_CONFIG_HOME` or `XDG_DATA_HOME` if those environment variables are set) |
+   | macOS | `~/Library/Containers/men.haji.inputmethod.Hajime/` (the state of the settings window is in UserDefaults) |
+   | Windows | Settings in `%APPDATA%\haji.men\IME\`, other information in `%LOCALAPPDATA%\haji.men\IME\`. The state of the settings window is in the registry under `HKEY_CURRENT_USER\Software\haji.men\IME` |
+   | Linux | Settings in `~/.config/haji.men/IME/`, other information in `~/.local/share/haji.men/IME/`, and the state of the settings window in `~/.local/state/haji.men/IME/` (under `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, or `XDG_STATE_HOME` if those environment variables are set) |
 
 3. The information in the preceding two paragraphs is used only to keep settings, to improve conversion accuracy, and otherwise to operate the Software. The Developer does not view or use it.
-4. The User can delete the learning data, corrected conversions, palette usage (except pinned characters and chosen skin tones), and statistics from the settings window, and can stop learning and the recording of palette usage and statistics.
+4. The User can delete the learning data, corrected conversions, palette usage (except pinned characters and chosen skin tones), and statistics from the settings window, and can stop learning and the recording of palette usage and statistics. Choosing "Pause learning" (学習を一時停止) from the input menu stops learning, corrected conversions, and palette usage recording until the engine is restarted.
 
 ### Article 7 (Sync and Backup)
 
