@@ -2899,12 +2899,14 @@ public struct WirePresentation: Sendable, Equatable, Codable {
     public var fontSize: Double
     public var modeIndicatorMilliseconds: UInt32
     public var customTheme: WireCustomTheme?
+    public var branchShrinkDelayMilliseconds: UInt32?
 
-    public init(theme: String, fontSize: Double, modeIndicatorMilliseconds: UInt32, customTheme: WireCustomTheme? = nil) {
+    public init(theme: String, fontSize: Double, modeIndicatorMilliseconds: UInt32, customTheme: WireCustomTheme? = nil, branchShrinkDelayMilliseconds: UInt32? = nil) {
         self.theme = theme
         self.fontSize = fontSize
         self.modeIndicatorMilliseconds = modeIndicatorMilliseconds
         self.customTheme = customTheme
+        self.branchShrinkDelayMilliseconds = branchShrinkDelayMilliseconds
     }
 }
 

@@ -186,6 +186,9 @@ public struct Settings: Sendable, Equatable {
     public var branchSegmentsPerGroup = DefaultSettings.branchSegmentsPerGroup
     /// 分岐図のウィンドウの幅の決め方
     public var branchWindowWidth = BranchWindowWidth.fit
+    /// 分岐図で枝が小さくなったとき，大きいほうの大きさと位置を保つ秒数．操作が無いまま過ぎたら，新しい大きさと位置へ動かす．
+    /// 大きくなるときはすぐ反映する．0 なら，小さくなるときもすぐ反映する
+    public var branchShrinkDelay = DefaultSettings.branchShrinkDelay
     /// 変換して分岐図を出した直後に，幹の上(文節)を選んだ状態にする．← → でそのまま文節を移れる．オフなら先頭の候補を選んだ状態で始まる．
     /// 矢印キーで木をたどれるキー設定のときだけ効く
     public var branchStartsOnTrunk = DefaultSettings.branchStartsOnTrunk
@@ -390,6 +393,7 @@ public struct Settings: Sendable, Equatable {
         lateCorrectionTimeout = clamp(lateCorrectionTimeout.isFinite ? lateCorrectionTimeout : DefaultSettings.lateCorrectionTimeout, DefaultSettings.lateCorrectionTimeoutRange)
         modeIndicatorDuration = clamp(modeIndicatorDuration.isFinite ? modeIndicatorDuration : 0.8, DefaultSettings.modeIndicatorDurationRange)
         candidateFontSize = clamp(candidateFontSize.isFinite ? candidateFontSize : 15, DefaultSettings.candidateFontSizeRange)
+        branchShrinkDelay = clamp(branchShrinkDelay.isFinite ? branchShrinkDelay : DefaultSettings.branchShrinkDelay, DefaultSettings.branchShrinkDelayRange)
         paletteColumns = clamp(paletteColumns, DefaultSettings.paletteColumnsRange)
         paletteRows = clamp(paletteRows, DefaultSettings.paletteRowsRange)
         paletteCellSize = clamp(paletteCellSize.isFinite ? paletteCellSize : DefaultSettings.paletteCellSize, DefaultSettings.paletteCellSizeRange)
@@ -522,6 +526,7 @@ extension Settings: Codable {
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case rereading, rereadingDelay, dimsAgreedText
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
+        case branchShrinkDelay
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
@@ -635,6 +640,7 @@ extension Settings: Codable {
         read(.showsFewerItems, into: \.showsFewerItems)
         read(.branchSegmentsPerGroup, into: \.branchSegmentsPerGroup)
         read(.branchWindowWidth, into: \.branchWindowWidth)
+        read(.branchShrinkDelay, into: \.branchShrinkDelay)
         read(.branchStartsOnTrunk, into: \.branchStartsOnTrunk)
         read(.alwaysShowsBranchHints, into: \.alwaysShowsBranchHints)
         read(.numberKeySelection, into: \.numberKeySelection)
@@ -804,6 +810,7 @@ extension Settings: Codable {
         try container.encode(showsFewerItems, forKey: .showsFewerItems)
         try container.encode(branchSegmentsPerGroup, forKey: .branchSegmentsPerGroup)
         try container.encode(branchWindowWidth, forKey: .branchWindowWidth)
+        try container.encode(branchShrinkDelay, forKey: .branchShrinkDelay)
         try container.encode(branchStartsOnTrunk, forKey: .branchStartsOnTrunk)
         try container.encode(alwaysShowsBranchHints, forKey: .alwaysShowsBranchHints)
         try container.encode(numberKeySelection, forKey: .numberKeySelection)

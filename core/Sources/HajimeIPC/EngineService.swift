@@ -1307,7 +1307,8 @@ public final class EngineService {
         let current = settings.current
         return WirePresentation(theme: current.theme.rawValue, fontSize: current.candidateFontSize,
                                 modeIndicatorMilliseconds: Self.milliseconds(current.modeIndicatorDuration),
-                                customTheme: current.activeCustomTheme.map(WireCustomTheme.init))
+                                customTheme: current.activeCustomTheme.map(WireCustomTheme.init),
+                                branchShrinkDelayMilliseconds: Self.milliseconds(current.branchShrinkDelay))
     }
 }
 

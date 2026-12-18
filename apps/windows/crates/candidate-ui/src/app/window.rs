@@ -65,6 +65,8 @@ pub enum Timer {
     Hold = 4,
     /// 入力中の読みのウィンドウを出す・消すときの濃さの 1 フレーム
     Reading = 5,
+    /// 分岐図で小さくなった枝を保つ時間が過ぎるのを待つ(縮め始める時刻に 1 回)
+    Shrink = 6,
 }
 
 /// 押している修飾キー(Shift・Ctrl・Alt)を読む．押し続けて出すキーの案内に使う．
@@ -708,6 +710,7 @@ unsafe extern "system" fn procedure(
                 id if id == Timer::Motion as usize => Some(Timer::Motion),
                 id if id == Timer::Hold as usize => Some(Timer::Hold),
                 id if id == Timer::Reading as usize => Some(Timer::Reading),
+                id if id == Timer::Shrink as usize => Some(Timer::Shrink),
                 _ => None,
             };
             let callbacks = CALLBACKS.get();

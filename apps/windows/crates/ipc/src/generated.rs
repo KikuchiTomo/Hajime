@@ -2851,6 +2851,9 @@ pub struct Presentation {
     #[serde(rename = "customTheme")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_theme: Option<CustomTheme>,
+    #[serde(rename = "branchShrinkDelayMilliseconds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch_shrink_delay_milliseconds: Option<u32>,
 }
 
 impl fmt::Debug for Presentation {
@@ -2860,6 +2863,7 @@ impl fmt::Debug for Presentation {
             .field("fontSize", &self.font_size)
             .field("modeIndicatorMilliseconds", &self.mode_indicator_milliseconds)
             .field("customTheme", &self.custom_theme)
+            .field("branchShrinkDelayMilliseconds", &self.branch_shrink_delay_milliseconds)
             .finish()
     }
 }

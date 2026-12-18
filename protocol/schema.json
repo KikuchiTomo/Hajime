@@ -3265,6 +3265,10 @@
         {
           "name": "customTheme",
           "type": "CustomTheme?"
+        },
+        {
+          "name": "branchShrinkDelayMilliseconds",
+          "type": "u32?"
         }
       ]
     },

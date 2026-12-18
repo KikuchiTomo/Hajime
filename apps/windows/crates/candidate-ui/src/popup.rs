@@ -106,6 +106,7 @@ impl Popup {
                 font_size: f64::from(tokens::size::candidate::FONT_SIZE),
                 mode_indicator_milliseconds: tokens::motion::mode_indicator::VISIBLE as u32,
                 custom_theme: None,
+                branch_shrink_delay_milliseconds: None,
             },
             content: Content::Hidden,
             prediction: None,

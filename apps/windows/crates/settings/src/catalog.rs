@@ -46,6 +46,7 @@ pub struct Ranges {
     pub thumb_shift_window: Range,
     pub meaning_sense_limit: Range,
     pub branch_segments_per_group: Range,
+    pub branch_shrink_delay: Range,
     pub emoji_candidate_position: Range,
     pub emoji_candidate_count: Range,
     pub common_english_word_position: Range,

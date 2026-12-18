@@ -41,6 +41,7 @@ struct SettingsCatalogTests {
                 "reviewCorrectionTimeout": range(DefaultSettings.reviewCorrectionTimeoutRange),
                 "lateCorrectionTimeout": range(DefaultSettings.lateCorrectionTimeoutRange),
                 "modeIndicatorDuration": range(DefaultSettings.modeIndicatorDurationRange),
+                "branchShrinkDelay": range(DefaultSettings.branchShrinkDelayRange),
                 "candidateFontSize": range(DefaultSettings.candidateFontSizeRange),
                 "customThemeCornerRadius": range(DefaultSettings.customThemeCornerRadiusRange),
                 "associationLimit": range(DefaultSettings.associationLimitRange),

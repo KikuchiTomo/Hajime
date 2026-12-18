@@ -255,6 +255,7 @@
         "theme": "washi",
         "fontSize": 16.5,
         "modeIndicatorMilliseconds": 1200,
+        "branchShrinkDelayMilliseconds": 3000,
         "customTheme": {
           "base": "automatic",
           "surface": { "red": 43, "green": 27, "blue": 23 },

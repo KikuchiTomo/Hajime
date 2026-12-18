@@ -693,14 +693,17 @@ struct EngineServiceTests {
         #expect(service.presentation.theme == settings.current.theme.rawValue)
         #expect(service.presentation.fontSize == settings.current.candidateFontSize)
         #expect(service.presentation.customTheme == nil)
+        #expect(service.presentation.branchShrinkDelayMilliseconds == UInt32(DefaultSettings.branchShrinkDelay * 1000))
         try settings.update {
             $0.theme = .terminal
             $0.candidateFontSize = DefaultSettings.candidateFontSizeRange.upperBound
             $0.modeIndicatorDuration = DefaultSettings.modeIndicatorDurationRange.upperBound
+            $0.branchShrinkDelay = DefaultSettings.branchShrinkDelayRange.upperBound
         }
         #expect(service.presentation.theme == ThemePreference.terminal.rawValue)
         #expect(service.presentation.fontSize == DefaultSettings.candidateFontSizeRange.upperBound)
         #expect(service.presentation.modeIndicatorMilliseconds == UInt32(DefaultSettings.modeIndicatorDurationRange.upperBound * 1000))
+        #expect(service.presentation.branchShrinkDelayMilliseconds == UInt32(DefaultSettings.branchShrinkDelayRange.upperBound * 1000))
     }
 
     @Test("使っているカスタムテーマの色と形を運ぶ")

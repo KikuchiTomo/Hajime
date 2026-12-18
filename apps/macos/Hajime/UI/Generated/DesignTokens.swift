@@ -637,6 +637,11 @@ enum DesignTokens {
         enum BranchMap {
             static let hintHold: Double = 100
             static let hintFade: Double = 50
+            static let shrink: Double = 250
+            static let shrinkEaseX1: Double = 0.215
+            static let shrinkEaseY1: Double = 0.61
+            static let shrinkEaseX2: Double = 0.355
+            static let shrinkEaseY2: Double = 1
         }
         enum CandidateRest {
             static let fadeIn: Double = 250

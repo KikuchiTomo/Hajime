@@ -1253,6 +1253,7 @@ pub enum RangeKind {
     ReviewCorrectionTimeout,
     LateCorrectionTimeout,
     ModeIndicatorDuration,
+    BranchShrinkDelay,
     CandidateFontSize,
     AssociationLimit,
     ThumbShiftWindow,
@@ -1293,6 +1294,7 @@ impl RangeKind {
             RangeKind::CustomThemeCornerRadius => ranges.custom_theme_corner_radius,
             RangeKind::MeaningSenseLimit => ranges.meaning_sense_limit,
             RangeKind::BranchSegmentsPerGroup => ranges.branch_segments_per_group,
+            RangeKind::BranchShrinkDelay => ranges.branch_shrink_delay,
             RangeKind::EmojiCandidatePosition => ranges.emoji_candidate_position,
             RangeKind::EmojiCandidateCount => ranges.emoji_candidate_count,
             RangeKind::CommonEnglishWordPosition => ranges.common_english_word_position,
@@ -1653,6 +1655,11 @@ fn conversion() -> Vec<Section> {
                     choice::BRANCH_WINDOW_WIDTH,
                     "branchWindowWidth",
                     options::BRANCH_WINDOW_WIDTHS,
+                ),
+                Row::seconds(
+                    choice::BRANCH_SHRINK_DELAY,
+                    "branchShrinkDelay",
+                    RangeKind::BranchShrinkDelay,
                 ),
                 Row::seconds(
                     more::LIVE_CONVERSION_DELAY,

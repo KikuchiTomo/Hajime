@@ -56,6 +56,15 @@ final class BranchView: NSView {
     private var shownPlace: Place?
     /// ウィンドウの幅の下限．同じ文節を選んでいるあいだに出した一番広い幅(内容に合わせる設定のとき)
     private var widthFloor: CGFloat = 0
+    /// 小さくなった枝を遅れて縮めるあいだ(R-17)，保っておく大きさ(影を含む)と幹の位置．CandidatePanelController が BranchShrinkHold から入れる．
+    /// 幅は幅を固定する設定では使わない
+    var shrinkFloor = BranchExtent(width: 0, height: 0, top: 0) {
+        didSet {
+            guard shrinkFloor != oldValue else { return }
+            cache = nil
+            needsDisplay = true
+        }
+    }
     /// ウィンドウの幅の上限(CandidatePanelController が画面の幅から決める)．幹がこれより長い文では，幹を横に送って選んでいる文節を見せる
     var maximumWidth = DesignTokens.Size.Candidate.maxWidth {
         didSet {
@@ -366,6 +375,8 @@ final class BranchView: NSView {
         var focusSpan: ClosedRange<CGFloat>?
         /// 幹がウィンドウの幅の上限を超えているか
         var overflows = false
+        /// 小さくなった枝を保つ分(shrinkFloor)を足す前の大きさと幹の位置(影を除く．R-17)
+        var natural = BranchExtent(width: 0, height: 0, top: 0)
     }
 
     /// 上の枝の文字種ごとの，その文字種にするキー(variants と同じ数)．案内を出さない設定と，キーの無い文字種は nil
@@ -431,7 +442,7 @@ final class BranchView: NSView {
         let layout = makeLayout(for: panel, offset: offset)
         if offset == nil, panel == self.panel {
             cache = layout
-            widthFloor = max(widthFloor, layout.size.width)
+            widthFloor = max(widthFloor, layout.natural.width - dropShadowOffset)
         }
         return layout
     }
@@ -578,6 +589,9 @@ final class BranchView: NSView {
         var width = max(Size.minWidth, trunkRight + metrics.inset, branchWidth, notesWidth + metrics.inset * 2, headingWidth)
         // 同じ文節を選んでいるあいだは狭めない(出している分岐図の配置を決めるときだけ)
         if !panel.keepsWidth, offset == nil, panel == self.panel { width = max(width, widthFloor) }
+        let unheldWidth = width
+        // 小さくなった枝を保っているあいだは，大きいほうの幅を保つ
+        if !panel.keepsWidth, offset == nil, panel == self.panel { width = max(width, shrinkFloor.width - dropShadowOffset) }
         let limit = max(maximumWidth, Size.minWidth)
         var shift: CGFloat = 0
         if width > limit {
@@ -607,7 +621,13 @@ final class BranchView: NSView {
 
         // 縦の並び．上から，見出し(連想)・文字種・境目の案内・幹の文節・幹の線・候補・候補の下の行
         let tag = Glass.tagHeight
-        var y = metrics.inset
+        // 小さくなった枝を保っているあいだは，幹の位置が動かないよう，上の並びの前に空きを足す
+        let stack = (showsHeading ? metrics.noteHeight + gap * 2 + Size.frameWidth : 0)
+            + (kindWidths.isEmpty ? 0 : tag + Space.inset + Map.stopSize + Space.inset)
+            + (focus != nil && !showsHeading ? tag + Space.inset : 0)
+        let heldTop = offset == nil && panel == self.panel ? shrinkFloor.top : 0
+        let topPadding = max(heldTop - (metrics.inset + stack), 0)
+        var y = metrics.inset + topPadding
         if showsHeading {
             result.heading = NSRect(x: textInset, y: y, width: width - textInset * 2, height: metrics.noteHeight)
             y += metrics.noteHeight + gap * 2 + Size.frameWidth
@@ -724,7 +744,9 @@ final class BranchView: NSView {
         }
         result.notesTop = bottom
         let notes = (column?.usageNote == nil ? 0 : 1) + (panel.note == nil ? 0 : 1)
-        let height = bottom + (gap + metrics.noteHeight) * CGFloat(notes) + metrics.inset
+        let naturalHeight = (bottom + (gap + metrics.noteHeight) * CGFloat(notes) + metrics.inset - topPadding).rounded(.up)
+        let heldHeight = offset == nil && panel == self.panel ? shrinkFloor.height - dropShadowOffset : 0
+        let height = max(bottom + (gap + metrics.noteHeight) * CGFloat(notes) + metrics.inset, heldHeight)
 
         result.nodes = panel.columns.indices.map { NSRect(x: (nodeX[$0] - shift).rounded(), y: nodeTop, width: nodeWidths[$0], height: metrics.rowHeight) }
         result.fadesLeft = result.overflows && shift > 0
@@ -748,6 +770,8 @@ final class BranchView: NSView {
         result.trunkRight = trunkRight
         result.focusSpan = focus.map { nodeX[$0]...(nodeX[$0] + nodeWidths[$0] + nodeGap) }
         result.size = NSSize(width: width, height: height.rounded(.up))
+        result.natural = BranchExtent(width: panel.keepsWidth ? 0 : min(unheldWidth, limit).rounded(.up) + dropShadowOffset,
+                                      height: naturalHeight + dropShadowOffset, top: metrics.inset + stack)
         return result
     }
 
@@ -786,6 +810,11 @@ final class BranchView: NSView {
     var isMirrored: Bool {
         guard let panel else { return false }
         return layout(for: panel).direction < 0
+    }
+
+    /// 小さくなった枝を保たずに決めた，ウィンドウの大きさ(影を含む)と幹の位置．保つ分を決めるのに使う(R-17)
+    func naturalExtent(for panel: LatticePanel) -> BranchExtent {
+        layout(for: panel.shownGroup().panel).natural
     }
 
     func fittingSize(for panel: LatticePanel) -> NSSize {
