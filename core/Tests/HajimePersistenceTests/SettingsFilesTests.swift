@@ -158,6 +158,43 @@ struct SettingsFilesTests {
         #expect(try String(contentsOf: exported, encoding: .utf8) == "a\tあ\ntt\tっ\tt\n;\tっ\n")
     }
 
+    @Test("依頼 16: 同時打鍵の配列を使っているとき，書き出した表を読み込むと同じ配列になる")
+    func chordLayoutExport() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rules = [ChordRule(keys: ["a"], output: "あ"), ChordRule(keys: ["a", "s"], output: "い"), ChordRule(keys: ["x", "a"], kind: .prefix, output: "え")]
+        try settings.update {
+            $0.inputStyle = .thumbShift
+            $0.romajiTable = .custom
+            $0.chordLayoutRows = rules
+        }
+        let exported = root.appendingPathComponent("chord.tsv")
+        try await files.exportRuleList(.romajiTable, to: exported.path)
+        #expect(try String(contentsOf: exported, encoding: .utf8) == "# hajime-chord\na\tあ\na+s\tい\nx>a\tえ\n")
+        try settings.update { $0.chordLayoutRows = [] }
+        _ = try await files.importRuleList(.romajiTable, from: exported.path)
+        #expect(settings.current.chordLayoutRows == rules)
+    }
+
+    @Test("依頼 17: キー設定の表を書き出し，読み込む前に中身を確かめられる．読み込んだだけでは表を変えない")
+    func keymapFile() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try settings.update { $0.keymap = KeymapPreset.vim.keymap }
+        let exported = root.appendingPathComponent("keymap.tsv")
+        try await files.exportKeymap(to: exported.path)
+        try settings.update { $0.keymap = KeymapPreset.windows.keymap }
+        let file = try await files.readKeymapFile(from: exported.path)
+        #expect(file.format == .hajime)
+        #expect(file.entries == KeymapPreset.vim.keymap.entries)
+        #expect(settings.current.keymap == KeymapPreset.windows.keymap)
+        let mozc = try self.file("mozc.tsv", "status\tkey\tcommand\nComposition\tEnter\tCommit\nComposition\tON\tIMEOn\n")
+        let other = try await files.readKeymapFile(from: mozc)
+        #expect(other.format == .mozc)
+        #expect(other.entries.count == 1)
+        #expect(other.skipped.count == 1)
+        let empty = try self.file("empty.tsv", "# hajime-keymap\n")
+        await #expect(throws: SettingsFileFailure.empty) { try await files.readKeymapFile(from: empty) }
+    }
+
     @Test("依頼 16・17: 配列の表のファイルを読み込むと同時打鍵の配列にし，親指シフト入力とカスタムの表を選び，飛ばした行の理由を返す")
     func chordLayoutImport() async throws {
         defer { try? FileManager.default.removeItem(at: root) }

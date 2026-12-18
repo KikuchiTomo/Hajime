@@ -130,3 +130,29 @@ struct LayoutFileReaderTests {
         #expect(LayoutFileReader.read("\u{FEFF}# hajime-chord\na\tあ\n").format == .chord)
     }
 }
+
+@Suite("同時打鍵の表の書き出し")
+struct ChordLayoutWriteTests {
+    @Test("書き出した表を読むと同じ行に戻る(記号のキー・区切りと同じ文字のキーを含む)")
+    func roundTrip() {
+        let rules = [
+            ChordRule(keys: ["a"], output: "あ"), ChordRule(keys: ["a", "s"], output: "い"), ChordRule(keys: ["a", "s", "d"], output: "う"),
+            ChordRule(keys: ["x", "a"], kind: .prefix, output: "え"), ChordRule(keys: ["space", "a"], kind: .held, output: "お"),
+            ChordRule(keys: ["thumbL", "k"], output: "か"), ChordRule(keys: ["#"], output: "＃"), ChordRule(keys: ["+"], output: "＋"),
+            ChordRule(keys: ["+", "a"], output: "き"), ChordRule(keys: ["a", ">"], kind: .prefix, output: "く"), ChordRule(keys: ["muhenkan", "&"], kind: .held, output: "け"),
+            ChordRule(keys: ["henkan", "s", "d"], output: "こ"),
+        ]
+        let text = LayoutFileReader.chordText(for: rules)
+        #expect(text.hasPrefix("# hajime-chord\n"))
+        let result = LayoutFileReader.read(text)
+        #expect(result.format == .chord)
+        #expect(result.chordRules == rules)
+        #expect(result.skippedCount == 0)
+    }
+
+    @Test("形の誤った行は書き出さない")
+    func skipsInvalid() {
+        let text = LayoutFileReader.chordText(for: [ChordRule(keys: ["a", "b", "c", "d"], output: "あ"), ChordRule(keys: ["a"], output: "い")])
+        #expect(LayoutFileReader.read(text).chordRules == [ChordRule(keys: ["a"], output: "い")])
+    }
+}

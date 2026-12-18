@@ -1943,13 +1943,13 @@ mod tests {
 
     #[test]
     fn 押したキーのチップは_キーで検索_の場所に置き_検索欄は残りの幅にする() {
-        // parts は 入力欄(3)・追加・検索欄・絞り込み・下のボタン(3)・「キーで検索」
+        // parts は 入力欄(3)・追加・検索欄・絞り込み・下のボタン(3)・ファイルのボタン(2)・「キーで検索」(最後)
         let plain = keymap_card();
-        let (search, filter, button) = (plain.parts[4], plain.parts[5], plain.parts[9]);
+        let (search, filter, button) = (plain.parts[4], plain.parts[5], plain.parts[11]);
         assert_eq!(button.max_x() + size::CONTROL_GAP, filter.x);
         assert_eq!(search.max_x() + size::CONTROL_GAP, button.x);
         let chipped = keymap_card_with(Some(64.0));
-        let (wide, chip) = (chipped.parts[4], chipped.parts[9]);
+        let (wide, chip) = (chipped.parts[4], chipped.parts[11]);
         assert_eq!(chip.width, 64.0);
         // 右の端(状態の絞り込みの左)は動かず，検索欄がチップの左まで広がる
         assert_eq!(chip.max_x(), button.max_x());
