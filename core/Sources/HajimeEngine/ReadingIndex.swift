@@ -1,9 +1,10 @@
 import Foundation
 import HajimeDomain
+import KanaKanjiConverterModuleWithDefaultDictionary
 
 /// 辞書の語を，読みの前方一致で引く索引(履歴が無くても，打った読みの続きの語を予測するため)．
 ///
-/// 同梱の辞書(azooKey の形式)の語ごとのファイル(louds/*.loudstxt3)から，読みの長さと値(コスト)で絞り，語として言い切れない活用の形(PredictionUnusableIDs)を除いた語を集め，
+/// 同梱の辞書(azooKey の形式)の語ごとのファイル(louds/*.loudstxt3)から，読みの長さと値(コスト)で絞り，語として言い切れない活用の形(azooKey の予測変換と同じ判定 DicdataStore.isUsableForPrediction)を除いた語を集め，
 /// 読みの順に並べて 1 本の配列にする．読みは辞書と同じカタカナで持つ．引くときは 2 分探索で範囲を決め，その範囲から値の高い順に取る．
 /// 作るのに数秒かかるので，起動のあとで裏で作る(ReadingIndexBox)．作り終えるまでは使わない
 struct ReadingIndex: Sendable {
@@ -113,7 +114,7 @@ struct ReadingIndex: Sendable {
                 wordStart = wordEnd + 1
                 let value = Float(bitPattern: section.loadUnaligned(fromByteOffset: 2 + row * 10 + 6, as: UInt32.self).littleEndian)
                 let rightID = section.loadUnaligned(fromByteOffset: 2 + row * 10 + 2, as: UInt16.self).littleEndian
-                guard value >= limits.minimumValue, !PredictionUnusableIDs.rightIDs.contains(rightID) else { continue }
+                guard value >= limits.minimumValue, DicdataStore.isUsableForPrediction(rightID: Int(rightID)) else { continue }
                 guard word.count <= Int(UInt16.max), blob.count + reading.count + word.count < Int(UInt32.max) else { continue }
                 slots.append(Slot(
                     start: UInt32(blob.count), readingBytes: UInt16(reading.count), wordBytes: UInt16(word.count), readingCount: UInt8(readingCount),

@@ -1,5 +1,6 @@
 import Foundation
 @testable import HajimeEngine
+import KanaKanjiConverterModuleWithDefaultDictionary
 import Testing
 
 /// 辞書の語を読みの前方一致で引く索引(ReadingIndex)．辞書のファイル(loudstxt3)と同じ形の小さなデータで確かめる
@@ -70,7 +71,8 @@ struct ReadingIndexTests {
 
     @Test("語として言い切れない活用の形(未然形など)の語は入れない")
     func skipsUnusableConjugations() throws {
-        let unusable = try #require(PredictionUnusableIDs.rightIDs.first)
+        let unusable: UInt16 = 372 // 未然形の品詞(azooKey の判定で予測の終わりになれない)
+        try #require(!DicdataStore.isUsableForPrediction(rightID: Int(unusable)))
         let index = Self.index([Self.section("タベナイデ", [("食べないで", -8)], rightID: unusable), Self.section("タベモノ", [("食べ物", -8)])])
         #expect(index.matches(prefix: "タベ", limit: 10, lengthPenalty: 0, minimumScore: -.infinity).map(\.word) == ["食べ物"])
     }
