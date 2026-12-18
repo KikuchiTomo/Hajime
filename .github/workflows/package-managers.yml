@@ -1,7 +1,7 @@
 name: Package Managers
 
 # 公開済みのリリースの SHA256SUMS.txt から，Homebrew(cask)・winget・Scoop・AUR のマニフェストを作り，Artifact に置く．
-# 手で動かしたときだけ動く．どこへも送らない(登録先への PR や push は docs/dev/PACKAGE-MANAGERS.md の手順で人が行う):
+# 手で動かしたときだけ動く．どこへも送らない(登録先への PR や push は tools/release/package-managers/README.md の手順で人が行う):
 #   gh workflow run package-managers.yml -f tag=v0.4.4
 on:
   workflow_dispatch:

@@ -1,7 +1,7 @@
 #!/bin/sh
 # リリースの SHA256SUMS.txt から，Homebrew(cask)・winget・Scoop・AUR のマニフェストを作る．
 # 通信はしない．SHA256SUMS.txt は先に手元に置く(gh release download v0.4.4 -p SHA256SUMS.txt -D <置き場所>)．
-# 作ったものを外へ送る手順は含まない(docs/dev/PACKAGE-MANAGERS.md)．
+# 作ったものを外へ送る手順は含まない(tools/release/package-managers/README.md)．
 #
 # 使い方: tools/release/package-managers/render.sh <バージョン> <SHA256SUMS.txt のある場所> <出力の場所> [--product-code {GUID}] [--release-date YYYY-MM-DD]
 #   --product-code  その版の .msi の ProductCode(winget に入れる．無ければ省く．wingetcreate update が .msi から読む)

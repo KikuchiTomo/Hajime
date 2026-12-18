@@ -721,7 +721,7 @@ Homebrew(cask)・winget・Scoop・AUR のマニフェストを，リリースの
 - `tools/release/package-managers/render.sh` が，バージョンと `SHA256SUMS.txt` から各登録先のマニフェストを作る．通信しない
 - 配布物が `SHA256SUMS.txt` に無い登録先は，作らずにその旨を知らせる
 - `package-managers.yml` は手で動かしたときだけ動き，どこへも送らない
-- 登録の手順と，登録先の条件に合わない点を `docs/dev/PACKAGE-MANAGERS.md` に書く
+- 登録の手順と，登録先の条件に合わない点を `tools/release/package-managers/README.md` に書く
 
 ## Windows 版の対応
 
