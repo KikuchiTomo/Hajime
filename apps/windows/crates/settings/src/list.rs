@@ -489,12 +489,26 @@ impl ListSpec {
         self.items(list).contains(item)
     }
 
-    /// 画面の側で確かめられる形(キーの書き方)が合っているか
+    /// 画面の側で確かめられる形(キーの書き方)が合っているか．空でもよいキーの欄は空でよい．
+    /// 変換マクロのショートカットは，文字を打てなくなる(修飾キーの無い文字の)キーにはできない
     pub fn is_valid(&self, item: &Item) -> bool {
-        self.fields
-            .iter()
-            .zip(item)
-            .all(|(field, value)| !field.notation || crate::keys::canonical(value).is_some())
+        self.fields.iter().zip(item).all(|(field, value)| {
+            if !field.notation || (field.optional && value.trim().is_empty()) {
+                return true;
+            }
+            crate::keys::canonical(value)
+                .is_some_and(|key| self.path != "macros" || !crate::keys::is_plain_character(&key))
+        })
+    }
+
+    /// 変換マクロのショートカットに，文字を打てなくなるキーを書いたか(足す前に知らせる)
+    pub fn has_plain_character_shortcut(&self, item: &Item) -> bool {
+        self.path == "macros"
+            && self.fields.iter().zip(item).any(|(field, value)| {
+                field.notation
+                    && crate::keys::canonical(value)
+                        .is_some_and(|key| crate::keys::is_plain_character(&key))
+            })
     }
 
     /// 打つ欄が埋まっているか(足すボタンを使えるか)

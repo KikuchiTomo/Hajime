@@ -7,11 +7,28 @@ public struct ConversionMacro: Sendable, Equatable, Codable, Hashable, Identifia
     public var id: String
     public var pattern: String
     public var isEnabled: Bool
+    /// このマクロを変換中に直接使うショートカット．押すと，選んでいる文節の選んでいる候補にこのマクロをかけた結果を，その文節に採る．
+    /// 文字を打てなくなるキー(修飾キーの無い文字)と，修飾キーだけのキーは割り当てられない(canBind)
+    public var shortcut: KeyStroke?
 
-    public init(id: String = UUID().uuidString, pattern: String, isEnabled: Bool = true) {
+    public init(id: String = UUID().uuidString, pattern: String, isEnabled: Bool = true, shortcut: KeyStroke? = nil) {
         self.id = id
         self.pattern = pattern
         self.isEnabled = isEnabled
+        self.shortcut = shortcut
+    }
+
+    /// ショートカットに割り当てられるキーか．修飾キーの無い文字のキーは，その文字を打てなくなるので割り当てられない
+    public static func canBind(_ stroke: KeyStroke) -> Bool {
+        !stroke.isPlainCharacter && !stroke.isSolo
+    }
+
+    /// 割り当てられないショートカット(canBind を満たさないキー)を外したマクロ
+    public var droppingUnusableShortcut: ConversionMacro {
+        guard let shortcut, !Self.canBind(shortcut) else { return self }
+        var result = self
+        result.shortcut = nil
+        return result
     }
 
     /// 形の正しいマクロか．`{text}` か `{reading}` を含み，上限の長さ以内で，改行とタブを含まない
@@ -38,15 +55,26 @@ public struct ConversionMacro: Sendable, Equatable, Codable, Hashable, Identifia
 
 extension ConversionMacro {
     private enum CodingKeys: String, CodingKey {
-        case id, pattern, isEnabled
+        case id, pattern, isEnabled, shortcut
     }
 
-    /// Windows の設定の画面は一覧の行を id なしで足すので，id が無ければ作る
+    /// Windows の設定の画面は一覧の行を id なしで足すので，id が無ければ作る．
+    /// ショートカットは，空の文字列(画面で空にした)と読めない書き方を「無し」にする
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let notation = try? container.decodeIfPresent(String.self, forKey: .shortcut)
         self.init(id: try container.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString,
                   pattern: try container.decode(String.self, forKey: .pattern),
-                  isEnabled: try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true)
+                  isEnabled: try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true,
+                  shortcut: notation.flatMap { KeyStroke(notation: $0) })
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(pattern, forKey: .pattern)
+        try container.encode(isEnabled, forKey: .isEnabled)
+        try container.encodeIfPresent(shortcut, forKey: .shortcut)
     }
 }
 
@@ -55,7 +83,30 @@ extension ConversionMacro: CustomStringConvertible, CustomDebugStringConvertible
     public var debugDescription: String { description }
 }
 
+/// マクロのショートカットが効かなくなる理由
+public enum MacroShortcutConflict: Sendable, Equatable {
+    /// キー設定の表の，変換中に効く行が先に使われる
+    case keymap(KeymapCommand)
+    /// 一覧の上にある，オンの別のマクロが先に使われる
+    case macro(id: String)
+}
+
 public enum ConversionMacros {
+    /// 変換中に stroke を押したときに使うマクロ．ショートカットを割り当てたオンのマクロのうち，一覧の上にあるもの
+    public static func macro(for stroke: KeyStroke, in macros: [ConversionMacro]) -> ConversionMacro? {
+        macros.first { $0.isEnabled && $0.isValid && $0.shortcut == stroke }
+    }
+
+    /// macro のショートカットが，ほかに負けて効かないか．キー設定の表の変換中の行を先に使い(表は利用者がすべてのキー操作を決めるものなので，
+    /// マクロのショートカットで確定や取り消しのキーを奪わない)，次に一覧の上にあるオンのマクロを使う．負けなければ nil
+    public static func conflict(of macro: ConversionMacro, in macros: [ConversionMacro], keymap: Keymap) -> MacroShortcutConflict? {
+        guard let shortcut = macro.shortcut else { return nil }
+        if let command = keymap.command(for: shortcut, in: .converting) { return .keymap(command) }
+        let earlier = macros.prefix { $0.id != macro.id }
+        if let other = earlier.first(where: { $0.isEnabled && $0.isValid && $0.shortcut == shortcut }) { return .macro(id: other.id) }
+        return nil
+    }
+
     /// 選んでいる語に，使えるマクロをすべて当てはめた文字列(元の語と同じもの・重なるものは除く)．
     /// skipsSameReading なら，語が読みと同じ(かなの語)ときに語と読みを並べる形を除く(「とうきょう(とうきょう)」を出さない)
     public static func results(text: String, reading: String, macros: [ConversionMacro], values: TextTemplate.Values = .init(),

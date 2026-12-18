@@ -25,6 +25,7 @@
     "branchSegmentsPerGroup": 8,
     "branchStartsOnTrunk": true,
     "branchWindowWidth": "fit",
+    "convertingArrowStyle": "automatic",
     "calculation": true,
     "candidateFontSize": 15,
     "candidatePresentation": "automatic",

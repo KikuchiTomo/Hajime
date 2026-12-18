@@ -720,6 +720,8 @@ public final class InputSession {
             // 設定を開く・ライブ変換・手書き．入力メニューの操作を取り次がないアプリでも効くよう，キーで受ける
             return perform(command, event: event, context: context)
         }
+        // キー設定の表に無いキーは，変換マクロのショートカット(R-22)として使う．表の行を先に使う
+        if command == nil, let result = performMacroShortcut(event, context: context) { return result }
         if command == nil, event.modifiers.contains(.command) {
             // 表に無い ⌘ の組み合わせはアプリのショートカット．組み立て中の文字は先に確定する
             return KeyResult(handled: false, actions: commitAll())
@@ -4697,6 +4699,35 @@ public final class InputSession {
         return KeyResult(handled: true, actions: render(context: context))
     }
 
+    // MARK: - 変換マクロのショートカット
+
+    /// 変換中に，マクロに割り当てたショートカットを押したとき，選んでいる文節の選んでいる候補にそのマクロをかけた結果を，その文節に採る．
+    /// 丸の中身を Enter で採ったときと同じで，全文は確定しない．かけた結果が無いとき(元の語と同じなど)は，何もしない．
+    /// ショートカットでなければ nil(ふつうの処理に回す)．連想の一覧を見ているときは，一覧を閉じて元の変換に採る
+    private func performMacroShortcut(_ event: KeyEvent, context: InputContext) -> KeyResult? {
+        let current = settings.current
+        guard mode == .japanese, context.profile != .direct, current.conversionMacros, inlineEdit == nil, !splitMode,
+              let stroke = KeyStroke(event), let macro = ConversionMacros.macro(for: stroke, in: current.macros) else { return nil }
+        var base = phase
+        if case .association(_, let origin) = phase { base = origin }
+        let word: (text: String, reading: String)
+        switch base {
+        case .lattice(let lattice):
+            word = (lattice.focused.selected.text, focusedReading(lattice))
+        case .selecting:
+            let chosen = candidate(in: base)
+            word = (chosen.text, String(composition.conversionReading.prefix(chosen.readingCount)))
+        case .composing, .association:
+            return nil
+        }
+        guard let result = associationFinder.apply(macro, text: word.text, reading: word.reading) else { return KeyResult(handled: true) }
+        let associations = Associations(headword: word.text, groups: [AssociationGroup(label: "", words: [result])])
+        phase = applying(AssociationList(associations), to: base)
+        branchStation = nil
+        trunkLevel = treeNavigation
+        return KeyResult(handled: true, actions: render(context: context))
+    }
+
     // MARK: - 矢印キーで木をたどる
 
     /// 木の上の，今いる場所
@@ -4777,8 +4808,8 @@ public final class InputSession {
         case .trunk:
             guard case .lattice(var lattice) = phase else { return nil }
             switch arrow {
-            case .left: return moveSegment(.previous, event: event, context: context)
-            case .right: return moveSegment(.next, event: event, context: context)
+            case .left, .right:
+                return moveOrEnterBranch(arrow, toward: toward, event: event, context: context)
             case .down:
                 trunkLevel = false
                 return done()
@@ -4815,6 +4846,10 @@ public final class InputSession {
                 trunkLevel = true
                 return done()
             case .left, .right:
+                // 設定で矢印の動きを選んでいるときは，丸の有無で行き先を変えない
+                if settings.current.convertingArrowStyle != .automatic {
+                    return moveOrEnterBranch(arrow, toward: toward, event: event, context: context)
+                }
                 if arrow == toward {
                     if let result = enterBranch(context: context) { return result }
                     return moveSegment(arrow == .right ? .next : .previous, event: event, context: context)
@@ -4868,6 +4903,17 @@ public final class InputSession {
             phase = .association(list, origin: origin)
             return done()
         }
+    }
+
+    /// 幹の上か候補の上での，← →．設定「変換中の矢印キーの動き」(convertingArrowStyle)で行き先を決める．
+    /// 常に次の文節へ(segment)は，→ が次の文節，← が前の文節．枝を左へ出していても変わらない(文節は左から右に並ぶ)．
+    /// 常に枝へ(branch)は，先の枝のある側(toward)の矢印はいつも先の枝へ入り(丸が無ければ何もしない)，反対の側の矢印は文節を移る(→ は次，← は前)．
+    /// 今の動き(automatic)の幹の上は，← → で文節を移る
+    private func moveOrEnterBranch(_ arrow: Arrow, toward: Arrow, event: KeyEvent, context: InputContext) -> KeyResult {
+        if settings.current.convertingArrowStyle == .branch, arrow == toward {
+            return enterBranch(context: context) ?? KeyResult(handled: true)
+        }
+        return moveSegment(arrow == .right ? .next : .previous, event: event, context: context)
     }
 
     /// 幹の上にいるあいだの，矢印キーでないキー．文節を移るキーはそのまま動き，幹の上に残る．ほかのキーは，候補へ戻ってから今までどおりに動く

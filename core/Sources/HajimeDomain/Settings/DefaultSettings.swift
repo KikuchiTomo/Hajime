@@ -598,6 +598,8 @@ public enum DefaultSettings {
     public static let branchSegmentsPerGroupRange = 0...8
     /// 変換して分岐図を出した直後に，幹の上(文節)を選んだ状態にする
     public static let branchStartsOnTrunk = true
+    /// 変換中の → ← キーの動き．既定は，先の枝の丸があれば丸へ，無ければ次の文節へ移る(今までの動き)
+    public static let convertingArrowStyle = ConvertingArrowStyle.automatic
     public static let meaningSenseLimit = 3
     public static let meaningSenseLimitRange = 1...5
     /// ユーザー辞書に登録できる語の数と，読み・語の長さの上限．設定ファイルが大きくなりすぎないようにする

@@ -1189,6 +1189,12 @@ impl RowState {
             return None;
         }
         let item = spec.make(&values);
+        if spec.has_plain_character_shortcut(&item) {
+            return Some((
+                crate::strings::extras::MACRO_SHORTCUT_NEEDS_MODIFIER.to_string(),
+                true,
+            ));
+        }
         if !spec.is_valid(&item) {
             return Some((self.invalid_text.clone(), true));
         }
@@ -6268,6 +6274,18 @@ fn list_rows(row: &Row, values: &impl Values, extras: &Extras) -> Option<Vec<Vec
         Control::Learned(_) => extras.learned.clone(),
         Control::List(spec, _) if spec.has_enabled_flag() => {
             let list = values.value(spec.path);
+            // 変換マクロのショートカットが，キー設定の表か上のマクロと重なって効かない行
+            let conflicts = if spec.path == MACROS_PATH {
+                let shortcuts: Vec<(String, bool)> = spec
+                    .items(list)
+                    .into_iter()
+                    .zip(spec.enabled_flags(list))
+                    .map(|(item, enabled)| (item.get(1).cloned().unwrap_or_default(), enabled))
+                    .collect();
+                crate::keys::macro_shortcut_conflicts(values.value("keymap"), &shortcuts)
+            } else {
+                Vec::new()
+            };
             spec.items(list)
                 .into_iter()
                 .zip(spec.enabled_flags(list))
@@ -6283,6 +6301,15 @@ fn list_rows(row: &Row, values: &impl Values, extras: &Extras) -> Option<Vec<Vec
                     // 変換マクロは，試す語と読みに当てた結果を後ろに持つ(形の列の右に添える)
                     if spec.path == MACROS_PATH {
                         columns.push(extras.macro_results.get(index).cloned().unwrap_or_default());
+                        columns.push(
+                            conflicts
+                                .get(index)
+                                .copied()
+                                .unwrap_or(false)
+                                .then_some(pages::keymap_mark::HIDDEN)
+                                .unwrap_or("")
+                                .to_string(),
+                        );
                     }
                     columns
                 })

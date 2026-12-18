@@ -486,12 +486,68 @@ const TYPING_STATES: &[&str] = &["anywhere", "idle", "composing"];
 /// 修飾キーの無い文字のキーを，文字を打つ状態に置いた行か(core の KeymapEntry.blocksTyping と KeyStroke.isPlainCharacter)．
 /// Shift だけを押した文字のキーも，その文字を打てなくなる
 pub fn blocks_typing(state: &str, key: &str) -> bool {
-    let Some(notation) = canonical(key) else {
-        return false;
-    };
+    canonical(key).is_some_and(|notation| is_plain_character(&notation))
+        && TYPING_STATES.contains(&state)
+}
+
+/// 修飾キーの無い(Shift だけの)文字のキーか．notation は canonical で整えた書き方
+/// (core の KeyStroke.isPlainCharacter．変換マクロのショートカットにはできない)
+pub fn is_plain_character(notation: &str) -> bool {
     let mut parts: Vec<&str> = notation.split(' ').collect();
     let character = parts.pop().is_some_and(|key| key.chars().count() == 1);
-    character && parts.iter().all(|part| *part == "Shift") && TYPING_STATES.contains(&state)
+    character && parts.iter().all(|part| *part == "Shift")
+}
+
+/// 変換中には効かないコマンド(core の KeymapCommand.states に変換中が無いもの)
+const NOT_WHILE_CONVERTING: &[&str] = &[
+    "convert",
+    "convertWithoutLearning",
+    "deleteBackward",
+    "insertBoundary",
+    "acceptSuggestion",
+    "revertSuggestion",
+    "hidePrediction",
+    "forgetLastCommit",
+    "reconvert",
+    "undoPrediction",
+    "undoCommit",
+];
+
+/// 変換マクロのショートカットが効かない行(shortcuts は一覧の並びの，ショートカットの書き方とオンかどうか)．
+/// キー設定の表の変換中の行(変換中に効くコマンドの いつでも の行を含む)を先に使い，次に上にあるオンのマクロを使う
+/// (core の ConversionMacros.conflict)．オフの行と，ショートカットの無い行は効かない印を付けない
+pub fn macro_shortcut_conflicts(
+    keymap: Option<&serde_json::Value>,
+    shortcuts: &[(String, bool)],
+) -> Vec<bool> {
+    let taken: Vec<String> = keymap
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let text = |name: &str| row.get(name).and_then(serde_json::Value::as_str);
+            let applies = match text("state")? {
+                "converting" => true,
+                "anywhere" => !NOT_WHILE_CONVERTING.contains(&text("command")?),
+                _ => false,
+            };
+            applies.then(|| canonical(text("key")?)).flatten()
+        })
+        .collect();
+    let mut earlier: Vec<String> = Vec::new();
+    shortcuts
+        .iter()
+        .map(|(shortcut, enabled)| {
+            let Some(key) = canonical(shortcut) else {
+                return false;
+            };
+            let conflict = taken.contains(&key) || earlier.contains(&key);
+            if *enabled {
+                earlier.push(key);
+            }
+            *enabled && conflict
+        })
+        .collect()
 }
 
 /// 足す前の新しい行に添える知らせ(macOS の KeymapPage の draftNote)
@@ -613,6 +669,43 @@ mod tests {
             "Ctrl+Alt+E、F12"
         );
         assert_eq!(super::assigned(Some(&keymap), "symbolPalette"), "なし");
+    }
+
+    #[test]
+    fn 変換マクロのショートカットは表の変換中の行と上のマクロに負ける() {
+        let keymap = serde_json::json!([
+            {"state": "converting", "key": "Right", "command": "enterBranch"},
+            {"state": "anywhere", "key": "Ctrl j", "command": "japaneseMode"},
+            {"state": "anywhere", "key": "Ctrl u", "command": "undoCommit"},
+            {"state": "composing", "key": "Ctrl o", "command": "convert"},
+        ]);
+        let shortcuts: Vec<(String, bool)> = [
+            ("Right", true),
+            ("Ctrl J", true),
+            ("Ctrl U", true),
+            ("Ctrl O", true),
+            ("Ctrl K", true),
+            ("ctrl+k", true),
+            ("Ctrl M", false),
+            ("Ctrl M", true),
+            ("", true),
+        ]
+        .iter()
+        .map(|(key, enabled)| (key.to_string(), *enabled))
+        .collect();
+        assert_eq!(
+            super::macro_shortcut_conflicts(Some(&keymap), &shortcuts),
+            vec![true, true, false, false, false, true, false, false, false]
+        );
+    }
+
+    #[test]
+    fn 修飾キーの無い文字のキーは文字を打てなくなる() {
+        assert!(super::is_plain_character("Shift k"));
+        assert!(super::is_plain_character("k"));
+        assert!(!super::is_plain_character("Ctrl k"));
+        assert!(!super::is_plain_character("F5"));
+        assert!(!super::is_plain_character("Space"));
     }
 
     #[test]

@@ -48,6 +48,15 @@ struct AssociationFinder {
         return results.isEmpty ? nil : Associations(headword: text, groups: [AssociationGroup(label: "", words: results)])
     }
 
+    /// macro 1 つを text(読みは reading)に当てた結果．ショートカットで直接使うときの結果で，一覧(macros)と同じ決まりで作る．
+    /// 使わない設定のとき，結果が無いとき，元の語と同じとき(かなの語に読みを添える形を出さない設定のときを含む)は nil
+    func apply(_ macro: ConversionMacro, text: String, reading: String) -> String? {
+        let current = settings.current
+        guard current.conversionMacros, !text.isEmpty else { return nil }
+        return ConversionMacros.results(text: text, reading: KanaWidth.hiragana(from: reading), macros: [macro], values: templateValues.values(),
+                                        skipsSameReading: current.macroSkipsSameReading).first
+    }
+
     private func dictionaryGroups(text: String, reading: String) -> [AssociationGroup] {
         guard let lookup else { return [] }
         let dictionaries = settings.current.associationDictionaries.filter(\.isEnabled)

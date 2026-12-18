@@ -224,6 +224,7 @@ private struct ConversionTab: View {
                         .disabled(model, unless: \.showsKeyHints)
                     ResettableToggle(model: model, title: UIStrings.Choice.fewerItems, keyPath: \.showsFewerItems)
                     ResettableToggle(model: model, title: UIStrings.Choice.branchStartsOnTrunk, keyPath: \.branchStartsOnTrunk)
+                    ResettablePicker(model: model, title: UIStrings.Choice.convertingArrowStyle, keyPath: \.convertingArrowStyle, label: UIStrings.Choice.label(for:))
                     ResettableStepper(model: model, title: UIStrings.Choice.branchSegments, keyPath: \.branchSegmentsPerGroup,
                                       range: DefaultSettings.branchSegmentsPerGroupRange, value: UIStrings.Choice.branchSegmentCount)
                     ResettablePicker(model: model, title: UIStrings.Choice.branchWindowWidth, keyPath: \.branchWindowWidth, label: UIStrings.Choice.label(for:))
