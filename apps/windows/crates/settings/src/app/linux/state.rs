@@ -1,13 +1,12 @@
 #![forbid(unsafe_code)]
 
 //! 利用者ごとの印(初期設定ウィザードを済ませたか，書き方のチップを開いているかなど)と，ウィンドウを二重に開かないための印．
-//! Windows はレジストリ(HKCU の Software\haji.men\IME)とウィンドウの種類の名前で持つ．Linux は，印を
+//! Windows はレジストリ(HKCU の Software\haji.men\IME)と名前付きミューテックスで持つ．Linux は，印を
 //! `$XDG_STATE_HOME/haji.men/IME/settings-app.state`(無ければ `~/.local/state` の下)の小さいファイルに，
 //! 「名前=0 か 1」の行で持つ．エンジンの設定のファイル(`$XDG_CONFIG_HOME`)には書かない(同期の対象にしない)．
 //! ファイルとフォルダは本人だけが読み書きできるようにし，書き込みは一時ファイルからの置き換えで行う
 
 use super::os::PCWSTR;
-use std::cell::RefCell;
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -143,17 +142,18 @@ pub fn set_user_switch(name: &str, on: bool) {
     }
 }
 
-thread_local! {
-    /// 開いているウィンドウの印(待ち受けるだけのソケット)．プロセスが終わるまで持つ
-    static OPEN: RefCell<Vec<UnixListener>> = const { RefCell::new(Vec::new()) };
-}
+/// 設定の画面が 1 つだけ動くための印の名前(Windows の名前付きミューテックスに当たる)
+pub const SETTINGS_INSTANCE: PCWSTR = PCWSTR("hajime.settings");
+/// 初期設定ウィザードが 1 つだけ動くための印の名前
+pub const SETUP_INSTANCE: PCWSTR = PCWSTR("hajime.setup");
 
-/// この利用者の画面に class のウィンドウがもうあるか(二重に開かない)．無ければ，このプロセスが開いた印を置く．
-/// 印は，エンジンのソケットと同じフォルダ(`$XDG_RUNTIME_DIR/haji.men`．本人だけが読み書きできる)に作る，待ち受けるだけのソケット
-/// (候補ウィンドウが 1 つだけ動くための印と同じ作り)
-pub fn window_exists(class: PCWSTR) -> bool {
-    let Ok(path) = ipc::unix::socket_path(class.0) else {
-        return false;
+/// name の印を取り，この利用者で動くのがこのプロセスだけになるようにする(二重に開かない)．取れれば true，
+/// すでにほかのプロセスが動いていれば false．作れなかったときは，開けなくならないよう true を返す．
+/// 印は，エンジンのソケットと同じフォルダ(`$XDG_RUNTIME_DIR/haji.men`．本人だけが読み書きできる)に作るソケット
+/// (候補ウィンドウが 1 つだけ動くための印と同じ作り)．あとから起動したプロセスがつなぐと，このプロセスがウィンドウを前に出す
+pub fn claim_instance(name: PCWSTR) -> bool {
+    let Ok(path) = ipc::unix::socket_path(name.0) else {
+        return true;
     };
     if let Some(folder) = path.parent() {
         // フォルダはふだんエンジンが作る．エンジンより先に開いたときのために，同じ権限で作っておく
@@ -165,19 +165,34 @@ pub fn window_exists(class: PCWSTR) -> bool {
     let listener = match UnixListener::bind(&path) {
         Ok(listener) => listener,
         Err(_) => {
-            // つながれば，ほかのプロセスがウィンドウを開いている．つながらなければ前のプロセスが残したソケットなので，消して作り直す
+            // つながれば，ほかのプロセスが動いている．つながらなければ前のプロセスが残したソケットなので，消して作り直す
             if UnixStream::connect(&path).is_ok() {
-                return true;
+                return false;
             }
             let _ = std::fs::remove_file(&path);
             match UnixListener::bind(&path) {
                 Ok(listener) => listener,
-                Err(_) => return false,
+                Err(_) => return true,
             }
         }
     };
-    OPEN.with(|open| open.borrow_mut().push(listener));
-    false
+    // つながれたら，ウィンドウを前に出す(UI のスレッドで)．スレッドはプロセスが終わるまで待ち続ける
+    let _ = std::thread::Builder::new()
+        .name("settings-instance".into())
+        .spawn(move || {
+            for connection in listener.incoming() {
+                if connection.is_ok() {
+                    super::win32::raise_main_window_later();
+                }
+            }
+        });
+    true
+}
+
+/// すでに動いているプロセスに，ウィンドウを前に出すよう頼む(印のソケットにつなぐ)．頼めたら true．
+/// 動いているプロセスがウィンドウを作る前につないでも，そのプロセスが見せるときに前に出る
+pub fn activate_existing(name: PCWSTR, _class: PCWSTR) -> bool {
+    ipc::unix::socket_path(name.0).is_ok_and(|path| UnixStream::connect(path).is_ok())
 }
 
 #[cfg(test)]

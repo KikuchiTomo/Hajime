@@ -2,7 +2,7 @@
 //! ここで扱う HWND は，すべてこのプロセスの UI スレッドで作ったもの
 
 use windows::Win32::Foundation::{
-    COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SYSTEMTIME, WPARAM,
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SYSTEMTIME, WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{
     DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmSetWindowAttribute, DWMSBT_MAINWINDOW,
@@ -21,7 +21,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{
     RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD,
 };
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::Controls::MARGINS;
@@ -44,14 +44,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW,
-    GetClientRect, GetMessageW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, KillTimer,
+    GetClientRect, GetMessageW, GetWindowRect, IsIconic, GetWindowTextLengthW, GetWindowTextW, KillTimer,
     LoadCursorW, LoadIconW, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassExW,
     SendMessageW, SetTimer, SetWindowPos, SetWindowTextW, SetWindowsHookExW, ShowWindow,
     SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx, CS_DBLCLKS, CS_DROPSHADOW,
     CS_HREDRAW, CS_VREDRAW, HCBT_ACTIVATE, HHOOK, HMENU, IDC_ARROW, IDOK, IDYES,
     MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_OKCANCEL, MB_YESNO, MINMAXINFO,
     MSG, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SW_HIDE, SW_SHOW, SW_SHOWNA, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNA, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     WH_CBT, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WNDCLASSEXW, WNDPROC,
 };
 use windows_core::{w, BOOL, HSTRING, PCWSTR};
@@ -488,11 +488,62 @@ fn set_user_flag(name: PCWSTR) -> bool {
     result.is_ok()
 }
 
-/// この利用者の画面に class のウィンドウがもうあるか(二重に開かない)
-pub fn window_exists(class: PCWSTR) -> bool {
-    // SAFETY: class は静的な文字列
-    unsafe { FindWindowW(class, PCWSTR::null()) }.is_ok_and(|window| !window.is_invalid())
+/// 設定の画面が 1 つだけ動くための名前付きミューテックスの名前．Local\ はログオンのセッションごと(利用者ごと)に別になる
+pub const SETTINGS_INSTANCE: PCWSTR = w!("Local\\hajime.settings.instance");
+/// 初期設定ウィザードが 1 つだけ動くための名前付きミューテックスの名前
+pub const SETUP_INSTANCE: PCWSTR = w!("Local\\hajime.setup.instance");
+
+/// name の名前付きミューテックスを取り，この利用者のセッションで動くのがこのプロセスだけになるようにする(二重に開かない)．
+/// 取れれば true．すでにほかのプロセスが持っていれば false．ミューテックスはプロセスが終わるまで持つ(終われば OS が放す)．
+/// 作れなかったときは，開けなくならないよう true を返す
+pub fn claim_instance(name: PCWSTR) -> bool {
+    // SAFETY: name は静的な文字列．GetLastError は CreateMutexW の直後に読む．ハンドルは閉じず，プロセスの終わりまで持つ
+    unsafe {
+        match CreateMutexW(None, false, name) {
+            Ok(handle) => {
+                let existed = GetLastError() == ERROR_ALREADY_EXISTS;
+                if existed {
+                    let _ = CloseHandle(handle);
+                }
+                !existed
+            }
+            Err(_) => true,
+        }
+    }
 }
+
+/// すでに動いているプロセスの class のウィンドウを前に出す．最小化していれば元に戻す．
+/// 前に出せるのは，起動した側(入力先のアプリの TSF，または TSF から許しを受けたエンジン)が AllowSetForegroundWindow で
+/// このプロセスに許したときだけ(Windows の決まり)．ウィンドウは 1 つ目のプロセスが作る途中のことがあるので，少し待って探す．
+/// 前に出した(出すよう頼んだ)ら true
+pub fn activate_existing(_name: PCWSTR, class: PCWSTR) -> bool {
+    for _ in 0..ACTIVATE_ATTEMPTS {
+        // SAFETY: class は静的な文字列
+        if let Ok(window) = unsafe { FindWindowW(class, PCWSTR::null()) } {
+            if !window.is_invalid() {
+                bring_to_front(window);
+                return true;
+            }
+        }
+        std::thread::sleep(ACTIVATE_INTERVAL);
+    }
+    false
+}
+
+/// window を前に出す．最小化していれば元に戻す
+pub fn bring_to_front(window: HWND) {
+    // SAFETY: window はウィンドウの印．失敗しても(前に出す許しが無いときは)タスクバーが点滅するだけ
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(window);
+    }
+}
+
+/// 1 つ目のウィンドウを探す回数と間(1 つ目がウィンドウを作るまでの待ち)
+const ACTIVATE_ATTEMPTS: u32 = 30;
+const ACTIVATE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// アプリをダークで描くか(設定 > 個人用設定 > 色 > アプリ モード)
 pub fn apps_use_dark() -> bool {

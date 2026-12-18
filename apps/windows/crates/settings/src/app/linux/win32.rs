@@ -61,6 +61,8 @@ thread_local! {
     static CLASSES: RefCell<HashMap<&'static str, Procedure>> = RefCell::new(HashMap::new());
     /// WM_GETMINMAXINFO の答え(set_min_size が置く)
     static MIN_SIZE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    /// 初めに見せたウィンドウ(設定の画面かウィザードのウィンドウ)．あとから起動したプロセスに頼まれたときに前に出す
+    static MAIN_WINDOW: Cell<Option<HWND>> = const { Cell::new(None) };
     /// 外観の設定が変わった知らせを受け取るようにしたか
     static WATCHING: Cell<bool> = const { Cell::new(false) };
 }
@@ -397,6 +399,22 @@ pub fn show(window: HWND, visible: bool) {
 pub fn show_default(window: HWND) {
     apply_min_size(window);
     show(window, true);
+    MAIN_WINDOW.with(|main| main.set(Some(window)));
+}
+
+/// window を前に出す．最小化していれば元に戻す(Windows の SetForegroundWindow に当たる)
+pub fn bring_to_front(window: HWND) {
+    with_top(window, |top| top.window.raise());
+}
+
+/// 初めに見せたウィンドウを前に出すよう，UI のスレッドに頼む．どのスレッドからも呼べる
+/// (あとから起動したプロセスが印のソケットにつないだとき)
+pub(super) fn raise_main_window_later() {
+    runtime::post(|| {
+        if let Some(window) = MAIN_WINDOW.with(Cell::get) {
+            bring_to_front(window);
+        }
+    });
 }
 
 /// 前に出さずに見せる(開いた一覧．ウィンドウがフォーカスを受けない作りになっている)

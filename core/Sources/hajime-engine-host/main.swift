@@ -361,7 +361,8 @@ func run() -> Int32 {
             guard FileManager.default.fileExists(atPath: settingsApp.path) else { return }
             // 開くページなどの指示だけを渡す．登録する語は引数に入れず，設定の画面が takeWordRegistration で受け取る
             #if os(Windows)
-            _ = try? ChildProcess(settingsApp, arguments: arguments)
+            // 前に出る許しを，起動した設定の画面に渡す(許しを受けているのは入力先のアプリから許されたこのプロセスだけ)
+            _ = try? ChildProcess(settingsApp, arguments: arguments).allowForeground()
             #else
             let process = Process()
             process.executableURL = settingsApp
