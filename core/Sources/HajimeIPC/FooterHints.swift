@@ -10,7 +10,8 @@ public enum FooterHints {
         if let split = panel.columns.first(where: \.isFocused)?.split, panel.association == nil {
             return splitHints(count: split.pieces.count - 1)
         }
-        return make(panel.association == nil ? IndicatorLabels.branchHints : IndicatorLabels.associationHints, keymap: settings.keymap)
+        return make(panel.association == nil ? IndicatorLabels.branchHints : IndicatorLabels.associationHints, keymap: settings.keymap,
+                    arrowStyle: settings.convertingArrowStyle)
     }
 
     /// 分岐図で，操作する場所に置く案内(macOS の BranchView.hints(for:) と同じ表)．区切りは文節の境目の上，文字種は上の枝の先，
@@ -52,9 +53,9 @@ public enum FooterHints {
         return make(IndicatorLabels.listHints(for: panel), keymap: settings.keymap)
     }
 
-    private static func make(_ table: [IndicatorLabels.Hint], keymap: Keymap) -> [WireKeyHint] {
+    private static func make(_ table: [IndicatorLabels.Hint], keymap: Keymap, arrowStyle: ConvertingArrowStyle = .automatic) -> [WireKeyHint] {
         table.map { hint in
-            let strokes = hint.strokes(in: keymap)
+            let strokes = hint.strokes(in: keymap, arrowStyle: arrowStyle)
             let first = strokes.first.map(label(of:)) ?? ""
             return WireKeyHint(keys: hint.second == nil ? first : pair(first, strokes.second.map(label(of:)) ?? ""), label: hint.label)
         }

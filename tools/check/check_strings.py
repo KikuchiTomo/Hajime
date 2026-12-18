@@ -29,6 +29,7 @@ OPTION_TABLES = {
     "YEN_KEY": ("Choice", "YenKeyPolicy"),
     "PRESENTATIONS": ("Choice", "CandidatePresentation"),
     "INITIAL_FOCUS": ("Choice", "InitialFocus"),
+    "CONVERTING_ARROW_STYLES": ("Choice", "ConvertingArrowStyle"),
     "SUGGESTION_DISPLAY": ("Choice", "SuggestionDisplay"),
     "PREDICTION_DISPLAY": ("Choice", "PredictionDisplay"),
     "TYPO_CORRECTION": ("Choice", "TypoCorrectionLevel"),

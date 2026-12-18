@@ -192,6 +192,8 @@ public struct Settings: Sendable, Equatable {
     /// 変換して分岐図を出した直後に，幹の上(文節)を選んだ状態にする．← → でそのまま文節を移れる．オフなら先頭の候補を選んだ状態で始まる．
     /// 矢印キーで木をたどれるキー設定のときだけ効く
     public var branchStartsOnTrunk = DefaultSettings.branchStartsOnTrunk
+    /// 変換中の → ← キーの動き(「意味・連想・マクロへ移動」を割り当てた矢印キーのときだけ効く)
+    public var convertingArrowStyle = DefaultSettings.convertingArrowStyle
     /// 番号キーで候補を選ぶ
     public var numberKeySelection = true
     /// 「きょう」「いま」などを日付や時刻に変換する候補を出す
@@ -416,7 +418,7 @@ public struct Settings: Sendable, Equatable {
             .prefix(DefaultSettings.maximumHiddenPredictions))
         profileRules = Array(profileRules.filter { ProfileRuleCSV.isValidIdentifier($0.applicationPrefix) }.prefix(DefaultSettings.maximumProfileRules))
         var macroIDs = Set<String>()
-        macros = Array(macros.filter { $0.isValid && macroIDs.insert($0.id).inserted }.prefix(DefaultSettings.maximumMacros))
+        macros = Array(macros.filter { $0.isValid && macroIDs.insert($0.id).inserted }.prefix(DefaultSettings.maximumMacros)).map(\.droppingUnusableShortcut)
         var commandIDs = Set<String>()
         commands = Array(commands.filter { $0.isValid && commandIDs.insert($0.id).inserted }.prefix(DefaultSettings.maximumCommands))
         var terms = Set<String>()
@@ -530,6 +532,7 @@ extension Settings: Codable {
         case correctionSensitivity, showsSuggestions, modeIndicatorDuration, customThemes, customThemeID, terminalCommands
         case branchShrinkDelay
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
+        case convertingArrowStyle
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
@@ -644,6 +647,7 @@ extension Settings: Codable {
         read(.branchWindowWidth, into: \.branchWindowWidth)
         read(.branchShrinkDelay, into: \.branchShrinkDelay)
         read(.branchStartsOnTrunk, into: \.branchStartsOnTrunk)
+        read(.convertingArrowStyle, into: \.convertingArrowStyle)
         read(.alwaysShowsBranchHints, into: \.alwaysShowsBranchHints)
         read(.numberKeySelection, into: \.numberKeySelection)
         read(.dateConversion, into: \.dateConversion)
@@ -815,6 +819,7 @@ extension Settings: Codable {
         try container.encode(branchWindowWidth, forKey: .branchWindowWidth)
         try container.encode(branchShrinkDelay, forKey: .branchShrinkDelay)
         try container.encode(branchStartsOnTrunk, forKey: .branchStartsOnTrunk)
+        try container.encode(convertingArrowStyle, forKey: .convertingArrowStyle)
         try container.encode(alwaysShowsBranchHints, forKey: .alwaysShowsBranchHints)
         try container.encode(numberKeySelection, forKey: .numberKeySelection)
         try container.encode(dateConversion, forKey: .dateConversion)

@@ -112,6 +112,16 @@ enum UIStrings {
         static let tryMacros = "変換マクロを試す"
         static let tryMacroWord = "試す単語"
         static let tryMacroReading = "読み"
+        static let macroShortcuts = "マクロのショートカット"
+        static let macroShortcutsDetail = "変換中に押すと，選んでいる候補にそのマクロをかけた結果を，その文節に採ります．全文は確定しません．"
+        static let macroShortcut = "ショートカット"
+        static let macroShortcutClear = "ショートカットを外す"
+        static let macroShortcutNeedsModifier = "文字だけのキーは打てなくなるので割り当てられません．修飾キーと組み合わせてください"
+        static let macroShortcutOverlapsMacro = "上にある別のマクロと同じキーです．上のマクロが先に効きます"
+
+        static func macroShortcutOverlapsKeymap(_ command: String) -> String {
+            "キー設定の表の「\(command)」と同じキーです．表が先に効くので，このマクロは動きません"
+        }
 
         static func label(for kind: LauncherCommand.Kind) -> String {
             switch kind {
@@ -1155,6 +1165,15 @@ enum UIStrings {
             case .fixed: "固定"
             }
         }
+        static let convertingArrowStyle = "変換中の → キーの動き"
+
+        static func label(for style: ConvertingArrowStyle) -> String {
+            switch style {
+            case .automatic: "意味・連想・マクロがあればそこへ，なければ次の文節へ"
+            case .segment: "いつも次の文節へ"
+            case .branch: "いつも意味・連想・マクロへ"
+            }
+        }
         static let typoCorrection = "タイプミスの修正"
         static let yenKey = "¥ キーで入力する文字"
         static let theme = "テーマ"
@@ -1575,7 +1594,7 @@ extension UIStrings {
             "showsPartOfSpeech": UIStrings.Settings.showsPartOfSpeech, "showsUsageExamples": UIStrings.Settings.showsUsageExamples,
             "showsHomophones": UIStrings.Settings.showsHomophones,
             "proofreading": UIStrings.Settings.proofreading, "misreadings": Features.misreadings, "prefersKatakana": Features.prefersKatakana,
-            "showsVariantRow": Choice.variantRow, "showsReadingWindow": Choice.readingWindow, "showsKeyHints": Choice.keyHints, "showsFewerItems": Choice.fewerItems, "branchStartsOnTrunk": Choice.branchStartsOnTrunk, "branchSegmentsPerGroup": Choice.branchSegments, "branchWindowWidth": Choice.branchWindowWidth, "branchShrinkDelay": Choice.branchShrinkDelay, "alwaysShowsBranchHints": Choice.branchHintsAlways, "numberKeySelection": UIStrings.Settings.numberKeySelection,
+            "showsVariantRow": Choice.variantRow, "showsReadingWindow": Choice.readingWindow, "showsKeyHints": Choice.keyHints, "showsFewerItems": Choice.fewerItems, "branchStartsOnTrunk": Choice.branchStartsOnTrunk, "branchSegmentsPerGroup": Choice.branchSegments, "branchWindowWidth": Choice.branchWindowWidth, "convertingArrowStyle": Choice.convertingArrowStyle, "branchShrinkDelay": Choice.branchShrinkDelay, "alwaysShowsBranchHints": Choice.branchHintsAlways, "numberKeySelection": UIStrings.Settings.numberKeySelection,
             "dateConversion": UIStrings.Settings.dateConversion, "symbolConversion": UIStrings.Settings.symbolConversion,
             "emojiConversion": UIStrings.Settings.emojiConversion, "emojiWordConversion": UIStrings.Settings.emojiWordConversion,
             "emojiCandidatePosition": UIStrings.Settings.emojiCandidatePosition,

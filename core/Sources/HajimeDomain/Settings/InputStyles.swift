@@ -64,7 +64,6 @@ public enum InitialFocus: String, Sendable, Equatable, Codable, CaseIterable {
     case automatic
 }
 
-/// 語の意味(R-08)を候補のウィンドウのどこに出すか
 /// 分岐図のウィンドウの幅の決め方
 public enum BranchWindowWidth: String, Sendable, Equatable, Codable, CaseIterable {
     /// 中身に合わせる．枝が右に入らなければウィンドウを広げる(枝の向きはいつも同じ)
@@ -73,6 +72,18 @@ public enum BranchWindowWidth: String, Sendable, Equatable, Codable, CaseIterabl
     case fixed
 }
 
+/// 変換中の → ← キーの動き(R-17 の「矢印キーで木をたどる」)．
+/// 「意味・連想・マクロへ移動」(`enterBranch`)を割り当てた矢印キーのときだけ効く．枝に入ったあとの矢印の動きは，どれでも同じ
+public enum ConvertingArrowStyle: String, Sendable, Equatable, Codable, CaseIterable {
+    /// 候補の上の → は，意味・連想・マクロの丸があれば最初の丸へ，無ければ次の文節へ移る(今までの動き)
+    case automatic
+    /// 候補の上・幹の上の → は次の文節，← は前の文節．先の枝へは連想変換のキーでだけ入る
+    case segment
+    /// 候補の上の → はいつも先の枝へ入り，丸が無ければ何もしない．文節は Tab・⇧Tab と，枝と反対の側の矢印で移る
+    case branch
+}
+
+/// 語の意味(R-08)を候補のウィンドウのどこに出すか
 public enum MeaningPlacement: String, Sendable, Equatable, Codable, CaseIterable {
     /// 候補の右．一覧は選んでいる候補を指すカードにし，分岐図は選んでいる候補の先に意味の枝を伸ばす
     case side

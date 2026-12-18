@@ -212,6 +212,7 @@ pub mod choice {
     pub const BRANCH_HINTS_ALWAYS: &str = "ツリー表示のキーの案内を常に表示";
     pub const BRANCH_SEGMENTS: &str = "ツリー表示に一度に表示する文節数";
     pub const BRANCH_WINDOW_WIDTH: &str = "ツリー表示のウィンドウ幅";
+    pub const CONVERTING_ARROW_STYLE: &str = "変換中の → キーの動き";
     pub const BRANCH_SHRINK_DELAY: &str = "ツリー表示を縮めるまでの時間";
 
     /// 分岐図に一度に出す文節の数の表示．0 は区切らずにすべて出す
@@ -362,6 +363,9 @@ pub mod extras {
     pub const MACROS_SECTION: &str = "変換マクロ";
     pub const CONVERSION_MACROS: &str = "連想変換のキーで変換マクロを表示";
     pub const MACRO_PATTERN: &str = "書式";
+    pub const MACRO_SHORTCUT: &str = "ショートカット";
+    pub const MACRO_SHORTCUT_NEEDS_MODIFIER: &str =
+        "文字だけのキーは打てなくなるので割り当てられません．修飾キーと組み合わせてください";
     pub const MACROS_EMPTY: &str = "変換マクロはありません";
     pub const INVALID_MACRO: &str = "{text} か {reading} を含めてください";
     pub const MACRO_SKIPS_SAME_READING: &str = "かなの単語は読み付きを省略";
@@ -1524,6 +1528,7 @@ pub mod sync {
         ("branchStartsOnTrunk", "変換の直後に文節を選択"),
         ("branchSegmentsPerGroup", "ツリー表示に一度に表示する文節数"),
         ("branchWindowWidth", "ツリー表示のウィンドウ幅"),
+        ("convertingArrowStyle", "変換中の → キーの動き"),
         ("branchShrinkDelay", "ツリー表示を縮めるまでの時間"),
         ("numberKeySelection", "数字キーで候補を選択"),
         ("dateConversion", "日付と時刻に変換"),
@@ -1693,6 +1698,8 @@ pub mod windows {
     pub const INVALID_KEY: &str = "キーの表記が正しくありません";
     /// 除外設定の一覧の並びの意味を示す 1 行(macOS の UIStrings.More.exclusionsOrder)
     pub const EXCLUSIONS_ORDER: &str = "上の行ほど優先";
+    /// 変換マクロの一覧の下の説明(macOS の UIStrings.Extras.macroShortcutsDetail に，重なりの印の意味を足したもの)
+    pub const MACRO_SHORTCUTS_FOOTER: &str = "ショートカットは，変換中に押すと，選んでいる候補にそのマクロをかけた結果を，その文節に採ります．全文は確定しません．印の付いた行は，キー設定の表の変換中のキーか，上にある別のマクロと同じキーです．表と上のマクロが先に効くので，その行のマクロは動きません";
     /// コマンドを同期しないことを示す 1 行(macOS の UIStrings.Extras.commandsStoredLocally の Mac を PC にしたもの)
     pub const COMMANDS_STORED_LOCALLY: &str = "この PC だけに保存";
     /// 不正な実行ファイルの名前(macOS はアプリを選んで足すので無い)

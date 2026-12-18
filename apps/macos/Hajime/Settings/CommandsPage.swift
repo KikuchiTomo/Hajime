@@ -84,6 +84,7 @@ struct CommandsPage: View {
                 } header: {
                     Text(UIStrings.Extras.macrosSection)
                 }
+                MacroShortcutsView(model: model)
                 if let preview = model.previewMacros {
                     macroPreview(preview)
                 }

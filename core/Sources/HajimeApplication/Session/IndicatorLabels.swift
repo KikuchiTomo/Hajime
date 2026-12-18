@@ -53,12 +53,13 @@ public enum IndicatorLabels {
             self.label = label
         }
 
-        /// 変換中に first(キーが無ければ fallback)と second に割り当てた最初のキー
-        public func strokes(in keymap: Keymap) -> (first: KeyStroke?, second: KeyStroke?) {
+        /// 変換中に first(キーが無ければ fallback)と second に割り当てた最初のキー．
+        /// 矢印の動きを「常に枝へ」にしているときは，枝へ移るキーで次の文節へは移れないので，次の文節へのキーはそのまま案内する
+        public func strokes(in keymap: Keymap, arrowStyle: ConvertingArrowStyle = .automatic) -> (first: KeyStroke?, second: KeyStroke?) {
             func stroke(_ command: KeymapCommand?) -> KeyStroke? {
                 guard let command else { return nil }
                 // 次の文節へのキーは，候補の先の枝へ移るキー(標準は →)があればそれを案内する．先の枝が無い所(一覧・表・文字種の行)では，そのキーで次へ移る
-                if command == .nextSegment, let branch = keymap.strokes(for: .enterBranch, in: .converting).first { return branch }
+                if command == .nextSegment, arrowStyle != .branch, let branch = keymap.strokes(for: .enterBranch, in: .converting).first { return branch }
                 return keymap.strokes(for: command, in: .converting).first
             }
             return (stroke(first) ?? stroke(fallback), stroke(second))
