@@ -117,7 +117,7 @@ struct KeymapTests {
         let keys: [KeyStroke.Key] = [
             .character("a"), .character(";"), .space, .enter, .tab, .backspace, .delete, .escape, .up, .down, .left, .right,
             .home, .end, .pageUp, .pageDown, .function(1), .function(24), .eisu, .kana, .hankakuZenkaku, .henkan, .muhenkan,
-            .leftOption, .rightOption, .leftCommand, .rightCommand,
+            .leftOption, .rightOption, .leftCommand, .rightCommand, .capsLock,
         ]
         for key in keys {
             let stroke = KeyStroke(key, shift: true, control: true, option: true, command: true)

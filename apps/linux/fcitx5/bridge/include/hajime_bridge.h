@@ -40,12 +40,16 @@ enum HajimeKeyKind {
     /* 単独で押した左右の Alt(hajime_bridge_solo_key にだけ渡す) */
     HAJIME_KEY_LEFT_ALT,
     HAJIME_KEY_RIGHT_ALT,
+    /* CapsLock．切り替えなどのキーに割り当てたときだけ，エンジンが受け取る(Shift などを押したものは，アプリに渡す) */
+    HAJIME_KEY_CAPS_LOCK,
 };
 
 enum HajimeModifier {
     HAJIME_MODIFIER_SHIFT = 1,
     HAJIME_MODIFIER_CONTROL = 2,
     HAJIME_MODIFIER_ALT = 4,
+    /* 大文字のロックがかかっている．CapsLock を割り当てているときは，エンジンが英字をロックの影響を除いて読む */
+    HAJIME_MODIFIER_CAPS_LOCK = 8,
 };
 
 /* 入力中の文字の見た目 */

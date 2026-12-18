@@ -161,6 +161,23 @@ struct EngineKeyAgreementTests {
         #expect(!secure && after.mode == next.mode)
     }
 
+    @Test("CapsLock を割り当てると，単独で押すキーと同じ知らせの欄に載る．割り当てていなければ載せない")
+    func capsLockKey() throws {
+        guard case .sessionOpened(_, let before) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { throw CancellationError() }
+        #expect(before.soloKeys == nil)
+        try settings.update { $0.keymap.entries.append(KeymapEntry(.anywhere, KeyStroke(.capsLock), .toggleMode)) }
+        guard case .sessionOpened(let session, let state) = service.handle(WireRequest(id: 3, body: .openSession), from: id).body else { throw CancellationError() }
+        #expect(state.soloKeys == [.capsLock])
+        #expect(!state.consumedKeys.contains { $0.key == .capsLock })
+        let input = WireKeyInput(key: .capsLock, modifiers: Self.plain, isKeypad: false)
+        guard case .edit(let handled, _, let next) = service.handle(
+            WireRequest(id: 5, body: .key(session: session, input: input, context: WireFieldContext(isSecure: false))), from: id).body else {
+            Issue.record("キーに答えない")
+            return
+        }
+        #expect(handled && next.mode != state.mode)
+    }
+
     @Test("IME を使わないアプリからほかのアプリに移ると，文字のキーをまた受け取る")
     func leavingDirectProfile() throws {
         try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "game.exe", profile: .direct)] }

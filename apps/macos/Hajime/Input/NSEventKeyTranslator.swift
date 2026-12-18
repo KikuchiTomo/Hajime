@@ -39,7 +39,8 @@ enum NSEventKeyTranslator {
     }
 
     /// 押したキーと離したキー(keyUp)を変える．離したキーの時刻は，離した時刻になる
-    static func translate(_ event: NSEvent) -> KeyEvent? {
+    /// ignoringCapsLock: CapsLock を切り替えのキーに割り当てているとき true．OS が大文字のロックをかけたままでも，Shift を押していない英字は小文字のまま扱う
+    static func translate(_ event: NSEvent, ignoringCapsLock: Bool = false) -> KeyEvent? {
         guard event.type == .keyDown || event.type == .keyUp else { return nil }
         let modifiers = translateModifiers(event.modifierFlags)
         let shifted = shiftedCharacters(of: event)
@@ -63,7 +64,8 @@ enum NSEventKeyTranslator {
         // キー配列が ¥ を入れるときだけ，¥ キーの設定で決める．Shift+¥ の | など，ほかの文字はキー配列の文字のまま使う
         case _ where YenKeyPolicy.isChoosable(shifted ?? ""): .yen
         case let code where KeyCode.functionKeys[code] != nil: KeyCode.functionKeys[code].map(KeyEvent.Key.function)
-        default: character(from: event, shifted: shifted, modifiers: modifiers).map(KeyEvent.Key.character)
+        default: character(from: event, shifted: shifted, modifiers: modifiers, ignoringCapsLock: ignoringCapsLock)
+            .map(KeyEvent.Key.character)
         }
         // テンキーの Enter もテンキーのキーとして渡す(テンキーの Enter で計算する設定)
         let isKeypad = KeyCode.keypad.contains(event.keyCode) || event.keyCode == KeyCode.keypadEnter
@@ -83,6 +85,9 @@ enum NSEventKeyTranslator {
         }
         return entry.map { ($0.key, event.modifierFlags.rawValue & $0.mask != 0) }
     }
+
+    /// CapsLock の仮想キーコード(HIToolbox の kVK_CapsLock)
+    static let capsLockKeyCode: UInt16 = 57
 
     /// ほかのキーとマウスのボタンを押した回数(システム全体)．⌘C のようにアプリのメニューが先に受けるキーは入力メソッドに届かないので，
     /// 修飾キーを単独で押したのかを，押した回数が変わっていないことで見分ける．どのキーかは分からず，読まない
@@ -128,11 +133,12 @@ enum NSEventKeyTranslator {
         event.characters(byApplyingModifiers: event.modifierFlags.intersection(.shift)) ?? event.charactersIgnoringModifiers
     }
 
-    private static func character(from event: NSEvent, shifted: String?, modifiers: KeyEvent.Modifiers) -> Character? {
+    private static func character(from event: NSEvent, shifted: String?, modifiers: KeyEvent.Modifiers, ignoringCapsLock: Bool) -> Character? {
         // Control・Option・Command を押しているときは，それで変わる前の文字で判断する(Control+K，Option+Z など．キー設定の表で引く)．
         // Option で入る特殊な文字(å)は，表に無ければ InputSession がアプリに渡し，アプリが元のキーから入れる
         let changesCharacter = modifiers.contains(.control) || modifiers.contains(.option) || modifiers.contains(.command)
-        let text = changesCharacter ? shifted : event.characters
+        // shifted は Shift だけを効かせた文字なので，大文字のロックは効いていない
+        let text = changesCharacter || (ignoringCapsLock && event.modifierFlags.contains(.capsLock)) ? shifted : event.characters
         guard let text, text.count == 1, let character = text.first else { return nil }
         // 制御文字(矢印などの機能キーは私用領域の文字で来る)は扱わない
         guard let scalar = character.unicodeScalars.first,

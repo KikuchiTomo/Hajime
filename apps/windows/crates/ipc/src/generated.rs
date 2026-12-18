@@ -70,6 +70,7 @@ pub enum Key {
     Muhenkan,
     LeftAlt,
     RightAlt,
+    CapsLock,
 }
 
 impl fmt::Debug for Key {
@@ -105,6 +106,7 @@ impl fmt::Debug for Key {
             Self::Muhenkan => f.write_str("Muhenkan"),
             Self::LeftAlt => f.write_str("LeftAlt"),
             Self::RightAlt => f.write_str("RightAlt"),
+            Self::CapsLock => f.write_str("CapsLock"),
         }
     }
 }

@@ -1619,6 +1619,8 @@ pub mod sync {
 
 /// Windows の画面だけの文言
 pub mod windows {
+    /// キー設定で CapsLock を割り当てた行の知らせ(R-09)．押したあとに，大文字のロックを戻す
+    pub const CAPS_LOCK_NOTE: &str = "押しても大文字のロックは残りません。Shift を押しながらなら、これまでどおりロックをかけられます。日本語キーボードの英数キーは、「英数」で割り当ててください。";
     /// キーを選ぶメニューの中の，ファンクションキーの一覧を開く項目(macOS は入れ子のメニューの見出し「ファンクションキー」)
     pub const FUNCTION_KEYS_ITEM: &str = "ファンクションキー…";
     /// 入力欄のすぐ下の，入れたときの結果の頭に置く印(macOS は arrow.turn.down.right の画像)
@@ -1713,6 +1715,8 @@ pub mod windows {
 
 /// Linux の画面だけの文言．Windows と言い方が違うもの(OS の名前，ログインのし直し，入力メソッドの加え方，更新のしかた)だけを置く
 pub mod linux {
+    /// キー設定で CapsLock を割り当てた行の知らせ(R-09)．Linux は大文字のロックを戻せない
+    pub const CAPS_LOCK_NOTE: &str = "大文字のロックと点灯は残ります。日本語入力中の文字には影響しませんが、英数入力中はアプリにそのまま渡るので大文字になります。Shift を押しながらなら、これまでどおりロックをかけられます。";
     /// スクリーンリーダーに読み上げてもらう，部品の種類と状態の言い方(app/linux/uia.rs)
     pub mod spoken {
         pub const SEPARATOR: &str = "、";
@@ -1761,11 +1765,13 @@ pub mod linux {
 pub mod platform {
     #[cfg(target_os = "linux")]
     pub use super::linux::{
-        version, ENGINE_UNAVAILABLE_DETAIL, INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE,
-        LINKED_NEEDS_ENGINE_UPDATE,
+        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL,
+        INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE, LINKED_NEEDS_ENGINE_UPDATE,
     };
     #[cfg(not(target_os = "linux"))]
-    pub use super::windows::{version, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE};
+    pub use super::windows::{
+        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE,
+    };
     #[cfg(not(target_os = "linux"))]
     pub use super::windows_wizard::TASKBAR_NOTE as SETUP_FINISHED_NOTE;
 }

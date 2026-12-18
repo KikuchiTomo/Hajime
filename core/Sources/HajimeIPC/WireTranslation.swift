@@ -31,6 +31,7 @@ extension KeyEvent {
         case .muhenkan: key = .muhenkan
         case .leftAlt: key = .leftOption
         case .rightAlt: key = .rightOption
+        case .capsLock: key = .capsLock
         }
         var modifiers: Modifiers = []
         if wire.modifiers.shift { modifiers.insert(.shift) }
@@ -185,6 +186,7 @@ extension WireKeyChord {
         case .muhenkan: key = .muhenkan
         case .leftOption: key = .leftAlt
         case .rightOption: key = .rightAlt
+        case .capsLock: key = .capsLock
         // ⌘ は macOS にだけある
         case .leftCommand, .rightCommand: return nil
         }

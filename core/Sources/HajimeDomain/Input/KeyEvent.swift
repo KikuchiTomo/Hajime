@@ -38,11 +38,14 @@ public struct KeyEvent: Sendable, Equatable {
         case rightOption
         case leftCommand
         case rightCommand
+        /// CapsLock キー(Shift を押していないとき)．切り替えなどのキーに割り当てたときだけ届く．割り当てていなければ，OS のまま
+        /// 大文字のロックをかけるキーになる(R-09)
+        case capsLock
 
-        /// 修飾キーを単独で押したキーか
+        /// 切り替えなどのキーに割り当てたときだけエンジンが受け取るキー(単独で押した修飾キーと CapsLock)か
         public var isSolo: Bool {
             switch self {
-            case .leftOption, .rightOption, .leftCommand, .rightCommand: true
+            case .leftOption, .rightOption, .leftCommand, .rightCommand, .capsLock: true
             default: false
             }
         }
