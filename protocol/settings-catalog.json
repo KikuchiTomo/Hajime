@@ -34,6 +34,7 @@
     "candidateGridColumns",
     "candidatePresentation",
     "candidateReranking",
+    "checksForUpdates",
     "chordLayoutRows",
     "commands",
     "commonEnglishWordPosition",
@@ -659,12 +660,16 @@
     "responseTimeout" : 2
   },
   "update" : {
+    "autoCheckArgument" : "--auto-check-update",
+    "autoCheckInterval" : 86400,
     "downloadBaseURL" : "https://haji.men/download/",
     "downloadTimeout" : 1800,
     "manifestBytes" : 262144,
     "manifestTimeout" : 30,
     "manifestURL" : "https://haji.men/download/latest.json",
     "notesLength" : 1200,
+    "noticeFileName" : "update-notice.json",
+    "noticeLifetime" : 600,
     "packageBytes" : 1073741824
   }
 }

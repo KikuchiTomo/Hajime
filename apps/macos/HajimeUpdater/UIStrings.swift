@@ -23,6 +23,10 @@ enum UIStrings {
     static func updated(_ version: ReleaseVersion) -> String { "Hajime IME v\(version) に更新しました" }
     static let updatedDetail = "ログアウト後に有効になります。"
 
+    // 「更新を自動で確認」の通知
+    static let noticeTitle = "Hajime IME の新しいバージョンがあります"
+    static func noticeBody(_ version: ReleaseVersion) -> String { "v\(version) が出ています。選ぶと「更新を確認」を開きます。" }
+
     static let failed = "更新できませんでした"
     static let openDownloadPage = "ダウンロードページを開く"
     static let close = "閉じる"

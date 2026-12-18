@@ -29,6 +29,7 @@
     "candidateFontSize": 15,
     "candidatePresentation": "automatic",
     "candidateReranking": true,
+    "checksForUpdates": false,
     "jinenModel": "automatic",
     "chordLayoutRows": [],
     "commands": [],

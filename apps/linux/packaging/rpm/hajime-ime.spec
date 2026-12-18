@@ -19,6 +19,9 @@ Recommends:     fcitx5-qt
 Recommends:     fcitx5-configtool
 Recommends:     google-noto-sans-cjk-fonts
 Recommends:     google-noto-color-emoji-fonts
+# 更新の自動の確認(設定でオンにしたときだけ使う．無ければ，その確認だけが動かない)
+Recommends:     curl
+Recommends:     libnotify
 
 # 同梱の llama.cpp のライブラリは Hajime IME だけが使う．ほかのパッケージに見せず，自分の求めにも数えない
 %global __provides_exclude_from ^/usr/lib/hajime-ime/.*$

@@ -47,6 +47,10 @@ final class CompositionRoot {
     /// リンクした辞書のファイルが更新されたかを，決まった間隔で確認する(hajime-engine-host の LinkedDictionaryWatcher と同じ)．
     /// 確認はメインスレッドの外で進み(LinkedDictionaries.refresh)，前の確認が終わっていなければ何もしない
     private let linkedDictionaryTimer: Timer
+    /// 「更新を自動で確認」(R-19)を更新用のアプリに頼む時刻を決める．オンのときだけ，決まった間隔で頼む(ここでは通信しない)．
+    /// 前の確認から 1 日が経っていなければ，更新用のアプリは通信せずに終わる
+    private let updateAutoCheck: UpdateAutoCheckScheduler
+    private let updateAutoCheckTimer: Timer
 
     /// 打ち間違いの訂正を別に求めるもの．Zenzai が無ければ nil
     let typoService: ZenzaiTypoService?
@@ -77,6 +81,15 @@ final class CompositionRoot {
         self.linkedDictionaryTimer = Timer.scheduledTimer(withTimeInterval: DefaultSettings.linkedDictionaryCheckInterval, repeats: true) { [weak linkedDictionaries] _ in
             MainActor.assumeIsolated { linkedDictionaries?.refresh() }
         }
+        let updateAutoCheck = UpdateAutoCheckScheduler(isEnabled: { settings.current.checksForUpdates }, now: { Date() }, launch: Self.autoCheckForUpdates)
+        self.updateAutoCheck = updateAutoCheck
+        // 起動した直後は重くしないよう，最初に頼むのは待ってから
+        let updateTimer = Timer(fire: Date(timeIntervalSinceNow: DefaultSettings.updateAutoCheckStartDelay), interval: DefaultSettings.updateAutoCheckPollInterval,
+                                repeats: true) { [weak updateAutoCheck] _ in
+            MainActor.assumeIsolated { updateAutoCheck?.poll() }
+        }
+        RunLoop.main.add(updateTimer, forMode: .common)
+        self.updateAutoCheckTimer = updateTimer
         self.typoService = typoService
         self.terms = terms
         self.settings = settings
@@ -274,8 +287,7 @@ final class CompositionRoot {
     /// 更新用のアプリが無いか起動できなければ，最新のリリースのページをブラウザで開く
     private static func checkForUpdates() {
         let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "update")
-        let updater = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(AppIdentity.updaterName).app", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: updater.path) else {
+        guard let updater = updaterURL() else {
             logger.notice("更新用のアプリが無いので，最新のリリースのページを開きます")
             openLatestRelease()
             return
@@ -287,6 +299,27 @@ final class CompositionRoot {
             logger.error("更新用のアプリを起動できませんでした: \(String(describing: error), privacy: .public)")
             Task { @MainActor in openLatestRelease() }
         }
+    }
+
+    /// 「更新を自動で確認」(R-19)．設定がオンのときだけ呼ばれる．更新用のアプリを自動の確認の引数で，前に出さずに起動する．
+    /// 更新用のアプリは前の確認から 1 日が経っていなければ通信せずに終わり，新しいバージョンがあるときだけ通知で 1 度知らせる．
+    /// 起動できなくても何も出さない(手動の「更新を確認」と違い，利用者が操作したのではない)
+    private static func autoCheckForUpdates() {
+        guard let updater = updaterURL() else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.addsToRecentItems = false
+        configuration.arguments = [DefaultSettings.updateAutoCheckArgument]
+        NSWorkspace.shared.openApplication(at: updater, configuration: configuration) { _, error in
+            guard let error else { return }
+            Logger(subsystem: AppIdentity.bundleIdentifier, category: "update")
+                .error("更新用のアプリを自動の確認で起動できませんでした: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private static func updaterURL() -> URL? {
+        let updater = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(AppIdentity.updaterName).app", isDirectory: true)
+        return FileManager.default.fileExists(atPath: updater.path) ? updater : nil
     }
 
     private static func openLatestRelease() {

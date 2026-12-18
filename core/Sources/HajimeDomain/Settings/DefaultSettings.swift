@@ -827,7 +827,23 @@ public enum DefaultSettings {
     /// macOS と Windows の配布物は同じリリースに置く
     public static let latestReleaseURL = "https://github.com/KikuchiTomo/Hajime/releases/latest"
 
-    // MARK: 更新の確認(R-19)．利用者が「更新を確認」を押したときだけ通信する(SECURITY-MODEL.md の通信)
+    // MARK: 更新の確認(R-19)．利用者が「更新を確認」を押したときと，「更新を自動で確認」をオンにしたときだけ通信する(SECURITY-MODEL.md の通信)
+
+    /// 「更新を自動で確認」．通信するので既定ではオフ(オンにするのは設定の画面と初期設定で，利用者が選んだときだけ)
+    public static let checksForUpdates = false
+    /// 自動の確認の間隔の下限(秒)．前に確かめようとしてから，成功でも失敗でもこれだけ経つまでは確かめない(1 日)
+    public static let updateAutoCheckInterval = 24.0 * 60 * 60
+    /// 自動の確認を始める時刻かを入力メソッド・エンジンが見る間隔(秒)．見るだけでは通信しない．間隔を過ぎていなければ更新用のアプリは何もせず終わる
+    public static let updateAutoCheckPollInterval = 60.0 * 60
+    /// 入力メソッド・エンジンが起動してから，初めて見るまでの待ち(秒)．ログインの直後の起動を重くしない
+    public static let updateAutoCheckStartDelay = 5.0 * 60
+    /// 新しい版の知らせを出しているあいだ，知らせを受ける用意を保つ時間の上限(秒)．過ぎたら知らせは通知の一覧に残り，操作はできなくなる(Windows・Linux)
+    public static let updateNoticeLifetime = 10.0 * 60
+    /// 自動の確認の記録のファイル名(Windows・Linux．この PC のデータの置き場所に置く)．
+    /// 最後に確かめようとした時刻と，知らせた版だけを書く．macOS は更新用のアプリの UserDefaults に同じ 2 つを書く
+    public static let updateNoticeFileName = "update-notice.json"
+    /// 自動の確認だけを行う更新用のアプリ・設定の画面の起動の引数．確認の間隔を過ぎていなければ何もせず，新しい版があるときだけ知らせて終わる
+    public static let updateAutoCheckArgument = "--auto-check-update"
 
     /// 最新のバージョンと配布物の場所・SHA-256・変更点(tools/release/upload_downloads.sh が書く)
     public static let updateManifestURL = "https://haji.men/download/latest.json"

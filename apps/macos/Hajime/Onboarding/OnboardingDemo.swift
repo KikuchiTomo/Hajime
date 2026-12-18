@@ -50,6 +50,8 @@ enum DemoScripts {
         case .characters: characters(settings)
         case .features: features(settings, now: now)
         case .extras: extras(settings)
+        // 通信の説明だけのページ．実演は無いので，空の入力欄を見せる
+        case .updates: [DemoFrame(duration: hold)]
         }
     }
 

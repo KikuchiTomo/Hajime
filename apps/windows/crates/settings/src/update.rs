@@ -45,6 +45,28 @@ impl fmt::Display for Version {
     }
 }
 
+/// 更新の確認の通信に付ける User-Agent．手動の確認も自動の確認も同じ形にする(版と OS 名だけ)
+pub fn user_agent() -> String {
+    let os = if cfg!(windows) {
+        "Windows"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        "macOS"
+    };
+    format!("Hajime/{} ({os})", env!("CARGO_PKG_VERSION"))
+}
+
+/// latest.json の最新のバージョンだけを読む(自動の確認．配布物の files と sha256 は見ない)．形が違えば None
+pub fn latest_version(manifest: &[u8]) -> Option<Version> {
+    #[derive(Deserialize)]
+    struct Latest {
+        version: String,
+    }
+    let latest: Latest = serde_json::from_slice(manifest).ok()?;
+    Version::parse(&latest.version)
+}
+
 #[derive(Debug, Deserialize)]
 struct Manifest {
     version: String,
@@ -348,6 +370,35 @@ mod tests {
             "https://haji.men/x#y",
         ] {
             assert_eq!(split_https(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn user_agent_は版と_os_名だけ() {
+        let agent = user_agent();
+        assert!(agent.starts_with(&format!("Hajime/{} (", env!("CARGO_PKG_VERSION"))));
+        assert!(agent.ends_with(')'));
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            agent,
+            format!("Hajime/{} (Linux)", env!("CARGO_PKG_VERSION"))
+        );
+    }
+
+    #[test]
+    fn 最新のバージョンだけを読む() {
+        let body = manifest("0.2.8", "v0.2.8/Hajime-0.2.8.msi", DIGEST);
+        assert_eq!(latest_version(&body), Version::parse("0.2.8"));
+        // Linux の latest.json には linux の配布物が無くても，バージョンだけで決める
+        let linux = br#"{"version":"0.4.5","files":{"macos":"v0.4.5/Hajime-0.4.5.pkg"}}"#;
+        assert_eq!(latest_version(linux), Version::parse("0.4.5"));
+        for bad in [
+            &b"not json"[..],
+            br#"{"version":"latest"}"#,
+            br#"{"files":{}}"#,
+            b"",
+        ] {
+            assert_eq!(latest_version(bad), None);
         }
     }
 

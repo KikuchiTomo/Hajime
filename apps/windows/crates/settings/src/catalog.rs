@@ -188,6 +188,14 @@ pub struct Update {
     pub download_timeout: f64,
     /// 更新を勧めるときに出す変更点の長さの上限(文字数)
     pub notes_length: usize,
+    /// 自動で確かめるときにエンジンが設定の画面を起動する引数(DefaultSettings.updateAutoCheckArgument)
+    pub auto_check_argument: String,
+    /// 自動で確かめる間隔(秒．DefaultSettings.updateAutoCheckInterval)
+    pub auto_check_interval: f64,
+    /// 確かめた時刻と知らせた版を覚えるファイルの名前(DefaultSettings.updateNoticeFileName)
+    pub notice_file_name: String,
+    /// 知らせを出してから，選ばれるのを待つ時間(秒．DefaultSettings.updateNoticeLifetime)
+    pub notice_lifetime: f64,
 }
 
 impl Update {
@@ -197,6 +205,10 @@ impl Update {
 
     pub fn download_timeout(&self) -> std::time::Duration {
         std::time::Duration::from_secs_f64(self.download_timeout.max(0.0))
+    }
+
+    pub fn notice_lifetime(&self) -> std::time::Duration {
+        std::time::Duration::from_secs_f64(self.notice_lifetime.max(0.0))
     }
 }
 
@@ -235,6 +247,17 @@ mod tests {
         assert!(catalog.update.download_base_url.starts_with("https://"));
         assert!(catalog.update.download_base_url.ends_with('/'));
         assert!(catalog.update.manifest_bytes > 0 && catalog.update.package_bytes > 0);
+    }
+
+    #[test]
+    fn 自動の確認の項目を読める() {
+        let catalog = Catalog::load().unwrap();
+        let update = &catalog.update;
+        assert!(update.auto_check_argument.starts_with("--"));
+        assert!(update.auto_check_interval > 0.0);
+        assert!(!update.notice_file_name.is_empty());
+        assert!(update.notice_lifetime().as_secs_f64() > 0.0);
+        assert!(catalog.fields.iter().any(|name| name == "checksForUpdates"));
     }
 
     #[test]
