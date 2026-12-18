@@ -691,6 +691,7 @@ fn station_branch(current: Option<u32>, inside: bool) -> BranchMap {
         continues_after: None,
         keeps_width: None,
         detail: Some(detail),
+        conversion_id: None,
     });
     if let Some(hints) = map.placed_hints.as_mut() {
         // 候補にいるあいだは先の枝へ入るキー，中身にいるあいだは中身の下に選ぶ・戻るキー(エンジンの FooterHints.placed と同じ)
@@ -742,6 +743,7 @@ fn homophone_branch(placement: MeaningPlacement, selected: usize) -> BranchMap {
         continues_after: None,
         keeps_width: None,
         detail: None,
+        conversion_id: None,
     })
 }
 
@@ -847,6 +849,7 @@ fn emoji_branch() -> BranchMap {
         continues_after: None,
         keeps_width: None,
         detail: None,
+        conversion_id: None,
     })
 }
 
@@ -990,6 +993,7 @@ fn preview() -> BranchMap {
         continues_after: None,
         keeps_width: None,
         detail: None,
+        conversion_id: None,
     })
 }
 
@@ -1027,6 +1031,7 @@ fn split() -> BranchMap {
         continues_after: None,
         keeps_width: None,
         detail: None,
+        conversion_id: None,
     });
     // 区切っているあいだは，境目の上に区切る操作だけを案内する
     BranchMap {

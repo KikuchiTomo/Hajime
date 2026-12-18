@@ -1539,6 +1539,23 @@ struct BranchMapControlTests {
         #expect(always.lattice?.hintsOnHold == false)
     }
 
+    @Test("R-17: 分岐図は変換を始めるたびに別の番号を持ち，同じ変換のあいだは変わらない(描く側が小さくなった枝を保つのをやめる目印)")
+    func conversionIDChangesOnRestart() {
+        let harness = Harness(converter: converter())
+        harness.type("kyouhaii")
+        harness.press(.space)
+        let first = harness.lattice?.conversionID
+        #expect((first ?? 0) > 0)
+        // 同じ変換の中で文節や候補を移っても変わらない
+        harness.press(.right)
+        #expect(harness.lattice?.conversionID == first)
+        // 読みに戻して変換し直すと，始め直したので別の番号になる
+        harness.press(.escape)
+        harness.press(.space)
+        let second = harness.lattice?.conversionID
+        #expect((second ?? 0) > (first ?? 0))
+    }
+
     @Test("R-08: 選んでいる候補に同音異義語があれば使い分けを添え，設定で切れる")
     func homophoneNote() {
         let converter = FakeConverter(["とった": [("撮った", nil), ("取った", nil)]])

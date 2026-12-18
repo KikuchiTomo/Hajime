@@ -24,6 +24,7 @@
     "branchCandidatesPerPage": 5,
     "branchSegmentsPerGroup": 8,
     "branchStartsOnTrunk": true,
+    "branchShrinkDelay": 3,
     "branchWindowWidth": "fit",
     "calculation": true,
     "candidateFontSize": 15,

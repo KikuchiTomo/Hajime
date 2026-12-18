@@ -27,6 +27,7 @@
     "brackets",
     "branchCandidatesPerPage",
     "branchSegmentsPerGroup",
+    "branchShrinkDelay",
     "branchStartsOnTrunk",
     "branchWindowWidth",
     "calculation",
@@ -545,6 +546,10 @@
     "branchSegmentsPerGroup" : [
       0,
       8
+    ],
+    "branchShrinkDelay" : [
+      0,
+      10
     ],
     "candidateFontSize" : [
       12,

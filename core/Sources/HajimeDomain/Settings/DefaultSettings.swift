@@ -653,6 +653,9 @@ public enum DefaultSettings {
     public static let predictionDelay = 0.5
     public static let predictionDelayRange = 0.1...2.0
     public static let modeIndicatorDurationRange = 0.3...3.0
+    /// 分岐図で枝が小さくなったとき，大きいほうの大きさと位置を保つ秒数(Settings.branchShrinkDelay．R-17)と，選べる範囲．0 なら保たない
+    public static let branchShrinkDelay = 3.0
+    public static let branchShrinkDelayRange = 0.0...10.0
     /// 変換して見せている文字の読みを入力位置の近くに出すか(Settings.showsReadingWindow．R-31)
     public static let showsReadingWindow = false
     /// 候補の文字の大きさ(pt)を選べる範囲

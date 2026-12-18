@@ -468,7 +468,9 @@ extension WireBranchMap {
             continuesAfter: shown.panel.continuesAfter ? true : nil,
             keepsWidth: panel.keepsWidth ? true : nil,
             // 先の枝を別々の丸として出す作り(branchStations)のときだけ送る
-            detail: panel.detail.map(WireBranchDetail.init)
+            detail: panel.detail.map(WireBranchDetail.init),
+            // 変換を数えていなければ送らない
+            conversionId: panel.conversionID > 0 ? panel.conversionID : nil
         )
     }
 }

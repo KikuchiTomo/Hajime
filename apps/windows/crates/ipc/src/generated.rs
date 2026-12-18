@@ -2438,6 +2438,9 @@ pub struct BranchMap {
     pub keeps_width: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<BranchDetail>,
+    #[serde(rename = "conversionId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversion_id: Option<u32>,
 }
 
 impl fmt::Debug for BranchMap {
@@ -2464,6 +2467,7 @@ impl fmt::Debug for BranchMap {
             .field("continuesAfter", &self.continues_after)
             .field("keepsWidth", &self.keeps_width)
             .field("detail", &self.detail)
+            .field("conversionId", &self.conversion_id)
             .finish()
     }
 }
@@ -2908,6 +2912,9 @@ pub struct Presentation {
     #[serde(rename = "customTheme")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_theme: Option<CustomTheme>,
+    #[serde(rename = "branchShrinkDelayMilliseconds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch_shrink_delay_milliseconds: Option<u32>,
 }
 
 impl fmt::Debug for Presentation {
@@ -2917,6 +2924,7 @@ impl fmt::Debug for Presentation {
             .field("fontSize", &self.font_size)
             .field("modeIndicatorMilliseconds", &self.mode_indicator_milliseconds)
             .field("customTheme", &self.custom_theme)
+            .field("branchShrinkDelayMilliseconds", &self.branch_shrink_delay_milliseconds)
             .finish()
     }
 }

@@ -2824,6 +2824,10 @@
         {
           "name": "detail",
           "type": "BranchDetail?"
+        },
+        {
+          "name": "conversionId",
+          "type": "u32?"
         }
       ]
     },
@@ -3332,6 +3336,10 @@
         {
           "name": "customTheme",
           "type": "CustomTheme?"
+        },
+        {
+          "name": "branchShrinkDelayMilliseconds",
+          "type": "u32?"
         }
       ]
     },

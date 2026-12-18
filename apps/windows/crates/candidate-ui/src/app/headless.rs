@@ -12,3 +12,6 @@ pub(crate) mod render;
 #[allow(dead_code)]
 #[path = "steady.rs"]
 pub(crate) mod steady;
+// 小さくなった枝を遅れて縮める覚え書き(R-17)．候補ウィンドウと同じ判定を使う
+#[path = "shrink.rs"]
+pub(crate) mod shrink;

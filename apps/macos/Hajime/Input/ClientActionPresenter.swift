@@ -289,7 +289,8 @@ final class ClientActionPresenter {
                                 keys: settings.current.keymap, showsHints: settings.current.showsKeyHints)
         case .lattice(let panel):
             candidatePanel.showLattice(panel, caret: caret, theme: ThemeChoice(settings.current), fontSize: settings.current.candidateFontSize,
-                                       keys: settings.current.keymap, showsHints: settings.current.showsKeyHints)
+                                       keys: settings.current.keymap, showsHints: settings.current.showsKeyHints,
+                                       shrinkDelay: settings.current.branchShrinkDelay)
         }
     }
 

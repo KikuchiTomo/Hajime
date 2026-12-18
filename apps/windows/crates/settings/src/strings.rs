@@ -212,6 +212,7 @@ pub mod choice {
     pub const BRANCH_HINTS_ALWAYS: &str = "ツリー表示のキーの案内を常に表示";
     pub const BRANCH_SEGMENTS: &str = "ツリー表示に一度に表示する文節数";
     pub const BRANCH_WINDOW_WIDTH: &str = "ツリー表示のウィンドウ幅";
+    pub const BRANCH_SHRINK_DELAY: &str = "ツリー表示を縮めるまでの時間";
 
     /// 分岐図に一度に出す文節の数の表示．0 は区切らずにすべて出す
     pub fn branch_segment_count(value: f64) -> String {
@@ -1523,6 +1524,7 @@ pub mod sync {
         ("branchStartsOnTrunk", "変換の直後に文節を選択"),
         ("branchSegmentsPerGroup", "ツリー表示に一度に表示する文節数"),
         ("branchWindowWidth", "ツリー表示のウィンドウ幅"),
+        ("branchShrinkDelay", "ツリー表示を縮めるまでの時間"),
         ("numberKeySelection", "数字キーで候補を選択"),
         ("dateConversion", "日付と時刻に変換"),
         ("symbolConversion", "記号に変換"),
