@@ -150,15 +150,17 @@ final class LinkedDictionaryWatcher {
 /// 設定がオンのときだけ，設定の画面のアプリ(hajime-settings)を自動の確認だけの引数で起動する(通信するのはそのアプリで，手動の「更新を確認」と同じ通信先・同じ内容)
 @MainActor
 final class UpdateAutoCheckWatcher {
+    private static let startDelay = DispatchTimeInterval.milliseconds(Int(DefaultSettings.updateAutoCheckStartDelay * 1000))
+    private static let pollInterval = DispatchTimeInterval.milliseconds(Int(DefaultSettings.updateAutoCheckPollInterval * 1000))
     private let scheduler: UpdateAutoCheckScheduler
     private let timer = DispatchSource.makeTimerSource(queue: .main)
 
     init(scheduler: UpdateAutoCheckScheduler) {
         self.scheduler = scheduler
         // 起動した直後は重くしないよう，最初に見るのは待ってから
-        timer.schedule(deadline: .now() + DefaultSettings.updateAutoCheckStartDelay, repeating: DefaultSettings.updateAutoCheckPollInterval)
+        timer.schedule(deadline: .now() + Self.startDelay, repeating: Self.pollInterval)
         timer.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.scheduler.poll() }
+            MainActor.assumeIsolated { _ = self?.scheduler.poll() }
         }
         timer.resume()
     }
