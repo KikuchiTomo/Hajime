@@ -3779,8 +3779,10 @@ public final class InputSession {
             } else if let shown = suggested {
                 shownSuggestionPanel = shown
                 panel = .showCandidates(shown)
+            } else if suggestionsEnabled, !composition.pending.isEmpty, let shown = shownSuggestionPanel {
+                // ローマ字を打ちかけているあいだは，前のウィンドウをそのまま出しておく(打つたびにウィンドウが消えて出直さないように)
+                panel = .showCandidates(shown)
             } else {
-                // 子音を打ちかけているあいだ(読みが決まるまで)は，選べない候補を見せない(表示と操作をそろえる)
                 shownSuggestionPanel = nil
                 panel = .hideCandidates
             }
