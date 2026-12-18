@@ -133,6 +133,11 @@ public enum ClauseSplitter {
                 attachesNext = characters.count == 1 && honorificPrefixes.contains(first) && prefixesNext
                 continue
             }
+            // 複合名詞の内側で，1 字の語が絡む境(「ドイツ語｜訳」「北｜警察署」「駅｜前」)は切らない
+            if usesExtendedRules, let before, !parts.isEmpty, continuesCompoundNoun(word, characters, after: before) {
+                append(word.text, word.readingCount, startsClause: false)
+                continue
+            }
             // 敬称，名詞のあとの 1 字の接尾辞，「ような」「みたいな」，「て」のあとの補助動詞は，前の文節に付ける
             if let before, !parts.isEmpty, let attached = attachedLength(word, characters, after: before) {
                 if attached == characters.count {
@@ -335,6 +340,33 @@ public enum ClauseSplitter {
         }
         return endsWithConjunction(previous) && benefactiveStems.contains { characters.starts(with: $0) } ? characters.count : nil
     }
+
+    /// 複合名詞の内側の境で，前の語に付ける語か．前の語は助詞で終わらず漢字で終わり，この語は漢字の名詞(あとに続くのは助詞や断定の語だけ)で，
+    /// - 前の語が接尾辞らしい字で終わる(「ドイツ語｜訳」「熊本県｜商工会」)
+    /// - 前の語が漢字 1 字(「北｜警察署」「母｜譲り」)
+    /// - この語の漢字が 1 字(「駅｜前」「二日｜前に」「保有｜国です」)
+    /// のどれかのとき
+    private static func continuesCompoundNoun(_ word: Candidate.Word, _ characters: [Character], after previous: Candidate.Word) -> Bool {
+        guard word.startsWithNoun, !word.startsWithParticle, !word.isFunctionWord, !previous.endsWithParticle,
+              let last = previous.text.last, isIdeograph(last), let first = characters.first, isIdeograph(first) else { return false }
+        let core = characters.prefix(while: isIdeograph).count
+        let rest = String(characters.dropFirst(core))
+        guard rest.isEmpty || suffixTails.contains(rest) || copulaTails.contains(rest) else { return false }
+        // 1 字の語は，助詞が付かないとき(「駅｜前」「保有｜国です」)だけ接尾辞とみる(「今日｜家に」は別の語)
+        let standsAlone = rest.isEmpty || copulaTails.contains(rest)
+        if core == 1, standsAlone, !timeNouns.contains(previous.text) { return true }
+        if previous.text.count == 1 { return previous.isCommonNoun }
+        return previous.text.count >= 3 && compoundTailKanji.contains(last)
+    }
+
+    private static func isIdeograph(_ character: Character) -> Bool {
+        character.unicodeScalars.first.map { $0.properties.isIdeographic } ?? false
+    }
+
+    /// 複合名詞の終わりに来る接尾辞らしい字(「ドイツ語」「熊本県」「商工会」)
+    private static let compoundTailKanji: Set<Character> = Set(extendedNounSuffixes.filter { $0.count == 1 }.compactMap(\.first)).subtracting(["的"]).union("役物料費国病")
+    /// 名詞に続く断定・疑問の語(「国ですか」)
+    private static let copulaTails: Set<String> = ["ですか", "ですが", "でしょう", "でしたか", "だった", "だろう"]
 
     /// 文の頭か助詞のあとの，ひらがなで始まる用言か．接続助詞のあとの補助の語と，助詞と組になる語は除く
     private static func startsPredicateClause(_ word: Candidate.Word, _ characters: [Character], after previous: Candidate.Word?) -> Bool {
