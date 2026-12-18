@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+PackageIdentifier: HajiMen.HajimeIME
+PackageVersion: @VERSION@
+PackageLocale: ja-JP
+Publisher: haji.men
+PackageName: Hajime IME
+ShortDescription: ニューラルモデルでかな漢字変換する日本語入力システム
+Description: Hajime IME は Windows・macOS・Linux 向けの日本語入力システムです．ニューラルモデル Zenzai でかな漢字変換し，打ち間違いを直し，文節ごとの候補を表示します．
+ManifestType: locale
+ManifestVersion: 1.12.0

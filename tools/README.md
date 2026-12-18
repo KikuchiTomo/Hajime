@@ -7,6 +7,7 @@
 | `macos/check_settings_ui.py` | Debug でビルドした Hajime Debug の設定画面を System Events で操作し，すべての項目が使えるかを表にする(手で動かす) |
 | `tokens/check_contrast.py` | デザイントークンの色の組み合わせのコントラスト比を確かめる |
 | `tokens/generate_swift.py` | デザイントークンから macOS 用の Swift のコードを作る |
+| `release/package-managers/render.sh` | リリースの `SHA256SUMS.txt` から，Homebrew・winget・Scoop・AUR のマニフェストを作る(通信しない．`docs/dev/PACKAGE-MANAGERS.md`) |
 | `github/apply_repository_settings.sh` | GitHub のマージの方式・ルールセット・セキュリティ機能・ラベルを設定する |
 | `macos/install.sh` | macOS の入力メソッドをビルドして入れる |
 | `evaluation/fetch_ajimee.sh` | かな漢字変換の評価に使う AJIMEE-Bench を取得し，`evaluation/ajimee.py` で評価用の TSV にする(`make fetch-evaluation`) |

@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+PackageIdentifier: HajiMen.HajimeIME
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: haji.men
+PublisherUrl: https://haji.men/
+PublisherSupportUrl: https://github.com/KikuchiTomo/Hajime/issues
+PrivacyUrl: https://haji.men/
+Author: Tomoo Kikuchi
+PackageName: Hajime IME
+PackageUrl: https://haji.men/
+License: MIT
+LicenseUrl: https://github.com/KikuchiTomo/Hajime/blob/main/LICENSE
+Copyright: Copyright (c) Tomoo Kikuchi
+ShortDescription: Japanese input method with neural kana-kanji conversion
+Description: Hajime IME is a Japanese input method for Windows, macOS and Linux. It converts kana to kanji with the neural model Zenzai, corrects typos, and shows the candidates for each phrase.
+Moniker: hajime-ime
+Tags:
+- ime
+- input-method
+- japanese
+- kana-kanji
+- tsf
+ReleaseNotesUrl: https://github.com/KikuchiTomo/Hajime/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0

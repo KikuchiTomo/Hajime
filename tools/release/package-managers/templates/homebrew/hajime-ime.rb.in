@@ -1,0 +1,32 @@
+cask "hajime-ime" do
+  version "@VERSION@"
+  sha256 "@PKG_SHA256@"
+
+  url "https://github.com/KikuchiTomo/Hajime/releases/download/v#{version}/Hajime-IME-#{version}.pkg",
+      verified: "github.com/KikuchiTomo/Hajime/"
+  name "Hajime IME"
+  desc "Japanese input method with neural kana-kanji conversion"
+  homepage "https://haji.men/"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  # アプリの「更新を確認」が，.pkg をダウンロードして入れる(HajimeUpdater)
+  auto_updates true
+  depends_on macos: ">= :sonoma"
+
+  pkg "Hajime-IME-#{version}.pkg"
+
+  uninstall quit:    "men.haji.inputmethod.Hajime",
+            pkgutil: "men.haji.inputmethod.Hajime"
+
+  # 学習データと設定はサンドボックスのコンテナにある．zap でだけ消す
+  zap trash: "~/Library/Containers/men.haji.inputmethod.Hajime"
+
+  caveats <<~EOS
+    Log out and log in again, then add "はじめ" in
+    System Settings > Keyboard > Input Sources > Edit… > Japanese.
+  EOS
+end
