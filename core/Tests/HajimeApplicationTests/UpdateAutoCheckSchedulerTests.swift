@@ -6,6 +6,7 @@ import HajimeDomain
 @MainActor
 @Suite("R-19: 更新の自動の確認を頼む時刻")
 struct UpdateAutoCheckSchedulerTests {
+    @MainActor
     private final class Fixture {
         var settings = Settings()
         var enabled: Bool {
