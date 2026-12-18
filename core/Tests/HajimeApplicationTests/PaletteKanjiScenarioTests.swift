@@ -326,7 +326,7 @@ struct PaletteKanjiScenarioTests {
         #expect(texts(harness.palette)[1] == ["鯖"])
     }
 
-    @Test("R-26: 漢字の表が無ければ，漢字のパレットには何も並べない")
+    @Test("R-26: 漢字のデータが無ければ，漢字のパレットには何も並べない")
     func emptyTable() {
         let harness = harness(kanji: "")
         openKanji(harness)

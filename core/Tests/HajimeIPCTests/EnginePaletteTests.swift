@@ -26,7 +26,7 @@ struct EnginePaletteTests {
         ["kaomoji", "greeting", "m(_ _)m", "", "ぺこり", "ぺこり", "", "ぺこり|おじぎ", "", "", ""],
     ].map { $0.joined(separator: "\t") }.joined(separator: "\n")
 
-    /// 漢字のパレットの表．部首は魚だけで，漢字は 魚 と 鯖
+    /// 漢字のパレットのデータ．部首は魚だけで，漢字は 魚 と 鯖
     private static let kanji = [
         ["radical", "195", "11", "魚", "", "うお|うおへん"],
         ["魚", "195", "0", "11", "ぎょ", "うお|さかな"],

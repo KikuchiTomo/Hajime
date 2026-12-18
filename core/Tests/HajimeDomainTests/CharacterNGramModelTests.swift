@@ -4,7 +4,7 @@ import Testing
 
 @Suite("文字 n-gram の言語モデル")
 struct CharacterNGramModelTests {
-    /// 並びと条件付き確率の対数から，表のファイルの中身を作る
+    /// 並びと条件付き確率の対数から，データのファイルの中身を作る
     private func data(order: UInt32 = 3, _ entries: [String: Float], unknown: Float = -12, backoff: Float = -1, sorted: Bool = true) -> Data {
         var pairs = entries.map { (CharacterNGramModel.hash(Array($0.key.unicodeScalars)[...]), $0.value) }
         if sorted { pairs.sort { $0.0 < $1.0 } } else { pairs.sort { $0.0 > $1.0 } }
@@ -48,7 +48,7 @@ struct CharacterNGramModelTests {
         return data
     }
 
-    @Test("R-25: 小さい形(HJLM2)の表は，同じ並びと点から作った HJLM1 の表と，点の刻み幅の範囲で同じ点になる")
+    @Test("R-25: 小さい形(HJLM2)のデータは，同じ並びと点から作った HJLM1 のデータと，点の刻み幅の範囲で同じ点になる")
     func compactMatchesPlain() throws {
         let entries: [String: Float] = [
             "学校に": -0.5, "校に遅": -1, "に遅れ": -0.5, "遅れる": -0.2, "^^遅": -7, "^遅れ": -1.5,
@@ -68,7 +68,7 @@ struct CharacterNGramModelTests {
         }
     }
 
-    @Test("R-25: 表を作る道具(tools/language-model/build.py)が書いた HJLM2 の表を読める")
+    @Test("R-25: データを作る道具(tools/language-model/build.py)が書いた HJLM2 のデータを読める")
     func readsToolOutput() throws {
         // build.py の write_hjlm2 で，次数 2，^あ -1，あ -3，あ$ -0.5，$ -2，い -4，知らない文字 -10，下がるときの点 -1 から作った 73 バイト
         let hex = "484a4c4d320000000200000005000000000020c1000080bf010000001c000000000080c0010e603a0000000005000000ffff76281a2489f9844e000065a25d922408a35db65d8e6965"
@@ -105,7 +105,7 @@ struct CharacterNGramModelTests {
         #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: broken { write(9, at: 44, in: &$0) }) }
     }
 
-    @Test("R-25: 前後の文字とのつながりが表にある文の方が，もっともらしさが高い(学校に遅れる と 学校に送れる)")
+    @Test("R-25: 前後の文字とのつながりがデータにある文の方が，もっともらしさが高い(学校に遅れる と 学校に送れる)")
     func prefersSeenSequence() throws {
         let model = try CharacterNGramModel(data: data([
             "校に遅": -1, "に遅れ": -0.5, "遅れる": -0.2, "校": -4, "に": -2, "遅": -6, "送": -6, "れ": -3, "る": -3, "学": -4, "$": -2,
@@ -113,7 +113,7 @@ struct CharacterNGramModelTests {
         #expect(model.logProbability(of: "学校に遅れる") > model.logProbability(of: "学校に送れる"))
     }
 
-    @Test("R-25: 長い並びが表に無ければ短い並びに下げて点を引き，どの長さにも無い文字は知らない文字の点にする")
+    @Test("R-25: 長い並びがデータに無ければ短い並びに下げて点を引き，どの長さにも無い文字は知らない文字の点にする")
     func backsOff() throws {
         let model = try CharacterNGramModel(data: data(order: 2, ["^あ": -1, "あ": -3, "$": -2], unknown: -10, backoff: -1))
         // 「あ」は ^あ(-1)，文の終わりは あ$ が無いので $(-2)に下げて -1
@@ -160,7 +160,7 @@ struct CharacterNGramModelTests {
         #expect(model.logProbability(ofAny: [Character](), after: "学ぶ") == 0)
     }
 
-    @Test("R-25: 表を作る道具(tools/language-model/build.py)と同じハッシュになる")
+    @Test("R-25: データを作る道具(tools/language-model/build.py)と同じハッシュになる")
     func hashMatchesTool() {
         #expect(CharacterNGramModel.hash(Array("あい".unicodeScalars)[...]) == 6_735_856_467_388_687_331)
         #expect(CharacterNGramModel.hash(Array("^".unicodeScalars)[...]) == 589_804_458_518_053_814)

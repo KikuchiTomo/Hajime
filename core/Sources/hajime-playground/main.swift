@@ -12,7 +12,7 @@ import HajimeEngine
 //                                                                --score を付けると，Zenzai を使わない変換の候補も合わせて検証木で採点した点数も出す
 //   hajime-playground --bench-scoring <TSV> --zenzai <モデル> [--repeat 5] 検証木の採点 1 回の時間(文ごとに繰り返した最小と中央値)
 //   hajime-playground --bench-jinen <TSV> --zenzai <モデル> --jinen <Jinen モデル> [--jinen-variant xsmall] jinen だけで 1 文を変換した時間と正解の数
-//   hajime-playground --evaluate-selection <TSV> --zenzai <モデル> --jinen <Jinen モデル> --ngram <表> --search-table <表> …
+//   hajime-playground --evaluate-selection <TSV> --zenzai <モデル> --jinen <Jinen モデル> --ngram <言語モデル> --search-table <探索のデータ> …
 //                                                                合議で点数を足して選ぶときの，候補ごとの点数と時間(JSON Lines)
 //   hajime-playground --evaluate-typing <TSV> [--space] [--interval <ミリ秒>] [--pause <ミリ秒>] [--real-time] [--candidates <数>]
 //                                                                読みをローマ字で 1 キーずつ打ち(「ん」は nn)，アプリと同じ段取りでライブ変換を進め，
@@ -36,7 +36,7 @@ import HajimeEngine
 //   hajime-playground --evaluate-learning-sequence <TSV> [--learning none|current|context|contextAlone] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                文を上から順に打ち，直して確定していく利用者のまね．Space の直後の文が期待する文と同じだった数．
 //                                                                TSV は --evaluate と同じ
-//   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <表>] [--limit <数>]
+//   hajime-playground --evaluate-rereading <TSV> [--zenzai <モデル>] [--jinen <Jinen モデル>] [--ngram <言語モデル>] [--limit <数>]
 //                                                [--readers classic,otherModel] [--score-margins off,0,1,2,3,4,6,inf] [--fusion-margins off,0,1,2,3,4,inf]
 //                                                                打鍵が止まったあとの読み直し．見えている文を，Zenzai を使わない変換と合議の相手のモデルの文と
 //                                                                文節ごとに比べ，チップが出る割合(過剰表示率)とチップで直せる割合(救済率)を，しきい値の組ごとに出す．
@@ -74,24 +74,24 @@ import HajimeEngine
 //   hajime-playground --words <読み,読み,…>                      読みを変換したときの語の並び
 //   hajime-playground --english-terms <ファイル>                  英語の語の辞書(R-24)の語ごとの読み・語の並び・もっともらしさ・候補の先頭
 //   hajime-playground --startup <同梱の辞書> [--zenzai <モデル>] [--zenzai-fast <xsmall のモデル>] [--jinen <small>] [--jinen-fast <xsmall>]
-//                                                                [--language-model <同梱の言語モデルの表>] [--search-tables <探索の表の組のディレクトリ>] [--verification-record <ファイル>]
+//                                                                [--language-model <同梱の言語モデル>] [--search-tables <探索のデータの組のディレクトリ>] [--verification-record <ファイル>]
 //                                                                起動(モデルと辞書の確認・エンジン・warmUp)から最初の変換までの時間
 //
 // --zenzai に追加学習したモデルを渡すときは --zenzai-sha256 <ハッシュ> を付ける(リポジトリに書いた値の代わりに，そのハッシュで確かめる)
-// どの使い方でも --ngram <表> に加えて --search-table <文字の並びの表> [--pair-table <組の表> --run-table <まとまりの表> [--ranking-table <選び直しの重み>]] [--reading-table <読みの文脈の表>] [--search-end always] を付けると，
+// どの使い方でも --ngram <言語モデル> に加えて --search-table <文字の並びのデータ> [--pair-table <組のデータ> --run-table <まとまりのデータ> [--ranking-table <選び直しの重み>]] [--reading-table <読みの文脈のデータ>] [--search-end always] を付けると，
 // Zenzai を使わない文の変換で，言語モデルの点を探索の中で足す(試作．付けなければ今までと同じ)
 // どの使い方でも --dictionary <ディレクトリ> を付けると，azooKey に同梱の辞書の代わりにその辞書で変換する(辞書を作り直して比べるため)
 // --tree-tokens <数> を付けると，検証木の採点で評価するトークンの数をその数に決める(アプリは採点の時間で増減させる．評価の結果を負荷で変えないため)
 // --zenzai-variant xsmall を付けると，--zenzai に渡したモデルを zenz-v3.2-xsmall として確かめて使う．
 // --zenzai-fast <xsmall のモデル> と --zenzai-model accurate|fast|combined で，設定の「Zenzai モデル」を試す
 // --jinen <Jinen モデル> [--jinen-variant small|xsmall] で，別のモデル(jinen)との合議を試す(ADR 0016 の案 2)．--evaluate と --evaluate-operations で使う
-// --jinen と --ngram と --search-table を付けると，合議で言語モデル・言語モデルの表・探索の点数を足して第 1 候補と候補の並びを決める．
-// --no-combined-selection で今までの合議に戻し，--selection-weights <モデルの重み(モデルの数だけ),言語モデルの表,探索の値,探索の候補に無い表記に足す値> で重みを，
+// --jinen と --ngram と --search-table を付けると，合議でAI モデル・言語モデル・探索の点数を足して第 1 候補と候補の並びを決める．
+// --no-combined-selection で今までの合議に戻し，--selection-weights <モデルの重み(モデルの数だけ),言語モデル,探索の値,探索の候補に無い表記に足す値> で重みを，
 // --selection-search-count <数> で比べる探索の候補の数(変換器が返す 5 件まで)を替える．モデルの重みは，メインのモデル(Zenzai)，もう一方のモデル(jinen)の順で，
 // 1 つだけ渡すとメインのモデルだけで採点する(例: 0.65,0.28,0.16,0.05,1.3 は 2 つのモデル，0.9,0.16,0.05,1.3 は 1 つのモデル)
 // --wait-for-models を付けると，時間による切り替え(入力中に Zenzai を使わない・採点と合議を Space で待たない)をやめ，結果を必ず待つ
 // --dictionary の辞書に専門用語の辞書(terms.tsv．R-29)があれば，アプリと同じく既定の設定(すべての分野)で使う．--no-terms を付けると使わない
-// 絵文字の候補は，アプリと同じくパレットの表(data/palette/palette.tsv)から引く．--emoji-source azookey で azooKey の絵文字の辞書から引き(Linux と同じ)，
+// 絵文字の候補は，アプリと同じくパレットのデータ(data/palette/palette.tsv)から引く．--emoji-source azookey で azooKey の絵文字の辞書から引き(Linux と同じ)，
 // --evaluate-operations と --panels では --no-emoji・--emoji-position <何番目>・--emoji-count <数> で絵文字の設定を変える
 
 extension ExactWordPlacement {
@@ -142,13 +142,13 @@ MainActor.assumeIsolated {
         if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
         // 英単語にするときの文全体の比べ方の下限を外し(0 にし)，今までの判定に戻す(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-english-sentence-gain") { DefaultSettings.wordReadAsRomajiSentenceGain = 0 }
-        // 点数を足して選ぶときの重み．表を替えると点数の目盛りが変わるので，表に合わせて決め直した値を渡す
+        // 点数を足して選ぶときの重み．データを替えると点数の目盛りが変わるので，データに合わせて決め直した値を渡す
         if let text = arguments.value(of: "--selection-weights") {
             let values = text.split(separator: ",").compactMap { Double($0) }
-            // 後ろの 3 つが表・探索・無い表記の値で，その前がモデルの重み．このエンジンで採点に使えるモデルは 2 つまで
+            // 後ろの 3 つが言語モデル・探索・無い表記の値で，その前がモデルの重み．このエンジンで採点に使えるモデルは 2 つまで
             let tail = 3
             guard values.count == text.split(separator: ",", omittingEmptySubsequences: false).count, (tail + 1...tail + 2).contains(values.count) else {
-                print("--selection-weights には 4 つか 5 つの数を , で区切って渡してください(モデルの重みを 1 つか 2 つ,言語モデルの表,探索の値,探索の候補に無い表記に足す値)")
+                print("--selection-weights には 4 つか 5 つの数を , で区切って渡してください(モデルの重みを 1 つか 2 つ,言語モデル,探索の値,探索の候補に無い表記に足す値)")
                 exit(1)
             }
             let models = Array(values.dropLast(tail))

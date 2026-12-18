@@ -71,7 +71,7 @@ public struct SentenceRankingCandidate: Sendable {
     public let words: [Word]
     /// 探索の合計の点
     public let total: Float
-    /// 合計に入っている点の内訳(重みを掛ける前): 同梱の表，可変長の並びの表，読みの文脈，読みごとの表記の出やすさ
+    /// 合計に入っている点の内訳(重みを掛ける前): 同梱の言語モデル，可変長の並びのデータ，読みの文脈，読みごとの表記の出やすさ
     public let bundled: Float
     public let table: Float
     public let context: Float
@@ -192,7 +192,7 @@ enum SentenceRanking {
         let start: Int
         let end: Int
         let key: UInt64
-        /// まとまりの表の値(log 回数)．表に無ければ nil
+        /// まとまりのデータの値(log 回数)．データに無ければ nil
         let value: Double?
         var best = -3.0
     }
@@ -518,7 +518,7 @@ enum SentenceRanking {
 extension SearchLanguageModel {
     /// 文全体の候補(点の高い順)を学習した重みで選び直し，候補ごとの新しい点を同じ順に返す．
     /// 新しい点は，選び直す前の点(探索の合計 + 共起の点)を高い順に並べ，選び直したあとの順に割り当てたもの(ほかの種類の候補と比べる点の大きさを変えないため)．
-    /// 重みか共起の表が無いとき，語の並びが文や読みと合わない候補があるときは nil
+    /// 重みか共起のデータが無いとき，語の並びが文や読みと合わない候補があるときは nil
     public func rankedValues(of candidates: [SentenceRankingCandidate], reading: String) -> [Float]? {
         ranked(candidates, reading: reading)?.values
     }

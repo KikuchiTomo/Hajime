@@ -1,7 +1,7 @@
 import HajimeDomain
 import Testing
 
-@Suite("言語モデル・言語モデルの表・探索の点数を足して候補を並べる規則")
+@Suite("AI モデル・言語モデル・探索の点数を足して候補を並べる規則")
 struct CombinedSelectionTests {
     private let weights = CombinedSelection.Weights(models: [1, 0.5], table: 0.1, search: 0.01, missing: 2)
 
@@ -39,7 +39,7 @@ struct CombinedSelectionTests {
 
     @Test("1 つのモデルでは下でも，足した点数で上回れば先に並べる")
     func ordersByTotal() {
-        // メインのモデルは 1 番目が上(-1 と -2)．もう一方のモデルと言語モデルの表は 2 番目が上
+        // メインのモデルは 1 番目が上(-1 と -2)．もう一方のモデルと言語モデルは 2 番目が上
         let entries = [entry(-1, -8, table: -30), entry(-2, -2, table: -20)]
         #expect(CombinedSelection.order(entries, weights: weights) == [1, 0])
         // メインのモデルの点数だけなら入れ替わらない
@@ -68,7 +68,7 @@ struct CombinedSelectionTests {
         #expect(CombinedSelection.order(entries, weights: weights) == [1, 4])
     }
 
-    @Test("モデルの数は重みの数で決まる．モデルが 1 つなら，そのモデル・言語モデルの表・探索の点数を足す")
+    @Test("モデルの数は重みの数で決まる．モデルが 1 つなら，そのモデル・言語モデル・探索の点数を足す")
     func singleModel() {
         let single = CombinedSelection.Weights(models: [1], table: 0.1, search: 0.01, missing: 2)
         let entries = [CombinedSelection.Entry(models: [-2], table: -10, search: -100), CombinedSelection.Entry(models: [-1], table: -30, search: nil),

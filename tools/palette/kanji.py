@@ -1,10 +1,10 @@
-"""漢字のパレットの表(data/palette/kanji.tsv)を作る．
+"""漢字のパレットのデータ(data/palette/kanji.tsv)を作る．
 
 使い方:
     python3 -I tools/palette/kanji.py <Unihan.zip> <radicals.txt> <Unicode のバージョン> <出力.tsv>
 
 Unihan.zip は Unicode の漢字のデータベース(UAX #38)．tools/palette/update-kanji.sh が取ってきてハッシュを確かめる．
-radicals.txt は部首の字・別の形・名前の読み(このリポジトリで書いた表)．
+radicals.txt は部首の字・別の形・名前の読み(このリポジトリで書いたデータ)．
 
 出力は 2 種類の行で，列はタブで区切る(HajimeDomain の KanjiTable が読む)．
     radical  番号  画数  字  別の形  名前の読み
@@ -194,7 +194,7 @@ def main():
         sys.exit("部首の番号が 1 から 214 に収まらない漢字があります")
 
     with open(output, "w", encoding="utf-8", newline="\n") as out:
-        out.write("# 漢字のパレットの表．tools/palette/update-kanji.sh が作る．手で書き換えない\n")
+        out.write("# 漢字のパレットのデータ．tools/palette/update-kanji.sh が作る．手で書き換えない\n")
         out.write(f"# 素材: Unicode {version} の Unihan(kRSUnicode・kRSAdobe_Japan1_6・kTotalStrokes・kJapanese・kJapaneseOn・kJapaneseKun・"
                   "kJis0・kJIS0213・kCompatibilityVariant)と tools/palette/radicals.txt\n")
         out.write("# radical\t番号\t画数\t字\t別の形\t名前の読み\n")

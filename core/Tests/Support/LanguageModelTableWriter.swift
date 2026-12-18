@@ -1,7 +1,7 @@
 import Foundation
 import HajimeDomain
 
-/// テスト用に，同梱の形(HJLM1)の言語モデルの表を，文字の並びと条件付き確率の対数から作る
+/// テスト用に，同梱の形(HJLM1)の言語モデルを，文字の並びと条件付き確率の対数から作る
 public enum LanguageModelTableWriter {
     public static func model(order: UInt32 = 3, _ entries: [String: Float], unknown: Float = -12, backoff: Float = -1) throws -> CharacterNGramModel {
         let pairs = entries.map { (key($0.key), $0.value) }.sorted { $0.0 < $1.0 }

@@ -1,8 +1,8 @@
-/// かな漢字変換の候補に足す絵文字の，同じ意味の語の一覧(R-26)．同梱の表(data/palette/emoji-synonyms.tsv)を読む．
+/// かな漢字変換の候補に足す絵文字の，同じ意味の語の一覧(R-26)．同梱のデータ(data/palette/emoji-synonyms.tsv)を読む．
 ///
 /// 絵文字の名前に出てこないが，その語でいちばん期待される絵文字(コーヒー → ☕ 温かい飲み物，ありがとう → 🙏 祈り)を，
 /// 名前の照らし合わせ(EmojiRelevance)を通さずに出すため．語と読みの両方が文節と合うときだけ出す(空室 → 🈳 は出し，空(そら) → 🈳 は出さない)．
-/// 行は「語<タブ>読み<タブ>絵文字(空白で区切り，先に出すものから)」．# で始まる行は注記．表は手で書く
+/// 行は「語<タブ>読み<タブ>絵文字(空白で区切り，先に出すものから)」．# で始まる行は注記．データは手で書く
 public struct EmojiSynonyms: Sendable, Equatable {
     private struct Key: Hashable, Sendable {
         var word: String
@@ -15,7 +15,7 @@ public struct EmojiSynonyms: Sendable, Equatable {
         emoji = [:]
     }
 
-    /// 表の中身を読む．形の合わない行は飛ばす．同じ語と読みの行が重なれば，前の行の後ろにつなぐ
+    /// データの中身を読む．形の合わない行は飛ばす．同じ語と読みの行が重なれば，前の行の後ろにつなぐ
     public init(text: String) {
         var emoji: [Key: [String]] = [:]
         for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
@@ -38,7 +38,7 @@ public struct EmojiSynonyms: Sendable, Equatable {
         return result
     }
 
-    /// 一覧にある絵文字(表の絵文字がパレットの表にあるかを確かめるため)
+    /// 一覧にある絵文字(データの絵文字がパレットのデータにあるかを確かめるため)
     public var allEmoji: Set<String> {
         Set(emoji.values.joined())
     }

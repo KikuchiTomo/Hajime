@@ -2,10 +2,10 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// アプリに同梱した絵文字と記号のパレットの表(data/palette/palette.tsv)と，同じ場所に置いた絵文字の同じ意味の語の一覧
-/// (emoji-synonyms.tsv．無ければ一覧なし)と漢字のパレットの表(kanji.tsv．無ければ漢字なし)を裏で読む(R-26)．通信しない．
+/// アプリに同梱した絵文字と記号のパレットのデータ(data/palette/palette.tsv)と，同じ場所に置いた絵文字の同じ意味の語の一覧
+/// (emoji-synonyms.tsv．無ければ一覧なし)と漢字のパレットのデータ(kanji.tsv．無ければ漢字なし)を裏で読む(R-26)．通信しない．
 ///
-/// 読むときに次のことをする．どれも数十ミリ秒かかるので，打鍵を止めないよう裏で行い，読み終わるまでは表が無いものとして扱う
+/// 読むときに次のことをする．どれも数十ミリ秒かかるので，打鍵を止めないよう裏で行い，読み終わるまではデータが無いものとして扱う
 /// - OS が描けない新しい絵文字を除く．バージョンごとの見本の絵文字を canRender で描けるか確かめ，描ける最も新しいバージョンまでを使う
 /// - 記号に，読みから引く記号の辞書(SymbolDictionary)の読みを足す(変換で出る記号はパレットでも同じ読みで探せるように)
 /// - 検索の仕組み(PaletteSearch)を作る
@@ -36,14 +36,14 @@ public final class PaletteCatalogFile: PaletteCatalogProviding {
         self.limit = .upTo(maximumVersion)
     }
 
-    /// 読み終わった表．まだなら裏で読み始めて nil を返す
+    /// 読み終わったデータ．まだなら裏で読み始めて nil を返す
     public var index: PaletteIndex? {
         if let loaded { return loaded }
         preload()
         return nil
     }
 
-    /// 表を裏で読み始める
+    /// データを裏で読み始める
     public func preload() {
         guard loaded == nil, loading == nil else { return }
         let url = url
@@ -56,7 +56,7 @@ public final class PaletteCatalogFile: PaletteCatalogProviding {
         }
     }
 
-    /// 読み終わるまで待って表を返す(テストのため)
+    /// 読み終わるまで待ってデータを返す(テストのため)
     public func waitForLoad() async -> PaletteIndex? {
         if let loaded { return loaded }
         preload()

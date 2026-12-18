@@ -7,7 +7,7 @@ import Testing
 @MainActor
 @Suite("点数を足して候補を並べる手順")
 struct CombinedSelectionJobTests {
-    /// 言語モデルの表の点は使わない重み(表の点は別のテストで確かめる)
+    /// 言語モデルの点は使わない重み(データの点は別のテストで確かめる)
     private let weights = CombinedSelection.Weights(models: [1, 0.5], table: 0, search: 0.01, missing: 2)
 
     private func candidate(_ text: String) -> Candidate {
@@ -199,13 +199,13 @@ struct CombinedSelectionJobTests {
         #expect(outcome.ranking.map(\.text) == ["飴"])
     }
 
-    @Test("言語モデルの表の点は，前の文字に続く文として付け，文の終わりの点は句点などで終わる候補にだけ足す")
+    @Test("言語モデルの点は，前の文字に続く文として付け，文の終わりの点は句点などで終わる候補にだけ足す")
     func scoresWithTable() throws {
         let fake = Fake()
         fake.search = [("雨", -10), ("雨。", -10)]
         fake.main.table = ["飴": 0, "雨": 0, "雨。": 0]
         fake.other.table = fake.main.table
-        // 3 文字までの並びの表．無い並びは 1 文字ずつ短くして引き，短くするたびに -1 を足す
+        // 3 文字までの並びのデータ．無い並びは 1 文字ずつ短くして引き，短くするたびに -1 を足す
         fake.table = ["飴": -5, "雨": -1, "は雨": -0.5, "。": -0.5, "$": -0.25]
         fake.tableContext = "今日は"
         var job = CombinedSelectionJob(current: candidate("飴"), challenger: nil)

@@ -296,9 +296,9 @@ struct EmojiCandidateScenarioTests {
     }
 }
 
-/// パレットの表から変換の絵文字を引く(PaletteEmojiLookup)
+/// パレットのデータから変換の絵文字を引く(PaletteEmojiLookup)
 @MainActor
-@Suite("パレットの表から引く絵文字")
+@Suite("パレットのデータから引く絵文字")
 struct PaletteEmojiLookupTests {
     private static func line(_ text: String, version: String, name: String, nameReading: String, readings: String, tones: String = "") -> String {
         ["emoji", "people", text, version, name, nameReading, "", readings, "", "", tones].joined(separator: "\t")
@@ -321,7 +321,7 @@ struct PaletteEmojiLookupTests {
     /// 文節の第 1 候補の「手」
     private static let hand = EmojiWord(text: "手", isNoun: true)
 
-    @Test("読みと同じ読みで，名前の語が文節の語と合う絵文字だけを，表の順に出す．記号は出さない")
+    @Test("読みと同じ読みで，名前の語が文節の語と合う絵文字だけを，データの順に出す．記号は出さない")
     func exactReading() {
         // 🙌(万歳)は読みに「て」があるが，名前に「手」が無いので出さない
         #expect(lookup().emoji(for: "て", word: Self.hand, limit: 5) == ["👋", "🫶"])
@@ -329,14 +329,14 @@ struct PaletteEmojiLookupTests {
         #expect(lookup().emoji(for: "てを", word: Self.hand, limit: 5).isEmpty)
     }
 
-    @Test("OS が描けない新しい絵文字を除いた表なら，その絵文字は出さない(Windows のビルド番号で除いた表)")
+    @Test("OS が描けない新しい絵文字を除いたデータなら，その絵文字は出さない(Windows のビルド番号で除いたデータ)")
     func limitedCatalog() {
         let catalog = FakePaletteCatalog(Self.table)
         catalog.index = catalog.index.map { PaletteIndex(catalog: $0.catalog.limited(to: .supportedOnWindows(build: 19045))) }
         #expect(lookup(catalog: catalog).emoji(for: "て", word: Self.hand, limit: 5) == ["👋"])
     }
 
-    @Test("表を読み終えるまでは出さない")
+    @Test("データを読み終えるまでは出さない")
     func notLoaded() {
         let catalog = FakePaletteCatalog(Self.table)
         catalog.index = nil

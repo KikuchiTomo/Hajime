@@ -5,8 +5,8 @@ import HajimeTestSupport
 import KanaKanjiConverterModule
 import Testing
 
-/// 起動のあとで探索の表を読んで切り替える(loadSearchTablesInBackground)のを，本物の変換器(Zenzai なし)で確かめる
-@Suite("探索の表の切り替え(本物のエンジン)")
+/// 起動のあとで探索のデータを読んで切り替える(loadSearchTablesInBackground)のを，本物の変換器(Zenzai なし)で確かめる
+@Suite("探索のデータの切り替え(本物のエンジン)")
 @MainActor
 struct SearchTablesSwitchTests {
     private let reading = "きかんのこうぞう"
@@ -17,7 +17,7 @@ struct SearchTablesSwitchTests {
         return (engine, directory)
     }
 
-    /// 今は 1 番目でない候補 target の並びだけを持つ表を作る
+    /// 今は 1 番目でない候補 target の並びだけを持つデータを作る
     private func tables(favoring target: String) throws -> SearchTables {
         var values: [UInt64: Double] = [:]
         let characters = ["^"] + target.map(String.init)
@@ -39,21 +39,21 @@ struct SearchTablesSwitchTests {
         }
     }
 
-    @Test("起動直後は表なしで変換し，読み終えたら次の変換から表ありになる．前から使っている入力欄にも効く")
+    @Test("起動直後は探索のデータを使わずに変換し，読み終えたら次の変換から探索のデータを使うようになる．前から使っている入力欄にも効く")
     func switchesAfterLoading() async throws {
         let (engine, directory) = try makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         let session = engine.makeSession()
         let plain = session.candidates(for: reading).map(\.text)
         let target = try #require(plain.dropFirst().first { $0 != reading && $0.count >= 4 })
-        // 読み込みが終わるまでは，何度変換しても表なしのまま
+        // 読み込みが終わるまでは，何度変換しても探索のデータを使わないまま
         #expect(session.candidates(for: reading).map(\.text) == plain)
         await switchAndWait(engine, to: try tables(favoring: target))
         #expect(session.candidates(for: reading).first?.text == target)
         #expect(engine.makeSession().candidates(for: reading).first?.text == target)
     }
 
-    @Test("読み込みに失敗したときは，表なしのまま動き続ける．入れていないときは何も知らせない")
+    @Test("読み込みに失敗したときは，探索のデータを使わないまま動き続ける．入れていないときは何も知らせない")
     func keepsWorkingWithoutTables() async throws {
         let (engine, directory) = try makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -71,7 +71,7 @@ struct SearchTablesSwitchTests {
         #expect(engine.makeSession().candidates(for: reading).map(\.text) == plain)
     }
 
-    @Test("変換を繰り返しているあいだに切り替わっても，1 回の変換の候補の一覧は，表なしの一覧か表ありの一覧のどちらか 1 つで，混ざらない．確定はその一覧の候補で決まる")
+    @Test("変換を繰り返しているあいだに切り替わっても，1 回の変換の候補の一覧は，探索のデータを使わない一覧か探索のデータを使う一覧のどちらか 1 つで，混ざらない．確定はその一覧の候補で決まる")
     func eachConversionUsesOneSetOfTables() async throws {
         let (engine, directory) = try makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -96,7 +96,7 @@ struct SearchTablesSwitchTests {
         }
         await done.value
         #expect(seen.isSubset(of: [plain, searched]))
-        // 切り替わったあとは表ありの一覧になり，その一覧の候補を確定できる
+        // 切り替わったあとは探索のデータを使う一覧になり，その一覧の候補を確定できる
         shown = session.candidates(for: reading)
         #expect(shown.map(\.text) == searched)
         let chosen = try #require(shown.first)

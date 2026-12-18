@@ -4,7 +4,7 @@ import Foundation
 
 /// OS の絵文字の書体がその絵文字を 1 つの字として描けるか(R-26．macOS)．新しいバージョンの絵文字は，OS が古いと
 /// 部品に分かれて描かれるか別の書体で代わりに描かれるので，パレットとかな漢字変換の候補に出さない．
-/// アプリ(パレットの表を読むとき)と hajime-playground が同じ確かめ方をする．CoreText はどのスレッドからでも使える
+/// アプリ(パレットのデータを読むとき)と hajime-playground が同じ確かめ方をする．CoreText はどのスレッドからでも使える
 public enum EmojiGlyphProbe {
     /// macOS の絵文字の書体
     public static let fontName = "AppleColorEmoji"

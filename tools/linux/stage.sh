@@ -38,10 +38,10 @@ find "$llama" -maxdepth 1 \( -type f -o -type l \) -name '*.so*' -exec cp -P {} 
 mkdir -p "$output/Zenzai" "$output/Jinen"
 cp "$models/zenz-v3.2-small-Q5_K_M.gguf" "$models/zenz-v3.2-xsmall-Q5_K_M.gguf" "$output/Zenzai/"
 cp "$models/jinen-v2-small-Q5_K_M.gguf" "$models/jinen-v2-xsmall-Q5_K_M.gguf" "$output/Jinen/"
-# 文字 n-gram の言語モデルの表(エンジンは LanguageModel/ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
+# 文字 n-gram の言語モデル(エンジンは LanguageModel/ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 mkdir -p "$output/LanguageModel"
 cp "$models/hajime-language-model-0.1.0.bin" "$output/LanguageModel/"
-# 探索の表と並べ直しの重み(エンジンは SearchTables/ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
+# 探索のデータと並べ直しの重み(エンジンは SearchTables/ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 "$root/tools/models/fetch_search_tables.sh" --install "$models" "$output/SearchTables"
 # かな漢字変換の辞書(エンジンは Dictionary/ から読み，ファイルごとのハッシュを確かめ直す)
 cp -R "$dictionary/Dictionary" "$output/Dictionary"

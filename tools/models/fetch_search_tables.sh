@@ -1,5 +1,5 @@
 #!/bin/sh
-# 探索の表と並べ直しの重み(R-25)を取得して，大きさと SHA-256 を確かめる．ファイルの名前・大きさ・ハッシュ・取得元は search-tables.tsv にある．
+# 探索のデータと並べ直しの重み(R-25)を取得して，大きさと SHA-256 を確かめる．ファイルの名前・大きさ・ハッシュ・取得元は search-tables.tsv にある．
 # 取得元がまだ無い(source が「-」)あいだは，HAJIME_SEARCH_TABLES_SOURCE に手元の置き場所を渡したときだけ写す．
 # 使い方: fetch_search_tables.sh <models/ の場所>              取得して <models/>/hajime-search-tables/ に置く
 #         fetch_search_tables.sh --install <models/ の場所> <入れる先>  置いたものを配布物の中へ写す(1 つも無く，取得元も無ければ何もしない)
@@ -19,21 +19,21 @@ verify() {
 
 if [ -n "$install" ]; then
   if [ "$source" = - ] && [ ! -d "$store" ]; then
-    echo "探索の表は入れません(取得元がまだ無く，手元にもありません)"
+    echo "探索のデータは入れません(取得元がまだ無く，手元にもありません)"
     exit 0
   fi
   mkdir -p "$install"
   files | while IFS="$tab" read -r kind name size sha; do
-    verify "$store/$name" "$size" "$sha" || { echo "探索の表が無いか，一覧と合いません: $name" >&2; exit 1; }
+    verify "$store/$name" "$size" "$sha" || { echo "探索のデータが無いか，一覧と合いません: $name" >&2; exit 1; }
     cp -fL "$store/$name" "$install/$name"
   done
-  echo "探索の表を入れました: $install"
+  echo "探索のデータを入れました: $install"
   exit 0
 fi
 
 local_source=${HAJIME_SEARCH_TABLES_SOURCE:-}
 if [ "$source" = - ] && [ -z "$local_source" ]; then
-  echo "探索の表は取得しません(取得元がまだありません)"
+  echo "探索のデータは取得しません(取得元がまだありません)"
   exit 0
 fi
 mkdir -p "$store"

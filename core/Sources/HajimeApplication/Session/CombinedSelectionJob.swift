@@ -1,6 +1,6 @@
 import HajimeDomain
 
-/// 合議で，言語モデル・言語モデルの表・探索の点数を足して候補を選ぶ処理(CombinedSelection)を，1 歩ずつ進める手順
+/// 合議で，AI モデル・言語モデル・探索の点数を足して候補を選ぶ処理(CombinedSelection)を，1 歩ずつ進める手順
 /// (打鍵の合間に少しずつ求めるため)．
 ///
 /// 候補を集める(今の第 1 候補・読みにそろえた別のモデルの候補・言語モデルを使わない変換の文全体の候補)
@@ -33,10 +33,10 @@ public struct CombinedSelectionJob {
         public var searchCandidates: @MainActor () -> [Searched]?
         /// 採点するモデル(重みと同じ順)．先頭がメインのモデル(今の第 1 候補を出したモデル)
         public var models: [any SentenceScoring]
-        /// 言語モデルの表と，表に渡す前の文字(入力位置の前の文字に，この入力で先に確定した文字を続けたもの)
+        /// 言語モデルと，データに渡す前の文字(入力位置の前の文字に，この入力で先に確定した文字を続けたもの)
         public var table: CharacterNGramModel
         public var tableContext: String
-        /// 利用者が前に直した語を含む候補に足す点数(直した変換の記録．R-33)．記録の表だけで決まり，採点が間に合ったかで変わらない
+        /// 利用者が前に直した語を含む候補に足す点数(直した変換の記録．R-33)．記録のデータだけで決まり，採点が間に合ったかで変わらない
         public var preference: @MainActor (Candidate) -> Double
 
         public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [Searched]?,
@@ -205,7 +205,7 @@ public struct CombinedSelectionJob {
         decidedFirst = ordered(weights, alternative: alternative).first.map { items[$0].candidate }
     }
 
-    /// 言語モデルの表の文の点数．文の終わりの点は，句点などで終わる候補にだけ足す(文の変換の再ランキングと同じ)
+    /// 言語モデルの文の点数．文の終わりの点は，句点などで終わる候補にだけ足す(文の変換の再ランキングと同じ)
     private static func tableScore(_ text: String, _ sources: Sources) -> Double {
         let ends = text.last.map(DefaultSettings.languageModelSentenceEnds.contains) ?? false
         return Double(sources.table.logProbability(of: text, after: sources.tableContext, countsEnd: ends))

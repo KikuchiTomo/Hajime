@@ -8,10 +8,10 @@ import Testing
 @Suite("1 語だけの入力の再ランキング(本物のエンジン)")
 @MainActor
 struct SingleWordRescoringTests {
-    /// 並びと点から，言語モデルの表を作る．表に無い並びには，どの文字にも同じ点が付く(字の少ない候補ほど点が高くなる)．
-    /// 1 字あたりの点は，同梱の表で 1 語だけの入力に付く点(1 字に -6 前後)に近い値にしてある
+    /// 並びと点から，言語モデルを作る．データに無い並びには，どの文字にも同じ点が付く(字の少ない候補ほど点が高くなる)．
+    /// 1 字あたりの点は，同梱の言語モデルで 1 語だけの入力に付く点(1 字に -6 前後)に近い値にしてある
     private func languageModel(_ entries: [String: Float] = [:]) throws -> CharacterNGramModel {
-        // 表は 1 項目以上を持つ．変換の候補に出ない並びを 1 つ入れておく
+        // データは 1 項目以上を持つ．変換の候補に出ない並びを 1 つ入れておく
         let all = entries.merging(["$$$": -2]) { first, _ in first }
         let pairs = all.map { (CharacterNGramModel.hash(Array($0.key.unicodeScalars)[...]), $0.value) }.sorted { $0.0 < $1.0 }
         var data = Data(Array("HJLM1".utf8) + [0, 0, 0])
@@ -37,16 +37,16 @@ struct SingleWordRescoringTests {
     func keepsDictionaryOrderForSingleWord(reading: String, expected: String) throws {
         // 言語モデルなしの 1 番目は，辞書でいちばん出やすい語
         #expect(try candidates(for: reading, languageModel: nil).first == expected)
-        // どの文字にも同じ点が付く表では，字の少ない候補(作，遊，入)の点がいちばん高い．それでも 1 番目は変わらない
+        // どの文字にも同じ点が付くデータでは，字の少ない候補(作，遊，入)の点がいちばん高い．それでも 1 番目は変わらない
         #expect(try candidates(for: reading, languageModel: languageModel()).first == expected)
     }
 
     @Test("1 語だけの入力では，すぐあとで句が終わりやすい候補(言い切りの形)を選ぶ",
           arguments: [("まなぶ", "学ぶ", "ぶ。"), ("のぼる", "登る", "る。")])
     func prefersPhraseEnd(reading: String, expected: String, ending: String) throws {
-        // どの文字にも同じ点が付く表では，重みを下げても字の少ない候補が 1 番目になる
+        // どの文字にも同じ点が付くデータでは，重みを下げても字の少ない候補が 1 番目になる
         #expect(try candidates(for: reading, languageModel: languageModel()).first != expected)
-        // 言い切りの形のあとに句点が来やすい表では，言い切りの形が 1 番目になる
+        // 言い切りの形のあとに句点が来やすいデータでは，言い切りの形が 1 番目になる
         #expect(try candidates(for: reading, languageModel: languageModel([ending: -0.5])).first == expected)
     }
 

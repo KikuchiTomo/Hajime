@@ -19,7 +19,7 @@ struct SearchLanguageModelEngineTests {
         withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
     }
 
-    /// 文の終わりの 1 項目だけを持つ同梱の形の表(どの文字にも同じ点が付く)．common に渡した文字には高い点を付ける
+    /// 文の終わりの 1 項目だけを持つ同梱の形のデータ(どの文字にも同じ点が付く)．common に渡した文字には高い点を付ける
     private func flatLanguageModel(common: String = "") throws -> CharacterNGramModel {
         let values = [("$", Float(-2))] + Set(common).map { (String($0), Float(0)) }
         let entries = values.map { (key: fnv([1] + Array($0.0.utf8)), value: $0.1) }.sorted { $0.key < $1.key }
@@ -41,11 +41,11 @@ struct SearchLanguageModelEngineTests {
         return engine.makeSession().candidates(for: reading).map(\.text)
     }
 
-    @Test("表を渡すと，表でよく出る並びの候補が 1 番目になる．渡さなければ今までと同じ並びのまま")
+    @Test("データを渡すと，データでよく出る並びの候補が 1 番目になる．渡さなければ今までと同じ並びのまま")
     func prefersSequenceInTable() throws {
         let reading = "きかんのこうぞう"
         let plain = try candidates(for: reading, searchModel: nil)
-        // 今は 1 番目でない候補を 1 つ選び，その文字の並びだけを持つ表を作る
+        // 今は 1 番目でない候補を 1 つ選び，その文字の並びだけを持つデータを作る
         let target = try #require(plain.dropFirst().first { $0 != reading && $0.count >= 4 })
         var values: [UInt64: Double] = [:]
         let characters = ["^"] + target.map(String.init)
@@ -81,7 +81,7 @@ struct SearchLanguageModelEngineTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let reading = "きしゃのきしゃ"
         let rest = "きしゃ"
-        // 残りの読みの候補のうち，今は 1 番目でないものを選ぶ．表には「確定した文節の終わりの字 → その候補の最初の字」の並びだけを入れる
+        // 残りの読みの候補のうち，今は 1 番目でないものを選ぶ．データには「確定した文節の終わりの字 → その候補の最初の字」の並びだけを入れる
         let plain = try candidates(for: rest, searchModel: nil)
         let target = try #require(plain.dropFirst().first { $0 != rest && $0.count == 2 })
         var values: [UInt64: Double] = [:]
@@ -92,7 +92,7 @@ struct SearchLanguageModelEngineTests {
         var settings = Settings()
         settings.learning = .disabled
         engine.apply(settings)
-        // 前に何も無ければ，表はこの候補を上げない
+        // 前に何も無ければ，データはこの候補を上げない
         #expect(engine.makeSession().candidates(for: rest).first?.text != target)
         // 全体を変換し，「の」で終わる前の文節だけを確定してから，残りを変換する
         let session = engine.makeSession()

@@ -49,7 +49,7 @@ public enum ClauseDisagreement {
         public var scoreGap: Double?
         /// 合議の点数の差(相手のモデルの文 − 比べた第 1 候補)．大きいほど相手のモデルの文が有力．合議の結果が出した表記だけが持つ
         public var fusionMargin: Double?
-        /// 言語モデルの表の点の差(見えている文 − この表記に替えた文)．小さいほど別の表記が文として自然．求めていなければ nil
+        /// 言語モデルの点の差(見えている文 − この表記に替えた文)．小さいほど別の表記が文として自然．求めていなければ nil
         public var sentenceGap: Double?
         /// 見えている表記のかなを漢字にしただけの違いか．同音の語の取り違えではないので，2 つの変換器がそろって出したときだけ入る
         public var isNotation: Bool
@@ -110,7 +110,7 @@ public enum ClauseDisagreement {
         public var alternativeLimit: Int
         /// 割れた文節が文節の数のこの割合を超えたら，1 つも見せない
         public var ratioLimit: Double
-        /// 同音の語の候補は，言語モデルの表の点の差(sentenceGap)がこれ以下のときだけ見せる．∞ なら見ない
+        /// 同音の語の候補は，言語モデルの点の差(sentenceGap)がこれ以下のときだけ見せる．∞ なら見ない
         public var sentenceMargin: Double
         /// 合議が第 1 候補を入れ替えたとき，入れ替える前の表記を見せるか
         public var showsReplacedMain: Bool
@@ -132,7 +132,7 @@ public enum ClauseDisagreement {
                                                 ratioLimit: DefaultSettings.rereadingMarkRatioLimit, sentenceMargin: DefaultSettings.rereadingSentenceMargin,
                                                 showsReplacedMain: false)
 
-        /// 言語モデルの表の点の差の条件を満たすか
+        /// 言語モデルの点の差の条件を満たすか
         public func accepts(sentenceGap: Double?) -> Bool { sentenceMargin == .infinity || (sentenceGap ?? .infinity) <= sentenceMargin }
     }
 
@@ -182,7 +182,7 @@ public enum ClauseDisagreement {
     /// - 相手のモデルだけ: 合議の点数の差 ≥ −fusionMargin
     /// - 古典的な変換だけ: 検証木の点数の差 ≤ scoreMargin
     /// - 2 つの変換器がそろって，見えているかなを漢字にした表記: 必ず見せる
-    /// 同音の語の候補は，このほかに言語モデルの表の点の差 ≤ sentenceMargin も満たすものだけ
+    /// 同音の語の候補は，このほかに言語モデルの点の差 ≤ sentenceMargin も満たすものだけ
     /// 点数が無い条件は満たさないものとする．上限を超えたら上の行の順に選び，同じ行なら点数の差が小さいほうを選ぶ
     public static func gated(_ marks: [Mark], clauseCount: Int, thresholds: Thresholds) -> [Mark] {
         // かなと漢字だけの違いは，変換器が崩れている印ではないので数えない

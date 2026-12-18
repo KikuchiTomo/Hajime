@@ -1,6 +1,6 @@
 #!/bin/sh
-# 絵文字・記号・顔文字のパレットの表(data/palette/palette.tsv)を作り直す．素材を取ってきてハッシュを確かめ，
-# 漢字を含む名前の読みを macOS の日本語の解析で求めてから，tools/palette/build.py で表にする．
+# 絵文字・記号・顔文字のパレットのデータ(data/palette/palette.tsv)を作り直す．素材を取ってきてハッシュを確かめ，
+# 漢字を含む名前の読みを macOS の日本語の解析で求めてから，tools/palette/build.py でデータのファイルにする．
 # バージョンを上げるときは url と sha256 を書き換え，差分を PR にする．macOS で動かす(読みを求めるのに Foundation を使う)．
 #
 # 使い方: tools/palette/update.sh

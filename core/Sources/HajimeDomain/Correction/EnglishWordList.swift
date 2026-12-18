@@ -1,6 +1,6 @@
-/// 同梱の英単語の表(data/english/english-words.txt)．英単語かどうかを，OS のスペルチェッカーによらず同じに答える(R-24)．
+/// 同梱の英単語のデータ(data/english/english-words.txt)．英単語かどうかを，OS のスペルチェッカーによらず同じに答える(R-24)．
 ///
-/// 表は 1 行に 1 語で，バイトの順に並んでいる(tools/english/update-words.sh が作る)．「#」で始まる行は注記．
+/// データは 1 行に 1 語で，バイトの順に並んでいる(tools/english/update-words.sh が作る)．「#」で始まる行は注記．
 /// 語ごとの文字列を作らず，読んだバイトの並びを二分探索で引く(約 9 万語を，起動を遅らせずに持つため)．
 /// 大文字と小文字は Hunspell と同じに扱う．小文字の語(window)は Window・WINDOW でも引け，
 /// 固有名詞(Google)は小文字(google)では引けない
@@ -27,7 +27,7 @@ public struct EnglishWordList: Sendable {
     public var isEmpty: Bool { starts.isEmpty }
     public var count: Int { starts.count }
 
-    /// word が表の語か．word は英字だけの語
+    /// word がデータの語か．word は英字だけの語
     public func contains(_ word: String) -> Bool {
         let typed = Array(word.utf8)
         guard typed.count >= DefaultSettings.englishTermLengthRange.lowerBound, typed.allSatisfy(Self.isLetter) else { return false }

@@ -294,7 +294,7 @@ struct RereadingScenarioTests {
         #expect(!harness.session.showsRereadingChip)
     }
 
-    @Test("別の表記に替えた文が，言語モデルの表の点でずっと低ければ示さない．表が無いときも示さない", arguments: [(0.0, true), (-1.5, true), (-3.0, false), (nil, false)])
+    @Test("別の表記に替えた文が，言語モデルの点でずっと低ければ示さない．データが無いときも示さない", arguments: [(0.0, true), (-1.5, true), (-3.0, false), (nil, false)])
     func gatedBySentence(score: Double?, expected: Bool) {
         let converter = Self.converter()
         converter.sentenceScoreTable = score.map { [Self.replaced: $0] }

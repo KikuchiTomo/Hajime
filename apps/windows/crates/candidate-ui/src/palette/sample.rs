@@ -72,7 +72,7 @@ const SYMBOL_SECTIONS: [(&str, &str, &str); 10] = [
     ("misc", "その他の記号", "♪"),
 ];
 
-/// 漢字の索引の部首(部首の画数が 1 画・2 画・3 画のまとまり)．同梱の表(data/palette/kanji.tsv)の部首の行のとおり
+/// 漢字の索引の部首(部首の画数が 1 画・2 画・3 画のまとまり)．同梱のデータ(data/palette/kanji.tsv)の部首の行のとおり
 const RADICAL_ROWS: [&[&str]; 8] = [
     &["一", "丨", "丶", "丿", "乙", "亅"],
     &["二", "亠", "人", "儿", "入", "八", "冂", "冖", "冫"],
@@ -84,7 +84,7 @@ const RADICAL_ROWS: [&[&str]; 8] = [
     &["弓", "彑", "彡", "彳"],
 ];
 
-/// 魚部の漢字のうち，部首を除いた画数が 6 画・7 画・8 画のまとまり(同梱の表の漢字の行のとおり)
+/// 魚部の漢字のうち，部首を除いた画数が 6 画・7 画・8 画のまとまり(同梱のデータの漢字の行のとおり)
 const FISH_ROWS: [&[&str]; 8] = [
     &["鮞", "鮟", "鮠", "鮦", "鮧", "鮨", "鮪", "鮫", "鮬"],
     &["鮭", "鮮", "鮱", "鮲", "鮴"],
@@ -193,7 +193,7 @@ fn rows(texts: &[&[&str]], titles: &[&str], starts: &[u32]) -> Vec<PaletteRow> {
 const CLDR: Option<&str> = Some("CLDR");
 const UNICODE: Option<&str> = Some("Unicode");
 
-/// 説明の見本．値は同梱の表(data/palette/palette.tsv)の行から core(PalettePanel.Preview)が作るものと同じ
+/// 説明の見本．値は同梱のデータ(data/palette/palette.tsv)の行から core(PalettePanel.Preview)が作るものと同じ
 fn preview(
     text: &str,
     (name, name_source): (&str, Option<&str>),
@@ -219,7 +219,7 @@ fn preview(
     }
 }
 
-/// 絵文字のパレットを開いたところ．よく使う文字の行の下に表のまとまりが続く
+/// 絵文字のパレットを開いたところ．よく使う文字の行の下に並べる文字のまとまりが続く
 pub fn emoji() -> PalettePanel {
     let titles = [
         "よく使う項目",

@@ -1,6 +1,6 @@
 #!/bin/sh
-# 英単語の表(data/english/english-words.txt)を作り直す．英語の語彙のデータベース SCOWL を取ってきてハッシュを確かめ，
-# SCOWL の道具で語の一覧を出して，tools/english/words.py で表にする．
+# 英単語のデータ(data/english/english-words.txt)を作り直す．英語の語彙のデータベース SCOWL を取ってきてハッシュを確かめ，
+# SCOWL の道具で語の一覧を出して，tools/english/words.py でデータのファイルにする．
 # バージョンを上げるときは version と sha256 を書き換え，差分を PR にする．
 # 要るもの: python3，sqlite3，make
 #

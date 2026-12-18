@@ -3,10 +3,10 @@ import HajimeDomain
 @testable import HajimeEngine
 import Testing
 
-/// 同梱する言語モデルの表は外から取得するので，大きさとハッシュが合わないファイルを使わないことを確かめる
-@Suite("言語モデルの表の確認")
+/// 同梱する言語モデルは外から取得するので，大きさとハッシュが合わないファイルを使わないことを確かめる
+@Suite("言語モデルの確認")
 struct LanguageModelFileTests {
-    /// 項目が 1 つの 2-gram の表(確かめるのはファイルの扱いなので，並びのハッシュは仮の値)
+    /// 項目が 1 つの 2-gram のデータ(確かめるのはファイルの扱いなので，並びのハッシュは仮の値)
     private var table: Data {
         var data = Data(Array("HJLM1".utf8) + [0, 0, 0])
         func append<T>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
@@ -30,7 +30,7 @@ struct LanguageModelFileTests {
         try LanguageModelFile.verified(at: url, expectedSize: size, expectedSHA256: sha256, previous: previous)
     }
 
-    /// 並びの数が count の表．どの並びの点も probability にする．「あ」の点を見分けに使えるよう，その並びのキーを含める
+    /// 並びの数が count のデータ．どの並びの点も probability にする．「あ」の点を見分けに使えるよう，その並びのキーを含める
     private func table(count: Int, probability: Float) -> Data {
         var key: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in [UInt8(1)] + Array("あ".utf8) { key = (key ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
@@ -46,7 +46,7 @@ struct LanguageModelFileTests {
         return data
     }
 
-    @Test("R-25: 表を引いているあいだでも，更新で新しい表に置き換えられる．引いている表の点は変わらず，古い表は引き終えれば消せる")
+    @Test("R-25: データを引いているあいだでも，更新で新しいデータに置き換えられる．引いているデータの点は変わらず，古いデータは引き終えれば消せる")
     func replacedWhileOpen() throws {
         let url = try write(table(count: 50_000, probability: -3))
         let old = url.appendingPathExtension("old")
@@ -60,11 +60,11 @@ struct LanguageModelFileTests {
         #expect(try score(LanguageModelFile.load(at: url)) != before)
         #expect(try score(#require(running)) == before)
         #if os(Windows)
-        // Windows では，引いているあいだは消せない．インストーラーは再起動で消す．失敗しても，引いている表は壊れない
+        // Windows では，引いているあいだは消せない．インストーラーは再起動で消す．失敗しても，引いているデータは壊れない
         #expect(throws: (any Error).self) { try FileManager.default.removeItem(at: old) }
         #expect(try score(#require(running)) == before)
         #endif
-        // 引き終えれば消せる(次に起動したときに，前の表が残らない)
+        // 引き終えれば消せる(次に起動したときに，前のデータが残らない)
         running = nil
         try FileManager.default.removeItem(at: old)
         #expect(!FileManager.default.fileExists(atPath: old.path))
@@ -98,7 +98,7 @@ struct LanguageModelFileTests {
         }
     }
 
-    @Test("R-25: 大きさが同じでも中身が違えば，表の形が正しくても使わない")
+    @Test("R-25: 大きさが同じでも中身が違えば，データの形が正しくても使わない")
     func wrongHash() throws {
         var other = table
         other[other.count - 1] ^= 1
@@ -110,14 +110,14 @@ struct LanguageModelFileTests {
         }
     }
 
-    @Test("R-25: 同梱の表と違うファイルは，表の形が正しくても使わない")
+    @Test("R-25: 同梱の言語モデルと違うファイルは，データの形が正しくても使わない")
     func rejectsUnpinnedTable() throws {
         let url = try write(table)
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(throws: LanguageModelFile.LoadError.unverified(.sizeMismatch(actual: table.count))) { try LanguageModelFile.verified(at: url) }
     }
 
-    @Test("R-25: ハッシュが合っても表の形が違えば使わない")
+    @Test("R-25: ハッシュが合ってもデータの形が違えば使わない")
     func invalidTable() throws {
         let broken = Data("abc".utf8)
         let url = try write(broken)
@@ -125,7 +125,7 @@ struct LanguageModelFileTests {
         #expect(throws: LanguageModelFile.LoadError.invalid) { try verified(url, size: broken.count, sha256: FileDigest.sha256(of: broken)) }
     }
 
-    @Test("R-25: 起動のときに表が無いか合わなければ，表なしの結果にする．渡さなければ確かめない")
+    @Test("R-25: 起動のときにデータが無いか合わなければ，探索のデータを使わない結果にする．渡さなければ確かめない")
     func startupResources() throws {
         let url = try write(table)
         defer { try? FileManager.default.removeItem(at: url) }

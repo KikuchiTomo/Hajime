@@ -1,7 +1,7 @@
 import Foundation
 
-/// 指紋つきの回数の表(HJFT1)．キーの文字列は持たず，キーのハッシュから決めた区画の中で，同じ指紋の項目を探す．
-/// 文字の並び，まとまりの組，まとまりの表を同じ形で読む．
+/// 指紋つきの回数のデータ(HJFT1)．キーの文字列は持たず，キーのハッシュから決めた区画の中で，同じ指紋の項目を探す．
+/// 文字の並び，まとまりの組，まとまりのデータを同じ形で読む．
 /// ファイルの形(リトルエンディアン): ヘッダー 128 バイト(印「HJFT1」+ 0 が 3 バイト，種類，指紋のビット数，値のビット数，目印の間隔，
 /// 項目の数，区画の数，値の刻み，値の基点，p0，p1，p2，並びの最大の字数，符号表の値の数，目印・ビット列・項目の列の始まり，ファイルの大きさ，符号表の始まり)．
 /// 区画の境目は 1 本のビット列(区画ごとに，項目の数だけ 1，最後に 0)．目印は，間隔ごとの区画の最初のビットの位置
@@ -17,7 +17,7 @@ public struct FingerprintTable: Sendable {
     public let kind: Kind
     /// 並び: 数えた文の全体の字数．組とまとまり: 全体の行数
     public let total: Double
-    /// 並び: 表に無い文字の分母に足す数
+    /// 並び: データに無い文字の分母に足す数
     public let vocabulary: Double
     /// 並び: 1 字短い並びに下りるたびに足す値
     public let backoff: Double
@@ -107,7 +107,7 @@ public struct FingerprintTable: Sendable {
         mix(first ^ (mix(second) &+ 0x9e37_79b9_7f4a_7c15 &+ (first << 6) &+ (first >> 2)))
     }
 
-    /// キーの値．無ければ nil(表に無いキーでも，同じ区画に同じ指紋の項目があればその値が返る)
+    /// キーの値．無ければ nil(データに無いキーでも，同じ区画に同じ指紋の項目があればその値が返る)
     public func value(for key: UInt64) -> Double? {
         data.withUnsafeBytes { raw in value(for: key, in: raw) }
     }
@@ -170,26 +170,26 @@ public struct FingerprintTable: Sendable {
     }
 }
 
-/// 探索の中で使う言語モデルの表の組(試作．既定では使わない)
+/// 探索の中で使う言語モデルの組(試作．既定では使わない)
 public struct SearchLanguageModel: Sendable {
     public enum FormatError: Error, Equatable {
         case wrongKind
     }
 
-    /// 文字の並びの表．値は log(並びの回数 / 最後の 1 字を除いた並びの回数)
+    /// 文字の並びのデータ．値は log(並びの回数 / 最後の 1 字を除いた並びの回数)
     public let sequences: FingerprintTable
-    /// 文全体の候補の再ランキングに使う，まとまりの組の表と，まとまりの表．nil なら再ランキングしない
+    /// 文全体の候補の再ランキングに使う，まとまりの組のデータと，まとまりのデータ．nil なら再ランキングしない
     public let pairs: FingerprintTable?
     public let runs: FingerprintTable?
-    /// 読みの文脈の表．前後の読みから，同じ読みの語のどれが出やすいかの点を出す．nil なら足さない
+    /// 読みの文脈のデータ．前後の読みから，同じ読みの語のどれが出やすいかの点を出す．nil なら足さない
     public let readingContext: FingerprintTable?
-    /// 辞書の 1 語を，読みの文脈の表を引く単位に割る表．nil なら割らない
+    /// 辞書の 1 語を，読みの文脈のデータを引く単位に割るデータ．nil なら割らない
     public let wordSplits: WordSplitTable?
-    /// 文全体の候補を選び直す，学習した重み．nil なら共起の点だけで再ランキングする(使うには共起の表が要る)
+    /// 文全体の候補を選び直す，学習した重み．nil なら共起の点だけで再ランキングする(使うには共起のデータが要る)
     public let ranking: SentenceRankingWeights?
     /// 文の終わりの点を，どの候補にも足すか．false なら句点などで終わる候補にだけ足す(DefaultSettings.languageModelSentenceEnds)
     public var alwaysCountsEnd: Bool
-    /// 並びの表に無い文字の点
+    /// 並びのデータに無い文字の点
     private let unknown: Double
     static let start: Unicode.Scalar = "^"
     static let end = "$"
@@ -237,7 +237,7 @@ public struct SearchLanguageModel: Sendable {
     }
 
     /// 並び(window)の最後の文字の点．window は最後の文字までの「次数」個までの文字(文の始まりの印も 1 字に数える)．
-    /// 長い並びから順に表を引き，無ければ 1 字ずつ短くして点を引く
+    /// 長い並びから順にデータを引き，無ければ 1 字ずつ短くして点を引く
     func term(ofLastIn window: UnsafeBufferPointer<Unicode.Scalar>, in raw: UnsafeRawBufferPointer) -> Double {
         for length in stride(from: window.count, through: 1, by: -1) {
             var key = FingerprintTable.emptyKey
@@ -251,8 +251,8 @@ public struct SearchLanguageModel: Sendable {
         return unknown
     }
 
-    /// 読み(reading)の range の位置にある語(word)の点: 重み × 文脈の点 + 重み × 読みごとの表記の出やすさの点．表が無ければ 0．
-    /// 表のキーは「種類の 1 字，読み(カタカナ)，表記，特徴」をタブでつないだ文字列．表記が 1 つしか無い読みは表に無く，0 点
+    /// 読み(reading)の range の位置にある語(word)の点: 重み × 文脈の点 + 重み × 読みごとの表記の出やすさの点．データが無ければ 0．
+    /// データのキーは「種類の 1 字，読み(カタカナ)，表記，特徴」をタブでつないだ文字列．表記が 1 つしか無い読みはデータに無く，0 点
     public func readingScore(of word: String, reading: [Character], range: Range<Int>) -> Float {
         var cache = ReadingContextCache()
         return readingScore(of: word, reading: reading, range: range, cache: &cache)
@@ -264,7 +264,7 @@ public struct SearchLanguageModel: Sendable {
         return Float(DefaultSettings.readingContextWeight * scores.context + DefaultSettings.readingPriorWeight * scores.prior)
     }
 
-    /// 読み(カタカナ)に対する表記(word)の出やすさ(自然対数)．表が無い，読みか表記が表に無いときは nil
+    /// 読み(カタカナ)に対する表記(word)の出やすさ(自然対数)．データが無い，読みか表記がデータに無いときは nil
     public func spellingLikelihood(of word: String, ruby: String) -> Double? {
         guard let readingContext else { return nil }
         return readingContext.withBytes { raw in
@@ -342,8 +342,8 @@ public struct SearchLanguageModel: Sendable {
         return result
     }
 
-    /// 文の中のまとまりの組(DefaultSettings.pairReach 個先まで)の共起の点の合計．表が無ければ 0．
-    /// まとまりの表に無いまとまりを含む組は 0 点．組の表に無い組は，0 回として両側のまとまりの回数から点を出す
+    /// 文の中のまとまりの組(DefaultSettings.pairReach 個先まで)の共起の点の合計．データが無ければ 0．
+    /// まとまりのデータに無いまとまりを含む組は 0 点．組のデータに無い組は，0 回として両側のまとまりの回数から点を出す
     public func pairScore(of text: String) -> Float {
         guard let pairs, let runs else { return 0 }
         let keys = Self.runs(in: text).map { FingerprintTable.key($0.utf8) }
@@ -360,7 +360,7 @@ public struct SearchLanguageModel: Sendable {
                     if let value = pairs.value(for: FingerprintTable.pairKey(keys[first], keys[second]), in: raw) {
                         total += value
                     } else {
-                        // まとまりの表の値は log(回数)
+                        // まとまりのデータの値は log(回数)
                         total += min(limit, max(-limit, log(smoothing / (exp(firstCount + secondCount) / pairs.total + smoothing))))
                     }
                 }

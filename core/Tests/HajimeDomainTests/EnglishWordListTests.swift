@@ -1,11 +1,11 @@
 import HajimeDomain
 import Testing
 
-@Suite("同梱の英単語の表")
+@Suite("同梱の英単語のデータ")
 struct EnglishWordListTests {
     private let list = EnglishWordList(bytes: Array("# 注記\nGoogle\nNASA\ncolour\nwindow\nwindows\n".utf8))
 
-    @Test("R-24: 表の語を引ける．表に無い語と，語の途中までは引けない")
+    @Test("R-24: データの語を引ける．データに無い語と，語の途中までは引けない")
     func contains() {
         #expect(list.count == 5)
         #expect(list.contains("window"))
@@ -30,7 +30,7 @@ struct EnglishWordListTests {
         #expect(!list.contains("nasa"))
     }
 
-    @Test("R-24: 空の表と，末尾に改行の無い表")
+    @Test("R-24: 空のデータと，末尾に改行の無い表")
     func edges() {
         #expect(EnglishWordList(bytes: []).isEmpty)
         #expect(EnglishWordList(bytes: Array("# 注記だけ\n".utf8)).isEmpty)

@@ -94,7 +94,7 @@ final class CompositionRoot {
         let englishTerms = EnglishTerms(bundled: Bundle.main.resourceURL.map { EnglishTermFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishTermFileName)) },
                                         settings: settings)
         self.englishTerms = englishTerms
-        // 英単語かどうかは，同梱の英単語の表でも答える(OS や入っている辞書によらず同じ語を英単語にする)
+        // 英単語かどうかは，同梱の英単語のデータでも答える(OS や入っている辞書によらず同じ語を英単語にする)
         let spellChecker: any EnglishLexicon = Bundle.main.resourceURL.map {
             EnglishWordListLexicon(SpellCheckerLexicon(), words: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)),
                                    commonWords: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)))
@@ -125,12 +125,12 @@ final class CompositionRoot {
                                                 fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                                 dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
                                                 searchModel: nil)
-        // 探索の表は合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，裏で確かめて読み，
-        // 読み終えたらその場で表ありの変換に切り替える(それまでは同梱の言語モデルの表だけで変換する)
+        // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，裏で確かめて読み，
+        // 読み終えたらその場で探索のデータを使う変換に切り替える(それまでは同梱の言語モデルだけで変換する)
         if let tables = Bundle.main.resourceURL?.appendingPathComponent(SearchTables.directoryName, isDirectory: true) {
             let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
             engine.loadSearchTablesInBackground(at: tables, records: records, appVersion: recordVersion) { error in
-                dictionaryLog.notice("探索の表を使いません: \(String(describing: error), privacy: .public)")
+                dictionaryLog.notice("探索のデータを使いません: \(String(describing: error), privacy: .public)")
             }
         }
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
@@ -168,7 +168,7 @@ final class CompositionRoot {
                                    extraVocabulary: ExtraVocabulary(store: vocabularyStore, outcome: resources.extraVocabulary, resolve: { LocalFilePath.url($0) }))
         // 語の意味の辞書も，注釈を出す設定なら起動したら裏で読み始める(初めての変換で意味が出ないことを減らす)
         if settings.current.homophoneNotes { root.usageDictionary?.preload() }
-        // パレットの表も，使う設定なら起動したら裏で読み始める(初めて開いたときに待たせない．絵文字に変換するときも同じ表から引く)
+        // パレットのデータも，使う設定なら起動したら裏で読み始める(初めて開いたときに待たせない．絵文字に変換するときも同じデータから引く)
         if settings.current.palette || settings.current.emojiConversion { root.paletteCatalog?.preload() }
         installed = root
     }
@@ -179,8 +179,8 @@ final class CompositionRoot {
         return [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]].compactMap { $0 as? String }.joined(separator: " ")
     }
 
-    /// アプリに入れた Zenzai モデルと Jinen モデルとかな漢字変換の辞書と言語モデルの表と探索の表を，同時に確かめて読む．
-    /// 無いか，ハッシュが合わないものは使わずに動く(small が無ければ Zenzai なし，jinen が無ければ合議なし，辞書が無ければ azooKey に同梱の辞書，表が無ければ並べ直しなし)．
+    /// アプリに入れた Zenzai モデルと Jinen モデルとかな漢字変換の辞書と言語モデルと探索のデータを，同時に確かめて読む．
+    /// 無いか，ハッシュが合わないものは使わずに動く(small が無ければ Zenzai なし，jinen が無ければ合議なし，辞書が無ければ azooKey に同梱の辞書，言語モデルが無ければ並べ直しなし)．
     /// 前回確かめて合ったファイルが，アプリのバージョンも含めて変わっていなければ，ハッシュを求め直さない(ADR 0017)
     private static func loadStartupResources(records: any VerificationRecordStoring, vocabulary: ExtraVocabularyStore)
         -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
@@ -202,7 +202,7 @@ final class CompositionRoot {
                 accepted(resources?.jinen, log: zenzaiLog, name: "jinen(small)"),
                 accepted(resources?.fastJinen, log: zenzaiLog, name: "jinen(xsmall)"),
                 accepted(resources?.dictionary, log: dictionaryLog, name: "同梱の辞書"),
-                accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデルの表"),
+                accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデル"),
                 resources?.extraVocabulary ?? .notInstalled)
     }
 
@@ -311,7 +311,7 @@ final class CompositionRoot {
     /// 読みで呼び出すコマンドを動かすもの(R-22)
     private(set) lazy var commandLauncher = CommandLauncher(bookmarks: commandBookmarks)
 
-    /// 郵便番号の表(R-13)．入力欄ごとのセッションで共有し，初めて引くときに読み込む
+    /// 郵便番号のデータ(R-13)．入力欄ごとのセッションで共有し，初めて引くときに読み込む
     private(set) lazy var postalCodes: PostalCodeFile? = Bundle.main.url(forResource: "postal-codes", withExtension: "tsv").map(PostalCodeFile.init(url:))
     /// 語の意味と同音異義語の使い分けの辞書(R-08)．data/usage/usage_dict.txt と，Mozc の辞書から作った
     /// usage_dict_extra.tsv(同音異義語)と usage_dict_words.tsv(同音異義語の無い語)を同梱する
@@ -325,7 +325,7 @@ final class CompositionRoot {
     /// 手書きのウィンドウ(R-14)．開くたびに作らず使い回す
     private(set) lazy var handwriting = HandwritingController(recognizer: VisionHandwritingRecognizer(), settings: settings)
 
-    /// 絵文字と記号のパレットの表(R-26)．同梱の表を裏で読み，OS の絵文字の書体で描けない新しい絵文字を除く
+    /// 絵文字と記号のパレットのデータ(R-26)．同梱のデータを裏で読み，OS の絵文字の書体で描けない新しい絵文字を除く
     private(set) lazy var paletteCatalog: PaletteCatalogFile? = Bundle.main.resourceURL
         .map { PaletteCatalogFile(url: $0.appendingPathComponent(DefaultSettings.bundledPaletteFileName), canRender: EmojiRendering.canRender) }
     /// パレットで使った文字(よく使う文字・ピン留め・肌の色)．使い方の記録と同じフォルダに置き，同期しない
@@ -333,15 +333,15 @@ final class CompositionRoot {
                                                                                             appropriateFor: nil, create: true))
         .map { FilePaletteUsageStore(fileURL: $0.appendingPathComponent(AppIdentity.supportDirectoryName, isDirectory: true)
             .appendingPathComponent(DefaultSettings.paletteUsageFileName)) }
-    /// 入力欄ごとのセッションで共有する，パレットに使うもの．表か使い方の置き場所が無ければパレットを開かない
+    /// 入力欄ごとのセッションで共有する，パレットに使うもの．データか使い方の置き場所が無ければパレットを開かない
     private lazy var paletteServices: PaletteServices? = {
         guard let paletteCatalog, let paletteUsage else { return nil }
         return PaletteServices(catalog: paletteCatalog, usage: paletteUsage, now: Date.init, showsSelectionInClient: true)
     }()
     /// パレットのウィンドウ．開くたびに作らず使い回す
     private(set) lazy var palette = PaletteController()
-    /// 変換の候補に足す絵文字を引くもの．パレットと同じ表から引き，OS が描けない絵文字を除き，選んだ肌の色と選んだ記録を使う．
-    /// 表か使い方の置き場所が無ければ azooKey の絵文字の辞書から引く
+    /// 変換の候補に足す絵文字を引くもの．パレットと同じデータから引き，OS が描けない絵文字を除き，選んだ肌の色と選んだ記録を使う．
+    /// データか使い方の置き場所が無ければ azooKey の絵文字の辞書から引く
     private lazy var emojiLookup: any EmojiLooking = {
         guard let paletteCatalog, let paletteUsage else { return engine }
         return PaletteEmojiLookup(catalog: paletteCatalog, usage: paletteUsage, settings: settings, now: Date.init)

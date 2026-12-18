@@ -38,7 +38,7 @@ struct FuzzyMatchTests {
     }
 }
 
-@Suite("パレットの表と検索")
+@Suite("パレットのデータと検索")
 struct PaletteSearchTests {
     private static let sample = """
         # 注記
@@ -61,7 +61,7 @@ struct PaletteSearchTests {
         PaletteSearch(catalog: catalog).search(PaletteSearch.Query(typed: typed, kana: kana), ranking: ranking).map(\.text)
     }
 
-    @Test("表を読み，形の合わない行と知らないまとまりの行を飛ばす")
+    @Test("データを読み，形の合わない行と知らないまとまりの行を飛ばす")
     func parse() throws {
         #expect(catalog.items.map(\.text) == ["😂", "🙇", "👍", "🐱", "🐈", "🎳", "🫟", "→", "①"])
         let bowing = try #require(catalog.item(for: "🙇🏽"))
@@ -179,7 +179,7 @@ struct PaletteSearchTests {
     }
 }
 
-@Suite("同梱のパレットの表")
+@Suite("同梱のパレットのデータ")
 struct BundledPaletteTests {
     /// リポジトリの data/palette/palette.tsv
     private static let catalog: PaletteCatalog = {
@@ -191,7 +191,7 @@ struct BundledPaletteTests {
     @Test("絵文字・記号・顔文字のすべてのまとまりを読む")
     func everyCategory() {
         #expect(Self.catalog.items.count > 3000)
-        // 漢字の索引(部首・画数)は漢字の表(kanji.tsv)から作るので，この表には無い
+        // 漢字の索引(部首・画数)は漢字のデータ(kanji.tsv)から作るので，このデータには無い
         #expect(Self.catalog.categories == PaletteCategory.allCases.filter { $0.kind != .kanji })
         // 顔文字は 4 文字を超えるものも読む．どれにも名前と読みがある
         let kaomoji = Self.catalog.items.filter { $0.kind == .kaomoji }
@@ -252,7 +252,7 @@ struct BundledPaletteTests {
         #expect(results.first?.text == expected)
     }
 
-    @Test("表のすべての絵文字を描けるか確かめる見本を，バージョンごとに 1 つ選ぶ")
+    @Test("データのすべての絵文字を描けるか確かめる見本を，バージョンごとに 1 つ選ぶ")
     func versionSamples() {
         let samples = Self.catalog.versionSamples
         #expect(samples.count >= 15)

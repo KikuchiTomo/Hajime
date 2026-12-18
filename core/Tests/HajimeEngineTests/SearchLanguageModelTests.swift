@@ -3,7 +3,7 @@ import Foundation
 import HajimeTestSupport
 import Testing
 
-@Suite("探索の中で使う言語モデルの表")
+@Suite("探索の中で使う言語モデル")
 struct SearchLanguageModelTests {
     private typealias Writer = FingerprintTableWriter
     private let step = 12.0 / 255
@@ -13,7 +13,7 @@ struct SearchLanguageModelTests {
         return try FingerprintTable(data: Writer.data(kind: 1, values: keyed, order: order))
     }
 
-    @Test("表は入れたキーの値を返し，入れていないキーには返さない(区画の数や目印の間隔が違っても)")
+    @Test("データは入れたキーの値を返し，入れていないキーには返さない(区画の数や目印の間隔が違っても)")
     func looksUp() throws {
         let words = (0..<300).map { "語\($0)" }
         let values = Dictionary(uniqueKeysWithValues: words.enumerated().map { (Writer.key($0.element), -Double($0.offset % 100) * 0.1) })
@@ -36,7 +36,7 @@ struct SearchLanguageModelTests {
         var kind = good
         kind[8] = 9
         #expect(throws: FingerprintTable.FormatError.invalid) { _ = try FingerprintTable(data: kind) }
-        // 並びの表でないものは，探索の表として受け付けない．組の表とまとまりの表は両方そろえる
+        // 並びのデータでないものは，探索のデータとして受け付けない．組のデータとまとまりのデータは両方そろえる
         let runs = try FingerprintTable(data: Writer.data(kind: 3, values: [Writer.key("学"): 1]))
         #expect(throws: SearchLanguageModel.FormatError.wrongKind) { _ = try SearchLanguageModel(sequences: runs) }
         #expect(throws: SearchLanguageModel.FormatError.wrongKind) {
@@ -59,7 +59,7 @@ struct SearchLanguageModelTests {
         #expect(abs(model.logProbability(of: "鬱", after: ["学"], startsSentence: false) - unknown) <= 0.0001)
     }
 
-    @Test("共起の点は，組の表の値を足し，組が無ければ両側のまとまりの回数から出す．まとまりの表に無いまとまりの組は 0 点")
+    @Test("共起の点は，組のデータの値を足し，組が無ければ両側のまとまりの回数から出す．まとまりのデータに無いまとまりの組は 0 点")
     func scoresRunPairs() throws {
         #expect(SearchLanguageModel.runs(in: "東京でラーメンを食べたがメは無い") == ["東京", "ラーメン", "食", "無"])
         let runs = try FingerprintTable(data: Writer.data(kind: 3, values: [Writer.key("東京"): log(100), Writer.key("ラーメン"): log(50), Writer.key("食"): log(200)],
@@ -74,7 +74,7 @@ struct SearchLanguageModelTests {
         #expect(try SearchLanguageModel(sequences: sequences(["学": -1])).pairScore(of: "東京のラーメン") == 0)
     }
 
-    @Test("読みの文脈の点は，前後の読みの特徴が合う表記を高くする．表に無い読みは 0 点，表に無い表記は読みの点だけ")
+    @Test("読みの文脈の点は，前後の読みの特徴が合う表記を高くする．データに無い読みは 0 点，データに無い表記は読みの点だけ")
     func scoresReadingContext() throws {
         func key(_ parts: String...) -> UInt64 { Writer.key(parts.joined(separator: "\t")) }
         let values: [UInt64: Double] = [
@@ -85,7 +85,7 @@ struct SearchLanguageModelTests {
         let model = try SearchLanguageModel(sequences: sequences(["学": -1]), readingContext: table)
         let reading = Array("かみをきる")
         let tolerance = Float(4 * 9.0 / 255)
-        // 髪: 特徴「をき」は表にあり +2，「を」は読みにはあるがこの表記とは出ていないので −2.5．紙: どちらも −2
+        // 髪: 特徴「をき」はデータにあり +2，「を」は読みにはあるがこの表記とは出ていないので −2.5．紙: どちらも −2
         let hair = Float(DefaultSettings.readingContextWeight * (2 - 2.5) + DefaultSettings.readingPriorWeight * -1.5)
         let paper = Float(DefaultSettings.readingContextWeight * (-2 - 2) + DefaultSettings.readingPriorWeight * -1)
         #expect(abs(model.readingScore(of: "髪", reading: reading, range: 0..<2) - hair) <= tolerance)

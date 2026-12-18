@@ -16,7 +16,7 @@ struct SearchScoreCacheTests {
         }
     }
 
-    /// 文字の並びを半分ほどだけ入れた表(長い並びが無く，短い並びに下がる道も通る)
+    /// 文字の並びを半分ほどだけ入れたデータ(長い並びが無く，短い並びに下がる道も通る)
     private func sequences(_ letters: [String], using generator: inout Generator) throws -> FingerprintTable {
         var values: [UInt64: Double] = [:]
         var heads = [""]
@@ -102,7 +102,7 @@ struct SearchScoreCacheTests {
             != model.readingScores(of: "記者", reading: readings[1], range: 0..<3, cache: &cache))
     }
 
-    @Test("割り方の表にある語は単位ごとの点の合計になる．よくある割り方は番号で，ほかは 1 つずつ引く．表に無い語は，内容語だけをそのまま引く")
+    @Test("割り方のデータにある語は単位ごとの点の合計になる．よくある割り方は番号で，ほかは 1 つずつ引く．データに無い語は，内容語だけをそのまま引く")
     func addsScoresOfPieces() throws {
         var values: [UInt64: Double] = [:]
         for (ruby, word, prior) in [("ツカム", "掴む", -1.0), ("ヒツヨウ", "必要", -2.0), ("ヲツカム", "を掴む", -5.0)] {
@@ -134,7 +134,7 @@ struct SearchScoreCacheTests {
         #expect(prior(split, "必要を掴む", 0..<8, isContent: true) == noun + verb)
         #expect(prior(split, "掴む", 5..<8, isContent: true) == verb)
         #expect(prior(split, "掴む", 5..<8, isContent: false) == 0)
-        // 割り方の表が無ければ，1 語をそのまま引く
+        // 割り方のデータが無ければ，1 語をそのまま引く
         #expect(prior(plain, "を掴む", 4..<8, isContent: false) == 0)
         #expect(throws: WordSplitTable.FormatError.wrongKind) { try WordSplitTable(table: try FingerprintTable(data: Writer.data(kind: 4, values: values))) }
     }

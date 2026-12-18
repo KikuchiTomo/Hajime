@@ -4,7 +4,7 @@ import HajimeDomain
 import HajimeTestSupport
 import Testing
 
-@Suite("同梱の探索の表(R-25)")
+@Suite("同梱の探索のデータ(R-25)")
 struct SearchTablesTests {
     private func directory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-search-tables-\(UUID().uuidString)", isDirectory: true)
@@ -12,7 +12,7 @@ struct SearchTablesTests {
         return url
     }
 
-    /// 中身は表として読めない小さなファイル(確かめる所だけを見る)
+    /// 中身はデータとして読めない小さなファイル(確かめる所だけを見る)
     private func write(to directory: URL, except missing: SearchTables.Kind? = nil) throws {
         for kind in SearchTables.Kind.allCases where kind != missing { try Data("abc".utf8).write(to: directory.appendingPathComponent(kind.rawValue)) }
     }
@@ -61,7 +61,7 @@ struct SearchTablesTests {
         #expect(failure(at: directory) == .unverified(kind, .hashMismatch))
     }
 
-    @Test("ハッシュが合っても，表として読めなければ使わない")
+    @Test("ハッシュが合っても，データとして読めなければ使わない")
     func rejectsUnreadable() throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -69,7 +69,7 @@ struct SearchTablesTests {
         #expect(failure(at: directory) == .invalid)
     }
 
-    @Test("壊れた表が入っていても，ほかの確かめの結果は変わらず，失敗だけを知らせる")
+    @Test("壊れたデータが入っていても，ほかの確かめの結果は変わらず，失敗だけを知らせる")
     func startupKeepsOthers() throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }

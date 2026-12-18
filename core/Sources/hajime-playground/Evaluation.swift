@@ -246,7 +246,7 @@ enum Evaluation {
         var counts: [String: Int] = [:]
         var durations: [Duration] = []
         var keyDurations: [Duration] = []
-        // 英単語かどうかは，アプリと同じく同梱の英単語の表と英語の語の辞書でも答える．OS の単語の一覧(/usr/share/dict/words)だけだと，
+        // 英単語かどうかは，アプリと同じく同梱の英単語のデータと英語の語の辞書でも答える．OS の単語の一覧(/usr/share/dict/words)だけだと，
         // 一覧の無い環境(Linux のコンテナ)では英単語を 1 語も知らず，英語の混ざる文(「pythonがすごい」)を日本語に直してしまう
         let store = StaticSettings(DefaultSettings.settings)
         let lexicon = EnglishTermLexicon(EnglishWordListLexicon(languageEvaluationLexicon(), words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),

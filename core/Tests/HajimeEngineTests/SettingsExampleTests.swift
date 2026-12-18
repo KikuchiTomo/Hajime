@@ -16,7 +16,7 @@ private let bundledDictionaryPath = ProcessInfo.processInfo.environment["HAJIME_
 @Suite("設定の見本の候補(本物の辞書)")
 @MainActor
 struct SettingsExampleTests {
-    /// リポジトリの頭(data/ の表を読む)
+    /// リポジトリの頭(data/ のデータを読む)
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
 
@@ -39,7 +39,7 @@ struct SettingsExampleTests {
         let settings = FakeSettings(current)
         let lexicon = FakeLexicon(words: Set(words))
         let catalog = PaletteCatalogFile(url: Self.root.appendingPathComponent("data/palette/palette.tsv"), canRender: { _ in true })
-        // 表は裏で読むので，読み終わるまで待つ(アプリは起動のときに読み始めておく)
+        // データは裏で読むので，読み終わるまで待つ(アプリは起動のときに読み始めておく)
         _ = await catalog.waitForLoad()
         let emoji = PaletteEmojiLookup(catalog: catalog, usage: FakePaletteUsageStore(), settings: settings, now: Date.init)
         let terms = EnglishTerms(bundled: EnglishTermFile(url: Self.root.appendingPathComponent("data/english/\(DefaultSettings.bundledEnglishTermFileName)")),

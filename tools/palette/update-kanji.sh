@@ -1,6 +1,6 @@
 #!/bin/sh
-# 漢字のパレットの表(data/palette/kanji.tsv)を作り直す．Unicode の漢字のデータベース(Unihan)を取ってきてハッシュを確かめ，
-# tools/palette/kanji.py で表にする．部首の字と名前の読みは tools/palette/radicals.txt に書く．
+# 漢字のパレットのデータ(data/palette/kanji.tsv)を作り直す．Unicode の漢字のデータベース(Unihan)を取ってきてハッシュを確かめ，
+# tools/palette/kanji.py でデータのファイルにする．部首の字と名前の読みは tools/palette/radicals.txt に書く．
 # バージョンを上げるときは version と sha256 を書き換え，差分を PR にする．
 #
 # 使い方: tools/palette/update-kanji.sh

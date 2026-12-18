@@ -76,17 +76,17 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
     fileprivate var languageModel: CharacterNGramModel? { models.withLock { $0.languageModel } }
-    /// 探索の中で使う言語モデルの表(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
-    /// 経路の表記の点を探索の中で足し，上位の候補を共起の表で再ランキングする
+    /// 探索の中で使う言語モデル(試作)．languageModel とこれの両方があれば，Zenzai を使わない文の変換で，
+    /// 経路の表記の点を探索の中で足し，上位の候補を共起のデータで再ランキングする
     private var searchModel: SearchLanguageModel? { models.withLock { $0.searchModel } }
-    /// 起動の後から入れ替わる表(useSearchTables)．変換のたびに今の値を読む
+    /// 起動の後から入れ替わるデータ(useSearchTables)．変換のたびに今の値を読む
     private let models: ConversionModelsBox
-    /// 今の表の組の通し番号．useSearchTables で入れ替わるたびに 1 増える(セッションが，前の表で求めた結果を捨てるために見る．
+    /// 今のデータの組の通し番号．useSearchTables で入れ替わるたびに 1 増える(セッションが，前のデータで求めた結果を捨てるために見る．
     /// 使い終えたオブジェクトの番地は次のオブジェクトに使い回されるので，番地では見分けられない)
     fileprivate var modelsRevision: Int { models.withLock { $0.revision } }
 
-    /// 探索の表を読み終えたら，その場で表ありの変換に切り替える．以後の変換から効く(いま変換中のものは，始めた時の表で終える)．
-    /// 点数の使い回し(PathScoreCache)は表ごとのものなので，作り直す
+    /// 探索のデータを読み終えたら，その場で探索のデータを使う変換に切り替える．以後の変換から効く(いま変換中のものは，始めた時のデータで終える)．
+    /// 点数の使い回し(PathScoreCache)はデータごとのものなので，作り直す
     public nonisolated func useSearchTables(languageModel: CharacterNGramModel, searchModel: SearchLanguageModel) {
         models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel, revision: $0.revision + 1) }
     }
@@ -114,7 +114,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         self.lightGate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
     }
 
-    /// 読みに合う絵文字(EmojiLooking)．肌の色などを変えた形は除く．パレットの表を持たない作り(Linux)で使う．
+    /// 読みに合う絵文字(EmojiLooking)．肌の色などを変えた形は除く．パレットのデータを持たない作り(Linux)で使う．
     /// azooKey の絵文字の辞書は，どの絵文字にも絵文字の形を選ぶ印(U+FE0F)を後ろに付けている(「😀」の後ろにも付き，
     /// 「🖐」には 2 つ付く)．同じ絵文字のエンジンの辞書の語と重なって見えたり，確定した文字に余計な印が入ったりしないよう，
     /// 要らない印を除く．azooKey の絵文字の辞書は名前を持たないので，文節の語(word)とは照らし合わせない
@@ -128,10 +128,10 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             .prefix(max(limit, 0)).map { $0 }
     }
 
-    /// 名前は持たない(パレットの表に名前がある)
+    /// 名前は持たない(パレットのデータに名前がある)
     public func name(of emoji: String) -> String? { nil }
 
-    /// 選んだ絵文字は覚えない(覚えるのはパレットの表を使うとき)
+    /// 選んだ絵文字は覚えない(覚えるのはパレットのデータを使うとき)
     public func didCommit(_ emoji: String, reading: String) {}
 
     /// 絵文字の形で描く字(Emoji_Presentation)のあとの U+FE0F と，続けて重なった U+FE0F を除く
@@ -293,10 +293,10 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         return ContinuousClock.now - lastFusionTime < .seconds(DefaultSettings.candidateScoringProbeInterval)
     }
 
-    /// 合議で，2 つのモデル・言語モデルの表・探索の点数を足して第 1 候補と候補の並びを決めるか(CombinedSelection)．
+    /// 合議で，2 つのモデル・言語モデル・探索の点数を足して第 1 候補と候補の並びを決めるか(CombinedSelection)．
     /// 評価の道具が，同じビルドで今までの合議(2 つのモデルの点数だけで比べる)と比べるために切り替える
     public var usesCombinedSelection = true
-    /// 点数を足して選ぶときの重み．重みは言語モデルの表と探索の表の点数の目盛りに合わせて決めた値なので，表を替えるときはこれも替える
+    /// 点数を足して選ぶときの重み．重みは言語モデルと探索のデータの点数の目盛りに合わせて決めた値なので，データを替えるときはこれも替える
     public var combinedSelectionWeights = DefaultSettings.combinedSelectionWeights
     /// 文全体の候補を学習した重みで選び直せたときの重み．nil なら，いつも combinedSelectionWeights を使う．
     /// 学習した重みの並びは，1 番目が今の重みの 1 番目より漢字が多いときだけ使う(CombinedSelection.order．
@@ -305,7 +305,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数
     public var combinedSelectionSearchCount = DefaultSettings.combinedSelectionSearchCount
 
-    /// 点数を足して選ぶときに使う言語モデルの表．使わないときは nil(今までの合議で決める)．
+    /// 点数を足して選ぶときに使う言語モデル．使わないときは nil(今までの合議で決める)．
     /// 探索の値の目盛りは探索の中で言語モデルの点を足す変換のものなので，その変換が使えるときだけ使う
     var combinedSelectionTable: CharacterNGramModel? {
         guard usesCombinedSelection, searchModel != nil else { return nil }
@@ -556,7 +556,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
             metadata: .init(versionString: versionString)
         )
-        // 言語モデルと探索の表と点の使い回しは，起動後に入れ替わるので，この変換のぶんを 1 度に読んで同じ組で通す
+        // 言語モデルと探索のデータと点の使い回しは，起動後に入れ替わるので，この変換のぶんを 1 度に読んで同じ組で通す
         let snapshot = models.withLock { $0 }
         guard rescores, let languageModel = snapshot.languageModel else { return options }
         // 探索の中で言語モデルの点を足す変換(試作)を使うか．Zenzai を使う変換では使わない
@@ -597,7 +597,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 extension AzooKeyConverterEngine {
     /// 1 番目がひらがなだけの 1 語のとき(「まつ」「つらい」)，同じ読みで同じ品詞の漢字の語が，実際の文で同じかそれ以上によく書かれる表記なら，
     /// それを 1 番目にする(待つ，辛い)．1 語だけの入力では前後の語で選べず，辞書の値だけではかなの語が勝ちやすいため．
-    /// どちらがよく書かれるかは読みの文脈の表で決める．表が無いとき，表がどちらかの書き方を知らないときは，
+    /// どちらがよく書かれるかは読みの文脈のデータで決める．データが無いとき，データがどちらかの書き方を知らないときは，
     /// 漢字とかなの書き方の方針の一覧(KanjiPreferredWords)にある漢字の語を前に出す．学習した語とユーザー辞書の語は替えない
     fileprivate func preferringKanjiWord(_ candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
         guard !usesZenzai, let first = candidates.first, first.data.count == 1, let kana = first.data.first,
@@ -624,7 +624,7 @@ extension AzooKeyConverterEngine {
     /// 探索の中で言語モデルの点を足す変換の指定を入れる(試作)
     private func searchOptions(_ options: inout ConvertRequestOptions, leftContext: String, languageModel: CharacterNGramModel,
                                searchModel: SearchLanguageModel, cache: PathScoreCache, learned: LearnedScores?) {
-        // 履歴は，並びの表の次数と同梱の表の次数の長い方に合わせる(経路が持つ文字の数まで)
+        // 履歴は，並びのデータの次数と同梱の言語モデルの次数の長い方に合わせる(経路が持つ文字の数まで)
         let historyCount = min(ConvertRequestOptions.PathHistory.capacity - 1, max(searchModel.sequences.order, languageModel.order) - 1)
         let context = Array(leftContext.unicodeScalars.suffix(historyCount))
         // 文頭に届いた経路は，カーソルの前の文字を履歴の前に足す
@@ -640,7 +640,7 @@ extension AzooKeyConverterEngine {
             let classes = Self.contentWordClasses
             wordScore = { (word: String, reading: [Character], range: Range<Int>, lcid: Int) -> Float in
                 let isContent = classes.contains { $0.contains(lcid) }
-                // 割り方の表があれば，助詞で始まる語(「を掴む」)の中の内容語にも点が付く
+                // 割り方のデータがあれば，助詞で始まる語(「を掴む」)の中の内容語にも点が付く
                 guard isContent || searchModel.wordSplits != nil else { return 0 }
                 let scores = cache.use { _, readings in
                     searchModel.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &readings)
@@ -650,13 +650,13 @@ extension AzooKeyConverterEngine {
         }
         // 経路の終わりごとに見るので，文字(Character)に直さずに比べる
         let sentenceEnds = DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)
-        // 履歴(history)のあとに語(nil なら文の終わり)を足したときの，同梱の表の点と可変長の並びの表の点(重みを掛ける前)
+        // 履歴(history)のあとに語(nil なら文の終わり)を足したときの，同梱の言語モデルの点と可変長の並びのデータの点(重みを掛ける前)
         let sequenceScores: @Sendable (String?, ScalarHistory, Bool, inout SequenceScoreCache) -> (bundled: Float, table: Float) = { word, history, isWhole, terms in
             if word == nil, !searchModel.alwaysCountsEnd,
                !(history.last.map(sentenceEnds.contains) ?? false) {
                 return (0, 0)
             }
-            // 同梱の表は文の始まりの印を自分で補う．可変長の表には，文の始まりかどうかを渡す
+            // 同梱の言語モデルは文の始まりの印を自分で補う．可変長のデータには，文の始まりかどうかを渡す
             return searchModel.sequenceScores(of: word, after: history, startsSentence: isWhole && context.isEmpty,
                                               bundled: languageModel, cache: &terms)
         }
@@ -738,7 +738,7 @@ extension AzooKeyConverterEngine {
     }
 }
 
-/// 変換に使う言語モデルと探索の表の組．入れ替えるときは組ごと替える(古い表の点と新しい表の点を混ぜない)
+/// 変換に使う言語モデルと探索のデータの組．入れ替えるときは組ごと替える(古いデータの点と新しいデータの点を混ぜない)
 private struct ConversionModels: Sendable {
     var languageModel: CharacterNGramModel?
     var searchModel: SearchLanguageModel?
@@ -832,11 +832,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var fusionCache: [String: Fusion] = [:]
     /// 並びを求め終える前に決まった第 1 候補(CombinedSelectionJob.decidedFirst)．読みがキー
     private var decidedFirsts: [String: HajimeDomain.Candidate] = [:]
-    /// 返した候補をエンジンの候補に戻すための表．Candidate の id はこの表のキーで，入力を確定するまで使い回さない
+    /// 返した候補をエンジンの候補に戻すための対応づけ．Candidate の id はこの対応づけのキーで，入力を確定するまで使い回さない
     private var engineCandidates: [Int: KanaKanjiConverterModule.Candidate] = [:]
     private var nextID = 0
     private var cache: [String: Result] = [:]
-    /// 前に変換を求めたときの表の組(AzooKeyConverterEngine.modelsRevision)．起動のあとで表が切り替わったら，前の表で求めた結果を捨てる
+    /// 前に変換を求めたときのデータの組(AzooKeyConverterEngine.modelsRevision)．起動のあとでデータが切り替わったら，前のデータで求めた結果を捨てる
     private var seenModels: Int?
     /// 打鍵が止まる前の表示を求めているか(setTyping)．Zenzai が遅い環境では，そのあいだ Zenzai を使わない
     private var typing = false
@@ -1559,7 +1559,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case scoringMain(HajimeDomain.Candidate)
             /// 同じ 2 つを jinen で採点し，2 つのモデルの点数で比べる(1 歩を短くするため，Zenzai の採点と分ける)
             case scoringOther(HajimeDomain.Candidate, main: [Double?])
-            /// 言語モデルを使わない変換の候補も合わせ，2 つのモデル・言語モデルの表・探索の点数を足して並べる(CombinedSelectionJob)．
+            /// 言語モデルを使わない変換の候補も合わせ，2 つのモデル・言語モデル・探索の点数を足して並べる(CombinedSelectionJob)．
             /// challenger は読みにそろえた jinen の候補(そろえられなければ nil)
             case selecting(CombinedSelectionJob, challenger: HajimeDomain.Candidate?, table: CharacterNGramModel)
         }
@@ -1741,7 +1741,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// モデルは「文と読みを渡すと対数確率が返る口」(SentenceScoring)で渡し，変換器を通す呼び方はその後ろに隠す(SentenceScorers.swift)
     private func selectionSources(_ reading: String, jinen: ExperimentalJinen, table: CharacterNGramModel) -> CombinedSelectionJob.Sources {
         let left = leftContext ?? ""
-        // 言語モデルの表に渡す前の文字は，文の変換の再ランキング(AzooKeyConverterEngine.options)と同じにする
+        // 言語モデルに渡す前の文字は，文の変換の再ランキング(AzooKeyConverterEngine.options)と同じにする
         // 使うモデルの数は重みの数で決まる(CombinedSelectionJob)．モデルを替えたり減らしたりするときは，この並びと重みを替える
         return CombinedSelectionJob.Sources(reading: reading, leftContext: left, searchCandidates: { [self] in searchSentences(for: reading) },
                                             models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
@@ -2055,7 +2055,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         deferredReading = nil
     }
 
-    /// 探索の表が切り替わっていたら，前の表で求めた結果を捨てる(前から使っている入力欄でも，次の変換から表ありの結果にする)
+    /// 探索のデータが切り替わっていたら，前のデータで求めた結果を捨てる(前から使っている入力欄でも，次の変換から探索のデータを使う結果にする)
     private func dropResultsOfReplacedTables() {
         let current = engine.modelsRevision
         defer { seenModels = current }
