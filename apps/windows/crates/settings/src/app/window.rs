@@ -45,7 +45,7 @@ use tokens::motion::settings_windows as motion;
 use tokens::size::settings_windows as size;
 use tokens::size::{part, space};
 
-const MAIN_CLASS: PCWSTR = w!("hajime.settings");
+pub(super) const MAIN_CLASS: PCWSTR = w!("hajime.settings");
 const FLYOUT_CLASS: PCWSTR = w!("hajime.settings.flyout");
 const ID_SEARCH: u16 = 1;
 /// 前もって作る打つ欄の番号の始まり
@@ -382,6 +382,8 @@ pub fn open(
     options: Options,
 ) -> Option<Window> {
     let started = options.started;
+    // 見本の値で開く確かめと計測は，前に出さずに開く
+    let in_front = !options.offline && options.measure.is_none();
     ffi::register_class(MAIN_CLASS, Some(main_procedure), false);
     ffi::register_class(FLYOUT_CLASS, Some(flyout_procedure), true);
     let window = ffi::create(
@@ -521,6 +523,10 @@ pub fn open(
     });
     // 起動した側が決めた見せ方(前に出さないなど)に従う
     ffi::show_default(window);
+    if in_front {
+        // 入力先のアプリの後ろに出ないよう前に出す(起動した側が前に出る許しをこのプロセスに渡している)
+        ffi::bring_to_front(window);
+    }
     if options.check_for_updates {
         // 確かめるウィンドウはこのウィンドウを持ち主にして出すので，ウィンドウを出してから始める
         with_app(super::update::start_check);

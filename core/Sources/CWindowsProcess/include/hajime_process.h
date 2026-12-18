@@ -3,6 +3,7 @@
 #ifndef HAJIME_PROCESS_H
 #define HAJIME_PROCESS_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -21,6 +22,10 @@ uint32_t hajime_process_wait(hajime_process *process);
 
 /// 終わらせる(終わったかは待たない)
 void hajime_process_terminate(hajime_process *process);
+
+/// 子プロセスが前に出ることを許す(AllowSetForegroundWindow)．呼ぶプロセス自身が前に出る許しを持っているときだけ効く
+/// (入力先のアプリが許したエンジンが，設定の画面を起動して許す)．許せたら true
+bool hajime_process_allow_foreground(hajime_process *process);
 
 /// 子プロセスはそのままにして，process を放す
 void hajime_process_release(hajime_process *process);

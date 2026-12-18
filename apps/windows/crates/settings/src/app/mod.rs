@@ -292,6 +292,18 @@ pub fn run() {
     // 見本の書き出し(--render-snapshots)も見本の値で開く．エンジンを起動せず，つなぎにも行かない
     let options = options(started);
     let offline = options.offline;
+    // 設定の画面と初期設定ウィザードは，それぞれ利用者のセッションで 1 つだけ動かす．すでに動いていれば，その
+    // ウィンドウを前に出して終える(見本の値で開く確かめと計測は，動いている画面と別に開く)
+    if !offline && options.measure.is_none() {
+        let (instance, class) = match &mode {
+            Mode::Setup => (ffi::SETUP_INSTANCE, wizard::CLASS),
+            _ => (ffi::SETTINGS_INSTANCE, window::MAIN_CLASS),
+        };
+        if !ffi::claim_instance(instance) {
+            ffi::activate_existing(instance, class);
+            return;
+        }
+    }
     // エンジンの起動はウィンドウを出すのを待たせない(見本の値で開くときは起動しない)
     if !offline {
         let _ = std::thread::Builder::new()

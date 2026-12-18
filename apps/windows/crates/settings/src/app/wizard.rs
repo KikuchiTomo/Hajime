@@ -284,15 +284,12 @@ fn with_wizard<T>(f: impl FnOnce(&mut Wizard) -> T) -> Option<T> {
     })
 }
 
-/// ウィザードのウィンドウを開く．すでに開いていれば開かない
+/// ウィザードのウィンドウを開く．二重に開かないことは起動のとき(mod.rs の run)に決めている
 pub fn open(
     catalog: Catalog,
     connect: fn(&Timing) -> Option<Store>,
     options: Options,
 ) -> Option<Window> {
-    if ffi::window_exists(CLASS) {
-        return None;
-    }
     ffi::register_class(CLASS, Some(procedure), false);
     let window = ffi::create(
         WINDOW_EX_STYLE::default(),

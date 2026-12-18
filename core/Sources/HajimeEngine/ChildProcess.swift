@@ -31,6 +31,11 @@ public final class ChildProcess: @unchecked Sendable {
 
     public func terminate() { hajime_process_terminate(process) }
 
+    /// 子プロセスが前に出ることを許す．このプロセスが前に出る許しを持っているときだけ効く．
+    /// 入力先のアプリが，エンジンに許す(AllowSetForegroundWindow)．エンジンが起動した設定の画面は，この許しを子に渡さないと後ろに開く
+    @discardableResult
+    public func allowForeground() -> Bool { hajime_process_allow_foreground(process) }
+
     private static func nativePath(_ url: URL) -> String {
         url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
     }

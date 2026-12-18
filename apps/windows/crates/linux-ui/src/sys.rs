@@ -494,6 +494,8 @@ extern "C" {
     pub fn gtk_window_set_accept_focus(window: *mut GtkWidget, setting: gboolean);
     pub fn gtk_window_set_focus_on_map(window: *mut GtkWidget, setting: gboolean);
     pub fn gtk_window_set_keep_above(window: *mut GtkWidget, setting: gboolean);
+    pub fn gtk_window_present(window: *mut GtkWidget);
+    pub fn gtk_window_deiconify(window: *mut GtkWidget);
     pub fn gtk_window_move(window: *mut GtkWidget, x: c_int, y: c_int);
     pub fn gtk_window_resize(window: *mut GtkWidget, width: c_int, height: c_int);
     pub fn gtk_widget_set_app_paintable(widget: *mut GtkWidget, app_paintable: gboolean);
