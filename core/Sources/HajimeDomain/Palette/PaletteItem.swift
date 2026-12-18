@@ -1,4 +1,4 @@
-/// 絵文字と記号のパレットに並べる 1 つの文字(同梱の表 data/palette/palette.tsv の 1 行)．
+/// 絵文字と記号のパレットに並べる 1 つの文字(同梱のデータ data/palette/palette.tsv の 1 行)．
 /// 漢字のパレットの漢字(KanjiTable)も，マス目に並べるときはこの形にする(読みは音読みと訓読み)
 public struct PaletteItem: Sendable, Equatable, Hashable {
     /// 種類．並びはパレットの種類の切り替えの順
@@ -21,7 +21,7 @@ public struct PaletteItem: Sendable, Equatable, Hashable {
         }
     }
 
-    /// 日本語の名前を定めたところ(表の「名前の出どころ」の列)
+    /// 日本語の名前を定めたところ(データの「名前の出どころ」の列)
     public enum NameSource: String, Sendable, Hashable {
         /// CLDR の名前
         case cldr
@@ -127,7 +127,7 @@ public enum SkinTone: String, Sendable, Hashable, Codable, CaseIterable {
     case mediumDark
     case dark
 
-    /// 色を変える形の順(明るい順)．表の肌の色の形の並びと同じ
+    /// 色を変える形の順(明るい順)．データの肌の色の形の並びと同じ
     public static let allTones: [SkinTone] = [.light, .mediumLight, .medium, .mediumDark, .dark]
 }
 

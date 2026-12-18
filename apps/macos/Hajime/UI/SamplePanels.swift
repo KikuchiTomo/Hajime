@@ -218,7 +218,7 @@ enum SamplePalettes {
                                        "🫤", "😟", "🙁", "😮", "😯", "😲", "😳", "🥺", "🥹", "😦", "😧", "😨", "😰", "😥", "😢", "😭", "😱", "😖",
                                        "😣", "😞", "😓", "😩", "😫", "🥱", "😤", "😡", "😠", "🤬", "😈", "👿", "💀", "☠️", "💩", "🤡", "👹", "👺"]
 
-    /// 説明の欄の見本にする文字．値は同梱の表(data/palette/palette.tsv)の行のとおり
+    /// 説明の欄の見本にする文字．値は同梱のデータ(data/palette/palette.tsv)の行のとおり
     private static let smile = PaletteItem(kind: .emoji, category: .smileys, text: "😄", japaneseName: "笑顔", nameReading: "えがお",
                                            englishName: "grinning face with smiling eyes", readings: ["すまいる", "はっぴー", "わーい", "えがお", "かお"],
                                            shortcodes: ["smile"])
@@ -277,7 +277,7 @@ enum SamplePalettes {
             skinTone: .none, skinTonePicker: nil, message: nil, hints: hints)
     }
 
-    /// 絵文字のパレットを開いたところ．よく使う文字の行の下に表のまとまりが続く
+    /// 絵文字のパレットを開いたところ．よく使う文字の行の下に並べる文字のまとまりが続く
     static let emoji: PalettePanel = {
         let titles = [PaletteStrings.frequent] + Array(repeating: PaletteCategory.smileys.title, count: 5)
         let tabs: [PalettePanel.Tab] = [.init(section: .frequent, title: PaletteStrings.frequent, symbol: PaletteStrings.frequentSymbol, isSelected: false)]
@@ -371,7 +371,7 @@ enum SamplePalettes {
     }
 
     /// 漢字のパレットを開いたところ．部首を部首の画数ごとのまとまりに並べた索引で，人部を選んでいる．
-    /// 索引のマスは入れる文字ではないので，説明にピン留めのボタンを出さない．部首は同梱の表(data/palette/kanji.tsv)の部首の行のとおり
+    /// 索引のマスは入れる文字ではないので，説明にピン留めのボタンを出さない．部首は同梱のデータ(data/palette/kanji.tsv)の部首の行のとおり
     static let kanjiIndex: PalettePanel = {
         let texts = [["一", "丨", "丶", "丿", "乙", "亅"], ["二", "亠", "人", "儿", "入", "八", "冂", "冖", "冫"], ["几", "凵", "刀", "力", "勹", "匕", "匚", "匸", "十"],
                      ["卜", "卩", "厂", "厶", "又"], ["口", "囗", "土", "士", "夂", "夊", "夕", "大", "女"], ["子", "宀", "寸", "小", "尢", "尸", "屮", "山", "川"],
@@ -392,7 +392,7 @@ enum SamplePalettes {
     }()
 
     /// 漢字の索引で魚部を選んで進み，鯖を選んだところ．部首を除いた画数ごとのまとまりに並べ，説明に部首と画数・音読み・訓読み・コードポイントを出す．
-    /// 漢字は同梱の表(data/palette/kanji.tsv)の漢字の行のとおり
+    /// 漢字は同梱のデータ(data/palette/kanji.tsv)の漢字の行のとおり
     static let kanji: PalettePanel = {
         let texts = [["鮞", "鮟", "鮠", "鮦", "鮧", "鮨", "鮪", "鮫", "鮬"], ["鮭", "鮮", "鮱", "鮲", "鮴"], ["鮸", "鮹", "鮾", "鯀", "鯁", "鯆", "鯇", "鯉", "鯊"],
                      ["鯎", "鯏", "鯑", "鯒"], ["鯔", "鯖", "鯘", "鯛", "鯝", "鯡", "鯢", "鯣", "鯤"], ["鯥", "鯧", "鯨", "鯪", "鯫", "鯮", "鯯", "鯰", "鯱"],

@@ -97,7 +97,7 @@ struct EndToEndInputTests {
         print("HAJIME_LATTICE", columns.map { "\($0.text)[\($0.alternatives.prefix(3).joined(separator: ","))]" }.joined(separator: " | "))
     }
 
-    /// text の文字だけを知っている言語モデルの表(ほかの文字のある候補は点が大きく下がる)
+    /// text の文字だけを知っている言語モデル(ほかの文字のある候補は点が大きく下がる)
     private func languageModel(knowing text: String) throws -> CharacterNGramModel {
         let keys = Set(text.unicodeScalars.map { CharacterNGramModel.hash([$0]) }).sorted()
         var data = Data(Array("HJLM1".utf8) + [0, 0, 0])

@@ -1,4 +1,4 @@
-/// 漢字のパレットに並べる 1 つの漢字(同梱の表 data/palette/kanji.tsv の漢字の行)
+/// 漢字のパレットに並べる 1 つの漢字(同梱のデータ data/palette/kanji.tsv の漢字の行)
 public struct Kanji: Sendable, Equatable, Hashable {
     public var text: String
     /// 部首の番号(康熙字典の 214 の部首．KanjiRadical.number)
@@ -21,7 +21,7 @@ public struct Kanji: Sendable, Equatable, Hashable {
     }
 }
 
-/// 漢字の部首(同梱の表の部首の行)
+/// 漢字の部首(同梱のデータの部首の行)
 public struct KanjiRadical: Sendable, Equatable, Hashable {
     /// 康熙字典の部首の番号(1 から)
     public var number: Int
@@ -43,9 +43,9 @@ public struct KanjiRadical: Sendable, Equatable, Hashable {
     }
 }
 
-/// 漢字のパレットの表(R-26)．同梱の表(data/palette/kanji.tsv)を読み，部首と画数と読みから漢字を引く．
+/// 漢字のパレットのデータ(R-26)．同梱のデータ(data/palette/kanji.tsv)を読み，部首と画数と読みから漢字を引く．
 ///
-/// 行は 2 種類で，列はタブで区切る．# で始まる行は注記．表は tools/palette/update-kanji.sh が Unicode の Unihan から作る
+/// 行は 2 種類で，列はタブで区切る．# で始まる行は注記．データは tools/palette/update-kanji.sh が Unicode の Unihan から作る
 /// - 部首の行: 「radical<タブ>番号<タブ>画数<タブ>字<タブ>別の形<タブ>名前の読み」
 /// - 漢字の行: 「字<タブ>部首の番号<タブ>部首を除いた画数<タブ>総画数<タブ>音読み<タブ>訓読み」
 /// 別の形・名前の読み・音読み・訓読みは | で区切る
@@ -55,13 +55,13 @@ public struct KanjiTable: Sendable, Equatable {
 
     /// 漢字のある部首(番号の順)
     public private(set) var radicals: [KanjiRadical]
-    /// 漢字(表の順)
+    /// 漢字(データの順)
     public private(set) var kanji: [Kanji]
     private var indexByText: [String: Int]
     private var indicesByRadical: [Int: [Int]]
     private var indicesByStrokes: [Int: [Int]]
 
-    /// 空の表
+    /// 空のデータ
     public init() {
         self.init(radicals: [], kanji: [])
     }
@@ -86,7 +86,7 @@ public struct KanjiTable: Sendable, Equatable {
         self.indicesByStrokes = indicesByStrokes
     }
 
-    /// 表の中身を読む．形の合わない行は飛ばす(新しいバージョンの表を古いアプリで読んでも動くように)
+    /// データの中身を読む．形の合わない行は飛ばす(新しいバージョンのデータを古いアプリで読んでも動くように)
     public init(text: String) {
         var radicals: [KanjiRadical] = []
         var kanji: [Kanji] = []
@@ -122,12 +122,12 @@ public struct KanjiTable: Sendable, Equatable {
         radicals.first { $0.number == number }
     }
 
-    /// この部首の漢字．部首を除いた画数の少ない順(同じなら総画数，表の順)
+    /// この部首の漢字．部首を除いた画数の少ない順(同じなら総画数，データの順)
     public func kanji(inRadical number: Int) -> [Kanji] {
         sorted(indicesByRadical[number] ?? []) { ($0.residualStrokes, $0.strokes) < ($1.residualStrokes, $1.strokes) }
     }
 
-    /// この総画数の漢字．部首の番号の順(同じなら部首を除いた画数，表の順)
+    /// この総画数の漢字．部首の番号の順(同じなら部首を除いた画数，データの順)
     public func kanji(withStrokes strokes: Int) -> [Kanji] {
         sorted(indicesByStrokes[strokes] ?? []) { ($0.radical, $0.residualStrokes) < ($1.radical, $1.residualStrokes) }
     }
@@ -135,7 +135,7 @@ public struct KanjiTable: Sendable, Equatable {
     /// 漢字のある総画数(少ない順)
     public var strokeCounts: [Int] { indicesByStrokes.keys.sorted() }
 
-    /// indices の漢字を precedes の順に並べる．同じ順のものは表の順のまま
+    /// indices の漢字を precedes の順に並べる．同じ順のものはデータの順のまま
     private func sorted(_ indices: [Int], by precedes: (Kanji, Kanji) -> Bool) -> [Kanji] {
         indices.sorted { lhs, rhs in
             if precedes(kanji[lhs], kanji[rhs]) { return true }
@@ -145,7 +145,7 @@ public struct KanjiTable: Sendable, Equatable {
     }
 
     /// 探す語に当たる漢字．語に入っている漢字そのものを先にし，次に読みが語と同じ漢字，そのあとに読みが語で始まる漢字を並べる．
-    /// 同じ当たり方の中は総画数の少ない順(同じなら表の順)．読みは音読みも訓読みもひらがなで照らし合わせる
+    /// 同じ当たり方の中は総画数の少ない順(同じならデータの順)．読みは音読みも訓読みもひらがなで照らし合わせる
     public func search(_ query: PaletteSearch.Query, limit: Int = DefaultSettings.maximumPaletteSearchResults) -> [Kanji] {
         guard limit > 0, !isEmpty else { return [] }
         var found: [Int] = []

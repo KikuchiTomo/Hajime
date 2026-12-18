@@ -325,7 +325,7 @@ struct FeatureScenarioTests {
     }
 }
 
-/// 郵便番号の表の代わり
+/// 郵便番号のデータの代わり
 @MainActor
 final class FakePostalCodes: PostalCodeLooking {
     let table: [String: [String]]

@@ -1,10 +1,10 @@
-"""絵文字と記号のパレットの表(data/palette/palette.tsv)を作る．
+"""絵文字と記号のパレットのデータ(data/palette/palette.tsv)を作る．
 
 使い方:
     python3 -I tools/palette/build.py collect <素材のディレクトリ> <symbols.txt>
         読みを求める日本語の語(漢字を含む名前とキーワード)を 1 行に 1 つずつ標準出力に書く
     python3 -I tools/palette/build.py build <素材のディレクトリ> <symbols.txt> <names.txt> <読み.tsv> <出力.tsv>
-        表を書く．読み.tsv は collect の語を tools/palette/readings.swift でひらがなにしたもの(「語<タブ>読み」)．
+        データを書く．読み.tsv は collect の語を tools/palette/readings.swift でひらがなにしたもの(「語<タブ>読み」)．
         names.txt は CLDR に名前の無い記号の名前と読み
 
 素材のディレクトリには tools/palette/update.sh が取ってきた次のファイルを置く．
@@ -47,7 +47,7 @@ GROUPS = {
 SKIN_TONES = [0x1F3FB, 0x1F3FC, 0x1F3FD, 0x1F3FE, 0x1F3FF]
 SYMBOL_CATEGORIES = ["punctuation", "brackets", "arrows", "math", "letters", "units", "enclosed", "shapes", "lines", "misc"]
 KAOMOJI_CATEGORIES = ["joy", "sorrow", "sweat", "anger", "surprise", "greeting", "animals", "otherFaces"]
-# 顔文字の長さの上限(DefaultSettings.maximumKaomojiTextLength と同じ)．超えるものは表に入れない
+# 顔文字の長さの上限(DefaultSettings.maximumKaomojiTextLength と同じ)．超えるものはデータに入れない
 KAOMOJI_MAX_LENGTH = 32
 # 顔文字の形を説明する読み．名前には使わない
 KAOMOJI_DESCRIPTIVE_READINGS = {"よこおき"}
@@ -540,7 +540,7 @@ def build(source, symbols_path, names_path, transcriptions_path, destination):
             lines.append(columns)
 
     with open(destination, "w", encoding="utf-8", newline="\n") as output:
-        output.write("# 絵文字と記号のパレットの表．tools/palette/update.sh が作る．手で書き換えない\n")
+        output.write("# 絵文字と記号のパレットのデータ．tools/palette/update.sh が作る．手で書き換えない\n")
         output.write("# 種類\tまとまり\t文字\t絵文字のバージョン\t日本語の名前\t名前の読み\t英語の名前\t読み\tキーワード\tショートコード\t肌の色の形\t名前の出どころ\n")
         for columns in lines:
             output.write("\t".join(columns) + "\n")

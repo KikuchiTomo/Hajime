@@ -378,7 +378,7 @@ enum LearningEvaluation {
         })
     }
 
-    /// 記録が上限まであるときに，1 回の変換で記録を文に当てる時間(打鍵ごとにかかる)と，表を作り直す時間(確定のあとの最初の打鍵でかかる)
+    /// 記録が上限まであるときに，1 回の変換で記録を文に当てる時間(打鍵ごとにかかる)と，索引を作り直す時間(確定のあとの最初の打鍵でかかる)
     private static func emitLookupTime(cases: [LearningCase], engine: AzooKeyConverterEngine) {
         var ledger = CorrectionLedger()
         // 評価の文の字を退けた表記にして，頭の字が当たる行も入れる
@@ -399,7 +399,7 @@ enum LearningEvaluation {
         guard !times.isEmpty else { return }
         times.sort()
         func microseconds(_ time: Duration) -> Double { Double(time.components.attoseconds) / 1e12 + Double(time.components.seconds) * 1e6 }
-        emit(String(format: "記録が %d 行のとき: 文に当てる時間 中央値 %.0f µs・95%% %.0f µs(%d 文)  表を作る時間 %.0f µs", ledger.records.count,
+        emit(String(format: "記録が %d 行のとき: 文に当てる時間 中央値 %.0f µs・95%% %.0f µs(%d 文)  索引を作る時間 %.0f µs", ledger.records.count,
                      microseconds(times[times.count / 2]), microseconds(times[times.count * 95 / 100]), times.count, microseconds(build)))
     }
 

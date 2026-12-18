@@ -1,8 +1,8 @@
 import HajimeDomain
 import Testing
 
-/// 漢字のパレットの表(R-26)．表の読み方と，部首・画数・読みからの引き方を確かめる
-@Suite("漢字のパレットの表")
+/// 漢字のパレットのデータ(R-26)．データの読み方と，部首・画数・読みからの引き方を確かめる
+@Suite("漢字のパレットのデータ")
 struct KanjiTableTests {
     static let text = """
         # 注記の行は読まない
@@ -61,7 +61,7 @@ struct KanjiTableTests {
         #expect(table.kanji(inRadical: 1).isEmpty)
         #expect(table.strokeCounts == [2, 4, 6, 7, 11, 17, 19, 23])
         #expect(table.kanji(withStrokes: 19).map(\.text) == ["鯖", "鯛"])
-        // 表の順が部首の順でなくても，部首の番号の順に並べる
+        // データの順が部首の順でなくても，部首の番号の順に並べる
         let mixed = KanjiTable(radicals: table.radicals, kanji: [
             Kanji(text: "鮎", radical: 195, residualStrokes: 5, strokes: 16), Kanji(text: "澪", radical: 85, residualStrokes: 13, strokes: 16),
             Kanji(text: "儒", radical: 9, residualStrokes: 14, strokes: 16),
@@ -75,7 +75,7 @@ struct KanjiTableTests {
         #expect(found("さば") == ["鯖"])
         // 「さ」は 作 の音読みと同じ．鮭・魚・鯖 は訓読みが「さ」で始まる(画数の少ない順)
         #expect(found("さ") == ["作", "魚", "鮭", "鯖"])
-        // 同じ当たり方なら画数の少ない順，同じ画数なら表の順
+        // 同じ当たり方なら画数の少ない順，同じ画数ならデータの順
         #expect(found("い") == ["鮪"])
         #expect(found("き") == ["休", "鱚"])
         #expect(found("ひと") == ["人"])

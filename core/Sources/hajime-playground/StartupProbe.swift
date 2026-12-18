@@ -4,7 +4,7 @@ import HajimeEngine
 import HajimePersistence
 
 /// 起動から最初の変換ができるまでの時間を，アプリの組み立て(macOS の CompositionRoot・hajime-engine-host)と同じ順で測る．
-/// Zenzai モデルと同梱の辞書(渡せば言語モデルの表と，探索の表の組も)を確かめ，エンジンを作り，warmUp してから最初の変換をする．
+/// Zenzai モデルと同梱の辞書(渡せば言語モデルと，探索のデータの組も)を確かめ，エンジンを作り，warmUp してから最初の変換をする．
 /// アプリを入れずに，確かめる処理を変えたときの前後を比べるため(CPU 時間は /usr/bin/time などで外から測る)．
 /// recordPath を渡すと，アプリと同じく確かめた結果をそのファイルに記録し，次からは変わっていないファイルのハッシュを求めない(ADR 0017)
 @MainActor
@@ -28,10 +28,10 @@ enum StartupProbe {
             print("同梱の辞書を確かめられませんでした")
             exit(1)
         }
-        // 表を渡したのに使えなければ，表なしの時間を表ありと取り違えないよう止める
+        // データを渡したのに使えなければ，探索のデータを使わない時間を，使う時間と取り違えないよう止める
         let tables = try resources.searchTables?.get()
         guard searchTablesPath == nil || tables != nil else {
-            print("探索の表がありません")
+            print("探索のデータがありません")
             exit(1)
         }
         let memory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-startup-\(UUID().uuidString)")

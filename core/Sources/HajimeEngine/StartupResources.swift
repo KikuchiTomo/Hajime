@@ -2,7 +2,7 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// 起動のときに確かめてから使うファイル(Zenzai モデル 2 つ，Jinen モデル 2 つ，同梱の辞書と文字 n-gram の言語モデルの表，探索の表の組)を確かめた結果．
+/// 起動のときに確かめてから使うファイル(Zenzai モデル 2 つ，Jinen モデル 2 つ，同梱の辞書と文字 n-gram の言語モデル，探索のデータの組)を確かめた結果．
 ///
 /// どれも外から取得するファイルなので，それぞれの verified がハッシュを確かめ終えたものだけを使う(docs/dev/SECURITY-MODEL.md)．
 /// どれも互いに関係しないので同時に確かめ，すべて終わってから返す(起動から最初の変換までの時間を縮めるため)．
@@ -23,9 +23,9 @@ public struct StartupResources: Sendable {
         case rejected
     }
     public private(set) var extraVocabulary = ExtraVocabularyOutcome.notInstalled
-    /// Zenzai を使わない変換を並べ直す文字 n-gram の言語モデル(R-25)．確かめて合った表は，ここで読み終えている
+    /// Zenzai を使わない変換を並べ直す文字 n-gram の言語モデル(R-25)．確かめて合ったデータは，ここで読み終えている
     public private(set) var languageModel: Result<CharacterNGramModel, LanguageModelFile.LoadError>?
-    /// 探索の表と並べ直しの重みの組(R-25)．組み立てのときに入れていなければ nil．合わなければ失敗の結果にし，表なしの変換で動く
+    /// 探索のデータと並べ直しの重みの組(R-25)．組み立てのときに入れていなければ nil．合わなければ失敗の結果にし，探索のデータを使わない変換で動く
     public private(set) var searchTables: Result<SearchTables, SearchTables.LoadError>?
 
     private init() {}
@@ -58,14 +58,14 @@ public struct StartupResources: Sendable {
             case .searchTables(let result): if case .failure(.notInstalled) = result {} else { resources.searchTables = result }
             }
         }
-        // 探索の表を別に確かめる起動(verifiedSearchTables)の記録は，ここで消さない
+        // 探索のデータを別に確かめる起動(verifiedSearchTables)の記録は，ここで消さない
         if searchTables == nil, let kept = previous[searchTablesKey] { record.entries[searchTablesKey] = kept }
         if let records, recording, record != loaded { records.save(record) }
         return resources
     }
 
-    /// 探索の表と並べ直しの重みだけを確かめて読む．合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかるので，
-    /// 起動を待たせないよう verified には渡さず，別のスレッドでこちらを呼ぶ(終わるまでは表なしの変換で動く)．
+    /// 探索のデータと並べ直しの重みだけを確かめて読む．合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかるので，
+    /// 起動を待たせないよう verified には渡さず，別のスレッドでこちらを呼ぶ(終わるまでは探索のデータを使わない変換で動く)．
     /// records を渡せば，verified と同じ記録に確かめた結果を足し，次からはハッシュを求めない
     public static func verifiedSearchTables(at url: URL, records: (any VerificationRecordStoring)? = nil, appVersion: String = "")
         -> Result<SearchTables, SearchTables.LoadError> {

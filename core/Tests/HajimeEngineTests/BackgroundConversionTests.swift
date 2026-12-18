@@ -207,10 +207,10 @@ extension BackgroundConversionTests {
 /// 文字 n-gram の言語モデルでの並べ直し(R-25)は，裏で求めた変換にも効く
 extension BackgroundConversionTests {
     private static let rescoredReading = "がっこうにおくれる"
-    /// 表が無いときの 1 番目(学校に遅れる)とは別の文．表の効き目を見分けるために，あえてこちらの文字だけを表に入れる
+    /// データが無いときの 1 番目(学校に遅れる)とは別の文．データの効き目を見分けるために，あえてこちらの文字だけをデータに入れる
     private static let rescoredText = "学校に送れる"
 
-    /// text の文字だけを知っている表を持つエンジン(ほかの文字のある候補は点が大きく下がる)
+    /// text の文字だけを知っているデータを持つエンジン(ほかの文字のある候補は点が大きく下がる)
     private func makeEngine(knowing text: String) throws -> (engine: AzooKeyConverterEngine, directory: URL) {
         let keys = Set(text.unicodeScalars.map { CharacterNGramModel.hash([$0]) }).sorted()
         var data = Data(Array("HJLM1".utf8) + [0, 0, 0])
@@ -226,7 +226,7 @@ extension BackgroundConversionTests {
         return (engine, directory)
     }
 
-    @Test("R-25: 言語モデルの表が無いと，この読みの 1 番目は別の文になる(下の 2 つのテストの前提)")
+    @Test("R-25: 言語モデルが無いと，この読みの 1 番目は別の文になる(下の 2 つのテストの前提)")
     func plainConversionDiffers() throws {
         let (engine, directory) = try makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -236,7 +236,7 @@ extension BackgroundConversionTests {
         session.endComposition()
     }
 
-    @Test("R-25: 打っているあいだに裏で求めた変換も，言語モデルの表で並べ直す(待って求めた変換と同じ候補になる)")
+    @Test("R-25: 打っているあいだに裏で求めた変換も，言語モデルで並べ直す(待って求めた変換と同じ候補になる)")
     func typingConversionIsRescored() async throws {
         let (engine, directory) = try makeEngine(knowing: Self.rescoredText)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -255,7 +255,7 @@ extension BackgroundConversionTests {
         blocking.endComposition()
     }
 
-    @Test("R-25: 打鍵が止まったあとに使う変換を裏で求めても，言語モデルの表で並べ直す")
+    @Test("R-25: 打鍵が止まったあとに使う変換を裏で求めても，言語モデルで並べ直す")
     func prefetchedConversionIsRescored() async throws {
         let (engine, directory) = try makeEngine(knowing: Self.rescoredText)
         defer { try? FileManager.default.removeItem(at: directory) }

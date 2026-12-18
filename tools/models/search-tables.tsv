@@ -1,4 +1,4 @@
-# 探索の表と並べ直しの重みの一覧(R-25)．取得(fetch_search_tables.sh・.ps1)と，各 OS の組み立てが読む．
+# 探索のデータと並べ直しの重みの一覧(R-25)．取得(fetch_search_tables.sh・.ps1)と，各 OS の組み立てが読む．
 # エンジンが確かめる値(core/Sources/HajimeEngine/SearchTables.swift)と同じにする(SearchTablesTests が比べる)．
 # source は取得元の URL(ファイル名の前まで)．公開したらここだけを書く．「-」のあいだは取得せず，手元のファイルがあるときだけ入れる．
 # 列: 種類<タブ>ファイル名<タブ>大きさ(バイト)<タブ>SHA-256

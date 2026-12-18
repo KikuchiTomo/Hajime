@@ -1,19 +1,19 @@
 import Foundation
 import HajimeDomain
 
-/// 探索の中で使う表(SearchLanguageModel)と，一緒に使う文字 n-gram の言語モデルの表，並べ直しの重みのファイルの組(R-25)．
+/// 探索の中で使うデータ(SearchLanguageModel)と，一緒に使う文字 n-gram の言語モデル，並べ直しの重みのファイルの組(R-25)．
 ///
 /// 重みはこの組で合わせた値なので，全部そろって，大きさとハッシュが合ったときだけ使う．1 つでも無いか合わなければ全部使わず，
-/// 同梱の言語モデルの表(LanguageModelFile)だけの変換で動く．
+/// 同梱の言語モデル(LanguageModelFile)だけの変換で動く．
 /// 取得元とファイルの一覧は tools/models/search-tables.tsv にある．版を変えるときは一覧と kind.file を一緒に変える．
-/// 表を 1 つ足すときは Kind・一覧・THIRD_PARTY_NOTICES.md と，macOS の apps/macos/project.yml の入力と出力に足す
+/// データを 1 つ足すときは Kind・一覧・THIRD_PARTY_NOTICES.md と，macOS の apps/macos/project.yml の入力と出力に足す
 public struct SearchTables: Sendable {
     public enum LoadError: Error, Equatable {
         /// 組み立てのときに入れていない(1 つも無い)
         case notInstalled
         /// 大きさかハッシュが合わないか，一部が無い
         case unverified(Kind, ZenzaiModel.VerificationError)
-        /// ハッシュは合うが，表として読めない
+        /// ハッシュは合うが，データとして読めない
         case invalid
     }
 
@@ -34,11 +34,11 @@ public struct SearchTables: Sendable {
         }
     }
 
-    /// インストール先(macOS はアプリの Resources)で，表を置くディレクトリの名前
+    /// インストール先(macOS はアプリの Resources)で，データを置くディレクトリの名前
     public static let directoryName = "SearchTables"
 
     public let model: SearchLanguageModel
-    /// 同梱の表(LanguageModelFile)の代わりに使う，書き方をそろえた文から作った表
+    /// 同梱の言語モデル(LanguageModelFile)の代わりに使う，書き方をそろえた文から作ったデータ
     public let languageModel: CharacterNGramModel
 
     public init(model: SearchLanguageModel, languageModel: CharacterNGramModel) {
@@ -61,7 +61,7 @@ public struct SearchTables: Sendable {
         guard items.contains(where: { FileManager.default.fileExists(atPath: $0.url.path) }) else { throw .notInstalled }
         let record = record(of: items, in: directory)
         if record == nil || record != previous {
-            // 大きい表が終わるまでに，ほかの表を確かめ終える．理由は一覧の順で最初に見つかったものにする(並べ方で変わらないように)
+            // 大きいデータが終わるまでに，ほかのデータを確かめ終える．理由は一覧の順で最初に見つかったものにする(並べ方で変わらないように)
             let failures = ConcurrentWork.map(items) { item -> LoadError? in
                 do throws(ZenzaiModel.VerificationError) {
                     _ = try ZenzaiModel.check(item.url, expectedSize: item.size, expectedSHA256: item.sha256, previous: nil)

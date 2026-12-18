@@ -2,7 +2,7 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// アプリに同梱した英単語の表(data/english/english-words.txt)を読む(R-24)．
+/// アプリに同梱した英単語のデータ(data/english/english-words.txt)を読む(R-24)．
 /// 初めて使うときに読み込む．読めなければ OS のスペルチェッカーだけを使う．通信しない
 @MainActor
 public final class EnglishWordFile: EnglishWordProviding {

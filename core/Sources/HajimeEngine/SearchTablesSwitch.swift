@@ -1,10 +1,10 @@
 import Foundation
 import HajimeApplication
 
-/// 起動のあとで探索の表を読み，読み終えたらエンジンを表ありの変換に切り替える(macOS・Windows・Linux の起動で共通)
+/// 起動のあとで探索のデータを読み，読み終えたらエンジンを探索のデータを使う変換に切り替える(macOS・Windows・Linux の起動で共通)
 extension AzooKeyConverterEngine {
-    /// 別のスレッドで load を呼び，成功したらその場で表ありに切り替える．それまでの変換は，エンジンを作ったときの言語モデルだけで動く．
-    /// 切り替えは次の変換から効き，変換中のものは始めた表で終わる(useSearchTables)．
+    /// 別のスレッドで load を呼び，成功したらその場で探索のデータを使う変換に切り替える．それまでの変換は，エンジンを作ったときの言語モデルだけで動く．
+    /// 切り替えは次の変換から効き，変換中のものは始めたデータで終わる(useSearchTables)．
     /// completion は結果を受け取る(失敗の記録用．load を走らせたスレッドで呼ぶ)
     public func loadSearchTablesInBackground(
         load: @escaping @Sendable () -> Result<SearchTables, SearchTables.LoadError>,
@@ -20,7 +20,7 @@ extension AzooKeyConverterEngine {
         }
     }
 
-    /// 組み立てのときに入れた探索の表を，確かめて(記録があればハッシュは求めずに)読んで切り替える．
+    /// 組み立てのときに入れた探索のデータを，確かめて(記録があればハッシュは求めずに)読んで切り替える．
     /// 入れていなければ(notInstalled)何もせず，completion も呼ばない
     public func loadSearchTablesInBackground(at directory: URL, records: (any VerificationRecordStoring)?, appVersion: String,
                                              completion: @escaping @Sendable (SearchTables.LoadError) -> Void = { _ in }) {

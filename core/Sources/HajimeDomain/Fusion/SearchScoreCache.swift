@@ -55,11 +55,11 @@ public struct ScalarHistory: Sendable, Equatable {
     }
 }
 
-/// 文字ごとの点の覚え書き．直前の文字の並びごとに，同梱の表の点と可変長の並びの表の点を持つ．
+/// 文字ごとの点の覚え書き．直前の文字の並びごとに，同梱の言語モデルの点と可変長の並びのデータの点を持つ．
 /// 同じ場所に別の並びが来たら上書きする(覚えていなければ計算し直すだけで，返す値は変わらない)．
-/// 同じ表の組にだけ使う(表を替えたら作り直す)．排他はしないので，複数のスレッドから使うときは持つ側で守る
+/// 同じデータの組にだけ使う(データを替えたら作り直す)．排他はしないので，複数のスレッドから使うときは持つ側で守る
 public struct SequenceScoreCache: Sendable {
-    /// 1 項目 4 語: 並びの古い方の 3 字(いちばん上のビットは文の始まりの印が付くか)，新しい方の 3 字，同梱の表の点，可変長の表の点
+    /// 1 項目 4 語: 並びの古い方の 3 字(いちばん上のビットは文の始まりの印が付くか)，新しい方の 3 字，同梱の言語モデルの点，可変長のデータの点
     private static let width = 4
     private static let mark: UInt64 = 1 << 63
     private let count: Int
@@ -96,7 +96,7 @@ public struct SequenceScoreCache: Sendable {
 }
 
 extension SearchLanguageModel {
-    /// 直前の文字(history)のあとに語(word)を足したときの，同梱の表(bundled)の点と可変長の並びの表の点(どちらも自然対数．重みを掛ける前)．
+    /// 直前の文字(history)のあとに語(word)を足したときの，同梱の言語モデル(bundled)の点と可変長の並びのデータの点(どちらも自然対数．重みを掛ける前)．
     /// bundled.logProbability(of:after:countsEnd:) と logProbability(of:after:startsSentence:) に同じ文字を渡したときと同じ値を返す．
     /// 文字ごとの点は直前の数文字だけで決まるので，cache に覚えておいて使い回す
     /// - Parameter word: 足す語．nil なら文の終わり
@@ -106,12 +106,12 @@ extension SearchLanguageModel {
         let capacity = ScalarHistory.capacity
         let longer = max(sequences.order, bundled.order)
         guard longer <= capacity else {
-            // 並びが履歴に入りきらない次数の表は，覚えずにそのまま計算する
+            // 並びが履歴に入りきらない次数のデータは，覚えずにそのまま計算する
             let scalars = history.scalars
             return (bundled.logProbability(of: (word ?? "").unicodeScalars, after: scalars, countsEnd: word == nil),
                     logProbability(of: word, after: scalars, startsSentence: startsSentence))
         }
-        // window は，いま見ている文字までの「長い方の次数」字．どちらの表の点も，この中の文字と，文の始まりに届いているかだけで決まる
+        // window は，いま見ている文字までの「長い方の次数」字．どちらのデータの点も，この中の文字と，文の始まりに届いているかだけで決まる
         var window = history
         window.keep(last: longer - 1)
         var length = window.count
@@ -123,7 +123,7 @@ extension SearchLanguageModel {
                     window.append(scalar)
                     window.keep(last: longer)
                     length = min(length + 1, longer)
-                    // 可変長の表は，並びが次数より短いときだけ，前に文の始まりの印を置く
+                    // 可変長のデータは，並びが次数より短いときだけ，前に文の始まりの印を置く
                     let marked = startsSentence && length < sequences.order
                     if let terms = cache.terms(for: window, marked: marked) {
                         bundledTotal += terms.bundled
@@ -158,15 +158,15 @@ extension SearchLanguageModel {
 public struct ReadingContextCache: Sendable {
     /// 読みの範囲 1 つぶん
     struct Span: Sendable {
-        /// 読みごとの点．表に無い読み(表記が 1 つしか無い読み)なら nil
+        /// 読みごとの点．データに無い読み(表記が 1 つしか無い読み)なら nil
         var unseen: Double?
         /// 「種類の 1 字，タブ，読み，タブ」まで進めたキー(表記の出やすさ，特徴が合わないときの点，特徴ごとの点)
         var prior: UInt64 = 0
         var absent: UInt64 = 0
         var feature: UInt64 = 0
-        /// 割り方の表のキーを「S，読み，タブ」まで進めたもの
+        /// 割り方のデータのキーを「S，読み，タブ」まで進めたもの
         var split: UInt64 = 0
-        /// 表にある特徴の文字列(UTF-8)をつないだものと，それぞれの終わりの位置
+        /// データにある特徴の文字列(UTF-8)をつないだものと，それぞれの終わりの位置
         var features: [UInt8] = []
         var ends: [Int] = []
     }
@@ -203,7 +203,7 @@ public struct ReadingContextCache: Sendable {
         bytes[offsets[range.lowerBound]..<offsets[range.upperBound]]
     }
 
-    /// 読みの範囲の分．無ければ表(table)を引いて作る
+    /// 読みの範囲の分．無ければデータ(table)を引いて作る
     mutating func span(_ range: Range<Int>, in table: FingerprintTable, _ raw: UnsafeRawBufferPointer) -> Span {
         let count = reading.count
         let key = range.lowerBound * (count + 1) + range.upperBound
@@ -223,7 +223,7 @@ public struct ReadingContextCache: Sendable {
         span.absent = FingerprintTable.key(prefix("A"), adding: Self.separator)
         span.feature = FingerprintTable.key(prefix("X"), adding: Self.separator)
         let present = FingerprintTable.key(prefix("F"), adding: Self.separator)
-        // 表にある特徴だけを残す
+        // データにある特徴だけを残す
         func add(_ name: String, _ part: Range<Int>?) {
             let start = span.features.count
             span.features.append(contentsOf: name.utf8)

@@ -1,4 +1,4 @@
-"""SCOWL の語の一覧から，英単語の表(data/english/english-words.txt)を作る．
+"""SCOWL の語の一覧から，英単語のデータ(data/english/english-words.txt)を作る．
 
 使い方: words.py <SCOWL の語の一覧> <SCOWL の版> <size> <綴りの種類> <出力>
 

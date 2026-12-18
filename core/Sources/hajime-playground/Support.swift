@@ -106,10 +106,10 @@ struct PlaygroundEngine {
         // --jinen-fast <ファイル>: 小さい Jinen モデルも渡し，アプリの既定と同じく大きさを「自動」で決める
         let fastJinen = try fastJinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
         usesFusion = jinen != nil
-        // --ngram <ファイル>: 文字 n-gram の言語モデルの表(tools/language-model/build.py で作る)
+        // --ngram <ファイル>: 文字 n-gram の言語モデル(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
-        // --search-table <ファイル>: 探索の中で使う文字の並びの表(試作)．--pair-table <ファイル> と --run-table <ファイル>: 上位の候補を再ランキングする
-        // 共起の表(まとまりの組と，まとまり)．--reading-table <ファイル>: 読みの文脈の表．--split-table <ファイル>: 辞書の 1 語を読みの文脈の表を引く単位に割る表．--ranking-table <ファイル>: 上位の候補を選び直す，学習した重み(共起の表と一緒に渡す)．--search-end always: 文の終わりの点を，どの候補にも足す(既定は句点などで終わる候補にだけ足す)
+        // --search-table <ファイル>: 探索の中で使う文字の並びのデータ(試作)．--pair-table <ファイル> と --run-table <ファイル>: 上位の候補を再ランキングする
+        // 共起のデータ(まとまりの組と，まとまり)．--reading-table <ファイル>: 読みの文脈のデータ．--split-table <ファイル>: 辞書の 1 語を読みの文脈のデータを引く単位に割るデータ．--ranking-table <ファイル>: 上位の候補を選び直す，学習した重み(共起のデータと一緒に渡す)．--search-end always: 文の終わりの点を，どの候補にも足す(既定は句点などで終わる候補にだけ足す)
         func table(_ name: String) throws -> FingerprintTable? {
             try Arguments().value(of: name).map { try FingerprintTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped)) }
         }
@@ -161,8 +161,8 @@ struct Arguments {
     }
 }
 
-/// 試す・測るときの絵文字の引き方．アプリと同じくパレットの表(data/palette/palette.tsv．リポジトリの頭で動かしたときに読む)から引き，
-/// 選んだ記録はこのプロセスの中にだけ持つ．--emoji-source azookey なら，パレットの表を持たない作り(Linux)と同じく azooKey の絵文字の辞書から引く
+/// 試す・測るときの絵文字の引き方．アプリと同じくパレットのデータ(data/palette/palette.tsv．リポジトリの頭で動かしたときに読む)から引き，
+/// 選んだ記録はこのプロセスの中にだけ持つ．--emoji-source azookey なら，パレットのデータを持たない作り(Linux)と同じく azooKey の絵文字の辞書から引く
 @MainActor
 enum PlaygroundEmoji {
     static let paletteURL = URL(fileURLWithPath: "data/palette").appendingPathComponent(DefaultSettings.bundledPaletteFileName)

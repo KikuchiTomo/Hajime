@@ -320,19 +320,19 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
-## Unihan(Unicode の漢字のデータベース．漢字のパレットの表)
+## Unihan(Unicode の漢字のデータベース．漢字のパレットのデータ)
 
 https://www.unicode.org/reports/tr38/
 https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip
-漢字のパレットの表(data/palette/kanji.tsv)は，Unicode 18.0.0 の Unihan の部首・画数・読み・JIS の符号の対応から作ったもの(tools/palette/kanji.py)
+漢字のパレットのデータ(data/palette/kanji.tsv)は，Unicode 18.0.0 の Unihan の部首・画数・読み・JIS の符号の対応から作ったもの(tools/palette/kanji.py)
 Copyright © 1991-2026 Unicode, Inc.
 UNICODE LICENSE V3(全文は azooKey_emoji_dictionary_storage(Unicode の絵文字データと CLDR)の節)
 
-## SCOWL(英単語の表)
+## SCOWL(英単語のデータ)
 
 https://wordlist.aspell.net
 https://github.com/en-wl/wordlist/releases/tag/rel-2026.02.25
-英単語の表(data/english/english-words.txt)は，SCOWL 2026.02.25 の size 60 の語(アメリカとイギリスの綴り)から，英字だけの語を抜き出して並べたもの(tools/english/words.py)
+英単語のデータ(data/english/english-words.txt)は，SCOWL 2026.02.25 の size 60 の語(アメリカとイギリスの綴り)から，英字だけの語を抜き出して並べたもの(tools/english/words.py)
 
 ```
 Copyright 2000-2026 by Kevin Atkinson
@@ -609,22 +609,22 @@ https://creativecommons.org/licenses/by-sa/4.0/legalcode
 国立国会図書館が作成・提供・保証するものではありません。
 ```
 
-## 文字 n-gram の言語モデルの表(hajime-language-model)
+## 文字 n-gram の言語モデル(hajime-language-model)
 
 https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/language-model-v0.1.0
 作成: Tomoo Kikuchi．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 
-次の文の統計から作った表です．表にあるのは文字の並びごとの確率の対数だけで，元の文は含みません
+次の文の統計から作った言語モデルです．言語モデルにあるのは文字の並びごとの確率の対数だけで，元の文は含みません
 
 - 日本語版 Wikipedia(https://ja.wikipedia.org/)の 2023 年 11 月 1 日のダンプの 1,000,000 文．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 - Tatoeba(https://tatoeba.org/)の日本語の 80,772 文．Tatoeba の投稿者．CC BY 2.0 FR(https://creativecommons.org/licenses/by/2.0/fr/)
 
-## 探索の表と並べ直しの重み(hajime-search)
+## 探索のデータと並べ直しの重み(hajime-search)
 
 https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/search-v0.1.0
 作成: Tomoo Kikuchi．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 
-次の文の統計から作った表と，次の文で学習した重みです．表にあるのは文字の並び・語の組・読みの前後ごとの統計の値だけで，元の文は含みません
+次の文の統計から作ったデータと，次の文で学習した重みです．データにあるのは文字の並び・語の組・読みの前後ごとの統計の値だけで，元の文は含みません
 
 - 日本語版 Wikipedia(https://ja.wikipedia.org/)．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)．一部は zenz-v2.5-dataset に入っている文
 - zenz-v2.5-dataset(https://huggingface.co/datasets/Miwa-Keita/zenz-v2.5-dataset)の Web の文．llm-jp-corpus-v3(https://gitlab.llm-jp.nii.ac.jp/datasets/llm-jp-corpus-v3)のうち Common Crawl(https://commoncrawl.org/)に由来するもの．ODC-BY 1.0(https://opendatacommons.org/licenses/by/1-0/)と Common Crawl の利用条件(https://commoncrawl.org/terms-of-use)

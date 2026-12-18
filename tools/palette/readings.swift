@@ -1,5 +1,5 @@
 // 漢字を含む日本語の語の読みを，macOS の日本語の解析(CFStringTokenizer のローマ字の読み)でひらがなにする．
-// tools/palette/update.sh がパレットの表を作るときに動かす(アプリの中では動かさない)．
+// tools/palette/update.sh がパレットのデータを作るときに動かす(アプリの中では動かさない)．
 //
 // 使い方: swift tools/palette/readings.swift < 語の一覧 > 語<タブ>読み
 // 1 行に 1 語を読み，読みがひらがなと長音だけになった語だけを書く(記号や英字が残る語は書かない)．

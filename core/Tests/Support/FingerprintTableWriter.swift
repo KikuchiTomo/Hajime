@@ -1,6 +1,6 @@
 import Foundation
 
-/// テスト用に，指紋つきの回数の表(HJFT1)のファイルの中身を作る．値は 基点 + 刻み × 番号 で持つ(符号表なし)
+/// テスト用に，指紋つきの回数のデータ(HJFT1)のファイルの中身を作る．値は 基点 + 刻み × 番号 で持つ(符号表なし)
 public enum FingerprintTableWriter {
     public static func key(_ text: String) -> UInt64 {
         var key: UInt64 = 0xcbf2_9ce4_8422_2325

@@ -75,9 +75,9 @@ public enum DefaultSettings {
     public static let engineCandidateCount = 20
     /// 文字 n-gram の言語モデル(CharacterNGramModel)の点数に掛ける重みと，並べ直す文全体の候補の数．
     /// Zenzai を使わない変換で，辞書のコスト(対数)の上位の候補に 重み × 言語モデルの点数(対数) を足して並べ直す．
-    /// 2026-12-11 の計測(Linux，Tatoeba 8 万文と Wikipedia 100 万文から作った 4-gram の表，表記の違いを許した正解率)．
+    /// 2026-12-11 の計測(Linux，Tatoeba 8 万文と Wikipedia 100 万文から作った 4-gram のデータ，表記の違いを許した正解率)．
     /// Tatoeba 1,959 文は重み 0 で 87.3%，0.3 で 91.2%，0.6 で 92.2%，1.0 で 92.8%．AJIMEE-Bench 200 文は 0 で 51.5%，0.6 で 63.5%，1.0 で 62.5%
-    /// (ここまで Wikipedia 30 万文の表)．100 万文の表では重み 1.0 で 93.0% と 67.0%．変換の時間の中央値は変わらない(13.5 ミリ秒)
+    /// (ここまで Wikipedia 30 万文のデータ)．100 万文のデータでは重み 1.0 で 93.0% と 67.0%．変換の時間の中央値は変わらない(13.5 ミリ秒)
     public static let languageModelWeight: Float = 1.0
     public static let languageModelCandidateCount = 64
     /// 1 番目になる候補が辞書の 1 語だけのときに，辞書の値に足す言語モデルの点の重み(languageModelWeight の代わりに使う)．
@@ -101,21 +101,21 @@ public enum DefaultSettings {
     public static let singleWordPhraseEnds: [Character] = ["。", "、", "！", "？"]
     /// 言語モデルで文の終わりの点を足す，候補の末尾の文字．これ以外で終わる候補は，打っている途中の文として終わりの点を足さない
     public static let languageModelSentenceEnds: Set<Character> = ["。", "．", "！", "？", "!", "?"]
-    /// 探索の中で言語モデルの点を足す変換(試作．表を渡したときだけ働く)の設定．
-    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の並びの表)と，ラティスのノードごとに残す経路の数(表記の違う経路)．
-    /// 重みは，書き方をそろえた文から作った表に合わせた値(下の共起と表記の出やすさの重みも同じ)．開発用の 6,973 文で，
-    /// 前の表と前の重み(1.0，1.0，共起 1.0，表記の出やすさ 0.5)の 79.3% に対して 83.6% になることを確かめた
+    /// 探索の中で言語モデルの点を足す変換(試作．データを渡したときだけ働く)の設定．
+    /// 探索の中で足す点の重み(同梱の 4-gram と可変長の並びのデータ)と，ラティスのノードごとに残す経路の数(表記の違う経路)．
+    /// 重みは，書き方をそろえた文から作ったデータに合わせた値(下の共起と表記の出やすさの重みも同じ)．開発用の 6,973 文で，
+    /// 前のデータと前の重み(1.0，1.0，共起 1.0，表記の出やすさ 0.5)の 79.3% に対して 83.6% になることを確かめた
     public static let searchBundledWeight: Float = 0.75
     public static let searchTableWeight: Float = 1.5
     public static let searchPathCount = 16
-    /// 共起の表での再ランキング: 上位の何件を再ランキングするか，点の重み，組にするまとまりの間隔の上限
+    /// 共起のデータでの再ランキング: 上位の何件を再ランキングするか，点の重み，組にするまとまりの間隔の上限
     public static let pairCandidateCount = 16
     public static let pairWeight: Float = 1.5
     public static let pairReach = 8
     /// 共起の点の式で回数に足す値と，1 組の点の上限と下限(絶対値)
     public static let pairSmoothing = 0.5
     public static let pairScoreLimit = 3.0
-    /// 読みの文脈の表の点(前後の読みから同じ読みの語を選ぶ点)の重みと，読みごとの表記の出やすさの点の重み
+    /// 読みの文脈のデータの点(前後の読みから同じ読みの語を選ぶ点)の重みと，読みごとの表記の出やすさの点の重み
     public static let readingContextWeight = 0.25
     public static let readingPriorWeight = 0.75
     /// 読みの文脈の特徴に使う，隣の 2 字より外の読みの範囲(字数)
@@ -130,7 +130,7 @@ public enum DefaultSettings {
     public static let searchScoreCacheCount = 65_536
     /// 変換候補の語の書き直しの結果を覚えておく数の上限(語・読み・品詞の組．越えたら捨てて覚え直す)
     public static let maximumRewriteMemoEntries = 20_000
-    /// 言語モデルの表のファイルの大きさの上限(バイト)．これより大きいファイルは読まない
+    /// 言語モデルのファイルの大きさの上限(バイト)．これより大きいファイルは読まない
     public static let maximumLanguageModelFileBytes = 512 * 1024 * 1024
     /// 打っているあいだに出す変換の候補の数．続く語句の予測を求める数も同じ
     public static let suggestionCount = 5
@@ -193,7 +193,7 @@ public enum DefaultSettings {
     /// 位置は 1 から数えた何番目か．第 1 候補にはしないので 2 から(englishWordPositionRange)
     public static let commonEnglishWordPosition = 2
     public static let englishWordPositionRange = 2...9
-    /// 文の途中の，よく使う英単語の表に無い英語の辞書の語(「この」+「mage」+「を」)を英単語にした候補を並べる位置(1 から数えて 5 番目)．
+    /// 文の途中の，よく使う英単語のデータに無い英語の辞書の語(「この」+「mage」+「を」)を英単語にした候補を並べる位置(1 から数えて 5 番目)．
     /// 日本語の語の一部が英語の辞書の語と重なることが多い(「調べてみrune」)ので，日本語の上位の候補より後ろに置く．
     /// 範囲の上の端(hiddenEnglishWordPosition)は「表示しない」で，この語を候補に並べない
     public static let otherEnglishWordPosition = 5
@@ -201,7 +201,7 @@ public enum DefaultSettings {
     /// 位置の範囲を広げてこの値と重なるときは，設定の形式のバージョン(SettingsSchema)を上げて，書いてある値を移し替える
     public static let hiddenEnglishWordPosition = 10
     public static let otherEnglishWordPositionRange = englishWordPositionRange.lowerBound...hiddenEnglishWordPosition
-    /// よく使う英単語の表に無い語を文の途中で候補に並べるときの，語の最短の長さ(英字)．
+    /// よく使う英単語のデータに無い語を文の途中で候補に並べるときの，語の最短の長さ(英字)．
     /// 4 文字の語は日本語の語の一部と重なりやすい(rune・mono・sake・site)．日本語の 494 文で，4 文字からにすると 50 文，5 文字からにすると数文に候補が出た．
     /// 選べるのは，文の途中の英単語として調べる最短の長さ(minimumInnerEnglishWordLength)から
     public static let otherEnglishWordMinimumLength = 5
@@ -227,7 +227,7 @@ public enum DefaultSettings {
     /// 英単語の字数の分だけかなが減るので，短い側が有利になる偏りを打ち消す(「さかなとにく」の nato，「ちゃがいや」の gait は 10 前後．
     /// 本物の英単語を打った開発用の文は 27 以上だったが，評価の romaji 軸で issue・garage が日本語に壊れたため既定は 0 に戻した)．0 にすると上回るだけで英単語にする(同じビルドで比べるために差し替えられる)
     nonisolated(unsafe) public static var wordReadAsRomajiSentenceGain = 0.0
-    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
+    /// 終わりがかなの区切りに合う，よく使う英単語のデータに無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
     /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
     /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
     public static let rareWordReadAsRomajiCost = 23.0
@@ -515,15 +515,15 @@ public enum DefaultSettings {
     public static let fusionExtraSteps = 20
     /// 合議の 1 歩(推論 1 回など)の時間の移動平均がこれを超えたら(秒)，打鍵の合間に前もって求めた結果だけを使い，Space では求めない
     public static let fusionSlowStepThreshold = 0.008
-    /// 合議で，言語モデル・言語モデルの表・探索の点数を足して第 1 候補と候補の並びを決めるときの重み(CombinedSelection)．
+    /// 合議で，AI モデル・言語モデル・探索の点数を足して第 1 候補と候補の並びを決めるときの重み(CombinedSelection)．
     /// モデルの重みは，メインのモデル(Zenzai)，もう一方のモデル(jinen)の順．重みの数だけのモデルで採点する．
-    /// 探索の中で言語モデルの点を足す変換が使えるときだけ使う．表の点数の目盛りに合わせた値なので，表を替えたら決め直す．
-    /// 2026-12-12 に，書き方を直した文から作った表(言語モデルの表・文字の並び・組・まとまり・読みの文脈)を渡したエンジンの中の点数から決めた:
+    /// 探索の中で言語モデルの点を足す変換が使えるときだけ使う．データの点数の目盛りに合わせた値なので，データを替えたら決め直す．
+    /// 2026-12-12 に，書き方を直した文から作ったデータ(言語モデル・文字の並び・組・まとまり・読みの文脈)を渡したエンジンの中の点数から決めた:
     /// Tatoeba の 4,000 文の前半 2,000 文で，候補の中から正解の文を選ぶ確率がいちばん高くなる値．
     /// この 2,000 文の第 1 候補の正解は 86.5% → 93.0%(直った 154，壊れた 24)．モデルを 1 つにしたときの値は 0.7608，0.1347，0.0537，-0.5348(92.3%)
     public static let combinedSelectionWeights = CombinedSelection.Weights(models: [0.5170, 0.3858], table: 0.1435, search: 0.0448, missing: -0.8373)
     /// 文全体の候補を学習した重みで選び直せたとき(SentenceRanking)の重み．探索の値の代わりに，選び直しに使った点数(learned)を足す．
-    /// 選び直しの重みと言語モデルの表の点数の目盛りに合わせた値なので，どちらかを替えたら決め直す．
+    /// 選び直しの重みと言語モデルの点数の目盛りに合わせた値なので，どちらかを替えたら決め直す．
     /// 2026-12-13 に，Tatoeba の 2,000 文・書き分けの文と 1 語の開発用の半分で決め，残りの開発用の 7,563 行で確かめた
     /// (combinedSelectionWeights から，直った 75 行，壊れた 40 行)
     public static let learnedSelectionWeights = CombinedSelection.Weights(models: [0.4530, 0.4112], table: 0.1006, search: 0, learned: 0.2236, missing: -1.1889)
@@ -538,7 +538,7 @@ public enum DefaultSettings {
     public static let rereadingScoreMargin = -Double.infinity
     /// 合議の相手のモデルだけが出した別の表記は，合議の点数の差(相手のモデルの文 − 見えている文)が，この値の符号を変えたもの以上のときだけ見せる
     public static let rereadingFusionMargin = 2.0
-    /// 別の表記に替えた文の，言語モデルの表の点が，見えている文の点よりこれ(自然対数)を超えて低ければ見せない．
+    /// 別の表記に替えた文の，言語モデルの点が，見えている文の点よりこれ(自然対数)を超えて低ければ見せない．
     /// 調整用の文で数えると，正しい文に余計に出た候補の多くはこの差が大きい(待ちに → 街に は 7.9，携帯が → 形態が は 11)
     public static let rereadingSentenceMargin = 2.0
     /// 1 回の読み直しで見せる割れ(食い違った文節)の数の上限
@@ -858,7 +858,7 @@ public enum DefaultSettings {
     /// 顔文字の広いマス 1 つが占める四角いマスの数．1 行の広いマスの数は，列の数をこれで割ったもの(1 つ以上)
     public static let paletteWideCellSpan = 3
     /// Windows の版(ビルド番号の下限)ごとに，OS の絵文字の書体(Segoe UI Emoji)が描ける絵文字のバージョン．
-    /// Windows のエンジンのプロセスは書体を確かめられない(描くのは候補ウィンドウ)ので，この表でパレットに出す絵文字を絞る(R-26)．
+    /// Windows のエンジンのプロセスは書体を確かめられない(描くのは候補ウィンドウ)ので，このデータでパレットに出す絵文字を絞る(R-26)．
     /// 古い順に並べる．どれにも当たらなければ先頭の版にする
     public static let windowsEmojiVersions: [(build: Int, version: EmojiVersion)] = [
         (0, EmojiVersion(major: 12, minor: 0)),
@@ -883,17 +883,17 @@ public enum DefaultSettings {
     public static let paletteShowsCodePoints = true
     /// パレットの説明に出す読みの数
     public static let palettePreviewReadings = 4
-    /// 同梱のパレットの表のファイルの名前(アプリの中・Windows のインストール先に置く)
+    /// 同梱のパレットのデータのファイルの名前(アプリの中・Windows のインストール先に置く)
     public static let bundledPaletteFileName = "palette.tsv"
-    /// 同梱の絵文字の同じ意味の語の一覧のファイルの名前(パレットの表と同じ場所に置く)
+    /// 同梱の絵文字の同じ意味の語の一覧のファイルの名前(パレットのデータと同じ場所に置く)
     public static let bundledEmojiSynonymsFileName = "emoji-synonyms.tsv"
-    /// 同梱の漢字のパレットの表のファイルの名前(パレットの表と同じ場所に置く)
+    /// 同梱の漢字のパレットのデータのファイルの名前(パレットのデータと同じ場所に置く)
     public static let bundledKanjiFileName = "kanji.tsv"
-    /// パレットの表のファイルの大きさの上限．同梱の表は 700KB ほど(漢字の表は 400KB ほど)．壊れた大きなファイルを読み込まないため
+    /// パレットのデータのファイルの大きさの上限．同梱のデータは 700KB ほど(漢字のデータは 400KB ほど)．壊れた大きなファイルを読み込まないため
     public static let maximumPaletteFileBytes = 4 * 1024 * 1024
-    /// パレットの表の 1 つの文字の長さの上限(Character の数)．絵文字の組み合わせも 1 文字に数える
+    /// パレットのデータの 1 つの文字の長さの上限(Character の数)．絵文字の組み合わせも 1 文字に数える
     public static let maximumPaletteTextLength = 4
-    /// 顔文字の長さの上限(Character の数)．同梱の表の顔文字はいちばん長いもので 23 文字(tools/palette/build.py の KAOMOJI_MAX_LENGTH と同じ)
+    /// 顔文字の長さの上限(Character の数)．同梱のデータの顔文字はいちばん長いもので 23 文字(tools/palette/build.py の KAOMOJI_MAX_LENGTH と同じ)
     public static let maximumKaomojiTextLength = 32
     /// パレットで探したときに並べる項目の数の上限
     public static let maximumPaletteSearchResults = 400
@@ -956,10 +956,10 @@ public enum DefaultSettings {
     public static let bundledEnglishTermFileName = "english-terms.txt"
     /// 同梱の英語の語の辞書のファイルの大きさの上限．壊れた大きなファイルを読み込まないため
     public static let maximumEnglishTermFileBytes = 1024 * 1024
-    /// 同梱の英単語の表のファイルの名前(アプリの中・インストール先に置く)と，大きさの上限
+    /// 同梱の英単語のデータのファイルの名前(アプリの中・インストール先に置く)と，大きさの上限
     public static let bundledEnglishWordFileName = "english-words.txt"
     public static let maximumEnglishWordFileBytes = 4 * 1024 * 1024
-    /// 日本語の文の中でもよく使う英単語の表のファイルの名前(このリポジトリで書いた一覧．英単語の表と同じ形)
+    /// 日本語の文の中でもよく使う英単語のデータのファイルの名前(このリポジトリで書いた一覧．英単語のデータと同じ形)
     public static let bundledCommonEnglishWordFileName = "common-words.txt"
     /// 設定の画面で項目名の横に出す，その設定で出る候補の見本(打った文字と候補)．説明の文の代わりに見本で違いを見せる．
     /// どれも本物のエンジンで実際にその候補が出ることを SettingsExampleTests で確かめる(Windows の strings.rs の同じ名前の見本も同じ値．make check で比べる)

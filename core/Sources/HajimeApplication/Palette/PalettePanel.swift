@@ -295,7 +295,7 @@ public enum PaletteEntry: Sendable, Equatable {
     }
 }
 
-/// パレットのマス目のまとまり．ピン留め・よく使う文字・表のまとまり・探した結果
+/// パレットのマス目のまとまり．ピン留め・よく使う文字・並べる文字のまとまり・探した結果
 public struct PaletteSection: Sendable, Equatable {
     /// まとまりの種類．タブはこの種類ごとに 1 つ．漢字は 1 つの種類(部首・画数)の中に，画数や部首ごとのまとまりがいくつも並ぶ
     public enum Kind: Sendable, Hashable {

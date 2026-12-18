@@ -65,7 +65,7 @@ enum SegmentEvaluation {
 
     /// 書き出した語の並び(W 行)から，文節の区切りだけを求め直す．文の変換をやり直さないので，区切りの決まり(ClauseSplitter)を変えたあと
     /// 全部の文をすぐに測り直せる．区切りは Space と同じ処理(LatticeBuilder.clausePlan)で決める．文の語の並びが語の途中で切れている文だけ，
-    /// Zenzai を使わない変換で語の切れ目を求めるので，書き出したときと同じ辞書と言語モデルの表を渡す．
+    /// Zenzai を使わない変換で語の切れ目を求めるので，書き出したときと同じ辞書と言語モデルを渡す．
     /// 語の並びで分けられない文(文節が 1 つ)は，書き出したときの区切りのままにする
     static func replay(file: String, engine: AzooKeyConverterEngine, emoji: any EmojiLooking) throws {
         let lexicon = WordListLexicon()

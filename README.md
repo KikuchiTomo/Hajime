@@ -47,7 +47,7 @@ MIT License です([LICENSE](LICENSE))．
 
 使っているオープンソースソフトウェアの著作権表示は，[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります．
 
-探索の表と並べ直しの重みは CC BY-SA 4.0 で，日本語版 Wikipedia(CC BY-SA 4.0)，zenz-v2.5-dataset の Web の文(ODC-BY 1.0 と Common Crawl の利用条件)，Tatoeba(CC BY 2.0 FR)の文から作りました．元のデータの表示は THIRD_PARTY_NOTICES.md にあります．
+探索のデータと並べ直しの重みは CC BY-SA 4.0 で，日本語版 Wikipedia(CC BY-SA 4.0)，zenz-v2.5-dataset の Web の文(ODC-BY 1.0 と Common Crawl の利用条件)，Tatoeba(CC BY 2.0 FR)の文から作りました．元のデータの表示は THIRD_PARTY_NOTICES.md にあります．
 
 脆弱性の報告は [SECURITY.md](SECURITY.md) をご覧ください．
 

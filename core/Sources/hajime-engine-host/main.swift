@@ -34,7 +34,7 @@ enum HostPaths {
         return base.appendingPathComponent("haji.men", isDirectory: true).appendingPathComponent("IME", isDirectory: true)
     }
 
-    /// 実行ファイルと一緒に置いたもの(Zenzai モデル・かな漢字変換の辞書・連想の辞書・郵便番号の表)
+    /// 実行ファイルと一緒に置いたもの(Zenzai モデル・かな漢字変換の辞書・連想の辞書・郵便番号のデータ)
     static var installation: URL {
         URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     }
@@ -46,8 +46,8 @@ final class UnavailableEnglishLexicon: EnglishLexicon {
     func suggestions(for text: String) -> [String] { [] }
 }
 
-/// インストール先に置いた Zenzai モデルと Jinen モデル(Zenzai\・Jinen\)とかな漢字変換の辞書(Dictionary\)と言語モデルの表(LanguageModel\)と探索の表(SearchTables\)を，同時に確かめて読む．
-/// 無いか，大きさとハッシュが合わないものは使わずに動く(モデルが無ければ Zenzai なし・合議なし，辞書が無ければ azooKey に同梱の辞書，表が無ければ並べ直しなし)
+/// インストール先に置いた Zenzai モデルと Jinen モデル(Zenzai\・Jinen\)とかな漢字変換の辞書(Dictionary\)と言語モデル(LanguageModel\)と探索のデータ(SearchTables\)を，同時に確かめて読む．
+/// 無いか，大きさとハッシュが合わないものは使わずに動く(モデルが無ければ Zenzai なし・合議なし，辞書が無ければ azooKey に同梱の辞書，言語モデルが無ければ並べ直しなし)
 @MainActor
 func loadStartupResources()
     -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
@@ -78,8 +78,8 @@ func loadStartupResources()
         appVersion: version ?? "")
     return (accepted(resources.zenzai, name: "Zenzai(small)"), accepted(resources.fastZenzai, name: "Zenzai(xsmall)"),
             accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
-            accepted(resources.dictionary, name: "同梱の辞書"), accepted(resources.languageModel, name: "言語モデルの表"),
-            // 探索の表は合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，ここでは確かめず，
+            accepted(resources.dictionary, name: "同梱の辞書"), accepted(resources.languageModel, name: "言語モデル"),
+            // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，ここでは確かめず，
             // エンジンを作ったあとに裏で確かめて読み，読み終えたら切り替える(loadSearchTablesInBackground)
             (tablesDirectory, records, version ?? ""),
             ExtraVocabulary(store: vocabulary, outcome: resources.extraVocabulary, resolve: { LocalFilePath.url($0) }))
@@ -234,10 +234,10 @@ func run() -> Int32 {
         return 1
     }
     engine.apply(settings.current)
-    // 探索の表は裏で確かめて読み，読み終えたらその場で表ありの変換に切り替える
+    // 探索のデータは裏で確かめて読み，読み終えたらその場で探索のデータを使う変換に切り替える
     engine.loadSearchTablesInBackground(at: resources.searchTables.directory, records: resources.searchTables.records,
                                         appVersion: resources.searchTables.appVersion) { error in
-        FileHandle.standardError.write(Data("探索の表を使いません: \(error)\n".utf8))
+        FileHandle.standardError.write(Data("探索のデータを使いません: \(error)\n".utf8))
     }
     // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く．
     // ファイルは起動を待たせないようメインスレッドの外で読み，読めた単語が届いたら変換エンジンに渡す
@@ -280,7 +280,7 @@ func run() -> Int32 {
     #else
     let spellChecker = UnavailableEnglishLexicon()
     #endif
-    // 英単語かどうかは，同梱の英単語の表でも答える(OS や入っている辞書によらず同じ語を英単語にする)
+    // 英単語かどうかは，同梱の英単語のデータでも答える(OS や入っている辞書によらず同じ語を英単語にする)
     let englishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName))
     let commonEnglishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName))
     let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, commonWords: commonEnglishWords), terms: englishTerms)
@@ -326,7 +326,7 @@ func run() -> Int32 {
     let emojiVersion = DefaultSettings.linuxEmojiVersion
     #endif
     let paletteCatalog = PaletteCatalogFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledPaletteFileName), maximumVersion: emojiVersion)
-    // 絵文字に変換するときも同じ表から引く(描ける絵文字だけを出すため)
+    // 絵文字に変換するときも同じデータから引く(描ける絵文字だけを出すため)
     if settings.current.palette || settings.current.emojiConversion { paletteCatalog.preload() }
     let paletteUsage = FilePaletteUsageStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.paletteUsageFileName))
     let palette: PaletteServices? = PaletteServices(catalog: paletteCatalog, usage: paletteUsage, now: { Date() }, showsSelectionInClient: false)

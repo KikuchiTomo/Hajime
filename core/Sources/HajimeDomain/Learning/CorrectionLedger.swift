@@ -121,7 +121,7 @@ extension CorrectionRecord: CustomStringConvertible, CustomDebugStringConvertibl
     public var debugDescription: String { description }
 }
 
-/// 直した変換の記録の表(文脈学習．R-33)．1 行が 1 つの直しで，行の数に上限がある．
+/// 直した変換の記録のデータ(文脈学習．R-33)．1 行が 1 つの直しで，行の数に上限がある．
 /// 値の計算だけを持ち，ファイルの読み書きは CorrectionLedgerStoring の実装が行う
 public struct CorrectionLedger: Sendable, Equatable {
     /// 変えた行ひとつ．undo に渡すと元に戻る

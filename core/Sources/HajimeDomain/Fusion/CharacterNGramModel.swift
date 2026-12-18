@@ -5,18 +5,18 @@ import Foundation
 /// 辞書の語のコストと品詞のつながりだけでは選べない同音の語(「学校に遅れる」と「学校に送れる」)を，
 /// 前後の文字とのつながりで選ぶために使う．語の区切りに頼らないので，どの候補の文字列にも同じ基準で点が付く．
 ///
-/// ファイルの形は 2 つある(どちらもリトルエンディアン)．同梱する表は小さい HJLM2 で，HJLM1 は試しに作った表を読むために残してある．
+/// ファイルの形は 2 つある(どちらもリトルエンディアン)．同梱する言語モデルは小さい HJLM2 で，HJLM1 は試しに作ったデータを読むために残してある．
 /// - HJLM1: 印 8 バイト「HJLM1」，次数 UInt32，項目の数 UInt32，知らない文字の点 Float32，短い並びに下がるときの点 Float32，
 ///   並びのハッシュ(FNV-1a 64 ビット．昇順)UInt64 × 項目の数，条件付き確率の対数 Float32 × 項目の数
 /// - HJLM2: 印 8 バイト「HJLM2」，次数，項目の数，知らない文字の点，下がるときの点，区画の数 UInt32，指紋のビット数 UInt32，
 ///   点の最小値 Float32，点の刻み幅 Float32，区画の先頭位置 UInt32 ×(区画の数 + 1)，項目 5 バイト × 項目の数．
 ///   区画はハッシュの上位 32 ビットで決め，項目は「ハッシュの下位のビット(指紋)，丸めた点」を 40 ビットに詰めた値を区画の中で昇順に並べる．
-///   ハッシュそのものは持たないので，表に無い並びでも，同じ区画に同じ指紋があればその点が付く(まれ)
+///   ハッシュそのものは持たないので，データに無い並びでも，同じ区画に同じ指紋があればその点が付く(まれ)
 public struct CharacterNGramModel: Sendable {
     public enum FormatError: Error { case invalid }
 
     public let order: Int
-    /// ファイルの中身．配列に写さず，マップしたまま引く(73MB の表を起動のたびに読み直さない．メモリも OS のページキャッシュと共有する)
+    /// ファイルの中身．配列に写さず，マップしたまま引く(73MB のデータを起動のたびに読み直さない．メモリも OS のページキャッシュと共有する)
     private let data: Data
     private let count: Int
     private let unknown: Float
@@ -90,7 +90,7 @@ public struct CharacterNGramModel: Sendable {
         guard sorted else { throw FormatError.invalid }
     }
 
-    /// 文のもっともらしさ(自然対数)．長い並びが表に無ければ，短い並びに下げて点を引く
+    /// 文のもっともらしさ(自然対数)．長い並びがデータに無ければ，短い並びに下げて点を引く
     /// - Parameter leftContext: 文の前にある文字．並びの履歴にだけ使い，点は数えない(末尾の「次数 − 1」文字まで)．空なら文の始まりとして扱う
     /// - Parameter countsEnd: 文の終わりの点を足すか．打っている途中の文は続きがあるので，足さない
     public func logProbability(of text: String, after leftContext: String = "", countsEnd: Bool = true) -> Float {
@@ -117,7 +117,7 @@ public struct CharacterNGramModel: Sendable {
     }
 
     /// 並び(window)の最後の文字の点．window は最後の文字までの「次数」個の文字(足りない分は文の始まりの印で埋めてある)．
-    /// 長い並びが表に無ければ，短い並びに下げて点を引く
+    /// 長い並びがデータに無ければ，短い並びに下げて点を引く
     func term(ofLastIn window: UnsafeBufferPointer<Unicode.Scalar>, in bytes: UnsafeRawBufferPointer) -> Float {
         var penalty: Float = 0
         for length in stride(from: window.count, through: 1, by: -1) {
@@ -177,7 +177,7 @@ public struct CharacterNGramModel: Sendable {
         return Float(bitPattern: UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: Self.headerSize + count * 8 + low * 4, as: UInt32.self)))
     }
 
-    /// 並びの長さと UTF-8 のバイト列の FNV-1a(64 ビット)．表を作る道具(tools/language-model)と同じ計算にする
+    /// 並びの長さと UTF-8 のバイト列の FNV-1a(64 ビット)．データを作る道具(tools/language-model)と同じ計算にする
     static func hash(_ scalars: some Collection<Unicode.Scalar>) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         func mix(_ byte: UInt8) { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }

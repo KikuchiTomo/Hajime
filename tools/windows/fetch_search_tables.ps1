@@ -1,4 +1,4 @@
-﻿# 探索の表と並べ直しの重み(R-25)を取得して，大きさと SHA-256 を確かめる(tools/models/fetch_search_tables.sh の Windows 版)．
+﻿# 探索のデータと並べ直しの重み(R-25)を取得して，大きさと SHA-256 を確かめる(tools/models/fetch_search_tables.sh の Windows 版)．
 # ファイルの名前・大きさ・ハッシュ・取得元は tools/models/search-tables.tsv にある．
 # 取得元がまだ無い(source が「-」)あいだは，HAJIME_SEARCH_TABLES_SOURCE に手元の置き場所を渡したときだけ写す．
 #
@@ -23,22 +23,22 @@ function Test-Table([string]$Path, [long]$Size, [string]$Sha) {
 
 if ($Install) {
     if ($source -eq '-' -and -not (Test-Path -LiteralPath $store)) {
-        Write-Host '探索の表は入れません(取得元がまだ無く，手元にもありません)'
+        Write-Host '探索のデータは入れません(取得元がまだ無く，手元にもありません)'
         return
     }
     New-Item -ItemType Directory -Force -Path $Install | Out-Null
     foreach ($file in $files) {
         $path = Join-Path $store $file[1]
-        if (-not (Test-Table $path $file[2] $file[3])) { throw "探索の表が無いか，一覧と合いません: $($file[1])" }
+        if (-not (Test-Table $path $file[2] $file[3])) { throw "探索のデータが無いか，一覧と合いません: $($file[1])" }
         Copy-Item -LiteralPath $path -Destination $Install
     }
-    Write-Host "探索の表を入れました: $Install"
+    Write-Host "探索のデータを入れました: $Install"
     return
 }
 
 $local = $env:HAJIME_SEARCH_TABLES_SOURCE
 if ($source -eq '-' -and -not $local) {
-    Write-Host '探索の表は取得しません(取得元がまだありません)'
+    Write-Host '探索のデータは取得しません(取得元がまだありません)'
     return
 }
 New-Item -ItemType Directory -Force -Path $store | Out-Null

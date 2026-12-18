@@ -1,17 +1,17 @@
 import Foundation
 
-/// 辞書の 1 語を，読みの文脈の表を引く単位に割る表(試作)．
+/// 辞書の 1 語を，読みの文脈のデータを引く単位に割るデータ(試作)．
 ///
-/// 変換の辞書には「必要があります」「を掴む」のように，いくつかの語がつながった項目がある．読みの文脈の表は短い語ごとに数えたものなので，
-/// 項目をそのまま引くと表に無く，点が付かない．割り方は表を作るときに決めておき，ここでは引くだけにする．
-/// 表のキーは「S，読み(カタカナ)，表記」をタブでつないだ文字列で，値は割り方の番号．よくある割り方は番号ごとに中身を持ち，
-/// ほか(separateNumber)は，単位を 1 つずつ「S，読み，表記，何個目」で引く．表に無い項目は割らない
+/// 変換の辞書には「必要があります」「を掴む」のように，いくつかの語がつながった項目がある．読みの文脈のデータは短い語ごとに数えたものなので，
+/// 項目をそのまま引くとデータに無く，点が付かない．割り方はデータを作るときに決めておき，ここでは引くだけにする．
+/// データのキーは「S，読み(カタカナ)，表記」をタブでつないだ文字列で，値は割り方の番号．よくある割り方は番号ごとに中身を持ち，
+/// ほか(separateNumber)は，単位を 1 つずつ「S，読み，表記，何個目」で引く．データに無い項目は割らない
 public struct WordSplitTable: Sendable {
     public enum FormatError: Error, Equatable {
         case wrongKind
     }
 
-    /// 読みの文脈の表を引く単位 1 つ．項目の中の位置(字)
+    /// 読みの文脈のデータを引く単位 1 つ．項目の中の位置(字)
     public struct Piece: Sendable, Equatable {
         public let surface: Range<Int>
         public let reading: Range<Int>
@@ -50,7 +50,7 @@ public struct WordSplitTable: Sendable {
         }
     }
 
-    /// 項目のキー(「S，読み，表記」まで進めたもの)の割り方．表に無ければ nil(割らない)．空なら，点を付ける語を含まない
+    /// 項目のキー(「S，読み，表記」まで進めたもの)の割り方．データに無ければ nil(割らない)．空なら，点を付ける語を含まない
     func pieces(for key: UInt64) -> [Piece]? {
         table.withBytes { raw in
             guard let number = table.value(for: key, in: raw).map(Int.init) else { return nil }
@@ -71,7 +71,7 @@ public struct WordSplitTable: Sendable {
 
 extension SearchLanguageModel {
     /// 読み(reading)の range の位置にある辞書の 1 語(word)の，文脈の点と表記の出やすさの点(重みを掛ける前)．
-    /// 割り方の表にある語は単位ごとの点の合計，無い語は内容語(isContent)ならそのまま引いた点，内容語でなければ 0
+    /// 割り方のデータにある語は単位ごとの点の合計，無い語は内容語(isContent)ならそのまま引いた点，内容語でなければ 0
     public func wordScores(of word: String, reading: [Character], range: Range<Int>, isContent: Bool,
                            cache: inout ReadingContextCache) -> (context: Double, prior: Double) {
         guard let readingContext, !range.isEmpty, range.lowerBound >= 0, range.upperBound <= reading.count else { return (0, 0) }

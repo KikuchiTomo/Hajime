@@ -3,7 +3,7 @@ import HajimeDomain
 @testable import HajimePersistence
 import Testing
 
-@Suite("同梱のパレットの表のファイル")
+@Suite("同梱のパレットのデータのファイル")
 @MainActor
 struct PaletteCatalogFileTests {
     /// リポジトリの data/palette/palette.tsv
@@ -25,7 +25,7 @@ struct PaletteCatalogFileTests {
         #expect(file.index != nil)
     }
 
-    @Test("R-26: 同じ場所の漢字のパレットの表を読む．部首の魚から鮪を，読みの「さば」から鯖を引ける")
+    @Test("R-26: 同じ場所の漢字のパレットのデータを読む．部首の魚から鮪を，読みの「さば」から鯖を引ける")
     func readsKanji() async throws {
         let index = try #require(await PaletteCatalogFile(url: bundledFile, canRender: { _ in true }).waitForLoad())
         let table = index.kanji
@@ -43,11 +43,11 @@ struct PaletteCatalogFileTests {
         // 画数は日本の字の形で数える(辶 は 3 画)
         #expect(table.kanji(for: "近")?.strokes == 7)
         #expect(table.kanji(withStrokes: 19).contains(mackerel))
-        // 部首の字と別の形は，どれも表の漢字(日本語の書体で描ける)
+        // 部首の字と別の形は，どれもデータの漢字(日本語の書体で描ける)
         for radical in table.radicals {
             for shape in [radical.text] + radical.variants { #expect(table.kanji(for: shape) != nil, "\(shape)") }
         }
-        // 表が無ければ，絵文字と記号だけで始める
+        // データが無ければ，絵文字と記号だけで始める
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -65,7 +65,7 @@ struct PaletteCatalogFileTests {
         #expect(index.search.search(PaletteSearch.Query(typed: "", kana: "ならば")).first?.text == "⇒")
     }
 
-    @Test("R-26: 同じ場所の絵文字の同じ意味の語の一覧を読む．一覧の絵文字はどれもパレットの表にある")
+    @Test("R-26: 同じ場所の絵文字の同じ意味の語の一覧を読む．一覧の絵文字はどれもパレットのデータにある")
     func readsSynonyms() async throws {
         let index = try #require(await PaletteCatalogFile(url: bundledFile, canRender: { _ in true }).waitForLoad())
         let coffee = index.search.emoji(reading: "こーひー", word: EmojiWord(text: "コーヒー", isNoun: true), limit: 2)
@@ -73,10 +73,10 @@ struct PaletteCatalogFileTests {
         let text = try String(contentsOf: bundledFile.deletingLastPathComponent().appendingPathComponent(DefaultSettings.bundledEmojiSynonymsFileName),
                               encoding: .utf8)
         let missing = EmojiSynonyms(text: text).allEmoji.filter { index.catalog.item(for: $0)?.kind != .emoji }
-        #expect(missing.isEmpty, "パレットの表に無い絵文字: \(missing.sorted())")
+        #expect(missing.isEmpty, "パレットのデータに無い絵文字: \(missing.sorted())")
     }
 
-    @Test("R-26: 見本をどれも描けなければ絵文字を除かない．ファイルが無ければ表を渡さない")
+    @Test("R-26: 見本をどれも描けなければ絵文字を除かない．ファイルが無ければデータを渡さない")
     func fallbacks() async throws {
         let all = try #require(await PaletteCatalogFile(url: bundledFile, canRender: { _ in false }).waitForLoad())
         #expect(all.catalog.items.contains { $0.version == EmojiVersion(major: 17, minor: 0) })

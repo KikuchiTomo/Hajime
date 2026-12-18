@@ -40,7 +40,7 @@ targets:
       - path: ../../LICENSES
         type: folder
         buildPhase: resources
-      # 郵便番号の表(R-13)．data/postal は tools/postal/update.sh で作る
+      # 郵便番号のデータ(R-13)．data/postal は tools/postal/update.sh で作る
       - path: ../../data/postal/postal-codes.tsv
         buildPhase: resources
       # 連想変換の辞書(R-18)．data/thesaurus は tools/thesaurus/update.sh で日本語 WordNet から作る
@@ -58,19 +58,19 @@ targets:
       # 英語の語の辞書(R-24)．このリポジトリで書いた一覧
       - path: ../../data/english/english-terms.txt
         buildPhase: resources
-      # 英単語の表(R-24)．tools/english/update-words.sh が SCOWL から作る
+      # 英単語のデータ(R-24)．tools/english/update-words.sh が SCOWL から作る
       - path: ../../data/english/english-words.txt
         buildPhase: resources
-      # 日本語の文の中でもよく使う英単語の表(R-02)．このリポジトリで書いた一覧
+      # 日本語の文の中でもよく使う英単語のデータ(R-02)．このリポジトリで書いた一覧
       - path: ../../data/english/common-words.txt
         buildPhase: resources
-      # 絵文字と記号のパレットの表(R-26)．palette.tsv は tools/palette/update.sh で作る
+      # 絵文字と記号のパレットのデータ(R-26)．palette.tsv は tools/palette/update.sh で作る
       - path: ../../data/palette/palette.tsv
         buildPhase: resources
-      # 変換の候補に足す絵文字の，同じ意味の語の一覧(R-26)．手で書く．パレットの表と同じ場所から読む
+      # 変換の候補に足す絵文字の，同じ意味の語の一覧(R-26)．手で書く．パレットのデータと同じ場所から読む
       - path: ../../data/palette/emoji-synonyms.tsv
         buildPhase: resources
-      # 漢字のパレットの表(R-26)．tools/palette/update-kanji.sh が Unicode の Unihan から作る．パレットの表と同じ場所から読む
+      # 漢字のパレットのデータ(R-26)．tools/palette/update-kanji.sh が Unicode の Unihan から作る．パレットのデータと同じ場所から読む
       - path: ../../data/palette/kanji.tsv
         buildPhase: resources
     postBuildScripts:
@@ -99,14 +99,14 @@ targets:
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-small-Q5_K_M.gguf
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-xsmall-Q5_K_M.gguf
-      - name: 言語モデルの表を入れる
+      - name: 言語モデルを入れる
         path: ../../tools/macos/copy_language_model.sh
         inputFiles:
           - $(SRCROOT)/../../tools/macos/copy_language_model.sh
           - $(SRCROOT)/../../../models/hajime-language-model-0.1.0.bin
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LanguageModel/hajime-language-model-0.1.0.bin
-      - name: 探索の表を入れる
+      - name: 探索のデータを入れる
         path: ../../tools/macos/copy_search_tables.sh
         inputFiles:
           - $(SRCROOT)/../../tools/macos/copy_search_tables.sh

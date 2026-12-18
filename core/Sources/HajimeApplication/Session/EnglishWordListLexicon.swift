@@ -1,14 +1,14 @@
 import HajimeDomain
 
-/// 英単語の辞書に，同梱の英単語の表(R-24)の語を足したもの．
+/// 英単語の辞書に，同梱の英単語のデータ(R-24)の語を足したもの．
 /// OS のスペルチェッカーは OS や入っている辞書で知っている語が違い(Linux は Hunspell の辞書が無ければ 1 語も知らない)，
-/// イギリスの綴り(colour)も知らないことがあるので，英単語かどうかは同梱の表でも答える．
+/// イギリスの綴り(colour)も知らないことがあるので，英単語かどうかは同梱のデータでも答える．
 /// 綴りの誤りに近い語は，今までどおり OS のスペルチェッカーに聞く
 @MainActor
 public final class EnglishWordListLexicon: EnglishLexicon {
     private let base: any EnglishLexicon
     private let words: any EnglishWordProviding
-    /// 日本語の文の中でもよく使う英単語の表(data/english/common-words.txt)．無ければ，どの語もよく使う語とは答えない
+    /// 日本語の文の中でもよく使う英単語のデータ(data/english/common-words.txt)．無ければ，どの語もよく使う語とは答えない
     private let commonWords: (any EnglishWordProviding)?
 
     public init(_ base: any EnglishLexicon, words: any EnglishWordProviding, commonWords: (any EnglishWordProviding)? = nil) {
@@ -25,7 +25,7 @@ public final class EnglishWordListLexicon: EnglishLexicon {
         (words.englishWords?.contains(text) ?? false) || base.isWord(text)
     }
 
-    /// 同梱の表にある語だけを候補にする．OS の辞書の候補には，めったに使わない語や語尾を付けて作った語(mergefy)が混ざり，
+    /// 同梱のデータにある語だけを候補にする．OS の辞書の候補には，めったに使わない語や語尾を付けて作った語(mergefy)が混ざり，
     /// 辞書に無い名前(mergify)を別の語に直してしまうため
     public func suggestions(for text: String) -> [String] {
         let suggestions = base.suggestions(for: text)

@@ -16,9 +16,9 @@ enum EnglishTermCheck {
         EnglishTerms(bundled: EnglishTermFile(url: bundledURL), settings: settings)
     }
 
-    /// 日本語の文の中でもよく使う英単語の表
+    /// 日本語の文の中でもよく使う英単語のデータ
     static let bundledCommonWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)
-    /// 同梱の英単語の表
+    /// 同梱の英単語のデータ
     static let bundledWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)
 
     /// 1 行に「語・読み・語の並び・もっともらしさ・候補の先頭 3 つ・英語の語が第 1 候補か」をタブで区切って出す

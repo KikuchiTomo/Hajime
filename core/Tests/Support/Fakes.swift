@@ -138,7 +138,7 @@ public final class FakeConverter: KanaKanjiConverting {
     public var languageModelScores: [String: Double] = [:]
     public var predictionTexts: [String: [String]] = [:]
     public func segmentationWords(for reading: String) -> [Candidate.Word] { words[reading] ?? [] }
-    /// 文ごとの言語モデルの表の点．無い文は 0(どの文も同じ点)．nil なら表が無いものとして振る舞う
+    /// 文ごとの言語モデルの点．無い文は 0(どの文も同じ点)．nil ならデータが無いものとして振る舞う
     public var sentenceScoreTable: [String: Double]? = [:]
     public func sentenceScores(of texts: [String]) -> [Double]? { sentenceScoreTable.map { table in texts.map { table[$0] ?? 0 } } }
     /// 語の区切りを裏で求める作り(prepareSegmentationWords)をまねるとき，求め終えるまでに呼び直す回数．0 なら手元にあるものとして返す
@@ -355,7 +355,7 @@ public final class FakeEnglishTermProvider: EnglishTermProviding {
     }
 }
 
-/// 絵文字の表の代わり．読みごとの絵文字と名前を返し，確定した絵文字と読みを覚える
+/// 絵文字のデータの代わり．読みごとの絵文字と名前を返し，確定した絵文字と読みを覚える
 @MainActor
 public final class FakeEmoji: EmojiLooking {
     public let table: [String: [String]]
@@ -367,7 +367,7 @@ public final class FakeEmoji: EmojiLooking {
         self.names = names
     }
 
-    /// 文節の語(word)は覚えておく(テストで確かめる)．照らし合わせはパレットの表(EmojiRelevance)でするので，ここでは読みだけで引く
+    /// 文節の語(word)は覚えておく(テストで確かめる)．照らし合わせはパレットのデータ(EmojiRelevance)でするので，ここでは読みだけで引く
     public private(set) var words: [String: EmojiWord] = [:]
     public func emoji(for reading: String, word: EmojiWord, limit: Int) -> [String] {
         words[reading] = word
@@ -377,12 +377,12 @@ public final class FakeEmoji: EmojiLooking {
     public func didCommit(_ emoji: String, reading: String) { committed.append((emoji, reading)) }
 }
 
-/// 決まった表を渡すパレットの表(R-26)．index を nil にすると読み込み中として振る舞う
+/// 決まったデータを渡すパレットのデータ(R-26)．index を nil にすると読み込み中として振る舞う
 @MainActor
 public final class FakePaletteCatalog: PaletteCatalogProviding {
     public var index: PaletteIndex?
 
-    /// kanji は漢字のパレットの表(data/palette/kanji.tsv の形)
+    /// kanji は漢字のパレットのデータ(data/palette/kanji.tsv の形)
     public init(_ text: String, kanji: String = "") {
         self.index = PaletteIndex(catalog: PaletteCatalog(text: text), kanji: KanjiTable(text: kanji))
     }
@@ -405,7 +405,7 @@ public final class FakePaletteUsageStore: PaletteUsageStoring {
     }
 }
 
-/// 表記ごとの点数を表から返す採点(検証木の代わり)．問い合わせを覚える
+/// 表記ごとの点数をデータから返す採点(検証木の代わり)．問い合わせを覚える
 @MainActor
 public final class FakeCandidateScorer: CandidateScoring {
     /// 表記 → 点数．無い表記は nil(採点できなかった)
@@ -432,7 +432,7 @@ public final class FakeCandidateScorer: CandidateScoring {
     }
 }
 
-/// 表記ごとの対数確率を表から返す採点(SentenceScoring)．問い合わせを覚える
+/// 表記ごとの対数確率をデータから返す採点(SentenceScoring)．問い合わせを覚える
 @MainActor
 public final class FakeSentenceScorer: SentenceScoring {
     /// 表記 → 対数確率．無い表記は nil(採点できなかった)
@@ -521,7 +521,7 @@ public final class FakeCandidateFuser: CandidateFusing {
         }
         guard var result = results[reading] else { return }
         if keepingFirst { result.first = false }
-        // converter.candidates(for:) は求めた読みを記録するので，表を直に引く
+        // converter.candidates(for:) は求めた読みを記録するので，データを直に引く
         if let entry = converter.table[reading]?.first(where: { ($0.readingCount ?? reading.count) == reading.count }) {
             let current = Candidate(text: entry.text, readingCount: reading.count, origin: .engine(id: 0), words: converter.candidateWords[entry.text] ?? [])
             let challenger = Candidate(text: result.text, readingCount: reading.count, origin: .engine(id: 3000),

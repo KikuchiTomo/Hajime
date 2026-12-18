@@ -1,25 +1,25 @@
-"""文字 n-gram の言語モデルの表(core の CharacterNGramModel が読む HJLM2 形式)を作る．
+"""文字 n-gram の言語モデル(core の CharacterNGramModel が読む HJLM2 形式)を作る．
 
 使い方:
     python3 -I tools/language-model/build.py <出力> <文のファイル>… [--order 4] [--minimum-count 2] [--exclude <TSV>…] [--prune-every <文の数>] [--format 1|2]
-    python3 -I tools/language-model/build.py <出力> --convert <HJLM1 の表>
+    python3 -I tools/language-model/build.py <出力> --convert <HJLM1 の言語モデル>
 
 - 文のファイルは 1 行 1 文のテキスト(UTF-8)．「読み<TAB>文」の TSV なら 2 列目を使う
 - --exclude の TSV(読み<TAB>期待する変換．「|」区切りで複数)は評価に使う文．期待する変換と同じ文と，
   8 文字以上の期待する変換を含む文は学習に使わない(評価の文で学習すると正解率が高く出るため)
-- 表には，長さ 1 から次数までの文字の並びごとに，条件付き確率の対数 log(回数 / 前の並びの回数) を入れる．
-  長さ 3 以上の並びは --minimum-count 回より少ないものを捨てる．並びが表に無いときは，読む側が短い並びに下げて点を引く(stupid backoff)
+- データには，長さ 1 から次数までの文字の並びごとに，条件付き確率の対数 log(回数 / 前の並びの回数) を入れる．
+  長さ 3 以上の並びは --minimum-count 回より少ないものを捨てる．並びがデータに無いときは，読む側が短い並びに下げて点を引く(stupid backoff)
 - 並びのキーは，並びの長さと UTF-8 のバイト列の FNV-1a(64 ビット)．core の CharacterNGramModel.hash と同じ計算
 
 - --prune-every を付けると，その数の文を読むごとに，1 回しか出ていない長さ 3 以上の並びを捨てる(メモリを抑える．
   あとでもう一度出た並びは 1 から数え直すので，回数は少し小さくなる)
 
 - HJLM2(既定)は 1 項目 5 バイトの小さい形．キーの上位 32 ビットで区画に分け，区画の中に「キーの下位 28 ビットの指紋 + 12 ビットに丸めた点」を
-  昇順に並べる．同じ区画で指紋が重なった並びは，点の大きい方だけを残す．表に無い並びでも，区画の中に同じ指紋があればその点が付く
+  昇順に並べる．同じ区画で指紋が重なった並びは，点の大きい方だけを残す．データに無い並びでも，区画の中に同じ指紋があればその点が付く
   (区画あたり平均 8 項目なら，1 回の参照で約 13 万分の 1)．--format 1 は 1 項目 12 バイトの HJLM1(キーと点をそのまま持つ)
-- --convert は，HJLM1 の表を同じ中身の HJLM2 に書き直す(文から作り直さずに済む)
+- --convert は，HJLM1 のデータを同じ中身の HJLM2 に書き直す(文から作り直さずに済む)
 
-学習に使う文はライセンスを確かめたものだけにし，表を配布するときは出典を THIRD_PARTY_NOTICES.md に書く．
+学習に使う文はライセンスを確かめたものだけにし，データを配布するときは出典を THIRD_PARTY_NOTICES.md に書く．
 文の中身はどこにも送らない(このスクリプトは通信しない)．
 """
 import argparse
@@ -94,10 +94,10 @@ def read_hjlm1(path):
     with open(path, "rb") as file:
         data = file.read()
     if data[:8] != MAGIC:
-        raise SystemExit("HJLM1 の表ではありません: " + path)
+        raise SystemExit("HJLM1 のデータではありません: " + path)
     order, count, unknown, backoff = struct.unpack_from("<IIff", data, 8)
     if len(data) != 24 + 12 * count:
-        raise SystemExit("表の大きさが合いません: " + path)
+        raise SystemExit("データの大きさが合いません: " + path)
     keys = struct.unpack_from(f"<{count}Q", data, 24)
     values = struct.unpack_from(f"<{count}f", data, 24 + 8 * count)
     return order, unknown, backoff, dict(zip(keys, values))

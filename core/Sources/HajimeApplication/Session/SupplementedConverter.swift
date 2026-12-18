@@ -64,13 +64,13 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private var hasLeftContext = false
     /// 入力位置の前の文字の末尾．直した変換の記録の場面を比べるのに使う
     private var leadingText = ""
-    /// ユーザー辞書とリンクした辞書を読みで引く表．どちらかの単語が変わったときだけ作り直す
+    /// ユーザー辞書とリンクした辞書を読みで引くための索引．どちらかの単語が変わったときだけ作り直す
     private var dictionaryIndex: (source: [UserDictionaryEntry], linked: [UserDictionaryEntry], words: [String: [(word: String, comment: String)]]) = ([], [], [:])
     /// リンクした辞書の単語を返すもの．無ければリンクした辞書は使わない
     private let linkedDictionaries: (any LinkedDictionaryReading)?
     /// 直した変換の記録(文脈学習．R-33)．無ければ使わない
     private let corrections: (any CorrectionLedgerStoring)?
-    /// 記録を文に当てる表．記録が変わったときだけ作り直す
+    /// 記録を文に当てるための索引．記録が変わったときだけ作り直す
     private var correctionIndex: (ledger: CorrectionLedger, index: CorrectionIndex)?
     /// 取り込んだ辞書を引くもの．無ければ取り込んだ辞書は使わない
     private let lookup: (any DictionaryLookup)?
@@ -125,7 +125,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         self.postalCodes = postalCodes
         self.emoji = emoji
         self.lookup = dictionaries
-        // 合議が候補を並べるとき，利用者が前に直した語を含む候補に小さな点を足す(R-33)．足す点は記録の表だけで決まる
+        // 合議が候補を並べるとき，利用者が前に直した語を含む候補に小さな点を足す(R-33)．足す点は記録のデータだけで決まる
         if corrections != nil {
             base.setPreference { [weak self] candidate, reading in self?.correctionPreference(of: candidate, reading: reading) ?? 0 }
         }

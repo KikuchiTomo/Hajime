@@ -46,7 +46,7 @@ public struct RereadingJudge {
             : ClauseDisagreement.Vote(reader: .otherModel, words: challenger.words, fusionMargin: margin)
     }
 
-    /// 別の表記に替えた文と見えている文の，言語モデルの表の点の差を入れる．表が無ければ nil のまま
+    /// 別の表記に替えた文と見えている文の，言語モデルの点の差を入れる．データが無ければ nil のまま
     public func withSentenceGaps(_ marks: [ClauseDisagreement.Mark], clauses: [ClauseDisagreement.Clause]) -> [ClauseDisagreement.Mark] {
         let texts = clauses.map(\.text)
         return marks.map { mark in

@@ -1,19 +1,19 @@
 import Foundation
 import HajimeDomain
 
-/// パレットの表(R-26)から，かな漢字変換の候補に足す絵文字を読みで引く(設定の「絵文字に変換」)．
+/// パレットのデータ(R-26)から，かな漢字変換の候補に足す絵文字を読みで引く(設定の「絵文字に変換」)．
 ///
-/// パレットと同じ表を使うので，OS が描けない新しい絵文字は出さず(PaletteCatalogFile が除く)，肌の色はパレットで選んだ色にする．
+/// パレットと同じデータを使うので，OS が描けない新しい絵文字は出さず(PaletteCatalogFile が除く)，肌の色はパレットで選んだ色にする．
 /// 変換で選んだ絵文字は，パレットの使い方(PaletteUsage)に読みを探した語として覚える．パレットでその読みで探して選んだときと
-/// 同じ記録なので，どちらで選んでも次からその読みの絵文字の先頭に出る．表を読み終えるまでは絵文字を出さない
+/// 同じ記録なので，どちらで選んでも次からその読みの絵文字の先頭に出る．データを読み終えるまでは絵文字を出さない
 @MainActor
 public final class PaletteEmojiLookup: EmojiLooking {
     private let catalog: any PaletteCatalogProviding
     private let usage: any PaletteUsageStoring
     private let settings: any SettingsReading
     private let now: () -> Date
-    /// 引いた名前(名前の無い絵文字は nil)．名前は候補のウィンドウを描くたびに引くので，表を頭から探し直さないよう覚える．
-    /// 覚えるのは表の絵文字の数まで
+    /// 引いた名前(名前の無い絵文字は nil)．名前は候補のウィンドウを描くたびに引くので，データを頭から探し直さないよう覚える．
+    /// 覚えるのはデータの絵文字の数まで
     private var names: [String: String?] = [:]
 
     public init(catalog: any PaletteCatalogProviding, usage: any PaletteUsageStoring, settings: any SettingsReading, now: @escaping () -> Date) {

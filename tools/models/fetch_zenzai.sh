@@ -1,6 +1,6 @@
 #!/bin/sh
 # Zenzai モデル(small と xsmall)と，合議(ADR 0016 の案 2)に使う Jinen モデル(small と xsmall)と，
-# 文字 n-gram の言語モデルの表(R-25)を取得し，SHA-256 を確かめる．
+# 文字 n-gram の言語モデル(R-25)を取得し，SHA-256 を確かめる．
 # リポジトリには入れず，リポジトリの外に置く．
 # 取得元とバージョンを変えるときは，core/Sources/HajimeEngine/ZenzaiModel.swift・JinenModel.swift・LanguageModelFile.swift の値・tools/windows/fetch_zenzai.ps1・
 # docs/dev/adr/0006-zenzai.md・0016-reading-aligned-fusion.md を一緒に変える．
@@ -52,11 +52,11 @@ fetch "jinen-v2-xsmall-Q5_K_M.gguf" \
   "https://huggingface.co/togatogah/jinen-v2-xsmall.gguf/resolve/3910fd01bf4ba86eca89617f18db9b0c1c5b2283/jinen-v2-xsmall-Q5_K_M.gguf" \
   "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fjinen-v2-xsmall-3910fd0/jinen-v2-xsmall-Q5_K_M.gguf" \
   "24ff3af5db712fbbb4aa9254ee28ec4d731207134471ab68b06c1828726284c2"
-# 文字 n-gram の言語モデルの表(CC BY-SA 4.0．日本語版 Wikipedia と Tatoeba の文の統計から作った．THIRD_PARTY_NOTICES.md)．
+# 文字 n-gram の言語モデル(CC BY-SA 4.0．日本語版 Wikipedia と Tatoeba の文の統計から作った．THIRD_PARTY_NOTICES.md)．
 # Zenzai を使わない変換の並べ直しに使う(R-25)．KikuchiTomo/hajime-dictionary の Releases にだけ置いてあるので，予備の取得元は無い
 fetch "hajime-language-model-0.1.0.bin" \
   "https://github.com/KikuchiTomo/hajime-dictionary/releases/download/language-model-v0.1.0/hajime-language-model-0.1.0.bin" \
   "" \
   "4e0aca9402bd88ca9b0df4e1c4bbeaa72197327eb8018f68ac04a1ca9e0e9874"
-# 探索の表と並べ直しの重み(取得元とハッシュは search-tables.tsv)
+# 探索のデータと並べ直しの重み(取得元とハッシュは search-tables.tsv)
 "$root/tools/models/fetch_search_tables.sh" "$destination"

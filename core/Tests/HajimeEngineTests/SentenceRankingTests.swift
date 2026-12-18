@@ -62,7 +62,7 @@ struct SentenceRankingTests {
         var count = good
         count[0] = 47
         #expect(throws: SentenceRankingWeights.FormatError.invalid) { _ = try SentenceRankingWeights(data: count) }
-        // 学習した重みは，共起の表と一緒でなければ受け付けない
+        // 学習した重みは，共起のデータと一緒でなければ受け付けない
         let sequences = try FingerprintTable(data: Writer.data(kind: 1, values: [Writer.key("学"): -1]))
         #expect(throws: SearchLanguageModel.FormatError.wrongKind) { _ = try SearchLanguageModel(sequences: sequences, ranking: weights) }
     }
@@ -139,7 +139,7 @@ struct SentenceRankingTests {
 
     @Test("特徴: 探索の点の内訳，字種ごとの字数，まとまりと共起の点，疎な特徴の種類ごとの数")
     func buildsFeatures() throws {
-        // まとまりの表に「機関」(20 回)と「構造」(5 回未満)，組の表に「機関 → 構造」(点 2)を入れる．疎な重みは全部 1 段
+        // まとまりのデータに「機関」(20 回)と「構造」(5 回未満)，組のデータに「機関 → 構造」(点 2)を入れる．疎な重みは全部 1 段
         let frequent: Double = log(20.0), rare: Double = log(4.0)
         let model = try model(dense: [:], sparse: 1, runs: ["機関": frequent, "構造": rare], pairs: [Writer.pairKey("機関", "構造"): 2])
         let weights = try #require(model.ranking)
@@ -156,11 +156,11 @@ struct SentenceRankingTests {
         #expect(Array(features[3...7]) == [-10, -8, 2, -1, 0.5])
         // 語 4 つ，漢字 4 字，ひらがな 1 字，カタカナ 2 字
         #expect(Array(features[9...12]) == [4, 4, 1, 2])
-        // まとまりは「機関」「構造」「ガス」．表にある組は 1 つ(隣どうしで，どちらも 2 字以上)．「ガス」は表に無いので組にならない
+        // まとまりは「機関」「構造」「ガス」．データにある組は 1 つ(隣どうしで，どちらも 2 字以上)．「ガス」はデータに無いので組にならない
         #expect(isClose(features[1], 2, within: 0.02) && features[8] == 0 && features[13] == 1 && features[14] == 0)
         #expect(isClose(features[15], 2, within: 0.02) && features[16] == 0 && isClose(features[17], 2, within: 0.02) && isClose(features[18], 2, within: 0.02) && features[19] == 0)
         #expect(isClose(features[20], 2, within: 0.02) && isClose(features[21], 2, within: 0.02))
-        // 表に無いまとまり 1 つ，まとまり 3 つ，5 回未満か表に無いまとまり 2 つ，log(回数)の合計，まとまりごとの最良の組の点(組の無い「ガス」は −3)
+        // データに無いまとまり 1 つ，まとまり 3 つ，5 回未満かデータに無いまとまり 2 つ，log(回数)の合計，まとまりごとの最良の組の点(組の無い「ガス」は −3)
         #expect(features[22] == 1 && features[23] == 3 && features[24] == 2)
         #expect(isClose(features[25], frequent + rare, within: 0.1) && isClose(features[26], 1, within: 0.05))
         // かな 1 字の語 1 つ(の)，辞書の値が低い語 1 つ(構造)，固有名詞 1 つ(構造)

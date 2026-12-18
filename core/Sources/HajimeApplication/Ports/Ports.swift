@@ -41,12 +41,12 @@ public protocol KanaKanjiConverting: AnyObject {
     /// Zenzai が書き換えた候補は語の区切りを持たないことがあるので，区切りはこちらで決める
     func segmentationWords(for reading: String) -> [Candidate.Word]
     /// 利用者が前に直した語を含む文の候補に，合議で足す点数を返すもの(直した変換の記録．R-33)．nil なら足さない．
-    /// 点数は記録の表だけで決まるので，速い PC でも遅い PC でも同じ答えになる
+    /// 点数は記録のデータだけで決まるので，速い PC でも遅い PC でも同じ答えになる
     func setPreference(_ provider: (@MainActor (_ candidate: Candidate, _ reading: String) -> Double)?)
     /// 表記を読みの語に切った並び(辞書で，その表記になる語の並びを引く)．Zenzai や別のモデルが出した文節は語の区切りと固有名詞の種類を持たないので，
     /// 直した変換の記録(R-33)で，直した語だけを取り出すのに使う．確定のときの 1 回だけ呼ぶ．作れなければ nil
     func alignedWords(of text: String, reading: String) -> [Candidate.Word]?
-    /// 文として自然かを，文字の並びの言語モデルの表で採点する(自然対数．大きいほどよい)．表が無ければ nil．
+    /// 文として自然かを，文字の並びの言語モデルで採点する(自然対数．大きいほどよい)．データが無ければ nil．
     /// 読み直しで，見えている文と，文節を別の表記に替えた文を比べるのに使う
     func sentenceScores(of texts: [String]) -> [Double]?
     /// segmentationWords の変換を，待たずに裏で求めておく．手元にあれば true．false なら裏で求めているので，true になるまで呼び直す．
@@ -342,7 +342,7 @@ public protocol UsageReading: AnyObject {
     func reset()
 }
 
-/// 郵便番号から住所を引くポート(R-13)．表は端末の中にあり，通信しない
+/// 郵便番号から住所を引くポート(R-13)．データは端末の中にあり，通信しない
 @MainActor
 public protocol PostalCodeLooking: AnyObject {
     /// 7 桁の郵便番号の住所．無ければ空
@@ -363,14 +363,14 @@ public protocol EnglishTermProviding: AnyObject {
     var englishTerms: EnglishTermDictionary? { get }
 }
 
-/// 同梱の英単語の表を渡すポート(R-24)．表は端末の中にあり，通信しない
+/// 同梱の英単語のデータを渡すポート(R-24)．データは端末の中にあり，通信しない
 @MainActor
 public protocol EnglishWordProviding: AnyObject {
-    /// 同梱の英単語の表．読めなければ nil(OS のスペルチェッカーだけを使う)
+    /// 同梱の英単語のデータ．読めなければ nil(OS のスペルチェッカーだけを使う)
     var englishWords: EnglishWordList? { get }
 }
 
-/// 読みから絵文字を引くポート(「なく」→ 😢)．表は端末の中にあり，通信しない
+/// 読みから絵文字を引くポート(「なく」→ 😢)．データは端末の中にあり，通信しない
 @MainActor
 public protocol EmojiLooking: AnyObject {
     /// 読みと同じ読みの絵文字(前方一致では引かない)のうち，文節の語(word．第 1 候補の表記と名詞か)と名前の語が合うもの(EmojiRelevance)．

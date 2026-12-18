@@ -9,7 +9,7 @@ private let environment = ProcessInfo.processInfo.environment
 private let hasModels = environment["HAJIME_ZENZAI_MODEL"] != nil && environment["HAJIME_JINEN_MODEL"] != nil
     && environment["HAJIME_BUNDLED_DICTIONARY"] != nil
 
-/// 合議で，2 つのモデル・言語モデルの表・探索の点数を足して選ぶ(CombinedSelection)．本物のモデルが要るので，
+/// 合議で，2 つのモデル・言語モデル・探索の点数を足して選ぶ(CombinedSelection)．本物のモデルが要るので，
 /// 環境変数 HAJIME_ZENZAI_MODEL・HAJIME_JINEN_MODEL・HAJIME_BUNDLED_DICTIONARY があるときだけ動かす(make test-zenzai)
 @Suite("合議で点数を足して選ぶ(本物のモデル)")
 @MainActor
@@ -17,12 +17,12 @@ struct CombinedSelectionEngineTests {
     private let reading = "ようせいをうたっていた"
     private let context = "入学案内に経営者２世の"
 
-    /// 文の終わりの 1 項目だけを持つ言語モデルの表(どの文字にも同じ点が付く)
+    /// 文の終わりの 1 項目だけを持つ言語モデル(どの文字にも同じ点が付く)
     private func flatLanguageModel() throws -> CharacterNGramModel {
         try LanguageModelTableWriter.model(["$": -2])
     }
 
-    /// 文字を 1 つだけ持つ探索の表(どの候補にもほぼ同じ点が付く．探索の中で点を足す変換を使える状態にするため)
+    /// 文字を 1 つだけ持つ探索のデータ(どの候補にもほぼ同じ点が付く．探索の中で点を足す変換を使える状態にするため)
     private func searchModel() throws -> SearchLanguageModel {
         let values = [FingerprintTableWriter.key("の"): -5.0]
         return try SearchLanguageModel(sequences: try FingerprintTable(data: FingerprintTableWriter.data(kind: 1, values: values, total: 100_000)))
@@ -157,7 +157,7 @@ struct CombinedSelectionEngineTests {
         session.endComposition()
     }
 
-    @Test("言語モデルの表と探索の表が無いか，切り替えで止めたときは，今までの合議で決める(並びは空)", .enabled(if: hasModels))
+    @Test("言語モデルと探索のデータが無いか，切り替えで止めたときは，今までの合議で決める(並びは空)", .enabled(if: hasModels))
     func fallsBackWithoutTables() throws {
         let plain = try makeEngine(tables: false)
         let session = plain.makeSession()

@@ -1,7 +1,7 @@
 import HajimeDomain
 
 extension PalettePanel.Preview {
-    /// 選んでいる文字の説明．名前は同梱の表の値(CLDR の名前)と Unicode の文字の名前から決め，どこで定めた名前かを添える．
+    /// 選んでいる文字の説明．名前は同梱のデータの値(CLDR の名前)と Unicode の文字の名前から決め，どこで定めた名前かを添える．
     /// text は入れる文字(肌の色を当てたもの)．出さない設定の項目は空にする
     public init(item: PaletteItem, text: String, fields: PalettePanel.PreviewFields, isPinned: Bool) {
         let name = item.japaneseName.isEmpty ? item.englishName : item.japaneseName
@@ -17,8 +17,8 @@ extension PalettePanel.Preview {
             isPinned: isPinned)
     }
 
-    /// 見出しの名前を定めたところ．表の「名前の出どころ」の列(tools/palette/build.py)のとおりに，CLDR の名前か Hajime IME が付けた名前かを示す．
-    /// 顔文字の名前は読みなので示さない．列の無い前の形の表では，絵文字だけ CLDR と示す(絵文字の名前はすべて CLDR の短い名前)
+    /// 見出しの名前を定めたところ．データの「名前の出どころ」の列(tools/palette/build.py)のとおりに，CLDR の名前か Hajime IME が付けた名前かを示す．
+    /// 顔文字の名前は読みなので示さない．列の無い前の形のデータでは，絵文字だけ CLDR と示す(絵文字の名前はすべて CLDR の短い名前)
     private static func nameSource(of item: PaletteItem) -> String? {
         guard item.kind != .kaomoji, !item.japaneseName.isEmpty || !item.englishName.isEmpty else { return nil }
         switch item.nameSource ?? (item.kind == .emoji ? .cldr : nil) {
@@ -29,7 +29,7 @@ extension PalettePanel.Preview {
     }
 
     /// Unicode の名前．異体字セレクタを除いて 1 つの符号位置なら UCD の名前(Swift の Unicode のデータ．Windows のエンジンでも同じ)．
-    /// 並びと，Swift の Unicode のデータより新しい絵文字は，表の英語の名前(CLDR の英語の短い名前)．顔文字には名前が無い
+    /// 並びと，Swift の Unicode のデータより新しい絵文字は，データの英語の名前(CLDR の英語の短い名前)．顔文字には名前が無い
     private static func unicodeName(of item: PaletteItem) -> (name: String, source: String)? {
         guard item.kind != .kaomoji else { return nil }
         let scalars = item.text.unicodeScalars.filter { !$0.properties.isVariationSelector }
@@ -53,7 +53,7 @@ extension PalettePanel.Preview {
 }
 
 extension PalettePanel.Preview {
-    /// 選んでいる漢字の説明．見出しに部首と部首を除いた画数(「魚部 8 画」)を出して総画数を添え，表に音読み(カタカナ)・訓読み・コードポイントを出す．
+    /// 選んでいる漢字の説明．見出しに部首と部首を除いた画数(「魚部 8 画」)を出して総画数を添え，データに音読み(カタカナ)・訓読み・コードポイントを出す．
     /// 読みは設定の「読み」，コードポイントは設定の「コードポイント」に従う
     public init(kanji: Kanji, radical: KanjiRadical?, fields: PalettePanel.PreviewFields, isPinned: Bool) {
         let place = [radical.map { PaletteStrings.radical($0.text) }, PaletteStrings.strokes(kanji.residualStrokes)].compactMap { $0 }
@@ -65,7 +65,7 @@ extension PalettePanel.Preview {
             isPinned: isPinned)
     }
 
-    /// 選んでいる索引のマス(部首)の説明．見出しに部首の名前(「水部」)と別の形(氵)を出して部首の画数を添え，表に名前の読みを出す
+    /// 選んでいる索引のマス(部首)の説明．見出しに部首の名前(「水部」)と別の形(氵)を出して部首の画数を添え，データに名前の読みを出す
     public init(radical: KanjiRadical, fields: PalettePanel.PreviewFields) {
         self.init(text: radical.text, name: ([PaletteStrings.radical(radical.text)] + radical.variants).joined(separator: " "),
                   nameSource: PaletteStrings.strokes(radical.strokes), readings: fields.readings ? radical.names : [], canPin: false)

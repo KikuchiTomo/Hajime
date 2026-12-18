@@ -1,11 +1,11 @@
 import Foundation
 import HajimeApplication
 
-/// アプリに同梱した郵便番号の表(data/postal/postal-codes.tsv)を引く(R-13)．
+/// アプリに同梱した郵便番号のデータ(data/postal/postal-codes.tsv)を引く(R-13)．
 /// 初めて引くときに読み込む(郵便番号を打たない人には読み込む手間をかけない)．通信しない
 @MainActor
 public final class PostalCodeFile: PostalCodeLooking {
-    /// 表の大きさの上限．同梱の表は 10MB ほど(町域と大口事業所の郵便番号)．壊れた大きなファイルを読み込まないため
+    /// データの大きさの上限．同梱のデータは 10MB ほど(町域と大口事業所の郵便番号)．壊れた大きなファイルを読み込まないため
     static let maximumBytes = 32 * 1024 * 1024
 
     private let url: URL

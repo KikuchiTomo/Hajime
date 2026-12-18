@@ -7,7 +7,7 @@ import HajimeDomain
 /// - 矢印でマス目を動き，Tab と ⇧Tab でまとまりを移り，⌃Tab で絵文字・記号・顔文字・漢字を順に切り替える(PaletteKeymap)
 /// - Enter で選んでいる文字を入れる．⇧Enter は閉じずに続けて入れる．⌥Enter で肌の色の帯を開く
 /// - Esc は肌の色の帯を閉じ，探す語を消し，最後にパレットを閉じる
-/// - マス目の並びは表の順で変えない．ピン留めとよく使う文字はその上に写しとして出し，よく使う文字は開いたときだけ作り直す
+/// - マス目の並びはデータの順で変えない．ピン留めとよく使う文字はその上に写しとして出し，よく使う文字は開いたときだけ作り直す
 ///   (開いているあいだに並びが変わると，覚えた位置で選べなくなるため)
 /// - 顔文字は広いマスに並べる．ピン留め・よく使う文字・探した結果には，今の種類と同じ仲間(PaletteFamily)の種類だけを出す
 /// - 漢字は，探す欄が空なら部首と画数の索引を出す．索引のマスを Enter か押して選ぶと，その部首・画数の漢字のマス目へ進む．
@@ -124,7 +124,7 @@ final class PaletteSession {
         }
         if event.modifiers.contains(.command) { return .closeAndPassThrough }
         if picker != nil { picker = nil }
-        // ⌃・⌥ との組み合わせは文字として打たない(表に無い組み合わせは何もしない)
+        // ⌃・⌥ との組み合わせは文字として打たない(データに無い組み合わせは何もしない)
         guard !event.modifiers.contains(.control), !event.modifiers.contains(.option) else { return .none }
         switch event.key {
         case .character(let character):
@@ -370,7 +370,7 @@ final class PaletteSession {
     private func refreshShortcuts(refreshingFrequent: Bool = true) {
         guard let index else { return }
         let usage = services.usage.usage
-        // 文字を，その仲間の項目にする．漢字は漢字の表から，ほかは絵文字と記号と顔文字の表から引く(仲間の違う文字は nil)
+        // 文字を，その仲間の項目にする．漢字は漢字のデータから，ほかは絵文字と記号と顔文字のデータから引く(仲間の違う文字は nil)
         let item: (String, PaletteFamily) -> PaletteItem? = { text, family in
             if family == .kanji { return index.kanji.kanji(for: text).map(PaletteKanjiBrowser.item) }
             return index.catalog.item(for: text).flatMap { $0.kind.family == family ? $0 : nil }
@@ -626,7 +626,7 @@ final class PaletteSession {
                                           shortcodes: current.paletteShowsShortcodes, codePoints: current.paletteShowsCodePoints)
     }
 
-    /// 選んでいるマスの説明．漢字は漢字の表から部首・画数・読みを引き，索引のマスは部首の名前か画数を出す
+    /// 選んでいるマスの説明．漢字は漢字のデータから部首・画数・読みを引き，索引のマスは部首の名前か画数を出す
     private func preview(of entry: PaletteEntry, text: (PaletteItem) -> String, pinned: Set<String>) -> PalettePanel.Preview? {
         let table = index?.kanji
         switch entry {

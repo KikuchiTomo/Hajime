@@ -1,8 +1,8 @@
-/// パレットに並べる文字の一覧．同梱の表(data/palette/palette.tsv)を読み，表の順に持つ．
+/// パレットに並べる文字の一覧．同梱のデータ(data/palette/palette.tsv)を読み，データの順に持つ．
 ///
 /// 行は「種類<タブ>まとまり<タブ>文字<タブ>絵文字のバージョン<タブ>日本語の名前<タブ>名前の読み<タブ>英語の名前<タブ>読み<タブ>キーワード<タブ>ショートコード<タブ>肌の色の形<タブ>名前の出どころ」．
-/// 名前の出どころの列は無くてもよい(前の形の表も読む)．
-/// 読みから後ろの列は | で区切る．# で始まる行は注記．表は tools/palette/update.sh が作る
+/// 名前の出どころの列は無くてもよい(前の形のデータも読む)．
+/// 読みから後ろの列は | で区切る．# で始まる行は注記．データは tools/palette/update.sh が作る
 public struct PaletteCatalog: Sendable, Equatable {
     public private(set) var items: [PaletteItem]
 
@@ -10,7 +10,7 @@ public struct PaletteCatalog: Sendable, Equatable {
         self.items = items
     }
 
-    /// 表の中身を読む．形の合わない行と，知らない種類・まとまりの行は飛ばす(新しいバージョンの表を古いアプリで読んでも動くように)
+    /// データの中身を読む．形の合わない行と，知らない種類・まとまりの行は飛ばす(新しいバージョンのデータを古いアプリで読んでも動くように)
     public init(text: String) {
         var items: [PaletteItem] = []
         var seen = Set<String>()
