@@ -110,9 +110,10 @@ public struct CombinedSelectionJob {
     ///   - learnedWeights: 探索の候補のすべてに，学習した重みで求めた点数があるときに，weights の代わりに使う重み．モデルの数は weights と同じにする．
     ///     nil ならいつも weights を使う
     ///   - searchCount: 言語モデルを使わない変換の候補を，上から何件まで比べるか
+    ///   - promotionMargin: 第 1 候補のかなを漢字にしただけの表記を，点数の差がこの値以内なら前に出す(NotationPromotion)．0 なら出さない
     @MainActor
     public mutating func advance(_ sources: Sources, weights baseWeights: CombinedSelection.Weights, learnedWeights: CombinedSelection.Weights? = nil,
-                                 searchCount: Int) -> Outcome? {
+                                 searchCount: Int, promotionMargin: Double = 0) -> Outcome? {
         let weights = hasLearned ? learnedWeights ?? baseWeights : baseWeights
         // 学習した重みを使うときは，今の重みでも 1 番目になりうる候補を採点する(並びは 2 つの重みの 1 番目で決める)
         let alternative: CombinedSelection.Weights? = hasLearned && learnedWeights != nil ? baseWeights : nil
@@ -141,7 +142,9 @@ public struct CombinedSelectionJob {
             stage = .scoring
         case .scoring:
             let together = models.map(\.scoresTogether)
-            guard let work = nextWork(scoresTogether: together, weights: weights, alternative: alternative) else { return outcome(weights, alternative: alternative) }
+            guard let work = nextWork(scoresTogether: together, weights: weights, alternative: alternative, promotionMargin: promotionMargin) else {
+                return outcome(weights, alternative: alternative, promotionMargin: promotionMargin)
+            }
             // まだ推論が終わっていなければ，同じ所をもう一度呼んでもらう
             guard let scores = models[work.model].logProbabilities(of: work.items.map { items[$0].candidate.text }, reading: sources.reading,
                                                                    leftContext: sources.leftContext) else { return nil }
@@ -150,19 +153,19 @@ public struct CombinedSelectionJob {
                 items[index].scoredModels = work.model + 1
                 items[index].failed = score == nil
             }
-            updateDecision(modelCount: models.count, weights: weights, alternative: alternative)
+            updateDecision(modelCount: models.count, weights: weights, alternative: alternative, promotionMargin: promotionMargin)
         }
         return nil
     }
 
     /// 次に採点するもの．今の第 1 候補と別のモデルの候補 → 1 番目になりうる候補 → 残りの候補の順に，先頭のモデルから採点する．
     /// 採点するものが残っていなければ nil
-    private func nextWork(scoresTogether: [Bool], weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?) -> Work? {
+    private func nextWork(scoresTogether: [Bool], weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Work? {
         let waiting = items.indices.filter { !items[$0].failed && items[$0].scoredModels < scoresTogether.count }
         let leading = waiting.filter { $0 < leadingCount }
         if !leading.isEmpty { return work(leading, scoresTogether) }
         if decidedFirst == nil {
-            let best = contenders(modelCount: scoresTogether.count, weights: weights, alternative: alternative)
+            let best = contenders(modelCount: scoresTogether.count, weights: weights, alternative: alternative, promotionMargin: promotionMargin)
             if !best.isEmpty { return work(best, scoresTogether) }
         }
         return waiting.isEmpty ? nil : work(waiting, scoresTogether)
@@ -177,13 +180,14 @@ public struct CombinedSelectionJob {
 
     /// まだ採点し終えていないが，1 番目になりうる候補(上限の高い順)．
     /// 対数確率は 0 以下なので，採点していないモデルの点数を 0 とした値が，その候補の点数の上限になる
-    private func contenders(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?) -> [Int] {
-        let first = contenders(modelCount: modelCount, weights: weights)
+    private func contenders(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> [Int] {
+        let first = contenders(modelCount: modelCount, weights: weights, promotionMargin: promotionMargin)
         guard let alternative else { return first }
-        return first + contenders(modelCount: modelCount, weights: alternative).filter { !first.contains($0) }
+        return first + contenders(modelCount: modelCount, weights: alternative, promotionMargin: promotionMargin).filter { !first.contains($0) }
     }
 
-    private func contenders(modelCount: Int, weights: CombinedSelection.Weights) -> [Int] {
+    /// 漢字側に寄せる規則(NotationPromotion)が第 1 候補を替えうるので，上限が最高点より promotionMargin 以内の候補も，採点して決める
+    private func contenders(modelCount: Int, weights: CombinedSelection.Weights, promotionMargin: Double) -> [Int] {
         let bounds = CombinedSelection.totals(items.map { item in
             var entry = item.entry
             for model in item.scoredModels..<max(modelCount, item.scoredModels) where !item.failed { entry.models[model] = 0 }
@@ -194,15 +198,15 @@ public struct CombinedSelectionJob {
         let open = items.indices.filter { !items[$0].failed && items[$0].scoredModels < modelCount }
         // 上限が求まらない候補と，重みが負で上限にならないときは，省かない
         guard let best, weights.models.allSatisfy({ $0 >= 0 }) else { return open }
-        return open.filter { (bounds[$0] ?? .infinity) >= best }.sorted { (bounds[$0] ?? .infinity, $1) > (bounds[$1] ?? .infinity, $0) }
+        return open.filter { (bounds[$0] ?? .infinity) >= best - max(promotionMargin, 0) }.sorted { (bounds[$0] ?? .infinity, $1) > (bounds[$1] ?? .infinity, $0) }
     }
 
     /// 1 番目が決まったら覚える．今の第 1 候補を採点できなかったときは並びを使わないので，決めない
-    private mutating func updateDecision(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?) {
+    private mutating func updateDecision(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) {
         guard decidedFirst == nil, items[0].scoredModels >= modelCount, !items[0].failed,
               items.prefix(leadingCount).allSatisfy({ $0.failed || $0.scoredModels >= modelCount }),
-              contenders(modelCount: modelCount, weights: weights, alternative: alternative).isEmpty else { return }
-        decidedFirst = ordered(weights, alternative: alternative).first.map { items[$0].candidate }
+              contenders(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin).isEmpty else { return }
+        decidedFirst = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first.map { items[$0].candidate }
     }
 
     /// 言語モデルの文の点数．文の終わりの点は，句点などで終わる候補にだけ足す(文の変換の再ランキングと同じ)
@@ -211,16 +215,19 @@ public struct CombinedSelectionJob {
         return Double(sources.table.logProbability(of: text, after: sources.tableContext, countsEnd: ends))
     }
 
-    /// 並び．学習した重みを使うときは，今の重みの並びとの 1 番目の漢字の数で選ぶ(CombinedSelection.order)
-    private func ordered(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?) -> [Int] {
-        guard let alternative else { return CombinedSelection.order(items.map(\.entry), weights: weights) }
-        return CombinedSelection.order(items.map(\.entry), texts: items.map(\.candidate.text), base: alternative, learned: weights)
+    /// 並び．学習した重みを使うときは，今の重みの並びとの 1 番目の漢字の数で選ぶ(CombinedSelection.order)．
+    /// そのあと，かなを漢字に替えただけの表記が僅差なら前に出す(NotationPromotion)
+    private func ordered(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> [Int] {
+        let entries = items.map(\.entry)
+        let texts = items.map(\.candidate.text)
+        let order = alternative.map { CombinedSelection.order(entries, texts: texts, base: $0, learned: weights) } ?? CombinedSelection.order(entries, weights: weights)
+        return NotationPromotion.promoted(order, totals: CombinedSelection.totals(entries, weights: weights), texts: texts, margin: promotionMargin)
     }
 
-    private func outcome(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?) -> Outcome {
+    private func outcome(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Outcome {
         let entries = items.map(\.entry)
         let totals = CombinedSelection.totals(entries, weights: weights)
-        let ranking = ordered(weights, alternative: alternative).map { items[$0].candidate }
+        let ranking = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).map { items[$0].candidate }
         var arbitration: FirstCandidateArbitration.Scores?
         let current = items[0].entry.models
         if let challengerText, items[0].candidate.text != challengerText,

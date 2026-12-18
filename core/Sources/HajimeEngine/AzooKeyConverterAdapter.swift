@@ -304,6 +304,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     public var learnedSelectionWeights: CombinedSelection.Weights? = DefaultSettings.learnedSelectionWeights
     /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数
     public var combinedSelectionSearchCount = DefaultSettings.combinedSelectionSearchCount
+    /// 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(NotationPromotion)．0 なら出さない
+    public var notationPromotionMargin = DefaultSettings.notationPromotionMargin
 
     /// 点数を足して選ぶときに使う言語モデル．使わないときは nil(今までの合議で決める)．
     /// 探索の値の目盛りは探索の中で言語モデルの点を足す変換のものなので，その変換が使えるときだけ使う
@@ -1708,7 +1710,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         case .selecting(var selection, let challenger, let table):
             guard let result = selection.advance(selectionSources(reading, jinen: jinen, table: table), weights: engine.combinedSelectionWeights,
                                                  learnedWeights: engine.learnedSelectionWeights,
-                                                 searchCount: engine.combinedSelectionSearchCount) else {
+                                                 searchCount: engine.combinedSelectionSearchCount, promotionMargin: engine.notationPromotionMargin) else {
                 job.stage = .selecting(selection, challenger: challenger, table: table)
                 if let first = selection.decidedFirst, !keepsFusionFirst { decidedFirsts[reading] = first }
                 break

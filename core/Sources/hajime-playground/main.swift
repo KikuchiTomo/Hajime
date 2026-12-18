@@ -87,7 +87,7 @@ import HajimeEngine
 // --jinen <Jinen モデル> [--jinen-variant small|xsmall] で，別のモデル(jinen)との合議を試す(ADR 0016 の案 2)．--evaluate と --evaluate-operations で使う
 // --jinen と --ngram と --search-table を付けると，合議でAI モデル・言語モデル・探索の点数を足して第 1 候補と候補の並びを決める．
 // --no-combined-selection で今までの合議に戻し，--selection-weights <モデルの重み(モデルの数だけ),言語モデル,探索の値,探索の候補に無い表記に足す値> で重みを，
-// --selection-search-count <数> で比べる探索の候補の数(変換器が返す 5 件まで)を替える．モデルの重みは，メインのモデル(Zenzai)，もう一方のモデル(jinen)の順で，
+// --selection-search-count <数> で比べる探索の候補の数(変換器が返す 5 件まで)を替える．--notation-margin <点数の差> で，かなを漢字に替えただけの表記を前に出す差を替える(0 で出さない)．モデルの重みは，メインのモデル(Zenzai)，もう一方のモデル(jinen)の順で，
 // 1 つだけ渡すとメインのモデルだけで採点する(例: 0.65,0.28,0.16,0.05,1.3 は 2 つのモデル，0.9,0.16,0.05,1.3 は 1 つのモデル)
 // --wait-for-models を付けると，時間による切り替え(入力中に Zenzai を使わない・採点と合議を Space で待たない)をやめ，結果を必ず待つ
 // --dictionary の辞書に専門用語の辞書(terms.tsv．R-29)があれば，アプリと同じく既定の設定(すべての分野)で使う．--no-terms を付けると使わない
@@ -159,6 +159,8 @@ MainActor.assumeIsolated {
             playground.engine.learnedSelectionWeights = nil
         }
         if let count = arguments.value(of: "--selection-search-count").flatMap(Int.init) { playground.engine.combinedSelectionSearchCount = count }
+        // 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(0 なら出さない．同じビルドで比べるため)
+        if let margin = arguments.value(of: "--notation-margin").flatMap(Double.init) { playground.engine.notationPromotionMargin = margin }
         print("Zenzai: \(playground.engine.usesZenzai ? "あり" : "なし")")
         if playground.usesFusion { print("合議: jinen") }
         // 読み<TAB>表記 の行ごとに，表記を読みにそろえられるかを出す(合議で別のモデルの候補が落ちた理由を調べる)

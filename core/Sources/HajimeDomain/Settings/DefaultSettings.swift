@@ -529,6 +529,9 @@ public enum DefaultSettings {
     public static let learnedSelectionWeights = CombinedSelection.Weights(models: [0.4530, 0.4112], table: 0.1006, search: 0, learned: 0.2236, missing: -1.1889)
     /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数(値の高い順)
     public static let combinedSelectionSearchCount = 5
+    /// 点数を足して選んだ第 1 候補の，ひらがなを漢字に替えただけの表記(NotationPromotion)を，点数の差がこの値(足した点数の目盛り)以内なら第 1 候補にする．0 以下なら替えない．
+    /// 2026-12-18 に，Tatoeba・ウェブ・Wikipedia の開発用の文(約 1,500 文の抜き取り)で，壊れた文が 0 のまま直った文が最も多い幅から選んだ
+    public static let notationPromotionMargin = 0.8
     /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数
     public static let listRankedLeadCount = 3
     /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．調整用の文 1,000 文(評価の文とは別)で決めた．
