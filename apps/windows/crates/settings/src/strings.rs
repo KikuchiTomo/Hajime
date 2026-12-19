@@ -199,6 +199,7 @@ pub mod choice {
     pub const INPUT_STYLE: &str = "入力方式";
     pub const KEYBOARD_LAYOUT: &str = "キー配列";
     pub const THUMB_SHIFT_KEYS: &str = "親指キー";
+    pub const THUMB_SHIFT_LAYOUT: &str = "親指シフト入力の配列";
     pub const THUMB_SHIFT_WINDOW: &str = "同時打鍵の判定時間";
     pub const ENGLISH_INPUT_LIVE_CONVERSION: &str = "英字入力のライブ変換";
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
@@ -1578,6 +1579,7 @@ pub mod sync {
         ("recordsUsage", "入力の統計を記録"),
         ("keyboardLayout", "キー配列"),
         ("thumbShiftKeys", "親指キー"),
+        ("thumbShiftLayout", "親指シフト入力の配列"),
         ("thumbShiftWindow", "同時打鍵の判定時間"),
         ("keymap", "キー設定"),
         ("symbolRules", "記号"),

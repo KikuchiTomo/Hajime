@@ -496,9 +496,10 @@ public final class InputSession {
     private var chordLayout: ChordLayout? {
         let current = settings.current
         guard current.usesChordLayout else { return nil }
-        if let cache = chordLayoutCache, cache.rules == current.chordLayoutRows, cache.keys == current.thumbShiftKeys { return cache.layout }
+        let rules = current.chordRules ?? []
+        if let cache = chordLayoutCache, cache.rules == rules, cache.keys == current.thumbShiftKeys { return cache.layout }
         let layout = current.chordLayout
-        chordLayoutCache = (current.chordLayoutRows, current.thumbShiftKeys, layout)
+        chordLayoutCache = (rules, current.thumbShiftKeys, layout)
         return layout
     }
 
