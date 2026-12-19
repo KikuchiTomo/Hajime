@@ -324,10 +324,6 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     public var combinedSelectionSearchCount = DefaultSettings.combinedSelectionSearchCount
     /// 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(NotationPromotion)．0 なら出さない
     public var notationPromotionMargin = DefaultSettings.notationPromotionMargin
-    /// AI モデルに渡す左の文脈の最大の長さ(文字数)．評価の道具で変えて比べる
-    public var leftContextLength = DefaultSettings.maximumLeftContextLength
-    /// 同じ入力の中で先に確定した文字を，AI モデルの左の文脈に続けるか(文節ごとに確定したあとの変換)．評価の道具で前後を比べるために切れる
-    public var continuesContextAfterCommit = true
 
     /// 点数を足して選ぶときに使う言語モデル．使わないときは nil(今までの合議で決める)．
     /// 探索の値の目盛りは探索の中で言語モデルの点を足す変換のものなので，その変換が使えるときだけ使う
@@ -338,7 +334,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// jinen だけで読みを変換する(評価の道具が 1 文の時間を測るのに使う)．使う大きさは設定の jinenModel で決まる．使えなければ nil
     public func jinenConversion(reading: String, leftContext: String?) -> String? {
-        jinen?.convert(reading: reading, leftContext: leftContext ?? "", maximumLeftContextLength: leftContextLength)?.text
+        jinen?.convert(reading: reading, leftContext: leftContext ?? "", maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)?.text
     }
 
     /// 表記を読みにそろえられるか(評価の道具用)．そろえた表記を返す．そろえられなければ nil
@@ -548,7 +544,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             versionDependentMode: .v3(.init(
                 leftSideContext: leftContext,
                 rightSideContext: rightContext,
-                maxLeftSideContextLength: leftContextLength,
+                maxLeftSideContextLength: DefaultSettings.maximumLeftContextLength,
                 maxRightSideContextLength: DefaultSettings.maximumRightContextLength
             ))
         )
@@ -577,7 +573,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             // 和暦と西暦の読み替え(「れいわ8ねん」→「2026年」)や数の桁区切りは azooKey が出す．
             // 「きょう」→ 日付の候補は SupplementedConverter が出す(設定の dateConversion)
             specialCandidateProviders: KanaKanjiConverter.defaultSpecialCandidateProviders,
-            zenzaiMode: usesZenzai ? zenzaiMode(leftContext: committedText.isEmpty || !continuesContextAfterCommit ? leftContext : (leftContext ?? "") + committedText, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
+            zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
             metadata: .init(versionString: versionString)
         )
         // 言語モデルと探索のデータと点の使い回しは，起動後に入れ替わるので，この変換のぶんを 1 度に読んで同じ組で通す
@@ -1022,14 +1018,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         if !settledOnly, skipsZenzai || usesTypingModel {
             let learned = LearnedScores()
             var options = engine.options(leftContext: leftContext, usesZenzai: !skipsZenzai, usesTypingModel: usesTypingModel, rescores: true,
-                                         committedText: committedText, learned: learned)
+                                         learned: learned)
             if learningSuspended { options.learningType = .nothing }
             stages.append(.init(stream: .typing, session: typingSessionID, options: options, learned: learned, key: Self.typingCacheKey(reading), usesZenzai: false,
                                 onlyIfLatest: false))
         }
         // 待って求める変換(request)と同じく，文全体の候補を言語モデルで並べ直す(Zenzai を使う変換では変換器が並べ直さない)
         let learned = LearnedScores()
-        var options = engine.options(leftContext: leftContext, usesZenzai: true, usesTypingModel: false, rescores: true, committedText: committedText, learned: learned)
+        var options = engine.options(leftContext: leftContext, usesZenzai: true, usesTypingModel: false, rescores: true, learned: learned)
         if learningSuspended { options.learningType = .nothing }
         // 速い変換を先に出したときは，打ち進めていれば Zenzai の変換を飛ばす(次の読みの速い変換を待たせない)
         stages.append(.init(stream: nil, session: sessionID, options: options, learned: learned, key: reading, usesZenzai: engine.usesZenzai,
@@ -1741,7 +1737,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             fusionJob = startFusion(reading, jinen: jinen)
             return fusionJob == nil
         }
-        let left = modelLeftContext
+        let left = leftContext ?? ""
         runningFusionJob = job.id
         defer { runningFusionJob = nil }
         switch job.stage {
@@ -1829,12 +1825,12 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 点数を足して選ぶときの，候補と点数の求め方(CombinedSelectionJob)．選ぶ手順は変換器の型を使わない．
     /// モデルは「文と読みを渡すと対数確率が返る口」(SentenceScoring)で渡し，変換器を通す呼び方はその後ろに隠す(SentenceScorers.swift)
     private func selectionSources(_ reading: String, jinen: ExperimentalJinen, table: CharacterNGramModel) -> CombinedSelectionJob.Sources {
-        let left = modelLeftContext
+        let left = leftContext ?? ""
         // 言語モデルに渡す前の文字は，文の変換の再ランキング(AzooKeyConverterEngine.options)と同じにする
         // 使うモデルの数は重みの数で決まる(CombinedSelectionJob)．モデルを替えたり減らしたりするときは，この並びと重みを替える
         return CombinedSelectionJob.Sources(reading: reading, leftContext: left, searchCandidates: { [self] in searchSentences(for: reading) },
                                             models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
-                                            table: table, tableContext: left,
+                                            table: table, tableContext: left + committedText,
                                             preference: { [self] candidate in preferenceProvider?(candidate, reading) ?? 0 })
     }
 
@@ -1903,9 +1899,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 別のモデル(jinen)の対数確率(JinenSentenceScorer の中身)．裏で求めている途中なら nil
     func jinenLogProbabilities(of texts: [String], jinen: ExperimentalJinen, reading: String, leftContext left: String) -> [Double?]? {
         let model = FusionModel(jinen: jinen)
-        let contextLength = engine.leftContextLength
         let output = infer(.scoringOther(texts)) {
-            .scores(model.jinen.score(texts, reading: reading, leftContext: left, maximumLeftContextLength: contextLength)
+            .scores(model.jinen.score(texts, reading: reading, leftContext: left, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
                 .map { $0.map(Double.init) })
         }
         guard case .scores(let scores)? = output else { return nil }
@@ -1919,8 +1914,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         defer { typing = wasTyping }
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
               // 2 つのモデルの文は多くが同じか一部だけ違うので，今の第 1 候補を出力の見込みに渡し，まとめて確かめる(出力は変わらない)
-              let progress = jinen.beginConversion(reading: reading, leftContext: modelLeftContext,
-                                                   maximumLeftContextLength: engine.leftContextLength, draft: current.text) else {
+              let progress = jinen.beginConversion(reading: reading, leftContext: leftContext ?? "",
+                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, draft: current.text) else {
             _ = finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             return nil
         }
@@ -1996,9 +1991,6 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private static func scoreKey(_ texts: [String], reading: String, before: String, after: String) -> String {
         ([reading, before, after] + texts).joined(separator: "\u{0}")
     }
-
-    /// AI モデルに渡す左の文脈．アプリの入力位置の前の文字に，同じ入力の中で先に確定した文字(文節ごとに確定したぶん)を続ける
-    private var modelLeftContext: String { (leftContext ?? "") + (engine.continuesContextAfterCommit ? committedText : "") }
 
     func setLeftContext(_ text: String?) {
         guard text != leftContext else { return }

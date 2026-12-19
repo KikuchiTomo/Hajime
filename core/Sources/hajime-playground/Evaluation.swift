@@ -355,28 +355,6 @@ enum Evaluation {
         }
     }
 
-    /// 打ったキーの文字列のうち，ひらがなの並びをローマ字のキーに替える(--expand-kana．読みをそのまま書いた TSV でローマ字入力を流すため)
-    private static func expandedKana(_ script: String) -> String {
-        var result = ""
-        var run = ""
-        func flush() {
-            guard !run.isEmpty else { return }
-            let keys = OperationEvaluation.typingKeys(for: run, nasal: "nn") ?? []
-            for key in keys { if case .character(let character) = key.key { result.append(character) } }
-            run = ""
-        }
-        for character in script {
-            if character == "ー" || character.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }) {
-                run.append(character)
-            } else {
-                flush()
-                result.append(character)
-            }
-        }
-        flush()
-        return result
-    }
-
     /// 英字入力(自動)で語ごとに英語と日本語を見分けた結果を評価する．1 行は「打ったキー<TAB>入る文<TAB>前の文字列(任意)<TAB>種別(任意)」．
     /// 打ったキーの空白は Space を押したもの．最後に Enter を押し，入力欄に入った文字(確定した文字とアプリに渡した空白)を比べる
     /// style は入力方式(既定は英字入力(自動))．ローマ字入力で英単語を見分けた結果(R-02)も同じ文で確かめられる．
@@ -416,9 +394,9 @@ enum Evaluation {
             var marked = ""
             // 最後に出た一覧の上位 3 件(--shows-candidates で出す．--list で一覧表示にする)
             var listed: [String] = []
-            func press(_ key: KeyEvent.Key, _ typed: String, modifiers: KeyEvent.Modifiers = []) {
+            func press(_ key: KeyEvent.Key, _ typed: String) {
                 let context = InputContext(precedingText: session.isComposing ? nil : (precedingText ?? "") + text)
-                let result = session.handle(KeyEvent(key, modifiers: modifiers), context: context)
+                let result = session.handle(KeyEvent(key), context: context)
                 for action in result.actions {
                     if case .commit(let value) = action { text += value }
                     if case .setMarkedText(let value) = action { marked = value.text }
@@ -443,7 +421,7 @@ enum Evaluation {
                 for action in actions { if case .setMarkedText(let value) = action { marked = value.text } }
             }
             // 「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab，「↓」は ↓，「⏎」は途中の Enter，「…」は打鍵が止まったとき，「‥」はさらに止まって打ち間違いを見直すとき
-            for character in (CommandLine.arguments.contains("--expand-kana") ? expandedKana(columns[0]) : columns[0]) {
+            for character in columns[0] {
                 switch character {
                 case " ": press(.space, " ")
                 case "⎋": press(.escape, "")
@@ -451,8 +429,6 @@ enum Evaluation {
                 case "⇥": press(.tab, "")
                 case "↓": press(.down, "")
                 case "⏎": press(.enter, "")
-                // 「⤓」は Ctrl+↓(先頭の文節だけを確定して，残りは入力を続ける)
-                case "⤓": press(.down, "", modifiers: [.control])
                 case "…": pause(reviews: reviewsAtPause)
                 case "‥": pause(reviews: true)
                 default: press(.character(character), String(character))
