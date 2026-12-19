@@ -75,7 +75,7 @@ public enum LayoutFileReader {
     }
 
     /// キーの欄を読む．名前は，親指キーの名前(space・henkan・muhenkan・thumbL・thumbR)か，記号を含む 1 文字．
-    /// 区切りの「+」「>」「&」もキーの文字になるので，名前と区切りを交互に読む(「++a」は + と a の同時打鍵)
+    /// 区切りの「+」「>」「&」「=」もキーの文字になるので，名前と区切りを交互に読む(「++a」は + と a の同時打鍵)
     private static func chordRule(keys: String, output: String) -> ChordRule? {
         var names: [String] = []
         var separator: Character?
@@ -90,7 +90,7 @@ public enum LayoutFileReader {
             names.append(String(name))
             rest = rest.dropFirst(name.count)
             guard let next = rest.first else { break }
-            guard "+>&".contains(next), separator == nil || separator == next else { return nil }
+            guard "+>&=".contains(next), separator == nil || separator == next else { return nil }
             separator = next
             rest = rest.dropFirst()
             if rest.isEmpty { return nil }
@@ -100,7 +100,8 @@ public enum LayoutFileReader {
         case nil: return names.count == 1 ? ChordRule(keys: names, output: output) : nil
         case "+": return ChordRule(keys: names, kind: .simultaneous, output: output)
         case ">": return ChordRule(keys: names, kind: .prefix, output: output)
-        default: return ChordRule(keys: names, kind: .held, output: output)
+        case "&": return ChordRule(keys: names, kind: .held, output: output)
+        default: return ChordRule(keys: names, kind: .sustained, output: output)
         }
     }
 
@@ -114,6 +115,7 @@ public enum LayoutFileReader {
             case .simultaneous: "+"
             case .prefix: ">"
             case .held: "&"
+            case .sustained: "="
             }
             return "\(rule.keys.joined(separator: separator))\t\(rule.output)"
         }

@@ -137,6 +137,8 @@ private struct InputTab: View {
                     .disabled(model, unless: \.inputStyle, is: .english)
                 ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftKeys, keyPath: \.thumbShiftKeys, label: UIStrings.Choice.label(for:))
                     .disabled(model, unless: \.inputStyle, is: .thumbShift)
+                ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftLayout, keyPath: \.thumbShiftLayout, label: UIStrings.Choice.label(for:))
+                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
                 ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
                                   step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
                     .disabled(model, unless: \.inputStyle, is: .thumbShift)

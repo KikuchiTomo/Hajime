@@ -1539,6 +1539,12 @@ fn input() -> Vec<Section> {
                     options::THUMB_SHIFT_KEYS,
                 )
                 .enabled_when(Is("inputStyle", "thumbShift")),
+                Row::choice(
+                    choice::THUMB_SHIFT_LAYOUT,
+                    "thumbShiftLayout",
+                    options::THUMB_SHIFT_LAYOUTS,
+                )
+                .enabled_when(Is("inputStyle", "thumbShift")),
                 Row::stepper(
                     choice::THUMB_SHIFT_WINDOW,
                     "thumbShiftWindow",

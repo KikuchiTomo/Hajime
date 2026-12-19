@@ -7,6 +7,8 @@
 /// - 離す順: 待っているキーを離したら，待たずに今の組で決める．組になるキーを押す前に離せば単打になる
 /// - 前置シフト: シフトのキーを押す(離してもよい)と次の 1 回の文字のキーに効く．文字のキーが行になければ，シフトのキーの単打を出す
 /// - 連続シフト: シフトのキーを押しているあいだ，文字のキーに効く．ほかのキーを打たずに離せば，シフトのキーの単打を出す
+/// - 同時打鍵の連続シフト(ChordRule.Kind.sustained): 連続シフトに加えて，文字のキーを先に押して判定時間のうちにシフトのキーを押しても，
+///   同じ文字になる．文字のキーを先に押したときは，シフトのキーが来るか判定時間が過ぎるまで待つ
 ///
 /// 時刻は OS がキーを受けた時刻(KeyEvent.pressedAt)で比べる．離したことを知らせない OS では release を呼ばなくてよい
 public struct ChordJudge: Sendable {
@@ -56,6 +58,21 @@ public struct ChordJudge: Sendable {
         var strokes: [Stroke] = []
         if let first = pending.first, Self.interval(from: first, to: press) > window { strokes += settle(layout: layout) }
         if layout.holdShifts.contains(name) {
+            // 同時打鍵の連続シフト: 文字のキーを先に押して待っているところへシフトのキーが来たら，その文字のキーと組にする
+            if layout.sustainShifts.contains(name),
+               let index = pending.lastIndex(where: { layout.holds[.init(shift: name, key: $0.name)] != nil }),
+               let text = layout.holds[.init(shift: name, key: pending[index].name)] {
+                let key = pending[index]
+                let newer = Array(pending[(index + 1)...])
+                pending = Array(pending[..<index])
+                strokes += settle(layout: layout)
+                strokes.append(decided(text, [key, press]))
+                pending = newer
+                strokes += settle(layout: layout)
+                held.removeAll { $0.press.name == name }
+                held.append(Held(press: press, used: true))
+                return strokes
+            }
             strokes += settle(layout: layout)
             held.removeAll { $0.press.name == name }
             held.append(Held(press: press))
@@ -89,7 +106,7 @@ public struct ChordJudge: Sendable {
             return strokes
         }
         strokes += settle(layout: layout)
-        if layout.strictPartials.contains([name]) {
+        if layout.strictPartials.contains([name]) || layout.sustainKeys.contains(name) {
             pending = [press]
         } else {
             strokes += single(press, layout: layout)

@@ -1125,6 +1125,7 @@ enum UIStrings {
         }
 
         static let thumbShiftKeys = "親指キー"
+        static let thumbShiftLayout = "親指シフト入力の配列"
         static let thumbShiftWindow = "同時打鍵の判定時間"
         static func milliseconds(_ value: Int) -> String { "\(value) ミリ秒" }
 
@@ -1134,6 +1135,16 @@ enum UIStrings {
             case .muhenkanHenkan: "英数 / かな"
             case .spaceHenkan: "Space / かな"
             case .muhenkanSpace: "英数 / Space"
+            }
+        }
+
+        static func label(for layout: ThumbShiftLayoutChoice) -> String {
+            switch layout {
+            case .nicola: "NICOLA"
+            case .asuka: "飛鳥"
+            case .tron: "TRON"
+            case .shinGeta: "新下駄"
+            case .shinJIS: "新 JIS (JIS X 6004)"
             }
         }
 
@@ -1612,7 +1623,7 @@ extension UIStrings {
             "autoDirectModeInGames": More.autoDirectModeInGames, "returnsToDirectInGames": More.returnsToDirectInGames,
             "association": Association.enabled, "associationLimit": Association.limit, "showsAssociationHint": Association.hint,
             "recordsUsage": UIStrings.Settings.recordsUsage, "checksForUpdates": More.checksForUpdates, "keyboardLayout": Choice.keyboardLayout, "keymap": Keys.tab,
-            "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftWindow": Choice.thumbShiftWindow,
+            "thumbShiftKeys": Choice.thumbShiftKeys, "thumbShiftLayout": Choice.thumbShiftLayout, "thumbShiftWindow": Choice.thumbShiftWindow,
             "symbolRules": Features.symbolsPage, "userDictionary": UIStrings.Settings.dictionaryTab,
             "importedDictionaries": Dictionaries.imported, "associationDictionaries": Association.dictionaries,
             "termDictionary": Terms.enabled, "termFields": "専門用語辞書の分野",

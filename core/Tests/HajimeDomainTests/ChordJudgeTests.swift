@@ -178,6 +178,25 @@ struct ChordJudgeTests {
         #expect(ChordLayout(rules: []).isEmpty)
     }
 
+    /// 同時打鍵の連続シフト: space を押しながら a で「ざ」，s で「じ」．a と s は単打もある
+    static let sustainedLayout = ChordLayout(rules: [
+        ChordRule(keys: ["a"], output: "あ"), ChordRule(keys: ["s"], output: "い"),
+        ChordRule(keys: ["space", "a"], kind: .sustained, output: "ざ"), ChordRule(keys: ["space", "s"], kind: .sustained, output: "じ"),
+    ])
+
+    @Test("同時打鍵の連続シフト: 文字のキーが先でもシフトのキーが先でも同じ文字になり，押しているあいだは続く", arguments: [
+        ([Step.down("space", 0), .down("a", 30)], ["ざ"]),
+        ([.down("a", 0), .down("space", 30)], ["ざ"]),
+        ([.down("space", 0), .down("a", 30), .down("s", 200), .up("s", 250), .up("a", 260), .up("space", 300)], ["ざ", "じ"]),
+        ([.down("a", 0), .down("space", 30), .down("s", 200), .up("space", 300)], ["ざ", "じ"]),
+        ([.down("a", 0), .down("s", 300)], ["あ", "い"]),
+        ([.down("a", 0), .timeout, .down("space", 400)], ["あ", "(space)"]),
+        ([.down("space", 0), .up("space", 100)], ["(space)"]),
+    ])
+    func sustained(steps: [Step], expected: [String]) {
+        #expect(decide(steps, layout: Self.sustainedLayout) == expected)
+    }
+
     @Test("ログに打ったキーや配列を出さない")
     func redacted() {
         var judge = ChordJudge()

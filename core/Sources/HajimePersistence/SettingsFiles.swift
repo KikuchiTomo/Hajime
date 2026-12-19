@@ -217,7 +217,7 @@ public final class SettingsFiles: SettingsFileHandling {
         let destination = try Self.url(path)
         // 同時打鍵の配列を使っているときは，ローマ字の表の書き出しで同時打鍵の表(# hajime-chord)を書く(読み込みで同じ配列に戻る)
         if list == .romajiTable, settings.current.usesChordLayout {
-            let text = LayoutFileReader.chordText(for: settings.current.chordLayoutRows)
+            let text = LayoutFileReader.chordText(for: settings.current.chordRules ?? [])
             try await Self.write { try Data(text.utf8).write(to: destination, options: .atomic) }
             return
         }

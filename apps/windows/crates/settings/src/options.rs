@@ -81,6 +81,15 @@ pub const THUMB_SHIFT_KEYS: &[Choice] = &[
     ("muhenkanSpace", "無変換 / Space"),
 ];
 
+/// 親指シフト入力で使う配列(ThumbShiftLayoutChoice)
+pub const THUMB_SHIFT_LAYOUTS: &[Choice] = &[
+    ("nicola", "NICOLA"),
+    ("asuka", "飛鳥"),
+    ("tron", "TRON"),
+    ("shinGeta", "新下駄"),
+    ("shinJIS", "新 JIS (JIS X 6004)"),
+];
+
 /// macOS の「Dvorak - QWERTY ⌘」は，Windows では Command の代わりに Ctrl のショートカットを QWERTY にする
 pub const KEYBOARD_LAYOUTS: &[Choice] = &[
     ("system", "システムの設定に従う"),
@@ -349,6 +358,7 @@ mod tests {
     fn 選択肢の値は重ならない() {
         for options in [
             INPUT_STYLES,
+            THUMB_SHIFT_LAYOUTS,
             KEYBOARD_LAYOUTS,
             PUNCTUATION,
             BRACKETS,
