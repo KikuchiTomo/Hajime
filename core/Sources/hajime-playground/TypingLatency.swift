@@ -373,6 +373,10 @@ final class TypingLatencyProbe {
             let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: defers, prepares: prepares)
+            // --left-context-text <文字列> で，打ち始める前の入力位置の前の文字(左の文脈)を決める
+            if let index = CommandLine.arguments.firstIndex(of: "--left-context-text"), CommandLine.arguments.indices.contains(index + 1) {
+                probe.leftContext = CommandLine.arguments[index + 1]
+            }
             // 辞書とモデルを読み込ませる 1 文は数えない
             for key in "kyouhaiitenkidesu" { _ = probe.press(KeyEvent.Key.character(key)) }
             _ = probe.press(KeyEvent.Key.enter)
@@ -429,11 +433,20 @@ final class TypingLatencyProbe {
             if memoryReturnInterval != nil {
                 print("  初めの 10 打: 返しながら " + summary(firstKeys[true] ?? []) + "  返さないとき " + summary(firstKeys[false] ?? []))
             }
+            if let peak = peakResidentMegabytes() { print(String(format: "  メモリの最大(常駐) %.0f MB", peak)) }
             if defers { print("  変換が表示に出るまで " + summary(probe.conversionLags) + " (\(probe.conversionLags.count) 回)") }
             for (kind, values) in probe.steps.sorted(by: { $0.key < $1.key }) {
                 print("  合間: \(kind) \(values.count) 回  " + summary(values))
             }
         }
+    }
+
+    /// このプロセスが使ったメモリ(常駐)の最大(MB)．Linux だけ．/proc/self/status の VmHWM
+    static func peakResidentMegabytes() -> Double? {
+        guard let status = try? String(contentsOfFile: "/proc/self/status", encoding: .utf8),
+              let line = status.split(separator: "\n").first(where: { $0.hasPrefix("VmHWM:") }),
+              let kilobytes = Double(line.split(whereSeparator: { $0 == " " || $0 == "\t" }).dropFirst().first ?? "") else { return nil }
+        return kilobytes / 1024
     }
 
     private static func summary(_ values: [Double]) -> String {

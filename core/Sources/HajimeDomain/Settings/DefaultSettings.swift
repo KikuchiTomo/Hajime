@@ -500,8 +500,9 @@ public enum DefaultSettings {
     public static let zenzaiTypingBudget = 0.025
     /// Zenzai の変換の時間の移動平均で，新しく測った時間に掛ける重み
     public static let zenzaiCostSmoothing = 0.3
-    /// Zenzai に渡す左の文脈の最大の長さ(文字数)
-    public static let maximumLeftContextLength = 40
+    /// AI モデル(Zenzai と jinen)に渡す左の文脈の最大の長さ(文字数)．アプリから読む入力位置の前の文字の長さでもある．
+    /// 2026-12-19 に，Wikipedia の連続した文(約 900 文)で 20・40・80・120 字を比べ，40 字より直った文が 6，壊れた文が 0 だった 80 字にした(120 字も同じ結果)
+    public static let maximumLeftContextLength = 80
     /// 検証木で文節を採点するときに，右の文脈として渡す後ろの文節の文字数の上限
     public static let maximumRightContextLength = 40
     /// 候補を Zenzai でまとめて採点する(検証木)ときの，1 回の推論で評価するトークンの数の上限(根を含む)．
