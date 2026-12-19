@@ -165,6 +165,10 @@ MainActor.assumeIsolated {
         }
         if let count = arguments.value(of: "--selection-search-count").flatMap(Int.init) { playground.engine.combinedSelectionSearchCount = count }
         // 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(0 なら出さない．同じビルドで比べるため)
+        // 先に確定した文字を AI モデルの左の文脈に続けない(確定をはさむ流れの前後を比べるため)
+        if CommandLine.arguments.contains("--no-committed-context") { playground.engine.continuesContextAfterCommit = false }
+        // AI モデルに渡す左の文脈の最大の長さ(文字数)を替える
+        if let length = arguments.value(of: "--left-context-length").flatMap(Int.init) { playground.engine.leftContextLength = length }
         if let margin = arguments.value(of: "--notation-margin").flatMap(Double.init) { playground.engine.notationPromotionMargin = margin }
         print("Zenzai: \(playground.engine.usesZenzai ? "あり" : "なし")")
         if playground.usesFusion { print("合議: jinen") }
