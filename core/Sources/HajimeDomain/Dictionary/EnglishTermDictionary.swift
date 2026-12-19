@@ -25,9 +25,7 @@ public struct EnglishTermDictionary: Sendable, Equatable {
         }
     }
 
-    private static func trimmed(_ text: some StringProtocol) -> String {
-        String(text.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
-    }
+    private static func trimmed(_ text: some StringProtocol) -> String { ReadingNormalization.trimmingWhitespace(text) }
 
     /// 語にならないものは飛ばす．同じ語は 1 つにする
     public init(terms: some Sequence<String>) {
