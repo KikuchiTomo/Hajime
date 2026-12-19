@@ -102,6 +102,16 @@ final class CorrectionRecorder {
         return ledger.records.contains { $0.isUsed(in: sentence, leading: leading, within: range) }
     }
 
+    /// 最後の確定で記録を変えたか
+    var madeChanges: Bool { !lastChanges.isEmpty }
+
+    /// 設定の変更の提案(段 3)．違う語 3 つが違う場面でそろった同じ種類の直しがあり，まだ提案していないときだけ返す
+    func styleProposal(okurigana: OkuriganaStyle, numberWidth: CharacterWidth) -> CorrectionStyleProposal? {
+        CorrectionStyleProposal.make(from: store.ledger, okurigana: okurigana, numberWidth: numberWidth) { store.proposalShown($0) }
+    }
+
+    func markProposalShown(_ proposal: CorrectionStyleProposal) { store.markProposalShown(proposal) }
+
     /// 文脈学習が初めて効いた案内を，まだ出していないか
     var needsLearningNotice: Bool { !store.learningNoticeShown }
 

@@ -248,6 +248,29 @@ struct ContextLearningScenarioTests {
         #expect(harness.lattice?.note == nil)
     }
 
+    @Test("送り仮名を許容の形に直すことが 3 語分そろったら，次に分岐図を出すとき 1 回だけ設定の変更を提案する．読みや表記は含めず，設定は変えない")
+    func proposesStyleOnce() {
+        let harness = Self.harness()
+        harness.corrections.update { ledger in
+            for (reading, standard, allowed, ending) in [("おこな", "行", "行な", "う"), ("あらわ", "表", "表わ", "す"), ("あらわ", "現", "現わ", "れ")] {
+                for scene in ["明日の", "今日の", "毎日の"] {
+                    ledger.record(CorrectionRecord(source: .reselected, reading: reading, rejected: standard, chosen: allowed, ending: ending, previous: .word(scene)), day: 20_000)
+                }
+            }
+        }
+        Self.commit(harness, "hashiwowataru", downs: 1)
+        harness.type("hashiwomotu")
+        harness.press(.space)
+        #expect(harness.lattice?.note?.title.contains("「送り仮名」") == true)
+        #expect(harness.lattice?.note?.text.contains("行") == false)
+        #expect(harness.settings.current.okuriganaStyle == .standard)
+        #expect(harness.corrections.shownProposals == [.okuriganaAllowed])
+        for _ in 0..<3 { harness.press(.escape) }
+        harness.type("hashiwomotu")
+        harness.press(.space)
+        #expect(harness.lattice?.note == nil)
+    }
+
     @Test("記録から出していない変換では案内を出さず，案内を出したことも覚えない")
     func staysSilentWithoutRecall() {
         let harness = Self.harness()

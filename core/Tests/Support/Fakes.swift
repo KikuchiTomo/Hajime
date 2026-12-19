@@ -292,6 +292,9 @@ public final class FakeCorrectionLedgerStore: CorrectionLedgerStoring {
     public func remove(where matches: (CorrectionRecord) -> Bool) { stored.remove(where: matches) }
     public private(set) var learningNoticeShown = false
     public func markLearningNoticeShown() { learningNoticeShown = true }
+    public private(set) var shownProposals: Set<CorrectionStyleProposal> = []
+    public func proposalShown(_ proposal: CorrectionStyleProposal) -> Bool { shownProposals.contains(proposal) }
+    public func markProposalShown(_ proposal: CorrectionStyleProposal) { shownProposals.insert(proposal) }
 }
 
 /// メモリの中だけに持つ，変換器が学習した語句
