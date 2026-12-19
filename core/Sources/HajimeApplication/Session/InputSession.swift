@@ -2412,6 +2412,7 @@ public final class InputSession {
         freezeWordsReadAsRomaji()
         adoptSingleNasalReading()
         reviewReading(final: true)
+        cancelNasalAdoptionIfConversionResolves()
         guard settings.current.candidatePresentation.segmentsReading else {
             prepareFusionForConversion()
             phase = .selecting(makeSelection(focus: .candidate(0)))
@@ -2519,6 +2520,16 @@ public final class InputSession {
     private func adoptSingleNasalReading() {
         guard phase == .composing, readingCaret == nil, corrector.active == nil, !composition.containsSymbols else { return }
         if readingCorrector.adoptSingleNasal(&composition, final: true, makeComposition: newComposition) { usage?.record(.readingCorrected) }
+    }
+
+    /// Space で変換するとき，打ったとおりの読みの変換結果に「にゃ」などのかなが残っていなければ(AI が ぱにゃ を自分で読み直して
+    /// パン屋 にしたとき)，1 つだけの n の読み替えをやめて，その結果を使う
+    private func cancelNasalAdoptionIfConversionResolves() {
+        guard let kana = readingCorrector.nasalAdoptionKana, let typed = readingCorrector.typedComposition(from: composition) else { return }
+        let converted = latticeBuilder.build(reading: typed.conversionReading, focus: settings.current.initialFocus).text
+        if kana.allSatisfy({ !converted.contains($0) && !converted.contains(KanaWidth.katakana(from: $0)) }) {
+            readingCorrector.cancelNasalAdoption(&composition)
+        }
     }
 
     /// 日本語の打ち間違いを見直す(「ようですね」→「よいですね」)．英単語を直しているときは見直さない
