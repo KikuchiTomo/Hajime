@@ -39,12 +39,17 @@ public enum DateExpressions {
     /// 読みと，今日から何日ずらすか
     private static let dayOffsets: [String: Int] = [
         "おととい": -2, "きのう": -1, "きょう": 0, "ほんじつ": 0, "あした": 1, "あす": 1, "みょうにち": 1, "あさって": 2,
+        "さくじつ": -1, "しあさって": 3,
     ]
+    /// 週を引く読みと，今週から何週ずらすか(月曜から日曜までを 1 週とする)
+    private static let weekOffsets: [String: Int] = ["せんせんしゅう": -2, "せんしゅう": -1, "こんしゅう": 0, "らいしゅう": 1, "さらいしゅう": 2]
+    /// 月を引く読みと，今月から何か月ずらすか
+    private static let monthOffsets: [String: Int] = ["せんせんげつ": -2, "せんげつ": -1, "こんげつ": 0, "らいげつ": 1, "さらいげつ": 2]
     /// 六曜を引く読みと，今日から何日ずらすか
     private static let rokuyoOffsets: [String: Int] = [
         "ろくよう": 0, "きょうのろくよう": 0, "あしたのろくよう": 1, "あすのろくよう": 1, "あさってのろくよう": 2,
     ]
-    private static let yearOffsets: [String: Int] = ["きょねん": -1, "ことし": 0, "らいねん": 1]
+    private static let yearOffsets: [String: Int] = ["おととし": -2, "きょねん": -1, "ことし": 0, "らいねん": 1, "さらいねん": 2]
     private static let nowReadings: Set<String> = ["いま", "げんざい"]
     /// 「にちじ」は日付と時刻を合わせた形(「2026/11/01 12:34:56」など)にする
     private static let dateTimeReadings: Set<String> = ["にちじ", "にちじこく", "たいむすたんぷ"]
@@ -55,6 +60,7 @@ public enum DateExpressions {
     ]
     /// 「なう」は，今していることに添える日時の形(「なう (2026/10/28 01:08)」)にする
     private static let nowStampReading = "なう"
+    private static let rangeMark = "〜"
     private static let weekdayNames = ["日", "月", "火", "水", "木", "金", "土"]
     /// 令和元年の前の年．令和 n 年は西暦 n + 2018 年
     private static let reiwaOffset = 2018
@@ -77,6 +83,22 @@ public enum DateExpressions {
             let date = day(offset)
             guard let rokuyo = LunarCalendar.rokuyo(on: date) else { return [] }
             return [rokuyo, "\(date.month)月\(date.day)日(\(rokuyo))"]
+        }
+        if let offset = weekOffsets[reading] {
+            // 月曜を週の初めにして，その週の月曜と日曜を求める
+            let sinceMonday = (now.weekday + 5) % 7
+            let monday = day(offset * 7 - sinceMonday)
+            let sunday = day(offset * 7 - sinceMonday + 6)
+            return [
+                "\(monday.month)月\(monday.day)日\(rangeMark)\(sunday.month)月\(sunday.day)日",
+                "\(monday.year)/\(monday.month)/\(monday.day)\(rangeMark)\(sunday.year)/\(sunday.month)/\(sunday.day)",
+                "\(monday.year)年\(monday.month)月\(monday.day)日\(rangeMark)\(sunday.year)年\(sunday.month)月\(sunday.day)日",
+            ]
+        }
+        if let offset = monthOffsets[reading] {
+            let index = now.year * 12 + (now.month - 1) + offset
+            let year = index / 12, month = index % 12 + 1
+            return ["\(year)年\(month)月", "令和\(year - reiwaOffset)年\(month)月", "\(year)/\(pad(month))", "\(year)-\(pad(month))"]
         }
         if let offset = yearOffsets[reading] {
             let year = now.year + offset
