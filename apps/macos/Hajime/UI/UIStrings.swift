@@ -1109,6 +1109,7 @@ enum UIStrings {
     enum Choice {
         static let inputStyle = "入力方式"
         static let keyboardLayout = "キー配列"
+        static let keyboardLayoutNote = "OS に入っていない配列は、配列のファイルを OS の入力ソースに入れて「システム設定に従う」で使います。"
         static let englishInputLiveConversion = "英字入力のライブ変換"
         /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
         static let englishInputLiveConversionExample = DefaultSettings.englishInputLiveConversionExample
@@ -1156,6 +1157,9 @@ enum UIStrings {
             case .dvorak: "Dvorak"
             case .dvorakQwertyCommand: "Dvorak - QWERTY ⌘"
             case .colemak: "Colemak"
+            case .onishi: "大西配列"
+            case .colemakDH: "Colemak-DH"
+            case .workman: "Workman"
             }
         }
 

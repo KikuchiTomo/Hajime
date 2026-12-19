@@ -98,6 +98,9 @@ pub const KEYBOARD_LAYOUTS: &[Choice] = &[
     ("dvorak", "Dvorak"),
     ("dvorakQwertyCommand", "Dvorak - QWERTY Ctrl"),
     ("colemak", "Colemak"),
+    ("onishi", "大西配列"),
+    ("colemakDH", "Colemak-DH"),
+    ("workman", "Workman"),
 ];
 
 pub const PUNCTUATION: &[Choice] = &[

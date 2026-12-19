@@ -142,7 +142,13 @@ private struct InputTab: View {
                 ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
                                   step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
                     .disabled(model, unless: \.inputStyle, is: .thumbShift)
-                ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout, label: UIStrings.Choice.label(for:))
+                // macOS は OS が持つ配列にしか切り替えられない．同期などで持たない配列になっていれば，その値だけ残して表示する
+                ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout,
+                                 values: KeyboardLayout.allCases.filter { $0.isProvidedByMacOS || $0 == model.settings.keyboardLayout },
+                                 label: UIStrings.Choice.label(for:))
+            } footer: {
+                Text(UIStrings.Choice.keyboardLayoutNote)
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section(UIStrings.Settings.characters) {
                 ResettablePicker(model: model, title: UIStrings.Settings.punctuation, keyPath: \.punctuation, label: UIStrings.Settings.label(for:))
