@@ -229,7 +229,10 @@ public enum UsageWriting {
     private static func firstMatch(word: String, reading: String, memo: UsageWritingMemo) -> (Int, Match)? {
         if let found = memo.found(word: word, reading: reading) { return found.value }
         var found: (Int, Match)?
+        let probe = WordProbe(word: word, reading: reading)
         for (index, rule) in rules.enumerated() {
+            // 当たりようのない規則は，文字の並びで先に見分けて飛ばす(当たりうる規則だけ，下の match で確かめる)
+            guard probe.mayMatch(ruleAt: index) else { continue }
             if let match = match(rule, word: word, reading: reading) {
                 found = (index, match)
                 break
@@ -237,6 +240,38 @@ public enum UsageWriting {
         }
         memo.remember(found, word: word, reading: reading)
         return found
+    }
+
+    /// 規則の「漢字の書き方の語幹」と「かなの書き方の語幹」を文字の並びにしたもの．普通でない文字があれば nil(先読みをしない)
+    private static let plainStems: [(kanji: PlainText, kana: [PlainText])]? = {
+        let stems = rules.map { (kanji: PlainText($0.kanji), kana: $0.kana.map(PlainText.init)) }
+        return stems.allSatisfy { $0.kanji.isPlain && $0.kana.allSatisfy(\.isPlain) } ? stems : nil
+    }()
+
+    private static let plainPrefixParticles = prefixParticles.unicodeScalars.map { $0 }
+
+    /// 語と読みについて，規則が当たりうるかを先に見分けるもの．当たらないと言い切れるときだけ false を返す
+    private struct WordProbe {
+        let text: PlainText
+        /// match のかなの書き方の前提(語の全体がかなで読みと同じ)
+        let isKana: Bool
+
+        init(word: String, reading: String) {
+            text = PlainText(word)
+            isKana = word == reading && word.allSatisfy(UsageWriting.isHiragana)
+        }
+
+        func mayMatch(ruleAt index: Int) -> Bool {
+            guard let stems = UsageWriting.plainStems, text.isPlain else { return true }
+            let stem = stems[index]
+            if text.contains(stem.kanji) { return true }
+            guard isKana else { return false }
+            for kana in stem.kana {
+                if text.hasPrefix(kana) { return true }
+                if let first = text.scalars.first, UsageWriting.plainPrefixParticles.contains(first), text.hasPrefix(kana, from: 1) { return true }
+            }
+            return false
+        }
     }
 
     struct Match {

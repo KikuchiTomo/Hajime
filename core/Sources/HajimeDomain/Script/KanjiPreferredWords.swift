@@ -26,13 +26,15 @@ public enum KanjiPreferredWords {
     }
 
     private static let writtenByReading: [String: String] = {
-        var found: [String: String] = [:]
+        // 同じ読みの項目が 1 つだけで，それが方針の漢字側の語の一覧にあるものだけを残す
+        var found: [String: (written: String, isListed: Bool)] = [:]
         var ambiguous = Set<String>()
         for entry in entries {
-            if found[entry.reading] == nil { found[entry.reading] = entry.written } else { ambiguous.insert(entry.reading) }
+            if found[entry.reading] == nil { found[entry.reading] = (entry.written, entry.isListed) } else { ambiguous.insert(entry.reading) }
         }
-        for reading in ambiguous { found[reading] = nil }
-        return found.filter { reading, written in entries.contains { $0.reading == reading && $0.written == written && $0.isListed } }
+        var result: [String: String] = [:]
+        for (reading, entry) in found where entry.isListed && !ambiguous.contains(reading) { result[reading] = entry.written }
+        return result
     }()
 
     private static let pairs: Set<String> = Set(entries.map { $0.reading + "\t" + $0.written })
