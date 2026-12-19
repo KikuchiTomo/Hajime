@@ -106,6 +106,9 @@ public struct KeyboardGeometry: Sendable, Equatable {
     public static let qwerty = KeyboardGeometry(rows: ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"])
     public static let dvorak = KeyboardGeometry(rows: ["',.pyfgcrl", "aoeuidhtns", ";qjkxbmwvz"])
     public static let colemak = KeyboardGeometry(rows: ["qwfpgjluy;", "arstdhneio", "zxcvbkm,./"])
+    public static let onishi = KeyboardGeometry(rows: ["qlu,.fwryp", "eiao-ktnsh", "zxcv;gdmjb"])
+    public static let colemakDH = KeyboardGeometry(rows: ["qwfpbjluy;", "arstgmneio", "xcdvzkh,./"])
+    public static let workman = KeyboardGeometry(rows: ["qdrwbjfup;", "ashtgyneoi", "zxmcvkl,./"])
 
     /// 設定の配列の文字の位置．OS に任せる配列(system)と，JIS・US の配列は QWERTY として扱う
     public static func of(_ layout: KeyboardLayout) -> KeyboardGeometry {
@@ -113,6 +116,9 @@ public struct KeyboardGeometry: Sendable, Equatable {
         case .system, .abc, .us: .qwerty
         case .dvorak, .dvorakQwertyCommand: .dvorak
         case .colemak: .colemak
+        case .onishi: .onishi
+        case .colemakDH: .colemakDH
+        case .workman: .workman
         }
     }
 
