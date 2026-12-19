@@ -59,6 +59,11 @@ public protocol KanaKanjiConverting: AnyObject {
     func languageModelScores(forKeys keys: [String]) -> [Double?]
     /// 入力位置の前にある文字列(左の文脈)を伝える．文脈を使えるエンジン(Zenzai)が変換の手がかりにする
     func setLeftContext(_ text: String?)
+    /// 次の入力で渡される見込みの左の文脈を，AI モデルに前もって読ませる(確定した直後の空き時間に，裏で行う)．
+    /// 最初の変換が文脈を読む時間を待たなくて済む．変換の結果は変わらない(モデルの途中の値を残すだけ)
+    func warmUp(leftContext: String?)
+    /// 前もって読ませる仕事が終わるまで待つ(評価の道具が，打つ前に済ませた状態を作るのに使う)
+    func settleWarmUp()
     /// 候補を確定したことを伝える．学習に使う
     func didCommit(_ candidate: Candidate)
     /// 候補を確定したことを伝えるが，学ばせない(続く変換の文脈にはなる)．学ばせるものは learnPhrase で渡す
@@ -116,6 +121,8 @@ public protocol KanaKanjiConverting: AnyObject {
 }
 
 extension KanaKanjiConverting {
+    public func warmUp(leftContext: String?) {}
+    public func settleWarmUp() {}
     public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? { nil }
     public func setPreference(_ provider: (@MainActor (_ candidate: Candidate, _ reading: String) -> Double)?) {}
     public func didCommitWithoutLearning(_ candidate: Candidate) {}

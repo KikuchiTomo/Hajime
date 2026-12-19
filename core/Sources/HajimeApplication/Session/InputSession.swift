@@ -677,6 +677,8 @@ public final class InputSession {
         // 空白を足す所(spaced)を通らずに確定した文字も，次に確定する文字の前にあるものとして覚える
         let lastCommitted = result.actions.compactMap { if case .commit(let text) = $0 { text } else { nil } }.last
         if let lastCommitted, !textBeforeCommit.hasSuffix(lastCommitted) { didInsert(lastCommitted) }
+        // 確定して次の入力を待つあいだに，次の入力で渡される見込みの左の文脈を AI モデルに読ませておく(最初の変換の待ちを減らす)
+        if lastCommitted != nil, !isComposing, mode == .japanese { converter.warmUp(leftContext: textBeforeCommit) }
         // ターミナルの行には，どの経路で確定した文字もアプリに渡ったキーも，ここで 1 か所で数える
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
         result.actions = withReading { result.actions }

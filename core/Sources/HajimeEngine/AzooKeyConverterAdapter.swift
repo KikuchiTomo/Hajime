@@ -1992,7 +1992,37 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         ([reading, before, after] + texts).joined(separator: "\u{0}")
     }
 
+    /// 左の文脈を AI モデル(Zenzai と jinen)に読ませ，モデルの途中の値(KV)を残す．次の変換は，文脈の部分を計算し直さずに使う．
+    /// 同じ文脈は 2 回読ませない．キーが来たら，Zenzai の側は途中でやめる(求め直しは，そのキーの変換がする)
+    func warmUp(leftContext text: String?) {
+        guard engine.usesZenzai, let text, !text.isEmpty, text != warmedContext else { return }
+        warmedContext = text
+        let reading = DefaultSettings.contextWarmupReading
+        let options = engine.options(leftContext: text)
+        let gate = engine.converterGate
+        let session = scoringSessionID
+        let model = engine.jinen.map { FusionModel(jinen: $0) }
+        engine.fusionQueue.async {
+            _ = gate.infer { converter in
+                try? converter.withSession(session) {
+                    converter.experimentalScoreCandidates([reading], convertTarget: reading, options: options,
+                                                          maximumTreeTokens: DefaultSettings.fusionScoringTokenLimit, maximumCandidates: 1)
+                }
+            }
+            _ = model?.jinen.score([reading], reading: reading, leftContext: text, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
+        }
+    }
+
+    /// 前もって読ませる文脈(同じものを続けて読ませないため)
+    private var warmedContext: String?
+
+    /// 前もって読ませる仕事が終わるまで待つ(評価の道具が，打つ前に済ませた状態を作るのに使う)
+    func settleWarmUp() {
+        engine.fusionQueue.sync {}
+    }
+
     func setLeftContext(_ text: String?) {
+        warmedContext = nil
         guard text != leftContext else { return }
         leftContext = text
         cache = [:]
