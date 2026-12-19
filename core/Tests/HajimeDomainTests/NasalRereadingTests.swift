@@ -56,15 +56,19 @@ struct NasalRereadingTests {
 
     @Test("1 つだけの n のところと，「nn」のあとのところを見分け，1 つだけの n だけを読み替えられる")
     func singleNasalOnly() {
-        #expect(NasalRereading.isSingleNasal(position: 3, in: "konya"))
-        #expect(!NasalRereading.isSingleNasal(position: 4, in: "konnya"))
+        #expect(NasalRereading.isSingleNasalBeforeY(position: 3, in: "konya"))
+        #expect(!NasalRereading.isSingleNasalBeforeY(position: 4, in: "konnya"))
+        // n のあとの母音は な行．ん+母音 には読み替えない
+        #expect(NasalRereading.positions(in: "genin") == [3])
+        #expect(!NasalRereading.isSingleNasalBeforeY(position: 3, in: "genin"))
+        #expect(!NasalRereading.isSingleNasalBeforeY(position: 3, in: "eutexinusu"))
         let scores = plausibility(["こんいちは": -22, "こんにちは": -11])
         // 「nn」のあとだけの入力は，1 つだけの n に絞ると読み替えるところが無い
-        #expect(NasalRereading.reread(keys: "konnichiha", minimumGain: 3, isAllowed: { NasalRereading.isSingleNasal(position: $0, in: "konnichiha") },
+        #expect(NasalRereading.reread(keys: "konnichiha", minimumGain: 3, isAllowed: { NasalRereading.isSingleNasalBeforeY(position: $0, in: "konnichiha") },
                                       plausibility: scores) == nil)
         let tonight = plausibility(["こにゃ": -16.6, "こんや": -11.5])
         let result = NasalRereading.reread(keys: "konya", minimumGain: DefaultSettings.singleNasalAdoptionGain,
-                                           isAllowed: { NasalRereading.isSingleNasal(position: $0, in: "konya") }, plausibility: tonight)
+                                           isAllowed: { NasalRereading.isSingleNasalBeforeY(position: $0, in: "konya") }, plausibility: tonight)
         #expect(result?.reading == "こんや")
         #expect(result?.addsSingleNasal == true)
     }

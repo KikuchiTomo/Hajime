@@ -309,13 +309,13 @@ final class ReadingCorrector {
     /// 1 つだけの n の読み替えで 1 番目の読みにするもの(キーの並びごと)
     private var singleNasalReadings: [String: NasalRereading.Result?] = [:]
 
-    /// 1 つだけの n を「ん」に読み替えた読みで，1 番目の読みにする境目(DefaultSettings.singleNasalAdoptionGain)に届くもの．
-    /// 「nn」のあとの母音は読み替えない(「nn」は必ず「ん」)
+    /// 1 つだけの n のあとの y(nya・nyu・nyo)を「ん」+や行に読み替えた読みで，1 番目の読みにする境目(DefaultSettings.singleNasalAdoptionGain)に届くもの．
+    /// n のあとの母音(na・ni・nu・ne・no)は な行なので読み替えない．「nn」のあとも読み替えない(「nn」は必ず「ん」)
     private func singleNasalReading(keys: String) -> NasalRereading.Result? {
         if let known = singleNasalReadings[keys] { return known }
         guard keys.count >= DefaultSettings.minimumKeysForNasalRereading, NasalRereading.isPossible(in: keys) else { return nil }
         var result = NasalRereading.reread(keys: keys, minimumGain: DefaultSettings.singleNasalAdoptionGain,
-                                           isAllowed: { NasalRereading.isSingleNasal(position: $0, in: keys) },
+                                           isAllowed: { NasalRereading.isSingleNasalBeforeY(position: $0, in: keys) },
                                            plausibility: converter.plausibility(of:))
         if result?.addsSingleNasal != true { result = nil }
         if singleNasalReadings.count >= DefaultSettings.maximumRememberedNasalRereadings { singleNasalReadings = [:] }

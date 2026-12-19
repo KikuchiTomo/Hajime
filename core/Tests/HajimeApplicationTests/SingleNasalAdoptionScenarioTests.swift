@@ -14,6 +14,7 @@ struct SingleNasalAdoptionScenarioTests {
             "きにゅう": [("記入", nil)], "きんゆう": [("金融", nil)],
             "かな": [("かな", nil)], "かんあ": [("缶あ", nil)],
             "みんあ": [("見んあ", nil)], "みんな": [("みんな", nil)],
+            "げにん": [("下人", nil)], "げんいん": [("原因", nil)],
         ])
         converter.scores = [
             "こにゃ": -16.6, "こんや": -11.5,
@@ -21,6 +22,8 @@ struct SingleNasalAdoptionScenarioTests {
             "きにゅう": -13.3, "きんゆう": -13.3 + DefaultSettings.singleNasalAdoptionGain - 1,
             "かな": -8, "かんあ": -30,
             "みんあ": -27, "みんな": -9,
+            // n のあとの母音(ni)は な行．読み替えたほうがもっともらしくても，ん+母音 には読み替えない
+            "げにん": -17, "げんいん": -10,
         ]
         return converter
     }
@@ -58,9 +61,9 @@ struct SingleNasalAdoptionScenarioTests {
         #expect(harness.marked.text == "コニャ")
     }
 
-    @Test("差が境目に届かない入力と，な行の語は，打ったとおりの読みのまま")
+    @Test("差が境目に届かない入力と，n のあとが母音の入力(な行)は，打ったとおりの読みのまま")
     func keepsTypedReading() {
-        for (keys, expected) in [("kinyuu", "記入"), ("kana", "かな")] {
+        for (keys, expected) in [("kinyuu", "記入"), ("kana", "かな"), ("genin", "下人")] {
             let harness = Harness(converter: converter())
             harness.type(keys)
             harness.settle()

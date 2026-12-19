@@ -327,7 +327,7 @@ MainActor.assumeIsolated {
                 }
                 let start = cpuMilliseconds()
                 let reread = NasalRereading.reread(keys: keys, minimumGain: DefaultSettings.singleNasalAdoptionGain,
-                                                   isAllowed: { NasalRereading.isSingleNasal(position: $0, in: keys) }, plausibility: session.plausibility(of:))
+                                                   isAllowed: { NasalRereading.isSingleNasalBeforeY(position: $0, in: keys) }, plausibility: session.plausibility(of:))
                 times.append(cpuMilliseconds() - start)
                 if let reread, reread.addsSingleNasal {
                     adopted += 1

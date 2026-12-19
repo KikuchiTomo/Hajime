@@ -389,7 +389,7 @@ public enum DefaultSettings {
     /// な行の語は 1.5 より下(きにゅう → きんゆう 1.5，きねん → きんえん -1.6)だったので，あいだに置いた
     public static let singleNasalSuggestionGain = 4.5
     public static let singleNasalCandidateGain = 3.0
-    /// 1 つだけの n を「ん」に読み替えた読みを，示すだけでなく 1 番目の読みにする境目(ライブ変換・Enter・Space で同じ読みを使う)．
+    /// 1 つだけの n のあとの y(nya・nyu・nyo)を「ん」+や行に読み替えた読みを，示すだけでなく 1 番目の読みにする境目(ライブ変換・Enter・Space で同じ読みを使う)．
     /// 読み替えた読みの変換のもっともらしさが，打ったとおりの読みよりこれ以上高いときだけ使う．
     /// 「nn」と打った入力には使わない(「nn」は必ず「ん」)
     public static let singleNasalAdoptionGain = 4.5
