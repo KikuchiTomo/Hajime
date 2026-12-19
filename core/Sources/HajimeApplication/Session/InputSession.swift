@@ -85,6 +85,14 @@ public final class InputSession {
     private var listWarmedSegments: Set<String> = []
     /// 一覧を出したあと，打鍵の合間に文節の候補と並べ替えに使う変換を求めて，文節を入れ替えた文を出し直す読み．出し直したら nil
     private var listSubstitutionPending: String?
+
+    /// 一覧に出す，文節を 1 か所だけ替えた文を作る格子の作り手．複合名詞の内側の境を切らずにまとめた文節は，まとめる前の区切りで分けて使う
+    /// (まとめても，一覧での文節ごとの言い換えの順位を変えない)
+    private var listLatticeBuilder: LatticeBuilder {
+        var builder = latticeBuilder
+        builder.usesBaselineClauses = true
+        return builder
+    }
     /// 合議を求め終える前に Space で出した一覧か．求め終えたら，合議の候補を足す
     private var listAwaitsFusion = false
     /// 一覧を出してから，利用者がまだ何もしていないか．あとから候補を足すとき，見せた候補をどこまで動かさないかを決める(extending)
@@ -955,7 +963,7 @@ public final class InputSession {
             // 最後に，文節を入れ替えた文を足して出し直す．見せた候補の番号は変えない(extending)
             let reading = composition.conversionReading
             let unchanged = { [self] in listSubstitutionPending == reading && composition.conversionReading == reading }
-            let fills: [@MainActor () -> [ClientAction]] = latticeBuilder.segmentWarmingSteps(reading: reading)
+            let fills: [@MainActor () -> [ClientAction]] = listLatticeBuilder.segmentWarmingSteps(reading: reading)
                 .filter { !listWarmedSegments.contains($0.slice) }
                 .map { item in
                     { [self] in
@@ -969,7 +977,7 @@ public final class InputSession {
             let contexts: [@MainActor () -> [ClientAction]] = (0..<DefaultSettings.listContextRankedSegments).map { rank in
                 { [self] in
                     guard unchanged() else { return [] }
-                    var builder = latticeBuilder
+                    var builder = listLatticeBuilder
                     guard builder.contextRanker != nil else { return [] }
                     builder.contextRanker?.usesNeighborConversion = true
                     let lattice = builder.filled(builder.quickBuild(reading: reading), reading: reading) { listWarmedSegments.contains($0) }
@@ -1418,7 +1426,7 @@ public final class InputSession {
             // 一覧では，文節を入れ替えた文(makeSelection)を作るのに使う文節の候補を，1 文節ずつ前もって求める
             let reading = composition.conversionReading
             guard settings.current.listSegmentAlternatives else { return [] }
-            return latticeBuilder.segmentWarmingSteps(reading: reading).map { item in
+            return listLatticeBuilder.segmentWarmingSteps(reading: reading).map { item in
                 { [self] in
                     item.make()
                     listWarmedSegments.insert(item.slice)
@@ -3186,7 +3194,7 @@ public final class InputSession {
         var listed = listCandidates(for: composition.conversionReading)
         // 文節を 1 か所だけ替えた文を，エンジンの文全体の候補と交互に並べる(一覧では文節を選び直せないため)
         if settings.current.listSegmentAlternatives, corrector.active == nil, !readingCorrector.isApplied {
-            var builder = latticeBuilder
+            var builder = listLatticeBuilder
             // 替えた文に使う文節は採点しない(文節ごとに推論すると Space が遅くなる．文全体の候補は上で採点した)
             builder.scorer = nil
             let reading = composition.conversionReading

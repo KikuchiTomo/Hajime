@@ -22,6 +22,8 @@ struct LatticeBuilder {
     /// 読み全体の中の範囲を，打ったキーをローマ字として読み直したかな．英単語にした語(「demo」「met」+「やく」)にかかる範囲だけ返す
     /// (Composition.romajiReading(ofReading:))．その文節に日本語の候補を足し，区切りを変えても日本語に戻せるようにする．nil なら足さない
     var romajiReading: ((Range<Int>) -> String?)?
+    /// 複合名詞・接尾辞・助詞の並びの追加分の規則を使わない区切りで文節を分けるか．一覧に出す，文節を 1 か所だけ替えた文を作るときだけ true にする
+    var usesBaselineClauses = false
 
     /// 文節の前後にある文字(幹で見えている文字)．文節の候補を文の中で採点するのに使う
     struct SegmentContext: Equatable {
@@ -238,7 +240,7 @@ struct LatticeBuilder {
     /// 文節の位置と長さと幹の文字．文節が 1 つにしかならなければ nil．
     /// 幹の文字をつなぐと，見えている文(sentence)になる(Space を押したときに，見えている字を変えない)
     private func clausePlan(of reading: String, sentence: Candidate?) -> [ClausePlan]? {
-        let fromSentence = sentence.map { ClauseSplitter.clauses(of: $0.words, reading: reading) } ?? []
+        let fromSentence = sentence.map { ClauseSplitter.clauses(of: $0.words, reading: reading, modern: !usesBaselineClauses) } ?? []
         // 文の語の並びが，読みと字の全体を覆っているか
         let coversSentence = fromSentence.count > 1 && fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count
             && fromSentence.map(\.text).joined() == sentence?.text
@@ -246,7 +248,7 @@ struct LatticeBuilder {
         if coversSentence, !cutsWord(fromSentence, reading: reading) {
             clauses = fromSentence
         } else {
-            let plain = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading), reading: reading)
+            let plain = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading), reading: reading, modern: !usesBaselineClauses)
             guard plain.count > 1, plain.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
             let text = sentence?.text ?? reading
             if let aligned = align(plain, reading: reading, sentence: text) {
@@ -256,7 +258,7 @@ struct LatticeBuilder {
                 // 語の切れ目の位置も違うことがある．あすはやく → 明日｜早く と 明日は｜約)．その区切りのまま文節ごとの第 1 候補を
                 // 見せると，Space を押したときに見えている字が変わる．文の語の並びから読みと字の位置の対応が分かるので，
                 // 文の語の並びの区切りで分ける(文節をまとめて数を減らさない)．熟語の途中の区切りだけはやめる
-                clauses = joiningSplitWords(fromSentence, pieces: ClauseSplitter.pieces(of: sentence.words, reading: reading), reading: reading)
+                clauses = joiningSplitWords(fromSentence, pieces: ClauseSplitter.pieces(of: sentence.words, reading: reading, modern: !usesBaselineClauses), reading: reading)
             } else {
                 clauses = matching(plain, reading: reading, sentence: text)
             }
