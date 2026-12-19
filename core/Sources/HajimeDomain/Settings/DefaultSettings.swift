@@ -1116,6 +1116,8 @@ public enum DefaultSettings {
     public static let maximumCorrectionLedgerFileBytes = 1024 * 1024
     /// 直した変換の記録のファイルの名前．学習データと同じフォルダに置き，同期しない
     public static let correctionLedgerFileName = "corrections.tsv"
+    /// 文脈学習が初めて効いたときの案内を出したことを覚える印のファイルの名前．中身は空で，直した変換の記録と同じフォルダに置き，同期しない
+    public static let learningNoticeFileName = "learning-notice"
     /// 設定の画面で変換マクロを試す見本の語と読み(語を打たなかったとき)
     public static let macroSampleText = "東京"
     public static let macroSampleReading = "とうきょう"

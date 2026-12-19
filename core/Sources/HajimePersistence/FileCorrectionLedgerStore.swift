@@ -50,6 +50,23 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
         hasUnsavedRemoval = false
     }
 
+    /// 案内を出したことの印のファイル(記録のファイルと同じフォルダ)
+    private var noticeURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent(DefaultSettings.learningNoticeFileName) }
+    private var noticeMarked = false
+
+    public var learningNoticeShown: Bool {
+        // 印があるのを見つけたら覚える(出したあとは，変換のたびにファイルを調べない)
+        if !noticeMarked, FileManager.default.fileExists(atPath: noticeURL.path) { noticeMarked = true }
+        return noticeMarked
+    }
+
+    public func markLearningNoticeShown() {
+        guard !learningNoticeShown else { return }
+        // 書けなければ，この起動のあいだだけ覚える(次の起動でもう一度出る．エラーの中身にはパスが入るので出さない)
+        noticeMarked = true
+        try? ProtectedFile.write(Data(), to: noticeURL)
+    }
+
     /// ファイルに書く．書けなければ false(次に書き出すときにもう一度試す．エラーの中身にはパスが入るので出さない)
     private func save(_ ledger: CorrectionLedger) -> Bool {
         do {

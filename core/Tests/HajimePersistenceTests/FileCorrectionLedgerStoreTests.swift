@@ -54,6 +54,21 @@ struct FileCorrectionLedgerStoreTests {
         #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
+    @Test("案内を出したことは空の印のファイルに覚え，再起動しても，記録を消しても戻らない．学習が読むだけでも覚える")
+    func remembersLearningNotice() throws {
+        let url = temporaryURL()
+        let store = FileCorrectionLedgerStore(fileURL: url, settings: settings(.readOnly))
+        #expect(!store.learningNoticeShown)
+        store.markLearningNoticeShown()
+        #expect(store.learningNoticeShown)
+        let mark = url.deletingLastPathComponent().appendingPathComponent(DefaultSettings.learningNoticeFileName)
+        #expect(try Data(contentsOf: mark).isEmpty)
+        let reopened = FileCorrectionLedgerStore(fileURL: url, settings: settings(.enabled))
+        #expect(reopened.learningNoticeShown)
+        reopened.removeAll()
+        #expect(reopened.learningNoticeShown)
+    }
+
     @Test("何も変えなければ書かない")
     func noChange() {
         let url = temporaryURL()

@@ -102,6 +102,11 @@ final class CorrectionRecorder {
         return ledger.records.contains { $0.isUsed(in: sentence, leading: leading, within: range) }
     }
 
+    /// 文脈学習が初めて効いた案内を，まだ出していないか
+    var needsLearningNotice: Bool { !store.learningNoticeShown }
+
+    func markLearningNoticeShown() { store.markLearningNoticeShown() }
+
     /// 文の range にある直した表記の直しが，すべて違う場面でそろっているか．直した表記が無ければ false．
     /// 確定した文を record で書いたあとに聞く
     func isSettled(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String) -> Bool {
