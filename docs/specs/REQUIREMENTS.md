@@ -455,6 +455,7 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
   - 直した文節と同じ読みの文節が，ほかの文の第 1 候補にあった割合
   - `--learning` で，学習なし・変換エンジンの学習だけ・文脈学習(R-33)も使う，を選んで比べる
   - 直したときの，選んだ表記と退けた表記の言語モデルの点数の差
+- Zenzai の条件のタグ(`hajime-playground` の `--zenzai-profile` `--zenzai-topic` `--zenzai-style` `--zenzai-preference`．各 25 字まで)．手で書いたタグが変換の正解率を上げるかを測る評価の道具で，アプリは入れない．何も付けなければ変換の結果は変わらない(`ZenzaiConditions` が空のときは何も渡さない)
 - 打っている途中の表示(`hajime-playground --evaluate-live`)．確定する文と食い違う漢字やカタカナを見せた途中の表示の数(R-01)
 - 打ち間違いの補正(`hajime-playground --evaluate-typo`)．直した・示した・誤って直した数(R-02)
 - ここまでの評価セットのうち，文と語彙の変換・日本語に混ざる英字(`core/Evaluation/romaji-mixed.tsv`)・英字入力(自動)(`core/Evaluation/english-auto.tsv`)・打ち間違いの補正(`core/Evaluation/typo-correction.tsv`)は，`make evaluate-all` で 1 回にまとめて測れる．マシンの負荷で結果が変わらないよう，言語モデルの結果を必ず待つ(`--wait-for-models`)．Jinen モデルがあれば合議も使うので，文の変換の数字は `make evaluate`(合議なし)と違う
