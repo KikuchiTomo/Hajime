@@ -25,6 +25,9 @@ import HajimeEngine
 //                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
 //   hajime-playground --prediction-flow <TSV> [--live on|off] [--display always|whenLiveConversionOff]
 //                                                                入力中の予測を Tab で確定する操作の流れ(アプリと同じ入力セッション)．TSV は ローマ字・期待する確定の文字
+//   hajime-playground --suggestion-flow <ファイル> [--live on|off]
+//                                                                入力中の候補のウィンドウの操作の流れ(アプリと同じ入力セッション)．ファイルは 1 行が 1 つの筋書きで，
+//                                                                空白で区切った語を 1 打ずつ流す(<tab> <down> <up> <enter> <esc> <space> <bs> のほかは 1 文字ずつ打つ)
 //   hajime-playground --dump-predictions <TSV> [--index off] [--min-prefix <数>] [--index-count <数>] [--lookback <数>] [--limit <語の数>] [--shard-step <n> [--shard-offset <k>]] [--dictionary <ディレクトリ>]
 //                                                                入力中の予測を，文の中の語を前から打っていったときの打鍵ごとに，求め方つきで JSON Lines に出す．TSV は 文の番号・語の前の読み・語の読み・語の表記
 //   hajime-playground --evaluate-live <TSV> [--zenzai <モデル>]   打っている途中の表示の誤り
@@ -353,6 +356,9 @@ MainActor.assumeIsolated {
             // 入力中の予測を Tab で確定する操作の流れ．--live on|off でライブ変換，--display always|whenLiveConversionOff で入力中の予測の設定
             try PredictionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off",
                                    display: arguments.value(of: "--display").flatMap(PredictionDisplay.init(rawValue:)) ?? .always)
+        } else if let file = arguments.value(of: "--suggestion-flow") {
+            // 入力中の候補のウィンドウの操作の流れ(子音を打ちかけているときの Tab・↓・番号キーなど)．--live on|off でライブ変換
+            try SuggestionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off")
         } else if let file = arguments.value(of: "--dump-predictions") {
             // 文の中の語を前から打っていったときの予測を，求め方つきで JSON Lines に出す(入力中の予測の条件を決めるため)．
             // --index off で索引からの予測を止める．--limit <語の数>，--shard-step <n> で文の番号が n の倍数の文だけ
