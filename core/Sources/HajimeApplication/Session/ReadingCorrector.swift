@@ -190,8 +190,11 @@ final class ReadingCorrector {
         // 「nn」のあとの母音を な行に読み替えた読みのほうが，訂正の読みよりもっともらしいときは，訂正を使わずに読み替えを示す
         // (gomennasai を「ごめんさい」に直さず，「ごめんなさい」を示す)
         let chosen = prefersNasalRereading(over: decision, in: region) ? nil : decision
-        // 打ち間違いの訂正が無く，1 つだけの n を「ん」に読み替えた読みのほうがはっきりもっともらしいときは，その読みを 1 番目にする
-        if chosen == nil, !accepted, suggestion == nil, let adopted = singleNasalAdoption(for: typed, final: final, makeComposition: makeComposition) {
+        // 打ち間違いを直すものが無く(示すだけの訂正は除く)，1 つだけの n を「ん」に読み替えた読みのほうがはっきりもっともらしいときは，
+        // その読みを 1 番目にする
+        var directlyCorrects = false
+        if case .apply = chosen { directlyCorrects = true }
+        if !directlyCorrects, !accepted, suggestion == nil, let adopted = singleNasalAdoption(for: typed, final: final, makeComposition: makeComposition) {
             applied = Applied(typed: typed, correctedKeyCount: adopted.rawKeys?.count ?? 0)
             composition = adopted
             return

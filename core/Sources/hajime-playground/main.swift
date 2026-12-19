@@ -311,7 +311,7 @@ MainActor.assumeIsolated {
                                     hidesSuggestions: CommandLine.arguments.contains("--no-suggestions"))
         } else if let file = arguments.value(of: "--single-nasal-adoptions") {
             // ReadingCorrector と同じ条件(1 つだけの n に絞り，DefaultSettings.singleNasalAdoptionGain 以上)で，読み替えて 1 番目にする行を出す．
-            // 出した行以外は，この機能の前と同じ読みで変換する．時間は 1 行ごとの読み替えの探索にかかった時間(ミリ秒)
+            // 出した行以外は，この機能の前と同じ読みで変換する．時間は 1 行ごとの読み替えの探索にかかった CPU の時間(ミリ秒)
             let session = playground.engine.makeEvaluationSession()
             var rows = 0, adopted = 0
             var times: [Double] = []
@@ -319,10 +319,16 @@ MainActor.assumeIsolated {
                 let keys = String(line.split(separator: "\t", omittingEmptySubsequences: false).first ?? "")
                 guard keys.count >= DefaultSettings.minimumKeysForNasalRereading, NasalRereading.isPossible(in: keys) else { rows += 1; continue }
                 rows += 1
-                let start = DispatchTime.now().uptimeNanoseconds
+                // 負荷の高い機械でも比べられるよう，CPU の時間で測る
+                func cpuMilliseconds() -> Double {
+                    var time = timespec()
+                    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)
+                    return Double(time.tv_sec) * 1000 + Double(time.tv_nsec) / 1_000_000
+                }
+                let start = cpuMilliseconds()
                 let reread = NasalRereading.reread(keys: keys, minimumGain: DefaultSettings.singleNasalAdoptionGain,
                                                    isAllowed: { NasalRereading.isSingleNasal(position: $0, in: keys) }, plausibility: session.plausibility(of:))
-                times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+                times.append(cpuMilliseconds() - start)
                 if let reread, reread.addsSingleNasal {
                     adopted += 1
                     print("採用\t\(rows)\t" + String(format: "%.2f", reread.gain))
@@ -331,7 +337,7 @@ MainActor.assumeIsolated {
             times.sort()
             let median = times.isEmpty ? 0 : times[times.count / 2]
             let p95 = times.isEmpty ? 0 : times[min(times.count - 1, times.count * 95 / 100)]
-            print("行数 \(rows)  読み替えを試した行 \(times.count)  採用 \(adopted)  探索の時間 中央値 \(String(format: "%.2f", median)) ms  95% \(String(format: "%.2f", p95)) ms  最大 \(String(format: "%.2f", times.last ?? 0)) ms")
+            print("行数 \(rows)  読み替えを試した行 \(times.count)  採用 \(adopted)  探索の CPU 時間 中央値 \(String(format: "%.2f", median)) ms  95% \(String(format: "%.2f", p95)) ms  最大 \(String(format: "%.2f", times.last ?? 0)) ms")
         } else if let keys = arguments.value(of: "--nasal-gains") {
             // 「nn」のあとの母音を な行に読み替えた読みと，変換のもっともらしさの差(境目を決めるため)．キーはコンマで区切る
             let session = playground.engine.makeEvaluationSession()
