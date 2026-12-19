@@ -2867,6 +2867,15 @@ public final class InputSession {
         return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, leading: leadingText)
     }
 
+    /// 文脈学習が初めて効いたときの案内．記録から出した表記が文にあり，まだ案内を出していないときだけ 1 回返し，出したことを覚える．
+    /// 学習がオンであること・止め方・消し方を伝えるだけで，読みや表記は含めない
+    private func learningFirstUseNote(for lattice: SegmentLattice) -> Note? {
+        guard let correctionRecorder, correctionRecorder.needsLearningNotice, let last = lattice.segments.last,
+              isRecalled(0..<(last.readingStart + last.readingLength), in: Self.pieces(of: lattice)) else { return nil }
+        correctionRecorder.markLearningNoticeShown()
+        return PanelBuilder.learningFirstUseNote(forgetKey: keyLabel(.forgetCandidate, in: .converting))
+    }
+
     /// 文脈学習を使っているか(設定がオンで，打った内容を記録してよいとき)
     private var usesContextLearning: Bool { settings.current.contextLearning && recordsInput && correctionRecorder != nil }
 
@@ -3845,6 +3854,7 @@ public final class InputSession {
             defer { keepsClosers = false }
             return reset()
         }
+        if pendingNote == nil, inlineEdit == nil, case .lattice(let lattice) = phase, let note = learningFirstUseNote(for: lattice) { pendingNote = note }
         // 学習から消したときの案内は，その操作のあとの 1 回だけ出す(あとから足して出し直すときは同じ案内を出す)
         renderedNote = pendingNote
         defer { pendingNote = nil }

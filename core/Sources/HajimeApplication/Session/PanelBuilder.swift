@@ -16,6 +16,11 @@ enum PanelBuilder {
     static let commitUndoneNote = Note.info("確定を取り消しました")
     /// 戻した補正を覚えたときの案内．phrase は覚えた語句(打ったままの読み)
     static func correctionRememberedNote(_ phrase: String) -> Note { .info("「\(phrase)」は今後修正しません") }
+    /// 文脈学習が初めて効いたときの 1 回だけの案内．学習がオンであることと，止め方(入力メニュー)・消し方(キーまたは設定の「学習」)を伝える．
+    /// forgetKey は「学習から消す」キーの名前．割り当てが無ければキーの部分を出さない
+    static func learningFirstUseNote(forgetKey: String?) -> Note {
+        Note(tone: .info, title: "前に選んだ候補を先に出しました．止めるのは入力メニューの「学習を一時停止」", key: forgetKey, keyAction: forgetKey.map { _ in "学習から消す" })
+    }
     /// 予測に表示しない語句に入れたときの案内．text は入れた語句
     static func predictionHiddenNote(_ text: String) -> Note { .info("「\(text)」は今後予測に表示しません") }
 

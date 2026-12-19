@@ -290,6 +290,8 @@ public final class FakeCorrectionLedgerStore: CorrectionLedgerStoring {
     public func flush() { flushCount += 1 }
     public func removeAll() { stored = CorrectionLedger() }
     public func remove(where matches: (CorrectionRecord) -> Bool) { stored.remove(where: matches) }
+    public private(set) var learningNoticeShown = false
+    public func markLearningNoticeShown() { learningNoticeShown = true }
 }
 
 /// メモリの中だけに持つ，変換器が学習した語句
