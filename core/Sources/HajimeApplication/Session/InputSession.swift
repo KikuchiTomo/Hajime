@@ -3393,7 +3393,12 @@ public final class InputSession {
     private var suggestionReading: String { Self.liveReading(of: composition) }
 
     /// 今の読みで候補を求めるか．打っているあいだに候補のウィンドウを出す設定で，読みが出すのに足りる長さのとき(打ちかけの子音は読みに数えない)
-    private var suggestionsShown: Bool { showsSuggestions && suggestionReading.count >= DefaultSettings.minimumSuggestionReading }
+    /// 子音を打ちかけて読みが短くなったとき(「ゆん」→「ゆ」+ ny)も，窓を出しているあいだは，1 字の読みの候補に替える(窓を消して出し直さない)
+    private var suggestionsShown: Bool {
+        guard showsSuggestions else { return false }
+        let count = suggestionReading.count
+        return count >= DefaultSettings.minimumSuggestionReading || (count >= 1 && !composition.isSettled && shownSuggestionPanel != nil)
+    }
 
     /// 今の読みで続く語句の予測を求めるか．打ち間違いを直して見せているときと「もしかして」と示しているときは，
     /// 直した読みから予測する設定(predictionFromCorrection)のときだけ求める

@@ -12,7 +12,7 @@ struct SuggestionPendingScenarioTests {
         var settings = DefaultSettings.settings
         settings.suggestionDisplay = .always
         settings.predictionDisplay = .off
-        let converter = FakeConverter(["えぴ": [("エピ", nil), ("絵ピ", nil), ("epi", nil)], "きょう": [("今日", nil), ("京", nil), ("教", nil)], "ちょ": [("蝶", nil), ("調", nil)]])
+        let converter = FakeConverter(["えぴ": [("エピ", nil), ("絵ピ", nil), ("epi", nil)], "きょう": [("今日", nil), ("京", nil), ("教", nil)], "ちょ": [("蝶", nil), ("調", nil)], "ゆん": [("湯ん", nil), ("悠ん", nil)], "ゆ": [("湯", nil), ("由", nil)]])
         return Harness(converter: converter, settings: settings)
     }
 
@@ -110,5 +110,16 @@ struct SuggestionPendingScenarioTests {
         harness.press(.character("o"))
         #expect(harness.committed == "蝶")
         #expect(harness.marked.text == "っと")
+    }
+
+    @Test("「ん」のあとに y を打って読みが短くなっても，窓は消さずに短い読みの候補に替える")
+    func shrinkingReadingReplacesPanel() {
+        let harness = Self.harness()
+        harness.type("yun")
+        #expect(harness.panel?.entries.map(\.text) == ["湯ん", "悠ん"])
+        harness.press(.character("y"))
+        #expect(harness.panel?.entries.map(\.text) == ["湯", "由"])
+        harness.press(.down)
+        #expect(harness.marked.text == "湯ny")
     }
 }
