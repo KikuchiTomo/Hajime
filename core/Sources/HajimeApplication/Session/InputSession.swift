@@ -85,6 +85,14 @@ public final class InputSession {
     private var listWarmedSegments: Set<String> = []
     /// 一覧を出したあと，打鍵の合間に文節の候補と並べ替えに使う変換を求めて，文節を入れ替えた文を出し直す読み．出し直したら nil
     private var listSubstitutionPending: String?
+
+    /// 一覧に出す，文節を 1 か所だけ替えた文を作る格子の作り手．複合名詞の内側の境を切らずにまとめた文節は，まとめる前の区切りで分けて使う
+    /// (まとめても，一覧での文節ごとの言い換えの順位を変えない)
+    private var listLatticeBuilder: LatticeBuilder {
+        var builder = latticeBuilder
+        builder.usesBaselineClauses = true
+        return builder
+    }
     /// 合議を求め終える前に Space で出した一覧か．求め終えたら，合議の候補を足す
     private var listAwaitsFusion = false
     /// 一覧を出してから，利用者がまだ何もしていないか．あとから候補を足すとき，見せた候補をどこまで動かさないかを決める(extending)
@@ -109,8 +117,12 @@ public final class InputSession {
     private var undoingCompletion: PredictionCompletion?
     /// 確定を取り消した予測の読みと語句．同じ読みのあいだは出し直さない
     private var declinedPrediction: (reading: String, text: String)?
-    /// 最後に出した入力中の候補のウィンドウ．ローマ字を打ちかけているあいだはこれを出しておく
+    /// 最後に出した入力中の候補のウィンドウ．変換を待っているあいだはこれを出しておく
     private var shownSuggestionPanel: CandidatePanel?
+    /// 最後に求めた入力中の候補と，その読み．子音を打ちかけているあいだは，同じ読みならこれを使う
+    private var suggestionMemo: (reading: String, candidates: [Candidate], prefix: SuggestionPrefix?)?
+    /// carryingPending の中か
+    private var carriesPending = false
     /// 最後に出した案内(学習の取り消しなど)．あとから足して出し直すときにも同じ案内を出す
     private var renderedNote: Note?
     /// 最後に出した組み立て中の文字
@@ -955,7 +967,7 @@ public final class InputSession {
             // 最後に，文節を入れ替えた文を足して出し直す．見せた候補の番号は変えない(extending)
             let reading = composition.conversionReading
             let unchanged = { [self] in listSubstitutionPending == reading && composition.conversionReading == reading }
-            let fills: [@MainActor () -> [ClientAction]] = latticeBuilder.segmentWarmingSteps(reading: reading)
+            let fills: [@MainActor () -> [ClientAction]] = listLatticeBuilder.segmentWarmingSteps(reading: reading)
                 .filter { !listWarmedSegments.contains($0.slice) }
                 .map { item in
                     { [self] in
@@ -969,7 +981,7 @@ public final class InputSession {
             let contexts: [@MainActor () -> [ClientAction]] = (0..<DefaultSettings.listContextRankedSegments).map { rank in
                 { [self] in
                     guard unchanged() else { return [] }
-                    var builder = latticeBuilder
+                    var builder = listLatticeBuilder
                     guard builder.contextRanker != nil else { return [] }
                     builder.contextRanker?.usesNeighborConversion = true
                     let lattice = builder.filled(builder.quickBuild(reading: reading), reading: reading) { listWarmedSegments.contains($0) }
@@ -1418,7 +1430,7 @@ public final class InputSession {
             // 一覧では，文節を入れ替えた文(makeSelection)を作るのに使う文節の候補を，1 文節ずつ前もって求める
             let reading = composition.conversionReading
             guard settings.current.listSegmentAlternatives else { return [] }
-            return latticeBuilder.segmentWarmingSteps(reading: reading).map { item in
+            return listLatticeBuilder.segmentWarmingSteps(reading: reading).map { item in
                 { [self] in
                     item.make()
                     listWarmedSegments.insert(item.slice)
@@ -1736,6 +1748,9 @@ public final class InputSession {
     }
 
     private func perform(_ command: KeymapCommand, event: KeyEvent, context: InputContext) -> KeyResult {
+        // 子音を打ちかけているあいだの入力中の候補を選んでいるときは，打ちかけを含めた読み全体を作り直す操作は効かない
+        // (文節や分岐図に移ると，選んでいる候補と打ちかけの対応が崩れる．Esc で読みに戻れば効く)
+        if case .selecting(let selection) = phase, selection.keepsPending, Self.rebuildsWholeReading(command) { return KeyResult(handled: true) }
         // 矢印キーは，表示の向きに合わせて木をたどる
         if let arrow = treeArrow(command, event: event), let result = navigateTree(arrow, event: event, context: context) { return result }
         if case .association(let list, let origin) = phase, let result = performInAssociation(command, list: list, origin: origin, context: context) {
@@ -1874,7 +1889,7 @@ public final class InputSession {
         case .splitSegment: return moveSegment(.split, context: context)
         case .editSegment: return beginInlineEdit(context: context)
         // 確定と取り消し
-        case .commit: return KeyResult(handled: true, actions: commitAll())
+        case .commit: return KeyResult(handled: true, actions: carryingPending { commitAll() })
         case .commitFirstSegment: return commitFirstSegment(context: context)
         case .cancel:
             if let collapsed = collapseGrid(context: context) { return collapsed }
@@ -2159,7 +2174,7 @@ public final class InputSession {
         if case .selecting = phase, let number = numberKey(character) {
             // 候補を選んでいるときの番号キーは，その候補を確定する．その番号の候補が無ければ何もしない(打ち損じで確定しない)
             guard selectByNumber(number, perPage: listNumberPerPage) else { return KeyResult(handled: true) }
-            return KeyResult(handled: true, actions: commitAll())
+            return KeyResult(handled: true, actions: carryingPending { commitAll() })
         }
         if case .association(var list, let origin) = phase, let number = numberKey(character) {
             // 連想の一覧の番号キーも，その語句を確定する．その番号の語句が無ければ何もしない
@@ -2170,8 +2185,9 @@ public final class InputSession {
             return KeyResult(handled: true, actions: commitAll())
         }
         if phase != .composing {
-            // 候補を選んでいる途中で打ち始めたら，選んでいる候補を確定して続ける(置いてある閉じ括弧は，続きの後ろに置いたままにする)
-            actions += commitKeepingClosers()
+            // 候補を選んでいる途中で打ち始めたら，選んでいる候補を確定して続ける(置いてある閉じ括弧は，続きの後ろに置いたままにする)．
+            // 子音を打ちかけているあいだの候補なら，打ちかけは残るので，打った文字はその続きになる
+            actions += carryingPending { commitKeepingClosers() }
         }
         if !hasComposition {
             composition = newComposition()
@@ -2689,6 +2705,28 @@ public final class InputSession {
         return actions
     }
 
+    /// 文節・分岐図・字種・連想・打ち直しなど，読み全体から作り直す操作か
+    private static func rebuildsWholeReading(_ command: KeymapCommand) -> Bool {
+        switch command {
+        case .nextSegment, .previousSegment, .firstSegment, .lastSegment, .nextUncertainSegment, .previousUncertainSegment,
+             .jumpToSegment1, .jumpToSegment2, .jumpToSegment3, .jumpToSegment4, .jumpToSegment5, .jumpToSegment6, .jumpToSegment7, .jumpToSegment8,
+             .extendSegment, .shrinkSegment, .extendSegmentToWord, .shrinkSegmentToWord, .splitSegment, .editSegment, .enterBranch, .associate,
+             .toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric, .switchKanaType,
+             .segmentToHiragana, .segmentToKatakana, .segmentToHalfwidthKatakana, .commitFirstSegment, .reconvert:
+            true
+        default:
+            false
+        }
+    }
+
+    /// body の中の確定で，子音を打ちかけているあいだの候補(CandidateSelection.keepsPending)を選んでいれば，打ちかけを残す
+    /// (Enter・番号キー・続けて打ったとき．モードを変えるなどで確定するときは，打ちかけも文字にして確定する)
+    private func carryingPending<T>(_ body: () -> T) -> T {
+        carriesPending = true
+        defer { carriesPending = false }
+        return body()
+    }
+
     /// 組み立て中の読みを，今の表示のとおりに確定する．確定した語を学んだら learned を true にする
     private func commitCompositionText(learned: inout Bool) -> [ClientAction] {
         settleDeferredLookups()
@@ -2713,11 +2751,14 @@ public final class InputSession {
             usage?.record(.committed(changedSegments: changed, viaConversion: true))
             return [.commit(spaced(lattice.segments.flatMap { Self.pieces(of: $0.selected) }))] + reset()
         }
+        // 子音を打ちかけているあいだの候補を選んだときは，選んだ候補で打ちかけより前を確定し，打ちかけは残す
+        var keptPending: String?
         if case .selecting(let selection) = phase {
             if case .candidate(let index) = selection.focus, selection.candidates.indices.contains(index),
                 let id = selection.candidates[index].commandID {
                 return commandActions(id: id)
             }
+            if selection.keepsPending, carriesPending, !composition.pending.isEmpty { keptPending = composition.pending }
             let changed = selection.focus == .candidate(0) ? 0 : 1
             usage?.record(.committed(changedSegments: changed, viaConversion: true))
             if let first = selection.candidates.first {
@@ -2735,6 +2776,8 @@ public final class InputSession {
             recordCorrections(shown: pieces, committed: pieces)
         }
         var actions: [ClientAction] = []
+        var leavesPending = false
+        var keptKana = ""
         while !composition.isEmpty {
             let candidate = currentCandidate()
             if candidate.isLearnable {
@@ -2747,6 +2790,12 @@ public final class InputSession {
                 learned = true
             }
             actions.append(.commit(spaced(Self.pieces(of: candidate))))
+            // 打ちかけの子音を残す選び方では，選んだ候補までを確定して終える(読みの残りは打ちかけだけ)
+            if keptPending != nil, candidate.readingCount <= composition.kana.count {
+                leavesPending = true
+                keptKana = String(composition.kana.dropFirst(candidate.readingCount))
+                break
+            }
             if candidate.readingCount >= composition.conversionReading.count {
                 break
             }
@@ -2760,7 +2809,22 @@ public final class InputSession {
             phase = .composing
             corrector.reset()
         }
-        return actions + reset()
+        guard let keptPending, leavesPending else { return actions + reset() }
+        return actions + continueTyping(kana: keptKana, pending: keptPending)
+    }
+
+    /// 選んだ候補を確定したあと，打ちかけの子音(pending)と，候補の読みのあとに続くかな(促音など．kana)を新しい組み立て中の文字として残す．続けて母音を打てば続きのかなになる．
+    /// 入力位置の前の文字列には，確定した文字が入っている(textBeforeCommit)
+    private func continueTyping(kana: String, pending: String) -> [ClientAction] {
+        var actions = reset()
+        composition = newComposition()
+        setLeftContext(textBeforeCommit)
+        if !kana.isEmpty { composition.insertKana(kana) }
+        for key in pending { composition.insertRomaji(key) }
+        let marked = MarkedText([.init(composition.displayReading, style: .reading)])
+        renderedMarkedText = marked
+        actions.append(.setMarkedText(marked))
+        return actions
     }
 
     /// 最初に見せた文と違う表記で確定した所を，直した変換として記録する(文脈学習．R-33)．打った内容を記録してよいときだけ(recordsInput)
@@ -3026,6 +3090,7 @@ public final class InputSession {
         resizePreviews = [:]
         suggestionPredictions = nil
         shownSuggestionPanel = nil
+        suggestionMemo = nil
         declinedPrediction = nil
         acceptedPrediction = nil
         completedPrediction = nil
@@ -3186,7 +3251,7 @@ public final class InputSession {
         var listed = listCandidates(for: composition.conversionReading)
         // 文節を 1 か所だけ替えた文を，エンジンの文全体の候補と交互に並べる(一覧では文節を選び直せないため)
         if settings.current.listSegmentAlternatives, corrector.active == nil, !readingCorrector.isApplied {
-            var builder = latticeBuilder
+            var builder = listLatticeBuilder
             // 替えた文に使う文節は採点しない(文節ごとに推論すると Space が遅くなる．文全体の候補は上で採点した)
             builder.scorer = nil
             let reading = composition.conversionReading
@@ -3345,11 +3410,17 @@ public final class InputSession {
     /// 打ちかけのローマ字(「ky」)が無いか．あるあいだは候補も予測も求めない(かなになってから求める)
     private var readingIsSettled: Bool { composition.isSettled }
 
-    /// 打っているあいだに候補のウィンドウを出す設定で，読みが出すのに足りる長さか
-    private var suggestionsEnabled: Bool { showsSuggestions && readingIsLongEnough }
+    /// 入力中の候補を求める読み．子音を打ちかけているあいだ(「えぴ」+「s」)は，打ちかけより前の，かなになった読み(「えぴ」)．
+    /// そのあいだの候補は打ちかけを含まない読みに対するもので，選ぶと打ちかけを残して前の部分だけを選ぶ(CandidateSelection.keepsPending)
+    private var suggestionReading: String { Self.liveReading(of: composition) }
 
-    /// 今の読みで候補を求めるか
-    private var suggestionsShown: Bool { suggestionsEnabled && readingIsSettled }
+    /// 今の読みで候補を求めるか．打っているあいだに候補のウィンドウを出す設定で，読みが出すのに足りる長さのとき(打ちかけの子音は読みに数えない)
+    /// 子音を打ちかけて読みが短くなったとき(「ゆん」→「ゆ」+ ny)も，窓を出しているあいだは，1 字の読みの候補に替える(窓を消して出し直さない)
+    private var suggestionsShown: Bool {
+        guard showsSuggestions else { return false }
+        let count = suggestionReading.count
+        return count >= DefaultSettings.minimumSuggestionReading || (count >= 1 && !composition.isSettled && shownSuggestionPanel != nil)
+    }
 
     /// 今の読みで続く語句の予測を求めるか．打ち間違いを直して見せているときと「もしかして」と示しているときは，
     /// 直した読みから予測する設定(predictionFromCorrection)のときだけ求める
@@ -3369,7 +3440,7 @@ public final class InputSession {
     /// 頭が同じ文ばかりで見分けられないので，今打っている最後の文節の候補を出す(その前の文節は見えている変換のまま)．
     /// ライブ変換でないとき，文節が 1 つのときは，読み全体
     private func suggestionTarget() -> (reading: String, prefix: SuggestionPrefix?) {
-        let reading = composition.conversionReading
+        let reading = suggestionReading
         guard settings.current.liveConverts(readingLength: composition.kana.count), !holdsLiveConversionForCode,
               corrector.active == nil, forcedBoundaries.isEmpty, !readingCorrector.isApplied,
               let best = bestWholeCandidate(for: reading) else { return (reading, nil) }
@@ -3384,12 +3455,25 @@ public final class InputSession {
     /// ライブ変換で文が見えているときは最後の文節の候補(suggestionTarget)
     private func suggestionCandidates() -> (candidates: [Candidate], prefix: SuggestionPrefix?) {
         guard suggestionsShown else { return ([], nil) }
+        // 子音を打ちかけているあいだは，その前に求めた同じ読みの候補をそのまま使う(打つたびに候補が変わってウィンドウが出し直しにならないように．
+        // 見せている候補と，Tab・↓・番号キーで選ぶ候補も同じになる)
+        // 促音(「ちょっ」+ t)でかなが増えても，前に求めた読みがその頭なら同じ候補を使う(消して出し直さない．選ぶと，増えたかなと打ちかけが残る)
+        if !composition.isSettled, let memo = suggestionMemo, suggestionReading.hasPrefix(memo.reading) { return (memo.candidates, memo.prefix) }
+        // 子音を打ちかけているあいだは，窓を新しく開かない(開くのは，かなが決まったとき．促音で増えた読み(「じっ」+ k)の窓は一瞬しか出ない)
+        if !composition.isSettled, shownSuggestionPanel == nil { return ([], nil) }
+        let found = findSuggestionCandidates()
+        // 変換を待たずに裏へ回したときの(足りない)答えは覚えない(届いたら求め直す．待っているあいだは前のウィンドウを出す)
+        if !missedConversion() { suggestionMemo = (suggestionReading, found.candidates, found.prefix) }
+        return found
+    }
+
+    private func findSuggestionCandidates() -> (candidates: [Candidate], prefix: SuggestionPrefix?) {
         let (reading, prefix) = suggestionTarget()
         var seen = Set<String>()
         // 絵文字は変換したときの候補にだけ出す(打っているあいだのウィンドウには出さない．最後の文節の候補は文節の候補から求めるので，そこに入る絵文字を除く)
         let whole = conversionCandidates(for: reading, prefix: prefix).filter { $0.origin != .emoji }
         // 打ち間違いを直しているときは，直した第 1 候補のすぐ後ろに打ったままの読みの候補を出す(一覧と同じ)
-        let typed = prefix == nil ? Array(typedReadingAlternatives(readingCount: reading.count, listing: false).prefix(DefaultSettings.typedAlternativeCount)) : []
+        let typed = prefix == nil && composition.isSettled ? Array(typedReadingAlternatives(readingCount: reading.count, listing: false).prefix(DefaultSettings.typedAlternativeCount)) : []
         let candidates = (Array(whole.prefix(1)) + typed + Array(whole.dropFirst(1)))
             .filter { seen.insert($0.text).inserted }
             .prefix(DefaultSettings.suggestionCount)
@@ -3410,7 +3494,7 @@ public final class InputSession {
         guard settings.current.contextualSegmentCandidates else { return candidates }
         var ranker = SegmentContextRanker(converter: converter)
         ranker.usesNeighborConversion = false
-        return ranker.ranked(candidates, start: prefix.readingCount, length: reading.count, reading: composition.conversionReading)
+        return ranker.ranked(candidates, start: prefix.readingCount, length: reading.count, reading: suggestionReading)
     }
 
     /// 予測のウィンドウに出している予測と，確定したときの候補
@@ -3793,9 +3877,6 @@ public final class InputSession {
             } else if let shown = suggested {
                 shownSuggestionPanel = shown
                 panel = .showCandidates(shown)
-            } else if suggestionsEnabled, !composition.pending.isEmpty, let shown = shownSuggestionPanel {
-                // ローマ字を打ちかけているあいだは，前のウィンドウをそのまま出しておく(打つたびにウィンドウが消えて出直さないように)
-                panel = .showCandidates(shown)
             } else {
                 shownSuggestionPanel = nil
                 panel = .hideCandidates
@@ -3816,12 +3897,13 @@ public final class InputSession {
             return [.setMarkedText(marked), panel] + predictionUpdate(to: nextPrediction) + correctionNote()
         case .selecting(let selection):
             let candidate = currentCandidate()
-            let remainder = String(composition.conversionReading.dropFirst(candidate.readingCount))
+            // 子音を打ちかけているときの候補(keepsPending)は，打ちかけをローマ字のまま後ろに見せる
+            let remainder = String((selection.keepsPending ? composition.displayReading : composition.conversionReading).dropFirst(candidate.readingCount))
             // 最後の文節だけを選んでいるときは，前の文節は変換したまま見せ，選んでいる文節だけを強調する
             let shownPrefix = candidate.text.hasPrefix(selection.shownPrefix) ? selection.shownPrefix : ""
             let marked = MarkedText([.init(shownPrefix, style: .converted), .init(String(candidate.text.dropFirst(shownPrefix.count)), style: .focused),
                                      .init(remainder, style: .reading)].filter { !$0.text.isEmpty })
-            var panel = PanelBuilder.listPanel(for: selection, composition: composition, showsVariants: settings.current.showsVariantRow,
+            var panel = PanelBuilder.listPanel(for: selection, composition: composition, showsVariants: settings.current.showsVariantRow && !selection.keepsPending,
                                                perPage: listPerPage, nextKey: keyLabel(.nextCandidate, in: .converting),
                                                corrected: correctedRange(of: \.conversionReading), detail: emojiName)
             if expandedCandidates { panel.columnLength = gridRows }
@@ -4101,10 +4183,12 @@ public final class InputSession {
                 enterConversion()
             } else {
                 // 最後の文節の候補は，前の文節(見えている変換)とつないだ読み全体の候補にして選ぶ．一覧には文節の部分だけを出す
-                let candidates = prefix.map { prefix in suggestions.map { prefix.joined(with: $0, readingCount: composition.conversionReading.count) } } ?? suggestions
+                let candidates = prefix.map { prefix in suggestions.map { prefix.joined(with: $0, readingCount: suggestionMemo?.reading.count ?? suggestionReading.count) } } ?? suggestions
                 var selection = CandidateSelection(candidates: candidates, annotations: suggestions.map { $0.origin == .asTyped ? PanelBuilder.asTypedNote : nil },
                                                    focus: .candidate(0))
                 selection.shownPrefix = prefix?.text ?? ""
+                // 子音を打ちかけているあいだの候補は，打ちかけより前の読みの候補．選んで確定しても打ちかけは消さず，確定した文字の後ろに残す
+                selection.keepsPending = !composition.isSettled
                 phase = .selecting(selection)
                 if move == .previous { return moveCandidate(.previous, context: context) }
             }
@@ -4136,7 +4220,7 @@ public final class InputSession {
                 case .variant:
                     break
                 case .candidate(let index):
-                    if index == 0 && settings.current.showsVariantRow {
+                    if index == 0 && settings.current.showsVariantRow && !selection.keepsPending {
                         // 候補一覧の先頭で前の候補に進むと種類の行に移る(R-03)
                         selection.focus = .variant(.hiragana)
                     } else {
