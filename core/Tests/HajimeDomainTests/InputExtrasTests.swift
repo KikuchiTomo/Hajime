@@ -248,6 +248,19 @@ struct InputExtrasTests {
         #expect(DateExpressions.candidates(for: "いま", now: now, day: { _ in now }).contains("09:05:07"))
     }
 
+    @Test("R-21: 「らいしゅう」「せんげつ」などで週と月の候補を出す(週は月曜から日曜)")
+    func weekAndMonthExpressions() {
+        // 2026-11-01 は日曜．今日からの日数だけ 11 月の日をずらす
+        let shifted: (Int) -> CalendarDate = { CalendarDate(year: 2026, month: 11, day: 1 + $0, weekday: 1) }
+        #expect(DateExpressions.candidates(for: "らいしゅう", now: now, day: shifted).first == "11月2日〜11月8日")
+        #expect(DateExpressions.candidates(for: "こんしゅう", now: now, day: shifted).first == "11月-5日〜11月1日")
+        #expect(DateExpressions.candidates(for: "せんげつ", now: now, day: shifted) == ["2026年10月", "令和8年10月", "2026/10", "2026-10"])
+        #expect(DateExpressions.candidates(for: "らいげつ", now: now, day: shifted).first == "2026年12月")
+        #expect(DateExpressions.candidates(for: "さらいげつ", now: now, day: shifted).first == "2027年1月")
+        #expect(DateExpressions.candidates(for: "おととし", now: now, day: shifted).first == "2024年")
+        #expect(DateExpressions.candidates(for: "しあさって", now: now, day: shifted).first == "2026/11/4")
+    }
+
     // MARK: うろ覚えの語・発音どおりの綴り
 
     @Test("R-20: うろ覚えの読みの組み替えに，正しい読みが入る")
