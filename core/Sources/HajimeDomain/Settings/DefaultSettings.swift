@@ -500,8 +500,9 @@ public enum DefaultSettings {
     public static let zenzaiTypingBudget = 0.025
     /// Zenzai の変換の時間の移動平均で，新しく測った時間に掛ける重み
     public static let zenzaiCostSmoothing = 0.3
-    /// Zenzai に渡す左の文脈の最大の長さ(文字数)
-    public static let maximumLeftContextLength = 40
+    /// AI モデル(Zenzai と jinen)に渡す左の文脈の最大の長さ(文字数)．アプリから読む入力位置の前の文字の長さでもある．
+    /// 2026-12-19 に，Wikipedia の連続した文(約 900 文)で 20・40・80・120 字を比べ，40 字より直った文が 6，壊れた文が 0 だった 80 字にした(120 字も同じ結果)
+    public static let maximumLeftContextLength = 80
     /// 検証木で文節を採点するときに，右の文脈として渡す後ろの文節の文字数の上限
     public static let maximumRightContextLength = 40
     /// 候補を Zenzai でまとめて採点する(検証木)ときの，1 回の推論で評価するトークンの数の上限(根を含む)．
@@ -1105,6 +1106,10 @@ public enum DefaultSettings {
     public static let correctionPreference = 0.4
     /// 固有名詞のほかの直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
+    /// 同じ種類の書き方(送り仮名・数字の幅)の直しが，違う場面でそろった語がこの数あれば，その種類の設定の変更を提案する(段 3)
+    public static let correctionKindWordsToPropose = 3
+    /// 設定の変更の提案を出したことを覚える印のファイルの名前の頭．あとに提案の種類を付ける
+    public static let learningProposalFilePrefix = "learning-proposal-"
     /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
     public static let correctionSceneRounds = 6
     /// 直した語の場面を見るのに使う，入力の前の文字の長さ(末尾からの字数)
@@ -1115,6 +1120,8 @@ public enum DefaultSettings {
     public static let maximumCorrectionLedgerFileBytes = 1024 * 1024
     /// 直した変換の記録のファイルの名前．学習データと同じフォルダに置き，同期しない
     public static let correctionLedgerFileName = "corrections.tsv"
+    /// 文脈学習が初めて効いたときの案内を出したことを覚える印のファイルの名前．中身は空で，直した変換の記録と同じフォルダに置き，同期しない
+    public static let learningNoticeFileName = "learning-notice"
     /// 設定の画面で変換マクロを試す見本の語と読み(語を打たなかったとき)
     public static let macroSampleText = "東京"
     public static let macroSampleReading = "とうきょう"

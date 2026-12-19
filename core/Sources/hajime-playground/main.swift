@@ -25,6 +25,8 @@ import HajimeEngine
 //                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
 //   hajime-playground --prediction-flow <TSV> [--live on|off] [--display always|whenLiveConversionOff]
 //                                                                入力中の予測を Tab で確定する操作の流れ(アプリと同じ入力セッション)．TSV は ローマ字・期待する確定の文字
+//   hajime-playground --layout-flow <配列> --sentences <ファイル>
+//                                                                同梱の親指シフト系の配列(asuka tron shinGeta shinJIS)で，ひらがなの文を打つキーの列を作り，入力セッションに流して，出るかなが文と同じかを確かめる
 //   hajime-playground --suggestion-flow <ファイル> [--live on|off]
 //                                                                入力中の候補のウィンドウの操作の流れ(アプリと同じ入力セッション)．ファイルは 1 行が 1 つの筋書きで，
 //                                                                空白で区切った語を 1 打ずつ流す(<tab> <down> <up> <enter> <esc> <space> <bs> のほかは 1 文字ずつ打つ)
@@ -90,6 +92,7 @@ import HajimeEngine
 // どの使い方でも --dictionary <ディレクトリ> を付けると，azooKey に同梱の辞書の代わりにその辞書で変換する(辞書を作り直して比べるため)
 // --no-prediction-index を付けると，辞書の語の読みの前方一致の索引(入力中の予測)を作らない(メモリと起動の比べのため)
 // --tree-tokens <数> を付けると，検証木の採点で評価するトークンの数をその数に決める(アプリは採点の時間で増減させる．評価の結果を負荷で変えないため)
+// --zenzai-profile / --zenzai-topic / --zenzai-style / --zenzai-preference <25 字まで> で，Zenzai に条件のタグを渡して変換する(何も付けなければ今までと同じ)．
 // --zenzai-variant xsmall を付けると，--zenzai に渡したモデルを zenz-v3.2-xsmall として確かめて使う．
 // --zenzai-fast <xsmall のモデル> と --zenzai-model accurate|fast|combined で，設定の「Zenzai モデル」を試す
 // --jinen <Jinen モデル> [--jinen-variant small|xsmall] で，別のモデル(jinen)との合議を試す(ADR 0016 の案 2)．--evaluate と --evaluate-operations で使う
@@ -144,6 +147,9 @@ MainActor.assumeIsolated {
         if CommandLine.arguments.contains("--no-protect-settled") { ZenzaiHistory.protectsSettledRequest = false }
         // 文節の区切りの決まりのうち，あとから足した分を使わない(足す前と同じバイナリで比べるため)
         if CommandLine.arguments.contains("--legacy-clauses") { ClauseSplitter.usesExtendedRules = false }
+        // Zenzai に渡す条件のタグ(手で書いたタグが正解率を上げるかを測る．何も渡さなければ変換の結果は変わらない)
+        playground.engine.zenzaiConditions = ZenzaiConditions(profile: arguments.value(of: "--zenzai-profile"), topic: arguments.value(of: "--zenzai-topic"),
+                                                             style: arguments.value(of: "--zenzai-style"), preference: arguments.value(of: "--zenzai-preference"))
         // 検証木の採点で評価するトークンの数を決まった数にする(ほかの処理の負荷で並べ替えの結果が変わらないように)
         if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.candidateTreeTokenLimit = tokens }
         // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
@@ -356,6 +362,9 @@ MainActor.assumeIsolated {
             // 入力中の予測を Tab で確定する操作の流れ．--live on|off でライブ変換，--display always|whenLiveConversionOff で入力中の予測の設定
             try PredictionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off",
                                    display: arguments.value(of: "--display").flatMap(PredictionDisplay.init(rawValue:)) ?? .always)
+        } else if let name = arguments.value(of: "--layout-flow"), let file = arguments.value(of: "--sentences") {
+            // 同梱の同時打鍵・シフトの配列で文を打つキーの列を作り，入力セッションに流して，出るかなを確かめる
+            try LayoutFlow.run(layout: name, file: file, engine: playground.engine, terms: playground.terms)
         } else if let file = arguments.value(of: "--suggestion-flow") {
             // 入力中の候補のウィンドウの操作の流れ(子音を打ちかけているときの Tab・↓・番号キーなど)．--live on|off でライブ変換
             try SuggestionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off")

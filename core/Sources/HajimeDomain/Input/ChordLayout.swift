@@ -11,6 +11,9 @@ public struct ChordRule: Sendable, Equatable, Hashable, Codable {
         case prefix
         /// 連続シフト．keys は [シフトのキー，文字のキー]．シフトのキーを押しているあいだ，文字のキーを何度打っても出す
         case held
+        /// 同時打鍵の連続シフト．keys は [シフトのキー，文字のキー]．連続シフトに加えて，文字のキーを先に押して
+        /// 判定時間のうちにシフトのキーを押しても，同じ文字にする(順を問わない)．シフトのキーを押しているあいだは続く文字のキーにも効く
+        case sustained
     }
 
     public var keys: [String]
@@ -28,7 +31,7 @@ public struct ChordRule: Sendable, Equatable, Hashable, Codable {
         guard keys.allSatisfy(ChordLayout.isValidKeyName), Set(keys).count == keys.count else { return false }
         switch kind {
         case .simultaneous: guard (1...ChordLayout.maximumChordKeys).contains(keys.count) else { return false }
-        case .prefix, .held: guard keys.count == 2 else { return false }
+        case .prefix, .held, .sustained: guard keys.count == 2 else { return false }
         }
         return (1...DefaultSettings.maximumChordOutputLength).contains(output.count)
             && !output.unicodeScalars.contains { [.control, .format, .unassigned, .privateUse, .surrogate].contains($0.properties.generalCategory) }
@@ -58,6 +61,9 @@ public struct ChordLayout: Sendable, Equatable {
     let holds: [ShiftPair: String]
     let prefixShifts: Set<String>
     let holdShifts: Set<String>
+    /// holdShifts のうち，同時打鍵の連続シフトに使うキー(ChordRule.Kind.sustained)と，そのシフトで出す行のある文字のキー
+    let sustainShifts: Set<String>
+    let sustainKeys: Set<String>
     /// どれかの同時打鍵の行の，キーの組の一部(その行そのものを含む)と，一部だけ(その行より小さい)
     let partials: Set<Set<String>>
     let strictPartials: Set<Set<String>>
@@ -81,6 +87,8 @@ public struct ChordLayout: Sendable, Equatable {
         var chords: [Set<String>: String] = [:]
         var prefixes: [ShiftPair: String] = [:]
         var holds: [ShiftPair: String] = [:]
+        var sustainShifts = Set<String>()
+        var sustainKeys = Set<String>()
         for rule in rules where rule.isValid {
             switch rule.kind {
             case .simultaneous:
@@ -89,11 +97,17 @@ public struct ChordLayout: Sendable, Equatable {
                 prefixes[ShiftPair(shift: rule.keys[0], key: rule.keys[1])] = rule.output
             case .held:
                 holds[ShiftPair(shift: rule.keys[0], key: rule.keys[1])] = rule.output
+            case .sustained:
+                holds[ShiftPair(shift: rule.keys[0], key: rule.keys[1])] = rule.output
+                sustainShifts.insert(rule.keys[0])
+                sustainKeys.insert(rule.keys[1])
             }
         }
         self.chords = chords
         self.prefixes = prefixes
         self.holds = holds
+        self.sustainShifts = sustainShifts
+        self.sustainKeys = sustainKeys
         prefixShifts = Set(prefixes.keys.map(\.shift))
         // 前置シフトと連続シフトの両方に使うキーは，連続シフトとして扱う
         holdShifts = Set(holds.keys.map(\.shift))

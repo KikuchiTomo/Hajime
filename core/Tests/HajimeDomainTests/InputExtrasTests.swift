@@ -30,6 +30,30 @@ struct InputExtrasTests {
         #expect(KeyboardGeometry.of(.system) == .qwerty)
     }
 
+    @Test("R-20: 大西配列・Colemak-DH・Workman の配列では，その配列の位置で戻す")
+    func englishLayoutShift() {
+        #expect(KeyboardGeometry.of(.onishi) == .onishi)
+        #expect(KeyboardGeometry.of(.colemakDH) == .colemakDH)
+        #expect(KeyboardGeometry.of(.workman) == .workman)
+        // 大西配列の中の段は eiao-ktnsh．右手が右に 1 つずれると k→t，t→n になる
+        #expect(HandShift.variants(of: "tn", layout: .onishi).contains { $0.keys == "kt" })
+        // Colemak-DH の中の段は arstgmneio．右手が右に 1 つずれると m→n，n→e になる
+        #expect(HandShift.variants(of: "ne", layout: .colemakDH).contains { $0.keys == "mn" })
+        // Workman の中の段は ashtgyneoi．右手が右に 1 つずれると y→n，n→e になる
+        #expect(HandShift.variants(of: "ne", layout: .workman).contains { $0.keys == "yn" })
+        // どの配列も 3 段で 10 キーずつ，同じ文字は 2 回出ない
+        for geometry in [KeyboardGeometry.onishi, .colemakDH, .workman] {
+            for row in 0..<3 {
+                for column in 0..<10 {
+                    let position = KeyboardGeometry.Position(row: row, column: column)
+                    let character = geometry.character(at: position)
+                    #expect(character != nil)
+                    #expect(character.flatMap(geometry.position(of:)) == position)
+                }
+            }
+        }
+    }
+
     @Test("R-20: 記号のキーに戻る組と，配列に無い文字を含む並びは作らない．長音の - はそのまま残す")
     func shiftExcludesSymbols() {
         #expect(HandShift.variants(of: "l", layout: .qwerty).allSatisfy { $0.keys.allSatisfy(\.isLetter) })
@@ -222,6 +246,19 @@ struct InputExtrasTests {
         #expect(candidates.contains("2026-11-01T09:05:07+09:00"))
         #expect(candidates.contains("20261101090507"))
         #expect(DateExpressions.candidates(for: "いま", now: now, day: { _ in now }).contains("09:05:07"))
+    }
+
+    @Test("R-21: 「らいしゅう」「せんげつ」などで週と月の候補を出す(週は月曜から日曜)")
+    func weekAndMonthExpressions() {
+        // 2026-11-01 は日曜．今日からの日数だけ 11 月の日をずらす
+        let shifted: (Int) -> CalendarDate = { CalendarDate(year: 2026, month: 11, day: 1 + $0, weekday: 1) }
+        #expect(DateExpressions.candidates(for: "らいしゅう", now: now, day: shifted).first == "11月2日〜11月8日")
+        #expect(DateExpressions.candidates(for: "こんしゅう", now: now, day: shifted).first == "11月-5日〜11月1日")
+        #expect(DateExpressions.candidates(for: "せんげつ", now: now, day: shifted) == ["2026年10月", "令和8年10月", "2026/10", "2026-10"])
+        #expect(DateExpressions.candidates(for: "らいげつ", now: now, day: shifted).first == "2026年12月")
+        #expect(DateExpressions.candidates(for: "さらいげつ", now: now, day: shifted).first == "2027年1月")
+        #expect(DateExpressions.candidates(for: "おととし", now: now, day: shifted).first == "2024年")
+        #expect(DateExpressions.candidates(for: "しあさって", now: now, day: shifted).first == "2026/11/4")
     }
 
     // MARK: うろ覚えの語・発音どおりの綴り

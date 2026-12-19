@@ -16,6 +16,7 @@
     ],
     "associationLimit": 60,
     "thumbShiftKeys": "muhenkanHenkan",
+    "thumbShiftLayout": "nicola",
     "thumbShiftWindow": 100,
     "autoClosingBrackets": false,
     "autoDirectModeInGames": true,

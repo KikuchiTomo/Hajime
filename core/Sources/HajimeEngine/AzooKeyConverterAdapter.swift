@@ -198,6 +198,10 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         (cost ?? 0) > DefaultSettings.zenzaiTypingBudget
     }
 
+    /// Zenzai に渡す条件のタグ(プロフィール・話題・文体・好み．各 25 字まで)．既定は空で，空なら変換の結果は変わらない．
+    /// 手で書いたタグが正解率を上げるかを測る評価の道具だけが入れる(アプリは入れない)．打った文字は入れない
+    public var zenzaiConditions = ZenzaiConditions()
+
     /// 1 回の採点(検証木)で評価するトークンの数の上限．かかった時間では変えない(遅い PC でも候補の順が変わらないように)．
     /// 評価の道具だけが替える
     public var candidateTreeTokenLimit = DefaultSettings.candidateTreeTokenLimit
@@ -542,6 +546,10 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             inferenceLimit: DefaultSettings.zenzaiInferenceLimit,
             personalizationMode: nil,
             versionDependentMode: .v3(.init(
+                profile: zenzaiConditions.profile,
+                topic: zenzaiConditions.topic,
+                style: zenzaiConditions.style,
+                preference: zenzaiConditions.preference,
                 leftSideContext: leftContext,
                 rightSideContext: rightContext,
                 maxLeftSideContextLength: DefaultSettings.maximumLeftContextLength,
