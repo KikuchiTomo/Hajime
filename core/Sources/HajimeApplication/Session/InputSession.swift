@@ -2410,9 +2410,8 @@ public final class InputSession {
         conversionHistory.clear()
         heldReading = nil
         freezeWordsReadAsRomaji()
-        adoptSingleNasalReading()
+        adoptSingleNasalReading(forConversion: true)
         reviewReading(final: true)
-        cancelNasalAdoptionIfConversionResolves()
         guard settings.current.candidatePresentation.segmentsReading else {
             prepareFusionForConversion()
             phase = .selecting(makeSelection(focus: .candidate(0)))
@@ -2517,19 +2516,11 @@ public final class InputSession {
 
     /// 1 つだけの n を「ん」に読み替えた読み(konya → こんや)のほうがはっきりもっともらしければ，その読みにする．
     /// ライブ変換で打鍵が止まったとき・Enter・Space のどれでも同じ読みで変換する．Esc で打ったままの読みに戻せる
-    private func adoptSingleNasalReading() {
+    private func adoptSingleNasalReading(forConversion: Bool = false) {
         guard phase == .composing, readingCaret == nil, corrector.active == nil, !composition.containsSymbols else { return }
-        if readingCorrector.adoptSingleNasal(&composition, final: true, makeComposition: newComposition) { usage?.record(.readingCorrected) }
-    }
-
-    /// Space で変換するとき，打ったとおりの読みの変換結果に「にゃ」などのかなが残っていなければ(AI が ぱにゃ を自分で読み直して
-    /// パン屋 にしたとき)，1 つだけの n の読み替えをやめて，その結果を使う
-    private func cancelNasalAdoptionIfConversionResolves() {
-        guard let kana = readingCorrector.nasalAdoptionKana, let typed = readingCorrector.typedComposition(from: composition) else { return }
-        let converted = latticeBuilder.build(reading: typed.conversionReading, focus: settings.current.initialFocus).text
-        if kana.allSatisfy({ !converted.contains($0) && !converted.contains(KanaWidth.katakana(from: $0)) }) {
-            readingCorrector.cancelNasalAdoption(&composition)
-        }
+        let prepare: ((String) -> Void)? = forConversion ? { [unowned self] in self.prepareFusionForReading($0) } : nil
+        let adopted = readingCorrector.adoptSingleNasal(&composition, final: true, prepareForConversion: prepare, makeComposition: newComposition)
+        if adopted { usage?.record(.readingCorrected) }
     }
 
     /// 日本語の打ち間違いを見直す(「ようですね」→「よいですね」)．英単語を直しているときは見直さない
@@ -3029,6 +3020,11 @@ public final class InputSession {
 
     /// Space で変換するとき，別のモデルとの合議を求めておく(ADR 0016 の案 2)．
     /// 合議が遅い環境では待たず，打鍵の合間に求め終えた結果だけを使う(求め終えていなければ Zenzai の結果だけで出す)
+    private func prepareFusionForReading(_ reading: String) {
+        guard let fusing = activeFusing, !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
+        fusing.prepareFusion(for: reading, keepingFirst: false)
+    }
+
     private func prepareFusionForConversion() {
         guard let fusing = activeFusing else { return }
         let reading = composition.conversionReading

@@ -393,9 +393,8 @@ public enum DefaultSettings {
     /// 読み替えた読みの変換のもっともらしさが，打ったとおりの読みよりこれ以上高いときだけ使う．
     /// 「nn」と打った入力には使わない(「nn」は必ず「ん」)
     public static let singleNasalAdoptionGain = 4.5
-    /// 打ったとおりの読みで「にゃ」「にょ」などを含む辞書の語(漢字を含む語)が，この長さ(読みの文字数)以上なら，読み替えない
-    /// (たにょうしょう の 多尿症)．これより短い語(にょう → 尿，にゅう → 乳)は，ほかの語の一部にもなるので守らない(きにょうび → 金曜日)
-    public static let minimumProtectedNyWordReadingCount = 4
+    /// 1 つだけの n の読み替えを使う前に，打ったとおりの読みの変換がすでに漢字の語になっていないか見る，上位の候補の数
+    public static let nasalAdoptionCheckedCandidates = 3
     /// 1 つだけの n と母音(な行)を「ん」に読み替えて試す入力の長さ(キーの数)の上限
     public static let maximumSingleNasalKeys = 12
     /// 1 つの入力で読み替えを試すところの数の上限(末尾から)．組み合わせをすべて変換するので抑える
