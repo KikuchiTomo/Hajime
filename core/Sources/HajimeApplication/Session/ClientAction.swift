@@ -533,4 +533,14 @@ extension CandidatePanel {
     public static let commandAnnotation = "コマンド"
     /// 直した変換の記録から先頭に出した候補の添え書き(文脈学習．R-33)
     public static let recalledAnnotation = "前に選択"
+
+    /// 直した変換の記録から先頭に出した理由の添え書き(文脈学習．R-33)．回数と日数だけで，前に退けた表記は出さない(画面を人に見せていても，過去の入力が出ないように)
+    public static func recalledDetail(count: Int, daysAgo: Int) -> String {
+        let when = switch daysAgo {
+        case 0: "今日"
+        case 1: "昨日"
+        default: "\(daysAgo) 日前"
+        }
+        return "\(count) 回選択・\(when)"
+    }
 }

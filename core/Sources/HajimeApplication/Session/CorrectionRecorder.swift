@@ -102,6 +102,16 @@ final class CorrectionRecorder {
         return ledger.records.contains { $0.isUsed(in: sentence, leading: leading, within: range) }
     }
 
+    /// 文の range に記録を使って出した表記があるとき，その直しの回数と，最後に使った日からの日数(候補の横の理由に使う．数だけで，読みと表記は返さない)．
+    /// 当たった行が複数なら，回数は最も多い行，日数は最も新しい行
+    func recallNote(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String, leading: String) -> (count: Int, daysAgo: Int)? {
+        let ledger = store.ledger
+        guard !ledger.isEmpty, let sentence = AlignedConversion(pieces: pieces, reading: reading) else { return nil }
+        let used = ledger.records.filter { $0.isUsed(in: sentence, leading: leading, within: range) }
+        guard let count = used.map(\.chosenCount).max(), let last = used.map(\.lastDay).max() else { return nil }
+        return (count, max(calendar.now().dayNumber - last, 0))
+    }
+
     /// 文の range にある直した表記の直しが，すべて違う場面でそろっているか．直した表記が無ければ false．
     /// 確定した文を record で書いたあとに聞く
     func isSettled(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String) -> Bool {
