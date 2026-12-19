@@ -67,6 +67,24 @@ public final class FileCorrectionLedgerStore: CorrectionLedgerStoring {
         try? ProtectedFile.write(Data(), to: noticeURL)
     }
 
+    private var shownProposals: Set<CorrectionStyleProposal> = []
+
+    private func proposalURL(_ proposal: CorrectionStyleProposal) -> URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent(DefaultSettings.learningProposalFilePrefix + proposal.identifier)
+    }
+
+    public func proposalShown(_ proposal: CorrectionStyleProposal) -> Bool {
+        if !shownProposals.contains(proposal), FileManager.default.fileExists(atPath: proposalURL(proposal).path) { shownProposals.insert(proposal) }
+        return shownProposals.contains(proposal)
+    }
+
+    public func markProposalShown(_ proposal: CorrectionStyleProposal) {
+        guard !proposalShown(proposal) else { return }
+        // 書けなければ，この起動のあいだだけ覚える(次の起動でもう一度出る)
+        shownProposals.insert(proposal)
+        try? ProtectedFile.write(Data(), to: proposalURL(proposal))
+    }
+
     /// ファイルに書く．書けなければ false(次に書き出すときにもう一度試す．エラーの中身にはパスが入るので出さない)
     private func save(_ ledger: CorrectionLedger) -> Bool {
         do {

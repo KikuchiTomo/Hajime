@@ -69,6 +69,21 @@ struct FileCorrectionLedgerStoreTests {
         #expect(reopened.learningNoticeShown)
     }
 
+    @Test("設定の変更の提案を出したことは，種類ごとに空の印のファイルに覚え，開き直しても戻らない")
+    func remembersProposals() throws {
+        let url = temporaryURL()
+        let store = FileCorrectionLedgerStore(fileURL: url, settings: settings(.readOnly))
+        #expect(!store.proposalShown(.okuriganaAllowed))
+        store.markProposalShown(.okuriganaAllowed)
+        #expect(store.proposalShown(.okuriganaAllowed))
+        #expect(!store.proposalShown(.numberFullwidth))
+        let mark = url.deletingLastPathComponent().appendingPathComponent(DefaultSettings.learningProposalFilePrefix + "okuriganaAllowed")
+        #expect(try Data(contentsOf: mark).isEmpty)
+        let reopened = FileCorrectionLedgerStore(fileURL: url, settings: settings(.enabled))
+        #expect(reopened.proposalShown(.okuriganaAllowed))
+        #expect(!reopened.proposalShown(.okuriganaStandard))
+    }
+
     @Test("何も変えなければ書かない")
     func noChange() {
         let url = temporaryURL()

@@ -408,6 +408,10 @@ public protocol CorrectionLedgerStoring: AnyObject {
     var learningNoticeShown: Bool { get }
     /// 案内を出したことを覚える(読むだけの設定でも覚える．印のファイルだけを書き，打った内容は書かない)
     func markLearningNoticeShown()
+    /// 設定の変更の提案(CorrectionStyleProposal)を，もう出したか．提案の種類ごとに端末で 1 回だけ出す
+    func proposalShown(_ proposal: CorrectionStyleProposal) -> Bool
+    /// 提案を出したことを覚える(印のファイルだけを書く)
+    func markProposalShown(_ proposal: CorrectionStyleProposal)
 }
 
 /// 変換器が学習した語句を一覧で読み，1 つずつ消すポート
