@@ -190,6 +190,12 @@ final class ReadingCorrector {
         // 「nn」のあとの母音を な行に読み替えた読みのほうが，訂正の読みよりもっともらしいときは，訂正を使わずに読み替えを示す
         // (gomennasai を「ごめんさい」に直さず，「ごめんなさい」を示す)
         let chosen = prefersNasalRereading(over: decision, in: region) ? nil : decision
+        // 打ち間違いの訂正が無く，1 つだけの n を「ん」に読み替えた読みのほうがはっきりもっともらしいときは，その読みを 1 番目にする
+        if chosen == nil, !accepted, suggestion == nil, let adopted = singleNasalAdoption(for: typed, final: final, makeComposition: makeComposition) {
+            applied = Applied(typed: typed, correctedKeyCount: adopted.rawKeys?.count ?? 0)
+            composition = adopted
+            return
+        }
         switch chosen {
         // 綴りを直して確定させた英単語があるときは，それより大きく変える日本語の直しで英単語を消さない(jvascriptdekaku を 以下せっかく にしない)
         case .apply(let correction) where typed.correctedWordKeyEdits.map { winsOverEnglish(correction, in: region, englishKeyEdits: $0) } ?? true:
@@ -229,6 +235,30 @@ final class ReadingCorrector {
         guard let correction = decision?.correction, settings.current.showsSuggestions, let reread = nasalRereading(keys: region.keys),
             reread.isWorthSuggesting, correction.keys != reread.keys else { return false }
         return converter.plausibility(of: reread.reading) > converter.plausibility(of: KanaWidth.hiragana(from: correction.reading))
+    }
+
+    /// 1 つだけの n を「ん」に読み替えた読みのほうがはっきりもっともらしければ，その読みにする(konya → こんや)．
+    /// ライブ変換で打鍵が止まったとき・Enter・Space のどれでも同じ読みになるよう，見直しとは別に呼べる．
+    /// 打ち間違いを直したあと・直した読みを選んだあと・示している読みがあるときは何もしない．Esc で打ったままに戻せる
+    @discardableResult
+    func adoptSingleNasal(_ composition: inout Composition, final: Bool, makeComposition: () -> Composition) -> Bool {
+        guard applied == nil, suggestion == nil else { return false }
+        guard let adopted = singleNasalAdoption(for: composition, final: final, makeComposition: makeComposition) else { return false }
+        applied = Applied(typed: composition, correctedKeyCount: adopted.rawKeys?.count ?? 0)
+        composition = adopted
+        return true
+    }
+
+    /// 1 つだけの n を「ん」に読み替えた読みにした組み立て．読み替えない(境目に届かない・設定で補正を使わない)ときは nil
+    private func singleNasalAdoption(for typed: Composition, final: Bool, makeComposition: () -> Composition) -> Composition? {
+        let current = settings.current
+        guard current.typoCorrection == .standard, current.correction.japanese,
+            let region = reviewableRegion(of: typed, final: final),
+            !current.correction.isException(keys: region.keys, reading: region.reading),
+            let reread = singleNasalReading(keys: region.keys),
+            let adopted = compose(reread.keys, onto: { region.prefix ?? makeComposition() }),
+            adopted.conversionReading != typed.conversionReading else { return nil }
+        return adopted
     }
 
     /// な行に読み替えた読みが「もしかして」の境目に届けば，示す
@@ -271,6 +301,23 @@ final class ReadingCorrector {
     /// 打っている途中には打ち間違いとして見直さない短い読みか
     private func isShortForTypos(_ region: Region) -> Bool {
         region.keys.count < DefaultSettings.minimumKeysForLiveCorrection
+    }
+
+    /// 1 つだけの n の読み替えで 1 番目の読みにするもの(キーの並びごと)
+    private var singleNasalReadings: [String: NasalRereading.Result?] = [:]
+
+    /// 1 つだけの n を「ん」に読み替えた読みで，1 番目の読みにする境目(DefaultSettings.singleNasalAdoptionGain)に届くもの．
+    /// 「nn」のあとの母音は読み替えない(「nn」は必ず「ん」)
+    private func singleNasalReading(keys: String) -> NasalRereading.Result? {
+        if let known = singleNasalReadings[keys] { return known }
+        guard keys.count >= DefaultSettings.minimumKeysForNasalRereading, NasalRereading.isPossible(in: keys) else { return nil }
+        var result = NasalRereading.reread(keys: keys, minimumGain: DefaultSettings.singleNasalAdoptionGain,
+                                           isAllowed: { NasalRereading.isSingleNasal(position: $0, in: keys) },
+                                           plausibility: converter.plausibility(of:))
+        if result?.addsSingleNasal != true { result = nil }
+        if singleNasalReadings.count >= DefaultSettings.maximumRememberedNasalRereadings { singleNasalReadings = [:] }
+        singleNasalReadings[keys] = result
+        return result
     }
 
     /// 前に求めた な行への読み替え(キーの並びごと)．同じキーで何度も変換しない．入力を最後まで確定したら捨てる
@@ -421,6 +468,7 @@ final class ReadingCorrector {
         dismissedKeys = nil
         lastReview = nil
         nasalRereadings = [:]
+        singleNasalReadings = [:]
         skippedTypoReview = false
         provided = [:]
     }

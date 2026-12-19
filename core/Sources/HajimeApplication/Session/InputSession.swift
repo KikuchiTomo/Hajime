@@ -1132,6 +1132,7 @@ public final class InputSession {
             if let english = settlingEnglishInput { return english.settle() }
             guard awaitsSettle else { return [] }
             settleDeferredLookups()
+            adoptSingleNasalReading()
             isSettled = true
             freezeFinishedRegions()
             let typed = composition
@@ -2409,6 +2410,7 @@ public final class InputSession {
         conversionHistory.clear()
         heldReading = nil
         freezeWordsReadAsRomaji()
+        adoptSingleNasalReading()
         reviewReading(final: true)
         guard settings.current.candidatePresentation.segmentsReading else {
             prepareFusionForConversion()
@@ -2510,6 +2512,13 @@ public final class InputSession {
     private func didFreezeEnglishWord() {
         readingCorrector.forgetReview()
         usage?.record(.englishCorrected)
+    }
+
+    /// 1 つだけの n を「ん」に読み替えた読み(konya → こんや)のほうがはっきりもっともらしければ，その読みにする．
+    /// ライブ変換で打鍵が止まったとき・Enter・Space のどれでも同じ読みで変換する．Esc で打ったままの読みに戻せる
+    private func adoptSingleNasalReading() {
+        guard phase == .composing, readingCaret == nil, corrector.active == nil, !composition.containsSymbols else { return }
+        if readingCorrector.adoptSingleNasal(&composition, final: true, makeComposition: newComposition) { usage?.record(.readingCorrected) }
     }
 
     /// 日本語の打ち間違いを見直す(「ようですね」→「よいですね」)．英単語を直しているときは見直さない
@@ -2667,6 +2676,8 @@ public final class InputSession {
             if case .commit(let text) = action { .commit(spaced([.init(text)])) } else { action }
         }
         guard !composition.isEmpty else { return styleActions + commitLoneClosers() }
+        // 打鍵が止まる前に Enter を押しても，止まったときと同じ読みで確定する
+        if phase == .composing { adoptSingleNasalReading() }
         return styleActions + commitComposition()
     }
 

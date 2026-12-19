@@ -50,6 +50,12 @@ public enum NasalRereading {
         return found
     }
 
+    /// 位置(positions の値)が，1 つだけの n を読み替えるところか(「nn」のあとではない)
+    public static func isSingleNasal(position: Int, in keys: String) -> Bool {
+        let characters = Array(keys)
+        return position < 2 || characters[position - 2] != "n"
+    }
+
     /// 読み替えられるところがあるか
     public static func isPossible(in keys: String) -> Bool {
         !positions(in: keys).isEmpty

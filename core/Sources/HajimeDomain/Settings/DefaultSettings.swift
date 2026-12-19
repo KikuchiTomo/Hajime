@@ -389,6 +389,10 @@ public enum DefaultSettings {
     /// な行の語は 1.5 より下(きにゅう → きんゆう 1.5，きねん → きんえん -1.6)だったので，あいだに置いた
     public static let singleNasalSuggestionGain = 4.5
     public static let singleNasalCandidateGain = 3.0
+    /// 1 つだけの n を「ん」に読み替えた読みを，示すだけでなく 1 番目の読みにする境目(ライブ変換・Enter・Space で同じ読みを使う)．
+    /// 読み替えた読みの変換のもっともらしさが，打ったとおりの読みよりこれ以上高いときだけ使う．
+    /// 「nn」と打った入力には使わない(「nn」は必ず「ん」)
+    public static let singleNasalAdoptionGain = 4.5
     /// 1 つだけの n と母音(な行)を「ん」に読み替えて試す入力の長さ(キーの数)の上限
     public static let maximumSingleNasalKeys = 12
     /// 1 つの入力で読み替えを試すところの数の上限(末尾から)．組み合わせをすべて変換するので抑える
