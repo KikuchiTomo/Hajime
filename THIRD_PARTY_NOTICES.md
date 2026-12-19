@@ -647,6 +647,24 @@ http://jisx6004.client.jp/tsuki.html
 http://nicola.sunicom.co.jp/spec/kikaku.htm
 親指シフト入力の配列(core/Sources/HajimeDomain/Romaji/ThumbShiftLayout.swift)と同時打鍵の判定(core/Sources/HajimeDomain/Input/ThumbShiftJudge.swift)は，公開されている「NICOLA配列規格書」を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
 
+## 大西配列(英字のキー配列)
+
+考案: 大西拓磨
+https://o24.works/layout/
+英字のキー配列「大西配列」の並び(apps/windows/crates/tsf/src/layout.rs)は，作者が公開している配列図を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
+## Colemak-DH(英字のキー配列)
+
+ColemakMods による Colemak Mod-DH．パブリックドメイン
+https://colemakmods.github.io/mod-dh/
+英字のキー配列「Colemak-DH」(ANSI)の並び(apps/windows/crates/tsf/src/layout.rs)は，作者が公開している配列の説明を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
+## Workman(英字のキー配列)
+
+作者: OJ Bucao
+https://workmanlayout.org/
+英字のキー配列「Workman」の並び(apps/windows/crates/tsf/src/layout.rs)は，作者が公開している配列を読んで，このプロジェクトで書いたものです．Workman 配列は OJ Bucao による配列です．ほかの実装の表のファイルは含みません
+
 ## llama.cpp
 
 https://github.com/ggml-org/llama.cpp
