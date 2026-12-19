@@ -30,6 +30,30 @@ struct InputExtrasTests {
         #expect(KeyboardGeometry.of(.system) == .qwerty)
     }
 
+    @Test("R-20: 大西配列・Colemak-DH・Workman の配列では，その配列の位置で戻す")
+    func englishLayoutShift() {
+        #expect(KeyboardGeometry.of(.onishi) == .onishi)
+        #expect(KeyboardGeometry.of(.colemakDH) == .colemakDH)
+        #expect(KeyboardGeometry.of(.workman) == .workman)
+        // 大西配列の中の段は eiao-ktnsh．右手が右に 1 つずれると k→t，t→n になる
+        #expect(HandShift.variants(of: "tn", layout: .onishi).contains { $0.keys == "kt" })
+        // Colemak-DH の中の段は arstgmneio．右手が右に 1 つずれると m→n，n→e になる
+        #expect(HandShift.variants(of: "ne", layout: .colemakDH).contains { $0.keys == "mn" })
+        // Workman の中の段は ashtgyneoi．右手が右に 1 つずれると y→n，n→e になる
+        #expect(HandShift.variants(of: "ne", layout: .workman).contains { $0.keys == "yn" })
+        // どの配列も 3 段で 10 キーずつ，同じ文字は 2 回出ない
+        for geometry in [KeyboardGeometry.onishi, .colemakDH, .workman] {
+            for row in 0..<3 {
+                for column in 0..<10 {
+                    let position = KeyboardGeometry.Position(row: row, column: column)
+                    let character = geometry.character(at: position)
+                    #expect(character != nil)
+                    #expect(character.flatMap(geometry.position(of:)) == position)
+                }
+            }
+        }
+    }
+
     @Test("R-20: 記号のキーに戻る組と，配列に無い文字を含む並びは作らない．長音の - はそのまま残す")
     func shiftExcludesSymbols() {
         #expect(HandShift.variants(of: "l", layout: .qwerty).allSatisfy { $0.keys.allSatisfy(\.isLetter) })

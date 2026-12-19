@@ -25,6 +25,8 @@ import HajimeEngine
 //                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
 //   hajime-playground --prediction-flow <TSV> [--live on|off] [--display always|whenLiveConversionOff]
 //                                                                入力中の予測を Tab で確定する操作の流れ(アプリと同じ入力セッション)．TSV は ローマ字・期待する確定の文字
+//   hajime-playground --layout-flow <配列> --sentences <ファイル>
+//                                                                同梱の親指シフト系の配列(asuka tron shinGeta shinJIS)で，ひらがなの文を打つキーの列を作り，入力セッションに流して，出るかなが文と同じかを確かめる
 //   hajime-playground --suggestion-flow <ファイル> [--live on|off]
 //                                                                入力中の候補のウィンドウの操作の流れ(アプリと同じ入力セッション)．ファイルは 1 行が 1 つの筋書きで，
 //                                                                空白で区切った語を 1 打ずつ流す(<tab> <down> <up> <enter> <esc> <space> <bs> のほかは 1 文字ずつ打つ)
@@ -356,6 +358,9 @@ MainActor.assumeIsolated {
             // 入力中の予測を Tab で確定する操作の流れ．--live on|off でライブ変換，--display always|whenLiveConversionOff で入力中の予測の設定
             try PredictionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off",
                                    display: arguments.value(of: "--display").flatMap(PredictionDisplay.init(rawValue:)) ?? .always)
+        } else if let name = arguments.value(of: "--layout-flow"), let file = arguments.value(of: "--sentences") {
+            // 同梱の同時打鍵・シフトの配列で文を打つキーの列を作り，入力セッションに流して，出るかなを確かめる
+            try LayoutFlow.run(layout: name, file: file, engine: playground.engine, terms: playground.terms)
         } else if let file = arguments.value(of: "--suggestion-flow") {
             // 入力中の候補のウィンドウの操作の流れ(子音を打ちかけているときの Tab・↓・番号キーなど)．--live on|off でライブ変換
             try SuggestionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off")

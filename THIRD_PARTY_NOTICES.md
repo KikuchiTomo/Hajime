@@ -641,11 +641,38 @@ http://hp.vector.co.jp/authors/VA002116/azik/azikinfo.htm
 http://jisx6004.client.jp/tsuki.html
 ローマ字テーブルの「月配列 2-263 式」の表(core/Sources/HajimeDomain/Romaji/RomajiTable+Tsuki.swift)は，公開されている配列図を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
 
+## 新下駄・飛鳥・TRON・新 JIS(親指シフト入力の同梱の配列)
+
+親指シフト入力の同梱の配列の表(core/Sources/HajimeDomain/Romaji/ChordPreset.swift)は，配列の作者や公開元が文字で公開している表を読んで，このプロジェクトで書き起こしたものです．ほかの実装の表のファイルは含みません．
+
+- 新下駄配列: 作者 kouy．「新下駄配列を作りました」https://kouy.exblog.jp/13627994/ の【主要部】【拗音】【同手同時押し】【最上段の中指・薬指シフト】(利用条件の記載はありません)．かっこを入れてカーソルを動かす 2 つの行は含めていません
+- 飛鳥カナ配列: 作者 Ray．https://ameblo.jp/asuka-layout/ の 2010/07/13 の記事「（恐る恐る）飛鳥の最終版が出来た模様。。。」の配列テキストに，2011/10/18 の記事の変更(パ・ペ・プの位置)を当てました(利用条件の記載はありません)．機能キーと数字の段の記号は含めていません
+- TRON かな配列: 「μTRON キーボード 取扱説明書［Windows 用 TRON 配列ドライバ編］」https://www.personal-media.co.jp/utronkb/utronkb_win_manual.pdf の文字配列表と，別の文字の表で食い違わないセルだけを入れました(ゐ・ゑ・ヵ・ヶ・ゎ・「，」「．」・長音のキーの位置は食い違うので入れていません)
+- 新 JIS 配列(JIS X 6004): 規格の配列を文字で書いた http://jisx6004.client.jp/layout-kana.html と，百科事典の配列図の文字起こしで一致した並びです
+
 ## NICOLA(親指シフト入力の配列)
 
 制定: 日本語入力コンソーシアム
 http://nicola.sunicom.co.jp/spec/kikaku.htm
 親指シフト入力の配列(core/Sources/HajimeDomain/Romaji/ThumbShiftLayout.swift)と同時打鍵の判定(core/Sources/HajimeDomain/Input/ThumbShiftJudge.swift)は，公開されている「NICOLA配列規格書」を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
+## 大西配列(英字のキー配列)
+
+考案: 大西拓磨
+https://o24.works/layout/
+英字のキー配列「大西配列」の並び(apps/windows/crates/tsf/src/layout.rs)は，作者が公開している配列図を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
+## Colemak-DH(英字のキー配列)
+
+ColemakMods による Colemak Mod-DH．パブリックドメイン
+https://colemakmods.github.io/mod-dh/
+英字のキー配列「Colemak-DH」(ANSI)の並び(apps/windows/crates/tsf/src/layout.rs)は，作者が公開している配列の説明を読んで，このプロジェクトで書いたものです．ほかの実装の表のファイルは含みません
+
+## Workman(英字のキー配列)
+
+作者: OJ Bucao
+https://workmanlayout.org/
+英字のキー配列「Workman」の並び(apps/windows/crates/tsf/src/layout.rs)は，作者が公開している配列を読んで，このプロジェクトで書いたものです．Workman 配列は OJ Bucao による配列です．ほかの実装の表のファイルは含みません
 
 ## llama.cpp
 

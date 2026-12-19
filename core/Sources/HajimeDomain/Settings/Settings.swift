@@ -8,6 +8,9 @@ public struct Settings: Sendable, Equatable {
     public var thumbShiftKeys = ThumbShiftKeys.muhenkanHenkan
     /// 親指シフト入力で，文字のキーと親指キーを同時に打ったとみなす時間(ミリ秒)
     public var thumbShiftWindow = DefaultSettings.thumbShiftWindow
+    /// 親指シフト入力で使う配列．NICOLA のほかに，同梱の同時打鍵・シフトの配列(ChordPreset)から選ぶ．
+    /// 取り込んだ配列(ローマ字の表にカスタムを選んでいるとき)があれば，そちらを使う
+    public var thumbShiftLayout = ThumbShiftLayoutChoice.nicola
     /// 英字を打つときのキーボードの配列(ローマ字入力・EN 入力で打つ英字がこの配列になる)
     public var keyboardLayout = KeyboardLayout.system
     /// 利用者が足したローマ字の綴り．標準の表に重ねる
@@ -525,7 +528,7 @@ extension Settings: Codable {
     public static var fieldNamesOmittedWhenNil: Set<String> { [CodingKeys.customThemeID.rawValue] }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case inputStyle, thumbShiftKeys, thumbShiftWindow, keyboardLayout, customRomaji, romajiTable, romajiTableRows, chordLayoutRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
+        case inputStyle, thumbShiftKeys, thumbShiftWindow, thumbShiftLayout, keyboardLayout, customRomaji, romajiTable, romajiTableRows, chordLayoutRows, liveConversion, englishInputLiveConversion, wordLanguage, yenKey, punctuation, brackets, autoClosingBrackets, slash, spaceWidth, alphanumericSpacing, numberWidth, punctuationCommits, keymap
         case keypadDirect, questionExclamationCommits, keypadCalculation, cyclesLetterCase, symbolRules, correction, okuriganaStyle, calculation, postalCodeConversion, handwriting, misreadings, prefersKatakana
         case alphabetWidth, shiftStartsAlphabet, numberSeparators, alphanumericHyphen, listCandidatesPerPage, branchCandidatesPerPage, candidateGridColumns, expandsGridOnPaging, liveConversionDelay, liveConversionSkipLength, englishSkipLength, correctionDelay
         case rereading, rereadingDelay, dimsAgreedText
@@ -572,6 +575,7 @@ extension Settings: Codable {
         read(.inputStyle, into: \.inputStyle)
         read(.thumbShiftKeys, into: \.thumbShiftKeys)
         read(.thumbShiftWindow, into: \.thumbShiftWindow)
+        read(.thumbShiftLayout, into: \.thumbShiftLayout)
         read(.keyboardLayout, into: \.keyboardLayout)
         readList(.customRomaji, into: \.customRomaji)
         read(.romajiTable, into: \.romajiTable)
@@ -746,6 +750,7 @@ extension Settings: Codable {
         try container.encode(inputStyle, forKey: .inputStyle)
         try container.encode(thumbShiftKeys, forKey: .thumbShiftKeys)
         try container.encode(thumbShiftWindow, forKey: .thumbShiftWindow)
+        try container.encode(thumbShiftLayout, forKey: .thumbShiftLayout)
         try container.encode(keyboardLayout, forKey: .keyboardLayout)
         try container.encode(customRomaji, forKey: .customRomaji)
         try container.encode(romajiTable, forKey: .romajiTable)
@@ -971,16 +976,27 @@ public enum YenKeyPolicy: String, Sendable, Equatable, Codable, CaseIterable {
 }
 
 extension Settings {
-    /// 取り込んだ同時打鍵の配列を使うか．親指シフト入力で，ローマ字の表にカスタムを選んでいて，行があるとき．
-    /// 取り込みはローマ字の表の取り込みと同じ入り口なので，「標準に戻す」で NICOLA に戻る
+    /// 同時打鍵の配列を使うか．親指シフト入力で，取り込んだ配列(ローマ字の表にカスタムを選んでいて，行があるとき)か，
+    /// NICOLA 以外の同梱の配列を選んでいるとき．取り込みはローマ字の表の取り込みと同じ入り口なので，「標準に戻す」で選んだ配列に戻る
     public var usesChordLayout: Bool {
-        inputStyle == .thumbShift && romajiTable == .custom && !chordLayoutRows.isEmpty
+        inputStyle == .thumbShift && (usesImportedChordLayout || thumbShiftLayout != .nicola)
+    }
+
+    /// 取り込んだ同時打鍵の配列を使うか
+    public var usesImportedChordLayout: Bool {
+        romajiTable == .custom && !chordLayoutRows.isEmpty
+    }
+
+    /// 使う同時打鍵の行．取り込んだ配列が先，なければ選んだ同梱の配列．使わないときは nil(NICOLA)
+    public var chordRules: [ChordRule]? {
+        guard usesChordLayout else { return nil }
+        return usesImportedChordLayout ? chordLayoutRows : thumbShiftLayout.rules
     }
 
     /// 使う同時打鍵の配列．使わないとき・使える行が無いときは nil(NICOLA)
     public var chordLayout: ChordLayout? {
-        guard usesChordLayout else { return nil }
-        let layout = ChordLayout(rules: chordLayoutRows, thumbKeys: thumbShiftKeys)
+        guard let rules = chordRules else { return nil }
+        let layout = ChordLayout(rules: rules, thumbKeys: thumbShiftKeys)
         return layout.isEmpty ? nil : layout
     }
 }
