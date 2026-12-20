@@ -228,6 +228,28 @@ struct ContextLearningScenarioTests {
         }
     }
 
+    @Test("記録から先頭に出した候補には，選んだ回数と最後に使った日を理由として添える．ほかの文と，ほかの候補には添えない")
+    func explainsRecalledCandidate() {
+        let harness = Self.harness()
+        Self.commit(harness, "hashiwowataru", downs: 1)
+        for (keys, detail) in [("hashiwowataru", "1 回選択・今日"), ("hashiwomotu", nil)] as [(String, String?)] {
+            harness.type(keys)
+            harness.press(.space)
+            while harness.lattice?.columns.first?.isFocused == false { harness.press(.left) }
+            let details = harness.lattice?.columns.first?.alternativeDetails
+            #expect(details?.first ?? nil == detail)
+            #expect(details?.dropFirst().allSatisfy { $0 == nil } ?? true)
+            for _ in 0..<3 { harness.press(.escape) }
+        }
+    }
+
+    @Test("理由の言い方は，日数が 0 と 1 のときは今日と昨日にする")
+    func recalledDetailWording() {
+        #expect(CandidatePanel.recalledDetail(count: 3, daysAgo: 0) == "3 回選択・今日")
+        #expect(CandidatePanel.recalledDetail(count: 1, daysAgo: 1) == "1 回選択・昨日")
+        #expect(CandidatePanel.recalledDetail(count: 12, daysAgo: 30) == "12 回選択・30 日前")
+    }
+
     @Test("記録から候補を先に出した最初の 1 回だけ，学習がオンであることと止め方・消し方を案内する．読みや表記は含めない")
     func introducesLearningOnce() {
         let harness = Self.harness()

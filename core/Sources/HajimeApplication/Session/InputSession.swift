@@ -2880,6 +2880,18 @@ public final class InputSession {
         return isRecalled(segment.readingStart..<(segment.readingStart + segment.readingLength), in: pieces)
     }
 
+    /// 注目している文節の第 1 候補を記録から出しているとき(isRecalled が true のとき呼ぶ)の，理由の添え書き(回数と最後に使った日．読みと表記は含めない)
+    private func recalledDetail(_ lattice: SegmentLattice) -> String? {
+        let segment = lattice.focused
+        guard let first = segment.candidates.first, first.isNotation, let correctionRecorder else { return nil }
+        let pieces = lattice.segments.enumerated().flatMap { index, other in
+            Self.pieces(of: index == lattice.focusedIndex ? first : other.selected, readingCount: other.readingLength)
+        }
+        return correctionRecorder.recallNote(in: segment.readingStart..<(segment.readingStart + segment.readingLength), of: pieces,
+                                             reading: composition.conversionReading, leading: leadingText)
+            .map { CandidatePanel.recalledDetail(count: $0.count, daysAgo: $0.daysAgo) }
+    }
+
     /// 文の，読みの range に当たる所を，直した変換の記録から出しているか
     private func isRecalled(_ range: Range<Int>, in pieces: [AlignedConversion.Piece]) -> Bool {
         guard settings.current.contextLearning, !learningSuspended, let correctionRecorder else { return false }
@@ -3989,8 +4001,9 @@ public final class InputSession {
             })
             if expandedCandidates, !splitMode { return [.setMarkedText(marked), .showCandidates(gridPanel(lattice, corrected: corrected))] }
             if isSegmentList { return [.setMarkedText(marked), .showCandidates(segmentListPanel(lattice, corrected: corrected))] }
-            var panel = PanelBuilder.latticePanel(for: lattice, perPage: settings.current.branchCandidatesPerPage,
-                                                  showsVariants: settings.current.showsVariantRow, corrected: corrected, recalled: isRecalled(lattice), detail: emojiName)
+            let recalled = isRecalled(lattice)
+            var panel = PanelBuilder.latticePanel(for: lattice, perPage: settings.current.branchCandidatesPerPage, showsVariants: settings.current.showsVariantRow,
+                                                  corrected: corrected, recalled: recalled, recalledDetail: recalled ? recalledDetail(lattice) : nil, detail: emojiName)
             // 文節の長さを変えたときの先読みは，求めてあれば出す(無ければ followUps で求めて出し直す)
             let preview = resizePreviews[resizePreviewKey(lattice)] ?? (nil, nil)
             if let focused = panel.columns.firstIndex(where: \.isFocused) {
@@ -4088,8 +4101,10 @@ public final class InputSession {
     /// 文節ごとの一覧のウィンドウ．分岐図の足元の案内(打ち間違い・使い分け・連想・区切る状態)も同じに出す
     private func segmentListPanel(_ lattice: SegmentLattice, corrected: Range<Int>?) -> CandidatePanel {
         if splitMode { return PanelBuilder.splittingList(pieces: focusedSplit(lattice).pieces) }
+        let recalled = isRecalled(lattice)
         var panel = PanelBuilder.segmentListPanel(for: lattice, perPage: latticePerPage, showsVariants: settings.current.showsVariantRow,
-                                                  corrected: corrected, recalled: isRecalled(lattice), reading: composition.conversionReading, detail: emojiName)
+                                                  corrected: corrected, recalled: recalled, recalledDetail: recalled ? recalledDetail(lattice) : nil,
+                                                  reading: composition.conversionReading, detail: emojiName)
         let segment = lattice.focused
         let segmentReading = focusedReading(lattice)
         if case .candidate = segment.choice {
