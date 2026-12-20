@@ -5,9 +5,22 @@
 /// (「toyota」は「とよた」，「gh」はかなにならないので「gh」のまま)．他の IME の辞書(Google 日本語入力・Microsoft IME)の
 /// 書き出しにも英字の読みがあるので，取り込むときも同じにそろえる
 public enum ReadingNormalization {
+    /// 前後の空白(Character 単位)を除いた文字列
+    static func trimmingWhitespace(_ text: some StringProtocol) -> String {
+        var start = text.startIndex
+        while start < text.endIndex, text[start].isWhitespace { start = text.index(after: start) }
+        var end = text.endIndex
+        while end > start {
+            let previous = text.index(before: end)
+            guard text[previous].isWhitespace else { break }
+            end = previous
+        }
+        return String(text[start..<end])
+    }
+
     /// そろえた読み．読みに使えない文字があれば nil
     public static func normalized(_ reading: String) -> String? {
-        let trimmed = String(reading.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        let trimmed = trimmingWhitespace(reading)
         guard !trimmed.isEmpty else { return nil }
         let kana = KanaWidth.hiragana(from: trimmed)
         if kana.unicodeScalars.allSatisfy(isKanaReading) { return kana }
