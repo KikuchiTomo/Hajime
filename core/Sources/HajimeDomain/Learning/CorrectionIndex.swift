@@ -48,35 +48,8 @@ public struct CorrectionIndex: Sendable {
         var alone: CorrectionRecord?
     }
 
-    /// 読みの頭の字が同じ直し．長い読みが先
-    private struct Bucket {
-        var words: [Word]
-        /// 読みが 2 字以上の語の，words の中の位置．2 字目ごと．位置は小さい順
-        var bySecond: [Character: [Int]] = [:]
-        /// 読みが 1 字の語の，words の中の位置．小さい順
-        var single: [Int] = []
-
-        init(_ words: [Word]) {
-            self.words = words
-            for (position, word) in words.enumerated() {
-                if word.reading.count > 1 { bySecond[word.reading[1], default: []].append(position) } else { single.append(position) }
-            }
-        }
-
-        /// 読みの start 字目から始まる直しの読みの候補．長い読みが先(words と同じ並び)．
-        /// 2 字目が違う語は読みが合わないので，初めから外す(外しても，合う語の並びは変わらない)
-        func candidates(in reading: [Character], at start: Int) -> [Word] {
-            let next = start + 1
-            guard next < reading.count else { return single.map { words[$0] } }
-            let following = bySecond[reading[next]] ?? []
-            if single.isEmpty { return following.map { words[$0] } }
-            if following.isEmpty { return single.map { words[$0] } }
-            return (single + following).sorted().map { words[$0] }
-        }
-    }
-
-    /// 読みの頭の字ごとの直し
-    private let words: [Character: Bucket]
+    /// 読みの頭の字ごとの直し．長い読みが先
+    private let words: [Character: [Word]]
 
     public init(_ ledger: CorrectionLedger) {
         struct Key: Hashable {
@@ -102,7 +75,7 @@ public struct CorrectionIndex: Sendable {
             words[first, default: []].append(Word(reading: Array(key.reading), rejected: key.rejected, chosen: key.chosen, ending: key.ending, records: records,
                                                   appliesEverywhere: isUnique && Self.isSettled(records)))
         }
-        self.words = words.mapValues { Bucket($0.sorted { ($1.reading.count, $0.rejected, $0.chosen) < ($0.reading.count, $1.rejected, $1.chosen) }) }
+        self.words = words.mapValues { $0.sorted { ($1.reading.count, $0.rejected, $0.chosen) < ($0.reading.count, $1.rejected, $1.chosen) } }
     }
 
     public var isEmpty: Bool { words.isEmpty }
@@ -175,8 +148,8 @@ public struct CorrectionIndex: Sendable {
     public func supports(_ sentence: AlignedConversion) -> Bool {
         guard !isEmpty else { return false }
         for (index, start) in sentence.atoms.enumerated() where start.isNotation {
-            guard start.readingStart < sentence.reading.count, let bucket = words[sentence.reading[start.readingStart]] else { continue }
-            for word in bucket.candidates(in: sentence.reading, at: start.readingStart) where word.reading.count > 1 && word.records.allSatisfy({ $0.revertedCount == 0 && $0.keptCount == 0 }) {
+            guard start.readingStart < sentence.reading.count, let candidates = words[sentence.reading[start.readingStart]] else { continue }
+            for word in candidates where word.reading.count > 1 && word.records.allSatisfy({ $0.revertedCount == 0 && $0.keptCount == 0 }) {
                 let range = start.readingStart..<(start.readingStart + word.reading.count)
                 guard range.upperBound <= sentence.reading.count, sentence.reading[range].elementsEqual(word.reading),
                       word.ending.map({ $0 == sentence.kana(at: range.upperBound) }) ?? true,
@@ -204,8 +177,8 @@ public struct CorrectionIndex: Sendable {
     private func occurrences(in sentence: AlignedConversion) -> [Occurrence] {
         var result: [Occurrence] = []
         for (index, start) in sentence.atoms.enumerated() where start.isNotation {
-            guard start.readingStart < sentence.reading.count, let bucket = words[sentence.reading[start.readingStart]] else { continue }
-            for word in bucket.candidates(in: sentence.reading, at: start.readingStart) {
+            guard start.readingStart < sentence.reading.count, let candidates = words[sentence.reading[start.readingStart]] else { continue }
+            for word in candidates {
                 let range = start.readingStart..<(start.readingStart + word.reading.count)
                 guard range.upperBound <= sentence.reading.count, sentence.reading[range].elementsEqual(word.reading),
                       word.ending.map({ $0 == sentence.kana(at: range.upperBound) }) ?? true else { continue }
@@ -236,6 +209,6 @@ public struct CorrectionIndex: Sendable {
 }
 
 extension CorrectionIndex: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "CorrectionIndex(words: \(words.values.reduce(0) { $0 + $1.words.count }))" }
+    public var description: String { "CorrectionIndex(words: \(words.values.reduce(0) { $0 + $1.count }))" }
     public var debugDescription: String { description }
 }
