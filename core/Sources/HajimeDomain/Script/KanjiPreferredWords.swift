@@ -32,7 +32,9 @@ public enum KanjiPreferredWords {
             if found[entry.reading] == nil { found[entry.reading] = entry.written } else { ambiguous.insert(entry.reading) }
         }
         for reading in ambiguous { found[reading] = nil }
-        return found.filter { reading, written in entries.contains { $0.reading == reading && $0.written == written && $0.isListed } }
+        // 方針の漢字側の語の一覧にある組だけに絞る(組を 1 つずつ全部の語と比べると，最初に引くときに時間がかかる)
+        let listed = Set(entries.filter { $0.isListed }.map { $0.reading + "\t" + $0.written })
+        return found.filter { reading, written in listed.contains(reading + "\t" + written) }
     }()
 
     private static let pairs: Set<String> = Set(entries.map { $0.reading + "\t" + $0.written })
