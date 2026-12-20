@@ -229,6 +229,8 @@ public final class InputSession {
     private var showsCorrectionNote = false
     /// 分岐図か一覧の足元に 1 回だけ出す案内(学習から消したとき)
     private var pendingNote: Note?
+    /// 次に分岐図か一覧を出すときに 1 回だけ案内する，設定の変更の提案(文脈学習の段 3)
+    private var pendingStyleProposal: CorrectionStyleProposal?
     /// 候補を表に広げているか(KeymapCommand.expandCandidates)．変換を終えるか読みに戻ると閉じる
     private var expandedCandidates = false
     /// 表示項目を減らす設定で，選んでいる候補の先の枝(語の意味・連想)を開いたか．連想変換のキーで開き，変換を始め直すまで開いたままにする
@@ -2862,6 +2864,10 @@ public final class InputSession {
             guard let search else { return nil }
             return search.contains(text: change.rejected, reading: change.reading, within: change.range) ? .search : .ai
         }, unrefined: (shown, committed))
+        // 同じ種類の書き方の直しがそろったら，次に分岐図か一覧を出すときに設定の変更を提案する(提案だけで，設定は変えない)
+        if correctionRecorder.madeChanges, settings.current.contextLearning {
+            pendingStyleProposal = correctionRecorder.styleProposal(okurigana: settings.current.okuriganaStyle, numberWidth: settings.current.numberWidth)
+        }
     }
 
     /// 注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
@@ -2878,6 +2884,24 @@ public final class InputSession {
     private func isRecalled(_ range: Range<Int>, in pieces: [AlignedConversion.Piece]) -> Bool {
         guard settings.current.contextLearning, !learningSuspended, let correctionRecorder else { return false }
         return correctionRecorder.recalls(in: range, of: pieces, reading: composition.conversionReading, leading: leadingText)
+    }
+
+    /// 文脈学習が初めて効いたときの案内．記録から出した表記が文にあり，まだ案内を出していないときだけ 1 回返し，出したことを覚える．
+    /// 学習がオンであること・止め方・消し方を伝えるだけで，読みや表記は含めない
+    private func learningFirstUseNote(for lattice: SegmentLattice) -> Note? {
+        guard let correctionRecorder, correctionRecorder.needsLearningNotice, let last = lattice.segments.last,
+              isRecalled(0..<(last.readingStart + last.readingLength), in: Self.pieces(of: lattice)) else { return nil }
+        correctionRecorder.markLearningNoticeShown()
+        return PanelBuilder.learningFirstUseNote(forgetKey: keyLabel(.forgetCandidate, in: .converting))
+    }
+
+    /// 設定の変更の提案を 1 回だけ案内する．出したことは種類ごとに覚え，設定をすでに変えていれば出さない
+    private func styleProposalNote() -> Note? {
+        guard let proposal = pendingStyleProposal, let correctionRecorder else { return nil }
+        pendingStyleProposal = nil
+        guard proposal.isNeeded(okurigana: settings.current.okuriganaStyle, numberWidth: settings.current.numberWidth) else { return nil }
+        correctionRecorder.markProposalShown(proposal)
+        return PanelBuilder.styleProposalNote(proposal)
     }
 
     /// 文脈学習を使っているか(設定がオンで，打った内容を記録してよいとき)
@@ -3862,6 +3886,9 @@ public final class InputSession {
             keepsClosers = true
             defer { keepsClosers = false }
             return reset()
+        }
+        if pendingNote == nil, inlineEdit == nil, case .lattice(let lattice) = phase {
+            pendingNote = learningFirstUseNote(for: lattice) ?? styleProposalNote()
         }
         // 学習から消したときの案内は，その操作のあとの 1 回だけ出す(あとから足して出し直すときは同じ案内を出す)
         renderedNote = pendingNote
