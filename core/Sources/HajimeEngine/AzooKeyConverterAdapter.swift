@@ -1110,7 +1110,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private func makeResult(_ result: ConversionResult, learned: LearnedScores, readingLength: Int) -> Result {
         // 1 語の入力で漢字の語を前に出す処理のあとに当てる(先に当てると，かなで書く読みの語がまた漢字に戻る)
-        let main = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults))
+        let main = Self.addingContextWriting(to: Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults)))
         let firstClauses = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(result.firstClauseResults))
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
@@ -1145,6 +1145,37 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private nonisolated static func addingReadingNotation(memo: RewriteMemo, to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
         candidates.flatMap { candidate in rewritten(candidate, memo: memo).map { [$0, candidate] } ?? [candidate] }
+    }
+
+    /// 前後の文字で書き方が決まる語(ContextWriting)に直した文全体の候補を，元の候補のすぐ前に足す．元の候補も残す
+    private nonisolated static func addingContextWriting(to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
+        candidates.flatMap { candidate in contextRewritten(candidate).map { [$0, candidate] } ?? [candidate] }
+    }
+
+    /// 前後の文字で書き方を直した候補．語の区切りは変えず，語 1 つ全体を直す箇所だけを使う．変わらなければ nil．
+    /// 学習した語とユーザー辞書の語は，利用者が選んだ書き方なので変えない
+    nonisolated static func contextRewritten(_ candidate: KanaKanjiConverterModule.Candidate) -> KanaKanjiConverterModule.Candidate? {
+        guard candidate.text == candidate.data.lazy.map(\.word).joined() else { return nil }
+        let matches = ContextWriting.matches(in: candidate.text)
+        guard !matches.isEmpty else { return nil }
+        var starts: [Int] = []
+        var offset = 0
+        for element in candidate.data {
+            starts.append(offset)
+            offset += element.word.count
+        }
+        var result = candidate
+        var changed = false
+        for match in matches {
+            guard let index = starts.firstIndex(of: match.range.lowerBound), index < candidate.data.count,
+                  starts[index] + candidate.data[index].word.count == match.range.upperBound,
+                  candidate.data[index].metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) else { continue }
+            result.data[index].word = match.replacement
+            changed = true
+        }
+        guard changed else { return nil }
+        result.text = result.data.map(\.word).joined()
+        return result
     }
 
     /// 語の書き方だけを直した候補．読みと語の区切りは変えない．変わらなければ nil．
@@ -2254,7 +2285,21 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             if result != nil { streams.setLast(reading, for: stream) }
             return result
         }
-        guard let result else { return nil }
+        guard var result else { return nil }
+        // 上位 2 候補の点の差が小さいときだけ，経路の数を広げて求め直す(探索の中で点を足す変換は Zenzai を使わないときだけ働くので，打鍵の途中でないときだけ見ればよい)
+        if stream != .typing, options.pathScorer != nil, result.mainResults.count >= 2,
+           Double(result.mainResults[0].value - result.mainResults[1].value) < DefaultSettings.wideSearchScoreGap {
+            var wide = options
+            wide.N_best = DefaultSettings.wideSearchPathCount
+            let session = stream == .rest ? ids.rest : ids.sentence
+            let again: ConversionResult? = engine.converterGate.use { converter in
+                try? converter.withSession(session) {
+                    converter.stopComposition()
+                    return converter.requestCandidates(composing, options: wide)
+                }
+            }
+            if let again { result = again }
+        }
         if stream == .typing, !answersWithShown { deferredReading = reading }
         if stream != .typing, engine.usesZenzai { engine.recordZenzaiCost(ContinuousClock.now - started) }
         let value = makeResult(result, learned: learned, readingLength: reading.count)
