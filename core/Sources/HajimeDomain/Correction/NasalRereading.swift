@@ -50,6 +50,14 @@ public enum NasalRereading {
         return found
     }
 
+    /// 位置(positions の値)が，1 つだけの n のあとの y(nya・nyu・nyo・nye)か．
+    /// n のあとの母音(na・ni・nu・ne・no)はいつも な行で，ん+母音 とは読めない．2 通りに読めるのは「ny」だけ(こにゃ・こんや)
+    public static func isSingleNasalBeforeY(position: Int, in keys: String) -> Bool {
+        let characters = Array(keys)
+        guard position >= 2, position < characters.count else { return false }
+        return characters[position] == "y" && characters[position - 2] != "n"
+    }
+
     /// 読み替えられるところがあるか
     public static func isPossible(in keys: String) -> Bool {
         !positions(in: keys).isEmpty
