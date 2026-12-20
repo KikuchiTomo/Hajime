@@ -1109,6 +1109,10 @@ public enum DefaultSettings {
     public static let correctionSingleSideMinimumLength = 3
     /// 固有名詞のほかの直しを，その語のすべての場面で使うまでの，違う場面の数
     public static let correctionScenesToSpread = 3
+    /// 同じ種類の書き方(送り仮名・数字の幅)の直しが，違う場面でそろった語がこの数あれば，その種類の設定の変更を提案する(段 3)
+    public static let correctionKindWordsToPropose = 3
+    /// 設定の変更の提案を出したことを覚える印のファイルの名前の頭．あとに提案の種類を付ける
+    public static let learningProposalFilePrefix = "learning-proposal-"
     /// 直しを当てたあとの文で場面を見直す回数の上限．隣り合う語の直しが互いの場面になるときに，落ち着くまで繰り返す
     public static let correctionSceneRounds = 6
     /// 直した語の場面を見るのに使う，入力の前の文字の長さ(末尾からの字数)
@@ -1119,6 +1123,8 @@ public enum DefaultSettings {
     public static let maximumCorrectionLedgerFileBytes = 1024 * 1024
     /// 直した変換の記録のファイルの名前．学習データと同じフォルダに置き，同期しない
     public static let correctionLedgerFileName = "corrections.tsv"
+    /// 文脈学習が初めて効いたときの案内を出したことを覚える印のファイルの名前．中身は空で，直した変換の記録と同じフォルダに置き，同期しない
+    public static let learningNoticeFileName = "learning-notice"
     /// 設定の画面で変換マクロを試す見本の語と読み(語を打たなかったとき)
     public static let macroSampleText = "東京"
     public static let macroSampleReading = "とうきょう"
