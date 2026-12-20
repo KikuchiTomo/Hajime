@@ -1134,6 +1134,7 @@ public final class InputSession {
             if let english = settlingEnglishInput { return english.settle() }
             guard awaitsSettle else { return [] }
             settleDeferredLookups()
+            adoptSingleNasalReading()
             isSettled = true
             freezeFinishedRegions()
             let typed = composition
@@ -2411,6 +2412,7 @@ public final class InputSession {
         conversionHistory.clear()
         heldReading = nil
         freezeWordsReadAsRomaji()
+        adoptSingleNasalReading(forConversion: true)
         reviewReading(final: true)
         guard settings.current.candidatePresentation.segmentsReading else {
             prepareFusionForConversion()
@@ -2512,6 +2514,15 @@ public final class InputSession {
     private func didFreezeEnglishWord() {
         readingCorrector.forgetReview()
         usage?.record(.englishCorrected)
+    }
+
+    /// 1 つだけの n を「ん」に読み替えた読み(konya → こんや)のほうがはっきりもっともらしければ，その読みにする．
+    /// ライブ変換で打鍵が止まったとき・Enter・Space のどれでも同じ読みで変換する．Esc で打ったままの読みに戻せる
+    private func adoptSingleNasalReading(forConversion: Bool = false) {
+        guard phase == .composing, readingCaret == nil, corrector.active == nil, !composition.containsSymbols else { return }
+        let prepare: ((String) -> Void)? = forConversion ? { [unowned self] in self.prepareFusionForReading($0) } : nil
+        let adopted = readingCorrector.adoptSingleNasal(&composition, final: true, prepareForConversion: prepare, makeComposition: newComposition)
+        if adopted { usage?.record(.readingCorrected) }
     }
 
     /// 日本語の打ち間違いを見直す(「ようですね」→「よいですね」)．英単語を直しているときは見直さない
@@ -2669,6 +2680,8 @@ public final class InputSession {
             if case .commit(let text) = action { .commit(spaced([.init(text)])) } else { action }
         }
         guard !composition.isEmpty else { return styleActions + commitLoneClosers() }
+        // 打鍵が止まる前に Enter を押しても，止まったときと同じ読みで確定する
+        if phase == .composing { adoptSingleNasalReading() }
         return styleActions + commitComposition()
     }
 
@@ -3043,6 +3056,11 @@ public final class InputSession {
 
     /// Space で変換するとき，別のモデルとの合議を求めておく(ADR 0016 の案 2)．
     /// 合議が遅い環境では待たず，打鍵の合間に求め終えた結果だけを使う(求め終えていなければ Zenzai の結果だけで出す)
+    private func prepareFusionForReading(_ reading: String) {
+        guard let fusing = activeFusing, !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
+        fusing.prepareFusion(for: reading, keepingFirst: false)
+    }
+
     private func prepareFusionForConversion() {
         guard let fusing = activeFusing else { return }
         let reading = composition.conversionReading

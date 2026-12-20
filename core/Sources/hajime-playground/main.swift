@@ -72,6 +72,7 @@ import HajimeEngine
 //                                                                「nn」のあとの母音を な行のつもりで打った入力に，補正の提案(「もしかして」と Space の候補)が
 //                                                                出た割合・正しい割合・候補の順位と，打ったとおりが正しい行に余計に出た割合．
 //                                                                --no-suggestions で「もしかして」を出さない設定にする
+//   hajime-playground --single-nasal-adoptions <TSV>             1 つだけの n を「ん」に読み替えて 1 番目の読みにするか(キー<TAB>期待する文)．読みを採用した行だけを出し，数を数える(打った文字は出さない)
 //   hajime-playground --nasal-gains <キー,キー,…>                な行に読み替えた読みと，変換のもっともらしさの差
 //   hajime-playground --typo-candidates <キー> [--zenzai <モデル>] 打ったキーの訂正の候補と点数
 //   hajime-playground --correction-features <TSV> [--zenzai <モデル>] 訂正の候補ごとの材料(重みと境目を決めるため)
@@ -316,6 +317,35 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--evaluate-nasal") {
             try NasalEvaluation.run(file: file, engine: playground.engine, service: playground.typoService,
                                     hidesSuggestions: CommandLine.arguments.contains("--no-suggestions"))
+        } else if let file = arguments.value(of: "--single-nasal-adoptions") {
+            // ReadingCorrector と同じ条件(1 つだけの n に絞り，DefaultSettings.singleNasalAdoptionGain 以上)で，読み替えて 1 番目にする行を出す．
+            // 出した行以外は，この機能の前と同じ読みで変換する．時間は 1 行ごとの読み替えの探索にかかった CPU の時間(ミリ秒)
+            let session = playground.engine.makeEvaluationSession()
+            var rows = 0, adopted = 0
+            var times: [Double] = []
+            for line in try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+                let keys = String(line.split(separator: "\t", omittingEmptySubsequences: false).first ?? "")
+                guard keys.count >= DefaultSettings.minimumKeysForNasalRereading, NasalRereading.isPossible(in: keys) else { rows += 1; continue }
+                rows += 1
+                // 負荷の高い機械でも比べられるよう，CPU の時間で測る
+                func cpuMilliseconds() -> Double {
+                    var time = timespec()
+                    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)
+                    return Double(time.tv_sec) * 1000 + Double(time.tv_nsec) / 1_000_000
+                }
+                let start = cpuMilliseconds()
+                let reread = NasalRereading.reread(keys: keys, minimumGain: DefaultSettings.singleNasalAdoptionGain,
+                                                   isAllowed: { NasalRereading.isSingleNasalBeforeY(position: $0, in: keys) }, plausibility: session.plausibility(of:))
+                times.append(cpuMilliseconds() - start)
+                if let reread, reread.addsSingleNasal {
+                    adopted += 1
+                    print("採用\t\(rows)\t" + String(format: "%.2f", reread.gain))
+                }
+            }
+            times.sort()
+            let median = times.isEmpty ? 0 : times[times.count / 2]
+            let p95 = times.isEmpty ? 0 : times[min(times.count - 1, times.count * 95 / 100)]
+            print("行数 \(rows)  読み替えを試した行 \(times.count)  採用 \(adopted)  探索の CPU 時間 中央値 \(String(format: "%.2f", median)) ms  95% \(String(format: "%.2f", p95)) ms  最大 \(String(format: "%.2f", times.last ?? 0)) ms")
         } else if let keys = arguments.value(of: "--nasal-gains") {
             // 「nn」のあとの母音を な行に読み替えた読みと，変換のもっともらしさの差(境目を決めるため)．キーはコンマで区切る
             let session = playground.engine.makeEvaluationSession()
