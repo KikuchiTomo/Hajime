@@ -1134,6 +1134,7 @@ public final class InputSession {
             if let english = settlingEnglishInput { return english.settle() }
             guard awaitsSettle else { return [] }
             settleDeferredLookups()
+            adoptSingleNasalReading()
             isSettled = true
             freezeFinishedRegions()
             let typed = composition
@@ -2411,6 +2412,7 @@ public final class InputSession {
         conversionHistory.clear()
         heldReading = nil
         freezeWordsReadAsRomaji()
+        adoptSingleNasalReading(forConversion: true)
         reviewReading(final: true)
         guard settings.current.candidatePresentation.segmentsReading else {
             prepareFusionForConversion()
@@ -2512,6 +2514,15 @@ public final class InputSession {
     private func didFreezeEnglishWord() {
         readingCorrector.forgetReview()
         usage?.record(.englishCorrected)
+    }
+
+    /// 1 つだけの n を「ん」に読み替えた読み(konya → こんや)のほうがはっきりもっともらしければ，その読みにする．
+    /// ライブ変換で打鍵が止まったとき・Enter・Space のどれでも同じ読みで変換する．Esc で打ったままの読みに戻せる
+    private func adoptSingleNasalReading(forConversion: Bool = false) {
+        guard phase == .composing, readingCaret == nil, corrector.active == nil, !composition.containsSymbols else { return }
+        let prepare: ((String) -> Void)? = forConversion ? { [unowned self] in self.prepareFusionForReading($0) } : nil
+        let adopted = readingCorrector.adoptSingleNasal(&composition, final: true, prepareForConversion: prepare, makeComposition: newComposition)
+        if adopted { usage?.record(.readingCorrected) }
     }
 
     /// 日本語の打ち間違いを見直す(「ようですね」→「よいですね」)．英単語を直しているときは見直さない
@@ -2669,6 +2680,8 @@ public final class InputSession {
             if case .commit(let text) = action { .commit(spaced([.init(text)])) } else { action }
         }
         guard !composition.isEmpty else { return styleActions + commitLoneClosers() }
+        // 打鍵が止まる前に Enter を押しても，止まったときと同じ読みで確定する
+        if phase == .composing { adoptSingleNasalReading() }
         return styleActions + commitComposition()
     }
 
@@ -2867,6 +2880,18 @@ public final class InputSession {
         return isRecalled(segment.readingStart..<(segment.readingStart + segment.readingLength), in: pieces)
     }
 
+    /// 注目している文節の第 1 候補を記録から出しているとき(isRecalled が true のとき呼ぶ)の，理由の添え書き(回数と最後に使った日．読みと表記は含めない)
+    private func recalledDetail(_ lattice: SegmentLattice) -> String? {
+        let segment = lattice.focused
+        guard let first = segment.candidates.first, first.isNotation, let correctionRecorder else { return nil }
+        let pieces = lattice.segments.enumerated().flatMap { index, other in
+            Self.pieces(of: index == lattice.focusedIndex ? first : other.selected, readingCount: other.readingLength)
+        }
+        return correctionRecorder.recallNote(in: segment.readingStart..<(segment.readingStart + segment.readingLength), of: pieces,
+                                             reading: composition.conversionReading, leading: leadingText)
+            .map { CandidatePanel.recalledDetail(count: $0.count, daysAgo: $0.daysAgo) }
+    }
+
     /// 文の，読みの range に当たる所を，直した変換の記録から出しているか
     private func isRecalled(_ range: Range<Int>, in pieces: [AlignedConversion.Piece]) -> Bool {
         guard settings.current.contextLearning, !learningSuspended, let correctionRecorder else { return false }
@@ -3031,6 +3056,11 @@ public final class InputSession {
 
     /// Space で変換するとき，別のモデルとの合議を求めておく(ADR 0016 の案 2)．
     /// 合議が遅い環境では待たず，打鍵の合間に求め終えた結果だけを使う(求め終えていなければ Zenzai の結果だけで出す)
+    private func prepareFusionForReading(_ reading: String) {
+        guard let fusing = activeFusing, !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
+        fusing.prepareFusion(for: reading, keepingFirst: false)
+    }
+
     private func prepareFusionForConversion() {
         guard let fusing = activeFusing else { return }
         let reading = composition.conversionReading
@@ -3971,8 +4001,9 @@ public final class InputSession {
             })
             if expandedCandidates, !splitMode { return [.setMarkedText(marked), .showCandidates(gridPanel(lattice, corrected: corrected))] }
             if isSegmentList { return [.setMarkedText(marked), .showCandidates(segmentListPanel(lattice, corrected: corrected))] }
-            var panel = PanelBuilder.latticePanel(for: lattice, perPage: settings.current.branchCandidatesPerPage,
-                                                  showsVariants: settings.current.showsVariantRow, corrected: corrected, recalled: isRecalled(lattice), detail: emojiName)
+            let recalled = isRecalled(lattice)
+            var panel = PanelBuilder.latticePanel(for: lattice, perPage: settings.current.branchCandidatesPerPage, showsVariants: settings.current.showsVariantRow,
+                                                  corrected: corrected, recalled: recalled, recalledDetail: recalled ? recalledDetail(lattice) : nil, detail: emojiName)
             // 文節の長さを変えたときの先読みは，求めてあれば出す(無ければ followUps で求めて出し直す)
             let preview = resizePreviews[resizePreviewKey(lattice)] ?? (nil, nil)
             if let focused = panel.columns.firstIndex(where: \.isFocused) {
@@ -4070,8 +4101,10 @@ public final class InputSession {
     /// 文節ごとの一覧のウィンドウ．分岐図の足元の案内(打ち間違い・使い分け・連想・区切る状態)も同じに出す
     private func segmentListPanel(_ lattice: SegmentLattice, corrected: Range<Int>?) -> CandidatePanel {
         if splitMode { return PanelBuilder.splittingList(pieces: focusedSplit(lattice).pieces) }
+        let recalled = isRecalled(lattice)
         var panel = PanelBuilder.segmentListPanel(for: lattice, perPage: latticePerPage, showsVariants: settings.current.showsVariantRow,
-                                                  corrected: corrected, recalled: isRecalled(lattice), reading: composition.conversionReading, detail: emojiName)
+                                                  corrected: corrected, recalled: recalled, recalledDetail: recalled ? recalledDetail(lattice) : nil,
+                                                  reading: composition.conversionReading, detail: emojiName)
         let segment = lattice.focused
         let segmentReading = focusedReading(lattice)
         if case .candidate = segment.choice {
