@@ -2285,21 +2285,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             if result != nil { streams.setLast(reading, for: stream) }
             return result
         }
-        guard var result else { return nil }
-        // 上位 2 候補の点の差が小さいときだけ，経路の数を広げて求め直す(探索の中で点を足す変換は Zenzai を使わないときだけ働くので，打鍵の途中でないときだけ見ればよい)
-        if stream != .typing, options.pathScorer != nil, result.mainResults.count >= 2,
-           Double(result.mainResults[0].value - result.mainResults[1].value) < DefaultSettings.wideSearchScoreGap {
-            var wide = options
-            wide.N_best = DefaultSettings.wideSearchPathCount
-            let session = stream == .rest ? ids.rest : ids.sentence
-            let again: ConversionResult? = engine.converterGate.use { converter in
-                try? converter.withSession(session) {
-                    converter.stopComposition()
-                    return converter.requestCandidates(composing, options: wide)
-                }
-            }
-            if let again { result = again }
-        }
+        guard let result else { return nil }
         if stream == .typing, !answersWithShown { deferredReading = reading }
         if stream != .typing, engine.usesZenzai { engine.recordZenzaiCost(ContinuousClock.now - started) }
         let value = makeResult(result, learned: learned, readingLength: reading.count)

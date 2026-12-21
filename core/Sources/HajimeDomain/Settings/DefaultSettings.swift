@@ -108,11 +108,6 @@ public enum DefaultSettings {
     public static let searchBundledWeight: Float = 0.75
     public static let searchTableWeight: Float = 1.5
     public static let searchPathCount = 16
-    /// 探索の中で点を足す変換で，上位 2 候補の点の差が小さいときだけ，経路の数を広げて求め直す．
-    /// 広げた経路の数と，広げる点の差の上限(並べ直しのあとの点．これ未満のとき広げる)．
-    /// 検証 6,000 文と難しい文 5,400 文で，どの組も下がらず 6 行増えた値(差 8 では 1 組が下がった)
-    public static let wideSearchPathCount = 64
-    public static let wideSearchScoreGap = 3.0
     /// 共起のデータでの再ランキング: 上位の何件を再ランキングするか，点の重み，組にするまとまりの間隔の上限
     public static let pairCandidateCount = 16
     public static let pairWeight: Float = 1.5
