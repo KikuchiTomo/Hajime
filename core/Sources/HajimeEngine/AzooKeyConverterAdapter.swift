@@ -33,8 +33,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var zenzaiChoice = ZenzaiModelChoice.accurate
     /// 変換に効く設定(学習・日付・絵文字)．apply(_:) で入れ替える
     private var learningType: LearningType = .inputAndOutput
-    /// 絵文字の辞書は読み込みが重いので，一度だけ作って使い回す
-    private lazy var emojiReplacer = TextReplacer.withDefaultEmojiDictionary()
+    /// 絵文字の辞書．変換の設定(options)には渡さない．変換ライブラリが引くのは確定後の予測(requestPostCompositionPredictionCandidates)だけで，ここでは呼ばない
+    private let emojiDictionary = EmojiDictionaryHolder()
     private var usesEmoji = true
     private var userDictionary: [UserDictionaryEntry] = []
     /// 設定のユーザー辞書(絞り込む前)．リンクした辞書の単語が変わったときに合わせ直すために持つ
@@ -126,8 +126,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 要らない印を除く．azooKey の絵文字の辞書は名前を持たないので，文節の語(word)とは照らし合わせない
     public func emoji(for reading: String, word: EmojiWord, limit: Int) -> [String] {
         var seen = Set<String>()
-        // 絵文字の辞書は変換の設定(options)にも渡していて，変換用のスレッドも引く．同時に引かないよう，変換器と同じ鍵をかける
-        let replacer = emojiReplacer
+        // 辞書は変換器と別に持つが，変換用のスレッドと同時に引かないよう，変換器と同じ鍵をかけて引く
+        let replacer = emojiDictionary.replacer
         return gate.use { _ in replacer.getSearchResult(query: reading, target: [.emoji], ignoreNonBaseEmoji: true) }
             .map { Self.withoutExtraEmojiStyle($0.text) }
             .filter { seen.insert($0).inserted }
@@ -354,6 +354,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         session.endComposition()
         // 最初の変換はモデルの準備の時間を含むので，Zenzai の時間として数えない
         zenzaiCost = nil
+        // 絵文字の辞書は最初の変換には要らない．絵文字を使う設定なら，最初の変換のあとに裏で読んでおき，初めて引くときに待たせない
+        if usesEmoji { emojiDictionary.preload() }
     }
 
     private static let warmUpReading = "きょうはいいてんきです"
@@ -418,12 +420,12 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 変換に効く設定を入れる．設定が変わるたびに呼ぶ
     public func apply(_ settings: Settings) {
+        usesEmoji = settings.emojiConversion
         learningType = switch settings.effectiveLearning {
         case .enabled: .inputAndOutput
         case .readOnly: .onlyOutput
         case .disabled: .nothing
         }
-        usesEmoji = settings.emojiConversion
         if settings.jinenModel != jinenChoice {
             jinenChoice = settings.jinenModel
             // 使わなくなったモデルとコンテキストを解放する(使わない設定にしたときと，大きさを替えたとき)．替えた大きさは次の合議で読む
@@ -577,7 +579,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             learningType: learningType,
             memoryDirectoryURL: memoryDirectory,
             sharedContainerURL: memoryDirectory,
-            textReplacer: usesEmoji ? emojiReplacer : .empty,
+            textReplacer: .empty,
             // 和暦と西暦の読み替え(「れいわ8ねん」→「2026年」)や数の桁区切りは azooKey が出す．
             // 「きょう」→ 日付の候補は SupplementedConverter が出す(設定の dateConversion)
             specialCandidateProviders: KanaKanjiConverter.defaultSpecialCandidateProviders,
@@ -778,6 +780,27 @@ private struct ConversionModels: Sendable {
         self.languageModel = languageModel
         self.searchModel = searchModel
         self.revision = revision
+    }
+}
+
+/// 絵文字の辞書．読み込みが重い(約 30 ms)ので，初めて引くときか preload のときまで読まず，読んだら使い回す．エンジンごとに 1 つ持つ．
+/// 変換ライブラリの変換には渡さない(渡した辞書を引くのは確定後の予測だけで，ここでは呼ばない)ので，最初の変換は読み込みを待たない
+private final class EmojiDictionaryHolder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var loaded: TextReplacer?
+
+    /// 読み込み中に引かれたら，読み終わるまで待つ(二重に読まない)
+    var replacer: TextReplacer {
+        lock.lock()
+        defer { lock.unlock() }
+        if let loaded { return loaded }
+        let made = TextReplacer.withDefaultEmojiDictionary()
+        loaded = made
+        return made
+    }
+
+    func preload() {
+        DispatchQueue.global(qos: .utility).async { [self] in _ = replacer }
     }
 }
 

@@ -344,6 +344,8 @@ final class TypingLatencyProbe {
     struct Sample: Sendable {
         var handle: Double
         var latency: Double
+        /// Space(変換)のキーか
+        var isSpace = false
     }
 
     /// file の各行(ローマ字)を，intervals の間隔(ミリ秒)ごとに打ち，届いてから処理し終えるまでの時間をまとめて出す．
@@ -351,7 +353,7 @@ final class TypingLatencyProbe {
     static func run(file: String, intervals: [Double], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
                     tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false,
-                    memoryReturnInterval: Int? = nil, measuresCPUTime: Bool = false) throws {
+                    memoryReturnInterval: Int? = nil, measuresCPUTime: Bool = false, ledgerReadings: [String]? = nil) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }.map(String.init)
         var settings = DefaultSettings.settings
@@ -363,15 +365,32 @@ final class TypingLatencyProbe {
         print("負荷: \(loadAverage())")
         // 英単語の見分けはアプリと同じ組み立てにする(英語の語の辞書の略語 usb なども英単語として見分ける．空の一覧だとアプリと違う道筋を測る)
         let spellChecker = languageEvaluationLexicon()
+        // --ledger-readings <ファイル> で，直した変換の記録(文脈学習)を使う組み立てにして，ファイルの各行の読みの行を最大まで入れる(空のファイルなら記録は空．
+        // 付けなければ，記録を使わない前の組み立てのまま)．行の読みは，打つ文のかなの 2〜4 字．評価用の読みで，実際の利用者の入力ではない
+        var corrections: FileCorrectionLedgerStore?
+        if let ledgerReadings {
+            let store = FileCorrectionLedgerStore(
+                fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("hajime-latency-ledger-\(UUID().uuidString)"), settings: store)
+            let day = SystemCalendar(clock: { Date() }).now().dayNumber
+            store.update { ledger in
+                for (index, reading) in ledgerReadings.prefix(DefaultSettings.maximumCorrectionRecords).enumerated() {
+                    _ = ledger.record(CorrectionRecord(source: .reselected, reading: reading, rejected: "語\(index)", chosen: "字\(index)", previous: .word("前の")), day: day)
+                }
+            }
+            corrections = store
+            print("記録: \(store.ledger.records.count) 行")
+        }
+        print("メモリー(組み立て前): \(residentKilobytes()) KB")
         for interval in intervals {
             let engineSession = engine.makeEvaluationSession()
             let englishTerms = EnglishTermCheck.appTerms(settings: store)
             let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
-                                                  englishTerms: englishTerms)
+                                                  englishTerms: englishTerms, corrections: corrections)
             let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
                                                                     commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
             let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service,
-                                       branchStations: true, groupsBranchSegments: true, scorer: engineSession, fusing: usesFusion ? engineSession : nil)
+                                       branchStations: true, groupsBranchSegments: true, calendar: corrections == nil ? nil : SystemCalendar(clock: { Date() }),
+                                       scorer: engineSession, fusing: usesFusion ? engineSession : nil, corrections: corrections)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: defers, prepares: prepares)
             // --left-context-text <文字列> で，打ち始める前の入力位置の前の文字(左の文脈)を決める
             if let index = CommandLine.arguments.firstIndex(of: "--left-context-text"), CommandLine.arguments.indices.contains(index + 1) {
@@ -386,6 +405,8 @@ final class TypingLatencyProbe {
             probe.measuresCPUTime = measuresCPUTime
             var handle: [Double] = []
             var latency: [Double] = []
+            var spaceHandle: [Double] = []
+            var spaceLatency: [Double] = []
             // memoryReturnInterval の数の文を打つごとに，次の打ち始めと同時に空いたメモリーを返し，その文の初めの数打の時間をほかの文と比べる
             var firstKeys: [Bool: [Double]] = [:]
             for (lineIndex, line) in lines.enumerated() {
@@ -407,6 +428,8 @@ final class TypingLatencyProbe {
                 let results: [Sample] = waitFor { await deliver(keys, every: interval, pause: pause, to: probe) }
                 handle += results.map(\.handle)
                 latency += results.map(\.latency)
+                spaceHandle += results.filter(\.isSpace).map(\.handle)
+                spaceLatency += results.filter(\.isSpace).map(\.latency)
                 if memoryReturnInterval != nil { firstKeys[isReturned, default: []] += results.prefix(10).map(\.latency) }
                 if isReturned { print("  返しながら打った初めの 10 打: " + results.prefix(10).map { String(format: "%.1f", $0.latency) }.joined(separator: " ")) }
                 if trace {
@@ -430,6 +453,10 @@ final class TypingLatencyProbe {
             print("  届いてからの遅れ " + summary(latency)
                   + String(format: "  16ms 超 %d  50ms 超 %d  100ms 超 %d", latency.filter { $0 > 16 }.count, latency.filter { $0 > 50 }.count,
                            latency.filter { $0 > 100 }.count))
+            if !spaceHandle.isEmpty {
+                print("  Space(\(spaceHandle.count) 回) キーの処理 " + summary(spaceHandle))
+                print("  Space 届いてからの遅れ " + summary(spaceLatency))
+            }
             if memoryReturnInterval != nil {
                 print("  初めの 10 打: 返しながら " + summary(firstKeys[true] ?? []) + "  返さないとき " + summary(firstKeys[false] ?? []))
             }
@@ -454,6 +481,13 @@ final class TypingLatencyProbe {
         guard !sorted.isEmpty else { return "なし" }
         func percentile(_ value: Double) -> Double { sorted[min(sorted.count - 1, Int(Double(sorted.count) * value))] }
         return String(format: "中央値 %.1f ms  95%% %.1f ms  99%% %.1f ms  最大 %.1f ms", percentile(0.5), percentile(0.95), percentile(0.99), sorted.last ?? 0)
+    }
+
+    /// このプロセスの常駐メモリー(KB)．Linux の /proc だけ．読めなければ 0
+    private static func residentKilobytes() -> Int {
+        guard let status = try? String(contentsOfFile: "/proc/self/status", encoding: .utf8),
+              let line = status.split(separator: "\n").first(where: { $0.hasPrefix("VmRSS:") }) else { return 0 }
+        return Int(line.split(separator: " ").dropFirst().first ?? "") ?? 0
     }
 
     private static func loadAverage() -> String {
@@ -481,7 +515,7 @@ final class TypingLatencyProbe {
             try? await Task.sleep(until: due, clock: .continuous)
             let arrived = clock.now
             let handle = await MainActor.run { probe.press(key) }
-            results.append(Sample(handle: handle, latency: milliseconds(clock.now - arrived)))
+            results.append(Sample(handle: handle, latency: milliseconds(clock.now - arrived), isSpace: key == .space))
         }
         return results
     }

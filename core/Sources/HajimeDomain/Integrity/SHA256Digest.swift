@@ -110,21 +110,16 @@ public struct SHA256Digest: Sendable {
                         words[word] = words[word - 16] &+ s0 &+ words[word - 7] &+ s1
                     }
                     var a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7
-                    for round in 0..<64 {
-                        let s1 = Self.rotate(e, 6) ^ Self.rotate(e, 11) ^ Self.rotate(e, 25)
-                        let choice = (e & f) ^ (~e & g)
-                        let temporary1 = h &+ s1 &+ choice &+ constants[round] &+ words[round]
-                        let s0 = Self.rotate(a, 2) ^ Self.rotate(a, 13) ^ Self.rotate(a, 22)
-                        let majority = (a & b) ^ (a & c) ^ (b & c)
-                        let temporary2 = s0 &+ majority
-                        h = g
-                        g = f
-                        f = e
-                        e = d &+ temporary1
-                        d = c
-                        c = b
-                        b = a
-                        a = temporary1 &+ temporary2
+                    // 8 回ずつまとめて回す(変数を 1 つずつずらす代入を，変数の呼び方を替えることで無くす)
+                    for round in stride(from: 0, to: 64, by: 8) {
+                        Self.step(a, b, c, &d, e, f, g, &h, constants[round] &+ words[round])
+                        Self.step(h, a, b, &c, d, e, f, &g, constants[round + 1] &+ words[round + 1])
+                        Self.step(g, h, a, &b, c, d, e, &f, constants[round + 2] &+ words[round + 2])
+                        Self.step(f, g, h, &a, b, c, d, &e, constants[round + 3] &+ words[round + 3])
+                        Self.step(e, f, g, &h, a, b, c, &d, constants[round + 4] &+ words[round + 4])
+                        Self.step(d, e, f, &g, h, a, b, &c, constants[round + 5] &+ words[round + 5])
+                        Self.step(c, d, e, &f, g, h, a, &b, constants[round + 6] &+ words[round + 6])
+                        Self.step(b, c, d, &e, f, g, h, &a, constants[round + 7] &+ words[round + 7])
                     }
                     h0 &+= a
                     h1 &+= b
@@ -139,6 +134,18 @@ public struct SHA256Digest: Sendable {
             }
         }
         state = [h0, h1, h2, h3, h4, h5, h6, h7]
+    }
+
+    /// 1 回分の処理．d と h だけが変わる
+    @inline(__always)
+    private static func step(_ a: UInt32, _ b: UInt32, _ c: UInt32, _ d: inout UInt32, _ e: UInt32, _ f: UInt32, _ g: UInt32, _ h: inout UInt32, _ constantAndWord: UInt32) {
+        let s1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)
+        let choice = g ^ (e & (f ^ g))
+        let temporary1 = h &+ s1 &+ choice &+ constantAndWord
+        let s0 = rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)
+        let majority = (a & b) | (c & (a | b))
+        d = d &+ temporary1
+        h = temporary1 &+ s0 &+ majority
     }
 
     @inline(__always)

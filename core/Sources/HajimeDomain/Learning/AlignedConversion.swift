@@ -107,8 +107,13 @@ public struct AlignedConversion: Sendable {
     /// 読みの range が 1 つの種類の固有名詞なら，その種類．敬称か役職が続けば，カタカナの語(「ケンジさん」)と
     /// 地名(「福島部長」)も人名とみる．ひらがなと漢字の一般の語は含めない(「みなさん」「皆さん」を「美奈さん」にしないため)
     func nameKind(in range: Range<Int>) -> NameKind? {
+        nameKind(in: range, precedesSuffix: precedesPersonSuffix(range.upperBound))
+    }
+
+    /// 敬称か役職が続くか(range.upperBound での precedesPersonSuffix の値)を求め済みのとき
+    func nameKind(in range: Range<Int>, precedesSuffix: Bool) -> NameKind? {
         let covered = atoms.filter { $0.readingStart >= range.lowerBound && $0.readingEnd <= range.upperBound }
-        if precedesPersonSuffix(range.upperBound), !covered.isEmpty,
+        if precedesSuffix, !covered.isEmpty,
            covered.allSatisfy({ $0.nameKind != nil || ($0.text.count > 1 && $0.text.allSatisfy { KanaWidth.isKatakana($0) || $0 == "ー" }) }) { return .person }
         guard let kind = covered.first?.nameKind, covered.allSatisfy({ $0.nameKind == kind }) else { return nil }
         return kind

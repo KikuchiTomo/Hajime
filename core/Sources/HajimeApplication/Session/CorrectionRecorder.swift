@@ -15,6 +15,8 @@ final class CorrectionRecorder {
     private let calendar: any CalendarReading
     /// 最後の確定で変えた行．確定の取り消しと，最後の学習の取り消しで戻す
     private var lastChanges: [CorrectionLedger.Change] = []
+    /// 前の確定で作った索引．記録が変わっていなければ，確定のたびに作り直さない
+    private var cachedIndex: (ledger: CorrectionLedger, index: CorrectionIndex)?
 
     init(store: any CorrectionLedgerStoring, calendar: any CalendarReading) {
         self.store = store
@@ -55,7 +57,7 @@ final class CorrectionRecorder {
         guard !changes.isEmpty || !ledger.isEmpty, let sentence = AlignedConversion(pieces: committed, reading: reading) else { return }
         let day = calendar.now().dayNumber
         // 一部だけを確定したときは，残りがまだ変わりうるので，使い分けの印は残りを確定したときに付ける
-        var kept = range == nil ? CorrectionIndex(ledger).kept(in: sentence) : []
+        var kept = range == nil ? index(for: ledger).kept(in: sentence) : []
         store.update { ledger in
             for change in changes {
                 let record = CorrectionRecord(change, source: cards.contains { $0.overlaps(change.range) } ? .card : afterUndo ? .afterUndo : .reselected,
@@ -95,11 +97,29 @@ final class CorrectionRecorder {
         }
     }
 
+    /// 記録の索引．記録が前と同じなら，作ってあるものを使う
+    private func index(for ledger: CorrectionLedger) -> CorrectionIndex {
+        if let cachedIndex, cachedIndex.ledger == ledger { return cachedIndex.index }
+        let index = CorrectionIndex(ledger)
+        cachedIndex = (ledger, index)
+        return index
+    }
+
     /// 文の range に，記録を使って出した表記があるか(候補のウィンドウの印に使う)
     func recalls(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String, leading: String) -> Bool {
         let ledger = store.ledger
         guard !ledger.isEmpty, let sentence = AlignedConversion(pieces: pieces, reading: reading) else { return false }
         return ledger.records.contains { $0.isUsed(in: sentence, leading: leading, within: range) }
+    }
+
+    /// 文の range に記録を使って出した表記があるとき，その直しの回数と，最後に使った日からの日数(候補の横の理由に使う．数だけで，読みと表記は返さない)．
+    /// 当たった行が複数なら，回数は最も多い行，日数は最も新しい行
+    func recallNote(in range: Range<Int>, of pieces: [AlignedConversion.Piece], reading: String, leading: String) -> (count: Int, daysAgo: Int)? {
+        let ledger = store.ledger
+        guard !ledger.isEmpty, let sentence = AlignedConversion(pieces: pieces, reading: reading) else { return nil }
+        let used = ledger.records.filter { $0.isUsed(in: sentence, leading: leading, within: range) }
+        guard let count = used.map(\.chosenCount).max(), let last = used.map(\.lastDay).max() else { return nil }
+        return (count, max(calendar.now().dayNumber - last, 0))
     }
 
     /// 最後の確定で記録を変えたか
