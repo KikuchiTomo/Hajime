@@ -92,6 +92,32 @@ struct ReadingIndex: Sendable {
             }
         }
 
+        /// 読みの文字数．String の count と同じ値．
+        /// ひらがな・カタカナ・ASCII の文字だけの読みは，どの字も前後の字とつながらず 1 字ずつ数えられるので，バイト列から直接数える
+        /// (辞書を読み込むたびに数万の区画の読みを String に直して数えると，起動が遅くなる)．それ以外の字があれば String で数える
+        static func characterCount(of bytes: UnsafeBufferPointer<UInt8>) -> Int {
+            var count = 0
+            var index = 0
+            while index < bytes.count {
+                let byte = bytes[index]
+                if byte >= 0x20, byte < 0x7f {
+                    index += 1
+                } else if byte == 0xe3, index + 2 < bytes.count, bytes[index + 1] & 0xc0 == 0x80, bytes[index + 2] & 0xc0 == 0x80,
+                          Self.isStandaloneKana(0x3000 | (UInt32(bytes[index + 1] & 0x3f) << 6) | UInt32(bytes[index + 2] & 0x3f)) {
+                    index += 3
+                } else {
+                    return String(decoding: bytes, as: UTF8.self).count
+                }
+                count += 1
+            }
+            return count
+        }
+
+        /// ひらがな(゙゚ を除く)と，カタカナと長音．前後の字とつながって 1 つの文字になることがない
+        private static func isStandaloneKana(_ scalar: UInt32) -> Bool {
+            (0x3041...0x3096).contains(scalar) || (0x30a1...0x30fa).contains(scalar) || scalar == 0x30fc
+        }
+
         private mutating func appendSection(_ section: UnsafeRawBufferPointer, limits: Limits) {
             let count = Int(section.loadUnaligned(fromByteOffset: 0, as: UInt16.self).littleEndian)
             let textStart = 2 + count * 10
@@ -105,7 +131,7 @@ struct ReadingIndex: Sendable {
                 return end
             }
             let reading = textStart..<fieldEnd(from: textStart)
-            let readingCount = String(decoding: UnsafeBufferPointer(rebasing: bytes[reading]), as: UTF8.self).count
+            let readingCount = Self.characterCount(of: UnsafeBufferPointer(rebasing: bytes[reading]))
             guard readingCount >= limits.minimumReading, readingCount <= limits.maximumReading, readingCount <= Int(UInt8.max) else { return }
             var wordStart = reading.upperBound + 1
             for row in 0..<count {

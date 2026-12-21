@@ -185,9 +185,7 @@ public struct CorrectionIndex: Sendable {
                 if let last = result.last, last.range == range {
                     result[result.count - 1].words.append(word)
                 } else if let text = sentence.text(from: index, coveringReading: range) {
-                    result.append(Occurrence(range: range, text: text, startsInsideKana: !start.startsPiece && Self.isKana(text), words: [word],
-                                             nameKind: sentence.nameKind(in: range),
-                                             precedesSuffix: sentence.precedesPersonSuffix(range.upperBound)))
+                    result.append(Occurrence(range: range, text: text, startsInsideKana: !start.startsPiece && Self.isKana(text), words: [word]))
                 }
             }
         }
@@ -199,6 +197,9 @@ public struct CorrectionIndex: Sendable {
                 word.chosen == occurrence.text || (occurrence.range.count == 1 && Self.isKana(occurrence.text) && word.rejected != occurrence.text)
             }
             guard !kept.words.isEmpty else { return nil }
+            // 固有名詞の種類と敬称の有無は，当てる直しが残った所だけで求める
+            kept.precedesSuffix = sentence.precedesPersonSuffix(occurrence.range.upperBound)
+            kept.nameKind = sentence.nameKind(in: occurrence.range, precedesSuffix: kept.precedesSuffix)
             kept.records = kept.words.flatMap(\.records).sorted { Self.isOlder($1, $0) }
             kept.everywhere = kept.words.filter { $0.appliesEverywhere && $0.rejected == occurrence.text }.flatMap(\.records).max(by: Self.isOlder)
             kept.alone = kept.records.first { $0.rejected == occurrence.text && $0.keptCount == 0 && $0.revertedCount == 0 }

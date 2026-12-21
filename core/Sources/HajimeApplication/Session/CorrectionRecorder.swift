@@ -15,6 +15,8 @@ final class CorrectionRecorder {
     private let calendar: any CalendarReading
     /// 最後の確定で変えた行．確定の取り消しと，最後の学習の取り消しで戻す
     private var lastChanges: [CorrectionLedger.Change] = []
+    /// 前の確定で作った索引．記録が変わっていなければ，確定のたびに作り直さない
+    private var cachedIndex: (ledger: CorrectionLedger, index: CorrectionIndex)?
 
     init(store: any CorrectionLedgerStoring, calendar: any CalendarReading) {
         self.store = store
@@ -55,7 +57,7 @@ final class CorrectionRecorder {
         guard !changes.isEmpty || !ledger.isEmpty, let sentence = AlignedConversion(pieces: committed, reading: reading) else { return }
         let day = calendar.now().dayNumber
         // 一部だけを確定したときは，残りがまだ変わりうるので，使い分けの印は残りを確定したときに付ける
-        var kept = range == nil ? CorrectionIndex(ledger).kept(in: sentence) : []
+        var kept = range == nil ? index(for: ledger).kept(in: sentence) : []
         store.update { ledger in
             for change in changes {
                 let record = CorrectionRecord(change, source: cards.contains { $0.overlaps(change.range) } ? .card : afterUndo ? .afterUndo : .reselected,
@@ -93,6 +95,14 @@ final class CorrectionRecorder {
                 }
             }
         }
+    }
+
+    /// 記録の索引．記録が前と同じなら，作ってあるものを使う
+    private func index(for ledger: CorrectionLedger) -> CorrectionIndex {
+        if let cachedIndex, cachedIndex.ledger == ledger { return cachedIndex.index }
+        let index = CorrectionIndex(ledger)
+        cachedIndex = (ledger, index)
+        return index
     }
 
     /// 文の range に，記録を使って出した表記があるか(候補のウィンドウの印に使う)
