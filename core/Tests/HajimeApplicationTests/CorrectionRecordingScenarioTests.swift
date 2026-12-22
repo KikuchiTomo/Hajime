@@ -176,21 +176,30 @@ struct CorrectionRecordingScenarioTests {
 
     @Test("記録が上限まで埋まっていても，確定のときに記録する時間は短い(打鍵ごとには何もしない)")
     func recordingIsFastWithFullLedger() {
-        let harness = Self.harness()
-        harness.corrections.update { ledger in
-            for index in 0..<DefaultSettings.maximumCorrectionRecords {
-                ledger.record(CorrectionRecord(source: .reselected, reading: "よみ\(index)", rejected: "前", chosen: "後", previous: .edge), day: 1)
+        /// 上限まで埋まった記録に直しを 1 つ足す確定と，同じ記録をはじめから作り直すのにかかる時間
+        func measure() -> (commit: Duration, fill: Duration) {
+            let harness = Self.harness()
+            let clock = ContinuousClock()
+            let fill = clock.measure {
+                harness.corrections.update { ledger in
+                    for index in 0..<DefaultSettings.maximumCorrectionRecords {
+                        ledger.record(CorrectionRecord(source: .reselected, reading: "よみ\(index)", rejected: "前", chosen: "後", previous: .edge), day: 1)
+                    }
+                }
             }
+            Self.convert(harness)
+            harness.press(.right)
+            harness.press(.space)
+            let commit = clock.measure { harness.press(.enter) }
+            #expect(harness.corrections.ledger.records.count == DefaultSettings.maximumCorrectionRecords)
+            #expect(harness.corrections.ledger.records.contains { $0.chosen == "飴" })
+            return (commit, fill)
         }
-        Self.convert(harness)
-        harness.press(.right)
-        harness.press(.space)
-        let clock = ContinuousClock()
-        let elapsed = clock.measure { harness.press(.enter) }
-        #expect(harness.corrections.ledger.records.count == DefaultSettings.maximumCorrectionRecords)
-        #expect(harness.corrections.ledger.records.contains { $0.chosen == "飴" })
-        // デバッグビルドでも 1 フレーム(16 ms)よりずっと短い
-        #expect(elapsed < .milliseconds(50))
+        // 秒数で比べると，混んだ機械で失敗する．同じ機械で同じときに測った，記録を作り直す時間と比べる．
+        // 割り込みで片方だけ延びることがあるので，何回か測っていちばん速いものどうしを比べる
+        let measured = (0..<3).map { _ in measure() }
+        guard let commit = measured.map(\.commit).min(), let fill = measured.map(\.fill).min() else { return }
+        #expect(commit < fill / 4)
     }
 
     @Test("暦を渡さない入力(日を数えられない)では記録しない")
