@@ -173,7 +173,7 @@ enum OnboardingReplay {
             let store = StaticSettings(settings)
             let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
             let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                                    commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
+                                                                    frequencies: EnglishTermCheck.frequencies), terms: englishTerms)
             let paletteUsage = MemoryPaletteUsage()
             func make() -> (TypingLatencyProbe, Screen) {
                 let engineSession = engine.makeSession()

@@ -55,6 +55,28 @@ pub extern "system" fn RestoreProfile(
     let _ = guard(registration::restore_profile);
 }
 
+/// インストーラーが古い版を消す前に rundll32 で呼ぶ(引数は使わない)．前の版の DLL を移しておく(registration::set_aside_old_versions)
+#[no_mangle]
+pub extern "system" fn SetAsideOldVersions(
+    _window: *mut c_void,
+    _instance: *mut c_void,
+    _arguments: *const u8,
+    _show: i32,
+) {
+    let _ = guard(registration::set_aside_old_versions);
+}
+
+/// 上書きに失敗したとき，インストーラーが巻き戻しで呼ぶ．移しておいた前の版の DLL を元の場所に戻す
+#[no_mangle]
+pub extern "system" fn RestoreOldVersions(
+    _window: *mut c_void,
+    _instance: *mut c_void,
+    _arguments: *const u8,
+    _show: i32,
+) {
+    let _ = guard(registration::restore_old_versions);
+}
+
 /// インストーラーが入れたあと(と消すとき)に rundll32 で呼ぶ(引数は使わない)．前の版の DLL を置いたフォルダを消す
 /// (消せないファイルは次の再起動で消す．registration::remove_old_versions)．失敗しても何も返さない
 #[no_mangle]
