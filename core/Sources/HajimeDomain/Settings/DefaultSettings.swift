@@ -503,6 +503,9 @@ public enum DefaultSettings {
     /// AI モデル(Zenzai と jinen)に渡す左の文脈の最大の長さ(文字数)．アプリから読む入力位置の前の文字の長さでもある．
     /// 2026-12-19 に，Wikipedia の連続した文(約 900 文)で 20・40・80・120 字を比べ，40 字より直った文が 6，壊れた文が 0 だった 80 字にした(120 字も同じ結果)
     public static let maximumLeftContextLength = 80
+    /// 確定したあと，次の入力で使う左の文脈を AI モデルに前もって読ませはじめるまでの時間(秒)．この間にキーが来たら読ませない
+    /// (打っているあいだは，読ませる計算が打鍵の処理と計算の場所を取り合わないように，打鍵が止まっているときだけ動かす)
+    public static let contextWarmupDelay = 0.3
     /// 検証木で文節を採点するときに，右の文脈として渡す後ろの文節の文字数の上限
     public static let maximumRightContextLength = 40
     /// 候補を Zenzai でまとめて採点する(検証木)ときの，1 回の推論で評価するトークンの数の上限(根を含む)．

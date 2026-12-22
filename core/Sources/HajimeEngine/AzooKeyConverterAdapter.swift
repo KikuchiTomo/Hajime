@@ -966,6 +966,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func setUrgent(_ urgent: Bool) {
+        if urgent { cancelWarmUp() }
         engine.converterGate.setUrgent(urgent)
     }
 
@@ -1993,25 +1994,37 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 左の文脈を AI モデル(Zenzai と jinen)に読ませ，モデルの途中の値(KV)を残す．次の変換は，文脈の部分を計算し直さずに使う．
-    /// 同じ文脈は 2 回読ませない．キーが来たら，Zenzai の側は途中でやめる(求め直しは，そのキーの変換がする)
+    /// 打鍵が止まっているときだけ動かす．確定してから contextWarmupDelay のあいだキーが来なければ始め，始めたあとにキーが来たら，
+    /// 物理バッチの区切りの境目で止める．同じ文脈は 2 回読ませない
     func warmUp(leftContext text: String?) {
         guard engine.usesZenzai, let text, !text.isEmpty, text != warmedContext else { return }
         warmedContext = text
         let options = engine.options(leftContext: text)
         let gate = engine.converterGate
         let model = engine.jinen.map { FusionModel(jinen: $0) }
-        engine.fusionQueue.async {
-            _ = gate.infer { converter in converter.experimentalPreloadLeftContext(options: options) }
-            model?.jinen.preload(leftContext: text, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength)
+        let schedule = warmUpSchedule
+        let ticket = schedule.begin {
+            _ = gate.infer { converter in converter.experimentalPreloadLeftContext(options: options, shouldStop: { !schedule.isCurrent }) }
+            model?.jinen.preload(leftContext: text, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, shouldStop: { !schedule.isCurrent })
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + DefaultSettings.contextWarmupDelay) { [engine] in
+            engine.fusionQueue.async { schedule.run(ticket) }
         }
     }
 
     /// 前もって読ませる文脈(同じものを続けて読ませないため)
     private var warmedContext: String?
+    private let warmUpSchedule = WarmUpSchedule()
 
-    /// 前もって読ませる仕事が終わるまで待つ(評価の道具が，打つ前に済ませた状態を作るのに使う)
+    /// 前もって読ませる仕事を，待たずに今すぐ済ませる(評価の道具が，打つ前に済ませた状態を作るのに使う)
     func settleWarmUp() {
-        engine.fusionQueue.sync {}
+        let schedule = warmUpSchedule
+        engine.fusionQueue.sync { schedule.runPending() }
+    }
+
+    /// キーを打ちはじめた．まだ始まっていない前もって読ませる仕事はやめ，動いているものは境目で止める
+    private func cancelWarmUp() {
+        if warmUpSchedule.cancel() { warmedContext = nil }
     }
 
     func setLeftContext(_ text: String?) {
@@ -2787,5 +2800,54 @@ final class RewriteMemo: @unchecked Sendable {
             words[key] = result.map(Rewrite.changed) ?? .unchanged
         }
         return result
+    }
+}
+
+/// 確定のあとに前もって読ませる仕事の予約．予約した仕事は，キーが来る(cancel)と取り消され，動いている仕事は止まる
+final class WarmUpSchedule: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation = 0
+    /// 動いている仕事の番号(動いていなければ 0)
+    private var running = 0
+    private var pending: (() -> Void)?
+
+    /// 仕事を予約する．前の予約は取り消す．返す番号は，run に渡して予約が生きているかを確かめるのに使う
+    func begin(_ work: @escaping () -> Void) -> Int {
+        lock.withLock {
+            generation += 1
+            pending = work
+            return generation
+        }
+    }
+
+    /// 動いている仕事が，続けてよいか(キーが来ていなければ true)
+    var isCurrent: Bool { lock.withLock { running == generation } }
+
+    /// 予約が取り消されていなければ，仕事を行う
+    func run(_ ticket: Int) {
+        let work: (() -> Void)? = lock.withLock {
+            guard generation == ticket, let work = pending else { return nil }
+            pending = nil
+            running = ticket
+            return work
+        }
+        work?()
+        lock.withLock { if running == ticket { running = 0 } }
+    }
+
+    /// 待たずに，予約している仕事を今行う
+    func runPending() {
+        run(lock.withLock { generation })
+    }
+
+    /// 予約を取り消す．取り消すものがあった(予約中か実行中だった)ときは true
+    @discardableResult
+    func cancel() -> Bool {
+        lock.withLock {
+            let had = pending != nil || (running != 0 && running == generation)
+            generation += 1
+            pending = nil
+            return had
+        }
     }
 }
