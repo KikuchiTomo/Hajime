@@ -172,6 +172,18 @@ pub fn resend(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
     sent as usize == inputs.len()
 }
 
+/// 打ったときに押していなかった修飾キーを，今押しているか(送り直すと，別のショートカットになる)
+pub fn presses_other_modifiers(modifiers: &Modifiers) -> bool {
+    [
+        (modifiers.shift, VK_SHIFT),
+        (modifiers.control, VK_CONTROL),
+        (modifiers.alt, VK_MENU),
+    ]
+    .into_iter()
+    // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が今押されていること
+    .any(|(wanted, vk)| !wanted && unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
+}
+
 /// 拡張キーか(lParam の 24 ビット目)．右の Alt は，左の Alt と同じ仮想キーで拡張キーになる
 pub fn is_extended(lparam: LPARAM) -> bool {
     (lparam.0 >> 24) & 1 != 0

@@ -58,7 +58,8 @@ use windows::Win32::UI::TextServices::{
     TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE, TF_ST_CORRECTION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect, GUITHREADINFO,
+    GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect, GetWindowThreadProcessId,
+    GUITHREADINFO,
 };
 use windows_core::{
     implement, ComObject, IUnknown, IUnknownImpl, Interface, Ref, Result, BOOL, GUID,
@@ -198,6 +199,19 @@ fn same_context(first: Option<&ITfContext>, second: Option<&ITfContext>) -> bool
     }
 }
 
+/// 送ったキーが，このスレッドの窓に届くか(別の窓やアプリが前に出ていれば false)
+fn receives_keys() -> bool {
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: info は大きさを入れた構造体で，呼び出しのあいだ生きている．0 は前に出ているスレッド
+    unsafe {
+        GetGUIThreadInfo(0, &mut info).is_ok()
+            && GetWindowThreadProcessId(info.hwndFocus, None) == GetCurrentThreadId()
+    }
+}
+
 /// エンジンにつなぐ手元側を作る(実際につなぐのは，初めの要求を送るとき)
 fn connect() -> Option<EngineClient> {
     pipe_name("engine")
@@ -230,10 +244,16 @@ impl Inner {
         if keys.is_empty() {
             return None;
         }
+        let typed = crate::hold::typed(&keys);
+        // 溜めたキーを見せているあいだは，出ている文字も返事の無いキーと同じものなので，そのあとに打った分だけを足す
+        let typed = match typed.strip_prefix(self.shown.as_str()) {
+            Some(rest) if self.shows_held => rest.to_string(),
+            _ => typed,
+        };
         Some(Unshown {
             range: range.clone(),
             shown,
-            typed: crate::hold::typed(&keys),
+            typed,
         })
     }
 }
@@ -1797,7 +1817,13 @@ impl TextService_Impl {
                 .or((key.key == Key::Enter).then_some((ENTER, ENTER_STROKE)))
                 .filter(|_| handover::can_resend(&key.key))
             {
-                self.resend(wparam, lparam, &key.modifiers);
+                // 待っているあいだにほかの欄かほかのアプリへ移っていたら，そちらで働いてしまうので送らない
+                if same_context(Some(context), self.context_in_focus().as_ref())
+                    && receives_keys()
+                    && !keyboard::presses_other_modifiers(&key.modifiers)
+                {
+                    self.resend(wparam, lparam, &key.modifiers);
+                }
                 if !self.inner.borrow().late.is_empty() {
                     self.schedule_timer(Some(RESUME_MILLISECONDS));
                 }
@@ -2259,11 +2285,19 @@ impl TextService_Impl {
             return;
         };
         let pending = engine.send(RequestBody::Deactivate { session });
-        let target = context.cloned().or_else(|| {
-            composition.as_ref().and_then(|current| unsafe {
-                current.GetRange().and_then(|range| range.GetContext()).ok()
+        let target = context
+            .cloned()
+            .or_else(|| {
+                composition.as_ref().and_then(|current| unsafe {
+                    current.GetRange().and_then(|range| range.GetContext()).ok()
+                })
             })
-        });
+            .or_else(|| {
+                // 組み立てがまだ始まっていなければ，返事を待っているキーを打った欄で始まり，そこで確定する
+                let inner = self.inner.borrow();
+                let mut waiting = inner.late.iter().rev().filter(|late| late.key.is_some());
+                waiting.next().and_then(|late| late.target.clone())
+            });
         if !self.inner.borrow().late.is_empty() {
             // 前のキーの返事がまだ届いていない．組み立ての続きと確定は，そのあとで元の欄に反映する
             self.defer(pending, None, target.as_ref());
