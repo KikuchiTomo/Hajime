@@ -48,23 +48,10 @@ final class FusionInference: @unchecked Sendable {
         done.signal()
     }
 
-    /// 終わるまで待つ．deadline を過ぎたら待つのをやめて false を返す(推論は裏で続く)
-    @discardableResult
-    func wait(until deadline: ContinuousClock.Instant? = nil) -> Bool {
-        guard output == nil else { return true }
-        guard let deadline else {
-            done.wait()
-            return true
-        }
-        return done.wait(until: deadline)
-    }
-}
-
-extension DispatchSemaphore {
-    /// signal を待つ．deadline を過ぎたら false
-    func wait(until deadline: ContinuousClock.Instant) -> Bool {
-        let rest = max(.zero, ContinuousClock.now.duration(to: deadline))
-        return wait(timeout: .now() + rest / .seconds(1)) == .success
+    /// 終わるまで待つ
+    func wait() {
+        guard output == nil else { return }
+        done.wait()
     }
 }
 

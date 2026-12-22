@@ -101,11 +101,11 @@ public struct ReadingCorrectionRule: Sendable {
         let thresholds = sensitivity.thresholds
         if corrected / (1 + corrected) >= thresholds.suggest {
             let support = dictionarySupport(for: ways.values.map { ($0.total, $0.correction) }, base: base, reading: reading, by: dictionary)
-            if chosen.total / (1 + corrected) >= thresholds.apply, support >= DefaultSettings.correctionDictionarySupport.apply,
+            if chosen.total / (1 + corrected) >= thresholds.apply, support >= thresholds.applySupport,
                !KeyEditSearch.rereadsNasal(typed: keys, corrected: chosen.correction.keys) {
                 return .apply(chosen.correction)
             }
-            if suggests, support >= DefaultSettings.correctionDictionarySupport.suggest { return .suggest(chosen.correction) }
+            if suggests, support >= thresholds.suggestSupport { return .suggest(chosen.correction) }
         }
         // 左の文脈を使うと直さないが，使わなければ直すか示すもの．前の行に直らないまま確定した同じ誤りに引きずられていることがあるので，
         // 自動では直さず「もしかして」で示す(わざとそう書いているなら，そのまま打ち続けられる)
