@@ -157,8 +157,8 @@ MainActor.assumeIsolated {
         if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
         // 合議で，文がここで終わる見込みを混ぜて 1 番目を決める(0 なら混ぜない．0 以上 1 未満)
         if let value = arguments.value(of: "--sentence-end").flatMap(Double.init), (0..<1).contains(value) { playground.engine.sentenceEndProbability = value }
-        // 続きの要る形の漢字で終わる文(すぐに寝)を終助詞のかなで終わる文にする規則と，「いくぞ」を「行くぞ」にする規則を切る(同じビルドで比べるため)
-        if CommandLine.arguments.contains("--no-sentence-ending") { playground.engine.usesSentenceEnding = false }
+        // 「いくぞ」を「行くぞ」にする規則を切る(同じビルドで比べるため)
+        if CommandLine.arguments.contains("--no-leading-verb") { playground.engine.writesLeadingVerbInKanji = false }
         // 英単語にするときの文全体の比べ方の下限を外し(0 にし)，今までの判定に戻す(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-english-sentence-gain") { DefaultSettings.wordReadAsRomajiSentenceGain = 0 }
         // 点数を足して選ぶときの重み．データを替えると点数の目盛りが変わるので，データに合わせて決め直した値を渡す

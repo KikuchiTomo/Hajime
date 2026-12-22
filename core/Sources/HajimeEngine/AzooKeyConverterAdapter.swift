@@ -322,8 +322,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 合議で，2 つのモデル・言語モデル・探索の点数を足して第 1 候補と候補の並びを決めるか(CombinedSelection)．
     /// 評価の道具が，同じビルドで今までの合議(2 つのモデルの点数だけで比べる)と比べるために切り替える
     public var usesCombinedSelection = true
-    /// 続きの要る形の漢字で終わる第 1 候補(すぐに寝)を，終助詞のかなで終わる文にし，終助詞だけが続く文の頭の動詞を漢字にするか(SentenceEnding，UsageWriting)．評価の道具が，同じビルドで比べるために切り替える
-    public var usesSentenceEnding = true
+    /// 終助詞だけが続く文の頭の動詞(いくぞ)を漢字にするか(UsageWriting)．評価の道具が，同じビルドで比べるために切り替える
+    public var writesLeadingVerbInKanji = true
     /// 文がここで終わる見込み(SentenceEndMixture)．合議と，AI を使わない変換の選び直しで使う．評価の道具が，同じビルドで比べるために替える
     public var sentenceEndProbability = DefaultSettings.sentenceEndProbability
     /// 最後の語と文末のつながりの値．辞書の場所を渡されていないとき(azooKey に同梱の辞書)は nil
@@ -983,7 +983,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
-        endingAsSentence(keepingLearnedFirst(mixingSentenceEnd(convertedCandidates(for: reading), reading: reading), reading: reading), reading: reading)
+        keepingLearnedFirst(mixingSentenceEnd(convertedCandidates(for: reading), reading: reading), reading: reading)
     }
 
     /// 合議がまだのとき(打ってすぐの Enter と Space，止まってすぐの表示)に，文がここで終わる見込みを混ぜて第 1 候補を決め直す(SentenceEndMixture)．
@@ -1040,7 +1040,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         func totals(_ models: [Double?], _ tables: [Double]) -> [Double?] {
             CombinedSelection.totals(zip(indices, models).map { .init(models: [$1], table: tables[$0], search: nil, preference: bonuses[$0]) }, weights: weights)
         }
-        let openTotals = totals(openScores, open), endedTotals = totals(endedScores, ended)
+        let openTotals = totals(openScores, open)
+        // 文末の点はモデルの点だけにする．言語モデルの文末の点も足すと，漢字がかなになる行が出た(大体ね → だいたいね．2026-12-22 の開発用の文)
+        let endedTotals = totals(endedScores, open)
         if ZenzaiTrace.isEnabled {
             ZenzaiTrace.note("sentence-end-scores \(reading)\t" + indices.indices.map { 
                 [openTotals[$0], endedTotals[$0], openScores[$0], endedScores[$0], open[indices[$0]], ended[indices[$0]]].reduce(texts[indices[$0]]) { $0 + "\u{1}\($1 ?? .nan)" }
@@ -1050,16 +1052,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return order.first.map { compared[indices[$0]] }
     }
 
-    /// 第 1 候補が続きの要る形の漢字で終わるとき(すぐに寝)，終助詞のかなで終わる文(すぐにね)を第 1 候補にする(SentenceEnding)．元の候補はすぐ後ろに残す．
-    /// ユーザー辞書の語で終わるときは，利用者が入れた語なので替えない．学習した語は替える(見えている「すぐにね」を確定したつもりで学んだものがあり，
-    /// 選び直して漢字にしたことは直した変換の記録(R-33)が覚えて，このあとで当てるため)
-    private func endingAsSentence(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
-        guard engine.usesSentenceEnding, let first = candidates.first,
-              let found = candidateEndingAsSentence(first, among: candidates, reading: reading) else { return candidates }
-        return [found] + candidates.filter { $0.text != found.text || $0.readingCount != found.readingCount }
-    }
-
-    /// 第 1 候補の終わりの漢字を，終助詞のかなにした文の候補．品詞で見て，終助詞として読めなければ nil
+    /// 第 1 候補の終わりの漢字を，終助詞のかなにした文の候補(SentenceEnding)．品詞で見て，終助詞として読めなければ nil．
+    /// 比べる候補に足すだけで，1 番目にするかは点で決める．ユーザー辞書の語で終わるときは，利用者が入れた語なので作らない
     private func candidateEndingAsSentence(_ first: HajimeDomain.Candidate, among candidates: [HajimeDomain.Candidate], reading: String) -> HajimeDomain.Candidate? {
         guard let proposal = SentenceEnding.proposal(for: first, reading: reading),
               engineCandidate(of: first)?.data.last?.metadata.contains(.isFromUserDictionary) != true else { return nil }
@@ -1260,7 +1254,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 入力の最初の語が文の頭か．入力位置の前に文字が無いか，前の文が句点などで終わっている(「食べて」のあとの「いくね」は文の続き)
     private var startsSentence: Bool {
-        guard engine.usesSentenceEnding, committedText.isEmpty else { return false }
+        guard engine.writesLeadingVerbInKanji, committedText.isEmpty else { return false }
         guard let last = leftContext?.last else { return true }
         return last.isNewline || DefaultSettings.languageModelSentenceEnds.contains(last)
     }

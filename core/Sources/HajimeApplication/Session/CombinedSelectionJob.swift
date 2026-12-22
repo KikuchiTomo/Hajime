@@ -198,9 +198,9 @@ public struct CombinedSelectionJob {
         let rivals = items.indices.filter { index in index != first && (totals[index].map { $0 >= best - span } ?? false) }
         endContenders = rivals.isEmpty ? [] : [first] + rivals
         for index in endContenders ?? [] {
+            // 文末の点はモデルの点だけにする(言語モデルの点は，付けない文のものを使う)
             items[index].ended = items[index].entry
             items[index].ended.models = Array(repeating: nil, count: modelCount)
-            items[index].ended.table = Double(sources.table.logProbability(of: items[index].candidate.text + SentenceEndMixture.mark, after: sources.tableContext, countsEnd: true))
         }
     }
 
