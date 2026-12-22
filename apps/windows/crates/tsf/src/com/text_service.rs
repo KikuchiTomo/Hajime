@@ -279,6 +279,8 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         guard(|| {
             self.apply_late(RESPONSE_TIMEOUT);
             self.leave_held();
+            // 溜めた Tab のあとの字は，どの欄に打つつもりだったか分からなくなるので，残さない
+            self.inner.borrow_mut().after_tab.clear();
             // この IME を使い終えるので，これより後の返事は受け取れない
             let late: Vec<_> = std::mem::take(&mut self.inner.borrow_mut().late).into();
             if !late.is_empty() {
