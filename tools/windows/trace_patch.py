@@ -29,4 +29,11 @@ s = s.replace('        let has_composition = self.inner.borrow().composition.is_
  '        let has_composition = self.inner.borrow().composition.is_some();\n        ipc::client::trace(&format!("edit starts={starts} error={} composition={has_composition}", requested.is_err()));\n        if refusal::is_refused(starts, requested.is_err()', 1)
 s = s.replace('        if let Some(mark) = keyboard::replay_mark() {\n', '        if let Some(mark) = keyboard::replay_mark() {\n            ipc::client::trace("MARK");\n')
 s = s.replace('        let sent = keyboard::replay(&strokes);\n', '        ipc::client::trace(&format!("REPLAY {}", strokes.len()));\n        let sent = keyboard::replay(&strokes);\n')
+a = '        let moved = self.inner.borrow_mut().tab_sent.take();\n'
+if a in s:
+    s = s.replace(a, a + """        if let Some((from, at)) = &moved {
+            let stays = from.is_some() && same_context(from.as_ref(), focused.as_ref());
+            ipc::client::trace(&format!("SETTLE {} {}ms", if stays { "移らず" } else { "移った" }, at.elapsed().as_millis()));
+        }
+""")
 open(p, 'w', encoding='utf-8').write(s)
