@@ -32,6 +32,7 @@ const INTERFACE = `
     </method>
     <method name="Hide"/>
     <property name="Scale" type="i" access="read"/>
+    <property name="Application" type="s" access="read"/>
     <signal name="Pressed">
       <arg type="d" name="x"/>
       <arg type="d" name="y"/>
@@ -72,6 +73,9 @@ export default class HajimeExtension extends Extension {
         this._cursorMoved = ['notify::x', 'notify::y'].map(signal =>
             this._cursorActor?.connect(signal, () => this._cursorChanged()) ?? 0);
 
+        // 入力先のアプリの名前を知らせる．Wayland では，IBus には GNOME Shell の名前しか届かない
+        this._focusChanged = global.display.connect('notify::focus-window', () => this._announceApplication());
+
         this._exported = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._exported.export(Gio.DBus.session, OBJECT_PATH);
         this._name = Gio.bus_own_name_on_connection(
@@ -87,6 +91,7 @@ export default class HajimeExtension extends Extension {
                 this._cursorActor.disconnect(handler);
         }
         this._cursorActor = null;
+        global.display.disconnect(this._focusChanged);
         Main.layoutManager.disconnect(this._monitorsChanged);
         this._context.disconnect(this._scaleChanged);
         this._context = null;
@@ -112,6 +117,16 @@ export default class HajimeExtension extends Extension {
 
     _announceScale() {
         this._exported?.emit_property_changed('Scale', new GLib.Variant('i', this.Scale));
+    }
+
+    // 入力先のウィンドウのアプリの名前(Wayland の app_id か X11 の WM_CLASS)．ウィンドウが無ければ空．
+    // 除外設定と，アプリごとの入力モードに使う．ウィンドウの題名は渡さない
+    get Application() {
+        return global.display.focus_window?.get_wm_class() ?? '';
+    }
+
+    _announceApplication() {
+        this._exported?.emit_property_changed('Application', new GLib.Variant('s', this.Application));
     }
 
     // 文字の組み立てを始める．入力中の文字の頭を覚え直す

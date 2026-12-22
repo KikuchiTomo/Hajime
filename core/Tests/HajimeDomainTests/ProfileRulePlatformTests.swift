@@ -20,7 +20,18 @@ struct ProfileRulePlatformTests {
         #expect(rule("notepad").isShown(on: .windows))
     }
 
-    @Test("既定の一覧は，macOS では固有 ID だけ，Windows では実行ファイルの名前だけを出す．どの決まりもどちらかに出る")
+    @Test("既定の Linux のアプリは，macOS にも Windows にも出さないが，判定には使う")
+    func hidesLinuxDefaults() {
+        for name in ["konsole", "org.kde.konsole", "Alacritty"] {
+            #expect(!rule(name).isShown(on: .macOS))
+            #expect(!rule(name).isShown(on: .windows))
+            #expect(DefaultSettings.settings.profile(forApplication: name) == .terminal)
+        }
+        #expect(DefaultSettings.settings.profile(forApplication: "gnome-terminal-server") == .terminal)
+        #expect(DefaultSettings.settings.profile(forApplication: "org.kde.kate") == .programming)
+    }
+
+    @Test("既定の一覧は，macOS では固有 ID だけ，Windows では実行ファイルの名前だけを出す．Linux のアプリのほかは，どちらかに出る")
     func defaults() {
         let settings = DefaultSettings.settings
         let mac = settings.profileRules.shown(on: .macOS)
@@ -28,7 +39,7 @@ struct ProfileRulePlatformTests {
         #expect(!mac.isEmpty && !windows.isEmpty)
         #expect(mac.allSatisfy { !$0.applicationPrefix.hasSuffix(".exe") })
         #expect(windows.allSatisfy { $0.applicationPrefix.hasSuffix(".exe") })
-        #expect(mac.count + windows.count == settings.profileRules.count)
+        #expect(mac.count + windows.count + DefaultSettings.linuxApplications.count == settings.profileRules.count)
         // 判定(入力先のアプリの扱い)は今までどおり，すべての決まりを使う
         #expect(settings.profile(forApplication: "WindowsTerminal.exe") == .terminal)
         #expect(settings.profile(forApplication: "com.apple.Terminal") == .terminal)

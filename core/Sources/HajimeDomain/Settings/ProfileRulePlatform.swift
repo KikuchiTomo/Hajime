@@ -11,8 +11,10 @@ extension ProfileRule {
     /// その OS のアプリの決まりか．設定は同期で両方の OS が同じものを読むので，除外設定の一覧にはもう一方の OS のアプリも入っている．
     /// もう一方の OS の決まりは設定の画面に出さず，消さずに残す．
     /// 実行ファイルの名前(.exe で終わる)は Windows，点を含むほかの名前(固有 ID)は macOS，点を含まない名前はどちらにも出す
-    /// (Windows の設定の画面の apps/windows/crates/settings/src/list.rs の is_mac_application と同じ分け方)
+    /// 既定で入れてある Linux のアプリは，どちらにも出さない
+    /// (Windows の設定の画面の apps/windows/crates/settings/src/list.rs の belongs_to_other_os と同じ分け方)
     public func isShown(on platform: ApplicationPlatform) -> Bool {
+        if DefaultSettings.linuxApplications.contains(applicationPrefix.lowercased()) { return false }
         let isExecutable = applicationPrefix.lowercased().hasSuffix(Self.executableSuffix)
         switch platform {
         case .macOS: return !isExecutable
