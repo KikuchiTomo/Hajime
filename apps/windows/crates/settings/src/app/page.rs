@@ -4812,7 +4812,17 @@ impl PageView {
                 // 記録しているあいだは，欄が出す案内を描く
                 (keys::PRESS.to_string(), frame.theme.palette.text_secondary)
             } else if text.is_empty() {
-                (self.name(element), frame.theme.palette.text_secondary)
+                // 欄が出すものと同じ案内(一覧の見出しと違うことがある)
+                let prompt = match part {
+                    Part::Field(field) => row
+                        .row
+                        .control
+                        .list_spec()
+                        .and_then(|spec| spec.fields.get(field)?.prompt),
+                    _ => None,
+                };
+                let shown = prompt.map_or_else(|| self.name(element), str::to_string);
+                (shown, frame.theme.palette.text_secondary)
             } else {
                 (text, frame.theme.palette.text)
             };
