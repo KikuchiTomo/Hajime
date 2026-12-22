@@ -27,7 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 51094566775 -D "$env:RUNNER_TEMP\msi"
+          gh run download 51096816234 -D "$env:RUNNER_TEMP\msi"
           if (-not (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi)) { Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse | Select-Object -First 30 FullName | Out-Host; throw 'msi がありません' }
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Select-Object -First 1).FullName; Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait; if ($process.ExitCode -notin 0, 3010) { throw "入りませんでした $($process.ExitCode)" }
