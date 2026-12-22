@@ -208,8 +208,8 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
 
     fn Deactivate(&self) -> Result<()> {
         guard(|| {
-            self.leave_held();
             self.apply_late(RESPONSE_TIMEOUT);
+            self.leave_held();
             // この IME を使い終えるので，これより後の返事は受け取れない
             let late: Vec<_> = std::mem::take(&mut self.inner.borrow_mut().late).into();
             if !late.is_empty() {
@@ -1483,7 +1483,10 @@ impl TextService_Impl {
         // 利用者が不具合を報告するときに写すのに使う．入力先が移ったときに一度だけ読む(キーごとには読まない)
         let info = target_info(thread_mgr.as_ref(), target.as_ref());
         // 前のキーの返事が遅れていたら，先に反映する(あとから古い返事がモードを戻さないように)
-        self.apply_late(RESPONSE_TIMEOUT);
+        if self.apply_late(RESPONSE_TIMEOUT).is_some() {
+            // つなぎ直した．新しいセッションを開いたときに，もう一度知らせる
+            return;
+        }
         // 今の入力位置(モード表示をそこに出す)．読めなければ前の位置
         let client_id = self.inner.borrow().client_id;
         let field = target
