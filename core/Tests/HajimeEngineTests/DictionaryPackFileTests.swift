@@ -30,6 +30,7 @@ struct DictionaryPackFileTests {
             #expect(written.words == words.count - 1)
         }
 
+        @MainActor
         func engine(_ directory: URL) throws -> AzooKeyConverterEngine {
             try AzooKeyConverterEngine(memoryDirectory: root.appendingPathComponent("memory-\(UUID().uuidString)"), versionString: "pack-tests",
                                        dictionaryDirectory: directory, buildsReadingIndex: false)
