@@ -15,6 +15,7 @@ use crate::handover::{self, Resent};
 use crate::key::{self, RawKey};
 use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
+use crate::remains;
 use crate::solo::{self, Filtered, SoloTap};
 use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
@@ -39,11 +40,12 @@ use windows::Win32::UI::TextServices::{
     ITfCompartmentEventSink, ITfCompartmentEventSink_Impl, ITfCompartmentMgr, ITfComposition,
     ITfCompositionSink, ITfCompositionSink_Impl, ITfContext, ITfContextComposition,
     ITfDisplayAttributeInfo, ITfDisplayAttributeProvider, ITfDisplayAttributeProvider_Impl,
-    ITfDocumentMgr, ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr,
-    ITfRange, ITfSource, ITfTextInputProcessor, ITfTextInputProcessorEx,
-    ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl, ITfThreadFocusSink,
-    ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
-    ITfThreadMgrEx, GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
+    ITfDocumentMgr, ITfEditRecord, ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl,
+    ITfKeystrokeMgr, ITfRange, ITfSource, ITfTextEditSink, ITfTextEditSink_Impl,
+    ITfTextInputProcessor, ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl,
+    ITfTextInputProcessor_Impl, ITfThreadFocusSink, ITfThreadFocusSink_Impl, ITfThreadMgr,
+    ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl, ITfThreadMgrEx,
+    GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
     GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
     GUID_COMPARTMENT_TRANSITORYEXTENSION_PARENT, GUID_PROP_ATTRIBUTE,
     INSERT_TEXT_AT_SELECTION_FLAGS, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START,
@@ -83,6 +85,7 @@ thread_local! {
     ITfKeyEventSink,
     ITfThreadMgrEventSink,
     ITfCompositionSink,
+    ITfTextEditSink,
     ITfCompartmentEventSink,
     ITfThreadFocusSink,
     ITfDisplayAttributeProvider
@@ -105,6 +108,10 @@ struct Inner {
     state: Option<SessionState>,
     last_open_attempt: Option<Instant>,
     composition: Option<ITfComposition>,
+    /// 組み立て中の文字を書いた直後に，欄から読んだもの．アプリが消していないかを確かめるのに使う(remains)
+    settled: String,
+    /// 欄の編集を知る ITfTextEditSink を付けた文脈と，その登録
+    edit_sink: Option<(ITfContext, u32)>,
     /// アプリの側が終わらせた組み立ての範囲(読めなければ中が None)．エンジンにはまだ知らせていない
     terminated: Option<Option<ITfRange>>,
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
@@ -158,6 +165,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
     fn Deactivate(&self) -> Result<()> {
         guard(|| {
             self.finish_composition(None);
+            self.unwatch_edits();
             self.cancel_timer();
             timer::close();
             if let Some((compartment, cookie)) = self.inner.borrow_mut().mode_cookie.take() {
@@ -415,6 +423,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            self.settle_lost();
             self.settle_terminated();
             self.send_solo();
             self.restore_caps_lock();
@@ -462,6 +471,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            self.settle_lost();
             self.settle_terminated();
             self.send_solo();
             let Some(context) = key_target(&pic) else {
@@ -545,6 +555,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
         guard(|| {
+            self.settle_lost();
             self.settle_terminated();
             self.send_solo();
             let Some(context) = key_target(&pic) else {
@@ -1117,6 +1128,8 @@ impl TextService_Impl {
     /// 入力モードをエンジンに伝え，返事を反映する．入力先の文脈が無いとき(ボタンに注目があるときなど)と，返事が間に合わなかった
     /// ときも，状態を写す(写さないと，エンジンは日本語入力なのに，英数入力としてキーをアプリに渡し続ける)
     fn send_mode(&self, mode: InputMode) {
+        self.settle_lost();
+        self.settle_terminated();
         let (engine, session, thread_mgr) = {
             let inner = self.inner.borrow();
             (
@@ -1343,6 +1356,18 @@ impl TextService_Impl {
                 let inner = service.inner.borrow();
                 (inner.composition.clone(), inner.atoms.clone())
             };
+            // エンジンの返事を待つあいだにアプリが組み立て中の文字を消していたら，返事を書かずに組み立てを終える(settle_lost と同じ)．
+            // 終わりだけを 1 回の書き込みにする
+            if let Some(current) = composition.as_ref() {
+                let settled = service.inner.borrow().settled.clone();
+                if composition_text(ec, current).is_some_and(|now| remains::is_lost(&settled, &now))
+                {
+                    let _ = end_lost(ec, &target, current);
+                    service.forget_lost();
+                    timer::defer(Deferred::Terminated, on_terminated);
+                    return Ok(());
+                }
+            }
             let mut result = Ok(());
             // 候補のウィンドウをそろえる字(組み立て中の文字の頭からの UTF-16 の位置)．無ければ頭にそろえる
             let mut panel_anchor = None;
@@ -1402,6 +1427,10 @@ impl TextService_Impl {
                 Some((caret, whole))
             });
             let caret = rects.as_ref().map(|(caret, _)| caret.clone());
+            let settled = composition
+                .as_ref()
+                .and_then(|current| composition_text(ec, current))
+                .unwrap_or_default();
             // 入力先が組み立てを始めさせなかった．あとから済んだ編集でも分かるよう，ここで覚える
             let refused = refusal::is_refused(starts, result.is_err(), composition.is_some());
             let (engine, session) = {
@@ -1409,6 +1438,7 @@ impl TextService_Impl {
                 if refused {
                     inner.refusal.refused();
                 }
+                inner.settled = settled;
                 inner.composition = composition;
                 if caret.is_some() {
                     inner.caret = caret.clone();
@@ -1428,6 +1458,9 @@ impl TextService_Impl {
             }
             result
         };
+        if starts {
+            self.watch_edits(context);
+        }
         let requested = if commits_before_key {
             edit_session::request_before_return(context, client_id, body)
         } else {
@@ -1534,6 +1567,83 @@ impl TextService_Impl {
         engine.send(body).wait(RESPONSE_TIMEOUT)
     }
 
+    /// 欄の編集の知らせ(ITfTextEditSink)を context に付ける．前の文脈のものは外す．付けられなくても，キーの前に確かめる(settle_lost)
+    fn watch_edits(&self, context: &ITfContext) {
+        if self
+            .inner
+            .borrow()
+            .edit_sink
+            .as_ref()
+            .is_some_and(|(watched, _)| watched == context)
+        {
+            return;
+        }
+        self.unwatch_edits();
+        let sink: ITfTextEditSink = self.to_interface();
+        // SAFETY: context は TSF が渡した生きている文脈
+        let cookie = context
+            .cast::<ITfSource>()
+            .and_then(|source| unsafe { source.AdviseSink(&ITfTextEditSink::IID, &sink) });
+        if let Ok(cookie) = cookie {
+            self.inner.borrow_mut().edit_sink = Some((context.clone(), cookie));
+        }
+    }
+
+    fn unwatch_edits(&self) {
+        let watched = self.inner.borrow_mut().edit_sink.take();
+        if let Some((context, cookie)) = watched {
+            if let Ok(source) = context.cast::<ITfSource>() {
+                // SAFETY: watch_edits で付けた登録
+                let _ = unsafe { source.UnadviseSink(cookie) };
+            }
+        }
+    }
+
+    /// アプリが組み立て中の文字を消していたら，組み立てを終え，エンジンにも捨てさせる(確定も学習もしない)．
+    /// アプリは終わらせた知らせを送らないことがあるので，エンジンに次の要求を送る前に確かめる．終わりだけを 1 回の書き込みにし，
+    /// 次の組み立ての始まりと重ねない(WPF は，消したあとの 2 つが重なると落ちる)
+    fn settle_lost(&self) {
+        let (composition, settled, client_id) = {
+            let inner = self.inner.borrow();
+            (
+                inner.composition.clone(),
+                inner.settled.clone(),
+                inner.client_id,
+            )
+        };
+        let Some(composition) = composition.filter(|_| !settled.is_empty()) else {
+            return;
+        };
+        // SAFETY: TSF が返した生きている組み立て
+        let Ok(range) = (unsafe { composition.GetRange() }) else {
+            return;
+        };
+        if !read_range(&range, client_id).is_some_and(|now| remains::is_lost(&settled, &now)) {
+            return;
+        }
+        self.cancel_timer();
+        self.forget_lost();
+        // SAFETY: 上と同じ範囲
+        if let Ok(context) = unsafe { range.GetContext() } {
+            let target = context.clone();
+            let _ = edit_session::request_before_return(&context, client_id, move |ec| {
+                end_lost(ec, &target, &composition)
+            });
+        }
+        self.settle_terminated();
+    }
+
+    /// 消された組み立てを忘れ，残った文字は無かったものとしてエンジンに知らせる用意をする．待っている返事は，消された組み立ての
+    /// ものなので捨てる(あとから反映すると，消えた文字が欄に戻る)
+    fn forget_lost(&self) {
+        let mut inner = self.inner.borrow_mut();
+        inner.composition = None;
+        inner.settled.clear();
+        inner.terminated = Some(None);
+        inner.late.clear();
+        inner.late_since = None;
+    }
+
     /// アプリの側が終わらせた組み立てを，エンジンにも終わらせる．画面に残った文字を読んで渡し，見えていたとおりに残っていないか，
     /// 読めなければ，エンジンは学習しない(アプリが組み立て中の欄を空にすることがある．入っていない文字を学習しない)
     fn settle_terminated(&self) {
@@ -1555,13 +1665,21 @@ impl TextService_Impl {
                 session,
                 shown: Some(remaining),
             })
-            .wait(RESPONSE_TIMEOUT);
+            .wait(CONVERSION_TIMEOUT);
         if let Some(ResponseBody::Edit { state, .. }) = body {
             self.set_state(state);
+        } else {
+            // 返事が間に合わなくても，組み立てはもう無い(組み立て中のままだと，アプリのキーまで受け取り続ける)
+            let state = self.inner.borrow().state.clone();
+            if let Some(mut state) = state {
+                state.is_composing = false;
+                self.set_state(state);
+            }
         }
     }
 
     fn finish_composition(&self, context: Option<&ITfContext>) {
+        self.settle_lost();
         self.settle_terminated();
         let (composition, engine, session) = {
             let inner = self.inner.borrow();
@@ -1613,6 +1731,8 @@ impl TextService_Impl {
             self.ensure_session();
             return;
         }
+        self.settle_lost();
+        self.settle_terminated();
         // ゲームに Enter か Esc を渡したあと．OS の入力モードを英数にすると，OnChange がエンジンのモードも変える
         if std::mem::take(&mut self.inner.borrow_mut().returns_to_direct) {
             self.select_mode(InputMode::Direct);
@@ -1663,6 +1783,8 @@ impl TextService_Impl {
 
     /// 入力メニューから，文書を書き換えられる要求をエンジンに送る．セッションが無ければ先に作る
     fn send_menu_edit(&self, make: impl FnOnce(u32, FieldContext) -> RequestBody) {
+        self.settle_lost();
+        self.settle_terminated();
         if self.inner.borrow().session.is_none() {
             self.ensure_session();
         }
@@ -1947,6 +2069,7 @@ fn on_solo() {
 fn on_terminated() {
     let service = ACTIVE.with(|active| active.borrow().clone());
     if let Some(service) = service {
+        service.settle_lost();
         service.settle_terminated();
     }
 }
@@ -2097,10 +2220,36 @@ impl ITfCompositionSink_Impl for TextService_Impl {
             {
                 let mut inner = self.inner.borrow_mut();
                 inner.composition = None;
+                inner.settled.clear();
                 inner.terminated = Some(range);
             }
             self.cancel_timer();
             timer::defer(Deferred::Terminated, on_terminated);
+            Ok(())
+        })
+    }
+}
+
+impl ITfTextEditSink_Impl for TextService_Impl {
+    /// 欄が編集された(自分の編集でも来る)．アプリが組み立て中の文字を消していたら，片付けをあとに回す
+    /// (この知らせの中では，欄に書けず，組み立ても終えられない)
+    fn OnEndEdit(
+        &self,
+        _pic: Ref<ITfContext>,
+        ecreadonly: u32,
+        _peditrecord: Ref<ITfEditRecord>,
+    ) -> Result<()> {
+        guard(|| {
+            let (composition, settled) = {
+                let inner = self.inner.borrow();
+                (inner.composition.clone(), inner.settled.clone())
+            };
+            let lost = composition
+                .and_then(|composition| composition_text(ecreadonly, &composition))
+                .is_some_and(|now| remains::is_lost(&settled, &now));
+            if lost {
+                timer::defer(Deferred::Terminated, on_terminated);
+            }
             Ok(())
         })
     }
@@ -2404,6 +2553,35 @@ fn read_field(
     reading.take()
 }
 
+/// 組み立て中の文字を欄から読む
+fn composition_text(ec: u32, composition: &ITfComposition) -> Option<String> {
+    // SAFETY: TSF が返した生きている組み立て
+    let range = unsafe { composition.GetRange() }.ok()?;
+    range_text(ec, &range).ok()
+}
+
+/// アプリに文字を消された組み立てを終える．置き換えられた文字は残し，下線だけを消す
+fn end_lost(ec: u32, context: &ITfContext, composition: &ITfComposition) -> Result<()> {
+    // SAFETY: ec は書き込みのもの．context と composition は TSF が返した生きているもの
+    unsafe {
+        if let Ok(range) = composition.GetRange() {
+            if let Ok(property) = context.GetProperty(&GUID_PROP_ATTRIBUTE) {
+                let _ = property.Clear(ec, &range);
+            }
+        }
+        composition.EndComposition(ec)
+    }
+}
+
+fn range_text(ec: u32, range: &ITfRange) -> Result<String> {
+    let mut buffer = vec![0u16; MAXIMUM_TERMINATED_LENGTH];
+    let mut fetched = 0u32;
+    // SAFETY: buffer と fetched は呼び出しのあいだ生きている．ec は今の読み取りか書き込みのもの
+    unsafe { range.GetText(ec, 0, &mut buffer, &mut fetched)? };
+    buffer.truncate(fetched as usize);
+    Ok(String::from_utf16_lossy(&buffer))
+}
+
 /// 範囲の文字．読めない(書き換えの途中・範囲が無くなった)ときは None
 fn read_range(range: &ITfRange, client_id: u32) -> Option<String> {
     // SAFETY: range は TSF が返した生きている範囲
@@ -2412,12 +2590,7 @@ fn read_range(range: &ITfRange, client_id: u32) -> Option<String> {
     let output = read.clone();
     let range = range.clone();
     edit_session::request(&context, client_id, TF_ES_SYNC | TF_ES_READ, move |ec| {
-        let mut buffer = vec![0u16; MAXIMUM_TERMINATED_LENGTH];
-        let mut fetched = 0u32;
-        // SAFETY: buffer と fetched は呼び出しのあいだ生きている．ec はこの読み取りのもの
-        unsafe { range.GetText(ec, 0, &mut buffer, &mut fetched)? };
-        buffer.truncate(fetched as usize);
-        *output.borrow_mut() = Some(String::from_utf16_lossy(&buffer));
+        *output.borrow_mut() = Some(range_text(ec, &range)?);
         Ok(())
     })
     .ok()?;
