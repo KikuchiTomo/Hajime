@@ -766,6 +766,8 @@ struct EngineServiceTests {
     func styleIndicator() throws {
         let id = greeted()
         let session = try open(id)
+        // 既定は OS で違う(macOS はオフ)ので，出す設定にする
+        try settings.update { $0.showsModeIndicator = true }
         // 入力方式はメニューではなくキー(既定は Option+かな で順に切り替える)と設定の画面で変える
         let nextStyle = WireKeyInput(key: .kana, modifiers: WireModifiers(shift: false, control: false, alt: true), isKeypad: false)
         sent.value.removeAll()

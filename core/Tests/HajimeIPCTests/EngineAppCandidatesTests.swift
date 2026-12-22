@@ -92,7 +92,9 @@ struct EngineAppCandidatesTests {
     }
 
     @Test("候補を描くと宣言したスレッドでは，入力先を移したときのモードの表示も出さない", arguments: [(UInt32(4), false), (0, true)])
-    func modeIndicator(activeFlags: UInt32, shows: Bool) {
+    func modeIndicator(activeFlags: UInt32, shows: Bool) throws {
+        // 既定は OS で違う(macOS はオフ)ので，出す設定にする
+        try settings.update { $0.showsModeIndicator = true }
         let target = WireTargetInfo(hasContext: true, keyboardDisabled: false, emptyContext: false, activeFlags: activeFlags)
         _ = service.handle(WireRequest(id: 4, body: .activate(session: session, context: WireFieldContext(applicationId: "game.exe", isSecure: false, target: target))), from: id)
         _ = press(.hankakuZenkaku, appDraws: nil)
