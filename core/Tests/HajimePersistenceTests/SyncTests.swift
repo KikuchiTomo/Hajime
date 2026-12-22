@@ -445,11 +445,44 @@ struct SyncVersionTests {
         #expect(!merged.changedLocal && !merged.changedRemote && !merged.changedLegacy)
     }
 
+    @Test("既定値の違う項目は，それぞれの側で変えたときだけ変わる")
+    func differentDefaults() throws {
+        // 今の既定は true，0.4.4 の既定は false
+        let field = "remembersRejectedCorrections"
+        #expect(LegacySync.currentDefaults[field] == .bool(true) && LegacyDefaults.values[field] == .bool(false))
+        let own = try synced(.conversion) { $0.calculation = false }
+        #expect(own.legacyDocument.groups[.conversion]?.values["calculation"] == .bool(false))
+        #expect(own.legacyDocument.groups[.conversion]?.values[field] == .bool(false))
+        // 0.4.4 が別の項目を変えても，今の既定のまま
+        func edited(_ result: SyncMerge.Result, _ values: [String: JSONValue]) -> SyncMerge.Result {
+            var legacy = result.legacyDocument
+            let time = legacy.groups[.conversion]?.modifiedAt.addingTimeInterval(60) ?? t2
+            legacy.groups[.conversion] = .init(modifiedAt: time, values: (legacy.groups[.conversion]?.values ?? [:]).merging(values) { $1 })
+            return SyncMerge.merge(local: result.settings, ledger: result.ledger, remote: result.document, legacy: legacy, scopes: [:], now: time)
+        }
+        var result = edited(own, ["calculation": .bool(true)])
+        #expect(result.settings["calculation"] == .bool(true) && result.settings[field] == .bool(true))
+        // 0.4.4 で今の既定と同じ値にし，元に戻すと，元に戻したことが届く
+        result = edited(edited(result, [field: .bool(true)]), [field: .bool(false)])
+        #expect(result.settings[field] == .bool(false))
+        // 今の版で今の既定と同じ値に変えたことも，0.4.4 に届く
+        let changed = result.settings.merging([field: .bool(true)]) { $1 }
+        SyncMerge.noteChange(from: result.settings, to: changed, ledger: &result.ledger, now: t2)
+        let exported = SyncMerge.merge(local: changed, ledger: result.ledger, remote: result.document, legacy: result.legacyDocument, scopes: [:], now: t2)
+        #expect(exported.legacyDocument.groups[.conversion]?.values[field] == .bool(true))
+    }
+
+    @Test("前から使っている人の既定(PreviousDefaults)は，0.4.4 の既定値と同じ")
+    func previousDefaultsMatch() {
+        #expect(!LegacyDefaults.values.isEmpty)
+        for (name, value) in PreviousDefaults.version23 where LegacySync.knows(name) { #expect(LegacyDefaults.values[name] == value) }
+    }
+
     @Test("0.4.4 の同期の記録を読める")
     func readsOldLedger() throws {
         let ledger = try SyncCoding.decoder.decode(SyncLedger.self, from: Data(
             #"{"groupModifiedAt":{"input":"2026-11-20T00:00:00Z"},"dictionaryAddedAt":{},"dictionaryTombstones":{}}"#.utf8))
-        #expect(ledger.groupModifiedAt.count == 1 && ledger.legacyValues.isEmpty && ledger.knownFields.isEmpty)
+        #expect(ledger.groupModifiedAt.count == 1 && ledger.legacy.isEmpty && ledger.knownFields.isEmpty)
     }
 
     @Test("相手が変えたところだけを当てる．相手の知らない要素と項目は残し，並べ替えは相手に合わせる")

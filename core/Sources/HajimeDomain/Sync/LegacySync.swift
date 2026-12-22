@@ -3,13 +3,11 @@
 /// 0.4.4 までは，知らない値を既定値にして読み，読めた形で同期のファイル(hajime-sync.json)に書き戻す．そのバージョンの動きは変えられないので，
 /// そのファイルには 0.4.4 が読める値だけを書き，新しい値は新しいファイル(hajime-sync-2.json)で運ぶ．
 /// 中身は 0.4.4 のもので決まっている．新しいバージョンで項目を足しても，ここには足さない(知らない項目は 0.4.4 が読み飛ばす)．
-/// 値や要素の種類を足したときは，下の表に足す．本物の 0.4.4 との組み合わせは tools/sync/check_old_version.sh で確かめる
+/// 値や要素の種類を足したときは，下の表に足す．既定値を変えても，何も足さない(0.4.4 の既定値は LegacyDefaults)．本物の 0.4.4 との組み合わせは tools/sync/check_old_version.sh で確かめる
 enum LegacySync {
     /// 0.4.4 が読める値にする．読めない値なら nil．一覧は，読めない要素を除く
     static func readable(_ name: String, _ value: JSONValue) -> JSONValue? {
         if case .string(let text) = value, unreadableValues[name]?.contains(text) == true { return nil }
-        // 既定のままの値は，0.4.4 の既定値にする．増えた既定の行などを 0.4.4 が消したことにしない
-        if value == currentDefaults[name] { return defaultValue(name) }
         guard case .array(let elements) = value else { return value }
         return .array(elements.compactMap { element in
             guard case .object(var fields) = element else { return element }
@@ -41,51 +39,55 @@ enum LegacySync {
         return !stroke.isSolo
     }
 
-    /// 0.4.4 のあとに足した項目．0.4.4 は読み飛ばすので，そのファイルには書かない
-    static let addedFields: Set<String> = [
-        "alphanumericSpacing", "autoClosingBrackets", "autoDirectModeInGames", "branchShrinkDelay", "checksForUpdates",
-        "chordLayoutRows", "commonEnglishWordPosition", "contextLearning", "convertingArrowStyle", "dimsAgreedText",
-        "englishWordCandidates", "numberFormGrouped", "otherEnglishWordMinimumLength", "otherEnglishWordPosition", "rereading",
-        "rereadingDelay", "returnsToDirectInGames", "romajiTable", "romajiTableRows", "segmentEditEnterKeepsConverting",
-        "showsReadingWindow", "thumbShiftKeys", "thumbShiftLayout", "thumbShiftWindow", "valueConversion",
-    ]
+    /// 0.4.4 が知っている項目か．知らない項目は 0.4.4 が読み飛ばすので，そのファイルには書かない
+    static func knows(_ name: String) -> Bool {
+        LegacyDefaults.values[name] != nil || Settings.fieldNamesOmittedWhenNil.contains(name)
+    }
 
     private static let unreadableValues: [String: Set<String>] = [
         "inputStyle": [InputStyle.thumbShift.rawValue],
         "keyboardLayout": [KeyboardLayout.onishi.rawValue, KeyboardLayout.colemakDH.rawValue, KeyboardLayout.workman.rawValue],
     ]
 
-    /// 0.4.4 の既定値．今の既定値と違う項目だけをここで決める
-    static func defaultValue(_ name: String) -> JSONValue? {
-        switch name {
-        case "keymap":
-            return LegacyKeySettings.encode(KanjiKeyUpgrade.previous(.standard))
-        case "profileRules":
-            // Linux のアプリを足す前の一覧
-            guard case .array(let rules)? = currentDefaults[name] else { return nil }
-            return .array(rules.filter { rule in
-                guard case .object(let fields) = rule, case .string(let application)? = fields["applicationPrefix"] else { return true }
-                return !DefaultSettings.linuxApplications.contains(application)
-            })
-        default:
-            return currentDefaults[name]
-        }
-    }
-
     /// 今の既定値
     static let currentDefaults: [String: JSONValue] = (try? SettingsCoding.object(of: Settings())) ?? [:]
 
-    /// 0.4.4 が書いたまとまりの，利用者が変えたところだけを ours に当てる．
-    /// written は，そのまとまりが変わる前にファイルにあった値．分からなければ，0.4.4 の既定値から変えたとみなす
-    static func adopt(_ edited: [String: JSONValue], written: [String: JSONValue]?, names: [String], into ours: inout [String: JSONValue]) {
+    /// 最後にやり取りしたときの，同じ時刻の 2 つの値．どちらの側も，ここから変わった項目だけを利用者の変更とみなす．
+    /// まだやり取りしていなければ，それぞれの版の既定値から変えたとみなす．既定値は版ごとに違うので，値どうしは直に比べない
+    struct Exchange: Sendable, Equatable, Codable {
+        /// 0.4.4 のファイルの値
+        var file: [String: JSONValue]
+        /// この PC の値
+        var own: [String: JSONValue]
+
+        static let defaults = Exchange(file: LegacyDefaults.values, own: currentDefaults)
+    }
+
+    /// 0.4.4 の側で変えたところだけを ours に当てる
+    static func adopt(_ edited: [String: JSONValue], since last: Exchange, names: [String], into ours: inout [String: JSONValue]) {
         for name in names {
-            let base = written.map { $0[name] } ?? defaultValue(name)
+            let base = last.file[name]
             guard let value = edited[name] else {
                 // 値が無いときに書かない項目は，無いことにも意味がある．ほかの項目が無いのは，書いた側が知らないとき
-                if Settings.fieldNamesOmittedWhenNil.contains(name), written == nil || base != nil { ours[name] = nil }
+                if Settings.fieldNamesOmittedWhenNil.contains(name), base != nil { ours[name] = nil }
                 continue
             }
             ours[name] = ours[name].map { SyncThreeWay.merge(ours: $0, base: base, edited: value) } ?? value
         }
+    }
+
+    /// 0.4.4 のファイルの値 file に，この PC で変えたところだけを当てた値．0.4.4 が読めない値にした項目は，前の値のままにする
+    static func updated(_ file: [String: JSONValue], with own: [String: JSONValue], since last: Exchange, names: [String]) -> [String: JSONValue] {
+        var result = file
+        for name in names where knows(name) && own[name] != last.own[name] {
+            guard let value = own[name] else {
+                result[name] = nil
+                continue
+            }
+            guard let edited = readable(name, value) else { continue }
+            let base = last.own[name].flatMap { readable(name, $0) }
+            result[name] = result[name].map { SyncThreeWay.merge(ours: $0, base: base, edited: edited) } ?? edited
+        }
+        return result
     }
 }

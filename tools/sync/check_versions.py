@@ -236,7 +236,8 @@ def scenario_first_contact(group: str, names: list[str], chosen: dict[str, list]
             before = world.dump("new")
             world.add("old", OLD)
             own = world.dump("old").get(name)
-            value = alternative(chosen, name)
+            # 今の版の既定と同じ値でも，0.4.4 の既定から変えたものなら利用者の変更
+            value = next(item for item in [before[name], *chosen[name]] if item != own and not isinstance(item, list)) if not isinstance(own, list) else alternative(chosen, name)
             if isinstance(own, list) and name in ("keymap", "macros", "profileRules"):
                 value = own[1:]
             world.set("old", {name: value})
@@ -327,6 +328,54 @@ def scenario_existing_folder(chosen: dict[str, list]) -> list[str]:
     return report.problems
 
 
+def scenario_defaults(name: str, old_value: object, value: object) -> list[str]:
+    """既定値の違う項目を，それぞれの側で変えたり戻したりする．戻した値がどちらかの既定と同じでも，変えたことが届く"""
+    report = Report()
+    with tempfile.TemporaryDirectory() as directory:
+        world = World(directory)
+        world.add("new", NEW)
+        world.add("old", OLD)
+        world.settle()
+        report.check(world.dump("new")[name] == value and world.dump("old")[name] == old_value, f"既定値の違う {name} が，同期しただけで変わった")
+        for device, step in (("old", value), ("old", old_value), ("new", value), ("new", old_value), ("old", value), ("new", old_value)):
+            world.set(device, {name: step})
+            report.settled(world, f"{device} が {name} を {short(step)} にした")
+            for other in ("new", "old"):
+                report.check(world.dump(other)[name] == step, f"{device} が {name} を {short(step)} にしたことが {other} に届かない")
+    return report.problems
+
+
+def scenario_both(chosen: dict[str, list], met: bool) -> list[str]:
+    """同じまとまりの別の項目を，同期する前に両方で変える．どちらの変更も両方に届く．met は，前に一度やり取りしているか"""
+    report = Report()
+    with tempfile.TemporaryDirectory() as directory:
+        for index, names in enumerate((("new", "old"), ("old", "new"))):
+            (Path(directory) / str(index)).mkdir()
+            world = World(str(Path(directory) / str(index)))
+            world.add("new", NEW)
+            world.add("old", OLD)
+            if met:
+                world.settle()
+            values = {"new": {"calculation": alternative(chosen, "calculation"), "hiddenPredictions": ["あ"]},
+                      "old": {"misreadings": alternative(chosen, "misreadings"), "hiddenPredictions": ["い"]}}
+            for name in names:
+                world.do(name, {"op": "set", "values": values[name]})
+            label = f"両方で別の項目を変えた(先は {names[0]}，やり取り{'あり' if met else 'なし'})"
+            world.sync("old")
+            report.settled(world, label)
+            for name in names:
+                after = world.dump(name)
+                report.check(after["calculation"] == values["new"]["calculation"] and after["misreadings"] == values["old"]["misreadings"]
+                             and sorted(after["hiddenPredictions"]) == ["あ", "い"], f"{label}: {name} の変更がそろわない {short(after['hiddenPredictions'])}")
+    return report.problems
+
+
+def frozen_defaults() -> dict:
+    """今の版が持っている 0.4.4 の既定値(LegacyDefaults.swift)"""
+    source = (ROOT / "core/Sources/HajimeDomain/Sync/LegacyDefaults.swift").read_text(encoding="utf-8")
+    return json.loads(re.search(r'#"""\n(.*?)\n\s*"""#', source, re.DOTALL)[1])
+
+
 def words(settings: dict) -> set[tuple[str, str, str]]:
     return {(entry["reading"], entry["word"], entry.get("comment", "")) for entry in settings["userDictionary"]}
 
@@ -367,11 +416,13 @@ def main() -> int:
     groups = {group: names for group, names in groups.items() if group != "dictionary"}
     fields = [name for names in groups.values() for name in names]
     print(f"項目 {len(fields)}(うち 0.4.4 が知らない項目 {len([name for name in fields if name not in old_fields])})")
+    frozen = differences(old_defaults, frozen_defaults(), {"schemaVersion"})
     for line in differences(old_defaults, defaults, set(fields) - old_fields | {"schemaVersion"}):
         print(f"既定値の違い  {line}")
     chosen = choose_values(defaults)
     missing = [name for name in fields if not chosen.get(name)]
     problems = [f"確かめる値が無い項目: {missing}(check_versions.py の samples に足す)"] if missing else []
+    problems += [f"LegacyDefaults が 0.4.4 の既定値と違う {line}" for line in frozen]
     fields = [name for name in fields if chosen.get(name)]
     groups = {group: [name for name in names if chosen.get(name)] for group, names in groups.items()}
 
@@ -379,6 +430,9 @@ def main() -> int:
     print(f"値 {len(tasks)}")
     tasks += [(scenario_first_contact, group, names, chosen, old_fields) for group, names in groups.items()]
     tasks += [(scenario_old_edits, name, chosen) for name in ("customThemes", "customRomaji", "symbolRules")]
+    tasks += [(scenario_defaults, name, old_defaults[name], defaults[name]) for name in fields
+              if name in old_defaults and old_defaults[name] != defaults[name] and not isinstance(defaults[name], list)]
+    tasks += [(scenario_both, chosen, met) for met in (True, False)]
     tasks += [(scenario_upgrade, chosen, groups, old_fields), (scenario_existing_folder, chosen), (scenario_dictionary,)]
     with ThreadPoolExecutor() as pool:
         for found in pool.map(lambda task: task[0](*task[1:]), tasks):

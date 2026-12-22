@@ -96,15 +96,15 @@ public struct SyncLedger: Sendable, Equatable, Codable {
     /// 消した語と時刻(削除の記録)．ほかの Mac にも消したことを伝える
     public var dictionaryTombstones: [String: Date] = [:]
     public var lastSyncedAt: Date?
-    /// 0.4.4 までのバージョンの同期のファイルに，最後に見た(書いた)値．0.4.4 の側で変えた項目を見分ける
-    public var legacyValues: [SyncGroup: [String: JSONValue]] = [:]
+    /// 0.4.4 までのバージョンと最後にやり取りした値．どちらの側で変えた項目かを見分ける
+    var legacy: [SyncGroup: LegacySync.Exchange] = [:]
     /// 最後に同期したときに知っていた項目．バージョンを上げて知った項目を見分ける．まとまりが無ければ，0.4.4 から上げて初めての同期
     public var knownFields: [SyncGroup: [String]] = [:]
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case groupModifiedAt, dictionaryAddedAt, dictionaryTombstones, lastSyncedAt, legacyValues, knownFields
+        case groupModifiedAt, dictionaryAddedAt, dictionaryTombstones, lastSyncedAt, legacy, knownFields
     }
 
     /// 前のバージョンで書いた記録も読めるよう，無い項目は空にする
@@ -114,7 +114,7 @@ public struct SyncLedger: Sendable, Equatable, Codable {
         dictionaryAddedAt = try container.decodeIfPresent([String: Date].self, forKey: .dictionaryAddedAt) ?? [:]
         dictionaryTombstones = try container.decodeIfPresent([String: Date].self, forKey: .dictionaryTombstones) ?? [:]
         lastSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncedAt)
-        legacyValues = try container.decodeIfPresent([SyncGroup: [String: JSONValue]].self, forKey: .legacyValues) ?? [:]
+        legacy = try container.decodeIfPresent([SyncGroup: LegacySync.Exchange].self, forKey: .legacy) ?? [:]
         knownFields = try container.decodeIfPresent([SyncGroup: [String]].self, forKey: .knownFields) ?? [:]
     }
 }

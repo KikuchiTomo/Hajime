@@ -70,30 +70,47 @@ public enum SyncMerge {
                 }
             } else {
                 // 0.4.4 から上げて初めての同期．この Mac の値は 0.4.4 の読めた値なので，0.4.4 が書いた値と同じに扱う
-                adoptFirstTime(payload.values, names: names, into: &result.settings)
+                adoptFirstTime(payload.values, names: names, isNewer: time > payload.modifiedAt, into: &result.settings)
             }
         }
-        if let payload = result.legacyDocument.groups[group], payload.modifiedAt >= time {
+        if let payload = result.legacyDocument.groups[group] {
+            let last = result.ledger.legacy[group]
             if payload.modifiedAt > time {
-                LegacySync.adopt(payload.values, written: result.ledger.legacyValues[group], names: names, into: &result.settings)
+                LegacySync.adopt(payload.values, since: last ?? .defaults, names: names, into: &result.settings)
                 // さらに古いバージョンのキーの項目は，設定を作るときに新しい項目へ移し替える
                 for name in group.legacyFieldNames where !localFields.contains(name) { result.settings[name] = payload.values[name] }
                 time = payload.modifiedAt
+                // この PC でも変えていて，まだ渡していない項目があれば，合わせた値を新しい時刻で両方に渡す
+                if LegacySync.updated(payload.values, with: result.settings, since: last ?? .defaults, names: names) != payload.values {
+                    time = time.addingTimeInterval(1)
+                }
+            } else if payload.modifiedAt < time, last == nil {
+                // 初めて見る，この PC より古いまとまり．この PC で既定のままの項目は 0.4.4 の側で変えた値にし，一覧は両方の変更を合わせる．
+                // ほかの両方で変えた項目は，新しいこの PC の値のまま
+                let accepted = names.filter { name in
+                    if case .array? = result.settings[name] { return true }
+                    return result.settings[name] == LegacySync.currentDefaults[name]
+                }
+                LegacySync.adopt(payload.values, since: .defaults, names: accepted, into: &result.settings)
             }
-            result.ledger.legacyValues[group] = payload.values
+            if payload.modifiedAt == time {
+                recordExchange(of: group, file: payload.values, in: &result, localFields: localFields)
+            }
         }
         result.ledger.knownFields[group] = group.fieldNames.sorted()
         if time > original { result.ledger.groupModifiedAt[group] = time }
     }
 
-    private static func adoptFirstTime(_ remote: [String: JSONValue], names: [String], into settings: inout [String: JSONValue]) {
+    /// isNewer は，同期したあとに 0.4.4 でまとまりを変えていたか．変えていれば，変えたところだけを remote に当てる
+    private static func adoptFirstTime(_ remote: [String: JSONValue], names: [String], isNewer: Bool, into settings: inout [String: JSONValue]) {
         for name in names {
             guard let value = remote[name], let own = settings[name] else { continue }
-            if LegacySync.readable(name, value) == nil || LegacySync.addedFields.contains(name) {
+            if LegacySync.readable(name, value) == nil || !LegacySync.knows(name) {
                 // 0.4.4 では選べなかった値と項目．既定値のままなら，同期のファイルの値にする
                 if own == LegacySync.currentDefaults[name] { settings[name] = value }
             } else {
-                settings[name] = SyncThreeWay.merge(ours: value, base: LegacySync.readable(name, value), edited: own)
+                let isDefault = isNewer && value == LegacySync.currentDefaults[name]
+                settings[name] = SyncThreeWay.merge(ours: value, base: isDefault ? LegacyDefaults.values[name] : LegacySync.readable(name, value), edited: own)
             }
         }
     }
@@ -122,14 +139,21 @@ public enum SyncMerge {
         }
         let legacy = result.legacyDocument.groups[group]
         if legacy.map({ $0.modifiedAt < time }) ?? true {
-            var written: [String: JSONValue] = [:]
-            for (name, value) in own where !LegacySync.addedFields.contains(name) {
-                written[name] = LegacySync.readable(name, value) ?? legacy?.values[name] ?? LegacySync.defaultValue(name)
-            }
-            for name in localFields where group.fieldNames.contains(name) { written[name] = legacy?.values[name] }
+            let written = LegacySync.updated(
+                legacy?.values ?? values(of: group, in: LegacyDefaults.values), with: own, since: result.ledger.legacy[group] ?? .defaults,
+                names: group.fieldNames.filter { !localFields.contains($0) }
+            )
             result.legacyDocument.groups[group] = .init(modifiedAt: time, values: written)
-            result.ledger.legacyValues[group] = written
+            recordExchange(of: group, file: written, in: &result, localFields: localFields)
         }
+    }
+
+    /// 0.4.4 のファイルとこの PC の値を，同じ時刻の組として残す．この Mac だけの項目はやり取りしていないので，前の組のままにする
+    private static func recordExchange(of group: SyncGroup, file: [String: JSONValue], in result: inout Result, localFields: Set<String>) {
+        let last = result.ledger.legacy[group] ?? .defaults
+        var own = values(of: group, in: result.settings)
+        for name in localFields where group.fieldNames.contains(name) { own[name] = last.own[name] }
+        result.ledger.legacy[group] = .init(file: file, own: own)
     }
 
     /// 同期のファイルの値を，このバージョンが読んで書き戻した形．もとの値と違うところが，このバージョンの読み切れない値
