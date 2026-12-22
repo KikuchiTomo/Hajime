@@ -53,6 +53,8 @@ WINDOWS_CONTROLS = {
 HIDDEN: dict[str, dict[str, str]] = {
     "macos": {
         "chordLayoutRows": "配列の表のファイルの取り込み(ローマ字テーブルのインポート)が入れる．行を 1 つずつ編集する画面は無く，「標準に戻す」で使わなくなる",
+        "autoDirectModeInGames": "ゲームを見分ける手がかり(実行ファイルの名前・クラス名・排他のフルスクリーン)が Windows にしか無く，macOS では働かない",
+        "returnsToDirectInGames": "autoDirectModeInGames でゲームと見分けたときだけ働くので，macOS では働かない",
     },
     "windows": {
         "chordLayoutRows": "配列の表のファイルの取り込み(ローマ字テーブルのインポート)が入れる．行を 1 つずつ編集する画面は無く，「標準に戻す」で使わなくなる",
