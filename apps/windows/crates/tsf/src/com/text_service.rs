@@ -1105,18 +1105,15 @@ impl TextService_Impl {
     /// OS の入力モード(OPENCLOSE)を，エンジンのモードにそろえる．セッションを作った直後や，入力先の文脈が無いまま
     /// モードがそろえられたときはずれている．ずれたままだと，IME の状態を読むアプリや道具が，日本語入力なのに英数入力とみなす
     fn sync_open_close(&self) {
+        let open_close = self.compartment_mode();
         let mode = {
             let inner = self.inner.borrow();
             if !inner.late.is_empty() {
                 return;
             }
-            inner
-                .state
-                .as_ref()
-                .filter(|state| filter::switches_mode(state))
-                .map(|state| state.mode)
+            filter::open_close_to_write(inner.state.as_ref(), open_close)
         };
-        if let Some(mode) = mode.filter(|mode| self.compartment_mode() != Some(*mode)) {
+        if let Some(mode) = mode {
             self.select_mode(mode);
         }
     }
@@ -1217,14 +1214,21 @@ impl TextService_Impl {
                 Outcome::TimedOut => crate::late::Poll::Waiting,
             }
         });
+        let applied = !ready.is_empty();
         for body in ready {
             self.apply_response(context, body);
         }
-        let mut inner = self.inner.borrow_mut();
-        if waiting.is_empty() {
-            inner.late_since = None;
+        {
+            let mut inner = self.inner.borrow_mut();
+            if waiting.is_empty() {
+                inner.late_since = None;
+            }
+            inner.late.extend(waiting);
         }
-        inner.late.extend(waiting);
+        if applied {
+            // 窓を開いた直後の activate の返事が遅れたときも，OS の入力モードをそろえる
+            self.sync_open_close();
+        }
     }
 
     /// 操作を文書に反映する．再変換を頼まれたのに始められなかった(選んでいる文字が無い)ときは false

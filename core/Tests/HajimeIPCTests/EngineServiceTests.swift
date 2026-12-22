@@ -252,6 +252,33 @@ struct EngineServiceTests {
         #expect(activate("app.exe", session: front, from: id) == .japanese)
     }
 
+    @Test("新しい窓を何度開いても，最後に使ったモードで始まる．閉じるたびに，英数のままのほかの窓に注目が戻っても変わらない",
+          arguments: [WireInputMode.japanese, .direct])
+    func newWindowsKeepLastMode(mode: WireInputMode) throws {
+        let id = greeted()
+        // 英数のまま開いてある窓(道具を動かしている端末など)と，前の窓．前の窓を mode にする
+        let opposite: WireInputMode = mode == .japanese ? .direct : .japanese
+        let tool = try open(id), previous = try open(id)
+        _ = activate("tool.exe", session: tool, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: tool, mode: opposite)), from: id)
+        // 入力方式を英字入力に替えて，ローマ字入力に戻す
+        try settings.update { $0.inputStyle = .english }
+        try settings.update { $0.inputStyle = .romaji }
+        _ = activate("test.exe", session: previous, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: previous, mode: mode)), from: id)
+        _ = deactivate(previous, from: id)
+        for _ in 0..<4 {
+            let window = try open(id)
+            #expect(activate("test.exe", session: window, from: id) == mode)
+            // 窓を閉じると，端末の注目が動いた知らせ(deactivate)が，端末に入力先が移った知らせより先に届く
+            _ = deactivate(window, from: id)
+            _ = service.handle(WireRequest(id: 3, body: .closeSession(session: window)), from: id)
+            _ = deactivate(tool, from: id)
+            #expect(activate("tool.exe", session: tool, from: id) == mode)
+            _ = deactivate(tool, from: id)
+        }
+    }
+
     @Test("同じアプリの中で注目が何度動いても，モードは変わらない", arguments: [WireInputMode.japanese, .direct])
     func focusMovesKeepMode(mode: WireInputMode) throws {
         let id = greeted()
