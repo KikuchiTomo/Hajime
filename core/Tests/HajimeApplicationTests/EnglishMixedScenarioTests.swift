@@ -61,38 +61,22 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "windowand")
     }
 
-    @Test("R-02: 子音で終わる英単語は，打鍵が止まったときは，長い綴りなら確定と同じく英単語にし，短い綴りは日本語の途中よりもっともらしいときだけにする．続きを打って日本語になったら戻す")
-    func wordEndingWithConsonantOnPause() {
-        let converter = FakeConverter(["はんだん": [("判断", nil)], "すがる": [("縋る", nil)]])
-        converter.scores = ["はん": -7, "すが": -15, "めえちん": -40, "むし": -5]
-        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["hand", "sugar", "meeting", "music"]))
-        harness.type("hand")
+    @Test("R-02: 子音で終わる英単語は，日本語の途中かもしれないので，打鍵が止まったときは日本語のまま見せ，確定では英単語にする", arguments: [
+        ("hand", "はんd"), ("music", "むしc"), ("window", "うぃんどw"), ("shits", "しts"), ("meeting", "めえちんg"), ("tmux", "tmux"), ("button", "ぶっとん"),
+    ])
+    func wordEndingWithConsonantOnPause(keys: String, shown: String) {
+        let converter = FakeConverter()
+        converter.scores = ["めえちん": -40, "うぃんど": -40, "ぶっとん": -40]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: [keys]))
+        harness.type(keys)
         harness.settle()
-        #expect(harness.marked.text == "はんd")
-        harness.type("an")
+        #expect(harness.marked.text == shown)
         harness.press(.enter)
-        #expect(harness.committed == "判断")
-        harness.type("sugar")
-        harness.settle()
-        #expect(harness.marked.text == "sugar")
-        harness.type("u")
-        harness.settle()
-        harness.press(.enter)
-        #expect(harness.committed == "判断縋る")
-        harness.type("meeting")
-        harness.settle()
-        #expect(harness.marked.text == "meeting")
-        harness.press(.enter)
-        // 日本語として読んだほうがもっともらしい綴りでも，見えているとおりに確定する
-        harness.type("music")
-        harness.settle()
-        #expect(harness.marked.text == "music")
-        harness.press(.enter)
-        #expect(harness.committed == "判断縋るmeetingmusic")
+        #expect(harness.committed == keys)
     }
 
     @Test("R-02: 1 語だけの英単語を Esc で戻すと，変換するとまた英単語になる読みでも，打ったままの読みを見せて確定する", arguments: [
-        ("python", "pyてょん", "Python"), ("window", "うぃんどw", nil),
+        ("python", "pyてょん", "Python"),
     ])
     func escapeRestoresLoneWord(keys: String, reading: String, converted: String?) {
         let converter = FakeConverter(converted.map { [reading: [($0, nil)]] } ?? [:])
@@ -1294,9 +1278,9 @@ struct EnglishMixedScenarioTests {
         settled.press(.enter)
         #expect(settled.committed == "/usr/bin/php")
         // 打ったままに戻すと中黒に戻る
-        harness.type("python/window")
+        harness.type("python/rust")
         harness.settle()
-        #expect(harness.marked.text == "python/window")
+        #expect(harness.marked.text == "python/rust")
         harness.press(.escape)
         #expect(harness.marked.text.contains("・"))
     }

@@ -236,7 +236,11 @@ final class EnglishWordCorrector {
         let start = composition.lastRegionStart
         // 記号のあとの語は，記号までの読みを手がかりにする
         let wordContext = start.kanaCount == 0 ? leftContext : WordLanguageContext.of(precedingText: String(composition.kana.prefix(start.kanaCount)))
-        if freezeWholeTypedWord(in: &composition) || freezeEnglishWord(in: &composition, context: wordContext) { return .wholeReading }
+        if freezeWholeTypedWord(in: &composition) { return .wholeReading }
+        // 末尾の「n」で手を止めたときは，日本語の途中(「もろなが」の moron)かもしれないので，前の語か利用者の設定で英語と決まる語だけを英語にする
+        let mayContinue = tentatively && !composition.pending.isEmpty && wordContext != .afterEnglish
+            && !settings.current.wordLanguage.englishWords.contains(lastRegionKeys(of: composition) ?? "")
+        if !mayContinue, freezeEnglishWord(in: &composition, context: wordContext) { return .wholeReading }
         // 子音で終わる英単語の綴りの誤り(「jvascript」)は，最後のキーが打ちかけで残り，打っているあいだは探せない．
         // 語の一部だけ(「script」)を英単語にする前に，英字の打ち始めからの綴りの誤りかを調べる
         if active == nil, !composition.isSettled, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english,
@@ -599,7 +603,7 @@ final class EnglishWordCorrector {
         var restored = false
         func word(in composition: Composition) -> Correction? {
             capitalizedWord(in: composition, includingPending: true, atRest: true)
-                ?? wordReadAsRomaji(in: composition, onlyUnreadable: false) ?? wordEndingWithPendingConsonant(in: composition, tentatively: tentatively)
+                ?? wordReadAsRomaji(in: composition, onlyUnreadable: false, tentatively: tentatively) ?? wordEndingWithPendingConsonant(in: composition, tentatively: tentatively)
         }
         if let previous = tentative, let typed = typedBeforeTentativeWord(previous, in: composition) {
             tentative = nil
@@ -647,7 +651,7 @@ final class EnglishWordCorrector {
     /// 読みの中から，英単語とみなしたほうが文としてもっともらしい語を探す(「gitwotukau」の git，「kyouhagoogle」の google)
     /// - Parameter onlyUnreadable: ローマ字として読めない並び(「react」の「c」)を含む部分だけを調べる．
     ///   打鍵ごとに調べるときに使い，変換を求める回数を抑える
-    private func wordReadAsRomaji(in composition: Composition, onlyUnreadable: Bool) -> Correction? {
+    private func wordReadAsRomaji(in composition: Composition, onlyUnreadable: Bool, tentatively: Bool = false) -> Correction? {
         let wholeKeys = composition.rawKeys.map { $0.dropFirst(composition.lastRegionStart.rawCount) }
         // 利用者が「いつも英語」にした語は，候補に並べる差(englishWordCandidateMargin)までなら英単語にする
         let always = onlyUnreadable ? [] : settings.current.wordLanguage.englishWords
@@ -655,6 +659,8 @@ final class EnglishWordCorrector {
         let compared = comparedWords(in: composition, onlyUnreadable: onlyUnreadable, above: minimum) { [self] word, after in
             // 打っている途中の短い並びは，長い英単語の一部かもしれない(journalctl の urn)
             if onlyUnreadable, after.isEmpty, word.count < DefaultSettings.minimumCorrectionLength { return false }
+            // 末尾の「n」で手を止めたときは，日本語の途中(「もろなが」の moron)かもしれないので，日本語のまま見せる(wordEndingWithPendingConsonant と同じ)
+            if tentatively, after.isEmpty, !composition.pending.isEmpty, WordLanguageClassifier.reading(of: word) != nil { return false }
             // 全体が英語にも日本語にも読める語(「make」)は，前の語と利用者の設定で決める(freezeEnglishWord)
             if let wholeKeys, word == wholeKeys, WordLanguageClassifier.reading(of: word) != nil { return false }
             return !readsAsShortJapanese(word) && !isWrittenInJapanese(word)
@@ -952,14 +958,18 @@ final class EnglishWordCorrector {
 
     /// 読みの末尾が打ちかけの子音で終わる英単語を探す(「window」→ うぃんど + w，「meeting」→ めえちん + g，「test」→ てs + t)．
     /// 子音で終わる英単語は最後のキーが打ちかけのローマ字として残るので，打っているあいだは英単語か日本語の途中かを決められない．
-    /// 打鍵が止まったときと変換・確定の前に，打ちかけまで含めた並びが英語の辞書の語なら，日本語として読んだ文と比べる(EnglishSentence)．
+    /// 変換・確定の前に，打ちかけまで含めた並びが英語の辞書の語なら，日本語として読んだ文と比べる(EnglishSentence)．
+    /// 打鍵が止まったとき(tentatively)は，もう英単語にした語の続き(「google」+「d」)と，かなに読めない並びだけを調べる
     /// 打ちかけの子音は，日本語でも次のかなの頭になるキーなので，日本語の側はそれを除いて読む(「okayama」の途中の「okay」→ おか)
     private func wordEndingWithPendingConsonant(in composition: Composition, tentatively: Bool) -> Correction? {
         let customization = settings.current.correction
         guard customization.english, settings.current.typoCorrection != .off, !composition.isSettled else { return nil }
         if let extended = extendedFrozenWord(in: composition, includingPending: true) { return extended }
-        if let whole = wholeWordEndingWithPendingConsonant(in: composition), !tentatively || whole.keys.count >= DefaultSettings.minimumWholeWordLengthAtRest { return whole }
         let kana = Array(composition.kana)
+        // 手を止めたときは，日本語の途中(「質問に」の shits)で英単語を見せないよう，打ちかけの前までがかなに読めれば，日本語のまま見せる．
+        // 読めない並び(tmux)は日本語の途中ではない．変換・確定では，どちらも英単語にする
+        guard !tentatively || kana.dropFirst(composition.englishSearchStart).contains(where: { $0.isASCII && $0.isLetter }) else { return nil }
+        if let whole = wholeWordEndingWithPendingConsonant(in: composition) { return whole }
         let searchStart = composition.englishSearchStart
         var comparison: EnglishSentence?
         var best: (advantage: Double, correction: Correction)?
@@ -976,9 +986,7 @@ final class EnglishWordCorrector {
     }
 
     /// 探す部分の全体が，打ちかけの子音で終わる英単語(「window」「git」)なら，その英単語．打ちかけの子音を残したまま日本語を確定することは無いので，
-    /// 日本語として読んだ文と比べずに英単語にする．打鍵が止まったときも，長い綴り(DefaultSettings.minimumWholeWordLengthAtRest)なら同じにして，
-    /// 見えているとおりに確定する．短い綴りは日本語の途中(「とても」の tot)に多いので，止まったときは文の点で比べる(確定とは違うことがある)．
-    /// 止まったのが日本語の途中なら，続きを打ったあとに見分け直して戻す(freezeWordReadAsRomaji)
+    /// 日本語として読んだ文と比べずに英単語にする
     private func wholeWordEndingWithPendingConsonant(in composition: Composition) -> Correction? {
         guard settings.current.correction.english, settings.current.typoCorrection != .off, !composition.isSettled,
               let tail = composition.tails(maximumKeyCount: DefaultSettings.maximumCorrectionLength, requiresLowercaseLetters: true).first(where: \.startsFreeRegion)
