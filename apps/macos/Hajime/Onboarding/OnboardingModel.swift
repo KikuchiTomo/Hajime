@@ -1,101 +1,279 @@
-import os
+import AppKit
+import Combine
 import HajimeApplication
 import HajimeDomain
-import SwiftUI
+import os
 
-/// 初期設定で選んでいる値．開いたときは今の設定に推奨の値を重ねたもの．「はじめる」で，初期設定が受け持つ項目だけを保存する
+/// 初期設定ウィザードの状態: 開いているページ，選んだ値，見本のコマ．
+/// 「基本の設定」で選んだ値は章を終えるときにまとめて書き，機能の紹介の値は変えるたびに書く
 @MainActor
 final class OnboardingModel: ObservableObject {
-    @Published var draft: HajimeDomain.Settings
-    @Published var page = OnboardingPage.allCases[0] {
-        didSet {
-            guard page != oldValue else { return }
-            spotlight = OnboardingSpotlight.items(on: page).first
-            hidesSystemIndicator = false
-        }
-    }
-    /// 機能のページで，左の実演と説明に見せている機能(項目の上にポインタを置いたもの)．ほかのページでは nil
-    @Published var spotlight: OnboardingSpotlight?
-    /// アプリごとの入力モードのページで，左の実演に動きを見せているモード(行の上にポインタを置いたもの)
-    @Published var appMode = AppProfile.imeOff
-    /// 入力モードの表示のページで，左の実演に macOS の表示を止めたあとの見え方を見せているか(止め方のカードの上にポインタを置いたとき)
-    @Published var hidesSystemIndicator = false
+    static let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "onboarding")
 
-    private let store: any SettingsStoring
-    private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "onboarding")
-    /// 終えたとき(「はじめる」か「あとで設定する」)に呼ぶ
+    let guide: OnboardingGuide
+    /// 「視差効果を減らす」．見本を動かさず，場面を番号で選んで見せる
+    let reducesMotion: Bool
+    @Published private(set) var pageIndex = 0
+    @Published private(set) var settings: HajimeDomain.Settings
+    @Published private(set) var values: OnboardingValues
+    @Published private(set) var playback = OnboardingPlayback(frames: [], mode: .watch, reducesMotion: true, loopGap: 0)
+    @Published private(set) var seen: Set<String>
+    /// 書けなかったときに，足元に知らせる
+    @Published private(set) var saveFailed = false
+    @Published var showsDetails = false
+    @Published var showsContents = false {
+        didSet { if showsContents != oldValue { play(showsContents ? .watch : playback.mode) } }
+    }
+
+    /// ウィンドウを閉じる処理
     var onEnd: () -> Void = {}
+    private let store: any SettingsStoring
+    private let progress: OnboardingProgress
+    private let openSettings: (SettingsView.Page) -> Void
+    private var timer: Timer?
 
-    init(store: any SettingsStoring) {
+    init(guide: OnboardingGuide, store: any SettingsStoring, progress: OnboardingProgress, start: OnboardingWindowController.Start = .setup,
+         reducesMotion: Bool, openSettings: @escaping (SettingsView.Page) -> Void) {
+        self.guide = guide
         self.store = store
-        draft = OnboardingPage.recommended(from: store.current)
+        self.progress = progress
+        self.reducesMotion = reducesMotion
+        self.openSettings = openSettings
+        settings = store.current
+        seen = progress.seen
+        let today = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
+        values = OnboardingValues(today: .init(year: today.year ?? 0, month: today.month ?? 0, day: today.day ?? 0))
+        enter(start == .tour ? tourPage : 0)
     }
 
-    func binding<Value>(_ keyPath: WritableKeyPath<HajimeDomain.Settings, Value>) -> Binding<Value> {
-        Binding(get: { self.draft[keyPath: keyPath] }, set: { self.draft[keyPath: keyPath] = $0 })
+    // MARK: - ページ
+
+    var page: OnboardingGuide.Page { guide.pages[pageIndex] }
+    var chapterIndex: Int { guide.chapterIndex(ofPage: pageIndex) }
+    var chapter: OnboardingGuide.Chapter { guide.chapters[chapterIndex] }
+    /// 今の章のページの番号
+    var chapterPages: Range<Int> { guide.pages(in: chapter) }
+    private var isSetup: Bool { chapterIndex == 0 }
+
+    /// 機能の紹介を開くページ．前に閉じたページがあれば，その続き
+    private var tourPage: Int {
+        let first = guide.chapters.first.map { guide.pages(in: $0).upperBound } ?? 0
+        guard let last = progress.last.flatMap(guide.pageIndex), last >= first, guide.pages[last].kind != .end else { return first }
+        return last
     }
 
-    var modeSwitchStyle: ModeSwitchStyle? {
-        get { ModeSwitchStyle.current(in: draft.keymap) }
-        set { if let newValue { draft.keymap = newValue.applied(to: draft.keymap) } }
+    /// 「章をスキップ」で移る，次の章の最初のページ．基本の設定と最後の章では出さない
+    var nextChapterPage: Int? {
+        let next = chapterIndex + 1
+        return !isSetup && next < guide.chapters.count ? guide.pages(in: guide.chapters[next]).lowerBound : nil
     }
 
-    var isFirst: Bool { page == OnboardingPage.allCases.first }
-    var isLast: Bool { page == OnboardingPage.allCases.last }
+    /// 基本の設定か機能の紹介の終わりのページか
+    var endsHere: Bool { page.kind == .ready || page.kind == .end }
 
-    func next() {
-        guard let index = OnboardingPage.allCases.firstIndex(of: page), index + 1 < OnboardingPage.allCases.count else { return }
-        page = OnboardingPage.allCases[index + 1]
+    var nextTitle: String {
+        if endsHere { return guide.text("start") }
+        return guide.text(pageIndex + 1 == chapterPages.upperBound ? "nextChapter" : "next")
     }
 
-    func back() {
-        guard let index = OnboardingPage.allCases.firstIndex(of: page), index > 0 else { return }
-        page = OnboardingPage.allCases[index - 1]
+    func isSeen(_ index: Int) -> Bool { seen.contains(guide.pages[index].id) }
+
+    func go(to index: Int) {
+        guard guide.pages.indices.contains(index) else { return }
+        // 基本の設定から機能の紹介へ移るときに，選んだ値を書く
+        if isSetup, guide.chapterIndex(ofPage: index) > 0, !save() { return }
+        enter(index)
+        progress.visit(page.id, seen: seen)
     }
 
-    /// 選んだ値を保存して終える
+    func back() { go(to: pageIndex - 1) }
+
+    func advance() {
+        if endsHere { finish() } else { go(to: pageIndex + 1) }
+    }
+
+    /// 選んだ値を書いて閉じる
     func finish() {
+        if save() { onEnd() }
+    }
+
+    /// 「推奨設定で開始」: 基本の設定の項目に推奨の値を適用して閉じる
+    func startWithRecommended() {
+        values.chooseRecommended(guide)
+        finish()
+    }
+
+    private func enter(_ index: Int) {
+        pageIndex = index
+        seen.insert(page.id)
+        showsDetails = false
+        saveFailed = false
+        if showsContents { showsContents = false }
+        play(.watch)
+    }
+
+    // MARK: - 設定の値
+
+    func value(_ name: String) -> JSONValue? { values.current(name, in: settings) }
+
+    /// 見本で使う値(既定がオフの機能は，触れるまで仮の値)
+    func shown(_ name: String) -> JSONValue? { values.shown(name, on: page, in: settings) }
+
+    /// 仮の値で見せているか
+    var isAssumed: Bool { values.isAssumed(on: page, in: settings) }
+
+    /// カスタムテーマを使っているあいだは，どのテーマも選んでいない
+    func isChosen(_ option: String, of name: String) -> Bool {
+        value(name) == .string(option) && !(name == "theme" && values.keepsCustomTheme(in: settings))
+    }
+
+    /// 値を選ぶ．基本の設定では章を終えるときに，ほかではすぐに書く
+    func set(_ name: String, _ value: JSONValue) {
+        guard name == "theme" || self.value(name) != value else { return }
+        if isSetup {
+            values.choose(name, value)
+        } else {
+            guard write({ OnboardingValues.write(value, to: name, in: &$0) }) else { return }
+            values.touch(name)
+        }
+        play(playback.mode)
+    }
+
+    /// 設定の画面などで変わった値を読み直す
+    func reload() {
+        guard settings != store.current else { return }
+        settings = store.current
+        if playback.mode != .trial { play(playback.mode) }
+    }
+
+    /// 基本の設定で選んだ値をまとめて書く
+    private func save() -> Bool {
+        guard values.hasPending else { return true }
+        guard write({ self.values.apply(to: &$0) }) else { return false }
+        values.saved()
+        return true
+    }
+
+    private func write(_ change: (inout HajimeDomain.Settings) -> Void) -> Bool {
         do {
-            try store.update { Self.apply(self.draft, to: &$0) }
+            try store.update(change)
+            saveFailed = false
         } catch {
-            logger.error("初期設定を保存できませんでした: \(String(describing: error), privacy: .public)")
+            Self.logger.error("初期設定を保存できませんでした: \(String(describing: error), privacy: .public)")
+            saveFailed = true
         }
-        onEnd()
+        settings = store.current
+        return !saveFailed
     }
 
-    /// 保存せずに終える(設定の画面であとから変えられる)
-    func skip() {
-        onEnd()
+    /// 設定の画面のページ(places の名前)を開く
+    func edit(_ place: String) {
+        guard let page = SettingsView.Page(place: place) else {
+            Self.logger.error("設定の画面に無いページです: \(place, privacy: .public)")
+            return
+        }
+        openSettings(page)
     }
 
-    /// 初期設定が受け持つ項目だけを写す．開いているあいだに設定の画面で変えたほかの項目は上書きしない
-    static func apply(_ draft: HajimeDomain.Settings, to settings: inout HajimeDomain.Settings) {
-        if let style = ModeSwitchStyle.current(in: draft.keymap) { settings.keymap = style.applied(to: settings.keymap) }
-        settings.showsModeIndicator = draft.showsModeIndicator
-        settings.typoCorrection = draft.typoCorrection
-        settings.correctionSensitivity = draft.correctionSensitivity
-        settings.theme = draft.theme
-        settings.customThemeID = draft.customThemeID
-        settings.liveConversion = draft.liveConversion
-        settings.liveConversionDelay = draft.liveConversionDelay
-        settings.candidatePresentation = draft.candidatePresentation
-        settings.initialFocus = draft.initialFocus
-        settings.punctuation = draft.punctuation
-        settings.brackets = draft.brackets
-        settings.slash = draft.slash
-        settings.yenKey = draft.yenKey
-        settings.spaceWidth = draft.spaceWidth
-        settings.numberWidth = draft.numberWidth
-        settings.alphabetWidth = draft.alphabetWidth
-        settings.association = draft.association
-        settings.calculation = draft.calculation
-        settings.postalCodeConversion = draft.postalCodeConversion
-        settings.dateConversion = draft.dateConversion
-        // 更新の自動の確認(通信するので既定ではオフ)．利用者が選んだ値だけを保存する
-        settings.checksForUpdates = draft.checksForUpdates
-        // 試験的な機能(既定ではオフ)．ここで写さないと，初期設定でオンにしても保存されない
-        for spotlight in OnboardingSpotlight.allCases {
-            settings[keyPath: spotlight.setting] = draft[keyPath: spotlight.setting]
+    // MARK: - 見本
+
+    /// 見方を選び，見本を初めから見せる
+    func play(_ mode: OnboardingPlayback.Mode) {
+        // 基本の設定で選んだ値はまだ書いていないので，書いてから試す
+        let mode = mode == .trial && !save() ? .watch : mode
+        let pace = OnboardingPlayer.Pace.tokens
+        playback = OnboardingPlayback(frames: OnboardingPlayer(page: page, pace: pace).frames(shown), mode: mode, reducesMotion: reducesMotion,
+                                      loopGap: DesignTokens.Motion.Onboarding.loopGap)
+        schedule()
+    }
+
+    func showStill(_ number: Int) { playback.showStill(number) }
+
+    /// 画面のキーを押した
+    func acceptKey() {
+        playback.accept()
+        schedule()
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func schedule() {
+        stop()
+        guard !showsContents, let delay = playback.delay else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: delay / 1000, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.playback.step()
+                self?.schedule()
+            }
         }
+    }
+
+    /// 舞台に出すウィンドウか絵
+    func panel(for frame: OnboardingFrame) -> OnboardingPanel? {
+        frame.panel.flatMap(OnboardingPanelBuilder(guide: guide, page: page, get: shown).panel)
+    }
+
+    /// 候補のウィンドウのテーマ
+    var theme: ThemeChoice {
+        if values.keepsCustomTheme(in: settings) { return ThemeChoice(settings) }
+        guard case .string(let name)? = shown("theme") else { return ThemeChoice(settings) }
+        return ThemeChoice(ThemePreference(rawValue: name) ?? .automatic)
+    }
+
+    /// 入力モードを 1 つのキーで切り替えるか
+    var usesSingleKey: Bool { shown(OnboardingValues.modeSwitch) == .string(ModeSwitchStyle.single.rawValue) }
+
+    func number(_ name: String) -> CGFloat? {
+        guard case .number(let value)? = shown(name) else { return nil }
+        return CGFloat(value)
+    }
+
+    // MARK: - キー
+
+    /// 受け取ったら true(ほかの部品と入力メソッドに渡さない)
+    func handle(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.type == .keyDown, modifiers == .command {
+            // 入力メソッドはメニューバーを持たないので，よく使うキーをここで受ける
+            switch event.charactersIgnoringModifiers {
+            case "]": advance()
+            case "[": back()
+            case "w": onEnd()
+            default: return false
+            }
+            return true
+        }
+        guard playback.mode == .keys, !showsContents else { return false }
+        if playback.press(matching: { OnboardingKey.matches($0, event: event, single: usesSingleKey) }) {
+            schedule()
+            return true
+        }
+        guard event.type == .keyDown else { return false }
+        // 違うキーで次のページに進んだり，押し続けた文字が鳴ったりしないようにする．ほかのボタンへ移る Tab と，押す Space，やめる Esc は通す
+        switch OnboardingKey(rawValue: event.keyCode) {
+        case .tab, .space: return false
+        case .escape:
+            play(.watch)
+            return true
+        default: return true
+        }
+    }
+}
+
+extension OnboardingPlayer.Pace {
+    static var tokens: OnboardingPlayer.Pace {
+        typealias Motion = DesignTokens.Motion.Onboarding
+        return .init(keystroke: Motion.keystroke, press: Motion.keyPress, hold: Motion.hold, lead: Motion.directLead, meter: Motion.meterMinimum)
+    }
+}
+
+extension SettingsView.Page {
+    /// pages.json の places の名前(ページの case の名前)から
+    init?(place: String) {
+        guard let page = Self.allCases.first(where: { String(describing: $0) == place }) else { return nil }
+        self = page
     }
 }
