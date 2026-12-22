@@ -234,10 +234,9 @@ enum PanelBuilder {
     /// showsVariants が false なら上の枝(字種)を出さない(設定の「候補の上に文字種の行を表示」)
     /// corrected は打ち間違いを直した読みの部分．かかる文節に補正の印を付ける(isCorrected)
     /// recalled は注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
-    /// recalledDetail は recalled のとき，第 1 候補に添える理由(回数と日数．CandidatePanel.recalledDetail)
     /// detail は候補の文字のあとに控えめに添える説明(絵文字の名前)
     static func latticePanel(for lattice: SegmentLattice, perPage perSegment: Int = DefaultSettings.latticeCandidatesPerSegment,
-                             showsVariants: Bool = true, corrected: Range<Int>? = nil, recalled: Bool = false, recalledDetail: String? = nil,
+                             showsVariants: Bool = true, corrected: Range<Int>? = nil, recalled: Bool = false,
                              detail: (Candidate) -> String? = { _ in nil }) -> LatticePanel {
         var position = 1
         var total = 0
@@ -285,8 +284,7 @@ enum PanelBuilder {
             // コマンドの候補が無いページでは送らない
             if page.contains(where: { $0.commandKind != nil }) { column.alternativeCommands = page.map(\.commandKind) }
             // 添える説明が無いページでは送らない
-            var details = page.map(detail)
-            if recalled, pageStart == 0, details.first == .some(nil) { details[0] = recalledDetail }
+            let details = page.map(detail)
             if details.contains(where: { $0 != nil }) { column.alternativeDetails = details }
             return column
         }
@@ -295,7 +293,7 @@ enum PanelBuilder {
 
     /// 文節ごとの一覧．注目している文節の候補を縦に並べ，字種は上の種類の行に出す(分岐図の下の枝と上の枝にあたる)
     static func segmentListPanel(for lattice: SegmentLattice, perPage: Int, showsVariants: Bool, corrected: Range<Int>? = nil, recalled: Bool = false,
-                                 recalledDetail: String? = nil, reading: String, detail: (Candidate) -> String? = { _ in nil }) -> CandidatePanel {
+                                 reading: String, detail: (Candidate) -> String? = { _ in nil }) -> CandidatePanel {
         let segment = lattice.focused
         let selectedCandidate: Int? = if case .candidate(let value) = segment.choice { value } else { nil }
         let selectedVariant: Int? = if case .variant(let value) = segment.choice { value } else { nil }
@@ -320,7 +318,7 @@ enum PanelBuilder {
             default: candidate.comment.map(commentTag) ?? (recalled && index == 0 ? CandidatePanel.recalledAnnotation : nil)
             }
             return CandidatePanel.Entry(text: candidate.text, annotation: annotation, corrected: range, hasComment: hasComment(candidate),
-                                        detail: detail(candidate) ?? (recalled && index == 0 ? recalledDetail : nil))
+                                        detail: detail(candidate))
         }
         let variantIndex = selectedVariant.flatMap { index -> Int? in
             guard showsVariants, case .variant(let variant) = segment.variants[index].origin else { return nil }
