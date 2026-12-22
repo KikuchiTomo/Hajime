@@ -28,6 +28,11 @@ public struct StartupResources: Sendable {
     /// 探索のデータと並べ直しの重みの組(R-25)．組み立てのときに入れていなければ nil．合わなければ失敗の結果にし，探索のデータを使わない変換で動く
     public private(set) var searchTables: Result<SearchTables, SearchTables.LoadError>?
 
+    /// 同梱の辞書が合わなかった理由．合ったか，場所を渡さなかったなら nil
+    public var dictionaryFailure: BundledDictionary.VerificationError? {
+        if case .failure(let error) = dictionary { error } else { nil }
+    }
+
     private init() {}
 
     /// 場所を渡さなかったものは確かめずに nil にする．
@@ -78,6 +83,22 @@ public struct StartupResources: Sendable {
             var record = VerificationRecord(appVersion: appVersion)
             record.entries = previous
             record.entries[searchTablesKey] = entry
+            if record != loaded { records.save(record) }
+        }
+        return result
+    }
+
+    /// 同梱の辞書だけを確かめ直す(起動のときに合わなかったあと)．合えば，次の起動のために記録も書き直す
+    public static func verifiedDictionary(at url: URL, records: (any VerificationRecordStoring)? = nil, appVersion: String = "")
+        -> Result<BundledDictionary, BundledDictionary.VerificationError> {
+        let loaded = records?.load()
+        let recording = records != nil && !appVersion.isEmpty
+        let (outcome, entry) = Job.dictionary(url, nil).run(previous: [:], recording: recording)
+        guard case .dictionary(let result, _, _) = outcome else { return .failure(.manifestNotFound) }
+        if let records, recording, let entry {
+            var record = VerificationRecord(appVersion: appVersion)
+            record.entries = loaded?.entries(for: appVersion) ?? [:]
+            record.entries[Job.dictionary(url, nil).key] = entry
             if record != loaded { records.save(record) }
         }
         return result
