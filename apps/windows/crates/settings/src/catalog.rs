@@ -240,6 +240,29 @@ mod tests {
         assert!(catalog.timing.response_timeout().as_secs_f64() > 0.0);
     }
 
+    /// 画面はこの一覧にある項目だけをエンジンから読む．一覧に無い項目は，行があっても値が読めず，いつもオフに見える
+    #[test]
+    fn 設定の画面で変える項目はすべて読む一覧にある() {
+        let catalog = Catalog::load().unwrap();
+        for row in crate::pages::BUILT
+            .iter()
+            .filter_map(|page| crate::pages::sections(*page))
+            .flatten()
+            .flat_map(|section| section.rows)
+            .filter(|row| row.has_value() && !crate::pages::is_view_path(row.path))
+        {
+            let field = crate::model::field_name(row.path);
+            // リンクしたファイルの状態は，設定の項目ではなくエンジンに別に聞く
+            if field == "linked" {
+                continue;
+            }
+            assert!(
+                catalog.fields.iter().any(|name| name == field),
+                "{field}: make settings-catalog で protocol/settings-catalog.json を作り直してください"
+            );
+        }
+    }
+
     #[test]
     fn 更新を確認で開くページは_https() {
         let catalog = Catalog::load().unwrap();
