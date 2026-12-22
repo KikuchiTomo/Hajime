@@ -15,6 +15,24 @@ private final class FakeLookup: DictionaryLookup {
     func words(reading: String, in dictionary: ImportedDictionary) -> [DictionaryWord] { words[dictionary.id]?[reading] ?? [] }
 }
 
+/// 合議を求めたときに，エンジンに渡してあった語を覚える
+@MainActor
+private final class WordRecordingFuser: CandidateFusing {
+    let base: FakeConverter
+    private(set) var words: [[String]] = []
+    init(_ base: FakeConverter) { self.base = base }
+
+    private func record() { words.append(base.auxiliaryWords.map(\.word.word)) }
+    func prepareFusion(for reading: String, keepingFirst: Bool) { record() }
+    func advanceFusion(for reading: String) -> Bool { record(); return true }
+    func continueFusion(for reading: String) -> FusionProgress { record(); return .finished }
+    func hasFusion(for reading: String) -> Bool { false }
+    func hasDecidedFirst(for reading: String) -> Bool { false }
+    func fusionOutcome(for reading: String) -> FusionOutcome? { nil }
+    func fusionRanking(for reading: String) -> [Candidate] { [] }
+    var prefersPrecomputedFusion: Bool { false }
+}
+
 @MainActor
 @Suite("専門用語の辞書の語をエンジンに渡す(R-29)")
 struct TermDictionaryConverterTests {
@@ -146,6 +164,18 @@ struct TermDictionaryConverterTests {
             // 渡した語は，入力を終えるまで残る
             converter.endComposition()
         }
+    }
+
+    @Test("合議を求める前に，読みの中の語を渡しておく(渡すのがあとになると，語の無いまま求めた合議の結果を捨てることになる)")
+    func wordsBeforeFusion() {
+        let (converter, base, terms, _) = make(DefaultSettings.settings)
+        terms.words["かでんあつ"] = [TermWord(word: DictionaryWord(reading: "かでんあつ", word: "過電圧"), field: .engineering)]
+        let fuser = WordRecordingFuser(base)
+        let session = InputSession(converter: converter, lexicon: FakeLexicon(), settings: FakeSettings(DefaultSettings.settings), fusing: fuser)
+        for key in "kadennatu" { _ = session.handle(KeyEvent(.character(key)), context: InputContext()) }
+        _ = session.handle(KeyEvent(.space), context: InputContext())
+        #expect(!fuser.words.isEmpty)
+        #expect(fuser.words.allSatisfy { $0 == ["過電圧"] })
     }
 
     @Test("設定を変えると，同じ読みでも引き直す")
