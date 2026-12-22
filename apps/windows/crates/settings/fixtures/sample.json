@@ -69,7 +69,7 @@
     "englishTerms": [],
     "escapeSwitchesToDirect": false,
     "handShiftCorrection": false,
-    "handwriting": false,
+    "handwriting": true,
     "homophoneNotes": true,
     "importedDictionaries": [],
     "initialFocus": "start",
