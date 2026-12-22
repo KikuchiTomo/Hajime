@@ -40,7 +40,7 @@ struct ClauseSplitterNumberTests {
         #expect(!Self.isConsistent(words))
     }
 
-    @Test("数の全体を同じ書き方にした語の並びと，別々の数はそのまま", arguments: ["100=100 -=- 0001=0001", "二=2 〇=0 二=2 六=6", "㉑=21", "3=3 日=にち 二=2 時=じ", "今日=きょう", "0=0 XFF=xff", "Ａ=a ４=4", "3=3 D=d"])
+    @Test("数の全体を同じ書き方にした語の並びと，別々の数はそのまま", arguments: ["100=100 -=- 0001=0001", "二=2 〇=0 二=2 六=6", "㉑=21", "3=3 日=にち 二=2 時=じ", "今日=きょう", "十=10 キロ=きろ", "三=3 万円=まんえん", "0=0 XFF=xff", "Ａ=a ４=4", "3=3 D=d"])
     func consistentDigits(words: String) {
         #expect(Self.isConsistent(words))
     }
