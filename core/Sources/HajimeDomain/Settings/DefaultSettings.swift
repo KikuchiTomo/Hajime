@@ -271,38 +271,33 @@ public enum DefaultSettings {
     public static let capitalizedWordHeadCost = 5.0
     /// ローマ字として読めてしまう英単語を探す最長の長さ．打鍵が止まるたびに英単語の辞書を引くので抑える
     public static let maximumWordReadAsRomajiLength = 12
-    /// 打ちかけの子音で終わる英単語(「meeting」→ めえちん + g)を，打鍵が止まったときや文の途中で英単語にする最短の長さ．
-    /// 短い語は，日本語を打っている途中(「handan」の「hand」)と偶然一致しやすい
-    public static let minimumPendingWordLength = 5
     /// 読み全体が英語の辞書の語(「home」)のとき，日本語として変換した一覧に打ったままの英単語を置く位置(0 から数える)．
     /// 日本語の上位 2 つのあと
     public static let typedEnglishWordOffset = 2
     /// 日本語として変換した読みが英語の辞書の語を含むとき(「time」+「で」→ ちめで)に，英単語にした候補(timeで)を並べる位置．
     /// 日本語か英語かを決めつけず，第 1 候補は日本語のままにする．
-    /// 日本語の文の中でもよく使う英単語(data/english/common-words.txt．time・game)は設定の位置(既定は 2 番目．commonEnglishWordPosition)，
-    /// ほかの語は 3 番目(typedEnglishWordOffset)．英単語をローマ字として読んだ読みの，日本語としてのもっともらしさ(対数尤度)が
-    /// commonJapaneseWordPlausibility 以上(それ -7.3，だれ -8.8，あれ -9.9，ため -10.3)ならよく使う日本語なので，
-    /// 助詞の続く読みには並べない．もっともらしさだけでは位置を決めない(てつや -14.1 と がめ -13.8 を分けられない)
+    /// 英単語を含む文のもっともらしさと日本語の文のもっともらしさの差が小さい語(nearEnglishWordMargin まで)は設定の位置(既定は 2 番目)に並べる．
     /// 位置は 1 から数えた何番目か．第 1 候補にはしないので 2 から(englishWordPositionRange)
     public static let commonEnglishWordPosition = 2
     public static let englishWordPositionRange = 2...9
-    /// 文の途中の，よく使う英単語のデータに無い英語の辞書の語(「この」+「mage」+「を」)を英単語にした候補を並べる位置(1 から数えて 5 番目)．
-    /// 日本語の語の一部が英語の辞書の語と重なることが多い(「調べてみrune」)ので，日本語の上位の候補より後ろに置く．
+    /// 差がそれより大きい語(englishWordCandidateMargin まで)を英単語にした候補を並べる位置(1 から数えて 3 番目)．
     /// 範囲の上の端(hiddenEnglishWordPosition)は「表示しない」で，この語を候補に並べない
-    public static let otherEnglishWordPosition = 5
+    public static let otherEnglishWordPosition = 3
     /// 「表示しない」を表す値．設定のファイルと同期のファイルに書く値なので，位置の範囲(englishWordPositionRange)から求めずに数で決める．
     /// 位置の範囲を広げてこの値と重なるときは，設定の形式のバージョン(SettingsSchema)を上げて，書いてある値を移し替える
     public static let hiddenEnglishWordPosition = 10
     public static let otherEnglishWordPositionRange = englishWordPositionRange.lowerBound...hiddenEnglishWordPosition
-    /// よく使う英単語のデータに無い語を文の途中で候補に並べるときの，語の最短の長さ(英字)．
-    /// 4 文字の語は日本語の語の一部と重なりやすい(rune・mono・sake・site)．日本語の 494 文で，4 文字からにすると 50 文，5 文字からにすると数文に候補が出た．
-    /// 選べるのは，文の途中の英単語として調べる最短の長さ(minimumInnerEnglishWordLength)から
-    public static let otherEnglishWordMinimumLength = 5
-    public static let otherEnglishWordMinimumLengthRange = minimumInnerEnglishWordLength...8
+    /// 差の大きい語を候補に並べるときの，語の最短の長さ(英字)．選べるのは，読みの中の英単語として調べる最短の長さ(minimumWordReadAsRomajiLength)から
+    public static let otherEnglishWordMinimumLength = 3
+    public static let otherEnglishWordMinimumLengthRange = minimumWordReadAsRomajiLength...8
+    /// 英単語にしなかった語を候補に並べる，日本語の文との差(対数尤度)．2026-12-22 の計測(EnglishSentence の点．開発用の日本語 11,779 文と，
+    /// 英単語にできなかった 183 文)で，差が 8 までの語を並べると，日本語の文の 1.9% に英単語の候補が付き，183 文のすべてで正しい英単語が候補に入る．
+    /// 差が 4 までなら 0.6% と 145 文．近い語は commonEnglishWordPosition に，ほかの語は otherEnglishWordPosition に並べる
+    public static let englishWordCandidateMargin = 8.0
+    public static let nearEnglishWordMargin = 4.0
+    /// ローマ字として読める拡張子の前の語(「それ。ご」の それ)を，よく使う日本語とみなす，読みのもっともらしさ(対数尤度)の下限
     public static let commonJapaneseWordPlausibility = -10.5
-    /// 文の途中の英単語(「この」+「game」+「で」)を候補に並べるときの，語の最短の長さ(英字)と，調べる読みの長さの上限(文字)．
-    /// 短い語(「are」「one」)は日本語の中にたまたま現れやすい．長い読みは区切りの組み合わせが増えるので調べない
-    public static let minimumInnerEnglishWordLength = 4
+    /// 英単語にした候補を探す読みの長さの上限(文字)．長い読みは区切りの組み合わせが増えるので調べない
     public static let maximumEnglishAlternativeReadingLength = 40
     /// 英語の辞書の語を，読みが日本語らしくないことから英語と見分ける読みの最短の長さ(文字)．
     /// 1 文字の読み(「chi」→ ち)は，もっともらしさが日本語の語でも低く出るので見分けない
@@ -312,30 +307,23 @@ public enum DefaultSettings {
     public static let minimumTopLevelDomainLength = 2
     /// 1 回の見分けで，読みの中から英単語にする語の数の上限(「filewosaveshita」の file と save)
     public static let maximumWordsReadAsRomaji = 4
-    /// ローマ字として読めてしまう英単語を英単語とみなすときに，日本語として読んだときと比べる手間(対数尤度)．
-    /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
-    /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする
-    public static let wordReadAsRomajiCost = 15.0
-    /// 英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，文全体を日本語として読んだときをこれより上回らなければ英単語にしない．
-    /// 英単語の字数の分だけかなが減るので，短い側が有利になる偏りを打ち消す(「さかなとにく」の nato，「ちゃがいや」の gait は 10 前後．
-    /// 本物の英単語を打った開発用の文は 27 以上だったが，評価の romaji 軸で issue・garage が日本語に壊れたため既定は 0 に戻した)．0 にすると上回るだけで英単語にする(同じビルドで比べるために差し替えられる)
-    nonisolated(unsafe) public static var wordReadAsRomajiSentenceGain = 0.0
-    /// 終わりがかなの区切りに合う，よく使う英単語のデータに無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
-    /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
-    /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
-    public static let rareWordReadAsRomajiCost = 23.0
-    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語を英単語とみなす最短の長さ(「see」「gee」は みせえへん・すげえ に重なる)
-    public static let minimumRareWordReadAsRomajiLength = 4
-    public static let maximumForeignPlausibilityPerCharacter = -11.0
-    /// 日本語の語の途中から始まる英単語(「さかなとにく」の nato，「たいぽ」の ipo)の手間．文の全体の差がこれより大きいときだけ英単語にする．
-    /// 開発用の文で誤って割ったものの差は 0〜23(魚なと肉 が 21.2，まちがえてた + ipo + して が 22.8)だった．
-    /// 日本語が辞書の語だけで読めるときに限る(JapaneseWordSplit)ので，本物の英単語にはほとんど当たらない
-    public static let wordSplitAtStartCost = 28.0
-    /// 日本語の語の途中で終わる英単語の手間．本物の英単語も，終わりの子音が次のかなに付いて日本語の語に見える(「わたしのいぶしゃふるい」の
-    /// ibus + は が 24.6)ので，始まりより小さくする．誤って割ったものは 21 まで(らゔぇっとした の vet が 17.5)
-    public static let wordSplitAtEndCost = 23.0
-    /// 途中で割らないようにするカタカナの語の，読みの最短の長さ
-    public static let minimumSplitLoanwordLength = 3
+    /// 英単語を含む文のもっともらしさを求めるときに，英単語の代わりに置く名詞の読み(データ)．前後の日本語とのつながりも含めて 1 回で変換し，
+    /// 名詞を英単語に替えたときの割合(EnglishLexicon.logRatio)を足す．英単語の前と後ろを別々の文として変換すると，切った所のつながりの
+    /// 不自然さが点に入らず，日本語の語の途中を英単語にしてしまう(「さかな」+「く」)．
+    /// 2026-12-22 の計測(開発用の日本語の文と英単語入りの文)で，日本語の誤りを 10 件にそろえたときの英単語の誤りは，普通名詞(データ)が 65，
+    /// サ変名詞(テスト)が 79，固有名詞(グーグル)が 99，品詞の分からない 1 文字が 127 だった
+    public static let englishWordPlaceholder = "でーた"
+    /// 英単語とみなすのに，日本語として読んだ文を上回らなければならない差(対数尤度)．どちらの点も同じ物差しなので 0．
+    /// 上げると英単語になりにくくなる．2026-12-22 の計測(開発用の日本語 11,840 文と英単語入りの 2,958 文)の誤りは，0 で日本語 5・英単語 226，
+    /// +1 で 3・255，-1 で 12・204 だった
+    public static let englishWordMargin = 0.0
+    /// 差がこれより大きい語は，文字のつながりの言語モデルで確かめずに英単語にする(変換の回数を減らすため．EnglishSentence)．
+    /// 2026-12-22 の計測(開発用の英単語入りの文)で，言語モデルで日本語に戻った語の差は 5 まで，必ず通す例(せえへんの の see)で 8.6 だった
+    public static let clearEnglishWordMargin = 12.0
+    /// 回数のデータが無いときの，どの英単語にも使う割合の対数．回数のデータの語の真ん中あたり
+    public static let uncountedEnglishWordLogRatio = -8.0
+    /// 「.」の後ろを拡張子と日本語に分けるとき(「main.pywo」)に，分けずに読んだときと比べる手間(対数尤度)
+    public static let fileNameEndingCost = 15.0
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
     /// 日本語の語は -2.7(きょう)〜 -7.1(きて)，ローマ字として読めても日本語でない並びは -8.8(て)〜 -14 だった
     public static let minimumJapanesePlausibilityPerCharacter = -7.5
@@ -1120,8 +1108,8 @@ public enum DefaultSettings {
     /// 同梱の英単語のデータのファイルの名前(アプリの中・インストール先に置く)と，大きさの上限
     public static let bundledEnglishWordFileName = "english-words.txt"
     public static let maximumEnglishWordFileBytes = 4 * 1024 * 1024
-    /// 日本語の文の中でもよく使う英単語のデータのファイルの名前(このリポジトリで書いた一覧．英単語のデータと同じ形)
-    public static let bundledCommonEnglishWordFileName = "common-words.txt"
+    /// 同梱する，日本語の文の中に英単語が出る回数のデータのファイル名(R-02)
+    public static let bundledEnglishWordFrequencyFileName = "word-counts.txt"
     /// 設定の画面で項目名の横に出す，その設定で出る候補の見本(打った文字と候補)．説明の文の代わりに見本で違いを見せる．
     /// どれも本物のエンジンで実際にその候補が出ることを SettingsExampleTests で確かめる(Windows の strings.rs の同じ名前の見本も同じ値．make check で比べる)
     public static let emojiConversionExample = (reading: "びーる", candidate: "🍺")

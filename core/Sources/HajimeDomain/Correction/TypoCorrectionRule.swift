@@ -48,21 +48,6 @@ public struct TypoCorrectionRule: Sendable {
         return starts + [last]
     }
 
-    /// ローマ字として読めてしまう英単語を，英単語とみなすか(「gitwotukau」→「gitを使う」)．
-    /// 英単語の終わりがかなの区切りに合わない(「git」+「wo」の「two」のように，綴りの途中で切れる)ものだけを調べ，
-    /// 全体を日本語として読んだもっともらしさ(japanese)と，英単語の後ろだけを日本語として読んだもっともらしさ(following)を比べる
-    /// - Parameters:
-    ///   - endsOnBoundary: 英単語の終わりが，かなの区切りに合うか
-    ///   - japanese: 英単語から後ろ全体を日本語として読んだときのもっともらしさ
-    ///   - following: 英単語の後ろだけを日本語として読んだときのもっともらしさ
-    ///   - followingReading: 英単語の後ろの読み．英単語のあとに続く助詞などで始まるときだけ英単語とみなす
-    ///     (「gitを」「gitで」)．打ち間違いのある日本語(「arigatoou」)の一部を英単語(「gat」)と取り違えないため
-    public func readsAsEnglish(endsOnBoundary: Bool, japanese: Double, following: Double, followingReading: String) -> Bool {
-        guard level != .off, !endsOnBoundary, japanese.isFinite || following.isFinite,
-            Self.startsLikeFollowingEnglish(followingReading) else { return false }
-        return following - DefaultSettings.wordReadAsRomajiCost > japanese
-    }
-
     /// この文字のすぐあとに打った英字は，識別子の続きか(「user_name」「a.b」「userName」「v2」)．識別子は直さない(R-06)
     public static func continuesIdentifier(_ character: Character) -> Bool {
         character == "_" || character == "." || (character.isASCII && (character.isLetter || character.isNumber))

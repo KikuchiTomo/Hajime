@@ -250,7 +250,7 @@ enum Evaluation {
         // 一覧の無い環境(Linux のコンテナ)では英単語を 1 語も知らず，英語の混ざる文(「pythonがすごい」)を日本語に直してしまう
         let store = StaticSettings(DefaultSettings.settings)
         let lexicon = EnglishTermLexicon(EnglishWordListLexicon(languageEvaluationLexicon(), words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                                commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)),
+                                                                frequencies: EnglishTermCheck.frequencies),
                                          terms: EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store))
         /// 打鍵の合間に訂正を前もって求める．seconds たったら取り消す(次のキーが来た)．取り消さないときは見直しで待つ
         func prefetch(_ session: InputSession, for seconds: Double, cancels: Bool) -> Task<Void, Never>? {
@@ -386,7 +386,7 @@ enum Evaluation {
         let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
         let lexicon: any EnglishLexicon = asApp
             ? EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                         commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: terms)
+                                                         frequencies: EnglishTermCheck.frequencies), terms: terms)
             : spellChecker
         var passed = 0
         // 種別(4 列目)ごとの正解の数と行の数．出てきた順に並べる

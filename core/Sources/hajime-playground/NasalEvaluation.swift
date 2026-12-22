@@ -58,7 +58,7 @@ enum NasalEvaluation {
         let store = StaticSettings(settings)
         let terms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
         let lexicon = EnglishTermLexicon(EnglishWordListLexicon(languageEvaluationLexicon(), words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                                commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: terms)
+                                                                frequencies: EnglishTermCheck.frequencies), terms: terms)
         func makeSession() -> InputSession {
             let converter = SupplementedConverter(engine.makeEvaluationSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)
             return InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service)
