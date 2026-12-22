@@ -1568,40 +1568,43 @@ pub fn details_matching(page: Page, query: &str) -> Vec<&'static str> {
 fn input() -> Vec<Section> {
     use Condition::*;
     vec![
-        Section::untitled(vec![
-            Row::choice(choice::INPUT_STYLE, "inputStyle", options::INPUT_STYLES)
-                .with_example(choice::ENGLISH_AUTO_EXAMPLE)
-                .example_when(Is("inputStyle", "englishAuto")),
-            Row::toggle(
-                choice::ENGLISH_INPUT_LIVE_CONVERSION,
-                "englishInputLiveConversion",
-            )
-            .with_example(choice::ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE)
-            .visible_when(Is("inputStyle", "english")),
-            Row::choice(
-                choice::THUMB_SHIFT_KEYS,
-                "thumbShiftKeys",
-                options::THUMB_SHIFT_KEYS,
-            )
-            .visible_when(Is("inputStyle", "thumbShift")),
-            Row::choice(
-                choice::THUMB_SHIFT_LAYOUT,
-                "thumbShiftLayout",
-                options::THUMB_SHIFT_LAYOUTS,
-            )
-            .visible_when(Is("inputStyle", "thumbShift")),
-            Row::stepper(
-                choice::THUMB_SHIFT_WINDOW,
-                "thumbShiftWindow",
-                RangeKind::ThumbShiftWindow,
-            )
-            .visible_when(Is("inputStyle", "thumbShift")),
-            Row::choice(
-                choice::KEYBOARD_LAYOUT,
-                "keyboardLayout",
-                options::KEYBOARD_LAYOUTS,
-            ),
-        ]),
+        Section::new(
+            arrange::INPUT_STYLE_SECTION,
+            vec![
+                Row::choice(choice::INPUT_STYLE, "inputStyle", options::INPUT_STYLES)
+                    .with_example(choice::ENGLISH_AUTO_EXAMPLE)
+                    .example_when(Is("inputStyle", "englishAuto")),
+                Row::toggle(
+                    choice::ENGLISH_INPUT_LIVE_CONVERSION,
+                    "englishInputLiveConversion",
+                )
+                .with_example(choice::ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE)
+                .visible_when(Is("inputStyle", "english")),
+                Row::choice(
+                    choice::THUMB_SHIFT_KEYS,
+                    "thumbShiftKeys",
+                    options::THUMB_SHIFT_KEYS,
+                )
+                .visible_when(Is("inputStyle", "thumbShift")),
+                Row::choice(
+                    choice::THUMB_SHIFT_LAYOUT,
+                    "thumbShiftLayout",
+                    options::THUMB_SHIFT_LAYOUTS,
+                )
+                .visible_when(Is("inputStyle", "thumbShift")),
+                Row::stepper(
+                    choice::THUMB_SHIFT_WINDOW,
+                    "thumbShiftWindow",
+                    RangeKind::ThumbShiftWindow,
+                )
+                .visible_when(Is("inputStyle", "thumbShift")),
+                Row::choice(
+                    choice::KEYBOARD_LAYOUT,
+                    "keyboardLayout",
+                    options::KEYBOARD_LAYOUTS,
+                ),
+            ],
+        ),
         Section::new(
             arrange::PUNCTUATION_AND_SYMBOLS,
             join(vec![
@@ -1615,13 +1618,13 @@ fn input() -> Vec<Section> {
                         "alphanumericSpacing",
                         options::ALPHANUMERIC_SPACINGS,
                     ),
-                    Row::toggle(settings::NUMBER_SEPARATORS, "numberSeparators"),
-                    Row::toggle(settings::ALPHANUMERIC_HYPHEN, "alphanumericHyphen"),
                 ],
                 details(
                     "page.details.characters",
                     vec![
                         Row::choice(choice::YEN_KEY, "yenKey", options::YEN_KEY),
+                        Row::toggle(settings::NUMBER_SEPARATORS, "numberSeparators"),
+                        Row::toggle(settings::ALPHANUMERIC_HYPHEN, "alphanumericHyphen"),
                         Row::choice(settings::SPACE_WIDTH, "spaceWidth", options::WIDTHS),
                         Row::choice(settings::NUMBER_WIDTH, "numberWidth", options::WIDTHS),
                         Row::choice(more::ALPHABET_WIDTH, "alphabetWidth", options::WIDTHS),
@@ -1677,29 +1680,54 @@ fn input() -> Vec<Section> {
 fn live() -> Vec<Section> {
     use Condition::*;
     vec![
-        Section::untitled(join(vec![
-            vec![
-                Row::toggle(menu::LIVE_CONVERSION, "liveConversion"),
-                Row::toggle(choice::READING_WINDOW, "showsReadingWindow"),
-            ],
-            details(
-                "page.details.live",
+        Section::new(
+            arrange::LIVE,
+            join(vec![
                 vec![
-                    Row::seconds(
-                        more::LIVE_CONVERSION_DELAY,
-                        "liveConversionDelay",
-                        RangeKind::LiveConversionDelay,
-                    )
-                    .enabled_when(On("liveConversion")),
-                    Row::stepper(
-                        more::LIVE_CONVERSION_SKIP_LENGTH,
-                        "liveConversionSkipLength",
-                        RangeKind::LiveConversionSkipLength,
-                    )
-                    .enabled_when(On("liveConversion")),
+                    Row::toggle(menu::LIVE_CONVERSION, "liveConversion"),
+                    Row::toggle(choice::READING_WINDOW, "showsReadingWindow"),
                 ],
-            ),
-        ])),
+                details(
+                    "page.details.live",
+                    vec![
+                        Row::seconds(
+                            more::LIVE_CONVERSION_DELAY,
+                            "liveConversionDelay",
+                            RangeKind::LiveConversionDelay,
+                        )
+                        .enabled_when(On("liveConversion")),
+                        Row::stepper(
+                            more::LIVE_CONVERSION_SKIP_LENGTH,
+                            "liveConversionSkipLength",
+                            RangeKind::LiveConversionSkipLength,
+                        )
+                        .enabled_when(On("liveConversion")),
+                    ],
+                ),
+            ]),
+        ),
+        Section::new(
+            arrange::UNCERTAIN,
+            join(vec![
+                vec![Row::toggle(more::REREADING, "rereading")
+                    .enabled_when(On("liveConversion"))
+                    .shown_as(arrange::REREADING)],
+                details(
+                    "page.details.rereading",
+                    vec![
+                        Row::seconds(
+                            more::REREADING_DELAY,
+                            "rereadingDelay",
+                            RangeKind::RereadingDelay,
+                        )
+                        .enabled_when(On("rereading"))
+                        .shown_as(arrange::REREADING_DELAY),
+                        Row::toggle(more::DIMS_AGREED_TEXT, "dimsAgreedText")
+                            .enabled_when(On("rereading")),
+                    ],
+                ),
+            ]),
+        ),
         Section::new(
             arrange::PREDICTION,
             join(vec![
@@ -1795,6 +1823,12 @@ fn candidates() -> Vec<Section> {
                     options::PRESENTATIONS,
                 )
                 .shown_as(arrange::PRESENTATION),
+                Row::toggle(choice::KEY_HINTS, "showsKeyHints"),
+            ],
+        ),
+        Section::new(
+            arrange::OPERATION,
+            vec![
                 Row::choice(
                     choice::INITIAL_FOCUS,
                     "initialFocus",
@@ -1805,7 +1839,6 @@ fn candidates() -> Vec<Section> {
                     choice::SEGMENT_EDIT_ENTER_KEEPS_CONVERTING,
                     "segmentEditEnterKeepsConverting",
                 ),
-                Row::toggle(choice::KEY_HINTS, "showsKeyHints"),
             ],
         ),
         Section::new(
@@ -1883,16 +1916,6 @@ fn candidates() -> Vec<Section> {
             ]),
         ),
         Section::new(
-            arrange::ORDER,
-            vec![
-                Row::toggle(
-                    more::CONTEXTUAL_SEGMENT_CANDIDATES,
-                    "contextualSegmentCandidates",
-                ),
-                Row::toggle(settings::CANDIDATE_RERANKING, "candidateReranking"),
-            ],
-        ),
-        Section::new(
             arrange::MEANING,
             join(vec![
                 vec![Row::toggle(settings::HOMOPHONE_NOTES, "homophoneNotes")],
@@ -1930,25 +1953,33 @@ fn candidates() -> Vec<Section> {
 fn conversion() -> Vec<Section> {
     use Condition::*;
     vec![
-        Section::untitled(join(vec![
-            vec![
-                Row::choice(
-                    settings::ZENZAI_MODEL,
-                    "zenzaiModel",
-                    options::ZENZAI_MODELS,
+        Section::new(
+            arrange::PRECISION_AND_ORDER,
+            join(vec![
+                vec![
+                    Row::choice(
+                        settings::ZENZAI_MODEL,
+                        "zenzaiModel",
+                        options::ZENZAI_MODELS,
+                    ),
+                    Row::note(settings::ZENZAI_COMBINED_NOTE)
+                        .visible_when(Is("zenzaiModel", "combined")),
+                    Row::toggle(
+                        more::CONTEXTUAL_SEGMENT_CANDIDATES,
+                        "contextualSegmentCandidates",
+                    ),
+                    Row::toggle(settings::CANDIDATE_RERANKING, "candidateReranking"),
+                ],
+                details(
+                    "page.details.model",
+                    vec![Row::choice(
+                        settings::JINEN_MODEL,
+                        "jinenModel",
+                        options::JINEN_MODELS,
+                    )],
                 ),
-                Row::note(settings::ZENZAI_COMBINED_NOTE)
-                    .visible_when(Is("zenzaiModel", "combined")),
-            ],
-            details(
-                "page.details.model",
-                vec![Row::choice(
-                    settings::JINEN_MODEL,
-                    "jinenModel",
-                    options::JINEN_MODELS,
-                )],
-            ),
-        ])),
+            ]),
+        ),
         Section::new(
             features::NOTATION,
             vec![
@@ -1992,28 +2023,6 @@ fn conversion() -> Vec<Section> {
                 Row::toggle(settings::PROOFREADING, "proofreading"),
                 Row::toggle(settings::MISUSE_NOTES, "misuseNotes"),
             ],
-        ),
-        Section::new(
-            arrange::UNCERTAIN,
-            join(vec![
-                vec![Row::toggle(more::REREADING, "rereading")
-                    .enabled_when(On("liveConversion"))
-                    .shown_as(arrange::REREADING)],
-                details(
-                    "page.details.rereading",
-                    vec![
-                        Row::seconds(
-                            more::REREADING_DELAY,
-                            "rereadingDelay",
-                            RangeKind::RereadingDelay,
-                        )
-                        .enabled_when(On("rereading"))
-                        .shown_as(arrange::REREADING_DELAY),
-                        Row::toggle(more::DIMS_AGREED_TEXT, "dimsAgreedText")
-                            .enabled_when(On("rereading")),
-                    ],
-                ),
-            ]),
         ),
         Section::new(
             arrange::ASSOCIATIVE,
@@ -2101,52 +2110,55 @@ const CORRECTS_JAPANESE: Condition = Condition::All(&[
 fn correction() -> Vec<Section> {
     use Condition::*;
     vec![
-        Section::untitled(join(vec![
-            vec![
-                Row::choice(
-                    choice::TYPO_CORRECTION,
-                    "typoCorrection",
-                    options::TYPO_CORRECTION,
-                ),
-                Row::choice(
-                    more::CORRECTION_SENSITIVITY,
-                    "correctionSensitivity",
-                    options::CORRECTION_SENSITIVITY,
-                )
-                .enabled_when(Is("typoCorrection", "standard")),
-                Row::toggle(more::SHOWS_SUGGESTIONS, "showsSuggestions")
-                    .enabled_when(Is("typoCorrection", "standard")),
-            ],
-            details(
-                "page.details.correction",
+        Section::new(
+            arrange::CORRECTION_SECTION,
+            join(vec![
                 vec![
-                    Row::toggle(features::CORRECTS_ENGLISH, "correction.english")
-                        .enabled_when(IsNot("typoCorrection", "off")),
-                    Row::toggle(features::CORRECTS_JAPANESE, "correction.japanese")
+                    Row::choice(
+                        choice::TYPO_CORRECTION,
+                        "typoCorrection",
+                        options::TYPO_CORRECTION,
+                    ),
+                    Row::choice(
+                        more::CORRECTION_SENSITIVITY,
+                        "correctionSensitivity",
+                        options::CORRECTION_SENSITIVITY,
+                    )
+                    .enabled_when(Is("typoCorrection", "standard")),
+                    Row::toggle(more::SHOWS_SUGGESTIONS, "showsSuggestions")
                         .enabled_when(Is("typoCorrection", "standard")),
-                    Row::toggle(features::CORRECTS_REPEATED_KEYS, "correction.repeatedKeys")
-                        .enabled_when(CORRECTS_JAPANESE),
-                    Row::seconds(
-                        more::CORRECTION_DELAY,
-                        "correctionDelay",
-                        RangeKind::CorrectionDelay,
-                    )
-                    .enabled_when(Is("typoCorrection", "standard")),
-                    Row::seconds(
-                        more::REVIEW_CORRECTION_TIMEOUT,
-                        "reviewCorrectionTimeout",
-                        RangeKind::ReviewCorrectionTimeout,
-                    )
-                    .enabled_when(Is("typoCorrection", "standard")),
-                    Row::seconds(
-                        more::LATE_CORRECTION_TIMEOUT,
-                        "lateCorrectionTimeout",
-                        RangeKind::LateCorrectionTimeout,
-                    )
-                    .enabled_when(Is("typoCorrection", "standard")),
                 ],
-            ),
-        ])),
+                details(
+                    "page.details.correction",
+                    vec![
+                        Row::toggle(features::CORRECTS_ENGLISH, "correction.english")
+                            .enabled_when(IsNot("typoCorrection", "off")),
+                        Row::toggle(features::CORRECTS_JAPANESE, "correction.japanese")
+                            .enabled_when(Is("typoCorrection", "standard")),
+                        Row::toggle(features::CORRECTS_REPEATED_KEYS, "correction.repeatedKeys")
+                            .enabled_when(CORRECTS_JAPANESE),
+                        Row::seconds(
+                            more::CORRECTION_DELAY,
+                            "correctionDelay",
+                            RangeKind::CorrectionDelay,
+                        )
+                        .enabled_when(Is("typoCorrection", "standard")),
+                        Row::seconds(
+                            more::REVIEW_CORRECTION_TIMEOUT,
+                            "reviewCorrectionTimeout",
+                            RangeKind::ReviewCorrectionTimeout,
+                        )
+                        .enabled_when(Is("typoCorrection", "standard")),
+                        Row::seconds(
+                            more::LATE_CORRECTION_TIMEOUT,
+                            "lateCorrectionTimeout",
+                            RangeKind::LateCorrectionTimeout,
+                        )
+                        .enabled_when(Is("typoCorrection", "standard")),
+                    ],
+                ),
+            ]),
+        ),
         Section::new(
             arrange::REMEMBERED,
             vec![
@@ -2245,6 +2257,49 @@ fn language() -> Vec<Section> {
                 ),
             ]),
         ),
+        Section {
+            title: Some(features::LANGUAGE_RULES),
+            rows: vec![Row::list(
+                ListSpec {
+                    path: "wordLanguage.rules",
+                    fields: LANGUAGE_RULE_FIELDS,
+                    empty: crate::strings::windows::LANGUAGE_RULES_EMPTY,
+                    invalid: crate::strings::Text::Limited(crate::strings::LimitedText::Word),
+                    lowercase: true,
+                    exclusive_with: None,
+                },
+                LimitKind::WordLanguageEntries,
+            )
+            .within("page.details.language")],
+            footer: None,
+            footer_variants: &[],
+        },
+        Section::new(
+            features::ENGLISH_WORDS,
+            files_inline(
+                words(
+                    "wordLanguage.englishWords",
+                    "wordLanguage.japaneseWords",
+                    features::ENGLISH_WORDS_EMPTY,
+                ),
+                RuleList::EnglishWords,
+            ),
+        ),
+        Section::new(
+            features::JAPANESE_WORDS,
+            files_inline(
+                words(
+                    "wordLanguage.japaneseWords",
+                    "wordLanguage.englishWords",
+                    features::JAPANESE_WORDS_EMPTY,
+                ),
+                RuleList::JapaneseWords,
+            ),
+        ),
+        Section::new(
+            features::TRY_LANGUAGE,
+            vec![Row::new("", "", Control::Preview(TryKind::Language))],
+        ),
         Section::new(
             arrange::ENGLISH_CANDIDATES,
             join(vec![
@@ -2278,44 +2333,6 @@ fn language() -> Vec<Section> {
                 ),
             ]),
         ),
-        Section::new(
-            features::ENGLISH_WORDS,
-            files_inline(
-                words(
-                    "wordLanguage.englishWords",
-                    "wordLanguage.japaneseWords",
-                    features::ENGLISH_WORDS_EMPTY,
-                ),
-                RuleList::EnglishWords,
-            ),
-        ),
-        Section::new(
-            features::JAPANESE_WORDS,
-            files_inline(
-                words(
-                    "wordLanguage.japaneseWords",
-                    "wordLanguage.englishWords",
-                    features::JAPANESE_WORDS_EMPTY,
-                ),
-                RuleList::JapaneseWords,
-            ),
-        ),
-        Section {
-            title: Some(features::LANGUAGE_RULES),
-            rows: vec![Row::list(
-                ListSpec {
-                    path: "wordLanguage.rules",
-                    fields: LANGUAGE_RULE_FIELDS,
-                    empty: crate::strings::windows::LANGUAGE_RULES_EMPTY,
-                    invalid: crate::strings::Text::Limited(crate::strings::LimitedText::Word),
-                    lowercase: true,
-                    exclusive_with: None,
-                },
-                LimitKind::WordLanguageEntries,
-            )],
-            footer: None,
-            footer_variants: &[],
-        },
         Section {
             title: Some(extras::ENGLISH_TERMS),
             rows: files_inline(
@@ -2332,16 +2349,13 @@ fn language() -> Vec<Section> {
                     },
                     LimitKind::EnglishTerms,
                 )
-                .enabled_when(Condition::On("englishTermCandidates")),
+                .enabled_when(Condition::On("englishTermCandidates"))
+                .within("page.details.englishWords"),
                 RuleList::EnglishTerms,
             ),
             footer: None,
             footer_variants: &[],
         },
-        Section::new(
-            features::TRY_LANGUAGE,
-            vec![Row::new("", "", Control::Preview(TryKind::Language))],
-        ),
     ]
 }
 
@@ -2913,41 +2927,54 @@ fn palette_page() -> Vec<Section> {
     use Condition::*;
     vec![
         Section::untitled(vec![Row::new(more::PREVIEW, "", Control::PalettePreview)]),
-        Section::untitled(vec![
-            Row::toggle(palette::ENABLED, "palette"),
-            Row::toggle(features::HANDWRITING, "handwriting"),
-            Row::toggle(palette::CLOSES_AFTER_INSERT, "paletteClosesAfterInsert")
+        Section::new(
+            arrange::PALETTE_SECTION,
+            vec![
+                Row::toggle(palette::ENABLED, "palette"),
+                Row::toggle(features::HANDWRITING, "handwriting"),
+                Row::toggle(palette::CLOSES_AFTER_INSERT, "paletteClosesAfterInsert")
+                    .enabled_when(On("palette")),
+            ],
+        ),
+        Section::new(
+            arrange::PALETTE_HISTORY,
+            vec![
+                Row::toggle(palette::RECORDS_HISTORY, "paletteRecordsHistory")
+                    .enabled_when(On("palette")),
+                Row::action(palette::CLEAR_HISTORY, Action::ResetPaletteHistory)
+                    .enabled_when(On("palette")),
+            ],
+        ),
+        Section::new(
+            arrange::PALETTE_KEYS,
+            vec![
+                Row::new(
+                    palette::EMOJI_KEY,
+                    "",
+                    Control::Info(Info::PaletteKeys("emojiPalette")),
+                )
                 .enabled_when(On("palette")),
-            Row::toggle(palette::RECORDS_HISTORY, "paletteRecordsHistory")
+                Row::new(
+                    palette::SYMBOL_KEY,
+                    "",
+                    Control::Info(Info::PaletteKeys("symbolPalette")),
+                )
                 .enabled_when(On("palette")),
-            Row::action(palette::CLEAR_HISTORY, Action::ResetPaletteHistory)
+                Row::new(
+                    palette::KAOMOJI_KEY,
+                    "",
+                    Control::Info(Info::PaletteKeys("kaomojiPalette")),
+                )
                 .enabled_when(On("palette")),
-            Row::new(
-                palette::EMOJI_KEY,
-                "",
-                Control::Info(Info::PaletteKeys("emojiPalette")),
-            )
-            .enabled_when(On("palette")),
-            Row::new(
-                palette::SYMBOL_KEY,
-                "",
-                Control::Info(Info::PaletteKeys("symbolPalette")),
-            )
-            .enabled_when(On("palette")),
-            Row::new(
-                palette::KAOMOJI_KEY,
-                "",
-                Control::Info(Info::PaletteKeys("kaomojiPalette")),
-            )
-            .enabled_when(On("palette")),
-            Row::new(
-                palette::KANJI_KEY,
-                "",
-                Control::Info(Info::PaletteKeys("kanjiPalette")),
-            )
-            .enabled_when(On("palette")),
-            Row::action(palette::OPEN_KEYS, Action::OpenKeys).enabled_when(On("palette")),
-        ]),
+                Row::new(
+                    palette::KANJI_KEY,
+                    "",
+                    Control::Info(Info::PaletteKeys("kanjiPalette")),
+                )
+                .enabled_when(On("palette")),
+                Row::action(palette::OPEN_KEYS, Action::OpenKeys).enabled_when(On("palette")),
+            ],
+        ),
         Section::new(
             palette::LOOK,
             join(vec![
@@ -3940,7 +3967,7 @@ mod tests {
         assert_eq!(
             titles,
             vec![
-                None,
+                Some("入力方式"),
                 Some("句読点と記号"),
                 Some("英字と確定"),
                 Some("テンキー"),

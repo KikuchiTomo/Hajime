@@ -762,9 +762,9 @@ enum UIStrings {
         static let tree = "ツリー表示"
         static let listAndGrid = "一覧と表"
         static let order = "並び順"
-        static let meaning = "意味"
+        static let meaning = "意味と同音語"
         static let expression = "表現の指摘"
-        static let uncertain = "誤変換の可能性がある文節"
+        static let uncertain = "誤変換の可能性"
         static let remembered = "誤って記憶した語句の候補"
         static let experimental = "試験的な機能"
         static let englishCandidates = "英単語の候補"
@@ -811,6 +811,14 @@ enum UIStrings {
         static let associationEnabled = "有効"
         static let associationHint = "案内を表示"
         static let associationLimit = "候補数"
+        static let operation = "操作"
+        static let precisionAndOrder = "精度と並び順"
+        static let live = "ライブ変換"
+        static let inputStyleSection = "入力方式"
+        static let correctionSection = "修正"
+        static let paletteSection = "パレット"
+        static let paletteHistory = "履歴"
+        static let paletteKeys = "開くキー"
     }
 
     /// 設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方

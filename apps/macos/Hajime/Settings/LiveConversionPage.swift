@@ -1,13 +1,13 @@
 import HajimeDomain
 import SwiftUI
 
-/// ライブ変換と予測のページ．入力中に表示するもの(ライブ変換・予測・入力中の候補)
+/// ライブ変換と予測のページ．入力中に表示するもの(ライブ変換・誤変換の可能性・予測・入力中の候補)
 struct LiveConversionPage: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Form {
-            Section {
+            Section(heading: UIStrings.Arrange.live) {
                 ResettableToggle(model: model, title: UIStrings.Menu.liveConversion, keyPath: \.liveConversion)
                 ResettableToggle(model: model, title: UIStrings.Choice.readingWindow, keyPath: \.showsReadingWindow)
                 DetailsRows(model: model, details: .live, changes: [SettingsChange(\.liveConversionDelay), SettingsChange(\.liveConversionSkipLength)]) {
@@ -18,6 +18,18 @@ struct LiveConversionPage: View {
                     ResettableStepper(model: model, title: UIStrings.More.liveConversionSkipLength, keyPath: \.liveConversionSkipLength, range: DefaultSettings.liveConversionSkipLengthRange,
                                       value: UIStrings.More.skipLength)
                         .disabled(model, unless: \.liveConversion)
+                }
+            }
+            Section(heading: UIStrings.Arrange.uncertain) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.rereading, keyPath: \.rereading, name: UIStrings.More.rereading)
+                    .disabled(model, unless: \.liveConversion)
+                DetailsRows(model: model, details: .rereading, changes: [SettingsChange(\.rereadingDelay), SettingsChange(\.dimsAgreedText)]) {
+                    ResettableRow(model: model, keyPath: \.rereadingDelay) {
+                        SecondsSlider(title: UIStrings.Arrange.rereadingDelay, value: model.binding(\.rereadingDelay), range: DefaultSettings.rereadingDelayRange, name: UIStrings.More.rereadingDelay)
+                    }
+                        .disabled(model, unless: \.rereading)
+                    ResettableToggle(model: model, title: UIStrings.More.dimsAgreedText, keyPath: \.dimsAgreedText)
+                        .disabled(model, unless: \.rereading)
                 }
             }
             Section(heading: UIStrings.Arrange.prediction) {

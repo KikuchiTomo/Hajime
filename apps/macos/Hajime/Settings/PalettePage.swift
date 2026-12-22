@@ -23,11 +23,14 @@ struct PalettePage: View {
                     .padding(DesignTokens.Size.Settings.previewPadding)
                     .frame(maxWidth: .infinity)
             }
-            Section {
+            Section(heading: UIStrings.Arrange.paletteSection) {
                 ResettableToggle(model: model, title: UIStrings.Palette.enabled, keyPath: \.palette)
                 ResettableToggle(model: model, title: UIStrings.Features.handwriting, keyPath: \.handwriting)
+                ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
+                    .disabled(model, unless: \.palette)
+            }
+            Section(heading: UIStrings.Arrange.paletteHistory) {
                 Group {
-                    ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
                     ResettableToggle(model: model, title: UIStrings.Palette.recordsHistory, keyPath: \.paletteRecordsHistory)
                     if let clear = model.clearPaletteHistory {
                         Button(UIStrings.Palette.clearHistory) { confirmingClear = true }
@@ -37,10 +40,15 @@ struct PalettePage: View {
                                 Text(UIStrings.Palette.clearHistoryNote)
                             }
                     }
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.emojiKey, command: .emojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.symbolKey, command: .symbolPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
+                }
+                .disabled(model, unless: \.palette)
+            }
+            Section(heading: UIStrings.Arrange.paletteKeys) {
+                Group {
+                    PaletteKeyRow(model: model, title: UIStrings.Palette.emojiKey, name: UIStrings.Palette.emojiKey, command: .emojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Palette.symbolKey, name: UIStrings.Palette.symbolKey, command: .symbolPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Palette.kaomojiKey, name: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Palette.kanjiKey, name: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
                     if let navigation {
                         Button(UIStrings.Palette.openKeys) { navigation.page = .keys }
                     }
@@ -96,11 +104,17 @@ struct PalettePage: View {
 private struct PaletteKeyRow: View {
     @ObservedObject var model: SettingsModel
     let title: String
+    /// 読み上げの名前(ResettableStepper と同じ)
+    let name: String
     let command: KeymapCommand
 
     var body: some View {
         let strokes = model.settings.keymap.strokes(for: command, in: .idle)
-        LabeledContent(title, value: strokes.isEmpty ? UIStrings.Palette.noKey : strokes.map(UIStrings.Keys.name(of:)).joined(separator: "、"))
+        let keys = strokes.isEmpty ? UIStrings.Palette.noKey : strokes.map(UIStrings.Keys.name(of:)).joined(separator: "、")
+        LabeledContent(title, value: keys)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityValue(keys)
     }
 }
 

@@ -40,9 +40,9 @@ pub mod arrange {
     pub const TREE: &str = "ツリー表示";
     pub const LIST_AND_GRID: &str = "一覧と表";
     pub const ORDER: &str = "並び順";
-    pub const MEANING: &str = "意味";
+    pub const MEANING: &str = "意味と同音語";
     pub const EXPRESSION: &str = "表現の指摘";
-    pub const UNCERTAIN: &str = "誤変換の可能性がある文節";
+    pub const UNCERTAIN: &str = "誤変換の可能性";
     pub const REMEMBERED: &str = "誤って記憶した語句の候補";
     pub const EXPERIMENTAL: &str = "試験的な機能";
     pub const ENGLISH_CANDIDATES: &str = "英単語の候補";
@@ -89,6 +89,14 @@ pub mod arrange {
     pub const ASSOCIATION_ENABLED: &str = "有効";
     pub const ASSOCIATION_HINT: &str = "案内を表示";
     pub const ASSOCIATION_LIMIT: &str = "候補数";
+    pub const OPERATION: &str = "操作";
+    pub const PRECISION_AND_ORDER: &str = "精度と並び順";
+    pub const LIVE: &str = "ライブ変換";
+    pub const INPUT_STYLE_SECTION: &str = "入力方式";
+    pub const CORRECTION_SECTION: &str = "修正";
+    pub const PALETTE_SECTION: &str = "パレット";
+    pub const PALETTE_HISTORY: &str = "履歴";
+    pub const PALETTE_KEYS: &str = "開くキー";
 }
 
 /// UIStrings.SearchAlias(設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方)

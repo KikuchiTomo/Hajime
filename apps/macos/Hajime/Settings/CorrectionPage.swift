@@ -7,7 +7,7 @@ struct CorrectionPage: View {
 
     var body: some View {
         Form {
-            Section {
+            Section(heading: UIStrings.Arrange.correctionSection) {
                 ResettablePicker(model: model, title: UIStrings.Choice.typoCorrection, keyPath: \.typoCorrection, label: UIStrings.Choice.label(for:))
                 ResettablePicker(model: model, title: UIStrings.More.correctionSensitivity, keyPath: \.correctionSensitivity, label: UIStrings.More.label(for:))
                     .disabled(model, unless: \.typoCorrection, is: .standard)

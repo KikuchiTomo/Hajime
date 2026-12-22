@@ -144,7 +144,7 @@ private struct InputTab: View {
 
     var body: some View {
         Form {
-            Section {
+            Section(heading: UIStrings.Arrange.inputStyleSection) {
                 InputStyleRows(model: model)
             }
             Section(heading: UIStrings.Arrange.punctuationAndSymbols) {
@@ -153,10 +153,10 @@ private struct InputTab: View {
                 ResettablePicker(model: model, title: UIStrings.Settings.slash, keyPath: \.slash, label: UIStrings.Settings.label(for:))
                 ResettableToggle(model: model, title: UIStrings.Settings.autoClosingBrackets, keyPath: \.autoClosingBrackets)
                 ResettablePicker(model: model, title: UIStrings.Settings.alphanumericSpacing, keyPath: \.alphanumericSpacing, label: UIStrings.Settings.label(for:))
-                ResettableToggle(model: model, title: UIStrings.Settings.numberSeparators, keyPath: \.numberSeparators)
-                ResettableToggle(model: model, title: UIStrings.Settings.alphanumericHyphen, keyPath: \.alphanumericHyphen)
-                DetailsRows(model: model, details: .characters, changes: [SettingsChange(\.yenKey), SettingsChange(\.spaceWidth), SettingsChange(\.numberWidth), SettingsChange(\.alphabetWidth)]) {
+                DetailsRows(model: model, details: .characters, changes: [SettingsChange(\.yenKey), SettingsChange(\.numberSeparators), SettingsChange(\.alphanumericHyphen), SettingsChange(\.spaceWidth), SettingsChange(\.numberWidth), SettingsChange(\.alphabetWidth)]) {
                     ResettablePicker(model: model, title: UIStrings.Choice.yenKey, keyPath: \.yenKey, label: UIStrings.Choice.label(for:))
+                    ResettableToggle(model: model, title: UIStrings.Settings.numberSeparators, keyPath: \.numberSeparators)
+                    ResettableToggle(model: model, title: UIStrings.Settings.alphanumericHyphen, keyPath: \.alphanumericHyphen)
                     ResettablePicker(model: model, title: UIStrings.Settings.spaceWidth, keyPath: \.spaceWidth, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.Settings.numberWidth, keyPath: \.numberWidth, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.More.alphabetWidth, keyPath: \.alphabetWidth, label: UIStrings.Settings.label(for:))
@@ -229,15 +229,17 @@ private struct InputStylePicker: View {
     }
 }
 
-/// 変換のページ．変換モード，表記，特殊変換，表現の指摘，誤変換の可能性がある文節，連想変換
+/// 変換のページ．精度と並び順，表記，特殊変換，表現の指摘，連想変換
 private struct ConversionTab: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Form {
-            Section {
+            Section(heading: UIStrings.Arrange.precisionAndOrder) {
                 ResettablePicker(model: model, title: UIStrings.Settings.zenzaiModel, keyPath: \.zenzaiModel, label: UIStrings.Settings.label(for:))
                 ZenzaiCombinedNote(model: model)
+                ResettableToggle(model: model, title: UIStrings.More.contextualSegmentCandidates, keyPath: \.contextualSegmentCandidates)
+                ResettableToggle(model: model, title: UIStrings.Settings.candidateReranking, keyPath: \.candidateReranking)
                 DetailsRows(model: model, details: .model, changes: [SettingsChange(\.jinenModel)]) {
                     ResettablePicker(model: model, title: UIStrings.Settings.jinenModel, keyPath: \.jinenModel) { choice in
                         UIStrings.Settings.label(for: choice, automaticResult: model.automaticJinenModel?())
@@ -269,18 +271,6 @@ private struct ConversionTab: View {
                 Section(heading: UIStrings.Arrange.expression) {
                     ResettableToggle(model: model, title: UIStrings.Settings.proofreading, keyPath: \.proofreading)
                     ResettableToggle(model: model, title: UIStrings.Settings.misuseNotes, keyPath: \.misuseNotes)
-                }
-                Section(heading: UIStrings.Arrange.uncertain) {
-                    ResettableToggle(model: model, title: UIStrings.Arrange.rereading, keyPath: \.rereading, name: UIStrings.More.rereading)
-                        .disabled(model, unless: \.liveConversion)
-                    DetailsRows(model: model, details: .rereading, changes: [SettingsChange(\.rereadingDelay), SettingsChange(\.dimsAgreedText)]) {
-                        ResettableRow(model: model, keyPath: \.rereadingDelay) {
-                            SecondsSlider(title: UIStrings.Arrange.rereadingDelay, value: model.binding(\.rereadingDelay), range: DefaultSettings.rereadingDelayRange, name: UIStrings.More.rereadingDelay)
-                        }
-                            .disabled(model, unless: \.rereading)
-                        ResettableToggle(model: model, title: UIStrings.More.dimsAgreedText, keyPath: \.dimsAgreedText)
-                            .disabled(model, unless: \.rereading)
-                    }
                 }
             }
             BuiltLater(stage: 2) {

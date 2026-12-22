@@ -1,7 +1,7 @@
 import HajimeDomain
 import SwiftUI
 
-/// 候補のページ．候補の表示のしかたと並び順，ツリー表示・一覧と表・意味の表示
+/// 候補のページ．候補の表示のしかたと操作，ツリー表示・一覧と表・意味の表示
 struct CandidatesPage: View {
     @ObservedObject var model: SettingsModel
 
@@ -9,10 +9,12 @@ struct CandidatesPage: View {
         Form {
             Section(heading: UIStrings.Arrange.display) {
                 ResettablePicker(model: model, title: UIStrings.Arrange.presentation, keyPath: \.candidatePresentation, name: UIStrings.Choice.presentation, label: UIStrings.Choice.label(for:))
+                ResettableToggle(model: model, title: UIStrings.Choice.keyHints, keyPath: \.showsKeyHints)
+            }
+            Section(heading: UIStrings.Arrange.operation) {
                 ResettablePicker(model: model, title: UIStrings.Choice.initialFocus, keyPath: \.initialFocus, label: UIStrings.Choice.label(for:))
                 ResettableToggle(model: model, title: UIStrings.Settings.numberKeySelection, keyPath: \.numberKeySelection)
                 ResettableToggle(model: model, title: UIStrings.Choice.segmentEditEnterKeepsConverting, keyPath: \.segmentEditEnterKeepsConverting)
-                ResettableToggle(model: model, title: UIStrings.Choice.keyHints, keyPath: \.showsKeyHints)
             }
             Section(heading: UIStrings.Arrange.tree) {
                 ResettableStepper(model: model, title: UIStrings.Arrange.branchCandidates, keyPath: \.branchCandidatesPerPage, range: DefaultSettings.candidatesPerPageRange, name: UIStrings.More.branchCandidates)
@@ -46,10 +48,6 @@ struct CandidatesPage: View {
                 }
             }
             BuiltLater(stage: 2) {
-                Section(heading: UIStrings.Arrange.order) {
-                    ResettableToggle(model: model, title: UIStrings.More.contextualSegmentCandidates, keyPath: \.contextualSegmentCandidates)
-                    ResettableToggle(model: model, title: UIStrings.Settings.candidateReranking, keyPath: \.candidateReranking)
-                }
                 Section(heading: UIStrings.Arrange.meaning) {
                     ResettableToggle(model: model, title: UIStrings.Settings.homophoneNotes, keyPath: \.homophoneNotes)
                     DetailsRows(model: model, details: .meaning, changes: [SettingsChange(\.meaningPlacement), SettingsChange(\.meaningSenseLimit), SettingsChange(\.showsPartOfSpeech), SettingsChange(\.showsUsageExamples), SettingsChange(\.showsHomophones)]) {

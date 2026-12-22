@@ -6,9 +6,9 @@ import SwiftUI
 /// 中に既定から変えた項目があれば，閉じていても見出しに「変更あり」を出す
 enum SettingsDetails: CaseIterable, Hashable {
     case characters, inputMode
-    case live, prediction, suggestion
+    case live, rereading, prediction, suggestion
     case tree, grid, meaning
-    case model, special, rereading, association
+    case model, special, association
     case correction, exceptions
     case language, englishWords
     case emoji
@@ -17,9 +17,9 @@ enum SettingsDetails: CaseIterable, Hashable {
     var page: SettingsView.Page {
         switch self {
         case .characters, .inputMode: .input
-        case .live, .prediction, .suggestion: .live
+        case .live, .rereading, .prediction, .suggestion: .live
         case .tree, .grid, .meaning: .candidates
-        case .model, .special, .rereading, .association: .conversion
+        case .model, .special, .association: .conversion
         case .correction, .exceptions: .correction
         case .language, .englishWords: .language
         case .emoji: .symbols
@@ -38,7 +38,7 @@ enum SettingsDetails: CaseIterable, Hashable {
         case .tree: UIStrings.Arrange.tree
         case .grid: UIStrings.Arrange.listAndGrid
         case .meaning: UIStrings.Arrange.meaning
-        case .model: UIStrings.Settings.zenzaiModel
+        case .model: UIStrings.Arrange.precisionAndOrder
         case .special: UIStrings.Settings.specialConversion
         case .rereading: UIStrings.Arrange.uncertain
         case .association: UIStrings.Association.enabled
@@ -54,7 +54,7 @@ enum SettingsDetails: CaseIterable, Hashable {
     /// 中にある項目の，省かない名前(検索に使う)
     var names: [String] {
         switch self {
-        case .characters: [UIStrings.Choice.yenKey, UIStrings.Settings.spaceWidth, UIStrings.Settings.numberWidth, UIStrings.More.alphabetWidth]
+        case .characters: [UIStrings.Choice.yenKey, UIStrings.Settings.numberSeparators, UIStrings.Settings.alphanumericHyphen, UIStrings.Settings.spaceWidth, UIStrings.Settings.numberWidth, UIStrings.More.alphabetWidth]
         case .inputMode: [UIStrings.More.modeIndicatorDuration]
         case .live: [UIStrings.More.liveConversionDelay, UIStrings.More.liveConversionSkipLength]
         case .prediction: [UIStrings.Choice.predictionDelay, UIStrings.Choice.predictionPrefersHistory, UIStrings.Choice.predictionFromCorrection,
@@ -73,8 +73,8 @@ enum SettingsDetails: CaseIterable, Hashable {
         case .correction: [UIStrings.Features.correctsEnglish, UIStrings.Features.correctsJapanese, UIStrings.Features.correctsRepeatedKeys,
                            UIStrings.More.correctionDelay, UIStrings.More.reviewCorrectionTimeout, UIStrings.More.lateCorrectionTimeout]
         case .exceptions: [UIStrings.More.remembersRejectedCorrections]
-        case .language: [UIStrings.Features.avoidsOffensive, UIStrings.More.englishSkipLength]
-        case .englishWords: [UIStrings.Extras.otherEnglishWordPosition, UIStrings.Extras.otherEnglishWordMinimumLength]
+        case .language: [UIStrings.Features.avoidsOffensive, UIStrings.More.englishSkipLength, UIStrings.Features.languageRules]
+        case .englishWords: [UIStrings.Extras.otherEnglishWordPosition, UIStrings.Extras.otherEnglishWordMinimumLength, UIStrings.Extras.englishTerms]
         case .emoji: [UIStrings.Settings.emojiCandidatePosition, UIStrings.Settings.emojiCandidateCount, UIStrings.Settings.showsEmojiNames]
         case .palette: [UIStrings.Palette.cellSize, UIStrings.Palette.frequentRows, UIStrings.Palette.showsUnicodeName, UIStrings.Palette.showsReadings,
                         UIStrings.Palette.showsShortcodes, UIStrings.Palette.showsCodePoints]
