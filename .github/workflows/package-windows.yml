@@ -1,4 +1,5 @@
 name: Package Windows
+run-name: "本物の更新の試験 ${{ inputs.sign }}"
 
 # 確認用の枝だけの中身: 組み立て済みの本物のインストーラーで，打ちながら上書きする(インストーラーは作らない)
 on:
@@ -22,9 +23,11 @@ jobs:
       matrix:
         base: [v0.4.4, "51054762562"]
         broken: [false]
+        typing: [false]
         include:
           - base: v0.4.4
             broken: true
+            typing: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ matrix.base }}
           BROKEN: ${{ matrix.broken }}
+          TYPING: ${{ matrix.typing }}
           NEXT: ${{ inputs.sign }}
         run: |
           $base = "$env:RUNNER_TEMP\base"; $next = "$env:RUNNER_TEMP\next"
@@ -49,8 +53,8 @@ jobs:
             Next = ($files | Where-Object Name -notlike '*-fail.msi' | Select-Object -First 1).FullName
             Work = "$env:RUNNER_TEMP\work"
           }
-          $fail = $files | Where-Object Name -like '*-fail.msi' | Select-Object -First 1
-          if ($fail) { $arguments.Fail = $fail.FullName }
+          gh run view $env:NEXT --json headBranch,headSha -q '.headBranch+" "+.headSha' | ForEach-Object { Write-Host "新しい版の組み立て: $env:NEXT $_" }
+          if ($env:TYPING -eq 'true') { $arguments.Typing = $true }
           if ($env:BROKEN -eq 'true') { $arguments.Broken = $true }
           tools/windows/check_real_update.ps1 @arguments
       - if: ${{ !cancelled() }}

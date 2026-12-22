@@ -1,8 +1,10 @@
 ﻿# 本物のインストーラーで，打ちながら上書きする(確認用の環境に実際に入れて消す)．
 #   - 上書きのあいだ，漢字にならなかった時間と，エンジンがいなかった時間
 #   - 上書きのあとに，学習が残っているか．--stop-running の終わりの値
-#   - 途中で失敗したとき(-Fail)，前の版のまま打てるか
-param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [string]$Fail, [switch]$Broken, [Parameter(Mandatory = $true)][string]$Work)
+#   - DLL の登録のあと・エンジンの切り替えのあと・古い版を消したあとで失敗したとき，前の版のまま打てるか
+#   - 前の版の DLL が無くなった PC(-Broken)でも，上書きで打てるようになり，新しい版の DLL が無くなっても削除できるか
+#   - ふつうに打って確定できるか(-Typing．check_wpf_clear.ps1)
+param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [switch]$Broken, [switch]$Typing, [Parameter(Mandatory = $true)][string]$Work)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -28,6 +30,33 @@ function Get-State {
         Dll32 = (Get-Item "HKLM:\Software\Classes\WOW6432Node\$class" -ErrorAction SilentlyContinue).GetValue('')
         Run = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime
     }
+}
+# 本物のインストーラーの写しに，決まった場所で必ず失敗する処理を足す
+function New-FailingMsi([string]$Msi, [string]$Place) {
+    $after, $type = @{ Registered = @('Register32', 3106); Switched = @('SwitchStart', 34); Removed = @('Reregister32', 3106) }[$Place]
+    $copy = Join-Path $Work "fail-$Place.msi"
+    Copy-Item $Msi $copy -Force; (Get-Item $copy).IsReadOnly = $false
+    function Call($Object, [string]$Name, [string]$Kind, $Arguments) { [__ComObject].InvokeMember($Name, [Reflection.BindingFlags]$Kind, $null, $Object, $Arguments) }
+    $database = Call (New-Object -ComObject WindowsInstaller.Installer) 'OpenDatabase' 'InvokeMethod' @($copy, 1)
+    function Run([string]$Sql) { $view = Call $database 'OpenView' 'InvokeMethod' @($Sql); $null = Call $view 'Execute' 'InvokeMethod' $null; $view }
+    $rows = @{}
+    $view = Run 'SELECT `Action`, `Sequence` FROM `InstallExecuteSequence`'
+    while ($row = Call $view 'Fetch' 'InvokeMethod' $null) { $rows[(Call $row 'StringData' 'GetProperty' @(1))] = Call $row 'IntegerData' 'GetProperty' @(2) }
+    $null = Call $view 'Close' 'InvokeMethod' $null
+    $number = $rows[$after]
+    if (-not $number) { throw "$after が見つかりません" }
+    # すぐ後ろに 1 つ空ける
+    foreach ($name in @($rows.Keys | Where-Object { $rows[$_] -gt $number })) { $null = Call (Run "UPDATE ``InstallExecuteSequence`` SET ``Sequence`` = $($rows[$name] + 1) WHERE ``Action`` = '$name'") 'Close' 'InvokeMethod' $null }
+    $null = Call (Run "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('CheckFail', $type, 'INSTALLFOLDER', '`"[System64Folder]cmd.exe`" /d /c exit 1')") 'Close' 'InvokeMethod' $null
+    $null = Call (Run "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('CheckFail', 'NOT REMOVE', $($number + 1))") 'Close' 'InvokeMethod' $null
+    # 中身の違うものと分かるよう，パッケージの番号を変える
+    $summary = Call $database 'SummaryInformation' 'GetProperty' @(1)
+    $null = Call $summary 'Property' 'SetProperty' @(9, "{$([guid]::NewGuid().ToString().ToUpper())}")
+    $null = Call $summary 'Persist' 'InvokeMethod' $null
+    $null = Call $database 'Commit' 'InvokeMethod' $null
+    foreach ($object in $summary, $view, $database) { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    $copy
 }
 function Wait-Typing([string]$When) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -97,15 +126,17 @@ if ($Broken) {
     $text = (Invoke-App 'kana')['確定した']
     Write-Host "壊れた状態で，新しく開いたアプリに打った結果: [$text]"
     Check ($text -notmatch '今日') '壊れた状態では打てない(壊せている)'
-} elseif ($Fail) {
-    $code = Invoke-Typing $Fail 'fail'
-    Check ($tail -match '今日') "失敗のあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)"
-    Check ($code -eq 1603) "失敗するインストーラーは失敗した ($code)"
-    $after = Get-State; $after | Format-List | Out-Host
-    foreach ($name in 'Engine', 'Dll64', 'Dll32', 'Run') { Check ($after.$name -eq $before.$name) "失敗のあと，$name が前の版に戻った" }
-    foreach ($path in $before.Dll64, $before.Dll32) { Check ($path -and (Test-Path $path)) "前の版の DLL がある ($path)" }
-    Check (Wait-Typing '失敗のあと') '失敗のあと，新しく開いたアプリで打てる'
-    Check ((Invoke-App 'first', 'kisha')['候補'] -in $seen, $word) '失敗のあとの 1 番目の候補が，上書きの前と同じか，学習したもの'
+} else {
+    foreach ($place in 'Registered', 'Switched', 'Removed') {
+        $code = Invoke-Typing (New-FailingMsi $Next $place) "fail-$place"
+        Check ($tail -match '今日') "$place で失敗のあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)"
+        Check ($code -eq 1603) "$place で失敗した ($code)"
+        $after = Get-State; $after | Format-List | Out-Host
+        foreach ($name in 'Engine', 'Dll64', 'Dll32', 'Run') { Check ($after.$name -eq $before.$name) "$place で失敗のあと，$name が前の版に戻った" }
+        foreach ($path in $before.Dll64, $before.Dll32) { Check ($path -and (Test-Path $path)) "前の版の DLL がある ($path)" }
+        Check (Wait-Typing "$place で失敗のあと") "$place で失敗のあと，新しく開いたアプリで打てる"
+        Check ((Invoke-App 'first', 'kisha')['候補'] -in $seen, $word) "$place で失敗のあとの 1 番目の候補が，上書きの前と同じか，学習したもの"
+    }
 }
 
 if ($Broken) {
@@ -129,6 +160,12 @@ Check (Wait-Typing '上書きのあと') '上書きのあと，新しく開い�
 Check ((Invoke-App 'first', 'kisha')['候補'] -eq $word) '上書きのあとも学習が残っている'
 foreach ($folder in 'app', 'tsf', 'data') { Write-Host "${folder}: $(@(Get-ChildItem "$install\$folder" -Force -ErrorAction SilentlyContinue).Name -join ' ')" }
 
+if ($Typing) {
+    $results = & (Join-Path $PSScriptRoot 'check_wpf_clear.ps1') -Work "$Work\typing" -Count 5
+    foreach ($item in $results) { Check ($item.Crashed + $item.Returned + $item.Untested -eq 0) "打つ試験 $($item.Mode): 落ちた $($item.Crashed)，期待と違う $($item.Returned)，数えない $($item.Untested)" }
+    Check (@($results).Count -eq 5) "打つ試験を 5 種類とも流した ($(@($results).Count))"
+}
+
 # 学習した直後に，頼んで終わらせる
 $engine = $after.Engine
 $learned = Invoke-App 'learn', 'kouen'
@@ -141,10 +178,19 @@ if (-not (Get-Engine)) { Start-Process $engine }
 $null = Wait-Typing '頼んで終わらせたあと'
 Check ((Invoke-App 'first', 'kouen')['候補'] -eq $learned['選んだ候補']) "--stop-running の直前の学習が残っている ($($learned['1 回目の候補']) → $($learned['選んだ候補']))"
 
-$process = Start-Process msiexec.exe -ArgumentList '/x', "`"$Next`"", '/qn', '/norestart', '/l*v', "`"$Work\uninstall.log`"" -PassThru -Wait
+if ($Broken) {
+    foreach ($path in $after.Dll64, $after.Dll32) { try { Remove-Item $path -Force } catch { Rename-Item $path "$([IO.Path]::GetFileName($path)).gone" } }
+    Write-Host '新しい版の DLL を無くしてから削除する'
+}
+$process = Start-Process msiexec.exe -ArgumentList '/x', "`"$Next`"", '/qn', '/norestart', '/l*v', "`"$Work\uninstall.log`"" -PassThru
+$null = $process.Handle
+if (-not $process.WaitForExit(300000)) {
+    Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' OR Name='regsvr32.exe' OR Name='msiexec.exe'" | ForEach-Object { Write-Host "    $($_.Name): $($_.CommandLine)" }
+    throw 'だめ: 削除が終わらない'
+}
 Check ($process.ExitCode -in 0, 3010) "削除した ($($process.ExitCode))"
 Check (-not (Get-Engine)) '削除のあと，エンジンは止まっている'
-$left = @(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object FullName -notlike "$install\tsf\.old\*")
+$left = @(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" -and $_.Name -notlike '*.gone' })
 Check ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName -join ', '))"
 if ($bad) { throw "だめ $($bad.Count) 件: $($bad -join '，')" }
 Write-Host 'ok: 本物の上書きの確かめを終えました'
