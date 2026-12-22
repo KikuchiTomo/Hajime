@@ -228,6 +228,24 @@ MainActor.assumeIsolated {
                                                 dumpsWhole: arguments.value(of: "--dump-parts")?.contains("list") ?? true,
                                                 exactWords: ExactWordPlacement.named(arguments.value(of: "--exact-words")),
                                                 dumpsSegments: arguments.value(of: "--dump-parts")?.contains("segments") ?? true))
+        } else if let file = arguments.value(of: "--evaluate-stability") {
+            // 確定せずに取り消しながら同じ文を --rounds 回ずつ打ち，表示が回ごとに変わらないかを確かめる．--intervals 40,80,120 (ミリ秒)，
+            // --learned よみ=表記,… で先に学ばせる語，--in-order で文の順を替えない，--print-rounds で回ごとの表示を出す．
+            // --stepped は時間を置かず，変換と合議がどのキーより先に終わるかの順を回ごとに替えて打つ(マシンの負荷に依らない)．--slow-model を付けると，
+            // 入力中の表示に Zenzai を使わない遅い PC の段取りにする
+            let learned = (arguments.value(of: "--learned") ?? "").split(separator: ",").map { $0.split(separator: "=").map(String.init) }
+            if CommandLine.arguments.contains("--stepped") { playground.engine.typingBudget = CommandLine.arguments.contains("--slow-model") ? 0 : 1e6 }
+            try StabilityEvaluation.run(file: file, engine: playground.engine, service: playground.typoService, terms: playground.terms, usesFusion: playground.usesFusion,
+                                        options: .init(stepped: CommandLine.arguments.contains("--stepped"),
+                                                       intervals: (arguments.value(of: "--intervals") ?? "40,80,120").split(separator: ",").compactMap { Double($0) },
+                                                       rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 30,
+                                                       pause: arguments.value(of: "--pause").flatMap(Double.init) ?? 700,
+                                                       settle: arguments.value(of: "--settle-wait").flatMap(Double.init) ?? 300,
+                                                       settleDelay: arguments.value(of: "--settle-delay").flatMap(Double.init),
+                                                       timeScale: arguments.value(of: "--time-scale").flatMap(Double.init) ?? 1,
+                                                       learned: learned.filter { $0.count == 2 }.map { ($0[0], $0[1]) },
+                                                       shuffles: !CommandLine.arguments.contains("--in-order"),
+                                                       prints: CommandLine.arguments.contains("--print-rounds")))
         } else if let file = arguments.value(of: "--evaluate-settling") {
             let names = arguments.value(of: "--scenarios")?.split(separator: ",").map(String.init)
             SettlingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,

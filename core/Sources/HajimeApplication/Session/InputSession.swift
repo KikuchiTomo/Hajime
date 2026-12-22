@@ -145,6 +145,10 @@ public final class InputSession {
     }
     /// 前に打鍵が止まったときにライブ変換で見せた文と読み．打っている途中の文の先頭をこれに合わせ，ちらつかせない(LiveConversionRule.stabilized)
     private var settledLive: (candidate: Candidate, reading: String)?
+    /// Space を押したときに見えていた，読み全体を変換した文(sentenceShownBeforeConversion)．変換しているあいだ，この文を 1 番目に置く．
+    /// 合議は打鍵が止まったときの表示より先に求め終えることがあり，間に合うかは前に打った文や PC の速さで変わる．
+    /// 変換器の今の第 1 候補をそのまま使うと，Space を押したときに見えている字が，間に合った回だけ別の字に変わる
+    private var sentenceKeptInConversion: (candidate: Candidate, reading: String)?
     /// 打っているあいだの変換を待たずに裏で求めるか(setConversionArrivalHandler で届いたときの処理を入れたアプリだけ)．
     /// 待たないあいだは，前に見せた文にあとから打ったかなを足して見せ，届いたら出し直す(conversionDidArrive)
     private var defersLiveConversion = false
@@ -254,6 +258,8 @@ public final class InputSession {
     /// 全文を読みに戻したときの読み(KeymapCommand.backToReading)．読みを変えるまでは，ライブ変換がオンでも読みのまま見せ，
     /// 読みのまま確定する
     private var heldReading: Composition?
+    /// 打ったとおりの文字を読みにしたもの(メールアドレス・URL・0xff・#ff8800)．読みがこれと同じあいだは，Space の 1 番目も打ったとおりの文字にする
+    private var typedLiteral: Composition?
     /// 開き括弧を打ったときに置いた，まだ確定していない閉じ括弧(R-28)．内側の括弧のものが先頭．
     /// 読みには入れず，組み立て中の文字の入力位置の右に見せ，確定するときに後ろへ付ける
     private var pendingClosers = ""
@@ -1908,7 +1914,7 @@ public final class InputSession {
         case .resumeEditing:
             // 読みに戻し，読みの末尾から打ち続ける．打っている途中と同じに見せる(ライブ変換がオンなら変換して見せる)
             phase = .composing
-            heldReading = nil
+            heldReading = heldLiteral
             return KeyResult(handled: true, actions: render(context: context))
         case .undoConversionEdit:
             if let collapsed = collapseGrid(context: context) { return collapsed }
@@ -2128,6 +2134,7 @@ public final class InputSession {
             composition.insertLiteral(address, rawKey: nil)
             // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する
             heldReading = composition
+            typedLiteral = composition
             corrector.reset()
             readingCorrector.forgetReview()
             alphabetRun = false
@@ -2412,7 +2419,8 @@ public final class InputSession {
         trunkLevel = false
         if recordsUsage { usage?.record(.conversionOpened) }
         conversionHistory.clear()
-        heldReading = nil
+        if phase == .composing, let shown = literalShownBeforeConversion() ?? sentenceShownBeforeConversion() { sentenceKeptInConversion = shown }
+        heldReading = heldLiteral
         freezeWordsReadAsRomaji()
         adoptSingleNasalReading(forConversion: true)
         reviewReading(final: true)
@@ -2436,6 +2444,25 @@ public final class InputSession {
         // 変換してから読みに戻ったときに，チップをもう一度出さない
         rereading.hideChip()
         showsRereadingChip = false
+    }
+
+    /// 打ったとおりに入れた文字のままの読み(typedLiteral)．続けて打つか消して読みが変わっていれば nil．変換から読みに戻ったときも，変換せずに見せる
+    private var heldLiteral: Composition? { typedLiteral == composition ? typedLiteral : nil }
+
+    /// 打ったとおりに入れた文字を見せているとき，その文字と読み
+    private func literalShownBeforeConversion() -> (candidate: Candidate, reading: String)? {
+        guard heldLiteral != nil else { return nil }
+        let reading = composition.conversionReading
+        return (Candidate(text: composition.displayReading, readingCount: reading.count, origin: .variant(.hiragana)), reading)
+    }
+
+    /// 今見えている，読み全体を変換した文と，その読み．読みのまま・英単語の補正・予測などを見せているとき，あとから打ったかながまだ変換されていないとき，
+    /// 読み直しで文節を入れ替えたとき，学習を使わずに変換するとき(学習した語を外すための操作なので，見えている文から変わってよい)は nil．
+    /// 末尾の短い語をかなで見せていれば，その語を変換した文(見せた文のもとの候補)
+    private func sentenceShownBeforeConversion() -> (candidate: Candidate, reading: String)? {
+        guard let shown = lastLive, let candidate = shown.candidate, shown.reading == composition.conversionReading, !shown.converted.isEmpty,
+              rereading.replacements.isEmpty, !learningSuspended, renderedMarkedText?.text == shown.shown else { return nil }
+        return (candidate, shown.reading)
     }
 
     /// Space で出す分岐図．打っている途中に入れた区切りと，打ち間違いの訂正を入れる(状態は変えない)．
@@ -3042,6 +3069,7 @@ public final class InputSession {
         _ = newComposition()
         var builder = LatticeBuilder(converter: converter, romajiTable: romajiTable.table)
         builder.exactWords = exactWords
+        builder.shownSentence = sentenceKeptInConversion
         if settings.current.contextualSegmentCandidates { builder.contextRanker = SegmentContextRanker(converter: converter) }
         builder.scorer = rerankingScorer
         builder.emojiPlacement = settings.current.emojiPlacement
@@ -3140,6 +3168,8 @@ public final class InputSession {
         readingCaret = nil
         settledLive = nil
         lastLive = nil
+        sentenceKeptInConversion = nil
+        typedLiteral = nil
         lastPrefix = nil
         lastPieces = nil
         correctionPending = false
@@ -3342,6 +3372,9 @@ public final class InputSession {
             }
         }
         listed = exactWords?.placed(listed, reading: composition.conversionReading, isWholeInput: true) ?? listed
+        if let kept = sentenceKeptInConversion, kept.reading == composition.conversionReading, listed.first?.text != kept.candidate.text {
+            listed = [listed.first { $0.text == kept.candidate.text } ?? kept.candidate] + listed.filter { $0.text != kept.candidate.text }
+        }
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
             annotations.append(nil)
@@ -3683,6 +3716,7 @@ public final class InputSession {
         var forcedBoundaries: [Int]
         var conversionHistory: ConversionHistory<ConversionSnapshot>
         var heldReading: Composition?
+        var typedLiteral: Composition?
         var reconverting: String?
         var convertedFromEnglish: String?
         var rereading: RereadingState
@@ -3747,7 +3781,8 @@ public final class InputSession {
     /// 確定する前の入力の状態を覚える．確定で学んだ語があるかは確定してから足す
     private func commitSnapshot() -> CommitSnapshot {
         CommitSnapshot(phase: phase, composition: composition, forcedBoundaries: forcedBoundaries, conversionHistory: conversionHistory,
-                       heldReading: heldReading, reconverting: reconverting, convertedFromEnglish: convertedFromEnglish, rereading: rereading, closers: pendingClosers)
+                       heldReading: heldReading, typedLiteral: typedLiteral, reconverting: reconverting, convertedFromEnglish: convertedFromEnglish,
+                       rereading: rereading, closers: pendingClosers)
     }
 
     /// 確定を取り消して，確定する前の入力の状態に戻す．打鍵が止まったときの表示(ライブ変換した文)で見せる
@@ -3757,6 +3792,7 @@ public final class InputSession {
         forcedBoundaries = snapshot.forcedBoundaries
         conversionHistory = snapshot.conversionHistory
         heldReading = snapshot.heldReading
+        typedLiteral = snapshot.typedLiteral
         reconverting = snapshot.reconverting
         convertedFromEnglish = snapshot.convertedFromEnglish
         rereading = snapshot.rereading
@@ -5518,9 +5554,10 @@ public final class InputSession {
 
     private func composingMarkedText() -> MarkedText {
         if let heldReading, heldReading == composition {
-            // 全文を読みに戻したあとは，読みを変えるまで読みのまま見せる
+            // 全文を読みに戻したあとは，読みを変えるまで読みのまま見せる(もう一度 Space を押したら，前の Space と同じ文を 1 番目にする)
             return MarkedText([.init(composition.displayReading, style: .reading)])
         }
+        sentenceKeptInConversion = nil
         if let accepted = acceptedPrediction, accepted.composition == composition {
             // 予測で補った読みは，読みを変えるまで予測の語句で見せる(ライブ変換がオフでも，選んだ語句が見える)
             return MarkedText([.init(accepted.candidate.text, style: .converted)])

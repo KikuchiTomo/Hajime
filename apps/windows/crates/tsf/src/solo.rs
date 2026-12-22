@@ -54,6 +54,11 @@ impl SoloTap {
         self.held.as_ref().is_some_and(|held| held.key == *key)
     }
 
+    /// 割り当てた修飾キーを，ほかのキーと組み合わせずに押しているか
+    pub fn is_alone(&self) -> bool {
+        self.held.as_ref().is_some_and(|held| held.alone)
+    }
+
     /// 修飾キーを離した．単独で押して離したなら true
     pub fn release(&mut self, key: &Key, at: u32) -> bool {
         if !self.holds(key) {
@@ -101,11 +106,14 @@ mod tests {
         let mut tap = SoloTap::default();
         tap.press(Key::LeftAlt, 1000);
         assert!(tap.holds(&Key::LeftAlt));
+        assert!(tap.is_alone());
         assert!(tap.release(&Key::LeftAlt, 1100));
+        assert!(!tap.is_alone());
         assert!(!tap.release(&Key::LeftAlt, 1100));
         // ほかのキーと組み合わせた
         tap.press(Key::LeftAlt, 2000);
         tap.interrupt();
+        assert!(!tap.is_alone());
         assert!(!tap.release(&Key::LeftAlt, 2050));
         // 左右を一緒に押した
         tap.press(Key::LeftAlt, 3000);

@@ -164,8 +164,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 最初の変換で Zenzai モデルの準備が走るので，起動時に一度変換しておく．入力内容は使わない
     /// 入力中の表示で Zenzai を使わないか．Zenzai の変換が 1 キーの時間に収まらない環境(GPU の無い Windows など)だけ true
     var skipsZenzaiWhileTyping: Bool {
-        !waitsForModels && Self.exceedsTypingBudget(zenzaiCost)
+        !waitsForModels && Self.exceedsTypingBudget(zenzaiCost, budget: typingBudget)
     }
+
+    /// 入力中の表示で Zenzai を使ってよい 1 回の時間(秒)．評価の道具だけが，遅いマシンで速い PC の段取りを確かめるために替える
+    public var typingBudget = DefaultSettings.zenzaiTypingBudget
 
     /// 評価の道具で，時間による切り替え(入力中の表示で Zenzai を使わない・採点と合議を Space で待たない)をすべてやめ，
     /// 言語モデルの結果を必ず待つ(マシンの負荷で評価の結果が変わらないように)．アプリでは使わない
@@ -194,8 +197,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         return current + (seconds - current) * DefaultSettings.zenzaiCostSmoothing
     }
 
-    nonisolated static func exceedsTypingBudget(_ cost: Double?) -> Bool {
-        (cost ?? 0) > DefaultSettings.zenzaiTypingBudget
+    nonisolated static func exceedsTypingBudget(_ cost: Double?, budget: Double = DefaultSettings.zenzaiTypingBudget) -> Bool {
+        (cost ?? 0) > budget
     }
 
     /// Zenzai に渡す条件のタグ(プロフィール・話題・文体・好み．各 25 字まで)．既定は空で，空なら変換の結果は変わらない．
@@ -1860,7 +1863,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                                                  learnedWeights: engine.learnedSelectionWeights,
                                                  searchCount: engine.combinedSelectionSearchCount, promotionMargin: engine.notationPromotionMargin) else {
                 job.stage = .selecting(selection, challenger: challenger, table: table)
-                if let first = selection.decidedFirst, !keepsFusionFirst { decidedFirsts[reading] = first }
+                if let first = selection.decidedFirst, !keepsFusionFirst {
+                    if ZenzaiTrace.isEnabled, decidedFirsts[reading] == nil { ZenzaiTrace.note("decided \(reading.count) current=\(job.current.text) first=\(first.text)") }
+                    decidedFirsts[reading] = first
+                }
                 break
             }
             return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger, shownFirst: decidedFirsts[reading]))
@@ -1990,6 +1996,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private func finishFusion(_ reading: String, _ fusion: Fusion) -> Bool {
         fusionCache[reading] = fusion
+        if ZenzaiTrace.isEnabled {
+            ZenzaiTrace.note("fused \(reading.count) " + fusion.report.map { "\($0.text):\($0.models.map { $0 ?? .nan }):\($0.table):\($0.search ?? .nan):\($0.total ?? .nan)" }.joined(separator: " | "))
+        }
         fusionJob = nil
         return true
     }
