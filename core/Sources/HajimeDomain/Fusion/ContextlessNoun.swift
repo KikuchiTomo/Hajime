@@ -7,12 +7,15 @@
 /// - ありがとう・こんにちは・たぶん のような名詞でない語や，Zenzai を使わない変換でもかなが先の語は変えない．
 ///   Zenzai を使わない変換は学習を使うので，かなを選び続けた語も変えない
 public enum ContextlessNoun {
+    /// 規則を使うか．評価の道具が，同じビルドで比べるために切り替える
+    public nonisolated(unsafe) static var isEnabled = true
+
     /// - Parameters:
     ///   - candidates: 読み全体の候補(Zenzai の候補．よさそうな順)
     ///   - reading: 読み(ひらがな)
     ///   - plain: Zenzai を使わない変換の第 1 候補．当てるときだけ求めるので，閉包で渡す
     public static func reordered(_ candidates: [Candidate], reading: String, plain: () -> Candidate?) -> [Candidate] {
-        guard let first = candidates.first, first.text == reading, first.readingCount == reading.count,
+        guard isEnabled, let first = candidates.first, first.text == reading, first.readingCount == reading.count,
               let noun = plain(), isNoun(noun, reading: reading) else { return candidates }
         var result = candidates
         if let index = result.firstIndex(where: { $0.text == noun.text && $0.readingCount == reading.count }) {
