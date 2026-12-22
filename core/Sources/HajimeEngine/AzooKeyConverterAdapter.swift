@@ -1591,8 +1591,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                   endsWithSentenceFinalParticle: sentenceFinalParticleIDs.contains(element.rcid),
                   isFunctionWord: functionWordIDs.contains(element.lcid) && functionWordIDs.contains(element.rcid),
                   isCommonNoun: element.lcid == CIDData.一般名詞.cid,
-                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element))
+                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element),
+                  isListedName: isListedName(element))
         }
+    }
+
+    /// 辞書に載っている固有名詞か．エンジンが辞書に無い読みに作る語(読みのまま，カタカナにしただけ)は，種類の無い固有名詞(固有名詞.cid)になる
+    private static func isListedName(_ element: DicdataElement) -> Bool {
+        guard (CIDData.固有名詞.cid...CIDData.地名一般.cid).contains(element.lcid) else { return false }
+        return element.lcid != CIDData.固有名詞.cid
+            || KanaWidth.hiragana(from: element.word).lowercased() != KanaWidth.hiragana(from: element.ruby).lowercased()
     }
 
     /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
