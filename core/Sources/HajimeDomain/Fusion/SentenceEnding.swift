@@ -103,13 +103,20 @@ public enum SentenceEnding {
         return [first, found] + candidates.dropFirst().filter { $0.text != found.text || $0.readingCount != found.readingCount }
     }
 
+    /// 言い切りの形の終わりの字．動詞の終止形(ウ段)，形容詞の終止形(い)，過去(た・だ)
+    private static let predicateEndings: Set<Character> = ["う", "く", "ぐ", "す", "つ", "ぬ", "ぶ", "む", "る", "い", "た", "だ"]
+
     /// 文を終われる形の 1 番目(first)に対して，文末の点で比べてよい候補か．終助詞で終わり，その前の部分が 1 番目と違う文(高岩 に対する 高いわ，機能さ に対する 昨日さ)．
     /// 終わりの名詞をかなにしただけの文(あの世 に対する あのよ)と，読みのままの文は，どちらも文を終われて「。」の点では決められないので，比べない
     public static func isRival(_ candidate: Candidate, of first: Candidate, reading: String) -> Bool {
         // 終わりの語の品詞は見ない．変換は「昨日さ」の さ を する の活用，「高いわ」の いわ を 言わ のように切ることがあり，同じ字でも品詞が決まらない
         guard candidate.readingCount == reading.count, candidate.text != reading,
               let ending = ending(of: reading), candidate.text.hasSuffix(ending) else { return false }
-        return !first.text.hasPrefix(candidate.text.dropLast(ending.count))
+        let head = candidate.text.dropLast(ending.count)
+        guard !first.text.hasPrefix(head) else { return false }
+        // 1 番目も終助詞で終わるなら(機能さ)，前の語の違いを比べる．1 番目が名詞で終わるなら，言い切り + 終助詞の文とだけ比べる．
+        // 名詞 + 終助詞(朝か)まで比べると，名前(朝霞)がかなの混じった文に替わる
+        return first.text.hasSuffix(ending) || head.last.map(predicateEndings.contains) == true
     }
 
     private static func isKatakana(_ character: Character) -> Bool {
