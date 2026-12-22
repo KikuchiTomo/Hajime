@@ -1,6 +1,7 @@
 // WPF の TextBox で，組み立て中にアプリが欄を空にしたときの動きを見る(tools/windows/check_wpf_clear.ps1 が組み立てて動かす)．
-//   wpf_clear.exe <kana|convert|live|soon|restart>
+//   wpf_clear.exe <kana|normal|convert|live|soon|restart>
 //     kana     空にせず「kyou」を変換して確定する(IME が働いているかを見る)
+//     normal   空にせず，文を打って待ち，変換して確定する(組み立てが途中で終わらないか，待つあいだに欄が何回変わるか)
 //     convert  「koohiimame」を変換してから空にし，次の文を打つ
 //     live     変換する前(組み立て中)に空にし，次の文を打つ
 //     soon     窓を開いて IME を選んだ直後に打つ(エンジンにつながる前に打った字が，英字のまま残らないか)
@@ -13,6 +14,7 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 
 static class Program {
@@ -41,8 +43,8 @@ static class Program {
     [StructLayout(LayoutKind.Sequential)]
     struct KeyInput { public ushort Vk; public ushort Scan; public uint Flags; public uint Time; public IntPtr Extra; }
     [StructLayout(LayoutKind.Explicit, Size = 40)]
-    struct Input { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public KeyInput Key; }
-    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
+    struct KeyEvent { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public KeyInput Key; }
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, KeyEvent[] inputs, int size);
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint type);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -51,10 +53,19 @@ static class Program {
     static TextBox box;
     static Window window;
 
+    // 組み立ての始まりと，確定(TextInput)の回数
+    static int started, committed;
+    static void Watch() {
+        box.AddHandler(TextCompositionManager.PreviewTextInputStartEvent, new TextCompositionEventHandler((sender, e) => started++), true);
+        box.AddHandler(TextCompositionManager.PreviewTextInputEvent, new TextCompositionEventHandler((sender, e) => committed++), true);
+    }
+    static string Counts() { return (string)box.Dispatcher.Invoke(new Func<string>(() => started + "," + committed)); }
+    static void Note(string step, string value) { Console.WriteLine(step + "\t" + value); Console.Out.Flush(); }
+
     static void Press(ushort vk) {
         foreach (uint flags in new uint[] { 0, 2 }) {
-            var input = new Input { Type = 1, Key = new KeyInput { Vk = vk, Scan = (ushort)MapVirtualKeyW(vk, 0), Flags = flags } };
-            if (SendInput(1, new[] { input }, Marshal.SizeOf(typeof(Input))) != 1) Log("SendInput の失敗 " + Marshal.GetLastWin32Error());
+            var input = new KeyEvent { Type = 1, Key = new KeyInput { Vk = vk, Scan = (ushort)MapVirtualKeyW(vk, 0), Flags = flags } };
+            if (SendInput(1, new[] { input }, Marshal.SizeOf(typeof(KeyEvent))) != 1) Log("SendInput の失敗 " + Marshal.GetLastWin32Error());
             Thread.Sleep(15);
         }
         Thread.Sleep(45);
@@ -93,6 +104,17 @@ static class Program {
             Type("kyou"); Thread.Sleep(1200); Log("打った");
             Press(0x20); Thread.Sleep(1200); Log("変換した");
             Press(0x0D); Thread.Sleep(500); Log("確定した");
+        } else if (mode == "normal") {
+            Type("kyouhaiitenkidesune");
+            string shown = Text(); int changes = 0;
+            for (int i = 0; i < 60; i++) {
+                Thread.Sleep(50);
+                string now = Text();
+                if (now != shown) { changes++; shown = now; }
+            }
+            Log("打った"); Note("待つあいだの変化", changes.ToString());
+            Press(0x20); Thread.Sleep(1200); Log("変換した"); Note("確定する前", Counts());
+            Press(0x0D); Thread.Sleep(600); Log("確定した"); Note("確定した後", Counts());
         } else if (mode == "soon" || mode == "restart") {
             if (mode == "restart") {
                 Type("ka"); Press(0x0D); Thread.Sleep(300);
@@ -123,6 +145,7 @@ static class Program {
     static int Main(string[] arguments) {
         Console.OutputEncoding = new UTF8Encoding(false);
         box = new TextBox { FontSize = 24, AcceptsReturn = true };
+        Watch();
         window = new Window { Title = "wpf_clear", Width = 700, Height = 240, Topmost = true, Content = box };
         window.Loaded += (sender, e) => {
             var worker = new Thread(() => Run(arguments[0])) { IsBackground = true };
