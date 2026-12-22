@@ -295,6 +295,87 @@ pub mod handwriting_windows {
     }
 }
 
+pub mod onboarding_stage {
+    pub mod indigo {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0x34, green: 0x38, blue: 0x9B };
+        pub const DISC: Rgb = Rgb { red: 0x4A, green: 0x50, blue: 0xC4 };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+    pub mod blue {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0x1D, green: 0x5B, blue: 0xB0 };
+        pub const DISC: Rgb = Rgb { red: 0x32, green: 0x77, blue: 0xCF };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+    pub mod violet {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0x5F, green: 0x47, blue: 0xBB };
+        pub const DISC: Rgb = Rgb { red: 0x7A, green: 0x62, blue: 0xD6 };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+    pub mod teal {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0x0B, green: 0x6A, blue: 0x74 };
+        pub const DISC: Rgb = Rgb { red: 0x17, green: 0x87, blue: 0x91 };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+    pub mod orange {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0xB4, green: 0x57, blue: 0x0F };
+        pub const DISC: Rgb = Rgb { red: 0xCC, green: 0x70, blue: 0x26 };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+    pub mod crimson {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0xA9, green: 0x2F, blue: 0x52 };
+        pub const DISC: Rgb = Rgb { red: 0xC6, green: 0x4A, blue: 0x6C };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+    pub mod navy {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0x20, green: 0x24, blue: 0x4A };
+        pub const DISC: Rgb = Rgb { red: 0x35, green: 0x3B, blue: 0x70 };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+    pub mod green {
+        use crate::Rgb;
+
+        pub const GROUND: Rgb = Rgb { red: 0x22, green: 0x69, blue: 0x4A };
+        pub const DISC: Rgb = Rgb { red: 0x36, green: 0x85, blue: 0x5F };
+        pub const TEXT: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+    }
+}
+
+pub mod onboarding_parts {
+    pub mod part {
+        use crate::Rgb;
+
+        pub const KEYCAP: Rgb = Rgb { red: 0xFF, green: 0xFF, blue: 0xFF };
+        pub const KEYCAP_TEXT: Rgb = Rgb { red: 0x17, green: 0x18, blue: 0x1D };
+        pub const HIGHLIGHT: Rgb = Rgb { red: 0xFF, green: 0xD3, blue: 0x4D };
+        pub const HIGHLIGHT_TEXT: Rgb = Rgb { red: 0x20, green: 0x22, blue: 0x2B };
+        pub const FOOTER: Rgb = Rgb { red: 0x0A, green: 0x0C, blue: 0x1C };
+        pub const SHADOW: Rgb = Rgb { red: 0x00, green: 0x00, blue: 0x00 };
+        pub const TERMINAL: Rgb = Rgb { red: 0x0D, green: 0x11, blue: 0x17 };
+        pub const TERMINAL_TEXT: Rgb = Rgb { red: 0xD8, green: 0xF3, blue: 0xDC };
+        pub const SKY: Rgb = Rgb { red: 0x7C, green: 0xC0, blue: 0xF0 };
+        pub const GRASS: Rgb = Rgb { red: 0x5D, green: 0xA3, blue: 0x4A };
+        pub const LEAF: Rgb = Rgb { red: 0x3C, green: 0x8B, blue: 0x3A };
+        pub const TRUNK: Rgb = Rgb { red: 0x8A, green: 0x5A, blue: 0x34 };
+        pub const PLAYER: Rgb = Rgb { red: 0xE8, green: 0x6A, blue: 0x3A };
+        pub const STOP: Rgb = Rgb { red: 0xD9, green: 0x3A, blue: 0x50 };
+        pub const PANEL: Rgb = Rgb { red: 0xDF, green: 0xE6, blue: 0xF7 };
+    }
+}
+
 pub mod size {
     pub mod space {
         pub const XXS: f32 = 2.0;
@@ -740,19 +821,19 @@ pub mod size {
         pub const CORNER_RADIUS: f32 = 12.0;
     }
     pub mod onboarding {
-        pub const WIDTH: f32 = 900.0;
-        pub const HEIGHT: f32 = 600.0;
-        pub const STAGE_WIDTH: f32 = 440.0;
+        pub const WIDTH: f32 = 980.0;
+        pub const HEIGHT: f32 = 640.0;
+        pub const STAGE_WIDTH: f32 = 500.0;
         pub const PADDING: f32 = 24.0;
         pub const STAGE_PADDING: f32 = 24.0;
-        pub const FIELD_TOP: f32 = 96.0;
+        pub const FIELD_TOP: f32 = 64.0;
         pub const CARD_RADIUS: f32 = 12.0;
         pub const CARD_PADDING: f32 = 12.0;
         pub const CARD_GAP: f32 = 8.0;
         pub const THEME_SAMPLE_WIDTH: f32 = 48.0;
         pub const DOT_SIZE: f32 = 7.0;
         pub const DOT_GAP: f32 = 4.0;
-        pub const FIELD_HEIGHT: f32 = 46.0;
+        pub const FIELD_HEIGHT: f32 = 52.0;
         pub const FIELD_RADIUS: f32 = 10.0;
         pub const FIELD_FONT_SIZE: f32 = 19.0;
         pub const APPLICATION_TAB_FONT_SIZE: f32 = 12.0;
@@ -765,6 +846,38 @@ pub mod size {
         pub const SLIDER_THUMB: f32 = 20.0;
         pub const SLIDER_RAIL: f32 = 4.0;
         pub const BUTTON_MIN_WIDTH: f32 = 64.0;
+        pub const FIELD_ROOMY_TOP: f32 = 150.0;
+        pub const FIELD_HEAD_HEIGHT: f32 = 28.0;
+        pub const BUBBLE_HEIGHT: f32 = 32.0;
+        pub const STAGE_FOOTER_HEIGHT: f32 = 96.0;
+        pub const MODE_HEIGHT: f32 = 28.0;
+        pub const STILL_SIZE: f32 = 22.0;
+        pub const KEYCAP_HEIGHT: f32 = 42.0;
+        pub const KEYCAP_SMALL_HEIGHT: f32 = 28.0;
+        pub const KEYCAP_DEPTH: f32 = 4.0;
+        pub const KEYCAP_RADIUS: f32 = 10.0;
+        pub const METER_HEIGHT: f32 = 3.0;
+        pub const DISC_SIZE: f32 = 420.0;
+        pub const TOP_HEIGHT: f32 = 32.0;
+        pub const ROW_HEIGHT: f32 = 48.0;
+        pub const SLIDER_WIDTH: f32 = 130.0;
+        pub const VALUE_WIDTH: f32 = 84.0;
+        pub const CHAPTER_MARK_WIDTH: f32 = 10.0;
+        pub const CHAPTER_MARK_HEIGHT: f32 = 26.0;
+        pub const DOT_CURRENT_WIDTH: f32 = 20.0;
+        pub const KEY_WIDTH: f32 = 118.0;
+        pub const CHIP_HEIGHT: f32 = 28.0;
+        pub const CONTENTS_LINE_HEIGHT: f32 = 20.0;
+        pub const THEME_SAMPLE_HEIGHT: f32 = 44.0;
+        pub const CELL_SIZE: f32 = 34.0;
+        pub const CELL_GAP: f32 = 4.0;
+        pub const SCREEN_WIDTH: f32 = 380.0;
+        pub const SCREEN_TABLE_WIDTH: f32 = 430.0;
+        pub const SCREEN_ROW_HEIGHT: f32 = 40.0;
+        pub const SCREEN_LABEL_WIDTH: f32 = 108.0;
+        pub const ILLUSTRATION_WIDTH: f32 = 444.0;
+        pub const ILLUSTRATION_HEIGHT: f32 = 250.0;
+        pub const ENTER_LIFT: f32 = 24.0;
     }
     pub mod bubble {
         pub const WIDTH: f32 = 288.0;
@@ -818,16 +931,21 @@ pub mod motion {
         pub const SCROLLBAR_IDLE: f32 = 1200.0;
         pub const SCROLLBAR_FADE: f32 = 250.0;
         pub const PROGRESS_RING: f32 = 1400.0;
-        pub const WIZARD_KEY: f32 = 85.0;
-        pub const WIZARD_KEY_PRESS: f32 = 320.0;
-        pub const WIZARD_PAUSE: f32 = 700.0;
-        pub const WIZARD_HOLD: f32 = 1400.0;
-        pub const WIZARD_PAGE: f32 = 220.0;
     }
     pub mod onboarding {
-        pub const KEYSTROKE: f32 = 85.0;
-        pub const HOLD: f32 = 1400.0;
-        pub const PAGE: f32 = 220.0;
+        pub const KEYSTROKE: f32 = 95.0;
+        pub const HOLD: f32 = 900.0;
+        pub const PAGE: f32 = 340.0;
+        pub const KEY_PRESS: f32 = 380.0;
+        pub const DIRECT_LEAD: f32 = 200.0;
+        pub const METER_MINIMUM: f32 = 150.0;
+        pub const LOOP_GAP: f32 = 900.0;
+        pub const CONVERT: f32 = 320.0;
+        pub const CORRECT: f32 = 500.0;
+        pub const PANEL_OPEN: f32 = 300.0;
+        pub const SCREEN_OPEN: f32 = 400.0;
+        pub const COMMIT: f32 = 450.0;
+        pub const CARET: f32 = 1100.0;
     }
     pub mod palette {
         pub const OPEN: f32 = 140.0;
@@ -888,6 +1006,12 @@ pub mod opacity {
         pub const SLIDER_RAIL_DISABLED: f32 = 0.3;
         pub const SWATCH_TEXT: f32 = 0.7;
         pub const SWATCH_FRAME: f32 = 0.6;
+        pub const STAGE_FOOTER: f32 = 0.42;
+        pub const STAGE_BUTTON: f32 = 0.16;
+        pub const KEYCAP_OLD: f32 = 0.45;
+        pub const KEYCAP_SHADOW: f32 = 0.32;
+        pub const SELECTION: f32 = 0.35;
+        pub const SKY: f32 = 0.85;
     }
     pub mod palette {
         pub const SCROLLBAR: f32 = 0.45;
