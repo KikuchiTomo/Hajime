@@ -73,7 +73,12 @@ struct ReadingSharesTests {
         let shares = try ReadingShares(text: "ハイ\t入\tstem\t-11\nウエ\t上\tstem\t-11\n")
         let stem = word("入", "ハイ", .stem)
         #expect(shares.score(of: [stem], includesStanding: false, preceding: "") == -11)
-        #expect(shares.score(of: [stem, no], includesStanding: false, preceding: "") == -11)
+        // 後ろがひらがななら，送りがな(下|した，帰|れた)かもしれないので足さない
+        #expect(shares.score(of: [stem, no], includesStanding: false, preceding: "") == 0)
+        #expect(shares.score(of: [stem, word("した", "シタ", .other)], includesStanding: false, preceding: "") == 0)
+        // つながった 1 語(蹴|散らす)かもしれないので足さない．記号の前は，文の終わりと同じ
+        #expect(shares.score(of: [stem, word("散らす", "チラス", .other)], includesStanding: false, preceding: "") == 0)
+        #expect(shares.score(of: [stem, word("。", "。", .other, function: true)], includesStanding: false, preceding: "") == -11)
         #expect(shares.score(of: [stem, word("所", "トコ", .standing)], includesStanding: false, preceding: "") == 0)
         // 同じ字と読みの体言(上 = うえ)には足さない
         #expect(shares.score(of: [word("上", "ウエ", .standing), no], includesStanding: true, preceding: "") == 0)

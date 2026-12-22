@@ -75,7 +75,11 @@ public struct ReadingShares: Sendable {
         for (index, word) in words.enumerated() {
             total += Double(joinedShare(in: words, at: index))
             if word.kind == .stem {
-                guard index + 1 >= words.count || !words[index + 1].joinsPrevious else { continue }
+                // 後ろが記号か，文の終わりのときだけ足す．ひらがなが続くときは，送りがなのある用言(下|した，帰|れた)が割れたもの，
+                // ほかの語が続くときは，つながった 1 語(蹴|散らす)かもしれない
+                if index + 1 < words.count {
+                    guard words[index + 1].startsWithFunctionWord, !Self.startsWithHiragana(words[index + 1].surface) else { continue }
+                }
                 total += Double(values[word.ruby + "\t" + word.surface + "\t" + Self.stemMark] ?? 0)
                 continue
             }
@@ -115,6 +119,10 @@ public struct ReadingShares: Sendable {
               index == 0 || !(words[index - 1].surface.unicodeScalars.last.map(Self.isKanji) ?? false),
               index + 2 >= words.count || !(words[index + 2].surface.unicodeScalars.first.map(Self.isKanji) ?? false) else { return 0 }
         return values[first.ruby + second.ruby + "\t" + first.surface + second.surface + "\t" + Self.joinedMark] ?? 0
+    }
+
+    private static func startsWithHiragana(_ text: String) -> Bool {
+        text.unicodeScalars.first.map { (0x3041...0x3096).contains($0.value) } ?? false
     }
 
     private static func isSingleKanji(_ text: String) -> Bool {
