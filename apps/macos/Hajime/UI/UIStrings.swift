@@ -684,7 +684,7 @@ enum UIStrings {
         static func hidden(by winners: String) -> String { "同じキーの行があるため無効: \(winners)" }
         static func partlyHidden(states: String, by winners: String) -> String { "\(states)では次の行が優先: \(winners)" }
         static let plainCharacter = "この状態ではこの文字を入力できなくなります"
-        static let capsLockNote = "ランプの点灯中は、英数入力が大文字になります。システム設定の入力ソースにある「CapsLock で切り替える」はオフにしてください。"
+        static let capsLockNote = "ランプの点灯中は、英数入力が大文字になります。システム設定の入力ソースで、CapsLock での切り替えをオフにしてください。"
         static func duplicateWarning(_ row: String) -> String { "同じキーの行より優先します: \(row)" }
         static func missing(state: String, command: String) -> String { "\(state)に「\(command)」のキーがありません" }
         static let addStandardKeys = "既定のキーを追加"
