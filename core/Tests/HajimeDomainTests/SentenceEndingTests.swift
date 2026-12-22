@@ -94,7 +94,7 @@ struct SentenceEndingTests {
 
     @Test("入力の全体が 1 語の名前なら，前の文が続いているときのほかは，名前とみる")
     func recognizesWholeName() {
-        let name = sentence([Word(text: "高岩", readingCount: 4, startsWithNoun: true, nameKind: .person)])
+        let name = sentence([Word(text: "高岩", readingCount: 4, startsWithNoun: true, isProperNoun: true)])
         #expect(SentenceEnding.isWholeName(name, preceding: ""))
         #expect(SentenceEnding.isWholeName(name, preceding: "そうですか。"))
         #expect(!SentenceEnding.isWholeName(name, preceding: "ずっと"))

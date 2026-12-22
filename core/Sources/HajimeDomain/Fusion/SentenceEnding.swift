@@ -85,7 +85,7 @@ public enum SentenceEnding {
     /// 読みからは決まらないので，1 番目を変えず，終助詞で終わる文を 2 番目に出す
     /// - Parameter preceding: 入力位置の前の文字
     public static func isWholeName(_ candidate: Candidate, preceding: String) -> Bool {
-        guard candidate.words.count == 1, candidate.words[0].nameKind != nil else { return false }
+        guard candidate.words.count == 1, candidate.words[0].isProperNoun else { return false }
         return preceding.last.map { $0.isNewline || DefaultSettings.languageModelSentenceEnds.contains($0) } ?? true
     }
 

@@ -1951,7 +1951,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                   isFunctionWord: functionWordIDs.contains(element.lcid) && functionWordIDs.contains(element.rcid),
                   isCommonNoun: element.lcid == CIDData.一般名詞.cid,
                   endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element),
-                  endsWithInflectedWord: inflectedWordIDs.contains { $0.contains(element.rcid) }, cannotModifyNoun: cannotModifyNoun(element))
+                  endsWithInflectedWord: inflectedWordIDs.contains { $0.contains(element.rcid) }, cannotModifyNoun: cannotModifyNoun(element),
+                  isProperNoun: nameKind(of: element) != nil && properNounIDs.contains(element.rcid))
         }
     }
 
@@ -2007,6 +2008,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 助詞のうち，終助詞(ね 279・よ 288・わ 291)と接続助詞(て 307・で 308・ので 316・ば 318)の範囲．同じく語ごとの ID を見て決めた
     private nonisolated static let sentenceFinalParticleIDs = 263...295
     private nonisolated static let conjunctiveParticleIDs = 296...330
+    /// 固有名詞(一般・人名・組織・地域)
+    private nonisolated static let properNounIDs = 1288...1294
     /// 活用する自立語と補助の語: 形容詞(11〜146)と動詞(561〜1280)
     private nonisolated static let inflectedWordIDs: [ClosedRange<Int>] = [11...146, 561...1280]
     /// 後ろの名詞にかからない形．形容詞の連用形(自立 35・36・49・51，接尾 89〜91・104，非自立 129・130・145)，助動詞の連用形(たく 399・400・451，なく 481)，
