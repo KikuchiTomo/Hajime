@@ -165,12 +165,15 @@ private struct InputTab: View {
                 }
             }
             BuiltLater(stage: 1) {
-                Section(heading: UIStrings.Arrange.lettersAndCommit) {
-                    ResettableToggle(model: model, title: UIStrings.More.shiftStartsAlphabet, keyPath: \.shiftStartsAlphabet)
-                    Text(UIStrings.More.shiftStartsAlphabetNote).font(.caption).foregroundStyle(.secondary)
+                Section(heading: UIStrings.Arrange.letters) {
+                    NotedRow(UIStrings.More.shiftStartsAlphabetNote) {
+                        ResettableToggle(model: model, title: UIStrings.More.shiftStartsAlphabet, keyPath: \.shiftStartsAlphabet)
+                    }
                     ResettableToggle(model: model, title: UIStrings.Arrange.cyclesLetterCase, keyPath: \.cyclesLetterCase, name: UIStrings.Settings.cyclesLetterCase)
-                    ResettableToggle(model: model, title: UIStrings.Settings.punctuationCommits, keyPath: \.punctuationCommits)
-                    ResettableToggle(model: model, title: UIStrings.Settings.questionExclamationCommits, keyPath: \.questionExclamationCommits)
+                }
+                Section(heading: UIStrings.Arrange.commit) {
+                    ResettableToggle(model: model, title: UIStrings.Arrange.punctuationCommits, keyPath: \.punctuationCommits, name: UIStrings.Settings.punctuationCommits)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.questionExclamationCommits, keyPath: \.questionExclamationCommits, name: UIStrings.Settings.questionExclamationCommits)
                 }
                 Section(heading: UIStrings.Arrange.keypad) {
                     ResettableToggle(model: model, title: UIStrings.Arrange.keypadDirect, keyPath: \.keypadDirect, name: UIStrings.Features.keypadDirect)
@@ -243,8 +246,11 @@ private struct ConversionTab: View {
     var body: some View {
         Form {
             Section(heading: UIStrings.Arrange.precisionAndOrder) {
-                ResettablePicker(model: model, title: UIStrings.Settings.zenzaiModel, keyPath: \.zenzaiModel, label: UIStrings.Settings.label(for:))
-                ZenzaiCombinedNote(model: model)
+                NotedRow {
+                    ResettablePicker(model: model, title: UIStrings.Settings.zenzaiModel, keyPath: \.zenzaiModel, label: UIStrings.Settings.label(for:))
+                } note: {
+                    ZenzaiCombinedNote(model: model)
+                }
                 ResettableToggle(model: model, title: UIStrings.Arrange.segmentOrder, keyPath: \.contextualSegmentCandidates, name: UIStrings.More.contextualSegmentCandidates)
                 ResettableToggle(model: model, title: UIStrings.Arrange.candidateOrder, keyPath: \.candidateReranking, name: UIStrings.Settings.candidateReranking)
                 DetailsRows(model: model, details: .model, changes: [SettingsChange(\.jinenModel)]) {
@@ -294,7 +300,7 @@ private struct ZenzaiCombinedNote: View {
 
     var body: some View {
         if model.settings.zenzaiModel == .combined {
-            Text(UIStrings.Settings.zenzaiCombinedNote).font(.caption).foregroundStyle(.secondary)
+            Text(UIStrings.Settings.zenzaiCombinedNote)
         }
     }
 }
@@ -311,8 +317,9 @@ private struct UsageTab: View {
         let counts = model.usageCounts
         Form {
             Section {
-                ResettableToggle(model: model, title: UIStrings.Settings.recordsUsage, keyPath: \.recordsUsage)
-                Text(UIStrings.Settings.usageNote).font(.caption).foregroundStyle(.secondary)
+                NotedRow(UIStrings.Settings.usageNote) {
+                    ResettableToggle(model: model, title: UIStrings.Settings.recordsUsage, keyPath: \.recordsUsage)
+                }
             }
             Section(heading: UIStrings.Settings.usageTab) {
                 LabeledContent(UIStrings.Settings.firstCandidateRate, value: counts.firstCandidateRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "-")

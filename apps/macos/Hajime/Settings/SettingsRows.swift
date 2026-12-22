@@ -23,6 +23,28 @@ extension Section where Parent == SettingsHeading, Content: View, Footer == Empt
     }
 }
 
+/// 説明の付いた項目．説明は項目の名前のすぐ下，同じ行の中に置く(別の行にすると，あいだに区切り線が入って別の項目に見える)
+struct NotedRow<Content: View, Note: View>: View {
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let note: () -> Note
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Size.Space.fine) {
+            content()
+            note()
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+extension NotedRow where Note == Text {
+    init(_ note: String, @ViewBuilder content: @escaping () -> Content) {
+        self.init(content: content) { Text(note) }
+    }
+}
+
 /// 既定から変えた項目に印と「既定に戻す」ボタンを付ける(項目 48．どこを変えたかを見て，一つずつ戻せるように)
 struct ResettableRow<Value: Equatable, Content: View>: View {
     @ObservedObject var model: SettingsModel

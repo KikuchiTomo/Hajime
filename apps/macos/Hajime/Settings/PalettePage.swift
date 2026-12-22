@@ -28,11 +28,16 @@ struct PalettePage: View {
                 ResettableToggle(model: model, title: UIStrings.Features.handwriting, keyPath: \.handwriting)
                 ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
                     .disabled(model, unless: \.palette)
+                // 記録を消すボタンが無ければ 1 項目だけになるので，節に分けない
+                if model.clearPaletteHistory == nil {
+                    ResettableToggle(model: model, title: UIStrings.Palette.recordsHistory, keyPath: \.paletteRecordsHistory)
+                        .disabled(model, unless: \.palette)
+                }
             }
-            Section(heading: UIStrings.Arrange.paletteHistory) {
-                Group {
-                    ResettableToggle(model: model, title: UIStrings.Arrange.paletteRecordsHistory, keyPath: \.paletteRecordsHistory, name: UIStrings.Palette.recordsHistory)
-                    if let clear = model.clearPaletteHistory {
+            if let clear = model.clearPaletteHistory {
+                Section(heading: UIStrings.Arrange.paletteHistory) {
+                    Group {
+                        ResettableToggle(model: model, title: UIStrings.Arrange.paletteRecordsHistory, keyPath: \.paletteRecordsHistory, name: UIStrings.Palette.recordsHistory)
                         Button(UIStrings.Arrange.paletteClearHistory) { confirmingClear = true }
                             .accessibilityLabel(UIStrings.Palette.clearHistory)
                             .confirmationDialog(UIStrings.Palette.clearHistoryQuestion, isPresented: $confirmingClear) {
@@ -41,8 +46,8 @@ struct PalettePage: View {
                                 Text(UIStrings.Palette.clearHistoryNote)
                             }
                     }
+                    .disabled(model, unless: \.palette)
                 }
-                .disabled(model, unless: \.palette)
             }
             Section(heading: UIStrings.Arrange.paletteKeys) {
                 Group {

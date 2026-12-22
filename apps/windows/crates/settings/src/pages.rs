@@ -1639,17 +1639,24 @@ fn input() -> Vec<Section> {
             ]),
         ),
         Section::new(
-            arrange::LETTERS_AND_COMMIT,
+            arrange::LETTERS,
             vec![
                 Row::toggle(more::SHIFT_STARTS_ALPHABET, "shiftStartsAlphabet"),
                 Row::note(more::SHIFT_STARTS_ALPHABET_NOTE),
                 Row::toggle(settings::CYCLES_LETTER_CASE, "cyclesLetterCase")
                     .shown_as(arrange::CYCLES_LETTER_CASE),
-                Row::toggle(settings::PUNCTUATION_COMMITS, "punctuationCommits"),
+            ],
+        ),
+        Section::new(
+            arrange::COMMIT,
+            vec![
+                Row::toggle(settings::PUNCTUATION_COMMITS, "punctuationCommits")
+                    .shown_as(arrange::PUNCTUATION_COMMITS),
                 Row::toggle(
                     settings::QUESTION_EXCLAMATION_COMMITS,
                     "questionExclamationCommits",
-                ),
+                )
+                .shown_as(arrange::QUESTION_EXCLAMATION_COMMITS),
             ],
         ),
         Section::new(
@@ -4019,7 +4026,8 @@ mod tests {
             vec![
                 Some("入力方式"),
                 Some("句読点と記号"),
-                Some("英字と確定"),
+                Some("英字"),
+                Some("確定"),
                 Some("テンキー"),
                 Some("入力モード")
             ]

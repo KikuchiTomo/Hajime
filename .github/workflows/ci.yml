@@ -14,7 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # 画像の書き出しは，ほかの検査と互いに止め合わない
+  group: ci-${{ github.ref }}${{ inputs.settings_pages && '-pages' || '' }}
   # 同じブランチ(main を含む)に新しいコミットが来たら，古い実行を止める．キャッシュは新しい実行が残す
   cancel-in-progress: true
 

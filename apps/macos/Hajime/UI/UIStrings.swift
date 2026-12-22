@@ -754,7 +754,8 @@ enum UIStrings {
         static let learningPage = "学習"
         /// 節の見出し
         static let punctuationAndSymbols = "句読点と記号"
-        static let lettersAndCommit = "英字と確定"
+        static let letters = "英字"
+        static let commit = "確定"
         static let keypad = "テンキー"
         static let inputMode = "入力モード"
         static let prediction = "予測"
@@ -850,6 +851,8 @@ enum UIStrings {
         static let alphanumericSpacing = "英数字との間に空白"
         static let numberSeparators = "数字の後の句読点"
         static let alphanumericHyphen = "英数字の後の長音"
+        static let punctuationCommits = "句読点"
+        static let questionExclamationCommits = "？と！"
         static let cyclesLetterCase = "大文字・小文字を切り替え"
         static let predictionFromCorrection = "修正後の読みでも予測"
         static let suggestionSkipCount = "非表示にする候補数"

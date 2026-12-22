@@ -21,9 +21,10 @@ struct LiveConversionPage: View {
                 }
             }
             Section(heading: UIStrings.Arrange.uncertain) {
-                ResettableToggle(model: model, title: UIStrings.Arrange.rereading, keyPath: \.rereading, name: UIStrings.More.rereading)
-                    .disabled(model, unless: \.liveConversion)
-                Text(UIStrings.Arrange.rereadingNote).font(.caption).foregroundStyle(.secondary)
+                NotedRow(UIStrings.Arrange.rereadingNote) {
+                    ResettableToggle(model: model, title: UIStrings.Arrange.rereading, keyPath: \.rereading, name: UIStrings.More.rereading)
+                        .disabled(model, unless: \.liveConversion)
+                }
                 DetailsRows(model: model, details: .rereading, changes: [SettingsChange(\.rereadingDelay), SettingsChange(\.dimsAgreedText)]) {
                     ResettableRow(model: model, keyPath: \.rereadingDelay) {
                         SecondsSlider(title: UIStrings.Arrange.rereadingDelay, value: model.binding(\.rereadingDelay), range: DefaultSettings.rereadingDelayRange, name: UIStrings.More.rereadingDelay)

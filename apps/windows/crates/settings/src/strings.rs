@@ -32,7 +32,8 @@ pub mod arrange {
     pub const LEARNING_PAGE: &str = "学習";
     /// 節の見出し
     pub const PUNCTUATION_AND_SYMBOLS: &str = "句読点と記号";
-    pub const LETTERS_AND_COMMIT: &str = "英字と確定";
+    pub const LETTERS: &str = "英字";
+    pub const COMMIT: &str = "確定";
     pub const KEYPAD: &str = "テンキー";
     pub const INPUT_MODE: &str = "入力モード";
     pub const PREDICTION: &str = "予測";
@@ -128,6 +129,8 @@ pub mod arrange {
     pub const ALPHANUMERIC_SPACING: &str = "英数字との間に空白";
     pub const NUMBER_SEPARATORS: &str = "数字の後の句読点";
     pub const ALPHANUMERIC_HYPHEN: &str = "英数字の後の長音";
+    pub const PUNCTUATION_COMMITS: &str = "句読点";
+    pub const QUESTION_EXCLAMATION_COMMITS: &str = "？と！";
     pub const CYCLES_LETTER_CASE: &str = "大文字・小文字を切り替え";
     pub const PREDICTION_FROM_CORRECTION: &str = "修正後の読みでも予測";
     pub const SUGGESTION_SKIP_COUNT: &str = "非表示にする候補数";

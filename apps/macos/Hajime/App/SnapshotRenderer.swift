@@ -206,6 +206,8 @@ enum SnapshotRenderer {
     private static func renderWholePages(to output: URL) {
         _ = NSApplication.shared
         let fixture = SettingsFixture.make(name: "whole-pages")
+        // 本番と同じく，パレットの記録を消すボタンを出す
+        fixture.model.clearPaletteHistory = {}
         let width = SettingsView.size.width - DesignTokens.Size.Settings.sidebarWidth
         for (appearance, suffix) in [(NSAppearance.Name.aqua, ""), (.darkAqua, "-dark")] {
             NSApp.appearance = NSAppearance(named: appearance)

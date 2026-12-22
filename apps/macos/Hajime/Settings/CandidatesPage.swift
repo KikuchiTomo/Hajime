@@ -27,8 +27,11 @@ struct CandidatesPage: View {
                         SecondsSlider(title: UIStrings.Arrange.branchShrinkDelay, value: model.binding(\.branchShrinkDelay), range: DefaultSettings.branchShrinkDelayRange, name: UIStrings.Choice.branchShrinkDelay)
                     }
                     ResettableToggle(model: model, title: UIStrings.Arrange.branchStartsOnTrunk, keyPath: \.branchStartsOnTrunk, name: UIStrings.Choice.branchStartsOnTrunk)
-                    ResettablePicker(model: model, title: UIStrings.Choice.convertingArrowStyle, keyPath: \.convertingArrowStyle, label: UIStrings.Choice.label(for:))
-                    ConvertingArrowNote(model: model)
+                    NotedRow {
+                        ResettablePicker(model: model, title: UIStrings.Choice.convertingArrowStyle, keyPath: \.convertingArrowStyle, label: UIStrings.Choice.label(for:))
+                    } note: {
+                        ConvertingArrowNote(model: model)
+                    }
                     ResettableToggle(model: model, title: UIStrings.Arrange.branchHintsAlways, keyPath: \.alwaysShowsBranchHints, name: UIStrings.Choice.branchHintsAlways)
                         .disabled(model, unless: \.showsKeyHints)
                 }
@@ -73,7 +76,7 @@ private struct ConvertingArrowNote: View {
 
     var body: some View {
         if model.settings.convertingArrowStyle == .automatic {
-            Text(UIStrings.Choice.convertingArrowNote).font(.caption).foregroundStyle(.secondary)
+            Text(UIStrings.Choice.convertingArrowNote)
         }
     }
 }
