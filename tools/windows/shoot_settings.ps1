@@ -27,6 +27,7 @@ function Save-Window($window, $path) {
 $number = 0
 foreach ($sequence in $Sequences) {
     $number++
+    $env:HAJIME_FIELD_LOG = Join-Path (Resolve-Path $Output) "fields-$number.txt"
     $process = Start-Process -FilePath $Exe -ArgumentList '--offline', '--theme', 'light' -PassThru
     try {
         $window = $null
@@ -46,6 +47,7 @@ foreach ($sequence in $Sequences) {
             if (-not $item) { throw "一覧に無いページ: $page" }
             $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
             Start-Sleep -Milliseconds $Wait
+            "$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() % 1000000) SHOT $page" | Add-Content (Join-Path $Output "fields-$number.txt")
             Save-Window $window (Join-Path $Output "window-$number-$step.png")
             Write-Output "window-$number-$step.png: $sequence の $page"
         }
