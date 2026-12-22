@@ -126,11 +126,16 @@ struct PlaygroundEngine {
         let readingIndexFile = CommandLine.arguments.contains("--no-reading-index-file") ? nil : dictionaryPath.map {
             URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent(DefaultSettings.readingIndexFileName)
         }
+        // 辞書と一緒に作った，語をその読みで読む割合．アプリと同じく，あれば使う．--no-reading-shares で使わない(比べるため)
+        let readingShares = CommandLine.arguments.contains("--no-reading-shares") ? nil : dictionaryPath.flatMap {
+            BundledDictionary.readingShares(at: URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent(DefaultSettings.readingSharesFileName))
+        }
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
                                             jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen,
                                             dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
                                             languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
-                                            searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"))
+                                            searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"),
+                                            readingShares: readingShares)
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)
         if zenzaiChoice != nil || jinen != nil {
             var settings = DefaultSettings.settings

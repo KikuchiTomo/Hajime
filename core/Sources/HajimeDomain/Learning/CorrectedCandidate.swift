@@ -46,6 +46,8 @@ extension Candidate {
         merged.endsWithParticle = words[last.index].endsWithParticle
         merged.endsWithSentenceFinalParticle = words[last.index].endsWithSentenceFinalParticle
         merged.endsWithSokuon = words[last.index].endsWithSokuon
+        merged.endsWithInflectedWord = words[last.index].endsWithInflectedWord
+        merged.cannotModifyNoun = words[last.index].cannotModifyNoun
         return Array(words[..<first.index]) + [merged] + words[(last.index + 1)...]
     }
 }

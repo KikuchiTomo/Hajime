@@ -97,10 +97,14 @@ public enum DefaultSettings {
     #endif
 
     /// Linux のアプリ．名前は，GNOME Shell の拡張(Wayland の app_id か X11 の WM_CLASS)，Fcitx 5，IBus から届くもの．
-    /// 本物のデスクトップで届くのを確かめた名前だけを入れる．VS Code は macOS と同じ com.microsoft.VSCode でも届く．
+    /// 本物のデスクトップで届いたか，アプリのソースで確かめた名前だけを，小文字で入れる(ProfileRule.isShown が小文字で比べる)．
+    /// Ghostty と VS Code は，macOS と同じ名前(com.mitchellh.ghostty，com.microsoft.VSCode)でも届くので，ここには入れない．
     /// macOS と Windows の設定の画面には出さない(ProfileRule.isShown．Linux と Windows の画面の分け方は apps/windows/crates/settings/src/list.rs)
     public static let linuxTerminalRules: [ProfileRule] = [
         "gnome-terminal-server",
+        "org.gnome.terminal",
+        "org.gnome.ptyxis",
+        "org.gnome.console",
         "org.kde.konsole",
         "konsole",
         "kitty",
@@ -110,10 +114,20 @@ public enum DefaultSettings {
         "terminator",
         "tilix",
         "xfce4-terminal",
+        "lxterminal",
+        "mate-terminal",
+        "qterminal",
+        "org.wezfurlong.wezterm",
+        "org.kde.yakuake", // Wayland
+        "yakuake", // X11
+        "guake",
+        "urxvt",
+        "st-256color",
     ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) }
 
     public static let linuxProgrammingRules: [ProfileRule] = [
         "code",
+        "org.gnome.builder",
         "org.kde.kate",
         "geany",
         "gvim",
@@ -666,6 +680,8 @@ public enum DefaultSettings {
     /// Tatoeba の 4,000 文の前半 2,000 文で，候補の中から正解の文を選ぶ確率がいちばん高くなる値．
     /// この 2,000 文の第 1 候補の正解は 86.5% → 93.0%(直った 154，壊れた 24)．モデルを 1 つにしたときの値は 0.7608，0.1347，0.0537，-0.5348(92.3%)
     public static let combinedSelectionWeights = CombinedSelection.Weights(models: [0.5170, 0.3858], table: 0.1435, search: 0.0448, missing: -0.8373)
+    /// モデルを 1 つだけ使うときの重み(combinedSelectionWeights と同じ文で決めた値)．合議の前に，文がここで終わる見込みを混ぜるときに使う
+    public static let singleModelSelectionWeights = CombinedSelection.Weights(models: [0.7608], table: 0.1347, search: 0.0537, missing: -0.5348)
     /// 文全体の候補を学習した重みで選び直せたとき(SentenceRanking)の重み．探索の値の代わりに，選び直しに使った点数(learned)を足す．
     /// 選び直しの重みと言語モデルの点数の目盛りに合わせた値なので，どちらかを替えたら決め直す．
     /// 2026-12-13 に，Tatoeba の 2,000 文・書き分けの文と 1 語の開発用の半分で決め，残りの開発用の 7,563 行で確かめた
@@ -676,6 +692,12 @@ public enum DefaultSettings {
     /// 点数を足して選んだ第 1 候補の，ひらがなを漢字に替えただけの表記(NotationPromotion)を，点数の差がこの値(足した点数の目盛り)以内なら第 1 候補にする．0 以下なら替えない．
     /// 2026-12-18 に，Tatoeba・ウェブ・Wikipedia の開発用の文(約 1,500 文の抜き取り)で，壊れた文が 0 のまま直った文が最も多い幅から選んだ
     public static let notationPromotionMargin = 0.8
+    /// 文がここで終わる見込み(SentenceEndMixture)．0 なら混ぜない．途中で確定する文もあるので 1 にはしない．
+    /// 0.5 と 0.9 を，終助詞の文 896 とふつうの文 500 で比べて選んだ(終助詞が漢字になる文は 37 → 0.5 で 18，0.9 で 2．2026-12-22)．
+    /// 使うのは，1 番目の候補の終わりが文を終われない形のときだけ(SentenceEnding)
+    public static let sentenceEndProbability = 0.9
+    /// 文の終わりの読みがこれなら，終わりの漢字(すぐに寝)を終助詞のかなにした文も候補にする(SentenceEnding)
+    public static let sentenceFinalEndings = ["ね", "よ", "な", "わ", "さ", "の", "か", "ぞ", "ぜ", "や", "よね", "よな", "かな", "かね", "かよ", "のか", "のね", "のよ", "のさ", "わね", "わよ", "さね"]
     /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数
     public static let listRankedLeadCount = 3
     /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．調整用の文 1,000 文(評価の文とは別)で決めた．
@@ -832,8 +854,12 @@ public enum DefaultSettings {
     public static let maximumRuleListFileBytes = 1024 * 1024
     /// 同梱の辞書(BundledDictionary)のファイルごとの SHA-256 の一覧の大きさの上限．v0.5.3 は 8060 行で約 700KB
     public static let maximumBundledDictionaryManifestBytes = 4 * 1024 * 1024
-    /// 同梱の辞書のファイル 1 つの大きさの上限．v0.5.3 でいちばん大きいファイルは約 1MB
-    public static let maximumBundledDictionaryFileBytes = 64 * 1024 * 1024
+    /// 同梱の辞書のファイル 1 つの大きさの上限．本文を 1 つにまとめたファイルが約 290MB
+    public static let maximumBundledDictionaryFileBytes = 1024 * 1024 * 1024
+    /// 起動のときに同梱の辞書が合わなかったとき，確かめ直すまでの時間(秒)．更新の途中で起動したときは，更新が終われば合う
+    public static let dictionaryRetryDelay = 60.0
+    /// 確かめ直すまでの時間の上限(秒)．合わないたびに倍にし，ここで止める
+    public static let maximumDictionaryRetryDelay = 3600.0
     /// 起動のときに同梱のモデルと辞書を確かめた結果の記録(ADR 0017)のファイルの名前．利用者ごとの，この端末だけの場所に置く
     public static let verificationRecordFileName = "verification-record.json"
     /// 記録のファイルの大きさの上限．確かめるもの 5 つで 2KB ほど
@@ -878,6 +904,11 @@ public enum DefaultSettings {
     public static let termDictionaryFileName = "terms.tsv"
     /// 同梱の辞書の中の，予測に使う読みの索引(ReadingIndex)のファイルの名前
     public static let readingIndexFileName = "reading-index.bin"
+    /// 入力の始まりが，前の語に付く語から始まる割合(20|歳，WWDC|等)．アプリが前の文字を教えないときに使う．
+    /// Wikipedia とウェブの文 16 万行の，確定の切れ目になりやすい所(文節の始まりと，英数字から日本語に替わる所)827,643 か所のうち 41,652 か所
+    public static let attachedStartShare = 0.0503
+    /// 同梱の辞書の中の，語をその読みで読む割合(ReadingShares)のファイルの名前
+    public static let readingSharesFileName = "reading-shares.tsv"
     /// 同梱の辞書の中の，再変換に使う表記の索引(SurfaceIndex)のファイルの名前
     public static let surfaceIndexFileName = "surface-index.bin"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする

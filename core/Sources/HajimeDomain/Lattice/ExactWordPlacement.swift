@@ -50,15 +50,18 @@ public struct ExactWordPlacement: Sendable, Equatable {
               let offsets = isWholeInput ? whole : segment else { return candidates }
         let offset = Self.endsWithFunctionWord(first, in: candidates) ? offsets.particle
             : count >= DefaultSettings.exactWordLongReading ? offsets.long : offsets.short
-        guard let offset, offset > 0, candidates.count > offset else { return candidates }
+        // 決まった位置に出す候補(登録した語・コマンド)の前には置かない
+        guard let base = offset, base > 0 else { return candidates }
+        let start = max(base, isWholeInput ? (candidates.lastIndex(where: \.keepsPlace) ?? -1) + 1 : 0)
+        guard candidates.count > start else { return candidates }
         let exact = candidates.indices.filter { Self.isExactWord(candidates[$0], reading: reading) }
         let isRare = { (index: Int) in Self.value(candidates[index]) < DefaultSettings.exactWordRareValue }
         let isVerified = { (index: Int) in candidates[index].dictionaryValue.map { $0 < DefaultSettings.exactWordVerifiedValue } ?? false }
-        let matches = exact.filter { $0 >= offset && isVerified($0) }
+        let matches = exact.filter { $0 >= start && isVerified($0) }
             .sorted { (Self.value(candidates[$0]), $1) > (Self.value(candidates[$1]), $0) }
             .prefix(limit)
         guard !matches.isEmpty else { return candidates }
-        let target = max(offset, (exact.last { !isRare($0) } ?? -1) + 1)
+        let target = max(start, (exact.last { !isRare($0) } ?? -1) + 1)
         let moved = Set(matches)
         let rest = { (range: Range<Int>) in range.filter { !moved.contains($0) }.map { candidates[$0] } }
         return rest(0..<target) + matches.map { candidates[$0] } + rest(target..<candidates.count)

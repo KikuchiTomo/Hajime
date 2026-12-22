@@ -14,9 +14,6 @@ Recommends:     hunspell-en-US
 # 手書き入力の認識に使う(無ければ，手書きのウィンドウに案内が出る)
 Recommends:     zinnia
 Recommends:     zinnia-tomoe-ja
-Recommends:     fcitx5-gtk
-Recommends:     fcitx5-qt
-Recommends:     fcitx5-configtool
 Recommends:     google-noto-sans-cjk-fonts
 Recommends:     google-noto-color-emoji-fonts
 # 更新の自動の確認(設定でオンにしたときだけ使う．無ければ，その確認だけが動かない)

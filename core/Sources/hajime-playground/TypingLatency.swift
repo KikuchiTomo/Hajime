@@ -264,6 +264,10 @@ final class TypingLatencyProbe {
         }
     }
 
+    /// 裏の変換が届くまで待つ上限(ミリ秒)．決まった間隔で打たない評価の道具が使う．
+    /// 100 では，混んだ機械で待ちきれずに次のキーを打つことがあり，同じプログラムでも候補の一覧が回ごとに変わった
+    nonisolated static let quietLimit = 600_000.0
+
     /// 裏で求めている変換が届き，打鍵の合間の変換も済むまで待つ．limit(ミリ秒)たっても済まなければ戻る．
     /// 打鍵の間隔より速く済む処理を待つ時間を省いて，決まった間隔で打ったときと同じ順に進めるために使う(--evaluate-typing)
     func waitUntilQuiet(limit: Double) async {

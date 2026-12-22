@@ -50,6 +50,22 @@ struct BundledDictionaryTests {
         #expect(try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).readingIndexURL == directory.appendingPathComponent(name))
     }
 
+    @Test("語をその読みで読む割合は，一覧にあって確かめたときだけ使い，形が正しくなければ使わない(辞書はそのまま使える)")
+    func readingShares() throws {
+        let name = DefaultSettings.readingSharesFileName
+        let (plain, plainSHA256) = try makeDictionary()
+        try Data("ヒョウ\t氷\t-7\n".utf8).write(to: plain.appendingPathComponent(name))
+        #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).readingShares == nil)
+        for (text, isValid) in [("ヒョウ\t氷\t-7\n", true), ("abc", false)] {
+            let data = Data(text.utf8)
+            let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(FileDigest.sha256(of: data))  \(name)\n")
+            try data.write(to: directory.appendingPathComponent(name))
+            let dictionary = try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256)
+            #expect(dictionary.readingSharesURL == directory.appendingPathComponent(name))
+            #expect((dictionary.readingShares != nil) == isValid)
+        }
+    }
+
     @Test("表記の索引は，一覧にあって確かめたときだけ使う(索引の無い古い辞書でも使える)")
     func surfaceIndex() throws {
         let (plain, plainSHA256) = try makeDictionary()

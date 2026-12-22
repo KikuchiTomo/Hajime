@@ -29,16 +29,32 @@ public struct BundledDictionary: Sendable, Equatable {
     /// アプリの中で辞書を置くディレクトリの名前
     public static let directoryName = "Dictionary"
     static let manifestName = "SHA256SUMS"
-    /// azooKey のエンジンが辞書として読むのに要るファイル．一覧にこれが無ければ辞書として使わない
-    static let requiredFile = "louds/charID.chid"
+    /// azooKey のエンジンが辞書として読むのに要るファイル．一覧にこのどれかが無ければ辞書として使わない．
+    /// 本文を 1 つのファイルにまとめた形(DictionaryPackFile)と，まとめる前の形の両方を読む
+    static let requiredFiles = [DictionaryPackFile.name, "louds/charID.chid"]
 
     public let url: URL
     /// 専門用語の辞書(R-29)のファイル．一覧にあって確かめたときだけ持つ(v0.5.0 より前の辞書には無い)
     public let termDictionaryURL: URL?
     /// 予測に使う読みの索引(ReadingIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.0 より前の辞書には無い)
     public let readingIndexURL: URL?
+    /// 語をその読みで読む割合(ReadingShares)のファイル．一覧にあって確かめたときだけ持つ(v0.6.1 より前の辞書には無い)
+    public let readingSharesURL: URL?
+
+    /// 語をその読みで読む割合．ファイルが無いか，形が正しくなければ nil(足さずに変換する)
+    public var readingShares: ReadingShares? { readingSharesURL.flatMap(Self.readingShares(at:)) }
+
+    /// 割合のファイルを読む
+    public static func readingShares(at url: URL) -> ReadingShares? {
+        (try? String(contentsOf: url, encoding: .utf8)).flatMap { try? ReadingShares(text: $0) }
+    }
     /// 再変換に使う表記の索引(SurfaceIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.1 より前の辞書には無い)
     public let surfaceIndexURL: URL?
+
+    /// ディレクトリに，エンジンが辞書として読むファイルがあるか
+    static func isDictionary(at directory: URL) -> Bool {
+        requiredFiles.contains { FileManager.default.fileExists(atPath: directory.appendingPathComponent($0, isDirectory: false).path) }
+    }
 
     /// ディレクトリを確かめてから作る．一覧かファイルのどれかが合わなければ使わない
     public static func verified(at directory: URL) throws(VerificationError) -> BundledDictionary {
@@ -70,7 +86,7 @@ public struct BundledDictionary: Sendable, Equatable {
             FileDigest.sha256(of: data) == expectedManifestSHA256 else { throw .manifestMismatch }
         guard let text = String(data: data, encoding: .utf8) else { throw .malformedManifest }
         let entries = try parse(text)
-        guard entries.contains(where: { $0.path == requiredFile }) else { throw .malformedManifest }
+        guard entries.contains(where: { requiredFiles.contains($0.path) }) else { throw .malformedManifest }
         let record = recording || previous != nil
             ? self.record(of: entries.map(Entry.init), in: directory, expectedManifestSHA256: expectedManifestSHA256) : nil
         if record == nil || record != previous {
@@ -84,6 +100,7 @@ public struct BundledDictionary: Sendable, Equatable {
         }
         return (BundledDictionary(url: directory, termDictionaryURL: listed(DefaultSettings.termDictionaryFileName),
                                   readingIndexURL: listed(DefaultSettings.readingIndexFileName),
+                                  readingSharesURL: listed(DefaultSettings.readingSharesFileName),
                                   surfaceIndexURL: listed(DefaultSettings.surfaceIndexFileName)), recording ? record : nil)
     }
 
@@ -98,6 +115,13 @@ public struct BundledDictionary: Sendable, Equatable {
             named.append((entry.path, stamp))
         }
         return VerificationRecord.Entry(location: directory.path, expectedSHA256: expectedManifestSHA256, files: FileStamp.digest(of: named))
+    }
+
+    /// 辞書のファイルが前と同じかを見分ける値．ディレクトリのすぐ下のファイルと requiredFiles の属性だけを見るので，中身は読まない．読めなければ nil
+    static func stamp(of directory: URL) -> String? {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []) + requiredFiles.filter { $0.contains("/") }
+        let stamps = names.compactMap { name in FileDigest.stamp(at: url(of: name, in: directory)).map { (name: name, stamp: $0) } }
+        return stamps.isEmpty ? nil : FileStamp.digest(of: stamps)
     }
 
     private static func url(of path: String, in directory: URL) -> URL {

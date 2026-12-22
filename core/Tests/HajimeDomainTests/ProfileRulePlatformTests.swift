@@ -22,7 +22,7 @@ struct ProfileRulePlatformTests {
 
     @Test("既定の Linux のアプリは，macOS にも Windows にも出さないが，判定には使う")
     func hidesLinuxDefaults() {
-        for name in ["konsole", "org.kde.konsole", "Alacritty"] {
+        for name in ["konsole", "org.kde.konsole", "Alacritty", "org.gnome.Terminal", "org.gnome.Ptyxis"] {
             #expect(!rule(name).isShown(on: .macOS))
             #expect(!rule(name).isShown(on: .windows))
             #expect(DefaultSettings.settings.profile(forApplication: name) == .terminal)

@@ -13,12 +13,14 @@ import HajimePersistence
 ///
 /// 「ん」は「nn」で打つ．文ごとに新しいセッションにし，確定で学んだことは文ごとに消す．
 /// 既定では，打鍵の間隔より速く済む処理を待つ時間を省く(裏の変換が届けば次のキーを打ち，打ち終えたあとの待ち時間も置かない)．
-/// 処理が打鍵の間隔に収まるあいだは，決まった間隔で打ったときと同じ順に進む．realTime なら実際に間隔と待ち時間を置く
+/// 裏の変換が届くまで必ず待つので(TypingLatencyProbe.quietLimit)，機械が混んでいても同じ順に進む．realTime なら実際に間隔と待ち時間を置く
 @MainActor
 enum TypingEvaluation {
     struct Options {
-        /// 打鍵の間隔(ミリ秒)
+        /// 打鍵の間隔(ミリ秒)．realTime のときだけ使う
         var interval: Double
+        /// realTime でないとき，裏の変換が届くのを待つ上限(ミリ秒)
+        var quietLimit = TypingLatencyProbe.quietLimit
         /// 打ち終えてから Enter か Space を押すまでの待ち(ミリ秒)．設定の「ライブ変換で漢字にするまで」より短ければ止まったときの表示を待たずに押し，
         /// 「打ち間違いを見直すまで」より短ければ見直しを待たずに押す
         var pause: Double
@@ -311,7 +313,7 @@ enum TypingEvaluation {
                 try? await Task.sleep(until: due, clock: .continuous)
             }
             _ = await MainActor.run { probe.press(key) }
-            if !options.realTime { await probe.waitUntilQuiet(limit: options.interval) }
+            if !options.realTime { await probe.waitUntilQuiet(limit: options.quietLimit) }
         }
         if options.realTime {
             try? await Task.sleep(for: .milliseconds(Int(options.pause)))
