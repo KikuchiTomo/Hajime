@@ -1699,6 +1699,18 @@ enum UIStrings {
         static func versionValue(_ version: String) -> String { "v\(version) (macOS)" }
         static let checkForUpdates = "更新を確認"
         static let checksForUpdates = "更新を自動で確認"
+        /// 2 つの AI モデルの状態
+        static let models = "AI モデル"
+        static let zenzai = "Zenzai"
+        static let jinen = "Jinen"
+        static func modelStatus(_ status: LanguageModelStatus) -> String {
+            switch status {
+            case .available: "使用可能"
+            case .unused: "使用しない"
+            case .missing: "ファイルなし"
+            case .failed: "読み込みに失敗"
+            }
+        }
         static let acknowledgements = "謝辞"
         static let noticesMissing = "謝辞のファイルが見つかりません"
         static let licenseText = "ライセンス全文"
