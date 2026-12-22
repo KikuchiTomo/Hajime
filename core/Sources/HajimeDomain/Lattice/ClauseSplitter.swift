@@ -514,6 +514,8 @@ public enum ClauseSplitter {
         // 前の語が数の中の記号(「.」)なら，続く英数字も同じまとまり
         if numberJoiners.contains(last), previous.text.count == 1, let start = earlier?.text.last { return joinsNumber(start, last, first) }
         if currencySigns.contains(last), isDigit(first) { return true }
+        // 「#」は，続く語に付いてタグや色の値になる(「#ff8800」「＃今日の」)
+        if previous.text == "#" || previous.text == "＃" { return !word.startsWithParticle }
         guard isDigit(last) else { return false }
         // 数だけの語に続く名詞は，助数詞か単位
         return unitSigns.contains(first)
