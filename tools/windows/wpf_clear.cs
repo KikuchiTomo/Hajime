@@ -238,11 +238,11 @@ static class Program {
             }
             times.Sort();
             Console.WriteLine("まとめ\t" + mode + " 矢印 100 回: 中央 " + times[times.Count / 2].ToString("0.0") + " ms，99 番目 " + times[Math.Min(98, times.Count - 1)].ToString("0.0") + " ms，2 秒で動かない " + lost + " 回"); Console.Out.Flush();
-        } else if (mode.StartsWith("edge-") || mode.StartsWith("edgeplain-")) {
+        } else if (mode.StartsWith("edge-") || mode.StartsWith("edgeplain-") || mode.StartsWith("edgetext-")) {
             // Edge の欄でも，続けて打つ場面を見る．ページは，欄の中身を窓の題に出す(パスワードは，字数と打ったとおりかだけ)
             int interval = int.Parse(mode.Split('-')[1]); expected = "aabbbcdefgh"; int bad = 0;
             string page = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "edge_test.html");
-            System.IO.File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>EDGETEST</title><textarea id=a autofocus></textarea><input id=b type=password><script>" +
+            System.IO.File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>EDGETEST</title><textarea id=a autofocus></textarea><input id=b type=" + (mode.StartsWith("edgetext-") ? "text" : "password") + "><script>" +
                 "const a=document.getElementById('a'),b=document.getElementById('b');setInterval(()=>{document.title='EDGETEST a='+a.value.replace(/\\n/g,'/')+' b='+b.value.length+(b.value==='" + expected + "'?' same':' differ')+' f='+(document.activeElement.id||'none')},50);</script>");
             string edge = new[] { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe" }[0];
             System.Diagnostics.Process.Start(edge, "--no-first-run --no-default-browser-check --user-data-dir=\"" + System.IO.Path.Combine(System.IO.Path.GetTempPath(), "edge_profile") + "\" --app=\"file:///" + page.Replace('\\', '/') + "\"");
@@ -252,7 +252,7 @@ static class Program {
             for (int i = 1; i <= 20; i++) {
                 var process = find(); if (process == null) { Console.WriteLine("まとめ\tedge の窓が見つかりません"); break; }
                 SetForegroundWindow(process.MainWindowHandle); Thread.Sleep(300); Press(0x74); Thread.Sleep(2500);
-                bool usesIme = mode.StartsWith("edge-");
+                bool usesIme = !mode.StartsWith("edgeplain-");
                 gap = interval; Type("kyouhaiitenkidesune"); if (usesIme) Press(0x0D); Press(0x09); Type(expected); gap = -1; Thread.Sleep(limited ? 25000 : 3000);
                 process = find(); string title = process == null ? "(窓が無い)" : process.MainWindowTitle;
                 if (!title.Contains("a=" + (usesIme ? "今日はいい天気ですね" : "kyouhaiitenkidesune") + " b=" + expected.Length + " same")) { bad++; Console.WriteLine("  " + i + "\t" + title); }
