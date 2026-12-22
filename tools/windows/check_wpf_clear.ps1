@@ -61,7 +61,7 @@ foreach ($current in 'stall', 'stallenter' | Where-Object { $_ -in $Mode }) {
 # つながって溜めたキーを送った直後に，もう一度エンジンが落ちても，同じ文字が 2 度入らず，失われもしないこと．
 # 落とす瞬間は決められないので，起動からの時間を少しずつ変えて試す
 if ('twice' -in $Mode) {
-    $crashed = 0; $wrong = 0; $delays = 200, 400, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1600, 1800, 2100, 2500
+    $crashed = 0; $wrong = 0; $delays = @(300, 350) + @(0..24 | ForEach-Object { 380 + $_ * 10 }) + @(700, 900)
     foreach ($delay in $delays) {
         $case = Invoke-Case 'twice' $delay
         if (-not $case.Finished) { $crashed++; continue }
