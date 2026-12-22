@@ -94,7 +94,10 @@ struct DictionaryPackFileTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let engine = try fixture.engine(try Self.fallbackDictionary(in: fixture.root))
-        let packed = BundledDictionary(url: fixture.packed, termDictionaryURL: nil, readingIndexURL: nil, surfaceIndexURL: nil)
+        let sharesFile = fixture.packed.appendingPathComponent(DefaultSettings.readingSharesFileName, isDirectory: false)
+        try "シ\t市\t-7\n".write(to: sharesFile, atomically: true, encoding: .utf8)
+        let packed = BundledDictionary(url: fixture.packed, termDictionaryURL: nil, readingIndexURL: nil, readingSharesURL: sharesFile, surfaceIndexURL: nil)
+        #expect(!engine.hasReadingShares)
         let delays = DictionaryRetryDelays(current: 0.01, maximum: 0.01)
 
         let (results, continuation) = AsyncStream<AzooKeyConverterEngine.DictionaryRetryResult>.makeStream()
@@ -103,6 +106,8 @@ struct DictionaryPackFileTests {
         var iterator = results.makeAsyncIterator()
         #expect(await iterator.next() == .failed(.manifestNotFound))
         #expect(await iterator.next() == .switched)
+        // 辞書と一緒に作ったデータ(読みの割合)も，一緒に切り替わる
+        #expect(engine.hasReadingShares)
 
         let broken = Attempts()
         engine.retryDictionary(verify: { _ = broken.next(); return .failure(.hashMismatch) }, stamp: { "same" }, delays: delays) { _ in }

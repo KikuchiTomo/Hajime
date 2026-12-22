@@ -21,13 +21,16 @@ public enum CombinedSelection {
         public var learned: Double?
         /// 利用者が前に直した語を含む候補に足す点数(直した変換の記録．R-33)．重みはかけず，そのまま足す．無ければ 0
         public var preference: Double
+        /// 候補の語をその読みで読む割合の点(ReadingShares)．0 以下
+        public var readingShare: Double
 
-        public init(models: [Double?], table: Double, search: Double?, learned: Double? = nil, preference: Double = 0) {
+        public init(models: [Double?], table: Double, search: Double?, learned: Double? = nil, preference: Double = 0, readingShare: Double = 0) {
             self.models = models
             self.table = table
             self.search = search
             self.learned = learned
             self.preference = preference
+            self.readingShare = readingShare
         }
     }
 
@@ -59,6 +62,8 @@ public enum CombinedSelection {
         return entries.map { entry in
             var total = weights.table * entry.table + weights.search * (entry.search ?? floor) + (entry.search == nil ? weights.missing : 0)
             total += weights.learned * (entry.learned ?? learnedFloor) + entry.preference
+            // log P(表記) に当たる点に log P(読み | 表記) を足すので，重みはかけない
+            total += entry.readingShare
             for (index, weight) in weights.models.enumerated() {
                 guard index < entry.models.count, let score = entry.models[index] else { return nil }
                 total += weight * score
