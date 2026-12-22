@@ -30,6 +30,7 @@ constexpr const char *ENGINE_NAME = "hajime";
 constexpr const char *MODE_PROPERTY = "InputMode";
 constexpr const char *MENU_PROPERTY = "HajimeMenu";
 constexpr const char *MENU_ITEM_PREFIX = "HajimeMenu.";
+constexpr const char *MENU_SEPARATOR_PREFIX = "HajimeMenuSeparator.";
 // JIS 配列の ¥ キーのキーの番号(evdev の KEY_YEN)．このキーは，日本語の配列では「\」の字を出す
 constexpr guint JIS_YEN_KEYCODE = 124;
 // 入力メニューの「単語の登録…」で，入力先で選んでいる文字として読む字数の上限(これより長ければ，語を入れずに登録の画面を開く)
@@ -185,7 +186,7 @@ struct HajimeEngine {
     gint shownDirect;
     guint wakeSource;
     guint panelSource;
-    // 入力メニューの項目の番号(項目の名前の番号から引く)
+    // 今の入力メニューにある項目の番号(押された項目が，まだあるかを確かめる)
     std::vector<uint32_t> *menuIds;
     // 入力先のアプリの名前(IBus 1.5.27 からの focus-in-id で知る．知らなければ空)
     std::string *application;
@@ -360,8 +361,10 @@ struct Field {
     Field &operator=(const Field &) = delete;
 };
 
+// 入力位置(画面の上の位置)．候補ウィンドウ(X11)を置く基準にする．GNOME の Wayland では，候補の画像は拡張が置くが，
+// パレットと手書きのウィンドウは XWayland のウィンドウなので，GNOME Shell が知らせる入力位置に置ける
 std::optional<HajimeRect> anchorFor(HajimeEngine *self, uint32_t display) {
-    return display == HAJIME_DISPLAY_WINDOW ? *self->start : std::nullopt;
+    return display == HAJIME_DISPLAY_WINDOW || display == HAJIME_DISPLAY_POPUP ? *self->start : std::nullopt;
 }
 
 void apply(HajimeEngine *self, uint32_t display);
@@ -413,21 +416,33 @@ void registerProperties(HajimeEngine *self, uint32_t display) {
     IBusPropList *items = ibus_prop_list_new();
     const size_t count = hajime_bridge_load_menu(bridge);
     self->menuIds->assign(count, 0);
+    std::vector<IBusProperty *> checkables;
     for (size_t index = 0; index < count; ++index) {
         const uint32_t id = hajime_bridge_menu_id(bridge, index);
         const char *label = hajime_bridge_menu_label(bridge, index);
         const bool checked = hajime_bridge_menu_checked(bridge, index) != 0;
         (*self->menuIds)[index] = id;
-        const std::string name = MENU_ITEM_PREFIX + std::to_string(index);
-        IBusProperty *item = ibus_property_new(name.c_str(), id == 0 ? PROP_TYPE_SEPARATOR : (checked ? PROP_TYPE_TOGGLE : PROP_TYPE_NORMAL),
+        const bool checkable = hajime_bridge_menu_checkable(bridge, index) != 0;
+        // 名前は並びの順ではなく項目の番号から作る．GNOME Shell は，エンジンを選んだときに受け取った項目を出し続けるので，
+        // あとで項目が増減しても(「手書き入力」など)，押した項目と名前が食い違わない
+        const std::string name = id == 0 ? MENU_SEPARATOR_PREFIX + std::to_string(index) : MENU_ITEM_PREFIX + std::to_string(id);
+        IBusProperty *item = ibus_property_new(name.c_str(), id == 0 ? PROP_TYPE_SEPARATOR : (checkable ? PROP_TYPE_TOGGLE : PROP_TYPE_NORMAL),
                                                ibus_text_new_from_string(label != nullptr ? label : ""), nullptr, nullptr, TRUE, TRUE,
                                                checked ? PROP_STATE_CHECKED : PROP_STATE_UNCHECKED, nullptr);
         ibus_prop_list_append(items, item);
+        if (checkable) {
+            checkables.push_back(IBUS_PROPERTY(g_object_ref(item)));
+        }
     }
     IBusProperty *menu = ibus_property_new(MENU_PROPERTY, PROP_TYPE_MENU, ibus_text_new_from_string("Hajime IME"), nullptr, nullptr, TRUE, TRUE,
                                            PROP_STATE_UNCHECKED, items);
     ibus_prop_list_append(list, menu);
     ibus_engine_register_properties(IBUS_ENGINE(self), list);
+    // GNOME Shell は，登録し直した項目を読まず，1 つずつの更新(名前と種類が同じもの)だけを読む．印の付け外しは更新でも知らせる
+    for (IBusProperty *item : checkables) {
+        ibus_engine_update_property(IBUS_ENGINE(self), item);
+        g_object_unref(item);
+    }
 }
 
 // IBus の候補の一覧を出し直す(候補のウィンドウを入力位置に置けないとき)
@@ -746,7 +761,13 @@ IBusEngine *createEngine(IBusFactory *factory, const gchar *name, gpointer) {
 }
 
 void reset(IBusEngine *engine) {
-    finish(reinterpret_cast<HajimeEngine *>(engine));
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    finish(self);
+    // 入力欄が組み立てをやめさせただけで，入力先はこの欄のまま(LibreOffice は，入力先になったあとにも reset を呼ぶ)．入力先になった
+    // 知らせはもう来ないので，ここで戻す．戻さないと，候補ウィンドウが入力中の文字の頭にそろわず，押した候補も入らない
+    if (self->focused != FALSE) {
+        focusedEngine = self;
+    }
     IBUS_ENGINE_CLASS(hajime_engine_parent_class)->reset(engine);
 }
 
@@ -808,8 +829,8 @@ void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
     if (property.substr(0, prefix.size()) != prefix) {
         return;
     }
-    const size_t index = static_cast<size_t>(std::strtoul(name + prefix.size(), nullptr, 10));
-    if (index >= self->menuIds->size() || (*self->menuIds)[index] == 0) {
+    const uint32_t id = static_cast<uint32_t>(std::strtoul(name + prefix.size(), nullptr, 10));
+    if (id == 0 || std::find(self->menuIds->begin(), self->menuIds->end(), id) == self->menuIds->end()) {
         return;
     }
     if (!*self->start) {
@@ -818,7 +839,7 @@ void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
     // 単語の登録に渡す，入力先で選んでいる文字(無ければ，語を入れずに登録の画面を開く)
     const std::string selected = selectedText(self, MAXIMUM_REGISTRATION_LENGTH);
     const Field field(self, 0, anchorFor(self, display));
-    hajime_bridge_menu_select(bridge, display, (*self->menuIds)[index], selected.empty() ? nullptr : selected.c_str(), &field.context);
+    hajime_bridge_menu_select(bridge, display, id, selected.empty() ? nullptr : selected.c_str(), &field.context);
     apply(self, display);
     // 「ライブ変換」の印を付け直す
     registerProperties(self, display);

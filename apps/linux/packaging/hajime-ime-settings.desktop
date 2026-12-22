@@ -9,3 +9,4 @@ Icon=hajime-ime
 Categories=Settings;Utility;
 Keywords=input method;IME;Japanese;日本語入力;
 StartupNotify=true
+StartupWMClass=hajime-settings

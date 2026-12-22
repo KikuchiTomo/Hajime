@@ -3,6 +3,7 @@
 //!
 //! 文字列はすべて UTF-8．ブリッジが返す文字列は，次に同じブリッジを呼ぶまで有効
 
+mod launch;
 pub mod popup;
 mod repeat;
 pub mod session;
@@ -13,7 +14,10 @@ mod ffi;
 use hajime_tsf::menu::Selection;
 use hajime_tsf::solo::{self, SoloTap};
 use ipc::client::EngineClient;
-use ipc::{FieldContext, InputMode, Key, KeyInput, Modifiers, Rect, RequestBody, ResponseBody};
+use ipc::{
+    FieldContext, InputMode, Key, KeyInput, MenuCommand, Modifiers, Rect, RequestBody, ResponseBody,
+};
+use launch::Launcher;
 use repeat::RepeatTracker;
 use session::{Output, Preedit, Session};
 use std::ffi::CString;
@@ -36,6 +40,8 @@ const MENU_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_M
 pub struct MenuItem {
     pub id: u32,
     pub label: CString,
+    /// 印を付け外しする項目か(今は付いていなくても)
+    pub checkable: bool,
     pub checked: bool,
 }
 
@@ -81,22 +87,7 @@ pub struct Bridge {
 impl Bridge {
     /// engine はエンジンの実行ファイル．動いていなければ起こす(動いていれば，起こしたものはすぐ終わる)
     pub fn new(engine: Option<&Path>) -> std::io::Result<Self> {
-        if let Some(engine) = engine {
-            // 起こせなくても入力は続ける(あとでつながれば使う)
-            if let Ok(mut child) = std::process::Command::new(engine)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-            {
-                // 終わったエンジン(もう動いていて，すぐ終わったものを含む)を引き取る．引き取らないと，終わったプロセスが残り続ける
-                let _ = std::thread::Builder::new()
-                    .name("hajime-engine-wait".into())
-                    .spawn(move || {
-                        let _ = child.wait();
-                    });
-            }
-        }
+        let launcher = Rc::new(Launcher::start(engine));
         let client = Rc::new(EngineClient::start_unix(ipc::unix::socket_path("engine")?)?);
         let (notify, sender) = UnixStream::pair()?;
         notify.set_nonblocking(true)?;
@@ -108,9 +99,9 @@ impl Bridge {
             cfg!(feature = "popup"),
         )?;
         Ok(Self {
-            window: Session::new(client.clone(), Display::Window),
-            panel_session: Session::new(client.clone(), Display::Client),
-            popup_session: Session::new(client.clone(), Display::Popup),
+            window: Session::new(client.clone(), Display::Window, launcher.clone()),
+            panel_session: Session::new(client.clone(), Display::Client, launcher.clone()),
+            popup_session: Session::new(client.clone(), Display::Popup, launcher),
             popup: popup::Panel::new(engine),
             client,
             receiver,
@@ -314,6 +305,7 @@ impl Bridge {
                 hajime_tsf::menu::Item::Separator => Some(MenuItem {
                     id: 0,
                     label: CString::default(),
+                    checkable: false,
                     checked: false,
                 }),
                 hajime_tsf::menu::Item::Command { id, .. }
@@ -324,6 +316,12 @@ impl Bridge {
                 hajime_tsf::menu::Item::Command { id, label, checked } => Some(MenuItem {
                     id,
                     label: c_string(label),
+                    checkable: matches!(
+                        hajime_tsf::menu::selection(id),
+                        Some(Selection::Command(
+                            MenuCommand::ToggleLiveConversion | MenuCommand::ToggleLearningPause
+                        ))
+                    ),
                     checked,
                 }),
             })

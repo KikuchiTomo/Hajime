@@ -136,9 +136,10 @@ void hajime_bridge_open_palette(HajimeBridge *bridge, uint32_t display, const Ha
 void hajime_bridge_caret(HajimeBridge *bridge, uint32_t display, const HajimeRect *rect, const HajimeRect *composition);
 /* 入力メニューの項目を今の設定に合わせて作り直し，項目の数を返す(Windows の入力メニューと同じ項目) */
 size_t hajime_bridge_load_menu(HajimeBridge *bridge);
-/* 項目の番号(0 なら区切りの線)・名前・印が付いているか */
+/* 項目の番号(0 なら区切りの線)・名前・印を付け外しする項目か・印が付いているか */
 uint32_t hajime_bridge_menu_id(HajimeBridge *bridge, size_t index);
 const char *hajime_bridge_menu_label(HajimeBridge *bridge, size_t index);
+int hajime_bridge_menu_checkable(HajimeBridge *bridge, size_t index);
 int hajime_bridge_menu_checked(HajimeBridge *bridge, size_t index);
 /* 選んだ項目(番号)を行う．selected は入力先で選んでいる文字(無ければ NULL．単語の登録に使う)．結果は key と同じに読む */
 void hajime_bridge_menu_select(HajimeBridge *bridge, uint32_t display, uint32_t id, const char *selected, const HajimeContext *context);
