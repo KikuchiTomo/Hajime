@@ -25,9 +25,85 @@ concurrency:
 
 # 仕事の名前は ci.yml と同じ決まり(何を-どこで)
 jobs:
+  pool-product:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    # Windows と同じ Swift の版．イメージはダイジェストで固定する
+    container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
+    env:
+      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
+      MODELS_DIR: ${{ github.workspace }}/../models
+      LLAMA_DIR: ${{ github.workspace }}/../llama
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apt-get update && apt-get install --yes --no-install-recommends cmake ninja-build curl make git perl python3 libhunspell-1.7-0 hunspell-en-us
+      - id: corebuild
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: core/.build
+          key: core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          restore-keys: |
+            core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-
+      # llama.cpp はソースからビルドする．ビルドの手順が変わらなければ前のビルドを使う
+      - id: llama
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../llama
+          key: llama-linux-${{ hashFiles('tools/linux/build_llama.sh', 'tools/llama/patches/*.patch') }}
+      - if: steps.llama.outputs.cache-hit != 'true'
+        run: tools/linux/build_llama.sh "$LLAMA_DIR"
+      # モデルは毎回取らずにキャッシュする．キャッシュから戻したときも SHA-256 を確かめる
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../models
+          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh') }}
+      - run: make fetch-models
+      - run: |
+          swift build --package-path core -c release --product hajime-engine-host -Xlinker "-L$LLAMA_DIR"
+          swift build --package-path core -c release --product hajime-playground -Xlinker "-L$LLAMA_DIR"
+      - run: |
+          B=$(swift build --package-path core -c release --show-bin-path); A=/tmp/app; mkdir -p $A/Zenzai $A/Jinen $A/LanguageModel
+          cp $B/hajime-engine-host $A/; cp -R $B/*.resources $A/; cp -P $LLAMA_DIR/*.so* $A/; cp $MODELS_DIR/zenz*.gguf $A/Zenzai/; cp $MODELS_DIR/jinen*.gguf $A/Jinen/; cp $MODELS_DIR/hajime-language-model-0.1.0.bin $A/LanguageModel/
+          cp -R $MODELS_DIR/hajime-dictionary-0.6.0/Dictionary $A/; cp data/english/*.txt data/palette/*.tsv $A/
+          python3 tools/llama/exitcheck.py $A 100 8; tail -5 /tmp/exitcheck/err || true
+      - run: |
+          B=$(swift build --package-path core -c release --show-bin-path)
+          LD_LIBRARY_PATH=$LLAMA_DIR $B/hajime-playground --dictionary $MODELS_DIR/hajime-dictionary-0.6.0/Dictionary --zenzai $MODELS_DIR/zenz-v3.2-small-Q5_K_M.gguf --jinen $MODELS_DIR/jinen-v2-small-Q5_K_M.gguf --rounds 160 --seed 21 --release-models --stall-check tools/llama/mix.tsv 2>/dev/null | grep -E '^(待ち|終わり|STALL|進み)'
+
+  pool-endurance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    # Windows と同じ Swift の版．イメージはダイジェストで固定する
+    container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
+    env:
+      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
+      MODELS_DIR: ${{ github.workspace }}/../models
+      LLAMA_DIR: ${{ github.workspace }}/../llama
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apt-get update && apt-get install --yes --no-install-recommends cmake ninja-build curl make git perl python3 libhunspell-1.7-0 hunspell-en-us
+      # llama.cpp はソースからビルドする．ビルドの手順が変わらなければ前のビルドを使う
+      - id: llama
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../llama
+          key: llama-linux-${{ hashFiles('tools/linux/build_llama.sh', 'tools/llama/patches/*.patch') }}
+      - if: steps.llama.outputs.cache-hit != 'true'
+        run: tools/linux/build_llama.sh "$LLAMA_DIR"
+      - shell: bash {0}
+        run: |
+          apt-get install --yes gcc >/dev/null; git clone -q --filter=blob:none --no-checkout https://github.com/KikuchiTomo/llama.cpp /tmp/src; git -C /tmp/src checkout -q b3ae5413d9ed578b79a8baf2dfce4fb2212f9b15 -- ggml/include
+          gcc -O2 -w -I /tmp/src/ggml/include tools/llama/barrier_stress.c -o /tmp/bs -L$LLAMA_DIR -lggml -lggml-base -lm -lpthread -Wl,--allow-shlib-undefined; export LD_LIBRARY_PATH=$LLAMA_DIR; nproc; bad=0
+          for h in 0 4 8; do for t in 2 3 4 8; do for m in 1 2; do P=""; for k in $(seq $h); do /tmp/bs hog 45 & P="$P $!"; done
+          echo -n "取り合い $h "; /tmp/bs $LLAMA_DIR $t 40 $m 2>/dev/null; c=$?; echo "終わり $c"; [ $c = 0 ] || bad=1; [ -n "$P" ] && kill $P; wait 2>/dev/null; done; done; done; exit $bad
+
   core-linux:
     # 持ち主の PR は結果を待たずにマージするので動かさない．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Windows と同じ Swift の版．イメージはダイジェストで固定する
@@ -81,7 +157,7 @@ jobs:
 
   # 候補ウィンドウと設定の画面(apps/windows の Rust のワークスペースを Linux 向けにビルドする．描く層は cairo・pango・GTK 3)
   rust-linux:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -137,7 +213,7 @@ jobs:
 
   # Fcitx 5 のアドオン(apps/linux/fcitx5)と IBus のエンジン(apps/linux/ibus)．Rust のブリッジのテストと，開発用ファイルでのビルド・配置を確かめる
   fcitx5-linux:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

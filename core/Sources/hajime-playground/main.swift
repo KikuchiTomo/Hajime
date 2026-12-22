@@ -311,6 +311,11 @@ MainActor.assumeIsolated {
                                        ledgerReadings: try arguments.value(of: "--ledger-readings").map {
                                            try String(contentsOfFile: $0, encoding: .utf8).split(whereSeparator: \.isNewline).map(String.init)
                                        })
+        } else if let file = arguments.value(of: "--stall-check") {
+            StallProbe.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService, terms: playground.terms,
+                           usesFusion: playground.usesFusion, rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 40,
+                           seed: arguments.value(of: "--seed").flatMap(UInt64.init) ?? 1, releases: CommandLine.arguments.contains("--release-models"),
+                           slow: arguments.value(of: "--pause-scale").flatMap(Double.init) ?? 1)
         } else if let file = arguments.value(of: "--evaluate-operations") {
             let presentations = (arguments.value(of: "--presentation") ?? CandidatePresentation.allCases.map(\.rawValue).joined(separator: ","))
                 .split(separator: ",").compactMap { CandidatePresentation(rawValue: String($0)) }

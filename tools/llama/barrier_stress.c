@@ -88,6 +88,23 @@ int main(int count, char **arguments) {
 #endif
     long wrong = 0;
     for (time_t end = time(NULL) + seconds; time(NULL) < end;) {
+        // 2: ときどき休み，スレッドの数を変え，持ち主ごと捨てて作り直す(眠っているスレッドの片づけと，休みのあとの起こし方を見る)
+        if (renews == 2) {
+            const int chance = rand() % 100;
+            if (chance < 5) {
+#ifdef _WIN32
+                Sleep(rand() % 4);
+#else
+                usleep((rand() % 4) * 1000);
+#endif
+            } else if (chance < 8) {
+                set_threads(backend, 1 + rand() % threads);
+            } else if (chance < 11) {
+                ggml_backend_free(backend);
+                backend = ggml_backend_dev_init(device, NULL);
+                set_threads(backend, 1 + rand() % threads);
+            }
+        }
         const float one = 1, two = 2;
         float answer = 0;
         ggml_backend_tensor_set(start, &one, 0, sizeof(one));
@@ -97,7 +114,7 @@ int main(int count, char **arguments) {
         if (answer != 1 + 2 * STEPS) wrong++;
         finished++;
     }
-    printf("スレッド %d %s: 計算 %ld 回，待ち合わせ 約 %.1f 万回，誤り %ld\n", threads, renews ? "作り直す" : "使い回す", finished,
+    printf("スレッド %d %s: 計算 %ld 回，待ち合わせ 約 %.1f 万回，誤り %ld\n", threads, renews == 2 ? "変えながら" : renews ? "持ち主の組" : "渡した組", finished,
            (double)finished * STEPS / 1e4, wrong);
     fflush(stdout);
     _Exit(wrong != 0);
