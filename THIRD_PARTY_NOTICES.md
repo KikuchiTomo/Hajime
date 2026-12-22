@@ -330,7 +330,7 @@ UNICODE LICENSE V3(全文は azooKey_emoji_dictionary_storage(Unicode の絵文�
 
 ## 日本語の文の中の英単語の回数(英単語の見分け)
 
-英単語が日本語の文の中に出る回数のデータ(data/english/word-counts.txt)は，次の文に出た英単語を数えて作ったもの(tools/english/count_words.py)．データにあるのは語と数だけで，元の文は含みません．載せる語は，英単語のデータ(SCOWL)と，このリポジトリで書いた英語の語の辞書(data/english/english-terms.txt)から選んでいます
+英単語が日本語の文の中に出る回数のデータ(data/english/word-counts.txt)は，次の文に出た英単語を数えて作ったもの(tools/english/count_words.py)．データにあるのは語と数だけで，元の文は含みません．同じ綴りの日本語の語(川崎 など)の回数は，かな漢字変換の辞書(hajime-dictionary)の読みと表記を使って数えたもので(tools/english/japanese_spellings.py)，表記は含みません．載せる語は，英単語のデータ(SCOWL)と，このリポジトリで書いた英語の語の辞書(data/english/english-terms.txt)から選んでいます
 データのライセンス: CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 
 - 日本語版 Wikipedia(https://ja.wikipedia.org/)．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)．zenz-v2.5-dataset に入っている文
