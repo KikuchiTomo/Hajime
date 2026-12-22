@@ -9,7 +9,7 @@ BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.6.0/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed evaluate-nasal evaluate-all release-metrics evaluate-engines setup check test test-debug test-zenzai tokens protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed evaluate-nasal evaluate-all release-metrics evaluate-engines setup check test test-debug test-zenzai tokens onboarding protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
@@ -30,6 +30,7 @@ check:
 	$(PYTHON) tools/protocol/generate.py --check
 	$(PYTHON) tools/tokens/generate_swift.py --check
 	$(PYTHON) tools/tokens/generate_rust.py --check
+	$(PYTHON) tools/onboarding/generate.py --check
 	$(PYTHON) tools/release/changelog.py check
 	$(PYTHON) -m unittest discover -s tools/evaluation -p 'test_*.py'
 
@@ -260,6 +261,11 @@ tokens:
 	$(PYTHON) tools/tokens/check_contrast.py
 	$(PYTHON) tools/tokens/generate_swift.py
 	$(PYTHON) tools/tokens/generate_rust.py
+
+# 初期設定ウィザードの文と場面(design/onboarding/pages.json)を検査し，Swift のソースに入れる．場面を変えたら，コマの正解も作り直す
+onboarding:
+	$(PYTHON) tools/onboarding/generate.py
+	cd apps/windows && HAJIME_WRITE_ONBOARDING_FRAMES=1 cargo test --locked -p settings --lib onboarding
 
 protocol:
 	$(PYTHON) tools/protocol/generate.py

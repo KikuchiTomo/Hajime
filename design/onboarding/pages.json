@@ -1,0 +1,2306 @@
+{
+  "$description": "初期設定ウィザードの章・ページ・場面・文・設定の割り当て(macOS・Windows・Linux で共通)．文はこのファイルだけに書く．書き方と検査は tools/onboarding/generate.py，コマに直す規則は HajimeDomain/Onboarding と settings::onboarding",
+  "ui": {
+    "windowTitle": "Hajime IME の初期設定",
+    "list": "一覧",
+    "close": "閉じる",
+    "skipChapter": "章をスキップ",
+    "finish": "終了",
+    "back": "戻る",
+    "next": "次へ",
+    "nextChapter": "次の章へ",
+    "start": "使用を開始",
+    "details": "詳細設定",
+    "operations": "操作",
+    "related": "関連する項目",
+    "isDefault": "既定",
+    "editIn": "設定の「%@」で編集",
+    "pages": "ページ",
+    "seen": "閲覧済み",
+    "quick": "推奨設定で開始",
+    "quickNote": "すべての項目に推奨の値を適用し、設定を省略します。",
+    "asOn": "設定がオンの場合の動作",
+    "play": "再生",
+    "keys": "キー操作",
+    "try": "試し入力",
+    "again": "もう一度",
+    "pressKey": "このキーを入力",
+    "typeKeys": "表示されたキーを順に入力",
+    "example": "入力例",
+    "copy": "コピー",
+    "copied": "コピー済み",
+    "newDocument": "新しい文書",
+    "scene": "場面",
+    "demo": "動作の見本",
+    "loading": "設定を読み込んでいます…",
+    "saveFailed": "設定を保存できませんでした。変換エンジンが起動しているか確認してください。"
+  },
+  "overview": [
+    { "page": "switch", "label": "入力モードの切り替え", "note": "キー" },
+    { "page": "style", "label": "入力方式", "note": "ローマ字・かな" },
+    { "page": "live", "label": "ライブ変換", "note": "自動の漢字変換" },
+    { "page": "view", "label": "候補の表示", "note": "3 種類" },
+    { "page": "theme", "label": "テーマ", "note": "10 種類" },
+    { "page": "updates", "label": "更新の確認", "note": "通知" }
+  ],
+  "keys": {
+    "common": { "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "HZ": "半角/全角" },
+    "mac": { "Ctrl": "⌃", "Opt": "⌥", "Shift": "⇧", "toJa": "かな", "toEn": "英数", "Backspace": "⌫" },
+    "win": { "Opt": "Alt", "toJa": "変換", "toEn": "無変換" },
+    "macSingle": { "toJa": "かな", "toEn": "かな" },
+    "winSingle": { "toJa": "半角/全角", "toEn": "半角/全角" }
+  },
+  "panel": {
+    "variants": ["ひらがな", "カタカナ", "ｶﾀｶﾅ", "全角英数", "半角英数"],
+    "stations": ["意味", "連想", "マクロ"],
+    "labels": {
+      "leftThumb": "左の親指キー", "rightThumb": "右の親指キー", "device": "このパソコン", "outside": "外部", "sharedFolder": "共有フォルダ",
+      "calculator": "電卓", "typed": "入力した文字", "learned": "学習した内容"
+    }
+  },
+  "places": {
+    "live": "ライブ変換と予測",
+    "conversion": "変換",
+    "correction": "タイプミス",
+    "language": "英語と日本語",
+    "romaji": "ローマ字",
+    "keys": "キー設定",
+    "apps": "アプリ毎の設定",
+    "dictionary": "ユーザー辞書",
+    "symbols": "絵文字と記号",
+    "commands": "コマンドと変換マクロ",
+    "appearance": "外観",
+    "learned": "学習",
+    "sync": "同期",
+    "backup": "バックアップ",
+    "about": "情報"
+  },
+  "chapters": [
+    { "id": "start", "name": "基本の設定", "color": "indigo" },
+    { "id": "type", "name": "入力", "color": "blue" },
+    { "id": "fix", "name": "タイプミスの修正", "color": "violet" },
+    { "id": "choose", "name": "候補の選択", "color": "teal" },
+    { "id": "handy", "name": "便利な変換", "color": "orange" },
+    { "id": "palette", "name": "パレットと手書き入力", "color": "crimson" },
+    { "id": "apps", "name": "アプリ毎の設定", "color": "navy" },
+    { "id": "dict", "name": "ユーザー辞書", "color": "green" },
+    { "id": "keys", "name": "キー設定とキー配列", "color": "indigo" },
+    { "id": "look", "name": "外観", "color": "crimson" },
+    { "id": "data", "name": "学習とプライバシー", "color": "navy" }
+  ],
+  "skipped": [
+    { "fields": ["reviewCorrectionTimeout", "lateCorrectionTimeout"], "reason": "待つ時間の上限で，変える人がほとんどいない" },
+    { "fields": ["romajiTableRows", "chordLayoutRows"], "reason": "ファイルで作る表の中身．ローマ字テーブルのページから設定の画面へ案内する" }
+  ],
+  "settings": {
+    "@switch": {
+      "kind": "pick",
+      "label": "入力モードの切り替えキー",
+      "fields": ["keymap"],
+      "options": [
+        { "value": "separate", "label": { "mac": "英数キーとかなキーで個別に切り替え", "win": "無変換キーと変換キーで個別に切り替え" } },
+        { "value": "single", "label": { "mac": "1 つのキーで切り替え", "win": "半角/全角キーで切り替え" } }
+      ]
+    },
+    "inputStyle": {
+      "kind": "pick",
+      "label": "入力方式",
+      "options": [
+        { "value": "romaji", "label": "ローマ字入力", "note": "例: ka → か" },
+        { "value": "kana", "label": "かな入力", "note": "キーに刻印されたかなを入力" },
+        { "value": "english", "label": "英字入力", "note": "英語を入力" },
+        { "value": "englishAuto", "label": "英字入力(自動)", "note": "英語と日本語を自動で判別" },
+        { "value": "thumbShift", "label": "親指シフト入力", "note": "文字キーと親指キーの同時打鍵" }
+      ]
+    },
+    "liveConversion": { "kind": "toggle", "label": "ライブ変換" },
+    "candidatePresentation": {
+      "kind": "pick",
+      "label": "候補の表示",
+      "options": [
+        { "value": "automatic", "label": "ツリー表示", "note": "文節毎の候補を線で連結" },
+        { "value": "segmentList", "label": "文節の一覧", "note": "選択中の文節の候補を縦に配置" },
+        { "value": "list", "label": "文全体の一覧", "note": "文全体の候補を縦に配置" }
+      ]
+    },
+    "theme": {
+      "kind": "pick",
+      "label": "テーマ",
+      "options": [
+        { "value": "automatic", "label": "標準" },
+        { "value": "indigo", "label": "インディゴ" },
+        { "value": "indigoNight", "label": "夜のインディゴ" },
+        { "value": "platinum", "label": "プラチナ" },
+        { "value": "desk", "label": "夜のデスク" },
+        { "value": "washi", "label": "和紙" },
+        { "value": "neon", "label": "ネオン" },
+        { "value": "terminal", "label": "ターミナル" },
+        { "value": "nordic", "label": "北欧" },
+        { "value": "contrast", "label": "高コントラスト" }
+      ]
+    },
+    "checksForUpdates": { "kind": "toggle", "label": "更新を自動で確認" },
+    "liveConversionDelay": { "kind": "num", "label": "ライブ変換の待ち時間", "min": 0.1, "max": 1.5, "step": 0.1, "unit": "秒" },
+    "liveConversionSkipLength": { "kind": "num", "label": "ライブ変換しない文字数", "min": 0, "max": 10, "step": 1, "unit": "文字以下", "zero": "オフ" },
+    "englishInputLiveConversion": { "kind": "toggle", "label": "英字入力のライブ変換" },
+    "wordLanguage.usesContext": { "kind": "toggle", "label": "直前の単語で判別" },
+    "wordLanguage.avoidsOffensive": { "kind": "toggle", "label": "不適切な変換を避ける" },
+    "englishSkipLength": { "kind": "num", "label": "英単語に変換しない文字数", "min": 0, "max": 10, "step": 1, "unit": "文字以下", "zero": "オフ" },
+    "wordLanguage.englishWords": { "kind": "list", "label": "常に英語にする単語", "where": "language" },
+    "wordLanguage.japaneseWords": { "kind": "list", "label": "常に日本語にする単語", "where": "language" },
+    "wordLanguage.rules": { "kind": "list", "label": "判別ルール", "where": "language" },
+    "englishWordCandidates": { "kind": "toggle", "label": "文中の英単語も候補に表示" },
+    "commonEnglishWordPosition": { "kind": "num", "label": "よく使う英単語の位置", "min": 2, "max": 9, "step": 1, "unit": "番目" },
+    "otherEnglishWordPosition": { "kind": "num", "label": "そのほかの英単語の位置", "min": 2, "max": 10, "step": 1, "unit": "番目" },
+    "otherEnglishWordMinimumLength": { "kind": "num", "label": "そのほかの英単語の文字数", "min": 4, "max": 8, "step": 1, "unit": "文字以上" },
+    "predictionDisplay": {
+      "kind": "pick",
+      "label": "入力中の予測",
+      "options": [
+        { "value": "off", "label": "オフ" },
+        { "value": "whenLiveConversionOff", "label": "ライブ変換がオフのとき" },
+        { "value": "always", "label": "常に" },
+        { "value": "afterPause", "label": "入力停止時" }
+      ]
+    },
+    "predictionDelay": { "kind": "num", "label": "予測の待ち時間", "min": 0.1, "max": 2, "step": 0.1, "unit": "秒" },
+    "predictionKeepsComposing": { "kind": "toggle", "label": "予測の選択時に確定しない" },
+    "predictionPrefersHistory": { "kind": "toggle", "label": "入力履歴の予測を優先" },
+    "predictionFromCorrection": { "kind": "toggle", "label": "修正後の読みからも予測" },
+    "hiddenPredictions": { "kind": "list", "label": "予測に表示しない語句", "where": "live" },
+    "suggestionDisplay": {
+      "kind": "pick",
+      "label": "入力中の候補",
+      "options": [{ "value": "off", "label": "オフ" }, { "value": "whenLiveConversionOff", "label": "ライブ変換がオフのとき" }, { "value": "always", "label": "常に" }]
+    },
+    "suggestionSkipCount": { "kind": "num", "label": "候補が少ないときは非表示", "min": 0, "max": 4, "step": 1, "unit": "件以下", "zero": "オフ" },
+    "showsReadingWindow": { "kind": "toggle", "label": "入力中の読みを表示" },
+    "punctuation": {
+      "kind": "pick",
+      "label": "句読点",
+      "options": [
+        { "value": "toutenKuten", "label": "、。" },
+        { "value": "commaPeriod", "label": "，．" },
+        { "value": "toutenPeriod", "label": "、．" },
+        { "value": "commaKuten", "label": "，。" }
+      ]
+    },
+    "brackets": { "kind": "pick", "label": "[ ] キーの文字", "options": [{ "value": "corner", "label": "「」" }, { "value": "square", "label": "［］" }] },
+    "slash": { "kind": "pick", "label": "/ キーの文字", "options": [{ "value": "nakaguro", "label": "・" }, { "value": "slash", "label": "／" }] },
+    "yenKey": {
+      "kind": "pick",
+      "label": "¥ キーの文字",
+      "options": [
+        { "value": "alwaysBackslash", "label": "\\" },
+        { "value": "alwaysYen", "label": "¥" },
+        { "value": "backslashInProgramming", "label": "エディタとターミナルのみ \\" }
+      ]
+    },
+    "spaceWidth": { "kind": "pick", "label": "スペース幅", "options": [{ "value": "halfwidth", "label": "半角" }, { "value": "fullwidth", "label": "全角" }] },
+    "numberWidth": { "kind": "pick", "label": "数字幅", "options": [{ "value": "halfwidth", "label": "半角" }, { "value": "fullwidth", "label": "全角" }] },
+    "alphabetWidth": { "kind": "pick", "label": "英字幅", "options": [{ "value": "halfwidth", "label": "半角" }, { "value": "fullwidth", "label": "全角" }] },
+    "numberSeparators": { "kind": "toggle", "label": "数字のあとはピリオドとカンマ" },
+    "alphanumericHyphen": { "kind": "toggle", "label": "英数字のあとはハイフン" },
+    "keypadDirect": { "kind": "toggle", "label": "テンキーの数字を半角で確定" },
+    "alphanumericSpacing": {
+      "kind": "pick",
+      "label": "日本語と英数字の間にスペースを入力",
+      "options": [{ "value": "off", "label": "しない" }, { "value": "letters", "label": "英字のみ" }, { "value": "lettersAndDigits", "label": "英字と数字" }]
+    },
+    "autoClosingBrackets": { "kind": "toggle", "label": "閉じ括弧を自動で入力" },
+    "punctuationCommits": { "kind": "toggle", "label": "句読点で確定" },
+    "questionExclamationCommits": { "kind": "toggle", "label": "？と！で確定" },
+    "shiftStartsAlphabet": { "kind": "toggle", "label": "Shift で英字入力" },
+    "typoCorrection": {
+      "kind": "pick",
+      "label": "タイプミスの修正",
+      "options": [{ "value": "off", "label": "オフ" }, { "value": "conservative", "label": "英単語のみ" }, { "value": "standard", "label": "英単語と日本語" }]
+    },
+    "correctionSensitivity": {
+      "kind": "pick",
+      "label": "修正レベル",
+      "options": [{ "value": "cautious", "label": "低" }, { "value": "standard", "label": "標準" }, { "value": "aggressive", "label": "高" }]
+    },
+    "correction.repeatedKeys": { "kind": "toggle", "label": "キーの二重入力" },
+    "correctionDelay": { "kind": "num", "label": "見直しの待ち時間", "min": 0.4, "max": 3, "step": 0.1, "unit": "秒" },
+    "showsSuggestions": { "kind": "toggle", "label": "もしかして補正" },
+    "correction.exceptions": { "kind": "list", "label": "修正しない語句", "where": "correction" },
+    "correction.rules": { "kind": "list", "label": "置き換え", "where": "correction" },
+    "remembersRejectedCorrections": { "kind": "toggle", "label": "修正の取り消しを学習" },
+    "misreadings": { "kind": "toggle", "label": "読み違いの候補" },
+    "looseReadings": { "kind": "toggle", "label": "誤って記憶したカタカナ語の候補" },
+    "phoneticSpelling": { "kind": "toggle", "label": "発音から推定した英単語の候補" },
+    "handShiftCorrection": { "kind": "toggle", "label": "手の位置のずれを修正(試験的)" },
+    "rereading": { "kind": "toggle", "label": "誤変換の可能性がある文節に別の候補を表示(試験的)" },
+    "rereadingDelay": { "kind": "num", "label": "別の候補の待ち時間", "min": 0.5, "max": 5, "step": 0.1, "unit": "秒" },
+    "dimsAgreedText": { "kind": "toggle", "label": "別の候補がない部分を薄く表示" },
+    "proofreading": { "kind": "toggle", "label": "ら抜き言葉・二重敬語などを指摘" },
+    "misuseNotes": { "kind": "toggle", "label": "誤用を指摘" },
+    "branchCandidatesPerPage": { "kind": "num", "label": "ツリー表示の候補数", "min": 3, "max": 9, "step": 1, "unit": "個" },
+    "branchSegmentsPerGroup": { "kind": "num", "label": "ツリー表示の文節数", "min": 0, "max": 8, "step": 1, "unit": "文節", "zero": "すべて" },
+    "branchWindowWidth": { "kind": "pick", "label": "ツリー表示の幅", "options": [{ "value": "fit", "label": "内容に合わせる" }, { "value": "fixed", "label": "固定" }] },
+    "branchShrinkDelay": { "kind": "num", "label": "ツリー表示を縮めるまでの時間", "min": 0, "max": 10, "step": 0.1, "unit": "秒" },
+    "showsKeyHints": { "kind": "toggle", "label": "キーの案内を表示" },
+    "alwaysShowsBranchHints": { "kind": "toggle", "label": "ツリー表示のキーの案内を常に表示" },
+    "showsFewerItems": { "kind": "toggle", "label": "ツリー表示を簡略化" },
+    "initialFocus": {
+      "kind": "pick",
+      "label": "最初に選択する文節",
+      "options": [{ "value": "start", "label": "先頭" }, { "value": "end", "label": "末尾" }, { "value": "automatic", "label": "自動" }]
+    },
+    "branchStartsOnTrunk": { "kind": "toggle", "label": "変換の直後に文節を選択" },
+    "convertingArrowStyle": {
+      "kind": "pick",
+      "label": "変換中の → キー",
+      "options": [{ "value": "automatic", "label": "自動" }, { "value": "segment", "label": "次の文節へ" }, { "value": "branch", "label": "意味・連想・マクロへ" }]
+    },
+    "numberKeySelection": { "kind": "toggle", "label": "数字キーで候補を選択" },
+    "listCandidatesPerPage": { "kind": "num", "label": "一覧の候補数", "min": 3, "max": 9, "step": 1, "unit": "個" },
+    "candidateGridColumns": { "kind": "num", "label": "表の列数", "min": 2, "max": 6, "step": 1, "unit": "列" },
+    "expandsGridOnPaging": { "kind": "toggle", "label": "ページ送りで表に展開" },
+    "cyclesLetterCase": { "kind": "toggle", "label": "英数キーで大文字・小文字を切り替え" },
+    "showsVariantRow": { "kind": "toggle", "label": "候補の上に文字種を表示" },
+    "homophoneNotes": { "kind": "toggle", "label": "意味と同音語を表示" },
+    "meaningPlacement": { "kind": "pick", "label": "意味の位置", "options": [{ "value": "side", "label": "吹き出し" }, { "value": "below", "label": "候補の下" }] },
+    "meaningSenseLimit": { "kind": "num", "label": "意味の数", "min": 1, "max": 5, "step": 1, "unit": "個" },
+    "showsPartOfSpeech": { "kind": "toggle", "label": "品詞を表示" },
+    "showsUsageExamples": { "kind": "toggle", "label": "用例を表示" },
+    "showsHomophones": { "kind": "toggle", "label": "同音語を表示" },
+    "contextualSegmentCandidates": { "kind": "toggle", "label": "文脈で候補を並べ替え" },
+    "listSegmentAlternatives": { "kind": "toggle", "label": "一部の文節が異なる候補も表示" },
+    "zenzaiModel": {
+      "kind": "pick",
+      "label": "変換モード",
+      "options": [{ "value": "accurate", "label": "精度優先" }, { "value": "fast", "label": "速度優先" }, { "value": "combined", "label": "自動" }]
+    },
+    "candidateReranking": { "kind": "toggle", "label": "2 番目以降の候補も文脈で並べ替え" },
+    "jinenModel": {
+      "kind": "pick",
+      "label": "Jinen モデルを併用",
+      "options": [
+        { "value": "automatic", "label": "自動" },
+        { "value": "small", "label": "small" },
+        { "value": "xsmall", "label": "xsmall" },
+        { "value": "off", "label": "使用しない" }
+      ]
+    },
+    "okuriganaStyle": {
+      "kind": "pick",
+      "label": "送り仮名",
+      "options": [{ "value": "standard", "label": "行う" }, { "value": "allowed", "label": "行なう" }, { "value": "engine", "label": "指定しない" }]
+    },
+    "prefersKatakana": { "kind": "toggle", "label": "カタカナ語を優先" },
+    "dateConversion": { "kind": "toggle", "label": "日付と時刻に変換" },
+    "calculation": { "kind": "toggle", "label": "計算" },
+    "keypadCalculation": { "kind": "toggle", "label": "テンキーの Enter で計算" },
+    "postalCodeConversion": { "kind": "toggle", "label": "郵便番号を住所に変換" },
+    "numberFormConversion": { "kind": "toggle", "label": "数字を丸数字などに変換" },
+    "numberFormGrouped": { "kind": "toggle", "label": "3 桁区切り" },
+    "numberFormCircled": { "kind": "toggle", "label": "丸数字" },
+    "numberFormParenthesized": { "kind": "toggle", "label": "括弧・ピリオド付きの数字" },
+    "numberFormKanji": { "kind": "toggle", "label": "漢数字" },
+    "numberFormRoman": { "kind": "toggle", "label": "ローマ数字" },
+    "valueConversion": { "kind": "toggle", "label": "単位・進数・色の値を変換" },
+    "emojiConversion": { "kind": "toggle", "label": "文節を絵文字に変換" },
+    "emojiWordConversion": { "kind": "toggle", "label": "単語を絵文字に変換" },
+    "emojiCandidatePosition": { "kind": "num", "label": "絵文字の位置", "min": 2, "max": 9, "step": 1, "unit": "番目" },
+    "emojiCandidateCount": { "kind": "num", "label": "絵文字の数", "min": 1, "max": 5, "step": 1, "unit": "個" },
+    "showsEmojiNames": { "kind": "toggle", "label": "絵文字の名前を表示" },
+    "symbolConversion": { "kind": "toggle", "label": "記号に変換" },
+    "latexConversion": { "kind": "toggle", "label": "LaTeX のコマンドに変換" },
+    "englishTermCandidates": { "kind": "toggle", "label": "英単語を候補に表示" },
+    "englishTerms": { "kind": "list", "label": "追加した単語", "where": "language" },
+    "association": { "kind": "toggle", "label": "連想変換" },
+    "associationLimit": { "kind": "num", "label": "連想の候補数", "min": 10, "max": 300, "step": 10, "unit": "個" },
+    "showsAssociationHint": { "kind": "toggle", "label": "連想の案内を表示" },
+    "associationDictionaries": { "kind": "list", "label": "連想辞書", "where": "conversion" },
+    "conversionMacros": { "kind": "toggle", "label": "連想変換で変換マクロも表示" },
+    "macroSkipsSameReading": { "kind": "toggle", "label": "かなの単語では読み付きのマクロを省略" },
+    "macros": { "kind": "list", "label": "変換マクロ", "where": "commands" },
+    "launcherCommands": { "kind": "toggle", "label": "読みでコマンドを実行" },
+    "commands": { "kind": "list", "label": "コマンド", "where": "commands" },
+    "palette": { "kind": "toggle", "label": "絵文字と記号のパレット" },
+    "paletteClosesAfterInsert": { "kind": "toggle", "label": "入力後に閉じる" },
+    "paletteRecordsHistory": { "kind": "toggle", "label": "履歴を記録" },
+    "paletteFrequentRows": { "kind": "num", "label": "よく使う文字の行数", "min": 0, "max": 4, "step": 1, "unit": "行", "zero": "非表示" },
+    "paletteColumns": { "kind": "num", "label": "列数", "min": 6, "max": 14, "step": 1, "unit": "列" },
+    "paletteRows": { "kind": "num", "label": "行数", "min": 3, "max": 12, "step": 1, "unit": "行" },
+    "paletteCellSize": { "kind": "num", "label": "マスの大きさ", "min": 28, "max": 64, "step": 2, "unit": "pt" },
+    "paletteScale": { "kind": "num", "label": "倍率", "min": 0.5, "max": 1.5, "step": 0.1, "percent": true, "unit": "%" },
+    "paletteShowsPreview": { "kind": "toggle", "label": "文字の説明を表示" },
+    "paletteShowsUnicodeName": { "kind": "toggle", "label": "Unicode の名前を表示" },
+    "paletteShowsReadings": { "kind": "toggle", "label": "読みを表示" },
+    "paletteShowsShortcodes": { "kind": "toggle", "label": "ショートコードを表示" },
+    "paletteShowsCodePoints": { "kind": "toggle", "label": "コードポイントを表示" },
+    "handwriting": { "kind": "toggle", "label": "手書き入力" },
+    "profileRules": { "kind": "list", "label": "アプリ毎の設定", "where": "apps" },
+    "terminalCommands": { "kind": "toggle", "label": "ターミナルでコマンドを英字で入力" },
+    "restrainsLiveConversionInCode": { "kind": "toggle", "label": "エディタとターミナルでは入力停止後に変換" },
+    "autoDirectModeInGames": { "kind": "toggle", "label": "ゲームでは英数入力に切り替え" },
+    "returnsToDirectInGames": { "kind": "toggle", "label": "ゲームでは Enter か Esc で英数入力に戻す" },
+    "@extraVocabulary": { "kind": "list", "label": "拡張辞書", "fields": [], "where": "dictionary" },
+    "userDictionary": { "kind": "list", "label": "ユーザー辞書", "where": "dictionary" },
+    "importedDictionaries": { "kind": "list", "label": "インポートした辞書", "where": "dictionary" },
+    "@linkedDictionaries": { "kind": "list", "label": "リンクしたファイル", "fields": [], "where": "dictionary" },
+    "dynamicDictionary": { "kind": "toggle", "label": "書式の展開" },
+    "termDictionary": { "kind": "toggle", "label": "専門用語辞書を使用" },
+    "termFields": { "kind": "note", "label": "分野", "where": "dictionary" },
+    "@keymapPreset": {
+      "kind": "pick",
+      "label": "プリセット",
+      "fields": ["keymap"],
+      "options": [
+        { "value": "standard", "label": "標準" },
+        { "value": "windows", "label": "Windows 風" },
+        { "value": "mac", "label": "Mac 風" },
+        { "value": "atok", "label": "ATOK 風" },
+        { "value": "emacs", "label": "Emacs 風" },
+        { "value": "vim", "label": "Vim 風" }
+      ]
+    },
+    "keymap": { "kind": "list", "label": "キー設定", "where": "keys" },
+    "escapeSwitchesToDirect": { "kind": "toggle", "label": "Esc で英数に切り替え" },
+    "keyboardLayout": {
+      "kind": "pick",
+      "label": "キー配列",
+      "options": [
+        { "value": "system", "label": "システムの設定" },
+        { "value": "abc", "label": "ABC" },
+        { "value": "us", "label": "US" },
+        { "value": "dvorak", "label": "Dvorak" },
+        { "value": "dvorakQwertyCommand", "label": "Dvorak - QWERTY ⌘" },
+        { "value": "colemak", "label": "Colemak" },
+        { "value": "onishi", "label": "大西配列" },
+        { "value": "colemakDH", "label": "Colemak-DH" },
+        { "value": "workman", "label": "Workman" }
+      ]
+    },
+    "romajiTable": {
+      "kind": "pick",
+      "label": "ローマ字テーブル",
+      "options": [
+        { "value": "standard", "label": "標準" },
+        { "value": "azik", "label": "AZIK" },
+        { "value": "tsuki", "label": "月配列 2-263 式" },
+        { "value": "custom", "label": "カスタム" }
+      ]
+    },
+    "customRomaji": { "kind": "list", "label": "追加したローマ字", "where": "romaji" },
+    "thumbShiftLayout": {
+      "kind": "pick",
+      "label": "親指シフトの配列",
+      "options": [
+        { "value": "nicola", "label": "NICOLA" },
+        { "value": "asuka", "label": "飛鳥" },
+        { "value": "tron", "label": "TRON" },
+        { "value": "shinGeta", "label": "新下駄" },
+        { "value": "shinJIS", "label": "新 JIS" }
+      ]
+    },
+    "thumbShiftKeys": {
+      "kind": "pick",
+      "label": "親指キー",
+      "options": [
+        { "value": "muhenkanHenkan", "label": { "mac": "英数 / かな", "win": "無変換 / 変換" } },
+        { "value": "spaceHenkan", "label": { "mac": "Space / かな", "win": "Space / 変換" } },
+        { "value": "muhenkanSpace", "label": { "mac": "英数 / Space", "win": "無変換 / Space" } }
+      ]
+    },
+    "thumbShiftWindow": { "kind": "num", "label": "同時打鍵の判定時間", "min": 50, "max": 200, "step": 10, "unit": "ミリ秒" },
+    "symbolRules": { "kind": "list", "label": "記号のキー", "where": "symbols" },
+    "showsModeIndicator": { "kind": "toggle", "label": "入力モードの切り替えを表示" },
+    "modeIndicatorDuration": { "kind": "num", "label": "入力モードの表示時間", "min": 0.3, "max": 3, "step": 0.1, "unit": "秒" },
+    "candidateFontSize": { "kind": "num", "label": "文字サイズ", "min": 12, "max": 24, "step": 1, "unit": "pt" },
+    "customThemes": { "kind": "list", "label": "カスタムテーマ", "fields": ["customThemes", "customThemeID"], "where": "appearance" },
+    "learning": {
+      "kind": "pick",
+      "label": "学習",
+      "options": [{ "value": "enabled", "label": "学習する" }, { "value": "readOnly", "label": "学習結果のみ使用" }, { "value": "disabled", "label": "学習しない" }]
+    },
+    "contextLearning": { "kind": "toggle", "label": "再選択した候補を優先" },
+    "recordsUsage": { "kind": "toggle", "label": "統計を記録" },
+    "@sync": { "kind": "list", "label": "同期", "fields": [], "where": "sync" }
+  },
+  "pages": [
+    {
+      "id": "welcome",
+      "chapter": "start",
+      "title": "Hajime IME の初期設定",
+      "body": "初期設定では、入力方式や表示など 6 項目の設定を選択します。",
+      "kind": "welcome",
+      "look": "doc",
+      "set": [],
+      "try": { "input": "kyouhaiitenkidesune", "text": "入力後に Enter で確定" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "ローマ字で入力", "type": "kyouhaiitenkidesune" },
+            { "wait": 400 },
+            { "cap": "自動で漢字に変換", "m": "今日はいい天気ですね", "ms": 1100 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "今日はいい天気ですね", "ms": 1600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "switch",
+      "chapter": "start",
+      "title": "入力モードの切り替え",
+      "body": "入力モードは、日本語入力と英数入力の 2 種類で、キーで切り替わります。",
+      "look": "chat",
+      "bubble": "明日は何時から？",
+      "set": ["@switch"],
+      "cards": true,
+      "os": { "mac": "JIS 配列以外のキーボードでは、キー設定で切り替えキーを割り当てられます。", "win": "半角/全角キーは、どちらの設定でも使用できます。" },
+      "see": ["capslock", "indicator"],
+      "try": { "input": "kyouha", "text": "入力モードを切り替えて入力" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "英数入力で入力", "mode": "A", "dt": "Meeting ", "p": { "k": "swkeys", "hit": "" }, "ms": 500 },
+            { "cap": "日本語入力に切り替え", "key": "toJa", "mode": "あ", "p": { "k": "swkeys", "hit": "toJa" }, "ms": 1000 },
+            { "type": "ha10ji", "p": { "k": "swkeys", "hit": "" } },
+            { "wait": 300 },
+            { "m": "は10時", "ms": 700 },
+            { "key": "Enter", "c": "Meeting は10時", "p": { "k": "swkeys", "hit": "" }, "ms": 500 },
+            { "cap": "英数入力に切り替え", "key": "toEn", "mode": "A", "p": { "k": "swkeys", "hit": "toEn" }, "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "style",
+      "chapter": "start",
+      "title": "入力方式",
+      "body": "入力方式は、キーと入力される文字の対応を決定します。",
+      "set": ["inputStyle"],
+      "cards": true,
+      "more": ["englishInputLiveConversion"],
+      "scenes": [
+        {
+          "when": { "inputStyle": "kana" },
+          "steps": [
+            { "cap": "キーに刻印されたかなを入力", "p": { "k": "kb", "kana": true }, "ms": 500 },
+            { "hit": "へ", "m": "_へ", "ms": 420 },
+            { "hit": "ん", "m": "_へん", "ms": 420 },
+            { "hit": "し", "m": "_へんし", "ms": 420 },
+            { "hit": "ん", "m": "_へんしん", "ms": 700 },
+            { "hit": "", "cap": "自動で漢字に変換", "m": "返信", "ms": 1500 }
+          ]
+        },
+        {
+          "when": { "inputStyle": "english" },
+          "steps": [{ "cap": "英語を入力", "lit": "hello", "ms": 1500 }, { "key": "Enter", "c": "hello", "ms": 1000 }]
+        },
+        {
+          "when": { "inputStyle": "englishAuto" },
+          "steps": [
+            { "cap": "英単語は英字のまま入力", "lit": "zoom ", "ms": 500 },
+            { "cap": "ローマ字は日本語に変換", "type": "dekaigi", "pre": "zoom " },
+            { "wait": 400 },
+            { "m": "zoom で会議", "ms": 1500 },
+            { "key": "Enter", "c": "zoom で会議", "ms": 1000 }
+          ]
+        },
+        {
+          "when": { "inputStyle": "thumbShift" },
+          "steps": [
+            { "cap": "文字キーと親指キーを同時打鍵", "p": { "k": "kb", "nicola": true }, "ms": 600 },
+            { "hit": "じ", "m": "_じ", "ms": 1100 },
+            { "cap": "文字キーのみを打鍵", "hit": "か", "m": "_じか", "ms": 700 },
+            { "hit": "ん", "m": "_じかん", "ms": 700 },
+            { "cap": "自動で漢字に変換", "hit": "", "m": "時間", "ms": 1500 }
+          ]
+        },
+        {
+          "steps": [
+            { "cap": "ローマ字で入力", "type": "hennsinn", "slow": 2.2, "p": { "k": "kb", "qwerty": true } },
+            { "wait": 400 },
+            { "cap": "自動で漢字に変換", "m": "返信", "ms": 1800 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "live",
+      "chapter": "start",
+      "title": "ライブ変換",
+      "body": "ライブ変換は、入力中の文字を自動で漢字に変換します。",
+      "look": "doc",
+      "set": ["liveConversion"],
+      "ops": [{ "key": "Space", "text": "変換" }, { "key": "Enter", "text": "確定" }, { "key": "Esc", "text": "取り消し" }],
+      "see": ["live-timing"],
+      "try": { "input": "kyouhaiitenkidesune", "text": "入力の停止後に自動で変換" },
+      "scenes": [
+        {
+          "when": { "liveConversion": false },
+          "steps": [
+            { "cap": "入力中はひらがなで表示", "type": "kyouhaiitenkidesune" },
+            { "wait": 500 },
+            { "cap": "Space で変換", "key": "Space", "m": "*今日は|いい|天気ですね", "p": { "k": "tree", "seg": ["今日は", "いい", "天気ですね"], "f": 0, "v": ["きょうは", "キョウハ", "ｷｮｳﾊ"], "a": ["今日は", "教派", "境は", "教は", "京は"] }, "ms": 1700 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "今日はいい天気ですね", "ms": 1200 }
+          ]
+        },
+        {
+          "steps": [
+            { "cap": "文字を入力", "type": "kyouhaiitenkidesune" },
+            { "wait": 400 },
+            { "cap": "自動で漢字に変換", "m": "今日はいい天気ですね", "ms": 1300 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "今日はいい天気ですね", "ms": 1300 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "view",
+      "chapter": "start",
+      "title": "候補の表示",
+      "body": "候補は、Space での変換時に 3 種類の形式で表示できます。",
+      "look": "doc",
+      "set": ["candidatePresentation"],
+      "cards": true,
+      "ops": [{ "key": "Space", "text": "変換・次の候補" }, { "key": "Enter", "text": "確定" }],
+      "see": ["tree", "grid"],
+      "try": { "input": "syasinwotoru", "text": "入力後に Space で変換" },
+      "scenes": [
+        {
+          "when": { "candidatePresentation": "segmentList" },
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "m": "写真を撮る", "ms": 500 },
+            { "cap": "選択中の文節の候補を表示", "key": "Space", "m": "*写真を|撮る", "p": { "k": "list", "a": ["写真を", "捨身を", "社心を", "📷を", "📸を"], "s": 0 }, "ms": 1200 },
+            { "cap": "→ で次の文節へ移動", "key": "Right", "m": "写真を|*撮る", "p": { "k": "list", "a": ["撮る", "取る", "採る", "執る", "摂る"], "s": 0 }, "ms": 1800 }
+          ]
+        },
+        {
+          "when": { "candidatePresentation": "list" },
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "m": "写真を撮る", "ms": 500 },
+            { "cap": "文全体の候補を表示", "key": "Space", "m": "*写真を撮る", "p": { "k": "list", "a": ["写真を撮る", "写真をとる", "写真を取る", "写真を採る", "写真を執る"], "s": 0 }, "ms": 1200 },
+            { "cap": "↓ で次の候補", "key": "Down", "m": "*写真をとる", "p": { "k": "list", "a": ["写真を撮る", "写真をとる", "写真を取る", "写真を採る", "写真を執る"], "s": 1 }, "ms": 1800 }
+          ]
+        },
+        {
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "m": "写真を撮る", "ms": 500 },
+            { "cap": "文節毎の候補を分岐で表示", "key": "Space", "m": "*写真を|撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 0, "v": ["しゃしんを", "シャシンヲ", "ｼｬｼﾝｦ"], "a": ["写真を", "捨身を", "社心を", "📷を", "📸を"] }, "ms": 1200 },
+            { "cap": "→ で次の文節へ移動", "key": "Right", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 1800 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "theme",
+      "chapter": "start",
+      "title": "テーマ",
+      "body": "テーマは、候補の配色と形状を変更します。",
+      "set": ["theme"],
+      "more": ["candidateFontSize"],
+      "see": ["custom-theme"],
+      "try": { "input": "syasinwotoru", "text": "入力後に Space で変換" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "選択したテーマを反映", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 1600 },
+            { "key": "Down", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 0 }, "ms": 900 },
+            { "key": "Down", "m": "写真を|*取る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 1 }, "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "updates",
+      "chapter": "start",
+      "title": "更新を自動で確認",
+      "body": "この機能は、1 日に 1 回まで haji.men に接続し、新しいバージョンを通知します。入力した文字は送信されません。",
+      "set": ["checksForUpdates"],
+      "show": { "checksForUpdates": true },
+      "scenes": [
+        {
+          "when": { "checksForUpdates": true },
+          "steps": [
+            { "cap": "新しいバージョンの公開後", "p": { "k": "toast", "title": "Hajime IME", "text": "新しいバージョンがあります", "on": false }, "ms": 700 },
+            { "cap": "通知を表示", "p": { "k": "toast", "title": "Hajime IME", "text": "新しいバージョンがあります", "on": true }, "ms": 2400 }
+          ]
+        },
+        {
+          "steps": [{ "cap": "設定の「{{place.about}}」から手動で確認", "p": { "k": "form", "title": "情報", "rows": [["バージョン", "0.5.0"], ["", "[更新を確認]"]], "hot": 1 }, "ms": 3000 }]
+        }
+      ]
+    },
+    {
+      "id": "ready",
+      "chapter": "start",
+      "title": "基本の設定の完了",
+      "body": "基本の設定が完了しました。各機能の説明は、次の章で確認できます。",
+      "kind": "ready",
+      "set": [],
+      "os": { "mac": "設定画面は、メニューバーの入力メニューからも起動できます。", "win": "設定画面は、タスクバーの入力モードのアイコンの右クリックからも起動できます。", "linux": "GNOME では、入力ソースに「日本語 (Hajime IME)」の追加が必要です。Fcitx 5 では、入力メソッドに「Hajime IME」の追加が必要です。" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "設定画面を開くキー", "key": ["Ctrl", "Opt", ","], "p": { "k": "form", "title": "Hajime IME の設定", "rows": [["ライブ変換", "(on)"], ["候補の表示", "ツリー表示"], ["初期設定", "[機能の紹介を表示]"]], "hot": 2 }, "ms": 3200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "live-timing",
+      "chapter": "type",
+      "title": "ライブ変換の待ち時間",
+      "body": "ライブ変換は、入力の停止から一定時間後に実行されます。",
+      "look": "chat",
+      "bubble": "明日の遠足、楽しみ。",
+      "set": ["liveConversionDelay", "liveConversionSkipLength"],
+      "see": ["live"],
+      "try": { "input": "asitahaharerukana", "text": "入力の停止後に自動で変換" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "文字を入力", "type": "asitahaharerukana" },
+            { "cap": "入力の停止から {{liveConversionDelay}} 秒", "meter": "liveConversionDelay" },
+            { "cap": "漢字に変換", "m": "明日は晴れるかな", "ms": 1500 },
+            { "key": "Enter", "c": "明日は晴れるかな", "ms": 900 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nn",
+      "chapter": "type",
+      "title": "「ん」の入力",
+      "body": "「nn」は、常に「ん」として入力されます。",
+      "set": [],
+      "ops": [{ "key": "Tab", "text": "もしかして補正の候補を選択" }],
+      "see": ["maybe"],
+      "try": { "input": "minnna", "text": "「みんな」は n を 3 回入力" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "「みんな」は n を 3 回入力", "type": "minnna", "slow": 1.8 },
+            { "m": "みんな", "ms": 1100 },
+            { "key": "Enter", "c": "みんな", "ms": 700 },
+            { "c": "", "cap": "n が 2 回の場合", "type": "minna", "slow": 1.8 },
+            { "wait": 500 },
+            { "cap": "修正候補を表示", "p": { "k": "note", "tone": "suggest", "title": "もしかして", "text": "みんな", "key": "Tab", "act": "修正" }, "ms": 1300 },
+            { "cap": "Tab で修正", "key": "Tab", "m": "みんな", "p": null, "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "english",
+      "chapter": "type",
+      "title": "英単語の入力",
+      "body": "英単語とメールアドレスは、日本語入力のまま入力できます。",
+      "look": "chat",
+      "bubble": "調べ方を教えてください。",
+      "set": ["wordLanguage.usesContext"],
+      "more": ["wordLanguage.avoidsOffensive", "englishSkipLength", "wordLanguage.englishWords", "wordLanguage.japaneseWords", "wordLanguage.rules"],
+      "see": ["both", "names"],
+      "try": { "input": "kyouhaGoogledekensaku", "text": "英単語を続けて入力" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "英単語を続けて入力", "type": "kyouha" },
+            { "lit": "Google", "pre": "_きょうは" },
+            { "type": "dekensaku", "pre": "きょうはGoogle" },
+            { "wait": 400 },
+            { "cap": "英単語は英字のまま変換", "m": "今日はGoogleで検索", "ms": 1600 },
+            { "key": "Enter", "c": "今日はGoogleで検索", "ms": 900 },
+            { "c": "", "cap": "メールアドレスを入力", "lit": "info@example.com", "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "both",
+      "chapter": "type",
+      "title": "英語にも日本語にも解釈できる入力",
+      "body": "英単語の表記は、日本語の候補とあわせて表示されます。",
+      "set": ["englishWordCandidates", "commonEnglishWordPosition"],
+      "more": ["otherEnglishWordPosition", "otherEnglishWordMinimumLength"],
+      "vars": {
+        "lp0": {
+          "of": "commonEnglishWordPosition",
+          "map": {
+            "2": { "k": "list", "a": ["メモで", "memoで", "目もで", "眼もで"], "s": 0 },
+            "3": { "k": "list", "a": ["メモで", "目もで", "memoで", "眼もで"], "s": 0 },
+            "4": { "k": "list", "a": ["メモで", "目もで", "眼もで", "memoで"], "s": 0 },
+            "5": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "memoで"], "s": 0 },
+            "6": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "memoで"], "s": 0 },
+            "7": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "memoで"], "s": 0 },
+            "8": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "memoで"], "s": 0 },
+            "9": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "メモテ", "memoで"], "s": 0 }
+          }
+        },
+        "lp1": {
+          "of": "commonEnglishWordPosition",
+          "map": {
+            "2": { "k": "list", "a": ["メモで", "memoで", "目もで", "眼もで"], "s": 1 },
+            "3": { "k": "list", "a": ["メモで", "目もで", "memoで", "眼もで"], "s": 2 },
+            "4": { "k": "list", "a": ["メモで", "目もで", "眼もで", "memoで"], "s": 3 },
+            "5": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "memoで"], "s": 4 },
+            "6": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "memoで"], "s": 5 },
+            "7": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "memoで"], "s": 6 },
+            "8": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "memoで"], "s": 7 },
+            "9": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "メモテ", "memoで"], "s": 8 }
+          }
+        }
+      },
+      "scenes": [
+        {
+          "when": { "englishWordCandidates": false },
+          "steps": [
+            { "type": "memode" },
+            { "wait": 300 },
+            { "m": "メモで", "ms": 400 },
+            { "cap": "日本語の候補のみを表示", "key": "Space", "m": "*メモで", "p": { "k": "list", "a": ["メモで", "目もで", "芽もで"], "s": 0 }, "ms": 2200 }
+          ]
+        },
+        {
+          "steps": [
+            { "type": "memode" },
+            { "wait": 300 },
+            { "m": "メモで", "ms": 400 },
+            { "cap": "Space で変換", "key": "Space", "m": "*メモで", "p": "{{lp0}}", "ms": 1100 },
+            { "cap": "英単語の候補を選択", "key": "Down", "m": "*memoで", "p": "{{lp1}}", "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "predict",
+      "chapter": "type",
+      "title": "入力中の予測",
+      "body": "予測は、入力中の語句の続きを表示し、Tab で選択できます。",
+      "look": "chat",
+      "bubble": "次は何を見る？",
+      "set": ["predictionDisplay", "predictionKeepsComposing"],
+      "more": ["predictionDelay", "predictionPrefersHistory", "predictionFromCorrection", "hiddenPredictions"],
+      "os": { "all": "表示中の予測は、{Ctrl+Backspace} で以後の表示から除外できます。" },
+      "ops": [{ "key": "Tab", "text": "予測を選択" }, { "key": "Backspace", "text": "選択した予測を取り消し" }],
+      "see": ["suggest"],
+      "try": { "input": "epi", "text": "入力後に Tab で選択" },
+      "scenes": [
+        { "when": { "predictionDisplay": "off" }, "steps": [{ "cap": "予測は非表示", "type": "epi", "slow": 1.6 }, { "ms": 2200 }] },
+        {
+          "steps": [
+            { "cap": "語句の先頭を入力", "type": "epi", "slow": 1.6 },
+            { "cap": "語句の続きを予測", "p": { "k": "predict", "text": "エピソード" }, "ms": 1300 },
+            { "cap": "Tab で予測を選択", "key": "Tab", "m": "エピソード", "p": null, "ms": 1100 },
+            { "cap": "Backspace で読みに復元", "key": "Backspace", "m": "_えぴ", "ms": 1400 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "suggest",
+      "chapter": "type",
+      "title": "入力中の候補",
+      "body": "入力中の候補は、変換前から候補を表示し、↓ で選択できます。",
+      "set": ["suggestionDisplay"],
+      "more": ["suggestionSkipCount"],
+      "ops": [{ "key": "Down", "text": "候補の選択を開始" }, { "key": "Up", "text": "文字種の選択を開始" }],
+      "see": ["predict"],
+      "keepList": true,
+      "scenes": [
+        { "when": { "suggestionDisplay": "off" }, "steps": [{ "cap": "Space の入力まで候補は非表示", "type": "hasi" }, { "ms": 2200 }] },
+        {
+          "steps": [
+            { "cap": "入力中に候補を表示", "type": "hasi", "slow": 1.6 },
+            { "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": -1, "foot": "", "hint": ["Down", "選択"] }, "ms": 1200 },
+            { "cap": "↓ で候補を選択", "key": "Down", "m": "*橋", "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": 0 }, "ms": 700 },
+            { "key": "Down", "m": "*走", "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": 1 }, "ms": 500 },
+            { "key": "Down", "m": "*箸", "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": 2 }, "ms": 1000 },
+            { "key": "Enter", "c": "箸", "ms": 1000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "edit-reading",
+      "chapter": "type",
+      "title": "入力中の読みの編集",
+      "body": "入力中の読みは、← → で入力位置を移動して修正できます。",
+      "set": ["showsReadingWindow"],
+      "show": { "showsReadingWindow": true },
+      "ops": [
+        { "key": "Left", "text": "入力位置を左へ移動" },
+        { "key": "Right", "text": "入力位置を右へ移動" },
+        { "key": "Home", "text": "先頭へ移動" },
+        { "key": "End", "text": "末尾へ移動" }
+      ],
+      "try": { "input": "ekimaekafe", "text": "入力後に ← で移動" },
+      "vars": {
+        "reading": { "of": "showsReadingWindow", "map": { "true": { "k": "reading", "text": "えきまえかふぇ" }, "false": null } },
+        "reading2": { "of": "showsReadingWindow", "map": { "true": { "k": "reading", "text": "えきまえのかふぇ" }, "false": null } }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "「の」が不足した入力", "type": "ekimaekafe" },
+            { "wait": 400 },
+            { "m": "駅前カフェ", "p": "{{reading}}", "ms": 900 },
+            { "cap": "← で入力位置を移動", "key": "Left", "m": "_えきまえかふぇ", "p": null, "cur": 1, "ms": 350 },
+            { "key": "Left", "cur": 2, "ms": 300 },
+            { "key": "Left", "cur": 3, "ms": 600 },
+            { "cap": "不足した文字を入力", "m": "_えきまえのかふぇ", "cur": 3, "ms": 900 },
+            { "cap": "End で末尾へ移動", "key": "End", "cur": 0, "ms": 400 },
+            { "m": "駅前のカフェ", "p": "{{reading2}}", "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chars",
+      "chapter": "type",
+      "title": "句読点と記号",
+      "body": "句読点と記号は、キー毎に入力される文字を変更できます。",
+      "look": "doc",
+      "set": ["punctuation", "brackets", "slash"],
+      "more": ["yenKey", "spaceWidth", "numberWidth", "alphabetWidth"],
+      "see": ["symbol-keys", "spacing"],
+      "try": { "input": "[pan/gyuunyuu]", "text": "記号のキーを入力" },
+      "vars": {
+        "ten": { "of": "punctuation", "map": { "toutenKuten": "、", "commaPeriod": "，", "toutenPeriod": "、", "commaKuten": "，" } },
+        "maru": { "of": "punctuation", "map": { "toutenKuten": "。", "commaPeriod": "．", "toutenPeriod": "．", "commaKuten": "。" } },
+        "op": { "of": "brackets", "map": { "corner": "「", "square": "［" } },
+        "cl": { "of": "brackets", "map": { "corner": "」", "square": "］" } },
+        "sl": { "of": "slash", "map": { "nakaguro": "・", "slash": "／" } }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "設定した文字を入力", "key": "[", "c": "{{op}}", "ms": 350 },
+            { "c": "{{op}}パン", "ms": 400 },
+            { "key": "/", "c": "{{op}}パン{{sl}}牛乳", "ms": 500 },
+            { "key": "]", "c": "{{op}}パン{{sl}}牛乳{{cl}}", "ms": 400 },
+            { "key": ",", "c": "{{op}}パン{{sl}}牛乳{{cl}}{{ten}}", "ms": 400 },
+            { "c": "{{op}}パン{{sl}}牛乳{{cl}}{{ten}}たまご", "ms": 400 },
+            { "key": ".", "c": "{{op}}パン{{sl}}牛乳{{cl}}{{ten}}たまご{{maru}}", "ms": 1900 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "numbers",
+      "chapter": "type",
+      "title": "数字と英字に続く記号",
+      "body": "数字と英字に続く「.」「,」「-」は、半角で入力されます。",
+      "set": ["numberSeparators", "alphanumericHyphen"],
+      "more": ["keypadDirect"],
+      "see": ["calc", "number-forms"],
+      "try": { "input": "3.14", "text": "数字と記号を入力" },
+      "vars": {
+        "a": { "of": "numberSeparators", "map": { "true": "3.14", "false": "3。14" } },
+        "b": { "of": "numberSeparators", "map": { "true": "1,000", "false": "1、000" } },
+        "h": { "of": "alphanumericHyphen", "map": { "true": "A-1", "false": "Aー1" } }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "数字に続く「.」と「,」", "lit": "{{a}}", "slow": 2, "ms": 900 },
+            { "key": "Enter", "c": "{{a}}", "ms": 400 },
+            { "c": "{{a}}　", "lit": "{{b}}", "slow": 2, "ms": 900 },
+            { "key": "Enter", "c": "{{a}}　{{b}}", "ms": 400 },
+            { "cap": "英字に続く「-」", "c": "{{a}}　{{b}}　", "lit": "{{h}}", "slow": 2, "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spacing",
+      "chapter": "type",
+      "title": "日本語と英数字の間のスペース",
+      "body": "この機能は、確定時に日本語と英数字の間へスペースを挿入します。",
+      "look": "doc",
+      "set": ["alphanumericSpacing"],
+      "show": { "alphanumericSpacing": "lettersAndDigits" },
+      "os": { "all": "この機能は、ターミナルでは無効です。" },
+      "see": ["chars"],
+      "vars": {
+        "r": { "of": "alphanumericSpacing", "map": { "off": "今日はGoogleで3回検索", "letters": "今日は Google で3回検索", "lettersAndDigits": "今日は Google で 3 回検索" } }
+      },
+      "scenes": [{ "steps": [{ "cap": "入力中はスペースなし", "m": "今日はGoogleで3回検索", "ms": 1300 }, { "cap": "確定時にスペースを挿入", "key": "Enter", "c": "{{r}}", "ms": 2200 }] }]
+    },
+    {
+      "id": "brackets",
+      "chapter": "type",
+      "title": "閉じ括弧の自動入力",
+      "body": "この機能は、開き括弧の入力時に対応する閉じ括弧も入力します。",
+      "set": ["autoClosingBrackets"],
+      "show": { "autoClosingBrackets": true },
+      "see": ["chars"],
+      "try": { "input": "[hai", "text": "[ キーを入力" },
+      "scenes": [
+        {
+          "when": { "autoClosingBrackets": false },
+          "steps": [{ "cap": "開き括弧のみを入力", "key": "[", "m": "「", "ms": 600 }, { "m": "「はい", "ms": 700 }, { "key": "]", "m": "「はい」", "ms": 1800 }]
+        },
+        {
+          "steps": [
+            { "cap": "「 の入力時に 」 も入力", "key": "[", "m": "「」", "cur": 1, "ms": 900 },
+            { "cap": "括弧の中を入力", "type": "hai", "pre": "「", "post": "」" },
+            { "m": "「はい」", "cur": 1, "ms": 600 },
+            { "cap": "確定後は 」 の後ろへ移動", "key": "Enter", "c": "「はい」", "ms": 1600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commit-marks",
+      "chapter": "type",
+      "title": "句読点で確定",
+      "body": "この機能は、句読点の入力時に直前までの文を確定します。",
+      "look": "chat",
+      "bubble": "15 時に変更できますか？",
+      "set": ["punctuationCommits", "questionExclamationCommits"],
+      "show": { "punctuationCommits": true },
+      "see": ["chars"],
+      "scenes": [
+        {
+          "when": { "punctuationCommits": true },
+          "steps": [
+            { "type": "ryoukaisimasita" },
+            { "wait": 400 },
+            { "m": "了解しました", "ms": 500 },
+            { "cap": "「。」で確定", "key": ".", "c": "了解しました。", "ms": 700 },
+            { "cap": "次の文を入力", "type": "asita" },
+            { "wait": 300 },
+            { "m": "明日", "ms": 1300 }
+          ]
+        },
+        {
+          "steps": [
+            { "type": "ryoukaisimasita" },
+            { "wait": 400 },
+            { "m": "了解しました", "ms": 500 },
+            { "cap": "「。」の入力後も未確定", "key": ".", "m": "了解しました。", "ms": 1000 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "了解しました。", "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shift",
+      "chapter": "type",
+      "title": "Shift で英字入力",
+      "body": "この機能は、Shift を押して入力を開始した単語を英字のまま入力します。",
+      "set": ["shiftStartsAlphabet"],
+      "show": { "shiftStartsAlphabet": true },
+      "see": ["english"],
+      "try": { "input": "Tokyo", "text": "Shift を押して入力を開始" },
+      "scenes": [
+        {
+          "when": { "shiftStartsAlphabet": true },
+          "steps": [{ "cap": "Shift + T を入力", "key": ["Shift", "T"], "m": "_T", "ms": 500 }, { "lit": "okyo", "pre": "_T", "cap": "続く文字も英字で入力", "ms": 1700 }]
+        },
+        { "steps": [{ "cap": "Shift + T を入力", "key": ["Shift", "T"], "m": "_T", "ms": 500 }, { "cap": "続く文字はローマ字として入力", "m": "_ときょ", "ms": 1700 }] }
+      ]
+    },
+    {
+      "id": "typo",
+      "chapter": "fix",
+      "title": "タイプミスの修正",
+      "body": "タイプミスの修正は、入力の停止後に誤入力を自動で修正します。",
+      "look": "chat",
+      "bubble": "資料を送りました。",
+      "set": ["typoCorrection", "correctionSensitivity"],
+      "more": ["correction.repeatedKeys", "correctionDelay"],
+      "ops": [{ "key": "Esc", "text": "修正を取り消し" }],
+      "try": { "input": "yorosikuonagaisimasu", "text": "タイプミスを含む語句を入力" },
+      "scenes": [
+        {
+          "when": { "typoCorrection": ["off", "conservative"] },
+          "steps": [{ "cap": "日本語は修正の対象外", "type": "yorosikuonagaisimasu" }, { "wait": 800 }, { "m": "よろしくおながいします", "ms": 2200 }]
+        },
+        {
+          "when": { "correctionSensitivity": "cautious" },
+          "steps": [
+            { "cap": "タイプミスを含む入力", "type": "yorosikuonagaisimasu" },
+            { "wait": 800 },
+            { "cap": "確度の低い修正は候補を表示", "p": { "k": "note", "tone": "suggest", "title": "もしかして", "text": "よろしくお願いします", "key": "Tab", "act": "修正" }, "ms": 1700 },
+            { "key": "Tab", "m": "よろしくお願いします", "p": null, "ms": 1300 }
+          ]
+        },
+        {
+          "steps": [
+            { "cap": "タイプミスを含む入力", "type": "yorosikuonagaisimasu" },
+            { "wait": 800 },
+            { "cap": "タイプミスを自動で修正", "m": "よろしく|~お願いします", "p": { "k": "note", "tone": "fix", "title": "修正", "text": "よろしくおながいします", "key": "Esc", "act": "元に戻す" }, "ms": 1700 },
+            { "cap": "Esc で入力どおりに復元", "key": "Esc", "m": "_よろしくおながいします", "p": null, "ms": 1400 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "maybe",
+      "chapter": "fix",
+      "title": "もしかして補正",
+      "body": "もしかして補正は、入力ミスの可能性がある語句の修正候補を表示します。",
+      "set": ["showsSuggestions"],
+      "ops": [{ "key": "Tab", "text": "修正候補を選択" }],
+      "see": ["typo"],
+      "try": { "input": "konnichiha", "text": "入力後に Tab で選択" },
+      "scenes": [
+        { "when": { "showsSuggestions": false }, "steps": [{ "cap": "オフの場合は表示なし", "type": "konnichiha" }, { "ms": 2200 }] },
+        {
+          "steps": [
+            { "cap": "n が 1 つ不足した入力", "type": "konnichiha" },
+            { "wait": 600 },
+            { "cap": "修正候補を表示", "p": { "k": "note", "tone": "suggest", "title": "もしかして", "text": "こんにちは", "key": "Tab", "act": "修正" }, "ms": 1500 },
+            { "cap": "Tab で修正", "key": "Tab", "m": "こんにちは", "p": null, "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "exceptions",
+      "chapter": "fix",
+      "title": "修正しない語句と置き換え",
+      "body": "修正の対象外の語句と、置き換える語句は、設定の「{{place.correction}}」で登録できます。",
+      "set": ["correction.exceptions", "correction.rules"],
+      "more": ["remembersRejectedCorrections"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "「pthon」を「Python」に置き換える設定", "p": { "k": "form", "title": "置き換え", "rows": [["入力した英字", "pthon"], ["置き換える語句", "Python"]], "hot": 1 }, "ms": 1600 },
+            { "cap": "入力した英字を自動で置き換え", "p": null, "lit": "pthon", "slow": 1.6 },
+            { "wait": 500 },
+            { "m": "~Python", "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loose",
+      "chapter": "fix",
+      "title": "誤って記憶した語句の候補",
+      "body": "候補には、誤った読みや綴りの正しい語句も表示されます。",
+      "set": ["misreadings", "looseReadings", "phoneticSpelling"],
+      "try": { "input": "syanbu-", "text": "入力後に Space で変換" },
+      "keepList": true,
+      "vars": {
+        "a": {
+          "of": "misreadings",
+          "map": { "true": { "k": "list", "a": ["雰囲気", "ふいんき", "フインキ"], "s": 0 }, "false": { "k": "list", "a": ["ふいんき", "フインキ"], "s": 0 } }
+        },
+        "am": { "of": "misreadings", "map": { "true": "*雰囲気", "false": "*ふいんき" } },
+        "b": {
+          "of": "looseReadings",
+          "map": { "true": { "k": "list", "a": ["シャンブー", "シャンboo", "シャンプー"], "s": 2 }, "false": { "k": "list", "a": ["シャンブー", "シャンboo"], "s": 0 } }
+        },
+        "bm": { "of": "looseReadings", "map": { "true": "*シャンプー", "false": "*シャンブー" } },
+        "c": {
+          "of": "phoneticSpelling",
+          "map": { "true": { "k": "list", "a": ["ココア", "ここあ", "心愛", "cocoa"], "s": 3 }, "false": { "k": "list", "a": ["ココア", "ここあ", "心愛"], "s": 0 } }
+        },
+        "cm": { "of": "phoneticSpelling", "map": { "true": "*cocoa", "false": "*ココア" } }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "読み違い", "type": "fuinki" },
+            { "key": "Space", "m": "{{am}}", "p": "{{a}}", "ms": 1500 },
+            { "m": "", "p": null, "cap": "誤って記憶したカタカナ語", "type": "syanbu-" },
+            { "key": "Space", "m": "{{bm}}", "p": "{{b}}", "ms": 1500 },
+            { "m": "", "p": null, "cap": "発音から推定した英単語", "type": "kokoa" },
+            { "key": "Space", "m": "{{cm}}", "p": "{{c}}", "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hand-shift",
+      "chapter": "fix",
+      "title": "手の位置のずれを修正",
+      "body": "この試験的な機能は、手が 1 キー横にずれた状態で入力した文を修正します。",
+      "set": ["handShiftCorrection"],
+      "show": { "handShiftCorrection": true },
+      "see": ["typo"],
+      "scenes": [
+        {
+          "when": { "handShiftCorrection": false },
+          "steps": [{ "cap": "右に 1 キーずれた「ありがとう」の入力", "lit": "stohsypi" }, { "cap": "オフの場合は修正なし", "ms": 2200 }]
+        },
+        {
+          "steps": [
+            { "cap": "右に 1 キーずれた「ありがとう」の入力", "lit": "stohsypi" },
+            { "wait": 800 },
+            { "cap": "入力位置のずれを修正", "m": "~ありがとう", "p": { "k": "note", "tone": "fix", "title": "修正", "text": "stohsypi", "key": "Esc", "act": "元に戻す" }, "ms": 2000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reread",
+      "chapter": "fix",
+      "title": "誤変換の可能性がある文節",
+      "body": "この試験的な機能は、誤変換の可能性がある文節に別の候補を表示します。",
+      "set": ["rereading"],
+      "more": ["rereadingDelay", "dimsAgreedText"],
+      "show": { "rereading": true },
+      "os": { "all": "この機能は、ライブ変換がオンの場合に動作します。" },
+      "ops": [{ "key": "Tab", "text": "別の候補に入れ替え" }, { "key": "Shift+Tab", "text": "入れ替えを取り消し" }, { "key": "Esc", "text": "すべて元に戻す" }],
+      "see": ["jump"],
+      "scenes": [
+        { "when": { "rereading": false }, "steps": [{ "cap": "オフの場合は表示なし", "m": "新しい制度を志向する", "ms": 2600 }] },
+        {
+          "steps": [
+            { "type": "atarasiiseidowosikousuru" },
+            { "wait": 400 },
+            { "m": "新しい制度を志向する", "ms": 900 },
+            { "cap": "下線と別の候補を表示", "m": "新しい|制度を|?志向する", "p": { "k": "note", "tone": "suggest", "title": "別の候補", "text": "施行する", "key": "Tab", "act": "入れ替え", "at": 2 }, "ms": 1600 },
+            { "cap": "Tab で別の候補に変更", "key": "Tab", "m": "新しい|制度を|*施行する", "p": null, "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "undo",
+      "chapter": "fix",
+      "title": "確定の取り消し",
+      "body": "{Ctrl+Backspace} は、直前の確定を取り消し、変換中の状態に復元します。",
+      "look": "doc",
+      "set": [],
+      "ops": [{ "key": "Ctrl+Backspace", "text": "確定を取り消し" }, { "key": "Esc", "text": "直前の変更を取り消し" }],
+      "see": ["reconvert"],
+      "try": { "input": "syasinwotoru", "text": "確定後に {Ctrl+Backspace} で取り消し" },
+      "scenes": [
+        {
+          "steps": [
+            { "m": "写真を取る", "ms": 500 },
+            { "cap": "誤った候補を確定", "key": "Enter", "c": "写真を取る", "ms": 1000 },
+            { "cap": "変換中の状態に復元", "key": ["Ctrl", "Backspace"], "c": "", "m": "写真を|*取る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 1 }, "ms": 1300 },
+            { "cap": "候補を再選択", "key": "Up", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 0 }, "ms": 1000 },
+            { "key": "Enter", "c": "写真を撮る", "ms": 1200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reconvert",
+      "chapter": "fix",
+      "title": "再変換",
+      "body": "{Ctrl+Shift+R} は、選択した確定済みの文字を再変換します。",
+      "look": "doc",
+      "set": [],
+      "os": { "win": "再変換は、変換キーでも実行できます。", "linux": "再変換は、変換キーでも実行できます。" },
+      "ops": [{ "key": "Ctrl+Shift+R", "text": "選択した文字を再変換" }],
+      "see": ["undo"],
+      "scenes": [
+        {
+          "steps": [
+            { "c": "記者が到着した", "ms": 700 },
+            { "cap": "文字を選択", "sel": [0, 2], "ms": 900 },
+            { "cap": "選択した文字を再変換", "key": ["Ctrl", "Shift", "R"], "sel": null, "c": "", "m": "*記者", "after": "が到着した", "p": { "k": "list", "a": ["記者", "汽車", "貴社", "帰社"], "s": 0 }, "ms": 1000 },
+            { "cap": "候補を選択", "key": "Down", "m": "*汽車", "p": { "k": "list", "a": ["記者", "汽車", "貴社", "帰社"], "s": 1 }, "ms": 1000 },
+            { "key": "Enter", "c": "汽車が到着した", "after": "", "ms": 1300 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "chapter": "fix",
+      "title": "ら抜き言葉・二重敬語などの指摘",
+      "body": "この機能は、ら抜き言葉や二重敬語などの候補に正しい表現を併記します。",
+      "look": "doc",
+      "set": ["proofreading", "misuseNotes"],
+      "see": ["orth"],
+      "scenes": [
+        {
+          "when": { "proofreading": false },
+          "steps": [
+            { "type": "eigagamireru" },
+            { "key": "Space", "cap": "オフの場合は指摘なし", "m": "*映画が見れる", "p": { "k": "list", "a": ["映画が見れる", "映画が観れる", "映画がみれる"], "s": 0 }, "ms": 2200 }
+          ]
+        },
+        {
+          "steps": [
+            { "type": "eigagamireru" },
+            { "wait": 300 },
+            { "m": "映画が見れる", "ms": 400 },
+            { "key": "Space", "m": "*映画が|見れる", "p": { "k": "tree", "seg": ["映画が", "見れる"], "f": 0, "v": ["えいがが", "エイガガ"], "a": ["映画が", "栄華が"] }, "ms": 700 },
+            { "cap": "「見れる」に正しい表現を併記", "key": "Right", "m": "映画が|*見れる", "p": { "k": "tree", "seg": ["映画が", "見れる"], "f": 1, "v": ["みれる", "ミレル"], "a": ["見れる", "観れる", "診れる"], "ann": { "0": "→ 見られる" } }, "ms": 2600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tree",
+      "chapter": "choose",
+      "title": "ツリー表示",
+      "body": "ツリー表示は、文節毎の候補と文字種を分岐で表示します。",
+      "set": ["branchCandidatesPerPage", "showsFewerItems"],
+      "more": ["branchSegmentsPerGroup", "branchWindowWidth", "branchShrinkDelay", "showsKeyHints", "alwaysShowsBranchHints"],
+      "ops": [{ "key": "Up", "text": "文字種へ移動" }, { "key": "Down", "text": "候補へ移動" }],
+      "try": { "input": "syasinwotoru", "text": "入力後に Space で変換" },
+      "vars": { "few": { "of": "showsFewerItems", "map": { "true": true, "false": false } } },
+      "scenes": [
+        {
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "cap": "中央に文節を表示", "key": "Space", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "few": "{{few}}" }, "ms": 1700 },
+            { "cap": "下に候補を表示", "key": "Down", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "few": "{{few}}", "lv": "cand", "s": 0 }, "ms": 1700 },
+            { "cap": "上に文字種を表示", "key": ["Up", "Up"], "m": "写真を|*とる", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "variant", "s": 0 }, "ms": 1900 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arrows",
+      "chapter": "choose",
+      "title": "矢印キーでの選択",
+      "body": "ツリー表示の文節は ← →、候補は ↑ ↓ で選択できます。",
+      "set": ["initialFocus", "numberKeySelection"],
+      "more": ["branchStartsOnTrunk", "convertingArrowStyle"],
+      "ops": [{ "key": "Left", "text": "前の文節" }, { "key": "Right", "text": "次の文節" }, { "key": "Up", "text": "前の候補" }, { "key": "Down", "text": "次の候補" }],
+      "try": { "input": "syasinwotoru", "text": "変換後に矢印キーで選択" },
+      "scenes": [
+        {
+          "when": { "initialFocus": "end" },
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "cap": "末尾の文節から選択を開始", "key": "Space", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 1200 },
+            { "cap": "↓ で候補へ移動", "key": "Down", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 0 }, "ms": 500 },
+            { "key": "Down", "m": "写真を|*取る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 1 }, "ms": 1000 },
+            { "key": "Enter", "c": "写真を取る", "ms": 1200 }
+          ]
+        },
+        {
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "cap": "先頭の文節から選択を開始", "key": "Space", "m": "*写真を|撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 0, "v": ["しゃしんを", "シャシンヲ", "ｼｬｼﾝｦ"], "a": ["写真を", "捨身を", "社心を", "📷を", "📸を"] }, "ms": 1000 },
+            { "cap": "→ で次の文節へ移動", "key": "Right", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 900 },
+            { "cap": "↓ で候補へ移動", "key": "Down", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 0 }, "ms": 500 },
+            { "key": "Down", "m": "写真を|*取る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 1 }, "ms": 1000 },
+            { "key": "Enter", "c": "写真を取る", "ms": 1200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "segment",
+      "chapter": "choose",
+      "title": "文節の長さの変更",
+      "body": "文節の長さは、{Shift+Left} と {Shift+Right} で 1 文字ずつ変更できます。",
+      "look": "doc",
+      "set": [],
+      "ops": [
+        { "key": "Shift+Left", "text": "1 文字短縮" },
+        { "key": "Shift+Right", "text": "1 文字延長" },
+        { "key": "Shift+Down", "text": "番号を表示して分割" },
+        { "key": "Ctrl+Shift+Left", "text": "単語単位で短縮" },
+        { "key": "Ctrl+Shift+Right", "text": "単語単位で延長" }
+      ],
+      "try": { "input": "kokodehakimonowonugu", "text": "変換後に {Shift+Left} で短縮" },
+      "scenes": [
+        {
+          "steps": [
+            { "type": "kokodehakimonowonugu" },
+            { "wait": 300 },
+            { "key": "Space", "cap": "文節の区切りが異なる場合", "m": "*ここでは|着物を|脱ぐ", "p": { "k": "tree", "seg": ["ここでは", "着物を", "脱ぐ"], "f": 0, "v": ["ここでは", "ココデハ"], "a": ["ここでは", "個々では", "ココでは", "此処では"] }, "ms": 1300 },
+            { "cap": "文節を 1 文字短縮", "key": ["Shift", "Left"], "m": "*ここで|履物を|脱ぐ", "p": { "k": "tree", "seg": ["ここで", "履物を", "脱ぐ"], "f": 0, "v": ["ここで", "ココデ"], "a": ["ここで", "個々で", "ココで", "此処で"] }, "ms": 1600 },
+            { "key": "Enter", "c": "ここで履物を脱ぐ", "ms": 1300 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jump",
+      "chapter": "choose",
+      "title": "誤変換の可能性がある文節への移動",
+      "body": "{Opt+Right} は、誤変換の可能性がある次の文節へ移動します。",
+      "set": [],
+      "os": { "all": "Tab は次の文節へ、Home と End は先頭と末尾の文節へ移動します。" },
+      "ops": [
+        { "key": "Opt+Right", "text": "誤変換の可能性がある次の文節" },
+        { "key": "Opt+Left", "text": "誤変換の可能性がある前の文節" },
+        { "key": "Tab", "text": "次の文節" },
+        { "key": "Home", "text": "先頭の文節" },
+        { "key": "End", "text": "末尾の文節" }
+      ],
+      "see": ["reread"],
+      "try": { "input": "asitahahasiwowataru", "text": "変換後に {Opt+Right} で移動" },
+      "scenes": [
+        {
+          "steps": [
+            { "m": "*明日は|橋を|渡る", "p": { "k": "tree", "seg": ["明日は", "橋を", "渡る"], "f": 0, "v": ["あしたは", "アシタハ", "ｱｼﾀﾊ"], "a": ["明日は", "朝は", "明日派", "アシタは"], "u": 1 }, "ms": 1300 },
+            { "cap": "誤変換の可能性がある文節へ移動", "key": ["Opt", "Right"], "m": "明日は|*橋を|渡る", "p": { "k": "tree", "seg": ["明日は", "橋を", "渡る"], "f": 1, "v": ["はしを", "ハシヲ", "ﾊｼｦ"], "a": ["橋を", "箸を", "走を", "🌉を", "ハシを"], "u": 1 }, "ms": 2200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "grid",
+      "chapter": "choose",
+      "title": "候補を表に展開",
+      "body": "{Opt+Down} は、選択中の文節の候補を複数列の表に展開します。",
+      "set": ["candidateGridColumns", "expandsGridOnPaging"],
+      "more": ["listCandidatesPerPage"],
+      "ops": [{ "key": "Opt+Down", "text": "表に展開・元の表示に戻る" }, { "key": "Left", "text": "左の列" }, { "key": "Right", "text": "右の列" }],
+      "try": { "input": "kou", "text": "変換後に {Opt+Down} で展開" },
+      "grid": {
+        "a": ["こう", "高", "口", "工", "好", "光", "抗", "校", "広", "紅", "行", "項", "溝", "港", "綱", "乞う", "濃う", "侯", "向", "康", "江", "荒", "請う", "洪", "講", "浩", "鋼", "功", "甲", "後", "幸", "航", "洸", "孔", "候", "皇", "稿", "考", "寇", "黄", "耕", "孝", "香", "公", "鉱", "梗", "恋う", "劫", "控", "効", "膏", "后", "羹", "恁う", "斯う", "硬", "鎬", "絳", "耿", "梱"],
+        "total": 277
+      },
+      "vars": {
+        "g1": { "of": "listCandidatesPerPage", "map": { "3": "工", "4": "好", "5": "光", "6": "抗", "7": "校", "8": "広", "9": "紅" } },
+        "g2": { "of": "listCandidatesPerPage", "map": { "3": "好", "4": "光", "5": "抗", "6": "校", "7": "広", "8": "紅", "9": "行" } },
+        "list": {
+          "of": "listCandidatesPerPage",
+          "map": {
+            "3": { "k": "list", "a": ["こう", "高", "口"], "s": 0 },
+            "4": { "k": "list", "a": ["こう", "高", "口", "工"], "s": 0 },
+            "5": { "k": "list", "a": ["こう", "高", "口", "工", "好"], "s": 0 },
+            "6": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 },
+            "7": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 },
+            "8": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 },
+            "9": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 }
+          }
+        },
+        "grid": {
+          "of": "listCandidatesPerPage",
+          "map": {
+            "3": { "k": "grid", "s": 0 },
+            "4": { "k": "grid", "s": 0 },
+            "5": { "k": "grid", "s": 0 },
+            "6": { "k": "grid", "s": 0 },
+            "7": { "k": "grid", "s": 0 },
+            "8": { "k": "grid", "s": 0 },
+            "9": { "k": "grid", "s": 0 }
+          }
+        },
+        "gridR": {
+          "of": "listCandidatesPerPage",
+          "map": {
+            "3": { "k": "grid", "s": 3 },
+            "4": { "k": "grid", "s": 4 },
+            "5": { "k": "grid", "s": 5 },
+            "6": { "k": "grid", "s": 6 },
+            "7": { "k": "grid", "s": 7 },
+            "8": { "k": "grid", "s": 8 },
+            "9": { "k": "grid", "s": 9 }
+          }
+        },
+        "gridD": {
+          "of": "listCandidatesPerPage",
+          "map": {
+            "3": { "k": "grid", "s": 4 },
+            "4": { "k": "grid", "s": 5 },
+            "5": { "k": "grid", "s": 6 },
+            "6": { "k": "grid", "s": 7 },
+            "7": { "k": "grid", "s": 8 },
+            "8": { "k": "grid", "s": 9 },
+            "9": { "k": "grid", "s": 10 }
+          }
+        }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "type": "kou", "slow": 1.6 },
+            { "key": "Space", "m": "*こう", "p": "{{list}}", "ms": 1000 },
+            { "cap": "候補を表に展開", "key": ["Opt", "Down"], "p": "{{grid}}", "ms": 1000 },
+            { "cap": "→ で隣の列へ移動", "key": "Right", "p": "{{gridR}}", "m": "*{{g1}}", "ms": 900 },
+            { "key": "Down", "p": "{{gridD}}", "m": "*{{g2}}", "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kinds",
+      "chapter": "choose",
+      "title": "文字種の変換",
+      "body": "ファンクションキーは、入力した語句をカタカナや英数に変換します。",
+      "set": ["cyclesLetterCase", "showsVariantRow"],
+      "os": { "mac": "{Ctrl+K} はカタカナ、{Ctrl+:} は半角英数に変換します。" },
+      "ops": [
+        { "key": "F6", "text": "ひらがな" },
+        { "key": "F7", "text": "全角カタカナ" },
+        { "key": "F8", "text": "半角カタカナ" },
+        { "key": "F9", "text": "全角英数" },
+        { "key": "F10", "text": "半角英数" }
+      ],
+      "try": { "input": "toukyou", "text": "入力後に F7 で変換" },
+      "vars": {
+        "up": { "of": "cyclesLetterCase", "map": { "true": "TOUKYOU", "false": "toukyou" } },
+        "cap3": { "of": "cyclesLetterCase", "map": { "true": "再度の入力で大文字に変換", "false": "再度の入力でも変化なし" } }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "type": "toukyou" },
+            { "wait": 300 },
+            { "m": "東京", "ms": 500 },
+            { "cap": "F7 でカタカナに変換", "key": "F7", "m": "トウキョウ", "ms": 1100 },
+            { "cap": "F10 で半角英数に変換", "key": "F10", "m": "toukyou", "ms": 1000 },
+            { "cap": "{{cap3}}", "key": "F10", "m": "{{up}}", "ms": 1600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meaning",
+      "chapter": "choose",
+      "title": "意味と同音語",
+      "body": "この機能は、選択中の単語の意味と同音語を表示します。",
+      "set": ["homophoneNotes"],
+      "more": ["meaningPlacement", "meaningSenseLimit", "showsPartOfSpeech", "showsUsageExamples", "showsHomophones"],
+      "try": { "input": "syasinwotoru", "text": "入力後に Space で変換" },
+      "scenes": [
+        {
+          "when": { "homophoneNotes": false },
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "cap": "候補のみを表示", "key": ["Space", "Right"], "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 2400 }
+          ]
+        },
+        {
+          "steps": [
+            { "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "m": "写真を撮る", "ms": 400 },
+            { "key": "Space", "m": "*写真を|撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 0, "v": ["しゃしんを", "シャシンヲ", "ｼｬｼﾝｦ"], "a": ["写真を", "捨身を", "社心を", "📷を", "📸を"] }, "ms": 600 },
+            { "cap": "意味と用例を表示", "key": "Right", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": null, "a": ["撮る", "取る", "採る", "執る", "摂る"], "mean": { "w": "撮る", "pos": "動詞", "d": [["撮影する。", "写真を撮る"]], "h": ["取る", "採る", "執る"] } }, "ms": 2000 },
+            { "cap": "意味を確認して候補を選択", "key": ["Down", "Down"], "m": "写真を|*取る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": null, "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 1, "mean": { "w": "取る", "pos": "動詞", "d": [["手でつかむ。", "ボールを取る"], ["自分のものにする。確保する。", "免許を取る"]], "h": ["撮る", "採る", "執る"] } }, "ms": 2200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "chapter": "choose",
+      "title": "文脈による候補の並べ替え",
+      "body": "候補は、前後の語句に適した順序で表示されます。",
+      "look": "doc",
+      "set": ["contextualSegmentCandidates", "listSegmentAlternatives"],
+      "see": ["ai", "learning"],
+      "try": { "input": "memowotoru", "text": "入力の停止後に自動で変換" },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "「写真を」に続く「とる」", "type": "syasinwotoru" },
+            { "wait": 300 },
+            { "m": "写真を撮る", "ms": 1100 },
+            { "key": "Enter", "c": "写真を撮る。", "ms": 500 },
+            { "c": "", "cap": "「メモを」に続く「とる」", "type": "memowotoru" },
+            { "wait": 300 },
+            { "m": "メモを取る", "ms": 1800 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "chapter": "choose",
+      "title": "変換モード",
+      "body": "変換モードは、変換に使用する AI モデルの精度と速度を決定します。AI モデルは端末内で動作します。",
+      "set": ["zenzaiModel", "jinenModel"],
+      "more": ["candidateReranking"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "AI が文全体を解析", "p": { "k": "ai", "on": 0, "a": ["にわのはなに", "みずを", "やる"], "b": ["庭の花に", "水を", "やる"] }, "m": "_にわのはなにみずをやる", "ms": 1200 },
+            { "p": { "k": "ai", "on": 1, "a": ["にわのはなに", "みずを", "やる"], "b": ["庭の花に", "水を", "やる"] }, "ms": 900 },
+            { "cap": "文脈に適した候補を選択", "p": { "k": "ai", "on": 2, "a": ["にわのはなに", "みずを", "やる"], "b": ["庭の花に", "水を", "やる"] }, "m": "庭の花に水をやる", "ms": 2200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "orth",
+      "chapter": "choose",
+      "title": "送り仮名とカタカナ語",
+      "body": "この設定は、送り仮名とカタカナ語の優先する表記を決定します。",
+      "set": ["okuriganaStyle", "prefersKatakana"],
+      "see": ["proof"],
+      "vars": { "o": { "of": "okuriganaStyle", "map": { "standard": "行う", "allowed": "行なう", "engine": "行う" } } },
+      "scenes": [
+        {
+          "steps": [
+            { "type": "okonau" },
+            { "wait": 400 },
+            { "cap": "送り仮名", "m": "{{o}}", "ms": 1600 },
+            { "key": "Enter", "c": "", "m": "", "ms": 200 },
+            { "type": "ko-hi-" },
+            { "wait": 400 },
+            { "cap": "カタカナ語", "m": "コーヒー", "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "date",
+      "chapter": "handy",
+      "title": "日付と時刻の変換",
+      "body": "「きょう」「いま」などの語句は、日付や時刻に変換できます。",
+      "set": ["dateConversion"],
+      "see": ["templates"],
+      "try": { "input": "kyou", "text": "入力後に Space で変換" },
+      "scenes": [
+        {
+          "when": { "dateConversion": false },
+          "steps": [{ "type": "kyou" }, { "cap": "語句の候補のみを表示", "key": "Space", "m": "*今日", "p": { "k": "list", "a": ["今日", "境", "京"], "s": 0 }, "ms": 2200 }]
+        },
+        {
+          "steps": [
+            { "type": "kyou" },
+            { "cap": "日付を候補に表示", "key": "Space", "m": "*今日", "p": { "k": "list", "a": ["今日", "境", "{{@dateSlash}}", "{{@dateHyphen}}", "{{@dateKanji}}"], "s": 0 }, "ms": 1300 },
+            { "cap": "数字キーで選択", "key": "3", "m": "*{{@dateSlash}}", "p": { "k": "list", "a": ["今日", "境", "{{@dateSlash}}", "{{@dateHyphen}}", "{{@dateKanji}}"], "s": 2 }, "ms": 1400 },
+            { "key": "Enter", "c": "{{@dateSlash}}", "ms": 1000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "calc",
+      "chapter": "handy",
+      "title": "計算",
+      "body": "「=」で終わる計算式は、計算結果に変換されます。",
+      "set": ["calculation", "keypadCalculation"],
+      "see": ["number-forms"],
+      "try": { "input": "1200*3=", "text": "入力後に Space で変換" },
+      "scenes": [
+        { "when": { "calculation": false }, "steps": [{ "lit": "1200*3=", "slow": 1.6 }, { "cap": "オフの場合は計算なし", "ms": 2200 }] },
+        {
+          "steps": [
+            { "cap": "計算式を入力", "lit": "1200*3=", "slow": 1.6 },
+            { "wait": 400 },
+            { "cap": "自動で計算", "m": "3600", "ms": 1000 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "3600", "ms": 1000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "postal",
+      "chapter": "handy",
+      "title": "郵便番号の変換",
+      "body": "郵便番号は、対応する住所に変換できます。",
+      "set": ["postalCodeConversion"],
+      "see": ["date"],
+      "try": { "input": "100-0001", "text": "入力後に Space で変換" },
+      "keepList": true,
+      "scenes": [
+        { "when": { "postalCodeConversion": false }, "steps": [{ "lit": "100-0001", "slow": 1.4 }, { "cap": "オフの場合は番号のまま", "ms": 2200 }] },
+        {
+          "steps": [
+            { "cap": "郵便番号を入力", "lit": "100-0001", "slow": 1.4 },
+            { "cap": "Space で住所に変換", "key": "Space", "m": "*東京都千代田区千代田", "p": { "k": "list", "a": ["東京都千代田区千代田", "100-0001"], "s": 0 }, "ms": 1800 },
+            { "key": "Enter", "c": "東京都千代田区千代田", "ms": 1000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "number-forms",
+      "chapter": "handy",
+      "title": "数字の表記",
+      "body": "数字は、丸数字や漢数字などの表記に変換できます。",
+      "set": ["numberFormConversion"],
+      "more": ["numberFormGrouped", "numberFormCircled", "numberFormParenthesized", "numberFormKanji", "numberFormRoman"],
+      "see": ["values"],
+      "try": { "input": "12", "text": "入力後に Space で変換" },
+      "scenes": [
+        { "when": { "numberFormConversion": false }, "steps": [{ "lit": "7", "slow": 2 }, { "cap": "オフの場合は数字のまま", "key": "Space", "ms": 2200 }] },
+        {
+          "steps": [
+            { "lit": "7", "slow": 2 },
+            { "key": "Space", "cap": "数字の表記を候補に表示", "m": "*7", "p": { "k": "list", "a": ["7", "七", "７", "⑦", "❼"], "s": 0 }, "ms": 1300 },
+            { "key": "4", "m": "*⑦", "p": { "k": "list", "a": ["7", "七", "７", "⑦", "❼"], "s": 3 }, "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "values",
+      "chapter": "handy",
+      "title": "単位・進数・色の値",
+      "body": "この機能は、単位・進数・色の値を別の表記に変換します。",
+      "set": ["valueConversion"],
+      "show": { "valueConversion": true },
+      "see": ["number-forms"],
+      "try": { "input": "10inti", "text": "入力後に Space で変換" },
+      "scenes": [
+        {
+          "when": { "valueConversion": false },
+          "steps": [
+            { "type": "10inti" },
+            { "cap": "オフの場合は単位の変換なし", "key": "Space", "m": "*10インチ", "p": { "k": "list", "a": ["10インチ", "10いんち"], "s": 0 }, "ms": 2200 }
+          ]
+        },
+        {
+          "steps": [
+            { "lit": "10いんち" },
+            { "cap": "センチメートルの候補を表示", "key": "Space", "m": "*10インチ", "p": { "k": "list", "a": ["10インチ", "25.4cm", "10いんち"], "s": 0 }, "ms": 1000 },
+            { "key": "Down", "m": "*25.4cm", "p": { "k": "list", "a": ["10インチ", "25.4cm", "10いんち"], "s": 1 }, "ms": 1500 },
+            { "p": null, "cap": "色の値を変換", "lit": "#ff8800" },
+            { "key": "Space", "m": "*#ff8800", "p": { "k": "list", "a": ["#ff8800", "rgb(255, 136, 0)"], "s": 0 }, "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji",
+      "chapter": "handy",
+      "title": "絵文字と記号への変換",
+      "body": "語句の読みは、対応する絵文字や記号に変換できます。",
+      "set": ["emojiConversion", "symbolConversion"],
+      "more": ["emojiWordConversion", "emojiCandidatePosition", "emojiCandidateCount", "showsEmojiNames", "latexConversion"],
+      "try": { "input": "bi-ru", "text": "入力後に Space で変換" },
+      "vars": {
+        "e": {
+          "of": "emojiConversion",
+          "map": {
+            "true": { "k": "list", "a": ["ビール", "麦酒", "ビーる", "🍺", "🍻"], "s": 3, "ann": { "3": "ビールジョッキ", "4": "ビールで乾杯" } },
+            "false": { "k": "list", "a": ["ビール", "麦酒", "びーる"], "s": 0 }
+          }
+        },
+        "em": { "of": "emojiConversion", "map": { "true": "*🍺", "false": "*ビール" } },
+        "ym": { "of": "symbolConversion", "map": { "true": "→", "false": "->" } }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "絵文字", "type": "bi-ru" },
+            { "key": "Space", "m": "{{em}}", "p": "{{e}}", "ms": 1900 },
+            { "m": "", "p": null, "cap": "記号", "lit": "-", "slow": 3 },
+            { "m": "{{ym}}", "key": ">", "ms": 1900 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "names",
+      "chapter": "handy",
+      "title": "英語の名称",
+      "body": "会社やサービスの名称は、カタカナの読みから英語表記に変換できます。",
+      "set": ["englishTermCandidates"],
+      "more": ["englishTerms"],
+      "see": ["english"],
+      "try": { "input": "gittohabu", "text": "入力後に Space で変換" },
+      "scenes": [
+        {
+          "when": { "englishTermCandidates": false },
+          "steps": [
+            { "type": "gittohabu" },
+            { "key": "Space", "cap": "カタカナの候補のみを表示", "m": "*ギットハブ", "p": { "k": "list", "a": ["ギットハブ", "ぎっとはぶ"], "s": 0 }, "ms": 2200 }
+          ]
+        },
+        {
+          "steps": [
+            { "type": "gittohabu" },
+            { "key": "Space", "m": "*ギットハブ", "p": { "k": "list", "a": ["ギットハブ", "GitHub", "github"], "s": 0 }, "ms": 1000 },
+            { "cap": "英語の表記を選択", "key": "Down", "m": "*GitHub", "p": { "k": "list", "a": ["ギットハブ", "GitHub", "github"], "s": 1 }, "ms": 1300 },
+            { "key": "Enter", "c": "GitHub", "ms": 1000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "association",
+      "chapter": "handy",
+      "title": "連想変換",
+      "body": "連想変換は、選択中の単語の類義語と関連語を {Shift+Up} で表示します。",
+      "set": ["association"],
+      "more": ["associationLimit", "showsAssociationHint", "associationDictionaries"],
+      "ops": [{ "key": "Shift+Up", "text": "連想変換を表示" }, { "key": "Enter", "text": "選択した単語を文節に反映" }],
+      "see": ["macros"],
+      "try": { "input": "toru", "text": "変換後に {Shift+Up} で表示" },
+      "scenes": [
+        {
+          "steps": [
+            { "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "cand", "s": 0, "d": { "t": -1 } }, "ms": 1000 },
+            { "cap": "類義語を表示", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "写真に収める 1 / 2", "items": ["撮影する", "写す", "収める"], "s": 0 } }, "ms": 1200 },
+            { "key": "Down", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "写真に収める 1 / 2", "items": ["撮影する", "写す", "収める"], "s": 1 } }, "ms": 900 },
+            { "cap": "Enter で文節に反映", "key": "Enter", "m": "写真を|*写す", "p": { "k": "tree", "seg": ["写真を", "写す"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "macros",
+      "chapter": "handy",
+      "title": "変換マクロ",
+      "body": "変換マクロは、選択中の単語に括弧や読みなどを付加します。",
+      "set": ["conversionMacros"],
+      "more": ["macroSkipsSameReading", "macros"],
+      "ops": [{ "key": "Shift+Up", "text": "連想変換と変換マクロを表示" }],
+      "see": ["association"],
+      "try": { "input": "toukyou", "text": "変換後に {Shift+Up} で表示" },
+      "scenes": [
+        {
+          "steps": [
+            { "type": "toukyou" },
+            { "key": "Space", "m": "*東京", "p": { "k": "tree", "seg": ["東京"], "f": 0, "v": ["とうきょう", "トウキョウ", "ﾄｳｷｮｳ"], "a": ["東京", "TOKYO", "Tokyo", "🗼", "東京03"], "lv": "cand", "s": 0, "d": { "t": -1 } }, "ms": 900 },
+            { "cap": "マクロの結果を表示", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["東京"], "f": 0, "v": ["とうきょう", "トウキョウ", "ﾄｳｷｮｳ"], "a": ["東京", "TOKYO", "Tokyo", "🗼", "東京03"], "lv": "detail", "s": 0, "d": { "t": 2, "items": ["「東京」", "『東京』", "【東京】", "（東京）", "東京（とうきょう）"], "s": 0 } }, "ms": 1200 },
+            { "cap": "数字キーで選択", "key": "5", "m": "*東京（とうきょう）", "p": null, "ms": 1600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commands",
+      "chapter": "handy",
+      "title": "コマンド",
+      "body": "コマンドは、登録した読みからアプリや Web ページを起動します。",
+      "set": ["launcherCommands"],
+      "more": ["commands"],
+      "os": { "mac": "コマンドは、macOS のショートカットも実行できます。" },
+      "see": ["templates"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "読みと対象を登録", "p": { "k": "form", "title": "コマンド", "rows": [["読み", "でんたく"], ["名前", "電卓を開く"], ["対象", "電卓"]], "hot": 1 }, "ms": 1700 },
+            { "p": null, "type": "dentaku" },
+            { "key": "Space", "m": "*電卓", "p": { "k": "list", "a": ["電卓", "▶ 電卓を開く", "伝択"], "s": 0 }, "ms": 800 },
+            { "cap": "候補からアプリを起動", "key": "Down", "m": "*▶ 電卓を開く", "p": { "k": "list", "a": ["電卓", "▶ 電卓を開く", "伝択"], "s": 1, "ann": { "1": "コマンド" }, "hint": ["Enter", "実行"] }, "ms": 1200 },
+            { "key": "Enter", "m": "", "p": { "k": "calcapp" }, "ms": 1800 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-palette",
+      "chapter": "palette",
+      "title": "絵文字のパレット",
+      "body": "絵文字のパレットは、{Ctrl+Opt+E} で起動し、読みや英語で検索できます。",
+      "look": "chat",
+      "bubble": "本日の作業が終わりました。",
+      "set": ["palette", "paletteClosesAfterInsert"],
+      "more": ["paletteRecordsHistory", "paletteFrequentRows", "paletteColumns", "paletteRows", "paletteCellSize", "paletteScale", "paletteShowsPreview", "paletteShowsUnicodeName", "paletteShowsReadings", "paletteShowsShortcodes", "paletteShowsCodePoints"],
+      "ops": [{ "key": "Ctrl+Opt+E", "text": "起動" }, { "key": "Enter", "text": "入力" }, { "key": "Shift+Enter", "text": "閉じずに入力" }],
+      "try": { "input": "ojigi", "text": "{Ctrl+Opt+E} で起動して検索" },
+      "vars": {
+        "pal0": {
+          "value": { "k": "palette", "mode": "emoji", "a": ["👍", "🙇", "😂", "🎉", "🙏", "✨", "👀", "🔥", "💯", "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "🫠", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘"], "s": 9, "head": "よく使う項目", "info": ["😀", "にっこり笑う"], "readings": ["えがお"] }
+        },
+        "pal1": { "value": { "k": "palette", "mode": "emoji", "q": "おじぎ", "a": ["🙇", "🙇‍♂️", "🙇‍♀️"], "s": 0, "info": ["🙇", "おじぎする人"], "readings": ["おじぎ"] } }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "c": "お疲れさまでした", "ms": 500 },
+            { "cap": "パレットを起動", "key": ["Ctrl", "Opt", "E"], "p": "{{pal0}}", "ms": 1200 },
+            { "cap": "「おじぎ」で検索", "p": "{{pal1}}", "ms": 1500 },
+            { "cap": "Enter で入力", "key": "Enter", "c": "お疲れさまでした🙇", "p": null, "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "symbol-palette",
+      "chapter": "palette",
+      "title": "記号と顔文字のパレット",
+      "body": "記号は {Ctrl+Opt+K}、顔文字は {Ctrl+Opt+F} のパレットで選択できます。",
+      "set": [],
+      "ops": [
+        { "key": "Ctrl+Opt+K", "text": "記号のパレットを起動" },
+        { "key": "Ctrl+Opt+F", "text": "顔文字のパレットを起動" },
+        { "key": "Ctrl+Tab", "text": "種類を切り替え" },
+        { "key": "Ctrl+D", "text": "ピン留め・解除" }
+      ],
+      "vars": {
+        "pal0": {
+          "value": { "k": "palette", "mode": "symbol", "a": ["※", "→", "★", "〒", "①", "℃", "→", "←", "↑", "↓", "↔", "↕", "↗", "↘", "↙", "↖", "⇒", "⇐", "⇑", "⇓", "⇔", "⇕", "⇗", "⇘", "⟶", "⟵", "⟷"], "s": 6, "head": "よく使う項目", "info": ["→", "右向き矢印"], "readings": ["やじるし"] }
+        },
+        "pal1": {
+          "value": { "k": "palette", "mode": "kaomoji", "a": ["＼(^o^)／", "(^o^)", "(^^)", "(*^^*)", "^_^", ":D", "(^O^)", "m(_ _)m", "(・∀・)"], "s": 7, "cols": 3, "info": ["m(_ _)m", "ぺこり"], "readings": ["ぺこり"] }
+        },
+        "pal2": {
+          "value": { "k": "palette", "mode": "kaomoji", "a": ["＼(^o^)／", "(^o^)", "(^^)", "(*^^*)", "^_^", ":D", "(^O^)", "m(_ _)m", "(・∀・)"], "s": 7, "pin": 7, "cols": 3, "info": ["m(_ _)m", "ぺこり"], "readings": ["ぺこり"] }
+        }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "記号", "key": ["Ctrl", "Opt", "K"], "p": "{{pal0}}", "ms": 1700 },
+            { "cap": "{Ctrl+Tab} で顔文字に切り替え", "key": ["Ctrl", "Tab"], "p": "{{pal1}}", "ms": 1700 },
+            { "cap": "選択中の文字をピン留め", "key": ["Ctrl", "D"], "p": "{{pal2}}", "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kanji-palette",
+      "chapter": "palette",
+      "title": "漢字のパレット",
+      "body": "漢字のパレットは、{Ctrl+Opt+J} で起動し、部首・画数・読みで検索できます。",
+      "set": [],
+      "ops": [{ "key": "Ctrl+Opt+J", "text": "起動" }, { "key": "Enter", "text": "一覧へ移動・入力" }, { "key": "Esc", "text": "索引へ戻る" }],
+      "try": { "input": "saba", "text": "{Ctrl+Opt+J} で起動して検索" },
+      "vars": {
+        "pal0": {
+          "value": { "k": "palette", "mode": "kanji", "head": "部首　11 画", "a": ["魚", "鳥", "鹵", "鹿", "麦", "麻"], "s": 0, "info": ["魚", "魚"], "kun": ["うお", "さかな"], "on": ["ギョ"] }
+        },
+        "pal1": {
+          "value": { "k": "palette", "mode": "kanji", "head": "魚　8 画", "a": ["鯔", "鯖", "鯘", "鯛", "鯝", "鯡", "鯢", "鯣", "鯤", "鯥", "鯧", "鯨", "鯪", "鯫", "鯰", "鯱", "鯵"], "s": 1, "info": ["鯖", "さば"], "kun": ["さば"], "on": ["セイ", "ショウ"] }
+        }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "部首を選択", "key": ["Ctrl", "Opt", "J"], "p": "{{pal0}}", "ms": 1500 },
+            { "cap": "漢字を選択", "key": "Enter", "p": "{{pal1}}", "ms": 1900 },
+            { "key": "Enter", "c": "鯖", "p": null, "ms": 1200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "handwriting",
+      "chapter": "palette",
+      "title": "手書き入力",
+      "body": "手書き入力は、{Ctrl+Opt+H} で起動し、手書きの文字から候補を表示します。",
+      "set": ["handwriting"],
+      "show": { "handwriting": true },
+      "ops": [{ "key": "Ctrl+Opt+H", "text": "起動" }],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "文字を手書きで入力", "key": ["Ctrl", "Opt", "H"], "p": { "k": "hand", "n": 0 }, "ms": 600 },
+            { "p": { "k": "hand", "n": 1 }, "ms": 450 },
+            { "p": { "k": "hand", "n": 2 }, "ms": 450 },
+            { "p": { "k": "hand", "n": 3 }, "ms": 450 },
+            { "p": { "k": "hand", "n": 4 }, "ms": 450 },
+            { "cap": "候補を選択", "p": { "k": "hand", "n": 5 }, "ms": 1700 },
+            { "c": "田", "p": null, "ms": 1200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "app-modes",
+      "chapter": "apps",
+      "title": "アプリ毎の入力モード",
+      "body": "アプリへの切り替え時の入力モードは、アプリ毎に設定できます。",
+      "look": "app",
+      "set": ["profileRules"],
+      "see": ["code", "games"],
+      "vars": { "memo": { "of": "@os", "map": { "mac": "メモ", "win": "メモ帳", "linux": "メモ帳" } } },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "メモは日本語入力", "app": "{{memo}}", "mode": "あ", "type": "kyouha" },
+            { "m": "今日は", "ms": 400 },
+            { "key": "Enter", "c": "今日は", "ms": 700 },
+            { "cap": "ターミナルへの切り替え時に英数入力", "app": "ターミナル", "c": "", "mode": "A", "ms": 1000 },
+            { "dt": "git status", "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "chapter": "apps",
+      "title": "エディタとターミナル",
+      "body": "エディタとターミナルでは、記号が半角、コマンドが英字で入力されます。",
+      "look": "term",
+      "set": ["terminalCommands", "restrainsLiveConversionInCode"],
+      "see": ["app-modes"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "日本語入力のままコマンドを入力", "app": "ターミナル", "mode": "あ", "lit": "git commit -m \"", "ms": 500 },
+            { "cap": "続けて日本語を入力", "type": "syuusei", "pre": "git commit -m \"" },
+            { "m": "_git commit -m \"|修正", "ms": 700 },
+            { "key": "Enter", "c": "git commit -m \"修正\"", "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "chapter": "apps",
+      "title": "ゲーム",
+      "body": "入力モードは、ゲームへの切り替え時に自動で英数入力になります。",
+      "set": ["autoDirectModeInGames", "returnsToDirectInGames"],
+      "os": {
+        "mac": "自動の切り替えは Windows のみの機能です。macOS では、設定の「{{place.apps}}」にゲームを登録できます。",
+        "linux": "自動の切り替えは Windows のみの機能です。Linux では、設定の「{{place.apps}}」にゲームを登録できます。",
+        "win": "自動の切り替えは、Minecraft・Roblox・排他フルスクリーンのゲームが対象です。"
+      },
+      "see": ["app-modes"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "英数入力で操作", "app": "ゲーム", "mode": "A", "p": { "k": "game", "x": 0 }, "ms": 500 },
+            { "key": "W", "p": { "k": "game", "x": 1 }, "ms": 400 },
+            { "key": "W", "p": { "k": "game", "x": 2 }, "ms": 700 },
+            { "cap": "チャットは日本語入力に切り替えて入力", "key": "HZ", "mode": "あ", "p": { "k": "game", "x": 2, "chat": "こんにちは" }, "ms": 1300 },
+            { "cap": "送信後は英数入力に復帰", "key": "Enter", "mode": "A", "p": { "k": "game", "x": 2, "sent": "こんにちは" }, "ms": 1600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "words",
+      "chapter": "dict",
+      "title": "単語の登録",
+      "body": "{Ctrl+F7} は、選択した文字をユーザー辞書に登録する画面を表示します。",
+      "look": "doc",
+      "set": ["userDictionary"],
+      "ops": [{ "key": "Ctrl+F7", "text": "単語の登録画面を表示" }, { "key": "Ctrl+F10", "text": "入力メニューを表示" }],
+      "see": ["import", "linked"],
+      "scenes": [
+        {
+          "steps": [
+            { "c": "第二会議室", "sel": [0, 5], "ms": 900 },
+            { "cap": "単語の登録画面を表示", "key": ["Ctrl", "F7"], "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "だいにかいぎしつ"], ["単語", "第二会議室"], ["品詞", "名詞"]], "hot": 0 }, "ms": 1300 },
+            { "cap": "読みを短い形に変更", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "だいに"], ["単語", "第二会議室"], ["品詞", "名詞"]], "hot": 0 }, "ms": 1300 },
+            { "p": null, "c": "", "sel": null, "type": "daini" },
+            { "cap": "登録した単語を候補に表示", "key": "Space", "m": "*第二会議室", "p": { "k": "list", "a": ["第二会議室", "第二", "題に"], "s": 0 }, "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "templates",
+      "chapter": "dict",
+      "title": "書式の展開",
+      "body": "単語に含まれる {date} などの書式は、変換時の日付や時刻に展開されます。",
+      "set": ["dynamicDictionary"],
+      "see": ["words"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "書式を含む単語を登録", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "にっぽう"], ["単語", "日報 {date}"]], "hot": 1 }, "ms": 1900 },
+            { "p": null, "type": "nippou" },
+            { "cap": "書式を今日の日付に展開", "key": "Space", "m": "*日報 {{@dateSlash}}", "p": { "k": "list", "a": ["日報 {{@dateSlash}}", "日報", "日豊"], "s": 0 }, "ms": 1900 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "import",
+      "chapter": "dict",
+      "title": "辞書のインポート",
+      "body": "ほかの IME の辞書は、ファイルからインポートできます。",
+      "set": ["importedDictionaries"],
+      "see": ["linked"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "ファイルを選択", "p": { "k": "form", "title": "ユーザー辞書", "rows": [["", "[インポート…]"]], "hot": 0 }, "ms": 1200 },
+            { "cap": "内容を確認してインポート", "p": { "k": "table", "head": ["読み", "単語", "品詞"], "rows": [["おつ", "お疲れさまでした", "短縮よみ"], ["だいに", "第二会議室", "名詞"], ["gh", "GitHub", "名詞"]], "foot": "3 単語をインポート" }, "ms": 2600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "linked",
+      "chapter": "dict",
+      "title": "リンクしたファイル",
+      "body": "上書き動作は行いません。ファイルが編集されると約 1 分で変換候補として反映されます。",
+      "look": "chat",
+      "bubble": "次の予定を教えてください。",
+      "set": ["@linkedDictionaries"],
+      "see": ["import"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "ファイルに 1 行を追加して保存", "p": { "k": "file", "name": "words.tsv", "rows": [["おつ", "お疲れさまでした"], ["gh", "GitHub"]], "add": null }, "ms": 1000 },
+            { "p": { "k": "file", "name": "words.tsv", "rows": [["おつ", "お疲れさまでした"], ["gh", "GitHub"]], "add": ["ていれい", "定例ミーティング"] }, "ms": 1600 },
+            { "p": null, "cap": "約 1 分後に候補へ反映", "type": "teirei" },
+            { "key": "Space", "m": "*定例ミーティング", "p": { "k": "list", "a": ["定例ミーティング", "定例", "丁零"], "s": 0 }, "ms": 1900 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "terms",
+      "chapter": "dict",
+      "title": "専門用語辞書",
+      "body": "専門用語辞書は、医学や法律などの分野毎に候補を追加します。",
+      "set": ["termDictionary"],
+      "more": ["termFields", "@extraVocabulary"],
+      "see": ["words"],
+      "scenes": [
+        {
+          "steps": [
+            { "p": { "k": "chips", "items": ["情報技術", "医学", "生物学", "化学", "物理学", "数学", "天文学", "工学", "建築", "法律", "経済", "金融", "音楽", "料理・食品", "スポーツ", "囲碁・将棋", "歴史", "ゲーム"], "hot": -1 }, "cap": "使用する分野を選択", "ms": 1500 },
+            { "p": { "k": "chips", "items": ["情報技術", "医学", "生物学", "化学", "物理学", "数学", "天文学", "工学", "建築", "法律", "経済", "金融", "音楽", "料理・食品", "スポーツ", "囲碁・将棋", "歴史", "ゲーム"], "hot": 15 }, "cap": "不要な分野をオフに設定", "ms": 2000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "keymap",
+      "chapter": "keys",
+      "title": "キー設定",
+      "body": "キー設定は、キー毎の操作を変更します。",
+      "set": ["@keymapPreset"],
+      "more": ["keymap", "escapeSwitchesToDirect"],
+      "see": ["capslock"],
+      "vars": {
+        "k1": { "of": "@keymapPreset", "map": { "standard": "↓", "windows": "↓", "mac": "↓", "atok": "↓", "emacs": "Ctrl N", "vim": "J" } },
+        "k2": { "of": "@keymapPreset", "map": { "standard": "→", "windows": "→", "mac": "→", "atok": "→", "emacs": "Ctrl F", "vim": "L" } },
+        "k3": { "of": "@keymapPreset", "map": { "standard": "Alt ↓", "windows": "Tab", "mac": "Tab", "atok": "Tab", "emacs": "Alt ↓", "vim": "Alt ↓" } },
+        "k4": {
+          "of": "@keymapPreset",
+          "map": { "standard": "Shift ↑", "windows": "Shift ↑", "mac": "Alt ↑", "atok": "Alt ↑", "emacs": "Shift ↑", "vim": "Shift ↑" }
+        }
+      },
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "状態とキーに操作を割り当て", "p": { "k": "table", "head": ["状態", "キー", "操作"], "rows": [["変換中", "{{k1}}", "次の候補"], ["変換中", "{{k2}}", "次の文節"], ["変換中", "{{k3}}", "候補を表に展開"], ["変換中", "{{k4}}", "連想変換"]] }, "ms": 3200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "capslock",
+      "chapter": "keys",
+      "title": "CapsLock での切り替え",
+      "body": "入力モードの切り替えは、CapsLock と左右の {Opt} の単独押しにも割り当てられます。",
+      "set": [],
+      "link": "keys",
+      "os": { "mac": "切り替えは、左右の ⌘ にも割り当てられます。", "win": "CapsLock は、割り当て後は大文字に固定されません。", "linux": "CapsLock のランプは点灯しますが、日本語入力中の文字には影響しません。" },
+      "see": ["switch"],
+      "scenes": [
+        {
+          "steps": [
+            { "mode": "A", "dt": "OK ", "ms": 400 },
+            { "cap": "CapsLock で日本語入力に切り替え", "key": "CapsLock", "mode": "あ", "ms": 700 },
+            { "type": "desu" },
+            { "m": "です", "ms": 500 },
+            { "key": "Enter", "c": "OK です", "ms": 500 },
+            { "cap": "再度の入力で英数入力に切り替え", "key": "CapsLock", "mode": "A", "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "layout",
+      "chapter": "keys",
+      "title": "キー配列",
+      "body": "キー配列は、英字キーの並びを変更します。",
+      "set": ["keyboardLayout"],
+      "os": { "mac": "大西配列・Colemak-DH・Workman は、macOS の入力ソースで追加できます。追加した配列は、「システムの設定」で使用できます。" },
+      "see": ["romaji"],
+      "vars": {
+        "rows": {
+          "of": "keyboardLayout",
+          "map": {
+            "system": ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
+            "abc": ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
+            "us": ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
+            "dvorak": ["',.pyfgcrl", "aoeuidhtns", ";qjkxbmwvz"],
+            "dvorakQwertyCommand": ["',.pyfgcrl", "aoeuidhtns", ";qjkxbmwvz"],
+            "colemak": ["qwfpgjluy;", "arstdhneio", "zxcvbkm,./"],
+            "onishi": ["qlu,.fwryp", "eiao-ktnsh", "zxcv;gdmjb"],
+            "colemakDH": ["qwfpbjluy;", "arstgmneio", "xcdvzkh,./"],
+            "workman": ["qdrwbjfup;", "ashtgyneoi", "zxmcvkl,./"]
+          }
+        }
+      },
+      "scenes": [{ "steps": [{ "cap": "選択した配列でキーを配置", "p": { "k": "kb", "letters": "{{rows}}" }, "ms": 3200 }] }]
+    },
+    {
+      "id": "romaji",
+      "chapter": "keys",
+      "title": "ローマ字テーブル",
+      "body": "ローマ字テーブルは、ローマ字とかなの対応を決定します。",
+      "set": ["romajiTable"],
+      "more": ["customRomaji"],
+      "see": ["layout"],
+      "scenes": [
+        {
+          "when": { "romajiTable": "azik" },
+          "steps": [
+            { "cap": "AZIK では kz が「かん」、ds が「です」", "key": "K", "m": "_k", "ms": 400 },
+            { "key": "Z", "m": "_かん", "ms": 400 },
+            { "m": "_かんt", "key": "T", "ms": 300 },
+            { "key": "Z", "m": "_かんたん", "ms": 400 },
+            { "key": "D", "m": "_かんたんd", "ms": 300 },
+            { "key": "S", "m": "_かんたんです", "ms": 600 },
+            { "cap": "6 打鍵で入力", "m": "簡単です", "ms": 1800 }
+          ]
+        },
+        {
+          "when": { "romajiTable": "tsuki" },
+          "steps": [{ "cap": "1 つのキーで 1 つのかなを入力", "key": "S", "m": "_か", "ms": 700 }, { "cap": "l で濁点を付加", "key": "L", "m": "_が", "ms": 2000 }]
+        },
+        {
+          "when": { "romajiTable": "custom" },
+          "steps": [
+            { "cap": "テーブルのファイルをインポート", "p": { "k": "table", "head": ["入力", "出力", "次の入力"], "rows": [["a", "あ", ""], ["tt", "っ", "t"], [";", "っ", ""]] }, "ms": 3000 }
+          ]
+        },
+        { "steps": [{ "cap": "標準のローマ字で入力", "type": "kantandesu", "slow": 1.6 }, { "wait": 400 }, { "cap": "10 打鍵で入力", "m": "簡単です", "ms": 1800 }] }
+      ]
+    },
+    {
+      "id": "thumb",
+      "chapter": "keys",
+      "title": "親指シフト入力",
+      "body": "親指シフト入力は、文字キーと親指キーの同時打鍵でかなを入力します。",
+      "set": ["thumbShiftLayout", "thumbShiftKeys"],
+      "more": ["thumbShiftWindow"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "文字キーのみを打鍵", "p": { "k": "thumb", "hit": ["S"] }, "m": "_し", "ms": 1300 },
+            { "cap": "同じ側の親指キーと同時打鍵", "p": { "k": "thumb", "hit": ["S", "L"] }, "m": "_しあ", "ms": 1300 },
+            { "cap": "反対側の親指キーと同時打鍵", "p": { "k": "thumb", "hit": ["S", "R"] }, "m": "_しあじ", "ms": 1900 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "symbol-keys",
+      "chapter": "keys",
+      "title": "記号のキー",
+      "body": "記号のキーは、入力される文字をキー毎に変更できます。",
+      "look": "doc",
+      "set": ["symbolRules"],
+      "see": ["chars"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "「#」と「*」を半角に設定", "p": { "k": "table", "head": ["キー", "入力", "半角のまま"], "rows": [["#", "#", "✓"], ["*", "*", "✓"], ["~", "〜", ""]] }, "ms": 1800 },
+            { "p": null, "cap": "日本語入力のまま Markdown を入力", "lit": "# ", "c": "", "ms": 300 },
+            { "type": "kaimono", "pre": "# " },
+            { "m": "_# |買い物", "ms": 600 },
+            { "key": "Enter", "c": "# 買い物", "ms": 1500 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "indicator",
+      "chapter": "look",
+      "title": "入力モードの表示",
+      "body": "入力モードは、切り替え時にカーソルの近くに表示されます。",
+      "set": ["showsModeIndicator", "modeIndicatorDuration"],
+      "show": { "showsModeIndicator": true },
+      "os": { "mac": "macOS 標準の表示は、上のコマンドをターミナルで実行し、再ログインすると非表示になります。" },
+      "macCommand": "defaults write -g TSMLanguageIndicatorEnabled -bool false",
+      "see": ["switch"],
+      "scenes": [
+        { "when": { "showsModeIndicator": false }, "steps": [{ "cap": "オフの場合は表示なし", "key": "toJa", "ms": 1200 }, { "key": "toEn", "ms": 1500 }] },
+        {
+          "steps": [{ "cap": "日本語入力は「あ」を表示", "key": "toJa", "mode": "あ", "ms": 1100 }, { "cap": "英数入力は「A」を表示", "key": "toEn", "mode": "A", "ms": 1500 }]
+        }
+      ]
+    },
+    {
+      "id": "custom-theme",
+      "chapter": "look",
+      "title": "カスタムテーマ",
+      "body": "カスタムテーマは、色・角の丸み・フォントを個別に変更できます。",
+      "set": ["customThemes"],
+      "see": ["theme"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "配色を変更", "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "tint": "#0E7C86" }, "ms": 1300 },
+            { "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "tint": "#C23A5F" }, "ms": 1300 },
+            { "cap": "角の丸みを変更", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"], "tint": "#C23A5F", "radius": 2 }, "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learning",
+      "chapter": "data",
+      "title": "学習",
+      "body": "学習は、確定した候補を記録し、次回の変換で優先します。",
+      "look": "doc",
+      "set": ["learning", "contextLearning"],
+      "see": ["learned"],
+      "scenes": [
+        {
+          "steps": [
+            { "type": "kaitouwoteisyutusuru" },
+            { "m": "回答を提出する", "ms": 600 },
+            { "cap": "別の候補を再選択", "key": "Space", "m": "*回答を|提出する", "p": { "k": "list", "a": ["回答を", "解答を", "怪盗を", "解凍を", "会頭を"], "s": 0 }, "ms": 700 },
+            { "key": "Down", "m": "*解答を|提出する", "p": { "k": "list", "a": ["回答を", "解答を", "怪盗を", "解凍を", "会頭を"], "s": 1 }, "ms": 900 },
+            { "key": "Enter", "c": "解答を提出する", "ms": 700 },
+            { "c": "", "cap": "次回は再選択した候補を優先", "type": "kaitouwoteisyutusuru" },
+            { "m": "解答を提出する", "ms": 1700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learned",
+      "chapter": "data",
+      "title": "学習した内容",
+      "body": "学習した内容は、設定の一覧で確認し、個別に削除できます。",
+      "set": [],
+      "see": ["learning", "privacy"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "設定の「{{place.learned}}」", "p": { "k": "table", "head": ["読み", "語句"], "rows": [["かいとう", "回答 → 解答"], ["とる", "取る → 撮る"], ["ていれい", "定例"]], "sel": 1 }, "ms": 1700 },
+            { "cap": "選択した行を削除", "key": "Delete", "p": { "k": "table", "head": ["読み", "語句"], "rows": [["かいとう", "回答 → 解答"], ["ていれい", "定例"]] }, "ms": 1800 }
+          ]
+        }
+      ],
+      "os": { "all": "学習は、入力メニューの「学習を一時停止」で一時停止できます。" }
+    },
+    {
+      "id": "privacy",
+      "chapter": "data",
+      "title": "入力した文字の扱い",
+      "body": "入力した文字は、端末の外部に送信されません。パスワードの入力欄では、変換と学習が停止します。",
+      "set": ["recordsUsage"],
+      "os": { "all": "統計には、確定や修正の回数のみが記録されます。" },
+      "see": ["sync"],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "パスワードの入力欄では", "app": "パスワード", "dt": "••••••••", "ms": 900 },
+            { "cap": "入力した文字を変換せずにアプリへ入力", "p": { "k": "privacy" }, "ms": 2600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sync",
+      "chapter": "data",
+      "title": "同期とバックアップ",
+      "body": "同期は、共有フォルダを経由して複数の端末の設定と辞書を統一します。",
+      "set": ["@sync"],
+      "link": "backup",
+      "see": ["privacy"],
+      "scenes": [
+        {
+          "steps": [{ "cap": "共有フォルダを選択", "p": { "k": "sync", "on": 0, "a": ["ユーザー辞書", "入力", "キー設定"] }, "ms": 1200 }, { "cap": "設定と辞書を同期", "p": { "k": "sync", "on": 1, "a": ["ユーザー辞書", "入力", "キー設定"] }, "ms": 2400 }]
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "chapter": "data",
+      "title": "機能の紹介の完了",
+      "body": "機能の紹介は、設定の「{{place.about}}」から再度表示できます。",
+      "kind": "end",
+      "look": "doc",
+      "set": [],
+      "scenes": [
+        {
+          "steps": [
+            { "cap": "各機能の設定は変更可能", "type": "setteigakanryousimasita" },
+            { "wait": 400 },
+            { "m": "設定が完了しました", "ms": 1100 },
+            { "key": "Enter", "c": "設定が完了しました", "ms": 2000 }
+          ]
+        }
+      ]
+    }
+  ]
+}
