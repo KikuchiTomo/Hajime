@@ -503,7 +503,9 @@ void Engine::selectMenu(fcitx::InputContext *inputContext, uint32_t id) {
     if (!start_) {
         start_ = toRect(inputContext->cursorRect());
     }
-    const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+    // 入力位置の前の文字は，「再変換」で，確定した直後なら確定する前の変換に戻すのに使う
+    const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display),
+                      display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
     hajime_bridge_menu_select(bridge_, display, id, selected.empty() ? nullptr : selected.c_str(), &field.context);
     apply(inputContext, display);
     // 「ライブ変換」の印を付け直す

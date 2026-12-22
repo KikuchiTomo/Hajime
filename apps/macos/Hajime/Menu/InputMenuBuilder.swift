@@ -15,6 +15,7 @@ final class InputMenuBuilder {
         var toggleLiveConversion: Selector
         var handwriting: Selector
         var palette: Selector
+        var reconvert: Selector
         var openSettings: Selector
         var checkForUpdates: Selector
         var registerWord: Selector
@@ -62,6 +63,7 @@ final class InputMenuBuilder {
         let live = NSMenuItem(title: UIStrings.Menu.liveConversion, action: actions.toggleLiveConversion, keyEquivalent: "")
         live.state = settings.current.liveConversion ? .on : .off
         menu.addItem(live)
+        menu.addItem(reconvertMenuItem(actions: actions))
         let pause = learningPauseMenuItem(actions: actions)
         menu.addItem(pause)
         menu.addItem(.separator())
@@ -100,6 +102,11 @@ final class InputMenuBuilder {
         }
     }
 
+    /// 再変換．キーの「再変換」と同じ．変換キーの無いキーボードでも使えるよう，いつも出す
+    private func reconvertMenuItem(actions: Actions) -> NSMenuItem {
+        NSMenuItem(title: UIStrings.Menu.reconvert, action: actions.reconvert, keyEquivalent: "")
+    }
+
     /// 学習の一時停止(R-17)．人に画面を見せるときなどにすぐ切り替えられるよう，いつも出す．止めているあいだは印を付ける
     private func learningPauseMenuItem(actions: Actions) -> NSMenuItem {
         let item = NSMenuItem(title: UIStrings.Menu.learningPause, action: actions.toggleLearningPause, keyEquivalent: "")
@@ -126,6 +133,7 @@ final class InputMenuBuilder {
         menu.addItem(live)
         if settings.current.handwriting { menu.addItem(NSMenuItem(title: UIStrings.Menu.handwriting, action: actions.handwriting, keyEquivalent: "")) }
         if settings.current.palette { menu.addItem(NSMenuItem(title: UIStrings.Menu.palette, action: actions.palette, keyEquivalent: "")) }
+        menu.addItem(reconvertMenuItem(actions: actions))
         menu.addItem(learningPauseMenuItem(actions: actions))
         menu.addItem(.separator())
         for item in toolItems(actions: actions) { menu.addItem(item) }
