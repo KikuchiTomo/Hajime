@@ -13,7 +13,9 @@ output=${2:?"$usage"}
 playground=${3:-"$root/core/.build/release/hajime-playground"}
 [ -f "$source/louds/charID.chid" ] || { echo "辞書の本文がありません: $source" >&2; exit 1; }
 # まとめたあとは索引を作れない(作るには louds/ が要る)
-[ -f "$source/reading-index.bin" ] || { echo "予測の索引がありません．先に tools/dictionary/add_reading_index.sh を動かしてください" >&2; exit 1; }
+for index in reading-index.bin surface-index.bin; do
+  [ -f "$source/$index" ] || { echo "索引($index)がありません．先に tools/dictionary/add_reading_index.sh を動かしてください" >&2; exit 1; }
+done
 [ ! -e "$output" ] || { echo "もうあります: $output" >&2; exit 1; }
 (cd "$source" && shasum -a 256 -c SHA256SUMS >/dev/null) || { echo "元の辞書の SHA256SUMS とファイルが合いません" >&2; exit 1; }
 

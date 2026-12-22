@@ -58,6 +58,8 @@ const RECONNECT_TIMER: usize = 1;
 const TOOLTIP_TIMER: usize = 2;
 /// ユーザー辞書の書き方の表の今の値を読み直す間隔のタイマー
 const TEMPLATE_TIMER: usize = 3;
+/// スクロールバーを消し始めるまで待つ時計の番号(待つあいだは描き直さない)
+const SCROLLBAR_TIMER: usize = 5;
 /// 書き方の表の今の値を読み直す間隔(ミリ秒．秒の値が変わるので 1 秒)
 const TEMPLATE_INTERVAL: u32 = 1000;
 /// リンクしたファイルの一覧を出しているあいだ，状態(単語の数・読んだ時刻・読めなかった理由)を読み直す間隔のタイマー．
@@ -1164,11 +1166,36 @@ impl App {
             || self.scroll.animating(now)
             || self.nav_scroll.animating(now)
             || self.view.animating(now)
+            || self
+                .import_sheet
+                .as_ref()
+                .is_some_and(|sheet| sheet.scroll.animating(now))
             || self.availability() == Availability::Loading
             || self
                 .flyout
                 .as_ref()
                 .is_some_and(|flyout| flyout.opened.running(now) || flyout.scroll.animating(now))
+    }
+
+    /// 出たまま変わらないスクロールバーがあれば，消し始めるときに描き直すよう時計をかける
+    fn wait_for_scrollbar(&self, now: f64) {
+        let rest = [
+            self.scroll.bar_rest(now),
+            self.nav_scroll.bar_rest(now),
+            self.view.bar_rest(now),
+            self.import_sheet
+                .as_ref()
+                .and_then(|sheet| sheet.scroll.bar_rest(now)),
+            self.flyout
+                .as_ref()
+                .and_then(|flyout| flyout.scroll.bar_rest(now)),
+        ]
+        .into_iter()
+        .flatten()
+        .reduce(f64::min);
+        if let Some(rest) = rest {
+            ffi::set_timer(self.window, SCROLLBAR_TIMER, rest.ceil().max(1.0) as u32);
+        }
     }
 
     fn paint(&mut self) {
@@ -1285,6 +1312,8 @@ impl App {
             // 画面の合成に合わせて次のフレームを描く(速く回しすぎない)
             ffi::wait_for_compositor();
             ffi::invalidate(self.window);
+        } else {
+            self.wait_for_scrollbar(now);
         }
     }
 
@@ -1738,13 +1767,11 @@ impl App {
             ffi::track_leave(self.window);
         }
         // 左の一覧かページの上でポインターが動けば，そこの細いスクロールバーを出して送れることを知らせる
-        if x < nav_width(width) {
-            if y >= self.nav_top() {
-                self.nav_scroll.reveal_bar(now);
-            }
+        let revealed = if x < nav_width(width) {
+            y >= self.nav_top() && self.nav_scroll.reveal_bar(now)
         } else {
-            self.scroll.reveal_bar(now);
-        }
+            self.scroll.reveal_bar(now)
+        };
         // 表の上なら行にも印を付ける
         let table_hover = match target {
             Some(Target::Page(element)) if element.part == Part::Table => {
@@ -1767,7 +1794,7 @@ impl App {
         };
         let changed = self.view.set_template_hover(template_hover) || changed;
         let _ = width;
-        if changed || self.animating(now) || target.is_some() {
+        if changed || revealed || self.animating(now) || target.is_some() {
             ffi::invalidate(self.window);
         }
     }
@@ -2946,6 +2973,8 @@ impl App {
         let animating = flyout.opened.running(now) || flyout.scroll.animating(now);
         if animating {
             ffi::invalidate(flyout.window);
+        } else {
+            self.wait_for_scrollbar(now);
         }
     }
 
@@ -4653,6 +4682,14 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
         }
         WM_TIMER if wparam.0 == LINKED_TIMER => {
             with_app(App::poll_linked);
+            Some(LRESULT(0))
+        }
+        WM_TIMER if wparam.0 == SCROLLBAR_TIMER => {
+            ffi::kill_timer(window, SCROLLBAR_TIMER);
+            if let Some(flyout) = with_app(|app| app.flyout.as_ref().map(|flyout| flyout.window)) {
+                flyout.into_iter().for_each(ffi::invalidate);
+            }
+            ffi::invalidate(window);
             Some(LRESULT(0))
         }
         WM_TIMER if wparam.0 == TOOLTIP_TIMER => {

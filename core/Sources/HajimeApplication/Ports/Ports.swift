@@ -108,8 +108,7 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 打鍵が止まる前の入力中の表示(ライブ変換)を求めているあいだは true．文脈を見る変換(Zenzai)が 1 キーの時間に
     /// 収まらない環境(GPU の無い Windows など)では，そのあいだ Zenzai を使わずに求め，打鍵が止まったときや Space では使う
     func setTyping(_ typing: Bool)
-    /// キーの処理を始めた(true)・終えた(false)．処理の中で変換を求めるとき，裏で動いている言語モデルの推論を待たず，途中でやめさせてよい．
-    /// 待つ時間は，始めてから合わせて DefaultSettings.inputWaitLimit まで
+    /// キーの処理を始めた(true)・終えた(false)．処理の中で変換を求めるとき，裏で動いている言語モデルの推論を待たず，途中でやめさせてよい
     func setUrgent(_ urgent: Bool)
     /// 打鍵の経路で，手元に無い変換を待たずに裏で求めるか．true のあいだ，まだ求めていない読みの candidates(for:) は空を返し，
     /// 裏で求め終えたら setArrivalObserver の処理を呼ぶ．変換を裏で求められない変換器では何もしない(今までどおり待って求める)
@@ -281,6 +280,26 @@ public protocol TermDictionaryLookup: AnyObject {
 public protocol ReadingTranscribing: AnyObject {
     /// text のひらがなの読み．求められなければ nil
     func reading(of text: String) -> String?
+}
+
+/// 確定済みの文字の読みのひとつ
+public struct SurfaceReading: Sendable, Equatable {
+    /// ひらがなの読み．英数字と記号は半角の字と記号のまま入る(「3月」→ 3がつ)
+    public var reading: String
+    /// 文字を作る語の並び．文節に分けるのに使う
+    public var words: [Candidate.Word]
+
+    public init(reading: String, words: [Candidate.Word] = []) {
+        self.reading = reading
+        self.words = words
+    }
+}
+
+/// 確定済みの文字の読みを，同梱の辞書から求める(再変換で，OS が読みを教えないとき)
+@MainActor
+public protocol SurfaceReadingLookup: AnyObject {
+    /// text の読みを，もっともらしい順に返す．読めない字があれば空．preceding は text の前の文字(手がかりにする)
+    func readings(of text: String, after preceding: String) -> [SurfaceReading]
 }
 
 /// 取り込んだ連想の辞書を語で引く(R-18)．辞書の中身(類語の辞書・利用者が作った辞書)は差し替えられる

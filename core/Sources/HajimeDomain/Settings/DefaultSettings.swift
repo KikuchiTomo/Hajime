@@ -433,15 +433,18 @@ public enum DefaultSettings {
     /// - longOAsU: とうりに・とうりです・とうりの・とうくに・おうきい など 31 / 5,916
     /// - iuAsYuu: そうゆう・どうゆう・こうゆう・とゆう・てゆう 1,660 / 1,061,777
     public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156)
-    /// 辞書での見立ても合わせた確率が，これより低ければ直さない(apply)・示さない(suggest)．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる
-    public static let correctionDictionarySupport = (apply: 0.5, suggest: 0.1)
     /// 打ったとおりの読みに対する比がこれ以下の直した読みは，判定に効かないので，辞書での見立てを求めない(変換を減らすため)
     public static let negligibleCorrectionOdds = 0.01
     /// 直した読みが本当に打とうとしたものである確率(ReadingCorrectionRule)が，どれだけ高ければ自動で直すか(apply)，「もしかして」と示すか(suggest)．
     /// 直しそこねても Tab 1 回で直せるが，正しい語を変えると，気づいて戻す手間がかかり，気づかずに送ることもある．
     /// 標準の 99% は，この重さの違いを約 100 倍とみたもの．迷うときは変えずに示すだけにする
-    public static let correctionProbabilities = (cautious: (apply: 0.999, suggest: 0.75), standard: (apply: 0.99, suggest: 0.5),
-                                                 aggressive: (apply: 0.9, suggest: 0.25))
+    /// 辞書での見立ても合わせた確率が applySupport より低ければ直さず，suggestSupport より低ければ示さない．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる．
+    /// 低(cautious)は，重さの違いを約 1,000 倍とみて，直すより示す．高(aggressive)は，正しい語を変えることが少し増えても，よく直す
+    public static let correctionThresholds = (
+        cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
+        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.1),
+        aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
+    )
     /// KeyEditSearch の打ち間違いの手間(隣のキー・母音どうし・同じキーは起きやすいので小さい)
     public static let keyEditCosts = (neighborSubstitution: 1.0, substitution: 2.0, easyOmission: 1.5, omission: 2.5,
                                       easyInsertion: 1.0, insertion: 2.0, transposition: 1.0, samePronunciation: 0.5,
@@ -451,6 +454,21 @@ public enum DefaultSettings {
     public static let typoCorrectionTopK = 32
     /// 再変換できる文字の長さの上限(選んだ文字と読み)．長い文を選んだまま押しても重くならないよう抑える
     public static let maximumReconversionLength = 64
+    /// 表記の索引(SurfaceIndex)に入れる語の，辞書の値の下限(漢字 1 字の語は値によらず入れる)．
+    /// 下げても読みの正答率はほとんど変わらず(文節で 0.5 ポイントまで)，大きさが何倍にもなる
+    public static let surfaceIndexMinimumValue: Float = -16
+    /// 確定済みの文字の読みを辞書から求めるとき(SurfaceReader)に，手がかりにする前の文字の数
+    public static let surfaceReadingContextLength = 10
+    /// 途中の位置ごとに残す読みの数と，求める読みの数
+    public static let surfaceReadingBeam = 8
+    public static let surfaceReadingPool = 5
+    /// 再変換で候補を出す読みの数の上限と，第 1 の読みとの点数の差の上限．開発用の文(日常・ウェブ・百科・ニュースの文節 8,000)で，
+    /// 正しい読みを含む割合が，第 1 だけの 92% から 97% になり，余分な読みは 1 回あたり 0.3 個で済む
+    public static let surfaceReadingLimit = 3
+    public static let surfaceReadingMargin: Float = 5
+    /// 1 つの名詞とみなすカタカナ・英字・数字の続きの値と，辞書に無い字の値
+    public static let surfaceReadingRunValue: Float = -12
+    public static let surfaceReadingUnknownValue: Float = -20
     /// Space で変換したあと，裏で求めている打ち間違いの訂正を待つ長さの上限(秒)．
     /// 変換はすぐに出し，訂正が届いたら(そのあいだにキーを押していなければ)直した変換に入れ替える
     public static let lateCorrectionTimeout = 5.0
@@ -592,16 +610,9 @@ public enum DefaultSettings {
     /// 入力中の表示(ライブ変換)で Zenzai を使ってよい 1 回の時間の目安(秒)．Zenzai の変換の時間の移動平均がこれを超える環境では，
     /// 打鍵が止まる前の表示に Zenzai を使わない(R-01 の 1 キー 50ms に，Zenzai 以外の処理と DLL との往復の分を残す)
     public static let zenzaiTypingBudget = 0.025
-    /// 1 つの操作(キー・確定・Space・入力欄の移動)の中で，言語モデル(Zenzai と Jinen)の計算を待つ時間の上限(秒)．
-    /// 固まるのを防ぐためだけのもの．精度を下げないよう，ふつうの使い方では届かない長さにする(ほかの処理と CPU を取り合う 2 スレッドの測定で，
-    /// 待ちの最大は 0.63 秒．2.5 秒に届いた回は 240 回中 0)．過ぎたら Zenzai を使わない変換で答え，計算は裏で続ける．
-    /// Windows と Linux の入力側は，3 秒(protocol/schema.json の engineStallMilliseconds)答えないとエンジンが固まったと見なすので，それより短くする
-    public static let inputWaitLimit = 2.5
-    /// 上限を過ぎたあと，言語モデルに使わないもう 1 つの変換器の順番を待つ時間(秒)．この変換器は 1 回の計算が短いので，ふつうは待たない
-    public static let lightConverterGrace = 0.1
     /// プロセスを終えるとき，学習と記録を書き出すために待つ時間の上限(秒)．裏の推論が変換器を放すまでの時間に使う
     public static let exitFlushLimit = 1.0
-    /// 終わるように頼まれてから，書き出しが済まなくてもプロセスを終えるまでの時間(秒)．サインアウトやシャットダウンを待たせない
+    /// 終わるように頼まれてから，書き出しが済まなくてもプロセスを終えるまでの時間(秒)．サインアウトやシャットダウン・更新を待たせない
     public static let exitLimit = 3.0
     /// Zenzai の変換の時間の移動平均で，新しく測った時間に掛ける重み
     public static let zenzaiCostSmoothing = 0.3
@@ -863,6 +874,8 @@ public enum DefaultSettings {
     public static let termDictionaryFileName = "terms.tsv"
     /// 同梱の辞書の中の，予測に使う読みの索引(ReadingIndex)のファイルの名前
     public static let readingIndexFileName = "reading-index.bin"
+    /// 同梱の辞書の中の，再変換に使う表記の索引(SurfaceIndex)のファイルの名前
+    public static let surfaceIndexFileName = "surface-index.bin"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする
     public static let termWordCost: Float = -10
     /// 読みが通常の辞書の語と重なる専門用語の語の点数(TermWord.Overlap)．同じ読みのふだんの語(「しかん」の 士官)を押しのけたり，

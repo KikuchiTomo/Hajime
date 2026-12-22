@@ -114,8 +114,8 @@ extension Candidate {
     /// 読みの表記のひとつか(その読みをいつ変換しても同じ字になる候補か)
     public var isNotation: Bool {
         switch origin {
-        // 打ち間違いを直した読みの候補(.correction)は，別の読みの表記．覚えると，次から打ったとおりの読みに別の読みの字が先に出る
-        case .symbol, .emoji, .association, .command, .correction: false
+        // 打ち間違いを直した読みの候補(.correction)と再変換の別の読みの候補(.otherReading)は，別の読みの表記．覚えると，次から打ったとおりの読みに別の読みの字が先に出る
+        case .symbol, .emoji, .association, .command, .correction, .otherReading: false
         // 英字と半角カタカナへの変換は，その場の書式で，次も同じにしたいとは限らない
         case .variant(let variant): variant == .hiragana || variant == .katakana
         case .engine, .asTyped, .romajiReading, .sentencePart, .combined, .userDictionary: true

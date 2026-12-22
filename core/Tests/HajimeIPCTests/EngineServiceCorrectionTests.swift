@@ -72,6 +72,7 @@ struct EngineServiceCorrectionTests {
         initial.liveConversion = liveConversion
         let settings = FakeSettings(initial)
         let converter = FakeConverter(["ようです": [("様です", nil)], "よいです": [("良いです", nil)]])
+        converter.scores = ["ようです": -40, "よいです": -10]
         let clock = clock
         self.settings = settings
         self.service = EngineService(
