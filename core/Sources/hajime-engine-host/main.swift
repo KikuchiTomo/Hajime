@@ -394,11 +394,22 @@ func run() -> Int32 {
                                         appVersion: resources.searchTables.appVersion) { error in
         FileHandle.standardError.write(Data("探索のデータを使いません: \(error)\n".utf8))
     }
+    // 同梱の辞書の中の専門用語の辞書(R-29)．同梱の辞書が無いか古ければ使わない
+    let terms = TermDictionaryStore(url: resources.dictionary?.termDictionaryURL)
+    // 再変換で，OS が読みを教えない文字の読みを求めるもの．表記の索引の無い古い辞書では使わない
+    let surfaceReadings = BundledSurfaceReader(dictionary: resources.dictionary)
     // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
     engine.retryDictionaryInBackground(at: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
                                        after: resources.dictionaryFailure, records: resources.searchTables.records,
                                        appVersion: resources.searchTables.appVersion) { result in
         FileHandle.standardError.write(Data("同梱の辞書を確かめ直しました: \(result)\n".utf8))
+        guard case .switched(let dictionary) = result else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                terms.use(dictionary.termDictionaryURL)
+                surfaceReadings.use(dictionary)
+            }
+        }
     }
     // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く．
     // ファイルは起動を待たせないようメインスレッドの外で読み，読めた単語が届いたら変換エンジンに渡す
@@ -409,8 +420,6 @@ func run() -> Int32 {
     let usage = FileUsageStore(fileURL: HostPaths.local.appendingPathComponent("usage.json"), settings: settings)
     let calendar = SystemCalendar(clock: { Date() })
     let dictionaries = ImportedDictionaryStore(directory: HostPaths.local.appendingPathComponent("dictionaries", isDirectory: true))
-    // 同梱の辞書の中の専門用語の辞書(R-29)．同梱の辞書が無いか古ければ使わない
-    let terms = resources.dictionary?.termDictionaryURL.map { TermDictionaryStore(url: $0) }
     let associations = AssociationDictionaryStore(
         directory: HostPaths.local.appendingPathComponent("associations", isDirectory: true),
         bundledSource: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledAssociationFileName), settings: settings)
@@ -496,10 +505,6 @@ func run() -> Int32 {
     // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ画像を描く Fcitx 5 のアドオンのウィンドウ(Wayland の入力位置のウィンドウ)だけ．
     // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウのウィンドウなので渡さない
-    // 再変換で，OS が読みを教えない文字の読みを求めるもの．表記の索引の無い古い辞書では使わない
-    let surfaceReadings = resources.dictionary.flatMap { dictionary in
-        dictionary.surfaceIndexURL.flatMap { SurfaceReader(indexFile: $0, dictionaryDirectory: dictionary.url) }
-    }
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
         let engineSession = engine.makeSession()

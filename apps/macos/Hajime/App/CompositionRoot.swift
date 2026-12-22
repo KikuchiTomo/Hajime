@@ -153,11 +153,14 @@ final class CompositionRoot {
                 dictionaryLog.notice("探索のデータを使いません: \(String(describing: error), privacy: .public)")
             }
         }
+        let terms = TermDictionaryStore(url: resources.dictionary?.termDictionaryURL)
         // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
         if let dictionary = Bundle.main.resourceURL?.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true) {
             let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
             engine.retryDictionaryInBackground(at: dictionary, after: resources.dictionaryFailure, records: records, appVersion: recordVersion) { result in
                 dictionaryLog.notice("同梱の辞書を確かめ直しました: \(String(describing: result), privacy: .public)")
+                guard case .switched(let dictionary) = result else { return }
+                Task { @MainActor in terms.use(dictionary.termDictionaryURL) }
             }
         }
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
@@ -187,7 +190,6 @@ final class CompositionRoot {
             directory: support.appendingPathComponent("associations", isDirectory: true),
             bundledSource: Bundle.main.resourceURL?.appendingPathComponent(DefaultSettings.bundledAssociationFileName), settings: settings)
         associations.preloadBundled()
-        let terms = resources.dictionary?.termDictionaryURL.map { TermDictionaryStore(url: $0) }
         let root = CompositionRoot(settings: settings, engine: engine, usage: usage, corrections: corrections, typoService: typoService, sync: sync,
                                    dictionaries: dictionaries,
                                    terms: terms, associations: associations,

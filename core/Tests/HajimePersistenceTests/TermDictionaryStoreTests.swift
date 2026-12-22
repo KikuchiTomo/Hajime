@@ -58,4 +58,16 @@ struct TermDictionaryStoreTests {
         let store = TermDictionaryStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID().uuidString).tsv"))
         #expect(store.words(reading: "かでんあつ").isEmpty)
     }
+
+    @Test("場所なしで作ったあと，辞書の場所を渡すと引けるようになる(同梱の辞書が合わずに起動し，あとで切り替えたとき)")
+    func usesLaterFile() throws {
+        let url = try write(["かでんあつ\t過電圧\tnoun\tengineering\t0"])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = TermDictionaryStore(url: nil)
+        #expect(!store.isAvailable)
+        #expect(store.words(reading: "かでんあつ").isEmpty)
+        store.use(url)
+        #expect(store.isAvailable)
+        #expect(store.words(reading: "かでんあつ").map(\.word.word) == ["過電圧"])
+    }
 }

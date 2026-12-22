@@ -5,6 +5,7 @@ import Testing
 
 @MainActor
 private final class FakeTermLookup: TermDictionaryLookup {
+    var isAvailable = true
     var words: [String: [TermWord]] = [:]
     func words(reading: String) -> [TermWord] { words[reading] ?? [] }
 }
@@ -158,6 +159,19 @@ struct TermDictionaryConverterTests {
         try? settings.update { $0.termFields.engineering = false }
         _ = converter.candidates(for: "かでんあつ")
         #expect(base.auxiliaryWords.isEmpty)
+    }
+
+    @Test("起動のあとで専門用語の辞書が使えるようになったら，前に引いた読みでも引き直す")
+    func becomesAvailable() {
+        let (converter, base, terms, _) = make(Settings())
+        let word = TermWord(word: DictionaryWord(reading: "かでんあつ", word: "過電圧"), field: .engineering)
+        terms.isAvailable = false
+        _ = converter.candidates(for: "かでんあつ")
+        #expect(base.auxiliaryWords.isEmpty)
+        terms.isAvailable = true
+        terms.words["かでんあつ"] = [word]
+        _ = converter.candidates(for: "かでんあつ")
+        #expect(base.auxiliaryWords.map(\.word.word) == ["過電圧"])
     }
 
     @Test("同じ語が取り込んだ辞書にもあれば，取り込んだ辞書の点数と名前を使う")

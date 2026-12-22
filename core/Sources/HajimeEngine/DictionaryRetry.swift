@@ -8,13 +8,22 @@ import HajimeDomain
 /// 何もしなければ，次に起動するまで語の少ない変換のままになり，利用者には理由が分からない
 extension AzooKeyConverterEngine {
     /// 確かめ直した 1 回の結果
-    public enum DictionaryRetryResult: Sendable, Equatable {
-        /// 合ったので，切り替えた
-        case switched
+    public enum DictionaryRetryResult: Sendable, Equatable, CustomStringConvertible {
+        /// 合ったので，切り替えた．専門用語の辞書と表記の索引は変換エンジンの外で引くので，この辞書のものに替える
+        case switched(BundledDictionary)
         /// 合ったが，文字の番号の一覧が今の辞書と違うので切り替えられない(次の起動から使う)
         case incompatible
         /// まだ合わない．しばらくして確かめ直す
         case failed(BundledDictionary.VerificationError)
+
+        /// 記録用．利用者のフォルダの名前を含むことがある，辞書の場所は出さない
+        public var description: String {
+            switch self {
+            case .switched: "switched"
+            case .incompatible: "incompatible"
+            case .failed(let error): "failed(\(error))"
+            }
+        }
     }
 
     /// - Parameters:
@@ -48,7 +57,7 @@ extension AzooKeyConverterEngine {
         if next?.isConfirmed != true {
             switch verify() {
             case .success(let dictionary):
-                completion(current.useDictionary(dictionary) ? .switched : .incompatible)
+                completion(current.useDictionary(dictionary) ? .switched(dictionary) : .incompatible)
                 return
             case .failure(let error):
                 completion(.failed(error))

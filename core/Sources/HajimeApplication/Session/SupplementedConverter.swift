@@ -215,7 +215,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         let current = settings.current
         let hits = Dictionary(recentDictionaryCommits.map { ($0, 1) }, uniquingKeysWith: +)
         let active = lookup == nil ? [] : DictionaryActivation.active(current.importedDictionaries, applicationID: applicationID, recentHits: hits)
-        let fields = terms != nil && current.termDictionary ? current.termFields.enabledFields : []
+        let fields = terms?.isAvailable == true && current.termDictionary ? current.termFields.enabledFields : []
         if active != auxiliaryCache.active || fields != auxiliaryCache.fields {
             auxiliaryCache = (active, fields, [:])
             lastAuxiliaryReading = nil

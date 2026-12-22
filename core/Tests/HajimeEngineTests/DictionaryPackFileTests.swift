@@ -81,8 +81,8 @@ struct DictionaryPackFileTests {
         try right.write(to: manifest, atomically: true, encoding: .utf8)
         // 書き換えている途中をつかむと，もう一度合わないことがある(Windows)．最後には切り替わる
         var last: AzooKeyConverterEngine.DictionaryRetryResult?
-        repeat { last = await iterator.next() } while last != .switched && last != nil
-        #expect(last == .switched)
+        repeat { last = await iterator.next() } while last?.description != "switched" && last != nil
+        #expect(last?.description == "switched")
         let fresh = try fixture.engine(fixture.packed).makeSession()
         for reading in Self.readings {
             #expect(session.candidates(for: reading).map(\.text) == fresh.candidates(for: reading).map(\.text))
@@ -106,7 +106,8 @@ struct DictionaryPackFileTests {
         engine.retryDictionary(verify: { attempts.next() == 1 ? .failure(.manifestNotFound) : .success(packed) }, stamp: { "same" }, delays: delays) { continuation.yield($0) }
         var iterator = results.makeAsyncIterator()
         #expect(await iterator.next() == .failed(.manifestNotFound))
-        #expect(await iterator.next() == .switched)
+        // 切り替えた辞書を渡す(専門用語の辞書と表記の索引を，呼び出し側が替える)
+        #expect(await iterator.next() == .switched(packed))
         // 辞書と一緒に作ったデータ(読みの割合)も，一緒に切り替わる
         #expect(engine.hasReadingShares)
 

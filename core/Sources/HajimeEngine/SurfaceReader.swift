@@ -162,3 +162,22 @@ public final class SurfaceReader: SurfaceReadingLookup {
         })
     }
 }
+
+/// 同梱の辞書の表記の索引で読みを求めるもの．索引の無い古い辞書では，読みを返さない．
+/// 同梱の辞書が合わずに起動したときは辞書なしで作り，合った辞書に切り替えたら渡す(use)
+@MainActor
+public final class BundledSurfaceReader: SurfaceReadingLookup {
+    private var reader: SurfaceReader?
+
+    public init(dictionary: BundledDictionary?) {
+        use(dictionary)
+    }
+
+    public func use(_ dictionary: BundledDictionary?) {
+        reader = dictionary.flatMap { found in found.surfaceIndexURL.flatMap { SurfaceReader(indexFile: $0, dictionaryDirectory: found.url) } }
+    }
+
+    public func readings(of text: String, after preceding: String) -> [SurfaceReading] {
+        reader?.readings(of: text, after: preceding) ?? []
+    }
+}

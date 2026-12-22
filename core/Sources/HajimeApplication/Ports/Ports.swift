@@ -274,6 +274,8 @@ public protocol DictionaryLookup: AnyObject {
 /// 同梱の専門用語の辞書を読みで引く(R-29)
 @MainActor
 public protocol TermDictionaryLookup: AnyObject {
+    /// 引ける辞書があるか．起動のあとで同梱の辞書が切り替わると，あるほうに変わることがある
+    var isAvailable: Bool { get }
     /// 読みがちょうど reading の語(分野では絞らない)
     func words(reading: String) -> [TermWord]
 }

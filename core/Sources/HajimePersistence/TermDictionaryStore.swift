@@ -8,21 +8,30 @@ import HajimeDomain
 /// 重なりは，0 が重ならない，1 が通常の辞書に同じ読みの語がある，2 が通常の辞書の 2 つの語の読みに分けられる(TermWord.Overlap)．
 /// 無い列と知らない値は 1 とみなす(点数を下げ，候補に差し込まない方に倒す)．
 /// 同梱の辞書を確かめたあと(BundledDictionary)の場所を渡す．起動時には読まず，初めて引くときに開く．
-/// ファイルが無い(古い辞書)か読めなければ，語を返さない
+/// ファイルが無い(古い辞書)か読めなければ，語を返さない．同梱の辞書が合わずに起動したときは場所なしで作り，合った辞書に切り替えたら渡す(use)
 @MainActor
 public final class TermDictionaryStore: TermDictionaryLookup {
-    private let url: URL
+    private var url: URL?
     private var file: SortedTabFile?
     private var opened = false
 
-    public init(url: URL) {
+    public init(url: URL?) {
         self.url = url
+    }
+
+    public var isAvailable: Bool { url != nil }
+
+    /// 引くファイルを替える．次に引くときに開く
+    public func use(_ url: URL?) {
+        self.url = url
+        file = nil
+        opened = false
     }
 
     public func words(reading: String) -> [TermWord] {
         if !opened {
             opened = true
-            file = SortedTabFile(url: url)
+            file = url.flatMap { SortedTabFile(url: $0) }
         }
         return file?.lines(withKey: reading).compactMap(Self.parse) ?? []
     }

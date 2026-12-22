@@ -64,6 +64,12 @@ struct SurfaceReaderTests {
         #expect(SurfaceReader(indexFile: file, dictionaryDirectory: directory) == nil)
         try #require(SurfaceIndex(words: Self.sample)).data.write(to: file)
         #expect(SurfaceReader(indexFile: file, dictionaryDirectory: directory)?.readings(of: "記者", after: "").first?.reading == "きしゃ")
+
+        // 辞書なしで作ったあと，合った辞書を渡すと引けるようになる(同梱の辞書が合わずに起動し，あとで切り替えたとき)
+        let bundled = BundledSurfaceReader(dictionary: nil)
+        #expect(bundled.readings(of: "記者", after: "").isEmpty)
+        bundled.use(BundledDictionary(url: directory, termDictionaryURL: nil, readingIndexURL: nil, readingSharesURL: nil, surfaceIndexURL: file))
+        #expect(bundled.readings(of: "記者", after: "").first?.reading == "きしゃ")
     }
 
     @Test("索引に入れるのは，値の低くない漢字の語とひらがなの語，漢字 1 字の語，記号")
