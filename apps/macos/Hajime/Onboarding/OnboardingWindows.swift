@@ -156,6 +156,15 @@ final class ScaledHost: NSView {
     override func layout() {
         super.layout()
         bounds = NSRect(origin: .zero, size: natural)
+        Self.refuseFocus(in: self)
+    }
+
+    /// 見本の中の部品は，キーボードの選択を受けない(Tab で，ウィザードのボタンの前に見本の中へ移らないように)
+    private static func refuseFocus(in view: NSView) {
+        for child in view.subviews {
+            (child as? NSControl)?.refusesFirstResponder = true
+            refuseFocus(in: child)
+        }
     }
 }
 

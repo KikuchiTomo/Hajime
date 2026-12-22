@@ -88,8 +88,7 @@ struct OnboardingDrawingView: View {
                 .overlay(RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
             Spacer(minLength: 0)
         } else {
-            TextField("", text: .constant(value))
-                .textFieldStyle(.roundedBorder)
+            OnboardingSampleField(text: value)
                 .overlay(RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
         }
     }
@@ -609,16 +608,50 @@ private struct OnboardingRuleEditor: View {
                     TemplatePalette(reference: reference, sample: isMacro ? (drawing.text("text"), drawing.text("reading")) : nil, matches: matches,
                                     focus: $focus, pressed: pressed, insert: { _, _ in })
                 }
+                if isMacro { shortcut }
             }
             .padding(Size.cardPadding)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// マクロに割り当てたキー(設定の画面の MacroShortcutsView と同じ部品)．文は「{Ctrl+Shift+Y}」の形
+    private var shortcut: some View {
+        let keys = drawing.text("shortcut").trimmingCharacters(in: CharacterSet(charactersIn: "{}")).split(separator: "+").joined(separator: " ")
+        return HStack {
+            Text(UIStrings.Extras.macroShortcuts)
+            Spacer(minLength: Size.cardGap)
+            KeyField(stroke: KeyStroke(notation: keys), isRecording: false, onRecord: { _ in }, onChange: { _ in })
+                .frame(width: DesignTokens.Size.Settings.keymapKeyWidth)
+                .overlay(outline(Part.tagRadius, isHot: pressed == "shortcut"))
         }
     }
 
     private func field(_ text: String, name: String) -> some View {
-        TextField("", text: .constant(text)).textFieldStyle(.roundedBorder).overlay(outline(Part.tagRadius, isHot: pressed == name))
+        OnboardingSampleField(text: text).overlay(outline(Part.tagRadius, isHot: pressed == name))
     }
 
     private func outline(_ radius: CGFloat, isHot: Bool) -> some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine)
     }
+}
+
+/// 見本の文字の欄．設定の画面の欄と同じ見た目で，文字を選べず，キーボードの選択も受けない
+private struct OnboardingSampleField: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: text)
+        field.bezelStyle = .roundedBezel
+        field.isEditable = false
+        field.isSelectable = false
+        field.refusesFirstResponder = true
+        field.drawsBackground = true
+        field.lineBreakMode = .byTruncatingTail
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) { field.stringValue = text }
 }

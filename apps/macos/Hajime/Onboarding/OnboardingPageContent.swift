@@ -37,7 +37,7 @@ struct OnboardingPageContent: View {
                         .disabled(page.cards == true && names.first.flatMap(model.value) == .bool(false))
                 }
             }
-            if let place = page.link { OnboardingEditRow(model: model, title: guide.places[place] ?? place, place: place, symbol: symbol) }
+            if let place = page.link { OnboardingEditRow(model: model, title: guide.places[place] ?? place, place: place, symbol: symbol, isHighlighted: names.isEmpty) }
             details
         }
     }
@@ -281,9 +281,10 @@ private struct OnboardingEditRow: View {
     let title: String
     let place: String
     let symbol: String
+    var isHighlighted = false
 
     var body: some View {
-        SettingCard(symbol: symbol, title: title) {
+        SettingCard(symbol: symbol, title: title, isHighlighted: isHighlighted) {
             Button(model.guide.text("edit")) { model.edit(place) }
                 .fixedSize()
                 .accessibilityLabel("\(title)、\(model.guide.editText(place))")
@@ -314,7 +315,7 @@ private struct OnboardingSettingRow: View {
                     .modifier(RowBackground(isPlain: isPlain))
             // どのプリセットとも違うキー設定の表は，利用者の変更を消さないよう，ここでは替えない
             case .pick where name == OnboardingValues.keymapPreset && model.value(name) == nil:
-                OnboardingEditRow(model: model, title: setting.label, place: "keys", symbol: symbol)
+                OnboardingEditRow(model: model, title: setting.label, place: "keys", symbol: symbol, isHighlighted: isHighlighted)
             case .pick:
                 if isPlain {
                     LabeledContent(setting.label) { picker(setting) }
@@ -327,7 +328,7 @@ private struct OnboardingSettingRow: View {
                     .modifier(RowBackground(isPlain: false))
                 }
             case .list, .note:
-                OnboardingEditRow(model: model, title: setting.label, place: setting.place ?? "", symbol: symbol)
+                OnboardingEditRow(model: model, title: setting.label, place: setting.place ?? "", symbol: symbol, isHighlighted: isHighlighted)
             }
         }
     }

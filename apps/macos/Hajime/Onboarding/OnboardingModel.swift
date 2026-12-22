@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import HajimeApplication
 import HajimeDomain
+import HajimePersistence
 import os
 
 /// 初期設定ウィザードの状態: 開いているページ，選んだ値，見本のコマ．
@@ -133,7 +134,12 @@ final class OnboardingModel: ObservableObject {
     func value(_ name: String) -> JSONValue? { values.current(name, in: settings) }
 
     /// 見本で使う値(既定がオフの機能は，触れるまで仮の値)
-    func shown(_ name: String) -> JSONValue? { values.shown(name, on: page, in: settings) }
+    func shown(_ name: String) -> JSONValue? {
+        guard name.hasPrefix(OnboardingPlayer.templatePrefix) else { return values.shown(name, on: page, in: settings) }
+        // 単語と変換マクロの書式を，今の日付と時刻にする
+        let now = SystemCalendar(clock: Date.init).now()
+        return .string(TextTemplate.expand(String(name.dropFirst(OnboardingPlayer.templatePrefix.count)), values: .init(now: now)))
+    }
 
     /// カスタムテーマを使っているあいだは，どのテーマも選んでいない
     func isChosen(_ option: String, of name: String) -> Bool {
