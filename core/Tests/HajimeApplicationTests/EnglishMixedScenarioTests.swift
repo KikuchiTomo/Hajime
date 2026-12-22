@@ -778,11 +778,11 @@ struct EnglishMixedScenarioTests {
     }
 
     @Test("R-02: 変換した文では別の語に分かれるカタカナの語(「このセアトして」→ この背後して)も，辞書に 1 語としてあれば，途中を英単語にしない", arguments: [(["セアト"], false), ([], true)])
-    func keepsLoanwordMissedByConversion(listed: Set<String>, isEnglish: Bool) {
+    func keepsLoanwordMissedByConversion(listed: [String], isEnglish: Bool) {
         let converter = FakeConverter()
         converter.scores = ["このせあとして": -55, "このでーたとして": -44, "せあ": -20]
         converter.words = ["このせあとして": words(["この", "背", "後", "して"])]
-        converter.listedWords = listed
+        converter.listedWords = Set(listed)
         let lexicon = FakeLexicon(words: ["sea"])
         lexicon.logRatios = ["sea": -3.7]
         let harness = Harness(converter: converter, lexicon: lexicon)
