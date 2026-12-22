@@ -151,12 +151,19 @@ public struct OnboardingPanelBuilder {
 
     private func entries(_ source: [String: JSONValue]) -> [Entry] {
         let notes = source.object("ann")
+        let kinds = source.object("cmd")
         let details = isOn("showsEmojiNames") ? source.object("det") : nil
         return source.texts("a").enumerated().map { index, text in
             if text.hasPrefix(DefaultSettings.commandCandidateMark) {
                 return Entry(text: LauncherCommand.title(ofCandidateText: text), annotation: CandidatePanel.commandAnnotation, command: .openApplication)
             }
-            return Entry(text: text, annotation: notes?[String(index)].map(OnboardingPlayer.keyText),
+            let note = notes?[String(index)].map(OnboardingPlayer.keyText)
+            // 本物の候補では，コマンドの文字に印は付かず，添え書きで分かる．cmd は起動するものの種類(無ければアプリ)
+            if note == CandidatePanel.commandAnnotation {
+                let kind = kinds?[String(index)].map(OnboardingPlayer.keyText).flatMap(LauncherCommand.Kind.init(rawValue:))
+                return Entry(text: text, annotation: note, command: kind ?? .openApplication)
+            }
+            return Entry(text: text, annotation: note,
                          detail: details?[String(index)].map(OnboardingPlayer.keyText))
         }
     }
