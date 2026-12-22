@@ -16,7 +16,8 @@ constexpr uint32_t MAXIMUM_SCALE = 4;
 
 } // namespace
 
-ShellPopup::ShellPopup(std::function<void(double, double)> pressed) : pressed_(std::move(pressed)), cancellable_(g_cancellable_new()) {
+ShellPopup::ShellPopup(std::function<void(double, double)> pressed, std::function<void()> applicationChanged)
+    : pressed_(std::move(pressed)), applicationChanged_(std::move(applicationChanged)), cancellable_(g_cancellable_new()) {
     // 拡張が居なくても起こさない(拡張は GNOME Shell の中で動く)．居るか・拡大率は，つないだあとに知らせで受け取る
     g_dbus_proxy_new_for_bus(G_BUS_TYPE_SESSION, G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START, nullptr, BUS_NAME, OBJECT_PATH, INTERFACE, cancellable_,
                              created, this);
@@ -41,6 +42,15 @@ void ShellPopup::created(GObject *, GAsyncResult *result, gpointer data) {
     auto *self = static_cast<ShellPopup *>(data);
     self->proxy_ = proxy;
     g_signal_connect(proxy, "g-signal", G_CALLBACK(signalled), self);
+    g_signal_connect(proxy, "g-properties-changed", G_CALLBACK(changed), self);
+}
+
+void ShellPopup::changed(GDBusProxy *, GVariant *properties, const gchar *const *, gpointer data) {
+    auto *self = static_cast<ShellPopup *>(data);
+    g_autoptr(GVariant) application = g_variant_lookup_value(properties, "Application", G_VARIANT_TYPE_STRING);
+    if (application != nullptr && self->applicationChanged_) {
+        self->applicationChanged_();
+    }
 }
 
 void ShellPopup::signalled(GDBusProxy *, const gchar *, const gchar *signal, GVariant *parameters, gpointer data) {
@@ -73,6 +83,17 @@ uint32_t ShellPopup::scale() const {
         return 1;
     }
     return static_cast<uint32_t>(std::clamp<gint32>(g_variant_get_int32(value), 1, static_cast<gint32>(MAXIMUM_SCALE)));
+}
+
+std::string ShellPopup::application() const {
+    if (proxy_ == nullptr) {
+        return {};
+    }
+    g_autoptr(GVariant) value = g_dbus_proxy_get_cached_property(proxy_, "Application");
+    if (value == nullptr || !g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
+        return {};
+    }
+    return g_variant_get_string(value, nullptr);
 }
 
 void ShellPopup::show(const HajimePicture &picture, uint32_t scale, bool follows) {

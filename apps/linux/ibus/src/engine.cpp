@@ -343,15 +343,26 @@ std::string selectedText(HajimeEngine *self, glong maximum) {
     return std::string(from, static_cast<size_t>(to - from));
 }
 
+// 入力先のアプリの名前．Wayland では IBus に GNOME Shell の名前しか届かないので，GNOME Shell の拡張に聞く．分からなければ空
+std::string applicationName(const HajimeEngine *self) {
+#ifdef HAJIME_SHELL_POPUP
+    if (self->application->empty() && shell != nullptr && waylandSession()) {
+        return shell->application();
+    }
+#endif
+    return *self->application;
+}
+
 // エンジンに渡す入力欄のようす．文字列と入力位置は，この値が生きているあいだ有効
 struct Field {
+    std::string application;
     std::string preceding;
     std::optional<HajimeRect> caret;
     HajimeContext context{};
 
     Field(HajimeEngine *self, uint32_t precedingLength, std::optional<HajimeRect> anchor)
-        : preceding(precedingText(self, precedingLength)), caret(anchor) {
-        context.application_id = self->application->empty() ? nullptr : self->application->c_str();
+        : application(applicationName(self)), preceding(precedingText(self, precedingLength)), caret(anchor) {
+        context.application_id = application.empty() ? nullptr : application.c_str();
         context.secure = self->secure ? 1 : 0;
         context.is_private = self->isPrivate ? 1 : 0;
         context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
@@ -878,6 +889,21 @@ void pressedInShell(double x, double y) {
     apply(self, HAJIME_DISPLAY_POPUP);
 }
 
+// 入力先のアプリが変わったと，GNOME Shell の拡張が知らせた．入力先になった知らせ(IBus)より遅れて届いたときのために，もう一度知らせる
+void applicationChanged() {
+    HajimeEngine *self = focusedEngine;
+    if (self == nullptr || self->focused == FALSE || !self->application->empty() || applicationName(self).empty()) {
+        return;
+    }
+    const uint32_t display = displayOf(self);
+    if (hajime_bridge_is_composing(bridge, display) != 0) {
+        return;
+    }
+    const Field field(self, 0, anchorFor(self, display));
+    hajime_bridge_activate(bridge, display, &field.context);
+    apply(self, display);
+}
+
 constexpr const char *INTERFACE_SCHEMA = "org.gnome.desktop.interface";
 constexpr const char *ACCESSIBILITY_SCHEMA = "org.gnome.desktop.a11y.interface";
 constexpr const char *READER_SCHEMA = "org.gnome.desktop.a11y.applications";
@@ -1051,7 +1077,7 @@ int main(int argc, char **argv) {
     }
 #ifdef HAJIME_SHELL_POPUP
     watchAppearance();
-    shell = new hajime::ShellPopup(pressedInShell);
+    shell = new hajime::ShellPopup(pressedInShell, applicationChanged);
     enableExtensionOnce();
 #endif
     g_signal_connect(bus, "disconnected", G_CALLBACK(ibus_quit), nullptr);
