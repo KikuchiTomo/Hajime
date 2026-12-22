@@ -22,6 +22,33 @@ public enum DefaultSettings {
         "alacritty.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) }
 
+    /// バージョン 24 で足した，既定でプロファイルを割り当てるアプリ．前から使っている人の保存した一覧にも足す(ProfileRulesUpgrade)．
+    /// 名前が広く知られていて確かなものだけを入れる．日本語の文書も書くテキストエディター(Notepad++ など)は，記号が半角になると困るので入れない
+    public static let addedProfileRules: [ProfileRule] = [
+        "co.zeit.hyper",
+        "org.tabby",
+        "mintty.exe", // Git Bash，Cygwin
+        "ttermpro.exe", // Tera Term
+        "putty.exe",
+        "rlogin.exe",
+        "hyper.exe",
+        "tabby.exe",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) } + [
+        "com.vscodium",
+        "org.gnu.Emacs",
+        "code - insiders.exe",
+        "vscodium.exe",
+        "windsurf.exe",
+        "studio64.exe", // Android Studio
+        "phpstorm64.exe",
+        "rubymine64.exe",
+        "rustrover64.exe",
+        "datagrip64.exe",
+        "eclipse.exe",
+        "gvim.exe",
+        "emacs.exe",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
+
     public static let programmingRules: [ProfileRule] = [
         "com.microsoft.VSCode",
         "com.todesktop.230313mzl4w4u92", // Cursor

@@ -32,6 +32,7 @@
 /// - バージョン 22: キー設定の表のコマンド `kanjiPalette`(漢字のパレット)を足し，表に ⌃⌥J を足した(KanjiKeyUpgrade)
 /// - バージョン 23: キー設定の表のコマンド `revertSuggestion`(別の候補への入れ替えを戻す)を足し，表に入力中の →・←・Shift+Tab を足した(RereadingKeyUpgrade)
 /// - バージョン 24: ライブ変換の切り替えの ⌃⌥L をひな形から外した．ひな形のまま保存した表からも外す(StandardKeysUpgrade)．
+///   除外設定の標準のアプリを増やし，保存した一覧にも足した(ProfileRulesUpgrade)．
 ///   いくつかの項目の既定を変えた．保存した設定に無い項目には，前の既定を書き足す(PreviousDefaults)
 ///
 /// 項目の名前や形を変えるときは，バージョンを 1 つ上げ，`migrations` に移し替えを足す．移し替えは JSON のまま行い，
@@ -66,6 +67,7 @@ public enum SettingsSchema {
         { RereadingKeyUpgrade.upgrade(&$0) },
         {
             StandardKeysUpgrade.upgrade(&$0)
+            ProfileRulesUpgrade.upgrade(&$0)
             PreviousDefaults.upgrade(&$0)
         },
     ]
