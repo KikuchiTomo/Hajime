@@ -1,20 +1,21 @@
 use super::display_attribute;
 use super::edit_session;
 use super::guard::guard;
+use super::hook::KeyboardHook;
 use super::input_scope::{self, Privacy};
 use super::keyboard;
 use super::langbar::{self, Anchor, InputModeItem};
 use super::launch;
 use super::phonetic;
 use super::preserved::{self, Preserved};
-use super::timer;
+use super::timer::{self, Deferred};
 use super::ui_element::UiElement;
 use crate::filter;
 use crate::handover::{self, Resent};
 use crate::key::{self, RawKey};
 use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
-use crate::solo::{self, SoloTap};
+use crate::solo::{self, Filtered, SoloTap};
 use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
@@ -67,6 +68,8 @@ const STALL_LIMIT: Duration = Duration::from_millis(ipc::timing::ENGINE_STALL_MI
 /// メニューからは渡されないので，登録できる単語の長さの上限(core の DefaultSettings.maximumUserDictionaryWordLength)と同じにする．
 /// 登録できない長さの文字を読んで送らないため
 const MENU_REGISTRATION_LENGTH: u32 = 64;
+/// アプリの側が終わらせた組み立ての範囲から読む長さの上限(UTF-16)．これより長い組み立ては，残ったと確かめられないものとして扱う
+const MAXIMUM_TERMINATED_LENGTH: usize = 4096;
 /// 予約したキーで受け取った打鍵が，続けてキーのシンクにも届くのを待つ長さ
 const PRESERVED_ECHO_WINDOW: Duration = Duration::from_millis(500);
 
@@ -102,11 +105,18 @@ struct Inner {
     state: Option<SessionState>,
     last_open_attempt: Option<Instant>,
     composition: Option<ITfComposition>,
+    /// アプリの側が終わらせた組み立ての範囲(読めなければ中が None)．エンジンにはまだ知らせていない
+    terminated: Option<Option<ITfRange>>,
+    /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
+    /// 入力先がほかのアプリに移ったら，そのあいだに変わったモードを戻さないよう忘れる
+    kept_mode: Option<InputMode>,
     late: Vec<Pending>,
     /// 返事の遅れが始まった時刻(late が空になったら None)
     late_since: Option<Instant>,
     atoms: Vec<(Appearance, u32)>,
     caret: Option<Rect>,
+    /// 入力メニューを出す直前に，入力先で選んでいた範囲(文字は読まずに，範囲だけを持つ)．メニューを閉じたら捨てる
+    menu_selection: Option<(ITfContext, ITfRange)>,
     /// 候補のウィンドウをそろえる字．そろえる字を添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる
     panel_anchor: PanelAnchor,
     timer: usize,
@@ -134,6 +144,12 @@ struct Inner {
     refusal: Refusal,
     /// IMM32 のアプリに送り直した打鍵(handover)．TSF にも届くので，エンジンに送らずにアプリに渡すため
     resent: Resent,
+    /// 単独で押す Alt を割り当てているあいだだけ付けるフック
+    hook: Option<KeyboardHook>,
+    /// フックが見分けた，単独で押した Alt と，離した時刻．エンジンに送るのは，フックの処理を終えてから
+    solo_tapped: Option<(Key, u32)>,
+    /// 注目のある入力欄の種類．最後に読んだもの(まだ読んでいなければ None)
+    privacy: Option<Privacy>,
 }
 
 impl ITfTextInputProcessor_Impl for TextService_Impl {
@@ -306,11 +322,6 @@ fn is_imm32(context: &ITfContext) -> bool {
     handover::is_imm32(flags, has_extension, is_emulated)
 }
 
-/// 割り当てた Alt でアプリのメニューを動かさないために送ったキーか．アプリに渡し，Alt の単独押しは途切れさせない
-fn is_menu_mask(wparam: WPARAM) -> bool {
-    wparam.0 == usize::from(key::VK_MENU_MASK)
-}
-
 /// 入力先の種類を読む．前面のウィンドウのクラス名，文脈の状態，スレッドを有効にしたときの旗．どれも入力内容ではない
 fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) -> TargetInfo {
     let (keyboard_disabled, empty_context) = context.map_or((false, false), context_switches);
@@ -406,9 +417,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
-            if is_menu_mask(wparam) {
-                return Ok(false.into());
-            }
+            self.settle_terminated();
+            self.send_solo();
             self.restore_caps_lock();
             // OnKeyDown で受け取らないキーを，ここで受け取ると答えない(答えると，アプリにキーが届かないことがある)
             let Some(context) = key_target(&pic) else {
@@ -421,11 +431,6 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(true.into());
             }
             if self.presses_solo(context, wparam, lparam) {
-                // 受け取ってもアプリのメニューやアクセスキーが動くので，離す前に働きの無いキーを挟む．
-                // 押し続けたときのくり返しでも，アプリは Alt を押し直したとみなすことがあるので，そのたびに送る
-                if self.inner.borrow().solo.is_alone() {
-                    keyboard::mask_menu();
-                }
                 return Ok(true.into());
             }
             if self.holds_alt(wparam) {
@@ -459,9 +464,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
-            if is_menu_mask(wparam) {
-                return Ok(false.into());
-            }
+            self.settle_terminated();
+            self.send_solo();
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
             };
@@ -486,7 +490,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                     self.restore_caps_lock();
                 }
                 // 押し続けたときのくり返しでは，切り替えを何度も行わない
-                let now = keyboard::message_time();
+                let now = keyboard::now();
                 let last = self.inner.borrow_mut().caps_lock_at.replace(now);
                 let since_last = last.map(|last| now.wrapping_sub(last));
                 if key::is_caps_lock_repeat(vk, input.is_repeat == Some(true), since_last) {
@@ -543,6 +547,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
         guard(|| {
+            self.settle_terminated();
+            self.send_solo();
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
             };
@@ -569,6 +575,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 is_keypad: false,
                 pressed_at: None,
                 is_repeat: None,
+                sets_mode: None,
             };
             let eaten = self.send_key(context, input)?;
             if eaten.as_bool() {
@@ -667,11 +674,58 @@ impl TextService_Impl {
         }
     }
 
+    /// フックに届いたキー．割り当てた Alt だけの押し・離しなら true(アプリに渡さない)．アプリがメッセージを取り出している途中なので，
+    /// エンジンの返事を待つことと，入力欄を読むことはしない
+    fn filters_key(&self, wparam: WPARAM, lparam: LPARAM) -> bool {
+        let released = (lparam.0 >> 31) & 1 != 0;
+        let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam));
+        let takes = !released && key.as_ref().is_some_and(|key| self.takes_alt(key));
+        let filtered =
+            self.inner
+                .borrow_mut()
+                .solo
+                .filter(key.clone(), released, takes, keyboard::now());
+        if let (Filtered::Tapped, Some(key)) = (filtered, key) {
+            self.inner.borrow_mut().solo_tapped = Some((key, keyboard::now()));
+            timer::defer(Deferred::Solo, on_solo);
+        }
+        filtered != Filtered::Pass
+    }
+
+    /// いま押した Alt を，割り当てのキーとして受け取るか．Shift か Ctrl を先に押しているとき(AltGr も)・パスワードの欄・
+    /// 文字を入れられない所(IME を切った文脈やボタン)では，アプリに渡す．「IME を使わない」のアプリでは，エンジンが割り当てを知らせない
+    fn takes_alt(&self, key: &Key) -> bool {
+        let wanted = {
+            let inner = self.inner.borrow();
+            filter::wants_solo(inner.state.as_ref(), key)
+                && inner.privacy != Some(Privacy::Secure)
+                && !inner.refusal.passes_keys()
+        };
+        wanted
+            && !keyboard::shift_or_control_pressed()
+            && self
+                .focused_context()
+                .is_some_and(|(context, ..)| context_switches(&context) == (false, false))
+    }
+
+    /// フックが見分けた，単独で押した Alt をエンジンに送る．次のキーが先に届いたら，そのキーより先に送る(モードの切り替えの順を保つ)
+    fn send_solo(&self) {
+        let tapped = self.inner.borrow_mut().solo_tapped.take();
+        if let (Some((key, at)), Some((context, ..))) = (tapped, self.focused_context()) {
+            let _ = self.send_key(&context, solo::input(key, Some(at)));
+        }
+    }
+
     /// 入力位置がパスワードなどの秘密の欄で，キーをエンジンに送らずにアプリに渡すか．
     /// 組み立て中などで渡せないとき(is_busy)は送る．エンジンは秘密の欄と知って組み立てを終え，キーを渡すと答える
     fn passes_secure_field(&self, context: &ITfContext) -> bool {
+        if self.is_busy() {
+            return false;
+        }
         let client_id = self.inner.borrow().client_id;
-        !self.is_busy() && read_field(context, client_id, 0, false).privacy == Privacy::Secure
+        let privacy = read_field(context, client_id, 0, false).privacy;
+        self.inner.borrow_mut().privacy = Some(privacy);
+        privacy == Privacy::Secure
     }
 
     /// 組み立て中か，前のキーの返事を待っているか
@@ -719,6 +773,13 @@ impl TextService_Impl {
                 inner.idle_chords = idle;
             }
             let chords = filter::chords_while(state.is_composing, &inner.idle_chords);
+            let hooks = filter::wants_solo(Some(&state), &Key::LeftAlt)
+                || filter::wants_solo(Some(&state), &Key::RightAlt);
+            if hooks && inner.hook.is_none() {
+                inner.hook = Some(KeyboardHook::install());
+            } else if !hooks {
+                inner.hook = None;
+            }
             inner.state = Some(state);
             (inner.thread_mgr.clone(), inner.client_id, chords)
         };
@@ -747,7 +808,7 @@ impl TextService_Impl {
     }
 
     /// 切り替えなどのキーに割り当てた Alt を押したか．単独で押したのかは離したときに決まるので，押したことを覚えて，アプリに渡さずに待つ
-    /// (渡すと，離したときにアプリのメニューに移る．Alt と組み合わせたキーは，OS が Alt を押していると伝えるので，アプリで使える)．
+    /// (ふつうはフックが先に取り除くので，ここに来るのはフックを付けられないときだけ．Alt と組み合わせたキーは，OS が Alt を押していると伝えるので，アプリで使える)．
     /// ほかのキーを押したら，単独ではなくなる．同じ打鍵で OnTestKeyDown と OnKeyDown の 2 回呼ばれる
     fn presses_solo(&self, context: &ITfContext, wparam: WPARAM, lparam: LPARAM) -> bool {
         let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam));
@@ -930,7 +991,9 @@ impl TextService_Impl {
         let element = {
             let mut inner = self.inner.borrow_mut();
             inner.session = None;
-            inner.state = None;
+            if let Some(state) = inner.state.take().filter(filter::switches_mode) {
+                inner.kept_mode = Some(state.mode);
+            }
             inner.last_open_attempt = None;
             inner.ui_element.take()
         };
@@ -960,18 +1023,23 @@ impl TextService_Impl {
             engine.send(RequestBody::OpenSession).wait(RESPONSE_TIMEOUT)
         {
             let mode = state.mode;
-            {
+            let kept = {
                 let mut inner = self.inner.borrow_mut();
                 inner.session = Some(session);
-            }
+                inner.kept_mode.take()
+            };
             self.set_state(state);
             self.show_mode(mode);
+            if let Some(kept) = kept.filter(|kept| *kept != mode) {
+                self.send_mode(kept);
+            }
             self.activate();
         }
     }
 
     /// アプリに入力先が移ったことをエンジンに知らせる．除外設定で決めたモードか，ほかのアプリで最後に使ったモードに揃う
     fn activate(&self) {
+        self.settle_terminated();
         self.inner.borrow_mut().solo.reset();
         let (engine, session, thread_mgr) = {
             let inner = self.inner.borrow();
@@ -1004,6 +1072,7 @@ impl TextService_Impl {
             .map(|target| read_field(target, client_id, 0, true))
             .unwrap_or_default();
         let (current, privacy) = (field.caret, field.privacy);
+        self.inner.borrow_mut().privacy = target.is_some().then_some(privacy);
         // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
         let fallback = target.as_ref().and_then(window_fallback);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
@@ -1043,6 +1112,68 @@ impl TextService_Impl {
                 self.defer(pending);
             }
             Outcome::Unavailable => self.forget_session(),
+        }
+        self.sync_open_close();
+    }
+
+    /// 入力モードをエンジンに伝え，返事を反映する．入力先の文脈が無いとき(ボタンに注目があるときなど)と，返事が間に合わなかった
+    /// ときも，状態を写す(写さないと，エンジンは日本語入力なのに，英数入力としてキーをアプリに渡し続ける)
+    fn send_mode(&self, mode: InputMode) {
+        let (engine, session, thread_mgr) = {
+            let inner = self.inner.borrow();
+            (
+                inner.engine.clone(),
+                inner.session,
+                inner.thread_mgr.clone(),
+            )
+        };
+        let (Some(engine), Some(session)) = (engine, session) else {
+            return;
+        };
+        let context = thread_mgr.and_then(|manager| unsafe {
+            manager
+                .GetFocus()
+                .and_then(|focus: ITfDocumentMgr| focus.GetTop())
+                .ok()
+        });
+        let pending = engine.send(RequestBody::SetMode { session, mode });
+        if !self.inner.borrow().late.is_empty() {
+            // 前の返事がまだ届いていない．順を入れ替えないよう，そのあとに反映する
+            self.defer(pending);
+            return;
+        }
+        match pending.outcome(RESPONSE_TIMEOUT) {
+            Outcome::Reply(body) => match (body, context) {
+                (body, Some(context)) => {
+                    self.apply_response(&context, body);
+                }
+                (ResponseBody::Edit { state, .. }, None) => {
+                    let mode = state.mode;
+                    self.set_state(state);
+                    self.show_mode(mode);
+                }
+                _ => {}
+            },
+            Outcome::TimedOut => {
+                self.defer(pending);
+            }
+            Outcome::Unavailable => self.forget_session(),
+        }
+    }
+
+    /// OS の入力モード(OPENCLOSE)を，エンジンのモードにそろえる．セッションを作った直後や，入力先の文脈が無いまま
+    /// モードがそろえられたときはずれている．ずれたままだと，IME の状態を読むアプリや道具が，日本語入力なのに英数入力とみなす
+    fn sync_open_close(&self) {
+        let open_close = self.compartment_mode();
+        let mode = {
+            let inner = self.inner.borrow();
+            if !inner.late.is_empty() {
+                return;
+            }
+            filter::open_close_to_write(inner.state.as_ref(), open_close)
+        };
+        if let Some(mode) = mode {
+            self.select_mode(mode);
         }
     }
 
@@ -1142,14 +1273,21 @@ impl TextService_Impl {
                 Outcome::TimedOut => crate::late::Poll::Waiting,
             }
         });
+        let applied = !ready.is_empty();
         for body in ready {
             self.apply_response(context, body);
         }
-        let mut inner = self.inner.borrow_mut();
-        if waiting.is_empty() {
-            inner.late_since = None;
+        {
+            let mut inner = self.inner.borrow_mut();
+            if waiting.is_empty() {
+                inner.late_since = None;
+            }
+            inner.late.extend(waiting);
         }
-        inner.late.extend(waiting);
+        if applied {
+            // 窓を開いた直後の activate の返事が遅れたときも，OS の入力モードをそろえる
+            self.sync_open_close();
+        }
     }
 
     /// 操作を文書に反映する．再変換を頼まれたのに始められなかった(選んでいる文字が無い)ときは false
@@ -1185,7 +1323,7 @@ impl TextService_Impl {
         }
         // メニューは閉じるまで戻らないので，キーの処理と組み立て中の文字の確定(下の edit)を終えてから出す
         if shows_menu {
-            timer::defer(on_menu);
+            timer::defer(Deferred::Menu, on_menu);
         }
         if edits.is_empty() {
             return reconverted;
@@ -1322,7 +1460,11 @@ impl TextService_Impl {
         };
         if let (Some(engine), Some(session)) = (engine, session) {
             if let Some(ResponseBody::Edit { state, .. }) = engine
-                .send(RequestBody::Deactivate { session })
+                // 何も入っていないので，学習させない
+                .send(RequestBody::Abandon {
+                    session,
+                    shown: Some(String::new()),
+                })
                 .wait(RESPONSE_TIMEOUT)
             {
                 let mode = state.mode;
@@ -1394,7 +1536,35 @@ impl TextService_Impl {
         engine.send(body).wait(RESPONSE_TIMEOUT)
     }
 
+    /// アプリの側が終わらせた組み立てを，エンジンにも終わらせる．画面に残った文字を読んで渡し，見えていたとおりに残っていないか，
+    /// 読めなければ，エンジンは学習しない(アプリが組み立て中の欄を空にすることがある．入っていない文字を学習しない)
+    fn settle_terminated(&self) {
+        let Some(range) = self.inner.borrow_mut().terminated.take() else {
+            return;
+        };
+        let (engine, session, client_id) = {
+            let inner = self.inner.borrow();
+            (inner.engine.clone(), inner.session, inner.client_id)
+        };
+        let (Some(engine), Some(session)) = (engine, session) else {
+            return;
+        };
+        let remaining = range
+            .and_then(|range| read_range(&range, client_id))
+            .unwrap_or_default();
+        let body = engine
+            .send(RequestBody::Abandon {
+                session,
+                shown: Some(remaining),
+            })
+            .wait(RESPONSE_TIMEOUT);
+        if let Some(ResponseBody::Edit { state, .. }) = body {
+            self.set_state(state);
+        }
+    }
+
     fn finish_composition(&self, context: Option<&ITfContext>) {
+        self.settle_terminated();
         let (composition, engine, session) = {
             let inner = self.inner.borrow();
             (
@@ -1491,6 +1661,66 @@ impl TextService_Impl {
     /// 開いているあいだは状態の isComposing が真になり，キーをすべてエンジンに送る)
     fn open_palette(&self) {
         self.send_menu_edit(|session, context| RequestBody::OpenPalette { session, context });
+    }
+
+    /// 入力メニューを出す直前に，選んでいる範囲を覚える．選んでいない・秘密の欄・読めないときは覚えない
+    fn remember_menu_selection(&self) {
+        let client_id = self.inner.borrow().client_id;
+        let selection = self.focused_context().and_then(|(context, ..)| {
+            selected_range(&context, client_id).map(|range| (context, range))
+        });
+        self.inner.borrow_mut().menu_selection = selection;
+    }
+
+    /// 入力メニューの「再変換」．キーの「再変換」と同じ要求をエンジンに送る(選んでいる文字は，エンジンに求められたときに読む)．
+    /// メニューを出したことで選択が外れていれば，出す直前の範囲を選び直してから送る．選び直せなければ，選んでいないときと同じになる
+    fn reconvert_from_menu(&self) {
+        if self.inner.borrow().session.is_none() {
+            self.ensure_session();
+        }
+        let remembered = self.inner.borrow_mut().menu_selection.take();
+        let focused = self.focused_context().map(|(context, ..)| context);
+        // 注目している文書がほかに移っていれば，覚えた範囲は使わない．メニューが前に出ていて注目している文書が無ければ，出す前の文書に送る
+        let context = match (focused, remembered) {
+            (Some(focused), Some((context, range))) if focused == context => {
+                self.restore_selection(&context, range);
+                context
+            }
+            (Some(focused), _) => focused,
+            (None, Some((context, range))) => {
+                self.restore_selection(&context, range);
+                context
+            }
+            (None, None) => return,
+        };
+        let (engine, session) = {
+            let inner = self.inner.borrow();
+            (inner.engine.clone(), inner.session)
+        };
+        self.send_edit(&context, engine, session, |session, context| {
+            RequestBody::RequestReconversion { session, context }
+        });
+    }
+
+    /// 選択が外れていれば range を選び直す．選んでいる文字があれば，利用者の今の選択なので変えない
+    fn restore_selection(&self, context: &ITfContext, range: ITfRange) {
+        let client_id = self.inner.borrow().client_id;
+        let target = context.clone();
+        let _ = edit_session::request(
+            context,
+            client_id,
+            TF_ES_SYNC | TF_ES_READWRITE,
+            move |ec| {
+                let empty = match selection_range(ec, &target)? {
+                    Some(current) => unsafe { current.IsEmpty(ec)? }.as_bool(),
+                    None => true,
+                };
+                if empty {
+                    set_selection(ec, &target, &range)?;
+                }
+                Ok(())
+            },
+        );
     }
 
     /// 入力メニューから，文書を書き換えられる要求をエンジンに送る．セッションが無ければ先に作る
@@ -1724,6 +1954,26 @@ impl langbar::Actions for MenuActions {
         }
     }
 
+    fn remember_selection(&self) {
+        if let Some(service) = Self::active() {
+            service.remember_menu_selection();
+        }
+    }
+
+    fn forget_selection(&self) {
+        if let Some(service) = Self::active() {
+            // 範囲を手放すのは，借用を返してから(入力先の処理が動くことがあるため)
+            let forgotten = service.inner.borrow_mut().menu_selection.take();
+            drop(forgotten);
+        }
+    }
+
+    fn reconvert(&self) {
+        if let Some(service) = Self::active() {
+            service.reconvert_from_menu();
+        }
+    }
+
     fn register_word(&self) {
         match Self::active() {
             Some(service) => service.register_selection(),
@@ -1760,6 +2010,29 @@ fn on_menu() {
     }
 }
 
+/// フックに届いたキー(hook)．アプリに渡さないなら true
+pub fn hooked_key(wparam: WPARAM, lparam: LPARAM) -> bool {
+    ACTIVE
+        .with(|active| active.borrow().clone())
+        .is_some_and(|service| service.filters_key(wparam, lparam))
+}
+
+/// フックが見分けた，単独で押した Alt を，フックの処理を終えてから送る
+fn on_solo() {
+    let service = ACTIVE.with(|active| active.borrow().clone());
+    if let Some(service) = service {
+        service.send_solo();
+    }
+}
+
+/// アプリの側が終わらせた組み立てを，アプリの処理が終わってから片付ける
+fn on_terminated() {
+    let service = ACTIVE.with(|active| active.borrow().clone());
+    if let Some(service) = service {
+        service.settle_terminated();
+    }
+}
+
 /// 時計が鳴った(timer のウィンドウの手続きが panic を受け止める)
 fn on_timer() {
     let service = ACTIVE.with(|active| active.borrow().clone());
@@ -1788,6 +2061,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
             // 注目が動いたら，前の入力先に組み立てを断られていても，次の入力先ではまた試す．
             // 断られたままエンジンが組み立て中なら，下の finish_composition がやめさせる
             self.inner.borrow_mut().refusal.focus_changed();
+            self.inner.borrow_mut().privacy = None;
             self.inner.borrow_mut().returns_to_direct = false;
             self.finish_composition(None);
             // 手書きのウィンドウを開いているあいだは，選んだ文字を取りに来続ける．エンジンは deactivate の答えで，そのときだけ
@@ -1826,9 +2100,10 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
 
     fn OnKillThreadFocus(&self) -> Result<()> {
         guard(|| {
-            // 組み立て中の文字を確定し，このアプリのモードをエンジンに覚えさせる(macOS の deactivateServer と同じ)
+            // 組み立て中の文字を確定する．モードは，変わるたびにエンジンが覚えている
             self.finish_composition(None);
             self.cancel_timer();
+            self.inner.borrow_mut().kept_mode = None;
             Ok(())
         })
     }
@@ -1843,32 +2118,13 @@ impl ITfCompartmentEventSink_Impl for TextService_Impl {
             let Some(mode) = self.compartment_mode() else {
                 return Ok(());
             };
-            let (engine, session, current, thread_mgr) = {
+            let reports = {
                 let inner = self.inner.borrow();
-                (
-                    inner.engine.clone(),
-                    inner.session,
-                    inner.state.as_ref().map(|state| state.mode),
-                    inner.thread_mgr.clone(),
-                )
+                let known = inner.state.as_ref().map(|state| state.mode);
+                filter::reports_mode(known, !inner.late.is_empty(), mode)
             };
-            if current == Some(mode) {
-                return Ok(());
-            }
-            let (Some(engine), Some(session)) = (engine, session) else {
-                return Ok(());
-            };
-            let body = engine
-                .send(RequestBody::SetMode { session, mode })
-                .wait(RESPONSE_TIMEOUT);
-            let context = thread_mgr.and_then(|manager| unsafe {
-                manager
-                    .GetFocus()
-                    .and_then(|focus: ITfDocumentMgr| focus.GetTop())
-                    .ok()
-            });
-            if let (Some(body), Some(context)) = (body, context) {
-                self.apply_response(&context, body);
+            if reports {
+                self.send_mode(mode);
             }
             Ok(())
         })
@@ -1912,23 +2168,21 @@ impl ITfCompositionSink_Impl for TextService_Impl {
     fn OnCompositionTerminated(
         &self,
         _ecwrite: u32,
-        _pcomposition: Ref<ITfComposition>,
+        pcomposition: Ref<ITfComposition>,
     ) -> Result<()> {
         guard(|| {
-            let (engine, session) = {
+            // アプリは，このあとで欄を空にすることも，空にしてから組み立てを終えることもある．残ったかを確かめるのは，アプリの今の処理が
+            // 終わってから(settle_terminated)．ここで欄を読むと，アプリが書き換えている途中に割り込む
+            let range = pcomposition
+                .as_ref()
+                .and_then(|composition| unsafe { composition.GetRange() }.ok());
+            {
                 let mut inner = self.inner.borrow_mut();
                 inner.composition = None;
-                (inner.engine.clone(), inner.session)
-            };
-            self.cancel_timer();
-            if let (Some(engine), Some(session)) = (engine, session) {
-                if let Some(ResponseBody::Edit { state, .. }) = engine
-                    .send(RequestBody::Deactivate { session })
-                    .wait(RESPONSE_TIMEOUT)
-                {
-                    self.set_state(state);
-                }
+                inner.terminated = Some(range);
             }
+            self.cancel_timer();
+            timer::defer(Deferred::Terminated, on_terminated);
             Ok(())
         })
     }
@@ -2232,6 +2486,27 @@ fn read_field(
     reading.take()
 }
 
+/// 範囲の文字．読めない(書き換えの途中・範囲が無くなった)ときは None
+fn read_range(range: &ITfRange, client_id: u32) -> Option<String> {
+    // SAFETY: range は TSF が返した生きている範囲
+    let context = unsafe { range.GetContext() }.ok()?;
+    let read = Rc::new(RefCell::new(None));
+    let output = read.clone();
+    let range = range.clone();
+    edit_session::request(&context, client_id, TF_ES_SYNC | TF_ES_READ, move |ec| {
+        let mut buffer = vec![0u16; MAXIMUM_TERMINATED_LENGTH];
+        let mut fetched = 0u32;
+        // SAFETY: buffer と fetched は呼び出しのあいだ生きている．ec はこの読み取りのもの
+        unsafe { range.GetText(ec, 0, &mut buffer, &mut fetched)? };
+        buffer.truncate(fetched as usize);
+        *output.borrow_mut() = Some(String::from_utf16_lossy(&buffer));
+        Ok(())
+    })
+    .ok()?;
+    let text = read.borrow_mut().take();
+    text
+}
+
 /// 選んでいる文字が上限より長いときの扱い
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Overflow {
@@ -2281,6 +2556,28 @@ fn read_selection(
             return Ok(());
         }
         *output.borrow_mut() = Some(String::from_utf16_lossy(&buffer));
+        Ok(())
+    });
+    selected.take()
+}
+
+/// 入力先で選んでいる範囲．選んでいない・秘密の欄・読めないときは None．文字は読まない
+fn selected_range(context: &ITfContext, client_id: u32) -> Option<ITfRange> {
+    let selected = Rc::new(RefCell::new(None));
+    let output = selected.clone();
+    let target = context.clone();
+    let _ = edit_session::request(context, client_id, TF_ES_SYNC | TF_ES_READ, move |ec| {
+        let Some(range) = selection_range(ec, &target)? else {
+            return Ok(());
+        };
+        if unsafe { range.IsEmpty(ec)? }.as_bool() {
+            return Ok(());
+        }
+        let start = unsafe { range.Clone()? };
+        unsafe { start.Collapse(ec, TF_ANCHOR_START)? };
+        if input_scope::privacy(ec, &target, &start) != Privacy::Secure {
+            *output.borrow_mut() = Some(range);
+        }
         Ok(())
     });
     selected.take()

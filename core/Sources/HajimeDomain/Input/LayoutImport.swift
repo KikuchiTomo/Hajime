@@ -42,10 +42,10 @@ public struct LayoutImport: Sendable, Equatable {
             switch self {
             case .malformedRow: "形式が正しくない"
             case .duplicateRow: "同じ入力の重複"
-            case .loopingRow: "入力できないか、変換が終わらない"
-            case .unsupportedOutput: "文字を出力しない操作キーなどの指定"
+            case .loopingRow: "入力できない"
+            case .unsupportedOutput: "文字を出力しないキー"
             case .unsupportedSection: "対応していないセクション"
-            case .unknownKey: "キーの位置が分からない"
+            case .unknownKey: "キーの位置が不明"
             case .unfinishedRomaji: "ローマ字が途中で終わっている"
             case .overLimit: "行数の上限を超えた"
             }

@@ -16,6 +16,7 @@ pub struct Palette {
     pub selection_text: Rgb,
     pub surface: Rgb,
     pub text: Rgb,
+    pub text_detail: Rgb,
     pub text_muted: Rgb,
 }
 
@@ -30,6 +31,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
         surface: Rgb { red: 0x1E, green: 0x1E, blue: 0x1E },
         text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
+        text_detail: Rgb { red: 0xA9, green: 0xA8, blue: 0xB6 },
         text_muted: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
     }),
     ("platinum", Palette {
@@ -42,6 +44,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
         surface: Rgb { red: 0xDD, green: 0xDD, blue: 0xDD },
         text: Rgb { red: 0x00, green: 0x00, blue: 0x00 },
+        text_detail: Rgb { red: 0x55, green: 0x55, blue: 0x55 },
         text_muted: Rgb { red: 0x55, green: 0x55, blue: 0x55 },
     }),
     ("desk", Palette {
@@ -54,6 +57,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0x22, green: 0x00, blue: 0x44 },
         surface: Rgb { red: 0x22, green: 0x00, blue: 0x44 },
         text: Rgb { red: 0xFF, green: 0xCC, blue: 0x66 },
+        text_detail: Rgb { red: 0x99, green: 0x77, blue: 0xBB },
         text_muted: Rgb { red: 0x99, green: 0x77, blue: 0xBB },
     }),
     ("washi", Palette {
@@ -66,6 +70,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
         surface: Rgb { red: 0xF5, green: 0xEF, blue: 0xE3 },
         text: Rgb { red: 0x2A, green: 0x24, blue: 0x20 },
+        text_detail: Rgb { red: 0x6B, green: 0x5F, blue: 0x53 },
         text_muted: Rgb { red: 0x6B, green: 0x5F, blue: 0x53 },
     }),
     ("neon", Palette {
@@ -78,6 +83,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0x14, green: 0x00, blue: 0x1F },
         surface: Rgb { red: 0x0E, green: 0x0B, blue: 0x22 },
         text: Rgb { red: 0xF1, green: 0xEE, blue: 0xFF },
+        text_detail: Rgb { red: 0xA6, green: 0x9E, blue: 0xDB },
         text_muted: Rgb { red: 0xA6, green: 0x9E, blue: 0xDB },
     }),
     ("terminal", Palette {
@@ -90,6 +96,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0x0A, green: 0x11, blue: 0x0B },
         surface: Rgb { red: 0x0A, green: 0x11, blue: 0x0B },
         text: Rgb { red: 0x86, green: 0xF5, blue: 0x9A },
+        text_detail: Rgb { red: 0x5D, green: 0xB8, blue: 0x6C },
         text_muted: Rgb { red: 0x5D, green: 0xB8, blue: 0x6C },
     }),
     ("nordic", Palette {
@@ -102,6 +109,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
         surface: Rgb { red: 0xF4, green: 0xF6, blue: 0xF6 },
         text: Rgb { red: 0x24, green: 0x30, blue: 0x3A },
+        text_detail: Rgb { red: 0x5D, green: 0x6C, blue: 0x77 },
         text_muted: Rgb { red: 0x5D, green: 0x6C, blue: 0x77 },
     }),
     ("contrast", Palette {
@@ -114,6 +122,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0x00, green: 0x00, blue: 0x00 },
         surface: Rgb { red: 0x00, green: 0x00, blue: 0x00 },
         text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
+        text_detail: Rgb { red: 0xB8, green: 0xB8, blue: 0xB8 },
         text_muted: Rgb { red: 0xE6, green: 0xE6, blue: 0xE6 },
     }),
     ("indigo", Palette {
@@ -126,6 +135,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
         surface: Rgb { red: 0xFD, green: 0xFD, blue: 0xFE },
         text: Rgb { red: 0x16, green: 0x18, blue: 0x1C },
+        text_detail: Rgb { red: 0x62, green: 0x69, blue: 0x70 },
         text_muted: Rgb { red: 0x53, green: 0x5A, blue: 0x61 },
     }),
     ("indigo-night", Palette {
@@ -138,6 +148,7 @@ pub const THEMES: &[(&str, Palette)] = &[
         selection_text: Rgb { red: 0x16, green: 0x18, blue: 0x1C },
         surface: Rgb { red: 0x2A, green: 0x2D, blue: 0x34 },
         text: Rgb { red: 0xF1, green: 0xF3, blue: 0xF5 },
+        text_detail: Rgb { red: 0xA7, green: 0xAE, blue: 0xB6 },
         text_muted: Rgb { red: 0xB6, green: 0xBC, blue: 0xC3 },
     }),
 ];
@@ -152,6 +163,7 @@ pub const GLASS_LIGHT: Palette = Palette {
     selection_text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
     surface: Rgb { red: 0xF9, green: 0xF9, blue: 0xF9 },
     text: Rgb { red: 0x1A, green: 0x1A, blue: 0x1A },
+    text_detail: Rgb { red: 0x5D, green: 0x5D, blue: 0x5D },
     text_muted: Rgb { red: 0x5D, green: 0x5D, blue: 0x5D },
 };
 
@@ -165,6 +177,7 @@ pub const GLASS_DARK: Palette = Palette {
     selection_text: Rgb { red: 0x00, green: 0x00, blue: 0x00 },
     surface: Rgb { red: 0x2C, green: 0x2C, blue: 0x2C },
     text: Rgb { red: 0xFF, green: 0xFF, blue: 0xFF },
+    text_detail: Rgb { red: 0xC5, green: 0xC5, blue: 0xC5 },
     text_muted: Rgb { red: 0xC5, green: 0xC5, blue: 0xC5 },
 };
 
@@ -385,7 +398,7 @@ pub mod size {
         pub const BADGE_RADIUS: f32 = 5.0;
         pub const PAGE_DOT_SIZE: f32 = 4.0;
         pub const PAGE_DOT_PITCH: f32 = 8.0;
-        pub const PAGE_DOT_LIMIT: f32 = 6.0;
+        pub const PAGE_DOT_LIMIT: f32 = 12.0;
         pub const STUB_LENGTH: f32 = 24.0;
         pub const FADE_WIDTH: f32 = 48.0;
     }
@@ -610,11 +623,13 @@ pub mod size {
         pub const PAGE_PADDING_TOP: f32 = 20.0;
         pub const TITLE_FONT_SIZE: f32 = 28.0;
         pub const SECTION_FONT_SIZE: f32 = 14.0;
+        pub const HEADING_FONT_SIZE: f32 = 18.0;
         pub const BODY_FONT_SIZE: f32 = 14.0;
         pub const CAPTION_FONT_SIZE: f32 = 12.0;
         pub const ICON_FONT_SIZE: f32 = 16.0;
-        pub const SECTION_GAP: f32 = 28.0;
-        pub const SECTION_TITLE_HEIGHT: f32 = 28.0;
+        pub const SECTION_GAP: f32 = 36.0;
+        pub const FIRST_SECTION_GAP: f32 = 24.0;
+        pub const SECTION_TITLE_HEIGHT: f32 = 36.0;
         pub const CARD_GAP: f32 = 4.0;
         pub const CARD_RADIUS: f32 = 4.0;
         pub const CARD_PADDING_X: f32 = 16.0;
@@ -889,6 +904,7 @@ pub mod opacity {
     }
     pub mod candidate {
         pub const UNSELECTABLE_NUMBER: f32 = 0.4;
+        pub const SELECTED_DETAIL: f32 = 0.7;
         pub const EDITING_STALE: f32 = 0.35;
     }
 }

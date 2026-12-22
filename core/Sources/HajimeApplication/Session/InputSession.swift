@@ -32,8 +32,12 @@ public final class InputSession {
     private let settings: any SettingsReading
 
     public private(set) var mode: InputMode = .japanese
+    /// いま処理しているキーが，決まったモードにするキー(handleModeKey)なら，そのコマンド
+    private var modeKeyCommand: KeymapCommand?
     /// 今の入力先のプロファイル(最後に受けたキーの文脈)．表示の決まり(R-06 のライブ変換を控えめにする)に使う
     private var profile = AppProfile.standard
+    /// 英数のときと IME を使わないアプリでも，IME の機能のキーを受け取るか(DefaultSettings.takesToolKeysInDirectMode)
+    public let takesToolKeysInDirectMode: Bool
     private var composition = Composition()
     /// ローマ字の表．使う表の選択・カスタムの表の行・利用者が足した綴りが変わったときだけ作り直す
     private var romajiTable: (choice: RomajiTableChoice, rows: [RomajiRule], rules: [RomajiRule], table: RomajiTable) = (.standard, [], [], .standard)
@@ -266,6 +270,10 @@ public final class InputSession {
     /// 入力位置の前にある文字列の終わり(打ち始めに受け取ったものに，そのあと確定した文字を足したもの)．
     /// 確定する文字とのあいだに空白を入れるか(AlphanumericSpacing)を決めるのに使う
     private var textBeforeCommit = ""
+    /// 最後に確定した文字の長さ．次の入力の前に，その終わりが消されたかを見る(settleLastPhrase)
+    private var lastCommittedLength = 0
+    /// 入力欄を離れたために確定しているか(deactivate)．選んでいた候補を，選び直したものとして学習にも記録にも残さない
+    private var commitsByLeaving = false
     /// 確定しても閉じ括弧を置いたままにするか(確定してから打ち続けるとき・句読点までの確定・予測の確定)
     private var keepsClosers = false
 
@@ -352,9 +360,10 @@ public final class InputSession {
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
                 scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
-                exactWords: ExactWordPlacement? = .standard, now: @escaping () -> ContinuousClock.Instant = { .now }) {
+                exactWords: ExactWordPlacement? = .standard, takesToolKeysInDirectMode: Bool = DefaultSettings.takesToolKeysInDirectMode, now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.now = now
         self.exactWords = exactWords
+        self.takesToolKeysInDirectMode = takesToolKeysInDirectMode
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
@@ -473,15 +482,23 @@ public final class InputSession {
 
     // MARK: - 外からの操作
 
+    /// 決まったモードにするキー(Windows の ImeOn・ImeOff)．キー設定の表によらず target にし，何度押しても同じ．
+    /// 組み立て中・パレット・秘密の欄・IME を使わないアプリでは，表で「日本語入力」「英数入力」にしたキーと同じに動く
+    public func handleModeKey(to target: InputMode, context: InputContext) -> KeyResult {
+        modeKeyCommand = target == .japanese ? .japaneseMode : .directMode
+        defer { modeKeyCommand = nil }
+        return handle(KeyEvent(target == .japanese ? .kana : .eisu), context: context)
+    }
+
     public func handle(_ event: KeyEvent, context: InputContext) -> KeyResult {
         // 単独で押した修飾キーは，今の状態で割り当てたコマンドがあるときだけ受け取る．無ければ，押さなかったのと同じにする
-        if event.key.isSolo, context.isSecure || palette != nil || lookUp(event) == nil { return .passThrough }
+        if event.key.isSolo, context.isSecure || palette != nil || lookUp(event, context: context) == nil { return .passThrough }
         listUntouched = false
         shownScoring = nil
         let usesThumbShift = settings.current.inputStyle == .thumbShift
         // 同時打鍵を判定しない入力方式とパスワード欄では，ここでは何もしない
         guard !context.isSecure, usesThumbShift || !isThumbShiftIdle else { return handleDecided(event, context: context) }
-        if usesThumbShift, let result = judgeThumbShift(event, context: context) { return result }
+        if usesThumbShift, modeKeyCommand == nil, let result = judgeThumbShift(event, context: context) { return result }
         // 判定しないキー(Enter・矢印・修飾キーの組み合わせなど)は，決まっていない打鍵を決めてから処理する
         let decided = resolveThumbShift()
         let result = handleDecided(event, context: context)
@@ -661,14 +678,17 @@ public final class InputSession {
         showsCorrectionNote = false
         profile = context.profile
         if latticeUntouched, case .lattice(let lattice) = phase { shownLattice = lattice }
-        if !isComposing { textBeforeCommit = context.precedingText ?? "" }
+        if !isComposing {
+            settleLastPhrase(before: event, context: context)
+            textBeforeCommit = context.precedingText ?? ""
+        }
         latticeUntouched = false
         // 変換したあとに次のキーが来たら，あとから届く訂正では変換を直さない(選んだ候補などを変えない)
         lateCorrection = nil
         let hidesNote = showsTransientNote
         showsTransientNote = false
         settleDeferredLookups()
-        let baseline = editBaseline(command: phase == .composing ? nil : lookUp(event))
+        let baseline = editBaseline(command: phase == .composing ? nil : lookUp(event, context: context))
         var result = route(event, context: context)
         if holdsOnlyClosers, !result.handled || mode != .japanese {
             // 閉じ括弧だけを置いたまま，キーをアプリに渡すか英数にする．閉じ括弧を確定してから渡す(入力先に置いたままにしない)
@@ -685,12 +705,40 @@ public final class InputSession {
         // 空白を足す所(spaced)を通らずに確定した文字も，次に確定する文字の前にあるものとして覚える
         let lastCommitted = result.actions.compactMap { if case .commit(let text) = $0 { text } else { nil } }.last
         if let lastCommitted, !textBeforeCommit.hasSuffix(lastCommitted) { didInsert(lastCommitted) }
+        if let lastCommitted { lastCommittedLength = lastCommitted.count }
+        // 確定したキーで次の入力が始まったら，消さずに打ち続けたとみる
+        if lastCommitted != nil, isComposing { converter.settleLastPhrase(erased: false) }
         // 確定して次の入力を待つあいだに，次の入力で渡される見込みの左の文脈を AI モデルに読ませておく(最初の変換の待ちを減らす)
         if lastCommitted != nil, !isComposing, mode == .japanese { converter.warmUp(leftContext: textBeforeCommit) }
         // ターミナルの行には，どの経路で確定した文字もアプリに渡ったキーも，ここで 1 か所で数える
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
         result.actions = withReading { result.actions }
         return result
+    }
+
+    /// 前に確定した語句を学ぶかを，次の入力の始まりで決める(組み立て中でないときに，キーを処理する前に呼ぶ)．
+    /// 確定した直後の Backspace か，入力位置の前の文字列から確定した文字の終わりが消えていれば，打ち直すために消したとみて学ばない．
+    /// 文字のキーでなければ，まだ決めない(矢印で戻ってから消すことがある)
+    private func settleLastPhrase(before event: KeyEvent, context: InputContext) {
+        let erasesNow = undoingCommit != nil && event.key == .backspace
+        if erasesNow || lostEnding(of: textBeforeCommit, in: context.precedingText) {
+            converter.settleLastPhrase(erased: true)
+        } else if case .character = event.key {
+            converter.settleLastPhrase(erased: false)
+        }
+    }
+
+    /// 入力位置の前の文字列(current)が，前に見たとき(previous)から，最後に確定した文字の終わりだけを消したものか．
+    /// すべて消えていれば，送信して欄が空になったのと見分けられないので false
+    private func lostEnding(of previous: String, in current: String?) -> Bool {
+        guard let current, !current.isEmpty, current != previous else { return false }
+        // アプリから読む文字列には長さの上限があり，終わりを消すと，その分だけ前の文字が増える
+        let isTruncated = previous.count >= DefaultSettings.maximumLeftContextLength
+        for removed in stride(from: 1, through: min(lastCommittedLength, previous.count - 1), by: 1) {
+            let rest = previous.dropLast(removed)
+            if current == rest || (isTruncated && current.hasSuffix(rest)) { return true }
+        }
+        return false
     }
 
     /// パスワードなどの秘密の入力欄に移った．パレットと候補を閉じ，組み立て中の文字があれば，見えているとおりに入れて組み立てを終える．
@@ -750,7 +798,7 @@ public final class InputSession {
         if readingCaret != nil, let result = handleReadingCaret(event, context: context) {
             return result
         }
-        let command = lookUp(event)
+        let command = lookUp(event, context: context)
         if let command, command.isTool {
             // 設定を開く・ライブ変換・手書き．入力メニューの操作を取り次がないアプリでも効くよう，キーで受ける
             return perform(command, event: event, context: context)
@@ -828,12 +876,26 @@ public final class InputSession {
     /// OS が commitComposition と deactivateServer の両方で呼ぶことがあるので，何度呼んでも同じ結果になるようにする
     public func deactivate() -> [ClientAction] {
         withReading {
+            // 確定のキーを押していないので，選んでいた候補は，見ていただけかもしれない．選び直したものとして覚えない
+            commitsByLeaving = true
+            defer { commitsByLeaving = false }
             let actions = resolveThumbShift() + closePalette() + commitAll()
             // 入力欄を離れて確定したものは取り消さない(戻ったときに入力位置の前が同じとは限らない)
             undoableCommit = nil
             terminal.didLeave(committing: actions)
             return actions
         }
+    }
+
+    /// 入力欄の側(IBus・Fcitx 5・Windows のアプリ)が，組み立て中の文字を見えていたとおりにもう確定して，組み立てを終えた．返す確定は使われない．
+    /// ここで確定する文字が，実際に入った文字(shown．nil なら最後に出した組み立て中の文字)と違えば，入っていない文字なので学習しない
+    /// (ライブ変換の結果を出す前に，読みのまま確定されたときなど)
+    public func abandon(shown: String?) -> [ClientAction] {
+        if !composition.isEmpty, !commits(shown ?? displayedText) {
+            converter.suspendLearningUntilEnd()
+            learningSuspended = true
+        }
+        return deactivate()
     }
 
     /// キーの外で選んだ文字(手書きのウィンドウの候補)を入れる．組み立て中の文字があれば先に確定し，選んだ文字で置き換えない
@@ -1549,7 +1611,7 @@ public final class InputSession {
             return KeyResult(handled: true, actions: styleChange)
         }
         // 確定して状態が変わったので，表を引き直す
-        let command = styleChange.isEmpty ? command : lookUp(event)
+        let command = styleChange.isEmpty ? command : lookUp(event, context: context)
         let routed = routeJapanese(event, command: command, context: context)
         return KeyResult(handled: routed.handled, actions: styleChange + routed.actions)
     }
@@ -1626,8 +1688,12 @@ public final class InputSession {
     // MARK: - キー設定の表(R-17)
 
     /// 今の状態でこのキーに割り当てたコマンド
-    private func lookUp(_ event: KeyEvent) -> KeymapCommand? {
+    private func lookUp(_ event: KeyEvent, context: InputContext) -> KeymapCommand? {
+        if let modeKeyCommand { return modeKeyCommand }
         guard let command = settings.current.keymap.command(for: event, in: keymapState) else { return nil }
+        // Windows と Linux では，英数のときと IME を使わないアプリで，IME の機能のキーをアプリに譲る(状態を書いた行のキーは受け取る)
+        if !takesToolKeysInDirectMode, command.yieldsKeyInDirectMode, mode == .direct || context.profile == .direct, !hasComposition,
+           let stroke = KeyStroke(event), !settings.current.keymap.hasOwnRow(for: stroke, in: keymapState) { return nil }
         // 英字入力で読みを組み立てていないとき(英字を打っているとき・何も打っていないとき)は英語の入力と同じに動かすため，
         // 表は入力モードの切り替えと IME の機能にだけ使う
         if settings.current.inputStyle.typesLetters, composition.isEmpty, !command.changesMode, !command.isTool { return nil }
@@ -1694,7 +1760,7 @@ public final class InputSession {
     }
 
     private func handlePalette(_ event: KeyEvent, palette: PaletteSession, context: InputContext) -> KeyResult {
-        if let command = lookUp(event) {
+        if let command = lookUp(event, context: context) {
             switch command {
             case .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette:
                 // 開いている種類のキーで閉じ，ほかの種類のキーで切り替える
@@ -1792,7 +1858,10 @@ public final class InputSession {
         case .openMenu:
             // 入力メニューを出せないアプリ(Windows の古い DLL)では，キーをアプリに渡す
             guard context.canOpenMenu else { return KeyResult(handled: false, actions: []) }
-            return KeyResult(handled: true, actions: commitAll() + [.openMenu])
+            let actions = commitAll()
+            // 確定した直後に開いたメニューの「再変換」でも，再変換のキーと同じく確定する前の変換に戻せるようにする
+            if undoableCommit == nil { undoableCommit = undoingCommit }
+            return KeyResult(handled: true, actions: actions + [.openMenu])
         // 入力モード
         case .japaneseMode: return switchMode(to: .japanese)
         case .directMode: return switchMode(to: .direct)
@@ -2646,15 +2715,9 @@ public final class InputSession {
         let reverted = readingCorrector.revert(&composition)
         if holdsReading { heldReading = composition }
         if reverted {
-            // 打ち間違いを直していたら，打ったままの読みに戻す．
-            // 設定(自動修正のキャンセルを学習)がオンなら，わざとそう打った語句として覚え，次から直さない
+            // 打ち間違いを直していたら，打ったままの読みに戻す．わざとそう打った語句かは，そのまま確定したときに決める(rejectedPhraseToRemember)
             usage?.record(.readingCorrectionUndone)
-            var actions = render(context: context)
-            if settings.current.remembersRejectedCorrections, !isPrivateField, !settings.current.learningPaused, let phrase = readingCorrector.rejectedPhrase,
-                rejections?.recordRejected(phrase: phrase) == true {
-                actions.append(.showNote(PanelBuilder.correctionRememberedNote(phrase)))
-            }
-            return KeyResult(handled: true, actions: actions)
+            return KeyResult(handled: true, actions: render(context: context))
         }
         if !wasConverting, let typed = typedWithoutEnglishWords() {
             // 英単語にした語があれば，読みを消さずに，打ったキーをローマ字として読んだ読みに戻す(R-02，Q-01)．
@@ -2700,6 +2763,13 @@ public final class InputSession {
 
     // MARK: - 確定
 
+    /// 今確定したら text になるか．打っているあいだは，まだ出していないライブ変換の結果で確定するので，見えている文字と違うことがある
+    private func commits(_ text: String) -> Bool {
+        guard displayedText == text else { return false }
+        guard case .composing = phase else { return true }
+        return currentCandidate().text == text
+    }
+
     /// 組み立て中の文字を，今の表示のとおりに確定する
     private func commitAll() -> [ClientAction] {
         // その場で打ち直していれば，打ち直した読みに替えて変換してから確定する
@@ -2734,6 +2804,7 @@ public final class InputSession {
 
     /// 組み立て中の読みを，今の表示のとおりに確定する
     private func commitComposition() -> [ClientAction] {
+        let rejected = rejectedPhraseToRemember()
         // すぐ次のキーで取り消せるよう，確定する前の状態を覚える(コマンドを動かしたときは取り消せない)
         var snapshot = commitSnapshot()
         undoableCommit = nil
@@ -2747,7 +2818,19 @@ public final class InputSession {
             if case .commit(let text) = action { text } else { nil }
         }.joined()
         if !committed.isEmpty { undoableCommit = UndoableCommit(committed: committed, restore: .composition(snapshot)) }
+        if !committed.isEmpty, let rejected, rejections?.recordRejected(phrase: rejected) == true {
+            showsTransientNote = true
+            actions.append(.showNote(PanelBuilder.correctionRememberedNote(rejected)))
+        }
         return actions
+    }
+
+    /// 補正を Esc で戻し，そのまま確定しようとしている語句．設定(自動修正のキャンセルを学習)がオンなら，わざとそう打った語句として覚え，次から直さない．
+    /// 戻したあとに消すか打ち直して，その語句が読みに残っていなければ，打ち間違いだったので覚えない
+    private func rejectedPhraseToRemember() -> String? {
+        guard settings.current.remembersRejectedCorrections, !isPrivateField, !learningSuspended, !settings.current.learningPaused,
+              let phrase = readingCorrector.rejectedPhrase, composition.conversionReading.contains(phrase) else { return nil }
+        return phrase
     }
 
     /// 文節・分岐図・字種・連想・打ち直しなど，読み全体から作り直す操作か
@@ -2798,6 +2881,8 @@ public final class InputSession {
         }
         // 子音を打ちかけているあいだの候補を選んだときは，選んだ候補で打ちかけより前を確定し，打ちかけは残す
         var keptPending: String?
+        // 一覧で第 1 候補でないものを選んだか(学習では，はっきり選んだものとして扱う)
+        var choosesCandidate = false
         if case .selecting(let selection) = phase {
             if case .candidate(let index) = selection.focus, selection.candidates.indices.contains(index),
                 let id = selection.candidates[index].commandID {
@@ -2809,6 +2894,7 @@ public final class InputSession {
             if let first = selection.candidates.first {
                 recordCorrections(shown: AlignedConversion.pieces(of: first), committed: AlignedConversion.pieces(of: currentCandidate()))
             }
+            choosesCandidate = selection.focus != .candidate(0)
         } else {
             freezeWordsReadAsRomaji()
             if let lattice = replacedLattice() {
@@ -2826,9 +2912,11 @@ public final class InputSession {
         while !composition.isEmpty {
             let candidate = currentCandidate()
             if candidate.isLearnable {
-                if usesContextLearning, candidate.isFromEngine {
+                if commitsByLeaving, choosesCandidate {
                     converter.didCommitWithoutLearning(candidate)
-                    converter.learnPhrase([candidate])
+                } else if usesContextLearning, candidate.isFromEngine {
+                    converter.didCommitWithoutLearning(candidate)
+                    converter.learnPhrase([candidate], chosen: choosesCandidate)
                 } else {
                     converter.didCommit(candidate)
                 }
@@ -2878,7 +2966,7 @@ public final class InputSession {
     ///   - range: 確定した読みの範囲(先頭の文節だけを確定したとき)．nil なら全体
     private func recordCorrections(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], cards: [Range<Int>] = [],
                                    in range: Range<Int>? = nil) {
-        guard recordsInput, !settings.current.learningPaused, let correctionRecorder else { return }
+        guard recordsInput, !commitsByLeaving, !settings.current.learningPaused, let correctionRecorder else { return }
         let reading = composition.conversionReading
         // AI が出した文節は語の区切りと固有名詞の種類を持たないので，違う所だけ辞書の語に切り直してから比べる(直した語だけを取り出すため)
         let refined = CorrectionRefinement.refined(shown: shown, committed: committed, reading: reading) { converter.alignedWords(of: $0, reading: $1) }
@@ -2907,18 +2995,6 @@ public final class InputSession {
             Self.pieces(of: index == lattice.focusedIndex ? first : other.selected, readingCount: other.readingLength)
         }
         return isRecalled(segment.readingStart..<(segment.readingStart + segment.readingLength), in: pieces)
-    }
-
-    /// 注目している文節の第 1 候補を記録から出しているとき(isRecalled が true のとき呼ぶ)の，理由の添え書き(回数と最後に使った日．読みと表記は含めない)
-    private func recalledDetail(_ lattice: SegmentLattice) -> String? {
-        let segment = lattice.focused
-        guard let first = segment.candidates.first, first.isNotation, let correctionRecorder else { return nil }
-        let pieces = lattice.segments.enumerated().flatMap { index, other in
-            Self.pieces(of: index == lattice.focusedIndex ? first : other.selected, readingCount: other.readingLength)
-        }
-        return correctionRecorder.recallNote(in: segment.readingStart..<(segment.readingStart + segment.readingLength), of: pieces,
-                                             reading: composition.conversionReading, leading: leadingText)
-            .map { CandidatePanel.recalledDetail(count: $0.count, daysAgo: $0.daysAgo) }
     }
 
     /// 文の，読みの range に当たる所を，直した変換の記録から出しているか
@@ -2957,7 +3033,7 @@ public final class InputSession {
     ///   打ったときの変換に効く)．文の一部をまとまりで覚えると，長い文の中で 1 語として使われ，前後の語とのつながりで選べなくなる
     private func teachEngine(_ lattice: SegmentLattice) -> Bool {
         guard usesContextLearning else {
-            let learnable = lattice.segments.filter(\.selected.isLearnable)
+            let learnable = lattice.segments.filter { $0.selected.isLearnable && !(commitsByLeaving && $0.choice != .candidate(0)) }
             learnable.forEach { converter.didCommit($0.selected) }
             return !learnable.isEmpty
         }
@@ -2968,7 +3044,7 @@ public final class InputSession {
                 isPlain = false
                 guard segment.selected.isLearnable else { continue }
                 teaches = true
-                if !segment.selected.isFromEngine || isSettledCorrection(segment, in: lattice) {
+                if !commitsByLeaving, !segment.selected.isFromEngine || isSettledCorrection(segment, in: lattice) {
                     converter.didCommit(segment.selected)
                 } else {
                     converter.didCommitWithoutLearning(segment.selected)
@@ -2978,7 +3054,7 @@ public final class InputSession {
             teaches = true
             converter.didCommitWithoutLearning(segment.selected)
         }
-        if isPlain { converter.learnPhrase(lattice.segments.map(\.selected)) }
+        if isPlain { converter.learnPhrase(lattice.segments.map(\.selected), chosen: false) }
         return teaches
     }
 
@@ -4041,7 +4117,7 @@ public final class InputSession {
             if isSegmentList { return [.setMarkedText(marked), .showCandidates(segmentListPanel(lattice, corrected: corrected))] }
             let recalled = isRecalled(lattice)
             var panel = PanelBuilder.latticePanel(for: lattice, perPage: settings.current.branchCandidatesPerPage, showsVariants: settings.current.showsVariantRow,
-                                                  corrected: corrected, recalled: recalled, recalledDetail: recalled ? recalledDetail(lattice) : nil, detail: emojiName)
+                                                  corrected: corrected, recalled: recalled, detail: emojiName)
             // 文節の長さを変えたときの先読みは，求めてあれば出す(無ければ followUps で求めて出し直す)
             let preview = resizePreviews[resizePreviewKey(lattice)] ?? (nil, nil)
             if let focused = panel.columns.firstIndex(where: \.isFocused) {
@@ -4141,7 +4217,7 @@ public final class InputSession {
         if splitMode { return PanelBuilder.splittingList(pieces: focusedSplit(lattice).pieces) }
         let recalled = isRecalled(lattice)
         var panel = PanelBuilder.segmentListPanel(for: lattice, perPage: latticePerPage, showsVariants: settings.current.showsVariantRow,
-                                                  corrected: corrected, recalled: recalled, recalledDetail: recalled ? recalledDetail(lattice) : nil,
+                                                  corrected: corrected, recalled: recalled,
                                                   reading: composition.conversionReading, detail: emojiName)
         let segment = lattice.focused
         let segmentReading = focusedReading(lattice)
@@ -4597,7 +4673,7 @@ public final class InputSession {
             return update(caret, edits: false, context: context)
         }
         let isPlain = event.modifiers.subtracting(.shift).isEmpty
-        let command = lookUp(event)
+        let command = lookUp(event, context: context)
         switch event.key {
         case .character(let character) where isPlain:
             caret.insert { insert(character, event: event, into: &$0, context: context) }
@@ -4686,7 +4762,8 @@ public final class InputSession {
 
     /// 打ち直しているあいだのキー．文字は打ち直す読みに足し，Backspace で消し，Esc で打ち直しをやめる(文節を元に戻す)．
     /// ほかのキーは，打ち直した読みに替えて変換してから，分岐図のキーとして行う(nil を返す)．
-    /// Space と変換のキーは替えるだけにし，候補は進めない(打ち直した文節の第 1 候補を見せる)
+    /// Space と変換のキーは替えるだけにし，候補は進めない(打ち直した文節の第 1 候補を見せる)．確定のキーも，設定
+    /// (segmentEditEnterKeepsConverting)がオンなら替えるだけにする．続けてほかの文節を直せるように，確定はもう 1 度押したときに行う
     private func handleInlineEdit(_ event: KeyEvent, context: InputContext) -> KeyResult? {
         guard var edit = inlineEdit, case .lattice = phase else {
             inlineEdit = nil
@@ -4695,7 +4772,7 @@ public final class InputSession {
         let typesText = !event.modifiers.contains(.command) && !event.modifiers.contains(.control) && !event.modifiers.contains(.option)
         // 入力モードを切り替えるキー(かな・英数・半角/全角 など)は，打ち直しを終えずに，打ち直しているあいだの入力だけを切り替える．
         // 文節の中に英字を打てるようにするため．変換と分岐図はそのまま続け，組み立て全体の入力モードは変えない
-        if let command = lookUp(event), [.japaneseMode, .directMode, .toggleMode].contains(command) {
+        if let command = lookUp(event, context: context), [.japaneseMode, .directMode, .toggleMode].contains(command) {
             edit.direct = command == .directMode || (command == .toggleMode && !edit.direct)
             inlineEdit = edit
             return KeyResult(handled: true, actions: render(context: context) + modeIndicator(edit.direct ? .direct : .japanese))
@@ -4721,9 +4798,10 @@ public final class InputSession {
             inlineEdit = nil
             return KeyResult(handled: true, actions: render(context: context))
         default:
-            let command = lookUp(event)
+            let command = lookUp(event, context: context)
             guard finishInlineEdit() else { return KeyResult(handled: true, actions: reset()) }
-            if command == .nextCandidate || command == .convert || event.key == .space {
+            let staysConverting = command == .commit && settings.current.segmentEditEnterKeepsConverting
+            if command == .nextCandidate || command == .convert || event.key == .space || staysConverting {
                 return KeyResult(handled: true, actions: render(context: context))
             }
             return nil
@@ -5402,8 +5480,25 @@ public final class InputSession {
         return render(context: context)
     }
 
+    /// 入力メニューの「再変換」．再変換のキーと同じく，確定した直後なら確定する前の変換に戻し，そうでなければ入力先の選んでいる文字を求める
+    /// (入力先を読めるのはアプリ側なので，読んだ文字は reconvert に渡してもらう)．組み立て中と，IME を使わないアプリでは何もしない．
+    /// 英数のときも使える．選んでいる文字を変換し直せたときだけ，日本語にする(reconvertInField)
+    public func requestReconversion(context: InputContext) -> [ClientAction] {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return inField(context) {
+            withReading {
+                guard context.profile != .direct, !isComposing, !isPaletteOpen else { return [] }
+                undoingCommit = undoableCommit
+                undoableCommit = nil
+                defer { undoingCommit = nil }
+                let undone = undoCommit(.conversion, context: context)
+                return undone.handled ? undone.actions : [.requestReconversion]
+            }
+        }
+    }
+
     /// 再変換．入力先で選んでいる確定済みの文字(text)を読みに戻して変換し，分岐図か一覧を出す．
-    /// 読み(reading)はアプリ側が OS の機能で求めて渡す．渡されなければ transcriber で求める．
+    /// 読み(reading)はアプリ側が OS の機能で求めて渡す．渡されなければ transcriber で求める．どちらも無ければ，かなだけの文字に限り，その文字を読みにする．
     /// 読みが求められない・長すぎる・組み立て中なら何もしない．Esc で元の文字に戻す(reconverting)
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
@@ -5415,15 +5510,18 @@ public final class InputSession {
         withReading {
             undoableCommit = nil
             guard !hasComposition, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
-            let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
+            let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? text)
             guard !reading.isEmpty, reading.count <= DefaultSettings.maximumReconversionLength,
                   reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0 == "ー" }) else { return [] }
+            // 英数のとき(入力メニューから)は，候補を選ぶキーが効くよう日本語にする
+            let modeActions: [ClientAction] = mode == .direct ? [.selectMode(.japanese)] : []
+            mode = .japanese
             composition = newComposition()
             composition.insertKana(reading)
             let result = convert(withoutLearning: false, context: context)
             // 変換に入れなかった(読みのまま)ときも，Esc で元の文字に戻せるようにする
             reconverting = text
-            return result.actions
+            return modeActions + result.actions
         }
     }
 

@@ -59,8 +59,16 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private(set) var jinenGeneration = 0
     /// 読み込んでいる jinen の大きさ(テストで，使わなくなったモデルを解放したかを確かめる)
     var loadedJinenVariant: JinenModel.Variant? { jinenRunner?.variant }
-    /// 読めなかった大きさ．読み直さない
-    private var failedJinenVariants: Set<JinenModel.Variant> = []
+    /// 読めなかった大きさと，最後に失敗した時刻．メモリ不足のように一時的な理由のこともあるので，DefaultSettings.modelRetryDelay たったら，
+    /// 次に要るときに読み直す(そのあいだは，もう一方の大きさを使う)．読めたか，設定で選び直したら消す
+    private var jinenFailures: [JinenModel.Variant: ContinuousClock.Instant] = [:]
+    /// jinen を読むもの．テストで，読めないことを起こすために替える
+    private let loadJinen: (URL) throws -> ExperimentalJinen
+    private let now: () -> ContinuousClock.Instant
+    /// モデルを読めなかったときに，種類と理由を渡す(打った文字は渡さない)．標準エラーなどに書く
+    public var onModelLoadFailure: ((_ model: String, _ reason: String) -> Void)?
+    /// 合議を 1 歩進めるたびに呼ぶ．jinen を手放すまでの時間(IdleAction)を，要求だけでなく合議からも数え直すのに使う
+    public var onFusionActivity: (() -> Void)?
     /// 合議 1 回(jinen の変換・読みにそろえる・採点)にかかった時間の移動平均(秒)
     private var fusionCost: Double?
     private var fusionCount = 0
@@ -74,6 +82,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - dictionaryDirectory: かな漢字変換の辞書(louds/・cb/・p/・mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
+    ///   - readingIndexFile: 辞書と一緒に作った索引(ReadingIndex)のファイル．nil か，形が合わなければ，起動のあとで裏で辞書の本文から作る
     ///   - buildsReadingIndex: 辞書の語の読みの前方一致の索引(ReadingIndex)を，起動のあとで裏で作るか．辞書のディレクトリを渡したときだけ作る．作らなければ予測は履歴とエンジンのものだけ
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
     fileprivate var languageModel: CharacterNGramModel? { models.withLock { $0.languageModel } }
@@ -94,7 +103,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
-                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, buildsReadingIndex: Bool = true) throws {
+                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true,
+                loadJinen: @escaping (URL) throws -> ExperimentalJinen = { try ExperimentalJinen(modelURL: $0) },
+                now: @escaping () -> ContinuousClock.Instant = { .now }) throws {
+        self.loadJinen = loadJinen
+        self.now = now
         // 辞書の場所を誤ると，エンジンは何も言わずに語の無い状態で動き，変換がほぼすべて読みのままになる．作る前に止める
         if let dictionaryDirectory {
             let charID = dictionaryDirectory.appendingPathComponent("louds/charID.chid", isDirectory: false)
@@ -116,7 +129,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         if let dictionaryDirectory, buildsReadingIndex {
             let box = readingIndex
             box.beginBuilding()
-            DispatchQueue.global(qos: .utility).async { box.finishBuilding(ReadingIndex.build(dictionaryDirectory: dictionaryDirectory)) }
+            DispatchQueue.global(qos: .utility).async { box.finishBuilding(ReadingIndex.load(file: readingIndexFile, dictionaryDirectory: dictionaryDirectory)) }
         }
     }
 
@@ -252,29 +265,54 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         case .xsmall: preferred = .xsmall
         }
         let other: JinenModel.Variant = preferred == .small ? .xsmall : .small
-        return [preferred, other].first { jinenModels[$0] != nil && !failedJinenVariants.contains($0) }
+        return [preferred, other].first { jinenModels[$0] != nil && !hasFailedRecently($0) }
+    }
+
+    private func hasFailedRecently(_ variant: JinenModel.Variant) -> Bool {
+        jinenFailures[variant].map { now() - $0 < .seconds(DefaultSettings.modelRetryDelay) } ?? false
     }
 
     /// 合議に使う jinen．使わないとき，モデルが無いとき，Zenzai を使わないとき，読めなかったときは nil
     var jinen: ExperimentalJinen? {
         guard usesZenzai, jinenChoice != .off, !jinenModels.isEmpty else { return nil }
-        guard let variant = resolvedJinenVariant else { return nil }
-        return jinenRunner(variant)
+        // 読めなかった大きさは resolvedJinenVariant から外れるので，もう一方を読むか，どちらも読めずに終わる
+        while let variant = resolvedJinenVariant {
+            if let runner = jinenRunner(variant) { return runner }
+        }
+        return nil
     }
 
-    /// その大きさの jinen を読む(前に読んだものと大きさが違えば，前のものを捨ててから読む)．読めなければ nil
+    /// その大きさの jinen を読む(前に読んだものと大きさが違えば，前のものを捨ててから読む)．読めなければ nil．
+    /// 前に読めなかった大きさを読み直すときは，今使えているものを，読めるまで捨てない
     private func jinenRunner(_ variant: JinenModel.Variant) -> ExperimentalJinen? {
         if let jinenRunner, jinenRunner.variant == variant { return jinenRunner.runner }
-        jinenRunner = nil
-        guard let model = jinenModels[variant], !failedJinenVariants.contains(variant) else { return nil }
+        if jinenFailures[variant] == nil { jinenRunner = nil }
+        guard let model = jinenModels[variant], !hasFailedRecently(variant) else { return nil }
         do {
-            let runner = try ExperimentalJinen(modelURL: model.url)
+            let runner = try loadJinen(model.url)
+            jinenFailures[variant] = nil
             jinenRunner = (variant, runner)
             return runner
         } catch {
-            failedJinenVariants.insert(variant)
+            jinenFailures[variant] = now()
+            onModelLoadFailure?("jinen(\(variant.rawValue))", "\(error)")
             return nil
         }
+    }
+
+    /// 2 つのモデルが使える状態か(設定の「情報」に出す)
+    public var modelStatuses: LanguageModelStatuses {
+        let main: LanguageModelStatus = zenzai.map { gate.hasFailedToLoad($0.url) ? .failed : .available } ?? .missing
+        let second: LanguageModelStatus
+        if jinenChoice == .off {
+            second = .unused
+        } else if jinenModels.isEmpty {
+            second = .missing
+        } else {
+            // 選んだ大きさが読めず，もう一方で動いているときも，読めなかったことを知らせる
+            second = jinenFailures.isEmpty ? .available : .failed
+        }
+        return LanguageModelStatuses(main: main, second: second)
     }
 
     /// 読み込んでいる jinen を，最後の合議から idle たっていれば手放す．手放したら true．
@@ -283,7 +321,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     @discardableResult
     public func releaseIdleJinen(after idle: Duration) -> Bool {
         guard jinenRunner != nil else { return false }
-        if let lastFusionTime, ContinuousClock.now - lastFusionTime < idle { return false }
+        if let lastFusionTime, now() - lastFusionTime < idle { return false }
         jinenRunner = nil
         return true
     }
@@ -300,7 +338,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 合議の 1 歩(推論 1 回など)にかかった時間を覚える
     func recordFusionStepCost(_ duration: Duration) {
         fusionCount += 1
-        lastFusionTime = .now
+        lastFusionTime = now()
+        onFusionActivity?()
         // 最初の数歩はモデルの準備を含むので数えない
         guard fusionCount > 3 else { return }
         fusionCost = Self.smoothedCost(fusionCost, adding: duration)
@@ -366,6 +405,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 学習データをファイルに書き出す．入力欄からフォーカスが外れたときなどに呼ぶ
     public func flushLearning() {
         guard learningType == .inputAndOutput else { return }
+        settleLastPhrase(erased: false)
         gate.use { converter in
             restoreLearningConfig(converter)
             converter.stopComposition()
@@ -395,8 +435,55 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     private static let learningConfigReading = "あ"
 
+    /// 学ぶのを待っている語句と，1 回目の確定で学ばせなかった語句(PhraseLearning)
+    private var phraseLearning = PhraseLearning()
+
+    /// 確定した語句を，次の入力が始まるか書き出すまで，学ばせずに待つ
+    /// - Parameter chosen: 利用者が選び直した候補か
+    fileprivate func awaitPhrase(_ phrase: KanaKanjiConverterModule.Candidate, words: [DicdataElement], chosen: Bool) {
+        settleLastPhrase(erased: false)
+        // 学習を止めているあいだに確定した語句は，再開したあとで学ばないよう，待たせもしない
+        guard learningType == .inputAndOutput else { return }
+        // 前に学んだ語句は，打ち間違いかを見ずに学ぶ
+        let isTrusted = chosen || words.allSatisfy { $0.metadata.contains(.isLearned) }
+            || !typoCheck.looksMistyped(words.map { .init(text: $0.word, reading: KanaWidth.hiragana(from: $0.ruby)) })
+        phraseLearning.wait(for: phrase, judgement: !isTrusted ? .doubtful : phrase.data.contains(where: looksMistyped) ? .confirmed : .plain)
+    }
+
+    /// 待っている語句を学ばせるか，やめる(KanaKanjiConverting.settleLastPhrase)．やめた語句を返す
+    @discardableResult
+    fileprivate func settleLastPhrase(erased: Bool) -> KanaKanjiConverterModule.Candidate? {
+        if erased { return phraseLearning.discard() }
+        let (phrase, times) = phraseLearning.settle()
+        guard let phrase, times > 0 else { return nil }
+        gate.use { converter in
+            // 前の候補とのつながりは覚えない(語句だけを覚える)
+            converter.stopComposition()
+            restoreLearningConfig(converter)
+            converter.stopComposition()
+            for _ in 0..<times {
+                converter.updateLearningData(phrase)
+                converter.stopComposition()
+            }
+        }
+        return nil
+    }
+
+    private var typoCheck: PhraseTypoCheck { PhraseTypoCheck(model: languageModel) }
+
+    /// 1 回だけ確定して学んだ語句で，打ち間違いらしい所があるか．入力中の予測に出さない(この決まりができる前に学んだものも出さない)
+    fileprivate func isDoubtfulHistory(_ data: [DicdataElement]) -> Bool {
+        guard data.count == 1, data[0].metadata.contains(.isLearned), PhraseLearning.wasLearnedOnce(data[0]) else { return false }
+        return looksMistyped(data[0])
+    }
+
+    private func looksMistyped(_ phrase: DicdataElement) -> Bool {
+        typoCheck.looksMistyped(phrase: phrase.word, reading: KanaWidth.hiragana(from: phrase.ruby))
+    }
+
     /// 学んだことをすべて消す
     public func resetLearning() {
+        phraseLearning = PhraseLearning()
         gate.use { $0.resetMemory() }
     }
 
@@ -409,6 +496,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 選んだ語句を学習から消す．表記と読みが同じ語句だけが消える(品詞の違うものはまとめて消える)
     public func forget(_ phrases: [LearnedEntry]) {
         guard !phrases.isEmpty else { return }
+        settleLastPhrase(erased: false)
         let data = phrases.map {
             DicdataElement(word: $0.text, ruby: $0.reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? $0.reading, cid: 0, mid: 0, value: 0)
         }
@@ -431,6 +519,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
         if settings.jinenModel != jinenChoice {
             jinenChoice = settings.jinenModel
+            jinenFailures = [:]
             // 使わなくなったモデルとコンテキストを解放する(使わない設定にしたときと，大きさを替えたとき)．替えた大きさは次の合議で読む
             if jinenRunner?.variant != resolvedJinenVariant { jinenRunner = nil }
         }
@@ -860,6 +949,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var leading: [KanaKanjiConverterModule.Candidate]
         /// leading の候補を学習した重みで選び直したときの点数．使い回しても，求め直したときと同じ答えになるように一緒に持つ
         var learned: LearnedScores
+        /// 前の部分をそろえる(ShownContinuity)前の，文全体の第 1 候補の字
+        var typed: String?
     }
 
     /// 候補の語の書き直しの結果の覚え．語・読み・品詞が同じなら結果は同じなので，候補ごとに求め直さない(変換の結果の後処理を速くする)
@@ -892,6 +983,12 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var cache: [String: Result] = [:]
     /// 前に変換を求めたときのデータの組(AzooKeyConverterEngine.modelsRevision)．起動のあとでデータが切り替わったら，前のデータで求めた結果を捨てる
     private var seenModels: Int?
+    /// 打っている読みについて，最後に見せた Zenzai の変換の文．Zenzai が遅い環境で先に見せる変換の，読みの変わっていない前の部分をこれにそろえる
+    private var refined: ShownContinuity?
+    /// 打っている読みについて，最後に求めた Zenzai の変換の文(見せるときに前の書き方を残したものは，残す前の文)
+    private var latestRefined: ShownContinuity?
+    /// 打鍵が止まる前の表示だけに使う，前の書き方を残した Zenzai の変換の文と，その読み
+    private var steadied: (reading: String, candidate: HajimeDomain.Candidate)?
     /// 打鍵が止まる前の表示を求めているか(setTyping)．Zenzai が遅い環境では，そのあいだ Zenzai を使わない
     private var typing = false
     /// セッションの流れごとに，前に変換を求めた読み．メインスレッドと裏の変換の両方が，変換器を使う順に書き換える
@@ -956,7 +1053,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
-        keepingLearnedFirst(convertedCandidates(for: reading), reading: reading)
+        let candidates = keepingLearnedFirst(convertedCandidates(for: reading), reading: reading)
+        // 打鍵が止まって見せた，合議で選んだ文も，続けて打ったときに書き戻さない
+        if !typing, fusionCache[reading] != nil || decidedFirsts[reading] != nil, wanted.isLatest(reading),
+           let first = candidates.first(where: { $0.readingCount == reading.count }).flatMap(engineCandidate) {
+            refined = ShownContinuity(reading: reading, candidate: first)
+        }
+        return candidates
     }
 
     /// 入力の全体を 1 つの語句として確定したことがあり，第 1 候補の語はどれも確定したことが無いとき，その語句を第 1 候補にする．
@@ -983,7 +1086,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private func convertedCandidates(for reading: String) -> [HajimeDomain.Candidate] {
         let all = request(reading)?.all ?? []
         // 合議の結果は，打鍵が止まったあとの変換(Space など)にだけ重ねる
-        guard !typing else { return all }
+        guard !typing else {
+            // 打つ前に求め終えていた読み(「はn」で止まって求めた「はん」)は，届いたときには通していないので，ここで通す
+            if let refined, refined.reading.count < reading.count, reading.hasPrefix(refined.reading), cache[reading] != nil {
+                receiveRefined(keepingLearnedFirst(all, reading: reading), reading: reading)
+            }
+            guard let steadied, steadied.reading == reading, cache[reading] != nil else { return all }
+            return [steadied.candidate] + all.filter { $0.text != steadied.candidate.text }
+        }
         guard let fusion = fusionCache[reading] else {
             guard let first = decidedFirsts[reading] else { return all }
             return [first] + all.filter { $0.text != first.text }
@@ -1111,7 +1221,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         for delivery in taken.deliveries where delivery.generation == generation {
             if delivery.usesZenzai { engine.recordZenzaiCost(delivery.duration) }
             guard cache[delivery.key] == nil else { continue }
-            cache[delivery.key] = makeResult(delivery.result, learned: delivery.learned, readingLength: delivery.reading.count)
+            let result = makeResult(delivery.result, learned: delivery.learned, readingLength: delivery.reading.count)
+            if delivery.key == delivery.reading {
+                cache[delivery.key] = result
+                // 打つ前に求めた続きの読みは，打ったときに通す(convertedCandidates)
+                if wanted.isContinuation(of: delivery.reading) { receiveRefined(keepingLearnedFirst(result.all, reading: delivery.reading), reading: delivery.reading) }
+            } else {
+                cache[delivery.key] = continuingRefined(result, reading: delivery.reading)
+            }
             if ZenzaiTrace.isEnabled {
                 ZenzaiTrace.note("arrive key=\(delivery.key.hasPrefix("\u{0}") ? "typing" : "zenzai") \(delivery.reading.count) first=\(cache[delivery.key]?.all.first?.text ?? "-")")
             }
@@ -1133,6 +1250,34 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         engine.converterGate.waitForBackground { engine.conversionQueue.sync {} }
         if abandoning { engine.converterGate.resume() }
         drainMailbox()
+    }
+
+    /// 打っている読みの Zenzai の変換が届いた．打鍵が止まる前の表示では，末尾から遠い所の書き方を何度も変えない(ShownContinuity.received)
+    private func receiveRefined(_ candidates: [HajimeDomain.Candidate], reading: String) {
+        guard engine.usesZenzai, let first = candidates.first(where: { $0.readingCount == reading.count }).flatMap(engineCandidate) else { return }
+        let latest = ShownContinuity(reading: reading, candidate: first)
+        let shown = refined?.received(first, reading: reading, latest: latestRefined) ?? latest
+        steadied = shown.candidate.text == first.text ? nil : (reading, register(shown.candidate, readingLength: reading.count))
+        latestRefined = latest
+        refined = shown
+    }
+
+    /// 打鍵が止まる前の変換の第 1 候補を，前の部分を Zenzai の変換の文にそろえた候補にする．そろえる前の候補も残す．
+    /// エンジンの候補として持つので，表示・Space・確定・学習のどれも同じ文になる．合議に渡す候補(leading)は変えない
+    private func continuingRefined(_ result: Result, reading: String) -> Result {
+        guard let index = result.all.firstIndex(where: { $0.readingCount == reading.count }), let first = engineCandidate(of: result.all[index]) else { return result }
+        var result = result
+        result.typed = first.text
+        guard let refined, let continued = refined.continued(first, reading: reading, typed: { [cache] in cache[Self.typingCacheKey(String(reading.prefix($0)))]?.typed }) else { return result }
+        result.all.removeAll { $0.text == continued.text }
+        result.all.insert(register(continued, readingLength: reading.count), at: min(index, result.all.count))
+        return result
+    }
+
+    private func forgetRefined() {
+        refined = nil
+        latestRefined = nil
+        steadied = nil
     }
 
     private func makeResult(_ result: ConversionResult, learned: LearnedScores, readingLength: Int) -> Result {
@@ -1328,6 +1473,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var entries: [(candidate: KanaKanjiConverterModule.Candidate, trace: PredictionTraceEntry)] = []
         for candidate in (result?.predictions ?? []) where seen.insert(candidate.text).inserted {
             let learned = !candidate.data.isEmpty && candidate.data.allSatisfy { $0.metadata.contains(.isLearned) }
+            if learned, engine.isDoubtfulHistory(candidate.data) { continue }
             entries.append((candidate, PredictionTraceEntry(text: candidate.text, value: Double(candidate.value), source: .engine, isLearned: learned,
                                                              prefixCount: 0, wordScore: nil)))
         }
@@ -1540,8 +1686,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                   endsWithSentenceFinalParticle: sentenceFinalParticleIDs.contains(element.rcid),
                   isFunctionWord: functionWordIDs.contains(element.lcid) && functionWordIDs.contains(element.rcid),
                   isCommonNoun: element.lcid == CIDData.一般名詞.cid,
-                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element))
+                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element),
+                  isListedName: isListedName(element))
         }
+    }
+
+    /// 辞書に載っている固有名詞か．エンジンが辞書に無い読みに作る語(読みのまま，カタカナにしただけ)は，種類の無い固有名詞(固有名詞.cid)になる
+    private static func isListedName(_ element: DicdataElement) -> Bool {
+        guard (CIDData.固有名詞.cid...CIDData.地名一般.cid).contains(element.lcid) else { return false }
+        return element.lcid != CIDData.固有名詞.cid
+            || KanaWidth.hiragana(from: element.word).lowercased() != KanaWidth.hiragana(from: element.ruby).lowercased()
     }
 
     /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
@@ -2104,6 +2258,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         warmedContext = nil
         guard text != leftContext else { return }
         leftContext = text
+        forgetRefined()
         cache = [:]
         scoreCache = [:]
         fusionCache = [:]
@@ -2112,6 +2267,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func didCommit(_ candidate: HajimeDomain.Candidate) {
         committedAnyInComposition = true
+        forgetRefined()
         committedText += candidate.text
         guard case .engine(let id) = candidate.origin, let engineCandidate = engineCandidates[id] else {
             // つないだ候補は，元の語(エンジンの候補)を学ぶ
@@ -2138,6 +2294,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func didCommitWithoutLearning(_ candidate: HajimeDomain.Candidate) {
         committedAnyInComposition = true
+        forgetRefined()
         committedText += candidate.text
         guard case .engine(let id) = candidate.origin, let engineCandidate = engineCandidates[id] else { return }
         let session = sessionID
@@ -2146,8 +2303,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 候補をつないで 1 つの語にして学ばせる(語が 1 つだけの候補は，語ごと・文節のつながりの学習をせず，その語句だけを覚える)．
-    /// 表示の変換が持つ前の候補とのつながりは覚えないよう，採点用の変換器で行う
-    func learnPhrase(_ candidates: [HajimeDomain.Candidate]) {
+    /// 学ぶのは，次の入力が始まるか書き出すとき(AzooKeyConverterEngine.awaitPhrase)
+    func learnPhrase(_ candidates: [HajimeDomain.Candidate], chosen: Bool) {
         guard !learningSuspended else { return }
         let elements = candidates.flatMap { candidate -> [DicdataElement] in
             if case .engine(let id) = candidate.origin { engineCandidates[id]?.data ?? [] } else { [] }
@@ -2159,13 +2316,15 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let word = DicdataElement(word: elements.map(\.word).joined(), ruby: elements.map(\.ruby).joined(), lcid: first.lcid, rcid: last.rcid, mid: last.mid,
                                   value: elements.reduce(0) { $0 + $1.value() })
         let phrase = KanaKanjiConverterModule.Candidate(text: word.word, value: word.value(), composingCount: .surfaceCount(length), lastMid: last.mid, data: [word])
-        restoreLearningConfig()
-        _ = engine.withSession(scoringSessionID) { converter in
-            converter.updateLearningData(phrase)
-            converter.stopComposition()
-        }
+        engine.awaitPhrase(phrase, words: elements, chosen: chosen)
         committedInComposition.append(phrase)
         cache = [:]
+    }
+
+    func settleLastPhrase(erased: Bool) {
+        guard let discarded = engine.settleLastPhrase(erased: erased) else { return }
+        // 学ばなかった語句は，あとで最後の学習を取り消しても消さない(前に学んだ分を残す)
+        lastCommitted.removeAll { $0.text == discarded.text && $0.data == discarded.data }
     }
 
     private func learn(_ parts: [KanaKanjiConverterModule.Candidate]) {
@@ -2221,6 +2380,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func forgetLastCommit() -> Bool {
         guard !lastCommitted.isEmpty else { return false }
+        // まだ学んでいない語句は，学ぶのをやめるだけにする(前に確定して学んだ分は消さない)
+        settleLastPhrase(erased: true)
         let targets = lastCommitted
         lastCommitted = []
         _ = engine.withSession(sessionID) { converter in targets.forEach(converter.forgetMemory) }
@@ -2235,6 +2396,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func suspendLearningUntilEnd() {
         guard !learningSuspended else { return }
         learningSuspended = true
+        forgetRefined()
         // 学習を使った結果を使い回さないよう，前の結果を捨てて一から変換する
         invalidateConversions()
     }
@@ -2301,6 +2463,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         decidedFirsts = [:]
         engineCandidates = [:]
         cache = [:]
+        forgetRefined()
     }
 
     private func request(_ reading: String) -> Result? {
@@ -2358,7 +2521,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         guard let result else { return nil }
         if stream == .typing, !answersWithShown { deferredReading = reading }
         if stream != .typing, engine.usesZenzai { engine.recordZenzaiCost(ContinuousClock.now - started) }
-        let value = makeResult(result, learned: learned, readingLength: reading.count)
+        var value = makeResult(result, learned: learned, readingLength: reading.count)
+        if separatesTyping { value = continuingRefined(value, reading: reading) }
         cache[key] = value
         return value
     }
@@ -2434,8 +2598,31 @@ final class ConverterGate: @unchecked Sendable {
         if lock.acquire(whenBusy: requestInterruption) { interruption.reset() }
         defer { lock.release() }
         runDeferred()
+        defer { noteModelStatus() }
         return try body(converter)
     }
+
+    /// 読めなかった Zenzai モデルの URL．変換器は変換のたびに読もうとするので，読めたら消える
+    private var failedModels: Set<String> = []
+    private let failedModelsLock = NSLock()
+
+    /// 変換器の鍵を持ったまま呼ぶ．変換器は，読んだ結果を「load <URL>」，読めなければその後ろに空白 4 つと理由を付けて持つ
+    private func noteModelStatus() {
+        guard let (model, reason) = Self.loadResult(converter.zenzStatus) else { return }
+        failedModelsLock.withLock {
+            if reason == nil { failedModels.remove(model) } else { failedModels.insert(model) }
+        }
+    }
+
+    static func loadResult(_ status: String) -> (model: String, reason: String?)? {
+        guard status.hasPrefix("load ") else { return nil }
+        let rest = status.dropFirst("load ".count)
+        guard let gap = rest.range(of: "    ") else { return (String(rest), nil) }
+        return (String(rest[..<gap.lowerBound]), String(rest[gap.upperBound...]))
+    }
+
+    /// そのモデルを読めなかったか．変換を待たずに答える
+    func hasFailedToLoad(_ url: URL) -> Bool { failedModelsLock.withLock { failedModels.contains(url.absoluteString) } }
 
     /// 返事を待たせずに済ませたい変換器の操作(確定の学習・入力を終えるときの片付けなど)．結果は使わない．
     /// 次に変換器を使う処理(use・infer)が，自分の操作より先に，頼まれた順にまとめて行う(変換器から見た順序は，その場で行うときと同じ)．
@@ -2488,6 +2675,7 @@ final class ConverterGate: @unchecked Sendable {
             progress.protectsRunning = protected || !progress.hasCompleted || progress.consecutiveInterruptions >= Self.maximumConsecutiveInterruptions
         }
         let value = body(converter)
+        noteModelStatus()
         let wasInterrupted = interruption.wasInterrupted
         progressLock.withLock {
             progress.protectsRunning = false
@@ -2593,6 +2781,11 @@ final class WantedReading: @unchecked Sendable {
 
     func isLatest(_ reading: String) -> Bool {
         lock.withLock { self.reading == reading }
+    }
+
+    /// 求めたい読みが，reading か，その続きを打った読みか
+    func isContinuation(of reading: String) -> Bool {
+        lock.withLock { self.reading?.hasPrefix(reading) ?? false }
     }
 
     /// 入力を終えたなど，裏で求めている変換が要らなくなったか．要らなければ，途中でやめた変換を求め直さない

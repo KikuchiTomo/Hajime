@@ -24,7 +24,7 @@ struct KeymapFileTests {
         #expect(file.skipped.map(\.reason) == [.malformedRow, .unsupportedCommand, .unavailableCommand, .malformedRow])
         #expect(file.skipped.map(\.line) == [4, 5, 6, 8])
         #expect(file.skipped[0].text == "bad row")
-        #expect(file.note == "形式が正しくない 2 行、対応していないコマンド 1 行、その状態では使えないコマンド 1 行")
+        #expect(file.note == "形式が正しくない 2 行、対応していない操作 1 行、その状態では使用できない操作 1 行")
     }
 
     @Test("Google 日本語入力の形式: 対応づけられる行だけ取り込み，残りは数と内容を返す")

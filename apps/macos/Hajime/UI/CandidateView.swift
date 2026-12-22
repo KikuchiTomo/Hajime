@@ -349,9 +349,10 @@ final class CandidateView: NSView {
         let shared = entry.text.count > Int(available / max(candidateFont.pointSize, 1))
             ? max(TextFitting.sharedPrefixLength(of: entry.text, among: panel.entries.map(\.text)) - Int(DesignTokens.Size.Candidate.truncationContext), 0) : 0
         let shown = TextFitting.truncated(entry.text, attributes: textAttributes, width: available, keeping: shared)
-        // 絵文字の名前は候補の文字のすぐあとに薄く小さく添える(番号と同じ色)
+        // 絵文字の名前は候補の文字のすぐあとに，説明の文字の色で小さく添える
+        let detailColor = (isSelected ? theme.selectionDetail : theme.textDetail).withAlphaComponent(opacity)
         CandidateDetailDrawing.draw(CandidateDetailDrawing.line(shown, attributes: textAttributes, detail: entry.detail,
-                                                                detailAttributes: [.font: labelFont, .foregroundColor: mutedColor]),
+                                                                detailAttributes: [.font: labelFont, .foregroundColor: detailColor]),
                                     x: textX, in: rect)
         // 省いたときは下線を引く範囲を，見えている文字(「…」を除く)までにする
         if let corrected = entry.corrected, shown == entry.text {

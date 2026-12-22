@@ -148,7 +148,7 @@ struct SettingsExampleTests {
         withExtendedLifetime(setup.engine) {}
     }
 
-    @Test("うろ覚えのカタカナ語の候補: 「しゃんぶー」を変換すると候補に「シャンプー」が出る．オフなら一覧のどこにも出ない")
+    @Test("誤って記憶したカタカナ語の候補: 「しゃんぶー」を変換すると候補に「シャンプー」が出る．オフなら一覧のどこにも出ない")
     func looseReadings() async throws {
         let example = DefaultSettings.looseReadingsExample
         let on = try await setup { $0.looseReadings = true }
@@ -158,7 +158,7 @@ struct SettingsExampleTests {
         withExtendedLifetime((on.engine, off.engine)) {}
     }
 
-    @Test("発音どおりに綴った英単語の候補: 「ここあ」を変換すると候補に「cocoa」が出る．オフなら一覧のどこにも出ない")
+    @Test("発音から推定した英単語の候補: 「ここあ」を変換すると候補に「cocoa」が出る．オフなら一覧のどこにも出ない")
     func phoneticSpelling() async throws {
         let example = DefaultSettings.phoneticSpellingExample
         let on = try await setup(words: [example.candidate]) { $0.phoneticSpelling = true }

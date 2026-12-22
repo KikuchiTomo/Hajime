@@ -322,7 +322,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
         recordDictionaryCommit(candidate)
         base.didCommitWithoutLearning(candidate)
     }
-    public func learnPhrase(_ candidates: [Candidate]) { base.learnPhrase(candidates) }
+    public func learnPhrase(_ candidates: [Candidate], chosen: Bool) { base.learnPhrase(candidates, chosen: chosen) }
+    public func settleLastPhrase(erased: Bool) { base.settleLastPhrase(erased: erased) }
     public func setAuxiliaryWords(_ words: [AuxiliaryWord]) { base.setAuxiliaryWords(words) }
     public func endComposition() {
         auxiliaryCache.lookups = [:]

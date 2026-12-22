@@ -122,11 +122,15 @@ struct PlaygroundEngine {
                                     },
                                     alwaysCountsEnd: Arguments().value(of: "--search-end") == "always")
         }
+        // 辞書と一緒に作った予測の索引があれば，アプリと同じくファイルのまま引く．--no-reading-index-file で，辞書の本文から作る(比べるため)
+        let readingIndexFile = CommandLine.arguments.contains("--no-reading-index-file") ? nil : dictionaryPath.map {
+            URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent(DefaultSettings.readingIndexFileName)
+        }
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
                                             jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen,
                                             dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
                                             languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
-                                            searchModel: searchModel, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"))
+                                            searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"))
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)
         if zenzaiChoice != nil || jinen != nil {
             var settings = DefaultSettings.settings

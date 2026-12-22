@@ -20,7 +20,7 @@ struct PredictionUndoKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = PredictionUndoKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { $0.command == .undoPrediction })
-            #expect(try upgraded(previous) == preset.keymap)
+            #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
         }
         for preset in [KeymapPreset.standard, .mac, .emacs, .vim] {
             #expect(preset.keymap.command(for: backspace, in: .idle) == .undoPrediction)

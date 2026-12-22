@@ -162,6 +162,58 @@ const PROFILE_RULES: &str = "profileRules";
 const APPLICATION: &str = "applicationPrefix";
 /// Windows のアプリ(実行ファイル)の名前の終わり
 const EXECUTABLE_SUFFIX: &str = ".exe";
+/// 既定で入れてある Linux のアプリ(小文字．core の DefaultSettings.linuxApplications と同じ)．Windows では出さない
+const LINUX_APPLICATIONS: &[&str] = &[
+    "gnome-terminal-server",
+    "org.kde.konsole",
+    "konsole",
+    "kitty",
+    "alacritty",
+    "foot",
+    "xterm",
+    "terminator",
+    "tilix",
+    "xfce4-terminal",
+    "code",
+    "org.kde.kate",
+    "geany",
+    "gvim",
+    "emacs",
+];
+/// 既定で入れてあるアプリのうち，macOS でだけ使う名前(小文字)．Linux では出さない
+/// (Linux のアプリの名前も点を含むので，点の有無では分けられない)
+const MAC_APPLICATIONS: &[&str] = &[
+    "com.apple.terminal",
+    "com.googlecode.iterm2",
+    "net.kovidgoyal.kitty",
+    "io.alacritty",
+    "org.alacritty",
+    "com.github.wez.wezterm",
+    "com.todesktop.230313mzl4w4u92",
+    "com.jetbrains.",
+    "com.google.android.studio",
+    "com.apple.dt.xcode",
+    "com.sublimetext.",
+    "org.vim.macvim",
+    "com.panic.nova",
+];
+
+/// 除外設定のアプリの名前が，ほかの OS のものか．実行ファイルの名前(.exe で終わる)は Windows，
+/// 点を含むほかの名前は，Windows では macOS(固有 ID)のものとみなす
+fn belongs_to_other_os(name: &str, on_linux: bool) -> bool {
+    let name = name.to_lowercase();
+    if LINUX_APPLICATIONS.contains(&name.as_str()) {
+        return !on_linux;
+    }
+    if name.ends_with(EXECUTABLE_SUFFIX) {
+        return on_linux;
+    }
+    if on_linux {
+        MAC_APPLICATIONS.contains(&name.as_str())
+    } else {
+        name.contains('.')
+    }
+}
 
 impl ListSpec {
     fn is_strings(&self) -> bool {
@@ -182,7 +234,7 @@ impl ListSpec {
     }
 
     fn item(&self, element: &Value) -> Option<Item> {
-        if self.is_mac_application(element) {
+        if self.is_other_os_application(element) {
             return None;
         }
         if self.is_strings() {
@@ -201,17 +253,17 @@ impl ListSpec {
             .collect()
     }
 
-    /// 除外設定の macOS のアプリ(「com.apple.Terminal」のような固有ID)の行か．設定の既定値は macOS と同じなので
-    /// Windows でも入っているが，Windows は実行ファイルの名前で見分けるので使わない．表には出さず，要素は消さずに残す
+    /// 除外設定の，ほかの OS のアプリの行か．設定の既定値は 3 つの OS で同じなので入っているが，この OS では使わない．
+    /// 表には出さず，要素は消さずに残す
     /// (行の番号は表に出す行で数えるので，足す・消す・書き換えるときも元の要素のまま残る)
-    fn is_mac_application(&self, element: &Value) -> bool {
+    fn is_other_os_application(&self, element: &Value) -> bool {
+        // テストは，どの OS で動かしても Windows の分け方で確かめる(Linux の分け方は belongs_to_other_os を直接確かめる)
+        let on_linux = cfg!(all(target_os = "linux", not(test)));
         self.path == PROFILE_RULES
             && element
                 .get(APPLICATION)
                 .and_then(Value::as_str)
-                .is_some_and(|name| {
-                    name.contains('.') && !name.to_lowercase().ends_with(EXECUTABLE_SUFFIX)
-                })
+                .is_some_and(|name| belongs_to_other_os(name, on_linux))
     }
 
     /// 入力欄の値から行を作る．打つ欄は前後の空白を除く
@@ -458,7 +510,7 @@ impl ListSpec {
             .into_iter()
             .filter_map(|(element, item)| {
                 if item.is_none() {
-                    return self.is_mac_application(&element).then_some(element);
+                    return self.is_other_os_application(&element).then_some(element);
                 }
                 position += 1;
                 (!indices.contains(&(position - 1))).then_some(element)
@@ -857,6 +909,31 @@ mod tests {
         // ほかの一覧は点を含む語も出す
         let words = json!(["node.js"]);
         assert_eq!(WORDS.items(Some(&words)), vec![texts(&["node.js"])]);
+    }
+
+    #[test]
+    fn 除外設定には_その_os_のアプリだけを出す() {
+        for name in ["konsole", "org.kde.konsole", "Alacritty"] {
+            assert!(belongs_to_other_os(name, false), "{name}");
+            assert!(!belongs_to_other_os(name, true), "{name}");
+        }
+        for name in ["cmd.exe", "Code.EXE"] {
+            assert!(!belongs_to_other_os(name, false), "{name}");
+            assert!(belongs_to_other_os(name, true), "{name}");
+        }
+        assert!(belongs_to_other_os("com.apple.Terminal", true));
+        assert!(belongs_to_other_os("com.apple.Terminal", false));
+        // Linux でも使う名前と，利用者が足した名前は，Linux に出す
+        for name in ["com.microsoft.VSCode", "org.mozilla.firefox", "notepad"] {
+            assert!(!belongs_to_other_os(name, true), "{name}");
+        }
+        // 名前の一覧は，core の既定値と合わせる
+        let defaults =
+            include_str!("../../../../../core/Sources/HajimeDomain/Settings/DefaultSettings.swift")
+                .to_lowercase();
+        for name in LINUX_APPLICATIONS.iter().chain(MAC_APPLICATIONS) {
+            assert!(defaults.contains(&format!("\"{name}\"")), "{name}");
+        }
     }
 
     #[test]

@@ -126,6 +126,9 @@ pub struct KeyInput {
     #[serde(rename = "isRepeat")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_repeat: Option<bool>,
+    #[serde(rename = "setsMode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sets_mode: Option<InputMode>,
 }
 
 impl fmt::Debug for KeyInput {
@@ -137,6 +140,7 @@ impl fmt::Debug for KeyInput {
             .field("isKeypad", &self.is_keypad)
             .field("pressedAt", &self.pressed_at)
             .field("isRepeat", &self.is_repeat)
+            .field("setsMode", &self.sets_mode)
             .finish()
     }
 }
@@ -992,6 +996,7 @@ impl fmt::Debug for KeymapReport {
 #[serde(rename_all = "camelCase")]
 pub enum ContrastPair {
     Text,
+    TextDetail,
     TextMuted,
     SelectionText,
     Correction,
@@ -1132,6 +1137,11 @@ pub enum RequestBody {
     Deactivate {
         session: u32,
     },
+    Abandon {
+        session: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shown: Option<String>,
+    },
     KeyReleased {
         session: u32,
         input: KeyInput,
@@ -1146,6 +1156,10 @@ pub enum RequestBody {
         context: FieldContext,
     },
     OpenPalette {
+        session: u32,
+        context: FieldContext,
+    },
+    RequestReconversion {
         session: u32,
         context: FieldContext,
     },
@@ -1384,6 +1398,11 @@ impl fmt::Debug for RequestBody {
                 .debug_struct("Deactivate")
                 .field("session", session)
                 .finish(),
+            Self::Abandon { session, .. } => f
+                .debug_struct("Abandon")
+                .field("session", session)
+                .field("shown", &REDACTED)
+                .finish(),
             Self::KeyReleased { session, input, context, .. } => f
                 .debug_struct("KeyReleased")
                 .field("session", session)
@@ -1402,6 +1421,11 @@ impl fmt::Debug for RequestBody {
                 .finish(),
             Self::OpenPalette { session, context, .. } => f
                 .debug_struct("OpenPalette")
+                .field("session", session)
+                .field("context", context)
+                .finish(),
+            Self::RequestReconversion { session, context, .. } => f
+                .debug_struct("RequestReconversion")
                 .field("session", session)
                 .field("context", context)
                 .finish(),
@@ -2870,6 +2894,9 @@ pub struct CustomTheme {
     pub base: String,
     pub surface: Color,
     pub text: Color,
+    #[serde(rename = "textDetail")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_detail: Option<Color>,
     #[serde(rename = "textMuted")]
     pub text_muted: Color,
     pub selection: Color,
@@ -2892,6 +2919,7 @@ impl fmt::Debug for CustomTheme {
             .field("base", &REDACTED)
             .field("surface", &self.surface)
             .field("text", &self.text)
+            .field("textDetail", &self.text_detail)
             .field("textMuted", &self.text_muted)
             .field("selection", &self.selection)
             .field("selectionText", &self.selection_text)

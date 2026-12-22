@@ -40,6 +40,7 @@ struct PaletteScenarioTests {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func harness(settings change: (inout Settings) -> Void = { _ in }, usage: FakePaletteUsageStore = FakePaletteUsageStore(),
+                         takesToolKeysInDirectMode: Bool = DefaultSettings.takesToolKeysInDirectMode,
                          catalog: FakePaletteCatalog = FakePaletteCatalog(table), showsSelectionInClient: Bool = true) -> Harness {
         var settings = DefaultSettings.settings
         settings.paletteColumns = 6
@@ -47,7 +48,8 @@ struct PaletteScenarioTests {
         change(&settings)
         let now = start
         return Harness(converter: FakeConverter(["かな": [("仮名", nil)]]), settings: settings,
-                       palette: { _ in PaletteServices(catalog: catalog, usage: usage, now: { now }, showsSelectionInClient: showsSelectionInClient) })
+                       palette: { _ in PaletteServices(catalog: catalog, usage: usage, now: { now }, showsSelectionInClient: showsSelectionInClient) },
+                       takesToolKeysInDirectMode: takesToolKeysInDirectMode)
     }
 
     private func openEmoji(_ harness: Harness) {
@@ -678,7 +680,7 @@ struct PaletteScenarioTests {
 
     @Test("R-26: 英数入力では探す欄に打ったままを見せる．かなにした読みでも探す")
     func directMode() {
-        let harness = harness()
+        let harness = harness(takesToolKeysInDirectMode: true)
         harness.press(.eisu)
         openEmoji(harness)
         harness.type("ojigi")

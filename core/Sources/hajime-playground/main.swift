@@ -6,6 +6,7 @@ import HajimeEngine
 //
 // 使い方:
 //   hajime-playground [--zenzai <モデル>]                         ローマ字を打って結果を見る
+//   hajime-playground --write-reading-index <辞書のディレクトリ>   予測に使う読みの索引(ReadingIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh が使う)
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
 //   hajime-playground --dump-candidates <TSV> [--zenzai <モデル>] [--score]
 //                                                                文ごとの候補(上位 20)と時間を JSON Lines で出す(tools/evaluation/complementarity.py が読む)．
@@ -42,6 +43,7 @@ import HajimeEngine
 //                                                                読み・正解の表記・見る部分(任意)・語の位置(任意)．組ごとに学習を消し，teach の文を直して確定してから
 //                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．current は変換エンジンの学習だけ，context は文脈学習も使う，contextAlone は文脈学習だけ．
 //                                                                --no-flush は確定のあと学習データをファイルに書き出さない
+//   hajime-playground --evaluate-learning-typos <TSV> [--commits <数>]   打ち間違えたまま確定した文と，覚えてほしい文が，そのあとの予測と変換に出るか
 //   hajime-playground --evaluate-learning-sequence <TSV> [--learning none|current|context|contextAlone] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                文を上から順に打ち，直して確定していく利用者のまね．Space の直後の文が期待する文と同じだった数．
 //                                                                TSV は --evaluate と同じ
@@ -120,6 +122,17 @@ extension ExactWordPlacement {
 
 MainActor.assumeIsolated {
     let arguments = Arguments()
+    if let dictionary = arguments.value(of: "--write-reading-index") {
+        do {
+            let directory = URL(fileURLWithPath: dictionary, isDirectory: true)
+            let result = try ReadingIndexFile.write(dictionaryDirectory: directory, to: directory.appendingPathComponent(DefaultSettings.readingIndexFileName))
+            print("予測の索引: \(result.words) 語，\(result.bytes) バイト")
+        } catch {
+            print("予測の索引を作れませんでした: \(error)")
+            exit(1)
+        }
+        return
+    }
     if let dictionary = arguments.value(of: "--startup") {
         do {
             try StartupProbe.run(zenzaiPath: arguments.value(of: "--zenzai"), fastZenzaiPath: arguments.value(of: "--zenzai-fast"),
@@ -254,6 +267,15 @@ MainActor.assumeIsolated {
                                    followDelay: arguments.value(of: "--follow-delay").flatMap(Double.init)
                                        ?? arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
                                    scenarios: names?.compactMap(SettlingEvaluation.Scenario.init(rawValue:)) ?? SettlingEvaluation.Scenario.allCases)
+        } else if let file = arguments.value(of: "--evaluate-flicker") {
+            // 確定せずに打ち続けたあいだの表示の移り変わりと，途中と終わりの Enter・Space の結果を書き出す．--interval 80 (ミリ秒)，
+            // --stepped で時間を置かず 1 キーごとに AI の変換が届くのを待つ，--commit-points 5 で途中の 5 か所で Enter，--finish space,enter で打ち終えて止まったあとに押すキー(空なら押さない)
+            FlickerEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+                                  terms: playground.terms, usesFusion: playground.usesFusion,
+                                  options: .init(interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 80,
+                                                 stepped: CommandLine.arguments.contains("--stepped"),
+                                                 commitPoints: arguments.value(of: "--commit-points").flatMap(Int.init) ?? 0,
+                                                 finishes: Set((arguments.value(of: "--finish") ?? "space,enter").split(separator: ",").map(String.init))))
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
             // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab．--rereading で読み直しを使う(止まりは 1 秒より長くする)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
@@ -299,6 +321,9 @@ MainActor.assumeIsolated {
                                    condition: arguments.value(of: "--learning").flatMap(LearningEvaluation.Condition.init(rawValue:)) ?? .current,
                                    fusion: playground.usesFusion, flushes: !CommandLine.arguments.contains("--no-flush"),
                                    emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+        } else if let file = arguments.value(of: "--evaluate-learning-typos") {
+            try LearningTypoEvaluation.run(file: file, engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments),
+                                           commits: arguments.value(of: "--commits").flatMap(Int.init) ?? 1)
         } else if let file = arguments.value(of: "--evaluate-segments") {
             // Space の直後の文節の区切りを，読みの長さと一緒に書き出す．--settle で続く処理のあと，--resize で文節を縮めて伸ばしたあと，--live でライブ変換の表示も書き出す
             SegmentEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine,
@@ -345,16 +370,10 @@ MainActor.assumeIsolated {
                 let keys = String(line.split(separator: "\t", omittingEmptySubsequences: false).first ?? "")
                 guard keys.count >= DefaultSettings.minimumKeysForNasalRereading, NasalRereading.isPossible(in: keys) else { rows += 1; continue }
                 rows += 1
-                // 負荷の高い機械でも比べられるよう，CPU の時間で測る
-                func cpuMilliseconds() -> Double {
-                    var time = timespec()
-                    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)
-                    return Double(time.tv_sec) * 1000 + Double(time.tv_nsec) / 1_000_000
-                }
-                let start = cpuMilliseconds()
+                let start = processCPUMilliseconds()
                 let reread = NasalRereading.reread(keys: keys, minimumGain: DefaultSettings.singleNasalAdoptionGain,
                                                    isAllowed: { NasalRereading.isSingleNasalBeforeY(position: $0, in: keys) }, plausibility: session.plausibility(of:))
-                times.append(cpuMilliseconds() - start)
+                times.append(processCPUMilliseconds() - start)
                 if let reread, reread.addsSingleNasal {
                     adopted += 1
                     print("採用\t\(rows)\t" + String(format: "%.2f", reread.gain))

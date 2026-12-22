@@ -23,43 +23,48 @@ struct PalettePage: View {
                     .padding(DesignTokens.Size.Settings.previewPadding)
                     .frame(maxWidth: .infinity)
             }
-            Section(UIStrings.Palette.behavior) {
-                ResettableToggle(model: model, title: UIStrings.Palette.enabled, keyPath: \.palette)
-                Group {
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.emojiKey, command: .emojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.symbolKey, command: .symbolPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
-                    if let navigation {
-                        Button(UIStrings.Palette.openKeys) { navigation.page = .keys }
-                    }
-                    ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
+            Section(heading: UIStrings.Arrange.paletteSection) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.paletteEnabled, keyPath: \.palette, name: UIStrings.Palette.enabled)
+                ResettableToggle(model: model, title: UIStrings.Features.handwriting, keyPath: \.handwriting)
+                ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
+                    .disabled(model, unless: \.palette)
+                // 記録を消すボタンが無ければ 1 項目だけになるので，節に分けない
+                if model.clearPaletteHistory == nil {
                     ResettableToggle(model: model, title: UIStrings.Palette.recordsHistory, keyPath: \.paletteRecordsHistory)
-                    if let clear = model.clearPaletteHistory {
-                        Button(UIStrings.Palette.clearHistory) { confirmingClear = true }
+                        .disabled(model, unless: \.palette)
+                }
+            }
+            if let clear = model.clearPaletteHistory {
+                Section(heading: UIStrings.Arrange.paletteHistory) {
+                    Group {
+                        ResettableToggle(model: model, title: UIStrings.Arrange.paletteRecordsHistory, keyPath: \.paletteRecordsHistory, name: UIStrings.Palette.recordsHistory)
+                        Button(UIStrings.Arrange.paletteClearHistory) { confirmingClear = true }
+                            .accessibilityLabel(UIStrings.Palette.clearHistory)
                             .confirmationDialog(UIStrings.Palette.clearHistoryQuestion, isPresented: $confirmingClear) {
                                 Button(UIStrings.Palette.clearHistory, role: .destructive) { clear() }
                             } message: {
                                 Text(UIStrings.Palette.clearHistoryNote)
                             }
                     }
+                    .disabled(model, unless: \.palette)
+                }
+            }
+            Section(heading: UIStrings.Arrange.paletteKeys) {
+                Group {
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteEmojiKey, name: UIStrings.Palette.emojiKey, command: .emojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteSymbolKey, name: UIStrings.Palette.symbolKey, command: .symbolPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteKaomojiKey, name: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteKanjiKey, name: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
+                    if let navigation {
+                        Button(UIStrings.Palette.openKeys) { navigation.page = .keys }
+                    }
                 }
                 .disabled(model, unless: \.palette)
             }
             BuiltLater(stage: 1) {
-                Section(UIStrings.Palette.look) {
+                Section(heading: UIStrings.Palette.look) {
                     ResettableStepper(model: model, title: UIStrings.Palette.columns, keyPath: \.paletteColumns, range: DefaultSettings.paletteColumnsRange)
                     ResettableStepper(model: model, title: UIStrings.Palette.rows, keyPath: \.paletteRows, range: DefaultSettings.paletteRowsRange)
-                    ResettableRow(model: model, keyPath: \.paletteCellSize) {
-                        LabeledContent(UIStrings.Palette.cellSizeValue(Int(cellSize ?? model.settings.paletteCellSize))) {
-                            Slider(value: Binding(get: { cellSize ?? model.settings.paletteCellSize }, set: { cellSize = $0 }),
-                                   in: DefaultSettings.paletteCellSizeRange, step: DefaultSettings.paletteCellSizeStep) { isEditing in
-                                guard !isEditing, let value = cellSize else { return }
-                                model.update { $0.paletteCellSize = value }
-                                cellSize = nil
-                            }
-                        }
-                    }
                     ResettableRow(model: model, keyPath: \.paletteScale) {
                         LabeledContent(UIStrings.Palette.scaleValue(Int(((scale ?? model.settings.paletteScale) * 100).rounded()))) {
                             Slider(value: Binding(get: { scale ?? model.settings.paletteScale }, set: { scale = $0 }),
@@ -70,16 +75,29 @@ struct PalettePage: View {
                             }
                         }
                     }
-                    ResettableStepper(model: model, title: UIStrings.Palette.frequentRows, keyPath: \.paletteFrequentRows, range: DefaultSettings.paletteFrequentRowsRange)
-                        .disabled(model, unless: \.paletteRecordsHistory)
                     ResettableToggle(model: model, title: UIStrings.Palette.showsPreview, keyPath: \.paletteShowsPreview)
-                    Group {
-                        ResettableToggle(model: model, title: UIStrings.Palette.showsUnicodeName, keyPath: \.paletteShowsUnicodeName)
-                        ResettableToggle(model: model, title: UIStrings.Palette.showsReadings, keyPath: \.paletteShowsReadings)
-                        ResettableToggle(model: model, title: UIStrings.Palette.showsShortcodes, keyPath: \.paletteShowsShortcodes)
-                        ResettableToggle(model: model, title: UIStrings.Palette.showsCodePoints, keyPath: \.paletteShowsCodePoints)
+                    DetailsRows(model: model, details: .palette, changes: [SettingsChange(\.paletteCellSize), SettingsChange(\.paletteFrequentRows), SettingsChange(\.paletteShowsUnicodeName),
+                                                                              SettingsChange(\.paletteShowsReadings), SettingsChange(\.paletteShowsShortcodes), SettingsChange(\.paletteShowsCodePoints)]) {
+                        ResettableRow(model: model, keyPath: \.paletteCellSize) {
+                            LabeledContent(UIStrings.Palette.cellSizeValue(Int(cellSize ?? model.settings.paletteCellSize))) {
+                                Slider(value: Binding(get: { cellSize ?? model.settings.paletteCellSize }, set: { cellSize = $0 }),
+                                       in: DefaultSettings.paletteCellSizeRange, step: DefaultSettings.paletteCellSizeStep) { isEditing in
+                                    guard !isEditing, let value = cellSize else { return }
+                                    model.update { $0.paletteCellSize = value }
+                                    cellSize = nil
+                                }
+                            }
+                        }
+                        ResettableStepper(model: model, title: UIStrings.Palette.frequentRows, keyPath: \.paletteFrequentRows, range: DefaultSettings.paletteFrequentRowsRange)
+                            .disabled(model, unless: \.paletteRecordsHistory)
+                        Group {
+                            ResettableToggle(model: model, title: UIStrings.Arrange.paletteUnicodeName, keyPath: \.paletteShowsUnicodeName, name: UIStrings.Palette.showsUnicodeName)
+                            ResettableToggle(model: model, title: UIStrings.Palette.showsReadings, keyPath: \.paletteShowsReadings)
+                            ResettableToggle(model: model, title: UIStrings.Palette.showsShortcodes, keyPath: \.paletteShowsShortcodes)
+                            ResettableToggle(model: model, title: UIStrings.Palette.showsCodePoints, keyPath: \.paletteShowsCodePoints)
+                        }
+                        .disabled(model, unless: \.paletteShowsPreview)
                     }
-                    .disabled(model, unless: \.paletteShowsPreview)
                 }
             }
         }
@@ -92,11 +110,17 @@ struct PalettePage: View {
 private struct PaletteKeyRow: View {
     @ObservedObject var model: SettingsModel
     let title: String
+    /// 読み上げの名前(ResettableStepper と同じ)
+    let name: String
     let command: KeymapCommand
 
     var body: some View {
         let strokes = model.settings.keymap.strokes(for: command, in: .idle)
-        LabeledContent(title, value: strokes.isEmpty ? UIStrings.Palette.noKey : strokes.map(UIStrings.Keys.name(of:)).joined(separator: "、"))
+        let keys = strokes.isEmpty ? UIStrings.Palette.noKey : strokes.map(UIStrings.Keys.name(of:)).joined(separator: "、")
+        LabeledContent(title, value: keys)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityValue(keys)
     }
 }
 

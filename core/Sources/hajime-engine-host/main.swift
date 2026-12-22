@@ -60,7 +60,16 @@ func loadStartupResources()
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
     let version = StartupResources.executableIdentity(at: executable)
     // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
-    let records = version.map { _ in FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName)) }
+    let records = version.map { version -> any VerificationRecordStoring in
+        let own = FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName))
+        #if os(Linux)
+        // パッケージを入れるときに確かめた記録があれば，初めての起動でもハッシュを求めない(verifyInstallation)
+        let installed = HostPaths.installation.appendingPathComponent(InstalledVerificationRecordStore.fileName)
+        return InstalledVerificationRecordStore(own: own, installed: installed, appVersion: version)
+        #else
+        return own
+        #endif
+    }
     let vocabulary = ExtraVocabularyStore(root: HostPaths.local.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
                                           records: records, appVersion: version ?? "")
     vocabulary.discardUnused()
@@ -190,8 +199,53 @@ private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
     }
 }
 
+#if os(Linux)
+/// パッケージを入れる処理(root)から呼ぶ引数．同梱のモデルと辞書と探索のデータを確かめ，結果をインストール先に書いて終わる．
+/// 利用者の初めての起動が，数百 MB を確かめ終えるまで待たされないようにする．書けなくても，起動のときに確かめるだけで入力はできる
+private let verifyInstallationArgument = "--verify-installation"
+
+private func verifyInstallation() -> Int32 {
+    let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+    guard let version = StartupResources.executableIdentity(at: executable) else { return 1 }
+    let installation = HostPaths.installation
+    let models = installation.appendingPathComponent("Zenzai", isDirectory: true)
+    let jinen = installation.appendingPathComponent("Jinen", isDirectory: true)
+    let collected = CollectedVerificationRecord()
+    _ = StartupResources.verified(
+        zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
+        fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
+        jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
+        fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
+        dictionary: installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
+        languageModel: installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
+            .appendingPathComponent(LanguageModelFile.fileName),
+        searchTables: installation.appendingPathComponent(SearchTables.directoryName, isDirectory: true),
+        records: collected, appVersion: version)
+    guard let record = collected.load(), !record.entries.isEmpty else { return 1 }
+    do {
+        try InstalledVerificationRecordStore.write(record, to: installation.appendingPathComponent(InstalledVerificationRecordStore.fileName))
+        return 0
+    } catch {
+        FileHandle.standardError.write(Data("確かめた記録を書けません: \(error)\n".utf8))
+        return 1
+    }
+}
+
+/// 確かめた記録を受け取るだけの入れ物
+private final class CollectedVerificationRecord: VerificationRecordStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var record: VerificationRecord?
+
+    func load() -> VerificationRecord? { lock.withLock { record } }
+    func save(_ record: VerificationRecord) { lock.withLock { self.record = record } }
+}
+#endif
+
 @MainActor
 func run() -> Int32 {
+    #if os(Linux)
+    if CommandLine.arguments.dropFirst().first == verifyInstallationArgument { return verifyInstallation() }
+    #endif
     #if os(Windows)
     let engineListener: NamedPipeListener
     let windowListener: NamedPipeListener
@@ -239,6 +293,8 @@ func run() -> Int32 {
 
     let settings = FileSettingsStore(fileURL: HostPaths.roaming.appendingPathComponent("settings.json"))
     let memory = HostPaths.local.appendingPathComponent("memory", isDirectory: true)
+    // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
+    settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
     let resources = loadStartupResources()
     let zenzai = resources.zenzai
     let engine: AzooKeyConverterEngine
@@ -246,12 +302,15 @@ func run() -> Int32 {
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: HostPaths.versionString, zenzai: zenzai,
                                             fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                             dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
-                                            searchModel: nil)
+                                            searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL)
     } catch {
         FileHandle.standardError.write(Data("変換エンジンを用意できません: \(error)\n".utf8))
         // 先に起動した候補ウィンドウは，つなぐ相手が無いまま残らないよう終える
         candidateProcess?.terminate()
         return 1
+    }
+    engine.onModelLoadFailure = { model, reason in
+        FileHandle.standardError.write(Data("\(model)を読み込めません: \(reason)\n".utf8))
     }
     engine.apply(settings.current)
     // 探索のデータは裏で確かめて読み，読み終えたらその場で探索のデータを使う変換に切り替える
@@ -407,7 +466,8 @@ func run() -> Int32 {
             previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) },
             automaticJinenModel: { [engine] in engine.automaticJinenModel?.rawValue },
             setAsideSettingsFile: settings.setAsideFile?.lastPathComponent,
-            learned: LearnedContents(phrases: engine, corrections: corrections)
+            learned: LearnedContents(phrases: engine, corrections: corrections),
+            modelStatuses: { [engine] in engine.modelStatuses }
         ),
         runCommand: { command in
             // 読みで呼び出すコマンド(R-22)．エンジンのプロセスで動かす
@@ -470,6 +530,8 @@ func run() -> Int32 {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
     let jinenRelease = makeJinenRelease(engine)
+    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+    engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                            noteActivity: { jinenRelease.noteActivity() })
@@ -485,6 +547,8 @@ func run() -> Int32 {
     let memoryReturn = FreedMemory.isSupported ? makeMemoryReturn() : nil
     memoryReturn?.noteActivity()
     let jinenRelease = makeJinenRelease(engine)
+    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+    engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                              noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })

@@ -34,7 +34,7 @@ public final class SettingsSynchronizer {
     @discardableResult
     public func sync(with backend: any SyncBackend) throws -> SyncMerge.Result {
         let merged = try merge(remote: try backend.read())
-        if let written = merged.written { try backend.write(written) }
+        if !merged.written.isEmpty { try backend.write(merged.written) }
         try commit(merged)
         return merged.result
     }
@@ -42,24 +42,19 @@ public final class SettingsSynchronizer {
     /// 突き合わせた結果．同期のファイルに書けたら commit で記録を進める
     public struct Merged: Sendable {
         public let result: SyncMerge.Result
-        /// 同期のファイルに書く中身．変わらなければ nil
-        public let written: Data?
+        /// 同期のファイルに書く中身．変わらないファイルは nil
+        public let written: SyncFiles
     }
 
-    /// 読んでおいた同期のファイルの中身(無ければ nil)と突き合わせ，この PC の設定に取り込む．
+    /// 読んでおいた同期のファイルの中身と突き合わせ，この PC の設定に取り込む．
     /// 同期のファイルへの書き込みと記録(commit)は呼ぶ側が行う．ファイルの読み書きをメインスレッドの外で行うときに使う
     /// (クラウドのフォルダは読み書きに時間がかかることがあり，入力を止めないため)
-    public func merge(remote data: Data?) throws -> Merged {
+    public func merge(remote files: SyncFiles) throws -> Merged {
         let state = stateStore.state
-        let remote: SyncDocument?
-        if let data {
-            guard let document = try? SyncCoding.decoder.decode(SyncDocument.self, from: data) else { throw SyncError.unreadableDocument }
-            remote = document
-        } else {
-            remote = nil
-        }
+        let remote = try Self.document(files.current)
+        let legacy = try Self.document(files.legacy)
         let local = try SettingsCoding.object(of: settings.current)
-        let result = SyncMerge.merge(local: local, ledger: state.ledger, remote: remote, scopes: state.scopes, localFields: state.localFields, now: now)
+        let result = SyncMerge.merge(local: local, ledger: state.ledger, remote: remote, legacy: legacy, scopes: state.scopes, localFields: state.localFields, now: now)
         if result.changedLocal {
             let merged = try SettingsCoding.settings(from: result.settings)
             applyingRemote = true
@@ -67,7 +62,16 @@ public final class SettingsSynchronizer {
             try settings.update { $0 = merged }
             previous = try? SettingsCoding.object(of: settings.current)
         }
-        return Merged(result: result, written: result.changedRemote ? try SyncCoding.encoder.encode(result.document) : nil)
+        return Merged(result: result, written: SyncFiles(
+            current: result.changedRemote ? try SyncCoding.encoder.encode(result.document) : nil,
+            legacy: result.changedLegacy ? try SyncCoding.encoder.encode(result.legacyDocument) : nil
+        ))
+    }
+
+    private static func document(_ data: Data?) throws -> SyncDocument? {
+        guard let data else { return nil }
+        guard let document = try? SyncCoding.decoder.decode(SyncDocument.self, from: data) else { throw SyncError.unreadableDocument }
+        return document
     }
 
     /// 同期のファイルに書けたあとで，記録を進める

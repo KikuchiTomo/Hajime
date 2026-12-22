@@ -22,6 +22,8 @@ struct EngineAppCandidatesTests {
 
     init() throws {
         var initial = DefaultSettings.settings
+        // 既定は OS で違う(macOS はオフ)ので，どの OS でも同じことを確かめられるように決めておく
+        initial.showsModeIndicator = true
         initial.liveConversion = false
         initial.candidatePresentation = .list
         let settings = FakeSettings(initial)

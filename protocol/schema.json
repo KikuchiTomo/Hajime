@@ -156,6 +156,10 @@
         {
           "name": "isRepeat",
           "type": "bool?"
+        },
+        {
+          "name": "setsMode",
+          "type": "InputMode?"
         }
       ]
     },
@@ -1053,6 +1057,7 @@
       "kind": "enum",
       "cases": [
         "text",
+        "textDetail",
         "textMuted",
         "selectionText",
         "correction"
@@ -1256,6 +1261,20 @@
           ]
         },
         {
+          "name": "abandon",
+          "fields": [
+            {
+              "name": "session",
+              "type": "u32"
+            },
+            {
+              "name": "shown",
+              "type": "string?",
+              "doc": "入力欄の側が，見えていたとおりにもう確定した文字(何も入らなかったときは空)．これと違う文字を確定するところだったなら，学習しない．省くと，エンジンが最後に出した組み立て中の文字とみなす"
+            }
+          ]
+        },
+        {
           "name": "keyReleased",
           "fields": [
             {
@@ -1300,6 +1319,19 @@
         },
         {
           "name": "openPalette",
+          "fields": [
+            {
+              "name": "session",
+              "type": "u32"
+            },
+            {
+              "name": "context",
+              "type": "FieldContext"
+            }
+          ]
+        },
+        {
+          "name": "requestReconversion",
           "fields": [
             {
               "name": "session",
@@ -3285,6 +3317,10 @@
         {
           "name": "text",
           "type": "Color"
+        },
+        {
+          "name": "textDetail",
+          "type": "Color?"
         },
         {
           "name": "textMuted",

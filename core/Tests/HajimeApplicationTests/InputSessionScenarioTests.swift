@@ -53,6 +53,7 @@ final class Harness {
          wrapLexicon: ((FakeLexicon, FakeSettings) -> any EnglishLexicon)? = nil, usageDictionary: UsageDictionary? = nil,
          palette: ((FakeSettings) -> PaletteServices)? = nil, calendar: (any CalendarReading)? = nil,
          scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, usage: (any UsageRecording)? = nil, learnsContext: Bool = false,
+         takesToolKeysInDirectMode: Bool = DefaultSettings.takesToolKeysInDirectMode,
          now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.converter = converter
         self.lexicon = lexicon
@@ -68,7 +69,8 @@ final class Harness {
                                     rejections: remembersRejections ? SettingsCorrectionRejections(settings: store) : nil,
                                     predictionHiding: hidesPredictions ? SettingsPredictionHiding(settings: store) : nil,
                                     usageDictionary: usageDictionary.map(FakeUsageDictionaryProvider.init), palette: palette?(store),
-                                    calendar: calendar, scorer: scorer, fusing: fusing, corrections: corrections, now: now)
+                                    calendar: calendar, scorer: scorer, fusing: fusing, corrections: corrections,
+                                    takesToolKeysInDirectMode: takesToolKeysInDirectMode, now: now)
     }
 
     func type(_ text: String) {
@@ -822,7 +824,7 @@ struct InputSessionScenarioTests {
         #expect(harness.marked.text == "あぴ")
     }
 
-    @Test("英数のときも ⌃⌥, で設定を開き，⌃⌥L でライブ変換を切り替える(ターミナルでは英数で打っていることが多い)")
+    @Test("英数のときも ⌃⌥, で設定を開く(ターミナルでは英数で打っていることが多い)．ライブ変換の切り替えは，標準の表ではキーに割り当てない")
     func toolsInDirectMode() {
         let harness = Harness()
         harness.press(.eisu)
@@ -831,11 +833,37 @@ struct InputSessionScenarioTests {
         for action in result.actions { if case .openSettings = action { opened = true } }
         #expect(opened)
         #expect(result.handled)
-        var toggled = false
-        for action in harness.session.handle(KeyEvent(.character("l"), modifiers: [.control, .option]), context: InputContext()).actions {
-            if case .toggleLiveConversion = action { toggled = true }
+        // 標準の表では ⌃⌥L をアプリに渡す(コードの整形などのショートカット)
+        for mode in [KeyEvent.Key.eisu, .kana] {
+            harness.press(mode)
+            let shortcut = harness.session.handle(KeyEvent(.character("l"), modifiers: [.control, .option]), context: InputContext())
+            #expect(!shortcut.handled && shortcut.actions.isEmpty)
         }
-        #expect(toggled)
+    }
+
+    @Test("R-06: キーを譲る OS(Windows・Linux)では，英数のときと IME を使わないアプリで，単語の登録などのキーをアプリに渡す")
+    func yieldsToolKeysInDirectMode() {
+        let register = KeyEvent(.function(7), modifiers: .control)
+        let settingsKey = KeyEvent(.character(","), modifiers: [.control, .option])
+        func takesKey(_ harness: Harness, _ event: KeyEvent, _ profile: AppProfile) -> Bool {
+            harness.session.handle(event, context: InputContext(profile: profile)).handled
+        }
+        for takes in [true, false] {
+            let harness = Harness(takesToolKeysInDirectMode: takes)
+            // 日本語のときは，どの OS でも受け取る
+            #expect(takesKey(harness, register, .standard))
+            #expect(takesKey(harness, register, .direct) == takes)
+            harness.press(.eisu)
+            #expect(takesKey(harness, register, .standard) == takes)
+            // 設定を開くキーは譲らない
+            #expect(takesKey(harness, settingsKey, .standard) && takesKey(harness, settingsKey, .direct))
+        }
+        // 英数の状態に書いた行は，利用者が決めたキーなので受け取る
+        var settings = DefaultSettings.settings
+        settings.keymap.entries.append(KeymapEntry(.direct, KeyStroke(.function(7), control: true), .registerWord))
+        let assigned = Harness(settings: settings, takesToolKeysInDirectMode: false)
+        assigned.press(.eisu)
+        #expect(takesKey(assigned, register, .standard))
     }
 
     @Test("R-01: 打ちながらライブ変換の結果を表示し，Enter で確定する")
@@ -1795,10 +1823,11 @@ struct ReadingCorrectionScenarioTests {
         return converter
     }
 
-    @Test("既定(自動修正のキャンセルを学習がオフ)では，直しを Esc で戻しても覚えず，次に打ったときもまた直す")
-    func rejectedCorrectionNotRememberedByDefault() {
-        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
-        #expect(!harness.settings.current.remembersRejectedCorrections)
+    @Test("自動修正のキャンセルを学習がオフなら，直しを Esc で戻してそのまま確定しても覚えず，次に打ったときもまた直す")
+    func rejectedCorrectionNotRememberedWhenOff() {
+        var settings = DefaultSettings.settings
+        settings.remembersRejectedCorrections = false
+        let harness = Harness(converter: rejectableConverter(), settings: settings, remembersRejections: true)
         harness.type("youdesune")
         harness.settle()
         #expect(harness.marked.text == "よいですね")
@@ -1812,21 +1841,45 @@ struct ReadingCorrectionScenarioTests {
         #expect(harness.marked.text == "よいですね")
     }
 
-    @Test("自動修正のキャンセルを学習がオンなら，直しを Esc で戻すと，直された文節を直さない語句に覚えて案内し，次からは同じ語句を直さない")
+    @Test("既定では，直しを Esc で戻して消すか打ち直したときは覚えない．打ち間違いだったため")
+    func erasedCorrectionNotRemembered() {
+        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
+        #expect(harness.settings.current.remembersRejectedCorrections)
+        harness.type("youdesune")
+        harness.settle()
+        harness.press(.escape)
+        #expect(harness.marked.text == "ようですね")
+        // もう一度の Esc で全部消す
+        harness.press(.escape)
+        #expect(harness.marked == .empty)
+        harness.type("ka")
+        harness.press(.enter)
+        #expect(harness.settings.current.correction.exceptions.isEmpty)
+        // 戻してから Backspace で消して打ち直す
+        harness.type("youdesune")
+        harness.settle()
+        harness.press(.escape)
+        for _ in 0..<5 { harness.press(.backspace) }
+        harness.type("ka")
+        harness.press(.enter)
+        #expect(harness.settings.current.correction.exceptions.isEmpty)
+        #expect(harness.note == nil)
+    }
+
+    @Test("既定では，直しを Esc で戻してそのまま確定すると，直された文節を直さない語句に覚えて案内し，次からは同じ語句を直さない")
     func rememberRejectedCorrection() {
-        var settings = DefaultSettings.settings
-        settings.remembersRejectedCorrections = true
-        let harness = Harness(converter: rejectableConverter(), settings: settings, remembersRejections: true)
+        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
         harness.type("youdesune")
         harness.settle()
         #expect(harness.marked.text == "よいですね")
         harness.press(.escape)
         #expect(harness.marked.text == "ようですね")
+        #expect(harness.settings.current.correction.exceptions.isEmpty && harness.note == nil)
+        harness.press(.enter)
         let remembered = harness.settings.current.correction.exceptions
         #expect(remembered.count == 1)
         #expect(remembered.allSatisfy { "ようですね".contains($0) && $0.count >= DefaultSettings.minimumRememberedPhraseLength })
         #expect(harness.note == "「\(remembered.first ?? "")」は今後修正しません")
-        harness.press(.enter)
         // 同じ語句を打っても，もう直さない
         harness.type("youdesune")
         harness.settle()
@@ -2220,6 +2273,28 @@ struct ReadingCorrectionScenarioTests {
         harness.press(.character("2"))
         harness.press(.enter)
         #expect(harness.committed.hasSuffix("良いです"))
+    }
+
+    @Test("R-02: 辞書にある長い名前の読みは，打ち間違いに見えても直さず，「もしかして」も出さない", arguments: [0.5, 6.0])
+    func keepsKnownNames(score: Double) {
+        func harness(words: [Candidate.Word]) -> Harness {
+            let converter = FakeConverter()
+            converter.words["やまだたろ"] = words
+            converter.corrections["yamadataro"] = [
+                ReadingCorrection(keys: "yamanotaro", reading: "ヤマノタロ", score: score, cost: 2.5),
+                ReadingCorrection(keys: "yamadataro", reading: "ヤマダタロ", score: -9, cost: 0),
+            ]
+            let harness = Harness(converter: converter)
+            harness.type("yamadataro")
+            harness.settle()
+            return harness
+        }
+        let known = harness(words: [.init(text: "山田太郎", readingCount: 5, isListedName: true)])
+        #expect(known.marked.text == "やまだたろ")
+        #expect(known.note == nil)
+        // 名前 1 語でなければ，今までどおり直すか示す
+        let unknown = harness(words: [.init(text: "山田", readingCount: 3), .init(text: "太郎", readingCount: 2)])
+        #expect(unknown.marked.text != "やまだたろ" || unknown.note != nil)
     }
 
     @Test("差が中くらいなら直さずに「もしかして」と示し，Tab で直す")

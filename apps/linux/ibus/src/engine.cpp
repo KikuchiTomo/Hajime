@@ -184,6 +184,8 @@ struct HajimeEngine {
     gboolean focused;
     // 入力モードの表示を出し直すために，最後に出したモードを覚える
     gint shownDirect;
+    // 「変換の準備をしています」を出しているか
+    gboolean showsPreparing;
     guint wakeSource;
     guint panelSource;
     // 今の入力メニューにある項目の番号(押された項目が，まだあるかを確かめる)
@@ -343,15 +345,26 @@ std::string selectedText(HajimeEngine *self, glong maximum) {
     return std::string(from, static_cast<size_t>(to - from));
 }
 
+// 入力先のアプリの名前．Wayland では IBus に GNOME Shell の名前しか届かないので，GNOME Shell の拡張に聞く．分からなければ空
+std::string applicationName(const HajimeEngine *self) {
+#ifdef HAJIME_SHELL_POPUP
+    if (self->application->empty() && shell != nullptr && waylandSession()) {
+        return shell->application();
+    }
+#endif
+    return *self->application;
+}
+
 // エンジンに渡す入力欄のようす．文字列と入力位置は，この値が生きているあいだ有効
 struct Field {
+    std::string application;
     std::string preceding;
     std::optional<HajimeRect> caret;
     HajimeContext context{};
 
     Field(HajimeEngine *self, uint32_t precedingLength, std::optional<HajimeRect> anchor)
-        : preceding(precedingText(self, precedingLength)), caret(anchor) {
-        context.application_id = self->application->empty() ? nullptr : self->application->c_str();
+        : application(applicationName(self)), preceding(precedingText(self, precedingLength)), caret(anchor) {
+        context.application_id = application.empty() ? nullptr : application.c_str();
         context.secure = self->secure ? 1 : 0;
         context.is_private = self->isPrivate ? 1 : 0;
         context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
@@ -550,6 +563,12 @@ void apply(HajimeEngine *self, uint32_t display) {
         // 入力先から外れたときは，出ている入力中の文字を IBus が確定する(IBUS_ENGINE_PREEDIT_COMMIT)
         ibus_engine_update_preedit_text_with_mode(engine, preedit, static_cast<guint>(cursor), whole.empty() ? FALSE : TRUE, IBUS_ENGINE_PREEDIT_COMMIT);
     }
+    // エンジンの準備を待っているあいだは，溜めたキー(入力中の文字)の近くに，待っていることを出す
+    const gboolean preparing = hajime_bridge_is_preparing(bridge, display) != 0 ? TRUE : FALSE;
+    if (preparing != self->showsPreparing) {
+        self->showsPreparing = preparing;
+        ibus_engine_update_auxiliary_text(engine, ibus_text_new_from_static_string(preparing != FALSE ? HAJIME_PREPARING_NOTE : ""), preparing);
+    }
     updateModeProperty(self, display);
     // 再変換と単語の登録は，入力先で選んでいる文字を読んでエンジンに渡す
     const uint32_t reconversion = hajime_bridge_reconversion_length(bridge);
@@ -720,6 +739,7 @@ void finish(HajimeEngine *self, bool keepsFocus = false) {
     ibus_engine_hide_preedit_text(engine);
     ibus_engine_hide_lookup_table(engine);
     ibus_engine_hide_auxiliary_text(engine);
+    self->showsPreparing = FALSE;
 }
 
 void focusOut(IBusEngine *engine) {
@@ -842,7 +862,8 @@ void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
     }
     // 単語の登録に渡す，入力先で選んでいる文字(無ければ，語を入れずに登録の画面を開く)
     const std::string selected = selectedText(self, MAXIMUM_REGISTRATION_LENGTH);
-    const Field field(self, 0, anchorFor(self, display));
+    // 入力位置の前の文字は，「再変換」で，確定した直後なら確定する前の変換に戻すのに使う
+    const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
     hajime_bridge_menu_select(bridge, display, id, selected.empty() ? nullptr : selected.c_str(), &field.context);
     apply(self, display);
     // 「ライブ変換」の印を付け直す
@@ -876,6 +897,21 @@ void pressedInShell(double x, double y) {
     const Field field(self, 0, std::nullopt);
     hajime_bridge_wake(bridge, HAJIME_DISPLAY_POPUP, &field.context);
     apply(self, HAJIME_DISPLAY_POPUP);
+}
+
+// 入力先のアプリが変わったと，GNOME Shell の拡張が知らせた．入力先になった知らせ(IBus)より遅れて届いたときのために，もう一度知らせる
+void applicationChanged() {
+    HajimeEngine *self = focusedEngine;
+    if (self == nullptr || self->focused == FALSE || !self->application->empty() || applicationName(self).empty()) {
+        return;
+    }
+    const uint32_t display = displayOf(self);
+    if (hajime_bridge_is_composing(bridge, display) != 0) {
+        return;
+    }
+    const Field field(self, 0, anchorFor(self, display));
+    hajime_bridge_activate(bridge, display, &field.context);
+    apply(self, display);
 }
 
 constexpr const char *INTERFACE_SCHEMA = "org.gnome.desktop.interface";
@@ -1027,6 +1063,7 @@ static void hajime_engine_init(HajimeEngine *self) {
     self->isPrivate = FALSE;
     self->focused = FALSE;
     self->shownDirect = -1;
+    self->showsPreparing = FALSE;
     self->wakeSource = 0;
     self->panelSource = 0;
     if (bridge != nullptr) {
@@ -1051,7 +1088,7 @@ int main(int argc, char **argv) {
     }
 #ifdef HAJIME_SHELL_POPUP
     watchAppearance();
-    shell = new hajime::ShellPopup(pressedInShell);
+    shell = new hajime::ShellPopup(pressedInShell, applicationChanged);
     enableExtensionOnce();
 #endif
     g_signal_connect(bus, "disconnected", G_CALLBACK(ibus_quit), nullptr);

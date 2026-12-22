@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
 
 #include <gio/gio.h>
 
@@ -15,8 +16,8 @@ namespace hajime {
 
 class ShellPopup {
 public:
-    // pressed は，利用者が画像の (x, y)(論理ピクセル)を押したときに呼ばれる
-    explicit ShellPopup(std::function<void(double, double)> pressed);
+    // pressed は，利用者が画像の (x, y)(論理ピクセル)を押したときに，applicationChanged は，application() が変わったときに呼ばれる
+    ShellPopup(std::function<void(double, double)> pressed, std::function<void()> applicationChanged);
     ~ShellPopup();
     ShellPopup(const ShellPopup &) = delete;
     ShellPopup &operator=(const ShellPopup &) = delete;
@@ -25,6 +26,8 @@ public:
     bool available() const;
     // 画像を描く拡大率(拡張が知らせる．分からなければ 1)
     uint32_t scale() const;
+    // 入力先のアプリの名前(拡張が知らせる．分からなければ空)
+    std::string application() const;
     // 文字の組み立てを始める(拡張が，入力中の文字の頭を覚え直す)
     void begin();
     // 画像を出す．scale は画像を描いた拡大率．follows なら入力位置(カーソル)に付いていかせ，そうでなければ入力中の文字の頭に置かせる
@@ -37,7 +40,10 @@ private:
     static void created(GObject *source, GAsyncResult *result, gpointer data);
     static void signalled(GDBusProxy *proxy, const gchar *sender, const gchar *signal, GVariant *parameters, gpointer data);
 
+    static void changed(GDBusProxy *proxy, GVariant *properties, const gchar *const *invalidated, gpointer data);
+
     std::function<void(double, double)> pressed_;
+    std::function<void()> applicationChanged_;
     GCancellable *cancellable_ = nullptr;
     GDBusProxy *proxy_ = nullptr;
 };

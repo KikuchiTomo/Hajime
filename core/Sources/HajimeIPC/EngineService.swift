@@ -412,17 +412,9 @@ public final class EngineService {
             if !wire.isSecure { actions += retargetHandwriting(to: session, current: current) }
             return edit(actions, handled: true, session: session, anchor: wire.caret ?? lastAnchor)
         case .deactivate(let session):
-            guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
-            cancelCorrections(of: session)
-            rememberMode(of: current)
-            let actions = current.input.deactivate()
-            display(of: session)(.hide)
-            // 手書きのウィンドウは閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
-            // ここで閉じると開いた直後に消える．入れる先はそのままにし，ほかのアプリに移ったら activate で移す
-            // 入力欄から外れたら，学んだことと使い方の記録をファイルに書き出す(macOS の入力コントローラの deactivateServer と同じ)
-            flushLearning()
-            // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
-            return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
+            return leave(session, by: id) { $0.deactivate() }
+        case .abandon(let session, let shown):
+            return leave(session, by: id) { $0.abandon(shown: shown) }
         case .keyReleased(let session, let input, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             return keyReleased(input, context: context, session: session, current: current)
@@ -435,6 +427,13 @@ public final class EngineService {
             if let caret = context.caret { lastAnchor = caret }
             let actions = current.input.reconvert(text, reading: reading, context: InputContext(context, settings: settings.current))
             return edit(actions, handled: true, session: session, anchor: context.caret ?? lastAnchor)
+        case .requestReconversion(let session, let context):
+            // 入力メニューの「再変換」．再変換のキーと同じ答え(確定を取り消した変換か，選んでいる文字の求め)を返す
+            guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+            if let caret = context.caret { lastAnchor = caret }
+            return edit(context.isSecure ? leaveForSecureField(session, input: current.input)
+                            : current.input.requestReconversion(context: InputContext(context, settings: settings.current)),
+                        handled: true, session: session, anchor: context.caret ?? lastAnchor)
         case .openHandwriting(let session, let context):
             // 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -528,6 +527,9 @@ public final class EngineService {
                 let name = services.setAsideSettingsFile
                 services.setAsideSettingsFile = nil
                 return fields { () throws(SettingsFields.Failure) in try SettingsFields.setAsideFile(name) }
+            }
+            if names == [SettingsFields.modelStatusesName] {
+                return fields { () throws(SettingsFields.Failure) in try SettingsFields.modelStatuses(services.modelStatuses()) }
             }
             return fields { () throws(SettingsFields.Failure) in
                 let read = try SettingsFields.read(defaults ? DefaultSettings.settings : settings.current, names: names)
@@ -739,7 +741,7 @@ public final class EngineService {
         if context.isSecure { dropPendingWork(of: session) }
         // キーを受けた時刻を知らせない DLL・アドオンでは，届いた時刻で同時打鍵を判定する
         if event.pressedAt == nil { event.pressedAt = arrivalTime() }
-        let result = current.input.handle(event, context: context)
+        let result = input.setsMode.map { current.input.handleModeKey(to: InputMode($0), context: context) } ?? current.input.handle(event, context: context)
         let actions = didProcessKey(result.actions, session: session, current: current, context: context)
         sessions[session]?.stoppedAt = now()
         return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)
@@ -1166,6 +1168,22 @@ public final class EngineService {
                             recognitionTimeoutMilliseconds: Self.milliseconds(DefaultSettings.handwritingRecognitionTimeout)))
     }
 
+    /// 入力欄から外れた(か，組み立てをやめる)．finish で，組み立て中の文字の扱いを決める
+    private func leave(_ session: UInt32, by id: ConnectionID, finish: (InputSession) -> [ClientAction]) -> WireResponseBody {
+        guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+        cancelCorrections(of: session)
+        // ここではモードを覚えない．モードは，変わるたび(key・setMode・activate)に覚えてある．入力先でないアプリも，裏で注目が動いたり
+        // 組み立てを終えたりすると deactivate を送るので，ここで覚えると，そのアプリの古いモードが，利用者がいま使っているアプリに移る
+        let actions = finish(current.input)
+        display(of: session)(.hide)
+        // 手書きのウィンドウは閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
+        // ここで閉じると開いた直後に消える．入れる先はそのままにし，ほかのアプリに移ったら activate で移す
+        // 入力欄から外れたら，学んだことと使い方の記録をファイルに書き出す(macOS の入力コントローラの deactivateServer と同じ)
+        flushLearning()
+        // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
+        return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
+    }
+
     /// セッションが無くなったら，そのセッションが出していた候補のウィンドウと予測のウィンドウと読みのウィンドウを消す．DLL は入力欄から外れるときに deactivate を送るが，
     /// 送らずに(または答えを待てずに)セッションを閉じることがあり，消す指示が無いとウィンドウが残る(InputSession ごと無くなるので，あとから消す操作も出ない)
     private func closeWindows(ofSession session: UInt32, presentsInClient: Bool) {
@@ -1265,7 +1283,7 @@ public final class EngineService {
                          typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
                          thumbKeys: settings.current.inputStyle == .thumbShift ? (settings.current.chordLayout?.specialKeys ?? settings.current.thumbShiftKeys.keys) : [],
                          wantsKeyReleases: input.wantsKeyReleases,
-                         candidates: candidates, offers: input.offers)
+                         candidates: candidates, takesToolKeysInDirectMode: input.takesToolKeysInDirectMode, offers: input.offers)
     }
 
     /// 入力メニューの「学習を一時停止」．設定のファイルには書かず，エンジンを再起動すると学習に戻る(Settings.learningPaused)．

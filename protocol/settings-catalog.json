@@ -140,6 +140,7 @@
     "reviewCorrectionTimeout",
     "romajiTable",
     "romajiTableRows",
+    "segmentEditEnterKeepsConverting",
     "shiftStartsAlphabet",
     "showsAssociationHint",
     "showsEmojiNames",

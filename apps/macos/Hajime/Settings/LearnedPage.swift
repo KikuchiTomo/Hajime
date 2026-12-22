@@ -1,7 +1,7 @@
 import HajimeDomain
 import SwiftUI
 
-/// 学習した内容の一覧．確定して覚えた語句と，選び直した変換の記録を並べ，選んだものだけを消せる．
+/// 学習のページ．学習するかの設定と，学習した内容の一覧．確定して覚えた語句と，選び直した変換の記録を並べ，選んだものだけを消せる．
 /// 入力した内容なので，このページを見せているあいだだけ持つ(SettingsModel.showsLearned)
 struct LearnedPage: View {
     @ObservedObject var model: SettingsModel
@@ -9,6 +9,10 @@ struct LearnedPage: View {
     var body: some View {
         Form {
             Section {
+                ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
+                ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
+            }
+            Section(heading: UIStrings.Arrange.learnedList) {
                 RuleListEditor(
                     labels: .init(key: UIStrings.Learned.reading, value: UIStrings.Learned.text, empty: UIStrings.Learned.empty),
                     items: Self.items(model.learnedEntries),
@@ -22,6 +26,8 @@ struct LearnedPage: View {
                     tableHeight: DesignTokens.Size.Settings.userDictionaryTableHeight
                 )
                 .readOnly()
+                Button(UIStrings.Arrange.clearLearned, role: .destructive) { model.resetLearning() }
+                    .accessibilityLabel(UIStrings.Settings.resetLearning)
             }
         }
         .formStyle(.grouped)

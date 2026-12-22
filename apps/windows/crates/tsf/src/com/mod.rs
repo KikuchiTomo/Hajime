@@ -5,6 +5,7 @@ mod edit_session;
 mod exports;
 mod factory;
 mod guard;
+mod hook;
 mod ids;
 mod input_scope;
 mod keyboard;

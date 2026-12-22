@@ -22,6 +22,33 @@ public enum DefaultSettings {
         "alacritty.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) }
 
+    /// バージョン 24 で足した，既定でプロファイルを割り当てるアプリ．前から使っている人の保存した一覧にも足す(ProfileRulesUpgrade)．
+    /// 名前が広く知られていて確かなものだけを入れる．日本語の文書も書くテキストエディター(Notepad++ など)は，記号が半角になると困るので入れない
+    public static let addedProfileRules: [ProfileRule] = [
+        "co.zeit.hyper",
+        "org.tabby",
+        "mintty.exe", // Git Bash，Cygwin
+        "ttermpro.exe", // Tera Term
+        "putty.exe",
+        "rlogin.exe",
+        "hyper.exe",
+        "tabby.exe",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) } + [
+        "com.vscodium",
+        "org.gnu.Emacs",
+        "code - insiders.exe",
+        "vscodium.exe",
+        "windsurf.exe",
+        "studio64.exe", // Android Studio
+        "phpstorm64.exe",
+        "rubymine64.exe",
+        "rustrover64.exe",
+        "datagrip64.exe",
+        "eclipse.exe",
+        "gvim.exe",
+        "emacs.exe",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
+
     public static let programmingRules: [ProfileRule] = [
         "com.microsoft.VSCode",
         "com.todesktop.230313mzl4w4u92", // Cursor
@@ -44,6 +71,56 @@ public enum DefaultSettings {
         "zed.exe",
         "sublime_text.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
+
+    /// 日本語入力と英数入力を切り替えたときに，入力位置の近くにモードを出すか(Settings.showsModeIndicator)．
+    /// macOS は自分でも入力位置の下に入力ソースの表示を出すので，2 つ並ばないように出さない
+    #if os(macOS)
+    public static let showsModeIndicator = false
+    #else
+    public static let showsModeIndicator = true
+    #endif
+
+    /// 手書き入力を使うか(Settings.handwriting)．Linux は認識に別のパッケージ(Zinnia と日本語のモデル)が要るので使わない
+    #if os(Linux)
+    public static let handwriting = false
+    #else
+    public static let handwriting = true
+    #endif
+
+    /// 英数のときと IME を使わないアプリでも，パレット・単語の登録・入力メニューなどのキーを受け取るか(R-06)．
+    /// Windows と Linux では Ctrl+Alt と Ctrl+ファンクションキーをアプリがよく使うので，受け取らずにアプリへ渡す
+    /// (英数の状態に書いた行は，利用者が決めたキーなので受け取る)．macOS の ⌃⌥ はアプリのショートカットとほとんど重ならない
+    #if os(macOS)
+    public static let takesToolKeysInDirectMode = true
+    #else
+    public static let takesToolKeysInDirectMode = false
+    #endif
+
+    /// Linux のアプリ．名前は，GNOME Shell の拡張(Wayland の app_id か X11 の WM_CLASS)，Fcitx 5，IBus から届くもの．
+    /// 本物のデスクトップで届くのを確かめた名前だけを入れる．VS Code は macOS と同じ com.microsoft.VSCode でも届く．
+    /// macOS と Windows の設定の画面には出さない(ProfileRule.isShown．Linux と Windows の画面の分け方は apps/windows/crates/settings/src/list.rs)
+    public static let linuxTerminalRules: [ProfileRule] = [
+        "gnome-terminal-server",
+        "org.kde.konsole",
+        "konsole",
+        "kitty",
+        "alacritty",
+        "foot",
+        "xterm",
+        "terminator",
+        "tilix",
+        "xfce4-terminal",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) }
+
+    public static let linuxProgrammingRules: [ProfileRule] = [
+        "code",
+        "org.kde.kate",
+        "geany",
+        "gvim",
+        "emacs",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
+
+    public static let linuxApplications = Set((linuxTerminalRules + linuxProgrammingRules).map(\.applicationPrefix))
 
     /// 入力先の種類の記録(TargetLog)に残す数．新しいものから数える
     public static let maximumTargetRecords = 8
@@ -167,6 +244,8 @@ public enum DefaultSettings {
     /// 前に集める語の値の上限．読みが表記の全体を表すと確かめた語には，辞書を作るときにこれより低い値を付けて印にする．
     /// 値が低いだけの語には，読みが表記の一部しか表していない行(「かぶしきがいしゃ」= 中央映画貿易 など)が混じるので，集めない
     public static let exactWordVerifiedValue = -55.0
+    /// 長い名前(人名・作品名・施設名)とみなす読みの最短の長さ(小さい字を除いて数える)．これ以上の名前と丸ごと一致する読みは，打ち間違いとして直さない(KnownWordReading)
+    public static let longNameMinimumReading = 5
     /// 動かさない候補の数．打った読みの全体の候補と，文の一部の文節の候補．
     /// 2026-12-12 の計測(辞書に地名を 17.7 万語足した 2,000 語と，調整用の 1 語 4,000 読み，文節 41,453 個．Zenzai なし)で，
     /// 足した語が 3 番目以内に入る割合は 24% → 84%．1 語の正解は 3 番目以内から外れた語が 0 で，文節は外れた 2，入った 1
@@ -247,14 +326,16 @@ public enum DefaultSettings {
     /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
     /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
     public static let rareWordReadAsRomajiCost = 23.0
+    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語を英単語とみなす最短の長さ(「see」「gee」は みせえへん・すげえ に重なる)
+    public static let minimumRareWordReadAsRomajiLength = 4
     public static let maximumForeignPlausibilityPerCharacter = -11.0
-    /// 日本語として変換したときのカタカナの語(「タイポ」)の途中から始まる英単語(「ipo」)の手間．文の全体の差がこれより大きいときだけ英単語にする．
-    /// 開発用の文で誤って割ったものの差は 0〜23(まちがえてた + ipo + して が 22.8)だった．漢字の語は，本物の英単語の読みにも
-    /// 同じ差で現れる(「のもちおん」の 音を)ので数えない
-    public static let loanwordSplitAtStartCost = 28.0
-    /// カタカナの語の途中で終わる英単語の手間．本物の英単語も，終わりの子音が次のかなに付いてカタカナの語に見える(「わたしのいぶしゃふるい」の
+    /// 日本語の語の途中から始まる英単語(「さかなとにく」の nato，「たいぽ」の ipo)の手間．文の全体の差がこれより大きいときだけ英単語にする．
+    /// 開発用の文で誤って割ったものの差は 0〜23(魚なと肉 が 21.2，まちがえてた + ipo + して が 22.8)だった．
+    /// 日本語が辞書の語だけで読めるときに限る(JapaneseWordSplit)ので，本物の英単語にはほとんど当たらない
+    public static let wordSplitAtStartCost = 28.0
+    /// 日本語の語の途中で終わる英単語の手間．本物の英単語も，終わりの子音が次のかなに付いて日本語の語に見える(「わたしのいぶしゃふるい」の
     /// ibus + は が 24.6)ので，始まりより小さくする．誤って割ったものは 21 まで(らゔぇっとした の vet が 17.5)
-    public static let loanwordSplitAtEndCost = 23.0
+    public static let wordSplitAtEndCost = 23.0
     /// 途中で割らないようにするカタカナの語の，読みの最短の長さ
     public static let minimumSplitLoanwordLength = 3
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
@@ -434,12 +515,15 @@ public enum DefaultSettings {
     /// ライブ変換で，末尾の語の読みがこの文字数以下なら，打鍵が止まるまでかなのまま見せる(「らい」→「雷」を出さない)．
     /// 評価用の文で途中表示の誤りが 50 から 23 に減り，変換して見せた時点は 197 から 169 に減った
     public static let liveConversionHeldWordLength = 3
+    /// ライブ変換で，末尾からこの文字数(読み)より前の書き方は，AI の変換が続けて 2 回同じ書き方になるまで変えず，
+    /// 変えたあとは打鍵が止まるまでもう変えない．後ろの数語で前の語の意味が決まる分(紙を → 髪を切る)は，すぐに変える
+    public static let liveRewriteConfirmationDistance = 8
     /// 設定の画面のスライダーを動かしてから保存するまで待つ時間(秒)．1 段ごとに設定のファイルを書き直さないため
     public static let settingsSaveDelay = 0.4
     /// 打鍵が止まったとみなすまでの時間(秒)．止まったら変換した文を見せる
     public static let liveConversionSettleDelay = 0.4
     /// 初期設定で推奨する，ライブ変換で漢字にするまでの時間(秒)
-    public static let onboardingLiveConversionDelay = 0.5
+    public static let onboardingLiveConversionDelay = liveConversionSettleDelay
     /// 打ち間違いを見直すまでの打鍵の止まり(秒)．見直しは 1 文 0.1〜0.7 秒かかり，その間はキーを受け付けないので，
     /// 文を見せるときより長く止まったときだけ行う
     public static let liveCorrectionDelay = 0.8
@@ -489,6 +573,8 @@ public enum DefaultSettings {
     /// エンジンへの要求が来なくなってから，合議の相手のモデル(jinen)を手放すまでの時間(秒．Windows と Linux)．
     /// 手放しても変換の結果は変わらず，次の合議で読み直す(その 1 回だけ時間が増える)
     public static let jinenReleaseDelay = 120.0
+    /// 合議の相手のモデル(jinen)を読めなかったとき，もう一度読むまでの時間(秒)．一時的なメモリ不足なら，そのあと使えるようになる．短いと，読めないあいだ何度も待たせる
+    public static let modelRetryDelay = 60.0
     /// 使い方の記録を，何回ごとにファイルへ書くか
     public static let usageSaveInterval = 20
     /// 読みから引いた記号を，候補の上から何番目に差し込むか
@@ -624,7 +710,7 @@ public enum DefaultSettings {
     /// 変換して分岐図を出した直後に，幹の上(文節)を選んだ状態にする
     public static let branchStartsOnTrunk = true
     /// 変換中の → ← キーの動き．既定は，先の枝の丸があれば丸へ，無ければ次の文節へ移る(今までの動き)
-    public static let convertingArrowStyle = ConvertingArrowStyle.automatic
+    public static let convertingArrowStyle = ConvertingArrowStyle.segment
     public static let meaningSenseLimit = 3
     public static let meaningSenseLimitRange = 1...5
     /// ユーザー辞書に登録できる語の数と，読み・語の長さの上限．設定ファイルが大きくなりすぎないようにする
@@ -646,6 +732,8 @@ public enum DefaultSettings {
     public static let customThemeCornerRadiusRange = 0.0...24.0
     /// カスタムテーマで文字と背景に求めるコントラスト比(WCAG 2.2 AA)．下回れば設定の画面で知らせる
     public static let minimumTextContrast = 4.5
+    /// 候補の横に添える説明の文字を，もとの文字から薄くするときの濃さ(design/tokens の opacity.candidate.selected-detail と同じ)
+    public static let detailTextOpacity = 0.7
     /// カスタムテーマで印(修正の下線)と背景に求めるコントラスト比
     public static let minimumMarkContrast = 3.0
     /// 1 ページに出す候補の数を選べる範囲(番号キー 1〜9 で選べる数まで)
@@ -768,6 +856,8 @@ public enum DefaultSettings {
     public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前
     public static let termDictionaryFileName = "terms.tsv"
+    /// 同梱の辞書の中の，予測に使う読みの索引(ReadingIndex)のファイルの名前
+    public static let readingIndexFileName = "reading-index.bin"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする
     public static let termWordCost: Float = -10
     /// 読みが通常の辞書の語と重なる専門用語の語の点数(TermWord.Overlap)．同じ読みのふだんの語(「しかん」の 士官)を押しのけたり，
@@ -1045,6 +1135,9 @@ public enum DefaultSettings {
     public static let englishAutoExample = (reading: "zoom dekaigi", candidate: "zoom で会議")
     /// 一覧に，第 1 候補の文(reading)の文節を 1 か所だけ替えた文(candidate)を出す
     public static let listSegmentAlternativesExample = (reading: "資料を送る", candidate: "資料を贈る")
+    /// 数字の後の「.」と英数字の後の「-」．設定がオフのときに入る文字(reading)と，オンのときに入る文字(candidate)
+    public static let numberSeparatorsExample = (reading: "3。14", candidate: "3.14")
+    public static let alphanumericHyphenExample = (reading: "Aー1", candidate: "A-1")
     /// 英語の語を，読み全体がふつうの日本語の語になるとき(「そら」→ 空)に出す位置．第 1 候補は日本語のままにする
     public static let englishTermCandidateOffset = 1
     /// カタカナの読みから引く正式な英語の表記(「ちーむず」→ Teams)を差し込む位置(上から何番目か)
@@ -1112,6 +1205,15 @@ public enum DefaultSettings {
     public static let contextLearning = true
     /// 文脈学習を使うとき，確定した入力の全体を変換エンジンに覚えさせる，読みの長さの下限．短い語は，別の文の同じ読みまで変えるので覚えさせない
     public static let minimumLearnedPhraseLength = 5
+    /// かな 1 字を直すと文字のつながりの点(自然対数)がこれより増える語句は，打ち間違いとみて，2 回目に確定するまで学ばせない(PhraseTypoCheck)
+    public static let phraseTypoGain = 8.0
+    /// かなのあとに残った英小文字がこの字数までなら，打ち間違いとみる(「しmす」)．それより長ければ英単語とみる
+    public static let maximumStrayLetters = 2
+    /// ひらがなだけの語がこの字数以上なら，辞書の語として成り立つとみて，語の中の打ち間違いを疑わない．
+    /// 漢字の語も，読みがこの字数より短いときだけ，打ち間違えたかなが変わったものかを見る(「すみませ線」)
+    public static let minimumTrustedKanaWordLength = 4
+    /// 1 回目の確定で学ばせなかった語句を，2 回目の確定まで覚えておく数．メモリの中だけに持ち，古いものから捨てる
+    public static let maximumHeldPhrases = 200
     /// 入力の全体がちょうど学習した語句のとき，Zenzai の結果より先に出す読みの長さの下限．1 字の読み(は，に など)は助詞として打つことが多いので除く
     public static let minimumKeptLearnedReadingLength = 2
     /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる

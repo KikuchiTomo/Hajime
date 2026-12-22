@@ -30,7 +30,7 @@ Linux 版の，インプットメソッドフレームワーク向けのフロ�
 | 入力欄 | 表示方法 |
 |---|---|
 | 画面上の座標で入力位置を通知する入力欄(X11．Wayland セッションの XWayland アプリを含む) | 候補ウィンドウ(`hajime-candidate-ui`．Windows と同じ見た目) |
-| Wayland の入力欄で，コンポジターが `zwp_input_method_v2` のポップアップに対応しているとき(KDE Plasma・Sway・Hyprland など．Fcitx 5 のみ) | Fcitx 5 のアドオンが，候補ウィンドウと同じ内容を入力位置のポップアップに描画する(`fcitx5/src/waylandpopup.cpp`・`bridge/src/popup.rs`) |
+| Wayland の入力欄で，コンポジターが `zwp_input_method_v2` のポップアップに対応しているとき(Sway・Hyprland など．Fcitx 5 のみ．KDE Plasma 5.27 は Fcitx 5 と `zwp_input_method_v1` で話すので，IM フレームワークの候補の一覧になる) | Fcitx 5 のアドオンが，候補ウィンドウと同じ内容を入力位置のポップアップに描画する(`fcitx5/src/waylandpopup.cpp`・`bridge/src/popup.rs`) |
 | GNOME の Wayland の入力欄(IBus．GNOME Shell 42 以降) | IBus のエンジンが候補ウィンドウと同じ内容を描画し，その画像を GNOME Shell 拡張が入力位置に表示する(`gnome-shell/`・`ibus/src/shellpopup.cpp`) |
 | そのほかの Wayland の入力欄(GNOME Shell 拡張を無効にしたとき，GTK・Qt の IM モジュールがアプリ側で候補を描画するとき) | IM フレームワークが表示する候補の一覧 |
 

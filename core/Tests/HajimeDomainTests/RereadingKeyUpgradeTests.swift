@@ -17,10 +17,10 @@ struct RereadingKeyUpgradeTests {
     func presets() throws {
         for preset in KeymapPreset.allCases {
             let previous = RereadingKeyUpgrade.previous(preset)
-            #expect(previous.entries.count == preset.keymap.entries.count - 3)
+            #expect(previous.entries.count == StandardKeysUpgrade.previous(preset).entries.count - 3)
             for stroke in [right, left, shiftTab] { #expect(previous.command(for: stroke, in: .composing) == nil) }
             let result = try upgraded(previous)
-            #expect(result == preset.keymap)
+            #expect(result == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
             #expect(result.command(for: right, in: .composing) == .nextUncertainSegment)
             #expect(result.command(for: left, in: .composing) == .previousUncertainSegment)
             #expect(result.command(for: shiftTab, in: .composing) == .revertSuggestion)
@@ -28,7 +28,7 @@ struct RereadingKeyUpgradeTests {
             for state in [KeymapState.converting, .idle, .direct] {
                 for stroke in [right, left, shiftTab] { #expect(result.command(for: stroke, in: state) == previous.command(for: stroke, in: state)) }
             }
-            #expect(try upgraded(KanjiKeyUpgrade.previous(preset), from: 21) == preset.keymap)
+            #expect(try upgraded(KanjiKeyUpgrade.previous(preset), from: 21) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
         }
     }
 

@@ -172,6 +172,7 @@ impl Bridge {
             is_keypad,
             pressed_at: press.time,
             is_repeat,
+            sets_mode: None,
         };
         let output = self.session(display).key(input, context);
         self.output_display = display;
@@ -231,6 +232,7 @@ impl Bridge {
             is_keypad: false,
             pressed_at: press.time,
             is_repeat: None,
+            sets_mode: None,
         };
         let Some(output) = self.session(display).key_released(input, context) else {
             return false;
@@ -252,6 +254,10 @@ impl Bridge {
         let output = self.session(display).activate(context);
         self.output_display = display;
         self.store(output);
+    }
+
+    pub fn is_preparing(&self, display: Display) -> bool {
+        self.session_ref(display).is_preparing()
     }
 
     /// 入力欄の側が画面に出ていた文字をもう確定したときの deactivate(Session::abandon)
@@ -353,6 +359,10 @@ impl Bridge {
             }
             Some(Selection::Handwriting) => self.open_handwriting(display, context),
             Some(Selection::Palette) => self.open_palette(display, context),
+            Some(Selection::Reconvert) => {
+                let output = self.session(display).request_reconversion(context);
+                self.store(output);
+            }
             Some(Selection::RegisterWord) => {
                 self.register_word(selected.unwrap_or_default());
                 self.store(Output::default());

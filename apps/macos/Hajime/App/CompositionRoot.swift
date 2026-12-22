@@ -94,11 +94,14 @@ final class CompositionRoot {
         self.terms = terms
         self.settings = settings
         self.engine = engine
-        self.jinenRelease = IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: { seconds, body in
+        let jinenRelease = IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: { seconds, body in
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
         }, action: { [weak engine] in
             _ = engine?.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay))
         })
+        self.jinenRelease = jinenRelease
+        // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+        engine.onFusionActivity = { jinenRelease.noteActivity() }
         self.usage = usage
         self.corrections = corrections
         self.sync = sync
@@ -126,6 +129,9 @@ final class CompositionRoot {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent(AppIdentity.supportDirectoryName, isDirectory: true)
         let settings = FileSettingsStore(fileURL: support.appendingPathComponent("settings.json"))
+        let memory = support.appendingPathComponent("memory", isDirectory: true)
+        // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
+        settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
         // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
         let records = FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName))
         let vocabularyStore = ExtraVocabularyStore(root: support.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
@@ -133,11 +139,10 @@ final class CompositionRoot {
         vocabularyStore.discardUnused()
         let resources = loadStartupResources(records: records, vocabulary: vocabularyStore)
         let zenzai = resources.zenzai
-        let memory = support.appendingPathComponent("memory", isDirectory: true)
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
                                                 fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                                 dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
-                                                searchModel: nil)
+                                                searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL)
         // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，裏で確かめて読み，
         // 読み終えたらその場で探索のデータを使う変換に切り替える(それまでは同梱の言語モデルだけで変換する)
         if let tables = Bundle.main.resourceURL?.appendingPathComponent(SearchTables.directoryName, isDirectory: true) {
@@ -270,6 +275,7 @@ final class CompositionRoot {
         controller.setExtraVocabulary(extraVocabulary)
         controller.setClearPaletteHistory { [weak self] in self?.paletteUsage?.update { $0.clearHistory() } }
         controller.setLearned(LearnedContents(phrases: engine, corrections: corrections))
+        controller.setModelStatuses { [engine] in engine.modelStatuses }
         controller.setAutomaticJinenModel { [engine] in engine.automaticJinenModel.map { UIStrings.Settings.label(for: $0, automaticResult: nil) } }
         return controller
     }()

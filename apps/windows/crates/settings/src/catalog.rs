@@ -240,6 +240,28 @@ mod tests {
         assert!(catalog.timing.response_timeout().as_secs_f64() > 0.0);
     }
 
+    /// 画面はこの一覧にある項目だけをエンジンから読む．一覧に無い項目は，行があっても値が読めず，いつもオフに見える
+    #[test]
+    fn 設定の画面で変える項目はすべて読む一覧にある() {
+        /// 設定の項目ではなく，エンジンに別に聞くもの(同期の状態，リンクしたファイル)
+        const ASKED: [&str; 2] = ["linked", "sync"];
+        let catalog = Catalog::load().unwrap();
+        let missing: std::collections::BTreeSet<&str> = crate::pages::BUILT
+            .iter()
+            .filter_map(|page| crate::pages::sections(*page))
+            .flatten()
+            .flat_map(|section| section.rows)
+            .filter(|row| row.has_value() && !crate::pages::is_view_path(row.path))
+            .map(|row| crate::model::field_name(row.path))
+            .filter(|field| !ASKED.contains(field))
+            .filter(|field| !catalog.fields.iter().any(|name| name == field))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "make settings-catalog で protocol/settings-catalog.json を作り直してください: {missing:?}"
+        );
+    }
+
     #[test]
     fn 更新を確認で開くページは_https() {
         let catalog = Catalog::load().unwrap();

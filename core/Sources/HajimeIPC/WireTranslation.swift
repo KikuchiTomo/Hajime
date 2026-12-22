@@ -116,7 +116,8 @@ extension WireUiCommand {
 extension WireCustomTheme {
     /// 保存したカスタムテーマを候補ウィンドウに渡す形にする．元のテーマは名前(ThemePreference の値)で渡す
     public init(_ theme: CustomTheme) {
-        self.init(base: theme.base.rawValue, surface: WireColor(theme.surface), text: WireColor(theme.text), textMuted: WireColor(theme.textMuted),
+        self.init(base: theme.base.rawValue, surface: WireColor(theme.surface), text: WireColor(theme.text),
+                  textDetail: WireColor(theme.textDetail), textMuted: WireColor(theme.textMuted),
                   selection: WireColor(theme.selection), selectionText: WireColor(theme.selectionText), correction: WireColor(theme.correction),
                   line: WireColor(theme.line), fontName: theme.fontName, cornerRadius: theme.cornerRadius,
                   straightBranches: theme.branchStyle == .straight)
@@ -127,6 +128,7 @@ extension WireContrastPair {
     public init(_ pair: CustomTheme.ContrastPair) {
         switch pair {
         case .text: self = .text
+        case .textDetail: self = .textDetail
         case .textMuted: self = .textMuted
         case .selectionText: self = .selectionText
         case .correction: self = .correction
@@ -209,26 +211,31 @@ extension WireSessionState {
     /// thumbKeys は親指シフト入力の親指キー．日本語のモードでは，入力していないときも文字のキーとの同時打鍵を判定するために受け取る．
     /// wantsKeyReleases は，決まっていない打鍵があるあいだ，キーを離したことも知らせてもらうか．
     /// candidates は，候補を自分で描くアプリに渡す候補の文字．
+    /// takesToolKeysInDirectMode は，英数のときと IME を使わないアプリでも IME の機能のキーを受け取るか(DefaultSettings.takesToolKeysInDirectMode)．
     /// offers は，今の設定で使えるコマンドか．使えないコマンドのキー(パレットをオフにしているときの Ctrl+Alt+E など)は表に入れない
     public init(mode: InputMode, isComposing: Bool, keymap: Keymap, wakeAfterMilliseconds: UInt32?, keyboardLayout: String? = nil,
                 undoablePrediction: Bool = false, undoableCommit: Bool = false, profile: AppProfile = .standard,
                 spaceWidth: CharacterWidth = DefaultSettings.settings.spaceWidth, typesLetters: Bool = false, returnsToDirect: Bool = false,
                 thumbKeys: [KeyEvent.Key] = [], wantsKeyReleases: Bool = false, candidates: WireAppCandidates? = nil,
-                offers: (KeymapCommand) -> Bool = { _ in true }) {
+                takesToolKeysInDirectMode: Bool = true, offers: (KeymapCommand) -> Bool = { _ in true }) {
         let state: KeymapState = mode == .direct ? .direct : .idle
         let passesKeysThrough = profile == .direct && !isComposing
+        // 英数のときと IME を使わないアプリで，アプリに譲るキーの行(InputSession.lookUp と同じ決まり)
+        func isYielded(_ entry: KeymapEntry) -> Bool {
+            !takesToolKeysInDirectMode && (mode == .direct || profile == .direct) && entry.state == .anywhere && entry.command.yieldsKeyInDirectMode
+        }
         var chords: [WireKeyChord] = []
         // 単独で押したときに知らせてもらう修飾キー．組み立て中かによらず，表にあるものを知らせる(今の状態で効かないキーは，エンジンが受け取らない)．
         // 古い DLL の知らないキーなので，受け取るキーの表(consumedKeys)には入れない
         var soloKeys: [WireKey] = []
-        for entry in keymap.entries where entry.stroke.isSolo && (!passesKeysThrough || entry.command.isTool) && offers(entry.command) {
+        for entry in keymap.entries where entry.stroke.isSolo && (!passesKeysThrough || entry.command.isTool) && !isYielded(entry) && offers(entry.command) {
             guard let key = WireKeyChord(entry.stroke)?.key, !soloKeys.contains(key) else { continue }
             soloKeys.append(key)
         }
         if !isComposing {
             for entry in keymap.entries where (entry.state == state || entry.state == .anywhere) && entry.command.isAvailable(in: state)
                 && (undoablePrediction || entry.command != .undoPrediction) && (undoableCommit || entry.command != .undoCommit)
-                && (!passesKeysThrough || entry.command.isTool)
+                && (!passesKeysThrough || entry.command.isTool) && !isYielded(entry)
                 && (profile == .terminal || !entry.command.passesSpaceKey(entry.stroke, spaceWidth: spaceWidth, profile: profile))
                 && (!typesLetters || entry.command.changesMode || entry.command.isTool) && offers(entry.command) {
                 guard !entry.stroke.isSolo, let chord = WireKeyChord(entry.stroke), !chords.contains(chord) else { continue }

@@ -320,6 +320,10 @@ impl App {
                     self.show_sync(&status);
                 }
             }
+            Page::About => {
+                (self.extras.main_model, self.extras.second_model) =
+                    model.store().model_statuses().unwrap_or_default();
+            }
             Page::Learned => {
                 if let Ok(entries) = model.store().read_learned() {
                     self.extras.learned = entries
@@ -836,6 +840,8 @@ impl App {
                 if let Err(error) = model.store().reset_learning() {
                     return self.failure(error);
                 }
+                // 学習のページに出している一覧も読み直す
+                self.read_extras();
                 self.refresh();
                 return Some(After::Message {
                     text: settings::LEARNING_RESET.into(),
@@ -2153,6 +2159,7 @@ fn preset_theme(
         [
             ("surface", hex(resolved.surface)),
             ("text", hex(resolved.text)),
+            ("textDetail", hex(resolved.text_detail)),
             ("textMuted", hex(resolved.text_muted)),
             ("selection", hex(resolved.selection)),
             ("selectionText", hex(resolved.selection_text)),

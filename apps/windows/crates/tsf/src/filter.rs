@@ -7,6 +7,9 @@ pub fn consumes(state: Option<&SessionState>, input: &KeyInput) -> bool {
     if state.is_composing {
         return true;
     }
+    if input.sets_mode.is_some() {
+        return switches_mode(state);
+    }
     let chord = normalized(&input.key, &input.modifiers);
     if state
         .consumed_keys
@@ -27,6 +30,35 @@ pub fn consumes(state: Option<&SessionState>, input: &KeyInput) -> bool {
         && types_text
         && !input.modifiers.control
         && !input.modifiers.alt
+}
+
+/// 入力モードを切り替えられる入力先か．「IME を使わない」のアプリでは，エンジンは本当のモードと別に英数と伝え，
+/// モードを変えるキーを受け取らない．そのときだけ，入力していないのに ¥ のキーが表に無い(core の WireTranslation)
+pub fn switches_mode(state: &SessionState) -> bool {
+    state.is_composing
+        || state
+            .consumed_keys
+            .iter()
+            .any(|bound| bound.key == Key::Yen)
+}
+
+/// OS の入力モード(OPENCLOSE)が wanted になったとき，エンジンに伝えるか．known は写してあるエンジンのモード．
+/// 返事を待っている(waits)あいだは，写したモードが古いので，同じに見えても伝える．伝えないと，続けて閉じて開いたとき
+/// (IMM32 のアプリの窓に戻ったときなど)に「閉じた」だけがエンジンに残る
+pub fn reports_mode(known: Option<InputMode>, waits: bool, wanted: InputMode) -> bool {
+    waits || known != Some(wanted)
+}
+
+/// OS の入力モード(OPENCLOSE)に書く値．open_close は今の値(まだ書かれていなければ None)．そろっていれば書かないので None．
+/// エンジンは，新しいセッションのモードがはじめから合っていれば，切り替えの指示を返さない．そのままだと新しい窓の値が空か「閉じた」の
+/// ままになり，IME の状態を読む道具が英数とみなし，窓の値を引き継ぐ次の窓も英数で始まる恐れがある．
+/// 「IME を使わない」のアプリには本当のモードを伝えられていないので，書かない
+pub fn open_close_to_write(
+    state: Option<&SessionState>,
+    open_close: Option<InputMode>,
+) -> Option<InputMode> {
+    let state = state.filter(|state| switches_mode(state))?;
+    (open_close != Some(state.mode)).then_some(state.mode)
 }
 
 /// アプリに渡したあとで英数のモードに戻すキーか(エンジンがゲームと見分けた入力先の Enter と Esc)．受け取るキーには使わない
@@ -85,7 +117,7 @@ pub fn preserved_chords(state: &SessionState) -> Option<Vec<KeyChord>> {
 
 /// 組み立て中(入力中・変換中)に足して予約するキー．Alt+英字・数字・記号・矢印．
 /// Windows 11 のメモ帳などの XAML の入力欄では，Alt の付いたキーがアプリのメニュー(Alt+F の「ファイル」など)に回り，
-/// キーのシンクを通らないので，変換中の Alt+→(要確認の文節)や文節へ移るキー(Alt+A など)が届かない．
+/// キーのシンクを通らないので，変換中の Alt+→(要確認)や文節へ移るキー(Alt+A など)が届かない．
 /// 組み立て中はもともとすべてのキーを受け取る(consumes)ので，予約しても振る舞いは変わらない．
 /// 組み立てが終われば外し，アプリのメニューはこれまでどおり開く
 pub fn composing_chords() -> Vec<KeyChord> {
@@ -165,6 +197,7 @@ mod tests {
             is_keypad: false,
             pressed_at: None,
             is_repeat: None,
+            sets_mode: None,
         }
     }
 
@@ -183,6 +216,61 @@ mod tests {
             passes_unlisted_keys: None,
             consumes_only_letters: None,
         }
+    }
+
+    #[test]
+    fn ime_on_と_ime_off_は_ime_を使わないアプリのほかで受け取る() {
+        let yen = KeyChord {
+            key: Key::Yen,
+            modifiers: plain(),
+        };
+        let mut on = input(Key::Kana, plain());
+        on.sets_mode = Some(InputMode::Japanese);
+        // 「かな」のキーが表に無くても受け取る．もう日本語でも受け取る(アプリに渡さない)
+        for mode in [InputMode::Direct, InputMode::Japanese] {
+            assert!(consumes(Some(&state(mode, false, vec![yen.clone()])), &on));
+        }
+        assert!(consumes(
+            Some(&state(InputMode::Japanese, true, vec![])),
+            &on
+        ));
+        assert!(!consumes(
+            Some(&state(InputMode::Direct, false, vec![])),
+            &on
+        ));
+        assert!(!consumes(None, &on));
+    }
+
+    #[test]
+    fn os_の入力モードは返事を待っているあいだは同じに見えても伝える() {
+        use InputMode::{Direct, Japanese};
+        assert!(!reports_mode(Some(Japanese), false, Japanese));
+        assert!(reports_mode(Some(Japanese), false, Direct));
+        assert!(reports_mode(None, false, Japanese));
+        // 「閉じた」の返事がまだ届かず，写したモードは日本語のまま．続けて「開いた」も伝える
+        assert!(reports_mode(Some(Japanese), true, Japanese));
+    }
+
+    #[test]
+    fn 新しい窓の_os_の入力モードをエンジンのモードにそろえる() {
+        use InputMode::{Direct, Japanese};
+        let yen = KeyChord {
+            key: Key::Yen,
+            modifiers: plain(),
+        };
+        let japanese = state(Japanese, false, vec![yen.clone()]);
+        assert_eq!(open_close_to_write(Some(&japanese), None), Some(Japanese));
+        assert_eq!(
+            open_close_to_write(Some(&japanese), Some(Direct)),
+            Some(Japanese)
+        );
+        assert_eq!(open_close_to_write(Some(&japanese), Some(Japanese)), None);
+        let direct = state(Direct, false, vec![yen]);
+        assert_eq!(open_close_to_write(Some(&direct), None), Some(Direct));
+        // 「IME を使わない」のアプリ
+        let excluded = state(Direct, false, vec![]);
+        assert_eq!(open_close_to_write(Some(&excluded), Some(Japanese)), None);
+        assert_eq!(open_close_to_write(None, Some(Japanese)), None);
     }
 
     #[test]

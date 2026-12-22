@@ -25,6 +25,9 @@ const RECONNECT_INTERVAL: Duration = Duration::from_millis(100);
 /// エンジンは起動から答え始めるまでに CPU の時間で約 3 秒かかるので，遅い PC でも間に合う長さにする
 /// (溜めているあいだも，打った文字は入力中の文字として見える)
 const HOLD_LIMIT: Duration = Duration::from_secs(10);
+/// エンジンが動きはじめていて(ソケットにはつながる)，まだ答えないときに，キーを溜めておく時間．パッケージを入れたあとの初めての起動では，
+/// モデルと辞書を確かめるのに時間がかかることがある．そのあいだは「準備中」と見せて待つ(is_preparing)
+const PREPARING_LIMIT: Duration = Duration::from_secs(60);
 /// 打ったままの文字を渡したあと，打鍵がこれだけ空いたら区切りとみなして，日本語入力に戻る
 const PASS_PAUSE: Duration = Duration::from_secs(1);
 
@@ -231,6 +234,11 @@ impl Session {
         self.is_composing || !self.held.is_empty()
     }
 
+    /// エンジンの準備を待って，打ったキーを溜めているか(入力位置の近くに「準備中」と出す)
+    pub fn is_preparing(&self) -> bool {
+        self.session.is_none() && !self.held.is_empty()
+    }
+
     pub fn mode(&self) -> InputMode {
         self.mode
     }
@@ -407,12 +415,18 @@ impl Session {
             .filter_map(|late| late.key.take())
             .collect();
         self.discard_late();
+        let shown = std::mem::take(&mut self.shown);
         self.late.push_back(Late {
             effect: Effect::State,
-            ..Late::new(self.client.send(RequestBody::Deactivate { session }), None)
+            ..Late::new(
+                self.client.send(RequestBody::Abandon {
+                    session,
+                    shown: Some(shown),
+                }),
+                None,
+            )
         });
         self.is_composing = false;
-        self.shown.clear();
         if keeps_focus {
             for key in unanswered.into_iter().rev() {
                 self.held.push_front(key);
@@ -450,6 +464,16 @@ impl Session {
             text: text.clone(),
             reading: None,
             context: context.clone(),
+        })
+    }
+
+    /// 入力メニューの「再変換」．選んでいる文字を求められたら，結果の reconversion に入る(キーの「再変換」と同じ)
+    pub fn request_reconversion(&mut self, context: FieldContext) -> Output {
+        self.request(RESPONSE_TIMEOUT, |session| {
+            RequestBody::RequestReconversion {
+                session,
+                context: context.clone(),
+            }
         })
     }
 
@@ -632,9 +656,15 @@ impl Session {
             }
             return output;
         }
+        // 返事を待っている要求があるのは，エンジンのソケットにつながったとき(動きはじめている)
+        let limit = if self.opening.is_some() {
+            PREPARING_LIMIT
+        } else {
+            HOLD_LIMIT
+        };
         if self
             .waiting_since
-            .is_some_and(|since| since.elapsed() >= HOLD_LIMIT)
+            .is_some_and(|since| since.elapsed() >= limit)
         {
             self.gave_up = true;
             self.passing_since = Some(Instant::now());
@@ -1154,6 +1184,7 @@ mod tests {
             is_keypad: false,
             pressed_at: None,
             is_repeat: None,
+            sets_mode: None,
         }
     }
 
@@ -1393,7 +1424,7 @@ mod tests {
                     }
                 }
                 // 確定は，学習をファイルに書くあいだ遅れる
-                RequestBody::Deactivate { .. } => {
+                RequestBody::Deactivate { .. } | RequestBody::Abandon { .. } => {
                     std::thread::sleep(Duration::from_millis(150));
                     ResponseBody::Edit {
                         handled: true,
@@ -1590,5 +1621,30 @@ mod tests {
             type_and_settle(&mut session, "b"),
             (String::new(), Some("<b>".into()))
         );
+    }
+
+    #[test]
+    fn エンジンが動きはじめて答えないあいだは_準備中として待ち続ける() {
+        // つながるが，挨拶に答えないエンジン(モデルと辞書を確かめている)
+        let mut servers = Vec::new();
+        let client = EngineClient::start_with(move || {
+            let (client, server) = UnixStream::pair()?;
+            servers.push(server);
+            Ok(client)
+        })
+        .unwrap();
+        let mut session = Session::new(Rc::new(client), Display::Window, no_launch());
+        assert!(!session.is_preparing());
+        assert!(session.key(character("a"), context()).handled);
+        assert!(session.is_preparing());
+        // つながらないときにあきらめる時間を過ぎても，打ったままの文字を渡さない
+        session.waiting_since = Instant::now().checked_sub(HOLD_LIMIT);
+        let output = session.key(character("b"), context());
+        assert!(output.handled && output.commit.is_empty());
+        assert_eq!(output.preedit.unwrap().text(), "ab");
+        // それでも答えなければ，あきらめて渡す
+        session.waiting_since = Instant::now().checked_sub(PREPARING_LIMIT);
+        assert_eq!(session.wake(context()).commit, "ab");
+        assert!(!session.is_preparing());
     }
 }

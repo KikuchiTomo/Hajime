@@ -39,7 +39,8 @@ enum StartupProbe {
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: try? resources.zenzai?.get(),
                                                 fastZenzai: try? resources.fastZenzai?.get(), jinen: try? resources.jinen?.get(),
                                                 fastJinen: try? resources.fastJinen?.get(), dictionaryDirectory: dictionary.url,
-                                                languageModel: tables?.languageModel ?? (try? resources.languageModel?.get()), searchModel: tables?.model)
+                                                languageModel: tables?.languageModel ?? (try? resources.languageModel?.get()), searchModel: tables?.model,
+                                                readingIndexFile: dictionary.readingIndexURL)
         let created = clock.now
         engine.warmUp()
         let warmed = clock.now

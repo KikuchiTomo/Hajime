@@ -70,8 +70,15 @@ public protocol KanaKanjiConverting: AnyObject {
     func didCommitWithoutLearning(_ candidate: Candidate)
     /// 確定した入力の全体を，語ごとではなく 1 つの語句として学ばせる(文脈学習．R-33)．変換エンジンの学習は前後の語を見ないので，
     /// 短い語を 1 つずつ覚えると，別の文の同じ読みまで変わる．全体なら，同じ語句を打ったときの予測と変換にだけ効く
-    /// - Parameter candidates: 確定した候補(エンジンの候補だけ)を，文の中の順に
-    func learnPhrase(_ candidates: [Candidate])
+    /// 学ぶのは次の入力を始めたとき(settleLastPhrase)．確定してすぐ消した語句を学ばないため．入力欄を離れて学習を書き出すときにも学ぶ．
+    /// 打ち間違いらしい所がある語句(PhraseTypoCheck)は，2 回目に確定したときに学ぶ
+    /// - Parameters:
+    ///   - candidates: 確定した候補(エンジンの候補だけ)を，文の中の順に
+    ///   - chosen: 利用者が選び直した候補か．選び直したものは，打ち間違いらしくても 1 回で学ぶ
+    func learnPhrase(_ candidates: [Candidate], chosen: Bool)
+    /// learnPhrase で渡した最後の語句を学ぶか，やめるかを決める．渡していなければ何もしない
+    /// - Parameter erased: 確定した文字を，すぐに消したか．消したら学ばない(前に学んだ分は残る)
+    func settleLastPhrase(erased: Bool)
     /// 入力を最後まで確定した，または取り消した．学習を使わない変換(suspendLearningUntilEnd)もここで終える
     func endComposition()
     /// 候補を学習から消す(キー設定の表の「学習から消す」．R-17)
@@ -126,7 +133,8 @@ extension KanaKanjiConverting {
     public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? { nil }
     public func setPreference(_ provider: (@MainActor (_ candidate: Candidate, _ reading: String) -> Double)?) {}
     public func didCommitWithoutLearning(_ candidate: Candidate) {}
-    public func learnPhrase(_ candidates: [Candidate]) {}
+    public func learnPhrase(_ candidates: [Candidate], chosen: Bool) {}
+    public func settleLastPhrase(erased: Bool) {}
     public func setTyping(_ typing: Bool) {}
     public func setUrgent(_ urgent: Bool) {}
     public func setDeferring(_ deferring: Bool) {}
@@ -407,7 +415,7 @@ public protocol CorrectionLedgerStoring: AnyObject {
     func update(_ change: (inout CorrectionLedger) -> Void)
     /// 変えた記録をファイルに書き出す．入力欄からフォーカスが外れたときなどに呼ぶ
     func flush()
-    /// 記録をすべて消す(「学習結果を消去」)．学習の設定によらず消す
+    /// 記録をすべて消す(「学習した内容を消去」)．学習の設定によらず消す
     func removeAll()
     /// 合う行を消し，すぐにファイルへ書く(設定の画面の一覧から消したとき)．学習の設定によらず消す
     func remove(where matches: (CorrectionRecord) -> Bool)
@@ -438,9 +446,24 @@ public protocol HandwritingRecognizing: Sendable {
 /// 同期のファイルの置き場所(R-15)．最初の実装は利用者が選んだフォルダ(FolderSyncBackend)．
 /// Google Drive・Dropbox の API で読み書きする実装も，この形で足せるようにする(今は通信しない)
 public protocol SyncBackend: Sendable {
-    /// 同期のファイルの中身．まだ無ければ nil
-    func read() throws -> Data?
-    func write(_ data: Data) throws
+    /// 同期のファイルの中身
+    func read() throws -> SyncFiles
+    /// 中身のあるファイルだけを書く
+    func write(_ files: SyncFiles) throws
+}
+
+/// 同期のファイルの中身．読むときの nil はまだ無いこと，書くときの nil は書き直さないこと
+public struct SyncFiles: Sendable, Equatable {
+    public var current: Data?
+    /// 0.4.4 までのバージョンが読み書きするファイル(LegacySync)
+    public var legacy: Data?
+
+    public init(current: Data? = nil, legacy: Data? = nil) {
+        self.current = current
+        self.legacy = legacy
+    }
+
+    public var isEmpty: Bool { current == nil && legacy == nil }
 }
 
 /// この Mac の同期の設定(フォルダ・範囲・記録)の保存先

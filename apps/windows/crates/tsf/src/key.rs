@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use ipc::{Key, KeyInput, Modifiers};
+use ipc::{InputMode, Key, KeyInput, Modifiers};
 
 pub const VK_BACK: u16 = 0x08;
 pub const VK_TAB: u16 = 0x09;
@@ -10,7 +10,11 @@ pub const VK_CONTROL: u16 = 0x11;
 pub const VK_MENU: u16 = 0x12;
 pub const VK_CAPITAL: u16 = 0x14;
 pub const VK_KANA: u16 = 0x15;
+/// 日本語入力にするキー(ImeOn)．何度押しても日本語入力のまま
+pub const VK_IME_ON: u16 = 0x16;
 pub const VK_KANJI: u16 = 0x19;
+/// 英数入力にするキー(ImeOff)．何度押しても英数入力のまま
+pub const VK_IME_OFF: u16 = 0x1A;
 pub const VK_ESCAPE: u16 = 0x1B;
 pub const VK_CONVERT: u16 = 0x1C;
 pub const VK_NONCONVERT: u16 = 0x1D;
@@ -43,9 +47,6 @@ pub const VK_DBE_DBCSCHAR: u16 = 0xF4;
 /// Windows は仮想キーを 0x15・0x19 にして送り，日本語の配列ではカナ・半角/全角と同じ番号になるので，スキャンコードで見分ける
 pub const SCAN_LANG1: u16 = 0xF2;
 pub const SCAN_LANG2: u16 = 0xF1;
-
-/// アプリのメニューを動かさないために，割り当てた Alt を押しているあいだに送る，働きの無いキー(Windows が「割り当てなし」とする番号)
-pub const VK_MENU_MASK: u16 = 0xE8;
 
 /// 押したのが CapsLock のキーか．日本語の配列(106/109)では，Shift を押さない CapsLock(英数)のキーは VK_CAPITAL ではなく
 /// VK_DBE_ALPHANUMERIC になり，大文字のロックもかからない．CapsLock を割り当てている(assigned)ときは，それも CapsLock とみなす
@@ -175,6 +176,21 @@ pub fn is_modifier_only(vk: u16) -> bool {
     ) || (VK_LSHIFT..=VK_RMENU).contains(&vk)
 }
 
+/// キー設定の表によらず，押すと決まったモードにするキーか(ImeOn と ImeOff．Microsoft の「ImeOn / ImeOff key」の決まり)．
+/// キーボードの LANG1・LANG2 のキー(スキャンコードで分かる)は「かな」「英数」のキーなので，表の割り当て(既定では同じ動き)に従う．
+/// Shift や Ctrl を押したものは，ほかの働き(カタカナ・再変換など)のキーなので含めない
+fn sets_mode(raw: &RawKey) -> Option<InputMode> {
+    let modified = raw.modifiers.shift || raw.modifiers.control || raw.modifiers.alt;
+    if modified || matches!(raw.scan, SCAN_LANG1 | SCAN_LANG2) {
+        return None;
+    }
+    match raw.vk {
+        VK_IME_ON => Some(InputMode::Japanese),
+        VK_IME_OFF => Some(InputMode::Direct),
+        _ => None,
+    }
+}
+
 /// 文字でないキーの仮想キー(予約したキーの登録に使う)．キーの位置で決まらないキー(かな・英数・¥)は None
 pub fn named_vk(key: &Key) -> Option<u16> {
     Some(match key {
@@ -224,8 +240,8 @@ pub fn translate(raw: &RawKey) -> Option<KeyInput> {
             Some(Key::CapsLock)
         }
         VK_KANJI | VK_DBE_SBCSCHAR | VK_DBE_DBCSCHAR => Some(Key::HankakuZenkaku),
-        VK_KANA | VK_DBE_HIRAGANA | VK_DBE_KATAKANA => Some(Key::Kana),
-        VK_DBE_ALPHANUMERIC => Some(Key::Eisu),
+        VK_IME_ON | VK_KANA | VK_DBE_HIRAGANA | VK_DBE_KATAKANA => Some(Key::Kana),
+        VK_IME_OFF | VK_DBE_ALPHANUMERIC => Some(Key::Eisu),
         // ¥ のキー(JIS 配列の ¥ か \ の文字のとき)．Shift+¥ の | は配列の文字のまま使う(macOS の YenKeyPolicy と同じ)
         VK_OEM_5 if raw.japanese_layout && matches!(raw.text, Some('\\' | '¥')) => Some(Key::Yen),
         vk if (VK_F1..=VK_F24).contains(&vk) => Some(Key::Function {
@@ -252,6 +268,7 @@ pub fn translate(raw: &RawKey) -> Option<KeyInput> {
         is_keypad,
         pressed_at: Some(raw.pressed_at),
         is_repeat: Some(raw.repeated),
+        sets_mode: sets_mode(raw),
     })
 }
 
@@ -346,6 +363,32 @@ mod tests {
             translate(&raw(VK_DBE_ALPHANUMERIC, None)).unwrap().key,
             Key::Eisu
         );
+    }
+
+    #[test]
+    fn ime_on_と_ime_off_は決まったモードにするキー() {
+        let on = translate(&raw(VK_IME_ON, None)).unwrap();
+        assert_eq!(
+            (on.key, on.sets_mode),
+            (Key::Kana, Some(InputMode::Japanese))
+        );
+        let off = translate(&raw(VK_IME_OFF, None)).unwrap();
+        assert_eq!(
+            (off.key, off.sets_mode),
+            (Key::Eisu, Some(InputMode::Direct))
+        );
+        // キーボードの LANG1・LANG2 は「かな」「英数」のキーとして表に従う
+        let mut lang1 = raw(VK_IME_ON, None);
+        lang1.scan = SCAN_LANG1;
+        let lang1 = translate(&lang1).unwrap();
+        assert_eq!((lang1.key, lang1.sets_mode), (Key::Kana, None));
+        let mut shifted = raw(VK_IME_ON, None);
+        shifted.modifiers.shift = true;
+        assert_eq!(translate(&shifted).unwrap().sets_mode, None);
+        // 半角/全角・かな・英数のキーは表に従う
+        for vk in [VK_KANJI, VK_KANA, VK_DBE_ALPHANUMERIC] {
+            assert_eq!(translate(&raw(vk, None)).unwrap().sets_mode, None);
+        }
     }
 
     #[test]

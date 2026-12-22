@@ -1,4 +1,5 @@
 import Foundation
+import HajimeDomain
 @testable import HajimeEngine
 import Testing
 
@@ -36,6 +37,17 @@ struct BundledDictionaryTests {
         // 一覧に無いファイルは，置いてあっても使わない
         try Data("abc".utf8).write(to: plain.appendingPathComponent("terms.tsv"))
         #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).termDictionaryURL == nil)
+    }
+
+    @Test("予測の索引は，一覧にあって確かめたときだけ使う(索引の無い古い辞書でも使える)")
+    func readingIndex() throws {
+        let (plain, plainSHA256) = try makeDictionary()
+        try Data("abc".utf8).write(to: plain.appendingPathComponent(DefaultSettings.readingIndexFileName))
+        #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).readingIndexURL == nil)
+        let name = DefaultSettings.readingIndexFileName
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  \(name)\n")
+        try Data("abc".utf8).write(to: directory.appendingPathComponent(name))
+        #expect(try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).readingIndexURL == directory.appendingPathComponent(name))
     }
 
     @Test("一覧が無ければ使わない")
@@ -96,20 +108,30 @@ struct BundledDictionaryTests {
     }
 
     /// 本物の辞書(make test-zenzai が HAJIME_BUNDLED_DICTIONARY に場所を入れる)が確かめられ，起動を遅らせすぎないこと
-    @Test("取得した本物の辞書を確かめられる", .enabled(if: ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"] != nil))
+    @Test("取得した本物の辞書を確かめられる．かかる時間は，同じファイルを 1 つずつ読んでハッシュを求める時間を超えない",
+          .enabled(if: ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"] != nil))
     func acceptsRealDictionary() throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"])
         let url = URL(fileURLWithPath: path, isDirectory: true)
-        // ほかのビルドで手一杯の機械では，ファイルの読み込みを待って 1 回ごとの時間が大きく揺れる．
-        // LatencyProbeTests と同じく何回か測り，最も速い回で比べる
-        var elapsed: [Duration] = []
-        for _ in 0..<3 {
+        let manifest = try String(contentsOf: url.appendingPathComponent(BundledDictionary.manifestName), encoding: .utf8)
+        let files = try BundledDictionary.parse(manifest).map { url.appendingPathComponent($0.path) }
+        // 秒数の上限では，機械の速さとほかの仕事の混み具合で結果が変わる．同じ機械で，並べずに読んだ時間と比べる．
+        // 先に 1 つずつ読む側を測り，どちらもファイルがメモリーに載った状態にそろえる．何回か測り，最も速い回で比べる
+        var oneByOne: [Duration] = [], verifying: [Duration] = []
+        for round in 0..<3 {
+            let plain = try ContinuousClock().measure {
+                for file in files {
+                    let (handle, _) = try #require(FileDigest.openRegularFile(at: file))
+                    _ = try FileDigest.sha256(of: handle, maximumBytes: DefaultSettings.maximumBundledDictionaryFileBytes)
+                }
+            }
+            if round > 0 { oneByOne.append(plain) }
             var dictionary: BundledDictionary?
-            elapsed.append(try ContinuousClock().measure { dictionary = try BundledDictionary.verified(at: url) })
+            verifying.append(try ContinuousClock().measure { dictionary = try BundledDictionary.verified(at: url) })
             #expect(dictionary?.url == url)
         }
-        print("同梱の辞書の確認にかかった時間: \(elapsed)")
-        #expect(elapsed.min()! < .seconds(2), "どの回も 2 秒を超えた: \(elapsed)")
+        print("同梱の辞書の確認にかかった時間: \(verifying)．1 つずつ読んだとき: \(oneByOne)")
+        #expect(verifying.min()! < oneByOne.min()!, "並べて確かめても速くならない: \(verifying)，1 つずつ: \(oneByOne)")
     }
 
     @Test("ディレクトリの外を指すパスや形の正しくない行を受け付けない", arguments: [

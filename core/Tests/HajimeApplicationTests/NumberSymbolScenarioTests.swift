@@ -21,6 +21,22 @@ struct NumberSymbolScenarioTests {
         #expect(harness.marked.text == reading)
     }
 
+    @Test("設定の画面の見本: 設定がオフなら見本の左の字，オンなら右の字が入る")
+    func settingsExamples() {
+        let examples = [("3.14", DefaultSettings.numberSeparatorsExample), ("A-1", DefaultSettings.alphanumericHyphenExample)]
+        for (keys, example) in examples {
+            let on = harness()
+            on.type(keys)
+            #expect(on.marked.text == example.candidate)
+            let off = harness {
+                $0.numberSeparators = false
+                $0.alphanumericHyphen = false
+            }
+            off.type(keys)
+            #expect(off.marked.text == example.reading)
+        }
+    }
+
     @Test("R-28: 数字のあいだの「/」「:」は日付・時刻・分数の区切り．数字が続かなければいつもの記号のまま", arguments: [
         ("2026/09/30", "2026/09/30"), ("12:30", "12:30"), ("1/2", "1/2"), ("3/", "3・"), ("3:", "3："), ("a/3", "あ・3"), ("3/a", "3・あ"),
         ("12:30:05", "12:30:05"),

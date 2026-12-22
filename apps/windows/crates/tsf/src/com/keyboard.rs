@@ -1,6 +1,7 @@
-use crate::key::{RawKey, VK_CONTROL, VK_MENU, VK_MENU_MASK, VK_SHIFT};
+use crate::key::{RawKey, VK_CONTROL, VK_MENU, VK_SHIFT};
 use ipc::Modifiers;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, SendInput, ToUnicodeEx,
     HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
@@ -108,22 +109,12 @@ pub fn caps_lock_pressed() -> bool {
 /// 打鍵とみなされて反転しない)．OS は CapsLock を TSF に渡す前にロックを反転しているので，ロックを元に戻すのに使う．
 /// この打鍵は，このあと TSF にも届く(呼ぶ側が見分ける)
 pub fn toggle_caps_lock() {
-    tap(VK_CAPITAL as u16, SCAN_CAPS_LOCK);
-}
-
-/// 働きの無いキーを 1 回押して離したことにする．Alt を押しているあいだに送ると，アプリは Alt をほかのキーと組み合わせたとみなし，
-/// 離してもメニューやアクセスキーに移らない．この打鍵は TSF にも届く(呼ぶ側が見分ける)
-pub fn mask_menu() {
-    tap(VK_MENU_MASK, 0);
-}
-
-fn tap(vk: u16, scan: u16) {
     let key = |flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: VIRTUAL_KEY(vk),
-                wScan: scan,
+                wVk: VIRTUAL_KEY(VK_CAPITAL as u16),
+                wScan: SCAN_CAPS_LOCK,
                 dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,
@@ -198,6 +189,12 @@ pub fn shift_or_control_pressed() -> bool {
 pub fn message_time() -> u32 {
     // SAFETY: 引数は無く，このスレッドが最後に取り出したメッセージの時刻を返すだけ
     unsafe { GetMessageTime() as u32 }
+}
+
+/// 今の時刻(ミリ秒．32 ビットで一周する)．message_time と同じ時計．フックの中では，message_time はまだ前のメッセージの時刻
+pub fn now() -> u32 {
+    // SAFETY: 引数は無く，起動してからの時間を返すだけ
+    unsafe { GetTickCount() }
 }
 
 fn character(vk: u16, scan: u32, state: &[u8; 256], layout: HKL) -> Option<char> {

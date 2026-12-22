@@ -27,7 +27,7 @@ enum HidePredictionKeyUpgrade {
 
     /// バージョン 12 でひな形に足した行
     static func added(to preset: KeymapPreset) -> [KeymapEntry] {
-        preset.keymap.entries.filter { $0.command == .hidePrediction }
+        StandardKeysUpgrade.previous(preset).entries.filter { $0.command == .hidePrediction }
     }
 
     /// バージョン 11 のひな形の表．バージョン 12 のひな形の表から足した行を除いたもの

@@ -211,6 +211,101 @@ struct EngineServiceTests {
         #expect(activate("c.exe", session: c, from: id) == .direct)
     }
 
+    /// 入力モードを変えずに，答えの state のモードを返す
+    private func deactivate(_ session: UInt32, from id: EngineService.ConnectionID) -> WireInputMode? {
+        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 1, body: .deactivate(session: session)), from: id).body else { return nil }
+        return state.mode
+    }
+
+    @Test("入力先でないアプリが裏で deactivate を送っても，使っているアプリのモードは変わらない")
+    func backgroundDeactivateKeepsMode() throws {
+        let id = greeted()
+        let background = try open(id), front = try open(id)
+        _ = activate("tool.exe", session: background, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: background, mode: .direct)), from: id)
+        #expect(activate("app.exe", session: front, from: id) == .direct)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: front, mode: .japanese)), from: id)
+        // 裏のアプリは英数のまま，注目が動いた
+        #expect(deactivate(background, from: id) == .direct)
+        // 使っているアプリの窓が，いちど入力先でなくなって戻った
+        #expect(deactivate(front, from: id) == .japanese)
+        #expect(activate("app.exe", session: front, from: id) == .japanese)
+        // 裏のアプリに移ると，最後に使ったモードにそろう
+        #expect(activate("tool.exe", session: background, from: id) == .japanese)
+    }
+
+    @Test("移った先のアプリの deactivate が activate より先に届いても，移った先も，戻ったアプリも，モードは変わらない")
+    func deactivateBeforeActivateKeepsMode() throws {
+        let id = greeted()
+        let other = try open(id), front = try open(id)
+        _ = activate("other.exe", session: other, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: other, mode: .direct)), from: id)
+        _ = activate("app.exe", session: front, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: front, mode: .japanese)), from: id)
+        // 別の窓に移る．DLL は，入力欄の注目が動いた知らせ(OnSetFocus)で deactivate を，アプリに入力先が移った知らせで activate を送る
+        _ = deactivate(front, from: id)
+        _ = deactivate(other, from: id)
+        #expect(activate("other.exe", session: other, from: id) == .japanese)
+        // 戻る
+        _ = deactivate(other, from: id)
+        _ = deactivate(front, from: id)
+        #expect(activate("app.exe", session: front, from: id) == .japanese)
+    }
+
+    @Test("新しい窓を何度開いても，最後に使ったモードで始まる．閉じるたびに，英数のままのほかの窓に注目が戻っても変わらない",
+          arguments: [WireInputMode.japanese, .direct])
+    func newWindowsKeepLastMode(mode: WireInputMode) throws {
+        let id = greeted()
+        // 英数のまま開いてある窓(道具を動かしている端末など)と，前の窓．前の窓を mode にする
+        let opposite: WireInputMode = mode == .japanese ? .direct : .japanese
+        let tool = try open(id), previous = try open(id)
+        _ = activate("tool.exe", session: tool, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: tool, mode: opposite)), from: id)
+        // 入力方式を英字入力に替えて，ローマ字入力に戻す
+        try settings.update { $0.inputStyle = .english }
+        try settings.update { $0.inputStyle = .romaji }
+        _ = activate("test.exe", session: previous, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: previous, mode: mode)), from: id)
+        _ = deactivate(previous, from: id)
+        for _ in 0..<4 {
+            let window = try open(id)
+            #expect(activate("test.exe", session: window, from: id) == mode)
+            // 窓を閉じると，端末の注目が動いた知らせ(deactivate)が，端末に入力先が移った知らせより先に届く
+            _ = deactivate(window, from: id)
+            _ = service.handle(WireRequest(id: 3, body: .closeSession(session: window)), from: id)
+            _ = deactivate(tool, from: id)
+            #expect(activate("tool.exe", session: tool, from: id) == mode)
+            _ = deactivate(tool, from: id)
+        }
+    }
+
+    @Test("同じアプリの中で注目が何度動いても，モードは変わらない", arguments: [WireInputMode.japanese, .direct])
+    func focusMovesKeepMode(mode: WireInputMode) throws {
+        let id = greeted()
+        let session = try open(id)
+        _ = activate("app.exe", session: session, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: session, mode: mode)), from: id)
+        for _ in 0..<3 {
+            #expect(deactivate(session, from: id) == mode)
+            #expect(activate("app.exe", session: session, from: id) == mode)
+        }
+    }
+
+    @Test("「IME のオンオフを記憶」のアプリも，裏で動いた同じアプリの別の窓の古いモードを覚えない")
+    func rememberedModeIgnoresBackground() throws {
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "app.exe", profile: .remembersMode)] }
+        let id = greeted()
+        let old = try open(id), front = try open(id), other = try open(id)
+        _ = activate("app.exe", session: old, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: old, mode: .direct)), from: id)
+        _ = activate("app.exe", session: front, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: front, mode: .japanese)), from: id)
+        _ = deactivate(old, from: id)
+        _ = activate("other.exe", session: other, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: other, mode: .direct)), from: id)
+        #expect(activate("app.exe", session: front, from: id) == .japanese)
+    }
+
     @Test("同じアプリに入力の扱いとモードの扱いを両方付けられる")
     func profileAndModeRules() throws {
         try settings.update {
@@ -354,6 +449,8 @@ struct EngineServiceTests {
         // Jinen モデルを名前で頼んだときだけ，「自動」で決めた大きさを添える(まだ決めていなければ null)
         #expect(fields(.readSettingsFields(names: ["jinenModel"], defaults: false), from: id)
                 == ["jinenModel": .string("automatic"), SettingsFields.automaticJinenModelName: .null])
+        // AI モデルの状態は，その名前だけで頼んだときに答える(分からなければ null)
+        #expect(fields(.readSettingsFields(names: [SettingsFields.modelStatusesName], defaults: false), from: id) == [SettingsFields.modelStatusesName: .null])
         let unknown = service.handle(WireRequest(id: 21, body: .readSettingsFields(names: ["password"], defaults: false)), from: id)
         #expect(unknown.body == .error(code: .malformed))
     }
@@ -669,6 +766,8 @@ struct EngineServiceTests {
 
     @Test("入力方式を切り替えたら，モード表示に入力方式を出す．出さない設定なら出さない")
     func styleIndicator() throws {
+        // 既定は OS で違う(macOS はオフ)
+        try settings.update { $0.showsModeIndicator = true }
         let id = greeted()
         let session = try open(id)
         // 入力方式はメニューではなくキー(既定は Option+かな で順に切り替える)と設定の画面で変える
@@ -709,7 +808,7 @@ struct EngineServiceTests {
     @Test("使っているカスタムテーマの色と形を運ぶ")
     func customThemePresentation() throws {
         let theme = CustomTheme(id: "sunset", name: "夕焼け", base: .washi, surface: HexColor("#2B1B17")!, text: HexColor("#FFE8D6")!,
-                                textMuted: HexColor("#C9A68F")!, selection: HexColor("#FF7A3D")!, selectionText: HexColor("#1A0E0A")!,
+                                textDetail: HexColor("#B49682")!, textMuted: HexColor("#C9A68F")!, selection: HexColor("#FF7A3D")!, selectionText: HexColor("#1A0E0A")!,
                                 correction: HexColor("#FFD23F")!, line: HexColor("#6B4A3E")!, fontName: "Yu Mincho", cornerRadius: 4, branchStyle: .straight)
         try settings.update {
             $0.customThemes = [theme]
@@ -719,6 +818,7 @@ struct EngineServiceTests {
         #expect(custom.base == "washi")
         #expect(custom.surface == WireColor(red: 0x2B, green: 0x1B, blue: 0x17))
         #expect(custom.line == WireColor(red: 0x6B, green: 0x4A, blue: 0x3E))
+        #expect(custom.textDetail == WireColor(red: 0xB4, green: 0x96, blue: 0x82))
         #expect(custom.fontName == "Yu Mincho")
         #expect(custom.cornerRadius == 4)
         #expect(custom.straightBranches)
@@ -814,6 +914,13 @@ struct EngineServiceTests {
             return
         }
         #expect(operations.contains(.requestReconversion(maximumLength: UInt32(DefaultSettings.maximumReconversionLength))))
+        // 入力メニューの「再変換」も，キーと同じ答えを返す
+        guard case .edit(true, let menu, _) = service.handle(
+            WireRequest(id: 79, body: .requestReconversion(session: session, context: Self.field)), from: id).body else {
+            Issue.record("入力メニューの再変換に edit で答えない")
+            return
+        }
+        #expect(menu.contains(.requestReconversion(maximumLength: UInt32(DefaultSettings.maximumReconversionLength))))
         sent.value.removeAll()
         guard case .edit(true, _, let state) = service.handle(
             WireRequest(id: 80, body: .reconvert(session: session, text: "変換", reading: "へんかん", context: Self.field)), from: id).body else {
