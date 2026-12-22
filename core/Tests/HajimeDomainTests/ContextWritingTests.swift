@@ -16,4 +16,13 @@ struct ContextWritingTests {
         #expect(ContextWriting.matches(in: "折、").first?.range == 0 ..< 1)
         #expect(ContextWriting.matches(in: "この折、").isEmpty)
     }
+
+    @Test("一覧に載る語だけを，調べる語とする")
+    func hasRuleOnlyForListedWords() {
+        #expect(["折", "し", "とお", "社"].allSatisfy(ContextWriting.hasRule(for:)))
+        #expect(!["", "と", "しる", "折る", "社会", "道"].contains(where: ContextWriting.hasRule(for:)))
+        // 互換漢字の「社」(U+FA4C)は，普通の「社」と同じ語とみなす
+        #expect(ContextWriting.hasRule(for: "\u{FA4C}"))
+        #expect(ContextWriting.matches(in: "業\u{FA4C}の人").map(\.replacement) == ["者"])
+    }
 }
