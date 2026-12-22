@@ -1,3 +1,4 @@
+import AppKit
 import HajimeApplication
 import HajimeDomain
 import SwiftUI
@@ -36,9 +37,12 @@ struct OnboardingView: View {
 }
 
 /// 右側: 章の名前と一覧・章をスキップ・終了，見出しと説明，設定，操作と関連する項目，進み具合の点と戻る・次へ
-private struct OnboardingSide: View {
+struct OnboardingSide: View {
     @ObservedObject var model: OnboardingModel
     @AccessibilityFocusState private var isTitleFocused: Bool
+
+    /// 中身の幅
+    static let width = Size.width - Size.stageWidth - Size.padding * 2
 
     private var guide: OnboardingGuide { model.guide }
 
@@ -76,14 +80,11 @@ private struct OnboardingSide: View {
 
     private var page: some View {
         VStack(alignment: .leading, spacing: Space.stack) {
-            Text(model.page.title)
-                .font(.title.weight(.bold))
-                .fixedSize(horizontal: false, vertical: true)
+            OnboardingWrappedText(text: model.page.title, style: .title1, weight: .bold, width: Self.width)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isTitleFocused)
-            Text(guide.macText(model.page.body))
+            OnboardingWrappedText(text: guide.macText(model.page.body), style: .body, width: Self.width)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 OnboardingPageContent(model: model)
                     // カードの枠線がスクロールの端で切れないように空ける
@@ -147,6 +148,23 @@ private struct OnboardingSide: View {
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
         }
+    }
+}
+
+/// 語の切れ目で折り返す文(折り返し方は OnboardingLines．OS の折り返しは語の途中で切れる)
+struct OnboardingWrappedText: View {
+    let text: String
+    let style: NSFont.TextStyle
+    var weight = NSFont.Weight.regular
+    let width: CGFloat
+
+    var body: some View {
+        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: style).pointSize, weight: weight)
+        let lines = OnboardingLines.lines(text, width: Double(width)) { Double($0.size(withAttributes: [.font: font]).width) }
+        Text(lines.joined(separator: "\n"))
+            .font(Font(font))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(text)
     }
 }
 

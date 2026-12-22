@@ -47,7 +47,7 @@ struct OnboardingField: Sendable {
     private static let toggles: [String: Path<Bool>] = [
         "liveConversion": \.liveConversion, "checksForUpdates": \.checksForUpdates, "englishInputLiveConversion": \.englishInputLiveConversion,
         "wordLanguage.usesContext": \.wordLanguage.usesContext, "wordLanguage.avoidsOffensive": \.wordLanguage.avoidsOffensive,
-        "englishWordCandidates": \.englishWordCandidates, "predictionKeepsComposing": \.predictionKeepsComposing,
+        "englishWordCandidates": \.englishWordCandidates, "predictionKeepsComposing": \.predictionKeepsComposing, "segmentEditEnterKeepsConverting": \.segmentEditEnterKeepsConverting,
         "predictionPrefersHistory": \.predictionPrefersHistory, "predictionFromCorrection": \.predictionFromCorrection,
         "showsReadingWindow": \.showsReadingWindow, "numberSeparators": \.numberSeparators, "alphanumericHyphen": \.alphanumericHyphen,
         "keypadDirect": \.keypadDirect, "autoClosingBrackets": \.autoClosingBrackets, "punctuationCommits": \.punctuationCommits,
