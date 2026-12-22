@@ -35,12 +35,12 @@ struct ClauseSplitterNumberTests {
         })
     }
 
-    @Test("1 つの数の途中で書き方が変わる語の並びを見分ける", arguments: ["100=100 -=- 000=000 一=1", "#ff=#ff 八=8 800=800", "二=2 1=1", "1=1 ０=0", "三=3 .=. 14=14"])
+    @Test("1 つの数の途中で書き方が変わる語の並びを見分ける", arguments: ["100=100 -=- 000=000 一=1", "#ff=#ff 八=8 800=800", "二=2 1=1", "1=1 ０=0", "三=3 .=. 14=14", "〇=0 xff=xff", "#=# 三千三百六十六=3366 cc=cc", "utf=utf 八=8", "十=10 km=km"])
     func mixedDigits(words: String) {
         #expect(!Self.isConsistent(words))
     }
 
-    @Test("数の全体を同じ書き方にした語の並びと，別々の数はそのまま", arguments: ["100=100 -=- 0001=0001", "二=2 〇=0 二=2 六=6", "㉑=21", "3=3 日=にち 二=2 時=じ", "今日=きょう"])
+    @Test("数の全体を同じ書き方にした語の並びと，別々の数はそのまま", arguments: ["100=100 -=- 0001=0001", "二=2 〇=0 二=2 六=6", "㉑=21", "3=3 日=にち 二=2 時=じ", "今日=きょう", "0=0 XFF=xff", "Ａ=a ４=4", "3=3 D=d"])
     func consistentDigits(words: String) {
         #expect(Self.isConsistent(words))
     }
@@ -48,7 +48,7 @@ struct ClauseSplitterNumberTests {
     @Test("数の途中で切れる読みか")
     func continuesDigits() {
         #expect(TypedDigits.continues("100", into: "-0001") && TypedDigits.continues("1", into: "2"))
-        #expect(!TypedDigits.continues("10", into: "いんち") && !TypedDigits.continues("3", into: "-は"))
+        #expect(TypedDigits.continues("0", into: "xff") && !TypedDigits.continues("10", into: "いんち") && !TypedDigits.continues("3", into: "-は"))
     }
 
     @Test("数のあとでも，助詞からあとの語・英単語どうしの「/」・識別子でない記号では，今までどおり切る", arguments: [

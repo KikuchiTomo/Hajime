@@ -14,37 +14,55 @@ public enum TypedDigits {
         return reading
     }
 
-    /// 続けて打った数字の並びの中で，書き方が混ざっていないか(「100-000一」「#ff八800」「1０年」は混ざっている)．
+    /// 続けて打った数字の並びの中で，書き方が混ざっていないか(「100-000一」「1０年」は混ざっている)．
     /// エンジンは数字を 1 字ずつ別の語としても読むので，1 字だけを漢数字や丸数字にした候補ができる．1 つの数の途中で書き方を変えることは無い．
-    /// 小数点・「-」・「/」などでつないだ数(「100-0001」)も 1 つの並びとみる
+    /// 小数点・「-」・「/」などでつないだ数(「100-0001」)も 1 つの並びとみる．
+    /// 英字か「#」とつながった数字(「0xff」「#3366cc」「utf8」)は，数ではなく符号の一部なので，数字のほかの書き方(「〇xff」)にしない
     /// - Parameter words: 語の書き方と読みの並び
     public static func writesConsistently(_ words: [(text: String, reading: String)]) -> Bool {
         guard words.contains(where: { $0.reading.contains(where: isDigit) }) else { return true }
-        // 並びの中の数字の書き方．数字のままの部分と，ほかの字にした部分の両方があれば混ざっている
-        var keepsDigits = false, changesDigits = false
+        var run = Run()
         for word in words {
-            if word.reading.contains(where: isDigit) {
-                // 読みにかなを含む語(「1にち」→「一日」)は，語として決まった書き方なので，混ざりに数えない
-                guard word.reading.allSatisfy({ isDigit($0) || joiners.contains($0) }) else {
-                    (keepsDigits, changesDigits) = (false, false)
-                    continue
-                }
-                let kept = word.text.filter(isDigit).count
-                if kept > 0 { keepsDigits = true }
-                if kept < word.reading.filter(isDigit).count { changesDigits = true }
-                if keepsDigits && changesDigits { return false }
-            } else if !word.reading.allSatisfy(joiners.contains) {
-                (keepsDigits, changesDigits) = (false, false)
+            // 読みにかなを含む語(「1にち」→「一日」)は，語として決まった書き方なので，並びに数えない
+            guard word.reading.allSatisfy({ isDigit($0) || isLetter($0) || joiners.contains($0) || codeSigns.contains($0) }) else {
+                guard run.isConsistent else { return false }
+                run = Run()
+                continue
             }
+            run.add(word.text, reading: word.reading)
         }
-        return true
+        return run.isConsistent
     }
 
-    /// 読み head のすぐあとに rest が続くとき，1 つの数の途中か
+    /// 数字・英字・つなぐ記号が続いた並び
+    private struct Run {
+        /// 並びの中に，数字のままの部分，ほかの字(漢数字・丸数字・全角)にした部分，数字でない字にした部分があるか．英字か「#」があるか
+        private var keepsDigits = false, changesDigits = false, losesDigits = false, hasCode = false
+
+        var isConsistent: Bool { !(keepsDigits && changesDigits) && !(hasCode && losesDigits) }
+
+        mutating func add(_ text: String, reading: String) {
+            if reading.contains(where: { isLetter($0) || codeSigns.contains($0) }) { hasCode = true }
+            let typed = reading.filter(isDigit).count
+            guard typed > 0 else { return }
+            let kept = text.filter(isDigit).count
+            if kept > 0 { keepsDigits = true }
+            if kept < typed { changesDigits = true }
+            // 全角の数字は，数字のままとみる
+            if text.filter({ isDigit($0) || ("０" ... "９").contains($0) }).count < typed { losesDigits = true }
+        }
+    }
+
+    /// 読み head のすぐあとに rest が続くとき，1 つの数か符号の途中か
     public static func continues(_ head: String, into rest: Substring) -> Bool {
         guard let last = head.last, isDigit(last), let next = rest.first else { return false }
-        return isDigit(next) || (joiners.contains(next) && rest.dropFirst().first.map(isDigit) == true)
+        return isDigit(next) || isLetter(next) || (joiners.contains(next) && rest.dropFirst().first.map(isDigit) == true)
     }
+
+    private static func isLetter(_ character: Character) -> Bool { character.isASCII && character.isLetter }
+
+    /// 数字の前に付いて，符号(色の値・番号のタグ)にする記号
+    private static let codeSigns: Set<Character> = ["#", "＃", "_"]
 
     private static func isDigit(_ character: Character) -> Bool { character.isASCII && character.isNumber }
 
