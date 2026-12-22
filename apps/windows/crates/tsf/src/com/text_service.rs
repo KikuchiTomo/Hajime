@@ -1,20 +1,21 @@
 use super::display_attribute;
 use super::edit_session;
 use super::guard::guard;
+use super::hook::KeyboardHook;
 use super::input_scope::{self, Privacy};
 use super::keyboard;
 use super::langbar::{self, Anchor, InputModeItem};
 use super::launch;
 use super::phonetic;
 use super::preserved::{self, Preserved};
-use super::timer;
+use super::timer::{self, Deferred};
 use super::ui_element::UiElement;
 use crate::filter;
 use crate::handover::{self, Resent};
 use crate::key::{self, RawKey};
 use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
-use crate::solo::{self, SoloTap};
+use crate::solo::{self, Filtered, SoloTap};
 use crate::window_anchor;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
@@ -137,6 +138,12 @@ struct Inner {
     refusal: Refusal,
     /// IMM32 のアプリに送り直した打鍵(handover)．TSF にも届くので，エンジンに送らずにアプリに渡すため
     resent: Resent,
+    /// 単独で押す Alt を割り当てているあいだだけ付けるフック
+    hook: Option<KeyboardHook>,
+    /// フックが見分けた，単独で押した Alt と，離した時刻．エンジンに送るのは，フックの処理を終えてから
+    solo_tapped: Option<(Key, u32)>,
+    /// 注目のある入力欄の種類．最後に読んだもの(まだ読んでいなければ None)
+    privacy: Option<Privacy>,
 }
 
 impl ITfTextInputProcessor_Impl for TextService_Impl {
@@ -309,11 +316,6 @@ fn is_imm32(context: &ITfContext) -> bool {
     handover::is_imm32(flags, has_extension, is_emulated)
 }
 
-/// 割り当てた Alt でアプリのメニューを動かさないために送ったキーか．アプリに渡し，Alt の単独押しは途切れさせない
-fn is_menu_mask(wparam: WPARAM) -> bool {
-    wparam.0 == usize::from(key::VK_MENU_MASK)
-}
-
 /// 入力先の種類を読む．前面のウィンドウのクラス名，文脈の状態，スレッドを有効にしたときの旗．どれも入力内容ではない
 fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) -> TargetInfo {
     let (keyboard_disabled, empty_context) = context.map_or((false, false), context_switches);
@@ -409,9 +411,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
-            if is_menu_mask(wparam) {
-                return Ok(false.into());
-            }
+            self.send_solo();
             self.restore_caps_lock();
             // OnKeyDown で受け取らないキーを，ここで受け取ると答えない(答えると，アプリにキーが届かないことがある)
             let Some(context) = key_target(&pic) else {
@@ -424,11 +424,6 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(true.into());
             }
             if self.presses_solo(context, wparam, lparam) {
-                // 受け取ってもアプリのメニューやアクセスキーが動くので，離す前に働きの無いキーを挟む．
-                // 押し続けたときのくり返しでも，アプリは Alt を押し直したとみなすことがあるので，そのたびに送る
-                if self.inner.borrow().solo.is_alone() {
-                    keyboard::mask_menu();
-                }
                 return Ok(true.into());
             }
             if self.holds_alt(wparam) {
@@ -462,9 +457,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
-            if is_menu_mask(wparam) {
-                return Ok(false.into());
-            }
+            self.send_solo();
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
             };
@@ -489,7 +482,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                     self.restore_caps_lock();
                 }
                 // 押し続けたときのくり返しでは，切り替えを何度も行わない
-                let now = keyboard::message_time();
+                let now = keyboard::now();
                 let last = self.inner.borrow_mut().caps_lock_at.replace(now);
                 let since_last = last.map(|last| now.wrapping_sub(last));
                 if key::is_caps_lock_repeat(vk, input.is_repeat == Some(true), since_last) {
@@ -546,6 +539,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
         guard(|| {
+            self.send_solo();
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
             };
@@ -671,11 +665,58 @@ impl TextService_Impl {
         }
     }
 
+    /// フックに届いたキー．割り当てた Alt だけの押し・離しなら true(アプリに渡さない)．アプリがメッセージを取り出している途中なので，
+    /// エンジンの返事を待つことと，入力欄を読むことはしない
+    fn filters_key(&self, wparam: WPARAM, lparam: LPARAM) -> bool {
+        let released = (lparam.0 >> 31) & 1 != 0;
+        let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam));
+        let takes = !released && key.as_ref().is_some_and(|key| self.takes_alt(key));
+        let filtered =
+            self.inner
+                .borrow_mut()
+                .solo
+                .filter(key.clone(), released, takes, keyboard::now());
+        if let (Filtered::Tapped, Some(key)) = (filtered, key) {
+            self.inner.borrow_mut().solo_tapped = Some((key, keyboard::now()));
+            timer::defer(Deferred::Solo, on_solo);
+        }
+        filtered != Filtered::Pass
+    }
+
+    /// いま押した Alt を，割り当てのキーとして受け取るか．Shift か Ctrl を先に押しているとき(AltGr も)・パスワードの欄・
+    /// 文字を入れられない所(IME を切った文脈やボタン)では，アプリに渡す．「IME を使わない」のアプリでは，エンジンが割り当てを知らせない
+    fn takes_alt(&self, key: &Key) -> bool {
+        let wanted = {
+            let inner = self.inner.borrow();
+            filter::wants_solo(inner.state.as_ref(), key)
+                && inner.privacy != Some(Privacy::Secure)
+                && !inner.refusal.passes_keys()
+        };
+        wanted
+            && !keyboard::shift_or_control_pressed()
+            && self
+                .focused_context()
+                .is_some_and(|(context, ..)| context_switches(&context) == (false, false))
+    }
+
+    /// フックが見分けた，単独で押した Alt をエンジンに送る．次のキーが先に届いたら，そのキーより先に送る(モードの切り替えの順を保つ)
+    fn send_solo(&self) {
+        let tapped = self.inner.borrow_mut().solo_tapped.take();
+        if let (Some((key, at)), Some((context, ..))) = (tapped, self.focused_context()) {
+            let _ = self.send_key(&context, solo::input(key, Some(at)));
+        }
+    }
+
     /// 入力位置がパスワードなどの秘密の欄で，キーをエンジンに送らずにアプリに渡すか．
     /// 組み立て中などで渡せないとき(is_busy)は送る．エンジンは秘密の欄と知って組み立てを終え，キーを渡すと答える
     fn passes_secure_field(&self, context: &ITfContext) -> bool {
+        if self.is_busy() {
+            return false;
+        }
         let client_id = self.inner.borrow().client_id;
-        !self.is_busy() && read_field(context, client_id, 0, false).privacy == Privacy::Secure
+        let privacy = read_field(context, client_id, 0, false).privacy;
+        self.inner.borrow_mut().privacy = Some(privacy);
+        privacy == Privacy::Secure
     }
 
     /// 組み立て中か，前のキーの返事を待っているか
@@ -723,6 +764,13 @@ impl TextService_Impl {
                 inner.idle_chords = idle;
             }
             let chords = filter::chords_while(state.is_composing, &inner.idle_chords);
+            let hooks = filter::wants_solo(Some(&state), &Key::LeftAlt)
+                || filter::wants_solo(Some(&state), &Key::RightAlt);
+            if hooks && inner.hook.is_none() {
+                inner.hook = Some(KeyboardHook::install());
+            } else if !hooks {
+                inner.hook = None;
+            }
             inner.state = Some(state);
             (inner.thread_mgr.clone(), inner.client_id, chords)
         };
@@ -751,7 +799,7 @@ impl TextService_Impl {
     }
 
     /// 切り替えなどのキーに割り当てた Alt を押したか．単独で押したのかは離したときに決まるので，押したことを覚えて，アプリに渡さずに待つ
-    /// (渡すと，離したときにアプリのメニューに移る．Alt と組み合わせたキーは，OS が Alt を押していると伝えるので，アプリで使える)．
+    /// (ふつうはフックが先に取り除くので，ここに来るのはフックを付けられないときだけ．Alt と組み合わせたキーは，OS が Alt を押していると伝えるので，アプリで使える)．
     /// ほかのキーを押したら，単独ではなくなる．同じ打鍵で OnTestKeyDown と OnKeyDown の 2 回呼ばれる
     fn presses_solo(&self, context: &ITfContext, wparam: WPARAM, lparam: LPARAM) -> bool {
         let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam));
@@ -1014,6 +1062,7 @@ impl TextService_Impl {
             .map(|target| read_field(target, client_id, 0, true))
             .unwrap_or_default();
         let (current, privacy) = (field.caret, field.privacy);
+        self.inner.borrow_mut().privacy = target.is_some().then_some(privacy);
         // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
         let fallback = target.as_ref().and_then(window_fallback);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
@@ -1264,7 +1313,7 @@ impl TextService_Impl {
         }
         // メニューは閉じるまで戻らないので，キーの処理と組み立て中の文字の確定(下の edit)を終えてから出す
         if shows_menu {
-            timer::defer(on_menu);
+            timer::defer(Deferred::Menu, on_menu);
         }
         if edits.is_empty() {
             return reconverted;
@@ -1843,6 +1892,21 @@ fn on_menu() {
     }
 }
 
+/// フックに届いたキー(hook)．アプリに渡さないなら true
+pub fn hooked_key(wparam: WPARAM, lparam: LPARAM) -> bool {
+    ACTIVE
+        .with(|active| active.borrow().clone())
+        .is_some_and(|service| service.filters_key(wparam, lparam))
+}
+
+/// フックが見分けた，単独で押した Alt を，フックの処理を終えてから送る
+fn on_solo() {
+    let service = ACTIVE.with(|active| active.borrow().clone());
+    if let Some(service) = service {
+        service.send_solo();
+    }
+}
+
 /// 時計が鳴った(timer のウィンドウの手続きが panic を受け止める)
 fn on_timer() {
     let service = ACTIVE.with(|active| active.borrow().clone());
@@ -1871,6 +1935,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
             // 注目が動いたら，前の入力先に組み立てを断られていても，次の入力先ではまた試す．
             // 断られたままエンジンが組み立て中なら，下の finish_composition がやめさせる
             self.inner.borrow_mut().refusal.focus_changed();
+            self.inner.borrow_mut().privacy = None;
             self.inner.borrow_mut().returns_to_direct = false;
             self.finish_composition(None);
             // 手書きのウィンドウを開いているあいだは，選んだ文字を取りに来続ける．エンジンは deactivate の答えで，そのときだけ
