@@ -63,7 +63,6 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
     /// どのひな形にも入れる行．日本語と英数の切り替えと，入力の状態によらない IME の機能と，入力中に変換が分かれた所を移るキー
     static let common = """
         anywhere\tCtrl Option ,\topenSettings
-        anywhere\tCtrl Option l\ttoggleLiveConversion
         anywhere\tCtrl Option h\thandwriting
         anywhere\tCtrl Option e\temojiPalette
         anywhere\tCtrl Option k\tsymbolPalette

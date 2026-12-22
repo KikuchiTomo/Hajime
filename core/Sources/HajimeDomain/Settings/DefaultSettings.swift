@@ -45,6 +45,15 @@ public enum DefaultSettings {
         "sublime_text.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
 
+    /// 英数のときと IME を使わないアプリでも，パレット・単語の登録・入力メニューなどのキーを受け取るか(R-06)．
+    /// Windows と Linux では Ctrl+Alt と Ctrl+ファンクションキーをアプリがよく使うので，受け取らずにアプリへ渡す
+    /// (英数の状態に書いた行は，利用者が決めたキーなので受け取る)．macOS の ⌃⌥ はアプリのショートカットとほとんど重ならない
+    #if os(macOS)
+    public static let takesToolKeysInDirectMode = true
+    #else
+    public static let takesToolKeysInDirectMode = false
+    #endif
+
     /// 入力先の種類の記録(TargetLog)に残す数．新しいものから数える
     public static let maximumTargetRecords = 8
     /// 入力先のウィンドウのクラス名として受け取る長さの上限(Windows のクラス名の上限と同じ)

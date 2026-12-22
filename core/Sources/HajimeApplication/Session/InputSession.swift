@@ -36,6 +36,8 @@ public final class InputSession {
     private var modeKeyCommand: KeymapCommand?
     /// 今の入力先のプロファイル(最後に受けたキーの文脈)．表示の決まり(R-06 のライブ変換を控えめにする)に使う
     private var profile = AppProfile.standard
+    /// 英数のときと IME を使わないアプリでも，IME の機能のキーを受け取るか(DefaultSettings.takesToolKeysInDirectMode)
+    public let takesToolKeysInDirectMode: Bool
     private var composition = Composition()
     /// ローマ字の表．使う表の選択・カスタムの表の行・利用者が足した綴りが変わったときだけ作り直す
     private var romajiTable: (choice: RomajiTableChoice, rows: [RomajiRule], rules: [RomajiRule], table: RomajiTable) = (.standard, [], [], .standard)
@@ -358,9 +360,10 @@ public final class InputSession {
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
                 scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
-                exactWords: ExactWordPlacement? = .standard, now: @escaping () -> ContinuousClock.Instant = { .now }) {
+                exactWords: ExactWordPlacement? = .standard, takesToolKeysInDirectMode: Bool = DefaultSettings.takesToolKeysInDirectMode, now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.now = now
         self.exactWords = exactWords
+        self.takesToolKeysInDirectMode = takesToolKeysInDirectMode
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
         self.scorer = scorer
         self.fusing = fusing
@@ -489,7 +492,7 @@ public final class InputSession {
 
     public func handle(_ event: KeyEvent, context: InputContext) -> KeyResult {
         // 単独で押した修飾キーは，今の状態で割り当てたコマンドがあるときだけ受け取る．無ければ，押さなかったのと同じにする
-        if event.key.isSolo, context.isSecure || palette != nil || lookUp(event) == nil { return .passThrough }
+        if event.key.isSolo, context.isSecure || palette != nil || lookUp(event, context: context) == nil { return .passThrough }
         listUntouched = false
         shownScoring = nil
         let usesThumbShift = settings.current.inputStyle == .thumbShift
@@ -685,7 +688,7 @@ public final class InputSession {
         let hidesNote = showsTransientNote
         showsTransientNote = false
         settleDeferredLookups()
-        let baseline = editBaseline(command: phase == .composing ? nil : lookUp(event))
+        let baseline = editBaseline(command: phase == .composing ? nil : lookUp(event, context: context))
         var result = route(event, context: context)
         if holdsOnlyClosers, !result.handled || mode != .japanese {
             // 閉じ括弧だけを置いたまま，キーをアプリに渡すか英数にする．閉じ括弧を確定してから渡す(入力先に置いたままにしない)
@@ -795,7 +798,7 @@ public final class InputSession {
         if readingCaret != nil, let result = handleReadingCaret(event, context: context) {
             return result
         }
-        let command = lookUp(event)
+        let command = lookUp(event, context: context)
         if let command, command.isTool {
             // 設定を開く・ライブ変換・手書き．入力メニューの操作を取り次がないアプリでも効くよう，キーで受ける
             return perform(command, event: event, context: context)
@@ -1597,7 +1600,7 @@ public final class InputSession {
             return KeyResult(handled: true, actions: styleChange)
         }
         // 確定して状態が変わったので，表を引き直す
-        let command = styleChange.isEmpty ? command : lookUp(event)
+        let command = styleChange.isEmpty ? command : lookUp(event, context: context)
         let routed = routeJapanese(event, command: command, context: context)
         return KeyResult(handled: routed.handled, actions: styleChange + routed.actions)
     }
@@ -1674,9 +1677,12 @@ public final class InputSession {
     // MARK: - キー設定の表(R-17)
 
     /// 今の状態でこのキーに割り当てたコマンド
-    private func lookUp(_ event: KeyEvent) -> KeymapCommand? {
+    private func lookUp(_ event: KeyEvent, context: InputContext) -> KeymapCommand? {
         if let modeKeyCommand { return modeKeyCommand }
         guard let command = settings.current.keymap.command(for: event, in: keymapState) else { return nil }
+        // Windows と Linux では，英数のときと IME を使わないアプリで，IME の機能のキーをアプリに譲る(状態を書いた行のキーは受け取る)
+        if !takesToolKeysInDirectMode, command.yieldsKeyInDirectMode, mode == .direct || context.profile == .direct, !hasComposition,
+           let stroke = KeyStroke(event), !settings.current.keymap.hasOwnRow(for: stroke, in: keymapState) { return nil }
         // 英字入力で読みを組み立てていないとき(英字を打っているとき・何も打っていないとき)は英語の入力と同じに動かすため，
         // 表は入力モードの切り替えと IME の機能にだけ使う
         if settings.current.inputStyle.typesLetters, composition.isEmpty, !command.changesMode, !command.isTool { return nil }
@@ -1743,7 +1749,7 @@ public final class InputSession {
     }
 
     private func handlePalette(_ event: KeyEvent, palette: PaletteSession, context: InputContext) -> KeyResult {
-        if let command = lookUp(event) {
+        if let command = lookUp(event, context: context) {
             switch command {
             case .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette:
                 // 開いている種類のキーで閉じ，ほかの種類のキーで切り替える
@@ -4651,7 +4657,7 @@ public final class InputSession {
             return update(caret, edits: false, context: context)
         }
         let isPlain = event.modifiers.subtracting(.shift).isEmpty
-        let command = lookUp(event)
+        let command = lookUp(event, context: context)
         switch event.key {
         case .character(let character) where isPlain:
             caret.insert { insert(character, event: event, into: &$0, context: context) }
@@ -4749,7 +4755,7 @@ public final class InputSession {
         let typesText = !event.modifiers.contains(.command) && !event.modifiers.contains(.control) && !event.modifiers.contains(.option)
         // 入力モードを切り替えるキー(かな・英数・半角/全角 など)は，打ち直しを終えずに，打ち直しているあいだの入力だけを切り替える．
         // 文節の中に英字を打てるようにするため．変換と分岐図はそのまま続け，組み立て全体の入力モードは変えない
-        if let command = lookUp(event), [.japaneseMode, .directMode, .toggleMode].contains(command) {
+        if let command = lookUp(event, context: context), [.japaneseMode, .directMode, .toggleMode].contains(command) {
             edit.direct = command == .directMode || (command == .toggleMode && !edit.direct)
             inlineEdit = edit
             return KeyResult(handled: true, actions: render(context: context) + modeIndicator(edit.direct ? .direct : .japanese))
@@ -4775,7 +4781,7 @@ public final class InputSession {
             inlineEdit = nil
             return KeyResult(handled: true, actions: render(context: context))
         default:
-            let command = lookUp(event)
+            let command = lookUp(event, context: context)
             guard finishInlineEdit() else { return KeyResult(handled: true, actions: reset()) }
             if command == .nextCandidate || command == .convert || event.key == .space {
                 return KeyResult(handled: true, actions: render(context: context))

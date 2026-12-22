@@ -18,7 +18,7 @@ enum ConversionKeysUpgrade {
 
     static func upgraded(_ keymap: Keymap) -> Keymap {
         if keymap.entries == previousStandard.entries {
-            var standard = KeymapPreset.standard.keymap
+            var standard = StandardKeysUpgrade.previous(.standard)
             standard.unknownEntries = keymap.unknownEntries
             return standard
         }

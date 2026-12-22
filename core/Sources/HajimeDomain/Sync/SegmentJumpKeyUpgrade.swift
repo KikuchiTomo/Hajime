@@ -13,7 +13,7 @@ enum SegmentJumpKeyUpgrade {
 
     static func upgraded(_ keymap: Keymap) -> Keymap {
         if let preset = KeymapPreset.allCases.first(where: { previous($0).entries == keymap.entries }) {
-            var current = preset.keymap
+            var current = StandardKeysUpgrade.previous(preset)
             current.unknownEntries = keymap.unknownEntries
             return current
         }
@@ -27,7 +27,7 @@ enum SegmentJumpKeyUpgrade {
 
     /// バージョン 19 でひな形に足した行
     static func added(to preset: KeymapPreset) -> [KeymapEntry] {
-        preset.keymap.entries.filter { $0.command.segmentJumpIndex != nil }
+        StandardKeysUpgrade.previous(preset).entries.filter { $0.command.segmentJumpIndex != nil }
     }
 
     /// バージョン 18 のひな形の表．今のひな形の表から足した行を除いたもの

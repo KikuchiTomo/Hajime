@@ -216,6 +216,23 @@ struct WireTranslationTests {
         #expect(composing.isComposing)
     }
 
+    @Test("R-06: キーを譲る OS では，英数のときと IME を使わないアプリで受け取る IME の機能のキーは，設定を開くキーだけ", arguments: KeymapPreset.allCases)
+    func yieldedToolKeys(preset: KeymapPreset) {
+        func tools(_ mode: InputMode, _ profile: AppProfile, _ keymap: Keymap) -> Set<KeymapCommand> {
+            let state = WireSessionState(mode: mode, isComposing: false, keymap: keymap, wakeAfterMilliseconds: nil, profile: profile,
+                                         takesToolKeysInDirectMode: false)
+            return Set(keymap.entries.filter { $0.command.isTool && WireKeyChord($0.stroke).map(state.consumedKeys.contains) == true }.map(\.command))
+        }
+        let keymap = preset.keymap
+        #expect(tools(.direct, .standard, keymap) == [.openSettings])
+        #expect(tools(.direct, .terminal, keymap) == [.openSettings])
+        #expect(tools(.japanese, .direct, keymap) == [.openSettings])
+        #expect(tools(.japanese, .standard, keymap).isSuperset(of: [.openSettings, .emojiPalette, .registerWord, .openMenu]))
+        var assigned = keymap
+        assigned.entries.append(KeymapEntry(.direct, KeyStroke(.function(7), control: true), .registerWord))
+        #expect(tools(.direct, .standard, assigned) == [.openSettings, .registerWord])
+    }
+
     @Test("IME を使わない のほかの扱いのアプリでは，受け取るキーは変わらない", arguments: [AppProfile.programming, .terminal, .imeOff, .imeOn, .remembersMode])
     func consumedKeysInOtherProfiles(profile: AppProfile) {
         let keymap = KeymapPreset.standard.keymap
