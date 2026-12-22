@@ -35,16 +35,19 @@ zoomnolinkwookurimasu"""}
 S={k:v.split() for k,v in S.items()}
 sid=subprocess.run(['whoami','/user','/fo','csv','/nh'],capture_output=True,text=True).stdout.strip().split('"')[3]
 import ctypes; n=ctypes.c_ulong(); ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(),ctypes.byref(n)); pipe=rf'\\.\pipe\hajime.{sid}.{n.value}.engine'
+class PMC(ctypes.Structure): _fields_=[('cb',ctypes.c_ulong),('pf',ctypes.c_ulong)]+[(f'x{i}',ctypes.c_size_t) for i in range(9)]
+def memory(p):  # (Private Bytes, Working Set) MB
+    m=PMC(); m.cb=ctypes.sizeof(m); f=ctypes.windll.psapi.GetProcessMemoryInfo; f.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_ulong]; f(int(p._handle),ctypes.byref(m),m.cb); return round(m.x8/1048576,1),round(m.x1/1048576,1)
 class Engine:
     def __init__(s,exe,data):
         e=dict(os.environ,APPDATA=data+'\\r',LOCALAPPDATA=data+'\\l',HAJIME_ENTER_TRACE=data+'\\trace.txt'); [os.makedirs(e[k],exist_ok=True) for k in('APPDATA','LOCALAPPDATA')]
-        s.p=subprocess.Popen([exe],env=e,cwd=os.path.dirname(exe),stdout=subprocess.DEVNULL,stderr=open(data+'\\err.txt','ab')); end=time.time()+90
+        begin=time.perf_counter(); s.p=subprocess.Popen([exe],env=e,cwd=os.path.dirname(exe),stdout=subprocess.DEVNULL,stderr=open(data+'\\err.txt','ab')); end=time.time()+90
         while True:
             try: s.f=open(pipe,'r+b',buffering=0); break
             except OSError as x:
                 if time.time()>end or s.p.poll() is not None: raise SystemExit(f'つながらない {exe} {x} {s.p.poll()} '+open(data+'\\err.txt',encoding='utf-8',errors='replace').read()[-500:])
                 time.sleep(.1)
-        s.n=0; r=s.ask({'type':'hello','protocolVersion':4}); s.sid=s.ask({'type':'openSession'})['session']; s.before=''
+        s.n=0; r=s.ask({'type':'hello','protocolVersion':4}); s.sid=s.ask({'type':'openSession'})['session']; s.before=''; s.start=time.perf_counter()-begin
     def rx(s,k):
         b=b''
         while len(b)<k:
@@ -85,17 +88,21 @@ modes=[('30ms',.075,.03),('75ms',.075,.075),('200ms',.075,.2),('500ms',.075,.5),
 for r in range(RUNS):
     names=list(V); names=names[r%len(names):]+names[:r%len(names)]
     for v in names:
-        d=f'{W}\\d-{v}-{r}'; shutil.copytree(W+'\\t-'+v,d); e=Engine(V[v],d); time.sleep(20)
+        d=f'{W}\\d-{v}-{r}'; shutil.copytree(W+'\\t-'+v,d); e=Engine(V[v],d); time.sleep(20); idle=memory(e.p)
         items=[(k,i,x) for k,L in S.items() for i,x in enumerate(L)]
         if os.environ.get('FIRST')=='1':
             firsts=[('短い',0),('短い',1),('短い',8),('20字',2),('英語まじり',8)]; a=firsts[(r//2)%5]; items=[x for x in items if x[:2]==a]+[x for x in items if x[:2]==('短い',3)]+[x for x in items if x[:2]==('短い',0) and a!=('短い',0)]
+        waits=os.environ.get('FIRST')=='1' and r<4
+        if waits: items.append(('短い',0,S['短い'][0]))
         for order,(kind,i,x) in enumerate(items):
+            rested=waits and order==len(items)-1
+            if rested: e.until(time.perf_counter()+135)  # 合議の相手のモデルを手放す時間(120 秒)より長く待つ
             if True:
                 m,gap,rest=modes[r%2 if os.environ.get('FIRST')=='1' else (i+r)%len(modes)]; e.text=''; t=time.perf_counter()+.05; c=[]
                 for ch in x: c.append(e.key({'kind':'character','text':ch},t)); t+=gap
                 t+=rest-gap
                 en=e.key({'kind':'enter'},t); got=e.text; tb=e.key({'kind':'tab'},max(t+.03,time.perf_counter()))
-                out.write(json.dumps({'v':v,'r':r,'kind':kind,'i':i,'order':order,'mode':m,'enter':en,'next':tb,'chars':max(a for a,_ in c),'charsent':max(b for _,b in c),'text':got,'unix':time.time()},ensure_ascii=False)+'\n'); out.flush()
+                out.write(json.dumps({'v':v,'r':r,'kind':kind,'i':i,'order':order,'rested':rested,'start':e.start,'idle':idle,'mem':memory(e.p),'mode':m,'enter':en,'next':tb,'chars':max(a for a,_ in c),'charsent':max(b for _,b in c),'text':got,'unix':time.time()},ensure_ascii=False)+'\n'); out.flush()
                 e.until(time.perf_counter()+.7)
         e.close(); print('済',v,r,flush=True)
 out.close(); rows=[json.loads(l) for l in open(W+'\\enter.jsonl',encoding='utf-8')]
