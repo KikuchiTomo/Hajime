@@ -1066,108 +1066,12 @@ enum UIStrings {
     }
 
     /// 初期設定(初めて使うときに 1 回だけ開く案内)
+    /// 初期設定ウィザードを開き直すところの文(ウィザードの中の文は design/onboarding/pages.json にある)
     enum Onboarding {
-        static let windowTitle = "Hajime IME へようこそ"
-        static let recommended = "推奨"
-        static let back = "戻る"
-        static let next = "次へ"
-        static let skip = "あとで設定する"
-        static let finish = "はじめる"
-        static func step(_ index: Int, of count: Int) -> String { "\(index) / \(count)" }
-        static let redo = "初期設定をやり直す"
         static let redoLabel = "初期設定"
-
-        // a. 英数とかなの切り替え
-        static let modeTitle = "英数とかなの切り替え"
-
-        // 入力モードの表示(macOS だけ)
-        static let indicatorTitle = "入力モードの表示"
-        static let indicatorHajime = "Hajime IME の表示"
-        static let indicatorSystem = "macOS の表示"
-        static let hideSystemIndicator = "macOS の表示を隠す"
-        /// ターミナルで実行するコマンド．macOS が入力位置の下に出す入力ソースの表示を止める(利用者が自分で実行する)
-        static let hideSystemIndicatorCommand = "defaults write -g TSMLanguageIndicatorEnabled -bool false"
-        static let hideSystemIndicatorNote = "ターミナルで実行し、ログインし直すと反映されます。"
-        static let copy = "コピー"
-        static let copied = "コピーしました"
-        static func label(for style: ModeSwitchStyle) -> String {
-            switch style {
-            case .separate: "英数キーとかなキーで分ける"
-            case .single: "1 つのキーで切り替え"
-            }
-        }
-
-        // 更新の確認
-        static let updatesTitle = "更新の確認"
-        static let updatesDetail = "オンにすると、1 日に 1 回まで haji.men に接続して確認します。入力した文字・読み・設定・利用者を識別できる情報は送信しません。"
-        static let updatesAutomatic = "自動で確認する"
-        static let updatesAutomaticDetail = "新しいバージョンがあれば通知します。"
-        static let updatesManual = "自動では確認しない"
-        static let updatesManualDetail = "あとから設定の「情報」で変更できます。"
-
-        // アプリごとの入力モード
-        static let appModesTitle = "アプリごとの入力モード"
-        static let appModesDetail = "設定の「除外設定」で、アプリごとに選択できます。"
-        /// 実演でアプリを切り替えるときに出す名前
-        static let demoNotes = "メモ"
-        static let demoTerminal = "ターミナル"
-        /// 実演で押すキーの名前(キーキャップに出す)
-        static let demoKeyKana = "かな"
-        static let demoKeyEisu = "英数"
-
-        // b. 自動補正
-        static let correctionTitle = "自動補正"
-        static let correctionOff = "修正しない"
-        static func detail(for sensitivity: CorrectionSensitivity) -> String {
-            switch sensitivity {
-            case .cautious: "確実なタイプミスだけを修正し、確実でないものは「もしかして」で知らせます。"
-            case .standard: "よくあるタイプミスを修正します。"
-            case .aggressive: "タイプミスの可能性があれば修正します。"
-            }
-        }
-
-        // c. 外観
-        static let themeTitle = "外観"
-        static let themeDetail = "色やフォントは、あとから設定で変更できます。"
-
-        // d. ライブ変換
-        static let liveTitle = "ライブ変換"
-        static let liveOn = "ライブ変換を使う"
-        static let liveOff = "使わない"
-        static let liveDelay = "変換までの待ち時間"
-
-        // e. 候補の出し方
-        static let presentationTitle = "候補の表示"
-        static func detail(for presentation: CandidatePresentation) -> String {
-            switch presentation {
-            case .automatic: "文節ごとの候補をツリー表示します。"
-            case .segmentList: "選択中の文節の候補を一覧表示します。"
-            case .list: "文全体の候補を一覧表示します。"
-            }
-        }
-        static let initialFocus = "最初に選択する文節"
-
-        // f. 入力する文字
-        static let charactersTitle = "入力する文字"
-
-        // g. 機能の紹介
-        static let featuresTitle = "便利な機能"
-        static let extrasTitle = "そのほかの機能"
-        static let macros = "変換マクロ"
-        static let macrosDetail = "変換中に Shift + Space を押すと、単語を「」で囲んだ形や、ルビを付けた形を選べます。"
-        static let dynamicDictionary = "書式の展開"
-        static let dynamicDictionaryDetail = "単語に {datetime:YYYY/MM/DD} などを記述すると、入力時の値に変わります。"
-        static let commands = "コマンド"
-        static let commandsDetail = "登録した読みを変換して候補を選ぶと、アプリや Web ページが開きます。設定の「コマンド」で登録できます。"
-        static let commandsExample = "Claude を開く"
-        static let association = "連想変換"
-        static let associationDetail = "Shift + Space で、類義語と関連語を表示します。"
-        static let calculation = "計算"
-        static let calculationDetail = "「1+2*3=」と入力すると、計算結果を候補に表示します。"
-        static let postalCode = "郵便番号"
-        static let postalCodeDetail = "郵便番号を住所に変換します。"
-        static let date = "日付と時刻"
-        static let dateDetail = "「きょう」「いま」「なう」を日付と時刻に変換します。"
+        static let redo = "初期設定をやり直す"
+        static let tourLabel = "機能の紹介"
+        static let tour = "機能の紹介を表示"
     }
 
     enum Menu {
@@ -1177,6 +1081,7 @@ enum UIStrings {
         static let learningPause = "学習を一時停止"
         static let handwriting = "手書き入力"
         static let palette = "絵文字と記号"
+        static let tour = "機能の紹介…"
         static let checkForUpdates = "更新を確認…"
         static let registerWord = "単語の登録…"
         static let userDictionary = "ユーザー辞書…"

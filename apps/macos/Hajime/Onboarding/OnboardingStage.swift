@@ -1,327 +1,593 @@
-import AppKit
 import HajimeApplication
 import HajimeDomain
 import SwiftUI
 
-/// 初期設定の左の実演．入力欄の模型と，その下に候補ウィンドウと同じ部品(分岐図・一覧・案内・モード表示)を置き，台本のフレームを時間で切り替える
-struct OnboardingStage: NSViewRepresentable {
-    let page: OnboardingPage
-    let settings: HajimeDomain.Settings
-    var spotlight: OnboardingSpotlight?
-    var appMode = AppProfile.imeOff
-    /// 入力モードの表示のページで，macOS の表示を止めたあとの見え方を見せるか
-    var hidesSystemIndicator = false
+private typealias Space = DesignTokens.Size.Space
+private typealias Part = DesignTokens.Size.Part
+private typealias Size = DesignTokens.Size.Onboarding
+private typealias Shade = DesignTokens.Opacity.Onboarding
+private typealias Motion = DesignTokens.Motion.Onboarding
+private typealias Parts = DesignTokens.OnboardingParts.Part
 
-    func makeNSView(context: Context) -> DemoStageView {
-        DemoStageView()
-    }
+extension RGB {
+    var swiftUI: Color { Color(nsColor: color) }
+}
 
-    func updateNSView(_ view: DemoStageView, context: Context) {
-        // 台本は時刻を含むことがある(日付の実演)ので，ページ・見せている機能・設定が変わったときだけ作り直す
-        let key = "\(page.rawValue)-\(spotlight?.rawValue ?? -1)-\(appMode.rawValue)-\(hidesSystemIndicator)"
-        guard view.needsReplay(key: key, settings: settings) else { return }
-        view.play(DemoScripts.frames(for: page, settings: settings, spotlight: spotlight, appMode: appMode, hidesSystemIndicator: hidesSystemIndicator),
-                  settings: settings, key: key)
+/// 章の色(pages.json の color の名前)．知らない名前は最初の章の色
+struct OnboardingStageColors {
+    let ground: Color
+    let disc: Color
+    let text: Color
+
+    init(_ name: String) {
+        typealias Stage = DesignTokens.OnboardingStage
+        let colors: (RGB, RGB, RGB) = switch name {
+        case "blue": (Stage.Blue.ground, Stage.Blue.disc, Stage.Blue.text)
+        case "violet": (Stage.Violet.ground, Stage.Violet.disc, Stage.Violet.text)
+        case "teal": (Stage.Teal.ground, Stage.Teal.disc, Stage.Teal.text)
+        case "orange": (Stage.Orange.ground, Stage.Orange.disc, Stage.Orange.text)
+        case "crimson": (Stage.Crimson.ground, Stage.Crimson.disc, Stage.Crimson.text)
+        case "navy": (Stage.Navy.ground, Stage.Navy.disc, Stage.Navy.text)
+        case "green": (Stage.Green.ground, Stage.Green.disc, Stage.Green.text)
+        default: (Stage.Indigo.ground, Stage.Indigo.disc, Stage.Indigo.text)
+        }
+        (ground, disc, text) = (colors.0.swiftUI, colors.1.swiftUI, colors.2.swiftUI)
     }
 }
 
-@MainActor
-final class DemoStageView: NSView {
-    /// 見本の画像を書き出すとき(デバッグビルド)は，動かさずに最後のフレームを写す
-    static var showsLastFrameOnly = false
+/// 舞台の中の置き場所(舞台の左上から)．入力欄の文字は，測った位置に 1 つずつ置く(候補のウィンドウを文節の頭にそろえるため)
+struct OnboardingStageLayout {
+    let page: OnboardingGuide.Page
+    let frame: OnboardingFrame
+    /// 大きなウィンドウを出さないページか(入力欄を下げて真ん中に寄せる)
+    let isRoomy: Bool
+    let head: String?
+    let isTerminal: Bool
 
-    private typealias Size = DesignTokens.Size.Onboarding
+    static let font = NSFont.systemFont(ofSize: Size.fieldFontSize)
 
-    private let branch = BranchView()
-    private let list = CandidateView()
-    private let note = NoteView()
-    private let mode = ModeIndicatorView()
-    private let panelHost = ScaledHost()
-
-    private var frames: [DemoFrame] = []
-    private var index = 0
-    private var timer: Timer?
-    private var settings = HajimeDomain.Settings()
-    private var current: DemoFrame?
-
-    override var isFlipped: Bool { true }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        branch.fillsSurface = true
-        list.fillsSurface = true
-        mode.fillsSurface = true
-        branch.showsHints = false
-        addSubview(panelHost)
-        addSubview(mode)
+    static func width(_ text: some StringProtocol) -> CGFloat {
+        String(text).size(withAttributes: [.font: font]).width
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    private var key = ""
-
-    /// ページ・見せている機能(key)か設定が変わり，台本を始め直すか
-    func needsReplay(key: String, settings: HajimeDomain.Settings) -> Bool {
-        key != self.key || settings != self.settings
+    init(page: OnboardingGuide.Page, frame: OnboardingFrame, frames: [OnboardingFrame], guide: OnboardingGuide) {
+        self.page = page
+        self.frame = frame
+        isRoomy = frames.allSatisfy { $0.panelKind.map(["note", "predict", "reading"].contains) ?? true }
+        head = frame.app ?? (page.look == .doc ? guide.text("newDocument") : nil)
+        isTerminal = page.look == .term || (frame.app != nil && frame.app == guide.terminalName)
     }
 
-    /// 台本を始める
-    func play(_ frames: [DemoFrame], settings: HajimeDomain.Settings, key: String) {
-        self.key = key
-        self.frames = frames
-        self.settings = settings
-        timer?.invalidate()
-        // 「視差効果を減らす」が有効なら動かさず，最後のフレームだけを見せる
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Self.showsLastFrameOnly {
-            index = max(frames.count - 1, 0)
-            show(frames.last)
-            return
+    private var headHeight: CGFloat { head == nil ? 0 : Size.fieldHeadHeight }
+
+    /// 入力欄(上の帯を含む)．発言と帯は入力欄の上に足し，字の高さはどのページでもそろえる
+    var paper: CGRect {
+        let top = (isRoomy ? Size.fieldRoomyTop : Size.fieldTop) - headHeight + (page.bubble == nil ? 0 : Space.group)
+        return CGRect(x: Size.stagePadding, y: top, width: Size.stageWidth - Size.stagePadding * 2, height: Size.fieldHeight + headHeight)
+    }
+
+    /// 入力欄の，文字の行
+    var field: CGRect {
+        CGRect(x: paper.minX, y: paper.maxY - Size.fieldHeight, width: paper.width, height: Size.fieldHeight)
+    }
+
+    /// 絵だけを見せる場面か(入力欄を出さない)
+    var hidesPaper: Bool {
+        let isEmpty = frame.marked.isEmpty && frame.committed.isEmpty
+        return switch frame.panelKind {
+        case "game", "calcapp", "toast", "table", "file", "chips", "sync": true
+        case "form", "palette", "privacy": frame.committed.isEmpty
+        case "hand", "kb", "thumb", "ai", "swkeys": isEmpty
+        default: false
         }
-        index = 0
-        step()
     }
 
-    private func step() {
-        guard !frames.isEmpty else { return }
-        let frame = frames[index]
-        show(frame)
-        timer = Timer.scheduledTimer(withTimeInterval: frame.duration, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.index = (self.index + 1) % self.frames.count
-                self.step()
+    /// 押すキーの行の上の端(ウィンドウと絵は，ここまでに収める)
+    static var keysTop: CGFloat { Size.height - Size.stageFooterHeight - Space.group - Size.keycapHeight }
+
+    var textStart: CGFloat { paper.minX + Size.cardPadding }
+    var committedEnd: CGFloat { textStart + Self.width(frame.committed) }
+
+    /// 文節ごとの左端と幅
+    var segmentSpans: [(x: CGFloat, width: CGFloat)] {
+        var x = committedEnd
+        return frame.segments.map { segment in
+            let width = Self.width(segment.text)
+            defer { x += width + Space.fine }
+            return (x, width)
+        }
+    }
+
+    var textEnd: CGFloat { segmentSpans.last.map { $0.x + $0.width } ?? committedEnd }
+
+    /// 入力位置の x
+    var caretX: CGFloat {
+        guard frame.cursor > 0, let text = frame.segments.last?.text else { return textEnd }
+        return textEnd - Self.width(text.suffix(frame.cursor))
+    }
+
+    /// ウィンドウを出す位置の x(選んでいる文節の頭)
+    var anchorX: CGFloat {
+        var wanted = frame.segments.firstIndex { $0.style == .focused || $0.style == .uncertain } ?? 0
+        if case .object(let panel)? = frame.panel, case .number(let index)? = panel["at"] { wanted = Int(index) }
+        let spans = segmentSpans
+        return spans.indices.contains(wanted) ? spans[wanted].x : committedEnd
+    }
+
+    /// ウィンドウと絵を置く範囲．extra は入力欄との間
+    func area(below extra: CGFloat) -> CGRect {
+        let top = hidesPaper ? Size.fieldTop : paper.maxY + extra
+        return CGRect(x: Size.stagePadding, y: top, width: Size.stageWidth - Size.stagePadding * 2, height: Self.keysTop - Space.group - top)
+    }
+}
+
+/// 左の舞台: 章の色の背景に，入力欄の見本と，製品の部品で描いた候補のウィンドウを置く．下に押すキー，見出し，見方のボタンを出す
+struct OnboardingStageView: View {
+    @ObservedObject var model: OnboardingModel
+
+    private var colors: OnboardingStageColors { OnboardingStageColors(model.chapter.color) }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            background
+            if model.playback.mode == .trial, let trial = model.page.try {
+                OnboardingTrial(example: "\(model.guide.text("example"))  \(trial.input)", color: colors.text)
+                    .id(model.page.id)
+            } else if let frame = model.playback.frame {
+                scene(frame)
+                keys(frame)
+            }
+            footer
+            if model.isAssumed { assumedTag }
+        }
+        .frame(width: Size.stageWidth, height: Size.height, alignment: .topLeading)
+        .clipped()
+        .animation(model.reducesMotion ? nil : .easeInOut(duration: Motion.page / 1000), value: model.chapterIndex)
+    }
+
+    private var background: some View {
+        // 円の場所は，ページごとに少しずつ変える
+        let place = [(0.75, 0.85), (0.1, 0.8), (0.5, 0.95)][model.pageIndex % 3]
+        return ZStack(alignment: .topLeading) {
+            colors.ground
+            Circle().fill(colors.disc)
+                .frame(width: Size.discSize, height: Size.discSize)
+                .position(x: Size.stageWidth * place.0, y: Size.height * place.1)
+                .animation(model.reducesMotion ? nil : .easeInOut(duration: Motion.page / 1000), value: model.pageIndex)
+        }
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - 場面
+
+    private func scene(_ frame: OnboardingFrame) -> some View {
+        let layout = OnboardingStageLayout(page: model.page, frame: frame, frames: model.playback.frames, guide: model.guide)
+        let panel = model.panel(for: frame)
+        return ZStack(alignment: .topLeading) {
+            if !layout.hidesPaper {
+                if let bubble = model.page.bubble { self.bubble(bubble, above: layout.paper) }
+                OnboardingPaper(layout: layout, textChange: model.playback.textChange, commitChange: model.playback.commitChange,
+                                correction: Color(nsColor: ResolvedTheme.resolve(model.theme).correction), reducesMotion: model.reducesMotion)
+            }
+            self.panel(panel, frame: frame, layout: layout)
+                .modifier(Rise(lift: isDrawing(panel) ? Size.enterLift : Space.group, duration: isDrawing(panel) ? Motion.screenOpen : Motion.panelOpen,
+                               reducesMotion: model.reducesMotion))
+                .id(model.playback.panelChange)
+        }
+        .frame(width: Size.stageWidth, height: Size.height, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.guide.text("demo"))
+        .accessibilityValue(description(of: frame))
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    /// 読み上げる場面の中身．見出しと，入力欄の文字
+    private func description(of frame: OnboardingFrame) -> String {
+        [model.guide.macText(frame.caption), frame.committed + frame.segments.map(\.text).joined() + frame.after].filter { !$0.isEmpty }.joined(separator: "、")
+    }
+
+    private func isDrawing(_ panel: OnboardingPanel?) -> Bool {
+        if case .drawing? = panel { true } else { false }
+    }
+
+    @ViewBuilder private func panel(_ panel: OnboardingPanel?, frame: OnboardingFrame, layout: OnboardingStageLayout) -> some View {
+        let mode = model.shown("showsModeIndicator") == .bool(true) && !layout.hidesPaper ? model.playback.modeLabel : nil
+        ZStack(alignment: .topLeading) {
+            if case .drawing(let drawing)? = panel {
+                // 切り替えキーの絵は，入力欄の下に出るモード表示の分だけ下げる
+                let area = layout.area(below: drawing.kind == .switchKeys ? Size.rowHeight : Size.cardGap * 2)
+                OnboardingDrawingView(drawing: drawing, frame: frame, model: model, isAlone: frame.marked.isEmpty && frame.committed.isEmpty)
+                    .frame(width: area.width, height: area.height)
+                    .offset(x: area.minX, y: area.minY)
+            }
+            OnboardingWindows(panel: panel, mode: mode, theme: theme(for: frame), fontSize: model.number("candidateFontSize"),
+                              cellSize: model.number("paletteCellSize"), paletteScale: model.number("paletteScale"), layout: layout)
+        }
+    }
+
+    /// 候補のウィンドウの色．カスタムテーマのページは，選択の色と角の丸みを変えて見せる
+    private func theme(for frame: OnboardingFrame) -> ResolvedTheme {
+        let theme = ResolvedTheme.resolve(model.theme)
+        guard case .object(let panel)? = frame.panel else { return theme }
+        var tint: NSColor?
+        var radius: CGFloat?
+        if case .string(let text)? = panel["tint"] { tint = HexColor(text)?.color }
+        if case .number(let value)? = panel["radius"] { radius = CGFloat(value) }
+        return theme.customized(selection: tint, cornerRadius: radius)
+    }
+
+    private func bubble(_ text: String, above paper: CGRect) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(Parts.keycapText.swiftUI)
+            .padding(.horizontal, Size.cardPadding)
+            .frame(height: Size.bubbleHeight)
+            .background(Capsule().fill(Parts.keycap.swiftUI))
+            .offset(x: paper.minX, y: paper.minY - Space.group - Size.bubbleHeight)
+    }
+
+    // MARK: - 押すキー
+
+    /// 打った字のキーキャップを並べる数
+    private static let typedKeys = 9
+
+    @ViewBuilder private func keys(_ frame: OnboardingFrame) -> some View {
+        let awaited = model.playback.awaited
+        let shown = awaited ?? frame
+        HStack(spacing: Space.group) {
+            if !shown.keys.isEmpty {
+                ForEach(Array(shown.keys.enumerated()), id: \.offset) { _, key in
+                    OnboardingKeycap(label: model.guide.macKeyLabel(key, single: model.usesSingleKey), isPressed: shown.isDown && awaited == nil,
+                                     isAwaited: awaited != nil)
+                }
+            } else if let typed = shown.typed {
+                if awaited != nil {
+                    OnboardingKeycap(label: Self.label(ofTyped: typed), isAwaited: true)
+                } else {
+                    // 続けて打った字を，新しいものが右に来るように並べる
+                    let run = model.playback.typedRun(limit: Self.typedKeys)
+                    ForEach(Array(run.enumerated()), id: \.offset) { index, key in
+                        OnboardingKeycap(label: Self.label(ofTyped: key), isSmall: true).opacity(index + 1 == run.count ? 1 : Shade.keycapOld)
+                    }
+                }
+            }
+        }
+        .frame(width: Size.stageWidth, height: Size.keycapHeight)
+        .contentShape(Rectangle())
+        // キーボードを使わなくても進められるようにする
+        .onTapGesture { model.acceptKey() }
+        .allowsHitTesting(awaited != nil)
+        .offset(y: OnboardingStageLayout.keysTop)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(awaited.map { ([caption(for: $0)] + keyNames($0)).joined(separator: " ") } ?? "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.acceptKey() }
+        .accessibilityHidden(awaited == nil)
+    }
+
+    private static func label(ofTyped key: String) -> String { key == " " ? "Space" : key.uppercased() }
+
+    private func keyNames(_ frame: OnboardingFrame) -> [String] {
+        frame.typed.map { [Self.label(ofTyped: $0)] } ?? frame.keys.map { model.guide.macKeyLabel($0, single: model.usesSingleKey) }
+    }
+
+    // MARK: - 見出しと見方
+
+    private func caption(for awaited: OnboardingFrame) -> String {
+        model.guide.text(awaited.typed == nil ? "pressKey" : "typeKeys")
+    }
+
+    private var caption: String {
+        if model.playback.mode == .trial, let trial = model.page.try { return model.guide.macText(trial.text) }
+        if let awaited = model.playback.awaited { return caption(for: awaited) }
+        return model.guide.macText(model.playback.frame?.caption ?? "")
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(caption)
+                .font(.headline)
+                .foregroundStyle(colors.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            HStack(spacing: Space.group) {
+                modeButton(.watch, "play")
+                if model.playback.frames.contains(where: \.waits) { modeButton(.keys, "keys") }
+                if model.page.try != nil { modeButton(.trial, "try") }
+                Spacer(minLength: 0)
+                if model.playback.isStill {
+                    stills
+                } else if model.playback.mode != .trial {
+                    Button(model.guide.text("again")) { model.play(model.playback.mode) }
+                        .buttonStyle(StageButtonStyle(text: colors.text))
+                }
+            }
+        }
+        .padding(.horizontal, Size.stagePadding)
+        .padding(.vertical, Space.window)
+        .frame(width: Size.stageWidth, height: Size.stageFooterHeight)
+        .background(Parts.footer.swiftUI.opacity(Shade.stageFooter))
+        .overlay(alignment: .bottomLeading) { meter }
+        .offset(y: Size.height - Size.stageFooterHeight)
+    }
+
+    private func modeButton(_ mode: OnboardingPlayback.Mode, _ name: String) -> some View {
+        let isSelected = model.playback.mode == mode
+        return Button(model.guide.text(name)) { model.play(mode) }
+            .buttonStyle(StageButtonStyle(text: colors.text, isSelected: isSelected))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// 動きを減らすときに，場面を番号で選ぶ
+    private var stills: some View {
+        HStack(spacing: Space.inline) {
+            ForEach(Array(model.playback.stills.enumerated()), id: \.offset) { number, index in
+                let isSelected = model.playback.index == index
+                Button(String(number + 1)) { model.showStill(number) }
+                    .buttonStyle(StageButtonStyle(text: colors.text, isSelected: isSelected, diameter: Size.stillSize))
+                    .accessibilityLabel("\(model.guide.text("scene")) \(number + 1)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { timer?.invalidate() }
-    }
-
-    private func show(_ frame: DemoFrame?) {
-        current = frame
-        let theme = ResolvedTheme.resolve(ThemeChoice(settings), appearance: effectiveAppearance)
-        let fontSize = CGFloat(settings.candidateFontSize)
-        var content: NSView?
-        var natural = NSSize.zero
-        switch frame?.panel {
-        case .lattice(let panel)?:
-            branch.theme = theme
-            branch.fontSize = fontSize
-            branch.keys = settings.keymap
-            branch.panel = panel
-            natural = branch.fittingSize(for: panel)
-            content = branch
-        case .list(let panel)?:
-            list.theme = theme
-            list.fontSize = fontSize
-            list.keys = settings.keymap
-            list.panel = panel
-            natural = list.fittingSize(for: panel)
-            content = list
-        case .note(let value)?:
-            note.theme = theme
-            note.note = value
-            natural = note.fittingSize
-            content = note
-        case nil:
-            content = nil
-        }
-        panelHost.set(content, natural: natural)
-        mode.isHidden = frame?.mode == nil
-        if let label = frame?.mode {
-            mode.theme = theme
-            mode.label = label
-        }
-        needsLayout = true
-        needsDisplay = true
-    }
-
-    // MARK: - 配置
-
-    private var fieldRect: NSRect {
-        // タイトルバーの下から，舞台の上 1/4 ほどに置く(下に候補のウィンドウを広げる場所を空ける)
-        NSRect(x: Size.stagePadding, y: Size.fieldTop, width: bounds.width - Size.stagePadding * 2, height: Size.fieldHeight)
-    }
-
-    private var textAttributes: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: Size.fieldFontSize), .foregroundColor: NSColor.labelColor]
-    }
-
-    /// 確定した文字の後ろ(組み立て中の文字の始まり)と，文字の終わりの x
-    private var textPositions: (markedStart: CGFloat, end: CGFloat) {
-        let start = fieldRect.minX + Size.cardPadding
-        let committed = (current?.committed ?? "").size(withAttributes: textAttributes).width
-        let marked = (current?.marked.text ?? "").size(withAttributes: textAttributes).width
-        return (start + committed, start + committed + marked)
-    }
-
-    /// 入力位置(縦線)の x．組み立て中の文字は，文節ごとに segmentGap だけ空けて描く(draw と同じ)
-    private var caretX: CGFloat {
-        let attributes = textAttributes
-        var x = fieldRect.minX + Size.cardPadding + (current?.committed ?? "").size(withAttributes: attributes).width
-        for segment in current?.marked.segments ?? [] {
-            x += segment.text.size(withAttributes: attributes).width + Self.segmentGap
-        }
-        return x.rounded()
-    }
-
-    /// 組み立て中の文字の文節のあいだ
-    private static let segmentGap: CGFloat = 2
-
-    override func layout() {
-        super.layout()
-        let field = fieldRect
-        let positions = textPositions
-        let top = field.maxY + Size.demoGap
-        let available = NSSize(width: bounds.width - Size.stagePadding * 2, height: bounds.height - top - Size.stagePadding)
-        let size = panelHost.fittingSize(in: available)
-        let x = min(max(positions.markedStart - Size.cardPadding, Size.stagePadding), bounds.width - Size.stagePadding - size.width)
-        panelHost.frame = NSRect(x: x.rounded(), y: top, width: size.width, height: size.height)
-        let modeSize = mode.fittingSize
-        if current?.modeAbove == true {
-            // 本物と同じく入力位置の行の上に出すフレーム(macOS の表示と並べて見せる)では，入力欄の上に，入力位置と中心をそろえて置く
-            mode.frame = NSRect(x: (caretX - modeSize.width / 2).rounded(), y: field.minY - Size.demoGap - modeSize.height,
-                                width: modeSize.width, height: modeSize.height)
-        } else {
-            mode.frame = NSRect(x: min(positions.end + DesignTokens.Size.Space.group, bounds.width - Size.stagePadding - modeSize.width).rounded(),
-                                y: top, width: modeSize.width, height: modeSize.height)
+    /// 設定の秒数を待っているあいだ，下の端の線を伸ばす
+    @ViewBuilder private var meter: some View {
+        if let frame = model.playback.frame, frame.isMeter, model.playback.mode != .trial {
+            Meter(duration: frame.duration, reducesMotion: model.reducesMotion).id(model.playback.index)
         }
     }
 
-    // MARK: - 入力欄の模型
-
-    override func draw(_ dirtyRect: NSRect) {
-        let field = fieldRect
-        let path = NSBezierPath(roundedRect: field, xRadius: Size.fieldRadius, yRadius: Size.fieldRadius)
-        NSColor.textBackgroundColor.withAlphaComponent(DesignTokens.Opacity.Onboarding.field).setFill()
-        path.fill()
-        NSColor.separatorColor.setStroke()
-        path.lineWidth = 1
-        path.stroke()
-
-        let attributes = textAttributes
-        let font = NSFont.systemFont(ofSize: Size.fieldFontSize)
-        // 座標は上から下へ(isFlipped)．文字の行の高さを入力欄の真ん中にそろえる
-        let lineHeight = font.ascender - font.descender
-        let lineTop = (field.midY - lineHeight / 2).rounded()
-        let baselineY = lineTop + font.ascender
-        var x = field.minX + Size.cardPadding
-        let theme = ResolvedTheme.resolve(ThemeChoice(settings), appearance: effectiveAppearance)
-        func drawText(_ text: String) -> CGFloat {
-            let width = text.size(withAttributes: attributes).width
-            text.draw(at: NSPoint(x: x, y: baselineY - font.ascender), withAttributes: attributes)
-            return width
-        }
-        x += drawText(current?.committed ?? "")
-        let underlineY = baselineY + font.descender.magnitude / 2 + 2
-        for segment in current?.marked.segments ?? [] {
-            let from = x
-            x += drawText(segment.text)
-            switch segment.style {
-            case .reading, .converted:
-                NSColor.secondaryLabelColor.setFill()
-                NSRect(x: from, y: underlineY, width: x - from, height: 1).fill()
-            case .focused:
-                NSColor.labelColor.setFill()
-                NSRect(x: from, y: underlineY - 0.5, width: x - from, height: 2).fill()
-            case .correction:
-                GlassDrawing.drawUnderline(from: from, to: x, y: underlineY, color: theme.correction, dotted: true, theme: theme)
-            }
-            x += Self.segmentGap
-        }
-        // 入力位置
-        NSColor.controlAccentColor.setFill()
-        NSRect(x: x.rounded(), y: lineTop, width: 2, height: lineHeight).fill()
-        if let application = current?.application {
-            drawApplicationTab(application, above: field)
-        }
-        if let label = current?.systemMode {
-            drawSystemIndicator(label, caretX: x.rounded(), below: field)
-        }
-        if let key = current?.key {
-            drawKey(key, above: field)
-        }
-    }
-
-    /// 押したキーを，入力欄の右上にキーキャップで出す．アプリの名前のタグと同じ高さにそろえ，入力欄と同じ背景と枠線にする
-    private func drawKey(_ name: String, above field: NSRect) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: Size.applicationTabFontSize, weight: .semibold),
-                                                         .foregroundColor: NSColor.labelColor]
-        let text = name.size(withAttributes: attributes)
-        let height = text.height + DesignTokens.Size.Part.tagPaddingY * 2
-        let width = text.width + DesignTokens.Size.Part.fieldPaddingX * 2
-        let cap = NSRect(x: field.maxX - width, y: field.minY - DesignTokens.Size.Space.stack - height, width: width, height: height)
-        let radius = DesignTokens.Size.Part.tagRadius
-        let path = NSBezierPath(roundedRect: cap.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
-        NSColor.textBackgroundColor.withAlphaComponent(DesignTokens.Opacity.Onboarding.field).setFill()
-        path.fill()
-        NSColor.separatorColor.setStroke()
-        path.lineWidth = DesignTokens.Size.Part.stroke
-        path.stroke()
-        name.draw(at: NSPoint(x: cap.minX + DesignTokens.Size.Part.fieldPaddingX, y: cap.minY + DesignTokens.Size.Part.tagPaddingY), withAttributes: attributes)
-    }
-
-    /// macOS が入力位置の下に出す入力ソースの表示の模型．アクセントカラーの面に白い字で，入力位置の真下に出す
-    private func drawSystemIndicator(_ label: String, caretX: CGFloat, below field: NSRect) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: Size.applicationTabFontSize, weight: .semibold),
-                                                         .foregroundColor: NSColor.white]
-        let text = label.size(withAttributes: attributes)
-        let height = text.height + DesignTokens.Size.Part.tagPaddingY * 2
-        let width = max(text.width + DesignTokens.Size.Part.fieldPaddingX * 2, height)
-        let bubble = NSRect(x: (caretX - width / 2).rounded(), y: field.maxY + Size.demoGap, width: width, height: height)
-        let path = NSBezierPath(roundedRect: bubble, xRadius: DesignTokens.Size.Part.tagRadius, yRadius: DesignTokens.Size.Part.tagRadius)
-        NSColor.controlAccentColor.setFill()
-        path.fill()
-        label.draw(at: NSPoint(x: (bubble.midX - text.width / 2).rounded(), y: bubble.minY + DesignTokens.Size.Part.tagPaddingY), withAttributes: attributes)
-    }
-
-    /// 入力欄の上に，入力先のアプリの名前をウィンドウの見出しのように出す
-    private func drawApplicationTab(_ name: String, above field: NSRect) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: Size.applicationTabFontSize, weight: .semibold),
-                                                         .foregroundColor: NSColor.secondaryLabelColor]
-        let text = name.size(withAttributes: attributes)
-        // タグの形(1 行の欄の左右の余白，タグの上下の余白)にし，入力欄の上に stack だけ離して置く
-        let height = text.height + DesignTokens.Size.Part.tagPaddingY * 2
-        let tab = NSRect(x: field.minX, y: field.minY - DesignTokens.Size.Space.stack - height,
-                         width: text.width + DesignTokens.Size.Part.fieldPaddingX * 2, height: height)
-        let path = NSBezierPath(roundedRect: tab, xRadius: tab.height / 2, yRadius: tab.height / 2)
-        NSColor.controlAccentColor.withAlphaComponent(DesignTokens.Opacity.Onboarding.cardSelected).setFill()
-        path.fill()
-        name.draw(at: NSPoint(x: tab.minX + DesignTokens.Size.Part.fieldPaddingX, y: tab.minY + DesignTokens.Size.Part.tagPaddingY), withAttributes: attributes)
+    /// 仮にオンで見せていることを添える
+    private var assumedTag: some View {
+        Text(model.guide.text("asOn"))
+            .font(.caption)
+            .foregroundStyle(colors.text)
+            .padding(.horizontal, Space.group)
+            .frame(height: Size.stillSize)
+            .background(Capsule().fill(Parts.footer.swiftUI.opacity(Shade.stageFooter)))
+            .padding(Space.window)
+            .frame(width: Size.stageWidth, alignment: .trailing)
     }
 }
 
-/// 中の部品を描いた大きさ(natural)のまま持ち，枠が狭ければ座標の比(bounds)で縮めて描く
-@MainActor
-final class ScaledHost: NSView {
-    private var content: NSView?
-    private var natural = NSSize.zero
+/// 設定の秒数だけ，左から右へ伸びる線
+private struct Meter: View {
+    let duration: Double
+    let reducesMotion: Bool
+    @State private var isFull = false
 
-    override var isFlipped: Bool { true }
+    var body: some View {
+        Rectangle().fill(Parts.highlight.swiftUI)
+            .frame(width: isFull || reducesMotion ? Size.stageWidth : 0, height: Size.meterHeight)
+            .onAppear { withAnimation(.linear(duration: duration / 1000)) { isFull = true } }
+            .accessibilityHidden(true)
+    }
+}
 
-    func set(_ view: NSView?, natural: NSSize) {
-        if content !== view {
-            content?.removeFromSuperview()
-            if let view { addSubview(view) }
-            content = view
+/// 出たときに，下から浮かび上がらせる
+struct Rise: ViewModifier {
+    let lift: CGFloat
+    /// ミリ秒
+    let duration: Double
+    let reducesMotion: Bool
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        let shown = isShown || reducesMotion
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : lift)
+            .onAppear { withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: duration / 1000)) { isShown = true } }
+    }
+}
+
+/// 出てから薄くなって消える
+private struct FadeOut: ViewModifier {
+    /// ミリ秒
+    let duration: Double
+    @State private var isGone = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isGone ? 0 : 1)
+            .onAppear { withAnimation(.easeOut(duration: duration / 1000)) { isGone = true } }
+    }
+}
+
+/// 舞台の下のボタン(見方・もう一度・場面の番号)
+private struct StageButtonStyle: ButtonStyle {
+    let text: Color
+    var isSelected = false
+    /// 丸いボタンの大きさ．無ければ文字に合わせた横長の形
+    var diameter: CGFloat?
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout)
+            .monospacedDigit()
+            .foregroundStyle(isSelected ? Parts.keycapText.swiftUI : text)
+            .padding(.horizontal, diameter == nil ? Size.cardPadding : 0)
+            .frame(width: diameter, height: diameter ?? Size.modeHeight)
+            .background(Capsule().fill(isSelected ? Parts.keycap.swiftUI : text.opacity(configuration.isPressed ? Shade.stageButton * 2 : Shade.stageButton)))
+            .contentShape(Capsule())
+    }
+}
+
+/// 押すキー．小さいものは，続けて打った字
+private struct OnboardingKeycap: View {
+    let label: String
+    var isSmall = false
+    var isPressed = false
+    var isAwaited = false
+
+    var body: some View {
+        let height = isSmall ? Size.keycapSmallHeight : Size.keycapHeight
+        let depth = isSmall ? Space.fine : Size.keycapDepth
+        let shape = RoundedRectangle(cornerRadius: isSmall ? Part.rowRadius : Size.keycapRadius, style: .continuous)
+        Text(label)
+            .font(isSmall ? .callout.weight(.semibold) : .title3.weight(.semibold))
+            .foregroundStyle(Parts.keycapText.swiftUI)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, isSmall ? Space.inset : Space.window)
+            .frame(minWidth: height)
+            .frame(height: height)
+            .background(shape.fill(Parts.keycap.swiftUI))
+            .overlay(shape.strokeBorder(Parts.highlight.swiftUI, lineWidth: isAwaited ? Size.meterHeight : 0))
+            .offset(y: isPressed ? depth : 0)
+            .background(shape.fill(Parts.shadow.swiftUI.opacity(Shade.keycapShadow)).offset(y: depth))
+    }
+}
+
+/// 入力欄の見本．上に文書かアプリの名前の帯を付ける
+private struct OnboardingPaper: View {
+    let layout: OnboardingStageLayout
+    let textChange: Int
+    let commitChange: Int
+    let correction: Color
+    let reducesMotion: Bool
+
+    private var isTerminal: Bool { layout.isTerminal }
+    private var ink: Color { isTerminal ? Parts.terminalText.swiftUI : Color(nsColor: .labelColor) }
+    private var lineHeight: CGFloat {
+        (OnboardingStageLayout.font.ascender - OnboardingStageLayout.font.descender).rounded(.up)
+    }
+    private var lineTop: CGFloat { (layout.field.midY - lineHeight / 2).rounded() }
+
+    var body: some View {
+        let paper = layout.paper
+        let shape = RoundedRectangle(cornerRadius: layout.page.look == .chat ? Size.fieldHeight / 2 : Size.fieldRadius, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            shape.fill(isTerminal ? Parts.terminal.swiftUI : Color(nsColor: .textBackgroundColor))
+                .background(shape.fill(Parts.shadow.swiftUI.opacity(Shade.keycapShadow)).offset(y: Space.fine))
+                .frame(width: paper.width, height: paper.height)
+                .offset(x: paper.minX, y: paper.minY)
+            if let head = layout.head { self.head(head) }
+            text
+                .frame(width: paper.maxX, height: Size.height, alignment: .topLeading)
+                .clipped()
         }
-        self.natural = natural
-        view?.frame = NSRect(origin: .zero, size: natural)
-        isHidden = view == nil
-        needsLayout = true
     }
 
-    func fittingSize(in available: NSSize) -> NSSize {
-        guard natural.width > 0, natural.height > 0 else { return .zero }
-        let scale = min(1, available.width / natural.width, available.height / natural.height)
-        return NSSize(width: (natural.width * scale).rounded(), height: (natural.height * scale).rounded())
+    private func head(_ title: String) -> some View {
+        Text(title)
+            .font(.callout)
+            .foregroundStyle(ink.opacity(Shade.swatchText))
+            .padding(.horizontal, Size.cardPadding)
+            .frame(width: layout.paper.width, height: Size.fieldHeadHeight, alignment: .leading)
+            .overlay(alignment: .bottom) { ink.opacity(Shade.fieldStroke).frame(height: Part.stroke) }
+            .offset(x: layout.paper.minX, y: layout.paper.minY)
     }
 
-    override func layout() {
-        super.layout()
-        bounds = NSRect(origin: .zero, size: natural)
+    private func line(_ text: some StringProtocol, x: CGFloat, color: Color) -> some View {
+        Text(String(text))
+            .font(Font(OnboardingStageLayout.font))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(height: lineHeight)
+            .offset(x: x, y: lineTop)
+    }
+
+    private func band(from start: CGFloat, to end: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).fill(Color.accentColor.opacity(Shade.selection))
+            .frame(width: max(end - start, 0), height: lineHeight)
+            .offset(x: start, y: lineTop)
+    }
+
+    private var text: some View {
+        let frame = layout.frame
+        return ZStack(alignment: .topLeading) {
+            // 確定した直後は，文字の背景を付けて薄くしていく
+            if commitChange > 0, !reducesMotion, frame.marked.isEmpty {
+                band(from: layout.textStart, to: layout.committedEnd).modifier(FadeOut(duration: Motion.commit)).id(commitChange)
+            }
+            if let selection = frame.selection {
+                let start = layout.textStart + OnboardingStageLayout.width(frame.committed.prefix(selection.lowerBound))
+                band(from: start, to: layout.textStart + OnboardingStageLayout.width(frame.committed.prefix(selection.upperBound)))
+            }
+            line(frame.committed, x: layout.textStart, color: ink)
+            ForEach(Array(zip(frame.segments, layout.segmentSpans).enumerated()), id: \.offset) { _, item in
+                segment(item.0, x: item.1.x, width: item.1.width)
+            }
+            line(frame.after, x: layout.textEnd + Space.fine, color: ink)
+            // 選んでいる文節があるあいだは，入力位置を出さない
+            if !frame.segments.contains(where: { $0.style == .focused }) {
+                Rectangle().fill(Color.accentColor)
+                    .frame(width: Space.fine, height: lineHeight)
+                    .offset(x: layout.caretX.rounded(), y: lineTop)
+            }
+        }
+    }
+
+    @ViewBuilder private func segment(_ segment: OnboardingFrame.Segment, x: CGFloat, width: CGFloat) -> some View {
+        switch segment.style {
+        case .reading:
+            line(segment.text, x: x, color: ink)
+        case .corrected:
+            // 修正した文字は，修正の色からふつうの色に戻す
+            line(segment.text, x: x, color: ink)
+            if !reducesMotion { line(segment.text, x: x, color: correction).modifier(FadeOut(duration: Motion.correct * 2)).id(textChange) }
+        case .converted, .focused, .uncertain:
+            line(segment.text, x: x, color: ink)
+                .modifier(Rise(lift: Space.inset, duration: Motion.convert, reducesMotion: reducesMotion))
+                .id(textChange)
+        }
+        underline(segment.style, width: width)
+            .frame(width: width, height: Space.fine, alignment: .top)
+            .offset(x: x, y: lineTop + lineHeight)
+    }
+
+    @ViewBuilder private func underline(_ style: OnboardingFrame.Style, width: CGFloat) -> some View {
+        switch style {
+        case .reading, .converted: Rectangle().fill(ink.opacity(Shade.swatchText)).frame(height: Part.stroke)
+        case .focused: Rectangle().fill(ink)
+        case .corrected: Dashes().stroke(correction, style: StrokeStyle(lineWidth: Space.fine, dash: [Space.fine, Space.fine]))
+        case .uncertain: Dashes().stroke(Color(nsColor: .systemOrange), style: StrokeStyle(lineWidth: Space.fine, dash: [Space.group, Space.fine]))
+        }
+    }
+}
+
+/// 左から右への 1 本の線
+struct Dashes: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        }
+    }
+}
+
+/// 「試し入力」: 舞台に打つ欄を出し，利用者がふだんどおり Hajime IME で打って試す．
+/// 欄は OS の標準の部品なので，入力メソッドは，ほかのアプリの入力欄と同じ道筋で働く．打った文字は読まず，どこにも書かない．ページを移ると消える
+private struct OnboardingTrial: View {
+    let example: String
+    let color: Color
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.group) {
+            Text(example)
+                .font(.headline)
+                .foregroundStyle(color)
+                .textSelection(.enabled)
+            TextEditor(text: $text)
+                .font(Font(OnboardingStageLayout.font))
+                .autocorrectionDisabled()
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, Space.group)
+                .padding(.vertical, Size.cardPadding)
+                .frame(height: Size.fieldHeight * 2)
+                .background(RoundedRectangle(cornerRadius: Size.fieldRadius, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
+                .focused($isFocused)
+                .accessibilityLabel(example)
+        }
+        .padding(.horizontal, Size.stagePadding)
+        .frame(width: Size.stageWidth, alignment: .leading)
+        .offset(y: Size.fieldTop)
+        .onAppear { isFocused = true }
     }
 }
