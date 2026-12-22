@@ -295,7 +295,7 @@ public struct Settings: Sendable, Equatable {
     public var theme = ThemePreference.automatic
     public var candidateFontSize = 15.0
     /// 日本語と英数を切り替えたときに，入力位置の近くにモードを出す
-    public var showsModeIndicator = true
+    public var showsModeIndicator = DefaultSettings.showsModeIndicator
     /// モードの表示を出しておく時間(秒)
     public var modeIndicatorDuration = 0.8
     /// パレットの列の数
