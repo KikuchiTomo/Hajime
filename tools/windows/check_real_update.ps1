@@ -57,6 +57,9 @@ function Invoke-Typing([string]$Msi, [string]$Name) {
     $rows = @(Get-Content $output -Encoding utf8 | Where-Object { $_ -like "打`t*" } | ForEach-Object { $f = $_ -split "`t"; [pscustomobject]@{ At = [datetime]::ParseExact($f[1], 'HH:mm:ss.fff', $null); Text = $f[2]; Window = $f[3] } })
     $good = $null; $worst = 0; $where = ''
     foreach ($row in $rows) { if ($row.Text -match '今日') { if ($good) { $span = ($row.At - $good).TotalMilliseconds; if ($span -gt $worst) { $worst = $span; $where = $good.ToString('HH:mm:ss.fff') } }; $good = $row.At } }
+    # 最後まで漢字に戻らなかったときも数える
+    if ($good -and $rows) { $span = ($rows[-1].At - $good).TotalMilliseconds; if ($span -gt $worst) { $worst = $span; $where = $good.ToString('HH:mm:ss.fff') } }
+    $script:tail = if ($rows) { $rows[-1].Text } else { '' }
     Write-Host "結果 ${Name}: 終了コード $($process.ExitCode)，かかった時間 $([int]($done / 1000)) 秒(始め $($begin.ToString('HH:mm:ss')))，エンジンがいなかった最長 $gap ミリ秒，漢字と漢字のあいだの最長 $([int]$worst) ミリ秒($where から．ふだんは約 1000)"
     $rows | Group-Object { if ($_.Text -match '今日') { '漢字' } else { "ほか [$($_.Text)] $($_.Window)" } } | ForEach-Object { Write-Host "    $($_.Name): $($_.Count) 回" }
     Get-Content $log | Where-Object { $_ -match 'SwitchSave|SwitchStop|SwitchStart|RetireOldVersions|RestoreOldVersions|RollbackStart|RollbackStop|RollbackRegister|held in use|使用中' -and $_ -notmatch 'PROPERTY CHANGE|Property\(|condition' } | Select-Object -First 45 | ForEach-Object { $line = $_.Trim(); Write-Host "    log: $($line.Substring(0, [Math]::Min(230, $line.Length)))" }
@@ -95,6 +98,7 @@ if ($Broken) {
     Check ($text -notmatch '今日') '壊れた状態では打てない(壊せている)'
 } elseif ($Fail) {
     $code = Invoke-Typing $Fail 'fail'
+    Check ($tail -match '今日') "失敗のあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)"
     Check ($code -eq 1603) "失敗するインストーラーは失敗した ($code)"
     $after = Get-State; $after | Format-List | Out-Host
     foreach ($name in 'Engine', 'Dll64', 'Dll32', 'Run') { Check ($after.$name -eq $before.$name) "失敗のあと，$name が前の版に戻った" }
@@ -115,6 +119,7 @@ if ($Broken) {
     Write-Host "壊れた版からの上書き: $([int]$clock.Elapsed.TotalSeconds) 秒"
     Start-Sleep 5
 } else { $code = Invoke-Typing $Next 'update' }
+if (-not $Broken) { Check ($tail -match '今日') "上書きのあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)" }
 Check ($code -in 0, 3010) "上書きできた ($code)"
 $after = Get-State; $after | Format-List | Out-Host
 Check ($after.Engine -like "$install\app\*\hajime-engine.exe") "新しいエンジンだけが動いている"

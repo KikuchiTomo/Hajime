@@ -81,6 +81,14 @@ static class Program {
         Console.WriteLine(step + "\t" + text);
         Console.Out.Flush();
     }
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    // 前に出ている窓の持ち主(コンソールの窓なら，そのコンソールを使っているプログラム)
+    static string Owner() {
+        uint identifier;
+        GetWindowThreadProcessId(GetForegroundWindow(), out identifier);
+        try { var owner = System.Diagnostics.Process.GetProcessById((int)identifier); return owner.ProcessName + (owner.Id == System.Diagnostics.Process.GetCurrentProcess().Id ? "(自分)" : ""); }
+        catch (Exception) { return "?" + identifier; }
+    }
     static string Foreground() {
         var name = new StringBuilder(128);
         GetClassNameW(GetForegroundWindow(), name, name.Capacity);
@@ -113,7 +121,7 @@ static class Program {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 string at = DateTime.Now.ToString("HH:mm:ss.fff");
                 Type("kyou"); Thread.Sleep(250); Press(0x0D); Thread.Sleep(150);
-                Note("打", at + "\t" + Text() + "\t" + Foreground().Split('[')[0]);
+                Note("打", at + "\t" + Text() + "\t" + Foreground().Split('[')[0] + " " + Owner());
                 window.Dispatcher.Invoke(new Action(() => box.Clear()));
                 Thread.Sleep((int)Math.Max(0, 1000 - clock.ElapsedMilliseconds));
             }
