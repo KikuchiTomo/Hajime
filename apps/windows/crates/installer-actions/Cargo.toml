@@ -1,0 +1,26 @@
+[package]
+name = "installer-actions"
+description = "インストーラーが動かす処理の DLL．インストーラーの中だけに入れ，PC には置かない"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "hajime_installer_actions"
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(windows)'.dependencies]
+windows-core.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_ApplicationInstallationAndServicing",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Environment",
+    "Win32_System_Threading",
+] }
+
+[lints]
+workspace = true

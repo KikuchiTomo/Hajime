@@ -8,7 +8,7 @@
 #     上書きで元どおりになり，削除もできること
 #   - 削除で，何も残らないこと
 #
-# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -OldTsf <v0.4.4 の hajime_tsf.dll> -OldTsf32 <32 ビット> -Work <作業フォルダ>
+# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -OldTsf <v0.4.4 の hajime_tsf.dll> -OldTsf32 <32 ビット> -Actions <hajime_installer_actions.dll> -Work <作業フォルダ>
 #   wix(dotnet tool)と，タグ v0.4.4 を取得したリポジトリが要る
 param(
     [Parameter(Mandatory = $true)][string]$Tsf,
@@ -16,6 +16,7 @@ param(
     # 古い版の定義は，古い版の DLL が公開する関数を呼ぶ．今の DLL を入れると，関数が無くて止まる
     [Parameter(Mandatory = $true)][string]$OldTsf,
     [Parameter(Mandatory = $true)][string]$OldTsf32,
+    [Parameter(Mandatory = $true)][string]$Actions,
     [Parameter(Mandatory = $true)][string]$Work,
     # 切り替えでエンジンがいない時間の上限(ミリ秒)
     [int]$MaximumGap = 5000
@@ -28,6 +29,7 @@ if (Test-Path $install) { throw "$install があります．Hajime IME の入っ
 $Tsf = (Resolve-Path $Tsf).Path
 $Tsf32 = (Resolve-Path $Tsf32).Path
 $OldTsf = (Resolve-Path $OldTsf).Path
+$Actions = (Resolve-Path $Actions).Path
 $OldTsf32 = (Resolve-Path $OldTsf32).Path
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $Work = (Resolve-Path $Work).Path
@@ -132,6 +134,7 @@ function New-Package([string]$Version, [string]$Dictionary, [switch]$Broken, [st
     New-Item -ItemType Directory -Force -Path "$stage\x86" | Out-Null
     if ($Broken) { New-File "$stage\hajime_tsf.dll" 'broken' } else { Copy-Item $Tsf "$stage\hajime_tsf.dll" }
     Copy-Item $Tsf32 "$stage\x86\hajime_tsf.dll"
+    Copy-Item $Actions $stage
     foreach ($name in 'hajime-engine', 'hajime-candidates') { Copy-Item $engine "$stage\app\$Version\$name.exe" }
     Copy-Item $engine "$stage\hajime-settings.exe"
     $definition = Join-Path $root 'apps\windows\installer\hajime.wxs'
@@ -191,6 +194,11 @@ function Test-Restored([string]$Engine, [string]$Version) {
     foreach ($attempt in 1..50) { if ((@(Get-EnginePath) -join ',') -eq $Engine) { break }; Start-Sleep -Milliseconds 100 }
     $paths = @(Get-EnginePath) -join ','
     if ($paths -ne $Engine) { $wrong += "動いているエンジンが [$paths]" }
+    # 起動し直したエンジンが，管理者や SYSTEM でなく，利用者のセッションで利用者として動いていること
+    foreach ($process in Get-CimInstance Win32_Process | Where-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) -in $engines }) {
+        $owner = (Invoke-CimMethod $process -MethodName GetOwner).User
+        if ($owner -ne $env:USERNAME -or $process.SessionId -ne (Get-Process -Id $PID).SessionId) { $wrong += "エンジンが $owner，セッション $($process.SessionId) で動いている" }
+    }
     $run = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime
     if ($run -ne "`"$Engine`"") { $wrong += "ログオンのときの起動が [$run]" }
     $class = 'CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}\InprocServer32'

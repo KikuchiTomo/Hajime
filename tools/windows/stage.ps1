@@ -1,6 +1,7 @@
 ﻿# 配布するファイルを，インストール先と同じ形に集める(core の InstallationLayout・apps/windows/crates/ipc/src/installation.rs と同じ決まり)．
 #   hajime-settings.exe・ライセンスの表示   インストール先の直下(ピン留めと，動いているアプリが読み込んだ古い版の DLL が，この場所の設定の画面を使う)
 #   hajime_tsf.dll・x86\hajime_tsf.dll      インストーラーが tsf\<版>\ に置く
+#   hajime_installer_actions.dll           インストーラーの中だけに入れ，PC には置かない
 #   app\<版>\                              エンジン・候補ウィンドウ・それが使う DLL と小さいデータ
 #   data\<種類>-<中身のハッシュ>\          モデルと辞書．中身が同じなら，版が変わっても同じ場所になり，更新で置き直さない
 # 更新のあいだも古いエンジンが動き続けられるよう，古い版と新しい版で，使っているファイルの場所が重ならないようにする
@@ -29,6 +30,7 @@ $data = Join-Path $Output 'data'
 New-Item -ItemType Directory -Force -Path $app, $data | Out-Null
 
 Copy-Item (Join-Path $rust 'release\hajime_tsf.dll') $Output
+Copy-Item (Join-Path $rust 'release\hajime_installer_actions.dll') $Output
 # エンジンと候補ウィンドウは，ビルドしたときと違う名前にする．v0.4.4 までのインストーラーは，更新で外されるときに
 # hajime-engine-host.exe と hajime-candidate-ui.exe を名前で止める(配布済みで直せない)．同じ名前だと，切り替えたばかりの新しいエンジンが止められる
 Copy-Item (Join-Path $rust 'release\hajime-candidate-ui.exe') (Join-Path $app 'hajime-candidates.exe')
@@ -104,7 +106,7 @@ $folders = foreach ($name in @('Dictionary', 'Zenzai', 'Jinen', 'LanguageModel',
 }
 [IO.File]::WriteAllLines((Join-Path $app 'data-folders.txt'), [string[]]$folders)
 
-$required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime-settings.exe', 'LICENSES\Apache-2.0.txt',
+$required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime_installer_actions.dll', 'hajime-settings.exe', 'LICENSES\Apache-2.0.txt',
     'LICENSES\hajime-dictionary\NOTICE.md', 'LICENSES\hajime-dictionary\Mozc-LICENSE.txt', 'LICENSES\hajime-dictionary\mozcdic-ut-LICENSE.txt', 'LICENSES\OFL-1.1-KiwiMaru.txt')
 $required += @('hajime-engine.exe', 'hajime-candidates.exe', 'data-folders.txt', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv',
     'english-terms.txt', 'english-words.txt', 'word-counts.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',

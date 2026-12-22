@@ -45,6 +45,7 @@
       <Files Directory="INSTALLFOLDER" Include="$(StageDir)\**">
         <Exclude Files="$(StageDir)\hajime_tsf.dll" />
         <Exclude Files="$(StageDir)\x86\hajime_tsf.dll" />
+        <Exclude Files="$(StageDir)\hajime_installer_actions.dll" />
       </Files>
       <ComponentRef Id="TextService64" />
       <ComponentRef Id="TextService32" />
@@ -84,12 +85,18 @@
       <RegistryValue Root="HKLM" Key="Software\haji.men\IME\Versions" Name="$(Version)" Type="integer" Value="1" KeyPath="yes" />
       <RemoveFile Id="VerificationRecord" Name="verification-record.json" On="uninstall" />
     </Component>
+    <!-- プロセスを止める・起動する処理の DLL(apps/windows/crates/installer-actions)．インストーラーの中だけに入れ，PC には置かない．
+         taskkill と cmd を使うと，コンソールのウィンドウが一瞬前に出て，打っていたアプリに前面が戻らないことがある -->
+    <Binary Id="InstallerActions" SourceFile="$(StageDir)\hajime_installer_actions.dll" />
+    <!-- あとで動く処理に渡す値(CustomActionData)は，処理と同じ名前のプロパティに入れる -->
+    <SetProperty Id="RollbackVerification" Value="[APPVERSIONFOLDER]verification-record.json" Before="RollbackVerification" Sequence="execute" />
+    <SetProperty Id="RollbackStart" Value="[PREVIOUSENGINE]" Before="RollbackStart" Sequence="execute" />
     <!-- 置いたモデルと辞書(合わせて 1 GB を超える)のハッシュを，切り替える前に確かめて記録しておく．記録が無いと，切り替えたエンジンが
          最初の起動で確かめ終えるまで入力できない．失敗しても，エンジンが起動のときに確かめるだけ．記録はエンジンが読むときに持ち主を確かめるので，
          管理者の権限(SYSTEM)で書く -->
     <CustomAction Id="VerifyInstallation" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --verify-installation" Execute="deferred" Impersonate="no" Return="ignore" />
     <!-- 途中で失敗したら，書いた記録を消す(Windows Installer が置いたファイルではないので，巻き戻しでは消えず，その版のフォルダごと残る) -->
-    <CustomAction Id="RollbackVerification" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]cmd.exe&quot; /d /c del /q &quot;[APPVERSIONFOLDER]verification-record.json&quot;" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RollbackVerification" BinaryRef="InstallerActions" DllEntry="DeleteVerificationRecord" Execute="rollback" Impersonate="no" Return="ignore" />
 
     <!-- 上書きに失敗したら，前の版の DLL を登録し直す(DLL の登録は Windows Installer の知らない処理なので，巻き戻しでは戻らず，消えた新しい DLL を
          指したままになって入力できなくなる)．初めて入れるのに失敗したときは，登録を外す．前の DLL の場所は，入れる前の登録から読む．
@@ -110,27 +117,27 @@
     <CustomAction Id="Unregister64" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /u &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="Unregister32" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s /u &quot;[TSFX86FOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
     <!-- エンジンを止める前に，書いていない学習と記録を書き出してから終わるよう頼む(SaveRunning・SwitchSave)．頼みを受けない古い版と，
-         時間のうちに終わらないエンジンは，すぐあとの taskkill が止める -->
+         時間のうちに終わらないエンジンは，すぐあとの処理(StopRunning・SwitchStop)が止める -->
     <!-- 消すとき・直すときに，動いているエンジン・候補ウィンドウ・設定の画面を止める．利用者のプロセスなので，利用者の権限で
-         InstallValidate(使っているファイルを調べる)の前に止める．止める相手がいないと taskkill は 128 を返すが，気にしない．
+         InstallValidate(使っているファイルを調べる)の前に止める．
          上書きで消される側になったとき(UPGRADINGPRODUCTCODE)は止めない．そのときはもう，次の版のエンジンが動いている -->
     <CustomAction Id="SaveRunning" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --stop-running" Execute="immediate" Impersonate="yes" Return="ignore" />
-    <CustomAction Id="StopRunning" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM hajime-engine.exe /IM hajime-candidates.exe /IM hajime-settings.exe" Execute="immediate" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="StopRunning" BinaryRef="InstallerActions" DllEntry="StopEverything" Execute="immediate" Impersonate="yes" Return="ignore" />
     <!-- 上書きの始めは，設定の画面だけを閉じる(版によらず同じ場所に置くので，開いていると置き換えられない)．入力は止まらない -->
-    <CustomAction Id="CloseSettings" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM hajime-settings.exe" Execute="immediate" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="CloseSettings" BinaryRef="InstallerActions" DllEntry="CloseSettings" Execute="immediate" Impersonate="yes" Return="ignore" />
     <!-- 古い版のエンジンと候補ウィンドウを止め，続けて新しい版を起動する．hajime-engine-host.exe と hajime-candidate-ui.exe は v0.4.4 までの版の名前．
          それらの版は，このあと消されるときにもこの 2 つの名前と設定の画面を止めるが，新しい版は名前が違うので動き続ける．
          止めた直後は古い版のパイプが残っていることがあるので，新しい版は少しのあいだ空くのを待つ -->
     <CustomAction Id="SwitchSave" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --stop-running" Execute="immediate" Impersonate="yes" Return="ignore" />
-    <CustomAction Id="SwitchStop" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM hajime-engine.exe /IM hajime-candidates.exe /IM hajime-engine-host.exe /IM hajime-candidate-ui.exe" Execute="immediate" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="SwitchStop" BinaryRef="InstallerActions" DllEntry="StopEngine" Execute="immediate" Impersonate="yes" Return="ignore" />
     <CustomAction Id="SwitchStart" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --wait-for-previous" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <!-- 切り替えたあとで失敗したとき，新しい版を止めて，古い版(ログオンのときに起動する登録の値)を起動し直す．巻き戻しは並べた順と逆に動くので，
-         起動を先に並べる．エンジンは終わらないので，cmd の start で起動だけして戻る(巻き戻しでは待たない起動ができない) -->
+         起動を先に並べる．起動だけして戻り，エンジンが終わるのは待たない -->
     <Property Id="PREVIOUSENGINE" Secure="yes">
       <RegistrySearch Id="PreviousEngine" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Hajime" Type="raw" Bitness="always64" />
     </Property>
-    <CustomAction Id="RollbackStart" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]cmd.exe&quot; /d /c start &quot;&quot; /b [PREVIOUSENGINE]" Execute="rollback" Impersonate="yes" Return="ignore" />
-    <CustomAction Id="RollbackStop" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM hajime-engine.exe /IM hajime-candidates.exe" Execute="rollback" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="RollbackStart" BinaryRef="InstallerActions" DllEntry="StartPreviousEngine" Execute="rollback" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="RollbackStop" BinaryRef="InstallerActions" DllEntry="StopEngine" Execute="rollback" Impersonate="yes" Return="ignore" />
     <!-- 入れたあと，日本語の既定の入力方式が Hajime IME なら，このセッションの入力方式を Hajime IME に戻す(今出ている版から上書きすると，
          古い版を消すときに登録が一度外れ，Windows がほかの入力方式に替えるため)．利用者の権限で呼ぶ．失敗しても入れる処理は止めない -->
     <CustomAction Id="RestoreProfile" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]rundll32.exe&quot; &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;,RestoreProfile" Execute="immediate" Impersonate="yes" Return="ignore" />
