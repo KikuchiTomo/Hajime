@@ -135,12 +135,9 @@ pub const PRESENTATIONS: &[Choice] = &[
 
 pub const BRANCH_WINDOW_WIDTHS: &[Choice] = &[("fit", "内容に合わせる"), ("fixed", "固定")];
 pub const CONVERTING_ARROW_STYLES: &[Choice] = &[
-    (
-        "automatic",
-        "意味・連想・マクロがあればそこへ，なければ次の文節へ",
-    ),
-    ("segment", "いつも次の文節へ"),
-    ("branch", "いつも意味・連想・マクロへ"),
+    ("automatic", "意味・連想・マクロへ(なければ次の文節へ)"),
+    ("segment", "常に次の文節へ"),
+    ("branch", "常に意味・連想・マクロへ"),
 ];
 pub const MEANING_PLACEMENTS: &[Choice] = &[("side", "吹き出し"), ("below", "候補の下")];
 
@@ -156,7 +153,7 @@ pub const PREDICTION_DISPLAY: &[Choice] = &[
     ("off", "オフ"),
     ("whenLiveConversionOff", "ライブ変換がオフのとき"),
     ("always", "常に"),
-    ("afterPause", "入力中のタイミングで制御"),
+    ("afterPause", "入力を止めたとき"),
 ];
 
 pub const TYPO_CORRECTION: &[Choice] = &[

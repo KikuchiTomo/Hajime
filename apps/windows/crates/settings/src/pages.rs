@@ -1939,7 +1939,6 @@ fn conversion() -> Vec<Section> {
             vec![
                 Row::choice(settings::LEARNING, "learning", options::LEARNING),
                 Row::toggle(settings::CONTEXT_LEARNING, "contextLearning"),
-                Row::note(settings::CONTEXT_LEARNING_NOTE),
                 Row::action(settings::RESET_LEARNING, Action::ResetLearning),
             ],
         ),
@@ -2153,7 +2152,7 @@ fn language() -> Vec<Section> {
                 )
                 .enabled_when(Condition::On("englishWordCandidates")),
             ],
-            footer: Some(extras::OTHER_ENGLISH_WORD_NOTE),
+            footer: None,
             footer_variants: &[],
         },
         Section {
@@ -3073,7 +3072,7 @@ fn learned_page() -> Vec<Section> {
                 exclusive_with: None,
             }),
         )],
-        footer: Some(learned::NOTE),
+        footer: None,
         footer_variants: &[],
     }]
 }
@@ -3840,7 +3839,7 @@ mod tests {
             section.footer,
             Some(crate::strings::linked::note(CHECK_INTERVAL).as_str())
         );
-        assert!(section.footer.unwrap().contains("約 1 分ごと"));
+        assert!(section.footer.unwrap().contains("約 1 分で"));
         let other = with_linked_dictionary_rows(
             sections(Page::Dictionary).unwrap(),
             4,
@@ -3848,7 +3847,7 @@ mod tests {
         );
         assert!(other.iter().any(|section| section
             .footer
-            .is_some_and(|note| note.contains("約 30 秒ごと"))));
+            .is_some_and(|note| note.contains("約 30 秒で"))));
         // 登録した単語の一覧は，リンクしたファイルの一覧では出さない
         let words = page
             .iter()
