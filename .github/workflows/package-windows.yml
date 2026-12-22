@@ -1,12 +1,12 @@
 name: Package Windows
-run-name: "本物の更新の試験 ${{ inputs.sign }}"
+run-name: "エンジンが止まったときの試験 ${{ inputs.sign }}"
 
-# 確認用の枝だけの中身: 組み立て済みの本物のインストーラーで，打ちながら上書きする(インストーラーは作らない)
+# 確認用の枝だけの中身: 組み立て済みのインストーラーを入れ，エンジンが止まったときに文字が失われないかを見る
 on:
   workflow_dispatch:
     inputs:
       sign:
-        description: 新しい版の組み立ての番号
+        description: 組み立ての番号
         type: string
         required: true
 
@@ -15,52 +15,24 @@ permissions:
   actions: read
 
 jobs:
-  real-update:
+  stall:
     runs-on: windows-2022
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        base: [v0.4.4, "51054762562"]
-        broken: [false]
-        typing: [false]
-        include:
-          - base: v0.4.4
-            broken: true
-            typing: true
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: 上書きする
-        shell: pwsh
+      - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE: ${{ matrix.base }}
-          BROKEN: ${{ matrix.broken }}
-          TYPING: ${{ matrix.typing }}
           NEXT: ${{ inputs.sign }}
         run: |
-          $base = "$env:RUNNER_TEMP\base"; $next = "$env:RUNNER_TEMP\next"
-          if ($env:BASE -like 'v*') { gh release download $env:BASE -p 'Hajime-IME-*.msi' -D $base } else { gh run download $env:BASE -n package-windows -D $base }
-          if ($LASTEXITCODE -ne 0) { throw '前の版を取れません' }
-          gh run download $env:NEXT -n package-windows -D $next
-          if ($LASTEXITCODE -ne 0) { throw '新しい版を取れません' }
-          Get-ChildItem $base, $next -Recurse -Filter *.msi | Get-FileHash | Format-List Path, Hash | Out-Host
-          $files = @(Get-ChildItem $next -Recurse -Filter *.msi)
-          $arguments = @{
-            Base = (Get-ChildItem $base -Recurse -Filter *.msi | Select-Object -First 1).FullName
-            Next = ($files | Where-Object Name -notlike '*-fail.msi' | Select-Object -First 1).FullName
-            Work = "$env:RUNNER_TEMP\work"
-          }
-          gh run view $env:NEXT --json headBranch,headSha -q '.headBranch+" "+.headSha' | ForEach-Object { Write-Host "新しい版の組み立て: $env:NEXT $_" }
-          if ($env:TYPING -eq 'true') { $arguments.Typing = $true }
-          if ($env:BROKEN -eq 'true') { $arguments.Broken = $true }
-          tools/windows/check_real_update.ps1 @arguments
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: real-update-${{ matrix.base }}-${{ matrix.broken }}
-          path: |
-            ${{ runner.temp }}\work\*.log
-            ${{ runner.temp }}\work\*.txt
+          gh run view $env:NEXT --json headBranch,headSha -q '.headBranch+" "+.headSha'
+          gh run download $env:NEXT -n package-windows -D "$env:RUNNER_TEMP\msi"
+          $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Where-Object Name -notlike '*-fail.msi' | Select-Object -First 1).FullName
+          Write-Host $msi
+          $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait
+          if ($process.ExitCode -notin 0, 3010) { throw "入りません $($process.ExitCode)" }
+          Start-Sleep 30
+          $results = tools/windows/check_wpf_clear.ps1 -Work "$env:RUNNER_TEMP\work" -Count 5 -Mode stall, stallenter, normal, restart
+          if ($results | Where-Object { $_.Crashed + $_.Returned + $_.Untested -gt 0 }) { throw '期待と違う結果があります' }

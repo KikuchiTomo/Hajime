@@ -5,6 +5,8 @@
 //     stream <止めるファイル>  止めるファイルができるまで，1 秒おきに「kyou」と Enter を打ち，時刻と欄の文字を書く(更新のあいだも打てるか)
 //     learn <ローマ字>  Space を 2 回押した候補を 3 回確定する(学習させる)．1 回目の候補と，選んだ候補を書く
 //     first <ローマ字>  Space を 1 回押した候補を書き，取り消す(学習が残っているか)
+//     stall    文を打ってからエンジンを 12 秒止め，そのあいだと直後に続きを打つ(出ていた文と，打った字が失われないか)
+//     stallenter  変換した直後にエンジンを終わらせ，Enter を押す(アプリに余分な改行が入らないか)
 //     convert  「koohiimame」を変換してから空にし，次の文を打つ
 //     live     変換する前(組み立て中)に空にし，次の文を打つ
 //     soon     窓を開いて IME を選んだ直後に打つ(エンジンにつながる前に打った字が，英字のまま残らないか)
@@ -56,6 +58,14 @@ static class Program {
     static string argument = "", chosen = "";
     static TextBox box;
     static Window window;
+
+    [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
+    [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr process);
+    static System.Diagnostics.Process Engine() {
+        foreach (var engine in System.Diagnostics.Process.GetProcesses())
+            if (engine.ProcessName == "hajime-engine-host" || engine.ProcessName == "hajime-engine") return engine;
+        throw new Exception("エンジンが動いていません");
+    }
 
     // 組み立ての始まりと，確定(TextInput)の回数
     static int started, committed;
@@ -138,6 +148,23 @@ static class Program {
         } else if (mode == "first") {
             Type(argument); Thread.Sleep(900); Press(0x20); Thread.Sleep(900); Note("候補", Text());
             for (int i = 0; i < 3; i++) { Press(0x1B); Thread.Sleep(200); }
+        } else if (mode == "stall") {
+            Type("kyouhaiitenki"); Thread.Sleep(1500); Log("打った");
+            var engine = Engine();
+            Note("止めた", NtSuspendProcess(engine.Handle).ToString());
+            Type("d"); Thread.Sleep(12000); Log("止まっているあいだ");
+            Type("a"); Thread.Sleep(300); Log("次の 1 字");
+            Note("動かした", NtResumeProcess(engine.Handle).ToString());
+            Thread.Sleep(4000); Log("待った");
+            Press(0x0D); Thread.Sleep(800); Log("確定した");
+        } else if (mode == "stallenter") {
+            Type("kyouhaiitenki"); Thread.Sleep(1500); Log("打った");
+            var engine = Engine(); string path = engine.MainModule.FileName;
+            NtSuspendProcess(engine.Handle);
+            Press(0x20); Thread.Sleep(500); Log("Space を押した");
+            engine.Kill(); engine.WaitForExit();
+            Press(0x0D); Thread.Sleep(1000); Note("確定した", Text().Replace("\r", "\\r").Replace("\n", "\\n"));
+            System.Diagnostics.Process.Start(path); Thread.Sleep(8000);
         } else if (mode == "normal") {
             Type("kyouhaiitenkidesune");
             string shown = Text(); int changes = 0;

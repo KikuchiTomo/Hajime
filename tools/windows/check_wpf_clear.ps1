@@ -44,6 +44,20 @@ if ('normal' -in $Mode) {
     [pscustomobject]@{ Mode = 'normal'; Crashed = $crashed; Returned = $broken; Untested = 0 }
 }
 
+# エンジンが止まっても，出ていた文と，そのあと打った字が失われないこと．Enter がアプリの改行にならないこと
+foreach ($current in 'stall', 'stallenter' | Where-Object { $_ -in $Mode }) {
+    $crashed = 0; $lost = 0
+    foreach ($attempt in 1..$Count) {
+        $case = Invoke-Case $current
+        if (-not $case.Finished) { $crashed++; continue }
+        $before = $case.Steps['打った']; $final = $case.Steps['確定した']
+        $good = if ($current -eq 'stall') { $before -and $final.StartsWith($before) -and $final -match '(だ|da|ｄａ)$' } else { $final -and $final -notmatch '\\[rn]' }
+        if (-not $good) { $lost++ }
+    }
+    Write-Host "結果 ${current}: $Count 回のうち，落ちた $crashed，文字が失われたか余分な改行が入った $lost"
+    [pscustomobject]@{ Mode = $current; Crashed = $crashed; Returned = $lost; Untested = 0 }
+}
+
 # 窓を開いてすぐ・エンジンが起動し直してすぐに打った文に，英字が残らないこと
 foreach ($current in 'soon', 'restart' | Where-Object { $_ -in $Mode }) {
     $mixed = 0; $typed = 0
