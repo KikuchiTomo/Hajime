@@ -7,7 +7,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
+use windows::Win32::UI::WindowsAndMessaging::{GetMessageExtraInfo, GetMessageTime};
 
 const VK_CAPITAL: usize = 0x14;
 const VK_LSHIFT: usize = 0xA0;
@@ -172,9 +172,20 @@ pub fn resend(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
     sent as usize == inputs.len()
 }
 
-/// 打鍵(仮想キーと lParam，打ったときの修飾キー)を，打った順にアプリへ打ち直す．今の修飾キーの状態によらず，打ったときのとおりに届く
-pub fn replay(strokes: &[(WPARAM, LPARAM, Modifiers)]) -> bool {
-    let key = |vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
+/// 打ち直した打鍵に付ける印(下の 16 ビットは番号)
+const REPLAY_MARK: usize = 0x484A_0000;
+
+/// いま扱っている打鍵に付いた，打ち直しの番号(replay)．利用者の打鍵なら None
+pub fn replay_mark() -> Option<u16> {
+    // SAFETY: 引数は無く，このスレッドが最後に取り出したメッセージに付いた値を返すだけ
+    let extra = unsafe { GetMessageExtraInfo() }.0 as usize & 0xffff_ffff;
+    (extra & 0xffff_0000 == REPLAY_MARK).then_some((extra & 0xffff) as u16)
+}
+
+/// 打鍵(仮想キー，lParam，打ったときの修飾キー，番号)を，打った順にアプリへ打ち直す．
+/// 修飾キーは，押していなければ押したことにする．今押している修飾キーは離さない(can_replay を確かめてから呼ぶ)
+pub fn replay(strokes: &[(WPARAM, LPARAM, Modifiers, u16)]) -> bool {
+    let key = |vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS, extra: usize| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
@@ -182,51 +193,68 @@ pub fn replay(strokes: &[(WPARAM, LPARAM, Modifiers)]) -> bool {
                 wScan: scan,
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: extra,
             },
         },
     };
-    let change = |vk: u16, down: bool| {
-        let flags = if down {
-            KEYBD_EVENT_FLAGS(0)
-        } else {
-            KEYEVENTF_KEYUP
-        };
-        key(vk, 0, flags)
-    };
-    let names = [VK_SHIFT, VK_CONTROL, VK_MENU];
-    // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が今押されていること
-    let held = names.map(|vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0);
-    let mut now = held;
+    let held = physical_modifiers();
     let mut inputs = Vec::new();
-    for (wparam, lparam, modifiers) in strokes {
+    for (wparam, lparam, modifiers, mark) in strokes {
         let Ok(vk) = u16::try_from(wparam.0) else {
             continue;
         };
-        let wanted = [modifiers.shift, modifiers.control, modifiers.alt];
-        for index in 0..names.len() {
-            if now[index] != wanted[index] {
-                inputs.push(change(names[index], wanted[index]));
-            }
-        }
-        now = wanted;
+        let added: Vec<u16> = [
+            (modifiers.shift && !held.shift, VK_SHIFT),
+            (modifiers.control && !held.control, VK_CONTROL),
+            (modifiers.alt && !held.alt, VK_MENU),
+        ]
+        .into_iter()
+        .filter_map(|(adds, vk)| adds.then_some(vk))
+        .collect();
         let scan = ((lparam.0 >> 16) & 0xff) as u16;
         let extended = if is_extended(*lparam) {
             KEYEVENTF_EXTENDEDKEY
         } else {
             KEYBD_EVENT_FLAGS(0)
         };
-        inputs.push(key(vk, scan, extended));
-        inputs.push(key(vk, scan, extended | KEYEVENTF_KEYUP));
-    }
-    for index in 0..names.len() {
-        if now[index] != held[index] {
-            inputs.push(change(names[index], held[index]));
-        }
+        let extra = REPLAY_MARK | usize::from(*mark);
+        inputs.extend(added.iter().map(|vk| key(*vk, 0, KEYBD_EVENT_FLAGS(0), 0)));
+        inputs.push(key(vk, scan, extended, extra));
+        inputs.push(key(vk, scan, extended | KEYEVENTF_KEYUP, extra));
+        inputs.extend(added.iter().rev().map(|vk| key(*vk, 0, KEYEVENTF_KEYUP, 0)));
     }
     // SAFETY: 渡すのは，この関数で作った入力の配列と，その 1 つの大きさ
     let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     sent as usize == inputs.len()
+}
+
+/// 今，実際に押している修飾キー
+fn physical_modifiers() -> Modifiers {
+    // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が今押されていること
+    let pressed = |vk: u16| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
+    Modifiers {
+        shift: pressed(VK_SHIFT),
+        control: pressed(VK_CONTROL),
+        alt: pressed(VK_MENU),
+    }
+}
+
+/// 今打ち直しても，打ったときと同じキーになるか．打ったときに無かった修飾キーを利用者が押していれば，離すまで待つ
+/// (離したことにすると，Alt だけを押したものとしてメニューが動くなど，別の働きになる)
+pub fn can_replay<'a>(strokes: impl IntoIterator<Item = &'a Modifiers>) -> bool {
+    const LEFT_WINDOWS: i32 = 0x5B;
+    const RIGHT_WINDOWS: i32 = 0x5C;
+    let held = physical_modifiers();
+    // SAFETY: 引数は仮想キーの番号だけ
+    let windows = [LEFT_WINDOWS, RIGHT_WINDOWS]
+        .iter()
+        .any(|vk| unsafe { GetAsyncKeyState(*vk) } < 0);
+    !windows
+        && strokes.into_iter().all(|wanted| {
+            (wanted.shift || !held.shift)
+                && (wanted.control || !held.control)
+                && (wanted.alt || !held.alt)
+        })
 }
 
 /// いま押している修飾キー

@@ -15,7 +15,7 @@ use crate::handover::{self, Resent};
 use crate::hold::{Expected, Hold, Waiting};
 use crate::key::{self, RawKey};
 use crate::late::{Late, Unanswered};
-use crate::moving::Moving;
+use crate::moving::{Arrival, Moving};
 use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
 use crate::remains;
@@ -144,6 +144,8 @@ struct Inner {
     unshown: Option<Unshown>,
     /// アプリに渡すことになるかもしれないキーの返事を待つあいだに打ったキー
     moving: Moving<Stroke>,
+    /// 打ち直した打鍵のうち，エンジンに送らずにアプリに渡すものの番号
+    passing_mark: Option<u16>,
     /// 返事を待っている，そのキー
     moving_from: Option<Stroke>,
     /// いま扱っている打鍵．エンジンが使わなかったときに，アプリに送り直すのに使う
@@ -203,6 +205,13 @@ fn same_context(first: Option<&ITfContext>, second: Option<&ITfContext>) -> bool
     match (identity(first), identity(second)) {
         (Some(first), Some(second)) => first == second,
         _ => false,
+    }
+}
+
+fn arrival(wparam: WPARAM) -> Arrival {
+    Arrival {
+        vk: wparam.0 as u16,
+        mark: keyboard::replay_mark(),
     }
 }
 
@@ -653,14 +662,17 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             let eaten = self.send_key(context, input);
             self.inner.borrow_mut().stroke = None;
             let eaten = eaten?;
-            if !eaten.as_bool() && resendable && (was_waiting || is_imm32(context)) {
+            if !eaten.as_bool() && resendable && !was_waiting && is_imm32(context) {
+                return Ok(self.resend(wparam, lparam, &modifiers).into());
+            }
+            if !eaten.as_bool() && resendable && was_waiting {
                 let stroke = Stroke {
                     wparam,
                     lparam,
                     modifiers,
                     context: context.clone(),
                 };
-                return Ok(self.replay(vec![stroke], true).into());
+                return Ok(self.replay(&[stroke], true).into());
             }
             Ok(eaten)
         })
@@ -749,10 +761,16 @@ impl TextService_Impl {
             return false;
         };
         let is_modifier = key::is_modifier_only(vk);
-        self.inner
-            .borrow_mut()
-            .resent
-            .matches(vk, is_modifier, Instant::now())
+        let mut inner = self.inner.borrow_mut();
+        if let Some(mark) = keyboard::replay_mark() {
+            // 番号で見分けられたので，仮想キーでの覚えは要らない(利用者が続けて打つ同じキーと取り違えないように)
+            inner.resent.clear();
+            return inner.passing_mark == Some(mark);
+        }
+        if inner.moving.reads_marks() && inner.moving.is_replaying(Instant::now()) {
+            return false;
+        }
+        inner.resent.matches(vk, is_modifier, Instant::now())
     }
 
     /// 受け取ると答えたのにエンジンが使わなかった打鍵を，IMM32 のアプリに送り直す(handover)．送れたら true．
@@ -1410,13 +1428,14 @@ impl TextService_Impl {
 
     /// 前のキーの返事か，打ち直した打鍵を待っているので，この打鍵を溜めるか．待っているあいだに移った先の欄のキーは溜めない
     fn holds_for_move(&self, context: &ITfContext, wparam: WPARAM) -> bool {
-        let vk = wparam.0 as u16;
+        self.settle_moving();
+        let key = arrival(wparam);
         let inner = self.inner.borrow();
         let is_elsewhere = inner
             .moving_from
             .as_ref()
             .is_some_and(|from| !same_context(Some(&from.context), Some(context)));
-        !key::is_modifier_only(vk) && !is_elsewhere && inner.moving.holds(vk, Instant::now())
+        !key::is_modifier_only(key.vk) && !is_elsewhere && inner.moving.holds(key, Instant::now())
     }
 
     fn hold_stroke(&self, context: &ITfContext, wparam: WPARAM, lparam: LPARAM) {
@@ -1426,19 +1445,44 @@ impl TextService_Impl {
             modifiers: keyboard::pressed_modifiers(),
             context: context.clone(),
         };
-        let mut inner = self.inner.borrow_mut();
-        inner.moving.hold(wparam.0 as u16, stroke);
-        let is_idle = inner.timer == 0;
-        drop(inner);
-        if is_idle {
+        self.inner.borrow_mut().moving.hold(arrival(wparam), stroke);
+        self.await_moving();
+    }
+
+    /// 打鍵をふつうに扱った
+    fn passed(&self, wparam: WPARAM) {
+        self.inner.borrow_mut().moving.passed(arrival(wparam));
+        self.await_moving();
+    }
+
+    /// 溜めた打鍵があるか，打ち直した分を待っているあいだ，時計で見に来続ける
+    fn await_moving(&self) {
+        let waits = {
+            let inner = self.inner.borrow();
+            inner.timer == 0 && inner.moving.is_active(Instant::now())
+        };
+        if waits {
             self.schedule_timer(Some(MOVING_POLL_MILLISECONDS));
         }
     }
 
-    /// 打鍵をふつうに扱った．打ち直した分が届き終えたら，そのあいだに溜めた打鍵を打ち直す
-    fn passed(&self, wparam: WPARAM) {
-        let strokes = self.inner.borrow_mut().moving.passed(wparam.0 as u16);
-        self.replay(strokes, false);
+    /// 今，溜めた打鍵(from があれば，それも)を打ち直せるか
+    fn can_replay(&self) -> bool {
+        let inner = self.inner.borrow();
+        let strokes = inner.moving_from.iter().chain(inner.moving.strokes());
+        !inner.moving.is_replaying(Instant::now())
+            && keyboard::can_replay(strokes.map(|stroke| &stroke.modifiers))
+    }
+
+    /// 待っていた返事が，届かずに捨てられていたら(アプリが欄を空にしたなど)，待つのをやめる
+    fn settle_moving(&self) {
+        let is_lost = {
+            let inner = self.inner.borrow();
+            inner.moving.is_waiting() && !inner.late.iter().any(|late| late.moves)
+        };
+        if is_lost && self.can_replay() {
+            self.release_moving(false);
+        }
     }
 
     /// 待っていた返事が届いた(か，つなぎ直した)．使われなかったキー(sends_first)と，そのあとに打ったキーを，打った順にアプリへ打ち直す．
@@ -1450,53 +1494,65 @@ impl TextService_Impl {
             let mut inner = self.inner.borrow_mut();
             (inner.moving_from.take(), inner.moving.release())
         };
-        let Some(from) = from else {
-            return;
-        };
-        let is_here = same_context(Some(&from.context), self.context_in_focus().as_ref());
-        if !is_here || !receives_keys() {
-            let is_tab = |stroke: &Stroke| stroke.wparam.0 as u16 == key::VK_TAB;
-            if is_tab(&from) {
+        if let Some(from) = from {
+            let is_here = same_context(Some(&from.context), self.context_in_focus().as_ref());
+            if !is_here || !receives_keys() {
+                if from.wparam.0 as u16 != key::VK_TAB {
+                    self.type_strokes(&strokes);
+                }
                 return;
             }
-            let typed: String = strokes
-                .iter()
-                .take_while(|stroke| !is_tab(stroke))
-                .filter(|stroke| !stroke.modifiers.control && !stroke.modifiers.alt)
-                .filter_map(|stroke| {
-                    keyboard::typed(stroke.wparam, stroke.lparam, &stroke.modifiers)
-                })
-                .collect();
-            if !typed.is_empty() {
-                let edit = EditOperation::Commit { text: typed };
-                self.apply_operations(&from.context, vec![edit], true);
+            if sends_first {
+                strokes.insert(0, from);
             }
-            return;
         }
-        if sends_first {
-            strokes.insert(0, from);
-        }
-        self.replay(strokes, sends_first);
+        self.deliver(&strokes, sends_first);
     }
 
-    /// 打鍵を打ち直す．passes_first なら，1 つ目はエンジンが使わなかったものなので，エンジンに送らずにアプリに渡す
+    /// 打ち直す．打ち直せなければ，打ったままの文字を欄に入れて残す
+    fn deliver(&self, strokes: &[Stroke], passes_first: bool) {
+        if !self.replay(strokes, passes_first) {
+            self.type_strokes(strokes);
+        }
+    }
+
+    /// 溜めた打鍵のうち，Tab より前の文字を，打ったまま元の欄に入れる
+    fn type_strokes(&self, strokes: &[Stroke]) {
+        let Some(context) = strokes.first().map(|stroke| stroke.context.clone()) else {
+            return;
+        };
+        let text: String = strokes
+            .iter()
+            .take_while(|stroke| stroke.wparam.0 as u16 != key::VK_TAB)
+            .filter(|stroke| !stroke.modifiers.control && !stroke.modifiers.alt)
+            .filter_map(|stroke| keyboard::typed(stroke.wparam, stroke.lparam, &stroke.modifiers))
+            .collect();
+        if !text.is_empty() {
+            self.apply_operations(&context, vec![EditOperation::Commit { text }], true);
+        }
+    }
+
+    /// 打鍵を打ち直す．passes_first なら，1 つ目はエンジンが使わなかったものなので，エンジンに送らずにアプリに渡す．
     /// 打ち直せなければ(権限の低いアプリの中など) false
-    fn replay(&self, strokes: Vec<Stroke>, passes_first: bool) -> bool {
+    fn replay(&self, strokes: &[Stroke], passes_first: bool) -> bool {
         let Some(first) = strokes.first() else {
             return true;
         };
-        {
+        let marks = {
             let mut inner = self.inner.borrow_mut();
             let now = Instant::now();
             if passes_first {
                 inner.resent.record(first.wparam.0 as u16, now);
             }
             let keys = strokes.iter().map(|stroke| stroke.wparam.0 as u16);
-            inner.moving.replayed(keys, now);
-        }
+            let marks = inner.moving.replayed(keys, now);
+            inner.passing_mark = marks.first().copied().filter(|_| passes_first);
+            marks
+        };
         let strokes: Vec<_> = strokes
-            .into_iter()
-            .map(|stroke| (stroke.wparam, stroke.lparam, stroke.modifiers))
+            .iter()
+            .zip(marks)
+            .map(|(stroke, mark)| (stroke.wparam, stroke.lparam, stroke.modifiers.clone(), mark))
             .collect();
         let sent = keyboard::replay(&strokes);
         if !sent {
@@ -1504,27 +1560,25 @@ impl TextService_Impl {
             inner.resent.clear();
             inner.moving.replayed([], Instant::now());
         }
-        self.schedule_timer(Some(MOVING_POLL_MILLISECONDS));
+        self.await_moving();
         sent
     }
 
     /// 時計で，溜めた打鍵を見る．待つ上限を超えたら，つなぎ直すときと同じ形で，打った字を失わずに待つのをやめる
     fn check_moving(&self) {
+        self.settle_moving();
         let now = Instant::now();
-        let (is_over, strokes) = {
-            let mut inner = self.inner.borrow_mut();
-            (inner.moving.is_over_limit(now), inner.moving.overdue(now))
+        let (is_over, is_ready) = {
+            let inner = self.inner.borrow();
+            let is_over = inner.moving.is_waiting() && inner.moving.is_over_limit(now);
+            (is_over, inner.moving.is_ready(now))
         };
-        if is_over && self.inner.borrow().moving.is_waiting() {
+        if is_over {
             self.recover();
+        } else if is_ready && self.can_replay() {
+            self.release_moving(false);
         }
-        self.replay(strokes, false);
-        let inner = self.inner.borrow();
-        let is_idle = inner.moving.is_active() && inner.timer == 0;
-        drop(inner);
-        if is_idle {
-            self.schedule_timer(Some(MOVING_POLL_MILLISECONDS));
-        }
+        self.await_moving();
     }
 
     /// 返事を待っている要求があれば，時計で受け取りに行く
@@ -1965,7 +2019,8 @@ impl TextService_Impl {
                 break;
             };
             // 打ち直した打鍵がまだ届き終えていなければ，使われなかったキーを先に渡せない(順が入れ替わる)
-            if late.moves && self.inner.borrow().moving.is_replaying(Instant::now()) {
+            // 打ったときに無かった修飾キーを押しているあいだも，別のキーになるので待つ
+            if late.moves && !self.can_replay() {
                 self.inner.borrow_mut().late.push_front(late);
                 break;
             }
