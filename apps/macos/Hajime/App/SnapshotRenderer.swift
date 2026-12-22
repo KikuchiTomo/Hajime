@@ -13,6 +13,8 @@ import SwiftUI
 @MainActor
 enum SnapshotRenderer {
     static let argument = "--render-snapshots"
+    /// 設定の画面のページの全体だけを書き出す(CI で設定の画面の見た目を確かめるとき)
+    static let settingsPagesArgument = "--settings-pages-only"
 
     static func runIfRequested() {
         let arguments = CommandLine.arguments
@@ -20,6 +22,10 @@ enum SnapshotRenderer {
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-snapshots", isDirectory: true)
         print(output.path)
         try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        if arguments.contains(settingsPagesArgument) {
+            renderWholePages(to: output)
+            exit(0)
+        }
         let sample = CustomTheme(id: "sample", name: "夕焼け", base: .automatic, surface: HexColor("#2B1B17")!, text: HexColor("#FFE8D6")!,
                                  textMuted: HexColor("#C9A68F")!, selection: HexColor("#FF7A3D")!, selectionText: HexColor("#1A0E0A")!,
                                  correction: HexColor("#FFD23F")!, line: HexColor("#6B4A3E")!, fontName: "HiraMaruProN-W4", cornerRadius: 4, branchStyle: .straight)
@@ -194,6 +200,50 @@ enum SnapshotRenderer {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-snapshot-\(name).json")
         try? FileManager.default.removeItem(at: url)
         return FileSettingsStore(fileURL: url)
+    }
+
+    /// 設定の画面の各ページを，下まで続く 1 枚の画像にする(詳細設定は閉じたものと開いたもの)．節の分かれ方と項目の数を見比べるため
+    private static func renderWholePages(to output: URL) {
+        _ = NSApplication.shared
+        let fixture = SettingsFixture.make(name: "whole-pages")
+        let width = SettingsView.size.width - DesignTokens.Size.Settings.sidebarWidth
+        for (appearance, suffix) in [(NSAppearance.Name.aqua, ""), (.darkAqua, "-dark")] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            for page in SettingsView.Page.allCases {
+                for isOpen in [false, true] where !isOpen || SettingsDetails.allCases.contains(where: { $0.page == page }) {
+                    let navigation = SettingsNavigation(page: page)
+                    if isOpen { navigation.openDetails = Set(SettingsDetails.allCases) }
+                    let settings = SettingsView(model: fixture.model, sync: fixture.sync, navigation: navigation)
+                    let host = NSHostingView(rootView: settings.detail(for: page).environment(navigation))
+                    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: SettingsView.size.height),
+                                          styleMask: [.borderless], backing: .buffered, defer: false)
+                    window.isReleasedWhenClosed = false
+                    window.contentView = host
+                    window.orderFrontRegardless()
+                    // 中身の高さに合わせてウィンドウを伸ばす．伸ばすと組み直されて高さが変わることがあるので 2 回合わせる
+                    for _ in 0..<2 {
+                        SettingsFixture.settle(window)
+                        guard let height = documentHeight(in: host) else { break }
+                        window.setContentSize(NSSize(width: width, height: max(height, SettingsView.size.height)))
+                    }
+                    SettingsFixture.settle(window)
+                    window.makeFirstResponder(nil)
+                    render(host, name: "page-\(page)\(isOpen ? "-details" : "")\(suffix)", to: output, appearance: NSAppearance(named: appearance))
+                    window.close()
+                }
+            }
+        }
+    }
+
+    /// ページを送る部品の中身の高さ(表の中は除く)
+    private static func documentHeight(in root: NSView) -> CGFloat? {
+        var stack: [NSView] = [root]
+        while let view = stack.popLast() {
+            if view is any FormTableContainer { continue }
+            if let scroll = view as? NSScrollView, let document = scroll.documentView, !(document is NSTableView) { return document.frame.height }
+            stack.append(contentsOf: view.subviews)
+        }
+        return nil
     }
 
     /// 設定の画面の各ページ(ライトとダーク)と，カスタムテーマの編集の画面．設定は一時ディレクトリに置き，利用者の設定に触れない．

@@ -42,8 +42,9 @@ struct SettingsView: View {
         }
     }
 
+    /// ページの中身(見本の書き出しでも，ページの全体を描くのに使う)
     @ViewBuilder
-    private func detail(for page: Page) -> some View {
+    func detail(for page: Page) -> some View {
         switch page {
         case .input: InputTab(model: model)
         case .live: LiveConversionPage(model: model)
