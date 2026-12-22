@@ -143,6 +143,8 @@ struct Wizard {
     connect: fn(&Timing) -> Option<Store>,
     offline: bool,
     model: Option<Model>,
+    /// 製品の既定の値．エンジンの準備が終わるまで，見本を動かすのに使う(書き込まない)
+    defaults: Option<Model>,
     loaded: Loaded,
     loading: bool,
     guide: Rc<Guide>,
@@ -263,6 +265,7 @@ pub fn open(
         connect,
         offline: options.offline,
         model: None,
+        defaults: None,
         loaded: Arc::new(Mutex::new(None)),
         loading: false,
         seen: marked(SEEN),
@@ -306,6 +309,11 @@ pub fn open(
     with_wizard(|wizard| {
         wizard.apply_theme();
         wizard.fit_window();
+        wizard.defaults = super::connect_sample(&wizard.catalog.timing)
+            .and_then(|store| SettingsModel::load(store, &wizard.catalog).ok())
+            .and_then(|mut model| model.restore_defaults().ok().map(|()| model));
+        wizard.values.templates = wizard.expanded_templates();
+        wizard.find_preset();
         if wizard.offline {
             let model = (wizard.connect)(&wizard.catalog.timing)
                 .and_then(|store| SettingsModel::load(store, &wizard.catalog).ok());
@@ -340,6 +348,11 @@ fn today() -> Today {
 
 fn inside(rect: &Rect, x: f32, y: f32) -> bool {
     x >= rect.x && x < rect.max_x() && y >= rect.y && y < rect.max_y()
+}
+
+/// 設定を読み終えるまで「次へ」を押せないページか(値を選ぶページと，選んだ値で始めるページ)
+fn needs_settings(page: &Page) -> bool {
+    page.kind == Some(PageKind::Welcome) || !page.set.is_empty()
 }
 
 impl Wizard {
@@ -432,6 +445,8 @@ impl Wizard {
             ffi::kill_timer(self.window, RECONNECT_TIMER);
             self.use_model(model);
             self.restart();
+            // 押せるようになったことを，画面の読み上げにも伝える
+            uia::focus_changed(self.window, self.focus_node());
         } else {
             let interval = self.catalog.timing.reconnect_interval().as_millis();
             ffi::set_timer(
@@ -487,7 +502,7 @@ impl Wizard {
 
     /// 今のキー設定の表と同じプリセットを調べる(切り替えキーの行は，プリセットの違いに数えない)
     fn find_preset(&mut self) {
-        self.values.preset = self.model.as_ref().and_then(|model| {
+        self.values.preset = self.reader().and_then(|model| {
             let current = values::with_switch(model.value("keymap"), values::SWITCH_SINGLE);
             crate::strings::keys::PRESETS
                 .iter()
@@ -552,8 +567,12 @@ impl Wizard {
 
     /// 見本で使う値
     fn shown(&self, name: &str) -> Option<Value> {
-        self.values
-            .shown(self.model.as_ref()?, self.current_page(), name)
+        self.values.shown(self.reader()?, self.current_page(), name)
+    }
+
+    /// 見本で読む値の元．まだ読めていなければ，製品の既定
+    fn reader(&self) -> Option<&Model> {
+        self.model.as_ref().or(self.defaults.as_ref())
     }
 
     /// 値を選ぶ．基本の設定では章を終えるときに，ほかではすぐに書く
@@ -689,7 +708,10 @@ impl Wizard {
             if !self.save() {
                 return;
             }
-            self.complete();
+            // 設定を読めないまま先を見ただけなら，初期設定は済んでいない
+            if self.ready() {
+                self.complete();
+            }
         }
         let previous = self.page;
         let now = self.now();
@@ -750,15 +772,11 @@ impl Wizard {
 
     /// コマを作り直して初めから見せる
     fn restart(&mut self) {
-        let frames = if self.ready() {
-            player::frames(
-                self.current_page(),
-                &|name| self.shown(name),
-                &Pace::tokens(),
-            )
-        } else {
-            Vec::new()
-        };
+        let frames = player::frames(
+            self.current_page(),
+            &|name| self.shown(name),
+            &Pace::tokens(),
+        );
         self.stills = player::stills(&frames);
         self.frames = frames;
         self.stage.restarted();
@@ -1004,6 +1022,7 @@ impl Wizard {
     fn enabled(&self, target: Target) -> bool {
         match target {
             Target::Back => self.page > 0,
+            Target::Next => self.ready() || !needs_settings(self.current_page()),
             // 値を読むまでは，設定は選べない(ページは送れる)
             Target::Quick
             | Target::Choice(..)
@@ -1328,7 +1347,11 @@ impl Wizard {
     fn state(&self, target: Target, now: f64) -> super::paint::State {
         super::paint::State {
             enabled: self.enabled(target),
-            hover: self.hover_value(target, now),
+            hover: if self.enabled(target) {
+                self.hover_value(target, now)
+            } else {
+                0.0
+            },
             pressed: self.pressed == Some(target),
             focus_visible: self.focus_visible && self.menu.is_none() && self.focus == target,
         }
@@ -1515,5 +1538,22 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             Some(LRESULT(0))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 準備中でも設定に関わらないページは送れる() {
+        let guide = Guide::load().unwrap();
+        let page = |id: &str| &guide.pages[guide.page_index(id).unwrap()];
+        for id in ["welcome", "switch", "live", "ai"] {
+            assert!(needs_settings(page(id)), "{id}");
+        }
+        for id in ["ready", "nn", "undo", "segment", "end"] {
+            assert!(!needs_settings(page(id)), "{id}");
+        }
     }
 }

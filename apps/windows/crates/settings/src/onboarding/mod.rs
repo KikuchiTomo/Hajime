@@ -82,6 +82,8 @@ pub struct Texts {
     pub scene: String,
     pub demo: String,
     pub loading: String,
+    /// 設定を読むまで押せないものに添える．読み上げだけに使う
+    pub preparing: String,
     pub save_failed: String,
 }
 

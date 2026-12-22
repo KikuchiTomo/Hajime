@@ -956,6 +956,13 @@ impl Wizard {
     ) {
         let theme = &self.theme;
         let palette = &theme.palette;
+        // 押せないあいだは，選んだ印を付けず，文字と丸を薄くする
+        let selected = selected && state.enabled;
+        let (text, outline) = if state.enabled {
+            (palette.text, palette.text_secondary)
+        } else {
+            (palette.text_disabled, palette.text_disabled)
+        };
         self.card(canvas, rect, selected, state);
         let check = board::CHECK_SIZE;
         let circle = Rect::new(
@@ -974,12 +981,7 @@ impl Wizard {
                 TextLayout::CENTER,
             );
         } else {
-            canvas.stroke_round(
-                circle,
-                check / 2.0,
-                part::STROKE,
-                Color::from(palette.text_secondary),
-            );
+            canvas.stroke_round(circle, check / 2.0, part::STROKE, Color::from(outline));
         }
         let x = circle.max_x() + board::CARD_GAP;
         let line = Rect::new(
@@ -992,7 +994,7 @@ impl Wizard {
             line,
             title,
             TextStyle::Section,
-            Color::from(palette.text),
+            Color::from(text),
             TextLayout::LINE,
         );
         if recommended {

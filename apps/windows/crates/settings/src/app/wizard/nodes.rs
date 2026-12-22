@@ -179,9 +179,13 @@ impl Wizard {
     }
 
     fn target_node(&self, target: Target, rect: &Rect) -> Node {
+        let mut name = self.target_name(target);
+        if !self.ready() && !self.enabled(target) {
+            name = format!("{name} {}", self.guide.ui.preparing);
+        }
         let base = |role: Role| Node {
             enabled: self.enabled(target),
-            ..self.node(id(target), role, self.target_name(target), rect)
+            ..self.node(id(target), role, name.clone(), rect)
         };
         match target {
             Target::Choice(row, index) | Target::Theme(row, index) => Node {
