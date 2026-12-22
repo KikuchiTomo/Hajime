@@ -119,22 +119,20 @@ struct CandidateFusionScenarioTests {
         return (harness, fuser)
     }
 
-    @Test("合議を終える前の Space は待たずに一覧を出し，終えたら，見せた候補の順はそのままで合議の候補を足す")
-    func listAppendsAfterFusion() {
+    @Test("合議を終える前の Space は待たずに一覧を出し，終えたら，合議で上回った候補を 1 番目にして出し直す")
+    func listFollowsLaterFusion() {
         let (harness, fuser) = listBeforeFusion()
         #expect(fuser.prepared.isEmpty)
-        #expect(harness.panel?.entries.first?.text == "雨")
         let shown = harness.panel?.entries.map(\.text) ?? []
+        #expect(shown.first == "雨")
         #expect(!shown.contains("天"))
         #expect(harness.session.awaitsWorkAfterShowing)
         #expect(harness.session.continueFusion() == .advanced)
         #expect(harness.session.continueFusion() == .finished)
-        #expect(harness.panel?.entries.map(\.text).prefix(shown.count) == shown[...])
-        #expect(harness.panel?.entries.map(\.text).contains("天") == true)
-        #expect(harness.marked.text == "雨")
+        #expect(harness.panel?.entries.first?.text == "天")
+        #expect(shown.allSatisfy { text in harness.panel?.entries.contains { $0.text == text } == true })
+        #expect(harness.marked.text == "天")
         #expect(!harness.session.awaitsWorkAfterShowing)
-        harness.press(.enter)
-        #expect(harness.committed == "雨")
     }
 
     @Test("一覧で候補を動かしたあとは，合議を進めず，並びも変えない", arguments: [KeyEvent.Key.space, .down])
