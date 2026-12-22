@@ -321,6 +321,10 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 合議で，2 つのモデル・言語モデル・探索の点数を足して第 1 候補と候補の並びを決めるか(CombinedSelection)．
     /// 評価の道具が，同じビルドで今までの合議(2 つのモデルの点数だけで比べる)と比べるために切り替える
     public var usesCombinedSelection = true
+    /// 続きの要る形の漢字で終わる第 1 候補(すぐに寝)を，終助詞のかなで終わる文にし，終助詞だけが続く文の頭の動詞を漢字にするか(SentenceEnding，UsageWriting)．評価の道具が，同じビルドで比べるために切り替える
+    public var usesSentenceEnding = true
+    /// 合議で，文がここで終わる見込み(SentenceEndMixture)．評価の道具が，同じビルドで比べるために替える
+    public var sentenceEndProbability = DefaultSettings.sentenceEndProbability
     /// 点数を足して選ぶときの重み．重みは言語モデルと探索のデータの点数の目盛りに合わせて決めた値なので，データを替えるときはこれも替える
     public var combinedSelectionWeights = DefaultSettings.combinedSelectionWeights
     /// 文全体の候補を学習した重みで選び直せたときの重み．nil なら，いつも combinedSelectionWeights を使う．
@@ -886,6 +890,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var fusionCache: [String: Fusion] = [:]
     /// 並びを求め終える前に決まった第 1 候補(CombinedSelectionJob.decidedFirst)．読みがキー
     private var decidedFirsts: [String: HajimeDomain.Candidate] = [:]
+    /// 終わりをかなに替える案(SentenceEnding)と，替えた文の候補．替えないと決めたとき(二度寝)は candidate が nil．読みがキー
+    private var sentenceEndings: [String: (proposal: SentenceEnding.Proposal, candidate: HajimeDomain.Candidate?)] = [:]
     /// 返した候補をエンジンの候補に戻すための対応づけ．Candidate の id はこの対応づけのキーで，入力を確定するまで使い回さない
     private var engineCandidates: [Int: KanaKanjiConverterModule.Candidate] = [:]
     private var nextID = 0
@@ -956,7 +962,37 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
-        keepingLearnedFirst(convertedCandidates(for: reading), reading: reading)
+        endingAsSentence(keepingLearnedFirst(convertedCandidates(for: reading), reading: reading), reading: reading)
+    }
+
+    /// 第 1 候補が続きの要る形の漢字で終わるとき(すぐに寝)，終助詞のかなで終わる文(すぐにね)を第 1 候補にする(SentenceEnding)．元の候補はすぐ後ろに残す．
+    /// ユーザー辞書の語で終わるときは，利用者が入れた語なので替えない．学習した語は替える(見えている「すぐにね」を確定したつもりで学んだものがあり，
+    /// 選び直して漢字にしたことは直した変換の記録(R-33)が覚えて，このあとで当てるため)
+    private func endingAsSentence(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
+        guard engine.usesSentenceEnding, let first = candidates.first, let proposal = SentenceEnding.proposal(for: first, reading: reading),
+              engineCandidate(of: first)?.data.last?.metadata.contains(.isFromUserDictionary) != true else { return candidates }
+        let found: HajimeDomain.Candidate?
+        if let cached = sentenceEndings[reading], cached.proposal == proposal {
+            found = cached.candidate
+        } else {
+            found = sentenceEnding(proposal, for: first, among: candidates, reading: reading)
+            sentenceEndings[reading] = (proposal, found)
+        }
+        guard let found else { return candidates }
+        return [found] + candidates.filter { $0.text != found.text || $0.readingCount != found.readingCount }
+    }
+
+    /// 終わりをかなに替えた文の候補．打っているあいだにも通るので，Zenzai の推論を待たない軽い変換器でそろえる．
+    /// 語の並びが終助詞で終わる候補だけをエンジンの候補として使い(確定したときに学ぶ)，無ければ終わりだけを替えた候補を作る
+    private func sentenceEnding(_ proposal: SentenceEnding.Proposal, for first: HajimeDomain.Candidate, among candidates: [HajimeDomain.Candidate],
+                                reading: String) -> HajimeDomain.Candidate? {
+        if let head = proposal.uncheckedHead,
+           !SentenceEnding.acceptsHead(alignedWords(of: head.text, reading: String(reading.prefix(head.readingCount))) ?? []) { return nil }
+        let listed = candidates.first { $0.text == proposal.text && $0.readingCount == reading.count }
+        if let listed, listed.words.last?.endsWithSentenceFinalParticle == true { return listed }
+        let aligned = lightlyAligned(proposal.text, reading: reading).map { register($0, readingLength: reading.count) }
+        if let aligned, aligned.text == proposal.text, aligned.words.last?.endsWithSentenceFinalParticle == true { return aligned }
+        return SentenceEnding.replacing(first, with: proposal)
     }
 
     /// 入力の全体を 1 つの語句として確定したことがあり，第 1 候補の語はどれも確定したことが無いとき，その語句を第 1 候補にする．
@@ -1135,9 +1171,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         drainMailbox()
     }
 
+    /// 入力の最初の語が文の頭か．入力位置の前に文字が無いか，前の文が句点などで終わっている(「食べて」のあとの「いくね」は文の続き)
+    private var startsSentence: Bool {
+        guard engine.usesSentenceEnding, committedText.isEmpty else { return false }
+        guard let last = leftContext?.last else { return true }
+        return last.isNewline || DefaultSettings.languageModelSentenceEnds.contains(last)
+    }
+
     private func makeResult(_ result: ConversionResult, learned: LearnedScores, readingLength: Int) -> Result {
         // 1 語の入力で漢字の語を前に出す処理のあとに当てる(先に当てると，かなで書く読みの語がまた漢字に戻る)
-        let main = Self.addingContextWriting(to: Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults)))
+        let main = Self.addingContextWriting(to: Self.addingReadingNotation(memo: rewriteMemo, startsSentence: startsSentence, to: Self.fittingReading(committedText.isEmpty ? engine.preferringKanjiWord(result.mainResults) : result.mainResults)))
         let firstClauses = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(result.firstClauseResults))
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
@@ -1170,8 +1213,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return plain(element.ruby).hasSuffix(plain(String(tail.reversed())))
     }
 
-    private nonisolated static func addingReadingNotation(memo: RewriteMemo, to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
-        candidates.flatMap { candidate in rewritten(candidate, memo: memo).map { [$0, candidate] } ?? [candidate] }
+    private nonisolated static func addingReadingNotation(memo: RewriteMemo, startsSentence: Bool = false, to candidates: [KanaKanjiConverterModule.Candidate]) -> [KanaKanjiConverterModule.Candidate] {
+        candidates.flatMap { candidate in rewritten(candidate, memo: memo, startsSentence: startsSentence).map { [$0, candidate] } ?? [candidate] }
     }
 
     /// 前後の文字で書き方が決まる語(ContextWriting)に直した文全体の候補を，元の候補のすぐ前に足す．元の候補も残す
@@ -1209,8 +1252,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 語の書き方だけを直した候補．読みと語の区切りは変えない．変わらなければ nil．
     /// 学習した語とユーザー辞書の語は，利用者が選んだ書き方なので変えない
-    /// - Parameter memo: 書き直しの結果の覚え．変換のたびに数百の候補を直すので，セッションが持つ覚えを渡す
-    nonisolated static func rewritten(_ candidate: KanaKanjiConverterModule.Candidate, memo: RewriteMemo = RewriteMemo()) -> KanaKanjiConverterModule.Candidate? {
+    /// - Parameters:
+    ///   - memo: 書き直しの結果の覚え．変換のたびに数百の候補を直すので，セッションが持つ覚えを渡す
+    ///   - startsSentence: 候補の最初の語が文の頭か
+    nonisolated static func rewritten(_ candidate: KanaKanjiConverterModule.Candidate, memo: RewriteMemo = RewriteMemo(), startsSentence: Bool = false) -> KanaKanjiConverterModule.Candidate? {
         // 記号や日付のように，語をつないだ文字と候補の文字が違う候補は変えない
         guard candidate.text == candidate.data.lazy.map(\.word).joined() else { return nil }
         var result = candidate
@@ -1225,7 +1270,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let usage = UsageWriting.rewritten(
             words: result.data.map { (word: $0.word, reading: memo.hiragana($0.ruby)) },
             skip: Set(result.data.indices.filter { !result.data[$0].metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary]) }),
-            memo: memo.usage)
+            startsSentence: startsSentence, memo: memo.usage)
         for (index, word) in usage.enumerated() {
             guard let word else { continue }
             result.data[index].word = word
@@ -1515,6 +1560,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 表記を辞書の語の並びに切る．軽い変換器で引くので，裏で動いている Zenzai の推論を待たない．語の並びが表記と読みを覆わなければ nil
     func alignedWords(of text: String, reading: String) -> [HajimeDomain.Candidate.Word]? {
+        guard let data = lightlyAligned(text, reading: reading)?.data else { return nil }
+        let words = Self.words(of: data)
+        guard words.map(\.text).joined() == text, words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
+        return words
+    }
+
+    /// 表記を軽い変換器で読みにそろえたもの．そろえられなければ nil
+    private func lightlyAligned(_ text: String, reading: String) -> KanaKanjiConverterModule.Candidate? {
         guard !text.isEmpty, !reading.isEmpty else { return nil }
         let options = segmentationOptions
         let aligned: KanaKanjiConverterModule.Candidate?? = engine.plausibilityGate.use { converter in
@@ -1524,10 +1577,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                 return converter.experimentalAlignText(text, reading: reading, options: options)
             }
         }
-        guard let data = (aligned ?? nil)?.data else { return nil }
-        let words = Self.words(of: data)
-        guard words.map(\.text).joined() == text, words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
-        return words
+        return aligned ?? nil
     }
 
     /// 語の品詞の ID と読みから，文節に分けるための印と，崩れた候補を見分けるための印を付ける．名詞の ID は azooKey の CIDData(一般名詞 1285〜数 1295)の並びの範囲
@@ -1540,8 +1590,15 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                   endsWithSentenceFinalParticle: sentenceFinalParticleIDs.contains(element.rcid),
                   isFunctionWord: functionWordIDs.contains(element.lcid) && functionWordIDs.contains(element.rcid),
                   isCommonNoun: element.lcid == CIDData.一般名詞.cid,
-                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element))
+                  endsWithSokuon: element.ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(of: element),
+                  endsWithInflectedWord: inflectedWordIDs.contains { $0.contains(element.rcid) }, cannotModifyNoun: cannotModifyNoun(element))
         }
+    }
+
+    /// 後ろの名詞にかからない形で終わる語か．辞書では「早く」「一緒に」にも名詞の ID が付くことがあるので，漢字のあとが「く」「に」で終わる名詞は副詞とみる
+    private static func cannotModifyNoun(_ element: DicdataElement) -> Bool {
+        cannotModifyNounIDs.contains { $0.contains(element.rcid) }
+            || (nounIDs.contains(element.rcid) && EmojiRelevance.containsKanji(element.word) && (element.word.hasSuffix("く") || element.word.hasSuffix("に")))
     }
 
     /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
@@ -1585,6 +1642,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 助詞のうち，終助詞(ね 279・よ 288・わ 291)と接続助詞(て 307・で 308・ので 316・ば 318)の範囲．同じく語ごとの ID を見て決めた
     private static let sentenceFinalParticleIDs = 263...295
     private static let conjunctiveParticleIDs = 296...330
+    /// 活用する自立語と補助の語: 形容詞(11〜146)と動詞(561〜1280)
+    private static let inflectedWordIDs: [ClosedRange<Int>] = [11...146, 561...1280]
+    /// 後ろの名詞にかからない形．形容詞の連用形(自立 35・36・49・51，接尾 89〜91・104，非自立 129・130・145)，助動詞の連用形(たく 399・400・451，なく 481)，
+    /// 言い切りの じゃ 430・だ 453・です 459〜461・ます 491・492，接続助詞の て・で 307・308，副詞 1281・1282
+    private static let cannotModifyNounIDs: [ClosedRange<Int>] = [
+        35...36, 49...49, 51...51, 89...91, 104...104, 129...130, 145...145, 399...400, 430...430, 451...451, 453...453, 459...461, 481...481, 491...492,
+        307...308, 1281...1282,
+    ]
 
     func typoCorrections(forKeys keys: String) -> [ReadingCorrection] {
         guard engine.usesZenzai, !keys.isEmpty else { return [] }
@@ -1902,7 +1967,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return CombinedSelectionJob.Sources(reading: reading, leftContext: left, searchCandidates: { [self] in searchSentences(for: reading) },
                                             models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
                                             table: table, tableContext: left + committedText,
-                                            preference: { [self] candidate in preferenceProvider?(candidate, reading) ?? 0 })
+                                            preference: { [self] candidate in preferenceProvider?(candidate, reading) ?? 0 },
+                                            endProbability: engine.sentenceEndProbability)
     }
 
     /// 言語モデルを使わない変換(文の変換と同じ再ランキング)の，文全体の候補と値(値の高い順)．
@@ -1924,7 +1990,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return results.prefix(engine.combinedSelectionSearchCount)
             .filter { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
             .sorted { $0.value > $1.value }
-            .map { .init(candidate: register(Self.rewritten($0, memo: rewriteMemo) ?? $0, readingLength: reading.count), value: Double($0.value), learned: learned[$0.text]) }
+            .map { .init(candidate: register(Self.rewritten($0, memo: rewriteMemo, startsSentence: startsSentence) ?? $0, readingLength: reading.count), value: Double($0.value), learned: learned[$0.text]) }
     }
 
     private func searchQuestion(for reading: String) -> @Sendable () -> FusionInference.Output {
@@ -2040,7 +2106,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let aligned = engine.withSession(scoringSessionID) { converter in
                 converter.experimentalAlignText(attempt, reading: reading, options: options)
             } ?? nil
-            if let aligned { return register(Self.rewritten(aligned, memo: rewriteMemo) ?? aligned, readingLength: reading.count) }
+            if let aligned { return register(Self.rewritten(aligned, memo: rewriteMemo, startsSentence: startsSentence) ?? aligned, readingLength: reading.count) }
         }
         return nil
     }
@@ -2108,6 +2174,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         scoreCache = [:]
         fusionCache = [:]
         decidedFirsts = [:]
+        sentenceEndings = [:]
     }
 
     func didCommit(_ candidate: HajimeDomain.Candidate) {
@@ -2261,6 +2328,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         scoreCache = [:]
         fusionCache = [:]
         decidedFirsts = [:]
+        sentenceEndings = [:]
     }
 
     /// 取り込んだ辞書の語が変わったら，前の結果は使えないので捨て，次は差分ではなく一から変換する
@@ -2299,6 +2367,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         scoreCache = [:]
         fusionCache = [:]
         decidedFirsts = [:]
+        sentenceEndings = [:]
         engineCandidates = [:]
         cache = [:]
     }

@@ -1,0 +1,83 @@
+/// 文がそこで終わるとき，続きが要る形の漢字で終わる候補(すぐに寝)を，終助詞のかなで終わる文(すぐにね)に替える規則．
+///
+/// 変換の点数には，文の終わりとのつながりの点が入っていない(打っている途中の文には続きがあるので，言語モデルの終わりの点は句点などで終わる文にだけ足す)．
+/// そのため「続きがあればふつうの文」(すぐに寝る の途中)が，続きの無い文でも 1 番目になることがある．
+/// 終わりの点を全部の文に足すと途中の文の変換が変わるので，文の終わりに立てない形かどうかを，終わりの語の品詞と活用の形，その前の語とのつながりで決める．
+/// - 終わりの語が動詞か形容詞で，漢字で終わる: 終止形と命令形は必ずかなで終わるので(寝る・寝ろ・良い)，漢字で終わるのは続きの要る形(連用形・未然形・語幹)．
+///   読みの終わりが終助詞として読めて，その前が助詞か，名詞にかからない形なら，かなにする．名詞に付いた動詞(二度寝)は 1 つの名詞なので替えない
+/// - 終わりの語が名詞で，その前の語が名詞にかからない形(副詞，形容詞の連用形，です・ます・だ，て・で): 名詞では文にならない(早く世)ので，かなにする．
+///   連体の形・名詞・「の」「は」のあとの名詞(いい根・今日の夜・漢字の差・これは値)は替えない
+/// - 終助詞 1 字がカタカナになった文(君もゾ)もかなにする
+/// 続きを打てば読みの終わりが変わるので，これまでどおり漢字になる(すぐに寝る)
+public enum SentenceEnding {
+    /// 替えた文と，その終わりのかな
+    public struct Proposal: Sendable, Equatable {
+        public var text: String
+        public var ending: String
+        /// 辞書の 1 語の中に前の語も入っていて(早く寝)，前の語が分からないときの，終わりより前の表記と読みの長さ．
+        /// この表記を読みにそろえた語の並びを acceptsHead で確かめる
+        public var uncheckedHead: Head?
+    }
+
+    public struct Head: Sendable, Equatable {
+        public var text: String
+        public var readingCount: Int
+    }
+
+    /// 終わりをかなに替える案．替えなくてよければ nil
+    public static func proposal(for candidate: Candidate, reading: String, endings: [String] = DefaultSettings.sentenceFinalEndings) -> Proposal? {
+        // 語の並びが文と合わなければ，終わりの語の範囲が分からない
+        guard candidate.readingCount == reading.count, let last = candidate.words.last,
+              candidate.words.reduce(0, { $0 + $1.readingCount }) == reading.count, candidate.words.map(\.text).joined() == candidate.text else { return nil }
+        let whole = String(reading.suffix(last.readingCount))
+        // 終助詞 1 字だけがカタカナになった文(君もゾ)．カタカナの語の続きかもしれないとき(前もカタカナ)は替えない
+        if last.text.count == 1, last.text == KanaWidth.katakana(from: whole), endings.contains(whole),
+           let before = candidate.text.dropLast().last, !isKatakana(before) {
+            return Proposal(text: String(candidate.text.dropLast()) + whole, ending: whole)
+        }
+        guard isKanji(candidate.text.last) else { return nil }
+        if endings.contains(whole) {
+            // 助詞とつないだ名詞(少し + の差)は，前の語でなく助詞を受けるので替えない
+            guard let previous = candidate.words.dropLast().last,
+                  last.endsWithInflectedWord ? acceptsHead([previous]) : last.startsWithNoun && previous.cannotModifyNoun else { return nil }
+            return Proposal(text: String(candidate.text.dropLast(last.text.count)) + whole, ending: whole)
+        }
+        // 前の語とつないだ辞書の語(早く寝，に寝)．終わりの漢字 1 字が，読みの終わりの 1 字にあたるとみて替える
+        guard last.endsWithInflectedWord, last.text.count > 1, let ending = reading.last.map(String.init), endings.contains(ending) else { return nil }
+        let head = String(candidate.text.dropLast())
+        // 助詞とつないだ語(に寝)は，助詞のあとの動詞なので確かめなくてよい
+        let isParticleHead = last.startsWithParticle && last.text.count == last.readingCount && last.text.dropLast() == whole.dropLast()
+        return Proposal(text: head + ending, ending: ending, uncheckedHead: isParticleHead ? nil : Head(text: head, readingCount: reading.count - 1))
+    }
+
+    /// 終わりより前の語の並びから，続く漢字の動詞を終助詞として読めるか．
+    /// 名詞や動詞の連用形に付いた動詞(二度寝，添い寝，一人寝)は全体で 1 つの名詞なので，かなにしない
+    public static func acceptsHead(_ words: [Candidate.Word]) -> Bool {
+        words.last.map { $0.cannotModifyNoun || $0.endsWithParticle } ?? false
+    }
+
+    /// 終わりだけを替えた候補．エンジンに，終助詞で終わる同じ表記の候補が無いときに使う．エンジンの候補ではないので学習には使わない
+    public static func replacing(_ candidate: Candidate, with proposal: Proposal) -> Candidate? {
+        guard var last = candidate.words.last else { return nil }
+        let head = candidate.words.dropLast()
+        last.text = String(proposal.text.dropFirst(head.reduce(0) { $0 + $1.text.count }))
+        last.endsWithParticle = true
+        last.endsWithSentenceFinalParticle = true
+        last.endsWithInflectedWord = false
+        last.cannotModifyNoun = false
+        if last.text == proposal.ending {
+            last = Candidate.Word(text: last.text, readingCount: last.readingCount, startsWithParticle: true, endsWithParticle: true,
+                                  endsWithSentenceFinalParticle: true, isFunctionWord: true)
+        }
+        return Candidate(text: proposal.text, readingCount: candidate.readingCount, origin: .combined, score: candidate.score,
+                         trailingWord: .init(readingCount: last.readingCount, textCount: last.text.count), words: head + [last])
+    }
+
+    private static func isKatakana(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { (0x30A1...0x30FC).contains($0.value) }
+    }
+
+    private static func isKanji(_ character: Character?) -> Bool {
+        character?.unicodeScalars.contains { $0.properties.isIdeographic } ?? false
+    }
+}

@@ -567,6 +567,12 @@ public enum DefaultSettings {
     /// 点数を足して選んだ第 1 候補の，ひらがなを漢字に替えただけの表記(NotationPromotion)を，点数の差がこの値(足した点数の目盛り)以内なら第 1 候補にする．0 以下なら替えない．
     /// 2026-12-18 に，Tatoeba・ウェブ・Wikipedia の開発用の文(約 1,500 文の抜き取り)で，壊れた文が 0 のまま直った文が最も多い幅から選んだ
     public static let notationPromotionMargin = 0.8
+    /// 文がここで終わる見込み(SentenceEndMixture)．0 なら混ぜない
+    public static let sentenceEndProbability = 0.0
+    /// 文がここで終わる見込みを混ぜて比べ直す候補の幅のうち，文末を付けて点が上がる分のゆとり
+    public static let sentenceEndSlack = 0.5
+    /// 文の終わりの読みがこれなら，続きの要る形の漢字(すぐに寝)で終わらせず，終助詞のかなにする(SentenceEnding)
+    public static let sentenceFinalEndings = ["ね", "よ", "な", "わ", "さ", "の", "か", "ぞ", "ぜ", "や", "よね", "よな", "かな", "かね", "かよ", "のか", "のね", "のよ", "のさ", "わね", "わよ", "さね"]
     /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数
     public static let listRankedLeadCount = 3
     /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．調整用の文 1,000 文(評価の文とは別)で決めた．
