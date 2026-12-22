@@ -38,6 +38,8 @@ final class CachingLexicon: EnglishLexicon {
         base.logRatio(of: word)
     }
 
+    var actionNounLogRatio: Double { base.actionNounLogRatio }
+
     func isListed(_ word: String) -> Bool {
         base.isListed(word)
     }

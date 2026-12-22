@@ -174,7 +174,8 @@ public struct WordLanguageJudge: Sendable {
     public var japaneseReadingLength: Int
     /// 打ったもの全体がこの語で，かなとして最後まで読めるか．ローマ字入力では，前後に日本語が無いので，読みのもっともらしさだけでは英語にせず，
     /// 日本語の書き方としてありえない読み(「file」→ ふぃぇ)だけを英語にする(「mate」→ 待て，「fuse」→ 伏せ．短い読みは，ふつうの日本語でも
-    /// 1 文字あたりのもっともらしさが低い)．日本語にした語も，英単語を候補に並べる
+    /// 1 文字あたりのもっともらしさが低い)．変換・確定では，このあと英単語の点とも比べる(EnglishWordCorrector.outweighsWholeReading)．
+    /// 日本語にした語も，英単語を候補に並べる
     public var isWholeInput = false
 
     public init(settings: WordLanguageSettings, mode: Mode, japaneseReadingLength: Int = DefaultSettings.englishSkipLength) {

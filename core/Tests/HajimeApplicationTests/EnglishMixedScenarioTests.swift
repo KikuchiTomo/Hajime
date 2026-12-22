@@ -51,7 +51,7 @@ struct EnglishMixedScenarioTests {
     ])
     func wholeInputReadAsKana(keys: String, expected: String, englishWords: [String]) {
         let converter = FakeConverter(["もうせ": [("申せ", nil)]])
-        converter.scores = ["もうせ": -40, "ふぃぇ": -40, "このもうせは": -60, "このでーたは": -10]
+        converter.scores = ["もうせ": -8, "ふぃぇ": -40, "このもうせは": -60, "このでーたは": -10]
         let lexicon = FakeLexicon(words: ["mouse", "file"])
         var settings = DefaultSettings.settings
         settings.wordLanguage.englishWords = englishWords
@@ -61,6 +61,51 @@ struct EnglishMixedScenarioTests {
         #expect(harness.marked.text == expected)
         harness.press(.enter)
         #expect(harness.committed == expected)
+    }
+
+    @Test("R-02: 打ったもの全体がかなとして読み切れる綴りでも，英単語のほうがはっきりもっともらしければ，確定では英単語にする．止まったときは日本語のまま", arguments: [
+        (-30.0, "data"), (-18.0, "だた"),
+    ])
+    func wholeInputOutweighed(score: Double, committed: String) {
+        let converter = FakeConverter()
+        converter.scores = ["だた": score, "でーた": -10]
+        let lexicon = FakeLexicon(words: ["data"])
+        lexicon.logRatios = ["data": -6]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type("data")
+        harness.settle()
+        #expect(harness.marked.text == "だた")
+        harness.press(.enter)
+        #expect(harness.committed == committed)
+        var settings = DefaultSettings.settings
+        settings.wordLanguage.japaneseWords = ["data"]
+        let chosen = Harness(converter: converter, lexicon: lexicon, settings: settings)
+        chosen.type("data")
+        chosen.press(.enter)
+        #expect(chosen.committed == "だた")
+    }
+
+    @Test("R-02: 後ろに「する」の続く英単語は，動作の名詞を置いた文と比べる(「defuseする」．データする は不自然)．日本語の 1 語としても読める綴り(空手)では比べない", arguments: [
+        ("suru", "する", false), ("wo", "を", false), ("suru", "する", true),
+    ])
+    func englishVerb(keys: String, following: String, isJapaneseWord: Bool) {
+        let converter = FakeConverter()
+        converter.words = ["でふせ": words(isJapaneseWord ? ["デフセ"] : ["で", "ふせ"])]
+        converter.scores = ["かちをでふせ" + following: -40, "かちをでーた" + following: -60, "かちをこぴー" + following: -20]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["defuse"]))
+        harness.type("katiwodefuse" + keys)
+        harness.settle()
+        #expect(harness.marked.text == "かちを" + (following == "する" && !isJapaneseWord ? "defuse" : "でふせ") + following)
+    }
+
+    @Test("R-02: 「記者でした」の「しゃでした」を，英単語(shade)に「する」が付いたものとみなさない")
+    func copulaIsNotVerb() {
+        let converter = FakeConverter()
+        converter.scores = ["きしゃでした": -30, "きでーたした": -60, "きこぴーした": -10]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["shade"]))
+        harness.type("kishadeshita")
+        harness.press(.enter)
+        #expect(harness.committed == "きしゃでした")
     }
 
     // MARK: - 英単語の綴りをそのまま打ったとき
@@ -495,7 +540,7 @@ struct EnglishMixedScenarioTests {
         let converter = FakeConverter(["いちにち": [("一日", nil)]])
         converter.scores = ["みぢ": -24, "を": -8, "みぢを": -40, "ち": -11, "にち": -9, "いちにち": -12]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["midi", "chi"]))
-        // 1 語だけなら，日本語の書き方としてありうる読み(みぢか の途中)なので日本語にする
+        // 1 語だけなら，日本語の書き方としてありうる読み(みぢか の途中)なので，止まったときは日本語のまま見せる
         harness.type("midi")
         harness.settle()
         #expect(harness.marked.text == "みぢ")
@@ -507,7 +552,7 @@ struct EnglishMixedScenarioTests {
         harness.type("ichinichi")
         harness.settle()
         harness.press(.enter)
-        #expect(harness.committed == "みぢmidiを一日")
+        #expect(harness.committed == "midimidiを一日")
     }
 
     @Test("R-02: 日本語の語の途中(「ganbatte」の「nba」)を英単語にしない")

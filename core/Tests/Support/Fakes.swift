@@ -181,6 +181,10 @@ public final class FakeConverter: KanaKanjiConverting {
     public func plausibility(of reading: String) -> Double {
         if defers("p:" + reading) { return -.infinity }
         if let score = scores[reading] { return score }
+        // 動作の名詞を置いた文は，決めていなければ，名詞を置いた文と同じ点にする
+        if reading.contains(DefaultSettings.englishActionPlaceholder) {
+            return plausibility(of: reading.replacing(DefaultSettings.englishActionPlaceholder, with: DefaultSettings.englishWordPlaceholder))
+        }
         // 英単語の代わりに名詞を置いた文(EnglishSentence)は，決めていなければ，前と後ろの読みの点の和にする
         let parts = reading.components(separatedBy: DefaultSettings.englishWordPlaceholder)
         if parts.count == 2 { return parts.reduce(0) { $0 + ($1.isEmpty ? 0 : plausibility(of: $1)) } }

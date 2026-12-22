@@ -240,7 +240,7 @@ final class EnglishWordCorrector {
         // 末尾の「n」で手を止めたときは，日本語の途中(「もろなが」の moron)かもしれないので，前の語か利用者の設定で英語と決まる語だけを英語にする
         let mayContinue = tentatively && !composition.pending.isEmpty && wordContext != .afterEnglish
             && !settings.current.wordLanguage.englishWords.contains(lastRegionKeys(of: composition) ?? "")
-        if !mayContinue, freezeEnglishWord(in: &composition, context: wordContext) { return .wholeReading }
+        if !mayContinue, freezeEnglishWord(in: &composition, context: wordContext, tentatively: tentatively) { return .wholeReading }
         // 子音で終わる英単語の綴りの誤り(「jvascript」)は，最後のキーが打ちかけで残り，打っているあいだは探せない．
         // 語の一部だけ(「script」)を英単語にする前に，英字の打ち始めからの綴りの誤りかを調べる
         if active == nil, !composition.isSettled, !isSuspended, Self.isAvailable(for: composition), settings.current.correction.english,
@@ -531,15 +531,29 @@ final class EnglishWordCorrector {
     /// 読み(記号があれば最後の記号より後ろ)の全体が，英語にも日本語にも読める語(「make」→ まけ)で，英語にすると見分けたら英単語として確定させる．
     /// ローマ字入力では日本語を打つのが主なので，前が英語のとき(「Let's」のあと)と，利用者が英語にすると決めた語だけを英語にする
     /// (WordLanguageJudge の japaneseFirst)．打鍵が止まったときと変換・確定の前に呼ぶ．確定させたら true
-    func freezeEnglishWord(in composition: inout Composition, context: WordLanguageContext) -> Bool {
+    ///
+    /// 打ったもの全体がかなに読み切れる綴りは，打鍵が止まったとき(tentatively)は日本語の途中かもしれないので日本語のままにし，
+    /// 変換・確定では，日本語として読んだ文と英単語の点を比べる(outweighsWholeReading．「data」「feature」)
+    func freezeEnglishWord(in composition: inout Composition, context: WordLanguageContext, tentatively: Bool) -> Bool {
         let start = composition.lastRegionStart
         // 打ちかけの「n」で終わる語(「button」)の確定は，ほかの子音で終わる語(「window」)と同じに，全体でももっともらしさを見る
         let isWholeInput = start.rawCount == 0 && composition.pending.isEmpty
         guard let keys = wholeReadingKeys(of: composition),
-            classifier.language(of: keys, context: context, mode: .japaneseFirst, isWholeInput: isWholeInput) == .english else { return false }
+            classifier.language(of: keys, context: context, mode: .japaneseFirst, isWholeInput: isWholeInput) == .english
+                || (isWholeInput && !tentatively && outweighsWholeReading(keys)) else { return false }
         active = Correction(rawStart: start.rawCount, kanaStart: start.kanaCount, keys: keys, word: lexicon.spelling(of: keys) ?? keys)
         commit(into: &composition)
         return true
+    }
+
+    /// 打ったもの全体(keys)を，日本語として読むより英単語とみなすほうが，はっきりもっともらしいか(DefaultSettings.wholeEnglishWordMargin)．
+    /// 利用者が日本語にすると決めた綴り(設定の語・決まり，ユーザー辞書の読み)では false
+    private func outweighsWholeReading(_ keys: String) -> Bool {
+        guard keys.count >= DefaultSettings.minimumWordReadAsRomajiLength, classifier.isEnglishWord(keys), lexicon.isListed(keys), !isWrittenInJapanese(keys),
+              !settings.current.wordLanguage.rules.contains(where: { $0.word == keys && $0.language == .japanese }),
+              let reading = WordLanguageClassifier.reading(of: keys) else { return false }
+        let sentence = EnglishSentence(converter: converter, lexicon: lexicon, japanese: reading, usesLanguageModel: false, loanwords: loanwords)
+        return sentence.advantage(before: "", word: keys, after: "", above: DefaultSettings.wholeEnglishWordMargin) != nil
     }
 
     /// 打ったキー(記号があれば最後の記号より後ろ)の全体が 1 つの英単語で，ローマ字として読めない(日本語ではない)のに，読みがその英単語になっていなければ，

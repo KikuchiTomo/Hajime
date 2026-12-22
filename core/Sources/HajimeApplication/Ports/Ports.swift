@@ -326,6 +326,9 @@ public protocol EnglishLexicon: AnyObject {
     /// 日本語の文の中で，物差しにする名詞(DefaultSettings.englishWordPlaceholder)の代わりに word が出る割合の対数．
     /// ローマ字として読めてしまう英単語を，日本語として読んだ文と比べるのに使う(R-02)
     func logRatio(of word: String) -> Double
+    /// 物差しにする名詞(DefaultSettings.englishWordPlaceholder)の回数を，動作の名詞(englishActionPlaceholder)の回数で割った値の対数．
+    /// 後ろに「する」の続く英単語では，動作の名詞と比べるので，logRatio にこれを足す
+    var actionNounLogRatio: Double { get }
     /// 同梱のデータか英語の語の辞書にある語か．OS のスペルチェッカーだけが知っている語(「rumina」)は false．
     /// 日本語としても読める語を英単語とみなすかを，OS や入っている辞書によらず同じにする(R-02)
     func isListed(_ word: String) -> Bool
@@ -338,6 +341,7 @@ public protocol EnglishLexicon: AnyObject {
 extension EnglishLexicon {
     public func spelling(of word: String) -> String? { nil }
     public func logRatio(of word: String) -> Double { DefaultSettings.uncountedEnglishWordLogRatio }
+    public var actionNounLogRatio: Double { 0 }
     public func isListed(_ word: String) -> Bool { true }
     public func isOftenerJapanese(_ word: String) -> Bool { false }
     public func hasImpossibleReading(_ word: String) -> Bool { false }

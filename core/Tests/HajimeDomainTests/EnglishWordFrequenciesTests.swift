@@ -37,6 +37,12 @@ struct EnglishWordFrequenciesTests {
         #expect(data.logRatio(of: "zenzai") == log(0.005))
     }
 
+    @Test("R-02: 動作の名詞の回数があれば，名詞との比の対数を返す．無ければ 0")
+    func actionNoun() throws {
+        #expect(try #require(frequencies("=noun\t100\n=action\t50\n=unseen3\t1.5\ngit\t50\n")).actionNounLogRatio == log(2.0))
+        #expect(try #require(frequencies("=noun\t100\n=unseen3\t1.5\ngit\t50\n")).actionNounLogRatio == 0)
+    }
+
     @Test("R-02: 読みが日本語の書き方としてありえない語(file → ふぃぇ)を見分ける．語の回数の行とは混ざらない")
     func impossibleReadings() throws {
         let data = try #require(frequencies("=noun\t100\n=unseen4\t0.5\n=impossible\tfile hello\n=impossible\tsave\nfile\t50\nmate\t5\n"))

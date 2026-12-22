@@ -5,7 +5,7 @@ import Foundation
 ///
 /// データは 1 行に「語，タブ，回数」で，語はすべて小文字，バイトの順に並んでいる(tools/english/count_words.py が作る)．
 /// 同じ綴りの日本語の語(kawasaki と 川崎)の書き方のほうが多い語には，3 列目にその回数が付いている(tools/english/japanese_spellings.py)．
-/// 「=noun」の行は，物差しにする名詞(DefaultSettings.englishWordPlaceholder)が同じ文の中に出た回数．
+/// 「=noun」の行は，物差しにする名詞(DefaultSettings.englishWordPlaceholder)が同じ文の中に出た回数．「=action」の行は，動作の名詞(englishActionPlaceholder)の回数．
 /// 「=impossible」の行は，ローマ字として読んだ読みが日本語の書き方としてありえない語(file → ふぃぇ)を，空白で区切って並べたもの(tools/english/impossible_readings.py)．
 /// 「=unseen5」の行は，5 文字の語のうち 1 回も出なかったものの回数の見積もり．「#」で始まる行は注記
 public struct EnglishWordFrequencies: Sendable {
@@ -13,6 +13,8 @@ public struct EnglishWordFrequencies: Sendable {
     /// 語の行の始まりの位置
     private let starts: [Int]
     private let nounCount: Double
+    /// 名詞の回数を動作の名詞の回数で割った値の対数．動作の名詞の回数が無ければ 0(名詞と同じ回数とみなす)
+    public let actionNounLogRatio: Double
     /// 1 回も出なかった語の回数の見積もり(語の長さごと)
     private let unseen: [Int: Double]
     private let impossibleReadings: Set<String>
@@ -26,6 +28,7 @@ public struct EnglishWordFrequencies: Sendable {
     public init?(bytes: [UInt8]) {
         var starts: [Int] = []
         var noun: Double?
+        var action: Double?
         var unseen: [Int: Double] = [:]
         var impossible: Set<String> = []
         var start = 0
@@ -37,6 +40,7 @@ public struct EnglishWordFrequencies: Sendable {
                     impossible.formUnion(columns[1].split(separator: " ").map(String.init))
                 } else if columns.count == 2, let value = Double(columns[1]) {
                     if columns[0] == "noun" { noun = value }
+                    if columns[0] == "action", value > 0 { action = value }
                     if columns[0].hasPrefix("unseen"), let length = Int(columns[0].dropFirst("unseen".count)) { unseen[length] = value }
                 }
             } else if end > start, bytes[start] != Self.comment {
@@ -48,6 +52,7 @@ public struct EnglishWordFrequencies: Sendable {
         self.bytes = bytes
         self.starts = starts
         self.nounCount = noun
+        self.actionNounLogRatio = action.map { log(noun / $0) } ?? 0
         self.unseen = unseen
         self.impossibleReadings = impossible
     }
