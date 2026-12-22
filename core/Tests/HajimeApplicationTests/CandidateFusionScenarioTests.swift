@@ -231,6 +231,59 @@ struct CandidateFusionScenarioTests {
         #expect(harness.marked.text == "雨")
     }
 
+    /// 打鍵が止まる前から変換して見せる長さの読み．Zenzai の文は「晩ごはんを」，合議で 1 番目になる文は「晩御飯を」
+    private func typedBeforeSettling(_ presentation: CandidatePresentation) -> (harness: Harness, fuser: FakeCandidateFuser) {
+        let fake = FakeConverter(["ばんごはんを": [("晩ごはんを", nil), ("晩ご飯を", nil)]])
+        let fuser = FakeCandidateFuser(converter: fake, results: ["ばんごはんを": ("晩御飯を", true)], stepsToFinish: 2)
+        fuser.prefersPrecomputedFusion = true
+        var settings = liveSettings
+        settings.candidatePresentation = presentation
+        let harness = Harness(converter: fake, settings: settings, fusing: fuser)
+        harness.rerenderOnArrival()
+        harness.type("bangohannwo")
+        return (harness, fuser)
+    }
+
+    @Test("打鍵が止まったときの表示の前に合議を求め終えていてもいなくても，Space の 1 番目は見えている文と同じ",
+          arguments: [CandidatePresentation.automatic, .list], [false, true])
+    func spaceKeepsTypedSentence(presentation: CandidatePresentation, finishesFusion: Bool) {
+        let (harness, fuser) = typedBeforeSettling(presentation)
+        #expect(harness.marked.text == "晩ごはんを")
+        if finishesFusion { while harness.session.continueFusion() != .finished {} }
+        #expect(fuser.hasFusion(for: "ばんごはんを") == finishesFusion)
+        #expect(harness.marked.text == "晩ごはんを")
+        harness.press(.space)
+        #expect(harness.marked.text == "晩ごはんを")
+        // Esc で読みに戻して，もう一度 Space を押しても同じ
+        harness.press(.escape)
+        #expect(harness.marked.text == "ばんごはんを")
+        harness.press(.space)
+        #expect(harness.marked.text == "晩ごはんを")
+    }
+
+    @Test("見えている文を 1 番目に残しても，合議で上回った文は一覧の 2 番目に置く")
+    func listKeepsFusionSecond() {
+        let (harness, _) = typedBeforeSettling(.list)
+        while harness.session.continueFusion() != .finished {}
+        harness.press(.space)
+        #expect(harness.panel?.entries.prefix(2).map(\.text) == ["晩ごはんを", "晩御飯を"])
+    }
+
+    @Test("取り消したあとに同じ読みを打って止まったら，前の回の文を残さず，合議で決まった文を見せる")
+    func keptSentenceEndsWithInput() {
+        let (harness, _) = typedBeforeSettling(.automatic)
+        harness.press(.space)
+        harness.press(.escape)
+        harness.press(.escape)
+        #expect(!harness.session.isComposing)
+        harness.type("bangohannwo")
+        harness.settle()
+        while harness.session.continueFusion() != .finished {}
+        #expect(harness.marked.text == "晩御飯を")
+        harness.press(.space)
+        #expect(harness.marked.text == "晩御飯を")
+    }
+
     @Test("Space のあと Esc で読みに戻すと読みのまま見せ，もう一度 Space を押すと同じ第 1 候補になる")
     func escapeKeepsFusion() {
         let fake = converter()

@@ -25,6 +25,16 @@ struct LatticeBuilder {
     /// 複合名詞・接尾辞・助詞の並びの追加分の規則を使わない区切りで文節を分けるか．一覧に出す，文節を 1 か所だけ替えた文を作るときだけ true にする
     var usesBaselineClauses = false
 
+    /// Space を押したときに見えていた，読み全体を変換した文．この読みの幹は，変換器の今の第 1 候補ではなくこの文から作る
+    /// (InputSession.sentenceKeptInConversion)．nil なら変換器の第 1 候補
+    var shownSentence: (candidate: Candidate, reading: String)?
+
+    /// 幹にする，読み全体を変換した文
+    private func sentence(for reading: String) -> Candidate? {
+        if let shownSentence, shownSentence.reading == reading { return shownSentence.candidate }
+        return converter.candidates(for: reading).first { $0.readingCount == reading.count }
+    }
+
     /// 文節の前後にある文字(幹で見えている文字)．文節の候補を文の中で採点するのに使う
     struct SegmentContext: Equatable {
         var before: String
@@ -38,7 +48,7 @@ struct LatticeBuilder {
     }
 
     func build(reading: String, focus: InitialFocus = .automatic) -> SegmentLattice {
-        let sentence = converter.candidates(for: reading).first { $0.readingCount == reading.count }
+        let sentence = sentence(for: reading)
         var lattice = SegmentLattice(segments: clauseSegments(of: reading, sentence: sentence)
             ?? segments(of: reading, from: 0, sentence: sentence?.text))
         lattice.focusedIndex = lattice.initialFocus(focus)
@@ -48,7 +58,7 @@ struct LatticeBuilder {
     /// Space ですぐ出す分岐図．build と同じ区切りと幹(ライブ変換で見えている文)を持ち，文節ごとの候補はまだ求めない(isPending)．
     /// 候補は filled で文節ごとにあとから求める．文節が 1 つにしかならない読みは，区切りを候補で決めるので build と同じに求める
     func quickBuild(reading: String, focus: InitialFocus = .automatic) -> SegmentLattice {
-        let sentence = converter.candidates(for: reading).first { $0.readingCount == reading.count }
+        let sentence = sentence(for: reading)
         guard let plan = clausePlan(of: reading, sentence: sentence) else { return build(reading: reading, focus: focus) }
         var lattice = SegmentLattice(segments: plan.map { pendingSegment($0, reading: reading) })
         lattice.focusedIndex = lattice.initialFocus(focus)
@@ -275,7 +285,7 @@ struct LatticeBuilder {
     /// 読み全体の第 1 候補(見えている文)の文節の位置と長さと字．分岐図と同じ区切りにする(読み直しで文節ごとに比べるため)．
     /// 文節が 1 つにしかならないか，字を割り当てられない文節があれば nil
     func clauses(of reading: String) -> [ClauseDisagreement.Clause]? {
-        clauses(of: reading, sentence: converter.candidates(for: reading).first { $0.readingCount == reading.count })
+        clauses(of: reading, sentence: sentence(for: reading))
     }
 
     /// 見えている文(sentence)が分かっているときの文節の位置と長さと字
@@ -341,13 +351,13 @@ struct LatticeBuilder {
     /// build が文節ごとに求める候補を，1 文節ずつ前もって求める手順．変換器が読みごとに候補をためるので，あとの build が速くなる．
     /// 打鍵が止まったあいだに 1 つずつ動かし，次のキーが来たらやめる(長い文で Space から分岐図が出るまでを短くする)
     func warmingSteps(reading: String) -> [@MainActor () -> Void] {
-        let sentence = converter.candidates(for: reading).first { $0.readingCount == reading.count }
+        let sentence = sentence(for: reading)
         return (clauseSegmentMakers(of: reading, sentence: sentence) ?? []).map { make in { _ = make() } }
     }
 
     /// warmingSteps と同じく文節ごとに候補を求める手順に，その文節の読みを添えたもの(一覧で，求め終えた文節を覚えるのに使う)
     func segmentWarmingSteps(reading: String) -> [(slice: String, make: () -> Void)] {
-        let sentence = converter.candidates(for: reading).first { $0.readingCount == reading.count }
+        let sentence = sentence(for: reading)
         return (clausePlan(of: reading, sentence: sentence) ?? []).map { plan in
             (slice: String(reading.dropFirst(plan.start).prefix(plan.length)),
              make: { [self] in _ = makeSegment(start: plan.start, length: plan.length, reading: reading, preferred: plan.preferred) })

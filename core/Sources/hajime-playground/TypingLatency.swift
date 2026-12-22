@@ -43,6 +43,8 @@ final class TypingLatencyProbe {
     var stepObserver: (() -> Void)?
     /// 打ち始める前に入力位置の前にある文字(評価用の文の左の文脈)
     var leftContext = ""
+    /// 打鍵が止まってから合議を求め始めるまでの時間(秒)
+    var fusionStartDelay = DefaultSettings.fusionStartDelay
 
     private func record(_ actions: [ClientAction], source: String) {
         observer?(actions)
@@ -209,7 +211,7 @@ final class TypingLatencyProbe {
                 await self.warmLattice()
             }
             if let self {
-                try? await Task.sleep(until: start + .seconds(DefaultSettings.fusionStartDelay), clock: .continuous)
+                try? await Task.sleep(until: start + .seconds(self.fusionStartDelay), clock: .continuous)
                 guard !Task.isCancelled else { return }
                 let end = start + .seconds(settleDelay)
                 if await self.fuse(until: end), await self.score(focusedOnly: true, until: end) { self.startPrefetch() }
@@ -274,6 +276,9 @@ final class TypingLatencyProbe {
         }
         await followUpTask?.value
     }
+
+    /// 打鍵が止まったときの表示を出す前に，別のモデルとの合議だけを求め終える(--evaluate-stability)
+    func finishFusion() async { _ = await fuse() }
 
     /// 打ち終えたあとの処理(打鍵が止まったときの表示．reviews なら打ち間違いの見直しも)を，設定の待ち時間を置かずに順に済ませる．
     /// 訂正は時間を切らずに待つ(負荷で結果を変えないため)．
