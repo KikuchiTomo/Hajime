@@ -20,9 +20,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "design" / "onboarding" / "pages.json"
 DEFAULTS = ROOT / "apps" / "windows" / "crates" / "settings" / "fixtures" / "sample.json"
-NOW = datetime(2026, 10, 26, 14, 5)
+# 比べるときの時刻と，そのときの書式の値(製品と同じ値かは OnboardingPlayerTests が確かめる)
+CLOCK = json.loads((ROOT / "design" / "onboarding" / "templates.json").read_text(encoding="utf-8"))
+NOW = datetime(*(CLOCK["now"][part] for part in ("year", "month", "day", "hour", "minute")))
 BUILT_IN = {"@dateSlash": f"{NOW:%Y/%m/%d}", "@dateHyphen": f"{NOW:%Y-%m-%d}", "@dateKanji": "2026年10月26日", "@os": "linux", "@keymapPreset": "standard"}
-TEMPLATES = {"{date}": "2026/10/26", "{date+3b}": "2026/10/29", "{date+2d}": "2026/10/28", "{time:H:mm}": "14:05"}
+TEMPLATES = CLOCK["values"]
 MODIFIERS = {"Ctrl", "Shift", "Opt"}
 PLACEHOLDER = re.compile(r"\{\{([\w@.]+)\}\}")
 FULL = re.compile(r"^\{\{([\w@.]+)\}\}$")
@@ -422,6 +424,8 @@ def real_panel(sample: dict, frame: dict, previous: dict | None) -> dict | None:
         real["note"] = {"tone": TONES[note["tone"]], "title": note["title"], "text": note["text"], "key": note["key"], "act": note["action"]}
     else:
         real["note"] = None
+    # cmd は，コマンドの候補が起動するものの種類
+    real["cmd"] = {str(index): kind for index, kind in enumerate(notes.get("commands", [])) if kind} or None
     # ann は札(「入力のまま」)，det は候補のすぐあとの薄い説明(絵文字の名前)
     for key, name in (("ann", "notes"), ("det", "details")):
         real[key] = {str(index): note for index, note in enumerate(notes[name]) if note} or None

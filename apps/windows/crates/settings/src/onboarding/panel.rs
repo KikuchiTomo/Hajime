@@ -9,8 +9,8 @@ use candidate_ui::palette::sample as palettes;
 use candidate_ui::scene::sample;
 use ipc::{
     BranchColumn, BranchDetail, BranchMap, BranchStation, BranchStationKind, CandidateEntry,
-    CandidateFocus, CandidateList, CandidateVariant, HomophoneNote, HomophoneSense, KeyHint,
-    MeaningPlacement, Note, NoteTone, PaletteCell, PalettePanel, PalettePosition,
+    CandidateFocus, CandidateList, CandidateVariant, CommandKind, HomophoneNote, HomophoneSense,
+    KeyHint, MeaningPlacement, Note, NoteTone, PaletteCell, PalettePanel, PalettePosition,
     PalettePreviewFields, PaletteRow, PartOfSpeech, Prediction,
 };
 use serde_json::Value;
@@ -73,6 +73,12 @@ fn noted(source: &Value, name: &str, index: usize) -> Option<String> {
         .get(name)
         .and_then(|notes| notes.get(index.to_string()))
         .map(key_text)
+}
+
+/// index 番目の候補がコマンドなら，起動するものの種類(cmd)
+fn command(source: &Value, index: usize) -> Option<CommandKind> {
+    let kind = source.get("cmd")?.get(index.to_string())?;
+    serde_json::from_value(kind.clone()).ok()
 }
 
 impl Context<'_> {
@@ -233,6 +239,11 @@ impl Context<'_> {
                     // 打ち直している文節では，前の候補を薄く出し，どれも選ばない
                     selected_alternative: (level != "variant" && total > 0 && !edits)
                         .then_some(if level == "trunk" { 0 } else { selected }),
+                    alternative_commands: Some(
+                        (0..alternatives.len())
+                            .map(|index| command(source, index))
+                            .collect(),
+                    ),
                     alternative_notes: notes("ann"),
                     alternative_details: Some(notes("det")),
                     alternatives: alternatives.clone(),
@@ -352,7 +363,7 @@ impl Context<'_> {
                 annotation: noted(source, "ann", index),
                 corrected_start: None,
                 corrected_length: None,
-                command: None,
+                command: command(source, index),
                 has_comment: None,
                 detail: noted(source, "det", index),
             })
@@ -535,6 +546,13 @@ mod tests {
             .iter()
             .filter_map(|frame| frame.panel.as_ref().map(|panel| context.panel(panel)))
             .collect()
+    }
+
+    #[test]
+    fn コマンドの候補には起動するものの種類が付く() {
+        let source = json!({ "a": ["予約", "会議室の予約を開く"], "cmd": { "1": "openURL" } });
+        assert_eq!(command(&source, 0), None);
+        assert_eq!(command(&source, 1), Some(CommandKind::OpenURL));
     }
 
     #[test]

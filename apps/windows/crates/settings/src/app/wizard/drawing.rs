@@ -67,7 +67,7 @@ fn centered(area: Rect, width: f32, height: f32, alone: bool) -> Rect {
 }
 
 /// 設定の画面のチップに無い書式の例の値(エンジンにつながないで開いたとき)
-const EXTRA_EXAMPLES: [(&str, &str); 2] = [("{date+2d}", "2026/04/03"), ("{time:H:mm}", "9:30")];
+const EXTRA_EXAMPLES: [(&str, &str); 2] = [("{date+2d}", "2026/04/03"), ("{time:h:mm}", "9:30")];
 
 /// 書式の例の値にした文(設定の画面のチップに添える例)．知らない書式はそのまま残す
 pub(super) fn example(template: &str) -> String {

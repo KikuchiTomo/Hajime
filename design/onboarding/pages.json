@@ -1660,7 +1660,7 @@
       "keepList": true,
       "asList": true,
       "try": { "input": "kyou", "text": "入力後に Space で変換" },
-      "vars": { "now": { "template": "{time:H:mm}" }, "dayAfter": { "template": "{date+2d}" } },
+      "vars": { "now": { "template": "{time:h:mm}" }, "dayAfter": { "template": "{date+2d}" } },
       "scenes": [
         {
           "when": { "dateConversion": false },
@@ -1955,15 +1955,15 @@
       "see": ["templates"],
       "scenes": [
         {
-          "with": { "commands": [{ "id": "00000000-0000-0000-0000-000000000001", "reading": "でん", "title": "電卓を開く", "kind": "openFile", "target": "/usr/bin/calculator", "isEnabled": true }, { "id": "00000000-0000-0000-0000-000000000002", "reading": "よやく", "title": "会議室の予約を開く", "kind": "openURL", "target": "https://example.com/", "isEnabled": true }] },
+          "with": { "commands": [{ "id": "00000000-0000-0000-0000-000000000001", "reading": "でんたく", "title": "電卓を開く", "kind": "openApplication", "target": "/usr/bin/calculator", "isEnabled": true }, { "id": "00000000-0000-0000-0000-000000000002", "reading": "よやく", "title": "会議室の予約を開く", "kind": "openURL", "target": "https://example.com/", "isEnabled": true }] },
           "steps": [
             { "cap": "読みと対象を登録", "p": { "k": "form", "title": "コマンド", "rows": [["読み", "よやく"], ["名前", "会議室の予約を開く"], ["対象", "https://example.com/"]], "hot": 2 }, "ms": 1700 },
             { "p": null, "type": "yoyaku" },
-            { "key": "Space", "m": "*予約", "p": { "k": "tree", "seg": ["予約"], "f": 0, "a": ["予約", "良役", "良薬", "よ役", "会議室の予約を開く"], "ann": { "4": "コマンド" }, "v": ["よやく", "ヨヤク", "ﾖﾔｸ"], "n": 9, "st": ["意味", "連想", "マクロ"], "mean": { "w": "予約", "pos": "名詞", "d": [["前もって席や品物などを取っておくこと", "ホテルの部屋を予約する"]], "h": [] } }, "ms": 1900 },
-            { "m": "", "p": { "k": "form", "title": "コマンド", "rows": [["読み", "でん"], ["名前", "電卓を開く"], ["対象", "電卓"]], "hot": 1 }, "ms": 1500 },
-            { "p": null, "type": "denn" },
-            { "key": "Space", "m": "*電", "p": { "k": "tree", "seg": ["電"], "f": 0, "a": ["電", "伝", "殿", "田", "電卓を開く"], "ann": { "4": "コマンド" }, "v": ["でん", "デン", "ﾃﾞﾝ"], "n": 32, "st": ["マクロ"] }, "ms": 1600 },
-            { "cap": "候補からアプリを起動", "key": "5", "m": "", "p": { "k": "calcapp" }, "ms": 1800 }
+            { "key": "Space", "m": "*予約", "p": { "k": "tree", "seg": ["予約"], "f": 0, "a": ["予約", "会議室の予約を開く"], "ann": { "1": "コマンド" }, "cmd": { "1": "openURL" } }, "ms": 1900 },
+            { "m": "", "p": { "k": "form", "title": "コマンド", "rows": [["読み", "でんたく"], ["名前", "電卓を開く"], ["対象", "電卓"]], "hot": 1 }, "ms": 1500 },
+            { "p": null, "type": "dentaku" },
+            { "key": "Space", "m": "*電卓", "p": { "k": "tree", "seg": ["電卓"], "f": 0, "a": ["電卓", "電卓を開く"], "ann": { "1": "コマンド" }, "cmd": { "1": "openApplication" } }, "ms": 1600 },
+            { "cap": "候補からアプリを起動", "key": "2", "m": "", "p": { "k": "calcapp" }, "ms": 1800 }
           ]
         }
       ]
@@ -2152,16 +2152,15 @@
       "see": ["import", "linked"],
       "scenes": [
         {
-          "with": { "userDictionary": [{ "reading": "だいに", "word": "第二会議室", "wordClass": "abbreviation" }, { "reading": "めあど", "word": "taro@example.com", "wordClass": "abbreviation" }] },
+          "with": { "userDictionary": [{ "reading": "だいに", "word": "第二会議室", "wordClass": "noun" }, { "reading": "めあど", "word": "taro@example.com", "wordClass": "noun" }] },
           "steps": [
             { "c": "第二会議室", "sel": [0, 5], "ms": 900 },
             { "cap": "単語の登録画面を表示", "key": ["Ctrl", "F7"], "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "だいにかいぎしつ"], ["単語", "第二会議室"], ["品詞", "名詞"]], "hot": 0 }, "ms": 1300 },
-            { "cap": "読みを短い形に変更", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "だいに"], ["単語", "第二会議室"], ["品詞", "名詞"]], "hot": 0 }, "ms": 1000 },
-            { "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "だいに"], ["単語", "第二会議室"], ["品詞", "短縮よみ"]], "hot": 2 }, "ms": 1200 },
+            { "cap": "読みを短い形に変更", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "だいに"], ["単語", "第二会議室"], ["品詞", "名詞"]], "hot": 0 }, "ms": 1300 },
             { "p": null, "c": "", "sel": null, "type": "daini" },
             { "cap": "登録した単語を候補に表示", "key": "Space", "m": "*第二会議室", "p": { "k": "list", "a": ["第二会議室", "第二", "代に", "大に", "題に"], "s": 0, "v": ["だいに", "ダイニ", "ﾀﾞｲﾆ"], "n": 15, "st": ["マクロ"] }, "ms": 1300 },
             { "key": "Enter", "c": "第二会議室", "ms": 700 },
-            { "c": "", "m": "", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "めあど"], ["単語", "taro@example.com"], ["品詞", "短縮よみ"]], "hot": 1 }, "ms": 1500 },
+            { "c": "", "m": "", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "めあど"], ["単語", "taro@example.com"], ["品詞", "名詞"]], "hot": 1 }, "ms": 1500 },
             { "p": null, "type": "meado" },
             { "key": "Space", "m": "*taro@example.com", "p": { "k": "list", "a": ["taro@example.com", "メアど", "目アド", "メア度", "メア戸"], "s": 0, "v": ["めあど", "メアド", "ﾒｱﾄﾞ"], "n": 8, "st": ["マクロ"] }, "ms": 1800 }
           ]
@@ -2213,7 +2212,7 @@
             { "cap": "内容を確認してインポート", "p": { "k": "table", "head": ["読み", "単語", "品詞"], "rows": [["おつ", "お疲れさまでした", "短縮よみ"], ["だいに", "第二会議室", "名詞"], ["gh", "GitHub", "名詞"]], "foot": "3 単語をインポート" }, "ms": 2200 },
             { "p": null, "type": "otu" },
             { "key": "Space", "m": "*乙", "p": { "k": "tree", "seg": ["乙"], "f": 0, "a": ["乙", "落つ", "御つ", "お津", "お疲れさまでした"], "v": ["おつ", "オツ", "ｵﾂ"], "n": 11, "st": ["意味", "連想", "マクロ"], "mean": { "w": "乙", "pos": "形容動詞", "d": [["甲の次の二番目。順位や等級の第二位", "甲乙つけがたい"], ["洒落ていて味わいがあること", "乙な計らい"]], "h": [] } }, "ms": 900 },
-            { "cap": "インポートした単語を数字キーで入力", "key": "5", "c": "お疲れさまでした", "ms": 1600 }
+            { "cap": "インポートした単語を数字キーで入力", "key": "2", "c": "お疲れさまでした", "ms": 1600 }
           ]
         }
       ]

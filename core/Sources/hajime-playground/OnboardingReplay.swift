@@ -98,6 +98,7 @@ enum OnboardingReplay {
                 panel["selected"] = list.selectedEntry
                 panel["notes"] = list.entries.map { $0.annotation ?? "" }
                 panel["details"] = list.entries.map { $0.detail ?? "" }
+                panel["commands"] = list.entries.map { $0.command?.rawValue ?? "" }
                 panel["meaning"] = list.homophone.map(meaning)
                 json["list"] = panel
             }
@@ -116,6 +117,7 @@ enum OnboardingReplay {
                 "total": lattice.total, "position": lattice.position, "trunk": lattice.trunkFocused,
                 "uncertain": lattice.columns.indices.filter { lattice.columns[$0].isUncertain },
                 "notes": column.alternativeNotes.map { $0 ?? "" }, "details": column.alternativeDetails.map { $0 ?? "" },
+                "commands": column.alternativeCommands.map { $0?.rawValue ?? "" },
             ]
             if let group = lattice.group { tree["group"] = [group.lowerBound, group.upperBound] }
             tree["selected"] = column.selectedAlternative
