@@ -2276,6 +2276,32 @@ struct ReadingCorrectionScenarioTests {
         #expect(harness.committed.hasSuffix("良いです"))
     }
 
+    @Test("R-02: 「もしかして」の候補は，直した読みの文節で足す．打ったままの文節が違う所で切れていても，選べば正しく直る(つつ｜他魚が → 釣った魚が)")
+    func suggestionAcrossClauses() {
+        let converter = FakeConverter(["つつたさかなが": [("つつ他魚が", nil)], "つつ": [("つつ", nil)], "たさかなが": [("他魚が", nil)], "つっ": [("突っ", nil)],
+                                       "つったさかなが": [("釣った魚が", nil)]])
+        converter.words["つつたさかなが"] = [
+            Candidate.Word(text: "つつ", readingCount: 2, startsWithNoun: true), Candidate.Word(text: "他魚", readingCount: 4, startsWithNoun: true),
+            Candidate.Word(text: "が", readingCount: 1, startsWithParticle: true, endsWithParticle: true),
+        ]
+        converter.words["つったさかなが"] = [
+            Candidate.Word(text: "釣っ", readingCount: 2, startsWithPredicate: true), Candidate.Word(text: "た", readingCount: 1, startsWithParticle: true),
+            Candidate.Word(text: "魚", readingCount: 3, startsWithNoun: true), Candidate.Word(text: "が", readingCount: 1, startsWithParticle: true, endsWithParticle: true),
+        ]
+        converter.corrections["tututasakanaga"] = [
+            ReadingCorrection(keys: "tuttasakanaga", reading: "ツッタサカナガ", score: 1, cost: 2.5),
+            ReadingCorrection(keys: "tututasakanaga", reading: "ツツタサカナガ", score: -9, cost: 0),
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("tututasakanaga")
+        harness.settle()
+        #expect(harness.note?.contains("もしかして") == true)
+        harness.press(.space)
+        let column = harness.lattice?.columns.first(where: \.isFocused)
+        #expect(column?.alternatives.contains("釣った魚が") == true)
+        #expect(column?.alternatives.contains("突っ") == false)
+    }
+
     @Test("差が中くらいなら直さずに「もしかして」と示し，Tab で直す")
     func suggestion() {
         let converter = FakeConverter()

@@ -495,9 +495,11 @@ struct LatticeBuilder {
     }
 
     /// 打ち間違いを「もしかして」と示しているとき，直した部分を含む文節の 2 番目に，直した読みの候補を入れる．
-    /// 文全体を直さず，その文節だけ直す・直さないを選べるようにするため
+    /// 文全体を直さず，その文節だけ直す・直さないを選べるようにするため．
+    /// 直す範囲は，案内(「もしかして「釣った」」)と同じく，直した読みの文節にする．語で切ると「釣っ｜た」の「つっ」だけになり，
+    /// 打ったままの読みの文節が「つつ｜他魚が」のように違う所で切れているとき，選んでも直らない候補が並ぶ
     func addingCorrection(_ lattice: SegmentLattice, correctedReading: String, reading: String) -> SegmentLattice {
-        addingAlternatives(lattice, otherReading: correctedReading, reading: reading, origin: .correction)
+        addingAlternatives(lattice, otherReading: correctedReading, reading: reading, origin: .correction, widensToClause: true)
     }
 
     /// 再変換で，選んだ文字に別の読み(「君」の きみ)もあるとき，読みの違う部分を含む文節に，その読みの候補を入れる．
@@ -581,11 +583,11 @@ struct LatticeBuilder {
     private func addingAlternatives(_ lattice: SegmentLattice, otherReading: String, reading: String, origin: CandidateOrigin,
                                     count: Int = DefaultSettings.typedAlternativeCount, includesKana: Bool = true,
                                     onlyJapanese: Bool = false, offset: Int = 1, appendsRest: Bool = true,
-                                    keepsConfidence: Bool = false) -> SegmentLattice {
+                                    keepsConfidence: Bool = false, widensToClause: Bool = false) -> SegmentLattice {
         let typed = Array(otherReading), corrected = Array(reading)
         guard let changed = CorrectedSpan.changedRange(from: otherReading, to: reading) else { return lattice }
         let delta = typed.count - corrected.count
-        let word = wordRange(in: otherReading, covering: changed.lowerBound..<(changed.upperBound + delta))
+        let word = wordRange(in: otherReading, covering: changed.lowerBound..<(changed.upperBound + delta), widensToClause: widensToClause)
         if onlyJapanese, word.upperBound <= typed.count, !readsAsJapanese(String(typed[word])) { return lattice }
         let prefix = word.lowerBound, changedEnd = max(word.upperBound - delta, changed.upperBound)
         guard let first = lattice.segments.firstIndex(where: { $0.readingStart + $0.readingLength > prefix }),
@@ -649,9 +651,15 @@ struct LatticeBuilder {
         return result
     }
 
-    /// reading の range を，reading の語の区切りまで広げた範囲．語の並びが読み全体を覆わなければ range のまま
-    private func wordRange(in reading: String, covering range: Range<Int>) -> Range<Int> {
-        let boundaries = [0] + wordBoundaries(of: reading)
+    /// reading の range を，reading の語(widensToClause なら文節)の区切りまで広げた範囲．語の並びが読み全体を覆わなければ range のまま
+    private func wordRange(in reading: String, covering range: Range<Int>, widensToClause: Bool = false) -> Range<Int> {
+        var boundaries = [0] + wordBoundaries(of: reading)
+        if widensToClause, boundaries.count > 1 {
+            boundaries = [0]
+            for clause in ClauseSplitter.clauses(of: converter.segmentationWords(for: reading), reading: reading) {
+                boundaries.append((boundaries.last ?? 0) + clause.readingCount)
+            }
+        }
         guard boundaries.count > 1, range.lowerBound <= range.upperBound else { return range }
         let start = boundaries.last { $0 <= range.lowerBound } ?? range.lowerBound
         let end = boundaries.first { $0 >= range.upperBound } ?? range.upperBound
