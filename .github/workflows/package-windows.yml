@@ -82,7 +82,9 @@ jobs:
             $percent, $mode, $count = $entry -split ':'
             foreach ($i in 1..[int]$count) {
               # warm: 2 文目から を見る．場面の初めに 1 度だけ起動し直し，別の文を打って確定しておく
-              if (-not '${{ matrix.warm }}' -or $i -eq 1) { Restart-Engine; if ('${{ matrix.warm }}') { & $program kana | Out-Null; Start-Sleep 2 } }
+              # rest: 使わない時間をこれだけ空けて(秒)，モデルを手放したあとの 1 文目を見る
+              if ('${{ matrix.rest }}' -and $i -gt 1) { Start-Sleep ([int]'0${{ matrix.rest }}') }
+              if (-not '${{ matrix.warm }}' -or $i -eq 1) { Restart-Engine; if ('${{ matrix.warm }}') { & $program kana | Out-Null; Start-Sleep 2 }; if ('${{ matrix.rest }}') { Start-Sleep ([int]'0${{ matrix.rest }}') } }
               Write-Host "=== 上限 $percent % $mode 回 $i"
               if ([double]$percent -gt 0 -and (-not '${{ matrix.warm }}' -or $i -eq 1)) { tools/windows/limit_cpu.ps1 -Percent ([double]$percent) }
               $env:HAJIME_LIMITED = if ([double]$percent -gt 0) { '1' } else { '0' }
