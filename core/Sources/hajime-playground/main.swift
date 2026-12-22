@@ -254,6 +254,15 @@ MainActor.assumeIsolated {
                                    followDelay: arguments.value(of: "--follow-delay").flatMap(Double.init)
                                        ?? arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
                                    scenarios: names?.compactMap(SettlingEvaluation.Scenario.init(rawValue:)) ?? SettlingEvaluation.Scenario.allCases)
+        } else if let file = arguments.value(of: "--evaluate-flicker") {
+            // 確定せずに打ち続けたあいだの表示の移り変わりと，途中と終わりの Enter・Space の結果を書き出す．--interval 80 (ミリ秒)，
+            // --stepped で時間を置かず 1 キーごとに AI の変換が届くのを待つ，--commit-points 5 で途中の 5 か所で Enter，--finish space,enter で打ち終えて止まったあとに押すキー(空なら押さない)
+            FlickerEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+                                  terms: playground.terms, usesFusion: playground.usesFusion,
+                                  options: .init(interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 80,
+                                                 stepped: CommandLine.arguments.contains("--stepped"),
+                                                 commitPoints: arguments.value(of: "--commit-points").flatMap(Int.init) ?? 0,
+                                                 finishes: Set((arguments.value(of: "--finish") ?? "space,enter").split(separator: ",").map(String.init))))
         } else if let file = arguments.value(of: "--typing-latency") {
             // 決まった間隔でキーが届いたときの遅れを測る．--intervals 40,80,120 (ミリ秒)，--trace で遅れたキー(--trace-threshold ミリ秒を超えたもの．既定 16)を出す．
             // 文の中の「|」は打鍵の止まり(--pause ミリ秒．既定 700)，空白は Space，「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab．--rereading で読み直しを使う(止まりは 1 秒より長くする)．--blocking を付けると，打っているあいだの変換をキーの処理の中で待つ(裏で求める前の作りと比べる)．
