@@ -1006,6 +1006,48 @@ struct CustomThemeTests {
         theme.selectionText = HexColor("#0057D9")!
         theme.correction = HexColor("#EEEEEE")!
         #expect(theme.lowContrastPairs == [.textMuted, .selectionText, .correction])
+        theme.textDetail = HexColor("#AAAAAA")!
+        #expect(theme.lowContrastPairs == [.textDetail, .textMuted, .selectionText, .correction])
+    }
+
+    @Test("薄くした色は，読めるコントラスト比に届くところまで濃くする．もとの色が届かなければ変えない")
+    func fadedColor() {
+        let white = HexColor("#FFFFFF")!
+        #expect(white.faded(toward: HexColor("#336699")!, opacity: DefaultSettings.detailTextOpacity).hex == "#D8E2EC")
+        #expect(HexColor("#999999")!.faded(toward: white, opacity: DefaultSettings.detailTextOpacity).hex == "#999999")
+    }
+
+    @Test("説明の文字の色が無い古いカスタムテーマは，補助の文字から決める．既定のままなら書かず，選んだ色は書く")
+    func customThemeWithoutTextDetail() throws {
+        func read(textMuted: String) throws -> CustomTheme {
+            let json = ##"{"id":"t","name":"夕焼け","base":"automatic","surface":"#1E1E1E","text":"#FFFFFF","textMuted":"\##(textMuted)","selection":"#0169FF","##
+                + ##""selectionText":"#FFFFFF","correction":"#FF375F","line":"#A9A8B6","cornerRadius":8,"branchStyle":"straight"}"##
+            return try JSONDecoder().decode(CustomTheme.self, from: Data(json.utf8))
+        }
+        func written(_ theme: CustomTheme) throws -> [String: JSONValue] {
+            try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(theme))
+        }
+        var theme = try read(textMuted: "#A9A8B6")
+        #expect(theme.textDetail == theme.textMuted)
+        #expect(try written(theme)["textDetail"] == nil)
+        // 補助の文字が文字と同じ色なら，背景に近づけて薄くする．値は候補ウィンドウ(theme.rs)のテストと同じ
+        #expect(try read(textMuted: "#FFFFFF").textDetail.hex == "#BCBCBC")
+        // 補助の文字を変えても，説明の文字は変わらない(読み直しても同じ)
+        theme.textMuted = HexColor("#CCCCCC")!
+        #expect(try written(theme)["textDetail"] == .string("#A9A8B6"))
+        #expect(try JSONDecoder().decode(CustomTheme.self, from: JSONEncoder().encode(theme)) == theme)
+    }
+
+    @Test("説明の文字を薄くする濃さは，デザイントークンの値と同じ")
+    func detailOpacityMatchesToken() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let tokens = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: root.appendingPathComponent("design/tokens/tokens.json")))
+        var value = tokens
+        for key in ["opacity", "candidate", "selected-detail", "$value"] {
+            guard case .object(let object) = value else { break }
+            value = try #require(object[key])
+        }
+        #expect(value == .number(DefaultSettings.detailTextOpacity))
     }
 
     @Test("色を選ぶ部品の sRGB の成分を #RRGGBB にする．範囲の外の成分は端に寄せる")

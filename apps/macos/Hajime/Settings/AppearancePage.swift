@@ -175,12 +175,12 @@ struct ThemePreview: NSViewRepresentable {
     func updateNSView(_ view: ScaledPreview<BranchView>, context: Context) {
         view.content.theme = ResolvedTheme.resolve(choice, appearance: view.effectiveAppearance)
         view.content.fontSize = CGFloat(fontSize)
-        view.content.panel = SamplePanels.lattice
-        view.natural = view.content.fittingSize(for: SamplePanels.lattice)
+        view.content.panel = SamplePanels.themeLattice
+        view.natural = view.content.fittingSize(for: SamplePanels.themeLattice)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ScaledPreview<BranchView>, context: Context) -> CGSize? {
-        ScaledPreview<BranchView>.size(natural: view.content.fittingSize(for: SamplePanels.lattice), proposal: proposal)
+        ScaledPreview<BranchView>.size(natural: view.content.fittingSize(for: SamplePanels.themeLattice), proposal: proposal)
     }
 }
 

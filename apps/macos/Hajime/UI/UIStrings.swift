@@ -1565,6 +1565,7 @@ enum UIStrings {
         static let colors = "色"
         static let surface = "背景"
         static let text = "文字"
+        static let textDetail = "説明の文字"
         static let textMuted = "補助の文字"
         static let selection = "選択中の背景"
         static let selectionText = "選択中の文字"
@@ -1592,6 +1593,7 @@ enum UIStrings {
         static func lowContrast(_ pair: CustomTheme.ContrastPair, ratio: Double) -> String {
             let name = switch pair {
             case .text: text
+            case .textDetail: textDetail
             case .textMuted: textMuted
             case .selectionText: selectionText
             case .correction: correction

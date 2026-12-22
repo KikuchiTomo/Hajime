@@ -53,6 +53,7 @@ struct CustomThemeEditor: View {
                 Section(UIStrings.More.colors) {
                     color(UIStrings.More.surface, \.surface)
                     color(UIStrings.More.text, \.text, warns: issues.contains(.text))
+                    color(UIStrings.More.textDetail, \.textDetail, warns: issues.contains(.textDetail))
                     color(UIStrings.More.textMuted, \.textMuted, warns: issues.contains(.textMuted))
                     color(UIStrings.More.selection, \.selection, warns: issues.contains(.selectionText))
                     color(UIStrings.More.selectionText, \.selectionText, warns: issues.contains(.selectionText))

@@ -15,7 +15,7 @@ struct SettingsTransferTests {
         settings.userDictionary = [UserDictionaryEntry(reading: "えすきゅー", word: "hajime")]
         settings.keymap.entries.append(KeymapEntry(.converting, KeyStroke(.character("j"), control: true), .nextCandidate))
         let theme = CustomTheme(id: "a", name: "夕焼け", base: .automatic, surface: HexColor("#202020")!, text: HexColor("#FFFFFF")!,
-                                textMuted: HexColor("#AAAAAA")!, selection: HexColor("#FF6600")!, selectionText: HexColor("#000000")!,
+                                textDetail: HexColor("#BBCCDD")!, textMuted: HexColor("#AAAAAA")!, selection: HexColor("#FF6600")!, selectionText: HexColor("#000000")!,
                                 correction: HexColor("#FF0066")!, line: HexColor("#555555")!)
         settings.customThemes = [theme]
         settings.customThemeID = "a"
