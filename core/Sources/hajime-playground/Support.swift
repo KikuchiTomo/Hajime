@@ -130,7 +130,8 @@ struct PlaygroundEngine {
                                             jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen,
                                             dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
                                             languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
-                                            searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"))
+                                            searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"),
+                                            longNames: Self.longNames)
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)
         if zenzaiChoice != nil || jinen != nil {
             var settings = DefaultSettings.settings
@@ -144,6 +145,15 @@ struct PlaygroundEngine {
         }
         let directory = memory
         typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
+    }
+
+    /// 値が低くても文の組み立てに使う長い名前の条件(--long-name-reading <拍> と --long-name-value <値> で変え，--no-long-names で使わない)
+    private static var longNames: AzooKeyConverterEngine.LongNameLimits? {
+        guard !CommandLine.arguments.contains("--no-long-names") else { return nil }
+        var limits = AzooKeyConverterEngine.LongNameLimits()
+        if let reading = Arguments().value(of: "--long-name-reading").flatMap(Int.init) { limits.minimumReading = reading }
+        if let value = Arguments().value(of: "--long-name-value").flatMap(Double.init) { limits.minimumValue = value }
+        return limits
     }
 
     func removeMemory() {

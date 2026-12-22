@@ -74,6 +74,19 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var fusionCount = 0
     private var lastFusionTime: ContinuousClock.Instant?
 
+    /// 値が低くても文の組み立てに使う，長い名前(固有名詞)の条件
+    public struct LongNameLimits: Sendable, Equatable {
+        /// 読みの長さの下限(小さい字を除いて数える)
+        public var minimumReading: Int
+        /// 辞書の値の下限
+        public var minimumValue: Double
+
+        public init(minimumReading: Int = DefaultSettings.longNameMinimumReading, minimumValue: Double = DefaultSettings.longNameMinimumValue) {
+            self.minimumReading = minimumReading
+            self.minimumValue = minimumValue
+        }
+    }
+
     /// - Parameters:
     ///   - memoryDirectory: 学習データとユーザー辞書を置くディレクトリ．本人だけが読み書きできる権限で作る
     ///   - versionString: エンジンに渡すアプリのバージョンの文字列
@@ -83,6 +96,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
     ///   - readingIndexFile: 辞書と一緒に作った索引(ReadingIndex)のファイル．nil か，形が合わなければ，起動のあとで裏で辞書の本文から作る
+    ///   - longNames: 値が低くても文の組み立てに使う長い名前の条件．nil なら，値の低い語はどれも使わない(評価の道具が，条件を変えて比べるために渡す)
     ///   - buildsReadingIndex: 辞書の語の読みの前方一致の索引(ReadingIndex)を，起動のあとで裏で作るか．辞書のディレクトリを渡したときだけ作る．作らなければ予測は履歴とエンジンのものだけ
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
     fileprivate var languageModel: CharacterNGramModel? { models.withLock { $0.languageModel } }
@@ -104,6 +118,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
                 languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true,
+                longNames: LongNameLimits? = LongNameLimits(),
                 loadJinen: @escaping (URL) throws -> ExperimentalJinen = { try ExperimentalJinen(modelURL: $0) },
                 now: @escaping () -> ContinuousClock.Instant = { .now }) throws {
         self.loadJinen = loadJinen
@@ -124,8 +139,13 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
         self.jinenModels = [jinen, fastJinen].compactMap { $0 }.reduce(into: [:]) { $0[$1.variant] = $1 }
-        self.gate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
-        self.lightGate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
+        func makeConverter() -> KanaKanjiConverter {
+            let converter = dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary()
+            converter.longProperNounRule = longNames.map { LongProperNounRule(minimumRubyCount: $0.minimumReading, minimumValue: PValue($0.minimumValue)) }
+            return converter
+        }
+        self.gate = ConverterGate(makeConverter())
+        self.lightGate = ConverterGate(makeConverter())
         if let dictionaryDirectory, buildsReadingIndex {
             let box = readingIndex
             box.beginBuilding()

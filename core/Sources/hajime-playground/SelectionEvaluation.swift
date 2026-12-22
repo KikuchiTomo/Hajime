@@ -34,6 +34,14 @@ enum SelectionEvaluation {
         var stepMilliseconds: [Double]
         /// 比べた候補と点数(比べた順)．点数を足して選ばなかったときは空
         var candidates: [Scored]
+        /// 合議の前の候補の，エンジンの値と語の区切り(語ごとの「表記:読みの長さ」)
+        var details: [Detail]
+    }
+
+    private struct Detail: Encodable {
+        var text: String
+        var value: Double
+        var words: [String]
     }
 
     /// 合議の歩の数の上限(終わらないときに止めるため)
@@ -67,6 +75,9 @@ enum SelectionEvaluation {
             session.settleWarmUp()
             var before: [String] = []
             let conversion = milliseconds(clock.measure { before = whole(session, item.reading) })
+            let details = session.candidates(for: item.reading).filter { $0.readingCount == item.reading.count && !$0.words.isEmpty }.prefix(20).map {
+                Detail(text: $0.text, value: $0.score, words: $0.words.map { "\($0.text):\($0.readingCount)" })
+            }
             var steps: [Double] = []
             while !base.hasFusion(for: item.reading), steps.count < stepLimit {
                 steps.append(milliseconds(clock.measure { _ = base.advanceFusion(for: item.reading) }))
@@ -94,7 +105,7 @@ enum SelectionEvaluation {
                                 candidates: report.map { scores in
                                     Scored(text: scores.text, main: scores.models.first ?? nil, other: scores.models.dropFirst().first ?? nil,
                                            table: scores.table, search: scores.search, learned: scores.learned, total: scores.total)
-                                })
+                                }, details: Array(details))
             guard let line = try? encoder.encode(record) else { continue }
             print(String(decoding: line, as: UTF8.self))
         }
