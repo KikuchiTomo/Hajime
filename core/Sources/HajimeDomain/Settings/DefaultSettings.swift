@@ -868,6 +868,11 @@ public enum DefaultSettings {
     public static let termDictionaryFileName = "terms.tsv"
     /// 同梱の辞書の中の，予測に使う読みの索引(ReadingIndex)のファイルの名前
     public static let readingIndexFileName = "reading-index.bin"
+    /// 入力の始まりが，前の語に付く語から始まる割合(20|歳，WWDC|等)．アプリが前の文字を教えないときに使う．
+    /// Wikipedia とウェブの文 16 万行の，確定の切れ目になりやすい所(文節の始まりと，英数字から日本語に替わる所)827,643 か所のうち 41,652 か所
+    public static let attachedStartShare = 0.0503
+    /// 同梱の辞書の中の，語をその読みで読む割合(ReadingShares)のファイルの名前
+    public static let readingSharesFileName = "reading-shares.tsv"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする
     public static let termWordCost: Float = -10
     /// 読みが通常の辞書の語と重なる専門用語の語の点数(TermWord.Overlap)．同じ読みのふだんの語(「しかん」の 士官)を押しのけたり，

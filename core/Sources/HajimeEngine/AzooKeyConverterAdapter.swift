@@ -26,6 +26,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     nonisolated let lightQueue = DispatchQueue(label: "men.haji.inputmethod.plausibility", qos: .userInitiated)
     private let memoryDirectory: URL
     private let versionString: String
+    /// 語をその読みで読む割合(辞書と一緒に作ったデータ)．無ければ nil(足さない)
+    private let readingShares: ReadingShares?
     /// 精度を優先するモデル(small)と，速さを優先するモデル(xsmall)．どちらも確かめ済み．無ければ nil
     private let accurateZenzai: ZenzaiModel?
     private let fastZenzai: ZenzaiModel?
@@ -101,9 +103,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel, revision: $0.revision + 1) }
     }
 
+    /// - Parameter readingShares: 語をその読みで読む割合．候補を選ぶ段で足す
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
                 languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true,
+                readingShares: ReadingShares? = nil,
                 loadJinen: @escaping (URL) throws -> ExperimentalJinen = { try ExperimentalJinen(modelURL: $0) },
                 now: @escaping () -> ContinuousClock.Instant = { .now }) throws {
         self.loadJinen = loadJinen
@@ -121,6 +125,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         self.memoryDirectory = memoryDirectory
         self.models = ConversionModelsBox(ConversionModels(languageModel: languageModel, searchModel: searchModel))
         self.versionString = versionString
+        self.readingShares = readingShares
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
         self.jinenModels = [jinen, fastJinen].compactMap { $0 }.reduce(into: [:]) { $0[$1.variant] = $1 }
@@ -790,7 +795,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             }
         }
         if let search {
-            searchOptions(&options, leftContext: context, languageModel: languageModel, searchModel: search, cache: snapshot.scores, learned: learned)
+            searchOptions(&options, leftContext: context, languageModel: languageModel, searchModel: search, cache: snapshot.scores, learned: learned,
+                          preceding: leftContext == nil && committedText.isEmpty ? nil : context)
             // 経路の点は 1 語だけの入力を 2 語に分けることがあるので，1 語だけの入力かどうかは，経路の点を足さない並び(辞書の値 + 言語モデルの点)で決める．
             // 同じ入力の中で先に確定した文節に続く残りは，確定した文字に続く並びとして経路の点で選ぶ(1 語だけの入力として扱わない)
             if committedText.isEmpty { options.singleWordDetector = rescorer }
@@ -829,9 +835,41 @@ extension AzooKeyConverterEngine {
     /// 辞書の品詞の番号のうち，助詞・助動詞・記号でない語の範囲
     private static let contentWordClasses: [ClosedRange<Int>] = [1...3, 10...146, 555...1315]
 
+    /// 候補の語の並びの，その読みで読む割合の点(ReadingShares)．データが無ければ 0
+    /// - Parameter includesStanding: 1 語で立つ体言の点も足すか．辞書の値を含む点(探索の値)に足すときは，辞書の値にもう入っているので false
+    /// - Parameter preceding: 変換する読みの前の文字．空なら前に何も無いと分かっている．nil なら分からない
+    fileprivate nonisolated static func readingShare(_ shares: ReadingShares?, of data: [DicdataElement], includesStanding: Bool, preceding: String?) -> Double {
+        guard let shares else { return 0 }
+        return shares.score(of: data.map { element in
+            let chosen = !element.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary])
+            let kind: ReadingShares.Word.Kind = chosen ? .other : standingClasses.contains(element.lcid) ? .standing
+                : attachingClasses.contains(element.lcid) ? .attaching : stemClasses.contains(element.lcid) ? .stem : .other
+            return .init(surface: element.word, ruby: element.ruby, kind: kind, holdsNext: hostClasses.contains { $0.contains(element.rcid) },
+                         joinsPrevious: nounClasses.contains(element.lcid))
+        }, includesStanding: includesStanding, preceding: preceding)
+    }
+
+    /// 語をその読みで読む割合のデータがあるか
+    var hasReadingShares: Bool { readingShares != nil }
+
+    fileprivate func readingShare(of data: [DicdataElement], preceding: String?) -> Double {
+        Self.readingShare(readingShares, of: data, includesStanding: true, preceding: preceding)
+    }
+
+    /// 辞書の品詞の番号: 1 語で立つ体言(副詞・サ変名詞・ナイ形容詞語幹・一般名詞・形容動詞語幹・接続詞的・代名詞・副詞可能)
+    private nonisolated static let standingClasses: Set<Int> = [1281, 1282, 1283, 1284, 1285, 1287, 1296, 1306, 1307, 1314]
+    /// 接頭詞，固有名詞と数，接尾の名詞．非自立の名詞は，前の語に付くのがふつうで割合のデータの対象でないので入れない
+    private nonisolated static let attachingClasses: Set<Int> = Set(557...560).union(1288...1295).union(1297...1305)
+    /// 後ろに体言が続くときだけの活用の形(IPAdic の「体言接続特殊２」)
+    private nonisolated static let stemClasses: Set<Int> = Set([565, 575, 601, 776, 777, 888, 899, 909]).union(1117...1129)
+    /// 名詞
+    private nonisolated static let nounClasses: ClosedRange<Int> = 1283...1314
+    /// 後ろに語が付くもの: 形容詞，接頭詞と動詞，名詞
+    private nonisolated static let hostClasses: [ClosedRange<Int>] = [11...146, 557...1280, 1283...1314]
+
     /// 探索の中で言語モデルの点を足す変換の指定を入れる(試作)
     private func searchOptions(_ options: inout ConvertRequestOptions, leftContext: String, languageModel: CharacterNGramModel,
-                               searchModel: SearchLanguageModel, cache: PathScoreCache, learned: LearnedScores?) {
+                               searchModel: SearchLanguageModel, cache: PathScoreCache, learned: LearnedScores?, preceding: String?) {
         // 履歴は，並びのデータの次数と同梱の言語モデルの次数の長い方に合わせる(経路が持つ文字の数まで)
         let historyCount = min(ConvertRequestOptions.PathHistory.capacity - 1, max(searchModel.sequences.order, languageModel.order) - 1)
         let context = Array(leftContext.unicodeScalars.suffix(historyCount))
@@ -904,11 +942,13 @@ extension AzooKeyConverterEngine {
         // AI を使うときは合議で混ぜるので，ここでは混ぜない(終わりの点を 2 回数えない)
         let endProbability = usesZenzai ? 0 : sentenceEndProbability
         let endConnections = sentenceEndConnections
+        let shares = readingShares
         options.candidateDetailRescorer = { candidates, reading in
             let mixesEnd = endProbability > 0 && reading.last.map(SentenceEndMixture.canEnd) == true
+            let read = candidates.map { Self.readingShare(shares, of: $0.data, includesStanding: false, preceding: preceding) }
             let characters = Array(reading)
             let described = cache.use { terms, readings in
-                candidates.map { candidate -> SentenceRankingCandidate in
+                zip(candidates, read).map { candidate, share -> SentenceRankingCandidate in
                     var words: [SentenceRankingCandidate.Word] = []
                     var written: [Unicode.Scalar] = []
                     var position = 0
@@ -948,13 +988,13 @@ extension AzooKeyConverterEngine {
                         let ending = connection + DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
                         endAdjustment = SentenceEndMixture.adjustment(ending: Double(ending), probability: endProbability)
                     }
-                    return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value), bundled: bundled, table: table,
+                    return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value) + Float(share), bundled: bundled, table: table,
                                                     context: Float(contextScore), prior: Float(prior), connection: Float(candidate.clauseConnectionValue),
                                                     endAdjustment: endAdjustment)
                 }
             }
             guard let ranked = searchModel.ranked(described, reading: reading) else {
-                return candidates.map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0.text) }
+                return zip(candidates, read).map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0.text) + Float($1) }
             }
             learned?.set(zip(candidates, ranked.learned).map { ($0.text, $1) })
             return zip(ranked.values, candidates).map { $0 - Float($1.value) }
@@ -1184,7 +1224,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 点数はメインのモデル 1 つと言語モデルで付ける．推論を増やすのは，言語モデルで見て，文末がほかの候補に有利にはたらくときだけ
     private func mixingSentenceEnd(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
         let probability = engine.sentenceEndProbability
-        guard probability > 0, engine.usesZenzai, !typing, !deferring, fusionCache[reading] == nil, decidedFirsts[reading] == nil,
+        guard probability > 0 || engine.hasReadingShares, engine.usesZenzai, !typing, !deferring, fusionCache[reading] == nil, decidedFirsts[reading] == nil,
               let table = engine.combinedSelectionTable, reading.last.map(SentenceEndMixture.canEnd) == true else { return candidates }
         if mixedFirsts[reading] == nil {
             // Zenzai の候補には，1 番目のほかは読みのままの候補しか無いことがある(早く寝 と はやくね だけで，早くね が無い)．合議と同じく，Zenzai を使わない変換の候補も比べる
@@ -1205,7 +1245,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 合議の前に第 1 候補を決め直すときの，候補ごとの加点．重みをかけずに足す(合議の CombinedSelection.Entry の加点と同じ)．推論をしない点だけを入れる
     private func selectionBonus(of candidate: HajimeDomain.Candidate, reading: String) -> Double {
-        preferenceProvider?(candidate, reading) ?? 0
+        (preferenceProvider?(candidate, reading) ?? 0) + readingShare(of: candidate)
+    }
+
+    /// 候補の語をその読みで読む割合の点(ReadingShares)．アプリが前の文字を教えず，この入力で確定した文字も無ければ，前は分からない(nil)
+    private func readingShare(of candidate: HajimeDomain.Candidate) -> Double {
+        let preceding = leftContext == nil && committedText.isEmpty ? nil : (leftContext ?? "") + committedText
+        return engineCandidate(of: candidate).map { engine.readingShare(of: $0.data, preceding: preceding) } ?? 0
     }
 
     private static func milliseconds(_ duration: Duration) -> Int {
@@ -1220,7 +1266,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let ended = endedTexts.map { Double(table.logProbability(of: $0, after: context, countsEnd: true)) }
         // 言語モデルで見た文末の付きやすさか，加点が，第 1 候補より良い候補だけを比べる
         let bonuses = compared.map { selectionBonus(of: $0, reading: reading) }
-        let favored = compared.indices.dropFirst().filter { ended[$0] - open[$0] > ended[0] - open[0] || bonuses[$0] > bonuses[0] }
+        let favored = compared.indices.dropFirst().filter { (probability > 0 && ended[$0] - open[$0] > ended[0] - open[0]) || bonuses[$0] > bonuses[0] }
         // 推論を増やしすぎないよう，言語モデルと加点で見てよいものだけを採点する
         let tableScores = compared.indices.map { SentenceEndMixture.mixed(open[$0], ended: ended[$0], probability: probability) + bonuses[$0] }
         let rivals = favored.sorted { tableScores[$0] > tableScores[$1] }.prefix(engine.combinedSelectionSearchCount)
@@ -1229,6 +1275,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let weights = DefaultSettings.singleModelSelectionWeights
         let started = ContinuousClock.now
         let openScores = scores(of: indices.map { texts[$0] }, reading: reading, before: committedText, after: "")
+        guard probability > 0 else {
+            // 文がここで終わる見込みを使わないときは，加点が第 1 候補より大きい候補だけを，足した点で比べる
+            let totals = CombinedSelection.totals(zip(indices, openScores).map { .init(models: [$1], table: open[$0], search: nil, preference: bonuses[$0]) }, weights: weights)
+            guard let current = totals[0] else { return nil }
+            let better = totals.indices.dropFirst().filter { (totals[$0] ?? -.infinity) > current }
+            return better.max { (totals[$0] ?? 0) < (totals[$1] ?? 0) }.map { compared[indices[$0]] }
+        }
         let endedScores = scores(of: indices.map { endedTexts[$0] }, reading: reading + SentenceEndMixture.mark, before: committedText, after: "")
         if ZenzaiTrace.isEnabled { ZenzaiTrace.note("sentence-end \(reading.count) candidates=\(indices.count) ms=\(Self.milliseconds(ContinuousClock.now - started))") }
         func totals(_ models: [Double?], _ tables: [Double]) -> [Double?] {
@@ -2391,7 +2444,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                                             models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
                                             table: table, tableContext: left + committedText,
                                             preference: { [self] candidate in preferenceProvider?(candidate, reading) ?? 0 },
-                                            endProbability: engine.sentenceEndProbability)
+                                            readingShare: { [self] candidate in readingShare(of: candidate) }, endProbability: engine.sentenceEndProbability)
     }
 
     /// 言語モデルを使わない変換(文の変換と同じ再ランキング)の，文全体の候補と値(値の高い順)．

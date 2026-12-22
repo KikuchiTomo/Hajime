@@ -16,6 +16,7 @@ enum SelectionEvaluation {
         var table: Double
         var search: Double?
         var learned: Double?
+        var reading: Double?
         var total: Double?
         /// 後ろに文末を付けた文の点数(--sentence-end のときだけ)
         var ended: Double?
@@ -95,7 +96,7 @@ enum SelectionEvaluation {
                                 conversionMilliseconds: conversion, stepMilliseconds: steps,
                                 candidates: report.map { scores in
                                     Scored(text: scores.text, main: scores.models.first ?? nil, other: scores.models.dropFirst().first ?? nil,
-                                           table: scores.table, search: scores.search, learned: scores.learned, total: scores.total,
+                                           table: scores.table, search: scores.search, learned: scores.learned, reading: scores.readingShare, total: scores.total,
                                            ended: scores.endedTotal)
                                 })
             guard let line = try? encoder.encode(record) else { continue }

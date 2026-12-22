@@ -37,6 +37,16 @@ public struct BundledDictionary: Sendable, Equatable {
     public let termDictionaryURL: URL?
     /// 予測に使う読みの索引(ReadingIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.0 より前の辞書には無い)
     public let readingIndexURL: URL?
+    /// 語をその読みで読む割合(ReadingShares)のファイル．一覧にあって確かめたときだけ持つ(v0.6.1 より前の辞書には無い)
+    public let readingSharesURL: URL?
+
+    /// 語をその読みで読む割合．ファイルが無いか，形が正しくなければ nil(足さずに変換する)
+    public var readingShares: ReadingShares? { readingSharesURL.flatMap(Self.readingShares(at:)) }
+
+    /// 割合のファイルを読む
+    public static func readingShares(at url: URL) -> ReadingShares? {
+        (try? String(contentsOf: url, encoding: .utf8)).flatMap { try? ReadingShares(text: $0) }
+    }
 
     /// ディレクトリを確かめてから作る．一覧かファイルのどれかが合わなければ使わない
     public static func verified(at directory: URL) throws(VerificationError) -> BundledDictionary {
@@ -79,7 +89,8 @@ public struct BundledDictionary: Sendable, Equatable {
             entries.contains { $0.path == name } ? directory.appendingPathComponent(name, isDirectory: false) : nil
         }
         return (BundledDictionary(url: directory, termDictionaryURL: listed(DefaultSettings.termDictionaryFileName),
-                                  readingIndexURL: listed(DefaultSettings.readingIndexFileName)), recording ? record : nil)
+                                  readingIndexURL: listed(DefaultSettings.readingIndexFileName),
+                                  readingSharesURL: listed(DefaultSettings.readingSharesFileName)), recording ? record : nil)
     }
 
     /// 一覧にあるすべてのファイルの属性をまとめた記録．属性を読めないファイルがあれば nil(記録を使わずに確かめる)．
