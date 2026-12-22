@@ -64,6 +64,9 @@ struct ReportedExamplesTests {
         #expect(try commit(keys) == "更新お願いします")
     }
 
+    /// 英字が残っていないか
+    private static func isJapanese(_ text: String) -> Bool { !text.contains { $0.isASCII } }
+
     @Test("「めちゃくちゃ」の途中(metyaku)で打鍵が止まっても，途中の met を英単語にしない．続きを打てば「めちゃくちゃ」になり，止まったまま変換しても日本語が出る")
     func pauseInsideWord() throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
@@ -78,7 +81,7 @@ struct ReportedExamplesTests {
         let typing = session()
         for key in "metyaku" { _ = typing.handle(KeyEvent(.character(key)), context: InputContext()) }
         let settled = try #require(marked(typing.settle(context: InputContext())))
-        #expect(!settled.contains(where: \.isASCII), "\(settled)")
+        #expect(Self.isJapanese(settled), "\(settled)")
         for key in "tya" { _ = typing.handle(KeyEvent(.character(key)), context: InputContext()) }
         var committed = ""
         for action in typing.handle(KeyEvent(.enter), context: InputContext()).actions {
@@ -93,7 +96,7 @@ struct ReportedExamplesTests {
         for action in converting.handle(KeyEvent(.space), context: InputContext()).actions {
             if case .showLattice(let panel) = action { column = panel.columns.first }
         }
-        #expect(column?.text.contains(where: \.isASCII) == false)
+        #expect(column.map { Self.isJapanese($0.text) } == true)
         #expect(column?.alternatives.contains { !$0.contains(where: \.isASCII) } == true)
     }
 
