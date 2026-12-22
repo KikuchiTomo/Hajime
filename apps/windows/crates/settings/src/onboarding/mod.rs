@@ -396,7 +396,7 @@ mod tests {
     fn 埋め込んだデータを読める() {
         let guide = Guide::load().unwrap();
         assert_eq!(guide.chapters.len(), 11);
-        assert_eq!(guide.pages.len(), 75);
+        assert_eq!(guide.pages.len(), 76);
         assert_eq!(guide.chapter_pages(0), 0..8);
         assert_eq!(guide.chapter_of(8), 1);
         assert_eq!(guide.key_label("toJa", false), "変換");
@@ -487,7 +487,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{name}"));
             assert_eq!(page.title(), guide.places[name], "{name}");
         }
-        assert!(!serde_json::to_string(&guide.pages[74].body)
+        assert!(!serde_json::to_string(&guide.pages[75].body)
             .unwrap()
             .contains("{{"));
     }
