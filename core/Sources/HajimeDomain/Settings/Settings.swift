@@ -81,6 +81,8 @@ public struct Settings: Sendable, Equatable {
     public var predictionDelay = DefaultSettings.predictionDelay
     /// 予測を選ぶキー(Tab)で，予測の語句を確定せず，読みを予測の読みに補って入力を続けるか．オフなら予測の語句を確定する
     public var predictionKeepsComposing = true
+    /// 変換中に文節を打ち直しているとき(editSegment)，確定のキー(Enter)で打ち直しだけを終え，変換中のままにするか．オフならそのまま全体を確定する
+    public var segmentEditEnterKeepsConverting = true
     /// 入力中の候補がこの件数以下ならウィンドウを出さない．0 なら候補があれば出す
     public var suggestionSkipCount = 0
     /// 入力中の予測で，確定した履歴(学習)にある語句を先に出すか
@@ -537,7 +539,7 @@ extension Settings: Codable {
         case branchShrinkDelay
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case convertingArrowStyle
-        case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
+        case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, segmentEditEnterKeepsConverting, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
@@ -640,6 +642,7 @@ extension Settings: Codable {
         read(.predictionDisplay, into: \.predictionDisplay)
         read(.predictionDelay, into: \.predictionDelay)
         read(.predictionKeepsComposing, into: \.predictionKeepsComposing)
+        read(.segmentEditEnterKeepsConverting, into: \.segmentEditEnterKeepsConverting)
         read(.suggestionSkipCount, into: \.suggestionSkipCount)
         read(.predictionPrefersHistory, into: \.predictionPrefersHistory)
         read(.predictionFromCorrection, into: \.predictionFromCorrection)
@@ -813,6 +816,7 @@ extension Settings: Codable {
         try container.encode(predictionDisplay, forKey: .predictionDisplay)
         try container.encode(predictionDelay, forKey: .predictionDelay)
         try container.encode(predictionKeepsComposing, forKey: .predictionKeepsComposing)
+        try container.encode(segmentEditEnterKeepsConverting, forKey: .segmentEditEnterKeepsConverting)
         try container.encode(suggestionSkipCount, forKey: .suggestionSkipCount)
         try container.encode(predictionPrefersHistory, forKey: .predictionPrefersHistory)
         try container.encode(predictionFromCorrection, forKey: .predictionFromCorrection)

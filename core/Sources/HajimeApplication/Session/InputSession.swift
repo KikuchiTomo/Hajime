@@ -4752,7 +4752,8 @@ public final class InputSession {
 
     /// 打ち直しているあいだのキー．文字は打ち直す読みに足し，Backspace で消し，Esc で打ち直しをやめる(文節を元に戻す)．
     /// ほかのキーは，打ち直した読みに替えて変換してから，分岐図のキーとして行う(nil を返す)．
-    /// Space と変換のキーは替えるだけにし，候補は進めない(打ち直した文節の第 1 候補を見せる)
+    /// Space と変換のキーは替えるだけにし，候補は進めない(打ち直した文節の第 1 候補を見せる)．確定のキーも，設定
+    /// (segmentEditEnterKeepsConverting)がオンなら替えるだけにする．続けてほかの文節を直せるように，確定はもう 1 度押したときに行う
     private func handleInlineEdit(_ event: KeyEvent, context: InputContext) -> KeyResult? {
         guard var edit = inlineEdit, case .lattice = phase else {
             inlineEdit = nil
@@ -4789,7 +4790,8 @@ public final class InputSession {
         default:
             let command = lookUp(event, context: context)
             guard finishInlineEdit() else { return KeyResult(handled: true, actions: reset()) }
-            if command == .nextCandidate || command == .convert || event.key == .space {
+            let staysConverting = command == .commit && settings.current.segmentEditEnterKeepsConverting
+            if command == .nextCandidate || command == .convert || event.key == .space || staysConverting {
                 return KeyResult(handled: true, actions: render(context: context))
             }
             return nil
