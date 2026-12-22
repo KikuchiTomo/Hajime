@@ -18,8 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: "free", cases: "0:move-text:2 0:move-password:2 0:move-scope:2 0:move-open-text:2 0:move-open-password:2 0:move-open-scope:2" }
-          - { part: "1%", cases: "1:move-text:2 1:move-password:2 1:move-scope:2 1:move-open-text:2 1:move-open-password:2 1:move-open-scope:2" }
+          - { part: old-text, cases: "0:move-text:5 0:move-open-text:5 0:move-tab-text:5 1:move-text:3 1:move-open-text:3 1:move-tab-text:3" }
+          - { part: old-password, cases: "0:move-password:5 0:move-open-password:5 0:move-tab-password:5 1:move-password:3 1:move-open-password:3 1:move-tab-password:3" }
+          - { part: old-scope, cases: "0:move-scope:5 0:move-open-scope:5 0:move-tab-scope:5 1:move-scope:3 1:move-open-scope:3 1:move-tab-scope:3" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,10 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          foreach ($attempt in 1..4) {
-            gh release download v0.4.4 -p 'Hajime-IME-*.msi' -D "$env:RUNNER_TEMP\msi" --clobber
-            if ($LASTEXITCODE -eq 0) { break }; Start-Sleep (20 * $attempt)
-          }
+          foreach ($try in 1..3) { gh release download v0.4.4 -p "Hajime-IME-*.msi" -D "$env:RUNNER_TEMP\msi"; if ($LASTEXITCODE -eq 0) { break }; Write-Host "取り直します($try 回目が失敗)"; Remove-Item "$env:RUNNER_TEMP\msi" -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 20 }
           if (-not (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi)) { Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse | Select-Object -First 30 FullName | Out-Host; throw 'msi がありません' }
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Select-Object -First 1).FullName; Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait; if ($process.ExitCode -notin 0, 3010) { throw "入りませんでした $($process.ExitCode)" }
@@ -59,8 +57,12 @@ jobs:
               Restart-Engine
               Write-Host "=== 上限 $percent % $mode 回 $i"
               if ([double]$percent -gt 0) { tools/windows/limit_cpu.ps1 -Percent ([double]$percent) }
-              $env:HAJIME_KEY_COUNT = "$env:RUNNER_TEMP\keys.txt"; Remove-Item $env:HAJIME_KEY_COUNT -ErrorAction SilentlyContinue
+              $env:HAJIME_TRACE = "$env:RUNNER_TEMP\trace.txt"; Remove-Item $env:HAJIME_TRACE -ErrorAction SilentlyContinue
               & $program $mode
-              if (Test-Path $env:HAJIME_KEY_COUNT) { Get-Content $env:HAJIME_KEY_COUNT | Group-Object | ForEach-Object { Write-Host "エンジンに送ったキー $($_.Name) $($_.Count)" } }
+              if (Test-Path $env:HAJIME_TRACE) {
+                $trace = Get-Content $env:HAJIME_TRACE
+                Write-Host "エンジンに送ったキー ふつう $(@($trace -match 'KEY plain').Count) 秘密 $(@($trace -match 'KEY secure').Count)"
+                if ($i -eq 1) { $trace -notmatch 'KEY|settle_lost|settle_terminated' | Select-Object -Last 45 | ForEach-Object { Write-Host "    . $_" } }
+              }
             }
           }

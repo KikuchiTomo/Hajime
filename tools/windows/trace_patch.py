@@ -1,0 +1,30 @@
+# 確認用: 入力側の DLL に，処理の名前と時刻だけの記録(文字は書かない)と，送ったキーの数の記録を足す
+import re, sys
+root = sys.argv[1]
+p = root + '/apps/windows/crates/ipc/src/client.rs'
+s = open(p, encoding='utf-8').read()
+a = '        let id = self.next_id.fetch_add(1, Ordering::Relaxed);\n'
+assert s.count(a) == 1
+s = s.replace(a, a + """        if let RequestBody::Key { context, .. } = &body {
+            trace(if context.is_secure { "KEY secure" } else { "KEY plain" });
+        }
+""")
+s += """
+pub fn trace(step: &str) {
+    if let Ok(path) = std::env::var("HAJIME_TRACE") {
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |at| at.as_millis() % 1_000_000);
+            let _ = writeln!(file, "{now} {step}");
+        }
+    }
+}
+"""
+open(p, 'w', encoding='utf-8').write(s)
+p = root + '/apps/windows/crates/tsf/src/com/text_service.rs'
+s = open(p, encoding='utf-8').read()
+for name in ['OnSetFocus', 'OnKillThreadFocus', 'OnSetThreadFocus', 'Deactivate', 'OnCompositionTerminated', 'recover', 'type_unanswered', 'restart_engine',
+             'finish_composition', 'activate', 'settle_terminated', 'settle_lost', 'forget_lost', 'discard_late', 'end_terminated', 'forget_session', 'commit_shown']:
+    s = re.sub(r'(\n    fn ' + name + r'\((?:[^{;]*)\{\n)', lambda m: m[1] + f'        ipc::client::trace("{name}");\n', s)
+s = s.replace('        let has_composition = self.inner.borrow().composition.is_some();\n        if refusal::is_refused(starts, requested.is_err()',
+ '        let has_composition = self.inner.borrow().composition.is_some();\n        ipc::client::trace(&format!("edit starts={starts} error={} composition={has_composition}", requested.is_err()));\n        if refusal::is_refused(starts, requested.is_err()', 1)
+open(p, 'w', encoding='utf-8').write(s)
