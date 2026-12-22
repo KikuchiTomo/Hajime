@@ -164,10 +164,10 @@ extension ResolvedTheme {
     func customized(selection tint: NSColor?, cornerRadius radius: CGFloat?) -> ResolvedTheme {
         var theme = self
         if let tint {
-            theme = ResolvedTheme(kind: kind, surface: surface, bevelLight: bevelLight, bevelShadow: bevelShadow, frame: frame, text: text, textMuted: textMuted,
-                                  selection: tint, selectionText: DesignTokens.OnboardingParts.Part.keycap.color, correction: correction, line: line,
-                                  focusTint: tint.withAlphaComponent(DesignTokens.Opacity.Rounded.focusTint), badge: badge, typeface: typeface,
-                                  cornerRadius: cornerRadius, straightBranches: straightBranches, customFontName: customFontName)
+            theme.selection = tint
+            theme.selectionText = DesignTokens.OnboardingParts.Part.keycap.color
+            theme.selectionDetail = theme.selectionText
+            theme.focusTint = tint.withAlphaComponent(DesignTokens.Opacity.Rounded.focusTint)
         }
         if let radius { theme.cornerRadius = radius }
         return theme
