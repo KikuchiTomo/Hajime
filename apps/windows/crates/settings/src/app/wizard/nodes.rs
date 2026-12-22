@@ -383,7 +383,7 @@ mod tests {
         .into_iter()
         .map(id)
         .collect();
-        for index in 0..75 {
+        for index in 0..76 {
             ids.extend([
                 id(Target::Dot(index)),
                 id(Target::ContentsPage(index)),
@@ -396,6 +396,6 @@ mod tests {
         let count = ids.len();
         ids.dedup();
         // Choice は 12 行と 10 個の組で，重なるのは同じ組だけ
-        assert!(count - ids.len() < 75);
+        assert!(count - ids.len() < 76);
     }
 }
