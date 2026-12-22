@@ -2629,8 +2629,6 @@ impl ITfTextEditSink_Impl for TextService_Impl {
             if lost {
                 timer::defer(Deferred::Terminated, on_terminated);
             }
-            self.cancel_timer();
-            timer::defer(Deferred::Terminated, on_terminated);
             Ok(())
         })
     }
