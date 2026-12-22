@@ -663,7 +663,7 @@
       "scenes": [
         {
           "steps": [
-            { "cap": "設定画面を開くキー", "key": ["Ctrl", "Opt", ","], "p": { "k": "form", "title": "Hajime IME の設定", "rows": [["ライブ変換", "(on)"], ["候補の表示", "ツリー表示"], ["初期設定", "[機能の紹介を表示]"]], "hot": 2 }, "ms": 3200 }
+            { "cap": "設定画面を開くキー", "key": ["Ctrl", "Opt", ","], "p": { "k": "settings", "page": "live" }, "ms": 3200 }
           ]
         }
       ]
@@ -1179,6 +1179,7 @@
       "os": { "all": "この機能は、ライブ変換がオンの場合に動作します。" },
       "ops": [{ "key": "Tab", "text": "別の候補に入れ替え" }, { "key": "Shift+Tab", "text": "入れ替えを取り消し" }, { "key": "Esc", "text": "すべて元に戻す" }],
       "see": ["jump"],
+      "keepList": true,
       "scenes": [
         {
           "when": { "rereading": false },
