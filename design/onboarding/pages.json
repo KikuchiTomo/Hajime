@@ -1795,7 +1795,7 @@
       "more": ["associationLimit", "showsAssociationHint", "associationDictionaries"],
       "ops": [{ "key": "Shift+Up", "text": "意味・連想・マクロへ移動" }, { "key": "Right", "text": "次の項目へ移動" }, { "key": "Down", "text": "類義語を選択" }, { "key": "Enter", "text": "選択した単語を文節に反映" }],
       "see": ["macros"],
-      "try": { "input": "kimoti", "text": "変換後に {Shift+Up} と {Right} で表示" },
+      "try": { "input": "kimoti", "text": "変換後に {Shift+Up} と → で表示" },
       "scenes": [
         {
           "from": "kimoti",
@@ -1816,10 +1816,10 @@
       "title": "変換マクロ",
       "body": "変換マクロは、選択中の単語に括弧や読みなどを付加します。",
       "set": ["conversionMacros"],
-      "more": ["macroSkipsSameReading", "macros"],
+      "more": ["macroSkipsSameReading"],
       "ops": [{ "key": "Shift+Up", "text": "意味・連想・マクロへ移動" }, { "key": "Right", "text": "次の項目へ移動" }, { "key": "Down", "text": "マクロの結果を選択" }],
-      "see": ["association"],
-      "try": { "input": "toukyou", "text": "変換後に {Shift+Up} と {Right} で表示" },
+      "see": ["macro-custom", "association", "templates"],
+      "try": { "input": "toukyou", "text": "変換後に {Shift+Up} と → で表示" },
       "scenes": [
         {
           "steps": [
@@ -1829,6 +1829,28 @@
             { "cap": "マクロの項目へ移動", "key": "Right", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [] } }, "ms": 1300 },
             { "cap": "↓ で結果を選択", "key": "Down", "m": "*「東京」", "p": { "k": "tree", "seg": ["「東京」"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 0 } }, "ms": 900 },
             { "cap": "Enter で文節に反映・確定", "key": ["Enter", "Enter"], "c": "「東京」", "ms": 1600 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "macro-custom",
+      "chapter": "handy",
+      "title": "変換マクロの作成",
+      "body": "変換マクロは、{text}（単語）と {reading}（読み）で作成できます。",
+      "set": ["macros"],
+      "os": { "all": "変換マクロでは、単語の登録と同じ書式も使用できます。" },
+      "see": ["macros", "formats"],
+      "scenes": [
+        {
+          "with": { "macros": [{ "pattern": "{text}（{reading|katakana}）", "shortcut": "Ctrl Shift y" }] },
+          "steps": [
+            { "cap": "書式を入力", "p": { "k": "form", "title": "変換マクロ", "rows": [["書式", "{text}（{reading|katakana}）"], ["ショートカット", ""], ["結果", "東京（トウキョウ）"]], "hot": 0 }, "ms": 2000 },
+            { "cap": "ショートカットを割り当て", "p": { "k": "form", "title": "変換マクロ", "rows": [["書式", "{text}（{reading|katakana}）"], ["ショートカット", "{Ctrl+Shift+Y}"], ["結果", "東京（トウキョウ）"]], "hot": 1 }, "ms": 2000 },
+            { "p": null, "type": "toukyou" },
+            { "key": "Space", "m": "*東京", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"] }, "ms": 900 },
+            { "cap": "変換中にショートカットで適用", "key": ["Ctrl", "Shift", "Y"], "m": "*東京（トウキョウ）", "p": { "k": "tree", "seg": ["東京（トウキョウ）"], "f": 0, "a": ["東京"] }, "ms": 1700 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "東京（トウキョウ）", "ms": 1400 }
           ]
         }
       ]
@@ -2048,16 +2070,39 @@
     {
       "id": "templates",
       "chapter": "dict",
-      "title": "書式の展開",
-      "body": "{date} などの書式は、変換時の日付や時刻に展開されます。",
+      "title": "書式を含む単語の登録",
+      "body": "単語に含まれる書式は、変換時の日付や時刻に展開されます。",
       "set": ["dynamicDictionary"],
-      "see": ["words"],
+      "os": { "all": "書式は、単語の欄に「{」を入力しても選択できます。" },
+      "see": ["formats", "words", "macro-custom"],
+      "scenes": [
+        {
+          "with": { "userDictionary": [{ "reading": "にっぽう", "word": "日報 {date}" }] },
+          "steps": [
+            { "cap": "「{ }」ボタンで書式の一覧を表示", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "にっぽう"], ["単語", "日報 "], ["書式", "[{ }]"]], "hot": 2 }, "ms": 1700 },
+            { "cap": "一覧から書式を選択", "p": { "k": "table", "head": ["書式", "内容"], "rows": [["{date}", "今日の日付"], ["{time}", "今の時刻"], ["{date+1d}", "明日"], ["{date:M月D日(ddd)}", "書式指定の日付"]], "sel": 0 }, "ms": 1900 },
+            { "cap": "書式を単語に挿入", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "にっぽう"], ["単語", "日報 {date}"], ["展開後", "日報 {{@dateSlash}}"]], "hot": 1 }, "ms": 1900 },
+            { "p": null, "type": "nippou" },
+            { "cap": "書式を今日の日付に展開", "key": "Space", "m": "*日報 {{@dateSlash}}", "p": { "k": "list", "a": ["日報 {{@dateSlash}}", "日報"], "s": 0 }, "ms": 2000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "formats",
+      "chapter": "dict",
+      "title": "使用できる書式",
+      "body": "書式は、日付の計算・和暦・挨拶・乱数などに対応しています。",
+      "set": [],
+      "os": { "all": "表の結果は、2026 年 4 月 1 日 9 時 30 分の例です。" },
+      "see": ["templates", "macro-custom"],
       "scenes": [
         {
           "steps": [
-            { "cap": "書式を含む単語を登録", "p": { "k": "form", "title": "単語の登録", "rows": [["読み", "にっぽう"], ["単語", "日報 {date}"]], "hot": 1 }, "ms": 1900 },
-            { "p": null, "type": "nippou" },
-            { "cap": "書式を今日の日付に展開", "key": "Space", "m": "*日報 {{@dateSlash}}", "p": { "k": "list", "a": ["日報 {{@dateSlash}}", "日報", "日豊"], "s": 0 }, "ms": 1900 }
+            { "cap": "日付の計算", "p": { "k": "table", "head": ["内容", "書式", "結果"], "rows": [["3 営業日後", "{date+3b}", "2026/04/06"], ["来週の月曜日", "{date+1w@mon}", "2026/04/06"], ["今月末", "{date@end}", "2026/04/30"]] }, "ms": 3000 },
+            { "cap": "和暦と日数", "p": { "k": "table", "head": ["内容", "書式", "結果"], "rows": [["和暦", "{date:GGE年}", "令和8年"], ["年度", "{date:FFFF年度}", "2026年度"], ["残りの日数", "{days:12/25}", "268"]] }, "ms": 3000 },
+            { "cap": "挨拶と乱数", "p": { "k": "table", "head": ["内容", "書式", "結果"], "rows": [["時候の挨拶", "{season}", "陽春の候"], ["時刻の挨拶", "{greeting}", "おはようございます"], ["1〜6 の乱数", "{random:1-6}", "4"], ["英数字 8 文字", "{alnum:8}", "8TYwkwUz"]] }, "ms": 3000 },
+            { "cap": "単語の例", "p": { "k": "table", "head": ["読み", "単語", "結果"], "rows": [["きげん", "{date+3b} まで", "2026/04/06 まで"], ["のこり", "残り {days:12/25} 日", "残り 268 日"], ["じこう", "拝啓 {season}", "拝啓 陽春の候"]] }, "ms": 3400 }
           ]
         }
       ]

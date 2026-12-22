@@ -167,7 +167,10 @@ impl Wizard {
     /// 名前と値の行．値が (on) ならスイッチ，[…] ならボタン．hot の行を強調する
     fn paint_form(&self, canvas: &mut dyn Canvas, source: &Value, area: Rect, alone: bool) {
         let palette = &self.theme.palette;
-        let rows = rows(source);
+        let mut rows = rows(source);
+        for cell in rows.iter_mut().flatten() {
+            *cell = self.guide.plain(cell);
+        }
         let height =
             size::CONTROL_HEIGHT + rows.len() as f32 * board::SCREEN_ROW_HEIGHT + space::WINDOW;
         let rect = centered(area, board::SCREEN_WIDTH, height, alone);

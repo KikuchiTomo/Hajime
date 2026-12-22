@@ -22,6 +22,7 @@ Rust は同じ pages.json をビルドのときに埋め込む(settings::onboard
   settings の extra  キーボードによって出す選択肢(Windows と Linux．settings::app::input_source が決める)
   scenes       場面．when の設定に合う最初のものを使う．変換した所から始まる場面は，そこまでに打ったキーを from に書く
                (「syasinwotoru Space Right」．画面には出さず，本物のエンジンと比べるテストだけが使う)
+  場面の with  利用者が登録した単語やマクロ．画面には出さず，本物のエンジンと比べるときだけ設定に足す
 場面の steps(書いた項目だけが変わり，書いていない項目は前のまま)
   type・lit・dt  ローマ字・打ったとおりの未確定の文字・英数入力の文字．pre・post は前後に付ける文字，slow は間隔の倍率
   key          押すキー(Ctrl・Opt・toJa など共通の名前)

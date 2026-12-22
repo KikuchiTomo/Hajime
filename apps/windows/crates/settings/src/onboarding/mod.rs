@@ -376,7 +376,11 @@ impl Guide {
             };
             let inside = &rest[start + 1..start + length];
             out.push_str(&rest[..start]);
-            if inside.contains('+') || inside == "Opt" {
+            // 修飾キーで始まるものだけがキー({date+3b} は書式)
+            let is_key = ["Ctrl", "Shift", "Opt"]
+                .iter()
+                .any(|modifier| inside.split('+').next() == Some(modifier));
+            if is_key {
                 let names: Vec<&str> = inside
                     .split('+')
                     .map(|key| self.key_label(key, values::SWITCH_SEPARATE))
@@ -571,6 +575,7 @@ mod tests {
         assert_eq!(guide.plain("{Ctrl+Opt+E} で起動"), "Ctrl+Alt+E で起動");
         assert_eq!(guide.plain("{Shift+Left} と {Opt}"), "Shift+← と Alt");
         assert_eq!(guide.plain("{date} などの書式"), "{date} などの書式");
+        assert_eq!(guide.plain("{date+3b} まで"), "{date+3b} まで");
     }
 
     #[test]
