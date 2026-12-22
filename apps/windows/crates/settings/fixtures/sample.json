@@ -758,6 +758,7 @@
     "predictionFromCorrection": true,
     "predictionDelay": 0.5,
     "predictionKeepsComposing": true,
+    "segmentEditEnterKeepsConverting": true,
     "hiddenPredictions": []
   },
   "changes": {

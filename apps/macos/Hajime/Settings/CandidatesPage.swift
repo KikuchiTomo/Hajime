@@ -11,6 +11,7 @@ struct CandidatesPage: View {
                 ResettablePicker(model: model, title: UIStrings.Arrange.presentation, keyPath: \.candidatePresentation, name: UIStrings.Choice.presentation, label: UIStrings.Choice.label(for:))
                 ResettablePicker(model: model, title: UIStrings.Choice.initialFocus, keyPath: \.initialFocus, label: UIStrings.Choice.label(for:))
                 ResettableToggle(model: model, title: UIStrings.Settings.numberKeySelection, keyPath: \.numberKeySelection)
+                ResettableToggle(model: model, title: UIStrings.Choice.segmentEditEnterKeepsConverting, keyPath: \.segmentEditEnterKeepsConverting)
                 ResettableToggle(model: model, title: UIStrings.Choice.keyHints, keyPath: \.showsKeyHints)
             }
             Section(UIStrings.Arrange.tree) {

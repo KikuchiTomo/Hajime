@@ -368,6 +368,7 @@ pub mod choice {
     pub const PREDICTION_FROM_CORRECTION: &str = "修正後の読みからも予測";
     pub const PREDICTION_DELAY: &str = "予測の待ち時間";
     pub const PREDICTION_KEEPS_COMPOSING: &str = "予測の選択時に確定しない";
+    pub const SEGMENT_EDIT_ENTER_KEEPS_CONVERTING: &str = "再入力時の Enter で確定しない";
     pub const HIDDEN_PREDICTIONS: &str = "予測に表示しない語句";
     pub const HIDDEN_PREDICTION_PLACEHOLDER: &str = "語句";
     pub const HIDDEN_PREDICTIONS_EMPTY: &str = "登録した語句はありません";
@@ -1576,6 +1577,10 @@ pub mod sync {
         ("predictionFromCorrection", "修正後の読みからも予測"),
         ("predictionDelay", "予測の待ち時間"),
         ("predictionKeepsComposing", "予測の選択時に確定しない"),
+        (
+            "segmentEditEnterKeepsConverting",
+            "再入力時の Enter で確定しない",
+        ),
         ("suggestionSkipCount", "候補が少ないときは非表示"),
         ("listCandidatesPerPage", "一覧の候補数"),
         ("branchCandidatesPerPage", "ツリー表示の候補数"),
