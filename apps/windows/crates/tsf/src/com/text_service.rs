@@ -723,6 +723,14 @@ impl TextService_Impl {
                 return Ok(true.into());
             }
             match pending.outcome(timeout) {
+                // エンジンが落ちたか，起動し直していて，このセッションを知らない
+                Outcome::Unavailable
+                | Outcome::Reply(ResponseBody::Error {
+                    code: ErrorCode::UnknownSession,
+                }) => {
+                    self.forget_session();
+                    Ok(self.survive_engine_loss(context, input).into())
+                }
                 Outcome::Reply(body) => {
                     // 確定してから渡す文字(英字入力の空白など)は，IMM32 のアプリでは確定の文字列に含める
                     let body = if handover::can_join_commit(&body, &input) && is_imm32(context) {
@@ -735,10 +743,6 @@ impl TextService_Impl {
                 Outcome::TimedOut => {
                     self.defer(pending, Some(input), Some(context));
                     Ok(true.into())
-                }
-                Outcome::Unavailable => {
-                    self.forget_session();
-                    Ok(self.survive_engine_loss(context, input).into())
                 }
             }
         }
@@ -1355,6 +1359,14 @@ impl TextService_Impl {
         }
     }
 
+    /// 使えなくなったセッションを忘れる．出ている組み立て中の文字は，次の組み立てで置き換えないように，そのまま確定する
+    fn lose_session(&self) {
+        if let Some((context, ..)) = self.focused_context() {
+            self.commit_shown(&context);
+        }
+        self.forget_session();
+    }
+
     fn forget_session(&self) {
         let element = {
             let mut inner = self.inner.borrow_mut();
@@ -1514,7 +1526,7 @@ impl TextService_Impl {
             Outcome::TimedOut => {
                 self.defer(pending, None, target.as_ref());
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => self.lose_session(),
         }
         self.sync_open_close();
     }
@@ -1562,7 +1574,7 @@ impl TextService_Impl {
             Outcome::TimedOut => {
                 self.defer(pending, None, context.as_ref());
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => self.lose_session(),
         }
     }
 
@@ -1668,7 +1680,7 @@ impl TextService_Impl {
             ResponseBody::Error {
                 code: ErrorCode::UnknownSession,
             } => {
-                self.forget_session();
+                self.lose_session();
                 false
             }
             _ => false,
