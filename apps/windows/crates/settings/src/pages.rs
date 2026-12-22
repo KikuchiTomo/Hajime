@@ -166,7 +166,9 @@ impl Page {
                 menu::LIVE_CONVERSION,
                 choice::PRESENTATION,
                 choice::INITIAL_FOCUS,
+                choice::SUGGESTION_DISPLAY,
                 choice::PREDICTION_DISPLAY,
+                more::SHOWS_SUGGESTIONS,
                 choice::HIDDEN_PREDICTIONS,
                 features::OKURIGANA,
                 features::PREFERS_KATAKANA,
@@ -2896,7 +2898,6 @@ const ROMAJI_TABLE_BUTTONS: &[(&str, Action)] = &[(
 fn romaji() -> Vec<Section> {
     use crate::strings::{LimitedText, Text};
     use Condition::Is;
-    let standard = || Is(ROMAJI_TABLE, ROMAJI_TABLE_STANDARD);
     let azik = || Is(ROMAJI_TABLE, ROMAJI_TABLE_AZIK);
     let tsuki = || Is(ROMAJI_TABLE, ROMAJI_TABLE_TSUKI);
     let custom = || Is(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM);
@@ -2916,7 +2917,6 @@ fn romaji() -> Vec<Section> {
     vec![
         Section::untitled(vec![
             Row::choice(settings::ROMAJI_TABLE, ROMAJI_TABLE, options::ROMAJI_TABLES),
-            Row::note(settings::ROMAJI_TABLE_STANDARD_NOTE).visible_when(standard()),
             Row::note(settings::ROMAJI_TABLE_AZIK_NOTE).visible_when(azik()),
             Row::note(settings::ROMAJI_TABLE_TSUKI_NOTE).visible_when(tsuki()),
             Row::note(settings::ROMAJI_TABLE_CUSTOM_NOTE).visible_when(custom()),
@@ -3237,11 +3237,11 @@ fn about() -> Vec<Section> {
     }
     vec![
         Section::untitled(general),
-        // 更新を自動で確かめるか．送る内容は注記で伝える
+        // 更新を自動で確かめるか
         Section {
             title: None,
             rows: vec![Row::toggle(more::CHECKS_FOR_UPDATES, "checksForUpdates")],
-            footer: Some(more::CHECKS_FOR_UPDATES_NOTE),
+            footer: None,
             footer_variants: &[],
         },
         Section {
@@ -3592,7 +3592,7 @@ mod tests {
         assert_eq!(lists(ROMAJI_TABLE_AZIK), vec!["customRomaji"]);
         assert_eq!(lists(ROMAJI_TABLE_TSUKI), vec!["customRomaji"]);
         assert_eq!(lists(ROMAJI_TABLE_CUSTOM), vec![ROMAJI_TABLE_ROWS]);
-        // 説明は選んだテーブルのものだけ
+        // 説明は選んだテーブルのものだけ．標準のテーブルには無い
         let notes = |table: &str| -> Vec<&'static str> {
             page[0].rows[1..]
                 .iter()
@@ -3600,10 +3600,7 @@ mod tests {
                 .map(|row| row.title)
                 .collect()
         };
-        assert_eq!(
-            notes(ROMAJI_TABLE_STANDARD),
-            vec![settings::ROMAJI_TABLE_STANDARD_NOTE]
-        );
+        assert!(notes(ROMAJI_TABLE_STANDARD).is_empty());
         assert_eq!(
             notes(ROMAJI_TABLE_AZIK),
             vec![settings::ROMAJI_TABLE_AZIK_NOTE]
