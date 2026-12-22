@@ -11,3 +11,10 @@ for r in 1 2 3; do for v in x64 sse42 sandybridge haswell alderlake skylakex cas
     [ $r != 1 ] && [ $n = 60 ] && continue
     NAME="Linux|$cpu|$v|$m" LIBS=$d LD_LIBRARY_PATH=$d "$d/bench" "$MODELS_DIR/$m-Q5_K_M.gguf" $t 1.5 $n 2>/dev/null || break 3
   done; done; done; done; done | tee "$out/exact.txt"
+# simd_gemm の添字の誤り: 元のソースでは端の列(N が幅の倍数でない)だけが違い，直したソースでは全部合うことを確かめる
+cp -r "$src" "$src-patched"; for p in tools/llama/patches/*.patch; do git -C "$src-patched" apply "$PWD/$p"; done
+{ for s in "$src" "$src-patched"; do for f in "-msse4.2" "-mavx2 -mfma -mf16c" "-mavx512f -mavx512dq -mavx512vl -mavx512bw -mavx2 -mfma -mf16c"; do
+  case "$f" in *avx512*) grep -q avx512dq /proc/cpuinfo || continue;; esac
+  d=; [ "$s" = "$src" ] || d="-DGGML_SAME_RESULT -ffp-contract=off"
+  c++ -std=c++17 -O2 -w $f $d "-DLABEL=\"${s##*/} ${f%% *}\"" -I "$s/ggml/include" -I "$s/ggml/src" -I "$s/ggml/src/ggml-cpu" tools/tmp/gemm.cpp -o build-gemm && ./build-gemm; echo "終了 $?"
+done; done; } 2>&1 | tee "$out/gemm.txt"

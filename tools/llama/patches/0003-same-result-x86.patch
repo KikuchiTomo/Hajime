@@ -1,5 +1,13 @@
 Hajime IME: x86 のどの CPU の部品でも，点を 1 ビットも変えない(same-result.h の説明を参照)．試作で，まだビルドも確かめていない
 
+llama.cpp の誤りの修正を 1 つ含む(本家にはまだ報告していない):
+- 場所: ggml/src/ggml-cpu/simd-gemm.h の simd_gemm．GEMM_RM 行をまとめて計算する繰り返しの，幅の倍数で割り切れずに残った列
+- 誤り: A[i + kk] を読んでいた．A は M 行 K 列なので，正しくは A[i * K + kk](同じ関数のほかの部分と，SIMD を使わない版はこの形)
+- 影響: 列の数 N が SIMD の幅(4・8・16)の倍数でないときだけ，残った列の値が違う．幅は CPU の部品ごとに違うので，部品で結果が分かれうる
+- いまのモデルでは通らない: N は 64(GGML_FA_TILE_KV)か，注意の 1 頭の大きさ．後者は zenz と jinen で 64
+- 確かめ方: 値が小さい整数の行列(丸めの差が出ない)で，N=60・64・67・68・72 を定義どおりの 3 重の繰り返しと比べる．
+  元のソースでは残った列だけが違い，直したソースでは全部一致するはず(tools/tmp/gemm.cpp．まだ動かしていない．結果が出たらここを書き換える)
+
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
 index 8c735a04..c7879d19 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
