@@ -47,7 +47,6 @@ pub struct Texts {
     pub operations: String,
     pub related: String,
     pub is_default: String,
-    pub recommended: String,
     pub edit_in: String,
     pub pages: String,
     pub seen: String,
