@@ -8,8 +8,10 @@
 
 use std::time::{Duration, Instant};
 
-/// 番号を取れない入力先で，打ち直した打鍵とみなす時間
-const WINDOW: Duration = Duration::from_millis(500);
+/// Tab を打ち直してから，欄が移るのを待つ時間の上限．Tab で欄が移らないアプリでは，これだけ待って残りを打ち直す
+pub const TAB_SETTLE: Duration = Duration::from_millis(1000);
+/// 印を取れない入力先で，打ち直した打鍵とみなす時間．TAB_SETTLE より短いと，遅れて届いた Tab を溜め直し，残りが元の欄に入る
+const WINDOW: Duration = TAB_SETTLE;
 
 /// 届いた打鍵
 #[derive(Debug, Clone, Copy)]
