@@ -50,7 +50,7 @@ aberdeen	7
 abernathy	1
 abet	3
 abeyance	4
-abi	135	197
+abi	135
 abide	1
 abidjan	1
 abigail	6
@@ -112,7 +112,7 @@ abyssal	1
 abysses	1
 abyssinian	1
 ac	4549
-acacia	21	57
+acacia	21
 academia	10
 academic	25
 academician	2
@@ -179,7 +179,7 @@ accurate	4
 accurately	1
 accusative	1
 accused	1
-ace	706	5115
+ace	706	4366
 acer	131
 aces	34
 acetaminophen	1
@@ -266,13 +266,13 @@ acutely	1
 acuter	1
 acyl	2
 ad	1611
-ada	296	5463
+ada	296	1380
 adage	1
 adagio	28
 adam	73
 adamant	3
 adams	40
-adan	3	79
+adan	3	6
 adana	1	2263
 adapt	28
 adaptation	3
@@ -359,7 +359,7 @@ admit	2
 admittedly	1
 admitting	1
 admixture	1
-ado	388	1085
+ado	388
 adobe	1703
 adobes	1
 adobo	1
@@ -534,7 +534,7 @@ aggressive	13
 aggressor	2
 aggressors	1
 aggro	1
-agi	112	163
+agi	112
 agile	48
 agility	24
 aging	12
@@ -581,13 +581,13 @@ ahoy	5
 ahriman	3
 ai	26217
 aid	67
-aida	93	194410
+aida	93	132996
 aide	7
 aided	1
 aides	3
 aids	229
 aigrettes	1
-aiken	3	6822
+aiken	3	3828
 aikido	4
 ail	7
 aileron	1
@@ -597,7 +597,7 @@ aim	306
 aimee	10
 aiming	19
 aims	23
-ainu	9	13
+ainu	9
 air	1164
 airbag	6
 airbase	1
@@ -642,7 +642,7 @@ airway	3
 airways	6
 airy	31
 ais	229
-aisha	5	4381
+aisha	5	2029
 aisle	1
 ajax	289
 ak	500
@@ -920,9 +920,9 @@ alyson	2
 alyssa	3
 alzheimer	6
 am	2350
-ama	287	4975
+ama	287	3103
 amadeus	14
-amado	1	547
+amado	1	370
 amalgam	2
 amalgamate	1
 amalia	1
@@ -935,7 +935,7 @@ amaryllis	7
 amass	2
 amaterasu	4	1392
 amateur	8
-amati	19	517
+amati	19	488
 amaze	7
 amazed	1
 amazing	38
@@ -1052,7 +1052,7 @@ amy	46
 amylase	2
 amyloid	1
 an	891
-ana	2822	139232
+ana	2822	35425
 anabaptist	1
 anacin	0	6
 anaconda	63
@@ -1176,7 +1176,7 @@ animation	116
 animations	6
 animator	14
 animatronic	1
-anime	137	1002
+anime	137	358
 animism	1
 animus	3
 anise	1
@@ -1187,7 +1187,7 @@ ankh	13
 ankle	2
 ankles	1
 anklet	1
-ann	998	24463
+ann	998	12075
 anna	108
 annabel	10
 annabelle	8
@@ -1225,7 +1225,7 @@ anodizing	3
 anomalies	4
 anomalous	12
 anomaly	9
-anon	20	28
+anon	20
 anonymous	91
 anopheles	2
 anorak	8
@@ -1234,7 +1234,7 @@ another	103
 ans	58
 anselm	1
 anselmo	1
-ansi	189	447
+ansi	189
 ansible	124
 answer	168
 answerable	1
@@ -1569,7 +1569,7 @@ argumentation	5
 arguments	9
 argus	18
 argyle	5
-aria	274	1011
+aria	274	443
 ariadne	2
 arias	1
 arid	1
@@ -1707,7 +1707,7 @@ arugula	2
 arum	6
 aryan	1
 as	1575
-asama	2	1847
+asama	2	945
 asana	98
 asap	35
 ascend	10
@@ -1739,7 +1739,7 @@ asiago	1
 asian	42
 asiatic	1
 asic	151
-aside	15	19746
+aside	15	7845
 asimov	3
 ask	194
 asking	1
@@ -1869,10 +1869,10 @@ at	5192
 atacama	2
 atahualpa	1
 atalanta	1
-atari	150	33929
+atari	150	17344
 atavism	1
 ataxia	3
-ate	39	9199
+ate	39	6349
 atelier	80
 athabasca	2
 athabaskan	1
@@ -2039,7 +2039,7 @@ authors	4
 authorship	1
 autism	5
 autistic	2
-auto	247	259
+auto	247
 autobahn	1
 autobiography	3
 autocorrect	1
@@ -2129,7 +2129,7 @@ awakens	1
 awakes	9
 award	224
 awards	100
-aware	20	2073
+aware	20	1029
 awareness	11
 away	76
 awe	13
@@ -2172,7 +2172,7 @@ azt	17
 aztec	13
 azure	653
 ba	843
-baa	130	3250
+baa	130
 baal	10
 baas	32
 baba	51	14877
@@ -2247,8 +2247,8 @@ bad	261
 badass	1
 badder	1
 baddies	4
-bade	1	87196
-baden	5	90
+bade	1	22769
+baden	5	19
 badge	26
 badger	7
 badges	2
@@ -2290,7 +2290,7 @@ bailout	1
 baird	2
 bait	19
 baits	1
-bake	30	988
+bake	30	457
 baked	3
 bakelite	2
 baker	51
@@ -2299,7 +2299,7 @@ bakersfield	2
 bakery	49
 baking	6
 baklava	3
-baku	49	77110
+baku	49	14194
 balaclava	1
 balalaika	2
 balance	69
@@ -2356,7 +2356,7 @@ bambi	18
 bamboo	63
 bamboos	1
 bamboozled	1
-ban	511	121349
+ban	511	9093
 banal	1
 banality	1
 banana	51	252
@@ -2377,7 +2377,7 @@ bandung	3
 bandwagon	1
 bandwidth	8
 bandy	1
-bane	6	4283
+bane	6	3351
 bang	159
 bangalore	2
 banger	6
@@ -2386,7 +2386,7 @@ bangladesh	3
 bangles	1
 bangor	1
 bangs	2
-bani	4	80301
+bani	4	14663
 banish	2
 banished	7
 banisters	1
@@ -2448,7 +2448,7 @@ barcode	17
 bard	130
 bardeen	2
 bardic	1
-bare	8	13705
+bare	8	13100
 bareback	1
 barefoot	1
 barely	3
@@ -2548,7 +2548,7 @@ basie	4
 basil	39
 basilica	1
 basilisk	10
-basin	12	57
+basin	12
 basis	26
 bask	3
 basket	11
@@ -2607,7 +2607,7 @@ battles	4
 battleship	6
 battleships	1
 battling	3
-batu	4	21616
+batu	4	2593
 baud	4
 baudouin	1
 bauer	13
@@ -2821,7 +2821,7 @@ belted	2
 belts	2
 beluga	7
 belushi	3
-ben	79	6157
+ben	79	2450
 bench	16
 benchmark	13
 benchmarking	1
@@ -2853,7 +2853,7 @@ benson	11
 bent	5
 bentham	13
 bentley	15
-bento	49	351
+bento	49
 benton	5
 benz	14
 benzedrine	1
@@ -2919,7 +2919,7 @@ bestow	1
 bests	4
 bestseller	1
 bet	157
-beta	279	55951
+beta	279	4757
 betas	4
 beth	14
 bethany	4
@@ -2981,7 +2981,7 @@ bidders	6
 bidding	3
 biddy	2
 bide	1
-biden	9	107
+biden	9	84
 bidirectional	1
 biennial	2
 bier	5
@@ -2999,7 +2999,7 @@ bight	1
 bigmouth	6
 bigot	5
 bigquery	204
-bijou	34	132
+bijou	34
 bijoux	8
 bike	118
 biker	4
@@ -3007,7 +3007,7 @@ bikers	5
 bikes	8
 biking	1
 bikini	12
-biko	5	3107
+biko	5	841
 bilateral	4
 bilbao	5
 bilberry	1
@@ -3036,7 +3036,7 @@ bim	459
 bimbo	4
 bimini	2
 bimodal	1
-bin	166	7805
+bin	166	7046
 binaries	2
 binary	36
 binaural	5
@@ -3335,7 +3335,7 @@ blythe	7
 bm	312
 bmw	2615
 bo	800
-boa	279	502
+boa	279
 boadicea	2
 boar	6
 board	156
@@ -3437,7 +3437,7 @@ bonbons	2
 bond	71
 bonding	5
 bonds	18
-bone	77	132
+bone	77
 bonehead	1
 bones	47
 boneshaker	1
@@ -3531,7 +3531,7 @@ borderlands	9
 borderless	15
 borderline	3
 borders	3
-bore	4	49
+bore	4
 boreas	2
 bored	7
 boredom	4
@@ -4105,10 +4105,10 @@ bumping	1
 bumpkin	1
 bumps	1
 bumpy	17
-bun	107	411087
+bun	107	48333
 bunch	8
 bunched	1
-bunco	2	17961
+bunco	2	11798
 bundestag	1
 bundle	80
 bundles	1
@@ -4116,13 +4116,13 @@ bung	3
 bungalow	6
 bungee	4
 bungle	1
-bunin	1	796
+bunin	1	465
 bunk	1
 bunker	9
 bunkers	1
 bunnies	4
 bunny	36
-bunsen	0	220
+bunsen	0	126
 bunt	2
 bunting	2
 buoy	13
@@ -4301,7 +4301,7 @@ cadet	15
 cadillac	9
 cadre	16
 cads	3
-cae	217	3172
+cae	217	953
 caerphilly	1
 caesar	20
 caesium	3
@@ -4310,20 +4310,20 @@ cafeteria	4
 cafeterias	2
 caff	16
 caffeine	3
-cage	54	261211
+cage	54	24486
 caged	4
 cages	1
 caging	1
-cai	66	766329
+cai	66	49147
 caiman	2	4
 cain	20	4699
 cairn	3
 cairns	6
-cairo	24	11765
+cairo	24	9369
 caisson	1
-cajun	4	10
+cajun	4
 cajuns	2
-cake	66	20453
+cake	66	16624
 cakes	48
 cakewalk	30
 cal	304
@@ -4401,7 +4401,7 @@ cambrian	1
 cambridge	14
 camcorder	2
 camden	7
-came	3	11757
+came	3	5682
 camel	31
 camellia	29
 camelopardalis	7
@@ -4413,7 +4413,7 @@ cameras	2
 cameron	8
 camilla	3
 camille	3
-camo	18	7590
+camo	18	5486
 camos	2
 camouflage	3
 camp	403
@@ -4435,7 +4435,7 @@ camry	3
 cams	10
 camshaft	1
 camus	9
-can	501	471316
+can	501	44186
 canaan	18
 canada	38	518
 canadian	15
@@ -4445,7 +4445,7 @@ canals	1
 canard	6
 canary	39
 canberra	1
-cancan	13	425
+cancan	13	80
 cancel	24
 canceled	3
 cancellation	3
@@ -4465,7 +4465,7 @@ candle	23
 candler	1
 candlesticks	2
 candy	145
-cane	16	38204
+cane	16	25445
 canes	3
 canine	1
 canister	2
@@ -4476,14 +4476,14 @@ cannes	8
 cannibal	3
 cannibalism	1
 canning	1
-cannon	19	3002
+cannon	19	2033
 cannonball	13
 cannot	3
 canny	2
-canoe	6	566
+canoe	6	229
 canoes	1
 canola	2
-canon	406	2001
+canon	406
 canonical	58
 canoodling	1
 canopus	14
@@ -4498,7 +4498,7 @@ canterbury	20
 cantilever	2
 cantina	3
 canting	1
-canto	3	998
+canto	3	887
 canton	3	2821
 cantonment	1
 cantor	2
@@ -4568,7 +4568,7 @@ capture	41
 captured	4
 captures	2
 car	305
-cara	25	32856
+cara	25	9775
 carabiner	1
 caracas	2
 carafe	1
@@ -4616,7 +4616,7 @@ cardiology	1
 cardiomyopathy	1
 cardiovascular	1
 cards	12
-care	157	1441
+care	157
 career	57
 careering	2
 careers	4
@@ -4637,7 +4637,7 @@ carib	1
 caribbean	6
 caribou	1
 carillon	2
-carina	36	5737
+carina	36	1550
 caring	4
 carissa	2
 carl	39
@@ -4825,7 +4825,7 @@ cation	3
 catkin	4
 catnap	11
 catnip	5
-cato	9	1387
+cato	9	1116
 cats	99
 catt	4
 cattail	2
@@ -4937,7 +4937,6 @@ censor	3
 censored	4
 censors	1
 censorship	2
-censure	0	1
 census	8
 censuses	1
 cent	58
@@ -5066,7 +5065,7 @@ chancellor	7
 chances	3
 chandelier	6
 chandler	13
-chandon	4	22
+chandon	4	10
 chandra	19
 chandrasekhar	1
 chanel	454
@@ -5084,7 +5083,7 @@ changeup	3
 changing	3
 channel	231
 channels	3
-chanson	7	13
+chanson	7
 chansons	3
 chant	14
 chanter	5
@@ -5149,7 +5148,7 @@ charmer	2
 charming	6
 charms	2
 charolais	1
-charon	18	27
+charon	18
 charred	1
 chars	2
 chart	48
@@ -5270,7 +5269,7 @@ chewy	1
 cheyenne	5
 chez	2
 chg	4
-chi	142	108409
+chi	142	34447
 chia	6
 chianti	4
 chiaroscuro	4
@@ -5279,7 +5278,7 @@ chibcha	2
 chic	33
 chicago	58
 chicane	3
-chichi	5	158837
+chichi	5	143483
 chick	19
 chickasaw	2
 chicken	51
@@ -5313,13 +5312,13 @@ chimes	2
 chimney	7
 chimp	4
 chimu	0	1122
-chin	16	31243
-china	154	49812
+chin	16	13537
+china	154	30503
 chinatown	9
 chine	4
 chinese	42
 chinks	1
-chino	10	133621
+chino	10	59735
 chinook	2
 chintz	1
 chip	38
@@ -5405,7 +5404,7 @@ chortled	1
 chorus	42
 chose	2
 chosen	9
-chou	33	99454
+chou	33	46895
 chowder	1
 chown	3
 chris	66
@@ -5471,7 +5470,7 @@ chute	3
 chutney	1
 chutzpah	2
 ci	1028
-cia	1898	15793
+cia	1898	8411
 ciao	116
 cicada	21	85
 cicero	2
@@ -5497,7 +5496,7 @@ cineplex	1
 cinerama	3
 cinnabar	1
 cinnamon	22
-cio	250	31692
+cio	250	15464
 cipher	22
 cipro	2
 cir	16
@@ -5534,7 +5533,7 @@ cit	44
 citadel	7
 citadels	2
 citation	6
-cite	10	230
+cite	10	165
 cites	39
 citibank	6
 cities	16
@@ -5833,7 +5832,7 @@ cobra	91
 cobras	3
 cobs	1
 cobweb	1
-coca	20	46
+coca	20
 cocaine	3
 cocci	1	653
 coccus	6
@@ -5869,7 +5868,7 @@ cocteau	4
 cod	338
 coda	79	3270
 codas	1
-code	435	18894
+code	435	5522
 codec	39
 codecs	3
 coded	1
@@ -5909,14 +5908,14 @@ cognitive	5
 cognomen	1
 cogs	3
 cohabitation	1
-cohan	0	2207
+cohan	0	2195
 cohen	18
 cohere	3
 coherence	12
 coherency	1
 coherent	3
 cohesion	3
-coho	0	13
+coho	0	3
 cohort	2
 cohorts	1
 cohost	1
@@ -5930,7 +5929,7 @@ coincidences	1
 coincidentally	1
 coining	1
 coins	34
-coke	22	1665
+coke	22	1469
 col	49
 cola	35
 colab	24
@@ -6039,7 +6038,7 @@ column	176
 columnar	1
 columns	35
 com	5659
-coma	40	21046
+coma	40	7825
 comanche	3
 comas	1
 comb	4
@@ -6140,7 +6139,7 @@ commutation	1
 commutative	2
 commute	2
 commuter	6
-como	17	17416
+como	17	7072
 comp	86
 compact	38
 compaction	3
@@ -6242,7 +6241,7 @@ computers	4
 computing	16
 comrade	5
 comte	4
-con	91	175321
+con	91	6041
 conan	16	1148
 concatenate	6
 concatenation	2
@@ -6362,7 +6361,7 @@ confused	2
 confusing	1
 confusion	8
 cong	4
-conga	4	16
+conga	4	15
 congas	1
 congenital	2
 congested	1
@@ -6391,7 +6390,7 @@ conjunction	1
 conjurer	2
 conjuring	1
 conley	1
-conn	6	175321
+conn	6	6041
 connect	337
 connected	42
 connecticut	1
@@ -6645,7 +6644,7 @@ coolie	2
 cooling	6
 coolness	1
 cools	19
-coon	6	122
+coon	6	45
 coons	2
 coonskin	2
 coop	157
@@ -6710,7 +6709,7 @@ cordon	1
 cordovan	4
 cords	1
 corduroy	6
-core	547	16513
+core	547	2746
 coreml	6
 cores	3
 corey	9
@@ -6824,7 +6823,7 @@ costs	2
 costume	4
 cosy	15
 cot	39
-cote	3	1084
+cote	3	228
 cotopaxi	11
 cots	47
 cotswold	1
@@ -6901,7 +6900,7 @@ courtney	2
 courts	5
 courtship	1
 courtyard	3
-cousin	9	1627
+cousin	9	1229
 cousins	2
 cousteau	2
 couture	9
@@ -7244,7 +7243,7 @@ ctoc	66
 ctr	129
 cu	245
 cub	56
-cuba	9	9032
+cuba	9	20
 cuban	7	11
 cubby	1
 cube	259
@@ -7262,7 +7261,7 @@ cucumber	5
 cud	11
 cuddle	4
 cuddly	1
-cue	172	298
+cue	172
 cues	5
 cuff	3
 cuffs	21
@@ -7288,7 +7287,7 @@ cultures	2
 cum	10
 cumberland	2
 cumbersome	1
-cumin	5	3161
+cumin	5	992
 cummerbund	2
 cumming	1
 cummings	2
@@ -7454,7 +7453,7 @@ dacron	1
 dactyl	1
 dactylic	1
 dad	52
-dada	49	340
+dada	49	312
 daddy	25
 dado	21
 dads	2
@@ -7514,8 +7513,8 @@ damp	1
 damper	4
 damping	1
 dams	28
-dan	138	33948
-dana	26	8339
+dan	138	12035
+dana	26	4983
 danbury	1
 dance	285
 danceable	1
@@ -7525,7 +7524,7 @@ dances	1
 dancing	39
 dandelion	23
 dandy	23
-dane	8	217
+dane	8	149
 dang	4
 danger	45
 dangerous	21
@@ -7540,7 +7539,7 @@ dante	40
 danton	21
 danube	2
 danville	1
-dao	244	3731
+dao	244	1443
 daphne	9
 dapper	6
 dar	18
@@ -7548,7 +7547,7 @@ darby	1
 dare	21	74
 daredevil	4
 darfur	1
-darin	2	113
+darin	2	3
 daring	2
 dario	5
 darius	8
@@ -7587,7 +7586,7 @@ datadog	34
 dataset	11
 datasets	3
 datatype	3
-date	226	34530
+date	226	6504
 dateline	2
 dating	10
 dative	1
@@ -7947,7 +7946,7 @@ demos	13
 demotic	1
 dempsey	4
 demystified	1
-den	176	49034
+den	176	10256
 dena	1969
 denali	11
 denaturation	2
@@ -8266,7 +8265,7 @@ diddle	1
 diderot	1
 didgeridoo	1
 dido	4
-die	181	188
+die	181
 died	3
 diego	24
 dielectric	1
@@ -8653,7 +8652,7 @@ dnf	68
 dns	1308
 dnsmasq	12
 do	991
-doa	101	10503
+doa	101	250
 doable	1
 dob	16
 dobbins	1
@@ -8724,7 +8723,7 @@ dolphins	3
 dom	275
 domain	77
 domains	6
-dome	54	19358
+dome	54	969
 domes	1
 domestic	12
 domicile	4
@@ -8742,7 +8741,7 @@ dominion	27
 dominions	1
 dominique	3
 domino	56
-don	205	99317
+don	205	9304
 dona	3
 donald	18
 donate	8
@@ -8754,7 +8753,7 @@ dong	21
 dongle	3
 donizetti	2
 donkey	12
-donn	3	99317
+donn	3	9304
 donna	35
 donne	3
 donnell	1
@@ -8828,7 +8827,7 @@ doughnut	2
 doughnuts	2
 douglas	12
 doula	2
-douro	1	66949
+douro	1	53502
 doused	1
 dove	41
 dovecot	17
@@ -9067,8 +9066,8 @@ duffy	4
 dug	8
 dugout	3
 duh	1
-dui	5	6
-duke	68	165
+dui	5
+duke	68	103
 dukedom	1
 dulcimer	1
 dull	4
@@ -9375,7 +9374,7 @@ eggo	1
 eggplant	5
 eggs	82
 eggshell	4
-ego	61	1119
+ego	61	330
 egoism	1
 egoist	40
 egoistic	1
@@ -10028,7 +10027,7 @@ escorts	1
 escrow	9
 escudo	2
 escutcheon	2
-ese	15	305
+ese	15
 esg	1023
 esim	559
 eskimo	2
@@ -10091,7 +10090,7 @@ estrogen	2
 estrus	2
 estuary	1
 et	419
-eta	168	232619
+eta	168
 etas	36
 etc	4396
 etch	10
@@ -10592,7 +10591,7 @@ familiarization	1
 families	6
 family	587
 famous	13
-fan	297	340
+fan	297
 fanatic	24
 fanatics	8
 fanboy	1
@@ -11705,7 +11704,7 @@ fugger	1
 fugitive	2
 fugitives	1
 fugue	3
-fuji	193	51477
+fuji	193	27969
 fujifilm	79
 fujitsu	50	237
 fujiwara	120	7183
@@ -11729,7 +11728,7 @@ fumble	3
 fume	3
 fumes	1
 fumigation	1
-fun	367	28289
+fun	367	2710
 funafuti	1
 function	175
 functional	13
@@ -11806,7 +11805,7 @@ fwiw	2
 fwy	1
 fx	5716
 fy	38
-fyi	8	62
+fyi	8
 fzf	4
 ga	744
 gab	37
@@ -11833,7 +11832,7 @@ gage	3
 gaia	64
 gaiety	1
 gail	6
-gain	63	182
+gain	63
 gainer	26
 gainers	1
 gaines	1
@@ -11877,14 +11876,14 @@ galumphing	2
 galvanism	2
 galvanize	1
 galvanized	1
-gama	19	9875
+gama	19	2970
 gambia	1
 gambit	6
 gamble	3
 gambler	6
 gambling	3
 gambol	3
-game	509	6012
+game	509	1603
 gamecube	6
 gamekeeper	3
 gameplay	10
@@ -11896,7 +11895,7 @@ gaming	46
 gamma	143
 gammon	1
 gamut	3
-gan	193	47867
+gan	193	29693
 ganache	5
 gandalf	3
 gander	3
@@ -11910,13 +11909,13 @@ gangrene	1
 gangs	2
 gangsta	7
 gangster	1
-ganja	2	22
+ganja	2	12
 gannet	3
 gansu	0	76
 gantlet	1
 gantry	1
 ganymede	2
-gao	106	3277
+gao	106
 gap	444
 gape	1
 gaps	13
@@ -12006,7 +12005,7 @@ gawk	1
 gay	25
 gayle	1
 gays	1
-gaza	7	523
+gaza	7
 gaze	17
 gazebo	17
 gazelle	5
@@ -12056,7 +12055,7 @@ gemology	1
 gems	25
 gemstone	5
 gemstones	1
-gen	215	122463
+gen	215	52137
 gena	5
 gendarme	1
 gender	35
@@ -12262,14 +12261,14 @@ gimmick	7
 gimp	271
 gimps	8
 gimpy	2
-gin	44	86916
+gin	44	17907
 gina	38
 ginger	73
 gingerbread	2
 gingham	1
 ginkgo	5
 ginny	1
-gino	20	11204
+gino	20	6229
 gins	1
 ginsberg	1
 ginsburg	2
@@ -12293,7 +12292,7 @@ giselle	9
 gish	1
 gist	66
 git	652
-gite	0	42574
+gite	0	4547
 github	1170
 gitlab	127
 gits	10
@@ -12308,7 +12307,7 @@ giver	20
 givers	5
 gives	1
 giving	6
-giza	63	150
+giza	63
 gizmo	14
 gizmos	1
 gk	3705
@@ -12564,7 +12563,7 @@ gotcha	8	279
 goth	18
 gotham	17
 gothic	19
-gotta	27	550
+gotta	27
 gotten	2
 gouache	1
 gouda	2	278
@@ -12584,7 +12583,7 @@ government	39
 governor	23
 gown	2
 gowns	1
-goya	3	5161
+goya	3	4634
 gp	7512
 gpa	210
 gpg	23
@@ -12979,7 +12978,7 @@ gunzip	2
 guppy	23
 gupta	1
 gurkha	1
-guru	10	28451
+guru	10	2274
 gurus	1
 gus	12
 gush	12
@@ -13066,12 +13065,12 @@ hairpin	2
 hairs	4
 hairspray	1
 hairy	4
-haiti	4	202
+haiti	4
 haitian	1
 haj	6
-hajime	34	83111
+hajime	34	6032
 hajj	1
-hake	7	482
+hake	7	363
 hakka	6	379
 hal	378
 halal	8
@@ -13140,7 +13139,7 @@ hams	2
 hamster	2
 hamstring	1
 hamsun	1
-han	37	284467
+han	37	31640
 hancock	5
 hand	97
 handball	1
@@ -13200,8 +13199,8 @@ hannibal	6
 hanoi	7
 hanover	4
 hans	80
-hansen	11	1876
-hanson	2	5
+hansen	11	1875
+hanson	2	3
 hap	28
 happen	7
 happened	4
@@ -13239,7 +13238,7 @@ hardware	11
 hardwired	2
 hardwood	1
 hardy	18
-hare	42	875
+hare	42	837
 harem	11
 hares	3
 hargreaves	1
@@ -13308,7 +13307,7 @@ hasty	2
 hat	152
 hatch	106
 hatchet	2
-hate	19	17020
+hate	19	1454
 hated	1
 hatfield	1
 hatred	1
@@ -13357,7 +13356,7 @@ hayworth	2
 hazard	34
 hazardous	1
 hazards	3
-haze	31	204
+haze	31	108
 hazel	8
 hazelnut	1
 hazing	2
@@ -13458,7 +13457,7 @@ heavier	1
 heavy	59
 heavyweight	2
 heb	10
-hebe	9	153
+hebe	9
 hebei	2
 hebrew	4
 hebrides	1
@@ -13547,7 +13546,7 @@ hemming	1
 hemoglobin	2
 hemp	31
 hems	108
-hen	43	647397
+hen	43	283672
 hence	2
 henceforth	1
 henderson	5
@@ -13556,7 +13555,7 @@ hendrix	4
 henley	1
 henna	2
 hennessy	9
-henri	13	14
+henri	13
 henrietta	2
 henry	49
 henson	3
@@ -13680,7 +13679,7 @@ hideout	10
 hideouts	1
 hides	1
 hiding	6
-hie	13	505
+hie	13	249
 hierarchical	3
 hierarchy	18
 hieroglyph	1
@@ -13764,12 +13763,12 @@ hippy	14
 hips	30
 hipster	3
 hiragana	6	2032
-hire	4	1290
+hire	4	1083
 hired	2
 hires	8
 hiring	2
 hirobumi	0	300
-hirohito	0	889
+hirohito	0	362
 hiroshima	66	39515
 hirsute	1
 his	297
@@ -13797,7 +13796,7 @@ hiv	1223
 hive	44
 hivemind	1
 hiving	1
-hiya	4	15032
+hiya	4	409
 hm	321
 hmm	46
 hmo	10
@@ -13818,7 +13817,7 @@ hobby	46
 hobbyist	2
 hobgoblin	2
 hobnail	1
-hobo	7	67919
+hobo	7	9728
 hoc	18
 hock	1
 hockey	7
@@ -13828,7 +13827,7 @@ hodge	12
 hodgepodge	1
 hodges	1
 hodgkin	1
-hoe	12	22
+hoe	12
 hoed	1
 hoff	2
 hoffa	2
@@ -13844,7 +13843,7 @@ hohhot	1
 hohokam	1
 hoick	1
 hoist	1
-hoke	1	3
+hoke	1	2
 hokkaido	105
 hokum	1
 hokusai	10	810
@@ -13913,17 +13912,17 @@ homey	3
 homicidal	1
 homicide	4
 homing	3
-homo	40	57
+homo	40
 homogeneous	5
 homograph	1
 homologous	1
 homology	2
 homosexual	2
 hon	16	139862
-honcho	0	207
+honcho	0	3
 honda	902	3150
 honduras	1
-hone	16	51852
+hone	16	20042
 honecker	1
 honer	1
 hones	1
@@ -13953,7 +13952,7 @@ honour	4
 honoured	1
 honours	1
 hons	4
-honshu	0	176
+honshu	0	89
 hooch	1
 hood	19
 hooded	1
@@ -13995,7 +13994,7 @@ hopper	21
 hoppers	1
 hopping	4
 hops	8
-hora	6	2374
+hora	6	572
 horace	5
 horatio	5
 horde	15
@@ -14067,7 +14066,7 @@ hounds	3
 houndstooth	3
 hour	38
 hourglass	4
-houri	0	1126
+houri	0	600
 hourly	1
 hours	15
 house	560
@@ -14142,7 +14141,7 @@ hud	147
 huddersfield	2
 huddle	3
 hudson	28
-hue	66	4152
+hue	66	2715
 huerta	1
 hues	1
 huey	1
@@ -14209,7 +14208,7 @@ humphrey	6
 humphreys	2
 humps	1
 humvee	2
-hun	6	28289
+hun	6	2710
 hunan	0	75
 hunch	2
 hunchback	8
@@ -14240,7 +14239,7 @@ hurl	3
 hurler	1
 hurley	24
 hurling	1
-huron	3	15
+huron	3
 hurrah	2
 hurricane	10
 hurricanes	6
@@ -14349,7 +14348,7 @@ ibid	7
 ibis	23
 ibiza	13
 ibm	3363
-ibo	112	2525
+ibo	112	2089
 ibuprofen	3
 ibus	28
 icarus	23
@@ -14367,7 +14366,7 @@ ices	6
 icicle	1
 icing	2
 icloud	2077
-icon	141	868
+icon	141	443
 iconic	8
 iconoclasm	5
 iconoclasts	1
@@ -14375,7 +14374,7 @@ iconography	1
 icons	13
 ict	3516
 ictus	1
-icu	481	368246
+icu	481	22950
 icy	4
 id	11603
 ida	91	1723
@@ -14436,7 +14435,7 @@ igor	12
 iguana	5
 ii	10885
 iii	4131
-ike	83	49081
+ike	83	33466
 ikea	982
 il	425
 ila	23
@@ -14620,7 +14619,7 @@ inbox	43
 inbreeding	1
 inbuilt	1
 inc	846
-inca	1	27
+inca	1	12
 incantation	2
 incapacitation	1
 incarnate	1
@@ -14816,7 +14815,7 @@ infuse	6
 infused	1
 infusion	1
 ing	443
-inge	1	333
+inge	1	201
 ingestion	2
 inglewood	1
 ingot	2
@@ -14872,7 +14871,7 @@ inlay	3
 inlet	1
 inline	31
 inmates	1
-inn	149	171101
+inn	149	23153
 innate	3
 inner	32
 inning	3
@@ -15218,7 +15217,7 @@ ioc	1615
 ioctl	20
 iodide	8
 iodine	5
-ion	60	1731
+ion	60	953
 ionian	3
 ionic	31
 ionisation	1
@@ -15252,7 +15251,7 @@ iranian	1
 iraq	5
 iraqi	1
 irc	280
-ire	43	738
+ire	43	584
 ireland	16
 irene	9
 iridescence	10
@@ -15264,7 +15263,7 @@ irishman	3
 irk	3
 irkutsk	1
 irma	10
-iron	61	21915
+iron	61	1695
 ironclad	3
 ironwood	1
 irony	12
@@ -15318,7 +15317,7 @@ ism	229
 ismael	1
 ismail	2
 isms	201
-iso	4041	19694
+iso	4041
 isobar	4
 isobaric	1
 isolate	8
@@ -15368,7 +15367,7 @@ iterm	6
 ithaca	5
 ithacan	1
 itinerary	1
-ito	111	15111
+ito	111	11586
 its	181
 itself	3
 itunes	5261
@@ -15383,8 +15382,8 @@ ivory	55
 ivs	97
 ivy	60
 ix	457
-izanagi	7	129
-izanami	8	51
+izanagi	7	12
+izanami	8	12
 izmir	3
 izod	7
 izvestia	1
@@ -15436,7 +15435,7 @@ jaime	7
 jain	7	28
 jaipur	1
 jakarta	30
-jake	26	261
+jake	26	60
 jal	2501
 jalousie	1
 jam	534
@@ -15449,7 +15448,7 @@ jamboree	9
 jame	2
 james	122
 jamestown	5
-jami	4	140
+jami	4	51
 jamie	14
 jammer	3
 jammers	1
@@ -15458,7 +15457,7 @@ jamming	6
 jammy	8
 jams	22
 jan	322
-jana	8	43
+jana	8	12
 jane	39
 janelle	1
 janet	41
@@ -15620,11 +15619,11 @@ jingle	5
 jingles	1
 jink	4
 jinking	1
-jinni	6	1724
+jinni	6	1437
 jinny	1
 jinrikisha	0	437
 jinx	4
-jira	84	33723
+jira	84
 jis	1800
 jit	165
 jitney	2
@@ -15666,7 +15665,7 @@ johns	5
 johnson	53
 johnston	6
 johnstown	2
-join	230	282
+join	230
 joined	2
 joining	1
 joins	1
@@ -15767,7 +15766,6 @@ juiced	3
 juicer	12
 juicing	1
 juicy	31
-jujitsu	0	1
 juju	153
 jujube	2
 juke	23
@@ -15797,7 +15795,7 @@ jumping	4
 jumps	3
 jumpsuit	1
 jumpy	1
-jun	225	32064
+jun	225	19041
 junco	12	1165
 juncos	1
 junction	28
@@ -15845,7 +15843,7 @@ jvm	108
 jwt	71
 kaaba	1
 kaboom	2
-kabuki	13	7673
+kabuki	13	7268
 kaddish	4
 kafka	37
 kaggle	90
@@ -15861,54 +15859,54 @@ kaleidoscope	14
 kaleidoscopes	2
 kalevala	1
 kali	25
-kama	13	18389
+kama	13	2252
 kamchatka	1
 kamehameha	2	153
 kamikaze	45	1041
 kampala	1
-kan	228	471316
-kana	133	40790
+kan	228	44186
+kana	133	9215
 kandahar	1
-kane	20	38204
+kane	20	25445
 kangaroo	8
 kanji	10	53749
 kannada	1
-kano	29	9557
+kano	29	6747
 kanpur	6
-kansan	0	1445
+kansan	0	637
 kansas	5
 kant	12
 kaohsiung	2
 kaolin	2
 kapok	2
-kappa	51	1250
+kappa	51	896
 kaput	1
-kara	247	32856
+kara	247	9775
 karabiner	11
 karachi	3
 karakorum	1
 karakul	1
-karaoke	18	24
+karaoke	18
 karat	6
-karate	21	5876
+karate	21	4667
 karats	1
 kareem	1
 karen	49	1356
 kari	38	2072
 karin	32	187
-karina	11	5737
+karina	11	1550
 karl	25
 karla	2
 karma	25
 karmic	2
-karo	11	28
+karo	11
 karol	2
 kart	8
 kasai	3	11744
 kashmir	12
 kasparov	1
 katakana	7	713
-kate	173	1303
+kate	173	744
 katharine	2
 katherine	10
 kathleen	7
@@ -15934,7 +15932,7 @@ kayla	2
 kayo	32	3907
 kazakh	1
 kazakhstan	3
-kazan	5	8460
+kazan	5	7126
 kazoo	7
 kb	278
 kc	624
@@ -15955,7 +15953,7 @@ keeping	1
 keeps	5
 keewatin	1
 keg	17
-keisha	1	284
+keisha	1	127
 keith	23
 keller	9
 kelli	1
@@ -15967,7 +15965,7 @@ kelsey	2
 kelvin	4
 kemerovo	2
 kemp	1
-ken	689	212179
+ken	689	34877
 kendall	12
 kendo	4	4044
 kendra	2
@@ -15978,7 +15976,7 @@ kennedy	16
 kennel	4
 kenneth	10
 kenny	19
-keno	13	9648
+keno	13	6812
 kens	7
 kent	59
 kenton	0	10
@@ -16086,9 +16084,9 @@ kim	82
 kimberley	2
 kimberly	4
 kimchi	3
-kimono	71	12457
+kimono	71	10113
 kimonos	5
-kin	116	102042
+kin	116	25094
 kinase	6
 kind	32
 kinda	11
@@ -16152,7 +16150,7 @@ kitakyushu	5
 kitchen	181
 kitchener	1
 kitchens	1
-kite	22	69
+kite	22
 kith	6
 kiting	1
 kits	10
@@ -16230,7 +16228,7 @@ ko	4079
 koala	5
 koalas	1
 koan	8
-kobe	270	414
+kobe	270
 koch	15
 kochab	1
 kodachrome	2
@@ -17597,7 +17595,7 @@ madcap	2
 madden	9
 madders	1
 maddox	1
-made	113	18040
+made	113	7819
 madeira	4
 madeleine	4
 madeline	9
@@ -17635,7 +17633,7 @@ maggie	13
 maggot	1
 maggots	1
 maghreb	1
-magi	99	7292
+magi	99
 magic	247
 magical	22
 magician	11
@@ -17760,7 +17758,7 @@ malting	1
 maltose	1
 malware	7
 mam	65
-mama	298	643
+mama	298	473
 mamas	2
 mamba	13
 mambo	31
@@ -17772,7 +17770,7 @@ mammon	1
 mammoth	2
 mammy	8
 man	633	356461
-mana	166	52582
+mana	166	17063
 manacle	1
 manage	16
 managed	9
@@ -17790,7 +17788,7 @@ mancini	1
 mandala	15
 mandalay	1
 mandarin	10
-mandate	5	65
+mandate	5	19
 mandatory	4
 mandela	1
 mandelbrot	1
@@ -17810,15 +17808,15 @@ maneuverable	1
 manfred	1
 manga	111	73177
 manganese	1
-mange	1	550
+mange	1	4
 manger	3
-mango	27	690
+mango	27	677
 mangrove	5
 manhattan	30
 manhole	3
 manhunt	4
-mani	12	35614
-mania	44	808
+mani	12	30901
+mania	44	191
 maniac	27
 maniacs	20
 manic	1
@@ -17858,7 +17856,7 @@ mansfield	1
 mansion	12
 manslaughter	6
 manson	3
-manta	12	928
+manta	12	361
 mantas	1
 manteca	1
 mantel	4
@@ -17881,7 +17879,7 @@ manuscript	2
 manx	3
 many	25
 mao	149	843
-maori	4	41
+maori	4	15
 map	1652
 maple	51
 mapper	14
@@ -17891,7 +17889,7 @@ mapplethorpe	1
 maps	63
 maputo	2
 mar	96
-mara	34	35987
+mara	34	999
 marabou	1
 maraca	1
 maracaibo	3
@@ -17921,7 +17919,7 @@ marcos	10
 marcus	16
 marcy	17
 marduk	3
-mare	59	320342
+mare	59	35799
 mares	4
 margaret	12
 margarita	1
@@ -17933,7 +17931,7 @@ marginalization	1
 marginalize	1
 margot	3
 marguerite	6
-mari	129	151060
+mari	129	17747
 maria	162	754
 mariachi	1
 mariachis	1
@@ -17955,7 +17953,7 @@ marine	31
 mariner	10
 mariners	4
 marines	14
-mario	34	385
+mario	34	293
 marion	5
 marionette	26
 maris	4
@@ -18050,7 +18048,7 @@ maryland	6
 marysville	2
 mas	162
 masa	137	13634
-masada	15	38
+masada	15
 masai	1	40
 masala	2
 masaryk	1
@@ -18203,7 +18201,7 @@ maxing	2
 maxis	22
 maxwell	36
 may	182
-maya	337	4312
+maya	337	2816
 mayan	1
 maybe	59
 mayday	20
@@ -18220,7 +18218,7 @@ mays	4
 mazama	1
 mazarin	1
 mazda	120
-maze	29	43
+maze	29
 mazes	1
 mazola	1
 mazurka	3
@@ -18361,7 +18359,7 @@ megapixel	1
 megastar	7
 megastore	3
 megaton	5
-mego	7	15023
+mego	7	916
 meh	8
 meier	1
 meiji	73	71178
@@ -18401,7 +18399,7 @@ meme	49	493
 memento	22
 memes	1
 memling	1
-memo	107	9025
+memo	107	7614
 memoir	4
 memoirs	1
 memorabilia	4
@@ -18413,7 +18411,7 @@ memorize	1
 memory	129
 memos	2
 memphis	11
-men	309	57961
+men	309	16794
 menace	4
 menage	1
 menagerie	2
@@ -18527,7 +18525,7 @@ messrs	1
 messy	6
 mestizo	1
 met	93
-meta	407	115412
+meta	407	1878
 metabolic	2
 metabolism	6
 metabolite	1
@@ -18551,7 +18549,7 @@ metaphysics	4
 metastasis	3
 metathesis	1
 metaverse	18
-mete	2	443083
+mete	2	7247
 meteor	50
 meteorite	5
 meteoroid	1
@@ -18606,7 +18604,7 @@ miasma	2
 mic	165
 mica	49	15446
 micah	2
-mice	255	169567
+mice	255	133596
 mich	4
 michael	112
 micheal	19
@@ -18692,7 +18690,7 @@ migration	22
 migrations	3
 migratory	2
 miguel	18
-mikado	14	5932
+mikado	14	618
 mike	136	710
 mikhail	4
 mil	195
@@ -18766,7 +18764,7 @@ mimics	1
 miming	1
 mimosa	18
 mimosas	3
-min	245	71837
+min	245	13652
 minamoto	7	11498
 minaret	1
 minced	1
@@ -18797,7 +18795,7 @@ minesweeper	4
 ming	9
 mingle	4
 mingus	1
-mini	1223	125152
+mini	1223	22099
 miniature	9
 miniatures	2
 miniaturized	1
@@ -18828,7 +18826,7 @@ ministries	2
 ministry	16
 minivan	1
 mink	35
-minn	1	71837
+minn	1	13652
 minneapolis	2
 minnesota	2
 minnie	4
@@ -18857,7 +18855,7 @@ minx	17
 miocene	1
 mips	255
 mir	48
-mira	28	25639
+mira	28	15529
 mirach	1
 miracle	65
 miracles	4
@@ -18899,7 +18897,7 @@ misinterpretation	1
 mislead	1
 misled	1
 mismatch	2
-miso	34	16566
+miso	34	10545
 misogyny	2
 misperception	1
 misplaced	1
@@ -19084,7 +19082,7 @@ moments	25
 momentum	12
 mommy	18
 moms	3
-mon	1983	39348
+mon	1983	13354
 mona	111
 monaco	15
 monad	17
@@ -19125,7 +19123,7 @@ monkish	2
 monks	1
 monkshood	1
 monmouth	1
-mono	280	29301
+mono	280	20906
 monochromatic	1
 monochrome	18
 monocle	5
@@ -19465,7 +19463,7 @@ munchies	1
 munchkin	3
 munchkins	1
 mundane	1
-muni	49	2465
+muni	49	802
 munich	5
 municipal	7
 municipalities	2
@@ -19533,7 +19531,7 @@ mutant	3
 mutants	2
 mutating	1
 mutation	8
-mute	11	91
+mute	11	51
 muted	3
 muteness	1
 muter	1
@@ -19541,7 +19539,7 @@ mutex	23
 mutilation	1
 mutineer	1
 mutiny	2
-mutsuhito	0	81
+mutsuhito	0	10
 mutt	16
 mutter	7
 mutton	4
@@ -19599,7 +19597,7 @@ nader	1
 nadia	115
 nadine	2
 nadir	1
-nae	15	12972
+nae	15	4065
 naff	1
 nafta	175
 nag	33
@@ -19617,7 +19615,7 @@ naive	12
 naked	108
 nam	42
 namco	55
-name	860	1317
+name	860
 named	25
 nameless	6
 namely	1
@@ -19634,7 +19632,7 @@ nanette	1
 nanjing	1
 nanny	3
 nanotechnology	2
-nansen	2	407
+nansen	2	53
 nantes	4
 nantucket	2
 naomi	126	964
@@ -19734,7 +19732,7 @@ nay	26
 nazarene	1
 nazareth	3
 nazca	5
-nazi	8	4960
+nazi	8	754
 nb	418
 nba	5301
 nbc	1496
@@ -19954,7 +19952,7 @@ nib	51
 nibble	4
 nibbles	1
 niccolo	1
-nice	410	1308
+nice	410
 nicely	1
 niceness	2
 nicer	4
@@ -20018,7 +20016,7 @@ nimby	15
 nimitz	2
 nimrod	2
 nimrods	1
-nina	62	1094570
+nina	62	19212
 nine	102
 nines	8
 nineteen	6
@@ -20079,7 +20077,7 @@ noddy	2
 node	175
 nodes	7
 nodule	3
-noe	30	2592
+noe	30	190
 noel	48
 noelle	3
 noemi	1
@@ -20145,7 +20143,7 @@ norad	81
 norbert	2
 nordic	19
 norfolk	2
-nori	118	67441
+nori	118	8227
 noris	7
 norm	31
 norma	22
@@ -20188,7 +20186,7 @@ notability	14
 notarial	1
 notation	7
 notch	48
-note	2614	5022
+note	2614	4258
 notebook	56
 notebooks	6
 notepad	43
@@ -20274,7 +20272,7 @@ nudity	2
 nugget	3
 nuggets	3
 nuisances	1
-nuke	15	21616
+nuke	15
 nukes	1
 nukualofa	1
 null	509
@@ -20359,7 +20357,7 @@ obesity	4
 obey	2
 obfuscated	1
 obfuscation	1
-obi	6	1584
+obi	6	1334
 obituary	3
 obj	102
 object	186
@@ -20601,7 +20599,7 @@ once	67
 oncogene	2
 oncologist	3
 oncology	10
-one	2230	4246
+one	2230
 onedrive	674
 onega	1
 oneida	2
@@ -20626,7 +20624,7 @@ onslaught	3
 onstage	2
 ont	9
 ontario	9
-onto	0	21
+onto	0	20
 ontological	2
 ontology	1
 onus	2
@@ -20723,7 +20721,7 @@ oracle	442
 oracles	3
 oral	16
 orally	2
-oran	0	18
+oran	0	14
 orange	239
 orangutan	1
 orator	1
@@ -20814,9 +20812,9 @@ origination	7
 originator	5
 origins	5
 orin	7	85
-orinoco	3	14
+orinoco	3	8
 orion	57
-oriya	0	20
+oriya	0	3
 orizaba	1
 orkney	1
 orlando	14
@@ -20854,7 +20852,7 @@ orwellian	1
 orzo	1
 os	12480
 osage	3	73
-osaka	392	416
+osaka	392
 osborn	2
 osborne	6
 oscar	38
@@ -20895,7 +20893,7 @@ otoh	1
 otp	58
 ottawa	11
 otter	12
-otto	45	181741
+otto	45	93805
 ottoman	2
 ouagadougou	1
 oubliette	2
@@ -21078,7 +21076,7 @@ oyster	9
 oz	604
 ozark	1
 ozarks	2
-ozone	32	147
+ozone	32
 ozzie	2
 pa	2989
 paas	142
@@ -21157,7 +21155,7 @@ pairing	2
 pairs	707
 pairwise	2
 paisley	4
-pajama	2	35
+pajama	2	20
 pakistan	3
 pakistanis	1
 pal	272
@@ -21214,7 +21212,7 @@ pampas	2
 pamper	1
 pampers	6
 pamphlet	5
-pan	210	8254
+pan	210	3218
 panache	2
 panama	10
 panamanian	1
@@ -21534,7 +21532,7 @@ patter	1
 pattern	30
 patterns	14
 patterson	4
-patti	5	352
+patti	5	180
 patton	1
 patty	14
 paul	169
@@ -21677,7 +21675,7 @@ pegasus	26
 pegboard	2
 peggy	19
 pegs	2
-pei	24	28026
+pei	24	1637
 peke	8	50
 peking	2
 pekoe	8
@@ -21694,7 +21692,7 @@ pelvic	1
 pelvis	4
 pembroke	2
 pemmican	1
-pen	127	1075
+pen	127	766
 penal	1
 penalty	10
 pence	2
@@ -21718,7 +21716,7 @@ penitence	1
 penitent	2
 penitentiary	1
 penlight	16
-penn	8	1075
+penn	8	766
 penna	4
 pennant	1
 penne	1
@@ -22148,7 +22146,7 @@ pimp	31
 pimped	1
 pimpernel	2
 pimple	1
-pin	436	1021
+pin	436
 pinafore	7
 pinatubo	2
 pinball	5
@@ -22167,7 +22165,7 @@ pinker	1
 pinkerton	6
 pinkeye	1
 pinkish	4
-pinko	2	117
+pinko	2	48
 pinks	3
 pinnacles	1
 pinnate	1
@@ -23389,7 +23387,7 @@ pumpernickel	1
 pumping	2
 pumpkin	19
 pumps	1
-pun	6	7292
+pun	6	17
 punch	64
 puncher	1
 punching	1
@@ -23598,7 +23596,7 @@ quaver	2
 quay	1
 quays	1
 qubit	8
-que	70	298
+que	70
 quebec	5
 quechua	6
 queen	280
@@ -23748,7 +23746,7 @@ radiosonde	1
 radiotelegraphy	1
 radish	12
 radius	82
-radon	1	696
+radon	1	205
 rae	56
 raf	135
 rafael	3
@@ -23761,7 +23759,7 @@ rafts	1
 rag	50
 raga	2
 ragas	1
-rage	96	4436
+rage	96	1806
 rages	1
 ragga	1
 ragged	2
@@ -23802,18 +23800,18 @@ rainy	24
 raise	49	1043
 raised	1
 raiser	1
-raisin	3	48
+raisin	3	43
 raisins	2
 rajah	3
 rake	34
-rakuten	123	21488
+rakuten	123	11389
 raleigh	18
 rallies	1
 rally	40
 ralph	26
 ram	1340
-rama	6	10104
-ramadan	0	10
+rama	6	697
+ramadan	0	5
 rambler	7
 ramblers	3
 rambo	9
@@ -23822,7 +23820,7 @@ ramie	2
 ramirez	2
 ramiro	1
 ramjet	2
-ramon	2	14
+ramon	2	3
 ramona	1
 ramos	5
 ramp	10
@@ -23834,7 +23832,7 @@ rams	14
 ramsay	3
 ramses	5
 ramsey	5
-ran	94	158385
+ran	94	19109
 ranch	13
 rancher	9
 rancid	7
@@ -24465,7 +24463,7 @@ remover	6
 rems	7
 remuneration	2
 remus	6
-rena	82	327984
+rena	82	19125
 renaissance	24
 renal	1
 rename	17
@@ -24486,8 +24484,8 @@ renewal	19
 renewed	1
 renews	2
 rennet	1
-rennin	0	9
-reno	37	16511
+rennin	0	3
+reno	37	5762
 renoir	6
 renovate	18
 renovation	19
@@ -24902,7 +24900,7 @@ riches	4
 richie	7
 richmond	10
 richter	6
-ricin	2	394
+ricin	2	134
 rick	17
 rickenbacker	7
 rickey	8
@@ -24981,7 +24979,7 @@ ringworm	1
 rink	13
 rinks	1
 rinse	4
-rio	178	18905
+rio	178	18300
 rios	2
 riot	37
 riots	1
@@ -25006,7 +25004,7 @@ risk	31
 risky	22
 risorgimento	2
 risotto	3
-rita	54	1691
+rita	54	626
 ritalin	1
 rite	10
 rites	2
@@ -25056,7 +25054,7 @@ roam	6
 roamer	1
 roaming	15
 roams	1
-roan	0	40
+roan	0	11
 roanoke	1
 roar	8
 roast	6
@@ -25134,7 +25132,7 @@ roger	31
 rogers	23
 roget	2
 rogue	43
-roi	244	59158
+roi	244	958
 rojas	3
 roku	166	60606
 roland	175
@@ -25157,7 +25155,7 @@ rollover	2
 rolls	4
 rom	2098
 roma	52
-roman	52	241
+roman	52	224
 romance	40
 romancer	4
 romancers	1
@@ -25170,7 +25168,7 @@ romans	4
 romantic	36
 romanticist	1
 romantics	3
-rome	50	1213
+rome	50	1117
 romeo	20
 romero	4
 rommel	1
@@ -25178,7 +25176,7 @@ romp	3
 romper	3
 rompers	1
 romulus	5
-ron	80	89059
+ron	80	23162
 ronald	12
 ronda	2
 rondo	18
@@ -25220,7 +25218,7 @@ roping	1
 roquefort	3
 rorschach	3
 rory	3
-rosa	76	4091
+rosa	76	1164
 rosalie	5
 rosalind	1
 rosanna	5
@@ -25397,12 +25395,12 @@ rump	2
 rumple	3
 rumps	1
 rums	1
-run	514	146175
+run	514	42505
 runabout	4
 runaround	1
 runaway	29
 rundown	1
-rune	34	7922
+rune	34
 runes	2
 rung	3
 runner	63
@@ -25452,7 +25450,7 @@ rwanda	3
 rx	524
 rxjs	5
 ry	645
-ryan	33	170
+ryan	33	166
 rydberg	3
 ryder	11
 rye	11
@@ -25532,7 +25530,7 @@ sahara	8	343
 saharan	1
 sahib	2
 said	16
-saigon	2	11
+saigon	2	5
 sail	41
 sailboat	1
 sailfish	1
@@ -25542,7 +25540,7 @@ sails	2
 saint	54
 saints	11
 saiph	1
-sakai	54	44341
+sakai	54	11966
 sake	156	33101
 sakhalin	2
 saki	207	125503
@@ -25605,7 +25603,7 @@ samaritan	1
 samarium	1
 samarkand	1
 samba	171
-same	38	891
+same	38	695
 saml	63
 sammie	2
 sammy	43
@@ -25624,9 +25622,9 @@ samsonite	3
 samsung	554
 samuel	31
 samuelson	1
-samurai	148	6998
+samurai	148	4680
 san	320	421304
-sana	58	40969
+sana	58	3745
 sanatorium	1
 sanchez	3
 sancho	1
@@ -25655,7 +25653,7 @@ sandstorm	8
 sandwich	24
 sandwiches	1
 sandy	25
-sane	17	1321
+sane	17	620
 sanford	4
 sanforized	3
 sang	11
@@ -25672,7 +25670,7 @@ sank	5
 sanka	5	10352
 sankara	3
 sans	37
-sansan	493	3097
+sansan	493	861
 santa	57	488
 santana	10
 santiago	7
@@ -25689,8 +25687,8 @@ saprophyte	1
 saps	1
 sapsucker	1
 sapwood	1
-sara	76	313337
-saracen	1	14
+sara	76	40533
+saracen	1	6
 sarah	80
 saran	6	43
 sarawak	2
@@ -25710,8 +25708,8 @@ sarsaparilla	2
 sarto	4
 sase	61	117
 sash	5
-sasha	4	93
-sashimi	5	4504
+sasha	4	10
+sashimi	5	4488
 saskatchewan	3
 sasquatch	2
 sass	89
@@ -25794,7 +25792,7 @@ saxons	1
 saxony	2
 saxophone	8
 say	470
-sayonara	33	44
+sayonara	33
 says	268
 sb	1393
 sba	26
@@ -26058,7 +26056,7 @@ sdgs	8657
 sdi	194
 sdk	759
 se	3143
-sea	252	644
+sea	252
 seabird	2
 seabirds	1
 seaboard	3
@@ -26223,7 +26221,7 @@ seminole	6
 semiotics	2
 semiramis	2
 semis	2
-sen	82	185732
+sen	82	91972
 senate	9
 senator	6
 senators	1
@@ -26419,10 +26417,10 @@ shaft	13
 shag	8
 shagged	1
 shah	5
-shaka	64	3312
+shaka	64	3094
 shake	80	355
 shakedown	3
-shaken	0	6080
+shaken	0	447
 shakeout	12
 shaker	16
 shakes	3
@@ -26457,7 +26455,7 @@ shapes	7
 shaping	2
 shapiro	2
 shard	7
-share	239	18283
+share	239	647
 shareable	2
 sharecroppers	1
 shared	38
@@ -26466,12 +26464,12 @@ shareholders	2
 sharepoint	178
 shares	16
 shareware	25
-shari	2	586
+shari	2	320
 sharif	1
 sharing	23
 shark	47
 sharks	6
-sharon	10	96
+sharon	10
 sharp	257
 sharpe	5
 sharpen	2
@@ -26486,7 +26484,7 @@ shasta	2
 shatter	3
 shattered	1
 shaula	1
-shaun	2	841
+shaun	2	270
 shave	5
 shaver	1
 shavuot	1
@@ -26549,7 +26547,7 @@ sherwood	9
 sheryl	6
 shetland	1
 shh	22
-shiatsu	8	1715
+shiatsu	8	522
 shibboleth	4
 shield	53
 shielding	1
@@ -26567,7 +26565,7 @@ shimmer	8
 shimmering	1
 shimmy	1
 shims	1
-shin	250	328262
+shin	250	38707
 shindig	11
 shine	105
 shined	1
@@ -26610,7 +26608,7 @@ shoelaces	8
 shoes	48
 shoeshine	1
 shoestring	1
-shogun	23	513
+shogun	23
 shogunate	1
 shone	3
 shoo	9
@@ -26693,7 +26691,7 @@ shudder	2
 shuffle	90
 shuffles	1
 shula	1
-shun	76	30245
+shun	76	15342
 shunt	2
 shush	2
 shut	9
@@ -26728,7 +26726,7 @@ sickroom	1
 sicks	7
 sics	5
 sid	123
-side	161	19155
+side	161	5599
 sidearm	2
 sidebar	6
 sidecar	13
@@ -26827,7 +26825,7 @@ simile	3
 similitude	1
 simmental	1
 simmons	9
-simon	58	2335
+simon	58	1754
 simone	12
 simpatico	2
 simple	132
@@ -26847,16 +26845,16 @@ simulator	45
 simulators	1
 simultaneous	1
 simultaneously	1
-sin	269	328262
-sinai	8	37270
+sin	269	38707
+sinai	8	27276
 sinatra	30
-since	31	286
+since	31
 sincere	8
 sincerely	20
 sincerity	4
 sinclair	12
 sindbad	2
-sindhi	0	6
+sindhi	0	5
 sine	15	99
 sines	1
 sing	113
@@ -26893,7 +26891,7 @@ sips	31
 sir	142
 sire	15
 siren	64	2590
-siri	461	20731
+siri	461	17197
 sirius	89
 sirocco	3
 sirs	1
@@ -26907,13 +26905,13 @@ sisyphus	2
 sit	74
 sitar	1
 sitcom	3
-site	158	230
+site	158
 sitemap	45
 sitemaps	5
 sites	8
 sitter	1
 sitting	4
-situ	3	173956
+situ	3	2992
 situation	9
 situational	1
 situations	1
@@ -27318,7 +27316,7 @@ soar	84
 soaring	1
 soave	5
 sob	21
-soba	86	25533
+soba	86	19411
 sober	10
 sobriety	1
 sobs	4
@@ -27412,7 +27410,7 @@ somali	14
 somalia	2
 somatic	1
 sombrero	2
-some	41	65791
+some	41	1187
 somebody	22
 someday	42
 somehow	2
@@ -27426,7 +27424,7 @@ somewhere	38
 somme	2
 sommelier	2
 somoza	3
-son	76	32206
+son	76	8901
 sonar	79
 sonata	14	257
 sonatina	2
@@ -27466,7 +27464,7 @@ sophistry	1
 soporific	1
 soprano	6
 sops	1
-sora	370	362688
+sora	370	53491
 sorbet	2
 sorbonne	1
 sorcerer	7
@@ -27486,8 +27484,8 @@ sorts	2
 sos	1274
 sosa	5
 sot	28
-soto	97	126091
-sou	137	316170
+soto	97	50776
+sou	137	149100
 soul	225
 soulful	4
 soulless	2
@@ -28467,7 +28465,7 @@ suasion	1
 suave	6
 sub	156
 subaltern	1
-subaru	503	36800
+subaru	503	3264
 subatomic	1
 subclass	4
 subcommittee	2
@@ -28574,7 +28572,7 @@ sudden	5
 suddenly	8
 sudoku	9
 suds	2
-sue	25	4858
+sue	25	2148
 suede	9
 sues	1
 suet	1
@@ -28604,7 +28602,7 @@ suggestible	1
 suggestion	6
 suggestions	2
 suggestive	2
-sui	136	202618
+sui	136	58126
 suica	2817
 suicidal	2
 suicide	14
@@ -28815,12 +28813,12 @@ surviving	1
 survivor	38
 survivors	3
 surya	4
-susan	12	4060
+susan	12	1210
 susana	1
 susanna	3
 susceptibility	1
 susceptible	1
-suse	84	240
+suse	84
 sushi	92	4240
 susie	25
 suspect	1
@@ -29089,7 +29087,7 @@ tacker	2
 tackle	7
 tackler	1
 tacky	14
-taco	31	53239
+taco	31	2673
 tacoma	11
 tacos	11
 tact	19
@@ -29127,7 +29125,7 @@ tailoring	3
 tailpiece	1
 tails	10
 tailwind	29
-tainan	1	374
+tainan	1	15
 taine	1
 taint	1
 tainted	1
@@ -29136,9 +29134,9 @@ taipei	9	3617
 taiwan	27	31202
 taiyuan	1
 tajikistan	1
-take	273	33344
+take	273	14040
 takeaway	3
-taken	12	1199
+taken	12	21
 takeoff	1
 takeout	17
 takeover	3
@@ -29182,15 +29180,14 @@ tam	144
 tamale	1
 tamara	2
 tamarack	1
-tamari	5	127
+tamari	5	70
 tambourine	7
 tambourines	15
-tame	7	7149
+tame	7	573
 tamed	2
 tameka	1
 tameness	2
-tamera	0	1240
-tami	8	35364
+tami	8	9971
 tamil	5
 taming	3
 tammuz	1
@@ -29202,7 +29199,7 @@ tamper	2
 tampered	1
 tams	1
 tamworth	2
-tan	106	16609
+tan	106	8110
 tandem	13
 tang	30
 tanganyika	1
@@ -29226,7 +29223,6 @@ tanks	8
 tanned	1
 tanner	13
 tannery	1
-tannin	0	1
 tans	2
 tansy	1
 tantalize	1
@@ -29253,7 +29249,7 @@ taproot	5
 taps	8
 taqueria	1
 tar	178
-tara	30	491
+tara	30	430
 tarantella	5
 tarantino	2
 tarantula	4
@@ -29290,7 +29286,7 @@ tartness	1
 tarts	1
 tarzan	43
 taser	3
-tasha	5	14608
+tasha	5	12619
 task	106
 tasking	1
 taskmaster	2
@@ -29309,7 +29305,7 @@ tasty	22
 tat	77
 tatami	6	424
 tatar	5
-tate	16	105069
+tate	16	20353
 tats	16
 tatting	2
 tattler	1
@@ -29317,7 +29313,7 @@ tattletale	1
 tattoo	54
 tattooist	1
 tatum	3
-tau	110	12986
+tau	110	468
 taunt	2
 taunting	1
 taunts	1
@@ -29386,7 +29382,7 @@ tearoom	14
 tears	77
 teas	5
 teasdale	1
-tease	7	808
+tease	7	542
 teaser	26
 teasers	1
 teaspoon	1
@@ -29499,7 +29495,7 @@ temptations	3
 tempter	2
 tempters	1
 tempura	4
-ten	205	149562
+ten	205	28870
 tenable	2
 tenacity	4
 tenancy	2
@@ -29517,7 +29513,7 @@ tenders	1
 tendon	2	746
 tenement	1
 tenet	48
-tenn	34	149562
+tenn	34	28870
 tennessean	1
 tennessee	6
 tennis	16
@@ -29950,13 +29946,13 @@ timid	3
 timidity	8
 timing	24
 timmy	1
-timon	2	37
+timon	2	19
 timor	2
 timothy	7
 timour	1
 timpani	3
-tin	62	31243
-tina	33	49812
+tin	62	13537
+tina	33	30503
 tincture	3
 tinctures	1
 tinder	270
@@ -29991,11 +29987,11 @@ tire	7
 tired	7
 tires	3
 tirol	4
-tisha	0	923
+tisha	0	81
 tissue	9
 tissues	1
 tit	13
-titan	77	163
+titan	77	142
 titania	4
 titanic	11
 titanium	44
@@ -30042,16 +30038,16 @@ todd	21
 toddle	10
 toddler	8
 toddlers	2
-todo	482	2327
-toe	50	4460
+todo	482
+toe	50	204
 toefl	582
 toeic	2206
 toes	4
 toff	1
 toffee	5
-tofu	23	15200
+tofu	23
 tog	15
-toga	19	1402
+toga	19	616
 together	98
 togetherness	6
 toggle	25
@@ -30065,7 +30061,7 @@ toilette	2
 tojo	6
 tokamak	2
 toke	0	42
-token	95	622
+token	95	446
 tokenize	1
 tokens	3
 tokugawa	0	14271
@@ -30082,14 +30078,14 @@ tolstoy	1
 tom	279
 tomahawk	6
 tomas	20
-tomato	41	2553
+tomato	41	729
 tomatoes	56
 tomb	3
 tomboy	16
 tombs	1
 tombstone	3
 tomcat	120
-tome	6	220322
+tome	6	9760
 toml	12
 tomlin	1
 tommie	1
@@ -30100,7 +30096,7 @@ tomorrows	1
 toms	14
 tomsk	2
 tomtit	1
-ton	85	103578
+ton	85	10683
 tonal	3
 tonality	1
 tone	109	2077
@@ -30155,7 +30151,7 @@ tops	107
 topsail	1
 topspin	5
 topsy	3
-toque	2	50
+toque	2	43
 tor	347
 torch	43
 torchbearer	1
@@ -30206,7 +30202,7 @@ totem	16
 totes	1
 toto	1295
 tots	2
-toucan	10	2191
+toucan	10	644
 touch	434
 touchable	1
 touchdown	4
@@ -30682,7 +30678,7 @@ ttys	2
 tu	197
 tuareg	1
 tub	7
-tuba	18	7726
+tuba	18	1325
 tubby	1
 tube	360	1817
 tuber	24
@@ -30706,7 +30702,7 @@ tug	9
 tugboat	6
 tugging	1
 tugs	1
-tui	44	129521
+tui	44	3154
 tuition	1
 tularemia	2
 tulip	33
@@ -30724,9 +30720,9 @@ tumor	5
 tumors	1
 tumour	1
 tun	30
-tuna	26	89861
+tuna	26	4025
 tundra	7
-tune	89	14663
+tune	89	3803
 tuned	15
 tuner	5
 tunes	11
@@ -30791,7 +30787,7 @@ tut	31
 tutor	15
 tutorial	19
 tutti	41
-tutu	34	2185
+tutu	34	1390
 tutus	1
 tuvalu	3
 tux	3
@@ -31095,7 +31091,7 @@ unheard	1
 unhitched	1
 unholy	4
 unhook	1
-uni	165	12027
+uni	165	3491
 unicef	152
 unicellular	1
 unicode	958
@@ -31305,12 +31301,12 @@ urdu	1
 urethra	1
 urge	7
 urgent	8
-uri	322	2877
+uri	322	1096
 uriah	1
 uriel	3
 urinal	1
 urinary	1
-urine	1	334
+urine	1	280
 uris	3
 url	20681
 urls	6
@@ -31320,7 +31316,7 @@ ursa	5
 ursula	4
 urticaria	1
 us	3682
-usa	1684	18516
+usa	1684	6376
 usability	5
 usable	2
 usaf	14
@@ -31346,13 +31342,13 @@ usia	7
 using	31
 usmc	9
 usn	41
-uso	33	14651
+uso	33	14299
 usp	199
 usps	46
 uss	701
 ussr	20
 ustinov	1
-usu	3	7047
+usu	3	826
 usual	2
 usually	1
 usurper	1
@@ -31374,7 +31370,7 @@ uv	7774
 uveitis	1
 ux	1500
 uzbek	1
-uzi	70	22972
+uzi	70	5135
 uzis	1
 va	411
 vac	32
@@ -32018,7 +32014,7 @@ wailer	1
 wailers	1
 wailing	2
 wails	1
-wain	2	130
+wain	2	107
 waist	4
 waistcoat	2
 wait	69
@@ -32029,10 +32025,10 @@ waitress	1
 waits	3
 waive	19
 waiver	2
-wake	28	5684
+wake	28	4511
 wakeboarding	1
 wakefulness	1
-waken	0	128
+waken	0	15
 wakening	1
 waking	2
 waksman	1
@@ -32084,7 +32080,7 @@ walt	7
 walter	22
 walton	3
 waltz	54
-wan	400	2789
+wan	400	1696
 wand	15
 wanda	16
 wander	9
@@ -32113,7 +32109,7 @@ warden	4
 warder	2
 warding	2
 wardrobe	5
-ware	19	81698
+ware	19	13795
 warehouse	22
 warehouses	1
 warez	20
@@ -32309,7 +32305,7 @@ weeps	2
 weevil	1
 weft	7
 wehrmacht	5
-wei	45	63
+wei	45
 weighing	1
 weight	31
 weighted	1
@@ -32985,7 +32981,7 @@ yankee	19
 yankees	7
 yap	28
 yapped	1
-yaqui	0	62
+yaqui	0	3
 yard	34
 yardage	1
 yards	4
@@ -33040,7 +33036,7 @@ yid	2
 yids	1
 yield	50
 yikes	4
-yin	8	171101
+yin	8	23153
 yip	5
 yipe	1
 yippee	13
@@ -33049,25 +33045,24 @@ ymca	492
 ymir	4
 yo	623
 yoda	2	681
-yoga	332	843
-yogi	8	7487
+yoga	332
+yogi	8	71
 yogis	1
 yogurt	3
 yoke	17
-yoko	144	107497
+yoko	144	59005
 yokohama	203	63326
 yolanda	3
 yolk	1
 yon	17	128442
 yonder	4
 yong	4
-yore	0	1
 york	75
 yorkshire	3
 yorktown	3
 yoruba	1
 yosemite	72
-you	1760	186345
+you	1760	33093
 young	112
 younger	4
 youngsters	1
@@ -33127,7 +33122,7 @@ zappa	15
 zapper	10
 zapping	2
 zappy	1
-zara	438	2364
+zara	438	1053
 zarathustra	2
 zeal	28
 zealand	5
@@ -33140,10 +33135,10 @@ zeitgeist	1
 zeke	20
 zelig	2
 zelma	1
-zen	341	28383
+zen	341	7698
 zendesk	33
 zenith	30
-zenn	42	28383
+zenn	42	7698
 zeno	11
 zens	1
 zenzai	0	540
@@ -33166,7 +33161,7 @@ zig	19
 ziggurats	1
 ziggy	72
 zigzag	9
-zika	0	9289
+zika	0	2154
 zilch	17
 zillion	6
 zimbabwe	5
@@ -33191,7 +33186,7 @@ zircon	3
 zirconium	1
 zit	4
 zither	1
-ziti	1	50687
+ziti	1	6832
 zn	79
 zodiac	21
 zoe	30
