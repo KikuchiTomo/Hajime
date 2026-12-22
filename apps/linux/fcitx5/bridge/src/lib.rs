@@ -172,6 +172,7 @@ impl Bridge {
             is_keypad,
             pressed_at: press.time,
             is_repeat,
+            sets_mode: None,
         };
         let output = self.session(display).key(input, context);
         self.output_display = display;
