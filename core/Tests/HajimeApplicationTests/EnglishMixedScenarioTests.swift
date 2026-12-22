@@ -837,7 +837,7 @@ struct EnglishMixedScenarioTests {
         lexicon.japaneseWords = japanese ? ["seo"] : []
         var settings = Settings.listPresentation
         change(&settings)
-        return Harness(converter: converter, lexicon: lexicon, settings: settings, remembersRejections: true)
+        return Harness(converter: converter, lexicon: lexicon, settings: settings, remembersRejections: true, calendar: FakeCalendar())
     }
 
     @Test("R-02: 英単語にした語を，日本語の候補に選び直して確定したら，次から日本語を先に出す．Esc で戻して確定したときも同じ", arguments: ["select", "escape"])
