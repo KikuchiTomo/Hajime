@@ -30,9 +30,10 @@ ALLOWED: dict[str, set[str]] = {
     },
     # Vision と CoreGraphics は手書きの認識(端末の中だけ．VisionHandwritingRecognizer)に使う
     # CryptoKit は同期のフォルダと運ぶ辞書の索引の SHA-256 を求めるのに使う(DictionaryFileSync)
-    # CWindowsSpellCheck は Windows のスペルチェッカーを呼ぶ C のラッパー(英単語の辞書．WindowsSpellCheckerLexicon)
+    # CWindowsSpellCheck は Windows のスペルチェッカーを呼ぶ C のラッパー(英単語の辞書．WindowsSpellCheckerLexicon)．
+    # CWindowsHash は入れるときに確かめた記録の持ち主を見るのに使う(InstalledVerificationRecordStore)
     # Glibc は Linux で Hunspell のライブラリを実行時に読み込むのに使う(英単語の辞書．HunspellLexicon)
-    "HajimePersistence": {"Foundation", "HajimeDomain", "HajimeApplication", "CoreGraphics", "CoreText", "Vision", "CryptoKit", "WinSDK", "CWindowsSpellCheck", "Glibc"},
+    "HajimePersistence": {"Foundation", "HajimeDomain", "HajimeApplication", "CoreGraphics", "CoreText", "Vision", "CryptoKit", "WinSDK", "CWindowsSpellCheck", "CWindowsHash", "Glibc"},
     "HajimeIPC": {"Foundation", "HajimeDomain", "HajimeApplication", "WinSDK", "Glibc", "Darwin"},
     # C のラッパー(Swift を持たない)．Windows のスペルチェッカーと CNG を呼ぶだけで，このリポジトリのモジュールを使わない
     "CWindowsSpellCheck": set(),
