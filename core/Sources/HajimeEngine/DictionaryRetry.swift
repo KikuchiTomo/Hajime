@@ -34,30 +34,43 @@ extension AzooKeyConverterEngine {
                          completion: @escaping @Sendable (DictionaryRetryResult) -> Void) {
         let engine = WeakEngine(value: self)
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delays.current) {
-            Self.retryOnce(engine, verify: verify, stamp: stamp, lastStamp: nil, delays: delays, completion: completion)
+            Self.retryOnce(engine, verify: verify, stamp: stamp, rejected: nil, delays: delays, completion: completion)
         }
     }
 
     private nonisolated static func retryOnce(_ engine: WeakEngine, verify: @escaping @Sendable () -> Result<BundledDictionary, BundledDictionary.VerificationError>,
-                                              stamp: @escaping @Sendable () -> String?, lastStamp: String??, delays: DictionaryRetryDelays,
+                                              stamp: @escaping @Sendable () -> String?, rejected: RejectedDictionary?, delays: DictionaryRetryDelays,
                                               completion: @escaping @Sendable (DictionaryRetryResult) -> Void) {
         guard let current = engine.value else { return }
-        // 前に合わなかったファイルのままなら，数百 MB のハッシュを求め直さない
         let found = stamp()
-        if lastStamp == nil || lastStamp! != found {
+        var next = rejected?.stamp == found ? rejected : nil
+        // 合わないと決まったファイルのままなら，数百 MB のハッシュを求め直さない
+        if next?.isConfirmed != true {
             switch verify() {
             case .success(let dictionary):
                 completion(current.useDictionary(dictionary) ? .switched : .incompatible)
                 return
             case .failure(let error):
                 completion(.failed(error))
+                next = RejectedDictionary(stamp: found, count: (next?.count ?? 0) + 1)
             }
         }
-        let next = delays.next
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + next.current) {
-            retryOnce(engine, verify: verify, stamp: stamp, lastStamp: .some(found), delays: next, completion: completion)
+        let later = delays.next
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + later.current) { [next] in
+            retryOnce(engine, verify: verify, stamp: stamp, rejected: next, delays: later, completion: completion)
         }
     }
+}
+
+/// 確かめて合わなかったファイル
+private struct RejectedDictionary: Sendable {
+    /// ファイルの属性をまとめた値(BundledDictionary.stamp)．読めなければ nil
+    var stamp: String?
+    /// 属性が同じまま，続けて合わなかった回数
+    var count: Int
+
+    /// 1 回では決めない．入れ替えた直後は，ほかのプログラム(インストーラーやウイルス対策)がつかんでいて，正しいファイルでも読めないことがある
+    var isConfirmed: Bool { stamp != nil && count >= 2 }
 }
 
 /// 確かめ直すまでの時間．初めは DefaultSettings.dictionaryRetryDelay で，合わないたびに倍にする(上限あり)

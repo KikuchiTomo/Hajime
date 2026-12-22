@@ -78,12 +78,44 @@ struct DictionaryPackFileTests {
         #expect(await iterator.next() == .failed(.manifestMismatch))
         // 更新が終わった
         try right.write(to: manifest, atomically: true, encoding: .utf8)
-        #expect(await iterator.next() == .switched)
+        // 書き換えている途中をつかむと，もう一度合わないことがある(Windows)．最後には切り替わる
+        var last: AzooKeyConverterEngine.DictionaryRetryResult?
+        repeat { last = await iterator.next() } while last != .switched && last != nil
+        #expect(last == .switched)
         let fresh = try fixture.engine(fixture.packed).makeSession()
         for reading in Self.readings {
             #expect(session.candidates(for: reading).map(\.text) == fresh.candidates(for: reading).map(\.text))
         }
         #expect(session.candidates(for: "しかい").contains { $0.text == "司会" })
+    }
+
+    @Test("正しいファイルを一時的に読めなかったときは，ファイルがそのままでも確かめ直す．続けて合わなければ，変わるまで確かめ直さない")
+    func retriesUnreadableFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let engine = try fixture.engine(try Self.fallbackDictionary(in: fixture.root))
+        let packed = BundledDictionary(url: fixture.packed, termDictionaryURL: nil, readingIndexURL: nil, surfaceIndexURL: nil)
+        let delays = DictionaryRetryDelays(current: 0.01, maximum: 0.01)
+
+        let (results, continuation) = AsyncStream<AzooKeyConverterEngine.DictionaryRetryResult>.makeStream()
+        let attempts = Attempts()
+        engine.retryDictionary(verify: { attempts.next() == 1 ? .failure(.manifestNotFound) : .success(packed) }, stamp: { "same" }, delays: delays) { continuation.yield($0) }
+        var iterator = results.makeAsyncIterator()
+        #expect(await iterator.next() == .failed(.manifestNotFound))
+        #expect(await iterator.next() == .switched)
+
+        let broken = Attempts()
+        engine.retryDictionary(verify: { _ = broken.next(); return .failure(.hashMismatch) }, stamp: { "same" }, delays: delays) { _ in }
+        try await Task.sleep(for: .seconds(1))
+        #expect(broken.count <= 2)
+    }
+
+    /// 確かめた回数(裏のスレッドから数える)
+    private final class Attempts: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        var count: Int { lock.withLock { value } }
+        func next() -> Int { lock.withLock { value += 1; return value } }
     }
 
     private static func fallbackDictionary(in root: URL) throws -> URL {
