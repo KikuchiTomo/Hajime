@@ -293,7 +293,7 @@ impl Wizard {
                     text.push_str(&note);
                 }
             }
-            for note in self.guide.notes(page) {
+            for note in self.page_notes() {
                 text.push(' ');
                 text.push_str(&note);
             }
