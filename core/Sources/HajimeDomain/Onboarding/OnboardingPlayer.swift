@@ -202,7 +202,7 @@ public struct OnboardingPlayer: Sendable {
                 var first: JSONValue?
                 if case .array(let entries)? = panel["a"] { first = entries.first }
                 let onTrunk = index == 0 && first == .string(segments[focus].text) && wasOnTrunk != false && !frame.keys.contains("Down")
-                if segments.count == 1, !reading.isEmpty, reading.unicodeScalars.allSatisfy(Self.isHiragana) {
+                if panel["v"] == nil, segments.count == 1, !reading.isEmpty, reading.unicodeScalars.allSatisfy(Self.isHiragana) {
                     panel["v"] = .array([.string(reading), .string(Self.katakana(reading))])
                 }
                 panel["k"] = .string("tree")
