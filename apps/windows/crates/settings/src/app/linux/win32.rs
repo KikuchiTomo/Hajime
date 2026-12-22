@@ -619,6 +619,9 @@ pub fn modifiers() -> (bool, bool) {
 /// ポインターがウィンドウから出た知らせは，GTK がいつも届ける
 pub fn track_leave(_window: HWND) {}
 
+/// 描き直しを待っている欄を描かせる．GTK は 1 フレームの中で欄も描くので，することは無い
+pub fn paint_children(_window: HWND) {}
+
 /// ボタンを押しているあいだ，GTK はウィンドウの外へ出たポインターの動きも押したウィンドウに届ける(Win32 の SetCapture に当たることを自分でする)
 pub fn capture(_window: HWND) {}
 

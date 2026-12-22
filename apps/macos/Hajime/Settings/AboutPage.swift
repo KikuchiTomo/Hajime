@@ -58,6 +58,12 @@ struct AboutPage: View {
                     ResettableToggle(model: model, title: UIStrings.More.checksForUpdates, keyPath: \.checksForUpdates)
                 }
             }
+            if let statuses = model.modelStatuses?() {
+                Section(UIStrings.More.models) {
+                    LabeledContent(UIStrings.More.zenzai, value: UIStrings.More.modelStatus(statuses.main))
+                    LabeledContent(UIStrings.More.jinen, value: UIStrings.More.modelStatus(statuses.second))
+                }
+            }
             Section {
                 if let acknowledgements = model.acknowledgements {
                     ForEach(Array(acknowledgements.enumerated()), id: \.element.id) { index, item in
@@ -67,7 +73,7 @@ struct AboutPage: View {
                     Text(UIStrings.More.noticesMissing).foregroundStyle(.secondary)
                 }
             } header: {
-                Text(UIStrings.More.acknowledgements)
+                SettingsHeading(UIStrings.More.acknowledgements)
             }
         }
         .formStyle(.grouped)

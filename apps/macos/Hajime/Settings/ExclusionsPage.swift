@@ -80,13 +80,13 @@ struct ExclusionsPage: View {
                     Button(UIStrings.More.exportCSV) { model.exportProfileRules() }
                 }
             }
-            Section(UIStrings.Arrange.editors) {
-                ResettableToggle(model: model, title: UIStrings.More.terminalCommands, keyPath: \.terminalCommands)
-                ResettableToggle(model: model, title: UIStrings.Settings.escapeSwitchesToDirect, keyPath: \.escapeSwitchesToDirect)
+            Section(heading: UIStrings.Arrange.editors) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.terminalCommands, keyPath: \.terminalCommands, name: UIStrings.More.terminalCommands)
+                ResettableToggle(model: model, title: UIStrings.Arrange.escapeToDirect, keyPath: \.escapeSwitchesToDirect, name: UIStrings.Settings.escapeSwitchesToDirect)
                 ResettableToggle(model: model, title: UIStrings.Arrange.restrainsLiveConversion, keyPath: \.restrainsLiveConversionInCode,
                                  name: UIStrings.More.restrainsLiveConversionInCode)
             }
-            Section(UIStrings.Arrange.games) {
+            Section(heading: UIStrings.Arrange.games) {
                 ResettableToggle(model: model, title: UIStrings.Arrange.autoDirectMode, keyPath: \.autoDirectModeInGames, name: UIStrings.More.autoDirectModeInGames)
                 ResettableToggle(model: model, title: UIStrings.Arrange.returnsToDirect, keyPath: \.returnsToDirectInGames, name: UIStrings.More.returnsToDirectInGames)
                     .disabled(model, unless: \.autoDirectModeInGames)

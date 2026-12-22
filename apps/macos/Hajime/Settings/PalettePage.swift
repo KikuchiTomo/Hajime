@@ -23,24 +23,38 @@ struct PalettePage: View {
                     .padding(DesignTokens.Size.Settings.previewPadding)
                     .frame(maxWidth: .infinity)
             }
-            Section {
-                ResettableToggle(model: model, title: UIStrings.Palette.enabled, keyPath: \.palette)
+            Section(heading: UIStrings.Arrange.paletteSection) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.paletteEnabled, keyPath: \.palette, name: UIStrings.Palette.enabled)
                 ResettableToggle(model: model, title: UIStrings.Features.handwriting, keyPath: \.handwriting)
-                Group {
-                    ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
+                ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
+                    .disabled(model, unless: \.palette)
+                // 記録を消すボタンが無ければ 1 項目だけになるので，節に分けない
+                if model.clearPaletteHistory == nil {
                     ResettableToggle(model: model, title: UIStrings.Palette.recordsHistory, keyPath: \.paletteRecordsHistory)
-                    if let clear = model.clearPaletteHistory {
-                        Button(UIStrings.Palette.clearHistory) { confirmingClear = true }
+                        .disabled(model, unless: \.palette)
+                }
+            }
+            if let clear = model.clearPaletteHistory {
+                Section(heading: UIStrings.Arrange.paletteHistory) {
+                    Group {
+                        ResettableToggle(model: model, title: UIStrings.Arrange.paletteRecordsHistory, keyPath: \.paletteRecordsHistory, name: UIStrings.Palette.recordsHistory)
+                        Button(UIStrings.Arrange.paletteClearHistory) { confirmingClear = true }
+                            .accessibilityLabel(UIStrings.Palette.clearHistory)
                             .confirmationDialog(UIStrings.Palette.clearHistoryQuestion, isPresented: $confirmingClear) {
                                 Button(UIStrings.Palette.clearHistory, role: .destructive) { clear() }
                             } message: {
                                 Text(UIStrings.Palette.clearHistoryNote)
                             }
                     }
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.emojiKey, command: .emojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.symbolKey, command: .symbolPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
+                    .disabled(model, unless: \.palette)
+                }
+            }
+            Section(heading: UIStrings.Arrange.paletteKeys) {
+                Group {
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteEmojiKey, name: UIStrings.Palette.emojiKey, command: .emojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteSymbolKey, name: UIStrings.Palette.symbolKey, command: .symbolPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteKaomojiKey, name: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteKanjiKey, name: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
                     if let navigation {
                         Button(UIStrings.Palette.openKeys) { navigation.page = .keys }
                     }
@@ -48,7 +62,7 @@ struct PalettePage: View {
                 .disabled(model, unless: \.palette)
             }
             BuiltLater(stage: 1) {
-                Section(UIStrings.Palette.look) {
+                Section(heading: UIStrings.Palette.look) {
                     ResettableStepper(model: model, title: UIStrings.Palette.columns, keyPath: \.paletteColumns, range: DefaultSettings.paletteColumnsRange)
                     ResettableStepper(model: model, title: UIStrings.Palette.rows, keyPath: \.paletteRows, range: DefaultSettings.paletteRowsRange)
                     ResettableRow(model: model, keyPath: \.paletteScale) {
@@ -77,7 +91,7 @@ struct PalettePage: View {
                         ResettableStepper(model: model, title: UIStrings.Palette.frequentRows, keyPath: \.paletteFrequentRows, range: DefaultSettings.paletteFrequentRowsRange)
                             .disabled(model, unless: \.paletteRecordsHistory)
                         Group {
-                            ResettableToggle(model: model, title: UIStrings.Palette.showsUnicodeName, keyPath: \.paletteShowsUnicodeName)
+                            ResettableToggle(model: model, title: UIStrings.Arrange.paletteUnicodeName, keyPath: \.paletteShowsUnicodeName, name: UIStrings.Palette.showsUnicodeName)
                             ResettableToggle(model: model, title: UIStrings.Palette.showsReadings, keyPath: \.paletteShowsReadings)
                             ResettableToggle(model: model, title: UIStrings.Palette.showsShortcodes, keyPath: \.paletteShowsShortcodes)
                             ResettableToggle(model: model, title: UIStrings.Palette.showsCodePoints, keyPath: \.paletteShowsCodePoints)
@@ -96,11 +110,17 @@ struct PalettePage: View {
 private struct PaletteKeyRow: View {
     @ObservedObject var model: SettingsModel
     let title: String
+    /// 読み上げの名前(ResettableStepper と同じ)
+    let name: String
     let command: KeymapCommand
 
     var body: some View {
         let strokes = model.settings.keymap.strokes(for: command, in: .idle)
-        LabeledContent(title, value: strokes.isEmpty ? UIStrings.Palette.noKey : strokes.map(UIStrings.Keys.name(of:)).joined(separator: "、"))
+        let keys = strokes.isEmpty ? UIStrings.Palette.noKey : strokes.map(UIStrings.Keys.name(of:)).joined(separator: "、")
+        LabeledContent(title, value: keys)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityValue(keys)
     }
 }
 

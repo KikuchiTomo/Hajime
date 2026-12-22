@@ -61,6 +61,7 @@ struct LayoutKey {
 fn font(style: TextStyle) -> (&'static str, f32, u32) {
     match style {
         TextStyle::Title => (UI_FAMILY, size::TITLE_FONT_SIZE, WEIGHT_SEMI_BOLD),
+        TextStyle::Heading => (UI_FAMILY, size::HEADING_FONT_SIZE, WEIGHT_SEMI_BOLD),
         TextStyle::Section => (UI_FAMILY, size::SECTION_FONT_SIZE, WEIGHT_SEMI_BOLD),
         TextStyle::Body => (UI_FAMILY, size::BODY_FONT_SIZE, WEIGHT_NORMAL),
         TextStyle::Caption => (UI_FAMILY, size::CAPTION_FONT_SIZE, WEIGHT_NORMAL),

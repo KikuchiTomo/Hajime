@@ -36,7 +36,7 @@ pub fn position(first: u32, last: u32, total: u32) -> String {
     }
 }
 
-/// まとまりの中の位置(分岐図のページが多いときの「3 / 12」．macOS の UIStrings.Association.groupPosition)
+/// まとまりの中の位置(連想のまとまりの「3 / 12」．macOS の UIStrings.Association.groupPosition)
 pub fn group_position(index: u32, total: u32) -> String {
     format!("{index} / {total}")
 }
