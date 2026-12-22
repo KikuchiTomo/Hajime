@@ -33,24 +33,46 @@ struct CombinedSelectionJobTests {
         }
     }
 
-    private func sources(_ fake: Fake) throws -> CombinedSelectionJob.Sources {
+    private func sources(_ fake: Fake, endProbability: Double = 0) throws -> CombinedSelectionJob.Sources {
         CombinedSelectionJob.Sources(
             reading: "あめ", leftContext: "今日は",
             searchCandidates: { [self] in
                 fake.calls.append("search")
                 return fake.search.map { .init(candidate: candidate($0.0), value: $0.1, learned: fake.learned[$0.0]) }
             },
-            models: [fake.main, fake.other], table: try LanguageModelTableWriter.model(fake.table), tableContext: fake.tableContext)
+            models: [fake.main, fake.other], table: try LanguageModelTableWriter.model(fake.table), tableContext: fake.tableContext,
+            endProbability: endProbability)
     }
 
     private func run(_ job: inout CombinedSelectionJob, _ fake: Fake, weights: CombinedSelection.Weights? = nil, learnedWeights: CombinedSelection.Weights? = nil,
-                     searchCount: Int = 5) throws -> (outcome: CombinedSelectionJob.Outcome, steps: Int) {
-        let sources = try sources(fake)
+                     searchCount: Int = 5, endProbability: Double = 0) throws -> (outcome: CombinedSelectionJob.Outcome, steps: Int) {
+        let sources = try sources(fake, endProbability: endProbability)
         var steps = 0
         while true {
             steps += 1
             if let outcome = job.advance(sources, weights: weights ?? self.weights, learnedWeights: learnedWeights, searchCount: searchCount) { return (outcome, steps) }
         }
+    }
+
+    @Test("文がここで終わる見込みがあれば，文末を付けた文も採点し，続きの要る形を下げる．差の大きい候補は採点しない")
+    func mixesSentenceEnd() throws {
+        func fake() -> Fake {
+            let fake = Fake()
+            fake.search = [("天", -10), ("飴", -10), ("雨", -10)]
+            fake.main.table = ["天": -1, "飴": -1.2, "雨": -20, "天。": -9, "飴。": -1.2]
+            fake.other.table = ["天": -1, "飴": -1, "雨": -20, "天。": -9, "飴。": -1]
+            return fake
+        }
+        let open = fake()
+        var job = CombinedSelectionJob(current: candidate("天"), challenger: nil)
+        #expect(try run(&job, open).outcome.ranking.first?.text == "天")
+        #expect(!open.calls.contains { $0.contains("。") })
+        let mixed = fake()
+        job = CombinedSelectionJob(current: candidate("天"), challenger: nil)
+        let outcome = try run(&job, mixed, endProbability: 0.5).outcome
+        #expect(outcome.ranking.map(\.text) == ["飴", "天", "雨"])
+        #expect(job.decidedFirst?.text == "飴")
+        #expect(!mixed.calls.contains { $0.contains("雨。") })
     }
 
     @Test("探索の候補のすべてに学習した重みの点数があるときだけ，そのための重みで並べる(学習した重みの 1 番目の漢字が多いときだけ)")
