@@ -746,7 +746,13 @@ IBusEngine *createEngine(IBusFactory *factory, const gchar *name, gpointer) {
 }
 
 void reset(IBusEngine *engine) {
-    finish(reinterpret_cast<HajimeEngine *>(engine));
+    auto *self = reinterpret_cast<HajimeEngine *>(engine);
+    finish(self);
+    // 入力欄が組み立てをやめさせただけで，入力先はこの欄のまま(LibreOffice は，入力先になったあとにも reset を呼ぶ)．入力先になった
+    // 知らせはもう来ないので，ここで戻す．戻さないと，候補ウィンドウが入力中の文字の頭にそろわず，押した候補も入らない
+    if (self->focused != FALSE) {
+        focusedEngine = self;
+    }
     IBUS_ENGINE_CLASS(hajime_engine_parent_class)->reset(engine);
 }
 
