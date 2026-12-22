@@ -2086,7 +2086,7 @@ mod tests {
         let layout = all(Page::Conversion, 800.0);
         let card = layout.sections.last().unwrap().cards.last().unwrap();
         assert_eq!(card.control.x, card.card.x + size::CARD_PADDING_X);
-        assert!(card.control.width >= Estimate.width("学習結果を消去", TextKind::Body));
+        assert!(card.control.width >= Estimate.width("学習した内容を消去", TextKind::Body));
     }
 
     #[test]

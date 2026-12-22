@@ -723,6 +723,13 @@ struct EnglishMixedScenarioTests {
     }
 
     /// 「このたいぽして」を日本語として変換したときの語の区切り(タイポ が 1 語)と，英単語にしたときの読みのもっともらしさ
+    /// よく使わない 3 文字の語は，はじめから英単語にしない(minimumRareWordReadAsRomajiLength)ので，語の割り方を確かめるために，よく使う語にする
+    private func ipoLexicon() -> FakeLexicon {
+        let lexicon = FakeLexicon(words: ["ipo"])
+        lexicon.commonWords = ["ipo"]
+        return lexicon
+    }
+
     private func loanwordConverter(gain: Double) -> FakeConverter {
         let converter = FakeConverter(["このたいぽして": [("このタイポして", nil)], "このたIPOして": [("この他IPOして", nil)]])
         converter.words["このたいぽして"] = words(["この", "タイポ", "して"])
@@ -732,7 +739,7 @@ struct EnglishMixedScenarioTests {
 
     @Test("R-02: 辞書のカタカナの語の途中(「たいぽ」の「ipo」)を英単語にしない．打鍵が止まったときの表示と確定した文字が同じになる", arguments: [false, true])
     func keepsLoanwordWhole(pauses: Bool) {
-        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost - 1), lexicon: FakeLexicon(words: ["ipo"]))
+        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost - 1), lexicon: ipoLexicon())
         harness.type("konotaiposite")
         if pauses {
             harness.settle()
@@ -762,7 +769,7 @@ struct EnglishMixedScenarioTests {
 
     @Test("R-02: カタカナの語を割っても，英単語にした文のほうがはっきりもっともらしければ英単語にする")
     func splitsLoanwordForClearEnglish() {
-        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost + 1), lexicon: FakeLexicon(words: ["ipo"]))
+        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost + 1), lexicon: ipoLexicon())
         harness.type("konotaiposite")
         harness.press(.enter)
         #expect(harness.committed.contains("ipo"))

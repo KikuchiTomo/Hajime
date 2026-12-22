@@ -25,7 +25,7 @@ enum UIStrings {
 
     // 「更新を自動で確認」の通知
     static let noticeTitle = "Hajime IME の新しいバージョンがあります"
-    static func noticeBody(_ version: ReleaseVersion) -> String { "v\(version) を利用できます。通知を選択すると「更新を確認」を開きます。" }
+    static func noticeBody(_ version: ReleaseVersion) -> String { "通知を選択すると、v\(version) への更新を確認できます。" }
 
     static let failed = "更新できませんでした"
     static let openDownloadPage = "ダウンロードページを開く"
@@ -33,12 +33,12 @@ enum UIStrings {
 
     static func detail(_ failure: UpdateFailure) -> String {
         switch failure {
-        case .network: "サーバーに接続できませんでした。ネットワーク接続を確認してください。"
+        case .network: "サーバーに接続できないため、ネットワーク接続を確認してください。"
         case .unreadable: "最新バージョンの情報を取得できませんでした。"
         case .noPackage: "macOS 用のパッケージが見つかりませんでした。"
         // 内訳は利用者がすることを変えない(ダウンロードページから入れる)ので，同じ文にする
         case .tooLarge, .digestMismatch, .signature: "ダウンロードしたファイルを検証できませんでした。"
-        case .unsignedApp: "署名のないアプリのため、自動更新できません。"
+        case .unsignedApp: "署名のないアプリは自動更新できません。"
         case .installFailed: "インストールに失敗しました。"
         case .cancelled: ""
         }

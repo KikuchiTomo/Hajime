@@ -32,7 +32,7 @@ enum UIStrings {
         static let empty = "連想辞書はありません"
         static let importFile = "連想辞書をインポート…"
         static let tooMany = "インポートできる連想辞書は \(DefaultSettings.maximumAssociationDictionaries) 個までです"
-        static let importFailed = "連想辞書をインポートできませんでした。ファイルのサイズか形式が正しくありません。"
+        static let importFailed = "ファイルのサイズまたは形式が正しくないため、連想辞書をインポートできませんでした。"
         static let note = "上の辞書ほど優先"
         /// 読み込めるファイルの例の行(同じ意味の単語を「,」で区切った 1 行)
         static let fileExample = "美しい,綺麗,麗しい"
@@ -57,12 +57,12 @@ enum UIStrings {
         static let handShiftExample = DefaultSettings.handShiftExample
         static let englishTermCandidatesExample = DefaultSettings.englishTermCandidatesExample
         static let handShiftNote = "片手か両手が 1 キー横にずれた状態で入力した文を修正します。"
-        static let looseReadings = "うろ覚えのカタカナ語の候補"
+        static let looseReadings = "誤って記憶したカタカナ語の候補"
         static let looseReadingsNote = "「\(looseReadingsExample.reading)」から「\(looseReadingsExample.candidate)」のように、読みを誤って覚えている単語を候補に表示します。"
-        static let phoneticSpelling = "発音どおりに綴った英単語の候補"
+        static let phoneticSpelling = "発音から推定した英単語の候補"
         static let phoneticSpellingNote = "「\(phoneticSpellingExample.reading)」から「\(phoneticSpellingExample.candidate)」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。"
-        static let englishTermCandidates = "英単語辞書を使用"
-        static let englishWordCandidates = "英単語も候補に表示"
+        static let englishTermCandidates = "英単語を候補に表示"
+        static let englishWordCandidates = "文中の英単語も候補に表示"
         static let commonEnglishWordPosition = "よく使う英単語の位置"
         static let otherEnglishWordPosition = "そのほかの英単語の位置"
         static let otherEnglishWordMinimumLength = "そのほかの英単語の文字数"
@@ -74,7 +74,7 @@ enum UIStrings {
         /// そのほかの英単語の文字数の値(「5 文字以上」)
         static func englishWordLengthValue(_ length: Int) -> String { "\(length) 文字以上" }
         static let englishTerms = "追加した単語"
-        static let englishTermsSection = "英単語辞書"
+        static let englishTermsSection = "英単語"
         static let englishTermPlaceholder = "表記どおりの単語"
         /// 英語の語の欄の入力の例
         static let englishTermPrompt = "例: OpenAI"
@@ -85,7 +85,7 @@ enum UIStrings {
         static let commandsSection = "コマンド"
         static let launcherCommands = "読みでコマンドを実行"
         /// コマンドを同期しないことを示す 1 行
-        static let commandsStoredLocally = "この Mac だけに保存"
+        static let commandsStoredLocally = "この Mac にのみ保存"
         static let commandReading = "読み"
         static let commandTitle = "名前"
         static let commandKind = "動作"
@@ -103,7 +103,7 @@ enum UIStrings {
         static let targetPlaceholderURL = "https://"
         static let targetPlaceholderShortcut = "ショートカットの名前"
         static let macrosSection = "変換マクロ"
-        static let conversionMacros = "連想変換のキーで変換マクロを表示"
+        static let conversionMacros = "連想変換で変換マクロも表示"
         static let macroPattern = "書式"
         static let macrosEmpty = "変換マクロはありません"
         static let invalidMacro = "{text} か {reading} を含めてください"
@@ -115,10 +115,10 @@ enum UIStrings {
         static let macroShortcut = "ショートカット"
         static let macroShortcutClear = "ショートカットを外す"
         static let macroShortcutNeedsModifier = "修飾キーと組み合わせてください"
-        static let macroShortcutOverlapsMacro = "上にあるマクロと同じキーのため動作しません"
+        static let macroShortcutOverlapsMacro = "キーが上のマクロと重複しているため、ショートカットは動作しません"
 
         static func macroShortcutOverlapsKeymap(_ command: String) -> String {
-            "キー設定の「\(command)」と同じキーのため動作しません"
+            "キーがキー設定の「\(command)」と重複しているため、ショートカットは動作しません"
         }
 
         static func label(for kind: LauncherCommand.Kind) -> String {
@@ -211,7 +211,7 @@ enum UIStrings {
             .init(title: "変換", kind: .filter, items: [
                 .init("|upper", "大文字", sample: "{date:MMM|upper}"),
                 .init("|lower", "小文字", sample: "{date:EEE|lower}"),
-                .init("|capitalize", "先頭だけ大文字", sample: "{date:EEE|lower|capitalize}"),
+                .init("|capitalize", "先頭のみ大文字", sample: "{date:EEE|lower|capitalize}"),
                 .init("|katakana", "カタカナ", sample: "{greeting|katakana}"),
                 .init("|hiragana", "ひらがな", sample: "{greeting|katakana|hiragana}"),
                 .init("|halfwidth", "半角カタカナ", sample: "{greeting|halfwidth}"),
@@ -319,7 +319,7 @@ enum UIStrings {
         static let name = "名前"
         static let field = "分野"
         static let fieldPrompt = "電気・法律など"
-        static let condition = "使う場面"
+        static let condition = "使用条件"
         static let always = "常に"
         static let apps = "指定したアプリ"
         static let context = "文脈に応じて"
@@ -329,7 +329,7 @@ enum UIStrings {
         static let showDetails = "詳細を表示"
         static let hideDetails = "詳細を隠す"
         static let tooMany = "インポートできる辞書は \(DefaultSettings.maximumImportedDictionaries) 個までです"
-        static let importFailed = "辞書をインポートできませんでした。ファイルのサイズか形式が正しくありません。"
+        static let importFailed = "ファイルのサイズまたは形式が正しくないため、辞書をインポートできませんでした。"
         static let note = "上の辞書ほど優先"
         static func imported(_ count: Int) -> String { "\(count.formatted()) 単語をインポートしました" }
 
@@ -346,20 +346,20 @@ enum UIStrings {
 
     /// 追加の語彙(利用者が選んだファイルから入れる大きい辞書)
     enum ExtraVocabulary {
-        static let title = "追加の語彙"
+        static let title = "拡張辞書"
         static let installing = "ファイルを確認しています…"
         static let add = "ファイルから追加…"
-        static let remove = "追加の語彙を削除"
+        static let remove = "拡張辞書を削除"
         static let note = "配布しているファイル(hajime-dictionary-…-large.tar.gz)を選択してください。"
 
-        static let notInstalled = "追加していません"
+        static let notInstalled = "拡張辞書は追加されていません"
         static let inUse = "使用中"
-        static let startsNextTime = "追加しました。次回の Hajime IME の起動時から使用します。"
-        static let endsNextTime = "次回の Hajime IME の起動時に削除します"
-        static let rejected = "追加の語彙を検証できませんでした。もう一度追加してください。"
-        static let notVocabulary = "このバージョンの Hajime IME に対応する追加の語彙のファイルではありません"
+        static let startsNextTime = "拡張辞書は次の起動から使用できます。"
+        static let endsNextTime = "拡張辞書は次の起動時に削除されます。"
+        static let rejected = "拡張辞書が破損しているため、再度追加してください。"
+        static let notVocabulary = "このファイルは、この Hajime IME では使用できません"
         static let unreadable = "ファイルを読み込めません"
-        static let writeFailed = "追加できませんでした。ディスクの空き容量を確認してください。"
+        static let writeFailed = "拡張辞書を追加できないため、ディスクの空き容量を確認してください。"
 
         static func label(for state: ExtraVocabularyStatus.State) -> String {
             switch state {
@@ -385,7 +385,7 @@ enum UIStrings {
         static let title = "リンクしたファイル"
         static let empty = "リンクしたファイルはありません"
         static let addFile = "ファイルを追加…"
-        static let reload = "今すぐ読み直す"
+        static let reload = "今すぐ再読み込み"
         static let disabled = "無効"
         static let notRead = "まだ読み込んでいません"
         static let missing = "ファイルが見つかりません"
@@ -499,7 +499,7 @@ enum UIStrings {
         static func label(for group: KeymapCommand.Group) -> String {
             switch group {
             case .mode: "入力モード"
-            case .characters: "空白"
+            case .characters: "スペース"
             case .composing: "入力"
             case .scripts: "文字種"
             case .candidates: "候補"
@@ -522,16 +522,16 @@ enum UIStrings {
             case .englishAutoStyle: Choice.label(for: .englishAuto)
             case .thumbShiftStyle: Choice.label(for: .thumbShift)
             case .cancelAndDirectMode: "取り消して英数入力に切り替え"
-            case .insertSpace: "空白を入力"
-            case .insertAlternateSpace: "逆の幅の空白を入力"
-            case .insertHalfwidthSpace: "半角空白を入力"
-            case .insertFullwidthSpace: "全角空白を入力"
+            case .insertSpace: "スペースを入力"
+            case .insertAlternateSpace: "逆の幅のスペースを入力"
+            case .insertHalfwidthSpace: "半角スペースを入力"
+            case .insertFullwidthSpace: "全角スペースを入力"
             case .convert: "変換"
-            case .convertWithoutLearning: "学習を使わずに変換"
+            case .convertWithoutLearning: "学習なしで変換"
             case .deleteBackward: "左の文字を削除"
             case .insertBoundary: "現在位置で区切る"
-            case .acceptSuggestion: "「もしかして」に修正・予測を確定"
-            case .revertSuggestion: "別の候補への入れ替えを取り消し"
+            case .acceptSuggestion: "もしかして補正・予測を選択"
+            case .revertSuggestion: "候補の入れ替えを取り消し"
             case .reconvert: "再変換"
             case .toHiragana: "全文をひらがなに変換"
             case .toKatakana: "全文を全角カタカナに変換"
@@ -572,7 +572,7 @@ enum UIStrings {
             case .splitSegment: "文節を区切る"
             case .editSegment: "文節を再入力"
             case .commit: "確定"
-            case .commitFirstSegment: "先頭の文節だけ確定"
+            case .commitFirstSegment: "先頭の文節のみ確定"
             case .cancel: "取り消し"
             case .backToReading: "全文を読みに戻す"
             case .resumeEditing: "読みに戻して末尾から編集"
@@ -599,28 +599,28 @@ enum UIStrings {
         static func help(for command: KeymapCommand) -> String? {
             switch command {
             case .nextInputStyle: "ローマ字 → かな → 英字 → 英字(自動)"
-            case .insertSpace: "「スペース幅」の幅の空白を入力します。"
-            case .insertAlternateSpace: "「スペース幅」と逆の幅の空白を入力します。"
-            case .convert: "英単語を修正した直後は、修正前に戻します。"
-            case .convertWithoutLearning: "学習を使わずに変換し、学習もしません。"
-            case .acceptSuggestion: "「もしかして」の読みに修正します。別の候補の表示中は、その候補に入れ替えます。"
+            case .insertSpace: "スペースの幅は「スペース幅」の設定に従います。"
+            case .insertAlternateSpace: nil
+            case .convert: "英単語の修正直後は、修正前の表記に戻ります。"
+            case .convertWithoutLearning: "確定した内容は学習されません。"
+            case .acceptSuggestion: "別の候補の表示中は、文節がその候補に置き換わります。"
             case .switchKanaType: "ひらがな → 全角カタカナ → 半角カタカナ"
-            case .nextCandidate: "入力中は変換を開始します。"
-            case .previousCandidate: "入力中は変換を開始し、文字種を選択します。"
-            case .nextUncertainSegment, .previousUncertainSegment: "誤変換の可能性が高い文節に移動します。入力中は、別の候補がある文節に移動します。"
-            case .extendSegmentToWord, .shrinkSegmentToWord: "文節の末尾を単語の区切りまで移動します。"
-            case .splitSegment: "区切りの番号を数字キーで選択して分割します。"
-            case .editSegment: "選択中の文節の読みを再入力します。"
-            case .cancel: "変換中は読みに戻し、入力中は読みを削除します。"
-            case .resumeEditing: "読みに戻り、末尾から入力を継続します。"
-            case .undoConversionEdit: "直前の候補と区切りの変更を取り消します。"
-            case .undoPrediction: "確定した予測を取り消し、補完前の読みに戻します。"
-            case .undoCommit: "確定を取り消し、確定前の変換に戻します。"
-            case .hidePrediction: "表示中の予測を「予測に表示しない語句」に追加します。"
-            case .handwriting: "「手書き入力」がオンのときに使用できます。"
-            case .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette: "「絵文字と記号のパレット」がオンのときに使用できます。"
-            case .associate: "選択中の文節の類義語と関連語を一覧表示します。"
-            case .registerWord: "選択中の文字でユーザー辞書の登録を開きます。"
+            case .nextCandidate: "入力中は、変換が開始されます。"
+            case .previousCandidate: "入力中は、変換が開始され、文字種が選択されます。"
+            case .nextUncertainSegment, .previousUncertainSegment: "入力中は、別の候補がある文節に移動します。"
+            case .extendSegmentToWord, .shrinkSegmentToWord: nil
+            case .splitSegment: "文節の区切り位置は数字キーで選択します。"
+            case .editSegment: nil
+            case .cancel: "変換中は読みに戻り、入力中は読みが削除されます。"
+            case .resumeEditing: nil
+            case .undoConversionEdit: "候補と文節の区切りの変更が 1 つずつ取り消されます。"
+            case .undoPrediction: nil
+            case .undoCommit: "確定した文字が確定前の変換に戻ります。"
+            case .hidePrediction: "表示中の予測が「予測に表示しない語句」に追加されます。"
+            case .handwriting: "この操作は、「手書き入力」がオンの場合に使用できます。"
+            case .emojiPalette, .symbolPalette, .kaomojiPalette, .kanjiPalette: "この操作は、「絵文字と記号のパレット」がオンの場合に使用できます。"
+            case .associate: "選択中の文節の類義語と関連語が一覧に表示されます。"
+            case .registerWord: "選択中の文字がユーザー辞書の登録欄に入力されます。"
             case .englishAutoStyle: "zoom dekaigi → zoom で会議"
             case .romajiStyle, .kanaStyle, .englishStyle, .thumbShiftStyle: nil
             case .insertBoundary, .revertSuggestion, .reconvert, .commitFirstSegment, .backToReading, .segmentToHiragana, .segmentToKatakana,
@@ -648,16 +648,16 @@ enum UIStrings {
         static let tab = "キー設定"
         static let state = "状態"
         static let key = "キー"
-        static let command = "コマンド"
+        static let command = "操作"
         static let allStates = "すべての状態"
-        static let searchPrompt = "コマンドやキーで検索"
+        static let searchPrompt = "操作やキーで検索"
         static let searchByKey = "キーで検索"
         static let searchByKeyHelp = "押したキーで絞り込み"
         static let presetMenu = "プリセットを読み込む"
         static let customPreset = "カスタム"
         static func currentPreset(_ name: String) -> String { "プリセット: \(name)" }
         static let loadPresetTitle = "プリセットを読み込みますか？"
-        static func loadPresetMessage(_ name: String) -> String { "現在のキー設定を「\(name)」で置き換えます。" }
+        static func loadPresetMessage(_ name: String) -> String { "現在のキー設定は「\(name)」に置き換えられます。" }
         static let load = "読み込む"
         static let cancel = "キャンセル"
         static let restore = "既定に戻す"
@@ -684,17 +684,17 @@ enum UIStrings {
         static func hidden(by winners: String) -> String { "同じキーの行があるため無効: \(winners)" }
         static func partlyHidden(states: String, by winners: String) -> String { "\(states)では次の行が優先: \(winners)" }
         static let plainCharacter = "この状態ではこの文字を入力できなくなります"
-        static let capsLockNote = "ランプの点灯中は、英数入力が大文字になります。システム設定の入力ソースで、CapsLock での切り替えをオフにしてください。"
+        static let capsLockNote = "CapsLock の点灯中は、英数入力が大文字になります。システム設定の入力ソースで、CapsLock での切り替えをオフにしてください。"
         static func duplicateWarning(_ row: String) -> String { "同じキーの行より優先します: \(row)" }
         static func missing(state: String, command: String) -> String { "\(state)に「\(command)」のキーがありません" }
         static let addStandardKeys = "既定のキーを追加"
         static let fileMenu = "ファイル"
-        static let importFile = "ファイルから読み込む…"
-        static let exportFile = "ファイルに書き出す…"
+        static let importFile = "インポート…"
+        static let exportFile = "エクスポート…"
         static let exportFileName = "keymap.tsv"
-        static let importFileTitle = "キー設定のファイルを読み込みますか？"
-        static let importFileFailed = "キー設定のファイルを読み込めませんでした。ファイルのサイズか形式が正しくありません。"
-        static let exportFileFailed = "キー設定を書き出せませんでした"
+        static let importFileTitle = "キー設定をインポートしますか？"
+        static let importFileFailed = "ファイルのサイズまたは形式が正しくないため、キー設定をインポートできませんでした。"
+        static let exportFileFailed = "キー設定をエクスポートできませんでした"
         static let replace = "置き換える"
         static func fileSummary(name: String, format: KeymapFile.Format, accepted: Int, skipped: Int) -> String {
             let kind = format == .mozc ? "Google 日本語入力の形式" : "Hajime IME の形式"
@@ -741,6 +741,20 @@ enum UIStrings {
         static let noMatches = "一致する項目はありません"
     }
 
+    /// 設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方
+    enum SearchAlias {
+        static let input = ["空白", "全角", "半角", "括弧", "バックスラッシュ"]
+        static let conversion = ["特殊変換", "学習結果", "文脈学習", "校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "タイプミスの修正", "予測変換", "表示項目を減らす", "入力を継続", "もしかして", "補正", "修正"]
+        static let correction = ["補正", "修正", "うろ覚え", "発音どおり", "自動補正", "修正の基準", "もしかして", "打ち間違い", "入力ミス", "誤変換"]
+        static let language = ["英単語辞書", "常に英語で入力する単語", "常に日本語に変換する単語"]
+        static let palette = ["使用履歴", "パレットの外観", "パレットの倍率", "絵文字のパレットを開くキー", "記号のパレットを開くキー", "顔文字のパレットを開くキー", "漢字のパレットを開くキー"]
+        static let keys = ["コマンド", "半角空白", "全角空白", "空白を入力", "ショートカット"]
+        static let apps = ["除外設定", "アプリごとの設定", "IME を使わない", "IME オフ", "IME オン", "IME のオン・オフを記憶", "ゲーム", "ターミナル", "エディタ"]
+        static let dictionary = ["追加の語彙", "専門用語"]
+        static let appearance = ["候補の文字サイズ", "フォントサイズ"]
+        static let usage = ["入力の統計を記録", "第 1 候補"]
+    }
+
     enum Settings {
         static let windowTitle = "Hajime IME の設定"
         static let appName = "Hajime IME"
@@ -752,7 +766,7 @@ enum UIStrings {
         static let dictionaryTab = "ユーザー辞書"
         static let appearanceTab = "外観"
         static let usageTab = "統計"
-        static let appsTab = "除外設定"
+        static let appsTab = "アプリ毎の設定"
         static let romajiTab = "ローマ字"
         // 左の一覧の見出し
         static let inputGroup = "入力と変換"
@@ -777,12 +791,12 @@ enum UIStrings {
             }
         }
         static let romajiNext = "次の入力"
-        static let romajiTableAZIKNote = "「;」で「っ」、「q」で「ん」を入力できます。英単語の自動判別とタイプミスの修正は無効になります。"
-        static let romajiTableTsukiNote = "「d」か「k」に続けて打つと、シフト側のかなを入力できます。英単語の自動判別とタイプミスの修正は無効になります。"
-        static let romajiTableCustomNote = "テーブルにある行だけを使用します。DvorakJ・やまぶき R の配列ファイルもインポートできます。"
+        static let romajiTableAZIKNote = "「;」で「っ」、「q」で「ん」を入力でき、英単語の自動判別とタイプミスの修正は無効になります。"
+        static let romajiTableTsukiNote = "「d」か「k」に続くキーでシフト側のかなを入力でき、英単語の自動判別とタイプミスの修正は無効になります。"
+        static let romajiTableCustomNote = "テーブルにある行のみが使用され、DvorakJ・やまぶき R の配列ファイルもインポートできます。"
         static let romajiTableEmpty = "テーブルが空のため、標準のテーブルを使用しています"
         static let romajiTableUseStandard = "標準に戻す"
-        static let romajiTableCaution = "テーブルの句読点・括弧・記号は、ほかの設定より優先されます。英単語の自動判別とタイプミスの修正は無効になります。"
+        static let romajiTableCaution = "テーブルの句読点・括弧・記号は、ほかの設定より優先され、英単語の自動判別とタイプミスの修正は無効になります。"
         static let romajiTableImportEmpty = "読み込める行がないため、テーブルは変更していません"
         /// note は，飛ばした行の理由と数(配列の表のファイルの読み込みが返す)．無ければ形式が合わない行として知らせる
         static func romajiTableImported(_ added: Int, skipped: Int, note: String = "") -> String {
@@ -804,27 +818,27 @@ enum UIStrings {
             case .standard: "標準"
             case .programming: "記号は半角"
             case .terminal: "コマンドは英字"
-            case .direct: "IME を使わない"
-            case .imeOff: "IME オフ"
-            case .imeOn: "IME オン"
-            case .remembersMode: "IME のオン・オフを記憶"
+            case .direct: "IME を使用しない"
+            case .imeOff: "英数入力で開始"
+            case .imeOn: "日本語入力で開始"
+            case .remembersMode: "前回のモードで開始"
             }
         }
-        static let recordsUsage = "入力の統計を記録"
-        static let usageNote = "入力した文字は記録しません。"
-        static let firstCandidateRate = "第 1 候補のまま確定した割合"
+        static let recordsUsage = "統計を記録"
+        static let usageNote = "入力した文字は記録されません。"
+        static let firstCandidateRate = "第 1 候補の確定率"
         static let commits = "確定回数"
         static let conversionsOpened = "Space で変換した回数"
         static let segmentsChanged = "再選択した文節数"
-        static let readingCorrections = "タイプミスを修正した回数 / 取り消した回数"
-        static let englishCorrections = "英単語を修正した回数 / 取り消した回数"
+        static let readingCorrections = "タイプミスの修正 / 取り消し"
+        static let englishCorrections = "英単語の修正 / 取り消し"
         static let resetUsage = "統計を消去"
         static let inputStyleSection = "入力方式"
         static let characters = "文字"
         static let punctuation = "句読点"
-        static let brackets = "[ ] キーで入力する括弧"
+        static let brackets = "[ ] キーの文字"
         static let autoClosingBrackets = "閉じ括弧を自動で入力"
-        static let slash = "/ キーで入力する文字"
+        static let slash = "/ キーの文字"
         static let spaceWidth = "スペース幅"
         static let alphanumericSpacing = "日本語と英数字の間にスペースを入力"
         static let numberWidth = "数字幅"
@@ -837,7 +851,7 @@ enum UIStrings {
         static let cyclesLetterCase = "英数キーで大文字・小文字を切り替え"
         static let numberKeySelection = "数字キーで候補を選択"
         static let showsModeIndicator = "入力モードの切り替えを表示"
-        static let conversion = "変換"
+        static let conversion = "基本"
         static let specialConversion = "特殊変換"
         static let dateConversion = "日付と時刻に変換"
         static let homophoneNotes = "意味と同音語を表示"
@@ -847,8 +861,8 @@ enum UIStrings {
         static let showsPartOfSpeech = "品詞を表示"
         static let showsUsageExamples = "用例を表示"
         static let showsHomophones = "同音語を表示"
-        static let misuseNotes = "誤用の注釈を表示"
-        static let proofreading = "校正支援"
+        static let misuseNotes = "誤用を指摘"
+        static let proofreading = "ら抜き言葉・二重敬語などを指摘"
         static let symbolConversion = "記号に変換"
         static let emojiSection = "絵文字"
         static let emojiConversion = "文節を絵文字に変換"
@@ -867,17 +881,17 @@ enum UIStrings {
         static let numberFormConversion = "数字を丸数字などに変換"
         static let numberFormGrouped = "3 桁区切り"
         static let numberFormCircled = "丸数字"
-        static let numberFormParenthesized = "括弧付きとピリオド付きの数字"
+        static let numberFormParenthesized = "括弧・ピリオド付きの数字"
         static let numberFormKanji = "漢数字"
         static let numberFormRoman = "ローマ数字"
         static let learning = "学習"
-        static let contextLearning = "文脈学習"
-        static let zenzaiModel = "Zenzai モデル"
+        static let contextLearning = "再選択した候補を優先"
+        static let zenzaiModel = "変換モード"
         /// 併用を選んだときに出す，入力中と変換で使うモデル
-        static let zenzaiCombinedNote = "入力中: 速さを優先 / 変換: 精度を優先"
-        static let candidateReranking = "Zenzai で候補を並べ替え"
-        static let jinenModel = "Jinen モデル"
-        static let resetLearning = "学習結果を消去"
+        static let zenzaiCombinedNote = "入力中は速度、変換時は精度が優先されます。"
+        static let candidateReranking = "2 番目以降の候補も文脈で並べ替え"
+        static let jinenModel = "Jinen モデルを併用"
+        static let resetLearning = "学習した内容を消去"
         static let reading = "読み"
         static let word = "単語"
         static let add = "追加"
@@ -890,7 +904,7 @@ enum UIStrings {
         static let wordClass = "品詞"
         static let personNameGroup = "人名"
         static let otherWordClasses = "その他"
-        static let abbreviationNote = "読みだけを変換したときに候補に表示されます。"
+        static let abbreviationNote = "短縮よみは、読みのみの変換時に候補に表示されます。"
 
         static func label(for wordClass: WordClass) -> String {
             switch wordClass {
@@ -912,14 +926,14 @@ enum UIStrings {
         static let appearance = "外観"
         static let restoreDefaults = "すべての設定を既定に戻す"
         static let saveFailed = "設定を保存できませんでした"
-        static func setAside(_ name: String) -> String { "設定ファイルのエラーのため既定の設定で起動しました。元のファイルは「\(name)」に保存しました。" }
-        static let learningReset = "学習結果を消去しました"
+        static func setAside(_ name: String) -> String { "設定ファイルにエラーがあるため、既定の設定で起動し、元のファイルを「\(name)」に保存しました。" }
+        static let learningReset = "学習した内容を消去しました"
         static let dictionaryFull = "ユーザー辞書に登録できるのは \(DefaultSettings.maximumUserDictionaryEntries.formatted()) 件までです"
         static let invalidEntry = "読みはひらがなで \(DefaultSettings.maximumUserDictionaryReadingLength) 文字まで、単語は \(DefaultSettings.maximumUserDictionaryWordLength) 文字までにしてください"
-        static let importFailed = "インポートできませんでした。ファイルのサイズか形式が正しくありません。"
+        static let importFailed = "ファイルのサイズまたは形式が正しくないため、インポートできませんでした。"
         static let exportFailed = "エクスポートできませんでした"
         static func imported(_ count: Int) -> String { "\(count.formatted()) 単語を追加しました" }
-        static let fontSizeName = "候補の文字サイズ"
+        static let fontSizeName = "文字サイズ"
         static func fontSize(_ size: Int) -> String { "\(fontSizeName): \(size) pt" }
 
         static func label(for placement: MeaningPlacement) -> String {
@@ -960,9 +974,9 @@ enum UIStrings {
 
         static func label(for choice: ZenzaiModelChoice) -> String {
             switch choice {
-            case .accurate: "精度を優先"
-            case .fast: "速さを優先"
-            case .combined: "併用"
+            case .accurate: "精度優先"
+            case .fast: "速度優先"
+            case .combined: "自動"
             }
         }
 
@@ -1112,7 +1126,7 @@ enum UIStrings {
         }
 
         static let thumbShiftKeys = "親指キー"
-        static let thumbShiftLayout = "親指シフト入力の配列"
+        static let thumbShiftLayout = "親指シフトの配列"
         static let thumbShiftWindow = "同時打鍵の判定時間"
         static func milliseconds(_ value: Int) -> String { "\(value) ミリ秒" }
 
@@ -1149,15 +1163,15 @@ enum UIStrings {
             }
         }
 
-        static let variantRow = "候補の上に文字種の行を表示"
+        static let variantRow = "候補の上に文字種を表示"
         static let keyHints = "キーの案内を表示"
         static let readingWindow = "入力中の読みを表示"
-        static let fewerItems = "表示項目を減らす"
+        static let fewerItems = "ツリー表示を簡略化"
         static let branchHintsAlways = "ツリー表示のキーの案内を常に表示"
         static let branchStartsOnTrunk = "変換の直後に文節を選択"
-        static let branchSegments = "ツリー表示に一度に表示する文節数"
+        static let branchSegments = "ツリー表示の文節数"
         static func branchSegmentCount(_ value: Int) -> String { value == 0 ? "すべて" : "\(value) 文節" }
-        static let branchWindowWidth = "ツリー表示のウィンドウ幅"
+        static let branchWindowWidth = "ツリー表示の幅"
         static let branchShrinkDelay = "ツリー表示を縮めるまでの時間"
 
         static func label(for width: BranchWindowWidth) -> String {
@@ -1166,30 +1180,32 @@ enum UIStrings {
             case .fixed: "固定"
             }
         }
-        static let convertingArrowStyle = "変換中の → キーの動き"
+        static let convertingArrowStyle = "変換中の → キー"
+        /// 「自動」を選んでいるときに出す，→ キーの動き
+        static let convertingArrowNote = "「自動」では、意味・連想・マクロがない場合、選択位置が次の文節に移動します。"
 
         static func label(for style: ConvertingArrowStyle) -> String {
             switch style {
-            case .automatic: "意味・連想・マクロへ(なければ次の文節へ)"
-            case .segment: "常に次の文節へ"
-            case .branch: "常に意味・連想・マクロへ"
+            case .automatic: "自動"
+            case .segment: "次の文節へ"
+            case .branch: "意味・連想・マクロへ"
             }
         }
         static let typoCorrection = "タイプミスの修正"
-        static let yenKey = "¥ キーで入力する文字"
+        static let yenKey = "¥ キーの文字"
         static let theme = "テーマ"
         static let presentation = "候補の表示"
         static let initialFocus = "最初に選択する文節"
         static let suggestionDisplay = "入力中の候補"
         static let predictionDisplay = "入力中の予測"
         static let predictionPrefersHistory = "入力履歴の予測を優先"
-        static let predictionFromCorrection = "タイプミス修正後の読みからも予測"
-        static let predictionDelay = "予測までの待ち時間"
-        static let predictionKeepsComposing = "予測の選択後も入力を継続"
+        static let predictionFromCorrection = "修正後の読みからも予測"
+        static let predictionDelay = "予測の待ち時間"
+        static let predictionKeepsComposing = "予測の選択時に確定しない"
         static let hiddenPredictions = "予測に表示しない語句"
         static let hiddenPredictionPlaceholder = "語句"
-        static let hiddenPredictionsEmpty = "予測に表示しない語句はありません"
-        static let invalidHiddenPrediction = "予測に表示しない語句は \(DefaultSettings.maximumHiddenPredictionLength) 文字までにしてください"
+        static let hiddenPredictionsEmpty = "登録した語句はありません"
+        static let invalidHiddenPrediction = "語句は \(DefaultSettings.maximumHiddenPredictionLength) 文字までにしてください"
 
         static func label(for display: SuggestionDisplay) -> String {
             switch display {
@@ -1204,7 +1220,7 @@ enum UIStrings {
             case .off: "オフ"
             case .whenLiveConversionOff: "ライブ変換がオフのとき"
             case .always: "常に"
-            case .afterPause: "入力を止めたとき"
+            case .afterPause: "入力停止時"
             }
         }
 
@@ -1219,7 +1235,7 @@ enum UIStrings {
         static func label(for presentation: CandidatePresentation) -> String {
             switch presentation {
             case .automatic: "ツリー表示"
-            case .segmentList: "一覧"
+            case .segmentList: "文節の一覧"
             case .list: "文全体の一覧"
             }
         }
@@ -1236,7 +1252,7 @@ enum UIStrings {
             switch policy {
             case .alwaysBackslash: "常に \\"
             case .alwaysYen: "常に ¥"
-            case .backslashInProgramming: "エディタとターミナルだけ \\"
+            case .backslashInProgramming: "エディタとターミナルのみ \\"
             }
         }
 
@@ -1275,17 +1291,17 @@ enum UIStrings {
     /// 絵文字と記号のパレット(R-26)の設定の項目
     enum Palette {
         static let enabled = "絵文字と記号のパレット"
-        static let closesAfterInsert = "入力後にパレットを閉じる"
-        static let recordsHistory = "使用履歴を記録"
-        static let columns = "パレットの列数"
-        static let rows = "パレットの行数"
-        static let cellSize = "パレットのマスの大きさ"
-        static let scale = "パレットの倍率"
-        static let showsPreview = "パレットに文字の説明を表示"
-        static let showsUnicodeName = "説明に Unicode の名前を表示"
-        static let showsReadings = "説明に読みを表示"
-        static let showsShortcodes = "説明にショートコードを表示"
-        static let showsCodePoints = "説明にコードポイントを表示"
+        static let closesAfterInsert = "入力後に閉じる"
+        static let recordsHistory = "履歴を記録"
+        static let columns = "列数"
+        static let rows = "行数"
+        static let cellSize = "マスの大きさ"
+        static let scale = "倍率"
+        static let showsPreview = "文字の説明を表示"
+        static let showsUnicodeName = "Unicode の名前を表示"
+        static let showsReadings = "読みを表示"
+        static let showsShortcodes = "ショートコードを表示"
+        static let showsCodePoints = "コードポイントを表示"
         /// 説明の欄の項目名．englishNameLabel は UCD の名前の無い並び(国旗など)で代わりに出す英語の名前
         static let unicodeNameLabel = "Unicode"
         static let englishNameLabel = "英語名"
@@ -1298,14 +1314,14 @@ enum UIStrings {
         static let frequentRows = "よく使う文字の行数"
         static let page = "絵文字と記号"
         static let behavior = "パレット"
-        static let look = "パレットの外観"
-        static let emojiKey = "絵文字のパレットを開くキー"
-        static let symbolKey = "記号のパレットを開くキー"
-        static let kaomojiKey = "顔文字のパレットを開くキー"
-        static let kanjiKey = "漢字のパレットを開くキー"
+        static let look = "外観"
+        static let emojiKey = "絵文字を開くキー"
+        static let symbolKey = "記号を開くキー"
+        static let kaomojiKey = "顔文字を開くキー"
+        static let kanjiKey = "漢字を開くキー"
         static let noKey = "なし"
-        static let clearHistory = "使用履歴を消去"
-        static let clearHistoryQuestion = "使用履歴を消去しますか？"
+        static let clearHistory = "履歴を消去"
+        static let clearHistoryQuestion = "履歴を消去しますか？"
         static let clearHistoryNote = "ピン留めと肌の色の設定は残ります。"
         static let openKeys = "キー設定を開く"
         static func cellSizeValue(_ size: Int) -> String { "\(cellSize): \(size) pt" }
@@ -1321,14 +1337,14 @@ enum UIStrings {
 
         static func label(for style: OkuriganaStyle) -> String {
             switch style {
-            case .standard: "本則"
-            case .allowed: "許容"
-            case .engine: "優先しない"
+            case .standard: "行う"
+            case .allowed: "行なう"
+            case .engine: "指定しない"
             }
         }
 
         static let calculation = "計算"
-        static let postalCode = "郵便番号から住所に変換"
+        static let postalCode = "郵便番号を住所に変換"
         static let handwriting = "手書き入力"
         static let handwritingTitle = "手書き入力"
         static let handwritingClear = "消去"
@@ -1341,8 +1357,8 @@ enum UIStrings {
         static let usesContext = "直前の単語で判別"
         static let usesContextExample = DefaultSettings.usesContextExample
         static let avoidsOffensive = "不適切な変換を避ける"
-        static let englishWords = "常に英語で入力する単語"
-        static let japaneseWords = "常に日本語に変換する単語"
+        static let englishWords = "常に英語にする単語"
+        static let japaneseWords = "常に日本語にする単語"
         static let wordPlaceholder = "英字の単語"
         static let languageRules = "判別ルール"
         static let languageRuleWord = "単語"
@@ -1353,8 +1369,8 @@ enum UIStrings {
         static let tryPreceding = "直前の文字列"
         static let invalidWord = "単語は \(DefaultSettings.maximumWordLanguageWordLength) 文字までの英字にしてください"
         static let alreadyListed = "すでに一覧にあります"
-        static let englishWordsEmpty = "常に英語で入力する単語はありません"
-        static let japaneseWordsEmpty = "常に日本語に変換する単語はありません"
+        static let englishWordsEmpty = "登録した単語はありません"
+        static let japaneseWordsEmpty = "登録した単語はありません"
 
         static func label(for language: WordLanguage) -> String {
             switch language {
@@ -1372,10 +1388,10 @@ enum UIStrings {
         }
 
         // 補正
-        static let correctionPage = "補正"
+        static let correctionPage = "タイプミス"
         static let correctionKinds = "修正の対象"
         static let correctsEnglish = "英単語"
-        static let correctsJapanese = "日本語のタイプミス"
+        static let correctsJapanese = "日本語"
         static let correctsRepeatedKeys = "キーの二重入力"
         static let exceptions = "修正しない語句"
         static let exceptionPlaceholder = "英字か読み"
@@ -1383,24 +1399,24 @@ enum UIStrings {
         static let typed = "入力した英字"
         static let replacement = "置き換える語句"
         static let invalidRule = "入力した英字は \(DefaultSettings.correctionRuleTypedLength.lowerBound)〜\(DefaultSettings.correctionRuleTypedLength.upperBound) 文字の英字、置き換える語句は \(DefaultSettings.maximumCorrectionRuleWordLength) 文字までにしてください"
-        static let invalidException = "修正しない語句は \(DefaultSettings.maximumExceptionLength) 文字までにしてください"
+        static let invalidException = "語句は \(DefaultSettings.maximumExceptionLength) 文字までにしてください"
         static let rulesEmpty = "置き換えはありません"
-        static let exceptionsEmpty = "修正しない語句はありません"
+        static let exceptionsEmpty = "登録した語句はありません"
 
         // 記号
         static let symbolsPage = "記号"
         static let symbolKeys = "記号のキー"
         static let symbolKey = "キー"
-        static let symbolKeysNote = "エディタとターミナルでは常に半角です。"
-        static let sequences = "連続入力"
-        static let readings = "読み入力"
+        static let symbolKeysNote = "エディタとターミナルでは、記号は常に半角になります。"
+        static let sequences = "記号の組み合わせ"
+        static let readings = "読みによる入力"
         static let input = "入力"
         static let output = "記号"
         static let readingInput = "読み"
-        static let readingOutput = "空白で区切った記号"
+        static let readingOutput = "スペースで区切った記号"
         static let search = "検索"
         static let invalidSymbolKey = "キーは一覧にある記号 1 文字、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
-        static let invalidSymbol = "連続入力は英字と数字以外の \(DefaultSettings.symbolSequenceInputLength.lowerBound)〜\(DefaultSettings.symbolSequenceInputLength.upperBound) 文字にしてください"
+        static let invalidSymbol = "入力は英字と数字以外の \(DefaultSettings.symbolSequenceInputLength.lowerBound)〜\(DefaultSettings.symbolSequenceInputLength.upperBound) 文字にしてください"
         static let invalidReadingSymbol = "読みは \(DefaultSettings.symbolSequenceInputLength.upperBound) 文字まで、記号は \(DefaultSettings.maximumSymbolOutputLength) 文字までにしてください"
         static let symbolsEmpty = "ルールはありません"
         static let restoreDefault = "既定に戻す"
@@ -1412,6 +1428,7 @@ enum UIStrings {
         // 入力
         static let alphabetWidth = "英字幅"
         static let shiftStartsAlphabet = "Shift で英字入力"
+        static let shiftStartsAlphabetNote = "Shift を押して入力を開始した単語は英字のままになります。"
         static let modeIndicatorDuration = "入力モードの表示時間"
         static func seconds(_ value: Double) -> String { String(format: "%.1f 秒", value) }
 
@@ -1424,31 +1441,31 @@ enum UIStrings {
         /// 表に広げたときの大きさ(一覧の候補数の行 × 列数)
         static func gridSize(rows: Int, columns: Int) -> String { "\(rows) 行 × \(columns) 列" }
         static let contextualSegmentCandidates = "文脈で候補を並べ替え"
-        static let listSegmentAlternatives = "文節違いの候補を表示"
+        static let listSegmentAlternatives = "一部の文節が異なる候補も表示"
         static let listSegmentAlternativesExample = DefaultSettings.listSegmentAlternativesExample
-        static let liveConversionDelay = "変換までの待ち時間"
+        static let liveConversionDelay = "ライブ変換の待ち時間"
         static let liveConversionSkipLength = "ライブ変換しない文字数"
         static let englishSkipLength = "英単語に変換しない文字数"
         static func skipLength(_ value: Int) -> String { value == 0 ? "オフ" : "\(value) 文字以下" }
-        static let suggestionSkipCount = "入力中の候補を省略する件数"
+        static let suggestionSkipCount = "候補が少ないときは非表示"
         static func skipCount(_ value: Int) -> String { value == 0 ? "オフ" : "\(value) 件以下" }
         static let typo = "タイプミス"
-        static let correctionSensitivity = "修正の基準"
-        static let showsSuggestions = "「もしかして」を表示"
-        static let correctionDelay = "見直しまでの待ち時間"
-        static let reviewCorrectionTimeout = "見直しの時間の上限"
-        static let lateCorrectionTimeout = "変換後の修正の時間の上限"
-        static let remembersRejectedCorrections = "自動修正のキャンセルを学習"
+        static let correctionSensitivity = "修正レベル"
+        static let showsSuggestions = "もしかして補正"
+        static let correctionDelay = "見直しの待ち時間"
+        static let reviewCorrectionTimeout = "見直しの制限時間"
+        static let lateCorrectionTimeout = "変換後の修正の制限時間"
+        static let remembersRejectedCorrections = "修正の取り消しを学習"
         static let rereadingSection = "変換の見直し"
         static let rereading = "誤変換の可能性がある文節に別の候補を表示(試験的)"
-        static let rereadingDelay = "別の候補を表示するまでの時間"
-        static let dimsAgreedText = "別の候補の表示中は、それ以外の部分を薄く表示"
+        static let rereadingDelay = "別の候補の待ち時間"
+        static let dimsAgreedText = "別の候補がない部分を薄く表示"
 
         static func label(for sensitivity: CorrectionSensitivity) -> String {
             switch sensitivity {
-            case .cautious: "慎重"
+            case .cautious: "低"
             case .standard: "標準"
-            case .aggressive: "積極的"
+            case .aggressive: "高"
             }
         }
 
@@ -1461,13 +1478,13 @@ enum UIStrings {
         static let exportCSV = "CSV をエクスポート…"
         static let exportCSVFileName = "hajime-exclusions.csv"
         static let terminalCommands = "ターミナルでコマンドを英字で入力"
-        static let restrainsLiveConversionInCode = "エディタとターミナルでライブ変換を控える"
-        static let autoDirectModeInGames = "ゲームでは自動で英数入力に切り替え"
-        static let returnsToDirectInGames = "ゲームでは Enter と Esc で英数入力に戻す"
+        static let restrainsLiveConversionInCode = "エディタとターミナルでは入力停止後に変換"
+        static let autoDirectModeInGames = "ゲームでは英数入力に切り替え"
+        static let returnsToDirectInGames = "ゲームでは Enter か Esc で英数入力に戻す"
         static let behavior = "動作"
         static let apps = "アプリ"
         static func importedRules(_ count: Int) -> String { "\(count) 件を追加しました" }
-        static let csvFailed = "インポートできませんでした。CSV ファイルのサイズか形式が正しくありません。"
+        static let csvFailed = "ファイルのサイズまたは形式が正しくないため、インポートできませんでした。"
         static let noBundleID = "バンドル ID がないアプリは追加できません"
 
         // 外観
@@ -1480,7 +1497,7 @@ enum UIStrings {
         static let surface = "背景"
         static let text = "文字"
         static let textMuted = "補助の文字"
-        static let selection = "選択"
+        static let selection = "選択中の背景"
         static let selectionText = "選択中の文字"
         static let correction = "修正の下線"
         static let line = "枠線とツリーの線"
@@ -1528,7 +1545,7 @@ enum UIStrings {
         static let exportSettingsFileName = "hajime-settings.json"
         static let settingsImported = "設定をインポートしました"
         static let settingsExported = "設定をエクスポートしました"
-        static let settingsImportFailed = "インポートできませんでした。ファイルのサイズか形式が正しくありません。"
+        static let settingsImportFailed = "ファイルのサイズまたは形式が正しくないため、設定をインポートできませんでした。"
         static let settingsExportFailed = "エクスポートできませんでした"
 
         // 情報
@@ -1556,8 +1573,8 @@ extension UIStrings {
         static let syncNow = "今すぐ同期"
         static let scopes = "同期する項目"
         static let failed = "同期できませんでした"
-        static let unreadable = "同期ファイルを読み込めないため、同期を停止しています"
-        static let items = "項目ごとに選択"
+        static let unreadable = "同期ファイルを読み込めないため、同期は停止しています"
+        static let items = "項目毎に選択"
 
         /// 項目(Settings の CodingKeys の名前)の表示名
         static func label(forField name: String) -> String {
@@ -1604,7 +1621,7 @@ extension UIStrings {
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
             "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "contextLearning": UIStrings.Settings.contextLearning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
             "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel,
-            "theme": More.theme, "candidateFontSize": UIStrings.Settings.fontSizeName, "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
+            "theme": More.theme, "candidateFontSize": "候補の文字サイズ", "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
             "escapeSwitchesToDirect": UIStrings.Settings.escapeSwitchesToDirect, "terminalCommands": More.terminalCommands,
             "profileRules": UIStrings.Settings.appsTab, "restrainsLiveConversionInCode": More.restrainsLiveConversionInCode,
@@ -1622,17 +1639,17 @@ extension UIStrings {
             "englishTermCandidates": Extras.englishTermCandidates, "englishWordCandidates": Extras.englishWordCandidates, "englishTerms": Extras.englishTerms,
             "commonEnglishWordPosition": Extras.commonEnglishWordPosition, "otherEnglishWordPosition": Extras.otherEnglishWordPosition,
             "otherEnglishWordMinimumLength": Extras.otherEnglishWordMinimumLength,
-            "palette": Palette.enabled, "paletteClosesAfterInsert": Palette.closesAfterInsert, "paletteRecordsHistory": Palette.recordsHistory,
-            "paletteColumns": Palette.columns, "paletteRows": Palette.rows, "paletteCellSize": Palette.cellSize, "paletteScale": Palette.scale,
-            "paletteShowsPreview": Palette.showsPreview, "paletteFrequentRows": Palette.frequentRows,
-            "paletteShowsUnicodeName": Palette.showsUnicodeName, "paletteShowsReadings": Palette.showsReadings,
-            "paletteShowsShortcodes": Palette.showsShortcodes, "paletteShowsCodePoints": Palette.showsCodePoints,
+            "palette": Palette.enabled, "paletteClosesAfterInsert": "入力後にパレットを閉じる", "paletteRecordsHistory": "使用履歴を記録",
+            "paletteColumns": "パレットの列数", "paletteRows": "パレットの行数", "paletteCellSize": "パレットのマスの大きさ", "paletteScale": "パレットの倍率",
+            "paletteShowsPreview": "パレットに文字の説明を表示", "paletteFrequentRows": Palette.frequentRows,
+            "paletteShowsUnicodeName": "説明に Unicode の名前を表示", "paletteShowsReadings": "説明に読みを表示",
+            "paletteShowsShortcodes": "説明にショートコードを表示", "paletteShowsCodePoints": "説明にコードポイントを表示",
         ]
 
         static func label(for scope: SyncScope) -> String {
             switch scope {
             case .synced: "同期する"
-            case .local: "この Mac だけ"
+            case .local: "この Mac のみ"
             }
         }
 
@@ -1642,13 +1659,13 @@ extension UIStrings {
             case .keyboard: "キー配列"
             case .keys: "キー設定"
             case .conversion: "変換"
-            case .correction: "補正"
+            case .correction: "タイプミス"
             case .symbols: "記号"
             case .dictionary: "ユーザー辞書"
             case .importedDictionaries: "インポートした辞書"
             case .associationDictionaries: "連想辞書"
             case .appearance: "外観"
-            case .exclusions: "除外設定"
+            case .exclusions: "アプリ毎の設定"
             case .usage: "統計"
             case .commands: "コマンド"
             case .updates: "更新の確認"

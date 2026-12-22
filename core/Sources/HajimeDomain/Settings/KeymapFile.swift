@@ -34,8 +34,8 @@ public struct KeymapFile: Sendable, Equatable {
             case .malformedRow: "形式が正しくない"
             case .unsupportedState: "対応していない状態"
             case .unsupportedKey: "対応していないキー"
-            case .unsupportedCommand: "対応していないコマンド"
-            case .unavailableCommand: "その状態では使えないコマンド"
+            case .unsupportedCommand: "対応していない操作"
+            case .unavailableCommand: "その状態では使用できない操作"
             case .overLimit: "行数の上限を超えた"
             }
         }

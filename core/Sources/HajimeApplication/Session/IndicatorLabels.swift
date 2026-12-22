@@ -74,7 +74,7 @@ public enum IndicatorLabels {
         Hint(.nextCandidate, "候補"),
         Hint(.previousCandidate, "文字種"),
         Hint(.previousSegment, .nextSegment, "文節"),
-        Hint(.nextUncertainSegment, "要確認の文節"),
+        Hint(.nextUncertainSegment, "要確認"),
         Hint(.shrinkSegment, .extendSegment, "区切り調整"),
         Hint(.shrinkSegmentToWord, .extendSegmentToWord, "単語単位"),
         Hint(.splitSegment, "分割"),
