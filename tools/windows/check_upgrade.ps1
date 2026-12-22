@@ -4,13 +4,18 @@
 #   - 中身の同じ辞書は置き直されず，変わった辞書の古いフォルダは消えること．何度上書きしても消し残りが積もらないこと
 #   - 置いている途中で失敗したら，古い版が一度も止まらず，そのまま使えること
 #   - DLL の登録のあと・エンジンの切り替えのあと・古い版を消したあとのどこで失敗しても，エンジンも，DLL とその登録も，前の版に戻ること
+#   - 前の版の DLL が無くなり，登録の先も無い DLL になった PC(前の版のインストーラーが途中で失敗すると，こうなる)でも，
+#     上書きで元どおりになり，削除もできること
 #   - 削除で，何も残らないこと
 #
-# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -Work <作業フォルダ>
+# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -OldTsf <v0.4.4 の hajime_tsf.dll> -OldTsf32 <32 ビット> -Work <作業フォルダ>
 #   wix(dotnet tool)と，タグ v0.4.4 を取得したリポジトリが要る
 param(
     [Parameter(Mandatory = $true)][string]$Tsf,
     [Parameter(Mandatory = $true)][string]$Tsf32,
+    # 古い版の定義は，古い版の DLL が公開する関数を呼ぶ．今の DLL を入れると，関数が無くて止まる
+    [Parameter(Mandatory = $true)][string]$OldTsf,
+    [Parameter(Mandatory = $true)][string]$OldTsf32,
     [Parameter(Mandatory = $true)][string]$Work,
     # 切り替えでエンジンがいない時間の上限(ミリ秒)
     [int]$MaximumGap = 5000
@@ -22,6 +27,8 @@ $install = Join-Path $env:ProgramFiles 'Hajime'
 if (Test-Path $install) { throw "$install があります．Hajime IME の入っていない環境で動かしてください" }
 $Tsf = (Resolve-Path $Tsf).Path
 $Tsf32 = (Resolve-Path $Tsf32).Path
+$OldTsf = (Resolve-Path $OldTsf).Path
+$OldTsf32 = (Resolve-Path $OldTsf32).Path
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $Work = (Resolve-Path $Work).Path
 $engines = @('hajime-engine', 'hajime-engine-host')
@@ -103,7 +110,7 @@ function New-OldPackage([string]$Version, [string]$Fail) {
     New-File "$stage\Dictionary\a.louds" 'old'
     New-File "$stage\LICENSE.txt" 'license'
     New-Item -ItemType Directory -Force -Path "$stage\x86" | Out-Null
-    Copy-Item $Tsf "$stage\hajime_tsf.dll"; Copy-Item $Tsf32 "$stage\x86\hajime_tsf.dll"
+    Copy-Item $OldTsf "$stage\hajime_tsf.dll"; Copy-Item $OldTsf32 "$stage\x86\hajime_tsf.dll"
     foreach ($name in 'hajime-engine-host', 'hajime-candidate-ui', 'hajime-settings') { Copy-Item $engine "$stage\$name.exe" }
     $definition = Join-Path $Work 'v0.4.4.wxs'
     # git の出力(UTF-8)を，コンソールの文字コードで読まない
@@ -139,13 +146,18 @@ function Invoke-Msi([string[]]$Arguments, [string]$Name) {
     # 終わったあとで終了コードを読めるよう，ハンドルを取っておく
     $null = $process.Handle
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $last = 0; $gap = 0; $settled = $null
+    $last = 0; $gap = 0; $settled = $null; $limit = 300000
     # 終わったあとも 3 秒見る(終わりの近くで止められていないか)
     while ($null -eq $settled -or $clock.ElapsedMilliseconds - $settled -lt 3000) {
         $now = $clock.ElapsedMilliseconds
         if (Get-Process -Name $engines -ErrorAction SilentlyContinue) { $last = $now }
         $gap = [Math]::Max($gap, $now - $last)
         if ($null -eq $settled -and $process.HasExited) { $settled = $now }
+        # 見えないエラーの画面で待つプログラムがあると，いつまでも終わらない
+        if ($null -eq $settled -and $now -gt $limit) {
+            Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' OR Name='regsvr32.exe' OR Name='msiexec.exe' OR Name='cmd.exe'" | ForEach-Object { Write-Host "    $($_.Name): $($_.CommandLine)" }
+            throw "だめ: $Name が終わらない"
+        }
         Start-Sleep -Milliseconds 50
     }
     [pscustomobject]@{ Code = $process.ExitCode; Gap = $gap }
@@ -168,6 +180,8 @@ function Assert-Installed([string]$Version, [string]$Dictionary) {
     Assert ($run -eq "`"$install\app\$Version\hajime-engine.exe`"") "ログオンのときに起動するのは $Version ($run)"
     $versions = (Get-Item 'HKLM:\Software\haji.men\IME\Versions').GetValueNames() -join ','
     Assert ($versions -eq $Version) "版の記録は $Version だけ ($versions)"
+    $wrong = @(Test-Restored $paths[0] $Version)
+    Assert ($wrong.Count -eq 0) "DLL とその登録も $Version ($($wrong -join '，'))"
 }
 
 # 失敗したあと，前の版がそのまま使えること．$Engine は前の版のエンジン，$Version は前の版(DLL のフォルダの名前)
@@ -222,6 +236,14 @@ function Test-Failures([string]$Engine, [string]$Version, [string]$Base, $Failin
     }
 }
 
+# 前の版の DLL が無く，登録の先も無い DLL になった状態にする
+function Break-Installation([string]$Version) {
+    Remove-Item "$install\tsf\$Version" -Recurse -Force
+    foreach ($view in @('', ''), @('WOW6432Node\', 'x86\')) {
+        Set-Item "HKLM:\Software\Classes\$($view[0])CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}\InprocServer32" "$install\tsf\0.9.99\$($view[1])hajime_tsf.dll"
+    }
+}
+
 # 並びを番号で確かめる．WiX は「前」「後」の指定から番号を決めるので，決まった結果を見る
 function Assert-Sequence([string]$Msi) {
     function Call($Object, [string]$Name, [string]$Kind, $Arguments) {
@@ -272,6 +294,16 @@ Assert ($result.Gap -lt $MaximumGap) "古い版からの上書きで，エンジ
 Assert-Installed '0.9.1' 'A'
 Assert (-not (Test-Path "$install\Dictionary") -and -not (Test-Path "$install\hajime-engine-host.exe")) '古い置き方のファイルは残っていない'
 
+# 壊れた古い版からでも，上書きで元どおりになること
+$result = Invoke-Msi @('/x', "`"$first`"") 'remove-first'
+Assert ($result.Code -in 0, 3010) "削除した ($($result.Code))"
+$result = Invoke-Msi @('/i', "`"$old`"") 'install-old-again'
+Break-Installation '0.4.4'
+$result = Invoke-Msi @('/i', "`"$first`"") 'broken-old-to-first'
+Assert ($result.Code -in 0, 3010) "DLL の無くなった古い版から上書きした ($($result.Code))"
+Assert-Installed '0.9.1' 'A'
+Remove-Item $saved -ErrorAction SilentlyContinue
+
 $dictionary = Get-Item "$install\data\Dictionary-A\a.louds"
 $created = $dictionary.CreationTimeUtc
 $result = Invoke-Msi @('/i', "`"$second`"") 'first-to-second'
@@ -304,4 +336,14 @@ Assert ((Get-Saved) -match '^0\.9\.1,0\.9\.2(,0\.9\.3)+$') "削除でも，書�
 $left = @(Get-ChildItem $install -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" })
 Assert ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName))"
 Assert (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime) 'ログオンのときの起動は残っていない'
+# DLL の無くなった版も削除できること
+$result = Invoke-Msi @('/i', "`"$third`"") 'install-third-again'
+Break-Installation '0.9.3'
+$result = Invoke-Msi @('/x', "`"$third`"") 'uninstall-broken'
+Assert ($result.Code -in 0, 3010) "DLL の無くなった版を削除した ($($result.Code))"
+$left = @(Get-ChildItem $install -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" })
+Assert ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName))"
+# 登録を外す処理は DLL の中にあるので，DLL が無いと登録は残る(入れ直せば，新しい DLL を指すようになる)．今の動きとして書いておく
+$left = @('', 'WOW6432Node\' | Where-Object { Test-Path "HKLM:\Software\Classes\${_}CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}" })
+Write-Host "DLL の無くなった版を削除したあとに残った登録: $($left.Count)"
 Write-Host 'ok: 上書きの確かめを終えました'
