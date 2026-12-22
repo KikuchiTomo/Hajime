@@ -170,6 +170,8 @@ MainActor.assumeIsolated {
         if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
         // 合議で，文がここで終わる見込みを混ぜて 1 番目を決める(0 なら混ぜない．0 以上 1 未満)
         if let value = arguments.value(of: "--sentence-end").flatMap(Double.init), (0..<1).contains(value) { playground.engine.sentenceEndProbability = value }
+        // AI を使わない変換でも，文がここで終わる見込みを使う
+        if CommandLine.arguments.contains("--sentence-end-classic") { playground.engine.mixesSentenceEndWithoutModels = true }
         // 左の文脈が無い 1 語の名詞を漢字にする規則を切る(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-contextless-noun") { ContextlessNoun.isEnabled = false }
         // 「いくぞ」を「行くぞ」にする規則を切る(同じビルドで比べるため)

@@ -370,6 +370,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     public var writesLeadingVerbInKanji = true
     /// 文がここで終わる見込み(SentenceEndMixture)．合議と，AI を使わない変換の選び直しで使う．評価の道具が，同じビルドで比べるために替える
     public var sentenceEndProbability = DefaultSettings.sentenceEndProbability
+    /// AI を使わない変換でも，文がここで終わる見込みを使うか．混ぜ方の測定が済んでいないので使わない．評価の道具が，同じビルドで比べるために切り替える
+    public var mixesSentenceEndWithoutModels = false
     /// 最後の語と文末のつながりの値．辞書の場所を渡されていないとき(azooKey に同梱の辞書)は nil
     private let sentenceEndConnections: SentenceEndConnections?
     /// 点数を足して選ぶときの重み．重みは言語モデルと探索のデータの点数の目盛りに合わせて決めた値なので，データを替えるときはこれも替える
@@ -873,8 +875,8 @@ extension AzooKeyConverterEngine {
         // 学習した重みがあれば，共起の点の代わりに，語の並びから作った特徴で選び直す
         guard searchModel.ranking != nil else { return }
         let classes = Self.contentWordClasses
-        // AI を使うときは合議で混ぜるので，ここでは混ぜない(終わりの点を 2 回数えない)
-        let endProbability = usesZenzai ? 0 : sentenceEndProbability
+        // AI を使うときは，合議とその前の選び直しで混ぜるので，ここでは混ぜない(終わりの点を 2 回数えない)
+        let endProbability = usesZenzai || !mixesSentenceEndWithoutModels ? 0 : sentenceEndProbability
         let endConnections = sentenceEndConnections
         let shares = readingShares
         options.candidateDetailRescorer = { candidates, reading in
