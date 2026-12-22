@@ -148,7 +148,7 @@ pub mod settings {
     pub const ROMAJI_NEXT: &str = "次の入力";
     pub const ROMAJI_TABLE_AZIK_NOTE: &str = "「;」で「っ」、「q」で「ん」を入力できます。英単語の自動判別とタイプミスの修正は無効になります。";
     pub const ROMAJI_TABLE_TSUKI_NOTE: &str = "「d」か「k」に続けて打つと、シフト側のかなを入力できます。英単語の自動判別とタイプミスの修正は無効になります。";
-    pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "DvorakJ・やまぶき R の配列ファイルもインポートできます。同時打鍵の配列は「親指シフト入力」で使用します。";
+    pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "テーブルにある行だけを使用します。DvorakJ・やまぶき R の配列ファイルもインポートできます。";
     pub const ROMAJI_TABLE_EMPTY: &str = "テーブルが空のため、標準のテーブルを使用しています";
     pub const ROMAJI_TABLE_USE_STANDARD: &str = "標準に戻す";
     pub const ROMAJI_TABLE_CAUTION: &str = "テーブルの句読点・括弧・記号は、ほかの設定より優先されます。英単語の自動判別とタイプミスの修正は無効になります。";
@@ -1680,7 +1680,7 @@ pub mod windows {
     pub const EXCLUSIONS_ORDER: &str = "上の行ほど優先";
     /// 変換マクロの一覧の下の説明(macOS は重なりを行ごとに知らせる)
     pub const MACRO_SHORTCUTS_FOOTER: &str =
-        "印の付いたマクロは、キーが重複しているため動作しません。";
+        "ショートカットは変換中に使用できます。印の付いたマクロは、キーが重複しているため動作しません。";
     /// コマンドを同期しないことを示す 1 行(macOS の UIStrings.Extras.commandsStoredLocally の Mac を PC にしたもの)
     pub const COMMANDS_STORED_LOCALLY: &str = "この PC だけに保存";
     /// 不正な実行ファイルの名前(macOS はアプリを選んで足すので無い)
@@ -1730,10 +1730,9 @@ pub mod linux {
     /// (パッケージを更新したあと，ログインし直すまでは前のバージョンのエンジンが動いている)
     pub const LINKED_NEEDS_ENGINE_UPDATE: &str =
         "この機能を使うには、変換エンジンの更新が必要です。ログインし直してください。";
-    /// 初期設定の最後のページの案内．入力メソッドの一覧は Fcitx 5 が持つので，加え方を伝える
+    /// 初期設定の最後のページの案内．入力メソッドの一覧は IBus(GNOME の設定)か Fcitx 5 が持つので，両方の加え方を伝える
     /// (Windows は入力方式に自動で加え，タスクバーから設定を開けることを伝える)
-    pub const INPUT_METHOD_NOTE: &str =
-        "Hajime IME を使うには、Fcitx 5 の設定で入力メソッドに「Hajime IME」を追加してください。";
+    pub const INPUT_METHOD_NOTE: &str = "GNOME では「設定」>「キーボード」の入力ソースに「日本語 (Hajime IME)」を、Fcitx 5 では入力メソッドに「Hajime IME」を追加してください。";
     /// 「更新を確認」を押したときの問い．Linux 版はパッケージで更新するので，アプリの中では取り込まず，リリースのページを開く
     pub fn update_by_package(current: &str) -> String {
         format!(

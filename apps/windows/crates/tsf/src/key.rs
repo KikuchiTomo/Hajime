@@ -44,6 +44,27 @@ pub const VK_DBE_DBCSCHAR: u16 = 0xF4;
 pub const SCAN_LANG1: u16 = 0xF2;
 pub const SCAN_LANG2: u16 = 0xF1;
 
+/// アプリのメニューを動かさないために，割り当てた Alt を押しているあいだに送る，働きの無いキー(Windows が「割り当てなし」とする番号)
+pub const VK_MENU_MASK: u16 = 0xE8;
+
+/// 押したのが CapsLock のキーか．日本語の配列(106/109)では，Shift を押さない CapsLock(英数)のキーは VK_CAPITAL ではなく
+/// VK_DBE_ALPHANUMERIC になり，大文字のロックもかからない．CapsLock を割り当てている(assigned)ときは，それも CapsLock とみなす
+/// (割り当てていなければ，これまでどおり「英数」のキー)．Apple の JIS キーボードなどの「英数」(LANG2)は，CapsLock とは別のキー
+pub fn is_caps_lock(vk: u16, scan: u16, assigned: bool) -> bool {
+    vk == VK_CAPITAL || (assigned && vk == VK_DBE_ALPHANUMERIC && scan != SCAN_LANG2)
+}
+
+/// 日本語の配列の CapsLock で，押し続けて OS がくり返したとみなす，前の押下からの時間の上限(ミリ秒)
+const CAPS_LOCK_REPEAT_MILLISECONDS: u32 = 100;
+
+/// CapsLock の押下が，押し続けて OS がくり返したものか．flagged は OS がくり返しと伝えたか，since_last は前の押下からの時間．
+/// VK_DBE_ALPHANUMERIC は，離したことが伝わらず，次に押したときもくり返しと伝わる恐れがあるので，間隔の短いものだけをくり返しとみなす
+pub fn is_caps_lock_repeat(vk: u16, flagged: bool, since_last: Option<u32>) -> bool {
+    flagged
+        && (vk == VK_CAPITAL
+            || since_last.is_some_and(|elapsed| elapsed < CAPS_LOCK_REPEAT_MILLISECONDS))
+}
+
 #[derive(Clone, PartialEq)]
 pub struct RawKey {
     pub vk: u16,
@@ -344,6 +365,24 @@ mod tests {
         }
         // 修飾キーだけの押下としては，これまでどおり扱わない
         assert!(is_modifier_only(VK_CAPITAL));
+    }
+
+    #[test]
+    fn 日本語の配列の_capslock_は割り当てたときだけ_capslock_とみなす() {
+        assert!(is_caps_lock(VK_CAPITAL, 0x3A, false));
+        assert!(is_caps_lock(VK_DBE_ALPHANUMERIC, 0x3A, true));
+        assert!(!is_caps_lock(VK_DBE_ALPHANUMERIC, 0x3A, false));
+        assert!(!is_caps_lock(VK_DBE_ALPHANUMERIC, SCAN_LANG2, true));
+        assert!(!is_caps_lock(VK_KANJI, 0x29, true));
+    }
+
+    #[test]
+    fn 日本語の配列の_capslock_は間隔の短いものだけをくり返しとみなす() {
+        assert!(is_caps_lock_repeat(VK_CAPITAL, true, Some(500)));
+        assert!(!is_caps_lock_repeat(VK_CAPITAL, false, Some(30)));
+        assert!(is_caps_lock_repeat(VK_DBE_ALPHANUMERIC, true, Some(33)));
+        assert!(!is_caps_lock_repeat(VK_DBE_ALPHANUMERIC, true, Some(240)));
+        assert!(!is_caps_lock_repeat(VK_DBE_ALPHANUMERIC, true, None));
     }
 
     #[test]

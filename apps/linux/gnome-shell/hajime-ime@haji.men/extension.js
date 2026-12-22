@@ -188,11 +188,18 @@ export default class HajimeExtension extends Extension {
         const cursor = this._cursor();
         if (!cursor)
             return;
-        const moved = !this._anchor || cursor.y !== this._anchor.y || cursor.x < this._anchor.x;
+        const moved = !this._anchor || !this._sameLine(cursor, this._anchor) || cursor.x < this._anchor.x;
         if (moved)
             this._anchor = cursor;
         if (this._shown && (this._shown.follows || moved))
             this._place();
+    }
+
+    // 2 つの入力位置が同じ行にあるか．同じ行でも，英字(打ちかけのローマ字)とかなでは書体が違い，枠の上の端と高さが数画素変わるので，
+    // 上の端の値ではなく，枠の高さの真ん中が相手の枠に入るかで比べる
+    _sameLine(cursor, anchor) {
+        const middle = cursor.y + cursor.height / 2;
+        return middle >= anchor.y && middle <= anchor.y + anchor.height;
     }
 
     // GNOME Shell が覚えている入力位置(舞台の上の枠)．分からなければ null
@@ -200,8 +207,9 @@ export default class HajimeExtension extends Extension {
         const cursor = this._cursorActor;
         if (!cursor)
             return null;
-        const [x, y] = cursor.get_transformed_position();
-        const [width, height] = cursor.get_transformed_size();
+        // 目印は画面全体を覆う uiGroup の子なので，置いた位置がそのまま舞台の上の位置．get_transformed_position は，動いた直後には
+        // 配置し直す前の位置を返す(開いたばかりのウィンドウで，前の位置を入力中の文字の頭と取り違える)ので使わない
+        const {x, y, width, height} = cursor;
         return {x, y, width, height};
     }
 

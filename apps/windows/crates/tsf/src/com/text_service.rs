@@ -69,8 +69,6 @@ const STALL_LIMIT: Duration = Duration::from_millis(ipc::timing::ENGINE_STALL_MI
 const MENU_REGISTRATION_LENGTH: u32 = 64;
 /// 予約したキーで受け取った打鍵が，続けてキーのシンクにも届くのを待つ長さ
 const PRESERVED_ECHO_WINDOW: Duration = Duration::from_millis(500);
-/// 大文字のロックを戻すために送った CapsLock の打鍵が，続けて TSF にも届くのを待つ長さ
-const CAPS_LOCK_ECHO_WINDOW: Duration = Duration::from_millis(500);
 
 thread_local! {
     static ACTIVE: RefCell<Option<ComObject<TextService>>> = const { RefCell::new(None) };
@@ -118,8 +116,12 @@ struct Inner {
     preserved: Vec<Preserved>,
     /// 予約したキーで受け取った打鍵(仮想キー・受け取った時刻)．同じ打鍵がキーのシンクにも届く欄で 2 回扱わないため
     preserved_echo: Option<(u16, Instant)>,
-    /// 大文字のロックを戻すために CapsLock を送った時刻．その打鍵が TSF にも届くので，割り当てたキーとして扱わないため
-    caps_lock_echo: Option<Instant>,
+    /// 大文字のロックを戻すために送った CapsLock．その打鍵が TSF にも届くので，割り当てたキーとして扱わないため
+    caps_lock_echo: Resent,
+    /// 割り当てた CapsLock で OS が反転した大文字のロックを，キーを離したあとに戻すか
+    restores_caps_lock: bool,
+    /// 割り当てた CapsLock を前に押した時刻(押し続けたときのくり返しを見分ける)
+    caps_lock_at: Option<u32>,
     /// 入力していないときに予約する表のキー(エンジンは組み立て中に表のキーを返さないので，組み立て中はこれを使う)
     idle_chords: Vec<KeyChord>,
     /// 組み立て中に，候補をアプリに描いてもらうかを尋ねた結果と，渡している候補(ui_element)
@@ -304,6 +306,11 @@ fn is_imm32(context: &ITfContext) -> bool {
     handover::is_imm32(flags, has_extension, is_emulated)
 }
 
+/// 割り当てた Alt でアプリのメニューを動かさないために送ったキーか．アプリに渡し，Alt の単独押しは途切れさせない
+fn is_menu_mask(wparam: WPARAM) -> bool {
+    wparam.0 == usize::from(key::VK_MENU_MASK)
+}
+
 /// 入力先の種類を読む．前面のウィンドウのクラス名，文脈の状態，スレッドを有効にしたときの旗．どれも入力内容ではない
 fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) -> TargetInfo {
     let (keyboard_disabled, empty_context) = context.map_or((false, false), context_switches);
@@ -399,6 +406,10 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            if is_menu_mask(wparam) {
+                return Ok(false.into());
+            }
+            self.restore_caps_lock();
             // OnKeyDown で受け取らないキーを，ここで受け取ると答えない(答えると，アプリにキーが届かないことがある)
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
@@ -410,6 +421,11 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(true.into());
             }
             if self.presses_solo(context, wparam, lparam) {
+                // 受け取ってもアプリのメニューやアクセスキーが動くので，離す前に働きの無いキーを挟む．
+                // 押し続けたときのくり返しでも，アプリは Alt を押し直したとみなすことがあるので，そのたびに送る
+                if self.inner.borrow().solo.is_alone() {
+                    keyboard::mask_menu();
+                }
                 return Ok(true.into());
             }
             if self.holds_alt(wparam) {
@@ -426,8 +442,11 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
             if let Ok(vk) = u16::try_from(wparam.0) {
-                self.inner.borrow_mut().resent.released(vk);
+                let mut inner = self.inner.borrow_mut();
+                inner.resent.released(vk);
+                inner.caps_lock_echo.released(vk);
             }
+            self.restore_caps_lock();
             if self.held_solo(wparam, lparam).is_some() || self.holds_alt(wparam) {
                 return Ok(true.into());
             }
@@ -440,6 +459,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            if is_menu_mask(wparam) {
+                return Ok(false.into());
+            }
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
             };
@@ -457,10 +479,17 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(true.into());
             }
             if let Some(input) = self.caps_lock_input(context, wparam, lparam) {
+                let vk = wparam.0 as u16;
                 // OS は，TSF に渡す前に大文字のロックを反転している．割り当てたキーは，ロックをかけるために使わないので戻す
-                self.restore_caps_lock();
+                if vk == key::VK_CAPITAL {
+                    self.inner.borrow_mut().restores_caps_lock = true;
+                    self.restore_caps_lock();
+                }
                 // 押し続けたときのくり返しでは，切り替えを何度も行わない
-                if input.is_repeat == Some(true) {
+                let now = keyboard::message_time();
+                let last = self.inner.borrow_mut().caps_lock_at.replace(now);
+                let since_last = last.map(|last| now.wrapping_sub(last));
+                if key::is_caps_lock_repeat(vk, input.is_repeat == Some(true), since_last) {
                     return Ok(true.into());
                 }
                 return self.send_key(context, input);
@@ -746,35 +775,44 @@ impl TextService_Impl {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<ipc::KeyInput> {
-        if wparam.0 != usize::from(key::VK_CAPITAL) || self.is_caps_lock_echo() {
+        let vk = u16::try_from(wparam.0).ok()?;
+        let assigned = filter::wants_solo(self.inner.borrow().state.as_ref(), &Key::CapsLock);
+        let scan = ((lparam.0 >> 16) & 0xff) as u16;
+        if !key::is_caps_lock(vk, scan, assigned)
+            || (vk == key::VK_CAPITAL && self.is_caps_lock_echo())
+        {
             return None;
         }
         let raw = keyboard::read(wparam, lparam)?;
-        let input = key::translate(&raw)?;
+        let mut input = key::translate(&raw)?;
+        input.key = Key::CapsLock;
         let takes = filter::takes_caps_lock(self.inner.borrow().state.as_ref(), &input);
         (takes && !self.passes_secure_field(context)).then_some(input)
     }
 
     /// 割り当てた CapsLock を押したあとに，OS が反転した大文字のロックを戻す．
-    /// ロックがかかったときだけ戻す(かかっていたロックを外したのなら，そのまま)
+    /// ロックがかかったときだけ戻す(かかっていたロックを外したのなら，そのまま)．キーを押しているあいだは反転できないので，
+    /// 離すまで待つ(押したとき・どれかのキーを押したとき・離したときに呼ぶ)
     fn restore_caps_lock(&self) {
+        if !self.inner.borrow().restores_caps_lock || keyboard::caps_lock_pressed() {
+            return;
+        }
+        self.inner.borrow_mut().restores_caps_lock = false;
         if keyboard::caps_lock_on() {
-            self.inner.borrow_mut().caps_lock_echo = Some(Instant::now());
+            self.inner
+                .borrow_mut()
+                .caps_lock_echo
+                .record(key::VK_CAPITAL, Instant::now());
             keyboard::toggle_caps_lock();
         }
     }
 
     /// この打鍵は，大文字のロックを戻すために送ったものか
     fn is_caps_lock_echo(&self) -> bool {
-        let mut inner = self.inner.borrow_mut();
-        match inner.caps_lock_echo {
-            Some(at) if at.elapsed() <= CAPS_LOCK_ECHO_WINDOW => true,
-            Some(_) => {
-                inner.caps_lock_echo = None;
-                false
-            }
-            None => false,
-        }
+        self.inner
+            .borrow_mut()
+            .caps_lock_echo
+            .matches(key::VK_CAPITAL, false, Instant::now())
     }
 
     /// 押したことを受け取った Alt か
