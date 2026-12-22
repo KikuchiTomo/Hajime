@@ -739,7 +739,7 @@ public final class EngineService {
         if context.isSecure { dropPendingWork(of: session) }
         // キーを受けた時刻を知らせない DLL・アドオンでは，届いた時刻で同時打鍵を判定する
         if event.pressedAt == nil { event.pressedAt = arrivalTime() }
-        let result = current.input.handle(event, context: context)
+        let result = input.setsMode.map { current.input.handleModeKey(to: InputMode($0), context: context) } ?? current.input.handle(event, context: context)
         let actions = didProcessKey(result.actions, session: session, current: current, context: context)
         sessions[session]?.stoppedAt = now()
         return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)

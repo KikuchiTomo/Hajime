@@ -7,6 +7,9 @@ pub fn consumes(state: Option<&SessionState>, input: &KeyInput) -> bool {
     if state.is_composing {
         return true;
     }
+    if input.sets_mode.is_some() {
+        return switches_mode(state);
+    }
     let chord = normalized(&input.key, &input.modifiers);
     if state
         .consumed_keys
@@ -27,6 +30,16 @@ pub fn consumes(state: Option<&SessionState>, input: &KeyInput) -> bool {
         && types_text
         && !input.modifiers.control
         && !input.modifiers.alt
+}
+
+/// 入力モードを切り替えられる入力先か．「IME を使わない」のアプリでは，エンジンは本当のモードと別に英数と伝え，
+/// モードを変えるキーを受け取らない．そのときだけ，入力していないのに ¥ のキーが表に無い(core の WireTranslation)
+pub fn switches_mode(state: &SessionState) -> bool {
+    state.is_composing
+        || state
+            .consumed_keys
+            .iter()
+            .any(|bound| bound.key == Key::Yen)
 }
 
 /// アプリに渡したあとで英数のモードに戻すキーか(エンジンがゲームと見分けた入力先の Enter と Esc)．受け取るキーには使わない
@@ -165,6 +178,7 @@ mod tests {
             is_keypad: false,
             pressed_at: None,
             is_repeat: None,
+            sets_mode: None,
         }
     }
 
@@ -183,6 +197,29 @@ mod tests {
             passes_unlisted_keys: None,
             consumes_only_letters: None,
         }
+    }
+
+    #[test]
+    fn ime_on_と_ime_off_は_ime_を使わないアプリのほかで受け取る() {
+        let yen = KeyChord {
+            key: Key::Yen,
+            modifiers: plain(),
+        };
+        let mut on = input(Key::Kana, plain());
+        on.sets_mode = Some(InputMode::Japanese);
+        // 「かな」のキーが表に無くても受け取る．もう日本語でも受け取る(アプリに渡さない)
+        for mode in [InputMode::Direct, InputMode::Japanese] {
+            assert!(consumes(Some(&state(mode, false, vec![yen.clone()])), &on));
+        }
+        assert!(consumes(
+            Some(&state(InputMode::Japanese, true, vec![])),
+            &on
+        ));
+        assert!(!consumes(
+            Some(&state(InputMode::Direct, false, vec![])),
+            &on
+        ));
+        assert!(!consumes(None, &on));
     }
 
     #[test]

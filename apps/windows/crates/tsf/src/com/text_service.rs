@@ -569,6 +569,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 is_keypad: false,
                 pressed_at: None,
                 is_repeat: None,
+                sets_mode: None,
             };
             let eaten = self.send_key(context, input)?;
             if eaten.as_bool() {

@@ -156,6 +156,10 @@
         {
           "name": "isRepeat",
           "type": "bool?"
+        },
+        {
+          "name": "setsMode",
+          "type": "InputMode?"
         }
       ]
     },

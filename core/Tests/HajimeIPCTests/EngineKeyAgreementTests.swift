@@ -186,6 +186,68 @@ struct EngineKeyAgreementTests {
         #expect(again && back.mode == state.mode)
     }
 
+    /// ImeOn(VK_IME_ON)・ImeOff(VK_IME_OFF)の打鍵
+    private static func modeKey(_ mode: WireInputMode) -> WireKeyInput {
+        WireKeyInput(key: mode == .japanese ? .kana : .eisu, modifiers: plain, isKeypad: false, setsMode: mode)
+    }
+
+    /// DLL が ImeOn・ImeOff を受け取るか(apps/windows/crates/tsf/src/filter.rs の switches_mode と同じ判断)
+    private static func takesModeKey(_ state: WireSessionState) -> Bool {
+        state.isComposing || state.consumedKeys.contains { $0.key == .yen }
+    }
+
+    @Test("ImeOn は日本語入力，ImeOff は英数入力にする．何度押しても同じで，表で「かな」「英数」を切り替えにしていても切り替えない",
+          arguments: [ModeSwitchStyle.separate, .single], [InputStyle.romaji, .englishAuto, .thumbShift])
+    func modeKeys(style: ModeSwitchStyle, inputStyle: InputStyle) throws {
+        try settings.update {
+            $0.keymap = style.applied(to: $0.keymap)
+            $0.inputStyle = inputStyle
+        }
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { throw CancellationError() }
+        for mode in [WireInputMode.japanese, .japanese, .direct, .direct, .japanese] {
+            guard case .edit(let handled, _, let state) = service.handle(
+                WireRequest(id: 5, body: .key(session: session, input: Self.modeKey(mode), context: WireFieldContext(isSecure: false))), from: id).body else {
+                throw CancellationError()
+            }
+            #expect(handled)
+            #expect(state.mode == mode)
+            #expect(Self.takesModeKey(state))
+        }
+    }
+
+    @Test("組み立て中の ImeOn は続けて打て，ImeOff は確定して英数にする(「かな」「英数」のキーと同じ)", arguments: [InputStyle.romaji, .englishAuto])
+    func modeKeysWhileComposing(style: InputStyle) throws {
+        try settings.update { $0.inputStyle = style }
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { throw CancellationError() }
+        func send(_ input: WireKeyInput) throws -> (committed: String, state: WireSessionState) {
+            guard case .edit(let handled, let operations, let state) = service.handle(
+                WireRequest(id: 5, body: .key(session: session, input: input, context: WireFieldContext(isSecure: false))), from: id).body else { throw CancellationError() }
+            #expect(handled)
+            return (operations.reduce(into: "") { if case .commit(let text) = $1 { $0 += text } }, state)
+        }
+        for key in Self.characters("ka") { _ = try send(WireKeyInput(key: key, modifiers: Self.plain, isKeypad: false)) }
+        let on = try send(Self.modeKey(.japanese))
+        #expect(on.committed.isEmpty && on.state.isComposing && on.state.mode == .japanese)
+        let off = try send(Self.modeKey(.direct))
+        #expect(!off.committed.isEmpty && !off.state.isComposing && off.state.mode == .direct)
+    }
+
+    @Test("ImeOn・ImeOff は，IME を使わないアプリでは受け取らず，パスワードの欄ではモードを変えない")
+    func modeKeysElsewhere() throws {
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "game.exe", profile: .direct)] }
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { throw CancellationError() }
+        guard case .edit(_, _, let game) = service.handle(
+            WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "game.exe", isSecure: false))), from: id).body else { throw CancellationError() }
+        #expect(!Self.takesModeKey(game))
+        guard case .edit(_, _, let normal) = service.handle(
+            WireRequest(id: 3, body: .activate(session: session, context: WireFieldContext(applicationId: "notepad.exe", isSecure: false))), from: id).body else { throw CancellationError() }
+        #expect(Self.takesModeKey(normal))
+        let secure = WireFieldContext(applicationId: "notepad.exe", isSecure: true)
+        guard case .edit(let handled, _, let state) = service.handle(
+            WireRequest(id: 5, body: .key(session: session, input: Self.modeKey(.direct), context: secure)), from: id).body else { throw CancellationError() }
+        #expect(!handled && state.mode == normal.mode)
+    }
+
     @Test("IME を使わないアプリからほかのアプリに移ると，文字のキーをまた受け取る")
     func leavingDirectProfile() throws {
         try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "game.exe", profile: .direct)] }

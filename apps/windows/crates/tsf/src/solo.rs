@@ -94,6 +94,7 @@ pub fn input(key: Key, at: Option<u32>) -> KeyInput {
         is_keypad: false,
         pressed_at: at,
         is_repeat: None,
+        sets_mode: None,
     }
 }
 
