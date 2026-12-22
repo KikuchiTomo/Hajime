@@ -297,6 +297,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func setUrgent(_ urgent: Bool) { base.setUrgent(urgent) }
     public func setDeferring(_ deferring: Bool) { base.setDeferring(deferring) }
     public func consumeDeferredMiss() -> Bool { base.consumeDeferredMiss() }
+    public func consumeOverdue() -> Bool { base.consumeOverdue() }
+    public func setAnswersOverdueLightly(_ answers: Bool) { base.setAnswersOverdueLightly(answers) }
     public func setArrivalObserver(_ observer: (@MainActor () -> Void)?) { base.setArrivalObserver(observer) }
     /// 取り込んだ辞書と専門用語の辞書から引いた語が，今エンジンに渡している語と同じ読みだけを裏で求める．
     /// 語が違う読みは，語を渡し直すと前に求めた変換を捨てる(setAuxiliaryWords)．裏で求めているあいだに表示が別の読みを求めると，

@@ -19,22 +19,34 @@ final class UrgentLock: @unchecked Sendable {
     /// このスレッドが急ぐ処理の中か
     var isUrgent: Bool { condition.withLock { urgentThread === Thread.current } }
 
-    /// 取る．急ぐ処理の中で，ほかが使っていれば，待つ前に whenBusy を呼ぶ(使っている側にやめてもらうため)．whenBusy を呼んだかを返す
+    /// 取る．急ぐ処理の中で，ほかが使っていれば，待つ前に whenBusy を呼ぶ(使っている側にやめてもらうため)．
+    /// - Parameters:
+    ///   - deadline: 待つのをあきらめる時刻．nil なら取れるまで待つ
+    ///   - whenTaken: 新しく取ったときに，ほかのスレッドが whenBusy を呼べないうちに呼ぶ(前に使っていた側への頼みを消すため)
+    /// - Returns: 取れたか．false なら release を呼ばない
     @discardableResult
-    func acquire(whenBusy: () -> Void = {}) -> Bool {
+    func acquire(until deadline: ContinuousClock.Instant? = nil, whenBusy: () -> Void = {}, whenTaken: () -> Void = {}) -> Bool {
         let current = Thread.current
         condition.lock()
         defer { condition.unlock() }
         if owner === current {
             depth += 1
-            return false
+            return true
         }
-        let asks = urgentThread === current && owner != nil
-        if asks { whenBusy() }
-        while owner != nil || (urgentThread != nil && urgentThread !== current) { condition.wait() }
+        if urgentThread === current, owner != nil { whenBusy() }
+        while owner != nil || (urgentThread != nil && urgentThread !== current) {
+            guard let deadline else {
+                condition.wait()
+                continue
+            }
+            let rest = ContinuousClock.now.duration(to: deadline)
+            guard rest > .zero else { return false }
+            _ = condition.wait(until: Date(timeIntervalSinceNow: rest / .seconds(1)))
+        }
         owner = current
         depth = 1
-        return asks
+        whenTaken()
+        return true
     }
 
     func release() {

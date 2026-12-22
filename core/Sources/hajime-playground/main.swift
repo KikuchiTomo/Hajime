@@ -157,6 +157,8 @@ MainActor.assumeIsolated {
         defer { playground.removeMemory() }
         // 時間による切り替えをやめ，言語モデル(Zenzai・jinen)の結果を必ず待つ(負荷で評価の結果が変わらないように)
         if CommandLine.arguments.contains("--wait-for-models") { playground.engine.waitsForModels = true }
+        // 1 つの操作の中で言語モデルの計算を待つ時間の上限(秒)を替える．0 なら，上限に届いたときの結果になる(--wait-for-models を付けると上限なし)
+        if let limit = arguments.value(of: "--input-wait-limit").flatMap(Double.init) { playground.engine.inputWaitLimit = limit }
         // 打鍵が止まったあとの読み全体の求めを，ほかの処理にやめさせない決まりを使わない(同じバイナリで比べるため)
         if CommandLine.arguments.contains("--no-protect-settled") { ZenzaiHistory.protectsSettledRequest = false }
         // 文節の区切りの決まりのうち，あとから足した分を使わない(足す前と同じバイナリで比べるため)
@@ -300,6 +302,11 @@ MainActor.assumeIsolated {
                                        ledgerReadings: try arguments.value(of: "--ledger-readings").map {
                                            try String(contentsOfFile: $0, encoding: .utf8).split(whereSeparator: \.isNewline).map(String.init)
                                        })
+        } else if let file = arguments.value(of: "--stall-check") {
+            StallProbe.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService, terms: playground.terms,
+                           usesFusion: playground.usesFusion, rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 40,
+                           seed: arguments.value(of: "--seed").flatMap(UInt64.init) ?? 1, releases: CommandLine.arguments.contains("--release-models"),
+                           slow: arguments.value(of: "--pause-scale").flatMap(Double.init) ?? 1)
         } else if let file = arguments.value(of: "--evaluate-operations") {
             let presentations = (arguments.value(of: "--presentation") ?? CandidatePresentation.allCases.map(\.rawValue).joined(separator: ","))
                 .split(separator: ",").compactMap { CandidatePresentation(rawValue: String($0)) }
@@ -475,4 +482,11 @@ MainActor.assumeIsolated {
         print("起動できませんでした: \(error)")
         exit(1)
     }
+    // 裏の推論が続いているうちに静的な変数を片づけると，終わるときに落ちることがあるので，片づけずに終える
+    fflush(nil)
+    #if os(Windows)
+    exit(0)
+    #else
+    _exit(0)
+    #endif
 }

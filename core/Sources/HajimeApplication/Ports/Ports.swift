@@ -115,6 +115,10 @@ public protocol KanaKanjiConverting: AnyObject {
     func setDeferring(_ deferring: Bool)
     /// 前に呼んでから，待たずに裏へ回した変換があったか(返した候補が空でも「候補が無い」とは限らない)
     func consumeDeferredMiss() -> Bool
+    /// 前に呼んでから，言語モデルの計算を待つ時間の上限(DefaultSettings.inputWaitLimit)を過ぎて，待つのをやめた変換があったか
+    func consumeOverdue() -> Bool
+    /// 上限を過ぎたとき，言語モデルを使わない変換で答えるか(既定は true)．false なら候補なしを返す(確定は，見えている文をそのまま入れるため)
+    func setAnswersOverdueLightly(_ answers: Bool)
     /// 裏で求めていた変換が届いたときに呼ぶ処理を入れる
     func setArrivalObserver(_ observer: (@MainActor () -> Void)?)
     /// 打鍵が止まったあとの処理が使う変換(打鍵が止まったときの candidates(for:) と同じ問い)を，待たずに裏で求めておく．
@@ -139,6 +143,8 @@ extension KanaKanjiConverting {
     public func setUrgent(_ urgent: Bool) {}
     public func setDeferring(_ deferring: Bool) {}
     public func consumeDeferredMiss() -> Bool { false }
+    public func consumeOverdue() -> Bool { false }
+    public func setAnswersOverdueLightly(_ answers: Bool) {}
     public func setArrivalObserver(_ observer: (@MainActor () -> Void)?) {}
     public func prefetchCandidates(for reading: String) -> Bool { true }
     public func prepareSegmentationWords(for reading: String) -> Bool { true }
