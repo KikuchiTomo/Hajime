@@ -50,7 +50,7 @@ struct SyncPage: View {
                     }
                 }
             } header: {
-                Text(UIStrings.Sync.scopes)
+                SettingsHeading(UIStrings.Sync.scopes)
             }
         }
         .formStyle(.grouped)

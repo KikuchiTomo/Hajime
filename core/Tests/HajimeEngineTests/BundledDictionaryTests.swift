@@ -108,21 +108,30 @@ struct BundledDictionaryTests {
     }
 
     /// 本物の辞書(make test-zenzai が HAJIME_BUNDLED_DICTIONARY に場所を入れる)が確かめられ，起動を遅らせすぎないこと
-    @Test("取得した本物の辞書を確かめられる", .enabled(if: ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"] != nil))
+    @Test("取得した本物の辞書を確かめられる．かかる時間は，同じファイルを 1 つずつ読んでハッシュを求める時間を超えない",
+          .enabled(if: ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"] != nil))
     func acceptsRealDictionary() throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"])
         let url = URL(fileURLWithPath: path, isDirectory: true)
-        // ほかのビルドで手一杯の機械では，ファイルの読み込みを待って 1 回ごとの時間が大きく揺れる．
-        // LatencyProbeTests と同じく何回か測り，最も速い回で比べる
-        var elapsed: [Duration] = []
-        for _ in 0..<3 {
+        let manifest = try String(contentsOf: url.appendingPathComponent(BundledDictionary.manifestName), encoding: .utf8)
+        let files = try BundledDictionary.parse(manifest).map { url.appendingPathComponent($0.path) }
+        // 秒数の上限では，機械の速さとほかの仕事の混み具合で結果が変わる．同じ機械で，並べずに読んだ時間と比べる．
+        // 先に 1 つずつ読む側を測り，どちらもファイルがメモリーに載った状態にそろえる．何回か測り，最も速い回で比べる
+        var oneByOne: [Duration] = [], verifying: [Duration] = []
+        for round in 0..<3 {
+            let plain = try ContinuousClock().measure {
+                for file in files {
+                    let (handle, _) = try #require(FileDigest.openRegularFile(at: file))
+                    _ = try FileDigest.sha256(of: handle, maximumBytes: DefaultSettings.maximumBundledDictionaryFileBytes)
+                }
+            }
+            if round > 0 { oneByOne.append(plain) }
             var dictionary: BundledDictionary?
-            elapsed.append(try ContinuousClock().measure { dictionary = try BundledDictionary.verified(at: url) })
+            verifying.append(try ContinuousClock().measure { dictionary = try BundledDictionary.verified(at: url) })
             #expect(dictionary?.url == url)
         }
-        print("同梱の辞書の確認にかかった時間: \(elapsed)")
-        // 辞書 0.6.0(約 1,029 万語，約 810 MB)は，CI の 4 コアの機械で 2.2 秒かかる．入れたあとの初めての起動だけの時間
-        #expect(elapsed.min()! < .seconds(4), "どの回も 4 秒を超えた: \(elapsed)")
+        print("同梱の辞書の確認にかかった時間: \(verifying)．1 つずつ読んだとき: \(oneByOne)")
+        #expect(verifying.min()! < oneByOne.min()!, "並べて確かめても速くならない: \(verifying)，1 つずつ: \(oneByOne)")
     }
 
     @Test("ディレクトリの外を指すパスや形の正しくない行を受け付けない", arguments: [

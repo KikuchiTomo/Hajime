@@ -6,7 +6,7 @@ struct AssociationSection: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        Section(UIStrings.Arrange.associative) {
+        Section(heading: UIStrings.Arrange.associative) {
             ResettableToggle(model: model, title: UIStrings.Arrange.associationEnabled, keyPath: \.association, name: UIStrings.Association.enabled)
             ResettableToggle(model: model, title: UIStrings.Arrange.associationHint, keyPath: \.showsAssociationHint, name: UIStrings.Association.hint)
                 .disabled(model, unless: \.association)
@@ -30,7 +30,7 @@ struct AssociationSection: View {
                                          isLast: index == model.settings.associationDictionaries.count - 1)
             }
         } header: {
-            Text(UIStrings.Association.dictionaries)
+            SettingsHeading(UIStrings.Association.dictionaries)
         } footer: {
             // 一覧についての 1 行は一覧のすぐ下に，読み込めるファイルの見本は取り込むボタンの下に置く
             VStack(alignment: .leading, spacing: DesignTokens.Size.Space.group) {

@@ -21,38 +21,15 @@ struct WordLanguagePage: View {
             Section {
                 ExampleToggle(model: model, title: UIStrings.Features.usesContext, keyPath: \.wordLanguage.usesContext,
                               example: UIStrings.Features.usesContextExample)
-                DetailsRows(model: model, details: .language, changes: [SettingsChange(\.wordLanguage.avoidsOffensive), SettingsChange(\.englishSkipLength)]) {
+                DetailsRows(model: model, details: .language, changes: [SettingsChange(\.wordLanguage.avoidsOffensive), SettingsChange(\.englishSkipLength), SettingsChange(\.wordLanguage.rules)]) {
                     ResettableToggle(model: model, title: UIStrings.Features.avoidsOffensive, keyPath: \.wordLanguage.avoidsOffensive)
-                    ResettableStepper(model: model, title: UIStrings.More.englishSkipLength, keyPath: \.englishSkipLength, range: DefaultSettings.englishSkipLengthRange,
+                    ResettableStepper(model: model, title: UIStrings.Arrange.englishSkipLength, keyPath: \.englishSkipLength, range: DefaultSettings.englishSkipLengthRange, name: UIStrings.More.englishSkipLength,
                                       value: UIStrings.More.skipLength)
                 }
             } header: {
-                Text(UIStrings.Features.languageJudging)
+                SettingsHeading(UIStrings.Features.languageJudging)
             }
-            Section(UIStrings.Arrange.englishCandidates) {
-                ExampleToggle(model: model, title: UIStrings.Extras.englishTermCandidates, keyPath: \.englishTermCandidates,
-                              example: UIStrings.Extras.englishTermCandidatesExample)
-                ResettableToggle(model: model, title: UIStrings.Extras.englishWordCandidates, keyPath: \.englishWordCandidates)
-                ResettableStepper(model: model, title: UIStrings.Extras.commonEnglishWordPosition, keyPath: \.commonEnglishWordPosition, range: DefaultSettings.englishWordPositionRange,
-                                  value: UIStrings.Extras.englishWordPositionValue)
-                    .disabled(model, unless: \.englishWordCandidates)
-                DetailsRows(model: model, details: .englishWords, changes: [SettingsChange(\.otherEnglishWordPosition), SettingsChange(\.otherEnglishWordMinimumLength)]) {
-                    Group {
-                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordPosition, keyPath: \.otherEnglishWordPosition, range: DefaultSettings.otherEnglishWordPositionRange,
-                                          value: UIStrings.Extras.englishWordPositionValue)
-                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordMinimumLength, keyPath: \.otherEnglishWordMinimumLength, range: DefaultSettings.otherEnglishWordMinimumLengthRange,
-                                          value: UIStrings.Extras.englishWordLengthValue)
-                    }
-                    .disabled(model, unless: \.englishWordCandidates)
-                }
-            }
-            wordList(title: UIStrings.Features.englishWords, language: .english,
-                     empty: UIStrings.Features.englishWordsEmpty)
-            BuiltLater(stage: 1) {
-                wordList(title: UIStrings.Features.japaneseWords, language: .japanese,
-                         empty: UIStrings.Features.japaneseWordsEmpty)
-            }
-            BuiltLater(stage: 2) {
+            DetailsSections(details: .language) {
                 Section {
                     HStack {
                         TextField(UIStrings.Features.languageRuleWord, text: $ruleWord, prompt: Text(UIStrings.Features.languageRuleWord))
@@ -89,20 +66,18 @@ struct WordLanguagePage: View {
                         }
                     }
                 } header: {
-                    Text(UIStrings.Features.languageRules)
+                    SettingsHeading(UIStrings.Features.languageRules)
                 }
             }
-            BuiltLater(stage: 3) {
-                Section {
-                    RuleListEditor(model: model, spec: .englishTerms, labels: .init(
-                        key: UIStrings.Extras.englishTermPlaceholder, value: nil, keyPrompt: UIStrings.Extras.englishTermPrompt,
-                        empty: UIStrings.Extras.englishTermsEmpty))
-                        .disabled(model, unless: \.englishTermCandidates)
-                } header: {
-                    Text(UIStrings.Extras.englishTerms)
-                }
+            wordList(title: UIStrings.Features.englishWords, language: .english,
+                     empty: UIStrings.Features.englishWordsEmpty)
+            BuiltLater(stage: 1) {
+                wordList(title: UIStrings.Features.japaneseWords, language: .japanese,
+                         empty: UIStrings.Features.japaneseWordsEmpty)
+            }
+            BuiltLater(stage: 2) {
                 if let preview = model.previewLanguage {
-                    Section(UIStrings.Features.tryLanguage) {
+                    Section(heading: UIStrings.Features.tryLanguage) {
                         TextField(UIStrings.Features.tryPlaceholder, text: $sample)
                             .textFieldStyle(.roundedBorder)
                         TextField(UIStrings.Features.tryPreceding, text: $preceding)
@@ -115,6 +90,33 @@ struct WordLanguagePage: View {
                                 }
                             }
                         }
+                    }
+                }
+                Section(heading: UIStrings.Arrange.englishCandidates) {
+                    ExampleToggle(model: model, title: UIStrings.Arrange.englishTermsShown, keyPath: \.englishTermCandidates,
+                                  example: UIStrings.Extras.englishTermCandidatesExample, name: UIStrings.Extras.englishTermCandidates)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.englishWordsInSentence, keyPath: \.englishWordCandidates, name: UIStrings.Extras.englishWordCandidates)
+                    ResettableStepper(model: model, title: UIStrings.Arrange.commonWordPosition, keyPath: \.commonEnglishWordPosition, range: DefaultSettings.englishWordPositionRange, name: UIStrings.Extras.commonEnglishWordPosition,
+                                      value: UIStrings.Extras.englishWordPositionValue)
+                        .disabled(model, unless: \.englishWordCandidates)
+                    DetailsRows(model: model, details: .englishWords, changes: [SettingsChange(\.otherEnglishWordPosition), SettingsChange(\.otherEnglishWordMinimumLength), SettingsChange(\.englishTerms)]) {
+                        Group {
+                            ResettableStepper(model: model, title: UIStrings.Arrange.otherWordPosition, keyPath: \.otherEnglishWordPosition, range: DefaultSettings.otherEnglishWordPositionRange, name: UIStrings.Extras.otherEnglishWordPosition,
+                                              value: UIStrings.Extras.englishWordPositionValue)
+                            ResettableStepper(model: model, title: UIStrings.Arrange.otherWordLength, keyPath: \.otherEnglishWordMinimumLength, range: DefaultSettings.otherEnglishWordMinimumLengthRange, name: UIStrings.Extras.otherEnglishWordMinimumLength,
+                                              value: UIStrings.Extras.englishWordLengthValue)
+                        }
+                        .disabled(model, unless: \.englishWordCandidates)
+                    }
+                }
+                DetailsSections(details: .englishWords) {
+                    Section {
+                        RuleListEditor(model: model, spec: .englishTerms, labels: .init(
+                            key: UIStrings.Extras.englishTermPlaceholder, value: nil, keyPrompt: UIStrings.Extras.englishTermPrompt,
+                            empty: UIStrings.Extras.englishTermsEmpty))
+                            .disabled(model, unless: \.englishTermCandidates)
+                    } header: {
+                        SettingsHeading(UIStrings.Extras.englishTerms)
                     }
                 }
             }
@@ -161,7 +163,7 @@ struct WordLanguagePage: View {
     }
 
     private func wordList(title: String, language: WordLanguage, empty: String) -> some View {
-        Section(title) {
+        Section(heading: title) {
             RuleListEditor(model: model, spec: .languageWords(language), labels: .init(
                 key: UIStrings.Features.wordPlaceholder, value: nil, empty: empty))
         }

@@ -427,6 +427,13 @@ public final class EngineService {
             if let caret = context.caret { lastAnchor = caret }
             let actions = current.input.reconvert(text, reading: reading, context: InputContext(context, settings: settings.current))
             return edit(actions, handled: true, session: session, anchor: context.caret ?? lastAnchor)
+        case .requestReconversion(let session, let context):
+            // 入力メニューの「再変換」．再変換のキーと同じ答え(確定を取り消した変換か，選んでいる文字の求め)を返す
+            guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+            if let caret = context.caret { lastAnchor = caret }
+            return edit(context.isSecure ? leaveForSecureField(session, input: current.input)
+                            : current.input.requestReconversion(context: InputContext(context, settings: settings.current)),
+                        handled: true, session: session, anchor: context.caret ?? lastAnchor)
         case .openHandwriting(let session, let context):
             // 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -520,6 +527,9 @@ public final class EngineService {
                 let name = services.setAsideSettingsFile
                 services.setAsideSettingsFile = nil
                 return fields { () throws(SettingsFields.Failure) in try SettingsFields.setAsideFile(name) }
+            }
+            if names == [SettingsFields.modelStatusesName] {
+                return fields { () throws(SettingsFields.Failure) in try SettingsFields.modelStatuses(services.modelStatuses()) }
             }
             return fields { () throws(SettingsFields.Failure) in
                 let read = try SettingsFields.read(defaults ? DefaultSettings.settings : settings.current, names: names)

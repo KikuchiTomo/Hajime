@@ -202,6 +202,8 @@ pub fn layout(
         // まとまりの行は 1 枚のカードに区切り線で並べる(macOS の Form の grouped)．行と行のあいだは空けない
         if shown > 0 {
             y += size::SECTION_GAP;
+        } else if section.title.is_some() {
+            y += size::FIRST_SECTION_GAP;
         }
         shown += 1;
         let title = section.title.map(|_| {
@@ -1804,7 +1806,7 @@ mod tests {
             .find(|(path, _)| *path == "listSegmentAlternatives")
             .unwrap();
         let title = Estimate.width(
-            crate::strings::more::LIST_SEGMENT_ALTERNATIVES,
+            crate::strings::arrange::LIST_SEGMENT_ALTERNATIVES,
             TextKind::Body,
         );
         assert_eq!(segment.icon.x, segment.label.x + title + space::GROUP);

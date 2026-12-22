@@ -45,6 +45,15 @@ public enum SettingsFields {
         try text(of: [setAsideFileName: name.map(JSONValue.string) ?? .null])
     }
 
+    /// 設定の画面が読む，設定のファイルに無い項目の名前．2 つの AI モデルの状態(LanguageModelStatus の値)．
+    /// 設定の「情報」のページがこの名前だけで頼んだときに答える(すべての項目を読むときと，書き込みでは扱わない)
+    public static let modelStatusesName = "languageModelStatuses"
+
+    /// languageModelStatuses だけを頼んだ読み出しの答え(JSON のオブジェクト)
+    public static func modelStatuses(_ value: LanguageModelStatuses?) throws(Failure) -> String {
+        try text(of: [modelStatusesName: value.map { .object(["main": .string($0.main.rawValue), "second": .string($0.second.rawValue)]) } ?? .null])
+    }
+
     /// values(項目の名前から値への JSON のオブジェクト)を settings に重ねる．
     /// 値は設定のファイルを読むときと同じに読み，範囲の外の値は範囲に収める(Settings.clampToValidRanges)．
     /// 読めない値は今の値のまま．返すのは重ねた設定と，書いた項目の名前
