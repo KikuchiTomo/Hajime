@@ -152,11 +152,13 @@ private struct InputTab: View {
                 ResettablePicker(model: model, title: UIStrings.Settings.brackets, keyPath: \.brackets, label: UIStrings.Settings.label(for:))
                 ResettablePicker(model: model, title: UIStrings.Settings.slash, keyPath: \.slash, label: UIStrings.Settings.label(for:))
                 ResettableToggle(model: model, title: UIStrings.Settings.autoClosingBrackets, keyPath: \.autoClosingBrackets)
-                ResettablePicker(model: model, title: UIStrings.Settings.alphanumericSpacing, keyPath: \.alphanumericSpacing, label: UIStrings.Settings.label(for:))
+                ResettablePicker(model: model, title: UIStrings.Arrange.alphanumericSpacing, keyPath: \.alphanumericSpacing, name: UIStrings.Settings.alphanumericSpacing, label: UIStrings.Settings.label(for:))
                 DetailsRows(model: model, details: .characters, changes: [SettingsChange(\.yenKey), SettingsChange(\.numberSeparators), SettingsChange(\.alphanumericHyphen), SettingsChange(\.spaceWidth), SettingsChange(\.numberWidth), SettingsChange(\.alphabetWidth)]) {
                     ResettablePicker(model: model, title: UIStrings.Choice.yenKey, keyPath: \.yenKey, label: UIStrings.Choice.label(for:))
-                    ResettableToggle(model: model, title: UIStrings.Settings.numberSeparators, keyPath: \.numberSeparators)
-                    ResettableToggle(model: model, title: UIStrings.Settings.alphanumericHyphen, keyPath: \.alphanumericHyphen)
+                    ExampleToggle(model: model, title: UIStrings.Arrange.numberSeparators, keyPath: \.numberSeparators,
+                                  example: UIStrings.Settings.numberSeparatorsExample, titleWidth: exampleTitleWidth, name: UIStrings.Settings.numberSeparators)
+                    ExampleToggle(model: model, title: UIStrings.Arrange.alphanumericHyphen, keyPath: \.alphanumericHyphen,
+                                  example: UIStrings.Settings.alphanumericHyphenExample, titleWidth: exampleTitleWidth, name: UIStrings.Settings.alphanumericHyphen)
                     ResettablePicker(model: model, title: UIStrings.Settings.spaceWidth, keyPath: \.spaceWidth, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.Settings.numberWidth, keyPath: \.numberWidth, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.More.alphabetWidth, keyPath: \.alphabetWidth, label: UIStrings.Settings.label(for:))
@@ -166,7 +168,7 @@ private struct InputTab: View {
                 Section(heading: UIStrings.Arrange.lettersAndCommit) {
                     ResettableToggle(model: model, title: UIStrings.More.shiftStartsAlphabet, keyPath: \.shiftStartsAlphabet)
                     Text(UIStrings.More.shiftStartsAlphabetNote).font(.caption).foregroundStyle(.secondary)
-                    ResettableToggle(model: model, title: UIStrings.Settings.cyclesLetterCase, keyPath: \.cyclesLetterCase)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.cyclesLetterCase, keyPath: \.cyclesLetterCase, name: UIStrings.Settings.cyclesLetterCase)
                     ResettableToggle(model: model, title: UIStrings.Settings.punctuationCommits, keyPath: \.punctuationCommits)
                     ResettableToggle(model: model, title: UIStrings.Settings.questionExclamationCommits, keyPath: \.questionExclamationCommits)
                 }
@@ -189,6 +191,11 @@ private struct InputTab: View {
         }
         .formStyle(.grouped)
     }
+
+    /// 見本のタグの左の端をそろえる
+    private var exampleTitleWidth: CGFloat {
+        ExampleToggle.titleWidth([UIStrings.Arrange.numberSeparators, UIStrings.Arrange.alphanumericHyphen])
+    }
 }
 
 /// 入力方式とキー配列．英字入力と親指シフト入力の項目は，その入力方式を選んだときだけ出す
@@ -198,7 +205,7 @@ private struct InputStyleRows: View {
     var body: some View {
         let style = model.settings.inputStyle
         // 英字入力(自動)を選んだときだけ，名前のすぐ後ろに打った英文が日本語になる見本を出す
-        let titleWidth = ExampleToggle.titleWidth([UIStrings.Choice.inputStyle, UIStrings.Choice.englishInputLiveConversion])
+        let titleWidth = ExampleToggle.titleWidth([UIStrings.Arrange.inputStyle, UIStrings.Choice.englishInputLiveConversion])
         InputStylePicker(model: model, titleWidth: titleWidth)
         if style == .english {
             ExampleToggle(model: model, title: UIStrings.Choice.englishInputLiveConversion, keyPath: \.englishInputLiveConversion,
@@ -223,8 +230,8 @@ private struct InputStylePicker: View {
     let titleWidth: CGFloat
 
     var body: some View {
-        ResettablePicker(model: model, title: UIStrings.Choice.inputStyle, keyPath: \.inputStyle,
-                         example: model.settings.inputStyle == .englishAuto ? UIStrings.Choice.englishAutoExample : nil, titleWidth: titleWidth,
+        ResettablePicker(model: model, title: UIStrings.Arrange.inputStyle, keyPath: \.inputStyle,
+                         example: model.settings.inputStyle == .englishAuto ? UIStrings.Choice.englishAutoExample : nil, titleWidth: titleWidth, name: UIStrings.Choice.inputStyle,
                          label: UIStrings.Choice.label(for:))
     }
 }
@@ -238,8 +245,8 @@ private struct ConversionTab: View {
             Section(heading: UIStrings.Arrange.precisionAndOrder) {
                 ResettablePicker(model: model, title: UIStrings.Settings.zenzaiModel, keyPath: \.zenzaiModel, label: UIStrings.Settings.label(for:))
                 ZenzaiCombinedNote(model: model)
-                ResettableToggle(model: model, title: UIStrings.More.contextualSegmentCandidates, keyPath: \.contextualSegmentCandidates)
-                ResettableToggle(model: model, title: UIStrings.Settings.candidateReranking, keyPath: \.candidateReranking)
+                ResettableToggle(model: model, title: UIStrings.Arrange.segmentOrder, keyPath: \.contextualSegmentCandidates, name: UIStrings.More.contextualSegmentCandidates)
+                ResettableToggle(model: model, title: UIStrings.Arrange.candidateOrder, keyPath: \.candidateReranking, name: UIStrings.Settings.candidateReranking)
                 DetailsRows(model: model, details: .model, changes: [SettingsChange(\.jinenModel)]) {
                     ResettablePicker(model: model, title: UIStrings.Settings.jinenModel, keyPath: \.jinenModel) { choice in
                         UIStrings.Settings.label(for: choice, automaticResult: model.automaticJinenModel?())
@@ -251,26 +258,26 @@ private struct ConversionTab: View {
                 ResettableToggle(model: model, title: UIStrings.Features.prefersKatakana, keyPath: \.prefersKatakana)
             }
             Section(heading: UIStrings.Settings.specialConversion) {
-                ResettableToggle(model: model, title: UIStrings.Settings.dateConversion, keyPath: \.dateConversion)
+                ResettableToggle(model: model, title: UIStrings.Arrange.date, keyPath: \.dateConversion, name: UIStrings.Settings.dateConversion)
                 ResettableToggle(model: model, title: UIStrings.Features.calculation, keyPath: \.calculation)
-                ResettableToggle(model: model, title: UIStrings.Features.postalCode, keyPath: \.postalCodeConversion)
-                ResettableToggle(model: model, title: UIStrings.Settings.numberFormConversion, keyPath: \.numberFormConversion)
+                ResettableToggle(model: model, title: UIStrings.Arrange.postalCode, keyPath: \.postalCodeConversion, name: UIStrings.Features.postalCode)
+                ResettableToggle(model: model, title: UIStrings.Arrange.numberForms, keyPath: \.numberFormConversion, name: UIStrings.Settings.numberFormConversion)
                 DetailsRows(model: model, details: .special, changes: [SettingsChange(\.numberFormGrouped), SettingsChange(\.numberFormCircled), SettingsChange(\.numberFormParenthesized), SettingsChange(\.numberFormKanji), SettingsChange(\.numberFormRoman), SettingsChange(\.valueConversion)]) {
                     Group {
                         ResettableToggle(model: model, title: UIStrings.Settings.numberFormGrouped, keyPath: \.numberFormGrouped)
                         ResettableToggle(model: model, title: UIStrings.Settings.numberFormCircled, keyPath: \.numberFormCircled)
-                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormParenthesized, keyPath: \.numberFormParenthesized)
+                        ResettableToggle(model: model, title: UIStrings.Arrange.parenthesizedNumbers, keyPath: \.numberFormParenthesized, name: UIStrings.Settings.numberFormParenthesized)
                         ResettableToggle(model: model, title: UIStrings.Settings.numberFormKanji, keyPath: \.numberFormKanji)
                         ResettableToggle(model: model, title: UIStrings.Settings.numberFormRoman, keyPath: \.numberFormRoman)
                     }
                     .disabled(model, unless: \.numberFormConversion)
-                    ResettableToggle(model: model, title: UIStrings.Settings.valueConversion, keyPath: \.valueConversion)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.values, keyPath: \.valueConversion, name: UIStrings.Settings.valueConversion)
                 }
             }
             BuiltLater(stage: 1) {
                 Section(heading: UIStrings.Arrange.expression) {
-                    ResettableToggle(model: model, title: UIStrings.Settings.proofreading, keyPath: \.proofreading)
-                    ResettableToggle(model: model, title: UIStrings.Settings.misuseNotes, keyPath: \.misuseNotes)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.proofreading, keyPath: \.proofreading, name: UIStrings.Settings.proofreading)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.misuse, keyPath: \.misuseNotes, name: UIStrings.Settings.misuseNotes)
                 }
             }
             BuiltLater(stage: 2) {

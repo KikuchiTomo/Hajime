@@ -8,7 +8,7 @@ struct CorrectionPage: View {
     var body: some View {
         Form {
             Section(heading: UIStrings.Arrange.correctionSection) {
-                ResettablePicker(model: model, title: UIStrings.Choice.typoCorrection, keyPath: \.typoCorrection, label: UIStrings.Choice.label(for:))
+                ResettablePicker(model: model, title: UIStrings.Arrange.correctionScope, keyPath: \.typoCorrection, name: UIStrings.Choice.typoCorrection, label: UIStrings.Choice.label(for:))
                 ResettablePicker(model: model, title: UIStrings.More.correctionSensitivity, keyPath: \.correctionSensitivity, label: UIStrings.More.label(for:))
                     .disabled(model, unless: \.typoCorrection, is: .standard)
                 ResettableToggle(model: model, title: UIStrings.More.showsSuggestions, keyPath: \.showsSuggestions)
@@ -29,7 +29,7 @@ struct CorrectionPage: View {
                             SecondsSlider(title: UIStrings.More.reviewCorrectionTimeout, value: model.binding(\.reviewCorrectionTimeout), range: DefaultSettings.reviewCorrectionTimeoutRange, step: DefaultSettings.correctionTimeoutStep)
                         }
                         ResettableRow(model: model, keyPath: \.lateCorrectionTimeout) {
-                            SecondsSlider(title: UIStrings.More.lateCorrectionTimeout, value: model.binding(\.lateCorrectionTimeout), range: DefaultSettings.lateCorrectionTimeoutRange, step: DefaultSettings.correctionTimeoutStep)
+                            SecondsSlider(title: UIStrings.Arrange.lateCorrectionTimeout, value: model.binding(\.lateCorrectionTimeout), range: DefaultSettings.lateCorrectionTimeoutRange, step: DefaultSettings.correctionTimeoutStep, name: UIStrings.More.lateCorrectionTimeout)
                         }
                     }
                     .disabled(model, unless: \.typoCorrection, is: .standard)

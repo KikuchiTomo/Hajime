@@ -1806,7 +1806,7 @@ mod tests {
             .find(|(path, _)| *path == "listSegmentAlternatives")
             .unwrap();
         let title = Estimate.width(
-            crate::strings::more::LIST_SEGMENT_ALTERNATIVES,
+            crate::strings::arrange::LIST_SEGMENT_ALTERNATIVES,
             TextKind::Body,
         );
         assert_eq!(segment.icon.x, segment.label.x + title + space::GROUP);

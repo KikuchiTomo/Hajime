@@ -45,8 +45,9 @@ struct CommandsPage: View {
             }
             BuiltLater(stage: 1) {
                 Section {
-                    ResettableToggle(model: model, title: UIStrings.Extras.conversionMacros, keyPath: \.conversionMacros)
-                    ResettableToggle(model: model, title: UIStrings.Extras.macroSkipsSameReading, keyPath: \.macroSkipsSameReading)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.conversionMacros, keyPath: \.conversionMacros, name: UIStrings.Extras.conversionMacros)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.macroSkipsSameReading, keyPath: \.macroSkipsSameReading, name: UIStrings.Extras.macroSkipsSameReading)
+                    Text(UIStrings.Arrange.macroSkipsNote).font(.caption).foregroundStyle(.secondary)
                     // 試す語と読み．チップの {text} と {reading} の値，形の欄の下の結果，下の「試す」の結果に使う
                     HStack {
                         TextField(UIStrings.Extras.tryMacroWord, text: $sampleText, prompt: Text(UIStrings.Extras.tryMacroWord))

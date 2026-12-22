@@ -24,16 +24,17 @@ struct PalettePage: View {
                     .frame(maxWidth: .infinity)
             }
             Section(heading: UIStrings.Arrange.paletteSection) {
-                ResettableToggle(model: model, title: UIStrings.Palette.enabled, keyPath: \.palette)
+                ResettableToggle(model: model, title: UIStrings.Arrange.paletteEnabled, keyPath: \.palette, name: UIStrings.Palette.enabled)
                 ResettableToggle(model: model, title: UIStrings.Features.handwriting, keyPath: \.handwriting)
                 ResettableToggle(model: model, title: UIStrings.Palette.closesAfterInsert, keyPath: \.paletteClosesAfterInsert)
                     .disabled(model, unless: \.palette)
             }
             Section(heading: UIStrings.Arrange.paletteHistory) {
                 Group {
-                    ResettableToggle(model: model, title: UIStrings.Palette.recordsHistory, keyPath: \.paletteRecordsHistory)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.paletteRecordsHistory, keyPath: \.paletteRecordsHistory, name: UIStrings.Palette.recordsHistory)
                     if let clear = model.clearPaletteHistory {
-                        Button(UIStrings.Palette.clearHistory) { confirmingClear = true }
+                        Button(UIStrings.Arrange.paletteClearHistory) { confirmingClear = true }
+                            .accessibilityLabel(UIStrings.Palette.clearHistory)
                             .confirmationDialog(UIStrings.Palette.clearHistoryQuestion, isPresented: $confirmingClear) {
                                 Button(UIStrings.Palette.clearHistory, role: .destructive) { clear() }
                             } message: {
@@ -45,10 +46,10 @@ struct PalettePage: View {
             }
             Section(heading: UIStrings.Arrange.paletteKeys) {
                 Group {
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.emojiKey, name: UIStrings.Palette.emojiKey, command: .emojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.symbolKey, name: UIStrings.Palette.symbolKey, command: .symbolPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kaomojiKey, name: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
-                    PaletteKeyRow(model: model, title: UIStrings.Palette.kanjiKey, name: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteEmojiKey, name: UIStrings.Palette.emojiKey, command: .emojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteSymbolKey, name: UIStrings.Palette.symbolKey, command: .symbolPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteKaomojiKey, name: UIStrings.Palette.kaomojiKey, command: .kaomojiPalette)
+                    PaletteKeyRow(model: model, title: UIStrings.Arrange.paletteKanjiKey, name: UIStrings.Palette.kanjiKey, command: .kanjiPalette)
                     if let navigation {
                         Button(UIStrings.Palette.openKeys) { navigation.page = .keys }
                     }
@@ -85,7 +86,7 @@ struct PalettePage: View {
                         ResettableStepper(model: model, title: UIStrings.Palette.frequentRows, keyPath: \.paletteFrequentRows, range: DefaultSettings.paletteFrequentRowsRange)
                             .disabled(model, unless: \.paletteRecordsHistory)
                         Group {
-                            ResettableToggle(model: model, title: UIStrings.Palette.showsUnicodeName, keyPath: \.paletteShowsUnicodeName)
+                            ResettableToggle(model: model, title: UIStrings.Arrange.paletteUnicodeName, keyPath: \.paletteShowsUnicodeName, name: UIStrings.Palette.showsUnicodeName)
                             ResettableToggle(model: model, title: UIStrings.Palette.showsReadings, keyPath: \.paletteShowsReadings)
                             ResettableToggle(model: model, title: UIStrings.Palette.showsShortcodes, keyPath: \.paletteShowsShortcodes)
                             ResettableToggle(model: model, title: UIStrings.Palette.showsCodePoints, keyPath: \.paletteShowsCodePoints)

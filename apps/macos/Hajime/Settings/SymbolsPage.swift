@@ -12,7 +12,7 @@ struct SymbolsPage: View {
             EmojiSection(model: model)
             Section(heading: UIStrings.Arrange.symbols) {
                 ResettableToggle(model: model, title: UIStrings.Settings.symbolConversion, keyPath: \.symbolConversion)
-                ResettableToggle(model: model, title: UIStrings.Settings.latexConversion, keyPath: \.latexConversion)
+                ResettableToggle(model: model, title: UIStrings.Arrange.latex, keyPath: \.latexConversion, name: UIStrings.Settings.latexConversion)
             }
             BuiltLater(stage: 1) {
                 section(.key)

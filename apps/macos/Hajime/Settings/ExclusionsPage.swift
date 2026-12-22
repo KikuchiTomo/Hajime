@@ -81,8 +81,8 @@ struct ExclusionsPage: View {
                 }
             }
             Section(heading: UIStrings.Arrange.editors) {
-                ResettableToggle(model: model, title: UIStrings.More.terminalCommands, keyPath: \.terminalCommands)
-                ResettableToggle(model: model, title: UIStrings.Settings.escapeSwitchesToDirect, keyPath: \.escapeSwitchesToDirect)
+                ResettableToggle(model: model, title: UIStrings.Arrange.terminalCommands, keyPath: \.terminalCommands, name: UIStrings.More.terminalCommands)
+                ResettableToggle(model: model, title: UIStrings.Arrange.escapeToDirect, keyPath: \.escapeSwitchesToDirect, name: UIStrings.Settings.escapeSwitchesToDirect)
                 ResettableToggle(model: model, title: UIStrings.Arrange.restrainsLiveConversion, keyPath: \.restrainsLiveConversionInCode,
                                  name: UIStrings.More.restrainsLiveConversionInCode)
             }

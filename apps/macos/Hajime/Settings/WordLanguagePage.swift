@@ -23,7 +23,7 @@ struct WordLanguagePage: View {
                               example: UIStrings.Features.usesContextExample)
                 DetailsRows(model: model, details: .language, changes: [SettingsChange(\.wordLanguage.avoidsOffensive), SettingsChange(\.englishSkipLength), SettingsChange(\.wordLanguage.rules)]) {
                     ResettableToggle(model: model, title: UIStrings.Features.avoidsOffensive, keyPath: \.wordLanguage.avoidsOffensive)
-                    ResettableStepper(model: model, title: UIStrings.More.englishSkipLength, keyPath: \.englishSkipLength, range: DefaultSettings.englishSkipLengthRange,
+                    ResettableStepper(model: model, title: UIStrings.Arrange.englishSkipLength, keyPath: \.englishSkipLength, range: DefaultSettings.englishSkipLengthRange, name: UIStrings.More.englishSkipLength,
                                       value: UIStrings.More.skipLength)
                 }
             } header: {
@@ -93,17 +93,17 @@ struct WordLanguagePage: View {
                     }
                 }
                 Section(heading: UIStrings.Arrange.englishCandidates) {
-                    ExampleToggle(model: model, title: UIStrings.Extras.englishTermCandidates, keyPath: \.englishTermCandidates,
-                                  example: UIStrings.Extras.englishTermCandidatesExample)
-                    ResettableToggle(model: model, title: UIStrings.Extras.englishWordCandidates, keyPath: \.englishWordCandidates)
-                    ResettableStepper(model: model, title: UIStrings.Extras.commonEnglishWordPosition, keyPath: \.commonEnglishWordPosition, range: DefaultSettings.englishWordPositionRange,
+                    ExampleToggle(model: model, title: UIStrings.Arrange.englishTermsShown, keyPath: \.englishTermCandidates,
+                                  example: UIStrings.Extras.englishTermCandidatesExample, name: UIStrings.Extras.englishTermCandidates)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.englishWordsInSentence, keyPath: \.englishWordCandidates, name: UIStrings.Extras.englishWordCandidates)
+                    ResettableStepper(model: model, title: UIStrings.Arrange.commonWordPosition, keyPath: \.commonEnglishWordPosition, range: DefaultSettings.englishWordPositionRange, name: UIStrings.Extras.commonEnglishWordPosition,
                                       value: UIStrings.Extras.englishWordPositionValue)
                         .disabled(model, unless: \.englishWordCandidates)
                     DetailsRows(model: model, details: .englishWords, changes: [SettingsChange(\.otherEnglishWordPosition), SettingsChange(\.otherEnglishWordMinimumLength), SettingsChange(\.englishTerms)]) {
                         Group {
-                            ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordPosition, keyPath: \.otherEnglishWordPosition, range: DefaultSettings.otherEnglishWordPositionRange,
+                            ResettableStepper(model: model, title: UIStrings.Arrange.otherWordPosition, keyPath: \.otherEnglishWordPosition, range: DefaultSettings.otherEnglishWordPositionRange, name: UIStrings.Extras.otherEnglishWordPosition,
                                               value: UIStrings.Extras.englishWordPositionValue)
-                            ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordMinimumLength, keyPath: \.otherEnglishWordMinimumLength, range: DefaultSettings.otherEnglishWordMinimumLengthRange,
+                            ResettableStepper(model: model, title: UIStrings.Arrange.otherWordLength, keyPath: \.otherEnglishWordMinimumLength, range: DefaultSettings.otherEnglishWordMinimumLengthRange, name: UIStrings.Extras.otherEnglishWordMinimumLength,
                                               value: UIStrings.Extras.englishWordLengthValue)
                         }
                         .disabled(model, unless: \.englishWordCandidates)
