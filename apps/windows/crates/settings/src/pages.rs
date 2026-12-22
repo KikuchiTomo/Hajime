@@ -2471,7 +2471,7 @@ const EXCLUSION_FILES: &[(&str, Action)] = &[
 
 /// 除外設定のページ(macOS の ExclusionsPage)．アプリは実行ファイルの名前(小文字)で見分ける
 fn apps() -> Vec<Section> {
-    vec![
+    let mut sections = vec![
         Section {
             title: None,
             rows: vec![Row::list(
@@ -2507,7 +2507,11 @@ fn apps() -> Vec<Section> {
                 .shown_as(arrange::RESTRAINS_LIVE_CONVERSION),
             ],
         ),
-        Section::new(
+    ];
+    // ゲームを見分ける手がかり(実行ファイルの名前・ウィンドウのクラス名・排他のフルスクリーン)と，Enter・Esc のあとで英数に戻す
+    // 処理は Windows の DLL にしか無い．Linux では何も起きないので出さない(値は同期のために持ち続ける)
+    if cfg!(windows) {
+        sections.push(Section::new(
             arrange::GAMES,
             vec![
                 Row::toggle(more::AUTO_DIRECT_MODE_IN_GAMES, "autoDirectModeInGames")
@@ -2516,8 +2520,9 @@ fn apps() -> Vec<Section> {
                     .enabled_when(Condition::On("autoDirectModeInGames"))
                     .shown_as(arrange::RETURNS_TO_DIRECT),
             ],
-        ),
-    ]
+        ));
+    }
+    sections
 }
 
 const DICTIONARY_FIELDS: &[Field] = &[
