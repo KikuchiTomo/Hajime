@@ -890,6 +890,8 @@ public final class EngineService {
             if sessions[session]?.conversionArrived == true {
                 sessions[session]?.conversionArrived = false
                 actions += current.input.conversionDidArrive(context: context)
+                // 合議の結果で変換を出し直したら，文節の候補を求め直す
+                if current.input.needsFollowUpsAfterArrival { sessions[session]?.followUps = current.input.followUps(context: context) }
             }
         } else if current.scoresFocused {
             if current.input.continueScoring(focusedOnly: true) == .finished {

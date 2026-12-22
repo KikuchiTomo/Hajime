@@ -2141,15 +2141,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var fusionInference: FusionInference?
     /// 合議の推論が終わるまで待つか(continueFusion だけが待たない)
     private var waitsForInference = true
-    /// 求めている合議の結果で，第 1 候補を替えないか(prepareFusion の keepingFirst)
-    private var keepsFusionFirst = false
 
     /// 読み全体を jinen でも変換し，読みにそろえてから，今の第 1 候補(Zenzai)と比べる．
     /// 2 つのモデルの点数(FirstCandidateArbitration)で上回れば第 1 候補に，そうでなければ 2 番目に重ねる
-    func prepareFusion(for reading: String, keepingFirst: Bool) {
+    func prepareFusion(for reading: String) {
         guard let jinen = engine.jinen else { return }
-        keepsFusionFirst = keepingFirst
-        defer { keepsFusionFirst = false }
         while !advanceRecordingCost(reading, jinen: jinen) {}
     }
 
@@ -2263,8 +2259,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             if let currentByMain = main[0], let challengerByMain = main[1], let currentByOther = other[0], let challengerByOther = other[1] {
                 let scores = FirstCandidateArbitration.Scores(currentByMain: currentByMain, challengerByMain: challengerByMain,
                                                               currentByOther: currentByOther, challengerByOther: challengerByOther)
-                first = !keepsFusionFirst
-                    && FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
+                first = FirstCandidateArbitration.prefersChallenger(scores, weight: DefaultSettings.fusionOtherModelWeight, margin: DefaultSettings.fusionMargin)
                 margin = FirstCandidateArbitration.margin(scores, weight: DefaultSettings.fusionOtherModelWeight)
             }
             let outcome = FusionOutcome.differs(challenger: challenger, current: job.current, adopted: first, margin: margin)
@@ -2274,27 +2269,21 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                                                  learnedWeights: engine.learnedSelectionWeights,
                                                  searchCount: engine.combinedSelectionSearchCount, promotionMargin: engine.notationPromotionMargin) else {
                 job.stage = .selecting(selection, challenger: challenger, table: table)
-                if let first = selection.decidedFirst, !keepsFusionFirst {
+                if let first = selection.decidedFirst {
                     if ZenzaiTrace.isEnabled, decidedFirsts[reading] == nil { ZenzaiTrace.note("decided \(reading.count) current=\(job.current.text) first=\(first.text)") }
                     decidedFirsts[reading] = first
                 }
                 break
             }
-            return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger, shownFirst: decidedFirsts[reading], mixedFirst: mixedFirsts[reading]))
+            return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger))
         }
         fusionJob = job
         return false
     }
 
     /// 点数を足して並べた結果を，合議の結果にする．今の第 1 候補を採点できなかったときは並びを使わず，第 1 候補を替えない
-    private func selectedFusion(_ result: CombinedSelectionJob.Outcome, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?,
-                                shownFirst: HajimeDomain.Candidate?, mixedFirst: HajimeDomain.Candidate?) -> Fusion {
-        var ranking = result.ranking.contains { $0.text == current.text } ? result.ranking : []
-        // 見えている第 1 候補(決まったものがあればそれ)を保つ
-        let shown = shownFirst?.text ?? mixedFirst?.text ?? current.text
-        if keepsFusionFirst, let index = ranking.firstIndex(where: { $0.text == shown }) {
-            ranking.insert(ranking.remove(at: index), at: 0)
-        }
+    private func selectedFusion(_ result: CombinedSelectionJob.Outcome, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?) -> Fusion {
+        let ranking = result.ranking.contains { $0.text == current.text } ? result.ranking : []
         guard let challenger else { return Fusion(candidate: nil, first: false, outcome: .unaligned, ranking: ranking, report: result.report) }
         guard challenger.text != current.text else { return Fusion(candidate: nil, first: false, outcome: .agreed, ranking: ranking, report: result.report) }
         // 読み直しに渡す点数の差は，今までの合議と同じ求め方(2 つのモデルの点数)にする

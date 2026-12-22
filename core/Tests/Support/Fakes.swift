@@ -518,10 +518,10 @@ public final class FakeCandidateFuser: CandidateFusing {
         self.stepsToFinish = stepsToFinish
     }
 
-    public func prepareFusion(for reading: String, keepingFirst: Bool) {
+    public func prepareFusion(for reading: String) {
         guard !finished.contains(reading) else { return }
         prepared.append(reading)
-        finish(reading, keepingFirst: keepingFirst)
+        finish(reading)
     }
 
     public func advanceFusion(for reading: String) -> Bool {
@@ -544,19 +544,16 @@ public final class FakeCandidateFuser: CandidateFusing {
         ranked[reading] ?? []
     }
 
-    private func finish(_ reading: String, keepingFirst: Bool = false) {
+    private func finish(_ reading: String) {
         finished.insert(reading)
-        if var texts = rankings[reading] {
+        if let texts = rankings[reading] {
             let entries = converter.table[reading] ?? []
-            // 第 1 候補を替えないよう頼まれたら，今の第 1 候補を並びの先頭に移す
-            if keepingFirst, let current = entries.first?.text, let index = texts.firstIndex(of: current) { texts.insert(texts.remove(at: index), at: 0) }
             let leading = texts.map { text -> (text: String, readingCount: Int?) in (text, nil) }
             converter.table[reading] = leading + entries.filter { !texts.contains($0.text) }
             ranked[reading] = texts.map { Candidate(text: $0, readingCount: reading.count, origin: .engine(id: 3000)) }
             return
         }
-        guard var result = results[reading] else { return }
-        if keepingFirst { result.first = false }
+        guard let result = results[reading] else { return }
         // converter.candidates(for:) は求めた読みを記録するので，データを直に引く
         if let entry = converter.table[reading]?.first(where: { ($0.readingCount ?? reading.count) == reading.count }) {
             let current = Candidate(text: entry.text, readingCount: reading.count, origin: .engine(id: 0), words: converter.candidateWords[entry.text] ?? [])

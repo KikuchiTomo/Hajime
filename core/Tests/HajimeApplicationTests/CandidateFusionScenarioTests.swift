@@ -215,8 +215,8 @@ struct CandidateFusionScenarioTests {
         #expect(harness.committed == shown)
     }
 
-    @Test("止まったときの表示を出したあとの Space は，求め終えていなかった合議で第 1 候補を替えず，2 番目に置く")
-    func spaceKeepsSettledSentence() {
+    @Test("止まったときの表示を出したあとの Space は，求め終えていなかった合議を待ち，上回った文を 1 番目にする")
+    func spaceUsesFusionAfterSettling() {
         let fake = converter()
         let fuser = FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", true)])
         let harness = Harness(converter: fake, settings: liveListSettings, fusing: fuser)
@@ -227,8 +227,8 @@ struct CandidateFusionScenarioTests {
         // 合議を求め終える前に Space を押す
         harness.press(.space)
         #expect(fuser.prepared == ["あめ"])
-        #expect(harness.panel?.entries.prefix(2).map(\.text) == ["雨", "飴"])
-        #expect(harness.marked.text == "雨")
+        #expect(harness.panel?.entries.prefix(2).map(\.text) == ["飴", "雨"])
+        #expect(harness.marked.text == "飴")
     }
 
     /// 打鍵が止まる前から変換して見せる長さの読み．Zenzai の文は「晩ごはんを」，合議で 1 番目になる文は「晩御飯を」
@@ -244,26 +244,42 @@ struct CandidateFusionScenarioTests {
         return (harness, fuser)
     }
 
-    @Test("打鍵が止まったときの表示の前に合議を求め終えていてもいなくても，Space の 1 番目は見えている文と同じ",
-          arguments: [CandidatePresentation.automatic, .list], [false, true])
-    func spaceKeepsTypedSentence(presentation: CandidatePresentation, finishesFusion: Bool) {
-        let (harness, fuser) = typedBeforeSettling(presentation)
-        #expect(harness.marked.text == "晩ごはんを")
-        if finishesFusion { while harness.session.continueFusion() != .finished {} }
-        #expect(fuser.hasFusion(for: "ばんごはんを") == finishesFusion)
-        #expect(harness.marked.text == "晩ごはんを")
-        harness.press(.space)
-        #expect(harness.marked.text == "晩ごはんを")
-        // Esc で読みに戻して，もう一度 Space を押しても同じ
-        harness.press(.escape)
-        #expect(harness.marked.text == "ばんごはんを")
-        harness.press(.space)
-        #expect(harness.marked.text == "晩ごはんを")
+    /// 変換を出したあと，合議を求め終えるまで進める
+    private func finishFusion(_ harness: Harness) {
+        while harness.session.awaitsWorkAfterShowing, harness.session.continueFusion() != .finished {}
     }
 
-    @Test("打鍵が止まったときの表示のあとに合議を求め終え，まだ表示を出し直していないときも，Space の 1 番目は見えている文と同じ",
+    @Test("合議を Space の前に求め終えても，あとに求め終えても，1 番目の文と候補の並びは同じになる", arguments: [CandidatePresentation.automatic, .list], [false, true])
+    func firstDoesNotDependOnSpeed(presentation: CandidatePresentation, settles: Bool) {
+        let (early, _) = typedBeforeSettling(presentation)
+        if settles { early.settle() }
+        while early.session.continueFusion() != .finished {}
+        early.press(.space)
+        #expect(early.marked.text == "晩御飯を")
+
+        let (late, fuser) = typedBeforeSettling(presentation)
+        if settles { late.settle() }
+        late.press(.space)
+        // 合議を待たず，見えていた文で出す
+        #expect(!fuser.hasFusion(for: "ばんごはんを"))
+        #expect(late.marked.text == "晩ごはんを")
+        #expect(late.session.awaitsWorkAfterShowing)
+        finishFusion(late)
+        #expect(fuser.hasFusion(for: "ばんごはんを"))
+        #expect(late.marked.text == "晩御飯を")
+        #expect(late.panel?.entries.map(\.text) == early.panel?.entries.map(\.text))
+        #expect(late.lattice?.columns.map(\.text) == early.lattice?.columns.map(\.text))
+        #expect(!late.session.awaitsWorkAfterShowing)
+        // Esc で読みに戻して，もう一度 Space を押しても同じ
+        late.press(.escape)
+        #expect(late.marked.text == "ばんごはんを")
+        late.press(.space)
+        #expect(late.marked.text == "晩御飯を")
+    }
+
+    @Test("打鍵が止まったときの表示のあとに合議を求め終え，まだ表示を出し直していないときも，Space の 1 番目は合議の文にする",
           arguments: [CandidatePresentation.automatic, .list])
-    func spaceKeepsSentenceBeforeRerender(presentation: CandidatePresentation) {
+    func spaceUsesFusionBeforeRerender(presentation: CandidatePresentation) {
         let (harness, fuser) = typedBeforeSettling(presentation)
         // エンジンのプロセス(Windows・Linux)は，求め終えたことを覚えるだけで，あとから表示を出し直す．そのあいだに Space が来たとき
         harness.session.setConversionArrivalHandler {}
@@ -272,15 +288,33 @@ struct CandidateFusionScenarioTests {
         #expect(fuser.hasFusion(for: "ばんごはんを"))
         #expect(harness.marked.text == "晩ごはんを")
         harness.press(.space)
-        #expect(harness.marked.text == "晩ごはんを")
+        #expect(harness.marked.text == "晩御飯を")
     }
 
-    @Test("見えている文を 1 番目に残しても，合議で上回った文は一覧の 2 番目に置く")
-    func listKeepsFusionSecond() {
-        let (harness, _) = typedBeforeSettling(.list)
-        while harness.session.continueFusion() != .finished {}
+    @Test("候補を選び始めたあとで合議を求め終えても，見ている候補を変えない", arguments: [CandidatePresentation.automatic, .list])
+    func keepsChoiceAfterTouch(presentation: CandidatePresentation) {
+        let (harness, fuser) = typedBeforeSettling(presentation)
         harness.press(.space)
-        #expect(harness.panel?.entries.prefix(2).map(\.text) == ["晩ごはんを", "晩御飯を"])
+        harness.press(.down)
+        let shown = harness.marked.text
+        let entries = harness.panel?.entries.map(\.text)
+        #expect(!harness.session.awaitsWorkAfterShowing)
+        // 裏で求め終わっていた結果が，選び始めたあとに届いた
+        while !fuser.advanceFusion(for: "ばんごはんを") {}
+        #expect(harness.session.conversionDidArrive(context: harness.context).isEmpty)
+        #expect(harness.marked.text == shown)
+        #expect(harness.panel?.entries.map(\.text) == entries)
+    }
+
+    @Test("合議の結果で一覧を出し直した直後の番号キーは，出し直す前の並びの候補を確定する")
+    func numberKeyPicksSeenCandidate() {
+        let (harness, _) = typedBeforeSettling(.list)
+        harness.press(.space)
+        #expect(harness.panel?.entries.first?.text == "晩ごはんを")
+        finishFusion(harness)
+        #expect(harness.panel?.entries.first?.text == "晩御飯を")
+        harness.type("1")
+        #expect(harness.committed == "晩ごはんを")
     }
 
     @Test("取り消したあとに同じ読みを打って止まったら，前の回の文を残さず，合議で決まった文を見せる")
@@ -316,22 +350,6 @@ struct CandidateFusionScenarioTests {
         harness.press(.space)
         #expect(harness.lattice?.columns.map(\.text) == ["飴"])
         #expect(fuser.prepared == ["あめ"])
-    }
-
-    @Test("止まったときの表示のあとの Space で第 1 候補を替えなかったら，Esc のあとの Space でも同じ第 1 候補になる")
-    func escapeKeepsSettledSentence() {
-        let fake = converter()
-        let fuser = FakeCandidateFuser(converter: fake, results: ["あめ": ("飴", true)])
-        let harness = Harness(converter: fake, settings: liveSettings, fusing: fuser)
-        harness.rerenderOnArrival()
-        harness.type("ame")
-        harness.settle()
-        #expect(harness.marked.text == "雨")
-        harness.press(.space)
-        #expect(harness.lattice?.columns.map(\.text) == ["雨"])
-        harness.press(.escape)
-        harness.press(.space)
-        #expect(harness.lattice?.columns.map(\.text) == ["雨"])
     }
 
     @Test("続けて打つと，新しい読みで合議を求め直し，求め終えたら表示を出し直す")
@@ -394,8 +412,8 @@ struct CandidateFusionScenarioTests {
         #expect(scorer.requests.allSatisfy { !$0.texts.contains("雨") && !$0.texts.contains("天") })
     }
 
-    @Test("止まったときの表示を出したあとの Space では，見えている文を先頭に残し，残りを点数の順に並べる")
-    func rankingKeepsSettledSentence() {
+    @Test("止まったときの表示を出したあとの Space でも，点数の順に並べる")
+    func rankingAppliesAfterSettling() {
         let fake = wideConverter()
         let fuser = FakeCandidateFuser(converter: fake, results: [:])
         fuser.rankings = ["あめ": ["飴", "雨", "天"]]
@@ -405,8 +423,8 @@ struct CandidateFusionScenarioTests {
         harness.settle()
         #expect(harness.marked.text == "雨")
         harness.press(.space)
-        #expect(harness.panel?.entries.prefix(3).map(\.text) == ["雨", "飴", "天"])
-        #expect(harness.marked.text == "雨")
+        #expect(harness.panel?.entries.prefix(3).map(\.text) == ["飴", "雨", "天"])
+        #expect(harness.marked.text == "飴")
     }
 
     @Test("打鍵が止まったあとに並べ終えたら表示を出し直し，Space の一覧の先頭は見えている文と同じ")

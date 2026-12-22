@@ -80,25 +80,6 @@ struct CombinedSelectionEngineTests {
         session.endComposition()
     }
 
-    @Test("第 1 候補を替えないよう頼まれたら，今の第 1 候補を先頭に残し，残りを足した点数の順に並べる", .enabled(if: hasModels))
-    func keepsFirstCandidate() throws {
-        let engine = try makeEngine()
-        let free = engine.makeSession()
-        free.setLeftContext(context)
-        let before = try #require(whole(free).first)
-        free.prepareFusion(for: reading)
-        let ranking = free.fusionRanking(for: reading).map(\.text)
-        free.endComposition()
-
-        let session = engine.makeSession()
-        session.setLeftContext(context)
-        session.prepareFusion(for: reading, keepingFirst: true)
-        let kept = session.fusionRanking(for: reading).map(\.text)
-        #expect(kept == [before] + ranking.filter { $0 != before })
-        #expect(whole(session).first == before)
-        session.endComposition()
-    }
-
     @Test("打鍵の合間に 1 歩ずつ進めても，一度に求めたのと同じ並びになる", .enabled(if: hasModels))
     func stepwiseMatchesBlocking() throws {
         let engine = try makeEngine()

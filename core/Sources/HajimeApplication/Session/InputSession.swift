@@ -97,8 +97,10 @@ public final class InputSession {
         builder.usesBaselineClauses = true
         return builder
     }
-    /// 合議を求め終える前に Space で出した一覧か．求め終えたら，合議の候補を足す
-    private var listAwaitsFusion = false
+    /// 合議を求め終える前に Space で出した変換(一覧か分岐図)か．利用者がまだ何もしていなければ，求め終えたときに合議の結果で出し直す
+    private var conversionAwaitsFusion = false
+    /// 合議の結果で分岐図を出し直し，文節の候補を求め直すところか(needsFollowUpsAfterArrival)
+    private var latticeNeedsFollowUps = false
     /// 一覧を出してから，利用者がまだ何もしていないか．あとから候補を足すとき，見せた候補をどこまで動かさないかを決める(extending)
     private var listUntouched = false
     /// 一覧で，文節を入れ替えた文の並べ替えに使う前後の語を含めた変換を求め終えた読み(打鍵の合間に求める)
@@ -149,10 +151,12 @@ public final class InputSession {
     }
     /// 前に打鍵が止まったときにライブ変換で見せた文と読み．打っている途中の文の先頭をこれに合わせ，ちらつかせない(LiveConversionRule.stabilized)
     private var settledLive: (candidate: Candidate, reading: String)?
-    /// Space を押したときに見えていた，読み全体を変換した文(sentenceShownBeforeConversion)．変換しているあいだ，この文を 1 番目に置く．
-    /// 合議は打鍵が止まったときの表示より先に求め終えることがあり，間に合うかは前に打った文や PC の速さで変わる．
-    /// 変換器の今の第 1 候補をそのまま使うと，Space を押したときに見えている字が，間に合った回だけ別の字に変わる
+    /// 変換しているあいだ 1 番目に置く文．打ったとおりに入れた文字，再変換で選んでいた文字か，Space を押したときに見えていた文
+    /// (sentenceShownBeforeConversion)．見えていた文は，合議を求め終えるまでのつなぎに置く(keepsSentenceUntilFusion)
     private var sentenceKeptInConversion: (candidate: Candidate, reading: String)?
+    /// sentenceKeptInConversion が，合議を求め終えるまでのつなぎか．合議が間に合うかは PC の速さで変わるので，
+    /// 間に合わなかった回だけ別の文を 1 番目に残すと，同じ文を打っても PC の速さで変換が変わる．求め終えたら必ず合議の結果を 1 番目にする
+    private var keepsSentenceUntilFusion = false
     /// 打っているあいだの変換を待たずに裏で求めるか(setConversionArrivalHandler で届いたときの処理を入れたアプリだけ)．
     /// 待たないあいだは，前に見せた文にあとから打ったかなを足して見せ，届いたら出し直す(conversionDidArrive)
     private var defersLiveConversion = false
@@ -219,6 +223,10 @@ public final class InputSession {
     private let now: () -> ContinuousClock.Instant
     /// 注目している文節の候補を，出したあとで並べ替える前の並びと，並べ替えた時刻(selectInLattice)
     private var reordered: (start: Int, length: Int, texts: [String], at: ContinuousClock.Instant)?
+    /// 合議の結果で一覧を出し直す前の並びと，出し直した時刻．直後の番号キーは，この並びを見て押したものとみなす
+    private var replacedList: (texts: [String], at: ContinuousClock.Instant)?
+    /// 合議の結果で分岐図を出し直し，注目している文節の範囲が替わった時刻．直後の番号キーは，もう無い文節を見て押したものとみなして使わない
+    private var focusReplacedAt: ContinuousClock.Instant?
     /// 分岐図を出したあとで，注目している文節の候補の点数を裏で求めているところ(採点が遅い環境)．出した時刻から
     /// DefaultSettings.shownReorderWindow のうちに求め終えたときだけ並べ替える．キーを押したらやめる
     private var shownScoring: ShownScoring?
@@ -426,16 +434,50 @@ public final class InputSession {
                 shownScoring = nil
                 return replaceFocused(in: &current, with: latticeBuilder.scored(shown.segment, reading: shown.reading, context: shown.context), context: context)
             }
-            if awaitsFusionForList, activeFusing?.hasFusion(for: composition.conversionReading) == true {
-                // 一覧を出したあとで合議を求め終えた．見せた候補は動かさず，合議の候補を足す
-                listAwaitsFusion = false
-                if case .selecting(let shown) = phase { phase = .selecting(extending(shown, with: makeSelection(focus: .candidate(0)))) }
-                return rerender(context: context)
-            }
+            if awaitsFusionForConversion, activeFusing?.hasFusion(for: composition.conversionReading) == true { return showFusedConversion(context: context) }
             guard defersLiveConversion, phase == .composing, !composition.isEmpty, readingCaret == nil else { return [] }
             if correctionPending { updateCorrection(waits: false) }
             return rerender(context: context)
         }
+    }
+
+    /// 変換を出したあとで合議を求め終えた．利用者がまだ何もしていないので，合議が先に終わっていたときと同じ変換に出し直す．
+    /// 直後の番号キーが前の並びを指せるよう，前の並びを覚える
+    private func showFusedConversion(context: InputContext) -> [ClientAction] {
+        conversionAwaitsFusion = false
+        releaseSentenceKeptUntilFusion()
+        switch phase {
+        case .selecting(let shown):
+            let next = makeSelection(focus: .candidate(0))
+            if shown.candidates.map(\.text) != next.candidates.map(\.text) { replacedList = (shown.candidates.map(\.text), now()) }
+            phase = .selecting(next)
+        case .lattice(let shown):
+            var next = initialLattice(latticeBuilder, quick: true)
+            let pieces = { (lattice: SegmentLattice) in lattice.segments.map { "\($0.readingStart)\t\($0.selected.text)" } }
+            // 文が同じなら，求めた文節の候補をそのまま使う
+            guard pieces(next) != pieces(shown) else { return [] }
+            shownScoring = nil
+            phase = .lattice(next)
+            fillPendingSegments(only: next.focusedIndex)
+            guard case .lattice(let filled) = phase else { return [] }
+            next = filled
+            if next.focused.readingStart == shown.focused.readingStart, next.focused.readingLength == shown.focused.readingLength {
+                reordered = (shown.focused.readingStart, shown.focused.readingLength, shown.focused.candidates.map(\.text), now())
+            } else {
+                focusReplacedAt = now()
+            }
+            latticeNeedsFollowUps = true
+        default:
+            return []
+        }
+        return rerender(context: context)
+    }
+
+    /// 合議を求め終えていれば，つなぎに置いた文を外す
+    private func releaseSentenceKeptUntilFusion() {
+        guard keepsSentenceUntilFusion, activeFusing?.hasFusion(for: composition.conversionReading) == true else { return }
+        sentenceKeptInConversion = nil
+        keepsSentenceUntilFusion = false
     }
 
     /// 注目している文節の候補を並べ替えて出し直す．直後の番号キーが前の並びを指せるよう，前の並びを覚える(selectInLattice)
@@ -454,6 +496,7 @@ public final class InputSession {
     public var needsFollowUpsAfterArrival: Bool {
         // 候補を足した一覧が，点数や文節を替えた文を待っている
         if case .selecting = phase { return listUntouched && listSubstitutionPending == composition.conversionReading }
+        if case .lattice = phase { return latticeNeedsFollowUps }
         guard defersLiveConversion, phase == .composing, !composition.isEmpty, !isSettled, predictionsShown else { return false }
         converter.setDeferring(true)
         defer {
@@ -970,6 +1013,7 @@ public final class InputSession {
     }
 
     private func followUpSteps(context: InputContext) -> [@MainActor () -> [ClientAction]] {
+        latticeNeedsFollowUps = false
         guard readingCaret == nil else { return [] }
         if phase == .composing, defersLiveConversion, !isSettled, predictionsShown {
             // 予測する読み(最後の文節)は変換から決める．変換がまだ届いていなければ待たず，届いたあとに呼び直してもらう
@@ -1396,25 +1440,30 @@ public final class InputSession {
         return fusionWarmingSteps + latticePreviewSteps
     }
 
-    /// 候補を出したあとで続けて求めるものがあるか(一覧の合議の候補か，分岐図の注目している文節の点数)．
+    /// 候補を出したあとで続けて求めるものがあるか(合議の結果か，分岐図の注目している文節の点数)．
     /// あれば，followUps のあとで continueFusion を finished になるまで呼ぶ
-    public var awaitsWorkAfterShowing: Bool { awaitsFusionForList || shownScoring != nil }
+    public var awaitsWorkAfterShowing: Bool { awaitsFusionForConversion || shownScoring != nil }
 
     /// 出した分岐図の，注目している文節の点数を待っているか．待つ時間は限られる(DefaultSettings.shownReorderWindow)ので，
     /// あれば followUps の残りより先に，continueFusion を finished になるまで呼ぶ．残りを先にすると，その分だけ並べ替えが間に合わなくなる
     public var awaitsShownScoring: Bool { shownScoring != nil }
 
-    /// 合議を求め終える前に出した一覧を，まだ動かしていないか(求め終えたら合議の候補を足す)
-    private var awaitsFusionForList: Bool {
-        guard case .selecting = phase else { return false }
-        return listUntouched && listAwaitsFusion
+    /// 合議を求め終える前に出した変換を，利用者がまだ動かしていないか(求め終えたら合議の結果で出し直す)．
+    /// 選び始めたあとは，見ている候補を変えない
+    private var awaitsFusionForConversion: Bool {
+        guard conversionAwaitsFusion, palette == nil, branchStation == nil else { return false }
+        return switch phase {
+        case .selecting: listUntouched
+        case .lattice: latticeUntouched
+        default: false
+        }
     }
 
     /// 別のモデルとの合議を待っているか．打ち間違いの訂正を前もって求めるのは，合議を終えてから始める
     /// (コアの少ない PC で推論どうしが取り合い，見えている文が決まるのが遅れるため)
     public var awaitsFusion: Bool {
         if shownScoring != nil { return true }
-        guard let fusing = activeFusing, fusing.canFuse, phase == .composing || awaitsFusionForList, !composition.isEmpty else { return false }
+        guard let fusing = activeFusing, fusing.canFuse, phase == .composing || awaitsFusionForConversion, !composition.isEmpty else { return false }
         return !fusing.hasFusion(for: composition.conversionReading)
     }
 
@@ -1495,7 +1544,7 @@ public final class InputSession {
     /// (見えている文と，Space の第 1 候補・Enter で確定する文を同じにする)
     private func fusionDidFinish(_ fusing: any CandidateFusing) {
         scoringLattice = nil
-        if fusing.hasFusion(for: composition.conversionReading), isSettled || awaitsFusionForList { conversionArrivalHandler?() }
+        if fusing.hasFusion(for: composition.conversionReading), isSettled || awaitsFusionForConversion { conversionArrivalHandler?() }
     }
 
     /// 別のモデルとの合議を，打鍵の合間に 1 歩(推論 1 回など)ずつ進める手順．Space で第 1 候補を決めるのに使うので，分岐図の先読みより先に行う
@@ -2303,7 +2352,7 @@ public final class InputSession {
         var actions: [ClientAction] = []
         if case .selecting = phase, let number = numberKey(character) {
             // 候補を選んでいるときの番号キーは，その候補を確定する．その番号の候補が無ければ何もしない(打ち損じで確定しない)
-            guard selectByNumber(number, perPage: listNumberPerPage) else { return KeyResult(handled: true) }
+            guard selectReplaced(number) || selectByNumber(number, perPage: listNumberPerPage) else { return KeyResult(handled: true) }
             return KeyResult(handled: true, actions: carryingPending { commitAll() })
         }
         if case .association(var list, let origin) = phase, let number = numberKey(character) {
@@ -2536,7 +2585,15 @@ public final class InputSession {
         trunkLevel = false
         if recordsUsage { usage?.record(.conversionOpened) }
         conversionHistory.clear()
-        if phase == .composing, let shown = literalShownBeforeConversion() ?? sentenceShownBeforeConversion() { sentenceKeptInConversion = shown }
+        if phase == .composing {
+            if let literal = literalShownBeforeConversion() {
+                sentenceKeptInConversion = literal
+                keepsSentenceUntilFusion = false
+            } else if let shown = sentenceShownBeforeConversion() {
+                sentenceKeptInConversion = shown
+                keepsSentenceUntilFusion = activeFusing?.canFuse == true
+            }
+        }
         heldReading = heldLiteral
         freezeWordsReadAsRomaji()
         adoptSingleNasalReading(forConversion: true)
@@ -2545,7 +2602,6 @@ public final class InputSession {
             prepareFusionForConversion()
             phase = .selecting(makeSelection(focus: .candidate(0)))
             listUntouched = true
-            listAwaitsFusion = activeFusing.map { $0.canFuse && !$0.hasFusion(for: composition.conversionReading) } ?? false
             rereading.hideChip()
             showsRereadingChip = false
             return
@@ -2805,6 +2861,17 @@ public final class InputSession {
 
     /// 番号キーで候補を選ぶ．候補を選んでいるときだけ使う
     /// 一覧の候補を番号で選ぶ．番号は perPage 件ずつに分けた，選んでいる候補のまとまり(ページか，表なら列)の中の順番
+    /// 一覧を出し直した直後の番号キーなら，出し直す前の並びの候補を選ぶ
+    private func selectReplaced(_ number: Int) -> Bool {
+        defer { replacedList = nil }
+        guard let shown = replacedList, now() - shown.at < .milliseconds(DefaultSettings.numberKeyReactionMilliseconds), number <= listNumberPerPage,
+              shown.texts.indices.contains(number - 1), case .selecting(var selection) = phase, case .candidate(let index) = selection.focus,
+              index < listNumberPerPage, let target = selection.candidates.firstIndex(where: { $0.text == shown.texts[number - 1] }) else { return false }
+        selection.focus = .candidate(target)
+        phase = .selecting(selection)
+        return true
+    }
+
     private func selectByNumber(_ number: Int, perPage: Int) -> Bool {
         guard case .selecting(var selection) = phase, case .candidate(let index) = selection.focus else { return false }
         let target = index / perPage * perPage + number - 1
@@ -3247,18 +3314,17 @@ public final class InputSession {
     }
 
     /// Space で変換するとき，別のモデルとの合議を求めておく(ADR 0016 の案 2)．
-    /// 合議が遅い環境では待たず，打鍵の合間に求め終えた結果だけを使う(求め終えていなければ Zenzai の結果だけで出す)
+    /// 合議が遅い環境では待たず，求め終えていなければ見えている文で出して，求め終えたときに出し直す(showFusedConversion)
     private func prepareFusionForReading(_ reading: String) {
         guard let fusing = activeFusing, !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
-        fusing.prepareFusion(for: reading, keepingFirst: false)
+        fusing.prepareFusion(for: reading)
     }
 
     private func prepareFusionForConversion() {
-        guard let fusing = activeFusing else { return }
         let reading = composition.conversionReading
-        guard !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
-        // 打鍵が止まったときの表示をこの読みで出したあとは，見えている文を Space で変えない(合議の結果は 2 番目から後ろにだけ使う)
-        fusing.prepareFusion(for: reading, keepingFirst: settledLive?.reading == reading)
+        prepareFusionForReading(reading)
+        conversionAwaitsFusion = activeFusing.map { $0.canFuse && !reading.isEmpty && !$0.hasFusion(for: reading) } ?? false
+        releaseSentenceKeptUntilFusion()
     }
 
     /// 候補を文脈で並べ替えるもの．設定でオフなら nil
@@ -3328,11 +3394,16 @@ public final class InputSession {
         splitMode = false
         inlineEdit = nil
         reordered = nil
+        replacedList = nil
+        focusReplacedAt = nil
+        conversionAwaitsFusion = false
+        latticeNeedsFollowUps = false
         shownScoring = nil
         readingCaret = nil
         settledLive = nil
         lastLive = nil
         sentenceKeptInConversion = nil
+        keepsSentenceUntilFusion = false
         typedLiteral = nil
         typedCodeReading = nil
         lastPrefix = nil
@@ -5559,6 +5630,10 @@ public final class InputSession {
     /// 番号キーでなければ nil
     private func selectInLattice(_ character: Character, lattice: inout SegmentLattice, context: InputContext) -> KeyResult? {
         guard let number = numberKey(character) else { return nil }
+        if let at = focusReplacedAt {
+            focusReplacedAt = nil
+            if now() - at < .milliseconds(DefaultSettings.numberKeyReactionMilliseconds) { return KeyResult(handled: true) }
+        }
         // 並べ替えて出し直した直後の番号は，出し直す前の並びを見て押したものとみなす(見ていた候補と違う候補を選ばない)
         let seen = reordered.flatMap { shown -> String? in
             guard now() - shown.at < .milliseconds(DefaultSettings.numberKeyReactionMilliseconds), shown.start == lattice.focused.readingStart,
@@ -5632,6 +5707,7 @@ public final class InputSession {
                 // 選んだ文字そのものを 1 番目に置く(ほかの候補を選びに来ているので，何を選び直しているかを見せる)．
                 // ほかの読みの候補も並べる
                 let reading = composition.conversionReading
+                keepsSentenceUntilFusion = false
                 sentenceKeptInConversion = (Candidate(text: text, readingCount: reading.count, origin: .sentencePart, words: first.words), reading)
                 otherReadings = readings.dropFirst().map(\.reading).filter { $0.count <= DefaultSettings.maximumReconversionLength }
             }
@@ -5663,6 +5739,7 @@ public final class InputSession {
     /// 押した対象が今の状態に無ければ何もしない
     public func choose(_ target: PointerTarget, context: InputContext) -> [ClientAction] {
         listUntouched = false
+        latticeUntouched = false
         shownScoring = nil
         guard !context.isSecure else { return leaveForSecureField() }
         return inField(context) { chooseInField(target, context: context) }
