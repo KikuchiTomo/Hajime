@@ -32,7 +32,8 @@ pub mod arrange {
     pub const LEARNING_PAGE: &str = "学習";
     /// 節の見出し
     pub const PUNCTUATION_AND_SYMBOLS: &str = "句読点と記号";
-    pub const LETTERS_AND_COMMIT: &str = "英字と確定";
+    pub const LETTERS: &str = "英字";
+    pub const COMMIT: &str = "確定";
     pub const KEYPAD: &str = "テンキー";
     pub const INPUT_MODE: &str = "入力モード";
     pub const PREDICTION: &str = "予測";
@@ -40,9 +41,9 @@ pub mod arrange {
     pub const TREE: &str = "ツリー表示";
     pub const LIST_AND_GRID: &str = "一覧と表";
     pub const ORDER: &str = "並び順";
-    pub const MEANING: &str = "意味";
+    pub const MEANING: &str = "意味と同音語";
     pub const EXPRESSION: &str = "表現の指摘";
-    pub const UNCERTAIN: &str = "誤変換の可能性がある文節";
+    pub const UNCERTAIN: &str = "誤変換の可能性";
     pub const REMEMBERED: &str = "誤って記憶した語句の候補";
     pub const EXPERIMENTAL: &str = "試験的な機能";
     pub const ENGLISH_CANDIDATES: &str = "英単語の候補";
@@ -67,7 +68,7 @@ pub mod arrange {
     pub const BRANCH_HINTS_ALWAYS: &str = "キーの案内を常に表示";
     pub const MEANING_PLACEMENT: &str = "位置";
     pub const MEANING_SENSE_LIMIT: &str = "数";
-    pub const REREADING: &str = "別の候補を表示(試験的)";
+    pub const REREADING: &str = "別の候補を表示";
     pub const REREADING_DELAY: &str = "待ち時間";
     pub const MISREADINGS: &str = "読み違い";
     pub const LOOSE_READINGS: &str = "カタカナ語";
@@ -75,7 +76,7 @@ pub mod arrange {
     pub const HAND_SHIFT: &str = "手の位置のずれを修正";
     pub const RESTRAINS_LIVE_CONVERSION: &str = "入力停止後に変換";
     pub const AUTO_DIRECT_MODE: &str = "英数入力に切り替え";
-    pub const RETURNS_TO_DIRECT: &str = "Enter か Esc で英数入力に戻す";
+    pub const RETURNS_TO_DIRECT: &str = "Enter・Esc で英数に戻す";
     pub const EMOJI_POSITION: &str = "位置";
     pub const EMOJI_COUNT: &str = "数";
     pub const EMOJI_NAMES: &str = "名前を表示";
@@ -89,6 +90,68 @@ pub mod arrange {
     pub const ASSOCIATION_ENABLED: &str = "有効";
     pub const ASSOCIATION_HINT: &str = "案内を表示";
     pub const ASSOCIATION_LIMIT: &str = "候補数";
+    pub const OPERATION: &str = "操作";
+    pub const PRECISION_AND_ORDER: &str = "精度と並び順";
+    pub const LIVE: &str = "ライブ変換";
+    pub const KEY_HINTS: &str = "キーの案内";
+    pub const NUMBER_KEY_SELECTION: &str = "数字キーで選択";
+    pub const SEGMENT_EDIT_KEEPS_CONVERTING: &str = "再入力時に確定しない";
+    pub const LIST_CANDIDATES: &str = "候補数";
+    pub const VARIANT_ROW: &str = "文字種を表示";
+    pub const LIST_SEGMENT_ALTERNATIVES: &str = "一部が異なる候補";
+    pub const MEANING_ENABLED: &str = "表示";
+    pub const SEGMENT_ORDER: &str = "文脈で並べ替え";
+    pub const CANDIDATE_ORDER: &str = "2 番目以降も並べ替え";
+    pub const BRANCH_STARTS_ON_TRUNK: &str = "変換直後に文節を選択";
+    pub const DATE: &str = "日付と時刻";
+    pub const POSTAL_CODE: &str = "郵便番号から住所";
+    pub const NUMBER_FORMS: &str = "数字の表記";
+    pub const PARENTHESIZED_NUMBERS: &str = "括弧・ピリオド付き";
+    pub const VALUES: &str = "単位・進数・色の値";
+    pub const PROOFREADING: &str = "ら抜き言葉・二重敬語";
+    pub const MISUSE: &str = "誤用";
+    pub const DIMS_AGREED_TEXT: &str = "ほかの部分を薄く表示";
+    pub const LIVE_ENABLED: &str = "有効";
+    pub const LIVE_DELAY: &str = "待ち時間";
+    pub const LIVE_SKIP_LENGTH: &str = "変換しない文字数";
+    pub const ENGLISH_SKIP_LENGTH: &str = "変換しない文字数";
+    pub const ENGLISH_TERMS_SHOWN: &str = "英単語を表示";
+    pub const ENGLISH_WORDS_IN_SENTENCE: &str = "文中の英単語も表示";
+    pub const COMMON_WORD_POSITION: &str = "よく使う単語の位置";
+    pub const OTHER_WORD_POSITION: &str = "ほかの単語の位置";
+    pub const OTHER_WORD_LENGTH: &str = "ほかの単語の文字数";
+    pub const INPUT_STYLE_SECTION: &str = "入力方式";
+    pub const CORRECTION_SECTION: &str = "修正";
+    pub const PALETTE_SECTION: &str = "パレット";
+    pub const PALETTE_HISTORY: &str = "履歴";
+    pub const PALETTE_KEYS: &str = "開くキー";
+    pub const INPUT_STYLE: &str = "方式";
+    pub const ALPHANUMERIC_SPACING: &str = "英数字との間に空白";
+    pub const NUMBER_SEPARATORS: &str = "数字の後の句読点";
+    pub const ALPHANUMERIC_HYPHEN: &str = "英数字の後の長音";
+    pub const PUNCTUATION_COMMITS: &str = "句読点";
+    pub const QUESTION_EXCLAMATION_COMMITS: &str = "？と！";
+    pub const CYCLES_LETTER_CASE: &str = "大文字・小文字を切り替え";
+    pub const PREDICTION_FROM_CORRECTION: &str = "修正後の読みでも予測";
+    pub const SUGGESTION_SKIP_COUNT: &str = "非表示にする候補数";
+    pub const CORRECTION_SCOPE: &str = "修正する単語";
+    pub const LATE_CORRECTION_TIMEOUT: &str = "変換後の制限時間";
+    pub const TERMINAL_COMMANDS: &str = "コマンドを英字で入力";
+    pub const ESCAPE_TO_DIRECT: &str = "Esc で英数入力";
+    pub const CONVERSION_MACROS: &str = "連想変換に表示";
+    pub const MACRO_SKIPS_SAME_READING: &str = "読み付きを省略";
+    pub const PALETTE_ENABLED: &str = "有効";
+    pub const PALETTE_RECORDS_HISTORY: &str = "記録";
+    pub const PALETTE_CLEAR_HISTORY: &str = "消去";
+    pub const PALETTE_EMOJI_KEY: &str = "絵文字";
+    pub const PALETTE_SYMBOL_KEY: &str = "記号";
+    pub const PALETTE_KAOMOJI_KEY: &str = "顔文字";
+    pub const PALETTE_KANJI_KEY: &str = "漢字";
+    pub const PALETTE_UNICODE_NAME: &str = "Unicode 名を表示";
+    pub const LATEX: &str = "LaTeX に変換";
+    pub const MACRO_SKIPS_NOTE: &str = "かなのみの単語では、読みを付けるマクロを表示しません。";
+    pub const REREADING_NOTE: &str =
+        "誤変換の可能性がある文節に、別の候補を表示する試験的な機能です。";
 }
 
 /// UIStrings.SearchAlias(設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方)
@@ -200,6 +263,8 @@ pub mod settings {
     pub const NUMBER_WIDTH: &str = "数字幅";
     pub const NUMBER_SEPARATORS: &str = "数字のあとはピリオドとカンマ";
     pub const ALPHANUMERIC_HYPHEN: &str = "英数字のあとはハイフン";
+    pub const NUMBER_SEPARATORS_EXAMPLE: (&str, &str) = ("3。14", "3.14");
+    pub const ALPHANUMERIC_HYPHEN_EXAMPLE: (&str, &str) = ("Aー1", "A-1");
     pub const KEYS: &str = "動作";
     pub const PUNCTUATION_COMMITS: &str = "句読点で確定";
     pub const QUESTION_EXCLAMATION_COMMITS: &str = "？と！で確定";
@@ -507,7 +572,7 @@ pub mod extras {
     pub const MACRO_SHORTCUT_NEEDS_MODIFIER: &str = "修飾キーと組み合わせてください";
     pub const MACROS_EMPTY: &str = "変換マクロはありません";
     pub const INVALID_MACRO: &str = "{text} か {reading} を含めてください";
-    pub const MACRO_SKIPS_SAME_READING: &str = "かなの単語では読み付きのマクロを省略";
+    pub const MACRO_SKIPS_SAME_READING: &str = "読み付きのマクロを省略";
     pub const TRY_MACROS: &str = "変換マクロを試す";
     pub const TRY_MACRO_WORD: &str = "試す単語";
     pub const TRY_MACRO_READING: &str = "読み";
@@ -853,9 +918,9 @@ pub mod more {
     pub const CANDIDATES: &str = "候補";
     pub const EXCLUSIONS_EMPTY: &str = "アプリはありません";
     pub const TERMINAL_COMMANDS: &str = "ターミナルでコマンドを英字で入力";
-    pub const RESTRAINS_LIVE_CONVERSION_IN_CODE: &str = "エディタとターミナルでは入力停止後に変換";
+    pub const RESTRAINS_LIVE_CONVERSION_IN_CODE: &str = "ターミナルなどで入力停止後に変換";
     pub const AUTO_DIRECT_MODE_IN_GAMES: &str = "ゲームでは英数入力に切り替え";
-    pub const RETURNS_TO_DIRECT_IN_GAMES: &str = "ゲームでは Enter か Esc で英数入力に戻す";
+    pub const RETURNS_TO_DIRECT_IN_GAMES: &str = "ゲームで Enter・Esc 後に英数入力";
     pub const BEHAVIOR: &str = "動作";
     pub const APPS: &str = "アプリ";
     pub const BRANCH_CANDIDATES: &str = "ツリー表示の候補数";
@@ -881,7 +946,7 @@ pub mod more {
     pub const LATE_CORRECTION_TIMEOUT: &str = "変換後の修正の制限時間";
     pub const REMEMBERS_REJECTED_CORRECTIONS: &str = "修正の取り消しを学習";
     pub const REREADING_SECTION: &str = "変換の見直し";
-    pub const REREADING: &str = "誤変換の可能性がある文節に別の候補を表示(試験的)";
+    pub const REREADING: &str = "誤変換の可能性の表示(試験的)";
     pub const REREADING_DELAY: &str = "別の候補の待ち時間";
     pub const DIMS_AGREED_TEXT: &str = "別の候補がない部分を薄く表示";
     pub const THEME: &str = "テーマ";
@@ -1600,10 +1665,7 @@ pub mod sync {
         ("liveConversionSkipLength", "ライブ変換しない文字数"),
         ("englishSkipLength", "英単語に変換しない文字数"),
         ("correctionDelay", "見直しの待ち時間"),
-        (
-            "rereading",
-            "誤変換の可能性がある文節に別の候補を表示(試験的)",
-        ),
+        ("rereading", "誤変換の可能性の表示(試験的)"),
         ("rereadingDelay", "別の候補の待ち時間"),
         ("dimsAgreedText", "別の候補がない部分を薄く表示"),
         ("reviewCorrectionTimeout", "見直しの制限時間"),
@@ -1668,13 +1730,10 @@ pub mod sync {
         ("profileRules", "アプリ毎の設定"),
         (
             "restrainsLiveConversionInCode",
-            "エディタとターミナルでは入力停止後に変換",
+            "ターミナルなどで入力停止後に変換",
         ),
         ("autoDirectModeInGames", "ゲームでは英数入力に切り替え"),
-        (
-            "returnsToDirectInGames",
-            "ゲームでは Enter か Esc で英数入力に戻す",
-        ),
+        ("returnsToDirectInGames", "ゲームで Enter・Esc 後に英数入力"),
         ("association", "連想変換"),
         ("associationLimit", "連想の候補数"),
         ("showsAssociationHint", "連想の案内を表示"),
@@ -1690,10 +1749,7 @@ pub mod sync {
         ("associationDictionaries", "連想辞書"),
         ("termDictionary", "専門用語辞書を使用"),
         ("termFields", "専門用語辞書の分野"),
-        (
-            "macroSkipsSameReading",
-            "かなの単語では読み付きのマクロを省略",
-        ),
+        ("macroSkipsSameReading", "読み付きのマクロを省略"),
         ("englishTermCandidates", "英単語を候補に表示"),
         ("englishWordCandidates", "文中の英単語も候補に表示"),
         ("commonEnglishWordPosition", "よく使う英単語の位置"),

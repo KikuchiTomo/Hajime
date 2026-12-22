@@ -1,20 +1,22 @@
 import HajimeDomain
 import SwiftUI
 
-/// 候補のページ．候補の表示のしかたと並び順，ツリー表示・一覧と表・意味の表示
+/// 候補のページ．候補の表示のしかたと操作，ツリー表示・一覧と表・意味の表示
 struct CandidatesPage: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Form {
-            Section(UIStrings.Arrange.display) {
+            Section(heading: UIStrings.Arrange.display) {
                 ResettablePicker(model: model, title: UIStrings.Arrange.presentation, keyPath: \.candidatePresentation, name: UIStrings.Choice.presentation, label: UIStrings.Choice.label(for:))
-                ResettablePicker(model: model, title: UIStrings.Choice.initialFocus, keyPath: \.initialFocus, label: UIStrings.Choice.label(for:))
-                ResettableToggle(model: model, title: UIStrings.Settings.numberKeySelection, keyPath: \.numberKeySelection)
-                ResettableToggle(model: model, title: UIStrings.Choice.segmentEditEnterKeepsConverting, keyPath: \.segmentEditEnterKeepsConverting)
-                ResettableToggle(model: model, title: UIStrings.Choice.keyHints, keyPath: \.showsKeyHints)
+                ResettableToggle(model: model, title: UIStrings.Arrange.keyHints, keyPath: \.showsKeyHints, name: UIStrings.Choice.keyHints)
             }
-            Section(UIStrings.Arrange.tree) {
+            Section(heading: UIStrings.Arrange.operation) {
+                ResettablePicker(model: model, title: UIStrings.Choice.initialFocus, keyPath: \.initialFocus, label: UIStrings.Choice.label(for:))
+                ResettableToggle(model: model, title: UIStrings.Arrange.numberKeySelection, keyPath: \.numberKeySelection, name: UIStrings.Settings.numberKeySelection)
+                ResettableToggle(model: model, title: UIStrings.Arrange.segmentEditKeepsConverting, keyPath: \.segmentEditEnterKeepsConverting, name: UIStrings.Choice.segmentEditEnterKeepsConverting)
+            }
+            Section(heading: UIStrings.Arrange.tree) {
                 ResettableStepper(model: model, title: UIStrings.Arrange.branchCandidates, keyPath: \.branchCandidatesPerPage, range: DefaultSettings.candidatesPerPageRange, name: UIStrings.More.branchCandidates)
                 ResettableToggle(model: model, title: UIStrings.Arrange.fewerItems, keyPath: \.showsFewerItems, name: UIStrings.Choice.fewerItems)
                 DetailsRows(model: model, details: .tree, changes: [SettingsChange(\.branchSegmentsPerGroup), SettingsChange(\.branchWindowWidth), SettingsChange(\.branchShrinkDelay), SettingsChange(\.branchStartsOnTrunk), SettingsChange(\.convertingArrowStyle), SettingsChange(\.alwaysShowsBranchHints)]) {
@@ -24,19 +26,22 @@ struct CandidatesPage: View {
                     ResettableRow(model: model, keyPath: \.branchShrinkDelay) {
                         SecondsSlider(title: UIStrings.Arrange.branchShrinkDelay, value: model.binding(\.branchShrinkDelay), range: DefaultSettings.branchShrinkDelayRange, name: UIStrings.Choice.branchShrinkDelay)
                     }
-                    ResettableToggle(model: model, title: UIStrings.Choice.branchStartsOnTrunk, keyPath: \.branchStartsOnTrunk)
-                    ResettablePicker(model: model, title: UIStrings.Choice.convertingArrowStyle, keyPath: \.convertingArrowStyle, label: UIStrings.Choice.label(for:))
-                    ConvertingArrowNote(model: model)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.branchStartsOnTrunk, keyPath: \.branchStartsOnTrunk, name: UIStrings.Choice.branchStartsOnTrunk)
+                    NotedRow {
+                        ResettablePicker(model: model, title: UIStrings.Choice.convertingArrowStyle, keyPath: \.convertingArrowStyle, label: UIStrings.Choice.label(for:))
+                    } note: {
+                        ConvertingArrowNote(model: model)
+                    }
                     ResettableToggle(model: model, title: UIStrings.Arrange.branchHintsAlways, keyPath: \.alwaysShowsBranchHints, name: UIStrings.Choice.branchHintsAlways)
                         .disabled(model, unless: \.showsKeyHints)
                 }
             }
             BuiltLater(stage: 1) {
-                Section(UIStrings.Arrange.listAndGrid) {
-                    ResettableStepper(model: model, title: UIStrings.More.listCandidates, keyPath: \.listCandidatesPerPage, range: DefaultSettings.candidatesPerPageRange)
-                    ResettableToggle(model: model, title: UIStrings.Choice.variantRow, keyPath: \.showsVariantRow)
-                    ExampleToggle(model: model, title: UIStrings.More.listSegmentAlternatives, keyPath: \.listSegmentAlternatives,
-                                  example: UIStrings.More.listSegmentAlternativesExample)
+                Section(heading: UIStrings.Arrange.listAndGrid) {
+                    ResettableStepper(model: model, title: UIStrings.Arrange.listCandidates, keyPath: \.listCandidatesPerPage, range: DefaultSettings.candidatesPerPageRange, name: UIStrings.More.listCandidates)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.variantRow, keyPath: \.showsVariantRow, name: UIStrings.Choice.variantRow)
+                    ExampleToggle(model: model, title: UIStrings.Arrange.listSegmentAlternatives, keyPath: \.listSegmentAlternatives,
+                                  example: UIStrings.More.listSegmentAlternativesExample, name: UIStrings.More.listSegmentAlternatives)
                     DetailsRows(model: model, details: .grid, changes: [SettingsChange(\.candidateGridColumns), SettingsChange(\.expandsGridOnPaging)]) {
                         // 表に展開したときの大きさ(一覧の候補数の行 × 列数)を値に出す
                         ResettableStepper(model: model, title: UIStrings.More.gridColumns, keyPath: \.candidateGridColumns, range: DefaultSettings.candidateGridColumnsRange,
@@ -46,12 +51,8 @@ struct CandidatesPage: View {
                 }
             }
             BuiltLater(stage: 2) {
-                Section(UIStrings.Arrange.order) {
-                    ResettableToggle(model: model, title: UIStrings.More.contextualSegmentCandidates, keyPath: \.contextualSegmentCandidates)
-                    ResettableToggle(model: model, title: UIStrings.Settings.candidateReranking, keyPath: \.candidateReranking)
-                }
-                Section(UIStrings.Arrange.meaning) {
-                    ResettableToggle(model: model, title: UIStrings.Settings.homophoneNotes, keyPath: \.homophoneNotes)
+                Section(heading: UIStrings.Arrange.meaning) {
+                    ResettableToggle(model: model, title: UIStrings.Arrange.meaningEnabled, keyPath: \.homophoneNotes, name: UIStrings.Settings.homophoneNotes)
                     DetailsRows(model: model, details: .meaning, changes: [SettingsChange(\.meaningPlacement), SettingsChange(\.meaningSenseLimit), SettingsChange(\.showsPartOfSpeech), SettingsChange(\.showsUsageExamples), SettingsChange(\.showsHomophones)]) {
                         Group {
                             ResettablePicker(model: model, title: UIStrings.Arrange.meaningPlacement, keyPath: \.meaningPlacement, name: UIStrings.Settings.meaningPlacement, label: UIStrings.Settings.label(for:))
@@ -75,7 +76,7 @@ private struct ConvertingArrowNote: View {
 
     var body: some View {
         if model.settings.convertingArrowStyle == .automatic {
-            Text(UIStrings.Choice.convertingArrowNote).font(.caption).foregroundStyle(.secondary)
+            Text(UIStrings.Choice.convertingArrowNote)
         }
     }
 }

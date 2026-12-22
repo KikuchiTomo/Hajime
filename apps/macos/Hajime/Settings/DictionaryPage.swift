@@ -96,7 +96,7 @@ struct TermDictionaryView: View {
             Section {
                 ResettableToggle(model: model, title: UIStrings.Terms.enabled, keyPath: \.termDictionary)
             }
-            Section(UIStrings.Terms.fields) {
+            Section(heading: UIStrings.Terms.fields) {
                 ForEach(Self.fields, id: \.0) { field, keyPath in
                     ResettableToggle(model: model, title: field.name, keyPath: keyPath)
                 }

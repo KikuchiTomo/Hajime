@@ -16,17 +16,17 @@ struct LinkedDictionariesView: View {
                     LinkedDictionaryRowView(model: model, row: row)
                 }
             } footer: {
-                HStack {
-                    Button(UIStrings.LinkedDictionaries.addFile) { model.chooseLinkedDictionary() }
-                        .disabled(!model.canAddLinkedDictionary)
-                    Button(UIStrings.LinkedDictionaries.reload) { model.reloadLinkedDictionaries() }
-                        .disabled(model.linkedDictionaryRows.isEmpty || model.isReadingLinkedDictionaries)
-                    if model.isReadingLinkedDictionaries { ProgressView().controlSize(.small) }
-                    Spacer()
+                VStack(alignment: .leading, spacing: DesignTokens.Size.Space.group) {
+                    HStack {
+                        Button(UIStrings.LinkedDictionaries.addFile) { model.chooseLinkedDictionary() }
+                            .disabled(!model.canAddLinkedDictionary)
+                        Button(UIStrings.LinkedDictionaries.reload) { model.reloadLinkedDictionaries() }
+                            .disabled(model.linkedDictionaryRows.isEmpty || model.isReadingLinkedDictionaries)
+                        if model.isReadingLinkedDictionaries { ProgressView().controlSize(.small) }
+                        Spacer()
+                    }
+                    Text(UIStrings.LinkedDictionaries.note).font(.caption).foregroundStyle(.secondary)
                 }
-            }
-            Section {
-                Text(UIStrings.LinkedDictionaries.note).font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

@@ -4573,6 +4573,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
             // 描く前に済んだことにする．描いたあとにすると，描く中で頼んだ次のフレーム(動き)が打ち消されて止まる
             ffi::validate(window);
             with_app(App::paint);
+            ffi::paint_children(window);
             Some(LRESULT(0))
         }
         WM_SIZE => {
@@ -4729,6 +4730,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
         WM_COMMAND => {
             let control = HWND(lparam.0 as *mut _);
             if high_word(wparam.0) == EN_CHANGE {
+                edit::changed(control);
                 with_app(|app| app.field_changed(control));
             }
             Some(LRESULT(0))
