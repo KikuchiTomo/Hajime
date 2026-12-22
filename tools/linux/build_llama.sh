@@ -31,9 +31,12 @@ if [ "$actual" != "$commit" ]; then
   exit 1
 fi
 
+# GGML_SCHED_MAX_SPLIT_INPUTS は，計算を複数の装置に分けるときの，1 つの部分の入力の数の上限．既定の 30 では，使わない準備の領域をモデル 1 つあたり
+# 約 22 MB 確保する．ここで作るものは CPU だけで計算し，分けることがないので小さくする(計算の結果は変わらない)
 # 実行時にほかのライブラリを，自分と同じ場所から探す($ORIGIN)．エンジンと同じフォルダに置けば，LD_LIBRARY_PATH は要らない
 cmake -S "$source" -B "$build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_FLAGS=-DGGML_SCHED_MAX_SPLIT_INPUTS=4 \
   -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
   -DCMAKE_INSTALL_RPATH='$ORIGIN' \
   -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \

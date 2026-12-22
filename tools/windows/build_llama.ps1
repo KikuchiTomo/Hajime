@@ -60,12 +60,15 @@ try {
     $clangxx = (Join-Path $llvm 'clang++.exe') -replace '\\', '/'
 
     # Clang 22 は型の合わないポインタの受け渡しを既定で error にする．ggml の x86 の量子化のコードは _mm_prefetch に構造体のポインタを渡すので，
-    # この警告だけを error にしない
+    # この警告だけを error にしない．
+    # GGML_SCHED_MAX_SPLIT_INPUTS は，計算を複数の装置に分けるときの入力の数の上限．CPU だけで計算し，分けることがないので小さくして，
+    # 使わない準備の領域(モデル 1 つあたり約 22 MB)を確保しないようにする(計算の結果は変わらない．tools/linux/build_llama.sh と同じ)
     cmake -S $source -B $build -G Ninja `
         -DCMAKE_BUILD_TYPE=Release `
         "-DCMAKE_C_COMPILER=$clang" `
         "-DCMAKE_CXX_COMPILER=$clangxx" `
         "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types" `
+        "-DCMAKE_CXX_FLAGS=-DGGML_SCHED_MAX_SPLIT_INPUTS=4" `
         -DBUILD_SHARED_LIBS=ON `
         -DGGML_NATIVE=OFF `
         -DGGML_BACKEND_DL=ON `
