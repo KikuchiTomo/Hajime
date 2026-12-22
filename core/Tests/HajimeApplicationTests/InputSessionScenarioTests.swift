@@ -1930,6 +1930,7 @@ struct ReadingCorrectionScenarioTests {
             func corrections(forKeys keys: [String], leftContext: String?) async -> [String: [ReadingCorrection]] { [:] }
         }
         let converter = FakeConverter(["ようです": [("様です", nil)], "よいです": [("良いです", nil)]])
+        converter.scores = ["ようです": -40, "よいです": -10]
         let session = InputSession(converter: converter, lexicon: FakeLexicon(), settings: FakeSettings(), typoService: Service())
         for key in "youdesu" { _ = session.handle(KeyEvent(.character(key)), context: InputContext()) }
         let corrections = ["youdesu": [
