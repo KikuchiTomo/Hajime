@@ -398,7 +398,7 @@ pub mod size {
         pub const BADGE_RADIUS: f32 = 5.0;
         pub const PAGE_DOT_SIZE: f32 = 4.0;
         pub const PAGE_DOT_PITCH: f32 = 8.0;
-        pub const PAGE_DOT_LIMIT: f32 = 6.0;
+        pub const PAGE_DOT_LIMIT: f32 = 12.0;
         pub const STUB_LENGTH: f32 = 24.0;
         pub const FADE_WIDTH: f32 = 48.0;
     }
