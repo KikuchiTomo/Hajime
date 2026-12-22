@@ -277,6 +277,9 @@ public enum DefaultSettings {
     public static let mixedWordEnglishLength = 3...24
     /// 英字入力(自動)で英語と日本語に分ける並びの長さ(英字の数)の上限．打鍵ごとに分け直すので，長い並びは分けない(R-01)
     public static let maximumMixedWordKeys = 64
+    /// OS のスペルチェッカーに英単語かを聞く並びの長さの上限(英語の辞書に載るいちばん長い語の長さ)．
+    /// OS のスペルチェッカーは，これより長い並びを，中身に関わらず「誤りなし」と答えることがある(macOS は 73 文字，Windows は 64 文字から)
+    public static let maximumSpellCheckLength = 45
     /// 英字入力(自動)で，英語の辞書にあるかを調べた結果を覚えておく並びの数
     public static let maximumEnglishWordCache = 4_096
     /// 設定の画面の「試す」で見分ける語の数の上限
