@@ -22,15 +22,12 @@ struct ProfileRulePlatformTests {
 
     @Test("既定の Linux のアプリは，macOS にも Windows にも出さないが，判定には使う")
     func hidesLinuxDefaults() {
-        for name in ["konsole", "org.kde.konsole", "Alacritty"] {
+        for name in ["konsole", "org.kde.konsole", "Alacritty", "org.gnome.Terminal", "org.gnome.Ptyxis"] {
             #expect(!rule(name).isShown(on: .macOS))
             #expect(!rule(name).isShown(on: .windows))
             #expect(DefaultSettings.settings.profile(forApplication: name) == .terminal)
         }
         #expect(DefaultSettings.settings.profile(forApplication: "gnome-terminal-server") == .terminal)
-        // GNOME の端末は，新しい版で名前が変わった
-        #expect(DefaultSettings.settings.profile(forApplication: "org.gnome.Terminal") == .terminal)
-        #expect(DefaultSettings.settings.profile(forApplication: "org.gnome.Ptyxis") == .terminal)
         #expect(DefaultSettings.settings.profile(forApplication: "org.kde.kate") == .programming)
     }
 

@@ -97,13 +97,13 @@ public enum DefaultSettings {
     #endif
 
     /// Linux のアプリ．名前は，GNOME Shell の拡張(Wayland の app_id か X11 の WM_CLASS)，Fcitx 5，IBus から届くもの．
-    /// 本物のデスクトップで届くのを確かめた名前だけを入れる．VS Code は macOS と同じ com.microsoft.VSCode でも届く．
+    /// 本物のデスクトップで届くのを確かめた名前だけを，小文字で入れる(ProfileRule.isShown が小文字で比べる)．VS Code は macOS と同じ com.microsoft.VSCode でも届く．
     /// macOS と Windows の設定の画面には出さない(ProfileRule.isShown．Linux と Windows の画面の分け方は apps/windows/crates/settings/src/list.rs)
     public static let linuxTerminalRules: [ProfileRule] = [
         "gnome-terminal-server",
-        "org.gnome.Terminal",
-        "org.gnome.Ptyxis",
-        "org.gnome.Console",
+        "org.gnome.terminal",
+        "org.gnome.ptyxis",
+        "org.gnome.console",
         "org.kde.konsole",
         "konsole",
         "kitty",
@@ -120,7 +120,7 @@ public enum DefaultSettings {
 
     public static let linuxProgrammingRules: [ProfileRule] = [
         "code",
-        "org.gnome.Builder",
+        "org.gnome.builder",
         "org.kde.kate",
         "geany",
         "gvim",
