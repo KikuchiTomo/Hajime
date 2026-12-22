@@ -396,13 +396,14 @@ struct CorrectionIndexTests {
     @Test("活用で形が変わる直しは，続くかなが同じときだけ使う．かなの並びは，語の頭でだけ当てる")
     func respectsEndings() {
         var ledger = CorrectionLedger()
-        Self.correct(&ledger, "いえ:家 に かえる:変える", "いえ:家 に かえる:帰る")
-        #expect(Self.convert("いえ:家 に かえる:変える ひ:日", with: ledger) == "家に帰る日")
-        #expect(Self.convert("いえ:家 に かえた:変えた", with: ledger) == "家に変えた")
+        Self.correct(&ledger, "じもと:地元 に かえる:変える", "じもと:地元 に かえる:帰る")
+        // 後ろの語が違っても，前の語(3 字以上)が同じなら使う
+        #expect(Self.convert("じもと:地元 に かえる:変える ひ:日", with: ledger) == "地元に帰る日")
+        #expect(Self.convert("じもと:地元 に かえた:変えた", with: ledger) == "地元に変えた")
         var kana = CorrectionLedger()
-        Self.correct(&kana, "ほん:本 を ください:ください", "ほん:本 を ください:下さい")
-        #expect(Self.convert("ほん:本 を ください:ください ね", with: kana) == "本を下さいね")
-        #expect(Self.convert("ほん:本 を おください:おください", with: kana) == "本をおください")
+        Self.correct(&kana, "しりょう:資料 を ください:ください", "しりょう:資料 を ください:下さい")
+        #expect(Self.convert("しりょう:資料 を ください:ください ね", with: kana) == "資料を下さいね")
+        #expect(Self.convert("しりょう:資料 を おください:おください", with: kana) == "資料をおください")
     }
 
     @Test("同じ場面の直しが 2 つあれば，最後に使った方にする")
@@ -416,13 +417,13 @@ struct CorrectionIndexTests {
     @Test("替えた候補は，語の並びと末尾の語もそろい，エンジンの学習には渡らない")
     func keepsWords() throws {
         var ledger = CorrectionLedger()
-        Self.correct(&ledger, "はし:端 を わたる:渡る", "はし:橋 を わたる:渡る")
-        var (candidate, reading) = Self.sentence("ながい:長い はしを:端を わたる:渡る")
-        candidate.trailingWord = Candidate.TrailingWord(readingCount: 3, textCount: 2)
+        Self.correct(&ledger, "はし:端 を おうだん:横断", "はし:橋 を おうだん:横断")
+        var (candidate, reading) = Self.sentence("ながい:長い はしを:端を おうだん:横断")
+        candidate.trailingWord = Candidate.TrailingWord(readingCount: 4, textCount: 2)
         let corrected = try #require(CorrectionIndex(ledger).corrected(candidate, reading: reading))
-        #expect(corrected.text == "長い橋を渡る")
-        #expect(corrected.words.map(\.text) == ["長い", "橋を", "渡る"])
-        #expect(corrected.words.map(\.readingCount) == [3, 3, 3])
+        #expect(corrected.text == "長い橋を横断")
+        #expect(corrected.words.map(\.text) == ["長い", "橋を", "横断"])
+        #expect(corrected.words.map(\.readingCount) == [3, 3, 4])
         #expect(corrected.trailingWord == candidate.trailingWord)
         #expect(!corrected.isLearnable)
         // 語の並びの無い候補は，読みのどこに当たるか分からないので替えない
