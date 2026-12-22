@@ -38,6 +38,10 @@ final class CachingLexicon: EnglishLexicon {
         base.logRatio(of: word)
     }
 
+    func isListed(_ word: String) -> Bool {
+        base.isListed(word)
+    }
+
     /// 覚えた結果を捨てる．英単語の辞書(利用者が足した単語)は変わることがあるので，入力を終えるたびに捨てる
     func forget() {
         words = [:]
