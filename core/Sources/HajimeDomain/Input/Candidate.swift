@@ -109,6 +109,9 @@ public struct Candidate: Sendable, Equatable {
     /// 語句全体の読み(ひらがな)．続く語句の予測(KanaKanjiConverting.predictions)で，エンジンが読みを教えるときだけ入る．
     /// 予測を選んで読みを補うのに使う(打った読みより長い)．無ければ nil
     public var reading: String?
+    /// 利用者が決めたとおりの位置に出す候補か(登録した読みを全部打ったときの登録した語・取り込んだ辞書の短縮よみ・コマンド)．
+    /// 前後の語や点数で並べ替えるときも，この候補の位置は変えない(placesRestored)
+    public var keepsPlace = false
     /// ユーザー辞書の語に利用者が付けたコメント．候補のウィンドウで語の横に出し，押すとコメントを入れる．無ければ nil
     public var comment: String?
 
@@ -137,6 +140,18 @@ public struct Candidate: Sendable, Equatable {
     /// コマンドの候補なら，そのコマンドの種類
     public var commandKind: LauncherCommand.Kind? {
         if case .command(_, let kind) = origin { kind } else { nil }
+    }
+}
+
+extension [Candidate] {
+    /// 並べ替えたあとの並びで，位置を変えない候補(Candidate.keepsPlace)を original での位置に戻す
+    public func placesRestored(from original: [Candidate]) -> [Candidate] {
+        let kept = original.enumerated().filter(\.element.keepsPlace)
+        guard !kept.isEmpty else { return self }
+        let texts = Set(kept.map(\.element.text))
+        var result = filter { !texts.contains($0.text) }
+        for (index, candidate) in kept { result.insert(candidate, at: Swift.min(index, result.count)) }
+        return result
     }
 }
 

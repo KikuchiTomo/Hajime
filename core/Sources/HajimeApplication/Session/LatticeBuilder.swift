@@ -49,8 +49,10 @@ struct LatticeBuilder {
 
     func build(reading: String, focus: InitialFocus = .automatic) -> SegmentLattice {
         let sentence = sentence(for: reading)
-        var lattice = SegmentLattice(segments: clauseSegments(of: reading, sentence: sentence)
-            ?? segments(of: reading, from: 0, sentence: sentence?.text))
+        // 登録した読みを全部打ったときは，登録した語を途中で切らずに 1 つの文節にする
+        var lattice = SegmentLattice(segments: converter.hasRegisteredWord(for: reading)
+            ? [makeSegment(start: 0, length: reading.count, reading: reading, preferred: sentence?.text)]
+            : clauseSegments(of: reading, sentence: sentence) ?? segments(of: reading, from: 0, sentence: sentence?.text))
         lattice.focusedIndex = lattice.initialFocus(focus)
         return lattice
     }
@@ -59,7 +61,7 @@ struct LatticeBuilder {
     /// 候補は filled で文節ごとにあとから求める．文節が 1 つにしかならない読みは，区切りを候補で決めるので build と同じに求める
     func quickBuild(reading: String, focus: InitialFocus = .automatic) -> SegmentLattice {
         let sentence = sentence(for: reading)
-        guard let plan = clausePlan(of: reading, sentence: sentence) else { return build(reading: reading, focus: focus) }
+        guard !converter.hasRegisteredWord(for: reading), let plan = clausePlan(of: reading, sentence: sentence) else { return build(reading: reading, focus: focus) }
         var lattice = SegmentLattice(segments: plan.map { pendingSegment($0, reading: reading) })
         lattice.focusedIndex = lattice.initialFocus(focus)
         return lattice
@@ -119,6 +121,8 @@ struct LatticeBuilder {
         // 英単語にした語をローマ字として読んだ候補と，打ち間違いを直した読みの候補(どちらも 2 番目から並べたもの)は，
         // 文脈の候補で押し下げない(日本語に戻す候補・直した候補を見える所に残す)
         fixed = max(fixed, 1 + segment.candidates.dropFirst().prefix { $0.origin == .romajiReading || $0.origin == .correction }.count)
+        // 決まった位置に出す候補(登録した語・コマンド)と，その前の候補も動かさない
+        fixed = max(fixed, (segment.candidates.lastIndex(where: \.keepsPlace) ?? -1) + 1)
         // 読み直しで入れた別の表記と，再変換の別の読みの候補も，2 番目から動かさない
         fixed = max(fixed, 1 + segment.pinnedAlternatives)
         let ranked = contextRanker?.ranked(segment.candidates, start: segment.readingStart, length: segment.readingLength, reading: reading, fixed: fixed)
@@ -180,7 +184,7 @@ struct LatticeBuilder {
         let table = Dictionary(zip(texts, values), uniquingKeysWith: { first, _ in first })
         let score: (String) -> Double? = { table[$0] ?? nil }
         // 利用者が候補を動かしたあとなら，選んでいる候補とそれより前は動かさず，後ろだけを並べ替える．読み直しで入れた別の表記も動かさない
-        var last = segment.pinnedAlternatives
+        var last = max(segment.pinnedAlternatives, segment.candidates.lastIndex(where: \.keepsPlace) ?? 0)
         if case .candidate(let selected) = segment.choice { last = max(last, selected) }
         if last > 0, segment.candidates.indices.contains(last) {
             let tail = CandidateReranking.reranked(Array(segment.candidates[last...]), adding: [], readingCount: segment.readingLength, score: score)
@@ -813,7 +817,10 @@ struct LatticeBuilder {
         let pool = converter.segmentCandidates(for: slice).filter { $0.readingCount == length && (isWhole || $0.commandID == nil) }
         if let preferred {
             // 文全体の候補の一部はこの文節の候補に無いことがある．そのときも先頭に置く
-            append(pool.first { $0.text == preferred } ?? Candidate(text: preferred, readingCount: length, origin: .sentencePart))
+            let first = pool.first { $0.text == preferred } ?? Candidate(text: preferred, readingCount: length, origin: .sentencePart)
+            append(first)
+            // 登録した語を 1 番目にしたときは，ふだんの第 1 候補(きょう → 今日)をそのすぐあとに残す
+            if isWhole, first.keepsPlace, let usual = pool.first(where: { !$0.keepsPlace }) { append(usual) }
         }
         // 計算の結果と式(R-11)のように，読み全体から作って先頭に置いた候補は，先頭の語を替えた候補(「1200＊三」)より先に並べる
         pool.prefix { $0.origin == .symbol }.forEach(append)
@@ -848,11 +855,19 @@ struct LatticeBuilder {
         candidates = candidates.enumerated().filter { $0.offset == 0 || !variantTexts.contains($0.element.text) }.map(\.element)
         // 先頭の語を選び直した候補には，崩れた書き方(はっ再の・ソの)があるので，除く
         candidates = BrokenSpellings.cleaned(candidates)
-        let engineCandidates = candidates.filter(\.isFromEngine)
+        // 登録した語は点でなく利用者の登録で 1 番目に置くので，迷うかどうかは，ほかの候補の点で見る
+        let engineCandidates = candidates.filter { $0.isFromEngine && !(isWhole && $0.keepsPlace) }
         let best = engineCandidates.first, second = engineCandidates.dropFirst().first
         let confident = SegmentLattice.isConfident(best: best, second: second)
         let gap = best.flatMap { best in second.map { best.score - $0.score } } ?? .infinity
         candidates = exactWords?.placed(candidates, reading: slice, isWholeInput: isWhole) ?? candidates
+        // 読み全体の文節では，決まった位置に出す候補(登録した語・取り込んだ辞書の短縮よみ・コマンド)を，選び直した語で押し下げない
+        // 文の中の文節では，登録した語もほかの候補と同じに並べ替える
+        if isWhole {
+            candidates = candidates.placesRestored(from: pool)
+        } else {
+            for index in candidates.indices { candidates[index].keepsPlace = false }
+        }
         // 文節の先頭の語を選び直した候補を前に並べたので，第 1 候補(文の中の文節の字)と合わない絵文字を除き(家に帰る → 🐸 を出さない)，
         // 絵文字を置き場所に置き直す
         if let emojiPlacement { candidates = emojiPlacement.placed(converter.keepingRelevantEmoji(candidates, reading: slice)) }
