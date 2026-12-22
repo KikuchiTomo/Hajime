@@ -28,7 +28,16 @@ jobs:
           NEXT: ${{ inputs.sign }}
         run: |
           gh run view $env:NEXT --json headBranch,headSha -q '.headBranch+" "+.headSha'
-          gh run download $env:NEXT -n package-windows -D "$env:RUNNER_TEMP\msi"
+          function Get-Package([scriptblock]$Download, [string]$Folder) {
+            foreach ($attempt in 1..4) {
+              Remove-Item $Folder -Recurse -Force -ErrorAction SilentlyContinue
+              & $Download
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Host "取れなかったのでやり直す ($attempt 回目)"; Start-Sleep (20 * $attempt)
+            }
+            throw "$Folder に取れません"
+          }
+          Get-Package { gh run download $env:NEXT -n package-windows -D "$env:RUNNER_TEMP\msi" } "$env:RUNNER_TEMP\msi"
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Where-Object Name -notlike '*-fail.msi' | Select-Object -First 1).FullName
           Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait
