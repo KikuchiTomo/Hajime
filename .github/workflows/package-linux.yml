@@ -1,148 +1,43 @@
 name: Package Linux
-
-# Linux 版の配布物(.deb・.rpm・Arch 向けの tar と PKGBUILD)を作り，distro ごとに入れて通しの試験を動かす．
-# 手で動かす: gh workflow run package-linux.yml --ref <ブランチ>
+# 確認用の枝だけの中身: 組み立て済みのパッケージを入れ，エンジンの CPU を絞って，打ってすぐの Enter で文が失われるかを見る
 on:
-  workflow_call:
-    inputs:
-      ref:
-        description: ビルドするコミット(タグ)
-        required: false
-        type: string
   workflow_dispatch:
-    inputs:
-      ref:
-        description: ビルドするコミット(タグ)．省けば，動かしたブランチ
-        required: false
-        type: string
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  package-linux:
+  slow:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          persist-credentials: false
-      # モデルと辞書は毎回取らずにキャッシュする．キャッシュから戻したときも SHA-256 を確かめる(package.sh)
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh') }}
-      - run: tools/linux/package-in-docker.sh dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package-linux
-          path: dist
-          if-no-files-found: error
-
-  # 作ったパッケージを，対応する distro に入れて通しの試験を動かす(Fcitx 5・エンジン・候補ウィンドウ・GTK の入力欄)
-  verify-linux:
-    needs: package-linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        distro: [ubuntu-22.04, ubuntu-24.04, debian-12, fedora, archlinux]
+        framework: [fcitx5, ibus]
+        # 1 つの CPU に対する割合(%)．Windows の試しの 1%・0.5%(CPU 4 つに対して)は，4・2 に当たる
+        percent: [0, 8, 4, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: package-linux
-          path: dist
-      - run: tools/linux/verify_package.sh ${{ matrix.distro }} dist shots
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-${{ matrix.distro }}
-          path: shots
-          if-no-files-found: ignore
-
-  # Wayland の入力欄に，候補ウィンドウと同じ画像の入力位置のウィンドウが出ることを確かめる(Debian 13 の sway)
-  verify-wayland-linux:
-    needs: package-linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: package-linux
-          path: dist
-      - run: tools/linux/verify_wayland.sh dist shots
+      - run: gh run download 51088510725 -n package-linux -D dist
         env:
-          # 候補の読み上げの知らせが届くことも確かめる
-          HAJIME_E2E_ANNOUNCE: "1"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-wayland
-          path: shots
-          if-no-files-found: ignore
-
-  # GNOME の Wayland で，GNOME Shell の拡張が入力位置に候補ウィンドウを出すことを確かめる(Ubuntu 24.04 の GNOME Shell)
-  verify-gnome-linux:
-    needs: package-linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # GNOME Shell 42・43(古い作りの拡張)，46，48(画像の貼り方が変わる．拡張を IBus のエンジンに有効にさせる)，50(置き方の指定が変わる)，
-        # Fedora(.rpm)，Qt のアプリ．46 と 50 では，候補の読み上げの知らせが届くことも確かめる
-        include:
-          - image: "ubuntu:22.04"
-            by_engine: ""
-            editor: "gtk"
-          - image: "debian:12"
-            by_engine: ""
-            editor: "gtk"
-          - image: "ubuntu:24.04"
-            by_engine: ""
-            editor: "gtk"
-            announce: "1"
-          - image: "debian:13"
-            by_engine: "1"
-            editor: "gtk"
-          - image: "ubuntu:26.04"
-            by_engine: ""
-            editor: "gtk"
-            announce: "1"
-          - image: "ubuntu:26.04"
-            by_engine: ""
-            editor: "qt"
-          - image: "fedora:latest"
-            by_engine: ""
-            editor: "gtk"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: package-linux
-          path: dist
-      - run: tools/linux/verify_gnome.sh dist shots
-        env:
-          HAJIME_GNOME_IMAGE: ${{ matrix.image }}
-          HAJIME_E2E_ENABLE_BY_ENGINE: ${{ matrix.by_engine }}
-          HAJIME_E2E_EDITOR: ${{ matrix.editor }}
-          HAJIME_E2E_ANNOUNCE: ${{ matrix.announce }}
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-gnome-${{ strategy.job-index }}
-          path: shots
-          if-no-files-found: ignore
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          nproc; ls dist; mkdir -p shots; chmod 777 shots
+          sudo mkdir -p /sys/fs/cgroup/slow; echo +cpu | sudo tee /sys/fs/cgroup/cgroup.subtree_control
+          cat > Dockerfile <<'D'
+          FROM ubuntu:24.04
+          COPY dist /dist
+          RUN export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/hajime-ime_*.deb xvfb xauth xdotool openbox dbus-x11 imagemagick python3-gi gir1.2-gtk-3.0 fcitx5 fcitx5-frontend-gtk3 ibus ibus-gtk3 fonts-noto-cjk procps >/dev/null && useradd -m tester && dbus-uuidgen --ensure=/etc/machine-id
+          D
+          docker build -q -t slow .
+          for i in 1 2; do
+            echo "=== ${{ matrix.framework }} 上限 ${{ matrix.percent }} %(1 つの CPU に対して) 回 $i"
+            rm -f shots/limit shots/limited
+            ( until [ -e shots/limit ]; do sleep 0.1; done
+              if [ "${{ matrix.percent }}" = 0 ]; then echo max 100000; else echo $((${{ matrix.percent }} * 1000)) 100000; fi | sudo tee /sys/fs/cgroup/slow/cpu.max
+              for p in $(pgrep -f hajime-engine-host); do echo "$p" | sudo tee /sys/fs/cgroup/slow/cgroup.procs; done
+              cat /sys/fs/cgroup/slow/cpu.max; sudo touch shots/limited ) &
+            docker run --rm -v "$PWD/tools/linux/e2e:/e2e:ro" -v "$PWD/shots:/shots" slow su tester -c "HAJIME_SLOW=${{ matrix.percent }} HAJIME_E2E_FRAMEWORK=${{ matrix.framework }} /e2e/run-slow.sh --installed /shots" || true
+            wait; cat /sys/fs/cgroup/slow/cpu.stat | head -6
+          done
