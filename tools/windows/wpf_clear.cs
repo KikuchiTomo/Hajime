@@ -115,6 +115,16 @@ static class Program {
             Log("打った"); Note("待つあいだの変化", changes.ToString());
             Press(0x20); Thread.Sleep(1200); Log("変換した"); Note("確定する前", Counts());
             Press(0x0D); Thread.Sleep(600); Log("確定した"); Note("確定した後", Counts());
+        } else if (mode == "slow") {
+            // 打ってすぐ Enter を押し，返事が遅いあいだ何も押さずに待つ．そのあと，次の文字を打つ
+            Type("kyouhaiitenkidesune"); Log("打った"); Press(0x0D);
+            var clock = System.Diagnostics.Stopwatch.StartNew(); string last = null;
+            while (clock.ElapsedMilliseconds < 40000) {
+                string now = Text() + " | 確定 " + Counts();
+                if (now != last) { Console.WriteLine("+" + clock.ElapsedMilliseconds + " ms\t" + now); Console.Out.Flush(); last = now; }
+                Thread.Sleep(20);
+            }
+            Log("待った"); Type("a"); Press(0x0D); Thread.Sleep(15000); Log("次の字のあと");
         } else if (mode == "soon" || mode == "restart") {
             if (mode == "restart") {
                 Type("ka"); Press(0x0D); Thread.Sleep(300);
