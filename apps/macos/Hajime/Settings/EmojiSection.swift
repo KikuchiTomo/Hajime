@@ -11,7 +11,7 @@ struct EmojiSection: View {
     var titleWidth = ExampleToggle.titleWidth([UIStrings.Settings.emojiConversion, UIStrings.Settings.emojiWordConversion])
 
     var body: some View {
-        Section(UIStrings.Settings.emojiSection) {
+        Section(heading: UIStrings.Settings.emojiSection) {
             ExampleToggle(model: model, title: UIStrings.Settings.emojiConversion, keyPath: \.emojiConversion,
                           example: UIStrings.Settings.emojiConversionExample, titleWidth: titleWidth)
             ExampleToggle(model: model, title: UIStrings.Settings.emojiWordConversion, keyPath: \.emojiWordConversion,

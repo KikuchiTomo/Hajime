@@ -23,10 +23,15 @@ public struct SettingsServices {
     /// 設定の画面が，既定の設定で起動したことを一度だけ知らせるのに使う(macOS の SettingsWindowController.noteSetAsideFile と同じ)
     public var setAsideSettingsFile: String?
 
+    /// 2 つの AI モデルの状態(設定の「情報」)．分からなければ nil
+    public var modelStatuses: () -> LanguageModelStatuses?
+
     public init(resetLearning: @escaping () -> Void = {}, usage: (any UsageReading)? = nil, resetPaletteHistory: @escaping () -> Void = {},
                 previewLanguage: @escaping (_ text: String, _ precedingText: String?) -> [WordLanguagePreview.Word] = { _, _ in [] },
                 previewMacros: @escaping (_ text: String, _ reading: String, _ pattern: String?) -> [String] = { _, _, _ in [] },
-                automaticJinenModel: @escaping () -> String? = { nil }, setAsideSettingsFile: String? = nil, learned: LearnedContents? = nil) {
+                automaticJinenModel: @escaping () -> String? = { nil }, setAsideSettingsFile: String? = nil, learned: LearnedContents? = nil,
+                modelStatuses: @escaping () -> LanguageModelStatuses? = { nil }) {
+        self.modelStatuses = modelStatuses
         self.learned = learned
         self.automaticJinenModel = automaticJinenModel
         self.setAsideSettingsFile = setAsideSettingsFile

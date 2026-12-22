@@ -178,18 +178,13 @@ fn pages(map: &BranchMap) -> Option<(u32, u32)> {
     })
 }
 
-/// 候補の下の行に出す位置の文字．ページの位置は縦の線の下の点で示すので，点で示せないほどページが多いときだけ「3 / 12」と出す．
-/// 1 ページの数を知らせない前の版のエンジンでは，今までどおり「1–4 / 8」と出す
+/// 候補の下の行に出す位置の文字．ページの位置は縦の線の下の点で示すので出さない．
+/// 1 ページの数を知らせない前の版のエンジンでだけ，今までどおり「1–4 / 8」と出す
 fn position_text(map: &BranchMap) -> String {
     if map.page_size.is_none() {
         return position(map);
     }
-    match pages(map) {
-        Some((count, current)) if count as f32 > map::PAGE_DOT_LIMIT => {
-            strings::group_position(current + 1, count)
-        }
-        _ => String::new(),
-    }
+    String::new()
 }
 
 /// ページの位置を示す点の並び．縦の線の下に，ページの数だけ縦に並べる
@@ -408,14 +403,14 @@ fn page_count(position: u32, total: u32, size: u32) -> Option<(u32, u32)> {
     (size > 0 && total > size).then(|| (total.div_ceil(size), position.saturating_sub(1) / size))
 }
 
-/// 点で示せないほどページが多いときの，数字の位置(「3 / 12」)
-fn page_text(pages: Option<(u32, u32)>) -> String {
-    match pages {
-        Some((count, current)) if count as f32 > map::PAGE_DOT_LIMIT => {
-            strings::group_position(current + 1, count)
-        }
-        _ => String::new(),
+/// 点に出す分．ページが PAGE_DOT_LIMIT より多ければその数だけを出し，今のページの点が入るように範囲をずらす(数字にはしない)
+fn shown_dots((count, current): (u32, u32)) -> (u32, u32) {
+    let limit = map::PAGE_DOT_LIMIT as u32;
+    if count <= limit {
+        return (count, current);
     }
+    let first = current.saturating_sub(limit / 2).min(count - limit);
+    (limit, current - first)
 }
 
 /// キーの名前の中の左右の矢印を入れ替える(先の枝を左へ出しているときは，入る矢印も左になる)
@@ -562,7 +557,6 @@ struct Layout {
     /// 中身の下の行(案内と位置)
     item_bottom_mid_y: Option<f32>,
     item_hints_x: f32,
-    item_position: Option<(String, f32)>,
     /// 意味の丸の下に出す語の意味．文・丸の x(縦の線)・上の端・文の線に近い側の端
     meaning: Option<SideMeaning>,
     /// 語の意味を下げる丸の位置
@@ -750,21 +744,9 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
     let item_pages = detail
         .filter(|detail| detail.current.is_some() && !items.is_empty())
         .and_then(|detail| page_count(detail.position, detail.total, detail.page_size));
-    let item_position_text = page_text(item_pages);
     let item_hints = hints.items.clone().unwrap_or_default();
     let item_hints_width = painter.placed_hints_width(&item_hints);
-    let item_position_width = if item_position_text.is_empty() {
-        0.0
-    } else {
-        painter.width(&item_position_text, Font::Label)
-    };
-    let item_bottom_width = item_hints_width
-        + if item_hints_width > 0.0 && item_position_width > 0.0 {
-            space::GROUP
-        } else {
-            0.0
-        }
-        + item_position_width;
+    let item_bottom_width = item_hints_width;
     let item_row_end = (text_offset
         + items
             .iter()
@@ -1025,17 +1007,15 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
         y += lower.len() as f32 * metrics.row_height;
     }
     let mut bottom = y;
-    if let Some((count, current)) = pages(map).filter(|_| shows_pages) {
-        if count as f32 <= map::PAGE_DOT_LIMIT {
-            let dots = PageDots {
-                x: stem_x,
-                top: y + space::INSET,
-                count,
-                current,
-            };
-            bottom = bottom.max(dots.top + count as f32 * map::PAGE_DOT_PITCH);
-            result.page_dots = Some(dots);
-        }
+    if let Some((count, current)) = pages(map).filter(|_| shows_pages).map(shown_dots) {
+        let dots = PageDots {
+            x: stem_x,
+            top: y + space::INSET,
+            count,
+            current,
+        };
+        bottom = bottom.max(dots.top + count as f32 * map::PAGE_DOT_PITCH);
+        result.page_dots = Some(dots);
     }
     if has_bottom {
         result.bottom_mid_y = Some(y + space::INSET + tag / 2.0);
@@ -1119,27 +1099,19 @@ fn layout(map: &BranchMap, metrics: &Metrics, painter: &Painter, rest: f32) -> L
             }
             item_y += items.len() as f32 * metrics.row_height;
             result.item_stem_x = line_x;
-            if let Some((count, current)) = item_pages {
-                if count as f32 <= map::PAGE_DOT_LIMIT {
-                    let dots = PageDots {
-                        x: line_x,
-                        top: item_y + space::INSET,
-                        count,
-                        current,
-                    };
-                    bottom = bottom.max(dots.top + count as f32 * map::PAGE_DOT_PITCH);
-                    result.item_page_dots = Some(dots);
-                }
+            if let Some((count, current)) = item_pages.map(shown_dots) {
+                let dots = PageDots {
+                    x: line_x,
+                    top: item_y + space::INSET,
+                    count,
+                    current,
+                };
+                bottom = bottom.max(dots.top + count as f32 * map::PAGE_DOT_PITCH);
+                result.item_page_dots = Some(dots);
             }
             if item_bottom_width > 0.0 {
                 result.item_bottom_mid_y = Some(item_y + space::INSET + tag / 2.0);
                 result.item_hints_x = item_min_x(BADGE_OFFSET, item_hints_width);
-                if !item_position_text.is_empty() {
-                    result.item_position = Some((
-                        item_position_text.clone(),
-                        item_min_x(item_row_end - item_position_width, item_position_width),
-                    ));
-                }
                 item_y += space::INSET + tag;
             }
             bottom = bottom.max(item_y);
@@ -1700,11 +1672,6 @@ pub fn branch_map(whole: &BranchMap, look: &Look, measure: &dyn Measure) -> Scen
         |mid_y: f32| Frame::new(0.0, mid_y - glass::TAG_HEIGHT / 2.0, 0.0, glass::TAG_HEIGHT);
     if let Some((text, x, mid_y)) = layout.item_label.as_ref() {
         painter.text(text, Font::Label, theme.text_muted, *x, label_row(*mid_y));
-    }
-    if let (Some(mid_y), Some((text, x))) =
-        (layout.item_bottom_mid_y, layout.item_position.as_ref())
-    {
-        painter.text(text, Font::Label, theme.text_muted, *x, label_row(mid_y));
     }
     if let Some(meaning) = layout.meaning.as_ref() {
         meaning
@@ -2833,7 +2800,7 @@ mod tests {
     }
 
     #[test]
-    fn ページの位置は縦の線の下の点で示し_多すぎれば数字_1_ページなら出さない() {
+    fn ページの位置は何ページでも縦の線の下の点で示し_1_ページなら出さない() {
         let theme = theme("automatic");
         let look = Look::new(&theme, 15.0);
         let mut paged = keyed(map());
@@ -2846,11 +2813,21 @@ mod tests {
         assert_eq!(dots.x, layout.stem_x);
         let scene = branch_map(&paged, &look, &Fixed);
         assert!(!texts(&scene).iter().any(|(text, _)| text.contains('/')));
-        // 点で示せないほど多いときは数字
-        paged.total = 20;
-        let many = branch_map(&paged, &look, &Fixed);
-        assert!(texts(&many).iter().any(|(text, _)| text == "2 / 10"));
-        assert!(metrics_and_layout(&paged, &theme).page_dots.is_none());
+        // 多くても数字にしない．上限まではページの数だけ，それより多ければ上限の数の点を，今のページが入るように出す
+        let limit = map::PAGE_DOT_LIMIT as u32;
+        for (count, page) in [(8, 7), (limit, 0), (40, 0), (40, 20), (40, 39)] {
+            paged.total = count * 2;
+            paged.position = page * 2 + 1;
+            let dots = metrics_and_layout(&paged, &theme)
+                .page_dots
+                .expect("ページの点");
+            assert_eq!(dots.count, count.min(limit));
+            assert!(dots.current < dots.count);
+            assert_eq!(dots.current == 0, page == 0);
+            assert_eq!(dots.current + 1 == dots.count, page + 1 == count);
+            let many = branch_map(&paged, &look, &Fixed);
+            assert!(!texts(&many).iter().any(|(text, _)| text.contains('/')));
+        }
         // 1 ページなら出さない
         paged.total = 2;
         paged.position = 1;

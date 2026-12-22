@@ -104,7 +104,7 @@ public enum LayoutTokens {
         public static let badgeRadius: Double = 5
         public static let pageDotSize: Double = 4
         public static let pageDotPitch: Double = 8
-        public static let pageDotLimit: Double = 6
+        public static let pageDotLimit: Double = 12
         public static let stubLength: Double = 24
         public static let fadeWidth: Double = 48
     }
@@ -329,11 +329,13 @@ public enum LayoutTokens {
         public static let pagePaddingTop: Double = 20
         public static let titleFontSize: Double = 28
         public static let sectionFontSize: Double = 14
+        public static let headingFontSize: Double = 18
         public static let bodyFontSize: Double = 14
         public static let captionFontSize: Double = 12
         public static let iconFontSize: Double = 16
-        public static let sectionGap: Double = 28
-        public static let sectionTitleHeight: Double = 28
+        public static let sectionGap: Double = 36
+        public static let firstSectionGap: Double = 24
+        public static let sectionTitleHeight: Double = 36
         public static let cardGap: Double = 4
         public static let cardRadius: Double = 4
         public static let cardPaddingX: Double = 16
