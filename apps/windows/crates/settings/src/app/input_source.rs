@@ -90,6 +90,13 @@ impl InputSource for InputMethods {
 }
 
 /// この OS のもの
+#[cfg(target_os = "linux")]
+pub fn system() -> Box<dyn InputSource> {
+    Box::new(super::ffi::input_source::Session)
+}
+
+/// この OS のもの
+#[cfg(not(target_os = "linux"))]
 pub fn system() -> Box<dyn InputSource> {
     #[cfg(windows)]
     return Box::new(InputMethods);

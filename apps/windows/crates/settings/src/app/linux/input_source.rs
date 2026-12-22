@@ -3,7 +3,8 @@
 //! 入力メソッドの一覧との通信(crate::input_source の Desktop)．GNOME は GSettings の入力ソースと，同梱の GNOME Shell の拡張，
 //! Fcitx 5 は，Fcitx 5 の設定の画面と同じ D-Bus の口を使う(設定のファイルは直接書かない)
 
-use crate::input_source::{appended, Desktop, Framework};
+use crate::app::input_source::{InputSource, InputState};
+use crate::input_source::{add, appended, status, Desktop, Framework, Status};
 use crate::switch_keys::{xkb_keyboard, Keyboard};
 use linux_ui::session::{set_pairs, setting, Service, Value};
 use std::ffi::CStr;
@@ -64,6 +65,7 @@ fn fcitx_group() -> Option<Group> {
 
 /// 設定されているキーボードの配列．GNOME は入力ソースの初めの配列，Fcitx 5 は今のグループの配列(「us-dvorak」の形)で，
 /// どちらでも分からなければ日本語のキーがあるものとして扱う
+#[allow(dead_code, reason = "切り替えキーの選択肢を画面につなぐまで使わない")]
 pub fn keyboard() -> Keyboard {
     let layout = match fcitx_group() {
         Some(group) => group.layout.replacen('-', "+", 1),
@@ -77,6 +79,26 @@ pub fn keyboard() -> Keyboard {
         },
     };
     xkb_keyboard(&layout)
+}
+
+impl InputSource for Session {
+    fn state(&self) -> InputState {
+        match status(self) {
+            Status::Missing(_) | Status::Failed(_) => InputState::Missing,
+            Status::Added(_) => InputState::Added,
+            Status::NeedsLogin(_) => InputState::NeedsLogin,
+            Status::Unknown => InputState::Unknown,
+        }
+    }
+
+    fn add(&self) -> bool {
+        !matches!(add(self), Status::Failed(_) | Status::Unknown)
+    }
+
+    fn switch_key(&self) -> Option<&'static str> {
+        // GNOME の既定のキー．Fcitx 5 のキーは利用者が決めていることが多いので，案内しない
+        (self.framework() == Some(Framework::Gnome)).then_some("Super + Space")
+    }
 }
 
 impl Desktop for Session {
