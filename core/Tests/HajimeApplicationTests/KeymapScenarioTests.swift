@@ -1,3 +1,4 @@
+import Foundation
 import HajimeApplication
 import HajimeDomain
 import HajimeTestSupport
