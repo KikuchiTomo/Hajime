@@ -679,9 +679,14 @@ impl TextService_Impl {
                 self.allow_engine_foreground();
             }
             // 前のキーの返事が遅れていたら，少し待って送った順に反映してから，このキーを送る
-            self.apply_late(RESPONSE_TIMEOUT);
-            if self.inner.borrow().session.is_none() && !self.inner.borrow().hold.is_empty() {
-                // 待っているあいだに接続が切れて，返事の無いキーを溜めた．このキーは，そのあとに続ける
+            let recovered = self.apply_late(RESPONSE_TIMEOUT);
+            if let Some(committed) = recovered {
+                // 待っているあいだに接続が切れて，出ていた文字を確定し，返事の無いキーを溜めた．このキーは，そのあとに続ける．
+                // 続くものが無い Space と Enter は，その確定に使ったものとして受け取る(survive_engine_loss と同じ)
+                let ends = matches!(input.key, Key::Space | Key::Enter);
+                if committed && ends && self.inner.borrow().hold.is_empty() {
+                    return Ok(true.into());
+                }
                 return Ok(match self.waits_for_engine(input) {
                     Some(input) => self.hold_key(context, input),
                     None => false,
@@ -1289,8 +1294,8 @@ impl TextService_Impl {
     }
 
     /// エンジンとの接続が切れたか，エンジンが止まっている．つなぎ直し，打った文字は失わない:
-    /// 出ている組み立て中の文字はそのまま確定し，返事の無いキーは新しい接続に送り直す
-    fn recover(&self) {
+    /// 出ている組み立て中の文字はそのまま確定し，返事の無いキーは新しい接続に送り直す．今の入力先で文字を確定したら true
+    fn recover(&self) -> bool {
         let focused = self.context_in_focus();
         let late: Vec<_> = {
             let mut inner = self.inner.borrow_mut();
@@ -1307,14 +1312,14 @@ impl TextService_Impl {
         if moved {
             self.type_unanswered(late);
             self.forget_session();
-            return;
+            return false;
         }
         let committed = focused
             .as_ref()
             .is_some_and(|context| self.commit_shown(context));
         self.forget_session();
         let Some(context) = focused else {
-            return;
+            return false;
         };
         match crate::late::unanswered(late, committed) {
             Unanswered::Send(keys) if keys.is_empty() => {}
@@ -1334,6 +1339,7 @@ impl TextService_Impl {
             }
         }
         self.schedule_timer(Some(HOLD_POLL_MILLISECONDS));
+        committed
     }
 
     /// 出ている組み立て中の文字と，返事の無いキーの打ったままの文字を，打った欄に入れる
@@ -1688,8 +1694,8 @@ impl TextService_Impl {
     }
 
     /// 遅れた返事を送った順に反映する．まだ届いていない返事があれば，それとそのあとの返事は残す(順を入れ替えない)．
-    /// 先頭から wait の時間まで待つ(Duration::ZERO なら待たない)
-    fn apply_late(&self, wait: Duration) {
+    /// 先頭から wait の時間まで待つ(Duration::ZERO なら待たない)．接続が切れていてつなぎ直したら，recover の結果を返す
+    fn apply_late(&self, wait: Duration) -> Option<bool> {
         let deadline = Instant::now() + wait;
         let mut applied = false;
         loop {
@@ -1708,8 +1714,7 @@ impl TextService_Impl {
                     code: ErrorCode::UnknownSession,
                 }) => {
                     self.inner.borrow_mut().late.push_front(late);
-                    self.recover();
-                    return;
+                    return Some(self.recover());
                 }
                 Outcome::Reply(body) => body,
             };
@@ -1745,6 +1750,7 @@ impl TextService_Impl {
             // 窓を開いた直後の activate の返事が遅れたときも，OS の入力モードをそろえる
             self.sync_open_close();
         }
+        None
     }
 
     /// 操作を文書に反映する．再変換を頼まれたのに始められなかった(選んでいる文字が無い)ときは false
