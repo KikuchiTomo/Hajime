@@ -43,7 +43,7 @@ struct OnboardingPageContent: View {
         Button { model.startWithRecommended() } label: {
             VStack(alignment: .leading, spacing: Space.stack) {
                 Text(guide.text("quick")).font(.headline)
-                Text(guide.text("quickNote")).font(.callout).fixedSize(horizontal: false, vertical: true)
+                OnboardingWrappedText(text: guide.text("quickNote"), style: .callout, width: OnboardingSide.width - Size.cardPadding * 2)
             }
             .foregroundStyle(.white)
             .padding(Size.cardPadding)
@@ -177,13 +177,13 @@ struct OnboardingPageContent: View {
     @ViewBuilder private var notes: some View {
         let notes = guide.macNotes(page)
         if !notes.isEmpty {
-            Text(notes.joined(separator: "\n"))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, Size.cardPadding)
-                .overlay(alignment: .leading) { Capsule().fill(Color(nsColor: .separatorColor)).frame(width: Space.fine) }
-                .padding(.vertical, Space.stack)
+            VStack(alignment: .leading, spacing: Space.stack) {
+                ForEach(notes, id: \.self) { OnboardingWrappedText(text: $0, style: .callout, width: OnboardingSide.width - Size.cardPadding) }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.leading, Size.cardPadding)
+            .overlay(alignment: .leading) { Capsule().fill(Color(nsColor: .separatorColor)).frame(width: Space.fine) }
+            .padding(.vertical, Space.stack)
         }
     }
 
