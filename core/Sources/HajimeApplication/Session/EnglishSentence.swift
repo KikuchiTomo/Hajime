@@ -28,7 +28,8 @@ struct EnglishSentence {
     ///
     /// 辞書の語の点は，めったに使わない名前(舟上)とよく使う言い方(船が)の差が小さい．英単語のほうがもっともらしい語は，
     /// 文字のつながりの言語モデルでも同じ 2 つの文を比べ，2 つの差の平均でも上回るときだけ英単語にする．
-    /// 差が DefaultSettings.clearEnglishWordMargin より大きい語は，確かめても変わらないので比べない
+    /// 差が DefaultSettings.clearEnglishWordMargin より大きい語は，確かめても変わらないので比べない．
+    /// この範囲では，辞書のカタカナの語の途中を割る語(「間違えてタイポして」の ipo)も，日本語より上にしない(splitsLoanword)
     func advantage(before: String, word: String, after: String, above minimum: Double) -> Double? {
         let ratio = lexicon.logRatio(of: word)
         // 名詞を置いた文がいちばんもっともらしい場合でも届かないなら，変換を求めない
@@ -36,12 +37,48 @@ struct EnglishSentence {
         let english = before + DefaultSettings.englishWordPlaceholder + after
         var advantage = converter.plausibility(of: english) + ratio - japanesePlausibility
         guard advantage.isFinite else { return nil }
-        if usesLanguageModel, advantage > DefaultSettings.englishWordMargin, advantage < DefaultSettings.clearEnglishWordMargin,
-           let difference = languageModelDifference(of: english) {
-            advantage = (advantage + difference + ratio) / 2
+        if usesLanguageModel, advantage > DefaultSettings.englishWordMargin, advantage < DefaultSettings.clearEnglishWordMargin {
+            if let difference = languageModelDifference(of: english) { advantage = (advantage + difference + ratio) / 2 }
+            if advantage > DefaultSettings.englishWordMargin, splitsLoanword(at: [before.count, japanese.count - after.count]) {
+                advantage = DefaultSettings.englishWordMargin
+            }
         }
         return advantage > minimum ? advantage : nil
     }
+
+    /// 日本語として読んだ読みの positions のどれかの文字の前が，辞書に 1 語としてあるカタカナの語(「タイポ」)の途中か．
+    ///
+    /// 点だけでは決められないので残している決まり．日本語の文では，略語(IPO)のほうがまれなカタカナの語(タイポ)よりずっと多く，
+    /// 前の語とのつながり(「間違えてた」+ 名詞)も自然なので，2 つの点がどちらも英単語を選ぶ．小文字で打った人が大文字の略語のつもりだったかは，
+    /// 手元の文からは数えられない．ひらがなと漢字の語は，英単語をローマ字として読んだ読みにも偶然現れるので数えない
+    private func splitsLoanword(at positions: [Int]) -> Bool {
+        var start = 0
+        for word in converter.segmentationWords(for: japanese) {
+            let end = start + word.readingCount
+            if positions.contains(where: { start < $0 && $0 < end }), word.readingCount >= DefaultSettings.unsplitLoanwordLookupLength.lowerBound,
+               word.text.allSatisfy({ KanaWidth.isKatakana($0) || $0 == "ー" }) { return true }
+            start = end
+        }
+        return hasLoanword(across: positions)
+    }
+
+    /// 変換した文では別の語に分かれた読み(「このセアトして」→ この背後して)でも，positions のどれかをまたぐカタカナの語が辞書に 1 語としてあるか．
+    /// 長い語は変換した文でも 1 語になるので，短い語(DefaultSettings.unsplitLoanwordLookupLength)だけを引く．
+    /// 辞書を何度も引くので，英単語にする直前(2 つの点がどちらも英単語を選んだとき)だけ調べる
+    private func hasLoanword(across positions: [Int]) -> Bool {
+        let kana = Array(japanese)
+        for length in DefaultSettings.unsplitLoanwordLookupLength where length <= kana.count {
+            for start in 0...(kana.count - length) where positions.contains(where: { start < $0 && $0 < start + length }) {
+                // 語の頭に来ないかなから始まる読みは引かない
+                guard !Self.neverStartsWord.contains(kana[start]) else { continue }
+                let reading = String(kana[start..<start + length])
+                if converter.alignedWords(of: KanaWidth.katakana(from: reading), reading: reading)?.count == 1 { return true }
+            }
+        }
+        return false
+    }
+
+    private static let neverStartsWord: Set<Character> = ["ん", "っ", "ー", "ゃ", "ゅ", "ょ", "ぁ", "ぃ", "ぅ", "ぇ", "ぉ", "ゎ", "を"]
 
     /// 読み(english)を変換した文が，日本語として読んだ文(japanese)より，文字のつながりとしてどれだけ自然か．言語モデルが無ければ nil
     private func languageModelDifference(of english: String) -> Double? {

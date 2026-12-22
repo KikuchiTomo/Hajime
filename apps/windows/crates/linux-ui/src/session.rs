@@ -1,4 +1,4 @@
-//! デスクトップの設定(GSettings)と，D-Bus の呼び出し．入力メソッドの一覧の読み書きに使う
+//! デスクトップの設定(GSettings)と，セッションの D-Bus の呼び出し．入力メソッドの一覧の読み書きに使う
 #![allow(unsafe_code)]
 
 use crate::sys;
@@ -6,18 +6,11 @@ use std::ffi::{CStr, CString};
 
 /// 呼び出しの返事を待つ時間(ミリ秒)．画面のスレッドから呼ぶので短くする
 const TIMEOUT_MILLISECONDS: i32 = 1000;
-/// GDBusCallFlags の G_DBUS_CALL_FLAGS_NONE と G_DBUS_CALL_FLAGS_NO_AUTO_START(動いていないものを起動しない)
-const AUTO_START: i32 = 0;
+/// GDBusCallFlags の G_DBUS_CALL_FLAGS_NO_AUTO_START(動いていないものを起動しない)
 const NO_AUTO_START: i32 = 1;
 
-/// つなぐ D-Bus(値は GBusType)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bus {
-    /// OS の設定．使うときに起動するものが多いので，動いていなければ起動する
-    System = 1,
-    /// 利用者のデスクトップ．動いていないものは，使っていないものとして扱い，起動しない
-    Session = 2,
-}
+/// GBusType の G_BUS_TYPE_SESSION
+const SESSION_BUS: i32 = 2;
 
 /// 受け渡す値．ここで使う型だけを扱い，ほかの型は Other にする
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,20 +205,18 @@ pub fn set_pairs(schema: &CStr, key: &CStr, pairs: &[(String, String)]) -> bool 
 
 /// D-Bus で呼ぶ相手
 pub struct Service {
-    pub bus: Bus,
     pub name: &'static CStr,
     pub path: &'static CStr,
     pub interface: &'static CStr,
 }
 
 impl Service {
-    /// method を呼び，返事を待つ．失敗したら None
+    /// method を呼び，返事を待つ．動いていなければ起動せず，失敗したら None
     pub fn call(&self, method: &CStr, arguments: &[Value]) -> Option<Vec<Value>> {
         let arguments = Value::Tuple(arguments.to_vec()).build()?;
         // SAFETY: 文字列と引数は呼び出しのあいだ有効．接続は使い終わったら放し，返事は新しい参照
         let reply = unsafe {
-            let bus =
-                sys::g_bus_get_sync(self.bus as i32, std::ptr::null_mut(), std::ptr::null_mut());
+            let bus = sys::g_bus_get_sync(SESSION_BUS, std::ptr::null_mut(), std::ptr::null_mut());
             if bus.is_null() {
                 return None;
             }
@@ -237,10 +228,7 @@ impl Service {
                 method.as_ptr(),
                 arguments.0,
                 std::ptr::null(),
-                match self.bus {
-                    Bus::System => AUTO_START,
-                    Bus::Session => NO_AUTO_START,
-                },
+                NO_AUTO_START,
                 TIMEOUT_MILLISECONDS,
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
