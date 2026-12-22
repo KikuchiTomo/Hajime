@@ -23,9 +23,9 @@ public struct BundledDictionary: Sendable, Equatable {
         case hashMismatch
     }
 
-    /// https://github.com/KikuchiTomo/hajime-dictionary の v0.6.0
-    public static let version = "0.6.0"
-    public static let expectedManifestSHA256 = "0e7684688257ad57d2d14ca77ab137b4b7d2e2e6b66c7a1c8c084236ae198d1c"
+    /// https://github.com/KikuchiTomo/hajime-dictionary の v0.6.1
+    public static let version = "0.6.1"
+    public static let expectedManifestSHA256 = "d9e47d9c8c17d3e3d572b314ec295f071261dae6f22bc2714818a44d7fb0d0e7"
     /// アプリの中で辞書を置くディレクトリの名前
     public static let directoryName = "Dictionary"
     static let manifestName = "SHA256SUMS"

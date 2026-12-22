@@ -63,7 +63,7 @@ Copy-Item (Join-Path $Zenzai 'hajime-language-model-0.1.0.bin') (Join-Path $app 
 & (Join-Path $PSScriptRoot 'fetch_search_tables.ps1') -Models $Zenzai -Install (Join-Path $app 'SearchTables')
 
 # かな漢字変換の辞書(エンジンは Dictionary\ から読み，ファイルごとのハッシュを確かめ直す)と，辞書のライセンスの表示
-# 辞書には [0022].louds のように角かっこを含む名前のファイルがあるので，ワイルドカードとして読まない -LiteralPath で写す
+# 場所や名前に角かっこがあってもワイルドカードとして読まないよう，-LiteralPath で写す
 Copy-Item -LiteralPath (Join-Path $Dictionary 'Dictionary') -Destination (Join-Path $app 'Dictionary') -Recurse -Force
 
 Copy-Item (Join-Path $root 'data\postal\postal-codes.tsv') $app
@@ -111,7 +111,7 @@ $required += @('hajime-engine.exe', 'hajime-candidates.exe', 'data-folders.txt',
     'llama.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-haswell.dll',
     'fonts\KiwiMaru-Regular.ttf', 'fonts\KiwiMaru-Medium.ttf') | ForEach-Object { "app\$(Split-Path $app -Leaf)\$_" }
 $required += @('Zenzai-*\zenz-v3.2-small-Q5_K_M.gguf', 'Zenzai-*\zenz-v3.2-xsmall-Q5_K_M.gguf', 'Jinen-*\jinen-v2-small-Q5_K_M.gguf', 'Jinen-*\jinen-v2-xsmall-Q5_K_M.gguf',
-    'LanguageModel-*\hajime-language-model-0.1.0.bin', 'Dictionary-*\SHA256SUMS', 'Dictionary-*\louds\charID.chid') | ForEach-Object { "data\$_" }
+    'LanguageModel-*\hajime-language-model-0.1.0.bin', 'Dictionary-*\SHA256SUMS', 'Dictionary-*\dictionary.pack') | ForEach-Object { "data\$_" }
 foreach ($file in $required) {
     if (-not (Test-Path (Join-Path $Output $file))) { throw "$file がありません" }
 }
