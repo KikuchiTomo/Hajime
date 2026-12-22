@@ -229,7 +229,7 @@ impl Wizard {
                 }
             }
         }
-        let notes = self.guide.notes(page);
+        let notes = self.page_notes();
         if !notes.is_empty() {
             y = self.note_part(&notes, y, width, &mut parts);
         }
@@ -267,6 +267,16 @@ impl Wizard {
             y += board::CHIP_HEIGHT;
         }
         (parts, y + space::INSET)
+    }
+
+    /// ページの補足の文．Linux の最後のページの補足は，入力ソースへの足し方なので，入力ソースを確かめられたときは出さない
+    pub(super) fn page_notes(&self) -> Vec<String> {
+        let page = self.current_page();
+        let checked = page.kind == Some(PageKind::Ready) && self.input_state != InputState::Unknown;
+        if cfg!(target_os = "linux") && checked {
+            return vec![];
+        }
+        self.guide.notes(page)
     }
 
     /// 入力ソースに足したあとの案内．確かめられない環境では出さない
