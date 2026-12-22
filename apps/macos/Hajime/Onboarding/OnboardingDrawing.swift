@@ -371,7 +371,7 @@ struct OnboardingDrawingView: View {
             }
             .padding(Size.cardPadding)
             .background(RoundedRectangle(cornerRadius: Size.cardRadius, style: .continuous).fill(stageText.opacity(Shade.stageButton)))
-            blocked.frame(width: Size.rowHeight)
+            blocked.frame(width: Size.valueWidth)
             Text(label("outside")).font(.callout)
         }
         .foregroundStyle(stageText)
@@ -395,17 +395,17 @@ struct OnboardingDrawingView: View {
             .padding(.horizontal, Space.inset)
     }
 
-    private func computer(_ lines: [String]) -> some View {
+    private func computer(_ lines: [String], width: CGFloat = Size.sliderWidth) -> some View {
         VStack(spacing: Space.fine) {
             VStack(spacing: Space.fine) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in Text(line).font(.callout).lineLimit(1).fixedSize() }
             }
             .foregroundStyle(Parts.keycapText.swiftUI)
-            .frame(width: Size.sliderWidth, height: Size.screenLabelWidth * 0.7)
+            .frame(width: width, height: Size.screenLabelWidth * 0.7)
             .background(RoundedRectangle(cornerRadius: Part.tagRadius).fill(Parts.panel.swiftUI))
             .padding(Space.group)
             .background(RoundedRectangle(cornerRadius: Part.rowRadius).fill(Parts.keycap.swiftUI))
-            Capsule().fill(Parts.keycap.swiftUI).frame(width: Size.sliderWidth + Size.screenRowHeight, height: Space.group)
+            Capsule().fill(Parts.keycap.swiftUI).frame(width: width + Size.screenRowHeight, height: Space.group)
         }
     }
 
@@ -424,7 +424,7 @@ struct OnboardingDrawingView: View {
     private var sync: some View {
         let items = drawing.texts("a")
         return HStack(spacing: 0) {
-            computer(items)
+            computer(items, width: Size.screenLabelWidth)
             dashes
             VStack(spacing: Space.stack) {
                 Image(systemName: "folder.fill").font(.largeTitle).foregroundStyle(Parts.highlight.swiftUI)
@@ -432,7 +432,7 @@ struct OnboardingDrawingView: View {
             }
             .foregroundStyle(stageText)
             dashes
-            computer((drawing.number("on") ?? 0) > 0 ? items : [])
+            computer((drawing.number("on") ?? 0) > 0 ? items : [], width: Size.screenLabelWidth)
         }
     }
 }
