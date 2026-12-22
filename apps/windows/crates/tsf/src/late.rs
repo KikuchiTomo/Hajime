@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn キーでない要求は送り直さない() {
-        let request = Late {
+        let request: Late<(), ()> = Late {
             pending: (),
             target: None,
             key: None,
