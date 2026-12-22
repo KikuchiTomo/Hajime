@@ -464,3 +464,117 @@ fn paint_placeholder(window: HWND, hdc: HDC, mut text: Vec<u16>) {
         SelectObject(hdc, old);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE, WS_EX_TOOLWINDOW,
+        WS_POPUP, WS_VISIBLE,
+    };
+
+    const WIDTH: i32 = 240;
+    const HEIGHT: i32 = 24;
+
+    /// たまっているメッセージ(描き直しを含む)を処理する
+    fn pump() {
+        let mut message = MSG::default();
+        // SAFETY: このスレッドのメッセージを取り出して渡すだけ
+        unsafe {
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+    }
+
+    /// 画面に出ている案内の文字の色の点の数(縦の線(カーソル)の出る左の端は数えない)
+    fn ink(field: HWND) -> usize {
+        pump();
+        // SAFETY: このスレッドのウィンドウの DC を借りて読み，返す
+        unsafe {
+            let hdc = GetDC(Some(field));
+            let background = GetPixel(hdc, WIDTH - 2, 1);
+            let count = (4..WIDTH - 2)
+                .flat_map(|x| (1..HEIGHT - 1).map(move |y| (x, y)))
+                .filter(|(x, y)| GetPixel(hdc, *x, *y) != background)
+                .count();
+            ReleaseDC(Some(field), hdc);
+            count
+        }
+    }
+
+    fn type_character(field: HWND, code: usize) {
+        super::super::win32::send(field, WM_CHAR, code, 0);
+    }
+
+    #[test]
+    fn 空の欄の案内の文字は_何をしたあとも消えない() {
+        use super::super::win32::{destroy, enable, focus, place, set_text, show};
+        let parent = super::super::win32::create(
+            WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            "",
+            WS_POPUP | WS_VISIBLE,
+            (40, 40, WIDTH + 20, HEIGHT * 3),
+            None,
+            0,
+        )
+        .unwrap();
+        let font = Font::new("Yu Gothic UI", 14).unwrap();
+        let field = create(parent, 1, "実行ファイル名", &font).unwrap();
+        let other = create(parent, 2, "直前の文字列", &font).unwrap();
+        place(field, 0, 0, WIDTH, HEIGHT);
+        place(other, 0, HEIGHT, WIDTH, HEIGHT);
+        show(field, true);
+        show(other, true);
+        let steps: [(&str, &dyn Fn()); 12] = [
+            ("出した直後", &|| {}),
+            ("フォーカスを入れた", &|| focus(field)),
+            ("1 字打って消した", &|| {
+                type_character(field, 'a' as usize);
+                pump();
+                type_character(field, 8);
+            }),
+            ("フォーカスを外した", &|| focus(other)),
+            ("もう一度フォーカスを入れた", &|| focus(field)),
+            ("全部選んで置き換えた", &|| {
+                replace(field, 0..0, "abc");
+                pump();
+                replace(field, 0..3, "");
+            }),
+            ("中身を空にした", &|| {
+                set_text(field, "abc");
+                pump();
+                set_text(field, "");
+            }),
+            ("使えなくして戻した", &|| {
+                enable(field, false);
+                pump();
+                enable(field, true);
+            }),
+            ("隠して出した", &|| {
+                show(field, false);
+                pump();
+                show(field, true);
+            }),
+            ("案内を変えた", &|| set_placeholder(field, "英字の文")),
+            ("書体を入れ直した", &|| {
+                super::super::win32::set_font(field, &font)
+            }),
+            ("動かした", &|| {
+                place(field, 0, HEIGHT * 2, WIDTH, HEIGHT)
+            }),
+        ];
+        let counts: Vec<(&str, usize)> = steps
+            .iter()
+            .map(|(name, step)| {
+                step();
+                (*name, ink(field))
+            })
+            .collect();
+        destroy(parent);
+        assert!(counts.iter().all(|(_, count)| *count > 40), "{counts:?}");
+    }
+}
