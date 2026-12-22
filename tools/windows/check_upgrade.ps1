@@ -119,7 +119,8 @@ function Invoke-Msi([string[]]$Arguments, [string]$Name) {
 function Get-EnginePath { @(Get-Process -Name $engines -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }) }
 
 function Assert-Installed([string]$Version, [string]$Dictionary) {
-    $paths = Get-EnginePath
+    # 1 つだけのときに文字列にならないよう，配列にする
+    $paths = @(Get-EnginePath)
     Assert ($paths.Count -eq 1 -and $paths[0] -eq "$install\app\$Version\hajime-engine.exe") "$Version のエンジンだけが動いている ($paths)"
     Assert ((@(Get-ChildItem "$install\app").Name -join ',') -eq $Version) "app には $Version だけがある"
     $data = (@(Get-ChildItem "$install\data").Name | Sort-Object) -join ','
