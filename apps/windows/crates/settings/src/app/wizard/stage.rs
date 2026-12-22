@@ -128,7 +128,8 @@ impl Wizard {
         };
         let has_text = !frame.marked.is_empty() || !frame.committed.is_empty();
         match kind {
-            "rule" | "game" | "calcapp" | "toast" | "table" | "file" | "chips" | "sync" => true,
+            "rule" | "settings" | "game" | "calcapp" | "toast" | "table" | "file" | "chips"
+            | "sync" => true,
             "form" | "palette" | "privacy" => frame.committed.is_empty(),
             "hand" | "kb" | "thumb" | "ai" | "swkeys" => !has_text,
             _ => false,
