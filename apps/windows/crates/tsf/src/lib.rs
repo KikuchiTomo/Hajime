@@ -2,6 +2,7 @@
 
 pub mod filter;
 pub mod handover;
+pub mod hold;
 pub mod icon;
 pub mod install;
 pub mod key;
@@ -18,4 +19,4 @@ pub mod window_anchor;
 mod com;
 
 #[cfg(windows)]
-pub use com::add_to_user_input_methods;
+pub use com::{add_to_user_input_methods, is_user_input_method};

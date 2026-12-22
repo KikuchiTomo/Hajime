@@ -19,4 +19,4 @@ mod timer;
 mod ui_element;
 mod user_profile;
 
-pub use user_profile::add_to_user_input_methods;
+pub use user_profile::{add_to_user_input_methods, is_user_input_method};

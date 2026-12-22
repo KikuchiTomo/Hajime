@@ -25,8 +25,11 @@ case "$(uname -m)" in
 esac
 
 # 1. llama.cpp とモデルと辞書
-if [ ! -e "$work/llama/libllama.so" ]; then
+# 前に作ったものは，作り方と差分が同じときだけ使う(差分を足したのに，古いライブラリを配らないように)
+llama_recipe=$(cat "$root/tools/linux/build_llama.sh" "$root"/tools/llama/patches/*.patch | sha256sum | cut -d' ' -f1)
+if [ ! -e "$work/llama/libllama.so" ] || [ "$(cat "$work/llama/recipe.sha256" 2>/dev/null)" != "$llama_recipe" ]; then
   "$root/tools/linux/build_llama.sh" "$work/llama"
+  echo "$llama_recipe" > "$work/llama/recipe.sha256"
 fi
 "$root/tools/models/fetch_zenzai.sh" "$models"
 "$root/tools/dictionary/fetch_dictionary.sh" "$models"
@@ -115,7 +118,7 @@ cp "$rpm/out/$rpm_arch"/hajime-ime-*.rpm "$output/"
 # 7. Arch 向けの中身(tar)．PKGBUILD(apps/linux/packaging/arch)がこれを取ってきてパッケージにする
 arch=$work/arch
 layout "$arch" /usr/lib/fcitx5 /usr/share/licenses/hajime-ime
-install -D -m 644 -t "$arch/usr/share/libalpm/hooks" "$packaging/arch/hajime-ime-verify.hook" "$packaging/arch/hajime-ime-forget.hook"
+install -D -m 644 -t "$arch/usr/share/libalpm/hooks" "$packaging/arch/hajime-ime-verify.hook" "$packaging/arch/hajime-ime-forget.hook" "$packaging/arch/hajime-ime-login.hook"
 tar --zstd --owner=0 --group=0 --numeric-owner -C "$arch" -cf "$output/hajime-ime-${version}-linux-x86_64.tar.zst" usr etc
 sum=$(sha256sum "$output/hajime-ime-${version}-linux-x86_64.tar.zst" | cut -d' ' -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sum/" "$packaging/arch/PKGBUILD.in" > "$output/PKGBUILD"

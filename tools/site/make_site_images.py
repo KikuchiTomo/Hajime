@@ -457,7 +457,7 @@ def catalog_scenes(b: Builder):
     add("keymap", "settings", crow(cchip("標準"), cchip("Windows 風"), cchip("Mac 風"), size="s"),
         crow(cchip("ATOK 風"), cchip("Emacs 風"), cchip("Vim 風"), size="s"))
     add("sync", "settings", crow(cchip("Mac"), cto("⇄"), cchip("Windows")), crow(cchip("Dropbox"), cchip("Google Drive"), cchip("iCloud Drive"), size="xs"))
-    add("onboarding", "settings", flow_ui("onboarding-features-dark", 780, keep_background=True, radius=20))
+    add("onboarding", "settings", flow_ui("onboarding-05-view-dark", 780, keep_background=True, radius=20))
     add("updates", "settings", crow(cchip("変更点を確認", "in"), cto(), cchip("更新"), size="s"))
 
     return out

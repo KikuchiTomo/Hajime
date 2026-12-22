@@ -12,6 +12,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {getIBusManager} from 'resource:///org/gnome/shell/misc/ibusManager.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
 const BUS_NAME = 'men.haji.IME.Shell';
 const OBJECT_PATH = '/men/haji/IME/Shell';
@@ -31,6 +32,9 @@ const INTERFACE = `
       <arg type="s" name="text" direction="in"/>
     </method>
     <method name="Hide"/>
+    <method name="SelectInputSource">
+      <arg type="b" name="selected" direction="out"/>
+    </method>
     <property name="Scale" type="i" access="read"/>
     <property name="Application" type="s" access="read"/>
     <signal name="Pressed">
@@ -127,6 +131,14 @@ export default class HajimeExtension extends Extension {
 
     _announceApplication() {
         this._exported?.emit_property_changed('Application', new GLib.Variant('s', this.Application));
+    }
+
+    // 入力ソースを Hajime IME に切り替える(初期設定で，入力ソースに加えたあとに呼ぶ)．入力ソースに無ければ false
+    SelectInputSource() {
+        const sources = Object.values(getInputSourceManager().inputSources);
+        const source = sources.find(({type, id}) => type === 'ibus' && id === 'hajime');
+        source?.activate(true);
+        return source !== undefined;
     }
 
     // 文字の組み立てを始める．入力中の文字の頭を覚え直す

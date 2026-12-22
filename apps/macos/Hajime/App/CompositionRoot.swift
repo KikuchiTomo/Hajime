@@ -155,6 +155,9 @@ final class CompositionRoot {
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
         let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
         engine.apply(settings.current)
+        // 回数だけを書く(読みや表記は書かない)
+        let engineLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "engine")
+        engine.onOverdue = { engineLog.notice("変換の計算が上限の時間で終わらなかったので，AI を使わない変換で答えました(起動してから \($0, privacy: .public) 回目)") }
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく
         engine.warmUp()
@@ -284,7 +287,7 @@ final class CompositionRoot {
                                                   previewLanguage: { preview.preview($0, precedingText: $1) },
                                                   previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) })
         controller.noteSetAsideFile(settings.setAsideFile)
-        controller.setOpenOnboarding { [unowned self] in self.onboarding.show() }
+        controller.setOpenOnboarding { [unowned self] in self.onboarding.show(from: $0) }
         controller.setCheckForUpdates(Self.checkForUpdates)
         controller.setLinkedDictionaries(linkedDictionaries, bookmarks: linkedDictionaryBookmarks)
         controller.setExtraVocabulary(extraVocabulary)
@@ -296,10 +299,11 @@ final class CompositionRoot {
     }()
 
     /// 初期設定のウィンドウ．開くたびに作らず使い回す
-    private(set) lazy var onboarding = OnboardingWindowController(settings: settings)
+    private(set) lazy var onboarding = OnboardingWindowController(settings: settings, input: .system(), openSettings: { [unowned self] in self.settingsWindow.show($0) })
 
     /// 入力メニュー．入力欄ごとのコントローラで 1 つを共有する(InputMenuBuilder の説明)
     private(set) lazy var inputMenu = InputMenuBuilder(settings: settings, openSettings: { [unowned self] in self.settingsWindow.show() },
+                                                       openTour: { [unowned self] in self.onboarding.show(from: .tour) },
                                                        checkForUpdates: Self.checkForUpdates,
                                                        openWordRegistration: { [unowned self] in self.settingsWindow.showUserDictionary(word: $0, reading: $1) })
 

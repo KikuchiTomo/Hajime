@@ -127,7 +127,7 @@ pub fn set_setup_completed() -> bool {
 
 /// Windows は，ログオンのたびの起動で利用者の入力方式に Hajime IME を一度だけ加える．
 /// Linux の入力メソッドの一覧は Fcitx 5 が持ち，動いているあいだは Fcitx 5 が自分の設定のファイルを書き戻すので，
-/// 外から書き換えない．加え方は初期設定ウィザードの最後のページで案内する(strings::linux::INPUT_METHOD_NOTE)
+/// 外から書き換えない．加え方は初期設定ウィザードの「基本の設定の完了」のページで案内する(design/onboarding/pages.json)
 pub fn add_input_method_once() {}
 
 /// この利用者の画面の状態(書き方のチップを開いているかなど)．無ければ false
