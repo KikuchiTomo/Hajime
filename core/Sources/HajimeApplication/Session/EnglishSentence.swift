@@ -34,8 +34,10 @@ struct EnglishSentence {
     /// この範囲では，辞書のカタカナの語の途中を割る語(「間違えてタイポして」の ipo)も，日本語より上にしない(splitsLoanword)
     func advantage(before: String, word: String, after: String, above minimum: Double) -> Double? {
         // 「する」が続く英単語は，動作の名詞の代わりに出たものとして比べる．日本語の 1 語としても読める綴り(「空手した」の karate)は，
-        // 日本語の動作の名詞とも取れるので，ほかと同じ名詞で比べる．「で」で終わる読みに し が続くもの(「記者でした」の shade)は，する とは限らないので同じ
-        let isAction = Self.actionEndings.contains(where: after.hasPrefix) && !(after.hasPrefix("し") && word.hasSuffix("de")) && !readsAsJapaneseWord(word)
+        // 日本語の動作の名詞とも取れるので，ほかと同じ名詞で比べる．「で」で終わる読みに し が続くもの(「記者でした」の shade)は，する とは限らないので同じ．
+        // 前が「を」なら，「でした」は続かないので する とみなす(「ファイルをdecodeした」)
+        let mayBeCopula = after.hasPrefix("し") && word.hasSuffix("de") && !before.hasSuffix("を")
+        let isAction = Self.actionEndings.contains(where: after.hasPrefix) && !mayBeCopula && !readsAsJapaneseWord(word)
         let ratio = lexicon.logRatio(of: word) + (isAction ? lexicon.actionNounLogRatio : 0)
         // 名詞を置いた文がいちばんもっともらしい場合でも届かないなら，変換を求めない
         guard japanesePlausibility.isFinite, ratio - DefaultSettings.minimumJapaneseCost - japanesePlausibility > minimum else { return nil }

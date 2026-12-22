@@ -98,14 +98,17 @@ struct EnglishMixedScenarioTests {
         #expect(harness.marked.text == "かちを" + (following == "する" && !isJapaneseWord ? "defuse" : "でふせ") + following)
     }
 
-    @Test("R-02: 「記者でした」の「しゃでした」を，英単語(shade)に「する」が付いたものとみなさない")
-    func copulaIsNotVerb() {
+    @Test("R-02: 「記者でした」の「しゃでした」を，英単語(shade)に「する」が付いたものとみなさない．前が「を」なら，「でした」は続かないのでみなす", arguments: [
+        ("kishadeshita", "きしゃでした"), ("woshadeshita", "をshadeした"),
+    ])
+    func copulaIsNotVerb(keys: String, expected: String) {
         let converter = FakeConverter()
-        converter.scores = ["きしゃでした": -30, "きでーたした": -60, "きこぴーした": -10]
+        converter.scores = ["きしゃでした": -30, "きでーたした": -60, "きこぴーした": -10, "をしゃでした": -30, "をでーたした": -60, "をこぴーした": -10]
+        converter.words = ["しゃで": words(["しゃ", "で"])]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["shade"]))
-        harness.type("kishadeshita")
+        harness.type(keys)
         harness.press(.enter)
-        #expect(harness.committed == "きしゃでした")
+        #expect(harness.committed == expected)
     }
 
     // MARK: - 英単語の綴りをそのまま打ったとき
