@@ -2505,7 +2505,9 @@ impl TextService_Impl {
             Outcome::TimedOut => {
                 self.defer(pending, None, Some(context));
             }
-            Outcome::Unavailable => self.recover(),
+            Outcome::Unavailable => {
+                self.recover();
+            }
         }
     }
 }
