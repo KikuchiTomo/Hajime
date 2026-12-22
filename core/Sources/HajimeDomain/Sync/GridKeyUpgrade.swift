@@ -12,7 +12,7 @@ enum GridKeyUpgrade {
 
     static func upgraded(_ keymap: Keymap) -> Keymap {
         if let preset = KeymapPreset.allCases.first(where: { previous($0).entries == keymap.entries }) {
-            var current = preset.keymap
+            var current = StandardKeysUpgrade.previous(preset)
             current.unknownEntries = keymap.unknownEntries
             return current
         }
@@ -26,7 +26,7 @@ enum GridKeyUpgrade {
 
     /// バージョン 18 でひな形に足した行
     static func added(to preset: KeymapPreset) -> [KeymapEntry] {
-        preset.keymap.entries.filter { $0.command == .expandCandidates }
+        StandardKeysUpgrade.previous(preset).entries.filter { $0.command == .expandCandidates }
     }
 
     /// バージョン 17 のひな形の表．今のひな形の表から足した行を除いたもの

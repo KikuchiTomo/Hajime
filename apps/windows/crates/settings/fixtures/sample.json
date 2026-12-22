@@ -83,11 +83,6 @@
       },
       {
         "state": "anywhere",
-        "key": "Ctrl Option l",
-        "command": "toggleLiveConversion"
-      },
-      {
-        "state": "anywhere",
         "key": "Ctrl Option h",
         "command": "handwriting"
       },

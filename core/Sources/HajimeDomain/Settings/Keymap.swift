@@ -94,6 +94,11 @@ public struct Keymap: Sendable, Equatable {
         winner(for: stroke, in: state).map { entries[$0].command }
     }
 
+    /// state を書いた行に，このキーがあるか(いつでも の行は数えない)
+    public func hasOwnRow(for stroke: KeyStroke, in state: KeymapState) -> Bool {
+        index.specific[state]?[stroke] != nil
+    }
+
     /// state でこのキーを押したときに使う行の位置
     private func winner(for stroke: KeyStroke, in state: KeymapState) -> Int? {
         index.specific[state]?[stroke] ?? index.anywhere[state]?[stroke]

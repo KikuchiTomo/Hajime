@@ -12,7 +12,7 @@ enum KanjiKeyUpgrade {
 
     static func upgraded(_ keymap: Keymap) -> Keymap {
         if let preset = KeymapPreset.allCases.first(where: { previous($0).entries == keymap.entries }) {
-            var current = preset.keymap
+            var current = StandardKeysUpgrade.previous(preset)
             current.unknownEntries = keymap.unknownEntries
             return current
         }
@@ -26,7 +26,7 @@ enum KanjiKeyUpgrade {
 
     /// バージョン 22 でひな形に足した行(ひな形のすべてに共通の行)
     static func added(to preset: KeymapPreset) -> [KeymapEntry] {
-        preset.keymap.entries.filter { $0.command == .kanjiPalette }
+        StandardKeysUpgrade.previous(preset).entries.filter { $0.command == .kanjiPalette }
     }
 
     /// バージョン 21 のひな形の表．バージョン 22 のひな形の表(RereadingKeyUpgrade)から足した行を除いたもの

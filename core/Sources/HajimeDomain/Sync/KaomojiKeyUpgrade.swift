@@ -16,7 +16,7 @@ enum KaomojiKeyUpgrade {
 
     /// バージョン 11 で標準の表(ひな形のすべてに共通の行)に足した行
     static var added: [KeymapEntry] {
-        KeymapPreset.standard.keymap.entries.filter { $0.command == .kaomojiPalette }
+        StandardKeysUpgrade.previous(.standard).entries.filter { $0.command == .kaomojiPalette }
     }
 
     /// バージョン 10 の標準の表．バージョン 11 の標準の表から足した行を除いたもの
