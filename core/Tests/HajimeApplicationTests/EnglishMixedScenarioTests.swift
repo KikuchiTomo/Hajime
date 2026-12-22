@@ -44,9 +44,10 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "windowand")
     }
 
-    @Test("R-02: 子音で終わる英単語は，打鍵が止まったときは 5 文字から英単語にする．続きを打って日本語になったら戻す")
+    @Test("R-02: 子音で終わる英単語は，打鍵が止まったときは，日本語の途中よりもっともらしいときだけ英単語にする．続きを打って日本語になったら戻す")
     func wordEndingWithConsonantOnPause() {
         let converter = FakeConverter(["はんだん": [("判断", nil)], "すがる": [("縋る", nil)]])
+        converter.scores = ["はん": -7, "すが": -15, "めえちん": -40]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["hand", "sugar", "meeting"]))
         harness.type("hand")
         harness.settle()
@@ -66,9 +67,10 @@ struct EnglishMixedScenarioTests {
         #expect(harness.marked.text == "meeting")
     }
 
-    @Test("R-02: 文の途中の子音で終わる英単語(「きょうは」+「meeting」)も，変換・確定の前に英単語にする(5 文字から)")
+    @Test("R-02: 文の途中の子音で終わる英単語(「きょうは」+「meeting」)も，変換・確定の前に英単語にする")
     func wordEndingWithConsonantInSentence() {
         let converter = FakeConverter(["きょうは": [("今日は", nil)], "おもいます": [("思います", nil)]])
+        converter.scores = ["きょうはめえちん": -45, "きょうは": -10, "おもいます": -10, "おもいまs": -30, "おもい": -28]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["meeting", "mast"]))
         harness.type("kyouhameeting")
         harness.press(.enter)
@@ -212,14 +214,14 @@ struct EnglishMixedScenarioTests {
             "ちめで": [("血目で", nil), ("ちめで", nil), ("地目で", nil)], "まけで": [("負けで", nil), ("まけで", nil), ("巻けで", nil)],
             "それで": [("それで", nil), ("其れで", nil)], "で": [("で", nil)], "ちめ": [("血目", nil), ("ちめ", nil)],
         ])
-        converter.scores = ["ちめ": -15, "まけ": -11.4, "それ": -7.3]
+        // 英単語を含む文(EnglishSentence)は，前と後ろの読みの点の和に，どの語も同じ割合(-8)を足したもの
+        converter.scores = ["ちめ": -15, "まけ": -11.4, "それ": -7.3, "で": -10, "ちめで": -16, "まけで": -13, "それで": -7]
         return converter
     }
 
-    @Test("R-02: 英単語に助詞を続けた読み(「time」+「で」)は日本語を先にし，英単語にした文を，よく使う英単語なら 2 番目，ほかの語なら 3 番目に並べる．よく使う日本語(それで)には並べない")
+    @Test("R-02: 英単語に助詞を続けた読み(「time」+「で」)は日本語を先にし，英単語にした文を，日本語の文との差が小さければ 2 番目，大きければ 3 番目に並べる．よく使う日本語(それで)には並べない")
     func englishAlternativeIsListed() {
         let lexicon = FakeLexicon(words: ["time", "make", "sore"])
-        lexicon.commonWords = ["time"]
         let harness = Harness(converter: timeConverter(), lexicon: lexicon, settings: .listPresentation)
         harness.type("timede")
         harness.press(.space)
@@ -240,7 +242,6 @@ struct EnglishMixedScenarioTests {
     @Test("R-02: ツリー表示でも，英単語に助詞を続けた読みの文節に，英単語にした候補を並べる．第 1 候補は日本語のまま")
     func englishAlternativeIsInLattice() {
         let lexicon = FakeLexicon(words: ["time"])
-        lexicon.commonWords = ["time"]
         let harness = Harness(converter: timeConverter(), lexicon: lexicon)
         harness.type("timede")
         harness.press(.space)
@@ -249,37 +250,31 @@ struct EnglishMixedScenarioTests {
         #expect(column?.alternatives.dropFirst().first?.hasPrefix("time") == true)
     }
 
-    @Test("R-02: 文の途中のよく使う英単語(「この」+「game」+「で」)も，日本語を先にして英単語にした文を 2 番目に並べる．よく使う語でない英単語は後ろに並べる．日本語の語の途中(眺めを)には並べない")
+    @Test("R-02: 文の途中の英単語(「この」+「game」+「で」)も，日本語を先にして英単語にした文を並べる．日本語の語の途中(眺めを)には並べない")
     func englishAlternativeInSentence() {
         let converter = FakeConverter([
             "このがめで": [("この瓶で", nil), ("このがめで", nil)], "この": [("この", nil)], "で": [("で", nil)],
-            "ながめを": [("眺めを", nil), ("ながめを", nil)], "このるねで": [("このルネで", nil), ("このるねで", nil)], "このせなてで": [("このセナテで", nil), ("このせなてで", nil)],
+            "ながめを": [("眺めを", nil), ("ながめを", nil)], "あたらしいとけんいする": [("新しいと権威する", nil)], "あたらしい": [("新しい", nil)], "にする": [("にする", nil)],
         ])
-        converter.scores = ["がめ": -13.8, "この": -8, "で": -10, "このがめで": -25, "な": -10, "を": -9.4, "ながめを": -12,
-                            "るね": -13, "このるねで": -26, "せなて": -14, "このせなてで": -27]
-        let lexicon = FakeLexicon(words: ["game", "rune", "senate"])
-        lexicon.commonWords = ["game"]
+        converter.scores = ["この": -8, "で": -10, "このがめで": -24, "な": -10, "を": -9.4, "ながめを": -12,
+                            "あたらしいとけんいする": -28, "あたらしいでーたにする": -22]
+        let lexicon = FakeLexicon(words: ["game", "token"])
         let harness = Harness(converter: converter, lexicon: lexicon, settings: .listPresentation)
         harness.type("konogamede")
         harness.press(.space)
         #expect(harness.panel?.entries.map(\.text) == ["この瓶で", "このgameで", "このがめで"])
         harness.press(.escape)
         harness.press(.escape)
-        // 英単語の前と後ろに分けた読み(な + を)より，全体(眺めを)の方がもっともらしい
+        // 英単語を含む文(な + game + を)より，全体(眺めを)の方がずっともっともらしい
         harness.type("nagamewo")
         harness.press(.space)
         #expect(harness.panel?.entries.map(\.text) == ["眺めを", "ながめを"])
         harness.press(.escape)
         harness.press(.escape)
-        // 英語の辞書にあっても，よく使う語でなければ日本語の候補の後ろに並べる．4 文字の語は並べない
-        harness.type("konorunede")
+        // 英単語の終わりが次のかなの綴りにかかるもの(token + に → とけんい)にも並べる
+        harness.type("atarasiitokennisuru")
         harness.press(.space)
-        #expect(harness.panel?.entries.map(\.text) == ["このルネで", "このるねで"])
-        harness.press(.escape)
-        harness.press(.escape)
-        harness.type("konosenatede")
-        harness.press(.space)
-        #expect(harness.panel?.entries.map(\.text) == ["このセナテで", "このせなてで", "このsenateで"])
+        #expect(harness.panel?.entries.map(\.text) == ["新しいと権威する", "新しいtokenにする"])
         // ツリー表示では，その語を含む文節に入れる
         let tree = Harness(converter: converter, lexicon: lexicon)
         tree.type("konogamede")
@@ -288,7 +283,7 @@ struct EnglishMixedScenarioTests {
         #expect(tree.marked.text.contains("game") == false)
     }
 
-    /// 文の途中の英単語を含む読みを一覧で変換したときの候補．日本語の候補は 6 つ
+    /// 文の途中の英単語を含む読みを一覧で変換したときの候補．日本語の候補は 6 つ．game は日本語の文との差が小さく(1)，senate と rune は大きい(6)
     private func innerEnglishEntries(_ keys: String, _ change: (inout Settings) -> Void) -> [String]? {
         func japanese(_ texts: [String]) -> [(text: String, readingCount: Int?)] { texts.map { (text: $0, readingCount: nil) } }
         let converter = FakeConverter([
@@ -296,9 +291,8 @@ struct EnglishMixedScenarioTests {
             "このせなてで": japanese(["このセナテで", "このせなてで", "此のセナテで", "コノセナテデ", "この背なてで", "この瀬なてで"]),
             "このるねで": japanese(["このルネで", "このるねで"]), "この": [("この", nil)], "で": [("で", nil)],
         ])
-        converter.scores = ["がめ": -13.8, "この": -8, "で": -10, "このがめで": -25, "るね": -13, "このるねで": -26, "せなて": -14, "このせなてで": -27]
+        converter.scores = ["このがめで": -25, "このるねで": -20, "このせなてで": -20, "このでーたで": -18]
         let lexicon = FakeLexicon(words: ["game", "rune", "senate"])
-        lexicon.commonWords = ["game"]
         var settings = Settings.listPresentation
         change(&settings)
         let harness = Harness(converter: converter, lexicon: lexicon, settings: settings)
@@ -307,20 +301,20 @@ struct EnglishMixedScenarioTests {
         return harness.panel?.entries.map(\.text)
     }
 
-    @Test("R-02: 文の途中の英単語を並べる位置は，既定ではよく使う英単語が 2 番目，ほかの語が 5 番目．設定で変えられる")
+    @Test("R-02: 文の途中の英単語を並べる位置は，既定では日本語の文との差が小さい語が 2 番目，ほかの語が 3 番目．設定で変えられる")
     func englishAlternativePositionSetting() {
         #expect(innerEnglishEntries("konogamede") { _ in }?.firstIndex(of: "このgameで") == 1)
-        #expect(innerEnglishEntries("konosenatede") { _ in }?.firstIndex(of: "このsenateで") == 4)
+        #expect(innerEnglishEntries("konosenatede") { _ in }?.firstIndex(of: "このsenateで") == 2)
         #expect(innerEnglishEntries("konogamede") { $0.commonEnglishWordPosition = 4 }?.firstIndex(of: "このgameで") == 3)
-        #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordPosition = 3 }?.firstIndex(of: "このsenateで") == 2)
-        // よく使う英単語の位置は，ほかの語の位置を変えても変わらない(逆も)
-        #expect(innerEnglishEntries("konogamede") { $0.otherEnglishWordPosition = 3 }?.firstIndex(of: "このgameで") == 1)
-        #expect(innerEnglishEntries("konosenatede") { $0.commonEnglishWordPosition = 4 }?.firstIndex(of: "このsenateで") == 4)
+        #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordPosition = 5 }?.firstIndex(of: "このsenateで") == 4)
+        // 差が小さい語の位置は，ほかの語の位置を変えても変わらない(逆も)
+        #expect(innerEnglishEntries("konogamede") { $0.otherEnglishWordPosition = 5 }?.firstIndex(of: "このgameで") == 1)
+        #expect(innerEnglishEntries("konosenatede") { $0.commonEnglishWordPosition = 4 }?.firstIndex(of: "このsenateで") == 2)
         // 第 1 候補は日本語のまま
         #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordPosition = DefaultSettings.otherEnglishWordPositionRange.lowerBound }?.first == "このセナテで")
     }
 
-    @Test("R-02: そのほかの英単語を「表示しない」にすると，よく使う英単語だけを並べる")
+    @Test("R-02: そのほかの英単語を「表示しない」にすると，日本語の文との差が小さい英単語だけを並べる")
     func hiddenOtherEnglishWord() {
         let hide: (inout Settings) -> Void = { $0.otherEnglishWordPosition = DefaultSettings.hiddenEnglishWordPosition }
         #expect(innerEnglishEntries("konosenatede", hide)?.contains("このsenateで") == false)
@@ -328,30 +322,26 @@ struct EnglishMixedScenarioTests {
         #expect(innerEnglishEntries("konogamede", hide)?.firstIndex(of: "このgameで") == 1)
     }
 
-    @Test("R-02: そのほかの英単語は，設定の文字数以上の語だけを並べる(既定は 5 文字)")
+    @Test("R-02: そのほかの英単語は，設定の文字数以上の語だけを並べる(既定は 3 文字)")
     func otherEnglishWordMinimumLength() {
-        #expect(innerEnglishEntries("konorunede") { _ in } == ["このルネで", "このるねで"])
-        #expect(innerEnglishEntries("konorunede") { $0.otherEnglishWordMinimumLength = 4 } == ["このルネで", "このるねで", "このruneで"])
+        #expect(innerEnglishEntries("konorunede") { _ in } == ["このルネで", "このるねで", "このruneで"])
+        #expect(innerEnglishEntries("konorunede") { $0.otherEnglishWordMinimumLength = 5 } == ["このルネで", "このるねで"])
         #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordMinimumLength = 7 }?.contains("このsenateで") == false)
         #expect(innerEnglishEntries("konosenatede") { $0.otherEnglishWordMinimumLength = 6 }?.contains("このsenateで") == true)
-        // よく使う英単語は文字数によらない
+        // 差が小さい英単語は文字数によらない
         #expect(innerEnglishEntries("konogamede") { $0.otherEnglishWordMinimumLength = 8 }?.firstIndex(of: "このgameで") == 1)
     }
 
-    @Test("R-02: よく使う英単語の後ろの部分(「machine」の「chine」)は，英語の辞書の語でも英単語にしない")
-    func tailOfCommonWord() {
-        func committed(common: Set<String>) -> String {
-            let converter = FakeConverter(["このまちねで": [("このマチネで", nil)]])
-            converter.scores = ["で": -10, "ちねで": -40, "このま": -12, "このまちねで": -60, "まちね": -9, "この": -55, "ちね": -30]
-            let lexicon = FakeLexicon(words: ["chine", "machine"])
-            lexicon.commonWords = common
-            let harness = Harness(converter: converter, lexicon: lexicon)
-            harness.type("konomachinede")
-            harness.press(.enter)
-            return harness.committed
-        }
-        #expect(committed(common: []) == "このまchineで")
-        #expect(committed(common: ["machine"]) == "このマチネで")
+    @Test("R-02: 長い英単語の後ろの部分(「machine」の「chine」)より，長い英単語のほうがもっともらしければ，長い英単語にする")
+    func tailOfLongerWord() {
+        let converter = FakeConverter(["このまちねで": [("このマチネで", nil)]])
+        converter.scores = ["このまちねで": -60, "このでーたで": -18, "このまでーたで": -30]
+        let lexicon = FakeLexicon(words: ["chine", "machine"])
+        lexicon.logRatios = ["chine": -12, "machine": -6]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type("konomachinede")
+        harness.press(.enter)
+        #expect(harness.committed == "このmachineで")
     }
 
     @Test("R-02: 設定「英単語も候補に表示」をオフにすると，英単語にした候補を並べない")
@@ -722,57 +712,64 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "gitを使う")
     }
 
-    /// 「このたいぽして」を日本語として変換したときの語の区切り(タイポ が 1 語)と，英単語にしたときの読みのもっともらしさ
-    /// よく使わない 3 文字の語は，はじめから英単語にしない(minimumRareWordReadAsRomajiLength)ので，語の割り方を確かめるために，よく使う語にする
-    private func ipoLexicon() -> FakeLexicon {
-        let lexicon = FakeLexicon(words: ["ipo"])
-        lexicon.commonWords = ["ipo"]
-        return lexicon
-    }
-
-    private func loanwordConverter(gain: Double) -> FakeConverter {
-        let converter = FakeConverter(["このたいぽして": [("このタイポして", nil)], "このたIPOして": [("この他IPOして", nil)]])
-        converter.words["このたいぽして"] = words(["この", "タイポ", "して"])
-        converter.scores = ["このたいぽして": -40, "いぽして": -45, "いぽ": -25, "このた": -40 + gain + 10, "して": -10]
-        return converter
-    }
-
-    @Test("R-02: 辞書のカタカナの語の途中(「たいぽ」の「ipo」)を英単語にしない．打鍵が止まったときの表示と確定した文字が同じになる", arguments: [false, true])
-    func keepsLoanwordWhole(pauses: Bool) {
-        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost - 1), lexicon: ipoLexicon())
-        harness.type("konotaiposite")
-        if pauses {
-            harness.settle()
-            #expect(harness.marked.text == "このタイポして")
-        }
-        harness.press(.enter)
-        #expect(harness.committed == "このタイポして")
-    }
-
-    @Test("R-02: 日本語の語の途中(「さかなとにく」の「nato」)を英単語にしない．すぐ Enter を押しても，打鍵が止まっても，Space でも同じ", arguments: ["", "settle", "space"])
-    func keepsJapaneseWordWhole(step: String) {
-        let converter = FakeConverter(["さかなとにく": [("魚と肉", nil)], "さかNATOにく": [("酒NATO肉", nil)]])
-        converter.words["さかなとにく"] = [Candidate.Word(text: "魚", readingCount: 3, startsWithNoun: true),
-                                     Candidate.Word(text: "と", readingCount: 1, startsWithParticle: true, endsWithParticle: true, isFunctionWord: true),
-                                     Candidate.Word(text: "肉", readingCount: 2, startsWithNoun: true)]
-        converter.scores = ["さかなとにく": -30, "なとにく": -40, "なと": -15, "さか": -12, "にく": -10]
-        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["nato"]))
-        harness.type("sakanatoniku")
-        if step == "settle" {
-            harness.settle()
-            #expect(harness.marked.text == "魚と肉")
-        }
+    @Test("R-02: 日本語の語の途中を英単語にしない．すぐ Enter を押しても，打鍵が止まっても，Space でも同じ", arguments: [
+        // 前と後ろを別々に見ると「さか」「にく」は自然でも，名詞をはさんだ文(さか + 名詞 + にく)は不自然
+        ("sakanatoniku", "さかなとにく", "nato", ["さかなとにく": -31.7, "さかでーたにく": -42.0], -3.4),
+        ("konotaiposite", "このたいぽして", "ipo", ["このたいぽして": -31.0, "このたでーたして": -30.0], -3.7),
+        // つながりは自然でも，日本語の文にめったに出ない語
+        ("jikantootto", "じかんとおっと", "toot", ["じかんとおっと": -28.0, "じかんでーたと": -21.0], -8.5),
+    ], ["", "settle", "space"])
+    func keepsJapaneseWordWhole(row: (keys: String, reading: String, english: String, scores: [String: Double], ratio: Double), step: String) {
+        let converter = FakeConverter([row.reading: [("日本語", nil)]])
+        converter.scores = row.scores
+        let lexicon = FakeLexicon(words: [row.english])
+        lexicon.logRatios = [row.english: row.ratio]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type(row.keys)
+        if step == "settle" { harness.settle() }
         if step == "space" { harness.press(.space) }
         harness.press(.enter)
-        #expect(harness.committed == "魚と肉")
+        #expect(harness.committed == "日本語")
     }
 
-    @Test("R-02: カタカナの語を割っても，英単語にした文のほうがはっきりもっともらしければ英単語にする")
-    func splitsLoanwordForClearEnglish() {
-        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost + 1), lexicon: ipoLexicon())
-        harness.type("konotaiposite")
+    @Test("R-02: 辞書の点では英単語のほうがよくても，文字のつながりの言語モデルが日本語をはっきり選ぶなら日本語のままにする(「ふねがみなとに」の nato)", arguments: [
+        (["船が港に": -30.0, "舟上データに": -50.0], false), (["船が港に": -40.0, "舟上データに": -20.0], true),
+    ])
+    func confirmsWithLanguageModel(sentences: [String: Double], isEnglish: Bool) {
+        let converter = FakeConverter()
+        converter.scores = ["ふねがみなとに": -57, "ふねがみでーたに": -52, "なと": -16]
+        converter.words = ["ふねがみなとに": words(["船が", "港に"]), "ふねがみでーたに": words(["舟上", "データに"])]
+        converter.sentenceScoreTable = sentences
+        let lexicon = FakeLexicon(words: ["nato"])
+        lexicon.logRatios = ["nato": -3.4]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type("hunegaminatoni")
         harness.press(.enter)
-        #expect(harness.committed.contains("ipo"))
+        #expect(harness.committed.contains("nato") == isEnglish)
+    }
+
+    @Test("R-02: 同じ綴りでも，日本語の文によく出る語なら英単語にし，めったに出ない語なら日本語のままにする", arguments: [(-3.0, true), (-12.0, false)])
+    func weighsWordFrequency(ratio: Double, isEnglish: Bool) {
+        let converter = FakeConverter()
+        converter.scores = ["ほくとらがはっくつ": -36, "ほくとでーたはっくつ": -26, "らが": -17]
+        let lexicon = FakeLexicon(words: ["raga"])
+        lexicon.logRatios = ["raga": ratio]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type("hokutoragahakkutu")
+        harness.press(.enter)
+        #expect(harness.committed == (isEnglish ? "ほくとragaはっくつ" : "ほくとらがはっくつ"))
+    }
+
+    @Test("R-02: 日本語の途中の，子音を打ったところで止まっても，打ったところまでを英単語にしない(「たしかめt」の met)")
+    func keepsJapaneseBeforePendingConsonant() {
+        let converter = FakeConverter()
+        converter.scores = ["たしかめ": -12, "たしかでーた": -20]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["met"]))
+        harness.type("tasikamet")
+        harness.settle()
+        #expect(!harness.marked.text.contains("met"))
+        harness.press(.enter)
+        #expect(!harness.committed.contains("met"))
     }
 
     @Test("R-02: 日本語として確からしい読みは英単語にしない(「kitto」の「kit」)", arguments: [
@@ -1031,6 +1028,7 @@ struct EnglishMixedScenarioTests {
     @Test("R-02: 英字にはさまれた「/」は「/」にする．日本語にはさまれたものと，片側だけが英字のものは中黒のまま")
     func slashBetweenEnglish() {
         let converter = FakeConverter()
+        converter.scores = ["うぃんど": -40]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["python", "rust", "window"]))
         harness.type("A/B")
         #expect(harness.marked.text == "A/B")
@@ -1111,29 +1109,11 @@ struct EnglishMixedScenarioTests {
         #expect(commit("owaridesu.jsonwo").hasPrefix("おわりです。"))
     }
 
-    @Test("R-02: 日本語の語の終わりと助詞が，めったに使わない英単語と同じ綴りになっても日本語のままにする(「北斗らが」の raga)")
-    func rareWordOverJapaneseEnding() {
-        let converter = FakeConverter()
-        converter.scores = ["らが": -15.4, "らがはっくつ": -31.9, "はっくつ": -12.9, "ほくと": -13.2, "ほくとらがはっくつ": -42.4]
-        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["raga"]))
-        harness.type("hokutoragahakkutu")
-        harness.press(.enter)
-        #expect(harness.committed == "ほくとらがはっくつ")
-        // よく使う英単語なら，今までどおり英単語にする
-        let commonLexicon = FakeLexicon(words: ["raga"])
-        commonLexicon.commonWords = ["raga"]
-        let common = Harness(converter: converter, lexicon: commonLexicon)
-        common.type("hokutoragahakkutu")
-        common.press(.enter)
-        #expect(common.committed == "ほくとragaはっくつ")
-    }
-
     @Test("R-02: 記号のあとの，日本語にも英語にも読める語にも，英単語のままの候補を並べる(「今日は、timeで」)")
     func englishAlternativeAfterSymbol() {
         let converter = FakeConverter(["きょうは、": [("今日は、", nil)], "きょうは、ちめで": [("今日は、地目で", nil)], "で": [("で", nil)]])
-        converter.scores = ["ちめ": -14]
+        converter.scores = ["ちめで": -16, "で": -10]
         let lexicon = FakeLexicon(words: ["time"])
-        lexicon.commonWords = ["time"]
         let harness = Harness(converter: converter, lexicon: lexicon, settings: .listPresentation)
         harness.type("kyouha,timede")
         harness.press(.space)

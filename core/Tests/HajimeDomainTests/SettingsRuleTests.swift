@@ -144,19 +144,6 @@ struct TypoCorrectionRuleTests {
         #expect(TypoCorrectionRule(level: .off).tails(in: compose("python")).isEmpty)
     }
 
-    @Test("R-02: ローマ字として読めてしまう英単語は，綴りの途中で切れ，助詞などが続き，日本語より確からしいときだけ英単語とみなす")
-    func readsAsEnglish() {
-        let rule = TypoCorrectionRule(level: .standard)
-        #expect(rule.readsAsEnglish(endsOnBoundary: false, japanese: -52, following: -16, followingReading: "をつかう"))
-        // 区切りに合う(「kite」→ きて)
-        #expect(!rule.readsAsEnglish(endsOnBoundary: true, japanese: -52, following: -16, followingReading: "をつかう"))
-        // 日本語のほうが確からしい(「kitto」→ きっと)
-        #expect(!rule.readsAsEnglish(endsOnBoundary: false, japanese: -8, following: -9, followingReading: "と"))
-        // 助詞などで始まらない(「arigatoou」の「gat」)
-        #expect(!rule.readsAsEnglish(endsOnBoundary: false, japanese: -40, following: -5, followingReading: "おおう"))
-        #expect(!TypoCorrectionRule(level: .off).readsAsEnglish(endsOnBoundary: false, japanese: -52, following: -16, followingReading: "を"))
-    }
-
     @Test("R-06: 識別子の続きと，日本語の文の中か")
     func identifierAndSentence() {
         #expect(TypoCorrectionRule.continuesIdentifier("_"))

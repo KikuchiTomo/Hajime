@@ -16,8 +16,8 @@ enum EnglishTermCheck {
         EnglishTerms(bundled: EnglishTermFile(url: bundledURL), settings: settings)
     }
 
-    /// 日本語の文の中でもよく使う英単語のデータ
-    static let bundledCommonWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)
+    /// 日本語の文の中に英単語が出る回数のデータ
+    static let frequencies = EnglishWordFrequencyFile(url: URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName))
     /// 同梱の英単語のデータ
     static let bundledWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)
 

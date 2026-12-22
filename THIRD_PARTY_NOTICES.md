@@ -328,6 +328,14 @@ https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip
 Copyright © 1991-2026 Unicode, Inc.
 UNICODE LICENSE V3(全文は azooKey_emoji_dictionary_storage(Unicode の絵文字データと CLDR)の節)
 
+## 日本語の文の中の英単語の回数(英単語の見分け)
+
+英単語が日本語の文の中に出る回数のデータ(data/english/word-counts.txt)は，次の文に出た英単語を数えて作ったもの(tools/english/count_words.py)．データにあるのは語と数だけで，元の文は含みません．載せる語は，英単語のデータ(SCOWL)と，このリポジトリで書いた英語の語の辞書(data/english/english-terms.txt)から選んでいます
+データのライセンス: CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
+
+- 日本語版 Wikipedia(https://ja.wikipedia.org/)．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)．zenz-v2.5-dataset に入っている文
+- zenz-v2.5-dataset(https://huggingface.co/datasets/Miwa-Keita/zenz-v2.5-dataset)の Web の文(先頭の 8GB)．llm-jp-corpus-v3(https://gitlab.llm-jp.nii.ac.jp/datasets/llm-jp-corpus-v3)のうち Common Crawl(https://commoncrawl.org/)に由来するもの．ODC-BY 1.0(https://opendatacommons.org/licenses/by/1-0/)と Common Crawl の利用条件(https://commoncrawl.org/terms-of-use)
+
 ## SCOWL(英単語のデータ)
 
 https://wordlist.aspell.net
