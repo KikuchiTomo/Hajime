@@ -284,7 +284,10 @@ final class EnglishWordCorrector {
             let typed = String(all[range])
             guard !customization.isException(keys: typed, reading: "") else { return nil }
             switch span.kind {
-            case .term, .word: return .init(keys: range, word: englishWord(typed) ?? typed)
+            case .term: return .init(keys: range, word: englishWord(typed) ?? typed)
+            case .word:
+                let word = englishWord(typed) ?? typed
+                return .init(keys: range, word: word, countsAsEnglish: isCertainlyEnglish(typed, as: word))
             case .compound: return .init(keys: range, word: typed)
             case .corrected: return .init(keys: range, word: corrected.first { $0.keys == range }?.word ?? typed)
             // 辞書に無い並びは，日本語の打ち間違いを取り違えたことがあるので，見直しで読み直せるようにしておく
@@ -359,7 +362,10 @@ final class EnglishWordCorrector {
 
     /// 読みの中に確定させた英単語(綴りを直したものも含む)のうち，excluding に重ならないもの．読みを組み立て直すとき(Composition.rebuilding)に使う
     private func englishRanges(in composition: Composition, keys: [Character], excluding: [Range<Int>]) -> [Composition.EnglishRange] {
-        (composition.frozenWordKeyRanges.map { Composition.EnglishRange(keys: $0, word: englishWord(String(keys[$0])) ?? String(keys[$0])) }
+        (composition.frozenWordKeyRanges.map {
+            let typed = String(keys[$0]), word = englishWord(typed) ?? typed
+            return Composition.EnglishRange(keys: $0, word: word, countsAsEnglish: isCertainlyEnglish(typed, as: word))
+        }
             + composition.correctedEnglishWords.map { Composition.EnglishRange(keys: $0.keys, word: $0.word) })
             .filter { word in !excluding.contains { $0.overlaps(word.keys) } }
     }
@@ -1058,10 +1064,19 @@ final class EnglishWordCorrector {
             kanaStart: current.kanaStart,
             keys: current.keys,
             as: current.word,
-            replaying: followingKeys(in: composition)
+            replaying: followingKeys(in: composition),
+            countsAsEnglish: isCertainlyEnglish(current.keys, as: current.word)
         )
         active = nil
         dismissedKanaStart = nil
+    }
+
+    /// 英字として入れたものとみなしてよい綴りか．false なら，英単語にして見せても，日本語の打ち間違いの見直しでは打ったキーから読み直す．
+    ///
+    /// OS のスペルチェッカーだけが知る語(「sri」)には，日本語の打ち間違いの途中に出る並び(gakusridesita → 学生でした)もある．
+    /// アプリの英単語の一覧に無い並びと同じに扱い，OS の辞書によって見直しの結果が変わらないようにする
+    private func isCertainlyEnglish(_ keys: String, as word: String) -> Bool {
+        keys.contains(where: \.isUppercase) || lexicon.isListed(keys) || lexicon.isListed(word) || settings.current.wordLanguage.englishWords.contains(keys)
     }
 
     /// 直した英単語ではなく，打ったとおりの英字で確定させる．英単語のあとに識別子の続き(大文字・数字・「_」)を打ったとき(R-06)．
