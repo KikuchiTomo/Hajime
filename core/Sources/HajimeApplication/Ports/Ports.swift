@@ -446,9 +446,24 @@ public protocol HandwritingRecognizing: Sendable {
 /// 同期のファイルの置き場所(R-15)．最初の実装は利用者が選んだフォルダ(FolderSyncBackend)．
 /// Google Drive・Dropbox の API で読み書きする実装も，この形で足せるようにする(今は通信しない)
 public protocol SyncBackend: Sendable {
-    /// 同期のファイルの中身．まだ無ければ nil
-    func read() throws -> Data?
-    func write(_ data: Data) throws
+    /// 同期のファイルの中身
+    func read() throws -> SyncFiles
+    /// 中身のあるファイルだけを書く
+    func write(_ files: SyncFiles) throws
+}
+
+/// 同期のファイルの中身．読むときの nil はまだ無いこと，書くときの nil は書き直さないこと
+public struct SyncFiles: Sendable, Equatable {
+    public var current: Data?
+    /// 0.4.4 までのバージョンが読み書きするファイル(LegacySync)
+    public var legacy: Data?
+
+    public init(current: Data? = nil, legacy: Data? = nil) {
+        self.current = current
+        self.legacy = legacy
+    }
+
+    public var isEmpty: Bool { current == nil && legacy == nil }
 }
 
 /// この Mac の同期の設定(フォルダ・範囲・記録)の保存先
