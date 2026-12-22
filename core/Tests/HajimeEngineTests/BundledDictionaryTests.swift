@@ -121,7 +121,8 @@ struct BundledDictionaryTests {
             #expect(dictionary?.url == url)
         }
         print("同梱の辞書の確認にかかった時間: \(elapsed)")
-        #expect(elapsed.min()! < .seconds(2), "どの回も 2 秒を超えた: \(elapsed)")
+        // 辞書 0.6.0(約 1,029 万語，約 810 MB)は，CI の 4 コアの機械で 2.2 秒かかる．入れたあとの初めての起動だけの時間
+        #expect(elapsed.min()! < .seconds(4), "どの回も 4 秒を超えた: \(elapsed)")
     }
 
     @Test("ディレクトリの外を指すパスや形の正しくない行を受け付けない", arguments: [

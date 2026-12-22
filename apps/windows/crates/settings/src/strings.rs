@@ -376,12 +376,12 @@ pub mod extras {
     pub const PHONETIC_SPELLING: &str = "発音から推定した英単語の候補";
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)．core の DefaultSettings の同じ名前の見本と同じ値(make check で比べる)
     pub const LOOSE_READINGS_EXAMPLE: (&str, &str) = ("しゃんぶー", "シャンプー");
-    pub const PHONETIC_SPELLING_EXAMPLE: (&str, &str) = ("ここあ", "Cocoa");
+    pub const PHONETIC_SPELLING_EXAMPLE: (&str, &str) = ("ここあ", "cocoa");
     /// 両手が 1 キー右にずれたまま「arigatou」を打った並び
     pub const HAND_SHIFT_EXAMPLE: (&str, &str) = ("stohsypi", "ありがとう");
     pub const ENGLISH_TERM_CANDIDATES_EXAMPLE: (&str, &str) = ("api", "API");
     pub const PHONETIC_SPELLING_NOTE: &str =
-        "「ここあ」から「Cocoa」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。";
+        "「ここあ」から「cocoa」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。";
     pub const ENGLISH_TERM_CANDIDATES: &str = "英単語を候補に表示";
     pub const ENGLISH_WORD_CANDIDATES: &str = "文中の英単語も候補に表示";
     pub const COMMON_ENGLISH_WORD_POSITION: &str = "よく使う英単語の位置";

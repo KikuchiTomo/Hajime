@@ -158,7 +158,7 @@ struct SettingsExampleTests {
         withExtendedLifetime((on.engine, off.engine)) {}
     }
 
-    @Test("発音から推定した英単語の候補: 「ここあ」を変換すると候補に「Cocoa」が出る．オフなら一覧のどこにも出ない")
+    @Test("発音から推定した英単語の候補: 「ここあ」を変換すると候補に「cocoa」が出る．オフなら一覧のどこにも出ない")
     func phoneticSpelling() async throws {
         let example = DefaultSettings.phoneticSpellingExample
         let on = try await setup(words: [example.candidate]) { $0.phoneticSpelling = true }

@@ -37,11 +37,16 @@ struct PredictionFromDictionaryTests {
     func canDisableIndex() throws {
         let engine = try #require(Self.engine)
         engine.waitForReadingIndex()
-        var tuning = engine.predictionTuning
-        defer { engine.predictionTuning = tuning }
-        tuning.usesIndex = false
-        engine.predictionTuning = tuning
-        let predictions = engine.makeSession().predictions(for: "しゅんかしゅ")
-        #expect(!predictions.contains { $0.text == "春夏秋冬" })
+        let original = engine.predictionTuning
+        defer { engine.predictionTuning = original }
+        func predictions(usesIndex: Bool, for reading: String) -> Set<String> {
+            var tuning = original
+            tuning.usesIndex = usesIndex
+            engine.predictionTuning = tuning
+            return Set(engine.makeSession().predictions(for: reading).map(\.text))
+        }
+        // 同じ語がエンジンの予測にもあることがあり，どの語が索引だけから出るかは辞書で変わる．どれかの読みで，索引を止めると減ることを見る
+        let readings = ["しゅんかしゅ", "ちょうじゅうろ", "ぱそこんきょ", "でんしじ", "こくりつこ", "しんかんせ", "すまーとふ", "けいざいさん"]
+        #expect(readings.contains { !predictions(usesIndex: true, for: $0).subtracting(predictions(usesIndex: false, for: $0)).isEmpty })
     }
 }
