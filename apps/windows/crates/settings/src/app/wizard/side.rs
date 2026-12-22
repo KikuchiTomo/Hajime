@@ -90,6 +90,12 @@ fn part(kind: Kind, rect: Rect, target: Option<Target>) -> Part {
 }
 
 impl Wizard {
+    /// text を，語の切れ目で折り返した形にする(行のあいだに改行を入れる)
+    pub(super) fn broken(&self, text: &str, style: TextStyle, width: f32) -> String {
+        crate::onboarding::lines::lines(text, width, &|line| self.graphics.width(line, style))
+            .join("\n")
+    }
+
     pub(super) fn side_layout(&self) -> Layout {
         let page = self.current_page();
         let measure: &dyn Measure = &self.graphics;
@@ -98,11 +104,18 @@ impl Wizard {
         let mut y = space::WINDOW;
         let counter = Rect::new(x, y, width, board::TOP_HEIGHT);
         y = counter.max_y() + space::GROUP;
-        let title_height = measure.wrapped_height(&page.title, TextStyle::Title, width);
+        let title_height = measure.wrapped_height(
+            &self.broken(&page.title, TextStyle::Title, width),
+            TextStyle::Title,
+            width,
+        );
         let title = Rect::new(x, y, width, title_height);
         y = title.max_y() + space::STACK;
-        let body_height =
-            measure.wrapped_height(&self.guide.plain(&page.body), TextStyle::Body, width);
+        let body_height = measure.wrapped_height(
+            &self.broken(&self.guide.plain(&page.body), TextStyle::Body, width),
+            TextStyle::Body,
+            width,
+        );
         let body = Rect::new(x, y, width, body_height);
         y = body.max_y() + space::SECTION;
         let footer = board::HEIGHT - board::PADDING - size::CONTROL_HEIGHT;
@@ -216,9 +229,13 @@ impl Wizard {
         }
         let notes = self.guide.notes(page);
         if !notes.is_empty() {
+            let note_width = width - padding - part::STROKE;
+            let notes: Vec<String> = notes
+                .iter()
+                .map(|note| self.broken(note, TextStyle::Caption, note_width))
+                .collect();
             let text = notes.join("\n");
-            let height =
-                measure.wrapped_height(&text, TextStyle::Caption, width - padding - part::STROKE);
+            let height = measure.wrapped_height(&text, TextStyle::Caption, note_width);
             parts.push(part(
                 Kind::Note(text),
                 Rect::new(0.0, y + space::STACK, width, height),
@@ -613,14 +630,18 @@ impl Wizard {
         canvas.translate(0.0, lift);
         canvas.text(
             layout.title,
-            &page.title,
+            &self.broken(&page.title, TextStyle::Title, layout.title.width),
             TextStyle::Title,
             Color::from(palette.text),
             TextLayout::WRAP,
         );
         canvas.text(
             layout.body,
-            &self.guide.plain(&page.body),
+            &self.broken(
+                &self.guide.plain(&page.body),
+                TextStyle::Body,
+                layout.body.width,
+            ),
             TextStyle::Body,
             Color::from(palette.text_secondary),
             TextLayout::WRAP,
@@ -1167,14 +1188,19 @@ impl Wizard {
             Color::from(palette.text),
             TextLayout::LINE,
         );
-        let is_default = self
-            .model
-            .as_ref()
-            .is_some_and(|model| Values::default_value(model, &name) == Some(json!(option.value)));
-        if is_default {
+        let is_recommended = self.model.as_ref().is_some_and(|model| {
+            Values::recommended_value(model, &name) == Some(json!(option.value))
+        });
+        if is_recommended {
+            let ui = &self.guide.ui;
+            let mark = if Values::is_only_recommended(&name) {
+                &ui.recommended
+            } else {
+                &ui.is_default
+            };
             canvas.text(
                 line,
-                &self.guide.ui.is_default,
+                mark,
                 TextStyle::Caption,
                 Color::from(palette.text_secondary),
                 TextLayout::TRAILING,
