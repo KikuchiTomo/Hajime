@@ -1,0 +1,119 @@
+// WPF の TextBox で，組み立て中にアプリが欄を空にしたときの動きを見る(tools/windows/check_wpf_clear.ps1 が組み立てて動かす)．
+//   wpf_clear.exe <kana|convert|live>
+//     kana     空にせず「kyou」を変換して確定する(IME が働いているかを見る)
+//     convert  「koohiimame」を変換してから空にし，次の文を打つ
+//     live     変換する前(組み立て中)に空にし，次の文を打つ
+// 1 行ずつ「段階<タブ>欄の文字」を書く．アプリが落ちれば「終わり」の行が出ない
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+
+static class Program {
+    static readonly Guid Service = new Guid("eb1c48da-a029-48bc-8f14-9ab36d3f1fbc");
+    static readonly Guid Profile = new Guid("240dda33-3137-46f6-86e5-b7eb79b110f4");
+    static readonly Guid KeyboardCategory = new Guid("34745c63-b2f0-4784-8b67-5e12c8701a31");
+
+    [ComImport, Guid("71c6e74c-0f28-11d8-a82a-00065b84435c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITfInputProcessorProfileMgr {
+        void ActivateProfile(uint type, ushort language, ref Guid service, ref Guid profile, IntPtr layout, uint flags);
+        void DeactivateProfile(uint type, ushort language, ref Guid service, ref Guid profile, IntPtr layout, uint flags);
+        void GetProfile(uint type, ushort language, ref Guid service, ref Guid profile, IntPtr layout, out ProfileInfo info);
+        void EnumProfiles(ushort language, out IntPtr profiles);
+        void ReleaseInputProcessor(ref Guid service, uint flags);
+        void RegisterProfile();
+        void UnregisterProfile();
+        void GetActiveProfile(ref Guid category, out ProfileInfo info);
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProfileInfo {
+        public uint Type; public ushort Language; public Guid Service; public Guid Profile; public Guid Category;
+        public IntPtr Substitute; public uint Caps; public IntPtr Layout; public uint Flags;
+    }
+    [ComImport, Guid("33c53a50-f456-4884-b049-85fd643ecfed")] class InputProcessorProfiles { }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct KeyInput { public ushort Vk; public ushort Scan; public uint Flags; public uint Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    struct Input { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public KeyInput Key; }
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint type);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int length);
+
+    static TextBox box;
+    static Window window;
+
+    static void Press(ushort vk) {
+        foreach (uint flags in new uint[] { 0, 2 }) {
+            var input = new Input { Type = 1, Key = new KeyInput { Vk = vk, Scan = (ushort)MapVirtualKeyW(vk, 0), Flags = flags } };
+            if (SendInput(1, new[] { input }, Marshal.SizeOf(typeof(Input))) != 1) Log("SendInput の失敗 " + Marshal.GetLastWin32Error());
+            Thread.Sleep(15);
+        }
+        Thread.Sleep(45);
+    }
+    static void Type(string letters) { foreach (char letter in letters) Press((ushort)char.ToUpperInvariant(letter)); }
+    static string Text() { return (string)box.Dispatcher.Invoke(new Func<string>(() => box.Text)); }
+    static void Log(string step) {
+        string text = box == null ? "" : Text();
+        Console.WriteLine(step + "\t" + text);
+        Console.Out.Flush();
+    }
+    static string Foreground() {
+        var name = new StringBuilder(128);
+        GetClassNameW(GetForegroundWindow(), name, name.Capacity);
+        return name.ToString();
+    }
+
+    static void Activate() {
+        var manager = (ITfInputProcessorProfileMgr)new InputProcessorProfiles();
+        Guid service = Service, profile = Profile, category = KeyboardCategory;
+        // 入力の処理プログラムを，このセッションで，ふだんの入力言語によらず有効にする
+        manager.ActivateProfile(1, 0x0411, ref service, ref profile, IntPtr.Zero, 0x20000000 | 0x00000001 | 0x00000004);
+        ProfileInfo info;
+        manager.GetActiveProfile(ref category, out info);
+        Console.WriteLine("選ばれている IME\t" + info.Service + (info.Service == Service ? " (Hajime IME)" : ""));
+    }
+
+    static void Run(string mode) {
+        Thread.Sleep(1500);
+        window.Dispatcher.Invoke(new Action(() => {
+            window.Activate(); SetForegroundWindow(new WindowInteropHelper(window).Handle); box.Focus(); Activate();
+        }));
+        Thread.Sleep(2500);
+        Log("始め 前の窓=" + Foreground());
+        if (mode == "kana") {
+            Type("kyou"); Thread.Sleep(1200); Log("打った");
+            Press(0x20); Thread.Sleep(1200); Log("変換した");
+            Press(0x0D); Thread.Sleep(500); Log("確定した");
+        } else {
+            Type("koohiimame"); Thread.Sleep(1500); Log("打った");
+            if (mode == "convert") { Press(0x20); Thread.Sleep(1200); Log("変換した"); }
+            window.Dispatcher.Invoke(new Action(() => box.Clear())); Log("空にした");
+            Thread.Sleep(600); Log("少し待った");
+            Type("t"); Thread.Sleep(400); Log("次の 1 字");
+            Type("oshokan"); Thread.Sleep(1500); Log("次の文");
+            Press(0x0D); Thread.Sleep(600); Log("確定した");
+        }
+        Log("終わり");
+        window.Dispatcher.Invoke(new Action(() => window.Close()));
+    }
+
+    [STAThread]
+    static int Main(string[] arguments) {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        box = new TextBox { FontSize = 24, AcceptsReturn = true };
+        window = new Window { Title = "wpf_clear", Width = 700, Height = 240, Topmost = true, Content = box };
+        window.Loaded += (sender, e) => {
+            var worker = new Thread(() => Run(arguments[0])) { IsBackground = true };
+            worker.Start();
+        };
+        new Application().Run(window);
+        return 0;
+    }
+}
