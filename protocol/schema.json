@@ -5,7 +5,7 @@
     "keyResponseMilliseconds": 50,
     "conversionResponseMilliseconds": 250,
     "reconnectMilliseconds": 2000,
-    "engineStallMilliseconds": 3000,
+    "engineStallMilliseconds": 10000,
     "maximumLateKeys": 16
   },
   "types": [
@@ -1182,6 +1182,9 @@
       "tag": "type",
       "cases": [
         {
+          "name": "progress"
+        },
+        {
           "name": "hello",
           "fields": [
             {
@@ -1951,6 +1954,16 @@
       "kind": "union",
       "tag": "type",
       "cases": [
+        {
+          "name": "progress",
+          "fields": [
+            {
+              "name": "value",
+              "type": "u32",
+              "doc": "エンジンがこれまでに計算した量(CPU の時間のミリ秒．この要求に答えた分は除く)．前と違えば，計算が進んでいる"
+            }
+          ]
+        },
         {
           "name": "hello",
           "fields": [
