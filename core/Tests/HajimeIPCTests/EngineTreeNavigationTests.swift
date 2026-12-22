@@ -38,6 +38,8 @@ struct EngineTreeNavigationTests {
         initial.conversionMacros = true
         initial.liveConversion = false
         initial.initialFocus = .start
+        // → で先の枝へ入る動きを確かめる
+        initial.convertingArrowStyle = .automatic
         let settings = FakeSettings(initial)
         self.settings = settings
         let sent = sent

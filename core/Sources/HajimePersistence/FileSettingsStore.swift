@@ -41,6 +41,20 @@ public final class FileSettingsStore: SettingsStoring, SettingsObserving {
         }
     }
 
+    /// 起動したときに設定のファイルが無ければ，使い始めの設定を決めてファイルに書く．起動のときに 1 度，学習のデータの場所を作る前に呼ぶ．
+    /// - 前から使っている人(学習のデータがある): 設定を 1 度も保存していなかった人．既定を変えても動きが変わらないよう，前の既定にする
+    /// - 初めて使う人: 今の既定にする．ここで書いておくので，次に起動したときに前から使っている人と取り違えない
+    /// - 壊れていて脇に置いたとき: 元の設定が分からないので，今の既定にする
+    ///
+    /// 今は開けないだけのファイルがあるときは何もしない
+    public func prepareFirstUse(hasUsedBefore: Bool) {
+        guard !awaitsFile, !FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        if hasUsedBefore, setAsideFile == nil { current = SettingsSchema.settingsForReturningUser() }
+        // 書けなくても，この起動ではその設定で動く
+        guard let data = try? SettingsCoding.encode(current) else { return }
+        try? ProtectedFile.write(data, to: fileURL)
+    }
+
     /// ファイルはあるが読めない．脇に置いたことを記録し，設定の画面で一度知らせる(ファイルの中身はログに出さない)
     private func setAside() {
         setAsideFile = ProtectedFile.setAside(fileURL)
