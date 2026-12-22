@@ -35,6 +35,23 @@ pub struct SwitchChoices {
     pub recommended: Option<&'static str>,
 }
 
+/// キーボードについて分かっていることから，選択肢を決める(switch_keys)
+#[cfg(any(windows, target_os = "linux"))]
+pub fn switch_choices_for(keyboard: crate::switch_keys::Keyboard) -> SwitchChoices {
+    use crate::switch_keys::{choices, SwitchKey};
+    let value = |key| match key {
+        SwitchKey::Separate => values::SWITCH_SEPARATE,
+        SwitchKey::Single => values::SWITCH_SINGLE,
+        SwitchKey::Alt => values::SWITCH_ALT,
+        SwitchKey::ControlSpace => values::SWITCH_CTRL_SPACE,
+    };
+    let choices = choices(keyboard);
+    SwitchChoices {
+        values: choices.keys.into_iter().map(value).collect(),
+        recommended: choices.recommended.map(value),
+    }
+}
+
 pub trait InputSource {
     /// 今の状態．画面のスレッドから，開いたとき・終えるとき・足したあとに呼ぶので，すぐ返す
     fn state(&self) -> InputState;
@@ -87,6 +104,10 @@ impl InputSource for InputMethods {
     fn switch_key(&self) -> Option<&'static str> {
         Some("Windows + Space")
     }
+
+    fn switch_choices(&self) -> SwitchChoices {
+        switch_choices_for(super::ffi::keyboard::keyboard())
+    }
 }
 
 /// この OS のもの
@@ -96,10 +117,7 @@ pub fn system() -> Box<dyn InputSource> {
 }
 
 /// この OS のもの
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
 pub fn system() -> Box<dyn InputSource> {
-    #[cfg(windows)]
-    return Box::new(InputMethods);
-    #[cfg(not(windows))]
-    Box::new(Unchecked)
+    Box::new(InputMethods)
 }
