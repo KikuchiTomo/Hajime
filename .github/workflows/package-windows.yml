@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        base: [v0.4.4, "51054762562"]
+        base: [v0.4.4, "51088499320"]
         broken: [false]
         typing: [false]
         include:
@@ -53,7 +53,7 @@ jobs:
           $base = "$env:RUNNER_TEMP\base"; $next = "$env:RUNNER_TEMP\next"
           Get-Package { if ($env:BASE -like 'v*') { gh release download $env:BASE -p 'Hajime-IME-*.msi' -D $base } else { gh run download $env:BASE -n package-windows -D $base } } $base
           Get-Package { gh run download $env:NEXT -n package-windows -D $next } $next
-          Get-ChildItem $base, $next -Recurse -Filter *.msi | Get-FileHash | Format-List Path, Hash | Out-Host
+          Get-ChildItem $base, $next -Recurse -Filter *.msi | ForEach-Object { Write-Host "$($_.Name) $([Math]::Round($_.Length / 1MB, 1)) MB $((Get-FileHash $_).Hash)" }
           $files = @(Get-ChildItem $next -Recurse -Filter *.msi)
           $arguments = @{
             Base = (Get-ChildItem $base -Recurse -Filter *.msi | Select-Object -First 1).FullName

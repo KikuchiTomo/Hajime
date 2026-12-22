@@ -83,6 +83,18 @@ function New-FailingMsi([string]$Msi, [string]$Place) {
     Write-Host "$Place で失敗する版を作った($after のすぐ後ろ，$([MsiEdit]::AddFailure($copy, $after, $type)) 番)"
     $copy
 }
+# 辞書のファイルと大きさ．古い形(フォルダーの中の .louds など)と新しい形(dictionary.pack)を分けて数える
+function Show-Dictionary([string]$When) {
+    $size = { param($files) [Math]::Round((@($files) | Measure-Object Length -Sum).Sum / 1MB, 1) }
+    $all = @(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue)
+    Write-Host "大きさ ${When}: 全体 $($all.Count) 個 $(& $size $all) MB"
+    $folders = @(Get-ChildItem $install, "$install\data" -Directory -ErrorAction SilentlyContinue | Where-Object Name -match '^Dictionary')
+    foreach ($folder in $folders) {
+        $files = @(Get-ChildItem $folder.FullName -Recurse -File -Force)
+        Write-Host "    辞書 $($folder.FullName): $($files.Count) 個 $(& $size $files) MB，dictionary.pack $(@($files | Where-Object Name -eq 'dictionary.pack').Count) 個，古い形 $(@($files | Where-Object Extension -match '^\.(louds|loudschars2|loudstxt3)$').Count) 個"
+    }
+    $folders
+}
 function Wait-Typing([string]$When) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     foreach ($attempt in 1..20) {
@@ -137,6 +149,7 @@ Start-Sleep 20
 if (-not (Wait-Typing '前の版を入れて')) { throw '前の版で打てません' }
 $before = Get-State; $before | Format-List | Out-Host
 
+$null = Show-Dictionary '更新の前'
 $learned = Invoke-App 'learn', 'kisha'
 $word = $learned['選んだ候補']
 Check ($word -and $word -ne $learned['1 回目の候補']) "学習させた($($learned['1 回目の候補']) → $word)"
@@ -182,7 +195,12 @@ if ($Broken) {
 if (-not $Broken) { Check ($tail -match '今日') "上書きのあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)" }
 Check ($code -in 0, 3010) "上書きできた ($code)"
 $after = Get-State; $after | Format-List | Out-Host
-Check ($after.Engine -like "$install\app\*\hajime-engine.exe") "新しいエンジンだけが動いている"
+$versions = @(Get-ChildItem "$install\app" -Directory -ErrorAction SilentlyContinue)
+Check ($versions.Count -eq 1 -and $after.Engine -eq "$($versions[0].FullName)\hajime-engine.exe" -and $after.Engine -ne $before.Engine) "新しいエンジンだけが動いていて，app には新しい版だけがある ($($versions.Name -join ' '))"
+$dictionaries = @(Show-Dictionary '更新のあと')
+$old = @($dictionaries | ForEach-Object { Get-ChildItem $_.FullName -Recurse -File -Force } | Where-Object Extension -match '^\.(louds|loudschars2|loudstxt3)$')
+Check (-not (Test-Path "$install\Dictionary") -and $dictionaries.Count -eq 1 -and $old.Count -eq 0) "古い辞書は残っていない(辞書のフォルダー $($dictionaries.Count) つ，古い形のファイル $($old.Count) 個)"
+Check ($dictionaries.Count -eq 1 -and (Get-ChildItem $dictionaries[0].FullName -Recurse -Filter dictionary.pack)) '新しい形の辞書がある'
 foreach ($path in $after.Dll64, $after.Dll32) { Check ($path -and $path -ne $before.Dll64 -and $path -ne $before.Dll32 -and (Test-Path $path)) "新しい DLL が登録されている ($path)" }
 Check (Wait-Typing '上書きのあと') '上書きのあと，新しく開いたアプリで打てる'
 Check ((Invoke-App 'first', 'kisha')['候補'] -eq $word) '上書きのあとも学習が残っている'
