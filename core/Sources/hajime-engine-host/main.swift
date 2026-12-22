@@ -107,6 +107,36 @@ private func accepted<Value, Failure: Error>(_ result: Result<Value, Failure>?, 
     }
 }
 
+#if !os(Windows)
+/// 終わるように頼む signal(SIGTERM・SIGINT・SIGHUP)を受け，書き出してから終わる．
+///
+/// 終わるときは exit でなく _exit を使う．exit は静的な変数を片づけるので，まだ動いている裏の推論が，片づけた後のデータを読んで落ちることがある．
+/// メインスレッドが塞がっていても，頼まれてから exitLimit で必ず終わる(設定・記録・学習はどれも，書き終えるまで前のファイルを残すので，途中で終わっても前の内容で始められる)
+@MainActor
+final class TerminationHandler {
+    private var sources: [any DispatchSourceSignal] = []
+
+    init(flush: @escaping @MainActor () -> Void) {
+        for number in [SIGTERM, SIGINT, SIGHUP] {
+            signal(number, SIG_IGN)
+            let forced = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInitiated))
+            // 裏のキューで動くので，MainActor の処理と見なされないよう @Sendable を付ける(付けないと，動いたところで落ちる)
+            forced.setEventHandler { @Sendable in
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + DefaultSettings.exitLimit) { @Sendable in _exit(0) }
+            }
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler {
+                MainActor.assumeIsolated { flush() }
+                _exit(0)
+            }
+            forced.resume()
+            source.resume()
+            sources += [forced, source]
+        }
+    }
+}
+#endif
+
 @MainActor
 final class SettingsWatcher {
     private static let interval = DispatchTimeInterval.milliseconds(Int(DefaultSettings.settingsFileWatchInterval * 1000))
@@ -501,6 +531,14 @@ func run() -> Int32 {
         #endif
     }
     engine.warmUp()
+    #if !os(Windows)
+    // サインアウト・シャットダウン・更新で終わるように頼まれたら(SIGTERM)，学習と記録を書き出してから終わる
+    let termination = TerminationHandler { [engine, usage, corrections] in
+        _ = engine.flushLearningBeforeExit(within: .seconds(DefaultSettings.exitFlushLimit))
+        corrections.flush()
+        usage.flush()
+    }
+    #endif
     sync.start()
     let watcher = SettingsWatcher(settings: settings, url: HostPaths.roaming.appendingPathComponent("settings.json"))
     let linkedDictionaryWatcher = LinkedDictionaryWatcher(dictionaries: linkedDictionaries)
@@ -548,7 +586,7 @@ func run() -> Int32 {
     #if os(Windows)
     withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener)) { dispatchMain() }
     #else
-    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, panelListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, panelListener, termination)) { dispatchMain() }
     #endif
 }
 
