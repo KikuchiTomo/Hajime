@@ -6,13 +6,15 @@
 use crate::hold::{is_letter, typed};
 use ipc::KeyInput;
 
-/// 返事の届いていない要求．P は返事の受け取り口，T は入力欄
-pub struct Late<P, T> {
+/// 返事の届いていない要求．P は返事の受け取り口，T は入力欄，S は打鍵
+pub struct Late<P, T, S> {
     pub pending: P,
     /// 要求を送ったときの入力欄．返事が届く前にほかの欄へ移っても，元の欄に反映する
     pub target: Option<T>,
     /// キーの要求なら，そのキー
     pub key: Option<KeyInput>,
+    /// そのキーの打鍵．エンジンが使わなかったら，アプリに送り直す
+    pub stroke: Option<S>,
     /// 返事の前に接続が切れて，送り直したキーか
     pub is_retry: bool,
 }
@@ -28,7 +30,7 @@ pub enum Unanswered {
 
 /// committed は，画面に出ていた組み立て中の文字を，つなぎ直すときに確定したか．確定したなら，
 /// 次の文字までのキー(Enter・Space など)は，その文字に向けて打ったものなので送らない(アプリに余分な改行や空白を入れない)
-pub fn unanswered<P, T>(late: Vec<Late<P, T>>, committed: bool) -> Unanswered {
+pub fn unanswered<P, T, S>(late: Vec<Late<P, T, S>>, committed: bool) -> Unanswered {
     let retried = late.iter().any(|late| late.is_retry);
     let keys = late
         .into_iter()
@@ -72,11 +74,12 @@ mod tests {
             .collect()
     }
 
-    fn late(keys: Vec<KeyInput>, is_retry: bool) -> Vec<Late<(), ()>> {
+    fn late(keys: Vec<KeyInput>, is_retry: bool) -> Vec<Late<(), (), ()>> {
         keys.into_iter()
             .map(|key| Late {
                 pending: (),
                 target: None,
+                stroke: None,
                 key: Some(key),
                 is_retry,
             })
@@ -120,9 +123,10 @@ mod tests {
 
     #[test]
     fn キーでない要求は送り直さない() {
-        let request: Late<(), ()> = Late {
+        let request: Late<(), (), ()> = Late {
             pending: (),
             target: None,
+            stroke: None,
             key: None,
             is_retry: false,
         };

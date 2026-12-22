@@ -136,11 +136,15 @@ struct Inner {
     edit_sink: Option<(ITfContext, u32)>,
     /// アプリの側が終わらせた組み立ての範囲(読めなければ中が None)．エンジンにはまだ知らせていない
     terminated: Option<Option<ITfRange>>,
+    /// アプリの側が組み立てを終わらせたとき，返事がまだで，欄に出ていなかった分
+    unshown: Option<Unshown>,
+    /// いま扱っている打鍵．エンジンが使わなかったときに，アプリに送り直すのに使う
+    stroke: Option<(WPARAM, LPARAM)>,
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
     /// 入力先がほかのアプリに移ったら，そのあいだに変わったモードを戻さないよう忘れる
     kept_mode: Option<InputMode>,
     /// 返事の届いていない要求(送った順)
-    late: VecDeque<Late<Pending, ITfContext>>,
+    late: VecDeque<Late<Pending, ITfContext, (WPARAM, LPARAM)>>,
     /// 返事を待っているあいだ，エンジンの計算が進んでいるかを確かめるもの(late が空になったら None)
     liveness: Option<Liveness>,
     /// 接続が切れて送り直しているキーを，送っている途中か(late の is_retry)
@@ -199,6 +203,39 @@ fn connect() -> Option<EngineClient> {
     pipe_name("engine")
         .ok()
         .and_then(|name| EngineClient::start(name).ok())
+}
+
+/// アプリの側が終わらせた組み立ての，まだ欄に出ていなかった分
+struct Unshown {
+    /// 組み立ての範囲と，終わったときに出ていた文字
+    range: ITfRange,
+    shown: String,
+    /// 返事の無いキーの，打ったままの文字
+    typed: String,
+}
+
+impl Inner {
+    /// アプリの側が range の組み立てを終わらせた．その欄に打ったキーの返事は，届いても欄に書かない(出ている文字に，もう一度全文を
+    /// 書いてしまう)．まだ出ていなかった分があれば返す
+    fn cut_late(&mut self, range: Option<&ITfRange>, shown: String) -> Option<Unshown> {
+        let range = range?;
+        let context = unsafe { range.GetContext() }.ok()?;
+        let mut keys = Vec::new();
+        for late in &mut self.late {
+            if same_context(late.target.as_ref(), Some(&context)) {
+                late.target = None;
+                keys.extend(late.key.take());
+            }
+        }
+        if keys.is_empty() {
+            return None;
+        }
+        Some(Unshown {
+            range: range.clone(),
+            shown,
+            typed: crate::hold::typed(&keys),
+        })
+    }
 }
 
 impl ITfTextInputProcessor_Impl for TextService_Impl {
@@ -559,7 +596,10 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             };
             let modifiers = input.modifiers.clone();
             let resendable = handover::can_resend(&input.key);
-            let eaten = self.send_key(context, input)?;
+            self.inner.borrow_mut().stroke = Some((wparam, lparam));
+            let eaten = self.send_key(context, input);
+            self.inner.borrow_mut().stroke = None;
+            let eaten = eaten?;
             if !eaten.as_bool() && resendable && is_imm32(context) {
                 return Ok(self.resend(wparam, lparam, &modifiers).into());
             }
@@ -1274,10 +1314,12 @@ impl TextService_Impl {
         {
             let mut inner = self.inner.borrow_mut();
             let is_retry = inner.is_retrying;
+            let stroke = inner.stroke.filter(|_| key.is_some());
             inner.late.push_back(Late {
                 pending,
                 target: target.cloned(),
                 key,
+                stroke,
                 is_retry,
             });
             if inner.liveness.is_none() {
@@ -1348,7 +1390,7 @@ impl TextService_Impl {
     }
 
     /// 出ている組み立て中の文字と，返事の無いキーの打ったままの文字を，打った欄に入れる
-    fn type_unanswered(&self, late: Vec<Late<Pending, ITfContext>>) {
+    fn type_unanswered(&self, late: Vec<Late<Pending, ITfContext, (WPARAM, LPARAM)>>) {
         // 見せているのが溜めたキーなら，下で入れる文字と同じもの
         let shows_held = self.inner.borrow().shows_held;
         if let Some((context, ..)) = self.focused_context().filter(|_| !shows_held) {
@@ -1750,8 +1792,12 @@ impl TextService_Impl {
             };
             if let Some(text) = handover::typed_text(&key).map(str::to_string) {
                 self.apply_operations(context, vec![EditOperation::Commit { text }], true);
-            } else if key.key == Key::Enter {
-                self.resend(ENTER, ENTER_STROKE, &key.modifiers);
+            } else if let Some((wparam, lparam)) = late
+                .stroke
+                .or((key.key == Key::Enter).then_some((ENTER, ENTER_STROKE)))
+                .filter(|_| handover::can_resend(&key.key))
+            {
+                self.resend(wparam, lparam, &key.modifiers);
                 if !self.inner.borrow().late.is_empty() {
                     self.schedule_timer(Some(RESUME_MILLISECONDS));
                 }
@@ -2115,6 +2161,7 @@ impl TextService_Impl {
         inner.hold.clear();
         inner.terminated = Some(None);
         inner.late.clear();
+        inner.unshown = None;
         inner.liveness = None;
     }
 
@@ -2128,9 +2175,23 @@ impl TextService_Impl {
             let inner = self.inner.borrow();
             (inner.engine.clone(), inner.session, inner.client_id)
         };
+        let unshown = self.inner.borrow_mut().unshown.take();
+        let was_cut = unshown.is_some();
+        if let Some(unshown) = unshown {
+            self.add_unshown(unshown);
+        }
         let (Some(engine), Some(session)) = (engine, session) else {
             return;
         };
+        if was_cut {
+            // 前のキーの返事を待っているので，そのあとで組み立てをやめさせる．欄の文字は変換の途中なので，学習させない
+            let pending = engine.send(RequestBody::Abandon {
+                session,
+                shown: Some(String::new()),
+            });
+            self.defer(pending, None, None);
+            return;
+        }
         let remaining = range
             .and_then(|range| read_range(&range, client_id))
             .unwrap_or_default();
@@ -2150,6 +2211,37 @@ impl TextService_Impl {
                 self.set_state(state);
             }
         }
+    }
+
+    /// まだ欄に出ていなかった分を，残った文字のあとに足す．アプリが文字を変えていたら，何もしない
+    fn add_unshown(&self, unshown: Unshown) {
+        if unshown.typed.is_empty() {
+            return;
+        }
+        let Ok(context) = (unsafe { unshown.range.GetContext() }) else {
+            return;
+        };
+        let client_id = self.inner.borrow().client_id;
+        let target = context.clone();
+        let _ = edit_session::request(
+            &context,
+            client_id,
+            TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+            move |ec| {
+                if input_scope::privacy(ec, &target, &unshown.range) == Privacy::Secure
+                    || range_text(ec, &unshown.range)? != unshown.shown
+                {
+                    return Ok(());
+                }
+                let typed: Vec<u16> = unshown.typed.encode_utf16().collect();
+                // SAFETY: ec は書き込みのもの．範囲は TSF が返した生きているもの
+                unsafe {
+                    let end = unshown.range.Clone()?;
+                    end.Collapse(ec, TF_ANCHOR_END)?;
+                    end.SetText(ec, 0, &typed)
+                }
+            },
+        );
     }
 
     fn finish_composition(&self, context: Option<&ITfContext>) {
@@ -2794,7 +2886,8 @@ impl ITfCompositionSink_Impl for TextService_Impl {
             {
                 let mut inner = self.inner.borrow_mut();
                 inner.composition = None;
-                inner.settled.clear();
+                let shown = std::mem::take(&mut inner.settled);
+                inner.unshown = inner.cut_late(range.as_ref(), shown);
                 inner.terminated = Some(range);
                 inner.shown.clear();
                 // 入力先が組み立てを終えたら，見せていた文字の扱いは入力先が決めた．エンジンに送り直さない
