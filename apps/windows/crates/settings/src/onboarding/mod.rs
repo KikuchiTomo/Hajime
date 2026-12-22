@@ -4,6 +4,7 @@
 //! macOS も同じファイルから作ったものを読む(HajimeDomain/Onboarding)．書き方は tools/onboarding/generate.py を参照．
 //! 場面をコマの並びにするのは player
 
+pub mod lines;
 pub mod panel;
 pub mod player;
 pub mod values;
@@ -46,6 +47,7 @@ pub struct Texts {
     pub operations: String,
     pub related: String,
     pub is_default: String,
+    pub recommended: String,
     pub edit_in: String,
     pub pages: String,
     pub seen: String,
@@ -478,14 +480,12 @@ mod tests {
     #[test]
     fn 設定の画面のページの表は_今あるページを指す() {
         let guide = Guide::load().unwrap();
-        // live(ライブ変換と予測)は，設定の画面の並びを分け直す変更(fix/settings-wording)が入ると足されるページ
-        for name in guide.places.keys().filter(|name| *name != "live") {
-            assert!(
-                pages::Page::ALL
-                    .iter()
-                    .any(|page| format!("{page:?}").eq_ignore_ascii_case(name)),
-                "{name}"
-            );
+        for name in guide.places.keys() {
+            let page = pages::Page::ALL
+                .iter()
+                .find(|page| format!("{page:?}").eq_ignore_ascii_case(name))
+                .unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(page.title(), guide.places[name], "{name}");
         }
         assert!(!serde_json::to_string(&guide.pages[74].body)
             .unwrap()
@@ -513,7 +513,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "設定の画面の文の書き直し(fix/settings-wording)が main に入ったら外す"]
     fn 項目の名前は設定の画面と同じ() {
         let guide = Guide::load().unwrap();
         let mut different = Vec::new();
