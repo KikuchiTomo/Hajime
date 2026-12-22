@@ -63,6 +63,8 @@ enum SelectionEvaluation {
             let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
                                                 terms: terms, englishTerms: EnglishTermCheck.appTerms(settings: settings))
             session.setLeftContext(item.leftContext)
+            session.warmUp(leftContext: item.leftContext)
+            session.settleWarmUp()
             var before: [String] = []
             let conversion = milliseconds(clock.measure { before = whole(session, item.reading) })
             var steps: [Double] = []

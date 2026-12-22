@@ -524,6 +524,9 @@ enum Evaluation {
         let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
                                             terms: terms, englishTerms: EnglishTermCheck.appTerms(settings: settings))
         session.setLeftContext(context)
+        // アプリと同じく，打つ前に左の文脈を AI モデルに読ませておく
+        session.warmUp(leftContext: context)
+        session.settleWarmUp()
         return session
     }
 

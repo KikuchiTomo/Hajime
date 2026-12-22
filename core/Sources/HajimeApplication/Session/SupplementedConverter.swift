@@ -291,6 +291,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
         leadingText = String((text ?? "").suffix(DefaultSettings.correctionLeadingLength))
         base.setLeftContext(text)
     }
+    public func warmUp(leftContext: String?) { base.warmUp(leftContext: leftContext) }
+    public func settleWarmUp() { base.settleWarmUp() }
     public func setTyping(_ typing: Bool) { base.setTyping(typing) }
     public func setUrgent(_ urgent: Bool) { base.setUrgent(urgent) }
     public func setDeferring(_ deferring: Bool) { base.setDeferring(deferring) }
