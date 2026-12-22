@@ -1,5 +1,5 @@
 import Foundation
-import HajimeDomain
+@testable import HajimeDomain
 import Testing
 
 @Suite("キー設定の表(R-17)")
@@ -183,6 +183,30 @@ struct KeymapPresetTests {
         #expect(KeymapPreset.matching(changed) == nil)
     }
 
+    @Test("標準の表の OS ごとの行: Windows と Linux は Ctrl+U・I・O・P・T の字種と無変換・変換の切り替えがあり，再変換の Ctrl+Shift+R が無い．macOS はその逆")
+    func platformRows() {
+        let standard = KeymapPreset.standard.keymap
+        let reconvert = KeyStroke(.character("r"), shift: true, control: true)
+        func control(_ letter: Character, _ state: KeymapState) -> KeymapCommand? {
+            standard.command(for: KeyEvent(.character(letter), modifiers: .control), in: state)
+        }
+        #if os(macOS)
+        #expect("uiopt".allSatisfy { control($0, .composing) == nil })
+        #expect(standard.command(for: reconvert, in: .idle) == .reconvert)
+        #else
+        #expect("uiopt".map { control($0, .composing) } == [.toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric])
+        #expect("uiopt".map { control($0, .converting) }
+            == [.segmentToHiragana, .segmentToKatakana, .segmentToHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric])
+        // 入力していないときは，アプリのショートカット(元に戻す・斜体など)のまま
+        #expect("uiopt".allSatisfy { control($0, .idle) == nil && control($0, .direct) == nil })
+        #expect(standard.command(for: KeyStroke(.muhenkan), in: .idle) == .directMode)
+        #expect(standard.command(for: KeyStroke(.muhenkan), in: .composing) == .toKatakana)
+        #expect(standard.command(for: KeyStroke(.henkan), in: .direct) == .japaneseMode)
+        #expect(standard.command(for: KeyStroke(.henkan), in: .idle) == .reconvert)
+        #expect(KeymapPreset.allCases.allSatisfy { $0.keymap.command(for: reconvert, in: .idle) == nil })
+        #endif
+    }
+
     @Test("Windows 風・Mac 風・Emacs 風の代表的なキー")
     func typicalKeys() {
         let windows = KeymapPreset.windows.keymap
@@ -265,10 +289,10 @@ struct LegacyKeySettingsTests {
         try SettingsCoding.decode(Data(json.utf8))
     }
 
-    @Test("既定のままの古い設定は既定の表にする")
+    @Test("既定のままの古い設定は，バージョン 23 の標準の表から ⌃⌥L を外した表にする")
     func defaultsBecomeStandard() throws {
         let settings = try decode(#"{"schemaVersion":2,"conversionKeys":\#(defaultConversionKeys),"modeKeys":\#(defaultModeKeys)}"#)
-        #expect(settings.keymap == KeymapPreset.standard.keymap)
+        #expect(settings.keymap == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
         #expect(settings.schemaVersion == SettingsSchema.currentVersion)
         #expect(settings.unknownFields.isEmpty)
     }

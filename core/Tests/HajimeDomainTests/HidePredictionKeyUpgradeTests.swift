@@ -20,7 +20,7 @@ struct HidePredictionKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = HidePredictionKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { $0.command == .hidePrediction })
-            #expect(try upgraded(previous) == preset.keymap)
+            #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
         }
         #expect(KeymapPreset.standard.keymap.command(for: controlBackspace, in: .composing) == .hidePrediction)
         for preset in [KeymapPreset.windows, .mac, .atok] {

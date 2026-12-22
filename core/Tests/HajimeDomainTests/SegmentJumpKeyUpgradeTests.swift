@@ -19,7 +19,7 @@ struct SegmentJumpKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = SegmentJumpKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { $0.command.segmentJumpIndex != nil })
-            #expect(try upgraded(previous) == preset.keymap)
+            #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
             // Mac 風は変換中の ⌥A・⌥S・⌥K をほかの操作に使うので，Shift を足したキーにしてある．その操作は変えない
             let shift = preset == .mac
             let letters = shift ? ["a", "s", "d", "f", "g", "h", "j", "k"] : ["a", "s", "d", "f", "j", "k", "l", ";"]
