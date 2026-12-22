@@ -90,7 +90,12 @@ public struct ReadingShares: Sendable {
                 if index == 0, preceding == nil {
                     // 前が分からないとき，付く語の品詞の語(等，来，車)は，前の体言の続きとみて足さない
                     guard word.kind == .standing else { continue }
-                    total += Self.mixed(Double(value))
+                    total += Self.mixed(Double(value), attached: DefaultSettings.attachedStartShare)
+                    continue
+                }
+                if index == 0, preceding?.isEmpty == true {
+                    // 欄の先頭でも，語の途中から打つことがある(表のセル，書き直し)．行の先頭が付く語である割合より下には下げない
+                    total += Self.mixed(Double(value), attached: DefaultSettings.attachedLineStartShare)
                     continue
                 }
             } else if word.kind == .attaching {
@@ -120,9 +125,9 @@ public struct ReadingShares: Sendable {
         (0x4E00...0x9FFF).contains(scalar.value) || scalar.value == 0x3005
     }
 
-    /// 前が分からないときの点．前の体言の続きである割合(attachedStartShare)で，点を足さない場合と混ぜる
-    static func mixed(_ value: Double) -> Double {
-        log((1 - DefaultSettings.attachedStartShare) * exp(value) + DefaultSettings.attachedStartShare)
+    /// 入力の始まりの点．前の体言の続きである割合で，点を足さない場合と混ぜる
+    static func mixed(_ value: Double, attached share: Double) -> Double {
+        log((1 - share) * exp(value) + share)
     }
 
     /// 体言の終わりになる字か(漢字・カタカナ・英数字)．ひらがなは助詞のことが多いので含めない
