@@ -1077,7 +1077,7 @@ public enum DefaultSettings {
     /// 辞書がそのまま持っている読み違い(しゅみれーしょん → シュミレーション)ではなく，この設定でだけ出る語にする
     public static let looseReadingsExample = (reading: "しゃんぶー", candidate: "シャンプー")
     /// 辞書がもともと出す英単語(ふぉと → photo)ではなく，この設定でだけ出る語にする
-    public static let phoneticSpellingExample = (reading: "ここあ", candidate: "Cocoa")
+    public static let phoneticSpellingExample = (reading: "ここあ", candidate: "cocoa")
     /// 両手が 1 キー右にずれたまま「arigatou」を打った並び
     public static let handShiftExample = (reading: "stohsypi", candidate: "ありがとう")
     /// 前が日本語なら英字の語も日本語にする
