@@ -14,7 +14,6 @@
     "operations": "操作",
     "related": "関連する項目",
     "isDefault": "既定",
-    "recommended": "推奨",
     "editIn": "設定の「%@」で編集",
     "pages": "ページ",
     "seen": "閲覧済み",
@@ -255,7 +254,7 @@
       "label": "変換中の → キー",
       "options": [{ "value": "automatic", "label": "自動" }, { "value": "segment", "label": "次の文節へ" }, { "value": "branch", "label": "意味・連想・マクロへ" }]
     },
-    "segmentEditEnterKeepsConverting": { "kind": "toggle", "label": "再入力時の Enter で確定しない" },
+    "segmentEditEnterKeepsConverting": { "kind": "toggle", "label": "文節の再入力時に確定しない" },
     "numberKeySelection": { "kind": "toggle", "label": "数字キーで候補を選択" },
     "listCandidatesPerPage": { "kind": "num", "label": "一覧の候補数", "min": 3, "max": 9, "step": 1, "unit": "個" },
     "candidateGridColumns": { "kind": "num", "label": "表の列数", "min": 2, "max": 6, "step": 1, "unit": "列" },
@@ -1190,18 +1189,18 @@
       "id": "reconvert",
       "chapter": "fix",
       "title": "再変換",
-      "body": "{Ctrl+Shift+R} は、選択した確定済みの文字を再変換します。",
+      "body": "再変換は、選択した確定済みの文字に候補を表示します。",
       "look": "doc",
       "set": [],
-      "os": { "win": "再変換は、変換キーでも実行できます。", "linux": "再変換は、変換キーでも実行できます。" },
-      "ops": [{ "key": "Ctrl+Shift+R", "text": "選択した文字を再変換" }],
+      "os": { "mac": "再変換は、{Ctrl+Shift+R} で実行できます。", "win": "再変換は、変換キーで実行できます。" },
       "see": ["undo"],
+      "vars": { "key": { "of": "@os", "map": { "mac": ["Ctrl", "Shift", "R"], "win": "変換", "linux": "変換" } } },
       "scenes": [
         {
           "steps": [
             { "c": "記者が到着した", "ms": 700 },
             { "cap": "文字を選択", "sel": [0, 2], "ms": 900 },
-            { "cap": "選択した文字を再変換", "key": ["Ctrl", "Shift", "R"], "sel": null, "c": "", "m": "*記者", "after": "が到着した", "p": { "k": "list", "a": ["記者", "汽車", "貴社", "帰社"], "s": 0 }, "ms": 1000 },
+            { "cap": "選択した文字を再変換", "key": "{{key}}", "sel": null, "c": "", "m": "*記者", "after": "が到着した", "p": { "k": "list", "a": ["記者", "汽車", "貴社", "帰社"], "s": 0 }, "ms": 1000 },
             { "cap": "候補を選択", "key": "Down", "m": "*汽車", "p": { "k": "list", "a": ["記者", "汽車", "貴社", "帰社"], "s": 1 }, "ms": 1000 },
             { "key": "Enter", "c": "汽車が到着した", "after": "", "ms": 1300 }
           ]
@@ -1467,7 +1466,7 @@
       "title": "文字種の変換",
       "body": "ファンクションキーは、語句をカタカナや英数に変換します。",
       "set": ["cyclesLetterCase", "showsVariantRow"],
-      "os": { "mac": "{Ctrl+K} はカタカナ、{Ctrl+:} は半角英数に変換します。" },
+      "os": { "mac": "{Ctrl+K} はカタカナ、{Ctrl+:} は半角英数に変換します。", "win": "{Ctrl+I} はカタカナ、{Ctrl+T} は半角英数に変換します。" },
       "ops": [
         { "key": "F6", "text": "ひらがな" },
         { "key": "F7", "text": "全角カタカナ" },

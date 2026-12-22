@@ -83,6 +83,7 @@ pub(super) fn key_matches(name: &str, key: u16) -> bool {
         ("toJa", &[0x1C, 0x19, 0xF3, 0xF4]),
         ("toEn", &[0x1D, 0x19, 0xF3, 0xF4]),
         ("HZ", &[0x19, 0xF3, 0xF4]),
+        ("変換", &[0x1C]),
         ("Esc", &[0x1B]),
         ("Space", &[0x20]),
         (" ", &[0x20]),
@@ -1242,6 +1243,8 @@ mod tests {
                         .iter()
                         .filter_map(|key| key.as_str().map(String::from))
                         .collect(),
+                    // OS で違うキーは vars にある
+                    Some(Value::String(key)) if key.starts_with("{{") => vec!["変換".into()],
                     Some(Value::String(key)) => vec![key.clone()],
                     _ => continue,
                 };

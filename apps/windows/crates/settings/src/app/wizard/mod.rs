@@ -456,11 +456,6 @@ impl Wizard {
 
     fn use_model(&mut self, model: Option<Model>) {
         self.model = model;
-        // 初めての設定では，切り替えキーに勧める値(無変換キーと変換キーで分ける)を選んだ状態で見せる
-        if self.offline || !ffi::setup_completed() {
-            self.values
-                .suggest(values::SWITCH, json!(values::SWITCH_SEPARATE));
-        }
         self.find_preset();
     }
 
@@ -561,13 +556,6 @@ impl Wizard {
         write(model, &changes)
     }
 
-    /// 基本の設定の最後のページから先へ進むなら，見せていた勧める値も書く(途中で終えるときは，利用者が選んだ値だけを書く)
-    fn accept_suggested(&mut self) {
-        if self.current_page().kind == Some(PageKind::Ready) {
-            self.values.accept_suggested();
-        }
-    }
-
     /// 基本の設定で選んだ値をまとめて書く．書けなければ誤りを出して false
     fn save(&mut self) -> bool {
         let Some(model) = &mut self.model else {
@@ -621,7 +609,6 @@ impl Wizard {
         }
         // 基本の設定から機能の紹介へ移るときに，選んだ値を書いて初期設定を済ませたことにする
         if self.chapter() == 0 && self.guide.chapter_of(index) > 0 {
-            self.accept_suggested();
             if !self.save() {
                 return;
             }
@@ -648,7 +635,6 @@ impl Wizard {
 
     /// 選んだ値を書いて閉じる
     fn finish(&mut self) {
-        self.accept_suggested();
         // 値を読めていないあいだも閉じられる(選んだ値は無い)
         if self.save() {
             self.complete();

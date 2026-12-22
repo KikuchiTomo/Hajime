@@ -125,4 +125,29 @@ struct OnboardingPlayerTests {
             #expect(value(name, in: sample) == current, "\(name): fixtures/sample.json の既定が DefaultSettings と違う")
         }
     }
+
+    /// パレットのウィンドウが自分で受け取るキー．キー設定の表には無い
+    private static let paletteKeys: Set<String> = ["Shift+Enter", "Ctrl+Tab", "Ctrl+D"]
+
+    @Test("案内するキーは，この OS の標準のキー設定の表にある")
+    func guidedKeysExist() throws {
+        let strokes = Set(KeymapPreset.standard.keymap.entries.map(\.stroke))
+        #if os(macOS)
+        let platform = ["all", "mac"]
+        #else
+        let platform = ["all", "win"]
+        #endif
+        for page in try OnboardingGuide.load().pages {
+            let texts = [page.body, page.try?.text ?? ""] + platform.compactMap { page.os?[$0] }
+            let written = texts.flatMap { text in text.matches(of: /\{([A-Za-z]+(?:\+[^\s{}]+)+)\}/).map { String($0.1) } }
+            for key in written + (page.ops ?? []).map(\.key) where !Self.paletteKeys.contains(key) {
+                let names = ["Opt": "Option", "Esc": "Escape"]
+                let notation = key.split(separator: "+").map { part in
+                    names[String(part)] ?? (part.count == 1 ? part.lowercased() : String(part))
+                }.joined(separator: " ")
+                let stroke = try #require(KeyStroke(notation: notation), "\(page.id): \(key)")
+                #expect(strokes.contains(stroke), "\(page.id): \(key) は標準の表に無い")
+            }
+        }
+    }
 }
