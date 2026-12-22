@@ -3113,7 +3113,7 @@ public final class InputSession {
         let text = String(reading)
         guard text != composition.conversionReading else { return nil }
         let words = converter.segmentationWords(for: text)
-        let shown = AlignedConversion.pieces(of: Candidate(text: words.map(\.text).joined(), readingCount: text.count, words: words))
+        let shown = AlignedConversion.pieces(of: Candidate(text: words.map(\.text).joined(), readingCount: text.count, origin: .romajiReading, words: words))
         return (text, shown, pieces, cards)
     }
 
