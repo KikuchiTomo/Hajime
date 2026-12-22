@@ -19,6 +19,11 @@ struct OnboardingPlayerTests {
         let cases: [Case]
     }
 
+    private static func data(_ name: String) throws -> Data {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try Data(contentsOf: root.appending(path: "design/onboarding/\(name)"))
+    }
+
     private static func fields(_ frame: OnboardingFrame) -> [String: JSONValue] {
         func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
         return [
@@ -32,8 +37,7 @@ struct OnboardingPlayerTests {
 
     @Test("コマの並びは Windows・Linux と同じ")
     func framesMatchRust() throws {
-        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let golden = try JSONDecoder().decode(Golden.self, from: Data(contentsOf: root.appending(path: "design/onboarding/frames.json")))
+        let golden = try JSONDecoder().decode(Golden.self, from: Self.data("frames.json"))
         let guide = try OnboardingGuide.load()
         #expect(Set(golden.cases.map(\.page)) == Set(guide.pages.map(\.id)))
         for item in golden.cases {
@@ -60,5 +64,65 @@ struct OnboardingPlayerTests {
         #expect(guide.pages(in: guide.chapters[0]) == 0..<8)
         #expect(guide.macKeyLabel("Opt", single: false) == "⌥")
         #expect(guide.macKeyLabel("Enter", single: false) == "Enter")
+    }
+
+    private struct Lines: Decodable {
+        let text: String
+        let width: Double
+        let lines: [String]
+    }
+
+    @Test("折り返しは Windows・Linux と同じ")
+    func linesMatchRust() throws {
+        let rows = try JSONDecoder().decode([Lines].self, from: Self.data("lines.json"))
+        #expect(!rows.isEmpty)
+        for row in rows {
+            // 英数字は 0.56，ほかは 1 の幅で数える(lines.json を書いた Rust のテストと同じ)
+            let lines = OnboardingLines.lines(row.text, width: row.width) { line in
+                line.reduce(0) { $0 + ($1.isASCII ? 0.56 : 1) }
+            }
+            #expect(lines == row.lines, "\(row.text)")
+        }
+    }
+
+    /// 既定が OS で違う項目．どれかの OS でオフなら，show を残しておく
+    private static let platformDependent: Set<String> = ["showsModeIndicator", "handwriting"]
+
+    @Test("仮に見せる値(show)は，どれも既定の値と違う")
+    func assumedValuesDifferFromDefaults() throws {
+        let defaults = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(DefaultSettings.settings))
+        for page in try OnboardingGuide.load().pages {
+            for (name, value) in page.show ?? [:] where !Self.platformDependent.contains(name) {
+                let current = try #require(defaults[name], "\(name)")
+                #expect(current != value, "\(page.id): \(name) の既定はもう \(OnboardingPlayer.keyText(value)) なので，show は要らない")
+            }
+        }
+    }
+
+    /// 「既定」の印は，エンジンが答える既定値と同じ選択肢に付ける．その値が選択肢と範囲にあり，
+    /// Windows と Linux の見本の値(fixtures/sample.json)とも同じかを確かめる
+    @Test("選択肢と範囲に DefaultSettings の値がある")
+    func defaultsAreAmongOptions() throws {
+        struct Sample: Decodable { let defaults: [String: JSONValue] }
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sample = try JSONDecoder().decode(Sample.self, from: Data(contentsOf: root.appending(path: "apps/windows/crates/settings/fixtures/sample.json"))).defaults
+        let defaults = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(DefaultSettings.settings))
+        func value(_ name: String, in values: [String: JSONValue]) -> JSONValue? {
+            name.split(separator: ".").reduce(JSONValue.object(values) as JSONValue?) { value, key in
+                guard case .object(let object)? = value else { return nil }
+                return object[String(key)]
+            }
+        }
+        for (name, setting) in try OnboardingGuide.load().settings where !name.hasPrefix("@") {
+            let current = try #require(value(name, in: defaults), "\(name)")
+            switch (setting.kind, current) {
+            case (.toggle, .bool): break
+            case (.pick, .string(let text)): #expect(setting.options?.contains { $0.value == text } == true, "\(name): \(text)")
+            case (.num, .number(let number)): #expect((setting.min ?? 0)...(setting.max ?? 0) ~= number, "\(name): \(number)")
+            case (.list, _), (.note, _): continue
+            default: Issue.record("\(name) の種類が既定の値と合いません")
+            }
+            #expect(value(name, in: sample) == current, "\(name): fixtures/sample.json の既定が DefaultSettings と違う")
+        }
     }
 }

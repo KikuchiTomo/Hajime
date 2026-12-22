@@ -44,6 +44,9 @@ pub struct Today {
 pub struct Values {
     /// 選んだが，まだ書いていない値(基本の設定)
     pending: BTreeMap<String, Value>,
+    /// 勧める値のうち，利用者がまだ選んでいないもの(製品の既定には無い，切り替えキーの割り当て)．
+    /// 基本の設定を最後まで進んだときと「推奨設定で開始」だけで書き，途中で終えたら書かない
+    suggested: BTreeMap<String, Value>,
     /// ウィザードで触れた項目(仮に見せる値を使わない)
     touched: BTreeSet<String>,
     /// 今のキー設定の表と同じプリセット．どれとも違えば None(読むのに時間がかかるので，呼ぶ側が調べて入れる)
@@ -61,7 +64,7 @@ impl Values {
 
     /// 今の値(まだ書いていなければ選んだ値)
     pub fn current(&self, read: &dyn Read, name: &str) -> Option<Value> {
-        if let Some(value) = self.pending.get(name) {
+        if let Some(value) = self.pending.get(name).or(self.suggested.get(name)) {
             return Some(value.clone());
         }
         match name {
@@ -75,13 +78,18 @@ impl Values {
         }
     }
 
-    /// 選択肢に「既定」を付ける値．切り替えキーは，表の既定ではなく勧める値(分ける)
-    pub fn default_value(read: &dyn Read, name: &str) -> Option<Value> {
+    /// 勧める値．切り替えキーは分ける割り当て(製品の既定の表には無い)，ほかは製品の既定(DefaultSettings)
+    pub fn recommended_value(read: &dyn Read, name: &str) -> Option<Value> {
         match name {
             SWITCH => Some(json!(SWITCH_SEPARATE)),
             PRESET => None,
             name => read.default_value(name).cloned(),
         }
+    }
+
+    /// 勧める値が，製品の既定ではないか(選択肢に「既定」ではなく「推奨」と付ける)
+    pub fn is_only_recommended(name: &str) -> bool {
+        name == SWITCH
     }
 
     /// 見本で使う値．既定がオフの機能は，設定に触れるまでページの show の値を仮に見せる
@@ -124,8 +132,21 @@ impl Values {
 
     /// 選んで，あとでまとめて書く(基本の設定)
     pub fn choose(&mut self, name: &str, value: Value) {
+        self.suggested.remove(name);
         self.touched.insert(name.into());
         self.pending.insert(name.into(), value);
+    }
+
+    /// 勧める値を選んだ状態で見せる(まだ書かない)
+    pub fn suggest(&mut self, name: &str, value: Value) {
+        self.suggested.insert(name.into(), value);
+    }
+
+    /// 基本の設定を最後まで進んだので，見せていた勧める値も選んだことにする
+    pub fn accept_suggested(&mut self) {
+        for (name, value) in std::mem::take(&mut self.suggested) {
+            self.pending.entry(name).or_insert(value);
+        }
     }
 
     /// すぐに書く(機能の紹介)ための値．書けたら呼ぶ側が touch する
@@ -179,7 +200,7 @@ impl Values {
     pub fn choose_recommended(&mut self, read: &dyn Read, guide: &Guide) {
         for page in &guide.pages[guide.chapter_pages(0)] {
             for name in &page.set {
-                if let Some(value) = Self::default_value(read, name) {
+                if let Some(value) = Self::recommended_value(read, name) {
                     self.choose(name, value);
                 }
             }
@@ -376,6 +397,23 @@ mod tests {
         // 2 度足しても重ならず，外すと元の表に戻る
         assert_eq!(&with_switch(Some(keymap), true), keymap);
         assert_eq!(with_switch(Some(keymap), false), read.current["keymap"]);
+    }
+
+    #[test]
+    fn 勧める値は最後まで進んだときだけ書く() {
+        let read = table();
+        let mut values = Values::default();
+        values.suggest(SWITCH, json!(SWITCH_SEPARATE));
+        // 選んだ状態で見せるが，途中で終えたら書かない
+        assert_eq!(values.current(&read, SWITCH), Some(json!(SWITCH_SEPARATE)));
+        assert!(values.pending_changes(&read).is_empty());
+        let mut finished = values.clone();
+        finished.accept_suggested();
+        assert_eq!(finished.pending_changes(&read)[0].0, "keymap");
+        // 利用者が選んだ値は，勧める値より優先する
+        values.choose(SWITCH, json!(SWITCH_SINGLE));
+        values.accept_suggested();
+        assert!(values.pending_changes(&read).is_empty());
     }
 
     #[test]
