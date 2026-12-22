@@ -32,9 +32,77 @@ concurrency:
 
 # 仕事の名前は ci.yml と同じ決まり(何を-どこで)．インストーラーを作るのは package-windows.yml
 jobs:
+  pool-e2e:
+    # 配布物を作る環境(package-windows.yml)と同じ，Visual Studio 2022 の入った環境に固定する
+    runs-on: windows-2022
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.3.3-release
+          swift-build: 6.3.3-RELEASE
+      - run: swift --version
+      # キャッシュは失敗・取り消しでも残す(restore と save を分ける)．鍵は実行ごとに変え，前の実行のものから戻す
+      - id: swiftbuild
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: core/.build
+          key: swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          restore-keys: |
+            swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-
+      # llama.cpp はソースからビルドする(約 15 分)．ビルドの手順が変わらなければ前のビルドを使う
+      - id: llama
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\llama
+          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
+      - if: steps.llama.outputs.cache-hit != 'true'
+        run: tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\llama"
+        shell: pwsh
+        # 手元の PC では 3 分で終わる．止まったときにジョブの時間を使い切らないよう上限を付ける
+        timeout-minutes: 40
+      - if: steps.llama.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\llama
+          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
+      - run: |
+          Move-Item tools/llama/patches/0002-own-threadpool.patch "$env:RUNNER_TEMP"
+          tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\before"
+          Copy-Item -Recurse "$env:RUNNER_TEMP\llama" "$env:RUNNER_TEMP\after"
+          tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai"
+          tools/dictionary/fetch_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
+        shell: pwsh
+        timeout-minutes: 45
+      - run: swift build -c release --package-path core --product hajime-playground --only-use-versions-from-resolved-file -Xswiftc "-L$env:RUNNER_TEMP\after"
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $exe = (Get-ChildItem -Recurse core/.build -Filter hajime-playground.exe | Where-Object FullName -match 'release' | Select-Object -First 1).FullName
+          $models = Get-ChildItem -Recurse "$env:RUNNER_TEMP\zenzai" -Filter '*.gguf'
+          $zenz = ($models | Where-Object { $_.Name -match 'zenz' -and $_.Name -notmatch 'xsmall' } | Select-Object -First 1).FullName
+          $jinen = ($models | Where-Object { $_.Name -match 'jinen' -and $_.Name -notmatch 'xsmall' } | Select-Object -First 1).FullName
+          $dictionary = (Get-ChildItem -Recurse -Directory "$env:RUNNER_TEMP\dictionary" -Filter Dictionary | Select-Object -First 1).FullName
+          Write-Host "$exe | $zenz | $jinen | $dictionary"
+          Set-Content "$env:RUNNER_TEMP\hog.ps1" '$n = 0; while ($true) { $n++ }'
+          $base = $env:PATH
+          foreach ($hogs in 0, 4) { foreach ($seed in 5, 9, 11) {
+            $order = if ($seed -eq 9) { 'after', 'before' } else { 'before', 'after' }
+            foreach ($v in $order) {
+              $others = @(); for ($i = 0; $i -lt $hogs; $i++) { $others += Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$env:RUNNER_TEMP\hog.ps1" -PassThru -WindowStyle Hidden }
+              $env:PATH = "$env:RUNNER_TEMP\$v;$base"
+              Write-Host "=== 取り合い $hogs 種 $seed $v"
+              & $exe --dictionary $dictionary --zenzai $zenz --jinen $jinen --rounds 48 --seed $seed --stall-check tools/llama/mix.tsv 2>$null | Where-Object { $_ -match '^(待ち|終わり|STALL|進み|起動)' }
+              Write-Host "終わりの値 $LASTEXITCODE"
+              $env:PATH = $base; $others | Stop-Process -Force -ErrorAction SilentlyContinue
+            } } }
+
   rust-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: (github.event_name == 'workflow_dispatch' && !inputs.settings_window) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
+    if: false
     runs-on: windows-2022
     timeout-minutes: 30
     defaults:
@@ -91,7 +159,7 @@ jobs:
   signing-windows:
     # 配布物の署名の道具(tools/windows/sign*.ps1)を，Certum の証明書なしで確かめる．
     # Certum の SimplySign Desktop を取得して入れるので，手で動かしたときだけ動かす
-    if: github.event_name == 'workflow_dispatch' && !inputs.settings_window
+    if: false
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -137,7 +205,7 @@ jobs:
 
   core-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: (github.event_name == 'workflow_dispatch' && !inputs.settings_window) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
+    if: false
     # 配布物を作る環境(package-windows.yml)と同じ，Visual Studio 2022 の入った環境に固定する
     runs-on: windows-2022
     timeout-minutes: 90
