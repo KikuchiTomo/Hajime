@@ -20,15 +20,14 @@ struct SettingsExampleTests {
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
 
-    struct Setup {
+    private struct Setup {
         let engine: AzooKeyConverterEngine
         let converter: SupplementedConverter
         let settings: FakeSettings
         let lexicon: FakeLexicon
     }
 
-    /// 初期設定の見本の文字の確認(OnboardingExampleTests)でも使う
-    func setup(words: [String] = [], _ change: (inout Settings) -> Void = { _ in }) async throws -> Setup {
+    private func setup(words: [String] = [], _ change: (inout Settings) -> Void = { _ in }) async throws -> Setup {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-examples-\(UUID().uuidString)")
         // Zenzai モデルがあれば，アプリと同じく Zenzai でも変換する(手のずれの直しは Zenzai の訂正を使う)
         let zenzai = try zenzaiPath.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
@@ -51,7 +50,7 @@ struct SettingsExampleTests {
     }
 
     /// Space で変換したときの一覧の 1 ページ目
-    func firstPage(_ setup: Setup, reading: String) -> [String] {
+    private func firstPage(_ setup: Setup, reading: String) -> [String] {
         Array(setup.converter.listCandidates(for: reading).prefix(DefaultSettings.settings.listCandidatesPerPage).map(\.text))
     }
 

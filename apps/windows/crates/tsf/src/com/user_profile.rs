@@ -2,6 +2,12 @@ use super::ids::{CLSID_TEXT_SERVICE, GUID_PROFILE, LANGID_JAPANESE};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::UI::Input::KeyboardAndMouse::HKL;
+use windows::Win32::UI::TextServices::{
+    CLSID_TF_InputProcessorProfiles, ITfInputProcessorProfileMgr, TF_INPUTPROCESSORPROFILE,
+    TF_IPP_FLAG_ENABLED, TF_PROFILETYPE_INPUTPROCESSOR,
+};
 use windows_core::{s, w, BOOL, PCWSTR};
 
 /// input.dll の InstallLayoutOrTip(windows クレートに無いので，実行時に引く)
@@ -25,4 +31,25 @@ pub fn add_to_user_input_methods() -> bool {
         let install: InstallLayoutOrTip = std::mem::transmute(function);
         install(PCWSTR(profile.as_ptr()), 0).as_bool()
     }
+}
+
+/// この利用者の入力方式に Hajime IME があり，使えるか(設定で外すと false)．確かめられなければ None．COM を始めたスレッドから呼ぶ
+pub fn is_user_input_method() -> Option<bool> {
+    let mut profile = TF_INPUTPROCESSORPROFILE::default();
+    // SAFETY: GUID と profile は呼び出しのあいだ生きている
+    unsafe {
+        let profiles: ITfInputProcessorProfileMgr =
+            CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER).ok()?;
+        profiles
+            .GetProfile(
+                TF_PROFILETYPE_INPUTPROCESSOR,
+                LANGID_JAPANESE,
+                &CLSID_TEXT_SERVICE,
+                &GUID_PROFILE,
+                HKL::default(),
+                &mut profile,
+            )
+            .ok()?;
+    }
+    Some(profile.dwFlags & TF_IPP_FLAG_ENABLED != 0)
 }
