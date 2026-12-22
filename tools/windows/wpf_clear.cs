@@ -54,11 +54,13 @@ static class Program {
     [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr process);
     static TextBox box, plain, scoped;
     static PasswordBox secret;
+    static string expected = "abc";
     static string OtherText() {
         return (string)box.Dispatcher.Invoke(new Func<string>(() => "ふつう=[" + plain.Text + "] 秘密の欄A(" + Check(secret.Password) + ") 秘密の欄B(" + Check(scoped.Text) + ")"));
     }
     // 秘密の欄は，値を出さず，字数と，あとから打った字だけか・前の文が混ざったかだけを出す
     static string Check(string value) {
+        if (value != "" && value == expected) return value.Length + " 字，打った字だけ";
         bool mixed = false;
         foreach (char letter in value) if ("abc".IndexOf(char.ToLowerInvariant(letter)) < 0) mixed = true;
         return value.Length + " 字，" + (value == "abc" ? "打った字だけ" : value == "" ? "空" : mixed ? "前の文が混ざった" : "打った字の一部");
@@ -88,6 +90,10 @@ static class Program {
     static readonly bool limited = Environment.GetEnvironmentVariable("HAJIME_LIMITED") == "1";
     static void Reset() {
         gap = -1;
+        if (formBox != null) {
+            formBox.Invoke(new Action(() => { form.Activate(); SetForegroundWindow(form.Handle); formBox.Focus(); formBox.Clear(); }));
+            Thread.Sleep(1200); return;
+        }
         window.Dispatcher.Invoke(new Action(() => { window.Activate(); box.Focus(); box.Clear(); plain.Clear(); secret.Clear(); scoped.Clear(); moved = 0; started = committed = 0; }));
         Thread.Sleep(1200);
     }
@@ -105,7 +111,18 @@ static class Program {
         SendInput(1, new[] { input }, Marshal.SizeOf(typeof(KeyEvent))); Thread.Sleep(15);
     }
     static void Type(string letters) { foreach (char letter in letters) Press((ushort)char.ToUpperInvariant(letter)); }
-    static string Text() { return (string)box.Dispatcher.Invoke(new Func<string>(() => box.Text)); }
+    static System.Windows.Forms.Form form;
+    static System.Windows.Forms.TextBox formBox;
+    static void OpenForm() {
+        var ready = new ManualResetEvent(false);
+        var thread = new Thread(() => {
+            formBox = new System.Windows.Forms.TextBox { Multiline = true, Dock = System.Windows.Forms.DockStyle.Fill };
+            form = new System.Windows.Forms.Form { Text = "form", Width = 600, Height = 300, TopMost = true };
+            form.Controls.Add(formBox); form.Shown += (sender, e) => { form.Activate(); SetForegroundWindow(form.Handle); formBox.Focus(); Activate(); ready.Set(); };
+            System.Windows.Forms.Application.Run(form);
+        }); thread.SetApartmentState(ApartmentState.STA); thread.IsBackground = true; thread.Start(); ready.WaitOne(); Thread.Sleep(3000);
+    }
+    static string Text() { if (formBox != null) return (string)formBox.Invoke(new Func<string>(() => formBox.Text)); return (string)box.Dispatcher.Invoke(new Func<string>(() => box.Text)); }
     static void Log(string step) {
         string text = box == null ? "" : Text();
         Console.WriteLine(step + "\t" + text);
@@ -153,21 +170,24 @@ static class Program {
             // Enter，Tab，続けて字を，返事を待たずに打つ．fast-<間隔>-<A か B>．元の欄に入った字の数を出す
             int interval = int.Parse(mode.Split('-')[1]); Control other = mode.EndsWith("A") ? (Control)secret : scoped;
             window.Dispatcher.Invoke(new Action(() => { foreach (var field in new Control[] { plain, secret, scoped }) field.IsTabStop = field == other; }));
-            int bad = 0, letters = 0, stuck = 0;
+            int bad = 0, letters = 0, stuck = 0; expected = "aabbbc"; int broken = 0;
             int times = mode.StartsWith("fast1-") ? 1 : 20;
             for (int i = 1; i <= times; i++) {
                 Reset(); gap = interval;
-                Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x09); Type("abc");
+                Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x09); Type(expected);
                 gap = -1; Thread.Sleep(limited ? 25000 : 3000);
                 string text = Text();
                 // 文は「ね」で終わる．そのあとにあるのが，続けて打った字
                 int end = text.LastIndexOf('ね'); int extra = end < 0 ? -1 : text.Length - end - 1;
                 bool there = (bool)window.Dispatcher.Invoke(new Func<bool>(() => other.IsKeyboardFocusWithin));
                 if (extra != 0) { bad++; letters += Math.Max(extra, 0); } if (!there) stuck++;
+                string landed = (string)window.Dispatcher.Invoke(new Func<string>(() => other == secret ? secret.Password : scoped.Text));
+                if (landed != expected) broken++;
                 Console.WriteLine("  " + i + "\t元の欄 " + text.Replace("\r\n", "/") + "\t元の欄に入った字 " + extra + "\t移った " + there + "\t" + OtherText()); Console.Out.Flush();
             }
-            Console.WriteLine("まとめ\t" + mode + " " + times + " 回のうち，元の欄に字が入った " + bad + " 回(計 " + letters + " 字)，Tab で移らなかった " + stuck + " 回"); Console.Out.Flush();
-        } else if (mode.StartsWith("order-")) {
+            Console.WriteLine("まとめ\t" + mode + " " + times + " 回のうち，元の欄に字が入った " + bad + " 回(計 " + letters + " 字)，Tab で移らなかった " + stuck + " 回，移った先の字が打ったとおりでない " + broken + " 回"); Console.Out.Flush();
+        } else if (mode.StartsWith("order-") || mode.StartsWith("form-")) {
+            if (mode.StartsWith("form-")) OpenForm();
             // いろいろなキーを混ぜて続けて打ち，ゆっくり打ったときと同じになるか．order-<間隔>
             int interval = int.Parse(mode.Split('-')[1]); string right = null; int wrong = 0;
             for (int i = 0; i <= 20; i++) {
@@ -215,6 +235,14 @@ static class Program {
             }
             times.Sort();
             Console.WriteLine("まとめ\t" + mode + " 矢印 100 回: 中央 " + times[times.Count / 2].ToString("0.0") + " ms，99 番目 " + times[Math.Min(98, times.Count - 1)].ToString("0.0") + " ms，2 秒で動かない " + lost + " 回"); Console.Out.Flush();
+        } else if (mode == "clear") {
+            // 確定の返事を待つあいだにアプリが欄を空にし，続けて打つ．キーが効かなくならないか
+            for (int i = 1; i <= 10; i++) {
+                Reset(); gap = 10; Type("kyouhaiitenkidesune"); Press(0x0D);
+                window.Dispatcher.Invoke(new Action(() => box.Clear()));
+                Type("sora"); gap = -1; Thread.Sleep(limited ? 20000 : 2000); Press(0x0D); Thread.Sleep(limited ? 15000 : 1500);
+                Console.WriteLine("  " + i + "\t空にしたあと sora と打って確定: " + Text().Replace("\r\n", "/")); Console.Out.Flush();
+            }
         } else if (mode == "guard-held") {
             // 起動を待って溜めた文字を見せているあいだに欄を移る．つながる時刻をねらって，移る時間をずらす
             for (int wait = 100; wait <= 1000; wait += 50) {
