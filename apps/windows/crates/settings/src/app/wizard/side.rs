@@ -1188,19 +1188,14 @@ impl Wizard {
             Color::from(palette.text),
             TextLayout::LINE,
         );
-        let is_recommended = self.model.as_ref().is_some_and(|model| {
-            Values::recommended_value(model, &name) == Some(json!(option.value))
-        });
-        if is_recommended {
-            let ui = &self.guide.ui;
-            let mark = if Values::is_only_recommended(&name) {
-                &ui.recommended
-            } else {
-                &ui.is_default
-            };
+        let is_default = self
+            .model
+            .as_ref()
+            .is_some_and(|model| Values::default_value(model, &name) == Some(json!(option.value)));
+        if is_default {
             canvas.text(
                 line,
-                mark,
+                &self.guide.ui.is_default,
                 TextStyle::Caption,
                 Color::from(palette.text_secondary),
                 TextLayout::TRAILING,

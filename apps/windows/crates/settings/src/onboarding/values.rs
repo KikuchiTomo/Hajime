@@ -44,9 +44,6 @@ pub struct Today {
 pub struct Values {
     /// 選んだが，まだ書いていない値(基本の設定)
     pending: BTreeMap<String, Value>,
-    /// 勧める値のうち，利用者がまだ選んでいないもの(製品の既定には無い，切り替えキーの割り当て)．
-    /// 基本の設定を最後まで進んだときと「推奨設定で開始」だけで書き，途中で終えたら書かない
-    suggested: BTreeMap<String, Value>,
     /// ウィザードで触れた項目(仮に見せる値を使わない)
     touched: BTreeSet<String>,
     /// 今のキー設定の表と同じプリセット．どれとも違えば None(読むのに時間がかかるので，呼ぶ側が調べて入れる)
@@ -64,32 +61,23 @@ impl Values {
 
     /// 今の値(まだ書いていなければ選んだ値)
     pub fn current(&self, read: &dyn Read, name: &str) -> Option<Value> {
-        if let Some(value) = self.pending.get(name).or(self.suggested.get(name)) {
+        if let Some(value) = self.pending.get(name) {
             return Some(value.clone());
         }
         match name {
-            SWITCH => Some(json!(if uses_separate_keys(read.value(KEYMAP)) {
-                SWITCH_SEPARATE
-            } else {
-                SWITCH_SINGLE
-            })),
+            SWITCH => Some(switch_style(read.value(KEYMAP))),
             PRESET => self.preset.as_ref().map(|preset| json!(preset)),
             name => read.value(name).cloned(),
         }
     }
 
-    /// 勧める値．切り替えキーは分ける割り当て(製品の既定の表には無い)，ほかは製品の既定(DefaultSettings)
-    pub fn recommended_value(read: &dyn Read, name: &str) -> Option<Value> {
+    /// 製品の既定(core の DefaultSettings)．「推奨設定で開始」で選び，選択肢に「既定」と付ける
+    pub fn default_value(read: &dyn Read, name: &str) -> Option<Value> {
         match name {
-            SWITCH => Some(json!(SWITCH_SEPARATE)),
+            SWITCH => Some(switch_style(read.default_value(KEYMAP))),
             PRESET => None,
             name => read.default_value(name).cloned(),
         }
-    }
-
-    /// 勧める値が，製品の既定ではないか(選択肢に「既定」ではなく「推奨」と付ける)
-    pub fn is_only_recommended(name: &str) -> bool {
-        name == SWITCH
     }
 
     /// 見本で使う値．既定がオフの機能は，設定に触れるまでページの show の値を仮に見せる
@@ -132,21 +120,8 @@ impl Values {
 
     /// 選んで，あとでまとめて書く(基本の設定)
     pub fn choose(&mut self, name: &str, value: Value) {
-        self.suggested.remove(name);
         self.touched.insert(name.into());
         self.pending.insert(name.into(), value);
-    }
-
-    /// 勧める値を選んだ状態で見せる(まだ書かない)
-    pub fn suggest(&mut self, name: &str, value: Value) {
-        self.suggested.insert(name.into(), value);
-    }
-
-    /// 基本の設定を最後まで進んだので，見せていた勧める値も選んだことにする
-    pub fn accept_suggested(&mut self) {
-        for (name, value) in std::mem::take(&mut self.suggested) {
-            self.pending.entry(name).or_insert(value);
-        }
     }
 
     /// すぐに書く(機能の紹介)ための値．書けたら呼ぶ側が touch する
@@ -196,11 +171,11 @@ impl Values {
         self.pending.clear();
     }
 
-    /// 「推奨設定で開始」: 基本の設定の項目をすべて勧める値にする
+    /// 「推奨設定で開始」: 基本の設定の項目をすべて製品の既定にする
     pub fn choose_recommended(&mut self, read: &dyn Read, guide: &Guide) {
         for page in &guide.pages[guide.chapter_pages(0)] {
             for name in &page.set {
-                if let Some(value) = Self::recommended_value(read, name) {
+                if let Some(value) = Self::default_value(read, name) {
                     self.choose(name, value);
                 }
             }
@@ -243,7 +218,16 @@ impl Values {
     }
 }
 
-/// 無変換キー・変換キーで分けるときに足す行(状態を書いた行は いつでも の行に勝つ．
+/// キー設定の表の，入力モードの切り替え方
+fn switch_style(keymap: Option<&Value>) -> Value {
+    json!(if uses_separate_keys(keymap) {
+        SWITCH_SEPARATE
+    } else {
+        SWITCH_SINGLE
+    })
+}
+
+/// 無変換キー・変換キーで分ける行．core の標準の表(KeymapPreset.standardPlatformRows)にも同じ行がある(状態を書いた行は いつでも の行に勝つ．
 /// 半角/全角キーの行は残すので，どちらの使い方でも半角/全角キーで切り替えられる)
 const SEPARATE_ROWS: [(&str, &str, &str); 2] = [
     ("idle", "Muhenkan", "directMode"),
@@ -352,7 +336,7 @@ mod tests {
                 ("candidatePresentation", json!("automatic")),
                 ("theme", json!("automatic")),
                 ("checksForUpdates", json!(false)),
-                ("keymap", enter),
+                ("keymap", with_switch(Some(&enter), true)),
             ]),
         }
     }
@@ -400,24 +384,7 @@ mod tests {
     }
 
     #[test]
-    fn 勧める値は最後まで進んだときだけ書く() {
-        let read = table();
-        let mut values = Values::default();
-        values.suggest(SWITCH, json!(SWITCH_SEPARATE));
-        // 選んだ状態で見せるが，途中で終えたら書かない
-        assert_eq!(values.current(&read, SWITCH), Some(json!(SWITCH_SEPARATE)));
-        assert!(values.pending_changes(&read).is_empty());
-        let mut finished = values.clone();
-        finished.accept_suggested();
-        assert_eq!(finished.pending_changes(&read)[0].0, "keymap");
-        // 利用者が選んだ値は，勧める値より優先する
-        values.choose(SWITCH, json!(SWITCH_SINGLE));
-        values.accept_suggested();
-        assert!(values.pending_changes(&read).is_empty());
-    }
-
-    #[test]
-    fn 推奨設定は基本の設定の_6_項目を勧める値にする() {
+    fn 推奨設定は基本の設定の_6_項目を製品の既定にする() {
         let read = table();
         let guide = Guide::load().unwrap();
         let mut values = Values::default();
@@ -482,5 +449,17 @@ mod tests {
         assert_eq!(shown("@dateKanji"), "2026年1月5日");
         assert_eq!(utc_fields(1_793_145_600), [2026, 10, 28, 0, 0, 0]);
         assert_eq!(utc_fields(951_782_400), [2000, 2, 29, 0, 0, 0]);
+    }
+
+    /// 切り替えキーの「既定」の印は，製品の標準のキー設定の表に合わせる
+    #[test]
+    fn 切り替えキーの既定は標準の表と同じ() {
+        let sample: Value =
+            serde_json::from_str(include_str!("../../fixtures/sample.json")).unwrap();
+        assert!(uses_separate_keys(sample["defaults"].get(KEYMAP)));
+        assert_eq!(
+            Values::default_value(&table(), SWITCH),
+            Some(json!(SWITCH_SEPARATE))
+        );
     }
 }
