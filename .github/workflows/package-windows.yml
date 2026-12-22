@@ -1,5 +1,5 @@
 name: Package Windows
-# 確認用の枝だけの中身: 公開中の版を入れ，エンジンの CPU を絞って，打ってすぐの Enter で文が失われるかを見る
+# 確認用の枝だけの中身: 公開中の v0.4.4 をそのまま入れ，返事を待つあいだにほかの欄へ移ったときの動きを見る
 on:
   workflow_dispatch:
     inputs:
@@ -18,10 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: slow-a, package: "51099944667", dll: fix/keep-typed-text, cases: "0:slow:2 2:slow:3 1:slow:5" }
-          - { part: slow-b, package: "51099944667", dll: fix/keep-typed-text, cases: "0.5:slow:5 1:kill:3" }
-          - { part: slow-c, package: "51099944667", dll: fix/keep-typed-text, cases: "0.25:slow:5" }
-          - { part: move, package: "51099944667", dll: fix/keep-typed-text, count: "1", cases: "0:move-text:1 0:move-password:1 0:move-scope:1 0:move-open-text:1 0:move-open-password:1 0:move-open-scope:1 1:move-text:2 1:move-password:2 1:move-scope:2 1:move-open-text:2 1:move-open-password:2 1:move-open-scope:2" }
+          - { part: "free", cases: "0:move-text:2 0:move-password:2 0:move-scope:2 0:move-open-text:2 0:move-open-password:2 0:move-open-scope:2" }
+          - { part: "1%", cases: "1:move-text:2 1:move-password:2 1:move-scope:2 1:move-open-text:2 1:move-open-password:2 1:move-open-scope:2" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +29,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download ${{ matrix.package }} -n package-windows -D "$env:RUNNER_TEMP\msi"
+          foreach ($attempt in 1..4) {
+            gh release download v0.4.4 -p 'Hajime-IME-*.msi' -D "$env:RUNNER_TEMP\msi" --clobber
+            if ($LASTEXITCODE -eq 0) { break }; Start-Sleep (20 * $attempt)
+          }
           if (-not (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi)) { Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse | Select-Object -First 30 FullName | Out-Host; throw 'msi がありません' }
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Select-Object -First 1).FullName; Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait; if ($process.ExitCode -notin 0, 3010) { throw "入りませんでした $($process.ExitCode)" }
@@ -43,35 +44,6 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\language.ps1" | Out-Host; $global:LASTEXITCODE = 0
           if (-not (Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue)) { Start-Process (Get-ChildItem "$env:ProgramFiles\Hajime" -Recurse -Include hajime-engine.exe, hajime-engine-host.exe | Select-Object -First 1).FullName }
           Start-Sleep 40; Get-Process hajime-* | Format-Table Name, Id, CPU, Path | Out-Host
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ matrix.dll }}
-          path: dll
-      - name: 送るキーの数を数えられるようにする(文字は書かない)
-        if: ${{ matrix.count }}
-        shell: python
-        run: |
-          p = 'dll/apps/windows/crates/ipc/src/client.rs'
-          s = open(p, encoding='utf-8').read()
-          a = '        let id = self.next_id.fetch_add(1, Ordering::Relaxed);\n'
-          assert s.count(a) == 1
-          s = s.replace(a, a + """        if let (RequestBody::Key { context, .. }, Ok(path)) = (&body, std::env::var("HAJIME_KEY_COUNT")) {
-                      if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                          let _ = writeln!(file, "{}", if context.is_secure { "secure" } else { "plain" });
-                      }
-                  }
-          """)
-          open(p, 'w', encoding='utf-8').write(s)
-      - name: 入力側の DLL を差し替える
-        shell: pwsh
-        run: |
-          git -C dll log --oneline -1
-          Push-Location dll/apps/windows; rustup toolchain install; cargo build --locked --release -p tsf; if ($LASTEXITCODE -ne 0) { throw '組み立てられません' }; Pop-Location
-          $folder = (Get-ChildItem "$env:ProgramFiles\Hajime\tsf" -Directory | Where-Object Name -match '^\d' | Select-Object -First 1).FullName
-          Rename-Item "$folder\hajime_tsf.dll" hajime_tsf.dll.orig
-          Copy-Item dll\apps\windows\target\release\hajime_tsf.dll $folder
-          Get-FileHash "$folder\hajime_tsf.dll", "$folder\hajime_tsf.dll.orig" | Format-List Path, Hash | Out-Host
       - name: 打つ
         shell: pwsh
         run: |
