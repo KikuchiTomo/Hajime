@@ -62,17 +62,28 @@ final class CorrectionRecorder {
             for change in changes {
                 let record = CorrectionRecord(change, source: cards.contains { $0.overlaps(change.range) } ? .card : afterUndo ? .afterUndo : .reselected,
                                               rejectedBy: rejectedBy(change))
-                let scene = CorrectionScene(in: sentence, range: change.range, leading: leading)
                 // 退けた表記を選んでいた行．同じ場面の行は，その行が出した表記を退けたので消す．ほかの場面の行には戻された印を付ける
-                let producers = ledger.records.filter { $0.reading == record.reading && $0.chosen == record.rejected }
-                let applied = usesRecords ? producers.filter { $0.applies(in: scene) } : []
+                let producers = ledger.records.filter { $0.original(producing: record) != nil }
+                let applied = usesRecords ? producers.filter { row in
+                    // 送りがなを除いた形と，前の版が送りがなを除いて書いた行は，その読みの範囲の場面で比べる
+                    [row, row.stem].compactMap { $0 }.contains { form in
+                        let start = change.range.lowerBound, end = min(start + form.reading.count, change.range.upperBound)
+                        return form.applies(in: CorrectionScene(in: sentence, range: start..<end, leading: leading, okurigana: form.okurigana))
+                    }
+                } : []
                 for row in producers {
                     var marked = row
                     marked.revertedCount += 1
                     apply(ledger.change(row, to: applied.contains(row) ? nil : marked))
                 }
                 kept.removeAll { row in producers.contains(row) }
-                if let original = applied.max(by: { $0.lastDay < $1.lastDay })?.rejected {
+                if usesRecords {
+                    // 同じ場面で別の表記を選んでいた行は，今の選び直しと食い違うので消す(残すと，どちらが先に出るかが決まらない)
+                    for row in ledger.records where row.conflicts(with: record, in: {
+                        CorrectionScene(in: sentence, range: change.range, leading: leading, okurigana: $0)
+                    }) { apply(ledger.change(row, to: nil)) }
+                }
+                if let original = applied.max(by: { $0.lastDay < $1.lastDay })?.original(producing: record) {
                     // 記録を使う前の表記からの直しとして書く．その表記に戻したのなら，行を消すだけで元に戻るので書かない
                     var fresh = record
                     fresh.rejected = original

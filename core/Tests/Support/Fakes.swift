@@ -187,8 +187,21 @@ public final class FakeConverter: KanaKanjiConverting {
     public private(set) var committedWithoutLearning: [Candidate] = []
     public private(set) var learnedPhrases: [String] = []
 
-    public func learnPhrase(_ candidates: [Candidate]) {
+    /// 語句を学ぶかを決めた記録(消したか)
+    public private(set) var settledPhrases: [Bool] = []
+    /// 選び直した候補として渡された語句
+    public private(set) var chosenPhrases: [String] = []
+    private var awaitsPhrase = false
+    public func settleLastPhrase(erased: Bool) {
+        guard awaitsPhrase else { return }
+        awaitsPhrase = false
+        settledPhrases.append(erased)
+    }
+
+    public func learnPhrase(_ candidates: [Candidate], chosen: Bool) {
         guard !learningSuspended else { return }
+        awaitsPhrase = true
+        if chosen { chosenPhrases.append(candidates.map(\.text).joined()) }
         learnedPhrases.append(candidates.map(\.text).joined())
         committedInComposition += candidates
     }

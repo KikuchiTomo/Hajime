@@ -25,7 +25,7 @@ public struct CorrectionRecord: Sendable, Equatable {
     /// 退けた表記を出したもの．分からない(前の版で書いた行，文の一部だけを確定したとき)なら nil．
     /// 同じ直しかを決める鍵には入れない(AI の補正がどれだけ戻されているかを見るためだけに残す)
     public var rejectedBy: Producer?
-    /// 直した語の読み(かな)．表記の違う部分だけで，続く送りがなや助詞は含まない
+    /// 直した語の読み(かな)．続く助詞は含まない．送りがなは含む(前の版で書いた行は含まない)
     public var reading: String
     /// 最初に出ていた表記
     public var rejected: String
@@ -70,10 +70,14 @@ public struct CorrectionRecord: Sendable, Equatable {
                   previous: change.previous, next: change.next, nameKind: change.nameKind, rejectedBy: rejectedBy)
     }
 
-    /// 一覧に出す形(続くかな 1 字を付けたもの．「あい」「会い」「合い」)
-    public var displayReading: String { reading + ending }
-    public var displayRejected: String { rejected + ending }
-    public var displayChosen: String { chosen + ending }
+    /// 一覧に出す形．送りがなを含まない行は，続くかな 1 字を付ける(「はし」「端」→「はしを」「端を」)
+    public var displayReading: String { reading + displayedEnding }
+    public var displayRejected: String { rejected + displayedEnding }
+    public var displayChosen: String { chosen + displayedEnding }
+    /// 「移動します」の「し」のように，漢語に付く「する」の頭だけを付けると語にならないので，付けない
+    private var displayedEnding: String {
+        includesOkurigana || (["し", "す", "さ", "せ"].contains(ending) && Self.takesSuru(rejected) && Self.takesSuru(chosen)) ? "" : ending
+    }
 
     /// 前にも後ろにも語が無い，1 語だけの入力で直したか
     public var isAlone: Bool { previous == .edge && next == .edge }
@@ -86,6 +90,57 @@ public struct CorrectionRecord: Sendable, Equatable {
     /// 同じ語の同じ直しか(場面は問わない)
     public func hasSameWord(as other: CorrectionRecord) -> Bool {
         reading == other.reading && rejected == other.rejected && chosen == other.chosen
+    }
+
+    /// 送りがなまで含めた，語の全体の直しか(「変える → 買える」)．前の版は送りがなを除いて書いていた(「変 → 買」，続くかな「え」)
+    var includesOkurigana: Bool {
+        guard reading.count > 1, rejected.count > 1, chosen.count > 1, let last = reading.last else { return false }
+        return CorrectionNeighbor.isHiragana(last) && rejected.last == last && chosen.last == last
+    }
+
+    /// 送りがなを除いた形(「変える → 買える」なら「変 → 買」，続くかな「え」)．活用した形に使うのと，前の版が書いた行と比べるのに使う．
+    /// 送りがなを含まない直しでは nil
+    public var stem: CorrectionRecord? {
+        guard includesOkurigana, let word = CorrectionDiff.word(reading: Array(reading), rejected: rejected, chosen: chosen), word.headLength == 0 else { return nil }
+        var result = self
+        result.reading = word.reading
+        result.rejected = word.rejected
+        result.chosen = word.chosen
+        result.ending = String(reading.dropFirst(word.reading.count).prefix(1))
+        return result
+    }
+
+    /// 語に含めた送りがな．場面の後ろの手がかり(next)は，送りがなから数えてある．送りがなを含まない直しでは空
+    public var okurigana: String { stem.map { String(reading.dropFirst($0.reading.count)) } ?? "" }
+
+    /// 「する」が付く語か(「移動」「テスト」)．ひらがなを含まない 2 字以上の表記
+    static func takesSuru(_ text: String) -> Bool { text.count > 1 && !text.contains(where: CorrectionNeighbor.isHiragana) }
+
+    /// この直しの text(退けた表記か選んだ表記)に，other の読みになるまで送りがなを補ったもの．読みが other の途中までと合わなければ nil
+    private func extended(_ text: String, toReadingOf other: CorrectionRecord) -> String? {
+        guard other.reading.hasPrefix(reading) else { return nil }
+        let okurigana = other.reading.dropFirst(reading.count)
+        return okurigana.allSatisfy(CorrectionNeighbor.isHiragana) ? text + okurigana : nil
+    }
+
+    /// other の退けた表記が，この直しで出したものなら，この直しを使う前の表記(other の読みの全体)．違えば nil．
+    /// 活用した形に使ったものと，前の版が送りがなを除いて書いた行(「変 → 買」)で出したものも含む
+    public func original(producing other: CorrectionRecord) -> String? {
+        // 確定のたびに全部の行で呼ぶので，頭の字が違う行は先に外す
+        guard reading.first == other.reading.first, chosen.first == other.rejected.first else { return nil }
+        for form in [self, stem].compactMap({ $0 }) where form.extended(form.chosen, toReadingOf: other) == other.rejected {
+            return form.extended(form.rejected, toReadingOf: other)
+        }
+        return nil
+    }
+
+    /// 同じ場面で，other が選んだ表記を別の表記に替えてしまう直しか．other を記録したら，残すとどちらが先に出るかが決まらない
+    /// - Parameter scene: other を選んだ場面を，渡した送りがなから数えて求めるもの
+    public func conflicts(with other: CorrectionRecord, in scene: (_ okurigana: String) -> CorrectionScene) -> Bool {
+        guard previous == other.previous, other.reading.hasPrefix(reading) else { return false }
+        if reading == other.reading { return chosen != other.chosen && ending == other.ending && next == scene(okurigana).next }
+        let rest = String(other.reading.dropFirst(reading.count))
+        return !includesOkurigana && ending == rest.prefix(1) && extended(rejected, toReadingOf: other) == other.chosen && next == scene(rest).next
     }
 
     /// 残してよい中身か．残せないのは，読みか表記が空か長すぎる，退けた表記と選んだ表記が同じ，制御文字を含む，数が範囲の外，のとき

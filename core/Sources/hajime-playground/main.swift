@@ -42,6 +42,7 @@ import HajimeEngine
 //                                                                読み・正解の表記・見る部分(任意)・語の位置(任意)．組ごとに学習を消し，teach の文を直して確定してから
 //                                                                組の文をもう一度変換する．--learning none は確定を飛ばす(学習なしの値)．current は変換エンジンの学習だけ，context は文脈学習も使う，contextAlone は文脈学習だけ．
 //                                                                --no-flush は確定のあと学習データをファイルに書き出さない
+//   hajime-playground --evaluate-learning-typos <TSV> [--commits <数>]   打ち間違えたまま確定した文と，覚えてほしい文が，そのあとの予測と変換に出るか
 //   hajime-playground --evaluate-learning-sequence <TSV> [--learning none|current|context|contextAlone] [--zenzai <モデル>] [--jinen <Jinen モデル>]
 //                                                                文を上から順に打ち，直して確定していく利用者のまね．Space の直後の文が期待する文と同じだった数．
 //                                                                TSV は --evaluate と同じ
@@ -308,6 +309,9 @@ MainActor.assumeIsolated {
                                    condition: arguments.value(of: "--learning").flatMap(LearningEvaluation.Condition.init(rawValue:)) ?? .current,
                                    fusion: playground.usesFusion, flushes: !CommandLine.arguments.contains("--no-flush"),
                                    emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+        } else if let file = arguments.value(of: "--evaluate-learning-typos") {
+            try LearningTypoEvaluation.run(file: file, engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments),
+                                           commits: arguments.value(of: "--commits").flatMap(Int.init) ?? 1)
         } else if let file = arguments.value(of: "--evaluate-segments") {
             // Space の直後の文節の区切りを，読みの長さと一緒に書き出す．--settle で続く処理のあと，--resize で文節を縮めて伸ばしたあと，--live でライブ変換の表示も書き出す
             SegmentEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine,
