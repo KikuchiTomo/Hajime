@@ -4573,6 +4573,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
             // 描く前に済んだことにする．描いたあとにすると，描く中で頼んだ次のフレーム(動き)が打ち消されて止まる
             ffi::validate(window);
             with_app(App::paint);
+            ffi::paint_children(window);
             Some(LRESULT(0))
         }
         WM_SIZE => {

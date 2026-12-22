@@ -12,8 +12,9 @@ use windows::Win32::Graphics::Dwm::{
 };
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, CreateFontIndirectW, DeleteObject, GetMonitorInfoW, GetSysColor,
-    InvalidateRect, MonitorFromWindow, ScreenToClient, ANTIALIASED_QUALITY, FONT_QUALITY,
-    FW_NORMAL, HFONT, HGDIOBJ, LOGFONTW, MONITORINFO, MONITOR_DEFAULTTONEAREST, SYS_COLOR_INDEX,
+    InvalidateRect, MonitorFromWindow, ScreenToClient, UpdateWindow, ANTIALIASED_QUALITY,
+    FONT_QUALITY, FW_NORMAL, HFONT, HGDIOBJ, LOGFONTW, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    SYS_COLOR_INDEX,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
@@ -45,16 +46,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW,
-    GetClientRect, GetMessageW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsIconic,
-    KillTimer, LoadCursorW, LoadIconW, MessageBoxW, PostMessageW, PostQuitMessage,
+    GetClientRect, GetMessageW, GetWindow, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    IsIconic, KillTimer, LoadCursorW, LoadIconW, MessageBoxW, PostMessageW, PostQuitMessage,
     RegisterClassExW, SendMessageW, SetTimer, SetWindowPos, SetWindowTextW, SetWindowsHookExW,
     ShowWindow, SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx, CS_DBLCLKS,
-    CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, HCBT_ACTIVATE, HHOOK, HMENU, IDC_ARROW, IDOK, IDYES,
-    MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_OKCANCEL, MB_YESNO, MINMAXINFO,
-    MSG, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNA, SW_SHOWNORMAL,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WH_CBT, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT,
-    WNDCLASSEXW, WNDPROC,
+    CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, GW_CHILD, GW_HWNDNEXT, HCBT_ACTIVATE, HHOOK, HMENU,
+    IDC_ARROW, IDOK, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK,
+    MB_OKCANCEL, MB_YESNO, MINMAXINFO, MSG, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNA,
+    SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WH_CBT, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_SETFONT, WNDCLASSEXW, WNDPROC,
 };
 use windows_core::{w, BOOL, HSTRING, PCWSTR};
 
@@ -236,14 +237,23 @@ pub fn resize(window: HWND, width: i32, height: i32) {
     };
 }
 
-/// 見せる・隠す．入力欄は自分の面を持つウィンドウ(WS_EX_LAYERED)で，隠す前に描いたものを持ち続け，見せても描き直しを頼まれない．
-/// 隠れているあいだの描き直しの求めも捨てられるので，隠れていたものを見せるときは，ここで描き直しを求める
-/// (求めないと，使い回した欄に前のページの案内の文字が残るか，何も出ない)
 pub fn show(window: HWND, visible: bool) {
-    // SAFETY: このスレッドのウィンドウ．前に見えていたかが返る
-    let was_visible = unsafe { ShowWindow(window, if visible { SW_SHOW } else { SW_HIDE }) };
-    if visible && !was_visible.as_bool() {
-        invalidate(window);
+    // SAFETY: このスレッドのウィンドウ
+    let _ = unsafe { ShowWindow(window, if visible { SW_SHOW } else { SW_HIDE }) };
+}
+
+/// 描き直しを待っている子のウィンドウ(入力欄)を，今すぐ描かせる．待っていない子には何もしない．
+/// WM_PAINT は，ほかにすることが無いときに親から順に 1 つずつ届く．親が動き(スクロールバーが消えるまでなど)で毎フレーム
+/// 描き直しているあいだは子に届かず，欄に案内の文字が出ないか，使い回す前の文字が残る．親が描いたあとに呼ぶ．
+/// 子は色を親に聞く(WM_CTLCOLOREDIT)ので，画面の状態(APP)を借りていないときに呼ぶ
+pub fn paint_children(window: HWND) {
+    // SAFETY: このスレッドのウィンドウの子を順に見て，描き直しを頼むだけ
+    unsafe {
+        let mut child = GetWindow(window, GW_CHILD);
+        while let Ok(current) = child {
+            let _ = UpdateWindow(current);
+            child = GetWindow(current, GW_HWNDNEXT);
+        }
     }
 }
 

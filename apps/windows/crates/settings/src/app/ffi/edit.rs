@@ -300,53 +300,11 @@ extern "system" fn procedure(
     _id: usize,
     data: usize,
 ) -> LRESULT {
-    probe(window, message, "in");
     let result = std::panic::catch_unwind(|| handle(window, message, wparam, lparam, data));
-    let result = match result {
+    match result {
         Ok(Some(result)) => result,
         // SAFETY: Windows が渡したウィンドウと引数をそのまま既定の手続きに渡す
         _ => unsafe { DefSubclassProc(window, message, wparam, lparam) },
-    };
-    if message != WM_NCDESTROY {
-        probe(window, message, "out");
-    }
-    result
-}
-
-/// 調べるための一時の記録(あとで消す)
-fn probe(window: HWND, message: u32, when: &str) {
-    use std::io::Write;
-    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
-    use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
-    let Ok(path) = std::env::var("HAJIME_FIELD_LOG") else {
-        return;
-    };
-    // SAFETY: 調べるための読み取りだけ
-    unsafe {
-        if !IsWindowVisible(window).as_bool() && !matches!(message, 0x18 | 0x46 | 0x47) {
-            return;
-        }
-        let hdc = GetDC(Some(window));
-        let back = GetPixel(hdc, 100, 1);
-        let ink = (4..90)
-            .step_by(2)
-            .filter(|x| (4..16).step_by(3).any(|y| GetPixel(hdc, *x, y) != back))
-            .count();
-        ReleaseDC(Some(window), hdc);
-        let time = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |time| time.as_millis() % 1_000_000);
-        if let Ok(mut file) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-        {
-            let _ = writeln!(
-                file,
-                "{time} {:?} {message:#06x} {when} ink={ink}",
-                window.0
-            );
-        }
     }
 }
 
