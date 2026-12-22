@@ -31,13 +31,13 @@ struct ReadingCorrectionTests {
     }
 
     /// 既知の未対応．「ようですね」も文の途中までは自然に読めるので，言語モデルの差は 5.4(「よいですね」が 217 倍)しか付かない．
-    /// 1 打を隣のキーと間違える確率は約 870 分の 1 で，合わせると直す確率は 21% になり，「もしかして」の 50% に届かない．
-    /// 境目を下げると，正しい文への案内が増える(20% でふつうの文 500 行の 7 → 17)．
-    /// 言語モデルの点に，文がそこで終わる点を足したときに見直す
-    @Test("文の終わりを見ないと分からない打ち間違いは，まだ直さない(既知の未対応)")
-    func sentenceEndSlip() throws {
+    /// 1 打を隣のキーと間違える確率は約 870 分の 1 で，合わせると直す確率は 20% になり，「もしかして」の 50% に届かない．
+    /// 文の終わりらしさ(ReadingCorrection.endScore)も，どちらの読みもほぼ同じ．境目を下げると，正しい文への案内が増える(20% でふつうの文 500 行の 7 → 17)．
+    /// 文全体の意味を見て読みの点を付けられるようになったときに見直す
+    @Test("どの部分も自然に読める打ち間違いは，まだ直さない(既知の未対応)")
+    func naturalSlip() throws {
         let marked = try convert("kyounotenkihayoudesune")
-        withKnownIssue("言語モデルの点に，文の終わりの点が無い") {
+        withKnownIssue("読みの点の差が小さい") {
             #expect(marked.contains("良いですね"))
         }
     }
@@ -266,6 +266,8 @@ struct ReadingCorrectionTests {
         "arigatpugozaimasu", "yorosikuonagaisimasu", "konnnitiwa", "tkitou", "nankatkitou", "wakeranai", "sorehawakeranaidesu",
         // 「nn」のあとの母音を打ち間違えた文(honno → honwo)と，ローマ字として読めない並びを英単語にした文(がくsり)
         "honnoyondekudasai", "watasihagakusridesita", "konichiha",
+        // そこで文が終われない読みと，覚え違い
+        "sumimasengaosietekudasaii", "arigatougozaimasi", "konoAPIhabenridesyu", "mizurai", "nanteyuttano", "huinkigaii",
     ])
     func appFlow(keys: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])

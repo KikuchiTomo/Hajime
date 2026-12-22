@@ -454,7 +454,24 @@ public enum DefaultSettings {
     /// - haAsWa: こんにちわ・こんばんわ・それでわ・でわない・にわ、・わたしわ 1,448 / 371,840
     /// - longOAsU: とうりに・とうりです・とうりの・とうくに・おうきい など 31 / 5,916
     /// - iuAsYuu: そうゆう・どうゆう・こうゆう・とゆう・てゆう 1,660 / 1,061,777
-    public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156)
+    /// - duraiAsZurai: 見ずらい・しずらい・使いずらい など 408 / 5,486(同じ文の 4 分の 1 で数えた)
+    /// - itteAsYutte: てゆった・もゆった・とゆって・てゆわれ など 395 / 53,421(同じく 4 分の 1)
+    /// - misreading: シュミレーション・アボガド・ギブス・ブルドック・コミニケーション・うる覚え・ふいんき 2,709 / 89,735
+    public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, duraiAsZurai: 0.074, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156,
+                                                                  itteAsYutte: 0.0074, misreading: 0.030)
+    /// 覚え違いの綴りを，わざとその綴りで書いた(別の語である)とみる割合の下限．言語モデルの差がどれほど大きくても，これより確かとはみなさない
+    public static let minimumHonestShare = 0.001
+    /// 打鍵が，文や節の途中で止まる割合(ReadingCorrectionRule)．終わりらしくない読みで止まることもあるので，終わりの確率だけで決めない．
+    /// 使える統計が見つからなかったので仮の値．0.001 から 0.03 まで変えても，打ち間違い 64 文のうち正しく直す・示す数の差は 2 以内，
+    /// ふつうの文 1,000 行に出す要らない案内の差は 1 行
+    public static let pauseInsideClause = 0.003
+    /// 文や節の終わりらしさを求めるときに，次に来るかを見る句読点
+    public static let clauseEndMarks = ["。", "、", "！", "？"]
+    /// 終わりらしさを求める，訂正の候補の数(点数の高い順)．多いほど裏の処理が長くなる
+    public static let endScoredCandidateCount = 12
+    /// 打ったとおりの読みに対する比がこれ以下の直した読みには，終わりらしさを求めない．終わりらしさで増えるのは 1 / pauseInsideClause 倍までなので，
+    /// 示す境目の比(標準で 1，高で 1/3)に届かない
+    public static let negligibleEndScoredOdds = pauseInsideClause / 4
     /// 打ったとおりの読みに対する比がこれ以下の直した読みは，判定に効かないので，辞書での見立てを求めない(変換を減らすため)
     public static let negligibleCorrectionOdds = 0.01
     /// 直した読みが本当に打とうとしたものである確率(ReadingCorrectionRule)が，どれだけ高ければ自動で直すか(apply)，「もしかして」と示すか(suggest)．
@@ -464,7 +481,7 @@ public enum DefaultSettings {
     /// 低(cautious)は，重さの違いを約 1,000 倍とみて，直すより示す．高(aggressive)は，正しい語を変えることが少し増えても，よく直す
     public static let correctionThresholds = (
         cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
-        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.1),
+        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.3),
         aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
     )
     /// KeyEditSearch の打ち間違いの手間(隣のキー・母音どうし・同じキーは起きやすいので小さい)

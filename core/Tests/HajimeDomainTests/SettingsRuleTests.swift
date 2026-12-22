@@ -362,11 +362,38 @@ struct ReadingCorrectionRuleTests {
         }
         #expect(decide(typed: -20, fixed: -19) == nil)
         // 辞書でも少し見込みがあれば，直さずに示す
-        #expect(decide(typed: -20, fixed: -14) == .suggest(fixed(16)))
+        #expect(decide(typed: -20, fixed: -13.7) == .suggest(fixed(16)))
+        // 見込みが小さければ(3 割に届かなければ)示さない
+        #expect(decide(typed: -20, fixed: -14.5) == nil)
         #expect(decide(typed: -30, fixed: -18) == .apply(fixed(16)))
         // 打ったとおりの読みが辞書で変換できなければ，直した読みを支持する．どちらも変換できなければ，手がかりにしない
         #expect(decide(typed: -.infinity, fixed: -20) == .apply(fixed(16)))
         #expect(decide(typed: -.infinity, fixed: -.infinity) == .apply(fixed(16)))
+    }
+
+    @Test("打鍵が止まったところで終われない読み(くださいい)は，打ち間違いらしいとみる．どちらも終われるなら変わらない")
+    func clauseEnd() {
+        func decide(typedEnd: Double?, fixedEnd: Double?) -> ReadingCorrectionRule.Decision? {
+            var typed = typed, fixed = fixed(5)
+            typed.endScore = typedEnd
+            fixed.endScore = fixedEnd
+            return rule.decision(among: [fixed, typed], reading: "ようです")
+        }
+        #expect(decide(typedEnd: nil, fixedEnd: -0.5) == nil)
+        #expect(decide(typedEnd: -0.5, fixedEnd: -0.5) == nil)
+        #expect(decide(typedEnd: -8, fixedEnd: -0.5) != nil)
+        // 直した読みのほうが終われないなら，示さない
+        #expect(decide(typedEnd: -0.5, fixedEnd: -8) == nil)
+    }
+
+    @Test("覚え違い(見ずらい)は，どれほど確かでも自動では直さず示す．辞書にもその綴りの語が載っているので，辞書では確かめない")
+    func habitsAreSuggested() {
+        let typed = ReadingCorrection(keys: "mizurai", reading: "ミズライ", score: -30, cost: 0)
+        func midurai(_ gain: Double) -> ReadingCorrection { ReadingCorrection(keys: "midurai", reading: "ミヅライ", score: -30 + gain - 1, cost: 1) }
+        #expect(rule.decision(among: [midurai(20), typed], reading: "みずらい") == .suggest(midurai(20)))
+        #expect(rule.decision(among: [midurai(3), typed], reading: "みずらい", dictionary: { $0 == "みずらい" ? -8 : -20 }) == .suggest(midurai(3)))
+        // 打った綴りのほうがもっともらしければ，その綴りの別の語とみる
+        #expect(rule.decision(among: [midurai(-2), typed], reading: "みずらい") == nil)
     }
 
     @Test("R-20: 手のずれは 1 回の誤りとみなす．直した読みをずらして打つと打った並びになるなら，ほかの誤りを数えない")

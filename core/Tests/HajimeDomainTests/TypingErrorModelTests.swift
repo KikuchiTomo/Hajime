@@ -7,7 +7,7 @@ struct TypingErrorModelTests {
     private let model = TypingErrorModel()
 
     private func ratio(_ typed: String, _ intended: String) -> Double {
-        model.logRatio(typed: typed, intended: intended, typedReading: KeyEditSearch.rawReading(of: typed), intendedReading: KeyEditSearch.rawReading(of: intended))
+        model.logRatio(typed: typed, intended: intended)
     }
 
     @Test("1 か所の誤りは，どの種類でも起きうる．隣のキーとの取り違えは，離れたキーより起きやすい")
@@ -32,11 +32,31 @@ struct TypingErrorModelTests {
         #expect(ratio("konnchiha", "konnnichiha") < ratio("konichiha", "konnnichiha") - 3)
     }
 
-    @Test("綴りの覚え違いは，同じ 1 字の打ち間違いより起きやすい", arguments: [
-        ("mizurai", "midurai"), ("konnnitiwa", "konnnitiha"), ("touri", "toori"), ("souyuu", "souiu"),
+    private func habit(_ typed: String, _ intended: String) -> SpellingHabits.Habit { model.habit(typedReading: typed, intendedReading: intended) }
+
+    @Test("綴りの覚え違いは，同じ 1 字の打ち間違いより起きやすい．よくある読み違いは，文の中のどこにあっても見分ける", arguments: [
+        ("みずらい", "みづらい"), ("こんにちわ", "こんにちは"), ("とうり", "とおり"), ("そうゆう", "そういう"), ("なんてゆったの", "なんていったの"), ("ふいんきがいい", "ふんいきがいい"),
+        ("このしゅみれーしょんは", "このしみゅれーしょんは"),
     ])
     func habits(typed: String, intended: String) {
-        #expect(ratio(typed, intended) > ratio("tabpmasu", "tabemasu"))
+        #expect(log(habit(typed, intended).rate) > ratio("tabpmasu", "tabemasu"))
+    }
+
+    @Test("「づらい」は，ほかの語の「づ」より書き間違えやすい．当てはまる種類が無ければ 0")
+    func habitKinds() {
+        #expect(habit("みずらい", "みづらい").rate > habit("きずく", "きづく").rate)
+        // 「ー」が続く「う」は伸ばす音ではなく，次の語の頭
+        #expect(habit("このうーばーは", "このおーばーは").rate == 0)
+        #expect(habit("たべます", "たべました").rate == 0)
+        #expect(habit("たべます", "たべました").odds(gain: 20) == 0)
+    }
+
+    @Test("覚え違いの割合と点の差の積は，直した読みの確率そのものになる．わざとその綴りで書いた見込みを必ず残す")
+    func habitOdds() {
+        let kind = SpellingHabits.Habit(rate: 0.1)
+        // 正しい綴りが 5 倍もっともらしければ，打った綴りの半分は覚え違いで書かれたもの
+        #expect(abs(kind.odds(gain: log(5)) - 1) < 1e-9)
+        #expect(kind.odds(gain: 100) < 1 / DefaultSettings.minimumHonestShare)
     }
 
     @Test("同じキーが続くところは，どれを余分に打っても同じ並びになるので，確率を足し合わせる")
