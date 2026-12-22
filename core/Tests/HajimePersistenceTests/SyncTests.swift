@@ -527,15 +527,18 @@ struct SettingsSynchronizerTests {
         #expect(backend.data == Data("not json".utf8))
     }
 
-    @Test("フォルダの同期先は hajime-sync.json に書いて読む")
+    @Test("フォルダの同期先は，新しいファイルと 0.4.4 までのファイルを分けて書いて読む")
     func folderBackend() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let backend = FolderSyncBackend(folder: directory)
-        #expect(try backend.read() == nil)
-        try backend.write(Data("{}".utf8))
-        #expect(try backend.read() == Data("{}".utf8))
+        #expect(try backend.read().isEmpty)
+        try backend.write(SyncFiles(current: Data("{}".utf8)))
+        #expect(try backend.read() == SyncFiles(current: Data("{}".utf8)))
+        // 書き直さないファイルは残す
+        try backend.write(SyncFiles(legacy: Data("[]".utf8)))
+        #expect(try backend.read() == SyncFiles(current: Data("{}".utf8), legacy: Data("[]".utf8)))
         #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent(FolderSyncBackend.fileName).path))
     }
 }
