@@ -24,6 +24,7 @@ IMPORTS = {
     "import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';": "",
     "import {getIBusManager} from 'resource:///org/gnome/shell/misc/ibusManager.js';": "const {getIBusManager} = imports.misc.ibusManager;",
     "import * as Main from 'resource:///org/gnome/shell/ui/main.js';": "const Main = imports.ui.main;",
+    "import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';": "const {getInputSourceManager} = imports.ui.status.keyboard;",
 }
 ENTRY = "export default class HajimeExtension extends Extension {"
 LEGACY_ENTRY = "class HajimeExtension {"

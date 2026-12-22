@@ -400,6 +400,9 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--english-terms") {
             // 英語の語の辞書の語を打ったときの読みと候補．日本語の語を打った人に英語の語が先に出ないか確かめる(make english-terms)
             try EnglishTermCheck.run(file: file, engine: playground.engine)
+        } else if let file = arguments.value(of: "--onboarding") {
+            // 初期設定ウィザードの見本を本物のエンジンで動かす(make onboarding-scenes)
+            try OnboardingReplay.run(file: file, playground: playground)
         } else if let readings = arguments.value(of: "--panels") {
             PanelDump.run(readings: readings.split(separator: ",").map(String.init), engine: playground.engine,
                           emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments)) { settings in

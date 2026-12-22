@@ -11,7 +11,7 @@ use tokens::size::settings_windows as size;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN,
-    D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U,
+    D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1RenderTarget,
@@ -19,9 +19,8 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
     D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID,
     D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE,
-    D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2,
-    D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_LINE_JOIN_ROUND, D2D1_PRESENT_OPTIONS_NONE,
-    D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_LINE_JOIN_ROUND,
+    D2D1_PRESENT_OPTIONS_NONE, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT,
     D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
     D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
 };
@@ -787,45 +786,6 @@ impl Canvas for D2dCanvas<'_> {
                 D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                 None,
             );
-        }
-    }
-
-    fn radial_glow(&mut self, area: Rect, x: f32, y: f32, radius: f32, value: Color) {
-        if value.alpha <= 0.0 || radius <= 0.0 {
-            return;
-        }
-        let stops = [
-            D2D1_GRADIENT_STOP {
-                position: 0.0,
-                color: color(value, self.opacity),
-            },
-            D2D1_GRADIENT_STOP {
-                position: 1.0,
-                color: color(value.with_alpha(0.0), self.opacity),
-            },
-        ];
-        // SAFETY: target は生きている COM の参照．stops は呼び出しのあいだ有効
-        unsafe {
-            let Ok(collection) = self.target.CreateGradientStopCollection(
-                &stops,
-                D2D1_GAMMA_2_2,
-                D2D1_EXTEND_MODE_CLAMP,
-            ) else {
-                return;
-            };
-            let properties = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
-                center: vector!(x + self.dx, y + self.dy),
-                gradientOriginOffset: vector!(0.0, 0.0),
-                radiusX: radius,
-                radiusY: radius,
-            };
-            let Ok(brush) = self
-                .target
-                .CreateRadialGradientBrush(&properties, None, &collection)
-            else {
-                return;
-            };
-            self.target.FillRectangle(&self.rect(area), &brush);
         }
     }
 
