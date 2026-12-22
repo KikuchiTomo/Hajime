@@ -30,6 +30,17 @@ foreach ($attempt in 1..4) {
 }
 if ($sane.Steps['確定した'] -notmatch '今日') { throw "IME が働いていません(欄: $($sane.Steps['確定した']))" }
 
+# 窓を開いてすぐ・エンジンが起動し直してすぐに打った文に，英字が残らないこと
+foreach ($mode in 'soon', 'restart') {
+    $mixed = 0; $typed = 0
+    foreach ($attempt in 1..$Count) {
+        $text = (Invoke-Case $mode).Steps['確定した']
+        if ($text -match '[a-z]') { if ($text -match '[ぁ-ん一-龠]') { $mixed++ } else { $typed++ } }
+    }
+    Write-Host "結果 ${mode}: $Count 回のうち，英字と日本語が混ざった $mixed，全部英字のまま $typed"
+    [pscustomobject]@{ Mode = $mode; Crashed = 0; Returned = $mixed + $typed; Untested = 0 }
+}
+
 foreach ($mode in 'convert', 'live') {
     $crashed = 0; $returned = 0; $untested = 0
     foreach ($attempt in 1..$Count) {
