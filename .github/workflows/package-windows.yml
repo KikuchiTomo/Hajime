@@ -17,7 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [slow, move]
+        include:
+          - { part: slow-a, package: "51096816234", dll: fix/keep-typed-text, cases: "0:slow:2 2:slow:3 1:slow:5" }
+          - { part: slow-b, package: "51096816234", dll: fix/keep-typed-text, cases: "0.5:slow:5 1:kill:3" }
+          - { part: slow-c, package: "51096816234", dll: fix/keep-typed-text, cases: "0.25:slow:5" }
+          - { part: move, package: "51096816234", dll: fix/keep-typed-text, count: "1", cases: "0:move-text:1 0:move-password:1 0:move-scope:1 0:move-open-text:1 0:move-open-password:1 0:move-open-scope:1 1:move-text:2 1:move-password:2 1:move-scope:2 1:move-open-text:2 1:move-open-password:2 1:move-open-scope:2" }
+          - { part: fallback, package: "51088499320", dll: fix/keep-shown-on-reconnect, cases: "0:slow:1 1:slow:5 0.5:slow:5" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,7 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 51096816234 -D "$env:RUNNER_TEMP\msi"
+          gh run download ${{ matrix.package }} -n package-windows -D "$env:RUNNER_TEMP\msi"
           if (-not (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi)) { Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse | Select-Object -First 30 FullName | Out-Host; throw 'msi がありません' }
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Select-Object -First 1).FullName; Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait; if ($process.ExitCode -notin 0, 3010) { throw "入りませんでした $($process.ExitCode)" }
@@ -39,6 +44,35 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\language.ps1" | Out-Host; $global:LASTEXITCODE = 0
           if (-not (Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue)) { Start-Process (Get-ChildItem "$env:ProgramFiles\Hajime" -Recurse -Include hajime-engine.exe, hajime-engine-host.exe | Select-Object -First 1).FullName }
           Start-Sleep 40; Get-Process hajime-* | Format-Table Name, Id, CPU, Path | Out-Host
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.dll }}
+          path: dll
+      - name: 送るキーの数を数えられるようにする(文字は書かない)
+        if: ${{ matrix.count }}
+        shell: python
+        run: |
+          p = 'dll/apps/windows/crates/ipc/src/client.rs'
+          s = open(p, encoding='utf-8').read()
+          a = '        let id = self.next_id.fetch_add(1, Ordering::Relaxed);\n'
+          assert s.count(a) == 1
+          s = s.replace(a, a + """        if let (RequestBody::Key { context, .. }, Ok(path)) = (&body, std::env::var("HAJIME_KEY_COUNT")) {
+                      if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                          let _ = writeln!(file, "{}", if context.is_secure { "secure" } else { "plain" });
+                      }
+                  }
+          """)
+          open(p, 'w', encoding='utf-8').write(s)
+      - name: 入力側の DLL を差し替える
+        shell: pwsh
+        run: |
+          git -C dll log --oneline -1
+          Push-Location dll/apps/windows; rustup toolchain install; cargo build --locked --release -p tsf; if ($LASTEXITCODE -ne 0) { throw '組み立てられません' }; Pop-Location
+          $folder = (Get-ChildItem "$env:ProgramFiles\Hajime\tsf" -Directory | Where-Object Name -match '^\d' | Select-Object -First 1).FullName
+          Rename-Item "$folder\hajime_tsf.dll" hajime_tsf.dll.orig
+          Copy-Item dll\apps\windows\target\release\hajime_tsf.dll $folder
+          Get-FileHash "$folder\hajime_tsf.dll", "$folder\hajime_tsf.dll.orig" | Format-List Path, Hash | Out-Host
       - name: 打つ
         shell: pwsh
         run: |
@@ -48,11 +82,14 @@ jobs:
           Write-Host "CPU の数 $env:NUMBER_OF_PROCESSORS"
           foreach ($i in 1..3) { Write-Host "=== IME が働くか $i"; & $program kana }
           function Restart-Engine { $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; $path = $old.Path; $old | Stop-Process -Force; Start-Sleep 1; Start-Process $path; Start-Sleep 25 }
-          $cases = @(); if ('${{ matrix.part }}' -eq 'slow') { foreach ($percent in 0, 1, 0.5) { foreach ($i in 1..2) { $cases += ,@($percent, 'slow') } } }
-          else { foreach ($percent in 0, 1) { foreach ($mode in 'move-text', 'move-password', 'move-scope', 'move-open-text', 'move-open-password', 'move-open-scope') { $cases += ,@($percent, $mode) } } }
-          foreach ($case in $cases) {
-            Restart-Engine
-            Write-Host "=== 上限 $($case[0]) % $($case[1])"
-            if ($case[0] -gt 0) { tools/windows/limit_cpu.ps1 -Percent $case[0] }
-            & $program $case[1]
+          foreach ($entry in '${{ matrix.cases }}' -split ' ') {
+            $percent, $mode, $count = $entry -split ':'
+            foreach ($i in 1..[int]$count) {
+              Restart-Engine
+              Write-Host "=== 上限 $percent % $mode 回 $i"
+              if ([double]$percent -gt 0) { tools/windows/limit_cpu.ps1 -Percent ([double]$percent) }
+              $env:HAJIME_KEY_COUNT = "$env:RUNNER_TEMP\keys.txt"; Remove-Item $env:HAJIME_KEY_COUNT -ErrorAction SilentlyContinue
+              & $program $mode
+              if (Test-Path $env:HAJIME_KEY_COUNT) { Get-Content $env:HAJIME_KEY_COUNT | Group-Object | ForEach-Object { Write-Host "エンジンに送ったキー $($_.Name) $($_.Count)" } }
+            }
           }

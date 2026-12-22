@@ -136,9 +136,18 @@ static class Program {
                 Thread.Sleep(50);
             }
             Log("元の欄"); Others("移った先の最後");
-        } else if (mode == "slow") {
+        } else if (mode == "slow" || mode == "kill") {
             // 打ってすぐ Enter を押し，返事が遅いあいだ何も押さずに待つ．そのあと，次の文字を打つ
             Type("kyouhaiitenkidesune"); Log("打った"); Press(0x0D);
+            if (mode == "kill") {
+                // 返事を待っているあいだにエンジンが落ち，起動し直す(起動し直したエンジンは絞らない)
+                Thread.Sleep(300); Log("止める前");
+                foreach (var engine in System.Diagnostics.Process.GetProcesses()) {
+                    if (engine.ProcessName != "hajime-engine-host" && engine.ProcessName != "hajime-engine") continue;
+                    string path = engine.MainModule.FileName;
+                    engine.Kill(); engine.WaitForExit(); System.Diagnostics.Process.Start(path);
+                }
+            }
             var clock = System.Diagnostics.Stopwatch.StartNew(); string last = null;
             while (clock.ElapsedMilliseconds < 240000 && !(clock.ElapsedMilliseconds > 5000 && committed > 0)) {
                 string now = Text() + " | 確定 " + Counts();
