@@ -21,8 +21,10 @@ const LATE_POLL_MILLISECONDS: u32 = 10;
 const OPEN_POLL_MILLISECONDS: u32 = 50;
 /// エンジンにつながらないとき，つなぎ直すまでの間隔
 const RECONNECT_INTERVAL: Duration = Duration::from_millis(100);
-/// エンジンにつながるまで，打ったキーを溜めておく時間．過ぎたら，溜めたキーを打ったままの文字でアプリに渡す
-const HOLD_LIMIT: Duration = Duration::from_secs(5);
+/// エンジンにつながるまで，打ったキーを溜めておく時間．過ぎたら，溜めたキーを打ったままの文字でアプリに渡す．
+/// エンジンは起動から答え始めるまでに CPU の時間で約 3 秒かかるので，遅い PC でも間に合う長さにする
+/// (溜めているあいだも，打った文字は入力中の文字として見える)
+const HOLD_LIMIT: Duration = Duration::from_secs(10);
 /// 打ったままの文字を渡したあと，打鍵がこれだけ空いたら区切りとみなして，日本語入力に戻る
 const PASS_PAUSE: Duration = Duration::from_secs(1);
 
