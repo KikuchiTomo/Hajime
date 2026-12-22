@@ -68,6 +68,8 @@ const STALL_LIMIT: Duration = Duration::from_millis(ipc::timing::ENGINE_STALL_MI
 /// メニューからは渡されないので，登録できる単語の長さの上限(core の DefaultSettings.maximumUserDictionaryWordLength)と同じにする．
 /// 登録できない長さの文字を読んで送らないため
 const MENU_REGISTRATION_LENGTH: u32 = 64;
+/// アプリの側が終わらせた組み立ての範囲から読む長さの上限(UTF-16)．これより長い組み立ては，残ったと確かめられないものとして扱う
+const MAXIMUM_TERMINATED_LENGTH: usize = 4096;
 /// 予約したキーで受け取った打鍵が，続けてキーのシンクにも届くのを待つ長さ
 const PRESERVED_ECHO_WINDOW: Duration = Duration::from_millis(500);
 
@@ -103,6 +105,8 @@ struct Inner {
     state: Option<SessionState>,
     last_open_attempt: Option<Instant>,
     composition: Option<ITfComposition>,
+    /// アプリの側が終わらせた組み立ての範囲(読めなければ中が None)．エンジンにはまだ知らせていない
+    terminated: Option<Option<ITfRange>>,
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
     /// 入力先がほかのアプリに移ったら，そのあいだに変わったモードを戻さないよう忘れる
     kept_mode: Option<InputMode>,
@@ -411,6 +415,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            self.settle_terminated();
             self.send_solo();
             self.restore_caps_lock();
             // OnKeyDown で受け取らないキーを，ここで受け取ると答えない(答えると，アプリにキーが届かないことがある)
@@ -457,6 +462,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            self.settle_terminated();
             self.send_solo();
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
@@ -539,6 +545,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
         guard(|| {
+            self.settle_terminated();
             self.send_solo();
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
@@ -1030,6 +1037,7 @@ impl TextService_Impl {
 
     /// アプリに入力先が移ったことをエンジンに知らせる．除外設定で決めたモードか，ほかのアプリで最後に使ったモードに揃う
     fn activate(&self) {
+        self.settle_terminated();
         self.inner.borrow_mut().solo.reset();
         let (engine, session, thread_mgr) = {
             let inner = self.inner.borrow();
@@ -1526,7 +1534,35 @@ impl TextService_Impl {
         engine.send(body).wait(RESPONSE_TIMEOUT)
     }
 
+    /// アプリの側が終わらせた組み立てを，エンジンにも終わらせる．画面に残った文字を読んで渡し，見えていたとおりに残っていないか，
+    /// 読めなければ，エンジンは学習しない(アプリが組み立て中の欄を空にすることがある．入っていない文字を学習しない)
+    fn settle_terminated(&self) {
+        let Some(range) = self.inner.borrow_mut().terminated.take() else {
+            return;
+        };
+        let (engine, session, client_id) = {
+            let inner = self.inner.borrow();
+            (inner.engine.clone(), inner.session, inner.client_id)
+        };
+        let (Some(engine), Some(session)) = (engine, session) else {
+            return;
+        };
+        let remaining = range
+            .and_then(|range| read_range(&range, client_id))
+            .unwrap_or_default();
+        let body = engine
+            .send(RequestBody::Abandon {
+                session,
+                shown: Some(remaining),
+            })
+            .wait(RESPONSE_TIMEOUT);
+        if let Some(ResponseBody::Edit { state, .. }) = body {
+            self.set_state(state);
+        }
+    }
+
     fn finish_composition(&self, context: Option<&ITfContext>) {
+        self.settle_terminated();
         let (composition, engine, session) = {
             let inner = self.inner.borrow();
             (
@@ -1907,6 +1943,14 @@ fn on_solo() {
     }
 }
 
+/// アプリの側が終わらせた組み立てを，アプリの処理が終わってから片付ける
+fn on_terminated() {
+    let service = ACTIVE.with(|active| active.borrow().clone());
+    if let Some(service) = service {
+        service.settle_terminated();
+    }
+}
+
 /// 時計が鳴った(timer のウィンドウの手続きが panic を受け止める)
 fn on_timer() {
     let service = ACTIVE.with(|active| active.borrow().clone());
@@ -2042,27 +2086,21 @@ impl ITfCompositionSink_Impl for TextService_Impl {
     fn OnCompositionTerminated(
         &self,
         _ecwrite: u32,
-        _pcomposition: Ref<ITfComposition>,
+        pcomposition: Ref<ITfComposition>,
     ) -> Result<()> {
         guard(|| {
-            let (engine, session) = {
+            // アプリは，このあとで欄を空にすることも，空にしてから組み立てを終えることもある．残ったかを確かめるのは，アプリの今の処理が
+            // 終わってから(settle_terminated)．ここで欄を読むと，アプリが書き換えている途中に割り込む
+            let range = pcomposition
+                .as_ref()
+                .and_then(|composition| unsafe { composition.GetRange() }.ok());
+            {
                 let mut inner = self.inner.borrow_mut();
                 inner.composition = None;
-                (inner.engine.clone(), inner.session)
-            };
-            self.cancel_timer();
-            if let (Some(engine), Some(session)) = (engine, session) {
-                if let Some(ResponseBody::Edit { state, .. }) = engine
-                    // アプリは，見えていた文字をそのまま残して組み立てを終える
-                    .send(RequestBody::Abandon {
-                        session,
-                        shown: None,
-                    })
-                    .wait(RESPONSE_TIMEOUT)
-                {
-                    self.set_state(state);
-                }
+                inner.terminated = Some(range);
             }
+            self.cancel_timer();
+            timer::defer(Deferred::Terminated, on_terminated);
             Ok(())
         })
     }
@@ -2364,6 +2402,27 @@ fn read_field(
         Ok(())
     });
     reading.take()
+}
+
+/// 範囲の文字．読めない(書き換えの途中・範囲が無くなった)ときは None
+fn read_range(range: &ITfRange, client_id: u32) -> Option<String> {
+    // SAFETY: range は TSF が返した生きている範囲
+    let context = unsafe { range.GetContext() }.ok()?;
+    let read = Rc::new(RefCell::new(None));
+    let output = read.clone();
+    let range = range.clone();
+    edit_session::request(&context, client_id, TF_ES_SYNC | TF_ES_READ, move |ec| {
+        let mut buffer = vec![0u16; MAXIMUM_TERMINATED_LENGTH];
+        let mut fetched = 0u32;
+        // SAFETY: buffer と fetched は呼び出しのあいだ生きている．ec はこの読み取りのもの
+        unsafe { range.GetText(ec, 0, &mut buffer, &mut fetched)? };
+        buffer.truncate(fetched as usize);
+        *output.borrow_mut() = Some(String::from_utf16_lossy(&buffer));
+        Ok(())
+    })
+    .ok()?;
+    let text = read.borrow_mut().take();
+    text
 }
 
 /// 選んでいる文字が上限より長いときの扱い
