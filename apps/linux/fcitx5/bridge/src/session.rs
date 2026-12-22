@@ -415,12 +415,18 @@ impl Session {
             .filter_map(|late| late.key.take())
             .collect();
         self.discard_late();
+        let shown = std::mem::take(&mut self.shown);
         self.late.push_back(Late {
             effect: Effect::State,
-            ..Late::new(self.client.send(RequestBody::Deactivate { session }), None)
+            ..Late::new(
+                self.client.send(RequestBody::Abandon {
+                    session,
+                    shown: Some(shown),
+                }),
+                None,
+            )
         });
         self.is_composing = false;
-        self.shown.clear();
         if keeps_focus {
             for key in unanswered.into_iter().rev() {
                 self.held.push_front(key);
@@ -1408,7 +1414,7 @@ mod tests {
                     }
                 }
                 // 確定は，学習をファイルに書くあいだ遅れる
-                RequestBody::Deactivate { .. } => {
+                RequestBody::Deactivate { .. } | RequestBody::Abandon { .. } => {
                     std::thread::sleep(Duration::from_millis(150));
                     ResponseBody::Edit {
                         handled: true,

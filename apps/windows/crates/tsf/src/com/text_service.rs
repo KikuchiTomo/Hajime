@@ -1401,7 +1401,11 @@ impl TextService_Impl {
         };
         if let (Some(engine), Some(session)) = (engine, session) {
             if let Some(ResponseBody::Edit { state, .. }) = engine
-                .send(RequestBody::Deactivate { session })
+                // 何も入っていないので，学習させない
+                .send(RequestBody::Abandon {
+                    session,
+                    shown: Some(String::new()),
+                })
                 .wait(RESPONSE_TIMEOUT)
             {
                 let mode = state.mode;
@@ -1984,7 +1988,11 @@ impl ITfCompositionSink_Impl for TextService_Impl {
             self.cancel_timer();
             if let (Some(engine), Some(session)) = (engine, session) {
                 if let Some(ResponseBody::Edit { state, .. }) = engine
-                    .send(RequestBody::Deactivate { session })
+                    // アプリは，見えていた文字をそのまま残して組み立てを終える
+                    .send(RequestBody::Abandon {
+                        session,
+                        shown: None,
+                    })
                     .wait(RESPONSE_TIMEOUT)
                 {
                     self.set_state(state);
