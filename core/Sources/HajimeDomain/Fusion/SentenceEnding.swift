@@ -76,6 +76,19 @@ public enum SentenceEnding {
                          trailingWord: .init(readingCount: last.readingCount, textCount: last.text.count), words: head + [last])
     }
 
+    /// 読みの終わりの終助詞(いちばん長いもの)．無ければ nil
+    public static func ending(of reading: String, endings: [String] = DefaultSettings.sentenceFinalEndings) -> String? {
+        endings.filter { reading.count > $0.count && reading.hasSuffix($0) }.max { $0.count < $1.count }
+    }
+
+    /// 文を終われる形の 1 番目(first)に対して，文末の点で比べてよい候補か．終助詞で終わり，その前の部分が 1 番目と違う文(高岩 に対する 高いわ，機能さ に対する 昨日さ)．
+    /// 終わりの名詞をかなにしただけの文(あの世 に対する あのよ)と，読みのままの文は，どちらも文を終われて「。」の点では決められないので，比べない
+    public static func isRival(_ candidate: Candidate, of first: Candidate, reading: String) -> Bool {
+        guard candidate.readingCount == reading.count, candidate.text != reading, candidate.words.last?.endsWithSentenceFinalParticle == true,
+              let ending = ending(of: reading), candidate.text.hasSuffix(ending) else { return false }
+        return !first.text.hasPrefix(candidate.text.dropLast(ending.count))
+    }
+
     private static func isKatakana(_ character: Character) -> Bool {
         character.unicodeScalars.contains { (0x30A1...0x30FC).contains($0.value) }
     }
