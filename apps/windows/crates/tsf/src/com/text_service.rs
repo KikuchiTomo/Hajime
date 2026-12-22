@@ -102,6 +102,9 @@ struct Inner {
     state: Option<SessionState>,
     last_open_attempt: Option<Instant>,
     composition: Option<ITfComposition>,
+    /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
+    /// 入力先がほかのアプリに移ったら，そのあいだに変わったモードを戻さないよう忘れる
+    kept_mode: Option<InputMode>,
     late: Vec<Pending>,
     /// 返事の遅れが始まった時刻(late が空になったら None)
     late_since: Option<Instant>,
@@ -931,7 +934,9 @@ impl TextService_Impl {
         let element = {
             let mut inner = self.inner.borrow_mut();
             inner.session = None;
-            inner.state = None;
+            if let Some(state) = inner.state.take().filter(filter::switches_mode) {
+                inner.kept_mode = Some(state.mode);
+            }
             inner.last_open_attempt = None;
             inner.ui_element.take()
         };
@@ -961,12 +966,16 @@ impl TextService_Impl {
             engine.send(RequestBody::OpenSession).wait(RESPONSE_TIMEOUT)
         {
             let mode = state.mode;
-            {
+            let kept = {
                 let mut inner = self.inner.borrow_mut();
                 inner.session = Some(session);
-            }
+                inner.kept_mode.take()
+            };
             self.set_state(state);
             self.show_mode(mode);
+            if let Some(kept) = kept.filter(|kept| *kept != mode) {
+                self.send_mode(kept);
+            }
             self.activate();
         }
     }
@@ -1044,6 +1053,71 @@ impl TextService_Impl {
                 self.defer(pending);
             }
             Outcome::Unavailable => self.forget_session(),
+        }
+        self.sync_open_close();
+    }
+
+    /// 入力モードをエンジンに伝え，返事を反映する．入力先の文脈が無いとき(ボタンに注目があるときなど)と，返事が間に合わなかった
+    /// ときも，状態を写す(写さないと，エンジンは日本語入力なのに，英数入力としてキーをアプリに渡し続ける)
+    fn send_mode(&self, mode: InputMode) {
+        let (engine, session, thread_mgr) = {
+            let inner = self.inner.borrow();
+            (
+                inner.engine.clone(),
+                inner.session,
+                inner.thread_mgr.clone(),
+            )
+        };
+        let (Some(engine), Some(session)) = (engine, session) else {
+            return;
+        };
+        let context = thread_mgr.and_then(|manager| unsafe {
+            manager
+                .GetFocus()
+                .and_then(|focus: ITfDocumentMgr| focus.GetTop())
+                .ok()
+        });
+        let pending = engine.send(RequestBody::SetMode { session, mode });
+        if !self.inner.borrow().late.is_empty() {
+            // 前の返事がまだ届いていない．順を入れ替えないよう，そのあとに反映する
+            self.defer(pending);
+            return;
+        }
+        match pending.outcome(RESPONSE_TIMEOUT) {
+            Outcome::Reply(body) => match (body, context) {
+                (body, Some(context)) => {
+                    self.apply_response(&context, body);
+                }
+                (ResponseBody::Edit { state, .. }, None) => {
+                    let mode = state.mode;
+                    self.set_state(state);
+                    self.show_mode(mode);
+                }
+                _ => {}
+            },
+            Outcome::TimedOut => {
+                self.defer(pending);
+            }
+            Outcome::Unavailable => self.forget_session(),
+        }
+    }
+
+    /// OS の入力モード(OPENCLOSE)を，エンジンのモードにそろえる．セッションを作った直後や，入力先の文脈が無いまま
+    /// モードがそろえられたときはずれている．ずれたままだと，IME の状態を読むアプリや道具が，日本語入力なのに英数入力とみなす
+    fn sync_open_close(&self) {
+        let mode = {
+            let inner = self.inner.borrow();
+            if !inner.late.is_empty() {
+                return;
+            }
+            inner
+                .state
+                .as_ref()
+                .filter(|state| filter::switches_mode(state))
+                .map(|state| state.mode)
+        };
+        if let Some(mode) = mode.filter(|mode| self.compartment_mode() != Some(*mode)) {
+            self.select_mode(mode);
         }
     }
 
@@ -1827,9 +1901,10 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
 
     fn OnKillThreadFocus(&self) -> Result<()> {
         guard(|| {
-            // 組み立て中の文字を確定し，このアプリのモードをエンジンに覚えさせる(macOS の deactivateServer と同じ)
+            // 組み立て中の文字を確定する．モードは，変わるたびにエンジンが覚えている
             self.finish_composition(None);
             self.cancel_timer();
+            self.inner.borrow_mut().kept_mode = None;
             Ok(())
         })
     }
@@ -1844,32 +1919,13 @@ impl ITfCompartmentEventSink_Impl for TextService_Impl {
             let Some(mode) = self.compartment_mode() else {
                 return Ok(());
             };
-            let (engine, session, current, thread_mgr) = {
+            let reports = {
                 let inner = self.inner.borrow();
-                (
-                    inner.engine.clone(),
-                    inner.session,
-                    inner.state.as_ref().map(|state| state.mode),
-                    inner.thread_mgr.clone(),
-                )
+                let known = inner.state.as_ref().map(|state| state.mode);
+                filter::reports_mode(known, !inner.late.is_empty(), mode)
             };
-            if current == Some(mode) {
-                return Ok(());
-            }
-            let (Some(engine), Some(session)) = (engine, session) else {
-                return Ok(());
-            };
-            let body = engine
-                .send(RequestBody::SetMode { session, mode })
-                .wait(RESPONSE_TIMEOUT);
-            let context = thread_mgr.and_then(|manager| unsafe {
-                manager
-                    .GetFocus()
-                    .and_then(|focus: ITfDocumentMgr| focus.GetTop())
-                    .ok()
-            });
-            if let (Some(body), Some(context)) = (body, context) {
-                self.apply_response(&context, body);
+            if reports {
+                self.send_mode(mode);
             }
             Ok(())
         })

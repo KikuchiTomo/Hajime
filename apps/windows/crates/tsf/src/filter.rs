@@ -42,6 +42,13 @@ pub fn switches_mode(state: &SessionState) -> bool {
             .any(|bound| bound.key == Key::Yen)
 }
 
+/// OS の入力モード(OPENCLOSE)が wanted になったとき，エンジンに伝えるか．known は写してあるエンジンのモード．
+/// 返事を待っている(waits)あいだは，写したモードが古いので，同じに見えても伝える．伝えないと，続けて閉じて開いたとき
+/// (IMM32 のアプリの窓に戻ったときなど)に「閉じた」だけがエンジンに残る
+pub fn reports_mode(known: Option<InputMode>, waits: bool, wanted: InputMode) -> bool {
+    waits || known != Some(wanted)
+}
+
 /// アプリに渡したあとで英数のモードに戻すキーか(エンジンがゲームと見分けた入力先の Enter と Esc)．受け取るキーには使わない
 pub fn returns_to_direct(state: Option<&SessionState>, input: &KeyInput) -> bool {
     let Some(keys) = state.and_then(|state| state.direct_after_keys.as_ref()) else {
@@ -220,6 +227,16 @@ mod tests {
             &on
         ));
         assert!(!consumes(None, &on));
+    }
+
+    #[test]
+    fn os_の入力モードは返事を待っているあいだは同じに見えても伝える() {
+        use InputMode::{Direct, Japanese};
+        assert!(!reports_mode(Some(Japanese), false, Japanese));
+        assert!(reports_mode(Some(Japanese), false, Direct));
+        assert!(reports_mode(None, false, Japanese));
+        // 「閉じた」の返事がまだ届かず，写したモードは日本語のまま．続けて「開いた」も伝える
+        assert!(reports_mode(Some(Japanese), true, Japanese));
     }
 
     #[test]

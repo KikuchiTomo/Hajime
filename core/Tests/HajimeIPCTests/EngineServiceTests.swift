@@ -211,6 +211,74 @@ struct EngineServiceTests {
         #expect(activate("c.exe", session: c, from: id) == .direct)
     }
 
+    /// 入力モードを変えずに，答えの state のモードを返す
+    private func deactivate(_ session: UInt32, from id: EngineService.ConnectionID) -> WireInputMode? {
+        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 1, body: .deactivate(session: session)), from: id).body else { return nil }
+        return state.mode
+    }
+
+    @Test("入力先でないアプリが裏で deactivate を送っても，使っているアプリのモードは変わらない")
+    func backgroundDeactivateKeepsMode() throws {
+        let id = greeted()
+        let background = try open(id), front = try open(id)
+        _ = activate("tool.exe", session: background, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: background, mode: .direct)), from: id)
+        #expect(activate("app.exe", session: front, from: id) == .direct)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: front, mode: .japanese)), from: id)
+        // 裏のアプリは英数のまま，注目が動いた
+        #expect(deactivate(background, from: id) == .direct)
+        // 使っているアプリの窓が，いちど入力先でなくなって戻った
+        #expect(deactivate(front, from: id) == .japanese)
+        #expect(activate("app.exe", session: front, from: id) == .japanese)
+        // 裏のアプリに移ると，最後に使ったモードにそろう
+        #expect(activate("tool.exe", session: background, from: id) == .japanese)
+    }
+
+    @Test("移った先のアプリの deactivate が activate より先に届いても，移った先も，戻ったアプリも，モードは変わらない")
+    func deactivateBeforeActivateKeepsMode() throws {
+        let id = greeted()
+        let other = try open(id), front = try open(id)
+        _ = activate("other.exe", session: other, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: other, mode: .direct)), from: id)
+        _ = activate("app.exe", session: front, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: front, mode: .japanese)), from: id)
+        // 別の窓に移る．DLL は，入力欄の注目が動いた知らせ(OnSetFocus)で deactivate を，アプリに入力先が移った知らせで activate を送る
+        _ = deactivate(front, from: id)
+        _ = deactivate(other, from: id)
+        #expect(activate("other.exe", session: other, from: id) == .japanese)
+        // 戻る
+        _ = deactivate(other, from: id)
+        _ = deactivate(front, from: id)
+        #expect(activate("app.exe", session: front, from: id) == .japanese)
+    }
+
+    @Test("同じアプリの中で注目が何度動いても，モードは変わらない", arguments: [WireInputMode.japanese, .direct])
+    func focusMovesKeepMode(mode: WireInputMode) throws {
+        let id = greeted()
+        let session = try open(id)
+        _ = activate("app.exe", session: session, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: session, mode: mode)), from: id)
+        for _ in 0..<3 {
+            #expect(deactivate(session, from: id) == mode)
+            #expect(activate("app.exe", session: session, from: id) == mode)
+        }
+    }
+
+    @Test("「IME のオンオフを記憶」のアプリも，裏で動いた同じアプリの別の窓の古いモードを覚えない")
+    func rememberedModeIgnoresBackground() throws {
+        try settings.update { $0.profileRules = [ProfileRule(applicationPrefix: "app.exe", profile: .remembersMode)] }
+        let id = greeted()
+        let old = try open(id), front = try open(id), other = try open(id)
+        _ = activate("app.exe", session: old, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: old, mode: .direct)), from: id)
+        _ = activate("app.exe", session: front, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: front, mode: .japanese)), from: id)
+        _ = deactivate(old, from: id)
+        _ = activate("other.exe", session: other, from: id)
+        _ = service.handle(WireRequest(id: 2, body: .setMode(session: other, mode: .direct)), from: id)
+        #expect(activate("app.exe", session: front, from: id) == .japanese)
+    }
+
     @Test("同じアプリに入力の扱いとモードの扱いを両方付けられる")
     func profileAndModeRules() throws {
         try settings.update {
