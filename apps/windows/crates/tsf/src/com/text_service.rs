@@ -690,7 +690,7 @@ impl TextService_Impl {
             }
             self.begin_ui_element();
             let field = self.field_context(context);
-            if field.is_secure && !self.is_busy() {
+            if field.is_secure && !self.is_busy(context) {
                 return Ok(false.into());
             }
             let timeout = if matches!(input.key, Key::Space | Key::Henkan) {
@@ -789,7 +789,7 @@ impl TextService_Impl {
     /// 入力位置がパスワードなどの秘密の欄で，キーをエンジンに送らずにアプリに渡すか．
     /// 組み立て中などで渡せないとき(is_busy)は送る．エンジンは秘密の欄と知って組み立てを終え，キーを渡すと答える
     fn passes_secure_field(&self, context: &ITfContext) -> bool {
-        if self.is_busy() {
+        if self.is_busy(context) {
             return false;
         }
         let client_id = self.inner.borrow().client_id;
@@ -798,10 +798,23 @@ impl TextService_Impl {
         privacy == Privacy::Secure
     }
 
-    /// 組み立て中か，前のキーの返事を待っているか
-    fn is_busy(&self) -> bool {
+    /// この欄で組み立て中か，この欄に打ったキーの返事を待っているか．前の欄の返事を待っているだけなら false
+    /// (パスワードの欄に移ったあとのキーを，前の欄の続きとしてエンジンに送らないように)
+    fn is_busy(&self, context: &ITfContext) -> bool {
         let inner = self.inner.borrow();
-        !inner.late.is_empty() || inner.state.as_ref().is_some_and(|state| state.is_composing)
+        if inner.late.is_empty() {
+            return inner.state.as_ref().is_some_and(|state| state.is_composing);
+        }
+        inner
+            .late
+            .iter()
+            .any(|late| late.key.is_some() && same_context(late.target.as_ref(), Some(context)))
+    }
+
+    /// 注目のある文脈(組み立て中の文字が別の欄に残っていても，今の入力先)
+    fn context_in_focus(&self) -> Option<ITfContext> {
+        let manager = self.inner.borrow().thread_mgr.clone()?;
+        unsafe { manager.GetFocus().and_then(|focus| focus.GetTop()) }.ok()
     }
 
     /// 組み立てを始めるかもしれないキーを送る前に，候補のウィンドウを出してよいかをアプリに尋ねる(組み立てにつき 1 回)．
@@ -1274,7 +1287,7 @@ impl TextService_Impl {
     /// エンジンとの接続が切れたか，エンジンが止まっている．つなぎ直し，打った文字は失わない:
     /// 出ている組み立て中の文字はそのまま確定し，返事の無いキーは新しい接続に送り直す
     fn recover(&self) {
-        let focused = self.focused_context().map(|(context, ..)| context);
+        let focused = self.context_in_focus();
         let late: Vec<_> = {
             let mut inner = self.inner.borrow_mut();
             inner.liveness = None;
@@ -1282,9 +1295,11 @@ impl TextService_Impl {
             std::mem::take(&mut inner.late).into()
         };
         // 打ったあとにほかの欄へ移っていたら，送り直しても元の欄では組み立てられない
-        let moved = late.iter().any(|late| {
-            late.key.is_some() && !same_context(late.target.as_ref(), focused.as_ref())
-        });
+        let composing = self.focused_context().map(|(context, ..)| context);
+        let moved = !same_context(composing.as_ref(), focused.as_ref())
+            || late.iter().any(|late| {
+                late.key.is_some() && !same_context(late.target.as_ref(), focused.as_ref())
+            });
         if moved {
             self.type_unanswered(late);
             self.forget_session();
