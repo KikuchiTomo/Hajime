@@ -1,4 +1,4 @@
-use crate::key::{RawKey, VK_CONTROL, VK_MENU, VK_SHIFT};
+use crate::key::{RawKey, VK_CONTROL, VK_MENU, VK_MENU_MASK, VK_SHIFT};
 use ipc::Modifiers;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -98,16 +98,32 @@ pub fn caps_lock_on() -> bool {
     unsafe { GetKeyState(VK_CAPITAL as i32) & 1 != 0 }
 }
 
-/// CapsLock を 1 回押して離したことにして，大文字のロックを反転する．
-/// OS は CapsLock を TSF に渡す前にロックを反転しているので，割り当てたキーを押したあとに，ロックを元に戻すのに使う．
+/// CapsLock のキーを今押しているか
+pub fn caps_lock_pressed() -> bool {
+    // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が今押されていること
+    unsafe { GetAsyncKeyState(VK_CAPITAL as i32) < 0 }
+}
+
+/// CapsLock を 1 回押して離したことにして，大文字のロックを反転する．キーを離したあとに呼ぶ(押しているあいだは，くり返しの
+/// 打鍵とみなされて反転しない)．OS は CapsLock を TSF に渡す前にロックを反転しているので，ロックを元に戻すのに使う．
 /// この打鍵は，このあと TSF にも届く(呼ぶ側が見分ける)
 pub fn toggle_caps_lock() {
+    tap(VK_CAPITAL as u16, SCAN_CAPS_LOCK);
+}
+
+/// 働きの無いキーを 1 回押して離したことにする．Alt を押しているあいだに送ると，アプリは Alt をほかのキーと組み合わせたとみなし，
+/// 離してもメニューやアクセスキーに移らない．この打鍵は TSF にも届く(呼ぶ側が見分ける)
+pub fn mask_menu() {
+    tap(VK_MENU_MASK, 0);
+}
+
+fn tap(vk: u16, scan: u16) {
     let key = |flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: VIRTUAL_KEY(VK_CAPITAL as u16),
-                wScan: SCAN_CAPS_LOCK,
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
                 dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,

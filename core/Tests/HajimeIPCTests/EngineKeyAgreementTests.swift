@@ -176,6 +176,14 @@ struct EngineKeyAgreementTests {
             return
         }
         #expect(handled && next.mode != state.mode)
+        // 英数のモードでも知らせの欄に載り，もう一度押すと元のモードに戻る
+        #expect(next.soloKeys == [.capsLock])
+        guard case .edit(let again, _, let back) = service.handle(
+            WireRequest(id: 6, body: .key(session: session, input: input, context: WireFieldContext(isSecure: false))), from: id).body else {
+            Issue.record("キーに答えない")
+            return
+        }
+        #expect(again && back.mode == state.mode)
     }
 
     @Test("IME を使わないアプリからほかのアプリに移ると，文字のキーをまた受け取る")
