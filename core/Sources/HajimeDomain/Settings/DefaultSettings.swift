@@ -602,7 +602,7 @@ public enum DefaultSettings {
     public static let zenzaiTypingBudget = 0.025
     /// 1 つの操作(キー・確定・Space・入力欄の移動)の中で，言語モデル(Zenzai と Jinen)の計算を待つ時間の上限(秒)．
     /// 固まるのを防ぐためだけのもの．精度を下げないよう，ふつうの使い方では届かない長さにする(ほかの処理と CPU を取り合う 2 スレッドの測定で，
-    /// 待ちの最大は 0.15 秒)．過ぎたら Zenzai を使わない変換で答え，計算は裏で続ける．
+    /// 待ちの最大は 0.63 秒．2.5 秒に届いた回は 240 回中 0)．過ぎたら Zenzai を使わない変換で答え，計算は裏で続ける．
     /// Windows と Linux の入力側は，3 秒(protocol/schema.json の engineStallMilliseconds)答えないとエンジンが固まったと見なすので，それより短くする
     public static let inputWaitLimit = 2.5
     /// 上限を過ぎたあと，言語モデルに使わないもう 1 つの変換器の順番を待つ時間(秒)．この変換器は 1 回の計算が短いので，ふつうは待たない

@@ -299,7 +299,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var loadingJinenVariant: JinenModel.Variant?
 
     /// 合議に使う jinen を読み込み済みか(使わないときも true)．まだなら合議のスレッドで読み始めて false を返す．読み終えるまで呼び直す．
-    /// メインスレッドで読むと，手放したあとの最初の合議で，次のキーを待たせる．評価の道具で結果を必ず待つときは，今までどおり呼んだところで読む
+    /// 打鍵の合間に合議を進めるとき(continueFusion)に使う．メインスレッドで読むと，手放したあとの最初の合議で，次のキーを待たせる．評価の道具で結果を必ず待つときは，今までどおり呼んだところで読む
     func prepareJinen() -> Bool {
         guard !waitsForModels, usesZenzai, jinenChoice != .off, let variant = resolvedJinenVariant, jinenRunner?.variant != variant,
               let model = jinenModels[variant] else { return true }
@@ -2028,7 +2028,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 読み全体を jinen でも変換し，読みにそろえてから，今の第 1 候補(Zenzai)と比べる．
     /// 2 つのモデルの点数(FirstCandidateArbitration)で上回れば第 1 候補に，そうでなければ 2 番目に重ねる
     func prepareFusion(for reading: String, keepingFirst: Bool) {
-        guard engine.prepareJinen(), let jinen = engine.jinen else { return }
+        // 手放したあとでも，ここで読んでから比べる(読むのを待たずに出すと，その回だけ合議なしの結果になる)
+        guard let jinen = engine.jinen else { return }
         keepsFusionFirst = keepingFirst
         defer { keepsFusionFirst = false }
         // 上限を過ぎたら途中でやめる．進めた分は残り，続きは候補を出したあとに求める(continueFusion)
