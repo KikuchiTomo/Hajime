@@ -27,14 +27,22 @@ struct ClauseSplitterNumberTests {
         #expect(TypedDigits.restored(word: "九十七", reading: "きゅうじゅうなな") == nil)
     }
 
-    @Test("1 つの数の途中で，書き方を変えない", arguments: [
-        ([("100", "100"), ("-", "-"), ("000", "000"), ("一", "1")], false), ([("#ff", "#ff"), ("八", "8"), ("800", "800")], false),
-        ([("二", "2"), ("1", "1")], false), ([("1", "1"), ("０", "0")], false), ([("三", "3"), (".", "."), ("14", "14")], false),
-        ([("100", "100"), ("-", "-"), ("0001", "0001")], true), ([("二", "2"), ("〇", "0"), ("二", "2"), ("六", "6")], true),
-        ([("㉑", "21")], true), ([("3", "3"), ("日", "にち"), ("二", "2"), ("時", "じ")], true), ([("今日", "きょう")], true),
-    ])
-    func consistentDigits(words: [(String, String)], expected: Bool) {
-        #expect(TypedDigits.writesConsistently(words.map { (text: $0.0, reading: $0.1) }) == expected)
+    /// 「書き方=読み」を空白で並べたもの
+    private static func isConsistent(_ words: String) -> Bool {
+        TypedDigits.writesConsistently(words.split(separator: " ").map { word in
+            let parts = word.split(separator: "=").map(String.init)
+            return (text: parts[0], reading: parts[1])
+        })
+    }
+
+    @Test("1 つの数の途中で書き方が変わる語の並びを見分ける", arguments: ["100=100 -=- 000=000 一=1", "#ff=#ff 八=8 800=800", "二=2 1=1", "1=1 ０=0", "三=3 .=. 14=14"])
+    func mixedDigits(words: String) {
+        #expect(!Self.isConsistent(words))
+    }
+
+    @Test("数の全体を同じ書き方にした語の並びと，別々の数はそのまま", arguments: ["100=100 -=- 0001=0001", "二=2 〇=0 二=2 六=6", "㉑=21", "3=3 日=にち 二=2 時=じ", "今日=きょう"])
+    func consistentDigits(words: String) {
+        #expect(Self.isConsistent(words))
     }
 
     @Test("数の途中で切れる読みか")
