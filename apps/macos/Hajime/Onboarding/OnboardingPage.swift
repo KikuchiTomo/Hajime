@@ -51,6 +51,7 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
     static func recommended(from settings: Settings) -> Settings {
         var result = settings
         result.keymap = ModeSwitchStyle.recommended.applied(to: settings.keymap)
+        result.showsModeIndicator = DefaultSettings.showsModeIndicator
         result.typoCorrection = .standard
         result.correctionSensitivity = .standard
         result.liveConversion = true
