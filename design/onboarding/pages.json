@@ -14,6 +14,7 @@
     "operations": "操作",
     "related": "関連する項目",
     "isDefault": "既定",
+    "recommended": "推奨",
     "editIn": "設定の「%@」で編集",
     "pages": "ページ",
     "seen": "閲覧済み",
@@ -191,8 +192,8 @@
       "kind": "pick",
       "label": "¥ キーの文字",
       "options": [
-        { "value": "alwaysBackslash", "label": "\\" },
-        { "value": "alwaysYen", "label": "¥" },
+        { "value": "alwaysBackslash", "label": "常に \\" },
+        { "value": "alwaysYen", "label": "常に ¥" },
         { "value": "backslashInProgramming", "label": "エディタとターミナルのみ \\" }
       ]
     },
@@ -281,7 +282,7 @@
         { "value": "automatic", "label": "自動" },
         { "value": "small", "label": "small" },
         { "value": "xsmall", "label": "xsmall" },
-        { "value": "off", "label": "使用しない" }
+        { "value": "off", "label": "オフ" }
       ]
     },
     "okuriganaStyle": {
@@ -364,11 +365,11 @@
       "kind": "pick",
       "label": "キー配列",
       "options": [
-        { "value": "system", "label": "システムの設定" },
+        { "value": "system", "label": "システムの設定に従う" },
         { "value": "abc", "label": "ABC" },
         { "value": "us", "label": "US" },
         { "value": "dvorak", "label": "Dvorak" },
-        { "value": "dvorakQwertyCommand", "label": "Dvorak - QWERTY ⌘" },
+        { "value": "dvorakQwertyCommand", "label": { "mac": "Dvorak - QWERTY ⌘", "win": "Dvorak - QWERTY Ctrl" } },
         { "value": "colemak", "label": "Colemak" },
         { "value": "onishi", "label": "大西配列" },
         { "value": "colemakDH", "label": "Colemak-DH" },
@@ -394,7 +395,7 @@
         { "value": "asuka", "label": "飛鳥" },
         { "value": "tron", "label": "TRON" },
         { "value": "shinGeta", "label": "新下駄" },
-        { "value": "shinJIS", "label": "新 JIS" }
+        { "value": "shinJIS", "label": "新 JIS (JIS X 6004)" }
       ]
     },
     "thumbShiftKeys": {
@@ -446,12 +447,12 @@
       "id": "switch",
       "chapter": "start",
       "title": "入力モードの切り替え",
-      "body": "入力モードは、日本語入力と英数入力の 2 種類で、キーで切り替わります。",
+      "body": "日本語入力と英数入力は、キーで切り替えられます。",
       "look": "chat",
       "bubble": "明日は何時から？",
       "set": ["@switch"],
       "cards": true,
-      "os": { "mac": "JIS 配列以外のキーボードでは、キー設定で切り替えキーを割り当てられます。", "win": "半角/全角キーは、どちらの設定でも使用できます。" },
+      "os": { "mac": "JIS 配列以外では、キー設定で切り替えキーを割り当てられます。", "win": "半角/全角キーは、どちらの設定でも使用できます。" },
       "see": ["capslock", "indicator"],
       "try": { "input": "kyouha", "text": "入力モードを切り替えて入力" },
       "scenes": [
@@ -617,7 +618,7 @@
       "id": "updates",
       "chapter": "start",
       "title": "更新を自動で確認",
-      "body": "この機能は、1 日に 1 回まで haji.men に接続し、新しいバージョンを通知します。入力した文字は送信されません。",
+      "body": "更新は、1 日に 1 回まで haji.men に接続して確認されます。入力した文字は送信されません。",
       "set": ["checksForUpdates"],
       "show": { "checksForUpdates": true },
       "scenes": [
@@ -640,7 +641,7 @@
       "body": "基本の設定が完了しました。各機能の説明は、次の章で確認できます。",
       "kind": "ready",
       "set": [],
-      "os": { "mac": "設定画面は、メニューバーの入力メニューからも起動できます。", "win": "設定画面は、タスクバーの入力モードのアイコンの右クリックからも起動できます。", "linux": "GNOME では、入力ソースに「日本語 (Hajime IME)」の追加が必要です。Fcitx 5 では、入力メソッドに「Hajime IME」の追加が必要です。" },
+      "os": { "mac": "設定画面は、メニューバーの入力メニューからも起動できます。", "win": "設定画面は、タスクバーのアイコンの右クリックからも起動できます。", "linux": "GNOME では、入力ソースに「日本語 (Hajime IME)」の追加が必要です。Fcitx 5 では、入力メソッドに「Hajime IME」の追加が必要です。" },
       "scenes": [
         {
           "steps": [
@@ -721,7 +722,7 @@
     {
       "id": "both",
       "chapter": "type",
-      "title": "英語にも日本語にも解釈できる入力",
+      "title": "英語とも解釈できる入力",
       "body": "英単語の表記は、日本語の候補とあわせて表示されます。",
       "set": ["englishWordCandidates", "commonEnglishWordPosition"],
       "more": ["otherEnglishWordPosition", "otherEnglishWordMinimumLength"],
@@ -918,7 +919,7 @@
       "id": "spacing",
       "chapter": "type",
       "title": "日本語と英数字の間のスペース",
-      "body": "この機能は、確定時に日本語と英数字の間へスペースを挿入します。",
+      "body": "スペースは、確定時に日本語と英数字の間へ挿入されます。",
       "look": "doc",
       "set": ["alphanumericSpacing"],
       "show": { "alphanumericSpacing": "lettersAndDigits" },
@@ -991,7 +992,7 @@
       "id": "shift",
       "chapter": "type",
       "title": "Shift で英字入力",
-      "body": "この機能は、Shift を押して入力を開始した単語を英字のまま入力します。",
+      "body": "Shift で入力を開始した単語は、英字のまま入力されます。",
       "set": ["shiftStartsAlphabet"],
       "show": { "shiftStartsAlphabet": true },
       "see": ["english"],
@@ -1043,7 +1044,7 @@
       "id": "maybe",
       "chapter": "fix",
       "title": "もしかして補正",
-      "body": "もしかして補正は、入力ミスの可能性がある語句の修正候補を表示します。",
+      "body": "もしかして補正は、入力ミスに対する修正候補を表示します。",
       "set": ["showsSuggestions"],
       "ops": [{ "key": "Tab", "text": "修正候補を選択" }],
       "see": ["typo"],
@@ -1064,7 +1065,7 @@
       "id": "exceptions",
       "chapter": "fix",
       "title": "修正しない語句と置き換え",
-      "body": "修正の対象外の語句と、置き換える語句は、設定の「{{place.correction}}」で登録できます。",
+      "body": "修正の対象外の語句と置き換える語句は、設定で登録できます。",
       "set": ["correction.exceptions", "correction.rules"],
       "more": ["remembersRejectedCorrections"],
       "scenes": [
@@ -1120,7 +1121,7 @@
       "id": "hand-shift",
       "chapter": "fix",
       "title": "手の位置のずれを修正",
-      "body": "この試験的な機能は、手が 1 キー横にずれた状態で入力した文を修正します。",
+      "body": "この機能は、1 キー横にずれた手の位置での入力を修正します。",
       "set": ["handShiftCorrection"],
       "show": { "handShiftCorrection": true },
       "see": ["typo"],
@@ -1142,7 +1143,7 @@
       "id": "reread",
       "chapter": "fix",
       "title": "誤変換の可能性がある文節",
-      "body": "この試験的な機能は、誤変換の可能性がある文節に別の候補を表示します。",
+      "body": "この機能は、誤変換の可能性がある文節に別の候補を表示します。",
       "set": ["rereading"],
       "more": ["rereadingDelay", "dimsAgreedText"],
       "show": { "rereading": true },
@@ -1166,7 +1167,7 @@
       "id": "undo",
       "chapter": "fix",
       "title": "確定の取り消し",
-      "body": "{Ctrl+Backspace} は、直前の確定を取り消し、変換中の状態に復元します。",
+      "body": "{Ctrl+Backspace} は、直前の確定を取り消します。",
       "look": "doc",
       "set": [],
       "ops": [{ "key": "Ctrl+Backspace", "text": "確定を取り消し" }, { "key": "Esc", "text": "直前の変更を取り消し" }],
@@ -1210,7 +1211,7 @@
       "id": "proof",
       "chapter": "fix",
       "title": "ら抜き言葉・二重敬語などの指摘",
-      "body": "この機能は、ら抜き言葉や二重敬語などの候補に正しい表現を併記します。",
+      "body": "この機能は、ら抜き言葉などの候補に正しい表現を併記します。",
       "look": "doc",
       "set": ["proofreading", "misuseNotes"],
       "see": ["orth"],
@@ -1293,7 +1294,7 @@
       "id": "segment",
       "chapter": "choose",
       "title": "文節の長さの変更",
-      "body": "文節の長さは、{Shift+Left} と {Shift+Right} で 1 文字ずつ変更できます。",
+      "body": "文節の長さは、{Shift+Left} と {Shift+Right} で変更できます。",
       "look": "doc",
       "set": [],
       "ops": [
@@ -1319,7 +1320,7 @@
     {
       "id": "jump",
       "chapter": "choose",
-      "title": "誤変換の可能性がある文節への移動",
+      "title": "文節間の移動",
       "body": "{Opt+Right} は、誤変換の可能性がある次の文節へ移動します。",
       "set": [],
       "os": { "all": "Tab は次の文節へ、Home と End は先頭と末尾の文節へ移動します。" },
@@ -1422,7 +1423,7 @@
       "id": "kinds",
       "chapter": "choose",
       "title": "文字種の変換",
-      "body": "ファンクションキーは、入力した語句をカタカナや英数に変換します。",
+      "body": "ファンクションキーは、語句をカタカナや英数に変換します。",
       "set": ["cyclesLetterCase", "showsVariantRow"],
       "os": { "mac": "{Ctrl+K} はカタカナ、{Ctrl+:} は半角英数に変換します。" },
       "ops": [
@@ -1505,7 +1506,7 @@
       "id": "ai",
       "chapter": "choose",
       "title": "変換モード",
-      "body": "変換モードは、変換に使用する AI モデルの精度と速度を決定します。AI モデルは端末内で動作します。",
+      "body": "変換モードは、AI モデルの精度と速度を決定します。AI モデルは端末内で動作します。",
       "set": ["zenzaiModel", "jinenModel"],
       "more": ["candidateReranking"],
       "scenes": [
@@ -1685,7 +1686,7 @@
       "id": "names",
       "chapter": "handy",
       "title": "英語の名称",
-      "body": "会社やサービスの名称は、カタカナの読みから英語表記に変換できます。",
+      "body": "会社やサービスの名称は、英語表記に変換できます。",
       "set": ["englishTermCandidates"],
       "more": ["englishTerms"],
       "see": ["english"],
@@ -1712,7 +1713,7 @@
       "id": "association",
       "chapter": "handy",
       "title": "連想変換",
-      "body": "連想変換は、選択中の単語の類義語と関連語を {Shift+Up} で表示します。",
+      "body": "{Shift+Up} は、選択中の単語の類義語と関連語を表示します。",
       "set": ["association"],
       "more": ["associationLimit", "showsAssociationHint", "associationDictionaries"],
       "ops": [{ "key": "Shift+Up", "text": "連想変換を表示" }, { "key": "Enter", "text": "選択した単語を文節に反映" }],
@@ -1754,7 +1755,7 @@
       "id": "commands",
       "chapter": "handy",
       "title": "コマンド",
-      "body": "コマンドは、登録した読みからアプリや Web ページを起動します。",
+      "body": "コマンドは、読みからアプリや Web ページを起動します。",
       "set": ["launcherCommands"],
       "more": ["commands"],
       "os": { "mac": "コマンドは、macOS のショートカットも実行できます。" },
@@ -1775,7 +1776,7 @@
       "id": "emoji-palette",
       "chapter": "palette",
       "title": "絵文字のパレット",
-      "body": "絵文字のパレットは、{Ctrl+Opt+E} で起動し、読みや英語で検索できます。",
+      "body": "絵文字のパレットは、{Ctrl+Opt+E} で起動します。絵文字は、読みや英語で検索できます。",
       "look": "chat",
       "bubble": "本日の作業が終わりました。",
       "set": ["palette", "paletteClosesAfterInsert"],
@@ -1803,7 +1804,7 @@
       "id": "symbol-palette",
       "chapter": "palette",
       "title": "記号と顔文字のパレット",
-      "body": "記号は {Ctrl+Opt+K}、顔文字は {Ctrl+Opt+F} のパレットで選択できます。",
+      "body": "記号は {Ctrl+Opt+K}、顔文字は {Ctrl+Opt+F} で選択できます。",
       "set": [],
       "ops": [
         { "key": "Ctrl+Opt+K", "text": "記号のパレットを起動" },
@@ -1836,7 +1837,7 @@
       "id": "kanji-palette",
       "chapter": "palette",
       "title": "漢字のパレット",
-      "body": "漢字のパレットは、{Ctrl+Opt+J} で起動し、部首・画数・読みで検索できます。",
+      "body": "漢字のパレットは、{Ctrl+Opt+J} で起動します。漢字は、部首・画数・読みで検索できます。",
       "set": [],
       "ops": [{ "key": "Ctrl+Opt+J", "text": "起動" }, { "key": "Enter", "text": "一覧へ移動・入力" }, { "key": "Esc", "text": "索引へ戻る" }],
       "try": { "input": "saba", "text": "{Ctrl+Opt+J} で起動して検索" },
@@ -1862,7 +1863,7 @@
       "id": "handwriting",
       "chapter": "palette",
       "title": "手書き入力",
-      "body": "手書き入力は、{Ctrl+Opt+H} で起動し、手書きの文字から候補を表示します。",
+      "body": "手書き入力は、{Ctrl+Opt+H} で起動します。候補は、手書きの文字から表示されます。",
       "set": ["handwriting"],
       "show": { "handwriting": true },
       "ops": [{ "key": "Ctrl+Opt+H", "text": "起動" }],
@@ -1905,7 +1906,7 @@
       "id": "code",
       "chapter": "apps",
       "title": "エディタとターミナル",
-      "body": "エディタとターミナルでは、記号が半角、コマンドが英字で入力されます。",
+      "body": "エディタとターミナルでは、コマンドが英字で入力されます。",
       "look": "term",
       "set": ["terminalCommands", "restrainsLiveConversionInCode"],
       "see": ["app-modes"],
@@ -1924,12 +1925,12 @@
       "id": "games",
       "chapter": "apps",
       "title": "ゲーム",
-      "body": "入力モードは、ゲームへの切り替え時に自動で英数入力になります。",
+      "body": "入力モードは、ゲームへの切り替え時に英数入力になります。",
       "set": ["autoDirectModeInGames", "returnsToDirectInGames"],
       "os": {
         "mac": "自動の切り替えは Windows のみの機能です。macOS では、設定の「{{place.apps}}」にゲームを登録できます。",
         "linux": "自動の切り替えは Windows のみの機能です。Linux では、設定の「{{place.apps}}」にゲームを登録できます。",
-        "win": "自動の切り替えは、Minecraft・Roblox・排他フルスクリーンのゲームが対象です。"
+        "win": "対象は、Minecraft・Roblox・排他フルスクリーンのゲームです。"
       },
       "see": ["app-modes"],
       "scenes": [
@@ -1948,7 +1949,7 @@
       "id": "words",
       "chapter": "dict",
       "title": "単語の登録",
-      "body": "{Ctrl+F7} は、選択した文字をユーザー辞書に登録する画面を表示します。",
+      "body": "{Ctrl+F7} は、選択した文字の登録画面を表示します。",
       "look": "doc",
       "set": ["userDictionary"],
       "ops": [{ "key": "Ctrl+F7", "text": "単語の登録画面を表示" }, { "key": "Ctrl+F10", "text": "入力メニューを表示" }],
@@ -1969,7 +1970,7 @@
       "id": "templates",
       "chapter": "dict",
       "title": "書式の展開",
-      "body": "単語に含まれる {date} などの書式は、変換時の日付や時刻に展開されます。",
+      "body": "{date} などの書式は、変換時の日付や時刻に展開されます。",
       "set": ["dynamicDictionary"],
       "see": ["words"],
       "scenes": [
@@ -2002,7 +2003,7 @@
       "id": "linked",
       "chapter": "dict",
       "title": "リンクしたファイル",
-      "body": "上書き動作は行いません。ファイルが編集されると約 1 分で変換候補として反映されます。",
+      "body": "変更したファイルは、約 1 分で候補に反映されます。リンクしたファイルは、上書きされません。",
       "look": "chat",
       "bubble": "次の予定を教えてください。",
       "set": ["@linkedDictionaries"],
@@ -2064,10 +2065,10 @@
       "id": "capslock",
       "chapter": "keys",
       "title": "CapsLock での切り替え",
-      "body": "入力モードの切り替えは、CapsLock と左右の {Opt} の単独押しにも割り当てられます。",
+      "body": "入力モードの切り替えは、CapsLock にも割り当てられます。割り当ての対象は、左右の {Opt} の単独押しも含みます。",
       "set": [],
       "link": "keys",
-      "os": { "mac": "切り替えは、左右の ⌘ にも割り当てられます。", "win": "CapsLock は、割り当て後は大文字に固定されません。", "linux": "CapsLock のランプは点灯しますが、日本語入力中の文字には影響しません。" },
+      "os": { "mac": "切り替えは、左右の ⌘ にも割り当てられます。", "win": "CapsLock は、割り当て後は大文字に固定されません。", "linux": "CapsLock のランプの点灯は、日本語入力に影響しません。" },
       "see": ["switch"],
       "scenes": [
         {
@@ -2088,7 +2089,7 @@
       "title": "キー配列",
       "body": "キー配列は、英字キーの並びを変更します。",
       "set": ["keyboardLayout"],
-      "os": { "mac": "大西配列・Colemak-DH・Workman は、macOS の入力ソースで追加できます。追加した配列は、「システムの設定」で使用できます。" },
+      "os": { "mac": "大西配列・Colemak-DH・Workman は、入力ソースで追加できます。追加した配列は、「システムの設定に従う」で使用できます。" },
       "see": ["romaji"],
       "vars": {
         "rows": {
@@ -2146,7 +2147,7 @@
       "id": "thumb",
       "chapter": "keys",
       "title": "親指シフト入力",
-      "body": "親指シフト入力は、文字キーと親指キーの同時打鍵でかなを入力します。",
+      "body": "この入力方式は、文字キーと親指キーの同時打鍵を使用します。",
       "set": ["thumbShiftLayout", "thumbShiftKeys"],
       "more": ["thumbShiftWindow"],
       "scenes": [
@@ -2186,7 +2187,7 @@
       "body": "入力モードは、切り替え時にカーソルの近くに表示されます。",
       "set": ["showsModeIndicator", "modeIndicatorDuration"],
       "show": { "showsModeIndicator": true },
-      "os": { "mac": "macOS 標準の表示は、上のコマンドをターミナルで実行し、再ログインすると非表示になります。" },
+      "os": { "mac": "macOS 標準の表示は、上のコマンドで非表示になります。変更は、再ログイン後に反映されます。" },
       "macCommand": "defaults write -g TSMLanguageIndicatorEnabled -bool false",
       "see": ["switch"],
       "scenes": [
@@ -2200,7 +2201,7 @@
       "id": "custom-theme",
       "chapter": "look",
       "title": "カスタムテーマ",
-      "body": "カスタムテーマは、色・角の丸み・フォントを個別に変更できます。",
+      "body": "カスタムテーマは、色・角の丸み・フォントを変更できます。",
       "set": ["customThemes"],
       "see": ["theme"],
       "scenes": [
@@ -2273,7 +2274,7 @@
       "id": "sync",
       "chapter": "data",
       "title": "同期とバックアップ",
-      "body": "同期は、共有フォルダを経由して複数の端末の設定と辞書を統一します。",
+      "body": "同期は、共有フォルダ経由で設定と辞書を統一します。",
       "set": ["@sync"],
       "link": "backup",
       "see": ["privacy"],
