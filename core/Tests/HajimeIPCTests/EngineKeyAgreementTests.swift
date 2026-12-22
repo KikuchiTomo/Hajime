@@ -389,6 +389,25 @@ struct EngineKeyAgreementTests {
         #expect(try passedWhileComposing(Self.characters("hel"), WireKeyInput(key: .backspace, modifiers: Self.plain, isKeypad: false)) == nil)
     }
 
+    /// アプリに渡した Tab は，アプリがタブの文字かフォーカスの移動にする
+    @Test("英字入力の Tab は，日本語にできない語なら，語だけを確定してアプリに渡す．空白は入れない", arguments: [InputStyle.english, .englishAuto])
+    func englishTabAddsNoSpace(style: InputStyle) throws {
+        try settings.update { $0.inputStyle = style }
+        #expect(try passedWhileComposing(Self.characters("abc"), WireKeyInput(key: .tab, modifiers: Self.plain, isKeypad: false)) == "abc")
+        let played = try play(Self.characters("abc") + [.tab] + Self.characters("z") + [.enter], application: "notepad.exe", mode: .japanese)
+        #expect(played.destinations == [.engine, .engine, .engine, .disagreed, .engine, .disagreed])
+        #expect(played.committed == "abcz")
+    }
+
+    @Test("ローマ字入力の Tab は，入力していなければアプリに渡し，入力中はエンジンが受け取る．どちらも空白は入れない")
+    func romajiTab() throws {
+        let idle = try play([.tab], application: "notepad.exe", mode: .japanese)
+        #expect(idle.destinations == [.application])
+        let composing = try play(Self.characters("ka") + [.tab, .enter], application: "notepad.exe", mode: .japanese)
+        #expect(composing.destinations == Array(repeating: .engine, count: 4))
+        #expect(composing.committed == "か")
+    }
+
     @Test("使わない設定のコマンド(パレット・手書き)のキーは，受け取るキーの表に入れずアプリに渡す")
     func disabledCommandsAreNotConsumed() throws {
         let emoji = WireKeyChord(key: .character(text: "e"), modifiers: WireModifiers(shift: false, control: true, alt: true))
