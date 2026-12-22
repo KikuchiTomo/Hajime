@@ -244,8 +244,6 @@ public enum DefaultSettings {
     /// 前に集める語の値の上限．読みが表記の全体を表すと確かめた語には，辞書を作るときにこれより低い値を付けて印にする．
     /// 値が低いだけの語には，読みが表記の一部しか表していない行(「かぶしきがいしゃ」= 中央映画貿易 など)が混じるので，集めない
     public static let exactWordVerifiedValue = -55.0
-    /// 長い名前(人名・作品名・施設名)とみなす読みの最短の長さ(小さい字を除いて数える)．これ以上の名前と丸ごと一致する読みは，打ち間違いとして直さない(KnownWordReading)
-    public static let longNameMinimumReading = 5
     /// 動かさない候補の数．打った読みの全体の候補と，文の一部の文節の候補．
     /// 2026-12-12 の計測(辞書に地名を 17.7 万語足した 2,000 語と，調整用の 1 語 4,000 読み，文節 41,453 個．Zenzai なし)で，
     /// 足した語が 3 番目以内に入る割合は 24% → 84%．1 語の正解は 3 番目以内から外れた語が 0 で，文節は外れた 2，入った 1
@@ -273,38 +271,33 @@ public enum DefaultSettings {
     public static let capitalizedWordHeadCost = 5.0
     /// ローマ字として読めてしまう英単語を探す最長の長さ．打鍵が止まるたびに英単語の辞書を引くので抑える
     public static let maximumWordReadAsRomajiLength = 12
-    /// 打ちかけの子音で終わる英単語(「meeting」→ めえちん + g)を，打鍵が止まったときや文の途中で英単語にする最短の長さ．
-    /// 短い語は，日本語を打っている途中(「handan」の「hand」)と偶然一致しやすい
-    public static let minimumPendingWordLength = 5
     /// 読み全体が英語の辞書の語(「home」)のとき，日本語として変換した一覧に打ったままの英単語を置く位置(0 から数える)．
     /// 日本語の上位 2 つのあと
     public static let typedEnglishWordOffset = 2
     /// 日本語として変換した読みが英語の辞書の語を含むとき(「time」+「で」→ ちめで)に，英単語にした候補(timeで)を並べる位置．
     /// 日本語か英語かを決めつけず，第 1 候補は日本語のままにする．
-    /// 日本語の文の中でもよく使う英単語(data/english/common-words.txt．time・game)は設定の位置(既定は 2 番目．commonEnglishWordPosition)，
-    /// ほかの語は 3 番目(typedEnglishWordOffset)．英単語をローマ字として読んだ読みの，日本語としてのもっともらしさ(対数尤度)が
-    /// commonJapaneseWordPlausibility 以上(それ -7.3，だれ -8.8，あれ -9.9，ため -10.3)ならよく使う日本語なので，
-    /// 助詞の続く読みには並べない．もっともらしさだけでは位置を決めない(てつや -14.1 と がめ -13.8 を分けられない)
+    /// 英単語を含む文のもっともらしさと日本語の文のもっともらしさの差が小さい語(nearEnglishWordMargin まで)は設定の位置(既定は 2 番目)に並べる．
     /// 位置は 1 から数えた何番目か．第 1 候補にはしないので 2 から(englishWordPositionRange)
     public static let commonEnglishWordPosition = 2
     public static let englishWordPositionRange = 2...9
-    /// 文の途中の，よく使う英単語のデータに無い英語の辞書の語(「この」+「mage」+「を」)を英単語にした候補を並べる位置(1 から数えて 5 番目)．
-    /// 日本語の語の一部が英語の辞書の語と重なることが多い(「調べてみrune」)ので，日本語の上位の候補より後ろに置く．
+    /// 差がそれより大きい語(englishWordCandidateMargin まで)を英単語にした候補を並べる位置(1 から数えて 3 番目)．
     /// 範囲の上の端(hiddenEnglishWordPosition)は「表示しない」で，この語を候補に並べない
-    public static let otherEnglishWordPosition = 5
+    public static let otherEnglishWordPosition = 3
     /// 「表示しない」を表す値．設定のファイルと同期のファイルに書く値なので，位置の範囲(englishWordPositionRange)から求めずに数で決める．
     /// 位置の範囲を広げてこの値と重なるときは，設定の形式のバージョン(SettingsSchema)を上げて，書いてある値を移し替える
     public static let hiddenEnglishWordPosition = 10
     public static let otherEnglishWordPositionRange = englishWordPositionRange.lowerBound...hiddenEnglishWordPosition
-    /// よく使う英単語のデータに無い語を文の途中で候補に並べるときの，語の最短の長さ(英字)．
-    /// 4 文字の語は日本語の語の一部と重なりやすい(rune・mono・sake・site)．日本語の 494 文で，4 文字からにすると 50 文，5 文字からにすると数文に候補が出た．
-    /// 選べるのは，文の途中の英単語として調べる最短の長さ(minimumInnerEnglishWordLength)から
-    public static let otherEnglishWordMinimumLength = 5
-    public static let otherEnglishWordMinimumLengthRange = minimumInnerEnglishWordLength...8
+    /// 差の大きい語を候補に並べるときの，語の最短の長さ(英字)．選べるのは，読みの中の英単語として調べる最短の長さ(minimumWordReadAsRomajiLength)から
+    public static let otherEnglishWordMinimumLength = 3
+    public static let otherEnglishWordMinimumLengthRange = minimumWordReadAsRomajiLength...8
+    /// 英単語にしなかった語を候補に並べる，日本語の文との差(対数尤度)．2026-12-22 の計測(EnglishSentence の点．開発用の日本語 11,779 文と，
+    /// 英単語にできなかった 183 文)で，差が 8 までの語を並べると，日本語の文の 1.9% に英単語の候補が付き，183 文のすべてで正しい英単語が候補に入る．
+    /// 差が 4 までなら 0.6% と 145 文．近い語は commonEnglishWordPosition に，ほかの語は otherEnglishWordPosition に並べる
+    public static let englishWordCandidateMargin = 8.0
+    public static let nearEnglishWordMargin = 4.0
+    /// ローマ字として読める拡張子の前の語(「それ。ご」の それ)を，よく使う日本語とみなす，読みのもっともらしさ(対数尤度)の下限
     public static let commonJapaneseWordPlausibility = -10.5
-    /// 文の途中の英単語(「この」+「game」+「で」)を候補に並べるときの，語の最短の長さ(英字)と，調べる読みの長さの上限(文字)．
-    /// 短い語(「are」「one」)は日本語の中にたまたま現れやすい．長い読みは区切りの組み合わせが増えるので調べない
-    public static let minimumInnerEnglishWordLength = 4
+    /// 英単語にした候補を探す読みの長さの上限(文字)．長い読みは区切りの組み合わせが増えるので調べない
     public static let maximumEnglishAlternativeReadingLength = 40
     /// 英語の辞書の語を，読みが日本語らしくないことから英語と見分ける読みの最短の長さ(文字)．
     /// 1 文字の読み(「chi」→ ち)は，もっともらしさが日本語の語でも低く出るので見分けない
@@ -314,30 +307,23 @@ public enum DefaultSettings {
     public static let minimumTopLevelDomainLength = 2
     /// 1 回の見分けで，読みの中から英単語にする語の数の上限(「filewosaveshita」の file と save)
     public static let maximumWordsReadAsRomaji = 4
-    /// ローマ字として読めてしまう英単語を英単語とみなすときに，日本語として読んだときと比べる手間(対数尤度)．
-    /// 英単語の後ろの日本語のもっともらしさからこれを引いたものが，全体を日本語として読んだときより大きければ英単語にする．
-    /// 「gitwotukau」(ぎとぉつかう -52 に対し，を使う -16)は英単語にし，「kitte」(切手 -13 に対し，て -9)は日本語のままにする
-    public static let wordReadAsRomajiCost = 15.0
-    /// 英単語の前と後ろを別々に日本語として読んだもっともらしさの和が，文全体を日本語として読んだときをこれより上回らなければ英単語にしない．
-    /// 英単語の字数の分だけかなが減るので，短い側が有利になる偏りを打ち消す(「さかなとにく」の nato，「ちゃがいや」の gait は 10 前後．
-    /// 本物の英単語を打った開発用の文は 27 以上だったが，評価の romaji 軸で issue・garage が日本語に壊れたため既定は 0 に戻した)．0 にすると上回るだけで英単語にする(同じビルドで比べるために差し替えられる)
-    nonisolated(unsafe) public static var wordReadAsRomajiSentenceGain = 0.0
-    /// 終わりがかなの区切りに合う，よく使う英単語のデータに無い語(「raga」)を文の途中で英単語とみなすときの手間．日本語の語の終わりと助詞に
-    /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
-    /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
-    public static let rareWordReadAsRomajiCost = 23.0
-    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語を英単語とみなす最短の長さ(「see」「gee」は みせえへん・すげえ に重なる)
-    public static let minimumRareWordReadAsRomajiLength = 4
-    public static let maximumForeignPlausibilityPerCharacter = -11.0
-    /// 日本語の語の途中から始まる英単語(「さかなとにく」の nato，「たいぽ」の ipo)の手間．文の全体の差がこれより大きいときだけ英単語にする．
-    /// 開発用の文で誤って割ったものの差は 0〜23(魚なと肉 が 21.2，まちがえてた + ipo + して が 22.8)だった．
-    /// 日本語が辞書の語だけで読めるときに限る(JapaneseWordSplit)ので，本物の英単語にはほとんど当たらない
-    public static let wordSplitAtStartCost = 28.0
-    /// 日本語の語の途中で終わる英単語の手間．本物の英単語も，終わりの子音が次のかなに付いて日本語の語に見える(「わたしのいぶしゃふるい」の
-    /// ibus + は が 24.6)ので，始まりより小さくする．誤って割ったものは 21 まで(らゔぇっとした の vet が 17.5)
-    public static let wordSplitAtEndCost = 23.0
-    /// 途中で割らないようにするカタカナの語の，読みの最短の長さ
-    public static let minimumSplitLoanwordLength = 3
+    /// 英単語を含む文のもっともらしさを求めるときに，英単語の代わりに置く名詞の読み(データ)．前後の日本語とのつながりも含めて 1 回で変換し，
+    /// 名詞を英単語に替えたときの割合(EnglishLexicon.logRatio)を足す．英単語の前と後ろを別々の文として変換すると，切った所のつながりの
+    /// 不自然さが点に入らず，日本語の語の途中を英単語にしてしまう(「さかな」+「く」)．
+    /// 2026-12-22 の計測(開発用の日本語の文と英単語入りの文)で，日本語の誤りを 10 件にそろえたときの英単語の誤りは，普通名詞(データ)が 65，
+    /// サ変名詞(テスト)が 79，固有名詞(グーグル)が 99，品詞の分からない 1 文字が 127 だった
+    public static let englishWordPlaceholder = "でーた"
+    /// 英単語とみなすのに，日本語として読んだ文を上回らなければならない差(対数尤度)．どちらの点も同じ物差しなので 0．
+    /// 上げると英単語になりにくくなる．2026-12-22 の計測(開発用の日本語 11,840 文と英単語入りの 2,958 文)の誤りは，0 で日本語 5・英単語 226，
+    /// +1 で 3・255，-1 で 12・204 だった
+    public static let englishWordMargin = 0.0
+    /// 差がこれより大きい語は，文字のつながりの言語モデルで確かめずに英単語にする(変換の回数を減らすため．EnglishSentence)．
+    /// 2026-12-22 の計測(開発用の英単語入りの文)で，言語モデルで日本語に戻った語の差は 5 まで，必ず通す例(せえへんの の see)で 8.6 だった
+    public static let clearEnglishWordMargin = 12.0
+    /// 回数のデータが無いときの，どの英単語にも使う割合の対数．回数のデータの語の真ん中あたり
+    public static let uncountedEnglishWordLogRatio = -8.0
+    /// 「.」の後ろを拡張子と日本語に分けるとき(「main.pywo」)に，分けずに読んだときと比べる手間(対数尤度)
+    public static let fileNameEndingCost = 15.0
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
     /// 日本語の語は -2.7(きょう)〜 -7.1(きて)，ローマ字として読めても日本語でない並びは -8.8(て)〜 -14 だった
     public static let minimumJapanesePlausibilityPerCharacter = -7.5
@@ -430,10 +416,32 @@ public enum DefaultSettings {
     public static let contextFreeCandidateCount = 3
     /// KeyEditSearch の手間を，Zenzai の訂正の手間(隣のキーとの取り違え 1 回で 2)にそろえる倍率
     public static let keyEditCostScale = 2.0
-    /// 直すかどうかを比べる点数(ReadingCorrection.rank)で，変換のもっともらしさの差に掛ける重みと，手間に掛ける重み．
-    /// 評価の文(core/Evaluation/typo-correction.tsv)で，正しい文を誤って直さない範囲で直せる文が最も多くなる値を選んだ
-    public static let correctionPlausibilityWeight = 0.25
-    public static let correctionCostWeight = 3.0
+    /// 打ち間違いが起きる割合(TypingErrorModel)．
+    /// - perKey: 打ったあとに直されずに残った打ち間違いの，1 打あたりの割合．英語の打鍵 1.36 億回の記録から 1.167%
+    ///   (Dhakal et al., Observations on Typing from 136 Million Keystrokes, CHI 2018)
+    /// - 種類の割合: 日本語のローマ字の打鍵で直された誤り 4,808 組の図(抜け 19.5%，余分 19.1%，取り違え 61.0%，入れ替え 0.4%．図の長さから読んだ値)
+    ///   (Baba and Suzuki, How Are Spelling Errors Generated and Corrected?, ACL 2012 の Figure 3)
+    /// - neighbor: 取り違えと余分のうち隣のキーの割合．使える統計が見つからなかったので，半分ずつの仮の値にした．
+    ///   30% から 90% まで変えても，直す数はほとんど変わらない(docs/specs/REQUIREMENTS.md の R-02)
+    public static let typingErrorRates = TypingErrorModel.Rates(perKey: 0.01167, omission: 0.195, insertion: 0.191, substitution: 0.610,
+                                                                transposition: 0.004, neighbor: 0.5)
+    /// 綴りの覚え違いの割合(SpellingHabits)．Web の文 4,236 万行(zenz-v2.5-dataset の Common Crawl に由来する部分)で，覚え違いの綴りと正しい綴りが出た数から求めた(2026-12-22)．
+    /// 確定した文に残ったものだけを数えているので，打ったときの割合はこれより大きいはずだが，補正の材料には控えめな側に置く
+    /// - duAsZu: 見ずらい・使いずらい・気ずく・近ずく など 575 / 正しい綴り 24,897
+    /// - zuAsDu: 少しづつ・ひとつづつ・うなづ 2,170 / 15,591
+    /// - haAsWa: こんにちわ・こんばんわ・それでわ・でわない・にわ、・わたしわ 1,448 / 371,840
+    /// - longOAsU: とうりに・とうりです・とうりの・とうくに・おうきい など 31 / 5,916
+    /// - iuAsYuu: そうゆう・どうゆう・こうゆう・とゆう・てゆう 1,660 / 1,061,777
+    public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156)
+    /// 辞書での見立ても合わせた確率が，これより低ければ直さない(apply)・示さない(suggest)．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる
+    public static let correctionDictionarySupport = (apply: 0.5, suggest: 0.1)
+    /// 打ったとおりの読みに対する比がこれ以下の直した読みは，判定に効かないので，辞書での見立てを求めない(変換を減らすため)
+    public static let negligibleCorrectionOdds = 0.01
+    /// 直した読みが本当に打とうとしたものである確率(ReadingCorrectionRule)が，どれだけ高ければ自動で直すか(apply)，「もしかして」と示すか(suggest)．
+    /// 直しそこねても Tab 1 回で直せるが，正しい語を変えると，気づいて戻す手間がかかり，気づかずに送ることもある．
+    /// 標準の 99% は，この重さの違いを約 100 倍とみたもの．迷うときは変えずに示すだけにする
+    public static let correctionProbabilities = (cautious: (apply: 0.999, suggest: 0.75), standard: (apply: 0.99, suggest: 0.5),
+                                                 aggressive: (apply: 0.9, suggest: 0.25))
     /// KeyEditSearch の打ち間違いの手間(隣のキー・母音どうし・同じキーは起きやすいので小さい)
     public static let keyEditCosts = (neighborSubstitution: 1.0, substitution: 2.0, easyOmission: 1.5, omission: 2.5,
                                       easyInsertion: 1.0, insertion: 2.0, transposition: 1.0, samePronunciation: 0.5,
@@ -441,13 +449,6 @@ public enum DefaultSettings {
     /// 打ち間違いを探す幅．広いほど見つけやすいが遅い．4 で 1 文 0.2 秒以内(Zenzai small，Apple Silicon)
     public static let typoCorrectionBeamSize = 16
     public static let typoCorrectionTopK = 32
-    /// 直した読みが打ったままの読みより，対数確率でいくつ以上よければ直すか．
-    /// 「こんにちは」を「こんいちば」にするような誤った訂正(差 1.9)を避け，「ようですね」→「よいですね」(差 3.6)は直す
-    public static let readingCorrectionMargin = 5.5
-    /// 差がこれ以上で readingCorrectionMargin に届かないときは，直さずに「もしかして」として示し，Tab で直せるようにする
-    public static let readingSuggestionMargin = 4.0
-    /// 1 か所の直し(手間がこれ以下)は，Zenzai の点数の差(ReadingCorrection.score)だけでも直す・示す(前の決まり)
-    public static let singleEditCost = 2.0
     /// 再変換できる文字の長さの上限(選んだ文字と読み)．長い文を選んだまま押しても重くならないよう抑える
     public static let maximumReconversionLength = 64
     /// Space で変換したあと，裏で求めている打ち間違いの訂正を待つ長さの上限(秒)．
@@ -462,13 +463,6 @@ public enum DefaultSettings {
     public static let reviewCorrectionTimeoutRange = 5.0...60.0
     /// 変換できない読み(英字が残るなど)のもっともらしさの代わりに使う値．ふつうの読みより十分低い
     public static let unconvertiblePlausibility = -60.0
-    /// 1 か所の直しを Zenzai の点数の差だけで直す境目(#52 より前の決まりと同じ)
-    public static let readingCorrectionScoreMargin = 3.0
-    /// 1 か所の直しを Zenzai の点数の差だけで「もしかして」と示す境目
-    public static let readingSuggestionScoreMargin = 2.0
-    /// 音の変わらない書き誤り(見ずらい → 見づらい)は，変換のもっともらしさの差がこれ以上なら「もしかして」と示す．
-    /// かなの並びを見る言語モデルは書き分けの誤りを見分けにくく，辞書の語に切れるかどうかが決め手になるため
-    public static let samePronunciationSuggestionGain = 6.0
     /// 「nn」のあとの母音・y を な行に読み替えた読み(NasalRereading．konnichiha → こんにちは)を「もしかして」と示す境目．
     /// 読み替えた読みの変換のもっともらしさが，打ったとおりの読みよりこれ以上高いときに示す．
     /// 評価の文(core/Evaluation/nasal-suggestion.tsv)の差の分布で決めた．な行のつもりの語は差が 4 以上に集まり(こんいちは → こんにちは は 10.8)，
@@ -496,8 +490,6 @@ public enum DefaultSettings {
     public static let maximumRememberedNasalRereadings = 8
     /// 読み替えを試す最短のキーの数(onna)．打ち間違いの見直し(minimumKeysForLiveCorrection)より短い語も試す
     public static let minimumKeysForNasalRereading = 4
-    /// 同じキーを続けて 2 回打ってしまった誤り(「koonnichiha」)を直す手間．近くのキーを余分に打った誤りの手間(3.0)より小さくする
-    public static let repeatedKeyCost = 2.0
     /// 同じキーを続けて打った箇所のうち，1 回にして試す箇所の数の上限．1 か所ごとに Zenzai に問い合わせるので抑える
     public static let maximumRepeatedKeyVariants = 2
     /// ライブ変換で，打鍵が止まったときに打ち間違いを探す最短のキーの数．短い読みは見間違えやすく，直す意味も薄い
@@ -600,9 +592,16 @@ public enum DefaultSettings {
     /// 入力中の表示(ライブ変換)で Zenzai を使ってよい 1 回の時間の目安(秒)．Zenzai の変換の時間の移動平均がこれを超える環境では，
     /// 打鍵が止まる前の表示に Zenzai を使わない(R-01 の 1 キー 50ms に，Zenzai 以外の処理と DLL との往復の分を残す)
     public static let zenzaiTypingBudget = 0.025
+    /// 1 つの操作(キー・確定・Space・入力欄の移動)の中で，言語モデル(Zenzai と Jinen)の計算を待つ時間の上限(秒)．
+    /// 固まるのを防ぐためだけのもの．精度を下げないよう，ふつうの使い方では届かない長さにする(ほかの処理と CPU を取り合う 2 スレッドの測定で，
+    /// 待ちの最大は 0.63 秒．2.5 秒に届いた回は 240 回中 0)．過ぎたら Zenzai を使わない変換で答え，計算は裏で続ける．
+    /// Windows と Linux の入力側は，3 秒(protocol/schema.json の engineStallMilliseconds)答えないとエンジンが固まったと見なすので，それより短くする
+    public static let inputWaitLimit = 2.5
+    /// 上限を過ぎたあと，言語モデルに使わないもう 1 つの変換器の順番を待つ時間(秒)．この変換器は 1 回の計算が短いので，ふつうは待たない
+    public static let lightConverterGrace = 0.1
     /// プロセスを終えるとき，学習と記録を書き出すために待つ時間の上限(秒)．裏の推論が変換器を放すまでの時間に使う
     public static let exitFlushLimit = 1.0
-    /// 終わるように頼まれてから，書き出しが済まなくてもプロセスを終えるまでの時間(秒)．サインアウトやシャットダウン・更新を待たせない
+    /// 終わるように頼まれてから，書き出しが済まなくてもプロセスを終えるまでの時間(秒)．サインアウトやシャットダウンを待たせない
     public static let exitLimit = 3.0
     /// Zenzai の変換の時間の移動平均で，新しく測った時間に掛ける重み
     public static let zenzaiCostSmoothing = 0.3
@@ -1086,8 +1085,6 @@ public enum DefaultSettings {
 
     // MARK: 手のずれ・うろ覚えの語・動的なユーザー辞書・コマンド・変換マクロ
 
-    /// 手の置き場所のずれを戻した並び(HandShift)に足す手間．ずれは 1 回の誤りなので，同じキーの重なり(repeatedKeyCost)と同じ重さにする
-    public static let handShiftCost = 2.0
     /// うろ覚えの読み(LooseReadings)を試す読みの長さ
     public static let minimumLooseReadingLength = 3
     public static let maximumLooseReadingLength = 14
@@ -1116,8 +1113,8 @@ public enum DefaultSettings {
     /// 同梱の英単語のデータのファイルの名前(アプリの中・インストール先に置く)と，大きさの上限
     public static let bundledEnglishWordFileName = "english-words.txt"
     public static let maximumEnglishWordFileBytes = 4 * 1024 * 1024
-    /// 日本語の文の中でもよく使う英単語のデータのファイルの名前(このリポジトリで書いた一覧．英単語のデータと同じ形)
-    public static let bundledCommonEnglishWordFileName = "common-words.txt"
+    /// 同梱する，日本語の文の中に英単語が出る回数のデータのファイル名(R-02)
+    public static let bundledEnglishWordFrequencyFileName = "word-counts.txt"
     /// 設定の画面で項目名の横に出す，その設定で出る候補の見本(打った文字と候補)．説明の文の代わりに見本で違いを見せる．
     /// どれも本物のエンジンで実際にその候補が出ることを SettingsExampleTests で確かめる(Windows の strings.rs の同じ名前の見本も同じ値．make check で比べる)
     public static let emojiConversionExample = (reading: "びーる", candidate: "🍺")

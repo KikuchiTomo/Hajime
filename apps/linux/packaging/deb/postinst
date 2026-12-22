@@ -1,9 +1,9 @@
 #!/bin/sh
-# 同梱のモデルと辞書を，入れるときに確かめて記録する(利用者の初めての起動が，確かめ終えるまで待たされないようにする)．
+# 同梱のモデルと辞書を確かめて記録し，動いている前の版のエンジンを終わらせる．
 # 失敗しても，起動のときに確かめるだけなので，入れるのは続ける
 set -e
 if [ "$1" = configure ]; then
-    /usr/lib/hajime-ime/hajime-engine-host --verify-installation || true
+    /usr/lib/hajime-ime/finish-install || true
     # 初めて入れたとき($2 は前に設定した版)．デスクトップは，入れた入力メソッドをログインのときに見つける
     if [ -z "${2:-}" ]; then
         echo "Hajime IME: ログアウトして，再度ログインすると使用できます．"

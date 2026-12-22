@@ -20,8 +20,8 @@ public final class EnglishTermLexicon: EnglishLexicon {
         base.suggestions(for: text)
     }
 
-    public func isCommonWord(_ word: String) -> Bool {
-        base.isCommonWord(word)
+    public func logRatio(of word: String) -> Double {
+        base.logRatio(of: word)
     }
 
     /// 小文字で打った語だけを辞書の書き方にする．大文字を含めて打った語は打ったとおりにする

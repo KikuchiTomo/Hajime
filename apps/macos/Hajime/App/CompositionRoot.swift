@@ -114,7 +114,7 @@ final class CompositionRoot {
         // 英単語かどうかは，同梱の英単語のデータでも答える(OS や入っている辞書によらず同じ語を英単語にする)
         let spellChecker: any EnglishLexicon = Bundle.main.resourceURL.map {
             EnglishWordListLexicon(SpellCheckerLexicon(), words: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)),
-                                   commonWords: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)))
+                                   frequencies: EnglishWordFrequencyFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName)))
         } ?? SpellCheckerLexicon()
         self.lexicon = EnglishTermLexicon(spellChecker, terms: englishTerms)
         self.candidatePanel = CandidatePanelController()
@@ -155,6 +155,9 @@ final class CompositionRoot {
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
         let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
         engine.apply(settings.current)
+        // 回数だけを書く(読みや表記は書かない)
+        let engineLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "engine")
+        engine.onOverdue = { engineLog.notice("変換の計算が上限の時間で終わらなかったので，AI を使わない変換で答えました(起動してから \($0, privacy: .public) 回目)") }
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく
         engine.warmUp()

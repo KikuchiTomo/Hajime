@@ -212,7 +212,7 @@ struct PredictionSourceScenarioTests {
     private static func typoConverter() -> FakeConverter {
         let converter = FakeConverter(["ありがとう": [("ありがとう", nil)]])
         converter.corrections["arigatoi"] = [
-            ReadingCorrection(keys: "arigatou", reading: "アリガトウ", score: 0.5, cost: 2.5),
+            ReadingCorrection(keys: "arigatou", reading: "アリガトウ", score: -2, cost: 2.5),
             ReadingCorrection(keys: "arigatoi", reading: "アリガトイ", score: -9, cost: 0),
         ]
         converter.predictionTexts["ありがとう"] = ["ありがとうございます"]

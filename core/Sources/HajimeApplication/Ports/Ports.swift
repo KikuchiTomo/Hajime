@@ -108,7 +108,8 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 打鍵が止まる前の入力中の表示(ライブ変換)を求めているあいだは true．文脈を見る変換(Zenzai)が 1 キーの時間に
     /// 収まらない環境(GPU の無い Windows など)では，そのあいだ Zenzai を使わずに求め，打鍵が止まったときや Space では使う
     func setTyping(_ typing: Bool)
-    /// キーの処理を始めた(true)・終えた(false)．処理の中で変換を求めるとき，裏で動いている言語モデルの推論を待たず，途中でやめさせてよい
+    /// キーの処理を始めた(true)・終えた(false)．処理の中で変換を求めるとき，裏で動いている言語モデルの推論を待たず，途中でやめさせてよい．
+    /// 待つ時間は，始めてから合わせて DefaultSettings.inputWaitLimit まで
     func setUrgent(_ urgent: Bool)
     /// 打鍵の経路で，手元に無い変換を待たずに裏で求めるか．true のあいだ，まだ求めていない読みの candidates(for:) は空を返し，
     /// 裏で求め終えたら setArrivalObserver の処理を呼ぶ．変換を裏で求められない変換器では何もしない(今までどおり待って求める)
@@ -297,13 +298,14 @@ public protocol EnglishLexicon: AnyObject {
     func suggestions(for text: String) -> [String]
     /// 小文字で打った単語の決まった書き方(「openai」→ OpenAI．R-24)．決まっていなければ nil(打ったとおりにする)
     func spelling(of word: String) -> String?
-    /// 日本語の文の中でもよく使う英単語か(「game」「time」)．文の途中の語を，英単語にした候補として並べるかどうかに使う(R-02)
-    func isCommonWord(_ word: String) -> Bool
+    /// 日本語の文の中で，物差しにする名詞(DefaultSettings.englishWordPlaceholder)の代わりに word が出る割合の対数．
+    /// ローマ字として読めてしまう英単語を，日本語として読んだ文と比べるのに使う(R-02)
+    func logRatio(of word: String) -> Double
 }
 
 extension EnglishLexicon {
     public func spelling(of word: String) -> String? { nil }
-    public func isCommonWord(_ word: String) -> Bool { false }
+    public func logRatio(of word: String) -> Double { DefaultSettings.uncountedEnglishWordLogRatio }
 }
 
 @MainActor
@@ -383,6 +385,13 @@ public protocol EnglishTermProviding: AnyObject {
 public protocol EnglishWordProviding: AnyObject {
     /// 同梱の英単語のデータ．読めなければ nil(OS のスペルチェッカーだけを使う)
     var englishWords: EnglishWordList? { get }
+}
+
+/// 日本語の文の中に英単語が出る回数のデータを渡すポート(R-02)．データは端末の中にあり，通信しない
+@MainActor
+public protocol EnglishWordFrequencyProviding: AnyObject {
+    /// 同梱の回数のデータ．読めなければ nil(どの語も同じ割合とみなす)
+    var englishWordFrequencies: EnglishWordFrequencies? { get }
 }
 
 /// 読みから絵文字を引くポート(「なく」→ 😢)．データは端末の中にあり，通信しない
