@@ -7,12 +7,12 @@
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 destination=${1:-"$root/../models"}
-version="0.6.0"
+version="0.6.1"
 # https://github.com/KikuchiTomo/hajime-dictionary の Releases
 url="https://github.com/KikuchiTomo/hajime-dictionary/releases/download/v$version/hajime-dictionary-$version.tar.gz"
-expected="d09f0ad7d66deb02c583927bdfb9150ad30b7b60ff921586d8334d64eb9b2a3a"
+expected="34147bfafc2ba57f0117d64cb8e16199591ab248321b50de35976e3d2747bdb4"
 # 展開した Dictionary/SHA256SUMS の SHA-256(BundledDictionary.expectedManifestSHA256 と同じ値)
-manifest="0e7684688257ad57d2d14ca77ab137b4b7d2e2e6b66c7a1c8c084236ae198d1c"
+manifest="d9e47d9c8c17d3e3d572b314ec295f071261dae6f22bc2714818a44d7fb0d0e7"
 
 directory="$destination/hajime-dictionary-$version"
 if [ -f "$directory/Dictionary/SHA256SUMS" ] && echo "$manifest  $directory/Dictionary/SHA256SUMS" | shasum -a 256 -c - >/dev/null 2>&1; then

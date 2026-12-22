@@ -83,7 +83,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - versionString: エンジンに渡すアプリのバージョンの文字列
     ///   - zenzai: 確かめ済みの Zenzai モデル(small)．nil なら Zenzai を使わない
     ///   - fastZenzai: 確かめ済みの速さを優先する Zenzai モデル(xsmall)．nil なら設定にかかわらず zenzai だけを使う
-    ///   - dictionaryDirectory: かな漢字変換の辞書(louds/・cb/・p/・mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
+    ///   - dictionaryDirectory: かな漢字変換の辞書(dictionary.pack か louds/・cb/・p/ と，mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
     ///   - readingIndexFile: 辞書と一緒に作った索引(ReadingIndex)のファイル．nil か，形が合わなければ，起動のあとで裏で辞書の本文から作る
