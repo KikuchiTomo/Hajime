@@ -81,6 +81,20 @@ public enum SentenceEnding {
         endings.filter { reading.count > $0.count && reading.hasSuffix($0) }.max { $0.count < $1.count }
     }
 
+    /// 入力の全体が 1 語の固有名詞か(松野，高岩)．前の文が続いていないとき，名前だけを打ったのか，終助詞で終わる文(待つの，高いわ)を打ったのかは
+    /// 読みからは決まらないので，1 番目を変えず，終助詞で終わる文を 2 番目に出す
+    /// - Parameter preceding: 入力位置の前の文字
+    public static func isWholeName(_ candidate: Candidate, preceding: String) -> Bool {
+        guard candidate.words.count == 1, candidate.words[0].nameKind != nil else { return false }
+        return preceding.last.map { $0.isNewline || DefaultSettings.languageModelSentenceEnds.contains($0) } ?? true
+    }
+
+    /// 1 番目を変えずに，found を 2 番目に置いた並び
+    public static func placingSecond(_ found: Candidate, in candidates: [Candidate]) -> [Candidate] {
+        guard let first = candidates.first, first.text != found.text else { return candidates }
+        return [first, found] + candidates.dropFirst().filter { $0.text != found.text || $0.readingCount != found.readingCount }
+    }
+
     /// 文を終われる形の 1 番目(first)に対して，文末の点で比べてよい候補か．終助詞で終わり，その前の部分が 1 番目と違う文(高岩 に対する 高いわ，機能さ に対する 昨日さ)．
     /// 終わりの名詞をかなにしただけの文(あの世 に対する あのよ)と，読みのままの文は，どちらも文を終われて「。」の点では決められないので，比べない
     public static func isRival(_ candidate: Candidate, of first: Candidate, reading: String) -> Bool {

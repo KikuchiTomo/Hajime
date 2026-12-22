@@ -206,6 +206,11 @@ public struct CombinedSelectionJob {
         }
         let current = items[first].candidate
         let endsSentence = SentenceEnding.proposal(for: current, reading: sources.reading) == nil
+        // 入力の全体が 1 語の名前なら，1 番目を変えない(2 番目には，変換器の側で終助詞で終わる文を置く)
+        guard !(endsSentence && SentenceEnding.isWholeName(current, preceding: sources.tableContext)) else {
+            endContenders = []
+            return
+        }
         // 点の差に関わらず比べる(合議の前の選び直しと答えが割れないように)．採点が残っていれば待つ
         let compared = items.indices.filter { $0 != first && (!endsSentence || SentenceEnding.isRival(items[$0].candidate, of: current, reading: sources.reading)) }
         guard compared.allSatisfy({ items[$0].failed || items[$0].scoredModels >= modelCount }) else { return }

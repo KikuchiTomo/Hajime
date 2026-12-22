@@ -77,4 +77,30 @@ struct SentenceEndingTests {
         #expect(SentenceEnding.proposal(for: sentence([winter, mark]), reading: "ふゆよ")?.text == "冬よ")
         #expect(SentenceEnding.proposal(for: sentence([foreign, mark]), reading: "らいよ") == nil)
     }
+
+    @Test("終われる形の 1 番目は，終助詞の前が違う文とだけ文末の点で比べる")
+    func comparesDifferentSentences() {
+        let particle = Word(text: "わ", readingCount: 1, startsWithParticle: true, endsWithParticle: true, endsWithSentenceFinalParticle: true)
+        let high = Word(text: "高い", readingCount: 3, startsWithPredicate: true, endsWithInflectedWord: true)
+        let rock = sentence([Word(text: "高岩", readingCount: 4, startsWithNoun: true)])
+        let tall = sentence([high, particle])
+        #expect(SentenceEnding.isRival(tall, of: rock, reading: "たかいわ"))
+        // 終わりの名詞をかなにしただけの文と，読みのままの文は比べない
+        #expect(!SentenceEnding.isRival(tall, of: sentence([high, Word(text: "輪", readingCount: 1, startsWithNoun: true)]), reading: "たかいわ"))
+        #expect(!SentenceEnding.isRival(sentence([Word(text: "たかい", readingCount: 3), particle]), of: rock, reading: "たかいわ"))
+        #expect(SentenceEnding.ending(of: "いくよね") == "よね")
+        #expect(SentenceEnding.ending(of: "ね") == nil)
+    }
+
+    @Test("入力の全体が 1 語の名前なら，前の文が続いているときのほかは，名前とみる")
+    func recognizesWholeName() {
+        let name = sentence([Word(text: "高岩", readingCount: 4, startsWithNoun: true, nameKind: .person)])
+        #expect(SentenceEnding.isWholeName(name, preceding: ""))
+        #expect(SentenceEnding.isWholeName(name, preceding: "そうですか。"))
+        #expect(!SentenceEnding.isWholeName(name, preceding: "ずっと"))
+        #expect(!SentenceEnding.isWholeName(sentence([Word(text: "雨音", readingCount: 3, startsWithNoun: true)]), preceding: ""))
+        let tall = Candidate(text: "高いわ", readingCount: 4, origin: .engine(id: 2))
+        let other = Candidate(text: "高井和", readingCount: 4, origin: .engine(id: 3))
+        #expect(SentenceEnding.placingSecond(tall, in: [name, other, tall]).map(\.text) == ["高岩", "高いわ", "高井和"])
+    }
 }

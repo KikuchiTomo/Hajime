@@ -436,7 +436,7 @@ MainActor.assumeIsolated {
                 func flags(_ word: Candidate.Word) -> String {
                     (word.startsWithNoun ? "名" : "") + (word.startsWithPredicate ? "用" : "") + (word.startsWithParticle ? "助" : "")
                         + (word.startsWithConjunctiveParticle ? "接" : "") + (word.isFunctionWord ? "付" : "") + (word.endsWithParticle ? "/助" : "")
-                        + (word.endsWithSentenceFinalParticle ? "/終" : "") + (word.endsWithInflectedWord ? "/活" : "") + (word.cannotModifyNoun ? "/副" : "")
+                        + (word.endsWithSentenceFinalParticle ? "/終" : "") + (word.endsWithInflectedWord ? "/活" : "") + (word.cannotModifyNoun ? "/副" : "") + (word.nameKind.map { "/" + $0.rawValue } ?? "")
                 }
                 if let mark = reading.firstIndex(of: "=") {
                     let words = session.alignedWords(of: String(reading[reading.index(after: mark)...]), reading: String(reading[..<mark])) ?? []
