@@ -166,15 +166,18 @@ static class Program {
             Log("打った"); Note("待つあいだの変化", changes.ToString());
             Press(0x20); Thread.Sleep(1200); Log("変換した"); Note("確定する前", Counts());
             Press(0x0D); Thread.Sleep(600); Log("確定した"); Note("確定した後", Counts());
-        } else if (mode.StartsWith("fast-") || mode.StartsWith("fast1-")) {
+        } else if (mode.StartsWith("fast-") || mode.StartsWith("fast1-") || mode.StartsWith("enter-")) {
+            // enter- は，Tab の代わりに，アプリが 2 つ目の Enter で次の欄へ移る画面
             // Enter，Tab，続けて字を，返事を待たずに打つ．fast-<間隔>-<A か B>．元の欄に入った字の数を出す
             int interval = int.Parse(mode.Split('-')[1]); Control other = mode.EndsWith("A") ? (Control)secret : scoped;
             window.Dispatcher.Invoke(new Action(() => { foreach (var field in new Control[] { plain, secret, scoped }) field.IsTabStop = field == other; }));
+            bool byEnter = mode.StartsWith("enter-");
+            if (byEnter) window.Dispatcher.Invoke(new Action(() => { box.AcceptsReturn = false; box.KeyDown += (sender, e) => { if (e.Key == Key.Enter) { other.Focus(); e.Handled = true; } }; }));
             int bad = 0, letters = 0, stuck = 0; expected = "aabbbcdefgh"; int broken = 0;
             int times = mode.StartsWith("fast1-") ? 1 : 20;
             for (int i = 1; i <= times; i++) {
                 Reset(); gap = interval;
-                Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x09); Type(expected);
+                Type("kyouhaiitenkidesune"); Press(0x0D); Press(byEnter ? (ushort)0x0D : (ushort)0x09); Type(expected);
                 gap = -1; Thread.Sleep(limited ? 25000 : 3000);
                 string text = Text();
                 // 文は「ね」で終わる．そのあとにあるのが，続けて打った字

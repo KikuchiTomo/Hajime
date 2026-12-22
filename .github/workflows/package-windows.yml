@@ -35,6 +35,8 @@ jobs:
           - { part: form-044, package: release, cases: "0:form-0:1 0:form-30:1 0:form-80:1 1:form-30:1 0:clear:1 1:clear:1" }
           - { part: edge, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:edge-0:1 0:edge-30:1 0:edge-80:1" }
           - { part: edge-044, package: release, cases: "0:edge-0:1 0:edge-30:1 0:edge-80:1" }
+          - { part: enter, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:enter-0-A:1 0:enter-0-B:1 0:enter-30-A:1 0:enter-30-B:1 0:enter-80-A:1 0:enter-80-B:1" }
+          - { part: enter-044, package: release, cases: "0:enter-0-A:1 0:enter-0-B:1 0:enter-30-A:1 0:enter-30-B:1 0:enter-80-A:1 0:enter-80-B:1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
