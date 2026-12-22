@@ -1,8 +1,10 @@
 // WPF の TextBox で，組み立て中にアプリが欄を空にしたときの動きを見る(tools/windows/check_wpf_clear.ps1 が組み立てて動かす)．
-//   wpf_clear.exe <kana|convert|live>
+//   wpf_clear.exe <kana|convert|live|soon|restart>
 //     kana     空にせず「kyou」を変換して確定する(IME が働いているかを見る)
 //     convert  「koohiimame」を変換してから空にし，次の文を打つ
 //     live     変換する前(組み立て中)に空にし，次の文を打つ
+//     soon     窓を開いて IME を選んだ直後に打つ(エンジンにつながる前に打った字が，英字のまま残らないか)
+//     restart  エンジンを止めて起動し直し，すぐに打つ(同じ)
 // 1 行ずつ「段階<タブ>欄の文字」を書く．アプリが落ちれば「終わり」の行が出ない
 using System;
 using System.Collections.Generic;
@@ -85,12 +87,25 @@ static class Program {
         window.Dispatcher.Invoke(new Action(() => {
             window.Activate(); SetForegroundWindow(new WindowInteropHelper(window).Handle); box.Focus(); Activate();
         }));
-        Thread.Sleep(2500);
+        if (mode != "soon") Thread.Sleep(2500);
         Log("始め 前の窓=" + Foreground());
         if (mode == "kana") {
             Type("kyou"); Thread.Sleep(1200); Log("打った");
             Press(0x20); Thread.Sleep(1200); Log("変換した");
             Press(0x0D); Thread.Sleep(500); Log("確定した");
+        } else if (mode == "soon" || mode == "restart") {
+            if (mode == "restart") {
+                Type("ka"); Press(0x0D); Thread.Sleep(300);
+                foreach (var engine in System.Diagnostics.Process.GetProcesses()) {
+                    if (engine.ProcessName != "hajime-engine-host" && engine.ProcessName != "hajime-engine") continue;
+                    string path = engine.MainModule.FileName;
+                    engine.Kill(); engine.WaitForExit();
+                    System.Diagnostics.Process.Start(path);
+                }
+                Log("起動し直した");
+            }
+            Type("kyouhaiitenkidesune"); Log("打った"); Thread.Sleep(mode == "restart" ? 12000 : 3000); Log("待った");
+            Press(0x0D); Thread.Sleep(600); Log("確定した");
         } else {
             Type("koohiimame"); Thread.Sleep(1500); Log("打った");
             if (mode == "convert") { Press(0x20); Thread.Sleep(1200); Log("変換した"); }
