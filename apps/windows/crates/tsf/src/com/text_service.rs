@@ -7,6 +7,7 @@ use super::langbar::{self, Anchor, InputModeItem};
 use super::launch;
 use super::phonetic;
 use super::preserved::{self, Preserved};
+use super::probe;
 use super::timer;
 use super::ui_element::UiElement;
 use crate::filter;
@@ -137,6 +138,7 @@ struct Inner {
     refusal: Refusal,
     /// IMM32 のアプリに送り直した打鍵(handover)．TSF にも届くので，エンジンに送らずにアプリに渡すため
     resent: Resent,
+    hook: Option<windows::Win32::UI::WindowsAndMessaging::HHOOK>,
 }
 
 impl ITfTextInputProcessor_Impl for TextService_Impl {
@@ -187,6 +189,9 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
                         let _ = unsafe { source.UnadviseSink(cookie) };
                     }
                 }
+            }
+            if let Some(hook) = self.inner.borrow_mut().hook.take() {
+                probe::unhook(hook);
             }
             *self.inner.borrow_mut() = Inner::default();
             ACTIVE.with(|active| active.borrow_mut().take());
@@ -245,6 +250,8 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 inner.application_id = application_id;
             }
             ACTIVE.with(|active| *active.borrow_mut() = Some(self.to_object()));
+            let hook = probe::hook();
+            self.inner.borrow_mut().hook = hook;
             self.ensure_session();
             Ok(())
         })
@@ -408,7 +415,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     }
 
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             if is_menu_mask(wparam) {
                 return Ok(false.into());
             }
@@ -439,11 +446,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             }
             let wanted = self.wants(wparam, lparam).is_some();
             Ok((wanted && !self.passes_secure_field(context)).into())
-        })
+        });
+        probe::sink("試し押し", wparam, lparam, &result);
+        result
     }
 
     fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             if let Ok(vk) = u16::try_from(wparam.0) {
                 let mut inner = self.inner.borrow_mut();
                 inner.resent.released(vk);
@@ -457,11 +466,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             let wanted =
                 key_target(&pic).is_some() && self.wanted_release(wparam, lparam).is_some();
             Ok(wanted.into())
-        })
+        });
+        probe::sink("試し離し", wparam, lparam, &result);
+        result
     }
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             if is_menu_mask(wparam) {
                 return Ok(false.into());
             }
@@ -492,7 +503,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 let now = keyboard::message_time();
                 let last = self.inner.borrow_mut().caps_lock_at.replace(now);
                 let since_last = last.map(|last| now.wrapping_sub(last));
+                probe::line(&format!("CapsLock を扱う 前から={since_last:?}"));
                 if key::is_caps_lock_repeat(vk, input.is_repeat == Some(true), since_last) {
+                    probe::line("CapsLock はくり返しとみなして何もしない");
                     return Ok(true.into());
                 }
                 return self.send_key(context, input);
@@ -507,11 +520,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(self.resend(wparam, lparam, &modifiers).into());
             }
             Ok(eaten)
-        })
+        });
+        probe::sink("押す", wparam, lparam, &result);
+        result
     }
 
     fn OnKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             if let Some(key) = self.held_solo(wparam, lparam) {
                 let at = keyboard::message_time();
                 let tapped = self.inner.borrow_mut().solo.release(&key, at);
@@ -541,10 +556,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 }
             });
             Ok(true.into())
-        })
+        });
+        probe::sink("離す", wparam, lparam, &result);
+        result
     }
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
+        probe::line("予約したキー");
         guard(|| {
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
@@ -785,6 +803,9 @@ impl TextService_Impl {
         if !key::is_caps_lock(vk, scan, assigned)
             || (vk == key::VK_CAPITAL && self.is_caps_lock_echo())
         {
+            if vk == key::VK_CAPITAL {
+                probe::line("CapsLock は送り直したものとみなして渡す");
+            }
             return None;
         }
         let raw = keyboard::read(wparam, lparam)?;
@@ -807,6 +828,7 @@ impl TextService_Impl {
                 .borrow_mut()
                 .caps_lock_echo
                 .record(key::VK_CAPITAL, Instant::now());
+            probe::line("ロックを戻す CapsLock を送る");
             keyboard::toggle_caps_lock();
         }
     }
@@ -1436,6 +1458,7 @@ impl TextService_Impl {
 
     /// タスクバーの「あ」「A」と，入力モードの compartment(タッチキーボードなどが読む)を今のモードに合わせる
     fn show_mode(&self, mode: InputMode) {
+        probe::line(&format!("モード {mode:?}"));
         let (item, thread_mgr, client_id) = {
             let inner = self.inner.borrow();
             (
@@ -1837,6 +1860,47 @@ fn on_menu() {
     if let Some(service) = service {
         service.show_input_menu();
     }
+}
+
+/// フックに届いたキー．割り当てた Alt の押し・離しなら，単独で押したかを見分けてエンジンに送り，true(アプリに渡さない)
+pub fn hooked_key(wparam: WPARAM, lparam: LPARAM) -> bool {
+    let Some(service) = ACTIVE.with(|active| active.borrow().clone()) else {
+        return false;
+    };
+    let released = (lparam.0 >> 31) & 1 != 0;
+    let at = keyboard::message_time();
+    let Some(key) = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam)) else {
+        if !released {
+            service.inner.borrow_mut().solo.interrupt();
+        }
+        return false;
+    };
+    if released {
+        if !service.inner.borrow().solo.holds(&key) {
+            return false;
+        }
+        let tapped = service.inner.borrow_mut().solo.release(&key, at);
+        if tapped {
+            if let Some((context, ..)) = service.focused_context() {
+                let _ = service.send_key(&context, solo::input(key, Some(at)));
+            }
+        }
+        return true;
+    }
+    // 押したことを取り除いた Alt は，あとから Ctrl などを押しても，離すまで取り除く(押し・離しの片方だけをアプリに見せない)
+    if service.inner.borrow().solo.holds(&key) {
+        return true;
+    }
+    // Shift か Ctrl を先に押していれば組み合わせ(AltGr も)なので，アプリに渡す
+    let wanted = filter::wants_solo(service.inner.borrow().state.as_ref(), &key)
+        && !keyboard::shift_or_control_pressed();
+    let mut inner = service.inner.borrow_mut();
+    if wanted {
+        inner.solo.press(key, at);
+    } else {
+        inner.solo.interrupt();
+    }
+    wanted
 }
 
 /// 時計が鳴った(timer のウィンドウの手続きが panic を受け止める)

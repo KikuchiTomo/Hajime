@@ -114,7 +114,15 @@ pub fn toggle_caps_lock() {
 /// 働きの無いキーを 1 回押して離したことにする．Alt を押しているあいだに送ると，アプリは Alt をほかのキーと組み合わせたとみなし，
 /// 離してもメニューやアクセスキーに移らない．この打鍵は TSF にも届く(呼ぶ側が見分ける)
 pub fn mask_menu() {
-    tap(VK_MENU_MASK, 0);
+    use super::probe::Trial;
+    let vk = match super::probe::trial() {
+        Trial::E8 => VK_MENU_MASK,
+        Trial::Ff => 0xFF,
+        Trial::Ctrl => VK_CONTROL,
+        Trial::Hook | Trial::None => return,
+    };
+    super::probe::line(&format!("挟むキーを送る {vk:#04X}"));
+    tap(vk, 0);
 }
 
 fn tap(vk: u16, scan: u16) {

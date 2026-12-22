@@ -12,6 +12,7 @@ mod langbar;
 mod launch;
 mod phonetic;
 mod preserved;
+mod probe;
 mod registration;
 mod text_service;
 mod timer;
