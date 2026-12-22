@@ -7,7 +7,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
+use windows::Win32::UI::WindowsAndMessaging::{GetMessageExtraInfo, GetMessageTime};
 
 const VK_CAPITAL: usize = 0x14;
 const VK_LSHIFT: usize = 0xA0;
@@ -129,6 +129,24 @@ pub fn toggle_caps_lock() {
 /// 打鍵をアプリに送り直す(押して離す)．押した時の修飾キーをもう離していたら，一緒に押したことにする．
 /// 送れなければ(権限の低いアプリの中など) false．この打鍵は，このあと TSF にも届く(呼ぶ側が見分ける)
 pub fn resend(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
+    send(wparam, lparam, modifiers, 0)
+}
+
+/// 溜めた打鍵に付ける印
+const REPLAY_MARK: u32 = 0x484A_5450;
+
+/// 溜めた打鍵を打ち直す．届いたときに，利用者の打鍵と見分けられるように印を付ける(is_replayed)
+pub fn replay(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
+    send(wparam, lparam, modifiers, REPLAY_MARK as usize)
+}
+
+/// いま扱っている打鍵に，replay の印があるか
+pub fn is_replayed() -> bool {
+    // SAFETY: 引数は無く，このスレッドが最後に取り出したメッセージに付いた値を返すだけ
+    unsafe { GetMessageExtraInfo() }.0 as u32 == REPLAY_MARK
+}
+
+fn send(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers, extra: usize) -> bool {
     let Ok(vk) = u16::try_from(wparam.0) else {
         return false;
     };
@@ -141,7 +159,7 @@ pub fn resend(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
                 wScan: scan,
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: extra,
             },
         },
     };
