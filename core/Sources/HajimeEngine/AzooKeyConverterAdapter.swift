@@ -1890,7 +1890,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 語の品詞の ID と読みから，文節に分けるための印と，崩れた候補を見分けるための印を付ける．名詞の ID は azooKey の CIDData(一般名詞 1285〜数 1295)の並びの範囲
-    private nonisolated static func words(of data: [DicdataElement]) -> [HajimeDomain.Candidate.Word] {
+    nonisolated static func words(of data: [DicdataElement]) -> [HajimeDomain.Candidate.Word] {
         data.map { element in
             .init(text: element.word, readingCount: element.ruby.count, startsWithParticle: CIDData.isJoshi(cid: element.lcid),
                   endsWithParticle: CIDData.isJoshi(cid: element.rcid), startsWithNoun: nounIDs.contains(element.lcid),

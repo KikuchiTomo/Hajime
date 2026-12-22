@@ -47,6 +47,8 @@ public struct BundledDictionary: Sendable, Equatable {
     public static func readingShares(at url: URL) -> ReadingShares? {
         (try? String(contentsOf: url, encoding: .utf8)).flatMap { try? ReadingShares(text: $0) }
     }
+    /// 再変換に使う表記の索引(SurfaceIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.1 より前の辞書には無い)
+    public let surfaceIndexURL: URL?
 
     /// ディレクトリを確かめてから作る．一覧かファイルのどれかが合わなければ使わない
     public static func verified(at directory: URL) throws(VerificationError) -> BundledDictionary {
@@ -67,7 +69,9 @@ public struct BundledDictionary: Sendable, Equatable {
 
     /// 一覧は記録に頼らず毎回読んで確かめる(小さく，記録と比べるファイルの並びを決めるため)．
     /// 一覧にあるすべてのファイルの大きさ・更新日時・ファイル ID が前回の記録と同じなら，ファイルごとのハッシュは求めない
-    static func verified(at directory: URL, expectedManifestSHA256: String, previous: VerificationRecord.Entry?, recording: Bool)
+    /// ファイルのハッシュは digest で求める(テストで，どのファイルをどう並べて読んだかを数えるため)
+    static func verified(at directory: URL, expectedManifestSHA256: String, previous: VerificationRecord.Entry?, recording: Bool,
+                         digest: @Sendable (FileHandle, Int) throws(FileDigest.TooLarge) -> String = FileDigest.sha256(of:maximumBytes:))
         throws(VerificationError) -> (dictionary: BundledDictionary, record: VerificationRecord.Entry?) {
         let manifestURL = directory.appendingPathComponent(manifestName, isDirectory: false)
         guard let (handle, _) = FileDigest.openRegularFile(at: manifestURL) else { throw .manifestNotFound }
@@ -82,7 +86,7 @@ public struct BundledDictionary: Sendable, Equatable {
         if record == nil || record != previous {
             // ファイルは数千あり，確かめ直すときはすべて読むので，コアの数だけ並べて確かめる．
             // どれか 1 つでも合わなければ使わない．理由は一覧の順で最初に見つかったものにする(並べ方で変わらないように)
-            let failures = ConcurrentWork.map(entries.map(Entry.init)) { entry in check(entry, in: directory) }
+            let failures = ConcurrentWork.map(entries.map(Entry.init)) { entry in check(entry, in: directory, digest: digest) }
             if let failure = failures.lazy.compactMap({ $0 }).first { throw failure }
         }
         func listed(_ name: String) -> URL? {
@@ -90,7 +94,8 @@ public struct BundledDictionary: Sendable, Equatable {
         }
         return (BundledDictionary(url: directory, termDictionaryURL: listed(DefaultSettings.termDictionaryFileName),
                                   readingIndexURL: listed(DefaultSettings.readingIndexFileName),
-                                  readingSharesURL: listed(DefaultSettings.readingSharesFileName)), recording ? record : nil)
+                                  readingSharesURL: listed(DefaultSettings.readingSharesFileName),
+                                  surfaceIndexURL: listed(DefaultSettings.surfaceIndexFileName)), recording ? record : nil)
     }
 
     /// 一覧にあるすべてのファイルの属性をまとめた記録．属性を読めないファイルがあれば nil(記録を使わずに確かめる)．
@@ -122,15 +127,16 @@ public struct BundledDictionary: Sendable, Equatable {
     }
 
     /// 一覧の 1 つのファイルを，ふつうのファイルとして 1 度だけ開いて読み，大きさの上限を守ってハッシュを比べる．合わなければ理由を返す
-    private static func check(_ entry: Entry, in directory: URL) -> VerificationError? {
+    private static func check(_ entry: Entry, in directory: URL,
+                              digest: (FileHandle, Int) throws(FileDigest.TooLarge) -> String) -> VerificationError? {
         guard let (file, _) = FileDigest.openRegularFile(at: url(of: entry.path, in: directory)) else { return .fileNotFound }
-        let digest: String
+        let sha256: String
         do {
-            digest = try FileDigest.sha256(of: file, maximumBytes: DefaultSettings.maximumBundledDictionaryFileBytes)
+            sha256 = try digest(file, DefaultSettings.maximumBundledDictionaryFileBytes)
         } catch {
             return .fileTooLarge
         }
-        return digest == entry.sha256 ? nil : .hashMismatch
+        return sha256 == entry.sha256 ? nil : .hashMismatch
     }
 
     /// 一覧の 1 行は「SHA-256(小文字の 16 進 64 桁)<空白 2 つ>ディレクトリからの相対パス(区切りは /)」

@@ -60,7 +60,8 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
         converting\tShift Option k\tjumpToSegment8
         """
 
-    /// どのひな形にも入れる行．日本語と英数の切り替えと，入力の状態によらない IME の機能と，入力中に変換が分かれた所を移るキー
+    /// どのひな形にも入れる行．日本語と英数の切り替えと，入力の状態によらない IME の機能と，入力中に変換が分かれた所を移るキー．
+    /// 再変換の Ctrl+Shift+R は，変換キーの無いキーボードのためにも置く．再変換を始められなければアプリに渡るので，ブラウザーの再読み込みなどを妨げない
     static let common = """
         anywhere\tCtrl Option ,\topenSettings
         anywhere\tCtrl Option h\thandwriting
@@ -75,20 +76,12 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
         anywhere\tKana\tjapaneseMode
         anywhere\tHankaku/Zenkaku\ttoggleMode
         anywhere\tOption Kana\tnextInputStyle
-        \(reconvertShortcut)
+        idle\tCtrl Shift r\treconvert
         idle\tHenkan\treconvert
         composing\tRight\tnextUncertainSegment
         composing\tLeft\tpreviousUncertainSegment
         composing\tShift Tab\trevertSuggestion
         """
-
-    /// 再変換のショートカット．macOS は標準の日本語入力と同じ ⌃⇧R．Windows と Linux では，ブラウザーの再読み込みなどと重なるので割り当てない(変換キーで再変換する)．
-    /// 空の行は，表にするときに飛ばす(Keymap.rows(from:))
-    #if os(macOS)
-    static let reconvertShortcut = "idle\tCtrl Shift r\treconvert"
-    #else
-    static let reconvertShortcut = ""
-    #endif
 
     /// 標準の表だけに足す，Windows と Linux の行．
     /// - Ctrl+U・I・O・P・T で字種(Microsoft IME と同じキー)．F6〜F10 と同じく，変換中の U・I・O は選んでいる文節だけ，P・T は全文

@@ -6,6 +6,7 @@ import HajimeEngine
 //
 // 使い方:
 //   hajime-playground [--zenzai <モデル>]                         ローマ字を打って結果を見る
+//   hajime-playground --write-surface-index <辞書のディレクトリ>   再変換に使う表記の索引(SurfaceIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh)
 //   hajime-playground --write-reading-index <辞書のディレクトリ>   予測に使う読みの索引(ReadingIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh が使う)
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
 //   hajime-playground --dump-candidates <TSV> [--zenzai <モデル>] [--score]
@@ -80,6 +81,7 @@ import HajimeEngine
 //   hajime-playground --correction-features <TSV> [--zenzai <モデル>] 訂正の候補ごとの材料(重みと境目を決めるため)
 //   hajime-playground --split <読み,読み,…>                      文節を区切るときに区切れる位置
 //   hajime-playground --plausibility <読み,読み,…>               読みの変換のもっともらしさと時間
+//   hajime-playground --reconversions <表記・正しい読み・前の文字の TSV> --dictionary <辞書> [--readings-only] [--show]   再変換の読みの正答率と，元の文字が 1 番目に出て Enter と Esc で戻るか(ReconversionEvaluation)
 //   hajime-playground --panels <読み,読み,…> [--zenzai <モデル>] 読みを打ったときに候補のウィンドウ(入力中の候補のウィンドウ・分岐図・文節ごとの一覧・文全体の一覧)に出る候補．
 //                                                                絵文字に印を付け，1 ページに見える数で区切る．--no-reranking で検証木の並べ替えを，
 //                                                                --no-context で文節の候補の前後の文脈での並べ替えを切る
@@ -129,6 +131,17 @@ MainActor.assumeIsolated {
             print("予測の索引: \(result.words) 語，\(result.bytes) バイト")
         } catch {
             print("予測の索引を作れませんでした: \(error)")
+            exit(1)
+        }
+        return
+    }
+    if let dictionary = arguments.value(of: "--write-surface-index") {
+        do {
+            let directory = URL(fileURLWithPath: dictionary, isDirectory: true)
+            let result = try SurfaceIndexFile.write(dictionaryDirectory: directory, to: directory.appendingPathComponent(DefaultSettings.surfaceIndexFileName))
+            print("表記の索引: \(result.words) 語，\(result.bytes) バイト")
+        } catch {
+            print("表記の索引を作れませんでした: \(error)")
             exit(1)
         }
         return
@@ -404,6 +417,9 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--onboarding") {
             // 初期設定ウィザードの見本を本物のエンジンで動かす(make onboarding-scenes)
             try OnboardingReplay.run(file: file, playground: playground)
+        } else if let path = arguments.value(of: "--reconversions"), let dictionary = arguments.value(of: "--dictionary") {
+            try ReconversionEvaluation.run(path: path, dictionary: dictionary, engine: playground.engine, lexicon: WordListLexicon(),
+                                           shows: CommandLine.arguments.contains("--show"), readingsOnly: CommandLine.arguments.contains("--readings-only"))
         } else if let readings = arguments.value(of: "--panels") {
             PanelDump.run(readings: readings.split(separator: ",").map(String.init), engine: playground.engine,
                           emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments)) { settings in

@@ -8,6 +8,8 @@ public enum CandidateOrigin: Sendable, Equatable {
     case asTyped
     /// 英単語にした語(「demo」)を，打ったキーをローマ字として読んだかな(でも)で変換したもの．学習には使わない
     case romajiReading
+    /// 再変換で，選んだ文字の別の読み(「君」の くん に対する きみ)を変換したもの．学習には使わない
+    case otherReading
     /// 文字の種類の変換(R-03)
     case variant(ScriptVariant)
     /// 文全体の候補から切り出した文節．学習には使わない
