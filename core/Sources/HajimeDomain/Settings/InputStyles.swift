@@ -141,12 +141,30 @@ public enum CorrectionSensitivity: String, Sendable, Equatable, Codable, CaseIte
     /// 少しでももっともらしければ直す
     case aggressive
 
-    /// 直す確率と，直さずに「もしかして」と示す確率
-    public var thresholds: (apply: Double, suggest: Double) {
+    /// 直した読みが本当に打とうとしたものである確率の境目
+    public struct Thresholds: Sendable, Equatable {
+        /// 自動で直す
+        public var apply: Double
+        /// 自動で直すとき，辞書での見立ても合わせた確率に求める値
+        public var applySupport: Double
+        /// 直さずに「もしかして」と示す
+        public var suggest: Double
+        /// 示すとき，辞書での見立ても合わせた確率に求める値
+        public var suggestSupport: Double
+
+        public init(apply: Double, applySupport: Double, suggest: Double, suggestSupport: Double) {
+            self.apply = apply
+            self.applySupport = applySupport
+            self.suggest = suggest
+            self.suggestSupport = suggestSupport
+        }
+    }
+
+    public var thresholds: Thresholds {
         switch self {
-        case .cautious: DefaultSettings.correctionProbabilities.cautious
-        case .standard: DefaultSettings.correctionProbabilities.standard
-        case .aggressive: DefaultSettings.correctionProbabilities.aggressive
+        case .cautious: DefaultSettings.correctionThresholds.cautious
+        case .standard: DefaultSettings.correctionThresholds.standard
+        case .aggressive: DefaultSettings.correctionThresholds.aggressive
         }
     }
 }

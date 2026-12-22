@@ -386,15 +386,6 @@ func run() -> Int32 {
         FileHandle.standardError.write(Data("\(model)を読み込めません: \(reason)\n".utf8))
     }
     engine.apply(settings.current)
-    // 回数だけを書く(読みや表記は書かない)
-    engine.onOverdue = { count in
-        let message = "変換の計算が \(DefaultSettings.inputWaitLimit) 秒で終わらなかったので，AI を使わない変換で答えました(起動してから \(count) 回目)"
-        #if os(Windows)
-        EngineProcess.debugLog(message)
-        #else
-        FileHandle.standardError.write(Data("\(message)\n".utf8))
-        #endif
-    }
     // 探索のデータは裏で確かめて読み，読み終えたらその場で探索のデータを使う変換に切り替える
     engine.loadSearchTablesInBackground(at: resources.searchTables.directory, records: resources.searchTables.records,
                                         appVersion: resources.searchTables.appVersion) { error in
@@ -496,6 +487,10 @@ func run() -> Int32 {
     // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ画像を描く Fcitx 5 のアドオンのウィンドウ(Wayland の入力位置のウィンドウ)だけ．
     // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウのウィンドウなので渡さない
+    // 再変換で，OS が読みを教えない文字の読みを求めるもの．表記の索引の無い古い辞書では使わない
+    let surfaceReadings = resources.dictionary.flatMap { dictionary in
+        dictionary.surfaceIndexURL.flatMap { SurfaceReader(indexFile: $0, dictionaryDirectory: dictionary.url) }
+    }
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
         let engineSession = engine.makeSession()
@@ -504,7 +499,8 @@ func run() -> Int32 {
                                                              linkedDictionaries: linkedDictionaries, corrections: corrections),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
                             keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
-                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
+                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections,
+                            surfaceReadings: surfaceReadings)
     }
     #if os(Windows)
     let clientDisplay: EngineService.ClientDisplay? = nil

@@ -86,11 +86,7 @@ struct ExclusionsPage: View {
                 ResettableToggle(model: model, title: UIStrings.Arrange.restrainsLiveConversion, keyPath: \.restrainsLiveConversionInCode,
                                  name: UIStrings.More.restrainsLiveConversionInCode)
             }
-            Section(heading: UIStrings.Arrange.games) {
-                ResettableToggle(model: model, title: UIStrings.Arrange.autoDirectMode, keyPath: \.autoDirectModeInGames, name: UIStrings.More.autoDirectModeInGames)
-                ResettableToggle(model: model, title: UIStrings.Arrange.returnsToDirect, keyPath: \.returnsToDirectInGames, name: UIStrings.More.returnsToDirectInGames)
-                    .disabled(model, unless: \.autoDirectModeInGames)
-            }
+            // 「ゲーム」の節は Windows の設定の画面にだけ出す．ゲームを見分ける手がかりが macOS には無く，オンにしても何も起きない
         }
         .formStyle(.grouped)
     }

@@ -24,6 +24,10 @@ public final class EnglishTermLexicon: EnglishLexicon {
         base.logRatio(of: word)
     }
 
+    public func isListed(_ word: String) -> Bool {
+        base.isListed(word) || !(terms.dictionary?.terms(forKeys: word).isEmpty ?? true)
+    }
+
     /// 小文字で打った語だけを辞書の書き方にする．大文字を含めて打った語は打ったとおりにする
     public func spelling(of word: String) -> String? {
         guard word.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }) else { return base.spelling(of: word) }

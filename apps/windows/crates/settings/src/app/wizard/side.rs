@@ -375,7 +375,13 @@ impl Wizard {
                     .fold(0.0, f32::max);
                 // ドロップダウンの並び(左の余白・名前・名前と印のあいだ・山形の印・右の余白)に，
                 // 測った幅と描いた幅の差の見込み(inset)を足す
-                (size::FIELD_PADDING_X * 3.0 + widest + size::CHEVRON_SIZE + space::INSET).ceil()
+                (size::FIELD_PADDING_X
+                    + widest
+                    + size::FIELD_PADDING_X
+                    + size::CHEVRON_SIZE
+                    + size::FIELD_PADDING_X
+                    + space::INSET)
+                    .ceil()
             }
             SettingKind::List | SettingKind::Note => self.edit_rect(0.0, width, LINE).width,
         };

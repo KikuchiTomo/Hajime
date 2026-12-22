@@ -81,6 +81,8 @@ struct SettingsEffectScenarioTests {
             // 打ったままの読みは，かなにならない英字を残した「sとhsyぴ」
             converter.corrections["stohsypi"] = [ReadingCorrection(keys: "stohsypi", reading: KanaWidth.katakana(from: "sとhsyぴ"), score: -40, cost: 0)]
             converter.corrections["arigatou"] = [ReadingCorrection(keys: "arigatou", reading: "アリガトウ", score: -1, cost: 0)]
+            // ずれを戻した読みは，辞書で変換できる
+            converter.scores["ありがとう"] = -8
             return converter
         }
         let off = harness(converter()) { _ in }

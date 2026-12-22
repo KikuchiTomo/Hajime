@@ -27,6 +27,40 @@ struct ReadingCorrectionTests {
         #expect(after == before || after == nil, "\(keys)")
     }
 
+    /// 正しく打ったのに，前の版で自動で別の語に変わった文(改題して → 開催して，マージが → 卍が)
+    private static let typedCorrectly = """
+        kaidaisite kaidaisuru kaidaiwo kaidaino raibutaiposita konotaipoha mataraibutaipoka konoraibutaipoha ma-ziga hinasannha emoiga matarimowaka
+        konoma-ziha konoemoiha matama-zika nakanodesu konotaipaha pearonnsitesimatta tyarisitesimatta tasukusitesimatta konou-ba-ha matarisukeka
+        rebyu-sita pearonnga deguresita yuunakunngakita mataasainnka emoisita ohukaisitesimatta
+        """.split(whereSeparator: \.isWhitespace).map(String.init)
+
+    /// 短い返事と，2〜5 キーの短い語
+    private static let shortWords = """
+        ee ii oo aa uu hai iie unn iya e a hou dou ie sou deha uun hee po yaru
+        tte kome nde tui mou morai zari gara yome chuu ri sa mono oka ari ooku ora sugi yoku sinn
+        uru oke aru chawa erabe komo ann kusa kaki node dake sann ne kurya mitai made ke mairu yonn eraba
+        taro ika iki sha tou iro su mata ruru yaro ga dase jou simae kono tai ssho suri ppou siyo
+        gare tigao owaru kamo dai pou naosa mote omoi kika zaru re miyo nite yara mirya oro omoo teki nee
+        dosi simau ai surya noni iri iwaku daro ja garu keru suu besi yobe kire nara chau zu simao yaku
+        nn kikya nu ttena wa tatte mawa tara itasu tto yuke motu nai erabu kiru mai ze ssu sei yo
+        sono hosi owara kaka bakka taku kai nare kou nya koma kakya zo ori ka jaro oosi kata be kure
+        baai ninn nari toiu kii inn kusai gari mazi yuku posi nanka ru garo yokya wai monn kura beku yuko
+        zutu ba iko yomya nuko wara oki meku kya sinya owari chann tigau onn oko poki tigae suro iti dasu
+        go yasui idu kkya oku komi suru morao dano suki simo ki oi nante
+        """.split(whereSeparator: \.isWhitespace).map(String.init)
+
+    /// Space では，打ち終えたとみて短い入力も見直す(訂正を裏で求める係が無いとき)
+    @Test("正しく打った文と短い語を，Space で変換しても打ち間違いとして直さない(ee → で，改題して → 開催して)")
+    func keepsTypedCorrectly() throws {
+        for keys in Self.typedCorrectly + Self.shortWords {
+            let session = try makeSession()
+            _ = live(session, keys)
+            let actions = session.handle(KeyEvent(.space), context: InputContext()).actions
+            let corrected = actions.contains { if case .setMarkedText(let text) = $0 { text.segments.contains { $0.style == .correction } } else { false } }
+            #expect(!corrected, "\(keys) → \(marked(actions) ?? "-")")
+        }
+    }
+
     @Test("別の変換器で求めた訂正で，報告された打ち間違いを直す(打ち忘れ・余分な母音・入れ替わり)", arguments: [
         ("kyouhaitenkidesune", "kyouhaiitenkidesune"),
         ("kyouhaiteknidesune", "kyouhaiitenkidesune"),
@@ -69,7 +103,7 @@ struct ReadingCorrectionTests {
     }
 
     @Test("アプリと同じ道筋(打つ → 止まる → 別の変換器で訂正を求める → 見直す)で直すか示す", arguments: [
-        "kyounotenkihayoudesune", "kyouhaitenkidesune", "kyouhaiteknidesune", "tututasakanagaookikatta", "mizurai",
+        "kyouhaitenkidesune", "kyouhaiteknidesune", "tututasakanagaookikatta", "siryouwookirimasu",
         "arigatpugozaimasu", "yorosikuonagaisimasu", "konnnitiwa", "tkitou", "nankatkitou", "wakeranai", "sorehawakeranaidesu",
         // 「nn」のあとの母音を打ち間違えた文(honno → honwo)と，ローマ字として読めない並びを英単語にした文(がくsり)
         "honnoyondekudasai", "watasihagakusridesita", "konichiha",
@@ -97,9 +131,7 @@ struct ReadingCorrectionTests {
     }
 
     @Test("アプリと同じ道筋で，打ってすぐ Space を押しても，裏で求めた訂正が届いたら変換を直すか「もしかして」と示す", arguments: [
-        "kyounotenkihayoudesune", "kyouhaitenkidesune", "tututasakanagaookikatta", "arigatpugozaimasu", "wakeranai", "sorehawakeranaidesu",
-        // 末尾がかなになり切っていない文(打ち終えて Space を押したときは，末尾の打ちかけも打ち間違いとして見直す)
-        "otyawoiremasyouak",
+        "kyouhaitenkidesune", "tututasakanagaookikatta", "arigatpugozaimasu", "wakeranai", "sorehawakeranaidesu", "siryouwookirimasu",
         "nankatkitou",
     ])
     func spaceRightAfterTyping(keys: String) async throws {
@@ -125,7 +157,7 @@ struct ReadingCorrectionTests {
     }
 
     @Test("直した語句だけに補正の印を付ける(入力中の文字・分岐図)", arguments: [
-        ("kyounotenkihayoudesune", "良い", "良いですね"),
+        ("siryouwookirimasu", "送り", "送ります"),
     ])
     func marksCorrectedWord(keys: String, word: String, clause: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
@@ -196,7 +228,7 @@ struct ReadingCorrectionTests {
     }
 
     @Test("英単語の綴りの候補があっても，日本語の打ち間違いとして直せるなら日本語にする", arguments: [
-        ("tkitou", "適当"), ("arigatpugozaimasu", "ありがとうございます"), ("yorpsikuonegaisimasu", "よろしくお願いします"),
+        ("arigatpugozaimasu", "ありがとうございます"), ("yorpsikuonegaisimasu", "よろしくお願いします"),
         // 英単語の綴りの誤りのあとに日本語が続くもの．英単語全体(jvascript)には macOS と同じ候補を返す
         ("jvascriptdekaku", "javascriptで書く"),
     ])
@@ -229,9 +261,9 @@ struct ReadingCorrectionTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
-        let context = InputContext(precedingText: "私は学生でした\n今日の天気はようですね\n")
+        let context = InputContext(precedingText: "昨日は雨でした\n今日は遺伝機ですね\n")
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings(), typoService: service)
-        for key in "kyounotenkihayoudesune" { _ = session.handle(KeyEvent(.character(key)), context: context) }
+        for key in "kyouhaitenkidesune" { _ = session.handle(KeyEvent(.character(key)), context: context) }
         var actions = session.settle(context: context)
         if let request = session.correctionRequest {
             session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
