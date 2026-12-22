@@ -13,6 +13,7 @@ pub mod list;
 pub mod model;
 pub mod notice;
 pub mod notices;
+pub mod onboarding;
 pub mod options;
 pub mod pages;
 pub mod sample;
