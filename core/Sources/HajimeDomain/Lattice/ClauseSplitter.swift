@@ -516,7 +516,8 @@ public enum ClauseSplitter {
         if currencySigns.contains(last), isDigit(first) { return true }
         // 「#」は，続く語に付いてタグや色の値になる(「#ff8800」「＃今日の」)
         if previous.text == "#" || previous.text == "＃" { return !word.startsWithParticle }
-        guard isDigit(last) else { return false }
+        // 空白は名詞として扱われるが，助数詞ではない(「1 つの」)
+        guard isDigit(last), !first.isWhitespace else { return false }
         // 数だけの語に続く名詞は，助数詞か単位
         return unitSigns.contains(first)
             || (previous.text.allSatisfy(isDigit) && word.startsWithNoun && !word.startsWithParticle && !word.isFunctionWord)

@@ -52,7 +52,7 @@ struct ClauseSplitterNumberTests {
     }
 
     @Test("数のあとでも，助詞からあとの語・英単語どうしの「/」・識別子でない記号では，今までどおり切る", arguments: [
-        ("3|.|14|を|計算", ["3.14を", "計算"]), ("10|インチ|の|画面", ["10インチの", "画面"]), ("2026|年|12|月", ["2026年", "12月"]),
+        ("3|.|14|を|計算", ["3.14を", "計算"]), ("10|インチ|の|画面", ["10インチの", "画面"]), ("2026|年|12|月", ["2026年", "12月"]), ("2| |種類", ["2", " ", "種類"]),
     ])
     func splitsAfterNumber(words: String, clauses: [String]) {
         #expect(ClauseSplitter.clauses(of: Self.words(words)).map(\.text) == clauses)
