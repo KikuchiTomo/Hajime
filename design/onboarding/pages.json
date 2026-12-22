@@ -165,7 +165,7 @@
     "englishWordCandidates": { "kind": "toggle", "label": "文中の英単語も候補に表示" },
     "commonEnglishWordPosition": { "kind": "num", "label": "よく使う英単語の位置", "min": 2, "max": 9, "step": 1, "unit": "番目" },
     "otherEnglishWordPosition": { "kind": "num", "label": "そのほかの英単語の位置", "min": 2, "max": 10, "step": 1, "unit": "番目" },
-    "otherEnglishWordMinimumLength": { "kind": "num", "label": "そのほかの英単語の文字数", "min": 4, "max": 8, "step": 1, "unit": "文字以上" },
+    "otherEnglishWordMinimumLength": { "kind": "num", "label": "そのほかの英単語の文字数", "min": 3, "max": 8, "step": 1, "unit": "文字以上" },
     "predictionDisplay": {
       "kind": "pick",
       "label": "入力中の予測",
