@@ -35,6 +35,8 @@ enum TypingEvaluation {
         /// 読みの全体が一致する辞書の語の置き場所(--exact-words off|whole|segment|standard)
         var exactWords: ExactWordPlacement? = .standard
         var dumpsSegments = true
+        /// Space のあとで届く結果(合議・候補の並べ替え)が済むまで待ってから書き出すか(--after-arrival)．処理の速さで変わらないことを確かめるのに使う
+        var waitsForArrival = false
     }
 
     /// 打ち終えて止まったところまで進めたセッション
@@ -114,20 +116,41 @@ enum TypingEvaluation {
             if let limit = options.dumpsList {
                 // 文全体の一覧と文節ごとの候補に並ぶ字を，上から limit 個まで JSON Lines で書き出す(並べ方を変えたときの順位を，変換をやり直さずに数えるため)
                 var record = ListRecord(reading: item.reading, shown: "", list: [], segments: [])
+                // Space を押して続きを済ませ，候補を見て回る用意をする
+                func converted(_ typed: Typed) -> OperationEvaluation.Driver {
+                    guard options.waitsForArrival else {
+                        let driver = OperationEvaluation.Driver(session: typed.session, converter: typed.converter, marked: typed.marked)
+                        driver.press(KeyEvent(.space))
+                        return driver
+                    }
+                    typed.probe.observer = { actions in
+                        for case .setMarkedText(let marked) in actions { typed.marked = marked }
+                    }
+                    _ = typed.probe.press(.space)
+                    if record.space == nil { record.space = typed.marked.text }
+                    waitFor { await typed.probe.waitUntilDone() }
+                    if record.arrived == nil { record.arrived = typed.marked.text }
+                    typed.probe.stop()
+                    typed.probe.observer = nil
+                    return OperationEvaluation.Driver(session: typed.session, converter: typed.converter, marked: typed.marked)
+                }
                 if options.dumpsSegments {
                     let branched = type(item, keys, presentation: .automatic)
                     record.shown = branched.marked.text
-                    let driver = OperationEvaluation.Driver(session: branched.session, converter: branched.converter, marked: branched.marked)
-                    driver.press(KeyEvent(.space))
+                    let driver = converted(branched)
                     record.segments = segmentLists(driver, reading: item.reading, limit: limit)
+                    if options.waitsForArrival {
+                        _ = branched.probe.takeCommitted()
+                        _ = branched.probe.press(.enter)
+                        record.committed = branched.probe.takeCommitted()
+                        branched.probe.stop()
+                    }
                     engine.resetLearning()
                 }
                 if options.dumpsWhole {
                     let listed = type(item, keys, presentation: .list)
                     record.shown = listed.marked.text
-                    let list = OperationEvaluation.Driver(session: listed.session, converter: listed.converter, marked: listed.marked)
-                    list.press(KeyEvent(.space))
-                    record.list = listTexts(list, limit: limit)
+                    record.list = listTexts(converted(listed), limit: limit)
                 }
                 dumpList(record)
                 engine.resetLearning()
@@ -188,6 +211,10 @@ enum TypingEvaluation {
         var shown: String
         var list: [String]
         var segments: [ListSegment]
+        /// waitsForArrival のとき: Space の直後の文，続きが済んだあとの文，確定した文
+        var space: String?
+        var arrived: String?
+        var committed: String?
     }
 
     private struct ListSegment: Encodable {

@@ -26,6 +26,7 @@ import HajimeEngine
 //                                                                既定では処理を待つだけで進め，--real-time で --interval(既定 100)ごとに実際に打つ
 //                                                                (待つ上限は --quiet-limit <ミリ秒>．既定は 600000．2026-12-22 までは 100 で，混んだ機械では結果が回ごとに変わった)
 //                                                                --dump-list <数> [--dump-parts list,segments] を付けると，Space を押したときの文全体の一覧と文節ごとの候補に並ぶ字を JSON Lines で書き出す．
+//                                                                さらに --after-arrival を付けると，Space のあとで届く結果まで待ってから書き出し，Space の直後の文と確定した文も出す
 //                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
 //   hajime-playground --prediction-flow <TSV> [--live on|off] [--display always|whenLiveConversionOff]
 //                                                                入力中の予測を Tab で確定する操作の流れ(アプリと同じ入力セッション)．TSV は ローマ字・期待する確定の文字
@@ -278,7 +279,8 @@ MainActor.assumeIsolated {
                                                 dumpsList: arguments.value(of: "--dump-list").flatMap(Int.init),
                                                 dumpsWhole: arguments.value(of: "--dump-parts")?.contains("list") ?? true,
                                                 exactWords: ExactWordPlacement.named(arguments.value(of: "--exact-words")),
-                                                dumpsSegments: arguments.value(of: "--dump-parts")?.contains("segments") ?? true))
+                                                dumpsSegments: arguments.value(of: "--dump-parts")?.contains("segments") ?? true,
+                                                waitsForArrival: CommandLine.arguments.contains("--after-arrival")))
         } else if let file = arguments.value(of: "--evaluate-stability") {
             // 確定せずに取り消しながら同じ文を --rounds 回ずつ打ち，表示が回ごとに変わらないかを確かめる．--intervals 40,80,120 (ミリ秒)，
             // --learned よみ=表記,… で先に学ばせる語，--in-order で文の順を替えない，--print-rounds で回ごとの表示を出す．
