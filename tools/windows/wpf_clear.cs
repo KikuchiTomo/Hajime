@@ -2,6 +2,9 @@
 //   wpf_clear.exe <kana|normal|convert|live|soon|restart>
 //     kana     空にせず「kyou」を変換して確定する(IME が働いているかを見る)
 //     normal   空にせず，文を打って待ち，変換して確定する(組み立てが途中で終わらないか，待つあいだに欄が何回変わるか)
+//     stream <止めるファイル>  止めるファイルができるまで，1 秒おきに「kyou」と Enter を打ち，時刻と欄の文字を書く(更新のあいだも打てるか)
+//     learn <ローマ字>  Space を 2 回押した候補を 3 回確定する(学習させる)．1 回目の候補と，選んだ候補を書く
+//     first <ローマ字>  Space を 1 回押した候補を書き，取り消す(学習が残っているか)
 //     convert  「koohiimame」を変換してから空にし，次の文を打つ
 //     live     変換する前(組み立て中)に空にし，次の文を打つ
 //     soon     窓を開いて IME を選んだ直後に打つ(エンジンにつながる前に打った字が，英字のまま残らないか)
@@ -50,6 +53,7 @@ static class Program {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int length);
 
+    static string argument = "", chosen = "";
     static TextBox box;
     static Window window;
 
@@ -104,6 +108,28 @@ static class Program {
             Type("kyou"); Thread.Sleep(1200); Log("打った");
             Press(0x20); Thread.Sleep(1200); Log("変換した");
             Press(0x0D); Thread.Sleep(500); Log("確定した");
+        } else if (mode == "stream") {
+            while (!System.IO.File.Exists(argument)) {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                string at = DateTime.Now.ToString("HH:mm:ss.fff");
+                Type("kyou"); Thread.Sleep(250); Press(0x0D); Thread.Sleep(150);
+                Note("打", at + "\t" + Text() + "\t" + Foreground().Split('[')[0]);
+                window.Dispatcher.Invoke(new Action(() => box.Clear()));
+                Thread.Sleep((int)Math.Max(0, 1000 - clock.ElapsedMilliseconds));
+            }
+        } else if (mode == "learn") {
+            for (int i = 0; i < 3; i++) {
+                Type(argument); Thread.Sleep(900); Press(0x20); Thread.Sleep(700);
+                if (i == 0) Note("1 回目の候補", Text());
+                if (i == 0) { Press(0x20); Thread.Sleep(700); chosen = Text(); }
+                else for (int j = 0; j < 9 && Text() != chosen; j++) { Press(0x20); Thread.Sleep(500); }
+                Press(0x0D); Thread.Sleep(500);
+                Note("選んだ候補", Text());
+                window.Dispatcher.Invoke(new Action(() => box.Clear())); Thread.Sleep(300);
+            }
+        } else if (mode == "first") {
+            Type(argument); Thread.Sleep(900); Press(0x20); Thread.Sleep(900); Note("候補", Text());
+            for (int i = 0; i < 3; i++) { Press(0x1B); Thread.Sleep(200); }
         } else if (mode == "normal") {
             Type("kyouhaiitenkidesune");
             string shown = Text(); int changes = 0;
@@ -144,6 +170,7 @@ static class Program {
     [STAThread]
     static int Main(string[] arguments) {
         Console.OutputEncoding = new UTF8Encoding(false);
+        if (arguments.Length > 1) argument = arguments[1];
         box = new TextBox { FontSize = 24, AcceptsReturn = true };
         Watch();
         window = new Window { Title = "wpf_clear", Width = 700, Height = 240, Topmost = true, Content = box };
