@@ -167,8 +167,8 @@ enum OnboardingReplay {
             var settings = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(base.merging(run.settings) { $1 }))
             // 前の場面で確定した語を，次の場面の候補に出さない
             settings.learning = .disabled
-            // 大きさを速さで決めると，動かす機械で結果が変わる．確定する前の文は，どちらも small で決まる
-            (settings.zenzaiModel, settings.jinenModel) = (.accurate, .small)
+            // 大きさを速さで決めると，動かす機械で結果が変わる．場面が選んだモードは，そのまま使う
+            if settings.jinenModel == .automatic { settings.jinenModel = .small }
             engine.apply(settings)
             let store = StaticSettings(settings)
             let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
