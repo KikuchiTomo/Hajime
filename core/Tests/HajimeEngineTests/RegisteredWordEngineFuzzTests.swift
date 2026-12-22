@@ -63,6 +63,8 @@ struct RegisteredWordEngineFuzzTests {
     func survives(wordClass: WordClass) throws {
         // 本物の Zenzai があれば使う(Zenzai が書き換えた文は，語の並びが違う)
         let model = try ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
+        // 全部の品詞は Zenzai なしの試験で毎回確かめる．Zenzai ありは 1 つの品詞に数分かかるので，語の切り方の違う 3 つだけにする
+        guard model == nil || [.noun, .symbol, .abbreviation].contains(wordClass) else { return }
         for origin in Origin.allCases {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-fuzz-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: directory) }
