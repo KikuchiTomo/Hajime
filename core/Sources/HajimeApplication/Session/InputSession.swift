@@ -887,6 +887,17 @@ public final class InputSession {
         }
     }
 
+    /// 入力欄の側(IBus・Fcitx 5・Windows のアプリ)が，組み立て中の文字を見えていたとおりにもう確定して，組み立てを終えた．返す確定は使われない．
+    /// ここで確定する文字が，実際に入った文字(shown．nil なら最後に出した組み立て中の文字)と違えば，入っていない文字なので学習しない
+    /// (ライブ変換の結果を出す前に，読みのまま確定されたときなど)
+    public func abandon(shown: String?) -> [ClientAction] {
+        if !composition.isEmpty, !commits(shown ?? displayedText) {
+            converter.suspendLearningUntilEnd()
+            learningSuspended = true
+        }
+        return deactivate()
+    }
+
     /// キーの外で選んだ文字(手書きのウィンドウの候補)を入れる．組み立て中の文字があれば先に確定し，選んだ文字で置き換えない
     public func insert(_ text: String) -> [ClientAction] {
         withReading {
@@ -2754,6 +2765,13 @@ public final class InputSession {
     }
 
     // MARK: - 確定
+
+    /// 今確定したら text になるか．打っているあいだは，まだ出していないライブ変換の結果で確定するので，見えている文字と違うことがある
+    private func commits(_ text: String) -> Bool {
+        guard displayedText == text else { return false }
+        guard case .composing = phase else { return true }
+        return currentCandidate().text == text
+    }
 
     /// 組み立て中の文字を，今の表示のとおりに確定する
     private func commitAll() -> [ClientAction] {
