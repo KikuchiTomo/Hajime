@@ -9,10 +9,11 @@ on:
         default: none
 permissions:
   contents: read
+  actions: read
 jobs:
   slow-enter:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,7 +23,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download -p '*.msi' -D "$env:RUNNER_TEMP\msi"
+          gh run download 51088499320 -D "$env:RUNNER_TEMP\msi"
+          if (-not (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi)) { Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse | Select-Object -First 30 FullName | Out-Host; throw 'msi がありません' }
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Select-Object -First 1).FullName; Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait; if ($process.ExitCode -notin 0, 3010) { throw "入りませんでした $($process.ExitCode)" }
           @'
@@ -41,7 +43,7 @@ jobs:
           & "$framework\csc.exe" /nologo /codepage:65001 /target:exe "/out:$program" "/lib:$framework\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll tools\windows\wpf_clear.cs
           Write-Host "CPU の数 $env:NUMBER_OF_PROCESSORS"
           foreach ($i in 1..3) { Write-Host "=== IME が働くか $i"; & $program kana }
-          foreach ($percent in 0, 5, 2, 1, 0.5) { foreach ($i in 1..2) {
+          foreach ($percent in 0, 2, 1, 0.5, 0.25) { foreach ($i in 1..2) {
             # 毎回エンジンを起動し直す(かかった時間の平均で動きを変えるので，初めの状態をそろえる)
             $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; $path = $old.Path; $old | Stop-Process -Force; Start-Sleep 1; Start-Process $path; Start-Sleep 25
             Write-Host "=== 上限 $percent % 回 $i"
