@@ -573,6 +573,8 @@ public enum DefaultSettings {
     /// エンジンへの要求が来なくなってから，合議の相手のモデル(jinen)を手放すまでの時間(秒．Windows と Linux)．
     /// 手放しても変換の結果は変わらず，次の合議で読み直す(その 1 回だけ時間が増える)
     public static let jinenReleaseDelay = 120.0
+    /// 合議の相手のモデル(jinen)を読めなかったとき，もう一度読むまでの時間(秒)．一時的なメモリ不足なら，そのあと使えるようになる．短いと，読めないあいだ何度も待たせる
+    public static let modelRetryDelay = 60.0
     /// 使い方の記録を，何回ごとにファイルへ書くか
     public static let usageSaveInterval = 20
     /// 読みから引いた記号を，候補の上から何番目に差し込むか
