@@ -145,8 +145,8 @@ struct Inner {
     unshown: Option<Unshown>,
     /// 返事を待っているあいだに押した Tab と，そのあとに打ったキー．返事が全部届いたら，打った順にアプリへ打ち直す
     after_tab: Vec<Stroke>,
-    /// 溜めた Tab を打ち直した欄と時刻．欄が移るのを待って，残りを打ち直す
-    tab_sent: Option<(ITfContext, Instant)>,
+    /// 溜めた Tab を打ち直した欄(IME を通さない欄なら None)と時刻．欄が移るのを待って，残りを打ち直す
+    tab_sent: Option<(Option<ITfContext>, Instant)>,
     /// いま扱っている打鍵．エンジンが使わなかったときに，アプリに送り直すのに使う
     stroke: Option<(WPARAM, LPARAM)>,
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
@@ -1402,7 +1402,7 @@ impl TextService_Impl {
     fn await_tab(&self, from: Option<&ITfContext>) {
         let mut inner = self.inner.borrow_mut();
         if !inner.after_tab.is_empty() {
-            inner.tab_sent = from.map(|context| (context.clone(), Instant::now()));
+            inner.tab_sent = Some((from.cloned(), Instant::now()));
         }
     }
 
@@ -1416,7 +1416,11 @@ impl TextService_Impl {
         let strokes = {
             let mut inner = self.inner.borrow_mut();
             let is_settling = inner.tab_sent.as_ref().is_some_and(|(from, at)| {
-                same_context(Some(from), focused.as_ref()) && at.elapsed() < TAB_SETTLE
+                let stays = match (from, &focused) {
+                    (None, None) => true,
+                    (from, focused) => same_context(from.as_ref(), focused.as_ref()),
+                };
+                stays && at.elapsed() < TAB_SETTLE
             });
             let mut strokes = inner.after_tab.iter();
             if is_settling
