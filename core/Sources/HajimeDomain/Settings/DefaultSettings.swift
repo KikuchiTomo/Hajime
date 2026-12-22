@@ -1109,6 +1109,15 @@ public enum DefaultSettings {
     public static let contextLearning = true
     /// 文脈学習を使うとき，確定した入力の全体を変換エンジンに覚えさせる，読みの長さの下限．短い語は，別の文の同じ読みまで変えるので覚えさせない
     public static let minimumLearnedPhraseLength = 5
+    /// かな 1 字を直すと文字のつながりの点(自然対数)がこれより増える語句は，打ち間違いとみて，2 回目に確定するまで学ばせない(PhraseTypoCheck)
+    public static let phraseTypoGain = 8.0
+    /// かなのあとに残った英小文字がこの字数までなら，打ち間違いとみる(「しmす」)．それより長ければ英単語とみる
+    public static let maximumStrayLetters = 2
+    /// ひらがなだけの語がこの字数以上なら，辞書の語として成り立つとみて，語の中の打ち間違いを疑わない．
+    /// 漢字の語も，読みがこの字数より短いときだけ，打ち間違えたかなが変わったものかを見る(「すみませ線」)
+    public static let minimumTrustedKanaWordLength = 4
+    /// 1 回目の確定で学ばせなかった語句を，2 回目の確定まで覚えておく数．メモリの中だけに持ち，古いものから捨てる
+    public static let maximumHeldPhrases = 200
     /// 入力の全体がちょうど学習した語句のとき，Zenzai の結果より先に出す読みの長さの下限．1 字の読み(は，に など)は助詞として打つことが多いので除く
     public static let minimumKeptLearnedReadingLength = 2
     /// 直した変換の記録(文脈学習．R-33)の行の数の上限．超えたら，最後の日が古く回数の少ない行から捨てる

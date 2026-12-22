@@ -1,6 +1,6 @@
 /// 最初に見せた文と確定した文を比べて，直した語を取り出す(文脈学習．R-33)
 public enum CorrectionDiff {
-    /// 直した語ひとつと，前後にあるもの．文節の中の変わらない部分(助詞，送りがな，前後の語)は除いてある
+    /// 直した語ひとつと，前後にあるもの．文節の中の変わらない部分(助詞，前後の語)は除いてある．送りがなは語に含める
     public struct Change: Sendable, Equatable {
         /// 直した所の，読みの中の範囲
         public var range: Range<Int>
@@ -8,9 +8,10 @@ public enum CorrectionDiff {
         public var reading: String
         public var rejected: String
         public var chosen: String
-        /// 直した語に続くかな 1 字(送りがなか助詞)．無ければ空
+        /// 直した語に続くかな 1 字(助詞など)．無ければ空
         public var ending: String
         public var previous: CorrectionNeighbor
+        /// 後ろにあるもの．送りがなから数える(「変える」のあとなら「える」から)．語に続くかなが短いかは，送りがなを含めた長さで決めるため
         public var next: CorrectionNeighbor
         /// 選んだ表記が固有名詞なら，その種類
         public var nameKind: NameKind?
@@ -33,14 +34,15 @@ public enum CorrectionDiff {
         for (before, after, start) in commonSpans(spans.flatMap({ splitting($0.left, like: $0.right) }), refined) {
             guard before.allSatisfy(\.isNotation), after.allSatisfy(\.isNotation) else { continue }
             let range = start..<(start + before.reduce(0) { $0 + $1.readingCount })
-            guard let word = Self.word(reading: Array(characters[range]), rejected: before.map(\.text).joined(), chosen: after.map(\.text).joined()) else { continue }
+            guard let word = Self.word(reading: Array(characters[range]), rejected: before.map(\.text).joined(), chosen: after.map(\.text).joined())?.includingOkurigana(
+                of: after.map(\.text).joined()) else { continue }
             let wordStart = range.lowerBound + word.offset, wordEnd = wordStart + word.reading.count
             let inside = after.map(\.text).joined()
             let head = String(inside.prefix(word.headLength)), tail = String(inside.suffix(word.tailLength))
             let following = tail + result.text(from: range.upperBound)
             changes.append(Change(range: wordStart..<wordEnd, reading: word.reading, rejected: word.rejected, chosen: word.chosen,
                                   ending: following.first.map { CorrectionNeighbor.isHiragana($0) && wordEnd < characters.count ? String($0) : "" } ?? "",
-                                  previous: CorrectionNeighbor(before: typedBefore + result.text(before: range.lowerBound) + head), next: CorrectionNeighbor(after: following),
+                                  previous: CorrectionNeighbor(before: typedBefore + result.text(before: range.lowerBound) + head), next: CorrectionNeighbor(after: word.okurigana + following),
                                   nameKind: result.nameKind(in: wordStart..<wordEnd)))
         }
         return changes
@@ -104,6 +106,36 @@ public enum CorrectionDiff {
         /// chosen の前後の，除いた文字の長さ
         var headLength: Int
         var tailLength: Int
+
+        /// 語に戻した送りがな(includingOkurigana)
+        var okurigana = ""
+
+        /// 除いた後ろのかなのうち，送りがなを語に戻したもの(「変｜える」→「変える」)．語の途中で切った記録を作らないため．
+        /// 助詞・助動詞・敬称(「端｜を」「福島｜さん」)と，漢語や外来語に付く「する」(「移動｜します」)は，語の後ろに付いているものなので，戻さない
+        /// - Parameter text: 選んだ表記の全体
+        func includingOkurigana(of text: String) -> Word {
+            var okurigana = String(text.suffix(tailLength))
+            if CorrectionRecord.takesSuru(rejected), CorrectionRecord.takesSuru(chosen), Self.suruForms.contains(where: okurigana.hasPrefix) || okurigana == "し" { return self }
+            // 「読んで」「泳いだ」の「で」「だ」は，切ると語の途中で終わるので，切らない
+            while let suffix = Self.followers.first(where: { suffix in
+                okurigana.hasSuffix(suffix)
+                    && !(["で", "だ"].contains(suffix) && ["ん", "い"].contains(okurigana.dropLast().suffix(1)))
+            }) {
+                okurigana.removeLast(suffix.count)
+            }
+            var result = self
+            result.reading += okurigana
+            result.rejected += okurigana
+            result.chosen += okurigana
+            result.tailLength -= okurigana.count
+            result.okurigana = okurigana
+            return result
+        }
+
+        /// 語の後ろに付くもの．長いものから探す
+        private static let followers = ["ちゃん", "さん", "さま", "くん", "から", "まで", "より", "など", "だけ", "です", "を", "が", "に", "は", "も", "へ", "と", "の", "で", "や", "だ"]
+        /// 漢語や外来語に付く「する」「できる」の形の頭
+        private static let suruForms = ["する", "すれ", "すべ", "しま", "しな", "した", "して", "しよ", "しつ", "しそ", "しろ", "せず", "せよ", "させ", "され", "でき", "いたし", "いたす"]
     }
 
     /// 前後の，2 つの表記と読みで同じかなを除いて，違う部分だけにする．違いが無いか，片方が空になるなら nil

@@ -31,12 +31,12 @@ struct CorrectionIndexTests {
     }
 
     @Test("文節の違う部分だけを，続くかな・前後の語と一緒に取り出す", arguments: [
-        ("こたえ:答え が あい:会い ます", "こたえ:答え が あい:合い ます", "あ", "会", "合", "い", CorrectionNeighbor.word("答えが"), CorrectionNeighbor.weak("います")),
+        ("こたえ:答え が あい:会い ます", "こたえ:答え が あい:合い ます", "あい", "会い", "合い", "ま", CorrectionNeighbor.word("答えが"), CorrectionNeighbor.weak("います")),
         ("はし:端 を わたる:渡る", "はし:橋 を わたる:渡る", "はし", "端", "橋", "を", .edge, .word("を渡")),
-        ("それは できる:出来る", "それは できる:できる", "でき", "出来", "でき", "る", .weak("それは"), .edge),
+        ("それは できる:出来る", "それは できる:できる", "できる", "出来る", "できる", "", .weak("それは"), .edge),
         ("わたし:私 は かいとう:解答 を まつ:待つ", "わたし:私 は かいとう:回答 を まつ:待つ", "かいとう", "解答", "回答", "を", .weak("私は"), .word("を待")),
         ("かいとう:解答", "かいとう:回答", "かいとう", "解答", "回答", "", .edge, .edge),
-        ("とうきょうと:東京都 の ちじ:知事 が はなす:離す 。", "とうきょうと:東京都 の ちじ:知事 が はなす:話す 。", "はな", "離", "話", "す", .word("知事が"), .edge),
+        ("とうきょうと:東京都 の ちじ:知事 が はなす:離す 。", "とうきょうと:東京都 の ちじ:知事 が はなす:話す 。", "はなす", "離す", "話す", "", .word("知事が"), .edge),
     ])
     func extractsWord(shown: String, committed: String, reading: String, rejected: String, chosen: String, ending: String,
                       previous: CorrectionNeighbor, next: CorrectionNeighbor) {
@@ -50,6 +50,62 @@ struct CorrectionIndexTests {
         #expect(record?.ending == ending)
         #expect(record?.previous == previous)
         #expect(record?.next == next)
+    }
+
+    @Test("送りがなは語に含め，語の途中で切らない．語の区切りを持たない文節でも，後ろの助詞は含めない", arguments: [
+        ("かえる:変える", "かえる:買える", "かえる", "変える", "買える", ""),
+        ("かえるの:変えるの", "かえるの:買えるの", "かえる", "変える", "買える", "の"),
+        ("あいに:会いに", "あいに:合いに", "あい", "会い", "合い", "に"),
+        ("よんで:読んで", "よんで:呼んで", "よんで", "読んで", "呼んで", ""),
+        ("いどうします:移動します", "いどうします:異動します", "いどう", "移動", "異動", "し"),
+        ("はなします:離します", "はなします:話します", "はなします", "離します", "話します", ""),
+        ("さいとうさんに:斉藤さんに", "さいとうさんに:斎藤さんに", "さいとう", "斉藤", "斎藤", "さ"),
+    ])
+    func keepsOkurigana(shown: String, committed: String, reading: String, rejected: String, chosen: String, ending: String) {
+        var ledger = CorrectionLedger()
+        Self.correct(&ledger, shown, committed)
+        #expect(ledger.records.map(\.reading) == [reading])
+        #expect(ledger.records.map(\.rejected) == [rejected])
+        #expect(ledger.records.map(\.chosen) == [chosen])
+        #expect(ledger.records.map(\.ending) == [ending])
+        // 次は，変換がどの表記を出しても，選び直した表記になる
+        #expect(Self.convert(shown, with: ledger) == Self.sentence(committed).candidate.text)
+    }
+
+    @Test("送りがなのすぐ後ろが読点でも，同じ文なら次から選び直した表記になる")
+    func appliesBeforeComma() {
+        var ledger = CorrectionLedger()
+        let shown = "にんじん:人参 は かえる:変える 、 ほか:他 の"
+        Self.correct(&ledger, shown, "にんじん:人参 は かえる:買える 、 ほか:他 の")
+        #expect(ledger.records.map(\.chosen) == ["買える"])
+        #expect(Self.convert(shown, with: ledger) == "人参は買える、他の")
+    }
+
+    @Test("片側の短い語だけが同じ文には，送りがなの後ろが短くても使わない")
+    func countsOkuriganaAsFollowingKana() {
+        var ledger = CorrectionLedger()
+        Self.correct(&ledger, "いぬ:犬 が こわい:怖い", "いぬ:犬 が こわい:恐い")
+        #expect(Self.convert("いぬ:犬 が こわい:怖い", with: ledger) == "犬が恐い")
+        #expect(Self.convert("いぬ:犬 が こわい:怖い のよ:のよ", with: ledger) == "犬が怖いのよ")
+    }
+
+    @Test("一覧に出す形には，「する」の頭と，語に含めた送りがなのあとのかなを付けない．前の版が送りがなを除いて書いた行には送りがなを補う")
+    func displaysWords() {
+        func shown(_ reading: String, _ rejected: String, _ chosen: String, _ ending: String) -> [String] {
+            let record = CorrectionRecord(source: .reselected, reading: reading, rejected: rejected, chosen: chosen, ending: ending)
+            return [record.displayReading, record.displayRejected, record.displayChosen]
+        }
+        #expect(shown("いどう", "移動", "異動", "し") == ["いどう", "移動", "異動"])
+        #expect(shown("はし", "端", "橋", "を") == ["はしを", "端を", "橋を"])
+        #expect(shown("か", "変", "買", "え") == ["かえ", "変え", "買え"])
+        #expect(shown("かえる", "変える", "買える", "の") == ["かえる", "変える", "買える"])
+    }
+
+    @Test("語の全体の直しは，あとに続くかなが違っても使う")
+    func wholeWordIgnoresEnding() {
+        var ledger = CorrectionLedger()
+        Self.correct(&ledger, "たんじょうび:誕生日 に かえる:変える", "たんじょうび:誕生日 に かえる:買える")
+        #expect(Self.convert("たんじょうび:誕生日 に かえる:カエル ので:ので", with: ledger) == "誕生日に買えるので")
     }
 
     @Test("文節の長さを変えて直したときは，区切りのそろう所までをまとめて 1 つの直しにする")
@@ -171,7 +227,7 @@ struct CorrectionIndexTests {
     func appliesNeighboringCorrections() {
         var ledger = CorrectionLedger()
         Self.correct(&ledger, "ぼん:本 に かえら:帰ら ず", "ぼん:盆 に かえら:返ら ず")
-        #expect(ledger.records.map(\.chosen) == ["盆", "返"])
+        #expect(ledger.records.map(\.chosen) == ["盆", "返ら"])
         #expect(Self.convert("ぼん:本 に かえら:帰ら ず", with: ledger) == "盆に返らず")
         #expect(Self.convert("いえ:家 に かえら:帰ら ず", with: ledger) == "家に帰らず")
         #expect(Self.convert("ぼん:本 に のる:乗る", with: ledger) == "本に乗る")

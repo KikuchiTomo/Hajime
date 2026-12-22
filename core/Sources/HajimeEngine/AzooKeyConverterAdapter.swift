@@ -366,6 +366,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 学習データをファイルに書き出す．入力欄からフォーカスが外れたときなどに呼ぶ
     public func flushLearning() {
         guard learningType == .inputAndOutput else { return }
+        settleLastPhrase(erased: false)
         gate.use { converter in
             restoreLearningConfig(converter)
             converter.stopComposition()
@@ -395,8 +396,55 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     private static let learningConfigReading = "あ"
 
+    /// 学ぶのを待っている語句と，1 回目の確定で学ばせなかった語句(PhraseLearning)
+    private var phraseLearning = PhraseLearning()
+
+    /// 確定した語句を，次の入力が始まるか書き出すまで，学ばせずに待つ
+    /// - Parameter chosen: 利用者が選び直した候補か
+    fileprivate func awaitPhrase(_ phrase: KanaKanjiConverterModule.Candidate, words: [DicdataElement], chosen: Bool) {
+        settleLastPhrase(erased: false)
+        // 学習を止めているあいだに確定した語句は，再開したあとで学ばないよう，待たせもしない
+        guard learningType == .inputAndOutput else { return }
+        // 前に学んだ語句は，打ち間違いかを見ずに学ぶ
+        let isTrusted = chosen || words.allSatisfy { $0.metadata.contains(.isLearned) }
+            || !typoCheck.looksMistyped(words.map { .init(text: $0.word, reading: KanaWidth.hiragana(from: $0.ruby)) })
+        phraseLearning.wait(for: phrase, judgement: !isTrusted ? .doubtful : phrase.data.contains(where: looksMistyped) ? .confirmed : .plain)
+    }
+
+    /// 待っている語句を学ばせるか，やめる(KanaKanjiConverting.settleLastPhrase)．やめた語句を返す
+    @discardableResult
+    fileprivate func settleLastPhrase(erased: Bool) -> KanaKanjiConverterModule.Candidate? {
+        if erased { return phraseLearning.discard() }
+        let (phrase, times) = phraseLearning.settle()
+        guard let phrase, times > 0 else { return nil }
+        gate.use { converter in
+            // 前の候補とのつながりは覚えない(語句だけを覚える)
+            converter.stopComposition()
+            restoreLearningConfig(converter)
+            converter.stopComposition()
+            for _ in 0..<times {
+                converter.updateLearningData(phrase)
+                converter.stopComposition()
+            }
+        }
+        return nil
+    }
+
+    private var typoCheck: PhraseTypoCheck { PhraseTypoCheck(model: languageModel) }
+
+    /// 1 回だけ確定して学んだ語句で，打ち間違いらしい所があるか．入力中の予測に出さない(この決まりができる前に学んだものも出さない)
+    fileprivate func isDoubtfulHistory(_ data: [DicdataElement]) -> Bool {
+        guard data.count == 1, data[0].metadata.contains(.isLearned), PhraseLearning.wasLearnedOnce(data[0]) else { return false }
+        return looksMistyped(data[0])
+    }
+
+    private func looksMistyped(_ phrase: DicdataElement) -> Bool {
+        typoCheck.looksMistyped(phrase: phrase.word, reading: KanaWidth.hiragana(from: phrase.ruby))
+    }
+
     /// 学んだことをすべて消す
     public func resetLearning() {
+        phraseLearning = PhraseLearning()
         gate.use { $0.resetMemory() }
     }
 
@@ -409,6 +457,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 選んだ語句を学習から消す．表記と読みが同じ語句だけが消える(品詞の違うものはまとめて消える)
     public func forget(_ phrases: [LearnedEntry]) {
         guard !phrases.isEmpty else { return }
+        settleLastPhrase(erased: false)
         let data = phrases.map {
             DicdataElement(word: $0.text, ruby: $0.reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? $0.reading, cid: 0, mid: 0, value: 0)
         }
@@ -1328,6 +1377,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var entries: [(candidate: KanaKanjiConverterModule.Candidate, trace: PredictionTraceEntry)] = []
         for candidate in (result?.predictions ?? []) where seen.insert(candidate.text).inserted {
             let learned = !candidate.data.isEmpty && candidate.data.allSatisfy { $0.metadata.contains(.isLearned) }
+            if learned, engine.isDoubtfulHistory(candidate.data) { continue }
             entries.append((candidate, PredictionTraceEntry(text: candidate.text, value: Double(candidate.value), source: .engine, isLearned: learned,
                                                              prefixCount: 0, wordScore: nil)))
         }
@@ -2146,8 +2196,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 候補をつないで 1 つの語にして学ばせる(語が 1 つだけの候補は，語ごと・文節のつながりの学習をせず，その語句だけを覚える)．
-    /// 表示の変換が持つ前の候補とのつながりは覚えないよう，採点用の変換器で行う
-    func learnPhrase(_ candidates: [HajimeDomain.Candidate]) {
+    /// 学ぶのは，次の入力が始まるか書き出すとき(AzooKeyConverterEngine.awaitPhrase)
+    func learnPhrase(_ candidates: [HajimeDomain.Candidate], chosen: Bool) {
         guard !learningSuspended else { return }
         let elements = candidates.flatMap { candidate -> [DicdataElement] in
             if case .engine(let id) = candidate.origin { engineCandidates[id]?.data ?? [] } else { [] }
@@ -2159,13 +2209,15 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let word = DicdataElement(word: elements.map(\.word).joined(), ruby: elements.map(\.ruby).joined(), lcid: first.lcid, rcid: last.rcid, mid: last.mid,
                                   value: elements.reduce(0) { $0 + $1.value() })
         let phrase = KanaKanjiConverterModule.Candidate(text: word.word, value: word.value(), composingCount: .surfaceCount(length), lastMid: last.mid, data: [word])
-        restoreLearningConfig()
-        _ = engine.withSession(scoringSessionID) { converter in
-            converter.updateLearningData(phrase)
-            converter.stopComposition()
-        }
+        engine.awaitPhrase(phrase, words: elements, chosen: chosen)
         committedInComposition.append(phrase)
         cache = [:]
+    }
+
+    func settleLastPhrase(erased: Bool) {
+        guard let discarded = engine.settleLastPhrase(erased: erased) else { return }
+        // 学ばなかった語句は，あとで最後の学習を取り消しても消さない(前に学んだ分を残す)
+        lastCommitted.removeAll { $0.text == discarded.text && $0.data == discarded.data }
     }
 
     private func learn(_ parts: [KanaKanjiConverterModule.Candidate]) {
@@ -2221,6 +2273,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func forgetLastCommit() -> Bool {
         guard !lastCommitted.isEmpty else { return false }
+        // まだ学んでいない語句は，学ぶのをやめるだけにする(前に確定して学んだ分は消さない)
+        settleLastPhrase(erased: true)
         let targets = lastCommitted
         lastCommitted = []
         _ = engine.withSession(sessionID) { converter in targets.forEach(converter.forgetMemory) }
