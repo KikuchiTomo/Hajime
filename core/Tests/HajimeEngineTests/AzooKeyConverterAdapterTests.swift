@@ -2,6 +2,7 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 import HajimeEngine
+import HajimePersistence
 import Testing
 
 /// 本物の辞書で変換できることを確かめる結合テスト．変換の質そのものは確かめない
@@ -60,6 +61,64 @@ struct AzooKeyConverterAdapterTests {
         session.setAuxiliaryWords([word])
         #expect(session.candidates(for: "ぴえぞでんきをつかう").contains { $0.text.contains("ピヨ圧電") })
         #expect(session.candidates(for: "これはぴえぞでんきをつかう").contains { $0.text.contains("ピヨ圧電") })
+    }
+
+    /// 専門用語の辞書(読みから語を引く)
+    @MainActor
+    private final class Terms: TermDictionaryLookup {
+        func words(reading: String) -> [TermWord] {
+            reading == "ぴえぞでんき" ? [TermWord(word: DictionaryWord(reading: reading, word: "ピヨ圧電"), field: .engineering)] : []
+        }
+    }
+
+    @MainActor
+    private final class CurrentSettings: SettingsReading {
+        var current = DefaultSettings.settings
+    }
+
+    @Test("R-29: 専門用語の辞書の語は，ほかの入力欄に残らない．流した順でも，続けて変換しても結果が変わらない")
+    func termsStayInTheirOwnField() throws {
+        let engine = try makeEngine()
+        let on = CurrentSettings(), off = CurrentSettings()
+        off.current.termDictionary = false
+        func field(_ settings: CurrentSettings) -> SupplementedConverter {
+            SupplementedConverter(engine.makeSession(), settings: settings, calendar: SystemCalendar(clock: { Date() }), terms: Terms())
+        }
+        func texts(_ converter: SupplementedConverter) -> [String] { converter.candidates(for: "ぴえぞでんきをつかう").map(\.text) }
+        let shows = { (texts: [String]) in texts.contains { $0.contains("ピヨ圧電") } }
+        let before = texts(field(off))
+        #expect(!shows(before))
+        // オンの入力欄のあとに，オフの新しい入力欄で変換する
+        let first = field(on)
+        let words = texts(first)
+        #expect(shows(words))
+        #expect(texts(field(off)) == before)
+        // 前から使っている入力欄に戻っても，新しい入力欄でも，オンの結果は同じ
+        #expect(texts(first) == words)
+        #expect(texts(field(on)) == words)
+        // 変換の途中で設定をオフにしたら，次の変換から出さない
+        on.current.termDictionary = false
+        #expect(texts(first) == before)
+    }
+
+    @Test("ユーザー辞書から消した語は，その語で変換した入力欄でも，新しい入力欄でも出ない")
+    func deletedUserWords() throws {
+        let engine = try makeEngine()
+        var settings = DefaultSettings.settings
+        let session = engine.makeSession()
+        let shows = { (session: any KanaKanjiConverting) in session.candidates(for: "でんあつをはかる").contains { $0.text.contains("電圧ピヨ") } }
+        #expect(!shows(session))
+        settings.userDictionary = [UserDictionaryEntry(reading: "でんあつ", word: "電圧ピヨ")]
+        engine.apply(settings)
+        #expect(shows(session) && shows(engine.makeSession()))
+        settings.userDictionary = []
+        engine.apply(settings)
+        #expect(!shows(session) && !shows(engine.makeSession()))
+        // リンクした辞書の語も同じ
+        engine.setLinkedDictionaryEntries([UserDictionaryEntry(reading: "でんあつ", word: "電圧ピヨ")])
+        #expect(shows(session))
+        engine.setLinkedDictionaryEntries([])
+        #expect(!shows(session) && !shows(engine.makeSession()))
     }
 
     @Test("空の読みには何も返さない")

@@ -45,6 +45,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var expandsTemplates = DefaultSettings.settings.dynamicDictionary
     /// 取り込んだ辞書から引いた語(R-16)．ユーザー辞書と合わせて動的な辞書としてエンジンに渡す
     private var auxiliaryWords: [AuxiliaryWord] = []
+    /// 変換器に渡した語(ユーザー辞書・リンクした辞書・取り込んだ辞書・専門用語の辞書)の組の通し番号．渡し直すたびに 1 増える．
+    /// 語は変換器の全体で 1 組で，どの入力欄からも入れ替わるので，入力欄は，前の語で求めた結果を捨てるかをこれで決める
+    fileprivate private(set) var dynamicWordsRevision = 0
     /// Zenzai を使った変換にかかった時間の移動平均(秒)．まだ測っていなければ nil
     private var zenzaiCost: Double?
     /// 合議に使う別のモデル(jinen)の small と xsmall．確かめ済み．どちらも無ければ合議しない
@@ -571,12 +574,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
     }
 
-    /// 取り込んだ辞書から引いた語を入れ替える．変わったら true
-    fileprivate func setAuxiliaryWords(_ words: [AuxiliaryWord]) -> Bool {
-        guard words != auxiliaryWords else { return false }
+    /// 取り込んだ辞書と専門用語の辞書から引いた語を入れ替える
+    fileprivate func setAuxiliaryWords(_ words: [AuxiliaryWord]) {
+        guard words != auxiliaryWords else { return }
         auxiliaryWords = words
         importDynamicUserDictionary()
-        return true
     }
 
     /// ユーザー辞書と取り込んだ辞書の語を，動的な辞書としてエンジンに渡す．
@@ -592,6 +594,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
         gate.use { $0.importDynamicUserDictionary(user + imported) }
         lightGate.use { $0.importDynamicUserDictionary(user + imported) }
+        dynamicWordsRevision += 1
     }
 
     /// 品詞に当たる変換エンジンの品詞の ID．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
@@ -995,7 +998,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var nextID = 0
     private var cache: [String: Result] = [:]
     /// 前に変換を求めたときのデータの組(AzooKeyConverterEngine.modelsRevision)．起動のあとでデータが切り替わったら，前のデータで求めた結果を捨てる
-    private var seenModels: Int?
+    private var seenRevisions: (models: Int, words: Int)
     /// 打っている読みについて，最後に見せた Zenzai の変換の文．Zenzai が遅い環境で先に見せる変換の，読みの変わっていない前の部分をこれにそろえる
     private var refined: ShownContinuity?
     /// 打っている読みについて，最後に求めた Zenzai の変換の文(見せるときに前の書き方を残したものは，残す前の文)
@@ -1051,6 +1054,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         self.scoringSessionID = scoringSessionID
         self.typingSessionID = typingSessionID
         self.restSessionID = restSessionID
+        seenRevisions = (engine.modelsRevision, engine.dynamicWordsRevision)
     }
 
     deinit {
@@ -2416,11 +2420,12 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         deferredReading = nil
     }
 
-    /// 探索のデータが切り替わっていたら，前のデータで求めた結果を捨てる(前から使っている入力欄でも，次の変換から探索のデータを使う結果にする)
-    private func dropResultsOfReplacedTables() {
-        let current = engine.modelsRevision
-        defer { seenModels = current }
-        guard let seen = seenModels, seen != current else { return }
+    /// 探索のデータか，変換器に渡した語が入れ替わっていたら，前のもので求めた結果を捨てる
+    /// (前から使っている入力欄でも，次の変換から今のデータと語を使う結果にする．語は，ほかの入力欄と設定の変更でも入れ替わる)
+    private func dropOutdatedResults() {
+        let current = (models: engine.modelsRevision, words: engine.dynamicWordsRevision)
+        defer { seenRevisions = current }
+        guard seenRevisions != current else { return }
         invalidateConversions()
         dictionaryCache = [:]
         segmentCandidateCache = [:]
@@ -2430,11 +2435,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         decidedFirsts = [:]
     }
 
-    /// 取り込んだ辞書の語が変わったら，前の結果は使えないので捨て，次は差分ではなく一から変換する
+    /// 取り込んだ辞書と専門用語の辞書の語を渡す．語が変わったら，前の結果は使えないので捨て，次は差分ではなく一から変換する
     func setAuxiliaryWords(_ words: [AuxiliaryWord]) {
-        guard engine.setAuxiliaryWords(words) else { return }
-        invalidateConversions()
-        segmentCandidateCache = [:]
+        engine.setAuxiliaryWords(words)
+        dropOutdatedResults()
     }
 
     func endComposition() {
@@ -2473,7 +2477,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     private func request(_ reading: String) -> Result? {
         guard !reading.isEmpty else { return nil }
-        dropResultsOfReplacedTables()
+        dropOutdatedResults()
         // 併用のときは，打鍵が止まる前の表示を速いモデル(xsmall)で求める．
         // そうでなく Zenzai が遅い環境では，打鍵が止まる前の表示を Zenzai なしで求める．
         // どちらの結果も止まったときに求め直すので，止まったときの結果とは別のキーで覚える(止まったときの結果があればそれを使う)

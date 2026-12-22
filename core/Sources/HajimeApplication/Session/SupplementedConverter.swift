@@ -193,7 +193,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private func prepareAuxiliaryWords(for reading: String) {
         guard let found = auxiliaryLookup(for: reading) else { return }
         auxiliarySources = found.sources
-        guard found.words != auxiliary else { return }
+        // 語はエンジンの全体で 1 組で，ほかの入力欄が入れ替えていることがあるので，前と同じ語でも渡す(エンジンが同じ語を持っていれば何もしない)
         auxiliary = found.words
         base.setAuxiliaryWords(found.words)
     }
@@ -337,7 +337,11 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// 語が違う読みは，語を渡し直すと前に求めた変換を捨てる(setAuxiliaryWords)．裏で求めているあいだに表示が別の読みを求めると，
     /// 語を渡し直し合って互いの変換を捨て続けるので，その読みは裏で求めず，今までどおり candidates(for:) の中で求める
     public func prefetchCandidates(for reading: String) -> Bool {
-        if let found = auxiliaryLookup(for: reading), found.words != auxiliary { return true }
+        if let found = auxiliaryLookup(for: reading) {
+            guard found.words == auxiliary else { return true }
+            // ほかの入力欄が語を入れ替えていれば，この入力欄の語に戻してから求める
+            base.setAuxiliaryWords(auxiliary)
+        }
         return base.prefetchCandidates(for: reading)
     }
     public var hasDeferredConversion: Bool { base.hasDeferredConversion }
