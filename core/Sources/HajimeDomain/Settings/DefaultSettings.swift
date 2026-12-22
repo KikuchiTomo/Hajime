@@ -249,14 +249,16 @@ public enum DefaultSettings {
     /// 重なることがあるので大きくする(「ほくとらがはっくつ」-42.4 に対し「ほくと」+「はっくつ」-26.1)．
     /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
     public static let rareWordReadAsRomajiCost = 23.0
+    /// 終わりがかなの区切りに合う，よく使う英単語の表に無い語を英単語とみなす最短の長さ(「see」「gee」は みせえへん・すげえ に重なる)
+    public static let minimumRareWordReadAsRomajiLength = 4
     public static let maximumForeignPlausibilityPerCharacter = -11.0
-    /// 日本語として変換したときのカタカナの語(「タイポ」)の途中から始まる英単語(「ipo」)の手間．文の全体の差がこれより大きいときだけ英単語にする．
-    /// 開発用の文で誤って割ったものの差は 0〜23(まちがえてた + ipo + して が 22.8)だった．漢字の語は，本物の英単語の読みにも
-    /// 同じ差で現れる(「のもちおん」の 音を)ので数えない
-    public static let loanwordSplitAtStartCost = 28.0
-    /// カタカナの語の途中で終わる英単語の手間．本物の英単語も，終わりの子音が次のかなに付いてカタカナの語に見える(「わたしのいぶしゃふるい」の
+    /// 日本語の語の途中から始まる英単語(「さかなとにく」の nato，「たいぽ」の ipo)の手間．文の全体の差がこれより大きいときだけ英単語にする．
+    /// 開発用の文で誤って割ったものの差は 0〜23(魚なと肉 が 21.2，まちがえてた + ipo + して が 22.8)だった．
+    /// 日本語が辞書の語だけで読めるときに限る(JapaneseWordSplit)ので，本物の英単語にはほとんど当たらない
+    public static let wordSplitAtStartCost = 28.0
+    /// 日本語の語の途中で終わる英単語の手間．本物の英単語も，終わりの子音が次のかなに付いて日本語の語に見える(「わたしのいぶしゃふるい」の
     /// ibus + は が 24.6)ので，始まりより小さくする．誤って割ったものは 21 まで(らゔぇっとした の vet が 17.5)
-    public static let loanwordSplitAtEndCost = 23.0
+    public static let wordSplitAtEndCost = 23.0
     /// 途中で割らないようにするカタカナの語の，読みの最短の長さ
     public static let minimumSplitLoanwordLength = 3
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．

@@ -732,7 +732,7 @@ struct EnglishMixedScenarioTests {
 
     @Test("R-02: 辞書のカタカナの語の途中(「たいぽ」の「ipo」)を英単語にしない．打鍵が止まったときの表示と確定した文字が同じになる", arguments: [false, true])
     func keepsLoanwordWhole(pauses: Bool) {
-        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.loanwordSplitAtStartCost - 1), lexicon: FakeLexicon(words: ["ipo"]))
+        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost - 1), lexicon: FakeLexicon(words: ["ipo"]))
         harness.type("konotaiposite")
         if pauses {
             harness.settle()
@@ -742,9 +742,27 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "このタイポして")
     }
 
+    @Test("R-02: 日本語の語の途中(「さかなとにく」の「nato」)を英単語にしない．すぐ Enter を押しても，打鍵が止まっても，Space でも同じ", arguments: ["", "settle", "space"])
+    func keepsJapaneseWordWhole(step: String) {
+        let converter = FakeConverter(["さかなとにく": [("魚と肉", nil)], "さかNATOにく": [("酒NATO肉", nil)]])
+        converter.words["さかなとにく"] = [Candidate.Word(text: "魚", readingCount: 3, startsWithNoun: true),
+                                     Candidate.Word(text: "と", readingCount: 1, startsWithParticle: true, endsWithParticle: true, isFunctionWord: true),
+                                     Candidate.Word(text: "肉", readingCount: 2, startsWithNoun: true)]
+        converter.scores = ["さかなとにく": -30, "なとにく": -40, "なと": -15, "さか": -12, "にく": -10]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["nato"]))
+        harness.type("sakanatoniku")
+        if step == "settle" {
+            harness.settle()
+            #expect(harness.marked.text == "魚と肉")
+        }
+        if step == "space" { harness.press(.space) }
+        harness.press(.enter)
+        #expect(harness.committed == "魚と肉")
+    }
+
     @Test("R-02: カタカナの語を割っても，英単語にした文のほうがはっきりもっともらしければ英単語にする")
     func splitsLoanwordForClearEnglish() {
-        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.loanwordSplitAtStartCost + 1), lexicon: FakeLexicon(words: ["ipo"]))
+        let harness = Harness(converter: loanwordConverter(gain: DefaultSettings.wordSplitAtStartCost + 1), lexicon: FakeLexicon(words: ["ipo"]))
         harness.type("konotaiposite")
         harness.press(.enter)
         #expect(harness.committed.contains("ipo"))
