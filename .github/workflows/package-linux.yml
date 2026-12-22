@@ -8,18 +8,16 @@ permissions:
 jobs:
   slow:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         framework: [fcitx5, ibus]
-        # 1 つの CPU に対する割合(%)．Windows の試しの 1%・0.5%(CPU 4 つに対して)は，4・2 に当たる
-        percent: [0, 8, 4, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: gh run download 51062687379 -n package-linux -D dist
+      - run: gh run download 51088510725 -n package-linux -D dist
         env:
           GH_TOKEN: ${{ github.token }}
       - run: |
@@ -28,16 +26,17 @@ jobs:
           cat > Dockerfile <<'D'
           FROM ubuntu:24.04
           COPY dist /dist
-          RUN export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/hajime-ime_*.deb xvfb xauth xdotool openbox dbus-x11 imagemagick python3-gi gir1.2-gtk-3.0 fcitx5 fcitx5-frontend-gtk3 ibus ibus-gtk3 fonts-noto-cjk procps >/dev/null && useradd -m tester && dbus-uuidgen --ensure=/etc/machine-id
+          RUN export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/hajime-ime_*.deb xvfb xauth xdotool openbox dbus-x11 imagemagick python3-gi gir1.2-gtk-3.0 fcitx5 fcitx5-frontend-gtk3 ibus ibus-gtk3 fonts-noto-cjk procps >/dev/null && useradd -m tester && rm -f /etc/machine-id && dbus-uuidgen --ensure=/etc/machine-id
           D
-          docker build -q -t slow .
-          for i in 1 2; do
-            echo "=== ${{ matrix.framework }} 上限 ${{ matrix.percent }} %(1 つの CPU に対して) 回 $i"
+          docker build -t slow . > build.log 2>&1 || { tail -30 build.log; exit 1; }
+          # 1 つの CPU に対する割合(%)．Windows の試しの 1%・0.5%(CPU 4 つに対して)は，4・2 に当たる
+          for percent in 0 8 4 2; do for i in 1 2; do
+            echo "=== ${{ matrix.framework }} 上限 $percent %(1 つの CPU に対して) 回 $i"
             rm -f shots/limit shots/limited
             ( until [ -e shots/limit ]; do sleep 0.1; done
-              if [ "${{ matrix.percent }}" = 0 ]; then echo max 100000; else echo $((${{ matrix.percent }} * 1000)) 100000; fi | sudo tee /sys/fs/cgroup/slow/cpu.max
+              if [ "$percent" = 0 ]; then echo max 100000; else echo $(($percent * 1000)) 100000; fi | sudo tee /sys/fs/cgroup/slow/cpu.max
               for p in $(pgrep -f hajime-engine-host); do echo "$p" | sudo tee /sys/fs/cgroup/slow/cgroup.procs; done
               cat /sys/fs/cgroup/slow/cpu.max; sudo touch shots/limited ) &
-            docker run --rm -v "$PWD/tools/linux/e2e:/e2e:ro" -v "$PWD/shots:/shots" slow su tester -c "HAJIME_SLOW=${{ matrix.percent }} HAJIME_E2E_FRAMEWORK=${{ matrix.framework }} /e2e/run-slow.sh --installed /shots" || true
+            docker run --rm -v "$PWD/tools/linux/e2e:/e2e:ro" -v "$PWD/shots:/shots" slow su tester -c "HAJIME_SLOW=$percent HAJIME_E2E_FRAMEWORK=${{ matrix.framework }} /e2e/run-slow.sh --installed /shots" || true
             wait; cat /sys/fs/cgroup/slow/cpu.stat | head -6
-          done
+          done; done
