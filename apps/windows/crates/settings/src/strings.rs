@@ -955,6 +955,20 @@ pub mod more {
     pub const ABOUT: &str = "情報";
     pub const VERSION: &str = "バージョン";
     pub const CHECK_FOR_UPDATES: &str = "更新を確認";
+    /// 2 つの AI モデルの状態(macOS の UIStrings.More.modelStatus)
+    pub const MODELS: &str = "AI モデル";
+    pub const ZENZAI: &str = "Zenzai";
+    pub const JINEN: &str = "Jinen";
+    /// 状態の値(core の LanguageModelStatus)の名前．知らない値と，エンジンから読めないときは空
+    pub fn model_status(value: &str) -> &'static str {
+        match value {
+            "available" => "使用可能",
+            "unused" => "使用しない",
+            "missing" => "ファイルなし",
+            "failed" => "読み込みに失敗",
+            _ => "",
+        }
+    }
     pub const ACKNOWLEDGEMENTS: &str = "謝辞";
     pub const NOTICES_MISSING: &str = "謝辞のファイルが見つかりません";
     /// 謝辞の項目のライセンスの全文を開く(macOS の UIStrings.More.licenseText)

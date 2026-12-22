@@ -320,6 +320,10 @@ impl App {
                     self.show_sync(&status);
                 }
             }
+            Page::About => {
+                (self.extras.main_model, self.extras.second_model) =
+                    model.store().model_statuses().unwrap_or_default();
+            }
             Page::Learned => {
                 if let Ok(entries) = model.store().read_learned() {
                     self.extras.learned = entries

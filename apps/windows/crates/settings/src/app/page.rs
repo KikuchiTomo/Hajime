@@ -366,6 +366,9 @@ pub struct Extras {
     /// 同期のフォルダの名前と最後に同期した時刻(出す形)
     pub sync_folder: String,
     pub last_synced: String,
+    /// 変換に使う AI モデルと，合議の相手の AI モデルの状態(core の LanguageModelStatus の値)
+    pub main_model: String,
+    pub second_model: String,
     /// 項目ごとの同期の表(項目・範囲)
     pub sync_fields: Vec<Vec<String>>,
     /// リンクしたファイルの名前・フォルダ・状態の文(一覧と同じ並び)
@@ -2269,6 +2272,15 @@ impl PageView {
                         .get(*index)
                         .cloned()
                         .unwrap_or_default()
+                }
+                Control::Info(Info::ModelStatus { main })
+                | Control::InfoAction(Info::ModelStatus { main }, ..) => {
+                    let status = if *main {
+                        &extras.main_model
+                    } else {
+                        &extras.second_model
+                    };
+                    row.text = crate::strings::more::model_status(status).to_string()
                 }
                 Control::KeymapReport => {
                     row.text = extras.keymap_report.clone();

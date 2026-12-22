@@ -521,6 +521,9 @@ public final class EngineService {
                 services.setAsideSettingsFile = nil
                 return fields { () throws(SettingsFields.Failure) in try SettingsFields.setAsideFile(name) }
             }
+            if names == [SettingsFields.modelStatusesName] {
+                return fields { () throws(SettingsFields.Failure) in try SettingsFields.modelStatuses(services.modelStatuses()) }
+            }
             return fields { () throws(SettingsFields.Failure) in
                 let read = try SettingsFields.read(defaults ? DefaultSettings.settings : settings.current, names: names)
                 return try SettingsFields.addingAutomaticJinenModel(services.automaticJinenModel(), to: read, names: names)

@@ -449,6 +449,8 @@ struct EngineServiceTests {
         // Jinen モデルを名前で頼んだときだけ，「自動」で決めた大きさを添える(まだ決めていなければ null)
         #expect(fields(.readSettingsFields(names: ["jinenModel"], defaults: false), from: id)
                 == ["jinenModel": .string("automatic"), SettingsFields.automaticJinenModelName: .null])
+        // AI モデルの状態は，その名前だけで頼んだときに答える(分からなければ null)
+        #expect(fields(.readSettingsFields(names: [SettingsFields.modelStatusesName], defaults: false), from: id) == [SettingsFields.modelStatusesName: .null])
         let unknown = service.handle(WireRequest(id: 21, body: .readSettingsFields(names: ["password"], defaults: false)), from: id)
         #expect(unknown.body == .error(code: .malformed))
     }

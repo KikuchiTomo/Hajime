@@ -1202,6 +1202,8 @@ pub enum Info {
     LinkedFolder(usize),
     /// リンクしたファイルの状態(単語の数と最後に読んだ時刻．一覧の番号)
     LinkedStatus(usize),
+    /// AI モデルが使える状態か(変換に使うモデルなら true，合議の相手のモデルなら false)
+    ModelStatus { main: bool },
 }
 
 /// 使い方の記録の値の種類
@@ -3473,6 +3475,24 @@ fn about() -> Vec<Section> {
         Section {
             title: None,
             rows: vec![Row::toggle(more::CHECKS_FOR_UPDATES, "checksForUpdates")],
+            footer: None,
+            footer_variants: &[],
+        },
+        // 2 つの AI モデルが使える状態か
+        Section {
+            title: Some(more::MODELS),
+            rows: vec![
+                Row::new(
+                    more::ZENZAI,
+                    "",
+                    Control::Info(Info::ModelStatus { main: true }),
+                ),
+                Row::new(
+                    more::JINEN,
+                    "",
+                    Control::Info(Info::ModelStatus { main: false }),
+                ),
+            ],
             footer: None,
             footer_variants: &[],
         },
