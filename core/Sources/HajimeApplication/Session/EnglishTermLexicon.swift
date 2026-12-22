@@ -24,8 +24,14 @@ public final class EnglishTermLexicon: EnglishLexicon {
         base.logRatio(of: word)
     }
 
+    public var actionNounLogRatio: Double { base.actionNounLogRatio }
+
     public func isOftenerJapanese(_ word: String) -> Bool {
         base.isOftenerJapanese(word)
+    }
+
+    public func hasImpossibleReading(_ word: String) -> Bool {
+        base.hasImpossibleReading(word)
     }
 
     public func isListed(_ word: String) -> Bool {
