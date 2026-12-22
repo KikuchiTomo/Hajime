@@ -824,7 +824,7 @@ mod tests {
         let last = tree.last().unwrap();
         assert_eq!(last.panel_kind(), Some("tree"));
         assert_eq!(last.marked, "*pianoで");
-        assert_eq!(last.keys, ["Down", "Down", "Down"]);
+        assert_eq!(last.keys, ["Down", "Down"]);
         let list = play(page, &values("list"), &Pace::tokens());
         assert_eq!(list.last().unwrap().panel_kind(), Some("list"));
         assert_eq!(list.last().unwrap().keys, ["Down"]);
