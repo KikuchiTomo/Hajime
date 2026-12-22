@@ -748,6 +748,60 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed.contains("nato") == isEnglish)
     }
 
+    @Test("R-02: 辞書のカタカナの語の途中を英単語にしない．辞書の点でも言語モデルでも英単語のほうがよくても，すぐ Enter・止まって Enter・Space で同じ", arguments: [
+        ("machigaetetaiposite", "まちがえてたいぽして", ["まちがえて", "タイポ", "して"], "ipo", "まちがえてたでーたして"),
+        ("raibutaiposita", "らいぶたいぽした", ["ライブ", "タイポ", "した"], "ipo", "らいぶたでーたした"),
+        ("taiposite", "たいぽして", ["タイポ", "して"], "ipo", "たでーたして"),
+        ("konotaiposite", "このたいぽして", ["この", "タイポ", "して"], "ipo", "このたでーたして"),
+        // 打っている途中(語の終わりで止まったところ)
+        ("machigaetetaipo", "まちがえてたいぽ", ["まちがえて", "タイポ"], "ipo", "まちがえてたでーた"),
+        ("kinounoagitosite", "きのうのあぎとして", ["きのう", "の", "アギト", "して"], "agi", "きのうのでーたとして"),
+        // 英単語の始まりは語の切れ目でも，終わりがカタカナの語の途中
+        ("sugoivienowa-zudesu", "すごいゔぃえのわーずです", ["すごい", "ヴィエノワーズ", "です"], "vie", "すごいでーたのわーずです"),
+    ], ["", "settle", "space"])
+    func keepsLoanwordWhole(row: (keys: String, reading: String, words: [String], english: String, sentence: String), step: String) {
+        let converter = FakeConverter([row.reading: [("日本語", nil)]])
+        converter.scores = [row.reading: -55, row.sentence: -44, "いぽ": -25, "あぎ": -20, "ゔぃえ": -30]
+        converter.words = [row.reading: words(row.words), row.sentence: words([String(row.sentence)])]
+        converter.sentenceScoreTable = [row.words.joined(): -52, row.sentence: -40]
+        let lexicon = FakeLexicon(words: [row.english])
+        lexicon.logRatios = [row.english: -3.7]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type(row.keys)
+        if step == "settle" {
+            harness.settle()
+            #expect(harness.marked.text == "日本語")
+        }
+        if step == "space" { harness.press(.space) }
+        harness.press(.enter)
+        #expect(harness.committed == "日本語")
+    }
+
+    @Test("R-02: 変換した文では別の語に分かれるカタカナの語(「このセアトして」→ この背後して)も，辞書に 1 語としてあれば，途中を英単語にしない", arguments: [(["セアト"], false), ([], true)])
+    func keepsLoanwordMissedByConversion(listed: Set<String>, isEnglish: Bool) {
+        let converter = FakeConverter()
+        converter.scores = ["このせあとして": -55, "このでーたとして": -44, "せあ": -20]
+        converter.words = ["このせあとして": words(["この", "背", "後", "して"])]
+        converter.listedWords = listed
+        let lexicon = FakeLexicon(words: ["sea"])
+        lexicon.logRatios = ["sea": -3.7]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type("konoseatosite")
+        harness.press(.enter)
+        #expect(harness.committed == (isEnglish ? "このseaとして" : "このせあとして"))
+    }
+
+    @Test("R-02: カタカナの語を割っても，英単語を含む文のほうがはっきりもっともらしければ英単語にする(「このnativeが」)")
+    func splitsLoanwordForClearEnglish() {
+        let converter = FakeConverter()
+        converter.scores = ["このなちゔぇが": -60, "このでーたが": -20]
+        converter.words = ["このなちゔぇが": words(["この", "ナチ", "ヴェガ"])]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["native"]))
+        harness.type("kononativega")
+        harness.press(.enter)
+        #expect(harness.committed == "このnativeが")
+    }
+
     @Test("R-02: 同じ綴りでも，日本語の文によく出る語なら英単語にし，めったに出ない語なら日本語のままにする", arguments: [(-3.0, true), (-12.0, false)])
     func weighsWordFrequency(ratio: Double, isEnglish: Bool) {
         let converter = FakeConverter()
