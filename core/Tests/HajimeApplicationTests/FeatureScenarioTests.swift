@@ -229,9 +229,33 @@ struct FeatureScenarioTests {
         #expect(harness.marked.text == "3600")
         harness.press(.space)
         #expect(harness.marked.segments.map(\.text) == ["3600"])
-        #expect(harness.focusedAlternatives?.contains("1200*3=3600") == true)
+        #expect(harness.focusedAlternatives?.prefix(2) == ["3600", "1200*3=3600"])
         harness.press(.enter)
         #expect(harness.committed == "3600")
+    }
+
+    @Test("R-01: 読み全体で 1 つの日付になる語句は，語の並びが分かれても 1 つの文節にして，日付の候補を出す(あしたのろくよう)")
+    func dateExpressionIsOneSegment() {
+        let converter = FakeConverter(["あしたのろくよう": [("明日の六曜", nil)], "あしたの": [("明日の", nil)], "ろくよう": [("六曜", nil)]])
+        converter.words["あしたのろくよう"] = [
+            Candidate.Word(text: "明日", readingCount: 3, startsWithNoun: true), Candidate.Word(text: "の", readingCount: 1, startsWithParticle: true, endsWithParticle: true),
+            Candidate.Word(text: "六曜", readingCount: 4, startsWithNoun: true),
+        ]
+        let harness = Harness(converter: converter, wrap: { SupplementedConverter($0, settings: $1, calendar: FakeCalendar()) })
+        harness.type("asitanorokuyou")
+        harness.press(.space)
+        #expect(harness.marked.segments.map(\.text) == ["明日の六曜"])
+        #expect((harness.lattice?.total ?? 0) > 1)
+    }
+
+    @Test("R-01: 語の並びが 1 つの文節にまとまるときは，文節の候補で切り直さない(3｜回)")
+    func singleClauseIsNotResplit() {
+        let converter = FakeConverter(["3かい": [("3回", nil)]], clauses: ["3かい": [("3", 1), ("3回", 3)]])
+        converter.words["3かい"] = [Candidate.Word(text: "3", readingCount: 1, startsWithNoun: true), Candidate.Word(text: "回", readingCount: 2, startsWithNoun: true)]
+        let harness = Harness(converter: converter)
+        harness.type("3kai")
+        harness.press(.space)
+        #expect(harness.marked.segments.map(\.text) == ["3回"])
     }
 
     @Test("R-14: 手書きのキーは設定がオンのときだけウィンドウを出す")

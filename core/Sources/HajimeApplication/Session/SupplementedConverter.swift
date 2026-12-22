@@ -174,6 +174,17 @@ public final class SupplementedConverter: KanaKanjiConverting {
         return [corrected] + candidates.filter { $0.text != corrected.text || $0.readingCount != corrected.readingCount }
     }
 
+    /// 計算・郵便番号・日付・数の書き方・単位と進数のどれかの候補を，読み全体から求められるか．設定でオフにしたものは数えない
+    public func readsAsWhole(_ reading: String) -> Bool {
+        let current = settings.current
+        if current.calculation, Calculator.evaluate(reading: reading) != nil { return true }
+        if current.dateConversion, !DateExpressions.candidates(for: reading, now: calendar.now(), day: calendar.day(offsetFromToday:)).isEmpty { return true }
+        if current.valueConversion, !UnitConversion.candidates(for: reading).isEmpty || !CodeValue.candidates(for: reading).isEmpty { return true }
+        if !NumberForms.candidates(for: reading, kinds: current.numberFormKinds).isEmpty { return true }
+        guard current.postalCodeConversion, let query = PostalCode.query(for: reading) else { return false }
+        return query.hasSeparator && postalCodes?.addresses(for: query.code).isEmpty == false
+    }
+
     public func setApplication(_ identifier: String?) {
         applicationID = identifier
         base.setApplication(identifier)

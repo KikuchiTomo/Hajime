@@ -27,6 +27,8 @@ public protocol KanaKanjiConverting: AnyObject {
     func clauseCandidates(for reading: String) -> [Candidate]
     /// 変換の一覧(Space)に出す，読み全体の候補．candidates に，打っているあいだは出さない候補(コマンドなど)を足したもの
     func listCandidates(for reading: String) -> [Candidate]
+    /// 読み全体を 1 つの表現(計算・郵便番号・日付・数と単位)として読むか．そのときは文節に分けない
+    func readsAsWhole(_ reading: String) -> Bool
     /// 打っている読みに続く語の予測(入力中の候補)．読み全体を置き換える候補として返す
     func predictions(for reading: String) -> [Candidate]
     /// 文節の読みだけの候補(Zenzai を使わない．学習と辞書の語は使う)．分岐図の文節ごとの候補に使う．
@@ -144,6 +146,7 @@ extension KanaKanjiConverting {
     public func prepareSegmentationWords(for reading: String) -> Bool { true }
     public func sentenceScores(of texts: [String]) -> [Double]? { nil }
     public func listCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
+    public func readsAsWhole(_ reading: String) -> Bool { false }
     public var hasDeferredConversion: Bool { false }
     public func performDeferredConversion() {}
     public func predictions(for reading: String) -> [Candidate] { [] }

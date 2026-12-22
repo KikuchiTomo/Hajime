@@ -253,11 +253,11 @@ struct LatticeBuilder {
     /// 文節の位置と長さと幹の文字．語の並びで分けて文節が 1 つにしかならなければ nil．
     /// 幹の文字をつなぐと，見えている文(sentence)になる(Space を押したときに，見えている字を変えない)
     private func clausePlan(of reading: String, sentence: Candidate?) -> [ClausePlan]? {
-        // 読み全体から作ったまとまり(計算の結果・郵便番号の住所．SupplementedConverter)は，字が読みのどこに当たるか決まらないので分けない．
-        // 読みの語の並びで分けると，字が意味の無い所で切れる(「1200*3=」の 3600 が「3｜600」)
-        if let sentence, sentence.origin == .symbol {
-            return [ClausePlan(start: 0, length: reading.count, preferred: sentence.text)]
-        }
+        let whole = [ClausePlan(start: 0, length: reading.count, preferred: sentence?.text)]
+        // 読み全体を 1 つの表現として読むもの(計算・郵便番号・日付・単位．KanaKanjiConverting.readsAsWhole)は分けない．
+        // 結果の字は読みのどこに当たるか決まらないので，読みの語の並びで分けると，字が意味の無い所で切れる(「1200*3=」の 3600 が「3｜600」)．
+        // 分けると，読み全体から求める候補(「10いんち」の 25.4cm)も出せない
+        if converter.readsAsWhole(reading) { return whole }
         let fromSentence = sentence.map { ClauseSplitter.clauses(of: $0.words, reading: reading, modern: !usesBaselineClauses) } ?? []
         // 文の語の並びが，読みと字の全体を覆っているか
         let coversSentence = fromSentence.count > 1 && fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count
@@ -266,7 +266,11 @@ struct LatticeBuilder {
         if coversSentence, !cutsWord(fromSentence, reading: reading) {
             clauses = fromSentence
         } else {
-            let plain = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading), reading: reading, modern: !usesBaselineClauses)
+            let words = converter.segmentationWords(for: reading)
+            let plain = ClauseSplitter.clauses(of: words, reading: reading, modern: !usesBaselineClauses)
+            // 2 つ以上の語が 1 つの文節にまとまると分かったら，それに従う(「3｜回」「シャン｜ブー」と切り直さない)．
+            // 1 語だけのときは，句がそのまま 1 語になっていることがあるので，区切りを文節の候補で決める(segments)
+            if plain.count == 1, words.count > 1, plain[0].readingCount == reading.count { return whole }
             guard plain.count > 1, plain.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
             let text = sentence?.text ?? reading
             if let aligned = align(plain, reading: reading, sentence: text) {
@@ -813,6 +817,8 @@ struct LatticeBuilder {
         if candidates.isEmpty {
             append(Candidate(text: slice, readingCount: length, origin: .variant(.hiragana)))
         }
+        // 計算の結果のすぐあとの式(「1+2*3=7」)は，あとの並べ替えでも動かさない
+        let pinned = candidates.first?.origin == .symbol ? candidates.dropFirst().prefix { $0.origin == .symbol }.count : 0
         // 上の枝(ひらがな・カタカナ・半角カタカナ)にあるものは，下の枝に重ねて出さない．第 1 候補(幹)は残す
         let variants = variants(of: typedKana ?? slice, readingCount: length)
         let variantTexts = variants.map(\.text)
@@ -840,8 +846,10 @@ struct LatticeBuilder {
         // 文節の先頭の語を選び直した候補を前に並べたので，第 1 候補(文の中の文節の字)と合わない絵文字を除き(家に帰る → 🐸 を出さない)，
         // 絵文字を置き場所に置き直す
         if let emojiPlacement { candidates = emojiPlacement.placed(converter.keepingRelevantEmoji(candidates, reading: slice)) }
-        return SegmentLattice.Segment(readingStart: start, readingLength: length, candidates: candidates,
-                                      variants: variants, isConfident: confident, confidenceGap: gap)
+        var segment = SegmentLattice.Segment(readingStart: start, readingLength: length, candidates: candidates,
+                                             variants: variants, isConfident: confident, confidenceGap: gap)
+        segment.pinnedAlternatives = pinned
+        return segment
     }
 
     /// 文節の先頭の語を別の候補に変え，残りの部分はそのままつないだ候補(ごくでしょうが → 語句でしょうが・極でしょうが)．
