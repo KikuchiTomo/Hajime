@@ -116,8 +116,7 @@ public enum SentenceEnding {
         guard !first.text.hasPrefix(head) else { return false }
         // 1 番目も終助詞で終わるなら(機能さ)，前の語の違いを比べる．1 番目が名詞で終わるなら，言い切り + 終助詞の文とだけ比べる．
         // 名詞 + 終助詞(朝か)まで比べると，名前(朝霞)がかなの混じった文に替わる
-        // 1 番目が読みのままのとき(いちよ)も，終助詞で終わるとは決まらないので，言い切り + 終助詞の文とだけ比べる
-        return (first.text != reading && first.text.hasSuffix(ending)) || head.last.map(predicateEndings.contains) == true
+        return first.text.hasSuffix(ending) || head.last.map(predicateEndings.contains) == true
     }
 
     private static func isKatakana(_ character: Character) -> Bool {
