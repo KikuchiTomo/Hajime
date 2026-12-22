@@ -254,12 +254,32 @@ enum SnapshotRenderer {
         return nil
     }
 
+    /// 見出しと説明と補足が，本物の書体で，数文字だけの行を残さず，幅にも収まるかを確かめ，外れていれば知らせる
+    private static func checkOnboardingLines(_ guide: OnboardingGuide) {
+        let side = OnboardingSide.width
+        let padding = DesignTokens.Size.Onboarding.cardPadding
+        var bad = 0
+        for page in guide.pages {
+            let texts = [OnboardingWrappedText(text: page.title, style: .title1, weight: .bold, width: side),
+                         OnboardingWrappedText(text: guide.macText(page.body), style: .body, width: side)]
+                + guide.macNotes(page).map { OnboardingWrappedText(text: $0, style: .callout, width: side - padding) }
+            for text in texts {
+                let lines = text.lines
+                guard lines.count > 1 && lines.contains(where: { $0.count < 5 }) || lines.contains(where: { text.measured($0) > text.width }) else { continue }
+                print("折り返しの確かめ: \(page.id): \(lines.joined(separator: " / "))")
+                bad += 1
+            }
+        }
+        print("折り返しの確かめ: \(bad == 0 ? "ok" : "\(bad) か所")")
+    }
+
     /// 初期設定ウィザードの全ページ(ライトとダーク)．見本は動きを減らすときの場面で止めて写す．
     /// 詳細設定のあるページは開いたところも，ほかに一覧・試し入力・キー操作・動いているところを写す
     private static func renderOnboarding(to output: URL) {
         _ = NSApplication.shared
         guard let guide = try? OnboardingGuide.load() else { return print("初期設定のデータを読めません") }
         for name in guide.places.keys where SettingsView.Page(place: name) == nil { print("設定の画面に無いページ: \(name)") }
+        checkOnboardingLines(guide)
         func open(reducesMotion: Bool, appearance: NSAppearance.Name) -> (OnboardingModel, NSWindow) {
             NSApp.appearance = NSAppearance(named: appearance)
             let suite = "hajime-onboarding-snapshot"

@@ -158,9 +158,13 @@ struct OnboardingWrappedText: View {
     var weight = NSFont.Weight.regular
     let width: CGFloat
 
+    private var font: NSFont { .systemFont(ofSize: NSFont.preferredFont(forTextStyle: style).pointSize, weight: weight) }
+    var lines: [String] { OnboardingLines.lines(text, width: Double(width)) { Double(measured($0)) } }
+
+    /// 1 行にしたときの幅
+    func measured(_ line: String) -> CGFloat { line.size(withAttributes: [.font: font]).width }
+
     var body: some View {
-        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: style).pointSize, weight: weight)
-        let lines = OnboardingLines.lines(text, width: Double(width)) { Double($0.size(withAttributes: [.font: font]).width) }
         Text(lines.joined(separator: "\n"))
             .font(Font(font))
             .fixedSize(horizontal: false, vertical: true)
