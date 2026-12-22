@@ -119,7 +119,7 @@ struct LatticeBuilder {
         // 英単語にした語をローマ字として読んだ候補と，打ち間違いを直した読みの候補(どちらも 2 番目から並べたもの)は，
         // 文脈の候補で押し下げない(日本語に戻す候補・直した候補を見える所に残す)
         fixed = max(fixed, 1 + segment.candidates.dropFirst().prefix { $0.origin == .romajiReading || $0.origin == .correction }.count)
-        // 読み直しで入れた別の表記も，2 番目から動かさない
+        // 読み直しで入れた別の表記と，再変換の別の読みの候補も，2 番目から動かさない
         fixed = max(fixed, 1 + segment.pinnedAlternatives)
         let ranked = contextRanker?.ranked(segment.candidates, start: segment.readingStart, length: segment.readingLength, reading: reading, fixed: fixed)
             ?? segment.candidates
@@ -204,7 +204,10 @@ struct LatticeBuilder {
     private func placingExactWords(_ candidates: [Candidate], segment: SegmentLattice.Segment, reading: String) -> [Candidate] {
         if case .candidate(let selected) = segment.choice, selected > 0 { return candidates }
         let slice = String(reading.dropFirst(segment.readingStart).prefix(segment.readingLength))
-        return exactWords?.placed(candidates, reading: slice, isWholeInput: slice.count == reading.count) ?? candidates
+        // 再変換の別の読みの候補(2 番目から)は動かさず，そのあとに集める
+        let others = candidates.dropFirst().prefix { $0.origin == .otherReading }
+        let placed = exactWords?.placed(Array(candidates.prefix(1) + candidates.dropFirst(1 + others.count)), reading: slice, isWholeInput: slice.count == reading.count)
+        return placed.map { Array($0.prefix(1) + others + $0.dropFirst()) } ?? candidates
     }
 
     /// 選んでいた候補を，並べ替えたあとの並びでも選ぶ
@@ -495,6 +498,35 @@ struct LatticeBuilder {
     /// 文全体を直さず，その文節だけ直す・直さないを選べるようにするため
     func addingCorrection(_ lattice: SegmentLattice, correctedReading: String, reading: String) -> SegmentLattice {
         addingAlternatives(lattice, otherReading: correctedReading, reading: reading, origin: .correction)
+    }
+
+    /// 再変換で，選んだ文字に別の読み(「君」の きみ)もあるとき，読みの違う部分を含む文節に，その読みの候補を入れる．
+    /// どの読みで打った文字かは分からないので，読みごとの上位(otherReadingLeads)を先の読みから順に 2 番目から並べ，残りは末尾に置く
+    func addingOtherReadings(_ lattice: SegmentLattice, otherReadings: [String], reading: String) -> SegmentLattice {
+        var result = lattice
+        var leads: [String] = []
+        for other in otherReadings {
+            let shown = Set(result.segments.flatMap { $0.candidates.map(\.text) })
+            result = addingAlternatives(result, otherReading: other, reading: reading, origin: .otherReading, count: 0, includesKana: false)
+            let added = result.segments.flatMap(\.candidates).filter { $0.origin == .otherReading && !shown.contains($0.text) }
+            leads += Self.otherReadingLeads(added).map(\.text)
+        }
+        for index in result.segments.indices {
+            var segment = result.segments[index]
+            guard let first = segment.candidates.first else { continue }
+            let rest = segment.candidates.dropFirst()
+            let front = leads.compactMap { text in rest.first { $0.origin == .otherReading && $0.text == text } }
+            guard !front.isEmpty else { continue }
+            segment.candidates = [first] + front + rest.filter { candidate in !front.contains { $0.text == candidate.text } }
+            segment.pinnedAlternatives = front.count
+            result.segments[index] = segment
+        }
+        return result
+    }
+
+    /// 別の読みの候補のうち，上のほうに出すもの．カタカナにしただけの候補は末尾に回す
+    static func otherReadingLeads(_ candidates: [Candidate]) -> [Candidate] {
+        Array(candidates.filter { !$0.text.allSatisfy { KanaWidth.isKatakana($0) || $0 == "ー" } }.prefix(DefaultSettings.typedAlternativeCount))
     }
 
     /// 英単語にした語(「demo」)を含む文節の 2 番目から，打ったキーをローマ字として読んだかな(でも)の候補を入れる．
