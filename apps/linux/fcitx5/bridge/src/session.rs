@@ -1017,6 +1017,7 @@ impl Session {
                 operations: &operations,
                 is_secure: key.as_ref().is_some_and(|key| key.context.is_secure),
             };
+            let is_key = key.is_some();
             self.typed.answered(key, &answer);
             let composed = operations
                 .iter()
@@ -1027,7 +1028,8 @@ impl Session {
             } else if let (true, Some(preedit)) = (composed, &output.preedit) {
                 self.shown = preedit.text();
             }
-            if composed || !self.is_composing {
+            // 入力先の知らせなどの返事は，見せているキーの答えではないので，見せたままにする
+            if composed || (is_key && !self.is_composing) {
                 self.shows_waiting = false;
             }
         }
@@ -1558,6 +1560,14 @@ mod tests {
                         },
                     }
                 }
+                RequestBody::Activate { .. } => ResponseBody::Edit {
+                    handled: true,
+                    operations: Vec::new(),
+                    state: SessionState {
+                        is_composing: !text.is_empty(),
+                        ..state
+                    },
+                },
                 _ => ResponseBody::Edit {
                     handled: true,
                     operations: Vec::new(),
@@ -1759,6 +1769,8 @@ mod tests {
             let lives = vec![(Duration::from_millis(100), 100)];
             let (client, _) = slow_engine(lives, Duration::from_millis(400));
             let mut session = Session::new(client, Display::Window, no_launch());
+            // 入力先になったことは，つながったら，キーより先に知らせる
+            session.activate(context());
             for text in ["k", "y"] {
                 assert!(session.key(character(text), context()).handled);
             }
@@ -1774,6 +1786,10 @@ mod tests {
                     .text(),
                 "kyo"
             );
+            // 入力先の知らせの返事は，キーの返事より先に届く
+            while session.late.iter().any(|late| late.key.is_none()) {
+                assert!(session.wake(context()).commit.is_empty());
+            }
             if leaves {
                 assert_eq!(session.deactivate().commit, "kyo");
             } else {
