@@ -83,6 +83,7 @@ struct UnavailableFileTests {
     func usage() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let settings = FileSettingsStore(fileURL: root.appendingPathComponent("settings.json"))
+        try settings.update { $0.recordsUsage = true }
         let countsURL = root.appendingPathComponent("usage.json"), paletteURL = root.appendingPathComponent("palette-usage.json")
         let counts = FileUsageStore(fileURL: countsURL, settings: settings)
         counts.record(.conversionOpened)
