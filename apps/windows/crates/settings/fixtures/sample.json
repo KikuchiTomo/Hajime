@@ -27,7 +27,7 @@
     "branchStartsOnTrunk": true,
     "branchShrinkDelay": 3,
     "branchWindowWidth": "fit",
-    "convertingArrowStyle": "automatic",
+    "convertingArrowStyle": "segment",
     "calculation": true,
     "candidateFontSize": 15,
     "candidatePresentation": "automatic",

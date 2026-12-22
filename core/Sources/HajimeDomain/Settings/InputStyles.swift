@@ -90,7 +90,7 @@ public enum BranchWindowWidth: String, Sendable, Equatable, Codable, CaseIterabl
 /// 変換中の → ← キーの動き(R-17 の「矢印キーで木をたどる」)．
 /// 「意味・連想・マクロへ移動」(`enterBranch`)を割り当てた矢印キーのときだけ効く．枝に入ったあとの矢印の動きは，どれでも同じ
 public enum ConvertingArrowStyle: String, Sendable, Equatable, Codable, CaseIterable {
-    /// 候補の上の → は，意味・連想・マクロの丸があれば最初の丸へ，無ければ次の文節へ移る(今までの動き)
+    /// 候補の上の → は，意味・連想・マクロの丸があれば最初の丸へ，無ければ次の文節へ移る(バージョン 23 までの既定)
     case automatic
     /// 候補の上・幹の上の → は次の文節，← は前の文節．先の枝へは連想変換のキーでだけ入る
     case segment

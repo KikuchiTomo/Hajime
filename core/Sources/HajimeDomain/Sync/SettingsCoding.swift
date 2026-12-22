@@ -9,7 +9,13 @@ public enum SettingsCoding {
 
     /// 設定のファイルの中身を読む．古いバージョンは今のバージョンに移し替え，知らない項目は Settings.unknownFields に残す
     public static func decode(_ data: Data) throws -> Settings {
-        guard case .object(var object) = try JSONDecoder().decode(JSONValue.self, from: data) else { throw CodingError.notSettings }
+        guard case .object(let object) = try JSONDecoder().decode(JSONValue.self, from: data) else { throw CodingError.notSettings }
+        return try decode(object)
+    }
+
+    /// 設定のファイルの中身(JSON のオブジェクト)を，今のバージョンに移し替えて読む
+    static func decode(_ object: [String: JSONValue]) throws -> Settings {
+        var object = object
         SettingsSchema.migrate(&object)
         return try settings(from: object)
     }

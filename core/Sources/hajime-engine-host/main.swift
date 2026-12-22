@@ -293,6 +293,8 @@ func run() -> Int32 {
 
     let settings = FileSettingsStore(fileURL: HostPaths.roaming.appendingPathComponent("settings.json"))
     let memory = HostPaths.local.appendingPathComponent("memory", isDirectory: true)
+    // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
+    settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
     let resources = loadStartupResources()
     let zenzai = resources.zenzai
     let engine: AzooKeyConverterEngine
