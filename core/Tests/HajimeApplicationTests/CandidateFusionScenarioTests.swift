@@ -261,6 +261,20 @@ struct CandidateFusionScenarioTests {
         #expect(harness.marked.text == "晩ごはんを")
     }
 
+    @Test("打鍵が止まったときの表示のあとに合議を求め終え，まだ表示を出し直していないときも，Space の 1 番目は見えている文と同じ",
+          arguments: [CandidatePresentation.automatic, .list])
+    func spaceKeepsSentenceBeforeRerender(presentation: CandidatePresentation) {
+        let (harness, fuser) = typedBeforeSettling(presentation)
+        // エンジンのプロセス(Windows・Linux)は，求め終えたことを覚えるだけで，あとから表示を出し直す．そのあいだに Space が来たとき
+        harness.session.setConversionArrivalHandler {}
+        harness.settle()
+        while harness.session.continueFusion() != .finished {}
+        #expect(fuser.hasFusion(for: "ばんごはんを"))
+        #expect(harness.marked.text == "晩ごはんを")
+        harness.press(.space)
+        #expect(harness.marked.text == "晩ごはんを")
+    }
+
     @Test("見えている文を 1 番目に残しても，合議で上回った文は一覧の 2 番目に置く")
     func listKeepsFusionSecond() {
         let (harness, _) = typedBeforeSettling(.list)

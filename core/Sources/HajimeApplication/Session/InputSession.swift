@@ -2444,10 +2444,11 @@ public final class InputSession {
     }
 
     /// 今見えている，読み全体を変換した文と，その読み．読みのまま・英単語の補正・予測などを見せているとき，あとから打ったかながまだ変換されていないとき，
-    /// 読み直しで文節を入れ替えたときは nil．末尾の短い語をかなで見せていれば，その語を変換した文(見せた文のもとの候補)
+    /// 読み直しで文節を入れ替えたとき，学習を使わずに変換するとき(学習した語を外すための操作なので，見えている文から変わってよい)は nil．
+    /// 末尾の短い語をかなで見せていれば，その語を変換した文(見せた文のもとの候補)
     private func sentenceShownBeforeConversion() -> (candidate: Candidate, reading: String)? {
         guard let shown = lastLive, let candidate = shown.candidate, shown.reading == composition.conversionReading, !shown.converted.isEmpty,
-              rereading.replacements.isEmpty, renderedMarkedText?.text == shown.shown else { return nil }
+              rereading.replacements.isEmpty, !learningSuspended, renderedMarkedText?.text == shown.shown else { return nil }
         return (candidate, shown.reading)
     }
 

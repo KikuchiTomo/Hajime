@@ -16,6 +16,8 @@ enum StabilityEvaluation {
         case converted
         /// 合議を求め終えたが，打鍵が止まったときの表示はまだ
         case fusedBeforeSettle
+        /// 打鍵が止まったときの表示は出したが，合議はまだ
+        case settledBeforeFusion
         /// 打鍵が止まったときの表示も合議も済ませた
         case settled
     }
@@ -154,6 +156,7 @@ enum StabilityEvaluation {
         switch progress {
         case .converted: break
         case .fusedBeforeSettle: await probe.finishFusion()
+        case .settledBeforeFusion: await probe.settleOnly()
         case .settled: await probe.finishPause(reviews: false)
         }
     }

@@ -280,6 +280,13 @@ final class TypingLatencyProbe {
     /// 打鍵が止まったときの表示を出す前に，別のモデルとの合議だけを求め終える(--evaluate-stability)
     func finishFusion() async { _ = await fuse() }
 
+    /// 打鍵が止まったときの表示だけを出し，合議は求めない(--evaluate-stability)
+    func settleOnly() async {
+        guard session.awaitsSettle else { return }
+        _ = await waitUntil { session.prepareSettle() }
+        record(measure("止まったとき") { session.settle(context: lastContext) }, source: "止")
+    }
+
     /// 打ち終えたあとの処理(打鍵が止まったときの表示．reviews なら打ち間違いの見直しも)を，設定の待ち時間を置かずに順に済ませる．
     /// 訂正は時間を切らずに待つ(負荷で結果を変えないため)．
     /// アプリと同じく，それぞれのあとに先読み(合議を含む)も済ませる．合議で第 1 候補が替われば，組み立て中の文字も出し直される
