@@ -42,19 +42,24 @@ jobs:
           cmake -S $S -B $B -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DGGML_OPENMP=OFF -DGGML_RPC=OFF -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_OPENSSL=OFF
           gcc -O2 -c -I $S/include -I $S/ggml/include tools/llama/bench.c -o $RUNNER_TEMP/bench.o
           link() { cmake --build $B --target llama; g++ -o $1 $RUNNER_TEMP/bench.o -Wl,--start-group $(find $B -name 'lib*.a') -Wl,--end-group -lpthread -lm -ldl; }
-          link $RUNNER_TEMP/before
           git -C $S apply $PWD/tools/llama/patches/0001-barrier-sleep.patch
+          link $RUNNER_TEMP/before
+          git -C $S apply $PWD/tools/llama/patches/0002-own-threadpool.patch
           link $RUNNER_TEMP/after
           cmp $RUNNER_TEMP/before $RUNNER_TEMP/after && exit 1 || true
       - name: 前と後を交互に測る
         run: |
           M=$RUNNER_TEMP/models/zenz-v3.2-small-Q5_K_M.gguf; [ -e $M ] || M=$(find $RUNNER_TEMP/models -name 'zenz*small*.gguf' | grep -v xsmall | head -1)
           lscpu | grep -E 'Model name|^CPU\(s\)|Thread'; echo "負荷 $(cat /proc/loadavg)"
-          for r in $(seq 12); do for t in 2 3 4; do
+          for h in 0 4; do
+          for r in $(seq 8); do for t in 2 3 4; do
             if [ $((r % 2)) = 0 ]; then order="before after"; else order="after before"; fi
-            for v in $order; do NAME=$v $RUNNER_TEMP/$v $M $t 4 22; done
-            for v in $order; do NAME=$v $RUNNER_TEMP/$v $M $t 3 60; done
-          done; done
+            for L in 22 60; do for v in $order; do
+              P=""; for k in $(seq $h); do $RUNNER_TEMP/after hog 30 & P="$P $!"; done
+              echo -n "取り合い $h "; NAME=$v $RUNNER_TEMP/$v $M $t 3 $L; [ -n "$P" ] && kill $P && wait 2>/dev/null || true
+            done; done
+          done; done; done
+          for v in before after; do for t in 2 4; do NAME=$v REST=1 $RUNNER_TEMP/$v $M $t 1 22 | tail -1; done; done
           echo "負荷 $(cat /proc/loadavg)"
 
   core-linux:

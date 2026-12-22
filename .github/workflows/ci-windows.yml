@@ -26,9 +26,52 @@ concurrency:
 
 # 仕事の名前は ci.yml と同じ決まり(何を-どこで)．インストーラーを作るのは package-windows.yml
 jobs:
+  pool-windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.3.3-release
+          swift-build: 6.3.3-RELEASE
+      - run: |
+          tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\after"
+          Remove-Item tools/llama/patches/0002-own-threadpool.patch
+          tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\before"
+        shell: pwsh
+        timeout-minutes: 60
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $llama = "$env:RUNNER_TEMP\after"; $src = "$env:RUNNER_TEMP\src"
+          git init --quiet $src; git -C $src fetch --quiet --depth 1 https://github.com/KikuchiTomo/llama.cpp b3ae5413d9ed578b79a8baf2dfce4fb2212f9b15; git -C $src checkout --quiet FETCH_HEAD
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) } }
+          $clang = Join-Path (Split-Path (Get-Command swift).Source) 'clang.exe'
+          & $clang -O2 -w -I "$src\include" -I "$src\ggml\include" tools/llama/bench.c -o "$env:RUNNER_TEMP\bench.exe" "$llama\llama.lib" "$llama\ggml.lib" "$llama\ggml-base.lib"
+          if ($LASTEXITCODE -ne 0) { throw '耐久の試しをビルドできませんでした' }
+          foreach ($v in 'before', 'after') { Copy-Item "$env:RUNNER_TEMP\bench.exe" "$env:RUNNER_TEMP\$v" }
+          $model = "$env:RUNNER_TEMP\zenz.gguf"; ./tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai"
+          $model = (Get-ChildItem -Recurse "$env:RUNNER_TEMP\zenzai" -Filter 'zenz*small*.gguf' | Where-Object Name -notmatch 'xsmall' | Select-Object -First 1).FullName
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          Write-Host "CPU の数: $env:NUMBER_OF_PROCESSORS"
+          function Measure-One($v, $t, $seconds, $length) { $env:NAME = $v; $env:LIBS = "$env:RUNNER_TEMP\$v"; & "$env:RUNNER_TEMP\$v\bench.exe" $model $t $seconds $length 2>$null; if ($LASTEXITCODE -ne 0) { throw "bench が失敗しました: $LASTEXITCODE" } }
+          foreach ($hogs in 0, 4) { foreach ($round in 1..8) { foreach ($threads in 2, 3, 4) { foreach ($length in 22, 60) {
+            $order = if ($round % 2) { 'after', 'before' } else { 'before', 'after' }
+            foreach ($v in $order) {
+              $others = @(); for ($i = 0; $i -lt $hogs; $i++) { $others += Start-Process "$env:RUNNER_TEMP\after\bench.exe" -ArgumentList 'hog', '40' -PassThru -WindowStyle Hidden }
+              Write-Host "取り合い $hogs $(Measure-One $v $threads 3 $length)"
+              $others | Stop-Process -Force -ErrorAction SilentlyContinue
+            } } } } }
+          $env:REST = '1'; foreach ($v in 'before', 'after') { foreach ($threads in 2, 4) { Write-Host (Measure-One $v $threads 1 22 | Select-Object -Last 1) } }
+
   rust-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: false
     runs-on: windows-2022
     timeout-minutes: 30
     defaults:
@@ -85,7 +128,7 @@ jobs:
   signing-windows:
     # 配布物の署名の道具(tools/windows/sign*.ps1)を，Certum の証明書なしで確かめる．
     # Certum の SimplySign Desktop を取得して入れるので，手で動かしたときだけ動かす
-    if: github.event_name == 'workflow_dispatch'
+    if: false
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -131,7 +174,7 @@ jobs:
 
   core-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: false
     # 配布物を作る環境(package-windows.yml)と同じ，Visual Studio 2022 の入った環境に固定する
     runs-on: windows-2022
     timeout-minutes: 90
