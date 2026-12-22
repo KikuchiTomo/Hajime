@@ -20,7 +20,7 @@ public struct OnboardingDrawing: Sendable, Equatable {
         /// 設定の画面のページ(page は places の名前)
         case settings
         /// 単語か変換マクロ(macro)の登録の行．key と value は欄の文字，chips は開いているチップ，hot は押している所(key・value・braces・add・shortcut かチップの書き方)．
-        /// shortcut があれば，マクロにキーを割り当てる行にする(none・press か，割り当てたキー)
+        /// マクロでは，shortcut が割り当てたキー
         case rule
         case keyboard = "kb"
         case switchKeys = "swkeys"
