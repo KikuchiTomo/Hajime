@@ -17,7 +17,7 @@ struct RereadingKeyUpgradeTests {
     func presets() throws {
         for preset in KeymapPreset.allCases {
             let previous = RereadingKeyUpgrade.previous(preset)
-            #expect(previous.entries.count == preset.keymap.entries.count - 3)
+            #expect(previous.entries.count == StandardKeysUpgrade.previous(preset).entries.count - 3)
             for stroke in [right, left, shiftTab] { #expect(previous.command(for: stroke, in: .composing) == nil) }
             let result = try upgraded(previous)
             #expect(result == preset.keymap)

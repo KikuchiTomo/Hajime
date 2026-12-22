@@ -72,7 +72,8 @@ pub fn windows_folder(local_app_data: Option<OsString>) -> Option<PathBuf> {
 /// Linux の記録のフォルダ($XDG_DATA_HOME は絶対パスのときだけ使う．無ければ ~/.local/share の下の haji.men/IME)
 pub fn linux_folder(xdg_data_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     let base = match xdg_data_home {
-        Some(data) if Path::new(&data).is_absolute() => PathBuf::from(data),
+        // Linux の絶対パス．Path::is_absolute は動かしている OS の決まりで見るので，Windows でのテストでは合わない
+        Some(data) if data.to_string_lossy().starts_with('/') => PathBuf::from(data),
         _ => DEFAULT_DATA.iter().fold(
             PathBuf::from(home.filter(|value| !value.is_empty())?),
             |path, part| path.join(part),
