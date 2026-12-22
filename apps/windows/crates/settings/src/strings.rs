@@ -82,6 +82,13 @@ pub mod arrange {
     pub const PRESET: &str = "プリセット";
     pub const CLEAR_LEARNED: &str = "すべて消去";
     pub const SYNC_ENABLED: &str = "有効";
+    pub const SUGGESTION: &str = "入力中の候補";
+    pub const ASSOCIATIVE: &str = "連想変換";
+    pub const PREDICTION_DISPLAY: &str = "表示";
+    pub const SUGGESTION_DISPLAY: &str = "表示";
+    pub const ASSOCIATION_ENABLED: &str = "有効";
+    pub const ASSOCIATION_HINT: &str = "案内を表示";
+    pub const ASSOCIATION_LIMIT: &str = "候補数";
 }
 
 /// UIStrings.SearchAlias(設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方)

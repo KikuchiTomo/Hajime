@@ -804,6 +804,13 @@ enum UIStrings {
         static let preset = "プリセット"
         static let clearLearned = "すべて消去"
         static let syncEnabled = "有効"
+        static let suggestion = "入力中の候補"
+        static let associative = "連想変換"
+        static let predictionDisplay = "表示"
+        static let suggestionDisplay = "表示"
+        static let associationEnabled = "有効"
+        static let associationHint = "案内を表示"
+        static let associationLimit = "候補数"
     }
 
     /// 設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方
