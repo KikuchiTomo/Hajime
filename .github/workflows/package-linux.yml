@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: gh run download 51088510725 -n package-linux -D dist
+      - run: gh run download 51062687379 -n package-linux -D dist
         env:
           GH_TOKEN: ${{ github.token }}
       - run: |
