@@ -78,8 +78,12 @@ public struct SentenceRankingCandidate: Sendable {
     public let prior: Float
     /// 文節のつながりの点の合計
     public let connection: Float
+    /// 文がここで終わる見込みを混ぜて動く点(SentenceEndMixture.adjustment)．混ぜなければ 0
+    public let endAdjustment: Double
 
-    public init(text: String, words: [Word], total: Float, bundled: Float, table: Float, context: Float, prior: Float, connection: Float) {
+    public init(text: String, words: [Word], total: Float, bundled: Float, table: Float, context: Float, prior: Float, connection: Float,
+                endAdjustment: Double = 0) {
+        self.endAdjustment = endAdjustment
         self.text = text
         self.words = words
         self.total = total
@@ -530,8 +534,8 @@ extension SearchLanguageModel {
         var base: [Double] = []
         for candidate in candidates {
             guard let features = SentenceRanking.features(of: candidate, reading: reading, model: self, weights: ranking) else { return nil }
-            learned.append(zip(features, ranking.dense).reduce(0) { $0 + $1.0 * $1.1 })
-            base.append(features[0] + Double(DefaultSettings.pairWeight) * features[1])
+            learned.append(zip(features, ranking.dense).reduce(0) { $0 + $1.0 * $1.1 } + candidate.endAdjustment)
+            base.append(features[0] + Double(DefaultSettings.pairWeight) * features[1] + candidate.endAdjustment)
         }
         let order = SentenceRanking.order(of: candidates, learned: learned, base: base, reading: reading)
         var values = [Float](repeating: 0, count: candidates.count)

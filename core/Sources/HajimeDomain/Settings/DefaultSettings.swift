@@ -557,6 +557,8 @@ public enum DefaultSettings {
     /// Tatoeba の 4,000 文の前半 2,000 文で，候補の中から正解の文を選ぶ確率がいちばん高くなる値．
     /// この 2,000 文の第 1 候補の正解は 86.5% → 93.0%(直った 154，壊れた 24)．モデルを 1 つにしたときの値は 0.7608，0.1347，0.0537，-0.5348(92.3%)
     public static let combinedSelectionWeights = CombinedSelection.Weights(models: [0.5170, 0.3858], table: 0.1435, search: 0.0448, missing: -0.8373)
+    /// モデルを 1 つだけ使うときの重み(combinedSelectionWeights と同じ文で決めた値)．合議の前に，文がここで終わる見込みを混ぜるときに使う
+    public static let singleModelSelectionWeights = CombinedSelection.Weights(models: [0.7608], table: 0.1347, search: 0.0537, missing: -0.5348)
     /// 文全体の候補を学習した重みで選び直せたとき(SentenceRanking)の重み．探索の値の代わりに，選び直しに使った点数(learned)を足す．
     /// 選び直しの重みと言語モデルの点数の目盛りに合わせた値なので，どちらかを替えたら決め直す．
     /// 2026-12-13 に，Tatoeba の 2,000 文・書き分けの文と 1 語の開発用の半分で決め，残りの開発用の 7,563 行で確かめた

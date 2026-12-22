@@ -16,6 +16,11 @@ public enum SentenceEndMixture {
         return high + log(exp(first - high) + exp(second - high))
     }
 
+    /// 文末とのつながりの点(ending)だけが分かっているときの，混ぜて動く点
+    public static func adjustment(ending: Double, probability: Double) -> Double {
+        mixed(0, ended: ending, probability: probability)
+    }
+
     /// 付けない点が 1 番目よりこの値を超えて低い候補は，混ぜても 1 番目を上回れないとみて比べない
     public static func span(probability: Double) -> Double {
         DefaultSettings.sentenceEndSlack - log(1 - probability)
