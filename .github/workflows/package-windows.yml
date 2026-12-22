@@ -22,6 +22,10 @@ jobs:
           - { part: new-password, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:move-password:10 0:move-open-password:10 0:move-tab-password:5 1:move-password:3 1:move-open-password:3 1:move-tab-password:3" }
           - { part: new-scope, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:move-scope:10 0:move-open-scope:10 0:move-tab-scope:5 1:move-scope:3 1:move-open-scope:3 1:move-tab-scope:3" }
           - { part: new-keys, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:keys-tab:3 1:keys-tab:5 0:keys-shifttab:3 1:keys-shifttab:5 0:keys-left:3 1:keys-left:5" }
+          - { part: fast-new, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:fast-30-A:1 0:fast-80-A:1 0:fast-30-B:1 0:fast-80-B:1" }
+          - { part: fast-044, package: release, cases: "0:fast-30-A:1 0:fast-80-A:1 0:fast-30-B:1 0:fast-80-B:1" }
+          - { part: guard-new, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:guard-held:1 1:guard-window:1 0.5:guard-first:1" }
+          - { part: guard-old, package: "51099944667", dll: f5617c7e387e0d5b1fbcb9563b5a4d896b6b30e0, count: "1", cases: "0:guard-held:1 1:guard-window:1 0.5:guard-first:1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          foreach ($try in 1..3) { gh run download ${{ matrix.package }} -n package-windows -D "$env:RUNNER_TEMP\msi"; if ($LASTEXITCODE -eq 0) { break }; Write-Host "取り直します($try 回目が失敗)"; Remove-Item "$env:RUNNER_TEMP\msi" -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 20 }
+          if ('${{ matrix.package }}' -eq 'release') { gh release download v0.4.4 -p '*.msi' -D "$env:RUNNER_TEMP\msi" } else { foreach ($try in 1..3) { gh run download ${{ matrix.package }} -n package-windows -D "$env:RUNNER_TEMP\msi"; if ($LASTEXITCODE -eq 0) { break }; Write-Host "取り直します($try 回目が失敗)"; Remove-Item "$env:RUNNER_TEMP\msi" -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 20 } }
           if (-not (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi)) { Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse | Select-Object -First 30 FullName | Out-Host; throw 'msi がありません' }
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Select-Object -First 1).FullName; Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait; if ($process.ExitCode -notin 0, 3010) { throw "入りませんでした $($process.ExitCode)" }
@@ -43,7 +47,8 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\language.ps1" | Out-Host; $global:LASTEXITCODE = 0
           if (-not (Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue)) { Start-Process (Get-ChildItem "$env:ProgramFiles\Hajime" -Recurse -Include hajime-engine.exe, hajime-engine-host.exe | Select-Object -First 1).FullName }
           Start-Sleep 40; Get-Process hajime-* | Format-Table Name, Id, CPU, Path | Out-Host
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: ${{ matrix.dll }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ matrix.dll }}
@@ -53,6 +58,7 @@ jobs:
         shell: pwsh
         run: python tools/windows/trace_patch.py dll
       - name: 入力側の DLL を差し替える
+        if: ${{ matrix.dll }}
         shell: pwsh
         run: |
           git -C dll log --oneline -1
