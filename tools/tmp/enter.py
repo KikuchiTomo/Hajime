@@ -86,13 +86,16 @@ for r in range(RUNS):
     names=list(V); names=names[r%len(names):]+names[:r%len(names)]
     for v in names:
         d=f'{W}\\d-{v}-{r}'; shutil.copytree(W+'\\t-'+v,d); e=Engine(V[v],d); time.sleep(20)
-        for kind,L in S.items():
-            for i,x in enumerate(L):
-                m,gap,rest=modes[(i+r)%len(modes)]; e.text=''; t=time.perf_counter()+.05; c=[]
+        items=[(k,i,x) for k,L in S.items() for i,x in enumerate(L)]
+        if os.environ.get('FIRST')=='1':
+            firsts=[('短い',0),('短い',1),('短い',8),('20字',2),('英語まじり',8)]; a=firsts[(r//2)%5]; items=[x for x in items if x[:2]==a]+[x for x in items if x[:2]==('短い',3)]+[x for x in items if x[:2]==('短い',0) and a!=('短い',0)]
+        for order,(kind,i,x) in enumerate(items):
+            if True:
+                m,gap,rest=modes[r%2 if os.environ.get('FIRST')=='1' else (i+r)%len(modes)]; e.text=''; t=time.perf_counter()+.05; c=[]
                 for ch in x: c.append(e.key({'kind':'character','text':ch},t)); t+=gap
                 t+=rest-gap
                 en=e.key({'kind':'enter'},t); got=e.text; tb=e.key({'kind':'tab'},max(t+.03,time.perf_counter()))
-                out.write(json.dumps({'v':v,'r':r,'kind':kind,'i':i,'mode':m,'enter':en,'next':tb,'chars':max(a for a,_ in c),'charsent':max(b for _,b in c),'text':got,'unix':time.time()},ensure_ascii=False)+'\n'); out.flush()
+                out.write(json.dumps({'v':v,'r':r,'kind':kind,'i':i,'order':order,'mode':m,'enter':en,'next':tb,'chars':max(a for a,_ in c),'charsent':max(b for _,b in c),'text':got,'unix':time.time()},ensure_ascii=False)+'\n'); out.flush()
                 e.until(time.perf_counter()+.7)
         e.close(); print('済',v,r,flush=True)
 out.close(); rows=[json.loads(l) for l in open(W+'\\enter.jsonl',encoding='utf-8')]

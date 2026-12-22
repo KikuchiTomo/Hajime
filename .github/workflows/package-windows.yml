@@ -9,6 +9,9 @@ on:
       runs:
         type: string
         default: "5"
+      first:
+        type: string
+        default: "0"
 permissions:
   contents: read
   actions: read
@@ -30,6 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ inputs.packages }}
           RUNS: ${{ inputs.runs }}
+          FIRST: ${{ inputs.first }}
           PYTHONUTF8: "1"
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
