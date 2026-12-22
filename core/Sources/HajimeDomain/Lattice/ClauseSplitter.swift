@@ -74,7 +74,19 @@ public enum ClauseSplitter {
         // 前の語．接頭辞「お」「ご」を新しい文節にしたあとは，続く語を同じ文節に付ける
         var previous: Candidate.Word?
         var attachesNext = false
+        let readings = reading.map { Array(KanaWidth.hiragana(from: $0)) }
+        var position = 0
         for (index, word) in words.enumerated() {
+            let added = parts.count, start = position
+            position += word.readingCount
+            // 語の中の切れ目は，切れ目の前のひらがなが読みと 1 文字ずつ対応するとみて決めている．読みを短くして登録した語(「よろ」→
+            // よろしくお願いします)では対応せず，読みの長さが 0 以下になったり，合計が語の読みと合わなくなったりするので，その語は切らずに 1 つのまとまりにする
+            defer {
+                if parts.count > added, !alignsWithReading(parts[added...].map(\.clause), of: word, reading: readings, from: start) {
+                    let whole = Clause(text: word.text, readingCount: word.readingCount)
+                    parts.replaceSubrange(added..., with: [(clause: whole, startsClause: parts[added].startsClause)])
+                }
+            }
             let characters = Array(word.text)
             guard let first = characters.first else { continue }
             let isLatin = characters.allSatisfy(Composition.isAlphanumeric)
@@ -237,6 +249,21 @@ public enum ClauseSplitter {
             }
         }
         return parts
+    }
+
+    /// 語(word)を切った部分(clauses)の読みの長さが，どれも 1 以上で合計が語の読みと同じになり，最後の部分より前のひらがなが，読み(reading の start から)と同じ字か
+    private static func alignsWithReading(_ clauses: [Clause], of word: Candidate.Word, reading: [Character]?, from start: Int) -> Bool {
+        guard clauses.reduce(0, { $0 + $1.readingCount }) == word.readingCount else { return false }
+        guard clauses.count > 1 else { return true }
+        guard clauses.allSatisfy({ $0.readingCount > 0 }) else { return false }
+        guard let reading else { return true }
+        var position = start
+        for clause in clauses.dropLast() {
+            let end = position + clause.readingCount
+            guard end <= reading.count, Array(clause.text) == Array(reading[position..<end]) else { return false }
+            position = end
+        }
+        return true
     }
 
     /// この字で文節を始められるか．「ん」「っ」，小さいかな，長音は語の頭に来ないので，その前では区切らない
