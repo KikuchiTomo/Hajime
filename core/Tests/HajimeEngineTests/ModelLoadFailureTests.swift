@@ -14,11 +14,12 @@ private let jinenPath = environment["HAJIME_JINEN_MODEL"]
 struct ModelLoadFailureTests {
     private struct OutOfMemory: Error {}
 
-    /// 手で進める時計と，読もうとしたファイルの記録
-    private final class Probe {
+    /// 手で進める時計と，読もうとしたファイルの記録(裏で読むテストでは，読み終わるのを待ってから見る)
+    private final class Probe: @unchecked Sendable {
         var time = ContinuousClock.now
         var loads: [String] = []
         var failures: [String] = []
+        var smallFails = false
     }
 
     private func temporaryDirectory() throws -> URL {
@@ -28,7 +29,7 @@ struct ModelLoadFailureTests {
     }
 
     private func engine(in directory: URL, probe: Probe, variants: [JinenModel.Variant] = [.small, .xsmall], url: ((JinenModel.Variant) -> URL)? = nil,
-                        load: @escaping (URL) throws -> ExperimentalJinen) throws -> AzooKeyConverterEngine {
+                        load: @escaping @Sendable (URL) throws -> ExperimentalJinen) throws -> AzooKeyConverterEngine {
         let model = { (variant: JinenModel.Variant) -> JinenModel? in
             variants.contains(variant) ? JinenModel(url: url?(variant) ?? directory.appendingPathComponent(variant.fileName), variant: variant) : nil
         }
@@ -83,6 +84,73 @@ struct ModelLoadFailureTests {
         #expect(probe.loads.dropFirst(count).first == JinenModel.Variant.xsmall.fileName)
     }
 
+    /// 読み終わるまで，メインスレッドを空けて待つ
+    private func waitUntilLoaded(_ engine: AzooKeyConverterEngine) async throws {
+        for _ in 0..<2000 {
+            if case .loading = engine.readyJinen() { try await Task.sleep(for: .milliseconds(5)) } else { return }
+        }
+        Issue.record("読み終わらない")
+    }
+
+    @Test("待たない道では，読み込みの終わりを待たずに返り，裏で 1 度だけ読む．読めなければもう一方も裏で試し，失敗を知らせる")
+    func loadsInBackground() async throws {
+        let probe = Probe()
+        let gate = DispatchSemaphore(value: 0)
+        let engine = try engine(in: temporaryDirectory(), probe: probe) { _ in
+            gate.wait()
+            throw OutOfMemory()
+        }
+        // 読み込みは gate が開くまで終わらない．メインスレッドで読むと，ここで止まる
+        for _ in 0..<3 {
+            guard case .loading(let load) = engine.readyJinen() else { Issue.record("裏で読んでいない"); return }
+            #expect(load.variant == .small && !load.isFinished)
+        }
+        gate.signal()
+        gate.signal()
+        try await waitUntilLoaded(engine)
+        #expect(probe.loads == [JinenModel.Variant.small.fileName, JinenModel.Variant.xsmall.fileName])
+        #expect(probe.failures == ["jinen(small)", "jinen(xsmall)"])
+        #expect(engine.modelStatuses.second == .failed)
+    }
+
+    @Test("裏で読んでいるときに待つ道で頼まれたら，その終わりを待ち，二重に読まない")
+    func waitsForRunningLoad() throws {
+        let probe = Probe()
+        let engine = try engine(in: temporaryDirectory(), probe: probe, variants: [.small]) { _ in
+            Thread.sleep(forTimeInterval: 0.05)
+            throw OutOfMemory()
+        }
+        guard case .loading = engine.readyJinen() else { Issue.record("裏で読んでいない"); return }
+        #expect(engine.jinen == nil)
+        #expect(probe.loads == [JinenModel.Variant.small.fileName])
+        #expect(probe.failures == ["jinen(small)"])
+    }
+
+    @Test("裏で読んでいるあいだに使わない設定にしたら，読んだモデルを受け取らない", .enabled(if: jinenPath != nil))
+    func dropsLoadWhenTurnedOff() async throws {
+        let source = URL(fileURLWithPath: try #require(jinenPath))
+        let probe = Probe()
+        let engine = try engine(in: temporaryDirectory(), probe: probe) { _ in try ExperimentalJinen(modelURL: source) }
+        guard case .loading(let load) = engine.readyJinen() else { Issue.record("裏で読んでいない"); return }
+        var settings = DefaultSettings.settings
+        settings.jinenModel = .off
+        engine.apply(settings)
+        load.run()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(engine.loadedJinenVariant == nil)
+    }
+
+    @Test("裏で読んだモデルは，次に聞かれなくても受け取り，時間がたてば手放せる", .enabled(if: jinenPath != nil))
+    func receivesWithoutAsking() async throws {
+        let source = URL(fileURLWithPath: try #require(jinenPath))
+        let engine = try engine(in: temporaryDirectory(), probe: Probe()) { _ in try ExperimentalJinen(modelURL: source) }
+        guard case .loading = engine.readyJinen() else { Issue.record("裏で読んでいない"); return }
+        for _ in 0..<2000 where engine.loadedJinenVariant == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(engine.loadedJinenVariant == .small)
+        #expect(engine.releaseIdleJinen(after: .zero))
+        #expect(engine.loadedJinenVariant == nil)
+    }
+
     @Test("モデルのファイルが無ければ，無いことを出す")
     func missingModels() throws {
         let directory = try temporaryDirectory()
@@ -133,10 +201,10 @@ struct ModelLoadFailureTests {
     func keepsWorkingModelWhileRetrying() throws {
         let source = URL(fileURLWithPath: try #require(jinenPath))
         let probe = Probe()
-        var smallFails = true
+        probe.smallFails = true
         // xsmall の代わりに，同じファイルを読む
         let engine = try engine(in: temporaryDirectory(), probe: probe) { url in
-            if smallFails, url.lastPathComponent == JinenModel.Variant.small.fileName { throw OutOfMemory() }
+            if probe.smallFails, url.lastPathComponent == JinenModel.Variant.small.fileName { throw OutOfMemory() }
             return try ExperimentalJinen(modelURL: source)
         }
         #expect(engine.jinen != nil && engine.loadedJinenVariant == .xsmall)
@@ -145,7 +213,7 @@ struct ModelLoadFailureTests {
         probe.time += .seconds(DefaultSettings.modelRetryDelay)
         #expect(engine.jinen != nil && engine.loadedJinenVariant == .xsmall)
         #expect(engine.jinenGeneration == generation)
-        smallFails = false
+        probe.smallFails = false
         probe.time += .seconds(DefaultSettings.modelRetryDelay)
         #expect(engine.jinen != nil && engine.loadedJinenVariant == .small)
         #expect(engine.modelStatuses.second == .available)

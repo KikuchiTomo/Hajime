@@ -65,7 +65,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 次に要るときに読み直す(そのあいだは，もう一方の大きさを使う)．読めたか，設定で選び直したら消す
     private var jinenFailures: [JinenModel.Variant: ContinuousClock.Instant] = [:]
     /// jinen を読むもの．テストで，読めないことを起こすために替える
-    private let loadJinen: (URL) throws -> ExperimentalJinen
+    private let loadJinen: @Sendable (URL) throws -> ExperimentalJinen
+    /// 裏で読んでいる jinen．読み終えたら受け取って jinenRunner に移す
+    private var jinenLoad: JinenLoad?
     private let now: () -> ContinuousClock.Instant
     /// モデルを読めなかったときに，種類と理由を渡す(打った文字は渡さない)．標準エラーなどに書く
     public var onModelLoadFailure: ((_ model: String, _ reason: String) -> Void)?
@@ -125,7 +127,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
                 languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true,
                 readingShares: ReadingShares? = nil,
-                loadJinen: @escaping (URL) throws -> ExperimentalJinen = { try ExperimentalJinen(modelURL: $0) },
+                loadJinen: @escaping @Sendable (URL) throws -> ExperimentalJinen = { try ExperimentalJinen(modelURL: $0) },
                 now: @escaping () -> ContinuousClock.Instant = { .now }) throws {
         self.loadJinen = loadJinen
         self.now = now
@@ -305,14 +307,72 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         return nil
     }
 
-    /// その大きさの jinen を読む(前に読んだものと大きさが違えば，前のものを捨ててから読む)．読めなければ nil．
-    /// 前に読めなかった大きさを読み直すときは，今使えているものを，読めるまで捨てない
+    /// その大きさの jinen を，読み終わるまで待って返す．読めなければ nil
     private func jinenRunner(_ variant: JinenModel.Variant) -> ExperimentalJinen? {
         if let jinenRunner, jinenRunner.variant == variant { return jinenRunner.runner }
+        guard let load = jinenLoad(of: variant) else { return nil }
+        // 裏で読み始めていれば終わるのを待ち，そうでなければここで読む(二重に読まない)
+        load.run()
+        return receive(load)
+    }
+
+    /// 合議に使う jinen を，待たずに使えるか
+    enum JinenReadiness {
+        case ready(ExperimentalJinen)
+        /// 裏で読んでいる
+        case loading(JinenLoad)
+        /// 使わないか，モデルが無いか，読めない
+        case unavailable
+    }
+
+    /// 読んである jinen を返す．読んでいなければ，待たずに裏で読み始める．
+    /// 読むのに数十ミリ秒かかるので，キーや wake の返事を待たせる所では，jinen でなくこちらを使う(起動したあとと，手放したあとの最初の文で要る)
+    func readyJinen() -> JinenReadiness {
+        guard usesZenzai, jinenChoice != .off, !jinenModels.isEmpty else { return .unavailable }
+        // 読めなかった大きさは resolvedJinenVariant から外れるので，もう一方を読むか，どちらも読めずに終わる
+        while let variant = resolvedJinenVariant {
+            if let jinenRunner, jinenRunner.variant == variant { return .ready(jinenRunner.runner) }
+            let isNew = jinenLoad?.variant != variant
+            guard let load = jinenLoad(of: variant) else { return .unavailable }
+            guard load.isFinished else {
+                if isNew { startLoading(load) }
+                return .loading(load)
+            }
+            if let runner = receive(load) { return .ready(runner) }
+        }
+        return .unavailable
+    }
+
+    /// その大きさを読む仕事．読んでいる途中のものがあればそれを返す．前に読んだものと大きさが違えば，前のものを捨ててから読む．
+    /// 前に読めなかった大きさを読み直すときは，今使えているものを，読めるまで捨てない
+    private func jinenLoad(of variant: JinenModel.Variant) -> JinenLoad? {
+        if let jinenLoad, jinenLoad.variant == variant { return jinenLoad }
         if jinenFailures[variant] == nil { jinenRunner = nil }
         guard let model = jinenModels[variant], !hasFailedRecently(variant) else { return nil }
+        let load = JinenLoad(variant: variant, url: model.url, load: loadJinen)
+        jinenLoad = load
+        return load
+    }
+
+    private func startLoading(_ load: JinenLoad) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            load.run()
+            // 次に聞かれなくても受け取る(使わないまま時間がたったら手放せるように)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.jinenLoad === load else { return }
+                    _ = self.receive(load)
+                }
+            }
+        }
+    }
+
+    /// 読み終えた結果を受け取る．読めなかったら，時刻を覚えて知らせ，nil を返す
+    private func receive(_ load: JinenLoad) -> ExperimentalJinen? {
+        let variant = load.variant
+        jinenLoad = nil
         do {
-            let runner = try loadJinen(model.url)
+            let runner = try load.result().jinen
             jinenFailures[variant] = nil
             jinenRunner = (variant, runner)
             return runner
@@ -566,6 +626,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             jinenFailures = [:]
             // 使わなくなったモデルとコンテキストを解放する(使わない設定にしたときと，大きさを替えたとき)．替えた大きさは次の合議で読む
             if jinenRunner?.variant != resolvedJinenVariant { jinenRunner = nil }
+            if jinenLoad?.variant != resolvedJinenVariant { jinenLoad = nil }
         }
         if settings.zenzaiModel != zenzaiChoice {
             zenzaiChoice = settings.zenzaiModel
@@ -2167,8 +2228,13 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         guard cache[reading] != nil || !keepsWaitingForZenzai(reading) || prefetchCandidates(for: reading) else { return .waiting }
         waitsForInference = false
         defer { waitsForInference = true }
-        guard let jinen = engine.jinen, !advanceFusion(for: reading, using: jinen) else { return .finished }
-        return fusionInference == nil ? .advanced : .waiting
+        switch engine.readyJinen() {
+        case .unavailable: return .finished
+        case .loading: return .waiting
+        case .ready(let jinen):
+            guard !advanceFusion(for: reading, using: jinen) else { return .finished }
+            return fusionInference == nil ? .advanced : .waiting
+        }
     }
 
     /// 推論 1 回を裏で動かす．終わっていれば結果を返し，まだなら nil．待つとき(waitsForInference)は終わるまで待つ
@@ -2486,11 +2552,18 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         warmedContext = text
         let options = engine.options(leftContext: text)
         let gate = engine.converterGate
-        let model = engine.jinen.map { FusionModel(jinen: $0) }
+        // 確定の返事を待たせないよう，読み込んでいなければ裏で読み始め，仕事の中で読み終わるのを待つ
+        var model: FusionModel?
+        var load: JinenLoad?
+        switch engine.readyJinen() {
+        case .ready(let jinen): model = FusionModel(jinen: jinen)
+        case .loading(let loading): load = loading
+        case .unavailable: break
+        }
         let schedule = warmUpSchedule
-        let ticket = schedule.begin {
+        let ticket = schedule.begin { [model, load] in
             _ = gate.infer { converter in converter.experimentalPreloadLeftContext(options: options, shouldStop: { !schedule.isCurrent }) }
-            model?.jinen.preload(leftContext: text, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, shouldStop: { !schedule.isCurrent })
+            (model ?? (try? load?.result()))?.jinen.preload(leftContext: text, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, shouldStop: { !schedule.isCurrent })
         }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + DefaultSettings.contextWarmupDelay) { [engine] in
             engine.fusionQueue.async { schedule.run(ticket) }
