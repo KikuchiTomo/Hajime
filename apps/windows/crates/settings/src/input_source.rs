@@ -18,19 +18,12 @@ pub enum Status {
     Missing(Framework),
     /// 加わっている
     Added(Framework),
-    /// 加えたが，このセッションではまだ使えない(パッケージを入れたあとに，ログインし直していない)
+    /// このセッションではまだ使えない(パッケージを入れたあとに，ログインし直していない)
     NeedsLogin(Framework),
     /// 加えられなかった．手で加える手順を出す
     Failed(Framework),
     /// 一覧を扱えないデスクトップ．手で加える手順を出す
     Unknown,
-}
-
-impl Status {
-    /// 日本語を打てる見込みが無く，利用者に知らせる必要があるか
-    pub fn needs_attention(self) -> bool {
-        !matches!(self, Self::Added(_))
-    }
 }
 
 /// 入力メソッドの一覧との通信
@@ -55,6 +48,10 @@ pub fn status(desktop: &dyn Desktop) -> Status {
     match desktop.contains(framework) {
         Some(true) if desktop.is_known(framework) => Status::Added(framework),
         Some(true) => Status::NeedsLogin(framework),
+        // Fcitx 5 は，まだ知らない入力メソッドをグループに加えられない
+        Some(false) if framework == Framework::Fcitx5 && !desktop.is_known(framework) => {
+            Status::NeedsLogin(framework)
+        }
         Some(false) => Status::Missing(framework),
         None => Status::Unknown,
     }
@@ -66,10 +63,6 @@ pub fn add(desktop: &dyn Desktop) -> Status {
     let Status::Missing(framework) = before else {
         return before;
     };
-    // Fcitx 5 は，まだ知らない入力メソッドをグループに加えられない
-    if framework == Framework::Fcitx5 && !desktop.is_known(framework) {
-        return Status::NeedsLogin(framework);
-    }
     // 書けたと答えても，読み直して入っていることを確かめる
     if !desktop.append(framework) || desktop.contains(framework) != Some(true) {
         return Status::Failed(framework);
@@ -181,7 +174,7 @@ mod tests {
         assert_eq!(add(&desktop), Status::NeedsLogin(Framework::Gnome));
         assert_eq!(desktop.contains(Framework::Gnome), Some(true));
         assert_eq!(desktop.selected.get(), 0);
-        assert!(status(&desktop).needs_attention());
+        assert_eq!(status(&desktop), Status::NeedsLogin(Framework::Gnome));
     }
 
     #[test]
