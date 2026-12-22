@@ -18,10 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: slow-a, package: "51099621749", dll: fix/keep-typed-text, cases: "0:slow:2 2:slow:3 1:slow:5" }
-          - { part: slow-b, package: "51099621749", dll: fix/keep-typed-text, cases: "0.5:slow:5 1:kill:3" }
-          - { part: slow-c, package: "51099621749", dll: fix/keep-typed-text, cases: "0.25:slow:5" }
-          - { part: move, package: "51099621749", dll: fix/keep-typed-text, count: "1", cases: "0:move-text:1 0:move-password:1 0:move-scope:1 0:move-open-text:1 0:move-open-password:1 0:move-open-scope:1 1:move-text:2 1:move-password:2 1:move-scope:2 1:move-open-text:2 1:move-open-password:2 1:move-open-scope:2" }
+          - { part: slow-a, package: "51099819298", dll: fix/keep-typed-text, cases: "0:slow:2 2:slow:3 1:slow:5" }
+          - { part: slow-b, package: "51099819298", dll: fix/keep-typed-text, cases: "0.5:slow:5 1:kill:3" }
+          - { part: slow-c, package: "51099819298", dll: fix/keep-typed-text, cases: "0.25:slow:5" }
+          - { part: move, package: "51099819298", dll: fix/keep-typed-text, count: "1", cases: "0:move-text:1 0:move-password:1 0:move-scope:1 0:move-open-text:1 0:move-open-password:1 0:move-open-scope:1 1:move-text:2 1:move-password:2 1:move-scope:2 1:move-open-text:2 1:move-open-password:2 1:move-open-scope:2" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
