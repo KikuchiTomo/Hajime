@@ -9,9 +9,10 @@ struct ChordPresetTests {
     private static let voiced = Set("がぎぐげござじずぜぞだぢづでどばびぶべぼ")
     private static let semiVoiced = Set("ぱぴぷぺぽ")
     private static let small = Set("ぁぃぅぇぉゃゅょっ")
-    private static let marked: [Character: Character] = Dictionary(uniqueKeysWithValues:
-        zip("かきくけこさしすせそたちつてとはひふへほ", "がぎぐげござじずぜぞだぢづでどばびぶべぼ").map { ($0, $1) }
-            + zip("はひふへほ", "ぱぴぷぺぽ").map { ($0, $1) })
+    /// 濁点・半濁点を足せるかな．は行は両方に出るので分けて持つ
+    private static let voicedMarked: [Character: Character] = Dictionary(uniqueKeysWithValues:
+        zip("かきくけこさしすせそたちつてとはひふへほ", "がぎぐげござじずぜぞだぢづでどばびぶべぼ"))
+    private static let semiVoicedMarked: [Character: Character] = Dictionary(uniqueKeysWithValues: zip("はひふへほ", "ぱぴぷぺぽ"))
 
     @Test("NICOLA は専用の判定を使うので行を持たない．ほかの配列は行を持つ", arguments: ThumbShiftLayoutChoice.allCases)
     func rules(choice: ThumbShiftLayoutChoice) {
@@ -40,8 +41,8 @@ struct ChordPresetTests {
         #expect(onlySymbols)
         let direct = Set(outputs.filter { $0.count == 1 }.map { $0.first! })
         var reachable = direct
-        if direct.contains("゛") { reachable.formUnion(direct.compactMap { Self.marked[$0] }.filter(Self.voiced.contains)) }
-        if direct.contains("゜") { reachable.formUnion(direct.compactMap { Self.marked[$0] }.filter(Self.semiVoiced.contains)) }
+        if direct.contains("゛") { reachable.formUnion(direct.compactMap { Self.voicedMarked[$0] }) }
+        if direct.contains("゜") { reachable.formUnion(direct.compactMap { Self.semiVoicedMarked[$0] }) }
         let needed = Self.seion.union(Self.voiced).union(Self.semiVoiced).union(Self.small)
         #expect(needed.subtracting(reachable).isEmpty)
     }
