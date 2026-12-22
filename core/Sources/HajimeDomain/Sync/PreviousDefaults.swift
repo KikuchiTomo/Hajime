@@ -7,6 +7,7 @@ enum PreviousDefaults {
     /// バージョン 23 の既定のうち，バージョン 24 で変えたもの
     static let version23: [String: JSONValue] = [
         "convertingArrowStyle": .string(ConvertingArrowStyle.automatic.rawValue),
+        "remembersRejectedCorrections": .bool(false),
         "handwriting": .bool(false),
         "recordsUsage": .bool(true),
         "showsModeIndicator": .bool(true),
