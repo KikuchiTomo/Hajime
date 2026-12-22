@@ -191,6 +191,11 @@ if (-not $process.WaitForExit(300000)) {
 Check ($process.ExitCode -in 0, 3010) "削除した ($($process.ExitCode))"
 Check (-not (Get-Engine)) '削除のあと，エンジンは止まっている'
 $left = @(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" -and $_.Name -notlike '*.gone' })
+# 読み込まれていて消せず，Windows Installer が再起動で消すよう登録したものは，分けて書く
+$pending = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction SilentlyContinue).PendingFileRenameOperations)
+$later = @($left | Where-Object { $pending -contains "\??\$($_.FullName)" })
+if ($later) { Write-Host "再起動で消える: $($later.FullName -join ', ')" }
+$left = @($left | Where-Object { $_ -notin $later })
 Check ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName -join ', '))"
 if ($bad) { throw "だめ $($bad.Count) 件: $($bad -join '，')" }
 Write-Host 'ok: 本物の上書きの確かめを終えました'
