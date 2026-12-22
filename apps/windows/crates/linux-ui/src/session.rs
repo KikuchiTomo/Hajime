@@ -6,10 +6,11 @@ use std::ffi::{CStr, CString};
 
 /// 呼び出しの返事を待つ時間(ミリ秒)．画面のスレッドから呼ぶので短くする
 const TIMEOUT_MILLISECONDS: i32 = 1000;
-/// GBusType の G_BUS_TYPE_SESSION
-const SESSION_BUS: i32 = 2;
 /// GDBusCallFlags の G_DBUS_CALL_FLAGS_NO_AUTO_START(動いていないものを起動しない)
 const NO_AUTO_START: i32 = 1;
+
+/// GBusType の G_BUS_TYPE_SESSION
+const SESSION_BUS: i32 = 2;
 
 /// 受け渡す値．ここで使う型だけを扱い，ほかの型は Other にする
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,22 @@ pub enum Value {
     /// ほかの型の配列
     List(Vec<Value>),
     Other,
+}
+
+impl Value {
+    /// 辞書(a{sv} など)から，名前の値を読む
+    pub fn field(&self, name: &str) -> Option<&Self> {
+        let Self::List(items) = self else {
+            return None;
+        };
+        items.iter().find_map(|item| match item {
+            Self::Tuple(pair) => match pair.as_slice() {
+                [Self::Text(key), value] if key == name => Some(value),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
 }
 
 /// 持っている参照を，使い終わったら放す
@@ -81,7 +98,10 @@ impl Owned {
                     })
                     .collect(),
             ),
-            [b'(', ..] => Value::Tuple(children()),
+            // 中の値をそのまま返す
+            b"v" => children().pop().unwrap_or(Value::Other),
+            // 辞書の項目は，名前と値の組として返す
+            [b'(' | b'{', ..] => Value::Tuple(children()),
             [b'a', ..] => Value::List(children()),
             _ => Value::Other,
         }
@@ -243,6 +263,19 @@ mod tests {
             assert_eq!(value.build().unwrap().read(), value);
         }
         assert!(Value::Text("a\0b".to_owned()).build().is_none());
+    }
+
+    #[test]
+    fn 辞書から名前の値を読む() {
+        let pair = |name: &str, value| Value::Tuple(vec![Value::Text(name.to_owned()), value]);
+        let keys = Value::List(vec![pair("0", Value::Text("Control+space".to_owned()))]);
+        let config = Value::List(vec![
+            pair("Hotkey", Value::Other),
+            pair("Keys", keys.clone()),
+        ]);
+        assert_eq!(config.field("Keys"), Some(&keys));
+        assert_eq!(config.field("None"), None);
+        assert_eq!(Value::Other.field("Keys"), None);
     }
 
     #[test]

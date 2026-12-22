@@ -708,6 +708,7 @@ final class EnglishWordCorrector {
             for length in stride(from: longest, through: DefaultSettings.minimumWordReadAsRomajiLength, by: -1) {
                 let word = String(keys[tail.rawStart..<tail.rawStart + length])
                 guard let after = following(from: tail.rawStart + length), let spelling = englishWord(word),
+                      lexicon.isListed(word) || WordLanguageClassifier.reading(of: word) == nil,
                       !customization.isException(keys: word, reading: ""), isIncluded(word, after) else { continue }
                 // 日本語として読んだ文は，英語の辞書の語が見つかるまで変換しない
                 let sentence = comparison ?? EnglishSentence(converter: converter, lexicon: lexicon, japanese: String(kana[searchStart...]),
