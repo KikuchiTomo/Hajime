@@ -88,8 +88,7 @@ struct OnboardingDrawingView: View {
                 .overlay(RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
             Spacer(minLength: 0)
         } else {
-            TextField("", text: .constant(value))
-                .textFieldStyle(.roundedBorder)
+            OnboardingSampleField(text: value)
                 .overlay(RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
         }
     }
@@ -581,44 +580,96 @@ private struct OnboardingRuleEditor: View {
         let chips = drawing.texts("chips")
         let reference = isMacro ? UIStrings.Templates.macro : UIStrings.Templates.word
         MiniWindow(title: drawing.text("title"), width: Size.stageWidth - Size.stagePadding * 2) {
-            VStack(alignment: .leading, spacing: Size.cardGap) {
-                HStack {
-                    if !isMacro {
-                        field(drawing.text("key"), name: "key")
-                        Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                    }
-                    field(drawing.text("value"), name: "value")
-                    Toggle(isOn: .constant(!chips.isEmpty)) { Image(systemName: "curlybraces") }
-                        .toggleStyle(FieldAccessoryToggleStyle())
-                        .overlay(outline(Part.fieldRadius, isHot: pressed == "braces"))
-                    Button(UIStrings.Settings.add) {}
-                        .overlay(outline(Part.tagRadius, isHot: pressed == "add"))
+            if drawing.text("shortcut").isEmpty { editor(chips: chips, reference: reference) } else { shortcut }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func editor(chips: [String], reference: TemplateReference) -> some View {
+        VStack(alignment: .leading, spacing: Size.cardGap) {
+            HStack {
+                if !isMacro {
+                    field(drawing.text("key"), name: "key")
+                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                if !drawing.text("result").isEmpty {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.inline) {
-                        Image(systemName: "arrow.turn.down.right")
-                        Text(drawing.text("result"))
-                    }
-                    .foregroundStyle(.secondary)
+                field(drawing.text("value"), name: "value")
+                Toggle(isOn: .constant(!chips.isEmpty)) { Image(systemName: "curlybraces") }
+                    .toggleStyle(FieldAccessoryToggleStyle())
+                    .overlay(outline(Part.fieldRadius, isHot: pressed == "braces"))
+                Button(UIStrings.Settings.add) {}
+                    .overlay(outline(Part.tagRadius, isHot: pressed == "add"))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if !drawing.text("result").isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: Space.inline) {
+                    Image(systemName: "arrow.turn.down.right")
+                    Text(drawing.text("result"))
                 }
-                if !chips.isEmpty {
-                    let matches = reference.groups.flatMap { group in
-                        group.items.filter { chips.contains($0.code) }.map { TemplateReference.Match(item: $0, kind: group.kind) }
+                .foregroundStyle(.secondary)
+            }
+            if !chips.isEmpty {
+                let matches = reference.groups.flatMap { group in
+                    group.items.filter { chips.contains($0.code) }.map { TemplateReference.Match(item: $0, kind: group.kind) }
+                }
+                TemplatePalette(reference: reference, sample: isMacro ? (drawing.text("text"), drawing.text("reading")) : nil, matches: matches,
+                                focus: $focus, pressed: pressed, insert: { _, _ in })
+            }
+        }
+        .padding(Size.cardPadding)
+    }
+
+    /// マクロにキーを割り当てる行(設定の画面の MacroShortcutsView と同じ部品)．shortcut は none(まだ無い)・press(キーを待っている)か，割り当てたキー
+    private var shortcut: some View {
+        HStack(spacing: Space.inline) {
+            Text(drawing.text("value"))
+                .font(.system(.body, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if drawing.text("shortcut") == "press" {
+                    HStack(spacing: Space.inline) {
+                        Text(UIStrings.Keys.press)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.Settings.keymapCaptureHeight)
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
-                    TemplatePalette(reference: reference, sample: isMacro ? (drawing.text("text"), drawing.text("reading")) : nil, matches: matches,
-                                    focus: $focus, pressed: pressed, insert: { _, _ in })
+                } else {
+                    KeyField(stroke: KeyStroke(notation: drawing.text("shortcut")), isRecording: false, onRecord: { _ in }, onChange: { _ in })
                 }
             }
-            .padding(Size.cardPadding)
+            .frame(width: DesignTokens.Size.Settings.keymapKeyWidth)
+            .overlay(outline(Part.tagRadius, isHot: pressed == "shortcut"))
         }
+        .padding(Size.cardPadding)
     }
 
     private func field(_ text: String, name: String) -> some View {
-        TextField("", text: .constant(text)).textFieldStyle(.roundedBorder).overlay(outline(Part.tagRadius, isHot: pressed == name))
+        OnboardingSampleField(text: text).overlay(outline(Part.tagRadius, isHot: pressed == name))
     }
 
     private func outline(_ radius: CGFloat, isHot: Bool) -> some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine)
     }
+}
+
+/// 見本の文字の欄．設定の画面の欄と同じ見た目で，文字を選べず，キーボードの選択も受けない
+private struct OnboardingSampleField: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: text)
+        field.bezelStyle = .roundedBezel
+        field.isEditable = false
+        field.isSelectable = false
+        field.refusesFirstResponder = true
+        field.drawsBackground = true
+        field.lineBreakMode = .byTruncatingTail
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) { field.stringValue = text }
 }
