@@ -28,10 +28,11 @@ struct ReadingCorrectionTests {
     }
 
     @Test("R-20: 手の置き場所がずれたまま打った文は，設定をオンにすると直す", arguments: [
-        ("stohsypi", "ありがとう"), ("arogatpi", "ありがとう"), ("lpmmmotojs", "こんにちは"), ("konnniyihs", "こんにちは"),
-        ("oyukstrdsms", "おつかれさま"), ("yotodikuonrhsidimsdu", "よろしくおねがいします"), ("arugatiygizaunasy", "ありがとうございます"),
-        ("ohsyouhoxsimsdu", "おはようございます"), ("synunasebb", "すみません"), ("wajarunasuta", "わかりました"),
-        ("kyouhssmrfrdu", "きょうはあめです"), ("surtiywiijyrunasy", "しりょうをおくります"),
+        ("stohsypi", "ありがとう"), ("arogatpi", "ありがとう"), ("yotodikuonrhsidimsdu", "よろしくおねがいします"),
+        ("ohsyouhoxsimsdu", "おはようございます"), ("kyouhssmrfrdu", "きょうはあめです"),
+        // 子音で終わる並びは，続きを打つかもしれないので止まっただけでは見直さない．Space のあとに直す
+        ("lpmmmotojs", "こんにちは"), ("konnniyihs", "こんにちは"), ("oyukstrdsms", "おつかれさま"), ("synunasebb", "すみません"),
+        ("arugatiygizaunasy", "ありがとうございます"), ("surtiywiijyrunasy", "しりょうをおくります"),
     ])
     func handShift(keys: String, expected: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
@@ -49,7 +50,47 @@ struct ReadingCorrectionTests {
             session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
         }
         actions += session.review(context: InputContext())
+        if keys.last.map({ !"aiueo".contains($0) }) == true {
+            actions = session.handle(KeyEvent(.space), context: InputContext()).actions
+            if let request = session.lateCorrectionRequest {
+                let corrections = await service.corrections(forKeys: request.keys, leftContext: request.leftContext)
+                actions += session.applyLateCorrections(corrections, context: InputContext())
+            }
+        }
         #expect(marked(actions) == converter.candidates(for: expected).first?.text, "\(keys) → \(marked(actions) ?? "-")")
+    }
+
+    @Test("R-02: 修正レベルが「高」でも，直した名前は Esc で打ったままに戻り，確定すると覚えて，次から直さない", arguments: [
+        "burenndonnbearugu", "kyouhaburenndonnbearugugakuru", "patorikkunuxyuzye", "kyouhapatorikkunuxyuzyegakuru",
+    ])
+    func rejectedAtHighSensitivity(keys: String) async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
+        let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
+        var settings = DefaultSettings.settings
+        settings.correctionSensitivity = .aggressive
+        let store = FakeSettings(settings)
+        let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: store, typoService: service,
+                                   rejections: SettingsCorrectionRejections(settings: store))
+        /// 打って止まったあとに，直した所の印が付いているか
+        func corrects() async -> Bool {
+            var actions = keys.flatMap { session.handle(KeyEvent(.character($0)), context: InputContext()).actions }
+            actions += session.settle(context: InputContext())
+            if let request = session.correctionRequest {
+                session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+            }
+            actions += session.review(context: InputContext())
+            let last = actions.compactMap { if case .setMarkedText(let text) = $0 { text } else { nil } }.last
+            return last?.segments.contains { $0.style == .correction } == true
+        }
+        #expect(await corrects(), "この試験は，1 度目に直ることが前提")
+        let reverted = session.handle(KeyEvent(.escape), context: InputContext()).actions
+        #expect(marked(reverted) != nil)
+        _ = session.handle(KeyEvent(.enter), context: InputContext())
+        #expect(!store.current.correction.exceptions.isEmpty)
+        #expect(await corrects() == false, "覚えた語句: \(store.current.correction.exceptions)")
     }
 
     /// 正しく打ったのに，前の版で自動で別の語に変わった文(改題して → 開催して，マージが → 卍が)
@@ -155,11 +196,11 @@ struct ReadingCorrectionTests {
         #expect(corrected || note?.hasPrefix("もしかして") == true, "\(keys)")
     }
 
-    @Test("アプリと同じ道筋で，打ってすぐ Space を押しても，裏で求めた訂正が届いたら変換を直すか「もしかして」と示す", arguments: [
-        "kyouhaitenkidesune", "tututasakanagaookikatta", "arigatpugozaimasu", "wakeranai", "sorehawakeranaidesu", "siryouwookirimasu",
-        "nankatkitou",
+    @Test("アプリと同じ道筋で，打ってすぐ Space を押しても，裏で求めた訂正が届いたら変換を直すか，直した候補を「修正」の印つきで出す", arguments: [
+        ("kyouhaitenkidesune", "いい"), ("tututasakanagaookikatta", "釣った"), ("arigatpugozaimasu", "ありがとう"), ("wakeranai", "分からない"),
+        ("sorehawakeranaidesu", "分からない"), ("siryouwookirimasu", "送り"), ("nankatkitou", "適当"),
     ])
-    func spaceRightAfterTyping(keys: String) async throws {
+    func spaceRightAfterTyping(keys: String, expected: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
@@ -176,9 +217,10 @@ struct ReadingCorrectionTests {
         let late = session.applyLateCorrections(corrections, context: InputContext())
         let lattice = late.compactMap { if case .showLattice(let panel) = $0 { panel } else { nil } }.last
         let corrected = late.contains { if case .setMarkedText(let text) = $0 { text.segments.contains { $0.style == .correction } } else { false } }
-        let note = lattice?.note?.text
-        print("Space すぐ \(keys): 直した=\(corrected) 案内=\(note ?? "-") 文=\(marked(late) ?? "-")")
-        #expect(corrected || note != nil, "\(keys)")
+        // 示すだけのときは，選んでいる候補を変えずに，その文節へ直した候補を足す
+        let offered = (lattice?.columns ?? []).flatMap { zip($0.alternatives, $0.alternativeNotes) }.filter { $0.1 == "修正" }.map(\.0)
+        print("Space すぐ \(keys): 直した=\(corrected) 修正の候補=\(offered) 文=\(marked(late) ?? "-")")
+        #expect(marked(late)?.contains(expected) == true || offered.contains { $0.contains(expected) }, "\(keys)")
     }
 
     @Test("直した語句だけに補正の印を付ける(入力中の文字・分岐図)", arguments: [
