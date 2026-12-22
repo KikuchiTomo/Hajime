@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     # Windows と同じ Swift の版．イメージはダイジェストで固定する
     container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
     env:
@@ -70,10 +70,10 @@ jobs:
       - run: tools/models/fetch_search_tables.sh "$MODELS_DIR"
       - run: tools/evaluation/fetch_tatoeba.sh "$EVALUATION_DIR"
       - run: swift build --package-path core -c release --product hajime-playground -Xlinker -L"$LLAMA_DIR"
-      - run: tools/tmp/probe.sh
+      - run: tools/tmp/accuracy.sh ${{ matrix.machine }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: probe-${{ matrix.machine }}
+          name: accuracy-${{ matrix.machine }}
           path: probe
           if-no-files-found: ignore
