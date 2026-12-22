@@ -236,9 +236,15 @@ pub fn resize(window: HWND, width: i32, height: i32) {
     };
 }
 
+/// 見せる・隠す．入力欄は自分の面を持つウィンドウ(WS_EX_LAYERED)で，隠す前に描いたものを持ち続け，見せても描き直しを頼まれない．
+/// 隠れているあいだの描き直しの求めも捨てられるので，隠れていたものを見せるときは，ここで描き直しを求める
+/// (求めないと，使い回した欄に前のページの案内の文字が残るか，何も出ない)
 pub fn show(window: HWND, visible: bool) {
-    // SAFETY: このスレッドのウィンドウ
-    let _ = unsafe { ShowWindow(window, if visible { SW_SHOW } else { SW_HIDE }) };
+    // SAFETY: このスレッドのウィンドウ．前に見えていたかが返る
+    let was_visible = unsafe { ShowWindow(window, if visible { SW_SHOW } else { SW_HIDE }) };
+    if visible && !was_visible.as_bool() {
+        invalidate(window);
+    }
 }
 
 /// 起動した側が決めた見せ方で見せる(最初に見せるとき)

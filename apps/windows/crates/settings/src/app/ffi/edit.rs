@@ -601,7 +601,16 @@ mod tests {
                 (*name, ink(field))
             })
             .collect();
+        // ページを替えたときと同じく，隠しているあいだに案内を変えて出す
+        show(other, false);
+        pump();
+        set_placeholder(other, "英字か読み");
+        show(other, true);
+        let reused = ink(other);
+        super::super::win32::invalidate(other);
+        let redrawn = ink(other);
         destroy(parent);
+        assert_eq!(reused, redrawn, "使い回した欄に前の案内が残っている");
         assert!(counts.iter().all(|(_, count)| *count > 40), "{counts:?}");
     }
 }
