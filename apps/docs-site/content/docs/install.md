@@ -86,7 +86,7 @@ VALORANT や League of Legends など Riot Vanguard を使用するゲームで�
 
 2. ログアウトして，再度ログインします．初回のログイン時に初期設定の画面が表示されます．
 3. 入力メソッドに「Hajime IME」を追加します．
-   - Fcitx 5: 「Fcitx 5 の設定」の入力メソッドの一覧に「Hajime IME」を追加します．Fcitx 5 を入力メソッドフレームワークとして使用していない場合は，先に切り替えてください(Ubuntu では `im-config -n fcitx5` を実行して，再度ログインします)．
+   - Fcitx 5: 「Fcitx 5 の設定」の入力メソッドの一覧に「Hajime IME」を追加します．Fcitx 5 を入力メソッドフレームワークとして使用していない場合は，先に切り替えてください(Ubuntu では `sudo apt install fcitx5` と `im-config -n fcitx5` を実行して，再度ログインします)．
    - IBus(GNOME): 設定 > キーボード > 入力ソース の「+」から「日本語」を選択し，「日本語(Hajime IME)」を追加します．
 
 設定画面は，アプリの一覧の「Hajime IME の設定」か，入力メニューの「設定を開く…」から開けます．
@@ -96,12 +96,12 @@ VALORANT や League of Legends など Riot Vanguard を使用するゲームで�
 macOS・Windows と同じ候補ウィンドウは，次の環境で表示されます．
 
 - X11 のアプリ(Wayland セッションで XWayland を使用するアプリを含む)
-- Wayland のアプリ(Fcitx 5 を使用し，KDE Plasma・Sway・Hyprland など，入力メソッドのウィンドウに対応したデスクトップ環境の場合)
+- Wayland のアプリ(Fcitx 5 を使用し，Sway・Hyprland など，入力メソッドのウィンドウに対応したデスクトップ環境の場合)
 - GNOME の Wayland セッションのアプリ(IBus を使用する場合)
 
 GNOME の Wayland セッションでは，Hajime IME に同梱の GNOME Shell 拡張機能「Hajime IME」が候補ウィンドウを表示します．拡張機能は，インストール後にログインし直して Hajime IME を使い始めると，自動的に有効になります．無効にした場合は，「拡張機能」アプリから再度有効にできます．
 
-上記以外の Wayland のアプリでは，Fcitx 5 や IBus の標準の候補一覧に表示されます．
+上記以外の Wayland のアプリ(KDE Plasma など)では，Fcitx 5 や IBus の標準の候補一覧に表示されます．
 
 ### 英単語の補正と手書き入力 {#linux-optional}
 

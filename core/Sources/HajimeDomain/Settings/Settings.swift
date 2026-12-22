@@ -335,6 +335,7 @@ public struct Settings: Sendable, Equatable {
     public var returnsToDirectInGames = DefaultSettings.returnsToDirectInGames
     /// アプリの識別子(macOS はバンドル ID)の前方一致からプロファイルを決める規則．先にあるものを優先する
     public var profileRules: [ProfileRule] = DefaultSettings.terminalRules + DefaultSettings.programmingRules
+        + DefaultSettings.linuxTerminalRules + DefaultSettings.linuxProgrammingRules
 
     // MARK: 形式
     /// 読み込んだファイルの形式のバージョン(SettingsSchema)．今より新しいバージョンのファイルを開いたときは，そのバージョンのまま書き戻す

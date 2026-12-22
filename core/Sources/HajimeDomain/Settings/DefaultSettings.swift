@@ -54,6 +54,32 @@ public enum DefaultSettings {
     public static let takesToolKeysInDirectMode = false
     #endif
 
+    /// Linux のアプリ．名前は，GNOME Shell の拡張(Wayland の app_id か X11 の WM_CLASS)，Fcitx 5，IBus から届くもの．
+    /// 本物のデスクトップで届くのを確かめた名前だけを入れる．VS Code は macOS と同じ com.microsoft.VSCode でも届く．
+    /// macOS と Windows の設定の画面には出さない(ProfileRule.isShown．Linux と Windows の画面の分け方は apps/windows/crates/settings/src/list.rs)
+    public static let linuxTerminalRules: [ProfileRule] = [
+        "gnome-terminal-server",
+        "org.kde.konsole",
+        "konsole",
+        "kitty",
+        "alacritty",
+        "foot",
+        "xterm",
+        "terminator",
+        "tilix",
+        "xfce4-terminal",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) }
+
+    public static let linuxProgrammingRules: [ProfileRule] = [
+        "code",
+        "org.kde.kate",
+        "geany",
+        "gvim",
+        "emacs",
+    ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
+
+    public static let linuxApplications = Set((linuxTerminalRules + linuxProgrammingRules).map(\.applicationPrefix))
+
     /// 入力先の種類の記録(TargetLog)に残す数．新しいものから数える
     public static let maximumTargetRecords = 8
     /// 入力先のウィンドウのクラス名として受け取る長さの上限(Windows のクラス名の上限と同じ)
