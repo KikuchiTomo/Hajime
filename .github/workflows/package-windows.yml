@@ -118,6 +118,13 @@ jobs:
           $stage = (Resolve-Path apps/windows/target/stage).Path
           wix build apps/windows/installer/hajime.wxs -arch x64 -wx -d Version=$version -d "StageDir=$stage" -o "apps/windows/target/dist/Hajime-IME-$version.msi"
           if ($LASTEXITCODE -ne 0) { throw "インストーラーを作れませんでした" }
+          # 確認用: 同じ中身で，エンジンの切り替えと古い版を消したあとに必ず失敗するもの
+          $fail = '<CustomAction Id="Fail" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]cmd.exe&quot; /d /c exit 1" Execute="deferred" Return="check" /><InstallExecuteSequence><Custom Action="Fail" After="Reregister32" Condition="NOT REMOVE" />'
+          $text = [IO.File]::ReadAllText("$PWD/apps/windows/installer/hajime.wxs")
+          if (-not $text.Contains('<InstallExecuteSequence>')) { throw '定義の形が違います' }
+          [IO.File]::WriteAllText("$PWD/apps/windows/target/fail.wxs", $text.Replace('<InstallExecuteSequence>', $fail))
+          wix build apps/windows/target/fail.wxs -arch x64 -wx -d Version=$version -d "StageDir=$stage" -intermediateFolder apps/windows/target/fail-obj -o "apps/windows/target/dist/Hajime-IME-$version-fail.msi"
+          if ($LASTEXITCODE -ne 0) { throw "失敗するインストーラーを作れませんでした" }
       - if: inputs.sign != 'none'
         name: インストーラーに署名する
         shell: pwsh
