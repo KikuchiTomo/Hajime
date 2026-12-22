@@ -40,7 +40,7 @@ SKIPPED = {
 PLAIN = [
     ("hennsinn", "返信"), ("ekimaekafe", "駅前カフェ"), ("ekimaenokafe", "駅前のカフェ"), ("kaitouwoteisyutusuru", "回答を提出する"),
     ("kantandesu", "簡単です"), ("niwanohananimizuwoyaru", "庭の花に水をやる"), ("syuusei", "修正"), ("kaimono", "買い物"), ("desu", "です"),
-    ("kyouha", "今日は"), ("dentaku", "電卓"), ("kisyagatoutyakusita", "記者が到着した"),
+    ("kyouha", "今日は"), ("dentaku", "電卓"), ("kisyagatoutyakusita", "汽車が到着した"),
 ]
 
 
@@ -404,6 +404,9 @@ def main() -> int:
         if line.startswith("onboarding\t"):
             result = json.loads(line.split("\t", 1)[1])
             results[result["id"]] = result["frames"]
+    # 場面を直したあとの古い結果は使わない
+    ran = {run["id"]: run["steps"] for run in json.loads(Path(script).read_text(encoding="utf-8"))["runs"]}
+    results = {name: frames for name, frames in results.items() if name not in dict(scenes) or ran.get(name) == dict(scenes)[name].script()[0]}
     comparison = Writer() if command == "write" else Comparison()
     for name, scene in scenes:
         if name in results:
