@@ -36,7 +36,7 @@ enum EngineProgress {
         times { GetThreadTimes(GetCurrentThread(), $0, $1, $2, $3) }
     }
 
-    private static func times(_ read: (inout FILETIME, inout FILETIME, inout FILETIME, inout FILETIME) -> Bool) -> UInt64 {
+    private static func times(_ read: (LPFILETIME, LPFILETIME, LPFILETIME, LPFILETIME) -> Bool) -> UInt64 {
         var created = FILETIME(), exited = FILETIME(), kernel = FILETIME(), user = FILETIME()
         guard read(&created, &exited, &kernel, &user) else { return 0 }
         // FILETIME は 100 ナノ秒単位
