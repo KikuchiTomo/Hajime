@@ -20,7 +20,7 @@ let package = Package(
         // fork を revision で固定する(docs/dev/UPSTREAM.md)．
         .package(
             url: "https://github.com/KikuchiTomo/AzooKeyKanaKanjiConverter",
-            revision: "b95e2e4d6d48f331bd649df244e61c8d8d3fb0e8",
+            revision: "ba85cd78f81cd42f1a965963c56e2a65f367d99d",
             traits: [.trait(name: "Zenzai", condition: .when(traits: ["Zenzai"]))]
         ),
     ],
