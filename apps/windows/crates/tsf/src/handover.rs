@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 /// 送り直した打鍵が TSF に届くのを待つ長さ
 const RESENT_WINDOW: Duration = Duration::from_millis(500);
 
+/// 送り直した打鍵が届いてから，同じ打鍵をもう一度尋ねられるまでの長さの上限．これより後の同じキーは利用者が打ったもの
+/// (離したことを知らせないアプリでも，続けて押した CapsLock などを取り違えないように)
+const SAME_STROKE: Duration = Duration::from_millis(50);
+
 /// キーがアプリに入れる文字．Ctrl か Alt を押したキーと，文字を入れないキーは None
 fn typed_text(input: &KeyInput) -> Option<&str> {
     if input.modifiers.control || input.modifiers.alt {
@@ -99,8 +103,8 @@ pub struct Resent(Option<Stroke>);
 struct Stroke {
     vk: u16,
     sent_at: Instant,
-    /// 送り直した打鍵が届いたか
-    arrived: bool,
+    /// 送り直した打鍵が届いた時刻
+    arrived_at: Option<Instant>,
 }
 
 impl Resent {
@@ -108,7 +112,7 @@ impl Resent {
         self.0 = Some(Stroke {
             vk,
             sent_at: now,
-            arrived: false,
+            arrived_at: None,
         });
     }
 
@@ -125,9 +129,12 @@ impl Resent {
         match &mut self.0 {
             Some(stroke)
                 if stroke.vk == vk
-                    && now.saturating_duration_since(stroke.sent_at) <= RESENT_WINDOW =>
+                    && now.saturating_duration_since(stroke.sent_at) <= RESENT_WINDOW
+                    && stroke
+                        .arrived_at
+                        .is_none_or(|at| now.saturating_duration_since(at) <= SAME_STROKE) =>
             {
-                stroke.arrived = true;
+                stroke.arrived_at.get_or_insert(now);
                 true
             }
             _ => {
@@ -142,7 +149,7 @@ impl Resent {
     pub fn released(&mut self, vk: u16) {
         if self
             .0
-            .is_some_and(|stroke| stroke.arrived && stroke.vk == vk)
+            .is_some_and(|stroke| stroke.arrived_at.is_some() && stroke.vk == vk)
         {
             self.0 = None;
         }
@@ -335,6 +342,12 @@ mod tests {
         assert!(resent.matches(0x41, false, start));
         resent.released(0x41);
         assert!(!resent.matches(0x41, false, start));
+        // 離したことが伝わらなくても，少しあとの同じキーは利用者が打ったもの(CapsLock を続けて押す)
+        let echo = start + Duration::from_millis(300);
+        resent.record(0x14, start);
+        assert!(resent.matches(0x14, false, echo));
+        assert!(resent.matches(0x14, false, echo + Duration::from_millis(5)));
+        assert!(!resent.matches(0x14, false, echo + Duration::from_millis(120)));
         // 長く届かなければ忘れる
         resent.record(0x0D, start);
         assert!(!resent.matches(0x0D, false, start + RESENT_WINDOW * 2));
