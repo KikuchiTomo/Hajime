@@ -77,6 +77,8 @@ const HOLD_POLL_MILLISECONDS: u32 = 50;
 const RESUME_MILLISECONDS: u32 = 10;
 /// Tab のあとのキーを溜めているあいだ，返事を見に来る間隔(ミリ秒)
 const AFTER_TAB_POLL_MILLISECONDS: u32 = 10;
+/// Tab を打ち直してから，欄が移るのを待つ時間の上限．Tab で欄が移らないアプリでは，これだけ待って残りを打ち直す
+const TAB_SETTLE: Duration = Duration::from_millis(200);
 const ENTER: WPARAM = WPARAM(key::VK_RETURN as usize);
 /// Enter のキーの lParam(スキャンコード 0x1C)
 const ENTER_STROKE: LPARAM = LPARAM(0x1C << 16);
@@ -143,6 +145,8 @@ struct Inner {
     unshown: Option<Unshown>,
     /// 返事を待っているあいだに押した Tab と，そのあとに打ったキー．返事が全部届いたら，打った順にアプリへ打ち直す
     after_tab: Vec<Stroke>,
+    /// 溜めた Tab を打ち直した欄と時刻．欄が移るのを待って，残りを打ち直す
+    tab_sent: Option<(ITfContext, Instant)>,
     /// いま扱っている打鍵．エンジンが使わなかったときに，アプリに送り直すのに使う
     stroke: Option<(WPARAM, LPARAM)>,
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
@@ -281,7 +285,8 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
             self.leave_held();
             // 溜めた Tab のあとの字は，どの欄に打つつもりだったか分からなくなるので，残さない
             let strokes = std::mem::take(&mut self.inner.borrow_mut().after_tab);
-            drop(strokes);
+            let from = self.inner.borrow_mut().tab_sent.take();
+            drop((strokes, from));
             // この IME を使い終えるので，これより後の返事は受け取れない
             let late: Vec<_> = std::mem::take(&mut self.inner.borrow_mut().late).into();
             if !late.is_empty() {
@@ -1384,35 +1389,74 @@ impl TextService_Impl {
         let vk = wparam.0 as u16;
         let inner = self.inner.borrow();
         if let Some(tab) = inner.after_tab.first() {
-            return !key::is_modifier_only(vk) && same_context(Some(&tab.context), Some(context));
+            // Tab を打ち直したあとは，移った先の欄のキーも，残りより先に入らないように溜める
+            let is_here = same_context(Some(&tab.context), Some(context));
+            return !key::is_modifier_only(vk) && (is_here || inner.tab_sent.is_some());
         }
         let mut waiting = inner.late.iter().filter_map(|late| late.key.as_ref());
         // Tab を送ったあとで返事が遅れたときは，そのあとのキーから溜める
         (vk == key::VK_TAB && !inner.late.is_empty()) || waiting.any(|key| key.key == Key::Tab)
     }
 
+    /// 溜めた Tab をこれから打ち直す．続きがあれば，欄が移るまで待たせる
+    fn await_tab(&self, from: Option<&ITfContext>) {
+        let mut inner = self.inner.borrow_mut();
+        if !inner.after_tab.is_empty() {
+            inner.tab_sent = from.map(|context| (context.clone(), Instant::now()));
+        }
+    }
+
     /// 返事が全部届いていれば，溜めた打鍵を打った順に打ち直す．待っているあいだに利用者がほかの欄かほかのアプリへ移っていたら，
-    /// どの欄に打つつもりだったか分からないので捨てる．余分な修飾キーを押しているあいだは，別のキーになるので待つ
+    /// どの欄に打つつもりだったか分からないので捨てる．余分な修飾キーを押しているあいだは，別のキーになるので待つ．
+    ///
+    /// Tab を打ち直したら，欄が移るまで残りを待たせる．ブラウザーは，Tab を受け取ってから少しあとで欄を移すので，続けて打ち直すと，
+    /// 次の 1 字を元の欄の字として IME が受け取り，パスワードの初めの字が失われる
     fn release_after_tab(&self) {
-        let is_ready = {
-            let inner = self.inner.borrow();
+        let focused = self.context_in_focus();
+        let strokes = {
+            let mut inner = self.inner.borrow_mut();
+            let is_settling = inner.tab_sent.as_ref().is_some_and(|(from, at)| {
+                same_context(Some(from), focused.as_ref()) && at.elapsed() < TAB_SETTLE
+            });
             let mut strokes = inner.after_tab.iter();
-            inner.late.is_empty()
-                && !strokes.any(|stroke| keyboard::presses_other_modifiers(&stroke.modifiers))
-        };
-        if is_ready {
-            let strokes = std::mem::take(&mut self.inner.borrow_mut().after_tab);
-            let focused = self.context_in_focus();
-            for stroke in strokes {
-                if same_context(Some(&stroke.context), focused.as_ref()) && receives_keys() {
-                    keyboard::resend(stroke.wparam, stroke.lparam, &stroke.modifiers);
-                }
+            if is_settling
+                || !inner.late.is_empty()
+                || strokes.any(|stroke| keyboard::presses_other_modifiers(&stroke.modifiers))
+            {
+                return;
             }
+            let is_tab = |stroke: &Stroke| stroke.wparam.0 as u16 == key::VK_TAB;
+            let next = inner.after_tab.iter().position(is_tab);
+            let end = next.map_or(inner.after_tab.len(), |index| index + 1);
+            inner.after_tab.drain(..end).collect::<Vec<_>>()
+        };
+        let moved = self.inner.borrow_mut().tab_sent.take();
+        let Some(last) = strokes.last() else {
+            return;
+        };
+        let is_expected = moved.is_some()
+            || strokes
+                .iter()
+                .all(|stroke| same_context(Some(&stroke.context), focused.as_ref()));
+        if !is_expected || !receives_keys() {
+            let rest = std::mem::take(&mut self.inner.borrow_mut().after_tab);
+            drop(rest);
+            return;
+        }
+        if last.wparam.0 as u16 == key::VK_TAB {
+            self.await_tab(focused.as_ref());
+        }
+        for stroke in &strokes {
+            keyboard::resend(stroke.wparam, stroke.lparam, &stroke.modifiers);
         }
     }
 
     /// 返事を待っている要求があれば，時計で受け取りに行く
     fn await_late(&self) {
+        if !self.inner.borrow().after_tab.is_empty() {
+            self.schedule_timer(Some(AFTER_TAB_POLL_MILLISECONDS));
+            return;
+        }
         if !self.inner.borrow().late.is_empty() {
             self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
         }
@@ -1884,6 +1928,9 @@ impl TextService_Impl {
                     && receives_keys()
                     && !keyboard::presses_other_modifiers(&key.modifiers)
                 {
+                    if key.key == Key::Tab {
+                        self.await_tab(Some(context));
+                    }
                     self.resend(wparam, lparam, &key.modifiers);
                 }
                 if !self.inner.borrow().late.is_empty() {
