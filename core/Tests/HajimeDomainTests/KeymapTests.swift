@@ -183,7 +183,7 @@ struct KeymapPresetTests {
         #expect(KeymapPreset.matching(changed) == nil)
     }
 
-    @Test("標準の表の OS ごとの行: Windows と Linux は Ctrl+U・I・O・P・T の字種と無変換・変換の切り替えがあり，再変換の Ctrl+Shift+R が無い．macOS はその逆")
+    @Test("標準の表の OS ごとの行: Windows と Linux は Ctrl+U・I・O・P・T の字種と無変換・変換の切り替えがある．再変換の Ctrl+Shift+R はどの OS のどのひな形にもある")
     func platformRows() {
         let standard = KeymapPreset.standard.keymap
         let reconvert = KeyStroke(.character("r"), shift: true, control: true)
@@ -192,7 +192,6 @@ struct KeymapPresetTests {
         }
         #if os(macOS)
         #expect("uiopt".allSatisfy { control($0, .composing) == nil })
-        #expect(standard.command(for: reconvert, in: .idle) == .reconvert)
         #else
         #expect("uiopt".map { control($0, .composing) } == [.toHiragana, .toKatakana, .toHalfwidthKatakana, .toFullwidthAlphanumeric, .toHalfwidthAlphanumeric])
         #expect("uiopt".map { control($0, .converting) }
@@ -203,8 +202,8 @@ struct KeymapPresetTests {
         #expect(standard.command(for: KeyStroke(.muhenkan), in: .composing) == .toKatakana)
         #expect(standard.command(for: KeyStroke(.henkan), in: .direct) == .japaneseMode)
         #expect(standard.command(for: KeyStroke(.henkan), in: .idle) == .reconvert)
-        #expect(KeymapPreset.allCases.allSatisfy { $0.keymap.command(for: reconvert, in: .idle) == nil })
         #endif
+        #expect(KeymapPreset.allCases.allSatisfy { $0.keymap.command(for: reconvert, in: .idle) == .reconvert })
     }
 
     @Test("Windows 風・Mac 風・Emacs 風の代表的なキー")

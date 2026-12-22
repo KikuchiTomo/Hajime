@@ -1857,7 +1857,7 @@ impl TextService_Impl {
     }
 
     /// 再変換．入力先で選んでいる文字(maximum_length 文字まで)を読み，Windows の日本語の解析で読みを求めて，エンジンに変換し直してもらう．
-    /// 選んでいない・秘密の欄・長すぎる・読みを求められないときは何もせず false
+    /// 選んでいない・秘密の欄・長すぎる・読みを求められない・エンジンが変換し直さないときは何もせず false
     fn reconvert(&self, context: &ITfContext, maximum_length: u32) -> bool {
         let client_id = self.inner.borrow().client_id;
         let Some(text) = read_selection(context, client_id, maximum_length, Overflow::Reject)
@@ -1880,7 +1880,14 @@ impl TextService_Impl {
                 context,
             }
         });
-        true
+        // かなも漢字も無い文字などは，エンジンが変換し直さない．始まらなければ，キーをアプリに渡す(返事が遅れているときは始まるとみなす)
+        !self.inner.borrow().late.is_empty()
+            || self
+                .inner
+                .borrow()
+                .state
+                .as_ref()
+                .is_some_and(|state| state.is_composing)
     }
 
     /// 単語の登録(入力していないときのキーの「単語の登録」と，入力メニューの「単語の登録…」)．入力先で選んでいる文字
