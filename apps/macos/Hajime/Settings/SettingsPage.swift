@@ -145,8 +145,7 @@ extension SettingsView {
             case .commands: [UIStrings.Extras.launcherCommands, UIStrings.Extras.macrosSection, UIStrings.Extras.conversionMacros,
                               UIStrings.Extras.macroSkipsSameReading, UIStrings.Extras.tryMacros]
             case .appearance: [UIStrings.More.theme, UIStrings.More.customThemes, UIStrings.More.font]
-            case .apps: [UIStrings.More.terminalCommands, UIStrings.Settings.escapeSwitchesToDirect, UIStrings.More.restrainsLiveConversionInCode,
-                         UIStrings.More.autoDirectModeInGames, UIStrings.More.returnsToDirectInGames]
+            case .apps: [UIStrings.More.terminalCommands, UIStrings.Settings.escapeSwitchesToDirect, UIStrings.More.restrainsLiveConversionInCode]
             case .learned: [UIStrings.Settings.learning, UIStrings.Settings.contextLearning, UIStrings.Settings.resetLearning]
             case .usage: [UIStrings.Settings.recordsUsage]
             case .sync: [UIStrings.Sync.folder, UIStrings.Sync.scopes, UIStrings.Sync.label(for: .dictionary)]

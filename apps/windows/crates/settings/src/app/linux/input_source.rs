@@ -6,8 +6,8 @@
 use crate::app::input_source::{switch_choices_for, InputSource, InputState, SwitchChoices};
 use crate::input_source::{add, appended, status, Desktop, Framework, Status};
 use crate::onboarding::values::SWITCH_CTRL_SPACE;
-use crate::switch_keys::{xkb_keyboard, Keyboard};
-use linux_ui::session::{set_pairs, setting, Bus, Service, Value};
+use crate::switch_keys::{system_xkb_layout, xkb_keyboard, Keyboard};
+use linux_ui::session::{set_pairs, setting, Service, Value};
 use std::ffi::CStr;
 use std::time::Duration;
 
@@ -22,31 +22,20 @@ const SELECT_ATTEMPTS: u32 = 10;
 const SELECT_INTERVAL: Duration = Duration::from_millis(200);
 
 const SHELL_EXTENSIONS: Service = Service {
-    bus: Bus::Session,
     name: c"org.gnome.Shell",
     path: c"/org/gnome/Shell",
     interface: c"org.gnome.Shell.Extensions",
 };
 const HAJIME_SHELL: Service = Service {
-    bus: Bus::Session,
     name: c"men.haji.IME.Shell",
     path: c"/men/haji/IME/Shell",
     interface: c"men.haji.IME.Shell",
 };
 const FCITX: Service = Service {
-    bus: Bus::Session,
     name: c"org.fcitx.Fcitx5",
     path: c"/controller",
     interface: c"org.fcitx.Fcitx.Controller1",
 };
-/// OS の言語とキーボードの設定(systemd)
-const LOCALE: Service = Service {
-    bus: Bus::System,
-    name: c"org.freedesktop.locale1",
-    path: c"/org/freedesktop/locale1",
-    interface: c"org.freedesktop.DBus.Properties",
-};
-
 pub struct Session;
 
 /// Fcitx 5 の入力メソッドのグループ
@@ -74,21 +63,17 @@ fn fcitx_group() -> Option<Group> {
     }
 }
 
-/// OS に設定されているキーボードの配列．複数あれば初めのもの
+/// OS のキーボードの設定．初めは Debian 系，次はほかの distro(どちらも systemd の localectl が読み書きするファイル)
+const SYSTEM_KEYBOARD_FILES: [&str; 2] = [
+    "/etc/default/keyboard",
+    "/etc/X11/xorg.conf.d/00-keyboard.conf",
+];
+
+/// OS に設定されているキーボードの配列．localectl のサービスは，起動を待つあいだ画面が止まるので使わない
 fn system_layout() -> Option<String> {
-    let read = |name: &str| {
-        let arguments = ["org.freedesktop.locale1", name].map(|text| Value::Text(text.into()));
-        let reply = LOCALE.call(c"Get", &arguments)?;
-        match reply.as_slice() {
-            [Value::Text(names)] => names.split(',').next().map(str::to_owned),
-            _ => None,
-        }
-    };
-    let layout = read("X11Layout")?;
-    Some(match read("X11Variant") {
-        Some(variant) if !variant.is_empty() => format!("{layout}+{variant}"),
-        _ => layout,
-    })
+    SYSTEM_KEYBOARD_FILES
+        .iter()
+        .find_map(|path| system_xkb_layout(&std::fs::read_to_string(path).ok()?))
 }
 
 /// 設定されているキーボードの配列．Fcitx 5 は今のグループの配列(「us-dvorak」の形)，GNOME は入力ソースの初めの配列で，

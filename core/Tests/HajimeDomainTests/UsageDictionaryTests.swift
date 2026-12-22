@@ -33,6 +33,17 @@ struct UsageDictionaryTests {
         ("「調整する」などの意味で使う。", [HomophoneNote.Sense(meaning: "「調整する」などの意味で使う")]),
         ("知らせ。", [HomophoneNote.Sense(meaning: "知らせ")]),
         ("1. 声をかける。「名前を呼ぶ」\\n2. 来させる。", [.init(meaning: "声をかける", example: "名前を呼ぶ"), .init(meaning: "来させる")]),
+        // 番号の後ろの注記も除き，注記や意味の中のかぎ括弧の後ろにある例も分ける
+        ("〈「視る」とも〉\\n1. 目でとらえる。「リンゴを見る」\\n2. 〈「観る」とも〉(出し物などを)観賞する。「映画を見る」「ビデオを見る」",
+         [.init(meaning: "目でとらえる", example: "リンゴを見る"), .init(meaning: "(出し物などを)観賞する", example: "映画を見る")]),
+        ("「くれる」の敬語。目上の人が物や恩恵を与えてくれること。「先生が本を下さった」",
+         [.init(meaning: "「くれる」の敬語。目上の人が物や恩恵を与えてくれること", example: "先生が本を下さった")]),
+        // 言い回しでの意味は，例が無ければ言い回しを例にする．例があればそのまま
+        ("1. 効き目がある。\\n2. 〈「口を利く」の形で〉しゃべる。\\n3. 〈主に「ほらを吹く」として〉うそをつく。\\n4. 〈「見た目」として〉外見。「見た目がよくない」\\n5. 〈「上がる」とも〉高くなる。",
+         [.init(meaning: "効き目がある"), .init(meaning: "しゃべる", example: "口を利く"), .init(meaning: "うそをつく", example: "ほらを吹く"),
+          .init(meaning: "外見", example: "見た目がよくない"), .init(meaning: "高くなる")]),
+        ("〈文語〉 ともしび。", [.init(meaning: "ともしび")]),
+        (" 〈「溶かす」とも〉固体を液体にする。「鉄を融かす」", [.init(meaning: "固体を液体にする", example: "鉄を融かす")]),
     ])
     func senses(description: String, expected: [HomophoneNote.Sense]) {
         #expect(UsageDictionary.senses(of: Substring(description)) == expected)
@@ -59,6 +70,18 @@ struct UsageDictionaryTests {
     func partOfSpeechNames() {
         for partOfSpeech in PartOfSpeech.allCases { #expect(PartOfSpeech(name: partOfSpeech.name) == partOfSpeech) }
         #expect(PartOfSpeech(name: "") == nil)
+    }
+
+    @Test("6 列目が「上書き」の行は，先に読んだ同じ読みと語の行を置き換える．印が無ければ先の行のまま")
+    func replacesEarlierRow() {
+        let dictionary = UsageDictionary(text: """
+            じす\t辞す\t五段・サ行\tもとの説明。\t動詞
+            じす\t侍す\t五段・サ行\tそばに仕える。\t動詞
+            じす\t辞す\t五段・サ行\t直した説明。\t動詞\t上書き
+            じす\t侍す\t五段・サ行\t印の無い説明。\t動詞
+            """)
+        #expect(dictionary.note(for: "辞した", reading: "じした") == HomophoneNote(word: "辞す", partOfSpeech: .verb, meaning: "直した説明", others: ["侍す", "侍す"]))
+        #expect(dictionary.note(for: "侍した", reading: "じした")?.senses == [.init(meaning: "そばに仕える")])
     }
 
     @Test("設定に合わせて絞る．意味は 1 つは残す")
