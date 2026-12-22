@@ -326,12 +326,15 @@ public protocol EnglishLexicon: AnyObject {
     /// 同梱のデータか英語の語の辞書にある語か．OS のスペルチェッカーだけが知っている語(「rumina」)は false．
     /// 日本語としても読める語を英単語とみなすかを，OS や入っている辞書によらず同じにする(R-02)
     func isListed(_ word: String) -> Bool
+    /// word をローマ字として読むと，日本語の文で英字の word より多く使われる漢字かひらがなの語(kawasaki → 川崎，samurai → 侍)になるか(R-02)
+    func isOftenerJapanese(_ word: String) -> Bool
 }
 
 extension EnglishLexicon {
     public func spelling(of word: String) -> String? { nil }
     public func logRatio(of word: String) -> Double { DefaultSettings.uncountedEnglishWordLogRatio }
     public func isListed(_ word: String) -> Bool { true }
+    public func isOftenerJapanese(_ word: String) -> Bool { false }
 }
 
 @MainActor
@@ -350,6 +353,8 @@ public protocol SettingsStoring: SettingsReading {
 public protocol CorrectionRejectionRecording: AnyObject {
     /// phrase は打ったままの読みのうち，直された部分を含む文節．覚えたら true(すでに覚えていれば false)
     func recordRejected(phrase: String) -> Bool
+    /// 同じ綴りの英単語と日本語の語(SEO と 瀬尾，Kawasaki と 川崎)のうち，利用者が選び直したほう．word は打った英字．次からそちらを先に出す
+    func recordSpelling(of word: String, as language: WordLanguage)
 }
 
 /// 入力中の予測のウィンドウに出した語句を，次から予測に出さないようにするポート(設定の「予測に表示しない語句」に入れる)

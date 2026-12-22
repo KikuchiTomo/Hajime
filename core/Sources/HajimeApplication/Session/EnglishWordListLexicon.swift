@@ -23,6 +23,10 @@ public final class EnglishWordListLexicon: EnglishLexicon {
         frequencies?.englishWordFrequencies?.logRatio(of: word) ?? base.logRatio(of: word)
     }
 
+    public func isOftenerJapanese(_ word: String) -> Bool {
+        frequencies?.englishWordFrequencies?.isOftenerJapanese(word) ?? base.isOftenerJapanese(word)
+    }
+
     public func isListed(_ word: String) -> Bool {
         words.englishWords?.contains(word) ?? base.isListed(word)
     }

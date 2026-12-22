@@ -24,6 +24,10 @@ public final class EnglishTermLexicon: EnglishLexicon {
         base.logRatio(of: word)
     }
 
+    public func isOftenerJapanese(_ word: String) -> Bool {
+        base.isOftenerJapanese(word)
+    }
+
     public func isListed(_ word: String) -> Bool {
         base.isListed(word) || !(terms.dictionary?.terms(forKeys: word).isEmpty ?? true)
     }
