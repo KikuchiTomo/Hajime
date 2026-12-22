@@ -144,7 +144,7 @@ function Assert-Sequence([string]$Msi) {
     while ($row = Call $view 'Fetch' 'InvokeMethod' $null) { $numbers[(Call $row 'StringData' 'GetProperty' @(1))] = Call $row 'IntegerData' 'GetProperty' @(2) }
     $null = Call $view 'Close' 'InvokeMethod' $null
     foreach ($object in $view, $database) { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
-    $order = @('CloseSettings', 'InstallValidate', 'InstallInitialize', 'InstallFiles', 'VerifyInstallation', 'Register64', 'Register32', 'InstallExecute',
+    $order = @('CloseSettings', 'InstallValidate', 'InstallInitialize', 'InstallFiles', 'RollbackVerification', 'VerifyInstallation', 'Register64', 'Register32', 'InstallExecute',
         'RetireOldVersions', 'RollbackStart', 'RollbackStop', 'InstallExecuteAgain', 'SwitchStop', 'SwitchStart', 'RemoveExistingProducts',
         'Reregister64', 'Reregister32', 'RemoveOldVersions', 'InstallFinalize', 'StartEngine')
     for ($index = 1; $index -lt $order.Count; $index++) {

@@ -88,6 +88,8 @@
          最初の起動で確かめ終えるまで入力できない．失敗しても，エンジンが起動のときに確かめるだけ．記録はエンジンが読むときに持ち主を確かめるので，
          管理者の権限(SYSTEM)で書く -->
     <CustomAction Id="VerifyInstallation" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --verify-installation" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- 途中で失敗したら，書いた記録を消す(Windows Installer が置いたファイルではないので，巻き戻しでは消えず，その版のフォルダごと残る) -->
+    <CustomAction Id="RollbackVerification" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]cmd.exe&quot; /d /c del /q &quot;[APPVERSIONFOLDER]verification-record.json&quot;" Execute="rollback" Impersonate="no" Return="ignore" />
 
     <CustomAction Id="Register64" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="Register32" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s &quot;[TSFX86FOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="check" />
@@ -131,7 +133,8 @@
            ほかのものに替え，入れ終わっても戻さない．CLSID とプロファイルは版によらず同じなので，新しい版の Register が場所を書き換える -->
       <Custom Action="Unregister64" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="Unregister32" After="Unregister64" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
-      <Custom Action="VerifyInstallation" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="RollbackVerification" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="VerifyInstallation" After="RollbackVerification" Condition="NOT REMOVE" />
       <Custom Action="Register64" After="VerifyInstallation" Condition="NOT REMOVE" />
       <Custom Action="Register32" After="Register64" Condition="NOT REMOVE" />
       <!-- ここまでに新しい版を置き終えている．巻き戻しの用意をしてから(InstallExecuteAgain で登録される)，切り替える．
