@@ -330,10 +330,21 @@ public enum DefaultSettings {
     /// 2026-12-22 の計測(開発用の日本語の文と英単語入りの文)で，日本語の誤りを 10 件にそろえたときの英単語の誤りは，普通名詞(データ)が 65，
     /// サ変名詞(テスト)が 79，固有名詞(グーグル)が 99，品詞の分からない 1 文字が 127 だった
     public static let englishWordPlaceholder = "でーた"
+    /// 後ろに「する」の続く英単語(「defineする」)の代わりに置く，動作の名詞の読み(コピー)．「データする」は日本語として不自然なので，英単語を含む文の点が
+    /// 低く出すぎる(「価値をdefineする」が 価値を出フィネスル になる)．日本語の文では，どちらを置いても誤りの数は変わらない
+    /// (2026-12-23 の計算．日本語 8,167 文とカタカナ語などの 6,000 文で 0，英単語入り 5,202 文で 537)．
+    /// チェック は，前の語とのつながりが強く，「間違えてタイポして」の ipo が英単語になるので使わない
+    public static let englishActionPlaceholder = "こぴー"
     /// 英単語とみなすのに，日本語として読んだ文を上回らなければならない差(対数尤度)．どちらの点も同じ物差しなので 0．
     /// 上げると英単語になりにくくなる．2026-12-22 の計測(開発用の日本語 11,840 文と英単語入りの 2,958 文)の誤りは，0 で日本語 5・英単語 226，
     /// +1 で 3・255，-1 で 12・204 だった
     public static let englishWordMargin = 0.0
+    /// 打ったもの全体が，かなに読み切れる 1 つの英単語の綴り(「data」)のとき，変換・確定で英単語とみなすのに要る差(対数尤度)．
+    /// 前後に日本語が無く，どちらとも取れる綴りは日本語にしたいので，0 より大きくする．
+    /// 入力の全体が英単語と同じ綴りになる，よく使う日本語 237 語のうち，1 語で打ち終える形(名詞・基本形・命令形・連用形など)の差は
+    /// 最大 2.21(申せ と mouse)で，それを超えるいちばん低い所にした．決めるのに使っていない 347 語で，これを超えるのは
+    /// ようつべ(youtube)・引け(bike)・瀬尾(ceo)の 3 語だった
+    public static let wholeEnglishWordMargin = 2.3
     /// 差がこれより大きい語は，文字のつながりの言語モデルでも，カタカナの語を割るかでも確かめずに英単語にする(EnglishSentence)．
     /// 2026-12-22 の計測で，割られたカタカナの語の差は最大 11.8(ソヴィエット + して の soviet)だった．境目を無くすと，英単語の誤りが
     /// 5,202 文のうち 537 から 851 に増える(native + に → ヴェニス のように，英単語をローマ字として読んだ読みにもカタカナの語が偶然現れる)
@@ -445,8 +456,10 @@ public enum DefaultSettings {
     ///   (Baba and Suzuki, How Are Spelling Errors Generated and Corrected?, ACL 2012 の Figure 3)
     /// - neighbor: 取り違えと余分のうち隣のキーの割合．使える統計が見つからなかったので，半分ずつの仮の値にした．
     ///   30% から 90% まで変えても，直す数はほとんど変わらない(docs/specs/REQUIREMENTS.md の R-02)
+    /// - singleNasal: 使える統計が見つからなかったので仮の値．0% から 30% まで変えても，な行を含む正しい文 約 3,400 行を自動で変える数は同じで，
+    ///   要らない案内は 5 行しか増えない(2026-12-23)．50% では，正しい語(はねいし)を自動で変え始める
     public static let typingErrorRates = TypingErrorModel.Rates(perKey: 0.01167, omission: 0.195, insertion: 0.191, substitution: 0.610,
-                                                                transposition: 0.004, neighbor: 0.5)
+                                                                transposition: 0.004, neighbor: 0.5, singleNasal: 0.3)
     /// 綴りの覚え違いの割合(SpellingHabits)．Web の文 4,236 万行(zenz-v2.5-dataset の Common Crawl に由来する部分)で，覚え違いの綴りと正しい綴りが出た数から求めた(2026-12-22)．
     /// 確定した文に残ったものだけを数えているので，打ったときの割合はこれより大きいはずだが，補正の材料には控えめな側に置く
     /// - duAsZu: 見ずらい・使いずらい・気ずく・近ずく など 575 / 正しい綴り 24,897
@@ -454,18 +467,36 @@ public enum DefaultSettings {
     /// - haAsWa: こんにちわ・こんばんわ・それでわ・でわない・にわ、・わたしわ 1,448 / 371,840
     /// - longOAsU: とうりに・とうりです・とうりの・とうくに・おうきい など 31 / 5,916
     /// - iuAsYuu: そうゆう・どうゆう・こうゆう・とゆう・てゆう 1,660 / 1,061,777
-    public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156)
+    /// - duraiAsZurai: 見ずらい・しずらい・使いずらい など 408 / 5,486(同じ文の 4 分の 1 で数えた)
+    /// - itteAsYutte: てゆった・もゆった・とゆって・てゆわれ など 395 / 53,421(同じく 4 分の 1)
+    /// - misreading: シュミレーション・アボガド・ギブス・ブルドック・コミニケーション・うる覚え・ふいんき 2,709 / 89,735
+    public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, duraiAsZurai: 0.074, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156,
+                                                                  itteAsYutte: 0.0074, misreading: 0.030)
+    /// 覚え違いの綴りを，わざとその綴りで書いた(別の語である)とみる割合の下限．言語モデルの差がどれほど大きくても，これより確かとはみなさない
+    public static let minimumHonestShare = 0.001
+    /// 打鍵が，文や節の途中で止まる割合(ReadingCorrectionRule)．終わりらしくない読みで止まることもあるので，終わりの確率だけで決めない．
+    /// 使える統計が見つからなかったので仮の値．0.001 から 0.03 まで変えても，打ち間違い 64 文のうち正しく直す・示す数の差は 2 以内，
+    /// ふつうの文 1,000 行に出す要らない案内の差は 1 行
+    public static let pauseInsideClause = 0.003
+    /// 文や節の終わりらしさを求めるときに，次に来るかを見る句読点
+    public static let clauseEndMarks = ["。", "、", "！", "？"]
+    /// 終わりらしさを求める，訂正の候補の数(点数の高い順)．多いほど裏の処理が長くなる
+    public static let endScoredCandidateCount = 12
+    /// 打ったとおりの読みに対する比がこれ以下の直した読みには，終わりらしさを求めない．終わりらしさで増えるのは 1 / pauseInsideClause 倍までなので，
+    /// 示す境目の比(標準で 1，高で 1/3)に届かない
+    public static let negligibleEndScoredOdds = pauseInsideClause / 4
     /// 打ったとおりの読みに対する比がこれ以下の直した読みは，判定に効かないので，辞書での見立てを求めない(変換を減らすため)
     public static let negligibleCorrectionOdds = 0.01
     /// 直した読みが本当に打とうとしたものである確率(ReadingCorrectionRule)が，どれだけ高ければ自動で直すか(apply)，「もしかして」と示すか(suggest)．
     /// 直しそこねても Tab 1 回で直せるが，正しい語を変えると，気づいて戻す手間がかかり，気づかずに送ることもある．
     /// 標準の 99% は，この重さの違いを約 100 倍とみたもの．迷うときは変えずに示すだけにする
     /// 辞書での見立ても合わせた確率が applySupport より低ければ直さず，suggestSupport より低ければ示さない．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる．
+    /// 母音・y・な行の前の「ん」を n 1 つで打った形(applyNasal)は，打ったキーを変えずに読み方だけを選び直すので，重さの違いを約 20 倍とみる
     /// 低(cautious)は，重さの違いを約 1,000 倍とみて，直すより示す．高(aggressive)は，正しい語を変えることが少し増えても，よく直す
     public static let correctionThresholds = (
-        cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
-        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.1),
-        aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
+        cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applyNasal: 0.99, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
+        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applyNasal: 0.95, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.3),
+        aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applyNasal: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
     )
     /// KeyEditSearch の打ち間違いの手間(隣のキー・母音どうし・同じキーは起きやすいので小さい)
     public static let keyEditCosts = (neighborSubstitution: 1.0, substitution: 2.0, easyOmission: 1.5, omission: 2.5,
@@ -907,6 +938,9 @@ public enum DefaultSettings {
     /// 入力の始まりが，前の語に付く語から始まる割合(20|歳，WWDC|等)．アプリが前の文字を教えないときに使う．
     /// Wikipedia とウェブの文 16 万行の，確定の切れ目になりやすい所(文節の始まりと，英数字から日本語に替わる所)827,643 か所のうち 41,652 か所
     public static let attachedStartShare = 0.0503
+    /// 行の先頭が，前の語に付く語(さん，等，時間)から始まる割合．前に何も無いと分かっているとき(欄の先頭)に使う．
+    /// Wikipedia とウェブの文の行を 15 万行ずつ数え，30 万行のうち 2,227 行
+    public static let attachedLineStartShare = 0.0074
     /// 同梱の辞書の中の，語をその読みで読む割合(ReadingShares)のファイルの名前
     public static let readingSharesFileName = "reading-shares.tsv"
     /// 同梱の辞書の中の，再変換に使う表記の索引(SurfaceIndex)のファイルの名前

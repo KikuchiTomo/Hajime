@@ -182,7 +182,10 @@ struct NasalSuggestionScenarioTests {
     func englishWord() {
         let fake = FakeConverter(["どんな": [("どんな", nil)]])
         fake.scores = ["どんな": -9]
-        let harness = Harness(converter: fake, lexicon: FakeLexicon(words: ["donna"]))
+        // 打ったもの全体がかなに読めるので，利用者が英語にした語でなければ日本語のまま
+        var settings = DefaultSettings.settings
+        settings.wordLanguage.englishWords = ["donna"]
+        let harness = Harness(converter: fake, lexicon: FakeLexicon(words: ["donna"]), settings: settings)
         harness.type("donna")
         harness.settle()
         #expect(harness.marked.text == "donna")
