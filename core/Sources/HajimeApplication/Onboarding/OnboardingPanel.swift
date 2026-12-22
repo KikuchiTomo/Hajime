@@ -19,6 +19,8 @@ public struct OnboardingDrawing: Sendable, Equatable {
         case form, table, file, chips, toast, game, privacy, sync
         /// 設定の画面のページ(page は places の名前)
         case settings
+        /// 単語か変換マクロ(macro)の登録の行．key と value は欄の文字，chips は開いているチップ，hot は押している所(key・value・braces・add かチップの書き方)
+        case rule
         case keyboard = "kb"
         case switchKeys = "swkeys"
         case thumbKeys = "thumb"

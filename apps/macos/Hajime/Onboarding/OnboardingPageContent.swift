@@ -34,6 +34,7 @@ struct OnboardingPageContent: View {
                     options(name)
                 } else {
                     OnboardingSettingRow(model: model, name: name, symbol: symbol, isPlain: page.cards == true, isHighlighted: index == 0)
+                        .disabled(page.cards == true && names.first.flatMap(model.value) == .bool(false))
                 }
             }
             if let place = page.link { OnboardingEditRow(model: model, title: guide.places[place] ?? place, place: place, symbol: symbol) }
@@ -308,18 +309,23 @@ private struct OnboardingSettingRow: View {
                         .toggleStyle(.switch)
                 }
             case .num:
-                OnboardingSlider(setting: setting, value: number) { model.set(name, .number($0)) }
+                OnboardingSlider(setting: setting, value: number, isPlain: isPlain) { model.set(name, .number($0)) }
+                    .frame(maxWidth: .infinity)
                     .modifier(RowBackground(isPlain: isPlain))
             // どのプリセットとも違うキー設定の表は，利用者の変更を消さないよう，ここでは替えない
             case .pick where name == OnboardingValues.keymapPreset && model.value(name) == nil:
                 OnboardingEditRow(model: model, title: setting.label, place: "keys", symbol: symbol)
             case .pick:
-                HStack {
-                    Text(setting.label).font(.callout)
-                    Spacer()
-                    picker(setting)
+                if isPlain {
+                    LabeledContent(setting.label) { picker(setting) }
+                } else {
+                    HStack {
+                        Text(setting.label).font(.callout)
+                        Spacer()
+                        picker(setting)
+                    }
+                    .modifier(RowBackground(isPlain: false))
                 }
-                .modifier(RowBackground(isPlain: isPlain))
             case .list, .note:
                 OnboardingEditRow(model: model, title: setting.label, place: setting.place ?? "", symbol: symbol)
             }
@@ -332,7 +338,10 @@ private struct OnboardingSettingRow: View {
 
     private func picker(_ setting: OnboardingGuide.Setting) -> some View {
         Picker(setting.label, selection: Binding(get: { model.value(name).map(OnboardingPlayer.keyText) ?? "" }, set: { model.choose($0, of: name) })) {
-            ForEach(OnboardingValues.options(of: name, setting: setting, current: model.value(name)), id: \.value) { Text($0.label.macOS).tag($0.value) }
+            ForEach(OnboardingValues.options(of: name, setting: setting, current: model.value(name)), id: \.value) { option in
+                let isRecommended = isPlain && OnboardingValues.defaultValue(name).map(OnboardingPlayer.keyText) == option.value
+                Text(option.label.macOS + (isRecommended ? " (\(model.guide.text("recommended")))" : "")).tag(option.value)
+            }
         }
         .labelsHidden()
         .fixedSize()
@@ -359,35 +368,41 @@ private struct RowBackground: ViewModifier {
 private struct OnboardingSlider: View {
     let setting: OnboardingGuide.Setting
     let value: Double
+    /// カードに入れないときは，設定の画面のスライダーと同じ幅にする
+    let isPlain: Bool
     let choose: (Double) -> Void
     @State private var editing: Double?
 
     var body: some View {
         let shown = editing ?? value
-        HStack {
-            Text(setting.label).font(.callout).lineLimit(1).minimumScaleFactor(0.8).accessibilityHidden(true)
-            Spacer()
-            Slider(value: Binding(get: { shown }, set: { editing = setting.snapped($0) }), in: (setting.min ?? 0)...(setting.max ?? 1)) { isEditing in
-                guard !isEditing, let editing else { return }
-                choose(editing)
-                self.editing = nil
-            }
-            .frame(width: Size.sliderWidth)
-            .accessibilityLabel(setting.label)
-            .accessibilityValue(setting.numberText(shown))
-            // 1 段ずつ動かす(読み上げの操作では，手を離したことが届かない)
-            .accessibilityAdjustableAction { direction in
-                let step = setting.step ?? 1
-                switch direction {
-                case .increment: choose(setting.snapped(value + step))
-                case .decrement: choose(setting.snapped(value - step))
-                @unknown default: break
+        LabeledContent {
+            HStack {
+                // 目盛りは，設定の画面のスライダー(SecondsSlider)と同じく，刻みに合わせて出る
+                Slider(value: Binding(get: { shown }, set: { editing = setting.snapped($0) }), in: (setting.min ?? 0)...(setting.max ?? 1), step: setting.step ?? 1) { isEditing in
+                    guard !isEditing, let editing else { return }
+                    choose(editing)
+                    self.editing = nil
                 }
+                .frame(width: isPlain ? DesignTokens.Size.Settings.secondsSliderWidth : Size.sliderWidth)
+                .accessibilityLabel(setting.label)
+                .accessibilityValue(setting.numberText(shown))
+                // 1 段ずつ動かす(読み上げの操作では，手を離したことが届かない)
+                .accessibilityAdjustableAction { direction in
+                    let step = setting.step ?? 1
+                    switch direction {
+                    case .increment: choose(setting.snapped(value + step))
+                    case .decrement: choose(setting.snapped(value - step))
+                    @unknown default: break
+                    }
+                }
+                Text(setting.numberText(shown))
+                    .monospacedDigit()
+                    .fixedSize()
+                    .frame(minWidth: isPlain ? DesignTokens.Size.Settings.secondsLabelWidth : Size.valueWidth, alignment: .trailing)
+                    .accessibilityHidden(true)
             }
-            Text(setting.numberText(shown))
-                .monospacedDigit()
-                .frame(width: Size.valueWidth, alignment: .trailing)
-                .accessibilityHidden(true)
+        } label: {
+            Text(setting.label).font(isPlain ? .body : .callout).lineLimit(1).minimumScaleFactor(0.8).accessibilityHidden(true)
         }
     }
 }

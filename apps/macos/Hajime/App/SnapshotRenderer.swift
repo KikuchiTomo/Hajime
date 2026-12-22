@@ -320,12 +320,12 @@ enum SnapshotRenderer {
         }
         // 動いているところ(0.5 秒ごと)
         let (model, window) = open(reducesMotion: false, appearance: .aqua)
-        for id in ["live", "handwriting"] {
+        for id in ["live", "macros", "macro-custom", "templates"] {
             guard let index = guide.pageIndex(id) else { continue }
             model.go(to: index)
-            for step in 0..<8 {
+            for step in 0..<20 {
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
-                write(window, "motion-\(id)-\(step)", .aqua)
+                write(window, "motion-\(id)-" + String(format: "%02d", step), .aqua)
             }
         }
         model.stop()

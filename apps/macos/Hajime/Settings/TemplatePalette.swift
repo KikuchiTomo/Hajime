@@ -15,14 +15,17 @@ struct TemplatePalette: View {
     /// 打ちかけの書き方に当たるチップ．絞り込まないときは nil
     private let matches: [TemplateReference.Match]?
     private let focus: FocusState<String?>.Binding
+    /// 見本(初期設定ウィザード)で押しているチップ
+    private let pressed: String?
     private let insert: (TemplateReference.Item, TemplateReference.Kind) -> Void
 
     init(reference: TemplateReference, sample: (text: String, reading: String)? = nil, matches: [TemplateReference.Match]?,
-         focus: FocusState<String?>.Binding, insert: @escaping (TemplateReference.Item, TemplateReference.Kind) -> Void) {
+         focus: FocusState<String?>.Binding, pressed: String? = nil, insert: @escaping (TemplateReference.Item, TemplateReference.Kind) -> Void) {
         self.reference = reference
         self.sample = sample
         self.matches = matches
         self.focus = focus
+        self.pressed = pressed
         self.insert = insert
     }
 
@@ -92,6 +95,7 @@ struct TemplatePalette: View {
                     .frame(height: Part.tagHeight)
                     .background(hovered == item.code ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.quaternary),
                                 in: RoundedRectangle(cornerRadius: Part.tagRadius))
+                    .overlay(RoundedRectangle(cornerRadius: Part.tagRadius).strokeBorder(pressed == item.code ? Color.accentColor : .clear, lineWidth: Part.stroke))
                 if !value.isEmpty {
                     Text(value)
                         .font(.system(size: TextSize.small, design: item.isCodeValue ? .monospaced : .default))

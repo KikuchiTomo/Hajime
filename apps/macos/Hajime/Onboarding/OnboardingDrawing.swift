@@ -25,6 +25,7 @@ struct OnboardingDrawingView: View {
         Group {
             switch drawing.kind {
             case .form: form
+            case .rule: OnboardingRuleEditor(drawing: drawing)
             case .settings: OnboardingSettingsPreview(view: model.preview(ofPlace: drawing.text("page"))).id(model.playCount)
             case .table: table
             case .file: file
@@ -47,7 +48,7 @@ struct OnboardingDrawingView: View {
     /// 上下も真ん中に置くか
     private var isCentered: Bool {
         switch drawing.kind {
-        case .settings, .toast, .privacy, .model, .switchKeys, .thumbKeys: false
+        case .rule, .settings, .toast, .privacy, .model, .switchKeys, .thumbKeys: false
         case .form, .table, .keyboard: isAlone
         case .file, .chips, .handwriting, .game, .calculator, .sync: true
         }
@@ -566,4 +567,58 @@ private struct OnboardingSettingsPreview: NSViewRepresentable {
     func updateNSView(_ host: ScaledHost, context: Context) {}
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ScaledHost, context: Context) -> CGSize? { Self.size }
+}
+
+/// 単語の登録と変換マクロの登録の見本．設定の画面(RuleListEditor)と同じ欄・「{ }」のボタン・チップ・追加のボタンで描く
+private struct OnboardingRuleEditor: View {
+    let drawing: OnboardingDrawing
+    @FocusState private var focus: String?
+
+    private var isMacro: Bool { drawing.isOn("macro") }
+    private var pressed: String { drawing.text("hot") }
+
+    var body: some View {
+        let chips = drawing.texts("chips")
+        let reference = isMacro ? UIStrings.Templates.macro : UIStrings.Templates.word
+        MiniWindow(title: drawing.text("title"), width: Size.stageWidth - Size.stagePadding * 2) {
+            VStack(alignment: .leading, spacing: Size.cardGap) {
+                HStack {
+                    if !isMacro {
+                        field(drawing.text("key"), name: "key")
+                        Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                    }
+                    field(drawing.text("value"), name: "value")
+                    Toggle(isOn: .constant(!chips.isEmpty)) { Image(systemName: "curlybraces") }
+                        .toggleStyle(FieldAccessoryToggleStyle())
+                        .overlay(outline(Part.fieldRadius, isHot: pressed == "braces"))
+                    Button(UIStrings.Settings.add) {}
+                        .overlay(outline(Part.tagRadius, isHot: pressed == "add"))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if !drawing.text("result").isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.inline) {
+                        Image(systemName: "arrow.turn.down.right")
+                        Text(drawing.text("result"))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                if !chips.isEmpty {
+                    let matches = reference.groups.flatMap { group in
+                        group.items.filter { chips.contains($0.code) }.map { TemplateReference.Match(item: $0, kind: group.kind) }
+                    }
+                    TemplatePalette(reference: reference, sample: isMacro ? (drawing.text("text"), drawing.text("reading")) : nil, matches: matches,
+                                    focus: $focus, pressed: pressed, insert: { _, _ in })
+                }
+            }
+            .padding(Size.cardPadding)
+        }
+    }
+
+    private func field(_ text: String, name: String) -> some View {
+        TextField("", text: .constant(text)).textFieldStyle(.roundedBorder).overlay(outline(Part.tagRadius, isHot: pressed == name))
+    }
+
+    private func outline(_ radius: CGFloat, isHot: Bool) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine)
+    }
 }

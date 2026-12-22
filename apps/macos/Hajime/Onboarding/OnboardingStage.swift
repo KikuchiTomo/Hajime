@@ -32,7 +32,7 @@ struct OnboardingStageLayout {
     var hidesPaper: Bool {
         let isEmpty = frame.marked.isEmpty && frame.committed.isEmpty
         return switch frame.panelKind {
-        case "settings", "game", "calcapp", "toast", "table", "file", "chips", "sync": true
+        case "settings", "rule", "game", "calcapp", "toast", "table", "file", "chips", "sync": true
         case "form", "palette", "privacy": frame.committed.isEmpty
         case "hand", "kb", "thumb", "ai", "swkeys": isEmpty
         default: false

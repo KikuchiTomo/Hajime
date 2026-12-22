@@ -89,9 +89,12 @@ struct OnboardingSide: View {
                 dots
             }
             Spacer()
-            Button(model.closeTitle) { model.finish() }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+            // 終わりのページは，主なボタンが同じ働きをする
+            if model.page.kind != .end {
+                Button(model.closeTitle) { model.finish() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+            }
             if model.pageIndex > 0 {
                 Button(model.guide.text("back")) { model.back() }
                     .controlSize(.large)
