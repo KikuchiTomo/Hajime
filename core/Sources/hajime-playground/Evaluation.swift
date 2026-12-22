@@ -306,7 +306,8 @@ enum Evaluation {
                 outcome = columns[1].split(separator: "|").contains { marked.text == $0 } ? "正しく直した" : "違う文に直した"
             } else if suggested {
                 // 案内には直す語句を含む文節だけが出るので，Tab で直したあとの文で比べる
-                let accepted = session.handle(KeyEvent(.tab), context: InputContext()).actions
+                // 直した直後は末尾の短い語をかなで見せるので，打鍵が止まったあとの表示で比べる
+                let accepted = (session.handle(KeyEvent(.tab), context: InputContext()).actions + session.settle(context: InputContext()))
                     .compactMap { if case .setMarkedText(let text) = $0 { text.text } else { nil } }.last
                 outcome = columns[1].split(separator: "|").contains { accepted == String($0) } ? "正しく示した" : "違う文を示した"
             } else if columns[1].split(separator: "|").contains(where: { marked.text == $0 }) {
