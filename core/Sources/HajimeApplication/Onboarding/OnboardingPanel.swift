@@ -187,22 +187,36 @@ public struct OnboardingPanelBuilder {
             if entries.contains(where: { $0.detail != nil }) { column.alternativeDetails = entries.map(\.detail) }
             return column
         }
-        var panel = LatticePanel(columns: columns, position: 1, total: entries.count, note: hint(source))
+        // n は候補の全体の数(書いていなければ，並べた候補だけ)
+        var panel = LatticePanel(columns: columns, position: 1, total: max(source.number("n") ?? 0, entries.count), note: hint(source))
         panel.trunkFocused = isOnTrunk
         panel.collapsesVariants = isFew
         panel.meaningPlacement = meaningPlacement
         panel.pageSize = entries.count
-        panel.detail = source.object("d").map { detail($0, candidates: level == "detail" ? entries.map(\.text) : [], selected: selected) }
+        // 先の枝が閉じているとき(d が無い)も，選んでいる候補の先に丸(st)を出す
+        let stations = Self.stations(named: source.texts("st"))
+        if let branch = source.object("d") {
+            panel.detail = detail(branch, stations: stations, candidates: level == "detail" ? entries.map(\.text) : [], selected: selected)
+        } else if !stations.isEmpty {
+            panel.detail = BranchDetail(stations: stations)
+        }
         return panel
     }
 
-    /// 候補の先の枝．t は今いる丸(-1 なら丸の手前)，items はその中身
-    private func detail(_ source: [String: JSONValue], candidates: [String], selected: Int) -> BranchDetail {
-        var detail = BranchDetail(stations: [
-            .init(kind: .meaning, title: IndicatorLabels.branchMeaningTitle),
-            .init(kind: .association, title: IndicatorLabels.branchAssociationTitle),
-            .init(kind: .macro, title: IndicatorLabels.branchMacroTitle),
-        ], current: source.position("t"))
+    /// 候補の先の丸．名前は本物の候補と同じ
+    private static let allStations: [BranchDetail.Station] = [
+        .init(kind: .meaning, title: IndicatorLabels.branchMeaningTitle),
+        .init(kind: .association, title: IndicatorLabels.branchAssociationTitle),
+        .init(kind: .macro, title: IndicatorLabels.branchMacroTitle),
+    ]
+
+    private static func stations(named names: [String]) -> [BranchDetail.Station] {
+        names.compactMap { name in allStations.first { $0.title == name } }
+    }
+
+    /// 候補の先の枝．t は今いる丸(-1 なら丸の手前)，items はその中身．丸の並びが書いていなければ，すべて出す
+    private func detail(_ source: [String: JSONValue], stations: [BranchDetail.Station], candidates: [String], selected: Int) -> BranchDetail {
+        var detail = BranchDetail(stations: stations.isEmpty ? Self.allStations : stations, current: source.position("t"))
         detail.items = source.texts("items")
         detail.selectedItem = detail.items.isEmpty ? nil : source.position("s")
         detail.label = source.text("head")
@@ -218,7 +232,7 @@ public struct OnboardingPanelBuilder {
         let entries = entries(source).map { CandidatePanel.Entry(text: $0.text, annotation: $0.annotation, command: $0.command, detail: $0.detail) }
         let variants = isOn("showsVariantRow") && selected != nil ? ScriptVariant.allCases.map { CandidatePanel.Variant(label: $0.label, isAvailable: true) } : []
         var panel = CandidatePanel(variants: variants, selectedVariant: nil, entries: entries, selectedEntry: selected, focus: .candidate,
-                                   position: selected.map { $0 + 1 } ?? 0, total: entries.count, note: hint(source))
+                                   position: selected.map { $0 + 1 } ?? 0, total: max(source.number("n") ?? 0, entries.count), note: hint(source))
         panel.homophone = meaning(source)
         panel.meaningPlacement = meaningPlacement
         panel.showsNumbers = selected != nil
