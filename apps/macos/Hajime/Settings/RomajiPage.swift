@@ -20,10 +20,10 @@ struct RomajiPage: View {
     var body: some View {
         Form {
             Section {
-                ResettablePicker(model: model, title: UIStrings.Settings.romajiTable, keyPath: \.romajiTable, label: UIStrings.Settings.label(for:))
-            } footer: {
-                if let note {
-                    Text(note).font(.caption).foregroundStyle(.secondary)
+                NotedRow {
+                    ResettablePicker(model: model, title: UIStrings.Settings.romajiTable, keyPath: \.romajiTable, label: UIStrings.Settings.label(for:))
+                } note: {
+                    if let note { Text(note) }
                 }
             }
             // 入力欄の書きかけを 2 つの一覧で混ぜないよう，一覧ごとに別の部品にする

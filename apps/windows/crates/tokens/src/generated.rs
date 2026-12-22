@@ -623,11 +623,13 @@ pub mod size {
         pub const PAGE_PADDING_TOP: f32 = 20.0;
         pub const TITLE_FONT_SIZE: f32 = 28.0;
         pub const SECTION_FONT_SIZE: f32 = 14.0;
+        pub const HEADING_FONT_SIZE: f32 = 18.0;
         pub const BODY_FONT_SIZE: f32 = 14.0;
         pub const CAPTION_FONT_SIZE: f32 = 12.0;
         pub const ICON_FONT_SIZE: f32 = 16.0;
-        pub const SECTION_GAP: f32 = 28.0;
-        pub const SECTION_TITLE_HEIGHT: f32 = 28.0;
+        pub const SECTION_GAP: f32 = 36.0;
+        pub const FIRST_SECTION_GAP: f32 = 24.0;
+        pub const SECTION_TITLE_HEIGHT: f32 = 36.0;
         pub const CARD_GAP: f32 = 4.0;
         pub const CARD_RADIUS: f32 = 4.0;
         pub const CARD_PADDING_X: f32 = 16.0;

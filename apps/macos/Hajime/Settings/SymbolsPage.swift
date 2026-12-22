@@ -10,9 +10,9 @@ struct SymbolsPage: View {
     var body: some View {
         Form {
             EmojiSection(model: model)
-            Section(UIStrings.Arrange.symbols) {
+            Section(heading: UIStrings.Arrange.symbols) {
                 ResettableToggle(model: model, title: UIStrings.Settings.symbolConversion, keyPath: \.symbolConversion)
-                ResettableToggle(model: model, title: UIStrings.Settings.latexConversion, keyPath: \.latexConversion)
+                ResettableToggle(model: model, title: UIStrings.Arrange.latex, keyPath: \.latexConversion, name: UIStrings.Settings.latexConversion)
             }
             BuiltLater(stage: 1) {
                 section(.key)
@@ -55,7 +55,7 @@ struct SymbolsPage: View {
                 tableHeight: kind == .reading ? DesignTokens.Size.Settings.userDictionaryTableHeight : DesignTokens.Size.Settings.ruleTableHeight
             )
         } header: {
-            Text(Self.title(of: kind))
+            SettingsHeading(Self.title(of: kind))
         } footer: {
             if kind == .key {
                 Text(UIStrings.Features.symbolKeysNote).font(.caption).foregroundStyle(.secondary)

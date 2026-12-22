@@ -974,6 +974,8 @@ struct EntryState {
     capture: Cell<bool>,
     /// 空のときに出す案内の文字．GTK はフォーカスのある欄に案内を出さないので，そのときは自分で描く
     placeholder: RefCell<CString>,
+    /// 入力メソッドが変換中の文字を欄に出しているか(まだ欄の文字ではないので，gtk_entry_get_text では分からない)
+    composing: Cell<bool>,
     /// 決めた位置と大きさ(入れ物の中のアプリのピクセル)
     rect: Cell<sys::GdkRectangle>,
 }
@@ -1013,6 +1015,18 @@ mod entry_signals {
         guarded((), || {
             // SAFETY: data は欄の状態
             unsafe { (state(data).handler)(&FieldEvent::Activate) };
+        });
+    }
+
+    /// 入力メソッドの変換中の文字が変わった(空なら変換が終わった)
+    pub unsafe extern "C" fn preedit(
+        _widget: *mut sys::GtkWidget,
+        text: *const std::ffi::c_char,
+        data: sys::gpointer,
+    ) {
+        guarded((), || {
+            // SAFETY: data は欄の状態．text は合図のあいだ有効な文字列
+            unsafe { state(data).composing.set(!text.is_null() && *text != 0) };
         });
     }
 
@@ -1069,6 +1083,7 @@ mod entry_signals {
                 let text = sys::gtk_entry_get_text(widget);
                 let empty = text.is_null() || *text == 0;
                 if !empty
+                    || state.composing.get()
                     || placeholder.as_bytes().is_empty()
                     || sys::gtk_widget_has_focus(widget) == 0
                 {
@@ -1140,6 +1155,7 @@ impl Entry {
                 handler: Box::new(handler),
                 capture: Cell::new(false),
                 placeholder: RefCell::new(CString::default()),
+                composing: Cell::new(false),
                 rect: Cell::new(sys::GdkRectangle::default()),
             }));
             let data: sys::gpointer = state.cast();
@@ -1167,6 +1183,20 @@ impl Entry {
                 widget,
                 c"activate",
                 std::mem::transmute::<Plain, sys::GCallback>(entry_signals::activate),
+                data,
+                false,
+            );
+            connect(
+                widget,
+                c"preedit-changed",
+                std::mem::transmute::<
+                    unsafe extern "C" fn(
+                        *mut sys::GtkWidget,
+                        *const std::ffi::c_char,
+                        sys::gpointer,
+                    ),
+                    sys::GCallback,
+                >(entry_signals::preedit),
                 data,
                 false,
             );

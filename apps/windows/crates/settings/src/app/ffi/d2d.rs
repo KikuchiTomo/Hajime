@@ -154,6 +154,11 @@ impl Graphics {
                 size::TITLE_FONT_SIZE,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
             ),
+            TextStyle::Heading => (
+                self.text_family,
+                size::HEADING_FONT_SIZE,
+                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+            ),
             TextStyle::Section => (
                 self.text_family,
                 size::SECTION_FONT_SIZE,
