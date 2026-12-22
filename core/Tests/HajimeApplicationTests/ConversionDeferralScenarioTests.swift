@@ -72,6 +72,40 @@ struct ConversionDeferralScenarioTests {
         #expect(deferred.marked.text == blocking.marked.text)
     }
 
+    @Test("固まり防止の上限を過ぎたら，Enter は言語モデルを使わない変換の文で確定する(かなのままにしない)")
+    func commitsLightConversionWhenOverdue() {
+        let harness = Harness(converter: converter())
+        harness.converter.typingTable = ["きょうはあめ": [("今日は飴", nil)]]
+        harness.deferConversions()
+        harness.converter.isOverdue = true
+        harness.type("kyouhaame")
+        harness.press(.enter)
+        #expect(harness.committed == "今日は飴")
+    }
+
+    @Test("1 つの操作の始まりと終わりは，中で確定しても 1 回ずつ知らせる(待つ時間の上限を，操作の始めから合わせて数えるため)")
+    func reportsEachOperationOnce() {
+        let harness = Harness(converter: converter())
+        harness.deferConversions()
+        harness.type("kyou")
+        let before = harness.converter.urgencies.count
+        harness.press(.enter)
+        #expect(Array(harness.converter.urgencies.dropFirst(before)) == [true, false])
+    }
+
+    @Test("固まり防止の上限を過ぎたら，Space は言語モデルを使わない変換の候補で一覧を出す")
+    func listsLightCandidatesWhenOverdue() {
+        let harness = Harness(converter: converter(), settings: .listPresentation)
+        harness.converter.typingTable = ["きょうはあめ": [("今日は飴", nil), ("今日は雨", nil)]]
+        harness.deferConversions()
+        harness.converter.isOverdue = true
+        harness.type("kyouhaame")
+        harness.press(.space)
+        #expect(harness.panel?.entries.prefix(2).map(\.text) == ["今日は飴", "今日は雨"])
+        harness.press(.enter)
+        #expect(harness.committed == "今日は飴")
+    }
+
     @Test("打鍵が止まったときは，届いていなくても待って求めた変換を見せる")
     func settleWaits() {
         let harness = Harness(converter: converter())

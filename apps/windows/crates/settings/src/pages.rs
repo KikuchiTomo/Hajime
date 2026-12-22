@@ -7,8 +7,8 @@ use crate::files::FileTask;
 use crate::list::{Field, ListSpec};
 use crate::options::{self, Choice};
 use crate::strings::{
-    association, choice, dictionaries, extras, features, keys, learned, menu, more, palette,
-    settings, sync,
+    arrange, association, choice, dictionaries, extras, features, keys, learned, menu, more,
+    palette, settings, sync,
 };
 use ipc::{RuleList, SymbolKind};
 
@@ -17,25 +17,17 @@ use ipc::{RuleList, SymbolKind};
 pub enum Group {
     Input,
     Dictionary,
-    Appearance,
     Data,
     About,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
-        Group::Input,
-        Group::Dictionary,
-        Group::Appearance,
-        Group::Data,
-        Group::About,
-    ];
+    pub const ALL: [Group; 4] = [Group::Input, Group::Dictionary, Group::Data, Group::About];
 
     pub fn title(self) -> &'static str {
         match self {
             Group::Input => settings::INPUT_GROUP,
             Group::Dictionary => settings::DICTIONARY_GROUP,
-            Group::Appearance => settings::APPEARANCE_GROUP,
             Group::Data => settings::DATA_GROUP,
             Group::About => settings::ABOUT_GROUP,
         }
@@ -46,17 +38,25 @@ impl Group {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
     Input,
+    /// ライブ変換と予測
+    Live,
+    /// 候補
+    Candidates,
     Conversion,
+    /// タイプミス
     Correction,
     Language,
     Romaji,
     Keys,
     Apps,
+    Appearance,
     Dictionary,
+    /// 絵文字と記号(変換して出す絵文字と，記号の入力)
     Symbols,
     Palette,
+    /// コマンドと変換マクロ
     Commands,
-    Appearance,
+    /// 学習(設定と，学習した内容の一覧)
     Learned,
     Usage,
     Sync,
@@ -65,19 +65,21 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 17] = [
+    pub const ALL: [Page; 19] = [
         Page::Input,
+        Page::Live,
+        Page::Candidates,
         Page::Conversion,
         Page::Correction,
         Page::Language,
         Page::Romaji,
         Page::Keys,
         Page::Apps,
+        Page::Appearance,
         Page::Dictionary,
         Page::Symbols,
         Page::Palette,
         Page::Commands,
-        Page::Appearance,
         Page::Learned,
         Page::Usage,
         Page::Sync,
@@ -88,14 +90,16 @@ impl Page {
     pub fn group(self) -> Group {
         match self {
             Page::Input
+            | Page::Live
+            | Page::Candidates
             | Page::Conversion
             | Page::Correction
             | Page::Language
             | Page::Romaji
             | Page::Keys
-            | Page::Apps => Group::Input,
+            | Page::Apps
+            | Page::Appearance => Group::Input,
             Page::Dictionary | Page::Symbols | Page::Palette | Page::Commands => Group::Dictionary,
-            Page::Appearance => Group::Appearance,
             Page::Learned | Page::Usage | Page::Sync | Page::Backup => Group::Data,
             Page::About => Group::About,
         }
@@ -104,18 +108,20 @@ impl Page {
     pub fn title(self) -> &'static str {
         match self {
             Page::Input => settings::INPUT_TAB,
-            Page::Conversion => settings::CONVERSION_TAB,
+            Page::Live => arrange::LIVE_PAGE,
+            Page::Candidates => arrange::CANDIDATES_PAGE,
+            Page::Conversion => arrange::CONVERSION_PAGE,
             Page::Correction => features::CORRECTION_PAGE,
             Page::Language => features::LANGUAGE_PAGE,
-            Page::Symbols => features::SYMBOLS_PAGE,
-            Page::Palette => palette::PAGE,
+            Page::Symbols => arrange::EMOJI_AND_SYMBOLS_PAGE,
+            Page::Palette => arrange::PALETTE_PAGE,
             Page::Keys => keys::TAB,
             Page::Dictionary => settings::DICTIONARY_TAB,
-            Page::Commands => extras::COMMANDS_PAGE,
+            Page::Commands => arrange::COMMANDS_PAGE,
             Page::Romaji => settings::ROMAJI_TAB,
             Page::Apps => settings::APPS_TAB,
             Page::Appearance => settings::APPEARANCE_TAB,
-            Page::Learned => learned::PAGE,
+            Page::Learned => arrange::LEARNING_PAGE,
             Page::Usage => settings::USAGE_TAB,
             Page::Sync => sync::PAGE,
             Page::Backup => more::BACKUP,
@@ -127,6 +133,8 @@ impl Page {
     pub fn glyph(self) -> char {
         match self {
             Page::Input => '\u{E765}',      // キーボード
+            Page::Live => '\u{E945}',       // 稲妻
+            Page::Candidates => '\u{E8FD}', // 箇条書き
             Page::Conversion => '\u{E8C1}', // 文字
             Page::Correction => '\u{E70F}', // 編集
             Page::Language => '\u{E774}',   // 地球
@@ -136,7 +144,7 @@ impl Page {
             Page::Dictionary => '\u{E82D}', // 辞書
             Page::Symbols => '\u{E8D2}',    // 記号
             Page::Palette => '\u{E76E}',    // 絵文字
-            Page::Commands => '\u{E945}',   // 稲妻
+            Page::Commands => '\u{E756}',   // コマンドの入力
             Page::Appearance => '\u{E790}', // 色
             Page::Learned => '\u{E81C}',    // 履歴
             Page::Usage => '\u{E9D2}',      // グラフ
@@ -146,97 +154,29 @@ impl Page {
         }
     }
 
-    /// 検索で見つけるための言葉．ページの名前に加え，そのページにある項目の名前
+    /// 検索で見つけるための言葉．そのページにある節と項目の名前(見出しで省いた言葉も含む名前)に，表の中の言葉などを足す
     pub fn keywords(self) -> Vec<&'static str> {
+        let mut words: Vec<&'static str> = sections(self)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|section| {
+                section.title.into_iter().chain(
+                    section
+                        .rows
+                        .iter()
+                        .filter(|row| !matches!(row.control, Control::Note | Control::Details(_)))
+                        .map(|row| row.title),
+                )
+            })
+            .filter(|word| !word.is_empty())
+            .collect();
+        words.extend(self.extra_keywords());
+        words
+    }
+
+    /// 項目の名前のほかに，検索で見つける言葉
+    fn extra_keywords(self) -> Vec<&'static str> {
         match self {
-            Page::Input => vec![
-                choice::INPUT_STYLE,
-                choice::KEYBOARD_LAYOUT,
-                settings::PUNCTUATION,
-                settings::AUTO_CLOSING_BRACKETS,
-                settings::ALPHANUMERIC_SPACING,
-                features::KEYPAD_DIRECT,
-                settings::NUMBER_SEPARATORS,
-                settings::ALPHANUMERIC_HYPHEN,
-                settings::QUESTION_EXCLAMATION_COMMITS,
-                settings::KEYPAD_CALCULATION,
-                settings::CYCLES_LETTER_CASE,
-            ],
-            Page::Conversion => vec![
-                menu::LIVE_CONVERSION,
-                choice::PRESENTATION,
-                choice::INITIAL_FOCUS,
-                choice::SUGGESTION_DISPLAY,
-                choice::PREDICTION_DISPLAY,
-                more::SHOWS_SUGGESTIONS,
-                choice::HIDDEN_PREDICTIONS,
-                features::OKURIGANA,
-                features::PREFERS_KATAKANA,
-                features::CALCULATION,
-                features::POSTAL_CODE,
-                features::HANDWRITING,
-                settings::DATE_CONVERSION,
-                settings::EMOJI_CONVERSION,
-                settings::EMOJI_WORD_CONVERSION,
-                settings::EMOJI_CANDIDATE_POSITION,
-                settings::EMOJI_CANDIDATE_COUNT,
-                settings::SHOWS_EMOJI_NAMES,
-                settings::LATEX_CONVERSION,
-                settings::NUMBER_FORM_CONVERSION,
-                settings::VALUE_CONVERSION,
-                association::ENABLED,
-                association::LIMIT,
-                association::DICTIONARIES,
-                settings::MEANING,
-                settings::SHOWS_PART_OF_SPEECH,
-                settings::CANDIDATE_RERANKING,
-                settings::JINEN_MODEL,
-            ],
-            Page::Correction => vec![
-                features::EXCEPTIONS,
-                features::RULES,
-                features::CORRECTS_ENGLISH,
-                features::MISREADINGS,
-                extras::HAND_SHIFT,
-                extras::LOOSE_READINGS,
-                extras::PHONETIC_SPELLING,
-            ],
-            Page::Language => vec![
-                features::ENGLISH_WORDS,
-                features::JAPANESE_WORDS,
-                features::LANGUAGE_RULES,
-                features::TRY_LANGUAGE,
-                options::INPUT_STYLES[3].1,
-                extras::ENGLISH_TERMS_SECTION,
-                extras::ENGLISH_TERMS,
-                extras::ENGLISH_WORD_CANDIDATES,
-                extras::COMMON_ENGLISH_WORD_POSITION,
-                extras::OTHER_ENGLISH_WORD_POSITION,
-                extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
-            ],
-            Page::Symbols => vec![
-                features::SYMBOL_KEYS,
-                features::SEQUENCES,
-                features::READINGS,
-            ],
-            Page::Palette => vec![
-                palette::ENABLED,
-                palette::EMOJI_KEY,
-                palette::SYMBOL_KEY,
-                palette::CLOSES_AFTER_INSERT,
-                palette::RECORDS_HISTORY,
-                palette::CLEAR_HISTORY,
-                palette::COLUMNS,
-                palette::ROWS,
-                palette::CELL_SIZE,
-                palette::FREQUENT_ROWS,
-                palette::SHOWS_PREVIEW,
-                palette::SHOWS_UNICODE_NAME,
-                palette::SHOWS_READINGS,
-                palette::SHOWS_SHORTCODES,
-                palette::SHOWS_CODE_POINTS,
-            ],
-            // コマンドと状態の名前でも見つける(「全角空白」「英数」「切り替え」で キー設定 を出す)
             Page::Keys => std::iter::once(keys::PRESET_MENU)
                 .chain(keys::COMMANDS.iter().map(|(_, label)| *label))
                 .chain(keys::STATES.iter().map(|(_, label)| *label))
@@ -265,11 +205,9 @@ impl Page {
                 extras::MACRO_SKIPS_SAME_READING,
                 extras::TRY_MACROS,
             ],
-            Page::Appearance => vec![more::THEME, more::CUSTOM_THEMES, more::FONT],
-            Page::Learned => vec![settings::LEARNING, settings::RESET_LEARNING],
             Page::Sync => vec![sync::FOLDER, sync::SCOPES, settings::DICTIONARY_TAB],
             Page::Romaji => vec![settings::ROMAJI_TABLE, settings::ROMAJI_NEXT],
-            Page::Apps | Page::Usage | Page::Backup | Page::About => vec![],
+            _ => Vec::new(),
         }
     }
 
@@ -278,7 +216,11 @@ impl Page {
         use crate::strings::search_alias;
         match self {
             Page::Input => search_alias::INPUT,
+            Page::Live => search_alias::LIVE,
+            Page::Candidates => search_alias::CANDIDATES,
             Page::Conversion => search_alias::CONVERSION,
+            Page::Symbols => search_alias::SYMBOLS,
+            Page::Learned => search_alias::LEARNED,
             Page::Correction => search_alias::CORRECTION,
             Page::Language => search_alias::LANGUAGE,
             Page::Palette => search_alias::PALETTE,
@@ -346,6 +288,8 @@ pub enum FontPart {
 /// 1 行の部品
 #[derive(Debug, Clone, PartialEq)]
 pub enum Control {
+    /// 「詳細設定」の見出し．押すと，同じ道筋を持つ行(Row::details)を出し入れする
+    Details(&'static str),
     /// オン・オフ
     Toggle,
     /// 列挙の値を選ぶ
@@ -519,6 +463,8 @@ pub enum Action {
     ChooseSyncFolder,
     /// 初期設定ウィザードを開き直す
     OpenSetup,
+    /// 初期設定ウィザードを，機能の紹介から開く
+    OpenTour,
     /// 直近に入力先になったアプリの種類を出す(Windows だけ．ゲームなどの不具合を報告するときに写す)
     ShowTargets,
     /// 今すぐ同期する
@@ -1258,6 +1204,8 @@ pub enum Info {
     LinkedFolder(usize),
     /// リンクしたファイルの状態(単語の数と最後に読んだ時刻．一覧の番号)
     LinkedStatus(usize),
+    /// AI モデルが使える状態か(変換に使うモデルなら true，合議の相手のモデルなら false)
+    ModelStatus { main: bool },
 }
 
 /// 使い方の記録の値の種類
@@ -1368,6 +1316,10 @@ pub struct Row {
     pub title: &'static str,
     /// 値の道筋(「correction.english」)．注記では空
     pub path: &'static str,
+    /// ページの中で出す，見出しで分かる言葉を省いた名前．検索と読み上げでは title を使う
+    pub short: Option<&'static str>,
+    /// 入っている「詳細設定」の道筋(details)．閉じているあいだは出さない
+    pub details: Option<&'static str>,
     pub control: Control,
     /// 満たさないときは使えなくする
     pub enabled: Option<Condition>,
@@ -1437,6 +1389,8 @@ impl Row {
         Self {
             title,
             path,
+            short: None,
+            details: None,
             control,
             enabled: None,
             visible: None,
@@ -1445,6 +1399,23 @@ impl Row {
             example_visible: None,
             danger: false,
         }
+    }
+
+    /// ページの中で出す名前(見出しで分かる言葉を省いたもの)を決める
+    pub fn shown_as(mut self, short: &'static str) -> Self {
+        self.short = Some(short);
+        self
+    }
+
+    /// ページの中で出す名前
+    pub fn shown(&self) -> &'static str {
+        self.short.unwrap_or(self.title)
+    }
+
+    /// 詳細設定に入れる(詳細設定の行と別の節に置く一覧に使う．同じ節の行は details でまとめて入れる)
+    fn within(mut self, details: &'static str) -> Self {
+        self.details = Some(details);
+        self
     }
 
     /// 注記を危険の色(赤)で出す
@@ -1518,6 +1489,8 @@ pub const BUILT: &[Page] = &Page::ALL;
 pub fn sections(page: Page) -> Option<Vec<Section>> {
     match page {
         Page::Input => Some(input()),
+        Page::Live => Some(live()),
+        Page::Candidates => Some(candidates()),
         Page::Conversion => Some(conversion()),
         Page::Correction => Some(correction()),
         Page::Language => Some(language()),
@@ -1537,15 +1510,73 @@ pub fn sections(page: Page) -> Option<Vec<Section>> {
     }
 }
 
+/// 「詳細設定」の見出しと，その中の行．開いているかは画面の中だけの値(道筋 path)で持ち，ページを開くたびに閉じる
+fn details(path: &'static str, rows: Vec<Row>) -> Vec<Row> {
+    std::iter::once(Row::new(arrange::DETAILS, "", Control::Details(path)))
+        .chain(rows.into_iter().map(|row| row.within(path)))
+        .collect()
+}
+
+/// 行の並びをつなぐ
+fn join(parts: Vec<Vec<Row>>) -> Vec<Row> {
+    parts.into_iter().flatten().collect()
+}
+
+/// 詳細設定の道筋の頭(開いているかの値)
+pub const DETAILS_PREFIX: &str = "page.details.";
+
+/// ページにある詳細設定の道筋(見本の書き出しで開く)
+pub fn all_details(page: Page) -> Vec<&'static str> {
+    sections(page)
+        .unwrap_or_default()
+        .iter()
+        .flat_map(|section| &section.rows)
+        .filter_map(|row| match row.control {
+            Control::Details(path) => Some(path),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 検索の言葉に合う項目の入っている詳細設定の道筋(ページを開いたときに開いておく)
+pub fn details_matching(page: Page, query: &str) -> Vec<&'static str> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<&'static str> = Vec::new();
+    for section in sections(page).unwrap_or_default() {
+        for row in &section.rows {
+            let titles = [Some(row.title), section.title];
+            // 一覧だけの節は，節の見出しが項目の名前になる
+            let named = if row.title.is_empty() {
+                &titles[..]
+            } else {
+                &titles[..1]
+            };
+            if let Some(path) = row.details {
+                let hit = named
+                    .iter()
+                    .flatten()
+                    .any(|title| title.to_lowercase().contains(&query));
+                if hit && !found.contains(&path) {
+                    found.push(path);
+                }
+            }
+        }
+    }
+    found
+}
+
 /// 入力のページ(macOS の InputTab)
 fn input() -> Vec<Section> {
     use Condition::*;
     vec![
         Section::new(
-            settings::INPUT_STYLE_SECTION,
+            arrange::INPUT_STYLE_SECTION,
             vec![
-                // 英字入力(自動)を選んだときだけ，名前のすぐ後ろに打った英文が日本語になる見本を出す
                 Row::choice(choice::INPUT_STYLE, "inputStyle", options::INPUT_STYLES)
+                    .shown_as(arrange::INPUT_STYLE)
                     .with_example(choice::ENGLISH_AUTO_EXAMPLE)
                     .example_when(Is("inputStyle", "englishAuto")),
                 Row::toggle(
@@ -1553,25 +1584,25 @@ fn input() -> Vec<Section> {
                     "englishInputLiveConversion",
                 )
                 .with_example(choice::ENGLISH_INPUT_LIVE_CONVERSION_EXAMPLE)
-                .enabled_when(Is("inputStyle", "english")),
+                .visible_when(Is("inputStyle", "english")),
                 Row::choice(
                     choice::THUMB_SHIFT_KEYS,
                     "thumbShiftKeys",
                     options::THUMB_SHIFT_KEYS,
                 )
-                .enabled_when(Is("inputStyle", "thumbShift")),
+                .visible_when(Is("inputStyle", "thumbShift")),
                 Row::choice(
                     choice::THUMB_SHIFT_LAYOUT,
                     "thumbShiftLayout",
                     options::THUMB_SHIFT_LAYOUTS,
                 )
-                .enabled_when(Is("inputStyle", "thumbShift")),
+                .visible_when(Is("inputStyle", "thumbShift")),
                 Row::stepper(
                     choice::THUMB_SHIFT_WINDOW,
                     "thumbShiftWindow",
                     RangeKind::ThumbShiftWindow,
                 )
-                .enabled_when(Is("inputStyle", "thumbShift")),
+                .visible_when(Is("inputStyle", "thumbShift")),
                 Row::choice(
                     choice::KEYBOARD_LAYOUT,
                     "keyboardLayout",
@@ -1580,147 +1611,190 @@ fn input() -> Vec<Section> {
             ],
         ),
         Section::new(
-            settings::CHARACTERS,
-            vec![
-                Row::choice(settings::PUNCTUATION, "punctuation", options::PUNCTUATION),
-                Row::choice(settings::BRACKETS, "brackets", options::BRACKETS),
-                Row::toggle(settings::AUTO_CLOSING_BRACKETS, "autoClosingBrackets"),
-                Row::choice(settings::SLASH, "slash", options::SLASH),
-                Row::choice(choice::YEN_KEY, "yenKey", options::YEN_KEY),
-                Row::choice(settings::SPACE_WIDTH, "spaceWidth", options::WIDTHS),
-                Row::choice(
-                    settings::ALPHANUMERIC_SPACING,
-                    "alphanumericSpacing",
-                    options::ALPHANUMERIC_SPACINGS,
+            arrange::PUNCTUATION_AND_SYMBOLS,
+            join(vec![
+                vec![
+                    Row::choice(settings::PUNCTUATION, "punctuation", options::PUNCTUATION),
+                    Row::choice(settings::BRACKETS, "brackets", options::BRACKETS),
+                    Row::choice(settings::SLASH, "slash", options::SLASH),
+                    Row::toggle(settings::AUTO_CLOSING_BRACKETS, "autoClosingBrackets"),
+                    Row::choice(
+                        settings::ALPHANUMERIC_SPACING,
+                        "alphanumericSpacing",
+                        options::ALPHANUMERIC_SPACINGS,
+                    )
+                    .shown_as(arrange::ALPHANUMERIC_SPACING),
+                ],
+                details(
+                    "page.details.characters",
+                    vec![
+                        Row::choice(choice::YEN_KEY, "yenKey", options::YEN_KEY),
+                        Row::toggle(settings::NUMBER_SEPARATORS, "numberSeparators")
+                            .shown_as(arrange::NUMBER_SEPARATORS)
+                            .with_example(settings::NUMBER_SEPARATORS_EXAMPLE),
+                        Row::toggle(settings::ALPHANUMERIC_HYPHEN, "alphanumericHyphen")
+                            .shown_as(arrange::ALPHANUMERIC_HYPHEN)
+                            .with_example(settings::ALPHANUMERIC_HYPHEN_EXAMPLE),
+                        Row::choice(settings::SPACE_WIDTH, "spaceWidth", options::WIDTHS),
+                        Row::choice(settings::NUMBER_WIDTH, "numberWidth", options::WIDTHS),
+                        Row::choice(more::ALPHABET_WIDTH, "alphabetWidth", options::WIDTHS),
+                    ],
                 ),
-                Row::choice(settings::NUMBER_WIDTH, "numberWidth", options::WIDTHS),
-                Row::choice(more::ALPHABET_WIDTH, "alphabetWidth", options::WIDTHS),
+            ]),
+        ),
+        Section::new(
+            arrange::LETTERS,
+            vec![
                 Row::toggle(more::SHIFT_STARTS_ALPHABET, "shiftStartsAlphabet"),
                 Row::note(more::SHIFT_STARTS_ALPHABET_NOTE),
-                Row::toggle(settings::NUMBER_SEPARATORS, "numberSeparators"),
-                Row::toggle(settings::ALPHANUMERIC_HYPHEN, "alphanumericHyphen"),
-                Row::toggle(features::KEYPAD_DIRECT, "keypadDirect"),
-                Row::toggle(settings::KEYPAD_CALCULATION, "keypadCalculation"),
+                Row::toggle(settings::CYCLES_LETTER_CASE, "cyclesLetterCase")
+                    .shown_as(arrange::CYCLES_LETTER_CASE),
             ],
         ),
         Section::new(
-            settings::KEYS,
+            arrange::COMMIT,
             vec![
-                Row::toggle(settings::PUNCTUATION_COMMITS, "punctuationCommits"),
+                Row::toggle(settings::PUNCTUATION_COMMITS, "punctuationCommits")
+                    .shown_as(arrange::PUNCTUATION_COMMITS),
                 Row::toggle(
                     settings::QUESTION_EXCLAMATION_COMMITS,
                     "questionExclamationCommits",
-                ),
-                Row::toggle(settings::CYCLES_LETTER_CASE, "cyclesLetterCase"),
-                Row::toggle(settings::NUMBER_KEY_SELECTION, "numberKeySelection"),
-                Row::toggle(settings::SHOWS_MODE_INDICATOR, "showsModeIndicator"),
-                Row::seconds(
-                    more::MODE_INDICATOR_DURATION,
-                    "modeIndicatorDuration",
-                    RangeKind::ModeIndicatorDuration,
                 )
-                .enabled_when(On("showsModeIndicator")),
+                .shown_as(arrange::QUESTION_EXCLAMATION_COMMITS),
             ],
+        ),
+        Section::new(
+            arrange::KEYPAD,
+            vec![
+                Row::toggle(features::KEYPAD_DIRECT, "keypadDirect")
+                    .shown_as(arrange::KEYPAD_DIRECT),
+                Row::toggle(settings::KEYPAD_CALCULATION, "keypadCalculation")
+                    .shown_as(arrange::KEYPAD_CALCULATION),
+            ],
+        ),
+        Section::new(
+            arrange::INPUT_MODE,
+            join(vec![
+                vec![
+                    Row::toggle(settings::SHOWS_MODE_INDICATOR, "showsModeIndicator")
+                        .shown_as(arrange::SHOWS_MODE_INDICATOR),
+                ],
+                details(
+                    "page.details.inputMode",
+                    vec![Row::seconds(
+                        more::MODE_INDICATOR_DURATION,
+                        "modeIndicatorDuration",
+                        RangeKind::ModeIndicatorDuration,
+                    )
+                    .enabled_when(On("showsModeIndicator"))
+                    .shown_as(arrange::MODE_INDICATOR_DURATION)],
+                ),
+            ]),
         ),
     ]
 }
 
-/// 変換のページ(macOS の ConversionTab)
-fn conversion() -> Vec<Section> {
+/// ライブ変換と予測のページ(macOS の LiveConversionPage)
+fn live() -> Vec<Section> {
     use Condition::*;
     vec![
         Section::new(
-            settings::CONVERSION,
-            vec![
-                Row::toggle(menu::LIVE_CONVERSION, "liveConversion"),
-                Row::choice(
-                    choice::PRESENTATION,
-                    "candidatePresentation",
-                    options::PRESENTATIONS,
+            arrange::LIVE,
+            join(vec![
+                vec![
+                    Row::toggle(menu::LIVE_CONVERSION, "liveConversion")
+                        .shown_as(arrange::LIVE_ENABLED),
+                    Row::toggle(choice::READING_WINDOW, "showsReadingWindow"),
+                ],
+                details(
+                    "page.details.live",
+                    vec![
+                        Row::seconds(
+                            more::LIVE_CONVERSION_DELAY,
+                            "liveConversionDelay",
+                            RangeKind::LiveConversionDelay,
+                        )
+                        .shown_as(arrange::LIVE_DELAY)
+                        .enabled_when(On("liveConversion")),
+                        Row::stepper(
+                            more::LIVE_CONVERSION_SKIP_LENGTH,
+                            "liveConversionSkipLength",
+                            RangeKind::LiveConversionSkipLength,
+                        )
+                        .shown_as(arrange::LIVE_SKIP_LENGTH)
+                        .enabled_when(On("liveConversion")),
+                    ],
                 ),
-                Row::choice(
-                    choice::INITIAL_FOCUS,
-                    "initialFocus",
-                    options::INITIAL_FOCUS,
+            ]),
+        ),
+        Section::new(
+            arrange::UNCERTAIN,
+            join(vec![
+                vec![
+                    Row::toggle(more::REREADING, "rereading")
+                        .enabled_when(On("liveConversion"))
+                        .shown_as(arrange::REREADING),
+                    Row::note(arrange::REREADING_NOTE),
+                ],
+                details(
+                    "page.details.rereading",
+                    vec![
+                        Row::seconds(
+                            more::REREADING_DELAY,
+                            "rereadingDelay",
+                            RangeKind::RereadingDelay,
+                        )
+                        .enabled_when(On("rereading"))
+                        .shown_as(arrange::REREADING_DELAY),
+                        Row::toggle(more::DIMS_AGREED_TEXT, "dimsAgreedText")
+                            .shown_as(arrange::DIMS_AGREED_TEXT)
+                            .enabled_when(On("rereading")),
+                    ],
                 ),
-                Row::choice(
-                    choice::SUGGESTION_DISPLAY,
-                    "suggestionDisplay",
-                    options::SUGGESTION_DISPLAY,
+            ]),
+        ),
+        Section::new(
+            arrange::PREDICTION,
+            join(vec![
+                vec![
+                    Row::choice(
+                        choice::PREDICTION_DISPLAY,
+                        "predictionDisplay",
+                        options::PREDICTION_DISPLAY,
+                    )
+                    .shown_as(arrange::PREDICTION_DISPLAY),
+                    Row::toggle(
+                        choice::PREDICTION_KEEPS_COMPOSING,
+                        "predictionKeepsComposing",
+                    )
+                    .enabled_when(IsNot("predictionDisplay", "off"))
+                    .shown_as(arrange::PREDICTION_KEEPS_COMPOSING),
+                ],
+                details(
+                    "page.details.prediction",
+                    vec![
+                        Row::seconds(
+                            choice::PREDICTION_DELAY,
+                            "predictionDelay",
+                            RangeKind::PredictionDelay,
+                        )
+                        .enabled_when(Is("predictionDisplay", "afterPause"))
+                        .shown_as(arrange::PREDICTION_DELAY),
+                        Row::toggle(
+                            choice::PREDICTION_PREFERS_HISTORY,
+                            "predictionPrefersHistory",
+                        )
+                        .enabled_when(IsNot("predictionDisplay", "off"))
+                        .shown_as(arrange::PREDICTION_PREFERS_HISTORY),
+                        Row::toggle(
+                            choice::PREDICTION_FROM_CORRECTION,
+                            "predictionFromCorrection",
+                        )
+                        .shown_as(arrange::PREDICTION_FROM_CORRECTION)
+                        .enabled_when(IsNot("predictionDisplay", "off")),
+                    ],
                 ),
-                Row::stepper(
-                    more::SUGGESTION_SKIP_COUNT,
-                    "suggestionSkipCount",
-                    RangeKind::SuggestionSkipCount,
-                )
-                .enabled_when(IsNot("suggestionDisplay", "off")),
-                Row::choice(
-                    choice::PREDICTION_DISPLAY,
-                    "predictionDisplay",
-                    options::PREDICTION_DISPLAY,
-                ),
-                Row::seconds(
-                    choice::PREDICTION_DELAY,
-                    "predictionDelay",
-                    RangeKind::PredictionDelay,
-                )
-                .enabled_when(Is("predictionDisplay", "afterPause")),
-                Row::toggle(
-                    choice::PREDICTION_KEEPS_COMPOSING,
-                    "predictionKeepsComposing",
-                )
-                .enabled_when(IsNot("predictionDisplay", "off")),
-                Row::toggle(
-                    choice::PREDICTION_PREFERS_HISTORY,
-                    "predictionPrefersHistory",
-                )
-                .enabled_when(IsNot("predictionDisplay", "off")),
-                Row::toggle(
-                    choice::PREDICTION_FROM_CORRECTION,
-                    "predictionFromCorrection",
-                )
-                .enabled_when(IsNot("predictionDisplay", "off")),
-                Row::toggle(choice::READING_WINDOW, "showsReadingWindow"),
-                Row::toggle(choice::VARIANT_ROW, "showsVariantRow"),
-                Row::toggle(choice::KEY_HINTS, "showsKeyHints"),
-                Row::toggle(choice::BRANCH_HINTS_ALWAYS, "alwaysShowsBranchHints"),
-                Row::toggle(choice::FEWER_ITEMS, "showsFewerItems"),
-                Row::toggle(choice::BRANCH_STARTS_ON_TRUNK, "branchStartsOnTrunk"),
-                Row::choice(
-                    choice::CONVERTING_ARROW_STYLE,
-                    "convertingArrowStyle",
-                    options::CONVERTING_ARROW_STYLES,
-                ),
-                Row::note(choice::CONVERTING_ARROW_NOTE)
-                    .visible_when(Is("convertingArrowStyle", "automatic")),
-                Row::stepper(
-                    choice::BRANCH_SEGMENTS,
-                    "branchSegmentsPerGroup",
-                    RangeKind::BranchSegmentsPerGroup,
-                ),
-                Row::choice(
-                    choice::BRANCH_WINDOW_WIDTH,
-                    "branchWindowWidth",
-                    options::BRANCH_WINDOW_WIDTHS,
-                ),
-                Row::seconds(
-                    choice::BRANCH_SHRINK_DELAY,
-                    "branchShrinkDelay",
-                    RangeKind::BranchShrinkDelay,
-                ),
-                Row::seconds(
-                    more::LIVE_CONVERSION_DELAY,
-                    "liveConversionDelay",
-                    RangeKind::LiveConversionDelay,
-                )
-                .enabled_when(On("liveConversion")),
-                Row::stepper(
-                    more::LIVE_CONVERSION_SKIP_LENGTH,
-                    "liveConversionSkipLength",
-                    RangeKind::LiveConversionSkipLength,
-                )
-                .enabled_when(On("liveConversion")),
-            ],
+            ]),
         ),
         Section::new(
             choice::HIDDEN_PREDICTIONS,
@@ -1736,93 +1810,211 @@ fn conversion() -> Vec<Section> {
                     exclusive_with: None,
                 },
                 LimitKind::HiddenPredictions,
-            )],
+            )
+            .within("page.details.prediction")],
         ),
         Section::new(
-            more::CANDIDATES,
-            vec![
-                Row::stepper(
-                    more::BRANCH_CANDIDATES,
-                    "branchCandidatesPerPage",
-                    RangeKind::CandidatesPerPage,
+            arrange::SUGGESTION,
+            join(vec![
+                vec![Row::choice(
+                    choice::SUGGESTION_DISPLAY,
+                    "suggestionDisplay",
+                    options::SUGGESTION_DISPLAY,
+                )
+                .shown_as(arrange::SUGGESTION_DISPLAY)],
+                details(
+                    "page.details.suggestion",
+                    vec![Row::stepper(
+                        more::SUGGESTION_SKIP_COUNT,
+                        "suggestionSkipCount",
+                        RangeKind::SuggestionSkipCount,
+                    )
+                    .shown_as(arrange::SUGGESTION_SKIP_COUNT)
+                    .enabled_when(IsNot("suggestionDisplay", "off"))],
                 ),
-                Row::stepper(
-                    more::LIST_CANDIDATES,
-                    "listCandidatesPerPage",
-                    RangeKind::CandidatesPerPage,
-                ),
-                Row::stepper(
-                    more::GRID_COLUMNS,
-                    "candidateGridColumns",
-                    RangeKind::CandidateGridColumns,
-                ),
-                Row::toggle(more::EXPANDS_GRID_ON_PAGING, "expandsGridOnPaging"),
-                Row::toggle(
-                    more::CONTEXTUAL_SEGMENT_CANDIDATES,
-                    "contextualSegmentCandidates",
-                ),
-                Row::toggle(more::LIST_SEGMENT_ALTERNATIVES, "listSegmentAlternatives")
-                    .with_example(more::LIST_SEGMENT_ALTERNATIVES_EXAMPLE),
-            ],
+            ]),
         ),
+    ]
+}
+
+/// 候補のページ(macOS の CandidatesPage)
+fn candidates() -> Vec<Section> {
+    use Condition::*;
+    vec![
         Section::new(
-            more::TYPO,
+            arrange::DISPLAY,
             vec![
                 Row::choice(
-                    choice::TYPO_CORRECTION,
-                    "typoCorrection",
-                    options::TYPO_CORRECTION,
-                ),
-                Row::stepper(
-                    more::ENGLISH_SKIP_LENGTH,
-                    "englishSkipLength",
-                    RangeKind::EnglishSkipLength,
-                ),
-                Row::choice(
-                    more::CORRECTION_SENSITIVITY,
-                    "correctionSensitivity",
-                    options::CORRECTION_SENSITIVITY,
+                    choice::PRESENTATION,
+                    "candidatePresentation",
+                    options::PRESENTATIONS,
                 )
-                .enabled_when(Is("typoCorrection", "standard")),
-                Row::toggle(more::SHOWS_SUGGESTIONS, "showsSuggestions")
-                    .enabled_when(Is("typoCorrection", "standard")),
-                Row::seconds(
-                    more::CORRECTION_DELAY,
-                    "correctionDelay",
-                    RangeKind::CorrectionDelay,
-                )
-                .enabled_when(Is("typoCorrection", "standard")),
-                Row::seconds(
-                    more::REVIEW_CORRECTION_TIMEOUT,
-                    "reviewCorrectionTimeout",
-                    RangeKind::ReviewCorrectionTimeout,
-                )
-                .enabled_when(Is("typoCorrection", "standard")),
-                Row::seconds(
-                    more::LATE_CORRECTION_TIMEOUT,
-                    "lateCorrectionTimeout",
-                    RangeKind::LateCorrectionTimeout,
-                )
-                .enabled_when(Is("typoCorrection", "standard")),
-                Row::toggle(
-                    more::REMEMBERS_REJECTED_CORRECTIONS,
-                    "remembersRejectedCorrections",
-                )
-                .enabled_when(Is("typoCorrection", "standard")),
+                .shown_as(arrange::PRESENTATION),
+                Row::toggle(choice::KEY_HINTS, "showsKeyHints").shown_as(arrange::KEY_HINTS),
             ],
         ),
         Section::new(
-            more::REREADING_SECTION,
+            arrange::OPERATION,
             vec![
-                Row::toggle(more::REREADING, "rereading").enabled_when(On("liveConversion")),
-                Row::seconds(
-                    more::REREADING_DELAY,
-                    "rereadingDelay",
-                    RangeKind::RereadingDelay,
+                Row::choice(
+                    choice::INITIAL_FOCUS,
+                    "initialFocus",
+                    options::INITIAL_FOCUS,
+                ),
+                Row::toggle(settings::NUMBER_KEY_SELECTION, "numberKeySelection")
+                    .shown_as(arrange::NUMBER_KEY_SELECTION),
+                Row::toggle(
+                    choice::SEGMENT_EDIT_ENTER_KEEPS_CONVERTING,
+                    "segmentEditEnterKeepsConverting",
                 )
-                .enabled_when(On("rereading")),
-                Row::toggle(more::DIMS_AGREED_TEXT, "dimsAgreedText").enabled_when(On("rereading")),
+                .shown_as(arrange::SEGMENT_EDIT_KEEPS_CONVERTING),
             ],
+        ),
+        Section::new(
+            arrange::TREE,
+            join(vec![
+                vec![
+                    Row::stepper(
+                        more::BRANCH_CANDIDATES,
+                        "branchCandidatesPerPage",
+                        RangeKind::CandidatesPerPage,
+                    )
+                    .shown_as(arrange::BRANCH_CANDIDATES),
+                    Row::toggle(choice::FEWER_ITEMS, "showsFewerItems")
+                        .shown_as(arrange::FEWER_ITEMS),
+                ],
+                details(
+                    "page.details.tree",
+                    vec![
+                        Row::stepper(
+                            choice::BRANCH_SEGMENTS,
+                            "branchSegmentsPerGroup",
+                            RangeKind::BranchSegmentsPerGroup,
+                        )
+                        .shown_as(arrange::BRANCH_SEGMENTS),
+                        Row::choice(
+                            choice::BRANCH_WINDOW_WIDTH,
+                            "branchWindowWidth",
+                            options::BRANCH_WINDOW_WIDTHS,
+                        )
+                        .shown_as(arrange::BRANCH_WIDTH),
+                        Row::seconds(
+                            choice::BRANCH_SHRINK_DELAY,
+                            "branchShrinkDelay",
+                            RangeKind::BranchShrinkDelay,
+                        )
+                        .shown_as(arrange::BRANCH_SHRINK_DELAY),
+                        Row::toggle(choice::BRANCH_STARTS_ON_TRUNK, "branchStartsOnTrunk")
+                            .shown_as(arrange::BRANCH_STARTS_ON_TRUNK),
+                        Row::choice(
+                            choice::CONVERTING_ARROW_STYLE,
+                            "convertingArrowStyle",
+                            options::CONVERTING_ARROW_STYLES,
+                        ),
+                        Row::note(choice::CONVERTING_ARROW_NOTE)
+                            .visible_when(Is("convertingArrowStyle", "automatic")),
+                        Row::toggle(choice::BRANCH_HINTS_ALWAYS, "alwaysShowsBranchHints")
+                            .shown_as(arrange::BRANCH_HINTS_ALWAYS),
+                    ],
+                ),
+            ]),
+        ),
+        Section::new(
+            arrange::LIST_AND_GRID,
+            join(vec![
+                vec![
+                    Row::stepper(
+                        more::LIST_CANDIDATES,
+                        "listCandidatesPerPage",
+                        RangeKind::CandidatesPerPage,
+                    )
+                    .shown_as(arrange::LIST_CANDIDATES),
+                    Row::toggle(choice::VARIANT_ROW, "showsVariantRow")
+                        .shown_as(arrange::VARIANT_ROW),
+                    Row::toggle(more::LIST_SEGMENT_ALTERNATIVES, "listSegmentAlternatives")
+                        .shown_as(arrange::LIST_SEGMENT_ALTERNATIVES)
+                        .with_example(more::LIST_SEGMENT_ALTERNATIVES_EXAMPLE),
+                ],
+                details(
+                    "page.details.grid",
+                    vec![
+                        Row::stepper(
+                            more::GRID_COLUMNS,
+                            "candidateGridColumns",
+                            RangeKind::CandidateGridColumns,
+                        ),
+                        Row::toggle(more::EXPANDS_GRID_ON_PAGING, "expandsGridOnPaging"),
+                    ],
+                ),
+            ]),
+        ),
+        Section::new(
+            arrange::MEANING,
+            join(vec![
+                vec![Row::toggle(settings::HOMOPHONE_NOTES, "homophoneNotes")
+                    .shown_as(arrange::MEANING_ENABLED)],
+                details(
+                    "page.details.meaning",
+                    vec![
+                        Row::choice(
+                            settings::MEANING_PLACEMENT,
+                            "meaningPlacement",
+                            options::MEANING_PLACEMENTS,
+                        )
+                        .enabled_when(On("homophoneNotes"))
+                        .shown_as(arrange::MEANING_PLACEMENT),
+                        Row::stepper(
+                            settings::MEANING_SENSE_LIMIT,
+                            "meaningSenseLimit",
+                            RangeKind::MeaningSenseLimit,
+                        )
+                        .enabled_when(On("homophoneNotes"))
+                        .shown_as(arrange::MEANING_SENSE_LIMIT),
+                        Row::toggle(settings::SHOWS_PART_OF_SPEECH, "showsPartOfSpeech")
+                            .enabled_when(On("homophoneNotes")),
+                        Row::toggle(settings::SHOWS_USAGE_EXAMPLES, "showsUsageExamples")
+                            .enabled_when(On("homophoneNotes")),
+                        Row::toggle(settings::SHOWS_HOMOPHONES, "showsHomophones")
+                            .enabled_when(On("homophoneNotes")),
+                    ],
+                ),
+            ]),
+        ),
+    ]
+}
+
+/// 変換のページ(macOS の ConversionTab)
+fn conversion() -> Vec<Section> {
+    use Condition::*;
+    vec![
+        Section::new(
+            arrange::PRECISION_AND_ORDER,
+            join(vec![
+                vec![
+                    Row::choice(
+                        settings::ZENZAI_MODEL,
+                        "zenzaiModel",
+                        options::ZENZAI_MODELS,
+                    ),
+                    Row::note(settings::ZENZAI_COMBINED_NOTE)
+                        .visible_when(Is("zenzaiModel", "combined")),
+                    Row::toggle(
+                        more::CONTEXTUAL_SEGMENT_CANDIDATES,
+                        "contextualSegmentCandidates",
+                    )
+                    .shown_as(arrange::SEGMENT_ORDER),
+                    Row::toggle(settings::CANDIDATE_RERANKING, "candidateReranking")
+                        .shown_as(arrange::CANDIDATE_ORDER),
+                ],
+                details(
+                    "page.details.model",
+                    vec![Row::choice(
+                        settings::JINEN_MODEL,
+                        "jinenModel",
+                        options::JINEN_MODELS,
+                    )],
+                ),
+            ]),
         ),
         Section::new(
             features::NOTATION,
@@ -1832,138 +2024,80 @@ fn conversion() -> Vec<Section> {
             ],
         ),
         Section::new(
-            association::SECTION,
+            settings::SPECIAL_CONVERSION,
+            join(vec![
+                vec![
+                    Row::toggle(settings::DATE_CONVERSION, "dateConversion")
+                        .shown_as(arrange::DATE),
+                    Row::toggle(features::CALCULATION, "calculation"),
+                    Row::toggle(features::POSTAL_CODE, "postalCodeConversion")
+                        .shown_as(arrange::POSTAL_CODE),
+                    Row::toggle(settings::NUMBER_FORM_CONVERSION, "numberFormConversion")
+                        .shown_as(arrange::NUMBER_FORMS),
+                ],
+                details(
+                    "page.details.special",
+                    vec![
+                        Row::toggle(settings::NUMBER_FORM_GROUPED, "numberFormGrouped")
+                            .enabled_when(On("numberFormConversion")),
+                        Row::toggle(settings::NUMBER_FORM_CIRCLED, "numberFormCircled")
+                            .enabled_when(On("numberFormConversion")),
+                        Row::toggle(
+                            settings::NUMBER_FORM_PARENTHESIZED,
+                            "numberFormParenthesized",
+                        )
+                        .shown_as(arrange::PARENTHESIZED_NUMBERS)
+                        .enabled_when(On("numberFormConversion")),
+                        Row::toggle(settings::NUMBER_FORM_KANJI, "numberFormKanji")
+                            .enabled_when(On("numberFormConversion")),
+                        Row::toggle(settings::NUMBER_FORM_ROMAN, "numberFormRoman")
+                            .enabled_when(On("numberFormConversion")),
+                        Row::toggle(settings::VALUE_CONVERSION, "valueConversion")
+                            .shown_as(arrange::VALUES),
+                    ],
+                ),
+            ]),
+        ),
+        Section::new(
+            arrange::EXPRESSION,
             vec![
-                Row::toggle(association::ENABLED, "association"),
-                Row::stepper(
-                    association::LIMIT,
-                    "associationLimit",
-                    RangeKind::AssociationLimit,
-                )
-                .enabled_when(Condition::On("association")),
-                Row::toggle(association::HINT, "showsAssociationHint")
-                    .enabled_when(Condition::On("association")),
+                Row::toggle(settings::PROOFREADING, "proofreading").shown_as(arrange::PROOFREADING),
+                Row::toggle(settings::MISUSE_NOTES, "misuseNotes").shown_as(arrange::MISUSE),
             ],
         ),
+        Section::new(
+            arrange::ASSOCIATIVE,
+            join(vec![
+                vec![
+                    Row::toggle(association::ENABLED, "association")
+                        .shown_as(arrange::ASSOCIATION_ENABLED),
+                    Row::toggle(association::HINT, "showsAssociationHint")
+                        .enabled_when(Condition::On("association"))
+                        .shown_as(arrange::ASSOCIATION_HINT),
+                ],
+                details(
+                    "page.details.association",
+                    vec![Row::stepper(
+                        association::LIMIT,
+                        "associationLimit",
+                        RangeKind::AssociationLimit,
+                    )
+                    .enabled_when(Condition::On("association"))
+                    .shown_as(arrange::ASSOCIATION_LIMIT)],
+                ),
+            ]),
+        ),
+        // 連想辞書の一覧は，取り込むボタンをカードの下に置くので別の節にする．詳細設定を開いているあいだだけ出す
         Section {
             title: Some(association::DICTIONARIES),
-            // 一覧についての 1 行は一覧のすぐ下に，読み込めるファイルの見本は取り込むボタンの下に置く
             rows: vec![
-                Row::new("", "", Control::Dictionaries(DictionaryList::Association)),
-                Row::note(association::NOTE),
+                Row::new("", "", Control::Dictionaries(DictionaryList::Association))
+                    .within("page.details.association"),
+                Row::note(association::NOTE).within("page.details.association"),
             ],
             footer: Some(association::FILE_EXAMPLE),
             footer_variants: &[],
         },
-        Section::new(
-            settings::SPECIAL_CONVERSION,
-            vec![
-                Row::toggle(features::CALCULATION, "calculation"),
-                Row::toggle(features::POSTAL_CODE, "postalCodeConversion"),
-                Row::toggle(features::HANDWRITING, "handwriting"),
-                Row::toggle(settings::DATE_CONVERSION, "dateConversion"),
-                Row::toggle(settings::MISUSE_NOTES, "misuseNotes"),
-                Row::toggle(settings::PROOFREADING, "proofreading"),
-                Row::toggle(settings::SYMBOL_CONVERSION, "symbolConversion"),
-                Row::toggle(settings::LATEX_CONVERSION, "latexConversion"),
-                Row::toggle(settings::VALUE_CONVERSION, "valueConversion"),
-            ],
-        ),
-        Section::new(
-            settings::EMOJI_SECTION,
-            vec![
-                Row::toggle(settings::EMOJI_CONVERSION, "emojiConversion")
-                    .with_example(settings::EMOJI_CONVERSION_EXAMPLE),
-                Row::toggle(settings::EMOJI_WORD_CONVERSION, "emojiWordConversion")
-                    .with_example(settings::EMOJI_WORD_CONVERSION_EXAMPLE),
-                Row::stepper(
-                    settings::EMOJI_CANDIDATE_POSITION,
-                    "emojiCandidatePosition",
-                    RangeKind::EmojiCandidatePosition,
-                )
-                .enabled_when(EMOJI_ON),
-                Row::stepper(
-                    settings::EMOJI_CANDIDATE_COUNT,
-                    "emojiCandidateCount",
-                    RangeKind::EmojiCandidateCount,
-                )
-                .enabled_when(EMOJI_ON),
-                Row::toggle(settings::SHOWS_EMOJI_NAMES, "showsEmojiNames").enabled_when(EMOJI_ON),
-                Row::new(more::PREVIEW, "", Control::EmojiPreview).visible_when(EMOJI_ON),
-            ],
-        ),
-        Section::new(
-            settings::NUMBER_FORMS,
-            vec![
-                Row::toggle(settings::NUMBER_FORM_CONVERSION, "numberFormConversion"),
-                Row::toggle(settings::NUMBER_FORM_GROUPED, "numberFormGrouped")
-                    .enabled_when(On("numberFormConversion")),
-                Row::toggle(settings::NUMBER_FORM_CIRCLED, "numberFormCircled")
-                    .enabled_when(On("numberFormConversion")),
-                Row::toggle(
-                    settings::NUMBER_FORM_PARENTHESIZED,
-                    "numberFormParenthesized",
-                )
-                .enabled_when(On("numberFormConversion")),
-                Row::toggle(settings::NUMBER_FORM_KANJI, "numberFormKanji")
-                    .enabled_when(On("numberFormConversion")),
-                Row::toggle(settings::NUMBER_FORM_ROMAN, "numberFormRoman")
-                    .enabled_when(On("numberFormConversion")),
-            ],
-        ),
-        Section::new(
-            settings::MEANING,
-            vec![
-                Row::toggle(settings::HOMOPHONE_NOTES, "homophoneNotes"),
-                Row::choice(
-                    settings::MEANING_PLACEMENT,
-                    "meaningPlacement",
-                    options::MEANING_PLACEMENTS,
-                )
-                .enabled_when(On("homophoneNotes")),
-                Row::stepper(
-                    settings::MEANING_SENSE_LIMIT,
-                    "meaningSenseLimit",
-                    RangeKind::MeaningSenseLimit,
-                )
-                .enabled_when(On("homophoneNotes")),
-                Row::toggle(settings::SHOWS_PART_OF_SPEECH, "showsPartOfSpeech")
-                    .enabled_when(On("homophoneNotes")),
-                Row::toggle(settings::SHOWS_USAGE_EXAMPLES, "showsUsageExamples")
-                    .enabled_when(On("homophoneNotes")),
-                Row::toggle(settings::SHOWS_HOMOPHONES, "showsHomophones")
-                    .enabled_when(On("homophoneNotes")),
-            ],
-        ),
-        Section::new(
-            settings::ZENZAI_MODEL,
-            vec![
-                Row::choice(
-                    settings::ZENZAI_MODEL,
-                    "zenzaiModel",
-                    options::ZENZAI_MODELS,
-                ),
-                Row::note(settings::ZENZAI_COMBINED_NOTE)
-                    .visible_when(Is("zenzaiModel", "combined")),
-            ],
-        ),
-        Section::untitled(vec![Row::toggle(
-            settings::CANDIDATE_RERANKING,
-            "candidateReranking",
-        )]),
-        Section::untitled(vec![Row::choice(
-            settings::JINEN_MODEL,
-            "jinenModel",
-            options::JINEN_MODELS,
-        )]),
-        Section::new(
-            settings::LEARNING,
-            vec![
-                Row::choice(settings::LEARNING, "learning", options::LEARNING),
-                Row::toggle(settings::CONTEXT_LEARNING, "contextLearning"),
-                Row::action(settings::RESET_LEARNING, Action::ResetLearning),
-            ],
-        ),
     ]
 }
 
@@ -2013,56 +2147,77 @@ const CORRECTS_JAPANESE: Condition = Condition::All(&[
     Condition::On("correction.japanese"),
 ]);
 
-/// 補正のページ(macOS の CorrectionPage)
+/// タイプミスのページ(macOS の CorrectionPage)
 fn correction() -> Vec<Section> {
     use Condition::*;
     vec![
         Section::new(
-            features::CORRECTION_KINDS,
-            vec![
-                // 種類を選べるかは「タイプミスの修正」(変換のページと同じ設定)で決まるので，ここでも切り替えられるようにする
-                Row::choice(
-                    choice::TYPO_CORRECTION,
-                    "typoCorrection",
-                    options::TYPO_CORRECTION,
-                ),
-                Row::toggle(features::CORRECTS_ENGLISH, "correction.english")
-                    .enabled_when(IsNot("typoCorrection", "off")),
-                Row::toggle(features::CORRECTS_JAPANESE, "correction.japanese")
+            arrange::CORRECTION_SECTION,
+            join(vec![
+                vec![
+                    Row::choice(
+                        choice::TYPO_CORRECTION,
+                        "typoCorrection",
+                        options::TYPO_CORRECTION,
+                    )
+                    .shown_as(arrange::CORRECTION_SCOPE),
+                    Row::choice(
+                        more::CORRECTION_SENSITIVITY,
+                        "correctionSensitivity",
+                        options::CORRECTION_SENSITIVITY,
+                    )
                     .enabled_when(Is("typoCorrection", "standard")),
-                Row::toggle(features::CORRECTS_REPEATED_KEYS, "correction.repeatedKeys")
-                    .enabled_when(CORRECTS_JAPANESE),
-                Row::toggle(features::MISREADINGS, "misreadings"),
-                Row::toggle(extras::LOOSE_READINGS, "looseReadings")
-                    .with_example(extras::LOOSE_READINGS_EXAMPLE),
-                Row::toggle(extras::PHONETIC_SPELLING, "phoneticSpelling")
-                    .with_example(extras::PHONETIC_SPELLING_EXAMPLE),
-            ],
-        ),
-        Section::untitled(vec![Row::toggle(extras::HAND_SHIFT, "handShiftCorrection")
-            .with_example(extras::HAND_SHIFT_EXAMPLE)
-            .enabled_when(CORRECTS_JAPANESE)]),
-        Section::new(
-            features::RULES,
-            files_inline(
-                Row::list(
-                    ListSpec {
-                        path: "correction.rules",
-                        fields: CORRECTION_RULE_FIELDS,
-                        empty: features::RULES_EMPTY,
-                        invalid: crate::strings::Text::Limited(crate::strings::LimitedText::Rule),
-                        lowercase: false,
-                        exclusive_with: None,
-                    },
-                    LimitKind::CorrectionRules,
+                    Row::toggle(more::SHOWS_SUGGESTIONS, "showsSuggestions")
+                        .enabled_when(Is("typoCorrection", "standard")),
+                ],
+                details(
+                    "page.details.correction",
+                    vec![
+                        Row::toggle(features::CORRECTS_ENGLISH, "correction.english")
+                            .enabled_when(IsNot("typoCorrection", "off")),
+                        Row::toggle(features::CORRECTS_JAPANESE, "correction.japanese")
+                            .enabled_when(Is("typoCorrection", "standard")),
+                        Row::toggle(features::CORRECTS_REPEATED_KEYS, "correction.repeatedKeys")
+                            .enabled_when(CORRECTS_JAPANESE),
+                        Row::seconds(
+                            more::CORRECTION_DELAY,
+                            "correctionDelay",
+                            RangeKind::CorrectionDelay,
+                        )
+                        .enabled_when(Is("typoCorrection", "standard")),
+                        Row::seconds(
+                            more::REVIEW_CORRECTION_TIMEOUT,
+                            "reviewCorrectionTimeout",
+                            RangeKind::ReviewCorrectionTimeout,
+                        )
+                        .enabled_when(Is("typoCorrection", "standard")),
+                        Row::seconds(
+                            more::LATE_CORRECTION_TIMEOUT,
+                            "lateCorrectionTimeout",
+                            RangeKind::LateCorrectionTimeout,
+                        )
+                        .shown_as(arrange::LATE_CORRECTION_TIMEOUT)
+                        .enabled_when(Is("typoCorrection", "standard")),
+                    ],
                 ),
-                RuleList::CorrectionRules,
-            ),
+            ]),
+        ),
+        Section::new(
+            arrange::REMEMBERED,
+            vec![
+                Row::toggle(features::MISREADINGS, "misreadings").shown_as(arrange::MISREADINGS),
+                Row::toggle(extras::LOOSE_READINGS, "looseReadings")
+                    .with_example(extras::LOOSE_READINGS_EXAMPLE)
+                    .shown_as(arrange::LOOSE_READINGS),
+                Row::toggle(extras::PHONETIC_SPELLING, "phoneticSpelling")
+                    .with_example(extras::PHONETIC_SPELLING_EXAMPLE)
+                    .shown_as(arrange::PHONETIC_SPELLING),
+            ],
         ),
         Section::new(
             features::EXCEPTIONS,
-            files_inline(
-                Row::list(
+            join(vec![
+                vec![Row::list(
                     ListSpec {
                         path: "correction.exceptions",
                         fields: EXCEPTION_FIELDS,
@@ -2074,9 +2229,37 @@ fn correction() -> Vec<Section> {
                         exclusive_with: None,
                     },
                     LimitKind::CorrectionRules,
+                )],
+                details(
+                    "page.details.exceptions",
+                    vec![Row::toggle(
+                        more::REMEMBERS_REJECTED_CORRECTIONS,
+                        "remembersRejectedCorrections",
+                    )
+                    .enabled_when(Is("typoCorrection", "standard"))],
                 ),
-                RuleList::Exceptions,
-            ),
+            ]),
+        ),
+        Section::new(
+            features::RULES,
+            vec![Row::list(
+                ListSpec {
+                    path: "correction.rules",
+                    fields: CORRECTION_RULE_FIELDS,
+                    empty: features::RULES_EMPTY,
+                    invalid: crate::strings::Text::Limited(crate::strings::LimitedText::Rule),
+                    lowercase: false,
+                    exclusive_with: None,
+                },
+                LimitKind::CorrectionRules,
+            )],
+        ),
+        Section::new(
+            arrange::EXPERIMENTAL,
+            vec![Row::toggle(extras::HAND_SHIFT, "handShiftCorrection")
+                .with_example(extras::HAND_SHIFT_EXAMPLE)
+                .enabled_when(CORRECTS_JAPANESE)
+                .shown_as(arrange::HAND_SHIFT)],
         ),
     ]
 }
@@ -2097,20 +2280,44 @@ fn language() -> Vec<Section> {
         )
     };
     vec![
+        Section::new(
+            features::LANGUAGE_JUDGING,
+            join(vec![
+                vec![
+                    Row::toggle(features::USES_CONTEXT, "wordLanguage.usesContext")
+                        .with_example(features::USES_CONTEXT_EXAMPLE),
+                ],
+                details(
+                    "page.details.language",
+                    vec![
+                        Row::toggle(features::AVOIDS_OFFENSIVE, "wordLanguage.avoidsOffensive"),
+                        Row::stepper(
+                            more::ENGLISH_SKIP_LENGTH,
+                            "englishSkipLength",
+                            RangeKind::EnglishSkipLength,
+                        )
+                        .shown_as(arrange::ENGLISH_SKIP_LENGTH),
+                    ],
+                ),
+            ]),
+        ),
         Section {
-            title: Some(features::LANGUAGE_JUDGING),
-            rows: vec![
-                Row::toggle(features::USES_CONTEXT, "wordLanguage.usesContext")
-                    .with_example(features::USES_CONTEXT_EXAMPLE),
-                Row::toggle(features::AVOIDS_OFFENSIVE, "wordLanguage.avoidsOffensive"),
-            ],
+            title: Some(features::LANGUAGE_RULES),
+            rows: vec![Row::list(
+                ListSpec {
+                    path: "wordLanguage.rules",
+                    fields: LANGUAGE_RULE_FIELDS,
+                    empty: crate::strings::windows::LANGUAGE_RULES_EMPTY,
+                    invalid: crate::strings::Text::Limited(crate::strings::LimitedText::Word),
+                    lowercase: true,
+                    exclusive_with: None,
+                },
+                LimitKind::WordLanguageEntries,
+            )
+            .within("page.details.language")],
             footer: None,
             footer_variants: &[],
         },
-        Section::new(
-            features::TRY_LANGUAGE,
-            vec![Row::new("", "", Control::Preview(TryKind::Language))],
-        ),
         Section::new(
             features::ENGLISH_WORDS,
             files_inline(
@@ -2133,50 +2340,48 @@ fn language() -> Vec<Section> {
                 RuleList::JapaneseWords,
             ),
         ),
-        Section {
-            title: Some(features::LANGUAGE_RULES),
-            rows: vec![Row::list(
-                ListSpec {
-                    path: "wordLanguage.rules",
-                    fields: LANGUAGE_RULE_FIELDS,
-                    empty: crate::strings::windows::LANGUAGE_RULES_EMPTY,
-                    invalid: crate::strings::Text::Limited(crate::strings::LimitedText::Word),
-                    lowercase: true,
-                    exclusive_with: None,
-                },
-                LimitKind::WordLanguageEntries,
-            )],
-            footer: None,
-            footer_variants: &[],
-        },
-        Section {
-            title: Some(extras::ENGLISH_TERMS_SECTION),
-            rows: vec![
-                Row::toggle(extras::ENGLISH_TERM_CANDIDATES, "englishTermCandidates")
-                    .with_example(extras::ENGLISH_TERM_CANDIDATES_EXAMPLE),
-                Row::toggle(extras::ENGLISH_WORD_CANDIDATES, "englishWordCandidates"),
-                Row::stepper(
-                    extras::COMMON_ENGLISH_WORD_POSITION,
-                    "commonEnglishWordPosition",
-                    RangeKind::CommonEnglishWordPosition,
-                )
-                .enabled_when(Condition::On("englishWordCandidates")),
-                Row::stepper(
-                    extras::OTHER_ENGLISH_WORD_POSITION,
-                    "otherEnglishWordPosition",
-                    RangeKind::OtherEnglishWordPosition,
-                )
-                .enabled_when(Condition::On("englishWordCandidates")),
-                Row::stepper(
-                    extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
-                    "otherEnglishWordMinimumLength",
-                    RangeKind::OtherEnglishWordMinimumLength,
-                )
-                .enabled_when(Condition::On("englishWordCandidates")),
-            ],
-            footer: None,
-            footer_variants: &[],
-        },
+        Section::new(
+            features::TRY_LANGUAGE,
+            vec![Row::new("", "", Control::Preview(TryKind::Language))],
+        ),
+        Section::new(
+            arrange::ENGLISH_CANDIDATES,
+            join(vec![
+                vec![
+                    Row::toggle(extras::ENGLISH_TERM_CANDIDATES, "englishTermCandidates")
+                        .shown_as(arrange::ENGLISH_TERMS_SHOWN)
+                        .with_example(extras::ENGLISH_TERM_CANDIDATES_EXAMPLE),
+                    Row::toggle(extras::ENGLISH_WORD_CANDIDATES, "englishWordCandidates")
+                        .shown_as(arrange::ENGLISH_WORDS_IN_SENTENCE),
+                    Row::stepper(
+                        extras::COMMON_ENGLISH_WORD_POSITION,
+                        "commonEnglishWordPosition",
+                        RangeKind::CommonEnglishWordPosition,
+                    )
+                    .shown_as(arrange::COMMON_WORD_POSITION)
+                    .enabled_when(Condition::On("englishWordCandidates")),
+                ],
+                details(
+                    "page.details.englishWords",
+                    vec![
+                        Row::stepper(
+                            extras::OTHER_ENGLISH_WORD_POSITION,
+                            "otherEnglishWordPosition",
+                            RangeKind::OtherEnglishWordPosition,
+                        )
+                        .shown_as(arrange::OTHER_WORD_POSITION)
+                        .enabled_when(Condition::On("englishWordCandidates")),
+                        Row::stepper(
+                            extras::OTHER_ENGLISH_WORD_MINIMUM_LENGTH,
+                            "otherEnglishWordMinimumLength",
+                            RangeKind::OtherEnglishWordMinimumLength,
+                        )
+                        .shown_as(arrange::OTHER_WORD_LENGTH)
+                        .enabled_when(Condition::On("englishWordCandidates")),
+                    ],
+                ),
+            ]),
+        ),
         Section {
             title: Some(extras::ENGLISH_TERMS),
             rows: files_inline(
@@ -2193,7 +2398,8 @@ fn language() -> Vec<Section> {
                     },
                     LimitKind::EnglishTerms,
                 )
-                .enabled_when(Condition::On("englishTermCandidates")),
+                .enabled_when(Condition::On("englishTermCandidates"))
+                .within("page.details.englishWords"),
                 RuleList::EnglishTerms,
             ),
             footer: None,
@@ -2215,7 +2421,9 @@ pub const KEYMAP_KEY_FIELD: usize = 1;
 fn keymap() -> Vec<Section> {
     vec![
         // 既定に戻すボタンは表の下の帯に置く(macOS の KeymapPage の下の右)
-        Section::untitled(vec![Row::new(keys::PRESET_MENU, "", Control::Preset)]),
+        Section::untitled(vec![
+            Row::new(keys::PRESET_MENU, "", Control::Preset).shown_as(arrange::PRESET)
+        ]),
         // キーの無い確定・取り消しがあれば，知らせの下に標準の表のキーを足すボタンを出す
         Section::untitled(vec![
             Row::new("", "", Control::KeymapReport),
@@ -2282,20 +2490,33 @@ fn apps() -> Vec<Section> {
         },
         // CSV の読み込みと書き出しは一覧の下の別のカードに置く(macOS の ExclusionsPage)
         Section::untitled(vec![Row::new("", "", Control::Buttons(EXCLUSION_FILES))]),
-        Section::untitled(vec![
-            Row::toggle(more::TERMINAL_COMMANDS, "terminalCommands"),
-            Row::toggle(
-                settings::ESCAPE_SWITCHES_TO_DIRECT,
-                "escapeSwitchesToDirect",
-            ),
-            Row::toggle(
-                more::RESTRAINS_LIVE_CONVERSION_IN_CODE,
-                "restrainsLiveConversionInCode",
-            ),
-            Row::toggle(more::AUTO_DIRECT_MODE_IN_GAMES, "autoDirectModeInGames"),
-            Row::toggle(more::RETURNS_TO_DIRECT_IN_GAMES, "returnsToDirectInGames")
-                .enabled_when(Condition::On("autoDirectModeInGames")),
-        ]),
+        Section::new(
+            arrange::EDITORS,
+            vec![
+                Row::toggle(more::TERMINAL_COMMANDS, "terminalCommands")
+                    .shown_as(arrange::TERMINAL_COMMANDS),
+                Row::toggle(
+                    settings::ESCAPE_SWITCHES_TO_DIRECT,
+                    "escapeSwitchesToDirect",
+                )
+                .shown_as(arrange::ESCAPE_TO_DIRECT),
+                Row::toggle(
+                    more::RESTRAINS_LIVE_CONVERSION_IN_CODE,
+                    "restrainsLiveConversionInCode",
+                )
+                .shown_as(arrange::RESTRAINS_LIVE_CONVERSION),
+            ],
+        ),
+        Section::new(
+            arrange::GAMES,
+            vec![
+                Row::toggle(more::AUTO_DIRECT_MODE_IN_GAMES, "autoDirectModeInGames")
+                    .shown_as(arrange::AUTO_DIRECT_MODE),
+                Row::toggle(more::RETURNS_TO_DIRECT_IN_GAMES, "returnsToDirectInGames")
+                    .enabled_when(Condition::On("autoDirectModeInGames"))
+                    .shown_as(arrange::RETURNS_TO_DIRECT),
+            ],
+        ),
     ]
 }
 
@@ -2361,8 +2582,11 @@ fn commands() -> Vec<Section> {
         Section {
             title: Some(extras::MACROS_SECTION),
             rows: vec![
-                Row::toggle(extras::CONVERSION_MACROS, "conversionMacros"),
-                Row::toggle(extras::MACRO_SKIPS_SAME_READING, "macroSkipsSameReading"),
+                Row::toggle(extras::CONVERSION_MACROS, "conversionMacros")
+                    .shown_as(arrange::CONVERSION_MACROS),
+                Row::toggle(extras::MACRO_SKIPS_SAME_READING, "macroSkipsSameReading")
+                    .shown_as(arrange::MACRO_SKIPS_SAME_READING),
+                Row::note(arrange::MACRO_SKIPS_NOTE),
                 // 試す語と読み．チップの {text} と {reading} の値，形の欄の下の結果，一覧の結果の列，下の「試す」に使う
                 Row::new("", "", Control::Preview(TryKind::Macros)),
                 Row::list(
@@ -2752,82 +2976,105 @@ pub fn is_view_path(path: &str) -> bool {
     path.starts_with("page.")
 }
 
-/// 絵文字と記号のパレットのページ(R-26．macOS の PalettePage)．見本は設定のとおりの列数・行数・マスの大きさで描く
+/// パレットのページ(R-26．macOS の PalettePage)．見本は設定のとおりの列数・行数・マスの大きさで描く
 fn palette_page() -> Vec<Section> {
     use Condition::*;
     vec![
         Section::untitled(vec![Row::new(more::PREVIEW, "", Control::PalettePreview)]),
         Section::new(
-            palette::BEHAVIOR,
+            arrange::PALETTE_SECTION,
             vec![
-                Row::toggle(palette::ENABLED, "palette"),
+                Row::toggle(palette::ENABLED, "palette").shown_as(arrange::PALETTE_ENABLED),
+                Row::toggle(features::HANDWRITING, "handwriting"),
+                Row::toggle(palette::CLOSES_AFTER_INSERT, "paletteClosesAfterInsert")
+                    .enabled_when(On("palette")),
+            ],
+        ),
+        Section::new(
+            arrange::PALETTE_HISTORY,
+            vec![
+                Row::toggle(palette::RECORDS_HISTORY, "paletteRecordsHistory")
+                    .shown_as(arrange::PALETTE_RECORDS_HISTORY)
+                    .enabled_when(On("palette")),
+                Row::action(palette::CLEAR_HISTORY, Action::ResetPaletteHistory)
+                    .shown_as(arrange::PALETTE_CLEAR_HISTORY)
+                    .enabled_when(On("palette")),
+            ],
+        ),
+        Section::new(
+            arrange::PALETTE_KEYS,
+            vec![
                 Row::new(
                     palette::EMOJI_KEY,
                     "",
                     Control::Info(Info::PaletteKeys("emojiPalette")),
                 )
+                .shown_as(arrange::PALETTE_EMOJI_KEY)
                 .enabled_when(On("palette")),
                 Row::new(
                     palette::SYMBOL_KEY,
                     "",
                     Control::Info(Info::PaletteKeys("symbolPalette")),
                 )
+                .shown_as(arrange::PALETTE_SYMBOL_KEY)
                 .enabled_when(On("palette")),
                 Row::new(
                     palette::KAOMOJI_KEY,
                     "",
                     Control::Info(Info::PaletteKeys("kaomojiPalette")),
                 )
+                .shown_as(arrange::PALETTE_KAOMOJI_KEY)
                 .enabled_when(On("palette")),
                 Row::new(
                     palette::KANJI_KEY,
                     "",
                     Control::Info(Info::PaletteKeys("kanjiPalette")),
                 )
+                .shown_as(arrange::PALETTE_KANJI_KEY)
                 .enabled_when(On("palette")),
                 Row::action(palette::OPEN_KEYS, Action::OpenKeys).enabled_when(On("palette")),
-                Row::toggle(palette::CLOSES_AFTER_INSERT, "paletteClosesAfterInsert")
-                    .enabled_when(On("palette")),
-                Row::toggle(palette::RECORDS_HISTORY, "paletteRecordsHistory")
-                    .enabled_when(On("palette")),
-                Row::action(palette::CLEAR_HISTORY, Action::ResetPaletteHistory)
-                    .enabled_when(On("palette")),
             ],
         ),
-        Section {
-            title: Some(palette::LOOK),
-            rows: vec![
-                Row::stepper(
-                    palette::COLUMNS,
-                    "paletteColumns",
-                    RangeKind::PaletteColumns,
+        Section::new(
+            palette::LOOK,
+            join(vec![
+                vec![
+                    Row::stepper(
+                        palette::COLUMNS,
+                        "paletteColumns",
+                        RangeKind::PaletteColumns,
+                    ),
+                    Row::stepper(palette::ROWS, "paletteRows", RangeKind::PaletteRows),
+                    Row::slider(palette::SCALE, "paletteScale", RangeKind::PaletteScale),
+                    Row::toggle(palette::SHOWS_PREVIEW, "paletteShowsPreview"),
+                ],
+                details(
+                    "page.details.palette",
+                    vec![
+                        Row::slider(
+                            palette::CELL_SIZE,
+                            "paletteCellSize",
+                            RangeKind::PaletteCellSize,
+                        ),
+                        Row::stepper(
+                            palette::FREQUENT_ROWS,
+                            "paletteFrequentRows",
+                            RangeKind::PaletteFrequentRows,
+                        )
+                        .enabled_when(On("paletteRecordsHistory")),
+                        Row::toggle(palette::SHOWS_UNICODE_NAME, "paletteShowsUnicodeName")
+                            .shown_as(arrange::PALETTE_UNICODE_NAME)
+                            .enabled_when(On("paletteShowsPreview")),
+                        Row::toggle(palette::SHOWS_READINGS, "paletteShowsReadings")
+                            .enabled_when(On("paletteShowsPreview")),
+                        Row::toggle(palette::SHOWS_SHORTCODES, "paletteShowsShortcodes")
+                            .enabled_when(On("paletteShowsPreview")),
+                        Row::toggle(palette::SHOWS_CODE_POINTS, "paletteShowsCodePoints")
+                            .enabled_when(On("paletteShowsPreview")),
+                    ],
                 ),
-                Row::stepper(palette::ROWS, "paletteRows", RangeKind::PaletteRows),
-                Row::slider(
-                    palette::CELL_SIZE,
-                    "paletteCellSize",
-                    RangeKind::PaletteCellSize,
-                ),
-                Row::slider(palette::SCALE, "paletteScale", RangeKind::PaletteScale),
-                Row::stepper(
-                    palette::FREQUENT_ROWS,
-                    "paletteFrequentRows",
-                    RangeKind::PaletteFrequentRows,
-                )
-                .enabled_when(On("paletteRecordsHistory")),
-                Row::toggle(palette::SHOWS_PREVIEW, "paletteShowsPreview"),
-                Row::toggle(palette::SHOWS_UNICODE_NAME, "paletteShowsUnicodeName")
-                    .enabled_when(On("paletteShowsPreview")),
-                Row::toggle(palette::SHOWS_READINGS, "paletteShowsReadings")
-                    .enabled_when(On("paletteShowsPreview")),
-                Row::toggle(palette::SHOWS_SHORTCODES, "paletteShowsShortcodes")
-                    .enabled_when(On("paletteShowsPreview")),
-                Row::toggle(palette::SHOWS_CODE_POINTS, "paletteShowsCodePoints")
-                    .enabled_when(On("paletteShowsPreview")),
-            ],
-            footer: None,
-            footer_variants: &[],
-        },
+            ]),
+        ),
     ]
 }
 
@@ -2853,6 +3100,47 @@ fn symbols() -> Vec<Section> {
         Section::new(title, rows)
     };
     vec![
+        Section::new(
+            settings::EMOJI_SECTION,
+            join(vec![
+                vec![
+                    Row::toggle(settings::EMOJI_CONVERSION, "emojiConversion")
+                        .with_example(settings::EMOJI_CONVERSION_EXAMPLE),
+                    Row::toggle(settings::EMOJI_WORD_CONVERSION, "emojiWordConversion")
+                        .with_example(settings::EMOJI_WORD_CONVERSION_EXAMPLE),
+                ],
+                details(
+                    "page.details.emoji",
+                    vec![
+                        Row::stepper(
+                            settings::EMOJI_CANDIDATE_POSITION,
+                            "emojiCandidatePosition",
+                            RangeKind::EmojiCandidatePosition,
+                        )
+                        .enabled_when(EMOJI_ON)
+                        .shown_as(arrange::EMOJI_POSITION),
+                        Row::stepper(
+                            settings::EMOJI_CANDIDATE_COUNT,
+                            "emojiCandidateCount",
+                            RangeKind::EmojiCandidateCount,
+                        )
+                        .enabled_when(EMOJI_ON)
+                        .shown_as(arrange::EMOJI_COUNT),
+                        Row::toggle(settings::SHOWS_EMOJI_NAMES, "showsEmojiNames")
+                            .enabled_when(EMOJI_ON)
+                            .shown_as(arrange::EMOJI_NAMES),
+                        Row::new(more::PREVIEW, "", Control::EmojiPreview).visible_when(EMOJI_ON),
+                    ],
+                ),
+            ]),
+        ),
+        Section::new(
+            arrange::SYMBOLS,
+            vec![
+                Row::toggle(settings::SYMBOL_CONVERSION, "symbolConversion"),
+                Row::toggle(settings::LATEX_CONVERSION, "latexConversion").shown_as(arrange::LATEX),
+            ],
+        ),
         Section {
             footer: Some(features::SYMBOL_KEYS_NOTE),
             ..section(
@@ -3080,23 +3368,33 @@ pub fn theme_editor() -> Vec<Section> {
 
 /// 統計のページ(macOS の UsageTab)．回数はエンジンに頼んで読む
 fn learned_page() -> Vec<Section> {
-    vec![Section {
-        title: None,
-        rows: vec![Row::new(
-            "",
-            "",
-            Control::Learned(ListSpec {
-                path: "",
-                fields: &[],
-                empty: learned::EMPTY,
-                invalid: crate::strings::Text::Fixed(""),
-                lowercase: false,
-                exclusive_with: None,
-            }),
-        )],
-        footer: None,
-        footer_variants: &[],
-    }]
+    vec![
+        Section::untitled(vec![
+            Row::choice(settings::LEARNING, "learning", options::LEARNING),
+            Row::toggle(settings::CONTEXT_LEARNING, "contextLearning"),
+        ]),
+        Section {
+            title: Some(arrange::LEARNED_LIST),
+            rows: vec![
+                Row::new(
+                    "",
+                    "",
+                    Control::Learned(ListSpec {
+                        path: "",
+                        fields: &[],
+                        empty: learned::EMPTY,
+                        invalid: crate::strings::Text::Fixed(""),
+                        lowercase: false,
+                        exclusive_with: None,
+                    }),
+                ),
+                Row::action(settings::RESET_LEARNING, Action::ResetLearning)
+                    .shown_as(arrange::CLEAR_LEARNED),
+            ],
+            footer: None,
+            footer_variants: &[],
+        },
+    ]
 }
 
 fn usage() -> Vec<Section> {
@@ -3147,6 +3445,7 @@ fn sync_page() -> Vec<Section> {
             title: None,
             rows: vec![
                 Row::toggle(sync::ENABLED, crate::sync::ENABLED)
+                    .shown_as(arrange::SYNC_ENABLED)
                     .enabled_when(IsNot(crate::sync::FOLDER, "")),
                 Row::new(
                     sync::FOLDER,
@@ -3247,6 +3546,11 @@ fn about() -> Vec<Section> {
             "",
             Control::LabeledAction(Action::OpenSetup, crate::strings::wizard::REDO),
         ),
+        Row::new(
+            crate::strings::windows::TOUR_LABEL,
+            "",
+            Control::LabeledAction(Action::OpenTour, crate::strings::windows::TOUR_OPEN),
+        ),
     ];
     // 入力先の種類を知らせるのは Windows の DLL だけ
     if cfg!(windows) {
@@ -3262,6 +3566,24 @@ fn about() -> Vec<Section> {
         Section {
             title: None,
             rows: vec![Row::toggle(more::CHECKS_FOR_UPDATES, "checksForUpdates")],
+            footer: None,
+            footer_variants: &[],
+        },
+        // 2 つの AI モデルが使える状態か
+        Section {
+            title: Some(more::MODELS),
+            rows: vec![
+                Row::new(
+                    more::ZENZAI,
+                    "",
+                    Control::Info(Info::ModelStatus { main: true }),
+                ),
+                Row::new(
+                    more::JINEN,
+                    "",
+                    Control::Info(Info::ModelStatus { main: false }),
+                ),
+            ],
             footer: None,
             footer_variants: &[],
         },
@@ -3321,22 +3643,25 @@ mod tests {
     #[test]
     fn 左の一覧は見出しごとに並ぶ() {
         let all = sidebar(&Page::ALL, "");
-        assert_eq!(all.len(), 5);
+        assert_eq!(all.len(), 4);
         assert_eq!(all[0].0, Group::Input);
         assert_eq!(
             all[0].1,
             vec![
                 Page::Input,
+                Page::Live,
+                Page::Candidates,
                 Page::Conversion,
                 Page::Correction,
                 Page::Language,
                 Page::Romaji,
                 Page::Keys,
-                Page::Apps
+                Page::Apps,
+                Page::Appearance
             ]
         );
         assert_eq!(
-            all[3].1,
+            all[2].1,
             vec![Page::Learned, Page::Usage, Page::Sync, Page::Backup]
         );
     }
@@ -3456,9 +3781,9 @@ mod tests {
     }
 
     #[test]
-    fn 変換のページで入力中の予測と入力中の候補を表示しない件数を選べる() {
+    fn 予測のページで入力中の予測と入力中の候補を表示しない件数を選べる() {
         let catalog = crate::catalog::Catalog::load().unwrap();
-        let rows: Vec<_> = sections(Page::Conversion)
+        let rows: Vec<_> = sections(Page::Live)
             .unwrap()
             .into_iter()
             .flat_map(|section| section.rows)
@@ -3723,8 +4048,99 @@ mod tests {
     fn 入力のページの並び() {
         let page = sections(Page::Input).unwrap();
         let titles: Vec<_> = page.iter().map(|section| section.title).collect();
-        assert_eq!(titles, vec![Some("入力方式"), Some("文字"), Some("動作")]);
-        assert_eq!(page[1].rows.len(), 15);
+        assert_eq!(
+            titles,
+            vec![
+                Some("入力方式"),
+                Some("句読点と記号"),
+                Some("英字"),
+                Some("確定"),
+                Some("テンキー"),
+                Some("入力モード")
+            ]
+        );
+    }
+
+    /// 並びを変えても，設定の項目が消えたり 2 か所に出たりしない(ページの中の値を持つ行の道筋は 1 度ずつ)
+    #[test]
+    fn 設定の項目はどれも一つのページに一度だけ出る() {
+        let mut seen = std::collections::HashMap::new();
+        for page in Page::ALL {
+            for row in sections(page)
+                .into_iter()
+                .flatten()
+                .flat_map(|section| section.rows)
+            {
+                if row.has_value() || matches!(row.control, Control::List(..)) {
+                    if let Some(before) = seen.insert(row.path, page) {
+                        panic!("{} が {before:?} と {page:?} にある", row.path);
+                    }
+                }
+            }
+        }
+        for path in [
+            "typoCorrection",
+            "englishSkipLength",
+            "emojiConversion",
+            "learning",
+        ] {
+            assert!(seen.contains_key(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn 詳細設定は中の行と同じ道筋を持ち_検索で当たったものだけを開く() {
+        for page in Page::ALL {
+            let headings = all_details(page);
+            for row in sections(page)
+                .into_iter()
+                .flatten()
+                .flat_map(|section| section.rows)
+            {
+                if let Some(path) = row.details {
+                    assert!(is_view_path(path));
+                    assert!(headings.contains(&path), "{page:?} {path}");
+                }
+            }
+        }
+        // 省いた名前(「待ち時間」)の項目は，省かない名前で見つかる
+        assert_eq!(
+            details_matching(Page::Live, "予測の待ち時間"),
+            vec!["page.details.prediction"]
+        );
+        // 一覧だけの節は，節の見出しで見つかる
+        assert_eq!(
+            details_matching(Page::Live, "予測に表示しない"),
+            vec!["page.details.prediction"]
+        );
+        // 直接見せている項目では開かない．言葉が無ければ開かない
+        assert!(details_matching(Page::Live, "入力中の読み").is_empty());
+        assert!(details_matching(Page::Live, " ").is_empty());
+    }
+
+    /// 名前や置き場所を変えた項目は，前の名前でも新しい名前でも見つかる
+    #[test]
+    fn 前の名前でもページを探せる() {
+        for (query, page) in [
+            ("除外設定", Page::Apps),
+            ("IME を使わない", Page::Apps),
+            ("補正", Page::Correction),
+            ("もしかして", Page::Correction),
+            ("修正", Page::Correction),
+            ("見直しの制限時間", Page::Correction),
+            ("文脈学習", Page::Learned),
+            ("学習した内容", Page::Learned),
+            ("校正支援", Page::Conversion),
+            ("Zenzai", Page::Conversion),
+            ("絵文字の位置", Page::Symbols),
+            ("手書き入力", Page::Palette),
+            ("ツリー表示の幅", Page::Candidates),
+            ("数字キーで候補を選択", Page::Candidates),
+            ("英単語に変換しない文字数", Page::Language),
+            ("候補の文字サイズ", Page::Appearance),
+        ] {
+            assert!(page.matches(query), "{query} で {page:?} が見つからない");
+        }
     }
 
     /// 見本の確認の間隔

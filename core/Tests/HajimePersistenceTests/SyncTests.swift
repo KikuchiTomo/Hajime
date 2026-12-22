@@ -132,10 +132,15 @@ struct SyncMergeTests {
         #expect(merged.commonEnglishWordPosition == DefaultSettings.englishWordPositionRange.upperBound)
         #expect(merged.otherEnglishWordMinimumLength == DefaultSettings.otherEnglishWordMinimumLengthRange.upperBound)
         #expect(imported.ledger.groupModifiedAt[.conversion] == t2)
-        // 次の同期で，残した値を同期のファイルに書き戻す(時刻は変えない)
-        let exported = SyncMerge.merge(local: imported.settings, ledger: imported.ledger, remote: remote, scopes: [:], now: t2)
-        #expect(exported.changedRemote && !exported.changedLocal)
-        #expect(exported.document.groups[.conversion]?.modifiedAt == t2)
+        // 時刻が同じあいだは書き直さない．書いた Mac も同じように自分の値で書き直すと，互いに書き直し続ける
+        let settled = SyncMerge.merge(local: imported.settings, ledger: imported.ledger, remote: imported.document, scopes: [:], now: t2)
+        #expect(!settled.changedLocal && settled.document.groups[.conversion] == remote.groups[.conversion])
+        // 残した値は，次にこの Mac でまとまりを変えたときに書く
+        ledger = imported.ledger
+        SyncMerge.noteChange(from: imported.settings, to: imported.settings.merging(["calculation": .bool(true)]) { $1 }, ledger: &ledger, now: t2)
+        let exported = SyncMerge.merge(local: imported.settings.merging(["calculation": .bool(true)]) { $1 }, ledger: ledger, remote: imported.document,
+                                       scopes: [:], now: t2)
+        #expect(exported.document.groups[.conversion]?.values["calculation"] == .bool(true))
         for name in newFields { #expect(exported.document.groups[.conversion]?.values[name] == local[name]) }
     }
 
@@ -180,7 +185,7 @@ struct SyncMergeTests {
         #expect(Settings.fieldNames.subtracting(try object().keys) == Settings.fieldNamesOmittedWhenNil)
         let black = try #require(HexColor("#000000"))
         let white = try #require(HexColor("#FFFFFF"))
-        let theme = CustomTheme(id: "t", name: "夕焼け", base: .automatic, surface: white, text: black, textMuted: black, selection: black,
+        let theme = CustomTheme(id: "t", name: "夕焼け", base: .automatic, surface: white, text: black, textDetail: white, textMuted: black, selection: black,
                                 selectionText: white, correction: black, line: black)
         let local = try object {
             $0.customThemes = [theme]
@@ -318,11 +323,187 @@ struct SyncMergeTests {
     }
 }
 
+/// 本物の 0.4.4 との組み合わせは tools/sync/check_old_version.sh で確かめる．ここでは決まりを 1 つずつ確かめる
+@Suite("バージョンの違う Hajime IME との同期(R-15)")
+struct SyncVersionTests {
+    private let t1 = Date(timeIntervalSince1970: 2_000)
+    private let t2 = Date(timeIntervalSince1970: 3_000)
+
+    private func object(_ change: (inout Settings) -> Void = { _ in }) throws -> [String: JSONValue] {
+        var settings = Settings()
+        change(&settings)
+        return try SettingsCoding.object(of: settings)
+    }
+
+    /// change を t1 に変えて同期したあとの，この Mac の状態
+    private func synced(_ group: SyncGroup, _ change: (inout Settings) -> Void) throws -> SyncMerge.Result {
+        var ledger = SyncLedger()
+        ledger.groupModifiedAt[group] = t1
+        return SyncMerge.merge(local: try object(change), ledger: ledger, remote: nil, scopes: [group: .synced], now: t1)
+    }
+
+    @Test("0.4.4 が読めない値は 0.4.4 の同期のファイルに書かず，0.4.4 が同じまとまりを変えても失わない")
+    func keepsValuesUnreadableToOldVersion() throws {
+        let own = try synced(.input) { $0.inputStyle = .thumbShift; $0.romajiTable = .azik }
+        #expect(own.document.groups[.input]?.values["inputStyle"] == .string("thumbShift"))
+        #expect(own.legacyDocument.groups[.input]?.values["inputStyle"] == .string("romaji"))
+        #expect(own.legacyDocument.groups[.input]?.values["romajiTable"] == nil)
+        var legacy = own.legacyDocument
+        legacy.groups[.input]?.modifiedAt = t2
+        legacy.groups[.input]?.values["liveConversion"] = .bool(false)
+        let merged = SyncMerge.merge(local: own.settings, ledger: own.ledger, remote: own.document, legacy: legacy, scopes: [:], now: t2)
+        let settings = try SettingsCoding.settings(from: merged.settings)
+        #expect(settings.liveConversion == false)
+        #expect(settings.inputStyle == .thumbShift && settings.romajiTable == .azik)
+        // ほかの新しいバージョンにも，合わせた値を渡す
+        #expect(merged.document.groups[.input]?.modifiedAt == t2)
+        #expect(merged.document.groups[.input]?.values["inputStyle"] == .string("thumbShift"))
+        #expect(merged.changedRemote && !merged.changedLegacy)
+    }
+
+    @Test("0.4.4 がテーマの別の色を変えても，説明の文字の色を失わない")
+    func keepsThemeDetailColor() throws {
+        let color = try #require(HexColor("#336699")), black = try #require(HexColor("#000000")), white = try #require(HexColor("#FFFFFF"))
+        let theme = CustomTheme(id: "t", name: "夕焼け", base: .automatic, surface: white, text: black, textDetail: color, textMuted: black,
+                                selection: black, selectionText: white, correction: black, line: black)
+        let own = try synced(.appearance) { $0.customThemes = [theme] }
+        var legacy = own.legacyDocument
+        guard case .array(let themes)? = legacy.groups[.appearance]?.values["customThemes"], case .object(var fields)? = themes.first else {
+            Issue.record("テーマが無い")
+            return
+        }
+        #expect(fields["textDetail"] == nil)
+        fields["line"] = .string("#112233")
+        legacy.groups[.appearance] = .init(modifiedAt: t2, values: (legacy.groups[.appearance]?.values ?? [:]).merging(["customThemes": .array([.object(fields)])]) { $1 })
+        let merged = SyncMerge.merge(local: own.settings, ledger: own.ledger, remote: own.document, legacy: legacy, scopes: [.appearance: .synced], now: t2)
+        let result = try SettingsCoding.settings(from: merged.settings).customThemes
+        #expect(result.first?.textDetail == color && result.first?.line.hex == "#112233")
+    }
+
+    @Test("0.4.4 が同じ時刻のまま別の中身を書き戻しても，書き直さない")
+    func leavesRewrittenFile() throws {
+        let own = try synced(.input) { $0.inputStyle = .thumbShift }
+        var legacy = own.legacyDocument
+        legacy.groups[.input]?.values["slash"] = nil
+        let merged = SyncMerge.merge(local: own.settings, ledger: own.ledger, remote: own.document, legacy: legacy, scopes: [:], now: t2)
+        #expect(!merged.changedLocal && !merged.changedRemote && !merged.changedLegacy)
+    }
+
+    @Test("新しいバージョンの値の中の知らない部分とまとまりを，変えたところのほかは残して書き戻す")
+    func keepsUnknownPartsOfNewerVersion() throws {
+        let own = try synced(.symbols) { _ in }
+        var remote = own.document
+        guard case .array(var macros)? = remote.groups[.symbols]?.values["macros"], case .object(var macro)? = macros.last else {
+            Issue.record("マクロが無い")
+            return
+        }
+        macro["futureColor"] = .string("red")
+        macros[macros.count - 1] = .object(macro)
+        remote.groups[.symbols]?.values["macros"] = .array(macros)
+        remote.unknownGroups["future"] = .object(["modifiedAt": .string("2030-01-01T00:00:00Z")])
+        let data = try SyncCoding.encoder.encode(remote)
+        remote = try SyncCoding.decoder.decode(SyncDocument.self, from: data)
+        let changed = try object { $0.macros[0].isEnabled.toggle() }
+        var ledger = own.ledger
+        SyncMerge.noteChange(from: own.settings, to: changed, ledger: &ledger, now: t2)
+        let exported = SyncMerge.merge(local: changed, ledger: ledger, remote: remote, scopes: [:], now: t2)
+        guard case .array(let written)? = exported.document.groups[.symbols]?.values["macros"] else {
+            Issue.record("マクロが無い")
+            return
+        }
+        #expect(written.last == .object(macro))
+        #expect(written.first != macros.first)
+        #expect(exported.document.unknownGroups.keys.sorted() == ["future"])
+    }
+
+    @Test("バージョンを上げて知った項目は，時刻が同じでも同期のファイルから取り込む")
+    func importsFieldsLearnedByUpgrade() throws {
+        let other = try synced(.input) { $0.autoClosingBrackets = true }
+        var ledger = SyncLedger()
+        ledger.groupModifiedAt[.input] = t1
+        ledger.knownFields[.input] = SyncGroup.input.fieldNames.filter { $0 != "autoClosingBrackets" }
+        let merged = SyncMerge.merge(local: try object(), ledger: ledger, remote: other.document, legacy: other.legacyDocument, scopes: [:], now: t2)
+        #expect(try SettingsCoding.settings(from: merged.settings).autoClosingBrackets)
+        #expect(!merged.changedRemote)
+    }
+
+    @Test("時計が遅れていても，取り込んだあとに変えたまとまりは，取り込んだものより新しくする")
+    func changeIsNewerThanImported() throws {
+        var ledger = SyncLedger()
+        ledger.groupModifiedAt[.input] = t2
+        SyncMerge.noteChange(from: try object(), to: try object { $0.liveConversion = false }, ledger: &ledger, now: t1)
+        #expect(try #require(ledger.groupModifiedAt[.input]) > t2)
+    }
+
+    @Test("ユーザー辞書の並びだけが違っても，同期のファイルを書き直さない")
+    func ignoresDictionaryOrder() throws {
+        let entries = [UserDictionaryEntry(reading: "あ", word: "亜"), UserDictionaryEntry(reading: "い", word: "井")]
+        let own = SyncMerge.merge(local: try object { $0.userDictionary = entries }, ledger: SyncLedger(), remote: nil, scopes: [:], now: t1)
+        var legacy = own.legacyDocument
+        legacy.dictionary.reverse()
+        let merged = SyncMerge.merge(local: own.settings, ledger: own.ledger, remote: own.document, legacy: legacy, scopes: [:], now: t2)
+        #expect(!merged.changedLocal && !merged.changedRemote && !merged.changedLegacy)
+    }
+
+    @Test("既定値の違う項目は，それぞれの側で変えたときだけ変わる")
+    func differentDefaults() throws {
+        // 今の既定は true，0.4.4 の既定は false
+        let field = "remembersRejectedCorrections"
+        #expect(LegacySync.currentDefaults[field] == .bool(true) && LegacyDefaults.values[field] == .bool(false))
+        let own = try synced(.conversion) { $0.calculation = false }
+        #expect(own.legacyDocument.groups[.conversion]?.values["calculation"] == .bool(false))
+        #expect(own.legacyDocument.groups[.conversion]?.values[field] == .bool(false))
+        // 0.4.4 が別の項目を変えても，今の既定のまま
+        func edited(_ result: SyncMerge.Result, _ values: [String: JSONValue]) -> SyncMerge.Result {
+            var legacy = result.legacyDocument
+            let time = legacy.groups[.conversion]?.modifiedAt.addingTimeInterval(60) ?? t2
+            legacy.groups[.conversion] = .init(modifiedAt: time, values: (legacy.groups[.conversion]?.values ?? [:]).merging(values) { $1 })
+            return SyncMerge.merge(local: result.settings, ledger: result.ledger, remote: result.document, legacy: legacy, scopes: [:], now: time)
+        }
+        var result = edited(own, ["calculation": .bool(true)])
+        #expect(result.settings["calculation"] == .bool(true) && result.settings[field] == .bool(true))
+        // 0.4.4 で今の既定と同じ値にし，元に戻すと，元に戻したことが届く
+        result = edited(edited(result, [field: .bool(true)]), [field: .bool(false)])
+        #expect(result.settings[field] == .bool(false))
+        // 今の版で今の既定と同じ値に変えたことも，0.4.4 に届く
+        let changed = result.settings.merging([field: .bool(true)]) { $1 }
+        SyncMerge.noteChange(from: result.settings, to: changed, ledger: &result.ledger, now: t2)
+        let exported = SyncMerge.merge(local: changed, ledger: result.ledger, remote: result.document, legacy: result.legacyDocument, scopes: [:], now: t2)
+        #expect(exported.legacyDocument.groups[.conversion]?.values[field] == .bool(true))
+    }
+
+    @Test("前から使っている人の既定(PreviousDefaults)は，0.4.4 の既定値と同じ")
+    func previousDefaultsMatch() {
+        #expect(!LegacyDefaults.values.isEmpty)
+        for (name, value) in PreviousDefaults.version23 where LegacySync.knows(name) { #expect(LegacyDefaults.values[name] == value) }
+    }
+
+    @Test("0.4.4 の同期の記録を読める")
+    func readsOldLedger() throws {
+        let ledger = try SyncCoding.decoder.decode(SyncLedger.self, from: Data(
+            #"{"groupModifiedAt":{"input":"2026-11-20T00:00:00Z"},"dictionaryAddedAt":{},"dictionaryTombstones":{}}"#.utf8))
+        #expect(ledger.groupModifiedAt.count == 1 && ledger.legacy.isEmpty && ledger.knownFields.isEmpty)
+    }
+
+    @Test("相手が変えたところだけを当てる．相手の知らない要素と項目は残し，並べ替えは相手に合わせる")
+    func threeWay() {
+        func rows(_ names: String...) -> JSONValue { .array(names.map(JSONValue.string)) }
+        #expect(SyncThreeWay.merge(ours: rows("a", "new", "b"), base: rows("a", "b"), edited: rows("b")) == rows("new", "b"))
+        #expect(SyncThreeWay.merge(ours: rows("a", "new", "b"), base: rows("a", "b"), edited: rows("a", "b", "c")) == rows("a", "new", "b", "c"))
+        #expect(SyncThreeWay.merge(ours: rows("a", "new", "b"), base: rows("a", "b"), edited: rows("b", "a")) == rows("b", "new", "a"))
+        let ours: JSONValue = .object(["name": .string("n"), "font": .string("f"), "new": .bool(true)])
+        let base: JSONValue = .object(["name": .string("n"), "font": .string("f")])
+        #expect(SyncThreeWay.merge(ours: ours, base: base, edited: .object(["name": .string("m")])) == .object(["name": .string("m"), "new": .bool(true)]))
+    }
+}
+
 /// 同期のファイルを覚えておくだけの置き場所
 private final class MemoryBackend: SyncBackend, @unchecked Sendable {
-    var data: Data?
-    func read() throws -> Data? { data }
-    func write(_ data: Data) throws { self.data = data }
+    var files = SyncFiles()
+    func read() throws -> SyncFiles { files }
+    func write(_ files: SyncFiles) throws {
+        self.files = SyncFiles(current: files.current ?? self.files.current, legacy: files.legacy ?? self.files.legacy)
+    }
 }
 
 @MainActor
@@ -373,21 +554,24 @@ struct SettingsSynchronizerTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let backend = MemoryBackend()
-        backend.data = Data("not json".utf8)
+        backend.files.legacy = Data("not json".utf8)
         let (_, sync) = mac(directory, "a", clock: Date.init)
         #expect(throws: SettingsSynchronizer.SyncError.unreadableDocument) { try sync.sync(with: backend) }
-        #expect(backend.data == Data("not json".utf8))
+        #expect(backend.files.legacy == Data("not json".utf8))
     }
 
-    @Test("フォルダの同期先は hajime-sync.json に書いて読む")
+    @Test("フォルダの同期先は，新しいファイルと 0.4.4 までのファイルを分けて書いて読む")
     func folderBackend() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let backend = FolderSyncBackend(folder: directory)
-        #expect(try backend.read() == nil)
-        try backend.write(Data("{}".utf8))
-        #expect(try backend.read() == Data("{}".utf8))
+        #expect(try backend.read().isEmpty)
+        try backend.write(SyncFiles(current: Data("{}".utf8)))
+        #expect(try backend.read() == SyncFiles(current: Data("{}".utf8)))
+        // 書き直さないファイルは残す
+        try backend.write(SyncFiles(legacy: Data("[]".utf8)))
+        #expect(try backend.read() == SyncFiles(current: Data("{}".utf8), legacy: Data("[]".utf8)))
         #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent(FolderSyncBackend.fileName).path))
     }
 }

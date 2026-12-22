@@ -175,7 +175,7 @@ final class ReadingCorrector {
         } else {
             // 短い読みは，打っている途中には打ち間違いとして見直さない(見間違えやすい)．な行への読み替えだけを下で試す
             skippedTypoReview = !final && isShortForTypos(region)
-            decision = checksTypos && !skippedTypoReview ? self.decision(for: region).flatMap { isKnownName($0, in: region) ? nil : $0 } : nil
+            decision = checksTypos && !skippedTypoReview ? self.decision(for: region) : nil
             lastReview = (reviewedKeys, decision)
         }
         if decision == nil, current.misreadings, applied == nil || accepted, let suggested = misreadingSuggestion(for: typed, makeComposition: makeComposition) {
@@ -451,7 +451,7 @@ final class ReadingCorrector {
         return true
     }
 
-    /// 最後に戻した補正で直されていた語句(打ったままの読みの，直された部分を含む文節)．戻した補正を覚えるのに使う
+    /// この入力で最後に戻した補正で直されていた語句(打ったままの読みの，直された部分を含む文節)．戻した補正を覚えるのに使う
     private(set) var rejectedPhrase: String?
 
     /// 打ったままの読みのうち，直されて違っていた部分を含む文節．
@@ -522,6 +522,7 @@ final class ReadingCorrector {
         applied = nil
         suggestion = nil
         dismissedKeys = nil
+        rejectedPhrase = nil
         lastReview = nil
         nasalRereadings = [:]
         singleNasalReadings = [:]
@@ -543,16 +544,6 @@ final class ReadingCorrector {
         return suggested
     }
 
-    /// 直そうとする所が，辞書にある長い名前(人名や作品名)の読みの中に収まっているか．収まっていれば，打ったとおりで合っているとみなし，直しも示しもしない．
-    /// 訂正を求める変換器は同梱の辞書を持たず(ZenzaiTypoService)，辞書にある名前も知らない語として点を付けるので，表示の変換と同じ辞書で確かめる．
-    /// 語の区切りを求めるのは，直すか示すものがあったときだけ
-    private func isKnownName(_ decision: ReadingCorrectionRule.Decision, in region: Region) -> Bool {
-        // 読みの全体が 1 語と一致するときは，語の区切りで別の語に分かれていても，打ったとおりとみなす
-        KnownWordReading.isName(region.reading, in: converter.candidates(for: region.reading))
-            || KnownWordReading.explains(converter.segmentationWords(for: region.reading), typed: region.reading,
-                                         corrected: KanaWidth.hiragana(from: decision.correction.reading))
-    }
-
     private func decision(for region: Region) -> ReadingCorrectionRule.Decision? {
         let keys = region.keys
         // 別のところで求めるときは，求め終わっていなければ見直さない(入力の処理を待たせない)
@@ -565,20 +556,20 @@ final class ReadingCorrector {
         // 直すと決まったあとも試す．試さないと，重なりを 1 回にした文よりもっともらしくない文に直すことがある(評価で 1 件 → 4 件)
         for variant in settings.current.correction.repeatedKeys ? ReadingCorrectionRule.repeatedKeyVariants(of: keys) : [] {
             guard let found = corrections(variant) else { return nil }
-            candidates += found.map { $0.adding(cost: DefaultSettings.repeatedKeyCost) }
+            candidates += found
         }
-        // 手のずれを戻した並び．戻した並びにさらに残る打ち間違いも Zenzai が直すので，その候補もずれの手間を足して比べる
+        // 手のずれを戻した並び．戻した並びにさらに残る打ち間違いも Zenzai が直すので，その候補も比べる
         for variant in handShiftVariants(of: keys) {
             guard let found = corrections(variant) else { return nil }
-            candidates += found.map { $0.adding(cost: DefaultSettings.handShiftCost) }
+            candidates += found.map { found in
+                var unshifted = found
+                unshifted.unshiftedKeys = variant
+                return unshifted
+            }
         }
-        candidates.sort { $0.score > $1.score }
         let rule = ReadingCorrectionRule(level: settings.current.typoCorrection, sensitivity: settings.current.correctionSensitivity,
                                          suggests: settings.current.showsSuggestions)
-        // キーの打ち間違いで直すか示すものがあればそれにする．無いときだけ，かなの単位の候補(言い違い・書き違い)も入れて決める
-        if let decision = rule.decision(among: candidates.filter { !$0.isReadingEdit }, reading: region.reading, typedKeys: keys) { return decision }
-        guard candidates.contains(where: \.isReadingEdit) else { return nil }
-        return rule.decision(among: candidates, reading: region.reading, typedKeys: keys)
+        return rule.decision(among: candidates, reading: region.reading, typedKeys: keys, dictionary: converter.plausibility(of:))
     }
 
     /// 打ったときと同じ順にキーを入れ直す．base は入れ直す前の読み(英単語までの部分か，空の読み)

@@ -73,6 +73,8 @@ VALORANT や League of Legends など Riot Vanguard を使用するゲームで�
 | Fedora | `.rpm` |
 | Arch Linux | `PKGBUILD` |
 
+画面での動作は，Ubuntu 24.04 で確認しています．
+
 1. [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest)から，お使いのディストリビューションの配布物をダウンロードし，インストールします．
 
    ```sh
@@ -84,10 +86,13 @@ VALORANT や League of Legends など Riot Vanguard を使用するゲームで�
    makepkg -si
    ```
 
+   Ubuntu・Debian で，最後に「N: ファイル … がユーザ '_apt' からアクセスできないため…」と表示されることがありますが，インストールは完了しています．
+
 2. ログアウトして，再度ログインします．初回のログイン時に初期設定の画面が表示されます．
-3. 入力メソッドに「Hajime IME」を追加します．
+3. 初期設定の「入力ソースに追加」を選択します．入力ソースに Hajime IME が追加され，日本語を入力できます．追加できない場合は，次の手順で追加します．
    - Fcitx 5: 「Fcitx 5 の設定」の入力メソッドの一覧に「Hajime IME」を追加します．Fcitx 5 を入力メソッドフレームワークとして使用していない場合は，先に切り替えてください(Ubuntu では `sudo apt install fcitx5` と `im-config -n fcitx5` を実行して，再度ログインします)．
    - IBus(GNOME): 設定 > キーボード > 入力ソース の「+」から「日本語」を選択し，「日本語(Hajime IME)」を追加します．
+4. 入力ソースが複数ある場合は，切り替えのキーで Hajime IME を選択します．GNOME の既定は Super + Space，Fcitx 5 の既定は Ctrl + Space です．
 
 設定画面は，アプリの一覧の「Hajime IME の設定」か，入力メニューの「設定を開く…」から開けます．
 

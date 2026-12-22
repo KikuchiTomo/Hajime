@@ -1,4 +1,5 @@
 import Foundation
+import HajimeApplication
 import HajimeDomain
 
 /// 起動のときに同梱の辞書が合わなかったら，しばらくして確かめ直し，合えばその場で切り替える(macOS・Windows・Linux の起動で共通)．

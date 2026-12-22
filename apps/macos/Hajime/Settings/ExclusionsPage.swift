@@ -1,7 +1,7 @@
 import HajimeDomain
 import SwiftUI
 
-/// 除外設定．アプリごとに入力の扱いを変える(IME を使わない・入力先を移したときのモード・記号を半角・コマンドを英字)．
+/// アプリ毎の設定．アプリごとに入力の扱いを変える(IME を使わない・入力先を移したときのモード・記号を半角・コマンドを英字)．
 /// アプリは /Applications から選んで足し，CSV で読み込み・書き出しできる
 struct ExclusionsPage: View {
     @ObservedObject var model: SettingsModel
@@ -80,12 +80,15 @@ struct ExclusionsPage: View {
                     Button(UIStrings.More.exportCSV) { model.exportProfileRules() }
                 }
             }
-            Section {
-                ResettableToggle(model: model, title: UIStrings.More.terminalCommands, keyPath: \.terminalCommands)
-                ResettableToggle(model: model, title: UIStrings.Settings.escapeSwitchesToDirect, keyPath: \.escapeSwitchesToDirect)
-                ResettableToggle(model: model, title: UIStrings.More.restrainsLiveConversionInCode, keyPath: \.restrainsLiveConversionInCode)
-                ResettableToggle(model: model, title: UIStrings.More.autoDirectModeInGames, keyPath: \.autoDirectModeInGames)
-                ResettableToggle(model: model, title: UIStrings.More.returnsToDirectInGames, keyPath: \.returnsToDirectInGames)
+            Section(heading: UIStrings.Arrange.editors) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.terminalCommands, keyPath: \.terminalCommands, name: UIStrings.More.terminalCommands)
+                ResettableToggle(model: model, title: UIStrings.Arrange.escapeToDirect, keyPath: \.escapeSwitchesToDirect, name: UIStrings.Settings.escapeSwitchesToDirect)
+                ResettableToggle(model: model, title: UIStrings.Arrange.restrainsLiveConversion, keyPath: \.restrainsLiveConversionInCode,
+                                 name: UIStrings.More.restrainsLiveConversionInCode)
+            }
+            Section(heading: UIStrings.Arrange.games) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.autoDirectMode, keyPath: \.autoDirectModeInGames, name: UIStrings.More.autoDirectModeInGames)
+                ResettableToggle(model: model, title: UIStrings.Arrange.returnsToDirect, keyPath: \.returnsToDirectInGames, name: UIStrings.More.returnsToDirectInGames)
                     .disabled(model, unless: \.autoDirectModeInGames)
             }
         }

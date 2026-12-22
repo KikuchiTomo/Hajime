@@ -18,7 +18,7 @@ enum Interactive {
             return InputSession(converter: SupplementedConverter(engine.makeEvaluationSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), emoji: emoji,
                                                                  englishTerms: terms),
                                 lexicon: EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                         commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: terms), settings: store)
+                                                         frequencies: EnglishTermCheck.frequencies), terms: terms), settings: store)
         }
 
         print("ローマ字を打って Enter．空の行で終わります．例: kyouhaiitenkidesune / pthon / konnnitiha")

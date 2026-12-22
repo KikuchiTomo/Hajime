@@ -48,6 +48,10 @@ typedef void (*hajime_file_stamp_visitor)(void *context, const uint16_t *name, u
 /// 成功なら 0，開けない・読めないときは負の数
 int32_t hajime_directory_stamps(const uint16_t *directory, void *context, hajime_file_stamp_visitor visitor);
 
+/// path(UTF-16 の NUL で終わるパス)が，SYSTEM か Administrators が持つふつうのファイルなら 1，ほかは 0．
+/// インストーラーが書いた記録か(ふつうの利用者は，その持ち主のファイルを作れない)を見分ける．再解析ポイントはたどらず 0
+int32_t hajime_file_is_owned_by_system(const uint16_t *path);
+
 #ifdef __cplusplus
 }
 #endif

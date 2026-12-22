@@ -167,7 +167,11 @@ extension SettingsBenchmark {
     private static func ownChange(on page: SettingsView.Page) -> ((inout HajimeDomain.Settings) -> Void)? {
         switch page {
         case .input: { $0.showsModeIndicator.toggle() }
-        case .conversion: { $0.liveConversion.toggle() }
+        case .live: { $0.liveConversion.toggle() }
+        case .candidates: { $0.homophoneNotes.toggle() }
+        case .conversion: { $0.numberFormConversion.toggle() }
+        case .learned: { $0.contextLearning.toggle() }
+        case .symbols: { $0.emojiConversion.toggle() }
         case .correction: { $0.correction.japanese.toggle() }
         case .language: { $0.englishTermCandidates.toggle() }
         case .apps: { $0.terminalCommands.toggle() }
@@ -176,7 +180,7 @@ extension SettingsBenchmark {
         case .commands: { $0.conversionMacros.toggle() }
         case .appearance: { $0.theme = $0.theme == .platinum ? .desk : .platinum }
         case .usage: { $0.recordsUsage.toggle() }
-        case .romaji, .keys, .symbols, .sync, .backup, .about: nil
+        case .romaji, .keys, .sync, .backup, .about: nil
         }
     }
 

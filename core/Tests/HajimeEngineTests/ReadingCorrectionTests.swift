@@ -268,7 +268,7 @@ struct ReadingCorrectionTests {
         let actual = await prefetched.corrections(forKeys: [keys], leftContext: leftContext)
         let expectedCorrections = try #require(expected[keys])
         let actualCorrections = try #require(actual[keys])
-        // 候補(キー・読み・手間・書き違いか・変換のもっともらしさ)は同じ．Zenzai の点数は，llama.cpp が前に求めた途中の計算(KV キャッシュ)を
+        // 候補(キー・読み・手間)は同じ．Zenzai の点数は，llama.cpp が前に求めた途中の計算(KV キャッシュ)を
         // 使い回すかどうかで浮動小数の端が揺れるので，揺れの幅(scoreTolerance)までは同じとみなす
         #expect(actualCorrections.count == expectedCorrections.count, "\(keys)")
         for correction in expectedCorrections {
@@ -282,7 +282,7 @@ struct ReadingCorrectionTests {
         #expect(rule.decision(among: actualCorrections, reading: reading).map(Self.decisionKey) == rule.decision(among: expectedCorrections, reading: reading).map(Self.decisionKey), "\(keys)")
     }
 
-    /// Zenzai の点数の揺れとみなす幅．直す・示すの差の決まり(DefaultSettings.readingSuggestionScoreMargin など)より十分に小さい
+    /// Zenzai の点数の揺れとみなす幅．直す・示すの境目(確率の比)に効かないほど小さい
     private static let scoreTolerance = 0.01
 
     private static func isSame(_ lhs: ReadingCorrection, _ rhs: ReadingCorrection) -> Bool {
@@ -290,8 +290,8 @@ struct ReadingCorrectionTests {
             guard let a, let b else { return a == nil && b == nil }
             return (a - b).magnitude <= Self.scoreTolerance
         }
-        return lhs.keys == rhs.keys && lhs.reading == rhs.reading && lhs.cost == rhs.cost && lhs.isReadingEdit == rhs.isReadingEdit
-            && lhs.plausibilityGain == rhs.plausibilityGain && close(lhs.score, rhs.score) && close(lhs.contextFreeScore, rhs.contextFreeScore)
+        return lhs.keys == rhs.keys && lhs.reading == rhs.reading && lhs.cost == rhs.cost
+            && close(lhs.score, rhs.score) && close(lhs.contextFreeScore, rhs.contextFreeScore)
     }
 
     private static func decisionKey(_ decision: ReadingCorrectionRule.Decision) -> String {

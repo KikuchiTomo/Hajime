@@ -20,7 +20,7 @@ let package = Package(
         // fork を revision で固定する(docs/dev/UPSTREAM.md)．
         .package(
             url: "https://github.com/KikuchiTomo/AzooKeyKanaKanjiConverter",
-            revision: "501686d9e34280e5a59cf6d92e217c35ec59258c",
+            revision: "3ada091511046abe0de09d1ae27ad0523248b2d4",
             traits: [.trait(name: "Zenzai", condition: .when(traits: ["Zenzai"]))]
         ),
     ],
@@ -40,7 +40,7 @@ let package = Package(
             swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
         ),
         // Windows の CNG(BCrypt)で SHA-256 を求め，ファイルの属性を読む C のラッパー(同梱の辞書とモデルの確認と，その記録．ADR 0017)．Windows のほかでは何もしない
-        .target(name: "CWindowsHash", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
+        .target(name: "CWindowsHash", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows])), .linkedLibrary("advapi32", .when(platforms: [.windows]))]),
         // 開いているファイルを引き継がせずに子プロセスを起動する C のラッパー．Windows のほかでは何もしない
         .target(name: "CWindowsProcess"),
         // Windows のスペルチェッカー(ISpellChecker)を呼ぶ C のラッパー．Windows のほかでは何もしない
@@ -48,6 +48,7 @@ let package = Package(
         .target(name: "HajimePersistence", dependencies: [
             "HajimeDomain", "HajimeApplication",
             .target(name: "CWindowsSpellCheck", condition: .when(platforms: [.windows])),
+            .target(name: "CWindowsHash", condition: .when(platforms: [.windows])),
         ]),
         .target(name: "HajimeIPC", dependencies: ["HajimeDomain", "HajimeApplication"]),
         .executableTarget(

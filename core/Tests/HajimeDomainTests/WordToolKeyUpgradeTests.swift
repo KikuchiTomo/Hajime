@@ -21,7 +21,7 @@ struct WordToolKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = WordToolKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { WordToolKeyUpgrade.commands.contains($0.command) })
-            #expect(try upgraded(previous) == preset.keymap)
+            #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
             for state in KeymapState.concrete {
                 #expect(preset.keymap.command(for: controlF7, in: state) == .registerWord)
                 #expect(preset.keymap.command(for: controlF10, in: state) == .openMenu)

@@ -95,11 +95,13 @@ enum Shot {
     KeyRecording,
     /// ユーザー辞書のページのリンクしたファイルの一覧
     LinkedFiles,
+    /// 詳細設定をすべて開いた
+    Details,
 }
 
 impl Shot {
     /// ふつうの 1 枚のほかに写すページと状態
-    const TEMPLATES: [(Page, Shot); 10] = [
+    const TEMPLATES: [(Page, Shot); 18] = [
         (Page::Dictionary, Shot::Open),
         (Page::Dictionary, Shot::Typing),
         (Page::Dictionary, Shot::DynamicOff),
@@ -110,6 +112,14 @@ impl Shot {
         (Page::Keys, Shot::KeyDraft),
         (Page::Keys, Shot::KeyRecording),
         (Page::Dictionary, Shot::LinkedFiles),
+        (Page::Input, Shot::Details),
+        (Page::Live, Shot::Details),
+        (Page::Candidates, Shot::Details),
+        (Page::Conversion, Shot::Details),
+        (Page::Correction, Shot::Details),
+        (Page::Language, Shot::Details),
+        (Page::Symbols, Shot::Details),
+        (Page::Palette, Shot::Details),
     ];
 
     fn suffix(self) -> &'static str {
@@ -123,6 +133,7 @@ impl Shot {
             Shot::GroupedMenu => "-word-classes-open",
             Shot::KeyDraft => "-key-draft",
             Shot::KeyRecording => "-key-recording",
+            Shot::Details => "-details",
             Shot::LinkedFiles => "-linked-files",
         }
     }
@@ -800,10 +811,22 @@ impl App {
 
     // MARK: - ページ
 
+    /// 開いていた詳細設定を閉じ，検索の言葉に合う項目の入っているものを開く
+    fn close_details(&mut self, page: Page) {
+        self.view_values
+            .retain(|path, _| !path.starts_with(pages::DETAILS_PREFIX));
+        for path in pages::details_matching(page, &ffi::window_text(self.search)) {
+            self.view_values
+                .insert(path.to_string(), serde_json::Value::Bool(true));
+        }
+    }
+
     pub(super) fn open_page(&mut self, page: Page) {
         // シートは前のページのコマンドを書いているので，ページを替える前に閉じる
         self.close_sheet();
         let start = Instant::now();
+        // 詳細設定はページを開くたびに閉じる．検索の言葉に合う項目が入っていれば，その詳細設定だけを開いておく
+        self.close_details(page);
         // 編集の画面を開いたままページを作り直すとき(つなぎ直しなど)は，編集の画面を閉じる
         if self.editor.take().is_some() {
             ffi::enable(self.search, true);
@@ -1120,6 +1143,14 @@ impl App {
                     self.nav_indicator.snap(self.nav.items[0].top);
                 }
             }
+        }
+        // 検索の言葉を変えたら，開いているページの詳細設定も合わせる(ページは作り直さない)
+        if !query.trim().is_empty() {
+            for path in pages::details_matching(self.view.page, &query) {
+                self.view_values
+                    .insert(path.to_string(), serde_json::Value::Bool(true));
+            }
+            self.refresh();
         }
         self.arrange();
     }
@@ -2445,6 +2476,7 @@ impl App {
                 }
                 Described::Button => (uia::Role::Button, None, None, None),
                 Described::Toggle(on) => (uia::Role::CheckBox, Some(on), None, None),
+                Described::Disclosure(open) => (uia::Role::Button, None, Some(open), None),
                 Described::Dropdown(label) => (
                     uia::Role::ComboBox,
                     None,
@@ -3073,6 +3105,7 @@ impl App {
                 | Shot::KeyDraft
                 | Shot::KeyRecording
                 | Shot::LinkedFiles
+                | Shot::Details
         ) {
             std::collections::HashSet::new()
         } else {
@@ -3120,6 +3153,13 @@ impl App {
         let dpi = self.theme.dpi;
         self.reload_theme(dpi);
         self.open_page(page);
+        if shot == Shot::Details {
+            for path in pages::all_details(page) {
+                self.view_values
+                    .insert(path.to_string(), serde_json::Value::Bool(true));
+            }
+            self.refresh();
+        }
         // 打ちかけの書き方で絞り込んだ状態: 単語の欄に「締切 {da」を打ったことにする(ウィンドウの処理の中なので知らせを自分で映す)
         if shot == Shot::Typing {
             if let Some(field) = self.view.first_template_field() {
@@ -4533,6 +4573,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
             // 描く前に済んだことにする．描いたあとにすると，描く中で頼んだ次のフレーム(動き)が打ち消されて止まる
             ffi::validate(window);
             with_app(App::paint);
+            ffi::paint_children(window);
             Some(LRESULT(0))
         }
         WM_SIZE => {
@@ -4689,6 +4730,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
         WM_COMMAND => {
             let control = HWND(lparam.0 as *mut _);
             if high_word(wparam.0) == EN_CHANGE {
+                edit::changed(control);
                 with_app(|app| app.field_changed(control));
             }
             Some(LRESULT(0))

@@ -48,7 +48,10 @@ struct AboutPage: View {
                 }
                 if let open = model.openOnboarding {
                     LabeledContent(UIStrings.Onboarding.redoLabel) {
-                        Button(UIStrings.Onboarding.redo, action: open)
+                        Button(UIStrings.Onboarding.redo) { open(.setup) }
+                    }
+                    LabeledContent(UIStrings.Onboarding.tourLabel) {
+                        Button(UIStrings.Onboarding.tour) { open(.tour) }
                     }
                 }
             }
@@ -56,6 +59,12 @@ struct AboutPage: View {
             if model.checkForUpdates != nil {
                 Section {
                     ResettableToggle(model: model, title: UIStrings.More.checksForUpdates, keyPath: \.checksForUpdates)
+                }
+            }
+            if let statuses = model.modelStatuses?() {
+                Section(UIStrings.More.models) {
+                    LabeledContent(UIStrings.More.zenzai, value: UIStrings.More.modelStatus(statuses.main))
+                    LabeledContent(UIStrings.More.jinen, value: UIStrings.More.modelStatus(statuses.second))
                 }
             }
             Section {
@@ -67,7 +76,7 @@ struct AboutPage: View {
                     Text(UIStrings.More.noticesMissing).foregroundStyle(.secondary)
                 }
             } header: {
-                Text(UIStrings.More.acknowledgements)
+                SettingsHeading(UIStrings.More.acknowledgements)
             }
         }
         .formStyle(.grouped)

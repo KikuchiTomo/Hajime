@@ -11,7 +11,7 @@ const BLEED: f32 = 1.0;
 /// 見本に描く候補のウィンドウ
 #[derive(Debug, Clone, Copy)]
 pub enum Shown<'a> {
-    /// 外観の見本の分岐図(sample::branch)
+    /// 外観の見本の分岐図(sample::theme_branch)
     Sample,
     Branch(&'a ipc::BranchMap),
     List(&'a ipc::CandidateList),
@@ -21,6 +21,10 @@ pub enum Shown<'a> {
     Note(&'a ipc::Note),
     /// モード表示(初期設定の実演の「あ」「A」)
     Mode(&'a str),
+    /// 入力中の予測(初期設定の見本)
+    Prediction(&'a ipc::Prediction),
+    /// 入力中の読み(初期設定の見本)
+    Reading(&'a str),
     /// 絵文字と記号のパレット(設定の画面のパレットの見本)
     Palette(&'a ipc::PalettePanel),
 }
@@ -45,9 +49,26 @@ pub(super) fn scene(
 ) -> scene::Scene {
     let look = Look::new(theme, font_size);
     match shown {
-        Shown::Sample => scene::branch_map(&sample::branch(), &look, measure),
-        Shown::Branch(map) => scene::branch_map(map, &look, measure),
-        Shown::List(list) => scene::candidate_list(list, &look, measure),
+        Shown::Sample => scene::branch_map(&sample::theme_branch(), &look, measure),
+        // 語の意味を吹き出しに出す設定なら，本物では別のウィンドウの吹き出しも並べて描く(初期設定の見本)
+        Shown::Branch(map) => {
+            let window = scene::branch_map(map, &look, measure);
+            match scene::bubble::for_branch(map, &window) {
+                Some((note, others, row)) => {
+                    scene::bubble::beside(window, note, others, row, &look, measure)
+                }
+                None => window,
+            }
+        }
+        Shown::List(list) => {
+            let window = scene::candidate_list(list, &look, measure);
+            match scene::bubble::for_list(list, &window) {
+                Some((note, others, row)) => {
+                    scene::bubble::beside(window, note, others, row, &look, measure)
+                }
+                None => window,
+            }
+        }
         Shown::CompactList(list) => scene::candidate_list(
             list,
             &Look {
@@ -58,6 +79,8 @@ pub(super) fn scene(
         ),
         Shown::Note(note) => scene::note(note, &look, measure),
         Shown::Mode(label) => scene::mode(label, &look, measure),
+        Shown::Prediction(prediction) => scene::prediction(prediction, &look, measure),
+        Shown::Reading(text) => scene::reading(text, &look, measure),
         Shown::Palette(panel) => {
             let layout = crate::palette::layout::Layout::new(panel, theme, measure);
             crate::palette::scene::palette(

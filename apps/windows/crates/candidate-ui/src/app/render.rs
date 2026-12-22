@@ -520,10 +520,7 @@ fn contains(collection: Option<&IDWriteFontCollection>, family: &str) -> bool {
 /// 配布物に入れた書体を読み込んだ書体の集まり．OS に入れずにこのプロセスだけで使う(DirectWrite の書体の組．Windows 10 1703 から)．
 /// 書体のファイルが無い・読めないときは None
 fn bundled_fonts(dwrite: &IDWriteFactory) -> Option<IDWriteFontCollection> {
-    let directory = std::env::current_exe()
-        .ok()?
-        .parent()?
-        .join(BUNDLED_FONT_DIRECTORY);
+    let directory = ipc::installation::program_folder()?.join(BUNDLED_FONT_DIRECTORY);
     let factory: IDWriteFactory5 = dwrite.cast().ok()?;
     // SAFETY: 作ったばかりの COM の参照を使う．ファイルの場所の文字列は呼び出しのあいだ有効
     unsafe {

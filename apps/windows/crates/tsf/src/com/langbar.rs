@@ -48,6 +48,12 @@ pub trait Actions {
     fn open_handwriting(&self);
     /// 絵文字と記号のパレットを前に見ていた種類で開く(組み立て中の文字を確定してから)
     fn open_palette(&self);
+    /// メニューを出す直前に，入力先で選んでいる範囲を覚える．メニューが前に出ると選択を外すアプリがあるため(「再変換」で使う)
+    fn remember_selection(&self);
+    /// 覚えた範囲を忘れる(メニューを閉じて，選んだ項目を行ったあと)
+    fn forget_selection(&self);
+    /// 再変換(キーの「再変換」と同じ)
+    fn reconvert(&self);
     /// 単語の登録．入力先で選んでいる文字を読み，設定の画面のユーザー辞書の登録で開いてもらう
     fn register_word(&self);
     fn toggle_mode(&self);
@@ -216,10 +222,13 @@ pub enum Anchor {
 /// 入力メニューを at に出し，選んだ項目を行う(タスクバーの右クリックと，キーで入力位置に出すときで同じ項目・同じ扱いにする)
 pub fn show_menu(actions: &dyn Actions, at: Anchor) -> Result<()> {
     let items = menu::items(actions.menu_settings().as_ref());
-    if let Some(id) = popup(&items, at)? {
-        select(actions, id);
+    actions.remember_selection();
+    let chosen = popup(&items, at);
+    if let Ok(Some(id)) = &chosen {
+        select(actions, *id);
     }
-    Ok(())
+    actions.forget_selection();
+    chosen.map(|_| ())
 }
 
 /// メニューで選んだ項目を行う
@@ -228,6 +237,7 @@ fn select(actions: &dyn Actions, id: u32) {
         Some(menu::Selection::Command(command)) => actions.run(command),
         Some(menu::Selection::Handwriting) => actions.open_handwriting(),
         Some(menu::Selection::Palette) => actions.open_palette(),
+        Some(menu::Selection::Reconvert) => actions.reconvert(),
         Some(menu::Selection::RegisterWord) => actions.register_word(),
         Some(menu::Selection::CheckForUpdates) => {
             let _ = super::launch::start_with(

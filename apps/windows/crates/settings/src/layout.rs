@@ -184,7 +184,7 @@ pub fn layout(
             .iter()
             .flat_map(|section| &section.rows)
             .filter(|row| row.example.is_some() && shows_example(row))
-            .map(|row| metrics.width(row.title, TextKind::Body))
+            .map(|row| metrics.width(row.shown(), TextKind::Body))
             .fold(0.0, f32::max);
         example_titles[start..end].fill(widest);
         start = end;
@@ -202,6 +202,8 @@ pub fn layout(
         // まとまりの行は 1 枚のカードに区切り線で並べる(macOS の Form の grouped)．行と行のあいだは空けない
         if shown > 0 {
             y += size::SECTION_GAP;
+        } else if section.title.is_some() {
+            y += size::FIRST_SECTION_GAP;
         }
         shown += 1;
         let title = section.title.map(|_| {
@@ -408,8 +410,9 @@ fn place(
         Control::Dictionaries(list) => {
             place_dictionaries(position, row, *list, notes, frame, metrics)
         }
+        Control::Details(_) => place_details(position, row, frame),
         Control::Segmented(choices) => place_segments(position, choices, frame, metrics),
-        Control::Action(_) => place_action(position, row.title, notes, frame, metrics),
+        Control::Action(_) => place_action(position, row.shown(), notes, frame, metrics),
         Control::Buttons(buttons) => {
             let labels: Vec<&str> = buttons.iter().map(|(label, _)| *label).collect();
             place_buttons(position, &labels, frame, metrics)
@@ -534,10 +537,10 @@ fn place_labeled(
     };
     let beside = room - trailing;
     let label_width = if stacked { frame.inner_width() } else { beside };
-    let label_lines = if row.title.is_empty() {
+    let label_lines = if row.shown().is_empty() {
         0
     } else {
-        metrics.lines(row.title, TextKind::Body, label_width)
+        metrics.lines(row.shown(), TextKind::Body, label_width)
     };
     // 名前の横の候補の見本．まとまりの中でいちばん長い名前のあとにそろえて置き，
     // 名前の 1 行目の横に収まらなければ，名前の下の行に置く
@@ -743,6 +746,21 @@ fn flow(widths: &[f32], inner: f32) -> Vec<Vec<(f32, f32)>> {
         }
     }
     lines
+}
+
+/// 「詳細設定」の見出し．行のどこを押しても開け閉めする．左に開いているかの印，右に「変更あり」を置く
+fn place_details(position: usize, row: &Row, frame: Frame) -> CardLayout {
+    let mut card = empty(frame.card(size::ROW_HEIGHT), position);
+    let left = frame.inner_left();
+    let top = frame.y + (size::ROW_HEIGHT - size::BODY_LINE_HEIGHT) / 2.0;
+    card.icon = Rect::new(left, top, size::CHEVRON_SIZE, size::BODY_LINE_HEIGHT);
+    let text = left + size::CHEVRON_SIZE + space::INLINE;
+    let half = (frame.inner_right() - text).max(0.0) / 2.0;
+    if !row.shown().is_empty() {
+        card.label = Rect::new(text, top, half, size::BODY_LINE_HEIGHT);
+    }
+    card.control = Rect::new(text + half, top, half, size::BODY_LINE_HEIGHT);
+    card
 }
 
 /// 1 つのカードに並べる操作のボタン
@@ -1623,6 +1641,11 @@ mod tests {
                 assert!(card.card.y >= last);
                 assert!(card.control.x > card.label.x);
                 assert!(card.label.max_x() <= card.control.x);
+                // 詳細設定の見出しには既定に戻すボタンが無い
+                if card.reset.width == 0.0 {
+                    last = card.card.max_y();
+                    continue;
+                }
                 // 既定に戻すボタンは部品の左で，名前に重ならない
                 assert!(card.reset.max_x() <= card.control.x);
                 assert!(card.label.max_x() <= card.reset.x);
@@ -1659,15 +1682,19 @@ mod tests {
         let layout = all(Page::Input, 360.0);
         for card in layout.sections.iter().flat_map(|section| &section.cards) {
             assert!(card.label.width > 0.0, "{card:?}");
+            // 詳細設定の見出しは，狭くても 1 行に収める
+            if card.reset.width == 0.0 {
+                continue;
+            }
             assert!(card.control.y >= card.label.max_y());
             assert!(card.control.max_y() <= card.card.max_y());
             assert!(card.control.max_x() <= card.card.max_x());
         }
     }
 
-    /// 変換のページの「絵文字」の 2 つの切り替え(名前の横に候補の見本を添える行)
+    /// 絵文字と記号のページの「絵文字」の 2 つの切り替え(名前の横に候補の見本を添える行)
     fn example_cards(width: f32) -> Vec<CardLayout> {
-        let page = sections(Page::Conversion).unwrap();
+        let page = sections(Page::Symbols).unwrap();
         let layout = layout(&page, width, |_| true, |_| true, &Estimate);
         page.iter()
             .zip(&layout.sections)
@@ -1711,7 +1738,7 @@ mod tests {
 
     #[test]
     fn 絵文字の見本は項目の名前と同じ左の端から置く() {
-        let page = sections(Page::Conversion).unwrap();
+        let page = sections(Page::Symbols).unwrap();
         let layout = layout(&page, 900.0, |_| true, |_| true, &Estimate);
         let cards: Vec<(&Row, &CardLayout)> = page
             .iter()
@@ -1736,7 +1763,7 @@ mod tests {
     }
 
     #[test]
-    fn 補正のページの見本のタグはまとまりをまたいで左の端をそろえる() {
+    fn タイプミスのページの見本のタグはまとまりの中で左の端をそろえる() {
         let page = sections(Page::Correction).unwrap();
         let layout = layout(&page, 900.0, |_| true, |_| true, &Estimate);
         let xs: Vec<f32> = page
@@ -1751,13 +1778,15 @@ mod tests {
                     .collect::<Vec<_>>()
             })
             .collect();
+        // 誤って記憶した語句の候補の 2 つ．見出しで区切った手の位置のずれとはそろえない
         assert_eq!(xs.len(), 3);
-        assert!(xs.iter().all(|x| *x == xs[0]));
+        assert_eq!(xs[0], xs[1]);
+        assert!(xs[2] > xs[0]);
     }
 
     #[test]
-    fn 見出しで区切ったまとまりの見本とは左の端をそろえない() {
-        let page = sections(Page::Conversion).unwrap();
+    fn 見本が一つだけのまとまりでは名前のすぐ後ろに置く() {
+        let page = sections(Page::Candidates).unwrap();
         let layout = layout(&page, 900.0, |_| true, |_| true, &Estimate);
         let cards: Vec<(&str, CardLayout)> = page
             .iter()
@@ -1766,24 +1795,18 @@ mod tests {
                 placed
                     .cards
                     .iter()
-                    .filter(|card| {
-                        matches!(
-                            section.rows[card.row].path,
-                            "listSegmentAlternatives" | "emojiConversion"
-                        )
-                    })
+                    .filter(|card| matches!(section.rows[card.row].path, "listSegmentAlternatives"))
                     .map(|card| (section.rows[card.row].path, card.clone()))
                     .collect::<Vec<_>>()
             })
             .collect();
-        assert_eq!(cards.len(), 2);
-        // 「候補」のまとまりの見本は 1 つだけなので，名前のすぐ後ろに置く(「絵文字」の見本の列にはそろえない)
+        assert_eq!(cards.len(), 1);
         let (_, segment) = cards
             .iter()
             .find(|(path, _)| *path == "listSegmentAlternatives")
             .unwrap();
         let title = Estimate.width(
-            crate::strings::more::LIST_SEGMENT_ALTERNATIVES,
+            crate::strings::arrange::LIST_SEGMENT_ALTERNATIVES,
             TextKind::Body,
         );
         assert_eq!(segment.icon.x, segment.label.x + title + space::GROUP);
@@ -2083,17 +2106,17 @@ mod tests {
 
     #[test]
     fn 操作のボタンはカードの左に置き名前の幅に合わせる() {
-        let layout = all(Page::Conversion, 800.0);
+        let layout = all(Page::Learned, 800.0);
         let card = layout.sections.last().unwrap().cards.last().unwrap();
         assert_eq!(card.control.x, card.card.x + size::CARD_PADDING_X);
-        assert!(card.control.width >= Estimate.width("学習した内容を消去", TextKind::Body));
+        assert!(card.control.width >= Estimate.width("すべて消去", TextKind::Body));
     }
 
     #[test]
     fn 一覧は入力欄とボタンを表の上に並べ_検索欄とファイルのボタンを表の下に置く() {
         let layout = all(Page::Correction, 800.0);
-        // 0 は修正の対象，1 は手のずれ
-        let card = &layout.sections[2].cards[0];
+        // 置き換えの一覧
+        let card = &layout.sections[3].cards[0];
         // 入力欄 2 つ・追加・キャンセル・検索欄・削除・インポート・エクスポート
         assert_eq!(card.parts.len(), 8);
         for pair in card.parts[..4].windows(2) {

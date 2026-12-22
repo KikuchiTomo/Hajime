@@ -17,7 +17,7 @@ struct BranchKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = BranchKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { $0.command == .enterBranch })
-            #expect(try upgraded(previous) == preset.keymap)
+            #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
         }
         for preset in [KeymapPreset.standard, .emacs, .vim] {
             #expect(preset.keymap.command(for: KeyStroke(.right), in: .converting) == .enterBranch)

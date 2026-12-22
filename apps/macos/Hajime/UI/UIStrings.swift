@@ -107,7 +107,7 @@ enum UIStrings {
         static let macroPattern = "書式"
         static let macrosEmpty = "変換マクロはありません"
         static let invalidMacro = "{text} か {reading} を含めてください"
-        static let macroSkipsSameReading = "かなの単語では読み付きのマクロを省略"
+        static let macroSkipsSameReading = "読み付きのマクロを省略"
         static let tryMacros = "変換マクロを試す"
         static let tryMacroWord = "試す単語"
         static let tryMacroReading = "読み"
@@ -741,10 +741,148 @@ enum UIStrings {
         static let noMatches = "一致する項目はありません"
     }
 
+    /// 設定の画面の並び(ページ・節・詳細設定)だけで使う文言
+    enum Arrange {
+        /// 節の下の，細かい調整を入れる折りたたみ
+        static let details = "詳細設定"
+        static let livePage = "ライブ変換と予測"
+        static let candidatesPage = "候補"
+        static let conversionPage = "変換"
+        static let emojiAndSymbolsPage = "絵文字と記号"
+        static let palettePage = "パレット"
+        static let commandsPage = "コマンドと変換マクロ"
+        static let learningPage = "学習"
+        /// 節の見出し
+        static let punctuationAndSymbols = "句読点と記号"
+        static let letters = "英字"
+        static let commit = "確定"
+        static let keypad = "テンキー"
+        static let inputMode = "入力モード"
+        static let prediction = "予測"
+        static let display = "表示"
+        static let tree = "ツリー表示"
+        static let listAndGrid = "一覧と表"
+        static let order = "並び順"
+        static let meaning = "意味と同音語"
+        static let expression = "表現の指摘"
+        static let uncertain = "誤変換の可能性"
+        static let remembered = "誤って記憶した語句の候補"
+        static let experimental = "試験的な機能"
+        static let englishCandidates = "英単語の候補"
+        static let editors = "エディタとターミナル"
+        static let games = "ゲーム"
+        static let symbols = "記号"
+        static let learnedList = "学習した内容"
+        /// 見出しで分かる言葉を省いた，ページの中での項目の名前．検索・同期の一覧・読み上げでは省かない名前を使う
+        static let keypadDirect = "数字を半角で確定"
+        static let keypadCalculation = "Enter で計算"
+        static let showsModeIndicator = "切り替えを表示"
+        static let modeIndicatorDuration = "表示時間"
+        static let predictionKeepsComposing = "選択時に確定しない"
+        static let predictionDelay = "待ち時間"
+        static let predictionPrefersHistory = "入力履歴を優先"
+        static let presentation = "表示方法"
+        static let branchCandidates = "候補数"
+        static let fewerItems = "簡略化"
+        static let branchSegments = "文節数"
+        static let branchWidth = "幅"
+        static let branchShrinkDelay = "縮小の待ち時間"
+        static let branchHintsAlways = "キーの案内を常に表示"
+        static let meaningPlacement = "位置"
+        static let meaningSenseLimit = "数"
+        static let rereading = "別の候補を表示"
+        static let rereadingDelay = "待ち時間"
+        static let misreadings = "読み違い"
+        static let looseReadings = "カタカナ語"
+        static let phoneticSpelling = "英単語"
+        static let handShift = "手の位置のずれを修正"
+        static let restrainsLiveConversion = "入力停止後に変換"
+        static let autoDirectMode = "英数入力に切り替え"
+        static let returnsToDirect = "Enter・Esc で英数に戻す"
+        static let emojiPosition = "位置"
+        static let emojiCount = "数"
+        static let emojiNames = "名前を表示"
+        static let preset = "プリセット"
+        static let clearLearned = "すべて消去"
+        static let syncEnabled = "有効"
+        static let suggestion = "入力中の候補"
+        static let associative = "連想変換"
+        static let predictionDisplay = "表示"
+        static let suggestionDisplay = "表示"
+        static let associationEnabled = "有効"
+        static let associationHint = "案内を表示"
+        static let associationLimit = "候補数"
+        static let operation = "操作"
+        static let precisionAndOrder = "精度と並び順"
+        static let live = "ライブ変換"
+        static let keyHints = "キーの案内"
+        static let numberKeySelection = "数字キーで選択"
+        static let segmentEditKeepsConverting = "再入力時に確定しない"
+        static let listCandidates = "候補数"
+        static let variantRow = "文字種を表示"
+        static let listSegmentAlternatives = "一部が異なる候補"
+        static let meaningEnabled = "表示"
+        static let segmentOrder = "文脈で並べ替え"
+        static let candidateOrder = "2 番目以降も並べ替え"
+        static let branchStartsOnTrunk = "変換直後に文節を選択"
+        static let date = "日付と時刻"
+        static let postalCode = "郵便番号から住所"
+        static let numberForms = "数字の表記"
+        static let parenthesizedNumbers = "括弧・ピリオド付き"
+        static let values = "単位・進数・色の値"
+        static let proofreading = "ら抜き言葉・二重敬語"
+        static let misuse = "誤用"
+        static let dimsAgreedText = "ほかの部分を薄く表示"
+        static let liveEnabled = "有効"
+        static let liveDelay = "待ち時間"
+        static let liveSkipLength = "変換しない文字数"
+        static let englishSkipLength = "変換しない文字数"
+        static let englishTermsShown = "英単語を表示"
+        static let englishWordsInSentence = "文中の英単語も表示"
+        static let commonWordPosition = "よく使う単語の位置"
+        static let otherWordPosition = "ほかの単語の位置"
+        static let otherWordLength = "ほかの単語の文字数"
+        static let inputStyleSection = "入力方式"
+        static let correctionSection = "修正"
+        static let paletteSection = "パレット"
+        static let paletteHistory = "履歴"
+        static let paletteKeys = "開くキー"
+        static let inputStyle = "方式"
+        static let alphanumericSpacing = "英数字との間に空白"
+        static let numberSeparators = "数字の後の句読点"
+        static let alphanumericHyphen = "英数字の後の長音"
+        static let punctuationCommits = "句読点"
+        static let questionExclamationCommits = "？と！"
+        static let cyclesLetterCase = "大文字・小文字を切り替え"
+        static let predictionFromCorrection = "修正後の読みでも予測"
+        static let suggestionSkipCount = "非表示にする候補数"
+        static let correctionScope = "修正する単語"
+        static let lateCorrectionTimeout = "変換後の制限時間"
+        static let terminalCommands = "コマンドを英字で入力"
+        static let escapeToDirect = "Esc で英数入力"
+        static let conversionMacros = "連想変換に表示"
+        static let macroSkipsSameReading = "読み付きを省略"
+        static let paletteEnabled = "有効"
+        static let paletteRecordsHistory = "記録"
+        static let paletteClearHistory = "消去"
+        static let paletteEmojiKey = "絵文字"
+        static let paletteSymbolKey = "記号"
+        static let paletteKaomojiKey = "顔文字"
+        static let paletteKanjiKey = "漢字"
+        static let paletteUnicodeName = "Unicode 名を表示"
+        static let latex = "LaTeX に変換"
+        static let macroSkipsNote = "かなのみの単語では、読みを付けるマクロを表示しません。"
+        static let rereadingNote = "誤変換の可能性がある文節に、別の候補を表示する試験的な機能です。"
+    }
+
     /// 設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方
     enum SearchAlias {
         static let input = ["空白", "全角", "半角", "括弧", "バックスラッシュ"]
-        static let conversion = ["特殊変換", "学習結果", "文脈学習", "校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "タイプミスの修正", "予測変換", "表示項目を減らす", "入力を継続", "もしかして", "補正", "修正"]
+        static let live = ["予測変換", "入力を継続"]
+        static let candidates = ["表示項目を減らす", "Zenzai で候補を並べ替え", "文節違いの候補"]
+        static let conversion = ["校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "変換の見直し"]
+        static let symbols = ["記号に変換", "連続入力", "読み入力"]
+        static let learned = ["学習結果", "文脈学習", "学習した内容"]
         static let correction = ["補正", "修正", "うろ覚え", "発音どおり", "自動補正", "修正の基準", "もしかして", "打ち間違い", "入力ミス", "誤変換"]
         static let language = ["英単語辞書", "常に英語で入力する単語", "常に日本語に変換する単語"]
         static let palette = ["使用履歴", "パレットの外観", "パレットの倍率", "絵文字のパレットを開くキー", "記号のパレットを開くキー", "顔文字のパレットを開くキー", "漢字のパレットを開くキー"]
@@ -844,6 +982,8 @@ enum UIStrings {
         static let numberWidth = "数字幅"
         static let numberSeparators = "数字のあとはピリオドとカンマ"
         static let alphanumericHyphen = "英数字のあとはハイフン"
+        static let numberSeparatorsExample = DefaultSettings.numberSeparatorsExample
+        static let alphanumericHyphenExample = DefaultSettings.alphanumericHyphenExample
         static let keys = "動作"
         static let punctuationCommits = "句読点で確定"
         static let questionExclamationCommits = "？と！で確定"
@@ -990,108 +1130,14 @@ enum UIStrings {
     }
 
     /// 初期設定(初めて使うときに 1 回だけ開く案内)
+    /// 初期設定ウィザードを開き直すところの文(ウィザードの中の文は design/onboarding/pages.json にある)
     enum Onboarding {
-        static let windowTitle = "Hajime IME へようこそ"
-        static let recommended = "推奨"
-        static let back = "戻る"
-        static let next = "次へ"
-        static let skip = "あとで設定する"
-        static let finish = "はじめる"
-        static func step(_ index: Int, of count: Int) -> String { "\(index) / \(count)" }
-        static let redo = "初期設定をやり直す"
         static let redoLabel = "初期設定"
-
-        // a. 英数とかなの切り替え
-        static let modeTitle = "英数とかなの切り替え"
-
-        // 入力モードの表示(macOS だけ)
-        static let indicatorTitle = "入力モードの表示"
-        static let indicatorHajime = "Hajime IME の表示"
-        static let indicatorSystem = "macOS の表示"
-        static let hideSystemIndicator = "macOS の表示を隠す"
-        /// ターミナルで実行するコマンド．macOS が入力位置の下に出す入力ソースの表示を止める(利用者が自分で実行する)
-        static let hideSystemIndicatorCommand = "defaults write -g TSMLanguageIndicatorEnabled -bool false"
-        static let hideSystemIndicatorNote = "ターミナルで実行し、ログインし直すと反映されます。"
-        static let copy = "コピー"
-        static let copied = "コピーしました"
-        static func label(for style: ModeSwitchStyle) -> String {
-            switch style {
-            case .separate: "英数キーとかなキーで分ける"
-            case .single: "1 つのキーで切り替え"
-            }
-        }
-
-        // 更新の確認
-        static let updatesTitle = "更新の確認"
-        static let updatesDetail = "オンにすると、1 日に 1 回まで haji.men に接続して確認します。入力した文字・読み・設定・利用者を識別できる情報は送信しません。"
-        static let updatesAutomatic = "自動で確認する"
-        static let updatesAutomaticDetail = "新しいバージョンがあれば通知します。"
-        static let updatesManual = "自動では確認しない"
-        static let updatesManualDetail = "あとから設定の「情報」で変更できます。"
-
-        // アプリごとの入力モード
-        static let appModesTitle = "アプリごとの入力モード"
-        static let appModesDetail = "設定の「除外設定」で、アプリごとに選択できます。"
-        /// 実演でアプリを切り替えるときに出す名前
-        static let demoNotes = "メモ"
-        static let demoTerminal = "ターミナル"
-        /// 実演で押すキーの名前(キーキャップに出す)
-        static let demoKeyKana = "かな"
-        static let demoKeyEisu = "英数"
-
-        // b. 自動補正
-        static let correctionTitle = "自動補正"
-        static let correctionOff = "修正しない"
-        static func detail(for sensitivity: CorrectionSensitivity) -> String {
-            switch sensitivity {
-            case .cautious: "確実なタイプミスだけを修正し、確実でないものは「もしかして」で知らせます。"
-            case .standard: "よくあるタイプミスを修正します。"
-            case .aggressive: "タイプミスの可能性があれば修正します。"
-            }
-        }
-
-        // c. 外観
-        static let themeTitle = "外観"
-        static let themeDetail = "色やフォントは、あとから設定で変更できます。"
-
-        // d. ライブ変換
-        static let liveTitle = "ライブ変換"
-        static let liveOn = "ライブ変換を使う"
-        static let liveOff = "使わない"
-        static let liveDelay = "変換までの待ち時間"
-
-        // e. 候補の出し方
-        static let presentationTitle = "候補の表示"
-        static func detail(for presentation: CandidatePresentation) -> String {
-            switch presentation {
-            case .automatic: "文節ごとの候補をツリー表示します。"
-            case .segmentList: "選択中の文節の候補を一覧表示します。"
-            case .list: "文全体の候補を一覧表示します。"
-            }
-        }
-        static let initialFocus = "最初に選択する文節"
-
-        // f. 入力する文字
-        static let charactersTitle = "入力する文字"
-
-        // g. 機能の紹介
-        static let featuresTitle = "便利な機能"
-        static let extrasTitle = "そのほかの機能"
-        static let macros = "変換マクロ"
-        static let macrosDetail = "変換中に Shift + Space を押すと、単語を「」で囲んだ形や、ルビを付けた形を選べます。"
-        static let dynamicDictionary = "書式の展開"
-        static let dynamicDictionaryDetail = "単語に {datetime:YYYY/MM/DD} などを記述すると、入力時の値に変わります。"
-        static let commands = "コマンド"
-        static let commandsDetail = "登録した読みを変換して候補を選ぶと、アプリや Web ページが開きます。設定の「コマンド」で登録できます。"
-        static let commandsExample = "Claude を開く"
-        static let association = "連想変換"
-        static let associationDetail = "Shift + Space で、類義語と関連語を表示します。"
-        static let calculation = "計算"
-        static let calculationDetail = "「1+2*3=」と入力すると、計算結果を候補に表示します。"
-        static let postalCode = "郵便番号"
-        static let postalCodeDetail = "郵便番号を住所に変換します。"
-        static let date = "日付と時刻"
-        static let dateDetail = "「きょう」「いま」「なう」を日付と時刻に変換します。"
+        static let redo = "初期設定をやり直す"
+        static let tourLabel = "機能の紹介"
+        static let tour = "機能の紹介を表示"
+        /// ウィザードの「入力ソースは、%@ で切り替えられます。」に入れる，切り替える場所
+        static let inputMenu = "メニューバーの入力メニュー"
     }
 
     enum Menu {
@@ -1101,6 +1147,8 @@ enum UIStrings {
         static let learningPause = "学習を一時停止"
         static let handwriting = "手書き入力"
         static let palette = "絵文字と記号"
+        static let reconvert = "再変換"
+        static let tour = "機能の紹介…"
         static let checkForUpdates = "更新を確認…"
         static let registerWord = "単語の登録…"
         static let userDictionary = "ユーザー辞書…"
@@ -1202,6 +1250,7 @@ enum UIStrings {
         static let predictionFromCorrection = "修正後の読みからも予測"
         static let predictionDelay = "予測の待ち時間"
         static let predictionKeepsComposing = "予測の選択時に確定しない"
+        static let segmentEditEnterKeepsConverting = "文節の再入力時に確定しない"
         static let hiddenPredictions = "予測に表示しない語句"
         static let hiddenPredictionPlaceholder = "語句"
         static let hiddenPredictionsEmpty = "登録した語句はありません"
@@ -1457,7 +1506,7 @@ enum UIStrings {
         static let lateCorrectionTimeout = "変換後の修正の制限時間"
         static let remembersRejectedCorrections = "修正の取り消しを学習"
         static let rereadingSection = "変換の見直し"
-        static let rereading = "誤変換の可能性がある文節に別の候補を表示(試験的)"
+        static let rereading = "誤変換の可能性の表示(試験的)"
         static let rereadingDelay = "別の候補の待ち時間"
         static let dimsAgreedText = "別の候補がない部分を薄く表示"
 
@@ -1478,9 +1527,9 @@ enum UIStrings {
         static let exportCSV = "CSV をエクスポート…"
         static let exportCSVFileName = "hajime-exclusions.csv"
         static let terminalCommands = "ターミナルでコマンドを英字で入力"
-        static let restrainsLiveConversionInCode = "エディタとターミナルでは入力停止後に変換"
+        static let restrainsLiveConversionInCode = "ターミナルなどで入力停止後に変換"
         static let autoDirectModeInGames = "ゲームでは英数入力に切り替え"
-        static let returnsToDirectInGames = "ゲームでは Enter か Esc で英数入力に戻す"
+        static let returnsToDirectInGames = "ゲームで Enter・Esc 後に英数入力"
         static let behavior = "動作"
         static let apps = "アプリ"
         static func importedRules(_ count: Int) -> String { "\(count) 件を追加しました" }
@@ -1496,6 +1545,7 @@ enum UIStrings {
         static let colors = "色"
         static let surface = "背景"
         static let text = "文字"
+        static let textDetail = "説明の文字"
         static let textMuted = "補助の文字"
         static let selection = "選択中の背景"
         static let selectionText = "選択中の文字"
@@ -1523,6 +1573,7 @@ enum UIStrings {
         static func lowContrast(_ pair: CustomTheme.ContrastPair, ratio: Double) -> String {
             let name = switch pair {
             case .text: text
+            case .textDetail: textDetail
             case .textMuted: textMuted
             case .selectionText: selectionText
             case .correction: correction
@@ -1555,6 +1606,18 @@ enum UIStrings {
         static func versionValue(_ version: String) -> String { "v\(version) (macOS)" }
         static let checkForUpdates = "更新を確認"
         static let checksForUpdates = "更新を自動で確認"
+        /// 2 つの AI モデルの状態
+        static let models = "AI モデル"
+        static let zenzai = "Zenzai"
+        static let jinen = "Jinen"
+        static func modelStatus(_ status: LanguageModelStatus) -> String {
+            switch status {
+            case .available: "使用可能"
+            case .unused: "使用しない"
+            case .missing: "ファイルなし"
+            case .failed: "読み込みに失敗"
+            }
+        }
         static let acknowledgements = "謝辞"
         static let noticesMissing = "謝辞のファイルが見つかりません"
         static let licenseText = "ライセンス全文"
@@ -1599,6 +1662,7 @@ extension UIStrings {
             "suggestionDisplay": Choice.suggestionDisplay, "predictionDisplay": Choice.predictionDisplay, "predictionPrefersHistory": Choice.predictionPrefersHistory,
             "predictionFromCorrection": Choice.predictionFromCorrection, "hiddenPredictions": Choice.hiddenPredictions, "suggestionSkipCount": More.suggestionSkipCount,
             "predictionDelay": Choice.predictionDelay, "predictionKeepsComposing": Choice.predictionKeepsComposing,
+            "segmentEditEnterKeepsConverting": Choice.segmentEditEnterKeepsConverting,
             "listCandidatesPerPage": More.listCandidates, "branchCandidatesPerPage": More.branchCandidates, "candidateGridColumns": More.gridColumns, "expandsGridOnPaging": More.expandsGridOnPaging,
             "contextualSegmentCandidates": More.contextualSegmentCandidates, "listSegmentAlternatives": More.listSegmentAlternatives,
             "liveConversionDelay": More.liveConversionDelay, "liveConversionSkipLength": More.liveConversionSkipLength, "englishSkipLength": More.englishSkipLength, "correctionDelay": More.correctionDelay, "rereading": More.rereading, "rereadingDelay": More.rereadingDelay, "dimsAgreedText": More.dimsAgreedText, "reviewCorrectionTimeout": More.reviewCorrectionTimeout,

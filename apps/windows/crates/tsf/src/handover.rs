@@ -18,7 +18,7 @@ const RESENT_WINDOW: Duration = Duration::from_millis(500);
 const SAME_STROKE: Duration = Duration::from_millis(50);
 
 /// キーがアプリに入れる文字．Ctrl か Alt を押したキーと，文字を入れないキーは None
-fn typed_text(input: &KeyInput) -> Option<&str> {
+pub fn typed_text(input: &KeyInput) -> Option<&str> {
     if input.modifiers.control || input.modifiers.alt {
         return None;
     }

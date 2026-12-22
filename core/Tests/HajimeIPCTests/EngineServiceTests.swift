@@ -449,6 +449,8 @@ struct EngineServiceTests {
         // Jinen モデルを名前で頼んだときだけ，「自動」で決めた大きさを添える(まだ決めていなければ null)
         #expect(fields(.readSettingsFields(names: ["jinenModel"], defaults: false), from: id)
                 == ["jinenModel": .string("automatic"), SettingsFields.automaticJinenModelName: .null])
+        // AI モデルの状態は，その名前だけで頼んだときに答える(分からなければ null)
+        #expect(fields(.readSettingsFields(names: [SettingsFields.modelStatusesName], defaults: false), from: id) == [SettingsFields.modelStatusesName: .null])
         let unknown = service.handle(WireRequest(id: 21, body: .readSettingsFields(names: ["password"], defaults: false)), from: id)
         #expect(unknown.body == .error(code: .malformed))
     }
@@ -764,6 +766,8 @@ struct EngineServiceTests {
 
     @Test("入力方式を切り替えたら，モード表示に入力方式を出す．出さない設定なら出さない")
     func styleIndicator() throws {
+        // 既定は OS で違う(macOS はオフ)
+        try settings.update { $0.showsModeIndicator = true }
         let id = greeted()
         let session = try open(id)
         // 入力方式はメニューではなくキー(既定は Option+かな で順に切り替える)と設定の画面で変える
@@ -804,7 +808,7 @@ struct EngineServiceTests {
     @Test("使っているカスタムテーマの色と形を運ぶ")
     func customThemePresentation() throws {
         let theme = CustomTheme(id: "sunset", name: "夕焼け", base: .washi, surface: HexColor("#2B1B17")!, text: HexColor("#FFE8D6")!,
-                                textMuted: HexColor("#C9A68F")!, selection: HexColor("#FF7A3D")!, selectionText: HexColor("#1A0E0A")!,
+                                textDetail: HexColor("#B49682")!, textMuted: HexColor("#C9A68F")!, selection: HexColor("#FF7A3D")!, selectionText: HexColor("#1A0E0A")!,
                                 correction: HexColor("#FFD23F")!, line: HexColor("#6B4A3E")!, fontName: "Yu Mincho", cornerRadius: 4, branchStyle: .straight)
         try settings.update {
             $0.customThemes = [theme]
@@ -814,6 +818,7 @@ struct EngineServiceTests {
         #expect(custom.base == "washi")
         #expect(custom.surface == WireColor(red: 0x2B, green: 0x1B, blue: 0x17))
         #expect(custom.line == WireColor(red: 0x6B, green: 0x4A, blue: 0x3E))
+        #expect(custom.textDetail == WireColor(red: 0xB4, green: 0x96, blue: 0x82))
         #expect(custom.fontName == "Yu Mincho")
         #expect(custom.cornerRadius == 4)
         #expect(custom.straightBranches)
@@ -909,6 +914,13 @@ struct EngineServiceTests {
             return
         }
         #expect(operations.contains(.requestReconversion(maximumLength: UInt32(DefaultSettings.maximumReconversionLength))))
+        // 入力メニューの「再変換」も，キーと同じ答えを返す
+        guard case .edit(true, let menu, _) = service.handle(
+            WireRequest(id: 79, body: .requestReconversion(session: session, context: Self.field)), from: id).body else {
+            Issue.record("入力メニューの再変換に edit で答えない")
+            return
+        }
+        #expect(menu.contains(.requestReconversion(maximumLength: UInt32(DefaultSettings.maximumReconversionLength))))
         sent.value.removeAll()
         guard case .edit(true, _, let state) = service.handle(
             WireRequest(id: 80, body: .reconvert(session: session, text: "変換", reading: "へんかん", context: Self.field)), from: id).body else {

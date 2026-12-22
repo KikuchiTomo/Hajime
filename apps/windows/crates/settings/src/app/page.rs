@@ -366,6 +366,9 @@ pub struct Extras {
     /// 同期のフォルダの名前と最後に同期した時刻(出す形)
     pub sync_folder: String,
     pub last_synced: String,
+    /// 変換に使う AI モデルと，合議の相手の AI モデルの状態(core の LanguageModelStatus の値)
+    pub main_model: String,
+    pub second_model: String,
     /// 項目ごとの同期の表(項目・範囲)
     pub sync_fields: Vec<Vec<String>>,
     /// リンクしたファイルの名前・フォルダ・状態の文(一覧と同じ並び)
@@ -417,6 +420,8 @@ pub enum Part {
     /// 既定に戻すボタン
     Reset,
     Toggle,
+    /// 「詳細設定」の見出し(行の全体)
+    Details,
     /// 値を選ぶドロップダウン(選択肢・数・秒・ひな形)
     Dropdown,
     /// 操作のボタン
@@ -487,6 +492,8 @@ pub struct Element {
 /// 読み上げに見せる部品の種類
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Described {
+    /// 開け閉めする見出し(開いているか)
+    Disclosure(bool),
     Button,
     Toggle(bool),
     /// 選んでいる選択肢の名前
@@ -889,7 +896,7 @@ impl RowState {
             }
             // カスタムテーマの行は利用者の付けた名前
             (Control::CustomTheme(_), _) => self.text.clone(),
-            _ => self.row.title.to_string(),
+            _ => self.row.shown().to_string(),
         }
     }
 
@@ -1415,6 +1422,7 @@ impl RowState {
             Part::PreviewChip(index) => self.chip_areas.get(index).copied(),
             Part::Entry(index, part) => self.dictionaries.as_ref()?.part_rect(index, part),
             Part::Import => card.parts.first().copied(),
+            Part::Details => Some(card.card),
             Part::Toggle
             | Part::Dropdown
             | Part::Action
@@ -1451,6 +1459,7 @@ impl RowState {
         let mut parts = Vec::new();
         match &self.row.control {
             Control::Toggle => parts.push(Part::Toggle),
+            Control::Details(_) => parts.push(Part::Details),
             Control::Choice(_) | Control::ThemeFont(_) => parts.push(Part::Dropdown),
             Control::Stepper(_) => parts.extend([Part::Decrement, Part::Increment]),
             Control::Seconds(_) | Control::Slider(_) => parts.push(Part::Slider),
@@ -1637,7 +1646,7 @@ impl RowState {
             Part::Action => match self.row.control {
                 Control::Version => more::CHECK_FOR_UPDATES,
                 Control::LabeledAction(_, label) | Control::InfoAction(_, _, label) => label,
-                _ => self.row.title,
+                _ => self.row.shown(),
             },
             Part::Button(index) => match self.row.control {
                 Control::Buttons(buttons) => buttons.get(index).map_or("", |(label, _)| label),
@@ -2128,11 +2137,25 @@ impl PageView {
 
     /// 値を部品に映し，出す・使える状態を決める
     pub fn sync(&mut self, values: &impl Values, extras: &Extras, now: f64) {
+        // 詳細設定の中に既定から変えた項目があれば，閉じていても見出しに「変更あり」を出す．一覧は，1 行でもあれば変えたとみなす
+        let changed: std::collections::HashSet<&'static str> = self
+            .rows
+            .iter()
+            .filter(|row| {
+                let path = row.row.path;
+                (row.row.has_value() || matches!(row.row.control, Control::List(..)))
+                    && !path.is_empty()
+                    && values.is_readable(path)
+                    && !values.is_default(path)
+            })
+            .filter_map(|row| row.row.details)
+            .collect();
         for row in &mut self.rows {
             let condition = |condition| {
                 pages::holds(condition, |path| values.text(path), |path| values.on(path))
             };
             row.visible = row.row.visible.is_none_or(condition)
+                && row.row.details.is_none_or(|path| values.on(path))
                 && (row.row.control != Control::KeymapReport || !extras.keymap_report.is_empty());
             row.shows_example = row.row.example_visible.is_none_or(condition);
             row.readable = row.row.path.is_empty() || values.is_readable(row.row.path);
@@ -2151,6 +2174,14 @@ impl PageView {
                         );
                         row.on = on;
                     }
+                }
+                Control::Details(path) => {
+                    row.on = values.on(path);
+                    row.text = if changed.contains(path) {
+                        features::CHANGED.to_string()
+                    } else {
+                        String::new()
+                    };
                 }
                 Control::ThemeFont(part) => {
                     let (items, choice) =
@@ -2241,6 +2272,15 @@ impl PageView {
                         .get(*index)
                         .cloned()
                         .unwrap_or_default()
+                }
+                Control::Info(Info::ModelStatus { main })
+                | Control::InfoAction(Info::ModelStatus { main }, ..) => {
+                    let status = if *main {
+                        &extras.main_model
+                    } else {
+                        &extras.second_model
+                    };
+                    row.text = crate::strings::more::model_status(status).to_string()
                 }
                 Control::KeymapReport => {
                     row.text = extras.keymap_report.clone();
@@ -2675,7 +2715,24 @@ impl PageView {
             Part::Reset => format!("{} {}", row.row.title, features::RESTORE_DEFAULT),
             Part::Decrement => format!("{} {}", row.row.title, text::DECREASE),
             Part::Increment => format!("{} {}", row.row.title, text::INCREASE),
-            Part::Slider => row.title(),
+            Part::Slider => row.row.title.to_string(),
+            // どの節の詳細設定かが分かるように，節の見出し(無ければ 1 つ目の項目の名前)を付けて読む．変えた項目があることも伝える
+            Part::Details => {
+                let section = self.sections.get(row.section);
+                let heading = section
+                    .and_then(|section| {
+                        section
+                            .title
+                            .or_else(|| section.rows.first().map(|row| row.title))
+                    })
+                    .filter(|heading| !heading.is_empty())
+                    .unwrap_or(self.page.title());
+                [heading, row.row.title, row.text.as_str()]
+                    .into_iter()
+                    .filter(|text| !text.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("、")
+            }
             Part::Filter => keys::STATE.to_string(),
             // 絞り込んでいるあいだは，外すことと絞り込んでいるキーを読む
             Part::KeySearch => match row.key_chip() {
@@ -2763,6 +2820,7 @@ impl PageView {
         let row = self.rows.get(element.row)?;
         Some(match element.part {
             Part::Toggle => Described::Toggle(row.on),
+            Part::Details => Described::Disclosure(row.on),
             Part::Entry(index, EntryPart::Toggle) => Described::Toggle(
                 row.dictionaries
                     .as_ref()
@@ -2837,6 +2895,7 @@ impl PageView {
             Part::PreviewField(index) => 60 + index,
             Part::Text => 70,
             Part::Expand => 79,
+            Part::Details => 78,
             Part::PreviewChip(index) => 90 + index.min(9),
             Part::Link(index) => 80 + index,
             Part::Import => 33,
@@ -3146,6 +3205,13 @@ impl PageView {
                 return row
                     .file_task(index)
                     .map(|task| Event::Action(Action::File(task)));
+            }
+            (Control::Details(path), Part::Details) => {
+                return Some(Event::Set {
+                    path,
+                    value: Value::Bool(!row.on),
+                    clears: None,
+                });
             }
             (Control::Toggle, Part::Toggle) => {
                 let on = !row.on;
@@ -4248,7 +4314,7 @@ impl PageView {
                 canvas.text(
                     rect,
                     title,
-                    TextStyle::Section,
+                    TextStyle::Heading,
                     Color::from(palette.text),
                     TextLayout::LINE,
                 );
@@ -4346,6 +4412,20 @@ impl PageView {
                 Color::from(palette.nav_hover).with_alpha(hover),
             );
         }
+        if let Control::Details(_) = row.row.control {
+            let hover = self.hover_value(
+                Element {
+                    row: index,
+                    part: Part::Details,
+                },
+                frame.now,
+            );
+            canvas.fill_round(
+                card.card,
+                size::CARD_RADIUS,
+                Color::from(palette.nav_hover).with_alpha(hover),
+            );
+        }
         // 値の右のボタンだけを使えなくする行(今すぐ同期)は，名前と値をふつうの色で出す
         let label_color = if row.row.control == Control::Placeholder {
             palette.text_secondary
@@ -4429,6 +4509,31 @@ impl PageView {
                     text::OFF,
                     self.state(frame, toggle, row.enabled),
                 );
+            }
+            Control::Details(_) => {
+                let state = self.state(frame, element(Part::Details), row.enabled);
+                let glyph = if row.on {
+                    theme.glyphs.chevron_down
+                } else {
+                    theme.glyphs.chevron_right
+                };
+                canvas.text(
+                    card.icon,
+                    glyph,
+                    TextStyle::IconSmall,
+                    Color::from(palette.text_secondary),
+                    TextLayout::CENTER,
+                );
+                canvas.text(
+                    card.control,
+                    &row.text,
+                    TextStyle::Caption,
+                    Color::from(palette.text_secondary),
+                    TextLayout::TRAILING,
+                );
+                if state.focus_visible {
+                    paint::focus_ring(canvas, theme, card.card, size::CARD_RADIUS);
+                }
             }
             Control::Stepper(_) => {
                 let value = row
@@ -4563,11 +4668,11 @@ impl PageView {
                 let items = row.dropdown_items(Part::Dropdown);
                 // ひな形は今の表に合うひな形の名前を出す．合わなければ「カスタム」(macOS の currentPreset)
                 let label = match row.row.control {
-                    Control::Preset => keys::current_preset(
-                        row.choice
-                            .and_then(|choice| items.get(choice))
-                            .map_or(keys::CUSTOM_PRESET, String::as_str),
-                    ),
+                    Control::Preset => row
+                        .choice
+                        .and_then(|choice| items.get(choice))
+                        .map_or(keys::CUSTOM_PRESET, String::as_str)
+                        .to_string(),
                     _ => row
                         .choice
                         .and_then(|choice| items.get(choice))
@@ -4589,7 +4694,7 @@ impl PageView {
                     canvas,
                     theme,
                     card.control,
-                    row.row.title,
+                    row.row.shown(),
                     button_kind(*kind),
                     self.state(frame, action, row.enabled),
                 );
@@ -4719,7 +4824,17 @@ impl PageView {
                 // 記録しているあいだは，欄が出す案内を描く
                 (keys::PRESS.to_string(), frame.theme.palette.text_secondary)
             } else if text.is_empty() {
-                (self.name(element), frame.theme.palette.text_secondary)
+                // 欄が出すものと同じ案内(一覧の見出しと違うことがある)
+                let prompt = match part {
+                    Part::Field(field) => row
+                        .row
+                        .control
+                        .list_spec()
+                        .and_then(|spec| spec.fields.get(field)?.prompt),
+                    _ => None,
+                };
+                let shown = prompt.map_or_else(|| self.name(element), str::to_string);
+                (shown, frame.theme.palette.text_secondary)
             } else {
                 (text, frame.theme.palette.text)
             };
@@ -4930,7 +5045,7 @@ impl PageView {
         let Some(item) = row.notice() else {
             canvas.text(
                 layout.name,
-                row.row.title,
+                row.row.shown(),
                 TextStyle::Body,
                 Color::from(palette.text_secondary),
                 TextLayout::LINE,

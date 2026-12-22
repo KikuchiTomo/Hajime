@@ -104,6 +104,7 @@ fn sample_theme() -> CustomTheme {
         base: "automatic".into(),
         surface: color(0x2B, 0x1B, 0x17),
         text: color(0xFF, 0xE8, 0xD6),
+        text_detail: None,
         text_muted: color(0xC9, 0xA6, 0x8F),
         selection: color(0xFF, 0x7A, 0x3D),
         selection_text: color(0x1A, 0x0E, 0x0A),
@@ -179,7 +180,7 @@ fn render_all(output: &Path) -> Result<()> {
                 None => window,
             }
         };
-        let scenes: [(&str, Scene); 35] = [
+        let scenes: [(&str, Scene); 38] = [
             ("list", scene::candidate_list(&list(), &look, &measure)),
             (
                 "list-grid",
@@ -227,6 +228,20 @@ fn render_all(output: &Path) -> Result<()> {
                 scene::candidate_list(&correction(), &look, &measure),
             ),
             ("branch", scene::branch_map(&lattice(), &look, &measure)),
+            // 候補が 8 ページあるときの 8 ページ目と，点の上限より多いときの途中．どちらも点で出す
+            (
+                "branch-pages-8",
+                scene::branch_map(&paged(8, 7), &look, &measure),
+            ),
+            (
+                "branch-pages-40",
+                scene::branch_map(&paged(40, 20), &look, &measure),
+            ),
+            // 設定の画面の外観の見本
+            (
+                "branch-theme",
+                scene::branch_map(&scene::sample::theme_branch(), &look, &measure),
+            ),
             // キーの案内を押し続けて出す設定(既定)．押していないとき・Shift・Alt
             (
                 "branch-hold",
@@ -943,6 +958,16 @@ fn column(text: &str) -> BranchColumn {
 
 fn strings(texts: &[&str]) -> Vec<String> {
     texts.iter().map(|text| (*text).to_string()).collect()
+}
+
+/// 分岐図の見本で，候補が pages ページあり，page ページ目(0 から)を見ているところ
+fn paged(pages: u32, page: u32) -> BranchMap {
+    let mut map = lattice();
+    let size = map.page_size.unwrap_or(5);
+    map.page_size = Some(size);
+    map.total = size * pages;
+    map.position = size * page + 1;
+    map
 }
 
 fn lattice() -> BranchMap {

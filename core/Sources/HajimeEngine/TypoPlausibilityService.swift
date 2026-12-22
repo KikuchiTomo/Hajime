@@ -39,11 +39,6 @@ actor TypoPlausibilityService {
         )
     }
 
-    /// 候補ごとに，読みを変換したときのもっともらしさの打ったままの読みとの差を入れる(KeyEditSearch.withPlausibility)
-    func withPlausibility(_ corrections: [ReadingCorrection], typedKeys keys: String) -> [ReadingCorrection] {
-        KeyEditSearch.withPlausibility(corrections, typedKeys: keys, plausibility: plausibility(of:))
-    }
-
     /// 読みを Zenzai を使わずに変換したとき，語にならずかなのまま残った部分
     private func unconvertedSpans(of reading: String, minimumLength: Int = DefaultSettings.minimumUnconvertedSpanLength) -> [Range<Int>] {
         guard !Task.isCancelled else { return [] }

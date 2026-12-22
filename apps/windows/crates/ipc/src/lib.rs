@@ -5,6 +5,7 @@ pub mod framing;
 #[rustfmt::skip]
 #[allow(clippy::all)]
 mod generated;
+pub mod installation;
 #[cfg(unix)]
 pub mod unix;
 #[cfg(windows)]

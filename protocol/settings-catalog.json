@@ -140,6 +140,7 @@
     "reviewCorrectionTimeout",
     "romajiTable",
     "romajiTableRows",
+    "segmentEditEnterKeepsConverting",
     "shiftStartsAlphabet",
     "showsAssociationHint",
     "showsEmojiNames",
@@ -610,7 +611,7 @@
       3
     ],
     "otherEnglishWordMinimumLength" : [
-      4,
+      3,
       8
     ],
     "otherEnglishWordPosition" : [

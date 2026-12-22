@@ -24,7 +24,7 @@ struct AppearancePage: View {
                     .padding(DesignTokens.Size.Settings.previewPadding)
                     .frame(maxWidth: .infinity)
             }
-            Section(UIStrings.More.theme) {
+            Section(heading: UIStrings.More.theme) {
                 ForEach(UIStrings.Choice.themes, id: \.self) { theme in
                     ThemeRow(choice: ThemeChoice(theme), title: UIStrings.Choice.label(for: theme),
                              isSelected: model.settings.customThemeID == nil && model.settings.theme == theme) {
@@ -32,7 +32,7 @@ struct AppearancePage: View {
                     }
                 }
             }
-            Section(UIStrings.More.customThemes) {
+            Section(heading: UIStrings.More.customThemes) {
                 if model.settings.customThemes.isEmpty {
                     Text(UIStrings.More.noCustomThemes).foregroundStyle(.secondary)
                 }
@@ -47,7 +47,7 @@ struct AppearancePage: View {
                 }
                 .disabled(model.settings.customThemes.count >= DefaultSettings.maximumCustomThemes)
             }
-            Section(UIStrings.More.font) {
+            Section(heading: UIStrings.More.font) {
                 ResettableRow(model: model, keyPath: \.candidateFontSize) {
                     LabeledContent(UIStrings.Settings.fontSize(Int(fontSize ?? model.settings.candidateFontSize))) {
                         Slider(
@@ -175,12 +175,12 @@ struct ThemePreview: NSViewRepresentable {
     func updateNSView(_ view: ScaledPreview<BranchView>, context: Context) {
         view.content.theme = ResolvedTheme.resolve(choice, appearance: view.effectiveAppearance)
         view.content.fontSize = CGFloat(fontSize)
-        view.content.panel = SamplePanels.lattice
-        view.natural = view.content.fittingSize(for: SamplePanels.lattice)
+        view.content.panel = SamplePanels.themeLattice
+        view.natural = view.content.fittingSize(for: SamplePanels.themeLattice)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ScaledPreview<BranchView>, context: Context) -> CGSize? {
-        ScaledPreview<BranchView>.size(natural: view.content.fittingSize(for: SamplePanels.lattice), proposal: proposal)
+        ScaledPreview<BranchView>.size(natural: view.content.fittingSize(for: SamplePanels.themeLattice), proposal: proposal)
     }
 }
 

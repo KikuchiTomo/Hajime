@@ -81,6 +81,8 @@ public struct Settings: Sendable, Equatable {
     public var predictionDelay = DefaultSettings.predictionDelay
     /// 予測を選ぶキー(Tab)で，予測の語句を確定せず，読みを予測の読みに補って入力を続けるか．オフなら予測の語句を確定する
     public var predictionKeepsComposing = true
+    /// 変換中に文節を打ち直しているとき(editSegment)，確定のキー(Enter)で打ち直しだけを終え，変換中のままにするか．オフならそのまま全体を確定する
+    public var segmentEditEnterKeepsConverting = true
     /// 入力中の候補がこの件数以下ならウィンドウを出さない．0 なら候補があれば出す
     public var suggestionSkipCount = 0
     /// 入力中の予測で，確定した履歴(学習)にある語句を先に出すか
@@ -116,8 +118,8 @@ public struct Settings: Sendable, Equatable {
     public var reviewCorrectionTimeout = DefaultSettings.reviewCorrectionTimeout
     /// Space で変換したあとに，打ち間違いを探す時間の上限(秒)．過ぎたら補正をあきらめ，変換はそのまま
     public var lateCorrectionTimeout = DefaultSettings.lateCorrectionTimeout
-    /// 補正を Esc で戻した語句を「直さない語句」に覚え，次から直さない
-    public var remembersRejectedCorrections = false
+    /// 補正を Esc で戻し，そのまま確定した語句を「直さない語句」に覚え，次から直さない
+    public var remembersRejectedCorrections = true
     /// 打ち間違いを直す基準
     public var correctionSensitivity = CorrectionSensitivity.standard
     /// 直すほど確かでないとき，「もしかして」と示す
@@ -133,7 +135,7 @@ public struct Settings: Sendable, Equatable {
     /// 郵便番号(「100-0001」)から住所を候補に出す
     public var postalCodeConversion = true
     /// 手書きで文字を探すウィンドウを使う(キー操作の「手書き」で開く)
-    public var handwriting = false
+    public var handwriting = DefaultSettings.handwriting
     /// 絵文字と記号のパレットを使う(キー操作の「絵文字のパレット」「記号のパレット」で開く．R-26)
     public var palette = true
     /// パレットで文字を入れたら閉じる．⇧Enter はこの設定によらず閉じずに続けて入れる
@@ -285,7 +287,7 @@ public struct Settings: Sendable, Equatable {
     /// 専門用語の辞書の分野ごとのオン・オフ(termDictionary がオンのときだけ効く)
     public var termFields = TermFieldSettings()
     /// 使い方を記録する(回数だけを端末の中に)
-    public var recordsUsage = true
+    public var recordsUsage = false
     /// 新しいバージョンが出たかを 1 日に 1 回まで自動で確かめて知らせる(R-19)．通信するので既定ではオフ
     public var checksForUpdates = DefaultSettings.checksForUpdates
 
@@ -293,7 +295,7 @@ public struct Settings: Sendable, Equatable {
     public var theme = ThemePreference.automatic
     public var candidateFontSize = 15.0
     /// 日本語と英数を切り替えたときに，入力位置の近くにモードを出す
-    public var showsModeIndicator = true
+    public var showsModeIndicator = DefaultSettings.showsModeIndicator
     /// モードの表示を出しておく時間(秒)
     public var modeIndicatorDuration = 0.8
     /// パレットの列の数
@@ -335,7 +337,7 @@ public struct Settings: Sendable, Equatable {
     public var returnsToDirectInGames = DefaultSettings.returnsToDirectInGames
     /// アプリの識別子(macOS はバンドル ID)の前方一致からプロファイルを決める規則．先にあるものを優先する
     public var profileRules: [ProfileRule] = DefaultSettings.terminalRules + DefaultSettings.programmingRules
-        + DefaultSettings.linuxTerminalRules + DefaultSettings.linuxProgrammingRules
+        + DefaultSettings.linuxTerminalRules + DefaultSettings.linuxProgrammingRules + DefaultSettings.addedProfileRules
 
     // MARK: 形式
     /// 読み込んだファイルの形式のバージョン(SettingsSchema)．今より新しいバージョンのファイルを開いたときは，そのバージョンのまま書き戻す
@@ -537,7 +539,7 @@ extension Settings: Codable {
         case branchShrinkDelay
         case reviewCorrectionTimeout, lateCorrectionTimeout, remembersRejectedCorrections
         case convertingArrowStyle
-        case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
+        case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, segmentEditEnterKeepsConverting, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
              jinenModel
@@ -640,6 +642,7 @@ extension Settings: Codable {
         read(.predictionDisplay, into: \.predictionDisplay)
         read(.predictionDelay, into: \.predictionDelay)
         read(.predictionKeepsComposing, into: \.predictionKeepsComposing)
+        read(.segmentEditEnterKeepsConverting, into: \.segmentEditEnterKeepsConverting)
         read(.suggestionSkipCount, into: \.suggestionSkipCount)
         read(.predictionPrefersHistory, into: \.predictionPrefersHistory)
         read(.predictionFromCorrection, into: \.predictionFromCorrection)
@@ -813,6 +816,7 @@ extension Settings: Codable {
         try container.encode(predictionDisplay, forKey: .predictionDisplay)
         try container.encode(predictionDelay, forKey: .predictionDelay)
         try container.encode(predictionKeepsComposing, forKey: .predictionKeepsComposing)
+        try container.encode(segmentEditEnterKeepsConverting, forKey: .segmentEditEnterKeepsConverting)
         try container.encode(suggestionSkipCount, forKey: .suggestionSkipCount)
         try container.encode(predictionPrefersHistory, forKey: .predictionPrefersHistory)
         try container.encode(predictionFromCorrection, forKey: .predictionFromCorrection)

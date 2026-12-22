@@ -61,6 +61,7 @@ struct LayoutKey {
 fn font(style: TextStyle) -> (&'static str, f32, u32) {
     match style {
         TextStyle::Title => (UI_FAMILY, size::TITLE_FONT_SIZE, WEIGHT_SEMI_BOLD),
+        TextStyle::Heading => (UI_FAMILY, size::HEADING_FONT_SIZE, WEIGHT_SEMI_BOLD),
         TextStyle::Section => (UI_FAMILY, size::SECTION_FONT_SIZE, WEIGHT_SEMI_BOLD),
         TextStyle::Body => (UI_FAMILY, size::BODY_FONT_SIZE, WEIGHT_NORMAL),
         TextStyle::Caption => (UI_FAMILY, size::CAPTION_FONT_SIZE, WEIGHT_NORMAL),
@@ -604,30 +605,6 @@ impl Canvas for CairoCanvas<'_> {
             return;
         };
         self.image_at(image, x, y);
-    }
-
-    fn radial_glow(&mut self, area: Rect, x: f32, y: f32, radius: f32, color: Color) {
-        if color.alpha <= 0.0 || radius <= 0.0 {
-            return;
-        }
-        self.context.new_path();
-        self.context.rectangle(
-            f64::from(area.x + self.dx),
-            f64::from(area.y + self.dy),
-            f64::from(area.width),
-            f64::from(area.height),
-        );
-        self.context.fill_radial(
-            f64::from(x + self.dx),
-            f64::from(y + self.dy),
-            f64::from(radius),
-            (
-                f64::from(color.red),
-                f64::from(color.green),
-                f64::from(color.blue),
-                f64::from(color.alpha * self.opacity),
-            ),
-        );
     }
 
     fn push_clip(&mut self, rect: Rect) {

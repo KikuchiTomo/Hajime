@@ -1,0 +1,24 @@
+#!/bin/sh
+# パッケージを入れ終えたあとの仕上げ．.deb・.rpm・Arch の後処理が root で呼ぶ．失敗しても，入れるのは続ける
+
+# 同梱のモデルと辞書を確かめて記録する(利用者の初めての起動が，確かめ終えるまで待たされないようにする)
+/usr/lib/hajime-ime/hajime-engine-host --verify-installation || true
+
+# 動いている前の版のエンジンを終わらせる．辞書は使うときに開くので，入れ替わると変換が壊れ，ログインし直すまで戻らない．
+# 入力メソッドが，次のキーで新しい版のエンジンを起動する．学習を書き出してから終わるのを待ち，残っていれば止める
+engine='^/usr/lib/hajime-ime/hajime-engine-host$'
+old=$(pgrep -f "$engine") || exit 0
+# $old は複数の利用者のエンジンのことがある．この間に起動した新しい版のエンジンは含まない
+running() {
+    for pid in $old; do
+        if kill -0 "$pid" 2>/dev/null; then return 0; fi
+    done
+    return 1
+}
+kill $old 2>/dev/null
+for _ in 1 2 3 4 5; do
+    running || exit 0
+    sleep 1
+done
+kill -KILL $old 2>/dev/null
+exit 0

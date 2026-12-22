@@ -18,6 +18,24 @@ pub struct Color {
     pub alpha: f32,
 }
 
+/// 文字と背景に求めるコントラスト比(core の DefaultSettings.minimumTextContrast)
+const MINIMUM_TEXT_CONTRAST: f64 = 4.5;
+
+/// 説明の文字の色を決めていないカスタムテーマの説明の文字．補助の文字と同じ色にする．補助の文字が文字と同じ色なら，
+/// 説明が候補と見分けられるよう，背景に近づけて薄くする(core の CustomTheme.defaultTextDetail と同じ決め方)
+pub fn default_text_detail(text: Color, text_muted: Color, surface: Color) -> Color {
+    if text_muted == text {
+        text.faded_toward(surface, opacity::candidate::SELECTED_DETAIL)
+    } else {
+        text_muted
+    }
+}
+
+/// 選んでいる行の説明の文字．選択中の文字と選択の色から決める(利用者には選ばせない)
+fn selection_detail(selection_text: Color, selection: Color) -> Color {
+    selection_text.faded_toward(selection, opacity::candidate::SELECTED_DETAIL)
+}
+
 impl Color {
     pub fn rgb(rgb: Rgb) -> Self {
         Self {
@@ -46,6 +64,53 @@ impl Color {
             alpha: self.alpha * factor,
             ..self
         }
+    }
+
+    /// 0〜255 の成分(不透明度は見ない)
+    fn channels(self) -> [u8; 3] {
+        [self.red, self.green, self.blue]
+            .map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
+
+    /// WCAG 2.2 の相対輝度(core の HexColor.relativeLuminance と同じ式)
+    fn relative_luminance(self) -> f64 {
+        let [red, green, blue] = self.channels().map(|channel| {
+            let value = f64::from(channel) / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+
+    /// WCAG 2.2 のコントラスト比(1〜21)
+    fn contrast_ratio(self, other: Self) -> f64 {
+        let (own, other) = (self.relative_luminance(), other.relative_luminance());
+        (own.max(other) + 0.05) / (own.min(other) + 0.05)
+    }
+
+    /// background に近づけて薄くした色．opacity の濃さから始め，MINIMUM_TEXT_CONTRAST に届くまで 1% ずつ濃くする．
+    /// もとの色が届かなければもとの色(core の HexColor.faded と同じ計算)
+    fn faded_toward(self, background: Self, opacity: f32) -> Self {
+        let (own, under) = (self.channels(), background.channels());
+        let start = (opacity * 100.0).round() as u32;
+        (start..100)
+            .map(|percent| {
+                let channel = |index: usize| {
+                    let mixed =
+                        u32::from(own[index]) * percent + u32::from(under[index]) * (100 - percent);
+                    ((mixed + 50) / 100) as u8
+                };
+                Self::rgb(Rgb {
+                    red: channel(0),
+                    green: channel(1),
+                    blue: channel(2),
+                })
+            })
+            .find(|color| color.contrast_ratio(background) >= MINIMUM_TEXT_CONTRAST)
+            .unwrap_or(self)
     }
 }
 
@@ -138,6 +203,10 @@ pub struct ResolvedTheme {
     pub bevel_shadow: Color,
     pub frame: Color,
     pub text: Color,
+    /// 候補の横に添える説明(絵文字の名前)の文字
+    pub text_detail: Color,
+    /// 選んでいる行の説明の文字．選択中の文字を選択の色に近づけて薄くしたもの
+    pub selection_detail: Color,
     pub text_muted: Color,
     pub selection: Color,
     pub selection_text: Color,
@@ -197,18 +266,26 @@ impl ResolvedTheme {
         let text = Color::from(&custom.text);
         let selection = Color::from(&custom.selection);
         let line = Color::from(&custom.line);
+        let surface = Color::from(&custom.surface);
+        let text_muted = Color::from(&custom.text_muted);
+        let selection_text = Color::from(&custom.selection_text);
         Self {
             kind: if base.kind == Kind::Glass {
                 Kind::Nordic
             } else {
                 base.kind
             },
-            surface: Color::from(&custom.surface),
+            surface,
             frame: line,
             text,
-            text_muted: Color::from(&custom.text_muted),
+            text_detail: custom.text_detail.as_ref().map_or_else(
+                || default_text_detail(text, text_muted, surface),
+                Color::from,
+            ),
+            selection_detail: selection_detail(selection_text, selection),
+            text_muted,
             selection,
-            selection_text: Color::from(&custom.selection_text),
+            selection_text,
             correction: Color::from(&custom.correction),
             line,
             focus_tint: selection.with_alpha(opacity::rounded::FOCUS_TINT),
@@ -232,7 +309,9 @@ impl ResolvedTheme {
             Kind::Nordic | Kind::Indigo | Kind::IndigoNight => {
                 Self::rounded(kind, Typeface::System, contrast)
             }
-            Kind::Contrast => Self::rounded(kind, Typeface::System, true),
+            // 高コントラストのテーマも説明は薄く見せる．文字と同じ色にするのは，OS のコントラストを上げる設定のときだけ
+            Kind::Contrast => Self::rounded(kind, Typeface::System, true)
+                .with_detail(&palette(kind), look.increase_contrast),
         }
     }
 
@@ -266,6 +345,8 @@ impl ResolvedTheme {
             bevel_shadow: Color::rgb(palette.bevel_shadow),
             frame: Color::rgb(palette.frame),
             text,
+            text_detail: text,
+            selection_detail: Color::rgb(palette.selection_text),
             text_muted: if contrast {
                 text
             } else {
@@ -295,6 +376,24 @@ impl ResolvedTheme {
             font_name: None,
             backdrop: false,
         }
+        .with_detail(&palette, contrast)
+    }
+
+    /// 説明の文字の色を入れる．コントラストを上げるときは，薄くせずに文字と同じ色にする
+    fn with_detail(self, palette: &Palette, contrast: bool) -> Self {
+        let (text_detail, selection_detail) = if contrast {
+            (self.text, self.selection_text)
+        } else {
+            (
+                Color::rgb(palette.text_detail),
+                selection_detail(self.selection_text, self.selection),
+            )
+        };
+        Self {
+            text_detail,
+            selection_detail,
+            ..self
+        }
     }
 
     /// platinum と desk．「コントラストを上げる」が有効なときは，ベベルを外枠と同じ色にする
@@ -318,6 +417,8 @@ impl ResolvedTheme {
             bevel_shadow,
             frame,
             text: Color::rgb(palette.text),
+            text_detail: Color::rgb(palette.text_detail),
+            selection_detail: Color::rgb(palette.selection_text),
             text_muted: Color::rgb(palette.text_muted),
             selection: Color::rgb(palette.selection),
             selection_text: Color::rgb(palette.selection_text),
@@ -336,6 +437,7 @@ impl ResolvedTheme {
             font_name: None,
             backdrop: false,
         }
+        .with_detail(&palette, contrast)
     }
 
     /// 角丸と曲線の枝で描くか(platinum と desk のほか)
@@ -645,6 +747,7 @@ mod tests {
             base: base.into(),
             surface: color(0x2B, 0x1B, 0x17),
             text: color(0xFF, 0xE8, 0xD6),
+            text_detail: None,
             text_muted: color(0xC9, 0xA6, 0x8F),
             selection: color(0xFF, 0x7A, 0x3D),
             selection_text: color(0x1A, 0x0E, 0x0A),
@@ -730,6 +833,88 @@ mod tests {
             },
         );
         assert!(!glass.backdrop);
+    }
+
+    const PRESETS: [&str; 10] = [
+        "automatic",
+        "platinum",
+        "desk",
+        "washi",
+        "neon",
+        "terminal",
+        "nordic",
+        "contrast",
+        "indigo",
+        "indigoNight",
+    ];
+
+    #[test]
+    fn 説明の文字は候補の文字より薄く_どのテーマでも読める() {
+        for name in PRESETS {
+            let theme = ResolvedTheme::resolve(name, None, &look());
+            for (detail, text, ground) in [
+                (theme.text_detail, theme.text, theme.surface),
+                (
+                    theme.selection_detail,
+                    theme.selection_text,
+                    theme.selection,
+                ),
+            ] {
+                let ratio = detail.contrast_ratio(ground);
+                assert!(ratio >= MINIMUM_TEXT_CONTRAST, "{name} {ratio}");
+                assert!(ratio < text.contrast_ratio(ground), "{name} {ratio}");
+            }
+        }
+    }
+
+    #[test]
+    fn コントラストを上げる設定では説明の文字を薄くしない() {
+        let contrast = SystemLook {
+            increase_contrast: true,
+            ..look()
+        };
+        for name in PRESETS {
+            let theme = ResolvedTheme::resolve(name, None, &contrast);
+            assert_eq!(theme.text_detail, theme.text, "{name}");
+            assert_eq!(theme.selection_detail, theme.selection_text, "{name}");
+        }
+    }
+
+    #[test]
+    fn 説明の文字が無いカスタムテーマは補助の文字から決める() {
+        let mut old = custom("automatic");
+        let theme = ResolvedTheme::resolve("automatic", Some(&old), &look());
+        assert_eq!(theme.text_detail, theme.text_muted);
+        // 補助の文字が文字と同じ色なら薄くする．値は core の CustomTheme.defaultTextDetail のテストと同じ
+        let white = ipc::Color {
+            red: 0xFF,
+            green: 0xFF,
+            blue: 0xFF,
+        };
+        old.surface = ipc::Color {
+            red: 0x1E,
+            green: 0x1E,
+            blue: 0x1E,
+        };
+        old.text = white.clone();
+        old.text_muted = white.clone();
+        let theme = ResolvedTheme::resolve("automatic", Some(&old), &look());
+        assert_eq!(theme.text_detail.channels(), [0xBC, 0xBC, 0xBC]);
+        // 選んだ色はそのまま使う
+        old.text_detail = Some(white);
+        let theme = ResolvedTheme::resolve("automatic", Some(&old), &look());
+        assert_eq!(theme.text_detail, theme.text);
+    }
+
+    #[test]
+    fn 薄くすると読めなくなる色は_読めるところまで濃くする() {
+        let rgb = |red, green, blue| Color::rgb(Rgb { red, green, blue });
+        let (white, blue) = (rgb(0xFF, 0xFF, 0xFF), rgb(0x33, 0x66, 0x99));
+        // core の HexColor.faded のテストと同じ値
+        assert_eq!(white.faded_toward(blue, 0.7).channels(), [0xD8, 0xE2, 0xEC]);
+        // もとの色が届かなければ変えない
+        let gray = rgb(0x99, 0x99, 0x99);
+        assert_eq!(gray.faded_toward(white, 0.7), gray);
     }
 
     #[test]

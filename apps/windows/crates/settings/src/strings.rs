@@ -19,13 +19,151 @@ pub mod learned {
     }
 }
 
+/// UIStrings.Arrange(設定の画面の並び(ページ・節・詳細設定)だけで使う文言)
+pub mod arrange {
+    /// 節の下の，細かい調整を入れる折りたたみ
+    pub const DETAILS: &str = "詳細設定";
+    pub const LIVE_PAGE: &str = "ライブ変換と予測";
+    pub const CANDIDATES_PAGE: &str = "候補";
+    pub const CONVERSION_PAGE: &str = "変換";
+    pub const EMOJI_AND_SYMBOLS_PAGE: &str = "絵文字と記号";
+    pub const PALETTE_PAGE: &str = "パレット";
+    pub const COMMANDS_PAGE: &str = "コマンドと変換マクロ";
+    pub const LEARNING_PAGE: &str = "学習";
+    /// 節の見出し
+    pub const PUNCTUATION_AND_SYMBOLS: &str = "句読点と記号";
+    pub const LETTERS: &str = "英字";
+    pub const COMMIT: &str = "確定";
+    pub const KEYPAD: &str = "テンキー";
+    pub const INPUT_MODE: &str = "入力モード";
+    pub const PREDICTION: &str = "予測";
+    pub const DISPLAY: &str = "表示";
+    pub const TREE: &str = "ツリー表示";
+    pub const LIST_AND_GRID: &str = "一覧と表";
+    pub const ORDER: &str = "並び順";
+    pub const MEANING: &str = "意味と同音語";
+    pub const EXPRESSION: &str = "表現の指摘";
+    pub const UNCERTAIN: &str = "誤変換の可能性";
+    pub const REMEMBERED: &str = "誤って記憶した語句の候補";
+    pub const EXPERIMENTAL: &str = "試験的な機能";
+    pub const ENGLISH_CANDIDATES: &str = "英単語の候補";
+    pub const EDITORS: &str = "エディタとターミナル";
+    pub const GAMES: &str = "ゲーム";
+    pub const SYMBOLS: &str = "記号";
+    pub const LEARNED_LIST: &str = "学習した内容";
+    /// 見出しで分かる言葉を省いた，ページの中での項目の名前．検索・同期の一覧・読み上げでは省かない名前を使う
+    pub const KEYPAD_DIRECT: &str = "数字を半角で確定";
+    pub const KEYPAD_CALCULATION: &str = "Enter で計算";
+    pub const SHOWS_MODE_INDICATOR: &str = "切り替えを表示";
+    pub const MODE_INDICATOR_DURATION: &str = "表示時間";
+    pub const PREDICTION_KEEPS_COMPOSING: &str = "選択時に確定しない";
+    pub const PREDICTION_DELAY: &str = "待ち時間";
+    pub const PREDICTION_PREFERS_HISTORY: &str = "入力履歴を優先";
+    pub const PRESENTATION: &str = "表示方法";
+    pub const BRANCH_CANDIDATES: &str = "候補数";
+    pub const FEWER_ITEMS: &str = "簡略化";
+    pub const BRANCH_SEGMENTS: &str = "文節数";
+    pub const BRANCH_WIDTH: &str = "幅";
+    pub const BRANCH_SHRINK_DELAY: &str = "縮小の待ち時間";
+    pub const BRANCH_HINTS_ALWAYS: &str = "キーの案内を常に表示";
+    pub const MEANING_PLACEMENT: &str = "位置";
+    pub const MEANING_SENSE_LIMIT: &str = "数";
+    pub const REREADING: &str = "別の候補を表示";
+    pub const REREADING_DELAY: &str = "待ち時間";
+    pub const MISREADINGS: &str = "読み違い";
+    pub const LOOSE_READINGS: &str = "カタカナ語";
+    pub const PHONETIC_SPELLING: &str = "英単語";
+    pub const HAND_SHIFT: &str = "手の位置のずれを修正";
+    pub const RESTRAINS_LIVE_CONVERSION: &str = "入力停止後に変換";
+    pub const AUTO_DIRECT_MODE: &str = "英数入力に切り替え";
+    pub const RETURNS_TO_DIRECT: &str = "Enter・Esc で英数に戻す";
+    pub const EMOJI_POSITION: &str = "位置";
+    pub const EMOJI_COUNT: &str = "数";
+    pub const EMOJI_NAMES: &str = "名前を表示";
+    pub const PRESET: &str = "プリセット";
+    pub const CLEAR_LEARNED: &str = "すべて消去";
+    pub const SYNC_ENABLED: &str = "有効";
+    pub const SUGGESTION: &str = "入力中の候補";
+    pub const ASSOCIATIVE: &str = "連想変換";
+    pub const PREDICTION_DISPLAY: &str = "表示";
+    pub const SUGGESTION_DISPLAY: &str = "表示";
+    pub const ASSOCIATION_ENABLED: &str = "有効";
+    pub const ASSOCIATION_HINT: &str = "案内を表示";
+    pub const ASSOCIATION_LIMIT: &str = "候補数";
+    pub const OPERATION: &str = "操作";
+    pub const PRECISION_AND_ORDER: &str = "精度と並び順";
+    pub const LIVE: &str = "ライブ変換";
+    pub const KEY_HINTS: &str = "キーの案内";
+    pub const NUMBER_KEY_SELECTION: &str = "数字キーで選択";
+    pub const SEGMENT_EDIT_KEEPS_CONVERTING: &str = "再入力時に確定しない";
+    pub const LIST_CANDIDATES: &str = "候補数";
+    pub const VARIANT_ROW: &str = "文字種を表示";
+    pub const LIST_SEGMENT_ALTERNATIVES: &str = "一部が異なる候補";
+    pub const MEANING_ENABLED: &str = "表示";
+    pub const SEGMENT_ORDER: &str = "文脈で並べ替え";
+    pub const CANDIDATE_ORDER: &str = "2 番目以降も並べ替え";
+    pub const BRANCH_STARTS_ON_TRUNK: &str = "変換直後に文節を選択";
+    pub const DATE: &str = "日付と時刻";
+    pub const POSTAL_CODE: &str = "郵便番号から住所";
+    pub const NUMBER_FORMS: &str = "数字の表記";
+    pub const PARENTHESIZED_NUMBERS: &str = "括弧・ピリオド付き";
+    pub const VALUES: &str = "単位・進数・色の値";
+    pub const PROOFREADING: &str = "ら抜き言葉・二重敬語";
+    pub const MISUSE: &str = "誤用";
+    pub const DIMS_AGREED_TEXT: &str = "ほかの部分を薄く表示";
+    pub const LIVE_ENABLED: &str = "有効";
+    pub const LIVE_DELAY: &str = "待ち時間";
+    pub const LIVE_SKIP_LENGTH: &str = "変換しない文字数";
+    pub const ENGLISH_SKIP_LENGTH: &str = "変換しない文字数";
+    pub const ENGLISH_TERMS_SHOWN: &str = "英単語を表示";
+    pub const ENGLISH_WORDS_IN_SENTENCE: &str = "文中の英単語も表示";
+    pub const COMMON_WORD_POSITION: &str = "よく使う単語の位置";
+    pub const OTHER_WORD_POSITION: &str = "ほかの単語の位置";
+    pub const OTHER_WORD_LENGTH: &str = "ほかの単語の文字数";
+    pub const INPUT_STYLE_SECTION: &str = "入力方式";
+    pub const CORRECTION_SECTION: &str = "修正";
+    pub const PALETTE_SECTION: &str = "パレット";
+    pub const PALETTE_HISTORY: &str = "履歴";
+    pub const PALETTE_KEYS: &str = "開くキー";
+    pub const INPUT_STYLE: &str = "方式";
+    pub const ALPHANUMERIC_SPACING: &str = "英数字との間に空白";
+    pub const NUMBER_SEPARATORS: &str = "数字の後の句読点";
+    pub const ALPHANUMERIC_HYPHEN: &str = "英数字の後の長音";
+    pub const PUNCTUATION_COMMITS: &str = "句読点";
+    pub const QUESTION_EXCLAMATION_COMMITS: &str = "？と！";
+    pub const CYCLES_LETTER_CASE: &str = "大文字・小文字を切り替え";
+    pub const PREDICTION_FROM_CORRECTION: &str = "修正後の読みでも予測";
+    pub const SUGGESTION_SKIP_COUNT: &str = "非表示にする候補数";
+    pub const CORRECTION_SCOPE: &str = "修正する単語";
+    pub const LATE_CORRECTION_TIMEOUT: &str = "変換後の制限時間";
+    pub const TERMINAL_COMMANDS: &str = "コマンドを英字で入力";
+    pub const ESCAPE_TO_DIRECT: &str = "Esc で英数入力";
+    pub const CONVERSION_MACROS: &str = "連想変換に表示";
+    pub const MACRO_SKIPS_SAME_READING: &str = "読み付きを省略";
+    pub const PALETTE_ENABLED: &str = "有効";
+    pub const PALETTE_RECORDS_HISTORY: &str = "記録";
+    pub const PALETTE_CLEAR_HISTORY: &str = "消去";
+    pub const PALETTE_EMOJI_KEY: &str = "絵文字";
+    pub const PALETTE_SYMBOL_KEY: &str = "記号";
+    pub const PALETTE_KAOMOJI_KEY: &str = "顔文字";
+    pub const PALETTE_KANJI_KEY: &str = "漢字";
+    pub const PALETTE_UNICODE_NAME: &str = "Unicode 名を表示";
+    pub const LATEX: &str = "LaTeX に変換";
+    pub const MACRO_SKIPS_NOTE: &str = "かなのみの単語では、読みを付けるマクロを表示しません。";
+    pub const REREADING_NOTE: &str =
+        "誤変換の可能性がある文節に、別の候補を表示する試験的な機能です。";
+}
+
 /// UIStrings.SearchAlias(設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方)
 pub mod search_alias {
     pub const INPUT: &[&str] = &["空白", "全角", "半角", "括弧", "バックスラッシュ"];
+    pub const LIVE: &[&str] = &["予測変換", "入力を継続"];
+    pub const CANDIDATES: &[&str] = &[
+        "表示項目を減らす",
+        "Zenzai で候補を並べ替え",
+        "文節違いの候補",
+    ];
     pub const CONVERSION: &[&str] = &[
-        "特殊変換",
-        "学習結果",
-        "文脈学習",
         "校正支援",
         "Zenzai",
         "Jinen",
@@ -33,14 +171,10 @@ pub mod search_alias {
         "速さを優先",
         "本則",
         "許容",
-        "タイプミスの修正",
-        "予測変換",
-        "表示項目を減らす",
-        "入力を継続",
-        "もしかして",
-        "補正",
-        "修正",
+        "変換の見直し",
     ];
+    pub const SYMBOLS: &[&str] = &["記号に変換", "連続入力", "読み入力"];
+    pub const LEARNED: &[&str] = &["学習結果", "文脈学習", "学習した内容"];
     pub const CORRECTION: &[&str] = &[
         "補正",
         "修正",
@@ -129,6 +263,8 @@ pub mod settings {
     pub const NUMBER_WIDTH: &str = "数字幅";
     pub const NUMBER_SEPARATORS: &str = "数字のあとはピリオドとカンマ";
     pub const ALPHANUMERIC_HYPHEN: &str = "英数字のあとはハイフン";
+    pub const NUMBER_SEPARATORS_EXAMPLE: (&str, &str) = ("3。14", "3.14");
+    pub const ALPHANUMERIC_HYPHEN_EXAMPLE: (&str, &str) = ("Aー1", "A-1");
     pub const KEYS: &str = "動作";
     pub const PUNCTUATION_COMMITS: &str = "句読点で確定";
     pub const QUESTION_EXCLAMATION_COMMITS: &str = "？と！で確定";
@@ -304,6 +440,7 @@ pub mod choice {
     pub const PREDICTION_FROM_CORRECTION: &str = "修正後の読みからも予測";
     pub const PREDICTION_DELAY: &str = "予測の待ち時間";
     pub const PREDICTION_KEEPS_COMPOSING: &str = "予測の選択時に確定しない";
+    pub const SEGMENT_EDIT_ENTER_KEEPS_CONVERTING: &str = "文節の再入力時に確定しない";
     pub const HIDDEN_PREDICTIONS: &str = "予測に表示しない語句";
     pub const HIDDEN_PREDICTION_PLACEHOLDER: &str = "語句";
     pub const HIDDEN_PREDICTIONS_EMPTY: &str = "登録した語句はありません";
@@ -435,7 +572,7 @@ pub mod extras {
     pub const MACRO_SHORTCUT_NEEDS_MODIFIER: &str = "修飾キーと組み合わせてください";
     pub const MACROS_EMPTY: &str = "変換マクロはありません";
     pub const INVALID_MACRO: &str = "{text} か {reading} を含めてください";
-    pub const MACRO_SKIPS_SAME_READING: &str = "かなの単語では読み付きのマクロを省略";
+    pub const MACRO_SKIPS_SAME_READING: &str = "読み付きのマクロを省略";
     pub const TRY_MACROS: &str = "変換マクロを試す";
     pub const TRY_MACRO_WORD: &str = "試す単語";
     pub const TRY_MACRO_READING: &str = "読み";
@@ -781,9 +918,9 @@ pub mod more {
     pub const CANDIDATES: &str = "候補";
     pub const EXCLUSIONS_EMPTY: &str = "アプリはありません";
     pub const TERMINAL_COMMANDS: &str = "ターミナルでコマンドを英字で入力";
-    pub const RESTRAINS_LIVE_CONVERSION_IN_CODE: &str = "エディタとターミナルでは入力停止後に変換";
+    pub const RESTRAINS_LIVE_CONVERSION_IN_CODE: &str = "ターミナルなどで入力停止後に変換";
     pub const AUTO_DIRECT_MODE_IN_GAMES: &str = "ゲームでは英数入力に切り替え";
-    pub const RETURNS_TO_DIRECT_IN_GAMES: &str = "ゲームでは Enter か Esc で英数入力に戻す";
+    pub const RETURNS_TO_DIRECT_IN_GAMES: &str = "ゲームで Enter・Esc 後に英数入力";
     pub const BEHAVIOR: &str = "動作";
     pub const APPS: &str = "アプリ";
     pub const BRANCH_CANDIDATES: &str = "ツリー表示の候補数";
@@ -809,7 +946,7 @@ pub mod more {
     pub const LATE_CORRECTION_TIMEOUT: &str = "変換後の修正の制限時間";
     pub const REMEMBERS_REJECTED_CORRECTIONS: &str = "修正の取り消しを学習";
     pub const REREADING_SECTION: &str = "変換の見直し";
-    pub const REREADING: &str = "誤変換の可能性がある文節に別の候補を表示(試験的)";
+    pub const REREADING: &str = "誤変換の可能性の表示(試験的)";
     pub const REREADING_DELAY: &str = "別の候補の待ち時間";
     pub const DIMS_AGREED_TEXT: &str = "別の候補がない部分を薄く表示";
     pub const THEME: &str = "テーマ";
@@ -820,6 +957,7 @@ pub mod more {
     pub const COLORS: &str = "色";
     pub const SURFACE: &str = "背景";
     pub const TEXT: &str = "文字";
+    pub const TEXT_DETAIL: &str = "説明の文字";
     pub const TEXT_MUTED: &str = "補助の文字";
     pub const SELECTION: &str = "選択中の背景";
     pub const SELECTION_TEXT: &str = "選択中の文字";
@@ -882,6 +1020,20 @@ pub mod more {
     pub const ABOUT: &str = "情報";
     pub const VERSION: &str = "バージョン";
     pub const CHECK_FOR_UPDATES: &str = "更新を確認";
+    /// 2 つの AI モデルの状態(macOS の UIStrings.More.modelStatus)
+    pub const MODELS: &str = "AI モデル";
+    pub const ZENZAI: &str = "Zenzai";
+    pub const JINEN: &str = "Jinen";
+    /// 状態の値(core の LanguageModelStatus)の名前．知らない値と，エンジンから読めないときは空
+    pub fn model_status(value: &str) -> &'static str {
+        match value {
+            "available" => "使用可能",
+            "unused" => "使用しない",
+            "missing" => "ファイルなし",
+            "failed" => "読み込みに失敗",
+            _ => "",
+        }
+    }
     pub const ACKNOWLEDGEMENTS: &str = "謝辞";
     pub const NOTICES_MISSING: &str = "謝辞のファイルが見つかりません";
     /// 謝辞の項目のライセンスの全文を開く(macOS の UIStrings.More.licenseText)
@@ -1512,6 +1664,10 @@ pub mod sync {
         ("predictionFromCorrection", "修正後の読みからも予測"),
         ("predictionDelay", "予測の待ち時間"),
         ("predictionKeepsComposing", "予測の選択時に確定しない"),
+        (
+            "segmentEditEnterKeepsConverting",
+            "文節の再入力時に確定しない",
+        ),
         ("suggestionSkipCount", "候補が少ないときは非表示"),
         ("listCandidatesPerPage", "一覧の候補数"),
         ("branchCandidatesPerPage", "ツリー表示の候補数"),
@@ -1523,10 +1679,7 @@ pub mod sync {
         ("liveConversionSkipLength", "ライブ変換しない文字数"),
         ("englishSkipLength", "英単語に変換しない文字数"),
         ("correctionDelay", "見直しの待ち時間"),
-        (
-            "rereading",
-            "誤変換の可能性がある文節に別の候補を表示(試験的)",
-        ),
+        ("rereading", "誤変換の可能性の表示(試験的)"),
         ("rereadingDelay", "別の候補の待ち時間"),
         ("dimsAgreedText", "別の候補がない部分を薄く表示"),
         ("reviewCorrectionTimeout", "見直しの制限時間"),
@@ -1591,13 +1744,10 @@ pub mod sync {
         ("profileRules", "アプリ毎の設定"),
         (
             "restrainsLiveConversionInCode",
-            "エディタとターミナルでは入力停止後に変換",
+            "ターミナルなどで入力停止後に変換",
         ),
         ("autoDirectModeInGames", "ゲームでは英数入力に切り替え"),
-        (
-            "returnsToDirectInGames",
-            "ゲームでは Enter か Esc で英数入力に戻す",
-        ),
+        ("returnsToDirectInGames", "ゲームで Enter・Esc 後に英数入力"),
         ("association", "連想変換"),
         ("associationLimit", "連想の候補数"),
         ("showsAssociationHint", "連想の案内を表示"),
@@ -1613,10 +1763,7 @@ pub mod sync {
         ("associationDictionaries", "連想辞書"),
         ("termDictionary", "専門用語辞書を使用"),
         ("termFields", "専門用語辞書の分野"),
-        (
-            "macroSkipsSameReading",
-            "かなの単語では読み付きのマクロを省略",
-        ),
+        ("macroSkipsSameReading", "読み付きのマクロを省略"),
         ("englishTermCandidates", "英単語を候補に表示"),
         ("englishWordCandidates", "文中の英単語も候補に表示"),
         ("commonEnglishWordPosition", "よく使う英単語の位置"),
@@ -1649,6 +1796,9 @@ pub mod sync {
 
 /// Windows の画面だけの文言
 pub mod windows {
+    /// 情報のページの，機能の紹介を開く行の名前とボタン(macOS に同じ行ができたら wizard に移す)
+    pub const TOUR_LABEL: &str = "機能の紹介";
+    pub const TOUR_OPEN: &str = "機能の紹介を表示";
     /// キー設定で CapsLock を割り当てた行の知らせ(R-09)．押したあとに，大文字のロックを戻す
     pub const CAPS_LOCK_NOTE: &str = "大文字のロックは、Shift を押しながら押すとかかります。日本語キーボードの英数キーは、「英数」で割り当ててください。";
     /// キーを選ぶメニューの中の，ファンクションキーの一覧を開く項目(macOS は入れ子のメニューの見出し「ファンクションキー」)
@@ -1780,9 +1930,6 @@ pub mod linux {
     /// (パッケージを更新したあと，ログインし直すまでは前のバージョンのエンジンが動いている)
     pub const LINKED_NEEDS_ENGINE_UPDATE: &str =
         "この機能を使用するには、再度ログインして変換エンジンを更新する必要があります。";
-    /// 初期設定の最後のページの案内．入力メソッドの一覧は IBus(GNOME の設定)か Fcitx 5 が持つので，両方の加え方を伝える
-    /// (Windows は入力方式に自動で加え，タスクバーから設定を開けることを伝える)
-    pub const INPUT_METHOD_NOTE: &str = "GNOME では「設定」>「キーボード」の入力ソースに「日本語 (Hajime IME)」を、Fcitx 5 では入力メソッドに「Hajime IME」を追加してください。";
     /// 「更新を確認」を押したときの問い．Linux 版はパッケージで更新するので，アプリの中では取り込まず，リリースのページを開く
     pub fn update_by_package(current: &str) -> String {
         format!(
@@ -1791,82 +1938,23 @@ pub mod linux {
     }
 }
 
-/// OS ごとに言い方が違う文言の出し分け．Linux は linux，ほかは windows・windows_wizard の文言を出す
+/// OS ごとに言い方が違う文言の出し分け．Linux は linux，ほかは windows の文言を出す
 pub mod platform {
     #[cfg(target_os = "linux")]
     pub use super::linux::{
-        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL,
-        INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE, LINKED_NEEDS_ENGINE_UPDATE,
+        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE,
     };
     #[cfg(not(target_os = "linux"))]
     pub use super::windows::{
         version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE,
     };
-    #[cfg(not(target_os = "linux"))]
-    pub use super::windows_wizard::TASKBAR_NOTE as SETUP_FINISHED_NOTE;
 }
 
-/// UIStrings.Onboarding(初期設定．macOS と同じ文言)
+/// UIStrings.Onboarding のうち，設定の画面の「情報」のページに出すもの．ウィザードの中の文は design/onboarding/pages.json にある
 pub mod wizard {
-    pub const WINDOW_TITLE: &str = "Hajime IME へようこそ";
-    pub const RECOMMENDED: &str = "推奨";
-    pub const BACK: &str = "戻る";
-    pub const NEXT: &str = "次へ";
-    pub const SKIP: &str = "あとで設定する";
-    pub const FINISH: &str = "はじめる";
-    /// 設定の画面の「情報」のページからウィザードを開く
-    pub const REDO: &str = "初期設定をやり直す";
-    /// 情報のページの，ウィザードを開く行の名前
+    /// 情報のページの，ウィザードを開く行の名前とボタン
     pub const REDO_LABEL: &str = "初期設定";
-
-    /// 何ページ目か
-    pub fn step(index: usize, total: usize) -> String {
-        format!("{index} / {total}")
-    }
-
-    /// 推奨の値の名前に添える(メニューの項目)
-    pub fn recommended(label: &str) -> String {
-        format!("{label} ({RECOMMENDED})")
-    }
-
-    pub const MODE_TITLE: &str = "英数とかなの切り替え";
-    pub const APP_MODES_TITLE: &str = "アプリごとの入力モード";
-    pub const APP_MODES_DETAIL: &str = "設定の「除外設定」で、アプリごとに選択できます。";
-    pub const DEMO_TERMINAL: &str = "ターミナル";
-    pub const CORRECTION_TITLE: &str = "自動補正";
-    pub const CORRECTION_OFF: &str = "修正しない";
-    pub const THEME_TITLE: &str = "外観";
-    pub const THEME_DETAIL: &str = "色やフォントは、あとから設定で変更できます。";
-    pub const LIVE_TITLE: &str = "ライブ変換";
-    pub const LIVE_ON: &str = "ライブ変換を使う";
-    pub const LIVE_OFF: &str = "使わない";
-    pub const LIVE_DELAY: &str = "変換までの待ち時間";
-    pub const PRESENTATION_TITLE: &str = "候補の表示";
-    pub const INITIAL_FOCUS: &str = "最初に選択する文節";
-    pub const CHARACTERS_TITLE: &str = "入力する文字";
-    pub const FEATURES_TITLE: &str = "便利な機能";
-    pub const EXTRAS_TITLE: &str = "そのほかの機能";
-    pub const UPDATES_TITLE: &str = "更新の確認";
-    pub const UPDATES_DETAIL: &str = "オンにすると、1 日に 1 回まで haji.men に接続して確認します。入力した文字・読み・設定・利用者を識別できる情報は送信しません。";
-    pub const UPDATES_AUTOMATIC: &str = "自動で確認する";
-    pub const UPDATES_MANUAL: &str = "自動では確認しない";
-    pub const MACROS: &str = "変換マクロ";
-    pub const MACROS_DETAIL: &str =
-        "変換中に Shift + Space を押すと、単語を「」で囲んだ形や、ルビを付けた形を選べます。";
-    pub const DYNAMIC_DICTIONARY: &str = "書式の展開";
-    pub const DYNAMIC_DICTIONARY_DETAIL: &str =
-        "単語に {datetime:YYYY/MM/DD} などを記述すると、入力時の値に変わります。";
-    pub const COMMANDS: &str = "コマンド";
-    pub const COMMANDS_DETAIL: &str = "登録した読みを変換して候補を選ぶと、アプリや Web ページが開きます。設定の「コマンド」で登録できます。";
-    pub const COMMANDS_EXAMPLE: &str = "Claude を開く";
-    pub const ASSOCIATION: &str = "連想変換";
-    pub const ASSOCIATION_DETAIL: &str = "Shift + Space で、類義語と関連語を表示します。";
-    pub const CALCULATION: &str = "計算";
-    pub const CALCULATION_DETAIL: &str = "「1+2*3=」と入力すると、計算結果を候補に表示します。";
-    pub const POSTAL_CODE: &str = "郵便番号";
-    pub const POSTAL_CODE_DETAIL: &str = "郵便番号を住所に変換します。";
-    pub const DATE: &str = "日付と時刻";
-    pub const DATE_DETAIL: &str = "「きょう」「いま」「なう」を日付と時刻に変換します。";
+    pub const REDO: &str = "初期設定をやり直す";
 }
 
 /// 入力先の情報(Windows だけ．macOS には無い)
@@ -1882,56 +1970,6 @@ pub mod windows_targets {
     pub const KEYBOARD_DISABLED: &str = "キーボード無効";
     pub const EMPTY_CONTEXT: &str = "空の入力欄";
     pub const EXCLUSIVE_FULL_SCREEN: &str = "排他のフルスクリーン";
-}
-
-/// 初期設定の，macOS では関数(UIStrings.Onboarding の detail(for:) など)が返す文言と，Windows だけの文言
-/// (Mac の英数キー・かなキーの代わりの無変換キー・変換キーと半角/全角キー，アプリの名前，読み込み・保存の案内)
-pub mod windows_wizard {
-    /// 英数とかなの切り替え(macOS の ModeSwitchStyle．分けるのが推奨)
-    pub const MODE_SEPARATE: &str = "無変換キーと変換キーで分ける";
-    pub const MODE_SINGLE: &str = "半角/全角キーで切り替え";
-
-    /// 補正の強さの説明(macOS の UIStrings.Onboarding.detail(for: CorrectionSensitivity))
-    pub const CORRECTION_CAUTIOUS_DETAIL: &str =
-        "確実なタイプミスだけを修正し、確実でないものは「もしかして」で知らせます。";
-    pub const CORRECTION_STANDARD_DETAIL: &str = "よくあるタイプミスを修正します。";
-    pub const CORRECTION_AGGRESSIVE_DETAIL: &str = "タイプミスの可能性があれば修正します。";
-
-    /// 候補の出し方の説明(macOS の UIStrings.Onboarding.detail(for: CandidatePresentation))
-    pub const PRESENTATION_AUTOMATIC_DETAIL: &str = "文節ごとの候補をツリー表示します。";
-    pub const PRESENTATION_SEGMENT_LIST_DETAIL: &str = "選択中の文節の候補を一覧表示します。";
-    pub const PRESENTATION_LIST_DETAIL: &str = "文全体の候補を一覧表示します。";
-
-    /// 実演でアプリを切り替えるときに出す名前(macOS は「メモ」)
-    pub const DEMO_NOTES: &str = "メモ帳";
-    /// 英数で打つ実演の文字(macOS は「Mac で」)
-    pub const DEMO_DIRECT_TEXT: &str = "PC で";
-    /// 実演で押すキーの名前(キーキャップに出す．macOS は「かな」「英数」)
-    pub const DEMO_KEY_HENKAN: &str = "変換";
-    pub const DEMO_KEY_MUHENKAN: &str = "無変換";
-    pub const DEMO_KEY_HANKAKU: &str = "半角/全角";
-    /// 補正とコマンドの実演の案内(core の Note と同じ文言)
-    pub const NOTE_SUGGESTION: &str = "もしかして";
-    pub const NOTE_CORRECTION: &str = "修正";
-    pub const NOTE_FIX: &str = "修正";
-    pub const NOTE_REVERT: &str = "元に戻す";
-    pub const NOTE_RUN: &str = "実行";
-    pub const KEY_TAB: &str = "Tab";
-    pub const KEY_ESCAPE: &str = "Esc";
-    pub const KEY_ENTER: &str = "Enter";
-    /// コマンドの候補の頭の印(core の DefaultSettings.commandCandidateMark)
-    pub const COMMAND_MARK: &str = "▶ ";
-    /// 変換マクロの見出しの種類(core の DefaultSettings.macroGroupLabel)
-    pub const MACRO_LABEL: &str = "整形";
-
-    /// 最後のページの案内(macOS はメニューバーから設定を開く．Windows はタスクバーのアイコンから)
-    pub const TASKBAR_NOTE: &str =
-        "設定は、タスクバーの入力モードのアイコンを右クリックしても開けます。";
-    /// 実演の舞台の読み上げの名前
-    pub const DEMO: &str = "実演";
-    pub const LOADING: &str = "設定を読み込んでいます…";
-    pub const SAVE_FAILED: &str =
-        "設定を保存できませんでした。変換エンジンが起動しているか確認してください。";
 }
 
 /// 上限の数を差し込む誤りの文言．数は目録(protocol/settings-catalog.json．DefaultSettings の写し)から入れる．

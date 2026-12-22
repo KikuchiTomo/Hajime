@@ -17,7 +17,7 @@ struct ConversionKeysUpgradeTests {
         let previous = ConversionKeysUpgrade.previousStandard
         #expect(!previous.entries.contains { $0.command == .undoConversionEdit || $0.command == .resumeEditing })
         #expect(previous.command(for: KeyStroke(.escape), in: .converting) == .cancel)
-        #expect(try upgraded(previous) == KeymapPreset.standard.keymap)
+        #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
     }
 
     @Test("変えた表には，変換中に空いているキーの行だけを足す．F6〜F8 と Esc は いつでも の行で使っているので変えない")
@@ -38,6 +38,6 @@ struct ConversionKeysUpgradeTests {
         var object = try SettingsCoding.object(of: Settings())
         object["keymap"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(ForgetKeyUpgrade.previousStandard))
         object[SettingsSchema.versionKey] = .number(7)
-        #expect(try SettingsCoding.decode(JSONEncoder().encode(JSONValue.object(object))).keymap == KeymapPreset.standard.keymap)
+        #expect(try SettingsCoding.decode(JSONEncoder().encode(JSONValue.object(object))).keymap == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
     }
 }

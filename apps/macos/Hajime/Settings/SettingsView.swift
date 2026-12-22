@@ -25,7 +25,12 @@ struct SettingsView: View {
         }
         .frame(width: Self.size.width, height: Self.size.height)
         // 一度開いたページは隠すだけで作ったまま残る(SettingsPageStack)ので，ページの onAppear では読み直せない
-        .onChange(of: page, initial: true) { _, page in model.showsLearned = page == .learned }
+        // 「詳細設定」はページを開くたびに閉じ，検索の言葉に合う項目が入っているものだけを開いておく
+        .onChange(of: page, initial: true) { _, page in
+            model.showsLearned = page == .learned
+            navigation.openDetails = SettingsDetails.matching(query, on: page)
+        }
+        .onChange(of: query) { _, query in navigation.openDetails.formUnion(SettingsDetails.matching(query, on: page)) }
         // ページの中のボタンからほかのページへ移れるようにする(パレットの「キー設定を開く」)
         .environment(navigation)
         .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
@@ -37,10 +42,13 @@ struct SettingsView: View {
         }
     }
 
+    /// ページの中身(見本の書き出しでも，ページの全体を描くのに使う)
     @ViewBuilder
-    private func detail(for page: Page) -> some View {
+    func detail(for page: Page) -> some View {
         switch page {
         case .input: InputTab(model: model)
+        case .live: LiveConversionPage(model: model)
+        case .candidates: CandidatesPage(model: model)
         case .conversion: ConversionTab(model: model)
         case .correction: CorrectionPage(model: model)
         case .language: WordLanguagePage(model: model)
@@ -91,9 +99,16 @@ struct SettingsSidebar: View {
 @MainActor @Observable
 final class SettingsNavigation {
     var page: SettingsView.Page?
+    /// 開いている「詳細設定」．画面の中だけの状態で，設定には保存しない
+    var openDetails: Set<SettingsDetails> = []
 
     init(page: SettingsView.Page = .input) {
         self.page = page
+    }
+
+    /// 「詳細設定」を開け閉めする
+    func toggle(_ details: SettingsDetails) {
+        openDetails.formSymmetricDifference([details])
     }
 }
 
@@ -123,65 +138,92 @@ struct ChoicePicker<Value: Hashable & CaseIterable>: View where Value.AllCases: 
     }
 }
 
+/// 入力のページ
 private struct InputTab: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Form {
-            Section(UIStrings.Settings.inputStyleSection) {
-                // 英字入力(自動)を選んだときだけ，名前のすぐ後ろに打った英文が日本語になる見本を出す
-                let titleWidth = ExampleToggle.titleWidth([UIStrings.Choice.inputStyle, UIStrings.Choice.englishInputLiveConversion])
-                InputStylePicker(model: model, titleWidth: titleWidth)
-                ExampleToggle(model: model, title: UIStrings.Choice.englishInputLiveConversion, keyPath: \.englishInputLiveConversion,
-                              example: UIStrings.Choice.englishInputLiveConversionExample, titleWidth: titleWidth)
-                    .disabled(model, unless: \.inputStyle, is: .english)
-                ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftKeys, keyPath: \.thumbShiftKeys, label: UIStrings.Choice.label(for:))
-                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
-                ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftLayout, keyPath: \.thumbShiftLayout, label: UIStrings.Choice.label(for:))
-                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
-                ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
-                                  step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
-                    .disabled(model, unless: \.inputStyle, is: .thumbShift)
-                // macOS は OS が持つ配列にしか切り替えられない．同期などで持たない配列になっていれば，その値だけ残して表示する
-                ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout,
-                                 values: KeyboardLayout.allCases.filter { $0.isProvidedByMacOS || $0 == model.settings.keyboardLayout },
-                                 label: UIStrings.Choice.label(for:))
+            Section(heading: UIStrings.Arrange.inputStyleSection) {
+                InputStyleRows(model: model)
             }
-            Section(UIStrings.Settings.characters) {
+            Section(heading: UIStrings.Arrange.punctuationAndSymbols) {
                 ResettablePicker(model: model, title: UIStrings.Settings.punctuation, keyPath: \.punctuation, label: UIStrings.Settings.label(for:))
                 ResettablePicker(model: model, title: UIStrings.Settings.brackets, keyPath: \.brackets, label: UIStrings.Settings.label(for:))
-                ResettableToggle(model: model, title: UIStrings.Settings.autoClosingBrackets, keyPath: \.autoClosingBrackets)
                 ResettablePicker(model: model, title: UIStrings.Settings.slash, keyPath: \.slash, label: UIStrings.Settings.label(for:))
-                BuiltLater(stage: 1) {
+                ResettableToggle(model: model, title: UIStrings.Settings.autoClosingBrackets, keyPath: \.autoClosingBrackets)
+                ResettablePicker(model: model, title: UIStrings.Arrange.alphanumericSpacing, keyPath: \.alphanumericSpacing, name: UIStrings.Settings.alphanumericSpacing, label: UIStrings.Settings.label(for:))
+                DetailsRows(model: model, details: .characters, changes: [SettingsChange(\.yenKey), SettingsChange(\.numberSeparators), SettingsChange(\.alphanumericHyphen), SettingsChange(\.spaceWidth), SettingsChange(\.numberWidth), SettingsChange(\.alphabetWidth)]) {
                     ResettablePicker(model: model, title: UIStrings.Choice.yenKey, keyPath: \.yenKey, label: UIStrings.Choice.label(for:))
+                    ExampleToggle(model: model, title: UIStrings.Arrange.numberSeparators, keyPath: \.numberSeparators,
+                                  example: UIStrings.Settings.numberSeparatorsExample, titleWidth: exampleTitleWidth, name: UIStrings.Settings.numberSeparators)
+                    ExampleToggle(model: model, title: UIStrings.Arrange.alphanumericHyphen, keyPath: \.alphanumericHyphen,
+                                  example: UIStrings.Settings.alphanumericHyphenExample, titleWidth: exampleTitleWidth, name: UIStrings.Settings.alphanumericHyphen)
                     ResettablePicker(model: model, title: UIStrings.Settings.spaceWidth, keyPath: \.spaceWidth, label: UIStrings.Settings.label(for:))
-                    ResettablePicker(model: model, title: UIStrings.Settings.alphanumericSpacing, keyPath: \.alphanumericSpacing, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.Settings.numberWidth, keyPath: \.numberWidth, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.More.alphabetWidth, keyPath: \.alphabetWidth, label: UIStrings.Settings.label(for:))
-                    ResettableToggle(model: model, title: UIStrings.More.shiftStartsAlphabet, keyPath: \.shiftStartsAlphabet)
-                    Text(UIStrings.More.shiftStartsAlphabetNote).font(.caption).foregroundStyle(.secondary)
-                    ResettableToggle(model: model, title: UIStrings.Settings.numberSeparators, keyPath: \.numberSeparators)
-                    ResettableToggle(model: model, title: UIStrings.Settings.alphanumericHyphen, keyPath: \.alphanumericHyphen)
-                    ResettableToggle(model: model, title: UIStrings.Features.keypadDirect, keyPath: \.keypadDirect)
-                    ResettableToggle(model: model, title: UIStrings.Settings.keypadCalculation, keyPath: \.keypadCalculation)
+                }
+            }
+            BuiltLater(stage: 1) {
+                Section(heading: UIStrings.Arrange.letters) {
+                    NotedRow(UIStrings.More.shiftStartsAlphabetNote) {
+                        ResettableToggle(model: model, title: UIStrings.More.shiftStartsAlphabet, keyPath: \.shiftStartsAlphabet)
+                    }
+                    ResettableToggle(model: model, title: UIStrings.Arrange.cyclesLetterCase, keyPath: \.cyclesLetterCase, name: UIStrings.Settings.cyclesLetterCase)
+                }
+                Section(heading: UIStrings.Arrange.commit) {
+                    ResettableToggle(model: model, title: UIStrings.Arrange.punctuationCommits, keyPath: \.punctuationCommits, name: UIStrings.Settings.punctuationCommits)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.questionExclamationCommits, keyPath: \.questionExclamationCommits, name: UIStrings.Settings.questionExclamationCommits)
+                }
+                Section(heading: UIStrings.Arrange.keypad) {
+                    ResettableToggle(model: model, title: UIStrings.Arrange.keypadDirect, keyPath: \.keypadDirect, name: UIStrings.Features.keypadDirect)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.keypadCalculation, keyPath: \.keypadCalculation, name: UIStrings.Settings.keypadCalculation)
                 }
             }
             BuiltLater(stage: 2) {
-                Section(UIStrings.Settings.keys) {
-                    ResettableToggle(model: model, title: UIStrings.Settings.punctuationCommits, keyPath: \.punctuationCommits)
-                    ResettableToggle(model: model, title: UIStrings.Settings.questionExclamationCommits, keyPath: \.questionExclamationCommits)
-                    ResettableToggle(model: model, title: UIStrings.Settings.cyclesLetterCase, keyPath: \.cyclesLetterCase)
-                    ResettableToggle(model: model, title: UIStrings.Settings.numberKeySelection, keyPath: \.numberKeySelection)
-                    ResettableToggle(model: model, title: UIStrings.Settings.showsModeIndicator, keyPath: \.showsModeIndicator)
-                    ResettableRow(model: model, keyPath: \.modeIndicatorDuration) {
-                        SecondsSlider(title: UIStrings.More.modeIndicatorDuration, value: model.binding(\.modeIndicatorDuration),
-                                      range: DefaultSettings.modeIndicatorDurationRange)
+                Section(heading: UIStrings.Arrange.inputMode) {
+                    ResettableToggle(model: model, title: UIStrings.Arrange.showsModeIndicator, keyPath: \.showsModeIndicator, name: UIStrings.Settings.showsModeIndicator)
+                    DetailsRows(model: model, details: .inputMode, changes: [SettingsChange(\.modeIndicatorDuration)]) {
+                        ResettableRow(model: model, keyPath: \.modeIndicatorDuration) {
+                            SecondsSlider(title: UIStrings.Arrange.modeIndicatorDuration, value: model.binding(\.modeIndicatorDuration), range: DefaultSettings.modeIndicatorDurationRange, name: UIStrings.More.modeIndicatorDuration)
+                        }
+                            .disabled(model, unless: \.showsModeIndicator)
                     }
-                    .disabled(model, unless: \.showsModeIndicator)
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// 見本のタグの左の端をそろえる
+    private var exampleTitleWidth: CGFloat {
+        ExampleToggle.titleWidth([UIStrings.Arrange.numberSeparators, UIStrings.Arrange.alphanumericHyphen])
+    }
+}
+
+/// 入力方式とキー配列．英字入力と親指シフト入力の項目は，その入力方式を選んだときだけ出す
+private struct InputStyleRows: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        let style = model.settings.inputStyle
+        // 英字入力(自動)を選んだときだけ，名前のすぐ後ろに打った英文が日本語になる見本を出す
+        let titleWidth = ExampleToggle.titleWidth([UIStrings.Arrange.inputStyle, UIStrings.Choice.englishInputLiveConversion])
+        InputStylePicker(model: model, titleWidth: titleWidth)
+        if style == .english {
+            ExampleToggle(model: model, title: UIStrings.Choice.englishInputLiveConversion, keyPath: \.englishInputLiveConversion,
+                          example: UIStrings.Choice.englishInputLiveConversionExample, titleWidth: titleWidth)
+        }
+        if style == .thumbShift {
+            ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftKeys, keyPath: \.thumbShiftKeys, label: UIStrings.Choice.label(for:))
+            ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftLayout, keyPath: \.thumbShiftLayout, label: UIStrings.Choice.label(for:))
+            ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
+                              step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
+        }
+        // macOS は OS が持つ配列にしか切り替えられない．同期などで持たない配列になっていれば，その値だけ残して表示する
+        ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout,
+                         values: KeyboardLayout.allCases.filter { $0.isProvidedByMacOS || $0 == model.settings.keyboardLayout },
+                         label: UIStrings.Choice.label(for:))
     }
 }
 
@@ -191,198 +233,64 @@ private struct InputStylePicker: View {
     let titleWidth: CGFloat
 
     var body: some View {
-        ResettablePicker(model: model, title: UIStrings.Choice.inputStyle, keyPath: \.inputStyle,
-                         example: model.settings.inputStyle == .englishAuto ? UIStrings.Choice.englishAutoExample : nil, titleWidth: titleWidth,
+        ResettablePicker(model: model, title: UIStrings.Arrange.inputStyle, keyPath: \.inputStyle,
+                         example: model.settings.inputStyle == .englishAuto ? UIStrings.Choice.englishAutoExample : nil, titleWidth: titleWidth, name: UIStrings.Choice.inputStyle,
                          label: UIStrings.Choice.label(for:))
     }
 }
 
+/// 変換のページ．精度と並び順，表記，特殊変換，表現の指摘，連想変換
 private struct ConversionTab: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Form {
-            Section(UIStrings.Settings.conversion) {
-                ResettableToggle(model: model, title: UIStrings.Menu.liveConversion, keyPath: \.liveConversion)
-                ResettablePicker(model: model, title: UIStrings.Choice.presentation, keyPath: \.candidatePresentation, label: UIStrings.Choice.label(for:))
-                ResettablePicker(model: model, title: UIStrings.Choice.initialFocus, keyPath: \.initialFocus, label: UIStrings.Choice.label(for:))
-                ResettablePicker(model: model, title: UIStrings.Choice.suggestionDisplay, keyPath: \.suggestionDisplay, label: UIStrings.Choice.label(for:))
-                ResettableStepper(model: model, title: UIStrings.More.suggestionSkipCount, keyPath: \.suggestionSkipCount, range: DefaultSettings.suggestionSkipCountRange,
-                                  value: UIStrings.More.skipCount)
-                .disabled(model, when: \.suggestionDisplay, is: .off)
-                ResettablePicker(model: model, title: UIStrings.Choice.predictionDisplay, keyPath: \.predictionDisplay, label: UIStrings.Choice.label(for:))
-                ResettableRow(model: model, keyPath: \.predictionDelay) {
-                    SecondsSlider(title: UIStrings.Choice.predictionDelay, value: model.binding(\.predictionDelay),
-                                  range: DefaultSettings.predictionDelayRange)
-                }
-                .disabled(model, unless: \.predictionDisplay, is: .afterPause)
-                ResettableToggle(model: model, title: UIStrings.Choice.predictionKeepsComposing, keyPath: \.predictionKeepsComposing)
-                    .disabled(model, when: \.predictionDisplay, is: .off)
-                ResettableToggle(model: model, title: UIStrings.Choice.predictionPrefersHistory, keyPath: \.predictionPrefersHistory)
-                    .disabled(model, when: \.predictionDisplay, is: .off)
-                ResettableToggle(model: model, title: UIStrings.Choice.predictionFromCorrection, keyPath: \.predictionFromCorrection)
-                    .disabled(model, when: \.predictionDisplay, is: .off)
-                ResettableToggle(model: model, title: UIStrings.Choice.readingWindow, keyPath: \.showsReadingWindow)
-                BuiltLater(stage: 1) {
-                    ResettableToggle(model: model, title: UIStrings.Choice.variantRow, keyPath: \.showsVariantRow)
-                    ResettableToggle(model: model, title: UIStrings.Choice.keyHints, keyPath: \.showsKeyHints)
-                    ResettableToggle(model: model, title: UIStrings.Choice.branchHintsAlways, keyPath: \.alwaysShowsBranchHints)
-                        .disabled(model, unless: \.showsKeyHints)
-                    ResettableToggle(model: model, title: UIStrings.Choice.fewerItems, keyPath: \.showsFewerItems)
-                    ResettableToggle(model: model, title: UIStrings.Choice.branchStartsOnTrunk, keyPath: \.branchStartsOnTrunk)
-                    ResettablePicker(model: model, title: UIStrings.Choice.convertingArrowStyle, keyPath: \.convertingArrowStyle, label: UIStrings.Choice.label(for:))
-                    ConvertingArrowNote(model: model)
-                    ResettableStepper(model: model, title: UIStrings.Choice.branchSegments, keyPath: \.branchSegmentsPerGroup,
-                                      range: DefaultSettings.branchSegmentsPerGroupRange, value: UIStrings.Choice.branchSegmentCount)
-                    ResettablePicker(model: model, title: UIStrings.Choice.branchWindowWidth, keyPath: \.branchWindowWidth, label: UIStrings.Choice.label(for:))
-                    ResettableRow(model: model, keyPath: \.branchShrinkDelay) {
-                        SecondsSlider(title: UIStrings.Choice.branchShrinkDelay, value: model.binding(\.branchShrinkDelay),
-                                      range: DefaultSettings.branchShrinkDelayRange)
-                    }
-                    ResettableRow(model: model, keyPath: \.liveConversionDelay) {
-                        SecondsSlider(title: UIStrings.More.liveConversionDelay, value: model.binding(\.liveConversionDelay),
-                                      range: DefaultSettings.liveConversionDelayRange)
-                    }
-                    .disabled(model, unless: \.liveConversion)
-                    ResettableStepper(model: model, title: UIStrings.More.liveConversionSkipLength, keyPath: \.liveConversionSkipLength, range: DefaultSettings.liveConversionSkipLengthRange,
-                                      value: UIStrings.More.skipLength)
-                    .disabled(model, unless: \.liveConversion)
-                }
-            }
-            BuiltLater(stage: 1) {
-                Section(UIStrings.Choice.hiddenPredictions) {
-                    RuleListEditor(model: model, spec: .hiddenPredictions, labels: .init(
-                        key: UIStrings.Choice.hiddenPredictionPlaceholder, value: nil,
-                        empty: UIStrings.Choice.hiddenPredictionsEmpty))
-                }
-            }
-            BuiltLater(stage: 2) {
-                Section(UIStrings.More.candidates) {
-                    ResettableStepper(model: model, title: UIStrings.More.branchCandidates, keyPath: \.branchCandidatesPerPage, range: DefaultSettings.candidatesPerPageRange)
-                    ResettableStepper(model: model, title: UIStrings.More.listCandidates, keyPath: \.listCandidatesPerPage, range: DefaultSettings.candidatesPerPageRange)
-                    // 表に広げたときの大きさ(一覧の候補数の行 × 列数)を値に出す
-                    ResettableStepper(model: model, title: UIStrings.More.gridColumns, keyPath: \.candidateGridColumns, range: DefaultSettings.candidateGridColumnsRange,
-                                      value: { [model] in UIStrings.More.gridSize(rows: model.settings.listCandidatesPerPage, columns: $0) })
-                    ResettableToggle(model: model, title: UIStrings.More.expandsGridOnPaging, keyPath: \.expandsGridOnPaging)
-                    ResettableToggle(model: model, title: UIStrings.More.contextualSegmentCandidates, keyPath: \.contextualSegmentCandidates)
-                    // 見本はこのまとまりに 1 つだけなので名前のすぐ後ろに置く(見出しで区切った「絵文字」の見本とはそろえない)
-                    ExampleToggle(model: model, title: UIStrings.More.listSegmentAlternatives, keyPath: \.listSegmentAlternatives,
-                                  example: UIStrings.More.listSegmentAlternativesExample)
-                }
-            }
-            BuiltLater(stage: 3) {
-                Section(UIStrings.More.typo) {
-                    ResettablePicker(model: model, title: UIStrings.Choice.typoCorrection, keyPath: \.typoCorrection, label: UIStrings.Choice.label(for:))
-                    ResettableStepper(model: model, title: UIStrings.More.englishSkipLength, keyPath: \.englishSkipLength, range: DefaultSettings.englishSkipLengthRange,
-                                      value: UIStrings.More.skipLength)
-                    Group {
-                        ResettablePicker(model: model, title: UIStrings.More.correctionSensitivity, keyPath: \.correctionSensitivity, label: UIStrings.More.label(for:))
-                        ResettableToggle(model: model, title: UIStrings.More.showsSuggestions, keyPath: \.showsSuggestions)
-                        ResettableRow(model: model, keyPath: \.correctionDelay) {
-                            SecondsSlider(title: UIStrings.More.correctionDelay, value: model.binding(\.correctionDelay), range: DefaultSettings.correctionDelayRange)
-                        }
-                        ResettableRow(model: model, keyPath: \.reviewCorrectionTimeout) {
-                            SecondsSlider(title: UIStrings.More.reviewCorrectionTimeout, value: model.binding(\.reviewCorrectionTimeout),
-                                          range: DefaultSettings.reviewCorrectionTimeoutRange, step: DefaultSettings.correctionTimeoutStep)
-                        }
-                        ResettableRow(model: model, keyPath: \.lateCorrectionTimeout) {
-                            SecondsSlider(title: UIStrings.More.lateCorrectionTimeout, value: model.binding(\.lateCorrectionTimeout),
-                                          range: DefaultSettings.lateCorrectionTimeoutRange, step: DefaultSettings.correctionTimeoutStep)
-                        }
-                        ResettableToggle(model: model, title: UIStrings.More.remembersRejectedCorrections, keyPath: \.remembersRejectedCorrections)
-                    }
-                    .disabled(model, unless: \.typoCorrection, is: .standard)
-                }
-            }
-            BuiltLater(stage: 4) {
-                Section(UIStrings.More.rereadingSection) {
-                    ResettableToggle(model: model, title: UIStrings.More.rereading, keyPath: \.rereading)
-                        .disabled(model, unless: \.liveConversion)
-                    ResettableRow(model: model, keyPath: \.rereadingDelay) {
-                        SecondsSlider(title: UIStrings.More.rereadingDelay, value: model.binding(\.rereadingDelay), range: DefaultSettings.rereadingDelayRange)
-                    }
-                    .disabled(model, unless: \.rereading)
-                    ResettableToggle(model: model, title: UIStrings.More.dimsAgreedText, keyPath: \.dimsAgreedText)
-                        .disabled(model, unless: \.rereading)
-                }
-                Section(UIStrings.Features.notation) {
-                    ResettablePicker(model: model, title: UIStrings.Features.okurigana, keyPath: \.okuriganaStyle, label: UIStrings.Features.label(for:))
-                    ResettableToggle(model: model, title: UIStrings.Features.prefersKatakana, keyPath: \.prefersKatakana)
-                }
-                AssociationSection(model: model)
-            }
-            BuiltLater(stage: 5) {
-                Section(UIStrings.Settings.specialConversion) {
-                    ResettableToggle(model: model, title: UIStrings.Features.calculation, keyPath: \.calculation)
-                    ResettableToggle(model: model, title: UIStrings.Features.postalCode, keyPath: \.postalCodeConversion)
-                    ResettableToggle(model: model, title: UIStrings.Features.handwriting, keyPath: \.handwriting)
-                    ResettableToggle(model: model, title: UIStrings.Settings.dateConversion, keyPath: \.dateConversion)
-                    ResettableToggle(model: model, title: UIStrings.Settings.misuseNotes, keyPath: \.misuseNotes)
-                    ResettableToggle(model: model, title: UIStrings.Settings.proofreading, keyPath: \.proofreading)
-                    ResettableToggle(model: model, title: UIStrings.Settings.symbolConversion, keyPath: \.symbolConversion)
-                    ResettableToggle(model: model, title: UIStrings.Settings.latexConversion, keyPath: \.latexConversion)
-                    ResettableToggle(model: model, title: UIStrings.Settings.valueConversion, keyPath: \.valueConversion)
-                }
-            }
-            BuiltLater(stage: 6) {
-                EmojiSection(model: model)
-                Section(UIStrings.Settings.numberForms) {
-                    ResettableToggle(model: model, title: UIStrings.Settings.numberFormConversion, keyPath: \.numberFormConversion)
-                    Group {
-                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormGrouped, keyPath: \.numberFormGrouped)
-                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormCircled, keyPath: \.numberFormCircled)
-                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormParenthesized, keyPath: \.numberFormParenthesized)
-                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormKanji, keyPath: \.numberFormKanji)
-                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormRoman, keyPath: \.numberFormRoman)
-                    }
-                    .disabled(model, unless: \.numberFormConversion)
-                }
-            }
-            BuiltLater(stage: 7) {
-                Section(UIStrings.Settings.meaning) {
-                    ResettableToggle(model: model, title: UIStrings.Settings.homophoneNotes, keyPath: \.homophoneNotes)
-                    Group {
-                        ResettablePicker(model: model, title: UIStrings.Settings.meaningPlacement, keyPath: \.meaningPlacement, label: UIStrings.Settings.label(for:))
-                        ResettableStepper(model: model, title: UIStrings.Settings.meaningSenseLimit, keyPath: \.meaningSenseLimit, range: DefaultSettings.meaningSenseLimitRange)
-                        ResettableToggle(model: model, title: UIStrings.Settings.showsPartOfSpeech, keyPath: \.showsPartOfSpeech)
-                        ResettableToggle(model: model, title: UIStrings.Settings.showsUsageExamples, keyPath: \.showsUsageExamples)
-                        ResettableToggle(model: model, title: UIStrings.Settings.showsHomophones, keyPath: \.showsHomophones)
-                    }
-                    .disabled(model, unless: \.homophoneNotes)
-                }
-            }
-            BuiltLater(stage: 8) {
-                Section(UIStrings.Settings.zenzaiModel) {
+            Section(heading: UIStrings.Arrange.precisionAndOrder) {
+                NotedRow {
                     ResettablePicker(model: model, title: UIStrings.Settings.zenzaiModel, keyPath: \.zenzaiModel, label: UIStrings.Settings.label(for:))
+                } note: {
                     ZenzaiCombinedNote(model: model)
                 }
-                Section {
-                    ResettableToggle(model: model, title: UIStrings.Settings.candidateReranking, keyPath: \.candidateReranking)
-                }
-                Section {
+                ResettableToggle(model: model, title: UIStrings.Arrange.segmentOrder, keyPath: \.contextualSegmentCandidates, name: UIStrings.More.contextualSegmentCandidates)
+                ResettableToggle(model: model, title: UIStrings.Arrange.candidateOrder, keyPath: \.candidateReranking, name: UIStrings.Settings.candidateReranking)
+                DetailsRows(model: model, details: .model, changes: [SettingsChange(\.jinenModel)]) {
                     ResettablePicker(model: model, title: UIStrings.Settings.jinenModel, keyPath: \.jinenModel) { choice in
                         UIStrings.Settings.label(for: choice, automaticResult: model.automaticJinenModel?())
                     }
                 }
-                Section(UIStrings.Settings.learning) {
-                    ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
-                    ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
-                    Button(UIStrings.Settings.resetLearning, role: .destructive) { model.resetLearning() }
+            }
+            Section(heading: UIStrings.Features.notation) {
+                ResettablePicker(model: model, title: UIStrings.Features.okurigana, keyPath: \.okuriganaStyle, label: UIStrings.Features.label(for:))
+                ResettableToggle(model: model, title: UIStrings.Features.prefersKatakana, keyPath: \.prefersKatakana)
+            }
+            Section(heading: UIStrings.Settings.specialConversion) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.date, keyPath: \.dateConversion, name: UIStrings.Settings.dateConversion)
+                ResettableToggle(model: model, title: UIStrings.Features.calculation, keyPath: \.calculation)
+                ResettableToggle(model: model, title: UIStrings.Arrange.postalCode, keyPath: \.postalCodeConversion, name: UIStrings.Features.postalCode)
+                ResettableToggle(model: model, title: UIStrings.Arrange.numberForms, keyPath: \.numberFormConversion, name: UIStrings.Settings.numberFormConversion)
+                DetailsRows(model: model, details: .special, changes: [SettingsChange(\.numberFormGrouped), SettingsChange(\.numberFormCircled), SettingsChange(\.numberFormParenthesized), SettingsChange(\.numberFormKanji), SettingsChange(\.numberFormRoman), SettingsChange(\.valueConversion)]) {
+                    Group {
+                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormGrouped, keyPath: \.numberFormGrouped)
+                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormCircled, keyPath: \.numberFormCircled)
+                        ResettableToggle(model: model, title: UIStrings.Arrange.parenthesizedNumbers, keyPath: \.numberFormParenthesized, name: UIStrings.Settings.numberFormParenthesized)
+                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormKanji, keyPath: \.numberFormKanji)
+                        ResettableToggle(model: model, title: UIStrings.Settings.numberFormRoman, keyPath: \.numberFormRoman)
+                    }
+                    .disabled(model, unless: \.numberFormConversion)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.values, keyPath: \.valueConversion, name: UIStrings.Settings.valueConversion)
                 }
+            }
+            BuiltLater(stage: 1) {
+                Section(heading: UIStrings.Arrange.expression) {
+                    ResettableToggle(model: model, title: UIStrings.Arrange.proofreading, keyPath: \.proofreading, name: UIStrings.Settings.proofreading)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.misuse, keyPath: \.misuseNotes, name: UIStrings.Settings.misuseNotes)
+                }
+            }
+            BuiltLater(stage: 2) {
+                AssociationSection(model: model)
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-/// 変換中の → キーを「自動」にしているときだけ出す注記
-private struct ConvertingArrowNote: View {
-    @ObservedObject var model: SettingsModel
-
-    var body: some View {
-        if model.settings.convertingArrowStyle == .automatic {
-            Text(UIStrings.Choice.convertingArrowNote).font(.caption).foregroundStyle(.secondary)
-        }
     }
 }
 
@@ -392,7 +300,7 @@ private struct ZenzaiCombinedNote: View {
 
     var body: some View {
         if model.settings.zenzaiModel == .combined {
-            Text(UIStrings.Settings.zenzaiCombinedNote).font(.caption).foregroundStyle(.secondary)
+            Text(UIStrings.Settings.zenzaiCombinedNote)
         }
     }
 }
@@ -409,10 +317,11 @@ private struct UsageTab: View {
         let counts = model.usageCounts
         Form {
             Section {
-                ResettableToggle(model: model, title: UIStrings.Settings.recordsUsage, keyPath: \.recordsUsage)
-                Text(UIStrings.Settings.usageNote).font(.caption).foregroundStyle(.secondary)
+                NotedRow(UIStrings.Settings.usageNote) {
+                    ResettableToggle(model: model, title: UIStrings.Settings.recordsUsage, keyPath: \.recordsUsage)
+                }
             }
-            Section(UIStrings.Settings.usageTab) {
+            Section(heading: UIStrings.Settings.usageTab) {
                 LabeledContent(UIStrings.Settings.firstCandidateRate, value: counts.firstCandidateRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "-")
                 LabeledContent(UIStrings.Settings.commits, value: "\(counts.commits)")
                 LabeledContent(UIStrings.Settings.conversionsOpened, value: "\(counts.conversionsOpened)")
@@ -441,6 +350,8 @@ struct SecondsSlider: View {
     let value: Binding<Double>
     let range: ClosedRange<Double>
     var step = DefaultSettings.secondsStep
+    /// 読み上げの名前(ResettableStepper と同じ)
+    var name: String?
     @State private var editing: Double?
 
     var body: some View {
@@ -452,6 +363,7 @@ struct SecondsSlider: View {
                     self.editing = nil
                 }
                 .frame(width: DesignTokens.Size.Settings.secondsSliderWidth)
+                .accessibilityLabel(name ?? title)
                 Text(UIStrings.More.seconds(editing ?? value.wrappedValue)).monospacedDigit()
                     .frame(width: DesignTokens.Size.Settings.secondsLabelWidth, alignment: .trailing)
             }

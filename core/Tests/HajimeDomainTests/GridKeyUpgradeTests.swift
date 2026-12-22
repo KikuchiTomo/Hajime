@@ -19,7 +19,7 @@ struct GridKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = GridKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { $0.command == .expandCandidates })
-            #expect(try upgraded(previous) == preset.keymap)
+            #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
         }
         for preset in [KeymapPreset.standard, .emacs, .vim] {
             #expect(preset.keymap.command(for: optionDown, in: .converting) == .expandCandidates)

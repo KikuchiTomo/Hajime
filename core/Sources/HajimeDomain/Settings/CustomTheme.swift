@@ -13,6 +13,9 @@ public struct CustomTheme: Sendable, Equatable, Hashable, Codable {
     public var base: ThemePreference
     public var surface: HexColor
     public var text: HexColor
+    /// 候補の横に添える説明(絵文字の名前)の文字
+    public var textDetail: HexColor
+    /// 番号・案内・位置などの文字
     public var textMuted: HexColor
     public var selection: HexColor
     public var selectionText: HexColor
@@ -24,7 +27,8 @@ public struct CustomTheme: Sendable, Equatable, Hashable, Codable {
     public var cornerRadius: Double
     public var branchStyle: BranchStyle
 
-    public init(id: String, name: String, base: ThemePreference, surface: HexColor, text: HexColor, textMuted: HexColor, selection: HexColor,
+    /// textDetail を省くと，補助の文字から決める(defaultTextDetail)
+    public init(id: String, name: String, base: ThemePreference, surface: HexColor, text: HexColor, textDetail: HexColor? = nil, textMuted: HexColor, selection: HexColor,
                 selectionText: HexColor, correction: HexColor, line: HexColor, fontName: String? = nil,
                 cornerRadius: Double = DefaultSettings.customThemeCornerRadius, branchStyle: BranchStyle = .curved) {
         self.id = id
@@ -32,6 +36,7 @@ public struct CustomTheme: Sendable, Equatable, Hashable, Codable {
         self.base = base
         self.surface = surface
         self.text = text
+        self.textDetail = textDetail ?? Self.defaultTextDetail(text: text, textMuted: textMuted, surface: surface)
         self.textMuted = textMuted
         self.selection = selection
         self.selectionText = selectionText
@@ -47,6 +52,58 @@ public struct CustomTheme: Sendable, Equatable, Hashable, Codable {
         !id.isEmpty && id.count <= DefaultSettings.maximumThemeIdentifierLength && !name.isEmpty && name.count <= DefaultSettings.maximumThemeNameLength
             && DefaultSettings.customThemeCornerRadiusRange.contains(cornerRadius)
             && (fontName.map { !$0.isEmpty && $0.count <= DefaultSettings.maximumThemeFontNameLength } ?? true)
+    }
+
+    /// 説明の文字の色を決めていないテーマ(この色が無いバージョンで作ったもの)の説明の文字．補助の文字と同じ色にする．
+    /// 補助の文字が文字と同じ色なら，説明が候補と見分けられるよう，背景に近づけて薄くする．
+    /// 候補ウィンドウ(Rust の candidate-ui の theme::default_text_detail)と同じ決め方
+    public static func defaultTextDetail(text: HexColor, textMuted: HexColor, surface: HexColor) -> HexColor {
+        textMuted == text ? text.faded(toward: surface, opacity: DefaultSettings.detailTextOpacity) : textMuted
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, base, surface, text, textDetail, textMuted, selection, selectionText, correction, line, fontName, cornerRadius, branchStyle
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            name: try container.decode(String.self, forKey: .name),
+            base: try container.decode(ThemePreference.self, forKey: .base),
+            surface: try container.decode(HexColor.self, forKey: .surface),
+            text: try container.decode(HexColor.self, forKey: .text),
+            textDetail: try container.decodeIfPresent(HexColor.self, forKey: .textDetail),
+            textMuted: try container.decode(HexColor.self, forKey: .textMuted),
+            selection: try container.decode(HexColor.self, forKey: .selection),
+            selectionText: try container.decode(HexColor.self, forKey: .selectionText),
+            correction: try container.decode(HexColor.self, forKey: .correction),
+            line: try container.decode(HexColor.self, forKey: .line),
+            fontName: try container.decodeIfPresent(String.self, forKey: .fontName),
+            cornerRadius: try container.decode(Double.self, forKey: .cornerRadius),
+            branchStyle: try container.decode(BranchStyle.self, forKey: .branchStyle)
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(base, forKey: .base)
+        try container.encode(surface, forKey: .surface)
+        try container.encode(text, forKey: .text)
+        // 既定のままなら書かない．前のバージョンの端末と同期していても，色を変えるまではテーマの中身が変わらず，互いに書き直し続けない
+        if textDetail != Self.defaultTextDetail(text: text, textMuted: textMuted, surface: surface) {
+            try container.encode(textDetail, forKey: .textDetail)
+        }
+        try container.encode(textMuted, forKey: .textMuted)
+        try container.encode(selection, forKey: .selection)
+        try container.encode(selectionText, forKey: .selectionText)
+        try container.encode(correction, forKey: .correction)
+        try container.encode(line, forKey: .line)
+        try container.encodeIfPresent(fontName, forKey: .fontName)
+        try container.encode(cornerRadius, forKey: .cornerRadius)
+        try container.encode(branchStyle, forKey: .branchStyle)
     }
 }
 
@@ -110,6 +167,19 @@ extension HexColor {
         let (lighter, darker) = (max(relativeLuminance, other.relativeLuminance), min(relativeLuminance, other.relativeLuminance))
         return (lighter + 0.05) / (darker + 0.05)
     }
+
+    /// background に近づけて薄くした色．opacity の濃さから始め，minimum のコントラスト比に届くまで 1% ずつ濃くする．
+    /// もとの色が届かなければもとの色．候補ウィンドウ(Rust の candidate-ui の Color::faded_toward)と同じ計算
+    public func faded(toward background: HexColor, opacity: Double, minimum: Double = DefaultSettings.minimumTextContrast) -> HexColor {
+        for percent in Int((opacity * 100).rounded())..<100 {
+            func channel(_ own: UInt8, _ under: UInt8) -> UInt8 {
+                UInt8((Int(own) * percent + Int(under) * (100 - percent) + 50) / 100)
+            }
+            let color = HexColor(red: channel(red, background.red), green: channel(green, background.green), blue: channel(blue, background.blue))
+            if color.contrastRatio(with: background) >= minimum { return color }
+        }
+        return self
+    }
 }
 
 extension CustomTheme {
@@ -117,6 +187,8 @@ extension CustomTheme {
     public enum ContrastPair: Sendable, Equatable, CaseIterable {
         /// 文字と背景
         case text
+        /// 説明の文字と背景
+        case textDetail
         /// 補助の文字と背景
         case textMuted
         /// 選択中の文字と選択の色
@@ -133,6 +205,7 @@ extension CustomTheme {
     public func contrastRatio(of pair: ContrastPair) -> Double {
         switch pair {
         case .text: text.contrastRatio(with: surface)
+        case .textDetail: textDetail.contrastRatio(with: surface)
         case .textMuted: textMuted.contrastRatio(with: surface)
         case .selectionText: selectionText.contrastRatio(with: selection)
         case .correction: correction.contrastRatio(with: surface)

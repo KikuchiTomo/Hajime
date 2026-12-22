@@ -10,16 +10,23 @@ on:
       - "protocol/**"
       - "design/tokens/**"
       - "tools/windows/**"
+      - "tools/llama/**"
       - "LICENSES/**"
       - "THIRD_PARTY_NOTICES*"
       - ".github/workflows/ci-windows.yml"
   workflow_dispatch:
+    inputs:
+      settings_window:
+        description: 設定の画面を本物のウィンドウで開いて写すだけにする(ほかの検査は動かさない)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-windows-${{ github.ref }}
+  # 設定の画面を写すだけの実行は，ほかの検査と互いに止め合わない
+  group: ci-windows-${{ github.ref }}${{ inputs.settings_window && '-window' || '' }}
   # 同じブランチ(main を含む)に新しいコミットが来たら，古い実行を止める．キャッシュは新しい実行が残す
   cancel-in-progress: true
 
@@ -27,7 +34,7 @@ concurrency:
 jobs:
   rust-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: (github.event_name == 'workflow_dispatch' && !inputs.settings_window) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
     runs-on: windows-2022
     timeout-minutes: 30
     defaults:
@@ -81,10 +88,39 @@ jobs:
             apps/windows/target
           key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
 
+  upgrade-windows:
+    # インストーラーの上書きを，小さい見本の中身で通しで確かめる(tools/windows/check_upgrade.ps1)．
+    # ランナーに実際に入れて消すので，手で動かしたときだけ動かす
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 公開済みの版の定義から，古い版のインストーラーを作る
+      - run: git fetch --depth 1 origin tag v0.4.4
+      - run: rustup toolchain install
+        working-directory: apps/windows
+      - run: rustup target add i686-pc-windows-msvc
+        working-directory: apps/windows
+      - run: cargo build --locked --release -p tsf
+        working-directory: apps/windows
+      - run: cargo build --locked --release -p tsf --target i686-pc-windows-msvc
+        working-directory: apps/windows
+      - run: dotnet tool install --global wix --version 6.0.2
+      - run: tools/windows/check_upgrade.ps1 -Tsf apps/windows/target/release/hajime_tsf.dll -Tsf32 apps/windows/target/i686-pc-windows-msvc/release/hajime_tsf.dll -Work "$env:RUNNER_TEMP\upgrade"
+        shell: pwsh
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-logs
+          path: ${{ runner.temp }}\upgrade\*.log
+
   signing-windows:
     # 配布物の署名の道具(tools/windows/sign*.ps1)を，Certum の証明書なしで確かめる．
     # Certum の SimplySign Desktop を取得して入れるので，手で動かしたときだけ動かす
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.settings_window
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -130,7 +166,7 @@ jobs:
 
   core-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: (github.event_name == 'workflow_dispatch' && !inputs.settings_window) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
     # 配布物を作る環境(package-windows.yml)と同じ，Visual Studio 2022 の入った環境に固定する
     runs-on: windows-2022
     timeout-minutes: 90
@@ -156,7 +192,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1') }}
+          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
       - if: steps.llama.outputs.cache-hit != 'true'
         run: tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\llama"
         shell: pwsh
@@ -166,7 +202,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1') }}
+          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
       - run: |
           "LLAMA_DIR=$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
@@ -189,3 +225,42 @@ jobs:
         with:
           path: core/.build
           key: swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+
+  settings-window:
+    # 設定の画面を本物のウィンドウで開き，ページを選んで画面を写す(見本の書き出しに写らない入力欄を見る)．
+    # 手で動かすときだけ: gh workflow run ci-windows.yml --ref <ブランチ> -f settings_window=true
+    if: github.event_name == 'workflow_dispatch' && inputs.settings_window
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # キャッシュは失敗しても残す(restore と save を分ける)．鍵は実行ごとに変え，前の実行のものから戻す．
+      # 取り消された実行では残さない．クレートを取り出している途中で取り消されると，ファイルの欠けた registry が残り，
+      # 次の実行がそれを戻してビルドに失敗する(2026-12-10．windows と memchr のソースが欠けた)
+      - id: cargo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/windows/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-${{ github.run_id }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ hashFiles('apps/windows/Cargo.lock', 'apps/windows/rust-toolchain.toml') }}-
+      - run: rustup toolchain install
+      - run: cargo build --locked -p settings --bin hajime-settings
+      - run: >-
+          ../../tools/windows/shoot_settings.ps1 -Exe target/debug/hajime-settings.exe -Output target/settings-window
+          -Sequences "アプリ毎の設定","英語と日本語","アプリ毎の設定>英語と日本語","英語と日本語>アプリ毎の設定>コマンドと変換マクロ","タイプミス>アプリ毎の設定>ユーザー辞書"
+        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-window
+          path: apps/windows/target/settings-window
+          if-no-files-found: error
+          retention-days: 7

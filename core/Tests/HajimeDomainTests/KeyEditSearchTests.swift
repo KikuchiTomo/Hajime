@@ -115,13 +115,4 @@ struct KeyEditSearchTests {
         let c = ReadingCorrection(keys: "i", reading: "イ", score: -5, cost: 1)
         #expect(KeyEditSearch.merge([a, c], [b]) == [b, c])
     }
-
-    @Test("変換のもっともらしさが大きく上がる訂正は，言語モデルの差が小さくても示す")
-    func plausibilityHelpsDecision() {
-        let typed = ReadingCorrection(keys: "mizurai", reading: "ミズライ", score: -15.8, cost: 0)
-        var fixed = ReadingCorrection(keys: "midurai", reading: "ミヅライ", score: -13.9 - 1, cost: 1)
-        #expect(ReadingCorrectionRule(level: .standard).decision(among: [typed, fixed], reading: "みずらい") == nil)
-        fixed.plausibilityGain = 24
-        #expect(ReadingCorrectionRule(level: .standard).decision(among: [typed, fixed], reading: "みずらい") != nil)
-    }
 }

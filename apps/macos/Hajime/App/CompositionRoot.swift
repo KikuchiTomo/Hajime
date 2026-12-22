@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import os
 import HajimeApplication
 import HajimeDomain
@@ -94,11 +95,14 @@ final class CompositionRoot {
         self.terms = terms
         self.settings = settings
         self.engine = engine
-        self.jinenRelease = IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: { seconds, body in
+        let jinenRelease = IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: { seconds, body in
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
         }, action: { [weak engine] in
             _ = engine?.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay))
         })
+        self.jinenRelease = jinenRelease
+        // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+        engine.onFusionActivity = { jinenRelease.noteActivity() }
         self.usage = usage
         self.corrections = corrections
         self.sync = sync
@@ -110,7 +114,7 @@ final class CompositionRoot {
         // 英単語かどうかは，同梱の英単語のデータでも答える(OS や入っている辞書によらず同じ語を英単語にする)
         let spellChecker: any EnglishLexicon = Bundle.main.resourceURL.map {
             EnglishWordListLexicon(SpellCheckerLexicon(), words: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)),
-                                   commonWords: EnglishWordFile(url: $0.appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName)))
+                                   frequencies: EnglishWordFrequencyFile(url: $0.appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName)))
         } ?? SpellCheckerLexicon()
         self.lexicon = EnglishTermLexicon(spellChecker, terms: englishTerms)
         self.candidatePanel = CandidatePanelController()
@@ -126,6 +130,9 @@ final class CompositionRoot {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent(AppIdentity.supportDirectoryName, isDirectory: true)
         let settings = FileSettingsStore(fileURL: support.appendingPathComponent("settings.json"))
+        let memory = support.appendingPathComponent("memory", isDirectory: true)
+        // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
+        settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
         // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
         let records = FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName))
         let vocabularyStore = ExtraVocabularyStore(root: support.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
@@ -133,7 +140,6 @@ final class CompositionRoot {
         vocabularyStore.discardUnused()
         let resources = loadStartupResources(records: records, vocabulary: vocabularyStore)
         let zenzai = resources.zenzai
-        let memory = support.appendingPathComponent("memory", isDirectory: true)
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
                                                 fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                                 dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
@@ -156,6 +162,9 @@ final class CompositionRoot {
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
         let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
         engine.apply(settings.current)
+        // 回数だけを書く(読みや表記は書かない)
+        let engineLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "engine")
+        engine.onOverdue = { engineLog.notice("変換の計算が上限の時間で終わらなかったので，AI を使わない変換で答えました(起動してから \($0, privacy: .public) 回目)") }
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく
         engine.warmUp()
@@ -191,6 +200,20 @@ final class CompositionRoot {
         // パレットのデータも，使う設定なら起動したら裏で読み始める(初めて開いたときに待たせない．絵文字に変換するときも同じデータから引く)
         if settings.current.palette || settings.current.emojiConversion { root.paletteCatalog?.preload() }
         installed = root
+        writeBeforeExit(engine: engine, usage: usage, corrections: corrections)
+    }
+
+    /// アプリが終わるとき(サインアウト・更新・終了)に，学習と記録を書き出してから終わる．
+    /// 続けて呼ばれる exit は静的な変数を片づけるので，まだ動いている裏の推論が片づけた後のデータを読んで落ちることがある．書き出したら _exit で終える
+    private static func writeBeforeExit(engine: AzooKeyConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore) {
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                _ = engine.flushLearningBeforeExit(within: .seconds(DefaultSettings.exitFlushLimit))
+                corrections.flush()
+                usage.flush()
+            }
+            _exit(0)
+        }
     }
 
     /// 確かめた結果の記録(ADR 0017)に使うアプリのバージョン
@@ -271,21 +294,23 @@ final class CompositionRoot {
                                                   previewLanguage: { preview.preview($0, precedingText: $1) },
                                                   previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) })
         controller.noteSetAsideFile(settings.setAsideFile)
-        controller.setOpenOnboarding { [unowned self] in self.onboarding.show() }
+        controller.setOpenOnboarding { [unowned self] in self.onboarding.show(from: $0) }
         controller.setCheckForUpdates(Self.checkForUpdates)
         controller.setLinkedDictionaries(linkedDictionaries, bookmarks: linkedDictionaryBookmarks)
         controller.setExtraVocabulary(extraVocabulary)
         controller.setClearPaletteHistory { [weak self] in self?.paletteUsage?.update { $0.clearHistory() } }
         controller.setLearned(LearnedContents(phrases: engine, corrections: corrections))
+        controller.setModelStatuses { [engine] in engine.modelStatuses }
         controller.setAutomaticJinenModel { [engine] in engine.automaticJinenModel.map { UIStrings.Settings.label(for: $0, automaticResult: nil) } }
         return controller
     }()
 
     /// 初期設定のウィンドウ．開くたびに作らず使い回す
-    private(set) lazy var onboarding = OnboardingWindowController(settings: settings)
+    private(set) lazy var onboarding = OnboardingWindowController(settings: settings, input: .system(), openSettings: { [unowned self] in self.settingsWindow.show($0) })
 
     /// 入力メニュー．入力欄ごとのコントローラで 1 つを共有する(InputMenuBuilder の説明)
     private(set) lazy var inputMenu = InputMenuBuilder(settings: settings, openSettings: { [unowned self] in self.settingsWindow.show() },
+                                                       openTour: { [unowned self] in self.onboarding.show(from: .tour) },
                                                        checkForUpdates: Self.checkForUpdates,
                                                        openWordRegistration: { [unowned self] in self.settingsWindow.showUserDictionary(word: $0, reading: $1) })
 
