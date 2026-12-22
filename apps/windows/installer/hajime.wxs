@@ -51,6 +51,7 @@
       <ComponentRef Id="Autostart" />
       <ComponentRef Id="SettingsShortcut" />
       <ComponentRef Id="SetupWizard" />
+      <ComponentRef Id="VerificationRecord" />
     </Feature>
 
     <StandardDirectory Id="ProgramMenuFolder">
@@ -76,6 +77,17 @@
     <Component Id="SetupWizard" Directory="INSTALLFOLDER" Guid="B3E1F0A2-7C4D-4E8B-9A61-2D5C8F7E3A14">
       <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Hajime Setup" Type="string" Value="&quot;[INSTALLFOLDER]hajime-settings.exe&quot; --setup-if-needed" KeyPath="yes" />
     </Component>
+
+    <!-- モデルと辞書を確かめた記録(VerifyInstallation がエンジンの隣に書く)を，その版を消すときに消す．部品は版ごとに別になる
+         (KeyPath の値の名前が版)ので，次の版を入れて古い版を消すときにも消える -->
+    <Component Id="VerificationRecord" Directory="APPVERSIONFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\haji.men\IME\Versions" Name="$(Version)" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFile Id="VerificationRecord" Name="verification-record.json" On="uninstall" />
+    </Component>
+    <!-- 置いたモデルと辞書(合わせて 1 GB を超える)のハッシュを，切り替える前に確かめて記録しておく．記録が無いと，切り替えたエンジンが
+         最初の起動で確かめ終えるまで入力できない．失敗しても，エンジンが起動のときに確かめるだけ．記録はエンジンが読むときに持ち主を確かめるので，
+         管理者の権限(SYSTEM)で書く -->
+    <CustomAction Id="VerifyInstallation" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --verify-installation" Execute="deferred" Impersonate="no" Return="ignore" />
 
     <CustomAction Id="Register64" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="Register32" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s &quot;[TSFX86FOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="check" />
@@ -119,14 +131,15 @@
            ほかのものに替え，入れ終わっても戻さない．CLSID とプロファイルは版によらず同じなので，新しい版の Register が場所を書き換える -->
       <Custom Action="Unregister64" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="Unregister32" After="Unregister64" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
-      <Custom Action="Register64" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="VerifyInstallation" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="Register64" After="VerifyInstallation" Condition="NOT REMOVE" />
       <Custom Action="Register32" After="Register64" Condition="NOT REMOVE" />
       <!-- ここまでに新しい版を置き終えている．巻き戻しの用意をしてから(InstallExecuteAgain で登録される)，切り替える．
            古い版の DLL も，置き終えてから，消す(RemoveExistingProducts)前に退ける(上の MajorUpgrade の説明) -->
       <Custom Action="RetireOldVersions" After="InstallExecute" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
       <Custom Action="RollbackStart" After="RetireOldVersions" Condition="WIX_UPGRADE_DETECTED AND PREVIOUSENGINE AND NOT REMOVE" />
       <Custom Action="RollbackStop" After="RollbackStart" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
-      <InstallExecuteAgain After="RollbackStop" />
+      <InstallExecuteAgain After="RollbackStop" Condition="NOT Installed" />
       <Custom Action="SwitchStop" Before="SwitchStart" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
       <Custom Action="SwitchStart" Before="RemoveExistingProducts" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
       <Custom Action="Reregister64" After="RemoveExistingProducts" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />

@@ -65,8 +65,8 @@ func loadStartupResources()
     // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
     let records = version.map { version -> any VerificationRecordStoring in
         let own = FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName))
-        #if os(Linux)
-        // パッケージを入れるときに確かめた記録があれば，初めての起動でもハッシュを求めない(verifyInstallation)
+        #if os(Linux) || os(Windows)
+        // 入れるときに確かめた記録があれば，初めての起動でもハッシュを求めない(verifyInstallation)
         let installed = HostPaths.installation.appendingPathComponent(InstalledVerificationRecordStore.fileName)
         return InstalledVerificationRecordStore(own: own, installed: installed, appVersion: version)
         #else
@@ -243,8 +243,8 @@ private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
     }
 }
 
-#if os(Linux)
-/// パッケージを入れる処理(root)から呼ぶ引数．同梱のモデルと辞書と探索のデータを確かめ，結果をインストール先に書いて終わる．
+#if os(Linux) || os(Windows)
+/// 入れる処理(Linux のパッケージは root，Windows のインストーラーは SYSTEM)から呼ぶ引数．同梱のモデルと辞書と探索のデータを確かめ，結果をインストール先に書いて終わる．
 /// 利用者の初めての起動が，数百 MB を確かめ終えるまで待たされないようにする．書けなくても，起動のときに確かめるだけで入力はできる
 private let verifyInstallationArgument = "--verify-installation"
 
@@ -295,6 +295,7 @@ private let previousEnginePoll = 0.05
 
 /// 名前付きパイプで待ち受ける．古い版を止めた直後に起動したときは，古い版のパイプが空くまで少し待つ．
 /// 学習と設定のファイルは，パイプを取ったあとで開くので，古い版と新しい版が同時に書くことはない
+@MainActor
 private func listen(_ name: String) throws(NamedPipeError) -> NamedPipeListener {
     let waits = CommandLine.arguments.dropFirst().first == waitForPreviousArgument
     let deadline = ContinuousClock.now + previousEngineWait
@@ -311,7 +312,7 @@ private func listen(_ name: String) throws(NamedPipeError) -> NamedPipeListener 
 
 @MainActor
 func run() -> Int32 {
-    #if os(Linux)
+    #if os(Linux) || os(Windows)
     if CommandLine.arguments.dropFirst().first == verifyInstallationArgument { return verifyInstallation() }
     #endif
     #if os(Windows)
