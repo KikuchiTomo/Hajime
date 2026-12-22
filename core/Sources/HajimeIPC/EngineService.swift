@@ -412,18 +412,9 @@ public final class EngineService {
             if !wire.isSecure { actions += retargetHandwriting(to: session, current: current) }
             return edit(actions, handled: true, session: session, anchor: wire.caret ?? lastAnchor)
         case .deactivate(let session):
-            guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
-            cancelCorrections(of: session)
-            // ここではモードを覚えない．モードは，変わるたび(key・setMode・activate)に覚えてある．入力先でないアプリも，裏で注目が動いたり
-            // 組み立てを終えたりすると deactivate を送るので，ここで覚えると，そのアプリの古いモードが，利用者がいま使っているアプリに移る
-            let actions = current.input.deactivate()
-            display(of: session)(.hide)
-            // 手書きのウィンドウは閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
-            // ここで閉じると開いた直後に消える．入れる先はそのままにし，ほかのアプリに移ったら activate で移す
-            // 入力欄から外れたら，学んだことと使い方の記録をファイルに書き出す(macOS の入力コントローラの deactivateServer と同じ)
-            flushLearning()
-            // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
-            return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
+            return leave(session, by: id) { $0.deactivate() }
+        case .abandon(let session, let shown):
+            return leave(session, by: id) { $0.abandon(shown: shown) }
         case .keyReleased(let session, let input, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             return keyReleased(input, context: context, session: session, current: current)
@@ -1165,6 +1156,22 @@ public final class EngineService {
         handwriting = Handwriting(session: session)
         ui(.showHandwriting(anchor: anchor, recognitionDelayMilliseconds: Self.milliseconds(DefaultSettings.handwritingRecognitionDelay),
                             recognitionTimeoutMilliseconds: Self.milliseconds(DefaultSettings.handwritingRecognitionTimeout)))
+    }
+
+    /// 入力欄から外れた(か，組み立てをやめる)．finish で，組み立て中の文字の扱いを決める
+    private func leave(_ session: UInt32, by id: ConnectionID, finish: (InputSession) -> [ClientAction]) -> WireResponseBody {
+        guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+        cancelCorrections(of: session)
+        // ここではモードを覚えない．モードは，変わるたび(key・setMode・activate)に覚えてある．入力先でないアプリも，裏で注目が動いたり
+        // 組み立てを終えたりすると deactivate を送るので，ここで覚えると，そのアプリの古いモードが，利用者がいま使っているアプリに移る
+        let actions = finish(current.input)
+        display(of: session)(.hide)
+        // 手書きのウィンドウは閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
+        // ここで閉じると開いた直後に消える．入れる先はそのままにし，ほかのアプリに移ったら activate で移す
+        // 入力欄から外れたら，学んだことと使い方の記録をファイルに書き出す(macOS の入力コントローラの deactivateServer と同じ)
+        flushLearning()
+        // 来てもらうのは手書きのウィンドウの文字を取りに来るときだけ(入力欄から外れたので，変換の続きのためには来なくてよい)
+        return edit(actions, handled: true, session: session, anchor: lastAnchor, wakeOnlyForHandwriting: true)
     }
 
     /// セッションが無くなったら，そのセッションが出していた候補のウィンドウと予測のウィンドウと読みのウィンドウを消す．DLL は入力欄から外れるときに deactivate を送るが，

@@ -1136,6 +1136,11 @@ pub enum RequestBody {
     Deactivate {
         session: u32,
     },
+    Abandon {
+        session: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shown: Option<String>,
+    },
     KeyReleased {
         session: u32,
         input: KeyInput,
@@ -1387,6 +1392,11 @@ impl fmt::Debug for RequestBody {
             Self::Deactivate { session, .. } => f
                 .debug_struct("Deactivate")
                 .field("session", session)
+                .finish(),
+            Self::Abandon { session, .. } => f
+                .debug_struct("Abandon")
+                .field("session", session)
+                .field("shown", &REDACTED)
                 .finish(),
             Self::KeyReleased { session, input, context, .. } => f
                 .debug_struct("KeyReleased")
