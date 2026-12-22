@@ -34,6 +34,8 @@ struct ResettableStepper: View {
     let keyPath: WritableKeyPath<HajimeDomain.Settings, Int>
     let range: ClosedRange<Int>
     var step = 1
+    /// 読み上げの名前．画面では見出しで分かる言葉を省いた名前(title)を出すときに，省かない名前を渡す
+    var name: String?
     /// 今の値を書いた文字(「4 番目」「2 文字以下」)．値はこの行が読んで渡す(ページの全体が値を監視しないように)
     var value: (Int) -> String = { "\($0)" }
 
@@ -43,6 +45,7 @@ struct ResettableStepper: View {
                 HStack {
                     Text(value(model.settings[keyPath])).monospacedDigit()
                     Stepper(title, value: model.binding(keyPath), in: range, step: step).labelsHidden()
+                        .accessibilityLabel(name ?? title)
                 }
             }
         }
@@ -89,11 +92,14 @@ struct ResettablePicker<Value: Hashable & CaseIterable>: View where Value.AllCas
     /// 名前のすぐ後ろに添える見本(ChoicePicker)
     var example: (reading: String, candidate: String)?
     var titleWidth: CGFloat?
+    /// 読み上げの名前(ResettableStepper と同じ)
+    var name: String?
     let label: (Value) -> String
 
     var body: some View {
         ResettableRow(model: model, keyPath: keyPath) {
             ChoicePicker(title: title, selection: model.binding(keyPath), values: values, example: example, titleWidth: titleWidth, label: label)
+                .accessibilityLabel(name ?? title)
         }
     }
 }
@@ -103,10 +109,13 @@ struct ResettableToggle: View {
     @ObservedObject var model: SettingsModel
     let title: String
     let keyPath: WritableKeyPath<HajimeDomain.Settings, Bool>
+    /// 読み上げの名前(ResettableStepper と同じ)
+    var name: String?
 
     var body: some View {
         ResettableRow(model: model, keyPath: keyPath) {
             Toggle(title, isOn: model.binding(keyPath))
+                .accessibilityLabel(name ?? title)
         }
     }
 }
@@ -119,6 +128,8 @@ struct ExampleToggle: View {
     let keyPath: WritableKeyPath<HajimeDomain.Settings, Bool>
     let example: (reading: String, candidate: String)
     var titleWidth: CGFloat?
+    /// 読み上げの名前(ResettableStepper と同じ)．見本も続けて読む
+    var name: String?
 
     var body: some View {
         ResettableRow(model: model, keyPath: keyPath) {
@@ -128,6 +139,7 @@ struct ExampleToggle: View {
                     CandidateExample(reading: example.reading, candidate: example.candidate)
                 }
             }
+            .accessibilityLabel("\(name ?? title)、\(example.reading)、\(example.candidate)")
         }
     }
 

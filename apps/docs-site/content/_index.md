@@ -57,7 +57,7 @@ layout: hextra-home
   {{< hajime/feature
     title="一覧表示"
     subtitle="通常の IME と同じ一覧表示にも対応"
-    link="docs/settings/#変換"
+    link="docs/settings/#候補"
     image="images/features/candidate-list.webp"
   >}}
   {{< hajime/feature
@@ -144,13 +144,13 @@ layout: hextra-home
     {{< hajime/catalog-item title="変換巻き戻し" image="images/catalog/undo.webp" link="docs/usage/#変換と確定" >}}候補と区切りの変更を 8 回まで取り消し可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="確定取り消し" image="images/catalog/undo-commit.webp" link="docs/usage/#確定の取り消し" >}}確定直後に行う操作で確定前の変換に復帰可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="誤用語句" image="images/catalog/uncertain.webp" link="docs/usage/#変換と確定" >}}誤変換の可能性が高い文節をAIが判断して一発で移動可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="AIによる変換文脈補正" image="images/catalog/context.webp" link="docs/settings/#変換" >}}「Pythonでプログラムをかこう」などの例において「加工」より「書こう」を優先{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="AIによる変換文脈補正" image="images/catalog/context.webp" link="docs/settings/#候補" >}}「Pythonでプログラムをかこう」などの例において「加工」より「書こう」を優先{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="再変換" image="images/catalog/reconvert.webp" link="docs/usage/#再変換" >}}確定した文字を選択して Control+Shift+R で再変換可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="ひらがな・カタカナへの変換" image="images/catalog/script-keys.webp" link="docs/usage/#変換と確定" >}}ファンクションキーでひらがな・カタカナ・半角カタカナ・全角英数・半角英数へ一括変換{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="数字の表記" image="images/catalog/number-forms.webp" link="docs/settings/#変換" >}}21 を ㉑・二一・弐拾壱・ⅩⅩⅠ に変換可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="ら抜き言葉・二重敬語などの指摘" image="images/catalog/proofreading.webp" link="docs/settings/#変換" >}}ら抜き言葉・さ入れ言葉・二重敬語・重言に提案を表示{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="送り仮名" image="images/catalog/okurigana.webp" link="docs/settings/#変換" >}}本則と許容のどちらかを選択可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="学習" image="images/catalog/learning.webp" link="docs/settings/#変換" >}}古典的な学習機能も搭載．気に入らない学習内容はその場で Control+Backspace で削除可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="学習" image="images/catalog/learning.webp" link="docs/settings/#学習した内容" >}}古典的な学習機能も搭載．気に入らない学習内容はその場で Control+Backspace で削除可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="予測の管理" image="images/catalog/prediction-manage.webp" link="docs/usage/#入力中の候補と予測" >}}不要な予測を非表示にし，確定直後の Backspace で補完前の読みに復帰可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="AI モデル" image="images/catalog/zenzai.webp" link="docs/settings/#変換" >}} Zenzai/Jinenモデルを搭載．従来のエンジンと複数のAIエンジンで同時推論することで正確性を向上{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}

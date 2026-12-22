@@ -9,7 +9,8 @@ struct SyncPage: View {
     var body: some View {
         Form {
             Section {
-                Toggle(UIStrings.Sync.enabled, isOn: Binding(get: { sync.state.isEnabled }, set: { sync.setEnabled($0) }))
+                Toggle(UIStrings.Arrange.syncEnabled, isOn: Binding(get: { sync.state.isEnabled }, set: { sync.setEnabled($0) }))
+                    .accessibilityLabel(UIStrings.Sync.enabled)
                     .disabled(sync.state.folderBookmark == nil)
                 LabeledContent(UIStrings.Sync.folder) {
                     HStack {

@@ -2,16 +2,25 @@ import HajimeDomain
 import HajimePersistence
 import SwiftUI
 
-/// 記号の決まり(項目 47)．既定の決まりを一覧にし，書き換え・無効化・追加・既定に戻すができる．
+/// 絵文字と記号のページ．変換で出す絵文字と記号の設定と，記号の決まり(項目 47)．既定の決まりを一覧にし，書き換え・無効化・追加・既定に戻すができる．
 /// 既定の決まりは変えず，変えた分だけを設定に重ねるので，バージョンが上がって既定が増えても変更は残る
 struct SymbolsPage: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Form {
-            section(.key)
-            section(.sequence)
+            EmojiSection(model: model)
+            Section(UIStrings.Arrange.symbols) {
+                ResettableToggle(model: model, title: UIStrings.Settings.symbolConversion, keyPath: \.symbolConversion)
+                ResettableToggle(model: model, title: UIStrings.Settings.latexConversion, keyPath: \.latexConversion)
+            }
             BuiltLater(stage: 1) {
+                section(.key)
+            }
+            BuiltLater(stage: 2) {
+                section(.sequence)
+            }
+            BuiltLater(stage: 3) {
                 section(.reading)
             }
         }

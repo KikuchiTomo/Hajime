@@ -21,24 +21,29 @@ struct WordLanguagePage: View {
             Section {
                 ExampleToggle(model: model, title: UIStrings.Features.usesContext, keyPath: \.wordLanguage.usesContext,
                               example: UIStrings.Features.usesContextExample)
-                ResettableToggle(model: model, title: UIStrings.Features.avoidsOffensive, keyPath: \.wordLanguage.avoidsOffensive)
+                DetailsRows(model: model, details: .language, changes: [SettingsChange(\.wordLanguage.avoidsOffensive), SettingsChange(\.englishSkipLength)]) {
+                    ResettableToggle(model: model, title: UIStrings.Features.avoidsOffensive, keyPath: \.wordLanguage.avoidsOffensive)
+                    ResettableStepper(model: model, title: UIStrings.More.englishSkipLength, keyPath: \.englishSkipLength, range: DefaultSettings.englishSkipLengthRange,
+                                      value: UIStrings.More.skipLength)
+                }
             } header: {
                 Text(UIStrings.Features.languageJudging)
             }
-            if let preview = model.previewLanguage {
-                Section(UIStrings.Features.tryLanguage) {
-                    TextField(UIStrings.Features.tryPlaceholder, text: $sample)
-                        .textFieldStyle(.roundedBorder)
-                    TextField(UIStrings.Features.tryPreceding, text: $preceding)
-                        .textFieldStyle(.roundedBorder)
-                    let words = sample.isEmpty ? [] : preview(sample, preceding.isEmpty ? nil : preceding)
-                    if !words.isEmpty {
-                        WrappingStack(spacing: DesignTokens.Size.Settings.previewButtonGap) {
-                            ForEach(Array(words.enumerated()), id: \.offset) { _, word in
-                                resultChip(word)
-                            }
-                        }
+            Section(UIStrings.Arrange.englishCandidates) {
+                ExampleToggle(model: model, title: UIStrings.Extras.englishTermCandidates, keyPath: \.englishTermCandidates,
+                              example: UIStrings.Extras.englishTermCandidatesExample)
+                ResettableToggle(model: model, title: UIStrings.Extras.englishWordCandidates, keyPath: \.englishWordCandidates)
+                ResettableStepper(model: model, title: UIStrings.Extras.commonEnglishWordPosition, keyPath: \.commonEnglishWordPosition, range: DefaultSettings.englishWordPositionRange,
+                                  value: UIStrings.Extras.englishWordPositionValue)
+                    .disabled(model, unless: \.englishWordCandidates)
+                DetailsRows(model: model, details: .englishWords, changes: [SettingsChange(\.otherEnglishWordPosition), SettingsChange(\.otherEnglishWordMinimumLength)]) {
+                    Group {
+                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordPosition, keyPath: \.otherEnglishWordPosition, range: DefaultSettings.otherEnglishWordPositionRange,
+                                          value: UIStrings.Extras.englishWordPositionValue)
+                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordMinimumLength, keyPath: \.otherEnglishWordMinimumLength, range: DefaultSettings.otherEnglishWordMinimumLengthRange,
+                                          value: UIStrings.Extras.englishWordLengthValue)
                     }
+                    .disabled(model, unless: \.englishWordCandidates)
                 }
             }
             wordList(title: UIStrings.Features.englishWords, language: .english,
@@ -89,28 +94,28 @@ struct WordLanguagePage: View {
             }
             BuiltLater(stage: 3) {
                 Section {
-                    ExampleToggle(model: model, title: UIStrings.Extras.englishTermCandidates, keyPath: \.englishTermCandidates,
-                                  example: UIStrings.Extras.englishTermCandidatesExample)
-                    ResettableToggle(model: model, title: UIStrings.Extras.englishWordCandidates, keyPath: \.englishWordCandidates)
-                    Group {
-                        ResettableStepper(model: model, title: UIStrings.Extras.commonEnglishWordPosition, keyPath: \.commonEnglishWordPosition,
-                                          range: DefaultSettings.englishWordPositionRange, value: UIStrings.Extras.englishWordPositionValue)
-                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordPosition, keyPath: \.otherEnglishWordPosition,
-                                          range: DefaultSettings.otherEnglishWordPositionRange, value: UIStrings.Extras.englishWordPositionValue)
-                        ResettableStepper(model: model, title: UIStrings.Extras.otherEnglishWordMinimumLength, keyPath: \.otherEnglishWordMinimumLength,
-                                          range: DefaultSettings.otherEnglishWordMinimumLengthRange, value: UIStrings.Extras.englishWordLengthValue)
-                    }
-                    .disabled(model, unless: \.englishWordCandidates)
-                } header: {
-                    Text(UIStrings.Extras.englishTermsSection)
-                }
-                Section {
                     RuleListEditor(model: model, spec: .englishTerms, labels: .init(
                         key: UIStrings.Extras.englishTermPlaceholder, value: nil, keyPrompt: UIStrings.Extras.englishTermPrompt,
                         empty: UIStrings.Extras.englishTermsEmpty))
                         .disabled(model, unless: \.englishTermCandidates)
                 } header: {
                     Text(UIStrings.Extras.englishTerms)
+                }
+                if let preview = model.previewLanguage {
+                    Section(UIStrings.Features.tryLanguage) {
+                        TextField(UIStrings.Features.tryPlaceholder, text: $sample)
+                            .textFieldStyle(.roundedBorder)
+                        TextField(UIStrings.Features.tryPreceding, text: $preceding)
+                            .textFieldStyle(.roundedBorder)
+                        let words = sample.isEmpty ? [] : preview(sample, preceding.isEmpty ? nil : preceding)
+                        if !words.isEmpty {
+                            WrappingStack(spacing: DesignTokens.Size.Settings.previewButtonGap) {
+                                ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+                                    resultChip(word)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

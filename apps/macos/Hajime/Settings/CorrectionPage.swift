@@ -7,48 +7,71 @@ struct CorrectionPage: View {
 
     var body: some View {
         Form {
-            // 修正の対象は，変換のページの「タイプミスの修正」で選んだ範囲の中でだけ効く(オフなら何も直さず，英単語のみなら日本語は直さない)
-            Section(UIStrings.Features.correctionKinds) {
-                // 種類を選べるかは「タイプミスの修正」(変換のページと同じ設定)で決まるので，ここでも切り替えられるようにする
-                ResettablePicker(model: model, title: UIStrings.Choice.typoCorrection, keyPath: \.typoCorrection, label: UIStrings.Choice.label(for:))
-                ResettableToggle(model: model, title: UIStrings.Features.correctsEnglish, keyPath: \.correction.english)
-                    .disabled(model, when: \.typoCorrection, is: .off)
-                ResettableToggle(model: model, title: UIStrings.Features.correctsJapanese, keyPath: \.correction.japanese)
-                    .disabled(model, unless: \.typoCorrection, is: .standard)
-                ResettableToggle(model: model, title: UIStrings.Features.correctsRepeatedKeys, keyPath: \.correction.repeatedKeys)
-                    .disabled(model, unless: \.correctsJapaneseTypos)
-                ResettableToggle(model: model, title: UIStrings.Features.misreadings, keyPath: \.misreadings)
-                ExampleToggle(model: model, title: UIStrings.Extras.looseReadings, keyPath: \.looseReadings,
-                              example: UIStrings.Extras.looseReadingsExample, titleWidth: exampleTitleWidth)
-                ExampleToggle(model: model, title: UIStrings.Extras.phoneticSpelling, keyPath: \.phoneticSpelling,
-                              example: UIStrings.Extras.phoneticSpellingExample, titleWidth: exampleTitleWidth)
-            }
             Section {
-                ExampleToggle(model: model, title: UIStrings.Extras.handShift, keyPath: \.handShiftCorrection,
-                              example: UIStrings.Extras.handShiftExample, titleWidth: exampleTitleWidth)
-                    .disabled(model, unless: \.correctsJapaneseTypos)
+                ResettablePicker(model: model, title: UIStrings.Choice.typoCorrection, keyPath: \.typoCorrection, label: UIStrings.Choice.label(for:))
+                ResettablePicker(model: model, title: UIStrings.More.correctionSensitivity, keyPath: \.correctionSensitivity, label: UIStrings.More.label(for:))
+                    .disabled(model, unless: \.typoCorrection, is: .standard)
+                ResettableToggle(model: model, title: UIStrings.More.showsSuggestions, keyPath: \.showsSuggestions)
+                    .disabled(model, unless: \.typoCorrection, is: .standard)
+                DetailsRows(model: model, details: .correction, changes: [SettingsChange(\.correction.english), SettingsChange(\.correction.japanese), SettingsChange(\.correction.repeatedKeys), SettingsChange(\.correctionDelay), SettingsChange(\.reviewCorrectionTimeout), SettingsChange(\.lateCorrectionTimeout)]) {
+                    // 修正の対象は，「タイプミスの修正」で選んだ範囲の中でだけ効く(オフなら何も直さず，英単語のみなら日本語は直さない)
+                    ResettableToggle(model: model, title: UIStrings.Features.correctsEnglish, keyPath: \.correction.english)
+                        .disabled(model, when: \.typoCorrection, is: .off)
+                    ResettableToggle(model: model, title: UIStrings.Features.correctsJapanese, keyPath: \.correction.japanese)
+                        .disabled(model, unless: \.typoCorrection, is: .standard)
+                    ResettableToggle(model: model, title: UIStrings.Features.correctsRepeatedKeys, keyPath: \.correction.repeatedKeys)
+                        .disabled(model, unless: \.correctsJapaneseTypos)
+                    Group {
+                        ResettableRow(model: model, keyPath: \.correctionDelay) {
+                            SecondsSlider(title: UIStrings.More.correctionDelay, value: model.binding(\.correctionDelay), range: DefaultSettings.correctionDelayRange)
+                        }
+                        ResettableRow(model: model, keyPath: \.reviewCorrectionTimeout) {
+                            SecondsSlider(title: UIStrings.More.reviewCorrectionTimeout, value: model.binding(\.reviewCorrectionTimeout), range: DefaultSettings.reviewCorrectionTimeoutRange, step: DefaultSettings.correctionTimeoutStep)
+                        }
+                        ResettableRow(model: model, keyPath: \.lateCorrectionTimeout) {
+                            SecondsSlider(title: UIStrings.More.lateCorrectionTimeout, value: model.binding(\.lateCorrectionTimeout), range: DefaultSettings.lateCorrectionTimeoutRange, step: DefaultSettings.correctionTimeoutStep)
+                        }
+                    }
+                    .disabled(model, unless: \.typoCorrection, is: .standard)
+                }
+            }
+            Section(UIStrings.Arrange.remembered) {
+                ResettableToggle(model: model, title: UIStrings.Arrange.misreadings, keyPath: \.misreadings, name: UIStrings.Features.misreadings)
+                ExampleToggle(model: model, title: UIStrings.Arrange.looseReadings, keyPath: \.looseReadings,
+                              example: UIStrings.Extras.looseReadingsExample, titleWidth: exampleTitleWidth, name: UIStrings.Extras.looseReadings)
+                ExampleToggle(model: model, title: UIStrings.Arrange.phoneticSpelling, keyPath: \.phoneticSpelling,
+                              example: UIStrings.Extras.phoneticSpellingExample, titleWidth: exampleTitleWidth, name: UIStrings.Extras.phoneticSpelling)
             }
             BuiltLater(stage: 1) {
+                Section(UIStrings.Features.exceptions) {
+                    RuleListEditor(model: model, spec: .exceptions, labels: .init(
+                        key: UIStrings.Features.exceptionPlaceholder, value: nil,
+                        empty: UIStrings.Features.exceptionsEmpty))
+                    DetailsRows(model: model, details: .exceptions, changes: [SettingsChange(\.remembersRejectedCorrections)]) {
+                        ResettableToggle(model: model, title: UIStrings.More.remembersRejectedCorrections, keyPath: \.remembersRejectedCorrections)
+                            .disabled(model, unless: \.typoCorrection, is: .standard)
+                    }
+                }
+            }
+            BuiltLater(stage: 2) {
                 Section(UIStrings.Features.rules) {
                     RuleListEditor(model: model, spec: .correctionRules, labels: .init(
                         key: UIStrings.Features.typed, value: UIStrings.Features.replacement,
                         empty: UIStrings.Features.rulesEmpty))
                 }
-            }
-            BuiltLater(stage: 2) {
-                Section(UIStrings.Features.exceptions) {
-                    RuleListEditor(model: model, spec: .exceptions, labels: .init(
-                        key: UIStrings.Features.exceptionPlaceholder, value: nil,
-                        empty: UIStrings.Features.exceptionsEmpty))
+                Section(UIStrings.Arrange.experimental) {
+                    ExampleToggle(model: model, title: UIStrings.Arrange.handShift, keyPath: \.handShiftCorrection,
+                                  example: UIStrings.Extras.handShiftExample, name: UIStrings.Extras.handShift)
+                        .disabled(model, unless: \.correctsJapaneseTypos)
                 }
             }
         }
         .formStyle(.grouped)
     }
 
-    /// 見本のタグを添える行の名前のうちいちばん長いものの幅(タグの左の端をページの中でそろえる)
+    /// 見本のタグを添える行の名前のうちいちばん長いものの幅(タグの左の端を節の中でそろえる)
     private var exampleTitleWidth: CGFloat {
-        ExampleToggle.titleWidth([UIStrings.Extras.looseReadings, UIStrings.Extras.phoneticSpelling, UIStrings.Extras.handShift])
+        ExampleToggle.titleWidth([UIStrings.Arrange.looseReadings, UIStrings.Arrange.phoneticSpelling])
     }
 }
 
