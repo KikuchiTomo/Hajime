@@ -3,9 +3,12 @@
 //! 製品に部品の無い絵: キーボード，設定の画面の一部，1 ページだけの絵(ゲーム・同期など)．四角と文字だけで描く．
 //! 中の文字は pages.json の場面にある(ここには書かない)
 
+use super::super::page::TemplateMeasure;
 use super::super::paint::{self, Canvas, State, TextLayout, TextStyle};
 use super::super::theme::Color;
 use super::*;
+use crate::strings::{extras, settings as settings_text, templates};
+use crate::template_reference::{pieces, place_chips, Item, Piece};
 use tokens::onboarding_parts::part as parts;
 use tokens::opacity::onboarding as shade;
 use tokens::size::part;
@@ -60,6 +63,39 @@ fn centered(area: Rect, width: f32, height: f32, alone: bool) -> Rect {
     Rect::new(area.x + (area.width - width) / 2.0, y, width, height)
 }
 
+/// 書式の例の値にした文(設定の画面のチップに添える例)．知らない書式はそのまま残す
+pub(super) fn example(template: &str) -> String {
+    pieces(template)
+        .into_iter()
+        .map(|piece| match piece {
+            Piece::Placeholder(body) => {
+                let code = format!("{{{body}}}");
+                item(&code).map_or(code, |item| item.example.to_string())
+            }
+            Piece::Literal(text) | Piece::Unclosed(text) => text,
+        })
+        .collect()
+}
+
+/// ページの場面に出すチップの書き方
+pub(super) fn chip_codes(page: &Page) -> Vec<String> {
+    page.scenes
+        .iter()
+        .flat_map(|scene| &scene.steps)
+        .filter_map(|step| step.get("p")?.get("chips"))
+        .flat_map(|chips| texts(Some(chips)))
+        .filter(|code| !code.starts_with("{text") && !code.starts_with("{reading"))
+        .collect()
+}
+
+/// 書き方が code のチップ
+fn item(code: &str) -> Option<&'static Item> {
+    templates::MACRO
+        .iter()
+        .flat_map(|group| group.items)
+        .find(|item| item.code == code)
+}
+
 impl Wizard {
     fn label(&self, name: &str) -> &str {
         self.guide.panel.labels.get(name).map_or("", String::as_str)
@@ -75,6 +111,7 @@ impl Wizard {
         let alone = Self::hides(frame);
         match text(source, "k").as_str() {
             "form" => self.paint_form(canvas, source, area, alone),
+            "rule" => self.paint_rule(canvas, source, area),
             "table" => self.paint_table(canvas, source, area, alone),
             "file" => self.paint_file(canvas, source, area),
             "kb" => self.paint_keyboard(canvas, source, frame, area, alone),
@@ -256,6 +293,215 @@ impl Wizard {
             }
             y += board::SCREEN_ROW_HEIGHT;
         }
+    }
+
+    /// 単語と変換マクロの登録の欄(設定の画面と同じ部品)．hot は押している所: key・value・braces(「{ }」)・shortcut・add(「追加」)か，チップの書き方
+    fn paint_rule(&self, canvas: &mut dyn Canvas, source: &Value, area: Rect) {
+        let palette = &self.theme.palette;
+        let hot = text(source, "hot");
+        let is_macro = source.get("macro").and_then(Value::as_bool) == Some(true);
+        let inner = area.width - board::CARD_PADDING * 2.0;
+        let items: Vec<Item> = texts(source.get("chips"))
+            .iter()
+            .filter_map(|code| item(code).copied())
+            .collect();
+        let values: Vec<String> = items
+            .iter()
+            .map(|item| self.template_value(item, source))
+            .collect();
+        let chips = place_chips(&items, &values, inner, &TemplateMeasure(&self.graphics));
+        let result = text(source, "result");
+        let result_height = if result.is_empty() {
+            0.0
+        } else {
+            board::CARD_GAP + size::NOTE_LINE_HEIGHT + part::TAG_PADDING_Y * 2.0
+        };
+        let chips_height = if items.is_empty() {
+            0.0
+        } else {
+            board::CARD_GAP + chips.height
+        };
+        let second_row = if is_macro {
+            size::CONTROL_HEIGHT + space::GROUP
+        } else {
+            0.0
+        };
+        let rect = Rect::new(
+            area.x,
+            area.y,
+            area.width,
+            board::CARD_PADDING * 2.0
+                + size::CONTROL_HEIGHT
+                + second_row
+                + chips_height
+                + result_height,
+        );
+        self.screen(canvas, rect);
+        let left = rect.x + board::CARD_PADDING;
+        let row = |x: f32, width: f32| {
+            Rect::new(x, rect.y + board::CARD_PADDING, width, size::CONTROL_HEIGHT)
+        };
+        // 右から，追加・「{ }」(マクロはショートカットの欄も)を置き，残りを欄にする
+        let gap = space::GROUP;
+        let add_width = (canvas.width(settings_text::ADD, TextStyle::Body)
+            + size::BUTTON_PADDING_X * 2.0)
+            .ceil();
+        let mut add = row(left + inner - add_width, add_width);
+        add.y += second_row;
+        // マクロの書式は長いので，ショートカットと「追加」を次の行に置く
+        let mut right = left + inner;
+        if is_macro {
+            let field = Rect::new(left, add.y, add.x - gap - left, add.height);
+            let shortcut = self.guide.plain(&text(source, "shortcut"));
+            self.rule_field(canvas, field, &shortcut, hot == "shortcut");
+            if shortcut.is_empty() {
+                self.rule_text(canvas, field, extras::MACRO_SHORTCUT, true);
+            }
+        } else {
+            right = add.x - gap;
+        }
+        let braces = row(right - size::CONTROL_HEIGHT, size::CONTROL_HEIGHT);
+        right = braces.x - gap;
+        let mut x = left;
+        if !is_macro {
+            let field = row(x, board::SCREEN_LABEL_WIDTH);
+            self.rule_field(canvas, field, &text(source, "key"), hot == "key");
+            x = field.max_x() + gap;
+        }
+        self.rule_field(
+            canvas,
+            row(x, right - x),
+            &text(source, "value"),
+            hot == "value",
+        );
+        for (rect, label, kind, name) in [
+            (braces, "{ }", paint::ButtonKind::Standard, "braces"),
+            (add, settings_text::ADD, paint::ButtonKind::Standard, "add"),
+        ] {
+            paint::button(canvas, &self.theme, rect, label, kind, State::enabled());
+            if hot == name || (name == "braces" && !items.is_empty()) {
+                canvas.stroke_round(
+                    rect,
+                    size::CONTROL_RADIUS,
+                    if hot == name {
+                        size::FOCUS_STROKE
+                    } else {
+                        part::STROKE
+                    },
+                    Color::from(palette.accent),
+                );
+            }
+        }
+        let top = add.max_y() + board::CARD_GAP;
+        let place = |rect: Rect| Rect::new(left + rect.x, top + rect.y, rect.width, rect.height);
+        for chip in &chips.chips {
+            let item = &items[chip.item];
+            let pressed = hot == item.code;
+            canvas.fill_round(
+                place(chip.tag),
+                part::TAG_RADIUS,
+                if pressed {
+                    Color::from(palette.accent)
+                } else {
+                    Color::from(palette.text).with_alpha(shade::CARD_IDLE)
+                },
+            );
+            canvas.text(
+                place(chip.code),
+                item.code,
+                TextStyle::Mono,
+                Color::from(if pressed {
+                    palette.accent_text
+                } else {
+                    palette.text
+                }),
+                TextLayout::WRAP,
+            );
+            canvas.text(
+                place(chip.value),
+                &values[chip.item],
+                TextStyle::Caption,
+                Color::from(palette.text_secondary),
+                TextLayout::WRAP,
+            );
+        }
+        if !result.is_empty() {
+            let width =
+                canvas.width(&result, TextStyle::Caption).ceil() + part::FIELD_PADDING_X * 2.0;
+            let tag = Rect::new(
+                left,
+                rect.max_y() - board::CARD_PADDING - result_height + board::CARD_GAP,
+                width.min(inner),
+                result_height - board::CARD_GAP,
+            );
+            canvas.fill_round(
+                tag,
+                part::TAG_RADIUS,
+                Color::from(palette.text).with_alpha(shade::CARD_IDLE),
+            );
+            canvas.text(
+                tag,
+                &result,
+                TextStyle::Caption,
+                Color::from(palette.text),
+                TextLayout::CENTER,
+            );
+        }
+    }
+
+    /// チップに添える値．単語と読みの書式は見本の語に，ほかはエンジンから読んだ今の値にする
+    fn template_value(&self, item: &Item, source: &Value) -> String {
+        if !item.code.starts_with("{text") && !item.code.starts_with("{reading") {
+            return self
+                .values
+                .templates
+                .get(item.code)
+                .cloned()
+                .unwrap_or_else(|| item.example.to_string());
+        }
+        // 見本の語(東京)の例は，設定の画面のチップと同じ
+        debug_assert_eq!(text(source, "text"), "東京");
+        item.example.to_string()
+    }
+
+    fn rule_field(&self, canvas: &mut dyn Canvas, rect: Rect, value: &str, hot: bool) {
+        paint::field_frame(canvas, &self.theme, rect, hot, State::enabled());
+        self.rule_text(canvas, rect, value, false);
+        if hot {
+            canvas.stroke_round(
+                rect,
+                size::CONTROL_RADIUS,
+                size::FOCUS_STROKE,
+                Color::from(self.theme.palette.accent),
+            );
+        }
+    }
+
+    fn rule_text(&self, canvas: &mut dyn Canvas, rect: Rect, value: &str, dim: bool) {
+        let palette = &self.theme.palette;
+        let inner = Rect::new(
+            rect.x + size::FIELD_PADDING_X,
+            rect.y,
+            rect.width - size::FIELD_PADDING_X * 2.0,
+            rect.height,
+        );
+        // 長い文字は，欄に収まる小さい字で出す
+        let style = if canvas.width(value, TextStyle::Body) > inner.width {
+            TextStyle::Caption
+        } else {
+            TextStyle::Body
+        };
+        canvas.text(
+            inner,
+            value,
+            style,
+            Color::from(if dim {
+                palette.text_secondary
+            } else {
+                palette.text
+            }),
+            TextLayout::LINE,
+        );
     }
 
     /// 表の行．列の幅はそろえる

@@ -33,6 +33,15 @@ impl Wizard {
                 self.enter(index);
                 let id = format!("{:02}-{}", index + 1, self.guide.pages[index].id);
                 self.write_snapshot(&directory.join(format!("{id}-{name}.png")));
+                // 場面ごとの 1 コマも書き出す(動きで伝わるかを，並べて見るため)
+                if name == "light" {
+                    let shown = self.frame;
+                    for (at, frame) in self.stills.clone().into_iter().enumerate() {
+                        self.frame = frame;
+                        self.write_snapshot(&directory.join(format!("scene-{id}-{}.png", at + 1)));
+                    }
+                    self.frame = shown;
+                }
                 if !self.guide.pages[index].more.is_empty() && name == "light" {
                     self.details_open = true;
                     self.write_snapshot(&directory.join(format!("{id}-details-{name}.png")));

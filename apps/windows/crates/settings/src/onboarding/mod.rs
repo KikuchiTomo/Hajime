@@ -291,8 +291,17 @@ pub struct Grid {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum Variable {
-    Map { of: String, map: Map<String, Value> },
-    Fixed { value: Value },
+    Map {
+        of: String,
+        map: Map<String, Value>,
+    },
+    Fixed {
+        value: Value,
+    },
+    /// 単語や変換マクロの書式(「日報 {date}」)を，今の値にしたもの
+    Template {
+        template: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

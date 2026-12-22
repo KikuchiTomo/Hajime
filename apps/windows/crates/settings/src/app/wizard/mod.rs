@@ -34,7 +34,7 @@ use crate::layout::Rect;
 use crate::model::SettingsModel;
 use crate::onboarding::player::{self, Frame, Pace};
 use crate::onboarding::values::{self, Today, Values};
-use crate::onboarding::{Guide, Page, PageKind, SettingKind};
+use crate::onboarding::{Guide, Page, PageKind, SettingKind, Variable};
 use crate::ui::anim::{Easing, Tween};
 use crate::ui::scroll::{self, Scroller};
 use serde_json::{json, Value};
@@ -446,6 +446,7 @@ impl Wizard {
     fn use_model(&mut self, model: Option<Model>) {
         self.model = model;
         self.find_preset();
+        self.values.templates = self.expanded_templates();
         // 初めての設定では，勧めるキーを選んでおく(済んでいれば，今のキーのまま)
         if let Some(switch) = self.recommended_switch {
             let first = self.offline || !ffi::setup_completed();
@@ -453,6 +454,35 @@ impl Wizard {
                 self.values.choose(values::SWITCH, json!(switch));
             }
         }
+    }
+
+    /// 見本に出す書式と，その今の値．営業日や祝日も数えるので，エンジンに求めてもらう．
+    /// つながらないときと見本の値で開いたときは，設定の画面のチップと同じ，決めておいた例にする
+    fn expanded_templates(&self) -> std::collections::BTreeMap<String, String> {
+        let templates = self
+            .guide
+            .pages
+            .iter()
+            .flat_map(|page| page.vars.values())
+            .filter_map(|variable| match variable {
+                Variable::Template { template } => Some(template.clone()),
+                _ => None,
+            })
+            .chain(self.guide.pages.iter().flat_map(drawing::chip_codes));
+        let live = |template: &str| {
+            let results = self
+                .model
+                .as_ref()?
+                .store()
+                .preview_macros("", "", template);
+            results.ok()?.into_iter().find(|text| text != template)
+        };
+        templates
+            .map(|template| {
+                let value = live(&template).unwrap_or_else(|| drawing::example(&template));
+                (template, value)
+            })
+            .collect()
     }
 
     /// 今のキー設定の表と同じプリセットを調べる(切り替えキーの行は，プリセットの違いに数えない)
