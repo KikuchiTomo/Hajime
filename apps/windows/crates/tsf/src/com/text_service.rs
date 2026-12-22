@@ -2147,17 +2147,15 @@ impl TextService_Impl {
     }
 
     /// 再変換．入力先で選んでいる文字(maximum_length 文字まで)を読み，Windows の日本語の解析で読みを求めて，エンジンに変換し直してもらう．
-    /// 選んでいない・秘密の欄・長すぎる・読みを求められない・エンジンが変換し直さないときは何もせず false
+    /// 選んでいない・秘密の欄・長すぎる・エンジンが変換し直さないときは何もせず false
     fn reconvert(&self, context: &ITfContext, maximum_length: u32) -> bool {
         let client_id = self.inner.borrow().client_id;
         let Some(text) = read_selection(context, client_id, maximum_length, Overflow::Reject)
         else {
             return false;
         };
-        let Some(reading) = phonetic::reading(&text) else {
-            return false;
-        };
-        let reading = Some(reading);
+        // MS-IME の日本語の解析が使えなければ，エンジンが同梱の辞書から読みを求める
+        let reading = phonetic::reading(&text);
         let (engine, session) = {
             let inner = self.inner.borrow();
             (inner.engine.clone(), inner.session)

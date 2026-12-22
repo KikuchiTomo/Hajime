@@ -50,6 +50,17 @@ struct BundledDictionaryTests {
         #expect(try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).readingIndexURL == directory.appendingPathComponent(name))
     }
 
+    @Test("表記の索引は，一覧にあって確かめたときだけ使う(索引の無い古い辞書でも使える)")
+    func surfaceIndex() throws {
+        let (plain, plainSHA256) = try makeDictionary()
+        try Data("abc".utf8).write(to: plain.appendingPathComponent(DefaultSettings.surfaceIndexFileName))
+        #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).surfaceIndexURL == nil)
+        let name = DefaultSettings.surfaceIndexFileName
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  \(name)\n")
+        try Data("abc".utf8).write(to: directory.appendingPathComponent(name))
+        #expect(try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).surfaceIndexURL == directory.appendingPathComponent(name))
+    }
+
     @Test("一覧が無ければ使わない")
     func missingManifest() throws {
         let (directory, manifestSHA256) = try makeDictionary()
