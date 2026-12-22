@@ -11,13 +11,14 @@ public struct CorrectionScene: Sendable, Equatable {
     /// - Parameters:
     ///   - range: 語の，読みの中の範囲
     ///   - leading: 入力の前にある文字．比べるのに使うだけで，記録には残さない．無ければ空
-    public init(in sentence: AlignedConversion, range: Range<Int>, leading: String) {
+    ///   - okurigana: 語に含めた送りがな(CorrectionRecord.okurigana)．後ろの手がかりは，送りがなから数える
+    public init(in sentence: AlignedConversion, range: Range<Int>, leading: String, okurigana: String = "") {
         let inside = sentence.text(before: range.lowerBound)
         let near = CorrectionNeighbor(before: inside)
         hasLeadingText = !leading.allSatisfy(\.isWhitespace)
         let far = hasLeadingText ? CorrectionNeighbor(before: leading + inside) : near
         previous = far == near ? [near] : [near, far]
-        next = CorrectionNeighbor(after: sentence.text(from: range.upperBound))
+        next = CorrectionNeighbor(after: okurigana + sentence.text(from: range.upperBound))
     }
 }
 
@@ -61,9 +62,14 @@ extension CorrectionRecord {
     /// 文の中に，同じ場面で選んだ表記があるか(この直しを使って出した表記とみる)
     /// - Parameter limit: 見る範囲．nil なら文の全体
     public func isUsed(in sentence: AlignedConversion, leading: String, within limit: Range<Int>? = nil) -> Bool {
-        sentence.ranges(text: chosen, reading: reading).contains { range in
-            guard limit?.overlaps(range) ?? true else { return false }
-            return spreads(toName: sentence.nameKind(in: range)) || applies(in: CorrectionScene(in: sentence, range: range, leading: leading))
+        // 確定のたびに全部の行で呼ぶので，表記の頭の字が文に無い行は先に外す(送りがなを除いた形も，頭の字は同じ)
+        guard sentence.mayContain(chosen) else { return false }
+        // 送りがなまで含めた直しは，活用した形に使ったものも見る
+        return [self, stem].compactMap { $0 }.contains { form in
+            sentence.ranges(text: form.chosen, reading: form.reading).contains { range in
+                guard limit?.overlaps(range) ?? true else { return false }
+                return form.spreads(toName: sentence.nameKind(in: range)) || form.applies(in: CorrectionScene(in: sentence, range: range, leading: leading, okurigana: form.okurigana))
+            }
         }
     }
 

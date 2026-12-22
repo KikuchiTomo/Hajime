@@ -24,6 +24,8 @@ public struct CorrectionIndex: Sendable {
         /// 続くかなが同じ所だけに当てるなら，そのかな
         var ending: String?
         var records: [CorrectionRecord]
+        /// records の元の行(同じ順)．送りがなを除いた形(CorrectionRecord.stem)を当てるとき，records は除いた形になる
+        var originals: [CorrectionRecord]
         /// その語のすべての場面で使うか
         var appliesEverywhere: Bool
     }
@@ -58,21 +60,25 @@ public struct CorrectionIndex: Sendable {
             var chosen: String
             var ending: String?
         }
-        var groups: [Key: [CorrectionRecord]] = [:]
+        var groups: [Key: [(form: CorrectionRecord, original: CorrectionRecord)]] = [:]
         // 同じ読みの同じ表記を，2 つ以上の表記に直したことがあるか(使い分けている)
         var choices: [Key: Set<String>] = [:]
-        for record in ledger.records {
-            groups[Key(reading: record.reading, rejected: record.rejected, chosen: record.chosen, ending: Self.dependsOnEnding(record) ? record.ending : nil),
-                   default: []].append(record)
-            choices[Key(reading: record.reading, rejected: record.rejected, chosen: ""), default: []].insert(record.chosen)
+        // 送りがなまで含めた直しは，活用した形にも使えるよう，送りがなを除いた形でも引けるようにする．同じ所では，語の全体の形(読みが長い)が先
+        for original in ledger.records {
+            for record in [original, original.stem].compactMap({ $0 }) {
+                groups[Key(reading: record.reading, rejected: record.rejected, chosen: record.chosen, ending: Self.dependsOnEnding(record) ? record.ending : nil),
+                       default: []].append((record, original))
+                choices[Key(reading: record.reading, rejected: record.rejected, chosen: ""), default: []].insert(record.chosen)
+            }
         }
         var words: [Character: [Word]] = [:]
-        for (key, records) in groups {
+        for (key, rows) in groups {
             guard let first = key.reading.first else { continue }
+            let records = rows.map(\.form)
             // 逆の直し(選んだ表記を退けた直し)があっても，使い分けているとみる
             let isUnique = choices[Key(reading: key.reading, rejected: key.rejected, chosen: "")]?.count == 1
                 && choices[Key(reading: key.reading, rejected: key.chosen, chosen: "")]?.contains(key.rejected) != true
-            words[first, default: []].append(Word(reading: Array(key.reading), rejected: key.rejected, chosen: key.chosen, ending: key.ending, records: records,
+            words[first, default: []].append(Word(reading: Array(key.reading), rejected: key.rejected, chosen: key.chosen, ending: key.ending, records: records, originals: rows.map(\.original),
                                                   appliesEverywhere: isUnique && Self.isSettled(records)))
         }
         self.words = words.mapValues { $0.sorted { ($1.reading.count, $0.rejected, $0.chosen) < ($0.reading.count, $1.rejected, $1.chosen) } }
@@ -82,7 +88,9 @@ public struct CorrectionIndex: Sendable {
 
     /// 続くかなが同じ所だけに使う直しか．活用すると形が合わなくなるもの(「変え｜る → 帰｜る」は「変えた」に使えない)，
     /// 漢字 1 字分の短い読み(「空｜く」と「会｜う」)，退けた表記がかなのもの(「くだ｜さい」と「くだ｜もの」)
+    /// 送りがなまで含めた語の全体の直しは，続くかなで活用の形が変わらないので，どこでも使う
     private static func dependsOnEnding(_ record: CorrectionRecord) -> Bool {
+        if record.includesOkurigana { return false }
         if record.reading.count == 1 || isKana(record.rejected) { return true }
         func endsInKana(_ text: String) -> Bool { text.last.map(CorrectionNeighbor.isHiragana) ?? false }
         return endsInKana(record.rejected) || (endsInKana(record.chosen) && !isKana(record.chosen))
@@ -127,16 +135,25 @@ public struct CorrectionIndex: Sendable {
 
     /// 文を assumed とみたとき，occurrence に使う直し．場面が同じ直しを，語のすべての場面で使う直しより優先し，どちらも最後に使ったものにする
     private static func record(for occurrence: Occurrence, in assumed: AlignedConversion, leading: String) -> CorrectionRecord? {
-        let scene = CorrectionScene(in: assumed, range: occurrence.range, leading: leading)
-        if occurrence.startsInsideKana { return occurrence.records.first { $0.follows(sameWordIn: scene) } }
+        // 後ろの手がかりは送りがなから数えるので，送りがなごとに場面を求める(ほとんどは 1 つ)
+        var scenes: [String: CorrectionScene] = [:]
+        func scene(for record: CorrectionRecord) -> CorrectionScene {
+            let okurigana = record.okurigana
+            if let known = scenes[okurigana] { return known }
+            let scene = CorrectionScene(in: assumed, range: occurrence.range, leading: leading, okurigana: okurigana)
+            scenes[okurigana] = scene
+            return scene
+        }
+        if occurrence.startsInsideKana { return occurrence.records.first { $0.follows(sameWordIn: scene(for: $0)) } }
         let sameScene = occurrence.records.first { record in
+            let scene = scene(for: record)
             guard record.applies(in: scene) else { return false }
             // 前の文がある 1 語だけの入力では，変換は前の文を見て選んでいるので，退けた表記と違うものが出ていれば替えない
             return !record.isAlone || !scene.hasLeadingText || record.rejected == occurrence.text
         }
         return sameScene ?? occurrence.records.first {
             $0.spreads(toName: occurrence.nameKind) || (occurrence.precedesSuffix && $0.spreadsBeforeSuffix(rejecting: occurrence.text))
-        } ?? occurrence.everywhere ?? (scene.isAlone ? occurrence.alone : nil)
+        } ?? occurrence.everywhere ?? occurrence.alone.flatMap { scene(for: $0).isAlone ? $0 : nil }
     }
 
     private static func isOlder(_ left: CorrectionRecord, _ right: CorrectionRecord) -> Bool {
@@ -167,7 +184,7 @@ public struct CorrectionIndex: Sendable {
         for occurrence in occurrences(in: sentence) {
             for word in occurrence.words where word.rejected == occurrence.text {
                 // 名前の直しは，名前でない語のまま確定しても使い分けではない
-                result += word.records.filter { $0.keptCount == 0 && !result.contains($0) && ($0.nameKind == nil || occurrence.nameKind != nil) }
+                result += word.originals.filter { $0.keptCount == 0 && !result.contains($0) && ($0.nameKind == nil || occurrence.nameKind != nil) }
             }
         }
         return result

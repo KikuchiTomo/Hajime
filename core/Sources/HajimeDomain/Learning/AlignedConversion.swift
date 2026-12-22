@@ -75,6 +75,9 @@ public struct AlignedConversion: Sendable {
     /// 読みの position から後ろの文字
     func text(from position: Int) -> String { atoms.drop { $0.readingStart < position }.map(\.text).joined() }
 
+    /// 表記の頭の字から始まる所があるか
+    func mayContain(_ text: String) -> Bool { text.first.map(heads.contains) ?? false }
+
     /// その読みで，その表記になっている所
     func ranges(text: String, reading: String) -> [Range<Int>] {
         guard let first = text.first, heads.contains(first) else { return [] }
