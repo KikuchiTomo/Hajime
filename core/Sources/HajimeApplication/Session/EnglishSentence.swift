@@ -13,13 +13,15 @@ struct EnglishSentence {
     let japanese: String
     /// 英単語にする前に，文字のつながりの言語モデルでも確かめるか．読みを文に変換するので，打鍵ごとに調べるときは比べない
     let usesLanguageModel: Bool
+    private let loanwords: LoanwordMemo
     private let japanesePlausibility: Double
 
-    init(converter: any KanaKanjiConverting, lexicon: any EnglishLexicon, japanese: String, usesLanguageModel: Bool) {
+    init(converter: any KanaKanjiConverting, lexicon: any EnglishLexicon, japanese: String, usesLanguageModel: Bool, loanwords: LoanwordMemo) {
         self.converter = converter
         self.lexicon = lexicon
         self.japanese = japanese
         self.usesLanguageModel = usesLanguageModel
+        self.loanwords = loanwords
         japanesePlausibility = japanese.isEmpty ? 0 : converter.plausibility(of: japanese)
     }
 
@@ -72,7 +74,7 @@ struct EnglishSentence {
                 // 語の頭に来ないかなから始まる読みは引かない
                 guard !Self.neverStartsWord.contains(kana[start]) else { continue }
                 let reading = String(kana[start..<start + length])
-                if converter.alignedWords(of: KanaWidth.katakana(from: reading), reading: reading)?.count == 1 { return true }
+                if loanwords.contains(reading, in: converter) { return true }
             }
         }
         return false
@@ -86,4 +88,20 @@ struct EnglishSentence {
         guard texts.allSatisfy({ !$0.isEmpty }), let scores = converter.sentenceScores(of: texts), scores.count == texts.count else { return nil }
         return scores[0] - scores[1]
     }
+}
+
+/// 読みが，辞書に 1 語としてあるカタカナの語かを調べた結果(EnglishSentence.hasLoanword)．止まったとき・Space・Enter で同じ読みを何度も引かないよう，
+/// 1 回の入力のあいだだけ覚えておく
+@MainActor
+final class LoanwordMemo {
+    private var known: [String: Bool] = [:]
+
+    func contains(_ reading: String, in converter: any KanaKanjiConverting) -> Bool {
+        if let value = known[reading] { return value }
+        let value = converter.alignedWords(of: KanaWidth.katakana(from: reading), reading: reading)?.count == 1
+        known[reading] = value
+        return value
+    }
+
+    func forget() { known = [:] }
 }

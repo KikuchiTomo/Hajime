@@ -126,6 +126,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         self.jinenModels = [jinen, fastJinen].compactMap { $0 }.reduce(into: [:]) { $0[$1.variant] = $1 }
         self.gate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
         self.lightGate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
+        // 読みどうしを比べる変換は，後ろが同じ読みをいくつも変換する(「gitをつかう」と「データをつかう」)．後ろの部分の辞書の語を読み直さない
+        lightGate.use { $0.maximumCachedDictionaryWordCount = DefaultSettings.maximumCachedLightDictionaryWords }
         if let dictionaryDirectory, buildsReadingIndex {
             let box = readingIndex
             box.beginBuilding()
@@ -2965,12 +2967,15 @@ struct BackgroundPlausibility: @unchecked Sendable {
         }
     }
 
+    /// 点だけを求める方法(experimentalBestWholeConversion)を使う．候補の一覧を作らないので速く，辞書の語を読み直さない．
+    /// この方法で求められない読みは，ふつうの変換で求める．値はどちらも同じ
     static func score(of reading: String, options: ConvertRequestOptions, session: KanaKanjiConverter.ConversionSessionID, gate: ConverterGate) -> Double {
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
         let best: Double?? = gate.use { converter in
             try? converter.withSession(session) {
-                converter.requestCandidates(composing, options: options).mainResults
+                if let whole = converter.experimentalBestWholeConversion(of: reading, options: options) { return Double(whole.value) }
+                var composing = ComposingText()
+                composing.insertAtCursorPosition(reading, inputStyle: .direct)
+                return converter.requestCandidates(composing, options: options).mainResults
                     .first { AzooKeyConverterSession.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
                     .map { Double($0.value) }
             }
