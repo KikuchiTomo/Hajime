@@ -785,45 +785,6 @@ impl Canvas for D2dCanvas<'_> {
         }
     }
 
-    fn radial_glow(&mut self, area: Rect, x: f32, y: f32, radius: f32, value: Color) {
-        if value.alpha <= 0.0 || radius <= 0.0 {
-            return;
-        }
-        let stops = [
-            D2D1_GRADIENT_STOP {
-                position: 0.0,
-                color: color(value, self.opacity),
-            },
-            D2D1_GRADIENT_STOP {
-                position: 1.0,
-                color: color(value.with_alpha(0.0), self.opacity),
-            },
-        ];
-        // SAFETY: target は生きている COM の参照．stops は呼び出しのあいだ有効
-        unsafe {
-            let Ok(collection) = self.target.CreateGradientStopCollection(
-                &stops,
-                D2D1_GAMMA_2_2,
-                D2D1_EXTEND_MODE_CLAMP,
-            ) else {
-                return;
-            };
-            let properties = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
-                center: vector!(x + self.dx, y + self.dy),
-                gradientOriginOffset: vector!(0.0, 0.0),
-                radiusX: radius,
-                radiusY: radius,
-            };
-            let Ok(brush) = self
-                .target
-                .CreateRadialGradientBrush(&properties, None, &collection)
-            else {
-                return;
-            };
-            self.target.FillRectangle(&self.rect(area), &brush);
-        }
-    }
-
     fn push_clip(&mut self, rect: Rect) {
         // SAFETY: target は生きている COM の参照．pop_clip と対にする
         unsafe {

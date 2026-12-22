@@ -2,7 +2,6 @@
 
 pub mod catalog;
 pub mod commands;
-pub mod demo;
 pub mod dictionaries;
 pub mod engine;
 pub mod files;
@@ -27,7 +26,6 @@ pub mod ui;
 pub mod update;
 pub mod usage;
 pub mod vocabulary;
-pub mod wizard;
 
 #[cfg(any(windows, target_os = "linux"))]
 pub mod app;
