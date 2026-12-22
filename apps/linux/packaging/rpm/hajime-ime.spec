@@ -46,6 +46,9 @@ cp -a %{hajime_root}/. %{buildroot}/
 # 同梱のモデルと辞書を，入れるときに確かめて記録する(利用者の初めての起動が，確かめ終えるまで待たされないようにする)
 %post
 /usr/lib/hajime-ime/hajime-engine-host --verify-installation || :
+if [ "$1" -eq 1 ]; then
+    echo "Hajime IME: ログアウトして，再度ログインすると使用できます．"
+fi
 
 %files
 %ghost /usr/lib/hajime-ime/verification-record.json

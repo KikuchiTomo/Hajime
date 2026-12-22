@@ -5,6 +5,7 @@ pub mod commands;
 pub mod dictionaries;
 pub mod engine;
 pub mod files;
+pub mod input_source;
 pub mod keys;
 pub mod layout;
 pub mod linked;
