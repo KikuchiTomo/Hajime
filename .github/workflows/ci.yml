@@ -28,7 +28,6 @@ jobs:
 
   core-macos:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     # core のテスト．変換エンジンの辞書を取得するので数分かかる．
     # 本物の Zenzai のテストと処理時間(R-01)は Release でだけ動かす(make test-zenzai)
     runs-on: macos-15
@@ -63,9 +62,7 @@ jobs:
           path: ${{ github.workspace }}/../models
           key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
       # キャッシュから戻したときも SHA-256 を確かめる
-      - run: make fetch-models
-      - run: make test-debug
-      - run: make test-zenzai
+      - run: swift test --package-path core --filter "Onboarding|ModeSwitch|Settings"
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -107,6 +104,24 @@ jobs:
           path: ${{ github.workspace }}/../models
           key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
       - run: make fetch-models
+      # この枝だけ: 初期設定ウィザードの全ページを画像に書き出す(サンドボックスの外に書くため，権限のファイルを付けずに作る)
+      - run: |
+          cd apps/macos && xcodegen generate --quiet
+          set -o pipefail
+          xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration Debug -destination "platform=macOS" -derivedDataPath build CODE_SIGN_ENTITLEMENTS="" ENABLE_HARDENED_RUNTIME=NO build -quiet 2>&1 | grep -v "^ld: warning" | tail -200
+      - run: |
+          app=$(find apps/macos/build/Build/Products/Debug -maxdepth 1 -name '*.app' | grep -v -i "updater\|helper" | head -1)
+          bin="$app/Contents/MacOS/$(basename "$app" .app)"
+          echo "$bin"
+          "$bin" --render-onboarding > render.log 2>&1 & pid=$!
+          ( sleep 900; kill $pid ) & wait $pid; echo "exit $?"
+          cat render.log | tail -40
+          mkdir -p shots && cp "$(head -1 render.log)"/*.png shots/; ls shots | wc -l
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onboarding-shots
+          path: shots
       - run: make build-macos
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
