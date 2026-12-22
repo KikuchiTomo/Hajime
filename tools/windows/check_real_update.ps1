@@ -31,31 +31,56 @@ function Get-State {
         Run = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime
     }
 }
+# インストーラーの中の表を書き換える(msi.dll を直接呼ぶ)
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class MsiEdit {
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)] static extern uint MsiOpenDatabaseW(string path, IntPtr mode, out uint database);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)] static extern uint MsiDatabaseOpenViewW(uint database, string query, out uint view);
+    [DllImport("msi.dll")] static extern uint MsiViewExecute(uint view, uint record);
+    [DllImport("msi.dll")] static extern uint MsiViewFetch(uint view, out uint record);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)] static extern uint MsiRecordGetStringW(uint record, uint field, StringBuilder value, ref uint length);
+    [DllImport("msi.dll")] static extern int MsiRecordGetInteger(uint record, uint field);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)] static extern uint MsiGetSummaryInformationW(uint database, string path, uint updates, out uint summary);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)] static extern uint MsiSummaryInfoSetPropertyW(uint summary, uint property, uint type, int number, IntPtr time, string value);
+    [DllImport("msi.dll")] static extern uint MsiSummaryInfoPersist(uint summary);
+    [DllImport("msi.dll")] static extern uint MsiDatabaseCommit(uint database);
+    [DllImport("msi.dll")] static extern uint MsiCloseHandle(uint handle);
+    static void Check(uint code, string what) { if (code != 0) throw new Exception(what + " が失敗しました: " + code); }
+    static void Run(uint database, string query) {
+        uint view; Check(MsiDatabaseOpenViewW(database, query, out view), query);
+        Check(MsiViewExecute(view, 0), query); MsiCloseHandle(view);
+    }
+    // after のすぐ後ろに，必ず失敗する処理を足す
+    public static int AddFailure(string path, string after, int type) {
+        uint database; Check(MsiOpenDatabaseW(path, (IntPtr)1, out database), "開く");
+        var rows = new Dictionary<string, int>();
+        uint view; Check(MsiDatabaseOpenViewW(database, "SELECT `Action`, `Sequence` FROM `InstallExecuteSequence`", out view), "読む"); Check(MsiViewExecute(view, 0), "読む");
+        uint record;
+        while (MsiViewFetch(view, out record) == 0) {
+            var name = new StringBuilder(256); uint length = 256; Check(MsiRecordGetStringW(record, 1, name, ref length), "名前");
+            rows[name.ToString()] = MsiRecordGetInteger(record, 2); MsiCloseHandle(record);
+        }
+        MsiCloseHandle(view);
+        int number = rows[after];
+        foreach (var row in rows) if (row.Value > number) Run(database, "UPDATE `InstallExecuteSequence` SET `Sequence` = " + (row.Value + 1) + " WHERE `Action` = '" + row.Key + "'");
+        Run(database, "INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES ('CheckFail', " + type + ", 'INSTALLFOLDER', '\"[System64Folder]cmd.exe\" /d /c exit 1')");
+        Run(database, "INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES ('CheckFail', 'NOT REMOVE', " + (number + 1) + ")");
+        // 中身の違うものと分かるよう，パッケージの番号を変える
+        uint summary; Check(MsiGetSummaryInformationW(database, null, 1, out summary), "番号");
+        Check(MsiSummaryInfoSetPropertyW(summary, 9, 30, 0, IntPtr.Zero, Guid.NewGuid().ToString("B").ToUpperInvariant()), "番号");
+        Check(MsiSummaryInfoPersist(summary), "番号"); MsiCloseHandle(summary);
+        Check(MsiDatabaseCommit(database), "書く"); MsiCloseHandle(database);
+        return number + 1;
+    }
+}
+'@
 # 本物のインストーラーの写しに，決まった場所で必ず失敗する処理を足す
 function New-FailingMsi([string]$Msi, [string]$Place) {
     $after, $type = @{ Registered = @('Register32', 3106); Switched = @('SwitchStart', 34); Removed = @('Reregister32', 3106) }[$Place]
-    $copy = Join-Path $Work "fail-$Place.msi"
+    $copy = [string](Join-Path $Work "fail-$Place.msi")
     Copy-Item $Msi $copy -Force; (Get-Item $copy).IsReadOnly = $false
-    function Call($Object, [string]$Name, [string]$Kind, $Arguments) { [__ComObject].InvokeMember($Name, [Reflection.BindingFlags]$Kind, $null, $Object, $Arguments) }
-    $database = Call (New-Object -ComObject WindowsInstaller.Installer) 'OpenDatabase' 'InvokeMethod' @($copy, 1)
-    function Run([string]$Sql) { $view = Call $database 'OpenView' 'InvokeMethod' @($Sql); $null = Call $view 'Execute' 'InvokeMethod' $null; $view }
-    $rows = @{}
-    $view = Run 'SELECT `Action`, `Sequence` FROM `InstallExecuteSequence`'
-    while ($row = Call $view 'Fetch' 'InvokeMethod' $null) { $rows[(Call $row 'StringData' 'GetProperty' @(1))] = Call $row 'IntegerData' 'GetProperty' @(2) }
-    $null = Call $view 'Close' 'InvokeMethod' $null
-    $number = $rows[$after]
-    if (-not $number) { throw "$after が見つかりません" }
-    # すぐ後ろに 1 つ空ける
-    foreach ($name in @($rows.Keys | Where-Object { $rows[$_] -gt $number })) { $null = Call (Run "UPDATE ``InstallExecuteSequence`` SET ``Sequence`` = $($rows[$name] + 1) WHERE ``Action`` = '$name'") 'Close' 'InvokeMethod' $null }
-    $null = Call (Run "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('CheckFail', $type, 'INSTALLFOLDER', '`"[System64Folder]cmd.exe`" /d /c exit 1')") 'Close' 'InvokeMethod' $null
-    $null = Call (Run "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('CheckFail', 'NOT REMOVE', $($number + 1))") 'Close' 'InvokeMethod' $null
-    # 中身の違うものと分かるよう，パッケージの番号を変える
-    $summary = Call $database 'SummaryInformation' 'GetProperty' @(1)
-    $null = Call $summary 'Property' 'SetProperty' @(9, "{$([guid]::NewGuid().ToString().ToUpper())}")
-    $null = Call $summary 'Persist' 'InvokeMethod' $null
-    $null = Call $database 'Commit' 'InvokeMethod' $null
-    foreach ($object in $summary, $view, $database) { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
-    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    Write-Host "$Place で失敗する版を作った($after のすぐ後ろ，$([MsiEdit]::AddFailure($copy, $after, $type)) 番)"
     $copy
 }
 function Wait-Typing([string]$When) {
@@ -96,6 +121,9 @@ function Invoke-Typing([string]$Msi, [string]$Name) {
     $process.ExitCode
 }
 
+$failing = [ordered]@{}
+if (-not $Broken) { foreach ($place in 'Registered', 'Switched', 'Removed') { $failing[$place] = New-FailingMsi $Next $place } }
+
 # 前の版を入れて，打てるようにする
 $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Base`"", '/qn', '/norestart' -PassThru -Wait
 if ($process.ExitCode -notin 0, 3010) { throw "前の版が入りません ($($process.ExitCode))" }
@@ -128,7 +156,7 @@ if ($Broken) {
     Check ($text -notmatch '今日') '壊れた状態では打てない(壊せている)'
 } else {
     foreach ($place in 'Registered', 'Switched', 'Removed') {
-        $code = Invoke-Typing (New-FailingMsi $Next $place) "fail-$place"
+        $code = Invoke-Typing $failing[$place] "fail-$place"
         Check ($tail -match '今日') "$place で失敗のあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)"
         Check ($code -eq 1603) "$place で失敗した ($code)"
         $after = Get-State; $after | Format-List | Out-Host
