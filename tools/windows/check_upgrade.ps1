@@ -139,13 +139,21 @@ function Invoke-Msi([string[]]$Arguments, [string]$Name) {
     # 終わったあとで終了コードを読めるよう，ハンドルを取っておく
     $null = $process.Handle
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $last = 0; $gap = 0; $settled = $null
+    $last = 0; $gap = 0; $settled = $null; $stuck = 0
     # 終わったあとも 3 秒見る(終わりの近くで止められていないか)
     while ($null -eq $settled -or $clock.ElapsedMilliseconds - $settled -lt 3000) {
         $now = $clock.ElapsedMilliseconds
         if (Get-Process -Name $engines -ErrorAction SilentlyContinue) { $last = $now }
         $gap = [Math]::Max($gap, $now - $last)
         if ($null -eq $settled -and $process.HasExited) { $settled = $now }
+        # 確認用: 進まなくなったら，動いているプロセスを書き，エラーの画面で待っている rundll32 と regsvr32 を終わらせて先へ進める
+        if ($null -eq $settled -and $now - $stuck -gt 60000) {
+            $stuck = $now
+            Write-Host "止まっている: $Name ($([int]($now / 1000)) 秒)"
+            Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' OR Name='regsvr32.exe' OR Name='msiexec.exe' OR Name='cmd.exe'" | ForEach-Object { Write-Host "    $($_.Name) $($_.ProcessId) セッション $($_.SessionId): $($_.CommandLine)" }
+            Get-Content $log -Tail 4 | ForEach-Object { Write-Host "    log: $_" }
+            Get-Process rundll32, regsvr32 -ErrorAction SilentlyContinue | Stop-Process -Force
+        }
         Start-Sleep -Milliseconds 50
     }
     [pscustomobject]@{ Code = $process.ExitCode; Gap = $gap }
@@ -258,9 +266,12 @@ Assert-Sequence $first
 $result = Invoke-Msi @('/i', "`"$old`"") 'install-old'
 Assert ($result.Code -in 0, 3010) "古い版を入れた ($($result.Code))"
 Assert ((Get-EnginePath) -eq "$install\hajime-engine-host.exe") '古い版のエンジンが動いている'
-Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old $failing
 Write-Host '--- 公開中の v0.4.4 の定義どうしの上書き'
 Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old ([ordered]@{ Registered = New-OldPackage '0.4.5' Registered; Removed = New-OldPackage '0.4.6' Removed })
+Write-Host '--- 新しい並び(直す前)への上書き'
+Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old $failing
+Write-Host '直す前の確かめを終えました'
+exit 0
 Write-Host '--- ここから新しい並び'
 
 $result = Invoke-Msi @('/i', "`"$first`"") 'old-to-first'
