@@ -101,6 +101,9 @@ public enum DefaultSettings {
     /// macOS と Windows の設定の画面には出さない(ProfileRule.isShown．Linux と Windows の画面の分け方は apps/windows/crates/settings/src/list.rs)
     public static let linuxTerminalRules: [ProfileRule] = [
         "gnome-terminal-server",
+        "org.gnome.Terminal",
+        "org.gnome.Ptyxis",
+        "org.gnome.Console",
         "org.kde.konsole",
         "konsole",
         "kitty",
@@ -110,10 +113,14 @@ public enum DefaultSettings {
         "terminator",
         "tilix",
         "xfce4-terminal",
+        "lxterminal",
+        "mate-terminal",
+        "qterminal",
     ].map { ProfileRule(applicationPrefix: $0, profile: .terminal) }
 
     public static let linuxProgrammingRules: [ProfileRule] = [
         "code",
+        "org.gnome.Builder",
         "org.kde.kate",
         "geany",
         "gvim",

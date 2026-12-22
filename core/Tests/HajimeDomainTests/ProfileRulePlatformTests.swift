@@ -28,6 +28,9 @@ struct ProfileRulePlatformTests {
             #expect(DefaultSettings.settings.profile(forApplication: name) == .terminal)
         }
         #expect(DefaultSettings.settings.profile(forApplication: "gnome-terminal-server") == .terminal)
+        // GNOME の端末は，新しい版で名前が変わった
+        #expect(DefaultSettings.settings.profile(forApplication: "org.gnome.Terminal") == .terminal)
+        #expect(DefaultSettings.settings.profile(forApplication: "org.gnome.Ptyxis") == .terminal)
         #expect(DefaultSettings.settings.profile(forApplication: "org.kde.kate") == .programming)
     }
 
