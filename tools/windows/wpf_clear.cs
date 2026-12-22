@@ -53,7 +53,13 @@ static class Program {
     static TextBox box, plain, scoped;
     static PasswordBox secret;
     static string OtherText() {
-        return (string)box.Dispatcher.Invoke(new Func<string>(() => "text=[" + plain.Text + "] password=[" + secret.Password + "] scope=[" + scoped.Text + "]"));
+        return (string)box.Dispatcher.Invoke(new Func<string>(() => "ふつう=[" + plain.Text + "] 秘密の欄A(" + Check(secret.Password) + ") 秘密の欄B(" + Check(scoped.Text) + ")"));
+    }
+    // 秘密の欄は，値を出さず，字数と，あとから打った字だけか・前の文が混ざったかだけを出す
+    static string Check(string value) {
+        bool mixed = false;
+        foreach (char letter in value) if ("abc".IndexOf(char.ToLowerInvariant(letter)) < 0) mixed = true;
+        return value.Length + " 字，" + (value == "abc" ? "打った字だけ" : value == "" ? "空" : mixed ? "前の文が混ざった" : "打った字の一部");
     }
     static void Others(string step) { Console.WriteLine(step + "\t" + OtherText()); Console.Out.Flush(); }
     static Window window;
@@ -122,17 +128,26 @@ static class Program {
             Press(0x0D); Thread.Sleep(600); Log("確定した"); Note("確定した後", Counts());
         } else if (mode.StartsWith("move-")) {
             // 返事を待つあいだに，ほかの欄(text，password，scope = パスワードの指定のある TextBox)へ移って打つ．move-open-* は Enter を押さずに移る
-            bool open = mode.StartsWith("move-open-");
+            bool open = mode.StartsWith("move-open-"), tab = mode.StartsWith("move-tab-");
             Control other = mode.EndsWith("password") ? (Control)secret : mode.EndsWith("scope") ? scoped : plain;
             Type("kyouhaiitenkidesune"); if (!open) Press(0x0D);
-            Log("打った");
-            window.Dispatcher.Invoke(new Action(() => { other.Focus(); }));
+            if (tab) {
+                // Enter のすぐあとに Tab のキーで移る
+                window.Dispatcher.Invoke(new Action(() => { foreach (var field in new Control[] { plain, secret, scoped }) field.IsTabStop = field == other; }));
+                Press(0x09);
+                var waited = System.Diagnostics.Stopwatch.StartNew();
+                while (waited.ElapsedMilliseconds < 60000 && !(bool)window.Dispatcher.Invoke(new Func<bool>(() => other.IsKeyboardFocusWithin))) Thread.Sleep(20);
+                Note("Tab で移るまで", waited.ElapsedMilliseconds + " ms" + (waited.ElapsedMilliseconds >= 60000 ? " 移らなかった" : ""));
+            } else {
+                Log("打った");
+                window.Dispatcher.Invoke(new Action(() => { other.Focus(); }));
+            }
             Thread.Sleep(100); Type("abc"); Log("移って打った"); Others("移った先");
             var clock = System.Diagnostics.Stopwatch.StartNew(); string last = null;
-            while (clock.ElapsedMilliseconds < 180000) {
+            while (clock.ElapsedMilliseconds < 30000) {
                 string now = Text() + " | 確定 " + Counts() + " | 移った先 " + OtherText();
                 if (now != last) { Console.WriteLine("+" + clock.ElapsedMilliseconds + " ms\t" + now); Console.Out.Flush(); last = now; }
-                if (clock.ElapsedMilliseconds > 30000 && Text().EndsWith("ですね")) break;
+                if (clock.ElapsedMilliseconds > 20000) break;
                 Thread.Sleep(50);
             }
             Log("元の欄"); Others("移った先の最後");
