@@ -1229,6 +1229,14 @@ impl TextService_Impl {
             inner.late_since = None;
             inner.engine = engine;
         }
+        self.lose_session();
+    }
+
+    /// 使えなくなったセッションを忘れる．出ている組み立て中の文字は，次の組み立てで置き換えないように，そのまま確定する
+    fn lose_session(&self) {
+        if let Some((context, ..)) = self.focused_context() {
+            self.commit_shown(&context);
+        }
         self.forget_session();
     }
 
@@ -1393,7 +1401,7 @@ impl TextService_Impl {
             Outcome::TimedOut => {
                 self.defer(pending);
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => self.lose_session(),
         }
         self.sync_open_close();
     }
@@ -1441,7 +1449,7 @@ impl TextService_Impl {
             Outcome::TimedOut => {
                 self.defer(pending);
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => self.lose_session(),
         }
     }
 
@@ -1547,7 +1555,7 @@ impl TextService_Impl {
             ResponseBody::Error {
                 code: ErrorCode::UnknownSession,
             } => {
-                self.forget_session();
+                self.lose_session();
                 false
             }
             _ => false,
@@ -2319,7 +2327,7 @@ impl TextService_Impl {
             Outcome::TimedOut => {
                 self.defer(pending);
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => self.lose_session(),
         }
     }
 }
