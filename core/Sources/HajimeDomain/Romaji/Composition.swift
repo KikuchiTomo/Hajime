@@ -830,6 +830,11 @@ public struct Composition: Sendable, Equatable {
 
     private mutating func resolvePending() {
         while !pending.isEmpty {
+            switch resolveLaughter() {
+            case .waits: return
+            case .left: continue
+            case .none: break
+            }
             if let kanaText = table.entries[pending], !table.isPrefix(pending) {
                 kana.append(kanaText)
                 pending = ""
@@ -860,6 +865,34 @@ public struct Composition: Sendable, Equatable {
             containsInvalidRomaji = true
             pending.removeFirst()
         }
+    }
+
+    /// 続けて打った w(「面白いwww」)の扱い
+    private enum Laughter {
+        /// w の並びではない．綴りとして解決する
+        case none
+        /// 続きのキーを待つ(打ち切れば打ったとおりの「www」)
+        case waits
+        /// w の並びを打ったとおりに読みに入れた．打ちかけには続きが残る
+        case left
+    }
+
+    /// 2 つ以上続けて打った w を，すぐ促音にせずに待つ．続くキーで，次のように決める．
+    /// - 打ち切ったとき(確定・変換・記号)は，打ったとおり(「wwww」→「wwww」)
+    /// - 最後の w と綴りになるとき(「wwa」「wwha」)は，今までどおり促音(「っわ」「っうぁ」)
+    /// - 綴りにならないとき(「wwwdesu」「wwwyabai」)は，w を打ったとおりに残し，続きを読む(「wwwです」「wwwやばい」)
+    /// w が 1 つだけのときは対象にしない(「w」は今までも打ったとおり)．「ww」を促音にしない表でも働かせない
+    private mutating func resolveLaughter() -> Laughter {
+        let count = pending.prefix { $0 == "w" }.count
+        guard count >= 2, table.doublesConsonant("w") else { return .none }
+        if count == pending.count { return .waits }
+        let spelling = String(pending.dropFirst(count - 1))
+        if table.isPrefix(spelling) { return .waits }
+        guard table.entries[spelling] == nil else { return .none }
+        kana.append(String(pending.prefix(count)))
+        containsInvalidRomaji = true
+        pending.removeFirst(count)
+        return .left
     }
 
     // MARK: - 表だけでの解決(RomajiTable.Resolution.tableDriven)
@@ -895,6 +928,14 @@ public struct Composition: Sendable, Equatable {
     private mutating func resolvePendingByTable() -> Bool {
         var addedSynthetic = false
         while !pending.isEmpty {
+            // 打ったキーに無い「次の入力」が混ざった打ちかけは，打ったとおりの w とは言えない
+            if syntheticPendingCount == 0 {
+                switch resolveLaughter() {
+                case .waits: return addedSynthetic
+                case .left: continue
+                case .none: break
+                }
+            }
             let match: (length: Int, output: String)?
             if table.isPrefix(pending) {
                 return addedSynthetic

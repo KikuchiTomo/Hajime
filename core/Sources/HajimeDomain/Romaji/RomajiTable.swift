@@ -165,9 +165,21 @@ public struct RomajiTable: Sendable {
         Self.longestMatch(atHeadOf: sequence, in: entries, longestKey: longestKey, excludingWhole: excludingWhole)
     }
 
+    /// 子音を続けて打つと促音になる表か(「ww」→「っ」と，次の綴りの頭の「w」)．「ww」に別の読みがある表では false
+    func doublesConsonant(_ consonant: Character) -> Bool {
+        let doubled = "\(consonant)\(consonant)"
+        guard !isPrefix(doubled) else { return false }
+        return switch resolution {
+        case .legacy: entries[doubled] == nil
+        case .tableDriven: entries[doubled] == "っ" && nexts[doubled] == String(consonant)
+        }
+    }
+
     /// 打ちかけを，続きを待たずに打ち切ったときの読み(tableDriven の表で使う)．頭からいちばん長い綴りを当て，
     /// どの綴りにも当たらない文字はそのまま残す．isWhollyRead は，そのまま残した文字が無いか
+    /// 続けて打った w(「www」)の打ちかけは，促音にせず打ったとおりに残す(Composition.resolveLaughter)
     func finalized(_ pending: String) -> (reading: String, isWhollyRead: Bool) {
+        if pending.hasPrefix("ww"), doublesConsonant("w") { return (pending, false) }
         var remaining = pending
         var reading = ""
         var isWhollyRead = true
