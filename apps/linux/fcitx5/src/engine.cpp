@@ -557,6 +557,7 @@ void Engine::finish(fcitx::InputContext *inputContext, bool committed, bool keep
     start_.reset();
     sentAnchor_.reset();
     sentComposition_.reset();
+    showsPreparing_ = false;
     inputContext->inputPanel().reset();
     inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
 }
@@ -590,6 +591,13 @@ void Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
             panel.setPreedit(preedit);
         }
         inputContext->updatePreedit();
+        inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+    }
+    // エンジンの準備を待っているあいだは，溜めたキー(入力中の文字)の近くに，待っていることを出す
+    const bool preparing = hajime_bridge_is_preparing(bridge_, display) != 0;
+    if (preparing != showsPreparing_) {
+        showsPreparing_ = preparing;
+        inputContext->inputPanel().setAuxDown(fcitx::Text(preparing ? HAJIME_PREPARING_NOTE : ""));
         inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
     }
     const int direct = hajime_bridge_is_direct(bridge_, display);

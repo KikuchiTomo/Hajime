@@ -43,7 +43,12 @@ engine, the candidate window and the settings app.
 mkdir -p %{buildroot}
 cp -a %{hajime_root}/. %{buildroot}/
 
+# 同梱のモデルと辞書を，入れるときに確かめて記録する(利用者の初めての起動が，確かめ終えるまで待たされないようにする)
+%post
+/usr/lib/hajime-ime/hajime-engine-host --verify-installation || :
+
 %files
+%ghost /usr/lib/hajime-ime/verification-record.json
 %license /usr/share/licenses/hajime-ime/LICENSE
 %license /usr/share/licenses/hajime-ime/THIRD_PARTY_NOTICES.md
 /usr/lib/hajime-ime

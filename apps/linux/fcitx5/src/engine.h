@@ -86,6 +86,8 @@ private:
     std::optional<HajimeRect> sentComposition_;
     // 入力モードの表示を出し直すために，最後に出したモードを覚える
     int shownDirect_ = -1;
+    // 「変換の準備をしています」を出しているか
+    bool showsPreparing_ = false;
     // 入力メニューの項目(項目の数の上限まで先に作っておき，名前と印を入れ替えて使う)と，それぞれの項目の番号
     std::vector<std::unique_ptr<fcitx::SimpleAction>> menuActions_;
     std::vector<uint32_t> menuIds_;
