@@ -179,7 +179,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 1 つの操作(キー・確定・Space・入力欄の移動)の中で，言語モデルの計算を待つ時間の上限(秒)．固まるのを防ぐためのもので，過ぎたら
     /// Zenzai を使わない変換で答える
     public var inputWaitLimit = DefaultSettings.inputWaitLimit
-    /// 起動してから上限に届いた回数
+    /// 起動してから上限に届いた操作の数
     public private(set) var overdueCount = 0
     /// 上限に届くたびに，その回数で呼ぶもの．固まりかけたことが，あとからログで分かるようにする(読みや表記は渡さない)
     public var onOverdue: (@MainActor (Int) -> Void)?
@@ -1042,6 +1042,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var overdueReadings: Set<String> = []
     /// overdueReadings の読みを，Zenzai を使わない変換で求めた答え．ほかの変換の答え(cache)とは混ぜない
     private var lightResults: [String: Result] = [:]
+    /// いまの操作で，上限に届いたことを数えたか(1 つの操作で 1 回だけ数える)
+    private var notedOverdue = false
     /// 上限を過ぎて，求められずに答えた変換があったか
     private var overdue = false
     /// 直前の lightly が，いつもの変換器で求めた答えか．もう 1 つの変換器の答えは覚えない(確定と Space で使い回さない)
@@ -1161,6 +1163,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func setUrgent(_ urgent: Bool) {
         if urgent { cancelWarmUp() }
         operationStart = urgent ? .now : nil
+        notedOverdue = false
         engine.converterGate.setUrgent(urgent)
     }
 
@@ -1178,7 +1181,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         answeredAsUsual = true
         if let result = engine.withSession(session, until: modelDeadline, body) { return .some(result) }
         answeredAsUsual = false
-        engine.countOverdue()
+        noteOverdue()
         let result = onLightConverter(body)
         if case .none = result { overdue = true }
         return result
@@ -2708,10 +2711,16 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return value
     }
 
+    private func noteOverdue() {
+        guard !notedOverdue else { return }
+        notedOverdue = operationStart != nil
+        engine.countOverdue()
+    }
+
     /// 待つ時間の上限を過ぎた読みの答え．Zenzai の変換は裏で求め続ける(届いたら arrivalObserver)．
     /// ここでは Zenzai を使わない変換で答える
     private func answerOverdue(_ reading: String) -> Result? {
-        engine.countOverdue()
+        noteOverdue()
         if ZenzaiTrace.isEnabled { ZenzaiTrace.note("overdue \(reading.count)") }
         overdueReadings.insert(reading)
         _ = prefetchCandidates(for: reading)
