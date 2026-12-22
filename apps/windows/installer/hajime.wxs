@@ -138,12 +138,13 @@
          新しい版を先に入れる順では，新しい版の登録が外れたままになる -->
     <CustomAction Id="Reregister64" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="Reregister32" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s &quot;[TSFX86FOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="check" />
+    <!-- 次の処理は regsvr32 /s から DLL の DllInstall を呼ぶ．rundll32 は，DLL が無いとエラーの画面を出して待ち，削除が終わらなくなる -->
     <!-- 前の版の DLL を tsf\.aside へ移しておき(RetireOldVersions)，失敗したら元に戻す(RestoreOldVersions)．入れ終えたら RemoveOldVersions が消す -->
-    <CustomAction Id="RestoreOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]rundll32.exe&quot; &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;,RestoreOldVersions" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RestoreOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /n /i:RestoreOldVersions &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="rollback" Impersonate="no" Return="ignore" />
     <!-- 前の版の DLL のフォルダ(tsf\<前のバージョン>)を消す．消せないファイルは再起動で消す．管理者の権限で呼ぶ．失敗しても止めない -->
-    <CustomAction Id="RetireOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]rundll32.exe&quot; &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;,SetAsideOldVersions" Execute="deferred" Impersonate="no" Return="ignore" />
-    <CustomAction Id="RemoveOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]rundll32.exe&quot; &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;,RemoveOldVersions" Execute="deferred" Impersonate="no" Return="ignore" />
-    <CustomAction Id="RemoveOldVersionsOnRemove" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]rundll32.exe&quot; &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;,RemoveOldVersions" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RetireOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /n /i:SetAsideOldVersions &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /n /i:RemoveOldVersions &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveOldVersionsOnRemove" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /n /i:RemoveOldVersions &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="StartEngine" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot;" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
 
     <InstallExecuteSequence>
