@@ -128,7 +128,7 @@ private struct InputTab: View {
 
     var body: some View {
         Form {
-            Section {
+            Section(UIStrings.Settings.inputStyleSection) {
                 // 英字入力(自動)を選んだときだけ，名前のすぐ後ろに打った英文が日本語になる見本を出す
                 let titleWidth = ExampleToggle.titleWidth([UIStrings.Choice.inputStyle, UIStrings.Choice.englishInputLiveConversion])
                 InputStylePicker(model: model, titleWidth: titleWidth)
@@ -146,11 +146,6 @@ private struct InputTab: View {
                 ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout,
                                  values: KeyboardLayout.allCases.filter { $0.isProvidedByMacOS || $0 == model.settings.keyboardLayout },
                                  label: UIStrings.Choice.label(for:))
-            } header: {
-                Text(UIStrings.Settings.inputStyleSection)
-            } footer: {
-                Text(UIStrings.Choice.keyboardLayoutNote)
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Section(UIStrings.Settings.characters) {
                 ResettablePicker(model: model, title: UIStrings.Settings.punctuation, keyPath: \.punctuation, label: UIStrings.Settings.label(for:))
@@ -370,7 +365,6 @@ private struct ConversionTab: View {
                 Section(UIStrings.Settings.learning) {
                     ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
                     ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
-                    Text(UIStrings.Settings.contextLearningNote).font(.caption).foregroundStyle(.secondary)
                     Button(UIStrings.Settings.resetLearning, role: .destructive) { model.resetLearning() }
                 }
             }

@@ -2,7 +2,8 @@
 //! ここで扱う HWND は，すべてこのプロセスの UI スレッドで作ったもの
 
 use windows::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SYSTEMTIME, WPARAM,
+    CloseHandle, GetLastError, COLORREF, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT,
+    SYSTEMTIME, WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{
     DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmSetWindowAttribute, DWMSBT_MAINWINDOW,
@@ -44,15 +45,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW,
-    GetClientRect, GetMessageW, GetWindowRect, IsIconic, GetWindowTextLengthW, GetWindowTextW, KillTimer,
-    LoadCursorW, LoadIconW, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SendMessageW, SetTimer, SetWindowPos, SetWindowTextW, SetWindowsHookExW, ShowWindow,
-    SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx, CS_DBLCLKS, CS_DROPSHADOW,
-    CS_HREDRAW, CS_VREDRAW, HCBT_ACTIVATE, HHOOK, HMENU, IDC_ARROW, IDOK, IDYES,
+    GetClientRect, GetMessageW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsIconic,
+    KillTimer, LoadCursorW, LoadIconW, MessageBoxW, PostMessageW, PostQuitMessage,
+    RegisterClassExW, SendMessageW, SetTimer, SetWindowPos, SetWindowTextW, SetWindowsHookExW,
+    ShowWindow, SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx, CS_DBLCLKS,
+    CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, HCBT_ACTIVATE, HHOOK, HMENU, IDC_ARROW, IDOK, IDYES,
     MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_OKCANCEL, MB_YESNO, MINMAXINFO,
     MSG, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNA, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    WH_CBT, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WNDCLASSEXW, WNDPROC,
+    SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNA, SW_SHOWNORMAL,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WH_CBT, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT,
+    WNDCLASSEXW, WNDPROC,
 };
 use windows_core::{w, BOOL, HSTRING, PCWSTR};
 

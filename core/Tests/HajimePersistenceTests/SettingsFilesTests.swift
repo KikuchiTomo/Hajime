@@ -207,7 +207,7 @@ struct SettingsFilesTests {
         let counts = try await files.importRuleList(.romajiTable, from: url.path)
         #expect(counts.added == 3)
         #expect(counts.skipped == 1)
-        #expect(counts.note == "操作キーなどの指定で，文字を出す行ではない 1 行")
+        #expect(counts.note == "文字を出力しない操作キーなどの指定 1 行")
         #expect(settings.current.chordLayoutRows == [
             ChordRule(keys: ["1"], output: "１"), ChordRule(keys: ["e"], output: "か"),
             ChordRule(keys: ["e", ChordLayout.leftThumbName], output: "が"),

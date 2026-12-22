@@ -166,7 +166,9 @@ impl Page {
                 menu::LIVE_CONVERSION,
                 choice::PRESENTATION,
                 choice::INITIAL_FOCUS,
+                choice::SUGGESTION_DISPLAY,
                 choice::PREDICTION_DISPLAY,
+                more::SHOWS_SUGGESTIONS,
                 choice::HIDDEN_PREDICTIONS,
                 features::OKURIGANA,
                 features::PREFERS_KATAKANA,
@@ -1937,7 +1939,6 @@ fn conversion() -> Vec<Section> {
             vec![
                 Row::choice(settings::LEARNING, "learning", options::LEARNING),
                 Row::toggle(settings::CONTEXT_LEARNING, "contextLearning"),
-                Row::note(settings::CONTEXT_LEARNING_NOTE),
                 Row::action(settings::RESET_LEARNING, Action::ResetLearning),
             ],
         ),
@@ -2151,7 +2152,7 @@ fn language() -> Vec<Section> {
                 )
                 .enabled_when(Condition::On("englishWordCandidates")),
             ],
-            footer: Some(extras::OTHER_ENGLISH_WORD_NOTE),
+            footer: None,
             footer_variants: &[],
         },
         Section {
@@ -2896,7 +2897,6 @@ const ROMAJI_TABLE_BUTTONS: &[(&str, Action)] = &[(
 fn romaji() -> Vec<Section> {
     use crate::strings::{LimitedText, Text};
     use Condition::Is;
-    let standard = || Is(ROMAJI_TABLE, ROMAJI_TABLE_STANDARD);
     let azik = || Is(ROMAJI_TABLE, ROMAJI_TABLE_AZIK);
     let tsuki = || Is(ROMAJI_TABLE, ROMAJI_TABLE_TSUKI);
     let custom = || Is(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM);
@@ -2916,7 +2916,6 @@ fn romaji() -> Vec<Section> {
     vec![
         Section::untitled(vec![
             Row::choice(settings::ROMAJI_TABLE, ROMAJI_TABLE, options::ROMAJI_TABLES),
-            Row::note(settings::ROMAJI_TABLE_STANDARD_NOTE).visible_when(standard()),
             Row::note(settings::ROMAJI_TABLE_AZIK_NOTE).visible_when(azik()),
             Row::note(settings::ROMAJI_TABLE_TSUKI_NOTE).visible_when(tsuki()),
             Row::note(settings::ROMAJI_TABLE_CUSTOM_NOTE).visible_when(custom()),
@@ -3073,7 +3072,7 @@ fn learned_page() -> Vec<Section> {
                 exclusive_with: None,
             }),
         )],
-        footer: Some(learned::NOTE),
+        footer: None,
         footer_variants: &[],
     }]
 }
@@ -3237,11 +3236,11 @@ fn about() -> Vec<Section> {
     }
     vec![
         Section::untitled(general),
-        // 更新を自動で確かめるか．送る内容は注記で伝える
+        // 更新を自動で確かめるか
         Section {
             title: None,
             rows: vec![Row::toggle(more::CHECKS_FOR_UPDATES, "checksForUpdates")],
-            footer: Some(more::CHECKS_FOR_UPDATES_NOTE),
+            footer: None,
             footer_variants: &[],
         },
         Section {
@@ -3592,7 +3591,7 @@ mod tests {
         assert_eq!(lists(ROMAJI_TABLE_AZIK), vec!["customRomaji"]);
         assert_eq!(lists(ROMAJI_TABLE_TSUKI), vec!["customRomaji"]);
         assert_eq!(lists(ROMAJI_TABLE_CUSTOM), vec![ROMAJI_TABLE_ROWS]);
-        // 説明は選んだテーブルのものだけ
+        // 説明は選んだテーブルのものだけ．標準のテーブルには無い
         let notes = |table: &str| -> Vec<&'static str> {
             page[0].rows[1..]
                 .iter()
@@ -3600,10 +3599,7 @@ mod tests {
                 .map(|row| row.title)
                 .collect()
         };
-        assert_eq!(
-            notes(ROMAJI_TABLE_STANDARD),
-            vec![settings::ROMAJI_TABLE_STANDARD_NOTE]
-        );
+        assert!(notes(ROMAJI_TABLE_STANDARD).is_empty());
         assert_eq!(
             notes(ROMAJI_TABLE_AZIK),
             vec![settings::ROMAJI_TABLE_AZIK_NOTE]
@@ -3843,7 +3839,7 @@ mod tests {
             section.footer,
             Some(crate::strings::linked::note(CHECK_INTERVAL).as_str())
         );
-        assert!(section.footer.unwrap().contains("約 1 分ごと"));
+        assert!(section.footer.unwrap().contains("約 1 分で"));
         let other = with_linked_dictionary_rows(
             sections(Page::Dictionary).unwrap(),
             4,
@@ -3851,7 +3847,7 @@ mod tests {
         );
         assert!(other.iter().any(|section| section
             .footer
-            .is_some_and(|note| note.contains("約 30 秒ごと"))));
+            .is_some_and(|note| note.contains("約 30 秒で"))));
         // 登録した単語の一覧は，リンクしたファイルの一覧では出さない
         let words = page
             .iter()

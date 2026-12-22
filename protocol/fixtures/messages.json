@@ -179,7 +179,7 @@
     { "id": 120, "body": { "type": "targets", "targets": [{ "applicationId": "game.exe", "target": { "windowClass": "GLFW30", "hasContext": true, "keyboardDisabled": false, "emptyContext": true, "staticFlags": 4 } }] } },
     { "id": 15, "body": { "type": "dictionaryImported", "dictionary": { "id": "6F1C2B0A-3D4E-4F50-8A9B-0C1D2E3F4A5B", "name": "nicoime", "wordCount": 300000 } } },
     { "id": 16, "body": { "type": "imported", "added": 12, "skipped": 3 } },
-    { "id": 96, "body": { "type": "imported", "added": 120, "skipped": 4, "note": "操作キーなどの指定で，文字を出す行ではない 3 行，対応していない節 1 行" } },
+    { "id": 96, "body": { "type": "imported", "added": 120, "skipped": 4, "note": "文字を出力しない操作キーなどの指定 3 行、対応していないセクション 1 行" } },
     { "id": 17, "body": { "type": "fileFailed", "reason": "busy" } },
     { "id": 18, "body": { "type": "symbolItems", "items": [{ "input": "->", "output": "⇒", "isEnabled": true, "origin": "changed" }] } },
     { "id": 92, "body": { "type": "themeReport", "issues": [{ "pair": "textMuted", "ratio": 2.5, "minimum": 4.5 }] } },

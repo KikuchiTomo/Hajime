@@ -6302,13 +6302,12 @@ fn list_rows(row: &Row, values: &impl Values, extras: &Extras) -> Option<Vec<Vec
                     if spec.path == MACROS_PATH {
                         columns.push(extras.macro_results.get(index).cloned().unwrap_or_default());
                         columns.push(
-                            conflicts
-                                .get(index)
-                                .copied()
-                                .unwrap_or(false)
-                                .then_some(pages::keymap_mark::HIDDEN)
-                                .unwrap_or("")
-                                .to_string(),
+                            if conflicts.get(index).copied().unwrap_or(false) {
+                                pages::keymap_mark::HIDDEN
+                            } else {
+                                ""
+                            }
+                            .to_string(),
                         );
                     }
                     columns

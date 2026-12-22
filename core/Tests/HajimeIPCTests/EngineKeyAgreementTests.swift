@@ -281,6 +281,44 @@ struct EngineKeyAgreementTests {
         }
     }
 
+    /// 組み立て中のキーを 1 つ送り，エンジンが受け取らなかったら，それまでに確定した文字列を返す．受け取ったら nil
+    private func passedWhileComposing(_ typed: [WireKey], _ input: WireKeyInput) throws -> String? {
+        guard case .sessionOpened(let session, _) = service.handle(WireRequest(id: 2, body: .openSession), from: id).body else { throw CancellationError() }
+        defer { _ = service.handle(WireRequest(id: 6, body: .closeSession(session: session)), from: id) }
+        let context = WireFieldContext(applicationId: "notepad.exe", isSecure: false)
+        func send(_ input: WireKeyInput) throws -> (handled: Bool, operations: [WireEditOperation], state: WireSessionState) {
+            guard case .edit(let handled, let operations, let state) = service.handle(
+                WireRequest(id: 5, body: .key(session: session, input: input, context: context)), from: id).body else { throw CancellationError() }
+            return (handled, operations, state)
+        }
+        _ = service.handle(WireRequest(id: 4, body: .setMode(session: session, mode: .japanese)), from: id)
+        for key in typed { #expect(try send(WireKeyInput(key: key, modifiers: Self.plain, isKeypad: false)).state.isComposing) }
+        let result = try send(input)
+        guard !result.handled else { return nil }
+        return result.operations.reduce(into: "") { text, operation in
+            if case .commit(let committed) = operation { text += committed }
+        }
+    }
+
+    /// 組み立て中は DLL がすべてのキーを受け取ると答えるので，エンジンが受け取らなかったキーは，Windows の IMM32 のアプリでは
+    /// そのままでは届かない．DLL が空白を確定の文字列に含め，ほかのキーを送り直す(apps/windows/crates/tsf/src/handover.rs)
+    @Test("英字入力の組み立て中の Space・Enter・Tab・矢印などは，打った語を確定してからアプリに渡す", arguments: [InputStyle.english, .englishAuto])
+    func englishComposingPassesKeysAfterCommit(style: InputStyle) throws {
+        try settings.update { $0.inputStyle = style }
+        let shifted = WireModifiers(shift: true, control: false, alt: false)
+        for key in [WireKey.space, .enter, .tab, .escape, .left, .right, .up, .down, .home, .end, .delete, .pageUp, .pageDown] {
+            #expect(try passedWhileComposing(Self.characters("hel"), WireKeyInput(key: key, modifiers: Self.plain, isKeypad: false)) == "hel", "\(key)")
+        }
+        #expect(try passedWhileComposing(Self.characters("hel"), WireKeyInput(key: .space, modifiers: shifted, isKeypad: false)) == "hel")
+        #expect(try passedWhileComposing(Self.characters("hel"), WireKeyInput(key: .enter, modifiers: shifted, isKeypad: false)) == "hel")
+        let controlA = WireKeyInput(key: .character(text: "a"), modifiers: WireModifiers(shift: false, control: true, alt: false), isKeypad: false)
+        #expect(try passedWhileComposing(Self.characters("hel"), controlA) == "hel")
+        // 数字・記号・テンキー・Backspace はエンジンが受け取る
+        #expect(try passedWhileComposing(Self.characters("hel"), WireKeyInput(key: .character(text: "1"), modifiers: Self.plain, isKeypad: false)) == nil)
+        #expect(try passedWhileComposing(Self.characters("hel"), WireKeyInput(key: .character(text: "1"), modifiers: Self.plain, isKeypad: true)) == nil)
+        #expect(try passedWhileComposing(Self.characters("hel"), WireKeyInput(key: .backspace, modifiers: Self.plain, isKeypad: false)) == nil)
+    }
+
     @Test("使わない設定のコマンド(パレット・手書き)のキーは，受け取るキーの表に入れずアプリに渡す")
     func disabledCommandsAreNotConsumed() throws {
         let emoji = WireKeyChord(key: .character(text: "e"), modifiers: WireModifiers(shift: false, control: true, alt: true))

@@ -40,14 +40,14 @@ public struct LayoutImport: Sendable, Equatable {
         /// 利用者に見せる理由
         public var label: String {
             switch self {
-            case .malformedRow: "形が合わない"
-            case .duplicateRow: "同じ入力が重なっている"
-            case .loopingRow: "キーボードから打てない，または新しいキーを打たずに当たり続ける"
-            case .unsupportedOutput: "操作キーなどの指定で，文字を出す行ではない"
-            case .unsupportedSection: "対応していない節"
-            case .unknownKey: "キーの位置が決まらない"
+            case .malformedRow: "形式が正しくない"
+            case .duplicateRow: "同じ入力の重複"
+            case .loopingRow: "入力できないか、変換が終わらない"
+            case .unsupportedOutput: "文字を出力しない操作キーなどの指定"
+            case .unsupportedSection: "対応していないセクション"
+            case .unknownKey: "キーの位置が分からない"
             case .unfinishedRomaji: "ローマ字が途中で終わっている"
-            case .overLimit: "行の数の上限を超えた"
+            case .overLimit: "行数の上限を超えた"
             }
         }
     }
@@ -64,7 +64,7 @@ public struct LayoutImport: Sendable, Equatable {
 
     /// 読めなかった行の理由と数を，「理由 n 行，…」の 1 つの文にする．無ければ空
     public var note: String {
-        Reason.allCases.compactMap { reason in skipped[reason].map { "\(reason.label) \($0) 行" } }.joined(separator: "，")
+        Reason.allCases.compactMap { reason in skipped[reason].map { "\(reason.label) \($0) 行" } }.joined(separator: "、")
     }
 
     public var skippedCount: Int { skipped.values.reduce(0, +) }
