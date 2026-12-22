@@ -431,6 +431,9 @@ public enum DefaultSettings {
     /// ライブ変換で，末尾の語の読みがこの文字数以下なら，打鍵が止まるまでかなのまま見せる(「らい」→「雷」を出さない)．
     /// 評価用の文で途中表示の誤りが 50 から 23 に減り，変換して見せた時点は 197 から 169 に減った
     public static let liveConversionHeldWordLength = 3
+    /// ライブ変換で，末尾からこの文字数(読み)より前の書き方は，AI の変換が続けて 2 回同じ書き方になるまで変えず，
+    /// 変えたあとは打鍵が止まるまでもう変えない．後ろの数語で前の語の意味が決まる分(紙を → 髪を切る)は，すぐに変える
+    public static let liveRewriteConfirmationDistance = 8
     /// 設定の画面のスライダーを動かしてから保存するまで待つ時間(秒)．1 段ごとに設定のファイルを書き直さないため
     public static let settingsSaveDelay = 0.4
     /// 打鍵が止まったとみなすまでの時間(秒)．止まったら変換した文を見せる
