@@ -34,6 +34,8 @@ pub(super) struct Layout {
 pub(super) enum Kind {
     /// 推奨設定で開始
     Quick,
+    /// 入力ソースに追加
+    AddInput,
     /// 基本の設定の項目(番号)
     Overview(usize),
     /// 章のボタン(章の番号)
@@ -72,6 +74,7 @@ pub(super) fn scrolls(target: Target) -> bool {
     matches!(
         target,
         Target::Quick
+            | Target::AddInput
             | Target::Chapter(_)
             | Target::Choice(..)
             | Target::Theme(..)
@@ -153,18 +156,7 @@ impl Wizard {
         // 枠線がスクロールの端で切れないように空ける
         let mut y = space::INSET;
         if page.kind == Some(PageKind::Welcome) {
-            let note = measure.wrapped_height(
-                &self.guide.ui.quick_note,
-                TextStyle::Caption,
-                width - padding * 2.0,
-            );
-            let height = padding * 2.0 + LINE + space::STACK + note;
-            parts.push(part(
-                Kind::Quick,
-                Rect::new(0.0, y, width, height),
-                Some(Target::Quick),
-            ));
-            y += height + gap;
+            y = self.action_part(Kind::Quick, Target::Quick, y, width, &mut parts);
             for index in 0..self.guide.overview.len() {
                 parts.push(part(
                     Kind::Overview(index),
@@ -175,6 +167,13 @@ impl Wizard {
             }
         }
         if matches!(page.kind, Some(PageKind::Ready | PageKind::End)) {
+            if page.kind == Some(PageKind::Ready) {
+                if self.input_state == InputState::Missing {
+                    y = self.action_part(Kind::AddInput, Target::AddInput, y, width, &mut parts);
+                } else if let Some(note) = self.input_note() {
+                    y = self.note_part(&[note], y, width, &mut parts);
+                }
+            }
             let columns = 2;
             let tile = (width - gap) / columns as f32;
             for chapter in 1..self.guide.chapters.len() {
@@ -229,19 +228,7 @@ impl Wizard {
         }
         let notes = self.guide.notes(page);
         if !notes.is_empty() {
-            let note_width = width - padding - part::STROKE;
-            let notes: Vec<String> = notes
-                .iter()
-                .map(|note| self.broken(note, TextStyle::Caption, note_width))
-                .collect();
-            let text = notes.join("\n");
-            let height = measure.wrapped_height(&text, TextStyle::Caption, note_width);
-            parts.push(part(
-                Kind::Note(text),
-                Rect::new(0.0, y + space::STACK, width, height),
-                None,
-            ));
-            y += height + space::STACK + gap;
+            y = self.note_part(&notes, y, width, &mut parts);
         }
         if !page.ops.is_empty() {
             y = self.heading(&self.guide.ui.operations, y, width, &mut parts);
@@ -277,6 +264,76 @@ impl Wizard {
             y += board::CHIP_HEIGHT;
         }
         (parts, y + space::INSET)
+    }
+
+    /// 入力ソースに足したあとの案内．確かめられない環境では出さない
+    pub(super) fn input_note(&self) -> Option<String> {
+        let ui = &self.guide.ui;
+        match self.input_state {
+            InputState::Unknown | InputState::Missing => None,
+            InputState::NeedsLogin => Some(ui.input_needs_login.clone()),
+            InputState::Added => Some(match self.input.switch_key() {
+                Some(key) => format!("{}\n{}", ui.input_added, ui.input_switch.replace("%@", key)),
+                None => ui.input_added.clone(),
+            }),
+        }
+    }
+
+    /// 補足の文(1 行ずつ折り返す)
+    fn note_part<T: AsRef<str>>(
+        &self,
+        notes: &[T],
+        y: f32,
+        width: f32,
+        parts: &mut Vec<Part>,
+    ) -> f32 {
+        let inner = width - board::CARD_PADDING - part::STROKE;
+        let text = notes
+            .iter()
+            .flat_map(|note| note.as_ref().split('\n'))
+            .map(|note| self.broken(note, TextStyle::Caption, inner))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let height = self
+            .graphics
+            .wrapped_height(&text, TextStyle::Caption, inner);
+        parts.push(part(
+            Kind::Note(text),
+            Rect::new(0.0, y + space::STACK, width, height),
+            None,
+        ));
+        y + height + space::STACK + board::CARD_GAP
+    }
+
+    /// 大きなボタンの名前と，下に書く説明
+    pub(super) fn action_texts(&self, kind: &Kind) -> (&str, &str) {
+        let ui = &self.guide.ui;
+        match kind {
+            Kind::AddInput if self.input_failed => (&ui.add_input, &ui.add_input_failed),
+            Kind::AddInput => (&ui.add_input, &ui.add_input_note),
+            _ => (&ui.quick, &ui.quick_note),
+        }
+    }
+
+    /// 説明の付いた大きなボタン
+    fn action_part(
+        &self,
+        kind: Kind,
+        target: Target,
+        y: f32,
+        width: f32,
+        parts: &mut Vec<Part>,
+    ) -> f32 {
+        let padding = board::CARD_PADDING;
+        let (_, note) = self.action_texts(&kind);
+        let inner = width - padding * 2.0;
+        let note = self.broken(note, TextStyle::Caption, inner);
+        let note = self
+            .graphics
+            .wrapped_height(&note, TextStyle::Caption, inner);
+        let height = padding * 2.0 + LINE + space::STACK + note;
+        parts.push(part(kind, Rect::new(0.0, y, width, height), Some(target)));
+        y + height + board::CARD_GAP
     }
 
     fn heading(&self, text: &str, y: f32, width: f32, parts: &mut Vec<Part>) -> f32 {
@@ -846,7 +903,8 @@ impl Wizard {
             canvas.text(rect, text, style, color, layout);
         };
         match &part.kind {
-            Kind::Quick => {
+            Kind::Quick | Kind::AddInput => {
+                let (name, note) = self.action_texts(&part.kind);
                 let fill =
                     Color::from(palette.accent).mix(Color::from(palette.accent_hover), state.hover);
                 canvas.fill_round(rect, board::CARD_RADIUS, fill);
@@ -860,7 +918,7 @@ impl Wizard {
                 line(
                     canvas,
                     inner,
-                    &self.guide.ui.quick,
+                    name,
                     TextStyle::Section,
                     color,
                     TextLayout::LINE,
@@ -869,7 +927,7 @@ impl Wizard {
                 line(
                     canvas,
                     Rect::new(inner.x, top, inner.width, rect.max_y() - top),
-                    &self.guide.ui.quick_note,
+                    &self.broken(note, TextStyle::Caption, inner.width),
                     TextStyle::Caption,
                     color,
                     TextLayout::WRAP,

@@ -126,6 +126,7 @@ pub const WA_INACTIVE: u32 = 0;
 pub const MA_NOACTIVATE: u32 = 3;
 
 pub const WM_DESTROY: u32 = 0x0002;
+pub const WM_CLOSE: u32 = 0x0010;
 pub const WM_SIZE: u32 = 0x0005;
 pub const WM_ACTIVATE: u32 = 0x0006;
 pub const WM_KILLFOCUS: u32 = 0x0008;

@@ -12,6 +12,7 @@ mod ffi;
 #[path = "linux/mod.rs"]
 mod ffi;
 mod import_sheet;
+mod input_source;
 #[cfg(windows)]
 mod link;
 #[cfg(target_os = "linux")]
@@ -279,6 +280,11 @@ fn setup_options(started: std::time::Instant) -> wizard::Options {
         page: value("--step"),
         tour: arguments.iter().any(|argument| argument == TOUR),
         snapshots: window.snapshots,
+        input: if window.offline {
+            Box::new(input_source::Unchecked)
+        } else {
+            input_source::system()
+        },
         offline: window.offline,
     }
 }

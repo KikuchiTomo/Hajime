@@ -3,6 +3,7 @@
 //! 押せるものの一覧と，キーボードで移る順，読み上げの要素．見本は，見出しをつないだ 1 つの要素にする(見本の文字だけで，利用者の入力は含まない)
 
 use super::contents::Line;
+use super::side::Kind;
 use super::*;
 use uia::{Act, Node, Role};
 
@@ -29,6 +30,7 @@ fn id(target: Target) -> i32 {
         Target::Play(Play::Watch) => (1, 11),
         Target::Play(Play::Keys) => (1, 12),
         Target::Play(Play::Try) => (1, 13),
+        Target::AddInput => (1, 14),
         Target::Dot(index) => (2, index),
         Target::Chapter(index) => (3, index),
         Target::Choice(row, index) => (4, row * ROW + index),
@@ -133,7 +135,15 @@ impl Wizard {
             Target::Finish => ui.finish.clone(),
             Target::Back => ui.back.clone(),
             Target::Next => self.next_label().to_string(),
-            Target::Quick => format!("{} {}", ui.quick, ui.quick_note),
+            Target::Quick | Target::AddInput => {
+                let kind = if target == Target::Quick {
+                    Kind::Quick
+                } else {
+                    Kind::AddInput
+                };
+                let (name, note) = self.action_texts(&kind);
+                format!("{name} {note}")
+            }
             Target::Details => ui.details.clone(),
             Target::Again => ui.again.clone(),
             Target::CloseContents => ui.close.clone(),
@@ -277,6 +287,12 @@ impl Wizard {
             let page = self.current_page();
             let layout = self.side_layout();
             let mut text = format!("{} {}", page.title, self.guide.plain(&page.body));
+            if page.kind == Some(PageKind::Ready) {
+                if let Some(note) = self.input_note() {
+                    text.push(' ');
+                    text.push_str(&note);
+                }
+            }
             for note in self.guide.notes(page) {
                 text.push(' ');
                 text.push_str(&note);
@@ -371,6 +387,7 @@ mod tests {
             Target::Back,
             Target::Next,
             Target::Quick,
+            Target::AddInput,
             Target::EditPlace,
             Target::Details,
             Target::Again,
