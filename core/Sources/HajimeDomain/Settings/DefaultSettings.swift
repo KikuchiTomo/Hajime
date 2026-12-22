@@ -72,6 +72,14 @@ public enum DefaultSettings {
         "sublime_text.exe",
     ].map { ProfileRule(applicationPrefix: $0, profile: .programming) }
 
+    /// 日本語入力と英数入力を切り替えたときに，入力位置の近くにモードを出すか(Settings.showsModeIndicator)．
+    /// macOS は自分でも入力位置の下に入力ソースの表示を出すので，2 つ並ばないように出さない
+    #if os(macOS)
+    public static let showsModeIndicator = false
+    #else
+    public static let showsModeIndicator = true
+    #endif
+
     /// 英数のときと IME を使わないアプリでも，パレット・単語の登録・入力メニューなどのキーを受け取るか(R-06)．
     /// Windows と Linux では Ctrl+Alt と Ctrl+ファンクションキーをアプリがよく使うので，受け取らずにアプリへ渡す
     /// (英数の状態に書いた行は，利用者が決めたキーなので受け取る)．macOS の ⌃⌥ はアプリのショートカットとほとんど重ならない

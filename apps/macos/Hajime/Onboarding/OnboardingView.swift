@@ -118,10 +118,10 @@ struct OnboardingView: View {
     /// (macOS の設定は利用者が自分で変える．ここからは変えない)
     private var modeIndicator: some View {
         VStack(spacing: Size.cardGap) {
-            OptionCard(title: UIStrings.Onboarding.indicatorHajime, detail: nil, recommended: true, selected: model.draft.showsModeIndicator) {
+            OptionCard(title: UIStrings.Onboarding.indicatorHajime, detail: nil, recommended: false, selected: model.draft.showsModeIndicator) {
                 model.draft.showsModeIndicator = true
             }
-            OptionCard(title: UIStrings.Onboarding.indicatorSystem, detail: nil, recommended: false, selected: !model.draft.showsModeIndicator) {
+            OptionCard(title: UIStrings.Onboarding.indicatorSystem, detail: nil, recommended: true, selected: !model.draft.showsModeIndicator) {
                 model.draft.showsModeIndicator = false
             }
             if model.draft.showsModeIndicator {
