@@ -66,12 +66,17 @@ public struct Candidate: Sendable, Equatable {
         public var nameKind: NameKind?
         /// 読みが促音で終わる語か(数の「いっ」「はっ」「じゅっ」)．数のあとに助数詞でない語が続く崩れた候補(8精子)を見分けるのに使う
         public var endsWithSokuon: Bool
+        /// 動詞か形容詞で終わる語か(「寝」「早く寝」「良」)．文の終わりとして成り立つかを見るのに使う(SentenceEnding)
+        public var endsWithInflectedWord: Bool
+        /// 後ろの名詞にかからない形で終わる語か(副詞，形容詞の連用形，です・ます・だ，て・で)．同じく SentenceEnding で使う
+        public var cannotModifyNoun: Bool
 
         public init(
             text: String, readingCount: Int, startsWithParticle: Bool = false, endsWithParticle: Bool = false,
             startsWithNoun: Bool = false, startsWithPredicate: Bool = false,
             startsWithConjunctiveParticle: Bool = false, endsWithSentenceFinalParticle: Bool = false, isFunctionWord: Bool = false,
-            isCommonNoun: Bool = false, endsWithSokuon: Bool = false, nameKind: NameKind? = nil
+            isCommonNoun: Bool = false, endsWithSokuon: Bool = false, nameKind: NameKind? = nil,
+            endsWithInflectedWord: Bool = false, cannotModifyNoun: Bool = false
         ) {
             self.text = text
             self.readingCount = readingCount
@@ -85,6 +90,8 @@ public struct Candidate: Sendable, Equatable {
             self.isCommonNoun = isCommonNoun
             self.nameKind = nameKind
             self.endsWithSokuon = endsWithSokuon
+            self.endsWithInflectedWord = endsWithInflectedWord
+            self.cannotModifyNoun = cannotModifyNoun
         }
     }
 

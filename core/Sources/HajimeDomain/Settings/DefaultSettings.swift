@@ -647,6 +647,8 @@ public enum DefaultSettings {
     /// Tatoeba の 4,000 文の前半 2,000 文で，候補の中から正解の文を選ぶ確率がいちばん高くなる値．
     /// この 2,000 文の第 1 候補の正解は 86.5% → 93.0%(直った 154，壊れた 24)．モデルを 1 つにしたときの値は 0.7608，0.1347，0.0537，-0.5348(92.3%)
     public static let combinedSelectionWeights = CombinedSelection.Weights(models: [0.5170, 0.3858], table: 0.1435, search: 0.0448, missing: -0.8373)
+    /// モデルを 1 つだけ使うときの重み(combinedSelectionWeights と同じ文で決めた値)．合議の前に，文がここで終わる見込みを混ぜるときに使う
+    public static let singleModelSelectionWeights = CombinedSelection.Weights(models: [0.7608], table: 0.1347, search: 0.0537, missing: -0.5348)
     /// 文全体の候補を学習した重みで選び直せたとき(SentenceRanking)の重み．探索の値の代わりに，選び直しに使った点数(learned)を足す．
     /// 選び直しの重みと言語モデルの点数の目盛りに合わせた値なので，どちらかを替えたら決め直す．
     /// 2026-12-13 に，Tatoeba の 2,000 文・書き分けの文と 1 語の開発用の半分で決め，残りの開発用の 7,563 行で確かめた
@@ -657,6 +659,13 @@ public enum DefaultSettings {
     /// 点数を足して選んだ第 1 候補の，ひらがなを漢字に替えただけの表記(NotationPromotion)を，点数の差がこの値(足した点数の目盛り)以内なら第 1 候補にする．0 以下なら替えない．
     /// 2026-12-18 に，Tatoeba・ウェブ・Wikipedia の開発用の文(約 1,500 文の抜き取り)で，壊れた文が 0 のまま直った文が最も多い幅から選んだ
     public static let notationPromotionMargin = 0.8
+    /// 文がここで終わる見込み(SentenceEndMixture)．0 なら混ぜない．途中で確定する文もあるので 1 にはしない．
+    /// 0.9 は，終助詞の文 896 で終助詞が漢字になる文を 37 → 2 に減らすが，名詞で終わる文(あの世，経理課)で悪くなる行があるので，まだ使わない(2026-12-22)
+    public static let sentenceEndProbability = 0.0
+    /// 文がここで終わる見込みを混ぜて比べ直す候補の幅のうち，文末を付けて点が上がる分のゆとり
+    public static let sentenceEndSlack = 0.5
+    /// 文の終わりの読みがこれなら，終わりの漢字(すぐに寝)を終助詞のかなにした文も候補にする(SentenceEnding)
+    public static let sentenceFinalEndings = ["ね", "よ", "な", "わ", "さ", "の", "か", "ぞ", "ぜ", "や", "よね", "よな", "かな", "かね", "かよ", "のか", "のね", "のよ", "のさ", "わね", "わよ", "さね"]
     /// 一覧で，点数を足して並べた候補を，文節を替えた文を挟まずに続けて出す数
     public static let listRankedLeadCount = 3
     /// 打鍵が止まったあと，複数の変換器の結果を文節ごとに比べる(読み直し)ときの値．調整用の文 1,000 文(評価の文とは別)で決めた．

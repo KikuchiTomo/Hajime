@@ -18,6 +18,8 @@ public enum UsageWriting {
         let following: String
         /// 直前の語と，この語の中で語幹より前の部分をつないだもの(「ご覧頂け」の ご覧)
         var near = ""
+        /// この語が文の頭にある(入力の最初の語で，入力位置の前の文も終わっている)
+        var startsSentence = false
 
         var beforeLast: Character? { before.last }
         /// 動詞の て 形(見て，読んで，泳いで)で終わる．助詞の で(電車で)は含めない
@@ -34,6 +36,10 @@ public enum UsageWriting {
         var afterRenyou: Bool {
             guard let last = beforeLast else { return false }
             return "ぎきしちにびみりいえけげせねべめれ".contains(last) || UsageWriting.isKanji(last)
+        }
+        /// 文が「この語の活用した形 + 終助詞」だけか(いくぞ，みたよ)．文の頭の動詞は補助動詞(〜ていく)ではないので，移る・見る意味の漢字で書ける
+        func isWholeSentence(forms: [String]) -> Bool {
+            startsSentence && forms.contains { following.hasPrefix($0) && DefaultSettings.sentenceFinalEndings.contains(String(following.dropFirst($0.count))) }
         }
         func followingStarts(_ prefixes: String...) -> Bool { prefixes.contains { following.hasPrefix($0) } }
     }
@@ -60,7 +66,7 @@ public enum UsageWriting {
 
     /// 前が て / で なら，歩いて来る(移る手段)は漢字，ほかの 〜てくる はかな
     private static let motionAuxiliary: @Sendable (Context) -> Choice? = { context in
-        guard context.afterTe else { return nil }
+        guard context.afterTe else { return context.isWholeSentence(forms: ["る", "た", "て", "ない", "ます", "ました"]) ? .kanji : nil }
         return afterManner(context) ? .kanji : .kana
     }
 
@@ -88,7 +94,7 @@ public enum UsageWriting {
         },
         // 行く / いく: 場所へ移る(歩いて行く)は漢字，移る意味が無い(増えていく)はかな
         Rule(kanji: "行", kana: ["い"], suffixFirst: "くきっかこ") { context in
-            guard context.afterTe else { return nil }
+            guard context.afterTe else { return context.isWholeSentence(forms: ["く", "った", "って", "かない", "こう", "きます", "きました"]) ? .kanji : nil }
             return afterManner(context) ? .kanji : .kana
         },
         // 来る / くる
@@ -96,7 +102,10 @@ public enum UsageWriting {
         Rule(kanji: "来", kana: ["く"], suffixFirst: "る", decide: motionAuxiliary),
         Rule(kanji: "来", kana: ["こ"], suffixFirst: "な", decide: motionAuxiliary),
         // 〜てみる / 〜ておく / 〜てあげる: 前が て / で ならかな
-        Rule(kanji: "見", kana: ["み"], suffixFirst: "るたてまなれよ", decide: auxiliaryAfterTe),
+        Rule(kanji: "見", kana: ["み"], suffixFirst: "るたてまなれよ") { context in
+            if context.afterTe { return .kana }
+            return context.isWholeSentence(forms: ["る", "た", "て", "ない", "ます", "ました", "よう"]) ? .kanji : nil
+        },
         Rule(kanji: "置", kana: ["お"], suffixFirst: "くきいけこ", decide: auxiliaryAfterTe),
         Rule(kanji: "上げ", kana: ["あげ"], suffixFirst: "るたてまなれよ", allowsBare: true, decide: auxiliaryAfterTe),
         // 欲しい / ほしい: 〜してほしいはかな，「車が欲しい」は漢字
@@ -204,8 +213,10 @@ public enum UsageWriting {
     ]
 
     /// 候補の語の列(語，読み)から，語ごとの書き直し．変えない語は nil．
-    /// 語の列は，学習やユーザー辞書の語を含んでよい(skip に入れた位置は変えない)
-    public static func rewritten(words: [(word: String, reading: String)], skip: Set<Int> = [], memo: UsageWritingMemo = UsageWritingMemo()) -> [String?] {
+    /// 語の列は，学習やユーザー辞書の語を含んでよい(skip に入れた位置は変えない)．
+    /// startsSentence は，words の最初の語が文の頭か(入力位置の前の文が続いていないか)
+    public static func rewritten(words: [(word: String, reading: String)], skip: Set<Int> = [], startsSentence: Bool = false,
+                                 memo: UsageWritingMemo = UsageWritingMemo()) -> [String?] {
         var result = [String?](repeating: nil, count: words.count)
         var before = ""
         var previous = ""
@@ -218,6 +229,7 @@ public enum UsageWriting {
             let after = words[(index + 1)...].map(\.word).joined()
             var context = Context(before: before + match.prefix, following: match.suffix + after)
             context.near = previous + match.prefix
+            context.startsSentence = startsSentence && context.before.isEmpty
             if let choice = rule.decide(context), choice != match.current {
                 result[index] = match.prefix + (choice == .kanji ? rule.kanji : match.kana) + match.suffix
             }
