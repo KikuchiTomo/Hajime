@@ -14,17 +14,20 @@ use crate::filter;
 use crate::handover::{self, Resent};
 use crate::hold::{Expected, Hold, Waiting};
 use crate::key::{self, RawKey};
+use crate::late::{Late, Unanswered};
 use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
 use crate::remains;
 use crate::solo::{self, Filtered, SoloTap};
 use crate::window_anchor;
+use ipc::liveness::Liveness;
 use ipc::windows::{pipe_name, EngineClient, Outcome, Pending};
 use ipc::{
     EditOperation, ErrorCode, FieldContext, InputMode, Key, KeyChord, Rect, RequestBody,
     ResponseBody, SessionState, TargetInfo, TextSegment, TextStyle,
 };
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -57,7 +60,9 @@ use windows::Win32::UI::TextServices::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect, GUITHREADINFO,
 };
-use windows_core::{implement, ComObject, IUnknownImpl, Interface, Ref, Result, BOOL, GUID};
+use windows_core::{
+    implement, ComObject, IUnknown, IUnknownImpl, Interface, Ref, Result, BOOL, GUID,
+};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_MILLISECONDS);
 /// 変換のキー(Space・変換)の返事を待つ時間．Zenzai で文全体を変換し直すので CPU では 100ms ほどかかる．
@@ -73,8 +78,6 @@ const ENTER: WPARAM = WPARAM(key::VK_RETURN as usize);
 /// Enter のキーの lParam(スキャンコード 0x1C)
 const ENTER_STROKE: LPARAM = LPARAM(0x1C << 16);
 const HOLD_RECONNECT_INTERVAL: Duration = Duration::from_millis(200);
-/// 返事の遅れがこれより長く続いたら，エンジンが固まったとみなす
-const STALL_LIMIT: Duration = Duration::from_millis(ipc::timing::ENGINE_STALL_MILLISECONDS);
 /// 入力メニューの「単語の登録…」で読む，選んでいる文字の長さの上限．キーで頼まれたときはエンジンが上限を渡すが，
 /// メニューからは渡されないので，登録できる単語の長さの上限(core の DefaultSettings.maximumUserDictionaryWordLength)と同じにする．
 /// 登録できない長さの文字を読んで送らないため
@@ -136,9 +139,14 @@ struct Inner {
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
     /// 入力先がほかのアプリに移ったら，そのあいだに変わったモードを戻さないよう忘れる
     kept_mode: Option<InputMode>,
-    late: Vec<Pending>,
-    /// 返事の遅れが始まった時刻(late が空になったら None)
-    late_since: Option<Instant>,
+    /// 返事の届いていない要求(送った順)
+    late: VecDeque<Late<Pending, ITfContext>>,
+    /// 返事を待っているあいだ，エンジンの計算が進んでいるかを確かめるもの(late が空になったら None)
+    liveness: Option<Liveness>,
+    /// 接続が切れて送り直しているキーを，送っている途中か(late の is_retry)
+    is_retrying: bool,
+    /// hold に，接続が切れて送り直すキーがあるか
+    holds_retry: bool,
     atoms: Vec<(Appearance, u32)>,
     caret: Option<Rect>,
     /// 入力メニューを出す直前に，入力先で選んでいた範囲(文字は読まずに，範囲だけを持つ)．メニューを閉じたら捨てる
@@ -178,6 +186,21 @@ struct Inner {
     privacy: Option<Privacy>,
 }
 
+fn same_context(first: Option<&ITfContext>, second: Option<&ITfContext>) -> bool {
+    let identity = |context: Option<&ITfContext>| context?.cast::<IUnknown>().ok();
+    match (identity(first), identity(second)) {
+        (Some(first), Some(second)) => first == second,
+        _ => false,
+    }
+}
+
+/// エンジンにつなぐ手元側を作る(実際につなぐのは，初めの要求を送るとき)
+fn connect() -> Option<EngineClient> {
+    pipe_name("engine")
+        .ok()
+        .and_then(|name| EngineClient::start(name).ok())
+}
+
 impl ITfTextInputProcessor_Impl for TextService_Impl {
     fn Activate(&self, ptim: Ref<ITfThreadMgr>, tid: u32) -> Result<()> {
         self.ActivateEx(ptim, tid, 0)
@@ -185,7 +208,13 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
 
     fn Deactivate(&self) -> Result<()> {
         guard(|| {
+            self.apply_late(RESPONSE_TIMEOUT);
             self.leave_held();
+            // この IME を使い終えるので，これより後の返事は受け取れない
+            let late: Vec<_> = std::mem::take(&mut self.inner.borrow_mut().late).into();
+            if !late.is_empty() {
+                self.type_unanswered(late);
+            }
             self.finish_composition(None);
             self.unwatch_edits();
             self.cancel_timer();
@@ -261,10 +290,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
             };
             let atoms = register_attributes().unwrap_or_default();
             let mode_cookie = self.watch_mode(&thread_mgr).ok();
-            let engine = pipe_name("engine")
-                .ok()
-                .and_then(|name| EngineClient::start(name).ok())
-                .map(Rc::new);
+            let engine = connect().map(Rc::new);
             let application_id = std::env::current_exe().ok().and_then(|path| {
                 path.file_name()
                     .map(|name| name.to_string_lossy().to_lowercase())
@@ -653,10 +679,23 @@ impl TextService_Impl {
                 self.allow_engine_foreground();
             }
             // 前のキーの返事が遅れていたら，少し待って送った順に反映してから，このキーを送る
-            self.apply_late(context, RESPONSE_TIMEOUT);
+            let recovered = self.apply_late(RESPONSE_TIMEOUT);
+            if let Some(committed) = recovered {
+                // 待っているあいだに接続が切れて，出ていた文字を確定し，返事の無いキーを溜めた．このキーは，そのあとに続ける．
+                // 続くものが無い Space と Enter は，その確定に使ったものとして受け取る(survive_engine_loss と同じ)
+                let ends = matches!(input.key, Key::Space | Key::Enter);
+                if committed && ends && self.inner.borrow().hold.is_empty() {
+                    return Ok(true.into());
+                }
+                return Ok(match self.waits_for_engine(input) {
+                    Some(input) => self.hold_key(context, input),
+                    None => false,
+                }
+                .into());
+            }
             self.begin_ui_element();
             let field = self.field_context(context);
-            if field.is_secure && !self.is_busy() {
+            if field.is_secure && !self.is_busy(context) {
                 return Ok(false.into());
             }
             let timeout = if matches!(input.key, Key::Space | Key::Henkan) {
@@ -685,9 +724,18 @@ impl TextService_Impl {
             });
             if !self.inner.borrow().late.is_empty() {
                 // 前のキーの返事がまだ届いていない．このキーの返事を先に反映すると順が入れ替わるので，前の返事のあとに反映する
-                return Ok(self.defer(pending).into());
+                self.defer(pending, Some(input), Some(context));
+                return Ok(true.into());
             }
             match pending.outcome(timeout) {
+                // エンジンが落ちたか，起動し直していて，このセッションを知らない
+                Outcome::Unavailable
+                | Outcome::Reply(ResponseBody::Error {
+                    code: ErrorCode::UnknownSession,
+                }) => {
+                    self.forget_session();
+                    Ok(self.survive_engine_loss(context, input).into())
+                }
                 Outcome::Reply(body) => {
                     // 確定してから渡す文字(英字入力の空白など)は，IMM32 のアプリでは確定の文字列に含める
                     let body = if handover::can_join_commit(&body, &input) && is_imm32(context) {
@@ -698,15 +746,8 @@ impl TextService_Impl {
                     Ok(self.apply_response(context, body).into())
                 }
                 Outcome::TimedOut => {
-                    // エンジンが固まっていたらキーを奪わずアプリに渡す(入力が消えないように)
-                    if !self.defer(pending) {
-                        return Ok(false.into());
-                    }
+                    self.defer(pending, Some(input), Some(context));
                     Ok(true.into())
-                }
-                Outcome::Unavailable => {
-                    self.forget_session();
-                    Ok(self.survive_engine_loss(context, input).into())
                 }
             }
         }
@@ -757,7 +798,7 @@ impl TextService_Impl {
     /// 入力位置がパスワードなどの秘密の欄で，キーをエンジンに送らずにアプリに渡すか．
     /// 組み立て中などで渡せないとき(is_busy)は送る．エンジンは秘密の欄と知って組み立てを終え，キーを渡すと答える
     fn passes_secure_field(&self, context: &ITfContext) -> bool {
-        if self.is_busy() {
+        if self.is_busy(context) {
             return false;
         }
         let client_id = self.inner.borrow().client_id;
@@ -766,10 +807,23 @@ impl TextService_Impl {
         privacy == Privacy::Secure
     }
 
-    /// 組み立て中か，前のキーの返事を待っているか
-    fn is_busy(&self) -> bool {
+    /// この欄で組み立て中か，この欄に打ったキーの返事を待っているか．前の欄の返事を待っているだけなら false
+    /// (パスワードの欄に移ったあとのキーを，前の欄の続きとしてエンジンに送らないように)
+    fn is_busy(&self, context: &ITfContext) -> bool {
         let inner = self.inner.borrow();
-        !inner.late.is_empty() || inner.state.as_ref().is_some_and(|state| state.is_composing)
+        if inner.late.is_empty() {
+            return inner.state.as_ref().is_some_and(|state| state.is_composing);
+        }
+        inner
+            .late
+            .iter()
+            .any(|late| late.key.is_some() && same_context(late.target.as_ref(), Some(context)))
+    }
+
+    /// 注目のある文脈(組み立て中の文字が別の欄に残っていても，今の入力先)
+    fn context_in_focus(&self) -> Option<ITfContext> {
+        let manager = self.inner.borrow().thread_mgr.clone()?;
+        unsafe { manager.GetFocus().and_then(|focus| focus.GetTop()) }.ok()
     }
 
     /// 組み立てを始めるかもしれないキーを送る前に，候補のウィンドウを出してよいかをアプリに尋ねる(組み立てにつき 1 回)．
@@ -1131,7 +1185,8 @@ impl TextService_Impl {
     /// エンジンが落ちていたときのキー．組み立て中の文字は見えているとおりに確定し，このキーは，日本語入力なら溜める
     /// (起動し直したエンジンに送る)．Space と Enter は，その確定に使ったものとして受け取る
     fn survive_engine_loss(&self, context: &ITfContext, input: ipc::KeyInput) -> bool {
-        let committed = self.commit_shown(context);
+        // 見せているのが溜めたキーなら，このキーと残りがその文字なので，また溜める
+        let committed = !self.inner.borrow().shows_held && self.commit_shown(context);
         let ends = matches!(input.key, Key::Space | Key::Enter);
         match self.waits_for_engine(input) {
             Some(input) => self.hold_key(context, input),
@@ -1160,7 +1215,16 @@ impl TextService_Impl {
 
     /// つながったので，溜めたキーを打った順にエンジンに送る．英数入力だったら，打ったままの文字で確定する
     fn send_held(&self) {
-        let keys = self.inner.borrow_mut().hold.connected();
+        let keys = {
+            let mut inner = self.inner.borrow_mut();
+            inner.is_retrying = std::mem::take(&mut inner.holds_retry);
+            inner.hold.connected()
+        };
+        self.send_keys(keys);
+        self.inner.borrow_mut().is_retrying = false;
+    }
+
+    fn send_keys(&self, keys: Vec<ipc::KeyInput>) {
         let Some((context, ..)) = self.focused_context().filter(|_| !keys.is_empty()) else {
             return;
         };
@@ -1190,7 +1254,11 @@ impl TextService_Impl {
                 // エンジンが使わなかった Enter(英字入力の改行)は，アプリに送り直す．アプリが処理してから，残りを送る
                 let rest: Vec<ipc::KeyInput> = rest.collect();
                 let remains = !rest.is_empty();
-                self.inner.borrow_mut().hold.resume_later(rest);
+                {
+                    let mut inner = self.inner.borrow_mut();
+                    inner.holds_retry = inner.is_retrying && remains;
+                    inner.hold.resume_later(rest);
+                }
                 self.resend(ENTER, ENTER_STROKE, &modifiers);
                 if remains {
                     self.schedule_timer(Some(RESUME_MILLISECONDS));
@@ -1200,34 +1268,116 @@ impl TextService_Impl {
         }
     }
 
-    /// 間に合わなかった返事をあとで反映するために残す．遅れが長く続いた・溜まりすぎたときは，
-    /// エンジンが固まったとみなして残さず，つなぎ直す(false を返す)
-    fn defer(&self, pending: Pending) -> bool {
-        let stalled = {
-            let mut inner = self.inner.borrow_mut();
-            let since = *inner.late_since.get_or_insert_with(Instant::now);
-            since.elapsed() >= STALL_LIMIT || inner.late.len() >= ipc::timing::MAXIMUM_LATE_KEYS
-        };
-        if stalled {
-            self.restart_engine();
-            return false;
-        }
-        self.inner.borrow_mut().late.push(pending);
-        self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
-        true
-    }
-
-    /// 固まったエンジンへの接続を捨てて，新しく作り直す．届かなかった返事は捨てる
-    fn restart_engine(&self) {
-        let engine = pipe_name("engine")
-            .ok()
-            .and_then(|name| EngineClient::start(name).ok())
-            .map(Rc::new);
+    /// 間に合わなかった返事を，あとで反映するために残す．key は，キーの要求ならそのキー
+    /// target は，要求を送ったときの入力欄
+    fn defer(&self, pending: Pending, key: Option<ipc::KeyInput>, target: Option<&ITfContext>) {
         {
             let mut inner = self.inner.borrow_mut();
-            inner.late.clear();
-            inner.late_since = None;
-            inner.engine = engine;
+            let is_retry = inner.is_retrying;
+            inner.late.push_back(Late {
+                pending,
+                target: target.cloned(),
+                key,
+                is_retry,
+            });
+            if inner.liveness.is_none() {
+                inner.liveness = Some(Liveness::new(connect(), Instant::now()));
+            }
+        }
+        self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
+    }
+
+    /// 返事を待っている要求があれば，時計で受け取りに行く
+    fn await_late(&self) {
+        if !self.inner.borrow().late.is_empty() {
+            self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
+        }
+    }
+
+    /// エンジンとの接続が切れたか，エンジンが止まっている．つなぎ直し，打った文字は失わない:
+    /// 出ている組み立て中の文字はそのまま確定し，返事の無いキーは新しい接続に送り直す．今の入力先で文字を確定したら true
+    fn recover(&self) -> bool {
+        let focused = self.context_in_focus();
+        let late: Vec<_> = {
+            let mut inner = self.inner.borrow_mut();
+            inner.liveness = None;
+            inner.engine = connect().map(Rc::new);
+            std::mem::take(&mut inner.late).into()
+        };
+        // 打ったあとにほかの欄へ移っていたら，送り直しても元の欄では組み立てられない
+        let composing = self.focused_context().map(|(context, ..)| context);
+        let moved = !same_context(composing.as_ref(), focused.as_ref())
+            || late.iter().any(|late| {
+                late.key.is_some() && !same_context(late.target.as_ref(), focused.as_ref())
+            });
+        if moved {
+            self.type_unanswered(late);
+            self.forget_session();
+            return false;
+        }
+        // 見せているのが溜めたキーなら，返事の無いキーと同じものなので，確定せずに送り直す(二重に入れない)
+        let committed = !self.inner.borrow().shows_held
+            && focused
+                .as_ref()
+                .is_some_and(|context| self.commit_shown(context));
+        self.forget_session();
+        let Some(context) = focused else {
+            return false;
+        };
+        match crate::late::unanswered(late, committed) {
+            Unanswered::Send(keys) if keys.is_empty() => {}
+            Unanswered::Send(keys) => {
+                {
+                    let mut inner = self.inner.borrow_mut();
+                    inner.holds_retry = true;
+                    for key in keys {
+                        inner.hold.push(key, Expected::Japanese, Instant::now());
+                    }
+                }
+                self.show_held(&context);
+            }
+            Unanswered::Type(text) if text.is_empty() => {}
+            Unanswered::Type(text) => {
+                self.apply_operations(&context, vec![EditOperation::Commit { text }], false);
+                self.schedule_timer(Some(HOLD_POLL_MILLISECONDS));
+                return true;
+            }
+        }
+        self.schedule_timer(Some(HOLD_POLL_MILLISECONDS));
+        committed
+    }
+
+    /// 出ている組み立て中の文字と，返事の無いキーの打ったままの文字を，打った欄に入れる
+    fn type_unanswered(&self, late: Vec<Late<Pending, ITfContext>>) {
+        // 見せているのが溜めたキーなら，下で入れる文字と同じもの
+        let shows_held = self.inner.borrow().shows_held;
+        if let Some((context, ..)) = self.focused_context().filter(|_| !shows_held) {
+            self.commit_shown(&context);
+        }
+        let mut typed: Vec<(ITfContext, Vec<ipc::KeyInput>)> = Vec::new();
+        for late in late {
+            let (Some(target), Some(key)) = (late.target, late.key) else {
+                continue;
+            };
+            match typed.last_mut() {
+                Some((last, keys)) if same_context(Some(last), Some(&target)) => keys.push(key),
+                _ => typed.push((target, vec![key])),
+            }
+        }
+        for (target, keys) in typed {
+            let text = crate::hold::typed(&keys);
+            if !text.is_empty() {
+                self.apply_operations(&target, vec![EditOperation::Commit { text }], false);
+            }
+        }
+    }
+
+    /// 使えなくなったセッションを忘れる．出ている組み立て中の文字は，次の組み立てで置き換えないように，そのまま確定する
+    fn lose_session(&self) {
+        // 溜めたキーをまだ送っていなければ，見せている文字は，つながったら送るもの
+        let waits = !self.inner.borrow().hold.is_empty();
+        if let Some((context, ..)) = self.focused_context().filter(|_| !waits) {
+            self.commit_shown(&context);
         }
         self.forget_session();
     }
@@ -1342,8 +1492,9 @@ impl TextService_Impl {
         // 利用者が不具合を報告するときに写すのに使う．入力先が移ったときに一度だけ読む(キーごとには読まない)
         let info = target_info(thread_mgr.as_ref(), target.as_ref());
         // 前のキーの返事が遅れていたら，先に反映する(あとから古い返事がモードを戻さないように)
-        if let Some(target) = &target {
-            self.apply_late(target, RESPONSE_TIMEOUT);
+        if self.apply_late(RESPONSE_TIMEOUT).is_some() {
+            // つなぎ直した．新しいセッションを開いたときに，もう一度知らせる
+            return;
         }
         // 今の入力位置(モード表示をそこに出す)．読めなければ前の位置
         let client_id = self.inner.borrow().client_id;
@@ -1378,9 +1529,9 @@ impl TextService_Impl {
         };
         let pending = engine.send(RequestBody::Activate { session, context });
         match pending.outcome(RESPONSE_TIMEOUT) {
-            Outcome::Reply(body) => match (body, target) {
+            Outcome::Reply(body) => match (body, &target) {
                 (body, Some(target)) => {
-                    self.apply_response(&target, body);
+                    self.apply_response(target, body);
                 }
                 (ResponseBody::Edit { state, .. }, None) => {
                     let mode = state.mode;
@@ -1391,9 +1542,9 @@ impl TextService_Impl {
             },
             // 間に合わなければ，キーの返事と同じく，あとで送った順に反映する(エンジンとモードがずれたままにしない)
             Outcome::TimedOut => {
-                self.defer(pending);
+                self.defer(pending, None, target.as_ref());
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => self.lose_session(),
         }
         self.sync_open_close();
     }
@@ -1423,13 +1574,13 @@ impl TextService_Impl {
         let pending = engine.send(RequestBody::SetMode { session, mode });
         if !self.inner.borrow().late.is_empty() {
             // 前の返事がまだ届いていない．順を入れ替えないよう，そのあとに反映する
-            self.defer(pending);
+            self.defer(pending, None, context.as_ref());
             return;
         }
         match pending.outcome(RESPONSE_TIMEOUT) {
-            Outcome::Reply(body) => match (body, context) {
+            Outcome::Reply(body) => match (body, &context) {
                 (body, Some(context)) => {
-                    self.apply_response(&context, body);
+                    self.apply_response(context, body);
                 }
                 (ResponseBody::Edit { state, .. }, None) => {
                     let mode = state.mode;
@@ -1439,9 +1590,9 @@ impl TextService_Impl {
                 _ => {}
             },
             Outcome::TimedOut => {
-                self.defer(pending);
+                self.defer(pending, None, context.as_ref());
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => self.lose_session(),
         }
     }
 
@@ -1547,7 +1698,7 @@ impl TextService_Impl {
             ResponseBody::Error {
                 code: ErrorCode::UnknownSession,
             } => {
-                self.forget_session();
+                self.lose_session();
                 false
             }
             _ => false,
@@ -1555,33 +1706,63 @@ impl TextService_Impl {
     }
 
     /// 遅れた返事を送った順に反映する．まだ届いていない返事があれば，それとそのあとの返事は残す(順を入れ替えない)．
-    /// 先頭から wait の時間まで待つ(Duration::ZERO なら待たない)
-    fn apply_late(&self, context: &ITfContext, wait: Duration) {
-        let late = std::mem::take(&mut self.inner.borrow_mut().late);
+    /// 先頭から wait の時間まで待つ(Duration::ZERO なら待たない)．接続が切れていてつなぎ直したら，recover の結果を返す
+    fn apply_late(&self, wait: Duration) -> Option<bool> {
         let deadline = Instant::now() + wait;
-        let (ready, waiting) = crate::late::drain_in_order(late, |pending| {
-            match pending.outcome(deadline.saturating_duration_since(Instant::now())) {
-                Outcome::Reply(body) => crate::late::Poll::Ready(body),
-                // エンジンとの接続が切れた返事は捨てる(つなぎ直しは別に行う)
-                Outcome::Unavailable => crate::late::Poll::Gone,
-                Outcome::TimedOut => crate::late::Poll::Waiting,
+        let mut applied = false;
+        loop {
+            let Some(late) = self.inner.borrow_mut().late.pop_front() else {
+                self.inner.borrow_mut().liveness = None;
+                break;
+            };
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let body = match late.pending.outcome(remaining) {
+                Outcome::TimedOut => {
+                    self.inner.borrow_mut().late.push_front(late);
+                    break;
+                }
+                Outcome::Unavailable
+                | Outcome::Reply(ResponseBody::Error {
+                    code: ErrorCode::UnknownSession,
+                }) => {
+                    self.inner.borrow_mut().late.push_front(late);
+                    return Some(self.recover());
+                }
+                Outcome::Reply(body) => body,
+            };
+            if let Some(liveness) = self.inner.borrow_mut().liveness.as_mut() {
+                liveness.replied();
             }
-        });
-        let applied = !ready.is_empty();
-        for body in ready {
+            applied = true;
+            let unused = matches!(&body, ResponseBody::Edit { handled: false, .. });
+            let Some(context) = &late.target else {
+                if let ResponseBody::Edit { state, .. } = body {
+                    let mode = state.mode;
+                    self.set_state(state);
+                    self.show_mode(mode);
+                }
+                continue;
+            };
             self.apply_response(context, body);
-        }
-        {
-            let mut inner = self.inner.borrow_mut();
-            if waiting.is_empty() {
-                inner.late_since = None;
+            // 受け取ったことにしたキーを，エンジンが使わなかった．アプリに届くようにする(send_keys と同じ)
+            let Some(key) = late.key.filter(|_| unused) else {
+                continue;
+            };
+            if let Some(text) = handover::typed_text(&key).map(str::to_string) {
+                self.apply_operations(context, vec![EditOperation::Commit { text }], true);
+            } else if key.key == Key::Enter {
+                self.resend(ENTER, ENTER_STROKE, &key.modifiers);
+                if !self.inner.borrow().late.is_empty() {
+                    self.schedule_timer(Some(RESUME_MILLISECONDS));
+                }
+                break;
             }
-            inner.late.extend(waiting);
         }
         if applied {
             // 窓を開いた直後の activate の返事が遅れたときも，OS の入力モードをそろえる
             self.sync_open_close();
         }
+        None
     }
 
     /// 操作を文書に反映する．再変換を頼まれたのに始められなかった(選んでいる文字が無い)ときは false
@@ -1934,7 +2115,7 @@ impl TextService_Impl {
         inner.hold.clear();
         inner.terminated = Some(None);
         inner.late.clear();
-        inner.late_since = None;
+        inner.liveness = None;
     }
 
     /// アプリの側が終わらせた組み立てを，エンジンにも終わらせる．画面に残った文字を読んで渡し，見えていたとおりに残っていないか，
@@ -1985,19 +2166,23 @@ impl TextService_Impl {
         let (Some(engine), Some(session)) = (engine, session) else {
             return;
         };
-        let body = engine
-            .send(RequestBody::Deactivate { session })
-            .wait(RESPONSE_TIMEOUT);
+        let pending = engine.send(RequestBody::Deactivate { session });
         let target = context.cloned().or_else(|| {
             composition.as_ref().and_then(|current| unsafe {
                 current.GetRange().and_then(|range| range.GetContext()).ok()
             })
         });
-        match (body, target) {
-            (Some(body), Some(target)) => {
+        if !self.inner.borrow().late.is_empty() {
+            // 前のキーの返事がまだ届いていない．組み立ての続きと確定は，そのあとで元の欄に反映する
+            self.defer(pending, None, target.as_ref());
+            return;
+        }
+        match (pending.outcome(RESPONSE_TIMEOUT), target) {
+            (Outcome::Reply(body), Some(target)) => {
                 self.apply_response(&target, body);
             }
-            (Some(ResponseBody::Edit { state, .. }), None) => self.set_state(state),
+            (Outcome::Reply(ResponseBody::Edit { state, .. }), None) => self.set_state(state),
+            (Outcome::TimedOut, target) => self.defer(pending, None, target.as_ref()),
             _ => {}
         }
     }
@@ -2034,23 +2219,24 @@ impl TextService_Impl {
         }
         // あとから済んだ編集で組み立てを断られていたら，エンジンに組み立てをやめさせる
         self.abandon_refused();
-        let Some((context, engine, session)) = self.focused_context() else {
-            return;
-        };
-        self.apply_late(&context, Duration::ZERO);
+        self.apply_late(Duration::ZERO);
         let stalled = self
             .inner
-            .borrow()
-            .late_since
-            .is_some_and(|since| since.elapsed() >= STALL_LIMIT);
+            .borrow_mut()
+            .liveness
+            .as_mut()
+            .is_some_and(|liveness| liveness.is_stalled(Instant::now()));
         if stalled {
-            self.restart_engine();
+            self.recover();
             return;
         }
         if !self.inner.borrow().late.is_empty() {
             self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
             return;
         }
+        let Some((context, engine, session)) = self.focused_context() else {
+            return;
+        };
         let wants_wake = self
             .inner
             .borrow()
@@ -2317,9 +2503,11 @@ impl TextService_Impl {
                 self.apply_response(context, body);
             }
             Outcome::TimedOut => {
-                self.defer(pending);
+                self.defer(pending, None, Some(context));
             }
-            Outcome::Unavailable => self.forget_session(),
+            Outcome::Unavailable => {
+                self.recover();
+            }
         }
     }
 }
@@ -2495,6 +2683,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
                 .as_ref()
                 .and_then(|state| state.wake_after_milliseconds);
             self.schedule_timer(wake);
+            self.await_late();
             // つながるのを待っている途中なら，注目が動いても見に来続ける
             self.keep_holding();
             Ok(())
@@ -2528,6 +2717,7 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
             self.leave_held();
             self.finish_composition(None);
             self.cancel_timer();
+            self.await_late();
             self.inner.borrow_mut().kept_mode = None;
             Ok(())
         })
