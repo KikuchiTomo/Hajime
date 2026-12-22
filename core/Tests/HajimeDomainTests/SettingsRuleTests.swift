@@ -386,6 +386,20 @@ struct ReadingCorrectionRuleTests {
         #expect(decide(typedEnd: -0.5, fixedEnd: -8) == nil)
     }
 
+    @Test("母音・y・な行の前の「ん」を n 1 つで打った形は，ほかの打ち間違いより低い境目で「ん」に読む．正しいな行の語のほうがもっともらしければ変えない")
+    func singleNasalApplies() {
+        let typed = ReadingCorrection(keys: "genninn", reading: "ゲンイン", score: -30, cost: 0)
+        #expect(rule.decision(among: [typed], reading: "げんいん") == nil)
+        let single = ReadingCorrection(keys: "geninn", reading: "ゲニン", score: -30, cost: 0)
+        func nasal(_ gain: Double) -> ReadingCorrection { ReadingCorrection(keys: "genninn", reading: "ゲンイン", score: -30 + gain - 3, cost: 3) }
+        #expect(rule.decision(among: [nasal(5), single], reading: "げにん") == .apply(nasal(5)))
+        #expect(rule.decision(among: [nasal(2), single], reading: "げにん") == .suggest(nasal(2)))
+        #expect(rule.decision(among: [nasal(-1), single], reading: "げにん") == nil)
+        #expect(ReadingCorrectionRule(level: .standard, sensitivity: .cautious).decision(among: [nasal(5), single], reading: "げにん") == .suggest(nasal(5)))
+        // 同じ点の差でも，ほかのキーの打ち忘れは直さない
+        #expect(rule.decision(among: [fixed(5), self.typed], reading: "ようです") == nil)
+    }
+
     @Test("覚え違い(見ずらい)は，どれほど確かでも自動では直さず示す．辞書にもその綴りの語が載っているので，辞書では確かめない")
     func habitsAreSuggested() {
         let typed = ReadingCorrection(keys: "mizurai", reading: "ミズライ", score: -30, cost: 0)

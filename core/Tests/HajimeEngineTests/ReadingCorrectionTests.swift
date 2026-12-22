@@ -310,10 +310,13 @@ struct ReadingCorrectionTests {
         let request = try #require(session.lateCorrectionRequest)
         let corrections = await service.corrections(forKeys: request.keys, leftContext: request.leftContext)
         let late = session.applyLateCorrections(corrections, context: InputContext())
-        let lattice = late.compactMap { if case .showLattice(let panel) = $0 { panel } else { nil } }.last
+        // 印は注目している文節の候補にだけ付くので，→ で文節を移りながら集める
+        var panels = late
+        for _ in 0..<4 { panels += session.handle(KeyEvent(.right), context: InputContext()).actions }
+        let lattices = panels.compactMap { if case .showLattice(let panel) = $0 { panel } else { nil } }
         let corrected = late.contains { if case .setMarkedText(let text) = $0 { text.segments.contains { $0.style == .correction } } else { false } }
         // 示すだけのときは，選んでいる候補を変えずに，その文節へ直した候補を足す
-        let offered = (lattice?.columns ?? []).flatMap { zip($0.alternatives, $0.alternativeNotes) }.filter { $0.1 == "修正" }.map(\.0)
+        let offered = lattices.flatMap(\.columns).flatMap { zip($0.alternatives, $0.alternativeNotes) }.filter { $0.1 == "修正" }.map(\.0)
         print("Space すぐ \(keys): 直した=\(corrected) 修正の候補=\(offered) 文=\(marked(late) ?? "-")")
         #expect(marked(late)?.contains(expected) == true || offered.contains { $0.contains(expected) }, "\(keys)")
     }

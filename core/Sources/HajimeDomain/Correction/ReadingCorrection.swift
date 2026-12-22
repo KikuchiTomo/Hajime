@@ -111,7 +111,9 @@ public struct ReadingCorrectionRule: Sendable {
         if corrected / (1 + corrected) >= thresholds.suggest {
             let support = dictionarySupport(for: ways, reading: reading, by: dictionary)
             // 覚え違いは，書く人が間違えたと思っていないので，勝手に直さずに示す
-            if chosen.odds / (1 + corrected) >= thresholds.apply, support >= thresholds.applySupport, !chosen.evidence.isMostlyHabit,
+            // n 1 つで打った「ん」は，同じキーの 2 とおりの読み方の選び直しで，キーを勝手に変えるわけではないので，低めの境目で直す
+            let apply = TypingErrorModel.isSingleNasal(typed: keys, intended: chosen.evidence.correction.keys) ? thresholds.applyNasal : thresholds.apply
+            if chosen.odds / (1 + corrected) >= apply, support >= thresholds.applySupport, !chosen.evidence.isMostlyHabit,
                !KeyEditSearch.rereadsNasal(typed: keys, corrected: chosen.evidence.correction.keys) {
                 return .apply(chosen.evidence.correction)
             }

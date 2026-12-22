@@ -445,8 +445,10 @@ public enum DefaultSettings {
     ///   (Baba and Suzuki, How Are Spelling Errors Generated and Corrected?, ACL 2012 の Figure 3)
     /// - neighbor: 取り違えと余分のうち隣のキーの割合．使える統計が見つからなかったので，半分ずつの仮の値にした．
     ///   30% から 90% まで変えても，直す数はほとんど変わらない(docs/specs/REQUIREMENTS.md の R-02)
+    /// - singleNasal: 使える統計が見つからなかったので仮の値．0% から 30% まで変えても，な行を含む正しい文 約 3,400 行を自動で変える数は同じで，
+    ///   要らない案内は 5 行しか増えない(2026-12-23)．50% では，正しい語(はねいし)を自動で変え始める
     public static let typingErrorRates = TypingErrorModel.Rates(perKey: 0.01167, omission: 0.195, insertion: 0.191, substitution: 0.610,
-                                                                transposition: 0.004, neighbor: 0.5)
+                                                                transposition: 0.004, neighbor: 0.5, singleNasal: 0.3)
     /// 綴りの覚え違いの割合(SpellingHabits)．Web の文 4,236 万行(zenz-v2.5-dataset の Common Crawl に由来する部分)で，覚え違いの綴りと正しい綴りが出た数から求めた(2026-12-22)．
     /// 確定した文に残ったものだけを数えているので，打ったときの割合はこれより大きいはずだが，補正の材料には控えめな側に置く
     /// - duAsZu: 見ずらい・使いずらい・気ずく・近ずく など 575 / 正しい綴り 24,897
@@ -478,11 +480,12 @@ public enum DefaultSettings {
     /// 直しそこねても Tab 1 回で直せるが，正しい語を変えると，気づいて戻す手間がかかり，気づかずに送ることもある．
     /// 標準の 99% は，この重さの違いを約 100 倍とみたもの．迷うときは変えずに示すだけにする
     /// 辞書での見立ても合わせた確率が applySupport より低ければ直さず，suggestSupport より低ければ示さない．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる．
+    /// 母音・y・な行の前の「ん」を n 1 つで打った形(applyNasal)は，打ったキーを変えずに読み方だけを選び直すので，重さの違いを約 20 倍とみる
     /// 低(cautious)は，重さの違いを約 1,000 倍とみて，直すより示す．高(aggressive)は，正しい語を変えることが少し増えても，よく直す
     public static let correctionThresholds = (
-        cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
-        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.3),
-        aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
+        cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applyNasal: 0.99, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
+        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applyNasal: 0.95, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.3),
+        aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applyNasal: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
     )
     /// KeyEditSearch の打ち間違いの手間(隣のキー・母音どうし・同じキーは起きやすいので小さい)
     public static let keyEditCosts = (neighborSubstitution: 1.0, substitution: 2.0, easyOmission: 1.5, omission: 2.5,

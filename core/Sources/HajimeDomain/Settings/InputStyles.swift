@@ -145,6 +145,8 @@ public enum CorrectionSensitivity: String, Sendable, Equatable, Codable, CaseIte
     public struct Thresholds: Sendable, Equatable {
         /// 自動で直す
         public var apply: Double
+        /// 母音・y・な行の前の「ん」を n 1 つで打った形(金融を kinyuu)を，自動で「ん」に読む
+        public var applyNasal: Double
         /// 自動で直すとき，辞書での見立ても合わせた確率に求める値
         public var applySupport: Double
         /// 直さずに「もしかして」と示す
@@ -152,8 +154,9 @@ public enum CorrectionSensitivity: String, Sendable, Equatable, Codable, CaseIte
         /// 示すとき，辞書での見立ても合わせた確率に求める値
         public var suggestSupport: Double
 
-        public init(apply: Double, applySupport: Double, suggest: Double, suggestSupport: Double) {
+        public init(apply: Double, applyNasal: Double, applySupport: Double, suggest: Double, suggestSupport: Double) {
             self.apply = apply
+            self.applyNasal = applyNasal
             self.applySupport = applySupport
             self.suggest = suggest
             self.suggestSupport = suggestSupport
