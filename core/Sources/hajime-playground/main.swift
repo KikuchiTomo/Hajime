@@ -370,16 +370,10 @@ MainActor.assumeIsolated {
                 let keys = String(line.split(separator: "\t", omittingEmptySubsequences: false).first ?? "")
                 guard keys.count >= DefaultSettings.minimumKeysForNasalRereading, NasalRereading.isPossible(in: keys) else { rows += 1; continue }
                 rows += 1
-                // 負荷の高い機械でも比べられるよう，CPU の時間で測る
-                func cpuMilliseconds() -> Double {
-                    var time = timespec()
-                    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)
-                    return Double(time.tv_sec) * 1000 + Double(time.tv_nsec) / 1_000_000
-                }
-                let start = cpuMilliseconds()
+                let start = processCPUMilliseconds()
                 let reread = NasalRereading.reread(keys: keys, minimumGain: DefaultSettings.singleNasalAdoptionGain,
                                                    isAllowed: { NasalRereading.isSingleNasalBeforeY(position: $0, in: keys) }, plausibility: session.plausibility(of:))
-                times.append(cpuMilliseconds() - start)
+                times.append(processCPUMilliseconds() - start)
                 if let reread, reread.addsSingleNasal {
                     adopted += 1
                     print("採用\t\(rows)\t" + String(format: "%.2f", reread.gain))

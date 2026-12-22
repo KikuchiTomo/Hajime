@@ -93,17 +93,6 @@ final class TypingLatencyProbe {
         Double(duration.components.attoseconds) / 1e15 + Double(duration.components.seconds) * 1000
     }
 
-    private static func processCPUMilliseconds() -> Double {
-        #if os(Windows)
-        // Windows には同じ関数が無いので，経った時間で代える
-        return ProcessInfo.processInfo.systemUptime * 1000
-        #else
-        var time = timespec()
-        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)
-        return Double(time.tv_sec) * 1000 + Double(time.tv_nsec) / 1e6
-        #endif
-    }
-
     /// キーを 1 つ処理する(HajimeInputController.handle と同じ順)．キーの処理そのものの時間を返す
     func press(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = []) -> Double {
         followUpTask?.cancel()
@@ -111,9 +100,9 @@ final class TypingLatencyProbe {
         // アプリと同じく，入力位置の前の文字は決まった長さまでしか渡さない(InputContextProvider)
         let context = InputContext(precedingText: session.isComposing ? nil : String((leftContext + committed).suffix(DefaultSettings.maximumLeftContextLength)))
         let start = clock.now
-        let cpuStart = measuresCPUTime ? Self.processCPUMilliseconds() : 0
+        let cpuStart = measuresCPUTime ? processCPUMilliseconds() : 0
         let result = session.handle(KeyEvent(key, modifiers: modifiers), context: context)
-        let elapsed = measuresCPUTime ? Self.processCPUMilliseconds() - cpuStart : Self.milliseconds(clock.now - start)
+        let elapsed = measuresCPUTime ? processCPUMilliseconds() - cpuStart : Self.milliseconds(clock.now - start)
         for action in result.actions { if case .commit(let value) = action { committed += value } }
         record(result.actions, source: "鍵")
         lastContext = context
@@ -541,4 +530,16 @@ final class TypingLatencyProbe {
         }
         return results
     }
+}
+
+/// このプロセスが使った CPU の時間(ミリ秒)．負荷の高い機械でも，前後を比べられるように使う
+func processCPUMilliseconds() -> Double {
+    #if os(Windows)
+    // Windows には同じ関数が無いので，経った時間で代える
+    return ProcessInfo.processInfo.systemUptime * 1000
+    #else
+    var time = timespec()
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)
+    return Double(time.tv_sec) * 1000 + Double(time.tv_nsec) / 1e6
+    #endif
 }
