@@ -149,6 +149,19 @@ enum SamplePanels {
         return LatticePanel(columns: [column, .init(text: "かわいい", isFocused: false, isUncertain: false)], position: 1, total: 11)
     }()
 
+    /// 設定の画面の外観とカスタムテーマの見本．説明(絵文字の名前)の付いた候補を，選んでいる行といない行に 1 つずつ出し，説明の文字の色も確かめられるようにする
+    static let themeLattice: LatticePanel = {
+        let alternatives = ["猫が", "🐈が", "😺が", "ネコが"]
+        var column = LatticePanel.Column(text: "🐈が", alternatives: alternatives, selectedAlternative: 1,
+                                         variants: ["ねこが", "ネコガ", "ﾈｺｶﾞ"], isFocused: true, isUncertain: true)
+        column.alternativeDetails = alternatives.map { emojiNames[$0] }
+        return withKeys(LatticePanel(columns: [
+            .init(text: "庭に", isFocused: false, isUncertain: false),
+            .init(text: "白い", isFocused: false, isUncertain: false, isDecided: true),
+            column,
+        ], position: 2, total: 11))
+    }()
+
     static let lattice = withKeys(LatticePanel(columns: [
         .init(text: "私の", isFocused: false, isUncertain: false),
         .init(text: "名前は", isFocused: false, isUncertain: false, isDecided: true),

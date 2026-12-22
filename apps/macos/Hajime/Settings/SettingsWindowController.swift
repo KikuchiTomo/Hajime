@@ -509,7 +509,8 @@ final class SettingsModel: ObservableObject {
         }
         return CustomTheme(
             id: UUID().uuidString, name: UIStrings.Choice.label(for: preference), base: preference,
-            surface: hex(resolved.surface), text: hex(resolved.text), textMuted: hex(resolved.textMuted),
+            surface: hex(resolved.surface), text: hex(resolved.text), textDetail: hex(resolved.textDetail),
+            textMuted: hex(resolved.textMuted),
             selection: hex(resolved.selection), selectionText: hex(resolved.selectionText),
             correction: hex(resolved.correction), line: hex(resolved.line),
             cornerRadius: resolved.isRounded ? Double(resolved.cornerRadius) : 0

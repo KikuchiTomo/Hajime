@@ -141,6 +141,37 @@ pub fn branch() -> BranchMap {
     })
 }
 
+/// 設定の画面の外観とカスタムテーマの見本(macOS の SamplePanels.themeLattice)．説明(絵文字の名前)の付いた候補を，
+/// 選んでいる行といない行に 1 つずつ出し，説明の文字の色も確かめられるようにする
+pub fn theme_branch() -> BranchMap {
+    with_keys(BranchMap {
+        columns: vec![
+            column("庭に"),
+            BranchColumn {
+                is_decided: true,
+                ..column("白い")
+            },
+            BranchColumn {
+                alternatives: strings(&["猫が", "🐈が", "😺が", "ネコが"]),
+                alternative_details: Some(vec![
+                    None,
+                    Some("ネコ".into()),
+                    Some("にっこり笑う猫".into()),
+                    None,
+                ]),
+                selected_alternative: Some(1),
+                variants: strings(&["ねこが", "ネコガ", "ﾈｺｶﾞ"]),
+                is_focused: true,
+                is_uncertain: true,
+                ..column("🐈が")
+            },
+        ],
+        position: 2,
+        total: 11,
+        ..branch()
+    })
+}
+
 /// 矢印で木をたどっていて，幹の上(文節)にいる分岐図(macOS の branch-trunk)
 pub fn trunk_branch() -> BranchMap {
     BranchMap {

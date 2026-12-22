@@ -996,6 +996,7 @@ impl fmt::Debug for KeymapReport {
 #[serde(rename_all = "camelCase")]
 pub enum ContrastPair {
     Text,
+    TextDetail,
     TextMuted,
     SelectionText,
     Correction,
@@ -2884,6 +2885,9 @@ pub struct CustomTheme {
     pub base: String,
     pub surface: Color,
     pub text: Color,
+    #[serde(rename = "textDetail")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_detail: Option<Color>,
     #[serde(rename = "textMuted")]
     pub text_muted: Color,
     pub selection: Color,
@@ -2906,6 +2910,7 @@ impl fmt::Debug for CustomTheme {
             .field("base", &REDACTED)
             .field("surface", &self.surface)
             .field("text", &self.text)
+            .field("textDetail", &self.text_detail)
             .field("textMuted", &self.text_muted)
             .field("selection", &self.selection)
             .field("selectionText", &self.selection_text)
