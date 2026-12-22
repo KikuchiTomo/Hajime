@@ -190,11 +190,37 @@ struct ChordJudgeTests {
         ([.down("space", 0), .down("a", 30), .down("s", 200), .up("s", 250), .up("a", 260), .up("space", 300)], ["ざ", "じ"]),
         ([.down("a", 0), .down("space", 30), .down("s", 200), .up("space", 300)], ["ざ", "じ"]),
         ([.down("a", 0), .down("s", 300)], ["あ", "い"]),
-        ([.down("a", 0), .timeout, .down("space", 400)], ["あ", "(space)"]),
+        // 判定時間を過ぎたあとのシフトのキーは組にしない．シフトのキーの単打は，ほかのキーを打たずに離したときに出す
+        ([.down("a", 0), .timeout, .down("space", 400), .up("space", 480)], ["あ", "(space)"]),
+        ([.down("a", 0), .down("space", 400), .up("space", 480)], ["あ", "(space)"]),
         ([.down("space", 0), .up("space", 100)], ["(space)"]),
     ])
     func sustained(steps: [Step], expected: [String]) {
         #expect(decide(steps, layout: Self.sustainedLayout) == expected)
+    }
+
+    @Test("同梱の配列: 同時に打つ 2 つのキーの行は，どちらのキーを先に押しても，その行の文字になる",
+          arguments: ThumbShiftLayoutChoice.allCases.filter { $0.rules != nil })
+    func presetPairsInBothOrders(choice: ThumbShiftLayoutChoice) throws {
+        let rules = try #require(choice.rules)
+        let layout = ChordLayout(rules: rules)
+        let special: [String: KeyEvent.Key] = [ChordLayout.leftThumbName: .muhenkan, ChordLayout.rightThumbName: .henkan, "space": .space]
+        func event(_ name: String) -> KeyEvent {
+            special[name].map { KeyEvent($0) } ?? KeyEvent(.character(Character(name)), keyLabel: name)
+        }
+        // 連続シフト(held．新 JIS)は，シフトのキーを先に押す決まりなので，逆の順は確かめない
+        for rule in rules where rule.keys.count == 2 {
+            for keys in rule.kind == .held ? [rule.keys] : [rule.keys, rule.keys.reversed()] {
+                var judge = ChordJudge()
+                var strokes = judge.press(event(keys[0]), at: 0, window: 100, layout: layout)
+                strokes += judge.press(event(keys[1]), at: 30, window: 100, layout: layout)
+                strokes += judge.settle(layout: layout)
+                let texts = strokes.map { stroke in
+                    if case .text(let text, _) = stroke { text } else { "" }
+                }
+                #expect(texts == [rule.output], "\(keys)")
+            }
+        }
     }
 
     @Test("ログに打ったキーや配列を出さない")

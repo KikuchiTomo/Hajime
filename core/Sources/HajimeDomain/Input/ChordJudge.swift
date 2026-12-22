@@ -101,8 +101,10 @@ public struct ChordJudge: Sendable {
         let names = Set((pending + [press]).map(\.name))
         if names.count == pending.count + 1, layout.partials.contains(names) {
             pending.append(press)
-            // もっと長い行の一部でない組が行そのものになったら，待たずに決める
-            if layout.chords[names] != nil, !layout.strictPartials.contains(names) { strokes += settle(layout: layout) }
+            // もっと長い行の一部でない組が行そのものになったら，待たずに決める．
+            // 同時打鍵の連続シフトの行がある文字のキーは，単打の行があっても，シフトのキーが来るか判定時間が過ぎるまで待つ
+            let awaitsShift = names.count == 1 && layout.sustainKeys.contains(name)
+            if layout.chords[names] != nil, !layout.strictPartials.contains(names), !awaitsShift { strokes += settle(layout: layout) }
             return strokes
         }
         strokes += settle(layout: layout)

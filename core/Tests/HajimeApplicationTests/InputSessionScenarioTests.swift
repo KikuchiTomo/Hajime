@@ -367,10 +367,27 @@ struct InputSessionScenarioTests {
 
     @Test("R-01: 見えている文の字が合わない文節が 1 つだけなら，その文節に前後の文節のあいだの字を入れる(会社｜員が)")
     func latticeFillsUnmatchedClause() {
-        // Zenzai を使わない変換の語の並びは「会社｜因｜が｜増える」．「会社」は見えている文の頭に合うが，続く「員が」は「いんが」の候補に無い．
-        // 文節ごとの第 1 候補「因が」に変えず，文節の数も変えない
+        // Zenzai を使わない変換の語の並びは「会社｜因果｜増える」．「会社」は見えている文の頭に合うが，続く「員が」は「いんが」の候補に無い．
+        // 文節ごとの第 1 候補「因果」に変えず，文節の数も変えない
         let converter = FakeConverter([
-            "かいしゃいんがふえる": [("会社員が増える", nil)], "かいしゃ": [("会社", nil)], "いんが": [("因が", nil)], "ふえる": [("増える", nil)],
+            "かいしゃいんがふえる": [("会社員が増える", nil)], "かいしゃ": [("会社", nil)], "いんが": [("因果", nil)], "ふえる": [("増える", nil)],
+        ])
+        converter.words["かいしゃいんがふえる"] = [
+            Candidate.Word(text: "会社", readingCount: 4, startsWithNoun: true), Candidate.Word(text: "因果", readingCount: 3, startsWithNoun: true),
+            Candidate.Word(text: "増える", readingCount: 3, startsWithPredicate: true),
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("kaishaingafueru")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.map(\.text) == ["会社", "員が", "増える"])
+        harness.press(.right)
+        #expect(harness.focusedAlternatives?.contains("因果") == true)
+    }
+
+    @Test("R-01: 名詞のあとの漢字 1 字の名詞は複合名詞の内側とみて文節を切らない(会社｜因｜が)．見えている字は変えない")
+    func latticeJoinsCompoundNoun() {
+        let converter = FakeConverter([
+            "かいしゃいんがふえる": [("会社員が増える", nil)], "かいしゃいんが": [("会社員が", nil)], "ふえる": [("増える", nil)],
         ])
         converter.words["かいしゃいんがふえる"] = [
             Candidate.Word(text: "会社", readingCount: 4, startsWithNoun: true), Candidate.Word(text: "因", readingCount: 2, startsWithNoun: true),
@@ -380,9 +397,8 @@ struct InputSessionScenarioTests {
         let harness = Harness(converter: converter)
         harness.type("kaishaingafueru")
         harness.press(.space)
-        #expect(harness.lattice?.columns.map(\.text) == ["会社", "員が", "増える"])
-        harness.press(.right)
-        #expect(harness.focusedAlternatives?.contains("因が") == true)
+        #expect(harness.lattice?.columns.map(\.text) == ["会社員が", "増える"])
+        #expect(harness.marked.text == "会社員が増える")
     }
 
     @Test("R-01: 別の読みの候補を入れるために文節をまとめても(「nn」を な行に読み替えた「こんにちは」)，Space で見えている字を変えない")
