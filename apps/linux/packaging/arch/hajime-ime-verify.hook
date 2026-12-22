@@ -1,0 +1,11 @@
+# 同梱のモデルと辞書を，入れるときに確かめて記録する(利用者の初めての起動が，確かめ終えるまで待たされないようにする)
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/hajime-ime/hajime-engine-host
+
+[Action]
+Description = Verifying the models and dictionaries of Hajime IME...
+When = PostTransaction
+Exec = /usr/lib/hajime-ime/hajime-engine-host --verify-installation

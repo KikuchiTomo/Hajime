@@ -123,6 +123,9 @@ int hajime_bridge_solo_key(HajimeBridge *bridge, uint32_t display, uint32_t kind
 void hajime_bridge_wake(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 入力先になった */
 void hajime_bridge_activate(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
+/* エンジンの準備を待って，打ったキーを溜めているか(HAJIME_PREPARING_NOTE を入力位置の近くに出す) */
+int hajime_bridge_is_preparing(HajimeBridge *bridge, uint32_t display);
+#define HAJIME_PREPARING_NOTE "変換の準備をしています…"
 /* 入力先から外れた．結果(確定する文字など)は key と同じに読む */
 void hajime_bridge_deactivate(HajimeBridge *bridge, uint32_t display);
 /* 入力欄の側が，画面に出ていた文字をもう確定して組み立てを終えた(IBus)．エンジンの確定は使わない(使うと二重に入る)．
