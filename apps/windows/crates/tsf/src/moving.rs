@@ -130,15 +130,37 @@ impl<S> Moving<S> {
         strokes
     }
 
-    /// 打ち直す．打鍵ごとに付ける番号を返す
-    pub fn replayed(&mut self, keys: impl IntoIterator<Item = u16>, now: Instant) -> Vec<u16> {
+    /// 溜めたのが，返事を待っているためではなく，打ち直した分より先に届いたためか．すぐに打ち直せば，その分の後ろに並ぶ
+    /// (IME を通さない欄に移っていると，打ち直した分が届いたか分からないので，届くのを待ってからでは，あとの打鍵に追い越される)
+    pub fn can_follow(&self) -> bool {
+        !self.is_waiting() && self.strokes().next().is_some()
+    }
+
+    /// can_follow の打鍵を取り出す．打ち直した分は，まだ待つ
+    pub fn follow(&mut self) -> Vec<S> {
+        let mut strokes = std::mem::take(&mut self.again);
+        strokes.append(&mut self.held);
+        strokes
+    }
+
+    /// 打ち直せなかった
+    pub fn forget_sent(&mut self) {
         self.sent.clear();
+    }
+
+    /// 打ち直す．前に打ち直した分がまだ届いていなければ，その後ろに並ぶ．打鍵ごとに付ける番号を返す
+    pub fn replayed(&mut self, keys: impl IntoIterator<Item = u16>, now: Instant) -> Vec<u16> {
+        if !self.is_replaying(now) {
+            self.sent.clear();
+        }
+        self.sent_at = Some(now);
+        let mut marks = Vec::new();
         for vk in keys {
+            marks.push(self.next_mark);
             self.sent.push_back((self.next_mark, vk));
             self.next_mark = self.next_mark.wrapping_add(1);
         }
-        self.sent_at = Some(now);
-        self.sent.iter().map(|(mark, _)| *mark).collect()
+        marks
     }
 
     /// 打ち直した打鍵が，まだ届き終えていないか
@@ -275,6 +297,26 @@ mod tests {
         assert!(moving.is_ready(later));
         assert_eq!(moving.release(), vec![66, 67]);
         assert!(!moving.is_active(later));
+    }
+
+    #[test]
+    fn 先に届いた打鍵はすぐ打ち直した分の後ろに並ぶ() {
+        let now = Instant::now();
+        let mut moving = Moving::default();
+        let first = moving.replayed([TAB, 65], now);
+        moving.hold(user(66), 66);
+        assert!(moving.can_follow());
+        assert_eq!(moving.follow(), vec![66]);
+        let second = moving.replayed([66], now);
+        assert_eq!(
+            moving.sent,
+            [(first[0], TAB), (first[1], 65), (second[0], 66)]
+        );
+        assert!(moving.holds(user(67), now));
+        // 返事を待っているあいだは，まだ打ち直さない
+        moving.wait(now);
+        moving.hold(user(67), 67);
+        assert!(!moving.can_follow());
     }
 
     #[test]

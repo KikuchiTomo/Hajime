@@ -1446,6 +1446,15 @@ impl TextService_Impl {
             context: context.clone(),
         };
         self.inner.borrow_mut().moving.hold(arrival(wparam), stroke);
+        let follows = {
+            let inner = self.inner.borrow();
+            let mut strokes = inner.moving.strokes().map(|stroke| &stroke.modifiers);
+            inner.moving.can_follow() && keyboard::can_replay(&mut strokes)
+        };
+        if follows {
+            let strokes = self.inner.borrow_mut().moving.follow();
+            self.deliver(&strokes, false);
+        }
         self.await_moving();
     }
 
@@ -1505,6 +1514,14 @@ impl TextService_Impl {
             if sends_first {
                 strokes.insert(0, from);
             }
+        } else if !receives_keys() {
+            // 打ち直した分を待つあいだに，ほかのアプリへ移った．Tab のあとの字かもしれないので捨てる
+            return;
+        }
+        if !keyboard::can_replay(strokes.iter().map(|stroke| &stroke.modifiers)) {
+            // 待てないとき(つなぎ直すときなど)に，利用者がほかの修飾キーを押している．打ち直すと別のショートカットになる
+            self.type_strokes(&strokes);
+            return;
         }
         self.deliver(&strokes, sends_first);
     }
@@ -1546,7 +1563,9 @@ impl TextService_Impl {
             }
             let keys = strokes.iter().map(|stroke| stroke.wparam.0 as u16);
             let marks = inner.moving.replayed(keys, now);
-            inner.passing_mark = marks.first().copied().filter(|_| passes_first);
+            if passes_first {
+                inner.passing_mark = marks.first().copied();
+            }
             marks
         };
         let strokes: Vec<_> = strokes
@@ -1558,7 +1577,7 @@ impl TextService_Impl {
         if !sent {
             let mut inner = self.inner.borrow_mut();
             inner.resent.clear();
-            inner.moving.replayed([], Instant::now());
+            inner.moving.forget_sent();
         }
         self.await_moving();
         sent
