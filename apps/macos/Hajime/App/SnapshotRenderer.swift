@@ -320,7 +320,7 @@ enum SnapshotRenderer {
         }
         // 動いているところ(0.5 秒ごと)
         let (model, window) = open(reducesMotion: false, appearance: .aqua)
-        for id in ["live", "macros", "macro-custom", "templates"] {
+        for id in ["macro-custom", "templates", "nn", "jump", "symbol-keys", "ai"] {
             guard let index = guide.pageIndex(id) else { continue }
             model.go(to: index)
             for step in 0..<20 {
