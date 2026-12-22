@@ -29,8 +29,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.windowIsOpen = false
     }
 
-    /// 「初期設定をやり直す」で開くウィンドウを渡す
-    func setOpenOnboarding(_ open: @escaping () -> Void) {
+    /// 「初期設定をやり直す」と「機能の紹介を表示」で，ウィザードを開く処理を渡す
+    func setOpenOnboarding(_ open: @escaping (OnboardingWindowController.Start) -> Void) {
         model.openOnboarding = open
     }
 
@@ -84,6 +84,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [logger] in
             logger.notice("設定の画面: visible=\(window.isVisible, privacy: .public) key=\(window.isKeyWindow, privacy: .public) active=\(NSApp.isActive, privacy: .public)")
         }
+    }
+
+    /// 設定の画面を page を選んだ状態で開く(初期設定ウィザードの「設定の…で編集」)
+    func show(_ page: SettingsView.Page) {
+        navigation.page = page
+        show()
     }
 
     private func makeWindow() -> NSWindow {
@@ -140,7 +146,7 @@ final class SettingsModel: ObservableObject {
     private let usage: (any UsageReading)?
     private let resetLearningAction: () -> Void
     /// 「初期設定をやり直す」で初期設定のウィンドウを開く．無ければ情報のページにボタンを出さない
-    var openOnboarding: (() -> Void)?
+    var openOnboarding: ((OnboardingWindowController.Start) -> Void)?
     /// 「更新を確認」で更新用のアプリを起動する(R-19)．無ければ情報のページにボタンを出さない
     var checkForUpdates: (() -> Void)?
     /// パレットで使った文字の記録を消す(R-26)．無ければボタンを出さない
