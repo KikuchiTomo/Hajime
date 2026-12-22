@@ -207,8 +207,9 @@ export default class HajimeExtension extends Extension {
         const cursor = this._cursorActor;
         if (!cursor)
             return null;
-        const [x, y] = cursor.get_transformed_position();
-        const [width, height] = cursor.get_transformed_size();
+        // 目印は画面全体を覆う uiGroup の子なので，置いた位置がそのまま舞台の上の位置．get_transformed_position は，動いた直後には
+        // 配置し直す前の位置を返す(開いたばかりのウィンドウで，前の位置を入力中の文字の頭と取り違える)ので使わない
+        const {x, y, width, height} = cursor;
         return {x, y, width, height};
     }
 
