@@ -3058,7 +3058,7 @@ public final class InputSession {
     private func recordCorrections(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], cards: [Range<Int>] = [],
                                    in range: Range<Int>? = nil) {
         guard recordsInput, !commitsByLeaving, !settings.current.learningPaused, let correctionRecorder else { return }
-        let japanese = range == nil ? readingDeclinedEnglishAsKana(committed, cards: cards) : nil
+        let japanese = range == nil ? readingDeclinedEnglishAsKana(shown: shown, committed: committed, cards: cards) : nil
         let reading = japanese?.reading ?? composition.conversionReading
         let shown = japanese?.shown ?? shown, committed = japanese?.committed ?? committed, cards = japanese?.cards ?? cards
         let chosenEnglish = remembersSpellings && range == nil && phase != .composing
@@ -3088,33 +3088,51 @@ public final class InputSession {
     /// 英単語にしていた語を日本語に選び直して確定したとき(「SEOの話」→「瀬尾の話」)の，直した変換の記録に渡すもの．
     /// 選び直した綴りは次から日本語として読む(spellingsToRemember)ので，記録も，打ったキーをローマ字として読んだ読み(せお)で書く．
     /// 最初に見せた文の代わりに，その読みを変換した文(「セオの話」)と比べる．次に打つと，その文が出るため．
+    /// 辞書だけの変換(segmentationWords)がもう選んだ表記を出すときは，見せていた英単語からの直しとして残す(文脈を見る変換では，ほかの表記が出ることがあるため)．
     /// 選び直した英単語が無いとき，綴りを覚えない設定のときは nil
-    private func readingDeclinedEnglishAsKana(_ committed: [AlignedConversion.Piece], cards: [Range<Int>])
+    private func readingDeclinedEnglishAsKana(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], cards: [Range<Int>])
         -> (reading: String, shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], cards: [Range<Int>])? {
         guard remembersSpellings else { return nil }
         var reading = Array(composition.conversionReading)
-        var pieces = committed, cards = cards
+        var english = shown, pieces = committed, cards = cards
+        var declined: [Range<Int>] = []
+        /// 読みの range にかかる語を 1 つにまとめた並びと，その位置(英単語は 1 字ずつに分かれていることがある)
+        func merging(_ range: Range<Int>, in pieces: [AlignedConversion.Piece]) -> (pieces: [AlignedConversion.Piece], index: Int)? {
+            var start = 0
+            let covering = pieces.indices.filter { index in
+                defer { start += pieces[index].readingCount }
+                return start < range.upperBound && range.lowerBound < start + pieces[index].readingCount
+            }
+            guard let first = covering.first, let last = covering.last else { return nil }
+            guard first < last else { return (pieces, first) }
+            let merged = AlignedConversion.Piece(text: pieces[first...last].map(\.text).joined(), readingCount: pieces[first...last].reduce(0) { $0 + $1.readingCount },
+                                                 isNotation: pieces[first...last].allSatisfy(\.isNotation))
+            return (Array(pieces[..<first]) + [merged] + pieces[(last + 1)...], first)
+        }
         // 後ろから置き換えれば，前の語の位置は変わらない
         for word in composition.frozenWordsAsKana.reversed() {
             let spelling = String(reading[word.range]).lowercased()
-            var start = 0
-            guard let index = pieces.firstIndex(where: { piece in
-                defer { start += piece.readingCount }
-                return start <= word.range.lowerBound && word.range.upperBound <= start + piece.readingCount
-            }), !pieces[index].text.lowercased().filter(\.isLetter).contains(spelling) else { continue }
+            guard let chosen = merging(word.range, in: pieces), let first = merging(word.range, in: english),
+                  !chosen.pieces[chosen.index].text.lowercased().filter(\.isLetter).contains(spelling) else { continue }
             let shift = word.reading.count - word.range.count
-            pieces[index].readingCount += shift
-            cards = cards.map { card in
-                (card.lowerBound >= word.range.upperBound ? card.lowerBound + shift : card.lowerBound)
-                    ..< (card.upperBound >= word.range.upperBound ? card.upperBound + shift : card.upperBound)
+            (pieces, english) = (chosen.pieces, first.pieces)
+            pieces[chosen.index].readingCount += shift
+            english[first.index].readingCount += shift
+            func moved(_ range: Range<Int>) -> Range<Int> {
+                (range.lowerBound >= word.range.upperBound ? range.lowerBound + shift : range.lowerBound)
+                    ..< (range.upperBound >= word.range.upperBound ? range.upperBound + shift : range.upperBound)
             }
+            cards = cards.map(moved)
+            declined = declined.map(moved) + [word.range.lowerBound..<(word.range.upperBound + shift)]
             reading.replaceSubrange(word.range, with: Array(word.reading))
         }
+        guard !declined.isEmpty else { return nil }
         let text = String(reading)
-        guard text != composition.conversionReading else { return nil }
         let words = converter.segmentationWords(for: text)
-        let shown = AlignedConversion.pieces(of: Candidate(text: words.map(\.text).joined(), readingCount: text.count, origin: .romajiReading, words: words))
-        return (text, shown, pieces, cards)
+        let japanese = AlignedConversion.pieces(of: Candidate(text: words.map(\.text).joined(), readingCount: text.count, origin: .romajiReading, words: words))
+        let changes = CorrectionDiff.changes(from: japanese, to: pieces, reading: text)
+        let differs = declined.allSatisfy { word in changes.contains { $0.range.overlaps(word) } }
+        return (text, differs ? japanese : english, pieces, cards)
     }
 
     /// 注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
