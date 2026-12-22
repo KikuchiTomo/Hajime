@@ -993,7 +993,12 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         guard probability > 0, engine.usesZenzai, !typing, !deferring, fusionCache[reading] == nil, decidedFirsts[reading] == nil,
               let table = engine.combinedSelectionTable, reading.last.map(SentenceEndMixture.canEnd) == true else { return candidates }
         if mixedFirsts[reading] == nil {
-            let compared = Array(candidates.filter { $0.readingCount == reading.count }.prefix(engine.combinedSelectionSearchCount))
+            // Zenzai の候補には，1 番目のほかは読みのままの候補しか無いことがある(早く寝 と はやくね だけで，早くね が無い)．合議と同じく，Zenzai を使わない変換の候補も比べる
+            var compared: [HajimeDomain.Candidate] = []
+            for source in [candidates, segmentCandidates(for: reading)] {
+                for candidate in source.lazy.filter({ $0.readingCount == reading.count }).prefix(engine.combinedSelectionSearchCount)
+                where !compared.contains(where: { $0.text == candidate.text }) { compared.append(candidate) }
+            }
             mixedFirsts[reading] = firstMixingSentenceEnd(compared, reading: reading, table: table, probability: probability) ?? compared.first
         }
         guard let first = mixedFirsts[reading], first.text != candidates.first?.text else { return candidates }
@@ -1017,7 +1022,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let ended = endedTexts.map { Double(table.logProbability(of: $0, after: context, countsEnd: true)) }
         // 言語モデルで見た文末の付きやすさか，加点が，第 1 候補より良い候補だけを比べる
         let bonuses = compared.map { selectionBonus(of: $0, reading: reading) }
-        let rivals = compared.indices.dropFirst().filter { ended[$0] - open[$0] > ended[0] - open[0] || bonuses[$0] > bonuses[0] }
+        let favored = compared.indices.dropFirst().filter { ended[$0] - open[$0] > ended[0] - open[0] || bonuses[$0] > bonuses[0] }
+        // 推論を増やしすぎないよう，言語モデルと加点で見てよいものだけを採点する
+        let tableScores = compared.indices.map { SentenceEndMixture.mixed(open[$0], ended: ended[$0], probability: probability) + bonuses[$0] }
+        let rivals = favored.sorted { tableScores[$0] > tableScores[$1] }.prefix(engine.combinedSelectionSearchCount)
         guard !rivals.isEmpty else { return nil }
         let indices = [0] + rivals
         let weights = DefaultSettings.singleModelSelectionWeights
