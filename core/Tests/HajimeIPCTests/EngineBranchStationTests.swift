@@ -29,6 +29,8 @@ struct EngineBranchStationTests {
         initial.associationDictionaries = [Self.dictionary]
         initial.conversionMacros = true
         initial.liveConversion = false
+        // → で先の枝へ入る動きを確かめる
+        initial.convertingArrowStyle = .automatic
         let settings = FakeSettings(initial)
         let sent = sent
         service = EngineService(

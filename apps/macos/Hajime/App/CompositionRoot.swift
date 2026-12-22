@@ -126,6 +126,9 @@ final class CompositionRoot {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent(AppIdentity.supportDirectoryName, isDirectory: true)
         let settings = FileSettingsStore(fileURL: support.appendingPathComponent("settings.json"))
+        let memory = support.appendingPathComponent("memory", isDirectory: true)
+        // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
+        settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
         // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
         let records = FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName))
         let vocabularyStore = ExtraVocabularyStore(root: support.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
@@ -133,7 +136,6 @@ final class CompositionRoot {
         vocabularyStore.discardUnused()
         let resources = loadStartupResources(records: records, vocabulary: vocabularyStore)
         let zenzai = resources.zenzai
-        let memory = support.appendingPathComponent("memory", isDirectory: true)
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
                                                 fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                                 dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
