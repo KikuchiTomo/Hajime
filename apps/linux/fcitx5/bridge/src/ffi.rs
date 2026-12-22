@@ -388,6 +388,20 @@ pub unsafe extern "C" fn hajime_bridge_deactivate(bridge: *mut Bridge, display: 
 /// # Safety
 /// bridge は生きているブリッジ
 #[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_abandon(
+    bridge: *mut Bridge,
+    display: u32,
+    keeps_focus: c_int,
+) {
+    // SAFETY: 呼ぶ側の約束どおり
+    if let Some(bridge) = unsafe { self::bridge(bridge) } {
+        bridge.abandon(self::display(display), keeps_focus != 0);
+    }
+}
+
+/// # Safety
+/// bridge は生きているブリッジ
+#[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_set_mode(bridge: *mut Bridge, display: u32, direct: c_int) {
     // SAFETY: 呼ぶ側の約束どおり
     if let Some(bridge) = unsafe { self::bridge(bridge) } {
