@@ -49,7 +49,7 @@ fn line(entry: &TargetEntry) -> String {
             .window_class
             .clone()
             .unwrap_or_else(|| targets::UNKNOWN.to_string()),
-        field.join("，"),
+        field.join("、"),
         flags.join(" "),
     ]
     .join(" | ")
@@ -95,11 +95,11 @@ mod tests {
         assert_eq!(lines[0], targets::COPY_HINT);
         assert_eq!(
             lines[2],
-            "javaw.exe | GLFW30 | 入力欄あり，排他のフルスクリーン | dynamic=0x0 static=0x4 active=0x2"
+            "javaw.exe | GLFW30 | 入力欄あり、排他のフルスクリーン | dynamic=0x0 static=0x4 active=0x2"
         );
         assert_eq!(
             lines[3],
-            "不明 | 不明 | 入力欄なし，キーボード無効，空の入力欄 | "
+            "不明 | 不明 | 入力欄なし、キーボード無効、空の入力欄 | "
         );
     }
 
