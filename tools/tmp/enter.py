@@ -62,9 +62,10 @@ class Engine:
             if r['id']==s.n: break
         b=r['body']; s.wake=(b.get('state') or {}).get('wakeAfterMilliseconds'); s.at=time.perf_counter()
         for o in b.get('operations') or []:
+            if o.get('type')=='setComposition': s.shown=''.join(g.get('text','') for g in o.get('segments') or [])
             if o.get('type')=='commit': s.before=(s.before+o.get('text',''))[-100:]; s.text+=o.get('text','')
         return b
-    text=''
+    text=''; shown=''
     def ctx(s): return {'applicationId':'notepad.exe','isSecure':False,'precedingText':s.before,'caret':{'x':200,'y':200,'width':1,'height':20}}
     def until(s,t):  # t まで待つ．そのあいだ，頼まれた間隔で wake を送る
         while True:
@@ -85,6 +86,31 @@ print('CPU',os.environ.get('PROCESSOR_IDENTIFIER'),os.cpu_count(),flush=True)
 for v,exe in V.items():  # 初めの起動で辞書などのハッシュの確認を済ませ，その状態を毎回の始めに使う
     e=Engine(exe,W+'\\t-'+v); time.sleep(50); e.key({'kind':'character','text':'a'},time.perf_counter()); e.key({'kind':'escape'},time.perf_counter()+.1); time.sleep(3); e.close()
 modes=[('30ms',.075,.03),('75ms',.075,.075),('200ms',.075,.2),('500ms',.075,.5),('1500ms',.075,1.5)]  # 名前, 字の間隔, 最後の字から Enter まで
+if os.environ.get('FIRST')=='2':
+    # 合議のモデルの読み込みが間に合う前・途中・あとの Space と Enter で，見せる文と確定する文が版で変わらないか．1 文ごとに起動し直す
+    X=['watasinoyakujanaiyo','itousannharaigetukarakaihatutiimuniidousimasu','kikaiwomitehanasu','atuihiniatuiotyawonomu','kareniawasetekotaewokaeru','kyouhaiitenkidesune']
+    P=[(x,k,g) for x in X for k in ('space','enter') for g in (.075,.17,.25,.4,.8)]; bad=0
+    for n,(x,k,g) in enumerate(P):
+        z={}
+        for v in (list(V) if n%2==0 else list(V)[::-1]):
+            d=f'{W}\\s-{v}'; shutil.rmtree(d,ignore_errors=True); shutil.copytree(W+'\\t-'+v,d); e=Engine(V[v],d); time.sleep(10); e.shown=e.text=''; t=time.perf_counter()+.05
+            for ch in x: e.key({'kind':'character','text':ch},t); t+=.075
+            before=e.shown; a=e.key({'kind':k},t+g-.075); z[v]=[before,e.shown,None]
+            if k=='space': z[v][1]=e.shown; e.key({'kind':'enter'},time.perf_counter()+.3)
+            z[v][2]=e.text; out.write(json.dumps({'v':v,'x':x,'key':k,'gap':g,'ms':a[1],'shown':z[v]},ensure_ascii=False)+'\n'); out.flush(); e.close()
+        same=len({json.dumps(y[1:],ensure_ascii=False) for y in z.values()})==1; bad+=not same; print('同じ' if same else '違う',x,k,g,json.dumps(z,ensure_ascii=False),flush=True)
+    full={}
+    for v in V:
+        d=f'{W}\\f-{v}'; shutil.copytree(W+'\\t-'+v,d); e=Engine(V[v],d); time.sleep(20); full[v]=[]
+        for i,x in enumerate([x for L in S.values() for x in L]*5):
+            m,gap,rest=modes[(i+i//30)%len(modes)]; e.text=''; t=time.perf_counter()+.05
+            for ch in x: e.key({'kind':'character','text':ch},t); t+=gap
+            if i%2: e.key({'kind':'space'},t+rest-gap); e.key({'kind':'enter'},time.perf_counter()+.2)
+            else: e.key({'kind':'enter'},t+rest-gap)
+            full[v].append(e.text); e.until(time.perf_counter()+.5)
+        e.close()
+    F=list(full.values()); line=f'1 文目 {len(P)} 通りのうち違う {bad}．続けて打った {len(F[0])} 文のうち違う {sum(len({f[i] for f in F})>1 for i in range(len(F[0])))}: '+' / '.join(str([f[i] for f in F]) for i in range(len(F[0])) if len({f[i] for f in F})>1)
+    print(line); open(W+'\\summary.txt','w',encoding='utf-8').write(line+'\n'); sys.exit()
 for r in range(RUNS):
     names=list(V); names=names[r%len(names):]+names[:r%len(names)]
     for v in names:
