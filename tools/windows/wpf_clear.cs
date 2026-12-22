@@ -119,12 +119,12 @@ static class Program {
             // 打ってすぐ Enter を押し，返事が遅いあいだ何も押さずに待つ．そのあと，次の文字を打つ
             Type("kyouhaiitenkidesune"); Log("打った"); Press(0x0D);
             var clock = System.Diagnostics.Stopwatch.StartNew(); string last = null;
-            while (clock.ElapsedMilliseconds < 40000) {
+            while (clock.ElapsedMilliseconds < 240000 && !(clock.ElapsedMilliseconds > 5000 && committed > 0)) {
                 string now = Text() + " | 確定 " + Counts();
                 if (now != last) { Console.WriteLine("+" + clock.ElapsedMilliseconds + " ms\t" + now); Console.Out.Flush(); last = now; }
                 Thread.Sleep(20);
             }
-            Log("待った"); Type("a"); Press(0x0D); Thread.Sleep(15000); Log("次の字のあと");
+            Log("待った"); Type("a"); Press(0x0D); Thread.Sleep(60000); Log("次の字のあと");
         } else if (mode == "soon" || mode == "restart") {
             if (mode == "restart") {
                 Type("ka"); Press(0x0D); Thread.Sleep(300);
