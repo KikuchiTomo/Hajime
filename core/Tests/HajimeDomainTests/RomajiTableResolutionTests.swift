@@ -471,6 +471,49 @@ struct RomajiResolutionEquivalenceTests {
         #expect(steps > 40_000)
     }
 
+    @Test("R-05: 2 つ以上続けて打った w は，打ち切れば打ったとおり．w と綴りになるキーが続けば促音，ならなければ w を残して続きを読む", arguments: [
+        // w が 1 つなら今までどおり
+        ("w", "w"), ("wa", "わ"), ("omosiroiw", "おもしろいw"), ("wdesu", "wです"),
+        // 打ち切ったとき
+        ("ww", "ww"), ("wwww", "wwww"), ("omosiroiwww", "おもしろいwww"),
+        // 母音か，w で始まる綴りが続くとき
+        ("wwa", "っわ"), ("wwwa", "っっわ"), ("wwi", "っうぃ"), ("wwha", "っうぁ"), ("wwwo", "っっを"),
+        // ほかのキーが続くとき
+        ("wwk", "wwk"), ("wwka", "wwか"), ("wwwdesu", "wwwです"), ("wwwyabai", "wwwやばい"), ("www-", "wwwー"), ("wwwnn", "wwwん"),
+        ("wwwtte", "wwwって"),
+        // ほかの子音の重ね打ちは変えない
+        ("kitte", "きって"), ("kkk", "っっk"),
+    ])
+    func repeatedW(keys: String, reading: String) {
+        for table in [RomajiTable.standard, tableDrivenStandard] {
+            let composition = compose(keys, table: table)
+            #expect(composition.conversionReading == reading)
+            #expect(composition.displayReading == reading)
+        }
+    }
+
+    @Test("R-05: 続けて打った w は Backspace で 1 つずつ消せる．続きのキーを消したら，打ちかけの w に戻る")
+    func deletesRepeatedW() {
+        for table in [RomajiTable.standard, tableDrivenStandard] {
+            var composition = compose("omoiwwwd", table: table)
+            composition.deleteBackward()
+            #expect(composition.displayReading == "おもいwww")
+            composition.insertRomaji("a")
+            #expect(composition.displayReading == "おもいっっわ")
+            composition = compose("omoiwww", table: table)
+            composition.deleteBackward()
+            composition.deleteBackward()
+            composition.insertRomaji("a")
+            #expect(composition.displayReading == "おもいわ")
+        }
+    }
+
+    @Test("R-05: 「ww」に別の読みを割り当てた表では，その読みを使う")
+    func repeatedWWithOwnSpelling() {
+        let table = RomajiTable.standard(adding: [RomajiRule(keys: "ww", kana: "笑")])
+        #expect(compose("ww", table: table).conversionReading == "笑")
+    }
+
     @Test("R-05: よく打つ文でも，表だけでの解決はこれまでの解決と同じになる", arguments: [
         "kyouhaiitenkidesune", "konnnitiha", "kissatendematteimasu", "gakkounisshinitchokusen", "shinbunwoyonndeimasu",
         "pythondekaku", "arigatougozaimasita", "zenninnnokinnyuukikan", "han'inosinjitu", "wwwtte", "xtsuxn",
