@@ -180,7 +180,7 @@ struct SyncMergeTests {
         #expect(Settings.fieldNames.subtracting(try object().keys) == Settings.fieldNamesOmittedWhenNil)
         let black = try #require(HexColor("#000000"))
         let white = try #require(HexColor("#FFFFFF"))
-        let theme = CustomTheme(id: "t", name: "夕焼け", base: .automatic, surface: white, text: black, textMuted: black, selection: black,
+        let theme = CustomTheme(id: "t", name: "夕焼け", base: .automatic, surface: white, text: black, textDetail: white, textMuted: black, selection: black,
                                 selectionText: white, correction: black, line: black)
         let local = try object {
             $0.customThemes = [theme]

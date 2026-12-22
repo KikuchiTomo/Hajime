@@ -1354,8 +1354,9 @@ final class BranchView: NSView {
         let badge = NSRect(x: badgeX.rounded(), y: (rect.midY - Glass.badgeSize / 2).rounded(), width: Glass.badgeSize, height: Glass.badgeSize)
         if theme.isRounded, !row.isPlain { BranchMapDrawing.drawBadgeBox(badge, theme: theme, selected: solid) }
         GlassDrawing.drawLabel(row.badge, color: mutedColor, in: badge, theme: theme)
+        let detailColor = (solid ? theme.selectionDetail : theme.textDetail).withAlphaComponent(row.isSelected ? 1 : row.opacity)
         let line = CandidateDetailDrawing.line(row.text, attributes: [.font: candidateFont, .foregroundColor: textColor], detail: row.detail,
-                                               detailAttributes: [.font: labelFont, .foregroundColor: mutedColor])
+                                               detailAttributes: [.font: labelFont, .foregroundColor: detailColor])
         let icon: CGFloat = row.command == nil ? 0 : CommandDrawing.width
         let contentWidth = icon + line.size().width.rounded(.up)
         let contentX = direction > 0 ? badge.maxX + Glass.badgeGap : badge.minX - Glass.badgeGap - contentWidth

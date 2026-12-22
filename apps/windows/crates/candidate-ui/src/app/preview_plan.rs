@@ -11,7 +11,7 @@ const BLEED: f32 = 1.0;
 /// 見本に描く候補のウィンドウ
 #[derive(Debug, Clone, Copy)]
 pub enum Shown<'a> {
-    /// 外観の見本の分岐図(sample::branch)
+    /// 外観の見本の分岐図(sample::theme_branch)
     Sample,
     Branch(&'a ipc::BranchMap),
     List(&'a ipc::CandidateList),
@@ -45,7 +45,7 @@ pub(super) fn scene(
 ) -> scene::Scene {
     let look = Look::new(theme, font_size);
     match shown {
-        Shown::Sample => scene::branch_map(&sample::branch(), &look, measure),
+        Shown::Sample => scene::branch_map(&sample::theme_branch(), &look, measure),
         Shown::Branch(map) => scene::branch_map(map, &look, measure),
         Shown::List(list) => scene::candidate_list(list, &look, measure),
         Shown::CompactList(list) => scene::candidate_list(

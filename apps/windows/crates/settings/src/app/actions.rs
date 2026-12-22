@@ -2155,6 +2155,7 @@ fn preset_theme(
         [
             ("surface", hex(resolved.surface)),
             ("text", hex(resolved.text)),
+            ("textDetail", hex(resolved.text_detail)),
             ("textMuted", hex(resolved.text_muted)),
             ("selection", hex(resolved.selection)),
             ("selectionText", hex(resolved.selection_text)),

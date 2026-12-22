@@ -1057,6 +1057,7 @@
       "kind": "enum",
       "cases": [
         "text",
+        "textDetail",
         "textMuted",
         "selectionText",
         "correction"
@@ -3303,6 +3304,10 @@
         {
           "name": "text",
           "type": "Color"
+        },
+        {
+          "name": "textDetail",
+          "type": "Color?"
         },
         {
           "name": "textMuted",

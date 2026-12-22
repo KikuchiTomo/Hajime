@@ -1117,6 +1117,7 @@ extension WireKeymapReport: CustomStringConvertible, CustomDebugStringConvertibl
 
 public enum WireContrastPair: String, Sendable, Equatable, Codable, CaseIterable {
     case text
+    case textDetail
     case textMuted
     case selectionText
     case correction
@@ -2940,6 +2941,7 @@ public struct WireCustomTheme: Sendable, Equatable, Codable {
     public var base: String
     public var surface: WireColor
     public var text: WireColor
+    public var textDetail: WireColor?
     public var textMuted: WireColor
     public var selection: WireColor
     public var selectionText: WireColor
@@ -2949,10 +2951,11 @@ public struct WireCustomTheme: Sendable, Equatable, Codable {
     public var cornerRadius: Double
     public var straightBranches: Bool
 
-    public init(base: String, surface: WireColor, text: WireColor, textMuted: WireColor, selection: WireColor, selectionText: WireColor, correction: WireColor, line: WireColor, fontName: String? = nil, cornerRadius: Double, straightBranches: Bool) {
+    public init(base: String, surface: WireColor, text: WireColor, textDetail: WireColor? = nil, textMuted: WireColor, selection: WireColor, selectionText: WireColor, correction: WireColor, line: WireColor, fontName: String? = nil, cornerRadius: Double, straightBranches: Bool) {
         self.base = base
         self.surface = surface
         self.text = text
+        self.textDetail = textDetail
         self.textMuted = textMuted
         self.selection = selection
         self.selectionText = selectionText

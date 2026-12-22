@@ -25,6 +25,7 @@ pub const NAME: &str = "customTheme.name";
 pub const COLORS: &[(&str, &str)] = &[
     ("customTheme.surface", more::SURFACE),
     ("customTheme.text", more::TEXT),
+    ("customTheme.textDetail", more::TEXT_DETAIL),
     ("customTheme.textMuted", more::TEXT_MUTED),
     ("customTheme.selection", more::SELECTION),
     ("customTheme.selectionText", more::SELECTION_TEXT),
@@ -36,7 +37,7 @@ pub const BRANCH_STYLE: &str = "customTheme.branchStyle";
 pub const FONT_NAME: &str = "customTheme.fontName";
 
 /// 読みやすさを確かめる組み合わせの数(ipc::ContrastPair の数．編集の画面の知らせの行の数)
-pub const CONTRAST_PAIRS: usize = 4;
+pub const CONTRAST_PAIRS: usize = 5;
 
 pub fn is_theme_path(path: &str) -> bool {
     path.starts_with(PREFIX)
@@ -60,10 +61,37 @@ pub fn entries(themes: Option<&Value>) -> Vec<Entry> {
             Some(Entry {
                 id: element.get("id")?.as_str()?.to_string(),
                 name: element.get("name")?.as_str()?.to_string(),
-                value: element.clone(),
+                value: with_text_detail(element),
             })
         })
         .collect()
+}
+
+/// 説明の文字の色が無いテーマ(この色が無いバージョンで作ったものと，既定のままのもの)に，補助の文字から決まる色を入れる．
+/// 編集の画面で，補助の文字を変えても説明の文字が一緒に変わらないようにする(macOS の CustomTheme と同じ)
+fn with_text_detail(theme: &Value) -> Value {
+    use candidate_ui::theme::{default_text_detail, Color};
+    let mut theme = theme.clone();
+    let color = |name: &str| {
+        let (red, green, blue) = rgb(theme.get(name)?.as_str()?)?;
+        Some(Color::rgb(tokens::Rgb { red, green, blue }))
+    };
+    let detail = match (
+        theme.get("textDetail"),
+        color("text"),
+        color("textMuted"),
+        color("surface"),
+    ) {
+        (None, Some(text), Some(muted), Some(surface)) => {
+            let detail = default_text_detail(text, muted, surface);
+            hex(detail.red, detail.green, detail.blue)
+        }
+        _ => return theme,
+    };
+    if let Some(element) = theme.as_object_mut() {
+        element.insert("textDetail".into(), Value::String(detail));
+    }
+    theme
 }
 
 /// 使っているカスタムテーマの名前．使っていなければ None
@@ -207,6 +235,7 @@ pub fn saved(
 pub fn warns(path: &str, pairs: &[ContrastPair]) -> bool {
     let pair = match field(path) {
         "text" => ContrastPair::Text,
+        "textDetail" => ContrastPair::TextDetail,
         "textMuted" => ContrastPair::TextMuted,
         "selection" | "selectionText" => ContrastPair::SelectionText,
         "correction" => ContrastPair::Correction,
@@ -219,6 +248,7 @@ pub fn warns(path: &str, pairs: &[ContrastPair]) -> bool {
 pub fn issue_text(issue: &ContrastIssue) -> String {
     let (name, ground) = match issue.pair {
         ContrastPair::Text => (more::TEXT, more::SURFACE),
+        ContrastPair::TextDetail => (more::TEXT_DETAIL, more::SURFACE),
         ContrastPair::TextMuted => (more::TEXT_MUTED, more::SURFACE),
         ContrastPair::SelectionText => (more::SELECTION_TEXT, more::SELECTION),
         ContrastPair::Correction => (more::CORRECTION, more::SURFACE),
@@ -246,7 +276,7 @@ pub fn from_colors(
     id: String,
     name: String,
     base: &str,
-    colors: [(&str, String); 7],
+    colors: [(&str, String); 8],
     corner_radius: f64,
 ) -> Map<String, Value> {
     let mut theme = Map::new();
@@ -284,6 +314,7 @@ pub fn to_wire(value: &Value) -> Option<ipc::CustomTheme> {
         base: value.get("base")?.as_str()?.to_string(),
         surface: color("surface")?,
         text: color("text")?,
+        text_detail: color("textDetail"),
         text_muted: color("textMuted")?,
         selection: color("selection")?,
         selection_text: color("selectionText")?,
@@ -375,6 +406,32 @@ mod tests {
         assert_eq!(values[FONT_NAME], "Meiryo UI");
         assert_eq!(values[BRANCH_STYLE], "straight");
         assert_eq!(draft_values(&themes()[0])[FONT_NAME], "");
+    }
+
+    #[test]
+    fn 説明の文字が無いテーマは補助の文字から決めた色で編集する() {
+        let mut list = themes();
+        list[1]["textMuted"] = json!("#000000");
+        list[1]["textDetail"] = json!("#112233");
+        let read = entries(Some(&list));
+        // 補助の文字と同じ色から始め，補助の文字を変えても変わらない
+        let mut draft = read[0].value.clone();
+        assert_eq!(draft["textDetail"], "#C9A68F");
+        edit(&mut draft, "customTheme.textMuted", &json!("#FFFFFF")).unwrap();
+        assert_eq!(draft_values(&draft)["customTheme.textDetail"], "#C9A68F");
+        // 選んだ色はそのまま渡す
+        assert_eq!(
+            to_wire(&read[1].value).unwrap().text_detail,
+            Some(ipc::Color {
+                red: 0x11,
+                green: 0x22,
+                blue: 0x33
+            })
+        );
+        // 補助の文字が文字と同じ色なら薄くする
+        list[1].as_object_mut().unwrap().remove("textDetail");
+        assert_ne!(entries(Some(&list))[1].value["textDetail"], "#000000");
+        assert!(warns("customTheme.textDetail", &[ContrastPair::TextDetail]));
     }
 
     #[test]
