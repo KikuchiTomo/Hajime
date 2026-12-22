@@ -79,10 +79,11 @@ enum OnboardingReplay {
                 panel["meaning"] = list.homophone.map(meaning)
                 json["list"] = panel
             }
-            if let note = note ?? lattice?.note ?? list?.note {
+            // 見出しの無い知らせは，キーの案内
+            if let note = note ?? lattice?.note ?? list?.note, !note.title.isEmpty {
                 json["note"] = ["tone": note.tone.rawValue, "title": note.title, "text": note.subject ?? "", "key": note.key ?? "", "action": note.keyAction ?? ""]
             }
-            if let prediction { json["prediction"] = prediction.typed + prediction.completion }
+            if let prediction { json["prediction"] = ["typed": prediction.typed, "completion": prediction.completion] }
             return json
         }
 
@@ -199,6 +200,8 @@ enum OnboardingReplay {
                 for character in step.text ?? "" { _ = probe.press(character == " " ? .space : .character(character)) }
                 if let keys = step.keys {
                     let (key, modifiers) = try event(keys)
+                    // 候補を出した直後の番号は，並べ替える前の並びで選ぶ．見本の人は，見てから押す
+                    RunLoop.main.run(until: Date().addingTimeInterval(Double(DefaultSettings.numberKeyReactionMilliseconds) / 1000))
                     _ = probe.press(key, modifiers)
                 }
                 let current = probe
