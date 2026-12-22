@@ -27,4 +27,6 @@ for name in ['OnSetFocus', 'OnKillThreadFocus', 'OnSetThreadFocus', 'Deactivate'
     s = re.sub(r'(\n    fn ' + name + r'\((?:[^{;]*)\{\n)', lambda m: m[1] + f'        ipc::client::trace("{name}");\n', s)
 s = s.replace('        let has_composition = self.inner.borrow().composition.is_some();\n        if refusal::is_refused(starts, requested.is_err()',
  '        let has_composition = self.inner.borrow().composition.is_some();\n        ipc::client::trace(&format!("edit starts={starts} error={} composition={has_composition}", requested.is_err()));\n        if refusal::is_refused(starts, requested.is_err()', 1)
+s = s.replace('        if let Some(mark) = keyboard::replay_mark() {\n', '        if let Some(mark) = keyboard::replay_mark() {\n            ipc::client::trace("MARK");\n')
+s = s.replace('        let sent = keyboard::replay(&strokes);\n', '        ipc::client::trace(&format!("REPLAY {}", strokes.len()));\n        let sent = keyboard::replay(&strokes);\n')
 open(p, 'w', encoding='utf-8').write(s)
