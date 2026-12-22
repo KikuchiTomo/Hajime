@@ -287,6 +287,26 @@ private final class CollectedVerificationRecord: VerificationRecordStoring, @unc
 
 #if os(Windows)
 private let stopRunningArgument = "--stop-running"
+/// インストーラーが，古い版のエンジンを止めてすぐに起動するときの引数(apps/windows/installer/hajime.wxs の SwitchStart)
+private let waitForPreviousArgument = "--wait-for-previous"
+/// 古い版のパイプが空くのを待つ上限．止まったプロセスのパイプは，ふつうはすぐに空く
+private let previousEngineWait = Duration.seconds(15)
+private let previousEnginePoll = 0.05
+
+/// 名前付きパイプで待ち受ける．古い版を止めた直後に起動したときは，古い版のパイプが空くまで少し待つ．
+/// 学習と設定のファイルは，パイプを取ったあとで開くので，古い版と新しい版が同時に書くことはない
+private func listen(_ name: String) throws(NamedPipeError) -> NamedPipeListener {
+    let waits = CommandLine.arguments.dropFirst().first == waitForPreviousArgument
+    let deadline = ContinuousClock.now + previousEngineWait
+    while true {
+        do {
+            return try NamedPipeListener(name: name)
+        } catch {
+            guard waits, error.isAlreadyRunning, ContinuousClock.now < deadline else { throw error }
+        }
+        Thread.sleep(forTimeInterval: previousEnginePoll)
+    }
+}
 #endif
 
 @MainActor
@@ -302,8 +322,8 @@ func run() -> Int32 {
     let engineListener: NamedPipeListener
     let windowListener: NamedPipeListener
     do {
-        engineListener = try NamedPipeListener(name: NamedPipeName.engine())
-        windowListener = try NamedPipeListener(name: NamedPipeName.candidateWindow())
+        engineListener = try listen(NamedPipeName.engine())
+        windowListener = try listen(NamedPipeName.candidateWindow())
     } catch where error.isAlreadyRunning {
         return 0
     } catch {
