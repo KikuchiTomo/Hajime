@@ -740,34 +740,6 @@
       "body": "英単語の表記は、日本語の候補とあわせて表示されます。",
       "set": ["englishWordCandidates", "commonEnglishWordPosition"],
       "more": ["otherEnglishWordPosition", "otherEnglishWordMinimumLength"],
-      "vars": {
-        "lp0": {
-          "of": "commonEnglishWordPosition",
-          "map": {
-            "2": { "k": "list", "a": ["ピアノで"], "s": 0 },
-            "3": { "k": "list", "a": ["ピアノで"], "s": 0 },
-            "4": { "k": "list", "a": ["ピアノで"], "s": 0 },
-            "5": { "k": "list", "a": ["ピアノで"], "s": 0 },
-            "6": { "k": "list", "a": ["ピアノで"], "s": 0 },
-            "7": { "k": "list", "a": ["ピアノで"], "s": 0 },
-            "8": { "k": "list", "a": ["ピアノで"], "s": 0 },
-            "9": { "k": "list", "a": ["ピアノで"], "s": 0 }
-          }
-        },
-        "lp1": {
-          "of": "commonEnglishWordPosition",
-          "map": {
-            "2": { "k": "list", "a": ["ピアノで"], "s": 1 },
-            "3": { "k": "list", "a": ["ピアノで"], "s": 2 },
-            "4": { "k": "list", "a": ["ピアノで"], "s": 3 },
-            "5": { "k": "list", "a": ["ピアノで"], "s": 4 },
-            "6": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 0 },
-            "7": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 1 },
-            "8": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 2 },
-            "9": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 3 }
-          }
-        }
-      },
       "scenes": [
         {
           "when": { "englishWordCandidates": false },
@@ -783,8 +755,8 @@
             { "type": "pianode" },
             { "wait": 300 },
             { "m": "ピアノで", "ms": 400 },
-            { "cap": "Space で変換", "key": "Space", "m": "*ピアノで", "p": "{{lp0}}", "ms": 1100 },
-            { "cap": "英単語の候補を選択", "key": "Down", "m": "*pianoで", "p": "{{lp1}}", "ms": 1700 }
+            { "cap": "Space で変換", "key": "Space", "m": "*ピアノで", "p": { "k": "list", "a": ["ピアノで", "pianoで", "Pianoで"], "s": 0 }, "ms": 1100 },
+            { "cap": "英単語の候補を選択", "key": "Down", "m": "*pianoで", "p": { "k": "list", "a": ["ピアノで", "pianoで", "Pianoで"], "s": 1 }, "ms": 1700 }
           ]
         }
       ]
@@ -795,26 +767,26 @@
       "title": "入力中の予測",
       "body": "予測は、入力中の語句の続きを表示し、Tab で選択できます。",
       "look": "chat",
-      "bubble": "次は何を見る？",
+      "bubble": "明日から参加します。",
       "set": ["predictionDisplay", "predictionKeepsComposing"],
       "more": ["predictionDelay", "predictionPrefersHistory", "predictionFromCorrection", "hiddenPredictions"],
       "os": { "all": "表示中の予測は、{Ctrl+Backspace} で以後の表示から除外できます。" },
       "ops": [{ "key": "Tab", "text": "予測を選択" }, { "key": "Backspace", "text": "選択した予測を取り消し" }],
       "see": ["suggest"],
-      "try": { "input": "epi", "text": "入力後に Tab で選択" },
+      "try": { "input": "yorosi", "text": "入力後に Tab で選択" },
       "show": { "predictionDisplay": "always" },
       "scenes": [
-        { "when": { "predictionDisplay": "off" }, "steps": [{ "cap": "予測は非表示", "type": "epi", "slow": 1.6 }, { "ms": 2200 }] },
+        { "when": { "predictionDisplay": "off" }, "steps": [{ "cap": "予測は非表示", "type": "yorosi", "slow": 1.6 }, { "ms": 2200 }] },
         {
           "when": { "predictionDisplay": "whenLiveConversionOff", "liveConversion": true },
-          "steps": [{ "cap": "ライブ変換がオンの場合は非表示", "type": "epi", "slow": 1.6 }, { "ms": 2200 }]
+          "steps": [{ "cap": "ライブ変換がオンの場合は非表示", "type": "yorosi", "slow": 1.6 }, { "ms": 2200 }]
         },
         {
           "steps": [
-            { "cap": "語句の先頭を入力", "type": "epi", "slow": 1.6 },
-            { "cap": "語句の続きを予測", "p": { "k": "predict", "text": "エピソード" }, "ms": 1300 },
-            { "cap": "Tab で予測を選択", "key": "Tab", "m": "エピソード", "p": null, "ms": 1100 },
-            { "cap": "Backspace で読みに復元", "key": "Backspace", "m": "_えぴ", "ms": 1400 }
+            { "cap": "語句の先頭を入力", "type": "yorosi", "slow": 1.6 },
+            { "cap": "語句の続きを予測", "p": { "k": "predict", "typed": "よろし", "text": "く" }, "ms": 1300 },
+            { "cap": "Tab で予測を選択", "key": "Tab", "m": "よろしく", "p": { "k": "predict", "typed": "よろしく", "text": "ね" }, "ms": 1100 },
+            { "cap": "Backspace で読みに復元", "key": "Backspace", "m": "_よろし", "p": { "k": "predict", "text": "宜しく" }, "ms": 1400 }
           ]
         }
       ]
@@ -839,10 +811,11 @@
         {
           "steps": [
             { "cap": "入力中に候補を表示", "type": "hasi", "slow": 1.6 },
-            { "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": -1, "foot": "", "hint": ["Down", "選択"] }, "ms": 1200 },
-            { "cap": "↓ で候補を選択", "key": "Down", "m": "*橋", "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": 0 }, "ms": 700 },
-            { "key": "Down", "m": "*走", "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": 1 }, "ms": 500 },
-            { "key": "Down", "m": "*箸", "p": { "k": "list", "a": ["橋", "走", "箸", "はし", "端"], "s": 2 }, "ms": 1000 },
+            { "p": { "k": "list", "a": ["橋", "はし", "端", "箸", "走"], "s": -1, "foot": "", "hint": ["Down", "選択"] }, "ms": 1200 },
+            { "cap": "↓ で候補を選択", "key": "Down", "m": "*橋", "p": { "k": "list", "a": ["橋", "はし", "端", "箸", "走"], "s": 0 }, "ms": 700 },
+            { "key": "Down", "m": "*はし", "p": { "k": "list", "a": ["橋", "はし", "端", "箸", "走"], "s": 1 }, "ms": 400 },
+            { "key": "Down", "m": "*端", "p": { "k": "list", "a": ["橋", "はし", "端", "箸", "走"], "s": 2 }, "ms": 400 },
+            { "key": "Down", "m": "*箸", "p": { "k": "list", "a": ["橋", "はし", "端", "箸", "走"], "s": 3 }, "ms": 1000 },
             { "key": "Enter", "c": "箸", "ms": 1000 }
           ]
         }
@@ -966,7 +939,8 @@
       "scenes": [
         {
           "when": { "autoClosingBrackets": false },
-          "steps": [{ "cap": "開き括弧のみを入力", "key": "[", "m": "「", "ms": 600 }, { "m": "「はい", "ms": 700 }, { "key": "]", "m": "「はい」", "ms": 1800 }]
+          "steps": [{ "cap": "開き括弧のみを入力", "key": "[", "m": "「", "ms": 600 }, { "type": "hai", "pre": "「" },
+            { "m": "「はい", "ms": 700 }, { "key": "]", "m": "「はい」", "ms": 1800 }]
         },
         {
           "steps": [
@@ -1101,33 +1075,41 @@
       "body": "候補には、誤った読みや綴りの正しい語句も表示されます。",
       "set": ["misreadings", "looseReadings", "phoneticSpelling"],
       "try": { "input": "syanbu-", "text": "入力後に Space で変換" },
+      "os": { "all": "見本は、候補の表示が「一覧」の場合の動作です。" },
       "keepList": true,
+      "asList": true,
       "vars": {
         "a": {
           "of": "misreadings",
-          "map": { "true": { "k": "list", "a": ["雰囲気", "ふいんき", "フインキ"], "s": 0 }, "false": { "k": "list", "a": ["ふいんき", "フインキ"], "s": 0 } }
+          "map": { "true": { "k": "note", "tone": "suggest", "title": "もしかして", "text": "アボカド", "key": "Tab", "act": "修正" }, "false": null }
         },
-        "am": { "of": "misreadings", "map": { "true": "*雰囲気", "false": "*ふいんき" } },
         "b": {
           "of": "looseReadings",
-          "map": { "true": { "k": "list", "a": ["シャンブー", "シャンboo", "シャンプー"], "s": 2 }, "false": { "k": "list", "a": ["シャンブー", "シャンboo"], "s": 0 } }
+          "map": { "true": { "k": "list", "a": ["シャンブー", "シャン部ー", "シャンプー"], "s": 2 }, "false": { "k": "list", "a": ["シャンブー"], "s": 0 } }
         },
+        "bk": { "of": "looseReadings", "map": { "true": ["Down", "Down"], "false": null } },
+        "ck": { "of": "phoneticSpelling", "map": { "true": ["Down", "Down"], "false": null } },
+        "b0": { "of": "looseReadings", "map": { "true": { "k": "list", "a": ["シャンブー"], "s": 0 }, "false": { "k": "list", "a": ["シャンブー"], "s": 0 } } },
         "bm": { "of": "looseReadings", "map": { "true": "*シャンプー", "false": "*シャンブー" } },
         "c": {
           "of": "phoneticSpelling",
-          "map": { "true": { "k": "list", "a": ["ココア", "ここあ", "心愛", "cocoa"], "s": 3 }, "false": { "k": "list", "a": ["ココア", "ここあ", "心愛"], "s": 0 } }
+          "map": { "true": { "k": "list", "a": ["ココア", "ここあ", "cocoa"], "s": 2 }, "false": { "k": "list", "a": ["ココア"], "s": 0 } }
         },
+        "c0": { "of": "phoneticSpelling", "map": { "true": { "k": "list", "a": ["ココア"], "s": 0 }, "false": { "k": "list", "a": ["ココア"], "s": 0 } } },
         "cm": { "of": "phoneticSpelling", "map": { "true": "*cocoa", "false": "*ココア" } }
       },
       "scenes": [
         {
           "steps": [
-            { "cap": "読み違い", "type": "fuinki" },
-            { "key": "Space", "m": "{{am}}", "p": "{{a}}", "ms": 1500 },
+            { "cap": "読み違い", "type": "abogado" },
+            { "wait": 400 },
+            { "m": "アボガド", "p": "{{a}}", "ms": 1700 },
             { "m": "", "p": null, "cap": "誤って記憶したカタカナ語", "type": "syanbu-" },
-            { "key": "Space", "m": "{{bm}}", "p": "{{b}}", "ms": 1500 },
+            { "key": "Space", "m": "*シャンブー", "p": "{{b0}}", "ms": 800 },
+            { "key": "{{bk}}", "m": "{{bm}}", "p": "{{b}}", "ms": 1600 },
             { "m": "", "p": null, "cap": "発音から推定した英単語", "type": "kokoa" },
-            { "key": "Space", "m": "{{cm}}", "p": "{{c}}", "ms": 1700 }
+            { "key": "Space", "m": "*ココア", "p": "{{c0}}", "ms": 800 },
+            { "key": "{{ck}}", "m": "{{cm}}", "p": "{{c}}", "ms": 1600 }
           ]
         }
       ]
@@ -1143,7 +1125,7 @@
       "scenes": [
         {
           "when": { "handShiftCorrection": false },
-          "steps": [{ "cap": "右に 1 キーずれた「ありがとう」の入力", "lit": "stohsypi" }, { "cap": "オフの場合は修正なし", "ms": 2200 }]
+          "steps": [{ "cap": "右に 1 キーずれた「ありがとう」の入力", "lit": "stohsypi" }, { "wait": 800 }, { "cap": "オフの場合は別の語句に修正", "m": "~少々", "p": { "k": "note", "tone": "fix", "title": "修正", "text": "stohsypi", "key": "Esc", "act": "元に戻す" }, "ms": 2200 }]
         },
         {
           "steps": [
@@ -1166,14 +1148,20 @@
       "ops": [{ "key": "Tab", "text": "別の候補に入れ替え" }, { "key": "Shift+Tab", "text": "入れ替えを取り消し" }, { "key": "Esc", "text": "すべて元に戻す" }],
       "see": ["jump"],
       "scenes": [
-        { "when": { "rereading": false }, "steps": [{ "cap": "オフの場合は表示なし", "m": "新しい制度を志向する", "ms": 2600 }] },
+        {
+          "when": { "rereading": false },
+          "steps": [
+            { "type": "ijouwohakkennsuru" },
+            { "wait": 400 },
+            { "cap": "オフの場合は表示なし", "m": "異常を発見する", "ms": 2600 }
+          ]
+        },
         {
           "steps": [
-            { "type": "atarasiiseidowosikousuru" },
+            { "type": "ijouwohakkennsuru" },
             { "wait": 400 },
-            { "m": "新しい制度を志向する", "ms": 900 },
-            { "cap": "下線と別の候補を表示", "m": "新しい|制度を|?志向する", "p": { "k": "note", "tone": "suggest", "title": "別の候補", "text": "施行する", "key": "Tab", "act": "入れ替え", "at": 2 }, "ms": 1600 },
-            { "cap": "Tab で別の候補に変更", "key": "Tab", "m": "新しい|制度を|*施行する", "p": null, "ms": 1500 }
+            { "cap": "下線と別の候補を表示", "m": "?異常|を発見する", "p": { "k": "list", "a": ["以上"], "s": -1, "foot": "", "hint": ["Tab", "入れ替え"] }, "ms": 2200 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "異常を発見する", "ms": 1500 }
           ]
         }
       ]
@@ -1194,8 +1182,9 @@
           "steps": [
             { "m": "髪を切る", "ms": 500 },
             { "cap": "誤った候補を確定", "key": "Enter", "c": "髪を切る", "ms": 1000 },
-            { "cap": "変換中の状態に復元", "key": ["Ctrl", "Backspace"], "c": "", "m": "*髪を|切る", "p": { "k": "tree", "seg": ["髪を", "切る"], "f": 0, "v": ["かみを", "カミヲ", "ｶﾐｦ"], "a": ["髪を", "紙を", "上を", "神を", "カミを"] }, "ms": 1300 },
-            { "cap": "候補を再選択", "key": ["Down", "Down"], "m": "*紙を|切る", "p": { "k": "tree", "seg": ["髪を", "切る"], "f": 0, "v": ["かみを", "カミヲ", "ｶﾐｦ"], "a": ["髪を", "紙を", "上を", "神を", "カミを"], "lv": "cand", "s": 1 }, "ms": 1000 },
+            { "cap": "確定前の状態に復元", "key": ["Ctrl", "Backspace"], "c": "", "m": "髪を切る", "p": null, "ms": 1200 },
+            { "cap": "候補を再選択", "key": "Space", "m": "*髪を|切る", "p": { "k": "tree", "seg": ["髪を", "切る"], "f": 0, "a": ["髪を", "紙を", "上を", "神を", "カミを"] }, "ms": 800 },
+            { "key": ["Down", "Down"], "m": "*紙を|切る", "p": { "k": "tree", "seg": ["髪を", "切る"], "f": 0, "a": ["髪を", "紙を", "上を", "神を", "カミを"], "lv": "cand", "s": 1 }, "ms": 1000 },
             { "key": "Enter", "c": "紙を切る", "ms": 1200 }
           ]
         }
@@ -1339,8 +1328,8 @@
             { "type": "kokodehakimonowonugu" },
             { "wait": 300 },
             { "key": "Space", "cap": "文節の区切りが異なる場合", "m": "*ここでは|着物を|脱ぐ", "p": { "k": "tree", "seg": ["ここでは", "着物を", "脱ぐ"], "f": 0, "v": ["ここでは", "ココデハ"], "a": ["ここでは", "個々では", "ココでは", "此処では"] }, "ms": 1300 },
-            { "cap": "文節を 1 文字短縮", "key": ["Shift", "Left"], "m": "*ここで|履物を|脱ぐ", "p": { "k": "tree", "seg": ["ここで", "履物を", "脱ぐ"], "f": 0, "v": ["ここで", "ココデ"], "a": ["ここで", "個々で", "ココで", "此処で"] }, "ms": 1600 },
-            { "key": "Enter", "c": "ここで履物を脱ぐ", "ms": 1300 }
+            { "cap": "文節を 1 文字短縮", "key": ["Shift", "Left"], "m": "*ここで|履き物を|脱ぐ", "p": { "k": "tree", "seg": ["ここで", "履き物を", "脱ぐ"], "f": 0, "v": ["ここで", "ココデ"], "a": ["ここで", "個々で", "ココで", "此処で"] }, "ms": 1600 },
+            { "key": "Enter", "c": "ここで履き物を脱ぐ", "ms": 1300 }
           ]
         }
       ]
@@ -1422,9 +1411,9 @@
       "set": ["candidateGridColumns", "expandsGridOnPaging"],
       "more": ["listCandidatesPerPage"],
       "ops": [{ "key": "Opt+Down", "text": "表に展開・元の表示に戻る" }, { "key": "Left", "text": "左の列" }, { "key": "Right", "text": "右の列" }],
-      "try": { "input": "kou", "text": "変換後に {Opt+Down} で展開" },
+      "try": { "input": "ki", "text": "変換後に {Opt+Down} で展開" },
       "grid": {
-        "a": ["こう", "高", "口", "工", "好", "光", "抗", "校", "広", "紅", "行", "項", "溝", "港", "綱", "乞う", "濃う", "侯", "向", "康", "江", "荒", "請う", "洪", "講", "浩", "鋼", "功", "甲", "後", "幸", "航", "洸", "孔", "候", "皇", "稿", "考", "寇", "黄", "耕", "孝", "香", "公", "鉱", "梗", "恋う", "劫", "控", "効", "膏", "后", "羹", "恁う", "斯う", "硬", "鎬", "絳", "耿", "梱"],
+        "a": ["気", "高", "口", "工", "好", "光", "抗", "校", "広", "紅", "行", "項", "溝", "港", "綱", "乞う", "濃う", "侯", "向", "康", "江", "荒", "請う", "洪", "講", "浩", "鋼", "功", "甲", "後", "幸", "航", "洸", "孔", "候", "皇", "稿", "考", "寇", "黄", "耕", "孝", "香", "公", "鉱", "梗", "恋う", "劫", "控", "効", "膏", "后", "羹", "恁う", "斯う", "硬", "鎬", "絳", "耿", "梱"],
         "total": 277
       },
       "vars": {
@@ -1433,13 +1422,13 @@
         "list": {
           "of": "listCandidatesPerPage",
           "map": {
-            "3": { "k": "list", "a": ["こう", "高", "口"], "s": 0 },
-            "4": { "k": "list", "a": ["こう", "高", "口", "工"], "s": 0 },
-            "5": { "k": "list", "a": ["こう", "高", "口", "工", "好"], "s": 0 },
-            "6": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 },
-            "7": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 },
-            "8": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 },
-            "9": { "k": "list", "a": ["こう", "高", "口", "工", "好", "光"], "s": 0 }
+            "3": { "k": "list", "a": ["気"], "s": 0 },
+            "4": { "k": "list", "a": ["気"], "s": 0 },
+            "5": { "k": "list", "a": ["気"], "s": 0 },
+            "6": { "k": "list", "a": ["気"], "s": 0 },
+            "7": { "k": "list", "a": ["気"], "s": 0 },
+            "8": { "k": "list", "a": ["気"], "s": 0 },
+            "9": { "k": "list", "a": ["気"], "s": 0 }
           }
         },
         "grid": {
@@ -1482,8 +1471,8 @@
       "scenes": [
         {
           "steps": [
-            { "type": "kou", "slow": 1.6 },
-            { "key": "Space", "m": "*こう", "p": "{{list}}", "ms": 1000 },
+            { "type": "ki", "slow": 1.6 },
+            { "key": "Space", "m": "*気", "p": "{{list}}", "ms": 1000 },
             { "cap": "候補を表に展開", "key": ["Opt", "Down"], "p": "{{grid}}", "ms": 1000 },
             { "cap": "→ で隣の列へ移動", "key": "Right", "p": "{{gridR}}", "m": "*{{g1}}", "ms": 900 },
             { "key": "Down", "p": "{{gridD}}", "m": "*{{g2}}", "ms": 1700 }
@@ -1619,19 +1608,21 @@
       "title": "日付と時刻の変換",
       "body": "「きょう」「いま」などの語句は、日付や時刻に変換できます。",
       "set": ["dateConversion"],
+      "os": { "all": "見本は、候補の表示が「一覧」の場合の動作です。" },
       "see": ["templates"],
+      "keepList": true,
+      "asList": true,
       "try": { "input": "kyou", "text": "入力後に Space で変換" },
       "scenes": [
         {
           "when": { "dateConversion": false },
-          "steps": [{ "type": "kyou" }, { "cap": "語句の候補のみを表示", "key": "Space", "m": "*今日", "p": { "k": "list", "a": ["今日", "境", "京"], "s": 0 }, "ms": 2200 }]
+          "steps": [{ "type": "kyou" }, { "cap": "語句の候補のみを表示", "key": "Space", "m": "*今日", "p": { "k": "list", "a": ["今日"], "s": 0 }, "ms": 2200 }]
         },
         {
           "steps": [
             { "type": "kyou" },
-            { "cap": "日付を候補に表示", "key": "Space", "m": "*今日", "p": { "k": "list", "a": ["今日", "境", "{{@dateSlash}}", "{{@dateHyphen}}", "{{@dateKanji}}"], "s": 0 }, "ms": 1300 },
-            { "cap": "数字キーで選択", "key": "3", "m": "*{{@dateSlash}}", "p": { "k": "list", "a": ["今日", "境", "{{@dateSlash}}", "{{@dateHyphen}}", "{{@dateKanji}}"], "s": 2 }, "ms": 1400 },
-            { "key": "Enter", "c": "{{@dateSlash}}", "ms": 1000 }
+            { "cap": "日付を候補に表示", "key": "Space", "m": "*今日", "p": { "k": "list", "a": ["今日", "きょう", "京", "{{@dateSlash}}"], "s": 0 }, "ms": 1700 },
+            { "cap": "数字キーで確定", "key": "4", "c": "{{@dateSlash}}", "ms": 1600 }
           ]
         }
       ]
@@ -1643,9 +1634,9 @@
       "body": "「=」で終わる計算式は、計算結果に変換されます。",
       "set": ["calculation", "keypadCalculation"],
       "see": ["number-forms"],
-      "try": { "input": "1200*3=", "text": "入力後に Space で変換" },
+      "try": { "input": "1200*3=", "text": "入力後に Enter で確定" },
       "scenes": [
-        { "when": { "calculation": false }, "steps": [{ "lit": "1200*3=", "slow": 1.6 }, { "cap": "オフの場合は計算なし", "ms": 2200 }] },
+        { "when": { "calculation": false }, "steps": [{ "lit": "1200*3=", "slow": 1.6 }, { "cap": "オフの場合は計算なし", "m": "1200＊3＝", "ms": 2200 }] },
         {
           "steps": [
             { "cap": "計算式を入力", "lit": "1200*3=", "slow": 1.6 },
@@ -1663,15 +1654,16 @@
       "body": "郵便番号は、対応する住所に変換できます。",
       "set": ["postalCodeConversion"],
       "see": ["date"],
-      "try": { "input": "100-0001", "text": "入力後に Space で変換" },
+      "try": { "input": "100-0001", "text": "入力後に Enter で確定" },
       "keepList": true,
       "scenes": [
         { "when": { "postalCodeConversion": false }, "steps": [{ "lit": "100-0001", "slow": 1.4 }, { "cap": "オフの場合は番号のまま", "ms": 2200 }] },
         {
           "steps": [
             { "cap": "郵便番号を入力", "lit": "100-0001", "slow": 1.4 },
-            { "cap": "Space で住所に変換", "key": "Space", "m": "*東京都千代田区千代田", "p": { "k": "list", "a": ["東京都千代田区千代田", "100-0001"], "s": 0 }, "ms": 1800 },
-            { "key": "Enter", "c": "東京都千代田区千代田", "ms": 1000 }
+            { "wait": 400 },
+            { "cap": "自動で住所に変換", "m": "東京都千代田区千代田", "ms": 1500 },
+            { "cap": "Enter で確定", "key": "Enter", "c": "東京都千代田区千代田", "ms": 1200 }
           ]
         }
       ]
@@ -1686,12 +1678,12 @@
       "see": ["values"],
       "try": { "input": "12", "text": "入力後に Space で変換" },
       "scenes": [
-        { "when": { "numberFormConversion": false }, "steps": [{ "lit": "7", "slow": 2 }, { "cap": "オフの場合は数字のまま", "key": "Space", "ms": 2200 }] },
+        { "when": { "numberFormConversion": false }, "steps": [{ "lit": "7", "slow": 2 }, { "cap": "オフの場合は数字のまま", "ms": 2200 }] },
         {
           "steps": [
             { "lit": "7", "slow": 2 },
-            { "key": "Space", "cap": "数字の表記を候補に表示", "m": "*7", "p": { "k": "list", "a": ["7", "七", "７", "⑦", "❼"], "s": 0 }, "ms": 1300 },
-            { "key": "4", "m": "*⑦", "p": { "k": "list", "a": ["7", "七", "７", "⑦", "❼"], "s": 3 }, "ms": 1700 }
+            { "key": "Space", "cap": "数字の表記を候補に表示", "m": "*7", "p": { "k": "list", "a": ["7", "七", "⑦", "７", "Ⅶ"], "s": 0 }, "ms": 1300 },
+            { "cap": "数字キーで確定", "key": "3", "c": "⑦", "ms": 1700 }
           ]
         }
       ]
@@ -1703,23 +1695,25 @@
       "body": "この機能は、単位・進数・色の値を別の表記に変換します。",
       "set": ["valueConversion"],
       "show": { "valueConversion": true },
+      "os": { "all": "見本は、候補の表示が「一覧」の場合の動作です。" },
       "see": ["number-forms"],
-      "try": { "input": "10inti", "text": "入力後に Space で変換" },
+      "keepList": true,
+      "asList": true,
+      "try": { "input": "5tubo", "text": "入力後に Space で変換" },
       "scenes": [
         {
           "when": { "valueConversion": false },
           "steps": [
-            { "type": "10inti" },
-            { "cap": "オフの場合は単位の変換なし", "key": "Space", "m": "*10インチ", "p": { "k": "list", "a": ["10インチ", "10いんち"], "s": 0 }, "ms": 2200 }
+            { "type": "5tubo" },
+            { "cap": "オフの場合は単位の変換なし", "key": "Space", "m": "*5坪", "p": { "k": "list", "a": ["5坪"], "s": 0 }, "ms": 2200 }
           ]
         },
         {
           "steps": [
-            { "type": "10inti" },
-            { "cap": "センチメートルの候補を表示", "key": "Space", "m": "*10インチ", "p": { "k": "list", "a": ["10インチ", "25.4cm", "10いんち"], "s": 0 }, "ms": 1000 },
-            { "key": "Down", "m": "*25.4cm", "p": { "k": "list", "a": ["10インチ", "25.4cm", "10いんち"], "s": 1 }, "ms": 1500 },
-            { "p": null, "cap": "色の値を変換", "lit": "#ff8800" },
-            { "key": "Space", "m": "*#ff8800", "p": { "k": "list", "a": ["#ff8800", "rgb(255, 136, 0)"], "s": 0 }, "ms": 1700 }
+            { "type": "5tubo" },
+            { "cap": "平方メートルの候補を表示", "key": "Space", "m": "*5坪", "p": { "k": "list", "a": ["5坪", "5つぼ", "5壺", "16.53㎡"], "s": 0 }, "ms": 1300 },
+            { "cap": "↓ で候補を選択", "key": ["Down", "Down", "Down"], "m": "*16.53㎡", "p": { "k": "list", "a": ["5坪", "5つぼ", "5壺", "16.53㎡"], "s": 3 }, "ms": 1300 },
+            { "key": "Enter", "c": "16.53㎡", "ms": 1200 }
           ]
         }
       ]
@@ -1740,16 +1734,24 @@
             "false": { "k": "list", "a": ["ビール", "麦酒", "びーる"], "s": 0 }
           }
         },
-        "em": { "of": "emojiConversion", "map": { "true": "*🍺", "false": "*ビール" } },
-        "ym": { "of": "symbolConversion", "map": { "true": "→", "false": "->" } }
+        "e0": {
+          "of": "emojiConversion",
+          "map": {
+            "true": { "k": "list", "a": ["ビール", "麦酒", "ビーる", "🍺", "🍻"], "s": 0 },
+            "false": { "k": "list", "a": ["ビール", "麦酒", "びーる"], "s": 0 }
+          }
+        },
+        "em": { "of": "emojiConversion", "map": { "true": "*🍺", "false": "*ビール" } }
       },
       "scenes": [
         {
           "steps": [
             { "cap": "絵文字", "type": "bi-ru" },
-            { "key": "Space", "m": "{{em}}", "p": "{{e}}", "ms": 1900 },
-            { "m": "", "p": null, "cap": "記号", "lit": "-", "slow": 3 },
-            { "m": "{{ym}}", "key": ">", "ms": 1900 }
+            { "key": "Space", "m": "*ビール", "p": "{{e0}}", "ms": 900 },
+            { "key": "Down", "m": "{{em}}", "p": "{{e}}", "ms": 1600 },
+            { "m": "", "p": null, "cap": "記号", "type": "maru" },
+            { "key": "Space", "m": "*丸", "p": { "k": "list", "a": ["丸", "○"], "s": 0 }, "ms": 800 },
+            { "key": "Down", "m": "*○", "p": { "k": "list", "a": ["丸", "○"], "s": 1 }, "ms": 1600 }
           ]
         }
       ]
@@ -1790,17 +1792,17 @@
       "more": ["associationLimit", "showsAssociationHint", "associationDictionaries"],
       "ops": [{ "key": "Shift+Up", "text": "意味・連想・マクロへ移動" }, { "key": "Right", "text": "次の項目へ移動" }, { "key": "Down", "text": "類義語を選択" }, { "key": "Enter", "text": "選択した単語を文節に反映" }],
       "see": ["macros"],
-      "try": { "input": "tomodati", "text": "変換後に {Shift+Up} と {Right} で表示" },
+      "try": { "input": "kimoti", "text": "変換後に {Shift+Up} と {Right} で表示" },
       "scenes": [
         {
-          "from": "tomodati",
+          "from": "kimoti",
           "steps": [
-            { "key": "Space", "m": "*友達", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"] }, "ms": 900 },
-            { "cap": "候補の先の項目へ移動", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 0, "head": "", "items": [] } }, "ms": 1100 },
-            { "cap": "類義語を表示", "key": "Right", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [] } }, "ms": 1500 },
-            { "cap": "↓ で類義語を選択", "key": "Down", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 0 } }, "ms": 700 },
-            { "key": "Down", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 1 } }, "ms": 1000 },
-            { "cap": "Enter で文節に反映", "key": "Enter", "m": "*仲間", "p": { "k": "tree", "seg": ["仲間"], "f": 0, "a": ["仲間"] }, "ms": 1500 }
+            { "key": "Space", "m": "*気持ち", "p": { "k": "tree", "seg": ["気持ち"], "f": 0, "a": ["気持ち"] }, "ms": 900 },
+            { "cap": "候補の先の項目へ移動", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["気持ち"], "f": 0, "a": ["気持ち"], "lv": "detail", "s": 0, "d": { "t": 0, "head": "", "items": [] } }, "ms": 1100 },
+            { "cap": "類義語を表示", "key": "Right", "p": { "k": "tree", "seg": ["気持ち"], "f": 0, "a": ["気持ち"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [] } }, "ms": 1500 },
+            { "cap": "↓ で類義語を選択", "key": "Down", "m": "*感情", "p": { "k": "tree", "seg": ["感情"], "f": 0, "a": ["気持ち"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": ["感情", "気分"], "s": 0 } }, "ms": 700 },
+            { "key": "Down", "m": "*気分", "p": { "k": "tree", "seg": ["気分"], "f": 0, "a": ["気持ち"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": ["感情", "気分"], "s": 1 } }, "ms": 1000 },
+            { "cap": "Enter で文節に反映・確定", "key": ["Enter", "Enter"], "c": "気分", "ms": 1500 }
           ]
         }
       ]
@@ -1822,8 +1824,8 @@
             { "key": "Space", "m": "*東京", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"] }, "ms": 900 },
             { "cap": "候補の先の項目へ移動", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 0, "head": "", "items": [] } }, "ms": 1000 },
             { "cap": "マクロの項目へ移動", "key": "Right", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [] } }, "ms": 1300 },
-            { "cap": "↓ で結果を選択", "key": "Down", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 0 } }, "ms": 900 },
-            { "cap": "Enter で文節に反映", "key": "Enter", "m": "*「東京」", "p": { "k": "tree", "seg": ["「東京」"], "f": 0, "a": ["「東京」"] }, "ms": 1600 }
+            { "cap": "↓ で結果を選択", "key": "Down", "m": "*「東京」", "p": { "k": "tree", "seg": ["「東京」"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 0 } }, "ms": 900 },
+            { "cap": "Enter で文節に反映・確定", "key": ["Enter", "Enter"], "c": "「東京」", "ms": 1600 }
           ]
         }
       ]
