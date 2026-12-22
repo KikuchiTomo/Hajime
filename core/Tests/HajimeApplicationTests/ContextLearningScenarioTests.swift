@@ -260,7 +260,7 @@ struct ContextLearningScenarioTests {
         harness.press(.space)
         let note = harness.lattice?.note
         #expect(note?.title.contains("学習を一時停止") == true)
-        #expect(note?.keyAction == "学習から消す")
+        #expect(note?.keyAction == "学習から削除")
         #expect(note?.text.contains("端") == false && note?.text.contains("渡") == false)
         #expect(harness.corrections.learningNoticeShown)
         for _ in 0..<3 { harness.press(.escape) }
@@ -284,7 +284,8 @@ struct ContextLearningScenarioTests {
         harness.type("hashiwomotu")
         harness.press(.space)
         #expect(harness.lattice?.note?.title.contains("「送り仮名」") == true)
-        #expect(harness.lattice?.note?.text.contains("行") == false)
+        // 「行なう」は決まった例なので，ほかの 2 語と読みで確かめる
+        for word in ["おこな", "あらわ", "表", "現"] { #expect(harness.lattice?.note?.text.contains(word) == false) }
         #expect(harness.settings.current.okuriganaStyle == .standard)
         #expect(harness.corrections.shownProposals == [.okuriganaAllowed])
         for _ in 0..<3 { harness.press(.escape) }
