@@ -435,6 +435,7 @@ fn adapt(list: Vec<Frame>, page: &Page, get: Get) -> Vec<Frame> {
                     && first == Some(segments[focus].text.as_str())
                     && previous != Some(false)
                     && !frame.keys.iter().any(|key| key == "Down");
+                let position = panel.get("pos").and_then(Value::as_u64).unwrap_or(1) as usize;
                 // 本物の文字種(v)が書いてあれば，そのまま使う
                 if !panel.contains_key("v")
                     && segments.len() == 1
@@ -452,7 +453,8 @@ fn adapt(list: Vec<Frame>, page: &Page, get: Get) -> Vec<Frame> {
                 );
                 frame.panel = Some(Value::Object(panel));
                 if frame.keys == ["Down"] && previous == Some(true) {
-                    frame.keys = vec!["Down".into(); selected + 1];
+                    // 前のページの候補も通る
+                    frame.keys = vec!["Down".into(); selected + position];
                     if let Some(last) = out.last_mut().filter(|last| last.down) {
                         last.keys = frame.keys.clone();
                     }
@@ -821,7 +823,7 @@ mod tests {
         let tree = play(page, &values("automatic"), &Pace::tokens());
         let last = tree.last().unwrap();
         assert_eq!(last.panel_kind(), Some("tree"));
-        assert_eq!(last.marked, "*memoで");
+        assert_eq!(last.marked, "*pianoで");
         assert_eq!(last.keys, ["Down", "Down", "Down"]);
         let list = play(page, &values("list"), &Pace::tokens());
         assert_eq!(list.last().unwrap().panel_kind(), Some("list"));

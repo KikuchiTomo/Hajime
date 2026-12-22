@@ -306,7 +306,11 @@ impl Wizard {
 
     fn paint_table(&self, canvas: &mut dyn Canvas, source: &Value, area: Rect, alone: bool) {
         let palette = &self.theme.palette;
-        let rows = rows(source);
+        // 表の中のキーは，文と同じ書き方({Ctrl+N})で書いてある
+        let mut rows = rows(source);
+        for cell in rows.iter_mut().flatten() {
+            *cell = self.guide.plain(cell);
+        }
         let foot = text(source, "foot");
         let foot_height = if foot.is_empty() {
             0.0

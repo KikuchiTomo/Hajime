@@ -149,6 +149,23 @@ impl Context<'_> {
         })
     }
 
+    /// 知らせ(「修正」「もしかして」)
+    fn note(&self, source: &Value) -> Note {
+        let filled = |name: &str| Some(text(source, name)).filter(|text| !text.is_empty());
+        Note {
+            tone: match text(source, "tone").as_str() {
+                "fix" => NoteTone::Correction,
+                "info" => NoteTone::Info,
+                _ => NoteTone::Suggestion,
+            },
+            title: text(source, "title"),
+            subject: filled("text"),
+            key: filled("key").map(|key| self.key(&key)),
+            key_action: filled("act"),
+            text: String::new(),
+        }
+    }
+
     fn meaning_placement(&self) -> MeaningPlacement {
         if self.is("meaningPlacement", "below") {
             MeaningPlacement::Below
@@ -163,18 +180,7 @@ impl Context<'_> {
             "list" => Panel::List(Box::new(self.list(source))),
             "grid" => Panel::List(Box::new(self.grid(source))),
             "palette" => Panel::Palette(Box::new(self.palette(source))),
-            "note" => Panel::Note(Note {
-                tone: if text(source, "tone") == "fix" {
-                    NoteTone::Correction
-                } else {
-                    NoteTone::Suggestion
-                },
-                title: text(source, "title"),
-                subject: Some(text(source, "text")),
-                key: Some(self.key(&text(source, "key"))),
-                key_action: Some(text(source, "act")),
-                text: String::new(),
-            }),
+            "note" => Panel::Note(self.note(source)),
             "predict" => Panel::Prediction(Prediction {
                 typed: String::new(),
                 completion: text(source, "text"),
@@ -244,8 +250,8 @@ impl Context<'_> {
             .collect();
         BranchMap {
             columns,
-            // 1 ページ目を見せる(位置は，ページの最初の候補)
-            position: 1,
+            // 位置は，ページの最初の候補
+            position: index(source, "pos").unwrap_or(1),
             total,
             hints: self.hints(source).unwrap_or_default(),
             trunk_focused: (level.is_empty() || level == "trunk").then_some(true),
@@ -268,8 +274,8 @@ impl Context<'_> {
             page_size: source
                 .get("n")
                 .and_then(|_| self.number("branchCandidatesPerPage")),
+            note: source.get("note").map(|note| self.note(note)),
             // ここから下は，見本に出さないもの
-            note: None,
             association: None,
             association_hint: None,
             association_key: None,
@@ -303,16 +309,25 @@ impl Context<'_> {
             .collect()
     }
 
-    /// 候補の先の枝．d があれば，その t が今いる丸(出ている丸の中の位置)で，items が中身
+    /// 候補の先の枝．d があれば，その t が今いる丸(st の中の位置)で，items が中身
     fn detail(&self, source: &Value, candidates: &[String], selected: u32) -> Option<BranchDetail> {
         let stations = self.stations(source);
         if stations.is_empty() {
             return None;
         }
         let inside = source.get("d").unwrap_or(&Value::Null);
-        let items = texts(inside.get("items"));
+        // t は st の中の位置．出さない設定の丸を除いた並びの中の位置にする
+        let current = index(inside, "t")
+            .and_then(|current| texts(source.get("st")).into_iter().nth(current as usize))
+            .and_then(|title| stations.iter().position(|station| station.title == title))
+            .map(|position| position as u32);
+        let items = if current.is_some() {
+            texts(inside.get("items"))
+        } else {
+            vec![]
+        };
         Some(BranchDetail {
-            current: index(inside, "t").filter(|current| (*current as usize) < stations.len()),
+            current,
             stations,
             selected_item: index(inside, "s").filter(|_| !items.is_empty()),
             label: text(inside, "head"),
@@ -367,7 +382,7 @@ impl Context<'_> {
             hints: self.hints(source),
             homophone: self.meaning(source),
             meaning_placement: Some(self.meaning_placement()),
-            note: None,
+            note: source.get("note").map(|note| self.note(note)),
             association: None,
             association_hint: None,
             association_key: None,

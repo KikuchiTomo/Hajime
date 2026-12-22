@@ -14,7 +14,7 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
     public let places: [String: String]
     public let chapters: [Chapter]
     public let settings: [String: Setting]
-    public let pages: [Page]
+    public private(set) var pages: [Page]
 
     public struct Overview: Sendable, Equatable, Decodable {
         public let page: String
@@ -164,7 +164,9 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
         /// macOS だけに出す，コピーできるコマンド
         public let macCommand: String?
         public let ops: [Operation]?
-        public let see: [String]?
+        public fileprivate(set) var see: [String]?
+        /// 機能が働く OS(mac・win・linux)．書いていなければ，どの OS にも出す
+        public let only: [String]?
         public let `try`: TryInput?
         /// 一覧で書いた候補をツリー表示に置きかえない
         public let keepList: Bool?
@@ -176,6 +178,15 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
     /// 埋め込んだデータを読む．形が合わなければ投げる(テストで確かめているので，配布物では起きない)
     public static func load() throws -> OnboardingGuide {
         try JSONDecoder().decode(OnboardingGuide.self, from: Data(OnboardingGuideSource.json.utf8))
+    }
+
+    /// os(mac・win・linux)で働く機能のページだけにする
+    public func limited(to os: String) -> OnboardingGuide {
+        var guide = self
+        guide.pages.removeAll { $0.only?.contains(os) == false }
+        let shown = Set(guide.pages.map(\.id))
+        for index in guide.pages.indices { guide.pages[index].see?.removeAll { !shown.contains($0) } }
+        return guide
     }
 
     /// chapter のページの番号の範囲(ページは章の順に並ぶ)

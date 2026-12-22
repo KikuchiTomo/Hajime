@@ -33,7 +33,7 @@ SKIPPED = {
     "switch": "入力モードの切り替え", "capslock": "入力モードの切り替え", "app-modes": "アプリの種類で変わる", "code": "アプリの種類で変わる",
     "games": "アプリの種類で変わる", "indicator": "入力モードの切り替え", "thumb": "親指シフトのキーの絵", "symbol-keys": "利用者が変えた記号のキーが要る",
     "romaji": "ほかの配列とローマ字の表", "handwriting": "手書き", "emoji-palette": "パレット", "symbol-palette": "パレット", "kanji-palette": "パレット",
-    "reconvert": "アプリの確定済みの文字が要る", "chars": "文字の設定だけを見せる", "spacing": "確定した文字だけを見せる",
+    "chars": "文字の設定だけを見せる", "spacing": "確定した文字だけを見せる",
     "edit-reading": "打つキーを書いていない所がある", "learning": "学習したあとの結果を見せる", "style": "かな入力と英語入力の配列",
 }
 # 上のページに出る変換のうち，ふつうに打てば確かめられるもの(打つキー，見せている文字)
@@ -50,6 +50,16 @@ def text_of(value: object) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return "" if value is None else str(value)
+
+
+# 上のページの候補のウィンドウのうち，ふつうに打てば同じものが出るもの(ページ，場面の番号，行の番号，打つキー)
+PANELS = [
+    ("reconvert", 1, 2, "kisya Space"), ("reconvert", 1, 3, "kisya Space Down Down"),
+    ("learning", 0, 2, "kaitouwoteisyutusuru Space"), ("learning", 0, 3, "kaitouwoteisyutusuru Space Down Down"),
+]
+
+
+TONES = {"correction": "fix", "suggestion": "suggest", "info": "info"}
 
 
 class Scene:
@@ -95,7 +105,7 @@ class Scene:
             return keys
         if keys == ["Down"] and self.on_trunk:
             self.on_trunk = False
-            return ["Down"] * (panel["s"] + 1)
+            return ["Down"] * (panel["s"] + panel.get("pos", 1))
         self.on_trunk = panel["s"] == 0 and "Down" not in keys
         return keys
 
@@ -149,6 +159,11 @@ def runs(guide: dict, defaults: dict) -> list[tuple[str, Scene]]:
                     if varied.scene is scene:
                         result.append((f"{page['id']}/{index}/{source}={key}", varied))
     return result
+
+
+def keystrokes(text: str) -> list[dict]:
+    """「kisya Space」を，打つ手順にする"""
+    return [{"keys": [token]} if token[0].isupper() else {"text": token, "fresh": True} for token in text.split()]
 
 
 def plain_text(marked: str) -> str:
@@ -236,7 +251,7 @@ class Writer(Comparison):
         self.changed: list[str] = []
 
     def apply(self, name: str, number: int, key: str, sample: object, actual: object, target: dict | None) -> None:
-        if key in ("s", "lv", "f", "seg") or target is None or "{{" in json.dumps(target.get(key, "")):
+        if key in ("s", "lv", "f", "seg", "pos") or target is None or "{{" in json.dumps(target.get(key, "")):
             return super().apply(name, number, key, sample, actual, target)
         if actual is None:
             target.pop(key, None)
@@ -302,7 +317,7 @@ def real_panel(sample: dict, frame: dict) -> dict | None:
         candidates = tree["candidates"]
         level = "detail" if inside else "variant" if "selectedVariant" in tree else "trunk" if tree["trunk"] else "cand"
         selected = tree.get("selectedVariant") if level == "variant" else tree.get("selected", 0)
-        real: dict = {"a": candidates, "v": tree["variants"] or None, "n": tree["total"], "st": detail["stations"] if detail else None}
+        real: dict = {"a": candidates, "v": tree["variants"] or None, "n": tree["total"], "pos": tree["position"] if tree["position"] > 1 else None, "st": detail["stations"] if detail else None}
         if sample["k"] == "tree":
             real.update(seg=tree["segments"], f=tree["focus"], u=tree["uncertain"][0] if tree["uncertain"] else None)
             if level != "trunk":
@@ -317,6 +332,7 @@ def real_panel(sample: dict, frame: dict) -> dict | None:
             real.pop("a")
         # use はら抜き言葉などの指摘
         real["use"] = tree.get("usage")
+        real["edit"] = tree["editing"] or None
         meaning, notes = tree.get("meaning"), tree
     elif listing:
         real = {"a": listing["entries"], "v": None, "n": listing["total"], "s": listing.get("selected", -1)}
@@ -327,6 +343,10 @@ def real_panel(sample: dict, frame: dict) -> dict | None:
         "w": meaning["word"], "pos": meaning["part"],
         "d": [[sense, example] if example else [sense] for sense, example in meaning["senses"]], "h": meaning["others"],
     }
+    if note := frame.get("note"):
+        real["note"] = {"tone": TONES[note["tone"]], "title": note["title"], "text": note["text"], "key": note["key"], "act": note["action"]}
+    else:
+        real["note"] = None
     # ann は札(「入力のまま」)，det は候補のすぐあとの薄い説明(絵文字の名前)
     for key, name in (("ann", "notes"), ("det", "details")):
         real[key] = {str(index): note for index, note in enumerate(notes[name]) if note} or None
@@ -339,8 +359,9 @@ def main() -> int:
     defaults = json.loads(DEFAULTS.read_text(encoding="utf-8"))["defaults"]
     scenes = runs(guide, defaults)
     if command == "script":
-        plan = [{"id": name, "settings": scene.settings, "steps": scene.script()[0]} for name, scene in scenes]
+        plan = [{"id": name, "settings": {key: value for key, value in scene.settings.items() if key[0] != "@"}, "steps": scene.script()[0]} for name, scene in scenes]
         plan += [{"id": f"plain/{keys}", "settings": {}, "steps": [{"text": keys, "fresh": True}]} for keys, _ in PLAIN]
+        plan += [{"id": f"panel/{keys}", "settings": {}, "steps": keystrokes(keys)} for _, _, _, keys in PANELS]
         Path(script).write_text(json.dumps({"now": NOW.timestamp(), "runs": plan}, ensure_ascii=False), encoding="utf-8")
         return 0
     results = {}
@@ -359,6 +380,16 @@ def main() -> int:
         actual = "".join(segment for segment, _ in frames[0]["marked"]) if frames else None
         if actual != shown:
             comparison.differences.append(f"{keys}\n    見本 {shown}\n    本物 {actual}")
+    pages = {page["id"]: page for page in guide["pages"]}
+    for name, index, number, keys in PANELS:
+        scene = Scene(pages[name], {}, defaults)
+        scene.scene = pages[name]["scenes"][index]
+        raw = scene.scene["steps"][number]
+        frames = results.get(f"panel/{keys}")
+        if frames:
+            comparison.panel(f"{name}/{index}", number, scene, raw, scene.resolve(raw["p"]), frames[-1])
+        else:
+            comparison.differences.append(f"panel/{keys}: 結果がありません")
     if isinstance(comparison, Writer):
         SOURCE.write_text(formatted(guide, SOURCE.read_text(encoding="utf-8")), encoding="utf-8")
         print(f"書き込んだ項目: {len(comparison.changed)}")

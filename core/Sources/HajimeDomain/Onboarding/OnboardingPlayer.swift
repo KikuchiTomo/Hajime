@@ -212,7 +212,10 @@ public struct OnboardingPlayer: Sendable {
                 panel["seg"] = .array(segments.map { .string($0.text) })
                 frame.panel = .object(panel)
                 if frame.keys == ["Down"], wasOnTrunk == true {
-                    frame.keys = Array(repeating: "Down", count: Int(index) + 1)
+                    // 前のページの候補も通る
+                    var position = 1.0
+                    if case .number(let value)? = panel["pos"] { position = value }
+                    frame.keys = Array(repeating: "Down", count: Int(index + position))
                     if let last = frames.indices.last, frames[last].isDown { frames[last].keys = frame.keys }
                 }
                 if !frame.isDown { wasOnTrunk = onTrunk }
