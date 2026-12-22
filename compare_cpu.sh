@@ -9,7 +9,7 @@ run() { # 名前 ライブラリの場所 前に置くコマンド...
     --zenzai "$MODELS_DIR/zenz-v3.2-small-Q5_K_M.gguf" --jinen "$MODELS_DIR/jinen-v2-small-Q5_K_M.gguf" --dictionary "$MODELS_DIR/hajime-dictionary-0.6.0/Dictionary" \
     --search-tables "$MODELS_DIR/hajime-search-tables" > "$out/$name.txt" 2> "$out/$name.err" &
   local pid=$!
-  for _ in $(seq 60); do sleep 1; grep -ho "libggml-cpu-[a-z0-9]*" /proc/$(pgrep -n hajime-playgro)/maps 2>/dev/null | sort -u > "$out/$name.lib"; [ -s "$out/$name.lib" ] && break; done
+  for _ in $(seq 60); do sleep 1; grep -ho "libggml-cpu-[a-z0-9]*" /proc/$pid/maps 2>/dev/null | sort -u > "$out/$name.lib"; [ -s "$out/$name.lib" ] && break; done
   wait $pid; echo "$name 終了=$? 部品=$(tr '\n' ' ' < "$out/$name.lib") 行=$(grep -c '^onboarding' "$out/$name.txt")"
 }
 run default-1 "$LLAMA_DIR" env
