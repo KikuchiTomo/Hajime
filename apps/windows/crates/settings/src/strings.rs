@@ -1753,7 +1753,7 @@ pub mod linux {
         "この機能を使うには、変換エンジンの更新が必要です。ログインし直してください";
     /// 初期設定の最後のページの案内．入力メソッドの一覧は IBus(GNOME の設定)か Fcitx 5 が持つので，両方の加え方を伝える
     /// (Windows は入力方式に自動で加え，タスクバーから設定を開けることを伝える)
-    pub const INPUT_METHOD_NOTE: &str = "Hajime IME を使うには、GNOME では「設定」>「キーボード」の入力ソースに「日本語 (Hajime IME)」を、Fcitx 5 では「Fcitx 5 の設定」の入力メソッドに「Hajime IME」を追加してください。";
+    pub const INPUT_METHOD_NOTE: &str = "GNOME では「設定」>「キーボード」の入力ソースに「日本語 (Hajime IME)」を、Fcitx 5 では入力メソッドに「Hajime IME」を追加してください。";
     /// 「更新を確認」を押したときの問い．Linux 版はパッケージで更新するので，アプリの中では取り込まず，リリースのページを開く
     pub fn update_by_package(current: &str) -> String {
         format!(
