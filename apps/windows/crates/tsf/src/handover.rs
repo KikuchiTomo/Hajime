@@ -156,14 +156,19 @@ impl Resent {
     }
 }
 
+/// 確定した文字を持ち続けない文脈か(TS_SS_TRANSITORY)．flags は文脈の静的な旗
+pub fn is_transitory(flags: u32) -> bool {
+    const TRANSITORY: u32 = 0x4;
+    flags & TRANSITORY != 0
+}
+
 /// 入力先の文脈が，OS が IMM32 のアプリのために作ったものか．
 /// flags は文脈の静的な旗，has_extension は GUID_COMPARTMENT_TRANSITORYEXTENSION_PARENT に文書があるか(EDIT と RichEdit)，
 /// is_emulated は OS が IMM32 のアプリの文書に付ける印があるか．
 /// Chromium と Windows ターミナルは，TSF のアプリだが同じ TRANSITORY の旗を立てる．あわせて NOHIDDENTEXT を立てるので見分けられる
 pub fn is_imm32(flags: u32, has_extension: bool, is_emulated: bool) -> bool {
-    const TRANSITORY: u32 = 0x4;
     const NO_HIDDEN_TEXT: u32 = 0x8;
-    flags & TRANSITORY != 0 && (has_extension || is_emulated || flags & NO_HIDDEN_TEXT == 0)
+    is_transitory(flags) && (has_extension || is_emulated || flags & NO_HIDDEN_TEXT == 0)
 }
 
 #[cfg(test)]

@@ -25,7 +25,9 @@ struct EvaluationCase {
             .compactMap { line -> EvaluationCase? in
                 let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
                 guard columns.count >= 2 else { return nil }
-                let context = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : nil
+                // --start-of-text: 左の文脈の無い行を，前に何も無いと分かっている入力(欄の先頭)として流す．付けなければ，前が分からない入力(アプリが教えない)
+                let missing: String? = CommandLine.arguments.contains("--start-of-text") ? "" : nil
+                let context = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : missing
                 return EvaluationCase(reading: columns[0], expected: columns[1].split(separator: "|").map(String.init), leftContext: context)
             }
         guard !cases.isEmpty else { throw EmptyFile(file: file) }
