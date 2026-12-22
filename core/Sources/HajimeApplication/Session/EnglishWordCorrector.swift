@@ -49,6 +49,7 @@ final class EnglishWordCorrector {
     private let settings: any SettingsReading
     private let converter: any KanaKanjiConverting
     private let classifier: WordLanguageClassifier
+    private let loanwords = LoanwordMemo()
 
     private(set) var active: Correction?
     /// 最後に補正を求めたときの入力先の文脈．英単語を延ばすとき(handleFollowingRomaji)にも同じ文脈で探す
@@ -712,7 +713,7 @@ final class EnglishWordCorrector {
                       !customization.isException(keys: word, reading: ""), isIncluded(word, after) else { continue }
                 // 日本語として読んだ文は，英語の辞書の語が見つかるまで変換しない
                 let sentence = comparison ?? EnglishSentence(converter: converter, lexicon: lexicon, japanese: String(kana[searchStart...]),
-                                                             usesLanguageModel: !onlyUnreadable)
+                                                             usesLanguageModel: !onlyUnreadable, loanwords: loanwords)
                 comparison = sentence
                 let before = String(kana[searchStart..<tail.kanaStart])
                 guard let advantage = sentence.advantage(before: before, word: word, after: after, above: minimum) else { continue }
@@ -938,7 +939,7 @@ final class EnglishWordCorrector {
         for tail in composition.tails(maximumKeyCount: DefaultSettings.maximumCorrectionLength, requiresLowercaseLetters: true) {
             guard let correction = wordEndingWithPendingConsonant(tail, in: composition, kana: kana) else { continue }
             let sentence = comparison ?? EnglishSentence(converter: converter, lexicon: lexicon, japanese: String(kana[min(searchStart, kana.count)...]),
-                                                         usesLanguageModel: true)
+                                                         usesLanguageModel: true, loanwords: loanwords)
             comparison = sentence
             guard let advantage = sentence.advantage(before: String(kana[searchStart..<max(searchStart, tail.kanaStart)]), word: tail.keys, after: "",
                                                      above: best?.advantage ?? DefaultSettings.englishWordMargin) else { continue }
@@ -1064,6 +1065,7 @@ final class EnglishWordCorrector {
         tentative = nil
         examinedRawCount = 0
         isSuspended = false
+        loanwords.forget()
         context = Context()
     }
 

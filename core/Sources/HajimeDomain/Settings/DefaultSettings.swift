@@ -412,6 +412,8 @@ public enum DefaultSettings {
     public static let maximumPlausibilityCacheEntries = 20_000
     /// 訂正を裏で求めるときに覚えておく，辞書の語の数．超えたら捨てる(メモリを増やし続けない．1 語におよそ 100 バイト)
     public static let maximumCachedTypoDictionaryWords = 50_000
+    /// 読みのもっともらしさを求める軽い変換器で覚えておく，辞書の語の数．超えたら捨てる．1 回の入力で比べる読みの分があればよいので，訂正より少なくする
+    public static let maximumCachedLightDictionaryWords = 20_000
     /// 訂正を裏で求めるときに覚えておく，キーの並びごとの訂正の候補の数．超えたら捨てる．
     /// 打っているあいだに前もって求めた候補を，打鍵が止まって見直すときにそのまま使うため
     public static let maximumMemoizedCorrections = 256
