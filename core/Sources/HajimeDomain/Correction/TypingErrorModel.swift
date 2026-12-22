@@ -216,14 +216,19 @@ public struct SpellingHabits: Sendable {
 
     /// typed が，intended の中の語 1 つをよくある読み違いに替えたものか
     private func isMisreading(_ typed: [Character], of intended: [Character]) -> Bool {
-        Misreadings.entries.contains { entry in
-            let wrong = Array(entry.reading), right = Array(entry.correctReading)
-            guard wrong != right, typed.count - wrong.count == intended.count - right.count, typed.count >= wrong.count else { return false }
-            return (0...(typed.count - wrong.count)).contains { start in
-                typed[start...].starts(with: wrong) && intended[start...].starts(with: right)
-                    && typed[..<start] == intended[..<start] && typed[(start + wrong.count)...] == intended[(start + right.count)...]
-            }
+        for entry in Misreadings.entries {
+            let wrong: [Character] = Array(entry.reading), right: [Character] = Array(entry.correctReading)
+            guard wrong != right, typed.count >= wrong.count, typed.count - wrong.count == intended.count - right.count else { continue }
+            for start in 0...(typed.count - wrong.count) where Self.replaces(wrong, with: right, at: start, typed: typed, intended: intended) { return true }
         }
+        return false
+    }
+
+    /// typed の start からの wrong を right に替えると，intended になるか(macOS のコンパイラーが 1 つの式では型を決めきれないので，分けて比べる)
+    private static func replaces(_ wrong: [Character], with right: [Character], at start: Int, typed: [Character], intended: [Character]) -> Bool {
+        guard typed[start...].starts(with: wrong), intended[start...].starts(with: right) else { return false }
+        guard typed[..<start] == intended[..<start] else { return false }
+        return typed[(start + wrong.count)...] == intended[(start + right.count)...]
     }
 
     private func rate(of typed: [Character], for intended: [Character]) -> Double {
