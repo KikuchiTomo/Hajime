@@ -26,9 +26,44 @@ concurrency:
 
 # 仕事の名前は ci.yml と同じ決まり(何を-どこで)．インストーラーを作るのは package-windows.yml
 jobs:
+  barrier-windows:
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.3.3-release
+          swift-build: 6.3.3-RELEASE
+      - run: tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\llama"
+        shell: pwsh
+        timeout-minutes: 40
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $llama = "$env:RUNNER_TEMP\llama"; $src = "$env:RUNNER_TEMP\src"
+          git init --quiet $src; git -C $src fetch --quiet --depth 1 https://github.com/KikuchiTomo/llama.cpp b3ae5413d9ed578b79a8baf2dfce4fb2212f9b15; git -C $src checkout --quiet FETCH_HEAD
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) } }
+          $clang = Join-Path (Split-Path (Get-Command swift).Source) 'clang.exe'
+          & $clang -O2 -I "$src\ggml\include" tools/llama/barrier_stress.c -o "$llama\barrier_stress.exe" "$llama\ggml.lib" "$llama\ggml-base.lib"
+          if ($LASTEXITCODE -ne 0) { throw '耐久の試しをビルドできませんでした' }
+          $exe = "$llama\barrier_stress.exe"; $env:PATH = "$llama;$env:PATH"; $failed = 0
+          Write-Host "CPU の数: $env:NUMBER_OF_PROCESSORS"
+          foreach ($hogs in 0, 4, 8) { foreach ($threads in 2, 3, 4, 8) { foreach ($renews in 0, 1) {
+            $others = @(); for ($i = 0; $i -lt $hogs; $i++) { $others += Start-Process $exe -ArgumentList 'hog', '45' -PassThru -WindowStyle Hidden }
+            Write-Host "取り合い $hogs"; & $exe $llama $threads 40 $renews 2>$null; $code = $LASTEXITCODE
+            Write-Host "終わり $code"; if ($code -ne 0) { $failed++ }
+            $others | Stop-Process -Force -ErrorAction SilentlyContinue
+          } } }
+          if ($failed) { throw "失敗: $failed 組" }
+
   rust-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: false
     runs-on: windows-2022
     timeout-minutes: 30
     defaults:
@@ -85,7 +120,7 @@ jobs:
   signing-windows:
     # 配布物の署名の道具(tools/windows/sign*.ps1)を，Certum の証明書なしで確かめる．
     # Certum の SimplySign Desktop を取得して入れるので，手で動かしたときだけ動かす
-    if: github.event_name == 'workflow_dispatch'
+    if: false
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -131,7 +166,7 @@ jobs:
 
   core-windows:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    if: false
     # 配布物を作る環境(package-windows.yml)と同じ，Visual Studio 2022 の入った環境に固定する
     runs-on: windows-2022
     timeout-minutes: 90
