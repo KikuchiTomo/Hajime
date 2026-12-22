@@ -741,10 +741,79 @@ enum UIStrings {
         static let noMatches = "一致する項目はありません"
     }
 
+    /// 設定の画面の並び(ページ・節・詳細設定)だけで使う文言
+    enum Arrange {
+        /// 節の下の，細かい調整を入れる折りたたみ
+        static let details = "詳細設定"
+        static let livePage = "ライブ変換と予測"
+        static let candidatesPage = "候補"
+        static let conversionPage = "変換"
+        static let emojiAndSymbolsPage = "絵文字と記号"
+        static let palettePage = "パレット"
+        static let commandsPage = "コマンドと変換マクロ"
+        static let learningPage = "学習"
+        /// 節の見出し
+        static let punctuationAndSymbols = "句読点と記号"
+        static let lettersAndCommit = "英字と確定"
+        static let keypad = "テンキー"
+        static let inputMode = "入力モード"
+        static let prediction = "予測"
+        static let display = "表示"
+        static let tree = "ツリー表示"
+        static let listAndGrid = "一覧と表"
+        static let order = "並び順"
+        static let meaning = "意味"
+        static let expression = "表現の指摘"
+        static let uncertain = "誤変換の可能性がある文節"
+        static let remembered = "誤って記憶した語句の候補"
+        static let experimental = "試験的な機能"
+        static let englishCandidates = "英単語の候補"
+        static let editors = "エディタとターミナル"
+        static let games = "ゲーム"
+        static let symbols = "記号"
+        static let learnedList = "学習した内容"
+        /// 見出しで分かる言葉を省いた，ページの中での項目の名前．検索・同期の一覧・読み上げでは省かない名前を使う
+        static let keypadDirect = "数字を半角で確定"
+        static let keypadCalculation = "Enter で計算"
+        static let showsModeIndicator = "切り替えを表示"
+        static let modeIndicatorDuration = "表示時間"
+        static let predictionKeepsComposing = "選択時に確定しない"
+        static let predictionDelay = "待ち時間"
+        static let predictionPrefersHistory = "入力履歴を優先"
+        static let presentation = "表示方法"
+        static let branchCandidates = "候補数"
+        static let fewerItems = "簡略化"
+        static let branchSegments = "文節数"
+        static let branchWidth = "幅"
+        static let branchShrinkDelay = "縮小の待ち時間"
+        static let branchHintsAlways = "キーの案内を常に表示"
+        static let meaningPlacement = "位置"
+        static let meaningSenseLimit = "数"
+        static let rereading = "別の候補を表示(試験的)"
+        static let rereadingDelay = "待ち時間"
+        static let misreadings = "読み違い"
+        static let looseReadings = "カタカナ語"
+        static let phoneticSpelling = "英単語"
+        static let handShift = "手の位置のずれを修正"
+        static let restrainsLiveConversion = "入力停止後に変換"
+        static let autoDirectMode = "英数入力に切り替え"
+        static let returnsToDirect = "Enter か Esc で英数入力に戻す"
+        static let emojiPosition = "位置"
+        static let emojiCount = "数"
+        static let emojiNames = "名前を表示"
+        static let preset = "プリセット"
+        static let clearLearned = "すべて消去"
+        static let syncEnabled = "有効"
+    }
+
     /// 設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方
     enum SearchAlias {
         static let input = ["空白", "全角", "半角", "括弧", "バックスラッシュ"]
-        static let conversion = ["特殊変換", "学習結果", "文脈学習", "校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "タイプミスの修正", "予測変換", "表示項目を減らす", "入力を継続", "もしかして", "補正", "修正"]
+        static let live = ["予測変換", "入力を継続"]
+        static let candidates = ["表示項目を減らす", "Zenzai で候補を並べ替え", "文節違いの候補"]
+        static let conversion = ["校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "変換の見直し"]
+        static let symbols = ["記号に変換", "連続入力", "読み入力"]
+        static let learned = ["学習結果", "文脈学習", "学習した内容"]
         static let correction = ["補正", "修正", "うろ覚え", "発音どおり", "自動補正", "修正の基準", "もしかして", "打ち間違い", "入力ミス", "誤変換"]
         static let language = ["英単語辞書", "常に英語で入力する単語", "常に日本語に変換する単語"]
         static let palette = ["使用履歴", "パレットの外観", "パレットの倍率", "絵文字のパレットを開くキー", "記号のパレットを開くキー", "顔文字のパレットを開くキー", "漢字のパレットを開くキー"]

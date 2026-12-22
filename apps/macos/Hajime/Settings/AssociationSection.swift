@@ -1,21 +1,25 @@
 import HajimeDomain
 import SwiftUI
 
-/// 変換のページの連想変換(R-18)の項目．連想変換のオン・オフ，候補数，案内と，取り込んだ連想の辞書の一覧
+/// 変換のページの連想変換(R-18)の節．連想変換のオン・オフ，候補数，案内と，取り込んだ連想の辞書の一覧
 struct AssociationSection: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         Section {
             ResettableToggle(model: model, title: UIStrings.Association.enabled, keyPath: \.association)
-            Group {
+            ResettableToggle(model: model, title: UIStrings.Association.hint, keyPath: \.showsAssociationHint)
+                .disabled(model, unless: \.association)
+            DetailsRows(model: model, details: .association, changes: [SettingsChange(\.associationLimit), SettingsChange(\.associationDictionaries)]) {
                 ResettableStepper(model: model, title: UIStrings.Association.limit, keyPath: \.associationLimit, range: DefaultSettings.associationLimitRange, step: DefaultSettings.associationLimitStep)
-                ResettableToggle(model: model, title: UIStrings.Association.hint, keyPath: \.showsAssociationHint)
+                    .disabled(model, unless: \.association)
             }
-            .disabled(model, unless: \.association)
-        } header: {
-            Text(UIStrings.Association.section)
         }
+        DetailsSections(details: .association) { dictionaries }
+    }
+
+    /// 連想辞書の一覧．「詳細設定」を開いているあいだだけ出す
+    private var dictionaries: some View {
         Section {
             if model.settings.associationDictionaries.isEmpty {
                 Text(UIStrings.Association.empty).foregroundStyle(.secondary)

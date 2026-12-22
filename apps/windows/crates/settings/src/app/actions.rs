@@ -836,6 +836,8 @@ impl App {
                 if let Err(error) = model.store().reset_learning() {
                     return self.failure(error);
                 }
+                // 学習のページに出している一覧も読み直す
+                self.read_extras();
                 self.refresh();
                 return Some(After::Message {
                     text: settings::LEARNING_RESET.into(),
