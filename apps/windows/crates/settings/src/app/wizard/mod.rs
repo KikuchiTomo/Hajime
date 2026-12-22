@@ -20,13 +20,14 @@ use super::ffi::edit;
 use super::ffi::os::{
     w, CW_USEDEFAULT, HWND, LPARAM, LRESULT, PCWSTR, VK_DOWN, VK_END, VK_ESCAPE, VK_F4, VK_HOME,
     VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP, WHEEL_DELTA, WINDOW_EX_STYLE, WM_APP,
-    WM_CAPTURECHANGED, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED,
+    WM_CAPTURECHANGED, WM_CLOSE, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED,
     WM_ERASEBKGND, WM_GETOBJECT, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     WM_TIMER, WPARAM, WS_CAPTION, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
 };
 use super::ffi::uia;
 use super::ffi::{self, Window};
+use super::input_source::{InputSource, InputState};
 use super::paint::{Canvas, Measure, TextStyle};
 use super::theme::{Color, Theme};
 use super::window::ForcedTheme;
@@ -95,6 +96,8 @@ enum Target {
     Next,
     /// 推奨設定で開始
     Quick,
+    /// 入力ソースに追加
+    AddInput,
     /// 章の一覧(章の番号)
     Chapter(usize),
     /// 選択肢(カードか，並べたボタン)
@@ -149,6 +152,7 @@ pub struct Options {
     pub snapshots: Option<std::path::PathBuf>,
     /// 見本の値で開く(利用者の設定と印を読まず，書かない)
     pub offline: bool,
+    pub input: Box<dyn InputSource>,
 }
 
 struct Wizard {
@@ -198,6 +202,12 @@ struct Wizard {
     failed: bool,
     stage: stage::Stage,
     trial: trial::Trial,
+    input: Box<dyn InputSource>,
+    input_state: InputState,
+    /// 入力ソースに足せなかった
+    input_failed: bool,
+    /// 日本語を打てないことの案内を見せたか
+    input_shown: bool,
     started: Instant,
 }
 
@@ -303,6 +313,10 @@ pub fn open(
         failed: false,
         stage: stage::Stage::default(),
         trial: trial::Trial::new(&theme),
+        input_state: options.input.state(),
+        input: options.input,
+        input_failed: false,
+        input_shown: false,
         started: options.started,
     };
     WIZARD.with(|cell| *cell.borrow_mut() = Some(wizard));
@@ -587,7 +601,40 @@ impl Wizard {
         self.knobs.clear();
         self.focus = Target::Next;
         self.seen.insert(index);
+        if self.current_page().kind == Some(PageKind::Ready) {
+            self.input_state = self.input.state();
+            self.input_shown |= self.input_state.needs_guide();
+        }
         self.restart();
+    }
+
+    /// 日本語をまだ打てない人が終えようとしたら，一度だけ，基本の設定の最後のページの案内を見せる．見せたら true
+    fn guides_input(&mut self) -> bool {
+        self.input_state = self.input.state();
+        if self.input_shown || !self.input_state.needs_guide() {
+            return false;
+        }
+        let ready = self
+            .guide
+            .pages
+            .iter()
+            .position(|page| page.kind == Some(PageKind::Ready));
+        let Some(ready) = ready else {
+            return false;
+        };
+        self.go(ready);
+        true
+    }
+
+    fn add_input(&mut self) {
+        self.input_failed = !self.input.add();
+        self.input_state = self.input.state();
+        // 案内が消えたら，次に押すものへ移す
+        if self.input_state != InputState::Missing {
+            self.focus = Target::Next;
+        }
+        self.measure_scroll();
+        uia::focus_changed(self.window, self.focus_node());
     }
 
     /// 見たことと，最後に見たページを覚える
@@ -638,7 +685,9 @@ impl Wizard {
         // 値を読めていないあいだも閉じられる(選んだ値は無い)
         if self.save() {
             self.complete();
-            ffi::destroy(self.window);
+            if !self.guides_input() {
+                ffi::destroy(self.window);
+            }
         }
     }
 
@@ -946,6 +995,7 @@ impl Wizard {
                     self.finish();
                 }
             }
+            Target::AddInput => self.add_input(),
             Target::Chapter(chapter) => self.go(self.guide.chapter_pages(chapter).start),
             Target::Choice(row, index) | Target::Theme(row, index) => self.choose(row, index),
             Target::Switch(row) => self.toggle(row),
@@ -1537,6 +1587,8 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             Some(LRESULT(0))
         }
         WM_GETOBJECT => uia::get_object(window, wparam, lparam),
+        // 右上の「閉じる」でも，日本語を打てない人には一度だけ案内する
+        WM_CLOSE if with_wizard(Wizard::guides_input) == Some(true) => Some(LRESULT(1)),
         WM_DESTROY => {
             WIZARD_ALIVE.with(|alive| alive.set(false));
             uia::disconnect(window);
