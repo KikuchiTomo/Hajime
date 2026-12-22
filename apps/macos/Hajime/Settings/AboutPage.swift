@@ -48,7 +48,10 @@ struct AboutPage: View {
                 }
                 if let open = model.openOnboarding {
                     LabeledContent(UIStrings.Onboarding.redoLabel) {
-                        Button(UIStrings.Onboarding.redo, action: open)
+                        Button(UIStrings.Onboarding.redo) { open(.setup) }
+                    }
+                    LabeledContent(UIStrings.Onboarding.tourLabel) {
+                        Button(UIStrings.Onboarding.tour) { open(.tour) }
                     }
                 }
             }

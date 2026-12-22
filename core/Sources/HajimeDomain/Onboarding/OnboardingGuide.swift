@@ -10,11 +10,17 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
     public let overview: [Overview]
     /// キーの名前．OS ごとの名前が無ければ common，それも無ければそのまま出す
     public let keys: [String: [String: String]]
+    public let panel: PanelTexts
     /// 設定の画面のページの識別子(SettingsView.Page の case の名前)と，画面に出す名前．ページを分け直したときは，pages.json の places だけを直す
     public let places: [String: String]
     public let chapters: [Chapter]
     public let settings: [String: Setting]
     public let pages: [Page]
+
+    /// 見本に入れる文．候補のウィンドウの文(文字種・意味・連想)は本物の候補と同じ名前を使うので，読むのは製品に部品の無い絵の中の名前だけ
+    public struct PanelTexts: Sendable, Equatable, Decodable {
+        public let labels: [String: String]
+    }
 
     public struct Overview: Sendable, Equatable, Decodable {
         public let page: String
@@ -22,7 +28,7 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
         public let note: String
     }
 
-    public struct Chapter: Sendable, Equatable, Decodable {
+    public struct Chapter: Sendable, Equatable, Decodable, Identifiable {
         public let id: String
         public let name: String
         /// 舞台の背景の色(DesignTokens.OnboardingStage の名前)
