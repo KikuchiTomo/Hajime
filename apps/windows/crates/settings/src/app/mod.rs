@@ -209,6 +209,8 @@ fn parse_options(arguments: &[String], started: std::time::Instant) -> window::O
 
 /// 初期設定ウィザードを開く引数．--setup-if-needed は済んでいれば何もしない(ログオンのたびに起動する)
 pub(crate) const SETUP: &str = "--setup";
+/// 初期設定ウィザードを，機能の紹介(前に閉じたページ)から開く
+pub(crate) const TOUR: &str = "--tour";
 const SETUP_IF_NEEDED: &str = "--setup-if-needed";
 /// エンジンにつながずに見本の値で開く(開発用．画面の確かめと見本の撮影)
 pub(crate) const OFFLINE: &str = "--offline";
@@ -234,7 +236,7 @@ pub(crate) fn launch_settings(arguments: &[&str]) {
     }
 }
 
-/// ウィザードを開くか．--setup なら開き，--setup-if-needed なら済んでいないときだけ開く
+/// ウィザードを開くか．--setup と --tour なら開き，--setup-if-needed なら済んでいないときだけ開く
 enum Mode {
     Settings,
     Setup,
@@ -243,7 +245,10 @@ enum Mode {
 }
 
 fn mode(arguments: &[String]) -> Mode {
-    if arguments.iter().any(|argument| argument == SETUP) {
+    if arguments
+        .iter()
+        .any(|argument| argument == SETUP || argument == TOUR)
+    {
         Mode::Setup
     } else if arguments.iter().any(|argument| argument == SETUP_IF_NEEDED) {
         if ffi::setup_completed() {
@@ -256,24 +261,25 @@ fn mode(arguments: &[String]) -> Mode {
     }
 }
 
-/// --step <名前> で初めに開くウィザードのページを決め，--offline でエンジンにつながずに見本の値で開く(見本の撮影)
+/// --step <ページの名前> で初めに開くウィザードのページを決め，--offline でエンジンにつながずに見本の値で開く(見本の撮影)．
+/// --render-snapshots <書き出し先> なら，すべてのページを PNG に書き出して終える
 fn setup_options(started: std::time::Instant) -> wizard::Options {
     let window = options(started);
     let arguments: Vec<String> = std::env::args().collect();
-    let step = arguments
-        .iter()
-        .position(|argument| argument == "--step")
-        .and_then(|index| arguments.get(index + 1))
-        .and_then(|name| {
-            crate::wizard::Step::ALL
-                .into_iter()
-                .find(|step| format!("{step:?}").eq_ignore_ascii_case(name))
-        });
+    let value = |name: &str| {
+        arguments
+            .iter()
+            .position(|argument| argument == name)
+            .and_then(|index| arguments.get(index + 1))
+            .cloned()
+    };
     wizard::Options {
         started,
         theme: window.theme,
-        step,
-        offline: arguments.iter().any(|argument| argument == OFFLINE),
+        page: value("--step"),
+        tour: arguments.iter().any(|argument| argument == TOUR),
+        snapshots: window.snapshots,
+        offline: window.offline,
     }
 }
 
@@ -326,7 +332,10 @@ pub fn run() {
         return;
     };
     let opened = match mode {
-        Mode::Setup => wizard::open(catalog, connect, setup_options(started)).is_some(),
+        Mode::Setup => {
+            let link = if offline { connect_sample } else { connect };
+            wizard::open(catalog, link, setup_options(started)).is_some()
+        }
         _ => {
             let link = if offline { connect_sample } else { connect };
             window::open(catalog, link, options).is_some()
