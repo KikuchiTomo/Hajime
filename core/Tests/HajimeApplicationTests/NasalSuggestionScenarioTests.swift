@@ -211,7 +211,7 @@ struct NasalSuggestionScenarioTests {
         harness.press(.tab)
         #expect(harness.marked.text == "こんにちは")
         // 訂正の読みのほうがもっともらしいときは，今までどおり訂正で直す
-        fake.scores["こんちは"] = -5
+        fake.scores["こんちは"] = 5
         let corrected = Harness(converter: fake)
         corrected.type("konnichiha")
         corrected.settle()
@@ -235,6 +235,7 @@ struct NasalSuggestionScenarioTests {
         harness.press(.space)
         #expect(harness.marked.text == "こんにちは")
         // 採用していなければ，この訂正は効く(テストの前提)
+        fake.scores["こんいちは"] = 20
         let typed = Harness(converter: fake)
         typed.type("konnnichiha")
         typed.settle()

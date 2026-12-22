@@ -433,15 +433,18 @@ public enum DefaultSettings {
     /// - longOAsU: とうりに・とうりです・とうりの・とうくに・おうきい など 31 / 5,916
     /// - iuAsYuu: そうゆう・どうゆう・こうゆう・とゆう・てゆう 1,660 / 1,061,777
     public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156)
-    /// 辞書での見立ても合わせた確率が，これより低ければ直さない(apply)・示さない(suggest)．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる
-    public static let correctionDictionarySupport = (apply: 0.5, suggest: 0.1)
     /// 打ったとおりの読みに対する比がこれ以下の直した読みは，判定に効かないので，辞書での見立てを求めない(変換を減らすため)
     public static let negligibleCorrectionOdds = 0.01
     /// 直した読みが本当に打とうとしたものである確率(ReadingCorrectionRule)が，どれだけ高ければ自動で直すか(apply)，「もしかして」と示すか(suggest)．
     /// 直しそこねても Tab 1 回で直せるが，正しい語を変えると，気づいて戻す手間がかかり，気づかずに送ることもある．
     /// 標準の 99% は，この重さの違いを約 100 倍とみたもの．迷うときは変えずに示すだけにする
-    public static let correctionProbabilities = (cautious: (apply: 0.999, suggest: 0.75), standard: (apply: 0.99, suggest: 0.5),
-                                                 aggressive: (apply: 0.9, suggest: 0.25))
+    /// 辞書での見立ても合わせた確率が applySupport より低ければ直さず，suggestSupport より低ければ示さない．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる．
+    /// 低(cautious)は，重さの違いを約 1,000 倍とみて，直すより示す．高(aggressive)は，正しい語を変えることが少し増えても，よく直す
+    public static let correctionThresholds = (
+        cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
+        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.1),
+        aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
+    )
     /// KeyEditSearch の打ち間違いの手間(隣のキー・母音どうし・同じキーは起きやすいので小さい)
     public static let keyEditCosts = (neighborSubstitution: 1.0, substitution: 2.0, easyOmission: 1.5, omission: 2.5,
                                       easyInsertion: 1.0, insertion: 2.0, transposition: 1.0, samePronunciation: 0.5,
