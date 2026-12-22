@@ -451,7 +451,7 @@ final class ReadingCorrector {
         return true
     }
 
-    /// 最後に戻した補正で直されていた語句(打ったままの読みの，直された部分を含む文節)．戻した補正を覚えるのに使う
+    /// この入力で最後に戻した補正で直されていた語句(打ったままの読みの，直された部分を含む文節)．戻した補正を覚えるのに使う
     private(set) var rejectedPhrase: String?
 
     /// 打ったままの読みのうち，直されて違っていた部分を含む文節．
@@ -522,6 +522,7 @@ final class ReadingCorrector {
         applied = nil
         suggestion = nil
         dismissedKeys = nil
+        rejectedPhrase = nil
         lastReview = nil
         nasalRereadings = [:]
         singleNasalReadings = [:]

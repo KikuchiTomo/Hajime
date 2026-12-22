@@ -2712,15 +2712,9 @@ public final class InputSession {
         let reverted = readingCorrector.revert(&composition)
         if holdsReading { heldReading = composition }
         if reverted {
-            // 打ち間違いを直していたら，打ったままの読みに戻す．
-            // 設定(自動修正のキャンセルを学習)がオンなら，わざとそう打った語句として覚え，次から直さない
+            // 打ち間違いを直していたら，打ったままの読みに戻す．わざとそう打った語句かは，そのまま確定したときに決める(rejectedPhraseToRemember)
             usage?.record(.readingCorrectionUndone)
-            var actions = render(context: context)
-            if settings.current.remembersRejectedCorrections, !isPrivateField, !settings.current.learningPaused, let phrase = readingCorrector.rejectedPhrase,
-                rejections?.recordRejected(phrase: phrase) == true {
-                actions.append(.showNote(PanelBuilder.correctionRememberedNote(phrase)))
-            }
-            return KeyResult(handled: true, actions: actions)
+            return KeyResult(handled: true, actions: render(context: context))
         }
         if !wasConverting, let typed = typedWithoutEnglishWords() {
             // 英単語にした語があれば，読みを消さずに，打ったキーをローマ字として読んだ読みに戻す(R-02，Q-01)．
@@ -2807,6 +2801,7 @@ public final class InputSession {
 
     /// 組み立て中の読みを，今の表示のとおりに確定する
     private func commitComposition() -> [ClientAction] {
+        let rejected = rejectedPhraseToRemember()
         // すぐ次のキーで取り消せるよう，確定する前の状態を覚える(コマンドを動かしたときは取り消せない)
         var snapshot = commitSnapshot()
         undoableCommit = nil
@@ -2820,7 +2815,19 @@ public final class InputSession {
             if case .commit(let text) = action { text } else { nil }
         }.joined()
         if !committed.isEmpty { undoableCommit = UndoableCommit(committed: committed, restore: .composition(snapshot)) }
+        if !committed.isEmpty, let rejected, rejections?.recordRejected(phrase: rejected) == true {
+            showsTransientNote = true
+            actions.append(.showNote(PanelBuilder.correctionRememberedNote(rejected)))
+        }
         return actions
+    }
+
+    /// 補正を Esc で戻し，そのまま確定しようとしている語句．設定(自動修正のキャンセルを学習)がオンなら，わざとそう打った語句として覚え，次から直さない．
+    /// 戻したあとに消すか打ち直して，その語句が読みに残っていなければ，打ち間違いだったので覚えない
+    private func rejectedPhraseToRemember() -> String? {
+        guard settings.current.remembersRejectedCorrections, !isPrivateField, !learningSuspended, !settings.current.learningPaused,
+              let phrase = readingCorrector.rejectedPhrase, composition.conversionReading.contains(phrase) else { return nil }
+        return phrase
     }
 
     /// 文節・分岐図・字種・連想・打ち直しなど，読み全体から作り直す操作か

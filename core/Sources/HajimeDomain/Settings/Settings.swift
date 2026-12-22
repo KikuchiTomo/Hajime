@@ -118,8 +118,8 @@ public struct Settings: Sendable, Equatable {
     public var reviewCorrectionTimeout = DefaultSettings.reviewCorrectionTimeout
     /// Space で変換したあとに，打ち間違いを探す時間の上限(秒)．過ぎたら補正をあきらめ，変換はそのまま
     public var lateCorrectionTimeout = DefaultSettings.lateCorrectionTimeout
-    /// 補正を Esc で戻した語句を「直さない語句」に覚え，次から直さない
-    public var remembersRejectedCorrections = false
+    /// 補正を Esc で戻し，そのまま確定した語句を「直さない語句」に覚え，次から直さない
+    public var remembersRejectedCorrections = true
     /// 打ち間違いを直す基準
     public var correctionSensitivity = CorrectionSensitivity.standard
     /// 直すほど確かでないとき，「もしかして」と示す
