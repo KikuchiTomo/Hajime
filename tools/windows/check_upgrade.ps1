@@ -183,10 +183,11 @@ Assert ($result.Code -in 0, 3010) "辞書の違う版を上書きした ($($resu
 Assert ($result.Gap -lt $MaximumGap) "エンジンがいなかったのは $($result.Gap) ミリ秒"
 Assert-Installed '0.9.3' 'B'
 
-$running = (Get-Process -Name $engines).Id
+# 2 つの名前の片方は無いので，見つからないことを失敗にしない
+$running = (Get-Process -Name $engines -ErrorAction SilentlyContinue).Id
 $result = Invoke-Msi @('/i', "`"$broken`"") 'third-to-broken'
 Assert ($result.Code -eq 1603) "壊れた版は入らない ($($result.Code))"
-Assert ((Get-Process -Name $engines).Id -eq $running) '失敗しても，動いていたエンジンは一度も止まっていない'
+Assert ($running -and (Get-Process -Name $engines -ErrorAction SilentlyContinue).Id -eq $running) '失敗しても，動いていたエンジンは一度も止まっていない'
 Assert-Installed '0.9.3' 'B'
 
 $result = Invoke-Msi @('/x', "`"$third`"") 'uninstall'
