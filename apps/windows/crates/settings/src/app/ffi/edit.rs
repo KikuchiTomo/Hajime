@@ -140,6 +140,15 @@ pub fn replace(window: HWND, range: std::ops::Range<usize>, text: &str) {
     }
 }
 
+/// 欄の文字が変わった(親が EN_CHANGE で呼ぶ)．EDIT は打った字と消した字を WM_PAINT を通さずにその場で描くので，
+/// 空になったときは描き直しを求めて，案内の文字をもう一度出す
+pub fn changed(window: HWND) {
+    // SAFETY: このスレッドのウィンドウ
+    if unsafe { GetWindowTextLengthW(window) } == 0 {
+        super::win32::invalidate(window);
+    }
+}
+
 /// 案内の文字を変える
 pub fn set_placeholder(window: HWND, placeholder: &str) {
     with_data(window, |data| {
@@ -470,8 +479,8 @@ mod tests {
     use super::*;
     use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
     use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE, WS_EX_TOOLWINDOW,
-        WS_POPUP, WS_VISIBLE,
+        DispatchMessageW, PeekMessageW, TranslateMessage, EN_CHANGE, MSG, PM_REMOVE, WM_COMMAND,
+        WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
     };
 
     const WIDTH: i32 = 240;
@@ -505,6 +514,22 @@ mod tests {
         }
     }
 
+    /// 設定の画面のウィンドウと同じく，欄の文字が変わった知らせを changed に渡す親
+    extern "system" fn parent_procedure(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        if message == WM_COMMAND && (wparam.0 >> 16) as u32 == EN_CHANGE {
+            changed(HWND(lparam.0 as *mut _));
+        }
+        // SAFETY: Windows が渡したものをそのまま既定の手続きに渡す
+        unsafe { DefSubclassProc(window, message, wparam, lparam) }
+    }
+
     fn type_character(field: HWND, code: usize) {
         super::super::win32::send(field, WM_CHAR, code, 0);
     }
@@ -522,6 +547,8 @@ mod tests {
             0,
         )
         .unwrap();
+        // SAFETY: このスレッドのウィンドウに，参照を持たない手続きを付ける
+        let _ = unsafe { SetWindowSubclass(parent, Some(parent_procedure), 1, 0) };
         let font = Font::new("Yu Gothic UI", 14).unwrap();
         let field = create(parent, 1, "実行ファイル名", &font).unwrap();
         let other = create(parent, 2, "直前の文字列", &font).unwrap();

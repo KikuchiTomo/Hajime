@@ -4729,6 +4729,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
         WM_COMMAND => {
             let control = HWND(lparam.0 as *mut _);
             if high_word(wparam.0) == EN_CHANGE {
+                edit::changed(control);
                 with_app(|app| app.field_changed(control));
             }
             Some(LRESULT(0))
