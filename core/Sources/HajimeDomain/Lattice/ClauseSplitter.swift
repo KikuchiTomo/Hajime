@@ -62,7 +62,7 @@ public enum ClauseSplitter {
 
     /// 語を文節の切れ目で分けたものと，それが新しい文節を始めるか
     private static func parts(of words: [Candidate.Word], reading: String?, modern: Bool = true) -> [(clause: Clause, startsClause: Bool)] {
-        let words = reading.map { PhraseWordSplitter.split(words, reading: $0) } ?? words
+        let words = reading.map { PhraseWordSplitter.split(TypedDigits.restored(words, reading: $0), reading: $0) } ?? words
         var parts: [(clause: Clause, startsClause: Bool)] = []
         func append(_ text: String, _ readingCount: Int, startsClause: Bool) {
             guard !text.isEmpty || readingCount > 0 else { return }

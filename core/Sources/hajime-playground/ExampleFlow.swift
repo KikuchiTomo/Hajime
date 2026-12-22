@@ -7,7 +7,7 @@ import HajimePersistence
 /// 公式サイト・使い方・初期設定に載せる例(打つもの → 出るもの)を，アプリと同じ組み立ての入力セッションで流し，載せたとおりに出るかを確かめる．
 ///
 /// ファイルは 1 行に 1 つで，「打つもの<TAB>期待する文字<TAB>設定(任意)<TAB>載せている所(任意)」．期待する文字は，組み立て中の文字・候補・案内・予測・確定した文字のどこかに出れば合う．
-/// 「&」で区切ればすべて，「|」で区切ればどれかが出れば合う．設定は既定の値から変えるものだけを JSON で書く．# で始まる行は飛ばす．
+/// 「&」で区切ればすべて，「|」で区切ればどれかが出れば合う．設定は既定の値から変えるものだけを JSON で書く．「# 」で始まる行は飛ばす．
 /// 打つものの中の「|」は打鍵の止まり(打ち間違いの見直しまで進める)，空白は Space で，ほかの操作は keys の記号で書く．
 /// 出力には打った字と候補が入るので，手元にだけ置く
 @MainActor
@@ -65,7 +65,7 @@ enum ExampleFlow {
 
     static func run(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
                     emoji: any EmojiLooking, usesFusion: Bool) throws {
-        let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }
+        let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("# ") }
         let spellChecker = languageEvaluationLexicon()
         let postalCodes = PostalCodeFile(url: URL(fileURLWithPath: "data/postal/postal-codes.tsv"))
         var passed = 0

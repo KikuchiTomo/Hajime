@@ -859,6 +859,8 @@ struct LatticeBuilder {
         guard words.count > 1, let head = words.first, words.reduce(0, { $0 + $1.readingCount }) == slice.count else { return [] }
         let tail = words.dropFirst().map(\.text).joined()
         let headReading = String(slice.prefix(head.readingCount))
+        // 先頭の語が数の途中で終わるとき(「100」「-」「0001」)は，先頭だけを別の書き方にしない(「百-0001」)
+        guard !TypedDigits.continues(headReading, into: slice.dropFirst(head.readingCount)) else { return [] }
         // 先頭の語だけを文脈なしで Zenzai にかけると，ふだんの語が下がる(ごく → 語句 が見えなくなる)ので，辞書の変換の順を使う
         // 辞書の絵文字の語は使わない(語を絵文字にした候補は，読みで引いた絵文字から作る．SupplementedConverter)
         return converter.dictionaryCandidates(for: headReading)
