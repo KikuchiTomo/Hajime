@@ -29,6 +29,8 @@ pub enum Deferred {
     Menu = 0,
     /// 単独で押した Alt をエンジンに送る
     Solo = 1,
+    /// アプリの側が終わらせた組み立てを片付ける
+    Terminated = 2,
 }
 
 /// 頼まれた手続き
@@ -39,7 +41,7 @@ thread_local! {
     /// 時計が鳴ったときに呼ぶもの(このスレッドの文字入力のサービス)
     static HANDLER: Cell<Option<fn()>> = const { Cell::new(None) };
     /// 今の知らせを終えてから呼ぶもの
-    static DEFERRED: [Handler; 2] = const { [Cell::new(None), Cell::new(None)] };
+    static DEFERRED: [Handler; 3] = const { [const { Cell::new(None) }; 3] };
 }
 
 /// milliseconds 後に handler を一度呼ぶ(前に頼んだものは取り消す)
