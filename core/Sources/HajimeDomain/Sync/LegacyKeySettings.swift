@@ -13,7 +13,7 @@ public enum LegacyKeySettings {
         let conversion = object.removeValue(forKey: conversionKeysField)
         let mode = object.removeValue(forKey: modeKeysField)
         guard conversion != nil || mode != nil else { return }
-        var keymap = object["keymap"].flatMap { decode(Keymap.self, from: $0) } ?? KeymapPreset.standard.keymap
+        var keymap = object["keymap"].flatMap { decode(Keymap.self, from: $0) } ?? StandardKeysUpgrade.previous(.standard)
         if let bindings = conversion.flatMap({ decode(OldBindings.self, from: $0) }) {
             apply(bindings, to: &keymap)
         }

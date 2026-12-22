@@ -53,6 +53,7 @@ final class Harness {
          wrapLexicon: ((FakeLexicon, FakeSettings) -> any EnglishLexicon)? = nil, usageDictionary: UsageDictionary? = nil,
          palette: ((FakeSettings) -> PaletteServices)? = nil, calendar: (any CalendarReading)? = nil,
          scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, usage: (any UsageRecording)? = nil, learnsContext: Bool = false,
+         takesToolKeysInDirectMode: Bool = DefaultSettings.takesToolKeysInDirectMode,
          now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.converter = converter
         self.lexicon = lexicon
@@ -68,7 +69,8 @@ final class Harness {
                                     rejections: remembersRejections ? SettingsCorrectionRejections(settings: store) : nil,
                                     predictionHiding: hidesPredictions ? SettingsPredictionHiding(settings: store) : nil,
                                     usageDictionary: usageDictionary.map(FakeUsageDictionaryProvider.init), palette: palette?(store),
-                                    calendar: calendar, scorer: scorer, fusing: fusing, corrections: corrections, now: now)
+                                    calendar: calendar, scorer: scorer, fusing: fusing, corrections: corrections,
+                                    takesToolKeysInDirectMode: takesToolKeysInDirectMode, now: now)
     }
 
     func type(_ text: String) {
@@ -822,7 +824,7 @@ struct InputSessionScenarioTests {
         #expect(harness.marked.text == "あぴ")
     }
 
-    @Test("英数のときも ⌃⌥, で設定を開き，⌃⌥L でライブ変換を切り替える(ターミナルでは英数で打っていることが多い)")
+    @Test("英数のときも ⌃⌥, で設定を開く(ターミナルでは英数で打っていることが多い)．ライブ変換の切り替えは，標準の表ではキーに割り当てない")
     func toolsInDirectMode() {
         let harness = Harness()
         harness.press(.eisu)
@@ -831,11 +833,37 @@ struct InputSessionScenarioTests {
         for action in result.actions { if case .openSettings = action { opened = true } }
         #expect(opened)
         #expect(result.handled)
-        var toggled = false
-        for action in harness.session.handle(KeyEvent(.character("l"), modifiers: [.control, .option]), context: InputContext()).actions {
-            if case .toggleLiveConversion = action { toggled = true }
+        // 標準の表では ⌃⌥L をアプリに渡す(コードの整形などのショートカット)
+        for mode in [KeyEvent.Key.eisu, .kana] {
+            harness.press(mode)
+            let shortcut = harness.session.handle(KeyEvent(.character("l"), modifiers: [.control, .option]), context: InputContext())
+            #expect(!shortcut.handled && shortcut.actions.isEmpty)
         }
-        #expect(toggled)
+    }
+
+    @Test("R-06: キーを譲る OS(Windows・Linux)では，英数のときと IME を使わないアプリで，単語の登録などのキーをアプリに渡す")
+    func yieldsToolKeysInDirectMode() {
+        let register = KeyEvent(.function(7), modifiers: .control)
+        let settingsKey = KeyEvent(.character(","), modifiers: [.control, .option])
+        func takesKey(_ harness: Harness, _ event: KeyEvent, _ profile: AppProfile) -> Bool {
+            harness.session.handle(event, context: InputContext(profile: profile)).handled
+        }
+        for takes in [true, false] {
+            let harness = Harness(takesToolKeysInDirectMode: takes)
+            // 日本語のときは，どの OS でも受け取る
+            #expect(takesKey(harness, register, .standard))
+            #expect(takesKey(harness, register, .direct) == takes)
+            harness.press(.eisu)
+            #expect(takesKey(harness, register, .standard) == takes)
+            // 設定を開くキーは譲らない
+            #expect(takesKey(harness, settingsKey, .standard) && takesKey(harness, settingsKey, .direct))
+        }
+        // 英数の状態に書いた行は，利用者が決めたキーなので受け取る
+        var settings = DefaultSettings.settings
+        settings.keymap.entries.append(KeymapEntry(.direct, KeyStroke(.function(7), control: true), .registerWord))
+        let assigned = Harness(settings: settings, takesToolKeysInDirectMode: false)
+        assigned.press(.eisu)
+        #expect(takesKey(assigned, register, .standard))
     }
 
     @Test("R-01: 打ちながらライブ変換の結果を表示し，Enter で確定する")

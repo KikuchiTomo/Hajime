@@ -13,7 +13,7 @@ enum BranchKeyUpgrade {
 
     static func upgraded(_ keymap: Keymap) -> Keymap {
         guard let preset = KeymapPreset.allCases.first(where: { previous($0).entries == keymap.entries }) else { return keymap }
-        var current = preset.keymap
+        var current = StandardKeysUpgrade.previous(preset)
         current.unknownEntries = keymap.unknownEntries
         return current
     }

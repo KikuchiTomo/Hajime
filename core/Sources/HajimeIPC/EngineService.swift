@@ -1266,7 +1266,7 @@ public final class EngineService {
                          typesLetters: settings.current.inputStyle.typesLetters, returnsToDirect: isGame && settings.current.returnsToDirectInGames,
                          thumbKeys: settings.current.inputStyle == .thumbShift ? (settings.current.chordLayout?.specialKeys ?? settings.current.thumbShiftKeys.keys) : [],
                          wantsKeyReleases: input.wantsKeyReleases,
-                         candidates: candidates, offers: input.offers)
+                         candidates: candidates, takesToolKeysInDirectMode: input.takesToolKeysInDirectMode, offers: input.offers)
     }
 
     /// 入力メニューの「学習を一時停止」．設定のファイルには書かず，エンジンを再起動すると学習に戻る(Settings.learningPaused)．

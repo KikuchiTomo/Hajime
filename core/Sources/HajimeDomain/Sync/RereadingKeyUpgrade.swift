@@ -15,7 +15,7 @@ enum RereadingKeyUpgrade {
 
     static func upgraded(_ keymap: Keymap) -> Keymap {
         if let preset = KeymapPreset.allCases.first(where: { previous($0).entries == keymap.entries }) {
-            var current = preset.keymap
+            var current = StandardKeysUpgrade.previous(preset)
             current.unknownEntries = keymap.unknownEntries
             return current
         }
@@ -29,12 +29,12 @@ enum RereadingKeyUpgrade {
 
     /// バージョン 23 でひな形に足した行(ひな形のすべてに共通の行)
     static func added(to preset: KeymapPreset) -> [KeymapEntry] {
-        preset.keymap.entries.filter(isAdded)
+        StandardKeysUpgrade.previous(preset).entries.filter(isAdded)
     }
 
     /// バージョン 22 のひな形の表．今のひな形の表から足した行を除いたもの
     static func previous(_ preset: KeymapPreset) -> Keymap {
-        Keymap(preset.keymap.entries.filter { !isAdded($0) })
+        Keymap(StandardKeysUpgrade.previous(preset).entries.filter { !isAdded($0) })
     }
 
     private static func isAdded(_ entry: KeymapEntry) -> Bool {

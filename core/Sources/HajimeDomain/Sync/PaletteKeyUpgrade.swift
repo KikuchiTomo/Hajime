@@ -18,7 +18,7 @@ enum PaletteKeyUpgrade {
     /// どの状態でもキーが空いている行だけを足す．顔文字のパレットのキー(KaomojiKeyUpgrade)でも使う
     static func adding(_ added: [KeymapEntry], to keymap: Keymap, previousStandard: Keymap) -> Keymap {
         if keymap.entries == previousStandard.entries {
-            var standard = KeymapPreset.standard.keymap
+            var standard = StandardKeysUpgrade.previous(.standard)
             standard.unknownEntries = keymap.unknownEntries
             return standard
         }
@@ -32,7 +32,7 @@ enum PaletteKeyUpgrade {
 
     /// バージョン 10 で標準の表(ひな形のすべてに共通の行)に足した行
     static var added: [KeymapEntry] {
-        KeymapPreset.standard.keymap.entries.filter { $0.command == .emojiPalette || $0.command == .symbolPalette }
+        StandardKeysUpgrade.previous(.standard).entries.filter { $0.command == .emojiPalette || $0.command == .symbolPalette }
     }
 
     /// バージョン 9 の標準の表．バージョン 10 の標準の表から足した行を除いたもの

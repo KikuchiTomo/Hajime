@@ -287,4 +287,8 @@ public enum KeymapCommand: String, Sendable, Hashable, Codable, CaseIterable {
     /// 設定を開く・ライブ変換・手書きのように，入力の状態を変えずに IME の機能を呼ぶコマンド．
     /// IME を使わないアプリでも効く(入力メニューの操作を取り次がないアプリでも設定を開けるように)
     public var isTool: Bool { group == .tools }
+
+    /// 英数のときと IME を使わないアプリで，いつでも の行のキーをアプリに譲るコマンドか(DefaultSettings.takesToolKeysInDirectMode が false の OS)．
+    /// 設定を開くキーは譲らない．入力メニューの操作を取り次がないアプリでは，キーが唯一の開き方になるため
+    public var yieldsKeyInDirectMode: Bool { isTool && self != .openSettings }
 }
