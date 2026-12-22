@@ -8,6 +8,8 @@ enum LegacySync {
     /// 0.4.4 が読める値にする．読めない値なら nil．一覧は，読めない要素を除く
     static func readable(_ name: String, _ value: JSONValue) -> JSONValue? {
         if case .string(let text) = value, unreadableValues[name]?.contains(text) == true { return nil }
+        // 既定のままの値は，0.4.4 の既定値にする．増えた既定の行などを 0.4.4 が消したことにしない
+        if value == currentDefaults[name] { return defaultValue(name) }
         guard case .array(let elements) = value else { return value }
         return .array(elements.compactMap { element in
             guard case .object(var fields) = element else { return element }
@@ -19,10 +21,24 @@ enum LegacySync {
                 if fields["next"] != nil { return nil }
             case "symbolRules":
                 if fields["kind"] == .string("key") { return nil }
+            case "macros":
+                if let key = fields["shortcut"], !isReadableKey(key) { fields["shortcut"] = nil }
+            case "keymap":
+                // 0.4.4 は読めない行もそのまま残すが，表をひな形に戻すと消す．0.4.4 に見えない行を，消したことにしない
+                if let key = fields["key"], !isReadableKey(key) { return nil }
+                if case .string(let command)? = fields["command"], unreadableCommands.contains(command) { return nil }
             default: break
             }
             return .object(fields)
         })
+    }
+
+    private static let unreadableCommands = Set([KeymapCommand.thumbShiftStyle, .revertSuggestion, .kanjiPalette].map(\.rawValue))
+
+    private static func isReadableKey(_ value: JSONValue) -> Bool {
+        guard case .string(let notation) = value, let stroke = KeyStroke(notation: notation) else { return true }
+        if case .function(let number) = stroke.key { return number <= 20 }
+        return !stroke.isSolo
     }
 
     /// 0.4.4 のあとに足した項目．0.4.4 は読み飛ばすので，そのファイルには書かない
@@ -39,9 +55,21 @@ enum LegacySync {
         "keyboardLayout": [KeyboardLayout.onishi.rawValue, KeyboardLayout.colemakDH.rawValue, KeyboardLayout.workman.rawValue],
     ]
 
-    /// 0.4.4 の既定値．今の既定値と違うものだけを書く
+    /// 0.4.4 の既定値．今の既定値と違う項目だけをここで決める
     static func defaultValue(_ name: String) -> JSONValue? {
-        name == "keymap" ? LegacyKeySettings.encode(KanjiKeyUpgrade.previous(.standard)) : currentDefaults[name]
+        switch name {
+        case "keymap":
+            return LegacyKeySettings.encode(KanjiKeyUpgrade.previous(.standard))
+        case "profileRules":
+            // Linux のアプリを足す前の一覧
+            guard case .array(let rules)? = currentDefaults[name] else { return nil }
+            return .array(rules.filter { rule in
+                guard case .object(let fields) = rule, case .string(let application)? = fields["applicationPrefix"] else { return true }
+                return !DefaultSettings.linuxApplications.contains(application)
+            })
+        default:
+            return currentDefaults[name]
+        }
     }
 
     /// 今の既定値
