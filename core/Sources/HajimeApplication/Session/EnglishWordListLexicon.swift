@@ -3,7 +3,9 @@ import HajimeDomain
 /// 英単語の辞書に，同梱の英単語のデータ(R-24)の語を足したもの．
 /// OS のスペルチェッカーは OS や入っている辞書で知っている語が違い(Linux は Hunspell の辞書が無ければ 1 語も知らない)，
 /// イギリスの綴り(colour)も知らないことがあるので，英単語かどうかは同梱のデータでも答える．
-/// 綴りの誤りに近い語は，今までどおり OS のスペルチェッカーに聞く
+/// 綴りの誤りに近い語は，今までどおり OS のスペルチェッカーに聞く．
+/// 英単語にしては長すぎる並び(確定せずに打った日本語の文のローマ字)は，OS のスペルチェッカーに聞かない．
+/// 長い並びを調べずに「誤りなし」と答えるものがあり，文の全体が 1 つの英単語になるため
 @MainActor
 public final class EnglishWordListLexicon: EnglishLexicon {
     private let base: any EnglishLexicon
@@ -22,16 +24,20 @@ public final class EnglishWordListLexicon: EnglishLexicon {
     }
 
     public func isWord(_ text: String) -> Bool {
-        (words.englishWords?.contains(text) ?? false) || base.isWord(text)
+        (words.englishWords?.contains(text) ?? false) || (Self.isCheckable(text) && base.isWord(text))
     }
 
     /// 同梱のデータにある語だけを候補にする．OS の辞書の候補には，めったに使わない語や語尾を付けて作った語(mergefy)が混ざり，
     /// 辞書に無い名前(mergify)を別の語に直してしまうため
     public func suggestions(for text: String) -> [String] {
+        guard Self.isCheckable(text) else { return [] }
         let suggestions = base.suggestions(for: text)
         guard let words = words.englishWords, !words.isEmpty else { return suggestions }
         return suggestions.filter(words.contains)
     }
+
+    /// OS のスペルチェッカーに聞いてよい長さか
+    private static func isCheckable(_ text: String) -> Bool { text.count <= DefaultSettings.maximumSpellCheckLength }
 
     public func spelling(of word: String) -> String? {
         base.spelling(of: word)
