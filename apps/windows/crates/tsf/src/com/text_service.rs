@@ -75,6 +75,8 @@ const RECONNECT_INTERVAL: Duration = Duration::from_millis(ipc::timing::RECONNEC
 const HOLD_POLL_MILLISECONDS: u32 = 50;
 /// 溜めたキーの途中の Enter をアプリに送り直したあと，残りを送るまでの時間(ミリ秒)．時計は，届いているキーより後に鳴る
 const RESUME_MILLISECONDS: u32 = 10;
+/// Tab のあとのキーを溜めているあいだ，返事を見に来る間隔(ミリ秒)
+const AFTER_TAB_POLL_MILLISECONDS: u32 = 10;
 const ENTER: WPARAM = WPARAM(key::VK_RETURN as usize);
 /// Enter のキーの lParam(スキャンコード 0x1C)
 const ENTER_STROKE: LPARAM = LPARAM(0x1C << 16);
@@ -139,6 +141,8 @@ struct Inner {
     terminated: Option<Option<ITfRange>>,
     /// アプリの側が組み立てを終わらせたとき，返事がまだで，欄に出ていなかった分
     unshown: Option<Unshown>,
+    /// 返事を待っているあいだに押した Tab と，そのあとに打ったキー．返事が全部届いたら，打った順にアプリへ打ち直す
+    after_tab: Vec<Stroke>,
     /// いま扱っている打鍵．エンジンが使わなかったときに，アプリに送り直すのに使う
     stroke: Option<(WPARAM, LPARAM)>,
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
@@ -217,6 +221,14 @@ fn connect() -> Option<EngineClient> {
     pipe_name("engine")
         .ok()
         .and_then(|name| EngineClient::start(name).ok())
+}
+
+/// 溜めて，あとで打ち直す打鍵
+struct Stroke {
+    wparam: WPARAM,
+    lparam: LPARAM,
+    modifiers: ipc::Modifiers,
+    context: ITfContext,
 }
 
 /// アプリの側が終わらせた組み立ての，まだ欄に出ていなかった分
@@ -551,6 +563,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             if self.caps_lock_input(context, wparam, lparam).is_some() {
                 return Ok(true.into());
             }
+            if self.holds_after_tab(context, wparam) {
+                return Ok(true.into());
+            }
             let wanted = self.wants(wparam, lparam).is_some();
             Ok((wanted && !self.passes_secure_field(context)).into())
         })
@@ -610,6 +625,17 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                     return Ok(true.into());
                 }
                 return self.send_key(context, input);
+            }
+            if self.holds_after_tab(context, wparam) {
+                let stroke = Stroke {
+                    wparam,
+                    lparam,
+                    modifiers: keyboard::pressed_modifiers(),
+                    context: context.clone(),
+                };
+                self.inner.borrow_mut().after_tab.push(stroke);
+                self.schedule_timer(Some(AFTER_TAB_POLL_MILLISECONDS));
+                return Ok(true.into());
             }
             let Some(input) = self.wants(wparam, lparam) else {
                 return Ok(false.into());
@@ -1347,6 +1373,39 @@ impl TextService_Impl {
             }
         }
         self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
+    }
+
+    /// この打鍵を溜めるか．返事を待っているあいだの Tab をエンジンに送ると，続けて打った字も元の欄に向けて送られる
+    /// (次がパスワードの欄なら，見える所に残る)ので，Tab から後ろは，返事が全部届くまで溜める
+    fn holds_after_tab(&self, context: &ITfContext, wparam: WPARAM) -> bool {
+        let vk = wparam.0 as u16;
+        let inner = self.inner.borrow();
+        if let Some(tab) = inner.after_tab.first() {
+            return !key::is_modifier_only(vk) && same_context(Some(&tab.context), Some(context));
+        }
+        let mut waiting = inner.late.iter().filter_map(|late| late.key.as_ref());
+        // Tab を送ったあとで返事が遅れたときは，そのあとのキーから溜める
+        (vk == key::VK_TAB && !inner.late.is_empty()) || waiting.any(|key| key.key == Key::Tab)
+    }
+
+    /// 返事が全部届いていれば，溜めた打鍵を打った順に打ち直す．待っているあいだに利用者がほかの欄かほかのアプリへ移っていたら，
+    /// どの欄に打つつもりだったか分からないので捨てる．余分な修飾キーを押しているあいだは，別のキーになるので待つ
+    fn release_after_tab(&self) {
+        let is_ready = {
+            let inner = self.inner.borrow();
+            let mut strokes = inner.after_tab.iter();
+            inner.late.is_empty()
+                && !strokes.any(|stroke| keyboard::presses_other_modifiers(&stroke.modifiers))
+        };
+        if is_ready {
+            let strokes = std::mem::take(&mut self.inner.borrow_mut().after_tab);
+            let focused = self.context_in_focus();
+            for stroke in strokes {
+                if same_context(Some(&stroke.context), focused.as_ref()) && receives_keys() {
+                    keyboard::resend(stroke.wparam, stroke.lparam, &stroke.modifiers);
+                }
+            }
+        }
     }
 
     /// 返事を待っている要求があれば，時計で受け取りに行く
@@ -2331,6 +2390,14 @@ impl TextService_Impl {
 
     fn on_wake(&self) {
         self.cancel_timer();
+        self.wake();
+        self.release_after_tab();
+        if !self.inner.borrow().after_tab.is_empty() {
+            self.schedule_timer(Some(AFTER_TAB_POLL_MILLISECONDS));
+        }
+    }
+
+    fn wake(&self) {
         if self.inner.borrow().session.is_none() {
             self.ensure_session();
             self.keep_holding();
