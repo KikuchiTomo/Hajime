@@ -258,7 +258,7 @@ enum DesignTokens {
             static let badgeRadius: CGFloat = 5
             static let pageDotSize: CGFloat = 4
             static let pageDotPitch: CGFloat = 8
-            static let pageDotLimit: CGFloat = 6
+            static let pageDotLimit: CGFloat = 12
             static let stubLength: CGFloat = 24
             static let fadeWidth: CGFloat = 48
         }
