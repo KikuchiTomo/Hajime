@@ -268,6 +268,10 @@ public final class InputSession {
     /// 入力位置の前にある文字列の終わり(打ち始めに受け取ったものに，そのあと確定した文字を足したもの)．
     /// 確定する文字とのあいだに空白を入れるか(AlphanumericSpacing)を決めるのに使う
     private var textBeforeCommit = ""
+    /// 最後に確定した文字の長さ．次の入力の前に，その終わりが消されたかを見る(settleLastPhrase)
+    private var lastCommittedLength = 0
+    /// 入力欄を離れたために確定しているか(deactivate)．選んでいた候補を，選び直したものとして学習にも記録にも残さない
+    private var commitsByLeaving = false
     /// 確定しても閉じ括弧を置いたままにするか(確定してから打ち続けるとき・句読点までの確定・予測の確定)
     private var keepsClosers = false
 
@@ -671,7 +675,10 @@ public final class InputSession {
         showsCorrectionNote = false
         profile = context.profile
         if latticeUntouched, case .lattice(let lattice) = phase { shownLattice = lattice }
-        if !isComposing { textBeforeCommit = context.precedingText ?? "" }
+        if !isComposing {
+            settleLastPhrase(before: event, context: context)
+            textBeforeCommit = context.precedingText ?? ""
+        }
         latticeUntouched = false
         // 変換したあとに次のキーが来たら，あとから届く訂正では変換を直さない(選んだ候補などを変えない)
         lateCorrection = nil
@@ -695,12 +702,40 @@ public final class InputSession {
         // 空白を足す所(spaced)を通らずに確定した文字も，次に確定する文字の前にあるものとして覚える
         let lastCommitted = result.actions.compactMap { if case .commit(let text) = $0 { text } else { nil } }.last
         if let lastCommitted, !textBeforeCommit.hasSuffix(lastCommitted) { didInsert(lastCommitted) }
+        if let lastCommitted { lastCommittedLength = lastCommitted.count }
+        // 確定したキーで次の入力が始まったら，消さずに打ち続けたとみる
+        if lastCommitted != nil, isComposing { converter.settleLastPhrase(erased: false) }
         // 確定して次の入力を待つあいだに，次の入力で渡される見込みの左の文脈を AI モデルに読ませておく(最初の変換の待ちを減らす)
         if lastCommitted != nil, !isComposing, mode == .japanese { converter.warmUp(leftContext: textBeforeCommit) }
         // ターミナルの行には，どの経路で確定した文字もアプリに渡ったキーも，ここで 1 か所で数える
         if context.profile == .terminal { terminal.didHandle(event, result: result) }
         result.actions = withReading { result.actions }
         return result
+    }
+
+    /// 前に確定した語句を学ぶかを，次の入力の始まりで決める(組み立て中でないときに，キーを処理する前に呼ぶ)．
+    /// 確定した直後の Backspace か，入力位置の前の文字列から確定した文字の終わりが消えていれば，打ち直すために消したとみて学ばない．
+    /// 文字のキーでなければ，まだ決めない(矢印で戻ってから消すことがある)
+    private func settleLastPhrase(before event: KeyEvent, context: InputContext) {
+        let erasesNow = undoingCommit != nil && event.key == .backspace
+        if erasesNow || lostEnding(of: textBeforeCommit, in: context.precedingText) {
+            converter.settleLastPhrase(erased: true)
+        } else if case .character = event.key {
+            converter.settleLastPhrase(erased: false)
+        }
+    }
+
+    /// 入力位置の前の文字列(current)が，前に見たとき(previous)から，最後に確定した文字の終わりだけを消したものか．
+    /// すべて消えていれば，送信して欄が空になったのと見分けられないので false
+    private func lostEnding(of previous: String, in current: String?) -> Bool {
+        guard let current, !current.isEmpty, current != previous else { return false }
+        // アプリから読む文字列には長さの上限があり，終わりを消すと，その分だけ前の文字が増える
+        let isTruncated = previous.count >= DefaultSettings.maximumLeftContextLength
+        for removed in stride(from: 1, through: min(lastCommittedLength, previous.count - 1), by: 1) {
+            let rest = previous.dropLast(removed)
+            if current == rest || (isTruncated && current.hasSuffix(rest)) { return true }
+        }
+        return false
     }
 
     /// パスワードなどの秘密の入力欄に移った．パレットと候補を閉じ，組み立て中の文字があれば，見えているとおりに入れて組み立てを終える．
@@ -838,6 +873,9 @@ public final class InputSession {
     /// OS が commitComposition と deactivateServer の両方で呼ぶことがあるので，何度呼んでも同じ結果になるようにする
     public func deactivate() -> [ClientAction] {
         withReading {
+            // 確定のキーを押していないので，選んでいた候補は，見ていただけかもしれない．選び直したものとして覚えない
+            commitsByLeaving = true
+            defer { commitsByLeaving = false }
             let actions = resolveThumbShift() + closePalette() + commitAll()
             // 入力欄を離れて確定したものは取り消さない(戻ったときに入力位置の前が同じとは限らない)
             undoableCommit = nil
@@ -2809,6 +2847,8 @@ public final class InputSession {
         }
         // 子音を打ちかけているあいだの候補を選んだときは，選んだ候補で打ちかけより前を確定し，打ちかけは残す
         var keptPending: String?
+        // 一覧で第 1 候補でないものを選んだか(学習では，はっきり選んだものとして扱う)
+        var choosesCandidate = false
         if case .selecting(let selection) = phase {
             if case .candidate(let index) = selection.focus, selection.candidates.indices.contains(index),
                 let id = selection.candidates[index].commandID {
@@ -2820,6 +2860,7 @@ public final class InputSession {
             if let first = selection.candidates.first {
                 recordCorrections(shown: AlignedConversion.pieces(of: first), committed: AlignedConversion.pieces(of: currentCandidate()))
             }
+            choosesCandidate = selection.focus != .candidate(0)
         } else {
             freezeWordsReadAsRomaji()
             if let lattice = replacedLattice() {
@@ -2837,9 +2878,11 @@ public final class InputSession {
         while !composition.isEmpty {
             let candidate = currentCandidate()
             if candidate.isLearnable {
-                if usesContextLearning, candidate.isFromEngine {
+                if commitsByLeaving, choosesCandidate {
                     converter.didCommitWithoutLearning(candidate)
-                    converter.learnPhrase([candidate])
+                } else if usesContextLearning, candidate.isFromEngine {
+                    converter.didCommitWithoutLearning(candidate)
+                    converter.learnPhrase([candidate], chosen: choosesCandidate)
                 } else {
                     converter.didCommit(candidate)
                 }
@@ -2889,7 +2932,7 @@ public final class InputSession {
     ///   - range: 確定した読みの範囲(先頭の文節だけを確定したとき)．nil なら全体
     private func recordCorrections(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], cards: [Range<Int>] = [],
                                    in range: Range<Int>? = nil) {
-        guard recordsInput, !settings.current.learningPaused, let correctionRecorder else { return }
+        guard recordsInput, !commitsByLeaving, !settings.current.learningPaused, let correctionRecorder else { return }
         let reading = composition.conversionReading
         // AI が出した文節は語の区切りと固有名詞の種類を持たないので，違う所だけ辞書の語に切り直してから比べる(直した語だけを取り出すため)
         let refined = CorrectionRefinement.refined(shown: shown, committed: committed, reading: reading) { converter.alignedWords(of: $0, reading: $1) }
@@ -2968,7 +3011,7 @@ public final class InputSession {
     ///   打ったときの変換に効く)．文の一部をまとまりで覚えると，長い文の中で 1 語として使われ，前後の語とのつながりで選べなくなる
     private func teachEngine(_ lattice: SegmentLattice) -> Bool {
         guard usesContextLearning else {
-            let learnable = lattice.segments.filter(\.selected.isLearnable)
+            let learnable = lattice.segments.filter { $0.selected.isLearnable && !(commitsByLeaving && $0.choice != .candidate(0)) }
             learnable.forEach { converter.didCommit($0.selected) }
             return !learnable.isEmpty
         }
@@ -2979,7 +3022,7 @@ public final class InputSession {
                 isPlain = false
                 guard segment.selected.isLearnable else { continue }
                 teaches = true
-                if !segment.selected.isFromEngine || isSettledCorrection(segment, in: lattice) {
+                if !commitsByLeaving, !segment.selected.isFromEngine || isSettledCorrection(segment, in: lattice) {
                     converter.didCommit(segment.selected)
                 } else {
                     converter.didCommitWithoutLearning(segment.selected)
@@ -2989,7 +3032,7 @@ public final class InputSession {
             teaches = true
             converter.didCommitWithoutLearning(segment.selected)
         }
-        if isPlain { converter.learnPhrase(lattice.segments.map(\.selected)) }
+        if isPlain { converter.learnPhrase(lattice.segments.map(\.selected), chosen: false) }
         return teaches
     }
 

@@ -70,8 +70,15 @@ public protocol KanaKanjiConverting: AnyObject {
     func didCommitWithoutLearning(_ candidate: Candidate)
     /// 確定した入力の全体を，語ごとではなく 1 つの語句として学ばせる(文脈学習．R-33)．変換エンジンの学習は前後の語を見ないので，
     /// 短い語を 1 つずつ覚えると，別の文の同じ読みまで変わる．全体なら，同じ語句を打ったときの予測と変換にだけ効く
-    /// - Parameter candidates: 確定した候補(エンジンの候補だけ)を，文の中の順に
-    func learnPhrase(_ candidates: [Candidate])
+    /// 学ぶのは次の入力を始めたとき(settleLastPhrase)．確定してすぐ消した語句を学ばないため．入力欄を離れて学習を書き出すときにも学ぶ．
+    /// 打ち間違いらしい所がある語句(PhraseTypoCheck)は，2 回目に確定したときに学ぶ
+    /// - Parameters:
+    ///   - candidates: 確定した候補(エンジンの候補だけ)を，文の中の順に
+    ///   - chosen: 利用者が選び直した候補か．選び直したものは，打ち間違いらしくても 1 回で学ぶ
+    func learnPhrase(_ candidates: [Candidate], chosen: Bool)
+    /// learnPhrase で渡した最後の語句を学ぶか，やめるかを決める．渡していなければ何もしない
+    /// - Parameter erased: 確定した文字を，すぐに消したか．消したら学ばない(前に学んだ分は残る)
+    func settleLastPhrase(erased: Bool)
     /// 入力を最後まで確定した，または取り消した．学習を使わない変換(suspendLearningUntilEnd)もここで終える
     func endComposition()
     /// 候補を学習から消す(キー設定の表の「学習から消す」．R-17)
@@ -126,7 +133,8 @@ extension KanaKanjiConverting {
     public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? { nil }
     public func setPreference(_ provider: (@MainActor (_ candidate: Candidate, _ reading: String) -> Double)?) {}
     public func didCommitWithoutLearning(_ candidate: Candidate) {}
-    public func learnPhrase(_ candidates: [Candidate]) {}
+    public func learnPhrase(_ candidates: [Candidate], chosen: Bool) {}
+    public func settleLastPhrase(erased: Bool) {}
     public func setTyping(_ typing: Bool) {}
     public func setUrgent(_ urgent: Bool) {}
     public func setDeferring(_ deferring: Bool) {}
