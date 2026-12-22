@@ -2208,7 +2208,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let aligned = align(text, reading: reading)
             if let table = engine.combinedSelectionTable {
                 // 点数を足して選ぶときは，読みにそろえられなくても，同じ表記でも，言語モデルを使わない変換の候補と比べる
-                job.stage = .selecting(CombinedSelectionJob(current: job.current, challenger: aligned), challenger: aligned, table: table)
+                // 第 1 候補が文を終われない形(早く寝)なら，終わりを終助詞にした文(早くね)も比べる．合議の前の選び直しと同じ候補にする
+                let ending = engine.sentenceEndProbability > 0
+                    ? candidateEndingAsSentence(job.current, among: cache[reading]?.all ?? [], reading: reading) : nil
+                job.stage = .selecting(CombinedSelectionJob(current: job.current, challenger: aligned, endings: ending.map { [$0] } ?? []), challenger: aligned, table: table)
                 break
             }
             guard let challenger = aligned else {

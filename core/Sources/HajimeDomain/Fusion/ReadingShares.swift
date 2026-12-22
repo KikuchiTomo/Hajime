@@ -80,6 +80,8 @@ public struct ReadingShares: Sendable {
                 let attachesAfter = !endsInKana && index + 1 < words.count && words[index + 1].joinsPrevious
                 guard !attachesBefore, !attachesAfter else { continue }
                 if index == 0, preceding == nil {
+                    // 前が分からないとき，付く語の品詞の語(等，来，車)は，前の体言の続きとみて足さない
+                    guard word.kind == .standing else { continue }
                     total += Self.mixed(Double(value))
                     continue
                 }

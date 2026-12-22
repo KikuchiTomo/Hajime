@@ -109,13 +109,17 @@ public struct CombinedSelectionJob {
     /// - Parameters:
     ///   - current: 今の第 1 候補(メインのモデルの結果)
     ///   - challenger: 読みにそろえた別のモデルの候補．無いか，今の第 1 候補と同じ表記なら比べる候補に足さない
-    public init(current: Candidate, challenger: Candidate?) {
+    ///   - endings: 今の第 1 候補の終わりを終助詞のかなにした文(SentenceEnding)．合議の前の選び直しと同じ候補を比べるために足す．無ければ空
+    public init(current: Candidate, challenger: Candidate?, endings: [Candidate] = []) {
         items = [Item(candidate: current, entry: .init(models: [], table: 0, search: nil))]
         challengerText = challenger?.text
         if let challenger, challenger.text != current.text {
             items.append(Item(candidate: challenger, entry: .init(models: [], table: 0, search: nil)))
         }
         leadingCount = items.count
+        for ending in endings where !items.contains(where: { $0.candidate.text == ending.text }) {
+            items.append(Item(candidate: ending, entry: .init(models: [], table: 0, search: nil)))
+        }
     }
 
     /// 1 歩進める．並べ終えたら結果を返す
@@ -195,13 +199,14 @@ public struct CombinedSelectionJob {
               isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin) else { return }
         let totals = CombinedSelection.totals(items.map(\.entry), weights: weights)
         // 文末の点を使うのは，1 番目の終わりが，文を終われない形のときだけ(SentenceEnding)．終われる形どうしの順は変えない
-        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, let best = totals[first],
+        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, totals[first] != nil,
               SentenceEnding.proposal(for: items[first].candidate, reading: sources.reading) != nil else {
             endContenders = []
             return
         }
-        let span = SentenceEndMixture.span(probability: endProbability)
-        let rivals = items.indices.filter { index in index != first && (totals[index].map { $0 >= best - span } ?? false) }
+        // 1 番目が文を終われないときは，点の差に関わらず，合議の候補をすべて比べる(合議の前の選び直しと答えが割れないように)．採点が残っていれば待つ
+        guard items.allSatisfy({ $0.failed || $0.scoredModels >= modelCount }) else { return }
+        let rivals = items.indices.filter { $0 != first && totals[$0] != nil }
         endContenders = rivals.isEmpty ? [] : [first] + rivals
         for index in endContenders ?? [] {
             // 文末の点はモデルの点だけにする(言語モデルの点は，付けない文のものを使う)
@@ -224,10 +229,9 @@ public struct CombinedSelectionJob {
 
     /// 1 番目になりうる候補をすべて採点し終えたか
     private func isResolved(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Bool {
-        let margin = endProbability > 0 ? max(promotionMargin, SentenceEndMixture.span(probability: endProbability)) : promotionMargin
-        return items[0].scoredModels >= modelCount && !items[0].failed
+        items[0].scoredModels >= modelCount && !items[0].failed
             && items.prefix(leadingCount).allSatisfy { $0.failed || $0.scoredModels >= modelCount }
-            && contenders(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: margin).isEmpty
+            && contenders(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin).isEmpty
     }
 
     /// 次に採点するもの．今の第 1 候補と別のモデルの候補 → 1 番目になりうる候補 → 残りの候補の順に，先頭のモデルから採点する．
@@ -237,8 +241,7 @@ public struct CombinedSelectionJob {
         let leading = waiting.filter { $0 < leadingCount }
         if !leading.isEmpty { return work(leading, scoresTogether) }
         if decidedFirst == nil {
-            let margin = endProbability > 0 ? max(promotionMargin, SentenceEndMixture.span(probability: endProbability)) : promotionMargin
-            let best = contenders(modelCount: scoresTogether.count, weights: weights, alternative: alternative, promotionMargin: margin)
+            let best = contenders(modelCount: scoresTogether.count, weights: weights, alternative: alternative, promotionMargin: promotionMargin)
             if !best.isEmpty { return work(best, scoresTogether) }
         }
         return waiting.isEmpty ? nil : work(waiting, scoresTogether)

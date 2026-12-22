@@ -73,7 +73,12 @@ struct CombinedSelectionJobTests {
         var job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil)
         #expect(try run(&job, mixed, reading: "きね", endProbability: 0.5).outcome.ranking.map(\.text) == ["先ね", "先寝", "雨"])
         #expect(job.decidedFirst?.text == "先ね")
-        #expect(!mixed.calls.contains { $0.contains("雨。") })
+        // 終助詞にした文が，変換の候補に無く，付けない点で大きく離れていても比べる(早く寝 -3.95 と 早くね -6.90 の差は 2.95)
+        let far = fake("先寝")
+        far.search = [("先寝", -10), ("雨", -10)]
+        (far.main.table["先ね"], far.main.table["先ね。"]) = (-6, -1.2)
+        job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil, endings: [sentence("先ね", inflected: false)])
+        #expect(try run(&job, far, reading: "きね", endProbability: 0.9).outcome.ranking.first?.text == "先ね")
         // 見込みが 0 のときと，名詞で終わるとき
         let open = fake("先寝")
         job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil)

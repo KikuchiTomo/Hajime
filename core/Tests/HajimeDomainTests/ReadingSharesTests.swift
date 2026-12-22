@@ -33,11 +33,11 @@ struct ReadingSharesTests {
         #expect(shares.score(of: [word("車", "シャ", .attaching)], includesStanding: true, preceding: "この") == -7.5)
     }
 
-    @Test("前が分からないときは，前の体言の続きである割合で混ぜ，点を足しすぎない．入力の途中の語には混ぜない")
+    @Test("前が分からないときは，1 語で立つ品詞の語には前の体言の続きである割合で混ぜて足し，付く語の品詞の語には足さない．入力の途中の語は変わらない")
     func unknownPreceding() {
-        let single = shares.score(of: [word("車", "シャ", .attaching), no], includesStanding: true, preceding: nil)
-        #expect(single > -7.5 && single < 0)
-        #expect(abs(exp(single) - DefaultSettings.attachedStartShare) < 0.001)
+        let single = shares.score(of: [word("氷", "ヒョウ", .standing), no], includesStanding: true, preceding: nil)
+        #expect(abs(single - log((1 - DefaultSettings.attachedStartShare) * exp(-7) + DefaultSettings.attachedStartShare)) < 0.001)
+        #expect(shares.score(of: [word("車", "シャ", .attaching), no], includesStanding: true, preceding: nil) == 0)
         #expect(shares.score(of: [no, word("車", "シャ", .attaching), no], includesStanding: true, preceding: nil) == -7.5)
     }
 

@@ -21,11 +21,6 @@ public enum SentenceEndMixture {
         mixed(0, ended: ending, probability: probability)
     }
 
-    /// 付けない点が 1 番目よりこの値を超えて低い候補は，混ぜても 1 番目を上回れないとみて比べない
-    public static func span(probability: Double) -> Double {
-        DefaultSettings.sentenceEndSlack - log(1 - probability)
-    }
-
     /// 文末を足して意味のある読みの終わりか(かな)
     public static func canEnd(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { (0x3041...0x3096).contains($0.value) || (0x30A1...0x30FC).contains($0.value) }
