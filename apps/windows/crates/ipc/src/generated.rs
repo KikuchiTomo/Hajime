@@ -126,6 +126,9 @@ pub struct KeyInput {
     #[serde(rename = "isRepeat")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_repeat: Option<bool>,
+    #[serde(rename = "setsMode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sets_mode: Option<InputMode>,
 }
 
 impl fmt::Debug for KeyInput {
@@ -137,6 +140,7 @@ impl fmt::Debug for KeyInput {
             .field("isKeypad", &self.is_keypad)
             .field("pressedAt", &self.pressed_at)
             .field("isRepeat", &self.is_repeat)
+            .field("setsMode", &self.sets_mode)
             .finish()
     }
 }
