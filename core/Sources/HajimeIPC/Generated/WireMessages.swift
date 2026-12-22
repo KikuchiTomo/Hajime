@@ -329,8 +329,9 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
     public var target: WireTargetInfo?
     public var isPrivate: Bool?
     public var appDrawsCandidates: Bool?
+    public var windowId: String?
 
-    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil, appDrawsCandidates: Bool? = nil) {
+    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil, appDrawsCandidates: Bool? = nil, windowId: String? = nil) {
         self.applicationId = applicationId
         self.isSecure = isSecure
         self.precedingText = precedingText
@@ -341,6 +342,7 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
         self.target = target
         self.isPrivate = isPrivate
         self.appDrawsCandidates = appDrawsCandidates
+        self.windowId = windowId
     }
 }
 

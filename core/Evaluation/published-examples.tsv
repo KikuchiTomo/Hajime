@@ -1,0 +1,234 @@
+# 公式サイト・使い方・設定の文書・初期設定・CHANGELOG に載せている例．hajime-playground --check-examples で流す(形式は ExampleFlow.swift)
+kyouhaiitenkidesune|	今日はいい天気ですね		初期設定
+ha10ji|	は10時		初期設定
+hello	hello	{"inputStyle":"english"}	初期設定
+zoom dekaigi|	zoom で会議	{"inputStyle":"englishAuto"}	初期設定
+hennsinn|	返信		初期設定
+kyouhaiitenkidesune 	今日は｜いい｜天気ですね	{"liveConversion":false}	初期設定
+syasinwotoru| 	写真を｜撮る&写真を&捨身を&社心を&📷を&📸を		初期設定
+syasinwotoru| →	撮る&取る&採る&執る&摂る		初期設定
+syasinwotoru| 	写真を&捨身を&社心を&📷を&📸を	{"candidatePresentation":"segmentList"}	初期設定
+syasinwotoru| 	写真を撮る&写真をとる&写真を取る&写真を採る&写真を執る	{"candidatePresentation":"list"}	初期設定
+asitahaharerukana|	明日は晴れるかな		初期設定
+minnna	みんな		初期設定
+minna|	みんな		初期設定
+minna|⇥	みんな		初期設定
+kyouhaGoogledekensaku|	今日はGoogleで検索		初期設定
+info@example.com|	info@example.com		初期設定
+memode| 	メモで&memoで		初期設定
+epi|	エピソード	{"predictionDisplay":"always"}	初期設定
+epi|⇥	エピソード	{"predictionDisplay":"always"}	初期設定
+epi|⇥⌫	えぴ	{"predictionDisplay":"always"}	初期設定
+hasi|	橋&走&箸&はし&端	{"suggestionDisplay":"always"}	初期設定
+ekimaekafe|	駅前カフェ		初期設定
+ekimaenokafe|	駅前のカフェ		初期設定
+[pan/gyuunyuu],tamago.|	「パン・牛乳」、たまご。		初期設定
+3.14	3.14		初期設定
+1,000	1,000		初期設定
+A-1	A-1		初期設定
+kyouhaGooglede3kaikensaku|⏎	今日は Google で 3 回検索	{"alphanumericSpacing":"lettersAndDigits"}	初期設定
+kyouhaGooglede3kaikensaku|⏎	今日は Google で3回検索	{"alphanumericSpacing":"letters"}	初期設定
+[hai|⏎	「はい」	{"autoClosingBrackets":true}	初期設定
+ryoukaisimasita|.	了解しました。	{"punctuationCommits":true}	初期設定
+ryoukaisimasita|.⏎	了解しました。		初期設定
+asita|	明日		初期設定
+Tokyo	Tokyo	{"shiftStartsAlphabet":true}	初期設定
+Tokyo	ときょ		初期設定
+yorosikuonegaisimsu|	よろしくお願いします		初期設定
+yorosikuonegaisimsu|⎋	よろしくおねがいしmす		初期設定
+konnichiha|	こんにちは		初期設定
+konnichiha|⇥	こんにちは		初期設定
+fuinki 	雰囲気&ふいんき&フインキ		初期設定
+syanbu- 	シャンブー&シャンプー		初期設定
+kokoa 	ココア&ここあ&心愛&Cocoa		初期設定
+stohsypi|	ありがとう	{"handShiftCorrection":true}	初期設定
+atarasiiseidowosikousuru|	新しい制度を志向する		初期設定
+atarasiiseidowosikousuru|	新しい制度を志向する&施行する	{"rereading":true}	初期設定
+eigagamireru| →	映画が｜見れる&観れる&診れる		初期設定
+kokodehakimonowonugu| 	ここでは｜着物を｜脱ぐ&個々では&ココでは&此処では		初期設定
+asitahahasiwowataru| 	明日は｜橋を｜渡る&朝は&明日派&アシタは		初期設定
+asitahahasiwowataru| →	橋を&箸を&走を&🌉を&ハシを		初期設定
+kou| 	こう		初期設定
+toukyou|	東京		初期設定
+memowotoru|	メモを取る		初期設定
+niwanohananimizuwoyaru|	庭の花に水をやる		初期設定
+okonau|	行う		初期設定
+okonau|	行なう	{"okuriganaStyle":"allowed"}	初期設定
+ko-hi-|	コーヒー		初期設定
+kyou 	今日&境&2026/12/22&2026-12-22&2026年12月22日		初期設定
+1200*3=|	3600		初期設定
+1200*3= 	3600		初期設定
+1200*3=|⏎	3600		初期設定
+100-0001 	東京都千代田区千代田&100-0001		初期設定
+7 	7&七&７&⑦&❼		初期設定
+10inti 	10インチ&10いんち		初期設定
+10inti 	10インチ&25.4cm	{"valueConversion":true}	初期設定
+#ff8800 	#ff8800&rgb(255, 136, 0)	{"valueConversion":true}	初期設定
+bi-ru 	ビール&麦酒&🍺&🍻		初期設定
+->	→		初期設定
+gittohabu 	ギットハブ&GitHub		初期設定
+toukyou 	東京&TOKYO&Tokyo&🗼&東京03		初期設定
+dentaku 	電卓		初期設定
+kyouha|	今日は		初期設定
+syuusei|	修正		初期設定
+nippou 	日報		初期設定
+teirei 	定例		初期設定
+desu|	です		初期設定
+kztzds|	簡単です	{"romajiTable":"azik"}	初期設定
+sl	が	{"romajiTable":"tsuki"}	初期設定
+kantandesu|	簡単です		初期設定
+kaimono|	買い物		初期設定
+kaitouwoteisyutusuru|	回答を提出する		初期設定
+kaitouwoteisyutusuru| 	回答を&解答を&怪盗を&解凍を&会頭を		初期設定
+setteigakanryousimasita|	設定が完了しました		初期設定
+kaerinieikimaenokafeniyotte|	帰りに駅前のカフェに寄って		使い方
+kaeriniekimaenokafeniyotte|	帰りに駅前のカフェに寄って		使い方
+watasinonamaehanakanodesu|	私の名前は中野です		使い方
+windowwohiraku|	windowを開く		使い方
+iPhonewokau|	iPhoneを買う		使い方
+https://example.com|	https://example.com		使い方
+timede| 	timeで		使い方
+konnya	こんや|今夜		使い方
+kannei	かんえい|官営|簡易		使い方
+kannnei	かんねい		使い方
+minna| 	みんな		使い方
+nanda|	なんだ&何だ	{"suggestionDisplay":"always"}	使い方
+arigapugozaimasu|	ありがとうございます		使い方
+arigatpugozaimasu|	ありがとうございます		使い方
+arigatpugozaimasu|⎋	ありがtぷございます		使い方
+arigstougozaimasu|	ありがとうございます		使い方
+arigatiugozaimasu|	ありがとうございます		使い方
+arigatougozaimsu|	ありがとうございます		使い方
+pthon|	python|Python		使い方
+1+2*3= 	7&1+2*3=7		使い方
+21 	㉑&二一&弐拾壱&ⅩⅩⅠ		使い方
+2026 	二〇二六&弐千弐拾六&ⅯⅯⅩⅩⅥ		使い方
+asita 	2026/12/23		使い方
+ima 	今		使い方
+rokuyou 	ろくよう|六曜		使い方
+asitanorokuyou 	明日の六曜		使い方
+10inti 	25.4cm	{"valueConversion":true}	使い方
+5mairu 	8.05km	{"valueConversion":true}	使い方
+10tubo 	33.06㎡	{"valueConversion":true}	使い方
+ti-muzu 	Teams		使い方
+gittohabu 	GitHub		使い方
+nau 	なう		使い方
+yajirusi 	→&←&↑&↓		使い方
+neko 	🐈&😺		使い方
+warau 	😀&😁		使い方
+nekoga 	🐈が		使い方
+bi-ruwo 	🍺を		使い方
+-3	-3		使い方
+:bow:	🙇		使い方
+mondaigaaru 	問題がある		使い方
+toru 	撮る|取る		使い方
+toukyou ⇧	「東京」&【東京】&東京（とうきょう）&東京《とうきょう》		使い方
+Pythondepuroguramuwokakou| →→	書こう&加工		公式サイト
+Pythondepuroguramuwokakou|	Pythonでプログラムを書こう		公式サイト
+koonnnitiha|	こんにちは		公式サイト
+fuinnki 	雰囲気		公式サイト
+fuinnki|	雰囲気		公式サイト
+foto 	photo		公式サイト
+fuxoto 	photo		公式サイト
+reddohatto 	Red Hat		公式サイト
+nyu-raru 	neural		公式サイト
+npmmake|	npm make|npmmake		公式サイト
+siainimake|	試合に負け		公式サイト
+make|	負け|make		公式サイト
+lpmmoyojs|	こんにちは	{"handShiftCorrection":true}	公式サイト
+wyi	ゐ		公式サイト
+zutuugaitai 	頭痛が｜痛い		公式サイト
+kyouhakaminari|	今日は雷		公式サイト
+2026/09/30	2026/09/30		設定の文書
+12:30	12:30		設定の文書
+3-4	3-4		設定の文書
+Tsyatu|⏎	Tシャツ	{"alphanumericSpacing":"letters"}	設定の文書
+kasi100do 	37.78℃	{"valueConversion":true}	設定の文書
+0xff 	255	{"valueConversion":true}	設定の文書
+255juurokusinnsuu 	0xFF	{"valueConversion":true}	設定の文書
+1234567 	1,234,567&１，２３４，５６７		設定の文書
+12 	⑿&⒓&Ⅻ&ⅻ		設定の文書
+syumire-syonn 	シミュレーション		設定の文書
+kanadajinnnannde|	カナダ人なんです	{"predictionDisplay":"always"}	CHANGELOG
+konya|	今夜		CHANGELOG
+honyakusuru|	翻訳する		CHANGELOG
+konogamede| 	このgameで		CHANGELOG
+raisyuu 	2026/12/28		CHANGELOG
+senngetu 	2026年11月		CHANGELOG
+siasatte 	2026/12/25		CHANGELOG
+ototosi 	2024年		CHANGELOG
+kinou 	2026/12/21		CHANGELOG
+downloadwokakuninnsimasu|	downloadを確認します		CHANGELOG
+colour|	colour		CHANGELOG
+organise|	organise		CHANGELOG
+tmux|	tmux		CHANGELOG
+kubectl|	kubectl		CHANGELOG
+rsync|	rsync		CHANGELOG
+nsenter|	nsenter		CHANGELOG
+deepseek|	deepseek		CHANGELOG
+rclone|	rclone		CHANGELOG
+settei.json|	settei.json		CHANGELOG
+README.md|	README.md		CHANGELOG
+example.com|	example.com		CHANGELOG
+.env|	.env		CHANGELOG
+Mac/Windows|	Mac/Windows		CHANGELOG
+on/off|	on/off		CHANGELOG
+GitHub|	GitHub		CHANGELOG
+macOS|	macOS		CHANGELOG
+/usr/bin/php|	/usr/bin/php		CHANGELOG
+wifi|	Wi-Fi		CHANGELOG
+usbmemori|	USBメモリ		CHANGELOG
+kannei	かんえい|官営		CHANGELOG
+nihon⏎	にほん|日本		CHANGELOG
+nihon|⏎	日本		CHANGELOG
+unmakuiku|	うまくいく		CHANGELOG
+umakuiku|	うまくいく		CHANGELOG
+okaeri|	おかえり		CHANGELOG
+ii|	いい		CHANGELOG
+yuube|	ゆうべ		CHANGELOG
+tinamini|	ちなみに		CHANGELOG
+furusato|	ふるさと		CHANGELOG
+mitekudasai|	見てください		CHANGELOG
+mizuwokudasai|	水を下さい		CHANGELOG
+komattatokiha|	困ったときは		CHANGELOG
+nakunattatoki|	亡くなった時		CHANGELOG
+wakaru|	分かる		CHANGELOG
+iutoori|	言うとおり		CHANGELOG
+hatarakisugi|	働き過ぎ		CHANGELOG
+kirei|	綺麗		CHANGELOG
+himitu|	秘密		CHANGELOG
+zuibun|	随分		CHANGELOG
+matu|	待つ		CHANGELOG
+turai|	辛い		CHANGELOG
+okonau|	行う		CHANGELOG
+motoduku|	基づく		CHANGELOG
+eru|	得る		CHANGELOG
+yamamitiwotoorinukeru|	山道を通り抜ける		CHANGELOG
+hanasunowo| 	話すのを		CHANGELOG
+furihazimeta| 	降り始めた		CHANGELOG
+omatikudasai| 	お待ちください		CHANGELOG
+tanakasannha| 	田中さんは		CHANGELOG
+kaminarigaanaruto| 	雷が｜なると		CHANGELOG
+kaminariganaruto| 	雷が｜なると		CHANGELOG
+doitugoyaku| 	ドイツ語訳		CHANGELOG
+ekimae| 	駅前		CHANGELOG
+yuusyousyani| 	優勝者に		CHANGELOG
+nijihannmade| 	二時半まで|2時半まで		CHANGELOG
+kakutodouhukenn| 	各都道府県		CHANGELOG
+akumunoyouna| 	悪夢のような		CHANGELOG
+nekondeiru| 	寝込んでいる		CHANGELOG
+asonnderuyo| 	遊んでるよ		CHANGELOG
+kyouhak⏎	今日はk		CHANGELOG
+kyouhak|⏎	今日はk		CHANGELOG
+2-3niti|	2-3日		CHANGELOG
+090-1234-5678|	090-1234-5678		CHANGELOG
+090-1234-5678 	090-1234-5678		CHANGELOG
+https://example.com| 	https://example.com		CHANGELOG
+meari-yori|	めありーより|メアリーより		CHANGELOG
+konomachinede|	このmachineで		CHANGELOG
+imagewohiraku|	imageを開く		CHANGELOG
+taiposite|	タイポして		CHANGELOG
+konogojira|	このゴジラ		CHANGELOG
+kyouhaGooglede|⏎	今日は Google で	{"alphanumericSpacing":"letters"}	CHANGELOG
+domein|	ドメイン		CHANGELOG
+dennatupiyo|	電圧ピヨ|電圧ぴよ		CHANGELOG

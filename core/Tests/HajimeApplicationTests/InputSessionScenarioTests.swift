@@ -2276,6 +2276,32 @@ struct ReadingCorrectionScenarioTests {
         #expect(harness.committed.hasSuffix("良いです"))
     }
 
+    @Test("R-02: 「もしかして」の候補は，直した読みの文節で足す．打ったままの文節が違う所で切れていても，選べば正しく直る(つつ｜他魚が → 釣った魚が)")
+    func suggestionAcrossClauses() {
+        let converter = FakeConverter(["つつたさかなが": [("つつ他魚が", nil)], "つつ": [("つつ", nil)], "たさかなが": [("他魚が", nil)], "つっ": [("突っ", nil)],
+                                       "つったさかなが": [("釣った魚が", nil)]])
+        converter.words["つつたさかなが"] = [
+            Candidate.Word(text: "つつ", readingCount: 2, startsWithNoun: true), Candidate.Word(text: "他魚", readingCount: 4, startsWithNoun: true),
+            Candidate.Word(text: "が", readingCount: 1, startsWithParticle: true, endsWithParticle: true),
+        ]
+        converter.words["つったさかなが"] = [
+            Candidate.Word(text: "釣っ", readingCount: 2, startsWithPredicate: true), Candidate.Word(text: "た", readingCount: 1, startsWithParticle: true),
+            Candidate.Word(text: "魚", readingCount: 3, startsWithNoun: true), Candidate.Word(text: "が", readingCount: 1, startsWithParticle: true, endsWithParticle: true),
+        ]
+        converter.corrections["tututasakanaga"] = [
+            ReadingCorrection(keys: "tuttasakanaga", reading: "ツッタサカナガ", score: 1, cost: 2.5),
+            ReadingCorrection(keys: "tututasakanaga", reading: "ツツタサカナガ", score: -9, cost: 0),
+        ]
+        let harness = Harness(converter: converter)
+        harness.type("tututasakanaga")
+        harness.settle()
+        #expect(harness.note?.contains("もしかして") == true)
+        harness.press(.space)
+        let column = harness.lattice?.columns.first(where: \.isFocused)
+        #expect(column?.alternatives.contains("釣った魚が") == true)
+        #expect(column?.alternatives.contains("突っ") == false)
+    }
+
     @Test("差が中くらいなら直さずに「もしかして」と示し，Tab で直す")
     func suggestion() {
         let converter = FakeConverter()
@@ -3184,6 +3210,27 @@ struct TerminalUnknownLineTests {
         let session = commandSession()
         _ = session.deactivate()
         #expect(!passes(session))
+    }
+
+    @Test("行の途中で離れても，別のウィンドウは行の頭から始まり，元のウィンドウに戻れば文の行のまま")
+    func linePerWindow() {
+        let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
+        func type(_ word: String, in window: String?) -> [ClientAction] {
+            let context = InputContext(profile: .terminal, windowID: window)
+            for key in word { _ = session.handle(KeyEvent(.character(key)), context: context) }
+            let actions = session.handle(KeyEvent(.space), context: context).actions
+            _ = session.deactivate()
+            return actions
+        }
+        #expect(type("ls", in: "1").contains(.commit("ls ")))
+        #expect(!type("ls", in: "1").contains(.commit("ls ")))
+        #expect(type("ls", in: "2").contains(.commit("ls ")))
+        #expect(!type("ls", in: "1").contains(.commit("ls ")))
+        // ウィンドウが分からないときは，前の行のまま続ける
+        #expect(!type("ls", in: nil).contains(.commit("ls ")))
+        // 覚えておく数を超えて使わなかったウィンドウは，行の頭に戻る
+        for window in 3...40 { #expect(type("ls", in: "\(window)").contains(.commit("ls "))) }
+        #expect(type("ls", in: "1").contains(.commit("ls ")))
     }
 
     @Test("何も打っていない行で入力欄を 2 回離れても，ls と Space でコマンドの行に入れる")

@@ -66,6 +66,9 @@ fn centered(area: Rect, width: f32, height: f32, alone: bool) -> Rect {
     Rect::new(area.x + (area.width - width) / 2.0, y, width, height)
 }
 
+/// 設定の画面のチップに無い書式の例の値(エンジンにつながないで開いたとき)
+const EXTRA_EXAMPLES: [(&str, &str); 2] = [("{date+2d}", "2026/04/03"), ("{time:H:mm}", "9:30")];
+
 /// 書式の例の値にした文(設定の画面のチップに添える例)．知らない書式はそのまま残す
 pub(super) fn example(template: &str) -> String {
     pieces(template)
@@ -73,7 +76,11 @@ pub(super) fn example(template: &str) -> String {
         .map(|piece| match piece {
             Piece::Placeholder(body) => {
                 let code = format!("{{{body}}}");
-                item(&code).map_or(code, |item| item.example.to_string())
+                let extra = EXTRA_EXAMPLES.iter().find(|(name, _)| *name == code);
+                item(&code)
+                    .map(|item| item.example)
+                    .or(extra.map(|(_, value)| *value))
+                    .map_or(code, str::to_string)
             }
             Piece::Literal(text) | Piece::Unclosed(text) => text,
         })

@@ -116,6 +116,15 @@ final class TypingLatencyProbe {
         return elapsed
     }
 
+    /// 確定済みの文字を変換し直す(アプリが，選んでいる文字と，その読みを渡したときと同じ)
+    func reconvert(_ text: String, reading: String) {
+        let context = InputContext()
+        lastContext = context
+        record(session.reconvert(text, reading: reading, context: context), source: "再")
+        runFollowUps(context: context)
+        scheduleSettle(context: context)
+    }
+
     private func runFollowUps(context: InputContext) {
         let steps = session.followUps(context: context)
         guard !steps.isEmpty || session.awaitsWorkAfterShowing else { return }

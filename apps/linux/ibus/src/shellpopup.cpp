@@ -85,11 +85,15 @@ uint32_t ShellPopup::scale() const {
     return static_cast<uint32_t>(std::clamp<gint32>(g_variant_get_int32(value), 1, static_cast<gint32>(MAXIMUM_SCALE)));
 }
 
-std::string ShellPopup::application() const {
+std::string ShellPopup::application() const { return property("Application"); }
+
+std::string ShellPopup::window() const { return property("Window"); }
+
+std::string ShellPopup::property(const char *name) const {
     if (proxy_ == nullptr) {
         return {};
     }
-    g_autoptr(GVariant) value = g_dbus_proxy_get_cached_property(proxy_, "Application");
+    g_autoptr(GVariant) value = g_dbus_proxy_get_cached_property(proxy_, name);
     if (value == nullptr || !g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
         return {};
     }
