@@ -361,8 +361,10 @@ struct Field {
     Field &operator=(const Field &) = delete;
 };
 
+// 入力位置(画面の上の位置)．候補ウィンドウ(X11)を置く基準にする．GNOME の Wayland では，候補の画像は拡張が置くが，
+// パレットと手書きのウィンドウは XWayland のウィンドウなので，GNOME Shell が知らせる入力位置に置ける
 std::optional<HajimeRect> anchorFor(HajimeEngine *self, uint32_t display) {
-    return display == HAJIME_DISPLAY_WINDOW ? *self->start : std::nullopt;
+    return display == HAJIME_DISPLAY_WINDOW || display == HAJIME_DISPLAY_POPUP ? *self->start : std::nullopt;
 }
 
 void apply(HajimeEngine *self, uint32_t display);
