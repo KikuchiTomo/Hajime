@@ -18,14 +18,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: new-text, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:move-text:10 0:move-open-text:10 0:move-tab-text:5 1:move-text:3 1:move-open-text:3 1:move-tab-text:3" }
-          - { part: new-password, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:move-password:10 0:move-open-password:10 0:move-tab-password:5 1:move-password:3 1:move-open-password:3 1:move-tab-password:3" }
-          - { part: new-scope, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:move-scope:10 0:move-open-scope:10 0:move-tab-scope:5 1:move-scope:3 1:move-open-scope:3 1:move-tab-scope:3" }
-          - { part: new-keys, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:keys-tab:3 1:keys-tab:5 0:keys-shifttab:3 1:keys-shifttab:5 0:keys-left:3 1:keys-left:5" }
-          - { part: fast-new, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:fast-30-A:1 0:fast-80-A:1 0:fast-30-B:1 0:fast-80-B:1" }
-          - { part: fast-044, package: release, cases: "0:fast-30-A:1 0:fast-80-A:1 0:fast-30-B:1 0:fast-80-B:1" }
-          - { part: guard-new, package: "51099944667", dll: fix/keep-typed-text-0419, count: "1", cases: "0:guard-held:1 1:guard-window:1 0.5:guard-first:1" }
-          - { part: guard-old, package: "51099944667", dll: f5617c7e387e0d5b1fbcb9563b5a4d896b6b30e0, count: "1", cases: "0:guard-held:1 1:guard-window:1 0.5:guard-first:1" }
+          - { part: a-text, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-text:20 0:move-tab-text:20" }
+          - { part: b-text, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-open-text:20 1:move-text:5 1:move-open-text:5 1:move-tab-text:5" }
+          - { part: a-password, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-password:20 0:move-tab-password:20" }
+          - { part: b-password, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-open-password:20 1:move-password:5 1:move-open-password:5 1:move-tab-password:5" }
+          - { part: a-scope, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-scope:20 0:move-tab-scope:20" }
+          - { part: b-scope, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-open-scope:20 1:move-scope:5 1:move-open-scope:5 1:move-tab-scope:5" }
+          - { part: fast, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:fast-0-A:1 0:fast-0-B:1 0:fast-30-A:1 0:fast-30-B:1 0:fast-80-A:1 0:fast-80-B:1 0:keys-tab:5 1:keys-tab:3 0:keys-shifttab:5 1:keys-shifttab:3 0:keys-left:5 1:keys-left:3" }
+          - { part: first, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:fast1-0-A:7 0:fast1-0-B:7 0:fast1-30-A:7 0:fast1-30-B:7 0:fast1-80-A:7 0:fast1-80-B:7" }
+          - { part: order, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:order-0:1 0:order-30:1 0:order-80:1 0:guard-held:1 1:guard-window:1 0.5:guard-first:1 1:order-30:1" }
+          - { part: v044, package: release, cases: "0:fast-0-A:1 0:fast-0-B:1 0:order-0:1 0:order-30:1 0:order-80:1 1:order-30:1 1:fast1-30-A:3 1:fast1-30-B:3" }
+          - { part: slowfast, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "1:fast1-30-A:5 1:fast1-30-B:5 1:fast1-80-A:5 1:fast1-80-B:5" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,6 +85,7 @@ jobs:
               Restart-Engine
               Write-Host "=== 上限 $percent % $mode 回 $i"
               if ([double]$percent -gt 0) { tools/windows/limit_cpu.ps1 -Percent ([double]$percent) }
+              $env:HAJIME_LIMITED = if ([double]$percent -gt 0) { '1' } else { '0' }
               $env:HAJIME_TRACE = "$env:RUNNER_TEMP\trace.txt"; Remove-Item $env:HAJIME_TRACE -ErrorAction SilentlyContinue
               & $program $mode
               if (Test-Path $env:HAJIME_TRACE) {

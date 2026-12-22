@@ -77,14 +77,15 @@ static class Program {
         foreach (uint flags in new uint[] { 0, 2 }) {
             var input = new KeyEvent { Type = 1, Key = new KeyInput { Vk = vk, Scan = (ushort)MapVirtualKeyW(vk, 0), Flags = flags } };
             if (SendInput(1, new[] { input }, Marshal.SizeOf(typeof(KeyEvent))) != 1) Log("SendInput の失敗 " + Marshal.GetLastWin32Error());
-            if (gap == 0) Thread.Sleep(15);
+            if (gap < 0) Thread.Sleep(15);
         }
-        Thread.Sleep(gap == 0 ? 45 : gap);
+        if (gap != 0) Thread.Sleep(gap < 0 ? 45 : gap);
     }
-    // 0 でなければ，押してすぐ離し，次のキーまでこれだけ空ける(ミリ秒)
-    static int gap;
+    // 負でなければ，押してすぐ離し，次のキーまでこれだけ空ける(ミリ秒)
+    static int gap = -1;
+    static readonly bool limited = Environment.GetEnvironmentVariable("HAJIME_LIMITED") == "1";
     static void Reset() {
-        gap = 0;
+        gap = -1;
         window.Dispatcher.Invoke(new Action(() => { window.Activate(); box.Focus(); box.Clear(); plain.Clear(); secret.Clear(); scoped.Clear(); moved = 0; started = committed = 0; }));
         Thread.Sleep(1200);
     }
@@ -146,15 +147,16 @@ static class Program {
             Log("打った"); Note("待つあいだの変化", changes.ToString());
             Press(0x20); Thread.Sleep(1200); Log("変換した"); Note("確定する前", Counts());
             Press(0x0D); Thread.Sleep(600); Log("確定した"); Note("確定した後", Counts());
-        } else if (mode.StartsWith("fast-")) {
+        } else if (mode.StartsWith("fast-") || mode.StartsWith("fast1-")) {
             // Enter，Tab，続けて字を，返事を待たずに打つ．fast-<間隔>-<A か B>．元の欄に入った字の数を出す
             int interval = int.Parse(mode.Split('-')[1]); Control other = mode.EndsWith("A") ? (Control)secret : scoped;
             window.Dispatcher.Invoke(new Action(() => { foreach (var field in new Control[] { plain, secret, scoped }) field.IsTabStop = field == other; }));
             int bad = 0, letters = 0, stuck = 0;
-            for (int i = 1; i <= 20; i++) {
+            int times = mode.StartsWith("fast1-") ? 1 : 20;
+            for (int i = 1; i <= times; i++) {
                 Reset(); gap = interval;
                 Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x09); Type("abc");
-                gap = 0; Thread.Sleep(3000);
+                gap = -1; Thread.Sleep(limited ? 25000 : 3000);
                 string text = Text();
                 // 文は「ね」で終わる．そのあとにあるのが，続けて打った字
                 int end = text.LastIndexOf('ね'); int extra = end < 0 ? -1 : text.Length - end - 1;
@@ -162,12 +164,27 @@ static class Program {
                 if (extra != 0) { bad++; letters += Math.Max(extra, 0); } if (!there) stuck++;
                 Console.WriteLine("  " + i + "\t元の欄 " + text.Replace("\r\n", "/") + "\t元の欄に入った字 " + extra + "\t移った " + there + "\t" + OtherText()); Console.Out.Flush();
             }
-            Console.WriteLine("まとめ\t" + mode + " 20 回のうち，元の欄に字が入った " + bad + " 回(計 " + letters + " 字)，Tab で移らなかった " + stuck + " 回"); Console.Out.Flush();
+            Console.WriteLine("まとめ\t" + mode + " " + times + " 回のうち，元の欄に字が入った " + bad + " 回(計 " + letters + " 字)，Tab で移らなかった " + stuck + " 回"); Console.Out.Flush();
+        } else if (mode.StartsWith("order-")) {
+            // いろいろなキーを混ぜて続けて打ち，ゆっくり打ったときと同じになるか．order-<間隔>
+            int interval = int.Parse(mode.Split('-')[1]); string right = null; int wrong = 0;
+            for (int i = 0; i <= 20; i++) {
+                Reset(); gap = i == 0 ? 600 : interval;
+                Type("kana"); Press(0x0D); Press(0x0D);
+                Type("sora"); Press(0x0D); Press(0x25); Press(0x08); Type("umi"); Press(0x0D); Press(0x27); Press(0x0D);
+                Type("yama"); Press(0x0D); Press(0x26); Press(0x23); Type("kawa"); Press(0x0D);
+                gap = -1; Thread.Sleep(limited ? 40000 : 3000);
+                string text = Text().Replace("\r\n", "/");
+                if (i == 0) { right = text; Console.WriteLine("  ゆっくり\t" + text); }
+                else if (text != right) { wrong++; Console.WriteLine("  " + i + "\t" + text); }
+                Console.Out.Flush();
+            }
+            Console.WriteLine("まとめ\t" + mode + " 20 回のうち，ゆっくり打ったときと違う " + wrong + " 回"); Console.Out.Flush();
         } else if (mode == "guard-held") {
             // 起動を待って溜めた文字を見せているあいだに欄を移る．つながる時刻をねらって，移る時間をずらす
             for (int wait = 100; wait <= 1000; wait += 50) {
                 StartEngine(true); Thread.Sleep(6000); Reset(); Type("ka"); Press(0x0D); Thread.Sleep(300); Reset();
-                StartEngine(false); Thread.Sleep(300); gap = 20; Type("kyou"); gap = 0; string shown = Text();
+                StartEngine(false); Thread.Sleep(300); gap = 20; Type("kyou"); gap = -1; string shown = Text();
                 System.Diagnostics.Process.Start(enginePath); Thread.Sleep(wait);
                 window.Dispatcher.Invoke(new Action(() => { plain.Focus(); })); Thread.Sleep(4000);
                 Console.WriteLine("  " + wait + " ms\t見せていた " + shown + "\t元の欄 " + Text() + "\t" + OtherText() + "\t確定 " + Counts()); Console.Out.Flush();
@@ -181,7 +198,7 @@ static class Program {
             }); thread.SetApartmentState(ApartmentState.STA); thread.IsBackground = true; thread.Start(); ready.WaitOne();
             for (int i = 1; i <= 5; i++) {
                 window.Dispatcher.Invoke(new Action(() => SetForegroundWindow(new WindowInteropHelper(window).Handle))); Reset(); Thread.Sleep(2000);
-                gap = 20; Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x0D); gap = 0;
+                gap = 20; Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x0D); gap = -1;
                 second.Dispatcher.Invoke(new Action(() => { SetForegroundWindow(new WindowInteropHelper(second).Handle); second.Activate(); far.Focus(); }));
                 Thread.Sleep(20000);
                 string got = (string)second.Dispatcher.Invoke(new Func<string>(() => { string value = far.Text; far.Clear(); return value; }));
@@ -190,7 +207,7 @@ static class Program {
         } else if (mode == "guard-first") {
             // 1 文字目の返事が届く前に欄を移る
             for (int i = 1; i <= 8; i++) {
-                Reset(); Thread.Sleep(2000); gap = 5; Type(i % 2 == 0 ? "k" : "kyou"); gap = 0; string shown = Text();
+                Reset(); Thread.Sleep(2000); gap = 5; Type(i % 2 == 0 ? "k" : "kyou"); gap = -1; string shown = Text();
                 window.Dispatcher.Invoke(new Action(() => { plain.Focus(); })); Thread.Sleep(8000);
                 string before = Text() + " | " + Counts(); Type("kana"); Press(0x0D); Thread.Sleep(8000);
                 Console.WriteLine("  " + i + "\t移る前 [" + shown + "]\t移ったあと " + before + "\t最後 " + Text() + " | " + Counts() + "\t" + OtherText()); Console.Out.Flush();
@@ -227,10 +244,10 @@ static class Program {
             }
             Thread.Sleep(100); Type("abc"); Log("移って打った"); Others("移った先");
             var clock = System.Diagnostics.Stopwatch.StartNew(); string last = null;
-            while (clock.ElapsedMilliseconds < 30000) {
+            while (clock.ElapsedMilliseconds < (limited ? 30000 : 6000)) {
                 string now = Text() + " | 確定 " + Counts() + " | 移った先 " + OtherText();
                 if (now != last) { Console.WriteLine("+" + clock.ElapsedMilliseconds + " ms\t" + now); Console.Out.Flush(); last = now; }
-                if (clock.ElapsedMilliseconds > 20000) break;
+                if (clock.ElapsedMilliseconds > (limited ? 20000 : 5000)) break;
                 Thread.Sleep(50);
             }
             Log("元の欄"); Others("移った先の最後");
