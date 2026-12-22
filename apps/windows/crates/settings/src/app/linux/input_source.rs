@@ -5,6 +5,7 @@
 
 use crate::app::input_source::{switch_choices_for, InputSource, InputState, SwitchChoices};
 use crate::input_source::{add, appended, status, Desktop, Framework, Status};
+use crate::onboarding::values::SWITCH_CTRL_SPACE;
 use crate::switch_keys::{xkb_keyboard, Keyboard};
 use linux_ui::session::{set_pairs, setting, Bus, Service, Value};
 use std::ffi::CStr;
@@ -107,6 +108,21 @@ pub fn keyboard() -> Keyboard {
     xkb_keyboard(&layout.unwrap_or_default())
 }
 
+/// Fcitx 5 が，入力メソッドの切り替えに Ctrl + Space を使うか(既定．利用者が変えられる)
+fn fcitx_uses_control_space() -> bool {
+    let config = FCITX.call(
+        c"GetConfig",
+        &[Value::Text("fcitx://config/global".to_owned())],
+    );
+    let keys = config
+        .as_deref()
+        .and_then(|reply| reply.first()?.field("Hotkey")?.field("TriggerKeys"));
+    matches!(keys, Some(Value::List(keys)) if keys.iter().any(|key| {
+        matches!(key, Value::Tuple(pair)
+            if pair.get(1) == Some(&Value::Text("Control+space".to_owned())))
+    }))
+}
+
 impl InputSource for Session {
     fn state(&self) -> InputState {
         match status(self) {
@@ -122,12 +138,24 @@ impl InputSource for Session {
     }
 
     fn switch_key(&self) -> Option<&'static str> {
-        // GNOME の既定のキー．Fcitx 5 のキーは利用者が決めていることが多いので，案内しない
-        (self.framework() == Some(Framework::Gnome)).then_some("Super + Space")
+        match self.framework()? {
+            // GNOME の既定のキー
+            Framework::Gnome => Some("Super + Space"),
+            // Fcitx 5 は，アプリを開くたびに，グループの初めのもの(ふつうは英字のキーボード)から始まる
+            Framework::Fcitx5 => fcitx_uses_control_space().then_some("Ctrl + Space"),
+        }
     }
 
     fn switch_choices(&self) -> SwitchChoices {
-        switch_choices_for(keyboard())
+        let mut choices = switch_choices_for(keyboard());
+        // Fcitx 5 が先に受け取るキーは，入力モードの切り替えには使えない
+        if self.framework() == Some(Framework::Fcitx5) && fcitx_uses_control_space() {
+            choices.values.retain(|value| *value != SWITCH_CTRL_SPACE);
+            choices.recommended = choices
+                .recommended
+                .filter(|value| choices.values.contains(value));
+        }
+        choices
     }
 }
 
