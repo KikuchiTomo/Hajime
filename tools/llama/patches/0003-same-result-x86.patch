@@ -172,7 +172,7 @@ index e13828e3..3f3734d7 100644
  #if !defined(__MMA__)
      if (n < 2)
 diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
-index 74611dce..37969051 100644
+index 74611dce..4d3661cf 100644
 --- a/ggml/src/ggml-cpu/ops.cpp
 +++ b/ggml/src/ggml-cpu/ops.cpp
 @@ -5700,8 +5700,14 @@ static void rope_yarn(
@@ -202,6 +202,33 @@ index 74611dce..37969051 100644
  
      float corr_dims[2];
      ggml_rope_yarn_corr_dims(n_dims, n_ctx_orig, freq_base, beta_fast, beta_slow, corr_dims);
+@@ -8964,7 +8974,13 @@ static void ggml_compute_forward_flash_attn_ext_f16(
+     const bool use_ref = params->use_ref;
+ 
+     const bool kv_is_f32_or_f16 = (k->type == GGML_TYPE_F32 || k->type == GGML_TYPE_F16);
+-    const bool use_split_kv_path = !use_ref && (neq1 == 1 && neq3 == 1) && kv_is_f32_or_f16 && (k->type == v->type) && q->type == GGML_TYPE_F32 && nek1 >= 512;
++#if defined(GGML_SAME_RESULT)
++    // the split adds the partial sums of the threads: the result would depend on the number of threads
++    const bool split_kv_allowed = false;
++#else
++    const bool split_kv_allowed = true;
++#endif
++    const bool use_split_kv_path = split_kv_allowed && !use_ref && (neq1 == 1 && neq3 == 1) && kv_is_f32_or_f16 && (k->type == v->type) && q->type == GGML_TYPE_F32 && nek1 >= 512;
+ 
+     if (use_split_kv_path) {
+         const int64_t chunk_size = (nek1 + nth - 1) / nth;
+@@ -9033,6 +9049,11 @@ static void ggml_compute_forward_flash_attn_ext_f16(
+         const int64_t f32_epr = GGML_F32_EPR;
+ #endif
+         use_tiled &= (DV % f32_epr == 0);
++#endif
++#if defined(GGML_SAME_RESULT)
++        // the tiled code adds in another order, and only a batch of 64 or more takes it. The batches depend on what was evaluated before,
++        // so the same sentence would get another score
++        use_tiled = false;
+ #endif
+         int current_chunk = ith;
+ 
 diff --git a/ggml/src/ggml-cpu/quants.c b/ggml/src/ggml-cpu/quants.c
 index e5f9a408..8d27b905 100644
 --- a/ggml/src/ggml-cpu/quants.c

@@ -32,17 +32,20 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        machine: [1, 2, 3, 4, 5]
+        machine: [1, 2, 3]
     container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
     env:
       MODELS_DIR: ${{ github.workspace }}/../models
       LLAMA_DIR: ${{ github.workspace }}/../llama
+      LLAMA_BASE: ${{ github.workspace }}/../llama-base
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: apt-get update && apt-get install --yes --no-install-recommends cmake ninja-build curl make git perl python3
-      - run: tools/linux/build_llama.sh "$LLAMA_DIR"
+      - run: |
+          mv tools/llama/patches/0003-same-result-x86.patch "$RUNNER_TEMP/"; tools/linux/build_llama.sh "$LLAMA_BASE"
+          mv "$RUNNER_TEMP/0003-same-result-x86.patch" tools/llama/patches/; tools/linux/build_llama.sh "$LLAMA_DIR"
       - run: tools/models/fetch_zenzai.sh "$MODELS_DIR"
       - run: tools/tmp/exact.sh
         shell: bash
@@ -59,7 +62,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        machine: [1, 2, 3]
+        machine: [1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
