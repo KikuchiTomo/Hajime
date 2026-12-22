@@ -145,6 +145,9 @@ pub struct Session {
     held: VecDeque<HeldKey>,
     /// 画面に出ている入力中の文字．組み立て中にエンジンが落ちたら，これを確定する
     shown: String,
+    /// shown が，エンジンの答えていないキー(late と held)の打ったままの文字か．つながったあとも，返事で置き換わるまで続く．
+    /// このあいだに組み立てを終えたら，shown とキーの文字は同じものなので，片方だけを確定する
+    shows_held: bool,
     launcher: Rc<Launcher>,
     /// セッションを開く要求の，まだ届いていない返事
     opening: Option<Pending>,
@@ -219,6 +222,7 @@ impl Session {
             late: VecDeque::new(),
             held: VecDeque::new(),
             shown: String::new(),
+            shows_held: false,
             launcher,
             opening: None,
             open_failed: None,
@@ -284,7 +288,11 @@ impl Session {
         } else {
             RESPONSE_TIMEOUT
         };
-        self.send_key(timeout, input, context)
+        let mut output = self.send_key(timeout, input, context);
+        if self.shows_held && self.session.is_some() {
+            self.show_held(&mut output);
+        }
+        output
     }
 
     /// 文字に関わる返事を待っているか(組み立てを終えたあとの，文字を反映しない返事は数えない)
@@ -376,7 +384,7 @@ impl Session {
             Outcome::TimedOut => {
                 output.commit.push_str(&self.shown);
                 let unanswered = self.late.iter().filter_map(|late| late.key.as_ref());
-                for key in unanswered.chain(&self.held) {
+                for key in unanswered.chain(&self.held).filter(|_| !self.shows_held) {
                     output
                         .commit
                         .push_str(&raw_text(&key.input).unwrap_or_default());
@@ -392,6 +400,7 @@ impl Session {
         self.held.clear();
         self.is_composing = false;
         self.shown.clear();
+        self.shows_held = false;
         output
     }
 
@@ -427,11 +436,13 @@ impl Session {
             )
         });
         self.is_composing = false;
-        if keeps_focus {
+        // キーの文字を見せていたなら，それも入力欄の側がもう確定した
+        if keeps_focus && !std::mem::take(&mut self.shows_held) {
             for key in unanswered.into_iter().rev() {
                 self.held.push_front(key);
             }
         } else {
+            self.shows_held = false;
             self.held.clear();
         }
         Output {
@@ -670,16 +681,23 @@ impl Session {
             self.passing_since = Some(Instant::now());
             return self.release_held();
         }
-        self.shown = self.held_text();
-        Output {
-            preedit: Some(Preedit {
-                segments: vec![(self.shown.clone(), TextStyle::Reading)],
-                marks: vec![None],
-                ..Preedit::default()
-            }),
+        let mut output = Output {
             wake_after: Some(OPEN_POLL_MILLISECONDS),
             ..Output::default()
-        }
+        };
+        self.show_held(&mut output);
+        output
+    }
+
+    /// エンジンの答えていないキーを，打ったままの文字で見せる
+    fn show_held(&mut self, output: &mut Output) {
+        self.shows_held = true;
+        self.shown = self.held_text();
+        output.preedit = Some(Preedit {
+            segments: vec![(self.shown.clone(), TextStyle::Reading)],
+            marks: vec![None],
+            ..Preedit::default()
+        });
     }
 
     /// 溜めたキーを，打ったままの文字で確定する
@@ -691,6 +709,7 @@ impl Session {
         let commit = self.held_text();
         self.held.clear();
         self.shown.clear();
+        self.shows_held = false;
         Output {
             commit,
             preedit: Some(Preedit::default()),
@@ -698,10 +717,11 @@ impl Session {
         }
     }
 
-    /// 溜めたキーで入るはずの，打ったままの文字
+    /// 返事の届いていないキーと溜めたキーで入るはずの，打ったままの文字
     fn held_text(&self) -> String {
         let mut text = String::new();
-        for key in &self.held {
+        let unanswered = self.late.iter().filter_map(|late| late.key.as_ref());
+        for key in unanswered.chain(&self.held) {
             if key.input.key == Key::Backspace {
                 text.pop();
             } else if let Some(typed) = raw_text(&key.input) {
@@ -723,6 +743,7 @@ impl Session {
         }
         self.is_composing = false;
         self.shown.clear();
+        self.shows_held = false;
         let unanswered: Vec<HeldKey> = self.late.drain(..).filter_map(|late| late.key).collect();
         for key in unanswered.into_iter().rev() {
             if !key.is_retry {
@@ -806,7 +827,16 @@ impl Session {
                         return;
                     };
                     match (late.effect, reply) {
-                        (Effect::All, reply) => self.apply(reply, output),
+                        (Effect::All, reply) => {
+                            // 入力先の知らせなどの返事は，見せているキーの答えではないので，見せたままにする
+                            let held =
+                                (late.key.is_none() && self.shows_held).then(|| self.shown.clone());
+                            self.apply(reply, output);
+                            if let Some(held) = held.filter(|_| !self.is_composing) {
+                                self.shown = held;
+                                self.shows_held = true;
+                            }
+                        }
                         (Effect::State, ResponseBody::Edit { state, .. }) => {
                             self.take_state(state);
                             continue;
@@ -909,6 +939,9 @@ impl Session {
                 .iter()
                 .any(|operation| matches!(operation, EditOperation::SetComposition { .. }));
             merge(operations, output);
+            if composed || !self.is_composing {
+                self.shows_held = false;
+            }
             if !self.is_composing {
                 self.shown.clear();
             } else if let (true, Some(preedit)) = (composed, &output.preedit) {
@@ -1438,6 +1471,14 @@ mod tests {
                         },
                     }
                 }
+                RequestBody::Activate { .. } => ResponseBody::Edit {
+                    handled: true,
+                    operations: Vec::new(),
+                    state: SessionState {
+                        is_composing: !text.is_empty(),
+                        ..state
+                    },
+                },
                 _ => ResponseBody::Edit {
                     handled: true,
                     operations: Vec::new(),
@@ -1544,6 +1585,44 @@ mod tests {
         assert!(session.key(character("d"), context()).handled);
         assert_eq!(settle(&mut session), (String::new(), Some("<cd>".into())));
         assert_eq!(*received.lock().unwrap(), ["ab", "cd"]);
+    }
+
+    #[test]
+    fn つながった直後に入力先から外れても_溜めた文字を二重に入れない() {
+        for leaves in [false, true] {
+            // つながるが，キーの返事は遅い
+            let lives = vec![(Duration::from_millis(100), 100)];
+            let (client, _) = slow_engine(lives, Duration::from_millis(400));
+            let mut session = Session::new(client, Display::Window, no_launch());
+            // 入力先になったことは，つながったら，キーより先に知らせる
+            session.activate(context());
+            for text in ["k", "y"] {
+                assert!(session.key(character(text), context()).handled);
+            }
+            while session.session.is_none() {
+                session.wake(context());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(
+                session
+                    .key(character("o"), context())
+                    .preedit
+                    .unwrap()
+                    .text(),
+                "kyo"
+            );
+            // 入力先の知らせの返事は，キーの返事より先に届く
+            while session.late.iter().any(|late| late.key.is_none()) {
+                assert!(session.wake(context()).commit.is_empty());
+            }
+            if leaves {
+                assert_eq!(session.deactivate().commit, "kyo");
+            } else {
+                // 入力欄の側が，見えていた「kyo」をもう確定した
+                assert_eq!(session.abandon(true), Output::default());
+            }
+            assert!(!session.is_composing());
+        }
     }
 
     #[test]
