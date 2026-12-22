@@ -34,33 +34,51 @@ struct OnboardingPanelTests {
         for page in guide.pages { _ = try panels(page.id, ["candidatePresentation": .string(presentation)]) }
     }
 
-    @Test("ツリー表示は選んでいる候補を幹に出し，候補の数は設定に合わせる")
-    func tree() throws {
-        guard case .tree(let panel)? = try panels("theme").last else { Issue.record("ツリー表示ではない"); return }
-        #expect(panel.columns[1].text == "取る")
-        #expect(panel.columns[1].selectedAlternative == 1)
-        #expect(!panel.trunkFocused)
-        guard case .tree(let few)? = try panels("theme", ["branchCandidatesPerPage": .number(3)]).last else { Issue.record("ツリー表示ではない"); return }
-        #expect(few.columns[1].alternatives.count == 3)
+    private func trees(_ panels: [OnboardingPanel]) -> [LatticePanel] {
+        panels.compactMap { if case .tree(let panel) = $0 { panel } else { nil } }
     }
 
-    @Test("コマンドと絵文字は本物の候補と同じ印にする")
-    func marks() throws {
-        guard case .tree(let commands)? = try panels("commands").last(where: { if case .tree = $0 { true } else { false } }) else { Issue.record("無い"); return }
-        #expect(commands.columns[0].alternativeCommands.contains(.openApplication))
-        #expect(!commands.columns[0].alternatives.contains { $0.hasPrefix(DefaultSettings.commandCandidateMark) })
-        #expect(commands.columns[0].selectedAlternative == 1)
-        guard case .tree(let emoji)? = try panels("emoji").first else { Issue.record("無い"); return }
-        #expect(emoji.columns[0].alternativeDetails.contains("ビールジョッキ"))
+    // 候補の中身は本物のエンジンから作り直すので，ここには書かない
+
+    @Test("ツリー表示は選んでいる候補を幹に出し，候補の数は設定に合わせる")
+    func tree() throws {
+        let panel = try #require(trees(panels("theme")).last { !$0.trunkFocused })
+        let focused = try #require(panel.columns.first(where: \.isFocused))
+        #expect(focused.text == focused.alternatives[try #require(focused.selectedAlternative)])
+        for panel in try trees(panels("theme", ["branchCandidatesPerPage": .number(3)])) {
+            #expect(panel.columns.allSatisfy { $0.alternatives.count <= 3 })
+            #expect(panel.total >= panel.pageSize)
+        }
+    }
+
+    @Test("候補の全体の数と，候補の先の丸は，書いてあればそのとおりに出す")
+    func totalsAndStations() throws {
+        let page = try #require(guide.pages.first)
+        let builder = OnboardingPanelBuilder(guide: guide, page: page) { OnboardingValues.value($0, in: DefaultSettings.settings) }
+        var source: [String: JSONValue] = ["k": .string("tree"), "seg": .array([.string("ア")]), "a": .array([.string("ア"), .string("イ")]), "f": .number(0)]
+        let plain = try #require(builder.panel(.object(source)).map { trees([$0]) }?.first)
+        #expect(plain.total == 2 && plain.detail == nil)
+        source["n"] = .number(12)
+        source["st"] = .array([.string(IndicatorLabels.branchMeaningTitle), .string(IndicatorLabels.branchMacroTitle)])
+        let full = try #require(builder.panel(.object(source)).map { trees([$0]) }?.first)
+        #expect(full.total == 12)
+        #expect(full.detail?.stations.map(\.kind) == [.meaning, .macro])
+        #expect(full.detail?.current == nil)
+    }
+
+    @Test("コマンドは本物の候補と同じ印にする")
+    func commands() throws {
+        let columns = try trees(panels("commands")).flatMap(\.columns)
+        #expect(columns.contains { $0.alternativeCommands.contains(.openApplication) })
+        #expect(!columns.contains { $0.alternatives.contains { $0.hasPrefix(DefaultSettings.commandCandidateMark) } })
     }
 
     @Test("表は列の数の設定に合わせ，パレットは選んでいる文字を指す")
     func gridAndPalette() throws {
         guard case .list(let grid)? = try panels("grid", ["candidateGridColumns": .number(2)]).last else { Issue.record("表ではない"); return }
-        #expect(grid.entries.count == 18 && grid.columnLength == 9)
+        #expect(grid.columnLength == DefaultSettings.settings.listCandidatesPerPage && grid.columnCount == 2)
         guard case .palette(let palette)? = try panels("symbol-palette").last, let selection = palette.selection else { Issue.record("パレットではない"); return }
-        let cell = palette.rows[selection.row].cells[selection.column]
-        #expect(cell.text == "m(_ _)m" && cell.isPinned)
+        #expect(palette.rows[selection.row].cells[selection.column].isPinned)
         #expect(palette.modes.first(where: \.isSelected)?.kind == .kaomoji)
     }
 }
