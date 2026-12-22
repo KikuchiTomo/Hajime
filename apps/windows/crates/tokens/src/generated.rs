@@ -821,19 +821,19 @@ pub mod size {
         pub const CORNER_RADIUS: f32 = 12.0;
     }
     pub mod onboarding {
-        pub const WIDTH: f32 = 980.0;
-        pub const HEIGHT: f32 = 640.0;
-        pub const STAGE_WIDTH: f32 = 500.0;
+        pub const WIDTH: f32 = 900.0;
+        pub const HEIGHT: f32 = 600.0;
+        pub const STAGE_WIDTH: f32 = 440.0;
         pub const PADDING: f32 = 24.0;
         pub const STAGE_PADDING: f32 = 24.0;
-        pub const FIELD_TOP: f32 = 64.0;
+        pub const FIELD_TOP: f32 = 96.0;
         pub const CARD_RADIUS: f32 = 12.0;
         pub const CARD_PADDING: f32 = 12.0;
         pub const CARD_GAP: f32 = 8.0;
         pub const THEME_SAMPLE_WIDTH: f32 = 48.0;
         pub const DOT_SIZE: f32 = 7.0;
         pub const DOT_GAP: f32 = 4.0;
-        pub const FIELD_HEIGHT: f32 = 52.0;
+        pub const FIELD_HEIGHT: f32 = 46.0;
         pub const FIELD_RADIUS: f32 = 10.0;
         pub const FIELD_FONT_SIZE: f32 = 19.0;
         pub const APPLICATION_TAB_FONT_SIZE: f32 = 12.0;
@@ -872,11 +872,11 @@ pub mod size {
         pub const CELL_SIZE: f32 = 34.0;
         pub const CELL_GAP: f32 = 4.0;
         pub const SCREEN_WIDTH: f32 = 380.0;
-        pub const SCREEN_TABLE_WIDTH: f32 = 430.0;
+        pub const SCREEN_TABLE_WIDTH: f32 = 392.0;
         pub const SCREEN_ROW_HEIGHT: f32 = 40.0;
         pub const SCREEN_LABEL_WIDTH: f32 = 108.0;
-        pub const ILLUSTRATION_WIDTH: f32 = 444.0;
-        pub const ILLUSTRATION_HEIGHT: f32 = 250.0;
+        pub const ILLUSTRATION_WIDTH: f32 = 392.0;
+        pub const ILLUSTRATION_HEIGHT: f32 = 220.0;
         pub const ENTER_LIFT: f32 = 24.0;
     }
     pub mod bubble {
@@ -935,7 +935,7 @@ pub mod motion {
     pub mod onboarding {
         pub const KEYSTROKE: f32 = 95.0;
         pub const HOLD: f32 = 900.0;
-        pub const PAGE: f32 = 340.0;
+        pub const PAGE: f32 = 220.0;
         pub const KEY_PRESS: f32 = 380.0;
         pub const DIRECT_LEAD: f32 = 200.0;
         pub const METER_MINIMUM: f32 = 150.0;

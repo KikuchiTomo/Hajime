@@ -446,19 +446,19 @@ public enum LayoutTokens {
         public static let cornerRadius: Double = 12
     }
     public enum Onboarding {
-        public static let width: Double = 980
-        public static let height: Double = 640
-        public static let stageWidth: Double = 500
+        public static let width: Double = 900
+        public static let height: Double = 600
+        public static let stageWidth: Double = 440
         public static let padding: Double = 24
         public static let stagePadding: Double = 24
-        public static let fieldTop: Double = 64
+        public static let fieldTop: Double = 96
         public static let cardRadius: Double = 12
         public static let cardPadding: Double = 12
         public static let cardGap: Double = 8
         public static let themeSampleWidth: Double = 48
         public static let dotSize: Double = 7
         public static let dotGap: Double = 4
-        public static let fieldHeight: Double = 52
+        public static let fieldHeight: Double = 46
         public static let fieldRadius: Double = 10
         public static let fieldFontSize: Double = 19
         public static let applicationTabFontSize: Double = 12
@@ -497,11 +497,11 @@ public enum LayoutTokens {
         public static let cellSize: Double = 34
         public static let cellGap: Double = 4
         public static let screenWidth: Double = 380
-        public static let screenTableWidth: Double = 430
+        public static let screenTableWidth: Double = 392
         public static let screenRowHeight: Double = 40
         public static let screenLabelWidth: Double = 108
-        public static let illustrationWidth: Double = 444
-        public static let illustrationHeight: Double = 250
+        public static let illustrationWidth: Double = 392
+        public static let illustrationHeight: Double = 220
         public static let enterLift: Double = 24
     }
     public enum Bubble {

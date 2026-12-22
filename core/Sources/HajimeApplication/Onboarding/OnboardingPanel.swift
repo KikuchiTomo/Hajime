@@ -17,6 +17,8 @@ public enum OnboardingPanel: Sendable, Equatable {
 public struct OnboardingDrawing: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
         case form, table, file, chips, toast, game, privacy, sync
+        /// 設定の画面のページ(page は places の名前)
+        case settings
         case keyboard = "kb"
         case switchKeys = "swkeys"
         case thumbKeys = "thumb"
