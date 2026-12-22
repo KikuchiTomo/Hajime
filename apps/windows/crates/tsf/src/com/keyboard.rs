@@ -3,8 +3,8 @@ use ipc::Modifiers;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, SendInput, ToUnicodeEx,
-    HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY,
+    HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 
@@ -117,6 +117,52 @@ pub fn toggle_caps_lock() {
     let inputs = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
     // SAFETY: 渡すのは，このスレッドで作った入力の配列と，その 1 つの大きさ
     unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// 打鍵をアプリに送り直す(押して離す)．押した時の修飾キーをもう離していたら，一緒に押したことにする．
+/// 送れなければ(権限の低いアプリの中など) false．この打鍵は，このあと TSF にも届く(呼ぶ側が見分ける)
+pub fn resend(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
+    let Ok(vk) = u16::try_from(wparam.0) else {
+        return false;
+    };
+    let scan = ((lparam.0 >> 16) & 0xff) as u16;
+    let key = |vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let released: Vec<u16> = [
+        (modifiers.shift, VK_SHIFT),
+        (modifiers.control, VK_CONTROL),
+        (modifiers.alt, VK_MENU),
+    ]
+    .into_iter()
+    // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が今押されていること
+    .filter(|(wanted, vk)| *wanted && unsafe { GetAsyncKeyState(i32::from(*vk)) } >= 0)
+    .map(|(_, vk)| vk)
+    .collect();
+    let extended = if is_extended(lparam) {
+        KEYEVENTF_EXTENDEDKEY
+    } else {
+        KEYBD_EVENT_FLAGS(0)
+    };
+    let mut inputs: Vec<INPUT> = released
+        .iter()
+        .map(|vk| key(*vk, 0, KEYBD_EVENT_FLAGS(0)))
+        .collect();
+    inputs.push(key(vk, scan, extended));
+    inputs.push(key(vk, scan, extended | KEYEVENTF_KEYUP));
+    inputs.extend(released.iter().rev().map(|vk| key(*vk, 0, KEYEVENTF_KEYUP)));
+    // SAFETY: 渡すのは，この関数で作った入力の配列と，その 1 つの大きさ
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
 }
 
 /// 拡張キーか(lParam の 24 ビット目)．右の Alt は，左の Alt と同じ仮想キーで拡張キーになる
