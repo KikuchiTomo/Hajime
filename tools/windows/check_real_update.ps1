@@ -39,7 +39,8 @@ function Wait-Typing([string]$When) {
 }
 function Invoke-Typing([string]$Msi, [string]$Name) {
     $stop = Join-Path $Work "$Name.stop"; $output = Join-Path $Work "$Name.typing.txt"; $log = Join-Path $Work "$Name.log"
-    $app = Start-Process $program -ArgumentList 'stream', "`"$stop`"" -RedirectStandardOutput $output -PassThru
+    # 自分のコンソールの窓を持たせない(前に出ている窓が閉じたとき，そこへ移ってしまい，本当のアプリと違う動きになる)
+    $app = Start-Process $program -ArgumentList 'stream', "`"$stop`"" -RedirectStandardOutput $output -NoNewWindow -PassThru
     Start-Sleep 15
     $begin = Get-Date
     $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart', '/l*v', "`"$log`"" -PassThru
