@@ -258,6 +258,8 @@ public final class InputSession {
     /// 全文を読みに戻したときの読み(KeymapCommand.backToReading)．読みを変えるまでは，ライブ変換がオンでも読みのまま見せ，
     /// 読みのまま確定する
     private var heldReading: Composition?
+    /// 打ったとおりの文字を読みにしたもの(メールアドレス・URL・0xff・#ff8800)．読みがこれと同じあいだは，Space の 1 番目も打ったとおりの文字にする
+    private var typedLiteral: Composition?
     /// 開き括弧を打ったときに置いた，まだ確定していない閉じ括弧(R-28)．内側の括弧のものが先頭．
     /// 読みには入れず，組み立て中の文字の入力位置の右に見せ，確定するときに後ろへ付ける
     private var pendingClosers = ""
@@ -1912,7 +1914,7 @@ public final class InputSession {
         case .resumeEditing:
             // 読みに戻し，読みの末尾から打ち続ける．打っている途中と同じに見せる(ライブ変換がオンなら変換して見せる)
             phase = .composing
-            heldReading = nil
+            heldReading = heldLiteral
             return KeyResult(handled: true, actions: render(context: context))
         case .undoConversionEdit:
             if let collapsed = collapseGrid(context: context) { return collapsed }
@@ -2132,6 +2134,7 @@ public final class InputSession {
             composition.insertLiteral(address, rawKey: nil)
             // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する
             heldReading = composition
+            typedLiteral = composition
             corrector.reset()
             readingCorrector.forgetReview()
             alphabetRun = false
@@ -2416,8 +2419,8 @@ public final class InputSession {
         trunkLevel = false
         if recordsUsage { usage?.record(.conversionOpened) }
         conversionHistory.clear()
-        if phase == .composing, let shown = sentenceShownBeforeConversion() { sentenceKeptInConversion = shown }
-        heldReading = nil
+        if phase == .composing, let shown = literalShownBeforeConversion() ?? sentenceShownBeforeConversion() { sentenceKeptInConversion = shown }
+        heldReading = heldLiteral
         freezeWordsReadAsRomaji()
         adoptSingleNasalReading(forConversion: true)
         reviewReading(final: true)
@@ -2441,6 +2444,16 @@ public final class InputSession {
         // 変換してから読みに戻ったときに，チップをもう一度出さない
         rereading.hideChip()
         showsRereadingChip = false
+    }
+
+    /// 打ったとおりに入れた文字のままの読み(typedLiteral)．続けて打つか消して読みが変わっていれば nil．変換から読みに戻ったときも，変換せずに見せる
+    private var heldLiteral: Composition? { typedLiteral == composition ? typedLiteral : nil }
+
+    /// 打ったとおりに入れた文字を見せているとき，その文字と読み
+    private func literalShownBeforeConversion() -> (candidate: Candidate, reading: String)? {
+        guard heldLiteral != nil else { return nil }
+        let reading = composition.conversionReading
+        return (Candidate(text: composition.displayReading, readingCount: reading.count, origin: .variant(.hiragana)), reading)
     }
 
     /// 今見えている，読み全体を変換した文と，その読み．読みのまま・英単語の補正・予測などを見せているとき，あとから打ったかながまだ変換されていないとき，
@@ -3156,6 +3169,7 @@ public final class InputSession {
         settledLive = nil
         lastLive = nil
         sentenceKeptInConversion = nil
+        typedLiteral = nil
         lastPrefix = nil
         lastPieces = nil
         correctionPending = false
@@ -3702,6 +3716,7 @@ public final class InputSession {
         var forcedBoundaries: [Int]
         var conversionHistory: ConversionHistory<ConversionSnapshot>
         var heldReading: Composition?
+        var typedLiteral: Composition?
         var reconverting: String?
         var convertedFromEnglish: String?
         var rereading: RereadingState
@@ -3766,7 +3781,8 @@ public final class InputSession {
     /// 確定する前の入力の状態を覚える．確定で学んだ語があるかは確定してから足す
     private func commitSnapshot() -> CommitSnapshot {
         CommitSnapshot(phase: phase, composition: composition, forcedBoundaries: forcedBoundaries, conversionHistory: conversionHistory,
-                       heldReading: heldReading, reconverting: reconverting, convertedFromEnglish: convertedFromEnglish, rereading: rereading, closers: pendingClosers)
+                       heldReading: heldReading, typedLiteral: typedLiteral, reconverting: reconverting, convertedFromEnglish: convertedFromEnglish,
+                       rereading: rereading, closers: pendingClosers)
     }
 
     /// 確定を取り消して，確定する前の入力の状態に戻す．打鍵が止まったときの表示(ライブ変換した文)で見せる
@@ -3776,6 +3792,7 @@ public final class InputSession {
         forcedBoundaries = snapshot.forcedBoundaries
         conversionHistory = snapshot.conversionHistory
         heldReading = snapshot.heldReading
+        typedLiteral = snapshot.typedLiteral
         reconverting = snapshot.reconverting
         convertedFromEnglish = snapshot.convertedFromEnglish
         rereading = snapshot.rereading
