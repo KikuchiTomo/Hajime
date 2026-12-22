@@ -228,6 +228,80 @@ struct ContextLearningScenarioTests {
         }
     }
 
+    @Test("記録から先頭に出した候補には，選んだ回数と最後に使った日を理由として添える．ほかの文と，ほかの候補には添えない")
+    func explainsRecalledCandidate() {
+        let harness = Self.harness()
+        Self.commit(harness, "hashiwowataru", downs: 1)
+        for (keys, detail) in [("hashiwowataru", "1 回選択・今日"), ("hashiwomotu", nil)] as [(String, String?)] {
+            harness.type(keys)
+            harness.press(.space)
+            while harness.lattice?.columns.first?.isFocused == false { harness.press(.left) }
+            let details = harness.lattice?.columns.first?.alternativeDetails
+            #expect(details?.first ?? nil == detail)
+            #expect(details?.dropFirst().allSatisfy { $0 == nil } ?? true)
+            for _ in 0..<3 { harness.press(.escape) }
+        }
+    }
+
+    @Test("理由の言い方は，日数が 0 と 1 のときは今日と昨日にする")
+    func recalledDetailWording() {
+        #expect(CandidatePanel.recalledDetail(count: 3, daysAgo: 0) == "3 回選択・今日")
+        #expect(CandidatePanel.recalledDetail(count: 1, daysAgo: 1) == "1 回選択・昨日")
+        #expect(CandidatePanel.recalledDetail(count: 12, daysAgo: 30) == "12 回選択・30 日前")
+    }
+
+    @Test("記録から候補を先に出した最初の 1 回だけ，学習がオンであることと止め方・消し方を案内する．読みや表記は含めない")
+    func introducesLearningOnce() {
+        let harness = Self.harness()
+        Self.commit(harness, "hashiwowataru", downs: 1)
+        // 直した直後(記録から出していない)は案内しない
+        #expect(!harness.corrections.learningNoticeShown)
+        harness.type("hashiwowataru")
+        harness.press(.space)
+        let note = harness.lattice?.note
+        #expect(note?.title.contains("学習を一時停止") == true)
+        #expect(note?.keyAction == "学習から消す")
+        #expect(note?.text.contains("端") == false && note?.text.contains("渡") == false)
+        #expect(harness.corrections.learningNoticeShown)
+        for _ in 0..<3 { harness.press(.escape) }
+        // 2 回目からは出さない
+        harness.type("hashiwowataru")
+        harness.press(.space)
+        #expect(harness.lattice?.note == nil)
+    }
+
+    @Test("送り仮名を許容の形に直すことが 3 語分そろったら，次に分岐図を出すとき 1 回だけ設定の変更を提案する．読みや表記は含めず，設定は変えない")
+    func proposesStyleOnce() {
+        let harness = Self.harness()
+        harness.corrections.update { ledger in
+            for (reading, standard, allowed, ending) in [("おこな", "行", "行な", "う"), ("あらわ", "表", "表わ", "す"), ("あらわ", "現", "現わ", "れ")] {
+                for scene in ["明日の", "今日の", "毎日の"] {
+                    ledger.record(CorrectionRecord(source: .reselected, reading: reading, rejected: standard, chosen: allowed, ending: ending, previous: .word(scene)), day: 20_000)
+                }
+            }
+        }
+        Self.commit(harness, "hashiwowataru", downs: 1)
+        harness.type("hashiwomotu")
+        harness.press(.space)
+        #expect(harness.lattice?.note?.title.contains("「送り仮名」") == true)
+        #expect(harness.lattice?.note?.text.contains("行") == false)
+        #expect(harness.settings.current.okuriganaStyle == .standard)
+        #expect(harness.corrections.shownProposals == [.okuriganaAllowed])
+        for _ in 0..<3 { harness.press(.escape) }
+        harness.type("hashiwomotu")
+        harness.press(.space)
+        #expect(harness.lattice?.note == nil)
+    }
+
+    @Test("記録から出していない変換では案内を出さず，案内を出したことも覚えない")
+    func staysSilentWithoutRecall() {
+        let harness = Self.harness()
+        harness.type("hashiwomotu")
+        harness.press(.space)
+        #expect(harness.lattice?.note == nil)
+        #expect(!harness.corrections.learningNoticeShown)
+    }
+
     @Test("先頭の文節だけを確定しても，後ろの語と一緒に記録する")
     func recordsPartialCommit() {
         let harness = Self.harness { $0.keymap = KeymapPreset.windows.keymap }

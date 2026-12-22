@@ -129,18 +129,34 @@ struct CorrectionIndexTests {
         #expect(AlignedConversion(word, reading: wordReading).map(CorrectionIndex(single).supports) == false)
     }
 
-    @Test("1 回の直しは，前か後ろの語が同じ文でだけ使う")
+    @Test("1 回の直しは，前と後ろの語が同じ文か，前か後ろの長い語が同じ文でだけ使う")
     func appliesInSameScene() {
         var ledger = CorrectionLedger()
-        Self.correct(&ledger, "きかい:機会 を うごかす:動かす", "きかい:機械 を うごかす:動かす")
-        // 後ろの語が同じ
-        #expect(Self.convert("あの きかい:機会 を うごかす:動かす ひと:人", with: ledger) == "あの機械を動かす人")
+        Self.correct(&ledger, "きかい:機会 を そうさ:操作", "きかい:機械 を そうさ:操作")
+        // 後ろの語(「を操作」．3 字)が同じ
+        #expect(Self.convert("あの きかい:機会 を そうさ:操作 する:する", with: ledger) == "あの機械を操作する")
         // 後ろの語が違う．間のかなが違う
         #expect(Self.convert("きかい:機会 を まつ:待つ", with: ledger) == "機会を待つ")
         #expect(Self.convert("きかい:機会 に うごく:動く", with: ledger) == "機会に動く")
         #expect(Self.convert("とても きかい:機会 は", with: ledger) == "とても機会は")
         // 別の語の一部には当てない
-        #expect(Self.convert("きかいきんとう:機会均等 を うごかす:動かす", with: ledger) == "機会均等を動かす")
+        #expect(Self.convert("きかいきんとう:機会均等 を そうさ:操作", with: ledger) == "機会均等を操作")
+    }
+
+    @Test("片側の語だけが同じ文では，その語が短いと使わない．前も後ろも同じなら，短くても使う")
+    func ignoresShortSingleSideNeighbor() {
+        var ledger = CorrectionLedger()
+        Self.correct(&ledger, "きかい:機会 を うごかす:動かす", "きかい:機械 を うごかす:動かす")
+        // 後ろの語(「を動」．2 字)だけが同じ．前は違う
+        #expect(Self.convert("あの きかい:機会 を うごかす:動かす ひと:人", with: ledger) == "あの機会を動かす人")
+        // 前も後ろも同じ
+        #expect(Self.convert("きかい:機会 を うごかす:動かす", with: ledger) == "機械を動かす")
+        // 前の語が同じなら(長いとき)使う．後ろが違っても
+        var before = CorrectionLedger()
+        Self.correct(&before, "せいみつ:精密 な きかい:機会 を まつ:待つ", "せいみつ:精密 な きかい:機械 を まつ:待つ")
+        #expect(before.records.map(\.previous) == [.word("精密な")])
+        #expect(Self.convert("せいみつ:精密 な きかい:機会 を そうさ:操作", with: before) == "精密な機械を操作")
+        #expect(Self.convert("あの きかい:機会 を そうさ:操作", with: before) == "あの機会を操作")
     }
 
     @Test("同じ場面なら，変換した表記が退けた表記と違っていても，選んだ表記にする")

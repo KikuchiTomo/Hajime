@@ -55,8 +55,19 @@ public enum ReadingNotation {
         Rule(written: "英国", reading: "いぎりす", replacement: "イギリス"),
     ]
 
+    /// 規則の「変える字」を文字の並びにしたもの．1 つでも普通でない文字を含むときは nil(先読みをしない)
+    private static let plainWritten: [PlainText]? = {
+        let texts = rules.map { PlainText($0.written) }
+        return texts.allSatisfy(\.isPlain) ? texts : nil
+    }()
+
     /// 語の書き方を，読み(ひらがな)に合う書き方にしたもの．変えるところが無ければ nil
     public static func rewritten(word: String, reading: String) -> String? {
+        // どの規則の字も含まない語が大半なので，先に文字の並びで見て，何もしない語はすぐ返す(普通でない文字を含む語は，下の今までの比べ方に任せる)
+        if let plainWritten = plainWritten {
+            let plain = PlainText(word)
+            if plain.isPlain, !plainWritten.contains(where: { plain.contains($0) }) { return nil }
+        }
         var result = word
         for rule in rules where result.contains(rule.written) {
             if let text = applying(rule, to: result, reading: reading) { result = text }

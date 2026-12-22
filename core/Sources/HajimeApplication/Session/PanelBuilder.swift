@@ -16,6 +16,20 @@ enum PanelBuilder {
     static let commitUndoneNote = Note.info("確定を取り消しました")
     /// 戻した補正を覚えたときの案内．phrase は覚えた語句(打ったままの読み)
     static func correctionRememberedNote(_ phrase: String) -> Note { .info("「\(phrase)」は今後修正しません") }
+    /// 文脈学習が初めて効いたときの 1 回だけの案内．学習がオンであることと，止め方(入力メニュー)・消し方(キーまたは設定の「学習」)を伝える．
+    /// forgetKey は「学習から消す」キーの名前．割り当てが無ければキーの部分を出さない
+    static func learningFirstUseNote(forgetKey: String?) -> Note {
+        Note(tone: .info, title: "前に選んだ候補を先に出しました．止めるのは入力メニューの「学習を一時停止」", key: forgetKey, keyAction: forgetKey.map { _ in "学習から消す" })
+    }
+    /// 同じ種類の書き方に直すことが続いたときの，設定の変更の提案(文脈学習の段 3)．自動では変えず，設定の場所だけを伝える．直した語は含めない
+    static func styleProposalNote(_ proposal: CorrectionStyleProposal) -> Note {
+        switch proposal {
+        case .okuriganaAllowed: .info("送り仮名を「行なう」の形にそろえる設定があります．設定の「送り仮名」で変えられます")
+        case .okuriganaStandard: .info("送り仮名を「行う」の形にそろえる設定があります．設定の「送り仮名」で変えられます")
+        case .numberFullwidth: .info("数字を全角にそろえる設定があります．設定の「数字幅」で変えられます")
+        case .numberHalfwidth: .info("数字を半角にそろえる設定があります．設定の「数字幅」で変えられます")
+        }
+    }
     /// 予測に表示しない語句に入れたときの案内．text は入れた語句
     static func predictionHiddenNote(_ text: String) -> Note { .info("「\(text)」は今後予測に表示しません") }
 
@@ -220,9 +234,10 @@ enum PanelBuilder {
     /// showsVariants が false なら上の枝(字種)を出さない(設定の「候補の上に文字種の行を表示」)
     /// corrected は打ち間違いを直した読みの部分．かかる文節に補正の印を付ける(isCorrected)
     /// recalled は注目している文節の第 1 候補を，直した変換の記録から出しているか(文脈学習．R-33)
+    /// recalledDetail は recalled のとき，第 1 候補に添える理由(回数と日数．CandidatePanel.recalledDetail)
     /// detail は候補の文字のあとに控えめに添える説明(絵文字の名前)
     static func latticePanel(for lattice: SegmentLattice, perPage perSegment: Int = DefaultSettings.latticeCandidatesPerSegment,
-                             showsVariants: Bool = true, corrected: Range<Int>? = nil, recalled: Bool = false,
+                             showsVariants: Bool = true, corrected: Range<Int>? = nil, recalled: Bool = false, recalledDetail: String? = nil,
                              detail: (Candidate) -> String? = { _ in nil }) -> LatticePanel {
         var position = 1
         var total = 0
@@ -270,7 +285,8 @@ enum PanelBuilder {
             // コマンドの候補が無いページでは送らない
             if page.contains(where: { $0.commandKind != nil }) { column.alternativeCommands = page.map(\.commandKind) }
             // 添える説明が無いページでは送らない
-            let details = page.map(detail)
+            var details = page.map(detail)
+            if recalled, pageStart == 0, details.first == .some(nil) { details[0] = recalledDetail }
             if details.contains(where: { $0 != nil }) { column.alternativeDetails = details }
             return column
         }
@@ -279,7 +295,7 @@ enum PanelBuilder {
 
     /// 文節ごとの一覧．注目している文節の候補を縦に並べ，字種は上の種類の行に出す(分岐図の下の枝と上の枝にあたる)
     static func segmentListPanel(for lattice: SegmentLattice, perPage: Int, showsVariants: Bool, corrected: Range<Int>? = nil, recalled: Bool = false,
-                                 reading: String, detail: (Candidate) -> String? = { _ in nil }) -> CandidatePanel {
+                                 recalledDetail: String? = nil, reading: String, detail: (Candidate) -> String? = { _ in nil }) -> CandidatePanel {
         let segment = lattice.focused
         let selectedCandidate: Int? = if case .candidate(let value) = segment.choice { value } else { nil }
         let selectedVariant: Int? = if case .variant(let value) = segment.choice { value } else { nil }
@@ -304,7 +320,7 @@ enum PanelBuilder {
             default: candidate.comment.map(commentTag) ?? (recalled && index == 0 ? CandidatePanel.recalledAnnotation : nil)
             }
             return CandidatePanel.Entry(text: candidate.text, annotation: annotation, corrected: range, hasComment: hasComment(candidate),
-                                        detail: detail(candidate))
+                                        detail: detail(candidate) ?? (recalled && index == 0 ? recalledDetail : nil))
         }
         let variantIndex = selectedVariant.flatMap { index -> Int? in
             guard showsVariants, case .variant(let variant) = segment.variants[index].origin else { return nil }

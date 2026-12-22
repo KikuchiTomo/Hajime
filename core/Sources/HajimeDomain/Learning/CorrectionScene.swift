@@ -22,10 +22,15 @@ public struct CorrectionScene: Sendable, Equatable {
 }
 
 extension CorrectionRecord {
-    /// この直しをした場面と同じ場面か．前か後ろの語が同じか，弱い手がかりなら両側とも同じか，どちらも 1 語だけの入力
+    /// この直しをした場面と同じ場面か．前と後ろの語が同じか，片側の語だけが同じ(短い語は除く)か，弱い手がかりなら両側とも同じか，どちらも 1 語だけの入力
+    ///
+    /// 片側だけ同じ場面は，反対側の語が違うので，同じ読みの別の表記が正解のことがある(「彼女が」の前では「受賞」でも，あとが「した」なら「授賞」ではない)．
+    /// 隣の語が短いと(「犬が」「彼の」)どの文にも現れるので，使うのは `DefaultSettings.correctionSingleSideMinimumLength` 字以上のときだけにする
     public func applies(in scene: CorrectionScene) -> Bool {
-        if case .word = previous, scene.previous.contains(previous) { return true }
-        if case .word = next, scene.next == next { return true }
+        let previousSame = scene.previous.contains(previous), nextSame = scene.next == next
+        if previousSame, nextSame, [previous, next].contains(where: { if case .word = $0 { true } else { false } }) { return true }
+        if case .word(let word) = previous, previousSame, word.count >= DefaultSettings.correctionSingleSideMinimumLength { return true }
+        if case .word(let word) = next, nextSame, word.count >= DefaultSettings.correctionSingleSideMinimumLength { return true }
         guard scene.previous.contains(previous), scene.next == next else { return false }
         // 両側に手がかりがある(片方が入力の端でもよい)
         if !isAlone { return previous != .unclear && next != .unclear }

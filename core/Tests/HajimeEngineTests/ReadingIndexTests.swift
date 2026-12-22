@@ -35,7 +35,7 @@ struct ReadingIndexTests {
         return data
     }
 
-    private static let limits = ReadingIndex.Limits(minimumReading: 3, maximumReading: 20, minimumValue: -14)
+    private static let limits = ReadingIndex.Limits(minimumReading: 4, maximumReading: 20, minimumValue: -14)
 
     private static func index(_ sections: [Data], limits: ReadingIndex.Limits = limits) -> ReadingIndex {
         var part = ReadingIndex.Part()
@@ -64,7 +64,7 @@ struct ReadingIndexTests {
     func appliesLimits() {
         let index = Self.index(Self.sample)
         #expect(index.count == 5)
-        // 読みが 3 文字未満(シュン)・値が下限未満(春夏賞)の語は入らない
+        // 読みが 4 文字未満(シュン)・値が下限未満(春夏賞)の語は入らない
         #expect(index.matches(prefix: "シュ", limit: 10, lengthPenalty: 0, minimumScore: -.infinity).contains { $0.word == "旬" } == false)
         #expect(index.matches(prefix: "シュンカショ", limit: 10, lengthPenalty: 0, minimumScore: -.infinity).isEmpty)
     }
@@ -102,5 +102,23 @@ struct ReadingIndexTests {
         Data([0x05, 0x00, 0x01]).withUnsafeBytes { part.append($0, limits: Self.limits) }
         Data().withUnsafeBytes { part.append($0, limits: Self.limits) }
         #expect(ReadingIndex.merged([part]).count == 0)
+    }
+
+    @Test("読みの字数は，どの読みでも String の count と同じ")
+    func characterCountMatchesString() {
+        let readings = [
+            "あ", "かたかな", "カタカナゴ", "ーあー", "ぁぃぅぇぉ", "ゔ", "abc xyz", "ABC123", "あいうABCｱｲｳ", "ガ", "が", "か\u{3099}", "カ\u{3099}",
+            "ゝゞ", "・あ", "漢字", "あ漢字い", "😀あ", "e\u{301}", "\r\n", "あ\u{200D}い", "",
+        ]
+        for reading in readings {
+            let counted = Array(reading.utf8).withUnsafeBufferPointer { ReadingIndex.Part.characterCount(of: $0) }
+            #expect(counted == reading.count)
+        }
+        // 壊れた UTF-8 は，String に直したときの字数と同じにする
+        let broken: [[UInt8]] = [[0xe3], [0xe3, 0x81], [0xe3, 0x81, 0x42], [0xff, 0x41], [0xe3, 0x81, 0x82, 0xe3, 0x81]]
+        for bytes in broken {
+            let counted = bytes.withUnsafeBufferPointer { ReadingIndex.Part.characterCount(of: $0) }
+            #expect(counted == String(decoding: bytes, as: UTF8.self).count)
+        }
     }
 }
