@@ -647,12 +647,20 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             };
             let modifiers = input.modifiers.clone();
             let resendable = handover::can_resend(&input.key);
+            // 返事を待っているあいだは，どのキーも受け取ると答えている(wants)．そのあとで使わないと答えても，アプリに届かないことがある
+            let was_waiting = !self.inner.borrow().late.is_empty();
             self.inner.borrow_mut().stroke = Some((wparam, lparam));
             let eaten = self.send_key(context, input);
             self.inner.borrow_mut().stroke = None;
             let eaten = eaten?;
-            if !eaten.as_bool() && resendable && is_imm32(context) {
-                return Ok(self.resend(wparam, lparam, &modifiers).into());
+            if !eaten.as_bool() && resendable && (was_waiting || is_imm32(context)) {
+                let stroke = Stroke {
+                    wparam,
+                    lparam,
+                    modifiers,
+                    context: context.clone(),
+                };
+                return Ok(self.replay(vec![stroke], true).into());
             }
             Ok(eaten)
         })
@@ -1472,9 +1480,10 @@ impl TextService_Impl {
     }
 
     /// 打鍵を打ち直す．passes_first なら，1 つ目はエンジンが使わなかったものなので，エンジンに送らずにアプリに渡す
-    fn replay(&self, strokes: Vec<Stroke>, passes_first: bool) {
+    /// 打ち直せなければ(権限の低いアプリの中など) false
+    fn replay(&self, strokes: Vec<Stroke>, passes_first: bool) -> bool {
         let Some(first) = strokes.first() else {
-            return;
+            return true;
         };
         {
             let mut inner = self.inner.borrow_mut();
@@ -1489,8 +1498,14 @@ impl TextService_Impl {
             .into_iter()
             .map(|stroke| (stroke.wparam, stroke.lparam, stroke.modifiers))
             .collect();
-        keyboard::replay(&strokes);
+        let sent = keyboard::replay(&strokes);
+        if !sent {
+            let mut inner = self.inner.borrow_mut();
+            inner.resent.clear();
+            inner.moving.replayed([], Instant::now());
+        }
         self.schedule_timer(Some(MOVING_POLL_MILLISECONDS));
+        sent
     }
 
     /// 時計で，溜めた打鍵を見る．待つ上限を超えたら，つなぎ直すときと同じ形で，打った字を失わずに待つのをやめる
