@@ -372,6 +372,8 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 - 「更新する」を選ぶと，配布物を https://haji.men/download/ の下からだけ取り，latest.json の SHA-256 と合うかを確かめてから入れる．大きさと待ち時間に上限を設ける(`DefaultSettings` の update で始まる値)
   - macOS: IME の本体はサンドボックスの中で通信の権限を持たないまま，Contents/Helpers の更新用のアプリ(Hajime IME Updater)が通信とインストールを行う．.pkg が Apple の公証を通り，本体と同じチームの Developer ID で署名されているかを `spctl` で確かめ，管理者のパスワードを聞いて OS のインストーラーで入れる．入れたあとはログアウトを求め，ログインし直すと新しいバージョンで動く
   - Windows: 設定の画面のアプリが通信し，`msiexec` で .msi を入れる．入れたあとは再起動を求める
+    - 入れているあいだも，古い版のエンジンで入力できる．新しい版は，古い版と重ならない場所(エンジンは `app\<版>\`，モデルと辞書は `data\<種類>-<中身のハッシュ>\`)に置き終えてから，古い版を止めて切り替える(`apps/windows/installer/hajime.wxs`)．中身の変わらないモデルと辞書は置き直さない
+    - 受け入れ条件: 公開済みの版からの上書きで，入力できない時間が切り替えの数秒だけになる．切り替える前に失敗したら，古い版は一度も止まらず，そのまま使える．上書きを繰り返しても古い版のファイルが積もらない(`tools/windows/check_upgrade.ps1`．実機では `check_update_typing.ps1`)
 - 送るのは GET の要求(User-Agent に名前とバージョンと OS)だけで，入力の中身・設定・識別子は送らない．既定では自動で確かめない
 - 設定の「情報」(macOS はバージョンの下，Windows と Linux はバージョンの行の近く)に「更新を自動で確認」を置く(`Settings.checksForUpdates`．既定はオフ．ほかの Mac から同期で変わらないよう，同期の対象外のまとまり `SyncGroup.updates` に置く)．初期設定の最後のページ「更新の確認」でも，通信することを明記したうえで選べる
 - オンのときだけ，エンジン(macOS は IME の本体，Windows と Linux は `hajime-engine-host`)が `DefaultSettings.updateAutoCheckPollInterval` ごとに更新用のアプリ(macOS は Hajime IME Updater，Windows と Linux は `hajime-settings`)を，引数 `DefaultSettings.updateAutoCheckArgument` で起動する(起動から `updateAutoCheckStartDelay` のあとに初めて見る)．見るだけでは通信しない
