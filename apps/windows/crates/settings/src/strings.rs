@@ -1713,6 +1713,9 @@ pub mod sync {
 
 /// Windows の画面だけの文言
 pub mod windows {
+    /// 情報のページの，機能の紹介を開く行の名前とボタン(macOS に同じ行ができたら wizard に移す)
+    pub const TOUR_LABEL: &str = "機能の紹介";
+    pub const TOUR_OPEN: &str = "機能の紹介を表示";
     /// キー設定で CapsLock を割り当てた行の知らせ(R-09)．押したあとに，大文字のロックを戻す
     pub const CAPS_LOCK_NOTE: &str = "大文字のロックは、Shift を押しながら押すとかかります。日本語キーボードの英数キーは、「英数」で割り当ててください。";
     /// キーを選ぶメニューの中の，ファンクションキーの一覧を開く項目(macOS は入れ子のメニューの見出し「ファンクションキー」)
@@ -1844,9 +1847,6 @@ pub mod linux {
     /// (パッケージを更新したあと，ログインし直すまでは前のバージョンのエンジンが動いている)
     pub const LINKED_NEEDS_ENGINE_UPDATE: &str =
         "この機能を使用するには、再度ログインして変換エンジンを更新する必要があります。";
-    /// 初期設定の最後のページの案内．入力メソッドの一覧は IBus(GNOME の設定)か Fcitx 5 が持つので，両方の加え方を伝える
-    /// (Windows は入力方式に自動で加え，タスクバーから設定を開けることを伝える)
-    pub const INPUT_METHOD_NOTE: &str = "GNOME では「設定」>「キーボード」の入力ソースに「日本語 (Hajime IME)」を、Fcitx 5 では入力メソッドに「Hajime IME」を追加してください。";
     /// 「更新を確認」を押したときの問い．Linux 版はパッケージで更新するので，アプリの中では取り込まず，リリースのページを開く
     pub fn update_by_package(current: &str) -> String {
         format!(
@@ -1855,82 +1855,23 @@ pub mod linux {
     }
 }
 
-/// OS ごとに言い方が違う文言の出し分け．Linux は linux，ほかは windows・windows_wizard の文言を出す
+/// OS ごとに言い方が違う文言の出し分け．Linux は linux，ほかは windows の文言を出す
 pub mod platform {
     #[cfg(target_os = "linux")]
     pub use super::linux::{
-        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL,
-        INPUT_METHOD_NOTE as SETUP_FINISHED_NOTE, LINKED_NEEDS_ENGINE_UPDATE,
+        version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE,
     };
     #[cfg(not(target_os = "linux"))]
     pub use super::windows::{
         version, CAPS_LOCK_NOTE, ENGINE_UNAVAILABLE_DETAIL, LINKED_NEEDS_ENGINE_UPDATE,
     };
-    #[cfg(not(target_os = "linux"))]
-    pub use super::windows_wizard::TASKBAR_NOTE as SETUP_FINISHED_NOTE;
 }
 
-/// UIStrings.Onboarding(初期設定．macOS と同じ文言)
+/// UIStrings.Onboarding のうち，設定の画面の「情報」のページに出すもの．ウィザードの中の文は design/onboarding/pages.json にある
 pub mod wizard {
-    pub const WINDOW_TITLE: &str = "Hajime IME へようこそ";
-    pub const RECOMMENDED: &str = "推奨";
-    pub const BACK: &str = "戻る";
-    pub const NEXT: &str = "次へ";
-    pub const SKIP: &str = "あとで設定する";
-    pub const FINISH: &str = "はじめる";
-    /// 設定の画面の「情報」のページからウィザードを開く
-    pub const REDO: &str = "初期設定をやり直す";
-    /// 情報のページの，ウィザードを開く行の名前
+    /// 情報のページの，ウィザードを開く行の名前とボタン
     pub const REDO_LABEL: &str = "初期設定";
-
-    /// 何ページ目か
-    pub fn step(index: usize, total: usize) -> String {
-        format!("{index} / {total}")
-    }
-
-    /// 推奨の値の名前に添える(メニューの項目)
-    pub fn recommended(label: &str) -> String {
-        format!("{label} ({RECOMMENDED})")
-    }
-
-    pub const MODE_TITLE: &str = "英数とかなの切り替え";
-    pub const APP_MODES_TITLE: &str = "アプリごとの入力モード";
-    pub const APP_MODES_DETAIL: &str = "設定の「除外設定」で、アプリごとに選択できます。";
-    pub const DEMO_TERMINAL: &str = "ターミナル";
-    pub const CORRECTION_TITLE: &str = "自動補正";
-    pub const CORRECTION_OFF: &str = "修正しない";
-    pub const THEME_TITLE: &str = "外観";
-    pub const THEME_DETAIL: &str = "色やフォントは、あとから設定で変更できます。";
-    pub const LIVE_TITLE: &str = "ライブ変換";
-    pub const LIVE_ON: &str = "ライブ変換を使う";
-    pub const LIVE_OFF: &str = "使わない";
-    pub const LIVE_DELAY: &str = "変換までの待ち時間";
-    pub const PRESENTATION_TITLE: &str = "候補の表示";
-    pub const INITIAL_FOCUS: &str = "最初に選択する文節";
-    pub const CHARACTERS_TITLE: &str = "入力する文字";
-    pub const FEATURES_TITLE: &str = "便利な機能";
-    pub const EXTRAS_TITLE: &str = "そのほかの機能";
-    pub const UPDATES_TITLE: &str = "更新の確認";
-    pub const UPDATES_DETAIL: &str = "オンにすると、1 日に 1 回まで haji.men に接続して確認します。入力した文字・読み・設定・利用者を識別できる情報は送信しません。";
-    pub const UPDATES_AUTOMATIC: &str = "自動で確認する";
-    pub const UPDATES_MANUAL: &str = "自動では確認しない";
-    pub const MACROS: &str = "変換マクロ";
-    pub const MACROS_DETAIL: &str =
-        "変換中に Shift + Space を押すと、単語を「」で囲んだ形や、ルビを付けた形を選べます。";
-    pub const DYNAMIC_DICTIONARY: &str = "書式の展開";
-    pub const DYNAMIC_DICTIONARY_DETAIL: &str =
-        "単語に {datetime:YYYY/MM/DD} などを記述すると、入力時の値に変わります。";
-    pub const COMMANDS: &str = "コマンド";
-    pub const COMMANDS_DETAIL: &str = "登録した読みを変換して候補を選ぶと、アプリや Web ページが開きます。設定の「コマンド」で登録できます。";
-    pub const COMMANDS_EXAMPLE: &str = "Claude を開く";
-    pub const ASSOCIATION: &str = "連想変換";
-    pub const ASSOCIATION_DETAIL: &str = "Shift + Space で、類義語と関連語を表示します。";
-    pub const CALCULATION: &str = "計算";
-    pub const CALCULATION_DETAIL: &str = "「1+2*3=」と入力すると、計算結果を候補に表示します。";
-    pub const POSTAL_CODE: &str = "郵便番号";
-    pub const POSTAL_CODE_DETAIL: &str = "郵便番号を住所に変換します。";
-    pub const DATE: &str = "日付と時刻";
-    pub const DATE_DETAIL: &str = "「きょう」「いま」「なう」を日付と時刻に変換します。";
+    pub const REDO: &str = "初期設定をやり直す";
 }
 
 /// 入力先の情報(Windows だけ．macOS には無い)
@@ -1946,56 +1887,6 @@ pub mod windows_targets {
     pub const KEYBOARD_DISABLED: &str = "キーボード無効";
     pub const EMPTY_CONTEXT: &str = "空の入力欄";
     pub const EXCLUSIVE_FULL_SCREEN: &str = "排他のフルスクリーン";
-}
-
-/// 初期設定の，macOS では関数(UIStrings.Onboarding の detail(for:) など)が返す文言と，Windows だけの文言
-/// (Mac の英数キー・かなキーの代わりの無変換キー・変換キーと半角/全角キー，アプリの名前，読み込み・保存の案内)
-pub mod windows_wizard {
-    /// 英数とかなの切り替え(macOS の ModeSwitchStyle．分けるのが推奨)
-    pub const MODE_SEPARATE: &str = "無変換キーと変換キーで分ける";
-    pub const MODE_SINGLE: &str = "半角/全角キーで切り替え";
-
-    /// 補正の強さの説明(macOS の UIStrings.Onboarding.detail(for: CorrectionSensitivity))
-    pub const CORRECTION_CAUTIOUS_DETAIL: &str =
-        "確実なタイプミスだけを修正し、確実でないものは「もしかして」で知らせます。";
-    pub const CORRECTION_STANDARD_DETAIL: &str = "よくあるタイプミスを修正します。";
-    pub const CORRECTION_AGGRESSIVE_DETAIL: &str = "タイプミスの可能性があれば修正します。";
-
-    /// 候補の出し方の説明(macOS の UIStrings.Onboarding.detail(for: CandidatePresentation))
-    pub const PRESENTATION_AUTOMATIC_DETAIL: &str = "文節ごとの候補をツリー表示します。";
-    pub const PRESENTATION_SEGMENT_LIST_DETAIL: &str = "選択中の文節の候補を一覧表示します。";
-    pub const PRESENTATION_LIST_DETAIL: &str = "文全体の候補を一覧表示します。";
-
-    /// 実演でアプリを切り替えるときに出す名前(macOS は「メモ」)
-    pub const DEMO_NOTES: &str = "メモ帳";
-    /// 英数で打つ実演の文字(macOS は「Mac で」)
-    pub const DEMO_DIRECT_TEXT: &str = "PC で";
-    /// 実演で押すキーの名前(キーキャップに出す．macOS は「かな」「英数」)
-    pub const DEMO_KEY_HENKAN: &str = "変換";
-    pub const DEMO_KEY_MUHENKAN: &str = "無変換";
-    pub const DEMO_KEY_HANKAKU: &str = "半角/全角";
-    /// 補正とコマンドの実演の案内(core の Note と同じ文言)
-    pub const NOTE_SUGGESTION: &str = "もしかして";
-    pub const NOTE_CORRECTION: &str = "修正";
-    pub const NOTE_FIX: &str = "修正";
-    pub const NOTE_REVERT: &str = "元に戻す";
-    pub const NOTE_RUN: &str = "実行";
-    pub const KEY_TAB: &str = "Tab";
-    pub const KEY_ESCAPE: &str = "Esc";
-    pub const KEY_ENTER: &str = "Enter";
-    /// コマンドの候補の頭の印(core の DefaultSettings.commandCandidateMark)
-    pub const COMMAND_MARK: &str = "▶ ";
-    /// 変換マクロの見出しの種類(core の DefaultSettings.macroGroupLabel)
-    pub const MACRO_LABEL: &str = "整形";
-
-    /// 最後のページの案内(macOS はメニューバーから設定を開く．Windows はタスクバーのアイコンから)
-    pub const TASKBAR_NOTE: &str =
-        "設定は、タスクバーの入力モードのアイコンを右クリックしても開けます。";
-    /// 実演の舞台の読み上げの名前
-    pub const DEMO: &str = "実演";
-    pub const LOADING: &str = "設定を読み込んでいます…";
-    pub const SAVE_FAILED: &str =
-        "設定を保存できませんでした。変換エンジンが起動しているか確認してください。";
 }
 
 /// 上限の数を差し込む誤りの文言．数は目録(protocol/settings-catalog.json．DefaultSettings の写し)から入れる．

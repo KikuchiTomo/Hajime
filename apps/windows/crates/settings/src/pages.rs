@@ -463,6 +463,8 @@ pub enum Action {
     ChooseSyncFolder,
     /// 初期設定ウィザードを開き直す
     OpenSetup,
+    /// 初期設定ウィザードを，機能の紹介から開く
+    OpenTour,
     /// 直近に入力先になったアプリの種類を出す(Windows だけ．ゲームなどの不具合を報告するときに写す)
     ShowTargets,
     /// 今すぐ同期する
@@ -3442,6 +3444,11 @@ fn about() -> Vec<Section> {
             crate::strings::wizard::REDO_LABEL,
             "",
             Control::LabeledAction(Action::OpenSetup, crate::strings::wizard::REDO),
+        ),
+        Row::new(
+            crate::strings::windows::TOUR_LABEL,
+            "",
+            Control::LabeledAction(Action::OpenTour, crate::strings::windows::TOUR_OPEN),
         ),
     ];
     // 入力先の種類を知らせるのは Windows の DLL だけ
