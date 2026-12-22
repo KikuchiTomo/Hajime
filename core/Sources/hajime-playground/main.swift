@@ -29,6 +29,7 @@ import HajimeEngine
 //                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
 //   hajime-playground --prediction-flow <TSV> [--live on|off] [--display always|whenLiveConversionOff]
 //                                                                入力中の予測を Tab で確定する操作の流れ(アプリと同じ入力セッション)．TSV は ローマ字・期待する確定の文字
+//   hajime-playground --check-examples <TSV>                      公式サイトなどに載せる例を流し，載せたとおりに出るかを確かめる(ExampleFlow)．TSV は 打つもの・期待する文字・設定(任意)
 //   hajime-playground --layout-flow <配列> --sentences <ファイル>
 //                                                                同梱の親指シフト系の配列(asuka tron shinGeta shinJIS)で，ひらがなの文を打つキーの列を作り，入力セッションに流して，出るかなが文と同じかを確かめる
 //   hajime-playground --suggestion-flow <ファイル> [--live on|off]
@@ -248,6 +249,9 @@ MainActor.assumeIsolated {
             var cases = try EvaluationCase.load(from: file)
             if let limit = arguments.value(of: "--limit").flatMap(Int.init) { cases = Array(cases.prefix(limit)) }
             JinenMemoryProbe.run(cases: cases, engine: playground.engine, rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 3)
+        } else if let file = arguments.value(of: "--check-examples") {
+            try ExampleFlow.run(file: file, engine: playground.engine, service: playground.typoService, terms: playground.terms,
+                                emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments), usesFusion: playground.usesFusion)
         } else if let file = arguments.value(of: "--rereading-flow") {
             try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.engine, service: playground.typoService,
                                   terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"),
