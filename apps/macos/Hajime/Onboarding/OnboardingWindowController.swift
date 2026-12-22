@@ -118,11 +118,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     /// ウィンドウの中身．ウィンドウの大きさは変えない(画面の中身の大きさに合わせてウィンドウが伸びないようにする)
-    static func makeContent(model: OnboardingModel) -> NSView { host(OnboardingView(model: model)) }
-
-    /// 大きさをウィンドウに合わせるビューにする．書き出し(デバッグビルド)でも同じものを使う
-    static func host(_ view: some View) -> NSView {
-        let hosting = NSHostingView(rootView: view)
+    static func makeContent(model: OnboardingModel) -> NSView {
+        let hosting = NSHostingView(rootView: OnboardingView(model: model))
         hosting.sizingOptions = []
         return hosting
     }

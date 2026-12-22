@@ -288,9 +288,9 @@ enum SnapshotRenderer {
             let model = OnboardingModel(guide: guide, store: SettingsFixture.make(name: "onboarding").store, progress: OnboardingProgress(defaults: defaults),
                                         reducesMotion: reducesMotion, input: input, openSettings: { _ in })
             let window = OnboardingWindowController.makeWindow(title: guide.text("windowTitle"))
-            // 写すウィンドウは前に出ていないので，ボタンやスイッチが灰色になる．前に出ているウィンドウと同じに描く
-            window.contentView = OnboardingWindowController.host(OnboardingView(model: model).environment(\.controlActiveState, .key))
-            window.orderFrontRegardless()
+            window.contentView = OnboardingWindowController.makeContent(model: model)
+            // 前に出ていないウィンドウでは，ボタンやスイッチが灰色になるので，本物と同じように前に出して写す
+            ForegroundWindow.present(window)
             return (model, window)
         }
         func write(_ window: NSWindow, _ name: String, _ appearance: NSAppearance.Name) {
