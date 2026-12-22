@@ -770,7 +770,7 @@
     "punctuation": "toutenKuten",
     "punctuationCommits": false,
     "questionExclamationCommits": false,
-    "recordsUsage": true,
+    "recordsUsage": false,
     "remembersRejectedCorrections": false,
     "rereading": false,
     "rereadingDelay": 1,
