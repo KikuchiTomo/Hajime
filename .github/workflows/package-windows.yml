@@ -31,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download ${{ matrix.package }} -n package-windows -D "$env:RUNNER_TEMP\msi"
+          foreach ($try in 1..3) { gh run download ${{ matrix.package }} -n package-windows -D "$env:RUNNER_TEMP\msi"; if ($LASTEXITCODE -eq 0) { break }; Write-Host "取り直します($try 回目が失敗)"; Remove-Item "$env:RUNNER_TEMP\msi" -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 20 }
           if (-not (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi)) { Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse | Select-Object -First 30 FullName | Out-Host; throw 'msi がありません' }
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Select-Object -First 1).FullName; Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait; if ($process.ExitCode -notin 0, 3010) { throw "入りませんでした $($process.ExitCode)" }
