@@ -9,6 +9,12 @@ private final class FakeLookup: DictionaryLookup {
     func words(reading: String, in dictionary: ImportedDictionary) -> [DictionaryWord] { words[dictionary.id]?[reading] ?? [] }
 }
 
+@MainActor
+private final class FakeLinkedDictionary: LinkedDictionaryReading {
+    let entries: [UserDictionaryEntry]
+    init(_ entries: [UserDictionaryEntry]) { self.entries = entries }
+}
+
 @Suite("取り込んだ辞書を効かせる決まり(R-16)")
 struct DictionaryActivationTests {
     private let always = ImportedDictionary(id: "a", name: "一般", wordCount: 1)
@@ -48,6 +54,28 @@ struct ImportedDictionaryConverterTests {
         let lookup = FakeLookup()
         let converter = SupplementedConverter(base, settings: FakeSettings(settings), calendar: FakeCalendar(), dictionaries: lookup)
         return (converter, base, lookup)
+    }
+
+    @Test("R-02: 登録した読みは，エンジンが知らなくても，その語の点数を持つ．文の中でも，取り込んだ辞書でも，リンクした辞書でも同じ")
+    func registeredReadingIsPlausible() {
+        var settings = Settings()
+        settings.userDictionary = [UserDictionaryEntry(reading: "にっぽう", word: "日報 {date}")]
+        settings.importedDictionaries = [ImportedDictionary(id: "e", name: "社内", wordCount: 1)]
+        let base = FakeConverter(["をかく": [("を書く", nil)], "きょうの": [("今日の", nil)]])
+        base.scores = ["にっぽう": -30, "きょうの": -4, "をかく": -3, "きょうのにっぽうをかく": -40]
+        let lookup = FakeLookup()
+        lookup.words["e"] = ["ほげり": [DictionaryWord(reading: "ほげり", word: "Hogeri")]]
+        let linked = FakeLinkedDictionary([UserDictionaryEntry(reading: "ふがる", word: "FUGAL")])
+        let converter = SupplementedConverter(base, settings: FakeSettings(settings), calendar: FakeCalendar(), dictionaries: lookup, linkedDictionaries: linked)
+        let word = Double(DefaultSettings.userDictionaryWordCost)
+        #expect(converter.plausibility(of: "にっぽう") == word)
+        #expect(converter.plausibility(of: "きょうのにっぽうをかく") == word - 7)
+        #expect(converter.plausibility(of: "ふがる") == word)
+        // 取り込んだ辞書の語は，変換した読みの中から引く
+        _ = converter.candidates(for: "ほげり")
+        #expect(converter.plausibility(of: "ほげり") >= Double(DefaultSettings.importedWordCost) - 1)
+        // 登録していない読みはエンジンの点のまま
+        #expect(converter.plausibility(of: "をかく") == -3)
     }
 
     @Test("読みの中の部分ごとに辞書を引き，見つかった語を渡す")

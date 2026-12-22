@@ -192,6 +192,8 @@ struct HajimeEngine {
     std::vector<uint32_t> *menuIds;
     // 入力先のアプリの名前(IBus 1.5.27 からの focus-in-id で知る．知らなければ空)
     std::string *application;
+    // 入力先を見分ける値(IBus が入力先ごとに付ける場所の名前)．分からなければ空
+    std::string *window;
 };
 
 struct HajimeEngineClass {
@@ -355,16 +357,29 @@ std::string applicationName(const HajimeEngine *self) {
     return *self->application;
 }
 
+// 入力先のウィンドウを見分ける値．Wayland では，どのウィンドウでも IBus の入力先は GNOME Shell の 1 つなので，拡張に聞く．
+// 分からなければ空
+std::string windowIdentifier(const HajimeEngine *self) {
+#ifdef HAJIME_SHELL_POPUP
+    if (self->application->empty() && shell != nullptr && waylandSession()) {
+        return shell->window();
+    }
+#endif
+    return *self->window;
+}
+
 // エンジンに渡す入力欄のようす．文字列と入力位置は，この値が生きているあいだ有効
 struct Field {
     std::string application;
+    std::string window;
     std::string preceding;
     std::optional<HajimeRect> caret;
     HajimeContext context{};
 
     Field(HajimeEngine *self, uint32_t precedingLength, std::optional<HajimeRect> anchor)
-        : application(applicationName(self)), preceding(precedingText(self, precedingLength)), caret(anchor) {
+        : application(applicationName(self)), window(windowIdentifier(self)), preceding(precedingText(self, precedingLength)), caret(anchor) {
         context.application_id = application.empty() ? nullptr : application.c_str();
+        context.window_id = window.empty() ? nullptr : window.c_str();
         context.secure = self->secure ? 1 : 0;
         context.is_private = self->isPrivate ? 1 : 0;
         context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
@@ -698,6 +713,7 @@ void enter(HajimeEngine *self) {
 void focusIn(IBusEngine *engine) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
     self->application->clear();
+    self->window->clear();
     enter(self);
     IBUS_ENGINE_CLASS(hajime_engine_parent_class)->focus_in(engine);
 }
@@ -718,9 +734,10 @@ std::string applicationOf(const gchar *client) {
 
 // 入力先になった(IBus 1.5.27 から．入力先のアプリの名前が付く)．アプリごとの辞書と入力モードの記憶に使う．
 // IBus は，エンジンがこのシグナルを持つかを起動のあとに 1 度だけ確かめる．確かめ終える前の最初の 1 度は，名前の無い focusIn で届く
-void focusInId(IBusEngine *engine, const gchar *, const gchar *client, gpointer) {
+void focusInId(IBusEngine *engine, const gchar *path, const gchar *client, gpointer) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
     *self->application = applicationOf(client);
+    *self->window = path != nullptr ? path : "";
     enter(self);
 }
 
@@ -1036,6 +1053,7 @@ void finalize(GObject *object) {
     delete self->sentComposition;
     delete self->menuIds;
     delete self->application;
+    delete self->window;
     G_OBJECT_CLASS(hajime_engine_parent_class)->finalize(object);
 }
 
@@ -1061,6 +1079,7 @@ static void hajime_engine_init(HajimeEngine *self) {
     self->sentComposition = new std::optional<HajimeRect>();
     self->menuIds = new std::vector<uint32_t>();
     self->application = new std::string();
+    self->window = new std::string();
     self->cursor = HajimeRect{0, 0, 1, 1};
     self->followsCursor = FALSE;
     self->secure = FALSE;

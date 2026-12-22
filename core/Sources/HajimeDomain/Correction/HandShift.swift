@@ -42,6 +42,27 @@ public enum HandShift {
         }
     }
 
+    /// 手がずれたまま keys を打とうとしたときに，打たれる並び．ずれた先にキーが無ければ nil．
+    /// 左手を右にずらすと g も h も「h」になるように，違うキーが同じキーになることがあるので，ずれを戻した並びは 1 通りに決まらない．
+    /// 直した読みを打とうとしたのかは，その並びを同じだけずらして，打った並びと比べて確かめる
+    public static func typed(_ keys: String, shift: Shift, layout: KeyboardGeometry) -> String? {
+        var result = ""
+        for character in keys {
+            guard let position = layout.position(of: character) else {
+                guard character == "-" else { return nil }
+                result.append(character)
+                continue
+            }
+            guard shift.hands.includes(KeyboardGeometry.hand(of: position)) else {
+                result.append(character)
+                continue
+            }
+            guard let key = layout.character(at: .init(row: position.row, column: position.column + shift.offset)) else { return nil }
+            result.append(key)
+        }
+        return result
+    }
+
     /// ずれを戻す．打った文字の位置から，ずれた向きと逆に 1 つ戻したキーが，ずれた手の受け持ちならそのキーにする．
     /// ずれた手の受け持ちでないキー(左手だけずれたときの右手のキー)はそのまま残す
     static func restore(_ keys: String, shift: Shift, layout: KeyboardGeometry) -> String? {
