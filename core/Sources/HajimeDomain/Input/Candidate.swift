@@ -64,6 +64,9 @@ public struct Candidate: Sendable, Equatable {
         public var isCommonNoun: Bool
         /// 固有名詞なら，その種類．直した名前を，ほかの文の同じ種類の名前にだけ使うのに使う(文脈学習)
         public var nameKind: NameKind?
+        /// 辞書に載っている固有名詞か(カタカナだけの人名も含む)．エンジンは辞書に無い読みにも，読みのままの語とカタカナにしただけの語を
+        /// 固有名詞として作るので，それと見分けられない語は含まない．打った読みが名前として正しいかを確かめるのに使う(KnownWordReading)
+        public var isListedName: Bool
         /// 読みが促音で終わる語か(数の「いっ」「はっ」「じゅっ」)．数のあとに助数詞でない語が続く崩れた候補(8精子)を見分けるのに使う
         public var endsWithSokuon: Bool
 
@@ -71,7 +74,7 @@ public struct Candidate: Sendable, Equatable {
             text: String, readingCount: Int, startsWithParticle: Bool = false, endsWithParticle: Bool = false,
             startsWithNoun: Bool = false, startsWithPredicate: Bool = false,
             startsWithConjunctiveParticle: Bool = false, endsWithSentenceFinalParticle: Bool = false, isFunctionWord: Bool = false,
-            isCommonNoun: Bool = false, endsWithSokuon: Bool = false, nameKind: NameKind? = nil
+            isCommonNoun: Bool = false, endsWithSokuon: Bool = false, nameKind: NameKind? = nil, isListedName: Bool = false
         ) {
             self.text = text
             self.readingCount = readingCount
@@ -84,6 +87,7 @@ public struct Candidate: Sendable, Equatable {
             self.isFunctionWord = isFunctionWord
             self.isCommonNoun = isCommonNoun
             self.nameKind = nameKind
+            self.isListedName = isListedName
             self.endsWithSokuon = endsWithSokuon
         }
     }

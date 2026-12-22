@@ -2222,6 +2222,28 @@ struct ReadingCorrectionScenarioTests {
         #expect(harness.committed.hasSuffix("良いです"))
     }
 
+    @Test("R-02: 辞書にある長い名前の読みは，打ち間違いに見えても直さず，「もしかして」も出さない", arguments: [0.5, 6.0])
+    func keepsKnownNames(score: Double) {
+        func harness(words: [Candidate.Word]) -> Harness {
+            let converter = FakeConverter()
+            converter.words["やまだたろ"] = words
+            converter.corrections["yamadataro"] = [
+                ReadingCorrection(keys: "yamanotaro", reading: "ヤマノタロ", score: score, cost: 2.5),
+                ReadingCorrection(keys: "yamadataro", reading: "ヤマダタロ", score: -9, cost: 0),
+            ]
+            let harness = Harness(converter: converter)
+            harness.type("yamadataro")
+            harness.settle()
+            return harness
+        }
+        let known = harness(words: [.init(text: "山田太郎", readingCount: 5, isListedName: true)])
+        #expect(known.marked.text == "やまだたろ")
+        #expect(known.note == nil)
+        // 名前 1 語でなければ，今までどおり直すか示す
+        let unknown = harness(words: [.init(text: "山田", readingCount: 3), .init(text: "太郎", readingCount: 2)])
+        #expect(unknown.marked.text != "やまだたろ" || unknown.note != nil)
+    }
+
     @Test("差が中くらいなら直さずに「もしかして」と示し，Tab で直す")
     func suggestion() {
         let converter = FakeConverter()

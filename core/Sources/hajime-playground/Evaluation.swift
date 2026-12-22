@@ -392,6 +392,8 @@ enum Evaluation {
             var precedingText = columns.count >= 3 && !columns[2].isEmpty ? columns[2] : nil
             // Enter の前に見えていた文字(--shows-marked で出す)
             var marked = ""
+            // 打鍵が止まったときに出た案内(「もしかして」など．--shows-notes で出す)
+            var note = ""
             // 最後に出た一覧の上位 3 件(--shows-candidates で出す．--list で一覧表示にする)
             var listed: [String] = []
             func press(_ key: KeyEvent.Key, _ typed: String) {
@@ -418,7 +420,10 @@ enum Evaluation {
                     }
                     actions += session.review(context: InputContext())
                 }
-                for action in actions { if case .setMarkedText(let value) = action { marked = value.text } }
+                for action in actions {
+                    if case .setMarkedText(let value) = action { marked = value.text }
+                    if case .showNote(let value) = action { note = value.text }
+                }
             }
             // 「⎋」は Esc，「⌫」は Backspace，「⇥」は Tab，「↓」は ↓，「⏎」は途中の Enter，「…」は打鍵が止まったとき，「‥」はさらに止まって打ち間違いを見直すとき
             for character in columns[0] {
@@ -448,7 +453,8 @@ enum Evaluation {
             }
             let before = CommandLine.arguments.contains("--shows-marked") ? "   Enter の前: \(shown)" : ""
             let candidates = CommandLine.arguments.contains("--shows-candidates") ? "   候補: \(listed.joined(separator: " / "))" : ""
-            print("\(ok ? "○" : "×")  \(columns[0]) → \(text)\(ok ? "" : "   期待: \(columns[1])")\(before)\(candidates)")
+            let notes = CommandLine.arguments.contains("--shows-notes") ? "   案内: \(note)" : ""
+            print("\(ok ? "○" : "×")  \(columns[0]) → \(text)\(ok ? "" : "   期待: \(columns[1])")\(before)\(candidates)\(notes)")
         }
         for category in categories { print("種別 \(category.name): \(category.passed) / \(category.total)") }
         print("正解: \(passed) / \(lines.count)")
