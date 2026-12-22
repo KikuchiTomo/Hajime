@@ -80,20 +80,17 @@ public struct UsageDictionary: Sendable, Equatable {
     ]
 
     /// 説明の意味と，それぞれの使い方の例．辞書の順に，設定で選べる数の上限(DefaultSettings.meaningSenseLimitRange)まで．
-    /// 説明の頭の注記(「〈「取る」とも〉」)と番号(「1. 」)を除き，意味のあとのかぎ括弧(「写真を撮る」)を例として分ける．
+    /// 番号(「1. 」)と，頭の注記(「〈「取る」とも〉」．番号の後ろにあるものも)を除き，意味のあとのかぎ括弧(「写真を撮る」)を例として分ける．
     /// 意味の終わりの句点は除く．「※」で始まる補足の行は飛ばす．意味が 1 つも取れなければ説明をそのまま意味にする
     static func senses(of description: Substring) -> [HomophoneNote.Sense] {
         var senses: [HomophoneNote.Sense] = []
         for line in description.components(separatedBy: "\\n") where senses.count < DefaultSettings.meaningSenseLimitRange.upperBound {
-            var text = Substring(line)
-            if text.hasPrefix("〈"), let end = text.firstIndex(of: "〉") { text = text[text.index(after: end)...] }
-            let digits = text.prefix { $0.isASCII && $0.isNumber }
-            if !digits.isEmpty, text.dropFirst(digits.count).hasPrefix(". ") { text = text.dropFirst(digits.count + 2) }
+            let text = Self.separatingNotes(from: line).text
             guard !text.isEmpty, !text.hasPrefix("※") else { continue }
             var meaning = text
             var example: String?
-            // 句点のあとのかぎ括弧だけを例にする(意味の中のかぎ括弧は意味に残す)
-            if let open = text.firstIndex(of: "「"), open != text.startIndex, text[text.index(before: open)] == "。",
+            // 句点のあとのかぎ括弧だけを例にする(意味の中のかぎ括弧は意味に残し，その後ろの例を探す)
+            if let open = text.indices.dropFirst().first(where: { text[$0] == "「" && text[text.index(before: $0)] == "。" }),
                let close = Self.closingBracket(in: text[open...]) {
                 meaning = text[..<open]
                 example = String(text[text.index(after: open)..<close])
@@ -103,6 +100,24 @@ public struct UsageDictionary: Sendable, Equatable {
             senses.append(HomophoneNote.Sense(meaning: String(meaning), example: example))
         }
         return senses.isEmpty ? [HomophoneNote.Sense(meaning: String(description))] : senses
+    }
+
+    /// 説明の 1 行の頭から，番号(「2. 」)と注記(「〈「観る」とも〉」「〈文語〉」)を分ける．注記は出さないが，書かれた順に返す
+    private static func separatingNotes(from line: String) -> (notes: [Substring], text: Substring) {
+        var notes: [Substring] = []
+        var text = Substring(line)
+        while true {
+            text = text.drop { $0 == " " }
+            let digits = text.prefix { $0.isASCII && $0.isNumber }
+            if !digits.isEmpty, text.dropFirst(digits.count).hasPrefix(". ") {
+                text = text.dropFirst(digits.count + 2)
+            } else if text.hasPrefix("〈"), let end = text.firstIndex(of: "〉") {
+                notes.append(text[text.index(after: text.startIndex)..<end])
+                text = text[text.index(after: end)...]
+            } else {
+                return (notes, text)
+            }
+        }
     }
 
     /// text の頭の「に対応する」の位置．中に入れ子のかぎ括弧があっても数えて合わせる

@@ -33,6 +33,13 @@ struct UsageDictionaryTests {
         ("「調整する」などの意味で使う。", [HomophoneNote.Sense(meaning: "「調整する」などの意味で使う")]),
         ("知らせ。", [HomophoneNote.Sense(meaning: "知らせ")]),
         ("1. 声をかける。「名前を呼ぶ」\\n2. 来させる。", [.init(meaning: "声をかける", example: "名前を呼ぶ"), .init(meaning: "来させる")]),
+        // 番号の後ろの注記も除き，注記や意味の中のかぎ括弧の後ろにある例も分ける
+        ("〈「視る」とも〉\\n1. 目でとらえる。「リンゴを見る」\\n2. 〈「観る」とも〉(出し物などを)観賞する。「映画を見る」「ビデオを見る」",
+         [.init(meaning: "目でとらえる", example: "リンゴを見る"), .init(meaning: "(出し物などを)観賞する", example: "映画を見る")]),
+        ("「くれる」の敬語。目上の人が物や恩恵を与えてくれること。「先生が本を下さった」",
+         [.init(meaning: "「くれる」の敬語。目上の人が物や恩恵を与えてくれること", example: "先生が本を下さった")]),
+        ("〈文語〉 ともしび。", [.init(meaning: "ともしび")]),
+        (" 〈「溶かす」とも〉固体を液体にする。「鉄を融かす」", [.init(meaning: "固体を液体にする", example: "鉄を融かす")]),
     ])
     func senses(description: String, expected: [HomophoneNote.Sense]) {
         #expect(UsageDictionary.senses(of: Substring(description)) == expected)
