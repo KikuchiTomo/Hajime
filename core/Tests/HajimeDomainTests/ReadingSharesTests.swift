@@ -6,11 +6,11 @@ import Testing
 struct ReadingSharesTests {
     private let shares = try! ReadingShares(text: "ヒョウ\t氷\t-7\nリヤク\t利益\t-8\nシャ\t車\t-7.5\n")
 
-    private func word(_ surface: String, _ ruby: String, _ kind: ReadingShares.Word.Kind, holdsNext: Bool = true, joinsPrevious: Bool = true) -> ReadingShares.Word {
-        .init(surface: surface, ruby: ruby, kind: kind, holdsNext: holdsNext, joinsPrevious: joinsPrevious)
+    private func word(_ surface: String, _ ruby: String, _ kind: ReadingShares.Word.Kind, holdsNext: Bool = true, joinsPrevious: Bool = true, function: Bool = false) -> ReadingShares.Word {
+        .init(surface: surface, ruby: ruby, kind: kind, holdsNext: holdsNext, joinsPrevious: joinsPrevious, startsWithFunctionWord: function)
     }
 
-    private var no: ReadingShares.Word { word("の", "ノ", .other, holdsNext: false, joinsPrevious: false) }
+    private var no: ReadingShares.Word { word("の", "ノ", .other, holdsNext: false, joinsPrevious: false, function: true) }
 
     @Test("助詞の前に 1 語で立つ漢字は，その読みで読む割合を足す(氷の上: ひょうのうえ)")
     func standing() {
@@ -25,6 +25,12 @@ struct ReadingSharesTests {
         #expect(shares.score(of: [word("救急", "キュウキュウ", .standing), word("車", "シャ", .attaching), no], includesStanding: true, preceding: "") == 0)
         #expect(shares.score(of: [word("氷", "ヒョウ", .standing), word("点", "テン", .standing)], includesStanding: true, preceding: "") == 0)
         #expect(shares.score(of: [no, word("車", "シャ", .attaching), no], includesStanding: true, preceding: "") == -7.5)
+    }
+
+    @Test("後ろが助詞・助動詞・記号でなければ足さない(熟語の 車|見，送りがなで割れた 氷|しね)")
+    func followedByContentWord() {
+        #expect(shares.score(of: [word("車", "シャ", .attaching), word("見", "ミ", .other)], includesStanding: true, preceding: "") == 0)
+        #expect(shares.score(of: [word("氷", "ヒョウ", .standing), word("しね", "シネ", .other)], includesStanding: true, preceding: "") == 0)
     }
 
     @Test("入力位置の前が体言なら，最初の語はそれに付くので足さない(救急|車)．助詞なら足す(この|車)")

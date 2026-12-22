@@ -781,7 +781,7 @@ extension AzooKeyConverterEngine {
             let kind: ReadingShares.Word.Kind = chosen ? .other : standingClasses.contains(element.lcid) ? .standing
                 : attachingClasses.contains(element.lcid) ? .attaching : stemClasses.contains(element.lcid) ? .stem : .other
             return .init(surface: element.word, ruby: element.ruby, kind: kind, holdsNext: hostClasses.contains { $0.contains(element.rcid) },
-                         joinsPrevious: nounClasses.contains(element.lcid))
+                         joinsPrevious: nounClasses.contains(element.lcid), startsWithFunctionWord: functionClasses.contains { $0.contains(element.lcid) })
         }, includesStanding: includesStanding, preceding: preceding)
     }
 
@@ -794,8 +794,10 @@ extension AzooKeyConverterEngine {
 
     /// 辞書の品詞の番号: 1 語で立つ体言(副詞・サ変名詞・ナイ形容詞語幹・一般名詞・形容動詞語幹・接続詞的・代名詞・副詞可能)
     private nonisolated static let standingClasses: Set<Int> = [1281, 1282, 1283, 1284, 1285, 1287, 1296, 1306, 1307, 1314]
-    /// 接頭詞，固有名詞と数，接尾の名詞．非自立の名詞は，前の語に付くのがふつうで割合のデータの対象でないので入れない
-    private nonisolated static let attachingClasses: Set<Int> = Set(557...560).union(1288...1295).union(1297...1305)
+    /// 記号，助詞と助動詞
+    private nonisolated static let functionClasses: [ClosedRange<Int>] = [4...10, 147...554]
+    /// 接頭詞，固有名詞と数，接尾の名詞．種類の無い固有名詞(1288)は，辞書が漢字 1 字ずつの読みを並べた行(少 = すこ)なので入れない．非自立の名詞は，前の語に付くのがふつうで割合のデータの対象でないので入れない
+    private nonisolated static let attachingClasses: Set<Int> = Set(557...560).union(1289...1295).union(1297...1305)
     /// 後ろに体言が続くときだけの活用の形(IPAdic の「体言接続特殊２」)
     private nonisolated static let stemClasses: Set<Int> = Set([565, 575, 601, 776, 777, 888, 899, 909]).union(1117...1129)
     /// 名詞
@@ -1161,7 +1163,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let current = candidates.first
             let ending = probability > 0 ? current.flatMap { candidateEndingAsSentence($0, among: candidates, reading: reading) } : nil
             // 1 番目に，その読みでは 1 語で立たない漢字(氷の上: ひょうのうえ)があるときも，文末の点を使わずに決め直す
-            guard let current, ending != nil || readingShare(of: current) < 0 else {
+            guard let current, ending != nil || readingShare(of: current, reading: reading) < 0 else {
                 mixedFirsts[reading] = candidates.first
                 return candidates
             }
@@ -1181,13 +1183,18 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 合議の前に第 1 候補を決め直すときの，候補ごとの加点．重みをかけずに足す(合議の CombinedSelection.Entry の加点と同じ)．推論をしない点だけを入れる
     private func selectionBonus(of candidate: HajimeDomain.Candidate, reading: String) -> Double {
-        (preferenceProvider?(candidate, reading) ?? 0) + readingShare(of: candidate)
+        (preferenceProvider?(candidate, reading) ?? 0) + readingShare(of: candidate, reading: reading)
     }
 
     /// 候補の語をその読みで読む割合の点(ReadingShares)．アプリが前の文字を教えず，この入力で確定した文字も無ければ，前は分からない(nil)
-    private func readingShare(of candidate: HajimeDomain.Candidate) -> Double {
+    private func readingShare(of candidate: HajimeDomain.Candidate, reading: String) -> Double {
         let preceding = leftContext == nil && committedText.isEmpty ? nil : (leftContext ?? "") + committedText
-        return engineCandidate(of: candidate).map { engine.readingShare(of: $0.data, preceding: preceding) } ?? 0
+        guard let data = engineCandidate(of: candidate)?.data else { return 0 }
+        let share = engine.readingShare(of: data, preceding: preceding)
+        guard share < 0 else { return 0 }
+        // 同じ文でも，切り方(少し|ね と 少|しね)で点が変わる．変換が返した同じ文の切り方があれば，いちばん高い点を使う
+        let others = (cache[reading]?.all ?? []).lazy.filter { $0.text == candidate.text && $0.readingCount == candidate.readingCount }
+        return others.compactMap { [self] in engineCandidate(of: $0)?.data }.map { [engine] in engine.readingShare(of: $0, preceding: preceding) }.reduce(share, max)
     }
 
     private static func milliseconds(_ duration: Duration) -> Int {
@@ -2285,7 +2292,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                                             models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
                                             table: table, tableContext: left + committedText,
                                             preference: { [self] candidate in preferenceProvider?(candidate, reading) ?? 0 },
-                                            readingShare: { [self] candidate in readingShare(of: candidate) }, endProbability: engine.sentenceEndProbability)
+                                            readingShare: { [self] candidate in readingShare(of: candidate, reading: reading) }, endProbability: engine.sentenceEndProbability)
     }
 
     /// 言語モデルを使わない変換(文の変換と同じ再ランキング)の，文全体の候補と値(値の高い順)．

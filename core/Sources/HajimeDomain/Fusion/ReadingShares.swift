@@ -5,7 +5,7 @@ import Foundation
 /// 言語モデルの点は log P(表記)だけで，「氷の上」の氷を ひょう と読むか こおり と読むかを区別しない．そのままだと，
 /// ほかの漢字と付いたときだけの読み(流氷の ひょう，海水の かい)の漢字が，1 語で使われる位置に出る．
 /// - 値は log P(読み | 表記) - log(その表記でいちばんよく使う読みの P)．0 以下で，いちばんよく使う読みとデータに無い組は 0
-/// - 漢字 1 字の語の割合は，1 語として立っているとき(前の体言・接頭辞にも，後ろの体言・接尾辞にも付いていないとき)のものなので，立っている所でだけ足す
+/// - 漢字 1 字の語の割合は，1 語として立っているとき(前の体言・接頭辞に付かず，後ろに助詞・助動詞・記号が続くか，文が終わるとき)のものなので，立っている所でだけ足す
 /// - データは辞書と一緒に作る(reading-shares.tsv: 読み(カタカナ)<TAB>表記<TAB>値)．後ろに体言が続くときだけの活用の形は，同じ字の体言(中 = なか)と
 ///   分けて引くため，表記と値の間に印(stemMark)の欄を入れる
 public struct ReadingShares: Sendable {
@@ -31,13 +31,16 @@ public struct ReadingShares: Sendable {
         public var holdsNext: Bool
         /// 前の語に付くことがある語か(体言・接尾辞)
         public var joinsPrevious: Bool
+        /// 助詞・助動詞・記号で始まる語か．これが続くとき，前の体言は 1 語で立っている
+        public var startsWithFunctionWord: Bool
 
-        public init(surface: String, ruby: String, kind: Kind, holdsNext: Bool, joinsPrevious: Bool) {
+        public init(surface: String, ruby: String, kind: Kind, holdsNext: Bool, joinsPrevious: Bool, startsWithFunctionWord: Bool = false) {
             self.surface = surface
             self.ruby = ruby
             self.kind = kind
             self.holdsNext = holdsNext
             self.joinsPrevious = joinsPrevious
+            self.startsWithFunctionWord = startsWithFunctionWord
         }
     }
 
@@ -77,7 +80,9 @@ public struct ReadingShares: Sendable {
             guard let (value, isSingle, endsInKana) = share(of: word) else { continue }
             if isSingle {
                 let attachesBefore = index > 0 ? words[index - 1].holdsNext : continuesWord
-                let attachesAfter = !endsInKana && index + 1 < words.count && words[index + 1].joinsPrevious
+                // 後ろが助詞・助動詞・記号か，文の終わりのときだけ，1 語で立っているとみる．ほかの語が続くときは，熟語(月|見)か，
+                // 送りがなのある 1 語が割れたもの(少し を 少|しね と切ったもの)かもしれない
+                let attachesAfter = !endsInKana && index + 1 < words.count && !words[index + 1].startsWithFunctionWord
                 guard !attachesBefore, !attachesAfter else { continue }
                 if index == 0, preceding == nil {
                     // 前が分からないとき，付く語の品詞の語(等，来，車)は，前の体言の続きとみて足さない
