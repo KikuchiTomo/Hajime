@@ -623,8 +623,8 @@ mod tests {
                     let kind = text(&source, "k");
                     assert!(
                         [
-                            "kb", "swkeys", "thumb", "form", "table", "file", "chips", "toast",
-                            "hand", "game", "calcapp", "ai", "privacy", "sync"
+                            "kb", "swkeys", "thumb", "form", "rule", "settings", "table", "file",
+                            "chips", "toast", "hand", "game", "calcapp", "ai", "privacy", "sync"
                         ]
                         .contains(&kind.as_str()),
                         "{}: {kind}",

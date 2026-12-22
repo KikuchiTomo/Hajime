@@ -55,7 +55,8 @@ private:
     // 入力位置のウィンドウで候補を押した(エンジンには知らせ終えている)
     void chosenInPopup(fcitx::InputContext *inputContext);
     // 直前の要求の結果(確定・入力中の文字・再変換の求め)を入力欄に反映し，続きの wake を予約する
-    void apply(fcitx::InputContext *inputContext, uint32_t display);
+    // 再変換を頼まれたのに始められなかった(選んでいる文字が無い・変換し直せない)ときは false
+    bool apply(fcitx::InputContext *inputContext, uint32_t display);
     // 候補のウィンドウを置く基準をエンジンに知らせる
     void reportCaret(fcitx::InputContext *inputContext, uint32_t display);
     // Fcitx 5 の候補の一覧を出し直す

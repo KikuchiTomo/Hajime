@@ -447,8 +447,9 @@ void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent
     const int handled = hajime_bridge_key(bridge_, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
                                           modifiers(keyEvent.rawKey()), code->keypad ? 1 : 0,
                                           scan, time, &field.context);
-    apply(inputContext, display);
-    if (handled != 0) {
+    // 再変換を始められなければ，キーをアプリに渡す(Ctrl+Shift+R などをアプリで使えるように．Windows・macOS と同じ)
+    const bool applied = apply(inputContext, display);
+    if (handled != 0 && applied) {
         keyEvent.filterAndAccept();
     }
 }
@@ -564,7 +565,7 @@ void Engine::finish(fcitx::InputContext *inputContext, bool committed, bool keep
     inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
 }
 
-void Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
+bool Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
     // 入力中の予測を確定した直後に戻すとき，入力位置の前の文字を消してから入力中の文字にする
     const uint32_t replaced = hajime_bridge_replaced_length(bridge_);
     if (replaced > 0 && inputContext->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) {
@@ -620,10 +621,11 @@ void Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
     if (reconversion > 0) {
         const std::string selected = selectedText(inputContext, reconversion);
         if (!selected.empty()) {
-            const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+            // 選んだ文字の前の文字は，読みを決める手がかりにする(3 のあとの「月」)
+            const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display), display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
             hajime_bridge_reconvert(bridge_, display, selected.c_str(), &field.context);
             apply(inputContext, display);
-            return;
+            return hajime_bridge_is_composing(bridge_, display) != 0;
         }
     }
     if (display == HAJIME_DISPLAY_WINDOW) {
@@ -634,6 +636,7 @@ void Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
     } else {
         scheduleWake(inputContext, display);
     }
+    return reconversion == 0;
 }
 
 // 候補のウィンドウは，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，

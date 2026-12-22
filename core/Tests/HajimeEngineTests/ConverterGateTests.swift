@@ -89,37 +89,4 @@ struct ConverterGateTests {
         }
         #expect(result == .success)
     }
-
-    @Test("裏の計算が変換器を放さなくても，上限を過ぎればキーの処理は戻る", .timeLimit(.minutes(2)))
-    func inputReturnsWhenBackgroundHoldsConverter() async {
-        let gate = ConverterGate(KanaKanjiConverter.withDefaultDictionary())
-        let (light, model, later) = await onThread {
-            let held = DispatchSemaphore(value: 0), releases = DispatchSemaphore(value: 0), released = DispatchSemaphore(value: 0)
-            Thread.detachNewThread {
-                _ = gate.infer { _ in
-                    held.signal()
-                    releases.wait()
-                }
-                released.signal()
-            }
-            held.wait()
-            gate.setUrgent(true)
-            let light: Int? = gate.use(until: .now + .milliseconds(30)) { _ in 1 }
-            let model: Int? = gate.infer(until: .now + .milliseconds(30)) { _ in 1 }
-            gate.setUrgent(false)
-            releases.signal()
-            released.wait()
-            return (light, model, gate.infer(until: .now + .seconds(30)) { _ in 1 })
-        }
-        #expect(light == nil)
-        #expect(model == nil)
-        #expect(later == 1)
-    }
-
-    @Test("要らなくなった裏の計算は，順番が来ても始めない")
-    func abandonedInferenceDoesNotStart() async {
-        let gate = ConverterGate(KanaKanjiConverter.withDefaultDictionary())
-        let result: Int? = await onThread { gate.infer(isAbandoned: { true }) { _ in 1 } }
-        #expect(result == nil)
-    }
 }

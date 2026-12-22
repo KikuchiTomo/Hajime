@@ -18,7 +18,7 @@ Rust は同じ pages.json をビルドのときに埋め込む(settings::onboard
   os           補足の文(all・mac・win・linux．linux が無ければ win)
   only         機能が働く OS(mac・win・linux)．ほかの OS ではページを出さない
   keepList・asList  一覧で書いた候補をツリー表示に置きかえない．asList は，候補の表示が一覧のときの動きを見せるページ(補足にそう書く)
-  vars         設定の値で変わる文字やウィンドウ({"of": 設定, "map": {値: 中身}} か {"value": 中身})．{{名前}} で場面に入れる
+  vars         設定の値で変わる文字やウィンドウ({"of": 設定, "map": {値: 中身}} か {"value": 中身} か {"template": 書式}．template は，今の値にした単語になる)．{{名前}} で場面に入れる
   settings の extra  キーボードによって出す選択肢(Windows と Linux．settings::app::input_source が決める)
   scenes       場面．when の設定に合う最初のものを使う．変換した所から始まる場面は，そこまでに打ったキーを from に書く
                (「syasinwotoru Space Right」．画面には出さず，本物のエンジンと比べるテストだけが使う)
@@ -66,7 +66,7 @@ STEP_KEYS = {
     "ms", "wait", "meter",
 }
 PANELS = {
-    "tree", "list", "grid", "note", "predict", "reading", "palette", "hand", "kb", "swkeys", "thumb", "form", "table", "file",
+    "tree", "list", "grid", "rule", "settings", "note", "predict", "reading", "palette", "hand", "kb", "swkeys", "thumb", "form", "table", "file",
     "chips", "toast", "game", "calcapp", "ai", "privacy", "sync",
 }
 
@@ -129,7 +129,7 @@ def check_structure(guide: dict, fields: list[str]) -> list[str]:
         errors += [f"{name}: show の設定 {key} がありません" for key in page.get("show", {}) if key not in settings and key not in BUILT_IN]
         variables = page.get("vars", {})
         for key, variable in variables.items():
-            if "value" not in variable and variable.get("of") not in settings and variable.get("of") not in BUILT_IN:
+            if not {"value", "template"} & set(variable) and variable.get("of") not in settings and variable.get("of") not in BUILT_IN:
                 errors.append(f"{name}: vars.{key} の of が設定ではありません")
             source = settings.get(variable.get("of"), {})
             wanted = {option["value"] for option in source.get("options", [])} or ({"true", "false"} if source.get("kind") == "toggle" else set())

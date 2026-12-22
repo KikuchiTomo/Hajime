@@ -77,6 +77,29 @@ pub fn xkb_keyboard(layout: &str) -> Keyboard {
     }
 }
 
+/// OS のキーボードの設定のファイルから，XKB の配列の名前(「us+dvorak」の形)．複数の配列があれば初めのもの．
+/// 「XKBLAYOUT="us"」の形(Debian 系)と，「Option "XkbLayout" "us"」の形(X.Org の設定)を読む
+pub fn system_xkb_layout(text: &str) -> Option<String> {
+    let value = |name: &str| {
+        text.lines().find_map(|line| {
+            let mut words = line
+                .split(['"', '\'', '=', ' ', '\t'])
+                .filter(|word| !word.is_empty())
+                .skip_while(|word| word.eq_ignore_ascii_case("Option"));
+            let found = words.next()?.eq_ignore_ascii_case(name);
+            found.then(|| {
+                let names = words.next().unwrap_or_default();
+                names.split(',').next().unwrap_or_default().to_owned()
+            })
+        })
+    };
+    let layout = value("XkbLayout").filter(|layout| !layout.is_empty())?;
+    Some(match value("XkbVariant") {
+        Some(variant) if !variant.is_empty() => format!("{layout}+{variant}"),
+        _ => layout,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::SwitchKey::*;
@@ -117,5 +140,18 @@ mod tests {
         for layout in ["jp", "jp+kana", ""] {
             assert_eq!(xkb_keyboard(layout), Keyboard::Japanese, "{layout}");
         }
+    }
+
+    #[test]
+    fn os_の設定のファイルから配列を読む() {
+        let read = |text: &str| system_xkb_layout(text);
+        let debian = "# 説明 XKBLAYOUT\nXKBMODEL=\"pc105\"\nXKBLAYOUT=\"us\"\nXKBVARIANT=\"\"\n";
+        assert_eq!(read(debian).as_deref(), Some("us"));
+        let several = "XKBLAYOUT=us,jp\nXKBVARIANT=dvorak,\n";
+        assert_eq!(read(several).as_deref(), Some("us+dvorak"));
+        let xorg = "Section \"InputClass\"\n    Option \"XkbLayout\" \"jp\"\nEndSection\n";
+        assert_eq!(read(xorg).as_deref(), Some("jp"));
+        assert_eq!(read("XKBLAYOUT=\"\"\n"), None);
+        assert_eq!(read(""), None);
     }
 }

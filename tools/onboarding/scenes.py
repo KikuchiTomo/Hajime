@@ -22,6 +22,7 @@ SOURCE = ROOT / "design" / "onboarding" / "pages.json"
 DEFAULTS = ROOT / "apps" / "windows" / "crates" / "settings" / "fixtures" / "sample.json"
 NOW = datetime(2026, 10, 26, 14, 5)
 BUILT_IN = {"@dateSlash": f"{NOW:%Y/%m/%d}", "@dateHyphen": f"{NOW:%Y-%m-%d}", "@dateKanji": "2026年10月26日", "@os": "linux"}
+TEMPLATES = {"{date}": "2026/10/26", "{date+3b}": "2026/10/29"}
 MODIFIERS = {"Ctrl", "Shift", "Opt"}
 PLACEHOLDER = re.compile(r"\{\{([\w@.]+)\}\}")
 FULL = re.compile(r"^\{\{([\w@.]+)\}\}$")
@@ -37,16 +38,10 @@ SKIPPED = {
     "edit-reading": "打つキーを書いていない所がある", "learning": "学習したあとの結果を見せる", "style": "かな入力と英語入力の配列",
 }
 # まだ本物に合わせていないページと，違う見込みの所．違いは出すが，失敗にしない．合わせたら，ここから消す
-PENDING = {
-    "date": "候補の並び", "values": "候補の並び", "number-forms": "候補の並び", "postal": "住所に変わる場面", "calc": "オフのときの文字",
-    "both": "候補の並び", "loose": "候補の並びと，オフのときの結果", "association": "候補と類義語", "macros": "候補とマクロの結果",
-    "emoji": "候補の並び", "grid": "表の候補", "suggest": "候補の並び", "undo": "候補の並び", "reread": "別の候補の出方",
-    "hand-shift": "オフのときの結果", "typo": "修正レベルごとの結果", "maybe": "修正したあとの表示", "retype": "再入力したあとの候補",
-    "predict": "予測の語句", "learning": "候補の並び", "reconvert": "候補の並び", "brackets": "括弧の中の文字", "segment": "短縮したあとの文節",
-}
+PENDING: dict[str, str] = {}
 # 上のページに出る変換のうち，ふつうに打てば確かめられるもの(打つキー，見せている文字)
 PLAIN = [
-    ("hennsinn", "返信"), ("ekimaekafe", "駅前カフェ"), ("ekimaenokafe", "駅前のカフェ"), ("kaitouwoteisyutusuru", "回答を提出する"),
+    ("nihonn", "日本"), ("ekimaekafe", "駅前カフェ"), ("ekimaenokafe", "駅前のカフェ"), ("kaitouwoteisyutusuru", "回答を提出する"),
     ("kantandesu", "簡単です"), ("niwanohananimizuwoyaru", "庭の花に水をやる"), ("syuusei", "修正"), ("kaimono", "買い物"), ("desu", "です"),
     ("kyouha", "今日は"), ("dentaku", "電卓"), ("kisyagatoutyakusita", "汽車が到着した"),
 ]
@@ -90,6 +85,12 @@ class Scene:
         variable = self.page.get("vars", {}).get(name)
         if variable is None:
             return self.values.get(name)
+        if "template" in variable:
+            # NOW の値．本物のエンジンの結果と比べるので，間違っていれば分かる
+            text = variable["template"]
+            for template, value in TEMPLATES.items():
+                text = text.replace(template, value)
+            return text
         if "value" in variable:
             return self.resolve(variable["value"])
         return self.resolve(variable["map"].get(text_of(self.values.get(variable["of"]))))
@@ -264,6 +265,9 @@ class Comparison:
                 # 見本の seg は変換した直後の文節で，選んでいる候補は描くときに入れる
                 chosen = wanted.get("a" if sample["lv"] == "cand" else "v") or []
                 expected["seg"] = [chosen[sample["s"]] if index == sample["f"] and sample["s"] < len(chosen) else text for index, text in enumerate(sample["seg"])]
+            # 日付を含む候補は，書いてある分だけを比べる
+            if isinstance(raw["p"], dict) and "{{" in json.dumps(raw["p"].get("a", "")) and wanted.get("a"):
+                wanted["a"] = wanted["a"][: len(expected.get("a", []))]
             for key in wanted:
                 if wanted[key] != expected.get(key):
                     self.apply(name, number, key, sample.get(key), wanted[key], target)
@@ -341,7 +345,8 @@ def formatted(guide: dict, text: str) -> str:
     """guide の場面と値を書き込んだ pages.json．変わっていないページの行は，元のまま残す"""
     before = {page["id"]: page for page in json.loads(text)["pages"]}
     for page in guide["pages"]:
-        for key, lines in (("scenes", scene_lines), ("vars", variable_lines)):
+        grid = lambda page: f'      "grid": {inline(page["grid"])}'
+        for key, lines in (("scenes", scene_lines), ("vars", variable_lines), ("grid", grid)):
             if page.get(key) == before[page["id"]].get(key):
                 continue
             head = text.index(f'      "id": "{page["id"]}"')
