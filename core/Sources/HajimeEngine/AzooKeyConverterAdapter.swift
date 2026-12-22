@@ -179,13 +179,18 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 1 つの操作(キー・確定・Space・入力欄の移動)の中で，言語モデルの計算を待つ時間の上限(秒)．固まるのを防ぐためのもので，過ぎたら
     /// Zenzai を使わない変換で答える
     public var inputWaitLimit = DefaultSettings.inputWaitLimit
-    /// 上限に届いた回数(評価の道具が見る)
+    /// 起動してから上限に届いた回数
     public private(set) var overdueCount = 0
+    /// 上限に届くたびに，その回数で呼ぶもの．固まりかけたことが，あとからログで分かるようにする(読みや表記は渡さない)
+    public var onOverdue: (@MainActor (Int) -> Void)?
 
     /// start から待ってよい時刻．評価の道具で結果を必ず待つときは nil(上限なし)
     func waitDeadline(from start: ContinuousClock.Instant = .now) -> ContinuousClock.Instant? { waitsForModels ? nil : start + .seconds(inputWaitLimit) }
 
-    fileprivate func countOverdue() { overdueCount += 1 }
+    fileprivate func countOverdue() {
+        overdueCount += 1
+        onOverdue?(overdueCount)
+    }
 
     /// 辞書の語の読みの前方一致の索引(履歴が無くても，打った読みの続きを予測するため)．辞書のディレクトリを渡したときに，起動のあとで裏で作る
     let readingIndex = ReadingIndexBox()
