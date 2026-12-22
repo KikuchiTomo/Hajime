@@ -78,7 +78,7 @@ jobs:
           $folder = (Get-ChildItem "$env:ProgramFiles\Hajime\tsf" -Directory | Where-Object Name -match '^\d' | Select-Object -First 1).FullName
           Rename-Item "$folder\hajime_tsf.dll" hajime_tsf.dll.orig
           Copy-Item probe\hajime_tsf.dll $folder
-          Get-FileHash "$folder\*" | Format-List Path, Hash | Out-Host
+          Get-FileHash "$folder\hajime_tsf.dll", "$folder\hajime_tsf.dll.orig" | Format-List Path, Hash | Out-Host
       - name: 直したあと
         shell: pwsh
         run: |
