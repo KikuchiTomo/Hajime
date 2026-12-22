@@ -4,6 +4,7 @@
 //! Fcitx 5 は，Fcitx 5 の設定の画面と同じ D-Bus の口を使う(設定のファイルは直接書かない)
 
 use crate::input_source::{appended, Desktop, Framework};
+use crate::switch_keys::{xkb_keyboard, Keyboard};
 use linux_ui::session::{set_pairs, setting, Service, Value};
 use std::ffi::CStr;
 use std::time::Duration;
@@ -59,6 +60,23 @@ fn fcitx_group() -> Option<Group> {
         }),
         _ => None,
     }
+}
+
+/// 設定されているキーボードの配列．GNOME は入力ソースの初めの配列，Fcitx 5 は今のグループの配列(「us-dvorak」の形)で，
+/// どちらでも分からなければ日本語のキーがあるものとして扱う
+pub fn keyboard() -> Keyboard {
+    let layout = match fcitx_group() {
+        Some(group) => group.layout.replacen('-', "+", 1),
+        None => match setting(SOURCES_SCHEMA, SOURCES_KEY) {
+            Some(Value::Pairs(sources)) => sources
+                .into_iter()
+                .find(|(kind, _)| kind == "xkb")
+                .map(|(_, id)| id)
+                .unwrap_or_default(),
+            _ => String::new(),
+        },
+    };
+    xkb_keyboard(&layout)
 }
 
 impl Desktop for Session {

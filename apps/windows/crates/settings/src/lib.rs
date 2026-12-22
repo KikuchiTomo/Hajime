@@ -19,6 +19,7 @@ pub mod pages;
 pub mod sample;
 pub mod store;
 pub mod strings;
+pub mod switch_keys;
 pub mod sync;
 pub mod targets;
 pub mod template_reference;
