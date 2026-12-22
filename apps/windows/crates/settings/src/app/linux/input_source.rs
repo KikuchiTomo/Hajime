@@ -128,13 +128,13 @@ impl Desktop for Session {
         }
     }
 
-    fn is_known(&self, framework: Framework) -> bool {
+    fn is_unknown(&self, framework: Framework) -> bool {
         match framework {
             // GNOME Shell は，入れた拡張をログインのときに見つける．知らない拡張には，空の情報を返す
-            Framework::Gnome => EXTENSIONS.iter().any(|name| {
+            Framework::Gnome => EXTENSIONS.iter().all(|name| {
                 let information =
                     SHELL_EXTENSIONS.call(c"GetExtensionInfo", &[Value::Text((*name).to_owned())]);
-                matches!(information.as_deref(), Some([Value::List(fields)]) if !fields.is_empty())
+                matches!(information.as_deref(), Some([Value::List(fields)]) if fields.is_empty())
             }),
             Framework::Fcitx5 => {
                 let methods = FCITX.call(c"AvailableInputMethods", &[]);
@@ -142,7 +142,7 @@ impl Desktop for Session {
                     return false;
                 };
                 let name = Value::Text(ENGINE.to_owned());
-                methods.iter().any(|method| {
+                !methods.iter().any(|method| {
                     matches!(method, Value::Tuple(fields) if fields.first() == Some(&name))
                 })
             }
