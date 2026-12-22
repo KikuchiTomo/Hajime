@@ -60,7 +60,7 @@ struct OnboardingPlayerTests {
     func guideLoads() throws {
         let guide = try OnboardingGuide.load()
         #expect(guide.chapters.count == 11)
-        #expect(guide.pages.count == 75)
+        #expect(guide.pages.count == 76)
         #expect(guide.pages(in: guide.chapters[0]) == 0..<8)
         #expect(guide.macKeyLabel("Opt", single: false) == "⌥")
         #expect(guide.macKeyLabel("Enter", single: false) == "Enter")

@@ -255,6 +255,7 @@
       "label": "変換中の → キー",
       "options": [{ "value": "automatic", "label": "自動" }, { "value": "segment", "label": "次の文節へ" }, { "value": "branch", "label": "意味・連想・マクロへ" }]
     },
+    "segmentEditEnterKeepsConverting": { "kind": "toggle", "label": "再入力時の Enter で確定しない" },
     "numberKeySelection": { "kind": "toggle", "label": "数字キーで候補を選択" },
     "listCandidatesPerPage": { "kind": "num", "label": "一覧の候補数", "min": 3, "max": 9, "step": 1, "unit": "個" },
     "candidateGridColumns": { "kind": "num", "label": "表の列数", "min": 2, "max": 6, "step": 1, "unit": "列" },
@@ -1313,6 +1314,47 @@
             { "key": "Space", "cap": "文節の区切りが異なる場合", "m": "*ここでは|着物を|脱ぐ", "p": { "k": "tree", "seg": ["ここでは", "着物を", "脱ぐ"], "f": 0, "v": ["ここでは", "ココデハ"], "a": ["ここでは", "個々では", "ココでは", "此処では"] }, "ms": 1300 },
             { "cap": "文節を 1 文字短縮", "key": ["Shift", "Left"], "m": "*ここで|履物を|脱ぐ", "p": { "k": "tree", "seg": ["ここで", "履物を", "脱ぐ"], "f": 0, "v": ["ここで", "ココデ"], "a": ["ここで", "個々で", "ココで", "此処で"] }, "ms": 1600 },
             { "key": "Enter", "c": "ここで履物を脱ぐ", "ms": 1300 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "retype",
+      "chapter": "choose",
+      "title": "文節の再入力",
+      "body": "{Shift+Backspace} は、選択中の文節の再入力を開始します。",
+      "look": "doc",
+      "set": ["segmentEditEnterKeepsConverting"],
+      "ops": [
+        { "key": "Shift+Backspace", "text": "文節を再入力" },
+        { "key": "Enter", "text": "再入力を終了・確定" }
+      ],
+      "see": ["undo", "reconvert"],
+      "try": { "input": "syasinwotoru", "text": "変換後に {Shift+Backspace} で再入力" },
+      "scenes": [
+        {
+          "when": { "segmentEditEnterKeepsConverting": false },
+          "steps": [
+            { "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 1000 },
+            { "cap": "文節を削除して再入力", "key": ["Shift", "Backspace"], "m": "写真を|_", "p": { "k": "tree", "seg": ["写真を", ""], "f": 1, "a": [] }, "ms": 900 },
+            { "key": "M", "m": "写真を|_m", "p": { "k": "tree", "seg": ["写真を", "m"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "I", "m": "写真を|_み", "p": { "k": "tree", "seg": ["写真を", "み"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "R", "m": "写真を|_みr", "p": { "k": "tree", "seg": ["写真を", "みr"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "U", "m": "写真を|_みる", "p": { "k": "tree", "seg": ["写真を", "みる"], "f": 1, "a": [] }, "ms": 700 },
+            { "cap": "1 回の Enter で文全体を確定", "key": "Enter", "c": "写真を見る", "ms": 1800 }
+          ]
+        },
+        {
+          "steps": [
+            { "m": "写真を|*撮る", "p": { "k": "tree", "seg": ["写真を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "執る", "摂る"] }, "ms": 1000 },
+            { "cap": "文節を削除して再入力", "key": ["Shift", "Backspace"], "m": "写真を|_", "p": { "k": "tree", "seg": ["写真を", ""], "f": 1, "a": [] }, "ms": 900 },
+            { "key": "M", "m": "写真を|_m", "p": { "k": "tree", "seg": ["写真を", "m"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "I", "m": "写真を|_み", "p": { "k": "tree", "seg": ["写真を", "み"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "R", "m": "写真を|_みr", "p": { "k": "tree", "seg": ["写真を", "みr"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "U", "m": "写真を|_みる", "p": { "k": "tree", "seg": ["写真を", "みる"], "f": 1, "a": [] }, "ms": 700 },
+            { "cap": "Enter で変換（未確定）", "key": "Enter", "m": "写真を|*見る", "p": { "k": "tree", "seg": ["写真を", "見る"], "f": 1, "v": ["みる", "ミル", "ﾐﾙ"], "a": ["見る", "観る", "診る", "看る", "視る"] }, "ms": 1500 },
+            { "cap": "別の文節へ移動", "key": "Left", "m": "*写真を|見る", "p": { "k": "tree", "seg": ["写真を", "見る"], "f": 0, "v": ["しゃしんを", "シャシンヲ", "ｼｬｼﾝｦ"], "a": ["写真を", "捨身を", "社心を", "📷を", "📸を"] }, "ms": 1300 },
+            { "cap": "再度の Enter で確定", "key": "Enter", "c": "写真を見る", "ms": 1500 }
           ]
         }
       ]
