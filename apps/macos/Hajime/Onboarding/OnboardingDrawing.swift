@@ -101,7 +101,7 @@ struct OnboardingDrawingView: View {
     private func cells(_ row: [String], columns: Int, isSelected: Bool = false, font: Font = .body) -> some View {
         HStack(spacing: Space.group) {
             ForEach(0..<columns, id: \.self) { column in
-                Text(row.indices.contains(column) ? row[column] : "")
+                Text(row.indices.contains(column) ? model.guide.macText(row[column]) : "")
                     .font(font)
                     .foregroundStyle(isSelected ? Color.white : Color.primary)
                     .lineLimit(1)

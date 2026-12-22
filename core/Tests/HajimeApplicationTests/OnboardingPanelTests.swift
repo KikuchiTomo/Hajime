@@ -64,6 +64,34 @@ struct OnboardingPanelTests {
         #expect(full.total == 12)
         #expect(full.detail?.stations.map(\.kind) == [.meaning, .macro])
         #expect(full.detail?.current == nil)
+        // 開いた丸(t)は，出ている丸の中の位置．出さない設定の丸を除くと，位置もずれる
+        source["d"] = .object(["t": .number(1), "items": .array([.string("ウ")]), "s": .number(0), "n": .number(4), "g": .number(2), "gn": .number(3)])
+        let opened = try #require(builder.panel(.object(source)).map { trees([$0]) }?.first?.detail)
+        #expect(opened.current == 1 && opened.items == ["ウ"] && opened.total == 4 && opened.group == 2 && opened.groupCount == 3)
+        func detail(without setting: String) throws -> BranchDetail {
+            var settings = DefaultSettings.settings
+            #expect(OnboardingValues.write(.bool(false), to: setting, in: &settings))
+            let builder = OnboardingPanelBuilder(guide: guide, page: page) { [settings] in OnboardingValues.value($0, in: settings) }
+            return try #require(builder.panel(.object(source)).map { trees([$0]) }?.first?.detail)
+        }
+        #expect(try detail(without: "homophoneNotes").current == 0)
+        #expect(try detail(without: "conversionMacros").current == nil)
+        #expect(try detail(without: "conversionMacros").items.isEmpty)
+    }
+
+    @Test("打ち直している文節と，表現の指摘と，候補の説明")
+    func editingAndNotes() throws {
+        let page = try #require(guide.pages.first)
+        let builder = OnboardingPanelBuilder(guide: guide, page: page) { OnboardingValues.value($0, in: DefaultSettings.settings) }
+        var source: [String: JSONValue] = ["k": .string("tree"), "seg": .array([.string("あ")]), "a": .array([.string("ア"), .string("イ")]), "f": .number(0),
+                                           "lv": .string("cand"), "s": .number(1), "pos": .number(6), "n": .number(9), "use": .string("指摘"),
+                                           "ann": .object(["0": .string("札")]), "det": .object(["1": .string("名前")])]
+        let panel = try #require(builder.panel(.object(source)).map { trees([$0]) }?.first)
+        #expect(panel.position == 6 && panel.columns[0].text == "イ" && panel.columns[0].usageNote == "指摘")
+        #expect(panel.columns[0].alternativeNotes == ["札", nil] && panel.columns[0].alternativeDetails == [nil, "名前"])
+        source["edit"] = .bool(true)
+        let editing = try #require(builder.panel(.object(source)).map { trees([$0]) }?.first)
+        #expect(editing.columns[0].isEditing && editing.columns[0].text == "あ" && editing.columns[0].selectedAlternative == nil)
     }
 
     @Test("コマンドは本物の候補と同じ印にする")

@@ -146,16 +146,13 @@ public struct OnboardingPanelBuilder {
 
     private func entries(_ source: [String: JSONValue]) -> [Entry] {
         let notes = source.object("ann")
+        let details = isOn("showsEmojiNames") ? source.object("det") : nil
         return source.texts("a").enumerated().map { index, text in
-            let note = notes?[String(index)].map(OnboardingPlayer.keyText)
             if text.hasPrefix(DefaultSettings.commandCandidateMark) {
                 return Entry(text: LauncherCommand.title(ofCandidateText: text), annotation: CandidatePanel.commandAnnotation, command: .openApplication)
             }
-            // 絵文字の名前は，タグではなく文字のすぐあとに添える
-            if let note, text.unicodeScalars.first?.properties.isEmojiPresentation == true {
-                return Entry(text: text, detail: isOn("showsEmojiNames") ? note : nil)
-            }
-            return Entry(text: text, annotation: note)
+            return Entry(text: text, annotation: notes?[String(index)].map(OnboardingPlayer.keyText),
+                         detail: details?[String(index)].map(OnboardingPlayer.keyText))
         }
     }
 
@@ -178,17 +175,22 @@ public struct OnboardingPanelBuilder {
             case "variant" where variants.indices.contains(selected): variants[selected]
             default: segment
             }
+            // 打ち直しているあいだは，枝に打ち直す前の候補を薄く出し，どれも選んでいない形にする
+            let isEditing = source["edit"] == .bool(true)
+            let selectsNothing = isEditing || level == "variant" || entries.isEmpty
             var column = LatticePanel.Column(
-                text: shown, alternatives: entries.map(\.text), selectedAlternative: level == "variant" || entries.isEmpty ? nil : (isOnTrunk ? 0 : selected),
+                text: isEditing ? segment : shown, alternatives: entries.map(\.text), selectedAlternative: selectsNothing ? nil : (isOnTrunk ? 0 : selected),
                 variants: variants, selectedVariant: level == "variant" ? selected : nil, isFocused: true, isUncertain: isUncertain)
-            column.homophone = meaning(source)
+            column.isEditing = isEditing
+            column.homophone = isEditing ? nil : meaning(source)
+            column.usageNote = source.text("use").isEmpty ? nil : source.text("use")
             if entries.contains(where: { $0.annotation != nil }) { column.alternativeNotes = entries.map(\.annotation) }
             if entries.contains(where: { $0.command != nil }) { column.alternativeCommands = entries.map(\.command) }
             if entries.contains(where: { $0.detail != nil }) { column.alternativeDetails = entries.map(\.detail) }
             return column
         }
         // n は候補の全体の数(書いていなければ，並べた候補だけ)
-        var panel = LatticePanel(columns: columns, position: 1, total: max(source.number("n") ?? 0, entries.count), note: hint(source))
+        var panel = LatticePanel(columns: columns, position: source.number("pos") ?? 1, total: max(source.number("n") ?? 0, entries.count), note: hint(source))
         panel.trunkFocused = isOnTrunk
         panel.collapsesVariants = isFew
         panel.meaningPlacement = meaningPlacement
@@ -197,7 +199,7 @@ public struct OnboardingPanelBuilder {
         let stations = stations(source)
         panel.collapsesDetail = isFew && !stations.isEmpty
         if !isFew, !stations.isEmpty {
-            panel.detail = detail(source.object("d") ?? [:], stations: stations, candidates: level == "detail" ? entries.map(\.text) : [], selected: selected)
+            panel.detail = detail(source.object("d"), of: source, stations: stations, candidates: level == "detail" ? entries.map(\.text) : [], selected: selected)
         }
         return panel
     }
@@ -209,16 +211,17 @@ public struct OnboardingPanelBuilder {
         (.init(kind: .macro, title: IndicatorLabels.branchMacroTitle), "conversionMacros"),
     ]
 
-    /// 選んでいる候補の先に出る丸(st)．出さない設定の丸は除く．先の枝(d)だけが書いてあれば，すべての丸を出す
+    /// 選んでいる候補の先に出る丸(st)．出さない設定の丸は除く
     private func stations(_ source: [String: JSONValue]) -> [BranchDetail.Station] {
-        let names = source.texts("st")
-        guard !names.isEmpty || source["d"] != nil else { return [] }
-        return Self.allStations.filter { (names.isEmpty || names.contains($0.station.title)) && isOn($0.setting) }.map(\.station)
+        source.texts("st").compactMap { name in Self.allStations.first { $0.station.title == name && isOn($0.setting) }?.station }
     }
 
-    /// 候補の先の枝．t は今いる丸(出ている丸の中の位置．-1 なら丸の手前)，items はその中身
-    private func detail(_ source: [String: JSONValue], stations: [BranchDetail.Station], candidates: [String], selected: Int) -> BranchDetail {
-        var detail = BranchDetail(stations: stations, current: source.position("t").flatMap { stations.indices.contains($0) ? $0 : nil })
+    /// 候補の先の枝．source は開いた丸の中身(無ければ丸の手前)で，t は st の中の位置．出さない設定の丸を開く場面では，丸の手前にする
+    private func detail(_ inside: [String: JSONValue]?, of panel: [String: JSONValue], stations: [BranchDetail.Station], candidates: [String], selected: Int) -> BranchDetail {
+        let names = panel.texts("st")
+        guard let source = inside, let opened = source.position("t"), names.indices.contains(opened),
+              let current = stations.firstIndex(where: { $0.title == names[opened] }) else { return BranchDetail(stations: stations) }
+        var detail = BranchDetail(stations: stations, current: current)
         detail.items = source.texts("items")
         detail.selectedItem = detail.items.isEmpty ? nil : source.position("s")
         detail.label = source.text("head")
@@ -237,10 +240,11 @@ public struct OnboardingPanelBuilder {
         let entries = entries(source).map { CandidatePanel.Entry(text: $0.text, annotation: $0.annotation, command: $0.command, detail: $0.detail) }
         let variants = isOn("showsVariantRow") && selected != nil ? ScriptVariant.allCases.map { CandidatePanel.Variant(label: $0.label, isAvailable: true) } : []
         var panel = CandidatePanel(variants: variants, selectedVariant: nil, entries: entries, selectedEntry: selected, focus: .candidate,
-                                   position: selected.map { $0 + 1 } ?? 0, total: max(source.number("n") ?? 0, entries.count), note: hint(source))
+                                   position: selected.map { $0 + (source.number("pos") ?? 1) } ?? 0, total: max(source.number("n") ?? 0, entries.count), note: hint(source))
         panel.homophone = meaning(source)
         panel.meaningPlacement = meaningPlacement
         panel.showsNumbers = selected != nil
+        if !source.text("use").isEmpty { panel.note = .info(source.text("use")) }
         return panel
     }
 
