@@ -84,14 +84,15 @@ public enum SyncMerge {
                 if LegacySync.updated(payload.values, with: result.settings, since: last ?? .defaults, names: names) != payload.values {
                     time = time.addingTimeInterval(1)
                 }
-            } else if payload.modifiedAt < time, last == nil {
-                // 初めて見る，この PC より古いまとまり．この PC で既定のままの項目は 0.4.4 の側で変えた値にし，一覧は両方の変更を合わせる．
-                // ほかの両方で変えた項目は，新しいこの PC の値のまま
+            } else if payload.modifiedAt < time {
+                // この PC の方が新しくても，前のやり取りのあとに 0.4.4 の側で変えた項目があれば取り込む．一覧は両方の変更を合わせ，
+                // ほかの両方で変えた項目は，新しいこの PC の値のままにする
+                let last = last ?? .defaults
                 let accepted = names.filter { name in
                     if case .array? = result.settings[name] { return true }
-                    return result.settings[name] == LegacySync.currentDefaults[name]
+                    return result.settings[name] == last.own[name]
                 }
-                LegacySync.adopt(payload.values, since: .defaults, names: accepted, into: &result.settings)
+                LegacySync.adopt(payload.values, since: last, names: accepted, into: &result.settings)
             }
             if payload.modifiedAt == time {
                 recordExchange(of: group, file: payload.values, in: &result, localFields: localFields)
