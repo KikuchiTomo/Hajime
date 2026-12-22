@@ -843,6 +843,33 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "この瀬尾はこの瀬尾は")
     }
 
+    @Test("R-02: 英単語にした語を日本語に選び直したら，直した変換の記録は，打ったキーを日本語として読んだ読みで，次に出る表記からの直しとして残す")
+    func recordsDeclinedEnglishInKana() throws {
+        let harness = spellingHarness(japanese: false)
+        harness.converter.words = ["このせおは": words(["この", "セオ", "は"])]
+        harness.type("konoseoha")
+        harness.press(.space)
+        let index = try #require(harness.panel?.entries.firstIndex { $0.text == "この瀬尾は" })
+        for _ in 0..<index { harness.press(.down) }
+        harness.press(.enter)
+        let records = harness.corrections.ledger.records
+        #expect(records.map(\.reading) == ["せお"])
+        #expect(records.map(\.rejected) == ["セオ"])
+        #expect(records.map(\.chosen) == ["瀬尾"])
+    }
+
+    @Test("R-02: 日本語にした語を英単語に選び直したら，日本語の読みの記録は残さない")
+    func keepsNoKanaRecordForChosenEnglish() throws {
+        let harness = spellingHarness(japanese: true)
+        harness.type("konoseoha")
+        harness.press(.space)
+        let index = try #require(harness.panel?.entries.firstIndex { $0.text == "このseoは" })
+        for _ in 0..<index { harness.press(.down) }
+        harness.press(.enter)
+        #expect(harness.committed == "このseoは")
+        #expect(harness.corrections.ledger.records.isEmpty)
+    }
+
     @Test("R-02: 日本語にした語を，英単語の候補に選び直して確定したら，次から英単語を先に出す")
     func remembersEnglishSpelling() throws {
         let harness = spellingHarness(japanese: true)

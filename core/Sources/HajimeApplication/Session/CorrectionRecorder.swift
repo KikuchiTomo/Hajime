@@ -38,11 +38,13 @@ final class CorrectionRecorder {
     ///   - typedBefore: leading の末尾のうち，同じ利用者が打って確定した文字．前の語として記録に残してよい
     ///   - afterUndo: 確定を取り消したあとの確定し直しか
     ///   - cards: 読み直しのチップで入れ替えた文節の，読みの中の範囲
+    ///   - skips: 記録しない直しか
     ///   - range: 確定した読みの範囲．文の先頭の文節だけを確定したときに渡す(残りの文節は，残りを確定したときに記録する)．nil なら全体
     func record(shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece], reading: String, usesRecords: Bool, leading: String, typedBefore: String,
                 afterUndo: Bool, cards: [Range<Int>] = [], in range: Range<Int>? = nil,
                 rejectedBy: (CorrectionDiff.Change) -> CorrectionRecord.Producer? = { _ in nil },
-                unrefined: (shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece])? = nil) {
+                unrefined: (shown: [AlignedConversion.Piece], committed: [AlignedConversion.Piece])? = nil,
+                skips: (CorrectionDiff.Change) -> Bool = { _ in false }) {
         var found = CorrectionDiff.changes(from: shown, to: committed, reading: reading, typedBefore: typedBefore)
         // 語に切り直す前の比べ方で取れる直しも残す(切り直す前の文節の形のまま，次に同じ文が出たときに当てるため)
         if let unrefined {
@@ -52,6 +54,7 @@ final class CorrectionRecorder {
             }
         }
         let changes = found
+            .filter { !skips($0) }
             .filter { change in range.map { $0.lowerBound <= change.range.lowerBound && change.range.upperBound <= $0.upperBound } ?? true }
         let ledger = store.ledger
         guard !changes.isEmpty || !ledger.isEmpty, let sentence = AlignedConversion(pieces: committed, reading: reading) else { return }
