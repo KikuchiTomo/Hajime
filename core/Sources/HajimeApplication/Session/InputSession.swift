@@ -32,6 +32,8 @@ public final class InputSession {
     private let settings: any SettingsReading
 
     public private(set) var mode: InputMode = .japanese
+    /// いま処理しているキーが，決まったモードにするキー(handleModeKey)なら，そのコマンド
+    private var modeKeyCommand: KeymapCommand?
     /// 今の入力先のプロファイル(最後に受けたキーの文脈)．表示の決まり(R-06 のライブ変換を控えめにする)に使う
     private var profile = AppProfile.standard
     private var composition = Composition()
@@ -473,6 +475,14 @@ public final class InputSession {
 
     // MARK: - 外からの操作
 
+    /// 決まったモードにするキー(Windows の ImeOn・ImeOff)．キー設定の表によらず target にし，何度押しても同じ．
+    /// 組み立て中・パレット・秘密の欄・IME を使わないアプリでは，表で「日本語入力」「英数入力」にしたキーと同じに動く
+    public func handleModeKey(to target: InputMode, context: InputContext) -> KeyResult {
+        modeKeyCommand = target == .japanese ? .japaneseMode : .directMode
+        defer { modeKeyCommand = nil }
+        return handle(KeyEvent(target == .japanese ? .kana : .eisu), context: context)
+    }
+
     public func handle(_ event: KeyEvent, context: InputContext) -> KeyResult {
         // 単独で押した修飾キーは，今の状態で割り当てたコマンドがあるときだけ受け取る．無ければ，押さなかったのと同じにする
         if event.key.isSolo, context.isSecure || palette != nil || lookUp(event) == nil { return .passThrough }
@@ -481,7 +491,7 @@ public final class InputSession {
         let usesThumbShift = settings.current.inputStyle == .thumbShift
         // 同時打鍵を判定しない入力方式とパスワード欄では，ここでは何もしない
         guard !context.isSecure, usesThumbShift || !isThumbShiftIdle else { return handleDecided(event, context: context) }
-        if usesThumbShift, let result = judgeThumbShift(event, context: context) { return result }
+        if usesThumbShift, modeKeyCommand == nil, let result = judgeThumbShift(event, context: context) { return result }
         // 判定しないキー(Enter・矢印・修飾キーの組み合わせなど)は，決まっていない打鍵を決めてから処理する
         let decided = resolveThumbShift()
         let result = handleDecided(event, context: context)
@@ -1627,6 +1637,7 @@ public final class InputSession {
 
     /// 今の状態でこのキーに割り当てたコマンド
     private func lookUp(_ event: KeyEvent) -> KeymapCommand? {
+        if let modeKeyCommand { return modeKeyCommand }
         guard let command = settings.current.keymap.command(for: event, in: keymapState) else { return nil }
         // 英字入力で読みを組み立てていないとき(英字を打っているとき・何も打っていないとき)は英語の入力と同じに動かすため，
         // 表は入力モードの切り替えと IME の機能にだけ使う

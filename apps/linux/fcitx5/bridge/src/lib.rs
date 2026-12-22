@@ -231,6 +231,7 @@ impl Bridge {
             is_keypad: false,
             pressed_at: press.time,
             is_repeat: None,
+            sets_mode: None,
         };
         let Some(output) = self.session(display).key_released(input, context) else {
             return false;
