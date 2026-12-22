@@ -102,10 +102,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private func watchKeys() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self, let model = self.model, event.window === self.window, model.handle(event) else { return event }
-                return nil
+            let isHandled = MainActor.assumeIsolated {
+                guard let self, let model = self.model, event.window === self.window else { return false }
+                return model.handle(event)
             }
+            return isHandled ? nil : event
         }
     }
 

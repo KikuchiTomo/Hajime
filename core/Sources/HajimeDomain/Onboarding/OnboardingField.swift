@@ -36,7 +36,7 @@ struct OnboardingField: Sendable {
         })
     }
 
-    private static func choice<Value: RawRepresentable>(_ path: Path<Value>) -> OnboardingField where Value.RawValue == String {
+    private static func choice<Value: RawRepresentable & Sendable>(_ path: Path<Value>) -> OnboardingField where Value.RawValue == String {
         OnboardingField(read: { .string($0[keyPath: path].rawValue) }, write: { value, settings in
             guard case .string(let name) = value, let chosen = Value(rawValue: name) else { return false }
             settings[keyPath: path] = chosen
