@@ -140,6 +140,43 @@ struct UnixSocketTests {
         #expect(committed.contains(.commit(text: "仮名")))
     }
 
+    @Test("メインスレッドが 1 つのキーに時間をかけているあいだも，別の接続から進みを尋ねられる")
+    func progressWhileBusy() async throws {
+        let path = Self.uniquePath()
+        let listener = try UnixSocketListener(path: path)
+        let service = await MainActor.run { Self.makeService() }
+        EngineSocketServer.start(listener: listener, service: service, candidateWindowPath: nil)
+        // メインスレッドを，答えを受け取るまでふさぐ
+        let answered = DispatchSemaphore(value: 0)
+        let blocked = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async {
+            blocked.signal()
+            _ = answered.wait(timeout: .now() + 20)
+        }
+        let values: [UInt32] = try await withCheckedThrowingContinuation { continuation in
+            Thread {
+                blocked.wait()
+                continuation.resume(with: Result {
+                    defer { answered.signal() }
+                    let connection = try UnixSocketConnection.connect(path: path)
+                    defer { connection.close() }
+                    var reader = MessageFraming.Reader()
+                    let hello = try Self.exchange(WireRequest(id: 1, body: .hello(protocolVersion: WireProtocol.version)), over: connection, reader: &reader)
+                    #expect(hello.body == .hello(protocolVersion: WireProtocol.version))
+                    return try (0..<2).map { index in
+                        // 計算が進めば，量が増える(このスレッドで 50 ミリ秒ぶん計算する)
+                        let start = EngineProgress.threadNanoseconds()
+                        while EngineProgress.threadNanoseconds() - start < 50_000_000 {}
+                        let answer = try Self.exchange(WireRequest(id: UInt32(2 + index), body: .progress), over: connection, reader: &reader)
+                        guard case .progress(let value) = answer.body else { throw CancellationError() }
+                        return value
+                    }
+                })
+            }.start()
+        }
+        #expect(values[1] >= values[0] + 40)
+    }
+
     #if os(Linux)
     @Test("設定の画面の実行ファイルからの接続だけ，設定の要求を受ける", arguments: [true, false])
     func settingsApp(isSettingsApp: Bool) async throws {

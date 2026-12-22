@@ -64,8 +64,21 @@ fn text(input: &KeyInput) -> Option<&str> {
 }
 
 /// 語を打っているキーか(空白でない文字)
-fn is_letter(input: &KeyInput) -> bool {
+pub(crate) fn is_letter(input: &KeyInput) -> bool {
     input.key != Key::Space && text(input).is_some()
+}
+
+/// 打ったままの文字
+pub(crate) fn typed<'a>(keys: impl IntoIterator<Item = &'a KeyInput>) -> String {
+    let mut typed = String::new();
+    for key in keys {
+        if key.key == Key::Backspace {
+            typed.pop();
+        } else if let Some(text) = text(key) {
+            typed.push_str(text);
+        }
+    }
+    typed
 }
 
 impl Hold {
@@ -112,15 +125,7 @@ impl Hold {
 
     /// 組み立て中の文字として見せる，打ったままの文字
     pub fn shown(&self) -> String {
-        let mut shown = String::new();
-        for key in &self.keys {
-            if key.key == Key::Backspace {
-                shown.pop();
-            } else if let Some(text) = text(key) {
-                shown.push_str(text);
-            }
-        }
-        shown
+        typed(&self.keys)
     }
 
     /// 最後の Enter のあとに打って，まだ消していない文字の数

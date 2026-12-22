@@ -15,9 +15,13 @@ public protocol EngineByteStream: AnyObject, Sendable {
 public enum EngineRequestLoop {
     public static func serve(_ stream: some EngineByteStream, service: EngineService, isCandidateWindow: Bool, isSettingsApp: Bool = false,
                              noteActivity: (@MainActor @Sendable () -> Void)? = nil) {
-        let id = onMain { service.connect(isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp) }
+        // 挨拶と進みの問い(progress)には，メインスレッドを通さずに答える(キーの処理に時間がかかっているときも，動いていると分かるように)．
+        // サービスには，ほかの要求が初めて来たときにつなぐ
+        var id: EngineService.ConnectionID?
+        var hasGreeted = false
+        var answered: UInt64 = 0
         defer {
-            onMain { service.disconnect(id) }
+            if let id { onMain { service.disconnect(id) } }
             stream.close()
         }
         var reader = MessageFraming.Reader()
@@ -28,11 +32,27 @@ public enum EngineRequestLoop {
                 reader.append(bytes)
                 while let body = try reader.nextBody() {
                     let request = try MessageFraming.decode(WireRequest.self, from: body)
-                    let response: WireResponse
-                    switch onMain({
+                    if case .progress = request.body, hasGreeted {
+                        let value = EngineProgress.answer(answered: &answered)
+                        try stream.writeBytes(MessageFraming.encode(WireResponse(id: request.id, body: .progress(value: value))))
+                        continue
+                    }
+                    if id == nil, case .hello(let version) = request.body {
+                        hasGreeted = version == WireProtocol.version
+                        let body: WireResponseBody = hasGreeted ? .hello(protocolVersion: version) : .error(code: .unsupportedVersion)
+                        try stream.writeBytes(MessageFraming.encode(WireResponse(id: request.id, body: body)))
+                        continue
+                    }
+                    let connected = id
+                    let greeted = hasGreeted
+                    let (connection, reply) = onMain {
                         noteActivity?()
-                        return service.reply(to: request, from: id)
-                    }) {
+                        let connection = connected ?? service.connect(isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp, hasGreeted: greeted)
+                        return (connection, service.reply(to: request, from: connection))
+                    }
+                    id = connection
+                    let response: WireResponse
+                    switch reply {
                     case .now(let immediate):
                         response = immediate
                     case .later(let work):
