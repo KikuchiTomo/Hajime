@@ -4,7 +4,7 @@
     <!-- 上書き(アップデート)の順．入れているあいだも古い版のエンジンで入力でき，止まるのは切り替えの数秒だけになる
            1. 新しい版のファイルを古い版と重ならない場所に置いて登録し，モデルと辞書を確かめる(InstallExecute まで)．古い版は動いたまま．
               ディスクの空きが足りない・途中で失敗したときは，ここまでに終わり，古い版をそのまま使える
-           2. 古い版を止め，すぐに新しい版を起動する(SwitchStop・SwitchStart)
+           2. 古い版を止め，すぐに新しい版を起動する(SwitchSave・SwitchStop・SwitchStart)
            3. 古い版を消す(RemoveExistingProducts)．失敗して巻き戻すときは，新しい版を止めて古い版を起動し直す(Rollback…) -->
     <!-- 古い版は，新しい版を入れ終えてから消す(afterInstallExecuteAgain)．古い版を消すとき，Windows Installer は古い版の DLL(tsf\<前のバージョン>\)を
          消そうとし，ほぼすべてのアプリが読み込んでいるので「アプリを終了する必要があります」のウィンドウが出る．それを避けるため，新しい版を入れた直後
@@ -95,15 +95,19 @@
     <CustomAction Id="Register32" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s &quot;[TSFX86FOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="Unregister64" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /u &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="Unregister32" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s /u &quot;[TSFX86FOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- エンジンを止める前に，書いていない学習と記録を書き出してから終わるよう頼む(SaveRunning・SwitchSave)．頼みを受けない古い版と，
+         時間のうちに終わらないエンジンは，すぐあとの taskkill が止める -->
     <!-- 消すとき・直すときに，動いているエンジン・候補ウィンドウ・設定の画面を止める．利用者のプロセスなので，利用者の権限で
          InstallValidate(使っているファイルを調べる)の前に止める．止める相手がいないと taskkill は 128 を返すが，気にしない．
          上書きで消される側になったとき(UPGRADINGPRODUCTCODE)は止めない．そのときはもう，次の版のエンジンが動いている -->
+    <CustomAction Id="SaveRunning" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --stop-running" Execute="immediate" Impersonate="yes" Return="ignore" />
     <CustomAction Id="StopRunning" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM hajime-engine.exe /IM hajime-candidates.exe /IM hajime-settings.exe" Execute="immediate" Impersonate="yes" Return="ignore" />
     <!-- 上書きの始めは，設定の画面だけを閉じる(版によらず同じ場所に置くので，開いていると置き換えられない)．入力は止まらない -->
     <CustomAction Id="CloseSettings" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM hajime-settings.exe" Execute="immediate" Impersonate="yes" Return="ignore" />
     <!-- 古い版のエンジンと候補ウィンドウを止め，続けて新しい版を起動する．hajime-engine-host.exe と hajime-candidate-ui.exe は v0.4.4 までの版の名前．
          それらの版は，このあと消されるときにもこの 2 つの名前と設定の画面を止めるが，新しい版は名前が違うので動き続ける．
          止めた直後は古い版のパイプが残っていることがあるので，新しい版は少しのあいだ空くのを待つ -->
+    <CustomAction Id="SwitchSave" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --stop-running" Execute="immediate" Impersonate="yes" Return="ignore" />
     <CustomAction Id="SwitchStop" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM hajime-engine.exe /IM hajime-candidates.exe /IM hajime-engine-host.exe /IM hajime-candidate-ui.exe" Execute="immediate" Impersonate="yes" Return="ignore" />
     <CustomAction Id="SwitchStart" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot; --wait-for-previous" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <!-- 切り替えたあとで失敗したとき，新しい版を止めて，古い版(ログオンのときに起動する登録の値)を起動し直す．巻き戻しは並べた順と逆に動くので，
@@ -127,6 +131,7 @@
     <CustomAction Id="StartEngine" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot;" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
 
     <InstallExecuteSequence>
+      <Custom Action="SaveRunning" Before="StopRunning" Condition="Installed AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="StopRunning" Before="InstallValidate" Condition="Installed AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="CloseSettings" Before="InstallValidate" Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
       <!-- 上書きで古い版を消すとき(UPGRADINGPRODUCTCODE)は登録を外さない．外すとそのあいだに Windows がこのセッションの入力方式を
@@ -143,6 +148,7 @@
       <Custom Action="RollbackStart" After="RetireOldVersions" Condition="WIX_UPGRADE_DETECTED AND PREVIOUSENGINE AND NOT REMOVE" />
       <Custom Action="RollbackStop" After="RollbackStart" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
       <InstallExecuteAgain After="RollbackStop" Condition="NOT Installed" />
+      <Custom Action="SwitchSave" Before="SwitchStop" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
       <Custom Action="SwitchStop" Before="SwitchStart" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
       <Custom Action="SwitchStart" Before="RemoveExistingProducts" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
       <Custom Action="Reregister64" After="RemoveExistingProducts" Condition="WIX_UPGRADE_DETECTED AND NOT REMOVE" />
