@@ -270,6 +270,8 @@ public final class InputSession {
     /// 全文を読みに戻したときの読み(KeymapCommand.backToReading)．読みを変えるまでは，ライブ変換がオンでも読みのまま見せ，
     /// 読みのまま確定する
     private var heldReading: Composition?
+    /// Esc で英単語を戻した読みのうち，変換するとまた同じ英単語になるもの．読みを変えるまで，読みのまま(末尾の n は ん)見せて，そのまま確定する
+    private var declinedReading: Composition?
     /// 打ったとおりの文字を読みにしたもの(メールアドレス・URL・0xff・#ff8800)．読みがこれと同じあいだは，Space の 1 番目も打ったとおりの文字にする
     private var typedLiteral: Composition?
     /// 開き括弧を打ったときに置いた，まだ確定していない閉じ括弧(R-28)．内側の括弧のものが先頭．
@@ -1196,7 +1198,7 @@ public final class InputSession {
             }
         }
         // 読みや選んだ語句のまま見せるとき(composingMarkedText)は，変換を使わない
-        guard heldReading != composition, acceptedPrediction?.composition != composition, corrector.active == nil,
+        guard heldReading != composition, declinedReading != composition, acceptedPrediction?.composition != composition, corrector.active == nil,
               settings.current.liveConverts(readingLength: Self.liveReading(of: settled).count), !(codeRestraintApplies && readingEndsWithAlphanumeric),
               forcedBoundaries.isEmpty || readingCorrector.isApplied else { return true }
         return converter.prefetchCandidates(for: Self.liveReading(of: settled))
@@ -1247,7 +1249,7 @@ public final class InputSession {
         return current.rereading && phase == .composing && palette == nil && !composition.isEmpty && composition.isSettled
             && composition.conversionReading.count <= DefaultSettings.rereadingMaximumReadingLength
             && current.liveConverts(readingLength: liveReadingLength) && !holdsLiveConversionForCode
-            && heldReading != composition && acceptedPrediction?.composition != composition && reconverting == nil
+            && heldReading != composition && declinedReading != composition && acceptedPrediction?.composition != composition && reconverting == nil
             && corrector.active == nil && !correctionPending && forcedBoundaries.isEmpty
             && !readingCorrector.isApplied && readingCorrector.suggestion == nil
             && !(profile == .terminal && terminal.state.region == .lineStart)
@@ -2775,6 +2777,7 @@ public final class InputSession {
             // 英単語にした語があれば，読みを消さずに，打ったキーをローマ字として読んだ読みに戻す(R-02，Q-01)．
             // 補正中の語も，読みの中に確定させた語も同じに戻す．この読みのあいだは英単語にし直さない．もう一度 Esc で読みを消す
             declinedSpellings = shownEnglishSpellings()
+            let shownWords = shownEnglishWords()
             composition = typed
             corrector.suspend()
             typedBeforeEnglishWord = nil
@@ -2782,6 +2785,9 @@ public final class InputSession {
             usage?.record(.englishCorrectionUndone)
             // 戻した読みは，打鍵が止まったときの表示で見せる．すぐ Enter を押しても，見えているとおりに確定する
             isSettled = true
+            // 戻した読み(「pyてょn」)を変換すると，また同じ英単語になることがある．そのときは読みのまま見せる
+            let converted = currentCandidate().text.lowercased()
+            if shownWords.contains(where: converted.contains) { declinedReading = composition }
             return KeyResult(handled: true, actions: render(context: context))
         }
         if !wasConverting, corrector.dismiss() {
@@ -2922,6 +2928,13 @@ public final class InputSession {
         return composition.frozenWordKeyRanges.filter { $0.upperBound <= raw.count }.map { String(raw[$0]) }
             .filter { WordLanguageClassifier.reading(of: $0) != nil }
             .map { ShownSpelling(keys: $0, isShownInEnglish: true) }
+    }
+
+    /// 読みの中で英単語にしている語(小文字)．補正中の語と，綴りを直した語も入る
+    private func shownEnglishWords() -> [String] {
+        let raw = composition.rawKeys.map(Array.init) ?? []
+        return (composition.frozenWordKeyRanges.filter { $0.upperBound <= raw.count }.map { String(raw[$0]) }
+            + composition.correctedEnglishWords.map(\.word) + [corrector.active?.word].compactMap { $0 }).map { $0.lowercased() }
     }
 
     /// 文節・分岐図・字種・連想・打ち直しなど，読み全体から作り直す操作か
@@ -3384,6 +3397,7 @@ public final class InputSession {
         convertedFromEnglish = nil
         typedBeforeEnglishWord = nil
         declinedSpellings = []
+        declinedReading = nil
         reconverting = nil
         otherReadings = []
         forcedBoundaries = []
@@ -3453,6 +3467,9 @@ public final class InputSession {
             if let heldReading, heldReading == composition {
                 // 全文を読みに戻したあとは，見せている読みのまま確定する
                 return Candidate(text: composition.displayReading, readingCount: whole, origin: .variant(.hiragana))
+            }
+            if let declinedReading, declinedReading == composition {
+                return Candidate(text: declinedText, readingCount: whole, origin: .variant(.hiragana))
             }
             // 予測で補った読みは，読みを変えるまで予測の語句で確定する
             if let accepted = acceptedPrediction, accepted.composition == composition { return accepted.candidate }
@@ -4103,6 +4120,9 @@ public final class InputSession {
     private static func liveReading(of composition: Composition) -> String {
         composition.isSettled ? composition.conversionReading : composition.kana
     }
+
+    /// declinedReading の見せ方
+    private var declinedText: String { composition.isSettled ? composition.conversionReading : composition.displayReading }
 
     /// ライブ変換するかを決める読みの長さ(Settings.liveConverts)．末尾の打ちかけの「n」も 1 文字に数える．
     /// 数えないと，「にほn」は 2 文字でライブ変換しない長さになり，Enter で「にほn」のまま確定してしまう
@@ -5850,6 +5870,7 @@ public final class InputSession {
             // 全文を読みに戻したあとは，読みを変えるまで読みのまま見せる(もう一度 Space を押したら，前の Space と同じ文を 1 番目にする)
             return MarkedText([.init(composition.displayReading, style: .reading)])
         }
+        if let declinedReading, declinedReading == composition { return MarkedText([.init(declinedText, style: .reading)]) }
         sentenceKeptInConversion = nil
         if let accepted = acceptedPrediction, accepted.composition == composition {
             // 予測で補った読みは，読みを変えるまで予測の語句で見せる(ライブ変換がオフでも，選んだ語句が見える)
