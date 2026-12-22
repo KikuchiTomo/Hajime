@@ -5,7 +5,9 @@
 - 辞書の TSV は，かな漢字変換の辞書を書き出したもの(読み・表記・左の品詞の ID・右の品詞の ID・意味の ID・値)
 - 調べるのは，英単語をローマ字として読んだ読みを持つ，漢字かひらがなの名詞．助詞と漢字をつないだ項目(が目)は除く
 - 回数は，日本語の文に出た表記の数に，その表記をその読みで読む割合(辞書の値から求める．野手 は のて が 0.63)を掛けたもの．いちばん多い表記の回数を使う
-- 書き足すのは，日本語の書き方の回数が，英字の書き方の回数より多い語だけ．その語は，文の中で英単語にしない
+- 表記が長い語の一部(素晴らしい の 素晴)でも数えてしまうので，辞書の値から求めた回数(物差しの名詞 データ の回数 × 値の差)より多ければ，そちらにする
+- 書き足すのは，日本語の書き方の回数が，英字の書き方の回数の MINIMUM_RATIO 倍以上の語だけ．その語は，文の中で英単語にしない．
+  差がそれより小さい語は，数え方の誤差の中なので，書き足さずに文の点で決める
 - 表記と元の文は書き出さない．count_words.py のあとに動かす
 """
 
@@ -29,6 +31,10 @@ JAPANESE = re.compile("[一-龥々ぁ-んァ-ヺー]+")
 PARTICLE_AND_KANJI = re.compile("[のがをにはでともへやか][一-龥]")
 # 名詞の品詞の ID(azooKey の CIDData の一般名詞から数まで)
 NOUNS = range(1285, 1296)
+# 日本語の書き方のほうが多いとみなす倍率．1 から 1.6 まで変えても，開発用の英単語入りの 5,202 文の誤りは 572〜568 でほぼ変わらない
+MINIMUM_RATIO = 1.5
+# 回数の物差しにする名詞(word-counts.txt の「=noun」)
+SCALE_NOUN = "データ"
 WORD_LENGTHS = range(3, 13)
 MAXIMUM_SPELLING = 6
 VOWELS = "aiueo"
@@ -126,9 +132,12 @@ def main() -> None:
     spellings = frozenset(spelling for group in found.values() for spelling in group)
     # 表記ごとに，その読みの名詞として読む割合を辞書の値(対数の確率)から求めるための，すべての読みの確率の和
     values = collections.defaultdict(float)
-    for _, spelling, _, value in dictionary_rows(dictionary):
+    scale_value = -math.inf
+    for kana, spelling, _, value in dictionary_rows(dictionary):
         if spelling in spellings:
             values[spelling] += math.exp(value)
+        if spelling == SCALE_NOUN and kana == hiragana(SCALE_NOUN):
+            scale_value = max(scale_value, value)
     parts = []
     for path in paths:
         size = os.path.getsize(path)
@@ -144,10 +153,11 @@ def main() -> None:
         else:
             columns = line.split("\t")
             english[columns[0]] = int(columns[1])
+    scale = next(int(line.split("\t")[1]) for line in header if line.startswith("=noun\t")) / math.exp(scale_value)
     japanese = {}
     for word, kana in readings.items():
-        best = max((counts[spelling] * math.exp(value) / values[spelling] for spelling, value in found.get(kana, {}).items()), default=0)
-        if round(best) > english.get(word, 0):
+        best = max((min(counts[spelling] / values[spelling], scale) * math.exp(value) for spelling, value in found.get(kana, {}).items()), default=0)
+        if round(best) >= max(english.get(word, 0), 1) * MINIMUM_RATIO:
             japanese[word] = round(best)
     with open(output, "w", encoding="ascii", newline="\n") as file:
         file.write("\n".join(header) + "\n")
