@@ -74,6 +74,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - dictionaryDirectory: かな漢字変換の辞書(louds/・cb/・p/・mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
+    ///   - readingIndexFile: 辞書と一緒に作った索引(ReadingIndex)のファイル．nil か，形が合わなければ，起動のあとで裏で辞書の本文から作る
     ///   - buildsReadingIndex: 辞書の語の読みの前方一致の索引(ReadingIndex)を，起動のあとで裏で作るか．辞書のディレクトリを渡したときだけ作る．作らなければ予測は履歴とエンジンのものだけ
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
     fileprivate var languageModel: CharacterNGramModel? { models.withLock { $0.languageModel } }
@@ -94,7 +95,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
-                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, buildsReadingIndex: Bool = true) throws {
+                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true) throws {
         // 辞書の場所を誤ると，エンジンは何も言わずに語の無い状態で動き，変換がほぼすべて読みのままになる．作る前に止める
         if let dictionaryDirectory {
             let charID = dictionaryDirectory.appendingPathComponent("louds/charID.chid", isDirectory: false)
@@ -116,7 +117,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         if let dictionaryDirectory, buildsReadingIndex {
             let box = readingIndex
             box.beginBuilding()
-            DispatchQueue.global(qos: .utility).async { box.finishBuilding(ReadingIndex.build(dictionaryDirectory: dictionaryDirectory)) }
+            DispatchQueue.global(qos: .utility).async { box.finishBuilding(ReadingIndex.load(file: readingIndexFile, dictionaryDirectory: dictionaryDirectory)) }
         }
     }
 

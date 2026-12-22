@@ -1,4 +1,5 @@
 import Foundation
+import HajimeDomain
 @testable import HajimeEngine
 import Testing
 
@@ -36,6 +37,17 @@ struct BundledDictionaryTests {
         // 一覧に無いファイルは，置いてあっても使わない
         try Data("abc".utf8).write(to: plain.appendingPathComponent("terms.tsv"))
         #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).termDictionaryURL == nil)
+    }
+
+    @Test("予測の索引は，一覧にあって確かめたときだけ使う(索引の無い古い辞書でも使える)")
+    func readingIndex() throws {
+        let (plain, plainSHA256) = try makeDictionary()
+        try Data("abc".utf8).write(to: plain.appendingPathComponent(DefaultSettings.readingIndexFileName))
+        #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).readingIndexURL == nil)
+        let name = DefaultSettings.readingIndexFileName
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  \(name)\n")
+        try Data("abc".utf8).write(to: directory.appendingPathComponent(name))
+        #expect(try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).readingIndexURL == directory.appendingPathComponent(name))
     }
 
     @Test("一覧が無ければ使わない")

@@ -6,6 +6,7 @@ import HajimeEngine
 //
 // 使い方:
 //   hajime-playground [--zenzai <モデル>]                         ローマ字を打って結果を見る
+//   hajime-playground --write-reading-index <辞書のディレクトリ>   予測に使う読みの索引(ReadingIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh が使う)
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
 //   hajime-playground --dump-candidates <TSV> [--zenzai <モデル>] [--score]
 //                                                                文ごとの候補(上位 20)と時間を JSON Lines で出す(tools/evaluation/complementarity.py が読む)．
@@ -121,6 +122,17 @@ extension ExactWordPlacement {
 
 MainActor.assumeIsolated {
     let arguments = Arguments()
+    if let dictionary = arguments.value(of: "--write-reading-index") {
+        do {
+            let directory = URL(fileURLWithPath: dictionary, isDirectory: true)
+            let result = try ReadingIndexFile.write(dictionaryDirectory: directory, to: directory.appendingPathComponent(DefaultSettings.readingIndexFileName))
+            print("予測の索引: \(result.words) 語，\(result.bytes) バイト")
+        } catch {
+            print("予測の索引を作れませんでした: \(error)")
+            exit(1)
+        }
+        return
+    }
     if let dictionary = arguments.value(of: "--startup") {
         do {
             try StartupProbe.run(zenzaiPath: arguments.value(of: "--zenzai"), fastZenzaiPath: arguments.value(of: "--zenzai-fast"),
