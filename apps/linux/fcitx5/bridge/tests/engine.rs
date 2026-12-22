@@ -17,6 +17,7 @@ fn context() -> FieldContext {
         target: None,
         is_private: None,
         app_draws_candidates: None,
+        window_id: None,
     }
 }
 

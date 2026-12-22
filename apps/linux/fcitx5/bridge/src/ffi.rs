@@ -42,6 +42,7 @@ pub struct HajimeContext {
     is_private: c_int,
     preceding_text: *const c_char,
     caret: *const HajimeRect,
+    window_id: *const c_char,
 }
 
 /// hajime_bridge.h の HajimeKeyKind と同じ順
@@ -156,6 +157,10 @@ unsafe fn context(context: *const HajimeContext) -> FieldContext {
         can_show_menu: Some(false),
         can_request_word_registration: Some(true),
         target: None,
+        // SAFETY: 呼ぶ側の約束どおり
+        window_id: context
+            .and_then(|context| unsafe { string(context.window_id) })
+            .filter(|id| !id.is_empty()),
     }
 }
 
