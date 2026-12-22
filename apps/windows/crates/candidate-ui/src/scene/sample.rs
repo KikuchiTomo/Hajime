@@ -121,7 +121,7 @@ pub fn branch() -> BranchMap {
             hint("↓", "候補"),
             hint("↑", "文字種"),
             hint("←→", "文節"),
-            hint("Alt+→", "要確認の文節"),
+            hint("Alt+→", "要確認"),
             hint("Shift+←→", "区切り調整"),
         ],
         meaning_placement: None,

@@ -415,7 +415,7 @@ public protocol CorrectionLedgerStoring: AnyObject {
     func update(_ change: (inout CorrectionLedger) -> Void)
     /// 変えた記録をファイルに書き出す．入力欄からフォーカスが外れたときなどに呼ぶ
     func flush()
-    /// 記録をすべて消す(「学習結果を消去」)．学習の設定によらず消す
+    /// 記録をすべて消す(「学習した内容を消去」)．学習の設定によらず消す
     func removeAll()
     /// 合う行を消し，すぐにファイルへ書く(設定の画面の一覧から消したとき)．学習の設定によらず消す
     func remove(where matches: (CorrectionRecord) -> Bool)

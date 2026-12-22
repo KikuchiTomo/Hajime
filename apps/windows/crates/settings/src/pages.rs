@@ -273,12 +273,31 @@ impl Page {
         }
     }
 
-    /// 検索の言葉を名前か項目の名前に含むか．大文字と小文字は区別しない
+    /// 前の名前などの，画面に出さない呼び方(検索だけに使う)
+    fn aliases(self) -> &'static [&'static str] {
+        use crate::strings::search_alias;
+        match self {
+            Page::Input => search_alias::INPUT,
+            Page::Conversion => search_alias::CONVERSION,
+            Page::Correction => search_alias::CORRECTION,
+            Page::Language => search_alias::LANGUAGE,
+            Page::Palette => search_alias::PALETTE,
+            Page::Keys => search_alias::KEYS,
+            Page::Apps => search_alias::APPS,
+            Page::Dictionary => search_alias::DICTIONARY,
+            Page::Appearance => search_alias::APPEARANCE,
+            Page::Usage => search_alias::USAGE,
+            _ => &[],
+        }
+    }
+
+    /// 検索の言葉を名前か項目の名前，別の呼び方に含むか．大文字と小文字は区別しない
     pub fn matches(self, query: &str) -> bool {
         let query = query.trim().to_lowercase();
         query.is_empty()
             || std::iter::once(self.title())
                 .chain(self.keywords())
+                .chain(self.aliases().iter().copied())
                 .any(|text| text.to_lowercase().contains(&query))
     }
 }
@@ -1577,6 +1596,7 @@ fn input() -> Vec<Section> {
                 Row::choice(settings::NUMBER_WIDTH, "numberWidth", options::WIDTHS),
                 Row::choice(more::ALPHABET_WIDTH, "alphabetWidth", options::WIDTHS),
                 Row::toggle(more::SHIFT_STARTS_ALPHABET, "shiftStartsAlphabet"),
+                Row::note(more::SHIFT_STARTS_ALPHABET_NOTE),
                 Row::toggle(settings::NUMBER_SEPARATORS, "numberSeparators"),
                 Row::toggle(settings::ALPHANUMERIC_HYPHEN, "alphanumericHyphen"),
                 Row::toggle(features::KEYPAD_DIRECT, "keypadDirect"),
@@ -1671,6 +1691,8 @@ fn conversion() -> Vec<Section> {
                     "convertingArrowStyle",
                     options::CONVERTING_ARROW_STYLES,
                 ),
+                Row::note(choice::CONVERTING_ARROW_NOTE)
+                    .visible_when(Is("convertingArrowStyle", "automatic")),
                 Row::stepper(
                     choice::BRANCH_SEGMENTS,
                     "branchSegmentsPerGroup",
@@ -3702,7 +3724,7 @@ mod tests {
         let page = sections(Page::Input).unwrap();
         let titles: Vec<_> = page.iter().map(|section| section.title).collect();
         assert_eq!(titles, vec![Some("入力方式"), Some("文字"), Some("動作")]);
-        assert_eq!(page[1].rows.len(), 14);
+        assert_eq!(page[1].rows.len(), 15);
     }
 
     /// 見本の確認の間隔
