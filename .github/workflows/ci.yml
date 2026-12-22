@@ -71,7 +71,7 @@ jobs:
           "$bin" --render-snapshots > render.log 2>&1 & pid=$!
           ( sleep 900; kill $pid ) & wait $pid; echo "exit $?"
           cat render.log | tail -40
-          mkdir -p shots && cp "$(head -1 render.log)"/onboarding-*.png shots/; ls shots | wc -l
+          mkdir -p shots && cp "$(grep -m1 'hajime-snapshots$' render.log)"/onboarding-*.png shots/; ls shots | wc -l
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
