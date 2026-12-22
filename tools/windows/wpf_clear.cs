@@ -50,6 +50,8 @@ static class Program {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int length);
 
+    [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
+    [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr process);
     static TextBox box, plain, scoped;
     static PasswordBox secret;
     static string OtherText() {
@@ -180,6 +182,39 @@ static class Program {
                 Console.Out.Flush();
             }
             Console.WriteLine("まとめ\t" + mode + " 20 回のうち，ゆっくり打ったときと違う " + wrong + " 回"); Console.Out.Flush();
+        } else if (mode == "stop") {
+            // エンジンを 12 秒止めているあいだに，Enter，Tab，字を打つ．つなぎ直しが先に働いて，文字が残るか
+            window.Dispatcher.Invoke(new Action(() => { foreach (var field in new Control[] { plain, secret, scoped }) field.IsTabStop = field == plain; }));
+            for (int i = 1; i <= 5; i++) {
+                Reset(); Type("kyouhaiitenkidesune"); Thread.Sleep(1500); string before = Text();
+                var engines = new List<System.Diagnostics.Process>();
+                foreach (var engine in System.Diagnostics.Process.GetProcesses()) if (engine.ProcessName == "hajime-engine-host" || engine.ProcessName == "hajime-engine") engines.Add(engine);
+                foreach (var engine in engines) NtSuspendProcess(engine.Handle);
+                Press(0x0D); Press(0x09); Type("abc");
+                var clock = System.Diagnostics.Stopwatch.StartNew(); string last = null; bool stopped = true;
+                while (clock.ElapsedMilliseconds < 25000) {
+                    if (stopped && clock.ElapsedMilliseconds > 12000) { foreach (var engine in engines) NtResumeProcess(engine.Handle); stopped = false; }
+                    string now = Text().Replace("\r\n", "/") + " | 確定 " + Counts() + " | 移った先 " + OtherText();
+                    if (now != last) { Console.WriteLine("  " + i + "\t+" + clock.ElapsedMilliseconds + " ms\t" + now); Console.Out.Flush(); last = now; }
+                    Thread.Sleep(20);
+                }
+                Console.WriteLine("まとめ\tstop " + i + " 止める前 " + before + " → 元の欄 " + Text().Replace("\r\n", "/") + "，移った先 " + OtherText()); Console.Out.Flush();
+            }
+        } else if (mode == "idle-on" || mode == "idle-off") {
+            // 変換中の文字が無いとき(idle-on)と，日本語入力がオフのとき(idle-off)の矢印キー．押してから入力位置が動くまでの時間
+            Type("ka"); Press(0x0D); Thread.Sleep(limited ? 20000 : 1500);
+            window.Dispatcher.Invoke(new Action(() => { InputMethod.Current.ImeState = mode == "idle-on" ? InputMethodState.On : InputMethodState.Off; box.Text = new string('x', 400); box.CaretIndex = 400; }));
+            Thread.Sleep(limited ? 20000 : 1500);
+            var times = new List<double>(); int lost = 0;
+            for (int i = 0; i < 100; i++) {
+                int from = (int)box.Dispatcher.Invoke(new Func<int>(() => box.CaretIndex));
+                var clock = System.Diagnostics.Stopwatch.StartNew(); gap = 0; Press(0x25); gap = -1;
+                while (clock.ElapsedMilliseconds < 2000 && (int)box.Dispatcher.Invoke(new Func<int>(() => box.CaretIndex)) == from) Thread.Sleep(0);
+                if (clock.ElapsedMilliseconds >= 2000) lost++; else times.Add(clock.Elapsed.TotalMilliseconds);
+                Thread.Sleep(20);
+            }
+            times.Sort();
+            Console.WriteLine("まとめ\t" + mode + " 矢印 100 回: 中央 " + times[times.Count / 2].ToString("0.0") + " ms，99 番目 " + times[Math.Min(98, times.Count - 1)].ToString("0.0") + " ms，2 秒で動かない " + lost + " 回"); Console.Out.Flush();
         } else if (mode == "guard-held") {
             // 起動を待って溜めた文字を見せているあいだに欄を移る．つながる時刻をねらって，移る時間をずらす
             for (int wait = 100; wait <= 1000; wait += 50) {

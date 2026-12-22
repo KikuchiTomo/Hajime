@@ -29,6 +29,8 @@ jobs:
           - { part: order, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:order-0:1 0:order-30:1 0:order-80:1 0:guard-held:1 1:guard-window:1 0.5:guard-first:1 1:order-30:1" }
           - { part: v044, package: release, cases: "0:fast-0-A:1 0:fast-0-B:1 0:order-0:1 0:order-30:1 0:order-80:1 1:order-30:1 1:fast1-30-A:3 1:fast1-30-B:3" }
           - { part: slowfast, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "1:fast1-30-A:5 1:fast1-30-B:5 1:fast1-80-A:5 1:fast1-80-B:5" }
+          - { part: stop, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:stop:1 0:idle-on:2 0:idle-off:2 1:idle-on:2 1:idle-off:2" }
+          - { part: idle-044, package: release, cases: "0:idle-on:2 0:idle-off:2 1:idle-on:2 1:idle-off:2 0:stop:1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
