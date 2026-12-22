@@ -81,6 +81,11 @@ static class Program {
         }
         Thread.Sleep(45);
     }
+    static int moved;
+    static void Hold(ushort vk, bool up) {
+        var input = new KeyEvent { Type = 1, Key = new KeyInput { Vk = vk, Scan = (ushort)MapVirtualKeyW(vk, 0), Flags = up ? 2u : 0u } };
+        SendInput(1, new[] { input }, Marshal.SizeOf(typeof(KeyEvent))); Thread.Sleep(15);
+    }
     static void Type(string letters) { foreach (char letter in letters) Press((ushort)char.ToUpperInvariant(letter)); }
     static string Text() { return (string)box.Dispatcher.Invoke(new Func<string>(() => box.Text)); }
     static void Log(string step) {
@@ -126,6 +131,20 @@ static class Program {
             Log("打った"); Note("待つあいだの変化", changes.ToString());
             Press(0x20); Thread.Sleep(1200); Log("変換した"); Note("確定する前", Counts());
             Press(0x0D); Thread.Sleep(600); Log("確定した"); Note("確定した後", Counts());
+        } else if (mode.StartsWith("keys-")) {
+            // Enter のすぐあとの Tab，Shift+Tab，左の矢印が，1 回だけ効くか．どの欄にも Tab で移れる(並びは 元，ふつう，A，B)
+            window.Dispatcher.Invoke(new Action(() => { moved = 0; }));
+            Type("kyouhaiitenkidesune"); Press(0x0D);
+            if (mode == "keys-tab") Press(0x09);
+            else if (mode == "keys-shifttab") { Hold(0x10, false); Press(0x09); Hold(0x10, true); }
+            else Press(0x25);
+            Thread.Sleep(20000);
+            Log("元の欄"); Others("移った先の最後");
+            Note("キーの効き", (string)window.Dispatcher.Invoke(new Func<string>(() => {
+                var now = Keyboard.FocusedElement;
+                string field = now == box ? "元の欄" : now == plain ? "ふつう" : now == secret ? "A" : now == scoped ? "B" : "ほか";
+                return "今の欄 " + field + "，移った回数 " + moved + "，入力位置 終わりから " + (box.Text.Length - box.CaretIndex) + " 字";
+            })));
         } else if (mode.StartsWith("move-")) {
             // 返事を待つあいだに，ほかの欄(text，password，scope = パスワードの指定のある TextBox)へ移って打つ．move-open-* は Enter を押さずに移る
             bool open = mode.StartsWith("move-open-"), tab = mode.StartsWith("move-tab-");
@@ -200,7 +219,10 @@ static class Program {
         plain = new TextBox { FontSize = 24 }; scoped = new TextBox { FontSize = 24 }; secret = new PasswordBox { FontSize = 24 };
         InputMethod.SetInputScope(scoped, new InputScope { Names = { new InputScopeName(InputScopeNameValue.Password) } });
         var panel = new StackPanel();
-        foreach (var field in new Control[] { box, plain, secret, scoped }) panel.Children.Add(field);
+        foreach (var field in new Control[] { box, plain, secret, scoped }) {
+            panel.Children.Add(field);
+            field.GotKeyboardFocus += (sender, e) => { if (e.NewFocus == sender) moved++; };
+        }
         return panel;
     }
 
