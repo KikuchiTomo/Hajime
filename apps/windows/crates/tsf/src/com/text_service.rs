@@ -77,7 +77,8 @@ const HOLD_POLL_MILLISECONDS: u32 = 50;
 const RESUME_MILLISECONDS: u32 = 10;
 /// Tab のあとのキーを溜めているあいだ，返事を見に来る間隔(ミリ秒)
 const AFTER_TAB_POLL_MILLISECONDS: u32 = 10;
-/// Tab を打ち直してから，欄が移るのを待つ時間の上限．Tab で欄が移らないアプリでは，これだけ待って残りを打ち直す
+/// Tab を打ち直してから，欄が移るのを待つ時間の上限．Tab で欄が移らないアプリでは，これだけ待って残りを打ち直す．
+/// 仮の値(測って決めたものではない)
 const TAB_SETTLE: Duration = Duration::from_millis(200);
 const ENTER: WPARAM = WPARAM(key::VK_RETURN as usize);
 /// Enter のキーの lParam(スキャンコード 0x1C)
