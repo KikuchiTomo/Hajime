@@ -26,6 +26,13 @@ struct SentenceEndMixtureTests {
         #expect(SentenceEndMixture.reordered([1, 0], totals: [-5.0, -5.5], ended: [-6.2, -6.5], probability: 0.5) == [1, 0])
     }
 
+    @Test("加点の大きい候補は，文末が有利にはたらかなくても 1 番目にできる")
+    func usesBonuses() {
+        let totals = [-5.0, -4.5], ended = [-6.0, -5.6]
+        #expect(SentenceEndMixture.reordered([0, 1], totals: totals, ended: ended, probability: 0.5) == [0, 1])
+        #expect(SentenceEndMixture.reordered([0, 1], totals: totals, ended: ended, bonuses: [-3, 0], probability: 0.5) == [1, 0])
+    }
+
     @Test("かなで終わる読みだけに文末を付ける")
     func onlyKanaReadings() {
         #expect(SentenceEndMixture.canEnd("ね"))

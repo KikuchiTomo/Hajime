@@ -36,14 +36,18 @@ public enum SentenceEndMixture {
     /// - Parameters:
     ///   - totals: 付けない点(番号は候補の番号)
     ///   - ended: 文末を付けた点．求めていない候補は nil
-    public static func reordered(_ ranking: [Int], totals: [Double?], ended: [Double?], probability: Double) -> [Int] {
+    ///   - bonuses: totals と ended の両方に入っている，候補ごとの加点．1 番目より大きい候補は，文末が有利にはたらかなくても替えてよい
+    public static func reordered(_ ranking: [Int], totals: [Double?], ended: [Double?], bonuses: [Double]? = nil, probability: Double) -> [Int] {
         guard probability > 0, probability < 1, let first = ranking.first, let firstOpen = totals[first], let firstEnded = ended[first] else { return ranking }
         let current = mixed(firstOpen, ended: firstEnded, probability: probability)
+        func isFavored(_ index: Int, gain: Double) -> Bool {
+            gain > current - firstOpen || (bonuses.map { $0[index] > $0[first] } ?? false)
+        }
         var best: (index: Int, score: Double)?
         for index in ranking.dropFirst() {
             guard let open = totals[index], let end = ended[index] else { continue }
             let score = mixed(open, ended: end, probability: probability)
-            guard score > current, score - open > current - firstOpen, score > best?.score ?? -.infinity else { continue }
+            guard score > current, isFavored(index, gain: score - open), score > best?.score ?? -.infinity else { continue }
             best = (index, score)
         }
         guard let best else { return ranking }

@@ -1000,23 +1000,39 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return [first] + candidates.filter { $0.text != first.text }
     }
 
+    /// 合議の前に第 1 候補を決め直すときの，候補ごとの加点．重みをかけずに足す(合議の CombinedSelection.Entry の加点と同じ)．推論をしない点だけを入れる
+    private func selectionBonus(of candidate: HajimeDomain.Candidate, reading: String) -> Double {
+        preferenceProvider?(candidate, reading) ?? 0
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration / .milliseconds(1))
+    }
+
     private func firstMixingSentenceEnd(_ compared: [HajimeDomain.Candidate], reading: String, table: CharacterNGramModel, probability: Double) -> HajimeDomain.Candidate? {
         guard compared.count > 1 else { return nil }
         let texts = compared.map(\.text), endedTexts = texts.map { $0 + SentenceEndMixture.mark }
         let context = (leftContext ?? "") + committedText
         let open = texts.map { Double(table.logProbability(of: $0, after: context, countsEnd: false)) }
         let ended = endedTexts.map { Double(table.logProbability(of: $0, after: context, countsEnd: true)) }
-        // 言語モデルで見た文末の付きやすさが，第 1 候補より良い候補だけを比べる
-        let rivals = compared.indices.dropFirst().filter { ended[$0] - open[$0] > ended[0] - open[0] }
+        // 言語モデルで見た文末の付きやすさか，加点が，第 1 候補より良い候補だけを比べる
+        let bonuses = compared.map { selectionBonus(of: $0, reading: reading) }
+        let rivals = compared.indices.dropFirst().filter { ended[$0] - open[$0] > ended[0] - open[0] || bonuses[$0] > bonuses[0] }
         guard !rivals.isEmpty else { return nil }
         let indices = [0] + rivals
         let weights = DefaultSettings.singleModelSelectionWeights
+        let started = ContinuousClock.now
         let openScores = scores(of: indices.map { texts[$0] }, reading: reading, before: committedText, after: "")
         let endedScores = scores(of: indices.map { endedTexts[$0] }, reading: reading + SentenceEndMixture.mark, before: committedText, after: "")
+        if ZenzaiTrace.isEnabled { ZenzaiTrace.note("sentence-end \(reading.count) candidates=\(indices.count) ms=\(Self.milliseconds(ContinuousClock.now - started))") }
         func totals(_ models: [Double?], _ tables: [Double]) -> [Double?] {
-            CombinedSelection.totals(zip(indices, models).map { .init(models: [$1], table: tables[$0], search: nil) }, weights: weights)
+            CombinedSelection.totals(zip(indices, models).map { .init(models: [$1], table: tables[$0], search: nil, preference: bonuses[$0]) }, weights: weights)
         }
-        let order = SentenceEndMixture.reordered(Array(indices.indices), totals: totals(openScores, open), ended: totals(endedScores, ended), probability: probability)
+        let openTotals = totals(openScores, open), endedTotals = totals(endedScores, ended)
+        if ZenzaiTrace.isEnabled {
+            ZenzaiTrace.note("sentence-end-scores \(reading)\t" + indices.indices.map { "\(texts[indices[$0]])\u{1}\(openTotals[$0] ?? .nan)\u{1}\(endedTotals[$0] ?? .nan)" }.joined(separator: "\t"))
+        }
+        let order = SentenceEndMixture.reordered(Array(indices.indices), totals: openTotals, ended: endedTotals, bonuses: indices.map { bonuses[$0] }, probability: probability)
         return order.first.map { compared[indices[$0]] }
     }
 
