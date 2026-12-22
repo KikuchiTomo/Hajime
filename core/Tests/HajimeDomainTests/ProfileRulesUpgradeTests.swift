@@ -32,6 +32,17 @@ struct ProfileRulesUpgradeTests {
         #expect(!result.contains(previous[previous.count - 1]))
     }
 
+    @Test("前の標準のアプリを消したり扱いを変えたりしていれば，名前の前が同じ別の OS のアプリも足さない")
+    func samePrefix() throws {
+        let code = ProfileRule(applicationPrefix: "code", profile: .programming)
+        let windows = try #require(previous.first { $0.applicationPrefix.lowercased() == "code.exe" })
+        #expect(try upgraded(previous).contains(code))
+        // 「code」の決まりは code.exe にも当たるので，消した code.exe が戻ることになる
+        #expect(try !upgraded(previous.filter { $0 != windows }).contains(code))
+        let changed = previous.map { $0 == windows ? ProfileRule(applicationPrefix: $0.applicationPrefix, profile: .imeOff) : $0 }
+        #expect(try !upgraded(changed).contains(code))
+    }
+
     @Test("標準のアプリを全部消した一覧と，今のバージョンで保存した一覧には足さない")
     func untouched() throws {
         #expect(try upgraded([]).isEmpty)

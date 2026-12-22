@@ -766,6 +766,8 @@ struct EngineServiceTests {
 
     @Test("入力方式を切り替えたら，モード表示に入力方式を出す．出さない設定なら出さない")
     func styleIndicator() throws {
+        // 既定は OS で違う(macOS はオフ)
+        try settings.update { $0.showsModeIndicator = true }
         let id = greeted()
         let session = try open(id)
         // 入力方式はメニューではなくキー(既定は Option+かな で順に切り替える)と設定の画面で変える
