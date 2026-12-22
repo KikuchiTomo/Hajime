@@ -414,7 +414,8 @@ public final class EngineService {
         case .deactivate(let session):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
             cancelCorrections(of: session)
-            rememberMode(of: current)
+            // ここではモードを覚えない．モードは，変わるたび(key・setMode・activate)に覚えてある．入力先でないアプリも，裏で注目が動いたり
+            // 組み立てを終えたりすると deactivate を送るので，ここで覚えると，そのアプリの古いモードが，利用者がいま使っているアプリに移る
             let actions = current.input.deactivate()
             display(of: session)(.hide)
             // 手書きのウィンドウは閉じない．DLL は入力欄の中で注目が動くたび(入力メニューを出す・閉じるときも)に deactivate を送るので，
