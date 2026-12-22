@@ -511,11 +511,21 @@ void Engine::selectMenu(fcitx::InputContext *inputContext, uint32_t id) {
 }
 
 void Engine::deactivate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) {
-    finish(event.inputContext());
+    auto *inputContext = event.inputContext();
+    // フォーカスが外れたときは，アプリの中に出していた入力中の文字を，アプリ(ClientUnfocusCommit)か Fcitx 5 が確定する．
+    // ここでも確定すると二重に入る．入力メソッドを切り替えたときは，誰も確定しないので，ここで確定する
+    const bool committed = event.type() == fcitx::EventType::InputContextFocusOut &&
+                           inputContext->capabilityFlags().test(fcitx::CapabilityFlag::Preedit);
+    finish(inputContext, committed, false);
 }
 
 void Engine::reset(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) {
-    finish(event.inputContext());
+    auto *inputContext = event.inputContext();
+    // GTK と Qt のモジュール(ClientUnfocusCommit)は，欄を押したときなどに，出していた入力中の文字を自分で確定してから reset を送る
+    const auto capabilities = inputContext->capabilityFlags();
+    const bool committed =
+        capabilities.test(fcitx::CapabilityFlag::Preedit) && capabilities.test(fcitx::CapabilityFlag::ClientUnfocusCommit);
+    finish(inputContext, committed, inputContext->hasFocus());
 }
 
 std::string Engine::subModeLabelImpl(const fcitx::InputMethodEntry &, fcitx::InputContext &inputContext) {
@@ -525,14 +535,20 @@ std::string Engine::subModeLabelImpl(const fcitx::InputMethodEntry &, fcitx::Inp
     return hajime_bridge_is_direct(bridge_, display(&inputContext)) != 0 ? "A" : "あ";
 }
 
-// 入力先から外れたら，組み立て中の文字の扱いをエンジンに任せ(確定するなら確定する)，候補を消す
-void Engine::finish(fcitx::InputContext *inputContext) {
+// 入力先から外れたか，組み立てをやめる．組み立て中の文字の扱いをエンジンに任せ(確定するなら確定する)，候補を消す．
+// committed なら，出していた文字はもう確定されているので，ここでは確定しない．keepsFocus なら同じ入力欄のままで，
+// まだ出ていなかったキーは，続けて組み立て直す
+void Engine::finish(fcitx::InputContext *inputContext, bool committed, bool keepsFocus) {
     if (bridge_ == nullptr) {
         return;
     }
     const uint32_t display = target_.get() == inputContext ? targetDisplay_ : this->display(inputContext);
     cancelWake();
-    hajime_bridge_deactivate(bridge_, display);
+    if (committed) {
+        hajime_bridge_abandon(bridge_, display, keepsFocus ? 1 : 0);
+    } else {
+        hajime_bridge_deactivate(bridge_, display);
+    }
     apply(inputContext, display);
     if (display == HAJIME_DISPLAY_POPUP) {
         // エンジンの消す指示を待たずに消す(入力欄から外れたあとは，入力メソッドのインターフェースがこの入力欄のものでなくなる)

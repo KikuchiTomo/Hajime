@@ -701,15 +701,16 @@ void focusInId(IBusEngine *engine, const gchar *, const gchar *client, gpointer)
     enter(self);
 }
 
-// 入力先から外れたら，組み立て中の文字の扱いをエンジンに任せる．出ている入力中の文字は IBus が確定するので，ここでは確定を送らない
-void finish(HajimeEngine *self) {
+// 入力先から外れたか，組み立てをやめる．出ている入力中の文字は IBus が確定するので，ここでは確定を送らない．
+// keepsFocus なら同じ入力欄のままで，まだ出ていなかったキーは，続けて組み立て直す
+void finish(HajimeEngine *self, bool keepsFocus = false) {
     if (bridge == nullptr) {
         return;
     }
     auto *engine = IBUS_ENGINE(self);
     cancelWake(self);
     const uint32_t display = displayOf(self);
-    hajime_bridge_deactivate(bridge, display);
+    hajime_bridge_abandon(bridge, display, keepsFocus ? 1 : 0);
     if (focusedEngine == self) {
         focusedEngine = nullptr;
         // エンジンの消す指示を待たずに消す
@@ -762,11 +763,14 @@ IBusEngine *createEngine(IBusFactory *factory, const gchar *name, gpointer) {
 
 void reset(IBusEngine *engine) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
-    finish(self);
+    finish(self, self->focused != FALSE);
     // 入力欄が組み立てをやめさせただけで，入力先はこの欄のまま(LibreOffice は，入力先になったあとにも reset を呼ぶ)．入力先になった
     // 知らせはもう来ないので，ここで戻す．戻さないと，候補ウィンドウが入力中の文字の頭にそろわず，押した候補も入らない
-    if (self->focused != FALSE) {
+    if (bridge != nullptr && self->focused != FALSE) {
         focusedEngine = self;
+        *self->start = self->cursor;
+        // 送り直したキーの結果を受け取りに来る予約をする
+        apply(self, displayOf(self));
     }
     IBUS_ENGINE_CLASS(hajime_engine_parent_class)->reset(engine);
 }

@@ -172,6 +172,29 @@ struct Late {
     pending: Pending,
     /// キーの要求なら，そのキー(返事の前にエンジンが落ちたら，起動し直したエンジンに送り直す)
     key: Option<HeldKey>,
+    /// 返事が届いたときに反映するもの
+    effect: Effect,
+}
+
+impl Late {
+    fn new(pending: Pending, key: Option<HeldKey>) -> Self {
+        Self {
+            pending,
+            key,
+            effect: Effect::All,
+        }
+    }
+}
+
+/// 遅れて届いた返事のうち，反映するもの
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Effect {
+    /// 確定する文字・入力中の文字・状態のすべて
+    All,
+    /// 状態(入力モードなど)だけ．文字は，組み立てを終えたときに，画面に出ていたとおりに確定してある
+    State,
+    /// 何も反映しない(組み立てを終える前に送った要求の返事)
+    Nothing,
 }
 
 /// 溜めておくキーの数の上限．エンジンが答えられるようになるまでの打鍵がこれを超えるときは，超えた分から待たせる
@@ -223,7 +246,7 @@ impl Session {
     pub fn key(&mut self, input: KeyInput, context: FieldContext) -> Output {
         // パスワードなどの秘密の欄では，キーをエンジンに送らずアプリに渡す．組み立て中か，前のキーの返事を待っているあいだは送る
         // (エンジンが秘密の欄と知って組み立てを終え，キーを渡すと答える)
-        if context.is_secure && !self.is_composing && self.late.is_empty() && self.held.is_empty() {
+        if context.is_secure && !self.is_composing && !self.awaits_reply() && self.held.is_empty() {
             return Output::default();
         }
         // CapsLock は，切り替えなどのキーに割り当てているときの，Shift などを押していないものだけ送る(ほかは大文字のロックのキーのまま)
@@ -238,7 +261,7 @@ impl Session {
         // 英数のモードで受け取らないキーは，エンジンと通信せずにアプリに渡す(ゲームの操作のキーを待たせない)．
         // 受け取るキーの判断は Windows の DLL と同じ(tsf の filter)．「¥」のキーは，修飾キーによって入れる文字をエンジンが決めるので送る．
         // 割り当てた修飾キーの単独押しは，受け取るキーの表に無くても送る(英数から日本語に切り替えられるように)
-        if self.late.is_empty()
+        if !self.awaits_reply()
             && input.key != Key::Yen
             && !self.wants_solo(&input.key)
             && self
@@ -254,6 +277,11 @@ impl Session {
             RESPONSE_TIMEOUT
         };
         self.send_key(timeout, input, context)
+    }
+
+    /// 文字に関わる返事を待っているか(組み立てを終えたあとの，文字を反映しない返事は数えない)
+    fn awaits_reply(&self) -> bool {
+        self.late.iter().any(|late| late.effect == Effect::All)
     }
 
     pub fn wants_solo(&self, key: &Key) -> bool {
@@ -311,20 +339,101 @@ impl Session {
         output
     }
 
-    /// 入力先から外れた．組み立て中の文字の扱いはエンジンが決め，確定する文字があれば返す
+    /// 入力先から外れた(か，組み立てをやめる)．組み立て中の文字の扱いはエンジンが決め，確定する文字があれば返す．
+    /// 返事が間に合わなければ，画面に出ている文字と，まだ出ていないキーの打ったままの文字を確定し，遅れて届く返事の文字は使わない
+    /// (あとのキーのときに，二重に，または別の入力欄に入らないように)
     pub fn deactivate(&mut self) -> Output {
         self.focus = None;
         self.passing_since = None;
-        if self.session.is_none() {
+        let mut output = Output::default();
+        self.apply_late(&mut output, RESPONSE_TIMEOUT);
+        let Some(session) = self.session else {
             // エンジンを待って溜めていたキーは，打ったままの文字で確定する(次の入力欄に持ち越さない)
-            return self.release_held();
+            let released = self.release_held();
+            return merge_outputs(output, released);
+        };
+        self.flush_held();
+        let pending = self.client.send(RequestBody::Deactivate { session });
+        let reply = match self.awaits_reply() {
+            true => Outcome::TimedOut,
+            false => pending.outcome(RESPONSE_TIMEOUT),
+        };
+        match reply {
+            Outcome::Reply(reply) if !is_unknown_session(&reply) => self.apply(reply, &mut output),
+            Outcome::Reply(_) | Outcome::Unavailable => {
+                self.lose_session(&mut output);
+                let released = self.release_held();
+                output = merge_outputs(output, released);
+            }
+            Outcome::TimedOut => {
+                output.commit.push_str(&self.shown);
+                let unanswered = self.late.iter().filter_map(|late| late.key.as_ref());
+                for key in unanswered.chain(&self.held) {
+                    output
+                        .commit
+                        .push_str(&raw_text(&key.input).unwrap_or_default());
+                }
+                output.preedit = Some(Preedit::default());
+                self.discard_late();
+                self.late.push_back(Late {
+                    effect: Effect::State,
+                    ..Late::new(pending, None)
+                });
+            }
         }
-        let output = self.request(RESPONSE_TIMEOUT, |session| RequestBody::Deactivate {
-            session,
-        });
+        self.held.clear();
         self.is_composing = false;
         self.shown.clear();
         output
+    }
+
+    /// 入力欄の側(IBus と GNOME Shell)が，画面に出ていた文字をもう確定して，組み立てを終えた．エンジンにもやめさせ，返事の文字は使わない
+    /// (使うと二重に入る．返事は待たない)．keeps_focus なら同じ入力欄のままなので，まだ画面に出ていなかったキーは，
+    /// 新しい組み立てとして送り直す．入力先から外れたときは，入れる先がもう無いので捨てる
+    pub fn abandon(&mut self, keeps_focus: bool) -> Output {
+        if !keeps_focus {
+            self.focus = None;
+        }
+        self.passing_since = None;
+        let Some(session) = self.session else {
+            // 溜めていたキーは，打ったままの文字で画面に出ていたので，もう確定されている
+            self.release_held();
+            return Output::default();
+        };
+        let unanswered: Vec<HeldKey> = self
+            .late
+            .iter_mut()
+            .filter(|late| late.effect == Effect::All)
+            .filter_map(|late| late.key.take())
+            .collect();
+        self.discard_late();
+        self.late.push_back(Late {
+            effect: Effect::State,
+            ..Late::new(self.client.send(RequestBody::Deactivate { session }), None)
+        });
+        self.is_composing = false;
+        self.shown.clear();
+        if keeps_focus {
+            for key in unanswered.into_iter().rev() {
+                self.held.push_front(key);
+            }
+        } else {
+            self.held.clear();
+        }
+        Output {
+            wake_after: (!self.held.is_empty()).then_some(LATE_POLL_MILLISECONDS),
+            ..Output::default()
+        }
+    }
+
+    /// 届いていない返事の文字を使わないことにする(組み立てを終えたとき)
+    fn discard_late(&mut self) {
+        for late in &mut self.late {
+            late.key = None;
+            if late.effect == Effect::All {
+                late.effect = Effect::Nothing;
+            }
+        }
     }
 
     pub fn set_mode(&mut self, mode: InputMode) -> Output {
@@ -438,10 +547,7 @@ impl Session {
             }
         }
         // 返事が間に合わないか，前の返事がまだ届いていない(この返事を先に反映すると順が入れ替わる)
-        self.late.push_back(Late {
-            pending,
-            key: Some(key),
-        });
+        self.late.push_back(Late::new(pending, Some(key)));
         output.handled = true;
         output.wake_after = Some(LATE_POLL_MILLISECONDS);
         output
@@ -463,10 +569,7 @@ impl Session {
                 return;
             };
             let pending = self.send(session, &key);
-            self.late.push_back(Late {
-                pending,
-                key: Some(key),
-            });
+            self.late.push_back(Late::new(pending, Some(key)));
         }
     }
 
@@ -655,7 +758,7 @@ impl Session {
         if self.late.len() >= MAXIMUM_LATE_KEYS {
             return false;
         }
-        self.late.push_back(Late { pending, key: None });
+        self.late.push_back(Late::new(pending, None));
         true
     }
 
@@ -669,8 +772,18 @@ impl Session {
                 .outcome(deadline.saturating_duration_since(Instant::now()))
             {
                 Outcome::Reply(reply) if !is_unknown_session(&reply) => {
-                    let key = self.late.pop_front().and_then(|late| late.key);
-                    self.apply(reply, output);
+                    let Some(late) = self.late.pop_front() else {
+                        return;
+                    };
+                    match (late.effect, reply) {
+                        (Effect::All, reply) => self.apply(reply, output),
+                        (Effect::State, ResponseBody::Edit { state, .. }) => {
+                            self.take_state(state);
+                            continue;
+                        }
+                        _ => continue,
+                    }
+                    let key = late.key;
                     // 受け取ったことにしたキーを，エンジンが使わなかった．アプリにはもう渡せないので，打った文字を入れる
                     if let (false, Some(key)) = (output.handled, key) {
                         output
@@ -722,7 +835,7 @@ impl Session {
                 // 入力先になったあとでエンジンが起動し直したら，入力先をもう一度知らせる(アプリごとの設定を使えるように)
                 if let Some(context) = self.focus.clone() {
                     let pending = self.client.send(RequestBody::Activate { session, context });
-                    self.late.push_back(Late { pending, key: None });
+                    self.late.push_back(Late::new(pending, None));
                 }
                 self.session
             }
@@ -1199,6 +1312,11 @@ mod tests {
     /// 打った文字をそのまま入力中の文字にするエンジン．lives は，エンジンの 1 回ごとの(つながるようになる時刻，答えるキーの数)．
     /// 決めた数のキーに答えたら，次のキーに答えずに落ちる．返すのは，エンジンごとに届いた文字
     fn mortal_engine(lives: Vec<(Duration, usize)>) -> (Rc<EngineClient>, Received) {
+        slow_engine(lives, Duration::ZERO)
+    }
+
+    /// mortal_engine と同じで，キーの返事を delay だけ遅らせるエンジン
+    fn slow_engine(lives: Vec<(Duration, usize)>, delay: Duration) -> (Rc<EngineClient>, Received) {
         let received = Received::default();
         let recorder = received.clone();
         let started = Instant::now();
@@ -1212,14 +1330,14 @@ mod tests {
             lives.pop_front();
             let (client, server) = UnixStream::pair()?;
             let recorder = recorder.clone();
-            std::thread::spawn(move || serve(server, keys, &recorder));
+            std::thread::spawn(move || serve(server, keys, delay, &recorder));
             Ok(client)
         })
         .unwrap();
         (Rc::new(client), received)
     }
 
-    fn serve(mut server: UnixStream, keys: usize, received: &Received) {
+    fn serve(mut server: UnixStream, keys: usize, delay: Duration, received: &Received) {
         let index = {
             let mut received = received.lock().unwrap();
             received.push(String::new());
@@ -1258,6 +1376,7 @@ mod tests {
                     }
                     text.push_str(&raw_text(&input).unwrap_or_default());
                     received.lock().unwrap()[index].clone_from(&text);
+                    std::thread::sleep(delay);
                     ResponseBody::Edit {
                         handled: true,
                         operations: vec![EditOperation::SetComposition {
@@ -1271,6 +1390,20 @@ mod tests {
                             replaced_length: None,
                         }],
                         state,
+                    }
+                }
+                // 確定は，学習をファイルに書くあいだ遅れる
+                RequestBody::Deactivate { .. } => {
+                    std::thread::sleep(Duration::from_millis(150));
+                    ResponseBody::Edit {
+                        handled: true,
+                        operations: vec![EditOperation::Commit {
+                            text: format!("確定{}", std::mem::take(&mut text)),
+                        }],
+                        state: SessionState {
+                            is_composing: false,
+                            ..state
+                        },
                     }
                 }
                 _ => ResponseBody::Edit {
@@ -1398,5 +1531,64 @@ mod tests {
         assert!(session.key(character("a"), context()).handled);
         assert_eq!(session.deactivate().commit, "a");
         assert!(!session.is_composing());
+    }
+
+    /// key で 1 字打ち，返事が片付くまで進めて，確定した文字と入力中の文字を返す
+    fn type_and_settle(session: &mut Session, text: &str) -> (String, Option<String>) {
+        let output = session.key(character(text), context());
+        let (commit, preedit) = settle(session);
+        let shown = output.preedit.map(|preedit| preedit.text());
+        (output.commit + &commit, preedit.or(shown))
+    }
+
+    #[test]
+    fn 入力欄の側が確定したあとは_遅れて届くエンジンの確定を使わない() {
+        let (client, _) = mortal_engine(vec![(Duration::ZERO, 100)]);
+        let mut session = Session::new(client, Display::Window, no_launch());
+        type_and_settle(&mut session, "a");
+        let started = Instant::now();
+        assert_eq!(session.abandon(true), Output::default());
+        assert!(started.elapsed() < Duration::from_millis(40));
+        assert!(!session.is_composing());
+        // 次の組み立ては新しく始まり，前の確定は入らない
+        assert_eq!(
+            type_and_settle(&mut session, "b"),
+            (String::new(), Some("<b>".into()))
+        );
+    }
+
+    #[test]
+    fn 入力欄の側が確定したときに_まだ出ていなかったキーは_新しい組み立てにする() {
+        let (client, _) = slow_engine(vec![(Duration::ZERO, 100)], Duration::from_millis(80));
+        let mut session = Session::new(client, Display::Window, no_launch());
+        type_and_settle(&mut session, "a");
+        // b の返事が届く前に，入力欄の側が a を確定した
+        assert_eq!(session.key(character("b"), context()).preedit, None);
+        assert!(session.abandon(true).wake_after.is_some());
+        assert_eq!(settle(&mut session), (String::new(), Some("<b>".into())));
+        // 入力先から外れたときは，次の入力欄に持ち越さない
+        assert_eq!(session.key(character("c"), context()).preedit, None);
+        assert_eq!(session.abandon(false).wake_after, None);
+        assert_eq!(settle(&mut session), (String::new(), None));
+    }
+
+    #[test]
+    fn 入力先から外れたときの確定が間に合わなければ_出ていた文字を確定して_あとから入れない() {
+        let (client, _) = mortal_engine(vec![(Duration::ZERO, 100)]);
+        let mut session = Session::new(client, Display::Window, no_launch());
+        type_and_settle(&mut session, "a");
+        let output = session.deactivate();
+        assert_eq!(output.commit, "<a>");
+        assert_eq!(output.preedit, Some(Preedit::default()));
+        // パスワードの欄に移ったら，返事が残っていても，キーをエンジンに送らない
+        let secure = FieldContext {
+            is_secure: true,
+            ..context()
+        };
+        assert_eq!(session.key(character("x"), secure), Output::default());
+        assert_eq!(
+            type_and_settle(&mut session, "b"),
+            (String::new(), Some("<b>".into()))
+        );
     }
 }
