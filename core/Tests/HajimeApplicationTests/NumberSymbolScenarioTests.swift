@@ -52,6 +52,70 @@ struct NumberSymbolScenarioTests {
         #expect(harness.committed == keys)
     }
 
+    /// 英語の語の辞書の書き方のように，打ったとおりと違う書き方を 1 番目に返す変換器(「https」→「HTTPS」)
+    private func recasingHarness(_ keys: String, _ presentation: CandidatePresentation) -> Harness {
+        var settings = DefaultSettings.settings
+        settings.valueConversion = true
+        settings.candidatePresentation = presentation
+        return Harness(converter: FakeConverter([keys: [(keys.uppercased(), nil), ("全角", nil)]]), settings: settings)
+    }
+
+    nonisolated static let literals = ["https://example.com/path?q=1", "http://example.com", "www.example.com", "tanaka@example.com", "0xff", "#ff8800"]
+
+    @Test("R-28: 打ったとおりに入れたアドレス・16 進数・色の値は，Space を押しても字を変えず，Enter で打ったとおりに確定する",
+          arguments: literals, [CandidatePresentation.automatic, .list])
+    func spaceKeepsTypedLiteral(keys: String, presentation: CandidatePresentation) {
+        let harness = recasingHarness(keys, presentation)
+        harness.type(keys)
+        harness.settle()
+        #expect(harness.marked.text == keys)
+        harness.press(.space)
+        #expect(harness.marked.text == keys)
+        harness.press(.enter)
+        #expect(harness.committed == keys)
+    }
+
+    @Test("R-28: 打ったとおりに入れた文字は，変換から Esc で戻っても，もう一度 Space を押しても変わらない",
+          arguments: literals, [CandidatePresentation.automatic, .list])
+    func escapeKeepsTypedLiteral(keys: String, presentation: CandidatePresentation) {
+        let harness = recasingHarness(keys, presentation)
+        harness.type(keys)
+        harness.press(.space)
+        // 候補を動かしたあとの Esc は 1 番目の候補に戻り，もう一度押すと読みに戻る
+        harness.press(.space)
+        harness.press(.escape)
+        #expect(harness.marked.text == keys)
+        harness.press(.escape)
+        #expect(harness.lattice == nil && harness.panel == nil)
+        harness.settle()
+        #expect(harness.marked.text == keys)
+        harness.press(.space)
+        #expect(harness.marked.text == keys)
+        harness.press(.enter)
+        #expect(harness.committed == keys)
+    }
+
+    @Test("R-28: 打ったとおりに入れた文字の 2 番目からは，ほかの書き方を選べる", arguments: literals)
+    func literalKeepsAlternatives(keys: String) {
+        let harness = recasingHarness(keys, .list)
+        harness.type(keys)
+        harness.press(.space)
+        #expect(harness.panel?.entries.first?.text == keys)
+        #expect(harness.panel?.entries.dropFirst().contains { $0.text == keys.uppercased() } == true)
+        harness.press(.space)
+        #expect(harness.marked.text != keys)
+    }
+
+    @Test("R-28: アドレスのあとに日本語を続けたら，全体を今までどおり変換する")
+    func literalFollowedByJapanese() {
+        let reading = "www.example.com、きく"
+        let converter = FakeConverter([reading: [("WWW.example.com、聞く", nil)]])
+        let harness = Harness(converter: converter)
+        harness.type("www.example.com,kiku")
+        harness.press(.space)
+        #expect(harness.marked.text == "WWW.example.com、聞く")
+    }
+
     @Test("R-28: アドレスの形になるまでは日本語のまま．「名前@場所」や，途中で消した並びはアドレスにしない")
     func typedAddressStaysJapanese() {
         let harness = harness()

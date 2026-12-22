@@ -248,6 +248,15 @@ public enum DefaultSettings {
     /// 1 文字あたりのもっともらしさが maximumForeignPlausibilityPerCharacter より低い読み(ふぃぇ -16.9，さゔぇ -16.2．らが は -7.7)には使わない
     public static let rareWordReadAsRomajiCost = 23.0
     public static let maximumForeignPlausibilityPerCharacter = -11.0
+    /// 日本語として変換したときのカタカナの語(「タイポ」)の途中から始まる英単語(「ipo」)の手間．文の全体の差がこれより大きいときだけ英単語にする．
+    /// 開発用の文で誤って割ったものの差は 0〜23(まちがえてた + ipo + して が 22.8)だった．漢字の語は，本物の英単語の読みにも
+    /// 同じ差で現れる(「のもちおん」の 音を)ので数えない
+    public static let loanwordSplitAtStartCost = 28.0
+    /// カタカナの語の途中で終わる英単語の手間．本物の英単語も，終わりの子音が次のかなに付いてカタカナの語に見える(「わたしのいぶしゃふるい」の
+    /// ibus + は が 24.6)ので，始まりより小さくする．誤って割ったものは 21 まで(らゔぇっとした の vet が 17.5)
+    public static let loanwordSplitAtEndCost = 23.0
+    /// 途中で割らないようにするカタカナの語の，読みの最短の長さ
+    public static let minimumSplitLoanwordLength = 3
     /// 英字入力(自動)で，英語の辞書にない語を日本語にする読みのもっともらしさ(1 文字あたりの対数尤度)の下限．
     /// 日本語の語は -2.7(きょう)〜 -7.1(きて)，ローマ字として読めても日本語でない並びは -8.8(て)〜 -14 だった
     public static let minimumJapanesePlausibilityPerCharacter = -7.5
