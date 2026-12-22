@@ -47,4 +47,37 @@ struct EnglishWordListLexiconTests {
         harness.press(.enter)
         #expect(harness.committed == "window")
     }
+
+    /// macOS と Windows のスペルチェッカーのように，長い並びを調べずに「誤りなし」と答えるもの
+    private final class LongTextLexicon: EnglishLexicon {
+        func isWord(_ text: String) -> Bool { text.count >= 64 }
+        func suggestions(for text: String) -> [String] { [] }
+    }
+
+    @Test("R-02: 長い日本語の文を確定せずに打って手を止めても，OS のスペルチェッカーの答えで文の全体を英単語にしない",
+          arguments: [KeyEvent.Key.enter, .space])
+    func longJapaneseIsNotEnglish(key: KeyEvent.Key) {
+        let typed = String(repeating: "asagohannwotaberu", count: 6), reading = String(repeating: "あさごはんをたべる", count: 6)
+        let converter = FakeConverter([reading: [("変換した文", nil)]])
+        // 1 文字あたりでは日本語らしくても，文の全体では，英単語をローマ字として読んだ読みより低くなる
+        converter.scores[reading] = Double(reading.count) * -3
+        let harness = Harness(converter: converter, wrapLexicon: { _, _ in EnglishWordListLexicon(LongTextLexicon(), words: Words(["at"])) })
+        harness.type(typed)
+        #expect(harness.marked.text == "変換した文")
+        harness.settle()
+        #expect(harness.marked.text == "変換した文")
+        harness.press(key)
+        if key == .space { harness.press(.enter) }
+        #expect(harness.committed == "変換した文")
+    }
+
+    @Test("英単語にしては長すぎる並びは，OS のスペルチェッカーに聞かない．同梱のデータの語は長さによらず英単語にする")
+    func doesNotAskAboutLongText() {
+        let longest = String(repeating: "a", count: DefaultSettings.maximumSpellCheckLength), tooLong = longest + "a"
+        let base = FakeLexicon(words: [longest, tooLong], suggestions: [longest: ["word"], tooLong: ["word"]])
+        let lexicon = EnglishWordListLexicon(base, words: Words(nil))
+        #expect(lexicon.isWord(longest) && lexicon.suggestions(for: longest) == ["word"])
+        #expect(!lexicon.isWord(tooLong) && lexicon.suggestions(for: tooLong).isEmpty)
+        #expect(EnglishWordListLexicon(base, words: Words([tooLong])).isWord(tooLong))
+    }
 }
