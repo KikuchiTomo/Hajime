@@ -176,15 +176,22 @@ public final class UnixSocketConnection: EngineByteStream, @unchecked Sendable {
     }
 }
 
-/// 決まった場所で待ち受ける．前のエンジンが残したソケットのファイルは，つなげなければ消して作り直す
+/// 決まった場所で待ち受ける．前のエンジンが残したソケットのファイルは，つなげなければ消して作り直す．
+/// 確かめてから作るまでのあいだにほかのエンジンが同じことをしないよう，隣のロックのファイル(<場所>.lock)を，待ち受けているあいだ持つ
+/// (ログインのときは，自動起動と IBus・Fcitx 5 の側が，ほぼ同時にエンジンを起動する．ロックが無いと，あとのエンジンが先のエンジンの
+/// ソケットのファイルを消し，残ったエンジンに誰もつなげなくなる)
 public final class UnixSocketListener: @unchecked Sendable {
     public let path: String
     private let descriptor: Int32
+    private let ownership: Ownership
 
     public init(path: String) throws(UnixSocketError) {
         self.path = path
+        // 長すぎる場所なら，ロックのファイルも作らずに断る
+        _ = try socketAddress(path)
+        let ownership = try Ownership(path: path + ".lock")
         if (try? UnixSocketConnection.connect(path: path)) != nil {
-            // ほかのエンジンが待ち受けている
+            // ほかのエンジン(ロックを使わない前のバージョン)が待ち受けている
             throw UnixSocketError(.bind, code: EADDRINUSE)
         }
         unlink(path)
@@ -206,11 +213,34 @@ public final class UnixSocketListener: @unchecked Sendable {
             throw error
         }
         self.descriptor = descriptor
+        self.ownership = ownership
     }
 
     deinit {
         _ = systemClose(descriptor)
         unlink(path)
+    }
+
+    /// その場所で待ち受けてよいのは自分だけ，という印のロック．プロセスが終わると(落ちても)外れる．
+    /// ファイルは消さない(消すと，開いて待っているほかのプロセスと別のファイルをロックすることがある)
+    private final class Ownership: Sendable {
+        private let descriptor: Int32
+
+        init(path: String) throws(UnixSocketError) {
+            let descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+            guard descriptor >= 0 else { throw UnixSocketError(.create) }
+            guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+                let isHeld = errno == EWOULDBLOCK
+                let error = isHeld ? UnixSocketError(.bind, code: EADDRINUSE) : UnixSocketError(.create)
+                _ = systemClose(descriptor)
+                throw error
+            }
+            self.descriptor = descriptor
+        }
+
+        deinit {
+            _ = systemClose(descriptor)
+        }
     }
 
     /// 次の接続を待つ．同じユーザーのプロセスかは呼んだ側が peerUserID で確かめる

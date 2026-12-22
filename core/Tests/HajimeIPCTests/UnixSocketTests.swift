@@ -67,6 +67,21 @@ struct UnixSocketTests {
         _ = first
     }
 
+    @Test("ほぼ同時に起動しても，待ち受けるのは 1 つだけで，ほかのエンジンはそのソケットのファイルを消さない")
+    func simultaneousStart() async throws {
+        for _ in 0..<20 {
+            let path = Self.uniquePath()
+            let listeners = await withTaskGroup(of: UnixSocketListener?.self) { group in
+                for _ in 0..<8 { group.addTask { try? UnixSocketListener(path: path) } }
+                return await group.reduce(into: []) { if let listener = $1 { $0.append(listener) } }
+            }
+            #expect(listeners.count == 1)
+            #expect((try? UnixSocketConnection.connect(path: path)) != nil)
+            withExtendedLifetime(listeners) {}
+            unlink(path + ".lock")
+        }
+    }
+
     @Test("長すぎる場所は作らない")
     func tooLong() {
         #expect(throws: UnixSocketError.self) { try UnixSocketListener(path: "/tmp/" + String(repeating: "a", count: 200)) }
