@@ -86,10 +86,11 @@ print('CPU',os.environ.get('PROCESSOR_IDENTIFIER'),os.cpu_count(),flush=True)
 for v,exe in V.items():  # 初めの起動で辞書などのハッシュの確認を済ませ，その状態を毎回の始めに使う
     e=Engine(exe,W+'\\t-'+v); time.sleep(50); e.key({'kind':'character','text':'a'},time.perf_counter()); e.key({'kind':'escape'},time.perf_counter()+.1); time.sleep(3); e.close()
 modes=[('30ms',.075,.03),('75ms',.075,.075),('200ms',.075,.2),('500ms',.075,.5),('1500ms',.075,1.5)]  # 名前, 字の間隔, 最後の字から Enter まで
-if os.environ.get('FIRST')=='2':
+if os.environ.get('FIRST') in '23' and os.environ.get('FIRST'):
     # 合議のモデルの読み込みが間に合う前・途中・あとの Space と Enter で，見せる文と確定する文が版で変わらないか．1 文ごとに起動し直す
     X=['watasinoyakujanaiyo','itousannharaigetukarakaihatutiimuniidousimasu','kikaiwomitehanasu','atuihiniatuiotyawonomu','kareniawasetekotaewokaeru','kyouhaiitenkidesune']
     P=[(x,k,g) for x in X for k in ('space','enter') for g in (.075,.17,.25,.4,.8)]; bad=0
+    if os.environ['FIRST']=='3': P=[]  # 続けて打つ方だけ．同じ版を 2 つ渡し，版の中の揺れと比べる
     for n,(x,k,g) in enumerate(P):
         z={}
         for v in (list(V) if n%2==0 else list(V)[::-1]):
@@ -107,7 +108,7 @@ if os.environ.get('FIRST')=='2':
             for ch in x: e.key({'kind':'character','text':ch},t); t+=gap
             if i%2: e.key({'kind':'space'},t+rest-gap); e.key({'kind':'enter'},time.perf_counter()+.2)
             else: e.key({'kind':'enter'},t+rest-gap)
-            full[v].append(e.text); e.until(time.perf_counter()+.5)
+            full[v].append(e.text); out.write(json.dumps({'v':v,'n':i,'text':e.text},ensure_ascii=False)+'\n'); out.flush(); e.until(time.perf_counter()+.5)
         e.close()
     F=list(full.values()); line=f'1 文目 {len(P)} 通りのうち違う {bad}．続けて打った {len(F[0])} 文のうち違う {sum(len({f[i] for f in F})>1 for i in range(len(F[0])))}: '+' / '.join(str([f[i] for f in F]) for i in range(len(F[0])) if len({f[i] for f in F})>1)
     print(line); open(W+'\\summary.txt','w',encoding='utf-8').write(line+'\n'); sys.exit()
