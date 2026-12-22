@@ -107,31 +107,80 @@ struct BundledDictionaryTests {
         }
     }
 
-    /// 本物の辞書(make test-zenzai が HAJIME_BUNDLED_DICTIONARY に場所を入れる)が確かめられ，起動を遅らせすぎないこと
-    @Test("取得した本物の辞書を確かめられる．かかる時間は，同じファイルを 1 つずつ読んでハッシュを求める時間を超えない",
+    /// 確かめるあいだに，ハッシュを求めたファイルの数・読んだバイト数・同時に求めていたかを数える
+    private final class DigestCounter: @unchecked Sendable {
+        private let condition = NSCondition()
+        private var files = 0, bytes: UInt64 = 0, running = 0, overlapped = false
+        private let waitsForPartner: Bool
+
+        /// - Parameter waitsForPartner: 最初の仕事を，ほかの仕事が始まるまで待たせる．時間でなく，重なったかどうかだけを見るため
+        ///   (1 つずつ求める作りでは，次の仕事が始まらず，重ならないまま終わる)
+        init(waitsForPartner: Bool) { self.waitsForPartner = waitsForPartner }
+
+        var result: (files: Int, bytes: UInt64, overlapped: Bool) { condition.withLock { (files, bytes, overlapped) } }
+
+        func digest(_ file: FileHandle, _ maximumBytes: Int) throws(FileDigest.TooLarge) -> String {
+            begin()
+            defer { condition.withLock { running -= 1 } }
+            let sha256 = try FileDigest.sha256(of: file, maximumBytes: maximumBytes)
+            let read = (try? file.offset()) ?? 0
+            condition.withLock { bytes += read }
+            return sha256
+        }
+
+        private func begin() {
+            condition.lock()
+            defer { condition.unlock() }
+            files += 1
+            running += 1
+            if running > 1 {
+                overlapped = true
+                condition.broadcast()
+            } else if waitsForPartner, files == 1 {
+                // 混んだ機械で次の仕事の始まりが遅れても落ちないよう，長く待つ．並べる作りならすぐに終わる
+                let deadline = Date(timeIntervalSinceNow: 60)
+                while !overlapped, condition.wait(until: deadline) {}
+            }
+        }
+    }
+
+    /// 辞書は数千のファイル(約 800 MB)なので，1 つずつ確かめると初めての起動が遅れる．
+    /// かかった時間は機械の速さと混み具合で変わるので，並べて求めたことと，どのファイルも 1 度しか読まないことを数えて確かめる
+    @Test("ファイルのハッシュは並べて求め，どのファイルも 1 度だけ読む", .enabled(if: ProcessInfo.processInfo.activeProcessorCount > 1))
+    func verifiesInParallel() throws {
+        let paths = (0..<40).map { "louds/\($0).louds" } + ["louds/charID.chid"]
+        let (directory, manifestSHA256) = try makeDictionary(manifest: paths.map { "\(abcSHA256)  \($0)\n" }.joined())
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for path in paths { try Data("abc".utf8).write(to: directory.appendingPathComponent(path)) }
+        let counter = DigestCounter(waitsForPartner: true)
+        let verified = try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256, previous: nil, recording: true,
+                                                      digest: counter.digest)
+        #expect(counter.result.overlapped, "1 つずつ求めている")
+        #expect(counter.result.files == paths.count && counter.result.bytes == UInt64(paths.count * 3))
+        // 前回と同じファイルなら，次の起動では 1 つも読まない
+        let next = DigestCounter(waitsForPartner: false)
+        _ = try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256, previous: try #require(verified.record), recording: true,
+                                           digest: next.digest)
+        #expect(next.result.files == 0)
+    }
+
+    /// 本物の辞書(make test-zenzai が HAJIME_BUNDLED_DICTIONARY に場所を入れる)が確かめられること
+    @Test("取得した本物の辞書を確かめられる．一覧にあるファイルを 1 度ずつだけ読む",
           .enabled(if: ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"] != nil))
     func acceptsRealDictionary() throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"])
         let url = URL(fileURLWithPath: path, isDirectory: true)
-        let manifest = try String(contentsOf: url.appendingPathComponent(BundledDictionary.manifestName), encoding: .utf8)
-        let files = try BundledDictionary.parse(manifest).map { url.appendingPathComponent($0.path) }
-        // 秒数の上限では，機械の速さとほかの仕事の混み具合で結果が変わる．同じ機械で，並べずに読んだ時間と比べる．
-        // 先に 1 つずつ読む側を測り，どちらもファイルがメモリーに載った状態にそろえる．何回か測り，最も速い回で比べる
-        var oneByOne: [Duration] = [], verifying: [Duration] = []
-        for round in 0..<3 {
-            let plain = try ContinuousClock().measure {
-                for file in files {
-                    let (handle, _) = try #require(FileDigest.openRegularFile(at: file))
-                    _ = try FileDigest.sha256(of: handle, maximumBytes: DefaultSettings.maximumBundledDictionaryFileBytes)
-                }
-            }
-            if round > 0 { oneByOne.append(plain) }
-            var dictionary: BundledDictionary?
-            verifying.append(try ContinuousClock().measure { dictionary = try BundledDictionary.verified(at: url) })
-            #expect(dictionary?.url == url)
+        let files = try BundledDictionary.parse(String(contentsOf: url.appendingPathComponent(BundledDictionary.manifestName), encoding: .utf8)).map(\.path)
+        let bytes = FileDigest.stamps(of: files, in: url).reduce(UInt64(0)) { $0 + UInt64($1?.size ?? 0) }
+        let counter = DigestCounter(waitsForPartner: false)
+        // 時間は記録に残すだけで，合否には使わない(CI の機械の混み具合で何倍にもなる)
+        let elapsed = try ContinuousClock().measure {
+            let verified = try BundledDictionary.verified(at: url, expectedManifestSHA256: BundledDictionary.expectedManifestSHA256, previous: nil, recording: false,
+                                                          digest: counter.digest)
+            #expect(verified.dictionary.url == url)
         }
-        print("同梱の辞書の確認にかかった時間: \(verifying)．1 つずつ読んだとき: \(oneByOne)")
-        #expect(verifying.min()! < oneByOne.min()!, "並べて確かめても速くならない: \(verifying)，1 つずつ: \(oneByOne)")
+        print("同梱の辞書の確認にかかった時間: \(elapsed)．\(files.count) ファイル，\(bytes) バイト")
+        #expect(counter.result.files == files.count && counter.result.bytes == bytes)
     }
 
     @Test("ディレクトリの外を指すパスや形の正しくない行を受け付けない", arguments: [
