@@ -93,6 +93,22 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel, revision: $0.revision + 1) }
     }
 
+    /// 同梱の辞書が合わずに azooKey の辞書で動き始めたあと，合った辞書に切り替える(retryDictionaryInBackground)．確かめ終えた辞書だけを渡す．
+    /// 以後の変換から効き，前の辞書で求めた結果は，どの入力欄でも次の変換の前に捨てる(modelsRevision)．学習とモデルはそのまま使い続ける．
+    /// - Returns: 切り替えたか．文字の番号の一覧が今の辞書と違うと，学習のデータを読み違えるので切り替えない
+    @discardableResult
+    nonisolated func useDictionary(_ dictionary: BundledDictionary) -> Bool {
+        // 辞書を開くのは鍵の外で済ませ，打鍵を待たせない
+        let store = DicdataStore(dictionaryURL: dictionary.url)
+        let lightStore = DicdataStore(dictionaryURL: dictionary.url)
+        guard gate.use({ $0.replaceDictionary(with: store) }) else { return false }
+        _ = lightGate.use { $0.replaceDictionary(with: lightStore) }
+        models.withLock { $0 = ConversionModels(languageModel: $0.languageModel, searchModel: $0.searchModel, revision: $0.revision + 1) }
+        readingIndex.beginBuilding()
+        readingIndex.finishBuilding(ReadingIndex.load(file: dictionary.readingIndexURL, dictionaryDirectory: dictionary.url))
+        return true
+    }
+
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
                 languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true) throws {

@@ -9,6 +9,7 @@ import Testing
 struct DictionaryPackFileTests {
     /// 使う場所: source(まとめる前)，packed(まとめたもの)
     private struct Fixture {
+        static let characters = "\0アイウカクシジデハヤン"
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-dictionary-pack-\(UUID().uuidString)", isDirectory: true)
         var source: URL { root.appendingPathComponent("source", isDirectory: true) }
         var packed: URL { root.appendingPathComponent("packed", isDirectory: true) }
@@ -17,9 +18,8 @@ struct DictionaryPackFileTests {
         init() throws {
             let louds = source.appendingPathComponent("louds", isDirectory: true)
             for directory in [louds, packed] { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
-            let characters = "\0アイウカクシジデハヤン"
             let characterFile = louds.appendingPathComponent("charID.chid", isDirectory: false)
-            try characters.write(to: characterFile, atomically: true, encoding: .utf8)
+            try Self.characters.write(to: characterFile, atomically: true, encoding: .utf8)
             let words = [("シカイ", "司会"), ("シカイ", "視界"), ("シカイシャ", "歯科医者"), ("カイ", "会"), ("ハクシ", "白紙"), ("ハクシカ", "白鹿"), ("デンシ", "電子"), ("ジカイ", "次回")]
             try DictionaryBuilder.exportDictionary(
                 entries: words.enumerated().map { index, word in
@@ -52,6 +52,58 @@ struct DictionaryPackFileTests {
             #expect(after.predictions(for: reading).map(\.text) == before.predictions(for: reading).map(\.text))
         }
         #expect(after.candidates(for: "しかい").contains { $0.text == "司会" })
+    }
+
+    @Test("起動のときに合わなかった辞書が，あとで合うようになったら，開いている入力欄でもその辞書に切り替わる")
+    func switchesAfterRetry() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        // 起動のとき: 一覧に無い辞書なので，合わない
+        let manifest = fixture.packed.appendingPathComponent(BundledDictionary.manifestName, isDirectory: false)
+        try "\(String(repeating: "0", count: 64))  \(DictionaryPackFile.name)\n".write(to: manifest, atomically: true, encoding: .utf8)
+        let right = "\(FileDigest.sha256(of: try Data(contentsOf: fixture.packFile)))  \(DictionaryPackFile.name)\n"
+        let expected = FileDigest.sha256(of: Data(right.utf8))
+        let packed = fixture.packed
+        #expect(throws: BundledDictionary.VerificationError.manifestMismatch) { try BundledDictionary.verified(at: packed, expectedManifestSHA256: expected) }
+        // 辞書が合わなかったときの代わりの辞書(文字の番号は同じ)
+        let fallback = try Self.fallbackDictionary(in: fixture.root)
+        let engine = try fixture.engine(fallback)
+        let session = engine.makeSession()
+        #expect(!session.candidates(for: "しかい").contains { $0.text == "司会" })
+
+        let (results, continuation) = AsyncStream<AzooKeyConverterEngine.DictionaryRetryResult>.makeStream()
+        engine.retryDictionary(verify: { Result { () throws(BundledDictionary.VerificationError) in try BundledDictionary.verified(at: packed, expectedManifestSHA256: expected) } },
+                               stamp: { BundledDictionary.stamp(of: packed) }, delays: DictionaryRetryDelays(current: 0.05, maximum: 0.1)) { continuation.yield($0) }
+        var iterator = results.makeAsyncIterator()
+        #expect(await iterator.next() == .failed(.manifestMismatch))
+        // 更新が終わった
+        try right.write(to: manifest, atomically: true, encoding: .utf8)
+        #expect(await iterator.next() == .switched)
+        let fresh = try fixture.engine(fixture.packed).makeSession()
+        for reading in Self.readings {
+            #expect(session.candidates(for: reading).map(\.text) == fresh.candidates(for: reading).map(\.text))
+        }
+        #expect(session.candidates(for: "しかい").contains { $0.text == "司会" })
+    }
+
+    private static func fallbackDictionary(in root: URL) throws -> URL {
+        let directory = root.appendingPathComponent("fallback", isDirectory: true)
+        let louds = directory.appendingPathComponent("louds", isDirectory: true)
+        try FileManager.default.createDirectory(at: louds, withIntermediateDirectories: true)
+        let characters = louds.appendingPathComponent("charID.chid", isDirectory: false)
+        try Fixture.characters.write(to: characters, atomically: true, encoding: .utf8)
+        try DictionaryBuilder.exportDictionary(entries: [DicdataElement(word: "士会", ruby: "シカイ", lcid: 1285, rcid: 1285, mid: 501, value: -5)],
+                                               to: louds, baseName: "", shardByFirstCharacter: true, charIDFileURL: characters)
+        return directory
+    }
+
+    @Test("合わないあいだは，待つ時間を倍にしていき，上限で止める")
+    func retryDelays() {
+        var delays = DictionaryRetryDelays(current: 60, maximum: 200)
+        #expect(delays.next.current == 120)
+        delays = delays.next.next
+        #expect(delays.current == 200)
+        #expect(delays.next == delays)
     }
 
     #if !os(Windows)

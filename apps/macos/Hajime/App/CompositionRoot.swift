@@ -146,6 +146,13 @@ final class CompositionRoot {
                 dictionaryLog.notice("探索のデータを使いません: \(String(describing: error), privacy: .public)")
             }
         }
+        // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
+        if let dictionary = Bundle.main.resourceURL?.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true) {
+            let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
+            engine.retryDictionaryInBackground(at: dictionary, after: resources.dictionaryFailure, records: records, appVersion: recordVersion) { result in
+                dictionaryLog.notice("同梱の辞書を確かめ直しました: \(String(describing: result), privacy: .public)")
+            }
+        }
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
         let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
         engine.apply(settings.current)
@@ -197,7 +204,7 @@ final class CompositionRoot {
     /// 前回確かめて合ったファイルが，アプリのバージョンも含めて変わっていなければ，ハッシュを求め直さない(ADR 0017)
     private static func loadStartupResources(records: any VerificationRecordStoring, vocabulary: ExtraVocabularyStore)
         -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
-            languageModel: CharacterNGramModel?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
+            dictionaryFailure: BundledDictionary.VerificationError?, languageModel: CharacterNGramModel?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
         let resources = Bundle.main.resourceURL.map { url in
             StartupResources.verified(
                 zenzai: url.appendingPathComponent("Zenzai", isDirectory: true).appendingPathComponent(ZenzaiModel.Variant.small.fileName),
@@ -214,7 +221,7 @@ final class CompositionRoot {
                 accepted(resources?.fastZenzai, log: zenzaiLog, name: "Zenzai(xsmall)"),
                 accepted(resources?.jinen, log: zenzaiLog, name: "jinen(small)"),
                 accepted(resources?.fastJinen, log: zenzaiLog, name: "jinen(xsmall)"),
-                accepted(resources?.dictionary, log: dictionaryLog, name: "同梱の辞書"),
+                accepted(resources?.dictionary, log: dictionaryLog, name: "同梱の辞書"), resources?.dictionaryFailure,
                 accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデル"),
                 resources?.extraVocabulary ?? .notInstalled)
     }

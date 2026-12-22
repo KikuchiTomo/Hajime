@@ -101,6 +101,13 @@ public struct BundledDictionary: Sendable, Equatable {
         return VerificationRecord.Entry(location: directory.path, expectedSHA256: expectedManifestSHA256, files: FileStamp.digest(of: named))
     }
 
+    /// 辞書のファイルが前と同じかを見分ける値．ディレクトリのすぐ下のファイルと requiredFiles の属性だけを見るので，中身は読まない．読めなければ nil
+    static func stamp(of directory: URL) -> String? {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []) + requiredFiles.filter { $0.contains("/") }
+        let stamps = names.compactMap { name in FileDigest.stamp(at: url(of: name, in: directory)).map { (name: name, stamp: $0) } }
+        return stamps.isEmpty ? nil : FileStamp.digest(of: stamps)
+    }
+
     private static func url(of path: String, in directory: URL) -> URL {
         path.split(separator: "/").reduce(directory) { $0.appendingPathComponent(String($1)) }
     }

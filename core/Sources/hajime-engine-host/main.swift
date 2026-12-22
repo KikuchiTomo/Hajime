@@ -51,6 +51,7 @@ final class UnavailableEnglishLexicon: EnglishLexicon {
 @MainActor
 func loadStartupResources()
     -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
+        dictionaryFailure: BundledDictionary.VerificationError?,
         languageModel: CharacterNGramModel?, searchTables: (directory: URL, records: (any VerificationRecordStoring)?, appVersion: String),
         extraVocabulary: ExtraVocabulary) {
     let models = HostPaths.installation.appendingPathComponent("Zenzai", isDirectory: true)
@@ -87,7 +88,8 @@ func loadStartupResources()
         appVersion: version ?? "")
     return (accepted(resources.zenzai, name: "Zenzai(small)"), accepted(resources.fastZenzai, name: "Zenzai(xsmall)"),
             accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
-            accepted(resources.dictionary, name: "同梱の辞書"), accepted(resources.languageModel, name: "言語モデル"),
+            accepted(resources.dictionary, name: "同梱の辞書"), resources.dictionaryFailure,
+            accepted(resources.languageModel, name: "言語モデル"),
             // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，ここでは確かめず，
             // エンジンを作ったあとに裏で確かめて読み，読み終えたら切り替える(loadSearchTablesInBackground)
             (tablesDirectory, records, version ?? ""),
@@ -312,6 +314,12 @@ func run() -> Int32 {
     engine.loadSearchTablesInBackground(at: resources.searchTables.directory, records: resources.searchTables.records,
                                         appVersion: resources.searchTables.appVersion) { error in
         FileHandle.standardError.write(Data("探索のデータを使いません: \(error)\n".utf8))
+    }
+    // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
+    engine.retryDictionaryInBackground(at: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
+                                       after: resources.dictionaryFailure, records: resources.searchTables.records,
+                                       appVersion: resources.searchTables.appVersion) { result in
+        FileHandle.standardError.write(Data("同梱の辞書を確かめ直しました: \(result)\n".utf8))
     }
     // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く．
     // ファイルは起動を待たせないようメインスレッドの外で読み，読めた単語が届いたら変換エンジンに渡す
