@@ -17,6 +17,8 @@ final class OnboardingModel: ObservableObject {
     @Published private(set) var settings: HajimeDomain.Settings
     @Published private(set) var values: OnboardingValues
     @Published private(set) var playback = OnboardingPlayback(frames: [], mode: .watch, reducesMotion: true, loopGap: 0)
+    /// 見本を始めた回数．描く側は，番号が変わったらウィンドウを作り直す(前の見本で広がったウィンドウの幅を引き継がない)
+    @Published private(set) var playCount = 0
     @Published private(set) var seen: Set<String>
     /// 書けなかったときに，足元に知らせる
     @Published private(set) var saveFailed = false
@@ -184,6 +186,7 @@ final class OnboardingModel: ObservableObject {
         let pace = OnboardingPlayer.Pace.tokens
         playback = OnboardingPlayback(frames: OnboardingPlayer(page: page, pace: pace).frames(shown), mode: mode, reducesMotion: reducesMotion,
                                       loopGap: DesignTokens.Motion.Onboarding.loopGap)
+        playCount += 1
         schedule()
     }
 
