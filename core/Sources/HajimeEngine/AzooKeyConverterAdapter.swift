@@ -1048,6 +1048,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let all = request(reading)?.all ?? []
         // 合議の結果は，打鍵が止まったあとの変換(Space など)にだけ重ねる
         guard !typing else {
+            // 打つ前に求め終えていた読み(「はn」で止まって求めた「はん」)は，届いたときには通していないので，ここで通す
+            if let refined, refined.reading.count < reading.count, reading.hasPrefix(refined.reading), cache[reading] != nil {
+                receiveRefined(keepingLearnedFirst(all, reading: reading), reading: reading)
+            }
             guard let steadied, steadied.reading == reading, cache[reading] != nil else { return all }
             return [steadied.candidate] + all.filter { $0.text != steadied.candidate.text }
         }
@@ -1181,7 +1185,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let result = makeResult(delivery.result, learned: delivery.learned, readingLength: delivery.reading.count)
             if delivery.key == delivery.reading {
                 cache[delivery.key] = result
-                receiveRefined(keepingLearnedFirst(result.all, reading: delivery.reading), reading: delivery.reading)
+                // 打つ前に求めた続きの読みは，打ったときに通す(convertedCandidates)
+                if wanted.isContinuation(of: delivery.reading) { receiveRefined(keepingLearnedFirst(result.all, reading: delivery.reading), reading: delivery.reading) }
             } else {
                 cache[delivery.key] = continuingRefined(result, reading: delivery.reading)
             }
@@ -1210,7 +1215,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 打っている読みの Zenzai の変換が届いた．打鍵が止まる前の表示では，末尾から遠い所の書き方を何度も変えない(ShownContinuity.received)
     private func receiveRefined(_ candidates: [HajimeDomain.Candidate], reading: String) {
-        guard engine.usesZenzai, wanted.isContinuation(of: reading), let first = candidates.first(where: { $0.readingCount == reading.count }).flatMap(engineCandidate) else { return }
+        guard engine.usesZenzai, let first = candidates.first(where: { $0.readingCount == reading.count }).flatMap(engineCandidate) else { return }
         let latest = ShownContinuity(reading: reading, candidate: first)
         let shown = refined?.received(first, reading: reading, latest: latestRefined) ?? latest
         steadied = shown.candidate.text == first.text ? nil : (reading, register(shown.candidate, readingLength: reading.count))
