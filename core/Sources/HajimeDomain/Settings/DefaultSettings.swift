@@ -660,8 +660,9 @@ public enum DefaultSettings {
     /// 2026-12-18 に，Tatoeba・ウェブ・Wikipedia の開発用の文(約 1,500 文の抜き取り)で，壊れた文が 0 のまま直った文が最も多い幅から選んだ
     public static let notationPromotionMargin = 0.8
     /// 文がここで終わる見込み(SentenceEndMixture)．0 なら混ぜない．途中で確定する文もあるので 1 にはしない．
-    /// 0.9 は，終助詞の文 896 で終助詞が漢字になる文を 37 → 2 に減らすが，名詞で終わる文(あの世，経理課)で悪くなる行があるので，まだ使わない(2026-12-22)
-    public static let sentenceEndProbability = 0.0
+    /// 0.5 と 0.9 を，終助詞の文 896 とふつうの文 500 で比べて選んだ(終助詞が漢字になる文は 37 → 0.5 で 18，0.9 で 2．2026-12-22)．
+    /// 使うのは，1 番目の候補の終わりが文を終われない形のときだけ(SentenceEnding)
+    public static let sentenceEndProbability = 0.9
     /// 文がここで終わる見込みを混ぜて比べ直す候補の幅のうち，文末を付けて点が上がる分のゆとり
     public static let sentenceEndSlack = 0.5
     /// 文の終わりの読みがこれなら，終わりの漢字(すぐに寝)を終助詞のかなにした文も候補にする(SentenceEnding)

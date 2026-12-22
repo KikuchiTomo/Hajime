@@ -944,10 +944,9 @@ extension AzooKeyConverterEngine {
         let endConnections = sentenceEndConnections
         let shares = readingShares
         options.candidateDetailRescorer = { candidates, reading in
-            let mixesEnd = endProbability > 0 && reading.last.map(SentenceEndMixture.canEnd) == true
             let read = candidates.map { Self.readingShare(shares, of: $0.data, includesStanding: false, preceding: preceding) }
             let characters = Array(reading)
-            let described = cache.use { terms, readings in
+            var described = cache.use { terms, readings in
                 zip(candidates, read).map { candidate, share -> SentenceRankingCandidate in
                     var words: [SentenceRankingCandidate.Word] = []
                     var written: [Unicode.Scalar] = []
@@ -977,24 +976,30 @@ extension AzooKeyConverterEngine {
                                            value: Float(element.value())))
                     }
                     add(nil)
-                    var endAdjustment = 0.0
-                    if mixesEnd, let last = candidate.data.last, let connection = endConnections?.value(after: last.rcid, end: CIDData.EOS.cid) {
-                        // 句点が続く点を，足した点の内訳(bundled，table)に混ぜずに求める
+                    return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value) + Float(share), bundled: bundled, table: table,
+                                                    context: Float(contextScore), prior: Float(prior), connection: Float(candidate.clauseConnectionValue))
+                }
+            }
+            guard var ranked = searchModel.ranked(described, reading: reading) else {
+                return zip(candidates, read).map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0.text) + Float($1) }
+            }
+            // 1 番目の終わりが，文を終われない形のときだけ，文末とのつながりの点(辞書の値と，句点が続く点)を混ぜて選び直す(SentenceEndMixture)
+            if endProbability > 0, let first = ranked.values.indices.max(by: { ranked.values[$0] < ranked.values[$1] }),
+               AzooKeyConverterSession.cannotEndSentence(candidates[first], reading: reading) {
+                cache.use { terms, _ in
+                    for (index, candidate) in candidates.enumerated() {
+                        guard let last = candidate.data.last, let connection = endConnections?.value(after: last.rcid, end: CIDData.EOS.cid) else { continue }
+                        let written = Array(candidate.data.map(\.word).joined().unicodeScalars)
                         let isWhole = written.count <= historyCount
                         var recent = isWhole ? wholeHistory : ScalarHistory()
                         for scalar in written.suffix(historyCount) { recent.append(scalar) }
                         recent.keep(last: historyCount)
                         let scores = sequenceScores(SentenceEndMixture.mark, recent, isWhole, &terms)
                         let ending = connection + DefaultSettings.searchBundledWeight * scores.bundled + DefaultSettings.searchTableWeight * scores.table
-                        endAdjustment = SentenceEndMixture.adjustment(ending: Double(ending), probability: endProbability)
+                        described[index].endAdjustment = SentenceEndMixture.adjustment(ending: Double(ending), probability: endProbability)
                     }
-                    return SentenceRankingCandidate(text: candidate.text, words: words, total: Float(candidate.value) + Float(share), bundled: bundled, table: table,
-                                                    context: Float(contextScore), prior: Float(prior), connection: Float(candidate.clauseConnectionValue),
-                                                    endAdjustment: endAdjustment)
                 }
-            }
-            guard let ranked = searchModel.ranked(described, reading: reading) else {
-                return zip(candidates, read).map { DefaultSettings.pairWeight * searchModel.pairScore(of: $0.text) + Float($1) }
+                ranked = searchModel.ranked(described, reading: reading) ?? ranked
             }
             learned?.set(zip(candidates, ranked.learned).map { ($0.text, $1) })
             return zip(ranked.values, candidates).map { $0 - Float($1.value) }
@@ -1227,17 +1232,24 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         guard probability > 0 || engine.hasReadingShares, engine.usesZenzai, !typing, !deferring, fusionCache[reading] == nil, decidedFirsts[reading] == nil,
               let table = engine.combinedSelectionTable, reading.last.map(SentenceEndMixture.canEnd) == true else { return candidates }
         if mixedFirsts[reading] == nil {
+            // 文末の点を使うのは，1 番目の終わりが，文を終われない形のときだけ(すぐに寝)．名詞(あの世)も言い切りも終助詞も文を終われるので，
+            // 終われる形どうしの順は変えない(「。」を付けた点は 1 字の名詞より終助詞を好み，あの世 が あのよ になる)
+            let current = candidates.first
+            let ending = probability > 0 ? current.flatMap { candidateEndingAsSentence($0, among: candidates, reading: reading) } : nil
+            // 1 番目に，その読みでは 1 語で立たない漢字(氷の上: ひょうのうえ)があるときも，文末の点を使わずに決め直す
+            guard let current, ending != nil || readingShare(of: current) < 0 else {
+                mixedFirsts[reading] = candidates.first
+                return candidates
+            }
             // Zenzai の候補には，1 番目のほかは読みのままの候補しか無いことがある(早く寝 と はやくね だけで，早くね が無い)．合議と同じく，Zenzai を使わない変換の候補も比べる
             var compared: [HajimeDomain.Candidate] = []
             for source in [candidates, segmentCandidates(for: reading)] {
                 for candidate in source.lazy.filter({ $0.readingCount == reading.count }).prefix(engine.combinedSelectionSearchCount)
                 where !compared.contains(where: { $0.text == candidate.text }) { compared.append(candidate) }
             }
-            // どちらの候補にも，終わりだけを終助詞のかなにした文が無いことがあるので，品詞で見て終助詞になりうるときは足す
-            if let first = compared.first, let ending = candidateEndingAsSentence(first, among: compared, reading: reading), !compared.contains(where: { $0.text == ending.text }) {
-                compared.append(ending)
-            }
-            mixedFirsts[reading] = firstMixingSentenceEnd(compared, reading: reading, table: table, probability: probability) ?? compared.first
+            // どちらの候補にも，終わりだけを終助詞のかなにした文が無いことがある
+            if let ending, !compared.contains(where: { $0.text == ending.text }) { compared.append(ending) }
+            mixedFirsts[reading] = firstMixingSentenceEnd(compared, reading: reading, table: table, probability: ending == nil ? 0 : probability) ?? compared.first
         }
         guard let first = mixedFirsts[reading], first.text != candidates.first?.text else { return candidates }
         return [first] + candidates.filter { $0.text != first.text }
@@ -2031,7 +2043,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 語の品詞の ID と読みから，文節に分けるための印と，崩れた候補を見分けるための印を付ける．名詞の ID は azooKey の CIDData(一般名詞 1285〜数 1295)の並びの範囲
-    private static func words(of data: [DicdataElement]) -> [HajimeDomain.Candidate.Word] {
+    private nonisolated static func words(of data: [DicdataElement]) -> [HajimeDomain.Candidate.Word] {
         data.map { element in
             .init(text: element.word, readingCount: element.ruby.count, startsWithParticle: CIDData.isJoshi(cid: element.lcid),
                   endsWithParticle: CIDData.isJoshi(cid: element.rcid), startsWithNoun: nounIDs.contains(element.lcid),
@@ -2045,14 +2057,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
     }
 
+    /// 読み全体を変換した候補の終わりが，文を終われない形か(SentenceEnding)
+    fileprivate nonisolated static func cannotEndSentence(_ candidate: KanaKanjiConverterModule.Candidate, reading: String) -> Bool {
+        SentenceEnding.proposal(for: .init(text: candidate.text, readingCount: reading.count, origin: .combined, words: words(of: candidate.data)), reading: reading) != nil
+    }
+
     /// 後ろの名詞にかからない形で終わる語か．辞書では「早く」「一緒に」にも名詞の ID が付くことがあるので，漢字のあとが「く」「に」で終わる名詞は副詞とみる
-    private static func cannotModifyNoun(_ element: DicdataElement) -> Bool {
+    private nonisolated static func cannotModifyNoun(_ element: DicdataElement) -> Bool {
         cannotModifyNounIDs.contains { $0.contains(element.rcid) }
             || (nounIDs.contains(element.rcid) && EmojiRelevance.containsKanji(element.word) && (element.word.hasSuffix("く") || element.word.hasSuffix("に")))
     }
 
     /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
-    private static func nameKind(of element: DicdataElement) -> NameKind? {
+    private nonisolated static func nameKind(of element: DicdataElement) -> NameKind? {
         guard element.word.unicodeScalars.contains(where: \.properties.isIdeographic) else { return nil }
         return switch element.lcid {
         case CIDData.人名一般.cid, CIDData.人名姓.cid, CIDData.人名名.cid: .person
@@ -2085,18 +2102,18 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 助詞(147〜368)と助動詞(369〜554)．かなで書くのがふつうなので，かなのまま残っても語にならなかったとはみなさない
     private nonisolated static let functionWordIDs = 147...554
 
-    private static let nounIDs = 1280...1316
+    private nonisolated static let nounIDs = 1280...1316
     /// 名詞のほかの自立語の品詞の ID の範囲．azooKey の品詞の ID は品詞の名前の順に並ぶ．hajime-playground --words で語ごとの ID を見て確かめた
     /// (形容詞 19・20・35・43，接続詞 555，動詞 619・772・817，副詞 1281・1282，連体詞 1315)．助詞は 147〜368，助動詞は 369〜554
-    private static let predicateIDs: [ClosedRange<Int>] = [10...146, 555...1279, 1280...1284, 1315...1315]
+    private nonisolated static let predicateIDs: [ClosedRange<Int>] = [10...146, 555...1279, 1280...1284, 1315...1315]
     /// 助詞のうち，終助詞(ね 279・よ 288・わ 291)と接続助詞(て 307・で 308・ので 316・ば 318)の範囲．同じく語ごとの ID を見て決めた
-    private static let sentenceFinalParticleIDs = 263...295
-    private static let conjunctiveParticleIDs = 296...330
+    private nonisolated static let sentenceFinalParticleIDs = 263...295
+    private nonisolated static let conjunctiveParticleIDs = 296...330
     /// 活用する自立語と補助の語: 形容詞(11〜146)と動詞(561〜1280)
-    private static let inflectedWordIDs: [ClosedRange<Int>] = [11...146, 561...1280]
+    private nonisolated static let inflectedWordIDs: [ClosedRange<Int>] = [11...146, 561...1280]
     /// 後ろの名詞にかからない形．形容詞の連用形(自立 35・36・49・51，接尾 89〜91・104，非自立 129・130・145)，助動詞の連用形(たく 399・400・451，なく 481)，
     /// 言い切りの じゃ 430・だ 453・です 459〜461・ます 491・492，接続助詞の て・で 307・308，副詞 1281・1282
-    private static let cannotModifyNounIDs: [ClosedRange<Int>] = [
+    private nonisolated static let cannotModifyNounIDs: [ClosedRange<Int>] = [
         35...36, 49...49, 51...51, 89...91, 104...104, 129...130, 145...145, 399...400, 430...430, 451...451, 453...453, 459...461, 481...481, 491...492,
         307...308, 1281...1282,
     ]

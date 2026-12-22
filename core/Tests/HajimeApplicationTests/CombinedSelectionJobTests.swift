@@ -33,9 +33,9 @@ struct CombinedSelectionJobTests {
         }
     }
 
-    private func sources(_ fake: Fake, endProbability: Double = 0) throws -> CombinedSelectionJob.Sources {
+    private func sources(_ fake: Fake, reading: String = "あめ", endProbability: Double = 0) throws -> CombinedSelectionJob.Sources {
         CombinedSelectionJob.Sources(
-            reading: "あめ", leftContext: "今日は",
+            reading: reading, leftContext: "今日は",
             searchCandidates: { [self] in
                 fake.calls.append("search")
                 return fake.search.map { .init(candidate: candidate($0.0), value: $0.1, learned: fake.learned[$0.0]) }
@@ -45,8 +45,8 @@ struct CombinedSelectionJobTests {
     }
 
     private func run(_ job: inout CombinedSelectionJob, _ fake: Fake, weights: CombinedSelection.Weights? = nil, learnedWeights: CombinedSelection.Weights? = nil,
-                     searchCount: Int = 5, endProbability: Double = 0) throws -> (outcome: CombinedSelectionJob.Outcome, steps: Int) {
-        let sources = try sources(fake, endProbability: endProbability)
+                     searchCount: Int = 5, reading: String = "あめ", endProbability: Double = 0) throws -> (outcome: CombinedSelectionJob.Outcome, steps: Int) {
+        let sources = try sources(fake, reading: reading, endProbability: endProbability)
         var steps = 0
         while true {
             steps += 1
@@ -54,25 +54,35 @@ struct CombinedSelectionJobTests {
         }
     }
 
-    @Test("文がここで終わる見込みがあれば，文末を付けた文も採点し，続きの要る形を下げる．差の大きい候補は採点しない")
+    @Test("1 番目が文を終われない形なら，文末を付けた文も採点し，続きの要る形を下げる．終われる形なら採点しない")
     func mixesSentenceEnd() throws {
-        func fake() -> Fake {
+        func sentence(_ text: String, inflected: Bool) -> Candidate {
+            var last = Candidate.Word(text: String(text.suffix(1)), readingCount: 1, startsWithNoun: !inflected)
+            last.endsWithInflectedWord = inflected
+            let head = Candidate.Word(text: "先", readingCount: 1, endsWithParticle: true)
+            return Candidate(text: text, readingCount: 2, origin: .engine(id: 0), words: [head, last])
+        }
+        func fake(_ first: String) -> Fake {
             let fake = Fake()
-            fake.search = [("天", -10), ("飴", -10), ("雨", -10)]
-            fake.main.table = ["天": -1, "飴": -1.2, "雨": -20, "天。": -9, "飴。": -1.2]
-            fake.other.table = ["天": -1, "飴": -1, "雨": -20, "天。": -9, "飴。": -1]
+            fake.search = [(first, -10), ("先ね", -10), ("雨", -10)]
+            fake.main.table = [first: -1, "先ね": -1.2, "雨": -20, first + "。": -9, "先ね。": -1.2]
+            fake.other.table = [first: -1, "先ね": -1, "雨": -20, first + "。": -9, "先ね。": -1]
             return fake
         }
-        let open = fake()
-        var job = CombinedSelectionJob(current: candidate("天"), challenger: nil)
-        #expect(try run(&job, open).outcome.ranking.first?.text == "天")
-        #expect(!open.calls.contains { $0.contains("。") })
-        let mixed = fake()
-        job = CombinedSelectionJob(current: candidate("天"), challenger: nil)
-        let outcome = try run(&job, mixed, endProbability: 0.5).outcome
-        #expect(outcome.ranking.map(\.text) == ["飴", "天", "雨"])
-        #expect(job.decidedFirst?.text == "飴")
+        let mixed = fake("先寝")
+        var job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil)
+        #expect(try run(&job, mixed, reading: "きね", endProbability: 0.5).outcome.ranking.map(\.text) == ["先ね", "先寝", "雨"])
+        #expect(job.decidedFirst?.text == "先ね")
         #expect(!mixed.calls.contains { $0.contains("雨。") })
+        // 見込みが 0 のときと，名詞で終わるとき
+        let open = fake("先寝")
+        job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil)
+        #expect(try run(&job, open, reading: "きね").outcome.ranking.first?.text == "先寝")
+        #expect(!open.calls.contains { $0.contains("。") })
+        let noun = fake("先根")
+        job = CombinedSelectionJob(current: sentence("先根", inflected: false), challenger: nil)
+        #expect(try run(&job, noun, reading: "きね", endProbability: 0.5).outcome.ranking.first?.text == "先根")
+        #expect(!noun.calls.contains { $0.contains("。") })
     }
 
     @Test("探索の候補のすべてに学習した重みの点数があるときだけ，そのための重みで並べる(学習した重みの 1 番目の漢字が多いときだけ)")

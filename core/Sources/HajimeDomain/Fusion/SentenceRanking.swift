@@ -79,7 +79,7 @@ public struct SentenceRankingCandidate: Sendable {
     /// 文節のつながりの点の合計
     public let connection: Float
     /// 文がここで終わる見込みを混ぜて動く点(SentenceEndMixture.adjustment)．混ぜなければ 0
-    public let endAdjustment: Double
+    public var endAdjustment: Double
 
     public init(text: String, words: [Word], total: Float, bundled: Float, table: Float, context: Float, prior: Float, connection: Float,
                 endAdjustment: Double = 0) {

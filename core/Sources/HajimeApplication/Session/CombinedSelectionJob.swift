@@ -194,7 +194,9 @@ public struct CombinedSelectionJob {
         guard endProbability > 0, endContenders == nil,
               isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin) else { return }
         let totals = CombinedSelection.totals(items.map(\.entry), weights: weights)
-        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, let best = totals[first] else {
+        // 文末の点を使うのは，1 番目の終わりが，文を終われない形のときだけ(SentenceEnding)．終われる形どうしの順は変えない
+        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, let best = totals[first],
+              SentenceEnding.proposal(for: items[first].candidate, reading: sources.reading) != nil else {
             endContenders = []
             return
         }
