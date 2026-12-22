@@ -43,7 +43,7 @@ struct OnboardingPanelTests {
     @Test("ツリー表示は選んでいる候補を幹に出し，候補の数は設定に合わせる")
     func tree() throws {
         let panel = try #require(trees(panels("theme")).last { !$0.trunkFocused })
-        let focused = try #require(panel.columns.first(where: \.isFocused))
+        let focused = try #require(panel.columns.first { $0.isFocused })
         #expect(focused.text == focused.alternatives[try #require(focused.selectedAlternative)])
         for panel in try trees(panels("theme", ["branchCandidatesPerPage": .number(3)])) {
             #expect(panel.columns.allSatisfy { $0.alternatives.count <= 3 })
@@ -79,6 +79,6 @@ struct OnboardingPanelTests {
         #expect(grid.columnLength == DefaultSettings.settings.listCandidatesPerPage && grid.columnCount == 2)
         guard case .palette(let palette)? = try panels("symbol-palette").last, let selection = palette.selection else { Issue.record("パレットではない"); return }
         #expect(palette.rows[selection.row].cells[selection.column].isPinned)
-        #expect(palette.modes.first(where: \.isSelected)?.kind == .kaomoji)
+        #expect(palette.modes.first { $0.isSelected }?.kind == .kaomoji)
     }
 }
