@@ -198,15 +198,23 @@ public struct CombinedSelectionJob {
         guard endProbability > 0, endContenders == nil,
               isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin) else { return }
         let totals = CombinedSelection.totals(items.map(\.entry), weights: weights)
-        // 文末の点を使うのは，1 番目の終わりが，文を終われない形のときだけ(SentenceEnding)．終われる形どうしの順は変えない
-        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, totals[first] != nil,
-              SentenceEnding.proposal(for: items[first].candidate, reading: sources.reading) != nil else {
+        // 1 番目の終わりが，文を終われない形なら(SentenceEnding)，どの候補とも文末の点で比べる
+        // 終われる形のときは，終助詞で終わる別の文(高岩 に対する 高いわ)とだけ比べる
+        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, totals[first] != nil else {
             endContenders = []
             return
         }
-        // 1 番目が文を終われないときは，点の差に関わらず，合議の候補をすべて比べる(合議の前の選び直しと答えが割れないように)．採点が残っていれば待つ
-        guard items.allSatisfy({ $0.failed || $0.scoredModels >= modelCount }) else { return }
-        let rivals = items.indices.filter { $0 != first && totals[$0] != nil }
+        let current = items[first].candidate
+        let endsSentence = SentenceEnding.proposal(for: current, reading: sources.reading) == nil
+        // 入力の全体が 1 語の名前なら，1 番目を変えない(2 番目には，変換器の側で終助詞で終わる文を置く)
+        guard !(endsSentence && SentenceEnding.isWholeName(current, preceding: sources.tableContext)) else {
+            endContenders = []
+            return
+        }
+        // 点の差に関わらず比べる(合議の前の選び直しと答えが割れないように)．採点が残っていれば待つ
+        let compared = items.indices.filter { $0 != first && (!endsSentence || SentenceEnding.isRival(items[$0].candidate, of: current, reading: sources.reading)) }
+        guard compared.allSatisfy({ items[$0].failed || items[$0].scoredModels >= modelCount }) else { return }
+        let rivals = compared.filter { totals[$0] != nil }
         endContenders = rivals.isEmpty ? [] : [first] + rivals
         for index in endContenders ?? [] {
             // 文末の点はモデルの点だけにする(言語モデルの点は，付けない文のものを使う)

@@ -72,13 +72,15 @@ public struct Candidate: Sendable, Equatable {
         public var endsWithInflectedWord: Bool
         /// 後ろの名詞にかからない形で終わる語か(副詞，形容詞の連用形，です・ます・だ，て・で)．同じく SentenceEnding で使う
         public var cannotModifyNoun: Bool
+        /// 固有名詞だけでできた語か(松野)．接尾辞の付いた語(松野家)は違う．入力の全体が 1 語の名前かを見るのに使う(SentenceEnding)
+        public var isProperNoun: Bool
 
         public init(
             text: String, readingCount: Int, startsWithParticle: Bool = false, endsWithParticle: Bool = false,
             startsWithNoun: Bool = false, startsWithPredicate: Bool = false,
             startsWithConjunctiveParticle: Bool = false, endsWithSentenceFinalParticle: Bool = false, isFunctionWord: Bool = false,
             isCommonNoun: Bool = false, endsWithSokuon: Bool = false, nameKind: NameKind? = nil,
-            endsWithInflectedWord: Bool = false, cannotModifyNoun: Bool = false
+            endsWithInflectedWord: Bool = false, cannotModifyNoun: Bool = false, isProperNoun: Bool = false
         ) {
             self.text = text
             self.readingCount = readingCount
@@ -94,6 +96,7 @@ public struct Candidate: Sendable, Equatable {
             self.endsWithSokuon = endsWithSokuon
             self.endsWithInflectedWord = endsWithInflectedWord
             self.cannotModifyNoun = cannotModifyNoun
+            self.isProperNoun = isProperNoun
         }
     }
 
