@@ -21,8 +21,8 @@ struct OnboardingInputSource {
 
     static let unchecked = OnboardingInputSource(state: { .unknown }, openSettings: { false })
 
-    /// この Mac の入力ソース．一覧は，サンドボックスの中では自分用の写しを読む(InputSourceRegistration)ので，外れたことが遅れて分かることはあるが，
-    /// 入っているのに「無い」と出ることは無い
+    /// この Mac の入力ソース．サンドボックスの中では，OS の一覧の自分用の写しを読む(InputSourceRegistration)ので，変わったことが遅れて分かることがある．
+    /// そのため案内は一度だけにし，足されたことを確かめられなくても，ウィザードは終えられるようにする
     static func system(bundle: Bundle = .main) -> OnboardingInputSource {
         guard bundle.bundleURL.deletingLastPathComponent().lastPathComponent == "Input Methods", let identifier = bundle.bundleIdentifier else {
             return .unchecked
