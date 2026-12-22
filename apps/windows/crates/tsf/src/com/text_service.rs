@@ -2925,7 +2925,9 @@ fn read_field(
         field.privacy = privacy;
         field.caret = caret;
         if privacy != Privacy::Secure && length > 0 {
-            field.preceding_text = preceding_text(ec, &selection, length).ok().flatten();
+            field.preceding_text = preceding_text(ec, &selection, length)
+                .ok()
+                .filter(|text| !text.is_empty() || knows_text(&target));
         }
         Ok(())
     });
@@ -3093,7 +3095,16 @@ fn selection_start(ec: u32, context: &ITfContext) -> Result<Option<ITfRange>> {
     Ok(Some(range))
 }
 
-fn preceding_text(ec: u32, start: &ITfRange, length: u32) -> Result<Option<String>> {
+/// 入力先が，確定した文字を持ち続ける文書か．TRANSITORY の旗の立つ文脈(ターミナルなど)は確定した文字を捨てるので，
+/// 前の文字が空でも，欄の先頭とは限らない
+fn knows_text(context: &ITfContext) -> bool {
+    // SAFETY: context は TSF が渡した生きている文脈．GetStatus は状態を返すだけ
+    unsafe { context.GetStatus() }
+        .is_ok_and(|status| !handover::is_transitory(status.dwStaticFlags))
+}
+
+/// 入力位置の前の文字(最後の length 字)．前に文字が無ければ空
+fn preceding_text(ec: u32, start: &ITfRange, length: u32) -> Result<String> {
     let length = length.min(i32::MAX as u32);
     let mut buffer = vec![0u16; length as usize];
     let mut fetched = 0u32;
@@ -3104,7 +3115,7 @@ fn preceding_text(ec: u32, start: &ITfRange, length: u32) -> Result<Option<Strin
         range.GetText(ec, 0, &mut buffer, &mut fetched)?;
     }
     buffer.truncate(fetched as usize);
-    Ok((!buffer.is_empty()).then(|| String::from_utf16_lossy(&buffer)))
+    Ok(String::from_utf16_lossy(&buffer))
 }
 
 fn variant_i32(value: i32) -> VARIANT {

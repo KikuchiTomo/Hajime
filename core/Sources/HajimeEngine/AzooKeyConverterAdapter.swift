@@ -1558,7 +1558,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 入力の最初の語が文の頭か．入力位置の前に文字が無いか，前の文が句点などで終わっている(「食べて」のあとの「いくね」は文の続き)
     private var startsSentence: Bool {
         guard engine.writesLeadingVerbInKanji, committedText.isEmpty else { return false }
-        guard let last = leftContext?.last else { return true }
+        // 前が分からない(アプリが前の文字を教えない)ときは，文の続きかもしれない
+        guard let leftContext else { return false }
+        guard let last = leftContext.last else { return true }
         return last.isNewline || DefaultSettings.languageModelSentenceEnds.contains(last)
     }
 

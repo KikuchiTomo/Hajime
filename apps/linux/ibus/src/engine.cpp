@@ -297,18 +297,18 @@ uint32_t displayOf(HajimeEngine *) {
     return hajime_bridge_window_available(bridge) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
 }
 
-// 入力位置の前の文字(最後の length 字)．読めない欄・パスワードなどの欄では空
-std::string precedingText(HajimeEngine *self, uint32_t length) {
+// 入力位置の前の文字(最後の length 字)．欄の先頭では空，読めない欄・パスワードなどの欄では nullopt
+std::optional<std::string> precedingText(HajimeEngine *self, uint32_t length) {
     auto *engine = IBUS_ENGINE(self);
     if (length == 0 || self->secure || (engine->client_capabilities & IBUS_CAP_SURROUNDING_TEXT) == 0) {
-        return {};
+        return std::nullopt;
     }
     IBusText *text = nullptr;
     guint cursor = 0;
     guint anchor = 0;
     ibus_engine_get_surrounding_text(engine, &text, &cursor, &anchor);
     if (text == nullptr) {
-        return {};
+        return std::nullopt;
     }
     const gchar *content = ibus_text_get_text(text);
     const glong total = g_utf8_strlen(content, -1);
@@ -358,7 +358,7 @@ std::string applicationName(const HajimeEngine *self) {
 // エンジンに渡す入力欄のようす．文字列と入力位置は，この値が生きているあいだ有効
 struct Field {
     std::string application;
-    std::string preceding;
+    std::optional<std::string> preceding;
     std::optional<HajimeRect> caret;
     HajimeContext context{};
 
@@ -367,7 +367,7 @@ struct Field {
         context.application_id = application.empty() ? nullptr : application.c_str();
         context.secure = self->secure ? 1 : 0;
         context.is_private = self->isPrivate ? 1 : 0;
-        context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
+        context.preceding_text = preceding ? preceding->c_str() : nullptr;
         context.caret = caret ? &*caret : nullptr;
     }
     Field(const Field &) = delete;
