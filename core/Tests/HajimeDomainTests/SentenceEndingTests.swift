@@ -88,6 +88,11 @@ struct SentenceEndingTests {
         // 終わりの名詞をかなにしただけの文と，読みのままの文は比べない
         #expect(!SentenceEnding.isRival(tall, of: sentence([high, Word(text: "輪", readingCount: 1, startsWithNoun: true)]), reading: "たかいわ"))
         #expect(!SentenceEnding.isRival(sentence([Word(text: "たかい", readingCount: 3), particle]), of: rock, reading: "たかいわ"))
+        // 名詞で終わる 1 番目は，名詞 + 終助詞の文とは比べない．1 番目も終助詞で終わるなら比べる
+        let morning = Candidate(text: "朝か", readingCount: 3, origin: .engine(id: 4)), city = Candidate(text: "愛霞", readingCount: 3, origin: .engine(id: 5))
+        #expect(!SentenceEnding.isRival(morning, of: city, reading: "あさか"))
+        let yesterday = Candidate(text: "昨日さ", readingCount: 4, origin: .engine(id: 6)), function = Candidate(text: "機能さ", readingCount: 4, origin: .engine(id: 7))
+        #expect(SentenceEnding.isRival(yesterday, of: function, reading: "きのうさ"))
         // 終わりを別の品詞に切った文(高 + いわ)でも，字が同じなら比べる
         #expect(SentenceEnding.isRival(sentence([Word(text: "高", readingCount: 2), Word(text: "いわ", readingCount: 2, endsWithInflectedWord: true)]), of: rock, reading: "たかいわ"))
         let added = SentenceEnding.appending("わ", to: sentence([high]))
