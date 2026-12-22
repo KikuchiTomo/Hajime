@@ -1,7 +1,7 @@
 # apps/windows
 
 Windows の TSF テキストサービス(Rust の DLL)・候補ウィンドウ・インストーラーを置く Cargo のワークスペース．
-変換は `core/` の `hajime-engine-host` が別プロセスで行う(ADR 0003)．crate の分け方は `.claude/skills/hajime-windows/SKILL.md` を参照．
+変換は `core/` の `hajime-engine-host` が別プロセスで行う(ADR 0003)．配布物では `app\<版>\hajime-engine.exe`，候補ウィンドウは `hajime-candidates.exe` という名前で置く(`tools/windows/stage.ps1`)．crate の分け方は `.claude/skills/hajime-windows/SKILL.md` を参照．
 
 | crate | 中身 |
 |---|---|
