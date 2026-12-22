@@ -6,6 +6,7 @@
 //     learn <ローマ字>  Space を 2 回押した候補を 3 回確定する(学習させる)．1 回目の候補と，選んだ候補を書く
 //     first <ローマ字>  Space を 1 回押した候補を書き，取り消す(学習が残っているか)
 //     stall    文を打ってからエンジンを 12 秒止め，そのあいだと直後に続きを打つ(出ていた文と，打った字が失われないか)
+//     twice <ミリ秒>  エンジンのいないあいだに打ち，起動し直してから指定の時間でもう一度終わらせ，また起動する(同じ文字が 2 度入らないか)
 //     stallenter  変換した直後にエンジンを終わらせ，Enter を押す(アプリに余分な改行が入らないか)
 //     convert  「koohiimame」を変換してから空にし，次の文を打つ
 //     live     変換する前(組み立て中)に空にし，次の文を打つ
@@ -156,6 +157,19 @@ static class Program {
             Type("a"); Thread.Sleep(300); Log("次の 1 字");
             Note("動かした", NtResumeProcess(engine.Handle).ToString());
             Thread.Sleep(4000); Log("待った");
+            Press(0x0D); Thread.Sleep(800); Log("確定した");
+        } else if (mode == "twice") {
+            Type("ka"); Press(0x0D); Thread.Sleep(500);
+            window.Dispatcher.Invoke(new Action(() => box.Clear())); Thread.Sleep(200);
+            var engine = Engine(); string path = engine.MainModule.FileName;
+            engine.Kill(); engine.WaitForExit();
+            Type("kyouha"); Log("溜めた");
+            var second = System.Diagnostics.Process.Start(path);
+            Thread.Sleep(int.Parse(argument));
+            // つながって溜めたキーを送ったが，返事はまだ，という瞬間をねらう
+            NtSuspendProcess(second.Handle); Thread.Sleep(400); Log("もう一度止めた");
+            second.Kill(); second.WaitForExit(); Thread.Sleep(300); Log("もう一度落とした");
+            System.Diagnostics.Process.Start(path); Thread.Sleep(9000); Log("待った");
             Press(0x0D); Thread.Sleep(800); Log("確定した");
         } else if (mode == "stallenter") {
             Type("kyouhaiitenki"); Thread.Sleep(1500); Log("打った");

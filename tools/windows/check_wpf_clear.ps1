@@ -12,10 +12,10 @@ $framework = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
 if ($LASTEXITCODE -ne 0) { throw 'wpf_clear.cs を組み立てられませんでした' }
 
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-function Invoke-Case([string]$Name) {
-    $lines = @(& $program $Name)
+function Invoke-Case([string]$Name, [string]$Argument) {
+    $lines = @(& $program $Name $Argument)
     $code = $LASTEXITCODE
-    Write-Host "--- $Name 終了コード 0x$('{0:X8}' -f $code)"
+    Write-Host "--- $Name $Argument 終了コード 0x$('{0:X8}' -f $code)"
     $lines | ForEach-Object { Write-Host "    $_" }
     $steps = @{}
     foreach ($line in $lines) { $parts = $line -split "`t", 2; $steps[$parts[0]] = $parts[1] }
@@ -56,6 +56,19 @@ foreach ($current in 'stall', 'stallenter' | Where-Object { $_ -in $Mode }) {
     }
     Write-Host "結果 ${current}: $Count 回のうち，落ちた $crashed，文字が失われたか余分な改行が入った $lost"
     [pscustomobject]@{ Mode = $current; Crashed = $crashed; Returned = $lost; Untested = 0 }
+}
+
+# つながって溜めたキーを送った直後に，もう一度エンジンが落ちても，同じ文字が 2 度入らず，失われもしないこと．
+# 落とす瞬間は決められないので，起動からの時間を少しずつ変えて試す
+if ('twice' -in $Mode) {
+    $crashed = 0; $wrong = 0; $delays = 200, 400, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1600, 1800, 2100, 2500
+    foreach ($delay in $delays) {
+        $case = Invoke-Case 'twice' $delay
+        if (-not $case.Finished) { $crashed++; continue }
+        if ($case.Steps['確定した'] -notmatch '^(今日は|きょうは|kyouha)$') { $wrong++; Write-Host "    だめ: $delay ミリ秒で [$($case.Steps['確定した'])]" }
+    }
+    Write-Host "結果 twice: $($delays.Count) 回のうち，落ちた $crashed，文字が失われたか重なった $wrong"
+    [pscustomobject]@{ Mode = 'twice'; Crashed = $crashed; Returned = $wrong; Untested = 0 }
 }
 
 # 窓を開いてすぐ・エンジンが起動し直してすぐに打った文に，英字が残らないこと
