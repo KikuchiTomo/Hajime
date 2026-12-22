@@ -260,7 +260,7 @@ def scenes(b: Builder):
 
     def typo():
         body = sun(850, 520, 560)
-        body += field('<span class="wrong">ありがぷございます</span>', None, 120)
+        body += field('<span class="wrong">ありがtぷございます</span>', None, 120)
         body += arrow(500, 268)
         body += field('ありがとうございます<span class="caret"></span>', None, 315)
         body += keys(["Esc"], 500, 490, "で復元")
@@ -437,7 +437,7 @@ def catalog_scenes(b: Builder):
     add("misreading", "correction", cconv("ふいんき", "雰囲気"))
     add("katakana", "correction", crow(cchip("しゅみれーしょん", "in")), cto("↓"), crow(cchip("シミュレーション")))
     add("phonetic", "correction", cconv("ふぉと", "photo"))
-    add("hand-shift", "correction", crow(cchip("lpmmoyojs", "in")), cto("↓"), crow(cchip("こんにちは")))
+    add("hand-shift", "correction", crow(cchip("stohsypi", "in")), cto("↓"), crow(cchip("ありがとう")))
     add("exclusions", "correction", cconv("pthon", "Python3"))
 
     # 英語と日本語
