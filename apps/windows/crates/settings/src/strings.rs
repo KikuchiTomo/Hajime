@@ -1577,7 +1577,10 @@ pub mod sync {
         ("predictionFromCorrection", "修正後の読みからも予測"),
         ("predictionDelay", "予測の待ち時間"),
         ("predictionKeepsComposing", "予測の選択時に確定しない"),
-        ("segmentEditEnterKeepsConverting", "再入力時の Enter で確定しない"),
+        (
+            "segmentEditEnterKeepsConverting",
+            "再入力時の Enter で確定しない",
+        ),
         ("suggestionSkipCount", "候補が少ないときは非表示"),
         ("listCandidatesPerPage", "一覧の候補数"),
         ("branchCandidatesPerPage", "ツリー表示の候補数"),
