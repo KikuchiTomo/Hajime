@@ -275,9 +275,6 @@ public enum DefaultSettings {
     public static let maximumCorrectionLength = 24
     /// ローマ字として読めてしまう英単語(「gitwotukau」の「git」)を見つける最短の長さ
     public static let minimumWordReadAsRomajiLength = 3
-    /// 打ちかけの子音で終わる英単語だけを打って手を止めたとき，文の点と比べずに英単語で見せる最短の長さ(英字)．
-    /// つなぎの決まり．0.4.20 で，続きの日本語がある見込みと比べて決める形に替える
-    public static let minimumWholeWordLengthAtRest = 5
     /// 先頭を大文字にして打った英語の辞書の語(「Go」)を英単語にする最短の長さ．Shift で打った大文字は英字として打ったものなので，
     /// 小文字の語(minimumWordReadAsRomajiLength)より短くてよい
     public static let minimumCapitalizedWordLength = 2
