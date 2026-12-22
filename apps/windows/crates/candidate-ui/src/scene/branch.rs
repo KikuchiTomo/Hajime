@@ -2088,13 +2088,19 @@ fn draw_row(painter: &mut Painter, row: &Row, frame: Frame, direction: f32) {
         text_x += Painter::command_width();
     }
     painter.text(&row.text, Font::Candidate, text_color, text_x, frame);
-    // 絵文字の名前は候補の文字のすぐあとに薄く小さく添える(番号と同じ色)
+    // 絵文字の名前は候補の文字のすぐあとに，説明の文字の色で小さく添える
     if let Some(detail) = row.detail.as_deref() {
+        let detail_color = if solid {
+            theme.selection_detail
+        } else {
+            theme.text_detail
+        }
+        .faded(opacity);
         painter.detail(
             &row.text,
             Font::Candidate,
             detail,
-            muted_color,
+            detail_color,
             text_x,
             frame,
         );

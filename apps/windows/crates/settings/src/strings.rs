@@ -885,6 +885,7 @@ pub mod more {
     pub const COLORS: &str = "色";
     pub const SURFACE: &str = "背景";
     pub const TEXT: &str = "文字";
+    pub const TEXT_DETAIL: &str = "説明の文字";
     pub const TEXT_MUTED: &str = "補助の文字";
     pub const SELECTION: &str = "選択中の背景";
     pub const SELECTION_TEXT: &str = "選択中の文字";

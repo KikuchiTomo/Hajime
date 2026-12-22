@@ -18,6 +18,7 @@ struct ThemePalette: Equatable, Sendable {
     let selectionText: RGB
     let surface: RGB
     let text: RGB
+    let textDetail: RGB
     let textMuted: RGB
 }
 
@@ -33,6 +34,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0xFF, green: 0xFF, blue: 0xFF),
             surface: RGB(red: 0x1E, green: 0x1E, blue: 0x1E),
             text: RGB(red: 0xFF, green: 0xFF, blue: 0xFF),
+            textDetail: RGB(red: 0xA9, green: 0xA8, blue: 0xB6),
             textMuted: RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
         )
         static let platinum = ThemePalette(
@@ -45,6 +47,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0xFF, green: 0xFF, blue: 0xFF),
             surface: RGB(red: 0xDD, green: 0xDD, blue: 0xDD),
             text: RGB(red: 0x00, green: 0x00, blue: 0x00),
+            textDetail: RGB(red: 0x55, green: 0x55, blue: 0x55),
             textMuted: RGB(red: 0x55, green: 0x55, blue: 0x55)
         )
         static let desk = ThemePalette(
@@ -57,6 +60,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0x22, green: 0x00, blue: 0x44),
             surface: RGB(red: 0x22, green: 0x00, blue: 0x44),
             text: RGB(red: 0xFF, green: 0xCC, blue: 0x66),
+            textDetail: RGB(red: 0x99, green: 0x77, blue: 0xBB),
             textMuted: RGB(red: 0x99, green: 0x77, blue: 0xBB)
         )
         static let washi = ThemePalette(
@@ -69,6 +73,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0xFF, green: 0xFF, blue: 0xFF),
             surface: RGB(red: 0xF5, green: 0xEF, blue: 0xE3),
             text: RGB(red: 0x2A, green: 0x24, blue: 0x20),
+            textDetail: RGB(red: 0x6B, green: 0x5F, blue: 0x53),
             textMuted: RGB(red: 0x6B, green: 0x5F, blue: 0x53)
         )
         static let neon = ThemePalette(
@@ -81,6 +86,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0x14, green: 0x00, blue: 0x1F),
             surface: RGB(red: 0x0E, green: 0x0B, blue: 0x22),
             text: RGB(red: 0xF1, green: 0xEE, blue: 0xFF),
+            textDetail: RGB(red: 0xA6, green: 0x9E, blue: 0xDB),
             textMuted: RGB(red: 0xA6, green: 0x9E, blue: 0xDB)
         )
         static let terminal = ThemePalette(
@@ -93,6 +99,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0x0A, green: 0x11, blue: 0x0B),
             surface: RGB(red: 0x0A, green: 0x11, blue: 0x0B),
             text: RGB(red: 0x86, green: 0xF5, blue: 0x9A),
+            textDetail: RGB(red: 0x5D, green: 0xB8, blue: 0x6C),
             textMuted: RGB(red: 0x5D, green: 0xB8, blue: 0x6C)
         )
         static let nordic = ThemePalette(
@@ -105,6 +112,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0xFF, green: 0xFF, blue: 0xFF),
             surface: RGB(red: 0xF4, green: 0xF6, blue: 0xF6),
             text: RGB(red: 0x24, green: 0x30, blue: 0x3A),
+            textDetail: RGB(red: 0x5D, green: 0x6C, blue: 0x77),
             textMuted: RGB(red: 0x5D, green: 0x6C, blue: 0x77)
         )
         static let contrast = ThemePalette(
@@ -117,6 +125,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0x00, green: 0x00, blue: 0x00),
             surface: RGB(red: 0x00, green: 0x00, blue: 0x00),
             text: RGB(red: 0xFF, green: 0xFF, blue: 0xFF),
+            textDetail: RGB(red: 0xB8, green: 0xB8, blue: 0xB8),
             textMuted: RGB(red: 0xE6, green: 0xE6, blue: 0xE6)
         )
         static let indigo = ThemePalette(
@@ -129,6 +138,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0xFF, green: 0xFF, blue: 0xFF),
             surface: RGB(red: 0xFD, green: 0xFD, blue: 0xFE),
             text: RGB(red: 0x16, green: 0x18, blue: 0x1C),
+            textDetail: RGB(red: 0x62, green: 0x69, blue: 0x70),
             textMuted: RGB(red: 0x53, green: 0x5A, blue: 0x61)
         )
         static let indigoNight = ThemePalette(
@@ -141,6 +151,7 @@ enum DesignTokens {
             selectionText: RGB(red: 0x16, green: 0x18, blue: 0x1C),
             surface: RGB(red: 0x2A, green: 0x2D, blue: 0x34),
             text: RGB(red: 0xF1, green: 0xF3, blue: 0xF5),
+            textDetail: RGB(red: 0xA7, green: 0xAE, blue: 0xB6),
             textMuted: RGB(red: 0xB6, green: 0xBC, blue: 0xC3)
         )
     }
@@ -749,6 +760,7 @@ enum DesignTokens {
         }
         enum Candidate {
             static let unselectableNumber: CGFloat = 0.4
+            static let selectedDetail: CGFloat = 0.7
             static let editingStale: CGFloat = 0.35
         }
     }

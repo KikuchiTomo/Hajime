@@ -688,6 +688,8 @@ public enum DefaultSettings {
     public static let customThemeCornerRadiusRange = 0.0...24.0
     /// カスタムテーマで文字と背景に求めるコントラスト比(WCAG 2.2 AA)．下回れば設定の画面で知らせる
     public static let minimumTextContrast = 4.5
+    /// 候補の横に添える説明の文字を，もとの文字から薄くするときの濃さ(design/tokens の opacity.candidate.selected-detail と同じ)
+    public static let detailTextOpacity = 0.7
     /// カスタムテーマで印(修正の下線)と背景に求めるコントラスト比
     public static let minimumMarkContrast = 3.0
     /// 1 ページに出す候補の数を選べる範囲(番号キー 1〜9 で選べる数まで)

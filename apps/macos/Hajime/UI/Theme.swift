@@ -39,6 +39,10 @@ struct ResolvedTheme {
     let bevelShadow: NSColor
     let frame: NSColor
     let text: NSColor
+    /// 候補の横に添える説明(絵文字の名前)の文字
+    let textDetail: NSColor
+    /// 選んでいる行の説明の文字．選択中の文字を選択の色に近づけて薄くしたもの
+    let selectionDetail: NSColor
     let textMuted: NSColor
     let selection: NSColor
     let selectionText: NSColor
@@ -70,6 +74,8 @@ struct ResolvedTheme {
             bevelShadow: theme.bevelShadow,
             frame: custom.line.color,
             text: text,
+            textDetail: custom.textDetail.color,
+            selectionDetail: selectionDetail(custom.selectionText, on: custom.selection),
             textMuted: custom.textMuted.color,
             selection: custom.selection.color,
             selectionText: custom.selectionText.color,
@@ -96,7 +102,9 @@ struct ResolvedTheme {
         case .neon: return rounded(DesignTokens.Palette.neon, kind: .neon, typeface: .rounded, increaseContrast: increaseContrast)
         case .terminal: return rounded(DesignTokens.Palette.terminal, kind: .terminal, typeface: .monospaced, increaseContrast: increaseContrast)
         case .nordic: return rounded(DesignTokens.Palette.nordic, kind: .nordic, typeface: .system, increaseContrast: increaseContrast)
-        case .contrast: return rounded(DesignTokens.Palette.contrast, kind: .contrast, typeface: .system, increaseContrast: true)
+        case .contrast:
+            // 高コントラストのテーマも説明は薄く見せる．文字と同じ色にするのは，OS のコントラストを上げる設定のときだけ
+            return rounded(DesignTokens.Palette.contrast, kind: .contrast, typeface: .system, increaseContrast: true, fadesDetail: !increaseContrast)
         case .indigo: return rounded(DesignTokens.Palette.indigo, kind: .indigo, typeface: .system, increaseContrast: increaseContrast)
         case .indigoNight: return rounded(DesignTokens.Palette.indigoNight, kind: .indigoNight, typeface: .system, increaseContrast: increaseContrast)
         }
@@ -115,8 +123,10 @@ struct ResolvedTheme {
     }
 
     /// 角丸のテーマを色のトークンで塗る．線は外枠の色，番号の丸とキーキャップは文字の色を薄くしたもの
-    private static func rounded(_ palette: ThemePalette, kind: Kind, typeface: Typeface, increaseContrast: Bool) -> ResolvedTheme {
+    private static func rounded(_ palette: ThemePalette, kind: Kind, typeface: Typeface, increaseContrast: Bool,
+                                fadesDetail: Bool? = nil) -> ResolvedTheme {
         let text = palette.text.color
+        let fadesDetail = fadesDetail ?? !increaseContrast
         return ResolvedTheme(
             kind: kind,
             surface: palette.surface.color,
@@ -124,6 +134,8 @@ struct ResolvedTheme {
             bevelShadow: palette.bevelShadow.color,
             frame: palette.frame.color,
             text: text,
+            textDetail: fadesDetail ? palette.textDetail.color : text,
+            selectionDetail: fadesDetail ? selectionDetail(palette.selectionText.hex, on: palette.selection.hex) : palette.selectionText.color,
             textMuted: increaseContrast ? text : palette.textMuted.color,
             selection: palette.selection.color,
             selectionText: palette.selectionText.color,
@@ -147,6 +159,8 @@ struct ResolvedTheme {
             bevelShadow: bevelShadow,
             frame: frame,
             text: palette.text.color,
+            textDetail: increaseContrast ? palette.text.color : palette.textDetail.color,
+            selectionDetail: increaseContrast ? palette.selectionText.color : selectionDetail(palette.selectionText.hex, on: palette.selection.hex),
             textMuted: palette.textMuted.color,
             selection: palette.selection.color,
             selectionText: palette.selectionText.color,
@@ -156,6 +170,11 @@ struct ResolvedTheme {
             focusTint: palette.selection.color,
             badge: palette.surface.color
         )
+    }
+
+    /// 選んでいる行の説明の文字．選択中の文字と選択の色から決める(利用者には選ばせない)
+    private static func selectionDetail(_ text: HexColor, on selection: HexColor) -> NSColor {
+        text.faded(toward: selection, opacity: DesignTokens.Opacity.Candidate.selectedDetail).color
     }
 
     /// 角丸と曲線の枝で描くか(platinum と desk のほか)
@@ -260,6 +279,8 @@ extension HexColor {
 }
 
 extension RGB {
+    var hex: HexColor { HexColor(red: red, green: green, blue: blue) }
+
     var color: NSColor {
         NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
     }
