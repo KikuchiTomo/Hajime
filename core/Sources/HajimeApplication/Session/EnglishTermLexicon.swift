@@ -28,6 +28,10 @@ public final class EnglishTermLexicon: EnglishLexicon {
         base.isOftenerJapanese(word)
     }
 
+    public func hasImpossibleReading(_ word: String) -> Bool {
+        base.hasImpossibleReading(word)
+    }
+
     public func isListed(_ word: String) -> Bool {
         base.isListed(word) || !(terms.dictionary?.terms(forKeys: word).isEmpty ?? true)
     }

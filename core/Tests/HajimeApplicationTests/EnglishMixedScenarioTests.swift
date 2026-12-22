@@ -46,6 +46,23 @@ struct EnglishMixedScenarioTests {
         #expect((harness.note?.contains("もしかして") ?? false) == !isListed)
     }
 
+    @Test("R-02: 打ったもの全体がかなとして読み切れる英単語の綴りなら，日本語にする(「mouse」→ 申せ)．日本語の書き方としてありえない読み(file)と，文の中の語，利用者が英語にした語は英単語にする", arguments: [
+        ("mouse", "申せ", [String]()), ("file", "file", []), ("konomouseha", "このmouseは", []), ("mouse", "mouse", ["mouse"]),
+    ])
+    func wholeInputReadAsKana(keys: String, expected: String, englishWords: [String]) {
+        let converter = FakeConverter(["もうせ": [("申せ", nil)]])
+        converter.scores = ["もうせ": -40, "ふぃぇ": -40, "このもうせは": -60, "このでーたは": -10]
+        let lexicon = FakeLexicon(words: ["mouse", "file"])
+        var settings = DefaultSettings.settings
+        settings.wordLanguage.englishWords = englishWords
+        let harness = Harness(converter: converter, lexicon: lexicon, settings: settings)
+        harness.type(keys)
+        harness.settle()
+        #expect(harness.marked.text == expected)
+        harness.press(.enter)
+        #expect(harness.committed == expected)
+    }
+
     // MARK: - 英単語の綴りをそのまま打ったとき
 
     @Test("R-02: 子音で終わる英単語(「window」)は最後のキーが打ちかけで残るが，確定するときに英単語にする")
@@ -478,9 +495,10 @@ struct EnglishMixedScenarioTests {
         let converter = FakeConverter(["いちにち": [("一日", nil)]])
         converter.scores = ["みぢ": -24, "を": -8, "みぢを": -40, "ち": -11, "にち": -9, "いちにち": -12]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["midi", "chi"]))
+        // 1 語だけなら，日本語の書き方としてありうる読み(みぢか の途中)なので日本語にする
         harness.type("midi")
         harness.settle()
-        #expect(harness.marked.text == "midi")
+        #expect(harness.marked.text == "みぢ")
         harness.press(.enter)
         harness.type("midiwo")
         harness.settle()
@@ -489,7 +507,7 @@ struct EnglishMixedScenarioTests {
         harness.type("ichinichi")
         harness.settle()
         harness.press(.enter)
-        #expect(harness.committed == "midimidiを一日")
+        #expect(harness.committed == "みぢmidiを一日")
     }
 
     @Test("R-02: 日本語の語の途中(「ganbatte」の「nba」)を英単語にしない")

@@ -18,8 +18,10 @@ final class WordLanguageClassifier {
         self.settings = settings
     }
 
-    func language(of keys: String, context: WordLanguageContext, mode: WordLanguageJudge.Mode) -> WordLanguage {
-        let judge = WordLanguageJudge(settings: settings.current.wordLanguage, mode: mode, japaneseReadingLength: settings.current.englishSkipLength)
+    /// - Parameter isWholeInput: 打ったもの全体がこの語か(WordLanguageJudge.isWholeInput)
+    func language(of keys: String, context: WordLanguageContext, mode: WordLanguageJudge.Mode, isWholeInput: Bool = false) -> WordLanguage {
+        var judge = WordLanguageJudge(settings: settings.current.wordLanguage, mode: mode, japaneseReadingLength: settings.current.englishSkipLength)
+        judge.isWholeInput = isWholeInput
         if let light = evidenceWithoutConversion(for: keys, mode: mode) { return judge.decide(light, context: context) }
         return judge.decide(evidence(for: keys), context: context)
     }
@@ -72,8 +74,9 @@ final class WordLanguageClassifier {
                 || converter.candidates(for: reading).first.map { OffensiveWords.isOffensive(text: $0.text) } == true
         } ?? false
         let letters = keys.allSatisfy { $0.isASCII && $0.isLetter }
-        let evidence = WordLanguageJudge.Evidence(keys: keys, isEnglishWord: letters && lexicon.isWord(keys), reading: reading,
+        var evidence = WordLanguageJudge.Evidence(keys: keys, isEnglishWord: letters && lexicon.isWord(keys), reading: reading,
                                                   plausibilityPerCharacter: plausibility, isOffensive: offensive)
+        evidence.hasImpossibleReading = lexicon.hasImpossibleReading(keys)
         if cache.count >= DefaultSettings.maximumWordLanguageCache { cache = [:] }
         cache[keys] = evidence
         return evidence

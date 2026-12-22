@@ -532,9 +532,11 @@ final class EnglishWordCorrector {
     /// ローマ字入力では日本語を打つのが主なので，前が英語のとき(「Let's」のあと)と，利用者が英語にすると決めた語だけを英語にする
     /// (WordLanguageJudge の japaneseFirst)．打鍵が止まったときと変換・確定の前に呼ぶ．確定させたら true
     func freezeEnglishWord(in composition: inout Composition, context: WordLanguageContext) -> Bool {
-        guard let keys = wholeReadingKeys(of: composition),
-            classifier.language(of: keys, context: context, mode: .japaneseFirst) == .english else { return false }
         let start = composition.lastRegionStart
+        // 打ちかけの「n」で終わる語(「button」)の確定は，ほかの子音で終わる語(「window」)と同じに，全体でももっともらしさを見る
+        let isWholeInput = start.rawCount == 0 && composition.pending.isEmpty
+        guard let keys = wholeReadingKeys(of: composition),
+            classifier.language(of: keys, context: context, mode: .japaneseFirst, isWholeInput: isWholeInput) == .english else { return false }
         active = Correction(rawStart: start.rawCount, kanaStart: start.kanaCount, keys: keys, word: lexicon.spelling(of: keys) ?? keys)
         commit(into: &composition)
         return true

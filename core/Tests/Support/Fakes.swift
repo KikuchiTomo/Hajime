@@ -292,6 +292,9 @@ public final class FakeLexicon: EnglishLexicon {
     /// 日本語の書き方のほうが多く使われる語
     public var japaneseWords: Set<String> = []
     public func isOftenerJapanese(_ word: String) -> Bool { japaneseWords.contains(word) }
+    /// 読みが日本語の書き方としてありえない語
+    public var impossibleReadings: Set<String> = ["file", "save", "hello", "line"]
+    public func hasImpossibleReading(_ word: String) -> Bool { impossibleReadings.contains(word) }
     public func logRatio(of word: String) -> Double { logRatios[word] ?? DefaultSettings.uncountedEnglishWordLogRatio }
 
     /// OS のスペルチェッカーだけが知る語

@@ -331,6 +331,8 @@ public protocol EnglishLexicon: AnyObject {
     func isListed(_ word: String) -> Bool
     /// word をローマ字として読むと，日本語の文で英字の word より多く使われる漢字かひらがなの語(kawasaki → 川崎，samurai → 侍)になるか(R-02)
     func isOftenerJapanese(_ word: String) -> Bool
+    /// word をローマ字として読んだ読みが，日本語の書き方としてありえないか(「file」→ ふぃぇ，「hello」→ へっぉ．R-02)
+    func hasImpossibleReading(_ word: String) -> Bool
 }
 
 extension EnglishLexicon {
@@ -338,6 +340,7 @@ extension EnglishLexicon {
     public func logRatio(of word: String) -> Double { DefaultSettings.uncountedEnglishWordLogRatio }
     public func isListed(_ word: String) -> Bool { true }
     public func isOftenerJapanese(_ word: String) -> Bool { false }
+    public func hasImpossibleReading(_ word: String) -> Bool { false }
 }
 
 @MainActor
