@@ -294,6 +294,10 @@
         {
           "name": "appDrawsCandidates",
           "type": "bool?"
+        },
+        {
+          "name": "windowId",
+          "type": "string?"
         }
       ]
     },

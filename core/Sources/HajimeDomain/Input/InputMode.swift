@@ -70,9 +70,13 @@ public struct InputContext: Sendable, Equatable {
     /// 入力先で選んでいる文字を読んで単語の登録に渡せるか(ClientAction.openWordRegistration の word が nil)．
     /// Windows の古い DLL は読めないので，DLL が知らせたときだけ true にする
     public var canReadSelectionForRegistration: Bool
+    /// 入力先のウィンドウを見分ける値．中身に意味は無く，同じかどうかだけを比べる．分からなければ nil．
+    /// 1 つの InputSession で多くのウィンドウの入力を受ける OS(Linux)で，前のウィンドウの状態を持ち越さないために使う
+    public var windowID: String?
 
     public init(profile: AppProfile = .standard, isSecure: Bool = false, precedingText: String? = nil, applicationID: String? = nil,
-                canReplacePrecedingText: Bool = true, canOpenMenu: Bool = true, canReadSelectionForRegistration: Bool = true, isPrivate: Bool = false) {
+                canReplacePrecedingText: Bool = true, canOpenMenu: Bool = true, canReadSelectionForRegistration: Bool = true, isPrivate: Bool = false,
+                windowID: String? = nil) {
         self.profile = profile
         self.isSecure = isSecure
         self.isPrivate = isPrivate
@@ -81,6 +85,7 @@ public struct InputContext: Sendable, Equatable {
         self.canReplacePrecedingText = canReplacePrecedingText
         self.canOpenMenu = canOpenMenu
         self.canReadSelectionForRegistration = canReadSelectionForRegistration
+        self.windowID = windowID
     }
 }
 

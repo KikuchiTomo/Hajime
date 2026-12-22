@@ -199,16 +199,29 @@ std::string selectedText(fcitx::InputContext *inputContext, uint32_t maximum) {
     return selected;
 }
 
+// 入力先を見分ける値(入力先ごとに Fcitx 5 が作る番号)．Wayland の KDE では，ウィンドウごとに違う
+std::string windowOf(const fcitx::InputContext *inputContext) {
+    std::string result;
+    for (const uint8_t byte : inputContext->uuid()) {
+        constexpr char digits[] = "0123456789abcdef";
+        result += digits[byte >> 4];
+        result += digits[byte & 15];
+    }
+    return result;
+}
+
 // エンジンに渡す入力欄のようす．文字列と入力位置は，この値が生きているあいだ有効
 struct Field {
     std::string program;
+    std::string window;
     std::optional<std::string> preceding;
     std::optional<HajimeRect> caret;
     HajimeContext context{};
 
     Field(fcitx::InputContext *inputContext, uint32_t precedingLength, std::optional<HajimeRect> anchor)
-        : program(inputContext->program()), preceding(precedingText(inputContext, precedingLength)), caret(anchor) {
+        : program(inputContext->program()), window(windowOf(inputContext)), preceding(precedingText(inputContext, precedingLength)), caret(anchor) {
         context.application_id = program.c_str();
+        context.window_id = window.c_str();
         context.secure = isSecure(inputContext) ? 1 : 0;
         context.is_private = isPrivate(inputContext) ? 1 : 0;
         context.preceding_text = preceding ? preceding->c_str() : nullptr;

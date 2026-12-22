@@ -898,6 +898,8 @@ public enum DefaultSettings {
     public static let termWordCandidateOffset = 2
     /// ユーザー辞書の語の点数(対数尤度)．辞書の一般的な語より少し上に出る値(azooKey-Desktop と同じ)
     public static let userDictionaryWordCost: Float = -5
+    /// 読みのもっともらしさを求めるとき，読みの中で見る登録した語の数の上限．短い読みをたくさん登録していても，変換の回数が増えすぎないようにする
+    public static let maximumRegisteredWordsInReading = 4
 
     /// 設定の画面の，学習した内容の一覧に出す数の上限(新しく使ったものから)
     public static let maximumListedLearnedEntries = 5_000

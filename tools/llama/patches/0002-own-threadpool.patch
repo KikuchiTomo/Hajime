@@ -1,0 +1,59 @@
+--- a/ggml/src/ggml-cpu/ggml-cpu.cpp
++++ b/ggml/src/ggml-cpu/ggml-cpu.cpp
+@@ -99,6 +99,8 @@
+ struct ggml_backend_cpu_context {
+     int                 n_threads;
+     ggml_threadpool_t   threadpool;
++    ggml_threadpool_t   own_threadpool; // Hajime IME: used when no threadpool is attached, see ggml_backend_cpu_own_threadpool
++    int                 own_threads;
+ 
+     uint8_t *           work_data;
+     size_t              work_size;
+@@ -115,8 +117,28 @@
+     GGML_UNUSED(backend);
+ }
+ 
++// Hajime IME: without an attached threadpool, ggml_graph_compute creates and joins the threads for every graph. When other
++// processes compete for the cores, starting them can take longer than the computation. Keep one threadpool for the backend
++// instead. It is freed with the backend, and its threads sleep between two graphs (poll = 0).
++static ggml_threadpool_t ggml_backend_cpu_own_threadpool(struct ggml_backend_cpu_context * cpu_ctx) {
++#ifndef GGML_USE_OPENMP
++    if (cpu_ctx->n_threads != cpu_ctx->own_threads) {
++        ggml_threadpool_free(cpu_ctx->own_threadpool);
++        cpu_ctx->own_threadpool = NULL;
++        cpu_ctx->own_threads    = cpu_ctx->n_threads;
++        if (cpu_ctx->n_threads > 1) {
++            struct ggml_threadpool_params params = ggml_threadpool_params_default(cpu_ctx->n_threads);
++            params.poll = 0;
++            cpu_ctx->own_threadpool = ggml_threadpool_new(&params);
++        }
++    }
++#endif
++    return cpu_ctx->own_threadpool;
++}
++
+ static void ggml_backend_cpu_free(ggml_backend_t backend) {
+     struct ggml_backend_cpu_context * cpu_ctx = (struct ggml_backend_cpu_context *)backend->context;
++    ggml_threadpool_free(cpu_ctx->own_threadpool);
+     delete[] cpu_ctx->work_data;
+     delete cpu_ctx;
+     delete backend;
+@@ -170,7 +192,8 @@
+ static enum ggml_status ggml_backend_cpu_graph_compute(ggml_backend_t backend, struct ggml_cgraph * cgraph) {
+     struct ggml_backend_cpu_context * cpu_ctx = (struct ggml_backend_cpu_context *)backend->context;
+ 
+-    struct ggml_cplan cplan = ggml_graph_plan(cgraph, cpu_ctx->n_threads, cpu_ctx->threadpool);
++    ggml_threadpool_t threadpool = cpu_ctx->threadpool ? cpu_ctx->threadpool : ggml_backend_cpu_own_threadpool(cpu_ctx);
++    struct ggml_cplan cplan = ggml_graph_plan(cgraph, cpu_ctx->n_threads, threadpool);
+ 
+     if (cpu_ctx->work_size < cplan.work_size) {
+         delete[] cpu_ctx->work_data;
+@@ -225,6 +248,8 @@
+ 
+     ctx->n_threads           = GGML_DEFAULT_N_THREADS;
+     ctx->threadpool          = NULL;
++    ctx->own_threadpool      = NULL;
++    ctx->own_threads         = 0;
+     ctx->work_data           = NULL;
+     ctx->work_size           = 0;
+     ctx->abort_callback      = NULL;

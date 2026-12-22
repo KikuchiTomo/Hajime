@@ -487,6 +487,16 @@ mod tests {
             if path.starts_with('@') || path == "theme" {
                 continue;
             }
+            // ほかの OS だけで働く設定は，この OS の設定の画面に無い
+            let os = if cfg!(windows) { "win" } else { "linux" };
+            let elsewhere = guide.pages.iter().any(|page| {
+                page.set.iter().chain(&page.more).any(|name| name == path)
+                    && !page.only.is_empty()
+                    && page.only.iter().all(|only| only != os)
+            });
+            if elsewhere {
+                continue;
+            }
             let row = row(path);
             match setting.kind {
                 SettingKind::Toggle => {

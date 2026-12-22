@@ -28,7 +28,7 @@ use std::cell::RefCell;
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -1355,6 +1355,7 @@ impl TextService_Impl {
         self.inner.borrow_mut().privacy = target.is_some().then_some(privacy);
         // このスレッドで一度も入力位置を読めていなければ，入力先のウィンドウの中を基準にする
         let fallback = target.as_ref().and_then(window_fallback);
+        let window_id = target.as_ref().and_then(window_id);
         // エンジンはアプリの識別子だけを使う．入力欄の前の文字は読まない・送らない
         let context = {
             let mut inner = self.inner.borrow_mut();
@@ -1372,6 +1373,7 @@ impl TextService_Impl {
                 target: Some(info),
                 is_private: Some(privacy == Privacy::Private),
                 app_draws_candidates: None,
+                window_id,
             }
         };
         let pending = engine.send(RequestBody::Activate { session, context });
@@ -1519,6 +1521,7 @@ impl TextService_Impl {
             target: None,
             is_private: Some(field.privacy == Privacy::Private),
             app_draws_candidates: Some(app_draws_candidates),
+            window_id: window_id(context),
         }
     }
 
@@ -2889,13 +2892,21 @@ fn system_caret() -> Option<Rect> {
     })
 }
 
-/// 入力位置を読めないときの基準．入力先のウィンドウの矩形から作る(window_anchor)．ウィンドウが無ければ None
-fn window_fallback(context: &ITfContext) -> Option<Rect> {
+/// 入力先のウィンドウ
+fn active_window(context: &ITfContext) -> Option<HWND> {
     // SAFETY: context は TSF が渡した生きている文脈．GetWnd は入力先のウィンドウ(無ければ空)を返すだけ
     let window = unsafe { context.GetActiveView().and_then(|view| view.GetWnd()) }.ok()?;
-    if window.is_invalid() {
-        return None;
-    }
+    (!window.is_invalid()).then_some(window)
+}
+
+/// 入力先のウィンドウを見分ける値(エンジンは同じかどうかだけを比べる)
+fn window_id(context: &ITfContext) -> Option<String> {
+    active_window(context).map(|window| format!("{:x}", window.0 as usize))
+}
+
+/// 入力位置を読めないときの基準．入力先のウィンドウの矩形から作る(window_anchor)．ウィンドウが無ければ None
+fn window_fallback(context: &ITfContext) -> Option<Rect> {
+    let window = active_window(context)?;
     let mut bounds = RECT::default();
     // SAFETY: window は上で確かめたウィンドウ，bounds はこの呼び出しのあいだ生きている
     unsafe { GetWindowRect(window, &mut bounds) }.ok()?;
