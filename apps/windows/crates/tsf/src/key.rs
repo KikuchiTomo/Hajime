@@ -48,9 +48,6 @@ pub const VK_DBE_DBCSCHAR: u16 = 0xF4;
 pub const SCAN_LANG1: u16 = 0xF2;
 pub const SCAN_LANG2: u16 = 0xF1;
 
-/// アプリのメニューを動かさないために，割り当てた Alt を押しているあいだに送る，働きの無いキー(Windows が「割り当てなし」とする番号)
-pub const VK_MENU_MASK: u16 = 0xE8;
-
 /// 押したのが CapsLock のキーか．日本語の配列(106/109)では，Shift を押さない CapsLock(英数)のキーは VK_CAPITAL ではなく
 /// VK_DBE_ALPHANUMERIC になり，大文字のロックもかからない．CapsLock を割り当てている(assigned)ときは，それも CapsLock とみなす
 /// (割り当てていなければ，これまでどおり「英数」のキー)．Apple の JIS キーボードなどの「英数」(LANG2)は，CapsLock とは別のキー
