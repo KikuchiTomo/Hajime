@@ -243,7 +243,7 @@ static class Program {
             int interval = int.Parse(mode.Split('-')[1]); expected = "aabbbcdefgh"; int bad = 0;
             string page = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "edge_test.html");
             System.IO.File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>EDGETEST</title><textarea id=a autofocus></textarea><input id=b type=" + (mode.StartsWith("edgetext-") ? "text" : "password") + "><script>" +
-                "const a=document.getElementById('a'),b=document.getElementById('b');setInterval(()=>{document.title='EDGETEST a='+a.value.replace(/\\n/g,'/')+' b='+b.value.length+(b.value==='" + expected + "'?' same':' differ')+' f='+(document.activeElement.id||'none')},50);</script>");
+                "const a=document.getElementById('a'),b=document.getElementById('b');setInterval(()=>{document.title='EDGETEST a='+a.value.replace(/\\n/g,'/')+' b='+b.value.length+(b.value==='" + expected + "'?' same':' differ@'+[...b.value].findIndex((c,i)=>c!=='" + expected + "'[i])+([...b.value].sort().join('')===[...'" + expected + "'].sort().join('')?' 並びだけ違う':' 字が違う'))+' f='+(document.activeElement.id||'none')},50);</script>");
             string edge = new[] { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe" }[0];
             System.Diagnostics.Process.Start(edge, "--no-first-run --no-default-browser-check --user-data-dir=\"" + System.IO.Path.Combine(System.IO.Path.GetTempPath(), "edge_profile") + "\" --app=\"file:///" + page.Replace('\\', '/') + "\"");
             Thread.Sleep(12000);
