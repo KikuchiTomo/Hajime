@@ -467,6 +467,16 @@ impl Session {
         })
     }
 
+    /// 入力メニューの「再変換」．選んでいる文字を求められたら，結果の reconversion に入る(キーの「再変換」と同じ)
+    pub fn request_reconversion(&mut self, context: FieldContext) -> Output {
+        self.request(RESPONSE_TIMEOUT, |session| {
+            RequestBody::RequestReconversion {
+                session,
+                context: context.clone(),
+            }
+        })
+    }
+
     pub fn open_handwriting(&mut self, context: FieldContext) -> Output {
         self.request(RESPONSE_TIMEOUT, |session| RequestBody::OpenHandwriting {
             session,

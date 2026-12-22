@@ -1159,6 +1159,10 @@ pub enum RequestBody {
         session: u32,
         context: FieldContext,
     },
+    RequestReconversion {
+        session: u32,
+        context: FieldContext,
+    },
     Reconvert {
         session: u32,
         text: String,
@@ -1417,6 +1421,11 @@ impl fmt::Debug for RequestBody {
                 .finish(),
             Self::OpenPalette { session, context, .. } => f
                 .debug_struct("OpenPalette")
+                .field("session", session)
+                .field("context", context)
+                .finish(),
+            Self::RequestReconversion { session, context, .. } => f
+                .debug_struct("RequestReconversion")
                 .field("session", session)
                 .field("context", context)
                 .finish(),

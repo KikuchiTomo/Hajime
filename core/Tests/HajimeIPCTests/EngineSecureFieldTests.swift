@@ -104,6 +104,7 @@ struct EngineSecureFieldTests {
         let id = greeted()
         let session = try open(id)
         for body in [WireRequestBody.openHandwriting(session: session, context: Self.secure), .openPalette(session: session, context: Self.secure),
+                     .requestReconversion(session: session, context: Self.secure),
                      .reconvert(session: session, text: "仮名", reading: "かな", context: Self.secure)] {
             let edit = try send(body, from: id)
             #expect(edit.operations.isEmpty)

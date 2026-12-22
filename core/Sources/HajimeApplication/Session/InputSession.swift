@@ -1858,7 +1858,10 @@ public final class InputSession {
         case .openMenu:
             // 入力メニューを出せないアプリ(Windows の古い DLL)では，キーをアプリに渡す
             guard context.canOpenMenu else { return KeyResult(handled: false, actions: []) }
-            return KeyResult(handled: true, actions: commitAll() + [.openMenu])
+            let actions = commitAll()
+            // 確定した直後に開いたメニューの「再変換」でも，再変換のキーと同じく確定する前の変換に戻せるようにする
+            if undoableCommit == nil { undoableCommit = undoingCommit }
+            return KeyResult(handled: true, actions: actions + [.openMenu])
         // 入力モード
         case .japaneseMode: return switchMode(to: .japanese)
         case .directMode: return switchMode(to: .direct)
@@ -5477,8 +5480,25 @@ public final class InputSession {
         return render(context: context)
     }
 
+    /// 入力メニューの「再変換」．再変換のキーと同じく，確定した直後なら確定する前の変換に戻し，そうでなければ入力先の選んでいる文字を求める
+    /// (入力先を読めるのはアプリ側なので，読んだ文字は reconvert に渡してもらう)．組み立て中と，IME を使わないアプリでは何もしない．
+    /// 英数のときも使える．選んでいる文字を変換し直せたときだけ，日本語にする(reconvertInField)
+    public func requestReconversion(context: InputContext) -> [ClientAction] {
+        guard !context.isSecure else { return leaveForSecureField() }
+        return inField(context) {
+            withReading {
+                guard context.profile != .direct, !isComposing, !isPaletteOpen else { return [] }
+                undoingCommit = undoableCommit
+                undoableCommit = nil
+                defer { undoingCommit = nil }
+                let undone = undoCommit(.conversion, context: context)
+                return undone.handled ? undone.actions : [.requestReconversion]
+            }
+        }
+    }
+
     /// 再変換．入力先で選んでいる確定済みの文字(text)を読みに戻して変換し，分岐図か一覧を出す．
-    /// 読み(reading)はアプリ側が OS の機能で求めて渡す．渡されなければ transcriber で求める．
+    /// 読み(reading)はアプリ側が OS の機能で求めて渡す．渡されなければ transcriber で求める．どちらも無ければ，かなだけの文字に限り，その文字を読みにする．
     /// 読みが求められない・長すぎる・かなも漢字も無い・組み立て中なら何もしない(アプリ側は，始まらなければキーをアプリに渡す)．Esc で元の文字に戻す(reconverting)
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
@@ -5490,15 +5510,18 @@ public final class InputSession {
         withReading {
             undoableCommit = nil
             guard !hasComposition, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength, ReconvertibleText.contains(text) else { return [] }
-            let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
+            let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? text)
             guard !reading.isEmpty, reading.count <= DefaultSettings.maximumReconversionLength,
                   reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0 == "ー" }) else { return [] }
+            // 英数のとき(入力メニューから)は，候補を選ぶキーが効くよう日本語にする
+            let modeActions: [ClientAction] = mode == .direct ? [.selectMode(.japanese)] : []
+            mode = .japanese
             composition = newComposition()
             composition.insertKana(reading)
             let result = convert(withoutLearning: false, context: context)
             // 変換に入れなかった(読みのまま)ときも，Esc で元の文字に戻せるようにする
             reconverting = text
-            return result.actions
+            return modeActions + result.actions
         }
     }
 

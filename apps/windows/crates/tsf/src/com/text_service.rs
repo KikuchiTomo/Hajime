@@ -111,6 +111,8 @@ struct Inner {
     late_since: Option<Instant>,
     atoms: Vec<(Appearance, u32)>,
     caret: Option<Rect>,
+    /// 入力メニューを出す直前に，入力先で選んでいた範囲(文字は読まずに，範囲だけを持つ)．メニューを閉じたら捨てる
+    menu_selection: Option<(ITfContext, ITfRange)>,
     /// 候補のウィンドウをそろえる字．そろえる字を添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる
     panel_anchor: PanelAnchor,
     timer: usize,
@@ -1625,6 +1627,66 @@ impl TextService_Impl {
         self.send_menu_edit(|session, context| RequestBody::OpenPalette { session, context });
     }
 
+    /// 入力メニューを出す直前に，選んでいる範囲を覚える．選んでいない・秘密の欄・読めないときは覚えない
+    fn remember_menu_selection(&self) {
+        let client_id = self.inner.borrow().client_id;
+        let selection = self.focused_context().and_then(|(context, ..)| {
+            selected_range(&context, client_id).map(|range| (context, range))
+        });
+        self.inner.borrow_mut().menu_selection = selection;
+    }
+
+    /// 入力メニューの「再変換」．キーの「再変換」と同じ要求をエンジンに送る(選んでいる文字は，エンジンに求められたときに読む)．
+    /// メニューを出したことで選択が外れていれば，出す直前の範囲を選び直してから送る．選び直せなければ，選んでいないときと同じになる
+    fn reconvert_from_menu(&self) {
+        if self.inner.borrow().session.is_none() {
+            self.ensure_session();
+        }
+        let remembered = self.inner.borrow_mut().menu_selection.take();
+        let focused = self.focused_context().map(|(context, ..)| context);
+        // 注目している文書がほかに移っていれば，覚えた範囲は使わない．メニューが前に出ていて注目している文書が無ければ，出す前の文書に送る
+        let context = match (focused, remembered) {
+            (Some(focused), Some((context, range))) if focused == context => {
+                self.restore_selection(&context, range);
+                context
+            }
+            (Some(focused), _) => focused,
+            (None, Some((context, range))) => {
+                self.restore_selection(&context, range);
+                context
+            }
+            (None, None) => return,
+        };
+        let (engine, session) = {
+            let inner = self.inner.borrow();
+            (inner.engine.clone(), inner.session)
+        };
+        self.send_edit(&context, engine, session, |session, context| {
+            RequestBody::RequestReconversion { session, context }
+        });
+    }
+
+    /// 選択が外れていれば range を選び直す．選んでいる文字があれば，利用者の今の選択なので変えない
+    fn restore_selection(&self, context: &ITfContext, range: ITfRange) {
+        let client_id = self.inner.borrow().client_id;
+        let target = context.clone();
+        let _ = edit_session::request(
+            context,
+            client_id,
+            TF_ES_SYNC | TF_ES_READWRITE,
+            move |ec| {
+                let empty = match selection_range(ec, &target)? {
+                    Some(current) => unsafe { current.IsEmpty(ec)? }.as_bool(),
+                    None => true,
+                };
+                if empty {
+                    set_selection(ec, &target, &range)?;
+                }
+                Ok(())
+            },
+        );
+    }
+
     /// 入力メニューから，文書を書き換えられる要求をエンジンに送る．セッションが無ければ先に作る
     fn send_menu_edit(&self, make: impl FnOnce(u32, FieldContext) -> RequestBody) {
         if self.inner.borrow().session.is_none() {
@@ -1860,6 +1922,26 @@ impl langbar::Actions for MenuActions {
     fn open_palette(&self) {
         if let Some(service) = Self::active() {
             service.open_palette();
+        }
+    }
+
+    fn remember_selection(&self) {
+        if let Some(service) = Self::active() {
+            service.remember_menu_selection();
+        }
+    }
+
+    fn forget_selection(&self) {
+        if let Some(service) = Self::active() {
+            // 範囲を手放すのは，借用を返してから(入力先の処理が動くことがあるため)
+            let forgotten = service.inner.borrow_mut().menu_selection.take();
+            drop(forgotten);
+        }
+    }
+
+    fn reconvert(&self) {
+        if let Some(service) = Self::active() {
+            service.reconvert_from_menu();
         }
     }
 
@@ -2422,6 +2504,28 @@ fn read_selection(
             return Ok(());
         }
         *output.borrow_mut() = Some(String::from_utf16_lossy(&buffer));
+        Ok(())
+    });
+    selected.take()
+}
+
+/// 入力先で選んでいる範囲．選んでいない・秘密の欄・読めないときは None．文字は読まない
+fn selected_range(context: &ITfContext, client_id: u32) -> Option<ITfRange> {
+    let selected = Rc::new(RefCell::new(None));
+    let output = selected.clone();
+    let target = context.clone();
+    let _ = edit_session::request(context, client_id, TF_ES_SYNC | TF_ES_READ, move |ec| {
+        let Some(range) = selection_range(ec, &target)? else {
+            return Ok(());
+        };
+        if unsafe { range.IsEmpty(ec)? }.as_bool() {
+            return Ok(());
+        }
+        let start = unsafe { range.Clone()? };
+        unsafe { start.Collapse(ec, TF_ANCHOR_START)? };
+        if input_scope::privacy(ec, &target, &start) != Privacy::Secure {
+            *output.borrow_mut() = Some(range);
+        }
         Ok(())
     });
     selected.take()
