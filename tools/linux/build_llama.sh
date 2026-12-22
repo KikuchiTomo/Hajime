@@ -6,6 +6,7 @@
 # CPU の命令ごとに libggml-cpu-*.so を作り，エンジンは libllama.so と同じ場所から合うものを実行時に選んで読む(GGML_BACKEND_DL)．
 # OpenMP は使わない(ggml のスレッドプールを使い，OpenMP のランタイムを配らない)．作り方は Windows(tools/windows/build_llama.ps1)と同じ．
 # 版を変えるときは，tools/windows/build_llama.ps1 と，AzooKeyKanaKanjiConverter の Sources/llama.cpp のヘッダーと，macOS で使う xcframework の版を合わせる．
+# ソースには tools/llama/patches の差分を当てる．
 #
 # 使い方: tools/linux/build_llama.sh <出力の場所>
 set -eu
@@ -30,6 +31,12 @@ if [ "$actual" != "$commit" ]; then
   echo "llama.cpp のコミットが違います: $actual" >&2
   exit 1
 fi
+# Hajime IME の追加の差分を当てる(tools/llama/patches．Windows と同じもの)．当たらなければここで失敗する
+patches=$(CDPATH= cd -- "$(dirname -- "$0")/../llama/patches" && pwd)
+for patch in "$patches"/*.patch; do
+  echo "差分を当てます: $(basename "$patch")"
+  git -C "$source" apply "$patch"
+done
 
 # 実行時にほかのライブラリを，自分と同じ場所から探す($ORIGIN)．エンジンと同じフォルダに置けば，LD_LIBRARY_PATH は要らない
 cmake -S "$source" -B "$build" -G Ninja \

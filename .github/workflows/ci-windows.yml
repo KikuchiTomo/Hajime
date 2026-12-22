@@ -10,6 +10,7 @@ on:
       - "protocol/**"
       - "design/tokens/**"
       - "tools/windows/**"
+      - "tools/llama/**"
       - "LICENSES/**"
       - "THIRD_PARTY_NOTICES*"
       - ".github/workflows/ci-windows.yml"
@@ -162,7 +163,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1') }}
+          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
       - if: steps.llama.outputs.cache-hit != 'true'
         run: tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\llama"
         shell: pwsh
@@ -172,7 +173,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1') }}
+          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
       - run: |
           "LLAMA_DIR=$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
