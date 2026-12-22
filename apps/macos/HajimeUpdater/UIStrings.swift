@@ -25,7 +25,7 @@ enum UIStrings {
 
     // 「更新を自動で確認」の通知
     static let noticeTitle = "Hajime IME の新しいバージョンがあります"
-    static func noticeBody(_ version: ReleaseVersion) -> String { "v\(version) が出ています。選ぶと「更新を確認」を開きます。" }
+    static func noticeBody(_ version: ReleaseVersion) -> String { "v\(version) を利用できます。通知を選択すると「更新を確認」を開きます。" }
 
     static let failed = "更新できませんでした"
     static let openDownloadPage = "ダウンロードページを開く"

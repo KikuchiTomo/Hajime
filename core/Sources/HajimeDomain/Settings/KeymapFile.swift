@@ -25,18 +25,18 @@ public struct KeymapFile: Sendable, Equatable {
         case unsupportedCommand
         /// 状態では効かないコマンド
         case unavailableCommand
-        /// 行の数の上限を超えた
+        /// 行数の上限を超えた
         case overLimit
 
         /// 利用者に見せる理由
         public var label: String {
             switch self {
-            case .malformedRow: "形が合わない"
+            case .malformedRow: "形式が正しくない"
             case .unsupportedState: "対応していない状態"
             case .unsupportedKey: "対応していないキー"
             case .unsupportedCommand: "対応していないコマンド"
-            case .unavailableCommand: "その状態では効かないコマンド"
-            case .overLimit: "行の数の上限を超えた"
+            case .unavailableCommand: "その状態では使えないコマンド"
+            case .overLimit: "行数の上限を超えた"
             }
         }
     }
@@ -69,7 +69,7 @@ public struct KeymapFile: Sendable, Equatable {
         Reason.allCases.compactMap { reason in
             let count = skipped.filter { $0.reason == reason }.count
             return count == 0 ? nil : "\(reason.label) \(count) 行"
-        }.joined(separator: "，")
+        }.joined(separator: "、")
     }
 
     // MARK: 読む

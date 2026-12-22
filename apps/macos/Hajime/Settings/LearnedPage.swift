@@ -22,8 +22,6 @@ struct LearnedPage: View {
                     tableHeight: DesignTokens.Size.Settings.userDictionaryTableHeight
                 )
                 .readOnly()
-            } footer: {
-                Text(UIStrings.Learned.note).font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

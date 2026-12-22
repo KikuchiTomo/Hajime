@@ -19,8 +19,6 @@ struct MacroShortcutsView: View {
             }
         } header: {
             Text(Extras.macroShortcuts)
-        } footer: {
-            Text(Extras.macroShortcutsDetail).font(.caption).foregroundStyle(.secondary)
         }
     }
 

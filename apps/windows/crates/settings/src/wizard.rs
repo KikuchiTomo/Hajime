@@ -263,15 +263,15 @@ const SEPARATE_ROWS: [(&str, &str, &str); 2] = [
 const APP_MODES: &[Info] = &[
     Info {
         mark: Mark::Direct,
-        title: "IME をオフ",
+        title: "IME オフ",
     },
     Info {
         mark: Mark::Japanese,
-        title: "IME をオン",
+        title: "IME オン",
     },
     Info {
         mark: Mark::Both,
-        title: "IME のオンオフを記憶",
+        title: "IME のオン・オフを記憶",
     },
 ];
 
