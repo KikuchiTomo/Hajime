@@ -2,8 +2,6 @@
 
 //! 押せるものの一覧と，キーボードで移る順，読み上げの要素．見本は，見出しをつないだ 1 つの要素にする(見本の文字だけで，利用者の入力は含まない)
 
-use super::contents::Line;
-use super::side::Kind;
 use super::*;
 use uia::{Act, Node, Role};
 
@@ -16,20 +14,12 @@ const NODE_PAGE: i32 = 2;
 /// 押せるものの番号
 fn id(target: Target) -> i32 {
     let (kind, index) = match target {
-        Target::Contents => (1, 0),
-        Target::SkipChapter => (1, 1),
         Target::Finish => (1, 2),
         Target::Back => (1, 3),
         Target::Next => (1, 4),
         Target::Quick => (1, 5),
         Target::EditPlace => (1, 6),
         Target::Details => (1, 7),
-        Target::Again => (1, 8),
-        Target::Key => (1, 9),
-        Target::CloseContents => (1, 10),
-        Target::Play(Play::Watch) => (1, 11),
-        Target::Play(Play::Keys) => (1, 12),
-        Target::Play(Play::Try) => (1, 13),
         Target::AddInput => (1, 14),
         Target::Dot(index) => (2, index),
         Target::Chapter(index) => (3, index),
@@ -39,10 +29,7 @@ fn id(target: Target) -> i32 {
         Target::Slider(row) => (7, row),
         Target::Menu(row) => (8, row),
         Target::Edit(row) => (9, row),
-        Target::Related(index) => (10, index),
         Target::MenuItem(index) => (11, index),
-        Target::Still(index) => (12, index),
-        Target::ContentsPage(index) => (13, index),
     };
     kind * KIND + index as i32
 }
@@ -50,26 +37,7 @@ fn id(target: Target) -> i32 {
 impl Wizard {
     /// 今の画面の押せるものと場所(ウィンドウの座標)
     pub(super) fn targets(&self) -> Vec<(Target, Rect)> {
-        if self.contents_open {
-            let pages = self
-                .contents_lines()
-                .into_iter()
-                .filter_map(|(line, rect)| match line {
-                    Line::Page(page) => Some((Target::ContentsPage(page), rect)),
-                    Line::Chapter(_) => None,
-                });
-            return std::iter::once((Target::CloseContents, self.close_button()))
-                .chain(pages)
-                .collect();
-        }
-        let mut targets = self.side_targets();
-        targets.extend(
-            self.stage_buttons()
-                .into_iter()
-                .map(|button| (button.target, button.rect)),
-        );
-        targets.extend(self.key_target().map(|(_, rect)| (Target::Key, rect)));
-        targets
+        self.side_targets()
     }
 
     /// Tab で移る順: 設定，戻る・次へ，一覧など，見本のボタン．選択肢のまとまりは，選んでいるものに 1 回だけ止まる
@@ -130,41 +98,16 @@ impl Wizard {
         let ui = &self.guide.ui;
         let title = |page: usize| self.guide.pages[page].title.clone();
         match target {
-            Target::Contents => ui.list.clone(),
-            Target::SkipChapter => ui.skip_chapter.clone(),
-            Target::Finish => ui.finish.clone(),
+            Target::Finish => self.close_label().to_string(),
             Target::Back => ui.back.clone(),
             Target::Next => self.next_label().to_string(),
-            Target::Quick | Target::AddInput => {
-                let kind = if target == Target::Quick {
-                    Kind::Quick
-                } else {
-                    Kind::AddInput
-                };
-                let (name, note) = self.action_texts(&kind);
-                format!("{name} {note}")
+            Target::Quick => format!("{} {}", ui.quick, ui.quick_note),
+            Target::AddInput if self.input_failed => {
+                format!("{} {}", ui.add_input, ui.add_input_failed)
             }
+            Target::AddInput => format!("{} {}", ui.add_input, ui.add_input_note),
             Target::Details => ui.details.clone(),
-            Target::Again => ui.again.clone(),
-            Target::CloseContents => ui.close.clone(),
-            Target::Play(Play::Watch) => ui.play.clone(),
-            Target::Play(Play::Keys) => ui.keys.clone(),
-            Target::Play(Play::Try) => match &self.current_page().try_input {
-                Some(trial) => format!(
-                    "{} {} {} {}",
-                    ui.try_input,
-                    ui.example,
-                    trial.input,
-                    self.guide.plain(&trial.text)
-                ),
-                None => ui.try_input.clone(),
-            },
-            Target::Key => {
-                let key = self.key_target().map(|(key, _)| key).unwrap_or_default();
-                format!("{} {key}", self.caption())
-            }
-            Target::Still(index) => format!("{} {}", ui.scene, index + 1),
-            Target::Dot(page) | Target::ContentsPage(page) => title(page),
+            Target::Dot(page) => title(page),
             Target::Chapter(chapter) => self.guide.chapters[chapter].name.clone(),
             Target::Choice(row, index) => format!(
                 "{} {}",
@@ -191,12 +134,6 @@ impl Wizard {
                 .link
                 .as_ref()
                 .map_or(String::new(), |place| self.place_text(place)),
-            Target::Related(index) => self
-                .current_page()
-                .see
-                .get(index)
-                .and_then(|id| self.guide.page_index(id))
-                .map_or(String::new(), title),
         }
     }
 
@@ -204,6 +141,19 @@ impl Wizard {
     pub(super) fn place_text(&self, place: &str) -> String {
         let title = self.guide.places.get(place).map_or("", String::as_str);
         self.guide.ui.edit_in.replace("%@", title)
+    }
+
+    /// 入力ソースに足したあとの案内．確かめられない環境では読まない
+    fn input_note(&self) -> Option<String> {
+        let ui = &self.guide.ui;
+        match self.input_state {
+            InputState::Unknown | InputState::Missing => None,
+            InputState::NeedsLogin => Some(ui.input_needs_login.clone()),
+            InputState::Added => Some(match self.input.switch_key() {
+                Some(key) => format!("{} {}", ui.input_added, ui.input_switch.replace("%@", key)),
+                None => ui.input_added.clone(),
+            }),
+        }
     }
 
     fn node(&self, id: i32, role: Role, name: String, rect: &Rect) -> Node {
@@ -260,19 +210,7 @@ impl Wizard {
                 expanded: Some(self.details_open),
                 ..base(Role::Button)
             },
-            Target::Play(play) => Node {
-                selected: Some(self.play == play),
-                ..base(Role::RadioButton)
-            },
-            Target::Still(index) => Node {
-                selected: Some(self.stills.get(index) == Some(&self.frame)),
-                ..base(Role::RadioButton)
-            },
             Target::Dot(page) => Node {
-                selected: Some(page == self.page),
-                ..base(Role::ListItem)
-            },
-            Target::ContentsPage(page) => Node {
                 selected: Some(page == self.page),
                 ..base(Role::ListItem)
             },
@@ -282,45 +220,43 @@ impl Wizard {
 
     pub(super) fn nodes(&self) -> Vec<Node> {
         let mut nodes = Vec::new();
-        if !self.contents_open {
-            // ページの見出しと説明
-            let page = self.current_page();
-            let layout = self.side_layout();
-            let mut text = format!("{} {}", page.title, self.guide.plain(&page.body));
-            if page.kind == Some(PageKind::Ready) {
-                if let Some(note) = self.input_note() {
-                    text.push(' ');
-                    text.push_str(&note);
-                }
-            }
-            for note in self.page_notes() {
+        // ページの見出しと説明
+        let page = self.current_page();
+        let layout = self.side_layout();
+        let mut text = format!("{} {}", page.title, self.guide.plain(&page.body));
+        if page.kind == Some(PageKind::Ready) {
+            if let Some(note) = self.input_note() {
                 text.push(' ');
                 text.push_str(&note);
             }
-            for operation in &page.ops {
-                let keys: Vec<&str> = operation
-                    .key
-                    .split('+')
-                    .map(|key| self.guide.key_label(key, values::SWITCH_SEPARATE))
-                    .collect();
-                text.push_str(&format!(" {} {}", keys.join("+"), operation.text));
-            }
-            nodes.push(self.node(NODE_PAGE, Role::Document, text, &layout.title));
-            // 見本は，動きを見なくても分かるよう，場面の見出しを順に読む
-            let mut captions: Vec<String> = Vec::new();
-            for frame in &self.frames {
-                let caption = self.guide.plain(&frame.caption);
-                if !caption.is_empty() && captions.last() != Some(&caption) {
-                    captions.push(caption);
-                }
-            }
-            nodes.push(self.node(
-                NODE_DEMO,
-                Role::Document,
-                format!("{} {}", self.guide.ui.demo, captions.join("、")),
-                &Rect::new(0.0, 0.0, board::STAGE_WIDTH, board::HEIGHT),
-            ));
         }
+        for note in self.guide.notes(page) {
+            text.push(' ');
+            text.push_str(&note);
+        }
+        for operation in &page.ops {
+            let keys: Vec<&str> = operation
+                .key
+                .split('+')
+                .map(|key| self.guide.key_label(key, values::SWITCH_SEPARATE))
+                .collect();
+            text.push_str(&format!(" {} {}", keys.join("+"), operation.text));
+        }
+        nodes.push(self.node(NODE_PAGE, Role::Document, text, &layout.title));
+        // 見本は，動きを見なくても分かるよう，場面の見出しを順に読む
+        let mut captions: Vec<String> = Vec::new();
+        for frame in &self.frames {
+            let caption = self.guide.plain(&frame.caption);
+            if !caption.is_empty() && captions.last() != Some(&caption) {
+                captions.push(caption);
+            }
+        }
+        nodes.push(self.node(
+            NODE_DEMO,
+            Role::Document,
+            format!("{} {}", self.guide.ui.demo, captions.join("、")),
+            &Rect::new(0.0, 0.0, board::STAGE_WIDTH, board::HEIGHT),
+        ));
         nodes.extend(
             self.targets()
                 .iter()
@@ -381,8 +317,6 @@ mod tests {
     #[test]
     fn 読み上げの番号は重ならない() {
         let mut ids: Vec<i32> = [
-            Target::Contents,
-            Target::SkipChapter,
             Target::Finish,
             Target::Back,
             Target::Next,
@@ -390,12 +324,6 @@ mod tests {
             Target::AddInput,
             Target::EditPlace,
             Target::Details,
-            Target::Again,
-            Target::Key,
-            Target::CloseContents,
-            Target::Play(Play::Watch),
-            Target::Play(Play::Keys),
-            Target::Play(Play::Try),
         ]
         .into_iter()
         .map(id)
@@ -403,7 +331,6 @@ mod tests {
         for index in 0..76 {
             ids.extend([
                 id(Target::Dot(index)),
-                id(Target::ContentsPage(index)),
                 id(Target::Choice(index % 12, index % 10)),
                 id(Target::Theme(1, index)),
             ]);

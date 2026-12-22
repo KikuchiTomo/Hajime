@@ -19,6 +19,9 @@
     "pages": "ページ",
     "seen": "閲覧済み",
     "quick": "推奨設定で開始",
+    "later": "あとで設定する",
+    "recommended": "推奨",
+    "edit": "編集",
     "quickNote": "すべての項目に推奨の値を適用し、設定を省略します。",
     "addInput": "入力ソースに追加",
     "addInputNote": "Hajime IME は、入力ソースに未登録です。追加後に日本語を入力できます。",
@@ -126,7 +129,7 @@
         { "value": "thumbShift", "label": "親指シフト入力", "note": "文字キーと親指キーの同時打鍵" }
       ]
     },
-    "liveConversion": { "kind": "toggle", "label": "ライブ変換" },
+    "liveConversion": { "kind": "toggle", "label": "ライブ変換", "options": [{ "value": "true", "label": "ライブ変換を使用" }, { "value": "false", "label": "使用しない" }] },
     "candidatePresentation": {
       "kind": "pick",
       "label": "候補の表示",
@@ -541,9 +544,10 @@
       "title": "ライブ変換",
       "body": "ライブ変換は、入力中の文字を自動で漢字に変換します。",
       "look": "doc",
-      "set": ["liveConversion"],
+      "set": ["liveConversion", "liveConversionDelay"],
+      "cards": true,
+      "more": ["liveConversionSkipLength"],
       "ops": [{ "key": "Space", "text": "変換" }, { "key": "Enter", "text": "確定" }, { "key": "Esc", "text": "取り消し" }],
-      "see": ["live-timing"],
       "try": { "input": "kyouhaiitenkidesune", "text": "入力の停止後に自動で変換" },
       "scenes": [
         {
@@ -571,7 +575,7 @@
       "title": "候補の表示",
       "body": "候補は、Space での変換時に 3 種類の形式で表示できます。",
       "look": "doc",
-      "set": ["candidatePresentation"],
+      "set": ["candidatePresentation", "initialFocus"],
       "cards": true,
       "ops": [{ "key": "Space", "text": "変換・次の候補" }, { "key": "Enter", "text": "確定" }],
       "see": ["tree", "grid"],
@@ -633,6 +637,7 @@
       "chapter": "start",
       "title": "更新を自動で確認",
       "body": "更新は、1 日に 1 回まで haji.men に接続して確認されます。入力した文字は送信されません。",
+      "notice": "1 日に 1 回まで haji.men に接続します。",
       "set": ["checksForUpdates"],
       "show": { "checksForUpdates": true },
       "scenes": [
@@ -660,27 +665,6 @@
         {
           "steps": [
             { "cap": "設定画面を開くキー", "key": ["Ctrl", "Opt", ","], "p": { "k": "form", "title": "Hajime IME の設定", "rows": [["ライブ変換", "(on)"], ["候補の表示", "ツリー表示"], ["初期設定", "[機能の紹介を表示]"]], "hot": 2 }, "ms": 3200 }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "live-timing",
-      "chapter": "type",
-      "title": "ライブ変換の待ち時間",
-      "body": "ライブ変換は、入力の停止から一定時間後に実行されます。",
-      "look": "chat",
-      "bubble": "明日の遠足、楽しみ。",
-      "set": ["liveConversionDelay", "liveConversionSkipLength"],
-      "see": ["live"],
-      "try": { "input": "asitahaharerukana", "text": "入力の停止後に自動で変換" },
-      "scenes": [
-        {
-          "steps": [
-            { "cap": "文字を入力", "type": "asitahaharerukana" },
-            { "cap": "入力の停止から {{liveConversionDelay}} 秒", "meter": "liveConversionDelay" },
-            { "cap": "漢字に変換", "m": "明日は晴れるかな", "ms": 1500 },
-            { "key": "Enter", "c": "明日は晴れるかな", "ms": 900 }
           ]
         }
       ]
@@ -1278,7 +1262,7 @@
       "chapter": "choose",
       "title": "矢印キーでの選択",
       "body": "ツリー表示の文節は ← →、候補は ↑ ↓ で選択できます。",
-      "set": ["initialFocus", "numberKeySelection"],
+      "set": ["numberKeySelection"],
       "more": ["branchStartsOnTrunk", "convertingArrowStyle"],
       "ops": [{ "key": "Left", "text": "前の文節" }, { "key": "Right", "text": "次の文節" }, { "key": "Up", "text": "前の候補" }, { "key": "Down", "text": "次の候補" }],
       "try": { "input": "hanawomiru", "text": "変換後に矢印キーで選択" },

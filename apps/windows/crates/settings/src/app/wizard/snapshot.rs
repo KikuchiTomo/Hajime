@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! すべてのページを PNG に書き出す(--setup --render-snapshots <書き出し先>)．動きを減らす設定で見せる 1 コマを，
-//! 明るい・暗い・高コントラストの見た目で描く．一覧と，詳細設定を開いたページも描く．見本の値で開くので，利用者の設定は読まない
+//! 明るい・暗い・高コントラストの見た目で描く．詳細設定を開いたページも描く．見本の値で開くので，利用者の設定は読まない
 
 use super::super::ffi::d2d;
 use super::*;
@@ -38,9 +38,6 @@ impl Wizard {
                     self.write_snapshot(&directory.join(format!("{id}-details-{name}.png")));
                 }
             }
-            self.enter(0);
-            self.contents_open = true;
-            self.write_snapshot(&directory.join(format!("contents-{name}.png")));
         }
     }
 

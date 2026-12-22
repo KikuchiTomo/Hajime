@@ -644,7 +644,7 @@ impl Wizard {
             } else {
                 (
                     Color::from(parts::KEYCAP).with_alpha(shade::STAGE_BUTTON),
-                    self.stage_text(),
+                    Color::from(self.theme.palette.text),
                 )
             };
             canvas.fill_round(chip, chip.height / 2.0, fill);
@@ -669,14 +669,6 @@ impl Wizard {
                 TextLayout::LINE,
             );
         }
-    }
-
-    /// 舞台の上の文字の色
-    fn stage_text(&self) -> Color {
-        if self.theme.high_contrast {
-            return Color::from(self.theme.palette.text);
-        }
-        Color::from(stage::colors(&self.guide.chapters[self.chapter()].color).text)
     }
 
     /// OS の通知．on が false なら，まだ出ていない
@@ -947,7 +939,7 @@ impl Wizard {
     /// パソコンの中だけで AI が動く様子．on は 0 読み，1 解析中，2 候補を選んだところ
     fn paint_ai(&self, canvas: &mut dyn Canvas, source: &Value, area: Rect) {
         let step = count(source, "on");
-        let color = self.stage_text();
+        let color = Color::from(self.theme.palette.text);
         let (readings, words) = (texts(source.get("a")), texts(source.get("b")));
         let pad = board::CARD_PADDING * 2.0;
         let gap = space::GROUP;
@@ -1074,7 +1066,7 @@ impl Wizard {
     }
 
     fn paint_privacy(&self, canvas: &mut dyn Canvas, area: Rect) {
-        let color = self.stage_text();
+        let color = Color::from(self.theme.palette.text);
         let height = board::SCREEN_LABEL_WIDTH;
         let rect = centered(area, board::ILLUSTRATION_WIDTH, height, false);
         let computer = Rect::new(
@@ -1122,7 +1114,7 @@ impl Wizard {
 
     /// 2 台のパソコンと共有フォルダ．on が 1 なら，2 台目にも同じ設定がある
     fn paint_sync(&self, canvas: &mut dyn Canvas, source: &Value, area: Rect) {
-        let color = self.stage_text();
+        let color = Color::from(self.theme.palette.text);
         let items = texts(source.get("a"));
         let items: Vec<&str> = items.iter().map(String::as_str).collect();
         let synced = count(source, "on") > 0;

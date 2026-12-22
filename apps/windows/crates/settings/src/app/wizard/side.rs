@@ -1,28 +1,29 @@
 #![forbid(unsafe_code)]
 
-//! 右側: 章の名前と一覧・章をスキップ・終了，見出しと説明，設定，操作と関連する項目，進み具合の点と戻る・次へ
+//! 右側: 章の中の番号と題，設定，進み具合の点と足元のボタン．置く文字は，題と設定の名前とボタンだけにする
 
 use super::super::page::scrollbar;
 use super::super::paint::{self, ButtonKind, Canvas, Measure, State, TextLayout, TextStyle};
 use super::super::theme::Color;
 use super::*;
+use crate::pages::Page as SettingsPage;
 use tokens::opacity::onboarding as shade;
 use tokens::size::part;
 
 /// 名前の行の高さ
 const LINE: f32 = size::BODY_LINE_HEIGHT;
 const NOTE_LINE: f32 = size::NOTE_LINE_HEIGHT;
+/// テーマのカードの見本の高さ
+const SWATCH_HEIGHT: f32 = board::FIELD_HEIGHT;
 /// メニューの影のにじみの輪の数
 const MENU_SHADOW_RINGS: usize = 4;
-/// 並べたボタンで出す選択肢の数と，文字の数の上限(これより多ければメニューにする)
-const SEGMENTS: usize = 4;
-const SEGMENT_LETTERS: usize = 14;
 
 /// ページの中の置き場所(content の座標は，スクロールする領域の左上から)
 pub(super) struct Layout {
     pub counter: Rect,
     pub title: Rect,
-    pub body: Rect,
+    /// 選ぶ前に知らせること(通信など．無ければ高さ 0)
+    pub notice: Rect,
     /// スクロールする領域(ウィンドウの座標)
     pub viewport: Rect,
     parts: Vec<Part>,
@@ -43,23 +44,17 @@ pub(super) enum Kind {
     /// 選択肢のカード(行，番号)
     Card(usize, usize),
     Theme(usize, usize),
-    /// 設定の行の背景と名前
+    /// 設定の行の背景とアイコンと名前
     Row(usize),
     Switch(usize),
     Slider(usize),
     Menu(usize),
-    /// 並べたボタンの背景と，その中の 1 つ
-    SegmentTrack,
-    Segment(usize, usize),
-    /// 設定の画面で編集する行の右の文
-    Edit(String),
+    /// 設定の画面で編集する行のボタン
+    Edit,
+    /// 設定の画面のページの名前の行
+    Place(String),
     Details,
     Note(String),
-    Heading(String),
-    /// 操作(ops の番号)
-    Operation(usize),
-    /// 関連する項目(see の番号)
-    Related(usize),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -71,25 +66,43 @@ pub(super) struct Part {
 
 /// スクロールする領域の中にあるものか
 pub(super) fn scrolls(target: Target) -> bool {
-    matches!(
+    !matches!(
         target,
-        Target::Quick
-            | Target::AddInput
-            | Target::Chapter(_)
-            | Target::Choice(..)
-            | Target::Theme(..)
-            | Target::Switch(_)
-            | Target::Slider(_)
-            | Target::Menu(_)
-            | Target::Edit(_)
-            | Target::EditPlace
-            | Target::Details
-            | Target::Related(_)
+        Target::Finish | Target::Dot(_) | Target::Back | Target::Next | Target::MenuItem(_)
     )
 }
 
 fn part(kind: Kind, rect: Rect, target: Option<Target>) -> Part {
     Part { kind, rect, target }
+}
+
+/// 章のアイコン(設定の画面の左の一覧と同じもの)
+fn chapter_page(id: &str) -> SettingsPage {
+    match id {
+        "type" => SettingsPage::Input,
+        "fix" => SettingsPage::Correction,
+        "choose" => SettingsPage::Candidates,
+        "handy" => SettingsPage::Conversion,
+        "palette" => SettingsPage::Palette,
+        "apps" => SettingsPage::Apps,
+        "dict" => SettingsPage::Dictionary,
+        "keys" => SettingsPage::Keys,
+        "look" => SettingsPage::Appearance,
+        "data" => SettingsPage::Learned,
+        _ => SettingsPage::About,
+    }
+}
+
+/// 基本の設定の項目のアイコン
+fn overview_page(id: &str) -> SettingsPage {
+    match id {
+        "switch" => SettingsPage::Keys,
+        "style" => SettingsPage::Input,
+        "live" => SettingsPage::Live,
+        "view" => SettingsPage::Candidates,
+        "theme" => SettingsPage::Appearance,
+        _ => SettingsPage::About,
+    }
 }
 
 impl Wizard {
@@ -102,11 +115,12 @@ impl Wizard {
     pub(super) fn side_layout(&self) -> Layout {
         let page = self.current_page();
         let measure: &dyn Measure = &self.graphics;
+        let gap = board::CARD_GAP;
         let x = board::STAGE_WIDTH + board::PADDING;
         let width = board::WIDTH - board::STAGE_WIDTH - board::PADDING * 2.0;
-        let mut y = space::WINDOW;
-        let counter = Rect::new(x, y, width, board::TOP_HEIGHT);
-        y = counter.max_y() + space::GROUP;
+        let mut y = board::PADDING;
+        let counter = Rect::new(x, y, width, board::COUNTER_HEIGHT);
+        y = counter.max_y() + space::STACK;
         let title_height = measure.wrapped_height(
             &self.broken(&page.title, TextStyle::Title, width),
             TextStyle::Title,
@@ -114,93 +128,103 @@ impl Wizard {
         );
         let title = Rect::new(x, y, width, title_height);
         y = title.max_y() + space::STACK;
-        let body_height = measure.wrapped_height(
-            &self.broken(&self.guide.plain(&page.body), TextStyle::Body, width),
-            TextStyle::Body,
-            width,
-        );
-        let body = Rect::new(x, y, width, body_height);
-        y = body.max_y() + space::SECTION;
+        let notice_height = page.notice.as_ref().map_or(0.0, |notice| {
+            measure.wrapped_height(
+                &self.broken(notice, TextStyle::Body, width),
+                TextStyle::Body,
+                width,
+            )
+        });
+        let notice = Rect::new(x, y, width, notice_height);
+        y = notice.max_y() + gap;
         let footer = board::HEIGHT - board::PADDING - size::CONTROL_HEIGHT;
-        let viewport = Rect::new(x, y, width, (footer - space::GROUP - y).max(0.0));
+        let viewport = Rect::new(x, y, width, (footer - gap - y).max(0.0));
         let (parts, content_height) = self.parts(width);
         Layout {
             counter,
             title,
-            body,
+            notice,
             viewport,
             parts,
             content_height,
         }
     }
 
-    /// 選択肢を並べたボタンで出すか(少なくて短いとき)
-    fn uses_segments(&self, name: &str) -> bool {
-        self.guide.settings.get(name).is_some_and(|setting| {
-            let letters: usize = setting
-                .options
-                .iter()
-                .map(|option| option.label.text().chars().count())
-                .sum();
-            setting.options.len() <= SEGMENTS && letters <= SEGMENT_LETTERS
-        })
-    }
-
     /// ページに並べるものの置き場所と，中身の高さ
     fn parts(&self, width: f32) -> (Vec<Part>, f32) {
         let page = self.current_page();
-        let measure: &dyn Measure = &self.graphics;
         let gap = board::CARD_GAP;
-        let padding = board::CARD_PADDING;
         let mut parts = Vec::new();
         // 枠線がスクロールの端で切れないように空ける
         let mut y = space::INSET;
+        let card_height = board::CARD_PADDING * 2.0 + LINE;
+        let row_height = space::GROUP * 2.0 + LINE;
+        let mut action = |kind: Kind, target: Target, y: f32| {
+            parts.push(part(
+                kind,
+                Rect::new(0.0, y, width, card_height),
+                Some(target),
+            ));
+            y + card_height + gap
+        };
         if page.kind == Some(PageKind::Welcome) {
-            y = self.action_part(Kind::Quick, Target::Quick, y, width, &mut parts);
+            y = action(Kind::Quick, Target::Quick, y);
+        }
+        if page.kind == Some(PageKind::Ready) && self.input_state == InputState::Missing {
+            y = action(Kind::AddInput, Target::AddInput, y);
+        }
+        if page.kind == Some(PageKind::Welcome) {
             for index in 0..self.guide.overview.len() {
                 parts.push(part(
                     Kind::Overview(index),
-                    Rect::new(0.0, y, width, size::CONTROL_HEIGHT),
+                    Rect::new(0.0, y, width, row_height),
                     None,
                 ));
-                y += size::CONTROL_HEIGHT + space::STACK;
+                y += row_height + gap;
+            }
+        }
+        if page.kind == Some(PageKind::Ready) {
+            if self.input_state == InputState::NeedsLogin {
+                let text = self.broken(
+                    &self.guide.ui.input_needs_login,
+                    TextStyle::Caption,
+                    width - size::CHEVRON_SIZE - space::INLINE,
+                );
+                let height = text.lines().count() as f32 * NOTE_LINE;
+                parts.push(part(
+                    Kind::Note(text),
+                    Rect::new(0.0, y, width, height),
+                    None,
+                ));
+                y += height + gap;
+            }
+            if self.ready() && self.guides_switch() {
+                y = self.card_parts(0, values::SWITCH, y, width, &mut parts);
             }
         }
         if matches!(page.kind, Some(PageKind::Ready | PageKind::End)) {
-            if page.kind == Some(PageKind::Ready) {
-                if self.input_state == InputState::Missing {
-                    y = self.action_part(Kind::AddInput, Target::AddInput, y, width, &mut parts);
-                } else if let Some(note) = self.input_note() {
-                    y = self.note_part(&[note], y, width, &mut parts);
-                }
-            }
-            if page.kind == Some(PageKind::Ready) && self.ready() && self.guides_switch() {
-                y = self.card_parts(0, values::SWITCH, y, width, &mut parts);
-            }
             let columns = 2;
             let tile = (width - gap) / columns as f32;
             for chapter in 1..self.guide.chapters.len() {
                 let index = chapter - 1;
-                let rect = Rect::new(
-                    (index % columns) as f32 * (tile + gap),
-                    y + (index / columns) as f32 * (board::ROW_HEIGHT + gap),
-                    tile,
-                    board::ROW_HEIGHT,
-                );
                 parts.push(part(
                     Kind::Chapter(chapter),
-                    rect,
+                    Rect::new(
+                        (index % columns) as f32 * (tile + gap),
+                        y + (index / columns) as f32 * (row_height + gap),
+                        tile,
+                        row_height,
+                    ),
                     Some(Target::Chapter(chapter)),
                 ));
             }
-            let rows = (self.guide.chapters.len() - 1).div_ceil(columns);
-            y += rows as f32 * (board::ROW_HEIGHT + gap);
+            y += (self.guide.chapters.len() - 1).div_ceil(columns) as f32 * (row_height + gap);
         }
         if self.ready() {
             for (row, name) in page.set.iter().enumerate() {
                 y = if name == "theme" {
                     self.theme_parts(row, y, width, &mut parts)
-                } else if page.cards {
+                } else if page.cards && row == 0 {
                     self.card_parts(row, name, y, width, &mut parts)
                 } else {
                     self.row_parts(row, name, y, width, &mut parts)
@@ -208,13 +232,18 @@ impl Wizard {
             }
         }
         if let Some(place) = &page.link {
-            let rect = Rect::new(0.0, y, width, board::ROW_HEIGHT);
+            let title = self.guide.places.get(place).cloned().unwrap_or_default();
             parts.push(part(
-                Kind::Edit(self.place_text(place)),
-                rect,
+                Kind::Place(title),
+                Rect::new(0.0, y, width, row_height),
+                None,
+            ));
+            parts.push(part(
+                Kind::Edit,
+                self.edit_rect(y, width, row_height),
                 Some(Target::EditPlace),
             ));
-            y += board::ROW_HEIGHT + gap;
+            y += row_height + gap;
         }
         if self.ready() && !page.more.is_empty() {
             parts.push(part(
@@ -229,134 +258,19 @@ impl Wizard {
                 }
             }
         }
-        let notes = self.page_notes();
-        if !notes.is_empty() {
-            y = self.note_part(&notes, y, width, &mut parts);
-        }
-        if !page.ops.is_empty() {
-            y = self.heading(&self.guide.ui.operations, y, width, &mut parts);
-            for index in 0..page.ops.len() {
-                parts.push(part(
-                    Kind::Operation(index),
-                    Rect::new(0.0, y, width, board::CHIP_HEIGHT),
-                    None,
-                ));
-                y += board::CHIP_HEIGHT;
-            }
-        }
-        if !page.see.is_empty() {
-            y = self.heading(&self.guide.ui.related, y, width, &mut parts);
-            let mut x = 0.0;
-            for (index, id) in page.see.iter().enumerate() {
-                let title = self
-                    .guide
-                    .page_index(id)
-                    .map_or("", |page| &self.guide.pages[page].title);
-                let chip = measure.width(title, TextStyle::Caption).ceil() + padding * 2.0;
-                if x > 0.0 && x + chip > width {
-                    x = 0.0;
-                    y += board::CHIP_HEIGHT + space::STACK;
-                }
-                parts.push(part(
-                    Kind::Related(index),
-                    Rect::new(x, y, chip.min(width), board::CHIP_HEIGHT),
-                    Some(Target::Related(index)),
-                ));
-                x += chip + gap;
-            }
-            y += board::CHIP_HEIGHT;
-        }
-        (parts, y + space::INSET)
+        (parts, y - gap + space::INSET)
     }
 
-    /// ページの補足の文．Linux の最後のページの補足は，入力ソースへの足し方なので，入力ソースを確かめられたときは出さない
-    pub(super) fn page_notes(&self) -> Vec<String> {
-        let page = self.current_page();
-        let checked = page.kind == Some(PageKind::Ready) && self.input_state != InputState::Unknown;
-        if cfg!(target_os = "linux") && checked {
-            return vec![];
-        }
-        self.guide.notes(page)
-    }
-
-    /// 入力ソースに足したあとの案内．確かめられない環境では出さない
-    pub(super) fn input_note(&self) -> Option<String> {
-        let ui = &self.guide.ui;
-        match self.input_state {
-            InputState::Unknown | InputState::Missing => None,
-            InputState::NeedsLogin => Some(ui.input_needs_login.clone()),
-            InputState::Added => Some(match self.input.switch_key() {
-                Some(key) => format!("{}\n{}", ui.input_added, ui.input_switch.replace("%@", key)),
-                None => ui.input_added.clone(),
-            }),
-        }
-    }
-
-    /// 補足の文(1 行ずつ折り返す)
-    fn note_part<T: AsRef<str>>(
-        &self,
-        notes: &[T],
-        y: f32,
-        width: f32,
-        parts: &mut Vec<Part>,
-    ) -> f32 {
-        let inner = width - board::CARD_PADDING - part::STROKE;
-        let text = notes
-            .iter()
-            .flat_map(|note| note.as_ref().split('\n'))
-            .map(|note| self.broken(note, TextStyle::Caption, inner))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let height = self
-            .graphics
-            .wrapped_height(&text, TextStyle::Caption, inner);
-        parts.push(part(
-            Kind::Note(text),
-            Rect::new(0.0, y + space::STACK, width, height),
-            None,
-        ));
-        y + height + space::STACK + board::CARD_GAP
-    }
-
-    /// 大きなボタンの名前と，下に書く説明
-    pub(super) fn action_texts(&self, kind: &Kind) -> (&str, &str) {
-        let ui = &self.guide.ui;
-        match kind {
-            Kind::AddInput if self.input_failed => (&ui.add_input, &ui.add_input_failed),
-            Kind::AddInput => (&ui.add_input, &ui.add_input_note),
-            _ => (&ui.quick, &ui.quick_note),
-        }
-    }
-
-    /// 説明の付いた大きなボタン
-    fn action_part(
-        &self,
-        kind: Kind,
-        target: Target,
-        y: f32,
-        width: f32,
-        parts: &mut Vec<Part>,
-    ) -> f32 {
-        let padding = board::CARD_PADDING;
-        let (_, note) = self.action_texts(&kind);
-        let inner = width - padding * 2.0;
-        let note = self.broken(note, TextStyle::Caption, inner);
-        let note = self
-            .graphics
-            .wrapped_height(&note, TextStyle::Caption, inner);
-        let height = padding * 2.0 + LINE + space::STACK + note;
-        parts.push(part(kind, Rect::new(0.0, y, width, height), Some(target)));
-        y + height + board::CARD_GAP
-    }
-
-    fn heading(&self, text: &str, y: f32, width: f32, parts: &mut Vec<Part>) -> f32 {
-        let top = y + space::GROUP;
-        parts.push(part(
-            Kind::Heading(text.into()),
-            Rect::new(0.0, top, width, NOTE_LINE),
-            None,
-        ));
-        top + NOTE_LINE + space::STACK
+    /// 行の右の「編集」のボタン
+    fn edit_rect(&self, y: f32, width: f32, height: f32) -> Rect {
+        let label = self.graphics.width(&self.guide.ui.edit, TextStyle::Body);
+        let button = (label + size::BUTTON_PADDING_X * 2.0).ceil();
+        Rect::new(
+            width - board::CARD_PADDING - button,
+            y + space::STACK,
+            button,
+            height - space::STACK * 2.0,
+        )
     }
 
     fn card_parts(
@@ -367,15 +281,13 @@ impl Wizard {
         width: f32,
         parts: &mut Vec<Part>,
     ) -> f32 {
-        let Some(setting) = self.guide.settings.get(name) else {
-            return y;
-        };
-        for (index, option) in setting.options.iter().enumerate() {
-            let note = option
-                .note
-                .as_ref()
-                .map_or(0.0, |_| space::FINE + NOTE_LINE);
-            let height = board::CARD_PADDING * 2.0 + LINE + note;
+        let count = self
+            .guide
+            .settings
+            .get(name)
+            .map_or(0, |setting| setting.options.len());
+        let height = board::CARD_PADDING * 2.0 + LINE;
+        for index in 0..count {
             parts.push(part(
                 Kind::Card(row, index),
                 Rect::new(0.0, y, width, height),
@@ -387,14 +299,14 @@ impl Wizard {
     }
 
     fn theme_parts(&self, row: usize, y: f32, width: f32, parts: &mut Vec<Part>) -> f32 {
+        let gap = board::CARD_GAP;
         let count = self
             .guide
             .settings
             .get("theme")
             .map_or(0, |setting| setting.options.len());
-        let gap = board::CARD_GAP;
         let tile = (width - gap * (THEME_COLUMNS - 1) as f32) / THEME_COLUMNS as f32;
-        let height = space::INSET * 2.0 + board::THEME_SAMPLE_HEIGHT + space::STACK + NOTE_LINE;
+        let height = board::CARD_PADDING * 2.0 + SWATCH_HEIGHT + space::STACK + LINE;
         for index in 0..count {
             parts.push(part(
                 Kind::Theme(row, index),
@@ -410,149 +322,155 @@ impl Wizard {
         y + count.div_ceil(THEME_COLUMNS) as f32 * (height + gap)
     }
 
+    /// この行の部品の種類．どのプリセットとも違うキー設定の表は，利用者の変更を消さないよう，ここでは替えない
+    fn row_kind(&self, name: &str) -> SettingKind {
+        if name == values::PRESET && self.values.preset.is_none() {
+            return SettingKind::List;
+        }
+        self.guide
+            .settings
+            .get(name)
+            .map_or(SettingKind::Note, |setting| setting.kind)
+    }
+
+    /// カードで並べた選択肢の下に添える行か(背景を付けない)
+    fn is_plain(&self, row: usize) -> bool {
+        let page = self.current_page();
+        page.cards && row < page.set.len()
+    }
+
+    /// アイコンの付くカードの，名前の左の端
+    fn name_x() -> f32 {
+        board::CARD_PADDING + board::INFO_SYMBOL_WIDTH + board::CARD_GAP
+    }
+
     /// 名前と，右の部品の 1 行
     fn row_parts(&self, row: usize, name: &str, y: f32, width: f32, parts: &mut Vec<Part>) -> f32 {
         let Some(setting) = self.guide.settings.get(name) else {
             return y;
         };
         let measure: &dyn Measure = &self.graphics;
-        let padding = board::CARD_PADDING;
-        let right = width - padding;
-        // どのプリセットとも違うキー設定の表は，利用者の変更を消さないよう，ここでは替えない
-        let kind = if name == values::PRESET && self.values.preset.is_none() {
-            SettingKind::List
+        let width_all = width;
+        let kind = self.row_kind(name);
+        let has_card = matches!(
+            kind,
+            SettingKind::Toggle | SettingKind::List | SettingKind::Note
+        );
+        let inset = if self.is_plain(row) && !has_card {
+            0.0
         } else {
-            setting.kind
+            board::CARD_PADDING
         };
+        let left = if has_card { Self::name_x() } else { inset };
         let control_width = match kind {
             SettingKind::Toggle => size::SWITCH_WIDTH,
             SettingKind::Num => board::SLIDER_WIDTH + board::VALUE_WIDTH,
-            SettingKind::Pick if self.uses_segments(name) => setting
-                .options
-                .iter()
-                .map(|option| self.segment_width(option.label.text()))
-                .sum(),
             SettingKind::Pick => {
                 let widest = setting
                     .options
                     .iter()
-                    .map(|option| measure.width(option.label.text(), TextStyle::Body))
+                    .map(|option| {
+                        measure.width(&self.menu_label(name, &option.value), TextStyle::Body)
+                    })
                     .fold(0.0, f32::max);
                 // ドロップダウンの並び(左の余白・名前・名前と印のあいだ・山形の印・右の余白)に，
                 // 測った幅と描いた幅の差の見込み(inset)を足す
-                (size::FIELD_PADDING_X
-                    + widest
-                    + size::FIELD_PADDING_X
-                    + size::CHEVRON_SIZE
-                    + size::FIELD_PADDING_X
-                    + space::INSET)
-                    .ceil()
+                (size::FIELD_PADDING_X * 3.0 + widest + size::CHEVRON_SIZE + space::INSET).ceil()
             }
-            SettingKind::List | SettingKind::Note => measure
-                .width(
-                    &self.place_text(setting.place.as_deref().unwrap_or("keys")),
-                    TextStyle::Caption,
-                )
-                .ceil(),
+            SettingKind::List | SettingKind::Note => self.edit_rect(0.0, width, LINE).width,
         };
+        let style = if has_card {
+            TextStyle::Section
+        } else {
+            TextStyle::Body
+        };
+        let label_width = width - inset - control_width - board::CARD_GAP - left;
         // 名前と部品が 1 行に収まらなければ，部品を名前の下に置く
-        let label_width = right - padding - control_width - board::CARD_GAP;
-        let stacked = measure.width(&setting.label, TextStyle::Body) > label_width * 2.0
-            || (kind == SettingKind::Pick
-                && measure.width(&setting.label, TextStyle::Body) > label_width);
-        let label_lines = if stacked {
+        let stacked = !has_card && measure.width(&setting.label, style) > label_width;
+        let label_height = if stacked {
             LINE
         } else {
-            measure.wrapped_height(&setting.label, TextStyle::Body, label_width)
+            measure.wrapped_height(&setting.label, style, label_width)
         };
         let height = if stacked {
-            padding * 2.0 + LINE + space::STACK + size::CONTROL_HEIGHT
+            space::GROUP * 2.0 + LINE + space::STACK + size::CONTROL_HEIGHT
+        } else if has_card {
+            space::GROUP * 2.0 + label_height.max(LINE)
         } else {
-            (label_lines + padding * 2.0).max(board::ROW_HEIGHT)
+            size::CONTROL_HEIGHT
+                + if inset > 0.0 {
+                    board::CARD_PADDING
+                } else {
+                    0.0
+                }
         };
         parts.push(part(Kind::Row(row), Rect::new(0.0, y, width, height), None));
-        let control_y = if stacked {
-            y + padding + LINE + space::STACK
-        } else {
-            y + (height - size::CONTROL_HEIGHT) / 2.0
-        };
-        let control = |x: f32, width: f32| Rect::new(x, control_y, width, size::CONTROL_HEIGHT);
-        let left = if stacked {
-            padding
-        } else {
-            right - control_width
+        let control = |width: f32| {
+            if stacked {
+                let top = y + height - space::GROUP - size::CONTROL_HEIGHT;
+                Rect::new(left, top, width, size::CONTROL_HEIGHT)
+            } else {
+                let top = y + (height - size::CONTROL_HEIGHT) / 2.0;
+                Rect::new(
+                    width_all - inset - control_width,
+                    top,
+                    width,
+                    size::CONTROL_HEIGHT,
+                )
+            }
         };
         match kind {
             SettingKind::Toggle => parts.push(part(
                 Kind::Switch(row),
-                control(left, size::SWITCH_WIDTH),
+                control(size::SWITCH_WIDTH),
                 Some(Target::Switch(row)),
             )),
             SettingKind::Num => parts.push(part(
                 Kind::Slider(row),
-                control(left, board::SLIDER_WIDTH),
+                control(board::SLIDER_WIDTH),
                 Some(Target::Slider(row)),
             )),
-            SettingKind::Pick if self.uses_segments(name) => {
-                parts.push(part(Kind::SegmentTrack, control(left, control_width), None));
-                let mut x = left;
-                for (index, option) in setting.options.iter().enumerate() {
-                    let width = self.segment_width(option.label.text());
-                    parts.push(part(
-                        Kind::Segment(row, index),
-                        control(x, width),
-                        Some(Target::Choice(row, index)),
-                    ));
-                    x += width;
-                }
-            }
             SettingKind::Pick => parts.push(part(
                 Kind::Menu(row),
-                control(left, control_width.min(width - padding * 2.0)),
+                control(control_width.min(width - inset * 2.0)),
                 Some(Target::Menu(row)),
             )),
-            SettingKind::List | SettingKind::Note => {
-                let text = self.place_text(setting.place.as_deref().unwrap_or("keys"));
-                parts.push(part(
-                    Kind::Edit(text),
-                    control(left, control_width),
-                    Some(Target::Edit(row)),
-                ));
-            }
+            SettingKind::List | SettingKind::Note => parts.push(part(
+                Kind::Edit,
+                self.edit_rect(y, width, height),
+                Some(Target::Edit(row)),
+            )),
         }
         y + height + board::CARD_GAP
     }
 
-    fn segment_width(&self, label: &str) -> f32 {
-        (self.graphics.width(label, TextStyle::Body) + size::FIELD_PADDING_X * 2.0)
-            .ceil()
-            .max(size::CONTROL_HEIGHT)
+    /// 選択肢の名前．推奨のものには，そう書く
+    fn menu_label(&self, name: &str, value: &str) -> String {
+        let label = self
+            .guide
+            .settings
+            .get(name)
+            .and_then(|setting| setting.options.iter().find(|option| option.value == value))
+            .map_or("", |option| option.label.text());
+        if self.is_recommended(name, value) {
+            format!("{label} ({})", self.guide.ui.recommended)
+        } else {
+            label.to_string()
+        }
     }
 
-    /// 上の行のボタン(一覧・章をスキップ・終了)．右からそろえる
-    fn top_buttons(&self) -> Vec<(Target, &str, Rect)> {
-        let ui = &self.guide.ui;
-        let mut buttons = vec![(Target::Contents, ui.list.as_str())];
-        if self.next_chapter().is_some() {
-            buttons.push((Target::SkipChapter, ui.skip_chapter.as_str()));
+    /// 製品の既定か，この環境で勧める切り替えキーか
+    fn is_recommended(&self, name: &str, value: &str) -> bool {
+        if let Some(switch) = self.recommended_switch.filter(|_| name == values::SWITCH) {
+            return value == switch;
         }
-        buttons.push((Target::Finish, ui.finish.as_str()));
-        let mut right = board::WIDTH - board::PADDING + space::GROUP;
-        let mut placed = Vec::new();
-        for (target, label) in buttons.into_iter().rev() {
-            let width = self.graphics.width(label, TextStyle::Caption).ceil() + space::GROUP * 2.0;
-            right -= width;
-            placed.push((
-                target,
-                label,
-                Rect::new(right, space::WINDOW, width, board::TOP_HEIGHT),
-            ));
-        }
-        placed.reverse();
-        placed
+        self.model
+            .as_ref()
+            .and_then(|model| Values::default_value(model, name))
+            .is_some_and(|default| crate::onboarding::player::key_text(&default) == value)
     }
 
-    /// 足元のボタン(戻る・次へ)
+    /// 足元のボタン(控えめなボタン・戻る・次へ)
     fn foot_buttons(&self) -> Vec<(Target, &str, Rect)> {
         let y = board::HEIGHT - board::PADDING - size::CONTROL_HEIGHT;
         let mut right = board::WIDTH - board::PADDING;
@@ -560,11 +478,20 @@ impl Wizard {
         for (target, label) in [
             (Target::Next, self.next_label()),
             (Target::Back, self.guide.ui.back.as_str()),
+            (Target::Finish, self.close_label()),
         ] {
-            let width = (self.graphics.width(label, TextStyle::Body)
-                + size::BUTTON_PADDING_X * 2.0)
-                .max(board::BUTTON_MIN_WIDTH)
-                .ceil();
+            if target == Target::Back && self.page == 0 {
+                continue;
+            }
+            let text = self.graphics.width(label, TextStyle::Body);
+            // 控えめなボタンは文字だけ．ほかは文字に余白を足し，短い名前は幅をそろえる
+            let width = if target == Target::Finish {
+                text.ceil()
+            } else {
+                (text + size::BUTTON_PADDING_X * 2.0)
+                    .max(board::BUTTON_MIN_WIDTH)
+                    .ceil()
+            };
             right -= width;
             placed.push((
                 target,
@@ -580,18 +507,13 @@ impl Wizard {
     /// 進み具合の点(章のページごと)
     fn dots(&self) -> Vec<(usize, Rect)> {
         let y = board::HEIGHT - board::PADDING - (size::CONTROL_HEIGHT + board::DOT_SIZE) / 2.0;
-        let mut x = board::STAGE_WIDTH + board::PADDING;
+        let x = board::STAGE_WIDTH + board::PADDING;
         self.guide
             .chapter_pages(self.chapter())
-            .map(|index| {
-                let width = if index == self.page {
-                    board::DOT_CURRENT_WIDTH
-                } else {
-                    board::DOT_SIZE
-                };
-                let rect = Rect::new(x, y, width, board::DOT_SIZE);
-                x += width + board::DOT_GAP;
-                (index, rect)
+            .enumerate()
+            .map(|(at, index)| {
+                let left = x + at as f32 * (board::DOT_SIZE + board::DOT_GAP);
+                (index, Rect::new(left, y, board::DOT_SIZE, board::DOT_SIZE))
             })
             .collect()
     }
@@ -633,7 +555,6 @@ impl Wizard {
         targets.extend(
             self.foot_buttons()
                 .into_iter()
-                .chain(self.top_buttons())
                 .map(|(target, _, rect)| (target, rect)),
         );
         targets.extend(self.dots().into_iter().map(|(index, rect)| {
@@ -680,24 +601,13 @@ impl Wizard {
         canvas.set_opacity(1.0);
         canvas.text(
             layout.counter,
-            &format!(
-                "{}  {} / {}",
-                self.guide.chapters[self.chapter()].name,
-                self.page - range.start + 1,
-                range.len()
-            ),
+            &format!("{} / {}", self.page - range.start + 1, range.len()),
             TextStyle::NavHeader,
             Color::from(palette.accent),
             TextLayout::LINE,
         );
-        for (target, label, rect) in self.top_buttons() {
-            self.paint_quiet(canvas, rect, label, self.state(target, now));
-        }
-        // 見出しから下は，ページを替えたときに下から浮かび上がらせる
         let fade = self.fade.value(now);
-        let lift = (1.0 - fade) * space::GROUP;
         canvas.set_opacity(fade);
-        canvas.translate(0.0, lift);
         canvas.text(
             layout.title,
             &self.broken(&page.title, TextStyle::Title, layout.title.width),
@@ -705,17 +615,15 @@ impl Wizard {
             Color::from(palette.text),
             TextLayout::WRAP,
         );
-        canvas.text(
-            layout.body,
-            &self.broken(
-                &self.guide.plain(&page.body),
+        if let Some(notice) = &page.notice {
+            canvas.text(
+                layout.notice,
+                &self.broken(notice, TextStyle::Body, layout.notice.width),
                 TextStyle::Body,
-                layout.body.width,
-            ),
-            TextStyle::Body,
-            Color::from(palette.text_secondary),
-            TextLayout::WRAP,
-        );
+                Color::from(palette.text_secondary),
+                TextLayout::WRAP,
+            );
+        }
         // フォーカスの印と枠線が左右で切れないように，group だけ広く切り抜く
         canvas.push_clip(Rect::new(
             layout.viewport.x - space::GROUP,
@@ -733,7 +641,6 @@ impl Wizard {
             self.paint_loading(canvas, &layout, now);
         }
         canvas.pop_clip();
-        canvas.translate(0.0, -lift);
         canvas.set_opacity(1.0);
         scrollbar(
             canvas,
@@ -802,7 +709,8 @@ impl Wizard {
                     Color::from(palette.accent)
                 } else {
                     Color::from(palette.text_secondary).with_alpha(
-                        shade::KEYCAP_OLD + self.hover_value(Target::Dot(index), now) / 2.0,
+                        shade::CARD_SELECTED * 3.0
+                            + self.hover_value(Target::Dot(index), now) / 4.0,
                     )
                 };
                 canvas.fill_round(rect, rect.height / 2.0, color);
@@ -812,41 +720,28 @@ impl Wizard {
             }
         }
         for (target, label, rect) in buttons {
-            let kind = if target == Target::Next {
-                ButtonKind::Accent
-            } else {
-                ButtonKind::Standard
-            };
-            paint::button(canvas, theme, rect, label, kind, self.state(target, now));
+            let state = self.state(target, now);
+            match target {
+                Target::Next => {
+                    paint::button(canvas, theme, rect, label, ButtonKind::Accent, state)
+                }
+                Target::Finish => self.paint_plain_button(canvas, rect, label, state),
+                _ => paint::button(canvas, theme, rect, label, ButtonKind::Standard, state),
+            }
         }
     }
 
-    /// 背景の無い文字だけのボタン(ポインターを載せると背景を付ける)
-    pub(super) fn paint_quiet(
-        &self,
-        canvas: &mut dyn Canvas,
-        rect: Rect,
-        label: &str,
-        state: State,
-    ) {
-        let theme = &self.theme;
-        let palette = &theme.palette;
-        let fill = if state.pressed {
-            Color::from(palette.nav_pressed)
+    /// 背景の無い文字だけのボタン(macOS の plain．ポインターを載せると文字を濃くし，押すと薄くする)
+    fn paint_plain_button(&self, canvas: &mut dyn Canvas, rect: Rect, label: &str, state: State) {
+        let palette = &self.theme.palette;
+        let color = Color::from(palette.text_secondary).mix(Color::from(palette.text), state.hover);
+        let color = if state.pressed {
+            color.with_alpha(shade::SWATCH_TEXT)
         } else {
-            Color::from(palette.nav_hover).with_alpha(state.hover)
+            color
         };
-        canvas.fill_round(rect, size::CONTROL_RADIUS, fill);
-        canvas.text(
-            rect,
-            label,
-            TextStyle::Caption,
-            Color::from(palette.text_secondary).mix(Color::from(palette.text), state.hover),
-            TextLayout::CENTER,
-        );
-        if state.focus_visible {
-            paint::focus_ring(canvas, theme, rect, size::CONTROL_RADIUS);
-        }
+        canvas.text(rect, label, TextStyle::Body, color, TextLayout::CENTER);
+        self.ring(canvas, rect, size::CONTROL_RADIUS, state);
     }
 
     /// カードの背景と枠線(選んだものはアクセントの色の背景と枠線)
@@ -890,7 +785,8 @@ impl Wizard {
         self.row_name(row)
             .and_then(|name| {
                 let option = self.guide.settings.get(&name)?.options.get(index)?;
-                Some(self.value(&name) == Some(json!(option.value)))
+                let current = self.value(&name)?;
+                Some(crate::onboarding::player::key_text(&current) == option.value)
             })
             .unwrap_or(false)
             // カスタムテーマを使っているあいだは，どのテーマも選んでいない
@@ -906,120 +802,67 @@ impl Wizard {
     fn paint_part(&self, canvas: &mut dyn Canvas, part: &Part, rect: Rect, now: f64) {
         let theme = &self.theme;
         let palette = &theme.palette;
-        let padding = board::CARD_PADDING;
-        let text_color = Color::from(palette.text);
         let secondary = Color::from(palette.text_secondary);
         let state = part
             .target
             .map_or(State::enabled(), |target| self.state(target, now));
-        let line = |canvas: &mut dyn Canvas, rect: Rect, text: &str, style, color, layout| {
-            canvas.text(rect, text, style, color, layout);
-        };
         match &part.kind {
-            Kind::Quick | Kind::AddInput => {
-                let (name, note) = self.action_texts(&part.kind);
-                let fill =
-                    Color::from(palette.accent).mix(Color::from(palette.accent_hover), state.hover);
-                canvas.fill_round(rect, board::CARD_RADIUS, fill);
-                let inner = Rect::new(
-                    rect.x + padding,
-                    rect.y + padding,
-                    rect.width - padding * 2.0,
-                    LINE,
-                );
-                let color = Color::from(palette.accent_text);
-                line(
-                    canvas,
-                    inner,
-                    name,
-                    TextStyle::Section,
-                    color,
-                    TextLayout::LINE,
-                );
-                let top = inner.max_y() + space::STACK;
-                line(
-                    canvas,
-                    Rect::new(inner.x, top, inner.width, rect.max_y() - top),
-                    &self.broken(note, TextStyle::Caption, inner.width),
-                    TextStyle::Caption,
-                    color,
-                    TextLayout::WRAP,
-                );
-                self.ring(canvas, rect, board::CARD_RADIUS, state);
+            Kind::Quick => {
+                self.paint_option(canvas, rect, &self.guide.ui.quick, true, false, state)
+            }
+            Kind::AddInput => {
+                self.paint_option(canvas, rect, &self.guide.ui.add_input, true, false, state);
             }
             Kind::Overview(index) => {
                 let item = &self.guide.overview[*index];
-                let badge = board::CHECK_SIZE;
-                let circle = Rect::new(rect.x, rect.y + (rect.height - badge) / 2.0, badge, badge);
-                canvas.fill_round(circle, badge / 2.0, Color::from(palette.accent));
-                line(
+                self.paint_named(
                     canvas,
-                    circle,
-                    &(index + 1).to_string(),
-                    TextStyle::NavHeader,
-                    Color::from(palette.accent_text),
-                    TextLayout::CENTER,
-                );
-                let x = circle.max_x() + space::GROUP;
-                let label = Rect::new(x, rect.y, rect.max_x() - x, rect.height);
-                line(
-                    canvas,
-                    label,
+                    rect,
+                    overview_page(&item.page),
                     &item.label,
-                    TextStyle::Body,
-                    text_color,
-                    TextLayout::LINE,
-                );
-                line(
-                    canvas,
-                    label,
-                    &item.note,
-                    TextStyle::Caption,
-                    secondary,
-                    TextLayout::TRAILING,
+                    false,
+                    state,
                 );
             }
-            Kind::Chapter(chapter) => self.paint_chapter(canvas, rect, *chapter, state),
-            Kind::Card(row, index) => self.paint_card(canvas, rect, *row, *index, state),
-            Kind::Theme(row, index) => self.paint_theme(canvas, rect, *row, *index, state),
-            Kind::Row(row) => {
-                self.card(canvas, rect, false, State::enabled());
-                let label = self
-                    .row_name(*row)
-                    .and_then(|name| self.guide.settings.get(&name))
-                    .map_or("", |setting| setting.label.as_str());
-                // 名前の幅は，同じ行の部品の左まで
-                let layout = self.side_layout();
-                let control = layout
-                    .parts
-                    .iter()
-                    .skip_while(|other| other.kind != Kind::Row(*row))
-                    .nth(1)
-                    .map(|control| self.placed(&layout, control.rect));
-                let stacked = control.is_some_and(|control| control.y > rect.y + padding + LINE);
-                let right = match control {
-                    Some(control) if !stacked => control.x - board::CARD_GAP,
-                    _ => rect.max_x() - padding,
-                };
-                let width = (right - rect.x - padding).max(0.0);
-                let height = if stacked {
-                    LINE
-                } else {
-                    canvas.wrapped_height(label, TextStyle::Body, width)
-                };
-                let top = if stacked {
-                    rect.y + padding
-                } else {
-                    rect.y + (rect.height - height) / 2.0
-                };
-                line(
+            Kind::Chapter(chapter) => {
+                let item = &self.guide.chapters[*chapter];
+                // 「次へ」で進む章に印を付ける
+                let next = self.guide.chapter_pages(*chapter).start == self.page + 1;
+                self.paint_named(
                     canvas,
-                    Rect::new(rect.x + padding, top, width, height + space::FINE),
-                    label,
-                    TextStyle::Body,
-                    text_color,
-                    TextLayout::WRAP,
+                    rect,
+                    chapter_page(&item.id),
+                    &item.name,
+                    next,
+                    state,
                 );
+            }
+            Kind::Card(row, index) => {
+                let Some(name) = self.row_name(*row) else {
+                    return;
+                };
+                let Some(option) = self
+                    .guide
+                    .settings
+                    .get(&name)
+                    .and_then(|setting| setting.options.get(*index))
+                else {
+                    return;
+                };
+                self.paint_option(
+                    canvas,
+                    rect,
+                    option.label.text(),
+                    self.is_chosen(*row, *index),
+                    self.is_recommended(&name, &option.value),
+                    state,
+                );
+            }
+            Kind::Theme(row, index) => self.paint_theme(canvas, rect, *row, *index, state),
+            Kind::Row(row) => self.paint_row(canvas, rect, *row),
+            Kind::Place(title) => {
+                let icon = chapter_page(&self.guide.chapters[self.chapter()].id);
+                self.paint_named(canvas, rect, icon, title, false, State::enabled());
             }
             Kind::Switch(row) => {
                 let on = self.row_name(*row).is_some_and(|name| self.is_on(&name));
@@ -1032,52 +875,22 @@ impl Wizard {
             }
             Kind::Slider(row) => self.paint_slider(canvas, rect, *row, state),
             Kind::Menu(row) => {
-                let label = self.row_name(*row).and_then(|name| {
-                    let current = self.value(&name);
-                    self.guide
-                        .settings
-                        .get(&name)?
-                        .options
-                        .iter()
-                        .find(|option| current.as_ref() == Some(&json!(option.value)))
-                        .map(|option| option.label.text())
+                let label = self.row_name(*row).map_or(String::new(), |name| {
+                    self.value(&name).map_or(String::new(), |value| {
+                        self.menu_label(&name, &crate::onboarding::player::key_text(&value))
+                    })
                 });
                 let open = self.menu.as_ref().is_some_and(|menu| menu.row == *row);
-                paint::dropdown(canvas, theme, rect, label.unwrap_or_default(), open, state);
+                paint::dropdown(canvas, theme, rect, &label, open, state);
             }
-            Kind::SegmentTrack => {
-                canvas.fill_round(
-                    rect,
-                    size::CONTROL_RADIUS,
-                    Color::from(palette.text).with_alpha(shade::CARD_IDLE),
-                );
-            }
-            Kind::Segment(row, index) => {
-                let label = self
-                    .row_name(*row)
-                    .and_then(|name| self.guide.settings.get(&name))
-                    .and_then(|setting| setting.options.get(*index))
-                    .map_or("", |option| option.label.text());
-                paint::segment(
-                    canvas,
-                    theme,
-                    rect,
-                    label,
-                    self.is_chosen(*row, *index),
-                    state,
-                );
-            }
-            Kind::Edit(text) => {
-                line(
-                    canvas,
-                    rect,
-                    text,
-                    TextStyle::Caption,
-                    Color::from(palette.accent).mix(Color::from(palette.accent_hover), state.hover),
-                    TextLayout::LINE,
-                );
-                self.ring(canvas, rect, size::CONTROL_RADIUS, state);
-            }
+            Kind::Edit => paint::button(
+                canvas,
+                theme,
+                rect,
+                &self.guide.ui.edit,
+                ButtonKind::Standard,
+                state,
+            ),
             Kind::Details => {
                 let glyph = if self.details_open {
                     theme.glyphs.chevron_down
@@ -1085,8 +898,7 @@ impl Wizard {
                     theme.glyphs.chevron_right
                 };
                 let icon = Rect::new(rect.x, rect.y, size::CHEVRON_SIZE, rect.height);
-                line(
-                    canvas,
+                canvas.text(
                     icon,
                     glyph,
                     TextStyle::IconSmall,
@@ -1094,205 +906,235 @@ impl Wizard {
                     TextLayout::CENTER,
                 );
                 let x = icon.max_x() + space::GROUP;
-                let count = self.current_page().more.len();
-                line(
-                    canvas,
+                canvas.text(
                     Rect::new(x, rect.y, rect.max_x() - x, rect.height),
-                    &format!("{} ({count})", self.guide.ui.details),
+                    &self.guide.ui.details,
                     TextStyle::Body,
-                    secondary.mix(text_color, state.hover),
+                    secondary.mix(Color::from(palette.text), state.hover),
                     TextLayout::LINE,
                 );
                 self.ring(canvas, rect, size::CONTROL_RADIUS, state);
             }
             Kind::Note(text) => {
-                canvas.fill_rect(
-                    Rect::new(rect.x, rect.y, size::NAV_INDICATOR_WIDTH, rect.height),
-                    Color::from(palette.card_stroke),
+                // アイコンの付いた小さい案内
+                canvas.text(
+                    Rect::new(rect.x, rect.y, size::CHEVRON_SIZE, NOTE_LINE),
+                    &SettingsPage::About.glyph().to_string(),
+                    TextStyle::IconSmall,
+                    secondary,
+                    TextLayout::CENTER,
                 );
-                line(
-                    canvas,
-                    Rect::new(
-                        rect.x + padding,
-                        rect.y,
-                        rect.width - padding,
-                        rect.height + space::FINE,
-                    ),
+                let x = rect.x + size::CHEVRON_SIZE + space::INLINE;
+                canvas.text(
+                    Rect::new(x, rect.y, rect.max_x() - x, rect.height + space::FINE),
                     text,
                     TextStyle::Caption,
                     secondary,
                     TextLayout::WRAP,
                 );
             }
-            Kind::Heading(text) => line(
-                canvas,
-                rect,
-                text,
-                TextStyle::NavHeader,
-                secondary,
-                TextLayout::LINE,
-            ),
-            Kind::Operation(index) => self.paint_operation(canvas, rect, *index),
-            Kind::Related(index) => {
-                let title = self
-                    .current_page()
-                    .see
-                    .get(*index)
-                    .and_then(|id| self.guide.page_index(id))
-                    .map_or("", |page| self.guide.pages[page].title.as_str());
-                let fill =
-                    Color::from(palette.accent).with_alpha(shade::CARD_SELECTED * state.hover);
-                canvas.fill_round(rect, rect.height / 2.0, fill);
-                canvas.stroke_round(
-                    rect,
-                    rect.height / 2.0,
-                    part::STROKE,
-                    Color::from(palette.control_stroke),
-                );
-                line(
-                    canvas,
-                    rect,
-                    title,
-                    TextStyle::Caption,
-                    Color::from(palette.accent),
-                    TextLayout::CENTER,
-                );
-                self.ring(canvas, rect, rect.height / 2.0, state);
-            }
         }
     }
 
-    fn paint_chapter(&self, canvas: &mut dyn Canvas, rect: Rect, chapter: usize, state: State) {
-        let palette = &self.theme.palette;
-        let padding = board::CARD_PADDING;
-        self.card(canvas, rect, false, state);
-        let mark = Rect::new(
-            rect.x + padding,
-            rect.y + (rect.height - board::CHAPTER_MARK_HEIGHT) / 2.0,
-            board::CHAPTER_MARK_WIDTH,
-            board::CHAPTER_MARK_HEIGHT,
-        );
-        let item = &self.guide.chapters[chapter];
-        canvas.fill_round(
-            mark,
-            part::TAG_RADIUS,
-            Color::from(stage::colors(&item.color).disc),
-        );
-        let range = self.guide.chapter_pages(chapter);
-        let note = if range.clone().all(|page| self.seen.contains(&page)) {
-            self.guide.ui.seen.clone()
-        } else {
-            format!("{} {}", range.len(), self.guide.ui.pages)
-        };
-        let x = mark.max_x() + space::GROUP;
-        let label = Rect::new(x, rect.y, rect.max_x() - padding - x, rect.height);
-        // 名前と「閲覧済み」が 1 行に並ぶよう，2 段にする
-        let half = label.height / 2.0;
-        canvas.text(
-            Rect::new(
-                label.x,
-                label.y + space::INSET,
-                label.width,
-                half - space::INSET,
-            ),
-            &item.name,
-            TextStyle::NavHeader,
-            Color::from(palette.text),
-            TextLayout::LINE,
-        );
-        canvas.text(
-            Rect::new(label.x, label.y + half, label.width, half - space::INSET),
-            &note,
-            TextStyle::Caption,
-            Color::from(palette.text_secondary),
-            TextLayout::LINE,
-        );
-        self.ring(canvas, rect, board::CARD_RADIUS, state);
-    }
-
-    fn paint_card(
+    /// 選択肢のカード．選んだものはアクセントの色の丸にチェック，推奨のものにはタグを付ける
+    fn paint_option(
         &self,
         canvas: &mut dyn Canvas,
         rect: Rect,
-        row: usize,
-        index: usize,
+        title: &str,
+        selected: bool,
+        recommended: bool,
         state: State,
     ) {
         let theme = &self.theme;
         let palette = &theme.palette;
-        let padding = board::CARD_PADDING;
-        let Some(name) = self.row_name(row) else {
-            return;
-        };
-        let Some(option) = self
-            .guide
-            .settings
-            .get(&name)
-            .and_then(|setting| setting.options.get(index))
-        else {
-            return;
-        };
-        let selected = self.is_chosen(row, index);
         self.card(canvas, rect, selected, state);
+        let check = board::CHECK_SIZE;
         let circle = Rect::new(
-            rect.x + padding,
-            rect.y + (rect.height - board::CHECK_SIZE) / 2.0,
-            board::CHECK_SIZE,
-            board::CHECK_SIZE,
+            rect.x + board::CARD_PADDING,
+            rect.y + (rect.height - check) / 2.0,
+            check,
+            check,
         );
-        paint::radio(
-            canvas,
-            theme,
-            circle,
-            selected,
-            State {
-                focus_visible: false,
-                ..state
-            },
-        );
+        if selected {
+            canvas.fill_round(circle, check / 2.0, Color::from(palette.accent));
+            canvas.text(
+                circle,
+                theme.glyphs.check,
+                TextStyle::IconSmall,
+                Color::from(palette.accent_text),
+                TextLayout::CENTER,
+            );
+        } else {
+            canvas.stroke_round(
+                circle,
+                check / 2.0,
+                part::STROKE,
+                Color::from(palette.text_secondary),
+            );
+        }
         let x = circle.max_x() + board::CARD_GAP;
-        let line = Rect::new(x, rect.y + padding, rect.max_x() - padding - x, LINE);
+        let line = Rect::new(
+            x,
+            rect.y + board::CARD_PADDING,
+            rect.max_x() - board::CARD_PADDING - x,
+            LINE,
+        );
         canvas.text(
             line,
-            option.label.text(),
+            title,
             TextStyle::Section,
             Color::from(palette.text),
             TextLayout::LINE,
         );
-        // 勧めるキーがあるときは，製品の既定ではなく，それに印を付ける
-        let ui = &self.guide.ui;
-        let mark = match self.recommended_switch.filter(|_| name == values::SWITCH) {
-            Some(switch) => (option.value == switch).then_some(&ui.is_recommended),
-            None => self
-                .model
-                .as_ref()
-                .is_some_and(|model| {
-                    Values::default_value(model, &name) == Some(json!(option.value))
-                })
-                .then_some(&ui.is_default),
-        };
-        if let Some(mark) = mark {
-            canvas.text(
-                line,
-                mark,
-                TextStyle::Caption,
-                Color::from(palette.text_secondary),
-                TextLayout::TRAILING,
-            );
-        }
-        if let Some(note) = &option.note {
-            canvas.text(
-                Rect::new(x, line.max_y() + space::FINE, line.width, NOTE_LINE),
-                note,
-                TextStyle::Caption,
-                Color::from(palette.text_secondary),
-                TextLayout::LINE,
-            );
+        if recommended {
+            let width = canvas.width(title, TextStyle::Section);
+            self.paint_badge(canvas, x + width + space::INLINE, line);
         }
         self.ring(canvas, rect, board::CARD_RADIUS, state);
     }
 
-    /// テーマのカード．そのテーマの背景・文字・選択の色を小さく並べた見本と名前
+    /// 推奨のタグ．x は左端，line は名前の行
+    fn paint_badge(&self, canvas: &mut dyn Canvas, x: f32, line: Rect) {
+        let palette = &self.theme.palette;
+        let label = &self.guide.ui.recommended;
+        let rect = Rect::new(
+            x,
+            line.y + (line.height - board::BADGE_HEIGHT) / 2.0,
+            canvas.width(label, TextStyle::NavHeader) + board::CARD_PADDING,
+            board::BADGE_HEIGHT,
+        );
+        canvas.fill_round(rect, board::BADGE_RADIUS, Color::from(palette.accent));
+        canvas.text(
+            rect,
+            label,
+            TextStyle::NavHeader,
+            Color::from(palette.accent_text),
+            TextLayout::CENTER,
+        );
+    }
+
+    /// アイコンと名前のカード
+    fn paint_named(
+        &self,
+        canvas: &mut dyn Canvas,
+        rect: Rect,
+        icon: SettingsPage,
+        title: &str,
+        highlighted: bool,
+        state: State,
+    ) {
+        let palette = &self.theme.palette;
+        self.card(canvas, rect, highlighted, state);
+        canvas.text(
+            Rect::new(
+                rect.x + board::CARD_PADDING,
+                rect.y,
+                board::INFO_SYMBOL_WIDTH,
+                rect.height,
+            ),
+            &icon.glyph().to_string(),
+            TextStyle::Icon,
+            Color::from(if highlighted {
+                palette.accent
+            } else {
+                palette.text_secondary
+            }),
+            TextLayout::CENTER,
+        );
+        let x = rect.x + Self::name_x();
+        canvas.text(
+            Rect::new(
+                x,
+                rect.y,
+                (rect.max_x() - board::CARD_PADDING - x).max(0.0),
+                rect.height,
+            ),
+            title,
+            TextStyle::Section,
+            Color::from(palette.text),
+            TextLayout::LINE,
+        );
+        self.ring(canvas, rect, board::CARD_RADIUS, state);
+    }
+
+    /// 設定の行の背景と名前
+    fn paint_row(&self, canvas: &mut dyn Canvas, rect: Rect, row: usize) {
+        let Some(name) = self.row_name(row) else {
+            return;
+        };
+        let label = self
+            .guide
+            .settings
+            .get(&name)
+            .map_or("", |setting| setting.label.as_str());
+        let palette = &self.theme.palette;
+        if matches!(
+            self.row_kind(&name),
+            SettingKind::Toggle | SettingKind::List | SettingKind::Note
+        ) {
+            let icon = chapter_page(&self.guide.chapters[self.chapter()].id);
+            let highlighted = row == 0 && !self.is_plain(row);
+            // 名前が 2 行になるときは，下で折り返して描く
+            let width = self.row_name_width(rect, row);
+            if canvas.width(label, TextStyle::Section) <= width {
+                self.paint_named(canvas, rect, icon, label, highlighted, State::enabled());
+                return;
+            }
+            self.paint_named(canvas, rect, icon, "", highlighted, State::enabled());
+            canvas.text(
+                Rect::new(
+                    rect.x + Self::name_x(),
+                    rect.y + space::GROUP,
+                    width,
+                    rect.height - space::GROUP,
+                ),
+                label,
+                TextStyle::Section,
+                Color::from(palette.text),
+                TextLayout::WRAP,
+            );
+            return;
+        }
+        let inset = if self.is_plain(row) {
+            0.0
+        } else {
+            self.card(canvas, rect, false, State::enabled());
+            board::CARD_PADDING
+        };
+        let stacked = rect.height > size::CONTROL_HEIGHT + board::CARD_PADDING;
+        let line = if stacked {
+            Rect::new(
+                rect.x + inset,
+                rect.y + space::GROUP,
+                rect.width - inset,
+                LINE,
+            )
+        } else {
+            Rect::new(rect.x + inset, rect.y, rect.width - inset, rect.height)
+        };
+        canvas.text(
+            line,
+            label,
+            TextStyle::Body,
+            Color::from(palette.text),
+            TextLayout::LINE,
+        );
+    }
+
+    /// 行の名前に使える幅(右の部品の左まで)
+    fn row_name_width(&self, rect: Rect, row: usize) -> f32 {
+        let layout = self.side_layout();
+        let control = layout
+            .parts
+            .iter()
+            .skip_while(|other| other.kind != Kind::Row(row))
+            .nth(1)
+            .map_or(rect.width, |control| control.rect.x);
+        control - Self::name_x() - board::CARD_GAP
+    }
+
+    /// テーマのカード．そのテーマの背景・選択・文字・補正の色を小さく並べた見本と名前
     fn paint_theme(
         &self,
         canvas: &mut dyn Canvas,
@@ -1316,41 +1158,40 @@ impl Wizard {
             None,
             &stage::system_look(theme),
         );
+        let inset = board::CARD_PADDING;
         let swatch = Rect::new(
-            rect.x + space::INSET,
-            rect.y + space::INSET,
-            rect.width - space::INSET * 2.0,
-            board::THEME_SAMPLE_HEIGHT,
+            rect.x + inset,
+            rect.y + inset,
+            rect.width - inset * 2.0,
+            SWATCH_HEIGHT,
         );
-        let radius = if colors.is_rounded() {
-            part::ROW_RADIUS
-        } else {
-            0.0
-        };
+        let radius = board::CARD_RADIUS / 2.0;
         canvas.fill_round(
             swatch,
             radius,
             stage::ui_color(colors.surface).with_alpha(1.0),
         );
         let dot = board::DOT_SIZE;
-        let text = stage::ui_color(colors.text).with_alpha(shade::SWATCH_TEXT);
+        let sample = board::THEME_SAMPLE_WIDTH;
         let bars = [
-            (board::THEME_SAMPLE_WIDTH, text),
+            (sample, dot * 1.6, stage::ui_color(colors.selection)),
             (
-                swatch.width - space::GROUP * 2.0,
-                stage::ui_color(colors.selection),
+                sample * 0.75,
+                dot / 1.5,
+                stage::ui_color(colors.text).with_alpha(shade::SWATCH_TEXT),
             ),
-            (board::THEME_SAMPLE_WIDTH * 0.75, text),
+            (sample * 0.5, dot / 2.0, stage::ui_color(colors.correction)),
         ];
-        let total = dot * bars.len() as f32 + space::STACK * (bars.len() - 1) as f32;
+        let total: f32 =
+            bars.iter().map(|(_, height, _)| height).sum::<f32>() + board::DOT_GAP * 2.0;
         let mut y = swatch.y + (swatch.height - total) / 2.0;
-        for (width, color) in bars {
+        for (width, height, color) in bars {
             canvas.fill_round(
-                Rect::new(swatch.x + space::GROUP, y, width, dot),
-                if colors.is_rounded() { dot / 2.0 } else { 0.0 },
+                Rect::new(swatch.x + space::GROUP, y, width, height),
+                height / 2.0,
                 color,
             );
-            y += dot + space::STACK;
+            y += height + board::DOT_GAP;
         }
         canvas.stroke_round(
             swatch,
@@ -1358,13 +1199,19 @@ impl Wizard {
             part::STROKE,
             stage::ui_color(colors.frame).with_alpha(shade::SWATCH_FRAME),
         );
+        let line = Rect::new(swatch.x, swatch.max_y() + space::STACK, swatch.width, LINE);
+        let label = option.label.text();
         canvas.text(
-            Rect::new(rect.x, swatch.max_y() + space::STACK, rect.width, NOTE_LINE),
-            option.label.text(),
-            TextStyle::Caption,
+            line,
+            label,
+            TextStyle::Body,
             Color::from(theme.palette.text),
-            TextLayout::CENTER,
+            TextLayout::LINE,
         );
+        if self.is_recommended("theme", &option.value) {
+            let width = canvas.width(label, TextStyle::Body);
+            self.paint_badge(canvas, line.x + width + space::INLINE, line);
+        }
         self.ring(canvas, rect, board::CARD_RADIUS, state);
     }
 
@@ -1387,58 +1234,6 @@ impl Wizard {
             TextStyle::Caption,
             Color::from(self.theme.palette.text),
             TextLayout::TRAILING,
-        );
-    }
-
-    /// 操作の 1 行(キーキャップと働き)
-    fn paint_operation(&self, canvas: &mut dyn Canvas, rect: Rect, index: usize) {
-        let palette = &self.theme.palette;
-        let Some(operation) = self.current_page().ops.get(index) else {
-            return;
-        };
-        let height = NOTE_LINE + part::TAG_PADDING_Y * 2.0;
-        let y = rect.y + (rect.height - height) / 2.0;
-        let mut x = rect.x;
-        for (position, key) in operation.key.split('+').enumerate() {
-            if position > 0 {
-                x += space::INLINE;
-            }
-            let label = self.guide.key_label(key, values::SWITCH_SEPARATE);
-            let width = canvas.width(label, TextStyle::NavHeader).ceil() + space::GROUP * 2.0;
-            let cap = Rect::new(x, y, width, height);
-            canvas.fill_round(cap, part::TAG_RADIUS, Color::from(palette.control));
-            canvas.stroke_round(
-                cap,
-                part::TAG_RADIUS,
-                part::STROKE,
-                Color::from(palette.control_stroke),
-            );
-            canvas.text(
-                cap,
-                label,
-                TextStyle::NavHeader,
-                Color::from(palette.text),
-                TextLayout::CENTER,
-            );
-            x = cap.max_x();
-        }
-        // キーの列の幅をそろえ，長い組み合わせのときだけ右へずらす
-        let left = (rect.x + board::KEY_WIDTH).max(x) + space::GROUP;
-        canvas.text(
-            Rect::new(left, rect.y, rect.max_x() - left, rect.height),
-            &operation.text,
-            TextStyle::Body,
-            Color::from(palette.text),
-            TextLayout::LINE,
-        );
-        canvas.fill_rect(
-            Rect::new(
-                rect.x,
-                rect.max_y() - part::STROKE,
-                rect.width,
-                part::STROKE,
-            ),
-            Color::from(palette.card_stroke),
         );
     }
 
