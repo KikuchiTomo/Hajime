@@ -52,6 +52,14 @@ pub struct Texts {
     pub seen: String,
     pub quick: String,
     pub quick_note: String,
+    /// 入力ソースに無いときに出すボタンと，その説明
+    pub add_input: String,
+    pub add_input_note: String,
+    pub add_input_failed: String,
+    pub input_added: String,
+    pub input_needs_login: String,
+    /// %@ は OS の切り替えのキー
+    pub input_switch: String,
     pub as_on: String,
     pub play: String,
     pub keys: String,

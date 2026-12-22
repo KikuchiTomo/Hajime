@@ -2,3 +2,5 @@
 protocol/*.json text eol=lf
 # 評価用の文は，Windows で取り出しても行の区切りを LF のままにする(読む側は CRLF も行の区切りとして読む)
 core/Evaluation/*.tsv text eol=lf
+# 初期設定ウィザードのデータと，Rust と Swift のテストが行ごとに比べる正解
+design/onboarding/*.json text eol=lf
