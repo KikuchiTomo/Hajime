@@ -63,9 +63,10 @@ fn fcitx_group() -> Option<Group> {
     }
 }
 
-/// OS のキーボードの設定．初めは Debian 系，次はほかの distro(どちらも systemd の localectl が読み書きするファイル)
-const SYSTEM_KEYBOARD_FILES: [&str; 2] = [
+/// OS のキーボードの設定．初めは Debian 系，次の 2 つはほかの distro(どれも systemd の localectl が読み書きするファイル)
+const SYSTEM_KEYBOARD_FILES: [&str; 3] = [
     "/etc/default/keyboard",
+    "/etc/vconsole.conf",
     "/etc/X11/xorg.conf.d/00-keyboard.conf",
 ];
 
