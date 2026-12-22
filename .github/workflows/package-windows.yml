@@ -54,9 +54,15 @@ jobs:
           Write-Host "終了コード $($process.ExitCode)"
           if ($process.ExitCode -notin 0, 3010) { throw '入りませんでした' }
           Get-ChildItem "$env:ProgramFiles\Hajime\tsf" -Recurse -File | ForEach-Object { Write-Host $_.FullName }
+          # 言語の一覧の命令は，PowerShell 7 では動かない(Windows PowerShell で動かす)．入れられなくても，試験のアプリが IME を選ぶ
+          @'
           $list = New-WinUserLanguageList ja-JP
           $list[0].InputMethodTips.Add('0411:{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}{240DDA33-3137-46F6-86E5-B7EB79B110F4}')
           Set-WinUserLanguageList $list -Force
+          Get-WinUserLanguageList | Format-List LanguageTag, InputMethodTips
+          '@ | Set-Content "$env:RUNNER_TEMP\language.ps1"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\language.ps1" | Out-Host
+          $global:LASTEXITCODE = 0
           if (-not (Get-Process hajime-engine-host -ErrorAction SilentlyContinue)) { Start-Process "$env:ProgramFiles\Hajime\hajime-engine-host.exe" }
           Start-Sleep 40
           Get-Process hajime-* | Format-Table Name, Id, CPU, SessionId | Out-Host
