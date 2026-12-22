@@ -26,7 +26,7 @@ struct UsageWritingTests {
         #expect(rewrite([("いく", "いく"), ("ぞ", "ぞ")], startsSentence: true) == "行くぞ")
         #expect(rewrite([("いっ", "いっ"), ("た", "た"), ("よね", "よね")], startsSentence: true) == "行ったよね")
         #expect(rewrite([("みる", "みる"), ("か", "か")], startsSentence: true) == "見るか")
-        #expect(rewrite([("こ", "こ"), ("ない", "ない"), ("の", "の")], startsSentence: true) == "来ないの")
+        #expect(rewrite([("こない", "こない"), ("の", "の")], startsSentence: true) == "来ないの")
         // 前の文が続いているとき，終助詞のほかの語が続くとき，別の語のとき
         #expect(rewrite([("いく", "いく"), ("ぞ", "ぞ")]) == "いくぞ")
         #expect(rewrite([("いく", "いく"), ("つ", "つ"), ("か", "か")], startsSentence: true) == "いくつか")
