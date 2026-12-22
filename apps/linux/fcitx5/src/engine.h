@@ -63,7 +63,7 @@ private:
     // エンジンが求めた時間のあとに wake を送る
     void scheduleWake(fcitx::InputContext *inputContext, uint32_t display);
     void cancelWake();
-    void finish(fcitx::InputContext *inputContext);
+    void finish(fcitx::InputContext *inputContext, bool committed, bool keepsFocus);
     // 入力メニュー(状態の表示の右クリックのメニュー)の項目を，今の設定に合わせて並べ直す
     void updateMenu(fcitx::InputContext *inputContext);
     // 入力メニューの項目を選んだ
