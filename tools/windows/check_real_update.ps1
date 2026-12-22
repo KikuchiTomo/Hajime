@@ -51,7 +51,7 @@ public static class MsiEdit {
         uint view; Check(MsiDatabaseOpenViewW(database, query, out view), query);
         Check(MsiViewExecute(view, 0), query); MsiCloseHandle(view);
     }
-    // after のすぐ後ろに，必ず失敗する処理を足す
+    // after のすぐ後ろに，必ず失敗する処理を足す．cmd を使うと，試験そのものがコンソールの窓を出し，前に出る窓を変えてしまうので，窓を出さないものにする
     public static int AddFailure(string path, string after, int type) {
         uint database; Check(MsiOpenDatabaseW(path, (IntPtr)1, out database), "開く");
         var rows = new Dictionary<string, int>();
@@ -64,7 +64,7 @@ public static class MsiEdit {
         MsiCloseHandle(view);
         int number = rows[after];
         foreach (var row in rows) if (row.Value > number) Run(database, "UPDATE `InstallExecuteSequence` SET `Sequence` = " + (row.Value + 1) + " WHERE `Action` = '" + row.Key + "'");
-        Run(database, "INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES ('CheckFail', " + type + ", 'INSTALLFOLDER', '\"[System64Folder]cmd.exe\" /d /c exit 1')");
+        Run(database, "INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES ('CheckFail', " + type + ", 'INSTALLFOLDER', '\"[System64Folder]regsvr32.exe\" /s \"[INSTALLFOLDER]no-such-file.dll\"')");
         Run(database, "INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES ('CheckFail', 'NOT REMOVE', " + (number + 1) + ")");
         // 中身の違うものと分かるよう，パッケージの番号を変える
         uint summary; Check(MsiGetSummaryInformationW(database, null, 1, out summary), "番号");
@@ -221,7 +221,8 @@ Check (-not (Get-Engine)) '削除のあと，エンジンは止まっている'
 $left = @(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" -and $_.Name -notlike '*.gone' })
 # 読み込まれていて消せず，Windows Installer が再起動で消すよう登録したものは，分けて書く
 $pending = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction SilentlyContinue).PendingFileRenameOperations)
-$later = @($left | Where-Object { $pending -contains "\??\$($_.FullName)" })
+$pending | Where-Object { $_ -like '*Hajime*' } | ForEach-Object { Write-Host "    再起動での処理の登録: $_" }
+$later = @($left | Where-Object { $file = $_.FullName; $pending | Where-Object { "$_".EndsWith($file.Substring(2), [StringComparison]::OrdinalIgnoreCase) } })
 if ($later) { Write-Host "再起動で消える: $($later.FullName -join ', ')" }
 $left = @($left | Where-Object { $_ -notin $later })
 Check ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName -join ', '))"
