@@ -277,7 +277,7 @@ enum SnapshotRenderer {
     /// 詳細設定のあるページは開いたところも，ほかに一覧・試し入力・キー操作・動いているところを写す
     private static func renderOnboarding(to output: URL) {
         _ = NSApplication.shared
-        guard let guide = try? OnboardingGuide.load() else { return print("初期設定のデータを読めません") }
+        guard let guide = try? OnboardingGuide.load().limited(to: "mac") else { return print("初期設定のデータを読めません") }
         for name in guide.places.keys where SettingsView.Page(place: name) == nil { print("設定の画面に無いページ: \(name)") }
         checkOnboardingLines(guide)
         func open(reducesMotion: Bool, appearance: NSAppearance.Name, input: OnboardingInputSource = .unchecked) -> (OnboardingModel, NSWindow) {

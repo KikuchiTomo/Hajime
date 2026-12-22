@@ -66,7 +66,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     func show(from start: Start = .setup) {
         let guide: OnboardingGuide
         do {
-            guide = try OnboardingGuide.load()
+            guide = try OnboardingGuide.load().limited(to: "mac")
         } catch {
             // 埋め込んだデータが読めないのは作り方の誤り(テストで確かめている)．入力は使えるので，開かずに記録だけする
             logger.fault("初期設定のデータを読めませんでした: \(String(describing: error), privacy: .public)")

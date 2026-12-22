@@ -142,6 +142,14 @@ struct OnboardingValuesTests {
         #expect(names("onishi").contains("onishi"))
     }
 
+    @Test("macOS で働くページだけにしても，どの章にもページがあり，関連するページはすべてある")
+    func limitedToMac() {
+        let mac = guide.limited(to: "mac")
+        #expect(mac.chapters.allSatisfy { !mac.pages(in: $0).isEmpty })
+        #expect(mac.pages.flatMap { $0.see ?? [] }.allSatisfy { mac.pageIndex($0) != nil })
+        #expect(mac.overview.allSatisfy { mac.pageIndex($0.page) != nil })
+    }
+
     // MARK: - 文
 
     @Test("使う文がすべてある")
