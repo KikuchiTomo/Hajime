@@ -1708,7 +1708,8 @@ fn live() -> Vec<Section> {
                         choice::PREDICTION_DISPLAY,
                         "predictionDisplay",
                         options::PREDICTION_DISPLAY,
-                    ),
+                    )
+                    .shown_as(arrange::PREDICTION_DISPLAY),
                     Row::toggle(
                         choice::PREDICTION_KEEPS_COMPOSING,
                         "predictionKeepsComposing",
@@ -1758,22 +1759,26 @@ fn live() -> Vec<Section> {
             )
             .within("page.details.prediction")],
         ),
-        Section::untitled(join(vec![
-            vec![Row::choice(
-                choice::SUGGESTION_DISPLAY,
-                "suggestionDisplay",
-                options::SUGGESTION_DISPLAY,
-            )],
-            details(
-                "page.details.suggestion",
-                vec![Row::stepper(
-                    more::SUGGESTION_SKIP_COUNT,
-                    "suggestionSkipCount",
-                    RangeKind::SuggestionSkipCount,
+        Section::new(
+            arrange::SUGGESTION,
+            join(vec![
+                vec![Row::choice(
+                    choice::SUGGESTION_DISPLAY,
+                    "suggestionDisplay",
+                    options::SUGGESTION_DISPLAY,
                 )
-                .enabled_when(IsNot("suggestionDisplay", "off"))],
-            ),
-        ])),
+                .shown_as(arrange::SUGGESTION_DISPLAY)],
+                details(
+                    "page.details.suggestion",
+                    vec![Row::stepper(
+                        more::SUGGESTION_SKIP_COUNT,
+                        "suggestionSkipCount",
+                        RangeKind::SuggestionSkipCount,
+                    )
+                    .enabled_when(IsNot("suggestionDisplay", "off"))],
+                ),
+            ]),
+        ),
     ]
 }
 
@@ -2010,22 +2015,28 @@ fn conversion() -> Vec<Section> {
                 ),
             ]),
         ),
-        Section::untitled(join(vec![
-            vec![
-                Row::toggle(association::ENABLED, "association"),
-                Row::toggle(association::HINT, "showsAssociationHint")
-                    .enabled_when(Condition::On("association")),
-            ],
-            details(
-                "page.details.association",
-                vec![Row::stepper(
-                    association::LIMIT,
-                    "associationLimit",
-                    RangeKind::AssociationLimit,
-                )
-                .enabled_when(Condition::On("association"))],
-            ),
-        ])),
+        Section::new(
+            arrange::ASSOCIATIVE,
+            join(vec![
+                vec![
+                    Row::toggle(association::ENABLED, "association")
+                        .shown_as(arrange::ASSOCIATION_ENABLED),
+                    Row::toggle(association::HINT, "showsAssociationHint")
+                        .enabled_when(Condition::On("association"))
+                        .shown_as(arrange::ASSOCIATION_HINT),
+                ],
+                details(
+                    "page.details.association",
+                    vec![Row::stepper(
+                        association::LIMIT,
+                        "associationLimit",
+                        RangeKind::AssociationLimit,
+                    )
+                    .enabled_when(Condition::On("association"))
+                    .shown_as(arrange::ASSOCIATION_LIMIT)],
+                ),
+            ]),
+        ),
         // 連想辞書の一覧は，取り込むボタンをカードの下に置くので別の節にする．詳細設定を開いているあいだだけ出す
         Section {
             title: Some(association::DICTIONARIES),
