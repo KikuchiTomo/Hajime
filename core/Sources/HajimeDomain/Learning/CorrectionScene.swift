@@ -62,8 +62,10 @@ extension CorrectionRecord {
     /// 文の中に，同じ場面で選んだ表記があるか(この直しを使って出した表記とみる)
     /// - Parameter limit: 見る範囲．nil なら文の全体
     public func isUsed(in sentence: AlignedConversion, leading: String, within limit: Range<Int>? = nil) -> Bool {
+        // 確定のたびに全部の行で呼ぶので，表記の頭の字が文に無い行は先に外す(送りがなを除いた形も，頭の字は同じ)
+        guard sentence.mayContain(chosen) else { return false }
         // 送りがなまで含めた直しは，活用した形に使ったものも見る
-        [self, stem].compactMap { $0 }.contains { form in
+        return [self, stem].compactMap { $0 }.contains { form in
             sentence.ranges(text: form.chosen, reading: form.reading).contains { range in
                 guard limit?.overlaps(range) ?? true else { return false }
                 return form.spreads(toName: sentence.nameKind(in: range)) || form.applies(in: CorrectionScene(in: sentence, range: range, leading: leading, okurigana: form.okurigana))

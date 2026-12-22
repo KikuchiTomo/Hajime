@@ -126,6 +126,8 @@ public struct CorrectionRecord: Sendable, Equatable {
     /// other の退けた表記が，この直しで出したものなら，この直しを使う前の表記(other の読みの全体)．違えば nil．
     /// 活用した形に使ったものと，前の版が送りがなを除いて書いた行(「変 → 買」)で出したものも含む
     public func original(producing other: CorrectionRecord) -> String? {
+        // 確定のたびに全部の行で呼ぶので，頭の字が違う行は先に外す
+        guard reading.first == other.reading.first, chosen.first == other.rejected.first else { return nil }
         for form in [self, stem].compactMap({ $0 }) where form.extended(form.chosen, toReadingOf: other) == other.rejected {
             return form.extended(form.rejected, toReadingOf: other)
         }

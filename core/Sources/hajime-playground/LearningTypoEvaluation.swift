@@ -27,6 +27,10 @@ enum LearningTypoEvaluation {
         var learned: [Bool: Int] = [:], predicted: [Bool: Int] = [:], first: [Bool: Int] = [:], total: [Bool: Int] = [:]
         for line in try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n") {
             let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            if fields.count == 4, fields[0] == "seen" {
+                seen(reading: fields[1], shown: fields[2], chosen: fields[3], engine: engine, emoji: emoji, settings: settings)
+                continue
+            }
             guard fields.count >= 2, let keys = OperationEvaluation.typingKeys(for: fields[1], nasal: "nn") else { continue }
             let item = Item(isTypo: fields[0] == "typo", reading: fields[1], other: fields.count > 2 ? fields[2] : "")
             engine.resetLearning()
@@ -67,6 +71,41 @@ enum LearningTypoEvaluation {
             print("\(isTypo ? "打ち間違い" : "覚えてほしい文") \(total[isTypo] ?? 0): 学習に入った \(learned[isTypo] ?? 0)  予測に出た \(predicted[isTypo] ?? 0)"
                 + "  同じ読みの第 1 候補 \(first[isTypo] ?? 0)")
         }
+    }
+
+    /// 種類が seen の行(読み，見ただけの表記，選んだ表記)．見ただけで窓を閉じてから，選び直して確定し，記録のファイルを読み直して，次に先に出る表記を見る
+    private static func seen(reading: String, shown: String, chosen: String, engine: AzooKeyConverterEngine, emoji: any EmojiLooking, settings: Settings) {
+        guard let keys = OperationEvaluation.typingKeys(for: reading, nasal: "nn") else { return }
+        engine.resetLearning()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-learning-seen-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: url) }
+        func store() -> FileCorrectionLedgerStore { FileCorrectionLedgerStore(fileURL: url, settings: StaticSettings(settings)) }
+        /// 打って変換し，target に選び直す．選べたか
+        func select(_ target: String, _ corrections: FileCorrectionLedgerStore) -> (driver: OperationEvaluation.Driver, first: String, reached: Bool) {
+            let driver = OperationEvaluation.Driver(engine: engine, lexicon: WordListLexicon(), presentation: .automatic, leftContext: nil, reranking: true, emoji: emoji,
+                                                    corrections: corrections, adjust: { _ in })
+            for key in keys { driver.press(key) }
+            driver.press(KeyEvent(.space))
+            let first = driver.text
+            return (driver, first, OperationEvaluation.reach(driver, expected: [target]) != nil)
+        }
+        func rows(_ corrections: FileCorrectionLedgerStore) -> String {
+            corrections.ledger.records.map { "\($0.reading) \($0.rejected)→\($0.chosen)" }.joined(separator: "/")
+        }
+        let before = store()
+        let looked = select(shown, before)
+        _ = looked.driver.session.deactivate()
+        before.flush()
+        let left = rows(before)
+        let picked = select(chosen, before)
+        picked.driver.press(KeyEvent(.enter))
+        before.flush()
+        engine.flushLearning()
+        // 起動し直したのと同じに，ファイルから読み直す
+        let restarted = store()
+        let next = select(chosen, restarted)
+        print("seen\t\(reading)\t初めの第 1 候補 \(looked.first)\t見ただけの記録 \(left.isEmpty ? "なし" : left)\t選んだあとの記録 \(rows(restarted))"
+            + "\t読み直したあとの第 1 候補 \(next.first)\(looked.reached && picked.reached ? "" : "(選べない候補がある)")")
     }
 
     private static func rank(of text: String, in list: [String]) -> String { list.firstIndex(of: text).map { "\($0 + 1) 番目" } ?? "出ない" }
