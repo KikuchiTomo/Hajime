@@ -187,27 +187,32 @@ public struct Composition: Sendable, Equatable {
     /// 英単語が綴りの途中で終わるとき(「met」+「やくちゃ」)は，後ろのかなも合わせて読み直す(「めちゃくちゃ」)．
     /// ローマ字としても読める英単語が無ければ nil
     public var conversionReadingWithFrozenWordsAsKana: String? {
-        guard !frozenWords.isEmpty else { return nil }
-        let original = Array(conversionReading)
-        var characters = original
-        var replaced = false
-        for (index, word) in frozenWords.enumerated().reversed() where word.kanaEnd <= original.count {
+        let words = frozenWordsAsKana
+        guard !words.isEmpty else { return nil }
+        var characters = Array(conversionReading)
+        for word in words.reversed() { characters.replaceSubrange(word.range, with: Array(word.reading)) }
+        return String(characters)
+    }
+
+    /// 確定させた英単語のうち，打ったキーをローマ字として読めるものの，読みの中の範囲(後ろのかなも合わせて読んだときは，そこまで)と，読んだかな．前から順に
+    public var frozenWordsAsKana: [(range: Range<Int>, reading: String)] {
+        let count = conversionReading.count
+        var result: [(range: Range<Int>, reading: String)] = []
+        for (index, word) in frozenWords.enumerated() where word.kanaEnd <= count {
             if let reading = word.romajiReading {
-                characters.replaceSubrange(word.kanaStart..<word.kanaEnd, with: Array(reading))
-                replaced = true
+                result.append((word.kanaStart..<word.kanaEnd, reading))
             } else {
                 // 後ろのかなの区切りを近いものから試し，英単語から区切りまでのキーが読めたところまでを置き換える．次の英単語は越えない
-                let limit = frozenWords.indices.contains(index + 1) ? frozenWords[index + 1].kanaStart : original.count
-                let ends = (boundaries.map(\.kanaCount) + [original.count]).filter { $0 > word.kanaEnd && $0 <= limit }.sorted()
+                let limit = frozenWords.indices.contains(index + 1) ? frozenWords[index + 1].kanaStart : count
+                let ends = (boundaries.map(\.kanaCount) + [count]).filter { $0 > word.kanaEnd && $0 <= limit }.sorted()
                 for end in ends {
                     guard let reading = romajiReading(ofReading: word.kanaStart..<end) else { continue }
-                    characters.replaceSubrange(word.kanaStart..<end, with: Array(reading))
-                    replaced = true
+                    result.append((word.kanaStart..<end, reading))
                     break
                 }
             }
         }
-        return replaced ? String(characters) : nil
+        return result
     }
 
     /// 読みの range の部分を打ったキーを，ローマ字として読み直したかな(「met」+「やくちゃ」→「めちゃくちゃ」，「me」→「め」)．
