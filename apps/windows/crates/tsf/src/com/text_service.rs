@@ -1185,7 +1185,8 @@ impl TextService_Impl {
     /// エンジンが落ちていたときのキー．組み立て中の文字は見えているとおりに確定し，このキーは，日本語入力なら溜める
     /// (起動し直したエンジンに送る)．Space と Enter は，その確定に使ったものとして受け取る
     fn survive_engine_loss(&self, context: &ITfContext, input: ipc::KeyInput) -> bool {
-        let committed = self.commit_shown(context);
+        // 見せているのが溜めたキーなら，このキーと残りがその文字なので，また溜める
+        let committed = !self.inner.borrow().shows_held && self.commit_shown(context);
         let ends = matches!(input.key, Key::Space | Key::Enter);
         match self.waits_for_engine(input) {
             Some(input) => self.hold_key(context, input),
@@ -1314,9 +1315,11 @@ impl TextService_Impl {
             self.forget_session();
             return false;
         }
-        let committed = focused
-            .as_ref()
-            .is_some_and(|context| self.commit_shown(context));
+        // 見せているのが溜めたキーなら，返事の無いキーと同じものなので，確定せずに送り直す(二重に入れない)
+        let committed = !self.inner.borrow().shows_held
+            && focused
+                .as_ref()
+                .is_some_and(|context| self.commit_shown(context));
         self.forget_session();
         let Some(context) = focused else {
             return false;
@@ -1336,6 +1339,8 @@ impl TextService_Impl {
             Unanswered::Type(text) if text.is_empty() => {}
             Unanswered::Type(text) => {
                 self.apply_operations(&context, vec![EditOperation::Commit { text }], false);
+                self.schedule_timer(Some(HOLD_POLL_MILLISECONDS));
+                return true;
             }
         }
         self.schedule_timer(Some(HOLD_POLL_MILLISECONDS));
@@ -1344,7 +1349,9 @@ impl TextService_Impl {
 
     /// 出ている組み立て中の文字と，返事の無いキーの打ったままの文字を，打った欄に入れる
     fn type_unanswered(&self, late: Vec<Late<Pending, ITfContext>>) {
-        if let Some((context, ..)) = self.focused_context() {
+        // 見せているのが溜めたキーなら，下で入れる文字と同じもの
+        let shows_held = self.inner.borrow().shows_held;
+        if let Some((context, ..)) = self.focused_context().filter(|_| !shows_held) {
             self.commit_shown(&context);
         }
         let mut typed: Vec<(ITfContext, Vec<ipc::KeyInput>)> = Vec::new();
@@ -1367,7 +1374,9 @@ impl TextService_Impl {
 
     /// 使えなくなったセッションを忘れる．出ている組み立て中の文字は，次の組み立てで置き換えないように，そのまま確定する
     fn lose_session(&self) {
-        if let Some((context, ..)) = self.focused_context() {
+        // 溜めたキーをまだ送っていなければ，見せている文字は，つながったら送るもの
+        let waits = !self.inner.borrow().hold.is_empty();
+        if let Some((context, ..)) = self.focused_context().filter(|_| !waits) {
             self.commit_shown(&context);
         }
         self.forget_session();
