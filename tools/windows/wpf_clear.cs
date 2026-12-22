@@ -259,6 +259,16 @@ static class Program {
                 Console.Out.Flush();
             }
             Console.WriteLine("まとめ\t" + mode + " 20 回のうち，期待と違う " + bad + " 回"); Console.Out.Flush();
+        } else if (mode.StartsWith("twotabs-")) {
+            // 返事を待つあいだに Tab を 2 回打つ: 元 → A(パスワード) → B．それぞれに打った字が入るか
+            window.Dispatcher.Invoke(new Action(() => { plain.IsTabStop = false; })); int bad = 0;
+            for (int i = 1; i <= 10; i++) {
+                Reset(); gap = int.Parse(mode.Split('-')[1]); Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x09); Type("abc"); Press(0x09); Type("abc"); gap = -1;
+                Thread.Sleep(limited ? 25000 : 3000); string where = Text() + " " + OtherText();
+                if (where != "今日はいい天気ですね ふつう=[] 秘密の欄A(3 字，打った字だけ) 秘密の欄B(3 字，打った字だけ)") { bad++; Console.WriteLine("  " + i + "\t" + where); }
+                Console.Out.Flush();
+            }
+            Console.WriteLine("まとめ\t" + mode + " 10 回のうち，期待と違う " + bad + " 回"); Console.Out.Flush();
         } else if (mode == "clear") {
             // 確定の返事を待つあいだにアプリが欄を空にし，続けて打つ．キーが効かなくならないか
             for (int i = 1; i <= 10; i++) {
