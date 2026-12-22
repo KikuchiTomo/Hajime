@@ -771,7 +771,7 @@
     "punctuationCommits": false,
     "questionExclamationCommits": false,
     "recordsUsage": false,
-    "remembersRejectedCorrections": false,
+    "remembersRejectedCorrections": true,
     "rereading": false,
     "rereadingDelay": 1,
     "restrainsLiveConversionInCode": true,

@@ -1823,10 +1823,11 @@ struct ReadingCorrectionScenarioTests {
         return converter
     }
 
-    @Test("既定(自動修正のキャンセルを学習がオフ)では，直しを Esc で戻しても覚えず，次に打ったときもまた直す")
-    func rejectedCorrectionNotRememberedByDefault() {
-        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
-        #expect(!harness.settings.current.remembersRejectedCorrections)
+    @Test("自動修正のキャンセルを学習がオフなら，直しを Esc で戻してそのまま確定しても覚えず，次に打ったときもまた直す")
+    func rejectedCorrectionNotRememberedWhenOff() {
+        var settings = DefaultSettings.settings
+        settings.remembersRejectedCorrections = false
+        let harness = Harness(converter: rejectableConverter(), settings: settings, remembersRejections: true)
         harness.type("youdesune")
         harness.settle()
         #expect(harness.marked.text == "よいですね")
@@ -1840,21 +1841,45 @@ struct ReadingCorrectionScenarioTests {
         #expect(harness.marked.text == "よいですね")
     }
 
-    @Test("自動修正のキャンセルを学習がオンなら，直しを Esc で戻すと，直された文節を直さない語句に覚えて案内し，次からは同じ語句を直さない")
+    @Test("既定では，直しを Esc で戻して消すか打ち直したときは覚えない．打ち間違いだったため")
+    func erasedCorrectionNotRemembered() {
+        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
+        #expect(harness.settings.current.remembersRejectedCorrections)
+        harness.type("youdesune")
+        harness.settle()
+        harness.press(.escape)
+        #expect(harness.marked.text == "ようですね")
+        // もう一度の Esc で全部消す
+        harness.press(.escape)
+        #expect(harness.marked == .empty)
+        harness.type("ka")
+        harness.press(.enter)
+        #expect(harness.settings.current.correction.exceptions.isEmpty)
+        // 戻してから Backspace で消して打ち直す
+        harness.type("youdesune")
+        harness.settle()
+        harness.press(.escape)
+        for _ in 0..<5 { harness.press(.backspace) }
+        harness.type("ka")
+        harness.press(.enter)
+        #expect(harness.settings.current.correction.exceptions.isEmpty)
+        #expect(harness.note == nil)
+    }
+
+    @Test("既定では，直しを Esc で戻してそのまま確定すると，直された文節を直さない語句に覚えて案内し，次からは同じ語句を直さない")
     func rememberRejectedCorrection() {
-        var settings = DefaultSettings.settings
-        settings.remembersRejectedCorrections = true
-        let harness = Harness(converter: rejectableConverter(), settings: settings, remembersRejections: true)
+        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
         harness.type("youdesune")
         harness.settle()
         #expect(harness.marked.text == "よいですね")
         harness.press(.escape)
         #expect(harness.marked.text == "ようですね")
+        #expect(harness.settings.current.correction.exceptions.isEmpty && harness.note == nil)
+        harness.press(.enter)
         let remembered = harness.settings.current.correction.exceptions
         #expect(remembered.count == 1)
         #expect(remembered.allSatisfy { "ようですね".contains($0) && $0.count >= DefaultSettings.minimumRememberedPhraseLength })
         #expect(harness.note == "「\(remembered.first ?? "")」は今後修正しません")
-        harness.press(.enter)
         // 同じ語句を打っても，もう直さない
         harness.type("youdesune")
         harness.settle()
