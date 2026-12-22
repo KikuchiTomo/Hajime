@@ -234,8 +234,8 @@ function Assert-Sequence([string]$Msi) {
     while ($row = Call $view 'Fetch' 'InvokeMethod' $null) { $numbers[(Call $row 'StringData' 'GetProperty' @(1))] = Call $row 'IntegerData' 'GetProperty' @(2) }
     $null = Call $view 'Close' 'InvokeMethod' $null
     foreach ($object in $view, $database) { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
-    $order = @('CloseSettings', 'InstallValidate', 'InstallInitialize', 'InstallFiles', 'RollbackVerification', 'VerifyInstallation', 'Register64', 'Register32', 'InstallExecute',
-        'RetireOldVersions', 'RollbackStart', 'RollbackStop', 'InstallExecuteAgain', 'SwitchSave', 'SwitchStop', 'SwitchStart', 'RemoveExistingProducts',
+    $order = @('CloseSettings', 'InstallValidate', 'InstallInitialize', 'InstallFiles', 'RollbackVerification', 'VerifyInstallation', 'RollbackRegister64', 'RollbackRegister32', 'RollbackUnregister64', 'RollbackUnregister32', 'Register64', 'Register32', 'InstallExecute',
+        'RestoreOldVersions', 'RetireOldVersions', 'RollbackStart', 'RollbackStop', 'InstallExecuteAgain', 'SwitchSave', 'SwitchStop', 'SwitchStart', 'RemoveExistingProducts',
         'Reregister64', 'Reregister32', 'RemoveOldVersions', 'InstallFinalize', 'StartEngine')
     for ($index = 1; $index -lt $order.Count; $index++) {
         $before = $order[$index - 1]; $after = $order[$index]
@@ -254,6 +254,12 @@ $failing = [ordered]@{
     Removed = New-Package '0.9.7' 'C' -Fail Removed
 }
 Assert-Sequence $first
+
+# 初めて入れるのに失敗したら，DLL の登録もファイルも残らないこと
+$result = Invoke-Msi @('/i', "`"$($failing['Registered'])`"") 'fail-first-install'
+Assert ($result.Code -eq 1603) "初めて入れるのに失敗した ($($result.Code))"
+foreach ($view in '', 'WOW6432Node\') { Assert (-not (Test-Path "HKLM:\Software\Classes\${view}CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}")) "DLL の登録は残っていない ($view)" }
+Assert (@(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0) 'ファイルは残っていない'
 
 $result = Invoke-Msi @('/i', "`"$old`"") 'install-old'
 Assert ($result.Code -in 0, 3010) "古い版を入れた ($($result.Code))"
