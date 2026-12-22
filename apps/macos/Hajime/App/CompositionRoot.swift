@@ -296,7 +296,7 @@ final class CompositionRoot {
     }()
 
     /// 初期設定のウィンドウ．開くたびに作らず使い回す
-    private(set) lazy var onboarding = OnboardingWindowController(settings: settings, openSettings: { [unowned self] in self.settingsWindow.show($0) })
+    private(set) lazy var onboarding = OnboardingWindowController(settings: settings, input: .system(), openSettings: { [unowned self] in self.settingsWindow.show($0) })
 
     /// 入力メニュー．入力欄ごとのコントローラで 1 つを共有する(InputMenuBuilder の説明)
     private(set) lazy var inputMenu = InputMenuBuilder(settings: settings, openSettings: { [unowned self] in self.settingsWindow.show() },
