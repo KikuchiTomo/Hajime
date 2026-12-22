@@ -35,7 +35,7 @@ struct CorrectionPage: View {
                     .disabled(model, unless: \.typoCorrection, is: .standard)
                 }
             }
-            Section(UIStrings.Arrange.remembered) {
+            Section(heading: UIStrings.Arrange.remembered) {
                 ResettableToggle(model: model, title: UIStrings.Arrange.misreadings, keyPath: \.misreadings, name: UIStrings.Features.misreadings)
                 ExampleToggle(model: model, title: UIStrings.Arrange.looseReadings, keyPath: \.looseReadings,
                               example: UIStrings.Extras.looseReadingsExample, titleWidth: exampleTitleWidth, name: UIStrings.Extras.looseReadings)
@@ -43,7 +43,7 @@ struct CorrectionPage: View {
                               example: UIStrings.Extras.phoneticSpellingExample, titleWidth: exampleTitleWidth, name: UIStrings.Extras.phoneticSpelling)
             }
             BuiltLater(stage: 1) {
-                Section(UIStrings.Features.exceptions) {
+                Section(heading: UIStrings.Features.exceptions) {
                     RuleListEditor(model: model, spec: .exceptions, labels: .init(
                         key: UIStrings.Features.exceptionPlaceholder, value: nil,
                         empty: UIStrings.Features.exceptionsEmpty))
@@ -54,12 +54,12 @@ struct CorrectionPage: View {
                 }
             }
             BuiltLater(stage: 2) {
-                Section(UIStrings.Features.rules) {
+                Section(heading: UIStrings.Features.rules) {
                     RuleListEditor(model: model, spec: .correctionRules, labels: .init(
                         key: UIStrings.Features.typed, value: UIStrings.Features.replacement,
                         empty: UIStrings.Features.rulesEmpty))
                 }
-                Section(UIStrings.Arrange.experimental) {
+                Section(heading: UIStrings.Arrange.experimental) {
                     ExampleToggle(model: model, title: UIStrings.Arrange.handShift, keyPath: \.handShiftCorrection,
                                   example: UIStrings.Extras.handShiftExample, name: UIStrings.Extras.handShift)
                         .disabled(model, unless: \.correctsJapaneseTypos)

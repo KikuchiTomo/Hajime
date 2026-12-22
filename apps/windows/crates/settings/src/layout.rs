@@ -202,6 +202,8 @@ pub fn layout(
         // まとまりの行は 1 枚のカードに区切り線で並べる(macOS の Form の grouped)．行と行のあいだは空けない
         if shown > 0 {
             y += size::SECTION_GAP;
+        } else if section.title.is_some() {
+            y += size::FIRST_SECTION_GAP;
         }
         shown += 1;
         let title = section.title.map(|_| {

@@ -11,7 +11,7 @@ struct ExtraVocabularySection: View {
 
     var body: some View {
         if let status = model.extraVocabularyStatus {
-            Section(UIStrings.ExtraVocabulary.title) {
+            Section(heading: UIStrings.ExtraVocabulary.title) {
                 Text(model.isInstallingExtraVocabulary ? UIStrings.ExtraVocabulary.installing : UIStrings.ExtraVocabulary.label(for: status.state))
                 HStack {
                     if [.notInstalled, .endsNextTime, .rejected].contains(status.state) {

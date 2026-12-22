@@ -39,7 +39,7 @@ struct CommandsPage: View {
                     Spacer()
                 }
             } header: {
-                Text(UIStrings.Extras.commandsSection)
+                SettingsHeading(UIStrings.Extras.commandsSection)
             } footer: {
                 Text(UIStrings.Extras.commandsStoredLocally).font(.caption).foregroundStyle(.secondary)
             }
@@ -82,7 +82,7 @@ struct CommandsPage: View {
                     // 一覧の「結果」の列に，試す語と読みに当てた結果を出す
                     .showingItemResults { item in macroResult(item.key) }
                 } header: {
-                    Text(UIStrings.Extras.macrosSection)
+                    SettingsHeading(UIStrings.Extras.macrosSection)
                 }
                 MacroShortcutsView(model: model)
                 if let preview = model.previewMacros {
@@ -112,7 +112,7 @@ struct CommandsPage: View {
                 }
             }
         } header: {
-            Text(UIStrings.Extras.tryMacros)
+            SettingsHeading(UIStrings.Extras.tryMacros)
         }
     }
 

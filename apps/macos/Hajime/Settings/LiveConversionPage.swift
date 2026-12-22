@@ -20,7 +20,7 @@ struct LiveConversionPage: View {
                         .disabled(model, unless: \.liveConversion)
                 }
             }
-            Section(UIStrings.Arrange.prediction) {
+            Section(heading: UIStrings.Arrange.prediction) {
                 ResettablePicker(model: model, title: UIStrings.Arrange.predictionDisplay, keyPath: \.predictionDisplay, name: UIStrings.Choice.predictionDisplay, label: UIStrings.Choice.label(for:))
                 ResettableToggle(model: model, title: UIStrings.Arrange.predictionKeepsComposing, keyPath: \.predictionKeepsComposing, name: UIStrings.Choice.predictionKeepsComposing)
                     .disabled(model, when: \.predictionDisplay, is: .off)
@@ -36,13 +36,13 @@ struct LiveConversionPage: View {
                 }
             }
             DetailsSections(details: .prediction) {
-                Section(UIStrings.Choice.hiddenPredictions) {
+                Section(heading: UIStrings.Choice.hiddenPredictions) {
                     RuleListEditor(model: model, spec: .hiddenPredictions, labels: .init(
                         key: UIStrings.Choice.hiddenPredictionPlaceholder, value: nil,
                         empty: UIStrings.Choice.hiddenPredictionsEmpty))
                 }
             }
-            Section(UIStrings.Arrange.suggestion) {
+            Section(heading: UIStrings.Arrange.suggestion) {
                 ResettablePicker(model: model, title: UIStrings.Arrange.suggestionDisplay, keyPath: \.suggestionDisplay, name: UIStrings.Choice.suggestionDisplay, label: UIStrings.Choice.label(for:))
                 DetailsRows(model: model, details: .suggestion, changes: [SettingsChange(\.suggestionSkipCount)]) {
                     ResettableStepper(model: model, title: UIStrings.More.suggestionSkipCount, keyPath: \.suggestionSkipCount, range: DefaultSettings.suggestionSkipCountRange,

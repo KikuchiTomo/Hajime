@@ -12,7 +12,7 @@ struct LearnedPage: View {
                 ResettablePicker(model: model, title: UIStrings.Settings.learning, keyPath: \.learning, label: UIStrings.Settings.label(for:))
                 ResettableToggle(model: model, title: UIStrings.Settings.contextLearning, keyPath: \.contextLearning)
             }
-            Section(UIStrings.Arrange.learnedList) {
+            Section(heading: UIStrings.Arrange.learnedList) {
                 RuleListEditor(
                     labels: .init(key: UIStrings.Learned.reading, value: UIStrings.Learned.text, empty: UIStrings.Learned.empty),
                     items: Self.items(model.learnedEntries),

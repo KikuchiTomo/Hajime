@@ -48,7 +48,7 @@ struct PalettePage: View {
                 .disabled(model, unless: \.palette)
             }
             BuiltLater(stage: 1) {
-                Section(UIStrings.Palette.look) {
+                Section(heading: UIStrings.Palette.look) {
                     ResettableStepper(model: model, title: UIStrings.Palette.columns, keyPath: \.paletteColumns, range: DefaultSettings.paletteColumnsRange)
                     ResettableStepper(model: model, title: UIStrings.Palette.rows, keyPath: \.paletteRows, range: DefaultSettings.paletteRowsRange)
                     ResettableRow(model: model, keyPath: \.paletteScale) {

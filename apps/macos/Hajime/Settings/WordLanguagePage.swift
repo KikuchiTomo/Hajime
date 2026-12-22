@@ -27,9 +27,9 @@ struct WordLanguagePage: View {
                                       value: UIStrings.More.skipLength)
                 }
             } header: {
-                Text(UIStrings.Features.languageJudging)
+                SettingsHeading(UIStrings.Features.languageJudging)
             }
-            Section(UIStrings.Arrange.englishCandidates) {
+            Section(heading: UIStrings.Arrange.englishCandidates) {
                 ExampleToggle(model: model, title: UIStrings.Extras.englishTermCandidates, keyPath: \.englishTermCandidates,
                               example: UIStrings.Extras.englishTermCandidatesExample)
                 ResettableToggle(model: model, title: UIStrings.Extras.englishWordCandidates, keyPath: \.englishWordCandidates)
@@ -89,7 +89,7 @@ struct WordLanguagePage: View {
                         }
                     }
                 } header: {
-                    Text(UIStrings.Features.languageRules)
+                    SettingsHeading(UIStrings.Features.languageRules)
                 }
             }
             BuiltLater(stage: 3) {
@@ -99,10 +99,10 @@ struct WordLanguagePage: View {
                         empty: UIStrings.Extras.englishTermsEmpty))
                         .disabled(model, unless: \.englishTermCandidates)
                 } header: {
-                    Text(UIStrings.Extras.englishTerms)
+                    SettingsHeading(UIStrings.Extras.englishTerms)
                 }
                 if let preview = model.previewLanguage {
-                    Section(UIStrings.Features.tryLanguage) {
+                    Section(heading: UIStrings.Features.tryLanguage) {
                         TextField(UIStrings.Features.tryPlaceholder, text: $sample)
                             .textFieldStyle(.roundedBorder)
                         TextField(UIStrings.Features.tryPreceding, text: $preceding)
@@ -161,7 +161,7 @@ struct WordLanguagePage: View {
     }
 
     private func wordList(title: String, language: WordLanguage, empty: String) -> some View {
-        Section(title) {
+        Section(heading: title) {
             RuleListEditor(model: model, spec: .languageWords(language), labels: .init(
                 key: UIStrings.Features.wordPlaceholder, value: nil, empty: empty))
         }

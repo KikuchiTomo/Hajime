@@ -2,6 +2,27 @@ import AppKit
 import HajimeDomain
 import SwiftUI
 
+/// 節の見出し．項目の名前より大きく太い字にし，上を空けて，ページの切れ目を見出しだけで追えるようにする
+struct SettingsHeading: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.primary)
+            .padding(.top, DesignTokens.Size.Space.section)
+    }
+}
+
+extension Section where Parent == SettingsHeading, Content: View, Footer == EmptyView {
+    /// 見出しの付いた節
+    init(heading: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { SettingsHeading(heading) })
+    }
+}
+
 /// 既定から変えた項目に印と「既定に戻す」ボタンを付ける(項目 48．どこを変えたかを見て，一つずつ戻せるように)
 struct ResettableRow<Value: Equatable, Content: View>: View {
     @ObservedObject var model: SettingsModel

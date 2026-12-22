@@ -4302,7 +4302,7 @@ impl PageView {
                 canvas.text(
                     rect,
                     title,
-                    TextStyle::Section,
+                    TextStyle::Heading,
                     Color::from(palette.text),
                     TextLayout::LINE,
                 );

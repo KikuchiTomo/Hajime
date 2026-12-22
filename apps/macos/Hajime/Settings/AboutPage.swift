@@ -67,7 +67,7 @@ struct AboutPage: View {
                     Text(UIStrings.More.noticesMissing).foregroundStyle(.secondary)
                 }
             } header: {
-                Text(UIStrings.More.acknowledgements)
+                SettingsHeading(UIStrings.More.acknowledgements)
             }
         }
         .formStyle(.grouped)

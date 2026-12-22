@@ -147,7 +147,7 @@ private struct InputTab: View {
             Section {
                 InputStyleRows(model: model)
             }
-            Section(UIStrings.Arrange.punctuationAndSymbols) {
+            Section(heading: UIStrings.Arrange.punctuationAndSymbols) {
                 ResettablePicker(model: model, title: UIStrings.Settings.punctuation, keyPath: \.punctuation, label: UIStrings.Settings.label(for:))
                 ResettablePicker(model: model, title: UIStrings.Settings.brackets, keyPath: \.brackets, label: UIStrings.Settings.label(for:))
                 ResettablePicker(model: model, title: UIStrings.Settings.slash, keyPath: \.slash, label: UIStrings.Settings.label(for:))
@@ -163,20 +163,20 @@ private struct InputTab: View {
                 }
             }
             BuiltLater(stage: 1) {
-                Section(UIStrings.Arrange.lettersAndCommit) {
+                Section(heading: UIStrings.Arrange.lettersAndCommit) {
                     ResettableToggle(model: model, title: UIStrings.More.shiftStartsAlphabet, keyPath: \.shiftStartsAlphabet)
                     Text(UIStrings.More.shiftStartsAlphabetNote).font(.caption).foregroundStyle(.secondary)
                     ResettableToggle(model: model, title: UIStrings.Settings.cyclesLetterCase, keyPath: \.cyclesLetterCase)
                     ResettableToggle(model: model, title: UIStrings.Settings.punctuationCommits, keyPath: \.punctuationCommits)
                     ResettableToggle(model: model, title: UIStrings.Settings.questionExclamationCommits, keyPath: \.questionExclamationCommits)
                 }
-                Section(UIStrings.Arrange.keypad) {
+                Section(heading: UIStrings.Arrange.keypad) {
                     ResettableToggle(model: model, title: UIStrings.Arrange.keypadDirect, keyPath: \.keypadDirect, name: UIStrings.Features.keypadDirect)
                     ResettableToggle(model: model, title: UIStrings.Arrange.keypadCalculation, keyPath: \.keypadCalculation, name: UIStrings.Settings.keypadCalculation)
                 }
             }
             BuiltLater(stage: 2) {
-                Section(UIStrings.Arrange.inputMode) {
+                Section(heading: UIStrings.Arrange.inputMode) {
                     ResettableToggle(model: model, title: UIStrings.Arrange.showsModeIndicator, keyPath: \.showsModeIndicator, name: UIStrings.Settings.showsModeIndicator)
                     DetailsRows(model: model, details: .inputMode, changes: [SettingsChange(\.modeIndicatorDuration)]) {
                         ResettableRow(model: model, keyPath: \.modeIndicatorDuration) {
@@ -244,11 +244,11 @@ private struct ConversionTab: View {
                     }
                 }
             }
-            Section(UIStrings.Features.notation) {
+            Section(heading: UIStrings.Features.notation) {
                 ResettablePicker(model: model, title: UIStrings.Features.okurigana, keyPath: \.okuriganaStyle, label: UIStrings.Features.label(for:))
                 ResettableToggle(model: model, title: UIStrings.Features.prefersKatakana, keyPath: \.prefersKatakana)
             }
-            Section(UIStrings.Settings.specialConversion) {
+            Section(heading: UIStrings.Settings.specialConversion) {
                 ResettableToggle(model: model, title: UIStrings.Settings.dateConversion, keyPath: \.dateConversion)
                 ResettableToggle(model: model, title: UIStrings.Features.calculation, keyPath: \.calculation)
                 ResettableToggle(model: model, title: UIStrings.Features.postalCode, keyPath: \.postalCodeConversion)
@@ -266,11 +266,11 @@ private struct ConversionTab: View {
                 }
             }
             BuiltLater(stage: 1) {
-                Section(UIStrings.Arrange.expression) {
+                Section(heading: UIStrings.Arrange.expression) {
                     ResettableToggle(model: model, title: UIStrings.Settings.proofreading, keyPath: \.proofreading)
                     ResettableToggle(model: model, title: UIStrings.Settings.misuseNotes, keyPath: \.misuseNotes)
                 }
-                Section(UIStrings.Arrange.uncertain) {
+                Section(heading: UIStrings.Arrange.uncertain) {
                     ResettableToggle(model: model, title: UIStrings.Arrange.rereading, keyPath: \.rereading, name: UIStrings.More.rereading)
                         .disabled(model, unless: \.liveConversion)
                     DetailsRows(model: model, details: .rereading, changes: [SettingsChange(\.rereadingDelay), SettingsChange(\.dimsAgreedText)]) {
@@ -317,7 +317,7 @@ private struct UsageTab: View {
                 ResettableToggle(model: model, title: UIStrings.Settings.recordsUsage, keyPath: \.recordsUsage)
                 Text(UIStrings.Settings.usageNote).font(.caption).foregroundStyle(.secondary)
             }
-            Section(UIStrings.Settings.usageTab) {
+            Section(heading: UIStrings.Settings.usageTab) {
                 LabeledContent(UIStrings.Settings.firstCandidateRate, value: counts.firstCandidateRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "-")
                 LabeledContent(UIStrings.Settings.commits, value: "\(counts.commits)")
                 LabeledContent(UIStrings.Settings.conversionsOpened, value: "\(counts.conversionsOpened)")
