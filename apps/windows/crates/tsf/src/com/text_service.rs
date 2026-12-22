@@ -1452,6 +1452,10 @@ impl TextService_Impl {
 
     /// 打ち直した分より先に届いた打鍵を，その後ろに並ぶように，すぐ打ち直す
     fn follow_moving(&self) {
+        if !receives_keys() {
+            // ほかのアプリへ移っている．残った分は，待つ時間が過ぎたら release_moving が捨てる
+            return;
+        }
         let strokes = {
             let mut inner = self.inner.borrow_mut();
             let modifiers = inner.moving.strokes().map(|stroke| &stroke.modifiers);
