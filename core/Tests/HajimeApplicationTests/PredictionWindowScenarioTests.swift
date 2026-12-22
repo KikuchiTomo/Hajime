@@ -137,7 +137,8 @@ struct PredictionWindowScenarioTests {
     func tabCommitsPredictionWithPendingConsonant() {
         let converter = Self.converter()
         converter.predictionReadings = ["エピソード": "えぴそーど", "エピローグ": "えぴろーぐ"]
-        let harness = Harness(converter: converter, settings: Self.settings())
+        // 予測を選んだら確定する設定で確かめる(既定は，確定せずに読みを補って入力を続ける．completesWithPendingConsonant)
+        let harness = Harness(converter: converter, settings: Self.settings { $0.predictionKeepsComposing = false })
         harness.type("epi")
         harness.press(.character("s"))
         #expect(harness.prediction == Prediction(typed: "エピ", completion: "ソード", key: "Tab"))
@@ -167,7 +168,7 @@ struct PredictionWindowScenarioTests {
         #expect(harness.prediction == nil)
     }
 
-    @Test("予測を読みに補う設定でも，打ちかけの子音を使って補い，子音は残らない")
+    @Test("予測を読みに補う設定(既定)でも，打ちかけの子音を使って補い，子音は残らない．Enter で予測の語句を確定する")
     func completesWithPendingConsonant() {
         let converter = Self.converter()
         converter.predictionReadings = ["エピソード": "えぴそーど", "エピローグ": "えぴろーぐ"]
@@ -175,8 +176,11 @@ struct PredictionWindowScenarioTests {
         harness.type("epi")
         harness.press(.character("s"))
         harness.press(.tab)
-        #expect(harness.marked.text == "えぴそーど" || harness.marked.text == "エピソード")
-        #expect(!harness.marked.text.contains("s"))
+        #expect(harness.committed.isEmpty)
+        #expect(harness.marked.text == "エピソード")
+        harness.press(.enter)
+        #expect(harness.committed == "エピソード")
+        #expect(harness.marked.isEmpty)
     }
 }
 
