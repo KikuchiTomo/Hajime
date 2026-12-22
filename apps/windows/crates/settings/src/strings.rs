@@ -19,13 +19,81 @@ pub mod learned {
     }
 }
 
+/// UIStrings.Arrange(設定の画面の並び(ページ・節・詳細設定)だけで使う文言)
+pub mod arrange {
+    /// 節の下の，細かい調整を入れる折りたたみ
+    pub const DETAILS: &str = "詳細設定";
+    pub const LIVE_PAGE: &str = "ライブ変換と予測";
+    pub const CANDIDATES_PAGE: &str = "候補";
+    pub const CONVERSION_PAGE: &str = "変換";
+    pub const EMOJI_AND_SYMBOLS_PAGE: &str = "絵文字と記号";
+    pub const PALETTE_PAGE: &str = "パレット";
+    pub const COMMANDS_PAGE: &str = "コマンドと変換マクロ";
+    pub const LEARNING_PAGE: &str = "学習";
+    /// 節の見出し
+    pub const PUNCTUATION_AND_SYMBOLS: &str = "句読点と記号";
+    pub const LETTERS_AND_COMMIT: &str = "英字と確定";
+    pub const KEYPAD: &str = "テンキー";
+    pub const INPUT_MODE: &str = "入力モード";
+    pub const PREDICTION: &str = "予測";
+    pub const DISPLAY: &str = "表示";
+    pub const TREE: &str = "ツリー表示";
+    pub const LIST_AND_GRID: &str = "一覧と表";
+    pub const ORDER: &str = "並び順";
+    pub const MEANING: &str = "意味";
+    pub const EXPRESSION: &str = "表現の指摘";
+    pub const UNCERTAIN: &str = "誤変換の可能性がある文節";
+    pub const REMEMBERED: &str = "誤って記憶した語句の候補";
+    pub const EXPERIMENTAL: &str = "試験的な機能";
+    pub const ENGLISH_CANDIDATES: &str = "英単語の候補";
+    pub const EDITORS: &str = "エディタとターミナル";
+    pub const GAMES: &str = "ゲーム";
+    pub const SYMBOLS: &str = "記号";
+    pub const LEARNED_LIST: &str = "学習した内容";
+    /// 見出しで分かる言葉を省いた，ページの中での項目の名前．検索・同期の一覧・読み上げでは省かない名前を使う
+    pub const KEYPAD_DIRECT: &str = "数字を半角で確定";
+    pub const KEYPAD_CALCULATION: &str = "Enter で計算";
+    pub const SHOWS_MODE_INDICATOR: &str = "切り替えを表示";
+    pub const MODE_INDICATOR_DURATION: &str = "表示時間";
+    pub const PREDICTION_KEEPS_COMPOSING: &str = "選択時に確定しない";
+    pub const PREDICTION_DELAY: &str = "待ち時間";
+    pub const PREDICTION_PREFERS_HISTORY: &str = "入力履歴を優先";
+    pub const PRESENTATION: &str = "表示方法";
+    pub const BRANCH_CANDIDATES: &str = "候補数";
+    pub const FEWER_ITEMS: &str = "簡略化";
+    pub const BRANCH_SEGMENTS: &str = "文節数";
+    pub const BRANCH_WIDTH: &str = "幅";
+    pub const BRANCH_SHRINK_DELAY: &str = "縮小の待ち時間";
+    pub const BRANCH_HINTS_ALWAYS: &str = "キーの案内を常に表示";
+    pub const MEANING_PLACEMENT: &str = "位置";
+    pub const MEANING_SENSE_LIMIT: &str = "数";
+    pub const REREADING: &str = "別の候補を表示(試験的)";
+    pub const REREADING_DELAY: &str = "待ち時間";
+    pub const MISREADINGS: &str = "読み違い";
+    pub const LOOSE_READINGS: &str = "カタカナ語";
+    pub const PHONETIC_SPELLING: &str = "英単語";
+    pub const HAND_SHIFT: &str = "手の位置のずれを修正";
+    pub const RESTRAINS_LIVE_CONVERSION: &str = "入力停止後に変換";
+    pub const AUTO_DIRECT_MODE: &str = "英数入力に切り替え";
+    pub const RETURNS_TO_DIRECT: &str = "Enter か Esc で英数入力に戻す";
+    pub const EMOJI_POSITION: &str = "位置";
+    pub const EMOJI_COUNT: &str = "数";
+    pub const EMOJI_NAMES: &str = "名前を表示";
+    pub const PRESET: &str = "プリセット";
+    pub const CLEAR_LEARNED: &str = "すべて消去";
+    pub const SYNC_ENABLED: &str = "有効";
+}
+
 /// UIStrings.SearchAlias(設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方)
 pub mod search_alias {
     pub const INPUT: &[&str] = &["空白", "全角", "半角", "括弧", "バックスラッシュ"];
+    pub const LIVE: &[&str] = &["予測変換", "入力を継続"];
+    pub const CANDIDATES: &[&str] = &[
+        "表示項目を減らす",
+        "Zenzai で候補を並べ替え",
+        "文節違いの候補",
+    ];
     pub const CONVERSION: &[&str] = &[
-        "特殊変換",
-        "学習結果",
-        "文脈学習",
         "校正支援",
         "Zenzai",
         "Jinen",
@@ -33,14 +101,10 @@ pub mod search_alias {
         "速さを優先",
         "本則",
         "許容",
-        "タイプミスの修正",
-        "予測変換",
-        "表示項目を減らす",
-        "入力を継続",
-        "もしかして",
-        "補正",
-        "修正",
+        "変換の見直し",
     ];
+    pub const SYMBOLS: &[&str] = &["記号に変換", "連続入力", "読み入力"];
+    pub const LEARNED: &[&str] = &["学習結果", "文脈学習", "学習した内容"];
     pub const CORRECTION: &[&str] = &[
         "補正",
         "修正",

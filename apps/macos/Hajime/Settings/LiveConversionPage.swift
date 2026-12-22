@@ -1,0 +1,56 @@
+import HajimeDomain
+import SwiftUI
+
+/// ライブ変換と予測のページ．入力中に表示するもの(ライブ変換・予測・入力中の候補)
+struct LiveConversionPage: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                ResettableToggle(model: model, title: UIStrings.Menu.liveConversion, keyPath: \.liveConversion)
+                ResettableToggle(model: model, title: UIStrings.Choice.readingWindow, keyPath: \.showsReadingWindow)
+                DetailsRows(model: model, details: .live, changes: [SettingsChange(\.liveConversionDelay), SettingsChange(\.liveConversionSkipLength)]) {
+                    ResettableRow(model: model, keyPath: \.liveConversionDelay) {
+                        SecondsSlider(title: UIStrings.More.liveConversionDelay, value: model.binding(\.liveConversionDelay), range: DefaultSettings.liveConversionDelayRange)
+                    }
+                        .disabled(model, unless: \.liveConversion)
+                    ResettableStepper(model: model, title: UIStrings.More.liveConversionSkipLength, keyPath: \.liveConversionSkipLength, range: DefaultSettings.liveConversionSkipLengthRange,
+                                      value: UIStrings.More.skipLength)
+                        .disabled(model, unless: \.liveConversion)
+                }
+            }
+            Section(UIStrings.Arrange.prediction) {
+                ResettablePicker(model: model, title: UIStrings.Choice.predictionDisplay, keyPath: \.predictionDisplay, label: UIStrings.Choice.label(for:))
+                ResettableToggle(model: model, title: UIStrings.Arrange.predictionKeepsComposing, keyPath: \.predictionKeepsComposing, name: UIStrings.Choice.predictionKeepsComposing)
+                    .disabled(model, when: \.predictionDisplay, is: .off)
+                DetailsRows(model: model, details: .prediction, changes: [SettingsChange(\.predictionDelay), SettingsChange(\.predictionPrefersHistory), SettingsChange(\.predictionFromCorrection), SettingsChange(\.hiddenPredictions)]) {
+                    ResettableRow(model: model, keyPath: \.predictionDelay) {
+                        SecondsSlider(title: UIStrings.Arrange.predictionDelay, value: model.binding(\.predictionDelay), range: DefaultSettings.predictionDelayRange, name: UIStrings.Choice.predictionDelay)
+                    }
+                        .disabled(model, unless: \.predictionDisplay, is: .afterPause)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.predictionPrefersHistory, keyPath: \.predictionPrefersHistory, name: UIStrings.Choice.predictionPrefersHistory)
+                        .disabled(model, when: \.predictionDisplay, is: .off)
+                    ResettableToggle(model: model, title: UIStrings.Choice.predictionFromCorrection, keyPath: \.predictionFromCorrection)
+                        .disabled(model, when: \.predictionDisplay, is: .off)
+                }
+            }
+            DetailsSections(details: .prediction) {
+                Section(UIStrings.Choice.hiddenPredictions) {
+                    RuleListEditor(model: model, spec: .hiddenPredictions, labels: .init(
+                        key: UIStrings.Choice.hiddenPredictionPlaceholder, value: nil,
+                        empty: UIStrings.Choice.hiddenPredictionsEmpty))
+                }
+            }
+            Section {
+                ResettablePicker(model: model, title: UIStrings.Choice.suggestionDisplay, keyPath: \.suggestionDisplay, label: UIStrings.Choice.label(for:))
+                DetailsRows(model: model, details: .suggestion, changes: [SettingsChange(\.suggestionSkipCount)]) {
+                    ResettableStepper(model: model, title: UIStrings.More.suggestionSkipCount, keyPath: \.suggestionSkipCount, range: DefaultSettings.suggestionSkipCountRange,
+                                      value: UIStrings.More.skipCount)
+                        .disabled(model, when: \.suggestionDisplay, is: .off)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

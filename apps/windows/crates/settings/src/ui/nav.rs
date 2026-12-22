@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn 見出しの下に項目を並べ二つ目からの見出しの上に間を取る() {
         let layout = NavLayout::new("");
-        assert_eq!(layout.headers.len(), 5);
+        assert_eq!(layout.headers.len(), 4);
         assert_eq!(layout.headers[0].top, 0.0);
         let first = layout.items[0];
         assert_eq!(first.top, size::NAV_HEADER_HEIGHT);

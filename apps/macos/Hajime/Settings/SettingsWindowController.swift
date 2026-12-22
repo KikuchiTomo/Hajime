@@ -230,6 +230,8 @@ final class SettingsModel: ObservableObject {
 
     func resetLearning() {
         resetLearningAction()
+        // 学習のページに出している一覧も空にする
+        refreshLearned()
         message = UIStrings.Settings.learningReset
     }
 

@@ -318,8 +318,8 @@ enum SnapshotRenderer {
             render(frame, name: "settings-dictionary-words", to: output, appearance: NSAppearance(named: .aqua))
         }
         dictionaryWindow.close()
-        // 下のほうに項目のあるページは，ページを下まで送った画像も写す(補正・英語と日本語・コマンド・除外・同期・情報)
-        for page in [SettingsView.Page.correction, .language, .commands, .apps, .sync, .about] {
+        // 下のほうに項目のあるページは，ページを下まで送った画像も写す(候補・変換・タイプミスなど)
+        for page in [SettingsView.Page.candidates, .conversion, .correction, .language, .symbols, .palette, .commands, .apps, .sync, .about] {
             let navigation = SettingsNavigation()
             let window = SettingsWindowController.makeWindow(model: fixture.model, sync: fixture.sync, navigation: navigation)
             navigation.page = page
