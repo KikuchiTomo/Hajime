@@ -259,6 +259,9 @@ $result = Invoke-Msi @('/i', "`"$old`"") 'install-old'
 Assert ($result.Code -in 0, 3010) "古い版を入れた ($($result.Code))"
 Assert ((Get-EnginePath) -eq "$install\hajime-engine-host.exe") '古い版のエンジンが動いている'
 Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old $failing
+Write-Host '--- 公開中の v0.4.4 の定義どうしの上書き'
+Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old ([ordered]@{ Registered = New-OldPackage '0.4.5' Registered; Removed = New-OldPackage '0.4.6' Removed })
+Write-Host '--- ここから新しい並び'
 
 $result = Invoke-Msi @('/i', "`"$first`"") 'old-to-first'
 Assert ($result.Code -in 0, 3010) "古い版から上書きした ($($result.Code))"
