@@ -8,11 +8,14 @@
 #     上書きで元どおりになり，削除もできること
 #   - 削除で，何も残らないこと
 #
-# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -Work <作業フォルダ>
+# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -OldTsf <v0.4.4 の hajime_tsf.dll> -OldTsf32 <32 ビット> -Work <作業フォルダ>
 #   wix(dotnet tool)と，タグ v0.4.4 を取得したリポジトリが要る
 param(
     [Parameter(Mandatory = $true)][string]$Tsf,
     [Parameter(Mandatory = $true)][string]$Tsf32,
+    # 古い版の定義は，古い版の DLL が公開する関数を呼ぶ．今の DLL を入れると，関数が無くて止まる
+    [Parameter(Mandatory = $true)][string]$OldTsf,
+    [Parameter(Mandatory = $true)][string]$OldTsf32,
     [Parameter(Mandatory = $true)][string]$Work,
     # 切り替えでエンジンがいない時間の上限(ミリ秒)
     [int]$MaximumGap = 5000
@@ -24,6 +27,8 @@ $install = Join-Path $env:ProgramFiles 'Hajime'
 if (Test-Path $install) { throw "$install があります．Hajime IME の入っていない環境で動かしてください" }
 $Tsf = (Resolve-Path $Tsf).Path
 $Tsf32 = (Resolve-Path $Tsf32).Path
+$OldTsf = (Resolve-Path $OldTsf).Path
+$OldTsf32 = (Resolve-Path $OldTsf32).Path
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $Work = (Resolve-Path $Work).Path
 $engines = @('hajime-engine', 'hajime-engine-host')
@@ -105,7 +110,7 @@ function New-OldPackage([string]$Version, [string]$Fail) {
     New-File "$stage\Dictionary\a.louds" 'old'
     New-File "$stage\LICENSE.txt" 'license'
     New-Item -ItemType Directory -Force -Path "$stage\x86" | Out-Null
-    Copy-Item $Tsf "$stage\hajime_tsf.dll"; Copy-Item $Tsf32 "$stage\x86\hajime_tsf.dll"
+    Copy-Item $OldTsf "$stage\hajime_tsf.dll"; Copy-Item $OldTsf32 "$stage\x86\hajime_tsf.dll"
     foreach ($name in 'hajime-engine-host', 'hajime-candidate-ui', 'hajime-settings') { Copy-Item $engine "$stage\$name.exe" }
     $definition = Join-Path $Work 'v0.4.4.wxs'
     # git の出力(UTF-8)を，コンソールの文字コードで読まない
