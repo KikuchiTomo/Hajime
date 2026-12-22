@@ -133,7 +133,7 @@ public enum PredictionDisplay: String, Sendable, Equatable, Codable, CaseIterabl
     }
 }
 
-/// 打ち間違いを直す基準．直した読みが打ったままの読みよりどれだけもっともらしければ直すか(対数確率の差)
+/// 打ち間違いを直す基準．直した読みが本当に打とうとしたものである確率が，どれだけ高ければ直すか(ReadingCorrectionRule)
 public enum CorrectionSensitivity: String, Sendable, Equatable, Codable, CaseIterable {
     /// 確かなときだけ直す
     case cautious
@@ -141,12 +141,30 @@ public enum CorrectionSensitivity: String, Sendable, Equatable, Codable, CaseIte
     /// 少しでももっともらしければ直す
     case aggressive
 
-    /// 直す差と，直さずに「もしかして」と示す差
-    public var margins: (apply: Double, suggest: Double) {
+    /// 直した読みが本当に打とうとしたものである確率の境目
+    public struct Thresholds: Sendable, Equatable {
+        /// 自動で直す
+        public var apply: Double
+        /// 自動で直すとき，辞書での見立ても合わせた確率に求める値
+        public var applySupport: Double
+        /// 直さずに「もしかして」と示す
+        public var suggest: Double
+        /// 示すとき，辞書での見立ても合わせた確率に求める値
+        public var suggestSupport: Double
+
+        public init(apply: Double, applySupport: Double, suggest: Double, suggestSupport: Double) {
+            self.apply = apply
+            self.applySupport = applySupport
+            self.suggest = suggest
+            self.suggestSupport = suggestSupport
+        }
+    }
+
+    public var thresholds: Thresholds {
         switch self {
-        case .cautious: (DefaultSettings.readingCorrectionMargin + 1, DefaultSettings.readingSuggestionMargin + 1)
-        case .standard: (DefaultSettings.readingCorrectionMargin, DefaultSettings.readingSuggestionMargin)
-        case .aggressive: (DefaultSettings.readingCorrectionMargin - 1, DefaultSettings.readingSuggestionMargin - 0.5)
+        case .cautious: DefaultSettings.correctionThresholds.cautious
+        case .standard: DefaultSettings.correctionThresholds.standard
+        case .aggressive: DefaultSettings.correctionThresholds.aggressive
         }
     }
 }

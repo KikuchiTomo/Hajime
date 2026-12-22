@@ -165,8 +165,12 @@ public final class FakeConverter: KanaKanjiConverting {
     }
     public func plausibility(of reading: String) -> Double {
         if defers("p:" + reading) { return -.infinity }
-        return scores[reading] ?? (table[reading] == nil ? -.infinity : 0)
+        if let score = scores[reading] { return score }
+        // 点を決めていなければ，訂正の候補の読みは辞書でも支持するものとする
+        if corrections.values.joined().contains(where: { $0.cost > 0 && KanaWidth.hiragana(from: $0.reading) == reading }) { return Self.supportedPlausibility }
+        return table[reading] == nil ? -.infinity : 0
     }
+    private static let supportedPlausibility = 100.0
     /// 打ったキーごとの，打ち間違いを直した読みの候補
     public var corrections: [String: [ReadingCorrection]] = [:]
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { corrections[keys] ?? [] }

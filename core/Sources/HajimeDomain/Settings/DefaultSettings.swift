@@ -244,8 +244,6 @@ public enum DefaultSettings {
     /// 前に集める語の値の上限．読みが表記の全体を表すと確かめた語には，辞書を作るときにこれより低い値を付けて印にする．
     /// 値が低いだけの語には，読みが表記の一部しか表していない行(「かぶしきがいしゃ」= 中央映画貿易 など)が混じるので，集めない
     public static let exactWordVerifiedValue = -55.0
-    /// 長い名前(人名・作品名・施設名)とみなす読みの最短の長さ(小さい字を除いて数える)．これ以上の名前と丸ごと一致する読みは，打ち間違いとして直さない(KnownWordReading)
-    public static let longNameMinimumReading = 5
     /// 動かさない候補の数．打った読みの全体の候補と，文の一部の文節の候補．
     /// 2026-12-12 の計測(辞書に地名を 17.7 万語足した 2,000 語と，調整用の 1 語 4,000 読み，文節 41,453 個．Zenzai なし)で，
     /// 足した語が 3 番目以内に入る割合は 24% → 84%．1 語の正解は 3 番目以内から外れた語が 0 で，文節は外れた 2，入った 1
@@ -430,10 +428,35 @@ public enum DefaultSettings {
     public static let contextFreeCandidateCount = 3
     /// KeyEditSearch の手間を，Zenzai の訂正の手間(隣のキーとの取り違え 1 回で 2)にそろえる倍率
     public static let keyEditCostScale = 2.0
-    /// 直すかどうかを比べる点数(ReadingCorrection.rank)で，変換のもっともらしさの差に掛ける重みと，手間に掛ける重み．
-    /// 評価の文(core/Evaluation/typo-correction.tsv)で，正しい文を誤って直さない範囲で直せる文が最も多くなる値を選んだ
-    public static let correctionPlausibilityWeight = 0.25
-    public static let correctionCostWeight = 3.0
+    /// 打ち間違いが起きる割合(TypingErrorModel)．
+    /// - perKey: 打ったあとに直されずに残った打ち間違いの，1 打あたりの割合．英語の打鍵 1.36 億回の記録から 1.167%
+    ///   (Dhakal et al., Observations on Typing from 136 Million Keystrokes, CHI 2018)
+    /// - 種類の割合: 日本語のローマ字の打鍵で直された誤り 4,808 組の図(抜け 19.5%，余分 19.1%，取り違え 61.0%，入れ替え 0.4%．図の長さから読んだ値)
+    ///   (Baba and Suzuki, How Are Spelling Errors Generated and Corrected?, ACL 2012 の Figure 3)
+    /// - neighbor: 取り違えと余分のうち隣のキーの割合．使える統計が見つからなかったので，半分ずつの仮の値にした．
+    ///   30% から 90% まで変えても，直す数はほとんど変わらない(docs/specs/REQUIREMENTS.md の R-02)
+    public static let typingErrorRates = TypingErrorModel.Rates(perKey: 0.01167, omission: 0.195, insertion: 0.191, substitution: 0.610,
+                                                                transposition: 0.004, neighbor: 0.5)
+    /// 綴りの覚え違いの割合(SpellingHabits)．Web の文 4,236 万行(zenz-v2.5-dataset の Common Crawl に由来する部分)で，覚え違いの綴りと正しい綴りが出た数から求めた(2026-12-22)．
+    /// 確定した文に残ったものだけを数えているので，打ったときの割合はこれより大きいはずだが，補正の材料には控えめな側に置く
+    /// - duAsZu: 見ずらい・使いずらい・気ずく・近ずく など 575 / 正しい綴り 24,897
+    /// - zuAsDu: 少しづつ・ひとつづつ・うなづ 2,170 / 15,591
+    /// - haAsWa: こんにちわ・こんばんわ・それでわ・でわない・にわ、・わたしわ 1,448 / 371,840
+    /// - longOAsU: とうりに・とうりです・とうりの・とうくに・おうきい など 31 / 5,916
+    /// - iuAsYuu: そうゆう・どうゆう・こうゆう・とゆう・てゆう 1,660 / 1,061,777
+    public static let spellingHabitRates = SpellingHabits.Rates(duAsZu: 0.0226, zuAsDu: 0.122, haAsWa: 0.0039, longOAsU: 0.0052, iuAsYuu: 0.00156)
+    /// 打ったとおりの読みに対する比がこれ以下の直した読みは，判定に効かないので，辞書での見立てを求めない(変換を減らすため)
+    public static let negligibleCorrectionOdds = 0.01
+    /// 直した読みが本当に打とうとしたものである確率(ReadingCorrectionRule)が，どれだけ高ければ自動で直すか(apply)，「もしかして」と示すか(suggest)．
+    /// 直しそこねても Tab 1 回で直せるが，正しい語を変えると，気づいて戻す手間がかかり，気づかずに送ることもある．
+    /// 標準の 99% は，この重さの違いを約 100 倍とみたもの．迷うときは変えずに示すだけにする
+    /// 辞書での見立ても合わせた確率が applySupport より低ければ直さず，suggestSupport より低ければ示さない．示すのは邪魔が小さいので，辞書がはっきり反対するときだけやめる．
+    /// 低(cautious)は，重さの違いを約 1,000 倍とみて，直すより示す．高(aggressive)は，正しい語を変えることが少し増えても，よく直す
+    public static let correctionThresholds = (
+        cautious: CorrectionSensitivity.Thresholds(apply: 0.999, applySupport: 0.5, suggest: 0.75, suggestSupport: 0.5),
+        standard: CorrectionSensitivity.Thresholds(apply: 0.99, applySupport: 0.5, suggest: 0.5, suggestSupport: 0.1),
+        aggressive: CorrectionSensitivity.Thresholds(apply: 0.8, applySupport: 0.3, suggest: 0.25, suggestSupport: 0.1)
+    )
     /// KeyEditSearch の打ち間違いの手間(隣のキー・母音どうし・同じキーは起きやすいので小さい)
     public static let keyEditCosts = (neighborSubstitution: 1.0, substitution: 2.0, easyOmission: 1.5, omission: 2.5,
                                       easyInsertion: 1.0, insertion: 2.0, transposition: 1.0, samePronunciation: 0.5,
@@ -441,13 +464,6 @@ public enum DefaultSettings {
     /// 打ち間違いを探す幅．広いほど見つけやすいが遅い．4 で 1 文 0.2 秒以内(Zenzai small，Apple Silicon)
     public static let typoCorrectionBeamSize = 16
     public static let typoCorrectionTopK = 32
-    /// 直した読みが打ったままの読みより，対数確率でいくつ以上よければ直すか．
-    /// 「こんにちは」を「こんいちば」にするような誤った訂正(差 1.9)を避け，「ようですね」→「よいですね」(差 3.6)は直す
-    public static let readingCorrectionMargin = 5.5
-    /// 差がこれ以上で readingCorrectionMargin に届かないときは，直さずに「もしかして」として示し，Tab で直せるようにする
-    public static let readingSuggestionMargin = 4.0
-    /// 1 か所の直し(手間がこれ以下)は，Zenzai の点数の差(ReadingCorrection.score)だけでも直す・示す(前の決まり)
-    public static let singleEditCost = 2.0
     /// 再変換できる文字の長さの上限(選んだ文字と読み)．長い文を選んだまま押しても重くならないよう抑える
     public static let maximumReconversionLength = 64
     /// Space で変換したあと，裏で求めている打ち間違いの訂正を待つ長さの上限(秒)．
@@ -462,13 +478,6 @@ public enum DefaultSettings {
     public static let reviewCorrectionTimeoutRange = 5.0...60.0
     /// 変換できない読み(英字が残るなど)のもっともらしさの代わりに使う値．ふつうの読みより十分低い
     public static let unconvertiblePlausibility = -60.0
-    /// 1 か所の直しを Zenzai の点数の差だけで直す境目(#52 より前の決まりと同じ)
-    public static let readingCorrectionScoreMargin = 3.0
-    /// 1 か所の直しを Zenzai の点数の差だけで「もしかして」と示す境目
-    public static let readingSuggestionScoreMargin = 2.0
-    /// 音の変わらない書き誤り(見ずらい → 見づらい)は，変換のもっともらしさの差がこれ以上なら「もしかして」と示す．
-    /// かなの並びを見る言語モデルは書き分けの誤りを見分けにくく，辞書の語に切れるかどうかが決め手になるため
-    public static let samePronunciationSuggestionGain = 6.0
     /// 「nn」のあとの母音・y を な行に読み替えた読み(NasalRereading．konnichiha → こんにちは)を「もしかして」と示す境目．
     /// 読み替えた読みの変換のもっともらしさが，打ったとおりの読みよりこれ以上高いときに示す．
     /// 評価の文(core/Evaluation/nasal-suggestion.tsv)の差の分布で決めた．な行のつもりの語は差が 4 以上に集まり(こんいちは → こんにちは は 10.8)，
@@ -496,8 +505,6 @@ public enum DefaultSettings {
     public static let maximumRememberedNasalRereadings = 8
     /// 読み替えを試す最短のキーの数(onna)．打ち間違いの見直し(minimumKeysForLiveCorrection)より短い語も試す
     public static let minimumKeysForNasalRereading = 4
-    /// 同じキーを続けて 2 回打ってしまった誤り(「koonnichiha」)を直す手間．近くのキーを余分に打った誤りの手間(3.0)より小さくする
-    public static let repeatedKeyCost = 2.0
     /// 同じキーを続けて打った箇所のうち，1 回にして試す箇所の数の上限．1 か所ごとに Zenzai に問い合わせるので抑える
     public static let maximumRepeatedKeyVariants = 2
     /// ライブ変換で，打鍵が止まったときに打ち間違いを探す最短のキーの数．短い読みは見間違えやすく，直す意味も薄い
@@ -1084,8 +1091,6 @@ public enum DefaultSettings {
 
     // MARK: 手のずれ・うろ覚えの語・動的なユーザー辞書・コマンド・変換マクロ
 
-    /// 手の置き場所のずれを戻した並び(HandShift)に足す手間．ずれは 1 回の誤りなので，同じキーの重なり(repeatedKeyCost)と同じ重さにする
-    public static let handShiftCost = 2.0
     /// うろ覚えの読み(LooseReadings)を試す読みの長さ
     public static let minimumLooseReadingLength = 3
     public static let maximumLooseReadingLength = 14

@@ -189,18 +189,6 @@ public enum KeyEditSearch {
         return (typed.map { [$0] } ?? []) + corrected
     }
 
-    /// 候補ごとに，読みを変換したときのもっともらしさの打ったままの読みとの差(plausibilityGain)を入れる
-    public static func withPlausibility(_ corrections: [ReadingCorrection], typedKeys keys: String, plausibility: (String) -> Double) -> [ReadingCorrection] {
-        let original = rawReading(of: keys)
-        guard !original.isEmpty else { return corrections }
-        let base = finite(plausibility(original))
-        return corrections.map { correction in
-            var correction = correction
-            correction.plausibilityGain = finite(plausibility(KanaWidth.hiragana(from: correction.reading))) - base
-            return correction
-        }
-    }
-
     /// 前に見直したキーの並び(previous)と今の並びが先頭から同じ長さのうち，探し直さなくてよい長さ．
     /// 打ち間違いは変わったところの少し前にもありうる(打ち忘れ・入れ替え)ので，DefaultSettings.keyEditOverlap 文字は探し直す
     /// 前の並びに打ち足した並び(同じ入力の続き)のときだけ探し直さない．別の入力(前の文)と頭がたまたま同じでも，全部を探す
@@ -282,6 +270,13 @@ enum KeyAdjacency {
         }
         return result
     }()
+
+    /// character の隣のキー(ローマ字で使うキーだけ)
+    static func neighbors(of character: Character) -> [Character] { neighborTable[character] ?? [] }
+
+    private static let neighborTable: [Character: [Character]] = Dictionary(uniqueKeysWithValues: KeyEditSearch.alphabet.map { key in
+        (key, KeyEditSearch.alphabet.filter { areNeighbors($0, key) })
+    })
 
     /// キーボードで隣り合うキーか(同じ段の両隣と，上下の段で近いもの)
     static func areNeighbors(_ a: Character, _ b: Character) -> Bool {

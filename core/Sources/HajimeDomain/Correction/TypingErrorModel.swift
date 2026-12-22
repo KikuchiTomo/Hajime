@@ -1,0 +1,164 @@
+import Foundation
+
+/// 打とうとしたキーの並び(intended)から，打ったキーの並び(typed)が出る確率(R-02)．
+///
+/// 打ち間違いを直すかは，打ったとおりの読みと直した読みのどちらがもっともらしいかで決める．読みのもっともらしさだけを比べると，
+/// 珍しい語を正しく打った文(このタイポは)が，よくある語(タイプ)に負ける．打ち間違いはまれにしか起きないので，その確率も掛けて比べる(ReadingCorrectionRule)．
+///
+/// 確率は 2 つの誤りの和:
+/// - キーの打ち間違い: 1 打ごとに一定の割合で起き，抜け・余分・取り違え・入れ替えに分かれる
+/// - 綴りの覚え違い: 音の同じかなの書き分け(見ずらい)や，言い方のとおりの綴り(ゆう)．書く人は間違えたと思っていないので，打ち間違いよりずっと多い
+public struct TypingErrorModel: Sendable {
+    /// 打ち間違いの割合．値と出どころは DefaultSettings.typingErrorRates
+    public struct Rates: Sendable, Equatable {
+        /// 1 打あたりの，直されずに残った打ち間違いの割合
+        public var perKey: Double
+        /// 打ち間違いのうち，抜け・余分・取り違え・隣との入れ替えの割合
+        public var omission: Double
+        public var insertion: Double
+        public var substitution: Double
+        public var transposition: Double
+        /// 取り違えと余分のうち，隣のキー(余分は同じキーも)が占める割合
+        public var neighbor: Double
+
+        public init(perKey: Double, omission: Double, insertion: Double, substitution: Double, transposition: Double, neighbor: Double) {
+            self.perKey = perKey
+            self.omission = omission
+            self.insertion = insertion
+            self.substitution = substitution
+            self.transposition = transposition
+            self.neighbor = neighbor
+        }
+    }
+
+    private let rates: Rates
+    private let spelling: SpellingHabits
+
+    public init(rates: Rates = DefaultSettings.typingErrorRates, spelling: SpellingHabits = SpellingHabits()) {
+        self.rates = rates
+        self.spelling = spelling
+    }
+
+    /// intended を打とうとして typed になる確率の，typed をそのとおりに打つ確率に対する比の対数．2 か所より多く違うものは −∞．
+    /// typedReading と intendedReading は，それぞれのひらがなの読み
+    public func logRatio(typed: String, intended: String, typedReading: String, intendedReading: String) -> Double {
+        let typedKeys = Array(typed), intendedKeys = Array(intended)
+        let slip = probability(of: typedKeys, from: intendedKeys)
+        let habit = spelling.rate(of: Array(typedReading), for: Array(intendedReading))
+        return log(slip + habit) - Double(typedKeys.count) * log(1 - rates.perKey)
+    }
+
+    private func probability(of typed: [Character], from intended: [Character]) -> Double {
+        let single = singleSlip(from: intended, to: typed)
+        if single > 0 { return single }
+        // 2 か所の打ち間違い．前のほうの誤りは，2 つの並びが違い始めるところにある．それを起こした形から，残りの 1 か所で typed になるものを足す
+        return intermediates(from: intended, to: typed).reduce(0) { sum, middle in
+            let second = singleSlip(from: middle, to: typed)
+            return second > 0 ? sum + second * singleSlip(from: intended, to: middle) : sum
+        }
+    }
+
+    /// 1 か所の打ち間違いで intended が typed になる確率
+    private func singleSlip(from intended: [Character], to typed: [Character]) -> Double {
+        guard intended != typed, abs(intended.count - typed.count) <= 1 else { return 0 }
+        let prefix = zip(intended, typed).prefix { $0 == $1 }.count
+        let suffix = zip(intended.reversed(), typed.reversed()).prefix { $0 == $1 }.count
+        switch typed.count - intended.count {
+        case 0:
+            if prefix + suffix == typed.count - 1 { return rates.perKey * rates.substitution * substitution(of: typed[prefix], for: intended[prefix]) }
+            guard prefix + suffix == typed.count - 2, typed[prefix] == intended[prefix + 1], typed[prefix + 1] == intended[prefix] else { return 0 }
+            return rates.perKey * rates.transposition
+        case -1:
+            // 同じキーが続くところは，どれを抜かしても同じ並びになる
+            guard prefix + suffix >= typed.count else { return 0 }
+            return rates.perKey * rates.omission * Double(prefix + suffix - typed.count + 1)
+        default:
+            guard prefix + suffix >= intended.count else { return 0 }
+            return (intended.count - suffix...prefix).reduce(0) { sum, index in
+                let around = [index > 0 ? typed[index - 1] : nil, index + 1 < typed.count ? typed[index + 1] : nil].compactMap { $0 }
+                return sum + rates.perKey * rates.insertion * insertion(of: typed[index], around: around)
+            }
+        }
+    }
+
+    private func substitution(of typed: Character, for intended: Character) -> Double {
+        let neighbors = KeyAdjacency.neighbors(of: intended)
+        let others = Double(KeyEditSearch.alphabet.count - 1 - neighbors.count)
+        guard !neighbors.isEmpty else { return 1 / others }
+        return neighbors.contains(typed) ? rates.neighbor / Double(neighbors.count) : (1 - rates.neighbor) / others
+    }
+
+    private func insertion(of typed: Character, around: [Character]) -> Double {
+        let near = around.flatMap { [$0] + KeyAdjacency.neighbors(of: $0) }
+        guard near.contains(typed) else { return (1 - rates.neighbor) / Double(KeyEditSearch.alphabet.count) }
+        return rates.neighbor / Double(near.count)
+    }
+
+    /// intended の，typed と違い始めるところの近くを 1 か所だけ打ち間違えた形
+    private func intermediates(from intended: [Character], to typed: [Character]) -> Set<[Character]> {
+        guard abs(intended.count - typed.count) <= 2 else { return [] }
+        let prefix = zip(intended, typed).prefix { $0 == $1 }.count
+        let letters = Set(typed[max(0, prefix - 1)..<min(typed.count, prefix + 3)])
+        var result: Set<[Character]> = []
+        for index in max(0, prefix - 1)...min(intended.count, prefix + 1) {
+            let head = Array(intended[..<index]), tail = Array(intended[index...])
+            for letter in letters { result.insert(head + [letter] + tail) }
+            guard let current = tail.first else { continue }
+            result.insert(head + tail.dropFirst())
+            for letter in letters where letter != current { result.insert(head + [letter] + tail.dropFirst()) }
+            if tail.count > 1 { result.insert(head + [tail[1], current] + tail.dropFirst(2)) }
+        }
+        result.remove(intended)
+        return result
+    }
+}
+
+/// 綴りの覚え違い(見ずらい・とうり・そうゆう)が起きる割合．かな 1 字の違いだけを見る
+public struct SpellingHabits: Sendable {
+    /// 覚え違いの種類ごとの割合．値と数え方は DefaultSettings.spellingHabitRates
+    public struct Rates: Sendable, Equatable {
+        /// づ・ぢ を ず・じ と書く(見ずらい)
+        public var duAsZu: Double
+        /// ず・じ を づ・ぢ と書く(うなづく)
+        public var zuAsDu: Double
+        /// 助詞の は を わ と書く(こんにちわ)
+        public var haAsWa: Double
+        /// お段の長音の お を う と書く(とうり)
+        public var longOAsU: Double
+        /// 言う の い を ゆ と書く(そうゆう)
+        public var iuAsYuu: Double
+
+        public init(duAsZu: Double, zuAsDu: Double, haAsWa: Double, longOAsU: Double, iuAsYuu: Double) {
+            self.duAsZu = duAsZu
+            self.zuAsDu = zuAsDu
+            self.haAsWa = haAsWa
+            self.longOAsU = longOAsU
+            self.iuAsYuu = iuAsYuu
+        }
+    }
+
+    private let rates: Rates
+
+    public init(rates: Rates = DefaultSettings.spellingHabitRates) {
+        self.rates = rates
+    }
+
+    /// intended(正しい読み)を typed(打った読み)と覚えている割合．当てはまる種類が無ければ 0
+    func rate(of typed: [Character], for intended: [Character]) -> Double {
+        guard typed.count == intended.count, let index = zip(intended, typed).enumerated().first(where: { $0.element.0 != $0.element.1 })?.offset,
+              intended[(index + 1)...] == typed[(index + 1)...] else { return 0 }
+        let previous = index > 0 ? intended[index - 1] : nil, next = index + 1 < intended.count ? intended[index + 1] : nil
+        switch (intended[index], typed[index]) {
+        case ("づ", "ず"), ("ぢ", "じ"): return rates.duAsZu
+        case ("ず", "づ"), ("じ", "ぢ"): return rates.zuAsDu
+        case ("は", "わ"): return rates.haAsWa
+        case ("お", "う"): return previous.map(Self.oRow.contains) == true ? rates.longOAsU : 0
+        case ("い", "ゆ"): return next.map(Self.afterIu.contains) == true ? rates.iuAsYuu : 0
+        default: return 0
+        }
+    }
+
+    private static let oRow = Set("おこそとのほもよろごぞどぼぽょ")
+    /// 言う の活用で「い」のあとに来るかな(言う・言った・言わない・言える・言おう)
+    private static let afterIu = Set("うっわえお")
+}
