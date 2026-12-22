@@ -184,6 +184,8 @@ struct HajimeEngine {
     gboolean focused;
     // 入力モードの表示を出し直すために，最後に出したモードを覚える
     gint shownDirect;
+    // 「変換の準備をしています」を出しているか
+    gboolean showsPreparing;
     guint wakeSource;
     guint panelSource;
     // 今の入力メニューにある項目の番号(押された項目が，まだあるかを確かめる)
@@ -561,6 +563,12 @@ void apply(HajimeEngine *self, uint32_t display) {
         // 入力先から外れたときは，出ている入力中の文字を IBus が確定する(IBUS_ENGINE_PREEDIT_COMMIT)
         ibus_engine_update_preedit_text_with_mode(engine, preedit, static_cast<guint>(cursor), whole.empty() ? FALSE : TRUE, IBUS_ENGINE_PREEDIT_COMMIT);
     }
+    // エンジンの準備を待っているあいだは，溜めたキー(入力中の文字)の近くに，待っていることを出す
+    const gboolean preparing = hajime_bridge_is_preparing(bridge, display) != 0 ? TRUE : FALSE;
+    if (preparing != self->showsPreparing) {
+        self->showsPreparing = preparing;
+        ibus_engine_update_auxiliary_text(engine, ibus_text_new_from_static_string(preparing != FALSE ? HAJIME_PREPARING_NOTE : ""), preparing);
+    }
     updateModeProperty(self, display);
     // 再変換と単語の登録は，入力先で選んでいる文字を読んでエンジンに渡す
     const uint32_t reconversion = hajime_bridge_reconversion_length(bridge);
@@ -731,6 +739,7 @@ void finish(HajimeEngine *self, bool keepsFocus = false) {
     ibus_engine_hide_preedit_text(engine);
     ibus_engine_hide_lookup_table(engine);
     ibus_engine_hide_auxiliary_text(engine);
+    self->showsPreparing = FALSE;
 }
 
 void focusOut(IBusEngine *engine) {
@@ -1053,6 +1062,7 @@ static void hajime_engine_init(HajimeEngine *self) {
     self->isPrivate = FALSE;
     self->focused = FALSE;
     self->shownDirect = -1;
+    self->showsPreparing = FALSE;
     self->wakeSource = 0;
     self->panelSource = 0;
     if (bridge != nullptr) {

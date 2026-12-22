@@ -1,0 +1,4 @@
+#!/bin/sh
+# 入れるときに書いた記録(postinst)を消す
+set -e
+rm -f /usr/lib/hajime-ime/verification-record.json

@@ -1,0 +1,7 @@
+#!/bin/sh
+# 同梱のモデルと辞書を，入れるときに確かめて記録する(利用者の初めての起動が，確かめ終えるまで待たされないようにする)．
+# 失敗しても，起動のときに確かめるだけなので，入れるのは続ける
+set -e
+if [ "$1" = configure ]; then
+    /usr/lib/hajime-ime/hajime-engine-host --verify-installation || true
+fi

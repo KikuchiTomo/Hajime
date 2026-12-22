@@ -256,6 +256,10 @@ impl Bridge {
         self.store(output);
     }
 
+    pub fn is_preparing(&self, display: Display) -> bool {
+        self.session_ref(display).is_preparing()
+    }
+
     /// 入力欄の側が画面に出ていた文字をもう確定したときの deactivate(Session::abandon)
     pub fn abandon(&mut self, display: Display, keeps_focus: bool) {
         let output = self.session(display).abandon(keeps_focus);

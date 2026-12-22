@@ -101,6 +101,7 @@ mkdir -p "$deb/DEBIAN"
 (cd "$deb" && find etc -type f | sed 's|^|/|' | sort) > "$deb/DEBIAN/conffiles"
 size=$(du -sk "$deb" | cut -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$deb_arch/" -e "s/@SIZE@/$size/" "$packaging/deb/control" > "$deb/DEBIAN/control"
+install -m 755 "$packaging/deb/postinst" "$packaging/deb/prerm" "$deb/DEBIAN/"
 dpkg-deb --root-owner-group --build "$deb" "$output/hajime-ime_${version}_${deb_arch}.deb" >/dev/null
 
 # 6. .rpm(作った中身をそのまま入れる)
@@ -113,6 +114,7 @@ cp "$rpm/out/$rpm_arch"/hajime-ime-*.rpm "$output/"
 # 7. Arch 向けの中身(tar)．PKGBUILD(apps/linux/packaging/arch)がこれを取ってきてパッケージにする
 arch=$work/arch
 layout "$arch" /usr/lib/fcitx5 /usr/share/licenses/hajime-ime
+install -D -m 644 -t "$arch/usr/share/libalpm/hooks" "$packaging/arch/hajime-ime-verify.hook" "$packaging/arch/hajime-ime-forget.hook"
 tar --zstd --owner=0 --group=0 --numeric-owner -C "$arch" -cf "$output/hajime-ime-${version}-linux-x86_64.tar.zst" usr etc
 sum=$(sha256sum "$output/hajime-ime-${version}-linux-x86_64.tar.zst" | cut -d' ' -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sum/" "$packaging/arch/PKGBUILD.in" > "$output/PKGBUILD"
