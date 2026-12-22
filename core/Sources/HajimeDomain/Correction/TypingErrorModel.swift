@@ -60,7 +60,9 @@ public struct TypingErrorModel: Sendable {
 
     /// 1 か所の打ち間違いで intended が typed になる確率
     private func singleSlip(from intended: [Character], to typed: [Character]) -> Double {
-        guard intended != typed, abs(intended.count - typed.count) <= 1 else { return 0 }
+        guard intended != typed else { return 0 }
+        if let run = shortenedRun(from: intended, to: typed) { return rates.perKey * rates.omission * Double(run) }
+        guard abs(intended.count - typed.count) <= 1 else { return 0 }
         let prefix = zip(intended, typed).prefix { $0 == $1 }.count
         let suffix = zip(intended.reversed(), typed.reversed()).prefix { $0 == $1 }.count
         switch typed.count - intended.count {
@@ -79,6 +81,23 @@ public struct TypingErrorModel: Sendable {
                 return sum + rates.perKey * rates.insertion * insertion(of: typed[index], around: around)
             }
         }
+    }
+
+    /// 同じキーを続けて打つところ(こんにちは の nnn)を，回数だけ少なく打った並びなら，打とうとした回数．
+    /// 続けて打つ回数の間違いは 1 つの誤りで，1 回足りないのも 2 回足りないのも同じくらい起きる(1 打ずつ別々に抜けるのではない)．
+    /// Web の文 4,236 万行では，「ん」+ な行の打ち損じのうち，n が 2 回足りない形(こにちは・そなこと)が 35，1 回足りない形(こんいちは)が 12 だった
+    private func shortenedRun(from intended: [Character], to typed: [Character]) -> Int? {
+        let missing = intended.count - typed.count
+        guard missing >= 1 else { return nil }
+        let prefix = zip(intended, typed).prefix { $0 == $1 }.count
+        let suffix = zip(intended.reversed(), typed.reversed()).prefix { $0 == $1 }.count
+        guard prefix > 0, prefix + suffix >= typed.count else { return nil }
+        // 違い始めるところの前のキーが，抜けたキーと同じ
+        let key = intended[prefix - 1]
+        guard intended[prefix..<(prefix + missing)].allSatisfy({ $0 == key }) else { return nil }
+        let start = intended[..<prefix].lastIndex { $0 != key }.map { $0 + 1 } ?? 0
+        let end = intended[prefix...].firstIndex { $0 != key } ?? intended.count
+        return end - start
     }
 
     private func substitution(of typed: Character, for intended: Character) -> Double {

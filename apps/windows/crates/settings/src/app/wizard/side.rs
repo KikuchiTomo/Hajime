@@ -486,7 +486,9 @@ impl Wizard {
             (Target::Back, self.guide.ui.back.as_str()),
             (Target::Finish, self.close_label()),
         ] {
-            if target == Target::Back && self.page == 0 {
+            // 最後のページは「使用を開始」で終える．同じ働きの「終了」は出さない
+            let last = self.current_page().kind == Some(PageKind::End);
+            if target == Target::Back && self.page == 0 || target == Target::Finish && last {
                 continue;
             }
             let text = self.graphics.width(label, TextStyle::Body);

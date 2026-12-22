@@ -2,7 +2,8 @@ import HajimeDomain
 
 /// ターミナルでのキーの扱いを決める(R-07)．行の状態は CommandLineState が持つ．
 ///
-/// 入口は 4 つ．
+/// 入口は 5 つ．
+/// - `enter`: キーを処理する前．入力先のウィンドウが変わったら，そのウィンドウの行に替える
 /// - `decide`: InputSession がキーを処理する前．コマンドの行で英字を流すか，コマンドの名前を確定するかを決める．
 ///   状態を変えるのは，コマンドの名前を確定してコマンドの行に入るときだけ
 /// - `didHandle`: キーを処理したあと．確定した文字とアプリに渡ったキー(Enter・Backspace など)を行の状態に数える．
@@ -23,6 +24,25 @@ final class TerminalLine {
     }
 
     private(set) var state = CommandLineState()
+    /// 今の行のウィンドウ(InputContext.windowID)と，ほかのウィンドウの行．新しく使った順に並べる
+    private var window: String?
+    private var others: [(window: String, state: CommandLineState)] = []
+    /// 行を覚えておくウィンドウの数．閉じたことは知らされないので，古いものから忘れる
+    private static let rememberedWindows = 16
+
+    /// 入力先のウィンドウを知らせる．初めてのウィンドウは，何も入れていない行の頭から始める．
+    /// 分からない(nil)ときは，前の行のまま続ける
+    func enter(_ next: String?) {
+        guard let next, next != window else { return }
+        if let window { others.insert((window, state), at: 0) }
+        // どのウィンドウか分からないまま数えた行は，初めに分かったウィンドウのものとする
+        if window != nil {
+            state = others.first { $0.window == next }?.state ?? CommandLineState()
+        }
+        others.removeAll { $0.window == next }
+        others = Array(others.prefix(Self.rememberedWindows))
+        window = next
+    }
 
     /// - Parameters:
     ///   - composingKeys: 読みを組み立てているなら，その打ったキー(ローマ字)．組み立てていなければ nil

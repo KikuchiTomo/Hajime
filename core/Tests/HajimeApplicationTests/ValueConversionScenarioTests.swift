@@ -51,11 +51,13 @@ struct ValueConversionScenarioTests {
         #expect(harness.committed == "#ff8800")
     }
 
-    @Test("設定がオフなら，記号と英字は今までどおり")
-    func offKeepsKana() {
+    @Test("設定がオフ(既定)なら，打ったとおりに入るが，書き換えた候補は出さない")
+    func offKeepsLiteralWithoutCandidates() {
         let harness = harness(valueConversion: false)
         harness.type("#ff8800")
-        #expect(harness.marked.text != "#ff8800")
+        harness.press(.space)
+        #expect(harness.marked.text == "#ff8800")
+        #expect(harness.panel?.entries.contains { $0.text == "rgb(255, 136, 0)" } != true)
     }
 
     @Test("カタカナで読む名前は，英語の表記を 2 番目の候補に出す．第 1 候補はカタカナのまま")

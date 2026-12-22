@@ -250,9 +250,16 @@ struct LatticeBuilder {
         }
     }
 
-    /// 文節の位置と長さと幹の文字．文節が 1 つにしかならなければ nil．
+    /// 文節の位置と長さと幹の文字．語の並びで分けて文節が 1 つにしかならなければ nil．
     /// 幹の文字をつなぐと，見えている文(sentence)になる(Space を押したときに，見えている字を変えない)
     private func clausePlan(of reading: String, sentence: Candidate?) -> [ClausePlan]? {
+        let whole = [ClausePlan(start: 0, length: reading.count, preferred: sentence?.text)]
+        // 読み全体を 1 つの表現として読むもの(計算・郵便番号・日付・単位．KanaKanjiConverting.readsAsWhole)は分けない．
+        // 結果の字は読みのどこに当たるか決まらないので，読みの語の並びで分けると，字が意味の無い所で切れる(「1200*3=」の 3600 が「3｜600」)．
+        // 分けると，読み全体から求める候補(「10いんち」の 25.4cm)も出せない
+        if converter.readsAsWhole(reading) { return whole }
+        // 打ったとおりに入れて見せている字(アドレス・色の値)も，変換した文ではないので分けない(「https｜:｜/｜/」)
+        if case .variant = sentence?.origin, sentence?.text == reading { return whole }
         let fromSentence = sentence.map { ClauseSplitter.clauses(of: $0.words, reading: reading, modern: !usesBaselineClauses) } ?? []
         // 文の語の並びが，読みと字の全体を覆っているか
         let coversSentence = fromSentence.count > 1 && fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count
@@ -261,7 +268,11 @@ struct LatticeBuilder {
         if coversSentence, !cutsWord(fromSentence, reading: reading) {
             clauses = fromSentence
         } else {
-            let plain = ClauseSplitter.clauses(of: converter.segmentationWords(for: reading), reading: reading, modern: !usesBaselineClauses)
+            let words = converter.segmentationWords(for: reading)
+            let plain = ClauseSplitter.clauses(of: words, reading: reading, modern: !usesBaselineClauses)
+            // 2 つ以上の語が 1 つの文節にまとまると分かったら，それに従う(「3｜回」「シャン｜ブー」と切り直さない)．
+            // 1 語だけのときは，句がそのまま 1 語になっていることがあるので，区切りを文節の候補で決める(segments)
+            if plain.count == 1, words.count > 1, plain[0].readingCount == reading.count { return whole }
             guard plain.count > 1, plain.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
             let text = sentence?.text ?? reading
             if let aligned = align(plain, reading: reading, sentence: text) {
@@ -293,7 +304,7 @@ struct LatticeBuilder {
 
     /// 見えている文(sentence)が分かっているときの文節の位置と長さと字
     func clauses(of reading: String, sentence: Candidate?) -> [ClauseDisagreement.Clause]? {
-        guard let plan = clausePlan(of: reading, sentence: sentence) else { return nil }
+        guard let plan = clausePlan(of: reading, sentence: sentence), plan.count > 1 else { return nil }
         var result: [ClauseDisagreement.Clause] = []
         for clause in plan {
             guard let text = clause.preferred else { return nil }
@@ -495,9 +506,11 @@ struct LatticeBuilder {
     }
 
     /// 打ち間違いを「もしかして」と示しているとき，直した部分を含む文節の 2 番目に，直した読みの候補を入れる．
-    /// 文全体を直さず，その文節だけ直す・直さないを選べるようにするため
+    /// 文全体を直さず，その文節だけ直す・直さないを選べるようにするため．
+    /// 直す範囲は，案内(「もしかして「釣った」」)と同じく，直した読みの文節にする．語で切ると「釣っ｜た」の「つっ」だけになり，
+    /// 打ったままの読みの文節が「つつ｜他魚が」のように違う所で切れているとき，選んでも直らない候補が並ぶ
     func addingCorrection(_ lattice: SegmentLattice, correctedReading: String, reading: String) -> SegmentLattice {
-        addingAlternatives(lattice, otherReading: correctedReading, reading: reading, origin: .correction)
+        addingAlternatives(lattice, otherReading: correctedReading, reading: reading, origin: .correction, widensToClause: true)
     }
 
     /// 再変換で，選んだ文字に別の読み(「君」の きみ)もあるとき，読みの違う部分を含む文節に，その読みの候補を入れる．
@@ -581,11 +594,11 @@ struct LatticeBuilder {
     private func addingAlternatives(_ lattice: SegmentLattice, otherReading: String, reading: String, origin: CandidateOrigin,
                                     count: Int = DefaultSettings.typedAlternativeCount, includesKana: Bool = true,
                                     onlyJapanese: Bool = false, offset: Int = 1, appendsRest: Bool = true,
-                                    keepsConfidence: Bool = false) -> SegmentLattice {
+                                    keepsConfidence: Bool = false, widensToClause: Bool = false) -> SegmentLattice {
         let typed = Array(otherReading), corrected = Array(reading)
         guard let changed = CorrectedSpan.changedRange(from: otherReading, to: reading) else { return lattice }
         let delta = typed.count - corrected.count
-        let word = wordRange(in: otherReading, covering: changed.lowerBound..<(changed.upperBound + delta))
+        let word = wordRange(in: otherReading, covering: changed.lowerBound..<(changed.upperBound + delta), widensToClause: widensToClause)
         if onlyJapanese, word.upperBound <= typed.count, !readsAsJapanese(String(typed[word])) { return lattice }
         let prefix = word.lowerBound, changedEnd = max(word.upperBound - delta, changed.upperBound)
         guard let first = lattice.segments.firstIndex(where: { $0.readingStart + $0.readingLength > prefix }),
@@ -649,9 +662,15 @@ struct LatticeBuilder {
         return result
     }
 
-    /// reading の range を，reading の語の区切りまで広げた範囲．語の並びが読み全体を覆わなければ range のまま
-    private func wordRange(in reading: String, covering range: Range<Int>) -> Range<Int> {
-        let boundaries = [0] + wordBoundaries(of: reading)
+    /// reading の range を，reading の語(widensToClause なら文節)の区切りまで広げた範囲．語の並びが読み全体を覆わなければ range のまま
+    private func wordRange(in reading: String, covering range: Range<Int>, widensToClause: Bool = false) -> Range<Int> {
+        var boundaries = [0] + wordBoundaries(of: reading)
+        if widensToClause, boundaries.count > 1 {
+            boundaries = [0]
+            for clause in ClauseSplitter.clauses(of: converter.segmentationWords(for: reading), reading: reading) {
+                boundaries.append((boundaries.last ?? 0) + clause.readingCount)
+            }
+        }
         guard boundaries.count > 1, range.lowerBound <= range.upperBound else { return range }
         let start = boundaries.last { $0 <= range.lowerBound } ?? range.lowerBound
         let end = boundaries.first { $0 >= range.upperBound } ?? range.upperBound
@@ -796,6 +815,8 @@ struct LatticeBuilder {
             // 文全体の候補の一部はこの文節の候補に無いことがある．そのときも先頭に置く
             append(pool.first { $0.text == preferred } ?? Candidate(text: preferred, readingCount: length, origin: .sentencePart))
         }
+        // 計算の結果と式(R-11)のように，読み全体から作って先頭に置いた候補は，先頭の語を替えた候補(「1200＊三」)より先に並べる
+        pool.prefix { $0.origin == .symbol }.forEach(append)
         // 文節の先頭の語の候補に，残り(助詞・助動詞など)をつないだものも候補にする．
         // エンジンの文節全体の候補だけでは先頭の語を選び直せないことがある(ごくでしょうが → 語句でしょうが が無い)．
         // 先頭の語の候補の順(エンジンがその語をどれだけ確からしいとみたか)に先に並べ，そのあとに文節全体の候補を並べる．
@@ -806,6 +827,8 @@ struct LatticeBuilder {
         if candidates.isEmpty {
             append(Candidate(text: slice, readingCount: length, origin: .variant(.hiragana)))
         }
+        // 計算の結果のすぐあとの式(「1+2*3=7」)は，あとの並べ替えでも動かさない
+        let pinned = candidates.first?.origin == .symbol ? candidates.dropFirst().prefix { $0.origin == .symbol }.count : 0
         // 上の枝(ひらがな・カタカナ・半角カタカナ)にあるものは，下の枝に重ねて出さない．第 1 候補(幹)は残す
         let variants = variants(of: typedKana ?? slice, readingCount: length)
         let variantTexts = variants.map(\.text)
@@ -833,8 +856,10 @@ struct LatticeBuilder {
         // 文節の先頭の語を選び直した候補を前に並べたので，第 1 候補(文の中の文節の字)と合わない絵文字を除き(家に帰る → 🐸 を出さない)，
         // 絵文字を置き場所に置き直す
         if let emojiPlacement { candidates = emojiPlacement.placed(converter.keepingRelevantEmoji(candidates, reading: slice)) }
-        return SegmentLattice.Segment(readingStart: start, readingLength: length, candidates: candidates,
-                                      variants: variants, isConfident: confident, confidenceGap: gap)
+        var segment = SegmentLattice.Segment(readingStart: start, readingLength: length, candidates: candidates,
+                                             variants: variants, isConfident: confident, confidenceGap: gap)
+        segment.pinnedAlternatives = pinned
+        return segment
     }
 
     /// 文節の先頭の語を別の候補に変え，残りの部分はそのままつないだ候補(ごくでしょうが → 語句でしょうが・極でしょうが)．
@@ -844,6 +869,8 @@ struct LatticeBuilder {
         guard words.count > 1, let head = words.first, words.reduce(0, { $0 + $1.readingCount }) == slice.count else { return [] }
         let tail = words.dropFirst().map(\.text).joined()
         let headReading = String(slice.prefix(head.readingCount))
+        // 先頭の語が数の途中で終わるとき(「100」「-」「0001」)は，先頭だけを別の書き方にしない(「百-0001」)
+        guard !TypedDigits.continues(headReading, into: slice.dropFirst(head.readingCount)) else { return [] }
         // 先頭の語だけを文脈なしで Zenzai にかけると，ふだんの語が下がる(ごく → 語句 が見えなくなる)ので，辞書の変換の順を使う
         // 辞書の絵文字の語は使わない(語を絵文字にした候補は，読みで引いた絵文字から作る．SupplementedConverter)
         return converter.dictionaryCandidates(for: headReading)

@@ -304,6 +304,9 @@ public enum DefaultSettings {
     public static let minimumUnlikeJapaneseReadingLength = 2
     /// 打ったとおりに入れるメールアドレスや URL(TypedAddress)の長さの上限と，ドメインの最後の部分(「.jp」の jp)の最短の長さ
     public static let maximumTypedAddressLength = 200
+    /// 数字の混ざる英字の名前(「utf8」「arm64」)を，日本語のあとの名前(「きょうはv2」)と見分けて打ったとおりに入れるときの，英字のまとまりの長さの上限．
+    /// 語の見分けを使わない，つなぎの決まり(CodeValue.isTypedCode)
+    public static let maximumMixedNameLetters = 3
     public static let minimumTopLevelDomainLength = 2
     /// 1 回の見分けで，読みの中から英単語にする語の数の上限(「filewosaveshita」の file と save)
     public static let maximumWordsReadAsRomaji = 4
@@ -412,6 +415,8 @@ public enum DefaultSettings {
     public static let maximumPlausibilityCacheEntries = 20_000
     /// 訂正を裏で求めるときに覚えておく，辞書の語の数．超えたら捨てる(メモリを増やし続けない．1 語におよそ 100 バイト)
     public static let maximumCachedTypoDictionaryWords = 50_000
+    /// 読みのもっともらしさを求める軽い変換器で覚えておく，辞書の語の数．超えたら捨てる．1 回の入力で比べる読みの分があればよいので，訂正より少なくする
+    public static let maximumCachedLightDictionaryWords = 20_000
     /// 訂正を裏で求めるときに覚えておく，キーの並びごとの訂正の候補の数．超えたら捨てる．
     /// 打っているあいだに前もって求めた候補を，打鍵が止まって見直すときにそのまま使うため
     public static let maximumMemoizedCorrections = 256
@@ -885,6 +890,8 @@ public enum DefaultSettings {
     public static let termWordCandidateOffset = 2
     /// ユーザー辞書の語の点数(対数尤度)．辞書の一般的な語より少し上に出る値(azooKey-Desktop と同じ)
     public static let userDictionaryWordCost: Float = -5
+    /// 読みのもっともらしさを求めるとき，読みの中で見る登録した語の数の上限．短い読みをたくさん登録していても，変換の回数が増えすぎないようにする
+    public static let maximumRegisteredWordsInReading = 4
 
     /// 設定の画面の，学習した内容の一覧に出す数の上限(新しく使ったものから)
     public static let maximumListedLearnedEntries = 5_000

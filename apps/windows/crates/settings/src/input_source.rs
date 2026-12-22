@@ -75,6 +75,20 @@ pub fn add(desktop: &dyn Desktop) -> Status {
     Status::Added(framework)
 }
 
+/// Fcitx 5 のグループ entries に entry を加えたもの．Fcitx 5 は，アプリを開くたびにグループの先頭の入力メソッドから始まる．
+/// キーボードの配列だけのグループなら，先頭に置いて，切り替えずに日本語を打てるようにする．
+/// ほかの入力メソッドがあれば，利用者が決めた並びなので，終わりに加える
+pub fn joined(entries: Vec<(String, String)>, entry: (&str, &str)) -> Vec<(String, String)> {
+    let only_keyboards = entries
+        .iter()
+        .all(|(name, _)| name.starts_with("keyboard-"));
+    if !only_keyboards {
+        return appended(entries, entry);
+    }
+    let first = (entry.0.to_owned(), entry.1.to_owned());
+    std::iter::once(first).chain(entries).collect()
+}
+
 /// entries の終わりに entry を加えたもの．もう入っていれば同じもの
 pub fn appended(mut entries: Vec<(String, String)>, entry: (&str, &str)) -> Vec<(String, String)> {
     if !entries
@@ -185,6 +199,21 @@ mod tests {
         desktop.known = false;
         assert_eq!(add(&desktop), Status::NeedsLogin(Framework::Fcitx5));
         assert_eq!(desktop.contains(Framework::Fcitx5), Some(false));
+    }
+
+    #[test]
+    fn キーボードの配列だけなら先頭に置き_ほかの入力メソッドがあれば終わりに加える() {
+        let entry = ("hajime", "");
+        let keyboards = [("keyboard-us", ""), ("keyboard-jp", "")];
+        assert_eq!(
+            joined(entries(&keyboards), entry),
+            entries(&[entry, keyboards[0], keyboards[1]])
+        );
+        assert_eq!(joined(Vec::new(), entry), entries(&[entry]));
+        let others = [("keyboard-jp", ""), ("mozc", "")];
+        let result = joined(entries(&others), entry);
+        assert_eq!(result, entries(&[others[0], others[1], entry]));
+        assert_eq!(joined(result.clone(), entry), result);
     }
 
     #[test]

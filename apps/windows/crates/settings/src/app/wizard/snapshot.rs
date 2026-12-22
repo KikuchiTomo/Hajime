@@ -16,6 +16,10 @@ impl Wizard {
             return;
         }
         self.animations = false;
+        // 見本の値(sample.json)は既定から変えてある．画面の画像では，初めて開いた人が見る既定の値を出す
+        if let Some(model) = self.model.as_mut().filter(|_| self.offline) {
+            let _ = model.restore_defaults();
+        }
         let looks = [
             ("light", ForcedTheme::Light),
             ("dark", ForcedTheme::Dark),

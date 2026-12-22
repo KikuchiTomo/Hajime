@@ -188,6 +188,7 @@ mod tests {
             target: None,
             is_private: None,
             app_draws_candidates: None,
+            window_id: None,
         };
         let key = |key: Key| RequestBody::Key {
             session,

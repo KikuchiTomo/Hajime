@@ -330,7 +330,7 @@ UNICODE LICENSE V3(全文は azooKey_emoji_dictionary_storage(Unicode の絵文�
 
 ## 日本語の文の中の英単語の回数(英単語の見分け)
 
-英単語が日本語の文の中に出る回数のデータ(data/english/word-counts.txt)は，次の文に出た英単語を数えて作ったもの(tools/english/count_words.py)．データにあるのは語と数だけで，元の文は含みません．載せる語は，英単語のデータ(SCOWL)と，このリポジトリで書いた英語の語の辞書(data/english/english-terms.txt)から選んでいます
+英単語が日本語の文の中に出る回数のデータ(data/english/word-counts.txt)は，次の文に出た英単語を数えて作ったもの(tools/english/count_words.py)．データにあるのは語と数だけで，元の文は含みません．同じ綴りの日本語の語(川崎 など)の回数は，かな漢字変換の辞書(hajime-dictionary)の読みと表記を使って数えたもので(tools/english/japanese_spellings.py)，表記は含みません．載せる語は，英単語のデータ(SCOWL)と，このリポジトリで書いた英語の語の辞書(data/english/english-terms.txt)から選んでいます
 データのライセンス: CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 
 - 日本語版 Wikipedia(https://ja.wikipedia.org/)．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)．zenz-v2.5-dataset に入っている文
@@ -687,7 +687,7 @@ https://workmanlayout.org/
 https://github.com/ggml-org/llama.cpp
 改変したもの: https://github.com/azooKey/llama.cpp
 Hajime IME の改変: https://github.com/KikuchiTomo/llama.cpp (タグ b9637-azookey.1-hajime.1．x86 の Q5_K・Q6_K の行列の積を，複数列を同時に計算する形にした．計算結果は元と同じ)
-Hajime IME の追加の差分: tools/llama/patches (Linux と Windows．スレッドどうしの待ち合わせで，短いあいだ空回りしたあと眠る形にした．計算結果は元と同じ)
+Hajime IME の追加の差分: tools/llama/patches (Linux と Windows．スレッドどうしの待ち合わせで，短いあいだ空回りしたあと眠る形にし，計算のたびに作っていたスレッドを使い回す形にした．計算結果は元と同じ)
 
 ```
 MIT License

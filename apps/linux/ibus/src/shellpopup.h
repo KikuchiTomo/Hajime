@@ -28,6 +28,8 @@ public:
     uint32_t scale() const;
     // 入力先のアプリの名前(拡張が知らせる．分からなければ空)
     std::string application() const;
+    // 入力先のウィンドウを見分ける値(拡張が知らせる．分からなければ空)
+    std::string window() const;
     // 文字の組み立てを始める(拡張が，入力中の文字の頭を覚え直す)
     void begin();
     // 画像を出す．scale は画像を描いた拡大率．follows なら入力位置(カーソル)に付いていかせ，そうでなければ入力中の文字の頭に置かせる
@@ -37,6 +39,8 @@ public:
     void announce(const char *text);
 
 private:
+    // 拡張が知らせた文字列の値．分からなければ空
+    std::string property(const char *name) const;
     static void created(GObject *source, GAsyncResult *result, gpointer data);
     static void signalled(GDBusProxy *proxy, const gchar *sender, const gchar *signal, GVariant *parameters, gpointer data);
 

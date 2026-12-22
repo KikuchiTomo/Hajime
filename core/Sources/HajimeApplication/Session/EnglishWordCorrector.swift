@@ -49,6 +49,7 @@ final class EnglishWordCorrector {
     private let settings: any SettingsReading
     private let converter: any KanaKanjiConverting
     private let classifier: WordLanguageClassifier
+    private let loanwords = LoanwordMemo()
 
     private(set) var active: Correction?
     /// 最後に補正を求めたときの入力先の文脈．英単語を延ばすとき(handleFollowingRomaji)にも同じ文脈で探す
@@ -642,18 +643,37 @@ final class EnglishWordCorrector {
     ///   打鍵ごとに調べるときに使い，変換を求める回数を抑える
     private func wordReadAsRomaji(in composition: Composition, onlyUnreadable: Bool) -> Correction? {
         let wholeKeys = composition.rawKeys.map { $0.dropFirst(composition.lastRegionStart.rawCount) }
-        let found = comparedWords(in: composition, onlyUnreadable: onlyUnreadable, above: DefaultSettings.englishWordMargin) { [self] word, after in
+        // 利用者が「いつも英語」にした語は，候補に並べる差(englishWordCandidateMargin)までなら英単語にする
+        let always = onlyUnreadable ? [] : settings.current.wordLanguage.englishWords
+        let minimum = always.isEmpty ? DefaultSettings.englishWordMargin : -DefaultSettings.englishWordCandidateMargin
+        let compared = comparedWords(in: composition, onlyUnreadable: onlyUnreadable, above: minimum) { [self] word, after in
             // 打っている途中の短い並びは，長い英単語の一部かもしれない(journalctl の urn)
             if onlyUnreadable, after.isEmpty, word.count < DefaultSettings.minimumCorrectionLength { return false }
             // 全体が英語にも日本語にも読める語(「make」)は，前の語と利用者の設定で決める(freezeEnglishWord)
             if let wholeKeys, word == wholeKeys, WordLanguageClassifier.reading(of: word) != nil { return false }
-            return !readsAsShortJapanese(word)
+            return !readsAsShortJapanese(word) && !isWrittenInJapanese(word)
         }
+        let found = compared.filter { $0.advantage > DefaultSettings.englishWordMargin || always.contains($0.correction.keys) }
         guard var chosen = Self.best(of: found) else { return nil }
         // 英単語にすると，それより前は探せなくなる(Composition.tails は確定させた部分の後ろだけを返す)．
         // 前にも英単語があれば(「filewosaveshita」の file)，前のものから英単語にする．後ろは次に呼ばれたときに見つかる
         while let earlier = Self.best(of: found.filter { $0.correction.rawStart + $0.correction.keys.count <= chosen.correction.rawStart }) { chosen = earlier }
         return chosen.correction
+    }
+
+    /// 同じ綴りの日本語の語の書き方(川崎・侍・野手)のほうが，日本語の文で英字(Kawasaki・samurai・note)より多く使われるか．
+    ///
+    /// 英単語を含む文の点は，英単語のところに普通名詞(データ)を置いて求める．人名や地名は普通名詞より前後につながりにくいので，
+    /// 同じ語を漢字で書いた文(私の川崎です)より，英字で書いた文のほうが高くなってしまう．同じ綴りの語どうしは，前後ではなく，
+    /// どちらの書き方が多いかで決める．利用者が「いつも英語」にした語は除く．英単語にした文は候補に並べる
+    private func isWrittenInJapanese(_ word: String) -> Bool {
+        let keys = word.lowercased(), current = settings.current
+        // 利用者が決めた語(選び直した語も入る．CorrectionRejectionRecording.recordSpelling)と，ユーザー辞書に登録した読みを先に見る
+        if current.wordLanguage.englishWords.contains(keys) { return false }
+        if current.wordLanguage.japaneseWords.contains(keys) { return true }
+        if let reading = WordLanguageClassifier.reading(of: keys),
+           current.userDictionary.contains(where: { ($0.reading == reading || $0.reading == keys) && $0.word.contains(where: WordLanguageJudge.isJapanese) }) { return true }
+        return lexicon.isOftenerJapanese(word)
     }
 
     /// 読みの中の英単語と，英単語を含む文が日本語として読んだ文を上回る差
@@ -712,7 +732,7 @@ final class EnglishWordCorrector {
                       !customization.isException(keys: word, reading: ""), isIncluded(word, after) else { continue }
                 // 日本語として読んだ文は，英語の辞書の語が見つかるまで変換しない
                 let sentence = comparison ?? EnglishSentence(converter: converter, lexicon: lexicon, japanese: String(kana[searchStart...]),
-                                                             usesLanguageModel: !onlyUnreadable)
+                                                             usesLanguageModel: !onlyUnreadable, loanwords: loanwords)
                 comparison = sentence
                 let before = String(kana[searchStart..<tail.kanaStart])
                 guard let advantage = sentence.advantage(before: before, word: word, after: after, above: minimum) else { continue }
@@ -731,6 +751,8 @@ final class EnglishWordCorrector {
         var prefix = ""
         /// 英単語(辞書の書き方)
         var word: String
+        /// 英単語として打ったキー
+        var keys: String
         /// 英単語のあとの読み(「で」「をつかう」)．無ければ空
         var following: String
         /// 候補を並べる位置(0 が第 1 候補)
@@ -765,13 +787,13 @@ final class EnglishWordCorrector {
         let isNear = found.map { $0.advantage > -DefaultSettings.nearEnglishWordMargin } ?? false
         if keys.count >= DefaultSettings.minimumWordReadAsRomajiLength, keys.count <= DefaultSettings.maximumCorrectionLength,
            !current.correction.isException(keys: keys, reading: ""), classifier.isEnglishWord(keys), WordLanguageClassifier.reading(of: keys) != nil {
-            return EnglishAlternative(word: lexicon.spelling(of: keys) ?? keys, following: "",
+            return EnglishAlternative(word: lexicon.spelling(of: keys) ?? keys, keys: keys, following: "",
                                       offset: isNear && found?.correction.keys == keys ? current.commonEnglishWordOffset : DefaultSettings.typedEnglishWordOffset)
         }
         // ほかの語を「表示しない」設定(otherEnglishWordOffset が nil)なら，差が小さい語だけを並べる
         guard let found, let offset = isNear ? current.commonEnglishWordOffset : current.otherEnglishWordOffset,
               isNear || found.correction.keys.count >= current.otherEnglishWordMinimumLength else { return nil }
-        return EnglishAlternative(prefix: found.before, word: found.correction.word, following: found.after, offset: offset)
+        return EnglishAlternative(prefix: found.before, word: found.correction.word, keys: found.correction.keys, following: found.after, offset: offset)
     }
 
     /// 英語の辞書にある語(word)をローマ字として読んだ読みが，日本語として読めないか(「file」→ ふぃぇ，「save」→ さヴぇ)．
@@ -938,7 +960,7 @@ final class EnglishWordCorrector {
         for tail in composition.tails(maximumKeyCount: DefaultSettings.maximumCorrectionLength, requiresLowercaseLetters: true) {
             guard let correction = wordEndingWithPendingConsonant(tail, in: composition, kana: kana) else { continue }
             let sentence = comparison ?? EnglishSentence(converter: converter, lexicon: lexicon, japanese: String(kana[min(searchStart, kana.count)...]),
-                                                         usesLanguageModel: true)
+                                                         usesLanguageModel: true, loanwords: loanwords)
             comparison = sentence
             guard let advantage = sentence.advantage(before: String(kana[searchStart..<max(searchStart, tail.kanaStart)]), word: tail.keys, after: "",
                                                      above: best?.advantage ?? DefaultSettings.englishWordMargin) else { continue }
@@ -1064,6 +1086,7 @@ final class EnglishWordCorrector {
         tentative = nil
         examinedRawCount = 0
         isSuspended = false
+        loanwords.forget()
         context = Context()
     }
 
