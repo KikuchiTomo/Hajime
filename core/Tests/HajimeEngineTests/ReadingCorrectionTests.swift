@@ -27,6 +27,31 @@ struct ReadingCorrectionTests {
         #expect(after == before || after == nil, "\(keys)")
     }
 
+    @Test("R-20: 手の置き場所がずれたまま打った文は，設定をオンにすると直す", arguments: [
+        ("stohsypi", "ありがとう"), ("arogatpi", "ありがとう"), ("lpmmmotojs", "こんにちは"), ("konnniyihs", "こんにちは"),
+        ("oyukstrdsms", "おつかれさま"), ("yotodikuonrhsidimsdu", "よろしくおねがいします"), ("arugatiygizaunasy", "ありがとうございます"),
+        ("ohsyouhoxsimsdu", "おはようございます"), ("synunasebb", "すみません"), ("wajarunasuta", "わかりました"),
+        ("kyouhssmrfrdu", "きょうはあめです"), ("surtiywiijyrunasy", "しりょうをおくります"),
+    ])
+    func handShift(keys: String, expected: String) async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
+        let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
+        var settings = DefaultSettings.settings
+        settings.handShiftCorrection = true
+        let converter = engine.makeSession()
+        let session = InputSession(converter: converter, lexicon: FakeLexicon(), settings: FakeSettings(settings), typoService: service)
+        _ = live(session, keys)
+        var actions = session.settle(context: InputContext())
+        if let request = session.correctionRequest {
+            session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+        }
+        actions += session.review(context: InputContext())
+        #expect(marked(actions) == converter.candidates(for: expected).first?.text, "\(keys) → \(marked(actions) ?? "-")")
+    }
+
     /// 正しく打ったのに，前の版で自動で別の語に変わった文(改題して → 開催して，マージが → 卍が)
     private static let typedCorrectly = """
         kaidaisite kaidaisuru kaidaiwo kaidaino raibutaiposita konotaipoha mataraibutaipoka konoraibutaipoha ma-ziga hinasannha emoiga matarimowaka
