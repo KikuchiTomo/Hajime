@@ -148,7 +148,7 @@ pub mod settings {
     pub const ROMAJI_NEXT: &str = "次の入力";
     pub const ROMAJI_TABLE_AZIK_NOTE: &str = "「;」で「っ」、「q」で「ん」を入力できます。英単語の自動判別とタイプミスの修正は無効になります。";
     pub const ROMAJI_TABLE_TSUKI_NOTE: &str = "「d」か「k」に続けて打つと、シフト側のかなを入力できます。英単語の自動判別とタイプミスの修正は無効になります。";
-    pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "DvorakJ・やまぶき R の配列ファイルもインポートできます。同時打鍵の配列は「親指シフト入力」で使用します。";
+    pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "テーブルにある行だけを使用します。DvorakJ・やまぶき R の配列ファイルもインポートできます。";
     pub const ROMAJI_TABLE_EMPTY: &str = "テーブルが空のため、標準のテーブルを使用しています";
     pub const ROMAJI_TABLE_USE_STANDARD: &str = "標準に戻す";
     pub const ROMAJI_TABLE_CAUTION: &str = "テーブルの句読点・括弧・記号は、ほかの設定より優先されます。英単語の自動判別とタイプミスの修正は無効になります。";
@@ -1680,7 +1680,7 @@ pub mod windows {
     pub const EXCLUSIONS_ORDER: &str = "上の行ほど優先";
     /// 変換マクロの一覧の下の説明(macOS は重なりを行ごとに知らせる)
     pub const MACRO_SHORTCUTS_FOOTER: &str =
-        "印の付いたマクロは、キーが重複しているため動作しません。";
+        "ショートカットは変換中に使用できます。印の付いたマクロは、キーが重複しているため動作しません。";
     /// コマンドを同期しないことを示す 1 行(macOS の UIStrings.Extras.commandsStoredLocally の Mac を PC にしたもの)
     pub const COMMANDS_STORED_LOCALLY: &str = "この PC だけに保存";
     /// 不正な実行ファイルの名前(macOS はアプリを選んで足すので無い)
