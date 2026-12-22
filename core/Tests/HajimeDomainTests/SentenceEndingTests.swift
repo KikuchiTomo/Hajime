@@ -88,6 +88,12 @@ struct SentenceEndingTests {
         // 終わりの名詞をかなにしただけの文と，読みのままの文は比べない
         #expect(!SentenceEnding.isRival(tall, of: sentence([high, Word(text: "輪", readingCount: 1, startsWithNoun: true)]), reading: "たかいわ"))
         #expect(!SentenceEnding.isRival(sentence([Word(text: "たかい", readingCount: 3), particle]), of: rock, reading: "たかいわ"))
+        // 終わりを別の品詞に切った文(高 + いわ)でも，字が同じなら比べる
+        #expect(SentenceEnding.isRival(sentence([Word(text: "高", readingCount: 2), Word(text: "いわ", readingCount: 2, endsWithInflectedWord: true)]), of: rock, reading: "たかいわ"))
+        let added = SentenceEnding.appending("わ", to: sentence([high]))
+        #expect(added.text == "高いわ")
+        #expect(added.readingCount == 4)
+        #expect(!added.isLearnable)
         #expect(SentenceEnding.ending(of: "いくよね") == "よね")
         #expect(SentenceEnding.ending(of: "ね") == nil)
     }

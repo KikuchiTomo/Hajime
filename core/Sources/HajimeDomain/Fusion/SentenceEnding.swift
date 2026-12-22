@@ -59,6 +59,14 @@ public enum SentenceEnding {
         words.last.map { $0.cannotModifyNoun || $0.endsWithParticle } ?? false
     }
 
+    /// 言い切りの文(待つ)に終助詞(ね)を付けた候補．変換器が「待 + つね」のように切って，終助詞で終わる文として返さないときに使う．学習には使わない
+    public static func appending(_ ending: String, to predicate: Candidate) -> Candidate {
+        let particle = Candidate.Word(text: ending, readingCount: ending.count, startsWithParticle: true, endsWithParticle: true,
+                                      endsWithSentenceFinalParticle: true, isFunctionWord: true)
+        return Candidate(text: predicate.text + ending, readingCount: predicate.readingCount + ending.count, origin: .combined, score: predicate.score,
+                         trailingWord: .init(readingCount: ending.count, textCount: ending.count), words: predicate.words + [particle])
+    }
+
     /// 終わりだけを替えた候補．エンジンに，終助詞で終わる同じ表記の候補が無いときに使う．エンジンの候補ではないので学習には使わない
     public static func replacing(_ candidate: Candidate, with proposal: Proposal) -> Candidate? {
         guard var last = candidate.words.last else { return nil }
@@ -98,7 +106,8 @@ public enum SentenceEnding {
     /// 文を終われる形の 1 番目(first)に対して，文末の点で比べてよい候補か．終助詞で終わり，その前の部分が 1 番目と違う文(高岩 に対する 高いわ，機能さ に対する 昨日さ)．
     /// 終わりの名詞をかなにしただけの文(あの世 に対する あのよ)と，読みのままの文は，どちらも文を終われて「。」の点では決められないので，比べない
     public static func isRival(_ candidate: Candidate, of first: Candidate, reading: String) -> Bool {
-        guard candidate.readingCount == reading.count, candidate.text != reading, candidate.words.last?.endsWithSentenceFinalParticle == true,
+        // 終わりの語の品詞は見ない．変換は「昨日さ」の さ を する の活用，「高いわ」の いわ を 言わ のように切ることがあり，同じ字でも品詞が決まらない
+        guard candidate.readingCount == reading.count, candidate.text != reading,
               let ending = ending(of: reading), candidate.text.hasSuffix(ending) else { return false }
         return !first.text.hasPrefix(candidate.text.dropLast(ending.count))
     }

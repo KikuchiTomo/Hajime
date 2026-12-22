@@ -1205,8 +1205,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                 candidate.readingCount == head.count && candidate.text != head
                     && (engineCandidate(of: candidate)?.data.last.map(Self.endsAsPredicate) ?? false)
             }
-            found = predicate.flatMap { lightlyAligned($0.text + ending, reading: reading) }.map { register($0, readingLength: reading.count) }
-                .flatMap { $0.words.last?.endsWithSentenceFinalParticle == true ? $0 : nil }
+            found = predicate.map { predicate in
+                let aligned = lightlyAligned(predicate.text + ending, reading: reading).map { register($0, readingLength: reading.count) }
+                if let aligned, aligned.text == predicate.text + ending, aligned.words.last?.endsWithSentenceFinalParticle == true { return aligned }
+                return SentenceEnding.appending(ending, to: predicate)
+            }
         }
         predicateEndings[reading] = .some(found)
         return found
