@@ -100,7 +100,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 探索のデータを読み終えたら，その場で探索のデータを使う変換に切り替える．以後の変換から効く(いま変換中のものは，始めた時のデータで終える)．
     /// 点数の使い回し(PathScoreCache)はデータごとのものなので，作り直す
     public nonisolated func useSearchTables(languageModel: CharacterNGramModel, searchModel: SearchLanguageModel) {
-        models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel, readingShares: $0.readingShares, revision: $0.revision + 1) }
+        models.withLock { $0 = ConversionModels(languageModel: languageModel, searchModel: searchModel, readingShares: $0.readingShares,
+                                                   sentenceEndConnections: $0.sentenceEndConnections, revision: $0.revision + 1) }
     }
 
     /// 同梱の辞書が合わずに azooKey の辞書で動き始めたあと，合った辞書に切り替える(retryDictionaryInBackground)．確かめ終えた辞書だけを渡す．
@@ -114,7 +115,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         guard gate.use({ $0.replaceDictionary(with: store) }) else { return false }
         _ = lightGate.use { $0.replaceDictionary(with: lightStore) }
         let shares = dictionary.readingShares
-        models.withLock { $0 = ConversionModels(languageModel: $0.languageModel, searchModel: $0.searchModel, readingShares: shares, revision: $0.revision + 1) }
+        let endConnections = SentenceEndConnections(dictionaryDirectory: dictionary.url)
+        models.withLock { $0 = ConversionModels(languageModel: $0.languageModel, searchModel: $0.searchModel, readingShares: shares,
+                                                   sentenceEndConnections: endConnections, revision: $0.revision + 1) }
         readingIndex.beginBuilding()
         readingIndex.finishBuilding(ReadingIndex.load(file: dictionary.readingIndexURL, dictionaryDirectory: dictionary.url))
         return true
@@ -139,14 +142,14 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             attributes: [.posixPermissions: 0o700]
         )
         self.memoryDirectory = memoryDirectory
-        self.models = ConversionModelsBox(ConversionModels(languageModel: languageModel, searchModel: searchModel, readingShares: readingShares))
+        self.models = ConversionModelsBox(ConversionModels(languageModel: languageModel, searchModel: searchModel, readingShares: readingShares,
+                                                             sentenceEndConnections: dictionaryDirectory.map(SentenceEndConnections.init(dictionaryDirectory:))))
         self.versionString = versionString
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
         self.jinenModels = [jinen, fastJinen].compactMap { $0 }.reduce(into: [:]) { $0[$1.variant] = $1 }
         self.gate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
         self.lightGate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
-        self.sentenceEndConnections = dictionaryDirectory.map(SentenceEndConnections.init(dictionaryDirectory:))
         // 読みどうしを比べる変換は，後ろが同じ読みをいくつも変換する(「gitをつかう」と「データをつかう」)．後ろの部分の辞書の語を読み直さない
         lightGate.use { $0.maximumCachedDictionaryWordCount = DefaultSettings.maximumCachedLightDictionaryWords }
         if let dictionaryDirectory, buildsReadingIndex {
@@ -389,8 +392,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     public var sentenceEndProbability = DefaultSettings.sentenceEndProbability
     /// AI を使わない変換でも，文がここで終わる見込みを使うか．混ぜ方の測定が済んでいないので使わない．評価の道具が，同じビルドで比べるために切り替える
     public var mixesSentenceEndWithoutModels = false
-    /// 最後の語と文末のつながりの値．辞書の場所を渡されていないとき(azooKey に同梱の辞書)は nil
-    private let sentenceEndConnections: SentenceEndConnections?
+    /// 最後の語と文末のつながりの値．辞書の場所を渡されていないとき(azooKey に同梱の辞書)は nil．辞書と一緒に切り替わる(useDictionary)
+    nonisolated var sentenceEndConnections: SentenceEndConnections? { models.withLock { $0.sentenceEndConnections } }
     /// 点数を足して選ぶときの重み．重みは言語モデルと探索のデータの点数の目盛りに合わせて決めた値なので，データを替えるときはこれも替える
     public var combinedSelectionWeights = DefaultSettings.combinedSelectionWeights
     /// 文全体の候補を学習した重みで選び直せたときの重み．nil なら，いつも combinedSelectionWeights を使う．
@@ -943,7 +946,8 @@ extension AzooKeyConverterEngine {
                AzooKeyConverterSession.cannotEndSentence(candidates[first], reading: reading) {
                 cache.use { terms, _ in
                     for (index, candidate) in candidates.enumerated() {
-                        guard let last = candidate.data.last, let connection = endConnections?.value(after: last.rcid, end: CIDData.EOS.cid) else { continue }
+                        guard let last = candidate.data.last, let endConnections else { continue }
+                        let connection = endConnections.value(after: last.rcid, end: CIDData.EOS.cid)
                         let written = Array(candidate.data.map(\.word).joined().unicodeScalars)
                         let isWhole = written.count <= historyCount
                         var recent = isWhole ? wholeHistory : ScalarHistory()
@@ -967,14 +971,17 @@ private struct ConversionModels: Sendable {
     var languageModel: CharacterNGramModel?
     var searchModel: SearchLanguageModel?
     var readingShares: ReadingShares?
+    var sentenceEndConnections: SentenceEndConnections?
     var scores = PathScoreCache()
     /// 入れ替えるたびに増える通し番号
     var revision: Int
 
-    init(languageModel: CharacterNGramModel?, searchModel: SearchLanguageModel?, readingShares: ReadingShares?, revision: Int = 0) {
+    init(languageModel: CharacterNGramModel?, searchModel: SearchLanguageModel?, readingShares: ReadingShares?,
+         sentenceEndConnections: SentenceEndConnections?, revision: Int = 0) {
         self.languageModel = languageModel
         self.searchModel = searchModel
         self.readingShares = readingShares
+        self.sentenceEndConnections = sentenceEndConnections
         self.revision = revision
     }
 }

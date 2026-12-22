@@ -26,6 +26,15 @@ struct DictionaryPackFileTests {
                 entries: words.enumerated().map { index, word in
                     DicdataElement(word: word.1, ruby: word.0, lcid: 1285, rcid: 1285, mid: 501, value: -5 - Float(index) / 4)
                 }, to: louds, baseName: "", shardByFirstCharacter: true, charIDFileURL: characterFile)
+            // 品詞 1285 のあとのつながりの値．(右の語の品詞，値)の並びで，先頭は載っていない品詞の値
+            let connections = source.appendingPathComponent("cb", isDirectory: true)
+            try FileManager.default.createDirectory(at: connections, withIntermediateDirectories: true)
+            var line = Data()
+            for (partOfSpeech, value) in [(-1, -7), (Int32(CIDData.EOS.cid), -2.5)] as [(Int32, Float)] {
+                withUnsafeBytes(of: partOfSpeech) { line.append(contentsOf: $0) }
+                withUnsafeBytes(of: value) { line.append(contentsOf: $0) }
+            }
+            try line.write(to: connections.appendingPathComponent("1285.binary", isDirectory: false))
             let written = try DictionaryPackFile.write(dictionaryDirectory: source, to: packFile)
             // 「シカイシャ」の「ャ」は文字の一覧に無いので，辞書に入らない
             #expect(written.words == words.count - 1)
@@ -53,6 +62,21 @@ struct DictionaryPackFileTests {
             #expect(after.predictions(for: reading).map(\.text) == before.predictions(for: reading).map(\.text))
         }
         #expect(after.candidates(for: "しかい").contains { $0.text == "司会" })
+    }
+
+    @Test("文末へのつながりの値を，まとめる前と同じに引ける．辞書を切り替えたら，その辞書の値になる")
+    func sentenceEndConnections() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        for directory in [fixture.source, fixture.packed] {
+            let connections = SentenceEndConnections(dictionaryDirectory: directory)
+            #expect(connections.value(after: 1285, end: CIDData.EOS.cid) == -2.5)
+            #expect(connections.value(after: 1285, end: 1) == -7)
+        }
+        let engine = try fixture.engine(try Self.fallbackDictionary(in: fixture.root))
+        #expect(engine.sentenceEndConnections?.value(after: 1285, end: CIDData.EOS.cid) != -2.5)
+        #expect(engine.useDictionary(BundledDictionary(url: fixture.packed, termDictionaryURL: nil, readingIndexURL: nil, readingSharesURL: nil, surfaceIndexURL: nil)))
+        #expect(engine.sentenceEndConnections?.value(after: 1285, end: CIDData.EOS.cid) == -2.5)
     }
 
     @Test("起動のときに合わなかった辞書が，あとで合うようになったら，開いている入力欄でもその辞書に切り替わる")
