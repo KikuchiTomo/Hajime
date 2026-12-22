@@ -258,6 +258,8 @@ struct LatticeBuilder {
         // 結果の字は読みのどこに当たるか決まらないので，読みの語の並びで分けると，字が意味の無い所で切れる(「1200*3=」の 3600 が「3｜600」)．
         // 分けると，読み全体から求める候補(「10いんち」の 25.4cm)も出せない
         if converter.readsAsWhole(reading) { return whole }
+        // 打ったとおりに入れて見せている字(アドレス・色の値)も，変換した文ではないので分けない(「https｜:｜/｜/」)
+        if case .variant = sentence?.origin, sentence?.text == reading { return whole }
         let fromSentence = sentence.map { ClauseSplitter.clauses(of: $0.words, reading: reading, modern: !usesBaselineClauses) } ?? []
         // 文の語の並びが，読みと字の全体を覆っているか
         let coversSentence = fromSentence.count > 1 && fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count

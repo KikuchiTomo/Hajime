@@ -125,6 +125,16 @@ struct NumberSymbolScenarioTests {
         #expect(harness.committed == keys)
     }
 
+    @Test("R-28: 打ったとおりに入れた文字は，Space を押しても文節に分けない", arguments: literals)
+    func literalIsOneSegment(keys: String) {
+        let converter = FakeConverter([keys: [(keys.uppercased(), nil)]])
+        converter.words[keys] = keys.map { Candidate.Word(text: String($0), readingCount: 1, startsWithNoun: true) }
+        let harness = Harness(converter: converter)
+        harness.type(keys)
+        harness.press(.space)
+        #expect(harness.marked.segments.map(\.text) == [keys])
+    }
+
     @Test("R-28: 打ったとおりに入れた文字は，変換から Esc で戻っても，もう一度 Space を押しても変わらない",
           arguments: literals, [CandidatePresentation.automatic, .list])
     func escapeKeepsTypedLiteral(keys: String, presentation: CandidatePresentation) {
