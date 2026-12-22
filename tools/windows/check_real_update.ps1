@@ -2,7 +2,7 @@
 #   - 上書きのあいだ，漢字にならなかった時間と，エンジンがいなかった時間
 #   - 上書きのあとに，学習が残っているか．--stop-running の終わりの値
 #   - 途中で失敗したとき(-Fail)，前の版のまま打てるか
-param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [string]$Fail, [Parameter(Mandatory = $true)][string]$Work)
+param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [string]$Fail, [switch]$Broken, [Parameter(Mandatory = $true)][string]$Work)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -82,7 +82,18 @@ Check ($word -and $word -ne $learned['1 回目の候補']) "学習させた($($l
 $seen = (Invoke-App 'first', 'kisha')['候補']
 Write-Host "上書きの前の 1 番目の候補: $seen"
 
-if ($Fail) {
+if ($Broken) {
+    # 前の版の DLL が無く，登録の先も無い DLL になった状態にする(前の版のインストーラーが途中で失敗した形)
+    foreach ($path in $before.Dll64, $before.Dll32) {
+        try { Remove-Item $path -Force } catch { Rename-Item $path "$([IO.Path]::GetFileName($path)).gone"; Write-Host "読み込まれていて消せないので名前を変えた: $path" }
+    }
+    $class = 'CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}\InprocServer32'
+    Set-Item "HKLM:\Software\Classes\$class" "$install\tsf\0.9.99\hajime_tsf.dll"
+    Set-Item "HKLM:\Software\Classes\WOW6432Node\$class" "$install\tsf\0.9.99\x86\hajime_tsf.dll"
+    $text = (Invoke-App 'kana')['確定した']
+    Write-Host "壊れた状態で，新しく開いたアプリに打った結果: [$text]"
+    Check ($text -notmatch '今日') '壊れた状態では打てない(壊せている)'
+} elseif ($Fail) {
     $code = Invoke-Typing $Fail 'fail'
     Check ($code -eq 1603) "失敗するインストーラーは失敗した ($code)"
     $after = Get-State; $after | Format-List | Out-Host
@@ -92,7 +103,18 @@ if ($Fail) {
     Check ((Invoke-App 'first', 'kisha')['候補'] -in $seen, $word) '失敗のあとの 1 番目の候補が，上書きの前と同じか，学習したもの'
 }
 
-$code = Invoke-Typing $Next 'update'
+if ($Broken) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Next`"", '/qn', '/norestart', '/l*v', "`"$Work\update.log`"" -PassThru
+    $null = $process.Handle
+    if (-not $process.WaitForExit(900000)) {
+        Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' OR Name='regsvr32.exe' OR Name='msiexec.exe'" | ForEach-Object { Write-Host "    $($_.Name): $($_.CommandLine)" }
+        throw 'だめ: 壊れた版からの上書きが終わらない'
+    }
+    $code = $process.ExitCode
+    Write-Host "壊れた版からの上書き: $([int]$clock.Elapsed.TotalSeconds) 秒"
+    Start-Sleep 5
+} else { $code = Invoke-Typing $Next 'update' }
 Check ($code -in 0, 3010) "上書きできた ($code)"
 $after = Get-State; $after | Format-List | Out-Host
 Check ($after.Engine -like "$install\app\*\hajime-engine.exe") "新しいエンジンだけが動いている"

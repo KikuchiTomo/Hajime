@@ -21,6 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         base: [v0.4.4, "51054762562"]
+        broken: [false]
+        include:
+          - base: v0.4.4
+            broken: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ matrix.base }}
+          BROKEN: ${{ matrix.broken }}
           NEXT: ${{ inputs.sign }}
         run: |
           $base = "$env:RUNNER_TEMP\base"; $next = "$env:RUNNER_TEMP\next"
@@ -46,11 +51,12 @@ jobs:
           }
           $fail = $files | Where-Object Name -like '*-fail.msi' | Select-Object -First 1
           if ($fail) { $arguments.Fail = $fail.FullName }
+          if ($env:BROKEN -eq 'true') { $arguments.Broken = $true }
           tools/windows/check_real_update.ps1 @arguments
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-update-${{ matrix.base }}
+          name: real-update-${{ matrix.base }}-${{ matrix.broken }}
           path: |
             ${{ runner.temp }}\work\*.log
             ${{ runner.temp }}\work\*.txt
