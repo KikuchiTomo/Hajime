@@ -202,6 +202,7 @@ mod tests {
                 is_keypad: false,
                 pressed_at: None,
                 is_repeat: None,
+                sets_mode: None,
             },
             context: context.clone(),
         };

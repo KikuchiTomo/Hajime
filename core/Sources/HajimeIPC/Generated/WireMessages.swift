@@ -224,14 +224,16 @@ public struct WireKeyInput: Sendable, Equatable, Codable {
     public var isKeypad: Bool
     public var pressedAt: UInt32?
     public var isRepeat: Bool?
+    public var setsMode: WireInputMode?
 
-    public init(key: WireKey, modifiers: WireModifiers, keyLabel: String? = nil, isKeypad: Bool, pressedAt: UInt32? = nil, isRepeat: Bool? = nil) {
+    public init(key: WireKey, modifiers: WireModifiers, keyLabel: String? = nil, isKeypad: Bool, pressedAt: UInt32? = nil, isRepeat: Bool? = nil, setsMode: WireInputMode? = nil) {
         self.key = key
         self.modifiers = modifiers
         self.keyLabel = keyLabel
         self.isKeypad = isKeypad
         self.pressedAt = pressedAt
         self.isRepeat = isRepeat
+        self.setsMode = setsMode
     }
 }
 
