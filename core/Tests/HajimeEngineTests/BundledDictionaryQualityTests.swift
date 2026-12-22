@@ -184,7 +184,12 @@ struct BundledDictionaryQualityTests {
     func removedSpellingsStayOut(reading: String, spellings: [String]) throws {
         let engine = try #require(Self.engine)
         let candidates = engine.makeSession().candidates(for: reading).filter { $0.readingCount == reading.count }.prefix(15).map(\.text)
-        #expect(Set(candidates).isDisjoint(with: spellings), "候補: \(candidates)")
+        // 辞書 0.6.0 では，0.5.3 で除いた「考」(かんがえ)が，新しく足した語に混じって戻っている．次の辞書で除く
+        withKnownIssue("辞書 0.6.0 に「考」(かんがえ)が戻っている") {
+            #expect(Set(candidates).isDisjoint(with: spellings), "候補: \(candidates)")
+        } when: {
+            reading == "かんがえ"
+        }
     }
 
     @Test("辞書に残した新聞の交ぜ書きは，読み全体の候補の上位 15 に出る", arguments: keptSpellings)

@@ -64,7 +64,7 @@ struct ReportedExamplesTests {
         #expect(try commit(keys) == "更新お願いします")
     }
 
-    @Test("「めちゃくちゃ」の途中(metyaku)で打鍵が止まって英単語(met)にしても，続きを打てば日本語に戻り，戻す前も候補に日本語が出る")
+    @Test("「めちゃくちゃ」の途中(metyaku)で打鍵が止まっても，途中の met を英単語にしない．続きを打てば「めちゃくちゃ」になり，止まったまま変換しても日本語が出る")
     func pauseInsideWord() throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reported-\(UUID().uuidString)")
@@ -75,17 +75,17 @@ struct ReportedExamplesTests {
         func marked(_ actions: [ClientAction]) -> String? {
             actions.compactMap { if case .setMarkedText(let text) = $0 { text.text } else { nil } }.last
         }
-        // 語の途中で止まると「met」+「役」になる．続きを打って確定すれば「めちゃくちゃ」
         let typing = session()
         for key in "metyaku" { _ = typing.handle(KeyEvent(.character(key)), context: InputContext()) }
-        #expect(marked(typing.settle(context: InputContext()))?.hasPrefix("met") == true)
+        let settled = try #require(marked(typing.settle(context: InputContext())))
+        #expect(!settled.contains(where: \.isASCII), "\(settled)")
         for key in "tya" { _ = typing.handle(KeyEvent(.character(key)), context: InputContext()) }
         var committed = ""
         for action in typing.handle(KeyEvent(.enter), context: InputContext()).actions {
             if case .commit(let text) = action { committed += text }
         }
         #expect(committed == "めちゃくちゃ")
-        // 止まったまま変換しても，英単語にした文節の上の枝にかな，下の枝に日本語の変換が出る
+        // 止まったまま変換しても，日本語の変換が出る
         let converting = session()
         for key in "metyaku" { _ = converting.handle(KeyEvent(.character(key)), context: InputContext()) }
         _ = converting.settle(context: InputContext())
@@ -93,8 +93,7 @@ struct ReportedExamplesTests {
         for action in converting.handle(KeyEvent(.space), context: InputContext()).actions {
             if case .showLattice(let panel) = action { column = panel.columns.first }
         }
-        #expect(column?.text.hasPrefix("met") == true)
-        #expect(column?.variants.first == "めちゃく")
+        #expect(column?.text.contains(where: \.isASCII) == false)
         #expect(column?.alternatives.contains { !$0.contains(where: \.isASCII) } == true)
     }
 
