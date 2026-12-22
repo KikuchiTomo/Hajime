@@ -11,6 +11,8 @@ pub mod timing {
     pub const RECONNECT_MILLISECONDS: u64 = 2000;
     pub const ENGINE_STALL_MILLISECONDS: u64 = 10000;
     pub const MAXIMUM_LATE_KEYS: usize = 16;
+    pub const HOLD_LIMIT_MILLISECONDS: u64 = 60000;
+    pub const MAXIMUM_HELD_KEYS: usize = 256;
 }
 
 const REDACTED: &str = "<伏せた>";

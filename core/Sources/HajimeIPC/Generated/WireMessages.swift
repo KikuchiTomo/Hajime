@@ -6,6 +6,8 @@ public enum WireProtocol {
     public static let reconnectMilliseconds = 2000
     public static let engineStallMilliseconds = 10000
     public static let maximumLateKeys = 16
+    public static let holdLimitMilliseconds = 60000
+    public static let maximumHeldKeys = 256
 }
 
 public enum WireInputMode: String, Sendable, Equatable, Codable, CaseIterable {

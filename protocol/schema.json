@@ -6,7 +6,9 @@
     "conversionResponseMilliseconds": 250,
     "reconnectMilliseconds": 2000,
     "engineStallMilliseconds": 10000,
-    "maximumLateKeys": 16
+    "maximumLateKeys": 16,
+    "holdLimitMilliseconds": 60000,
+    "maximumHeldKeys": 256
   },
   "types": [
     {

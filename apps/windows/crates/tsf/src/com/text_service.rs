@@ -15,6 +15,7 @@ use crate::handover::{self, Resent};
 use crate::hold::{Expected, Hold, Waiting};
 use crate::key::{self, RawKey};
 use crate::late::{Late, Unanswered};
+use crate::moving::Moving;
 use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
 use crate::remains;
@@ -75,6 +76,8 @@ const RECONNECT_INTERVAL: Duration = Duration::from_millis(ipc::timing::RECONNEC
 const HOLD_POLL_MILLISECONDS: u32 = 50;
 /// 溜めたキーの途中の Enter をアプリに送り直したあと，残りを送るまでの時間(ミリ秒)．時計は，届いているキーより後に鳴る
 const RESUME_MILLISECONDS: u32 = 10;
+/// 溜めたキーの返事を見に来る間隔(ミリ秒)．続けて打ったキーが待つ時間になるので，短くする
+const MOVING_POLL_MILLISECONDS: u32 = 10;
 const ENTER: WPARAM = WPARAM(key::VK_RETURN as usize);
 /// Enter のキーの lParam(スキャンコード 0x1C)
 const ENTER_STROKE: LPARAM = LPARAM(0x1C << 16);
@@ -139,6 +142,10 @@ struct Inner {
     terminated: Option<Option<ITfRange>>,
     /// アプリの側が組み立てを終わらせたとき，返事がまだで，欄に出ていなかった分
     unshown: Option<Unshown>,
+    /// アプリに渡すことになるかもしれないキーの返事を待つあいだに打ったキー
+    moving: Moving<Stroke>,
+    /// 返事を待っている，そのキー
+    moving_from: Option<Stroke>,
     /// いま扱っている打鍵．エンジンが使わなかったときに，アプリに送り直すのに使う
     stroke: Option<(WPARAM, LPARAM)>,
     /// エンジンとつなぎ直すとき，新しいセッションに引き継ぐ入力モード(新しいセッションは日本語入力から始まる)．
@@ -219,6 +226,15 @@ fn connect() -> Option<EngineClient> {
         .and_then(|name| EngineClient::start(name).ok())
 }
 
+/// 溜めて，あとで打ち直す打鍵
+struct Stroke {
+    wparam: WPARAM,
+    lparam: LPARAM,
+    modifiers: ipc::Modifiers,
+    /// 打ったときの入力欄
+    context: ITfContext,
+}
+
 /// アプリの側が終わらせた組み立ての，まだ欄に出ていなかった分
 struct Unshown {
     /// 組み立ての範囲と，終わったときに出ていた文字
@@ -272,6 +288,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
             if !late.is_empty() {
                 self.type_unanswered(late);
             }
+            self.release_moving(false);
             self.finish_composition(None);
             self.unwatch_edits();
             self.cancel_timer();
@@ -537,6 +554,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(false.into());
             };
             if self.is_resent(wparam) {
+                self.passed(wparam);
                 return Ok(false.into());
             }
             if self.is_preserved_echo(wparam, false) {
@@ -551,8 +569,15 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             if self.caps_lock_input(context, wparam, lparam).is_some() {
                 return Ok(true.into());
             }
+            if self.holds_for_move(context, wparam) {
+                return Ok(true.into());
+            }
             let wanted = self.wants(wparam, lparam).is_some();
-            Ok((wanted && !self.passes_secure_field(context)).into())
+            let eaten = wanted && !self.passes_secure_field(context);
+            if !eaten {
+                self.passed(wparam);
+            }
+            Ok(eaten.into())
         })
     }
 
@@ -583,6 +608,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(false.into());
             };
             if self.is_resent(wparam) {
+                self.passed(wparam);
                 return Ok(false.into());
             }
             // 予約したキーで受け取った打鍵が，キーのシンクにも届いた．もう送ったので，送らずに受け取る
@@ -611,6 +637,11 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 }
                 return self.send_key(context, input);
             }
+            if self.holds_for_move(context, wparam) {
+                self.hold_stroke(context, wparam, lparam);
+                return Ok(true.into());
+            }
+            self.passed(wparam);
             let Some(input) = self.wants(wparam, lparam) else {
                 return Ok(false.into());
             };
@@ -1335,11 +1366,31 @@ impl TextService_Impl {
             let mut inner = self.inner.borrow_mut();
             let is_retry = inner.is_retrying;
             let stroke = inner.stroke.filter(|_| key.is_some());
+            // 文字のほかのキーは，エンジンが使わなければアプリに渡す．返事が届くまで，あとのキーを溜める
+            let passes = key
+                .as_ref()
+                .filter(|key| handover::typed_text(key).is_none());
+            let moves = match (passes, stroke, target) {
+                (Some(key), Some((wparam, lparam)), Some(target)) => {
+                    inner.moving.wait(Instant::now());
+                    inner.moving_from = Some(Stroke {
+                        wparam,
+                        lparam,
+                        modifiers: key.modifiers.clone(),
+                        context: target.clone(),
+                    });
+                    true
+                }
+                _ => false,
+            };
+            let resends = passes.is_some_and(|key| handover::can_resend(&key.key));
             inner.late.push_back(Late {
                 pending,
                 target: target.cloned(),
                 key,
                 stroke,
+                moves,
+                resends,
                 is_retry,
             });
             if inner.liveness.is_none() {
@@ -1347,6 +1398,118 @@ impl TextService_Impl {
             }
         }
         self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
+    }
+
+    /// 前のキーの返事か，打ち直した打鍵を待っているので，この打鍵を溜めるか．待っているあいだに移った先の欄のキーは溜めない
+    fn holds_for_move(&self, context: &ITfContext, wparam: WPARAM) -> bool {
+        let vk = wparam.0 as u16;
+        let inner = self.inner.borrow();
+        let is_elsewhere = inner
+            .moving_from
+            .as_ref()
+            .is_some_and(|from| !same_context(Some(&from.context), Some(context)));
+        !key::is_modifier_only(vk) && !is_elsewhere && inner.moving.holds(vk, Instant::now())
+    }
+
+    fn hold_stroke(&self, context: &ITfContext, wparam: WPARAM, lparam: LPARAM) {
+        let stroke = Stroke {
+            wparam,
+            lparam,
+            modifiers: keyboard::pressed_modifiers(),
+            context: context.clone(),
+        };
+        let mut inner = self.inner.borrow_mut();
+        inner.moving.hold(wparam.0 as u16, stroke);
+        let is_idle = inner.timer == 0;
+        drop(inner);
+        if is_idle {
+            self.schedule_timer(Some(MOVING_POLL_MILLISECONDS));
+        }
+    }
+
+    /// 打鍵をふつうに扱った．打ち直した分が届き終えたら，そのあいだに溜めた打鍵を打ち直す
+    fn passed(&self, wparam: WPARAM) {
+        let strokes = self.inner.borrow_mut().moving.passed(wparam.0 as u16);
+        self.replay(strokes, false);
+    }
+
+    /// 待っていた返事が届いた(か，つなぎ直した)．使われなかったキー(sends_first)と，そのあとに打ったキーを，打った順にアプリへ打ち直す．
+    ///
+    /// 待っているあいだに利用者がほかの欄かほかのアプリへ移っていたら，打ち直すと移った先に入る．Tab より前に打った字は，元の欄に
+    /// 打ったまま入れて残す．Tab のあとの字は，どの欄に打つつもりだったか分からず(パスワードかもしれない)，見える欄に残さないよう捨てる
+    fn release_moving(&self, sends_first: bool) {
+        let (from, mut strokes) = {
+            let mut inner = self.inner.borrow_mut();
+            (inner.moving_from.take(), inner.moving.release())
+        };
+        let Some(from) = from else {
+            return;
+        };
+        let is_here = same_context(Some(&from.context), self.context_in_focus().as_ref());
+        if !is_here || !receives_keys() {
+            let is_tab = |stroke: &Stroke| stroke.wparam.0 as u16 == key::VK_TAB;
+            if is_tab(&from) {
+                return;
+            }
+            let typed: String = strokes
+                .iter()
+                .take_while(|stroke| !is_tab(stroke))
+                .filter(|stroke| !stroke.modifiers.control && !stroke.modifiers.alt)
+                .filter_map(|stroke| {
+                    keyboard::typed(stroke.wparam, stroke.lparam, &stroke.modifiers)
+                })
+                .collect();
+            if !typed.is_empty() {
+                let edit = EditOperation::Commit { text: typed };
+                self.apply_operations(&from.context, vec![edit], true);
+            }
+            return;
+        }
+        if sends_first {
+            strokes.insert(0, from);
+        }
+        self.replay(strokes, sends_first);
+    }
+
+    /// 打鍵を打ち直す．passes_first なら，1 つ目はエンジンが使わなかったものなので，エンジンに送らずにアプリに渡す
+    fn replay(&self, strokes: Vec<Stroke>, passes_first: bool) {
+        let Some(first) = strokes.first() else {
+            return;
+        };
+        {
+            let mut inner = self.inner.borrow_mut();
+            let now = Instant::now();
+            if passes_first {
+                inner.resent.record(first.wparam.0 as u16, now);
+            }
+            let keys = strokes.iter().map(|stroke| stroke.wparam.0 as u16);
+            inner.moving.replayed(keys, now);
+        }
+        let strokes: Vec<_> = strokes
+            .into_iter()
+            .map(|stroke| (stroke.wparam, stroke.lparam, stroke.modifiers))
+            .collect();
+        keyboard::replay(&strokes);
+        self.schedule_timer(Some(MOVING_POLL_MILLISECONDS));
+    }
+
+    /// 時計で，溜めた打鍵を見る．待つ上限を超えたら，つなぎ直すときと同じ形で，打った字を失わずに待つのをやめる
+    fn check_moving(&self) {
+        let now = Instant::now();
+        let (is_over, strokes) = {
+            let mut inner = self.inner.borrow_mut();
+            (inner.moving.is_over_limit(now), inner.moving.overdue(now))
+        };
+        if is_over && self.inner.borrow().moving.is_waiting() {
+            self.recover();
+        }
+        self.replay(strokes, false);
+        let inner = self.inner.borrow();
+        let is_idle = inner.moving.is_active() && inner.timer == 0;
+        drop(inner);
+        if is_idle {
+            self.schedule_timer(Some(MOVING_POLL_MILLISECONDS));
+        }
     }
 
     /// 返事を待っている要求があれば，時計で受け取りに行く
@@ -1372,9 +1535,15 @@ impl TextService_Impl {
             || late.iter().any(|late| {
                 late.key.is_some() && !same_context(late.target.as_ref(), focused.as_ref())
             });
-        if moved {
+        let waits_for_tab = {
+            let inner = self.inner.borrow();
+            let from = inner.moving_from.as_ref();
+            from.is_some_and(|from| from.wparam.0 as u16 == key::VK_TAB)
+        };
+        if moved || waits_for_tab {
             self.type_unanswered(late);
             self.forget_session();
+            self.release_moving(waits_for_tab);
             return false;
         }
         // 見せているのが溜めたキーなら，返事の無いキーと同じものなので，確定せずに送り直す(二重に入れない)
@@ -1401,10 +1570,13 @@ impl TextService_Impl {
             Unanswered::Type(text) if text.is_empty() => {}
             Unanswered::Type(text) => {
                 self.apply_operations(&context, vec![EditOperation::Commit { text }], false);
+                self.release_moving(false);
                 self.schedule_timer(Some(HOLD_POLL_MILLISECONDS));
                 return true;
             }
         }
+        // あとに打ったキーは，送り直すキーに続けて溜まる(waits_for_engine)
+        self.release_moving(false);
         self.schedule_timer(Some(HOLD_POLL_MILLISECONDS));
         committed
     }
@@ -1777,6 +1949,11 @@ impl TextService_Impl {
                 self.inner.borrow_mut().liveness = None;
                 break;
             };
+            // 打ち直した打鍵がまだ届き終えていなければ，使われなかったキーを先に渡せない(順が入れ替わる)
+            if late.moves && self.inner.borrow().moving.is_replaying(Instant::now()) {
+                self.inner.borrow_mut().late.push_front(late);
+                break;
+            }
             let remaining = deadline.saturating_duration_since(Instant::now());
             let body = match late.pending.outcome(remaining) {
                 Outcome::TimedOut => {
@@ -1797,6 +1974,21 @@ impl TextService_Impl {
             }
             applied = true;
             let unused = matches!(&body, ResponseBody::Edit { handled: false, .. });
+            if late.moves {
+                match &late.target {
+                    Some(context) => {
+                        self.apply_response(context, body);
+                    }
+                    None => {
+                        if let ResponseBody::Edit { state, .. } = body {
+                            self.set_state(state);
+                        }
+                    }
+                }
+                let resends = late.resends;
+                self.release_moving(unused && resends);
+                break;
+            }
             let Some(context) = &late.target else {
                 if let ResponseBody::Edit { state, .. } = body {
                     let mode = state.mode;
@@ -2334,8 +2526,10 @@ impl TextService_Impl {
         if self.inner.borrow().session.is_none() {
             self.ensure_session();
             self.keep_holding();
+            self.check_moving();
             return;
         }
+        self.check_moving();
         self.settle_lost();
         self.settle_terminated();
         self.send_held();
@@ -2357,7 +2551,12 @@ impl TextService_Impl {
             return;
         }
         if !self.inner.borrow().late.is_empty() {
-            self.schedule_timer(Some(RESPONSE_TIMEOUT.as_millis() as u32));
+            let poll = if self.inner.borrow().moving.is_waiting() {
+                MOVING_POLL_MILLISECONDS
+            } else {
+                RESPONSE_TIMEOUT.as_millis() as u32
+            };
+            self.schedule_timer(Some(poll));
             return;
         }
         let Some((context, engine, session)) = self.focused_context() else {

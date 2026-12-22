@@ -15,6 +15,10 @@ pub struct Late<P, T, S> {
     pub key: Option<KeyInput>,
     /// そのキーの打鍵．エンジンが使わなかったら，アプリに送り直す
     pub stroke: Option<S>,
+    /// エンジンが使わなければアプリに渡すキーか．返事が届くまで，あとのキーを溜めている(moving)
+    pub moves: bool,
+    /// moves のキーを，使われなかったときに送り直してよいか
+    pub resends: bool,
     /// 返事の前に接続が切れて，送り直したキーか
     pub is_retry: bool,
 }
@@ -80,6 +84,8 @@ mod tests {
                 pending: (),
                 target: None,
                 stroke: None,
+                moves: false,
+                resends: false,
                 key: Some(key),
                 is_retry,
             })
@@ -127,6 +133,8 @@ mod tests {
             pending: (),
             target: None,
             stroke: None,
+            moves: false,
+            resends: false,
             key: None,
             is_retry: false,
         };

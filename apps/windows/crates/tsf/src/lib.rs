@@ -9,6 +9,7 @@ pub mod key;
 pub mod late;
 pub mod layout;
 pub mod menu;
+pub mod moving;
 pub mod plan;
 pub mod refusal;
 pub mod remains;

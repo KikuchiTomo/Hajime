@@ -172,6 +172,104 @@ pub fn resend(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
     sent as usize == inputs.len()
 }
 
+/// 打鍵(仮想キーと lParam，打ったときの修飾キー)を，打った順にアプリへ打ち直す．今の修飾キーの状態によらず，打ったときのとおりに届く
+pub fn replay(strokes: &[(WPARAM, LPARAM, Modifiers)]) -> bool {
+    let key = |vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let change = |vk: u16, down: bool| {
+        let flags = if down {
+            KEYBD_EVENT_FLAGS(0)
+        } else {
+            KEYEVENTF_KEYUP
+        };
+        key(vk, 0, flags)
+    };
+    let names = [VK_SHIFT, VK_CONTROL, VK_MENU];
+    // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が今押されていること
+    let held = names.map(|vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0);
+    let mut now = held;
+    let mut inputs = Vec::new();
+    for (wparam, lparam, modifiers) in strokes {
+        let Ok(vk) = u16::try_from(wparam.0) else {
+            continue;
+        };
+        let wanted = [modifiers.shift, modifiers.control, modifiers.alt];
+        for index in 0..names.len() {
+            if now[index] != wanted[index] {
+                inputs.push(change(names[index], wanted[index]));
+            }
+        }
+        now = wanted;
+        let scan = ((lparam.0 >> 16) & 0xff) as u16;
+        let extended = if is_extended(*lparam) {
+            KEYEVENTF_EXTENDEDKEY
+        } else {
+            KEYBD_EVENT_FLAGS(0)
+        };
+        inputs.push(key(vk, scan, extended));
+        inputs.push(key(vk, scan, extended | KEYEVENTF_KEYUP));
+    }
+    for index in 0..names.len() {
+        if now[index] != held[index] {
+            inputs.push(change(names[index], held[index]));
+        }
+    }
+    // SAFETY: 渡すのは，この関数で作った入力の配列と，その 1 つの大きさ
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
+}
+
+/// いま押している修飾キー
+pub fn pressed_modifiers() -> Modifiers {
+    // SAFETY: 引数は仮想キーの番号だけ．上の位(負)が，このスレッドが受け取った打鍵の時点で押されていること
+    let pressed = |vk: u16| unsafe { GetKeyState(i32::from(vk)) } < 0;
+    Modifiers {
+        shift: pressed(VK_SHIFT),
+        control: pressed(VK_CONTROL),
+        alt: pressed(VK_MENU),
+    }
+}
+
+/// 溜めた打鍵が入れる文字(打ったときの修飾キーで，OS の配列のまま)．文字のキーでなければ None
+pub fn typed(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> Option<char> {
+    let vk = u32::try_from(wparam.0).ok()?;
+    let mut state = [0u8; 256];
+    if modifiers.shift {
+        state[usize::from(VK_SHIFT)] = 0x80;
+    }
+    let mut buffer = [0u16; 4];
+    let scan = ((lparam.0 >> 16) & 0xff) as u32;
+    // SAFETY: state と buffer は呼び出しのあいだ生きている．0 は今のスレッドの配列
+    let count = unsafe {
+        let layout = GetKeyboardLayout(0);
+        ToUnicodeEx(
+            vk,
+            scan,
+            &state,
+            &mut buffer,
+            TO_UNICODE_KEEP_STATE,
+            Some(layout),
+        )
+    };
+    let text = usize::try_from(count)
+        .ok()
+        .and_then(|count| buffer.get(..count))?;
+    char::decode_utf16(text.iter().copied())
+        .next()?
+        .ok()
+        .filter(|letter| !letter.is_control())
+}
+
 /// 打ったときに押していなかった修飾キーを，今押しているか(送り直すと，別のショートカットになる)
 pub fn presses_other_modifiers(modifiers: &Modifiers) -> bool {
     [
