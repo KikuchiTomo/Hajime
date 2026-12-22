@@ -279,6 +279,9 @@ public final class FakeLexicon: EnglishLexicon {
         self.suggestionTable = suggestions
     }
 
+    /// 日本語の書き方のほうが多く使われる語
+    public var japaneseWords: Set<String> = []
+    public func isOftenerJapanese(_ word: String) -> Bool { japaneseWords.contains(word) }
     public func logRatio(of word: String) -> Double { logRatios[word] ?? DefaultSettings.uncountedEnglishWordLogRatio }
 
     public func isWord(_ text: String) -> Bool { words.contains(text.lowercased()) }

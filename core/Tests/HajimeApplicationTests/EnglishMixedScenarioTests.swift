@@ -777,6 +777,115 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "日本語")
     }
 
+    @Test("R-02: 同じ綴りの日本語の書き方のほうが多く使われる語(川崎・日立・侍・野手)は，点が高くても英単語にしない．Space の候補には英単語にした文も並べる．「いつも英語」にした語は英単語にする", arguments: [
+        ("watasinokawasakidesu", "わたしのかわさきです", "kawasaki"), ("watasinohitachidesu", "わたしのひたちです", "hitachi"),
+        ("watasinosamuraidesu", "わたしのさむらいです", "samurai"), ("watasinonotedesu", "わたしののてです", "note"),
+    ])
+    func keepsJapaneseSpelling(keys: String, reading: String, english: String) {
+        func harness(japanese: Bool, alwaysEnglish: Bool = false) -> Harness {
+            let converter = FakeConverter([reading: [("日本語", nil), ("ほか", nil)], "わたしの": [("私の", nil)], "です": [("です", nil)]])
+            converter.scores = [reading: -41, "わたしのでーたです": -27, "のて": -16]
+            let lexicon = FakeLexicon(words: [english])
+            lexicon.logRatios = [english: -6.7]
+            lexicon.japaneseWords = japanese ? [english] : []
+            var settings = Settings.listPresentation
+            if alwaysEnglish { settings.wordLanguage.englishWords = [english] }
+            let harness = Harness(converter: converter, lexicon: lexicon, settings: settings)
+            harness.type(keys)
+            return harness
+        }
+        for step in ["", "settle"] {
+            let harness = harness(japanese: true)
+            if step == "settle" { harness.settle() }
+            harness.press(.enter)
+            #expect(harness.committed == "日本語")
+        }
+        let listed = harness(japanese: true)
+        listed.press(.space)
+        #expect(listed.panel?.entries.first?.text == "日本語")
+        #expect(listed.panel?.entries.map(\.text).contains("私の\(english)です") == true)
+        let always = harness(japanese: true, alwaysEnglish: true)
+        always.press(.enter)
+        #expect(always.committed.contains(english))
+        let common = harness(japanese: false)
+        common.press(.enter)
+        #expect(common.committed.contains(english))
+    }
+
+    /// 「このseoは」を打つ入力．reading は日本語として読んだ文の候補，japanese は日本語の書き方のほうが多い綴りか
+    private func spellingHarness(japanese: Bool, change: (inout Settings) -> Void = { _ in }) -> Harness {
+        let converter = FakeConverter(["このせおは": [("この瀬尾は", nil), ("このせおは", nil)], "この": [("この", nil)], "は": [("は", nil)], "このseoは": [("このseoは", nil)]])
+        converter.scores = ["このせおは": -29, "このでーたは": -19, "せお": -16]
+        let lexicon = FakeLexicon(words: ["seo"])
+        lexicon.logRatios = ["seo": -2.7]
+        lexicon.japaneseWords = japanese ? ["seo"] : []
+        var settings = Settings.listPresentation
+        change(&settings)
+        return Harness(converter: converter, lexicon: lexicon, settings: settings, remembersRejections: true)
+    }
+
+    @Test("R-02: 英単語にした語を，日本語の候補に選び直して確定したら，次から日本語を先に出す．Esc で戻して確定したときも同じ", arguments: ["select", "escape"])
+    func remembersJapaneseSpelling(way: String) throws {
+        let harness = spellingHarness(japanese: false)
+        harness.type("konoseoha")
+        if way == "escape" {
+            harness.settle()
+            harness.press(.escape)
+        } else {
+            harness.press(.space)
+            let index = try #require(harness.panel?.entries.firstIndex { $0.text == "この瀬尾は" })
+            for _ in 0..<index { harness.press(.down) }
+        }
+        harness.press(.enter)
+        #expect(harness.committed == "この瀬尾は")
+        harness.type("konoseoha")
+        harness.press(.enter)
+        #expect(harness.committed == "この瀬尾はこの瀬尾は")
+    }
+
+    @Test("R-02: 日本語にした語を，英単語の候補に選び直して確定したら，次から英単語を先に出す")
+    func remembersEnglishSpelling() throws {
+        let harness = spellingHarness(japanese: true)
+        harness.type("konoseoha")
+        harness.press(.space)
+        #expect(harness.panel?.entries.first?.text == "この瀬尾は")
+        let index = try #require(harness.panel?.entries.firstIndex { $0.text == "このseoは" })
+        for _ in 0..<index { harness.press(.down) }
+        harness.press(.enter)
+        harness.type("konoseoha")
+        harness.press(.enter)
+        #expect(harness.committed == "このseoはこのseoは")
+    }
+
+    @Test("R-02: 選び直さずに確定したときと，学習を止めているときは，綴りを覚えない")
+    func keepsSpellingWithoutChoice() throws {
+        let harness = spellingHarness(japanese: false)
+        for step in ["enter", "space"] {
+            harness.type("konoseoha")
+            if step == "space" { harness.press(.space) }
+            harness.press(.enter)
+        }
+        #expect(harness.committed == "このseoはこのseoは")
+        let paused = spellingHarness(japanese: false) { $0.learningPaused = true }
+        for _ in 0..<2 {
+            paused.type("konoseoha")
+            paused.settle()
+            paused.press(.escape)
+            paused.press(.enter)
+        }
+        paused.type("konoseoha")
+        paused.press(.enter)
+        #expect(paused.committed.hasSuffix("このseoは"))
+    }
+
+    @Test("R-02: ユーザー辞書に日本語の語として登録した読みは，同じ綴りの英単語より先に出す")
+    func prefersRegisteredReading() {
+        let harness = spellingHarness(japanese: false) { $0.userDictionary = [UserDictionaryEntry(reading: "せお", word: "瀬尾")] }
+        harness.type("konoseoha")
+        harness.press(.enter)
+        #expect(harness.committed == "この瀬尾は")
+    }
+
     @Test("R-02: 変換した文では別の語に分かれるカタカナの語(「このセアトして」→ この背後して)も，辞書に 1 語としてあれば，途中を英単語にしない", arguments: [(["セアト"], false), ([], true)])
     func keepsLoanwordMissedByConversion(listed: [String], isEnglish: Bool) {
         let converter = FakeConverter()

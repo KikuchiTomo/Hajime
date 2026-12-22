@@ -236,6 +236,8 @@ public final class InputSession {
     /// 打鍵が止まったときに読み全体を英単語として確定させる前の読み．止まったところが語の終わりとは限らないので，
     /// 続けてローマ字を打ったら(「san」で止まって「ntannsi」と続けたら)この読みに戻してから足す．次のキーを処理したら捨てる
     private var typedBeforeEnglishWord: Composition?
+    /// Esc で打ったままに戻した英単語．そのまま日本語で確定したら，次から日本語にする(spellingsToRemember)
+    private var declinedSpellings: [ShownSpelling] = []
     /// 見直した直後の表示か．打ち間違いの案内は見直した直後だけ出し，次のキーで消す
     /// (打つたびに直す前の文も変換すると，1 キーの処理が重くなるため)
     private var showsCorrectionNote = false
@@ -2733,6 +2735,7 @@ public final class InputSession {
         if !wasConverting, let typed = typedWithoutEnglishWords() {
             // 英単語にした語があれば，読みを消さずに，打ったキーをローマ字として読んだ読みに戻す(R-02，Q-01)．
             // 補正中の語も，読みの中に確定させた語も同じに戻す．この読みのあいだは英単語にし直さない．もう一度 Esc で読みを消す
+            declinedSpellings = shownEnglishSpellings()
             composition = typed
             corrector.suspend()
             typedBeforeEnglishWord = nil
@@ -2816,6 +2819,7 @@ public final class InputSession {
     /// 組み立て中の読みを，今の表示のとおりに確定する
     private func commitComposition() -> [ClientAction] {
         let rejected = rejectedPhraseToRemember()
+        let spellings = spellingsToRemember()
         // すぐ次のキーで取り消せるよう，確定する前の状態を覚える(コマンドを動かしたときは取り消せない)
         var snapshot = commitSnapshot()
         undoableCommit = nil
@@ -2828,6 +2832,11 @@ public final class InputSession {
         let committed = actions.compactMap { action -> String? in
             if case .commit(let text) = action { text } else { nil }
         }.joined()
+        for spelling in spellings where !committed.isEmpty {
+            // 書き方の中の記号(Wi-Fi)は除いて比べる
+            let isEnglish = committed.lowercased().filter(\.isLetter).contains(spelling.keys.lowercased())
+            if isEnglish != spelling.isShownInEnglish { rejections?.recordSpelling(of: spelling.keys, as: isEnglish ? .english : .japanese) }
+        }
         if !committed.isEmpty { undoableCommit = UndoableCommit(committed: committed, restore: .composition(snapshot)) }
         if !committed.isEmpty, let rejected, rejections?.recordRejected(phrase: rejected) == true {
             showsTransientNote = true
@@ -2842,6 +2851,33 @@ public final class InputSession {
         guard settings.current.remembersRejectedCorrections, !isPrivateField, !learningSuspended, !settings.current.learningPaused,
               let phrase = readingCorrector.rejectedPhrase, composition.conversionReading.contains(phrase) else { return nil }
         return phrase
+    }
+
+    /// 英語にも日本語にも読める綴りを，どちらで見せていたか．確定した文字がもう一方なら，利用者が選び直したものとして覚える
+    private struct ShownSpelling {
+        /// 打った英字
+        var keys: String
+        var isShownInEnglish: Bool
+    }
+
+    /// 確定する前に，英単語として見せていた語と，英単語の候補を並べていた語を調べる．
+    /// 選び直せるのは候補を開いたときと，Esc で打ったままに戻したときなので，そのまま Enter を押したときは調べない
+    private func spellingsToRemember() -> [ShownSpelling] {
+        guard rejections != nil, settings.current.remembersRejectedCorrections, !isPrivateField, !learningSuspended, !settings.current.learningPaused else { return [] }
+        guard phase != .composing else { return declinedSpellings }
+        let shown = shownEnglishSpellings()
+        if !shown.isEmpty { return shown }
+        if !declinedSpellings.isEmpty { return declinedSpellings }
+        guard corrector.active == nil, !readingCorrector.isApplied, let english = corrector.englishAlternative(in: composition) else { return [] }
+        return [ShownSpelling(keys: english.keys, isShownInEnglish: false)]
+    }
+
+    /// 読みの中で英単語にしている語のうち，日本語としても読めるもの
+    private func shownEnglishSpellings() -> [ShownSpelling] {
+        guard let raw = composition.rawKeys.map(Array.init) else { return [] }
+        return composition.frozenWordKeyRanges.filter { $0.upperBound <= raw.count }.map { String(raw[$0]) }
+            .filter { WordLanguageClassifier.reading(of: $0) != nil }
+            .map { ShownSpelling(keys: $0, isShownInEnglish: true) }
     }
 
     /// 文節・分岐図・字種・連想・打ち直しなど，読み全体から作り直す操作か
@@ -3246,6 +3282,7 @@ public final class InputSession {
         if !keepsClosers { pendingClosers = "" }
         convertedFromEnglish = nil
         typedBeforeEnglishWord = nil
+        declinedSpellings = []
         reconverting = nil
         otherReadings = []
         forcedBoundaries = []
