@@ -862,7 +862,8 @@ void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
     }
     // 単語の登録に渡す，入力先で選んでいる文字(無ければ，語を入れずに登録の画面を開く)
     const std::string selected = selectedText(self, MAXIMUM_REGISTRATION_LENGTH);
-    const Field field(self, 0, anchorFor(self, display));
+    // 入力位置の前の文字は，「再変換」で，確定した直後なら確定する前の変換に戻すのに使う
+    const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
     hajime_bridge_menu_select(bridge, display, id, selected.empty() ? nullptr : selected.c_str(), &field.context);
     apply(self, display);
     // 「ライブ変換」の印を付け直す

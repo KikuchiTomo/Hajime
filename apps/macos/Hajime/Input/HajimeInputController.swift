@@ -31,6 +31,8 @@ final class HajimeInputController: IMKInputController {
     private var predictionTask: Task<Void, Never>?
     /// 親指シフト入力で，同時打鍵の判定時間が過ぎるのを待つタイマー(InputSession.resolveThumbShift)．次のキーが来たらやめる
     private var thumbShiftTask: Task<Void, Never>?
+    /// キーで入力メニューを出しているあいだだけ持つ，出す直前に選んでいた範囲(「再変換」で使う)
+    private var menuSelection: NSRange?
     /// 左右の ⌥ ⌘ を単独で押しているか(R-09)
     private var soloTap = SoloKeyTap()
     /// 直前に CapsLock を押したときの，大文字のロックの状態と時刻(ミリ秒)．押したときと離したときの両方が届くキーボードで，2 回押したことにしない
@@ -179,6 +181,10 @@ final class HajimeInputController: IMKInputController {
         if result.actions.contains(.openMenu) {
             var line = NSRect.zero
             _ = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &line)
+            // メニューを出すと選択を外すアプリがあるので，出す直前の範囲を覚えておき，メニューの「再変換」で使う(文字は読まない)．
+            // popUp は閉じるまで戻らず，項目の動作もそのあいだに呼ばれる
+            menuSelection = root.contextProvider.isSecureInput ? nil : client.selectedRange()
+            defer { menuSelection = nil }
             menuBuilder.popUp(actions: menuActions, target: self, at: NSPoint(x: line.minX, y: line.minY))
         }
         if result.actions.contains(.awaitCorrections) {
@@ -547,7 +553,7 @@ final class HajimeInputController: IMKInputController {
     @MainActor
     private var menuActions: InputMenuBuilder.Actions {
         .init(toggleLiveConversion: #selector(toggleLiveConversion(_:)), handwriting: #selector(openHandwriting(_:)),
-              palette: #selector(openPalette(_:)), openSettings: #selector(showPreferences(_:)),
+              palette: #selector(openPalette(_:)), reconvert: #selector(reconvertSelection(_:)), openSettings: #selector(showPreferences(_:)),
               checkForUpdates: #selector(checkForUpdates(_:)), registerWord: #selector(registerWord(_:)),
               openUserDictionary: #selector(openUserDictionary(_:)), toggleLearningPause: #selector(toggleLearningPause(_:)))
     }
@@ -579,7 +585,9 @@ final class HajimeInputController: IMKInputController {
     @MainActor
     /// 再変換を始めたら true
     private func reconvert(client: any IMKTextInput, context: InputContext) -> Bool {
-        let selection = client.selectedRange()
+        var selection = client.selectedRange()
+        // 入力メニューを出したことで選択が外れていれば，出す直前の範囲を使う
+        if selection.location == NSNotFound || selection.length == 0, let menuSelection { selection = menuSelection }
         guard selection.location != NSNotFound, selection.length > 0, selection.length <= DefaultSettings.maximumReconversionLength,
               let text = client.attributedSubstring(from: selection)?.string else { return false }
         let actions = session.reconvert(text, transcriber: root.transcriber, context: context)
@@ -587,6 +595,19 @@ final class HajimeInputController: IMKInputController {
         presenter.replacement = selection
         presenter.apply(actions, to: client)
         return true
+    }
+
+    /// 入力メニューの「再変換」．キーの「再変換」と同じく，確定した直後なら確定する前の変換に戻し，そうでなければ選んでいる文字を変換し直す．
+    /// パスワード欄では何もしない
+    @MainActor @objc func reconvertSelection(_ sender: Any) {
+        guard !root.contextProvider.isSecureInput, let client = client() else { return }
+        presenter.claimWindows()
+        let context = root.contextProvider.context(for: client, includePrecedingText: !session.isComposing)
+        presenter.context = context
+        let actions = session.requestReconversion(context: context)
+        presenter.apply(actions, to: client)
+        if actions.contains(.requestReconversion), !reconvert(client: client, context: context) { return }
+        runFollowUps(client: client, context: context)
     }
 
     /// 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く．パスワード欄では開かない

@@ -359,6 +359,10 @@ impl Bridge {
             }
             Some(Selection::Handwriting) => self.open_handwriting(display, context),
             Some(Selection::Palette) => self.open_palette(display, context),
+            Some(Selection::Reconvert) => {
+                let output = self.session(display).request_reconversion(context);
+                self.store(output);
+            }
             Some(Selection::RegisterWord) => {
                 self.register_word(selected.unwrap_or_default());
                 self.store(Output::default());
