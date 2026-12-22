@@ -49,6 +49,18 @@ pub fn reports_mode(known: Option<InputMode>, waits: bool, wanted: InputMode) ->
     waits || known != Some(wanted)
 }
 
+/// OS の入力モード(OPENCLOSE)に書く値．open_close は今の値(まだ書かれていなければ None)．そろっていれば書かないので None．
+/// エンジンは，新しいセッションのモードがはじめから合っていれば，切り替えの指示を返さない．そのままだと新しい窓の値が空か「閉じた」の
+/// ままになり，IME の状態を読む道具が英数とみなし，窓の値を引き継ぐ次の窓も英数で始まる恐れがある．
+/// 「IME を使わない」のアプリには本当のモードを伝えられていないので，書かない
+pub fn open_close_to_write(
+    state: Option<&SessionState>,
+    open_close: Option<InputMode>,
+) -> Option<InputMode> {
+    let state = state.filter(|state| switches_mode(state))?;
+    (open_close != Some(state.mode)).then_some(state.mode)
+}
+
 /// アプリに渡したあとで英数のモードに戻すキーか(エンジンがゲームと見分けた入力先の Enter と Esc)．受け取るキーには使わない
 pub fn returns_to_direct(state: Option<&SessionState>, input: &KeyInput) -> bool {
     let Some(keys) = state.and_then(|state| state.direct_after_keys.as_ref()) else {
@@ -237,6 +249,28 @@ mod tests {
         assert!(reports_mode(None, false, Japanese));
         // 「閉じた」の返事がまだ届かず，写したモードは日本語のまま．続けて「開いた」も伝える
         assert!(reports_mode(Some(Japanese), true, Japanese));
+    }
+
+    #[test]
+    fn 新しい窓の_os_の入力モードをエンジンのモードにそろえる() {
+        use InputMode::{Direct, Japanese};
+        let yen = KeyChord {
+            key: Key::Yen,
+            modifiers: plain(),
+        };
+        let japanese = state(Japanese, false, vec![yen.clone()]);
+        assert_eq!(open_close_to_write(Some(&japanese), None), Some(Japanese));
+        assert_eq!(
+            open_close_to_write(Some(&japanese), Some(Direct)),
+            Some(Japanese)
+        );
+        assert_eq!(open_close_to_write(Some(&japanese), Some(Japanese)), None);
+        let direct = state(Direct, false, vec![yen]);
+        assert_eq!(open_close_to_write(Some(&direct), None), Some(Direct));
+        // 「IME を使わない」のアプリ
+        let excluded = state(Direct, false, vec![]);
+        assert_eq!(open_close_to_write(Some(&excluded), Some(Japanese)), None);
+        assert_eq!(open_close_to_write(None, Some(Japanese)), None);
     }
 
     #[test]
