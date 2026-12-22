@@ -6,6 +6,8 @@ pub mod d2d;
 pub mod edit;
 pub mod frame;
 pub mod hash;
+#[allow(dead_code, reason = "初期設定ウィザードにつなぐまで使わない")]
+pub mod keyboard;
 pub mod net;
 pub mod notify;
 pub mod uia;

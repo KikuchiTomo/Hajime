@@ -9,7 +9,7 @@ pub use draw as d2d;
 pub mod edit;
 pub mod frame;
 mod icons;
-#[expect(dead_code, reason = "初期設定ウィザードにつなぐまで使わない")]
+#[allow(dead_code, reason = "初期設定ウィザードにつなぐまで使わない")]
 pub mod input_source;
 pub mod net;
 pub mod notify;
