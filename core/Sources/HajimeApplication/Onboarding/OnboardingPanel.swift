@@ -125,7 +125,7 @@ public struct OnboardingPanelBuilder {
 
     /// 選んでいる語の意味(出さない設定の項目は入れない)
     private func meaning(_ source: [String: JSONValue]) -> HomophoneNote? {
-        guard let mean = source.object("mean"), case .array(let senses)? = mean["d"] else { return nil }
+        guard isOn("homophoneNotes"), let mean = source.object("mean"), case .array(let senses)? = mean["d"] else { return nil }
         let note = HomophoneNote(word: mean.text("w"), partOfSpeech: PartOfSpeech(name: mean.text("pos")), senses: senses.compactMap { sense in
             guard case .array(let pair) = sense, let meaning = pair.first else { return nil }
             return .init(meaning: OnboardingPlayer.keyText(meaning), example: pair.count > 1 ? OnboardingPlayer.keyText(pair[1]) : nil)
@@ -192,35 +192,40 @@ public struct OnboardingPanelBuilder {
         panel.trunkFocused = isOnTrunk
         panel.collapsesVariants = isFew
         panel.meaningPlacement = meaningPlacement
-        panel.pageSize = entries.count
+        panel.pageSize = source["n"] == nil ? entries.count : number("branchCandidatesPerPage").map { Int($0) } ?? entries.count
         // 先の枝が閉じているとき(d が無い)も，選んでいる候補の先に丸(st)を出す
-        let stations = Self.stations(named: source.texts("st"))
-        if let branch = source.object("d") {
-            panel.detail = detail(branch, stations: stations, candidates: level == "detail" ? entries.map(\.text) : [], selected: selected)
-        } else if !stations.isEmpty {
-            panel.detail = BranchDetail(stations: stations)
+        let stations = stations(source)
+        panel.collapsesDetail = isFew && !stations.isEmpty
+        if !isFew, !stations.isEmpty {
+            panel.detail = detail(source.object("d") ?? [:], stations: stations, candidates: level == "detail" ? entries.map(\.text) : [], selected: selected)
         }
         return panel
     }
 
     /// 候補の先の丸．名前は本物の候補と同じ
-    private static let allStations: [BranchDetail.Station] = [
-        .init(kind: .meaning, title: IndicatorLabels.branchMeaningTitle),
-        .init(kind: .association, title: IndicatorLabels.branchAssociationTitle),
-        .init(kind: .macro, title: IndicatorLabels.branchMacroTitle),
+    private static let allStations: [(station: BranchDetail.Station, setting: String)] = [
+        (.init(kind: .meaning, title: IndicatorLabels.branchMeaningTitle), "homophoneNotes"),
+        (.init(kind: .association, title: IndicatorLabels.branchAssociationTitle), "association"),
+        (.init(kind: .macro, title: IndicatorLabels.branchMacroTitle), "conversionMacros"),
     ]
 
-    private static func stations(named names: [String]) -> [BranchDetail.Station] {
-        names.compactMap { name in allStations.first { $0.title == name } }
+    /// 選んでいる候補の先に出る丸(st)．出さない設定の丸は除く．先の枝(d)だけが書いてあれば，すべての丸を出す
+    private func stations(_ source: [String: JSONValue]) -> [BranchDetail.Station] {
+        let names = source.texts("st")
+        guard !names.isEmpty || source["d"] != nil else { return [] }
+        return Self.allStations.filter { (names.isEmpty || names.contains($0.station.title)) && isOn($0.setting) }.map(\.station)
     }
 
-    /// 候補の先の枝．t は今いる丸(-1 なら丸の手前)，items はその中身．丸の並びが書いていなければ，すべて出す
+    /// 候補の先の枝．t は今いる丸(出ている丸の中の位置．-1 なら丸の手前)，items はその中身
     private func detail(_ source: [String: JSONValue], stations: [BranchDetail.Station], candidates: [String], selected: Int) -> BranchDetail {
-        var detail = BranchDetail(stations: stations.isEmpty ? Self.allStations : stations, current: source.position("t"))
+        var detail = BranchDetail(stations: stations, current: source.position("t").flatMap { stations.indices.contains($0) ? $0 : nil })
         detail.items = source.texts("items")
         detail.selectedItem = detail.items.isEmpty ? nil : source.position("s")
         detail.label = source.text("head")
-        detail.total = detail.items.count
+        detail.group = source.number("g") ?? 1
+        detail.groupCount = source.number("gn") ?? 1
+        detail.total = source.number("n") ?? detail.items.count
+        detail.pageSize = detail.items.count
         detail.candidates = candidates
         detail.selectedCandidate = candidates.isEmpty ? nil : selected
         return detail

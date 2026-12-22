@@ -1072,6 +1072,8 @@ enum UIStrings {
         static let redo = "初期設定をやり直す"
         static let tourLabel = "機能の紹介"
         static let tour = "機能の紹介を表示"
+        /// ウィザードの「入力ソースは、%@ で切り替えられます。」に入れる，切り替える場所
+        static let inputMenu = "メニューバーの入力メニュー"
     }
 
     enum Menu {
