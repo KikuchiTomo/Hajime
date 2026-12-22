@@ -3,8 +3,6 @@ name: CI Sync
 # 公開済みの 0.4.4 と今の版を，同じ同期のフォルダーに交互に当てて確かめる(tools/sync/check_old_version.sh)．
 # 同期と設定に関わるファイルが変わった PR でだけ動かす．手で動かす: gh workflow run ci-sync.yml --ref <ブランチ>
 on:
-  push:
-    branches: [fix/sync-old-versions-2]
   pull_request:
     paths:
       - "core/Sources/HajimeDomain/Settings/**"

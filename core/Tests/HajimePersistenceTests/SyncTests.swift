@@ -557,7 +557,7 @@ struct SettingsSynchronizerTests {
         backend.files.legacy = Data("not json".utf8)
         let (_, sync) = mac(directory, "a", clock: Date.init)
         #expect(throws: SettingsSynchronizer.SyncError.unreadableDocument) { try sync.sync(with: backend) }
-        #expect(backend.data == Data("not json".utf8))
+        #expect(backend.files.legacy == Data("not json".utf8))
     }
 
     @Test("フォルダの同期先は，新しいファイルと 0.4.4 までのファイルを分けて書いて読む")
