@@ -122,6 +122,8 @@ struct OnboardingPlayerTests {
             case (.list, _), (.note, _): continue
             default: Issue.record("\(name) の種類が既定の値と合いません")
             }
+            // 見本の値は Windows と Linux のもの
+            guard !Self.platformDependent.contains(name) else { continue }
             #expect(value(name, in: sample) == current, "\(name): fixtures/sample.json の既定が DefaultSettings と違う")
         }
     }
