@@ -124,20 +124,20 @@ pub const ALPHANUMERIC_SPACINGS: &[Choice] = &[
 pub const YEN_KEY: &[Choice] = &[
     ("alwaysBackslash", "常に \\"),
     ("alwaysYen", "常に ¥"),
-    ("backslashInProgramming", "エディタとターミナルだけ \\"),
+    ("backslashInProgramming", "エディタとターミナルのみ \\"),
 ];
 
 pub const PRESENTATIONS: &[Choice] = &[
     ("automatic", "ツリー表示"),
-    ("segmentList", "一覧"),
+    ("segmentList", "文節の一覧"),
     ("list", "文全体の一覧"),
 ];
 
 pub const BRANCH_WINDOW_WIDTHS: &[Choice] = &[("fit", "内容に合わせる"), ("fixed", "固定")];
 pub const CONVERTING_ARROW_STYLES: &[Choice] = &[
-    ("automatic", "意味・連想・マクロへ(なければ次の文節へ)"),
-    ("segment", "常に次の文節へ"),
-    ("branch", "常に意味・連想・マクロへ"),
+    ("automatic", "自動"),
+    ("segment", "次の文節へ"),
+    ("branch", "意味・連想・マクロへ"),
 ];
 pub const MEANING_PLACEMENTS: &[Choice] = &[("side", "吹き出し"), ("below", "候補の下")];
 
@@ -153,7 +153,7 @@ pub const PREDICTION_DISPLAY: &[Choice] = &[
     ("off", "オフ"),
     ("whenLiveConversionOff", "ライブ変換がオフのとき"),
     ("always", "常に"),
-    ("afterPause", "入力を止めたとき"),
+    ("afterPause", "入力停止時"),
 ];
 
 pub const TYPO_CORRECTION: &[Choice] = &[
@@ -163,22 +163,22 @@ pub const TYPO_CORRECTION: &[Choice] = &[
 ];
 
 pub const CORRECTION_SENSITIVITY: &[Choice] = &[
-    ("cautious", "慎重"),
+    ("cautious", "低"),
     ("standard", "標準"),
-    ("aggressive", "積極的"),
+    ("aggressive", "高"),
 ];
 
 pub const OKURIGANA: &[Choice] = &[
-    ("standard", "本則"),
-    ("allowed", "許容"),
-    ("engine", "優先しない"),
+    ("standard", "行う"),
+    ("allowed", "行なう"),
+    ("engine", "指定しない"),
 ];
 
 /// かな漢字変換に使う Zenzai モデル(ZenzaiModelChoice)．UIStrings.Settings.label(for: ZenzaiModelChoice)
 pub const ZENZAI_MODELS: &[Choice] = &[
-    ("accurate", "精度を優先"),
-    ("fast", "速さを優先"),
-    ("combined", "併用"),
+    ("accurate", "精度優先"),
+    ("fast", "速度優先"),
+    ("combined", "自動"),
 ];
 
 /// 合議に使う Jinen モデル(JinenModelChoice)．UIStrings.Settings.label(for: JinenModelChoice, automaticResult:)
@@ -217,7 +217,7 @@ pub fn label_of<'a>(choices: &'a [Choice], value: &'a str) -> &'a str {
 pub const BRANCH_STYLES: &[Choice] = &[("curved", "曲線"), ("straight", "直線")];
 
 /// 同期の範囲(SyncScope)．macOS の「この Mac だけ」を「この PC だけ」にする
-pub const SYNC_SCOPES: &[Choice] = &[("synced", "同期する"), ("local", "この PC だけ")];
+pub const SYNC_SCOPES: &[Choice] = &[("synced", "同期する"), ("local", "この PC のみ")];
 
 /// 同期のまとまり(SyncGroup)．並びは core の SyncGroup と同じ
 pub const SYNC_GROUPS: &[Choice] = &[
@@ -225,22 +225,22 @@ pub const SYNC_GROUPS: &[Choice] = &[
     ("keyboard", "キー配列"),
     ("keys", "キー設定"),
     ("conversion", "変換"),
-    ("correction", "補正"),
+    ("correction", "タイプミス"),
     ("symbols", "記号"),
     ("dictionary", "ユーザー辞書"),
     ("importedDictionaries", "インポートした辞書"),
     ("associationDictionaries", "連想辞書"),
     ("appearance", "外観"),
-    ("exclusions", "除外設定"),
+    ("exclusions", "アプリ毎の設定"),
     ("usage", "統計"),
 ];
 
 /// アプリごとの扱い(AppProfile)．標準はアプリを一覧から消すのと同じなので並べない(macOS の ExclusionsPage と同じ)
 pub const APP_PROFILES: &[Choice] = &[
-    ("direct", "IME を使わない"),
-    ("imeOff", "IME オフ"),
-    ("imeOn", "IME オン"),
-    ("remembersMode", "IME のオン・オフを記憶"),
+    ("direct", "IME を使用しない"),
+    ("imeOff", "英数入力で開始"),
+    ("imeOn", "日本語入力で開始"),
+    ("remembersMode", "前回のモードで開始"),
     ("programming", "記号は半角"),
     ("terminal", "コマンドは英字"),
 ];

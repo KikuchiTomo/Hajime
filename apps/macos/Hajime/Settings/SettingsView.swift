@@ -159,6 +159,7 @@ private struct InputTab: View {
                     ResettablePicker(model: model, title: UIStrings.Settings.numberWidth, keyPath: \.numberWidth, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.More.alphabetWidth, keyPath: \.alphabetWidth, label: UIStrings.Settings.label(for:))
                     ResettableToggle(model: model, title: UIStrings.More.shiftStartsAlphabet, keyPath: \.shiftStartsAlphabet)
+                    Text(UIStrings.More.shiftStartsAlphabetNote).font(.caption).foregroundStyle(.secondary)
                     ResettableToggle(model: model, title: UIStrings.Settings.numberSeparators, keyPath: \.numberSeparators)
                     ResettableToggle(model: model, title: UIStrings.Settings.alphanumericHyphen, keyPath: \.alphanumericHyphen)
                     ResettableToggle(model: model, title: UIStrings.Features.keypadDirect, keyPath: \.keypadDirect)
@@ -230,6 +231,7 @@ private struct ConversionTab: View {
                     ResettableToggle(model: model, title: UIStrings.Choice.fewerItems, keyPath: \.showsFewerItems)
                     ResettableToggle(model: model, title: UIStrings.Choice.branchStartsOnTrunk, keyPath: \.branchStartsOnTrunk)
                     ResettablePicker(model: model, title: UIStrings.Choice.convertingArrowStyle, keyPath: \.convertingArrowStyle, label: UIStrings.Choice.label(for:))
+                    ConvertingArrowNote(model: model)
                     ResettableStepper(model: model, title: UIStrings.Choice.branchSegments, keyPath: \.branchSegmentsPerGroup,
                                       range: DefaultSettings.branchSegmentsPerGroupRange, value: UIStrings.Choice.branchSegmentCount)
                     ResettablePicker(model: model, title: UIStrings.Choice.branchWindowWidth, keyPath: \.branchWindowWidth, label: UIStrings.Choice.label(for:))
@@ -370,6 +372,17 @@ private struct ConversionTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// 変換中の → キーを「自動」にしているときだけ出す注記
+private struct ConvertingArrowNote: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        if model.settings.convertingArrowStyle == .automatic {
+            Text(UIStrings.Choice.convertingArrowNote).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 

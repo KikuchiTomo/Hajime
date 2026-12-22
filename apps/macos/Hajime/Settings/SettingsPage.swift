@@ -77,8 +77,28 @@ extension SettingsView {
             }
         }
 
-        /// 検索で見つけるための言葉．ページの名前に加え，そのページにある項目の名前
-        var keywords: [String] {
+        /// 検索で見つけるための言葉．ページの名前に加え，そのページにある項目の名前と，画面に出さない別の呼び方
+        var keywords: [String] { itemNames + aliases }
+
+        /// 前の名前などの，画面に出さない呼び方
+        private var aliases: [String] {
+            switch self {
+            case .input: UIStrings.SearchAlias.input
+            case .conversion: UIStrings.SearchAlias.conversion
+            case .correction: UIStrings.SearchAlias.correction
+            case .language: UIStrings.SearchAlias.language
+            case .palette: UIStrings.SearchAlias.palette
+            case .keys: UIStrings.SearchAlias.keys
+            case .apps: UIStrings.SearchAlias.apps
+            case .dictionary: UIStrings.SearchAlias.dictionary
+            case .appearance: UIStrings.SearchAlias.appearance
+            case .usage: UIStrings.SearchAlias.usage
+            default: []
+            }
+        }
+
+        /// そのページにある項目の名前
+        private var itemNames: [String] {
             switch self {
             case .input: [UIStrings.Choice.inputStyle, UIStrings.Choice.keyboardLayout, UIStrings.Settings.punctuation, UIStrings.Settings.autoClosingBrackets, UIStrings.Settings.alphanumericSpacing, UIStrings.Features.keypadDirect,
                           UIStrings.Settings.numberSeparators, UIStrings.Settings.alphanumericHyphen, UIStrings.Settings.questionExclamationCommits,

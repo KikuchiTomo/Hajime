@@ -19,7 +19,7 @@ enum PanelBuilder {
     /// 文脈学習が初めて効いたときの 1 回だけの案内．学習がオンであることと，止め方(入力メニュー)・消し方(キーまたは設定の「学習」)を伝える．
     /// forgetKey は「学習から消す」キーの名前．割り当てが無ければキーの部分を出さない
     static func learningFirstUseNote(forgetKey: String?) -> Note {
-        Note(tone: .info, title: "前に選んだ候補を先に表示しました。入力メニューの「学習を一時停止」で止められます。", key: forgetKey, keyAction: forgetKey.map { _ in "学習から削除" })
+        Note(tone: .info, title: "前回選択した候補を先頭に表示しており、この動作は入力メニューの「学習を一時停止」で停止できます。", key: forgetKey, keyAction: forgetKey.map { _ in "学習から削除" })
     }
     /// 同じ種類の書き方に直すことが続いたときの，設定の変更の提案(文脈学習の段 3)．自動では変えず，設定の場所だけを伝える．直した語は含めない
     static func styleProposalNote(_ proposal: CorrectionStyleProposal) -> Note {

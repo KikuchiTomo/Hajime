@@ -148,7 +148,7 @@ layout: hextra-home
     {{< hajime/catalog-item title="再変換" image="images/catalog/reconvert.webp" link="docs/usage/#再変換" >}}確定した文字を選択して Control+Shift+R で再変換可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="ひらがな・カタカナへの変換" image="images/catalog/script-keys.webp" link="docs/usage/#変換と確定" >}}ファンクションキーでひらがな・カタカナ・半角カタカナ・全角英数・半角英数へ一括変換{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="数字の表記" image="images/catalog/number-forms.webp" link="docs/settings/#変換" >}}21 を ㉑・二一・弐拾壱・ⅩⅩⅠ に変換可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="校正支援" image="images/catalog/proofreading.webp" link="docs/settings/#変換" >}}ら抜き言葉・さ入れ言葉・二重敬語・重言に提案を表示{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="ら抜き言葉・二重敬語などの指摘" image="images/catalog/proofreading.webp" link="docs/settings/#変換" >}}ら抜き言葉・さ入れ言葉・二重敬語・重言に提案を表示{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="送り仮名" image="images/catalog/okurigana.webp" link="docs/settings/#変換" >}}本則と許容のどちらかを選択可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="学習" image="images/catalog/learning.webp" link="docs/settings/#変換" >}}古典的な学習機能も搭載．気に入らない学習内容はその場で Control+Backspace で削除可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="予測の管理" image="images/catalog/prediction-manage.webp" link="docs/usage/#入力中の候補と予測" >}}不要な予測を非表示にし，確定直後の Backspace で補完前の読みに復帰可能{{< /hajime/catalog-item >}}
@@ -164,7 +164,7 @@ layout: hextra-home
   {{< hajime/catalog-group title="英語と日本語" >}}
     {{< hajime/catalog-item title="外来語の英字表記" image="images/catalog/loanwords.webp" link="docs/settings/#英語と日本語" >}}約 13 万語を収録！「れっどはっと」から Red Hat に変換可能{{< /hajime/catalog-item >}}
     {{< hajime/catalog-item title="直前の入力単語から変換予測" image="images/catalog/previous-word.webp" link="docs/settings/#英語と日本語" >}}make と負けのように英語にも日本語にも変換できる文字を，直前の単語から判断可能{{< /hajime/catalog-item >}}
-    {{< hajime/catalog-item title="英語にする単語・日本語にする単語登録" image="images/catalog/english-japanese-words.webp" link="docs/settings/#英語と日本語" >}}常に英語で入力する単語と，常に日本語に変換する単語を登録可能{{< /hajime/catalog-item >}}
+    {{< hajime/catalog-item title="英語にする単語・日本語にする単語登録" image="images/catalog/english-japanese-words.webp" link="docs/settings/#英語と日本語" >}}常に英語にする単語と，常に日本語にする単語を登録可能{{< /hajime/catalog-item >}}
   {{< /hajime/catalog-group >}}
   {{< hajime/catalog-group title="辞書・マクロ・コマンド" >}}
     {{< hajime/catalog-item title="ユーザー辞書" image="images/catalog/user-dictionary.webp" link="docs/settings/#ユーザー辞書と辞書の取り込み" >}}10,000 単語まで登録可能{{< /hajime/catalog-item >}}
