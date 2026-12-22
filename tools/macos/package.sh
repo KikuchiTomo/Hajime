@@ -164,8 +164,24 @@ fi
 # 入れる場所を動かさない(OS は入力メソッドを決まった場所からしか読まない)
 pkgbuild --analyze --root "$work/root" "$work/component.plist" >/dev/null
 plutil -replace 0.BundleIsRelocatable -bool NO "$work/component.plist"
-COPYFILE_DISABLE=1 pkgbuild --root "$work/root" --component-plist "$work/component.plist" --scripts "$work/scripts" \
-  --identifier "$bundle_id" --version "$version" --install-location "$destination" "$work/component.pkg"
+# 測定用(マージしない): 圧縮の種類ごとに，大きさと，作る時間と，中身を取り出す時間を出す
+sw_vers
+for kind in legacy latest; do
+  start=$(date +%s)
+  COPYFILE_DISABLE=1 pkgbuild --root "$work/root" --component-plist "$work/component.plist" --scripts "$work/scripts" \
+    --compression "$kind" --min-os-version 14.0 \
+    --identifier "$bundle_id" --version "$version" --install-location "$destination" "$work/component-$kind.pkg"
+  built=$(date +%s)
+  rm -rf "$work/expanded"
+  pkgutil --expand-full "$work/component-$kind.pkg" "$work/expanded"
+  expanded=$(date +%s)
+  mkdir -p "$work/raw"
+  (cd "$work/raw" && rm -rf ./* && xar -xf "../component-$kind.pkg" && ls -l && xxd -l 16 Payload)
+  echo "測定: $kind 大きさ $(stat -f %z "$work/component-$kind.pkg") 作る $((built - start)) 秒 取り出す $((expanded - built)) 秒"
+  diff -r "$work/root" "$work/expanded/Payload" >/dev/null && echo "測定: $kind 中身は元と同じ" || echo "測定: $kind 中身が違う"
+done
+rm -rf "$work/expanded" "$work/raw"
+mv "$work/component-latest.pkg" "$work/component.pkg"
 sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_ID@/$bundle_id/g" "$root/tools/macos/pkg/distribution.xml" > "$work/distribution.xml"
 output="build/dist/Hajime-IME-$version.pkg"
 rm -f "$output"
