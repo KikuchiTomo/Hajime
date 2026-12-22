@@ -27,6 +27,8 @@ public protocol KanaKanjiConverting: AnyObject {
     func clauseCandidates(for reading: String) -> [Candidate]
     /// 変換の一覧(Space)に出す，読み全体の候補．candidates に，打っているあいだは出さない候補(コマンドなど)を足したもの
     func listCandidates(for reading: String) -> [Candidate]
+    /// 読み全体を 1 つの表現(計算・郵便番号・日付・数と単位)として読むか．そのときは文節に分けない
+    func readsAsWhole(_ reading: String) -> Bool
     /// 打っている読みに続く語の予測(入力中の候補)．読み全体を置き換える候補として返す
     func predictions(for reading: String) -> [Candidate]
     /// 文節の読みだけの候補(Zenzai を使わない．学習と辞書の語は使う)．分岐図の文節ごとの候補に使う．
@@ -34,6 +36,8 @@ public protocol KanaKanjiConverting: AnyObject {
     func segmentCandidates(for reading: String) -> [Candidate]
     /// 文脈を見ない辞書の変換の候補(Zenzai を使わない)．短い読みの語を文脈なしで並べるときに使う(文節の先頭の語の選び直しなど)
     func dictionaryCandidates(for reading: String) -> [Candidate]
+    /// 読みの全体が，利用者が登録した語(ユーザー辞書・リンクした辞書)の読みと同じか
+    func hasRegisteredWord(for reading: String) -> Bool
     /// 読みとしてのもっともらしさ(大きいほどよい)．候補を作らずに点数だけを求める軽い変換で計る．
     /// 英単語の見分けや打ち間違いの見直しで，読みどうしを比べるのに使う
     func plausibility(of reading: String) -> Double
@@ -147,10 +151,12 @@ extension KanaKanjiConverting {
     public func prepareSegmentationWords(for reading: String) -> Bool { true }
     public func sentenceScores(of texts: [String]) -> [Double]? { nil }
     public func listCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
+    public func readsAsWhole(_ reading: String) -> Bool { false }
     public var hasDeferredConversion: Bool { false }
     public func performDeferredConversion() {}
     public func predictions(for reading: String) -> [Candidate] { [] }
     public func dictionaryCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
+    public func hasRegisteredWord(for reading: String) -> Bool { false }
     public func segmentCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
     public func setAuxiliaryWords(_ words: [AuxiliaryWord]) {}
     public func setApplication(_ identifier: String?) {}
@@ -326,12 +332,15 @@ public protocol EnglishLexicon: AnyObject {
     /// 同梱のデータか英語の語の辞書にある語か．OS のスペルチェッカーだけが知っている語(「rumina」)は false．
     /// 日本語としても読める語を英単語とみなすかを，OS や入っている辞書によらず同じにする(R-02)
     func isListed(_ word: String) -> Bool
+    /// word をローマ字として読むと，日本語の文で英字の word より多く使われる漢字かひらがなの語(kawasaki → 川崎，samurai → 侍)になるか(R-02)
+    func isOftenerJapanese(_ word: String) -> Bool
 }
 
 extension EnglishLexicon {
     public func spelling(of word: String) -> String? { nil }
     public func logRatio(of word: String) -> Double { DefaultSettings.uncountedEnglishWordLogRatio }
     public func isListed(_ word: String) -> Bool { true }
+    public func isOftenerJapanese(_ word: String) -> Bool { false }
 }
 
 @MainActor
@@ -350,6 +359,8 @@ public protocol SettingsStoring: SettingsReading {
 public protocol CorrectionRejectionRecording: AnyObject {
     /// phrase は打ったままの読みのうち，直された部分を含む文節．覚えたら true(すでに覚えていれば false)
     func recordRejected(phrase: String) -> Bool
+    /// 同じ綴りの英単語と日本語の語(SEO と 瀬尾，Kawasaki と 川崎)のうち，利用者が選び直したほう．word は打った英字．次からそちらを先に出す
+    func recordSpelling(of word: String, as language: WordLanguage)
 }
 
 /// 入力中の予測のウィンドウに出した語句を，次から予測に出さないようにするポート(設定の「予測に表示しない語句」に入れる)

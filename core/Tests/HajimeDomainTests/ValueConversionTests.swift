@@ -40,11 +40,25 @@ struct ValueConversionTests {
     @Test("打ったキーが値の形か．かなとして読めて数字を含まないもの(#dabada)は見分けない")
     func typedCode() {
         #expect(CodeValue.isTypedCode("0xff", readsAsKana: false))
-        #expect(!CodeValue.isTypedCode("0xf", readsAsKana: false))
+        #expect(CodeValue.isTypedCode("0xf", readsAsKana: false) && !CodeValue.isTypedCode("0x", readsAsKana: false))
         #expect(CodeValue.isTypedCode("#ff8800", readsAsKana: true))
         #expect(CodeValue.isTypedCode("#ffffff", readsAsKana: false))
         #expect(!CodeValue.isTypedCode("#dabada", readsAsKana: true))
-        #expect(!CodeValue.isTypedCode("#ff880", readsAsKana: false))
-        #expect(!CodeValue.isTypedCode("ff8800", readsAsKana: false))
+        #expect(!CodeValue.isTypedCode("#ff", readsAsKana: false) && !CodeValue.isTypedCode("#cafe", readsAsKana: true))
+        #expect(!CodeValue.isTypedCode("#10da", readsAsKana: true) && !CodeValue.isTypedCode("#ff88001122", readsAsKana: false))
+    }
+
+    @Test("数字の混ざる英字の名前か．日本語のあとの名前と，「ん」や母音のあとの数字は見分けない")
+    func mixedNames() {
+        for name in ["utf8", "web3", "a1b2c3", "ff8800"] { #expect(CodeValue.isTypedCode(name, readsAsKana: false), "\(name)") }
+        for name in ["kyouhav2", "hon3", "co2", "123", "utf", "utf-8"] { #expect(!CodeValue.isTypedCode(name, readsAsKana: false), "\(name)") }
+        #expect(!CodeValue.isTypedCode("a1", readsAsKana: true))
+    }
+
+    @Test("色の値のあとに文字を続けたとき，色の値の部分の長さ")
+    func colorLength() {
+        #expect(CodeValue.colorLength(in: "#f80") == 4)
+        #expect(CodeValue.colorLength(in: "#ff8800de") == 7)
+        #expect(CodeValue.colorLength(in: "#feedb") == nil && CodeValue.colorLength(in: "0xff") == nil)
     }
 }

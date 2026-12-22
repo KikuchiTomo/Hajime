@@ -59,7 +59,7 @@ enum PredictionFlow {
 
     private nonisolated static func deliver(_ key: KeyEvent.Key, to probe: TypingLatencyProbe) async -> Bool {
         _ = await MainActor.run { probe.press(key) }
-        await probe.waitUntilQuiet(limit: 100)
+        await probe.waitUntilQuiet(limit: TypingLatencyProbe.quietLimit)
         return true
     }
 }

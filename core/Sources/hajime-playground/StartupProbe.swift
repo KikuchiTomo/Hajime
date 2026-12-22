@@ -40,7 +40,7 @@ enum StartupProbe {
                                                 fastZenzai: try? resources.fastZenzai?.get(), jinen: try? resources.jinen?.get(),
                                                 fastJinen: try? resources.fastJinen?.get(), dictionaryDirectory: dictionary.url,
                                                 languageModel: tables?.languageModel ?? (try? resources.languageModel?.get()), searchModel: tables?.model,
-                                                readingIndexFile: dictionary.readingIndexURL)
+                                                readingIndexFile: dictionary.readingIndexURL, readingShares: dictionary.readingShares)
         let created = clock.now
         engine.warmUp()
         let warmed = clock.now

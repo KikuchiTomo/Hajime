@@ -202,6 +202,8 @@ public final class InputSession {
     /// 読みの先頭から打ったキー(アドレスに使う文字が続いているあいだ)．メールアドレスや URL の形になったら，打ったとおりの文字を読みにする(R-28)．
     /// 打ったキーと読みが対応しなくなったら(文字のキー以外を押したら)nil にする
     private var typedAddress: String?
+    /// 色の値(「#ff8」)を打ったとおりに入れる前の，ふつうに読んだ組み立て中の文字．続きで色の値でないと分かったら(「#10dai」)，ここから読み直す
+    private var typedCodeReading: Composition?
     /// Space で変換したときに，まだ求め終わっていなかった訂正のキーの並びと左の文脈．
     /// 訂正が届いたら applyLateCorrections で変換を直す．次のキーが来たら捨てる
     private var lateCorrection: (keys: [String], leftContext: String?)?
@@ -236,6 +238,8 @@ public final class InputSession {
     /// 打鍵が止まったときに読み全体を英単語として確定させる前の読み．止まったところが語の終わりとは限らないので，
     /// 続けてローマ字を打ったら(「san」で止まって「ntannsi」と続けたら)この読みに戻してから足す．次のキーを処理したら捨てる
     private var typedBeforeEnglishWord: Composition?
+    /// Esc で打ったままに戻した英単語．そのまま日本語で確定したら，次から日本語にする(spellingsToRemember)
+    private var declinedSpellings: [ShownSpelling] = []
     /// 見直した直後の表示か．打ち間違いの案内は見直した直後だけ出し，次のキーで消す
     /// (打つたびに直す前の文も変換すると，1 キーの処理が重くなるため)
     private var showsCorrectionNote = false
@@ -2201,13 +2205,17 @@ public final class InputSession {
         let startsShortcode = character == ":" && !hasComposition && shortcodeInputAvailable
         let address = phase == .composing && addressInputAvailable && TypedAddress.isAddressCharacter(character)
             ? (hasComposition ? typedAddress : "").map { $0 + String(character) } : nil
+        let typedBefore = typedAddress
         typedAddress = nil
+        let leavesColor = resumeTypedColor(typedBefore, before: character)
         let result = insertComposedCharacter(character, context: context)
         guard hasComposition, phase == .composing else { return result }
+        // 色の値の形でなくなったら，このあとは見分けない
+        if leavesColor { return result }
         typedAddress = address
-        if let address, TypedAddress.isAddress(address) || (settings.current.valueConversion
-            && CodeValue.isTypedCode(address, readsAsKana: composition.pending.isEmpty && !composition.kana.contains { $0.isASCII && $0.isLetter })) {
-            // メールアドレスや URL の形か，16 進数・色の値の形(0xff・#ff8800)になった．かなにせず，打ったとおりの文字を読みにする
+        if let address, TypedAddress.isAddress(address) || isTypedCode(address) {
+            // メールアドレスや URL の形か，16 進数・色の値・数字の混ざる名前の形(0xff・#ff8800・utf8)になった．かなにせず，打ったとおりの文字を読みにする
+            typedCodeReading = address.hasPrefix("#") ? composition : nil
             composition = newComposition()
             composition.insertLiteral(address, rawKey: nil)
             // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する
@@ -2224,6 +2232,39 @@ public final class InputSession {
             typedShortcode = tracked + String(character)
         }
         return result
+    }
+
+    /// 打ったキーの並びが，16 進数・色の値・数字の混ざる名前か．今の組み立て中の文字と比べて，かなにならない英字が残るものだけを名前とみなす
+    private func isTypedCode(_ typed: String) -> Bool {
+        // 数字や英字を全角で入れる設定のときは，設定の幅のまま入れる
+        guard settings.current.numberWidth != .fullwidth, settings.current.alphabetWidth != .fullwidth else { return false }
+        let readsAsKana = composition.pending.isEmpty && !composition.kana.contains { $0.isASCII && $0.isLetter }
+        guard CodeValue.isTypedCode(typed, readsAsKana: readsAsKana) else { return false }
+        // もう打ったとおりになっている名前(「mp3」)は，今までどおり変換できるままにする
+        return typed.hasPrefix("#") || typed.lowercased().hasPrefix("0x") || composition.displayReading != typed
+    }
+
+    /// 打ったとおりに入れた色の値(typed)に，次の文字を足す前の用意．色の値の形でなくなるなら true
+    /// - 足しても色の値の形なら，ふつうに読んだ組み立て中の文字に戻す(足したあとにもう一度見分ける)
+    /// - 英字を足すと形に合わず，日本語や英単語のタグの途中だったと分かったら(「#10d」+「o」，「#feedb」+「l」)，ふつうの読みに戻す
+    /// - そのほかは，色の値を打ったとおりに残す(「#ff8800」+「w」)
+    private func resumeTypedColor(_ typed: String?, before character: Character) -> Bool {
+        defer { typedCodeReading = nil }
+        guard let typed, let reading = typedCodeReading, heldLiteral != nil else { return false }
+        guard character.isASCII, character.isLetter || character.isNumber else { return true }
+        composition = reading
+        typedLiteral = nil
+        heldReading = nil
+        if character.isHexDigit, typed.count < CodeValue.maximumColorLength { return false }
+        var continued = reading
+        if character.isLetter { continued.insertRomaji(character) }
+        guard continued.kana.contains(where: { $0.isASCII && $0.isLetter }), let length = CodeValue.colorLength(in: typed) else { return true }
+        composition = newComposition()
+        composition.insertLiteral(String(typed.prefix(length)), rawKey: nil)
+        for key in typed.dropFirst(length) {
+            if key.isLetter { composition.insertRomaji(key) } else { composition.insertLiteral(String(key), rawKey: nil) }
+        }
+        return true
     }
 
     /// 打っているキーをメールアドレスや URL として見分けるか．ローマ字入力のときだけ(かな入力のキーはかな，EN 入力は英字をそのまま入れる)
@@ -2735,6 +2776,7 @@ public final class InputSession {
         if !wasConverting, let typed = typedWithoutEnglishWords() {
             // 英単語にした語があれば，読みを消さずに，打ったキーをローマ字として読んだ読みに戻す(R-02，Q-01)．
             // 補正中の語も，読みの中に確定させた語も同じに戻す．この読みのあいだは英単語にし直さない．もう一度 Esc で読みを消す
+            declinedSpellings = shownEnglishSpellings()
             composition = typed
             corrector.suspend()
             typedBeforeEnglishWord = nil
@@ -2818,6 +2860,7 @@ public final class InputSession {
     /// 組み立て中の読みを，今の表示のとおりに確定する
     private func commitComposition() -> [ClientAction] {
         let rejected = rejectedPhraseToRemember()
+        let spellings = spellingsToRemember()
         // すぐ次のキーで取り消せるよう，確定する前の状態を覚える(コマンドを動かしたときは取り消せない)
         var snapshot = commitSnapshot()
         undoableCommit = nil
@@ -2830,6 +2873,11 @@ public final class InputSession {
         let committed = actions.compactMap { action -> String? in
             if case .commit(let text) = action { text } else { nil }
         }.joined()
+        for spelling in spellings where !committed.isEmpty {
+            // 書き方の中の記号(Wi-Fi)は除いて比べる
+            let isEnglish = committed.lowercased().filter(\.isLetter).contains(spelling.keys.lowercased())
+            if isEnglish != spelling.isShownInEnglish { rejections?.recordSpelling(of: spelling.keys, as: isEnglish ? .english : .japanese) }
+        }
         if !committed.isEmpty { undoableCommit = UndoableCommit(committed: committed, restore: .composition(snapshot)) }
         if !committed.isEmpty, let rejected, rejections?.recordRejected(phrase: rejected) == true {
             showsTransientNote = true
@@ -2844,6 +2892,33 @@ public final class InputSession {
         guard settings.current.remembersRejectedCorrections, !isPrivateField, !learningSuspended, !settings.current.learningPaused,
               let phrase = readingCorrector.rejectedPhrase, composition.conversionReading.contains(phrase) else { return nil }
         return phrase
+    }
+
+    /// 英語にも日本語にも読める綴りを，どちらで見せていたか．確定した文字がもう一方なら，利用者が選び直したものとして覚える
+    private struct ShownSpelling {
+        /// 打った英字
+        var keys: String
+        var isShownInEnglish: Bool
+    }
+
+    /// 確定する前に，英単語として見せていた語と，英単語の候補を並べていた語を調べる．
+    /// 選び直せるのは候補を開いたときと，Esc で打ったままに戻したときなので，そのまま Enter を押したときは調べない
+    private func spellingsToRemember() -> [ShownSpelling] {
+        guard rejections != nil, settings.current.remembersRejectedCorrections, !isPrivateField, !learningSuspended, !settings.current.learningPaused else { return [] }
+        guard phase != .composing else { return declinedSpellings }
+        let shown = shownEnglishSpellings()
+        if !shown.isEmpty { return shown }
+        if !declinedSpellings.isEmpty { return declinedSpellings }
+        guard corrector.active == nil, !readingCorrector.isApplied, let english = corrector.englishAlternative(in: composition) else { return [] }
+        return [ShownSpelling(keys: english.keys, isShownInEnglish: false)]
+    }
+
+    /// 読みの中で英単語にしている語のうち，日本語としても読めるもの
+    private func shownEnglishSpellings() -> [ShownSpelling] {
+        guard let raw = composition.rawKeys.map(Array.init) else { return [] }
+        return composition.frozenWordKeyRanges.filter { $0.upperBound <= raw.count }.map { String(raw[$0]) }
+            .filter { WordLanguageClassifier.reading(of: $0) != nil }
+            .map { ShownSpelling(keys: $0, isShownInEnglish: true) }
     }
 
     /// 文節・分岐図・字種・連想・打ち直しなど，読み全体から作り直す操作か
@@ -3205,6 +3280,7 @@ public final class InputSession {
             : scorer.scores(of: question.texts, reading: reading, before: "", after: "") else { return question.candidates }
         let table = Dictionary(zip(question.texts, values), uniquingKeysWith: { first, _ in first })
         return CandidateReranking.reranked(question.candidates, adding: question.additions, readingCount: reading.count, keeping: question.ranked) { table[$0] ?? nil }
+            .placesRestored(from: question.candidates)
     }
 
     /// 一覧の候補と，並べ替えるのに採点する表記．並べ替えないときは表記が空
@@ -3250,6 +3326,7 @@ public final class InputSession {
         if !keepsClosers { pendingClosers = "" }
         convertedFromEnglish = nil
         typedBeforeEnglishWord = nil
+        declinedSpellings = []
         reconverting = nil
         otherReadings = []
         forcedBoundaries = []
@@ -3262,6 +3339,7 @@ public final class InputSession {
         lastLive = nil
         sentenceKeptInConversion = nil
         typedLiteral = nil
+        typedCodeReading = nil
         lastPrefix = nil
         lastPieces = nil
         correctionPending = false
@@ -3428,6 +3506,7 @@ public final class InputSession {
             annotations += [nil, PanelBuilder.asTypedNote]
         }
         var listed = listCandidates(for: composition.conversionReading)
+        let ordered = listed
         // 文節を 1 か所だけ替えた文を，エンジンの文全体の候補と交互に並べる(一覧では文節を選び直せないため)
         if settings.current.listSegmentAlternatives, corrector.active == nil, !readingCorrector.isApplied {
             var builder = listLatticeBuilder
@@ -3467,6 +3546,8 @@ public final class InputSession {
         if let kept = sentenceKeptInConversion, kept.reading == composition.conversionReading, listed.first?.text != kept.candidate.text {
             listed = [listed.first { $0.text == kept.candidate.text } ?? kept.candidate] + listed.filter { $0.text != kept.candidate.text }
         }
+        // 登録した語とコマンドは，見えていた文を先頭に置いたあとも，決まった位置に出す
+        listed = listed.placesRestored(from: ordered)
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
             annotations.append(nil)

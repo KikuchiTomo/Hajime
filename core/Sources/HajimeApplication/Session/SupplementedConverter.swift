@@ -174,6 +174,17 @@ public final class SupplementedConverter: KanaKanjiConverting {
         return [corrected] + candidates.filter { $0.text != corrected.text || $0.readingCount != corrected.readingCount }
     }
 
+    /// 計算・郵便番号・日付・数の書き方・単位と進数のどれかの候補を，読み全体から求められるか．設定でオフにしたものは数えない
+    public func readsAsWhole(_ reading: String) -> Bool {
+        let current = settings.current
+        if current.calculation, Calculator.evaluate(reading: reading) != nil { return true }
+        if current.dateConversion, !DateExpressions.candidates(for: reading, now: calendar.now(), day: calendar.day(offsetFromToday:)).isEmpty { return true }
+        if current.valueConversion, !UnitConversion.candidates(for: reading).isEmpty || !CodeValue.candidates(for: reading).isEmpty { return true }
+        if !NumberForms.candidates(for: reading, kinds: current.numberFormKinds).isEmpty { return true }
+        guard current.postalCodeConversion, let query = PostalCode.query(for: reading) else { return false }
+        return query.hasSeparator && postalCodes?.addresses(for: query.code).isEmpty == false
+    }
+
     public func setApplication(_ identifier: String?) {
         applicationID = identifier
         base.setApplication(identifier)
@@ -282,6 +293,10 @@ public final class SupplementedConverter: KanaKanjiConverting {
         guard !ids.isEmpty else { return }
         recentDictionaryCommits.append(contentsOf: ids.sorted())
         recentDictionaryCommits = Array(recentDictionaryCommits.suffix(DefaultSettings.importedDictionaryContextWindow))
+    }
+
+    public func hasRegisteredWord(for reading: String) -> Bool {
+        !userDictionaryWords(for: reading, in: settings.current.userDictionary, linked: linkedDictionaries?.entries ?? []).isEmpty
     }
 
     /// 利用者が登録した語(ユーザー辞書・リンクした辞書・取り込んだ辞書)の読みは，エンジンが知らなくても，その語の点数を持つ語として見る．
@@ -404,6 +419,9 @@ public final class SupplementedConverter: KanaKanjiConverting {
             let values = templateValues()
             userWords = userWords.map { (TextTemplate.expand($0.word, values: values), $0.comment) }
         }
+        // 登録した語を必ず 1 番目にするのは，変換したときの候補(一覧と分岐図の文節)だけ．打っているあいだの表示はエンジンの順のままにする
+        // (文の打ち始めの「きょう」で，登録した語が一瞬見えるちらつきを増やさない)
+        if forList { place(userWords.map(\.word), in: &result, at: 0, reading: reading) }
         insert(userWords.map(\.word), into: &result, at: 0, reading: reading, origin: .userDictionary)
         attachComments(userWords, to: &result, reading: reading)
         // 読み全体と一致する取り込んだ辞書の語は，エンジンの候補の順に関わらず前の方に出るようにここで足す．
@@ -411,8 +429,12 @@ public final class SupplementedConverter: KanaKanjiConverting {
         // 専門用語の辞書の語は取り込んだ辞書の語より下に足し，同音の語は足さない
         let whole = auxiliary.filter { $0.word.reading == reading }.sorted { $0.costOffset > $1.costOffset }
         for offset in Set(whole.compactMap { auxiliarySources[$0.word]?.wholeReadingOffset }).sorted() {
-            let words = whole.filter { auxiliarySources[$0.word]?.wholeReadingOffset == offset }.map(\.word.word)
-            insert(words, into: &result, at: offset, reading: reading, origin: .userDictionary)
+            let words = whole.filter { auxiliarySources[$0.word]?.wholeReadingOffset == offset }
+            // 短縮よみは，その読みで呼び出すために付けた語なので，決まった位置から動かさない．ほかの品詞の語は数が多く，ふだんの語を押しのけるので，
+            // エンジンの候補にあればその順のままにする
+            let abbreviations = !forList ? [] : words.filter { $0.word.wordClass == .abbreviation && auxiliarySources[$0.word]?.id != nil }.map(\.word.word)
+            insert(words.map(\.word.word).filter { !abbreviations.contains($0) }, into: &result, at: offset, reading: reading, origin: .userDictionary)
+            place(abbreviations, in: &result, at: min(offset + userWords.count, result.count), reading: reading)
         }
         var extra: [String] = []
         if current.symbolConversion { extra += SymbolDictionary.symbols(for: reading, rules: current.symbolRules) }
@@ -447,6 +469,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
         Self.keepTypedNumbers(&result, reading: reading)
         // カタカナを先に出す並べ替え(かなで打った外来語のため)のあとに足す．ローマ字で打った「api」の「アピ」を「API」より先にしない
         if let dictionary = englishTerms?.dictionary { addEnglishTerms(from: dictionary, to: &result, reading: reading, settings: current) }
+        // カタカナを先にする並べ替えや読み違いの語で動いた分を戻し，登録した語を 1 番目からにする
+        if forList, !userWords.isEmpty { place(userWords.map(\.word), in: &result, at: 0, reading: reading) }
         if forList { addListExtras(to: &result, reading: reading, settings: current) }
         // 絵文字は変換したときの候補(一覧と分岐図の文節)にだけ出す．打っているあいだの表示と入力中の候補のウィンドウには出さない
         if forList, let placement = current.emojiPlacement { addEmoji(to: &result, reading: reading, placement: placement, settings: current) }
@@ -547,8 +571,14 @@ public final class SupplementedConverter: KanaKanjiConverting {
         insert(extras.phonetic, into: &result, at: DefaultSettings.phoneticCandidateOffset, reading: reading, origin: .symbol)
         guard current.launcherCommands else { return }
         let commands = LauncherCommands.matching(reading, in: current.commands)
-            .map { Candidate(text: $0.candidateText, readingCount: reading.count, origin: .command(id: $0.id, kind: $0.kind)) }
-        result.insert(contentsOf: commands, at: min(max(DefaultSettings.commandCandidateOffset, 1), result.count))
+            .map { command in
+                var candidate = Candidate(text: command.candidateText, readingCount: reading.count, origin: .command(id: command.id, kind: command.kind))
+                candidate.keepsPlace = true
+                return candidate
+            }
+        // 登録した語が並んでいれば，そのあとに置く
+        let registered = result.prefix { $0.keepsPlace }.count
+        result.insert(contentsOf: commands, at: min(max(DefaultSettings.commandCandidateOffset, registered, 1), result.count))
     }
 
     private func listExtras(for reading: String, settings current: Settings) -> (loose: [String], phonetic: [String]) {
@@ -595,7 +625,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// 2. 第 1 候補の中の，小文字の英字のまま確定させた語(「githubを使う」)を辞書の書き方にした候補を先に出す
     /// どちらも，先頭のユーザー辞書と取り込んだ辞書の語より後ろに置く．打ったままの候補(あぴ・アピ・github)は消さない
     private func addEnglishTerms(from dictionary: EnglishTermDictionary, to result: inout [Candidate], reading: String, settings current: Settings) {
-        let head = result.prefix { $0.origin == .userDictionary }.count
+        let head = result.prefix { $0.origin == .userDictionary || $0.keepsPlace }.count
         let terms = dictionary.terms(forReading: reading, includesRomajiReadings: !current.inputStyle.typesKana)
         if let keys = terms.first?.lowercased() {
             let words = current.wordLanguage
@@ -812,6 +842,21 @@ public final class SupplementedConverter: KanaKanjiConverting {
                 candidates[index].comment = comment
             }
         }
+    }
+
+    /// 語を決まった位置に置き，あとの並べ替えでも動かさない(Candidate.keepsPlace)．エンジンの候補に同じ語があれば，それを移す
+    /// (確定したときに学習に使えるように，エンジンの候補のまま)．前に選んで学習した語は，並べる語の中で先にする
+    private func place(_ texts: [String], in candidates: inout [Candidate], at position: Int, reading: String) {
+        var seen: Set<String> = []
+        let words = texts.filter { seen.insert($0).inserted }.map { text in
+            var candidate = candidates.first { $0.text == text && $0.readingCount == reading.count }
+                ?? Candidate(text: text, readingCount: reading.count, origin: .userDictionary)
+            candidate.keepsPlace = true
+            return candidate
+        }
+        guard !words.isEmpty else { return }
+        candidates.removeAll { seen.contains($0.text) && $0.readingCount == reading.count }
+        candidates.insert(contentsOf: words.filter(\.isLearned) + words.filter { !$0.isLearned }, at: min(position, candidates.count))
     }
 
     private func insert(_ texts: [String], into candidates: inout [Candidate], at position: Int, reading: String, origin: CandidateOrigin) {

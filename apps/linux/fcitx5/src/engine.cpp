@@ -165,14 +165,14 @@ bool sameRect(const std::optional<HajimeRect> &left, const HajimeRect &right) {
     return left && left->x == right.x && left->y == right.y && left->width == right.width && left->height == right.height;
 }
 
-// 入力位置の前の文字(最後の length 字)．読めない欄・パスワードなどの欄では空
-std::string precedingText(fcitx::InputContext *inputContext, uint32_t length) {
+// 入力位置の前の文字(最後の length 字)．欄の先頭では空，読めない欄・パスワードなどの欄では nullopt
+std::optional<std::string> precedingText(fcitx::InputContext *inputContext, uint32_t length) {
     if (length == 0 || isSecure(inputContext) || !inputContext->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) {
-        return {};
+        return std::nullopt;
     }
     const auto &surrounding = inputContext->surroundingText();
     if (!surrounding.isValid()) {
-        return {};
+        return std::nullopt;
     }
     const std::string &text = surrounding.text();
     // 選んでいる範囲があれば，その頭までを前の文字とする
@@ -214,7 +214,7 @@ std::string windowOf(const fcitx::InputContext *inputContext) {
 struct Field {
     std::string program;
     std::string window;
-    std::string preceding;
+    std::optional<std::string> preceding;
     std::optional<HajimeRect> caret;
     HajimeContext context{};
 
@@ -224,7 +224,7 @@ struct Field {
         context.window_id = window.c_str();
         context.secure = isSecure(inputContext) ? 1 : 0;
         context.is_private = isPrivate(inputContext) ? 1 : 0;
-        context.preceding_text = preceding.empty() ? nullptr : preceding.c_str();
+        context.preceding_text = preceding ? preceding->c_str() : nullptr;
         context.caret = caret ? &*caret : nullptr;
     }
     Field(const Field &) = delete;

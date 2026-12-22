@@ -25,6 +25,18 @@ struct EnglishWordFrequenciesTests {
         #expect(data.logRatio(of: "international") == log(0.005))
     }
 
+    @Test("R-02: 同じ綴りの日本語の書き方のほうが多い語を見分ける(川崎 と kawasaki)．英字で 1 回も出ない語の割合は，長さごとの見積もりにする")
+    func oftenerJapanese() throws {
+        let data = try #require(frequencies("=noun\t100\n=unseen6\t0.5\nkawasaki\t5\t200\nradio\t50\nzenzai\t0\t30\n"))
+        #expect(data.isOftenerJapanese("kawasaki"))
+        #expect(data.isOftenerJapanese("Kawasaki"))
+        #expect(data.isOftenerJapanese("zenzai"))
+        #expect(!data.isOftenerJapanese("radio"))
+        #expect(!data.isOftenerJapanese("git"))
+        #expect(data.logRatio(of: "kawasaki") == log(0.05))
+        #expect(data.logRatio(of: "zenzai") == log(0.005))
+    }
+
     @Test("R-02: 物差しの名詞の回数・語・見積もりのどれかが無いデータは読まない")
     func invalid() {
         #expect(frequencies("") == nil)
