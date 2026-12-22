@@ -82,7 +82,7 @@ enum OnboardingReplay {
             if let note = note ?? lattice?.note ?? list?.note {
                 json["note"] = ["tone": note.tone.rawValue, "title": note.title, "text": note.subject ?? "", "key": note.key ?? "", "action": note.keyAction ?? ""]
             }
-            if let prediction { json["prediction"] = "\(prediction)" }
+            if let prediction { json["prediction"] = prediction.typed + prediction.completion }
             return json
         }
 
@@ -98,6 +98,7 @@ enum OnboardingReplay {
             tree["selected"] = column.selectedAlternative
             tree["selectedVariant"] = column.selectedVariant
             tree["usage"] = column.usageNote
+            tree["editing"] = column.isEditing
             tree["meaning"] = column.homophone.map(meaning)
             if let detail = lattice.detail {
                 var branch: [String: Any] = ["stations": detail.stations.map(\.title), "items": detail.items, "label": detail.label,

@@ -52,7 +52,7 @@
   ],
   "keys": {
     "common": { "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "HZ": "半角/全角" },
-    "mac": { "Ctrl": "⌃", "Opt": "⌥", "Shift": "⇧", "toJa": "かな", "toEn": "英数", "Backspace": "⌫" },
+    "mac": { "HZ": "かな", "Ctrl": "⌃", "Opt": "⌥", "Shift": "⇧", "toJa": "かな", "toEn": "英数", "Backspace": "⌫" },
     "win": { "Opt": "Alt", "toJa": "変換", "toEn": "無変換" },
     "macSingle": { "toJa": "かな", "toEn": "かな" },
     "winSingle": { "toJa": "半角/全角", "toEn": "半角/全角" },
@@ -244,7 +244,7 @@
     "looseReadings": { "kind": "toggle", "label": "誤って記憶したカタカナ語の候補" },
     "phoneticSpelling": { "kind": "toggle", "label": "発音から推定した英単語の候補" },
     "handShiftCorrection": { "kind": "toggle", "label": "手の位置のずれを修正(試験的)" },
-    "rereading": { "kind": "toggle", "label": "誤変換の可能性がある文節に別の候補を表示(試験的)" },
+    "rereading": { "kind": "toggle", "label": "誤変換の可能性の表示(試験的)" },
     "rereadingDelay": { "kind": "num", "label": "別の候補の待ち時間", "min": 0.5, "max": 5, "step": 0.1, "unit": "秒" },
     "dimsAgreedText": { "kind": "toggle", "label": "別の候補がない部分を薄く表示" },
     "proofreading": { "kind": "toggle", "label": "ら抜き言葉・二重敬語などを指摘" },
@@ -329,7 +329,7 @@
     "showsAssociationHint": { "kind": "toggle", "label": "連想の案内を表示" },
     "associationDictionaries": { "kind": "list", "label": "連想辞書", "where": "conversion" },
     "conversionMacros": { "kind": "toggle", "label": "連想変換で変換マクロも表示" },
-    "macroSkipsSameReading": { "kind": "toggle", "label": "かなの単語では読み付きのマクロを省略" },
+    "macroSkipsSameReading": { "kind": "toggle", "label": "読み付きのマクロを省略" },
     "macros": { "kind": "list", "label": "変換マクロ", "where": "commands" },
     "launcherCommands": { "kind": "toggle", "label": "読みでコマンドを実行" },
     "commands": { "kind": "list", "label": "コマンド", "where": "commands" },
@@ -349,9 +349,9 @@
     "handwriting": { "kind": "toggle", "label": "手書き入力" },
     "profileRules": { "kind": "list", "label": "アプリ毎の設定", "where": "apps" },
     "terminalCommands": { "kind": "toggle", "label": "ターミナルでコマンドを英字で入力" },
-    "restrainsLiveConversionInCode": { "kind": "toggle", "label": "エディタとターミナルでは入力停止後に変換" },
+    "restrainsLiveConversionInCode": { "kind": "toggle", "label": "ターミナルなどで入力停止後に変換" },
     "autoDirectModeInGames": { "kind": "toggle", "label": "ゲームでは英数入力に切り替え" },
-    "returnsToDirectInGames": { "kind": "toggle", "label": "ゲームでは Enter か Esc で英数入力に戻す" },
+    "returnsToDirectInGames": { "kind": "toggle", "label": "ゲームで Enter・Esc 後に英数入力" },
     "@extraVocabulary": { "kind": "list", "label": "拡張辞書", "fields": [], "where": "dictionary" },
     "userDictionary": { "kind": "list", "label": "ユーザー辞書", "where": "dictionary" },
     "importedDictionaries": { "kind": "list", "label": "インポートした辞書", "where": "dictionary" },
@@ -744,27 +744,27 @@
         "lp0": {
           "of": "commonEnglishWordPosition",
           "map": {
-            "2": { "k": "list", "a": ["メモで", "memoで", "目もで", "眼もで"], "s": 0 },
-            "3": { "k": "list", "a": ["メモで", "目もで", "memoで", "眼もで"], "s": 0 },
-            "4": { "k": "list", "a": ["メモで", "目もで", "眼もで", "memoで"], "s": 0 },
-            "5": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "memoで"], "s": 0 },
-            "6": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "memoで"], "s": 0 },
-            "7": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "memoで"], "s": 0 },
-            "8": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "memoで"], "s": 0 },
-            "9": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "メモテ", "memoで"], "s": 0 }
+            "2": { "k": "list", "a": ["ピアノで"], "s": 0 },
+            "3": { "k": "list", "a": ["ピアノで"], "s": 0 },
+            "4": { "k": "list", "a": ["ピアノで"], "s": 0 },
+            "5": { "k": "list", "a": ["ピアノで"], "s": 0 },
+            "6": { "k": "list", "a": ["ピアノで"], "s": 0 },
+            "7": { "k": "list", "a": ["ピアノで"], "s": 0 },
+            "8": { "k": "list", "a": ["ピアノで"], "s": 0 },
+            "9": { "k": "list", "a": ["ピアノで"], "s": 0 }
           }
         },
         "lp1": {
           "of": "commonEnglishWordPosition",
           "map": {
-            "2": { "k": "list", "a": ["メモで", "memoで", "目もで", "眼もで"], "s": 1 },
-            "3": { "k": "list", "a": ["メモで", "目もで", "memoで", "眼もで"], "s": 2 },
-            "4": { "k": "list", "a": ["メモで", "目もで", "眼もで", "memoで"], "s": 3 },
-            "5": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "memoで"], "s": 4 },
-            "6": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "memoで"], "s": 5 },
-            "7": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "memoで"], "s": 6 },
-            "8": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "memoで"], "s": 7 },
-            "9": { "k": "list", "a": ["メモで", "目もで", "眼もで", "芽もで", "目モデ", "目も出", "芽も出", "メモテ", "memoで"], "s": 8 }
+            "2": { "k": "list", "a": ["ピアノで"], "s": 1 },
+            "3": { "k": "list", "a": ["ピアノで"], "s": 2 },
+            "4": { "k": "list", "a": ["ピアノで"], "s": 3 },
+            "5": { "k": "list", "a": ["ピアノで"], "s": 4 },
+            "6": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 0 },
+            "7": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 1 },
+            "8": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 2 },
+            "9": { "k": "list", "a": ["ピアノで"], "pos": 6, "s": 3 }
           }
         }
       },
@@ -772,19 +772,19 @@
         {
           "when": { "englishWordCandidates": false },
           "steps": [
-            { "type": "memode" },
+            { "type": "pianode" },
             { "wait": 300 },
-            { "m": "メモで", "ms": 400 },
-            { "cap": "日本語の候補のみを表示", "key": "Space", "m": "*メモで", "p": { "k": "list", "a": ["メモで", "目もで", "芽もで"], "s": 0 }, "ms": 2200 }
+            { "m": "ピアノで", "ms": 400 },
+            { "cap": "日本語の候補のみを表示", "key": "Space", "m": "*ピアノで", "p": { "k": "list", "a": ["ピアノで", "ピアノ出"], "s": 0 }, "ms": 2200 }
           ]
         },
         {
           "steps": [
-            { "type": "memode" },
+            { "type": "pianode" },
             { "wait": 300 },
-            { "m": "メモで", "ms": 400 },
-            { "cap": "Space で変換", "key": "Space", "m": "*メモで", "p": "{{lp0}}", "ms": 1100 },
-            { "cap": "英単語の候補を選択", "key": "Down", "m": "*memoで", "p": "{{lp1}}", "ms": 1700 }
+            { "m": "ピアノで", "ms": 400 },
+            { "cap": "Space で変換", "key": "Space", "m": "*ピアノで", "p": "{{lp0}}", "ms": 1100 },
+            { "cap": "英単語の候補を選択", "key": "Down", "m": "*pianoで", "p": "{{lp1}}", "ms": 1700 }
           ]
         }
       ]
@@ -1208,7 +1208,7 @@
       "body": "再変換は、確定済みの文字に候補を再度表示します。",
       "look": "doc",
       "set": [],
-      "os": { "mac": "再変換は、{Ctrl+Shift+R} で実行できます。", "win": "再変換は、変換キーで実行できます。", "linux": "再変換は、確定直後の文字とかなの文字に対応し、変換キーで実行できます。" },
+      "os": { "mac": "再変換は、{Ctrl+Shift+R} で実行できます。", "win": "再変換は、変換キーで実行できます。", "linux": "再変換は、変換キーで実行できます。対象は、確定直後の文字とかなの文字です。" },
       "see": ["undo"],
       "vars": { "key": { "of": "@os", "map": { "mac": ["Ctrl", "Shift", "R"], "win": "変換", "linux": "変換" } } },
       "scenes": [
@@ -1217,20 +1217,20 @@
           "steps": [
             { "type": "kisyagatoutyakusita" },
             { "wait": 300 },
-            { "m": "記者が到着した", "ms": 500 },
-            { "cap": "誤った候補を確定", "key": "Enter", "c": "記者が到着した", "ms": 1000 },
-            { "cap": "確定直後の文字を再変換", "key": "{{key}}", "c": "", "m": "*記者が|到着した", "p": { "k": "tree", "seg": ["記者が", "到着した"], "f": 0, "a": ["記者が", "汽車が"] }, "ms": 1300 },
-            { "cap": "候補を選択", "key": ["Down", "Down"], "m": "*汽車が|到着した", "p": { "k": "tree", "seg": ["記者が", "到着した"], "f": 0, "a": ["記者が", "汽車が"], "lv": "cand", "s": 1 }, "ms": 1000 },
-            { "key": "Enter", "c": "汽車が到着した", "ms": 1300 }
+            { "m": "汽車が到着した", "ms": 500 },
+            { "cap": "誤った候補を確定", "key": "Enter", "c": "汽車が到着した", "ms": 1000 },
+            { "cap": "確定直後の文字を再変換", "key": "{{key}}", "c": "", "m": "*汽車が|到着した", "p": { "k": "tree", "seg": ["汽車が", "到着した"], "f": 0, "a": ["汽車が", "記者が"] }, "ms": 1300 },
+            { "cap": "候補を選択", "key": ["Down", "Down"], "m": "*記者が|到着した", "p": { "k": "tree", "seg": ["汽車が", "到着した"], "f": 0, "a": ["汽車が", "記者が"], "lv": "cand", "s": 1 }, "ms": 1000 },
+            { "key": "Enter", "c": "記者が到着した", "ms": 1300 }
           ]
         },
         {
           "steps": [
-            { "c": "記者が到着した", "ms": 700 },
+            { "c": "汽車が到着した", "ms": 700 },
             { "cap": "文字を選択", "sel": [0, 2], "ms": 900 },
-            { "cap": "選択した文字を再変換", "key": "{{key}}", "sel": null, "c": "", "m": "*記者", "after": "が到着した", "p": { "k": "list", "a": ["記者", "汽車", "貴社", "帰社"], "s": 0 }, "ms": 1000 },
-            { "cap": "候補を選択", "key": "Down", "m": "*汽車", "p": { "k": "list", "a": ["記者", "汽車", "貴社", "帰社"], "s": 1 }, "ms": 1000 },
-            { "key": "Enter", "c": "汽車が到着した", "after": "", "ms": 1300 }
+            { "cap": "選択した文字を再変換", "key": "{{key}}", "sel": null, "c": "", "m": "*汽車", "after": "が到着した", "p": { "k": "list", "a": ["汽車", "記者", "貴社", "帰社"], "s": 0 }, "ms": 1000 },
+            { "cap": "候補を選択", "key": "Down", "m": "*記者", "p": { "k": "list", "a": ["汽車", "記者", "貴社", "帰社"], "s": 1 }, "ms": 1000 },
+            { "key": "Enter", "c": "記者が到着した", "after": "", "ms": 1300 }
           ]
         }
       ]
@@ -1365,11 +1365,11 @@
           "steps": [
             { "m": "花を|*見る", "p": { "k": "tree", "seg": ["花を", "見る"], "f": 1, "v": ["みる", "ミル", "ﾐﾙ"], "a": ["見る", "観る", "診る", "看る", "視る"] }, "ms": 1000 },
             { "cap": "文節を削除して再入力", "key": ["Shift", "Backspace"], "m": "花を|_", "p": { "k": "tree", "seg": ["花を", ""], "f": 1, "a": [] }, "ms": 900 },
-            { "key": "T", "m": "花を|_t", "p": { "k": "tree", "seg": ["花を", "t"], "f": 1, "a": [] }, "ms": 150 },
-            { "key": "O", "m": "花を|_と", "p": { "k": "tree", "seg": ["花を", "と"], "f": 1, "a": [] }, "ms": 150 },
-            { "key": "R", "m": "花を|_とr", "p": { "k": "tree", "seg": ["花を", "とr"], "f": 1, "a": [] }, "ms": 150 },
-            { "key": "U", "m": "花を|_とる", "p": { "k": "tree", "seg": ["花を", "とる"], "f": 1, "a": [] }, "ms": 700 },
-            { "cap": "1 回の Enter で文全体を確定", "key": "Enter", "c": "花を撮る", "ms": 1800 }
+            { "key": "U", "m": "花を|_う", "p": { "k": "tree", "seg": ["花を", "う"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "E", "m": "花を|_うえ", "p": { "k": "tree", "seg": ["花を", "うえ"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "R", "m": "花を|_うえr", "p": { "k": "tree", "seg": ["花を", "うえr"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "U", "m": "花を|_うえる", "p": { "k": "tree", "seg": ["花を", "うえる"], "f": 1, "a": [] }, "ms": 700 },
+            { "cap": "1 回の Enter で文全体を確定", "key": "Enter", "c": "花を植える", "ms": 1800 }
           ]
         },
         {
@@ -1377,13 +1377,13 @@
           "steps": [
             { "m": "花を|*見る", "p": { "k": "tree", "seg": ["花を", "見る"], "f": 1, "v": ["みる", "ミル", "ﾐﾙ"], "a": ["見る", "観る", "診る", "看る", "視る"] }, "ms": 1000 },
             { "cap": "文節を削除して再入力", "key": ["Shift", "Backspace"], "m": "花を|_", "p": { "k": "tree", "seg": ["花を", ""], "f": 1, "a": [] }, "ms": 900 },
-            { "key": "T", "m": "花を|_t", "p": { "k": "tree", "seg": ["花を", "t"], "f": 1, "a": [] }, "ms": 150 },
-            { "key": "O", "m": "花を|_と", "p": { "k": "tree", "seg": ["花を", "と"], "f": 1, "a": [] }, "ms": 150 },
-            { "key": "R", "m": "花を|_とr", "p": { "k": "tree", "seg": ["花を", "とr"], "f": 1, "a": [] }, "ms": 150 },
-            { "key": "U", "m": "花を|_とる", "p": { "k": "tree", "seg": ["花を", "とる"], "f": 1, "a": [] }, "ms": 700 },
-            { "cap": "Enter で変換（未確定）", "key": "Enter", "m": "花を|*撮る", "p": { "k": "tree", "seg": ["花を", "撮る"], "f": 1, "v": ["とる", "トル", "ﾄﾙ"], "a": ["撮る", "取る", "採る", "摂る", "録る"] }, "ms": 1500 },
-            { "cap": "別の文節へ移動", "key": "Left", "m": "*花を|撮る", "p": { "k": "tree", "seg": ["花を", "撮る"], "f": 0, "v": ["はなを", "ハナヲ", "ﾊﾅｦ"], "a": ["花を", "捨身を", "社心を", "📷を", "📸を"] }, "ms": 1300 },
-            { "cap": "再度の Enter で確定", "key": "Enter", "c": "花を撮る", "ms": 1500 }
+            { "key": "U", "m": "花を|_う", "p": { "k": "tree", "seg": ["花を", "う"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "E", "m": "花を|_うえ", "p": { "k": "tree", "seg": ["花を", "うえ"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "R", "m": "花を|_うえr", "p": { "k": "tree", "seg": ["花を", "うえr"], "f": 1, "a": [] }, "ms": 150 },
+            { "key": "U", "m": "花を|_うえる", "p": { "k": "tree", "seg": ["花を", "うえる"], "f": 1, "a": [] }, "ms": 700 },
+            { "cap": "Enter で変換（未確定）", "key": "Enter", "m": "花を|*植える", "p": { "k": "tree", "seg": ["花を", "植える"], "f": 1, "v": ["うえる", "ウエル", "ｳｴﾙ"], "a": ["植える"] }, "ms": 1500 },
+            { "cap": "別の文節へ移動", "key": "Left", "m": "*花を|植える", "p": { "k": "tree", "seg": ["花を", "植える"], "f": 0, "v": ["はなを", "ハナヲ", "ﾊﾅｦ"], "a": ["花を", "捨身を", "社心を", "📷を", "📸を"] }, "ms": 1300 },
+            { "cap": "再度の Enter で確定", "key": "Enter", "c": "花を植える", "ms": 1500 }
           ]
         }
       ]
@@ -1403,13 +1403,13 @@
         { "key": "End", "text": "末尾の文節" }
       ],
       "see": ["reread"],
-      "try": { "input": "asitahahasiwowataru", "text": "変換後に {Opt+Right} で移動" },
+      "try": { "input": "kouenndehanawomiru", "text": "変換後に {Opt+Right} で移動" },
       "scenes": [
         {
-          "from": "asitahahasiwowataru Space",
+          "from": "kouenndehanawomiru Space",
           "steps": [
-            { "m": "*明日は|橋を|渡る", "p": { "k": "tree", "seg": ["明日は", "橋を", "渡る"], "f": 0, "v": ["あしたは", "アシタハ", "ｱｼﾀﾊ"], "a": ["明日は", "朝は", "明日派", "アシタは"], "u": 1 }, "ms": 1300 },
-            { "cap": "誤変換の可能性がある文節へ移動", "key": ["Opt", "Right"], "m": "明日は|*橋を|渡る", "p": { "k": "tree", "seg": ["明日は", "橋を", "渡る"], "f": 1, "v": ["はしを", "ハシヲ", "ﾊｼｦ"], "a": ["橋を", "箸を", "走を", "🌉を", "ハシを"], "u": 1 }, "ms": 2200 }
+            { "m": "*公園で|花を|見る", "p": { "k": "tree", "seg": ["公園で", "花を", "見る"], "f": 0, "v": ["こうえんで", "コウエンデ", "ｺｳｴﾝﾃﾞ"], "a": ["公園で", "公演で", "講演で", "後援で", "好演で"], "u": 1 }, "ms": 1300 },
+            { "cap": "誤変換の可能性がある文節へ移動", "key": ["Opt", "Right"], "m": "公園で|*花を|見る", "p": { "k": "tree", "seg": ["公園で", "花を", "見る"], "f": 1, "v": ["はなを", "ハナヲ", "ﾊﾅｦ"], "a": ["花を", "鼻を", "ハナを", "🌸を", "💐を"], "u": 1 }, "ms": 2200 }
           ]
         }
       ]
@@ -1785,20 +1785,22 @@
       "id": "association",
       "chapter": "handy",
       "title": "連想変換",
-      "body": "{Shift+Up} は、選択中の単語の類義語と関連語を表示します。",
+      "body": "連想変換は、選択中の単語の類義語と関連語を表示します。",
       "set": ["association"],
       "more": ["associationLimit", "showsAssociationHint", "associationDictionaries"],
-      "ops": [{ "key": "Shift+Up", "text": "連想変換を表示" }, { "key": "Enter", "text": "選択した単語を文節に反映" }],
+      "ops": [{ "key": "Shift+Up", "text": "意味・連想・マクロへ移動" }, { "key": "Right", "text": "次の項目へ移動" }, { "key": "Down", "text": "類義語を選択" }, { "key": "Enter", "text": "選択した単語を文節に反映" }],
       "see": ["macros"],
-      "try": { "input": "tomodati", "text": "変換後に {Shift+Up} で表示" },
+      "try": { "input": "tomodati", "text": "変換後に {Shift+Up} と {Right} で表示" },
       "scenes": [
         {
           "from": "tomodati",
           "steps": [
-            { "key": "Space", "m": "*友達", "p": { "k": "tree", "seg": ["友達"], "f": 0, "v": ["ともだち", "トモダチ", "ﾄﾓﾀﾞﾁ"], "a": ["友達"] }, "ms": 1000 },
-            { "cap": "類義語を表示", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["友達"], "f": 0, "v": ["ともだち", "トモダチ", "ﾄﾓﾀﾞﾁ"], "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": ["友人", "仲間"], "s": 0 } }, "ms": 1200 },
-            { "key": "Down", "p": { "k": "tree", "seg": ["友達"], "f": 0, "v": ["ともだち", "トモダチ", "ﾄﾓﾀﾞﾁ"], "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": ["友人", "仲間"], "s": 1 } }, "ms": 900 },
-            { "cap": "Enter で文節に反映", "key": "Enter", "m": "*仲間", "p": { "k": "tree", "seg": ["仲間"], "f": 0, "v": ["ともだち", "トモダチ", "ﾄﾓﾀﾞﾁ"], "a": ["友達"] }, "ms": 1500 }
+            { "key": "Space", "m": "*友達", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"] }, "ms": 900 },
+            { "cap": "候補の先の項目へ移動", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 0, "head": "", "items": [] } }, "ms": 1100 },
+            { "cap": "類義語を表示", "key": "Right", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [] } }, "ms": 1500 },
+            { "cap": "↓ で類義語を選択", "key": "Down", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 0 } }, "ms": 700 },
+            { "key": "Down", "p": { "k": "tree", "seg": ["友達"], "f": 0, "a": ["友達"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 1 } }, "ms": 1000 },
+            { "cap": "Enter で文節に反映", "key": "Enter", "m": "*仲間", "p": { "k": "tree", "seg": ["仲間"], "f": 0, "a": ["仲間"] }, "ms": 1500 }
           ]
         }
       ]
@@ -1810,16 +1812,18 @@
       "body": "変換マクロは、選択中の単語に括弧や読みなどを付加します。",
       "set": ["conversionMacros"],
       "more": ["macroSkipsSameReading", "macros"],
-      "ops": [{ "key": "Shift+Up", "text": "連想変換と変換マクロを表示" }],
+      "ops": [{ "key": "Shift+Up", "text": "意味・連想・マクロへ移動" }, { "key": "Right", "text": "次の項目へ移動" }, { "key": "Down", "text": "マクロの結果を選択" }],
       "see": ["association"],
-      "try": { "input": "toukyou", "text": "変換後に {Shift+Up} で表示" },
+      "try": { "input": "toukyou", "text": "変換後に {Shift+Up} と {Right} で表示" },
       "scenes": [
         {
           "steps": [
             { "type": "toukyou" },
-            { "key": "Space", "m": "*東京", "p": { "k": "tree", "seg": ["東京"], "f": 0, "v": ["とうきょう", "トウキョウ", "ﾄｳｷｮｳ"], "a": ["東京", "TOKYO", "Tokyo", "🗼", "東京03"], "lv": "cand", "s": 0, "d": { "t": -1 } }, "ms": 900 },
-            { "cap": "マクロの結果を表示", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["東京"], "f": 0, "v": ["とうきょう", "トウキョウ", "ﾄｳｷｮｳ"], "a": ["東京", "TOKYO", "Tokyo", "🗼", "東京03"], "lv": "detail", "s": 0, "d": { "t": 2, "items": ["「東京」", "『東京』", "【東京】", "（東京）", "東京（とうきょう）"], "s": 0 } }, "ms": 1200 },
-            { "cap": "数字キーで選択", "key": "5", "m": "*東京（とうきょう）", "p": null, "ms": 1600 }
+            { "key": "Space", "m": "*東京", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"] }, "ms": 900 },
+            { "cap": "候補の先の項目へ移動", "key": ["Shift", "Up"], "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 0, "head": "", "items": [] } }, "ms": 1000 },
+            { "cap": "マクロの項目へ移動", "key": "Right", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [] } }, "ms": 1300 },
+            { "cap": "↓ で結果を選択", "key": "Down", "p": { "k": "tree", "seg": ["東京"], "f": 0, "a": ["東京"], "lv": "detail", "s": 0, "d": { "t": 1, "head": "", "items": [], "s": 0 } }, "ms": 900 },
+            { "cap": "Enter で文節に反映", "key": "Enter", "m": "*「東京」", "p": { "k": "tree", "seg": ["「東京」"], "f": 0, "a": ["「東京」"] }, "ms": 1600 }
           ]
         }
       ]
@@ -2000,11 +2004,8 @@
       "title": "ゲーム",
       "body": "入力モードは、ゲームへの切り替え時に英数入力になります。",
       "set": ["autoDirectModeInGames", "returnsToDirectInGames"],
-      "os": {
-        "mac": "自動の切り替えは Windows のみの機能です。macOS では、設定の「{{place.apps}}」にゲームを登録できます。",
-        "linux": "自動の切り替えは Windows のみの機能です。Linux では、設定の「{{place.apps}}」にゲームを登録できます。",
-        "win": "対象は、Minecraft・Roblox・排他フルスクリーンのゲームです。"
-      },
+      "only": ["win"],
+      "os": { "win": "対象は、Minecraft・Roblox・排他フルスクリーンのゲームです。" },
       "see": ["app-modes"],
       "scenes": [
         {
@@ -2118,12 +2119,12 @@
       "more": ["keymap", "escapeSwitchesToDirect"],
       "see": ["capslock"],
       "vars": {
-        "k1": { "of": "@keymapPreset", "map": { "standard": "↓", "windows": "↓", "mac": "↓", "atok": "↓", "emacs": "Ctrl N", "vim": "J" } },
-        "k2": { "of": "@keymapPreset", "map": { "standard": "→", "windows": "→", "mac": "→", "atok": "→", "emacs": "Ctrl F", "vim": "L" } },
-        "k3": { "of": "@keymapPreset", "map": { "standard": "Alt ↓", "windows": "Tab", "mac": "Tab", "atok": "Tab", "emacs": "Alt ↓", "vim": "Alt ↓" } },
+        "k1": { "of": "@keymapPreset", "map": { "standard": "↓", "windows": "↓", "mac": "↓", "atok": "↓", "emacs": "{Ctrl+N}", "vim": "J" } },
+        "k2": { "of": "@keymapPreset", "map": { "standard": "→", "windows": "→", "mac": "→", "atok": "→", "emacs": "{Ctrl+F}", "vim": "L" } },
+        "k3": { "of": "@keymapPreset", "map": { "standard": "{Opt+Down}", "windows": "Tab", "mac": "Tab", "atok": "Tab", "emacs": "{Opt+Down}", "vim": "{Opt+Down}" } },
         "k4": {
           "of": "@keymapPreset",
-          "map": { "standard": "Shift ↑", "windows": "Shift ↑", "mac": "Alt ↑", "atok": "Alt ↑", "emacs": "Shift ↑", "vim": "Shift ↑" }
+          "map": { "standard": "{Shift+Up}", "windows": "{Shift+Up}", "mac": "{Opt+Up}", "atok": "{Opt+Up}", "emacs": "{Shift+Up}", "vim": "{Shift+Up}" }
         }
       },
       "scenes": [

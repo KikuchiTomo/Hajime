@@ -243,6 +243,9 @@ pub struct Page {
     pub ops: Vec<Operation>,
     #[serde(default)]
     pub see: Vec<String>,
+    /// 機能が働く OS(mac・win・linux)．空なら，どの OS にも出す
+    #[serde(default)]
+    pub only: Vec<String>,
     #[serde(rename = "try")]
     pub try_input: Option<TryInput>,
     /// 一覧で書いた候補をツリー表示に置きかえない
@@ -303,6 +306,16 @@ impl Guide {
             source = source.replace(&format!("{{{{place.{name}}}}}"), title);
         }
         serde_json::from_str(&source)
+    }
+
+    /// この OS で働く機能のページだけにする
+    pub fn limit(&mut self, os: &str) {
+        self.pages
+            .retain(|page| page.only.is_empty() || page.only.iter().any(|only| only == os));
+        let shown: Vec<String> = self.pages.iter().map(|page| page.id.clone()).collect();
+        for page in &mut self.pages {
+            page.see.retain(|id| shown.contains(id));
+        }
     }
 
     /// name の選択肢を，values の順の，values にあるものだけにする
@@ -422,6 +435,17 @@ mod tests {
             .flatten()
             .flat_map(|section| section.rows)
             .find(|row| row.path == path && row.has_value())
+    }
+
+    #[test]
+    fn 働かない機能のページは出さない() {
+        for (os, shown) in [("win", true), ("linux", false), ("mac", false)] {
+            let mut guide = Guide::load().unwrap();
+            guide.limit(os);
+            assert_eq!(guide.page_index("games").is_some(), shown, "{os}");
+            let see = guide.pages.iter().flat_map(|page| &page.see);
+            assert!(see.into_iter().all(|id| guide.page_index(id).is_some()));
+        }
     }
 
     #[test]

@@ -237,6 +237,7 @@ pub fn open(
     options: Options,
 ) -> Option<Window> {
     let mut guide = Guide::load().ok()?;
+    guide.limit(if cfg!(windows) { "win" } else { "linux" });
     let choices = options.input.switch_choices();
     guide.offer(values::SWITCH, &choices.values);
     let guide = Rc::new(guide);

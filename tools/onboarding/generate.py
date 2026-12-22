@@ -16,6 +16,7 @@ Rust は同じ pages.json をビルドのときに埋め込む(settings::onboard
   show         既定がオフの機能で，設定に触れるまで仮に見せる値
   link・where   編集する設定の画面のページ(places の名前．設定の画面の --page に渡す識別子と同じ)．文の中では {{place.名前}} と書くと，ページの名前になる
   os           補足の文(all・mac・win・linux．linux が無ければ win)
+  only         機能が働く OS(mac・win・linux)．ほかの OS ではページを出さない
   vars         設定の値で変わる文字やウィンドウ({"of": 設定, "map": {値: 中身}} か {"value": 中身})．{{名前}} で場面に入れる
   settings の extra  キーボードによって出す選択肢(Windows と Linux．settings::app::input_source が決める)
   scenes       場面．when の設定に合う最初のものを使う．変換した所から始まる場面は，そこまでに打ったキーを from に書く
@@ -25,9 +26,9 @@ Rust は同じ pages.json をビルドのときに埋め込む(settings::onboard
   key          押すキー(Ctrl・Opt・toJa など共通の名前)
   m            入力中の文字．| で文節を分け，頭の * は選択中，~ は修正，? は誤変換の可能性，_ は読み
   c・sel・cur・after  確定した文字，選んだ範囲，入力位置(末尾からの字数)，後ろに続く文字
-  p            ウィンドウ(k が種類，a が候補，s が選択の位置，v が文字種，n が候補の全体の数，st が候補の先に出る丸の名前，
+  p            ウィンドウ(k が種類，a が候補，s が選択の位置，v が文字種，n が候補の全体の数，pos がページの先頭の候補の番号(1 から)，st が候補の先に出る丸の名前，
                mean が語の意味，ann が候補の札，det が候補の薄い説明，use が表現の指摘，
-               edit が打ち直している文節か，d が開いた丸の中身)．候補の中身は make onboarding-scenes が本物のとおりに書き込む
+               edit が打ち直している文節か，note が足元の知らせ，d が開いた丸の中身)．候補の中身は make onboarding-scenes が本物のとおりに書き込む
   mode・app・cap  入力モード，アプリの名前，場面の見出し
   ms・wait・meter  見せる時間，待つ時間，その設定の秒数だけ待つ
 """
@@ -123,7 +124,7 @@ def check_structure(guide: dict, fields: list[str]) -> list[str]:
                 errors.append(f"{name}: {setting} が {places[setting]} にもあります")
             places[setting] = name
         errors += [f"{name}: 関連するページ {other} がありません" for other in page.get("see", []) if other not in ids]
-        errors += [f"{name}: show の設定 {key} がありません" for key in page.get("show", {}) if key not in settings]
+        errors += [f"{name}: show の設定 {key} がありません" for key in page.get("show", {}) if key not in settings and key not in BUILT_IN]
         variables = page.get("vars", {})
         for key, variable in variables.items():
             if "value" not in variable and variable.get("of") not in settings and variable.get("of") not in BUILT_IN:
@@ -135,7 +136,7 @@ def check_structure(guide: dict, fields: list[str]) -> list[str]:
         if not page["scenes"] or not any("when" not in scene for scene in page["scenes"][-1:]):
             errors.append(f"{name}: 最後の場面には when を書きません")
         for scene in page["scenes"]:
-            errors += [f"{name}: when の設定 {key} がありません" for key in scene.get("when", {}) if key not in settings]
+            errors += [f"{name}: when の設定 {key} がありません" for key in scene.get("when", {}) if key not in settings and key not in BUILT_IN]
             for step in scene["steps"]:
                 errors += [f"{name}: 場面に知らない項目 {key}" for key in step if key not in STEP_KEYS]
                 if step.get("meter") not in (None, *settings):
