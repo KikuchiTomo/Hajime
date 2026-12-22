@@ -167,6 +167,24 @@ impl<E: Engine> EngineStore<E> {
         }
     }
 
+    /// 2 つの AI モデルの状態(変換に使うモデル・合議の相手．core の SettingsFields.modelStatusesName)．
+    /// 答えを読めないとき・この項目を知らない前の版のエンジンのときは None
+    pub fn model_statuses(&self) -> Option<(String, String)> {
+        const NAME: &str = "languageModelStatuses";
+        let response = self
+            .send(RequestBody::ReadSettingsFields {
+                names: vec![NAME.to_string()],
+                defaults: false,
+            })
+            .ok()?;
+        let ResponseBody::SettingsFields { values } = response else {
+            return None;
+        };
+        let fields = parse(&values).ok()?;
+        let status = |name: &str| Some(fields.get(NAME)?.get(name)?.as_str()?.to_string());
+        Some((status("main")?, status("second")?))
+    }
+
     /// 起動したときにエンジンが読めず，脇に置いた設定のファイルの名前(core の SettingsFields.setAsideFileName)．
     /// エンジンは設定の画面に一度だけ答える．無いとき・答えを読めないとき・この項目を知らない前の版のエンジンのときは None
     pub fn set_aside_file(&self) -> Option<String> {

@@ -49,6 +49,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.learned = learned
     }
 
+    /// 2 つの AI モデルの状態を読む処理を渡す(「情報」のページ)
+    func setModelStatuses(_ read: @escaping () -> LanguageModelStatuses) {
+        model.modelStatuses = read
+    }
+
     /// Jinen モデルを「自動」にしたときに，エンジンが起動のあとに決めた結果の名前(small・xsmall・使わない)を読む処理を渡す
     func setAutomaticJinenModel(_ read: @escaping () -> String?) {
         model.automaticJinenModel = read
@@ -155,6 +160,8 @@ final class SettingsModel: ObservableObject {
     var windowIsOpen = false { didSet { refreshLearned() } }
     /// Jinen モデルを「自動」にしたときに決めた大きさ．設定の画面の選択肢に添える
     var automaticJinenModel: (() -> String?)?
+    /// 2 つの AI モデルの状態(「情報」のページ)
+    var modelStatuses: (() -> LanguageModelStatuses)?
     let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "settings")
     /// 辞書の取り込み・バックアップ・CSV・決まりの一覧の読み書き(Windows のエンジンと同じもの)．無ければ辞書を取り込めない
     let files: (any SettingsFileHandling)?
