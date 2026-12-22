@@ -37,8 +37,9 @@ foreach ($mode in 'convert', 'live') {
         if (-not $case.Finished) { $crashed++; continue }
         # 組み立てが始まっていなければ数えない
         if (-not $case.Steps['打った'] -or $case.Steps['打った'] -match '^[a-z]+$') { $untested++; continue }
-        if (($case.Steps['次の 1 字'] + $case.Steps['確定した']) -match '豆|まめ|コオ|こお') { $returned++ }
+# 消したあとの欄には，あとから打った字だけがあるはず
+        if ($case.Steps['次の 1 字'] -notmatch '^[tｔ]$' -or $case.Steps['確定した'] -notmatch '^(図書館|としょかん)$') { $returned++ }
     }
-    Write-Host "結果 ${mode}: $Count 回のうち，落ちた $crashed，消えた文字が戻った $returned，組み立てが始まらず数えない $untested"
+    Write-Host "結果 ${mode}: $Count 回のうち，落ちた $crashed，あとから打った字だけにならなかった $returned，組み立てが始まらず数えない $untested"
     [pscustomobject]@{ Mode = $mode; Crashed = $crashed; Returned = $returned; Untested = $untested }
 }
