@@ -95,11 +95,14 @@ struct ConvertingArrowStyleScenarioTests {
 
     // MARK: - 変換マクロのショートカット
 
+    /// どのひな形の表でも，変換中に割り当ての無いキー(⌃Y)．⌃K は標準の表の「カタカナに」なので，表が先に使う
+    private static let freeShortcut = KeyStroke(.character("y"), control: true)
+
     private func macroHarness(_ change: (inout Settings) -> Void = { _ in }) -> Harness {
         var settings = DefaultSettings.settings
         settings.macros = [
-            ConversionMacro(id: Self.macroID, pattern: "「{text}」", shortcut: KeyStroke(.character("k"), control: true)),
-            ConversionMacro(id: Self.secondMacroID, pattern: "『{text}』", shortcut: KeyStroke(.character("k"), control: true)),
+            ConversionMacro(id: Self.macroID, pattern: "「{text}」", shortcut: Self.freeShortcut),
+            ConversionMacro(id: Self.secondMacroID, pattern: "『{text}』", shortcut: Self.freeShortcut),
         ]
         change(&settings)
         let converter = FakeConverter(["うつくしい": [("美しい", nil), ("美しき", nil)]], clauses: ["うつくしい": [("美しい", 5), ("美しき", 5)]])
@@ -112,7 +115,7 @@ struct ConvertingArrowStyleScenarioTests {
     @Test("ショートカットを押すと，選んでいる候補にマクロをかけた結果をその文節に採る．全文は確定しない．同じキーのマクロは上のものを使う")
     func shortcutAdoptsResult() {
         let harness = macroHarness()
-        harness.press(.character("k"), .control)
+        harness.press(.character("y"), .control)
         #expect(harness.marked.text == "「美しい」")
         #expect(harness.committed.isEmpty && harness.lattice != nil)
         harness.press(.enter)
@@ -123,7 +126,7 @@ struct ConvertingArrowStyleScenarioTests {
     func shortcutUsesSelectedCandidate() {
         let harness = macroHarness()
         harness.press(.space)
-        harness.press(.character("k"), .control)
+        harness.press(.character("y"), .control)
         #expect(harness.marked.text == "「美しき」")
     }
 
@@ -133,13 +136,13 @@ struct ConvertingArrowStyleScenarioTests {
             $0.macros[0].isEnabled = false
             $0.macros[1].isEnabled = false
         }
-        off.press(.character("k"), .control)
+        off.press(.character("y"), .control)
         #expect(off.marked.text == "美しい" && off.committed.isEmpty)
         let secondOnly = macroHarness { $0.macros[0].isEnabled = false }
-        secondOnly.press(.character("k"), .control)
+        secondOnly.press(.character("y"), .control)
         #expect(secondOnly.marked.text == "『美しい』")
         let allOff = macroHarness { $0.conversionMacros = false }
-        allOff.press(.character("k"), .control)
+        allOff.press(.character("y"), .control)
         #expect(allOff.marked.text == "美しい")
     }
 
@@ -150,11 +153,24 @@ struct ConvertingArrowStyleScenarioTests {
         settings.macros = [right]
         let conflict = ConversionMacros.conflict(of: right, in: settings.macros, keymap: settings.keymap)
         #expect(conflict == .keymap(.enterBranch))
-        let free = ConversionMacro(id: Self.secondMacroID, pattern: "『{text}』", shortcut: KeyStroke(.character("k"), control: true))
+        let free = ConversionMacro(id: Self.secondMacroID, pattern: "『{text}』", shortcut: Self.freeShortcut)
         #expect(ConversionMacros.conflict(of: free, in: [free], keymap: settings.keymap) == nil)
         let first = ConversionMacro(id: Self.macroID, pattern: "「{text}」", shortcut: free.shortcut)
         #expect(ConversionMacros.conflict(of: free, in: [first, free], keymap: settings.keymap) == .macro(id: Self.macroID))
         #expect(ConversionMacros.conflict(of: first, in: [first, free], keymap: settings.keymap) == nil)
+        for preset in KeymapPreset.allCases {
+            #expect(ConversionMacros.conflict(of: free, in: [free], keymap: preset.keymap) == nil, "\(preset)")
+        }
+    }
+
+    @Test("キー設定の表の「いつでも」の行も，マクロのショートカットより先に使う(標準の表の ⌃K は全文をカタカナにする)")
+    func anywhereRowWins() {
+        let shortcut = KeyStroke(.character("k"), control: true)
+        let macro = ConversionMacro(id: Self.macroID, pattern: "「{text}」", shortcut: shortcut)
+        #expect(ConversionMacros.conflict(of: macro, in: [macro], keymap: KeymapPreset.standard.keymap) == .keymap(.toKatakana))
+        let harness = macroHarness { $0.macros = [macro] }
+        harness.press(.character("k"), .control)
+        #expect(harness.marked.text == "ウツクシイ")
     }
 
     @Test("文字を打てなくなるキーはショートカットにできない．ショートカットは設定の読み書きで残る")
