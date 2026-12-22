@@ -10,9 +10,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $version = '0.6.0'
 $url = "https://github.com/KikuchiTomo/hajime-dictionary/releases/download/v$version/hajime-dictionary-$version.tar.gz"
-$expected = '5e8894aef6faf6e8b7c117c0faf01da66aa514cd081b5c2c61974aa575591d4b'
+$expected = 'd09f0ad7d66deb02c583927bdfb9150ad30b7b60ff921586d8334d64eb9b2a3a'
 # 展開した Dictionary\SHA256SUMS の SHA-256(BundledDictionary.expectedManifestSHA256 と同じ値)
-$manifest = 'b2eddd522dcdaec608346c07773fccddd73675e342f2a2e5e0b8a65e250cad90'
+$manifest = '0e7684688257ad57d2d14ca77ab137b4b7d2e2e6b66c7a1c8c084236ae198d1c'
 
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
 $directory = Join-Path $Output "hajime-dictionary-$version"
