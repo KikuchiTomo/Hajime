@@ -1278,7 +1278,7 @@ enum UIStrings {
         static let predictionFromCorrection = "修正後の読みからも予測"
         static let predictionDelay = "予測の待ち時間"
         static let predictionKeepsComposing = "予測の選択時に確定しない"
-        static let segmentEditEnterKeepsConverting = "再入力時の Enter で確定しない"
+        static let segmentEditEnterKeepsConverting = "文節の再入力時に確定しない"
         static let hiddenPredictions = "予測に表示しない語句"
         static let hiddenPredictionPlaceholder = "語句"
         static let hiddenPredictionsEmpty = "登録した語句はありません"
