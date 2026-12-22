@@ -5,6 +5,18 @@ import HajimeEngine
 import HajimeTestSupport
 import Testing
 
+/// リンクした辞書と取り込んだ辞書の代わり
+@MainActor
+private final class RegisteredWords: LinkedDictionaryReading, DictionaryLookup {
+    let entries: [UserDictionaryEntry]
+    private let imported: [DictionaryWord]
+    init(linked: [UserDictionaryEntry], imported: [DictionaryWord]) {
+        entries = linked
+        self.imported = imported
+    }
+    func words(reading: String, in dictionary: ImportedDictionary) -> [DictionaryWord] { imported.filter { $0.reading == reading } }
+}
+
 /// 本物の Zenzai で日本語の打ち間違いを直す．モデルが要るので，環境変数 HAJIME_ZENZAI_MODEL にモデルの場所があるときだけ動かす
 @Suite("日本語の打ち間違い(Zenzai)", .serialized, .enabled(if: ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"] != nil))
 @MainActor
@@ -69,6 +81,76 @@ struct ReadingCorrectionTests {
             }
         }
         #expect(marked(actions) == converter.candidates(for: expected).first?.text, "\(keys) → \(marked(actions) ?? "-")")
+    }
+
+    /// 登録した読みと，それを文の中で打ったキー．どれも，よく使う語と 1 打しか違わない
+    @Test("R-02: ユーザー辞書・リンクした辞書・取り込んだ辞書に登録した読みは，そのとおりに打てば直しも示しもしない", arguments: [
+        ("にっぽう", "日報 {date}", ["nippou", "nippouwokaku", "kyounonippouwokaku", "kinounonippouhakaita"]),
+        ("おつかれさ", "お疲れさまでした．", ["otukaresa", "otukaresatokaku", "kaigidehaotukaresawoiretekudasai"]),
+        ("よろしこ", "よろしくお願いします", ["yorosiko", "saigoniyorosikowoireru", "yorosikotokaku"]),
+        ("ごめんなさ", "申し訳ございません", ["gomennnasa", "gomennnasawotukau"]),
+        ("かいぎしす", "会議システム", ["kaigisisu", "kaigisisuwohiraku", "asitanokaigisisuha"]),
+    ])
+    func keepsRegistered(reading: String, word: String, typed: [String]) async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
+        let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
+        for source in ["ユーザー辞書", "リンク", "取り込み", "登録なし"] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
+            let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+            let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
+            var settings = DefaultSettings.settings
+            let entry = UserDictionaryEntry(reading: reading, word: word)
+            if source == "ユーザー辞書" { settings.userDictionary = [entry] }
+            if source == "取り込み" { settings.importedDictionaries = [ImportedDictionary(id: "e", name: "社内", wordCount: 1)] }
+            engine.apply(settings)
+            let linked = RegisteredWords(linked: source == "リンク" ? [entry] : [], imported: source == "取り込み" ? [DictionaryWord(reading: reading, word: word)] : [])
+            if source == "リンク" { engine.setLinkedDictionaryEntries([entry]) }
+            for keys in typed {
+                let store = FakeSettings(settings)
+                let converter = SupplementedConverter(engine.makeSession(), settings: store, calendar: FakeCalendar(), dictionaries: linked, linkedDictionaries: linked)
+                let session = InputSession(converter: converter, lexicon: FakeLexicon(), settings: store, typoService: service)
+                _ = live(session, keys)
+                var actions = session.settle(context: InputContext())
+                if let request = session.correctionRequest {
+                    session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+                }
+                actions += session.review(context: InputContext())
+                let corrected = actions.contains { if case .setMarkedText(let text) = $0 { text.segments.contains { $0.style == .correction } } else { false } }
+                let note = actions.compactMap { if case .showNote(let shown) = $0 { shown.text } else { nil } }.last
+                print("登録 \(source) \(keys): 直した=\(corrected) 案内=\(note ?? "-") 文=\(marked(actions) ?? "-")")
+                // 登録していないときの結果は，比べるために出すだけ(打ち間違いとして直してよい)
+                guard source != "登録なし" else { continue }
+                #expect(!corrected && note?.hasPrefix("もしかして") != true, "\(source) \(keys): \(note ?? "") \(marked(actions) ?? "-")")
+            }
+        }
+    }
+
+    @Test("R-02: 一度打ったとおりに確定した語(直されたら Esc で戻して確定)は，次に打っても直さない", arguments: [
+        "nippou", "otukaresa", "yorosiko", "kaigisisu", "kyounonippouwokaku", "hinasannha", "konotaipoha", "nakanodesu",
+    ])
+    func keepsCommitted(keys: String) async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
+        let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
+        let store = FakeSettings(DefaultSettings.settings)
+        let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: store, typoService: service,
+                                   rejections: SettingsCorrectionRejections(settings: store))
+        for time in 1...2 {
+            _ = live(session, keys)
+            var actions = session.settle(context: InputContext())
+            if let request = session.correctionRequest {
+                session.provideCorrections(await service.corrections(forKeys: request.keys, leftContext: request.leftContext))
+            }
+            actions += session.review(context: InputContext())
+            let corrected = actions.contains { if case .setMarkedText(let text) = $0 { text.segments.contains { $0.style == .correction } } else { false } }
+            let note = actions.compactMap { if case .showNote(let shown) = $0 { shown.text } else { nil } }.last
+            print("確定 \(time) 回目 \(keys): 直した=\(corrected) 案内=\(note ?? "-") 文=\(marked(actions) ?? "-")")
+            if time == 2 { #expect(!corrected, "\(keys)") }
+            if corrected { _ = session.handle(KeyEvent(.escape), context: InputContext()) }
+            _ = session.handle(KeyEvent(.enter), context: InputContext())
+        }
     }
 
     @Test("R-02: 修正レベルが「高」でも，直した名前は Esc で打ったままに戻り，確定すると覚えて，次から直さない", arguments: [
