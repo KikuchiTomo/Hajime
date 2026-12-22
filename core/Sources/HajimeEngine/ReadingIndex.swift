@@ -5,8 +5,9 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 /// 辞書の語を，読みの前方一致で引く索引(履歴が無くても，打った読みの続きの語を予測するため)．
 ///
 /// 同梱の辞書(azooKey の形式)の語ごとのファイル(louds/*.loudstxt3)から，読みの長さと値(コスト)で絞り，語として言い切れない活用の形(azooKey の予測変換と同じ判定 DicdataStore.isUsableForPrediction)を除いた語を集め，
-/// 読みの順に並べて 1 本の配列にする．読みは辞書と同じカタカナで持つ．引くときは 2 分探索で範囲を決め，その範囲から値の高い順に取る．
-/// 作るのに数秒かかるので，起動のあとで裏で作る(ReadingIndexBox)．作り終えるまでは使わない
+/// 読みの順に並べる．読みは辞書と同じカタカナで持つ．引くときは 2 分探索で範囲を決め，その範囲から値の高い順に取る．
+/// 作るには辞書の本文をすべて読む(数百 MB)ので，辞書を作るときに一緒に作ってファイルにしておき(DefaultSettings.readingIndexFileName)，
+/// 起動のときはメモリーに写さずファイルのまま引く．ファイルの無い辞書では，起動のあとで裏で作る(ReadingIndexBox)．用意できるまでは使わない
 struct ReadingIndex: Sendable {
     /// 索引の 1 語．読みと表記は blob の中の位置で持つ(語ごとに文字列を作らず，メモリを抑える)
     struct Slot: Sendable {
@@ -43,16 +44,79 @@ struct ReadingIndex: Sendable {
                                      minimumValue: DefaultSettings.predictionIndexMinimumValue)
     }
 
-    private let blob: [UInt8]
-    private let slots: [Slot]
+    /// ファイルの中身．どの値もリトルエンディアンで，見出し(headerBytes)・語の欄(slotBytes ずつ)・読みと表記の文字列の順に並ぶ．
+    /// 見出しは 印・形の版・Limits の 3 つの値・語の数・文字列のバイト数(4 バイトずつ)．形か，入れる語の決め方(Part)を変えたら formatVersion を上げる
+    let data: Data
+    let count: Int
+    private let textStart: Int
+    private let textBytes: Int
 
-    var count: Int { slots.count }
-    /// 索引が持つバイト数の目安(測るため)
-    var byteCount: Int { blob.count + slots.count * MemoryLayout<Slot>.stride }
+    private static let magic: UInt32 = 0x4952_4a48 // "HJRI"
+    private static let formatVersion: UInt32 = 1
+    private static let headerBytes = 28
+    private static let slotBytes = 20
 
-    private init(blob: [UInt8], slots: [Slot]) {
-        self.blob = blob
-        self.slots = slots
+    /// 索引が持つバイト数(測るため)
+    var byteCount: Int { data.count }
+
+    /// 作った索引(またはそのファイル)の中身から作る．形・版・語の条件が合わないか，位置が範囲の外を指すときは nil
+    init?(data: Data, limits: Limits = .standard) {
+        let parsed: (count: Int, textBytes: Int)? = data.withUnsafeBytes { raw in
+            guard raw.count >= Self.headerBytes else { return nil }
+            func word(_ index: Int) -> UInt32 { raw.loadUnaligned(fromByteOffset: index * 4, as: UInt32.self).littleEndian }
+            guard word(0) == Self.magic, word(1) == Self.formatVersion, word(2) == UInt32(clamping: limits.minimumReading),
+                  word(3) == UInt32(clamping: limits.maximumReading), word(4) == limits.minimumValue.bitPattern else { return nil }
+            let (count, textBytes) = (Int(word(5)), Int(word(6)))
+            guard raw.count == Self.headerBytes + count * Self.slotBytes + textBytes else { return nil }
+            for index in 0..<count {
+                let slot = Self.slot(raw, index)
+                guard Int(slot.start) + Int(slot.readingBytes) + Int(slot.wordBytes) <= textBytes else { return nil }
+            }
+            return (count, textBytes)
+        }
+        guard let parsed else { return nil }
+        self.data = data
+        count = parsed.count
+        textBytes = parsed.textBytes
+        textStart = Self.headerBytes + parsed.count * Self.slotBytes
+    }
+
+    private init(blob: [UInt8], slots: [Slot], limits: Limits) {
+        var data = Data(capacity: Self.headerBytes + slots.count * Self.slotBytes + blob.count)
+        func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        for value in [Self.magic, Self.formatVersion, UInt32(clamping: limits.minimumReading), UInt32(clamping: limits.maximumReading),
+                      limits.minimumValue.bitPattern, UInt32(slots.count), UInt32(blob.count)] { append(value) }
+        for slot in slots {
+            append(slot.start)
+            append(slot.readingBytes)
+            append(slot.wordBytes)
+            append(slot.value.bitPattern)
+            append(slot.leftID)
+            append(slot.rightID)
+            append(slot.middleID)
+            append(slot.readingCount)
+            append(UInt8(0))
+        }
+        data.append(contentsOf: blob)
+        self.data = data
+        count = slots.count
+        textBytes = blob.count
+        textStart = Self.headerBytes + slots.count * Self.slotBytes
+    }
+
+    private static func slot(_ raw: UnsafeRawBufferPointer, _ index: Int) -> Slot {
+        let base = headerBytes + index * slotBytes
+        func value<T: FixedWidthInteger>(_ offset: Int, _ type: T.Type) -> T { raw.loadUnaligned(fromByteOffset: base + offset, as: type).littleEndian }
+        return Slot(start: value(0, UInt32.self), readingBytes: value(4, UInt16.self), wordBytes: value(6, UInt16.self), readingCount: value(18, UInt8.self),
+                    value: Float(bitPattern: value(8, UInt32.self)), leftID: value(12, UInt16.self), rightID: value(14, UInt16.self), middleID: value(16, UInt16.self))
+    }
+
+    /// 辞書と一緒に作った索引のファイル(file)があれば，メモリーに写さずファイルのまま引く．無いか，形や条件が合わなければ，辞書の本文から作る
+    static func load(file: URL?, dictionaryDirectory: URL, limits: Limits = .standard) -> ReadingIndex? {
+        if let file, let data = try? Data(contentsOf: file, options: LanguageModelFile.readingOptions), let index = ReadingIndex(data: data, limits: limits) {
+            return index
+        }
+        return build(dictionaryDirectory: dictionaryDirectory, limits: limits)
     }
 
     /// 辞書のディレクトリ(louds/ を持つ)から作る．ファイルが読めなければ nil
@@ -62,7 +126,7 @@ struct ReadingIndex: Sendable {
         let files = names.filter { $0.hasSuffix(".loudstxt3") }.sorted().map { louds.appendingPathComponent($0, isDirectory: false) }
         guard !files.isEmpty else { return nil }
         let parts = ConcurrentWork.map(files) { Part(contentsOf: $0, limits: limits) }
-        return merged(parts)
+        return merged(parts, limits: limits)
     }
 
     /// 1 つのファイルから集めた語
@@ -155,7 +219,7 @@ struct ReadingIndex: Sendable {
     }
 
     /// 集めた語を 1 本にまとめ，読みの順に並べる．同じ読みと表記の語は，値の高いほうだけ残す
-    static func merged(_ parts: [Part]) -> ReadingIndex {
+    static func merged(_ parts: [Part], limits: Limits = .standard) -> ReadingIndex {
         var blob: [UInt8] = []
         blob.reserveCapacity(parts.reduce(0) { $0 + $1.blob.count })
         var slots: [Slot] = []
@@ -182,7 +246,7 @@ struct ReadingIndex: Sendable {
                 unique.append(slot)
             }
         }
-        return ReadingIndex(blob: blob, slots: unique)
+        return ReadingIndex(blob: blob, slots: unique, limits: limits)
     }
 
     /// 読み，続いて表記の順に比べる(同じなら 0)
@@ -206,20 +270,21 @@ struct ReadingIndex: Sendable {
         let key = Array(prefix.utf8)
         guard !key.isEmpty, limit > 0 else { return [] }
         let prefixCount = prefix.count
-        return blob.withUnsafeBufferPointer { bytes in
+        return data.withUnsafeBytes { raw in
+            let bytes = UnsafeRawBufferPointer(rebasing: raw[textStart..<textStart + textBytes])
             // key 以上で最初の語
             var low = 0
-            var high = slots.count
+            var high = count
             while low < high {
                 let middle = (low + high) / 2
-                let slot = slots[middle]
+                let slot = Self.slot(raw, middle)
                 let reading = bytes[Int(slot.start)..<Int(slot.start) + Int(slot.readingBytes)]
                 if reading.lexicographicallyPrecedes(key) { low = middle + 1 } else { high = middle }
             }
             var best: [(score: Double, index: Int)] = []
             var position = low
-            while position < slots.count {
-                let slot = slots[position]
+            while position < count {
+                let slot = Self.slot(raw, position)
                 guard Int(slot.readingBytes) >= key.count,
                       bytes[Int(slot.start)..<Int(slot.start) + key.count].elementsEqual(key) else { break }
                 position += 1
@@ -232,7 +297,7 @@ struct ReadingIndex: Sendable {
                 if best.count > limit { best.removeLast() }
             }
             return best.map { entry in
-                let slot = slots[entry.index]
+                let slot = Self.slot(raw, entry.index)
                 let start = Int(slot.start)
                 let readingEnd = start + Int(slot.readingBytes)
                 return Match(reading: String(decoding: bytes[start..<readingEnd], as: UTF8.self),
@@ -268,4 +333,19 @@ final class ReadingIndexBox: @unchecked Sendable {
 
     /// 作り終えるまで待つ．作っていなければすぐ戻る
     func wait() { group.wait() }
+}
+
+/// 辞書と一緒に配る索引のファイル(DefaultSettings.readingIndexFileName)を作る(辞書を作る道具が使う)
+public enum ReadingIndexFile {
+    public enum WriteError: Error {
+        case unreadableDictionary
+    }
+
+    /// 辞書のディレクトリ(louds/ を持つ)の本文から，アプリが起動のあとで作るものと同じ索引を作って書く．同じ辞書からは同じ中身になる
+    /// - Returns: 索引の語の数とバイト数
+    public static func write(dictionaryDirectory: URL, to file: URL) throws -> (words: Int, bytes: Int) {
+        guard let index = ReadingIndex.build(dictionaryDirectory: dictionaryDirectory), index.count > 0 else { throw WriteError.unreadableDictionary }
+        try index.data.write(to: file, options: .atomic)
+        return (index.count, index.byteCount)
+    }
 }

@@ -137,7 +137,7 @@ final class CompositionRoot {
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
                                                 fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                                 dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
-                                                searchModel: nil)
+                                                searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL)
         // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，裏で確かめて読み，
         // 読み終えたらその場で探索のデータを使う変換に切り替える(それまでは同梱の言語モデルだけで変換する)
         if let tables = Bundle.main.resourceURL?.appendingPathComponent(SearchTables.directoryName, isDirectory: true) {
