@@ -41,11 +41,18 @@ jobs:
           TYPING: ${{ matrix.typing }}
           NEXT: ${{ inputs.sign }}
         run: |
+          function Get-Package([scriptblock]$Download, [string]$Folder) {
+            foreach ($attempt in 1..4) {
+              Remove-Item $Folder -Recurse -Force -ErrorAction SilentlyContinue
+              & $Download
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Host "取れなかったのでやり直す ($attempt 回目)"; Start-Sleep (20 * $attempt)
+            }
+            throw "$Folder に取れません"
+          }
           $base = "$env:RUNNER_TEMP\base"; $next = "$env:RUNNER_TEMP\next"
-          if ($env:BASE -like 'v*') { gh release download $env:BASE -p 'Hajime-IME-*.msi' -D $base } else { gh run download $env:BASE -n package-windows -D $base }
-          if ($LASTEXITCODE -ne 0) { throw '前の版を取れません' }
-          gh run download $env:NEXT -n package-windows -D $next
-          if ($LASTEXITCODE -ne 0) { throw '新しい版を取れません' }
+          Get-Package { if ($env:BASE -like 'v*') { gh release download $env:BASE -p 'Hajime-IME-*.msi' -D $base } else { gh run download $env:BASE -n package-windows -D $base } } $base
+          Get-Package { gh run download $env:NEXT -n package-windows -D $next } $next
           Get-ChildItem $base, $next -Recurse -Filter *.msi | Get-FileHash | Format-List Path, Hash | Out-Host
           $files = @(Get-ChildItem $next -Recurse -Filter *.msi)
           $arguments = @{
