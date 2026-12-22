@@ -98,6 +98,12 @@ public enum ClauseSplitter {
                 append(word.text, word.readingCount, startsClause: false)
                 continue
             }
+            // 数の並びと単位は 1 つのまとまり(「3.14」「2026/12/23」「090-1234-5678」「50%」「10インチ」と切らない)
+            if usesExtendedRules, modern, let before, !parts.isEmpty,
+               continuesNumber(word, after: before, earlier: index >= 2 ? words[index - 2] : nil, following: words.indices.contains(index + 1) ? words[index + 1] : nil) {
+                append(word.text, word.readingCount, startsClause: false)
+                continue
+            }
             // 数のあとの助数詞(「二｜時半」「数｜回」「何｜本か」と切らない)
             if usesExtendedRules, let before, !parts.isEmpty, let lastOfBefore = before.text.last, isNumeral(String(lastOfBefore)), let counter = characters.first, counterKanji.contains(counter) {
                 append(word.text, word.readingCount, startsClause: false)
@@ -494,6 +500,40 @@ public enum ClauseSplitter {
         "は", "が", "を", "に", "で", "と", "へ", "も", "や", "の", "て", "から", "まで", "より", "には", "では", "とは", "にも", "でも", "へは", "への", "との", "での",
         "からの", "までの", "とも",
     ]
+    /// 数の途中か，数に付く単位・通貨の記号か．「.」「/」「-」などは文を区切る記号でもあるので，前後の語が英数字のときだけ数の中の記号とみる
+    /// - Parameters:
+    ///   - earlier: previous の前の語
+    ///   - following: word の次の語
+    private static func continuesNumber(_ word: Candidate.Word, after previous: Candidate.Word, earlier: Candidate.Word?, following: Candidate.Word?) -> Bool {
+        guard let first = word.text.first, let last = previous.text.last else { return false }
+        // 記号だけの語なら，続く語の頭とつながるかを見る(「3」「.」「14」)．記号に続きがある語(「-1」)は，その字を見る
+        if isAlphanumeric(last), numberJoiners.contains(first) {
+            guard let next = word.text.dropFirst().first ?? following?.text.first else { return false }
+            return joinsNumber(last, first, next)
+        }
+        // 前の語が数の中の記号(「.」)なら，続く英数字も同じまとまり
+        if numberJoiners.contains(last), previous.text.count == 1, let start = earlier?.text.last { return joinsNumber(start, last, first) }
+        if currencySigns.contains(last), isDigit(first) { return true }
+        guard isDigit(last) else { return false }
+        // 数だけの語に続く名詞は，助数詞か単位
+        return unitSigns.contains(first)
+            || (previous.text.allSatisfy(isDigit) && word.startsWithNoun && !word.startsWithParticle && !word.isFunctionWord)
+    }
+
+    /// 記号 joiner が，前後の字(before と after)を 1 つの数か識別子につなぐか．「_」は英数字どうし，ほかはどちらかが数字のとき
+    private static func joinsNumber(_ before: Character, _ joiner: Character, _ after: Character) -> Bool {
+        guard isAlphanumeric(before), isAlphanumeric(after) else { return false }
+        return joiner == "_" || joiner == "＿" || isDigit(before) || isDigit(after)
+    }
+
+    private static func isAlphanumeric(_ character: Character) -> Bool { Composition.isAlphanumeric(character) }
+    private static func isDigit(_ character: Character) -> Bool { isAlphanumeric(character) && character.isNumber }
+
+    /// 数の中に入る記号(小数点・桁区切り・日付・時刻・番号・式)と，識別子の「_」
+    private static let numberJoiners: Set<Character> = Set(".,/:-+*_．，／：－＋＊＿")
+    private static let currencySigns: Set<Character> = Set("$¥€£＄￥")
+    private static let unitSigns: Set<Character> = Set("%‰℃°％")
+
     /// 数だけの語か(「二」「数」「何」「十」「3」)
     private static func isNumeral(_ text: String) -> Bool {
         !text.isEmpty && text.allSatisfy { numeralCharacters.contains($0) || ($0.isASCII && $0.isNumber) || ($0.isNumber && $0.unicodeScalars.allSatisfy { (0xFF10...0xFF19).contains($0.value) }) }

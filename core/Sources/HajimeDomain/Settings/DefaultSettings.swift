@@ -304,6 +304,9 @@ public enum DefaultSettings {
     public static let minimumUnlikeJapaneseReadingLength = 2
     /// 打ったとおりに入れるメールアドレスや URL(TypedAddress)の長さの上限と，ドメインの最後の部分(「.jp」の jp)の最短の長さ
     public static let maximumTypedAddressLength = 200
+    /// 数字の混ざる英字の名前(「utf8」「arm64」)を，日本語のあとの名前(「きょうはv2」)と見分けて打ったとおりに入れるときの，英字のまとまりの長さの上限．
+    /// 語の見分けを使わない，つなぎの決まり(CodeValue.isTypedCode)
+    public static let maximumMixedNameLetters = 3
     public static let minimumTopLevelDomainLength = 2
     /// 1 回の見分けで，読みの中から英単語にする語の数の上限(「filewosaveshita」の file と save)
     public static let maximumWordsReadAsRomaji = 4

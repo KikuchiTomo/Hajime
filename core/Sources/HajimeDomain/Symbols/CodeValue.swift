@@ -35,12 +35,9 @@ public enum CodeValue {
               keys.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return false }
         let letters = keys.split(whereSeparator: \.isNumber)
         // 「n」は「ん」(本3冊)なので，子音とみなさない
-        guard letters.allSatisfy({ $0.count <= maximumMixedNameLetters }), let end = letters.last?.last else { return false }
+        guard letters.allSatisfy({ $0.count <= DefaultSettings.maximumMixedNameLetters }), let end = letters.last?.last else { return false }
         return !"aiueon".contains(end)
     }
-
-    /// 数字の混ざる英字の名前とみなす，英字のまとまりの長さの上限(「utf8」「arm64」)
-    private static let maximumMixedNameLetters = 3
 
     public static func candidates(for reading: String) -> [String] {
         let half = KanaWidth.halfwidthASCII(from: reading)
