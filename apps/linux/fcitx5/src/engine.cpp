@@ -620,7 +620,8 @@ void Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
     if (reconversion > 0) {
         const std::string selected = selectedText(inputContext, reconversion);
         if (!selected.empty()) {
-            const Field field(inputContext, 0, display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+            // 選んだ文字の前の文字は，読みを決める手がかりにする(3 のあとの「月」)
+            const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display), display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
             hajime_bridge_reconvert(bridge_, display, selected.c_str(), &field.context);
             apply(inputContext, display);
             return;

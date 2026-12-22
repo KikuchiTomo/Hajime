@@ -227,6 +227,10 @@ public final class InputSession {
     private var convertedFromEnglish: String?
     /// 再変換している元の文字．Esc で読みに戻さず，この文字のまま確定して元に戻す
     private var reconverting: String?
+    /// 再変換している文字の，変換に使っている読みのほかの読み(「君」の きみ)．その読みの候補も並べる
+    private var otherReadings: [String] = []
+    /// 確定済みの文字の読みを辞書から求めるもの(再変換)．nil なら，OS が読みを教えた文字とかなだけの文字に限る
+    private let surfaceReadings: (any SurfaceReadingLookup)?
     /// 組み立てを始めたときの，入力位置の前の文字列(打ち間違いの訂正の手がかり)
     private var compositionLeftContext: String?
     /// 打鍵が止まったときに読み全体を英単語として確定させる前の読み．止まったところが語の終わりとは限らないので，
@@ -360,11 +364,13 @@ public final class InputSession {
                 rejections: (any CorrectionRejectionRecording)? = nil, predictionHiding: (any PredictionHiding)? = nil,
                 usageDictionary: (any UsageDictionaryProviding)? = nil, palette: PaletteServices? = nil, calendar: (any CalendarReading)? = nil,
                 scorer: (any CandidateScoring)? = nil, fusing: (any CandidateFusing)? = nil, corrections: (any CorrectionLedgerStoring)? = nil,
+                surfaceReadings: (any SurfaceReadingLookup)? = nil,
                 exactWords: ExactWordPlacement? = .standard, takesToolKeysInDirectMode: Bool = DefaultSettings.takesToolKeysInDirectMode, now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.now = now
         self.exactWords = exactWords
         self.takesToolKeysInDirectMode = takesToolKeysInDirectMode
         self.correctionRecorder = if let corrections, let calendar { CorrectionRecorder(store: corrections, calendar: calendar) } else { nil }
+        self.surfaceReadings = surfaceReadings
         self.scorer = scorer
         self.fusing = fusing
         self.paletteServices = palette
@@ -2568,6 +2574,10 @@ public final class InputSession {
             lattice = builder.addingCorrection(lattice, correctedReading: suggested.conversionReading, reading: composition.conversionReading)
             lattice.focusedIndex = lattice.initialFocus(focus)
         }
+        if !otherReadings.isEmpty {
+            lattice = builder.addingOtherReadings(lattice, otherReadings: otherReadings, reading: composition.conversionReading)
+            lattice.focusedIndex = lattice.initialFocus(focus)
+        }
         return addingRereading(to: lattice, builder: builder, focus: focus)
     }
 
@@ -3122,7 +3132,7 @@ public final class InputSession {
         }
         let isWord = switch candidate.origin {
         case .userDictionary, .association, .symbol, .emoji, .variant, .asTyped, .command: true
-        case .engine, .correction, .romajiReading, .sentencePart, .combined: false
+        case .engine, .correction, .romajiReading, .otherReading, .sentencePart, .combined: false
         }
         return [.init(candidate.text, isWord: isWord)]
     }
@@ -3236,6 +3246,7 @@ public final class InputSession {
         convertedFromEnglish = nil
         typedBeforeEnglishWord = nil
         reconverting = nil
+        otherReadings = []
         forcedBoundaries = []
         splitMode = false
         inlineEdit = nil
@@ -3466,6 +3477,21 @@ public final class InputSession {
             let index = offset < DefaultSettings.typedAlternativeCount ? min(1 + offset, candidates.count) : candidates.count
             candidates.insert(candidate, at: index)
             annotations.insert(PanelBuilder.asTypedNote, at: index)
+        }
+        // 再変換の別の読みの文も並べる．読みごとの上位は第 1 候補のすぐ後ろに，残りは末尾に置く
+        var front = 1
+        for other in otherReadings {
+            let added = converter.listCandidates(for: other)
+                .filter { candidate in candidate.readingCount == other.count && candidate.commandID == nil && candidate.origin != .emoji
+                    && !candidates.contains { $0.text == candidate.text } }
+                .map { Candidate(text: $0.text, readingCount: whole, origin: .otherReading) }
+            let top = LatticeBuilder.otherReadingLeads(added)
+            candidates.insert(contentsOf: top, at: min(front, candidates.count))
+            annotations.insert(contentsOf: top.map { _ in nil }, at: min(front, annotations.count))
+            front += top.count
+            let rest = added.filter { candidate in !top.contains { $0.text == candidate.text } }
+            candidates += rest
+            annotations += rest.map { _ in nil }
         }
         // 「nn」のあとの母音を な行に読み替えた読み(konnichiha → こんにちは)の文を，2 番目に「修正」の印を付けて並べる．
         // 分岐図では該当の文節に入れる(initialLattice)．一覧でも選べるようにする．1 番目は打ったとおりの読みのまま
@@ -3794,6 +3820,7 @@ public final class InputSession {
         var heldReading: Composition?
         var typedLiteral: Composition?
         var reconverting: String?
+        var otherReadings: [String] = []
         var convertedFromEnglish: String?
         var rereading: RereadingState
         /// 置いてあった閉じ括弧
@@ -3857,7 +3884,7 @@ public final class InputSession {
     /// 確定する前の入力の状態を覚える．確定で学んだ語があるかは確定してから足す
     private func commitSnapshot() -> CommitSnapshot {
         CommitSnapshot(phase: phase, composition: composition, forcedBoundaries: forcedBoundaries, conversionHistory: conversionHistory,
-                       heldReading: heldReading, typedLiteral: typedLiteral, reconverting: reconverting, convertedFromEnglish: convertedFromEnglish,
+                       heldReading: heldReading, typedLiteral: typedLiteral, reconverting: reconverting, otherReadings: otherReadings, convertedFromEnglish: convertedFromEnglish,
                        rereading: rereading, closers: pendingClosers)
     }
 
@@ -3870,6 +3897,7 @@ public final class InputSession {
         heldReading = snapshot.heldReading
         typedLiteral = snapshot.typedLiteral
         reconverting = snapshot.reconverting
+        otherReadings = snapshot.otherReadings
         convertedFromEnglish = snapshot.convertedFromEnglish
         rereading = snapshot.rereading
         pendingClosers = snapshot.closers
@@ -5423,6 +5451,7 @@ public final class InputSession {
         convertedFromEnglish = nil
         // 再変換の一部を確定したので，Esc で元の文字に戻すと確定した部分と重なる．元の文字には戻さない
         reconverting = nil
+        otherReadings = []
         phase = .lattice(lattice)
         return KeyResult(handled: true, actions: [.commit(spaced(Self.pieces(of: first.selected)))] + render(context: context))
     }
@@ -5498,7 +5527,8 @@ public final class InputSession {
     }
 
     /// 再変換．入力先で選んでいる確定済みの文字(text)を読みに戻して変換し，分岐図か一覧を出す．
-    /// 読み(reading)はアプリ側が OS の機能で求めて渡す．渡されなければ transcriber で求める．どちらも無ければ，かなだけの文字に限り，その文字を読みにする．
+    /// 読み(reading)はアプリ側が OS の機能で求めて渡す．渡されなければ transcriber で求める．どちらも無ければ，かなだけの文字はその文字を読みにし，
+    /// ほかの文字は同梱の辞書から求める(surfaceReadings)．
     /// 読みが求められない・長すぎる・組み立て中なら何もしない．Esc で元の文字に戻す(reconverting)
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
@@ -5510,18 +5540,43 @@ public final class InputSession {
         withReading {
             undoableCommit = nil
             guard !hasComposition, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
-            let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? text)
-            guard !reading.isEmpty, reading.count <= DefaultSettings.maximumReconversionLength,
-                  reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0 == "ー" }) else { return [] }
+            let supplied = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? text)
+            // OS の読みがかなでない(読みを求められない)ときは，同梱の辞書から求める
+            let readings = Self.isKanaReading(supplied) ? [SurfaceReading(reading: supplied)]
+                : surfaceReadings?.readings(of: text, after: context.precedingText ?? "") ?? []
+            guard let first = readings.first, !first.reading.isEmpty, first.reading.count <= DefaultSettings.maximumReconversionLength else { return [] }
             // 英数のとき(入力メニューから)は，候補を選ぶキーが効くよう日本語にする
             let modeActions: [ClientAction] = mode == .direct ? [.selectMode(.japanese)] : []
             mode = .japanese
             composition = newComposition()
-            composition.insertKana(reading)
+            insertReading(first.reading)
+            if !Self.isKanaReading(supplied) {
+                // 選んだ文字そのものを 1 番目に置く(ほかの候補を選びに来ているので，何を選び直しているかを見せる)．
+                // ほかの読みの候補も並べる
+                let reading = composition.conversionReading
+                sentenceKeptInConversion = (Candidate(text: text, readingCount: reading.count, origin: .sentencePart, words: first.words), reading)
+                otherReadings = readings.dropFirst().map(\.reading).filter { $0.count <= DefaultSettings.maximumReconversionLength }
+            }
             let result = convert(withoutLearning: false, context: context)
             // 変換に入れなかった(読みのまま)ときも，Esc で元の文字に戻せるようにする
             reconverting = text
             return modeActions + result.actions
+        }
+    }
+
+    /// かなだけの読みか
+    private static func isKanaReading(_ reading: String) -> Bool {
+        !reading.isEmpty && reading.unicodeScalars.allSatisfy { (0x3041...0x3096).contains($0.value) || $0 == "ー" }
+    }
+
+    /// 読みを組み立て中の文字に入れる．英数字と記号は，打ったときと同じく，かなでない字として入れる
+    private func insertReading(_ reading: String) {
+        var rest = reading[...]
+        while let first = rest.first {
+            let isKana = Self.isKanaReading(String(first))
+            let part = rest.prefix { Self.isKanaReading(String($0)) == isKana }
+            if isKana { composition.insertKana(String(part)) } else { composition.insertLiteral(String(part)) }
+            rest = rest.dropFirst(part.count)
         }
     }
 
