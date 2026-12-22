@@ -93,6 +93,8 @@ struct SentenceEndingTests {
         #expect(!SentenceEnding.isRival(morning, of: city, reading: "あさか"))
         let yesterday = Candidate(text: "昨日さ", readingCount: 4, origin: .engine(id: 6)), function = Candidate(text: "機能さ", readingCount: 4, origin: .engine(id: 7))
         #expect(SentenceEnding.isRival(yesterday, of: function, reading: "きのうさ"))
+        let name = Candidate(text: "いちよ", readingCount: 3, origin: .engine(id: 8)), one = Candidate(text: "一よ", readingCount: 3, origin: .engine(id: 9))
+        #expect(!SentenceEnding.isRival(one, of: name, reading: "いちよ"))
         // 終わりを別の品詞に切った文(高 + いわ)でも，字が同じなら比べる
         #expect(SentenceEnding.isRival(sentence([Word(text: "高", readingCount: 2), Word(text: "いわ", readingCount: 2, endsWithInflectedWord: true)]), of: rock, reading: "たかいわ"))
         let added = SentenceEnding.appending("わ", to: sentence([high]))
