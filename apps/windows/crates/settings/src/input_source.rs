@@ -32,8 +32,9 @@ pub trait Desktop {
     fn framework(&self) -> Option<Framework>;
     /// 今の一覧に Hajime IME が入っているか．読めなければ None
     fn contains(&self, framework: Framework) -> Option<bool>;
-    /// 動いているデスクトップが Hajime IME を知っているか(パッケージを入れたあとにログインし直したか)
-    fn is_known(&self, framework: Framework) -> bool;
+    /// 動いているデスクトップが Hajime IME を知らないと答えたか(パッケージを入れたあとに，ログインし直していない)．
+    /// 忙しくて答えないときは false(使えるのに，ログインし直すよう案内しない)
+    fn is_unknown(&self, framework: Framework) -> bool;
     /// 一覧の終わりに Hajime IME を加える．書けなければ false
     fn append(&self, framework: Framework) -> bool;
     /// Hajime IME に切り替える．切り替えられなくても，利用者がキーで切り替えられる
@@ -46,10 +47,10 @@ pub fn status(desktop: &dyn Desktop) -> Status {
         return Status::Unknown;
     };
     match desktop.contains(framework) {
-        Some(true) if desktop.is_known(framework) => Status::Added(framework),
-        Some(true) => Status::NeedsLogin(framework),
+        Some(true) if desktop.is_unknown(framework) => Status::NeedsLogin(framework),
+        Some(true) => Status::Added(framework),
         // Fcitx 5 は，まだ知らない入力メソッドをグループに加えられない
-        Some(false) if framework == Framework::Fcitx5 && !desktop.is_known(framework) => {
+        Some(false) if framework == Framework::Fcitx5 && desktop.is_unknown(framework) => {
             Status::NeedsLogin(framework)
         }
         Some(false) => Status::Missing(framework),
@@ -67,7 +68,7 @@ pub fn add(desktop: &dyn Desktop) -> Status {
     if !desktop.append(framework) || desktop.contains(framework) != Some(true) {
         return Status::Failed(framework);
     }
-    if !desktop.is_known(framework) {
+    if desktop.is_unknown(framework) {
         return Status::NeedsLogin(framework);
     }
     desktop.select(framework);
@@ -127,8 +128,8 @@ mod tests {
             let wanted = (ENTRY.0.to_owned(), ENTRY.1.to_owned());
             entries.as_ref().map(|entries| entries.contains(&wanted))
         }
-        fn is_known(&self, _: Framework) -> bool {
-            self.known
+        fn is_unknown(&self, _: Framework) -> bool {
+            !self.known
         }
         fn append(&self, _: Framework) -> bool {
             if self.writable {
