@@ -18,13 +18,7 @@ struct ReconversionScenarioTests {
     func requestsSelection() {
         let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
         #expect(session.handle(KeyEvent(.henkan), context: InputContext()).actions == [.requestReconversion])
-        // ⌃⇧R は macOS だけ．Windows と Linux ではアプリに渡す(ブラウザーの再読み込みなど)
-        let shortcut = session.handle(KeyEvent(.character("r"), modifiers: [.control, .shift]), context: InputContext())
-        #if os(macOS)
-        #expect(shortcut.actions == [.requestReconversion])
-        #else
-        #expect(!shortcut.handled && shortcut.actions.isEmpty)
-        #endif
+        #expect(session.handle(KeyEvent(.character("r"), modifiers: [.control, .shift]), context: InputContext()).actions == [.requestReconversion])
         _ = session.handle(KeyEvent(.character("k")), context: InputContext())
         #expect(!session.handle(KeyEvent(.henkan), context: InputContext()).actions.contains(.requestReconversion))
     }
@@ -54,6 +48,15 @@ struct ReconversionScenarioTests {
         #expect(session.reconvert("", reading: "", context: InputContext()).isEmpty)
         let long = String(repeating: "あ", count: DefaultSettings.maximumReconversionLength + 1)
         #expect(session.reconvert(long, reading: long, context: InputContext()).isEmpty)
+        // かなも漢字も無い文字は，読みがあっても変換し直さない(キーをアプリに渡す)
+        for text in ["Google", "let x = 1", "123", "・", "A・B"] {
+            #expect(session.reconvert(text, reading: "ぐーぐる", context: InputContext()).isEmpty)
+        }
         #expect(!session.isComposing)
+    }
+
+    @Test("かなか漢字が 1 字でもあれば変換し直せる", arguments: ["漢", "佐々木", "あ", "カ", "ｶﾅ", "Tシャツ", "〆"])
+    func reconvertible(text: String) {
+        #expect(ReconvertibleText.contains(text))
     }
 }

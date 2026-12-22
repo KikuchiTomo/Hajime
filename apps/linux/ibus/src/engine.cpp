@@ -380,7 +380,7 @@ std::optional<HajimeRect> anchorFor(HajimeEngine *self, uint32_t display) {
     return display == HAJIME_DISPLAY_WINDOW || display == HAJIME_DISPLAY_POPUP ? *self->start : std::nullopt;
 }
 
-void apply(HajimeEngine *self, uint32_t display);
+bool apply(HajimeEngine *self, uint32_t display);
 
 // 候補のウィンドウは，入力中の文字の頭(組み立てを始めたときの入力位置)にそろえる．変換して文節を選んでいるあいだは，
 // カーソルを選んでいる文節に置いてあるので，アプリが知らせるカーソルの位置にそろえる
@@ -510,8 +510,9 @@ void cancelWake(HajimeEngine *self) {
     }
 }
 
-// 直前の要求の結果(確定・入力中の文字・再変換の求め)を入力欄に反映し，続きの wake を予約する
-void apply(HajimeEngine *self, uint32_t display) {
+// 直前の要求の結果(確定・入力中の文字・再変換の求め)を入力欄に反映し，続きの wake を予約する．
+// 再変換を頼まれたのに始められなかった(選んでいる文字が無い・変換し直せない)ときは false
+bool apply(HajimeEngine *self, uint32_t display) {
     auto *engine = IBUS_ENGINE(self);
     // 入力中の予測を確定した直後に戻すとき，入力位置の前の文字を消してから入力中の文字にする
     const uint32_t replaced = hajime_bridge_replaced_length(bridge);
@@ -586,7 +587,7 @@ void apply(HajimeEngine *self, uint32_t display) {
             const Field field(self, 0, anchorFor(self, display));
             hajime_bridge_reconvert(bridge, display, selected.c_str(), &field.context);
             apply(self, display);
-            return;
+            return hajime_bridge_is_composing(bridge, display) != 0;
         }
     }
     if (display == HAJIME_DISPLAY_WINDOW) {
@@ -599,6 +600,7 @@ void apply(HajimeEngine *self, uint32_t display) {
     if (wake != 0) {
         self->wakeSource = g_timeout_add(wake, onWake, self);
     }
+    return reconversion == 0;
 }
 
 void resetAnchors(HajimeEngine *self) {
@@ -670,8 +672,9 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
     const int handled = hajime_bridge_key(bridge, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
                                           modifiers(state), code->keypad ? 1 : 0, keycode, time, &field.context);
-    apply(self, display);
-    return handled != 0 ? TRUE : FALSE;
+    // 再変換を始められなければ，キーをアプリに渡す(Ctrl+Shift+R などをアプリで使えるように．Windows・macOS と同じ)
+    const bool applied = apply(self, display);
+    return handled != 0 && applied ? TRUE : FALSE;
 }
 
 // 入力先になった

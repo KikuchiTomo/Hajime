@@ -5479,7 +5479,7 @@ public final class InputSession {
 
     /// 再変換．入力先で選んでいる確定済みの文字(text)を読みに戻して変換し，分岐図か一覧を出す．
     /// 読み(reading)はアプリ側が OS の機能で求めて渡す．渡されなければ transcriber で求める．
-    /// 読みが求められない・長すぎる・組み立て中なら何もしない．Esc で元の文字に戻す(reconverting)
+    /// 読みが求められない・長すぎる・かなも漢字も無い・組み立て中なら何もしない(アプリ側は，始まらなければキーをアプリに渡す)．Esc で元の文字に戻す(reconverting)
     public func reconvert(_ text: String, reading given: String? = nil, transcriber: (any ReadingTranscribing)? = nil,
                           context: InputContext) -> [ClientAction] {
         guard !context.isSecure else { return leaveForSecureField() }
@@ -5489,7 +5489,7 @@ public final class InputSession {
     private func reconvertInField(_ text: String, reading given: String?, transcriber: (any ReadingTranscribing)?, context: InputContext) -> [ClientAction] {
         withReading {
             undoableCommit = nil
-            guard !hasComposition, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength else { return [] }
+            guard !hasComposition, !text.isEmpty, text.count <= DefaultSettings.maximumReconversionLength, ReconvertibleText.contains(text) else { return [] }
             let reading = KanaWidth.hiragana(from: given ?? transcriber?.reading(of: text) ?? "")
             guard !reading.isEmpty, reading.count <= DefaultSettings.maximumReconversionLength,
                   reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0 == "ー" }) else { return [] }
