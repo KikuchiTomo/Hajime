@@ -810,6 +810,8 @@ public enum DefaultSettings {
     public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前
     public static let termDictionaryFileName = "terms.tsv"
+    /// 同梱の辞書の中の，予測に使う読みの索引(ReadingIndex)のファイルの名前
+    public static let readingIndexFileName = "reading-index.bin"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする
     public static let termWordCost: Float = -10
     /// 読みが通常の辞書の語と重なる専門用語の語の点数(TermWord.Overlap)．同じ読みのふだんの語(「しかん」の 士官)を押しのけたり，

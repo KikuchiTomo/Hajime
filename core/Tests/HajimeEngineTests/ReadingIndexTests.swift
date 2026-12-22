@@ -1,4 +1,5 @@
 import Foundation
+import HajimeDomain
 @testable import HajimeEngine
 import KanaKanjiConverterModuleWithDefaultDictionary
 import Testing
@@ -40,7 +41,7 @@ struct ReadingIndexTests {
     private static func index(_ sections: [Data], limits: ReadingIndex.Limits = limits) -> ReadingIndex {
         var part = ReadingIndex.Part()
         file(sections).withUnsafeBytes { part.append($0, limits: limits) }
-        return ReadingIndex.merged([part])
+        return ReadingIndex.merged([part], limits: limits)
     }
 
     private static let sample: [Data] = [
@@ -120,5 +121,47 @@ struct ReadingIndexTests {
             let counted = bytes.withUnsafeBufferPointer { ReadingIndex.Part.characterCount(of: $0) }
             #expect(counted == String(decoding: bytes, as: UTF8.self).count)
         }
+    }
+
+    private static func results(_ index: ReadingIndex) -> [[ReadingIndex.Match]] {
+        ["シュ", "シュン", "シュンカ", "シュンカシ", "タベ", ""].map { index.matches(prefix: $0, limit: 10, lengthPenalty: 1, minimumScore: -.infinity) }
+    }
+
+    @Test("ファイルに書いて読み直しても，作った索引と同じ語を同じ順に返す．条件が違うか，壊れたものは使わない")
+    func readsWrittenData() throws {
+        let index = Self.index(Self.sample)
+        let read = try #require(ReadingIndex(data: index.data, limits: Self.limits))
+        #expect(read.count == index.count && read.data == index.data)
+        #expect(Self.results(read) == Self.results(index))
+        #expect(ReadingIndex(data: index.data, limits: .init(minimumReading: 4, maximumReading: 20, minimumValue: -13)) == nil)
+        #expect(ReadingIndex(data: Data(), limits: Self.limits) == nil)
+        #expect(ReadingIndex(data: index.data.dropLast(), limits: Self.limits) == nil)
+        // 形の版・語の数・最初の語の位置(見出しの 28 バイトのあと)を，それぞれ範囲の外の値にする
+        for offset in [4, 20, 28] {
+            var broken = index.data
+            broken.replaceSubrange(offset..<offset + 4, with: [0xff, 0xff, 0xff, 0x7f])
+            #expect(ReadingIndex(data: broken, limits: Self.limits) == nil)
+        }
+    }
+
+    @Test("辞書に索引のファイルがあれば使い，無いか壊れていれば辞書の本文から同じ索引を作る")
+    func loadsFileOrBuilds() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reading-index-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("louds"), withIntermediateDirectories: true)
+        let text = directory.appendingPathComponent("louds/シ0.loudstxt3")
+        try Self.file(Self.sample).write(to: text)
+        let file = directory.appendingPathComponent(DefaultSettings.readingIndexFileName)
+        let built = try #require(ReadingIndex.load(file: file, dictionaryDirectory: directory))
+        #expect(try ReadingIndexFile.write(dictionaryDirectory: directory, to: file).words == built.count)
+        #expect(try Data(contentsOf: file) == built.data)
+        try Data("abc".utf8).write(to: file)
+        #expect(ReadingIndex.load(file: file, dictionaryDirectory: directory)?.data == built.data)
+        // 本文を消しても引けるので，ファイルのほうを使っている
+        _ = try? FileManager.default.removeItem(at: file)
+        try built.data.write(to: file)
+        try FileManager.default.removeItem(at: text)
+        #expect(ReadingIndex.load(file: file, dictionaryDirectory: directory)?.data == built.data)
+        #expect(ReadingIndex.load(file: nil, dictionaryDirectory: directory) == nil)
     }
 }

@@ -35,6 +35,8 @@ public struct BundledDictionary: Sendable, Equatable {
     public let url: URL
     /// 専門用語の辞書(R-29)のファイル．一覧にあって確かめたときだけ持つ(v0.5.0 より前の辞書には無い)
     public let termDictionaryURL: URL?
+    /// 予測に使う読みの索引(ReadingIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.0 より前の辞書には無い)
+    public let readingIndexURL: URL?
 
     /// ディレクトリを確かめてから作る．一覧かファイルのどれかが合わなければ使わない
     public static func verified(at directory: URL) throws(VerificationError) -> BundledDictionary {
@@ -73,9 +75,11 @@ public struct BundledDictionary: Sendable, Equatable {
             let failures = ConcurrentWork.map(entries.map(Entry.init)) { entry in check(entry, in: directory) }
             if let failure = failures.lazy.compactMap({ $0 }).first { throw failure }
         }
-        let terms = entries.contains { $0.path == DefaultSettings.termDictionaryFileName }
-            ? directory.appendingPathComponent(DefaultSettings.termDictionaryFileName, isDirectory: false) : nil
-        return (BundledDictionary(url: directory, termDictionaryURL: terms), recording ? record : nil)
+        func listed(_ name: String) -> URL? {
+            entries.contains { $0.path == name } ? directory.appendingPathComponent(name, isDirectory: false) : nil
+        }
+        return (BundledDictionary(url: directory, termDictionaryURL: listed(DefaultSettings.termDictionaryFileName),
+                                  readingIndexURL: listed(DefaultSettings.readingIndexFileName)), recording ? record : nil)
     }
 
     /// 一覧にあるすべてのファイルの属性をまとめた記録．属性を読めないファイルがあれば nil(記録を使わずに確かめる)．
