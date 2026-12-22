@@ -29,10 +29,10 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "pythonがすごい")
     }
 
-    @Test("R-02: OS のスペルチェッカーだけが知る語(sri)を英字で見せても，打ち間違いの見直しでは，打ったキーの全体を日本語として読み直す", arguments: [true, false])
+    @Test("R-02: OS のスペルチェッカーだけが知る語(sri)を英字で見せても，打ち間違いの見直しでは，打ったキーの全体を日本語として読み直し，自動では直さずに示す", arguments: [true, false])
     func reviewsThroughSpellCheckerOnlyWord(isListed: Bool) {
-        let converter = FakeConverter(["がくせいでした": [("学生でした", nil)], "がくsriでした": [("学sriでした", nil)]])
-        converter.scores = ["がくsりでした": -80, "がくでーたでした": -20, "がくせいでした": -12]
+        let converter = FakeConverter(["がくせいでした": [("学生でした", nil)], "がくsriでした": [("がくsriでした", nil)]])
+        converter.scores = ["がくでーたで": -15, "がくでーたでした": -20]
         converter.corrections["gakusridesita"] = [
             ReadingCorrection(keys: "gakuseidesita", reading: "ガクセイデシタ", score: -10, cost: 1),
             ReadingCorrection(keys: "gakusridesita", reading: KanaWidth.katakana(from: "がくsりでした"), score: -40, cost: 0),
@@ -42,7 +42,8 @@ struct EnglishMixedScenarioTests {
         let harness = Harness(converter: converter, lexicon: lexicon)
         harness.type("gakusridesita")
         harness.settle()
-        #expect(harness.marked.text == (isListed ? "学sriでした" : "学生でした"))
+        #expect(harness.marked.text == "がくsriでした")
+        #expect((harness.note?.contains("もしかして") ?? false) == !isListed)
     }
 
     // MARK: - 英単語の綴りをそのまま打ったとき
