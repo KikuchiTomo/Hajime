@@ -153,8 +153,8 @@ public enum LegacyKeySettings {
         return try? JSONDecoder().decode(type, from: data)
     }
 
-    static func encode(_ keymap: Keymap) -> JSONValue? {
-        guard let data = try? JSONEncoder().encode(keymap) else { return nil }
+    static func encode(_ value: some Encodable) -> JSONValue? {
+        guard let data = try? JSONEncoder().encode(value) else { return nil }
         return try? JSONDecoder().decode(JSONValue.self, from: data)
     }
 }
