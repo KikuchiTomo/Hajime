@@ -78,7 +78,7 @@ enum ExampleFlow {
             let store = StaticSettings(settings)
             let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
             let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                                    commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
+                                                                    frequencies: EnglishTermCheck.frequencies), terms: englishTerms)
             let calendar = SystemCalendar(clock: { Date() })
             // 前の例で学習した語を次の例に持ち込まない
             let engineSession = engine.makeEvaluationSession()
@@ -102,7 +102,8 @@ enum ExampleFlow {
                     waitFor { await probe.waitUntilQuiet(limit: 60_000) }
                     steps.append("\(character == " " ? "Space" : String(character))  \(screen.text)")
                 } else {
-                    _ = probe.press(.character(character), character.isUppercase ? .shift : [])
+                    let modifiers: KeyEvent.Modifiers = character.isUppercase ? .shift : []
+                    _ = probe.press(.character(character), modifiers)
                 }
             }
             waitFor { await probe.waitUntilQuiet(limit: 60_000) }
