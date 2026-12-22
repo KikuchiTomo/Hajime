@@ -6,12 +6,13 @@ struct AssociationSection: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        Section {
-            ResettableToggle(model: model, title: UIStrings.Association.enabled, keyPath: \.association)
-            ResettableToggle(model: model, title: UIStrings.Association.hint, keyPath: \.showsAssociationHint)
+        Section(UIStrings.Arrange.associative) {
+            ResettableToggle(model: model, title: UIStrings.Arrange.associationEnabled, keyPath: \.association, name: UIStrings.Association.enabled)
+            ResettableToggle(model: model, title: UIStrings.Arrange.associationHint, keyPath: \.showsAssociationHint, name: UIStrings.Association.hint)
                 .disabled(model, unless: \.association)
             DetailsRows(model: model, details: .association, changes: [SettingsChange(\.associationLimit), SettingsChange(\.associationDictionaries)]) {
-                ResettableStepper(model: model, title: UIStrings.Association.limit, keyPath: \.associationLimit, range: DefaultSettings.associationLimitRange, step: DefaultSettings.associationLimitStep)
+                ResettableStepper(model: model, title: UIStrings.Arrange.associationLimit, keyPath: \.associationLimit, range: DefaultSettings.associationLimitRange, step: DefaultSettings.associationLimitStep,
+                                  name: UIStrings.Association.limit)
                     .disabled(model, unless: \.association)
             }
         }
