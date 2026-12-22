@@ -7,9 +7,10 @@ struct RomajiPage: View {
 
     private var isCustom: Bool { model.settings.romajiTable == .custom }
 
-    private var note: String {
+    /// 選んだテーブルの説明．標準のテーブルには無い
+    private var note: String? {
         switch model.settings.romajiTable {
-        case .standard: UIStrings.Settings.romajiTableStandardNote
+        case .standard: nil
         case .azik: UIStrings.Settings.romajiTableAZIKNote
         case .tsuki: UIStrings.Settings.romajiTableTsukiNote
         case .custom: UIStrings.Settings.romajiTableCustomNote
@@ -21,8 +22,9 @@ struct RomajiPage: View {
             Section {
                 ResettablePicker(model: model, title: UIStrings.Settings.romajiTable, keyPath: \.romajiTable, label: UIStrings.Settings.label(for:))
             } footer: {
-                Text(note)
-                    .font(.caption).foregroundStyle(.secondary)
+                if let note {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
             }
             // 入力欄の書きかけを 2 つの一覧で混ぜないよう，一覧ごとに別の部品にする
             if isCustom {

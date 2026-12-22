@@ -149,8 +149,6 @@ pub mod settings {
     pub const ROMAJI_TABLE: &str = "ローマ字テーブル";
     pub const CUSTOM_ROMAJI_TABLE: &str = "カスタムのローマ字テーブル";
     pub const ROMAJI_NEXT: &str = "次の入力";
-    pub const ROMAJI_TABLE_STANDARD_NOTE: &str =
-        "標準のテーブルに、下の一覧のルールを追加して使います";
     pub const ROMAJI_TABLE_AZIK_NOTE: &str = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません";
     pub const ROMAJI_TABLE_TSUKI_NOTE: &str = "かなの配列「月配列 2-263 式」のテーブルに、下の一覧のルールを追加して使います。「d」か「k」のあとに打つと、シフト側のかなを入力します。英単語の自動判別と入力ミスの補正は働きません";
     pub const ROMAJI_TABLE_CUSTOM_NOTE: &str = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)のほか、DvorakJ・やまぶき R の配列ファイルも読み込めます(同時打鍵の配列は「親指シフト入力」で使います)";
@@ -707,7 +705,6 @@ pub mod templates {
 /// UIStrings.More
 pub mod more {
     pub const CHECKS_FOR_UPDATES: &str = "更新を自動で確認";
-    pub const CHECKS_FOR_UPDATES_NOTE: &str = "オンにすると、1 日に 1 回まで、新しいバージョンが出ていないかを haji.men に問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。新しいバージョンがあれば、通知で 1 度だけ知らせます。オフのあいだは、「更新を確認」を押したとき以外は通信しません。";
     pub const ALPHABET_WIDTH: &str = "英字幅";
     pub const SHIFT_STARTS_ALPHABET: &str = "Shift で英字入力";
     pub const MODE_INDICATOR_DURATION: &str = "入力モードの表示時間";

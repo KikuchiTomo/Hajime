@@ -1179,6 +1179,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 前後の文字で書き方を直した候補．語の区切りは変えず，語 1 つ全体を直す箇所だけを使う．変わらなければ nil．
     /// 学習した語とユーザー辞書の語は，利用者が選んだ書き方なので変えない
     nonisolated static func contextRewritten(_ candidate: KanaKanjiConverterModule.Candidate) -> KanaKanjiConverterModule.Candidate? {
+        // 直すのは語 1 つ全体なので，一覧に載る語が無ければ文を調べない
+        guard candidate.data.contains(where: { ContextWriting.hasRule(for: $0.word) }) else { return nil }
         guard candidate.text == candidate.data.lazy.map(\.word).joined() else { return nil }
         let matches = ContextWriting.matches(in: candidate.text)
         guard !matches.isEmpty else { return nil }

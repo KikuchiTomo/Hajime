@@ -788,7 +788,6 @@ enum UIStrings {
             }
         }
         static let romajiNext = "次の入力"
-        static let romajiTableStandardNote = "標準のテーブルに、下の一覧のルールを追加して使います"
         static let romajiTableAZIKNote = "拡張ローマ字入力「AZIK」のテーブルに、下の一覧のルールを追加して使います。「;」で「っ」、「q」で「ん」を入力します。英単語の自動判別と入力ミスの補正は働きません"
         static let romajiTableTsukiNote = "かなの配列「月配列 2-263 式」のテーブルに、下の一覧のルールを追加して使います。「d」か「k」のあとに打つと、シフト側のかなを入力します。英単語の自動判別と入力ミスの補正は働きません"
         static let romajiTableCustomNote = "インポートしたテーブルだけを使います。ファイルは Google 日本語入力と同じ形式(入力・出力・次の入力)のほか、DvorakJ・やまぶき R の配列ファイルも読み込めます(同時打鍵の配列は「親指シフト入力」で使います)"
@@ -1109,7 +1108,6 @@ enum UIStrings {
     enum Choice {
         static let inputStyle = "入力方式"
         static let keyboardLayout = "キー配列"
-        static let keyboardLayoutNote = "OS に入っていない配列は、配列のファイルを OS の入力ソースに入れて「システム設定に従う」で使います。"
         static let englishInputLiveConversion = "英字入力のライブ変換"
         /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)
         static let englishInputLiveConversionExample = DefaultSettings.englishInputLiveConversionExample
@@ -1553,7 +1551,6 @@ enum UIStrings {
         static func versionValue(_ version: String) -> String { "v\(version) (macOS)" }
         static let checkForUpdates = "更新を確認"
         static let checksForUpdates = "更新を自動で確認"
-        static let checksForUpdatesNote = "オンにすると、1 日に 1 回まで、新しいバージョンが出ていないかを haji.men に問い合わせます。送るのは「更新を確認」と同じ要求だけで、入力した文字・読み・設定・利用者を識別できる情報は送りません。新しいバージョンがあれば、通知で 1 度だけ知らせます。オフのあいだは、「更新を確認」を押したとき以外は通信しません。"
         static let acknowledgements = "謝辞"
         static let noticesMissing = "謝辞のファイルが見つかりません"
         static let licenseText = "ライセンス全文"
