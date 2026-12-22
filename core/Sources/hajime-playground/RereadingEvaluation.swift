@@ -122,7 +122,8 @@ enum RereadingEvaluation {
             let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
                                                 terms: terms, englishTerms: EnglishTermCheck.appTerms(settings: settings))
             session.setLeftContext(item.leftContext)
-            if fusion { base.prepareFusion(for: item.reading) }
+            // アプリと同じく，専門用語の辞書の語を渡してから合議を求める
+            if fusion { session.prepareWords(for: item.reading); base.prepareFusion(for: item.reading) }
             let main = session.candidates(for: item.reading).first { $0.readingCount == item.reading.count }?.text ?? item.reading
             var sentence = Sentence(item: item, main: main, isCorrect: isCorrect(main, item.expected))
             let judge = RereadingJudge(converter: session, scorer: base, fuser: fusion ? base : nil)

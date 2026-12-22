@@ -1422,6 +1422,7 @@ public final class InputSession {
         guard awaitsFusion, let fusing = activeFusing else { return .finished }
         let reading = composition.conversionReading
         let wasDecided = fusing.hasDecidedFirst(for: reading)
+        converter.prepareWords(for: reading)
         let progress = fusing.continueFusion(for: reading)
         if progress == .finished {
             fusionDidFinish(fusing)
@@ -1502,6 +1503,7 @@ public final class InputSession {
         let count = reading.count * 2 + DefaultSettings.fusionExtraSteps
         return Array(repeating: { [self] in
             guard unchanged(), !fusing.hasFusion(for: reading) else { return }
+            converter.prepareWords(for: reading)
             if fusing.advanceFusion(for: reading) { fusionDidFinish(fusing) }
         }, count: count)
     }
@@ -3175,6 +3177,7 @@ public final class InputSession {
     /// 合議が遅い環境では待たず，打鍵の合間に求め終えた結果だけを使う(求め終えていなければ Zenzai の結果だけで出す)
     private func prepareFusionForReading(_ reading: String) {
         guard let fusing = activeFusing, !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
+        converter.prepareWords(for: reading)
         fusing.prepareFusion(for: reading, keepingFirst: false)
     }
 
@@ -3183,6 +3186,7 @@ public final class InputSession {
         let reading = composition.conversionReading
         guard !reading.isEmpty, !fusing.hasFusion(for: reading), !fusing.prefersPrecomputedFusion else { return }
         // 打鍵が止まったときの表示をこの読みで出したあとは，見えている文を Space で変えない(合議の結果は 2 番目から後ろにだけ使う)
+        converter.prepareWords(for: reading)
         fusing.prepareFusion(for: reading, keepingFirst: settledLive?.reading == reading)
     }
 

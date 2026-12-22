@@ -45,9 +45,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var expandsTemplates = DefaultSettings.settings.dynamicDictionary
     /// 取り込んだ辞書から引いた語(R-16)．ユーザー辞書と合わせて動的な辞書としてエンジンに渡す
     private var auxiliaryWords: [AuxiliaryWord] = []
-    /// 変換器に渡した語(ユーザー辞書・リンクした辞書・取り込んだ辞書・専門用語の辞書)の組の通し番号．渡し直すたびに 1 増える．
-    /// 語は変換器の全体で 1 組で，どの入力欄からも入れ替わるので，入力欄は，前の語で求めた結果を捨てるかをこれで決める
-    fileprivate private(set) var dynamicWordsRevision = 0
+    /// ユーザー辞書とリンクした辞書の語の組の通し番号．入れ替わるたびに 1 増える(入力欄が，前の語で求めた結果を捨てるために見る)
+    fileprivate private(set) var userWordsRevision = 0
     /// Zenzai を使った変換にかかった時間の移動平均(秒)．まだ測っていなければ nil
     private var zenzaiCost: Double?
     /// 合議に使う別のモデル(jinen)の small と xsmall．確かめ済み．どちらも無ければ合議しない
@@ -570,15 +569,17 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         let entries = LinkedDictionaryMerging.merged(user: user, linked: linkedDictionaryEntries.filter(passes))
         if entries != userDictionary {
             userDictionary = entries
+            userWordsRevision += 1
             importDynamicUserDictionary()
         }
     }
 
-    /// 取り込んだ辞書と専門用語の辞書から引いた語を入れ替える
-    fileprivate func setAuxiliaryWords(_ words: [AuxiliaryWord]) {
-        guard words != auxiliaryWords else { return }
+    /// 取り込んだ辞書と専門用語の辞書から引いた語を入れ替える．語は変換器の全体で 1 組で，どの入力欄からも入れ替わる．変わったら true
+    fileprivate func setAuxiliaryWords(_ words: [AuxiliaryWord]) -> Bool {
+        guard words != auxiliaryWords else { return false }
         auxiliaryWords = words
         importDynamicUserDictionary()
+        return true
     }
 
     /// ユーザー辞書と取り込んだ辞書の語を，動的な辞書としてエンジンに渡す．
@@ -594,7 +595,6 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
         gate.use { $0.importDynamicUserDictionary(user + imported) }
         lightGate.use { $0.importDynamicUserDictionary(user + imported) }
-        dynamicWordsRevision += 1
     }
 
     /// 品詞に当たる変換エンジンの品詞の ID．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
@@ -997,7 +997,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var engineCandidates: [Int: KanaKanjiConverterModule.Candidate] = [:]
     private var nextID = 0
     private var cache: [String: Result] = [:]
-    /// 前に変換を求めたときのデータの組(AzooKeyConverterEngine.modelsRevision)．起動のあとでデータが切り替わったら，前のデータで求めた結果を捨てる
+    /// この入力欄の結果を求めたときの，探索のデータと，利用者の登録した語の組(modelsRevision・userWordsRevision)．替わっていたら結果を捨てる
     private var seenRevisions: (models: Int, words: Int)
     /// 打っている読みについて，最後に見せた Zenzai の変換の文．Zenzai が遅い環境で先に見せる変換の，読みの変わっていない前の部分をこれにそろえる
     private var refined: ShownContinuity?
@@ -1054,7 +1054,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         self.scoringSessionID = scoringSessionID
         self.typingSessionID = typingSessionID
         self.restSessionID = restSessionID
-        seenRevisions = (engine.modelsRevision, engine.dynamicWordsRevision)
+        seenRevisions = (engine.modelsRevision, engine.userWordsRevision)
     }
 
     deinit {
@@ -2420,10 +2420,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         deferredReading = nil
     }
 
-    /// 探索のデータか，変換器に渡した語が入れ替わっていたら，前のもので求めた結果を捨てる
-    /// (前から使っている入力欄でも，次の変換から今のデータと語を使う結果にする．語は，ほかの入力欄と設定の変更でも入れ替わる)
+    /// 探索のデータか，利用者の登録した語が入れ替わっていたら，前のもので求めた結果を捨てる
+    /// (前から使っている入力欄でも，次の変換から今のデータと語を使う結果にする)
     private func dropOutdatedResults() {
-        let current = (models: engine.modelsRevision, words: engine.dynamicWordsRevision)
+        let current = (models: engine.modelsRevision, words: engine.userWordsRevision)
         defer { seenRevisions = current }
         guard seenRevisions != current else { return }
         invalidateConversions()
@@ -2433,12 +2433,34 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         scoreCache = [:]
         fusionCache = [:]
         decidedFirsts = [:]
+        fusionJob = nil
     }
 
-    /// 取り込んだ辞書と専門用語の辞書の語を渡す．語が変わったら，前の結果は使えないので捨て，次は差分ではなく一から変換する
+    /// この入力欄が最後に渡した，取り込んだ辞書と専門用語の辞書の語
+    private var seenAuxiliaryWords: [AuxiliaryWord] = []
+
+    /// 取り込んだ辞書と専門用語の辞書の語を渡す．ほかの入力欄が入れ替えていれば，この入力欄の語に戻る．
+    /// 語が変わったら，次は差分ではなく一から変換し，増えたか消えた語の読みを含む読みの結果だけを捨てる(語は自分の読みにしか効かない．
+    /// 打っている読みの合議の結果などを，別の読みの語のために求め直さない)
     func setAuxiliaryWords(_ words: [AuxiliaryWord]) {
-        engine.setAuxiliaryWords(words)
-        dropOutdatedResults()
+        let replaced = engine.setAuxiliaryWords(words)
+        guard replaced || words != seenAuxiliaryWords else { return }
+        let changed = Set(Set(words).symmetricDifference(seenAuxiliaryWords).map(\.word.reading))
+        seenAuxiliaryWords = words
+        settleBackground()
+        generation += 1
+        failedPrefetches = []
+        engine.converterGate.use { _ in streams.reset() }
+        deferredReading = nil
+        guard !changed.isEmpty else { return }
+        let isUnaffected = { (reading: String) in !changed.contains { reading.contains($0) } }
+        cache = cache.filter { isUnaffected($0.key) }
+        dictionaryCache = dictionaryCache.filter { isUnaffected($0.key) }
+        segmentCandidateCache = segmentCandidateCache.filter { isUnaffected($0.key) }
+        segmentationCache = segmentationCache.filter { isUnaffected($0.key) }
+        fusionCache = fusionCache.filter { isUnaffected($0.key) }
+        decidedFirsts = decidedFirsts.filter { isUnaffected($0.key) }
+        if let job = fusionJob, !isUnaffected(job.reading) { fusionJob = nil }
     }
 
     func endComposition() {

@@ -79,7 +79,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private var applicationID: String?
     /// 最近確定した，取り込んだ辞書の語の辞書の id(新しいものが後ろ)．文脈の条件に使う
     private var recentDictionaryCommits: [String] = []
-    /// 今エンジンに渡している語と，その語の辞書の名前
+    /// 今の入力でエンジンに渡している語(引いた読みのすべての語)と，その語の辞書の名前
     private var auxiliary: [AuxiliaryWord] = []
     private var auxiliarySources: [DictionaryWord: Source] = [:]
     /// 読みごとに引いた語と，その語の辞書．効いている辞書か専門用語の分野が変わったときと，入力を終えたときに捨てる
@@ -142,12 +142,12 @@ public final class SupplementedConverter: KanaKanjiConverting {
     }
 
     public func candidates(for reading: String) -> [Candidate] {
-        prepareAuxiliaryWords(for: reading)
+        prepareWords(for: reading)
         return applyingCorrections(supplement(base.candidates(for: reading), reading: reading), reading: reading)
     }
 
     public func clauseCandidates(for reading: String) -> [Candidate] {
-        prepareAuxiliaryWords(for: reading)
+        prepareWords(for: reading)
         // 文節の候補は読みの先頭の一部なので，足す候補は読み全体と一致するときだけ足す
         return supplement(base.clauseCandidates(for: reading), reading: reading)
     }
@@ -159,7 +159,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     }
 
     public func listCandidates(for reading: String) -> [Candidate] {
-        prepareAuxiliaryWords(for: reading)
+        prepareWords(for: reading)
         return applyingCorrections(supplement(base.candidates(for: reading), reading: reading, forList: true), reading: reading)
     }
 
@@ -189,13 +189,20 @@ public final class SupplementedConverter: KanaKanjiConverting {
 
     // MARK: - 取り込んだ辞書(R-16)
 
-    /// 読みの中の部分ごとに効いている辞書と専門用語の辞書から語を引き，変わっていればエンジンに渡す
-    private func prepareAuxiliaryWords(for reading: String) {
+    /// 読みの中の部分ごとに効いている辞書と専門用語の辞書から語を引き，エンジンに渡す．
+    /// 1 つの入力のあいだは，前に引いた読みの語も渡したままにする．打っている読みのほかに，打ち間違いを直した読みや文節の読みも同じ変換器で求めるので，
+    /// 読みごとに語を入れ替えると，打っている読みの結果を捨てては求め直すことになる．語は自分の読みにしか効かない
+    public func prepareWords(for reading: String) {
         guard let found = auxiliaryLookup(for: reading) else { return }
-        auxiliarySources = found.sources
+        let offsets = Dictionary(auxiliary.map { ($0.word, $0.costOffset) }, uniquingKeysWith: { first, _ in first })
+        if found.words.contains(where: { offsets[$0.word] != $0.costOffset }) {
+            auxiliary = offsets.merging(found.words.map { ($0.word, $0.costOffset) }) { _, new in new }
+                .map { AuxiliaryWord(word: $0.key, costOffset: $0.value) }
+                .sorted { ($0.word.reading, $0.word.word) < ($1.word.reading, $1.word.word) }
+            auxiliarySources.merge(found.sources) { _, new in new }
+        }
         // 語はエンジンの全体で 1 組で，ほかの入力欄が入れ替えていることがあるので，前と同じ語でも渡す(エンジンが同じ語を持っていれば何もしない)
-        auxiliary = found.words
-        base.setAuxiliaryWords(found.words)
+        base.setAuxiliaryWords(auxiliary)
     }
 
     /// 読みの中の部分ごとに効いている辞書と専門用語の辞書から引いた語．引く辞書が無ければ nil．エンジンには渡さない
@@ -208,6 +215,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         if active != auxiliaryCache.active || fields != auxiliaryCache.fields {
             auxiliaryCache = (active, fields, [:])
             lastAuxiliaryReading = nil
+            (auxiliary, auxiliarySources) = ([], [:])
         }
         let found: Lookup
         if let cached = auxiliaryCache.lookups[reading] {
@@ -338,7 +346,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// 語を渡し直し合って互いの変換を捨て続けるので，その読みは裏で求めず，今までどおり candidates(for:) の中で求める
     public func prefetchCandidates(for reading: String) -> Bool {
         if let found = auxiliaryLookup(for: reading) {
-            guard found.words == auxiliary else { return true }
+            let known = Set(auxiliary)
+            guard found.words.allSatisfy(known.contains) else { return true }
             // ほかの入力欄が語を入れ替えていれば，この入力欄の語に戻してから求める
             base.setAuxiliaryWords(auxiliary)
         }
@@ -367,6 +376,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func endComposition() {
         auxiliaryCache.lookups = [:]
         lastAuxiliaryReading = nil
+        (auxiliary, auxiliarySources) = ([], [:])
         listExtrasCache = [:]
         emojiSources = [:]
         emojiFirstCandidates = [:]

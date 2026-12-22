@@ -52,7 +52,8 @@ enum Evaluation {
             let session = newSession(base, context: item.leftContext, terms: terms)
             var candidates: [String] = []
             durations.append(clock.measure {
-                if fusion { base.prepareFusion(for: item.reading) }
+                // アプリと同じく，専門用語の辞書の語を渡してから合議を求める
+                if fusion { session.prepareWords(for: item.reading); base.prepareFusion(for: item.reading) }
                 candidates = wholeCandidates(session, item.reading)
             })
             let output = candidates.first ?? item.reading

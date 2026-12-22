@@ -138,7 +138,7 @@ struct ImportedDictionaryConverterTests {
         #expect(!wholeBase.auxiliaryWords.isEmpty)
     }
 
-    @Test("打ち足したあとに消して打ち直しても，その読みを一度に引いたときと同じ語を渡す")
+    @Test("打ち足したあとに消して打ち直すと，その読みの語も渡す．前の読みの語は，入力を終えるまで渡したままにする")
     func incrementalLookupAfterDeleting() {
         let dictionary = ImportedDictionary(id: "e", name: "電気", wordCount: 2)
         let (typed, typedBase, lookup) = make([dictionary])
@@ -146,6 +146,9 @@ struct ImportedDictionaryConverterTests {
         for reading in ["でん", "でんあ", "でんあつ", "でんあ", "でん", "でんり", "でんりゅ", "でんりゅう"] {
             _ = typed.candidates(for: reading)
         }
+        #expect(Set(typedBase.auxiliaryWords.map(\.word.word)) == ["電圧", "電流"])
+        typed.endComposition()
+        _ = typed.candidates(for: "でんりゅう")
         #expect(typedBase.auxiliaryWords.map(\.word.word) == ["電流"])
     }
 

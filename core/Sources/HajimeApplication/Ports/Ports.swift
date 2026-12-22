@@ -96,6 +96,8 @@ public protocol KanaKanjiConverting: AnyObject {
     func suspendLearningUntilEnd()
     /// 取り込んだ辞書から引いた語を渡す(R-16)．エンジンは読みの中の語として使う．同じものが続くときは何もしなくてよい
     func setAuxiliaryWords(_ words: [AuxiliaryWord])
+    /// 読みの中の語を取り込んだ辞書と専門用語の辞書から引き，エンジンに渡しておく．変換(candidates)を通さずにエンジンで求めるもの(合議)の前に呼ぶ
+    func prepareWords(for reading: String)
     /// 入力先のアプリ(バンドル ID)を伝える．アプリの条件の辞書を選ぶのに使う
     func setApplication(_ identifier: String?)
     /// 候補がどの取り込んだ辞書の語か(分岐図に小さく出す)．取り込んだ辞書の語でなければ nil
@@ -130,6 +132,7 @@ public protocol KanaKanjiConverting: AnyObject {
 extension KanaKanjiConverting {
     public func warmUp(leftContext: String?) {}
     public func settleWarmUp() {}
+    public func prepareWords(for reading: String) {}
     public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? { nil }
     public func setPreference(_ provider: (@MainActor (_ candidate: Candidate, _ reading: String) -> Double)?) {}
     public func didCommitWithoutLearning(_ candidate: Candidate) {}

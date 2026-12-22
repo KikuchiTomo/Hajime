@@ -143,6 +143,8 @@ struct TermDictionaryConverterTests {
         for other in TermField.allCases {
             _ = converter.candidates(for: Self.reading(of: other))
             #expect(base.auxiliaryWords.map(\.word.word) == (other == field ? [] : [Self.word(of: other)]), "\(other)")
+            // 渡した語は，入力を終えるまで残る
+            converter.endComposition()
         }
     }
 
