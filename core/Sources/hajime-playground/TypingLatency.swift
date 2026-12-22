@@ -287,6 +287,12 @@ final class TypingLatencyProbe {
         record(measure("止まったとき") { session.settle(context: lastContext) }, source: "止")
     }
 
+    /// 今の読みの AI の変換が裏で求め終わり，表示に出るまで待つ(打鍵は止まったことにしない)．limit(ミリ秒)たっても済まなければ戻る(--evaluate-flicker)
+    func waitUntilRefined(limit: Double) async {
+        let end = clock.now + .milliseconds(Int(limit))
+        while !session.prepareSettle(), clock.now < end { try? await Task.sleep(for: .milliseconds(1)) }
+    }
+
     /// 打ち終えたあとの処理(打鍵が止まったときの表示．reviews なら打ち間違いの見直しも)を，設定の待ち時間を置かずに順に済ませる．
     /// 訂正は時間を切らずに待つ(負荷で結果を変えないため)．
     /// アプリと同じく，それぞれのあとに先読み(合議を含む)も済ませる．合議で第 1 候補が替われば，組み立て中の文字も出し直される
