@@ -20,8 +20,11 @@ public struct TypingErrorModel: Sendable {
         public var transposition: Double
         /// 取り違えと余分のうち，隣のキー(余分は同じキーも)が占める割合
         public var neighbor: Double
+        /// 母音・y・な行の前の「ん」(nn)を，n 1 つで打つ割合(金融を kinyuu)．子音の前の「ん」は n 1 つでよいので，同じつもりで打つ
+        public var singleNasal: Double
 
-        public init(perKey: Double, omission: Double, insertion: Double, substitution: Double, transposition: Double, neighbor: Double) {
+        public init(perKey: Double, omission: Double, insertion: Double, substitution: Double, transposition: Double, neighbor: Double, singleNasal: Double) {
+            self.singleNasal = singleNasal
             self.perKey = perKey
             self.omission = omission
             self.insertion = insertion
@@ -45,6 +48,10 @@ public struct TypingErrorModel: Sendable {
         return log(probability(of: typedKeys, from: intendedKeys)) - Double(typedKeys.count) * log(1 - rates.perKey)
     }
 
+    /// typed が，intended の母音・y・な行の前の「ん」1 つを n 1 つで打ったものか(金融を kinyuu)．
+    /// キーを間違えたというより，同じキーの並びを 2 とおりに読める形
+    public static func isSingleNasal(typed: String, intended: String) -> Bool { dropsNasal(from: Array(intended), to: Array(typed)) }
+
     /// 綴りの覚え違い．typedReading と intendedReading は，それぞれのひらがなの読み
     public func habit(typedReading: String, intendedReading: String) -> SpellingHabits.Habit {
         spelling.habit(of: Array(typedReading), for: Array(intendedReading))
@@ -63,6 +70,7 @@ public struct TypingErrorModel: Sendable {
     /// 1 か所の打ち間違いで intended が typed になる確率
     private func singleSlip(from intended: [Character], to typed: [Character]) -> Double {
         guard intended != typed else { return 0 }
+        if Self.dropsNasal(from: intended, to: typed) { return rates.singleNasal }
         if let run = shortenedRun(from: intended, to: typed) { return rates.perKey * rates.omission * Double(run) }
         guard abs(intended.count - typed.count) <= 1 else { return 0 }
         let prefix = zip(intended, typed).prefix { $0 == $1 }.count
@@ -83,6 +91,17 @@ public struct TypingErrorModel: Sendable {
                 return sum + rates.perKey * rates.insertion * insertion(of: typed[index], around: around)
             }
         }
+    }
+
+    /// typed が，intended の母音・y・な行の前の「ん」1 つ(nn，な行の前は nnn)を，n 1 つで打ったものか
+    private static func dropsNasal(from intended: [Character], to typed: [Character]) -> Bool {
+        let missing = intended.count - typed.count
+        guard missing == 1 || missing == 2 else { return false }
+        let prefix = zip(intended, typed).prefix { $0 == $1 }.count
+        // 違い始めるところの前まで n が 1 つあり，そこから missing 個の n が抜けて，母音か y が続く
+        guard prefix > 0, intended[prefix - 1] == "n", prefix < 2 || intended[prefix - 2] != "n", prefix + missing < intended.count,
+              intended[prefix..<(prefix + missing)].allSatisfy({ $0 == "n" }), "aiueoy".contains(intended[prefix + missing]) else { return false }
+        return intended[(prefix + missing)...] == typed[prefix...]
     }
 
     /// 同じキーを続けて打つところ(こんにちは の nnn)を，回数だけ少なく打った並びなら，打とうとした回数．

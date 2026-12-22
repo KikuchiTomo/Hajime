@@ -25,6 +25,15 @@ struct TypingErrorModelTests {
         #expect(ratio("nomimasita", "tabemasu") == -.infinity)
     }
 
+    @Test("母音・y・な行の前の「ん」を n 1 つで打つのは，ふつうの打ち忘れよりずっと多い．子音の前や，ほかのキーの打ち忘れには当てない", arguments: [
+        ("kinyuu", "kinnyuu"), ("genin", "gennin"), ("zenin", "zennin"), ("konichiha", "konnnichiha"), ("honyakusuru", "honnyakusuru"),
+    ])
+    func singleNasal(typed: String, intended: String) {
+        #expect(ratio(typed, intended) > ratio("tabmasu", "tabemasu") + 2)
+        // 逆(n 1 つでよいところに nn と打つ)は，ふつうの余分な打鍵
+        #expect(ratio(intended, typed) < ratio(typed, intended))
+    }
+
     @Test("同じキーを続けて打つ回数の間違いは，何回足りなくても 1 つの誤り(こんにちは の nnn が n になる)")
     func shortenedRuns() {
         #expect(ratio("konichiha", "konnnichiha") > ratio("konichha", "konichiha"))
