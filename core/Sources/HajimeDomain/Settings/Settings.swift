@@ -287,7 +287,7 @@ public struct Settings: Sendable, Equatable {
     /// 専門用語の辞書の分野ごとのオン・オフ(termDictionary がオンのときだけ効く)
     public var termFields = TermFieldSettings()
     /// 使い方を記録する(回数だけを端末の中に)
-    public var recordsUsage = true
+    public var recordsUsage = false
     /// 新しいバージョンが出たかを 1 日に 1 回まで自動で確かめて知らせる(R-19)．通信するので既定ではオフ
     public var checksForUpdates = DefaultSettings.checksForUpdates
 
