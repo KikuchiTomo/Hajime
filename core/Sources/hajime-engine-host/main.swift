@@ -38,6 +38,9 @@ enum HostPaths {
     static var installation: URL {
         URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     }
+
+    /// モデルと辞書のフォルダと，設定の画面の場所(Windows では実行ファイルと別の場所に置く)
+    static let layout = InstallationLayout(program: installation)
 }
 
 /// 英単語の辞書が無いときの代わり．英単語の綴りの補正だけを止め，入力は続ける(Linux 向けの接続を macOS で試すとき)
@@ -53,8 +56,8 @@ func loadStartupResources()
     -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
         languageModel: CharacterNGramModel?, searchTables: (directory: URL, records: (any VerificationRecordStoring)?, appVersion: String),
         extraVocabulary: ExtraVocabulary) {
-    let models = HostPaths.installation.appendingPathComponent("Zenzai", isDirectory: true)
-    let jinen = HostPaths.installation.appendingPathComponent("Jinen", isDirectory: true)
+    let models = HostPaths.layout.data("Zenzai")
+    let jinen = HostPaths.layout.data("Jinen")
     // 前回確かめて合ったファイルが変わっていなければ，ハッシュを求め直さない(ADR 0017)．記録はこの PC の本人だけの場所に置く．
     // エンジンはアプリのバージョンを持たないので，実行ファイル自身を見分ける値を使う(入れ直せば変わる)．読めなければ記録を使わない
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
@@ -73,14 +76,14 @@ func loadStartupResources()
     let vocabulary = ExtraVocabularyStore(root: HostPaths.local.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
                                           records: records, appVersion: version ?? "")
     vocabulary.discardUnused()
-    let tablesDirectory = HostPaths.installation.appendingPathComponent(SearchTables.directoryName, isDirectory: true)
+    let tablesDirectory = HostPaths.layout.data(SearchTables.directoryName)
     let resources = StartupResources.verified(
         zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
         jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
         fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
-        dictionary: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
-        languageModel: HostPaths.installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
+        dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
+        languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
             .appendingPathComponent(LanguageModelFile.fileName),
         extraVocabulary: vocabulary,
         records: records,
@@ -249,18 +252,18 @@ private func verifyInstallation() -> Int32 {
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
     guard let version = StartupResources.executableIdentity(at: executable) else { return 1 }
     let installation = HostPaths.installation
-    let models = installation.appendingPathComponent("Zenzai", isDirectory: true)
-    let jinen = installation.appendingPathComponent("Jinen", isDirectory: true)
+    let models = HostPaths.layout.data("Zenzai")
+    let jinen = HostPaths.layout.data("Jinen")
     let collected = CollectedVerificationRecord()
     _ = StartupResources.verified(
         zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
         jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
         fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
-        dictionary: installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
-        languageModel: installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
+        dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
+        languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
             .appendingPathComponent(LanguageModelFile.fileName),
-        searchTables: installation.appendingPathComponent(SearchTables.directoryName, isDirectory: true),
+        searchTables: HostPaths.layout.data(SearchTables.directoryName),
         records: collected, appVersion: version)
     guard let record = collected.load(), !record.entries.isEmpty else { return 1 }
     do {
@@ -308,7 +311,7 @@ func run() -> Int32 {
         return 1
     }
     EngineProcess.requestFullExecutionSpeed()
-    let candidateWindow = HostPaths.installation.appendingPathComponent("hajime-candidate-ui.exe")
+    let candidateWindow = HostPaths.installation.appendingPathComponent("hajime-candidates.exe")
     #else
     let engineListener: UnixSocketListener
     let windowListener: UnixSocketListener
@@ -424,7 +427,7 @@ func run() -> Int32 {
     let panel = CandidateWindowLink()
     #endif
     #if os(Windows)
-    let settingsApp = HostPaths.installation.appendingPathComponent("hajime-settings.exe")
+    let settingsApp = HostPaths.layout.root.appendingPathComponent("hajime-settings.exe")
     #else
     let settingsApp = HostPaths.installation.appendingPathComponent("hajime-settings")
     #endif
