@@ -375,6 +375,19 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
     }
 
+    /// プロセスが終わる前に，まだ書いていない学習をファイルに書き出す．裏の推論はやめさせる．
+    /// 呼んだあとは，裏のスレッドが変換器を使わないうちにプロセスを終える(変換器を持ったまま戻る)．
+    /// - Parameter limit: 変換器を使えるまで待つ時間の上限．過ぎたら書かずに false を返す(ファイルは前に書き出したときのまま残る)
+    public func flushLearningBeforeExit(within limit: Duration) -> Bool {
+        gate.takeForExit(until: .now + limit) { [learningType] converter in
+            guard learningType == .inputAndOutput else { return }
+            settleLastPhrase(erased: false)
+            restoreLearningConfig(converter)
+            converter.stopComposition()
+            converter.commitUpdateLearningData()
+        }
+    }
+
     /// azooKey は学習の設定を変換器に 1 つだけ持ち，変換を求めるたびにその要求の設定で上書きする．学習を使わない要求
     /// (plausibility・語の区切り・辞書の候補)のあとに学習を書くと，「学習しない」設定のまま捨てられ，ファイルにも書き出されない
     /// (確定した語が次の変換で上に来ない)．学習を書く・忘れる・書き出す前に，今の学習の設定で 1 文字の軽い要求を通して設定を戻す
@@ -2556,10 +2569,20 @@ final class ConverterGate: @unchecked Sendable {
 
     func use<T>(_ body: (KanaKanjiConverter) throws -> T) rethrows -> T {
         // 裏の計算をやめさせるのはキーの処理の中だけ
-        if lock.acquire(whenBusy: requestInterruption) { interruption.reset() }
+        // やめさせる頼みは，頼んだ相手が放したら消す(次に使う側には向けない)
+        lock.acquire(whenBusy: requestInterruption, whenTaken: interruption.reset)
         defer { lock.release() }
         runDeferred()
         return try body(converter)
+    }
+
+    /// プロセスを終える前に使い，そのまま放さない(終わるまでのあいだに，裏の推論を始めさせない)．deadline までに使えなければ false
+    func takeForExit(until deadline: ContinuousClock.Instant, _ body: (KanaKanjiConverter) -> Void) -> Bool {
+        lock.beginUrgent()
+        guard lock.acquire(until: deadline, whenBusy: interruption.request, whenTaken: interruption.reset) else { return false }
+        runDeferred()
+        body(converter)
+        return true
     }
 
     /// 返事を待たせずに済ませたい変換器の操作(確定の学習・入力を終えるときの片付けなど)．結果は使わない．

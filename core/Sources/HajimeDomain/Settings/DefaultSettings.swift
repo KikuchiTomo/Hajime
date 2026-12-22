@@ -600,6 +600,10 @@ public enum DefaultSettings {
     /// 入力中の表示(ライブ変換)で Zenzai を使ってよい 1 回の時間の目安(秒)．Zenzai の変換の時間の移動平均がこれを超える環境では，
     /// 打鍵が止まる前の表示に Zenzai を使わない(R-01 の 1 キー 50ms に，Zenzai 以外の処理と DLL との往復の分を残す)
     public static let zenzaiTypingBudget = 0.025
+    /// プロセスを終えるとき，学習と記録を書き出すために待つ時間の上限(秒)．裏の推論が変換器を放すまでの時間に使う
+    public static let exitFlushLimit = 1.0
+    /// 終わるように頼まれてから，書き出しが済まなくてもプロセスを終えるまでの時間(秒)．サインアウトやシャットダウン・更新を待たせない
+    public static let exitLimit = 3.0
     /// Zenzai の変換の時間の移動平均で，新しく測った時間に掛ける重み
     public static let zenzaiCostSmoothing = 0.3
     /// AI モデル(Zenzai と jinen)に渡す左の文脈の最大の長さ(文字数)．アプリから読む入力位置の前の文字の長さでもある．
