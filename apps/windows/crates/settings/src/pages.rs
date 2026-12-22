@@ -1796,6 +1796,10 @@ fn candidates() -> Vec<Section> {
                     options::INITIAL_FOCUS,
                 ),
                 Row::toggle(settings::NUMBER_KEY_SELECTION, "numberKeySelection"),
+                Row::toggle(
+                    choice::SEGMENT_EDIT_ENTER_KEEPS_CONVERTING,
+                    "segmentEditEnterKeepsConverting",
+                ),
                 Row::toggle(choice::KEY_HINTS, "showsKeyHints"),
             ],
         ),

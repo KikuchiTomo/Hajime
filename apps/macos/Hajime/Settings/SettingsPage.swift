@@ -117,7 +117,7 @@ extension SettingsView {
                  UIStrings.Settings.showsModeIndicator]
             case .live: [UIStrings.Menu.liveConversion, UIStrings.Choice.readingWindow, UIStrings.Choice.predictionDisplay, UIStrings.Choice.predictionKeepsComposing,
                  UIStrings.Choice.suggestionDisplay]
-            case .candidates: [UIStrings.Choice.presentation, UIStrings.Choice.initialFocus, UIStrings.Settings.numberKeySelection, UIStrings.Choice.keyHints,
+            case .candidates: [UIStrings.Choice.presentation, UIStrings.Choice.initialFocus, UIStrings.Settings.numberKeySelection, UIStrings.Choice.segmentEditEnterKeepsConverting, UIStrings.Choice.keyHints,
                  UIStrings.Arrange.tree, UIStrings.More.branchCandidates, UIStrings.Choice.fewerItems, UIStrings.More.listCandidates,
                  UIStrings.Choice.variantRow, UIStrings.More.listSegmentAlternatives, UIStrings.More.contextualSegmentCandidates, UIStrings.Settings.candidateReranking,
                  UIStrings.Settings.homophoneNotes]
