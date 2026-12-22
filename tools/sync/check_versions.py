@@ -34,8 +34,8 @@ def samples(defaults: dict) -> dict[str, list]:
         "symbolRules": [[{"kind": "sequence", "input": "=>>", "output": "⇛", "isEnabled": True}],
                         [{"kind": "key", "input": "!", "output": "!", "isEnabled": True}, {"kind": "sequence", "input": "=>>", "output": "⇛", "isEnabled": True}]],
         "macros": [macros[1:], [{**macros[0], "isEnabled": not macros[0]["isEnabled"]}] + macros[1:],
-                   macros + [{"id": "m", "pattern": "<{text}>", "isEnabled": True, "shortcut": "Ctrl F9"}],
-                   macros + [{"id": "m", "pattern": "<{text}>", "isEnabled": True, "shortcut": "Ctrl F21"}]],
+                   macros + [{"id": ID + "3", "pattern": "<{text}>", "isEnabled": True, "shortcut": "Ctrl F9"}],
+                   macros + [{"id": ID + "3", "pattern": "<{text}>", "isEnabled": True, "shortcut": "Ctrl F21"}]],
         "keymap": [keymap[1:], keymap + [{"state": "converting", "key": "Ctrl F9", "command": "commit"}],
                    keymap + [{"state": "anywhere", "key": "CapsLock", "command": "toggleMode"}],
                    keymap + [{"state": "anywhere", "key": "F21", "command": "toggleMode"}],
@@ -44,7 +44,7 @@ def samples(defaults: dict) -> dict[str, list]:
         "hiddenPredictions": [["お世話になります"]],
         "englishTerms": [["nsenter"]],
         "importedDictionaries": [[{"id": ID + "1", "name": "電気", "field": "", "isEnabled": True, "condition": {"always": {}}, "wordCount": 3}]],
-        "associationDictionaries": [[{"id": ID + "2", "name": "連想", "isEnabled": True, "groupCount": 3, "isBundled": False}]],
+        "associationDictionaries": [defaults["associationDictionaries"] + [{"id": ID + "2", "name": "連想", "isEnabled": True, "groupCount": 3, "isBundled": False}]],
     }
 
 
@@ -91,11 +91,15 @@ class World:
         return {path.name: path.read_bytes() for path in self.folder.iterdir() if path.is_file()}
 
     def settle(self) -> int:
-        """全部の端末を順に同期し，フォルダーが変わらなくなるまでの往復の数を返す(5 往復で止める)"""
+        """全部の端末を順に同期し，どの端末もファイルを書き直さなくなるまでの往復の数を返す(5 往復で止める)．
+        1 台ごとに比べる．1 周の終わりだけを比べると，互いに書き直し合っていても同じ中身に見える"""
         for rounds in range(5):
-            before = self.files()
-            self.sync(*self.programs)
-            if self.files() == before:
+            rewritten = False
+            for name in self.programs:
+                before = self.files()
+                self.sync(name)
+                rewritten = rewritten or self.files() != before
+            if not rewritten:
                 return rounds
         return 5
 
@@ -113,9 +117,18 @@ class Report:
         self.check(rounds <= 2, f"書き直しが収まらない: {message}")
 
 
+# 一緒に動く項目．待ち時間は「変換 ≦ 補正 ≦ 見直し」の順に保つので，片方を伸ばすともう片方も伸びる(Settings.clampToValidRanges)
+COUPLED = {"liveConversionDelay": {"correctionDelay", "rereadingDelay"}, "correctionDelay": {"liveConversionDelay", "rereadingDelay"},
+           "rereadingDelay": {"liveConversionDelay", "correctionDelay"}}
+
+
 def short(value: object) -> str:
-    text = json.dumps(value, ensure_ascii=False)
-    return text if len(text) <= 90 else text[:87] + "..."
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    return text if len(text) <= 160 else text[:40] + " ... " + text[-115:]
+
+
+def canonical(value: object) -> str:
+    return json.dumps(value, sort_keys=True)
 
 
 def differences(before: dict, after: dict, ignoring: set[str]) -> list[str]:
@@ -128,7 +141,8 @@ def choose_values(defaults: dict) -> dict[str, list]:
     sources = [*(ROOT / "core/Sources/HajimeDomain/Settings").glob("*.swift"), *(ROOT / "core/Sources/HajimeDomain/Romaji").glob("*.swift"),
                *(ROOT / "core/Sources/HajimeDomain/Script").glob("AlphanumericSpacing.swift"), *(ROOT / "core/Sources/HajimeDomain/Correction").glob("*.swift"),
                *(ROOT / "core/Sources/HajimeDomain/Learning").glob("*.swift"), *(ROOT / "core/Sources/HajimeDomain/Input").glob("*.swift"),
-               *(ROOT / "core/Sources/HajimeDomain/Notes").glob("*.swift"), *(ROOT / "core/Sources/HajimeDomain/Script").glob("CharacterWidth*.swift")]
+               *(ROOT / "core/Sources/HajimeDomain/Notes").glob("*.swift"), *(ROOT / "core/Sources/HajimeDomain/Script").glob("CharacterWidth*.swift"),
+               ROOT / "core/Sources/HajimeDomain/Script/Okurigana.swift", ROOT / "core/Sources/HajimeDomain/Lattice/SegmentLattice.swift"]
     names: set[str] = set()
     for source in sources:
         for line in re.findall(r"^\s*case ([a-zA-Z0-9, =\".]+)$", source.read_text(encoding="utf-8"), re.MULTILINE):
@@ -194,7 +208,7 @@ def scenario_field(name: str, value: object, chosen: dict[str, list], groups: di
         report.settled(world, label)
         for device in ("new", "late"):
             report.check(world.dump(device).get(name) == value, f"{label}: {device} の値が {short(world.dump(device).get(name))} になった")
-        for line in differences(old_before, world.dump("old"), set(values)):
+        for line in differences(old_before, world.dump("old"), set(values) | COUPLED.get(name, set())):
             report.check(False, f"{label}: 0.4.4 の触っていない項目が変わった {line}")
         if other:
             changed = alternative(chosen, other)
@@ -204,7 +218,7 @@ def scenario_field(name: str, value: object, chosen: dict[str, list], groups: di
             for device in ("new", "late"):
                 after = world.dump(device)
                 report.check(after.get(other) == changed, f"{label}: 0.4.4 が変えた {other} が {device} に届かない")
-                for line in differences(before, after, {other}):
+                for line in differences(before, after, {other} | COUPLED.get(other, set())):
                     report.check(False, f"{label}: 0.4.4 が {other} を変えたら，{device} の {line}")
     return report.problems
 
@@ -228,9 +242,13 @@ def scenario_first_contact(group: str, names: list[str], chosen: dict[str, list]
             world.set("old", {name: value})
             report.settled(world, f"0.4.4 が {name} を変えて加わった")
             after = world.dump("new")
-            for line in differences(before, after, {name}):
+            for line in differences(before, after, {name} | COUPLED.get(name, set())):
                 report.check(False, f"0.4.4 が {name} を変えて加わったら，今の版の {line}")
-            if name == "keymap":
+            if name == "profileRules":
+                # 今の版の既定で増えた決まりは残り，0.4.4 が消した決まりだけが消える
+                expected = [rule for rule in before[name] if rule != own[0]]
+                report.check(after[name] == expected, f"0.4.4 が除外設定を 1 行消したら {short(after[name])} になった")
+            elif name == "keymap":
                 removed = own[0]
                 report.check(removed not in after[name], f"0.4.4 が消したキーの行が残った: {short(removed)}")
                 lost = [row for row in before[name] if row != removed and row not in after[name]]
@@ -260,7 +278,7 @@ def scenario_old_edits(name: str, chosen: dict[str, list]) -> list[str]:
         world.set("old", {name: edited})
         report.settled(world, f"0.4.4 が {name} の一部を変えた")
         after = world.dump("new")[name]
-        report.check(sorted(map(short, after)) == sorted(map(short, expected)), f"0.4.4 が {name} の一部を変えたら {short(after)} になった(正しくは {short(expected)})")
+        report.check(sorted(map(canonical, after)) == sorted(map(canonical, expected)), f"0.4.4 が {name} の一部を変えたら {short(after)} になった(正しくは {short(expected)})")
     return report.problems
 
 
