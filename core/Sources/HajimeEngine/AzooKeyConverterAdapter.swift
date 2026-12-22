@@ -3,7 +3,7 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 import HajimeApplication
 import HajimeDomain
 
-/// 渡された辞書のディレクトリが辞書として読めない(louds/charID.chid が無い)
+/// 渡された辞書のディレクトリが辞書として読めない(BundledDictionary.requiredFiles のどれも無い)
 public enum DictionaryDirectoryError: Error, Equatable {
     case notFound
 }
@@ -98,8 +98,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
                 languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true) throws {
         // 辞書の場所を誤ると，エンジンは何も言わずに語の無い状態で動き，変換がほぼすべて読みのままになる．作る前に止める
         if let dictionaryDirectory {
-            let charID = dictionaryDirectory.appendingPathComponent("louds/charID.chid", isDirectory: false)
-            guard FileManager.default.fileExists(atPath: charID.path) else { throw DictionaryDirectoryError.notFound }
+            guard BundledDictionary.isDictionary(at: dictionaryDirectory) else { throw DictionaryDirectoryError.notFound }
         }
         try FileManager.default.createDirectory(
             at: memoryDirectory,

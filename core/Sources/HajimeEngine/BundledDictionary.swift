@@ -29,14 +29,20 @@ public struct BundledDictionary: Sendable, Equatable {
     /// アプリの中で辞書を置くディレクトリの名前
     public static let directoryName = "Dictionary"
     static let manifestName = "SHA256SUMS"
-    /// azooKey のエンジンが辞書として読むのに要るファイル．一覧にこれが無ければ辞書として使わない
-    static let requiredFile = "louds/charID.chid"
+    /// azooKey のエンジンが辞書として読むのに要るファイル．一覧にこのどれかが無ければ辞書として使わない．
+    /// 本文を 1 つのファイルにまとめた形(DictionaryPackFile)と，まとめる前の形の両方を読む
+    static let requiredFiles = [DictionaryPackFile.name, "louds/charID.chid"]
 
     public let url: URL
     /// 専門用語の辞書(R-29)のファイル．一覧にあって確かめたときだけ持つ(v0.5.0 より前の辞書には無い)
     public let termDictionaryURL: URL?
     /// 予測に使う読みの索引(ReadingIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.0 より前の辞書には無い)
     public let readingIndexURL: URL?
+
+    /// ディレクトリに，エンジンが辞書として読むファイルがあるか
+    static func isDictionary(at directory: URL) -> Bool {
+        requiredFiles.contains { FileManager.default.fileExists(atPath: directory.appendingPathComponent($0, isDirectory: false).path) }
+    }
 
     /// ディレクトリを確かめてから作る．一覧かファイルのどれかが合わなければ使わない
     public static func verified(at directory: URL) throws(VerificationError) -> BundledDictionary {
@@ -66,7 +72,7 @@ public struct BundledDictionary: Sendable, Equatable {
             FileDigest.sha256(of: data) == expectedManifestSHA256 else { throw .manifestMismatch }
         guard let text = String(data: data, encoding: .utf8) else { throw .malformedManifest }
         let entries = try parse(text)
-        guard entries.contains(where: { $0.path == requiredFile }) else { throw .malformedManifest }
+        guard entries.contains(where: { requiredFiles.contains($0.path) }) else { throw .malformedManifest }
         let record = recording || previous != nil
             ? self.record(of: entries.map(Entry.init), in: directory, expectedManifestSHA256: expectedManifestSHA256) : nil
         if record == nil || record != previous {
