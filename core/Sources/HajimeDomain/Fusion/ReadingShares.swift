@@ -51,8 +51,10 @@ public struct ReadingShares: Sendable {
     private let values: [String: Float]
     /// 後ろに体言が続くときだけの活用の形の行に付ける印
     static let stemMark = "stem"
+    /// 2 つの語をつなげた字と，並べた読みの行に付ける印
+    static let joinedMark = "joined"
 
-    /// - Parameter text: 1 行に「読み(カタカナ)<TAB>表記<TAB>値(0 以下)」か「読み<TAB>表記<TAB>stem<TAB>値」
+    /// - Parameter text: 1 行に「読み(カタカナ)<TAB>表記<TAB>値(0 以下)」か「読み<TAB>表記<TAB>stem か joined<TAB>値」
     public init(text: String) throws(FormatError) {
         var values: [String: Float] = [:]
         for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
@@ -71,6 +73,7 @@ public struct ReadingShares: Sendable {
         let continuesWord = preceding?.unicodeScalars.last.map(Self.endsWord) ?? false
         var total = 0.0
         for (index, word) in words.enumerated() {
+            total += Double(joinedShare(in: words, at: index))
             if word.kind == .stem {
                 guard index + 1 >= words.count || !words[index + 1].joinsPrevious else { continue }
                 total += Double(values[word.ruby + "\t" + word.surface + "\t" + Self.stemMark] ?? 0)
@@ -96,6 +99,25 @@ public struct ReadingShares: Sendable {
             total += Double(value)
         }
         return total
+    }
+
+    /// 漢字 1 字の語が 2 つ並び，つなげた字が知られた 1 語で，並べた読みがその語の読みに無いときの点(雨|音 = あめ|ね．雨音 は あまおと)．
+    /// index が並びの 1 つ目の語でなければ 0．前後にも漢字が続くときは，どこまでが 1 語か分からないので足さない
+    private func joinedShare(in words: [Word], at index: Int) -> Float {
+        guard index + 1 < words.count else { return 0 }
+        let first = words[index], second = words[index + 1]
+        guard Self.isSingleKanji(first.surface), Self.isSingleKanji(second.surface),
+              index == 0 || !(words[index - 1].surface.unicodeScalars.last.map(Self.isKanji) ?? false),
+              index + 2 >= words.count || !(words[index + 2].surface.unicodeScalars.first.map(Self.isKanji) ?? false) else { return 0 }
+        return values[first.ruby + second.ruby + "\t" + first.surface + second.surface + "\t" + Self.joinedMark] ?? 0
+    }
+
+    private static func isSingleKanji(_ text: String) -> Bool {
+        text.unicodeScalars.count == 1 && text.unicodeScalars.allSatisfy(isKanji)
+    }
+
+    private static func isKanji(_ scalar: Unicode.Scalar) -> Bool {
+        (0x4E00...0x9FFF).contains(scalar.value) || scalar.value == 0x3005
     }
 
     /// 前が分からないときの点．前の体言の続きである割合(attachedStartShare)で，点を足さない場合と混ぜる

@@ -33,6 +33,17 @@ struct ReadingSharesTests {
         #expect(shares.score(of: [word("氷", "ヒョウ", .standing), word("しね", "シネ", .other)], includesStanding: true, preceding: "") == 0)
     }
 
+    @Test("漢字 1 字の語を 2 つ並べて知られた 1 語の字になり，読みがその語のものでなければ足す(雨|音 = あめ|ね)．前後に漢字が続けば足さない")
+    func joined() throws {
+        let shares = try ReadingShares(text: "アメネ\t雨音\tjoined\t-3.64\n")
+        let rain = word("雨", "アメ", .standing), sound = word("音", "ネ", .standing)
+        #expect(abs(shares.score(of: [rain, sound], includesStanding: true, preceding: "") + 3.64) < 0.001)
+        #expect(abs(shares.score(of: [rain, sound, no], includesStanding: false, preceding: "") + 3.64) < 0.001)
+        #expect(shares.score(of: [rain, sound, word("楽", "ガク", .standing)], includesStanding: true, preceding: "") == 0)
+        #expect(shares.score(of: [word("雨", "アマ", .standing), word("音", "オト", .standing)], includesStanding: true, preceding: "") == 0)
+        #expect(shares.score(of: [word("雨音", "アマオト", .standing)], includesStanding: true, preceding: "") == 0)
+    }
+
     @Test("入力位置の前が体言なら，最初の語はそれに付くので足さない(救急|車)．助詞なら足す(この|車)")
     func preceding() {
         #expect(shares.score(of: [word("車", "シャ", .attaching)], includesStanding: true, preceding: "救急") == 0)
