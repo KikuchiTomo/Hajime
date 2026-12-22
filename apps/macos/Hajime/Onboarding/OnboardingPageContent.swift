@@ -102,7 +102,7 @@ struct OnboardingPageContent: View {
     }
 
     private var themes: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Size.cardGap), count: 3), spacing: Size.cardGap) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Size.cardGap), count: 2), spacing: Size.cardGap) {
             ForEach(guide.settings["theme"]?.options ?? [], id: \.value) { option in
                 ThemeTile(preference: ThemePreference(rawValue: option.value) ?? .automatic, title: option.label.macOS,
                           recommended: isRecommended(option, of: "theme") ? guide.text("recommended") : nil, selected: model.isChosen(option.value, of: "theme")) {
