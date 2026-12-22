@@ -35,7 +35,7 @@ struct ReadingIndexTests {
         return data
     }
 
-    private static let limits = ReadingIndex.Limits(minimumReading: 3, maximumReading: 20, minimumValue: -14)
+    private static let limits = ReadingIndex.Limits(minimumReading: 4, maximumReading: 20, minimumValue: -14)
 
     private static func index(_ sections: [Data], limits: ReadingIndex.Limits = limits) -> ReadingIndex {
         var part = ReadingIndex.Part()
@@ -64,7 +64,7 @@ struct ReadingIndexTests {
     func appliesLimits() {
         let index = Self.index(Self.sample)
         #expect(index.count == 5)
-        // 読みが 3 文字未満(シュン)・値が下限未満(春夏賞)の語は入らない
+        // 読みが 4 文字未満(シュン)・値が下限未満(春夏賞)の語は入らない
         #expect(index.matches(prefix: "シュ", limit: 10, lengthPenalty: 0, minimumScore: -.infinity).contains { $0.word == "旬" } == false)
         #expect(index.matches(prefix: "シュンカショ", limit: 10, lengthPenalty: 0, minimumScore: -.infinity).isEmpty)
     }
