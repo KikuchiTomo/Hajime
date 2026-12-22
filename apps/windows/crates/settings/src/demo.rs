@@ -1321,7 +1321,7 @@ mod tests {
         assert_eq!(off.len(), 1);
         choices.set_toggle("phoneticSpelling", true);
         let on = script(Step::Extras, &choices, None, Mark::Direct, TODAY);
-        assert!(frames(&on).iter().any(|frame| text_of(frame) == "Cocoa"));
+        assert!(frames(&on).iter().any(|frame| text_of(frame) == "cocoa"));
     }
 
     #[test]
