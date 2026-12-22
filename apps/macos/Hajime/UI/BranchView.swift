@@ -349,20 +349,18 @@ final class BranchView: NSView {
         var itemStemX: CGFloat = 0
         /// 中身の説明(連想のまとまりの意味と位置)
         var itemLabel: (text: String, x: CGFloat, midY: CGFloat)?
-        /// 中身の下の行(案内と位置)
+        /// 中身の下の行(案内)
         var itemBottomMidY: CGFloat?
         var itemHintsX: CGFloat = 0
-        var itemPosition: (text: String, x: CGFloat)?
         /// 語の意味を下げる丸の位置
         var meaningStation: Int?
         /// 畳んでいる枝の，続きがある印の線(表示項目を減らす設定)．文字種は文節の上へ，先の枝は選んでいる候補の行の先へ
         var variantStub: (from: NSPoint, to: NSPoint)?
         var detailStub: (from: NSPoint, to: NSPoint)?
         var meaning: SideMeaning?
-        /// 候補の下の行(案内・位置・辞書の名前)
+        /// 候補の下の行(案内・辞書の名前)
         var bottomMidY: CGFloat?
         var bottomHintsX: CGFloat = 0
-        var positionX: CGFloat = 0
         var sourceX: CGFloat = 0
         /// 候補の下に出す語の意味のカード
         var slot: MeaningSlot?
@@ -410,10 +408,11 @@ final class BranchView: NSView {
         return ((total + pageSize - 1) / pageSize, max(position - 1, 0) / pageSize)
     }
 
-    /// ページが多すぎて点で示せないときの，数字の位置(「3 / 12」)
-    private func pageText(_ pages: (count: Int, current: Int)?) -> String {
-        guard let pages, pages.count > Int(Map.pageDotLimit) else { return "" }
-        return UIStrings.Association.groupPosition(pages.current + 1, pages.count)
+    /// 点に出す分．ページが pageDotLimit より多ければその数だけを出し，今のページの点が入るように範囲をずらす(数字にはしない)
+    private func shownDots(_ pages: (count: Int, current: Int)) -> (count: Int, current: Int) {
+        let limit = Int(Map.pageDotLimit)
+        guard pages.count > limit else { return pages }
+        return (limit, pages.current - min(max(pages.current - limit / 2, 0), pages.count - limit))
     }
 
     /// 幹の文節の幅(文字と左右の余白)
@@ -483,12 +482,10 @@ final class BranchView: NSView {
         let noteWidth = lower.compactMap { $0.note.map { NoteDrawing.tagWidth($0, theme: theme) } }.max() ?? 0
         let rowStart = badgeOffset - Part.rowPaddingX
         // 候補の下の行(案内・辞書の名前・位置)．候補の行の幅に収め，先の枝や語の意味と重ねない
-        // ページの位置は，候補の縦の線の下に点で出す．ページが多すぎるときだけ数字にする．先の枝の丸の中身に入っているあいだは，中身の下に出す
+        // ページの位置は，候補の縦の線の下に点で出す．先の枝の丸の中身に入っているあいだは，中身の下に出す
         let candidatePages = lower.isEmpty || !showsPosition(panel) || isInside ? nil : pages(position: panel.position, total: panel.total, pageSize: panel.pageSize)
-        let positionText = pageText(candidatePages)
-        let positionWidth = positionText.isEmpty ? 0 : textWidth(positionText, font: labelFont)
         let sourceWidth = column?.sourceName.map { textWidth(UIStrings.Branch.dictionarySource($0), font: labelFont) + Size.paddingX } ?? 0
-        let farWidth = positionWidth + sourceWidth
+        let farWidth = sourceWidth
         let bottomHintsWidth = lower.isEmpty ? 0 : BranchMapDrawing.hintsWidth(hints.candidates, theme: theme)
         let hasBottom = bottomHintsWidth > 0 || farWidth > 0
         let bottomEnd = badgeOffset + bottomHintsWidth + (bottomHintsWidth > 0 && farWidth > 0 ? Space.group : 0) + farWidth
@@ -539,10 +536,8 @@ final class BranchView: NSView {
         let itemStation = stationOffsets.indices.contains(detail?.current ?? -1) ? detail?.current : nil
         let itemLabelText = detail.map(itemLabel) ?? ""
         let itemPages = detail.flatMap { $0.current == nil || items.isEmpty ? nil : pages(position: $0.position, total: $0.total, pageSize: $0.pageSize) }
-        let itemPositionText = pageText(itemPages)
         let itemHintsWidth = BranchMapDrawing.hintsWidth(hints.items, theme: theme)
-        let itemPositionWidth = itemPositionText.isEmpty ? 0 : textWidth(itemPositionText, font: labelFont)
-        let itemBottomWidth = itemHintsWidth + (itemHintsWidth > 0 && itemPositionWidth > 0 ? Space.group : 0) + itemPositionWidth
+        let itemBottomWidth = itemHintsWidth
         let itemRowEnd = max(textOffset + (items.map { textWidth($0.text, font: candidateFont) }.max() ?? 0) + Part.rowPaddingX * 2,
                              badgeOffset + itemBottomWidth, badgeOffset + textWidth(itemLabelText, font: labelFont))
         if let itemStation, !items.isEmpty { reach = max(reach, stationOffsets[itemStation] + itemRowEnd) }
@@ -666,7 +661,7 @@ final class BranchView: NSView {
             y += CGFloat(lower.count) * metrics.rowHeight
         }
         var bottom = y
-        if let pages = candidatePages, pages.count <= Int(Map.pageDotLimit) {
+        if let pages = candidatePages.map(shownDots) {
             let dots = PageDots(x: stemX, top: y + Space.inset, count: pages.count, current: pages.current)
             result.pageDots = dots
             bottom = max(bottom, dots.top + dots.height)
@@ -675,9 +670,8 @@ final class BranchView: NSView {
             result.bottomMidY = y + Space.inset + tag / 2
             result.bottomHintsX = minX(badgeOffset, bottomHintsWidth)
             let farX = minX(farStart, farWidth)
-            // 位置は枝の外の端に，辞書の名前はその内側に置く
-            result.positionX = direction > 0 ? farX + sourceWidth : farX
-            result.sourceX = direction > 0 ? farX : farX + positionWidth + Size.paddingX
+            // 辞書の名前は枝の外の端に置く
+            result.sourceX = direction > 0 ? farX : farX + Size.paddingX
             bottom = max(bottom, y + Space.inset + tag)
         }
         if let selectedRow, result.rows.indices.contains(selectedRow) {
@@ -719,7 +713,7 @@ final class BranchView: NSView {
                 }
                 itemY += CGFloat(items.count) * metrics.rowHeight
                 result.itemStemX = lineX
-                if let pages = itemPages, pages.count <= Int(Map.pageDotLimit) {
+                if let pages = itemPages.map(shownDots) {
                     let dots = PageDots(x: lineX, top: itemY + Space.inset, count: pages.count, current: pages.current)
                     result.itemPageDots = dots
                     bottom = max(bottom, dots.top + dots.height)
@@ -727,9 +721,6 @@ final class BranchView: NSView {
                 if itemBottomWidth > 0 {
                     result.itemBottomMidY = itemY + Space.inset + tag / 2
                     result.itemHintsX = itemMinX(badgeOffset, itemHintsWidth)
-                    if !itemPositionText.isEmpty {
-                        result.itemPosition = (itemPositionText, itemMinX(itemRowEnd - itemPositionWidth, itemPositionWidth))
-                    }
                     itemY += Space.inset + tag
                 }
                 bottom = max(bottom, itemY)
@@ -1076,9 +1067,6 @@ final class BranchView: NSView {
         if let label = layout.itemLabel {
             TextFitting.draw(label.text, attributes: [.font: labelFont, .foregroundColor: theme.textMuted], x: label.x, midY: label.midY)
         }
-        if let midY = layout.itemBottomMidY, let position = layout.itemPosition {
-            TextFitting.draw(position.text, attributes: [.font: labelFont, .foregroundColor: theme.textMuted], x: position.x, midY: midY)
-        }
         if let meaning = layout.meaning { drawMeaning(meaning, direction: layout.direction) }
 
         // キーの案内と，文節の境目のつまみ
@@ -1104,11 +1092,6 @@ final class BranchView: NSView {
             if let midY = layout.itemBottomMidY { drawHints(hints.items, x: layout.itemHintsX, midY: midY, in: panel) }
         }
         if let midY = layout.bottomMidY {
-            let text = pageText(showsPosition(panel) && panel.detail?.selectedItem == nil
-                ? pages(position: panel.position, total: panel.total, pageSize: panel.pageSize) : nil)
-            if !text.isEmpty, !rows.isEmpty {
-                TextFitting.draw(text, attributes: [.font: labelFont, .foregroundColor: theme.textMuted], x: layout.positionX, midY: midY)
-            }
             if let source = column?.sourceName {
                 // 選んでいる候補が取り込んだ辞書の語なら，その辞書の名前を小さく出す(R-16)
                 TextFitting.draw(UIStrings.Branch.dictionarySource(source), attributes: [.font: labelFont, .foregroundColor: theme.correction],
@@ -1354,8 +1337,9 @@ final class BranchView: NSView {
         let badge = NSRect(x: badgeX.rounded(), y: (rect.midY - Glass.badgeSize / 2).rounded(), width: Glass.badgeSize, height: Glass.badgeSize)
         if theme.isRounded, !row.isPlain { BranchMapDrawing.drawBadgeBox(badge, theme: theme, selected: solid) }
         GlassDrawing.drawLabel(row.badge, color: mutedColor, in: badge, theme: theme)
+        let detailColor = (solid ? theme.selectionDetail : theme.textDetail).withAlphaComponent(row.isSelected ? 1 : row.opacity)
         let line = CandidateDetailDrawing.line(row.text, attributes: [.font: candidateFont, .foregroundColor: textColor], detail: row.detail,
-                                               detailAttributes: [.font: labelFont, .foregroundColor: mutedColor])
+                                               detailAttributes: [.font: labelFont, .foregroundColor: detailColor])
         let icon: CGFloat = row.command == nil ? 0 : CommandDrawing.width
         let contentWidth = icon + line.size().width.rounded(.up)
         let contentX = direction > 0 ? badge.maxX + Glass.badgeGap : badge.minX - Glass.badgeGap - contentWidth

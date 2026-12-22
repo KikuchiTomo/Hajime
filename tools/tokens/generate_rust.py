@@ -77,6 +77,8 @@ def render(tokens: dict) -> str:
         lines.append("};")
     lines += render_settings_palettes(tokens["settings-windows"])
     lines += render_mode_colors("handwriting_windows", tokens["handwriting-windows"])
+    lines += render_mode_colors("onboarding_stage", tokens["onboarding-stage"])
+    lines += render_mode_colors("onboarding_parts", tokens["onboarding-parts"])
     for group, sections in (("size", tokens["size"]), ("motion", tokens["motion"]), ("opacity", tokens["opacity"])):
         lines.append("")
         lines.append(f"pub mod {group} {{")

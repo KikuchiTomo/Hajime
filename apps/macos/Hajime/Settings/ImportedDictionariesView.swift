@@ -16,15 +16,15 @@ struct ImportedDictionariesView: View {
                                   isLast: index == model.settings.importedDictionaries.count - 1)
                 }
             } footer: {
-                HStack {
-                    Button(UIStrings.Dictionaries.importFile) { model.importDictionaryFile() }
-                        .disabled(model.isImportingDictionary || model.files == nil)
-                    if model.isImportingDictionary { ProgressView().controlSize(.small) }
-                    Spacer()
+                VStack(alignment: .leading, spacing: DesignTokens.Size.Space.group) {
+                    HStack {
+                        Button(UIStrings.Dictionaries.importFile) { model.importDictionaryFile() }
+                            .disabled(model.isImportingDictionary || model.files == nil)
+                        if model.isImportingDictionary { ProgressView().controlSize(.small) }
+                        Spacer()
+                    }
+                    Text(UIStrings.Dictionaries.note).font(.caption).foregroundStyle(.secondary)
                 }
-            }
-            Section {
-                Text(UIStrings.Dictionaries.note).font(.caption).foregroundStyle(.secondary)
             }
             ExtraVocabularySection(model: model)
         }

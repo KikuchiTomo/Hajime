@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! エンジン(hajime-engine-host)とのつなぎ方(Windows の名前付きパイプ)と，エンジンの起動．
+//! エンジン(hajime-engine.exe．core の hajime-engine-host)とのつなぎ方(Windows の名前付きパイプ)と，エンジンの起動．
 //! Linux は同じ名前の関数を app/linux/link.rs が持つ(Unix ドメインソケット)
 
 use ipc::windows::pipe_name;
@@ -9,8 +9,8 @@ use std::process::{Command, Stdio};
 
 pub use ipc::windows::EngineClient;
 
-/// 設定の画面と同じフォルダに置いたエンジン
-const ENGINE_FILE: &str = "hajime-engine-host.exe";
+/// 設定の画面と同じ版のエンジン(ipc::installation のフォルダ)
+const ENGINE_FILE: &str = "hajime-engine.exe";
 /// エンジンはコンソールのアプリなので，ウィンドウを出さずに起動する
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -20,12 +20,10 @@ pub fn engine() -> Option<EngineClient> {
     EngineClient::start(name).ok()
 }
 
-/// エンジンが落ちていても設定の画面を開けば戻るよう，同じフォルダのエンジンを起動する．
+/// エンジンが落ちていても設定の画面を開けば戻るよう，同じ版のエンジンを起動する．
 /// すでに動いていれば，起動したほうはパイプを作れずにすぐ終わる．つながるまではウィンドウがつなぎ直す
 pub fn start_engine() {
-    let Some(engine) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join(ENGINE_FILE)))
+    let Some(engine) = ipc::installation::program_folder().map(|folder| folder.join(ENGINE_FILE))
     else {
         return;
     };

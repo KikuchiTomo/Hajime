@@ -1,0 +1,39 @@
+name: CI Sync
+
+# 公開済みの 0.4.4 と今の版を，同じ同期のフォルダーに交互に当てて確かめる(tools/sync/check_old_version.sh)．
+# 同期と設定に関わるファイルが変わった PR でだけ動かす．手で動かす: gh workflow run ci-sync.yml --ref <ブランチ>
+on:
+  pull_request:
+    paths:
+      - "core/Sources/HajimeDomain/Settings/**"
+      - "core/Sources/HajimeDomain/Sync/**"
+      - "core/Sources/HajimeApplication/Sync/**"
+      - "core/Sources/HajimePersistence/FolderSync*"
+      - "tools/sync/**"
+      - ".github/workflows/ci-sync.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  versions-linux:
+    # 持ち主の PR は結果を待たずにマージするので動かさない(ci-linux.yml と同じ)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # ci-linux.yml と同じイメージ
+    container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
+    steps:
+      - run: apt-get update && apt-get install --yes --no-install-recommends git python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # 0.4.4 のタグのコードをビルドする
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: tools/sync/check_old_version.sh v0.4.4

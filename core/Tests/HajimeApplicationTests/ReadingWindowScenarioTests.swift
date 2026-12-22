@@ -141,7 +141,7 @@ struct ReadingWindowScenarioTests {
         let converter = FakeConverter(["よいですね": [("良いですね", nil)], "ようですね": [("様ですね", nil)]])
         converter.corrections["youdesu"] = [
             ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -40, cost: 0),
         ]
         let harness = Harness(converter: converter, settings: Self.settings())
         harness.type("youdesu")

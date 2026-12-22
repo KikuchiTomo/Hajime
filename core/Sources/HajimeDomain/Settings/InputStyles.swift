@@ -90,7 +90,7 @@ public enum BranchWindowWidth: String, Sendable, Equatable, Codable, CaseIterabl
 /// 変換中の → ← キーの動き(R-17 の「矢印キーで木をたどる」)．
 /// 「意味・連想・マクロへ移動」(`enterBranch`)を割り当てた矢印キーのときだけ効く．枝に入ったあとの矢印の動きは，どれでも同じ
 public enum ConvertingArrowStyle: String, Sendable, Equatable, Codable, CaseIterable {
-    /// 候補の上の → は，意味・連想・マクロの丸があれば最初の丸へ，無ければ次の文節へ移る(今までの動き)
+    /// 候補の上の → は，意味・連想・マクロの丸があれば最初の丸へ，無ければ次の文節へ移る(バージョン 23 までの既定)
     case automatic
     /// 候補の上・幹の上の → は次の文節，← は前の文節．先の枝へは連想変換のキーでだけ入る
     case segment
@@ -133,7 +133,7 @@ public enum PredictionDisplay: String, Sendable, Equatable, Codable, CaseIterabl
     }
 }
 
-/// 打ち間違いを直す基準．直した読みが打ったままの読みよりどれだけもっともらしければ直すか(対数確率の差)
+/// 打ち間違いを直す基準．直した読みが本当に打とうとしたものである確率が，どれだけ高ければ直すか(ReadingCorrectionRule)
 public enum CorrectionSensitivity: String, Sendable, Equatable, Codable, CaseIterable {
     /// 確かなときだけ直す
     case cautious
@@ -141,12 +141,12 @@ public enum CorrectionSensitivity: String, Sendable, Equatable, Codable, CaseIte
     /// 少しでももっともらしければ直す
     case aggressive
 
-    /// 直す差と，直さずに「もしかして」と示す差
-    public var margins: (apply: Double, suggest: Double) {
+    /// 直す確率と，直さずに「もしかして」と示す確率
+    public var thresholds: (apply: Double, suggest: Double) {
         switch self {
-        case .cautious: (DefaultSettings.readingCorrectionMargin + 1, DefaultSettings.readingSuggestionMargin + 1)
-        case .standard: (DefaultSettings.readingCorrectionMargin, DefaultSettings.readingSuggestionMargin)
-        case .aggressive: (DefaultSettings.readingCorrectionMargin - 1, DefaultSettings.readingSuggestionMargin - 0.5)
+        case .cautious: DefaultSettings.correctionProbabilities.cautious
+        case .standard: DefaultSettings.correctionProbabilities.standard
+        case .aggressive: DefaultSettings.correctionProbabilities.aggressive
         }
     }
 }

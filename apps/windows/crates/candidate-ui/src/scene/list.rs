@@ -483,13 +483,19 @@ fn draw_list(
             Frame::new(tag_max_x(row, metrics) - width, row.y, width, row.height)
         });
         contents.push((Frame::new(row.x, row.y, text_end - row.x, row.height), tag));
-        // 絵文字の名前は候補の文字のすぐあとに薄く小さく添える(番号と同じ色)
+        // 絵文字の名前は候補の文字のすぐあとに，説明の文字の色で小さく添える
         if let Some(detail) = entry.detail.as_deref() {
+            let detail_color = if selected {
+                theme.selection_detail
+            } else {
+                theme.text_detail
+            }
+            .faded(opacity);
             painter.detail(
                 &shown[index],
                 Font::Candidate,
                 detail,
-                muted_color,
+                detail_color,
                 text_x,
                 row,
             );
@@ -1183,7 +1189,11 @@ mod tests {
             let text = text_frame(&scene, "😄").unwrap();
             let detail = text_frame(&scene, "笑顔").unwrap();
             assert_eq!(detail.x, (text.x + 10.0 + candidate::DETAIL_GAP).round());
-            assert!(texts(&scene).contains(&("笑顔".into(), theme.text_muted)));
+            assert!(texts(&scene).contains(&("笑顔".into(), theme.text_detail)));
+            // 選んでいる行の説明は，選択中の文字を薄くした色
+            emoji.selected_entry = Some(emoji.entries.len() as u32 - 1);
+            let selected = candidate_list(&emoji, &Look::new(&theme, 15.0), &Fixed);
+            assert!(texts(&selected).contains(&("笑顔".into(), theme.selection_detail)));
             assert!(scene.width >= plain.width);
         }
     }

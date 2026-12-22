@@ -257,7 +257,8 @@ struct SettingsFileRequestTests {
             Issue.record("読みやすさが返らない")
             return
         }
-        #expect(issues.map(\.pair) == [.textMuted])
+        // 説明の文字は，色を決めていないので補助の文字と同じ
+        #expect(issues.map(\.pair) == [.textDetail, .textMuted])
         #expect(issues.first.map { $0.ratio < $0.minimum } == true)
         #expect(await answer(.checkCustomTheme(theme: "{}"), from: id) == .error(code: .malformed))
     }

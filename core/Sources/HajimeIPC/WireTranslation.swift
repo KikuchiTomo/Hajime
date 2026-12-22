@@ -116,7 +116,8 @@ extension WireUiCommand {
 extension WireCustomTheme {
     /// 保存したカスタムテーマを候補ウィンドウに渡す形にする．元のテーマは名前(ThemePreference の値)で渡す
     public init(_ theme: CustomTheme) {
-        self.init(base: theme.base.rawValue, surface: WireColor(theme.surface), text: WireColor(theme.text), textMuted: WireColor(theme.textMuted),
+        self.init(base: theme.base.rawValue, surface: WireColor(theme.surface), text: WireColor(theme.text),
+                  textDetail: WireColor(theme.textDetail), textMuted: WireColor(theme.textMuted),
                   selection: WireColor(theme.selection), selectionText: WireColor(theme.selectionText), correction: WireColor(theme.correction),
                   line: WireColor(theme.line), fontName: theme.fontName, cornerRadius: theme.cornerRadius,
                   straightBranches: theme.branchStyle == .straight)
@@ -127,6 +128,7 @@ extension WireContrastPair {
     public init(_ pair: CustomTheme.ContrastPair) {
         switch pair {
         case .text: self = .text
+        case .textDetail: self = .textDetail
         case .textMuted: self = .textMuted
         case .selectionText: self = .selectionText
         case .correction: self = .correction

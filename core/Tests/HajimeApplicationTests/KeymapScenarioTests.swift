@@ -1,3 +1,4 @@
+import Foundation
 import HajimeApplication
 import HajimeDomain
 import HajimeTestSupport
@@ -44,11 +45,12 @@ struct KeymapScenarioTests {
     }
 
     /// 「きょうはいい」を変換し，2 つ目の文節(いい)を選んで ⇧⌫ で打ち直し始めたところ
-    private func editingSecondSegment() -> Harness {
+    private func editingSecondSegment(keepsConverting: Bool = true) -> Harness {
         let converter = twoSegments()
         converter.table["かな"] = [("仮名", nil)]
         var settings = settings()
         settings.initialFocus = .start
+        settings.segmentEditEnterKeepsConverting = keepsConverting
         let harness = Harness(converter: converter, settings: settings)
         harness.type("kyouhaii")
         harness.press(.space)
@@ -148,12 +150,53 @@ struct KeymapScenarioTests {
         #expect(harness.marked.text == "今日は仮名")
     }
 
-    @Test("打ち直しているあいだの Enter は，打ち直した読みを変換して確定する")
-    func editSegmentThenCommit() {
+    @Test("打ち直しているあいだの Enter は，打ち直した読みを変換するだけで，変換中のまま．もう 1 度押すと確定する")
+    func editSegmentThenEnterTwice() {
+        #expect(DefaultSettings.settings.segmentEditEnterKeepsConverting)
         let harness = editingSecondSegment()
         harness.type("kana")
         harness.press(.enter)
+        #expect(harness.committed.isEmpty)
+        #expect(harness.marked.text == "今日は仮名")
+        #expect(harness.lattice?.columns.firstIndex(where: \.isFocused) == 1)
+        #expect(harness.lattice?.columns[1].isEditing == false)
+        harness.press(.enter)
         #expect(harness.committed == "今日は仮名")
+    }
+
+    @Test("打ち直しを Enter で終えたあと，続けてほかの文節に移り，その文節も打ち直せる")
+    func editSegmentsInTurn() {
+        let harness = editingSecondSegment()
+        harness.type("kana")
+        harness.press(.enter)
+        harness.press(.left)
+        #expect(harness.lattice?.columns.firstIndex(where: \.isFocused) == 0)
+        harness.press(.backspace, .shift)
+        harness.type("kana")
+        harness.press(.enter)
+        #expect(harness.committed.isEmpty)
+        #expect(harness.marked.text == "仮名仮名")
+        harness.press(.enter)
+        #expect(harness.committed == "仮名仮名")
+    }
+
+    @Test("何も打たずに Enter を押すと，その文節を消し，残りは変換中のまま")
+    func editSegmentEnterDeletes() {
+        let harness = editingSecondSegment()
+        harness.press(.enter)
+        #expect(harness.committed.isEmpty)
+        #expect(harness.marked.text == "今日は")
+        #expect(harness.lattice?.columns.count == 1)
+    }
+
+    @Test("設定(segmentEditEnterKeepsConverting)がオフなら，打ち直しているあいだの Enter 1 度で確定する")
+    func editSegmentThenCommit() throws {
+        let harness = editingSecondSegment(keepsConverting: false)
+        harness.type("kana")
+        harness.press(.enter)
+        #expect(harness.committed == "今日は仮名")
+        let read = try JSONDecoder().decode(Settings.self, from: Data(#"{"segmentEditEnterKeepsConverting": false}"#.utf8))
+        #expect(!read.segmentEditEnterKeepsConverting)
     }
 
     @Test("打ち直しているあいだの Space は，打ち直した文節を変換し，候補は進めない")

@@ -459,6 +459,7 @@ fn contrast_issues(theme: &Value) -> Vec<ContrastIssue> {
     };
     [
         (ContrastPair::Text, "text", "surface", TEXT),
+        (ContrastPair::TextDetail, "textDetail", "surface", TEXT),
         (ContrastPair::TextMuted, "textMuted", "surface", TEXT),
         (
             ContrastPair::SelectionText,

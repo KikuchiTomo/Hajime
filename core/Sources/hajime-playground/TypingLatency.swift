@@ -394,7 +394,7 @@ final class TypingLatencyProbe {
             let converter = SupplementedConverter(engineSession, settings: store, calendar: SystemCalendar(clock: { Date() }), terms: terms,
                                                   englishTerms: englishTerms, corrections: corrections)
             let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
-                                                                    commonWords: EnglishWordFile(url: EnglishTermCheck.bundledCommonWordsURL)), terms: englishTerms)
+                                                                    frequencies: EnglishTermCheck.frequencies), terms: englishTerms)
             let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: service,
                                        branchStations: true, groupsBranchSegments: true, calendar: corrections == nil ? nil : SystemCalendar(clock: { Date() }),
                                        scorer: engineSession, fusing: usesFusion ? engineSession : nil, corrections: corrections)

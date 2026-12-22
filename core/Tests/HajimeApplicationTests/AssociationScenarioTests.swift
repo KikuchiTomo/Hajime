@@ -19,6 +19,8 @@ struct AssociationScenarioTests {
         settings.conversionMacros = false
         // 候補から始めて木をたどる動きを確かめる(変換の直後に幹の上から始める設定は startsOnTrunk で確かめる)
         settings.branchStartsOnTrunk = false
+        // → で先の枝へ入る動きを確かめる(既定の，いつも次の文節へ移る動きは ConvertingArrowStyleScenarioTests で確かめる)
+        settings.convertingArrowStyle = .automatic
         change(&settings)
         return settings
     }

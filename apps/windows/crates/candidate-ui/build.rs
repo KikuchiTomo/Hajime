@@ -4,5 +4,5 @@
 include!("../../build/icon_resource.rs");
 
 fn main() {
-    embed_resources("bins", "hajime-candidate-ui.exe");
+    embed_resources("bins", "hajime-candidates.exe");
 }

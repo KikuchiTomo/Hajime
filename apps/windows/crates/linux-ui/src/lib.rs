@@ -18,6 +18,8 @@ pub mod gtk;
 #[cfg(feature = "gtk")]
 pub mod runtime;
 #[cfg(feature = "gtk")]
+pub mod session;
+#[cfg(feature = "gtk")]
 pub mod toplevel;
 #[cfg(feature = "gtk")]
 pub mod zinnia;

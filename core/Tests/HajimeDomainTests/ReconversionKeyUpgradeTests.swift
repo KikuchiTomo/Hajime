@@ -15,7 +15,7 @@ struct ReconversionKeyUpgradeTests {
     @Test("標準のまま保存した表は，今の標準の表にする")
     func standard() throws {
         #expect(!ReconversionKeyUpgrade.previousStandard.entries.contains { $0.command == .reconvert })
-        #expect(try upgraded(ReconversionKeyUpgrade.previousStandard) == KeymapPreset.standard.keymap)
+        #expect(try upgraded(ReconversionKeyUpgrade.previousStandard) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
     }
 
     @Test("変えた表には，入力文字なしでキーが空いていれば再変換を足し，利用者の決めたキーは変えない")

@@ -7,10 +7,10 @@
 use super::edit::Field;
 use super::os::{
     HWND, LPARAM, LRESULT, PCWSTR, SYS_COLOR_INDEX, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE,
-    WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_GETMINMAXINFO, WM_KEYDOWN,
-    WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER,
-    WNDPROC, WPARAM, WS_POPUP, WS_THICKFRAME,
+    WM_CLOSE, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_GETMINMAXINFO,
+    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN,
+    WM_TIMER, WNDPROC, WPARAM, WS_POPUP, WS_THICKFRAME,
 };
 use linux_ui::cairo::ImageSurface;
 use linux_ui::dialog::{self, Choose, Filter, Message};
@@ -263,7 +263,12 @@ fn translate(window: HWND, event: &Event) -> bool {
             }
             send(window, WM_ACTIVATE, usize::from(active), 0);
         }
-        Event::Close => destroy(window),
+        // 手続きが 0 でない値を返したら，閉じずに残す
+        Event::Close => {
+            if send(window, WM_CLOSE, 0, 0) == 0 {
+                destroy(window);
+            }
+        }
         Event::ScaleChanged => notify_dpi(window),
         Event::Press { .. } => return false,
     }
@@ -618,6 +623,9 @@ pub fn modifiers() -> (bool, bool) {
 
 /// ポインターがウィンドウから出た知らせは，GTK がいつも届ける
 pub fn track_leave(_window: HWND) {}
+
+/// 描き直しを待っている欄を描かせる．GTK は 1 フレームの中で欄も描くので，することは無い
+pub fn paint_children(_window: HWND) {}
 
 /// ボタンを押しているあいだ，GTK はウィンドウの外へ出たポインターの動きも押したウィンドウに届ける(Win32 の SetCapture に当たることを自分でする)
 pub fn capture(_window: HWND) {}

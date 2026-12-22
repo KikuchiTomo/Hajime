@@ -7,7 +7,7 @@ struct CorrectionReportTests {
     private let corrections = [
         "arigatpu": [
             ReadingCorrection(keys: "arigatou", reading: "アリガトウ", score: -1, cost: 1),
-            ReadingCorrection(keys: "arigatpu", reading: "アリガtプ", score: -9, cost: 0),
+            ReadingCorrection(keys: "arigatpu", reading: "アリガtプ", score: -40, cost: 0),
         ],
     ]
 

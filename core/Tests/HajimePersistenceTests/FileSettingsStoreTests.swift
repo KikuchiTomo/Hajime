@@ -80,6 +80,39 @@ struct FileSettingsStoreTests {
         #expect(FileSettingsStore(fileURL: url).current.activeCustomTheme?.text == HexColor("#336699"))
     }
 
+    @Test("設定のファイルが無いとき，初めて使う人は今の既定，前から使っている人は前の既定で始め，次の起動でも変わらない", arguments: [false, true])
+    func firstUse(hasUsedBefore: Bool) {
+        let url = temporaryFile()
+        let store = FileSettingsStore(fileURL: url)
+        store.prepareFirstUse(hasUsedBefore: hasUsedBefore)
+        let expected = hasUsedBefore ? SettingsSchema.settingsForReturningUser() : DefaultSettings.settings
+        #expect(store.current == expected)
+        // 2 度目の起動では学習のデータができているが，書いておいたファイルを使う
+        let again = FileSettingsStore(fileURL: url)
+        again.prepareFirstUse(hasUsedBefore: true)
+        #expect(again.current == expected)
+    }
+
+    @Test("設定のファイルがあれば上書きせず，壊れていて脇に置いたときは，今の既定で始めて次の起動でも変わらない")
+    func firstUseKeepsFile() throws {
+        let saved = temporaryFile()
+        try FileSettingsStore(fileURL: saved).update { $0.liveConversion = false }
+        let store = FileSettingsStore(fileURL: saved)
+        store.prepareFirstUse(hasUsedBefore: true)
+        #expect(!store.current.liveConversion)
+        let broken = temporaryFile()
+        try FileManager.default.createDirectory(at: broken.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{".utf8).write(to: broken)
+        let restarted = FileSettingsStore(fileURL: broken)
+        restarted.prepareFirstUse(hasUsedBefore: true)
+        #expect(restarted.current == DefaultSettings.settings)
+        #expect(restarted.setAsideFile != nil)
+        // 次に起動したときも，前の既定に変わらない
+        let again = FileSettingsStore(fileURL: broken)
+        again.prepareFirstUse(hasUsedBefore: true)
+        #expect(again.current == DefaultSettings.settings)
+    }
+
     @Test("壊れたファイルなら既定値で始める")
     func broken() throws {
         let url = temporaryFile()

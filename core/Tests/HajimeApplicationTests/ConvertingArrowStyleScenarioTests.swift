@@ -35,9 +35,8 @@ struct ConvertingArrowStyleScenarioTests {
         harness.lattice?.columns.firstIndex(where: \.isFocused)
     }
 
-    @Test("今の動き(既定): 候補の上の → は丸があれば先の枝へ入り，丸が無ければ次の文節へ移る")
+    @Test("意味・連想・マクロへ(なければ次の文節へ): 候補の上の → は丸があれば先の枝へ入り，丸が無ければ次の文節へ移る")
     func automaticIsUnchanged() {
-        #expect(DefaultSettings.settings.convertingArrowStyle == .automatic)
         let withBranch = harness(.automatic)
         withBranch.press(.right)
         #expect(withBranch.lattice?.detail?.current == 0 && focusedIndex(withBranch) == 0)
@@ -46,8 +45,9 @@ struct ConvertingArrowStyleScenarioTests {
         #expect(withoutBranch.lattice?.detail == nil && focusedIndex(withoutBranch) == 1)
     }
 
-    @Test("常に次の文節へ: 丸があっても → は次の文節，← は前の文節．先の枝へは連想変換のキー(⇧↑)でだけ入る．入ったあとの矢印は今のまま")
+    @Test("常に次の文節へ(既定): 丸があっても → は次の文節，← は前の文節．先の枝へは連想変換のキー(⇧↑)でだけ入る．入ったあとの矢印は今のまま")
     func alwaysSegment() {
+        #expect(DefaultSettings.settings.convertingArrowStyle == .segment)
         let harness = harness(.segment)
         harness.press(.right)
         #expect(focusedIndex(harness) == 1 && harness.lattice?.detail?.current == nil)

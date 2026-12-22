@@ -104,7 +104,7 @@ public enum LayoutTokens {
         public static let badgeRadius: Double = 5
         public static let pageDotSize: Double = 4
         public static let pageDotPitch: Double = 8
-        public static let pageDotLimit: Double = 6
+        public static let pageDotLimit: Double = 12
         public static let stubLength: Double = 24
         public static let fadeWidth: Double = 48
     }
@@ -329,11 +329,13 @@ public enum LayoutTokens {
         public static let pagePaddingTop: Double = 20
         public static let titleFontSize: Double = 28
         public static let sectionFontSize: Double = 14
+        public static let headingFontSize: Double = 18
         public static let bodyFontSize: Double = 14
         public static let captionFontSize: Double = 12
         public static let iconFontSize: Double = 16
-        public static let sectionGap: Double = 28
-        public static let sectionTitleHeight: Double = 28
+        public static let sectionGap: Double = 36
+        public static let firstSectionGap: Double = 24
+        public static let sectionTitleHeight: Double = 36
         public static let cardGap: Double = 4
         public static let cardRadius: Double = 4
         public static let cardPaddingX: Double = 16
@@ -444,19 +446,19 @@ public enum LayoutTokens {
         public static let cornerRadius: Double = 12
     }
     public enum Onboarding {
-        public static let width: Double = 900
-        public static let height: Double = 600
-        public static let stageWidth: Double = 440
+        public static let width: Double = 980
+        public static let height: Double = 640
+        public static let stageWidth: Double = 500
         public static let padding: Double = 24
         public static let stagePadding: Double = 24
-        public static let fieldTop: Double = 96
+        public static let fieldTop: Double = 64
         public static let cardRadius: Double = 12
         public static let cardPadding: Double = 12
         public static let cardGap: Double = 8
         public static let themeSampleWidth: Double = 48
         public static let dotSize: Double = 7
         public static let dotGap: Double = 4
-        public static let fieldHeight: Double = 46
+        public static let fieldHeight: Double = 52
         public static let fieldRadius: Double = 10
         public static let fieldFontSize: Double = 19
         public static let applicationTabFontSize: Double = 12
@@ -469,6 +471,38 @@ public enum LayoutTokens {
         public static let sliderThumb: Double = 20
         public static let sliderRail: Double = 4
         public static let buttonMinWidth: Double = 64
+        public static let fieldRoomyTop: Double = 150
+        public static let fieldHeadHeight: Double = 28
+        public static let bubbleHeight: Double = 32
+        public static let stageFooterHeight: Double = 96
+        public static let modeHeight: Double = 28
+        public static let stillSize: Double = 22
+        public static let keycapHeight: Double = 42
+        public static let keycapSmallHeight: Double = 28
+        public static let keycapDepth: Double = 4
+        public static let keycapRadius: Double = 10
+        public static let meterHeight: Double = 3
+        public static let discSize: Double = 420
+        public static let topHeight: Double = 32
+        public static let rowHeight: Double = 48
+        public static let sliderWidth: Double = 130
+        public static let valueWidth: Double = 84
+        public static let chapterMarkWidth: Double = 10
+        public static let chapterMarkHeight: Double = 26
+        public static let dotCurrentWidth: Double = 20
+        public static let keyWidth: Double = 118
+        public static let chipHeight: Double = 28
+        public static let contentsLineHeight: Double = 20
+        public static let themeSampleHeight: Double = 44
+        public static let cellSize: Double = 34
+        public static let cellGap: Double = 4
+        public static let screenWidth: Double = 380
+        public static let screenTableWidth: Double = 430
+        public static let screenRowHeight: Double = 40
+        public static let screenLabelWidth: Double = 108
+        public static let illustrationWidth: Double = 444
+        public static let illustrationHeight: Double = 250
+        public static let enterLift: Double = 24
     }
     public enum Bubble {
         public static let width: Double = 288

@@ -24,12 +24,16 @@ struct EnglishWordListLexiconTests {
         #expect(lexicon.suggestions(for: "mergify").isEmpty)
     }
 
-    @Test("R-02: よく使う英単語かどうかは，よく使う英単語のデータで答える．データが無ければどの語もよく使う語ではない")
-    func commonWords() {
-        let lexicon = EnglishWordListLexicon(FakeLexicon(), words: Words(["game", "rune"]), commonWords: Words(["game"]))
-        #expect(lexicon.isCommonWord("game"))
-        #expect(!lexicon.isCommonWord("rune"))
-        #expect(!EnglishWordListLexicon(FakeLexicon(), words: Words(["game"])).isCommonWord("game"))
+    private final class Frequencies: EnglishWordFrequencyProviding {
+        let englishWordFrequencies = EnglishWordFrequencies(bytes: Array("=noun\t100\n=unseen4\t1\ngame\t100\n".utf8))
+    }
+
+    @Test("R-02: 日本語の文の中に出る割合は，回数のデータで答える．データが無ければどの語も同じにする")
+    func logRatio() {
+        let lexicon = EnglishWordListLexicon(FakeLexicon(), words: Words(["game", "rune"]), frequencies: Frequencies())
+        #expect(lexicon.logRatio(of: "game") == 0)
+        #expect(lexicon.logRatio(of: "rune") < 0)
+        #expect(EnglishWordListLexicon(FakeLexicon(), words: Words(["game"])).logRatio(of: "game") == DefaultSettings.uncountedEnglishWordLogRatio)
     }
 
     @Test("R-24: 同梱のデータを読めなければ，OS のスペルチェッカーだけで答える")

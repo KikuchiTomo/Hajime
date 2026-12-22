@@ -5,6 +5,7 @@
 # CPU の命令ごとに ggml-cpu-*.dll を作り，エンジンは llama.dll と同じ場所から合うものを実行時に選んで読む(GGML_BACKEND_DL)．
 # OpenMP は使わない(ggml のスレッドプールを使い，OpenMP のランタイムを配らない)．
 # 版を変えるときは，AzooKeyKanaKanjiConverter の Sources/llama.cpp のヘッダーと，macOS で使う xcframework の版を合わせる．
+# ソースには tools/llama/patches の差分を当てる．
 #
 # 使い方: tools/windows/build_llama.ps1 -Output <出力の場所>
 param(
@@ -23,11 +24,21 @@ New-Item -ItemType Directory -Force -Path $source | Out-Null
 try {
     # タグは付け替えられるので，コミットの ID で取得し，取得したものがそのコミットかを確かめる
     git -C $source init --quiet
+    # 改行を LF のまま取り出す(CRLF にすると，差分が当たらない)
+    git -C $source config core.autocrlf false
     git -C $source fetch --quiet --depth 1 $repository $commit
     if ($LASTEXITCODE -ne 0) { throw 'llama.cpp を取得できませんでした' }
     git -C $source checkout --quiet FETCH_HEAD
     $actual = (git -C $source rev-parse HEAD).Trim()
     if ($actual -ne $commit) { throw "llama.cpp のコミットが違います: $actual" }
+    # Hajime IME の追加の差分を当てる(tools/llama/patches．Linux と同じもの)．当たらなければここで失敗する
+    $patches = @(Get-ChildItem -Path (Join-Path $PSScriptRoot '..\llama\patches') -File -Filter '*.patch' | Sort-Object Name)
+    if ($patches.Count -eq 0) { throw 'llama.cpp に当てる差分がありません' }
+    foreach ($patch in $patches) {
+        Write-Host "差分を当てます: $($patch.Name)"
+        git -C $source apply $patch.FullName
+        if ($LASTEXITCODE -ne 0) { throw "差分を当てられませんでした: $($patch.Name)" }
+    }
 
     # Swift の toolchain の clang の場所(vcvars で PATH が変わる前に探す)
     $swift = Get-Command swift -ErrorAction SilentlyContinue

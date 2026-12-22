@@ -1769,7 +1769,7 @@ struct ReadingCorrectionScenarioTests {
     func correctAndUndo() {
         let (session, state) = typed("you", corrections: [
             ReadingCorrection(keys: "yoi", reading: "ヨイ", score: -1, cost: 1),
-            ReadingCorrection(keys: "you", reading: "ヨウ", score: -9, cost: 0),
+            ReadingCorrection(keys: "you", reading: "ヨウ", score: -40, cost: 0),
         ])
         #expect(state().marked == "よう")
         var marked = ""
@@ -1791,7 +1791,7 @@ struct ReadingCorrectionScenarioTests {
         let converter = FakeConverter()
         converter.corrections["youdesu"] = [
             ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -40, cost: 0),
         ]
         let harness = Harness(converter: converter)
         harness.type("youdesu")
@@ -1814,7 +1814,7 @@ struct ReadingCorrectionScenarioTests {
         let converter = FakeConverter()
         converter.corrections["youdesune"] = [
             ReadingCorrection(keys: "yoidesune", reading: "ヨイデスネ", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesune", reading: "ヨウデスネ", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesune", reading: "ヨウデスネ", score: -40, cost: 0),
         ]
         converter.words["ようですね"] = [
             Candidate.Word(text: "様", readingCount: 2), Candidate.Word(text: "です", readingCount: 2, startsWithPredicate: true),
@@ -1823,10 +1823,11 @@ struct ReadingCorrectionScenarioTests {
         return converter
     }
 
-    @Test("既定(自動修正のキャンセルを学習がオフ)では，直しを Esc で戻しても覚えず，次に打ったときもまた直す")
-    func rejectedCorrectionNotRememberedByDefault() {
-        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
-        #expect(!harness.settings.current.remembersRejectedCorrections)
+    @Test("自動修正のキャンセルを学習がオフなら，直しを Esc で戻してそのまま確定しても覚えず，次に打ったときもまた直す")
+    func rejectedCorrectionNotRememberedWhenOff() {
+        var settings = DefaultSettings.settings
+        settings.remembersRejectedCorrections = false
+        let harness = Harness(converter: rejectableConverter(), settings: settings, remembersRejections: true)
         harness.type("youdesune")
         harness.settle()
         #expect(harness.marked.text == "よいですね")
@@ -1840,21 +1841,45 @@ struct ReadingCorrectionScenarioTests {
         #expect(harness.marked.text == "よいですね")
     }
 
-    @Test("自動修正のキャンセルを学習がオンなら，直しを Esc で戻すと，直された文節を直さない語句に覚えて案内し，次からは同じ語句を直さない")
+    @Test("既定では，直しを Esc で戻して消すか打ち直したときは覚えない．打ち間違いだったため")
+    func erasedCorrectionNotRemembered() {
+        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
+        #expect(harness.settings.current.remembersRejectedCorrections)
+        harness.type("youdesune")
+        harness.settle()
+        harness.press(.escape)
+        #expect(harness.marked.text == "ようですね")
+        // もう一度の Esc で全部消す
+        harness.press(.escape)
+        #expect(harness.marked == .empty)
+        harness.type("ka")
+        harness.press(.enter)
+        #expect(harness.settings.current.correction.exceptions.isEmpty)
+        // 戻してから Backspace で消して打ち直す
+        harness.type("youdesune")
+        harness.settle()
+        harness.press(.escape)
+        for _ in 0..<5 { harness.press(.backspace) }
+        harness.type("ka")
+        harness.press(.enter)
+        #expect(harness.settings.current.correction.exceptions.isEmpty)
+        #expect(harness.note == nil)
+    }
+
+    @Test("既定では，直しを Esc で戻してそのまま確定すると，直された文節を直さない語句に覚えて案内し，次からは同じ語句を直さない")
     func rememberRejectedCorrection() {
-        var settings = DefaultSettings.settings
-        settings.remembersRejectedCorrections = true
-        let harness = Harness(converter: rejectableConverter(), settings: settings, remembersRejections: true)
+        let harness = Harness(converter: rejectableConverter(), remembersRejections: true)
         harness.type("youdesune")
         harness.settle()
         #expect(harness.marked.text == "よいですね")
         harness.press(.escape)
         #expect(harness.marked.text == "ようですね")
+        #expect(harness.settings.current.correction.exceptions.isEmpty && harness.note == nil)
+        harness.press(.enter)
         let remembered = harness.settings.current.correction.exceptions
         #expect(remembered.count == 1)
         #expect(remembered.allSatisfy { "ようですね".contains($0) && $0.count >= DefaultSettings.minimumRememberedPhraseLength })
         #expect(harness.note == "「\(remembered.first ?? "")」は今後修正しません")
-        harness.press(.enter)
         // 同じ語句を打っても，もう直さない
         harness.type("youdesune")
         harness.settle()
@@ -1870,7 +1895,7 @@ struct ReadingCorrectionScenarioTests {
         ]
         converter.corrections["kyouhayoudesu"] = [
             ReadingCorrection(keys: "kyouhayoidesu", reading: "キョウハヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "kyouhayoudesu", reading: "キョウハヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "kyouhayoudesu", reading: "キョウハヨウデス", score: -40, cost: 0),
         ]
         // 自動では，打ち間違いを直した文節を最初に選ぶ
         var settings = DefaultSettings.settings
@@ -1889,7 +1914,7 @@ struct ReadingCorrectionScenarioTests {
         let converter = FakeConverter(["ようです": [("様です", nil)], "よいです": [("良いです", nil)]])
         converter.corrections["youdesu"] = [
             ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -40, cost: 0),
         ]
         var settings = DefaultSettings.settings
         settings.liveConversion = false
@@ -1909,7 +1934,7 @@ struct ReadingCorrectionScenarioTests {
         for key in "youdesu" { _ = session.handle(KeyEvent(.character(key)), context: InputContext()) }
         let corrections = ["youdesu": [
             ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -40, cost: 0),
         ]]
         let marked = { (actions: [ClientAction]) in actions.compactMap { if case .setMarkedText(let text) = $0 { text.text } else { nil } }.last }
         let first = session.handle(KeyEvent(.space), context: InputContext())
@@ -1961,7 +1986,7 @@ struct ReadingCorrectionScenarioTests {
         let converter = FakeConverter(["てきとう": [("適当", nil)]])
         converter.corrections["tkitou"] = [
             ReadingCorrection(keys: "tekitou", reading: "テキトウ", score: -1, cost: 1.5),
-            ReadingCorrection(keys: "tkitou", reading: "tキトウ", score: -20, cost: 0),
+            ReadingCorrection(keys: "tkitou", reading: "tキトウ", score: -40, cost: 0),
         ]
         let lexicon = FakeLexicon(suggestions: ["tkitou": ["bitou"]])
         let harness = Harness(converter: converter, lexicon: lexicon)
@@ -1974,9 +1999,9 @@ struct ReadingCorrectionScenarioTests {
         #expect(english.marked.text == "python")
     }
 
-    /// 「kyounotenkihayoudesune」を「今日の天気は良いですね」に直す(margin が 6 なら直す，4.5 なら「もしかして」)．
+    /// 「kyounotenkihayoudesune」を「今日の天気は良いですね」に直す(言語モデルの点の差 gain が 30 なら直す，9.5 なら「もしかして」)．
     /// 候補は本物のエンジンと同じく語の並びを持つ
-    private func sentenceHarness(margin: Double = 6, settings: Settings = DefaultSettings.settings) -> Harness {
+    private func sentenceHarness(gain: Double = 30, settings: Settings = DefaultSettings.settings) -> Harness {
         let converter = FakeConverter([
             "きょうのてんきはよいですね": [("今日の天気は良いですね", nil)],
             "きょうのてんきはようですね": [("今日の天気は様ですね", nil)],
@@ -1995,7 +2020,7 @@ struct ReadingCorrectionScenarioTests {
         converter.candidateWords["今日の天気は良いですね"] = words
         converter.words["きょうのてんきはよいですね"] = words
         converter.corrections["kyounotenkihayoudesune"] = [
-            ReadingCorrection(keys: "kyounotenkihayoidesune", reading: "キョウノテンキハヨイデスネ", score: -9 + margin + 5, cost: 2.5),
+            ReadingCorrection(keys: "kyounotenkihayoidesune", reading: "キョウノテンキハヨイデスネ", score: -9 + gain - 2.5, cost: 2.5),
             ReadingCorrection(keys: "kyounotenkihayoudesune", reading: "キョウノテンキハヨウデスネ", score: -9, cost: 0),
         ]
         let harness = Harness(converter: converter, settings: settings)
@@ -2014,7 +2039,7 @@ struct ReadingCorrectionScenarioTests {
         let converter = FakeConverter(["よいです": [("良いです", nil)]])
         converter.corrections["youdesu"] = [
             ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -40, cost: 0),
         ]
         let unknown = Harness(converter: converter)
         unknown.type("youdesu")
@@ -2065,15 +2090,15 @@ struct ReadingCorrectionScenarioTests {
 
     @Test("R-02: 「もしかして」の案内には，直す語句を含む文節だけを出す")
     func suggestionShowsCorrectedPhrase() {
-        let harness = sentenceHarness(margin: 4.5)
+        let harness = sentenceHarness(gain: 9.5)
         #expect(harness.note?.contains("もしかして「良いですね」") == true)
     }
 
-    /// 「youdesu」を「yoidesu」に直す変換器(比べる点数の差 6 で直す)
-    private func correctingHarness(margin: Double = 6) -> Harness {
+    /// 「youdesu」を「yoidesu」に直す変換器(言語モデルの点の差 gain が 30 なら直す，9.5 なら「もしかして」)
+    private func correctingHarness(gain: Double = 30) -> Harness {
         let converter = FakeConverter()
         converter.corrections["youdesu"] = [
-            ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -9 + margin + 5, cost: 2.5),
+            ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -9 + gain - 2.5, cost: 2.5),
             ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
         ]
         let harness = Harness(converter: converter)
@@ -2095,7 +2120,7 @@ struct ReadingCorrectionScenarioTests {
         converter.words["うぶんと"] = corrected
         converter.words["うぶんつ"] = [Candidate.Word(text: "ウブンツ", readingCount: 4, startsWithNoun: true)]
         converter.corrections["ubuntu"] = [
-            ReadingCorrection(keys: "ubunto", reading: "ウブント", score: 2, cost: 2.5),
+            ReadingCorrection(keys: "ubunto", reading: "ウブント", score: 20, cost: 2.5),
             ReadingCorrection(keys: "ubuntu", reading: "ウブンツ", score: -9, cost: 0),
         ]
         let harness = Harness(converter: converter, settings: settings)
@@ -2181,7 +2206,7 @@ struct ReadingCorrectionScenarioTests {
 
     @Test("R-02: Esc で「もしかして」を取り下げると，同じキーのあいだは示し直さない")
     func dismissSuggestion() {
-        let harness = correctingHarness(margin: 4.5)
+        let harness = correctingHarness(gain: 9.5)
         #expect(harness.note?.contains("もしかして") == true)
         harness.press(.escape)
         #expect(harness.marked.text == "ようです")
@@ -2216,7 +2241,7 @@ struct ReadingCorrectionScenarioTests {
         #expect(marked == "ようです")
         session.provideCorrections(["youdesu": [
             ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -40, cost: 0),
         ]])
         #expect(session.correctionRequest == nil)
         apply(session.review(context: InputContext()))
@@ -2231,7 +2256,7 @@ struct ReadingCorrectionScenarioTests {
             Candidate.Word(text: "様です", readingCount: 4),
         ]
         converter.corrections["kyouhayoudesu"] = [
-            ReadingCorrection(keys: "kyouhayoidesu", reading: "キョウハヨイデス", score: 0.5, cost: 2.5),
+            ReadingCorrection(keys: "kyouhayoidesu", reading: "キョウハヨイデス", score: -2, cost: 2.5),
             ReadingCorrection(keys: "kyouhayoudesu", reading: "キョウハヨウデス", score: -9, cost: 0),
         ]
         var settings = DefaultSettings.settings
@@ -2250,33 +2275,11 @@ struct ReadingCorrectionScenarioTests {
         #expect(harness.committed.hasSuffix("良いです"))
     }
 
-    @Test("R-02: 辞書にある長い名前の読みは，打ち間違いに見えても直さず，「もしかして」も出さない", arguments: [0.5, 6.0])
-    func keepsKnownNames(score: Double) {
-        func harness(words: [Candidate.Word]) -> Harness {
-            let converter = FakeConverter()
-            converter.words["やまだたろ"] = words
-            converter.corrections["yamadataro"] = [
-                ReadingCorrection(keys: "yamanotaro", reading: "ヤマノタロ", score: score, cost: 2.5),
-                ReadingCorrection(keys: "yamadataro", reading: "ヤマダタロ", score: -9, cost: 0),
-            ]
-            let harness = Harness(converter: converter)
-            harness.type("yamadataro")
-            harness.settle()
-            return harness
-        }
-        let known = harness(words: [.init(text: "山田太郎", readingCount: 5, isListedName: true)])
-        #expect(known.marked.text == "やまだたろ")
-        #expect(known.note == nil)
-        // 名前 1 語でなければ，今までどおり直すか示す
-        let unknown = harness(words: [.init(text: "山田", readingCount: 3), .init(text: "太郎", readingCount: 2)])
-        #expect(unknown.marked.text != "やまだたろ" || unknown.note != nil)
-    }
-
     @Test("差が中くらいなら直さずに「もしかして」と示し，Tab で直す")
     func suggestion() {
         let converter = FakeConverter()
         converter.corrections["youdesu"] = [
-            ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: 0.5, cost: 2.5),
+            ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -2, cost: 2.5),
             ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
         ]
         let harness = Harness(converter: converter)
@@ -2293,7 +2296,7 @@ struct ReadingCorrectionScenarioTests {
     @Test("同じキーを続けて 2 回打った誤りは，1 回にした並びも見直して直す")
     func repeatedKey() {
         let converter = FakeConverter()
-        converter.corrections["koonnnichiha"] = [ReadingCorrection(keys: "koonnnichiha", reading: "コオンニチハ", score: -12, cost: 0)]
+        converter.corrections["koonnnichiha"] = [ReadingCorrection(keys: "koonnnichiha", reading: "コオンニチハ", score: -30, cost: 0)]
         converter.corrections["konnnichiha"] = [ReadingCorrection(keys: "konnnichiha", reading: "コンニチハ", score: 0, cost: 0)]
         let harness = Harness(converter: converter)
         harness.type("koonnnichiha")

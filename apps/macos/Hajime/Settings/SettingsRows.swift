@@ -2,6 +2,49 @@ import AppKit
 import HajimeDomain
 import SwiftUI
 
+/// 節の見出し．項目の名前より大きく太い字にし，上を空けて，ページの切れ目を見出しだけで追えるようにする
+struct SettingsHeading: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.primary)
+            .padding(.top, DesignTokens.Size.Space.section)
+    }
+}
+
+extension Section where Parent == SettingsHeading, Content: View, Footer == EmptyView {
+    /// 見出しの付いた節
+    init(heading: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { SettingsHeading(heading) })
+    }
+}
+
+/// 説明の付いた項目．説明は項目の名前のすぐ下，同じ行の中に置く(別の行にすると，あいだに区切り線が入って別の項目に見える)
+struct NotedRow<Content: View, Note: View>: View {
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let note: () -> Note
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Size.Space.fine) {
+            content()
+            note()
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+extension NotedRow where Note == Text {
+    init(_ note: String, @ViewBuilder content: @escaping () -> Content) {
+        self.init(content: content) { Text(note) }
+    }
+}
+
 /// 既定から変えた項目に印と「既定に戻す」ボタンを付ける(項目 48．どこを変えたかを見て，一つずつ戻せるように)
 struct ResettableRow<Value: Equatable, Content: View>: View {
     @ObservedObject var model: SettingsModel
@@ -34,6 +77,8 @@ struct ResettableStepper: View {
     let keyPath: WritableKeyPath<HajimeDomain.Settings, Int>
     let range: ClosedRange<Int>
     var step = 1
+    /// 読み上げの名前．画面では見出しで分かる言葉を省いた名前(title)を出すときに，省かない名前を渡す
+    var name: String?
     /// 今の値を書いた文字(「4 番目」「2 文字以下」)．値はこの行が読んで渡す(ページの全体が値を監視しないように)
     var value: (Int) -> String = { "\($0)" }
 
@@ -43,6 +88,7 @@ struct ResettableStepper: View {
                 HStack {
                     Text(value(model.settings[keyPath])).monospacedDigit()
                     Stepper(title, value: model.binding(keyPath), in: range, step: step).labelsHidden()
+                        .accessibilityLabel(name ?? title)
                 }
             }
         }
@@ -89,11 +135,14 @@ struct ResettablePicker<Value: Hashable & CaseIterable>: View where Value.AllCas
     /// 名前のすぐ後ろに添える見本(ChoicePicker)
     var example: (reading: String, candidate: String)?
     var titleWidth: CGFloat?
+    /// 読み上げの名前(ResettableStepper と同じ)
+    var name: String?
     let label: (Value) -> String
 
     var body: some View {
         ResettableRow(model: model, keyPath: keyPath) {
             ChoicePicker(title: title, selection: model.binding(keyPath), values: values, example: example, titleWidth: titleWidth, label: label)
+                .accessibilityLabel(name ?? title)
         }
     }
 }
@@ -103,10 +152,13 @@ struct ResettableToggle: View {
     @ObservedObject var model: SettingsModel
     let title: String
     let keyPath: WritableKeyPath<HajimeDomain.Settings, Bool>
+    /// 読み上げの名前(ResettableStepper と同じ)
+    var name: String?
 
     var body: some View {
         ResettableRow(model: model, keyPath: keyPath) {
             Toggle(title, isOn: model.binding(keyPath))
+                .accessibilityLabel(name ?? title)
         }
     }
 }
@@ -119,6 +171,8 @@ struct ExampleToggle: View {
     let keyPath: WritableKeyPath<HajimeDomain.Settings, Bool>
     let example: (reading: String, candidate: String)
     var titleWidth: CGFloat?
+    /// 読み上げの名前(ResettableStepper と同じ)．見本も続けて読む
+    var name: String?
 
     var body: some View {
         ResettableRow(model: model, keyPath: keyPath) {
@@ -128,6 +182,7 @@ struct ExampleToggle: View {
                     CandidateExample(reading: example.reading, candidate: example.candidate)
                 }
             }
+            .accessibilityLabel("\(name ?? title)、\(example.reading)、\(example.candidate)")
         }
     }
 

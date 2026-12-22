@@ -31,7 +31,7 @@ public enum SyncGroup: String, Sendable, Equatable, Codable, CaseIterable, Codin
         case .keyboard: ["keyboardLayout", "thumbShiftKeys", "thumbShiftWindow", "thumbShiftLayout"]
         case .keys: ["keymap"]
         case .conversion:
-            ["typoCorrection", "candidatePresentation", "initialFocus", "suggestionDisplay", "predictionDisplay", "predictionDelay", "predictionKeepsComposing", "suggestionSkipCount", "predictionPrefersHistory", "predictionFromCorrection", "hiddenPredictions", "listCandidatesPerPage", "branchCandidatesPerPage", "candidateGridColumns", "expandsGridOnPaging",
+            ["typoCorrection", "candidatePresentation", "initialFocus", "suggestionDisplay", "predictionDisplay", "predictionDelay", "predictionKeepsComposing", "segmentEditEnterKeepsConverting", "suggestionSkipCount", "predictionPrefersHistory", "predictionFromCorrection", "hiddenPredictions", "listCandidatesPerPage", "branchCandidatesPerPage", "candidateGridColumns", "expandsGridOnPaging",
              "liveConversionDelay", "liveConversionSkipLength", "englishSkipLength", "correctionDelay", "rereading", "rereadingDelay", "dimsAgreedText", "reviewCorrectionTimeout", "lateCorrectionTimeout", "remembersRejectedCorrections", "correctionSensitivity", "showsSuggestions", "okuriganaStyle", "calculation", "postalCodeConversion", "handwriting", "homophoneNotes", "meaningPlacement", "meaningSenseLimit", "showsPartOfSpeech", "showsUsageExamples", "showsHomophones", "misuseNotes", "proofreading",
              "misreadings", "prefersKatakana", "showsVariantRow", "showsKeyHints", "showsReadingWindow", "alwaysShowsBranchHints", "showsFewerItems", "branchSegmentsPerGroup", "branchWindowWidth", "convertingArrowStyle", "branchShrinkDelay", "branchStartsOnTrunk", "numberKeySelection", "dateConversion", "symbolConversion", "emojiConversion", "emojiWordConversion", "emojiCandidatePosition", "emojiCandidateCount", "showsEmojiNames", "latexConversion",
              "valueConversion", "numberFormConversion", "numberFormGrouped", "numberFormCircled", "numberFormParenthesized", "numberFormKanji", "numberFormRoman", "learning", "contextLearning",
@@ -96,8 +96,33 @@ public struct SyncLedger: Sendable, Equatable, Codable {
     /// 消した語と時刻(削除の記録)．ほかの Mac にも消したことを伝える
     public var dictionaryTombstones: [String: Date] = [:]
     public var lastSyncedAt: Date?
+    /// 0.4.4 までのバージョンと最後にやり取りした値．どちらの側で変えた項目かを見分ける
+    var legacy: [SyncGroup: LegacySync.Exchange] = [:]
+    /// 最後に同期したときに知っていた項目．バージョンを上げて知った項目を見分ける．まとまりが無ければ，0.4.4 から上げて初めての同期
+    public var knownFields: [SyncGroup: [String]] = [:]
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case groupModifiedAt, dictionaryAddedAt, dictionaryTombstones, lastSyncedAt, legacy, knownFields
+    }
+
+    /// 前のバージョンで書いた記録も読めるよう，無い項目は空にする
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        groupModifiedAt = try container.decodeIfPresent([SyncGroup: Date].self, forKey: .groupModifiedAt) ?? [:]
+        dictionaryAddedAt = try container.decodeIfPresent([String: Date].self, forKey: .dictionaryAddedAt) ?? [:]
+        dictionaryTombstones = try container.decodeIfPresent([String: Date].self, forKey: .dictionaryTombstones) ?? [:]
+        lastSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncedAt)
+        legacy = try container.decodeIfPresent([SyncGroup: LegacySync.Exchange].self, forKey: .legacy) ?? [:]
+        knownFields = try container.decodeIfPresent([SyncGroup: [String]].self, forKey: .knownFields) ?? [:]
+    }
+}
+
+extension SyncLedger: CustomStringConvertible, CustomDebugStringConvertible {
+    // 設定の値と語を含むので，ログには数だけを出す
+    public var description: String { "SyncLedger(groups: \(groupModifiedAt.count), dictionary: \(dictionaryAddedAt.count) 語)" }
+    public var debugDescription: String { description }
 }
 
 /// 同期のファイルの中身．どの Mac も同じ形で読み書きする
@@ -133,8 +158,48 @@ public struct SyncDocument: Sendable, Equatable, Codable {
     public var dictionary: [DictionaryEntry] = []
     public var dictionaryModifiedAt: Date = .distantPast
     public var tombstones: [String: Date] = [:]
+    /// このバージョンの知らないまとまり(新しいバージョンが足したもの)．読まずにそのまま書き戻す
+    var unknownGroups: [String: JSONValue] = [:]
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case version, groups, dictionary, dictionaryModifiedAt, tombstones
+    }
+
+    private struct GroupName: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        let groups = try container.nestedContainer(keyedBy: GroupName.self, forKey: .groups)
+        for name in groups.allKeys {
+            if let group = SyncGroup(rawValue: name.stringValue) {
+                self.groups[group] = try groups.decode(GroupPayload.self, forKey: name)
+            } else {
+                unknownGroups[name.stringValue] = try groups.decode(JSONValue.self, forKey: name)
+            }
+        }
+        dictionary = try container.decode([DictionaryEntry].self, forKey: .dictionary)
+        dictionaryModifiedAt = try container.decode(Date.self, forKey: .dictionaryModifiedAt)
+        tombstones = try container.decode([String: Date].self, forKey: .tombstones)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        var groups = container.nestedContainer(keyedBy: GroupName.self, forKey: .groups)
+        for (group, payload) in self.groups { try groups.encode(payload, forKey: GroupName(stringValue: group.rawValue)) }
+        for (name, value) in unknownGroups { try groups.encode(value, forKey: GroupName(stringValue: name)) }
+        try container.encode(dictionary, forKey: .dictionary)
+        try container.encode(dictionaryModifiedAt, forKey: .dictionaryModifiedAt)
+        try container.encode(tombstones, forKey: .tombstones)
+    }
 }
 
 extension SyncDocument: CustomStringConvertible, CustomDebugStringConvertible {

@@ -12,6 +12,7 @@ on:
       - "protocol/**"
       - "design/tokens/**"
       - "tools/linux/**"
+      - "tools/llama/**"
       - ".github/workflows/ci-linux.yml"
   workflow_dispatch:
 
@@ -39,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: apt-get update && apt-get install --yes --no-install-recommends cmake ninja-build curl make git perl
+      - run: apt-get update && apt-get install --yes --no-install-recommends cmake ninja-build curl make git perl python3 libhunspell-1.7-0 hunspell-en-us
       - id: corebuild
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -52,7 +53,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../llama
-          key: llama-linux-${{ hashFiles('tools/linux/build_llama.sh') }}
+          key: llama-linux-${{ hashFiles('tools/linux/build_llama.sh', 'tools/llama/patches/*.patch') }}
       - if: steps.llama.outputs.cache-hit != 'true'
         run: tools/linux/build_llama.sh "$LLAMA_DIR"
       # モデルは毎回取らずにキャッシュする．キャッシュから戻したときも SHA-256 を確かめる
@@ -63,6 +64,15 @@ jobs:
       - run: make fetch-models
       - run: make test-debug-linux
       - run: make test-zenzai-linux
+      # 初期設定ウィザードの見本が，今のエンジンの結果と同じか．違えば make onboarding-scenes で書き直す
+      - run: make check-onboarding-scenes
+      # 違ったときに，本物の結果を取って見本を直せるようにする(中身は見本の文だけ)
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onboarding-scenes
+          path: build/onboarding
+          if-no-files-found: ignore
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

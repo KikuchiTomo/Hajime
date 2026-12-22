@@ -69,8 +69,10 @@ pub enum After {
         application: bool,
     },
     OpenSettingsFile,
-    /// 初期設定ウィザードを開く(同じ実行ファイルを --setup で起動する)
-    OpenSetup,
+    /// 初期設定ウィザードを開く(同じ実行ファイルを --setup か --tour で起動する)
+    OpenSetup {
+        tour: bool,
+    },
     /// URL を既定のブラウザで開く
     OpenUrl(String),
     /// ファイルを選ぶウィンドウを出してから，読み込む・書き出す
@@ -126,12 +128,13 @@ pub fn run_after(window: Window, after: Option<After>) {
             let after = with_app(|app| app.replace_keymap(keymap)).flatten();
             run_after(window, after);
         }
-        Some(After::OpenSetup) => {
+        Some(After::OpenSetup { tour }) => {
+            let argument = if tour { super::TOUR } else { super::SETUP };
             // 見本の値で開いた画面からは，ウィザードも見本の値で開く(利用者の設定に触れない)
             if with_app(|app| app.offline).unwrap_or(false) {
-                super::launch_settings(&[super::SETUP, super::OFFLINE]);
+                super::launch_settings(&[argument, super::OFFLINE]);
             } else {
-                super::launch_settings(&[super::SETUP]);
+                super::launch_settings(&[argument]);
             }
         }
         Some(After::OpenUrl(url)) => ffi::open_url(&url),
@@ -319,6 +322,10 @@ impl App {
                 if let Ok(status) = model.store().read_sync() {
                     self.show_sync(&status);
                 }
+            }
+            Page::About => {
+                (self.extras.main_model, self.extras.second_model) =
+                    model.store().model_statuses().unwrap_or_default();
             }
             Page::Learned => {
                 if let Ok(entries) = model.store().read_learned() {
@@ -605,7 +612,8 @@ impl App {
                 let result = self.model.as_ref()?.store().remove_extra_vocabulary();
                 return self.show_vocabulary_outcome(result);
             }
-            Event::Action(Action::OpenSetup) => return Some(After::OpenSetup),
+            Event::Action(Action::OpenSetup) => return Some(After::OpenSetup { tour: false }),
+            Event::Action(Action::OpenTour) => return Some(After::OpenSetup { tour: true }),
             Event::Action(Action::ShowTargets) => {
                 return match self.model.as_ref()?.store().targets() {
                     Ok(targets) => Some(After::Notice(crate::targets::report(&targets))),
@@ -681,6 +689,7 @@ impl App {
                 Action::SyncNow
                 | Action::ChooseSyncFolder
                 | Action::OpenSetup
+                | Action::OpenTour
                 | Action::ShowTargets
                 | Action::CheckForUpdates
                 | Action::CreateTheme
@@ -836,6 +845,8 @@ impl App {
                 if let Err(error) = model.store().reset_learning() {
                     return self.failure(error);
                 }
+                // 学習のページに出している一覧も読み直す
+                self.read_extras();
                 self.refresh();
                 return Some(After::Message {
                     text: settings::LEARNING_RESET.into(),
@@ -2013,7 +2024,10 @@ pub fn template_values(
 const STANDARD_PRESET: &str = "standard";
 
 /// ひな形を読んで keymap の項目に書く
-fn load_preset(model: &mut SettingsModel<Store>, preset: &str) -> Result<(), StoreError> {
+pub(super) fn load_preset(
+    model: &mut SettingsModel<Store>,
+    preset: &str,
+) -> Result<(), StoreError> {
     let fields = model.store().read_keymap_preset(preset)?;
     let keymap = fields.get("keymap").cloned().ok_or(StoreError::Malformed)?;
     model.set("keymap", keymap)
@@ -2153,6 +2167,7 @@ fn preset_theme(
         [
             ("surface", hex(resolved.surface)),
             ("text", hex(resolved.text)),
+            ("textDetail", hex(resolved.text_detail)),
             ("textMuted", hex(resolved.text_muted)),
             ("selection", hex(resolved.selection)),
             ("selectionText", hex(resolved.selection_text)),

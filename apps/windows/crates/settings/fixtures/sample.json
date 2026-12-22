@@ -27,7 +27,7 @@
     "branchStartsOnTrunk": true,
     "branchShrinkDelay": 3,
     "branchWindowWidth": "fit",
-    "convertingArrowStyle": "automatic",
+    "convertingArrowStyle": "segment",
     "calculation": true,
     "candidateFontSize": 15,
     "candidatePresentation": "automatic",
@@ -64,12 +64,12 @@
     "englishTermCandidates": true,
     "englishWordCandidates": true,
     "commonEnglishWordPosition": 2,
-    "otherEnglishWordPosition": 5,
-    "otherEnglishWordMinimumLength": 5,
+    "otherEnglishWordPosition": 3,
+    "otherEnglishWordMinimumLength": 3,
     "englishTerms": [],
     "escapeSwitchesToDirect": false,
     "handShiftCorrection": false,
-    "handwriting": false,
+    "handwriting": true,
     "homophoneNotes": true,
     "importedDictionaries": [],
     "initialFocus": "start",
@@ -125,11 +125,6 @@
         "state": "anywhere",
         "key": "Option Kana",
         "command": "nextInputStyle"
-      },
-      {
-        "state": "idle",
-        "key": "Ctrl Shift r",
-        "command": "reconvert"
       },
       {
         "state": "idle",
@@ -390,6 +385,66 @@
         "state": "converting",
         "key": "Delete",
         "command": "resumeEditing"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl u",
+        "command": "toHiragana"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl i",
+        "command": "toKatakana"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl o",
+        "command": "toHalfwidthKatakana"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl p",
+        "command": "toFullwidthAlphanumeric"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl t",
+        "command": "toHalfwidthAlphanumeric"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl u",
+        "command": "segmentToHiragana"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl i",
+        "command": "segmentToKatakana"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl o",
+        "command": "segmentToHalfwidthKatakana"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl p",
+        "command": "toFullwidthAlphanumeric"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl t",
+        "command": "toHalfwidthAlphanumeric"
+      },
+      {
+        "state": "idle",
+        "key": "Muhenkan",
+        "command": "directMode"
+      },
+      {
+        "state": "direct",
+        "key": "Henkan",
+        "command": "japaneseMode"
       }
     ],
     "keypadCalculation": false,
@@ -715,8 +770,8 @@
     "punctuation": "toutenKuten",
     "punctuationCommits": false,
     "questionExclamationCommits": false,
-    "recordsUsage": true,
-    "remembersRejectedCorrections": false,
+    "recordsUsage": false,
+    "remembersRejectedCorrections": true,
     "rereading": false,
     "rereadingDelay": 1,
     "restrainsLiveConversionInCode": true,
@@ -758,6 +813,7 @@
     "predictionFromCorrection": true,
     "predictionDelay": 0.5,
     "predictionKeepsComposing": true,
+    "segmentEditEnterKeepsConverting": true,
     "hiddenPredictions": []
   },
   "changes": {

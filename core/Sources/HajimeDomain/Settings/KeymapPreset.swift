@@ -21,7 +21,7 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
     /// ひな形の行(「状態<タブ>キー<タブ>コマンド」の形)
     public var source: String {
         switch self {
-        case .standard: Self.common + "\n" + Self.standardRows + "\n" + Self.segmentJumpRows
+        case .standard: [Self.common, Self.standardRows, Self.segmentJumpRows, Self.standardPlatformRows].filter { !$0.isEmpty }.joined(separator: "\n")
         case .windows: Self.common + "\n" + Self.windowsRows + "\n" + Self.segmentJumpRows
         case .mac: Self.common + "\n" + Self.macRows + "\n" + Self.macSegmentJumpRows
         case .emacs: Self.common + "\n" + Self.standardRows + "\n" + Self.segmentJumpRows + "\n" + Self.emacsRows
@@ -75,12 +75,42 @@ public enum KeymapPreset: String, Sendable, Equatable, CaseIterable {
         anywhere\tKana\tjapaneseMode
         anywhere\tHankaku/Zenkaku\ttoggleMode
         anywhere\tOption Kana\tnextInputStyle
-        idle\tCtrl Shift r\treconvert
+        \(reconvertShortcut)
         idle\tHenkan\treconvert
         composing\tRight\tnextUncertainSegment
         composing\tLeft\tpreviousUncertainSegment
         composing\tShift Tab\trevertSuggestion
         """
+
+    /// 再変換のショートカット．macOS は標準の日本語入力と同じ ⌃⇧R．Windows と Linux では，ブラウザーの再読み込みなどと重なるので割り当てない(変換キーで再変換する)．
+    /// 空の行は，表にするときに飛ばす(Keymap.rows(from:))
+    #if os(macOS)
+    static let reconvertShortcut = "idle\tCtrl Shift r\treconvert"
+    #else
+    static let reconvertShortcut = ""
+    #endif
+
+    /// 標準の表だけに足す，Windows と Linux の行．
+    /// - Ctrl+U・I・O・P・T で字種(Microsoft IME と同じキー)．F6〜F10 と同じく，変換中の U・I・O は選んでいる文節だけ，P・T は全文
+    /// - 無変換で英数，変換で日本語(初期設定の「無変換キーと変換キーで分ける」と同じ行)
+    #if os(macOS)
+    static let standardPlatformRows = ""
+    #else
+    static let standardPlatformRows = """
+        composing\tCtrl u\ttoHiragana
+        composing\tCtrl i\ttoKatakana
+        composing\tCtrl o\ttoHalfwidthKatakana
+        composing\tCtrl p\ttoFullwidthAlphanumeric
+        composing\tCtrl t\ttoHalfwidthAlphanumeric
+        converting\tCtrl u\tsegmentToHiragana
+        converting\tCtrl i\tsegmentToKatakana
+        converting\tCtrl o\tsegmentToHalfwidthKatakana
+        converting\tCtrl p\ttoFullwidthAlphanumeric
+        converting\tCtrl t\ttoHalfwidthAlphanumeric
+        idle\tMuhenkan\tdirectMode
+        direct\tHenkan\tjapaneseMode
+        """
+    #endif
 
     /// 既定．↓ と Space で次の候補，Shift+←→ で文節の長さ，Tab と → で次の文節へ，Option+→ で誤りやすい文節へ．
     /// 入力中の Shift+Space と，変換中の Shift+↑ で連想変換(R-18)．

@@ -38,6 +38,9 @@ enum HostPaths {
     static var installation: URL {
         URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     }
+
+    /// モデルと辞書のフォルダと，設定の画面の場所(Windows では実行ファイルと別の場所に置く)
+    static let layout = InstallationLayout(program: installation)
 }
 
 /// 英単語の辞書が無いときの代わり．英単語の綴りの補正だけを止め，入力は続ける(Linux 向けの接続を macOS で試すとき)
@@ -54,8 +57,8 @@ func loadStartupResources()
         dictionaryFailure: BundledDictionary.VerificationError?,
         languageModel: CharacterNGramModel?, searchTables: (directory: URL, records: (any VerificationRecordStoring)?, appVersion: String),
         extraVocabulary: ExtraVocabulary) {
-    let models = HostPaths.installation.appendingPathComponent("Zenzai", isDirectory: true)
-    let jinen = HostPaths.installation.appendingPathComponent("Jinen", isDirectory: true)
+    let models = HostPaths.layout.data("Zenzai")
+    let jinen = HostPaths.layout.data("Jinen")
     // 前回確かめて合ったファイルが変わっていなければ，ハッシュを求め直さない(ADR 0017)．記録はこの PC の本人だけの場所に置く．
     // エンジンはアプリのバージョンを持たないので，実行ファイル自身を見分ける値を使う(入れ直せば変わる)．読めなければ記録を使わない
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
@@ -63,8 +66,8 @@ func loadStartupResources()
     // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
     let records = version.map { version -> any VerificationRecordStoring in
         let own = FileVerificationRecordStore(fileURL: HostPaths.local.appendingPathComponent(DefaultSettings.verificationRecordFileName))
-        #if os(Linux)
-        // パッケージを入れるときに確かめた記録があれば，初めての起動でもハッシュを求めない(verifyInstallation)
+        #if os(Linux) || os(Windows)
+        // 入れるときに確かめた記録があれば，初めての起動でもハッシュを求めない(verifyInstallation)
         let installed = HostPaths.installation.appendingPathComponent(InstalledVerificationRecordStore.fileName)
         return InstalledVerificationRecordStore(own: own, installed: installed, appVersion: version)
         #else
@@ -74,14 +77,14 @@ func loadStartupResources()
     let vocabulary = ExtraVocabularyStore(root: HostPaths.local.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
                                           records: records, appVersion: version ?? "")
     vocabulary.discardUnused()
-    let tablesDirectory = HostPaths.installation.appendingPathComponent(SearchTables.directoryName, isDirectory: true)
+    let tablesDirectory = HostPaths.layout.data(SearchTables.directoryName)
     let resources = StartupResources.verified(
         zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
         jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
         fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
-        dictionary: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
-        languageModel: HostPaths.installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
+        dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
+        languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
             .appendingPathComponent(LanguageModelFile.fileName),
         extraVocabulary: vocabulary,
         records: records,
@@ -106,6 +109,47 @@ private func accepted<Value, Failure: Error>(_ result: Result<Value, Failure>?, 
         return nil
     case nil:
         return nil
+    }
+}
+
+/// 終わるように頼まれたら，学習と記録を書き出してから終わる．頼み方は，Linux と macOS では signal(SIGTERM・SIGINT・SIGHUP)，Windows では ExitRequest．
+///
+/// 終わるときは exit を使わない．exit は静的な変数を片づけるので，まだ動いている裏の推論が，片づけた後のデータを読んで落ちることがある．
+/// メインスレッドが塞がっていても，頼まれてから exitLimit で必ず終わる(設定・記録・学習はどれも，書き終えるまで前のファイルを残すので，途中で終わっても前の内容で始められる)
+@MainActor
+final class TerminationHandler {
+    #if !os(Windows)
+    private var sources: [any DispatchSourceSignal] = []
+    #endif
+
+    init(flush: @escaping @MainActor @Sendable () -> Void) {
+        // 裏のキューやスレッドで動くので，MainActor の処理と見なされないよう @Sendable を付ける(付けないと，動いたところで落ちる)
+        let requested: @Sendable () -> Void = {
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + DefaultSettings.exitLimit) { @Sendable in Self.exitNow() }
+            DispatchQueue.main.async { @Sendable in
+                MainActor.assumeIsolated { flush() }
+                Self.exitNow()
+            }
+        }
+        #if os(Windows)
+        ExitRequest.listen(requested)
+        #else
+        for number in [SIGTERM, SIGINT, SIGHUP] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInitiated))
+            source.setEventHandler(handler: requested)
+            source.resume()
+            sources.append(source)
+        }
+        #endif
+    }
+
+    private nonisolated static func exitNow() {
+        #if os(Windows)
+        ExitRequest.exitNow()
+        #else
+        _exit(0)
+        #endif
     }
 }
 
@@ -201,8 +245,8 @@ private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
     }
 }
 
-#if os(Linux)
-/// パッケージを入れる処理(root)から呼ぶ引数．同梱のモデルと辞書と探索のデータを確かめ，結果をインストール先に書いて終わる．
+#if os(Linux) || os(Windows)
+/// 入れる処理(Linux のパッケージは root，Windows のインストーラーは SYSTEM)から呼ぶ引数．同梱のモデルと辞書と探索のデータを確かめ，結果をインストール先に書いて終わる．
 /// 利用者の初めての起動が，数百 MB を確かめ終えるまで待たされないようにする．書けなくても，起動のときに確かめるだけで入力はできる
 private let verifyInstallationArgument = "--verify-installation"
 
@@ -210,18 +254,18 @@ private func verifyInstallation() -> Int32 {
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
     guard let version = StartupResources.executableIdentity(at: executable) else { return 1 }
     let installation = HostPaths.installation
-    let models = installation.appendingPathComponent("Zenzai", isDirectory: true)
-    let jinen = installation.appendingPathComponent("Jinen", isDirectory: true)
+    let models = HostPaths.layout.data("Zenzai")
+    let jinen = HostPaths.layout.data("Jinen")
     let collected = CollectedVerificationRecord()
     _ = StartupResources.verified(
         zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
         jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
         fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
-        dictionary: installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
-        languageModel: installation.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true)
+        dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
+        languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
             .appendingPathComponent(LanguageModelFile.fileName),
-        searchTables: installation.appendingPathComponent(SearchTables.directoryName, isDirectory: true),
+        searchTables: HostPaths.layout.data(SearchTables.directoryName),
         records: collected, appVersion: version)
     guard let record = collected.load(), !record.entries.isEmpty else { return 1 }
     do {
@@ -243,17 +287,46 @@ private final class CollectedVerificationRecord: VerificationRecordStoring, @unc
 }
 #endif
 
+#if os(Windows)
+private let stopRunningArgument = "--stop-running"
+/// インストーラーが，古い版のエンジンを止めてすぐに起動するときの引数(apps/windows/installer/hajime.wxs の SwitchStart)
+private let waitForPreviousArgument = "--wait-for-previous"
+/// 古い版のパイプが空くのを待つ上限．止まったプロセスのパイプは，ふつうはすぐに空く
+private let previousEngineWait = Duration.seconds(15)
+private let previousEnginePoll = 0.05
+
+/// 名前付きパイプで待ち受ける．古い版を止めた直後に起動したときは，古い版のパイプが空くまで少し待つ．
+/// 学習と設定のファイルは，パイプを取ったあとで開くので，古い版と新しい版が同時に書くことはない
+@MainActor
+private func listen(_ name: String) throws(NamedPipeError) -> NamedPipeListener {
+    let waits = CommandLine.arguments.dropFirst().first == waitForPreviousArgument
+    let deadline = ContinuousClock.now + previousEngineWait
+    while true {
+        do {
+            return try NamedPipeListener(name: name)
+        } catch {
+            guard waits, error.isAlreadyRunning, ContinuousClock.now < deadline else { throw error }
+        }
+        Thread.sleep(forTimeInterval: previousEnginePoll)
+    }
+}
+#endif
+
 @MainActor
 func run() -> Int32 {
-    #if os(Linux)
+    #if os(Linux) || os(Windows)
     if CommandLine.arguments.dropFirst().first == verifyInstallationArgument { return verifyInstallation() }
     #endif
     #if os(Windows)
+    // 動いているエンジンに，書き出してから終わるように頼む(インストーラーが，古い版を止める前に使う)．終わりの値は ExitRequest.Outcome
+    if CommandLine.arguments.dropFirst().first == stopRunningArgument {
+        return ExitRequest.send(waiting: DefaultSettings.exitLimit + DefaultSettings.exitFlushLimit).rawValue
+    }
     let engineListener: NamedPipeListener
     let windowListener: NamedPipeListener
     do {
-        engineListener = try NamedPipeListener(name: NamedPipeName.engine())
-        windowListener = try NamedPipeListener(name: NamedPipeName.candidateWindow())
+        engineListener = try listen(NamedPipeName.engine())
+        windowListener = try listen(NamedPipeName.candidateWindow())
     } catch where error.isAlreadyRunning {
         return 0
     } catch {
@@ -261,7 +334,7 @@ func run() -> Int32 {
         return 1
     }
     EngineProcess.requestFullExecutionSpeed()
-    let candidateWindow = HostPaths.installation.appendingPathComponent("hajime-candidate-ui.exe")
+    let candidateWindow = HostPaths.installation.appendingPathComponent("hajime-candidates.exe")
     #else
     let engineListener: UnixSocketListener
     let windowListener: UnixSocketListener
@@ -295,6 +368,8 @@ func run() -> Int32 {
 
     let settings = FileSettingsStore(fileURL: HostPaths.roaming.appendingPathComponent("settings.json"))
     let memory = HostPaths.local.appendingPathComponent("memory", isDirectory: true)
+    // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
+    settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
     let resources = loadStartupResources()
     let zenzai = resources.zenzai
     let engine: AzooKeyConverterEngine
@@ -309,7 +384,19 @@ func run() -> Int32 {
         candidateProcess?.terminate()
         return 1
     }
+    engine.onModelLoadFailure = { model, reason in
+        FileHandle.standardError.write(Data("\(model)を読み込めません: \(reason)\n".utf8))
+    }
     engine.apply(settings.current)
+    // 回数だけを書く(読みや表記は書かない)
+    engine.onOverdue = { count in
+        let message = "変換の計算が \(DefaultSettings.inputWaitLimit) 秒で終わらなかったので，AI を使わない変換で答えました(起動してから \(count) 回目)"
+        #if os(Windows)
+        EngineProcess.debugLog(message)
+        #else
+        FileHandle.standardError.write(Data("\(message)\n".utf8))
+        #endif
+    }
     // 探索のデータは裏で確かめて読み，読み終えたらその場で探索のデータを使う変換に切り替える
     engine.loadSearchTablesInBackground(at: resources.searchTables.directory, records: resources.searchTables.records,
                                         appVersion: resources.searchTables.appVersion) { error in
@@ -364,8 +451,8 @@ func run() -> Int32 {
     #endif
     // 英単語かどうかは，同梱の英単語のデータでも答える(OS や入っている辞書によらず同じ語を英単語にする)
     let englishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName))
-    let commonEnglishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledCommonEnglishWordFileName))
-    let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, commonWords: commonEnglishWords), terms: englishTerms)
+    let englishFrequencies = EnglishWordFrequencyFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName))
+    let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, frequencies: englishFrequencies), terms: englishTerms)
     // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(Zenzai があるときだけ．macOS の CompositionRoot と同じ)
     let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
     // 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
@@ -378,7 +465,7 @@ func run() -> Int32 {
     let panel = CandidateWindowLink()
     #endif
     #if os(Windows)
-    let settingsApp = HostPaths.installation.appendingPathComponent("hajime-settings.exe")
+    let settingsApp = HostPaths.layout.root.appendingPathComponent("hajime-settings.exe")
     #else
     let settingsApp = HostPaths.installation.appendingPathComponent("hajime-settings")
     #endif
@@ -469,7 +556,8 @@ func run() -> Int32 {
             previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) },
             automaticJinenModel: { [engine] in engine.automaticJinenModel?.rawValue },
             setAsideSettingsFile: settings.setAsideFile?.lastPathComponent,
-            learned: LearnedContents(phrases: engine, corrections: corrections)
+            learned: LearnedContents(phrases: engine, corrections: corrections),
+            modelStatuses: { [engine] in engine.modelStatuses }
         ),
         runCommand: { command in
             // 読みで呼び出すコマンド(R-22)．エンジンのプロセスで動かす
@@ -507,6 +595,12 @@ func run() -> Int32 {
         #endif
     }
     engine.warmUp()
+    // サインアウト・シャットダウン・更新で終わるように頼まれたら，学習と記録を書き出してから終わる
+    let termination = TerminationHandler { [engine, usage, corrections] in
+        _ = engine.flushLearningBeforeExit(within: .seconds(DefaultSettings.exitFlushLimit))
+        corrections.flush()
+        usage.flush()
+    }
     sync.start()
     let watcher = SettingsWatcher(settings: settings, url: HostPaths.roaming.appendingPathComponent("settings.json"))
     let linkedDictionaryWatcher = LinkedDictionaryWatcher(dictionaries: linkedDictionaries)
@@ -532,6 +626,8 @@ func run() -> Int32 {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
     let jinenRelease = makeJinenRelease(engine)
+    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+    engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                            noteActivity: { jinenRelease.noteActivity() })
@@ -547,14 +643,16 @@ func run() -> Int32 {
     let memoryReturn = FreedMemory.isSupported ? makeMemoryReturn() : nil
     memoryReturn?.noteActivity()
     let jinenRelease = makeJinenRelease(engine)
+    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+    engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                              noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })
     #endif
     #if os(Windows)
-    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, termination)) { dispatchMain() }
     #else
-    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, panelListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, panelListener, termination)) { dispatchMain() }
     #endif
 }
 
