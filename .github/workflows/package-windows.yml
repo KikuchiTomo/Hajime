@@ -13,31 +13,12 @@ permissions:
 jobs:
   slow-enter:
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { part: a-text, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-text:20 0:move-tab-text:20" }
-          - { part: b-text, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-open-text:20 1:move-text:5 1:move-open-text:5 1:move-tab-text:5" }
-          - { part: a-password, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-password:20 0:move-tab-password:20" }
-          - { part: b-password, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-open-password:20 1:move-password:5 1:move-open-password:5 1:move-tab-password:5" }
-          - { part: a-scope, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-scope:20 0:move-tab-scope:20" }
-          - { part: b-scope, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:move-open-scope:20 1:move-scope:5 1:move-open-scope:5 1:move-tab-scope:5" }
-          - { part: fast, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:fast-0-A:1 0:fast-0-B:1 0:fast-30-A:1 0:fast-30-B:1 0:fast-80-A:1 0:fast-80-B:1 0:keys-tab:5 1:keys-tab:3 0:keys-shifttab:5 1:keys-shifttab:3 0:keys-left:5 1:keys-left:3" }
-          - { part: first, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:fast1-0-A:7 0:fast1-0-B:7 0:fast1-30-A:7 0:fast1-30-B:7 0:fast1-80-A:7 0:fast1-80-B:7" }
-          - { part: order, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:order-0:1 0:order-30:1 0:order-80:1 0:guard-held:1 1:guard-window:1 0.5:guard-first:1 1:order-30:1" }
-          - { part: v044, package: release, cases: "0:fast-0-A:1 0:fast-0-B:1 0:order-0:1 0:order-30:1 0:order-80:1 1:order-30:1 1:fast1-30-A:3 1:fast1-30-B:3" }
-          - { part: slowfast, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "1:fast1-30-A:5 1:fast1-30-B:5 1:fast1-80-A:5 1:fast1-80-B:5" }
-          - { part: stop, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:stop:1 0:idle-on:2 0:idle-off:2 1:idle-on:2 1:idle-off:2" }
-          - { part: idle-044, package: release, cases: "0:idle-on:2 0:idle-off:2 1:idle-on:2 1:idle-off:2 0:stop:1" }
-          - { part: form, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:form-0:1 0:form-30:1 0:form-80:1 1:form-30:1 0:clear:1 1:clear:1" }
-          - { part: form-044, package: release, cases: "0:form-0:1 0:form-30:1 0:form-80:1 1:form-30:1 0:clear:1 1:clear:1" }
-          - { part: edge, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:edge-0:1 0:edge-30:1 0:edge-80:1" }
-          - { part: edge-044, package: release, cases: "0:edge-0:1 0:edge-30:1 0:edge-80:1" }
-          - { part: enter, package: "51099944667", dll: fix/keep-keys-after-tab, count: "1", cases: "0:enter-0-A:1 0:enter-0-B:1 0:enter-30-A:1 0:enter-30-B:1 0:enter-80-A:1 0:enter-80-B:1" }
-          - { part: enter-044, package: release, cases: "0:enter-0-A:1 0:enter-0-B:1 0:enter-30-A:1 0:enter-30-B:1 0:enter-80-A:1 0:enter-80-B:1" }
-          - { part: warm-base, package: "51088499320", dll: 211440a93da82507dd44ab1163a8326a8a2b62a7, count: "1", cases: "0:fast-30-A:1 0:fast-30-B:1 0:fast-80-A:1 0:fast-80-B:1 0:enter-30-A:1 0:enter-30-B:1 0:enter-80-A:1 0:enter-80-B:1 0:order-30:1 0:order-80:1" }
+          - { part: edge-plain, package: release, cases: "0:edgeplain-0:2 0:edgeplain-30:1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,6 +62,8 @@ jobs:
           Get-FileHash "$folder\hajime_tsf.dll", "$folder\hajime_tsf.dll.orig" | Format-List Path, Hash | Out-Host
       - name: 打つ
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $framework = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"; $program = "$env:RUNNER_TEMP\slow.exe"
@@ -88,12 +71,25 @@ jobs:
           Write-Host "CPU の数 $env:NUMBER_OF_PROCESSORS"
           foreach ($i in 1..3) { Write-Host "=== IME が働くか $i"; & $program kana }
           function Restart-Engine { $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; $path = $old.Path; $old | Stop-Process -Force; Start-Sleep 1; Start-Process $path; Start-Sleep 25 }
+          if ('${{ matrix.part }}' -eq 'arrows') {
+            $sets = @("直し=$PWD\dll\apps\windows\target\release\hajime_tsf.dll")
+            foreach ($other in @(@('直す前', '7353a37412d2f6d9424f14094e9ccc450143f280'), @('0.4.4', '462f5d4923cd33fe153561ae79ff93a410e05bb3'))) {
+              git -C dll fetch -q --depth 1 https://x-access-token:$env:GH_TOKEN@github.com/${{ github.repository }} $other[1]; git -C dll checkout -q -f FETCH_HEAD
+              Push-Location dll\apps\windows; cargo build --locked --release -p tsf --target-dir "$env:RUNNER_TEMP\t-$($other[1].Substring(0,8))"; if ($LASTEXITCODE -ne 0) { throw '組み立てられません' }; Pop-Location
+              $sets += "$($other[0])=$env:RUNNER_TEMP\t-$($other[1].Substring(0,8))\release\hajime_tsf.dll"
+            }
+            tools/windows/arrows.ps1 -Program $program -Dll $sets
+            exit 0
+          }
           foreach ($entry in '${{ matrix.cases }}' -split ' ') {
             $percent, $mode, $count = $entry -split ':'
             foreach ($i in 1..[int]$count) {
-              Restart-Engine
+              # warm: 2 文目から を見る．場面の初めに 1 度だけ起動し直し，別の文を打って確定しておく
+              # rest: 使わない時間をこれだけ空けて(秒)，モデルを手放したあとの 1 文目を見る
+              if ('${{ matrix.rest }}' -and $i -gt 1) { Start-Sleep ([int]'0${{ matrix.rest }}') }
+              if (-not '${{ matrix.warm }}' -or $i -eq 1) { Restart-Engine; if ('${{ matrix.warm }}') { & $program kana | Out-Null; Start-Sleep 2 }; if ('${{ matrix.rest }}') { Start-Sleep ([int]'0${{ matrix.rest }}') } }
               Write-Host "=== 上限 $percent % $mode 回 $i"
-              if ([double]$percent -gt 0) { tools/windows/limit_cpu.ps1 -Percent ([double]$percent) }
+              if ([double]$percent -gt 0 -and (-not '${{ matrix.warm }}' -or $i -eq 1)) { tools/windows/limit_cpu.ps1 -Percent ([double]$percent) }
               $env:HAJIME_LIMITED = if ([double]$percent -gt 0) { '1' } else { '0' }
               $env:HAJIME_TRACE = "$env:RUNNER_TEMP\trace.txt"; Remove-Item $env:HAJIME_TRACE -ErrorAction SilentlyContinue
               & $program $mode

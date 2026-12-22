@@ -147,7 +147,7 @@ static class Program {
     static void Run(string mode) {
         Thread.Sleep(1500);
         window.Dispatcher.Invoke(new Action(() => {
-            window.Activate(); SetForegroundWindow(new WindowInteropHelper(window).Handle); box.Focus(); Activate();
+            window.Activate(); SetForegroundWindow(new WindowInteropHelper(window).Handle); box.Focus(); if (!mode.StartsWith("edgeplain-")) Activate();
         }));
         if (mode != "soon") Thread.Sleep(2500);
         Log("始め 前の窓=" + Foreground());
@@ -238,7 +238,7 @@ static class Program {
             }
             times.Sort();
             Console.WriteLine("まとめ\t" + mode + " 矢印 100 回: 中央 " + times[times.Count / 2].ToString("0.0") + " ms，99 番目 " + times[Math.Min(98, times.Count - 1)].ToString("0.0") + " ms，2 秒で動かない " + lost + " 回"); Console.Out.Flush();
-        } else if (mode.StartsWith("edge-")) {
+        } else if (mode.StartsWith("edge-") || mode.StartsWith("edgeplain-")) {
             // Edge の欄でも，続けて打つ場面を見る．ページは，欄の中身を窓の題に出す(パスワードは，字数と打ったとおりかだけ)
             int interval = int.Parse(mode.Split('-')[1]); expected = "aabbbcdefgh"; int bad = 0;
             string page = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "edge_test.html");
@@ -252,9 +252,10 @@ static class Program {
             for (int i = 1; i <= 20; i++) {
                 var process = find(); if (process == null) { Console.WriteLine("まとめ\tedge の窓が見つかりません"); break; }
                 SetForegroundWindow(process.MainWindowHandle); Thread.Sleep(300); Press(0x74); Thread.Sleep(2500);
-                gap = interval; Type("kyouhaiitenkidesune"); Press(0x0D); Press(0x09); Type(expected); gap = -1; Thread.Sleep(3000);
+                bool usesIme = mode.StartsWith("edge-");
+                gap = interval; Type("kyouhaiitenkidesune"); if (usesIme) Press(0x0D); Press(0x09); Type(expected); gap = -1; Thread.Sleep(3000);
                 process = find(); string title = process == null ? "(窓が無い)" : process.MainWindowTitle;
-                if (!title.Contains("a=今日はいい天気ですね b=" + expected.Length + " same")) { bad++; Console.WriteLine("  " + i + "\t" + title); }
+                if (!title.Contains("a=" + (usesIme ? "今日はいい天気ですね" : "kyouhaiitenkidesune") + " b=" + expected.Length + " same")) { bad++; Console.WriteLine("  " + i + "\t" + title); }
                 Console.Out.Flush();
             }
             Console.WriteLine("まとめ\t" + mode + " 20 回のうち，期待と違う " + bad + " 回"); Console.Out.Flush();
