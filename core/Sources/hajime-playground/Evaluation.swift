@@ -325,33 +325,43 @@ enum Evaluation {
         }
     }
 
-    /// 訂正の候補ごとの材料を TSV で出す(重みと境目を決めるため)．アプリと同じ道筋(打つ → 止まる → 訂正を求める)で，
-    /// 見直すキーの候補を出す．service が無ければ表示の変換器で求める．
-    /// 列: 文の番号, 期待(= なら直さないのが正しい), 候補のキー, 言語モデルの差(Zenzai の点数 + 手間 - 打ったままの点数), 手間,
-    /// 変換のもっともらしさの差, 候補の変換, 正解か．打ったままの並びを言語モデルが読めないときは，ReadingCorrectionRule と同じく最も低い候補と比べる
+    /// 訂正の候補ごとの材料と判定を TSV で出す(打ち間違いの割合と境目を確かめるため)．打ち終えた文のキーをそのまま訂正に渡す(1 キーずつ打つ段取りは省く)．
+    /// 列: 文の番号, 期待(= なら直さないのが正しい), 打ったキー, 候補のキー, 言語モデルの差(打ったままとの), 打ち間違いの割合の対数, 候補の変換(期待のある文だけ), 正解か, 打ったままの言語モデルの点, 打ったままと候補の，辞書での変換のもっともらしさ．
+    /// 文ごとの最後の行は「判定」と，直す(apply)・示す(suggest)・何もしない(none)，選んだキー，その変換，正解か
     static func correctionFeatures(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
+        let converter = engine.makeEvaluationSession()
+        let rule = ReadingCorrectionRule(level: .standard), errors = TypingErrorModel()
         for (number, line) in lines.enumerated() {
             let columns = line.split(separator: "\t").map(String.init)
-            guard columns.count == 2 else { continue }
-            let converter = engine.makeEvaluationSession()
-            let session = InputSession(converter: converter, lexicon: WordListLexicon(), settings: StaticSettings(DefaultSettings.settings), typoService: service)
-            for key in columns[0] { _ = session.handle(KeyEvent(.character(key)), context: InputContext()) }
-            _ = session.settle(context: InputContext())
-            guard let request = session.correctionRequest, let keys = request.keys.first else { continue }
-            let candidates = service.map { service in waitFor { await service.corrections(forKeys: [keys], leftContext: request.leftContext) }[keys] ?? [] }
+            guard columns.count >= 2 else { continue }
+            let keys = columns[0], expected = columns[1], reading = KeyEditSearch.rawReading(of: keys)
+            let isCorrectAsTyped = expected.hasPrefix("=")
+            let candidates = service.map { service in waitFor { await service.corrections(forKeys: [keys], leftContext: nil) }[keys] ?? [] }
                 ?? converter.typoCorrections(forKeys: keys)
-            guard let original = KeyEditSearch.reading(of: keys) ?? Optional(KeyEditSearch.rawReading(of: keys)),
-                let baseScore = candidates.first(where: { $0.keys == keys }).map(\.score) ?? candidates.map({ $0.score + $0.cost }).min() else { continue }
-            let base = converter.plausibility(of: original)
-            for candidate in candidates where candidate.keys != keys {
-                let reading = KanaWidth.hiragana(from: candidate.reading)
-                let text = converter.candidates(for: reading).first { $0.readingCount == reading.count }?.text ?? reading
-                let correct = !columns[1].hasPrefix("=") && columns[1].split(separator: "|").contains { text == $0 }
-                print([String(number), columns[1], candidate.keys, String(format: "%.3f", candidate.score + candidate.cost - baseScore),
-                       String(format: "%.3f", candidate.cost), String(format: "%.3f", converter.plausibility(of: reading) - base), text, correct ? "1" : "0"]
+            func text(_ keys: String) -> String {
+                let reading = KeyEditSearch.rawReading(of: keys)
+                return converter.candidates(for: reading).first { $0.readingCount == reading.count }?.text ?? reading
+            }
+            func isExpected(_ text: String) -> Bool { !isCorrectAsTyped && expected.split(separator: "|").contains { text == $0 } }
+            guard let base = candidates.first(where: { $0.keys == keys })?.languageModelScore ?? candidates.map(\.languageModelScore).min() else {
+                print([String(number), expected, keys, "判定", "none", "", "", "0"].joined(separator: "\t"))
+                continue
+            }
+            for candidate in candidates.sorted(by: { $0.score > $1.score }) where candidate.keys != keys {
+                let ratio = errors.logRatio(typed: keys, intended: candidate.keys, typedReading: reading, intendedReading: KanaWidth.hiragana(from: candidate.reading))
+                let gain = candidate.languageModelScore - base
+                // 見込みの無い候補は変換しない(遅いため)
+                let shown = isCorrectAsTyped || gain + ratio < -3 ? "" : text(candidate.keys)
+                print([String(number), expected, keys, candidate.keys, String(format: "%.3f", gain), String(format: "%.3f", ratio), shown, isExpected(shown) ? "1" : "0",
+                       String(format: "%.3f", base), String(format: "%.3f", converter.plausibility(of: reading)),
+                       String(format: "%.3f", converter.plausibility(of: KanaWidth.hiragana(from: candidate.reading)))]
                     .joined(separator: "\t"))
             }
+            let decision = rule.decision(among: candidates, reading: reading, typedKeys: keys, dictionary: converter.plausibility(of:))
+            let kind = decision.map { if case .apply = $0 { "apply" } else { "suggest" } } ?? "none"
+            let chosen = decision.map { text($0.correction.keys) } ?? ""
+            print([String(number), expected, keys, "判定", kind, decision?.correction.keys ?? "", chosen, isExpected(chosen) ? "1" : "0"].joined(separator: "\t"))
         }
     }
 

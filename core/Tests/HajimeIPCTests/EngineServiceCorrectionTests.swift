@@ -35,7 +35,7 @@ struct EngineServiceCorrectionTests {
             }
             return ["youdesu": [
                 ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1, cost: 1),
-                ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
+                ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -40, cost: 0),
             ]]
         }
     }

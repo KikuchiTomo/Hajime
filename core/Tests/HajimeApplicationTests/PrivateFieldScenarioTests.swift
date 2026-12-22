@@ -104,7 +104,7 @@ struct PrivateFieldScenarioTests {
         let converter = FakeConverter()
         converter.corrections["youdesune"] = [
             ReadingCorrection(keys: "yoidesune", reading: "ヨイデスネ", score: -1, cost: 1),
-            ReadingCorrection(keys: "youdesune", reading: "ヨウデスネ", score: -9, cost: 0),
+            ReadingCorrection(keys: "youdesune", reading: "ヨウデスネ", score: -40, cost: 0),
         ]
         converter.words["ようですね"] = [
             Candidate.Word(text: "様", readingCount: 2), Candidate.Word(text: "です", readingCount: 2, startsWithPredicate: true),

@@ -671,7 +671,7 @@ struct EnglishMixedScenarioTests {
         let converter = FakeConverter()
         converter.corrections["noyoudesu"] = [
             ReadingCorrection(keys: "noyoidesu", reading: "ノヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "noyoudesu", reading: "ノヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "noyoudesu", reading: "ノヨウデス", score: -40, cost: 0),
         ]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["python"]))
         harness.type("pythonnoyoudesu")
@@ -687,7 +687,7 @@ struct EnglishMixedScenarioTests {
         let converter = FakeConverter()
         converter.corrections["hayoudesu"] = [
             ReadingCorrection(keys: "hayoidesu", reading: "ハヨイデス", score: -1, cost: 1),
-            ReadingCorrection(keys: "hayoudesu", reading: "ハヨウデス", score: -9, cost: 0),
+            ReadingCorrection(keys: "hayoudesu", reading: "ハヨウデス", score: -40, cost: 0),
         ]
         let harness = Harness(converter: converter)
         harness.type("konoIMEhayoudesu")

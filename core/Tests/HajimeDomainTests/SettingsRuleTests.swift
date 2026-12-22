@@ -346,46 +346,63 @@ struct CandidatePresentationTests {
 
 @Suite("日本語の打ち間違いを直すかの判定")
 struct ReadingCorrectionRuleTests {
-    private let typed = ReadingCorrection(keys: "you", reading: "ヨウ", score: -9, cost: 0)
-    private let fixed = ReadingCorrection(keys: "yoi", reading: "ヨイ", score: -1, cost: 1)
+    private let typed = ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -30, cost: 0)
+    private let rule = ReadingCorrectionRule(level: .standard)
 
-    @Test("十分にもっともらしければ直す")
-    func corrects() {
-        #expect(ReadingCorrectionRule(level: .standard).correction(among: [fixed, typed], reading: "よう") == fixed)
+    /// 言語モデルの点が，打ったままより gain だけ高い，直した読み
+    private func fixed(_ gain: Double) -> ReadingCorrection {
+        ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: typed.score + gain - 2, cost: 2)
+    }
+
+    @Test("直した読みのもっともらしさが，打ち間違いの起きにくさを十分に上回るときだけ直す．中くらいなら示し，足りなければ何もしない")
+    func decides() {
+        #expect(rule.decision(among: [fixed(16), typed], reading: "ようです") == .apply(fixed(16)))
+        #expect(rule.decision(among: [fixed(9), typed], reading: "ようです") == .suggest(fixed(9)))
+        #expect(rule.decision(among: [fixed(4), typed], reading: "ようです") == nil)
+        #expect(ReadingCorrectionRule(level: .standard, suggests: false).decision(among: [fixed(9), typed], reading: "ようです") == nil)
+    }
+
+    @Test("直し先が割れていても，直した読みの確率の合計が高ければ，いちばん高いものを示す")
+    func splitCandidates() {
+        let other = ReadingCorrection(keys: "yondesu", reading: "ヨンデス", score: -30 + 13, cost: 2)
+        #expect(rule.decision(among: [fixed(16), other, typed], reading: "ようです") == .suggest(fixed(16)))
+    }
+
+    @Test("言語モデルが直した読みを推しても，辞書での見立てで打ったとおりの読みのほうが見込みがあれば，直しも示しもしない(マージが を まんじが にしない)")
+    func needsDictionarySupport() {
+        func decide(typed: Double, fixed: Double) -> ReadingCorrectionRule.Decision? {
+            rule.decision(among: [self.fixed(16), self.typed], reading: "ようです", dictionary: { $0 == "ようです" ? typed : fixed })
+        }
+        #expect(decide(typed: -20, fixed: -19) == nil)
+        // 辞書でも少し見込みがあれば，直さずに示す
+        #expect(decide(typed: -20, fixed: -14) == .suggest(fixed(16)))
+        #expect(decide(typed: -30, fixed: -18) == .apply(fixed(16)))
+        // 打ったとおりの読みが辞書で変換できなければ，直した読みを支持する．どちらも変換できなければ，手がかりにしない
+        #expect(decide(typed: -.infinity, fixed: -20) == .apply(fixed(16)))
+        #expect(decide(typed: -.infinity, fixed: -.infinity) == .apply(fixed(16)))
     }
 
     @Test("左の文脈では直さないが，文脈を使わなければ直すものは，自動で直さず「もしかして」で示す．示さない設定では何もしない")
     func contextFreeSuggestion() {
         var typedInContext = typed
-        typedInContext.score = -1
-        typedInContext.contextFreeScore = -9
-        var fixedInContext = fixed
-        fixedInContext.score = -1.5
-        fixedInContext.contextFreeScore = -1
-        let rule = ReadingCorrectionRule(level: .standard)
-        #expect(rule.decision(among: [fixedInContext, typedInContext], reading: "よう") == .suggest(fixedInContext))
-        #expect(ReadingCorrectionRule(level: .standard, suggests: false).decision(among: [fixedInContext, typedInContext], reading: "よう") == nil)
-        // 文脈を使わない点数が無ければ，これまでどおり
+        typedInContext.contextFreeScore = -46
+        var fixedInContext = fixed(4)
+        fixedInContext.contextFreeScore = -30
+        #expect(rule.decision(among: [fixedInContext, typedInContext], reading: "ようです") == .suggest(fixedInContext))
+        #expect(ReadingCorrectionRule(level: .standard, suggests: false).decision(among: [fixedInContext, typedInContext], reading: "ようです") == nil)
         typedInContext.contextFreeScore = nil
-        #expect(rule.decision(among: [fixedInContext, typedInContext], reading: "よう") == nil)
+        #expect(rule.decision(among: [fixedInContext, typedInContext], reading: "ようです") == nil)
     }
 
     @Test("控えめ・切るの設定では直さない")
     func levels() {
-        #expect(ReadingCorrectionRule(level: .conservative).correction(among: [fixed, typed], reading: "よう") == nil)
-        #expect(ReadingCorrectionRule(level: .off).correction(among: [fixed, typed], reading: "よう") == nil)
+        #expect(ReadingCorrectionRule(level: .conservative).decision(among: [fixed(30), typed], reading: "ようです") == nil)
+        #expect(ReadingCorrectionRule(level: .off).decision(among: [fixed(30), typed], reading: "ようです") == nil)
     }
 
     @Test("打ったままの読みがこちらの読みと違えば直さない(nn の読み方の違いなど)")
     func differentReading() {
-        #expect(ReadingCorrectionRule(level: .standard).correction(among: [fixed, typed], reading: "よー") == nil)
-    }
-
-    @Test("差が中くらいなら示すだけにする")
-    func suggests() {
-        let close = ReadingCorrection(keys: "yoi", reading: "ヨイ", score: 0.5, cost: 2.5)
-        #expect(ReadingCorrectionRule(level: .standard).decision(among: [close, typed], reading: "よう") == .suggest(close))
-        #expect(ReadingCorrectionRule(level: .standard).correction(among: [close, typed], reading: "よう") == nil)
+        #expect(rule.decision(among: [fixed(30), typed], reading: "よーです") == nil)
     }
 
     @Test("同じキーの重なりは，母音の 2 回と 3 回以上の重なりだけを 1 回にして試す", arguments: [
@@ -399,10 +416,10 @@ struct ReadingCorrectionRuleTests {
         #expect(ReadingCorrectionRule.repeatedKeyVariants(of: keys) == expected)
     }
 
-    @Test("打ったままの読みが候補に無ければ，最後の候補より下とみなす")
+    @Test("打ったままの読みが候補に無ければ，最後の候補と同じもっともらしさとみなす")
     func typedMissing() {
-        let other = ReadingCorrection(keys: "yoe", reading: "ヨエ", score: -9, cost: 2)
-        #expect(ReadingCorrectionRule(level: .standard).correction(among: [fixed, other], reading: "よう") == fixed)
+        let last = ReadingCorrection(keys: "youdemo", reading: "ヨウデモ", score: -32, cost: 2)
+        #expect(rule.decision(among: [fixed(16), last], reading: "ようです", typedKeys: "youdesu") == .apply(fixed(16)))
     }
 }
 
@@ -1108,12 +1125,16 @@ struct CustomThemeTests {
 
     @Test("打ち間違いを直す基準で，直す差と示す差が変わる")
     func sensitivity() {
-        let typed = ReadingCorrection(keys: "you", reading: "ヨウ", score: -9, cost: 0)
-        let fixed = ReadingCorrection(keys: "yoi", reading: "ヨイ", score: 0.5, cost: 2.5)
-        #expect(ReadingCorrectionRule(level: .standard, sensitivity: .standard).decision(among: [fixed, typed], reading: "よう") == .suggest(fixed))
-        #expect(ReadingCorrectionRule(level: .standard, sensitivity: .aggressive).decision(among: [fixed, typed], reading: "よう") == .apply(fixed))
-        #expect(ReadingCorrectionRule(level: .standard, sensitivity: .cautious).decision(among: [fixed, typed], reading: "よう") == nil)
-        #expect(ReadingCorrectionRule(level: .standard, suggests: false).decision(among: [fixed, typed], reading: "よう") == nil)
+        let typed = ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0)
+        // 直した読みの確率がおよそ 95% と 60% になる点数
+        let likely = ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1.4, cost: 2.5)
+        let possible = ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -3.9, cost: 2.5)
+        func decide(_ fixed: ReadingCorrection, _ sensitivity: CorrectionSensitivity) -> ReadingCorrectionRule.Decision? {
+            ReadingCorrectionRule(level: .standard, sensitivity: sensitivity).decision(among: [fixed, typed], reading: "ようです")
+        }
+        #expect(decide(likely, .aggressive) == .apply(likely) && decide(likely, .standard) == .suggest(likely) && decide(likely, .cautious) == .suggest(likely))
+        #expect(decide(possible, .aggressive) == .suggest(possible) && decide(possible, .standard) == .suggest(possible) && decide(possible, .cautious) == nil)
+        #expect(ReadingCorrectionRule(level: .standard, suggests: false).decision(among: [likely, typed], reading: "ようです") == nil)
     }
 }
 
