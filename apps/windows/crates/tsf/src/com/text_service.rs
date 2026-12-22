@@ -1451,9 +1451,10 @@ impl TextService_Impl {
                 };
                 stays && at.elapsed() < TAB_SETTLE
             });
-            let mut strokes = inner.after_tab.strokes();
-            let presses_other =
-                strokes.any(|stroke| keyboard::presses_other_modifiers(&stroke.modifiers));
+            let presses_other = inner
+                .after_tab
+                .strokes()
+                .any(|stroke| keyboard::presses_other_modifiers(&stroke.modifiers));
             if is_settling || !inner.late.is_empty() || presses_other {
                 return;
             }
