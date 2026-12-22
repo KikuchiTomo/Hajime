@@ -218,7 +218,7 @@ n を 2 回しか入力しなかった場合(「minna」など)も，「な行�
 
 ## 打ち間違い補正 {#打ち間違いの補正}
 
-{{< hajime/figure src="images/features/typo-correction.webp" alt="「ありがぷございます」が「ありがとうございます」に補正され，Esc で復元可能" >}}
+{{< hajime/figure src="images/features/typo-correction.webp" alt="「ありがtぷございます」が「ありがとうございます」に補正され，Esc で復元可能" >}}
 
 入力が止まると，文脈から打ち間違いを検出して自動で補正します．補正箇所は点線の下線で表示されます．
 
