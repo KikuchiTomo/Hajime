@@ -263,7 +263,17 @@ struct EngineServiceCorrectionTests {
         #expect(started)
     }
 
-    @Test("打鍵が少し止まったら，見直すときの訂正を前もって求め始め，次のキーが来たら取り消す", .timeLimit(.minutes(1)))
+    /// 前もって求めた記録が付くのを，MainActor を離れて待つ．MainActor に戻るたびに，同時に流れているほかの試験の順番待ちになるため．
+    /// 求め始めたかは外から分からないので，裏の処理に順番が回るだけの時間を取る
+    private nonisolated static func hasRequest(_ prefetches: Prefetches) async -> Bool {
+        for _ in 0..<2_000 {
+            if await !prefetches.requests.isEmpty { return true }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        return false
+    }
+
+    @Test("打鍵が少し止まったら，見直すときの訂正を前もって求め始め，次のキーが来たら取り消す")
     func prefetchesWhileTypingAndCancelsOnNextKey() async throws {
         let prefetches = Prefetches()
         let test = EngineServiceCorrectionTests(service: Service(prefetches: prefetches))
@@ -271,10 +281,12 @@ struct EngineServiceCorrectionTests {
         test.type("youdesu", session, id)
         let typed = test.clock.now
         // DLL の wake の間隔で来てもらううちに，correctionPrefetchDelay たったところで前もって求め始める．見直す時機よりずっと早い
-        for _ in 0..<Self.wakesUntilReview where await prefetches.requests.isEmpty {
+        var hasRequested = false
+        for _ in 0..<Self.wakesUntilReview where !hasRequested {
             _ = test.wake(session, id)
-            // 求め始めたかは外から分からないので，裏の処理に順番が回る時間を取ってから，次の wake に進む
-            for _ in 0..<100 where await prefetches.requests.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+            // 求め始める仕事(MainActor に積まれている)を先に始めさせてから待つ
+            await Task.yield()
+            hasRequested = await Self.hasRequest(prefetches)
         }
         #expect(await prefetches.requests == [["youdesu"]])
         let started = test.clock.now - typed
