@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import HajimeApplication
 import HajimeDomain
+import HajimePersistence
 import os
 
 /// 初期設定ウィザードの状態: 開いているページ，選んだ値，見本のコマ．
