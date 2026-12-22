@@ -187,7 +187,7 @@ private func makeMemoryReturn() -> IdleAction {
 }
 
 /// エンジンへの要求が長く来なくなったら，合議の相手のモデル(jinen)を手放して常駐メモリーを減らすもの．
-/// 手放しても変換の結果は変わらない(次の合議で読み直す)．空いたメモリーは，Linux では OS にも返す
+/// 手放しても変換の結果は変わらない(次の合議で読み直す)．空いたメモリーは OS にも返す
 @MainActor
 private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
     let schedule: IdleAction.Schedule = { seconds, body in
@@ -527,8 +527,11 @@ func run() -> Int32 {
     }
     let jinenRelease = makeJinenRelease(engine)
     jinenRelease.noteActivity()
+    // 打鍵が短く止まるたびに，使い終わったメモリーを OS に返す．起動のときに辞書やモデルを読み込んだあとの空きも返す
+    let memoryReturn = makeMemoryReturn()
+    memoryReturn.noteActivity()
     EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
-                           noteActivity: { jinenRelease.noteActivity() })
+                           noteActivity: { memoryReturn.noteActivity(); jinenRelease.noteActivity() })
     #else
     let presentation = service.presentation
     window.start(listener: windowListener, expectedExecutable: candidateWindow.path) {

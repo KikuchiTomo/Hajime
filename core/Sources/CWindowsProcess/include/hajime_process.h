@@ -30,6 +30,9 @@ bool hajime_process_allow_foreground(hajime_process *process);
 /// 子プロセスはそのままにして，process を放す
 void hajime_process_release(hajime_process *process);
 
+/// このプロセスのヒープの空きを OS に返す．Windows のほかでは何もせず false．返しているあいだは，ほかのスレッドの確保が短く待つことがある
+bool hajime_heap_return(void);
+
 #ifdef __cplusplus
 }
 #endif

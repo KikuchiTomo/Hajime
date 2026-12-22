@@ -41,13 +41,14 @@ let package = Package(
         ),
         // Windows の CNG(BCrypt)で SHA-256 を求め，ファイルの属性を読む C のラッパー(同梱の辞書とモデルの確認と，その記録．ADR 0017)．Windows のほかでは何もしない
         .target(name: "CWindowsHash", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
-        // 開いているファイルを引き継がせずに子プロセスを起動する C のラッパー．Windows のほかでは何もしない
+        // 開いているファイルを引き継がせずに子プロセスを起動し，ヒープの空きを OS に返す C のラッパー．Windows のほかでは何もしない
         .target(name: "CWindowsProcess"),
         // Windows のスペルチェッカー(ISpellChecker)を呼ぶ C のラッパー．Windows のほかでは何もしない
         .target(name: "CWindowsSpellCheck", linkerSettings: [.linkedLibrary("ole32", .when(platforms: [.windows]))]),
         .target(name: "HajimePersistence", dependencies: [
             "HajimeDomain", "HajimeApplication",
             .target(name: "CWindowsSpellCheck", condition: .when(platforms: [.windows])),
+            .target(name: "CWindowsProcess", condition: .when(platforms: [.windows])),
         ]),
         .target(name: "HajimeIPC", dependencies: ["HajimeDomain", "HajimeApplication"]),
         .executableTarget(

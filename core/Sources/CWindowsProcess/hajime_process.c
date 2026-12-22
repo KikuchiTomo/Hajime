@@ -39,6 +39,16 @@ void hajime_process_release(hajime_process *process) {
     CloseHandle((HANDLE)process);
 }
 
+bool hajime_heap_return(void) {
+    // 小さい確保のためにヒープがためた空き(LFH)を，まとめて手放せる形にする．NULL は，このプロセスのすべてのヒープ(Windows 8.1 以降)
+    HEAP_OPTIMIZE_RESOURCES_INFORMATION information = {0};
+    information.Version = HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION;
+    BOOL optimized = HeapSetInformation(NULL, HeapOptimizeResources, &information, sizeof(information));
+    // 隣り合う空きをつなぎ，空いたページを OS に返す．malloc(UCRT)は既定のヒープを使う
+    SIZE_T largest = HeapCompact(GetProcessHeap(), 0);
+    return optimized || largest != 0;
+}
+
 #else
 
 hajime_process *hajime_process_start(const uint16_t *application, uint16_t *line, uint32_t *code) {
@@ -64,6 +74,10 @@ bool hajime_process_allow_foreground(hajime_process *process) {
 
 void hajime_process_release(hajime_process *process) {
     (void)process;
+}
+
+bool hajime_heap_return(void) {
+    return false;
 }
 
 #endif
