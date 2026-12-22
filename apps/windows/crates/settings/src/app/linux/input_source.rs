@@ -1,0 +1,154 @@
+#![forbid(unsafe_code)]
+
+//! 入力メソッドの一覧との通信(crate::input_source の Desktop)．GNOME は GSettings の入力ソースと，同梱の GNOME Shell の拡張，
+//! Fcitx 5 は，Fcitx 5 の設定の画面と同じ D-Bus の口を使う(設定のファイルは直接書かない)
+
+use crate::input_source::{appended, Desktop, Framework};
+use linux_ui::session::{set_pairs, setting, Service, Value};
+use std::ffi::CStr;
+use std::time::Duration;
+
+/// IBus と Fcitx 5 での Hajime IME の名前
+const ENGINE: &str = "hajime";
+const SOURCES_SCHEMA: &CStr = c"org.gnome.desktop.input-sources";
+const SOURCES_KEY: &CStr = c"sources";
+/// 候補ウィンドウを出す GNOME Shell の拡張(45 以降の作りと，42〜44 の作り．GNOME Shell は自分の版に合うほうだけを動かす)
+const EXTENSIONS: [&str; 2] = ["hajime-ime@haji.men", "hajime-ime-legacy@haji.men"];
+/// 拡張が動きはじめ，加えた入力ソースを GNOME Shell が読むのを待つ回数と間隔
+const SELECT_ATTEMPTS: u32 = 10;
+const SELECT_INTERVAL: Duration = Duration::from_millis(200);
+
+const SHELL_EXTENSIONS: Service = Service {
+    name: c"org.gnome.Shell",
+    path: c"/org/gnome/Shell",
+    interface: c"org.gnome.Shell.Extensions",
+};
+const HAJIME_SHELL: Service = Service {
+    name: c"men.haji.IME.Shell",
+    path: c"/men/haji/IME/Shell",
+    interface: c"men.haji.IME.Shell",
+};
+const FCITX: Service = Service {
+    name: c"org.fcitx.Fcitx5",
+    path: c"/controller",
+    interface: c"org.fcitx.Fcitx.Controller1",
+};
+
+pub struct Session;
+
+/// Fcitx 5 の入力メソッドのグループ
+struct Group {
+    name: String,
+    layout: String,
+    /// 入力メソッドの名前と，キーボードの配列(空なら，グループのもの)
+    entries: Vec<(String, String)>,
+}
+
+/// Fcitx 5 の今のグループ．Fcitx 5 が動いていなければ None
+fn fcitx_group() -> Option<Group> {
+    let current = FCITX.call(c"CurrentInputMethodGroup", &[])?;
+    let [Value::Text(name)] = current.as_slice() else {
+        return None;
+    };
+    let information = FCITX.call(c"InputMethodGroupInfo", &[Value::Text(name.clone())])?;
+    match information.as_slice() {
+        [Value::Text(layout), Value::Pairs(entries)] => Some(Group {
+            name: name.clone(),
+            layout: layout.clone(),
+            entries: entries.clone(),
+        }),
+        _ => None,
+    }
+}
+
+impl Desktop for Session {
+    fn framework(&self) -> Option<Framework> {
+        // GNOME でも Fcitx 5 を使っていれば，Fcitx 5 の一覧に加える
+        if fcitx_group().is_some() {
+            return Some(Framework::Fcitx5);
+        }
+        std::env::var("XDG_CURRENT_DESKTOP")
+            .is_ok_and(|names| names.split(':').any(|name| name == "GNOME"))
+            .then_some(Framework::Gnome)
+    }
+
+    fn contains(&self, framework: Framework) -> Option<bool> {
+        match framework {
+            Framework::Gnome => match setting(SOURCES_SCHEMA, SOURCES_KEY)? {
+                Value::Pairs(sources) => Some(
+                    sources
+                        .iter()
+                        .any(|(kind, id)| kind == "ibus" && id == ENGINE),
+                ),
+                _ => None,
+            },
+            Framework::Fcitx5 => {
+                fcitx_group().map(|group| group.entries.iter().any(|(name, _)| name == ENGINE))
+            }
+        }
+    }
+
+    fn is_known(&self, framework: Framework) -> bool {
+        match framework {
+            // GNOME Shell は，入れた拡張をログインのときに見つける．知らない拡張には，空の情報を返す
+            Framework::Gnome => EXTENSIONS.iter().any(|name| {
+                let information =
+                    SHELL_EXTENSIONS.call(c"GetExtensionInfo", &[Value::Text((*name).to_owned())]);
+                matches!(information.as_deref(), Some([Value::List(fields)]) if !fields.is_empty())
+            }),
+            Framework::Fcitx5 => {
+                let methods = FCITX.call(c"AvailableInputMethods", &[]);
+                let Some([Value::List(methods)]) = methods.as_deref() else {
+                    return false;
+                };
+                let name = Value::Text(ENGINE.to_owned());
+                methods.iter().any(|method| {
+                    matches!(method, Value::Tuple(fields) if fields.first() == Some(&name))
+                })
+            }
+        }
+    }
+
+    fn append(&self, framework: Framework) -> bool {
+        match framework {
+            Framework::Gnome => match setting(SOURCES_SCHEMA, SOURCES_KEY) {
+                Some(Value::Pairs(sources)) => set_pairs(
+                    SOURCES_SCHEMA,
+                    SOURCES_KEY,
+                    &appended(sources, ("ibus", ENGINE)),
+                ),
+                _ => false,
+            },
+            Framework::Fcitx5 => fcitx_group().is_some_and(|group| {
+                let arguments = [
+                    Value::Text(group.name),
+                    Value::Text(group.layout),
+                    Value::Pairs(appended(group.entries, (ENGINE, ""))),
+                ];
+                FCITX.call(c"SetInputMethodGroupInfo", &arguments).is_some()
+            }),
+        }
+    }
+
+    fn select(&self, framework: Framework) {
+        // 待つあいだ画面を止めない
+        std::thread::spawn(move || match framework {
+            Framework::Gnome => {
+                for name in EXTENSIONS {
+                    let _ =
+                        SHELL_EXTENSIONS.call(c"EnableExtension", &[Value::Text(name.to_owned())]);
+                }
+                for _ in 0..SELECT_ATTEMPTS {
+                    let selected = HAJIME_SHELL.call(c"SelectInputSource", &[]);
+                    if selected.as_deref() == Some(&[Value::Bool(true)]) {
+                        return;
+                    }
+                    std::thread::sleep(SELECT_INTERVAL);
+                }
+            }
+            Framework::Fcitx5 => {
+                let _ = FCITX.call(c"SetCurrentIM", &[Value::Text(ENGINE.to_owned())]);
+            }
+        });
+    }
+}

@@ -4,4 +4,8 @@
 set -e
 if [ "$1" = configure ]; then
     /usr/lib/hajime-ime/hajime-engine-host --verify-installation || true
+    # 初めて入れたとき($2 は前に設定した版)．デスクトップは，入れた入力メソッドをログインのときに見つける
+    if [ -z "${2:-}" ]; then
+        echo "Hajime IME: ログアウトして，再度ログインすると使用できます．"
+    fi
 fi
