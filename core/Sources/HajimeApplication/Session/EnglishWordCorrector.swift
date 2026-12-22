@@ -714,6 +714,15 @@ final class EnglishWordCorrector {
                 // よく使う英単語でも英語の語の辞書の語でもない語は，日本語の語の終わりと助詞(「北斗ら」+「が」の raga)に重なることがある．
                 // はっきり日本語でない読みのほかは，度合いがもっと大きいときだけ英単語にする
                 if isAligned, !lexicon.isCommonWord(word), lexicon.spelling(of: word) == nil, !readsFarFromJapanese(word), sentenceGain <= DefaultSettings.rareWordReadAsRomajiCost { continue }
+                // カタカナの語(「たいぽ」→ タイポ)の途中から始まるか途中で終わる語(ipo)は，語を割る分だけ，差がもっと大きいときだけ英単語にする．
+                // 語の区切りを求める変換が要るので，打鍵ごとには調べない(ローマ字として読めない英字の残る並びは，カタカナの語ではない)
+                if !onlyUnreadable {
+                    let entire = String(kana[searchStart...])
+                    let gain = english - converter.plausibility(of: entire)
+                    if gain <= DefaultSettings.loanwordSplitAtStartCost, splitsLoanword(at: before.count, in: entire) { continue }
+                    if gain <= DefaultSettings.loanwordSplitAtEndCost,
+                       splitsLoanword(at: entire.count - following.conversionReading.count, in: entire) { continue }
+                }
                 // 英単語にしたときの文がいちばんもっともらしいものを選ぶ(「reviewga」は review + が．れ + view + が にしない)
                 let gain = english.isFinite ? english : score - whole
                 found.append((gain, Correction(rawStart: tail.rawStart, kanaStart: tail.kanaStart, keys: word, word: spelling)))
@@ -732,6 +741,20 @@ final class EnglishWordCorrector {
             chosen = earlier.element.correction
         }
         return chosen
+    }
+
+    /// reading の position 文字目の前が，日本語として変換したときのカタカナの語の途中か．
+    /// ひらがなと漢字の語は，英単語をローマ字として読んだ読み(「きょうはぎとぉ」の 萩)にも偶然現れるので数えない
+    private func splitsLoanword(at position: Int, in reading: String) -> Bool {
+        var start = 0
+        for word in converter.segmentationWords(for: reading) {
+            let end = start + word.readingCount
+            if start < position, position < end {
+                return word.readingCount >= DefaultSettings.minimumSplitLoanwordLength && word.text.allSatisfy { KanaWidth.isKatakana($0) || $0 == "ー" }
+            }
+            start = end
+        }
+        return false
     }
 
     /// 日本語として変換する読みの頭を，英単語にした候補(「home」→ home，「timede」→ time + で)．
