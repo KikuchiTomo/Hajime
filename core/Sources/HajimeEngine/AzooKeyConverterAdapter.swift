@@ -999,6 +999,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                 for candidate in source.lazy.filter({ $0.readingCount == reading.count }).prefix(engine.combinedSelectionSearchCount)
                 where !compared.contains(where: { $0.text == candidate.text }) { compared.append(candidate) }
             }
+            // どちらの候補にも，終わりだけを終助詞のかなにした文が無いことがあるので，品詞で見て終助詞になりうるときは足す
+            if let first = compared.first, let ending = candidateEndingAsSentence(first, among: compared, reading: reading), !compared.contains(where: { $0.text == ending.text }) {
+                compared.append(ending)
+            }
             mixedFirsts[reading] = firstMixingSentenceEnd(compared, reading: reading, table: table, probability: probability) ?? compared.first
         }
         guard let first = mixedFirsts[reading], first.text != candidates.first?.text else { return candidates }
@@ -1038,7 +1042,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
         let openTotals = totals(openScores, open), endedTotals = totals(endedScores, ended)
         if ZenzaiTrace.isEnabled {
-            ZenzaiTrace.note("sentence-end-scores \(reading)\t" + indices.indices.map { "\(texts[indices[$0]])\u{1}\(openTotals[$0] ?? .nan)\u{1}\(endedTotals[$0] ?? .nan)" }.joined(separator: "\t"))
+            ZenzaiTrace.note("sentence-end-scores \(reading)\t" + indices.indices.map { 
+                [openTotals[$0], endedTotals[$0], openScores[$0], endedScores[$0], open[indices[$0]], ended[indices[$0]]].reduce(texts[indices[$0]]) { $0 + "\u{1}\($1 ?? .nan)" }
+            }.joined(separator: "\t"))
         }
         let order = SentenceEndMixture.reordered(Array(indices.indices), totals: openTotals, ended: endedTotals, bonuses: indices.map { bonuses[$0] }, probability: probability)
         return order.first.map { compared[indices[$0]] }
@@ -1048,17 +1054,19 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// ユーザー辞書の語で終わるときは，利用者が入れた語なので替えない．学習した語は替える(見えている「すぐにね」を確定したつもりで学んだものがあり，
     /// 選び直して漢字にしたことは直した変換の記録(R-33)が覚えて，このあとで当てるため)
     private func endingAsSentence(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
-        guard engine.usesSentenceEnding, let first = candidates.first, let proposal = SentenceEnding.proposal(for: first, reading: reading),
-              engineCandidate(of: first)?.data.last?.metadata.contains(.isFromUserDictionary) != true else { return candidates }
-        let found: HajimeDomain.Candidate?
-        if let cached = sentenceEndings[reading], cached.proposal == proposal {
-            found = cached.candidate
-        } else {
-            found = sentenceEnding(proposal, for: first, among: candidates, reading: reading)
-            sentenceEndings[reading] = (proposal, found)
-        }
-        guard let found else { return candidates }
+        guard engine.usesSentenceEnding, let first = candidates.first,
+              let found = candidateEndingAsSentence(first, among: candidates, reading: reading) else { return candidates }
         return [found] + candidates.filter { $0.text != found.text || $0.readingCount != found.readingCount }
+    }
+
+    /// 第 1 候補の終わりの漢字を，終助詞のかなにした文の候補．品詞で見て，終助詞として読めなければ nil
+    private func candidateEndingAsSentence(_ first: HajimeDomain.Candidate, among candidates: [HajimeDomain.Candidate], reading: String) -> HajimeDomain.Candidate? {
+        guard let proposal = SentenceEnding.proposal(for: first, reading: reading),
+              engineCandidate(of: first)?.data.last?.metadata.contains(.isFromUserDictionary) != true else { return nil }
+        if let cached = sentenceEndings[reading], cached.proposal == proposal { return cached.candidate }
+        let found = sentenceEnding(proposal, for: first, among: candidates, reading: reading)
+        sentenceEndings[reading] = (proposal, found)
+        return found
     }
 
     /// 終わりをかなに替えた文の候補．打っているあいだにも通るので，Zenzai の推論を待たない軽い変換器でそろえる．
