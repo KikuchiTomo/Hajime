@@ -1446,21 +1446,27 @@ impl TextService_Impl {
             context: context.clone(),
         };
         self.inner.borrow_mut().moving.hold(arrival(wparam), stroke);
-        let follows = {
-            let inner = self.inner.borrow();
-            let mut strokes = inner.moving.strokes().map(|stroke| &stroke.modifiers);
-            inner.moving.can_follow() && keyboard::can_replay(&mut strokes)
-        };
-        if follows {
-            let strokes = self.inner.borrow_mut().moving.follow();
-            self.deliver(&strokes, false);
-        }
+        self.follow_moving();
         self.await_moving();
+    }
+
+    /// 打ち直した分より先に届いた打鍵を，その後ろに並ぶように，すぐ打ち直す
+    fn follow_moving(&self) {
+        let strokes = {
+            let mut inner = self.inner.borrow_mut();
+            let modifiers = inner.moving.strokes().map(|stroke| &stroke.modifiers);
+            if !inner.moving.can_follow() || !keyboard::can_replay(modifiers) {
+                return;
+            }
+            inner.moving.follow()
+        };
+        self.deliver(&strokes, false);
     }
 
     /// 打鍵をふつうに扱った
     fn passed(&self, wparam: WPARAM) {
         self.inner.borrow_mut().moving.passed(arrival(wparam));
+        self.follow_moving();
         self.await_moving();
     }
 
@@ -1596,6 +1602,8 @@ impl TextService_Impl {
             self.recover();
         } else if is_ready && self.can_replay() {
             self.release_moving(false);
+        } else {
+            self.follow_moving();
         }
         self.await_moving();
     }

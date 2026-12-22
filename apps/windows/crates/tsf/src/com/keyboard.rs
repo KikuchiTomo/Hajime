@@ -173,12 +173,12 @@ pub fn resend(wparam: WPARAM, lparam: LPARAM, modifiers: &Modifiers) -> bool {
 }
 
 /// 打ち直した打鍵に付ける印(下の 16 ビットは番号)
-const REPLAY_MARK: usize = 0x484A_0000;
+const REPLAY_MARK: u32 = 0x484A_0000;
 
 /// いま扱っている打鍵に付いた，打ち直しの番号(replay)．利用者の打鍵なら None
 pub fn replay_mark() -> Option<u16> {
     // SAFETY: 引数は無く，このスレッドが最後に取り出したメッセージに付いた値を返すだけ
-    let extra = unsafe { GetMessageExtraInfo() }.0 as usize & 0xffff_ffff;
+    let extra = unsafe { GetMessageExtraInfo() }.0 as u32;
     (extra & 0xffff_0000 == REPLAY_MARK).then_some((extra & 0xffff) as u16)
 }
 
@@ -217,7 +217,7 @@ pub fn replay(strokes: &[(WPARAM, LPARAM, Modifiers, u16)]) -> bool {
         } else {
             KEYBD_EVENT_FLAGS(0)
         };
-        let extra = REPLAY_MARK | usize::from(*mark);
+        let extra = (REPLAY_MARK | u32::from(*mark)) as usize;
         inputs.extend(added.iter().map(|vk| key(*vk, 0, KEYBD_EVENT_FLAGS(0), 0)));
         inputs.push(key(vk, scan, extended, extra));
         inputs.push(key(vk, scan, extended | KEYEVENTF_KEYUP, extra));

@@ -131,9 +131,10 @@ impl<S> Moving<S> {
     }
 
     /// 溜めたのが，返事を待っているためではなく，打ち直した分より先に届いたためか．すぐに打ち直せば，その分の後ろに並ぶ
-    /// (IME を通さない欄に移っていると，打ち直した分が届いたか分からないので，届くのを待ってからでは，あとの打鍵に追い越される)
+    /// (IME を通さない欄に移っていると，打ち直した分が届いたか分からないので，届くのを待ってからでは，あとの打鍵に追い越される)．
+    /// 番号を取れない入力先では，打ち直した打鍵が利用者の打鍵に見えて，打ち直しをくり返すので，届くのを待つ
     pub fn can_follow(&self) -> bool {
-        !self.is_waiting() && self.strokes().next().is_some()
+        self.reads_marks && !self.is_waiting() && self.strokes().next().is_some()
     }
 
     /// can_follow の打鍵を取り出す．打ち直した分は，まだ待つ
@@ -150,10 +151,11 @@ impl<S> Moving<S> {
 
     /// 打ち直す．前に打ち直した分がまだ届いていなければ，その後ろに並ぶ．打鍵ごとに付ける番号を返す
     pub fn replayed(&mut self, keys: impl IntoIterator<Item = u16>, now: Instant) -> Vec<u16> {
+        // 前の分を待っているあいだは，時刻を書き換えない(初めの打ち直しから WINDOW で，必ず待つのを終える)
         if !self.is_replaying(now) {
             self.sent.clear();
+            self.sent_at = Some(now);
         }
-        self.sent_at = Some(now);
         let mut marks = Vec::new();
         for vk in keys {
             marks.push(self.next_mark);
@@ -303,20 +305,44 @@ mod tests {
     fn 先に届いた打鍵はすぐ打ち直した分の後ろに並ぶ() {
         let now = Instant::now();
         let mut moving = Moving::default();
-        let first = moving.replayed([TAB, 65], now);
+        let first = moving.replayed([TAB, 65, 68], now);
         moving.hold(user(66), 66);
+        assert!(!moving.can_follow(), "番号を取れると分かるまでは待つ");
+        moving.passed(ours(TAB, first[0]));
         assert!(moving.can_follow());
         assert_eq!(moving.follow(), vec![66]);
         let second = moving.replayed([66], now);
         assert_eq!(
             moving.sent,
-            [(first[0], TAB), (first[1], 65), (second[0], 66)]
+            [(first[1], 65), (first[2], 68), (second[0], 66)]
         );
         assert!(moving.holds(user(67), now));
         // 返事を待っているあいだは，まだ打ち直さない
         moving.wait(now);
         moving.hold(user(67), 67);
         assert!(!moving.can_follow());
+    }
+
+    #[test]
+    fn 番号を取れず一部が届かなくても打ち直しは終わる() {
+        let start = Instant::now();
+        let mut moving = Moving::default();
+        moving.replayed([TAB, 65], start);
+        moving.passed(user(TAB));
+        // 65 は IME を通さない欄に入って届かない．利用者の 81 を，溜めては打ち直す
+        let mut now = start;
+        let mut rounds = 0;
+        while moving.holds(user(81), now) {
+            moving.hold(user(81), 81);
+            if moving.can_follow() || moving.is_ready(now) {
+                let strokes = moving.follow();
+                moving.replayed(strokes, now);
+            }
+            now += Duration::from_millis(5);
+            rounds += 1;
+            assert!(rounds < 300, "打ち直しが終わらない");
+        }
+        assert!(now.duration_since(start) <= WINDOW * 2);
     }
 
     #[test]
