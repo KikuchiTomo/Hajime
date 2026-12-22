@@ -19,7 +19,7 @@ struct UndoCommitKeyUpgradeTests {
         for preset in KeymapPreset.allCases {
             let previous = UndoCommitKeyUpgrade.previous(preset)
             #expect(!previous.entries.contains { $0.command == .undoCommit })
-            #expect(try upgraded(previous) == preset.keymap)
+            #expect(try upgraded(previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
             #expect(preset.keymap.command(for: controlBackspace, in: .idle) == .undoCommit)
         }
         for preset in [KeymapPreset.windows, .atok] {

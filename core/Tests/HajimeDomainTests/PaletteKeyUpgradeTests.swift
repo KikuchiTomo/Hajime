@@ -19,7 +19,7 @@ struct PaletteKeyUpgradeTests {
     func standard() throws {
         #expect(!PaletteKeyUpgrade.previousStandard.entries.contains { $0.command == .emojiPalette })
         let result = try upgraded(PaletteKeyUpgrade.previousStandard)
-        #expect(result == KeymapPreset.standard.keymap)
+        #expect(result == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
         #expect(result.command(for: emoji, in: .idle) == .emojiPalette)
         #expect(result.command(for: symbol, in: .direct) == .symbolPalette)
     }
@@ -61,7 +61,7 @@ struct KaomojiKeyUpgradeTests {
     func standard() throws {
         #expect(!KaomojiKeyUpgrade.previousStandard.entries.contains { $0.command == .kaomojiPalette })
         let result = try upgraded(KaomojiKeyUpgrade.previousStandard)
-        #expect(result == KeymapPreset.standard.keymap)
+        #expect(result == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
         #expect(result.command(for: kaomoji, in: .idle) == .kaomojiPalette)
         #expect(result.command(for: kaomoji, in: .direct) == .kaomojiPalette)
     }
@@ -84,7 +84,7 @@ struct KaomojiKeyUpgradeTests {
         object["keymap"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(PaletteKeyUpgrade.previousStandard))
         object[SettingsSchema.versionKey] = .number(9)
         let result = try SettingsCoding.decode(JSONEncoder().encode(JSONValue.object(object))).keymap
-        #expect(result == KeymapPreset.standard.keymap)
+        #expect(result == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
     }
 
     @Test("R-26: どのひな形にも顔文字のパレットのキーがある")
@@ -114,8 +114,7 @@ struct KanjiKeyUpgradeTests {
             #expect(!previous.entries.contains { $0.command == .kanjiPalette })
             #expect(previous.entries.count == RereadingKeyUpgrade.previous(preset).entries.count - 1)
             let result = try upgraded(previous)
-            #expect(result == preset.keymap)
-            #expect(KeymapPreset.matching(result) == preset)
+            #expect(result == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(preset)))
             #expect(result.command(for: kanji, in: .idle) == .kanjiPalette)
             #expect(result.command(for: kanji, in: .direct) == .kanjiPalette)
             // ほかのコマンドのキーと重ならない
@@ -139,8 +138,8 @@ struct KanjiKeyUpgradeTests {
 
     @Test("R-26: 前のバージョンのひな形の表も，今のひな形の表(漢字のキーと，変換中の → で先の枝へ移るキーを含む)になる")
     func fromOlderVersions() throws {
-        #expect(try upgraded(BranchKeyUpgrade.previous(.standard), from: 19) == KeymapPreset.standard.keymap)
-        #expect(try upgraded(BranchKeyUpgrade.previous(.windows), from: 19) == KeymapPreset.windows.keymap)
-        #expect(try upgraded(KaomojiKeyUpgrade.previousStandard, from: 10) == KeymapPreset.standard.keymap)
+        #expect(try upgraded(BranchKeyUpgrade.previous(.standard), from: 19) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
+        #expect(try upgraded(BranchKeyUpgrade.previous(.windows), from: 19) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.windows)))
+        #expect(try upgraded(KaomojiKeyUpgrade.previousStandard, from: 10) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
     }
 }

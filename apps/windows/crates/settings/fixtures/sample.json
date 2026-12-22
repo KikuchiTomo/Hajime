@@ -128,11 +128,6 @@
       },
       {
         "state": "idle",
-        "key": "Ctrl Shift r",
-        "command": "reconvert"
-      },
-      {
-        "state": "idle",
         "key": "Henkan",
         "command": "reconvert"
       },
@@ -390,6 +385,66 @@
         "state": "converting",
         "key": "Delete",
         "command": "resumeEditing"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl u",
+        "command": "toHiragana"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl i",
+        "command": "toKatakana"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl o",
+        "command": "toHalfwidthKatakana"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl p",
+        "command": "toFullwidthAlphanumeric"
+      },
+      {
+        "state": "composing",
+        "key": "Ctrl t",
+        "command": "toHalfwidthAlphanumeric"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl u",
+        "command": "segmentToHiragana"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl i",
+        "command": "segmentToKatakana"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl o",
+        "command": "segmentToHalfwidthKatakana"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl p",
+        "command": "toFullwidthAlphanumeric"
+      },
+      {
+        "state": "converting",
+        "key": "Ctrl t",
+        "command": "toHalfwidthAlphanumeric"
+      },
+      {
+        "state": "idle",
+        "key": "Muhenkan",
+        "command": "directMode"
+      },
+      {
+        "state": "direct",
+        "key": "Henkan",
+        "command": "japaneseMode"
       }
     ],
     "keypadCalculation": false,

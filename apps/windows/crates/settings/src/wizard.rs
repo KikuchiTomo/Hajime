@@ -253,7 +253,8 @@ const SWITCH_CARDS: &[Card] = &[
 ];
 
 /// 無変換キー・変換キーで分けるときに足す行(状態を書いた行は いつでも の行に勝つ．
-/// 半角/全角キーの行は残すので，どちらの使い方でも半角/全角キーで切り替えられる)
+/// 半角/全角キーの行は残すので，どちらの使い方でも半角/全角キーで切り替えられる)．
+/// core の標準の表(KeymapPreset.standardPlatformRows)にも同じ行がある
 const SEPARATE_ROWS: [(&str, &str, &str); 2] = [
     ("idle", "Muhenkan", "directMode"),
     ("direct", "Henkan", "japaneseMode"),
@@ -447,7 +448,7 @@ pub const EXTRAS: &[Spot] = &[
 ];
 
 /// 初期設定で選ぶライブ変換の時間の推奨(core の DefaultSettings.onboardingLiveConversionDelay)
-pub const ONBOARDING_LIVE_DELAY: f64 = 0.5;
+pub const ONBOARDING_LIVE_DELAY: f64 = 0.4;
 
 /// 選んでいる値．開いたときは今の設定に推奨の値を重ねたもの(macOS の OnboardingPage.recommended)
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -786,7 +787,10 @@ mod tests {
         assert_eq!(value("typoCorrection"), Some(json!("standard")));
         assert_eq!(value("correctionSensitivity"), Some(json!("standard")));
         assert_eq!(value("liveConversion"), Some(json!(true)));
-        assert_eq!(value("liveConversionDelay"), Some(json!(0.5)));
+        assert_eq!(
+            value("liveConversionDelay"),
+            Some(json!(ONBOARDING_LIVE_DELAY))
+        );
         assert_eq!(value("initialFocus"), Some(json!("start")));
         assert_eq!(value("punctuation"), None);
         assert!(uses_separate_keys(value("keymap").as_ref()));

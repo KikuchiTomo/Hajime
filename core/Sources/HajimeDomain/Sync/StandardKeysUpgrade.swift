@@ -3,7 +3,8 @@
 ///
 /// - ひな形のまま保存した表から外す．初期設定が書き換える切り替えのキー(英数・かなの行と，無変換・変換の行)の違いは，ひな形のままとみなす
 /// - 利用者が変えた表は変えない(利用者の決めたキーを変えない)
-/// - ほかの行は足しも引きもしない．前から使っている人の動きを変えないため，ひな形の表そのものには替えない
+/// - Windows と Linux では，標準の表に字種の Ctrl+U などを足し，どのひな形からも再変換の Ctrl+Shift+R を外したが，保存した表では変えない．
+///   ほかの行は足しも引きもしない．前から使っている人の動きを変えないため，ひな形の表そのものには替えない
 /// - 表を書いていない設定には，同じように外したバージョン 23 の標準の表を書く(読むときに今の標準の表になって，キーが変わらないように)
 enum StandardKeysUpgrade {
     static func upgrade(_ object: inout [String: JSONValue]) {
@@ -26,14 +27,22 @@ enum StandardKeysUpgrade {
 
     /// バージョン 23 のひな形の表．それより前のバージョンの表は，ここからさかのぼって求める(RereadingKeyUpgrade.previous など)
     static func previous(_ preset: KeymapPreset) -> Keymap {
-        Keymap(preset.keymap.entries.flatMap { entry in
-            // ⌃⌥L は，どのひな形でも設定を開くキーのすぐあとにあった
-            entry == openSettings ? [entry, liveConversion] : [entry]
+        let added = preset == .standard ? Set(Keymap.rows(from: KeymapPreset.standardPlatformRows)) : []
+        return Keymap(preset.keymap.entries.filter { $0 != reconvert && !added.contains($0) }.flatMap { entry in
+            // どのひな形でも，⌃⌥L は設定を開くキーのすぐあとに，再変換の ⌃⇧R は変換キーの再変換のすぐ前にあった
+            switch entry {
+            case openSettings: [entry, liveConversion]
+            case reconvertByHenkan: [reconvert, entry]
+            default: [entry]
+            }
         })
     }
 
     private static let openSettings = KeymapEntry(.anywhere, KeyStroke(.character(","), control: true, option: true), .openSettings)
     private static let liveConversion = KeymapEntry(.anywhere, KeyStroke(.character("l"), control: true, option: true), .toggleLiveConversion)
+
+    private static let reconvert = KeymapEntry(.idle, KeyStroke(.character("r"), shift: true, control: true), .reconvert)
+    private static let reconvertByHenkan = KeymapEntry(.idle, KeyStroke(.henkan), .reconvert)
 
     /// 比べるための行．並びと，初期設定が書き換える行を除く(macOS は英数・かなの行を外して後ろに足し，Windows と Linux は無変換・変換の行を足す)
     private static func comparable(_ keymap: Keymap) -> Set<KeymapEntry> {

@@ -18,7 +18,7 @@ struct ForgetKeyUpgradeTests {
     func standard() throws {
         #expect(!ForgetKeyUpgrade.previousStandard.entries.contains { $0.command == .forgetCandidate })
         let result = try upgraded(ForgetKeyUpgrade.previousStandard)
-        #expect(result == KeymapPreset.standard.keymap)
+        #expect(result == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
         #expect(result.command(for: forget, in: .converting) == .forgetCandidate)
     }
 

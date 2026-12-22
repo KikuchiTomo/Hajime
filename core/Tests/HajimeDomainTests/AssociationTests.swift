@@ -126,7 +126,7 @@ struct AssociationKeyTests {
     @Test("バージョン 4 で標準のまま保存した表は，今の標準の表にする")
     func upgradesStandard() throws {
         #expect(AssociationKeyUpgrade.previousStandard.command(for: shiftSpace, in: .composing) == .convert)
-        #expect(try upgraded(AssociationKeyUpgrade.previousStandard) == KeymapPreset.standard.keymap)
+        #expect(try upgraded(AssociationKeyUpgrade.previousStandard) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
     }
 
     @Test("変えた表には連想変換のキーを足し(今は Ctrl+Tab でなく Option+↑ や Shift+↑)，利用者の決めたキーは変えない")
@@ -151,7 +151,7 @@ struct AssociationKeyTests {
         let previous = NavigationKeyUpgrade.previousStandard
         #expect(previous.command(for: KeyEvent(.tab), in: .converting) == .nextUncertainSegment)
         #expect(previous.command(for: controlTab, in: .composing) == .associate)
-        #expect(try upgraded(fromVersion6: previous) == KeymapPreset.standard.keymap)
+        #expect(try upgraded(fromVersion6: previous) == StandardKeysUpgrade.upgraded(StandardKeysUpgrade.previous(.standard)))
     }
 
     @Test("バージョン 6 の変えた表は，前の標準と同じ行だけを変え，ふさがっていれば代わりのキーにする")
