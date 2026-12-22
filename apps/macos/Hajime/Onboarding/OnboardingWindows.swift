@@ -71,7 +71,7 @@ final class OnboardingWindowsView: NSView {
             origin = CGPoint(x: (Size.stageWidth - size.width) / 2, y: layout.hidesPaper ? below.midY - size.height / 2 : below.minY)
         case .prediction:
             // 予測は入力位置の右に，読みは行の上に添える(本物と同じ)
-            origin = CGPoint(x: layout.caretX + Space.group, y: layout.field.midY - size.height / 2)
+            origin = CGPoint(x: layout.caretX + Space.group, y: layout.paper.midY - size.height / 2)
         case .reading:
             origin.y = layout.paper.minY - Space.stack - size.height
         default: break

@@ -8,157 +8,117 @@ private typealias Part = DesignTokens.Size.Part
 private typealias Size = DesignTokens.Size.Onboarding
 private typealias Shade = DesignTokens.Opacity.Onboarding
 
-/// ページに並べるもの: 設定，詳細設定，補足，操作，関連する項目
+/// ページごとの選択肢．置く文字は設定の名前とボタンだけにする
 struct OnboardingPageContent: View {
     @ObservedObject var model: OnboardingModel
 
     private var guide: OnboardingGuide { model.guide }
     private var page: OnboardingGuide.Page { model.page }
+    /// すぐ見せる設定．page.cards なら，先頭の設定の選択肢をカードで並べる
+    private var names: [String] { page.set ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Size.cardGap) {
-            if page.kind == .welcome { welcome }
-            if page.kind == .ready { inputSource }
-            if model.endsHere { chapters }
-            ForEach(page.set ?? [], id: \.self) { name in
-                if name == "theme" {
-                    themes
-                } else if page.cards == true {
-                    cards(name)
-                } else {
-                    OnboardingSettingRow(model: model, name: name)
+            if page.kind == .welcome {
+                optionCard(title: guide.text("quick"), selected: true) { model.startWithRecommended() }
+                ForEach(Array(guide.overview.enumerated()), id: \.offset) { _, item in
+                    SettingCard(symbol: item.symbol, title: item.label) { EmptyView() }
                 }
             }
-            if let command = page.macCommand { OnboardingCommandRow(guide: guide, command: command) }
-            if let place = page.link { editRow(place) }
+            if page.kind == .ready { inputSource }
+            if page.kind == .ready || page.kind == .end { chapters }
+            ForEach(Array(names.enumerated()), id: \.element) { index, name in
+                if name == "theme" {
+                    themes
+                } else if page.cards == true, index == 0 {
+                    options(name)
+                } else {
+                    OnboardingSettingRow(model: model, name: name, symbol: symbol, isPlain: page.cards == true, isHighlighted: index == 0)
+                }
+            }
+            if let place = page.link { OnboardingEditRow(model: model, title: guide.places[place] ?? place, place: place, symbol: symbol) }
             details
-            notes
-            operations
-            related
+        }
+    }
+
+    /// 章のアイコン(設定の画面の左の一覧と同じ SF Symbols)
+    private var symbol: String { Self.symbol(of: model.chapter) }
+
+    static func symbol(of chapter: OnboardingGuide.Chapter) -> String {
+        typealias Page = SettingsView.Page
+        return switch chapter.id {
+        case "type": Page.input.symbol
+        case "fix": Page.correction.symbol
+        case "choose": Page.candidates.symbol
+        case "handy": Page.conversion.symbol
+        case "palette": Page.palette.symbol
+        case "apps": Page.apps.symbol
+        case "dict": Page.dictionary.symbol
+        case "keys": Page.keys.symbol
+        case "look": Page.appearance.symbol
+        case "data": Page.learned.symbol
+        default: Page.about.symbol
         }
     }
 
     // MARK: - 初めと終わり
 
-    @ViewBuilder private var welcome: some View {
-        OnboardingActionButton(title: guide.text("quick"), note: guide.text("quickNote")) { model.startWithRecommended() }
-        ForEach(Array(guide.overview.enumerated()), id: \.offset) { index, item in
-            HStack(spacing: Space.group) {
-                Text(String(index + 1))
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: Size.checkSize, height: Size.checkSize)
-                    .background(Circle().fill(Color.accentColor))
-                Text(item.label)
-                Spacer(minLength: 0)
-                Text(item.note).font(.callout).foregroundStyle(.secondary)
-            }
-            .frame(height: Part.rowHeight)
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    /// 日本語を打てる状態になっているか．確かめられないときは何も出さない
-    @ViewBuilder private var inputSource: some View {
-        switch model.inputState {
-        case .unknown: EmptyView()
-        case .missing: OnboardingActionButton(title: guide.text("addInput"), note: guide.text(model.inputFailed ? "addInputFailed" : "addInputNote")) { model.addInput() }
-        case .added:
-            // 「%@ で」の空きは，キーの名前のためのもの．ことばを入れるときは詰める
-            note([guide.text("inputAdded"), guide.text("inputSwitch").replacingOccurrences(of: "%@ ", with: UIStrings.Onboarding.inputMenu)])
-        }
-    }
-
+    /// 章のカード．押すとその章へ移る．最初の章は，次へを押したときに進む章
     private var chapters: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Size.cardGap), count: 2), spacing: Size.cardGap) {
             ForEach(guide.chapters.dropFirst()) { chapter in
                 let pages = guide.pages(in: chapter)
                 Button { model.go(to: pages.lowerBound) } label: {
-                    HStack(spacing: Space.group) {
-                        RoundedRectangle(cornerRadius: Part.tagRadius).fill(OnboardingStageColors(chapter.color).disc)
-                            .frame(width: Size.chapterMarkWidth, height: Size.chapterMarkHeight)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(chapter.name).font(.callout.weight(.semibold)).lineLimit(1)
-                            Text(pages.allSatisfy(model.isSeen) ? guide.text("seen") : "\(pages.count) \(guide.text("pages"))")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Size.cardPadding)
-                    .frame(height: Size.rowHeight)
-                    .modifier(OnboardingCard())
+                    SettingCard(symbol: Self.symbol(of: chapter), title: chapter.name, isHighlighted: pages.lowerBound == model.pageIndex + 1) { EmptyView() }
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
+                .accessibilityValue(pages.allSatisfy(model.isSeen) ? guide.text("seen") : "\(pages.count) \(guide.text("pages"))")
             }
         }
     }
 
-    // MARK: - 設定
+    /// 入力ソースに無ければ，足す画面を開くボタンを出す．入っていれば何も出さない
+    @ViewBuilder private var inputSource: some View {
+        if model.inputState == .missing {
+            optionCard(title: guide.text("addInput"), selected: true) { model.addInput() }
+                .accessibilityHint(guide.text(model.inputFailed ? "addInputFailed" : "addInputNote"))
+        }
+    }
 
-    /// 選択肢を縦に並べたカード
-    private func cards(_ name: String) -> some View {
+    // MARK: - 選択肢
+
+    private func options(_ name: String) -> some View {
         ForEach(guide.settings[name]?.options ?? [], id: \.value) { option in
-            let isSelected = model.isChosen(option.value, of: name)
-            Button { model.set(name, .string(option.value)) } label: {
-                HStack(spacing: Size.cardGap) {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                    VStack(alignment: .leading, spacing: Space.fine) {
-                        Text(option.label.macOS).font(.headline)
-                        if let note = option.note { Text(note).font(.callout).foregroundStyle(.secondary) }
-                    }
-                    Spacer(minLength: 0)
-                    if OnboardingValues.defaultValue(name) == .string(option.value) {
-                        Text(guide.text("isDefault")).font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(Size.cardPadding)
-                .modifier(OnboardingCard(isSelected: isSelected))
+            optionCard(title: option.label.macOS, recommended: isRecommended(option, of: name), selected: model.isChosen(option.value, of: name)) {
+                model.choose(option.value, of: name)
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityHint(option.note ?? "")
         }
     }
 
-    /// テーマのカード．そのテーマの背景・文字・選択の色を小さく並べた見本と名前
+    private func isRecommended(_ option: OnboardingGuide.Setting.Option, of name: String) -> Bool {
+        OnboardingValues.defaultValue(name).map(OnboardingPlayer.keyText) == option.value
+    }
+
     private var themes: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Size.cardGap), count: 4), spacing: Size.cardGap) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Size.cardGap), count: 3), spacing: Size.cardGap) {
             ForEach(guide.settings["theme"]?.options ?? [], id: \.value) { option in
-                let isSelected = model.isChosen(option.value, of: "theme")
-                Button { model.set("theme", .string(option.value)) } label: {
-                    VStack(spacing: Space.stack) {
-                        OnboardingThemeSample(theme: ResolvedTheme.resolve(ThemePreference(rawValue: option.value) ?? .automatic))
-                        Text(option.label.macOS).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .padding(Space.inset)
-                    .modifier(OnboardingCard(isSelected: isSelected))
+                ThemeTile(preference: ThemePreference(rawValue: option.value) ?? .automatic, title: option.label.macOS,
+                          recommended: isRecommended(option, of: "theme") ? guide.text("recommended") : nil, selected: model.isChosen(option.value, of: "theme")) {
+                    model.choose(option.value, of: "theme")
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }
 
-    private func editRow(_ place: String) -> some View {
-        Button(guide.editText(place)) { model.edit(place) }
-            .buttonStyle(.link)
-            .padding(.horizontal, Size.cardPadding)
-            .frame(maxWidth: .infinity, minHeight: Size.rowHeight, alignment: .leading)
-            .modifier(OnboardingCard())
-    }
-
-    /// 「詳細設定」．開くまで項目を出さない
+    /// 「詳細設定」．設定の画面と同じ，山形のアイコンと名前だけの行で開く
     @ViewBuilder private var details: some View {
         if let names = page.more, !names.isEmpty {
             Button { model.showsDetails.toggle() } label: {
                 HStack(spacing: Space.group) {
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).rotationEffect(.degrees(model.showsDetails ? 90 : 0))
-                    Text("\(guide.text("details")) (\(names.count))")
+                    Text(guide.text("details"))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.secondary)
@@ -166,108 +126,35 @@ struct OnboardingPageContent: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityAddTraits(model.showsDetails ? .isSelected : [])
             if model.showsDetails {
-                ForEach(names, id: \.self) { OnboardingSettingRow(model: model, name: $0) }
+                ForEach(names, id: \.self) { OnboardingSettingRow(model: model, name: $0, symbol: symbol) }
             }
         }
     }
 
-    // MARK: - 説明
+    // MARK: - 部品
 
-    @ViewBuilder private var notes: some View {
-        let notes = guide.macNotes(page)
-        if !notes.isEmpty { note(notes) }
+    private func optionCard(title: String, recommended: Bool = false, selected: Bool, action: @escaping () -> Void) -> some View {
+        OnboardingOptionCard(title: title, recommended: recommended ? guide.text("recommended") : nil, selected: selected, action: action)
     }
+}
 
-    private func note(_ texts: [String]) -> some View {
-        VStack(alignment: .leading, spacing: Space.stack) {
-            ForEach(texts, id: \.self) { OnboardingWrappedText(text: $0, style: .callout, width: OnboardingSide.width - Size.cardPadding) }
-        }
-        .foregroundStyle(.secondary)
-        .padding(.leading, Size.cardPadding)
-        .overlay(alignment: .leading) { Capsule().fill(Color(nsColor: .separatorColor)).frame(width: Space.fine) }
-        .padding(.vertical, Space.stack)
-    }
-
-    private func heading(_ name: String) -> some View {
-        Text(guide.text(name))
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.top, Space.group)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    @ViewBuilder private var operations: some View {
-        if let operations = page.ops, !operations.isEmpty {
-            VStack(alignment: .leading, spacing: Space.stack) {
-                heading("operations")
-                ForEach(Array(operations.enumerated()), id: \.offset) { _, operation in
-                    HStack(spacing: Space.group) {
-                        HStack(spacing: Space.inline) {
-                            ForEach(Array(operation.key.split(separator: "+").enumerated()), id: \.offset) { _, key in
-                                OnboardingInlineKey(label: guide.macKeyLabel(String(key), single: false))
-                            }
-                        }
-                        .frame(width: Size.keyWidth, alignment: .leading)
-                        Text(operation.text).font(.callout)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(height: Size.stillSize)
-                    .accessibilityElement(children: .combine)
-                    Divider()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var related: some View {
-        if let related = page.see, !related.isEmpty {
-            VStack(alignment: .leading, spacing: Space.stack) {
-                heading("related")
-                WrappingStack(spacing: Space.group, rowSpacing: Space.stack) {
-                    ForEach(related.compactMap(guide.pageIndex), id: \.self) { index in
-                        Button { model.go(to: index) } label: {
-                            Text(guide.pages[index].title)
-                                .font(.callout)
-                                .foregroundStyle(Color(nsColor: .linkColor))
-                                .padding(.horizontal, Size.cardPadding)
-                                .frame(height: Size.chipHeight)
-                                .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor), lineWidth: Part.stroke))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+extension OnboardingGuide.Overview {
+    /// 基本の設定の項目のアイコン(設定の画面の左の一覧と同じもの)
+    var symbol: String {
+        typealias Page = SettingsView.Page
+        return switch page {
+        case "switch": Page.keys.symbol
+        case "style": Page.input.symbol
+        case "live": Page.live.symbol
+        case "view": Page.candidates.symbol
+        case "theme": Page.appearance.symbol
+        default: Page.about.symbol
         }
     }
 }
 
-/// 説明の付いた大きなボタン(推奨設定で開始・入力ソースに追加)
-private struct OnboardingActionButton: View {
-    let title: String
-    let note: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: Space.stack) {
-                Text(title).font(.headline)
-                OnboardingWrappedText(text: note, style: .callout, width: OnboardingSide.width - Size.cardPadding * 2)
-            }
-            .foregroundStyle(.white)
-            .padding(Size.cardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Size.cardRadius, style: .continuous).fill(Color.accentColor))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// カードの背景と枠線(選んだものはアクセントの色の背景と枠線)
+/// カードの背景と枠線(選んだものはアクセントカラーの背景と枠線)
 struct OnboardingCard: ViewModifier {
     var isSelected = false
     @Environment(\.colorSchemeContrast) private var contrast
@@ -278,104 +165,164 @@ struct OnboardingCard: ViewModifier {
         let stroke = isSelected ? Color.accentColor : contrast == .increased ? Color(nsColor: .separatorColor) : .clear
         content
             .background(shape.fill(isSelected ? Color.accentColor.opacity(Shade.cardSelected) : Color.primary.opacity(Shade.cardIdle)))
-            .overlay(shape.strokeBorder(stroke, lineWidth: isSelected ? Space.fine : Part.stroke))
+            .overlay(shape.strokeBorder(stroke, lineWidth: 1.5))
             .contentShape(shape)
     }
 }
 
-/// 操作の一覧のキー
-private struct OnboardingInlineKey: View {
-    let label: String
+/// 選択肢のカード．選んだカードはアクセントカラーの枠線と背景，推奨の選択肢にはタグを付ける
+private struct OnboardingOptionCard: View {
+    let title: String
+    let recommended: String?
+    let selected: Bool
+    let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous)
-        Text(label)
-            .font(.callout.weight(.semibold))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, Space.inset)
-            .frame(minWidth: Size.badgeHeight, minHeight: Size.badgeHeight)
-            .background(shape.fill(Color.primary.opacity(Shade.cardIdle)))
-            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Part.stroke))
-    }
-}
-
-private struct OnboardingThemeSample: View {
-    let theme: ResolvedTheme
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.isRounded ? Part.rowRadius : 0, style: .continuous)
-        let text = Color(nsColor: theme.text).opacity(Shade.swatchText)
-        VStack(alignment: .leading, spacing: Space.stack) {
-            bar(text).frame(width: Size.themeSampleWidth)
-            bar(Color(nsColor: theme.selection))
-            bar(text).frame(width: Size.themeSampleWidth * 0.75)
+        Button(action: action) {
+            HStack(spacing: Size.cardGap) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                HStack(spacing: Space.inline) {
+                    Text(title).font(.headline)
+                    if let recommended { RecommendedBadge(title: recommended) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(Size.cardPadding)
+            .modifier(OnboardingCard(isSelected: selected))
         }
-        .padding(.horizontal, Space.group)
-        .frame(height: Size.themeSampleHeight)
-        .background(shape.fill(Color(nsColor: theme.surface.withAlphaComponent(1))))
-        .overlay(shape.strokeBorder(Color(nsColor: theme.frame).opacity(Shade.swatchFrame), lineWidth: Part.stroke))
-        .accessibilityHidden(true)
-    }
-
-    private func bar(_ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: theme.isRounded ? Size.dotSize / 2 : 0).fill(color).frame(height: Size.dotSize)
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// 設定の 1 項目: 名前と，種類に合わせた部品
+/// 「推奨」のバッジ
+private struct RecommendedBadge: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, Part.tagPaddingX)
+            .padding(.vertical, Part.tagPaddingY)
+            .background(RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous).fill(Color.accentColor))
+    }
+}
+
+/// テーマのカード．そのテーマの背景・選択・補正の色を小さく並べた見本と名前
+private struct ThemeTile: View {
+    let preference: ThemePreference
+    let title: String
+    let recommended: String?
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let theme = ResolvedTheme.resolve(preference, appearance: NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua))
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: Space.stack) {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: Size.cardRadius / 2, style: .continuous).fill(Color(nsColor: theme.surface))
+                    VStack(alignment: .leading, spacing: Size.dotGap) {
+                        Capsule().fill(Color(nsColor: theme.selection)).frame(width: Size.themeSampleWidth, height: Size.dotSize * 1.6)
+                        Capsule().fill(Color(nsColor: theme.text).opacity(0.7)).frame(width: Size.themeSampleWidth * 0.75, height: Size.dotSize / 1.5)
+                        Capsule().fill(Color(nsColor: theme.correction)).frame(width: Size.themeSampleWidth * 0.5, height: Size.dotSize / 2)
+                    }
+                    .padding(Space.group)
+                }
+                .frame(height: Size.fieldHeight * 1.3)
+                .overlay(RoundedRectangle(cornerRadius: Size.cardRadius / 2, style: .continuous).strokeBorder(Color(nsColor: theme.frame).opacity(0.6), lineWidth: 1))
+                HStack(spacing: Space.inline) {
+                    Text(title).font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                    if let recommended { RecommendedBadge(title: recommended) }
+                }
+            }
+            .padding(Size.cardPadding)
+            .modifier(OnboardingCard(isSelected: selected))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// アイコンと名前と，右の部品(スイッチ・メニュー・ボタン)のカード
+private struct SettingCard<Control: View>: View {
+    let symbol: String
+    let title: String
+    var isHighlighted = false
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        HStack(spacing: Size.cardGap) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(isHighlighted ? Color.accentColor : Color.secondary)
+                .frame(width: Size.infoSymbolWidth)
+                .accessibilityHidden(true)
+            Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+            Spacer(minLength: Size.cardGap)
+            control
+        }
+        .padding(.horizontal, Size.cardPadding)
+        .padding(.vertical, Space.group)
+        .modifier(OnboardingCard(isSelected: isHighlighted))
+    }
+}
+
+/// 設定の画面で編集する項目．「編集」で，設定の画面のそのページを開く
+private struct OnboardingEditRow: View {
+    @ObservedObject var model: OnboardingModel
+    let title: String
+    let place: String
+    let symbol: String
+
+    var body: some View {
+        SettingCard(symbol: symbol, title: title) {
+            Button(model.guide.text("edit")) { model.edit(place) }
+                .fixedSize()
+                .accessibilityLabel("\(title)、\(model.guide.editText(place))")
+        }
+    }
+}
+
+/// 設定の 1 項目: 名前と，種類に合わせた部品．isPlain なら，選択肢のカードの下に添える行として，背景を付けない
 private struct OnboardingSettingRow: View {
     @ObservedObject var model: OnboardingModel
     let name: String
-
-    /// 並べたボタンで出す選択肢の数と，文字の数の上限(これより多ければメニューにする)
-    private static let segments = 4
-    private static let segmentLetters = 14
+    let symbol: String
+    var isPlain = false
+    var isHighlighted = false
 
     var body: some View {
         if let setting = model.guide.settings[name] {
-            content(setting)
-                .padding(.horizontal, Size.cardPadding)
-                .padding(.vertical, Space.group)
-                .frame(maxWidth: .infinity, minHeight: Size.rowHeight, alignment: .leading)
-                .modifier(OnboardingCard())
-        }
-    }
-
-    @ViewBuilder private func content(_ setting: OnboardingGuide.Setting) -> some View {
-        switch setting.kind {
-        case .toggle:
-            HStack(spacing: Size.cardGap) {
-                label(setting)
-                Toggle(setting.label, isOn: Binding(get: { model.value(name) == .bool(true) }, set: { model.set(name, .bool($0)) }))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-        case .num:
-            HStack(spacing: Size.cardGap) {
-                label(setting)
-                OnboardingSlider(setting: setting, value: number) { model.set(name, .number($0)) }
-            }
-        case .pick:
-            // どのプリセットとも違うキー設定の表は，利用者の変更を消さないよう，ここでは替えない
-            if name == OnboardingValues.keymapPreset, model.value(name) == nil {
-                editing(setting, place: "keys")
-            } else {
-                // 1 行に収まらなければ，部品を名前の下に置く
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Size.cardGap) {
-                        Text(setting.label).fixedSize()
-                        Spacer(minLength: 0)
-                        picker(setting)
-                    }
-                    VStack(alignment: .leading, spacing: Space.stack) {
-                        Text(setting.label)
-                        picker(setting)
-                    }
+            switch setting.kind {
+            case .toggle:
+                SettingCard(symbol: symbol, title: setting.label, isHighlighted: isHighlighted) {
+                    Toggle(setting.label, isOn: Binding(get: { model.value(name) == .bool(true) }, set: { model.set(name, .bool($0)) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
                 }
+            case .num:
+                OnboardingSlider(setting: setting, value: number) { model.set(name, .number($0)) }
+                    .modifier(RowBackground(isPlain: isPlain))
+            // どのプリセットとも違うキー設定の表は，利用者の変更を消さないよう，ここでは替えない
+            case .pick where name == OnboardingValues.keymapPreset && model.value(name) == nil:
+                OnboardingEditRow(model: model, title: setting.label, place: "keys", symbol: symbol)
+            case .pick:
+                HStack {
+                    Text(setting.label).font(.callout)
+                    Spacer()
+                    picker(setting)
+                }
+                .modifier(RowBackground(isPlain: isPlain))
+            case .list, .note:
+                OnboardingEditRow(model: model, title: setting.label, place: setting.place ?? "", symbol: symbol)
             }
-        case .list, .note:
-            editing(setting, place: setting.place ?? "")
         }
     }
 
@@ -383,36 +330,27 @@ private struct OnboardingSettingRow: View {
         if case .number(let value)? = model.value(name) { value } else { 0 }
     }
 
-    private func label(_ setting: OnboardingGuide.Setting) -> some View {
-        Text(setting.label)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityHidden(true)
-    }
-
-    private func editing(_ setting: OnboardingGuide.Setting, place: String) -> some View {
-        HStack(spacing: Size.cardGap) {
-            label(setting)
-            Button(model.guide.editText(place)) { model.edit(place) }
-                .buttonStyle(.link)
-                .font(.callout)
-                .fixedSize()
-                .accessibilityLabel("\(setting.label)、\(model.guide.editText(place))")
-        }
-    }
-
-    @ViewBuilder private func picker(_ setting: OnboardingGuide.Setting) -> some View {
-        let options = OnboardingValues.options(of: name, setting: setting, current: model.value(name))
-        let letters = options.reduce(0) { $0 + $1.label.macOS.count }
-        let picker = Picker(setting.label, selection: Binding(get: { model.value(name).map(OnboardingPlayer.keyText) ?? "" }, set: { model.set(name, .string($0)) })) {
-            ForEach(options, id: \.value) { Text($0.label.macOS).tag($0.value) }
+    private func picker(_ setting: OnboardingGuide.Setting) -> some View {
+        Picker(setting.label, selection: Binding(get: { model.value(name).map(OnboardingPlayer.keyText) ?? "" }, set: { model.choose($0, of: name) })) {
+            ForEach(OnboardingValues.options(of: name, setting: setting, current: model.value(name)), id: \.value) { Text($0.label.macOS).tag($0.value) }
         }
         .labelsHidden()
         .fixedSize()
-        if options.count <= Self.segments, letters <= Self.segmentLetters {
-            picker.pickerStyle(.segmented)
+    }
+}
+
+/// 名前と選択肢のメニューを並べた行の背景
+private struct RowBackground: ViewModifier {
+    let isPlain: Bool
+
+    func body(content: Content) -> some View {
+        if isPlain {
+            content
         } else {
-            picker.pickerStyle(.menu)
+            content
+                .padding(.horizontal, Size.cardPadding)
+                .padding(.vertical, Space.group)
+                .modifier(OnboardingCard())
         }
     }
 }
@@ -426,52 +364,30 @@ private struct OnboardingSlider: View {
 
     var body: some View {
         let shown = editing ?? value
-        Slider(value: Binding(get: { shown }, set: { editing = setting.snapped($0) }), in: (setting.min ?? 0)...(setting.max ?? 1)) { isEditing in
-            guard !isEditing, let editing else { return }
-            choose(editing)
-            self.editing = nil
-        }
-        .frame(width: Size.sliderWidth)
-        .accessibilityLabel(setting.label)
-        .accessibilityValue(setting.numberText(shown))
-        // 1 段ずつ動かす(読み上げの操作では，手を離したことが届かない)
-        .accessibilityAdjustableAction { direction in
-            let step = setting.step ?? 1
-            switch direction {
-            case .increment: choose(setting.snapped(value + step))
-            case .decrement: choose(setting.snapped(value - step))
-            @unknown default: break
+        HStack {
+            Text(setting.label).font(.callout).lineLimit(1).minimumScaleFactor(0.8).accessibilityHidden(true)
+            Spacer()
+            Slider(value: Binding(get: { shown }, set: { editing = setting.snapped($0) }), in: (setting.min ?? 0)...(setting.max ?? 1)) { isEditing in
+                guard !isEditing, let editing else { return }
+                choose(editing)
+                self.editing = nil
             }
-        }
-        Text(setting.numberText(shown))
-            .font(.callout)
-            .monospacedDigit()
-            .frame(width: Size.valueWidth, alignment: .trailing)
-            .accessibilityHidden(true)
-    }
-}
-
-/// 利用者がターミナルで実行するコマンドと，コピーのボタン
-private struct OnboardingCommandRow: View {
-    let guide: OnboardingGuide
-    let command: String
-    @State private var isCopied = false
-
-    var body: some View {
-        HStack(spacing: Size.cardGap) {
-            Text(command)
-                .font(.callout.monospaced())
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button(guide.text(isCopied ? "copied" : "copy")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(command, forType: .string)
-                isCopied = true
+            .frame(width: Size.sliderWidth)
+            .accessibilityLabel(setting.label)
+            .accessibilityValue(setting.numberText(shown))
+            // 1 段ずつ動かす(読み上げの操作では，手を離したことが届かない)
+            .accessibilityAdjustableAction { direction in
+                let step = setting.step ?? 1
+                switch direction {
+                case .increment: choose(setting.snapped(value + step))
+                case .decrement: choose(setting.snapped(value - step))
+                @unknown default: break
+                }
             }
-            .fixedSize()
+            Text(setting.numberText(shown))
+                .monospacedDigit()
+                .frame(width: Size.valueWidth, alignment: .trailing)
+                .accessibilityHidden(true)
         }
-        .padding(Size.cardPadding)
-        .modifier(OnboardingCard())
     }
 }

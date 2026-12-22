@@ -254,15 +254,12 @@ enum SnapshotRenderer {
         return nil
     }
 
-    /// 見出しと説明と補足が，本物の書体で，数文字だけの行を残さず，幅にも収まるかを確かめ，外れていれば知らせる
+    /// 画面に出す文が，本物の書体で，数文字だけの行を残さず，幅にも収まるかを確かめ，外れていれば知らせる
     private static func checkOnboardingLines(_ guide: OnboardingGuide) {
         let side = OnboardingSide.width
-        let padding = DesignTokens.Size.Onboarding.cardPadding
         var bad = 0
         for page in guide.pages {
-            let texts = [OnboardingWrappedText(text: page.title, style: .title1, weight: .bold, width: side),
-                         OnboardingWrappedText(text: guide.macText(page.body), style: .body, width: side)]
-                + guide.macNotes(page).map { OnboardingWrappedText(text: $0, style: .callout, width: side - padding) }
+            let texts = page.notice.map { [OnboardingWrappedText(text: $0, style: .callout, width: side)] } ?? []
             for text in texts {
                 let lines = text.lines
                 guard lines.count > 1 && lines.contains(where: { $0.count < 5 }) || lines.contains(where: { text.measured($0) > text.width }) else { continue }
@@ -274,7 +271,7 @@ enum SnapshotRenderer {
     }
 
     /// 初期設定ウィザードの全ページ(ライトとダーク)．見本は動きを減らすときの場面で止めて写す．
-    /// 詳細設定のあるページは開いたところも，ほかに一覧・試し入力・キー操作・動いているところを写す
+    /// 詳細設定のあるページは開いたところも，ほかに動いているところを写す
     private static func renderOnboarding(to output: URL) {
         _ = NSApplication.shared
         guard let guide = try? OnboardingGuide.load().limited(to: "mac") else { return print("初期設定のデータを読めません") }
@@ -282,11 +279,13 @@ enum SnapshotRenderer {
         checkOnboardingLines(guide)
         func open(reducesMotion: Bool, appearance: NSAppearance.Name, input: OnboardingInputSource = .unchecked) -> (OnboardingModel, NSWindow) {
             NSApp.appearance = NSAppearance(named: appearance)
+            let fixture = SettingsFixture.make(name: "onboarding")
             let suite = "hajime-onboarding-snapshot"
             let defaults = UserDefaults(suiteName: suite) ?? .standard
             defaults.removePersistentDomain(forName: suite)
-            let model = OnboardingModel(guide: guide, store: SettingsFixture.make(name: "onboarding").store, progress: OnboardingProgress(defaults: defaults),
-                                        reducesMotion: reducesMotion, input: input, openSettings: { _ in })
+            let model = OnboardingModel(guide: guide, store: fixture.store, progress: OnboardingProgress(defaults: defaults),
+                                        reducesMotion: reducesMotion, input: input, openSettings: { _ in },
+                                        settingsPreview: { NSHostingView(rootView: SettingsPreview(model: fixture.model, sync: fixture.sync, page: $0)) })
             let window = OnboardingWindowController.makeWindow(title: guide.text("windowTitle"))
             window.contentView = OnboardingWindowController.makeContent(model: model)
             // 前に出ていないウィンドウでは，ボタンやスイッチが灰色になるので，本物と同じように前に出して写す
@@ -308,15 +307,6 @@ enum SnapshotRenderer {
                 model.showsDetails = true
                 SettingsFixture.settle(window)
                 write(window, name + "-details", appearance)
-            }
-            model.showsContents = true
-            SettingsFixture.settle(window)
-            write(window, "contents", appearance)
-            model.go(to: 3)
-            for (mode, name) in [(OnboardingPlayback.Mode.trial, "trial"), (.keys, "keys")] {
-                model.play(mode)
-                SettingsFixture.settle(window)
-                write(window, name, appearance)
             }
             window.close()
         }

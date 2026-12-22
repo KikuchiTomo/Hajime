@@ -18,12 +18,14 @@ struct OnboardingDrawingView: View {
     /// 入力欄を出さず，絵だけを真ん中に見せるか
     let isAlone: Bool
 
-    private var stageText: Color { OnboardingStageColors(model.chapter.color).text }
+    /// 舞台の上の文字と線の色
+    private var stageText: Color { Color(nsColor: .labelColor) }
 
     var body: some View {
         Group {
             switch drawing.kind {
             case .form: form
+            case .settings: OnboardingSettingsPreview(view: model.preview(ofPlace: drawing.text("page"))).id(model.playCount)
             case .table: table
             case .file: file
             case .keyboard: keyboard
@@ -45,7 +47,7 @@ struct OnboardingDrawingView: View {
     /// 上下も真ん中に置くか
     private var isCentered: Bool {
         switch drawing.kind {
-        case .toast, .privacy, .model, .switchKeys, .thumbKeys: false
+        case .settings, .toast, .privacy, .model, .switchKeys, .thumbKeys: false
         case .form, .table, .keyboard: isAlone
         case .file, .chips, .handwriting, .game, .calculator, .sync: true
         }
@@ -75,26 +77,19 @@ struct OnboardingDrawingView: View {
         }
     }
 
+    /// 本物の設定の画面と同じ部品で出す
     @ViewBuilder private func formValue(_ value: String, isHot: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous)
-        let ring = shape.strokeBorder(isHot ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isHot ? Space.fine : Part.stroke)
         if value == "(on)" {
-            MiniSwitch()
+            Toggle("", isOn: .constant(true)).toggleStyle(.switch).labelsHidden()
             Spacer(minLength: 0)
         } else if value.hasPrefix("["), value.hasSuffix("]") {
-            Text(value.dropFirst().dropLast())
-                .padding(.horizontal, Size.cardPadding)
-                .frame(height: Part.fieldHeight)
-                .background(shape.fill(Color.primary.opacity(Shade.cardIdle)))
-                .overlay(ring)
+            Button(String(value.dropFirst().dropLast())) {}
+                .overlay(RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
             Spacer(minLength: 0)
         } else {
-            Text(value)
-                .lineLimit(1)
-                .padding(.horizontal, Part.fieldPaddingX)
-                .frame(maxWidth: .infinity, minHeight: Part.fieldHeight, alignment: .leading)
-                .background(shape.fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(ring)
+            TextField("", text: .constant(value))
+                .textFieldStyle(.roundedBorder)
+                .overlay(RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
         }
     }
 
@@ -276,11 +271,7 @@ struct OnboardingDrawingView: View {
     @ViewBuilder private var toast: some View {
         let isOn = drawing.isOn("on")
         HStack(spacing: Size.cardPadding) {
-            Text(UIStrings.ModeIndicator.label(for: InputMode.japanese))
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(OnboardingStageColors("indigo").text)
-                .frame(width: Size.rowHeight, height: Size.rowHeight)
-                .background(RoundedRectangle(cornerRadius: Size.keycapRadius, style: .continuous).fill(OnboardingStageColors("indigo").ground))
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: Size.rowHeight, height: Size.rowHeight)
             VStack(alignment: .leading, spacing: Space.stack) {
                 Text(drawing.text("title")).font(.headline)
                 Text(drawing.text("text")).foregroundStyle(.secondary)
@@ -468,15 +459,6 @@ private struct MiniWindow<Content: View>: View {
     }
 }
 
-/// オンのスイッチの絵
-private struct MiniSwitch: View {
-    var body: some View {
-        Capsule().fill(Color.accentColor)
-            .frame(width: Size.cellSize, height: Size.checkSize)
-            .overlay(alignment: .trailing) { Circle().fill(.white).padding(Space.fine) }
-    }
-}
-
 /// 白い板(絵の中のキー)と真ん中の文字
 private struct Plate: View {
     let label: String
@@ -561,4 +543,27 @@ private struct HandwritingDrawing: View {
         .background(frame.fill(Color(nsColor: theme.surface.withAlphaComponent(1))))
         .overlay(frame.strokeBorder(Color(nsColor: theme.frame), lineWidth: Part.stroke))
     }
+}
+
+/// 設定の画面の見本を，舞台の幅に縮めて出す
+private struct OnboardingSettingsPreview: NSViewRepresentable {
+    let view: NSView?
+
+    private static var size: CGSize {
+        let width = Size.stageWidth - Size.stagePadding * 2
+        return CGSize(width: width, height: (width * SettingsView.size.height / SettingsView.size.width).rounded())
+    }
+
+    func makeNSView(context: Context) -> ScaledHost {
+        let host = ScaledHost()
+        host.set(view, natural: SettingsView.size)
+        host.wantsLayer = true
+        host.layer?.cornerRadius = Size.fieldRadius
+        host.layer?.masksToBounds = true
+        return host
+    }
+
+    func updateNSView(_ host: ScaledHost, context: Context) {}
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ScaledHost, context: Context) -> CGSize? { Self.size }
 }
