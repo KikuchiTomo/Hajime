@@ -4,7 +4,7 @@
 //! Fcitx 5 は，Fcitx 5 の設定の画面と同じ D-Bus の口を使う(設定のファイルは直接書かない)
 
 use crate::app::input_source::{switch_choices_for, InputSource, InputState, SwitchChoices};
-use crate::input_source::{add, appended, status, Desktop, Framework, Status};
+use crate::input_source::{add, appended, joined, status, Desktop, Framework, Status};
 use crate::onboarding::values::SWITCH_CTRL_SPACE;
 use crate::switch_keys::{system_xkb_layout, xkb_keyboard, Keyboard};
 use linux_ui::session::{set_pairs, setting, Service, Value};
@@ -122,15 +122,6 @@ impl InputSource for Session {
         !matches!(add(self), Status::Failed(_) | Status::Unknown)
     }
 
-    fn switch_key(&self) -> Option<&'static str> {
-        match self.framework()? {
-            // GNOME の既定のキー
-            Framework::Gnome => Some("Super + Space"),
-            // Fcitx 5 は，アプリを開くたびに，グループの初めのもの(ふつうは英字のキーボード)から始まる
-            Framework::Fcitx5 => fcitx_uses_control_space().then_some("Ctrl + Space"),
-        }
-    }
-
     fn switch_choices(&self) -> SwitchChoices {
         let mut choices = switch_choices_for(keyboard());
         // Fcitx 5 が先に受け取るキーは，入力モードの切り替えには使えない
@@ -206,7 +197,7 @@ impl Desktop for Session {
                 let arguments = [
                     Value::Text(group.name),
                     Value::Text(group.layout),
-                    Value::Pairs(appended(group.entries, (ENGINE, ""))),
+                    Value::Pairs(joined(group.entries, (ENGINE, ""))),
                 ];
                 FCITX.call(c"SetInputMethodGroupInfo", &arguments).is_some()
             }),
