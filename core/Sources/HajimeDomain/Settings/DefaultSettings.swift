@@ -600,9 +600,16 @@ public enum DefaultSettings {
     /// 入力中の表示(ライブ変換)で Zenzai を使ってよい 1 回の時間の目安(秒)．Zenzai の変換の時間の移動平均がこれを超える環境では，
     /// 打鍵が止まる前の表示に Zenzai を使わない(R-01 の 1 キー 50ms に，Zenzai 以外の処理と DLL との往復の分を残す)
     public static let zenzaiTypingBudget = 0.025
+    /// 1 つの操作(キー・確定・Space・入力欄の移動)の中で，言語モデル(Zenzai と Jinen)の計算を待つ時間の上限(秒)．
+    /// 固まるのを防ぐためだけのもの．精度を下げないよう，ふつうの使い方では届かない長さにする(ほかの処理と CPU を取り合う 2 スレッドの測定で，
+    /// 待ちの最大は 0.15 秒)．過ぎたら Zenzai を使わない変換で答え，計算は裏で続ける．
+    /// Windows と Linux の入力側は，3 秒(protocol/schema.json の engineStallMilliseconds)答えないとエンジンが固まったと見なすので，それより短くする
+    public static let inputWaitLimit = 2.5
+    /// 上限を過ぎたあと，言語モデルに使わないもう 1 つの変換器の順番を待つ時間(秒)．この変換器は 1 回の計算が短いので，ふつうは待たない
+    public static let lightConverterGrace = 0.1
     /// プロセスを終えるとき，学習と記録を書き出すために待つ時間の上限(秒)．裏の推論が変換器を放すまでの時間に使う
     public static let exitFlushLimit = 1.0
-    /// 終わるように頼まれてから，書き出しが済まなくてもプロセスを終えるまでの時間(秒)．サインアウトやシャットダウン・更新を待たせない
+    /// 終わるように頼まれてから，書き出しが済まなくてもプロセスを終えるまでの時間(秒)．サインアウトやシャットダウンを待たせない
     public static let exitLimit = 3.0
     /// Zenzai の変換の時間の移動平均で，新しく測った時間に掛ける重み
     public static let zenzaiCostSmoothing = 0.3
