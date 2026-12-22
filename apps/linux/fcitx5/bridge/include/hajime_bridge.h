@@ -123,8 +123,11 @@ int hajime_bridge_solo_key(HajimeBridge *bridge, uint32_t display, uint32_t kind
 void hajime_bridge_wake(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
 /* 入力先になった */
 void hajime_bridge_activate(HajimeBridge *bridge, uint32_t display, const HajimeContext *context);
-/* 入力先から外れた */
+/* 入力先から外れた．結果(確定する文字など)は key と同じに読む */
 void hajime_bridge_deactivate(HajimeBridge *bridge, uint32_t display);
+/* 入力欄の側が，画面に出ていた文字をもう確定して組み立てを終えた(IBus)．エンジンの確定は使わない(使うと二重に入る)．
+ * keeps_focus が 1 なら同じ入力欄のままで，まだ画面に出ていなかったキーは，新しい組み立てとして送り直す(結果は key と同じに読む) */
+void hajime_bridge_abandon(HajimeBridge *bridge, uint32_t display, int keeps_focus);
 /* 入力モードを変える(direct が 1 なら英数) */
 void hajime_bridge_set_mode(HajimeBridge *bridge, uint32_t display, int direct);
 /* 入力先で選んでいる文字を再変換する(hajime_bridge_reconversion_length が 0 でないときに，選んでいる文字を渡す) */
