@@ -128,7 +128,7 @@ private struct InputTab: View {
 
     var body: some View {
         Form {
-            Section(UIStrings.Settings.inputStyleSection) {
+            Section {
                 // 英字入力(自動)を選んだときだけ，名前のすぐ後ろに打った英文が日本語になる見本を出す
                 let titleWidth = ExampleToggle.titleWidth([UIStrings.Choice.inputStyle, UIStrings.Choice.englishInputLiveConversion])
                 InputStylePicker(model: model, titleWidth: titleWidth)
@@ -146,6 +146,8 @@ private struct InputTab: View {
                 ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout,
                                  values: KeyboardLayout.allCases.filter { $0.isProvidedByMacOS || $0 == model.settings.keyboardLayout },
                                  label: UIStrings.Choice.label(for:))
+            } header: {
+                Text(UIStrings.Settings.inputStyleSection)
             } footer: {
                 Text(UIStrings.Choice.keyboardLayoutNote)
                     .font(.caption).foregroundStyle(.secondary)

@@ -405,6 +405,8 @@ final class TypingLatencyProbe {
             probe.measuresCPUTime = measuresCPUTime
             var handle: [Double] = []
             var latency: [Double] = []
+            // 文の最初のキー(左の文脈を読む分が重なる)の処理の時間
+            var firstHandle: [Double] = []
             var spaceHandle: [Double] = []
             var spaceLatency: [Double] = []
             // memoryReturnInterval の数の文を打つごとに，次の打ち始めと同時に空いたメモリーを返し，その文の初めの数打の時間をほかの文と比べる
@@ -428,6 +430,7 @@ final class TypingLatencyProbe {
                 let results: [Sample] = waitFor { await deliver(keys, every: interval, pause: pause, to: probe) }
                 handle += results.map(\.handle)
                 latency += results.map(\.latency)
+                firstHandle += results.prefix(1).map(\.handle)
                 spaceHandle += results.filter(\.isSpace).map(\.handle)
                 spaceLatency += results.filter(\.isSpace).map(\.latency)
                 if memoryReturnInterval != nil { firstKeys[isReturned, default: []] += results.prefix(10).map(\.latency) }
@@ -450,6 +453,7 @@ final class TypingLatencyProbe {
             }
             print(String(format: "間隔 %.0f ms  キー %d", interval, handle.count))
             print((measuresCPUTime ? "  キーの処理(CPU) " : "  キーの処理      ") + summary(handle))
+            print((measuresCPUTime ? "  文の最初のキー(CPU) " : "  文の最初のキー      ") + summary(firstHandle))
             print("  届いてからの遅れ " + summary(latency)
                   + String(format: "  16ms 超 %d  50ms 超 %d  100ms 超 %d", latency.filter { $0 > 16 }.count, latency.filter { $0 > 50 }.count,
                            latency.filter { $0 > 100 }.count))

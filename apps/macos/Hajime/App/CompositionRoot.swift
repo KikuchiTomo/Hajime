@@ -86,7 +86,7 @@ final class CompositionRoot {
         // 起動した直後は重くしないよう，最初に頼むのは待ってから
         let updateTimer = Timer(fire: Date(timeIntervalSinceNow: DefaultSettings.updateAutoCheckStartDelay), interval: DefaultSettings.updateAutoCheckPollInterval,
                                 repeats: true) { [weak updateAutoCheck] _ in
-            MainActor.assumeIsolated { updateAutoCheck?.poll() }
+            MainActor.assumeIsolated { _ = updateAutoCheck?.poll() }
         }
         RunLoop.main.add(updateTimer, forMode: .common)
         self.updateAutoCheckTimer = updateTimer
