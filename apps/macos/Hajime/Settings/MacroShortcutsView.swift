@@ -18,7 +18,7 @@ struct MacroShortcutsView: View {
                 row(macro)
             }
         } header: {
-            Text(Extras.macroShortcuts)
+            SettingsHeading(Extras.macroShortcuts)
         }
     }
 

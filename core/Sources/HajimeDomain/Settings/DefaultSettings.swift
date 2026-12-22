@@ -1133,6 +1133,9 @@ public enum DefaultSettings {
     public static let englishAutoExample = (reading: "zoom dekaigi", candidate: "zoom で会議")
     /// 一覧に，第 1 候補の文(reading)の文節を 1 か所だけ替えた文(candidate)を出す
     public static let listSegmentAlternativesExample = (reading: "資料を送る", candidate: "資料を贈る")
+    /// 数字の後の「.」と英数字の後の「-」．設定がオフのときに入る文字(reading)と，オンのときに入る文字(candidate)
+    public static let numberSeparatorsExample = (reading: "3。14", candidate: "3.14")
+    public static let alphanumericHyphenExample = (reading: "Aー1", candidate: "A-1")
     /// 英語の語を，読み全体がふつうの日本語の語になるとき(「そら」→ 空)に出す位置．第 1 候補は日本語のままにする
     public static let englishTermCandidateOffset = 1
     /// カタカナの読みから引く正式な英語の表記(「ちーむず」→ Teams)を差し込む位置(上から何番目か)

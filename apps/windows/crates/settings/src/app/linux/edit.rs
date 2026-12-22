@@ -225,6 +225,9 @@ pub fn replace(window: HWND, range: std::ops::Range<usize>, text: &str) {
     });
 }
 
+/// 欄の文字が変わった．GTK の欄は空になると案内を自分で描き直すので，することは無い
+pub fn changed(_window: HWND) {}
+
 /// 案内の文字を変える
 pub fn set_placeholder(window: HWND, placeholder: &str) {
     win32::with_field(window, |field| {

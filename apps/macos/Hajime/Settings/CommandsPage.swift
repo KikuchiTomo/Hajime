@@ -39,14 +39,16 @@ struct CommandsPage: View {
                     Spacer()
                 }
             } header: {
-                Text(UIStrings.Extras.commandsSection)
+                SettingsHeading(UIStrings.Extras.commandsSection)
             } footer: {
                 Text(UIStrings.Extras.commandsStoredLocally).font(.caption).foregroundStyle(.secondary)
             }
             BuiltLater(stage: 1) {
                 Section {
-                    ResettableToggle(model: model, title: UIStrings.Extras.conversionMacros, keyPath: \.conversionMacros)
-                    ResettableToggle(model: model, title: UIStrings.Extras.macroSkipsSameReading, keyPath: \.macroSkipsSameReading)
+                    ResettableToggle(model: model, title: UIStrings.Arrange.conversionMacros, keyPath: \.conversionMacros, name: UIStrings.Extras.conversionMacros)
+                    NotedRow(UIStrings.Arrange.macroSkipsNote) {
+                        ResettableToggle(model: model, title: UIStrings.Arrange.macroSkipsSameReading, keyPath: \.macroSkipsSameReading, name: UIStrings.Extras.macroSkipsSameReading)
+                    }
                     // 試す語と読み．チップの {text} と {reading} の値，形の欄の下の結果，下の「試す」の結果に使う
                     HStack {
                         TextField(UIStrings.Extras.tryMacroWord, text: $sampleText, prompt: Text(UIStrings.Extras.tryMacroWord))
@@ -81,10 +83,12 @@ struct CommandsPage: View {
                     }
                     // 一覧の「結果」の列に，試す語と読みに当てた結果を出す
                     .showingItemResults { item in macroResult(item.key) }
+                    DetailsRows(model: model, details: .macros, changes: [SettingsChange { $0.settings.macros.contains { macro in macro.shortcut != nil } }]) {}
                 } header: {
-                    Text(UIStrings.Extras.macrosSection)
+                    SettingsHeading(UIStrings.Extras.macrosSection)
                 }
-                MacroShortcutsView(model: model)
+                // マクロの数だけ行があるので，詳細設定を開いているあいだだけ出す(Windows と Linux では一覧の列にある)
+                DetailsSections(details: .macros) { MacroShortcutsView(model: model) }
                 if let preview = model.previewMacros {
                     macroPreview(preview)
                 }
@@ -112,7 +116,7 @@ struct CommandsPage: View {
                 }
             }
         } header: {
-            Text(UIStrings.Extras.tryMacros)
+            SettingsHeading(UIStrings.Extras.tryMacros)
         }
     }
 
