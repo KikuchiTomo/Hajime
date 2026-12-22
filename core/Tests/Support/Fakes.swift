@@ -294,6 +294,10 @@ public final class FakeLexicon: EnglishLexicon {
     public func isOftenerJapanese(_ word: String) -> Bool { japaneseWords.contains(word) }
     public func logRatio(of word: String) -> Double { logRatios[word] ?? DefaultSettings.uncountedEnglishWordLogRatio }
 
+    /// OS のスペルチェッカーだけが知る語
+    public var spellCheckerOnlyWords: Set<String> = []
+    public func isListed(_ word: String) -> Bool { !spellCheckerOnlyWords.contains(word) }
+
     public func isWord(_ text: String) -> Bool { words.contains(text.lowercased()) }
     public func spelling(of word: String) -> String? { spellings[word] }
     public func suggestions(for text: String) -> [String] { suggestionTable[text] ?? [] }

@@ -189,7 +189,12 @@ final class ReadingCorrector {
         let rejectedReading = accepted ? typedComposition(from: composition)?.conversionReading : nil
         // 「nn」のあとの母音を な行に読み替えた読みのほうが，訂正の読みよりもっともらしいときは，訂正を使わずに読み替えを示す
         // (gomennasai を「ごめんさい」に直さず，「ごめんなさい」を示す)
-        let chosen = prefersNasalRereading(over: decision, in: region) ? nil : decision
+        var chosen = prefersNasalRereading(over: decision, in: region) ? nil : decision
+        // OS のスペルチェッカーだけが知る語(sri，Aetna)を日本語に直すのは，自動で直すほど確かなときだけで，それも示すだけにする．
+        // かなに読めない綴りは，日本語として読むとどれももっともらしくないので，確かでない直しまで示すと，本物の英単語の半分ほどに出る
+        if typed.containsSpellCheckerOnlyWord {
+            chosen = if case .apply(let correction) = chosen, current.showsSuggestions { .suggest(correction) } else { nil }
+        }
         // 打ち間違いを直すものが無く(示すだけの訂正は除く)，1 つだけの n を「ん」に読み替えた読みのほうがはっきりもっともらしいときは，
         // その読みを 1 番目にする
         var directlyCorrects = false

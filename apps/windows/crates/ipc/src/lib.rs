@@ -6,6 +6,7 @@ pub mod framing;
 #[allow(clippy::all)]
 mod generated;
 pub mod installation;
+pub mod liveness;
 #[cfg(unix)]
 pub mod unix;
 #[cfg(windows)]

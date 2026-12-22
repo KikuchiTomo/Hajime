@@ -9,7 +9,7 @@ pub mod timing {
     pub const KEY_RESPONSE_MILLISECONDS: u64 = 50;
     pub const CONVERSION_RESPONSE_MILLISECONDS: u64 = 250;
     pub const RECONNECT_MILLISECONDS: u64 = 2000;
-    pub const ENGINE_STALL_MILLISECONDS: u64 = 3000;
+    pub const ENGINE_STALL_MILLISECONDS: u64 = 10000;
     pub const MAXIMUM_LATE_KEYS: usize = 16;
 }
 
@@ -1112,6 +1112,7 @@ pub enum DictionaryAddResult {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RequestBody {
+    Progress,
     Hello {
         #[serde(rename = "protocolVersion")]
         protocol_version: u32,
@@ -1369,6 +1370,7 @@ pub enum RequestBody {
 impl fmt::Debug for RequestBody {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Progress => f.write_str("Progress"),
             Self::Hello { protocol_version, .. } => f
                 .debug_struct("Hello")
                 .field("protocolVersion", protocol_version)
@@ -1690,6 +1692,9 @@ impl fmt::Debug for Request {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ResponseBody {
+    Progress {
+        value: u32,
+    },
     Hello {
         #[serde(rename = "protocolVersion")]
         protocol_version: u32,
@@ -1799,6 +1804,10 @@ pub enum ResponseBody {
 impl fmt::Debug for ResponseBody {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Progress { value, .. } => f
+                .debug_struct("Progress")
+                .field("value", value)
+                .finish(),
             Self::Hello { protocol_version, .. } => f
                 .debug_struct("Hello")
                 .field("protocolVersion", protocol_version)

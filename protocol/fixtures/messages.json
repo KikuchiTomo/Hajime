@@ -1,5 +1,6 @@
 {
   "requests": [
+    { "id": 3, "body": { "type": "progress" } },
     { "id": 1, "body": { "type": "hello", "protocolVersion": 1 } },
     { "id": 2, "body": { "type": "openSession" } },
     { "id": 2, "body": { "type": "openClientSession" } },
@@ -114,6 +115,7 @@
     { "id": 95, "body": { "type": "importRuleList", "list": "romajiTable", "path": "C:\\romaji-table.tsv" } }
   ],
   "responses": [
+    { "id": 3, "body": { "type": "progress", "value": 1234 } },
     { "id": 1, "body": { "type": "hello", "protocolVersion": 1 } },
     {
       "id": 2,

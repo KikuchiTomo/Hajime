@@ -228,10 +228,11 @@ public final class EngineService {
         self.placedHints = placedHints
     }
 
-    public func connect(isCandidateWindow: Bool = false, isSettingsApp: Bool = false) -> ConnectionID {
+    /// hasGreeted は，版を確かめる挨拶を接続のスレッドで済ませたか(EngineRequestLoop)
+    public func connect(isCandidateWindow: Bool = false, isSettingsApp: Bool = false, hasGreeted: Bool = false) -> ConnectionID {
         let id = ConnectionID(rawValue: nextConnection)
         nextConnection += 1
-        connections[id] = Connection(isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp)
+        connections[id] = Connection(hasGreeted: hasGreeted, isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp)
         return id
     }
 
@@ -336,7 +337,8 @@ public final class EngineService {
         guard connection.hasGreeted else { return .error(code: .unsupportedVersion) }
         guard connection.isSettingsApp || !request.isForSettingsApp else { return .error(code: .malformed) }
         switch request {
-        case .hello:
+        case .hello, .progress:
+            // 進みの問いには，接続のスレッドで答える(EngineRequestLoop)
             return .error(code: .malformed)
         case .openSession, .openClientSession:
             guard connection.sessions.count < Self.maximumSessionsPerConnection, sessions.count < Self.maximumSessions else {
