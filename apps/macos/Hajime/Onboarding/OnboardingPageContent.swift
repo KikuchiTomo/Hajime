@@ -18,6 +18,7 @@ struct OnboardingPageContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Size.cardGap) {
             if page.kind == .welcome { welcome }
+            if page.kind == .ready { inputSource }
             if model.endsHere { chapters }
             ForEach(page.set ?? [], id: \.self) { name in
                 if name == "theme" {
@@ -40,18 +41,7 @@ struct OnboardingPageContent: View {
     // MARK: - 初めと終わり
 
     @ViewBuilder private var welcome: some View {
-        Button { model.startWithRecommended() } label: {
-            VStack(alignment: .leading, spacing: Space.stack) {
-                Text(guide.text("quick")).font(.headline)
-                OnboardingWrappedText(text: guide.text("quickNote"), style: .callout, width: OnboardingSide.width - Size.cardPadding * 2)
-            }
-            .foregroundStyle(.white)
-            .padding(Size.cardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Size.cardRadius, style: .continuous).fill(Color.accentColor))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        OnboardingActionButton(title: guide.text("quick"), note: guide.text("quickNote")) { model.startWithRecommended() }
         ForEach(Array(guide.overview.enumerated()), id: \.offset) { index, item in
             HStack(spacing: Space.group) {
                 Text(String(index + 1))
@@ -65,6 +55,17 @@ struct OnboardingPageContent: View {
             }
             .frame(height: Part.rowHeight)
             .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// 日本語を打てる状態になっているか．確かめられないときは何も出さない
+    @ViewBuilder private var inputSource: some View {
+        switch model.inputState {
+        case .unknown: EmptyView()
+        case .missing: OnboardingActionButton(title: guide.text("addInput"), note: guide.text(model.inputFailed ? "addInputFailed" : "addInputNote")) { model.addInput() }
+        case .added:
+            // 「%@ で」の空きは，キーの名前のためのもの．ことばを入れるときは詰める
+            note([guide.text("inputAdded"), guide.text("inputSwitch").replacingOccurrences(of: "%@ ", with: UIStrings.Onboarding.inputMenu)])
         }
     }
 
@@ -176,15 +177,17 @@ struct OnboardingPageContent: View {
 
     @ViewBuilder private var notes: some View {
         let notes = guide.macNotes(page)
-        if !notes.isEmpty {
-            VStack(alignment: .leading, spacing: Space.stack) {
-                ForEach(notes, id: \.self) { OnboardingWrappedText(text: $0, style: .callout, width: OnboardingSide.width - Size.cardPadding) }
-            }
-            .foregroundStyle(.secondary)
-            .padding(.leading, Size.cardPadding)
-            .overlay(alignment: .leading) { Capsule().fill(Color(nsColor: .separatorColor)).frame(width: Space.fine) }
-            .padding(.vertical, Space.stack)
+        if !notes.isEmpty { note(notes) }
+    }
+
+    private func note(_ texts: [String]) -> some View {
+        VStack(alignment: .leading, spacing: Space.stack) {
+            ForEach(texts, id: \.self) { OnboardingWrappedText(text: $0, style: .callout, width: OnboardingSide.width - Size.cardPadding) }
         }
+        .foregroundStyle(.secondary)
+        .padding(.leading, Size.cardPadding)
+        .overlay(alignment: .leading) { Capsule().fill(Color(nsColor: .separatorColor)).frame(width: Space.fine) }
+        .padding(.vertical, Space.stack)
     }
 
     private func heading(_ name: String) -> some View {
@@ -227,7 +230,7 @@ struct OnboardingPageContent: View {
                         Button { model.go(to: index) } label: {
                             Text(guide.pages[index].title)
                                 .font(.callout)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(Color(nsColor: .linkColor))
                                 .padding(.horizontal, Size.cardPadding)
                                 .frame(height: Size.chipHeight)
                                 .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor), lineWidth: Part.stroke))
@@ -238,6 +241,29 @@ struct OnboardingPageContent: View {
                 }
             }
         }
+    }
+}
+
+/// 説明の付いた大きなボタン(推奨設定で開始・入力ソースに追加)
+private struct OnboardingActionButton: View {
+    let title: String
+    let note: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: Space.stack) {
+                Text(title).font(.headline)
+                OnboardingWrappedText(text: note, style: .callout, width: OnboardingSide.width - Size.cardPadding * 2)
+            }
+            .foregroundStyle(.white)
+            .padding(Size.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Size.cardRadius, style: .continuous).fill(Color.accentColor))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }
 

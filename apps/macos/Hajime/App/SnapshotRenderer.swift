@@ -228,13 +228,13 @@ enum SnapshotRenderer {
         guard let guide = try? OnboardingGuide.load() else { return print("初期設定のデータを読めません") }
         for name in guide.places.keys where SettingsView.Page(place: name) == nil { print("設定の画面に無いページ: \(name)") }
         checkOnboardingLines(guide)
-        func open(reducesMotion: Bool, appearance: NSAppearance.Name) -> (OnboardingModel, NSWindow) {
+        func open(reducesMotion: Bool, appearance: NSAppearance.Name, input: OnboardingInputSource = .unchecked) -> (OnboardingModel, NSWindow) {
             NSApp.appearance = NSAppearance(named: appearance)
             let suite = "hajime-onboarding-snapshot"
             let defaults = UserDefaults(suiteName: suite) ?? .standard
             defaults.removePersistentDomain(forName: suite)
             let model = OnboardingModel(guide: guide, store: SettingsFixture.make(name: "onboarding").store, progress: OnboardingProgress(defaults: defaults),
-                                        reducesMotion: reducesMotion, openSettings: { _ in })
+                                        reducesMotion: reducesMotion, input: input, openSettings: { _ in })
             let window = OnboardingWindowController.makeWindow(title: guide.text("windowTitle"))
             // 写すウィンドウは前に出ていないので，ボタンやスイッチが灰色になる．前に出ているウィンドウと同じに描く
             window.contentView = OnboardingWindowController.host(OnboardingView(model: model).environment(\.controlActiveState, .key))
@@ -266,6 +266,14 @@ enum SnapshotRenderer {
                 SettingsFixture.settle(window)
                 write(window, name, appearance)
             }
+            window.close()
+        }
+        // 日本語を打てる状態かの案内
+        for (state, name) in [(OnboardingInputSource.State.missing, "input-missing"), (.added, "input-added")] {
+            let (model, window) = open(reducesMotion: true, appearance: .aqua, input: .init(state: { state }, openSettings: { true }))
+            if let ready = guide.pages.firstIndex(where: { $0.kind == .ready }) { model.go(to: ready) }
+            SettingsFixture.settle(window)
+            write(window, name, .aqua)
             window.close()
         }
         // 動いているところ(0.5 秒ごと)

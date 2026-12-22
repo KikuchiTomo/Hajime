@@ -66,7 +66,7 @@ struct OnboardingSide: View {
         HStack(spacing: Space.group) {
             Text("\(model.chapter.name)  \(model.pageIndex - model.chapterPages.lowerBound + 1) / \(model.chapterPages.count)")
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color(nsColor: .linkColor))
             Spacer(minLength: 0)
             Button(guide.text("list")) { model.showsContents = true }
             if let next = model.nextChapterPage {
@@ -252,7 +252,7 @@ private struct OnboardingContents: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(chapter.name)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color(nsColor: .linkColor))
                 .frame(height: Size.contentsLineHeight)
                 .accessibilityAddTraits(.isHeader)
             ForEach(model.guide.pages(in: chapter), id: \.self) { page($0) }

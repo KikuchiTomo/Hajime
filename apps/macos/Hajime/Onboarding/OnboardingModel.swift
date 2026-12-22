@@ -22,6 +22,10 @@ final class OnboardingModel: ObservableObject {
     @Published private(set) var seen: Set<String>
     /// 書けなかったときに，足元に知らせる
     @Published private(set) var saveFailed = false
+    /// OS の入力ソースに Hajime IME があるか
+    @Published private(set) var inputState = OnboardingInputSource.State.unknown
+    /// システム設定を開けなかった
+    @Published private(set) var inputFailed = false
     @Published var showsDetails = false
     @Published var showsContents = false {
         didSet { if showsContents != oldValue { play(showsContents ? .watch : playback.mode) } }
@@ -32,15 +36,19 @@ final class OnboardingModel: ObservableObject {
     private let store: any SettingsStoring
     private let progress: OnboardingProgress
     private let openSettings: (SettingsView.Page) -> Void
+    private let input: OnboardingInputSource
+    /// 日本語を打てないことの案内を見せたか
+    private var hasShownInputGuide = false
     private var timer: Timer?
 
     init(guide: OnboardingGuide, store: any SettingsStoring, progress: OnboardingProgress, start: OnboardingWindowController.Start = .setup,
-         reducesMotion: Bool, openSettings: @escaping (SettingsView.Page) -> Void) {
+         reducesMotion: Bool, input: OnboardingInputSource, openSettings: @escaping (SettingsView.Page) -> Void) {
         self.guide = guide
         self.store = store
         self.progress = progress
         self.reducesMotion = reducesMotion
         self.openSettings = openSettings
+        self.input = input
         settings = store.current
         seen = progress.seen
         let today = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
@@ -96,8 +104,19 @@ final class OnboardingModel: ObservableObject {
 
     /// 選んだ値を書いて閉じる
     func finish() {
-        if save() { onEnd() }
+        if save(), !guidesInput() { onEnd() }
     }
+
+    /// 日本語をまだ打てない人が終えようとしたら，一度だけ，基本の設定の最後のページの案内を見せる．見せたら true
+    func guidesInput() -> Bool {
+        inputState = input.state()
+        guard !hasShownInputGuide, inputState == .missing, let ready = guide.pages.firstIndex(where: { $0.kind == .ready }) else { return false }
+        go(to: ready)
+        return page.kind == .ready
+    }
+
+    /// 入力ソースを足すシステム設定を開く．戻ってきたら，足されたかを確かめ直す(reload)
+    func addInput() { inputFailed = !input.openSettings() }
 
     /// 「推奨設定で開始」: 基本の設定の項目に推奨の値を適用して閉じる
     func startWithRecommended() {
@@ -110,6 +129,11 @@ final class OnboardingModel: ObservableObject {
         seen.insert(page.id)
         showsDetails = false
         saveFailed = false
+        if page.kind == .ready {
+            inputState = input.state()
+            inputFailed = false
+            if inputState == .missing { hasShownInputGuide = true }
+        }
         if showsContents { showsContents = false }
         play(.watch)
     }
@@ -141,8 +165,9 @@ final class OnboardingModel: ObservableObject {
         play(playback.mode)
     }
 
-    /// 設定の画面などで変わった値を読み直す
+    /// 設定の画面やシステム設定で変わった値を読み直す
     func reload() {
+        inputState = input.state()
         guard settings != store.current else { return }
         settings = store.current
         if playback.mode != .trial { play(playback.mode) }

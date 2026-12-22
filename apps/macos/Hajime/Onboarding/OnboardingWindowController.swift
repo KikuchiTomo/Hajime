@@ -42,14 +42,16 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     private let settings: any SettingsStoring
     private let progress: OnboardingProgress
+    private let input: OnboardingInputSource
     private let openSettings: (SettingsView.Page) -> Void
     private var window: NSWindow?
     private var model: OnboardingModel?
     private var keyMonitor: Any?
     private let logger = OnboardingModel.logger
 
-    init(settings: any SettingsStoring, defaults: UserDefaults = .standard, openSettings: @escaping (SettingsView.Page) -> Void) {
+    init(settings: any SettingsStoring, defaults: UserDefaults = .standard, input: OnboardingInputSource, openSettings: @escaping (SettingsView.Page) -> Void) {
         self.settings = settings
+        self.input = input
         self.openSettings = openSettings
         progress = OnboardingProgress(defaults: defaults)
     }
@@ -72,7 +74,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         }
         model?.stop()
         let model = OnboardingModel(guide: guide, store: settings, progress: progress, start: start,
-                                    reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, openSettings: openSettings)
+                                    reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, input: input, openSettings: openSettings)
         let window = window ?? Self.makeWindow(title: guide.text("windowTitle"))
         model.onEnd = { [weak window] in window?.close() }
         window.delegate = self
@@ -81,6 +83,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         self.model = model
         watchKeys()
         ForegroundWindow.present(window)
+    }
+
+    /// 右上の「閉じる」でも，日本語を打てない人には一度だけ案内する
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        model?.guidesInput() != true
     }
 
     /// 閉じた．どう閉じても済んだことにし，次からは自動では開かない．「試し入力」の欄に打った文字も，中身ごと消える
