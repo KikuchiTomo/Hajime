@@ -202,6 +202,8 @@ public final class InputSession {
     /// 読みの先頭から打ったキー(アドレスに使う文字が続いているあいだ)．メールアドレスや URL の形になったら，打ったとおりの文字を読みにする(R-28)．
     /// 打ったキーと読みが対応しなくなったら(文字のキー以外を押したら)nil にする
     private var typedAddress: String?
+    /// 色の値(「#ff8」)を打ったとおりに入れる前の，ふつうに読んだ組み立て中の文字．続きで色の値でないと分かったら(「#10dai」)，ここから読み直す
+    private var typedCodeReading: Composition?
     /// Space で変換したときに，まだ求め終わっていなかった訂正のキーの並びと左の文脈．
     /// 訂正が届いたら applyLateCorrections で変換を直す．次のキーが来たら捨てる
     private var lateCorrection: (keys: [String], leftContext: String?)?
@@ -2199,13 +2201,17 @@ public final class InputSession {
         let startsShortcode = character == ":" && !hasComposition && shortcodeInputAvailable
         let address = phase == .composing && addressInputAvailable && TypedAddress.isAddressCharacter(character)
             ? (hasComposition ? typedAddress : "").map { $0 + String(character) } : nil
+        let typedBefore = typedAddress
         typedAddress = nil
+        let leavesColor = resumeTypedColor(typedBefore, before: character)
         let result = insertComposedCharacter(character, context: context)
         guard hasComposition, phase == .composing else { return result }
+        // 色の値の形でなくなったら，このあとは見分けない
+        if leavesColor { return result }
         typedAddress = address
-        if let address, TypedAddress.isAddress(address) || (settings.current.valueConversion
-            && CodeValue.isTypedCode(address, readsAsKana: composition.pending.isEmpty && !composition.kana.contains { $0.isASCII && $0.isLetter })) {
-            // メールアドレスや URL の形か，16 進数・色の値の形(0xff・#ff8800)になった．かなにせず，打ったとおりの文字を読みにする
+        if let address, TypedAddress.isAddress(address) || isTypedCode(address) {
+            // メールアドレスや URL の形か，16 進数・色の値・数字の混ざる名前の形(0xff・#ff8800・utf8)になった．かなにせず，打ったとおりの文字を読みにする
+            typedCodeReading = address.hasPrefix("#") ? composition : nil
             composition = newComposition()
             composition.insertLiteral(address, rawKey: nil)
             // 変換しない(英語の語の辞書の書き方「HTTPS」などにしない)．見えているとおりに確定する
@@ -2222,6 +2228,39 @@ public final class InputSession {
             typedShortcode = tracked + String(character)
         }
         return result
+    }
+
+    /// 打ったキーの並びが，16 進数・色の値・数字の混ざる名前か．今の組み立て中の文字と比べて，かなにならない英字が残るものだけを名前とみなす
+    private func isTypedCode(_ typed: String) -> Bool {
+        // 数字や英字を全角で入れる設定のときは，設定の幅のまま入れる
+        guard settings.current.numberWidth != .fullwidth, settings.current.alphabetWidth != .fullwidth else { return false }
+        let readsAsKana = composition.pending.isEmpty && !composition.kana.contains { $0.isASCII && $0.isLetter }
+        guard CodeValue.isTypedCode(typed, readsAsKana: readsAsKana) else { return false }
+        // もう打ったとおりになっている名前(「mp3」)は，今までどおり変換できるままにする
+        return typed.hasPrefix("#") || typed.lowercased().hasPrefix("0x") || composition.displayReading != typed
+    }
+
+    /// 打ったとおりに入れた色の値(typed)に，次の文字を足す前の用意．色の値の形でなくなるなら true
+    /// - 足しても色の値の形なら，ふつうに読んだ組み立て中の文字に戻す(足したあとにもう一度見分ける)
+    /// - 英字を足すと形に合わず，日本語や英単語のタグの途中だったと分かったら(「#10d」+「o」，「#feedb」+「l」)，ふつうの読みに戻す
+    /// - そのほかは，色の値を打ったとおりに残す(「#ff8800」+「w」)
+    private func resumeTypedColor(_ typed: String?, before character: Character) -> Bool {
+        defer { typedCodeReading = nil }
+        guard let typed, let reading = typedCodeReading, heldLiteral != nil else { return false }
+        guard character.isASCII, character.isLetter || character.isNumber else { return true }
+        composition = reading
+        typedLiteral = nil
+        heldReading = nil
+        if character.isHexDigit, typed.count < CodeValue.maximumColorLength { return false }
+        var continued = reading
+        if character.isLetter { continued.insertRomaji(character) }
+        guard continued.kana.contains(where: { $0.isASCII && $0.isLetter }), let length = CodeValue.colorLength(in: typed) else { return true }
+        composition = newComposition()
+        composition.insertLiteral(String(typed.prefix(length)), rawKey: nil)
+        for key in typed.dropFirst(length) {
+            if key.isLetter { composition.insertRomaji(key) } else { composition.insertLiteral(String(key), rawKey: nil) }
+        }
+        return true
     }
 
     /// 打っているキーをメールアドレスや URL として見分けるか．ローマ字入力のときだけ(かな入力のキーはかな，EN 入力は英字をそのまま入れる)
@@ -3258,6 +3297,7 @@ public final class InputSession {
         lastLive = nil
         sentenceKeptInConversion = nil
         typedLiteral = nil
+        typedCodeReading = nil
         lastPrefix = nil
         lastPieces = nil
         correctionPending = false

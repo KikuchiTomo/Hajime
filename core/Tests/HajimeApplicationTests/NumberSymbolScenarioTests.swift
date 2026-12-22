@@ -70,13 +70,47 @@ struct NumberSymbolScenarioTests {
 
     /// 英語の語の辞書の書き方のように，打ったとおりと違う書き方を 1 番目に返す変換器(「https」→「HTTPS」)
     private func recasingHarness(_ keys: String, _ presentation: CandidatePresentation) -> Harness {
+        // 既定の設定で確かめる(単位・進数・色の値の候補を出す設定をオンにすると，まっさらな設定との違いを見落とす)
         var settings = DefaultSettings.settings
-        settings.valueConversion = true
         settings.candidatePresentation = presentation
         return Harness(converter: FakeConverter([keys: [(keys.uppercased(), nil), ("全角", nil)]]), settings: settings)
     }
 
     nonisolated static let literals = ["https://example.com/path?q=1", "http://example.com", "www.example.com", "tanaka@example.com", "0xff", "#ff8800"]
+
+    @Test("R-28: 既定の設定で 1 打ずつ打ったとき，途中のどの表示にも促音を出さず，打ち終わりは打ったとおり．打鍵が止まっても，Space を押しても変わらない", arguments: [
+        "0xf", "0xff", "0x1F", "#fff", "#f80", "#00f", "#ff8800", "#00ff00", "#ff880080", "#ff8800aa",
+        "10mm", "7ff", "2xx", "1ddk", "2ldk", "3ds", "4k", "1f", "2d", "v2", "b2b", "mp3", "h264", "k8s",
+        "utf8", "web3", "usb3", "ec2", "es6", "ipv4", "arm64", "a1b2c3", "r2d2",
+    ])
+    func typedCodeStepByStep(keys: String) {
+        let harness = Harness(converter: FakeConverter())
+        for key in keys {
+            harness.type(String(key))
+            #expect(!harness.marked.text.contains { "っッ".contains($0) }, "\(harness.marked.text)")
+        }
+        #expect(harness.marked.text == keys)
+        harness.pause()
+        #expect(harness.marked.text == keys)
+        harness.press(.space)
+        #expect(harness.marked.text == keys)
+        harness.press(.enter)
+        #expect(harness.committed == keys)
+    }
+
+    @Test("R-28: 数字や「#」のあとの日本語は，今までどおり読む", arguments: [
+        ("#kyou", "＃きょう"), ("#10dai", "＃10だい"), ("#10do", "＃10ど"), ("#dabada", "＃だばだ"), ("#cafe", "＃かふぇ"), ("#3dayo", "＃3だよ"),
+        ("1kkai", "1っかい"), ("10ppunn", "10っぷん"), ("5ggakkou", "5っがっこう"), ("404tte", "404って"), ("hon3satu", "ほん3さつ"), ("a4yousi", "あ4ようし"),
+        ("ff14", "ff14"), ("ss1", "ss1"), ("id_ff", "いd＿ff"), ("kyouhav2", "きょうはv2"), ("0xffwo", "0xffを"), ("utf8de", "utf8で"),
+        ("#ff8800wo", "#ff8800を"), ("#ff8800desu", "#ff8800です"), ("#ff8800do", "#ff8800ど"), ("#f80no", "#f80の"),
+    ])
+    func japaneseAfterCode(keys: String, text: String) {
+        var settings = DefaultSettings.settings
+        settings.liveConversion = false
+        let harness = Harness(converter: FakeConverter(), settings: settings)
+        harness.type(keys)
+        #expect(harness.marked.text == text)
+    }
 
     @Test("R-28: 打ったとおりに入れたアドレス・16 進数・色の値は，Space を押しても字を変えず，Enter で打ったとおりに確定する",
           arguments: literals, [CandidatePresentation.automatic, .list])
