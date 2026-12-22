@@ -326,8 +326,7 @@ pub fn open(
     });
     if let Some(directory) = options.snapshots {
         with_wizard(|wizard| wizard.write_snapshots(&directory));
-        ffi::destroy(window);
-        // 開いたウィンドウは無い(呼ぶ側は，メッセージを待たずに終える)
+        // ウィンドウは見せていないので，呼ぶ側はメッセージを待たずに，このままプロセスを終える
         return None;
     }
     // 最初の 1 枚を描いてから出す(白いフレームを見せない)
