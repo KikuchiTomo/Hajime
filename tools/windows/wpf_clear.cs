@@ -253,7 +253,7 @@ static class Program {
                 var process = find(); if (process == null) { Console.WriteLine("まとめ\tedge の窓が見つかりません"); break; }
                 SetForegroundWindow(process.MainWindowHandle); Thread.Sleep(300); Press(0x74); Thread.Sleep(2500);
                 bool usesIme = mode.StartsWith("edge-");
-                gap = interval; Type("kyouhaiitenkidesune"); if (usesIme) Press(0x0D); Press(0x09); Type(expected); gap = -1; Thread.Sleep(3000);
+                gap = interval; Type("kyouhaiitenkidesune"); if (usesIme) Press(0x0D); Press(0x09); Type(expected); gap = -1; Thread.Sleep(limited ? 25000 : 3000);
                 process = find(); string title = process == null ? "(窓が無い)" : process.MainWindowTitle;
                 if (!title.Contains("a=" + (usesIme ? "今日はいい天気ですね" : "kyouhaiitenkidesune") + " b=" + expected.Length + " same")) { bad++; Console.WriteLine("  " + i + "\t" + title); }
                 Console.Out.Flush();
