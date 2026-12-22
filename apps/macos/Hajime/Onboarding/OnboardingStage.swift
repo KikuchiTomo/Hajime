@@ -172,7 +172,7 @@ struct OnboardingStageView: View {
             self.panel(panel, frame: frame, layout: layout)
                 .modifier(Rise(lift: isDrawing(panel) ? Size.enterLift : Space.group, duration: isDrawing(panel) ? Motion.screenOpen : Motion.panelOpen,
                                reducesMotion: model.reducesMotion))
-                .id(model.playback.panelChange)
+                .id([model.playCount, model.playback.panelChange, model.playback.isStill ? model.playback.index ?? 0 : 0])
         }
         .frame(width: Size.stageWidth, height: Size.height, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
@@ -191,7 +191,9 @@ struct OnboardingStageView: View {
     }
 
     @ViewBuilder private func panel(_ panel: OnboardingPanel?, frame: OnboardingFrame, layout: OnboardingStageLayout) -> some View {
-        let mode = model.shown("showsModeIndicator") == .bool(true) && !layout.hidesPaper ? model.playback.modeLabel : nil
+        // 入力モードの表示を選ぶページのほかでは，切り替わったことが分かるように，設定によらず出す(オフなら macOS の表示が出る)
+        let showsMode = model.page.set?.contains("showsModeIndicator") != true || model.shown("showsModeIndicator") == .bool(true)
+        let mode = showsMode && !layout.hidesPaper ? model.playback.modeLabel : nil
         ZStack(alignment: .topLeading) {
             if case .drawing(let drawing)? = panel {
                 // 切り替えキーの絵は，入力欄の下に出るモード表示の分だけ下げる
@@ -578,6 +580,7 @@ private struct OnboardingTrial: View {
                 .font(Font(OnboardingStageLayout.font))
                 .autocorrectionDisabled()
                 .scrollContentBackground(.hidden)
+                .scrollIndicators(.never)
                 .padding(.horizontal, Space.group)
                 .padding(.vertical, Size.cardPadding)
                 .frame(height: Size.fieldHeight * 2)
