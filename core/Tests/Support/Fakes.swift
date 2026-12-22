@@ -128,8 +128,10 @@ public final class FakeConverter: KanaKanjiConverting {
         if defers(reading) { return [] }
         requests.append((reading, typing))
         return ((typing ? typingTable[reading] : nil) ?? table[reading] ?? []).enumerated().map { index, entry in
-            Candidate(text: entry.text, readingCount: entry.readingCount ?? reading.count, origin: .engine(id: index), score: scores[reading] ?? 0,
-                      trailingWord: trailingWords[entry.text], words: candidateWords[entry.text] ?? [])
+            var candidate = Candidate(text: entry.text, readingCount: entry.readingCount ?? reading.count, origin: .engine(id: index), score: scores[reading] ?? 0,
+                                      trailingWord: trailingWords[entry.text], words: candidateWords[entry.text] ?? [])
+            candidate.isLearned = learnedTexts.contains(entry.text)
+            return candidate
         }
     }
 
@@ -137,6 +139,14 @@ public final class FakeConverter: KanaKanjiConverting {
     public var words: [String: [Candidate.Word]] = [:]
     public var languageModelScores: [String: Double] = [:]
     public var predictionTexts: [String: [String]] = [:]
+    /// 辞書だけを引いた候補(文節の先頭の語を選び直すときに使う)．無い読みは candidates と同じ
+    public var dictionaryTable: [String: [String]] = [:]
+    public func dictionaryCandidates(for reading: String) -> [Candidate] {
+        dictionaryTable[reading]?.enumerated().map { Candidate(text: $0.element, readingCount: reading.count, origin: .engine(id: 5000 + $0.offset)) }
+            ?? candidates(for: reading)
+    }
+    /// 前に選んで学習した語の表記
+    public var learnedTexts: Set<String> = []
     public func segmentationWords(for reading: String) -> [Candidate.Word] { words[reading] ?? [] }
     /// 辞書に 1 語としてある語の表記
     public var listedWords: Set<String> = []

@@ -36,6 +36,8 @@ public protocol KanaKanjiConverting: AnyObject {
     func segmentCandidates(for reading: String) -> [Candidate]
     /// 文脈を見ない辞書の変換の候補(Zenzai を使わない)．短い読みの語を文脈なしで並べるときに使う(文節の先頭の語の選び直しなど)
     func dictionaryCandidates(for reading: String) -> [Candidate]
+    /// 読みの全体が，利用者が登録した語(ユーザー辞書・リンクした辞書)の読みと同じか
+    func hasRegisteredWord(for reading: String) -> Bool
     /// 読みとしてのもっともらしさ(大きいほどよい)．候補を作らずに点数だけを求める軽い変換で計る．
     /// 英単語の見分けや打ち間違いの見直しで，読みどうしを比べるのに使う
     func plausibility(of reading: String) -> Double
@@ -151,6 +153,7 @@ extension KanaKanjiConverting {
     public func performDeferredConversion() {}
     public func predictions(for reading: String) -> [Candidate] { [] }
     public func dictionaryCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
+    public func hasRegisteredWord(for reading: String) -> Bool { false }
     public func segmentCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }
     public func setAuxiliaryWords(_ words: [AuxiliaryWord]) {}
     public func setApplication(_ identifier: String?) {}

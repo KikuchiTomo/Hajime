@@ -28,6 +28,37 @@ struct RegisteredWordEngineFuzzTests {
         ("にっぽう", "日報 {date}", "nippou"), ("えも", "😀👨‍👩‍👧よろしくお願い🍺", "emo"), ("き", "木", "ki"), ("でくだ", "でくださいませお客様", "dekuda"), ("ほげり", "ホゲリー・データ，お願い", "hogeri"),
     ]
 
+    @Test("登録した読みを全部打って Space を押すと，どの品詞でも，登録した語がツリーでも一覧でも 1 番目に出る", arguments: WordClass.allCases)
+    func registeredFirst(wordClass: WordClass) throws {
+        let model = try ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-order-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "order", zenzai: model)
+        let words = [("だいに", "第二会議室", "daini"), ("めあど", "taro@example.com", "meado"), ("おつ", "お疲れさまでした", "otu"), ("こうの", "河野太郎", "kouno"),
+                     ("ばんけん", "番犬クラブ", "bankenn"), ("きょう", "京都支社", "kyou")]
+        var settings = DefaultSettings.settings
+        settings.userDictionary = words.map { UserDictionaryEntry(reading: $0.0, word: $0.1, wordClass: wordClass) }
+        for presentation in [settings.candidatePresentation, .list] {
+            settings.candidatePresentation = presentation
+            engine.apply(settings)
+            let store = FakeSettings(settings)
+            for (_, word, keys) in words {
+                let converter = SupplementedConverter(engine.makeSession(), settings: store, calendar: FakeCalendar())
+                let session = InputSession(converter: converter, lexicon: FakeLexicon(), settings: store)
+                for key in keys { _ = session.handle(KeyEvent(.character(key)), context: InputContext()) }
+                let actions = session.handle(KeyEvent(.space), context: InputContext()).actions
+                let shown = actions.compactMap { action -> [String]? in
+                    switch action {
+                    case .showLattice(let panel): panel.columns.first(where: \.isFocused)?.alternatives
+                    case .showCandidates(let panel): panel.entries.map(\.text)
+                    default: nil
+                    }
+                }.last
+                #expect(shown?.first == word, "\(presentation) \(keys): \(shown?.prefix(5) ?? [])")
+            }
+        }
+    }
+
     @Test("どの品詞・どの登録のしかたでも，単独と文の中の変換と文節の操作で落ちない", arguments: WordClass.allCases)
     func survives(wordClass: WordClass) throws {
         // 本物の Zenzai があれば使う(Zenzai が書き換えた文は，語の並びが違う)

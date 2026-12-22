@@ -3240,6 +3240,7 @@ public final class InputSession {
             : scorer.scores(of: question.texts, reading: reading, before: "", after: "") else { return question.candidates }
         let table = Dictionary(zip(question.texts, values), uniquingKeysWith: { first, _ in first })
         return CandidateReranking.reranked(question.candidates, adding: question.additions, readingCount: reading.count, keeping: question.ranked) { table[$0] ?? nil }
+            .placesRestored(from: question.candidates)
     }
 
     /// 一覧の候補と，並べ替えるのに採点する表記．並べ替えないときは表記が空
@@ -3464,6 +3465,7 @@ public final class InputSession {
             annotations += [nil, PanelBuilder.asTypedNote]
         }
         var listed = listCandidates(for: composition.conversionReading)
+        let ordered = listed
         // 文節を 1 か所だけ替えた文を，エンジンの文全体の候補と交互に並べる(一覧では文節を選び直せないため)
         if settings.current.listSegmentAlternatives, corrector.active == nil, !readingCorrector.isApplied {
             var builder = listLatticeBuilder
@@ -3503,6 +3505,8 @@ public final class InputSession {
         if let kept = sentenceKeptInConversion, kept.reading == composition.conversionReading, listed.first?.text != kept.candidate.text {
             listed = [listed.first { $0.text == kept.candidate.text } ?? kept.candidate] + listed.filter { $0.text != kept.candidate.text }
         }
+        // 登録した語とコマンドは，見えていた文を先頭に置いたあとも，決まった位置に出す
+        listed = listed.placesRestored(from: ordered)
         for candidate in listed where !candidates.contains(where: { $0.text == candidate.text }) {
             candidates.append(candidate)
             annotations.append(nil)
