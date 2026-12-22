@@ -435,7 +435,12 @@ fn adapt(list: Vec<Frame>, page: &Page, get: Get) -> Vec<Frame> {
                     && first == Some(segments[focus].text.as_str())
                     && previous != Some(false)
                     && !frame.keys.iter().any(|key| key == "Down");
-                if segments.len() == 1 && !reading.is_empty() && reading.chars().all(is_hiragana) {
+                // 本物の文字種(v)が書いてあれば，そのまま使う
+                if !panel.contains_key("v")
+                    && segments.len() == 1
+                    && !reading.is_empty()
+                    && reading.chars().all(is_hiragana)
+                {
                     panel.insert("v".into(), serde_json::json!([reading, katakana(&reading)]));
                 }
                 panel.insert("k".into(), "tree".into());

@@ -7,10 +7,15 @@ use super::{Guide, Page, SettingKind};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// 入力モードの切り替えキー(無変換キーと変換キーで分けるか，1 つのキーで切り替えるか)
+/// 入力モードの切り替えキー．値は SWITCH_… のどれか
 pub const SWITCH: &str = "@switch";
+/// 無変換キーで英数入力，変換キーで日本語入力
 pub const SWITCH_SEPARATE: &str = "separate";
+/// 半角/全角キーだけ(ほかの切り替え方でも使える)
 pub const SWITCH_SINGLE: &str = "single";
+/// 左 Alt キーで英数入力，右 Alt キーで日本語入力
+pub const SWITCH_ALT: &str = "alt";
+pub const SWITCH_CTRL_SPACE: &str = "ctrlSpace";
 /// キー設定のプリセット
 pub const PRESET: &str = "@keymapPreset";
 const KEYMAP: &str = "keymap";
@@ -65,7 +70,7 @@ impl Values {
             return Some(value.clone());
         }
         match name {
-            SWITCH => Some(switch_style(read.value(KEYMAP))),
+            SWITCH => Some(json!(switch_style(read.value(KEYMAP)))),
             PRESET => self.preset.as_ref().map(|preset| json!(preset)),
             name => read.value(name).cloned(),
         }
@@ -74,7 +79,7 @@ impl Values {
     /// 製品の既定(core の DefaultSettings)．「推奨設定で開始」で選び，選択肢に「既定」と付ける
     pub fn default_value(read: &dyn Read, name: &str) -> Option<Value> {
         match name {
-            SWITCH => Some(switch_style(read.default_value(KEYMAP))),
+            SWITCH => Some(json!(switch_style(read.default_value(KEYMAP)))),
             PRESET => None,
             name => read.default_value(name).cloned(),
         }
@@ -129,7 +134,7 @@ impl Values {
         let mut changes = match name {
             SWITCH => vec![(
                 KEYMAP.to_string(),
-                with_switch(read.value(KEYMAP), value.as_str() == Some(SWITCH_SEPARATE)),
+                with_switch(read.value(KEYMAP), value.as_str().unwrap_or(SWITCH_SINGLE)),
             )],
             // テーマを選んだらカスタムテーマを外す
             THEME => vec![
@@ -171,14 +176,17 @@ impl Values {
         self.pending.clear();
     }
 
-    /// 「推奨設定で開始」: 基本の設定の項目をすべて製品の既定にする
-    pub fn choose_recommended(&mut self, read: &dyn Read, guide: &Guide) {
+    /// 「推奨設定で開始」: 基本の設定の項目をすべて製品の既定にする．switch があれば，切り替えキーだけはそれにする
+    pub fn choose_recommended(&mut self, read: &dyn Read, guide: &Guide, switch: Option<&str>) {
         for page in &guide.pages[guide.chapter_pages(0)] {
             for name in &page.set {
                 if let Some(value) = Self::default_value(read, name) {
                     self.choose(name, value);
                 }
             }
+        }
+        if let Some(switch) = switch {
+            self.choose(SWITCH, json!(switch));
         }
     }
 
@@ -218,56 +226,67 @@ impl Values {
     }
 }
 
-/// キー設定の表の，入力モードの切り替え方
-fn switch_style(keymap: Option<&Value>) -> Value {
-    json!(if uses_separate_keys(keymap) {
-        SWITCH_SEPARATE
-    } else {
-        SWITCH_SINGLE
-    })
-}
+/// キー設定の表の行(状態・キー・操作)
+type KeyRow = (&'static str, &'static str, &'static str);
 
-/// 無変換キー・変換キーで分ける行．core の標準の表(KeymapPreset.standardPlatformRows)にも同じ行がある(状態を書いた行は いつでも の行に勝つ．
-/// 半角/全角キーの行は残すので，どちらの使い方でも半角/全角キーで切り替えられる)
-const SEPARATE_ROWS: [(&str, &str, &str); 2] = [
-    ("idle", "Muhenkan", "directMode"),
-    ("direct", "Henkan", "japaneseMode"),
+/// 切り替え方ごとの行．無変換キー・変換キーの行は，core の標準の表(KeymapPreset.standardPlatformRows)にもある．
+/// 状態を書いた行は「いつでも」の行に勝つので，プリセットが入力中や変換中の Ctrl+Space に別の操作を割り当てていれば，それが残る．
+/// 半角/全角キーの行は変えないので，どの切り替え方でも半角/全角キーを使える
+const SWITCH_ROWS: [(&str, &[KeyRow]); 3] = [
+    (
+        SWITCH_SEPARATE,
+        &[
+            ("idle", "Muhenkan", "directMode"),
+            ("direct", "Henkan", "japaneseMode"),
+        ],
+    ),
+    (
+        SWITCH_ALT,
+        &[
+            ("idle", "LeftAlt", "directMode"),
+            ("direct", "RightAlt", "japaneseMode"),
+        ],
+    ),
+    (
+        SWITCH_CTRL_SPACE,
+        &[("anywhere", "Ctrl Space", "toggleMode")],
+    ),
 ];
 
-fn is_separate_row(row: &Value, (state, key, command): (&str, &str, &str)) -> bool {
-    row.get("state").and_then(Value::as_str) == Some(state)
-        && row.get("key").and_then(Value::as_str) == Some(key)
-        && row.get("command").and_then(Value::as_str) == Some(command)
+fn is_row(row: &Value, (state, key, command): KeyRow) -> bool {
+    let is = |name: &str, wanted: &str| row.get(name).and_then(Value::as_str) == Some(wanted);
+    is("state", state) && is("key", key) && is("command", command)
 }
 
-/// キー設定の表に，無変換キー・変換キーで分ける行があるか
-pub fn uses_separate_keys(keymap: Option<&Value>) -> bool {
+/// キー設定の表の，入力モードの切り替え方
+pub fn switch_style(keymap: Option<&Value>) -> &'static str {
     let rows = keymap.and_then(Value::as_array);
-    SEPARATE_ROWS
+    let has = |wanted| rows.is_some_and(|rows| rows.iter().any(|row| is_row(row, wanted)));
+    SWITCH_ROWS
         .iter()
-        .all(|wanted| rows.is_some_and(|rows| rows.iter().any(|row| is_separate_row(row, *wanted))))
+        .find(|(_, wanted)| wanted.iter().all(|wanted| has(*wanted)))
+        .map_or(SWITCH_SINGLE, |(style, _)| style)
 }
 
-/// キー設定の表から分ける行を外し，separate なら表の最後に足す(ほかの行は変えない)
-pub fn with_switch(keymap: Option<&Value>, separate: bool) -> Value {
+/// キー設定の表を style の切り替え方にする．ほかの切り替え方の行を外し，style の行を最後に足す(切り替えのほかの行は変えない)
+pub fn with_switch(keymap: Option<&Value>, style: &str) -> Value {
     let mut rows: Vec<Value> = keymap
         .and_then(Value::as_array)
         .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|row| {
-            !SEPARATE_ROWS
-                .iter()
-                .any(|wanted| is_separate_row(row, *wanted))
-        })
-        .collect();
-    if separate {
-        rows.extend(
-            SEPARATE_ROWS.iter().map(
-                |(state, key, command)| json!({"state": state, "key": key, "command": command}),
-            ),
-        );
-    }
+        .unwrap_or_default();
+    rows.retain(|row| {
+        !SWITCH_ROWS
+            .iter()
+            .flat_map(|(_, wanted)| wanted.iter())
+            .any(|wanted| is_row(row, *wanted))
+    });
+    rows.extend(
+        SWITCH_ROWS
+            .iter()
+            .filter(|(name, _)| *name == style)
+            .flat_map(|(_, rows)| rows.iter())
+            .map(|(state, key, command)| json!({"state": state, "key": key, "command": command})),
+    );
     Value::Array(rows)
 }
 
@@ -336,7 +355,7 @@ mod tests {
                 ("candidatePresentation", json!("automatic")),
                 ("theme", json!("automatic")),
                 ("checksForUpdates", json!(false)),
-                ("keymap", with_switch(Some(&enter), true)),
+                ("keymap", with_switch(Some(&enter), SWITCH_SEPARATE)),
             ]),
         }
     }
@@ -377,10 +396,19 @@ mod tests {
         let (path, keymap) = &changes[0];
         assert_eq!(path, "keymap");
         assert_eq!(keymap.as_array().unwrap().len(), 3);
-        assert!(uses_separate_keys(Some(keymap)));
+        assert_eq!(switch_style(Some(keymap)), SWITCH_SEPARATE);
         // 2 度足しても重ならず，外すと元の表に戻る
-        assert_eq!(&with_switch(Some(keymap), true), keymap);
-        assert_eq!(with_switch(Some(keymap), false), read.current["keymap"]);
+        assert_eq!(&with_switch(Some(keymap), SWITCH_SEPARATE), keymap);
+        assert_eq!(
+            with_switch(Some(keymap), SWITCH_SINGLE),
+            read.current["keymap"]
+        );
+        // 選び直すと，前の切り替え方の行は外れる
+        for (style, count) in [(SWITCH_ALT, 3), (SWITCH_CTRL_SPACE, 2)] {
+            let changed = with_switch(Some(keymap), style);
+            assert_eq!(switch_style(Some(&changed)), style);
+            assert_eq!(changed.as_array().unwrap().len(), count);
+        }
     }
 
     #[test]
@@ -388,7 +416,7 @@ mod tests {
         let read = table();
         let guide = Guide::load().unwrap();
         let mut values = Values::default();
-        values.choose_recommended(&read, &guide);
+        values.choose_recommended(&read, &guide, None);
         let paths: Vec<String> = values
             .pending_changes(&read)
             .into_iter()
@@ -456,7 +484,10 @@ mod tests {
     fn 切り替えキーの既定は標準の表と同じ() {
         let sample: Value =
             serde_json::from_str(include_str!("../../fixtures/sample.json")).unwrap();
-        assert!(uses_separate_keys(sample["defaults"].get(KEYMAP)));
+        assert_eq!(
+            switch_style(sample["defaults"].get(KEYMAP)),
+            SWITCH_SEPARATE
+        );
         assert_eq!(
             Values::default_value(&table(), SWITCH),
             Some(json!(SWITCH_SEPARATE))

@@ -79,9 +79,10 @@ pub(super) fn key_matches(name: &str, key: u16) -> bool {
         ("Tab", &[0x09]),
         ("Enter", &[0x0D]),
         ("CapsLock", &[0x14, 0xF0]),
-        // 変換・無変換・半角/全角(日本語のキーボード)．1 つのキーで切り替えるときは，どちらも半角/全角
-        ("toJa", &[0x1C, 0x19, 0xF3, 0xF4]),
-        ("toEn", &[0x1D, 0x19, 0xF3, 0xF4]),
+        // 変換・無変換・半角/全角(日本語のキーボード)．1 つのキーで切り替えるときは，どちらも半角/全角．
+        // 日本語のキーの無いキーボードでは，Alt か Ctrl+Space
+        ("toJa", &[0x1C, 0x19, 0xF3, 0xF4, 0x12, 0x20]),
+        ("toEn", &[0x1D, 0x19, 0xF3, 0xF4, 0x12, 0x20]),
         ("HZ", &[0x19, 0xF3, 0xF4]),
         ("変換", &[0x1C]),
         ("Esc", &[0x1B]),
@@ -637,9 +638,9 @@ impl Wizard {
         let Some(frame) = self.awaited().or_else(|| self.frames.get(self.frame)) else {
             return vec![];
         };
-        let single = self.shown(values::SWITCH) == Some(json!(values::SWITCH_SINGLE));
+        let switch = self.switch();
         let (labels, small): (Vec<String>, bool) = if !frame.keys.is_empty() {
-            let label = |key: &String| self.guide.key_label(key, single).to_string();
+            let label = |key: &String| self.guide.key_label(key, &switch).to_string();
             (frame.keys.iter().map(label).collect(), false)
         } else if let Some(typed) = &frame.typed {
             let label = |key: &str| {

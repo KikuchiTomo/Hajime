@@ -301,7 +301,7 @@ impl Wizard {
                 let keys: Vec<&str> = operation
                     .key
                     .split('+')
-                    .map(|key| self.guide.key_label(key, false))
+                    .map(|key| self.guide.key_label(key, values::SWITCH_SEPARATE))
                     .collect();
                 text.push_str(&format!(" {} {}", keys.join("+"), operation.text));
             }

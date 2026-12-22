@@ -47,6 +47,7 @@ pub struct Texts {
     pub operations: String,
     pub related: String,
     pub is_default: String,
+    pub is_recommended: String,
     pub edit_in: String,
     pub pages: String,
     pub seen: String,
@@ -140,6 +141,9 @@ pub struct Setting {
     pub label: String,
     #[serde(default)]
     pub options: Vec<SettingOption>,
+    /// キーボードによって出す選択肢(offer で options に入れる)
+    #[serde(default)]
+    pub extra: Vec<SettingOption>,
     #[serde(default)]
     pub min: f64,
     #[serde(default)]
@@ -301,6 +305,23 @@ impl Guide {
         serde_json::from_str(&source)
     }
 
+    /// name の選択肢を，values の順の，values にあるものだけにする
+    pub fn offer(&mut self, name: &str, values: &[&str]) {
+        let Some(setting) = self.settings.get_mut(name) else {
+            return;
+        };
+        let all: Vec<SettingOption> = setting
+            .options
+            .iter()
+            .chain(&setting.extra)
+            .cloned()
+            .collect();
+        setting.options = values
+            .iter()
+            .filter_map(|value| all.iter().find(|option| option.value == *value).cloned())
+            .collect();
+    }
+
     pub fn page_index(&self, id: &str) -> Option<usize> {
         self.pages.iter().position(|page| page.id == id)
     }
@@ -345,7 +366,7 @@ impl Guide {
             if inside.contains('+') || inside == "Opt" {
                 let names: Vec<&str> = inside
                     .split('+')
-                    .map(|key| self.key_label(key, false))
+                    .map(|key| self.key_label(key, values::SWITCH_SEPARATE))
                     .collect();
                 out.push_str(&names.join("+"));
             } else {
@@ -371,12 +392,16 @@ impl Guide {
             .collect()
     }
 
-    /// キーキャップに出すキーの名前(Windows と Linux)．single なら入力モードを 1 つのキーで切り替える
-    pub fn key_label<'a>(&'a self, key: &'a str, single: bool) -> &'a str {
+    /// キーキャップに出すキーの名前(Windows と Linux)．switch は入力モードの切り替え方(values の SWITCH_…)
+    pub fn key_label<'a>(&'a self, key: &'a str, switch: &str) -> &'a str {
         let find = |table: &str| self.keys.get(table).and_then(|names| names.get(key));
-        single
-            .then(|| find("winSingle"))
-            .flatten()
+        let table = match switch {
+            values::SWITCH_SINGLE => "winSingle",
+            values::SWITCH_ALT => "winAlt",
+            values::SWITCH_CTRL_SPACE => "winCtrlSpace",
+            _ => "win",
+        };
+        find(table)
             .or_else(|| find("win"))
             .or_else(|| find("common"))
             .map_or(key, String::as_str)
@@ -400,16 +425,33 @@ mod tests {
     }
 
     #[test]
+    fn 切り替えキーの選択肢は出すものだけを順に並べる() {
+        let mut guide = Guide::load().unwrap();
+        let values = |guide: &Guide| -> Vec<String> {
+            let options = &guide.settings[values::SWITCH].options;
+            options.iter().map(|option| option.value.clone()).collect()
+        };
+        assert_eq!(values(&guide), ["separate", "single"]);
+        guide.offer(values::SWITCH, &["alt", "ctrlSpace", "single"]);
+        assert_eq!(values(&guide), ["alt", "ctrlSpace", "single"]);
+    }
+
+    #[test]
     fn 埋め込んだデータを読める() {
         let guide = Guide::load().unwrap();
         assert_eq!(guide.chapters.len(), 11);
         assert_eq!(guide.pages.len(), 76);
         assert_eq!(guide.chapter_pages(0), 0..8);
         assert_eq!(guide.chapter_of(8), 1);
-        assert_eq!(guide.key_label("toJa", false), "変換");
-        assert_eq!(guide.key_label("toJa", true), "半角/全角");
-        assert_eq!(guide.key_label("Down", false), "↓");
-        assert_eq!(guide.key_label("Enter", false), "Enter");
+        assert_eq!(guide.key_label("toJa", values::SWITCH_SEPARATE), "変換");
+        assert_eq!(guide.key_label("toJa", values::SWITCH_SINGLE), "半角/全角");
+        assert_eq!(guide.key_label("toJa", values::SWITCH_ALT), "右 Alt");
+        assert_eq!(
+            guide.key_label("toEn", values::SWITCH_CTRL_SPACE),
+            "Ctrl + Space"
+        );
+        assert_eq!(guide.key_label("Down", values::SWITCH_SEPARATE), "↓");
+        assert_eq!(guide.key_label("Enter", values::SWITCH_SEPARATE), "Enter");
     }
 
     #[test]

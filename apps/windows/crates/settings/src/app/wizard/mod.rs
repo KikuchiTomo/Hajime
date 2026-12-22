@@ -206,8 +206,10 @@ struct Wizard {
     input_state: InputState,
     /// 入力ソースに足せなかった
     input_failed: bool,
-    /// 日本語を打てないことの案内を見せたか
+    /// 終える前の案内(日本語を打てないことと，勧める切り替えキー)を見せたか
     input_shown: bool,
+    /// 製品の既定のキーがキーボードに無いときに勧める，入力モードの切り替えキー
+    recommended_switch: Option<&'static str>,
     started: Instant,
 }
 
@@ -234,7 +236,10 @@ pub fn open(
     connect: fn(&Timing) -> Option<Store>,
     options: Options,
 ) -> Option<Window> {
-    let guide = Rc::new(Guide::load().ok()?);
+    let mut guide = Guide::load().ok()?;
+    let choices = options.input.switch_choices();
+    guide.offer(values::SWITCH, &choices.values);
+    let guide = Rc::new(guide);
     ffi::register_class(CLASS, Some(procedure), false);
     let window = ffi::create(
         WINDOW_EX_STYLE::default(),
@@ -315,6 +320,7 @@ pub fn open(
         trial: trial::Trial::new(&theme),
         input_state: options.input.state(),
         input: options.input,
+        recommended_switch: choices.recommended,
         input_failed: false,
         input_shown: false,
         started: options.started,
@@ -471,12 +477,19 @@ impl Wizard {
     fn use_model(&mut self, model: Option<Model>) {
         self.model = model;
         self.find_preset();
+        // 初めての設定では，勧めるキーを選んでおく(済んでいれば，今のキーのまま)
+        if let Some(switch) = self.recommended_switch {
+            let first = self.offline || !ffi::setup_completed();
+            if self.model.is_some() && first {
+                self.values.choose(values::SWITCH, json!(switch));
+            }
+        }
     }
 
     /// 今のキー設定の表と同じプリセットを調べる(切り替えキーの行は，プリセットの違いに数えない)
     fn find_preset(&mut self) {
         self.values.preset = self.model.as_ref().and_then(|model| {
-            let current = values::with_switch(model.value("keymap"), false);
+            let current = values::with_switch(model.value("keymap"), values::SWITCH_SINGLE);
             crate::strings::keys::PRESETS
                 .iter()
                 .find(|(preset, _)| {
@@ -485,7 +498,9 @@ impl Wizard {
                         .read_keymap_preset(preset)
                         .ok()
                         .and_then(|fields| fields.get("keymap").cloned())
-                        .is_some_and(|keymap| values::with_switch(Some(&keymap), false) == current)
+                        .is_some_and(|keymap| {
+                            values::with_switch(Some(&keymap), values::SWITCH_SINGLE) == current
+                        })
                 })
                 .map(|(preset, _)| (*preset).to_string())
         });
@@ -501,6 +516,9 @@ impl Wizard {
     /// ページの設定の名前(すぐ見せるもの，詳細設定の順)
     fn rows(&self) -> Vec<&str> {
         let page = self.current_page();
+        if page.kind == Some(PageKind::Ready) && self.guides_switch() {
+            return vec![values::SWITCH];
+        }
         page.set
             .iter()
             .chain(&page.more)
@@ -520,6 +538,13 @@ impl Wizard {
         self.value(name)
             .and_then(|value| value.as_f64())
             .unwrap_or(0.0)
+    }
+
+    /// 入力モードの切り替え方(見本のキーの名前に使う)
+    fn switch(&self) -> String {
+        self.shown(values::SWITCH)
+            .and_then(|value| value.as_str().map(str::to_string))
+            .unwrap_or_default()
     }
 
     fn is_on(&self, name: &str) -> bool {
@@ -555,12 +580,12 @@ impl Wizard {
         };
         if name == values::PRESET {
             // 切り替えキーの選び方は，プリセットを替えても残す
-            let separate = values::uses_separate_keys(model.value("keymap"));
+            let switch = values::switch_style(model.value("keymap"));
             let written = value
                 .as_str()
                 .is_some_and(|preset| super::actions::load_preset(model, preset).is_ok());
-            let kept = !separate || {
-                let keymap = values::with_switch(model.value("keymap"), true);
+            let kept = switch == values::SWITCH_SINGLE || {
+                let keymap = values::with_switch(model.value("keymap"), switch);
                 model.set("keymap", keymap).is_ok()
             };
             self.find_preset();
@@ -603,15 +628,24 @@ impl Wizard {
         self.seen.insert(index);
         if self.current_page().kind == Some(PageKind::Ready) {
             self.input_state = self.input.state();
-            self.input_shown |= self.input_state.needs_guide();
+            self.input_shown = true;
         }
         self.restart();
     }
 
-    /// 日本語をまだ打てない人が終えようとしたら，一度だけ，基本の設定の最後のページの案内を見せる．見せたら true
+    /// 切り替えキーを勧める環境で，そのページを見ていないか(基本の設定の最後のページで選べるようにする)
+    fn guides_switch(&self) -> bool {
+        self.recommended_switch.is_some()
+            && self
+                .guide
+                .page_index("switch")
+                .is_some_and(|page| !self.seen.contains(&page))
+    }
+
+    /// 日本語をまだ打てないか，切り替えキーを知らない人が終えようとしたら，一度だけ，基本の設定の最後のページの案内を見せる．見せたら true
     fn guides_input(&mut self) -> bool {
         self.input_state = self.input.state();
-        if self.input_shown || !self.input_state.needs_guide() {
+        if self.input_shown || !(self.input_state.needs_guide() || self.guides_switch()) {
             return false;
         }
         let ready = self
@@ -991,7 +1025,8 @@ impl Wizard {
             Target::Next => self.advance_page(),
             Target::Quick => {
                 if let Some(model) = &self.model {
-                    self.values.choose_recommended(model, &self.guide);
+                    self.values
+                        .choose_recommended(model, &self.guide, self.recommended_switch);
                     self.finish();
                 }
             }

@@ -138,6 +138,8 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
         public struct Scene: Sendable, Equatable, Decodable {
             public let when: [String: JSONValue]?
             public let steps: [[String: JSONValue]]
+            /// 変換した所から始まる場面で，そこまでに打ったキー(「syasinwotoru Space」)．画面には出さず，本物のエンジンと比べるテストだけが使う
+            public let from: String?
         }
 
         public let id: String

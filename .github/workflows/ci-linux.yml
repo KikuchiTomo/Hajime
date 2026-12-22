@@ -63,6 +63,8 @@ jobs:
       - run: make fetch-models
       - run: make test-debug-linux
       - run: make test-zenzai-linux
+      # 初期設定ウィザードの見本が，今のエンジンの結果と同じか．違えば make onboarding-scenes で書き直す
+      - run: make check-onboarding-scenes
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

@@ -174,6 +174,9 @@ impl Wizard {
                     y = self.note_part(&[note], y, width, &mut parts);
                 }
             }
+            if page.kind == Some(PageKind::Ready) && self.ready() && self.guides_switch() {
+                y = self.card_parts(0, values::SWITCH, y, width, &mut parts);
+            }
             let columns = 2;
             let tile = (width - gap) / columns as f32;
             for chapter in 1..self.guide.chapters.len() {
@@ -1246,14 +1249,22 @@ impl Wizard {
             Color::from(palette.text),
             TextLayout::LINE,
         );
-        let is_default = self
-            .model
-            .as_ref()
-            .is_some_and(|model| Values::default_value(model, &name) == Some(json!(option.value)));
-        if is_default {
+        // 勧めるキーがあるときは，製品の既定ではなく，それに印を付ける
+        let ui = &self.guide.ui;
+        let mark = match self.recommended_switch.filter(|_| name == values::SWITCH) {
+            Some(switch) => (option.value == switch).then_some(&ui.is_recommended),
+            None => self
+                .model
+                .as_ref()
+                .is_some_and(|model| {
+                    Values::default_value(model, &name) == Some(json!(option.value))
+                })
+                .then_some(&ui.is_default),
+        };
+        if let Some(mark) = mark {
             canvas.text(
                 line,
-                &self.guide.ui.is_default,
+                mark,
                 TextStyle::Caption,
                 Color::from(palette.text_secondary),
                 TextLayout::TRAILING,
@@ -1382,7 +1393,7 @@ impl Wizard {
             if position > 0 {
                 x += space::INLINE;
             }
-            let label = self.guide.key_label(key, false);
+            let label = self.guide.key_label(key, values::SWITCH_SEPARATE);
             let width = canvas.width(label, TextStyle::NavHeader).ceil() + space::GROUP * 2.0;
             let cap = Rect::new(x, y, width, height);
             canvas.fill_round(cap, part::TAG_RADIUS, Color::from(palette.control));

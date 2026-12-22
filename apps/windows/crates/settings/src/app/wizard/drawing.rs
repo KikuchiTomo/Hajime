@@ -446,7 +446,10 @@ impl Wizard {
 
     /// 入力モードを切り替えるキー(キーボードの左上と下の段)
     fn paint_switch_keys(&self, canvas: &mut dyn Canvas, source: &Value, area: Rect) {
-        let single = self.shown(values::SWITCH) == Some(json!(values::SWITCH_SINGLE));
+        let switch = self.switch();
+        let single = switch == values::SWITCH_SINGLE;
+        // Ctrl と Space の 2 つを押す
+        let chord = switch == values::SWITCH_CTRL_SPACE;
         let hit = text(source, "hit");
         let gap = board::CELL_GAP;
         let cell = board::CELL_SIZE;
@@ -461,23 +464,34 @@ impl Wizard {
                 .collect()
         };
         let mut top = row(wide, "1234567");
-        top[0].0 = self.guide.key_label("HZ", true).to_string();
+        // 半角/全角キーは，日本語のキーの無いキーボードには描かない
+        if single || switch == values::SWITCH_SEPARATE {
+            top[0].0 = self.guide.key_label("HZ", &switch).to_string();
+        }
         top[0].2 = single && !hit.is_empty();
         let mut tab = row(wide, "QWERTYU");
         tab[0].0 = "Tab".into();
-        let bottom = vec![
-            (
-                self.guide.key_label("toEn", false).to_string(),
-                wide,
-                !single && hit == "toEn",
-            ),
-            (String::new(), wide * 2.0 + gap, false),
-            (
-                self.guide.key_label("toJa", false).to_string(),
-                wide,
-                !single && hit == "toJa",
-            ),
-        ];
+        let bottom = if chord {
+            vec![
+                ("Ctrl".to_string(), wide, !hit.is_empty()),
+                ("Space".to_string(), wide * 2.0 + gap, !hit.is_empty()),
+                (String::new(), wide, false),
+            ]
+        } else {
+            vec![
+                (
+                    self.guide.key_label("toEn", &switch).to_string(),
+                    wide,
+                    !single && hit == "toEn",
+                ),
+                (String::new(), wide * 2.0 + gap, false),
+                (
+                    self.guide.key_label("toJa", &switch).to_string(),
+                    wide,
+                    !single && hit == "toJa",
+                ),
+            ]
+        };
         let rows = [top, tab, bottom];
         let width = |row: &[(String, f32, bool)]| -> f32 {
             row.iter().map(|(_, width, _)| width).sum::<f32>()

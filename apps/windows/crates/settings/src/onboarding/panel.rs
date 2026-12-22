@@ -28,6 +28,20 @@ pub enum Panel {
     Drawing(Value),
 }
 
+const PARTS_OF_SPEECH: [PartOfSpeech; 11] = [
+    PartOfSpeech::Noun,
+    PartOfSpeech::Verb,
+    PartOfSpeech::Adjective,
+    PartOfSpeech::AdjectivalNoun,
+    PartOfSpeech::Adverb,
+    PartOfSpeech::Prenominal,
+    PartOfSpeech::Conjunction,
+    PartOfSpeech::Interjection,
+    PartOfSpeech::Pronoun,
+    PartOfSpeech::Prefix,
+    PartOfSpeech::Suffix,
+];
+
 /// 場面の値と，キーの名前を引く先
 pub struct Context<'a> {
     pub guide: &'a Guide,
@@ -53,6 +67,14 @@ fn index(value: &Value, name: &str) -> Option<u32> {
         .and_then(|index| u32::try_from(index).ok())
 }
 
+/// index 番目の候補の札(ann)か説明(det)
+fn noted(source: &Value, name: &str, index: usize) -> Option<String> {
+    source
+        .get(name)
+        .and_then(|notes| notes.get(index.to_string()))
+        .map(key_text)
+}
+
 impl Context<'_> {
     fn on(&self, name: &str) -> bool {
         (self.get)(name).and_then(|value| value.as_bool()) == Some(true)
@@ -68,13 +90,16 @@ impl Context<'_> {
         (self.get)(name).as_ref().and_then(Value::as_str) == Some(wanted)
     }
 
+    /// 入力モードの切り替え方
+    fn switch(&self) -> String {
+        (self.get)(super::values::SWITCH)
+            .as_ref()
+            .map(key_text)
+            .unwrap_or_default()
+    }
+
     fn key(&self, key: &str) -> String {
-        self.guide
-            .key_label(
-                key,
-                self.is(super::values::SWITCH, super::values::SWITCH_SINGLE),
-            )
-            .to_string()
+        self.guide.key_label(key, &self.switch()).to_string()
     }
 
     fn hints(&self, panel: &Value) -> Option<Vec<KeyHint>> {
@@ -90,12 +115,12 @@ impl Context<'_> {
 
     /// 選んでいる語の意味(出さない設定の項目は入れない)
     fn meaning(&self, panel: &Value) -> Option<HomophoneNote> {
-        let mean = panel.get("mean")?;
+        let mean = panel.get("mean").filter(|_| self.on("homophoneNotes"))?;
         let part = text(mean, "pos");
         let limit = self.number("meaningSenseLimit").unwrap_or(u32::MAX) as usize;
         Some(HomophoneNote {
             word: text(mean, "w"),
-            part_of_speech: [PartOfSpeech::Verb, PartOfSpeech::Noun]
+            part_of_speech: PARTS_OF_SPEECH
                 .into_iter()
                 .find(|known| candidate_ui::strings::part_of_speech(*known) == part)
                 .filter(|_| self.on("showsPartOfSpeech")),
@@ -170,14 +195,14 @@ impl Context<'_> {
             .unwrap_or(u32::MAX)
             .max(selected + 1) as usize;
         let alternatives: Vec<String> = texts(source.get("a")).into_iter().take(limit).collect();
-        let total = alternatives.len() as u32;
+        // n は候補の全体の数．ページの位置の点に使う
+        let total = index(source, "n").unwrap_or(alternatives.len() as u32);
         let few = source.get("few").and_then(Value::as_bool) == Some(true) && level != "variant";
         let variants = if few { vec![] } else { texts(source.get("v")) };
-        let notes = |index: usize| {
-            source
-                .get("ann")
-                .and_then(|notes| notes.get(index.to_string()))
-                .map(key_text)
+        let notes = |name: &str| -> Vec<Option<String>> {
+            (0..alternatives.len())
+                .map(|index| noted(source, name, index))
+                .collect()
         };
         let columns = texts(source.get("seg"))
             .into_iter()
@@ -200,13 +225,19 @@ impl Context<'_> {
                 BranchColumn {
                     selected_alternative: (level != "variant" && total > 0)
                         .then_some(if level == "trunk" { 0 } else { selected }),
-                    alternative_notes: (0..alternatives.len()).map(notes).collect(),
+                    alternative_notes: notes("ann"),
+                    alternative_details: Some(notes("det")),
                     alternatives: alternatives.clone(),
                     variants: variants.clone(),
                     selected_variant: (level == "variant").then_some(selected),
                     is_focused: true,
                     is_uncertain,
                     homophone: self.meaning(source),
+                    usage_note: source.get("use").map(key_text),
+                    is_editing: source
+                        .get("edit")
+                        .and_then(Value::as_bool)
+                        .filter(|edits| *edits),
                     ..sample::column(&shown)
                 }
             })
@@ -220,9 +251,11 @@ impl Context<'_> {
             trunk_focused: (level.is_empty() || level == "trunk").then_some(true),
             collapses_variants: few.then_some(true),
             meaning_placement: Some(self.meaning_placement()),
-            detail: source.get("d").map(|detail| {
+            detail: if few {
+                None
+            } else {
                 self.detail(
-                    detail,
+                    source,
                     if level == "detail" {
                         alternatives.as_slice()
                     } else {
@@ -230,15 +263,17 @@ impl Context<'_> {
                     },
                     selected,
                 )
-            }),
+            },
+            collapses_detail: (few && !self.stations(source).is_empty()).then_some(true),
+            page_size: source
+                .get("n")
+                .and_then(|_| self.number("branchCandidatesPerPage")),
             // ここから下は，見本に出さないもの
             note: None,
             association: None,
             association_hint: None,
             association_key: None,
-            collapses_detail: None,
             placed_hints: None,
-            page_size: None,
             hints_on_hold: None,
             group_start: None,
             group_end: None,
@@ -249,36 +284,47 @@ impl Context<'_> {
         }
     }
 
-    /// 候補の先の枝．t は今いる丸(-1 なら丸の手前)，items はその中身
-    fn detail(&self, source: &Value, candidates: &[String], selected: u32) -> BranchDetail {
-        let current = index(source, "t");
-        let items = texts(source.get("items"));
+    /// 選んでいる候補の先に出る丸(st)．出さない設定の丸は除く
+    fn stations(&self, source: &Value) -> Vec<BranchStation> {
         let kinds = [
-            BranchStationKind::Meaning,
-            BranchStationKind::Association,
-            BranchStationKind::Macro,
+            (BranchStationKind::Meaning, "homophoneNotes"),
+            (BranchStationKind::Association, "association"),
+            (BranchStationKind::Macro, "conversionMacros"),
         ];
-        BranchDetail {
-            stations: kinds
-                .into_iter()
-                .zip(&self.guide.panel.stations)
-                .map(|(kind, title)| BranchStation {
-                    kind,
-                    title: title.clone(),
-                })
-                .collect(),
-            current,
-            selected_item: index(source, "s").filter(|_| !items.is_empty()),
-            label: text(source, "head"),
-            group: 1,
-            group_count: 1,
-            position: index(source, "s").unwrap_or(0) + 1,
-            total: items.len() as u32,
-            page_size: 0,
+        let shown = texts(source.get("st"));
+        kinds
+            .into_iter()
+            .zip(&self.guide.panel.stations)
+            .filter(|((_, setting), title)| shown.contains(title) && self.on(setting))
+            .map(|((kind, _), title)| BranchStation {
+                kind,
+                title: title.clone(),
+            })
+            .collect()
+    }
+
+    /// 候補の先の枝．d があれば，その t が今いる丸(出ている丸の中の位置)で，items が中身
+    fn detail(&self, source: &Value, candidates: &[String], selected: u32) -> Option<BranchDetail> {
+        let stations = self.stations(source);
+        if stations.is_empty() {
+            return None;
+        }
+        let inside = source.get("d").unwrap_or(&Value::Null);
+        let items = texts(inside.get("items"));
+        Some(BranchDetail {
+            current: index(inside, "t").filter(|current| (*current as usize) < stations.len()),
+            stations,
+            selected_item: index(inside, "s").filter(|_| !items.is_empty()),
+            label: text(inside, "head"),
+            group: index(inside, "g").unwrap_or(1),
+            group_count: index(inside, "gn").unwrap_or(1),
+            position: 1,
+            total: index(inside, "n").unwrap_or(items.len() as u32),
+            page_size: items.len() as u32,
             items,
             candidates: candidates.to_vec(),
             selected_candidate: (!candidates.is_empty()).then_some(selected),
-        }
+        })
     }
 
     /// 一覧．s が -1 なら，まだ選んでいない(入力中の候補)
@@ -289,15 +335,12 @@ impl Context<'_> {
             .enumerate()
             .map(|(index, entry)| CandidateEntry {
                 text: entry,
-                annotation: source
-                    .get("ann")
-                    .and_then(|notes| notes.get(index.to_string()))
-                    .map(key_text),
+                annotation: noted(source, "ann", index),
                 corrected_start: None,
                 corrected_length: None,
                 command: None,
                 has_comment: None,
-                detail: None,
+                detail: noted(source, "det", index),
             })
             .collect();
         let variants = if self.on("showsVariantRow") && selected.is_some() {
@@ -319,7 +362,7 @@ impl Context<'_> {
             selected_entry: selected,
             focus: CandidateFocus::Candidate,
             position: selected.map_or(0, |index| index + 1),
-            total: entries.len() as u32,
+            total: index(source, "n").unwrap_or(entries.len() as u32),
             entries,
             hints: self.hints(source),
             homophone: self.meaning(source),
@@ -485,7 +528,7 @@ mod tests {
         let Some(Panel::Tree(map)) = panels("theme", None).pop() else {
             panic!("ツリー表示ではない")
         };
-        assert_eq!(map.columns[1].text, "取る");
+        assert_eq!(map.columns[1].text, "観る");
         assert_eq!(map.columns[1].selected_alternative, Some(1));
         assert_eq!(map.trunk_focused, None);
         let Some(Panel::Tree(few)) =
@@ -510,7 +553,7 @@ mod tests {
         };
         let all = note(None);
         assert_eq!(all.part_of_speech, Some(PartOfSpeech::Verb));
-        assert_eq!(all.senses.len(), 2);
+        assert!(!all.senses.is_empty());
         assert!(all.senses[0].example.is_some());
         assert_eq!(note(Some(("meaningSenseLimit", json!(1)))).senses.len(), 1);
         assert!(note(Some(("showsUsageExamples", json!(false)))).senses[0]
