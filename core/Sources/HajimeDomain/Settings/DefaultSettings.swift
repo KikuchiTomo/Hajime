@@ -80,6 +80,13 @@ public enum DefaultSettings {
     public static let showsModeIndicator = true
     #endif
 
+    /// 手書き入力を使うか(Settings.handwriting)．Linux は認識に別のパッケージ(Zinnia と日本語のモデル)が要るので使わない
+    #if os(Linux)
+    public static let handwriting = false
+    #else
+    public static let handwriting = true
+    #endif
+
     /// 英数のときと IME を使わないアプリでも，パレット・単語の登録・入力メニューなどのキーを受け取るか(R-06)．
     /// Windows と Linux では Ctrl+Alt と Ctrl+ファンクションキーをアプリがよく使うので，受け取らずにアプリへ渡す
     /// (英数の状態に書いた行は，利用者が決めたキーなので受け取る)．macOS の ⌃⌥ はアプリのショートカットとほとんど重ならない

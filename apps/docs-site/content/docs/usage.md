@@ -315,7 +315,7 @@ Git で管理している用語集など，自分で管理している単語リ�
 
 {{< hajime/figure src="images/features/handwriting.webp" alt="手書きの「田」から候補が表示されている" >}}
 
-設定の「パレット」で手書き入力をオンにすると，Control+Option+H(Windows と Linux は Ctrl+Alt+H)で手書き入力の画面を起動できます．手書きした文字の候補から選択して入力します．
+Control+Option+H(Windows と Linux は Ctrl+Alt+H)か，入力メニューの「手書き入力」で手書き入力の画面を起動できます．Linux では，設定の「パレット」で手書き入力をオンにすると使用できます．手書きした文字の候補から選択して入力します．
 
 ## 絵文字と記号のパレット
 
