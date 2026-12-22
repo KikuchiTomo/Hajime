@@ -82,10 +82,12 @@ struct CommandsPage: View {
                     }
                     // 一覧の「結果」の列に，試す語と読みに当てた結果を出す
                     .showingItemResults { item in macroResult(item.key) }
+                    DetailsRows(model: model, details: .macros, changes: [SettingsChange { $0.settings.macros.contains { macro in macro.shortcut != nil } }]) {}
                 } header: {
                     SettingsHeading(UIStrings.Extras.macrosSection)
                 }
-                MacroShortcutsView(model: model)
+                // マクロの数だけ行があるので，詳細設定を開いているあいだだけ出す(Windows と Linux では一覧の列にある)
+                DetailsSections(details: .macros) { MacroShortcutsView(model: model) }
                 if let preview = model.previewMacros {
                     macroPreview(preview)
                 }

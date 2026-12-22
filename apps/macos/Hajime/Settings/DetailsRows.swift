@@ -13,6 +13,7 @@ enum SettingsDetails: CaseIterable, Hashable {
     case language, englishWords
     case emoji
     case palette
+    case macros
 
     var page: SettingsView.Page {
         switch self {
@@ -24,6 +25,7 @@ enum SettingsDetails: CaseIterable, Hashable {
         case .language, .englishWords: .language
         case .emoji: .symbols
         case .palette: .palette
+        case .macros: .commands
         }
     }
 
@@ -48,6 +50,7 @@ enum SettingsDetails: CaseIterable, Hashable {
         case .englishWords: UIStrings.Arrange.englishCandidates
         case .emoji: UIStrings.Settings.emojiSection
         case .palette: UIStrings.Palette.look
+        case .macros: UIStrings.Extras.macrosSection
         }
     }
 
@@ -78,6 +81,7 @@ enum SettingsDetails: CaseIterable, Hashable {
         case .emoji: [UIStrings.Settings.emojiCandidatePosition, UIStrings.Settings.emojiCandidateCount, UIStrings.Settings.showsEmojiNames]
         case .palette: [UIStrings.Palette.cellSize, UIStrings.Palette.frequentRows, UIStrings.Palette.showsUnicodeName, UIStrings.Palette.showsReadings,
                         UIStrings.Palette.showsShortcodes, UIStrings.Palette.showsCodePoints]
+        case .macros: [UIStrings.Extras.macroShortcuts]
         }
     }
 
@@ -139,6 +143,11 @@ struct DetailsSections<Content: View>: View {
 @MainActor
 struct SettingsChange {
     let isChanged: (SettingsModel) -> Bool
+
+    /// 項目の値の一部だけで決めるとき
+    init(_ isChanged: @escaping (SettingsModel) -> Bool) {
+        self.isChanged = isChanged
+    }
 
     init<Value: Equatable>(_ keyPath: KeyPath<HajimeDomain.Settings, Value>) {
         isChanged = { $0.settings[keyPath] != DefaultSettings.settings[keyPath: keyPath] }
