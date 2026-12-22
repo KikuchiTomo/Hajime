@@ -33,7 +33,10 @@ pub struct Record {
 impl Record {
     /// 読めない・壊れているときは「記録なし」にする
     pub fn parse(bytes: &[u8]) -> Self {
-        serde_json::from_slice(bytes).unwrap_or_default()
+        // 配列([1])も構造体の項目の並びとして読めてしまうので，オブジェクトの形だけを読む
+        serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(bytes)
+            .and_then(|object| serde_json::from_value(object.into()))
+            .unwrap_or_default()
     }
 
     pub fn to_bytes(&self) -> Option<Vec<u8>> {
