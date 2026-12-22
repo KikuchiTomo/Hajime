@@ -258,7 +258,7 @@ enum DesignTokens {
             static let badgeRadius: CGFloat = 5
             static let pageDotSize: CGFloat = 4
             static let pageDotPitch: CGFloat = 8
-            static let pageDotLimit: CGFloat = 6
+            static let pageDotLimit: CGFloat = 12
             static let stubLength: CGFloat = 24
             static let fadeWidth: CGFloat = 48
         }
@@ -483,11 +483,13 @@ enum DesignTokens {
             static let pagePaddingTop: CGFloat = 20
             static let titleFontSize: CGFloat = 28
             static let sectionFontSize: CGFloat = 14
+            static let headingFontSize: CGFloat = 18
             static let bodyFontSize: CGFloat = 14
             static let captionFontSize: CGFloat = 12
             static let iconFontSize: CGFloat = 16
-            static let sectionGap: CGFloat = 28
-            static let sectionTitleHeight: CGFloat = 28
+            static let sectionGap: CGFloat = 36
+            static let firstSectionGap: CGFloat = 24
+            static let sectionTitleHeight: CGFloat = 36
             static let cardGap: CGFloat = 4
             static let cardRadius: CGFloat = 4
             static let cardPaddingX: CGFloat = 16

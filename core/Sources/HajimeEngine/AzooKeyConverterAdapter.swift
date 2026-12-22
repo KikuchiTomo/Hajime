@@ -59,8 +59,16 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private(set) var jinenGeneration = 0
     /// 読み込んでいる jinen の大きさ(テストで，使わなくなったモデルを解放したかを確かめる)
     var loadedJinenVariant: JinenModel.Variant? { jinenRunner?.variant }
-    /// 読めなかった大きさ．読み直さない
-    private var failedJinenVariants: Set<JinenModel.Variant> = []
+    /// 読めなかった大きさと，最後に失敗した時刻．メモリ不足のように一時的な理由のこともあるので，DefaultSettings.modelRetryDelay たったら，
+    /// 次に要るときに読み直す(そのあいだは，もう一方の大きさを使う)．読めたか，設定で選び直したら消す
+    private var jinenFailures: [JinenModel.Variant: ContinuousClock.Instant] = [:]
+    /// jinen を読むもの．テストで，読めないことを起こすために替える
+    private let loadJinen: (URL) throws -> ExperimentalJinen
+    private let now: () -> ContinuousClock.Instant
+    /// モデルを読めなかったときに，種類と理由を渡す(打った文字は渡さない)．標準エラーなどに書く
+    public var onModelLoadFailure: ((_ model: String, _ reason: String) -> Void)?
+    /// 合議を 1 歩進めるたびに呼ぶ．jinen を手放すまでの時間(IdleAction)を，要求だけでなく合議からも数え直すのに使う
+    public var onFusionActivity: (() -> Void)?
     /// 合議 1 回(jinen の変換・読みにそろえる・採点)にかかった時間の移動平均(秒)
     private var fusionCost: Double?
     private var fusionCount = 0
@@ -95,7 +103,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
                 jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
-                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true) throws {
+                languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true,
+                loadJinen: @escaping (URL) throws -> ExperimentalJinen = { try ExperimentalJinen(modelURL: $0) },
+                now: @escaping () -> ContinuousClock.Instant = { .now }) throws {
+        self.loadJinen = loadJinen
+        self.now = now
         // 辞書の場所を誤ると，エンジンは何も言わずに語の無い状態で動き，変換がほぼすべて読みのままになる．作る前に止める
         if let dictionaryDirectory {
             let charID = dictionaryDirectory.appendingPathComponent("louds/charID.chid", isDirectory: false)
@@ -253,29 +265,54 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         case .xsmall: preferred = .xsmall
         }
         let other: JinenModel.Variant = preferred == .small ? .xsmall : .small
-        return [preferred, other].first { jinenModels[$0] != nil && !failedJinenVariants.contains($0) }
+        return [preferred, other].first { jinenModels[$0] != nil && !hasFailedRecently($0) }
+    }
+
+    private func hasFailedRecently(_ variant: JinenModel.Variant) -> Bool {
+        jinenFailures[variant].map { now() - $0 < .seconds(DefaultSettings.modelRetryDelay) } ?? false
     }
 
     /// 合議に使う jinen．使わないとき，モデルが無いとき，Zenzai を使わないとき，読めなかったときは nil
     var jinen: ExperimentalJinen? {
         guard usesZenzai, jinenChoice != .off, !jinenModels.isEmpty else { return nil }
-        guard let variant = resolvedJinenVariant else { return nil }
-        return jinenRunner(variant)
+        // 読めなかった大きさは resolvedJinenVariant から外れるので，もう一方を読むか，どちらも読めずに終わる
+        while let variant = resolvedJinenVariant {
+            if let runner = jinenRunner(variant) { return runner }
+        }
+        return nil
     }
 
-    /// その大きさの jinen を読む(前に読んだものと大きさが違えば，前のものを捨ててから読む)．読めなければ nil
+    /// その大きさの jinen を読む(前に読んだものと大きさが違えば，前のものを捨ててから読む)．読めなければ nil．
+    /// 前に読めなかった大きさを読み直すときは，今使えているものを，読めるまで捨てない
     private func jinenRunner(_ variant: JinenModel.Variant) -> ExperimentalJinen? {
         if let jinenRunner, jinenRunner.variant == variant { return jinenRunner.runner }
-        jinenRunner = nil
-        guard let model = jinenModels[variant], !failedJinenVariants.contains(variant) else { return nil }
+        if jinenFailures[variant] == nil { jinenRunner = nil }
+        guard let model = jinenModels[variant], !hasFailedRecently(variant) else { return nil }
         do {
-            let runner = try ExperimentalJinen(modelURL: model.url)
+            let runner = try loadJinen(model.url)
+            jinenFailures[variant] = nil
             jinenRunner = (variant, runner)
             return runner
         } catch {
-            failedJinenVariants.insert(variant)
+            jinenFailures[variant] = now()
+            onModelLoadFailure?("jinen(\(variant.rawValue))", "\(error)")
             return nil
         }
+    }
+
+    /// 2 つのモデルが使える状態か(設定の「情報」に出す)
+    public var modelStatuses: LanguageModelStatuses {
+        let main: LanguageModelStatus = zenzai.map { gate.hasFailedToLoad($0.url) ? .failed : .available } ?? .missing
+        let second: LanguageModelStatus
+        if jinenChoice == .off {
+            second = .unused
+        } else if jinenModels.isEmpty {
+            second = .missing
+        } else {
+            // 選んだ大きさが読めず，もう一方で動いているときも，読めなかったことを知らせる
+            second = jinenFailures.isEmpty ? .available : .failed
+        }
+        return LanguageModelStatuses(main: main, second: second)
     }
 
     /// 読み込んでいる jinen を，最後の合議から idle たっていれば手放す．手放したら true．
@@ -284,7 +321,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     @discardableResult
     public func releaseIdleJinen(after idle: Duration) -> Bool {
         guard jinenRunner != nil else { return false }
-        if let lastFusionTime, ContinuousClock.now - lastFusionTime < idle { return false }
+        if let lastFusionTime, now() - lastFusionTime < idle { return false }
         jinenRunner = nil
         return true
     }
@@ -301,7 +338,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 合議の 1 歩(推論 1 回など)にかかった時間を覚える
     func recordFusionStepCost(_ duration: Duration) {
         fusionCount += 1
-        lastFusionTime = .now
+        lastFusionTime = now()
+        onFusionActivity?()
         // 最初の数歩はモデルの準備を含むので数えない
         guard fusionCount > 3 else { return }
         fusionCost = Self.smoothedCost(fusionCost, adding: duration)
@@ -481,6 +519,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
         if settings.jinenModel != jinenChoice {
             jinenChoice = settings.jinenModel
+            jinenFailures = [:]
             // 使わなくなったモデルとコンテキストを解放する(使わない設定にしたときと，大きさを替えたとき)．替えた大きさは次の合議で読む
             if jinenRunner?.variant != resolvedJinenVariant { jinenRunner = nil }
         }
@@ -2559,8 +2598,31 @@ final class ConverterGate: @unchecked Sendable {
         if lock.acquire(whenBusy: requestInterruption) { interruption.reset() }
         defer { lock.release() }
         runDeferred()
+        defer { noteModelStatus() }
         return try body(converter)
     }
+
+    /// 読めなかった Zenzai モデルの URL．変換器は変換のたびに読もうとするので，読めたら消える
+    private var failedModels: Set<String> = []
+    private let failedModelsLock = NSLock()
+
+    /// 変換器の鍵を持ったまま呼ぶ．変換器は，読んだ結果を「load <URL>」，読めなければその後ろに空白 4 つと理由を付けて持つ
+    private func noteModelStatus() {
+        guard let (model, reason) = Self.loadResult(converter.zenzStatus) else { return }
+        failedModelsLock.withLock {
+            if reason == nil { failedModels.remove(model) } else { failedModels.insert(model) }
+        }
+    }
+
+    static func loadResult(_ status: String) -> (model: String, reason: String?)? {
+        guard status.hasPrefix("load ") else { return nil }
+        let rest = status.dropFirst("load ".count)
+        guard let gap = rest.range(of: "    ") else { return (String(rest), nil) }
+        return (String(rest[..<gap.lowerBound]), String(rest[gap.upperBound...]))
+    }
+
+    /// そのモデルを読めなかったか．変換を待たずに答える
+    func hasFailedToLoad(_ url: URL) -> Bool { failedModelsLock.withLock { failedModels.contains(url.absoluteString) } }
 
     /// 返事を待たせずに済ませたい変換器の操作(確定の学習・入力を終えるときの片付けなど)．結果は使わない．
     /// 次に変換器を使う処理(use・infer)が，自分の操作より先に，頼まれた順にまとめて行う(変換器から見た順序は，その場で行うときと同じ)．
@@ -2613,6 +2675,7 @@ final class ConverterGate: @unchecked Sendable {
             progress.protectsRunning = protected || !progress.hasCompleted || progress.consecutiveInterruptions >= Self.maximumConsecutiveInterruptions
         }
         let value = body(converter)
+        noteModelStatus()
         let wasInterrupted = interruption.wasInterrupted
         progressLock.withLock {
             progress.protectsRunning = false

@@ -336,6 +336,9 @@ func run() -> Int32 {
         candidateProcess?.terminate()
         return 1
     }
+    engine.onModelLoadFailure = { model, reason in
+        FileHandle.standardError.write(Data("\(model)を読み込めません: \(reason)\n".utf8))
+    }
     engine.apply(settings.current)
     // 探索のデータは裏で確かめて読み，読み終えたらその場で探索のデータを使う変換に切り替える
     engine.loadSearchTablesInBackground(at: resources.searchTables.directory, records: resources.searchTables.records,
@@ -490,7 +493,8 @@ func run() -> Int32 {
             previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) },
             automaticJinenModel: { [engine] in engine.automaticJinenModel?.rawValue },
             setAsideSettingsFile: settings.setAsideFile?.lastPathComponent,
-            learned: LearnedContents(phrases: engine, corrections: corrections)
+            learned: LearnedContents(phrases: engine, corrections: corrections),
+            modelStatuses: { [engine] in engine.modelStatuses }
         ),
         runCommand: { command in
             // 読みで呼び出すコマンド(R-22)．エンジンのプロセスで動かす
@@ -553,6 +557,8 @@ func run() -> Int32 {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
     let jinenRelease = makeJinenRelease(engine)
+    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+    engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                            noteActivity: { jinenRelease.noteActivity() })
@@ -568,6 +574,8 @@ func run() -> Int32 {
     let memoryReturn = FreedMemory.isSupported ? makeMemoryReturn() : nil
     memoryReturn?.noteActivity()
     let jinenRelease = makeJinenRelease(engine)
+    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
+    engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                              noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })

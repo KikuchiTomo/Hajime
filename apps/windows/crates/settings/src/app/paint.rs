@@ -14,7 +14,9 @@ use tokens::size::settings_windows as size;
 pub enum TextStyle {
     /// ページの題
     Title,
-    /// 節の題
+    /// 節の見出し
+    Heading,
+    /// 節の中で目立たせる名前
     Section,
     Body,
     Caption,

@@ -115,6 +115,26 @@ struct CommitUndoScenarioTests {
         #expect(typed.lattice?.columns.map(\.text) == ["今日"])
     }
 
+    @Test("確定した直後の入力メニューの「再変換」も，変換のキーと同じく確定を取り消す．メニューをキーで開いたあとでも同じ")
+    func menuUndoes() {
+        for opensByKey in [false, true] {
+            let harness = Self.committed()
+            if opensByKey {
+                harness.press(.function(10), .control)
+                #expect(harness.openedMenus == 1)
+            }
+            let actions = harness.session.requestReconversion(context: harness.context)
+            #expect(!actions.contains(.requestReconversion))
+            #expect(actions.contains { if case .replacePrecedingText = $0 { true } else { false } })
+            #expect(actions.contains { if case .showLattice = $0 { true } else { false } })
+            // 2 回目は，もう取り消す確定が無い(組み立て中なので何もしない)
+            #expect(harness.session.requestReconversion(context: harness.context).isEmpty)
+        }
+        let later = Self.committed()
+        later.press(.left)
+        #expect(later.session.requestReconversion(context: later.context) == [.requestReconversion])
+    }
+
     @Test("直後でなければ取り消さず，キーはアプリに渡す(別のキーを押したあと・入力位置の前が確定した文字でないとき・置き換えられない入力先)．変換のキーは選んでいる文字を求める")
     func passesThroughOtherwise() {
         let later = Self.committed()

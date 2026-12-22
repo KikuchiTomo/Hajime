@@ -4,7 +4,7 @@ import HajimeDomain
 
 /// 利用者が選んだフォルダで同期する 1 回分の手順(R-15・R-16)．macOS と Windows の同期の時機を決める側から呼ぶ．
 ///
-/// 1. 設定とユーザー辞書を同期のファイル(hajime-sync.json)と突き合わせ，ほかの PC で消した辞書の索引をこの PC からも消す(syncSettings)
+/// 1. 設定とユーザー辞書を同期のファイル(hajime-sync-2.json と，0.4.4 までのバージョンの hajime-sync.json)と突き合わせ，ほかの PC で消した辞書の索引をこの PC からも消す(syncSettings)
 /// 2. 取り込んだ辞書の索引のファイルを hajime-dictionaries/ と運ぶ(dictionaryFiles で仕事を作り，メインスレッドの外で run する)
 /// 3. 運んだ結果を設定と索引に反映する(finish)
 ///
@@ -43,7 +43,8 @@ public final class FolderSyncRunner {
         }
         do {
             let merged = try merge(remote: try read.get())
-            if let written = merged.written {
+            let written = merged.written
+            if !written.isEmpty {
                 let wrote = await Deadline.run(seconds: DefaultSettings.syncFileTimeout, { await Self.perform { try backend.write(written) } })
                 guard let wrote else { return .folderUnavailable }
                 try wrote.get()
@@ -62,9 +63,9 @@ public final class FolderSyncRunner {
 
     /// 読んでおいた同期のファイルの中身と突き合わせる．ファイルの読み書きをメインスレッドの外で行うときに使う．
     /// 書く中身があれば同期のファイルに書き，書けたら synchronizer の commit で記録を進める
-    public func merge(remote data: Data?) throws -> SettingsSynchronizer.Merged {
+    public func merge(remote files: SyncFiles) throws -> SettingsSynchronizer.Merged {
         let before = settings.current.importedDictionaries
-        let merged = try synchronizer.merge(remote: data)
+        let merged = try synchronizer.merge(remote: files)
         let remaining = Set(settings.current.importedDictionaries.map(\.id))
         for dictionary in before where !remaining.contains(dictionary.id) { dictionaries.remove(dictionary) }
         return merged

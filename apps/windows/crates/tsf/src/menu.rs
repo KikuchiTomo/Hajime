@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! 入力メニュー(タスクバーの「あ」「A」を右クリックしたときと，キーで入力位置に出すときのメニュー)の項目．macOS の入力メニューと同じ項目にする．
-//! 項目は「ライブ変換」「手書き入力」「絵文字と記号」(この 2 つは使う設定のときだけ)，区切りの線，「単語の登録…」「ユーザー辞書…」
+//! 項目は「ライブ変換」「手書き入力」「絵文字と記号」(この 2 つは使う設定のときだけ)「再変換」「学習を一時停止」，区切りの線，「単語の登録…」「ユーザー辞書…」
 //! 「設定を開く…」「更新を確認」にし，入力方式などほかの設定は設定の画面とキーで変える
 
 use ipc::{InputMode, MenuCommand, SettingsSnapshot};
@@ -11,6 +11,8 @@ pub const HANDWRITING: &str = "手書き入力";
 pub const PALETTE: &str = "絵文字と記号";
 /// 学習を一時停止する(止めているあいだは，学習も文脈学習も記録しない．設定には書かず，エンジンの再起動で学習に戻る)
 pub const LEARNING_PAUSE: &str = "学習を一時停止";
+/// 入力先で選んでいる文字を変換し直す(再変換のキーと同じ．変換キーの無いキーボードでも使えるように，いつも出す)
+pub const RECONVERT: &str = "再変換";
 pub const REGISTER_WORD: &str = "単語の登録…";
 pub const USER_DICTIONARY: &str = "ユーザー辞書…";
 pub const OPEN_SETTINGS: &str = "設定を開く…";
@@ -39,6 +41,7 @@ const ID_PALETTE: u32 = 5;
 const ID_REGISTER_WORD: u32 = 6;
 const ID_USER_DICTIONARY: u32 = 7;
 const ID_LEARNING_PAUSE: u32 = 8;
+const ID_RECONVERT: u32 = 9;
 
 /// 選んだ項目の扱い
 #[derive(Debug, Clone, PartialEq)]
@@ -49,6 +52,8 @@ pub enum Selection {
     Handwriting,
     /// 絵文字と記号のパレットを前に見ていた種類で開く(R-26．組み立て中の文字を確定するので，手書きと同じく文書を書き換えられる要求で頼む)
     Palette,
+    /// 再変換．キーの「再変換」と同じく，確定した直後なら確定する前の変換に戻し，そうでなければ入力先で選んでいる文字を変換し直す
+    Reconvert,
     /// 単語の登録．入力先で選んでいる文字を読み，エンジンに設定の画面のユーザー辞書の登録で開いてもらう(キーの「単語の登録」と同じ)
     RegisterWord,
     /// 設定の画面を情報のページで開き，「更新を確認」を押したときと同じ確認を始める(入力先のアプリから起動するので，設定の画面が前に出る)
@@ -88,6 +93,11 @@ pub fn items(settings: Option<&SettingsSnapshot>) -> Vec<Item> {
             checked: false,
         });
     }
+    items.push(Item::Command {
+        id: ID_RECONVERT,
+        label: RECONVERT,
+        checked: false,
+    });
     // 学習の一時停止は，人に画面を見せるときなどにすぐ切り替えられるよう，いつも出す．止めているあいだは印を付ける
     items.push(Item::Command {
         id: ID_LEARNING_PAUSE,
@@ -127,6 +137,7 @@ pub fn selection(id: u32) -> Option<Selection> {
         ID_OPEN_SETTINGS => Some(Selection::Command(MenuCommand::OpenSettings)),
         ID_HANDWRITING => Some(Selection::Handwriting),
         ID_PALETTE => Some(Selection::Palette),
+        ID_RECONVERT => Some(Selection::Reconvert),
         ID_REGISTER_WORD => Some(Selection::RegisterWord),
         ID_USER_DICTIONARY => Some(Selection::Command(MenuCommand::OpenUserDictionary)),
         ID_LEARNING_PAUSE => Some(Selection::Command(MenuCommand::ToggleLearningPause)),
@@ -202,7 +213,7 @@ mod tests {
     fn then_fixed(head: &[(&'static str, bool)]) -> Vec<(&'static str, bool)> {
         head.iter()
             .copied()
-            .chain([(LEARNING_PAUSE, false)])
+            .chain([(RECONVERT, false), (LEARNING_PAUSE, false)])
             .chain(FIXED)
             .collect()
     }
@@ -337,6 +348,7 @@ mod tests {
         );
         assert_eq!(selection(ID_HANDWRITING), Some(Selection::Handwriting));
         assert_eq!(selection(ID_PALETTE), Some(Selection::Palette));
+        assert_eq!(selection(ID_RECONVERT), Some(Selection::Reconvert));
         assert_eq!(selection(ID_REGISTER_WORD), Some(Selection::RegisterWord));
         assert_eq!(
             selection(ID_USER_DICTIONARY),

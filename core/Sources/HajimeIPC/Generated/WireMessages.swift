@@ -1247,6 +1247,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case wake(session: UInt32, context: WireFieldContext)
     case openHandwriting(session: UInt32, context: WireFieldContext)
     case openPalette(session: UInt32, context: WireFieldContext)
+    case requestReconversion(session: UInt32, context: WireFieldContext)
     case reconvert(session: UInt32, text: String, reading: String?, context: WireFieldContext)
     case caret(session: UInt32, rect: WireRect, composition: WireRect?)
     case readSettings
@@ -1345,6 +1346,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .openHandwriting(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
         case "openPalette":
             self = try .openPalette(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
+        case "requestReconversion":
+            self = try .requestReconversion(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
         case "reconvert":
             self = try .reconvert(session: container.decode(UInt32.self, forKey: .session), text: container.decode(String.self, forKey: .text), reading: container.decodeIfPresent(String.self, forKey: .reading), context: container.decode(WireFieldContext.self, forKey: .context))
         case "caret":
@@ -1525,6 +1528,10 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode(context, forKey: .context)
         case .openPalette(let session, let context):
             try container.encode("openPalette", forKey: .type)
+            try container.encode(session, forKey: .session)
+            try container.encode(context, forKey: .context)
+        case .requestReconversion(let session, let context):
+            try container.encode("requestReconversion", forKey: .type)
             try container.encode(session, forKey: .session)
             try container.encode(context, forKey: .context)
         case .reconvert(let session, let text, let reading, let context):
@@ -1747,6 +1754,7 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .wake: "WireRequestBody.wake"
         case .openHandwriting: "WireRequestBody.openHandwriting"
         case .openPalette: "WireRequestBody.openPalette"
+        case .requestReconversion: "WireRequestBody.requestReconversion"
         case .reconvert: "WireRequestBody.reconvert"
         case .caret: "WireRequestBody.caret"
         case .readSettings: "WireRequestBody.readSettings"
