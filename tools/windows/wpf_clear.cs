@@ -50,7 +50,12 @@ static class Program {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int length);
 
-    static TextBox box;
+    static TextBox box, plain, scoped;
+    static PasswordBox secret;
+    static string OtherText() {
+        return (string)box.Dispatcher.Invoke(new Func<string>(() => "text=[" + plain.Text + "] password=[" + secret.Password + "] scope=[" + scoped.Text + "]"));
+    }
+    static void Others(string step) { Console.WriteLine(step + "\t" + OtherText()); Console.Out.Flush(); }
     static Window window;
 
     // 組み立ての始まりと，確定(TextInput)の回数
@@ -115,6 +120,22 @@ static class Program {
             Log("打った"); Note("待つあいだの変化", changes.ToString());
             Press(0x20); Thread.Sleep(1200); Log("変換した"); Note("確定する前", Counts());
             Press(0x0D); Thread.Sleep(600); Log("確定した"); Note("確定した後", Counts());
+        } else if (mode.StartsWith("move-")) {
+            // 返事を待つあいだに，ほかの欄(text，password，scope = パスワードの指定のある TextBox)へ移って打つ．move-open-* は Enter を押さずに移る
+            bool open = mode.StartsWith("move-open-");
+            Control other = mode.EndsWith("password") ? (Control)secret : mode.EndsWith("scope") ? scoped : plain;
+            Type("kyouhaiitenkidesune"); if (!open) Press(0x0D);
+            Log("打った");
+            window.Dispatcher.Invoke(new Action(() => { other.Focus(); }));
+            Thread.Sleep(100); Type("abc"); Log("移って打った"); Others("移った先");
+            var clock = System.Diagnostics.Stopwatch.StartNew(); string last = null;
+            while (clock.ElapsedMilliseconds < 180000) {
+                string now = Text() + " | 確定 " + Counts() + " | 移った先 " + OtherText();
+                if (now != last) { Console.WriteLine("+" + clock.ElapsedMilliseconds + " ms\t" + now); Console.Out.Flush(); last = now; }
+                if (clock.ElapsedMilliseconds > 30000 && Text().EndsWith("ですね")) break;
+                Thread.Sleep(50);
+            }
+            Log("元の欄"); Others("移った先の最後");
         } else if (mode == "slow") {
             // 打ってすぐ Enter を押し，返事が遅いあいだ何も押さずに待つ．そのあと，次の文字を打つ
             Type("kyouhaiitenkidesune"); Log("打った"); Press(0x0D);
@@ -151,12 +172,20 @@ static class Program {
         window.Dispatcher.Invoke(new Action(() => window.Close()));
     }
 
+    static object Fields() {
+        plain = new TextBox { FontSize = 24 }; scoped = new TextBox { FontSize = 24 }; secret = new PasswordBox { FontSize = 24 };
+        InputMethod.SetInputScope(scoped, new InputScope { Names = { new InputScopeName(InputScopeNameValue.Password) } });
+        var panel = new StackPanel();
+        foreach (var field in new Control[] { box, plain, secret, scoped }) panel.Children.Add(field);
+        return panel;
+    }
+
     [STAThread]
     static int Main(string[] arguments) {
         Console.OutputEncoding = new UTF8Encoding(false);
         box = new TextBox { FontSize = 24, AcceptsReturn = true };
         Watch();
-        window = new Window { Title = "wpf_clear", Width = 700, Height = 240, Topmost = true, Content = box };
+        window = new Window { Title = "wpf_clear", Width = 700, Height = 240, Topmost = true, Content = Fields() };
         window.Loaded += (sender, e) => {
             var worker = new Thread(() => Run(arguments[0])) { IsBackground = true };
             worker.Start();

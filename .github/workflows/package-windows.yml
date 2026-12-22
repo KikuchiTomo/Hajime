@@ -14,6 +14,10 @@ jobs:
   slow-enter:
     runs-on: windows-2022
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [slow, move]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,11 +47,12 @@ jobs:
           & "$framework\csc.exe" /nologo /codepage:65001 /target:exe "/out:$program" "/lib:$framework\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll tools\windows\wpf_clear.cs
           Write-Host "CPU の数 $env:NUMBER_OF_PROCESSORS"
           foreach ($i in 1..3) { Write-Host "=== IME が働くか $i"; & $program kana }
-          foreach ($percent in 0, 1, 0.5) { foreach ($i in 1..2) {
-            # 毎回エンジンを起動し直す(かかった時間の平均で動きを変えるので，初めの状態をそろえる)
-            $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; $path = $old.Path; $old | Stop-Process -Force; Start-Sleep 1; Start-Process $path; Start-Sleep 25
-            Write-Host "=== 上限 $percent % 回 $i"
-            if ($percent -gt 0) { tools/windows/limit_cpu.ps1 -Percent $percent }
-            & $program slow
-            Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "エンジンの CPU $($_.CPU) 秒 $($_.Id)" }
-          } }
+          function Restart-Engine { $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; $path = $old.Path; $old | Stop-Process -Force; Start-Sleep 1; Start-Process $path; Start-Sleep 25 }
+          $cases = @(); if ('${{ matrix.part }}' -eq 'slow') { foreach ($percent in 0, 1, 0.5) { foreach ($i in 1..2) { $cases += ,@($percent, 'slow') } } }
+          else { foreach ($percent in 0, 1) { foreach ($mode in 'move-text', 'move-password', 'move-scope', 'move-open-text', 'move-open-password', 'move-open-scope') { $cases += ,@($percent, $mode) } } }
+          foreach ($case in $cases) {
+            Restart-Engine
+            Write-Host "=== 上限 $($case[0]) % $($case[1])"
+            if ($case[0] -gt 0) { tools/windows/limit_cpu.ps1 -Percent $case[0] }
+            & $program $case[1]
+          }
