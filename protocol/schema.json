@@ -1331,6 +1331,19 @@
           ]
         },
         {
+          "name": "requestReconversion",
+          "fields": [
+            {
+              "name": "session",
+              "type": "u32"
+            },
+            {
+              "name": "context",
+              "type": "FieldContext"
+            }
+          ]
+        },
+        {
           "name": "reconvert",
           "fields": [
             {

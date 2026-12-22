@@ -8,7 +8,7 @@ extension WireRequestBody {
     var isForSettingsApp: Bool {
         switch self {
         case .hello, .openSession, .openClientSession, .closeSession, .key, .keyReleased, .setMode, .activate, .deactivate, .abandon, .wake, .openHandwriting, .openPalette,
-             .reconvert, .caret, .readSettings, .menu, .openWordRegistration, .handwritingChosen, .handwritingClosed, .chooseCandidate, .choosePalette,
+             .requestReconversion, .reconvert, .caret, .readSettings, .menu, .openWordRegistration, .handwritingChosen, .handwritingClosed, .chooseCandidate, .choosePalette,
              .branchLayout, .announce:
             false
         case .writeSettings, .readSettingsFields, .writeSettingsFields, .readKeymapPreset, .checkKeymap, .checkCustomTheme,

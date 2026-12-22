@@ -910,6 +910,13 @@ struct EngineServiceTests {
             return
         }
         #expect(operations.contains(.requestReconversion(maximumLength: UInt32(DefaultSettings.maximumReconversionLength))))
+        // 入力メニューの「再変換」も，キーと同じ答えを返す
+        guard case .edit(true, let menu, _) = service.handle(
+            WireRequest(id: 79, body: .requestReconversion(session: session, context: Self.field)), from: id).body else {
+            Issue.record("入力メニューの再変換に edit で答えない")
+            return
+        }
+        #expect(menu.contains(.requestReconversion(maximumLength: UInt32(DefaultSettings.maximumReconversionLength))))
         sent.value.removeAll()
         guard case .edit(true, _, let state) = service.handle(
             WireRequest(id: 80, body: .reconvert(session: session, text: "変換", reading: "へんかん", context: Self.field)), from: id).body else {

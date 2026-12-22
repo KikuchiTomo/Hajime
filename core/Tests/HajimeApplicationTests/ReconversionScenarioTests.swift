@@ -46,6 +46,43 @@ struct ReconversionScenarioTests {
         #expect(other.committed == "変換")
     }
 
+    @Test("入力メニューの「再変換」は，選んでいる文字を求める．組み立て中・秘密の欄・IME を使わないアプリでは何もしない")
+    func menuRequestsSelection() {
+        let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
+        #expect(session.requestReconversion(context: InputContext()) == [.requestReconversion])
+        #expect(session.requestReconversion(context: InputContext(profile: .direct)).isEmpty)
+        #expect(!session.requestReconversion(context: InputContext(isSecure: true)).contains(.requestReconversion))
+        _ = session.handle(KeyEvent(.character("k")), context: InputContext())
+        #expect(session.requestReconversion(context: InputContext()).isEmpty)
+        #expect(session.isComposing)
+    }
+
+    @Test("英数のときも入力メニューから再変換できる．変換し直せたときだけ日本語にする")
+    func menuInDirectMode() {
+        let converter = FakeConverter(["へんかん": [("変換", nil), ("返還", nil)]])
+        let harness = Harness(converter: converter)
+        harness.press(.eisu)
+        #expect(harness.session.requestReconversion(context: InputContext()) == [.requestReconversion])
+        #expect(harness.session.reconvert("変換", reading: "", context: InputContext()).isEmpty)
+        #expect(harness.session.mode == .direct)
+        let actions = harness.session.reconvert("変換", reading: "へんかん", context: InputContext())
+        #expect(actions.first == .selectMode(.japanese))
+        #expect(harness.session.mode == .japanese && harness.session.isComposing)
+        // 候補を選ぶキーが効く
+        harness.press(.space)
+        harness.press(.enter)
+        #expect(harness.committed == "返還")
+    }
+
+    @Test("読みを渡されないとき(Linux)は，かなだけの文字に限り，その文字を読みにする")
+    func kanaWithoutReading() {
+        let harness = Harness(converter: FakeConverter(["きしゃ": [("記者", nil), ("汽車", nil)]]))
+        #expect(!harness.session.reconvert("キシャ", context: InputContext()).isEmpty)
+        #expect(harness.session.isComposing)
+        let kanji = Harness(converter: FakeConverter())
+        #expect(kanji.session.reconvert("記者", context: InputContext()).isEmpty)
+    }
+
     @Test("読みが求められない・かなでない・長すぎる・空のときは何もしない")
     func rejects() {
         let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
