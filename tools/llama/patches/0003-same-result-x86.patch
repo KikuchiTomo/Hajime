@@ -1,0 +1,620 @@
+Hajime IME: x86 のどの CPU の部品でも，点を 1 ビットも変えない(same-result.h の説明を参照)．試作で，まだビルドも確かめていない
+
+diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
+index 8c735a04..c7879d19 100644
+--- a/ggml/src/ggml-cpu/CMakeLists.txt
++++ b/ggml/src/ggml-cpu/CMakeLists.txt
+@@ -710,6 +710,11 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+     message(STATUS "Adding CPU backend variant ${GGML_CPU_NAME}: ${ARCH_FLAGS} ${ARCH_DEFINITIONS}")
+     target_sources(${GGML_CPU_NAME} PRIVATE ${GGML_CPU_SOURCES})
+     target_compile_options(${GGML_CPU_NAME} PRIVATE ${ARCH_FLAGS})
++    # Hajime IME: the same result on every x86 CPU (same-result.h). The compiler must not fuse a product and a sum by itself
++    if (GGML_SYSTEM_ARCH STREQUAL "x86")
++        target_compile_definitions(${GGML_CPU_NAME} PRIVATE GGML_SAME_RESULT)
++        target_compile_options(${GGML_CPU_NAME} PRIVATE -ffp-contract=off)
++    endif()
+     target_compile_definitions(${GGML_CPU_NAME} PRIVATE ${ARCH_DEFINITIONS})
+ 
+     if (EMSCRIPTEN)
+diff --git a/ggml/src/ggml-cpu/amx/amx.cpp b/ggml/src/ggml-cpu/amx/amx.cpp
+index 1118f716..230726ba 100644
+--- a/ggml/src/ggml-cpu/amx/amx.cpp
++++ b/ggml/src/ggml-cpu/amx/amx.cpp
+@@ -226,6 +226,10 @@ static bool ggml_amx_init() {
+ }
+ 
+ ggml_backend_buffer_type_t ggml_backend_amx_buffer_type() {
++#if defined(GGML_SAME_RESULT)
++    // the AMX kernels add the floats in another order; use the AVX2 code (see same-result.h)
++    return nullptr;
++#endif
+     static struct ggml_backend_buffer_type ggml_backend_buffer_type_amx = {
+         /* .iface = */ {
+                         /* .get_name         = */ ggml_backend_amx_buffer_type_get_name,
+diff --git a/ggml/src/ggml-cpu/arch/x86/quants.c b/ggml/src/ggml-cpu/arch/x86/quants.c
+index 1cda9da0..1ec620a0 100644
+--- a/ggml/src/ggml-cpu/arch/x86/quants.c
++++ b/ggml/src/ggml-cpu/arch/x86/quants.c
+@@ -537,6 +537,9 @@ static inline __m256i get_scale_shuffle_k4(int i) {
+     };
+     return _mm256_loadu_si256((const __m256i*)k_shuffle + i);
+ }
++#endif
++
++#if __AVX__ || __AVX2__ || __AVX512F__ || (defined GGML_SAME_RESULT && defined __SSE4_1__)
+ static inline __m128i get_scale_shuffle(int i) {
+     static const uint8_t k_shuffle[128] = {
+          0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
+@@ -552,6 +555,26 @@ static inline __m128i get_scale_shuffle(int i) {
+ }
+ #endif
+ 
++// eight float lanes for the 128-bit integer code: one register on AVX, two on SSE4.1. Both add the lanes in the same order
++#if defined __AVX__
++typedef __m256 acc8;
++static inline acc8 acc8_zero(void) { return _mm256_setzero_ps(); }
++static inline acc8 acc8_mad(acc8 acc, float d, __m128i lo, __m128i hi) {
++    return _mm256_add_ps(_mm256_mul_ps(_mm256_set1_ps(d), _mm256_cvtepi32_ps(MM256_SET_M128I(hi, lo))), acc);
++}
++static inline float acc8_sum(acc8 acc) { return hsum_float_8(acc); }
++#elif defined GGML_SAME_RESULT && defined __SSE4_1__
++typedef struct { __m128 lo, hi; } acc8;
++static inline acc8 acc8_zero(void) { acc8 r = { _mm_setzero_ps(), _mm_setzero_ps() }; return r; }
++static inline acc8 acc8_mad(acc8 acc, float d, __m128i lo, __m128i hi) {
++    const __m128 vd = _mm_set1_ps(d);
++    acc.lo = _mm_add_ps(_mm_mul_ps(vd, _mm_cvtepi32_ps(lo)), acc.lo);
++    acc.hi = _mm_add_ps(_mm_mul_ps(vd, _mm_cvtepi32_ps(hi)), acc.hi);
++    return acc;
++}
++static inline float acc8_sum(acc8 acc) { return ggml_same_sum4x2(acc.lo, acc.hi); }
++#endif
++
+ void ggml_vec_dot_q1_0_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
+     const int qk = QK1_0;
+     const int nb = n / qk;
+@@ -2384,14 +2407,14 @@ void ggml_vec_dot_q5_K_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const voi
+ 
+     *s = hsum_float_8(acc) + summs;
+ 
+-#elif defined __AVX__
++#elif defined __AVX__ || (defined GGML_SAME_RESULT && defined __SSE4_1__)
+ 
+     const __m128i m4 = _mm_set1_epi8(0xF);
+     const __m128i mzero = _mm_setzero_si128();
+     const __m128i mone  = _mm_set1_epi8(1);
+     const __m128i m2 = _mm_set1_epi8(2);
+ 
+-    __m256 acc = _mm256_setzero_ps();
++    acc8 acc = acc8_zero();
+ 
+     float summs = 0.f;
+ 
+@@ -2476,13 +2499,11 @@ void ggml_vec_dot_q5_K_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const voi
+ 
+         }
+ 
+-        __m256 vd = _mm256_set1_ps(d);
+-        __m256i sumi = MM256_SET_M128I(sumi_1, sumi_0);
+-        acc = _mm256_add_ps(_mm256_mul_ps(vd, _mm256_cvtepi32_ps(sumi)), acc);
++        acc = acc8_mad(acc, d, sumi_0, sumi_1);
+ 
+     }
+ 
+-    *s = hsum_float_8(acc) + summs;
++    *s = acc8_sum(acc) + summs;
+ 
+ #else
+     UNUSED(x);
+@@ -2580,12 +2601,12 @@ void ggml_vec_dot_q6_K_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const voi
+ 
+     *s = hsum_float_8(acc);
+ 
+-#elif defined __AVX__
++#elif defined __AVX__ || (defined GGML_SAME_RESULT && defined __SSE4_1__)
+ 
+     const __m128i m3 = _mm_set1_epi8(3);
+     const __m128i m15 = _mm_set1_epi8(15);
+ 
+-    __m256 acc = _mm256_setzero_ps();
++    acc8 acc = acc8_zero();
+ 
+     for (int i = 0; i < nb; ++i) {
+ 
+@@ -2679,11 +2700,10 @@ void ggml_vec_dot_q6_K_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const voi
+ 
+         sumi_0 = _mm_sub_epi32(sumi_0, q8sclsub_0);
+         sumi_1 = _mm_sub_epi32(sumi_1, q8sclsub_1);
+-        const __m256i sumi = MM256_SET_M128I(sumi_1, sumi_0);
+-        acc = _mm256_add_ps(_mm256_mul_ps(_mm256_set1_ps(d), _mm256_cvtepi32_ps(sumi)), acc);
++        acc = acc8_mad(acc, d, sumi_0, sumi_1);
+     }
+ 
+-    *s = hsum_float_8(acc);
++    *s = acc8_sum(acc);
+ 
+ #else
+     UNUSED(x);
+diff --git a/ggml/src/ggml-cpu/ggml-cpu-impl.h b/ggml/src/ggml-cpu/ggml-cpu-impl.h
+index 5d1ca5ff..88dacdb2 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu-impl.h
++++ b/ggml/src/ggml-cpu/ggml-cpu-impl.h
+@@ -345,6 +345,8 @@ static inline int32x4_t ggml_nvfp4_dot8(const int8x8_t q4_lo, const int8x8_t q8_
+ #include <immintrin.h>
+ #endif
+ 
++#include "same-result.h"
++
+ #ifdef __riscv_v_intrinsic
+ #include <riscv_vector.h>
+ #endif
+diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
+index 74611dce..37969051 100644
+--- a/ggml/src/ggml-cpu/ops.cpp
++++ b/ggml/src/ggml-cpu/ops.cpp
+@@ -5700,8 +5700,14 @@ static void rope_yarn(
+         // Get n-d magnitude scaling corrected for interpolation
+         mscale *= 1.0f + 0.1f * logf(1.0f / freq_scale);
+     }
++#if defined(GGML_SAME_RESULT)
++    ggml_same_sincosf(theta, sin_theta, cos_theta);
++    *cos_theta *= mscale;
++    *sin_theta *= mscale;
++#else
+     *cos_theta = cosf(theta) * mscale;
+     *sin_theta = sinf(theta) * mscale;
++#endif
+ }
+ 
+ static void ggml_rope_cache_init(
+@@ -5866,7 +5872,11 @@ static void ggml_compute_forward_rope_flt(
+     // row index used to determine which thread to use
+     int ir = 0;
+ 
++#if defined(GGML_SAME_RESULT)
++    const float theta_scale = ggml_same_powf(freq_base, -2.0f/n_dims);
++#else
+     const float theta_scale = powf(freq_base, -2.0f/n_dims);
++#endif
+ 
+     float corr_dims[2];
+     ggml_rope_yarn_corr_dims(n_dims, n_ctx_orig, freq_base, beta_fast, beta_slow, corr_dims);
+diff --git a/ggml/src/ggml-cpu/quants.c b/ggml/src/ggml-cpu/quants.c
+index e5f9a408..8d27b905 100644
+--- a/ggml/src/ggml-cpu/quants.c
++++ b/ggml/src/ggml-cpu/quants.c
+@@ -773,6 +773,14 @@ void ggml_vec_dot_q5_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
+         for (int j = 0; j < QK_K/16; ++j) sumi += y[i].bsums[j] * mins[j/2];
+         a = aux8;
+         int is = 0;
++#if defined(GGML_SAME_RESULT)
++        // lane l/4 takes four neighbouring values, like the AVX2 code
++        for (int j = 0; j < QK_K/32; ++j) {
++            const int32_t scale = scales[is++];
++            for (int l = 0; l < 32; ++l) aux32[l/4] += scale * (q8[l] * a[l]);
++            q8 += 32; a += 32;
++        }
++#else
+         for (int j = 0; j < QK_K/32; ++j) {
+             int32_t scale = scales[is++];
+             for (int l = 0; l < 8; ++l) aux16[l] = q8[l] * a[l];
+@@ -788,12 +796,18 @@ void ggml_vec_dot_q5_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
+             for (int l = 0; l < 8; ++l) aux32[l] += scale * aux16[l];
+             q8 += 8; a += 8;
+         }
++#endif
+         const float d = GGML_CPU_FP16_TO_FP32(x[i].d) * y[i].d;
+         for (int l = 0; l < 8; ++l) sums[l] += d * aux32[l];
+         const float dmin = GGML_CPU_FP16_TO_FP32(x[i].dmin) * y[i].d;
+         sumf -= dmin * sumi;
+     }
++#if defined(GGML_SAME_RESULT)
++    // the order of same-result.h
++    sumf += ((sums[4] + sums[0]) + (sums[6] + sums[2])) + ((sums[5] + sums[1]) + (sums[7] + sums[3]));
++#else
+     for (int l = 0; l < 8; ++l) sumf += sums[l];
++#endif
+     *s = sumf;
+ }
+ 
+@@ -836,6 +850,15 @@ void ggml_vec_dot_q6_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
+         }
+         a = aux8;
+         int is = 0;
++#if defined(GGML_SAME_RESULT)
++        // like the AVX2 code: four neighbouring values in a lane, and the offset of 32 taken off with the sums of 16 values
++        for (int j = 0; j < QK_K/16; ++j) {
++            const int32_t scale = x[i].scales[is++];
++            for (int l = 0; l < 16; ++l) aux32[(j%2)*4 + l/4] += scale * (q8[l] * (a[l] + 32));
++            q8 += 16; a += 16;
++        }
++        for (int j = 0; j < QK_K/16; ++j) aux32[j/2] -= 32 * (x[i].scales[j] * y[i].bsums[j]);
++#else
+         for (int j = 0; j < QK_K/16; ++j) {
+             int scale = x[i].scales[is++];
+             for (int l = 0; l < 8; ++l) aux16[l] = q8[l] * a[l];
+@@ -845,10 +868,16 @@ void ggml_vec_dot_q6_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
+             for (int l = 0; l < 8; ++l) aux32[l] += scale * aux16[l];
+             q8 += 8; a += 8;
+         }
++#endif
+         const float d = GGML_CPU_FP16_TO_FP32(x[i].d) * y[i].d;
+         for (int l = 0; l < 8; ++l) sums[l] += d * aux32[l];
+     }
++#if defined(GGML_SAME_RESULT)
++    // the order of same-result.h
++    sumf += ((sums[4] + sums[0]) + (sums[6] + sums[2])) + ((sums[5] + sums[1]) + (sums[7] + sums[3]));
++#else
+     for (int l = 0; l < 8; ++l) sumf += sums[l];
++#endif
+     *s = sumf;
+ }
+ 
+diff --git a/ggml/src/ggml-cpu/same-result.h b/ggml/src/ggml-cpu/same-result.h
+new file mode 100644
+index 00000000..69cf4248
+--- /dev/null
++++ b/ggml/src/ggml-cpu/same-result.h
+@@ -0,0 +1,245 @@
++#pragma once
++
++// Hajime IME: give the same result, bit by bit, on every x86 CPU.
++//
++// ggml picks one library per CPU (x64, sse42, sandybridge, haswell, alderlake, skylakex, ...). The libraries add floats in different
++// orders and round products differently, and the weights are multiplied after the activations are rounded to 8 bits, so a tiny
++// difference grows: the score of a sentence differs by up to 0.4. The order of the candidates must not depend on the CPU.
++//
++// Every library therefore does the same operations in the same order:
++// - eight lanes. AVX2 uses one register, older CPUs use two registers of four lanes. AVX-512 uses the AVX2 code for these parts
++// - a product and a sum are rounded separately (no FMA), because older CPUs have no FMA. The compiler must not fuse them (-ffp-contract=off)
++// - the lanes are added as ((0+4)+(2+6)) + ((1+5)+(3+7))
++// - sin, cos, pow and tanh do not come from the C library, which picks its code by CPU and differs between Windows and Linux
++#if defined(GGML_SAME_RESULT)
++
++#include <math.h>
++#include <stdint.h>
++#include <string.h>
++
++#if !defined(__SSE2__)
++#error "GGML_SAME_RESULT needs SSE2"
++#endif
++
++#if defined(__FMA__)
++#undef _mm_fmadd_ps
++#undef _mm_fmadd_ss
++#undef _mm_fnmadd_ps
++#undef _mm_fmsub_ps
++#undef _mm256_fmadd_ps
++#undef _mm256_fnmadd_ps
++#undef _mm256_fmsub_ps
++#define _mm_fmadd_ps(a, b, c)     _mm_add_ps(_mm_mul_ps(a, b), c)
++#define _mm_fmadd_ss(a, b, c)     _mm_add_ss(_mm_mul_ss(a, b), c)
++#define _mm_fnmadd_ps(a, b, c)    _mm_sub_ps(c, _mm_mul_ps(a, b))
++#define _mm_fmsub_ps(a, b, c)     _mm_sub_ps(_mm_mul_ps(a, b), c)
++#define _mm256_fmadd_ps(a, b, c)  _mm256_add_ps(_mm256_mul_ps(a, b), c)
++#define _mm256_fnmadd_ps(a, b, c) _mm256_sub_ps(c, _mm256_mul_ps(a, b))
++#define _mm256_fmsub_ps(a, b, c)  _mm256_sub_ps(_mm256_mul_ps(a, b), c)
++#endif
++
++#if !defined(__SSE3__)
++static inline __m128 ggml_same_hadd_ps(__m128 a, __m128 b) {
++    return _mm_add_ps(_mm_shuffle_ps(a, b, _MM_SHUFFLE(2, 0, 2, 0)), _mm_shuffle_ps(a, b, _MM_SHUFFLE(3, 1, 3, 1)));
++}
++#define _mm_hadd_ps ggml_same_hadd_ps
++#endif
++
++// four lanes; the same polynomial as ggml_v_expf
++static inline __m128 ggml_same_exp4(__m128 x) {
++    const __m128 r = _mm_set1_ps(0x1.8p23f);
++    const __m128 z = _mm_add_ps(_mm_mul_ps(x, _mm_set1_ps(0x1.715476p+0f)), r);
++    const __m128 n = _mm_sub_ps(z, r);
++    const __m128 b = _mm_sub_ps(_mm_sub_ps(x, _mm_mul_ps(n, _mm_set1_ps(0x1.62e4p-1f))), _mm_mul_ps(n, _mm_set1_ps(0x1.7f7d1cp-20f)));
++    const __m128i e = _mm_slli_epi32(_mm_castps_si128(z), 23);
++    const __m128 k = _mm_castsi128_ps(_mm_add_epi32(e, _mm_castps_si128(_mm_set1_ps(1))));
++    const __m128 size = _mm_andnot_ps(_mm_set1_ps(-0.f), n);
++    const __m128 c = _mm_cmpgt_ps(size, _mm_set1_ps(126));
++    const __m128 u = _mm_mul_ps(b, b);
++    const __m128 p0 = _mm_add_ps(_mm_mul_ps(_mm_set1_ps(0x1.0e4020p-7f), b), _mm_set1_ps(0x1.573e2ep-5f));
++    const __m128 p1 = _mm_add_ps(_mm_mul_ps(_mm_set1_ps(0x1.555e66p-3f), b), _mm_set1_ps(0x1.fffdb6p-2f));
++    const __m128 j = _mm_add_ps(_mm_mul_ps(_mm_add_ps(_mm_mul_ps(p0, u), p1), u), _mm_mul_ps(_mm_set1_ps(0x1.ffffecp-1f), b));
++    const __m128 usual = _mm_add_ps(_mm_mul_ps(j, k), k);
++    if (!_mm_movemask_ps(c)) return usual;
++    const __m128i g = _mm_and_si128(_mm_castps_si128(_mm_cmple_ps(n, _mm_setzero_ps())), _mm_set1_epi32((int) 0x82000000u));
++    const __m128 s1 = _mm_castsi128_ps(_mm_add_epi32(g, _mm_set1_epi32(0x7f000000)));
++    const __m128 s2 = _mm_castsi128_ps(_mm_sub_epi32(e, g));
++    const __m128 d = _mm_cmpgt_ps(size, _mm_set1_ps(192));
++    const __m128 large = _mm_mul_ps(_mm_add_ps(_mm_mul_ps(s2, j), s2), s1);
++    const __m128 rest = _mm_or_ps(_mm_and_ps(c, large), _mm_andnot_ps(c, usual));
++    return _mm_or_ps(_mm_and_ps(d, _mm_mul_ps(s1, s1)), _mm_andnot_ps(d, rest));
++}
++
++static inline float ggml_same_sum4x2(__m128 lo, __m128 hi) {
++    __m128 r = _mm_add_ps(hi, lo);
++    r = _mm_add_ps(r, _mm_movehl_ps(r, r));
++    r = _mm_add_ss(r, _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 1, 1, 1)));
++    return _mm_cvtss_f32(r);
++}
++
++#if defined(__AVX2__)
++typedef __m256 ggml_same_v8;
++static inline ggml_same_v8 ggml_same_load(const float * p) { return _mm256_loadu_ps(p); }
++static inline void ggml_same_store(float * p, ggml_same_v8 v) { _mm256_storeu_ps(p, v); }
++static inline ggml_same_v8 ggml_same_set1(float x) { return _mm256_set1_ps(x); }
++static inline ggml_same_v8 ggml_same_add(ggml_same_v8 a, ggml_same_v8 b) { return _mm256_add_ps(a, b); }
++static inline ggml_same_v8 ggml_same_sub(ggml_same_v8 a, ggml_same_v8 b) { return _mm256_sub_ps(a, b); }
++static inline ggml_same_v8 ggml_same_mul(ggml_same_v8 a, ggml_same_v8 b) { return _mm256_mul_ps(a, b); }
++static inline ggml_same_v8 ggml_same_div(ggml_same_v8 a, ggml_same_v8 b) { return _mm256_div_ps(a, b); }
++static inline float ggml_same_sum(ggml_same_v8 v) { return ggml_same_sum4x2(_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1)); }
++static inline ggml_same_v8 ggml_same_exp(ggml_same_v8 x) {
++    const __m256 r = _mm256_set1_ps(0x1.8p23f);
++    const __m256 z = _mm256_add_ps(_mm256_mul_ps(x, _mm256_set1_ps(0x1.715476p+0f)), r);
++    const __m256 n = _mm256_sub_ps(z, r);
++    const __m256 c = _mm256_cmp_ps(_mm256_andnot_ps(_mm256_set1_ps(-0.f), n), _mm256_set1_ps(126), _CMP_GT_OQ);
++    if (_mm256_movemask_ps(c)) {
++        return _mm256_insertf128_ps(_mm256_castps128_ps256(ggml_same_exp4(_mm256_castps256_ps128(x))), ggml_same_exp4(_mm256_extractf128_ps(x, 1)), 1);
++    }
++    const __m256 b = _mm256_sub_ps(_mm256_sub_ps(x, _mm256_mul_ps(n, _mm256_set1_ps(0x1.62e4p-1f))), _mm256_mul_ps(n, _mm256_set1_ps(0x1.7f7d1cp-20f)));
++    const __m256 k = _mm256_castsi256_ps(_mm256_add_epi32(_mm256_slli_epi32(_mm256_castps_si256(z), 23), _mm256_castps_si256(_mm256_set1_ps(1))));
++    const __m256 u = _mm256_mul_ps(b, b);
++    const __m256 p0 = _mm256_add_ps(_mm256_mul_ps(_mm256_set1_ps(0x1.0e4020p-7f), b), _mm256_set1_ps(0x1.573e2ep-5f));
++    const __m256 p1 = _mm256_add_ps(_mm256_mul_ps(_mm256_set1_ps(0x1.555e66p-3f), b), _mm256_set1_ps(0x1.fffdb6p-2f));
++    const __m256 j = _mm256_add_ps(_mm256_mul_ps(_mm256_add_ps(_mm256_mul_ps(p0, u), p1), u), _mm256_mul_ps(_mm256_set1_ps(0x1.ffffecp-1f), b));
++    return _mm256_add_ps(_mm256_mul_ps(j, k), k);
++}
++#else
++typedef struct { __m128 lo, hi; } ggml_same_v8;
++static inline ggml_same_v8 ggml_same_pair(__m128 lo, __m128 hi) { ggml_same_v8 v; v.lo = lo; v.hi = hi; return v; }
++static inline ggml_same_v8 ggml_same_load(const float * p) { return ggml_same_pair(_mm_loadu_ps(p), _mm_loadu_ps(p + 4)); }
++static inline void ggml_same_store(float * p, ggml_same_v8 v) { _mm_storeu_ps(p, v.lo); _mm_storeu_ps(p + 4, v.hi); }
++static inline ggml_same_v8 ggml_same_set1(float x) { return ggml_same_pair(_mm_set1_ps(x), _mm_set1_ps(x)); }
++static inline ggml_same_v8 ggml_same_add(ggml_same_v8 a, ggml_same_v8 b) { return ggml_same_pair(_mm_add_ps(a.lo, b.lo), _mm_add_ps(a.hi, b.hi)); }
++static inline ggml_same_v8 ggml_same_sub(ggml_same_v8 a, ggml_same_v8 b) { return ggml_same_pair(_mm_sub_ps(a.lo, b.lo), _mm_sub_ps(a.hi, b.hi)); }
++static inline ggml_same_v8 ggml_same_mul(ggml_same_v8 a, ggml_same_v8 b) { return ggml_same_pair(_mm_mul_ps(a.lo, b.lo), _mm_mul_ps(a.hi, b.hi)); }
++static inline ggml_same_v8 ggml_same_div(ggml_same_v8 a, ggml_same_v8 b) { return ggml_same_pair(_mm_div_ps(a.lo, b.lo), _mm_div_ps(a.hi, b.hi)); }
++static inline float ggml_same_sum(ggml_same_v8 v) { return ggml_same_sum4x2(v.lo, v.hi); }
++static inline ggml_same_v8 ggml_same_exp(ggml_same_v8 x) { return ggml_same_pair(ggml_same_exp4(x.lo), ggml_same_exp4(x.hi)); }
++#endif
++
++// the last n < 8 values, with zeros after them
++static inline ggml_same_v8 ggml_same_load_part(const float * p, int n) {
++    float t[8] = { 0 };
++    memcpy(t, p, n * sizeof(float));
++    return ggml_same_load(t);
++}
++
++static inline double ggml_same_soft_max(int n, float * y, const float * x, float max) {
++    double sum = 0;
++    int i = 0;
++    for (; i + 7 < n; i += 8) {
++        const ggml_same_v8 v = ggml_same_exp(ggml_same_sub(ggml_same_load(x + i), ggml_same_set1(max)));
++        ggml_same_store(y + i, v);
++        sum += (double) ggml_same_sum(v);
++    }
++    if (i < n) {
++        float t[8];
++        ggml_same_store(t, ggml_same_exp(ggml_same_sub(ggml_same_load_part(x + i, n - i), ggml_same_set1(max))));
++        for (int l = 0; i < n; ++i, ++l) { y[i] = t[l]; sum += (double) t[l]; }
++    }
++    return sum;
++}
++
++static inline ggml_same_v8 ggml_same_silu8(ggml_same_v8 x) {
++    return ggml_same_div(x, ggml_same_add(ggml_same_set1(1), ggml_same_exp(ggml_same_sub(ggml_same_set1(0), x))));
++}
++
++// y = silu(x) * g; g may be NULL
++static inline void ggml_same_silu(int n, float * y, const float * x, const float * g) {
++    int i = 0;
++    for (; i + 7 < n; i += 8) {
++        ggml_same_v8 v = ggml_same_silu8(ggml_same_load(x + i));
++        if (g) v = ggml_same_mul(v, ggml_same_load(g + i));
++        ggml_same_store(y + i, v);
++    }
++    if (i < n) {
++        float t[8];
++        ggml_same_v8 v = ggml_same_silu8(ggml_same_load_part(x + i, n - i));
++        if (g) v = ggml_same_mul(v, ggml_same_load_part(g + i, n - i));
++        ggml_same_store(t, v);
++        memcpy(y + i, t, (n - i) * sizeof(float));
++    }
++}
++
++static inline double ggml_same_cvar(int n, float * y, const float * x, float mean) {
++    double sum = 0;
++    int i = 0;
++    for (; i + 7 < n; i += 8) {
++        const ggml_same_v8 v = ggml_same_sub(ggml_same_load(x + i), ggml_same_set1(mean));
++        ggml_same_store(y + i, v);
++        sum += (double) ggml_same_sum(ggml_same_mul(v, v));
++    }
++    for (; i < n; ++i) {
++        const float v = x[i] - mean;
++        y[i] = v;
++        const float square = v * v;
++        sum += (double) square;
++    }
++    return sum / n;
++}
++
++// Functions of one value. They use only + - * / and floor on doubles, which every CPU and OS rounds alike
++static inline double ggml_same_power_of_two(int k) {
++    const uint64_t bits = (uint64_t) (k + 1023) << 52;
++    double d;
++    memcpy(&d, &bits, sizeof(d));
++    return d;
++}
++
++static inline double ggml_same_exp_d(double x) {
++    if (x < -700) return 0;
++    if (x > 700) x = 700;
++    const double k = floor(x * 1.4426950408889634 + 0.5);
++    const double r = (x - k * 0x1.62e42feep-1) - k * 0x1.a39ef35793c76p-33;
++    double term = 1, sum = 1;
++    for (int i = 1; i < 16; ++i) { term = term * r / i; sum = sum + term; }
++    return sum * ggml_same_power_of_two((int) k);
++}
++
++static inline double ggml_same_log_d(double x) { // x > 0, normal
++    uint64_t bits;
++    memcpy(&bits, &x, sizeof(bits));
++    int e = (int) (bits >> 52) - 1023;
++    bits = (bits & 0x000fffffffffffffULL) | 0x3ff0000000000000ULL;
++    double m;
++    memcpy(&m, &bits, sizeof(m));
++    if (m > 1.4142135623730951) { m = m * 0.5; e = e + 1; }
++    const double s = (m - 1) / (m + 1), s2 = s * s;
++    double sum = 0;
++    for (int i = 27; i >= 1; i -= 2) sum = sum * s2 + 1.0 / i;
++    return 2 * s * sum + e * 0.69314718055994531;
++}
++
++static inline float ggml_same_powf(float x, float y) { return (float) ggml_same_exp_d((double) y * ggml_same_log_d((double) x)); }
++
++static inline float ggml_same_tanhf(float x) {
++    const double a = x < 0 ? -(double) x : (double) x;
++    double t;
++    if (a < 0.1) { // series, because 1 - exp(-2a) loses digits
++        const double a2 = a * a;
++        t = a * (1 + a2 * (-1.0 / 3 + a2 * (2.0 / 15 + a2 * (-17.0 / 315 + a2 * (62.0 / 2835 + a2 * (-1382.0 / 155925))))));
++    } else {
++        const double q = ggml_same_exp_d(-2 * a);
++        t = (1 - q) / (1 + q);
++    }
++    return (float) (x < 0 ? -t : t);
++}
++
++static inline void ggml_same_sincosf(float x, float * s, float * c) {
++    const double k = floor((double) x * 0.63661977236758134 + 0.5);
++    const double r = ((double) x - k * 0x1.921fb544p+0) - k * 0x1.0b4611a626331p-34;
++    const double r2 = r * r;
++    double sn = 0, cs = 0;
++    for (int i = 17; i >= 3; i -= 2) sn = (1 + sn) * (-r2 / ((double) i * (i - 1)));
++    for (int i = 16; i >= 2; i -= 2) cs = (1 + cs) * (-r2 / ((double) i * (i - 1)));
++    sn = r * (1 + sn);
++    cs = 1 + cs;
++    switch ((int) ((int64_t) k & 3)) {
++        case 0:  *s = (float)  sn; *c = (float)  cs; break;
++        case 1:  *s = (float)  cs; *c = (float) -sn; break;
++        case 2:  *s = (float) -sn; *c = (float) -cs; break;
++        default: *s = (float) -cs; *c = (float)  sn; break;
++    }
++}
++
++#endif // GGML_SAME_RESULT
+diff --git a/ggml/src/ggml-cpu/simd-mappings.h b/ggml/src/ggml-cpu/simd-mappings.h
+index 62e68720..b762d194 100644
+--- a/ggml/src/ggml-cpu/simd-mappings.h
++++ b/ggml/src/ggml-cpu/simd-mappings.h
+@@ -430,7 +430,7 @@ inline static float ggml_lookup_fp16_to_fp32(ggml_fp16_t f) {
+     #define GGML_F16_VEC_REDUCE         GGML_F32Cx4_REDUCE
+ #endif
+ 
+-#elif defined(__AVX512F__)
++#elif defined(__AVX512F__) && !defined(GGML_SAME_RESULT)
+ 
+ #define GGML_SIMD
+ 
+@@ -884,7 +884,7 @@ inline static void __wasm_f16x4_store(ggml_fp16_t * p, v128_t x) {
+ #define GGML_F16_VEC_MUL            GGML_F16x4_MUL
+ #define GGML_F16_VEC_REDUCE         GGML_F16x4_REDUCE
+ 
+-#elif defined(__SSE3__)
++#elif defined(__SSE3__) || defined(GGML_SAME_RESULT)
+ 
+ #define GGML_SIMD
+ 
+diff --git a/ggml/src/ggml-cpu/vec.cpp b/ggml/src/ggml-cpu/vec.cpp
+index 67b6b05c..72fc8b38 100644
+--- a/ggml/src/ggml-cpu/vec.cpp
++++ b/ggml/src/ggml-cpu/vec.cpp
+@@ -378,8 +378,11 @@ void ggml_vec_dot_f16(int n, float * GGML_RESTRICT s, size_t bs, ggml_fp16_t * G
+ }
+ 
+ void ggml_vec_silu_f32(const int n, float * y, const float * x) {
++#if defined(GGML_SAME_RESULT)
++    ggml_same_silu(n, y, x, NULL);
++#else
+     int i = 0;
+-#if defined(__AVX512F__) && defined(__AVX512DQ__)
++#if defined(__AVX512F__) && defined(__AVX512DQ__) && !defined(GGML_SAME_RESULT)
+     for (; i + 15 < n; i += 16) {
+         _mm512_storeu_ps(y + i, ggml_v_silu(_mm512_loadu_ps(x + i)));
+     }
+@@ -412,11 +415,15 @@ void ggml_vec_silu_f32(const int n, float * y, const float * x) {
+     for (; i < n; ++i) {
+         y[i] = ggml_silu_f32(x[i]);
+     }
++#endif // GGML_SAME_RESULT
+ }
+ 
+ void ggml_vec_swiglu_f32(const int n, float * y, const float * x, const float * g) {
++#if defined(GGML_SAME_RESULT)
++    ggml_same_silu(n, y, x, g);
++#else
+     int i = 0;
+-#if defined(__AVX512F__) && defined(__AVX512DQ__)
++#if defined(__AVX512F__) && defined(__AVX512DQ__) && !defined(GGML_SAME_RESULT)
+     for (; i + 15 < n; i += 16) {
+         _mm512_storeu_ps(y + i, _mm512_mul_ps(ggml_v_silu(_mm512_loadu_ps(x + i)), _mm512_loadu_ps(g + i)));
+     }
+@@ -450,14 +457,18 @@ void ggml_vec_swiglu_f32(const int n, float * y, const float * x, const float *
+     for (; i < n; ++i) {
+         y[i] = ggml_silu_f32(x[i]) * g[i];
+     }
++#endif // GGML_SAME_RESULT
+ }
+ 
+ ggml_float ggml_vec_cvar_f32(const int n, float * y, const float * x, const float mean) {
++#if defined(GGML_SAME_RESULT)
++    return ggml_same_cvar(n, y, x, mean);
++#else
+     int i = 0;
+     ggml_float sum = 0;
+ // TODO: optimize to process the remaining elements in groups using the smaller vector sizes from AVX2 and SSE
+ // ref: https://github.com/ggml-org/llama.cpp/pull/15953#pullrequestreview-3310928344
+-#if defined(__AVX512F__) && defined(__AVX512DQ__)
++#if defined(__AVX512F__) && defined(__AVX512DQ__) && !defined(GGML_SAME_RESULT)
+     for (; i + 15 < n; i += 16) {
+         __m512 val = _mm512_sub_ps(_mm512_loadu_ps(x + i),
+                                    _mm512_set1_ps(mean));
+@@ -526,12 +537,16 @@ ggml_float ggml_vec_cvar_f32(const int n, float * y, const float * x, const floa
+         sum += (ggml_float)val;
+     }
+     return sum/n;
++#endif // GGML_SAME_RESULT
+ }
+ 
+ ggml_float ggml_vec_soft_max_f32(const int n, float * y, const float * x, float max) {
++#if defined(GGML_SAME_RESULT)
++    return ggml_same_soft_max(n, y, x, max);
++#else
+     int i = 0;
+     ggml_float sum = 0;
+-#if defined(__AVX512F__) && defined(__AVX512DQ__)
++#if defined(__AVX512F__) && defined(__AVX512DQ__) && !defined(GGML_SAME_RESULT)
+     for (; i + 15 < n; i += 16) {
+         __m512 val = ggml_v_expf(_mm512_sub_ps(_mm512_loadu_ps(x + i),
+                                                _mm512_set1_ps(max)));
+@@ -597,6 +612,7 @@ ggml_float ggml_vec_soft_max_f32(const int n, float * y, const float * x, float
+         y[i] = val;
+     }
+     return sum;
++#endif // GGML_SAME_RESULT
+ }
+ 
+ ggml_float ggml_vec_log_soft_max_f32(const int n, float * y, const float * x, float max) {
+diff --git a/ggml/src/ggml-cpu/vec.h b/ggml/src/ggml-cpu/vec.h
+index 5de9cb5b..f871eee5 100644
+--- a/ggml/src/ggml-cpu/vec.h
++++ b/ggml/src/ggml-cpu/vec.h
+@@ -966,7 +966,11 @@ static const float SQRT_2_OVER_PI  = 0.79788456080286535587989211986876f;
+ static const float SQRT_2_INV      = 0.70710678118654752440084436210484f;
+ 
+ inline static float ggml_gelu_f32(float x) {
++#if defined(GGML_SAME_RESULT)
++    return 0.5f*x*(1.0f + ggml_same_tanhf(SQRT_2_OVER_PI*x*(1.0f + GELU_COEF_A*x*x)));
++#else
+     return 0.5f*x*(1.0f + tanhf(SQRT_2_OVER_PI*x*(1.0f + GELU_COEF_A*x*x)));
++#endif
+ }
+ 
+ inline static void ggml_vec_gelu_f16(const int n, ggml_fp16_t * y, const ggml_fp16_t * x) {
