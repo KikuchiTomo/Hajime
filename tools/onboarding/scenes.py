@@ -28,7 +28,7 @@ FULL = re.compile(r"^\{\{([\w@.]+)\}\}$")
 
 # 本物と比べないページと，その理由
 SKIPPED = {
-    "commands": "利用者が登録したコマンドが要る", "words": "利用者が登録した語が要る", "templates": "利用者が登録した語が要る",
+    "commands": "利用者が登録したコマンドが要る", "words": "利用者が登録した語が要る",
     "exceptions": "利用者が登録した置き換えが要る", "linked": "利用者のファイルが要る", "learned": "設定の画面の絵", "ai": "変換の仕組みの絵",
     "switch": "入力モードの切り替え", "capslock": "入力モードの切り替え", "app-modes": "アプリの種類で変わる", "code": "アプリの種類で変わる",
     "games": "アプリの種類で変わる", "indicator": "入力モードの切り替え", "thumb": "親指シフトのキーの絵", "symbol-keys": "利用者が変えた記号のキーが要る",
@@ -104,6 +104,10 @@ class Scene:
         if full := FULL.match(value):
             return self.variable(full[1])
         return PLACEHOLDER.sub(lambda match: text_of(self.variable(match[1])), value)
+
+    def product_settings(self) -> dict:
+        """エンジンに渡す設定(場面の with に書いた，利用者が登録した単語やマクロを足す)"""
+        return {**{key: value for key, value in self.settings.items() if key[0] != "@"}, **self.scene.get("with", {})}
 
     def pressed(self, step: dict, keys: list[str]) -> list[str]:
         """見本で押すキー．一覧で書いた候補をツリー表示で見せるときは，OnboardingPlayer と同じく，文節から候補へ移る 1 回を足す"""
@@ -402,7 +406,7 @@ def main() -> int:
     defaults = json.loads(DEFAULTS.read_text(encoding="utf-8"))["defaults"]
     scenes = runs(guide, defaults)
     if command == "script":
-        plan = [{"id": name, "settings": {key: value for key, value in scene.settings.items() if key[0] != "@"}, "steps": scene.script()[0]} for name, scene in scenes]
+        plan = [{"id": name, "settings": scene.product_settings(), "steps": scene.script()[0]} for name, scene in scenes]
         plan += [{"id": f"plain/{keys}", "settings": {}, "steps": [{"text": keys, "fresh": True}]} for keys, _ in PLAIN]
         plan += [{"id": f"panel/{keys}", "settings": {}, "steps": keystrokes(keys)} for _, _, _, keys in PANELS]
         Path(script).write_text(json.dumps({"now": NOW.timestamp(), "runs": plan}, ensure_ascii=False), encoding="utf-8")

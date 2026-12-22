@@ -29,8 +29,10 @@ extension OnboardingGuide {
         var rest = Substring(text)
         while let start = rest.firstIndex(of: "{"), let end = rest[start...].firstIndex(of: "}") {
             let inside = rest[rest.index(after: start)..<end]
+            // 修飾キーで始まるものだけがキー({date+3b} は書式)
+            let isKey = ["Ctrl", "Shift", "Opt"].contains(String(inside.prefix { $0 != "+" }))
             result += rest[..<start]
-            result += inside.contains("+") || inside == "Opt" ? macKeys(String(inside)) : String(rest[start...end])
+            result += isKey ? macKeys(String(inside)) : String(rest[start...end])
             rest = rest[rest.index(after: end)...]
         }
         return result + rest
