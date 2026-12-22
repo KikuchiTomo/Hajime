@@ -215,6 +215,25 @@ struct FeatureScenarioTests {
         #expect(SupplementedConverter(FakeConverter(), settings: FakeSettings(off), calendar: FakeCalendar()).candidates(for: "1＋2＝").isEmpty)
     }
 
+    @Test("R-11: 計算の結果は，Space を押しても 1 つの文節にする(3600 を「3｜600」に分けない)", arguments: [CandidatePresentation.automatic, .segmentList])
+    func calculationIsOneSegment(presentation: CandidatePresentation) {
+        // Zenzai を使わない変換の語の並びは「1200*｜3=」．「1200*」の候補に「3」があると，結果の頭の「3」がこの文節に当たる
+        let converter = FakeConverter(["1200*3=": [("1200*3=", nil)], "1200*": [("3", nil), ("1200*", nil)], "3=": [("600", nil), ("3=", nil)]])
+        converter.words["1200*3="] = [
+            Candidate.Word(text: "1200*", readingCount: 5, startsWithNoun: true), Candidate.Word(text: "3=", readingCount: 2, startsWithNoun: true),
+        ]
+        var settings = DefaultSettings.settings
+        settings.candidatePresentation = presentation
+        let harness = Harness(converter: converter, settings: settings, wrap: { SupplementedConverter($0, settings: $1, calendar: FakeCalendar()) })
+        harness.type("1200*3=")
+        #expect(harness.marked.text == "3600")
+        harness.press(.space)
+        #expect(harness.marked.segments.map(\.text) == ["3600"])
+        #expect(harness.focusedAlternatives?.contains("1200*3=3600") == true)
+        harness.press(.enter)
+        #expect(harness.committed == "3600")
+    }
+
     @Test("R-14: 手書きのキーは設定がオンのときだけウィンドウを出す")
     func handwritingKey() {
         let key = KeyEvent(.character("h"), modifiers: [.control, .option])
