@@ -593,7 +593,7 @@ final class EnglishWordCorrector {
         var restored = false
         func word(in composition: Composition) -> Correction? {
             capitalizedWord(in: composition, includingPending: true, atRest: true)
-                ?? wordReadAsRomaji(in: composition, onlyUnreadable: false) ?? wordEndingWithPendingConsonant(in: composition, tentatively: tentatively)
+                ?? wordReadAsRomaji(in: composition, onlyUnreadable: false) ?? wordEndingWithPendingConsonant(in: composition)
         }
         if let previous = tentative, let typed = typedBeforeTentativeWord(previous, in: composition) {
             tentative = nil
@@ -948,11 +948,11 @@ final class EnglishWordCorrector {
     /// 子音で終わる英単語は最後のキーが打ちかけのローマ字として残るので，打っているあいだは英単語か日本語の途中かを決められない．
     /// 打鍵が止まったときと変換・確定の前に，打ちかけまで含めた並びが英語の辞書の語なら，日本語として読んだ文と比べる(EnglishSentence)．
     /// 打ちかけの子音は，日本語でも次のかなの頭になるキーなので，日本語の側はそれを除いて読む(「okayama」の途中の「okay」→ おか)
-    private func wordEndingWithPendingConsonant(in composition: Composition, tentatively: Bool) -> Correction? {
+    private func wordEndingWithPendingConsonant(in composition: Composition) -> Correction? {
         let customization = settings.current.correction
         guard customization.english, settings.current.typoCorrection != .off, !composition.isSettled else { return nil }
         if let extended = extendedFrozenWord(in: composition, includingPending: true) { return extended }
-        if !tentatively, let whole = wholeWordEndingWithPendingConsonant(in: composition) { return whole }
+        if let whole = wholeWordEndingWithPendingConsonant(in: composition) { return whole }
         let kana = Array(composition.kana)
         let searchStart = composition.englishSearchStart
         var comparison: EnglishSentence?
@@ -970,7 +970,8 @@ final class EnglishWordCorrector {
     }
 
     /// 探す部分の全体が，打ちかけの子音で終わる英単語(「window」「git」)なら，その英単語．打ちかけの子音を残したまま日本語を確定することは無いので，
-    /// 変換・確定・記号の前には，日本語として読んだ文と比べずに英単語にする
+    /// 日本語として読んだ文と比べずに英単語にする．打鍵が止まったときも同じにして，見えているとおりに確定する．
+    /// 止まったのが日本語の途中(「okayama」の「okay」)なら，続きを打ったあとに見分け直して戻す(freezeWordReadAsRomaji)
     private func wholeWordEndingWithPendingConsonant(in composition: Composition) -> Correction? {
         guard settings.current.correction.english, settings.current.typoCorrection != .off, !composition.isSettled,
               let tail = composition.tails(maximumKeyCount: DefaultSettings.maximumCorrectionLength, requiresLowercaseLetters: true).first(where: \.startsFreeRegion)

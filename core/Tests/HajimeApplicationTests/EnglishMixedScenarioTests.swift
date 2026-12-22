@@ -44,14 +44,15 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "windowand")
     }
 
-    @Test("R-02: 子音で終わる英単語は，打鍵が止まったときは，日本語の途中よりもっともらしいときだけ英単語にする．続きを打って日本語になったら戻す")
+    @Test("R-02: 子音で終わる英単語は，打鍵が止まったときも，確定と同じく英単語にする．続きを打って日本語になったら戻す")
     func wordEndingWithConsonantOnPause() {
         let converter = FakeConverter(["はんだん": [("判断", nil)], "すがる": [("縋る", nil)]])
         converter.scores = ["はん": -7, "すが": -15, "めえちん": -40]
         let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["hand", "sugar", "meeting"]))
         harness.type("hand")
-        harness.settle()
         #expect(harness.marked.text == "はんd")
+        harness.settle()
+        #expect(harness.marked.text == "hand")
         harness.type("an")
         harness.press(.enter)
         #expect(harness.committed == "判断")
@@ -65,6 +66,21 @@ struct EnglishMixedScenarioTests {
         harness.type("meeting")
         harness.settle()
         #expect(harness.marked.text == "meeting")
+    }
+
+    @Test("R-02: 1 語だけの英単語を Esc で戻すと，変換するとまた英単語になる読みでも，打ったままの読みを見せて確定する", arguments: [
+        ("python", "pyてょん", "Python"), ("window", "うぃんどw", nil),
+    ])
+    func escapeRestoresLoneWord(keys: String, reading: String, converted: String?) {
+        let converter = FakeConverter(converted.map { [reading: [($0, nil)]] } ?? [:])
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: [keys]))
+        harness.type(keys)
+        harness.settle()
+        #expect(harness.marked.text == keys)
+        harness.press(.escape)
+        #expect(harness.marked.text == reading)
+        harness.press(.enter)
+        #expect(harness.committed == reading)
     }
 
     @Test("R-02: 文の途中の子音で終わる英単語(「きょうは」+「meeting」)も，変換・確定の前に英単語にする")
